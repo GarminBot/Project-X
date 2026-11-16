@@ -420,6 +420,12 @@ export type NetzKandidat = {
    */
   modus: "leer" | "ruhetag" | "ersetzt";
   ersetzt: WochenZeile | null;
+  /**
+   * Am Folgetag steht eine Schwelle: dort nur die leichte Fassung (Kraft-Abstand: schwere
+   * Beinkraft nie in den 24 h davor). Der Tag bleibt erlaubt, damit die Woche ihre
+   * Kraft behaelt, wo kein anderer Platz ist (Pruefer-Befund 16.11.2026).
+   */
+  vorSchwelle?: boolean;
 };
 
 const MODUS_RANG: Record<NetzKandidat["modus"], number> = { leer: 0, ruhetag: 1, ersetzt: 2 };
@@ -530,7 +536,7 @@ export function kraftNetzKandidaten(
     .filter((k) => k.modus !== "ersetzt" || k === kuerzeste)
     .map((k) => ({ k, strafe: zeilenAm(shiftIsoDate(k.datum, 1)).some(istSchwelle) ? 1 : 0 }))
     .sort((x, y) => MODUS_RANG[x.k.modus] - MODUS_RANG[y.k.modus] || x.strafe - y.strafe || x.k.datum.localeCompare(y.k.datum))
-    .map((x) => x.k);
+    .map((x) => ({ ...x.k, vorSchwelle: x.strafe === 1 }));
 }
 
 /** Der beste Platz fuer die Erhaltungseinheit — oder null, wenn nichts fehlt oder nichts passt. */
@@ -550,21 +556,27 @@ export function kraftNetzInhalt(a: {
   erhalt: boolean;
   /** Einsteiger oder anatomische Anpassung (erste Wochen, Wiedereinstieg): leichte Lasten statt schwerer Saetze. */
   leicht?: boolean;
+  /**
+   * Am Tag danach steht eine harte Einheit: nur die leichte Fassung, und der Titel sagt es —
+   * schwere Beinkraft liegt nie in den 24 h davor (lib/kraftAbstand.ts). Vorher stand die schwere Fassung
+   * dort, mit dem Satz "Nicht direkt vor einer harten Einheit" daneben (Pruefer-Befund 16.11.2026).
+   */
+  vorHart?: boolean;
 }): { title: string; detail: string; durationMin: number; sessionTyp: "kraft" } {
   // DIESER TEXT STEHT IM PLAN DES ATHLETEN: echte Umlaute, keine Regelnummern
   // (die Trainingsgrundlagen sind intern, CLAUDE.md). Die Herleitung: 8.2 (GPP
   // fuer Einsteiger), 8.5 und R-66 (Erhaltung = gleiche Intensitaet, weniger
   // Umfang), R-68 (Nordics in Sprint- und Richtungswechsel-Sportarten).
   const nordic = a.sprintPivot ? " Dazu Nordic Hamstring Curls, 2–3 Sätze." : "";
-  const dosis = a.leicht
+  const dosis = a.leicht || a.vorHart
     ? "2–3 Sätze zu 10–15 sauberen Wiederholungen, mit dem eigenen Körpergewicht oder leichten Gewichten."
     : "3 Sätze zu 5–8 Wiederholungen mit schwerem, sauber bewegtem Gewicht (zwei Wiederholungen bleiben übrig), volle Pausen.";
   return {
-    title: a.erhalt ? "Kraft (Erhaltung)" : "Kraft (Basis)",
+    title: a.vorHart ? (a.erhalt ? "Kraft (Erhaltung, leicht)" : "Kraft (Basis, leicht)") : a.erhalt ? "Kraft (Erhaltung)" : "Kraft (Basis)",
     detail:
       "Ganzkörper mit Grundübungen, rund 30 Min: Kniebeuge oder Ausfallschritte, Hüftbrücke oder Kreuzheben, ein Zug (Rudern, Klimmzug), ein Druck (Liegestütz, Schulterdrücken), Rumpf (Plank, Seitstütz). " +
       dosis +
-      " Nicht direkt vor einer harten Einheit." +
+      (a.vorHart ? " Leicht gehalten: am Tag danach steht eine harte Einheit." : " Nicht direkt vor einer harten Einheit.") +
       nordic +
       " Ergänzt, weil in dieser Woche sonst keine Krafteinheit stand. Sag dem Coach, wenn sie an einem anderen Tag besser passt.",
     durationMin: 30,

@@ -40,7 +40,9 @@ import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { istMxEinheit } from "./mx";
 import { planDosis } from "./reiz";
 import { rennserieBefunde, type RennserieMarker } from "./rennserie";
-import { abstandsVerstoesse, reizPlaetze, type AbstandKontext, type HartZeile } from "./harteTage";
+import { abstandsVerstoesse, reizPlaetze, type AbstandKontext } from "./harteTage";
+import { kraftVerstoesse, type KraftKontext, type KraftZeile } from "./kraftAbstand";
+import { umfangsVerstoesse, type UmfangKontext } from "./wochenumfang";
 
 import type { Level, Sport } from "./framework";
 import { litVarianteAus, vo2maxVarianteAus } from "./sessionVarianten";
@@ -97,7 +99,7 @@ export function athletenZeile(b: Pick<Befund, "art" | "stufe" | "text" | "athlet
 export type Befund = {
   /** Womit der Athlet den Befund verknuepfen kann. */
   datum?: string;
-  art: "tempo" | "puls" | "volumen" | "dauer" | "struktur" | "kontinuitaet" | "tonalitaet" | "intensitaet" | "kraft";
+  art: "tempo" | "puls" | "volumen" | "dauer" | "struktur" | "kontinuitaet" | "tonalitaet" | "intensitaet" | "kraft" | "umfang";
   /** Eine Zeile im Klartext, ohne Fachjargon. */
   text: string;
   /**
@@ -130,6 +132,12 @@ export type Befund = {
    * der Athlet, kein zweiter Versuch.
    */
   abstand?: { vor: string; nach: string; ziel: string | null };
+  /**
+   * Nur bei schwerer Beinkraft vor einer harten Einheit, an Folgetagen oder zu oft
+   * (lib/kraftAbstand.ts): der Tag der Kraft und der Tag, den die letzte Sicherung
+   * leicht machen darf (`netzZiel: null` heisst, sie steht fest).
+   */
+  kraftAbstand?: { art: "vorReiz" | "folgetag" | "zuOft"; datum: string; reizDatum: string | null; netzZiel: string | null };
   /** Der Befund kommt aus einer vereinbarten Wochenzahl (Skelett, wochenregeln). */
   wochenregel?: "qualitaet" | "vo2max";
   /**
@@ -350,6 +358,9 @@ export type PruefKontext = {
     detail?: string | null;
     pinned?: boolean | null;
     outcome?: string | null;
+    /** Tagesabschnitt und Startzeit: ohne sie stand die Kraft von gestern immer auf 20 Uhr (Pruefer-Befund 16.11.2026). */
+    slot?: string | null;
+    startTime?: string | null;
   }[];
   /**
    * Fuer Check 4 und die uebrigen Wochenvergleiche (Hyrox, Masters, Varianten,
@@ -414,6 +425,20 @@ export type PruefKontext = {
    * und die Wettkampftage kommen aus `wochen`. Ohne den Eintrag laeuft die Pruefung nicht.
    */
   abstand?: Omit<AbstandKontext, "heute" | "renntage"> | null;
+  /**
+   * Schwere Beinkraft und die harte Einheit (lib/kraftAbstand.ts): ob Kraft der Sport
+   * selbst ist (dann gelten Folgetage und Wochenzahl nicht) und welche Tage einen festen
+   * Termin des Skeletts tragen. Der Rest kommt aus `abstand`. Ohne den Eintrag laeuft die
+   * Pruefung nicht.
+   */
+  kraftAbstand?: Pick<KraftKontext, "ohneHaeufigkeit" | "fixTag"> | null;
+  /**
+   * Der Wochenumfang aus dem Ist (lib/wochenumfang.ts): der reale Schnitt der letzten
+   * vier Wochen, die Minuten der vergangenen Tage, Entlastungswochen und Ausnahmen.
+   * `heute` kommt aus `wochen`. Steht er (mit Schnitt), ersetzt seine Pruefung die alte
+   * Volumen-Pruefung gegen den Acht-Wochen-Schnitt.
+   */
+  umfang?: Omit<UmfangKontext, "heute"> | null;
 };
 
 export function pruefePlan(
@@ -447,6 +472,8 @@ export function pruefePlan(
   befunde.push(...pruefeFundament(plan, ctx));
   befunde.push(...pruefeRennserie(plan, ctx));
   befunde.push(...pruefeAbstand(plan, ctx));
+  befunde.push(...pruefeKraftAbstand(plan, ctx));
+  befunde.push(...pruefeUmfang(plan, ctx));
 
   if (realitaet.einheiten === 0) return befunde;
 
@@ -559,7 +586,9 @@ export function pruefePlan(
     if (!key) continue;
     wochen.set(key, (wochen.get(key) ?? 0) + tag.durationMin);
   }
-  if (realitaet.minutenProWoche > 0) {
+  // Steht der Wochenumfang aus dem Ist (lib/wochenumfang.ts), gilt er: eine zweite Zahl
+  // gegen einen anderen Schnitt widerspraeche ihm im selben Gespraech.
+  if (realitaet.minutenProWoche > 0 && umfangKontextAus(ctx)?.schnitt.minuten == null) {
     for (const [key, minuten] of wochen) {
       const faktor = minuten / realitaet.minutenProWoche;
       if (faktor > VOLUMEN_HINWEIS) {
@@ -843,12 +872,63 @@ export function abstandKontextAus(ctx: PruefKontext): AbstandKontext | null {
  * Die Zeilen, an denen der Abstand gemessen wird: der Plan und davor die vergangenen
  * Planzeilen, die er nicht selbst traegt — der harte Tag von gestern zaehlt fuer morgen.
  */
-export function abstandZeilen(plan: readonly PruefbarerTag[], ctx: PruefKontext): HartZeile[] {
+export function abstandZeilen(plan: readonly PruefbarerTag[], ctx: PruefKontext): KraftZeile[] {
   const imPlan = new Set(plan.map((t) => t.date));
   const davor = (ctx.vorwoche ?? [])
     .filter((v) => !imPlan.has(v.date))
-    .map((v) => ({ date: v.date, title: v.title ?? "", detail: v.detail ?? "", sessionTyp: v.sessionTyp, arbeitMin: v.arbeitMin, pinned: v.pinned, outcome: v.outcome }));
-  return [...davor, ...plan.map((t) => ({ date: t.date, title: t.title, detail: t.detail, sessionTyp: t.sessionTyp, arbeitMin: t.arbeitMin, slot: t.slot, pinned: t.pinned, outcome: t.outcome }))];
+    // Was nicht im Plan steht, aendert die Planung nicht: auch die Zeilen von heute, wenn die
+    // Wochenplanung am Sonntagabend erst ab Montag plant (Pruefer-Befund 16.11.2026).
+    .map((v) => ({ date: v.date, title: v.title ?? "", detail: v.detail ?? "", sessionTyp: v.sessionTyp, arbeitMin: v.arbeitMin, slot: v.slot, startTime: v.startTime, pinned: v.pinned, outcome: v.outcome, fest: true }));
+  return [
+    ...davor,
+    ...plan.map((t) => ({ date: t.date, title: t.title, detail: t.detail, sessionTyp: t.sessionTyp, arbeitMin: t.arbeitMin, slot: t.slot, startTime: t.startTime, pinned: t.pinned, outcome: t.outcome })),
+  ];
+}
+
+/** Der Kontext fuer lib/wochenumfang.ts — null, wenn der Aufrufer ihn nicht mitgibt. */
+export function umfangKontextAus(ctx: PruefKontext): UmfangKontext | null {
+  if (!ctx.umfang || !ctx.wochen) return null;
+  return { ...ctx.umfang, heute: ctx.wochen.heute };
+}
+
+/**
+ * Der Wochenumfang gegen den realen Schnitt (lib/wochenumfang.ts): ein Befund fuer den
+ * Coach, nie fuer den Athleten — zu viel fuehrt zur Neuplanung, nicht zu einem Hinweis.
+ */
+function pruefeUmfang(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  const k = umfangKontextAus(ctx);
+  if (!k || plan.length === 0) return [];
+  return umfangsVerstoesse(plan, k).map((v) => ({
+    datum: v.montag,
+    art: "umfang" as const,
+    stufe: v.hart ? ("warnung" as const) : ("hinweis" as const),
+    text: v.text,
+  }));
+}
+
+/** Der Kontext fuer lib/kraftAbstand.ts — null, wenn der Aufrufer ihn nicht mitgibt. */
+export function kraftKontextAus(ctx: PruefKontext): KraftKontext | null {
+  const k = abstandKontextAus(ctx);
+  if (!k || !ctx.kraftAbstand) return null;
+  return { ...k, ...ctx.kraftAbstand };
+}
+
+/**
+ * Schwere Beinkraft nie in den 24 h vor einer harten Einheit, nie an zwei Tagen in
+ * Folge, hoechstens an zwei Tagen je Woche (lib/kraftAbstand.ts). Ein Befund fuer den
+ * Coach; der Athlet liest ihn nur, wenn die Krafteinheit feststeht.
+ */
+function pruefeKraftAbstand(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  const k = kraftKontextAus(ctx);
+  if (!k || plan.length === 0) return [];
+  return kraftVerstoesse(abstandZeilen(plan, ctx), k).map((v) => ({
+    datum: v.datum,
+    art: "kraft" as const,
+    stufe: "warnung" as const,
+    text: v.text,
+    kraftAbstand: { art: v.art, datum: v.datum, reizDatum: v.reizDatum, netzZiel: v.netzZiel },
+    ...(v.athletenText ? { athletenText: v.athletenText } : {}),
+  }));
 }
 
 /** Tage, die aus anderem Grund keinen Reiz aufnehmen: Ruhetag oder fester Termin des Skeletts, "keine harte Einheit", Wettkampf und der Tag davor, ein Termin mit anderen. */

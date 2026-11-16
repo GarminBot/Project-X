@@ -41,6 +41,7 @@ import {
   planRefreshNeed,
   planVersuchLage,
   phasenAnzeige,
+  PLAN_RUECKBLICK_TAGE,
 } from "@/lib/plan";
 import { BATCH_GEDULD_MS, laufenderBatch } from "@/lib/planBatch";
 import { dispatchProactiveCheck } from "@/lib/proactive";
@@ -207,10 +208,12 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // Vereinbarte Wochenzahlen, die noch gelten — der Wochenvertrag wendet sie je Woche an
   // (lib/wochenvertrag.ts), hier stehen sie nur sichtbar bei der festen Struktur.
   const wochenzahlen = (skelett?.wochenregeln ?? []).filter((r) => r.bis == null || r.bis >= today);
-  // 21 Tage zurueck: so lange bleiben Planzeilen stehen, und genau so weit
-  // reicht die VO2max-Pflicht fuer Masters (R-83, Check 10). Die Vorwoche
-  // fuer Check 4 und 5 ist der juengste Teil davon.
-  const vergangen = await getPastPlannedWorkouts(user.sub, shiftIsoDate(today, -21), shiftIsoDate(today, -1));
+  // So weit zurueck, wie Planzeilen stehen bleiben (PLAN_RUECKBLICK_TAGE): dieselben
+  // Zeilen wie Neuaufbau und Netz. Der Wochenumfang (lib/wochenumfang.ts) zaehlt feste
+  // Termine der letzten vier Wochen daraus — mit 21 Tagen haette die Seite einen anderen
+  // Schnitt gerechnet als die Planung. Die VO2max-Pflicht (R-83, Check 10) und die
+  // Vorwoche fuer Check 4 und 5 sind der juengste Teil davon.
+  const vergangen = await getPastPlannedWorkouts(user.sub, shiftIsoDate(today, -PLAN_RUECKBLICK_TAGE), shiftIsoDate(today, -1));
   // EIN Pruef-Kontext fuer Seite, Planung und Chat (lib/planPruefKontext.ts):
   // Soll je Kalenderwoche, Ausnahmen aus Struktur (Zyklus, Taper, Lager,
   // Krankheit) statt aus dem Wortlaut des Phasen-Labels, Masters, Varianten.

@@ -31,8 +31,10 @@ import { ladeGemeinsameTermine } from "./partnerRepo";
 import { aktiveTerminTage, type GemeinsamerTermin } from "./partnerTermine";
 import { krankheitAus } from "./krankheit";
 import { baueWochenKontext } from "./planPruefKontext";
-import { abstandKontextAus, wochenBilanzenFuer, type PruefbarerTag } from "./planSanity";
+import { abstandKontextAus, kraftKontextAus, umfangKontextAus, wochenBilanzenFuer, type PruefbarerTag } from "./planSanity";
+import { umfangsVerstoesse } from "./wochenumfang";
 import { abstandsVerstoesse, erzwingeAbstand, type AbstandsVerstoss } from "./harteTage";
+import { erzwingeKraftAbstand, kraftVerstoesse, type KraftVerstoss } from "./kraftAbstand";
 import { sportFamilie, watchSportHinweis } from "./sportFamilie";
 import { KURZAUFZEICHNUNG_MIN } from "./analyticsShaping";
 import { istSprintPivotSport } from "./kraftphase";
@@ -88,12 +90,13 @@ const alsPruefbar = (w: {
  * anatomischen Anpassung (erste Wochen, Wiedereinstieg) sind es leichte Lasten.
  * Vorher stand hier immer "Basis" mit schweren Saetzen.
  */
-function inhaltFuer(g: Geladen, phase: string | null | undefined) {
+function inhaltFuer(g: Geladen, phase: string | null | undefined, vorHart = false) {
   const sport = g.profile.sport ?? null;
   return kraftNetzInhalt({
     sprintPivot: sport != null && istSprintPivotSport(sport),
     erhalt: phase === "erhalt",
     leicht: g.profile.level === "einsteiger" || phase === "anatomisch",
+    vorHart,
   });
 }
 
@@ -114,14 +117,21 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
   vergangen: Parameters<typeof alsPruefbar>[0][],
   /** Die gemeinsamen Termine im Fenster, wie der Neuaufbau sie fuer die Normalisierung geladen hat. */
   termine: readonly GemeinsamerTermin[] = [],
-): Promise<{ zeilen: T[]; eingetragen: string[]; abstand: string[]; wiedereinstieg: Wiedereinstieg | null; fundament: FundamentSteuerung | null }> {
+): Promise<{ zeilen: T[]; eingetragen: string[]; abstand: string[]; kraft: string[]; umfang: string[]; wiedereinstieg: Wiedereinstieg | null; fundament: FundamentSteuerung | null }> {
   try {
     const g = await ladeNetzKontext(userId, heute);
+    // DIE ZEILEN VOR DEM FENSTER. Die Wochenplanung am Sonntagabend plant ab Montag: der
+    // Sonntag steht dann weder im Vorschlag noch davor, und schwere Kraft am Sonntag vor
+    // Intervallen am Montag blieb unbemerkt (Pruefer-Befund 16.11.2026). Davor ist alles
+    // vor dem ersten Tag des Fensters, mindestens alles vor heute.
+    const fensterAb = normalisiert.reduce((m, w) => (w.date < m ? w.date : m), "9999-12-31");
+    const davorBis = fensterAb !== "9999-12-31" && fensterAb > heute ? fensterAb : heute;
+    const davor = vergangen.filter((w) => w.date < davorBis);
     const pruef = baueWochenKontext({
       profile: g.profile,
       races: g.races,
       heute,
-      vergangen: vergangen.filter((w) => w.date < heute).map((w) => ({ ...w, detail: w.detail ?? "" })),
+      vergangen: davor.map((w) => ({ ...w, detail: w.detail ?? "" })),
       aktivitaeten: g.activities,
       krank: g.krank,
       terminTage: aktiveTerminTage(termine),
@@ -144,7 +154,7 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
           normalisiert.map((w) => ({ ...w, fest: w.id != null || terminTage.has(w.date) || (heuteGemacht && w.date === heute) })),
           abstandK,
           lockerStattHart,
-          vergangen.filter((w) => w.date < heute).map((w) => ({ date: w.date, title: w.title, detail: w.detail ?? "", sessionTyp: w.sessionTyp, arbeitMin: w.arbeitMin, outcome: w.outcome })),
+          davor.map((w) => ({ date: w.date, title: w.title, detail: w.detail ?? "", sessionTyp: w.sessionTyp, arbeitMin: w.arbeitMin, outcome: w.outcome })),
         )
       : null;
     // Das Hilfsfeld `fest` gehoert nur dieser Rechnung — es geht nicht in die Datenbank.
@@ -156,11 +166,11 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
     const basis: T[] = entschaerft ? entschaerft.zeilen.map(ohneFest) : [...normalisiert];
     const abstand = (entschaerft?.geaendert ?? []).map((x) => `${x.datum} ("${x.vorher}")`);
 
+
     const bilanzen = wochenBilanzenFuer(
       basis.map((w) => alsPruefbar({ ...w, pinned: w.id != null })),
       pruef.kontext,
     );
-    const inhalt = inhaltFuer(g, pruef.kontext.kraftphase);
     let zeilen = [...basis];
     const eingetragen: string[] = [];
     for (const b of bilanzen) {
@@ -169,16 +179,39 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
       if (b.sonntag < heute || !b.vollstaendig) continue;
       const kand = kraftNetzTag(b);
       if (!kand) continue;
-      zeilen = ersetzeZeile(zeilen, kand, inhalt);
+      // Am Tag vor einer Schwelle nur die leichte Fassung, Kraft-Abstand (lib/kraftAbstand.ts).
+      zeilen = ersetzeZeile(zeilen, kand, inhaltFuer(g, pruef.kontext.kraftphase, kand.vorSchwelle === true));
       eingetragen.push(`${kand.datum} (${kand.modus})`);
     }
+
+    // ── SCHWERE BEINKRAFT UND DIE HARTE EINHEIT (lib/kraftAbstand.ts) ──────
+    //
+    // Nach dem Abstand (er kann die harte Einheit locker gemacht haben, dann ist die
+    // Kraft davor wieder in Ordnung) und NACH dem Kraft-Netz: was das Netz eintraegt,
+    // haelt dieselbe Regel (bis zum 16.11. lief die Sicherung davor und sah die Kraft des
+    // Netzes nie). Die schwere Krafteinheit wird eine leichte mit moderater Beinarbeit
+    // und bleibt eine Krafteinheit. Die harte Einheit fasst diese Sicherung nie an.
+    const kraftK = kraftKontextAus(pruef.kontext);
+    const kraftEntschaerft = kraftK
+      ? erzwingeKraftAbstand(
+          zeilen.map((w) => ({ ...w, fest: w.id != null || terminTage.has(w.date) || (heuteGemacht && w.date === heute) })),
+          kraftK,
+          leichteKraftStatt,
+          davor.map((w) => ({ date: w.date, title: w.title, detail: w.detail ?? "", sessionTyp: w.sessionTyp, arbeitMin: w.arbeitMin, slot: w.slot, startTime: w.startTime, outcome: w.outcome })),
+        )
+      : null;
+    if (kraftEntschaerft) zeilen = kraftEntschaerft.zeilen.map(ohneFest);
+    const kraft = (kraftEntschaerft?.geaendert ?? []).map((x) => `${x.datum} ("${x.vorher}")`);
     // Der gerechnete Wiedereinstieg und die Fundamentphase gehen mit zurueck: der
     // Neuaufbau prueft damit das Phasen-Label, ohne die Aktivitaeten ein zweites Mal zu
     // laden — gegen dieselbe Steuerung, die er als Auftrag gelesen hat.
-    return { zeilen, eingetragen, abstand, wiedereinstieg: pruef.wiedereinstieg, fundament: pruef.fundament };
+    // Der Wochenumfang wird hier nur NACHGEZAEHLT, nicht gekuerzt — fuer das Protokoll.
+    const umfangK = umfangKontextAus(pruef.kontext);
+    const umfang = umfangK ? umfangsVerstoesse(zeilen.map((w) => ({ ...w, pinned: w.id != null })), umfangK).filter((v) => v.hart).map((v) => v.text) : [];
+    return { zeilen, eingetragen, abstand, kraft, umfang, wiedereinstieg: pruef.wiedereinstieg, fundament: pruef.fundament };
   } catch (err) {
     console.error(`Wochenvertrag-Netz (Neuaufbau) ${userId}:`, err);
-    return { zeilen: normalisiert, eingetragen: [], abstand: [], wiedereinstieg: null, fundament: null };
+    return { zeilen: normalisiert, eingetragen: [], abstand: [], kraft: [], umfang: [], wiedereinstieg: null, fundament: null };
   }
 }
 
@@ -200,6 +233,44 @@ export function lockerStattHart<T extends NormalisierbarerTag>(z: T, v: Pick<Abs
       `Locker im Grundlagenbereich, gleichmässig und ohne Tempoanteile. ` +
       `Die harte Einheit dieses Tages entfällt: zwischen zwei harten Tagen liegen mindestens ${v.mindestTage * 24} Stunden. Nachgeholt wird sie nicht.`,
     sessionTyp: "z1z2",
+    arbeitMin: null,
+  };
+}
+
+/** Der Titel der leichten Krafteinheit — "leicht" darin sagt dem Code die Stufe. */
+export const LEICHTE_KRAFT_TITEL = "Kraft leicht: Beine moderat, Rumpf und Stabilität";
+
+/** So lange dauert die leichte Krafteinheit hoechstens, die an Stelle einer schweren tritt. */
+export const LEICHTE_KRAFT_MAX_MIN = 40;
+
+/**
+ * Die leichte Krafteinheit an Stelle einer schweren, die zu dicht vor einer harten
+ * Einheit, am Folgetag einer schweren oder zu oft in der Woche lag.
+ *
+ * Sie bleibt eine Krafteinheit (Typ "kraft") MIT Beinarbeit, nur moderat: sonst haette
+ * eine Woche mit ihrer einzigen schweren Einheit danach Rumpf und Mobilitaet, und der
+ * Wochenvertrag zaehlte sie trotzdem als Kraft (Pruefer-Befund 16.11.2026). Die Regel
+ * meint schwere Lasten ab 80 %; zehn bis zwoelf Wiederholungen mit Reserve gehoeren
+ * nicht dazu. Ihr Titel nennt sie leicht: daran liest der Code die Stufe
+ * (lib/kraftAbstand.ts). Der Text steht im Plan des Athleten: seine Worte, Umlaute,
+ * keine Regelnummer.
+ */
+export function leichteKraftStatt<T extends NormalisierbarerTag>(z: T, v: Pick<KraftVerstoss, "art">): T {
+  const grund =
+    v.art === "vorReiz"
+      ? "sie lag weniger als 24 Stunden vor einer harten Einheit, und die gehört auf frische Beine"
+      : v.art === "folgetag"
+        ? "schwere Beinkraft an zwei Tagen in Folge erholt sich nicht"
+        : "mehr als zwei schwere Krafttage in einer Woche sind zu viel";
+  return {
+    ...z,
+    title: LEICHTE_KRAFT_TITEL,
+    detail:
+      `Moderate Kraft statt schwerer Lasten, ohne Sprünge: Kniebeuge oder Beinpresse und Ausfallschritte, 2–3 Sätze zu 10–12 Wiederholungen mit mittlerem Gewicht (drei Wiederholungen bleiben übrig), ` +
+      `dazu Rumpf (Unterarmstütz, Seitstütz, Dead Bug) und Mobilität für Hüfte und Sprunggelenk. ` +
+      `Die schwere Krafteinheit dieses Tages entfällt: ${grund}.`,
+    sessionTyp: "kraft",
+    durationMin: typeof z.durationMin === "number" ? Math.min(z.durationMin, LEICHTE_KRAFT_MAX_MIN) : z.durationMin,
     arbeitMin: null,
   };
 }
@@ -378,6 +449,134 @@ export async function abstandVerstoesseAn(userId: string, heute: string, daten: 
     .map((v) => v.text);
 }
 
+/**
+ * Die letzte Sicherung fuer schwere Beinkraft in einem GESPEICHERTEN Plan (lib/kraftAbstand.ts),
+ * im Planlauf einmal am Tag — nach dem Abstand harter Tage, vor dem Kraft-Netz. Dieselben
+ * Grenzen wie erzwingeAbstandImPlan: nie heute, nie Vereinbartes, nie ein fester Termin
+ * oder eine Verabredung, nie ein Platzhalter des Standardplans. Aus der schweren
+ * Krafteinheit wird eine leichte; die harte Einheit fasst diese Sicherung nie an.
+ */
+export async function erzwingeKraftAbstandImPlan(userId: string, heute: string): Promise<string[]> {
+  const { rows, pruef, termine } = await ladeBilanzen(userId, heute);
+  const k = kraftKontextAus(pruef.kontext);
+  if (!k) return [];
+  const terminTage = new Set(aktiveTerminTage(termine));
+  const alsZeile = (w: (typeof rows)[number]) => ({
+    date: w.date,
+    title: w.title,
+    detail: w.detail ?? "",
+    sessionTyp: w.sessionTyp,
+    arbeitMin: w.arbeitMin,
+    slot: w.slot,
+    startTime: w.startTime,
+    pinned: w.pinned,
+    outcome: w.outcome,
+  });
+  const sicht = rows.filter((w) => w.herkunft !== "standard" && w.date >= shiftIsoDate(heute, -7));
+  const r = erzwingeKraftAbstand(
+    sicht.filter((w) => w.date >= heute).map((w) => ({ ...alsZeile(w), fest: w.date === heute || terminTage.has(w.date) })),
+    k,
+    // Fuer die Rechnung genuegt der Titel: er nennt die Einheit leicht. Was geschrieben
+    // wird, baut leichteKraftStatt unten aus der Zeile der Datenbank.
+    (z) => ({ ...z, title: LEICHTE_KRAFT_TITEL }),
+    sicht.filter((w) => w.date < heute).map(alsZeile),
+  );
+  const hinweise: string[] = [];
+  const erledigt = new Set<string>();
+  for (const g of r.geaendert) {
+    const schluessel = `${g.datum}|${g.vorher}`;
+    if (erledigt.has(schluessel)) continue;
+    erledigt.add(schluessel);
+    // Der Stand von eben kann ueberholt sein: geschrieben wird nur, wenn die schwere
+    // Krafteinheit noch so dasteht.
+    const jetzt = await getPlannedWorkoutsByDate(userId, g.datum);
+    const ziele = jetzt.filter((w) => !w.pinned && w.sessionTyp === "kraft" && w.title === g.vorher);
+    if (ziele.length === 0) {
+      hinweise.push(`${g.datum}: Kraft-Abstand ausgesetzt — der Tag hat sich waehrend des Laufs geaendert.`);
+      continue;
+    }
+    for (const alt of ziele) {
+      const neu = leichteKraftStatt(
+        {
+          date: alt.date,
+          day: weekdayShortZurich(alt.date),
+          title: alt.title,
+          detail: alt.detail ?? "",
+          watchEligible: alt.watchEligible ?? false,
+          watchSport: alt.watchPlan?.sport,
+          slot: (alt.slot ?? "ganztags") as "am" | "pm" | "ganztags",
+          sessionTyp: "kraft",
+          durationMin: alt.durationMin ?? undefined,
+          arbeitMin: alt.arbeitMin ?? null,
+        },
+        { art: g.art },
+      );
+      const { bestEffortRemoveFromWatch } = await import("./planEditTool");
+      await bestEffortRemoveFromWatch(userId, alt);
+      await setPlannedWorkout(userId, alt.date, {
+        day: weekdayShortZurich(alt.date),
+        title: neu.title,
+        detail: neu.detail,
+        slot: alt.slot ?? "ganztags",
+        // Die Schritte der schweren Einheit passen nicht mehr; sie entstehen beim naechsten Push neu.
+        watchPlan: alt.watchPlan ? { sport: alt.watchPlan.sport, steps: [] } : null,
+        sessionTyp: "kraft",
+        durationMin: neu.durationMin ?? null,
+        arbeitMin: null,
+        vereinbart: false,
+        // Die Notiz je Fall: /plan zeigt sie als Herkunft der ersten Zeile.
+        note:
+          g.art === "vorReiz"
+            ? "Angepasst: schwere Kraft vor einer harten Einheit"
+            : g.art === "folgetag"
+              ? "Angepasst: schwere Kraft an zwei Tagen in Folge"
+              : "Angepasst: zu viele schwere Krafttage in der Woche",
+      });
+      hinweise.push(`${g.datum}: schwere Krafteinheit "${g.vorher}" wird leicht (${g.art}).`);
+    }
+  }
+  return hinweise;
+}
+
+/**
+ * Wochen, die nach einer Aenderung mehr tragen als der reale Schnitt plus Rampe (oder
+ * eine Entlastungswoche, die keine mehr ist) — fuer das Edit-Werkzeug, nur die
+ * Kalenderwochen der beruehrten Tage.
+ */
+export async function umfangVerstoesseAn(userId: string, heute: string, daten: readonly string[]): Promise<string[]> {
+  const montage = new Set(daten.filter((d) => d >= heute).map((d) => wochenMontag(d)));
+  if (montage.size === 0) return [];
+  const { rows, pruef } = await ladeBilanzen(userId, heute);
+  const k = umfangKontextAus(pruef.kontext);
+  if (!k) return [];
+  const zeilen = rows
+    .filter((w) => w.herkunft !== "standard" && w.date >= heute)
+    .map((w) => ({ date: w.date, title: w.title, sessionTyp: w.sessionTyp, durationMin: w.durationMin, outcome: w.outcome, pinned: w.pinned }));
+  return umfangsVerstoesse(zeilen, k)
+    .filter((v) => v.hart && montage.has(v.montag))
+    .map((v) => v.text);
+}
+
+/**
+ * Schwere Beinkraft, die nach einer Aenderung zu dicht vor einer harten Einheit, am
+ * Folgetag oder zu oft liegt und einen dieser Tage betrifft — fuer das Edit-Werkzeug.
+ */
+export async function kraftAbstandVerstoesseAn(userId: string, heute: string, daten: readonly string[]): Promise<string[]> {
+  const beruehrt = new Set(daten.filter((d) => d >= heute));
+  if (beruehrt.size === 0) return [];
+  const { rows, pruef } = await ladeBilanzen(userId, heute);
+  const k = kraftKontextAus(pruef.kontext);
+  if (!k) return [];
+  const zeilen = rows
+    .filter((w) => w.herkunft !== "standard" && w.date >= shiftIsoDate(heute, -7))
+    .map((w) => ({ date: w.date, title: w.title, detail: w.detail ?? "", sessionTyp: w.sessionTyp, arbeitMin: w.arbeitMin, slot: w.slot, startTime: w.startTime, pinned: w.pinned, outcome: w.outcome }));
+  // Alle beteiligten Tage: bei zwei Tagen in Folge auch der, der nicht weichen soll, bei
+  // "zu oft" jeder schwere Tag der Woche (Pruefer-Befund 16.11.2026).
+  return kraftVerstoesse(zeilen, k)
+    .filter((v) => v.tage.some((d) => beruehrt.has(d)))
+    .map((v) => v.text);
+}
+
 export async function kraftLueckenInWochen(userId: string, heute: string, daten: readonly string[]): Promise<string[]> {
   const montage = new Set(daten.filter((d) => d >= wochenMontag(heute)).map((d) => wochenMontag(d)));
   if (montage.size === 0) return [];
@@ -396,12 +595,12 @@ export async function kraftLueckenInWochen(userId: string, heute: string, daten:
  */
 export async function ergaenzeKraftNetz(userId: string, heute: string): Promise<string[]> {
   const { g, pruef, bilanzen } = await ladeBilanzen(userId, heute);
-  const inhalt = inhaltFuer(g, pruef.kontext.kraftphase);
   const hinweise: string[] = [];
   for (const b of bilanzen) {
     if (b.sonntag < heute || !b.vollstaendig) continue;
     const kand = kraftNetzTag(b);
     if (!kand) continue;
+    const inhalt = inhaltFuer(g, pruef.kontext.kraftphase, kand.vorSchwelle === true);
     // DER STAND VON EBEN KANN UEBERHOLT SEIN: zwischen dem Lesen oben und diesem
     // Schreiben kann ein Neuaufbau oder eine Aenderung im Chat den Tag umgebaut haben.
     // setPlannedWorkout mit "ganztags" schriebe dann die erste Zeile eines neuen Paars

@@ -89,6 +89,7 @@ import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { berechneTrainingsRealitaet, renderTrainingsRealitaet } from "./trainingsRealitaet";
 import { pruefeChecklist, renderChecklist } from "./planChecklist";
 import { activityLoad, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate, lastZeilenWarnung } from "./trainingLoad";
+import { ACWR_NICHT_TRAGFAEHIG, acwrTragfaehigAus } from "./injuryKriterien";
 import { disziplinReihenfolge, hauptSportBucket, laufRadFolge } from "./sportreihe";
 import {
   computeTrainability,
@@ -1708,7 +1709,13 @@ Summe: ${p.mahlzeiten.reduce((s, m) => s + m.calories, 0)} kcal / ${p.mahlzeiten
 
 
 /**
- * Geplanter Wochenumfang gegen das vereinbarte Budget — als fertige Zahl.
+ * Geplanter Wochenumfang gegen das Wochenziel — als fertige Zahl.
+ *
+ * Das Wochenziel ist die Zielgroesse, nicht die Planmenge (Trainingsgrundlagen, Wochenvolumen aus dem Ist): geplant wird aus dem
+ * realen Schnitt plus Rampe (lib/wochenumfang.ts). Bis zum 16.11.2026 hiess es hier
+ * "vereinbartes Budget" und "61 % unter dem Budget" — eine Einladung, die Woche bis zum
+ * Ziel aufzufuellen, waehrend das Edit-Werkzeug im selben Zug die Grenze aus dem Ist
+ * nannte (Pruefer-Befund).
  *
  * Der Nutzer meldete "zeit steht im training und wird nicht beruecksichtigt".
  * Die Dauer stand nur im Fliesstext jeder einzelnen Einheit; niemand hat die
@@ -1741,16 +1748,16 @@ function wochenUmfangText(
     // dann nachweislich zu niedrig. Lieber die Zahl ohne Wertung nennen als
     // eine Wertung, die auf halben Daten beruht.
     if (w.tage < 7 || w.ohneDauer > 0) {
-      return `- Woche ab ${w.montag}: ${h} in ${w.einheiten} Einheiten${offen} (nur ${w.tage} von 7 Tagen im Fenster — keine Budget-Wertung möglich)`;
+      return `- Woche ab ${w.montag}: ${h} in ${w.einheiten} Einheiten${offen} (nur ${w.tage} von 7 Tagen im Fenster — kein Vergleich möglich)`;
     }
     const ab = Math.round(((w.minuten - budgetMin) / budgetMin) * 100);
-    const wertung = Math.abs(ab) <= 15 ? "im Budget" : ab > 0 ? `${ab} % ÜBER dem Budget` : `${-ab} % unter dem Budget`;
+    const wertung = Math.abs(ab) <= 15 ? "beim Wochenziel" : ab > 0 ? `${ab} % ÜBER dem Wochenziel` : `${-ab} % unter dem Wochenziel`;
     return `- Woche ab ${w.montag}: ${h} in ${w.einheiten} Einheiten${offen} — ${wertung}`;
   });
   const budgetZeile =
     budgetMin == null
-      ? "(kein Wochenbudget vereinbart — du bestimmst das Volumen selbst)"
-      : `(vereinbartes Budget: ${budgetStunden} h/Woche)`;
+      ? "(kein Wochenziel gesetzt — das Volumen folgt dem, was der Athlet wirklich trainiert)"
+      : `(Wochenziel: ${budgetStunden} h/Woche — die Zielgroesse, nicht die Planmenge: der Umfang steigt aus dem, was der Athlet wirklich trainiert, um hoechstens 10 % je Woche dorthin)`;
   return `Geplanter Umfang ${budgetZeile}:\n${zeilen.join("\n")}`;
 }
 
@@ -2688,7 +2695,11 @@ export function buildAthleteContext(params: {
   const latestLoad = loadSeries[loadSeries.length - 1];
   const acwr = computeAcwr(dailyLoadByDate, today);
   const rampRate = computeRampRate(loadSeries);
-  const injuryRisk = computeInjuryRisk(acwr, rampRate);
+  // Bei tiefer Grundlast oder weniger als sechs Wochen Daten ist die Load Ratio ein
+  // Rechenartefakt (lib/injuryKriterien.ts): kein Kriterium, keine Massnahme, und im
+  // Kontext steht dazu, dass sie nichts aussagt.
+  const acwrOk = acwrTragfaehigAus(dailyLoadByDate, latestLoad?.ctl, today);
+  const injuryRisk = computeInjuryRisk(acwr, rampRate, acwrOk);
   // Abschnitt 5.1: Richtung der Form ueber 3-5 Tage. computeLoadSeries liefert
   // chronologisch aufsteigend, tsbTrend erwartet den neuesten Wert vorn.
   const trend = tsbTrend([...loadSeries].reverse().map((d) => d.tsb));
@@ -2706,6 +2717,7 @@ export function buildAthleteContext(params: {
   const overload = detectOverload({
     days: overloadTage,
     acwr,
+    acwrTragfaehig: acwrOk,
     // RF-01.3: bei Athletinnen loesen HRV und Ruhepuls allein kein Downgrade
     // aus — in der Lutealphase sinkt die HRV systematisch um 3-9 % und der
     // Ruhepuls steigt um rund 3 %, auf die eigene Baseline normalisiert fast
@@ -3690,7 +3702,7 @@ ${
       // "TSB von -14 auf -8 ist eine Erholung in Gang". Ohne die Richtung
       // behandelt das Modell "wird gerade besser" wie "wird gerade
       // schlechter" — und genau darauf beruht die Gating-Regel aus 16.1.
-      `Fitness ${latestLoad.ctl}, Ermuedung ${latestLoad.atl}, ${trend.text || `Form ${latestLoad.tsb}`}${acwr != null ? `, Load Ratio ${acwr}` : ""}${rampRate != null ? `, Ramp ${rampRate}/Woche` : ""}, Verletzungsrisiko ${injuryRisk.score}/100 (${injuryRisk.label}). Aus Herzfrequenz geschaetzt (hrTSS).` +
+      `Fitness ${latestLoad.ctl}, Ermuedung ${latestLoad.atl}, ${trend.text || `Form ${latestLoad.tsb}`}${acwr != null ? `, Load Ratio ${acwr}${acwrOk ? "" : ` (${ACWR_NICHT_TRAGFAEHIG})`}` : ""}${rampRate != null ? `, Ramp ${rampRate}/Woche` : ""}, Verletzungsrisiko ${injuryRisk.score}/100 (${injuryRisk.label}). Aus Herzfrequenz geschaetzt (hrTSS).` +
       // R-05: die Ramp Rate stand bisher nur als Zahl da. Das Urteil dazu
       // (bis 5 unauffaellig, ab 7 Verletzungsrisiko) lag als Konstante in
       // lib/zyklus.ts und wurde von niemandem gelesen. Erscheint nur, wenn es

@@ -16,6 +16,7 @@
 // Die Schwellen stammen aus Abschnitt 5 des Referenzdokuments (Adaptive
 // Steuerung) und aus lib/overload.ts / lib/alerts.ts, nicht aus dem Bauch.
 
+import { ACWR_NICHT_TRAGFAEHIG } from "../injuryKriterien";
 import { tempoMitLabel } from "../analyticsShaping";
 import { sessionTypAusText, tsbTrend, type SessionTyp } from "../gating";
 import { DECOUPLING_SCHWELLE_PCT, VI_AUFFAELLIG, VI_NORMAL_MAX, type ExecutionKennzahlen } from "../execution";
@@ -131,7 +132,7 @@ export function entscheideNachTraining(
 
   if (state.load) {
     fakten.push(`Fitness ${state.load.ctl}, Ermüdung ${state.load.atl}, Form ${state.load.tsb}` +
-      (state.acwr != null ? `, Load Ratio ${state.acwr}` : ""));
+      (state.acwr != null ? `, Load Ratio ${state.acwr}${state.acwrTragfaehig === false ? ` (${ACWR_NICHT_TRAGFAEHIG})` : ""}` : ""));
   }
   const heute = state.healthDays.find((h) => h.date === activity.date);
   if (heute?.sleepHours != null || heute?.restingHr != null || heute?.hrv != null) {

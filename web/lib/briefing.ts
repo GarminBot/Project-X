@@ -20,6 +20,7 @@
 // schedule_message) — dieselbe wie die Nachricht nach dem Training, nicht die
 // volle Chat-Schleife.
 
+import { ACWR_NICHT_TRAGFAEHIG } from "./injuryKriterien";
 import type { GarminSnapshot } from "./garminMetrics";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { darfProaktiv } from "./budget";
@@ -449,7 +450,7 @@ export async function sendMorningBriefing(
     if (engineState.load) {
       zeilen.push(
         `Fitness ${engineState.load.ctl}, Ermuedung ${engineState.load.atl}, Form ${engineState.load.tsb}` +
-          (engineState.acwr != null ? `, Load Ratio ${engineState.acwr}` : ""),
+          (engineState.acwr != null ? `, Load Ratio ${engineState.acwr}${engineState.acwrTragfaehig === false ? ` (${ACWR_NICHT_TRAGFAEHIG})` : ""}` : ""),
       );
     }
     // Die letzte Einheit als Vergleichspunkt — der Screenshot nennt genau das

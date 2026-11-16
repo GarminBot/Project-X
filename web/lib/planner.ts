@@ -216,7 +216,29 @@ export function generateWeekPlan(
     return { date, day, title, detail, sessionTyp, startTime: null, status: i === 0 ? "heute" : "geplant" };
   });
 
-  return skelett ? wendeSkelettAn(tage, skelett, { sport, level, skelettLevel: skelettLevel ?? level, isBlockWeek, cocktail, strength }) : tage;
+  const fertig = skelett ? wendeSkelettAn(tage, skelett, { sport, level, skelettLevel: skelettLevel ?? level, isBlockWeek, cocktail, strength }) : tage;
+  return kraftVorHartLeicht(fertig);
+}
+
+/**
+ * Schwere Beinkraft liegt nie in den 24 Stunden vor einer harten Einheit (lib/kraftAbstand.ts). Das
+ * Muster legt die Kraft aber oft auf den Tag davor (in der Blockwoche immer): dort steht
+ * die leichte Fassung, und der Titel sagt es. Bis zum 16.11.2026 stand dort Maximalkraft,
+ * und /plan warnte jede Woche vor dem eigenen Standardplan (Pruefer-Befund).
+ * Gerechnet nach dem Skelett, das die Tage umsortiert, am Datum.
+ */
+function kraftVorHartLeicht(tage: PlanDay[]): PlanDay[] {
+  const hartAm = new Set(tage.filter((t) => t.sessionTyp === "hit" || t.sessionTyp === "schwelle").map((t) => t.date));
+  const naechster = (iso: string) => {
+    const d = new Date(`${iso}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 1);
+    return d.toISOString().slice(0, 10);
+  };
+  return tage.map((t) =>
+    t.sessionTyp === "kraft" && t.title === "Krafttraining" && hartAm.has(naechster(t.date))
+      ? { ...t, title: "Krafttraining (leicht)", detail: "Leichte Kraft ohne schwere Lasten: Rumpf, Stabilität und Mobilität — am Tag danach steht eine harte Einheit." }
+      : t,
+  );
 }
 
 /**

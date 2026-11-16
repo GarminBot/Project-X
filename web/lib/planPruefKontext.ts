@@ -27,6 +27,8 @@ import { plyoRahmen } from "./plyometrie";
 import { BLOCK_VERTEILT_ABSTAND_TAGE, HARTE_TAGE_ABSTAND_TAGE, HARTE_TAGE_MAX, mastersPruefKontext, mastersRahmen, type PlanZeileKurz } from "./masters";
 import { faelltAus, hartBudget, normalisiereSkelett, wettkampfDaten } from "./skeleton";
 import { ABSTAND_TAGE, HARTE_NEBENSPORT } from "./harteTage";
+import { aufzeichnungsTage, bezugsMontag, vergangeneMinutenJeTag, wochenSchnitt, type UmfangEinheit } from "./wochenumfang";
+import { mergeDuplicateActivities, type LoggedActivity } from "./analyticsShaping";
 import { sportFamilie } from "./sportFamilie";
 import { istMxAufzeichnung } from "./mx";
 import { reizFenster } from "./intensitaet";
@@ -93,6 +95,20 @@ export function kraftSollFuer(sport: Sport | null | undefined, phase: KraftLage[
  *     dran ist (11.3: "erst nach 1-2 Wochen", lib/wiedereinstieg.ts); Kraft bleibt
  *     (sie IST Teil des Wiedereinstiegs).
  */
+/**
+ * Der Wiedereinstieg fuer den Wochenumfang (Abschnitt 11): ab der Woche der ersten Einheit
+ * nach der Pause — in der Pause ab der Bezugswoche — hoechstens 60 % des Schnitts vor der
+ * Pause, +10 % je Woche. Ohne Schnitt vor der Pause keine Grenze.
+ */
+function umfangImWiedereinstieg(w: Wiedereinstieg, bezug: string, schnittVor: (montag: string) => number | null): { abMontag: string; vorher: number } | null {
+  if (!w.seit || (w.lage !== "laeuft" && w.lage !== "pause")) return null;
+  // laeuft: seit = erste Einheit danach, pauseTage = die Pause davor. pause: seit = letzte Einheit.
+  const letzte = w.lage === "laeuft" ? shiftIsoDate(w.seit, -(w.pauseTage ?? 0)) : w.seit;
+  const vorher = schnittVor(wochenMontag(letzte));
+  if (vorher == null || vorher <= 0) return null;
+  return { abMontag: w.lage === "laeuft" ? wochenMontag(w.seit) : bezug, vorher };
+}
+
 export function ausnahmenAus(a: {
   memberSince: Date | null | undefined;
   /** Das Level fuer den Zyklus (Entlastungswoche) — waehrend der Fundamentphase "einsteiger". */
@@ -185,6 +201,8 @@ export type PruefKontextEingabe = {
     fundament?: FundamentEintrag | null;
     /** Abschluss der Einrichtung — Beginn der Phase eines Einsteigers ohne Eintrag. */
     setupCompletedAt?: Date | null;
+    /** Die Quellen-Reihenfolge des Athleten — fuer die Zusammenfuehrung beim Wochenumfang. */
+    sourcePriority?: string[] | null;
   };
   races: Race[];
   heute: string;
@@ -192,7 +210,7 @@ export type PruefKontextEingabe = {
    * Die vergangenen Planzeilen (bis 21 Tage), wo der Aufrufer sie hat (/plan,
    * Neuaufbau, Netz). Der Chat laedt sie nicht: dort zaehlen die Aktivitaeten.
    */
-  vergangen?: (PlanZeileKurz & { durationMin?: number | null; arbeitMin?: number | null; pinned?: boolean | null })[];
+  vergangen?: (PlanZeileKurz & { durationMin?: number | null; arbeitMin?: number | null; pinned?: boolean | null; slot?: string | null; startTime?: string | null })[];
   /** Die aufgezeichneten Einheiten — aus ihnen kommen die erledigten Krafttage. */
   aktivitaeten: { date: string; type: string; title?: string | null; durationMin: number }[];
   /**
@@ -237,6 +255,17 @@ export type PruefKontextErgebnis = {
   /** Was eine laufende Fundamentphase fuer die Planung bedeutet (lib/fundament.ts). */
   fundament: FundamentSteuerung;
 };
+
+/**
+ * Jede reale Einheit einmal (lib/analyticsShaping.ts) — die Aufrufer geben teils rohe
+ * Zeilen (Garmin und Strava), teils schon zusammengefuehrte. Nur, wenn jede Zeile eine
+ * Kennung und eine Quelle traegt: ohne sie liefe die Zusammenfuehrung ins Leere.
+ */
+function zusammengefuehrt(aktivitaeten: PruefKontextEingabe["aktivitaeten"], reihenfolge: string[] | null | undefined): UmfangEinheit[] {
+  const vollstaendig = aktivitaeten.every((e) => typeof (e as Partial<LoggedActivity>).id === "string" && typeof (e as Partial<LoggedActivity>).source === "string");
+  if (!vollstaendig) return [...aktivitaeten];
+  return mergeDuplicateActivities(aktivitaeten as unknown as LoggedActivity[], reihenfolge ?? undefined);
+}
 
 export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis {
   const { profile, races, heute } = a;
@@ -383,6 +412,52 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
     ),
   };
 
+  // ── SCHWERE BEINKRAFT UND DIE HARTE EINHEIT (lib/kraftAbstand.ts) ────────
+  //
+  // Wo Kraft der Sport selbst ist (Fitness, Hyrox), gehoert die Verteilung der Hebetage
+  // dem Athleten: dort gilt nur "nie in den 24 h vor einem Reiz". Eine Krafteinheit an
+  // einem Tag mit festem Termin ist meist der Termin selbst (Crossfit am Samstag) und
+  // weicht nie von selbst.
+  const alleFix = (skelett?.eintraege ?? []).filter((e) => e.rolle === "fix");
+  const kraftAbstand: PruefKontext["kraftAbstand"] = {
+    ohneHaeufigkeit: sport === "fitness" || sport === "hyrox",
+    fixTag: (d) => alleFix.some((e) => e.tag === weekdayShortZurich(d) && !faelltAus(skelett, d, e)),
+  };
+
+  // ── DER WOCHENUMFANG AUS DEM IST (lib/wochenumfang.ts) ──────────────────
+  //
+  // Nur mit den vergangenen Planzeilen: ein fester Termin ohne Aufzeichnung zaehlt
+  // mit seiner geplanten Dauer, und ohne sie laege der Schnitt bei jedem Athleten mit
+  // Vereinstraining zu tief. Der Chat laedt sie nicht und prueft den Umfang deshalb
+  // nicht; das Edit-Werkzeug, /plan, Neuaufbau und Netz schon.
+  const umfang: PruefKontext["umfang"] =
+    a.vergangen === undefined
+      ? null
+      : (() => {
+          const einheiten = zusammengefuehrt(a.aktivitaeten, profile.sourcePriority);
+          const proTag = vergangeneMinutenJeTag(einheiten, a.vergangen ?? [], heute);
+          const aufgezeichnet = aufzeichnungsTage(einheiten);
+          const lagerWoche = (montag: string) => races.some((r) => r.kind === "trainingslager" && r.date <= shiftIsoDate(montag, 6) && (r.endDate ?? r.date) >= montag);
+          // Eine Woche im Trainingslager und eine Entlastungswoche des Zyklus sind nicht, was der
+          // Athlet sonst verkraftet: sie zaehlen nicht zum Schnitt. Mit der Entlastungswoche darin
+          // laege jede dritte Aufbauwoche des 3:1 ueber der Grenze (Pruefer-Befund 16.11.2026).
+          const zyklusEntlastung = (montag: string) =>
+            profile.memberSince != null && serieDerWoche(serien, montag, shiftIsoDate(montag, 6)) == null && zyklusLage(profile.memberSince, montag, level).testwoche;
+          const schnittVor = (montag: string) => wochenSchnitt(proTag, montag, { ausserhalb: (m) => lagerWoche(m) || zyklusEntlastung(m), aufgezeichnet });
+          const bezug = bezugsMontag(heute);
+          return {
+            schnitt: schnittVor(bezug),
+            schnittVor,
+            vergangenProTag: proTag,
+            entlastungAm: (montag: string) => ausnahmen.some((x) => x.art === "deload" && x.von <= montag && x.bis >= montag),
+            ausgenommenAm: (montag: string) =>
+              lagerWoche(montag) || ausnahmen.some((x) => (x.art === "rennserie" || x.art === "krank") && x.von <= shiftIsoDate(montag, 6) && x.bis >= montag),
+            // Das Wochenziel ist die Zielgroesse: die Rampe endet dort.
+            wochenzielMin: profile.weeklyGoalHours != null && profile.weeklyGoalHours > 0 ? Math.round(profile.weeklyGoalHours * 60) : null,
+            wiedereinstieg: umfangImWiedereinstieg(wieder, bezug, (m) => schnittVor(m).minuten),
+          };
+        })();
+
   const vergangen = a.vergangen ?? [];
   const kontext: PruefKontext = {
     skelett,
@@ -405,6 +480,8 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
     // R-85: Frische-Hierarchie und Dirt-Bike-Pause nach einer Serie (lib/rennserie.ts).
     rennserien: serien,
     abstand,
+    kraftAbstand,
+    umfang,
     fundament: fundament.laeuft
       ? { art: fundament.art!, ohneUeberSchwelle: fundament.ohneUeberSchwelle, ohneIntensitaetBis: fundament.ohneIntensitaetBis }
       : null,
@@ -415,7 +492,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
     vorwoche: a.vergangen
       ? vergangen
           .filter((w) => w.date >= shiftIsoDate(heute, -7))
-          .map((w) => ({ date: w.date, durationMin: w.durationMin, arbeitMin: w.arbeitMin, sessionTyp: w.sessionTyp, title: w.title, detail: w.detail, pinned: w.pinned, outcome: w.outcome }))
+          .map((w) => ({ date: w.date, durationMin: w.durationMin, arbeitMin: w.arbeitMin, sessionTyp: w.sessionTyp, title: w.title, detail: w.detail, pinned: w.pinned, outcome: w.outcome, slot: w.slot, startTime: w.startTime }))
       : undefined,
     wochen: {
       soll,

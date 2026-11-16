@@ -43,7 +43,7 @@
 import type { FundamentEintrag, PerformanceSettings } from "@/db/schema";
 import type { Level, Sport } from "./framework";
 import { berechneDecoupling, DECOUPLING_SCHWELLE_PCT, efReihe, efTrend, istLockereEinheit, type EfAktivitaet } from "./execution";
-import { injuryKriterien, mskFlagAus } from "./injuryKriterien";
+import { acwrTragfaehigAus, injuryKriterien, mskFlagAus } from "./injuryKriterien";
 import type { ReizDatenZeile, ReizVerlauf } from "./reiz";
 import { activityLoad, classifySport, computeAcwr, computeLoadSeries, wochenSprung, type LoadActivity } from "./trainingLoad";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag, zurichDayKey } from "./time";
@@ -343,6 +343,8 @@ function mskWochen(einheiten: readonly (EfAktivitaet & LoadActivity)[], settings
     const sonntag = shiftIsoDate(m, 6);
     const k = injuryKriterien({
       acwr: computeAcwr(tageslast, sonntag),
+      // In der Fundamentphase ist die Grundlast oft tief: dort ist die Load Ratio kein Kriterium.
+      acwrTragfaehig: acwrTragfaehigAus(tageslast, reihe.find((d) => d.date === sonntag)?.ctl, sonntag),
       tsbSeries: reihe.filter((d) => d.date <= sonntag).map((d) => d.tsb),
       wochenSprungPct: wochenSprung([...einheiten], sonntag).prozent,
     });

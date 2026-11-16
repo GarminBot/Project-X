@@ -46,7 +46,7 @@ import { mitSpur } from "@/lib/llm/kontext";
 import { pflegeFundament } from "@/lib/fundamentPflege";
 import { planLaufAktion, wochenplanungFaellig } from "@/lib/planFenster";
 import { wochenplanungAnstossen } from "@/lib/wochenplanung";
-import { ergaenzeKraftNetz, erzwingeAbstandImPlan } from "@/lib/wochenvertragNetz";
+import { ergaenzeKraftNetz, erzwingeAbstandImPlan, erzwingeKraftAbstandImPlan } from "@/lib/wochenvertragNetz";
 import {
   claimNotification,
   confirmNotification,
@@ -281,17 +281,23 @@ async function lauf() {
       if (!(await darfProaktiv(userId, "plan")).erlaubt) return;
       if (!(await claimNotification(userId, "plan-netz", heute))) return;
       try {
-        // ZUERST der Abstand harter Tage, dann die Kraft — dieselbe Reihenfolge wie im
-        // Neuaufbau (lib/wochenvertragNetz.ts netzFuerNeuaufbau): das Kraft-Netz rechnet
-        // mit dem, was danach noch hart ist. Scheitert der Abstand, laeuft die Kraft
-        // trotzdem; beides ohne Modell.
+        // ZUERST der Abstand harter Tage, dann das Kraft-Netz, dann die schwere Kraft —
+        // dieselbe Reihenfolge wie im Neuaufbau (lib/wochenvertragNetz.ts netzFuerNeuaufbau).
+        // Scheitert der Abstand, laeuft die Kraft trotzdem; alles ohne Modell.
         const abstandHinweise = await erzwingeAbstandImPlan(userId, heute).catch((err) => {
           console.error(`[plan-review] Abstand harter Tage fuer ${userId} gescheitert:`, err);
           return [] as string[];
         });
         const hinweise = await ergaenzeKraftNetz(userId, heute);
+        // Danach die schwere Beinkraft (lib/kraftAbstand.ts): sie rechnet mit dem, was nach
+        // dem Abstand noch hart ist, und sieht auch die Kraft, die das Netz eben eingetragen
+        // hat (dieselbe Reihenfolge wie im Neuaufbau). Sie bleibt eine Krafteinheit.
+        const kraftAbstandHinweise = await erzwingeKraftAbstandImPlan(userId, heute).catch((err) => {
+          console.error(`[plan-review] Kraft-Abstand fuer ${userId} gescheitert:`, err);
+          return [] as string[];
+        });
         await confirmNotification(userId, "plan-netz", heute);
-        for (const h of [...abstandHinweise, ...hinweise]) netz.push(`${userId}: ${h}`);
+        for (const h of [...abstandHinweise, ...kraftAbstandHinweise, ...hinweise]) netz.push(`${userId}: ${h}`);
       } catch (err) {
         // Ein Fehler im Netz kostet den Plan nichts; der naechste Lauf versucht es
         // wieder. Kein Fehlerzaehler: es ist kein Ausfall der Planung.

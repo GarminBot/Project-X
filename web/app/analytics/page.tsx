@@ -47,6 +47,7 @@ import {
   LAST_ZEILEN,
   lastZeilenWarnung,
 } from "@/lib/trainingLoad";
+import { acwrTragfaehigAus } from "@/lib/injuryKriterien";
 import { computeTrainingReadiness, type ReadinessDay } from "@/lib/analyticsReadiness";
 import { computeMonthlyVolume, computeWeeklyVolume, groupLikelyDuplicateActivities, mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { efReihe, efTrend, vo2VsEfDivergenz } from "@/lib/execution";
@@ -160,7 +161,10 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const heuteLast = loadSeries[loadSeries.length - 1] ?? null;
   const acwr = computeAcwr(dailyLoadByDate, todayIso);
   const rampRate = computeRampRate(loadSeries);
-  const injuryRisk = computeInjuryRisk(acwr, rampRate);
+  // Bei tiefer Grundlast oder weniger als sechs Wochen Daten ist die Load Ratio ein
+  // Rechenartefakt (lib/injuryKriterien.ts) — dieselbe Bedingung wie im Coach.
+  const acwrOk = acwrTragfaehigAus(dailyLoadByDate, heuteLast?.ctl, todayIso);
+  const injuryRisk = computeInjuryRisk(acwr, rampRate, acwrOk);
   const { monotony, strain } = computeMonotonyStrain(dailyLoadByDate, todayIso);
 
   const readinessDays: ReadinessDay[] = healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, sleepHours: h.sleepHours }));
@@ -638,7 +642,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
   const heuteAbschnitt = (
     <Abschnitt id="heute-titel" titel="Heute" info={ERKLAERUNG.analyseHeute()}>
-      <Heute readiness={readiness} garminReadiness={garminReadiness} acwr={acwr} injuryRisk={injuryRisk} rampRate={rampRate} monotony={monotony} strain={strain} sportSplit={sportSplit} schwellen={schwellen} radZuerst={radZuerst} />
+      <Heute readiness={readiness} garminReadiness={garminReadiness} acwr={acwr} acwrTragfaehig={acwrOk} injuryRisk={injuryRisk} rampRate={rampRate} monotony={monotony} strain={strain} sportSplit={sportSplit} schwellen={schwellen} radZuerst={radZuerst} />
     </Abschnitt>
   );
 

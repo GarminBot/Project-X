@@ -85,9 +85,12 @@ test("Ueberlastungs-Block: ein echter Sprung kommt aus den Einheiten, mit seinen
     const t = new Date(Date.parse(`${montag}T00:00:00Z`) + d * 86_400_000).toISOString().slice(0, 10);
     return { date: t, type: "Lauf", title: "Lauf", durationMin: 60, avgHr: null, distanceKm: 10, rpe: null };
   });
-  const vorher = ["2026-10-05", "2026-10-12", "2026-10-19", "2026-10-26"].flatMap(woche);
-  const jetzt = ["2026-11-02", "2026-11-03", "2026-11-04"].map((date) => ({ date, type: "Lauf", title: "Lauf", durationMin: 80, avgHr: null, distanceKm: 10, rpe: null }));
-  const v = urteileUeberlastung({ activities: [...vorher, ...jetzt], healthDays: [], performanceSettings: null, today: "2026-11-04", sex: null });
+  // Zwoelf Wochen mit Puls und Schwellenpuls: unter sechs Wochen Daten oder Fitness 25 ruht
+  // das ganze Flag (seit 16.11.2026), und hier geht es um die Verdrahtung des Sprungs.
+  const montage = Array.from({ length: 12 }, (_, i) => new Date(Date.parse("2026-10-26T00:00:00Z") - i * 7 * 86_400_000).toISOString().slice(0, 10)).reverse();
+  const vorher = montage.flatMap(woche).map((a) => ({ ...a, avgHr: 165 }));
+  const jetzt = ["2026-11-02", "2026-11-03", "2026-11-04"].map((date) => ({ date, type: "Lauf", title: "Lauf", durationMin: 80, avgHr: 165, distanceKm: 10, rpe: null }));
+  const v = urteileUeberlastung({ activities: [...vorher, ...jetzt], healthDays: [], performanceSettings: { lthrRun: 170 }, today: "2026-11-04", sex: null });
   const vol = v.signals.find((s) => s.key === "volume");
   assert.equal(vol.active, true, vol.detail);
   assert.match(vol.detail, /^Woche Mo 02\.11\. bis heute \+33 % gegen die ganze Vorwoche \(Mo 26\.10\.–So 01\.11\.\)/);
@@ -127,9 +130,12 @@ test("Ueberlastungs-Block: der Wochensprung nennt seine Wochen, Erich hat am Sam
   assert.equal(vol.active, false, vol.detail);
   // Die Vorwoche (gewichtet 314) war leichter als der Schnitt der vier Wochen
   // (386) — gegen sie allein waeren es +22 % und ein aktives Signal.
+  // Der Ausschnitt reicht nur rund 40 Tage zurueck: das Flag ruht (unter sechs Wochen Daten,
+  // seit 16.11.2026), und der Satz sagt es.
   assert.equal(
     vol.detail,
     "Woche Mo 02.11. bis heute -1 % gegen den Schnitt der 4 Wochen davor (Mo 05.10.–So 01.11.), weil er über der Vorwoche liegt" +
-      " — in Trainingsminuten, Rad und Schwimmen schwächer gewichtet; die Woche läuft bis So 08.11.",
+      " — in Trainingsminuten, Rad und Schwimmen schwächer gewichtet; die Woche läuft bis So 08.11." +
+      " (zaehlt nicht: bei weniger als 6 Wochen Daten oder Fitness unter 25 gilt die Grenze des Wochenumfangs)",
   );
 });

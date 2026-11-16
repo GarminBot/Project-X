@@ -282,3 +282,31 @@ test("die Struktur des Hauptdokuments bleibt vollstaendig", () => {
   // eine Umnummerierung haette jede Verweisung auf "Quellen in 18" verschoben.
   assert.deepEqual(nummern, [...Array(20).keys()]);
 });
+
+test("Eine Regelnummer, die das Register noch nicht fuehrt, nennt der Code nicht (Framework-Delta vom 14.11.2026)", () => {
+  // Fynns neue Regeln R-74 bis R-98 heissen hier R-87 bis R-111 (Versatz +13). Ins Register
+  // kommen sie erst, wenn das ganze Delta gebaut ist; bis dahin nennt der Code nur Worte. Am
+  // 16.11.2026 standen sieben Kommentare mit Nummern im Code — dazu in SEINER Zaehlung, die
+  // hier eine andere Regel meint ("R-87" fuer den Kraft-Abstand, hier waere es R-100).
+  // Die Kennung ganz, auch dreistellig (registerRegeln schneidet bei vier Zeichen ab).
+  const imRegister = new Set(zeilenVon(frameworkSection(0)?.inhalt ?? "").filter((z) => z.startsWith("| R-")).map((z) => z.slice(2).split(" ")[0]));
+  assert.ok(imRegister.has("R-86") && imRegister.has("R-01"), "das Register wird gelesen");
+  const wurzel = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+  const dateien = [];
+  const sammle = (ordner) => {
+    for (const e of readdirSync(join(wurzel, ordner), { withFileTypes: true })) {
+      const pfad = join(ordner, e.name);
+      if (e.isDirectory()) sammle(pfad);
+      else if (/\.(ts|tsx)$/.test(e.name)) dateien.push(pfad);
+    }
+  };
+  for (const ordner of ["lib", "app", "components"]) sammle(ordner);
+  const funde = [];
+  for (const datei of dateien) {
+    const text = readFileSync(join(wurzel, datei), "utf8");
+    for (const m of text.matchAll(/R-(8[7-9]|9\d|10\d|11[01])(?!\d)/g)) {
+      if (!imRegister.has(`R-${m[1]}`)) funde.push(`${datei}: R-${m[1]}`);
+    }
+  }
+  assert.deepEqual(funde, []);
+});

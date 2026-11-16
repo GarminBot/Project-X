@@ -55,7 +55,7 @@ export const ERKLAERUNG = {
       text:
         "Die Last der letzten 7 Tage (inklusive heute) geteilt durch die durchschnittliche Wochenlast der letzten 28 Tage. 0.8 bis 1.3 gilt als sicher (Gabbett 2016), darüber „zu viel auf einmal“, darunter „unter der Norm“.\n\n" +
         tageslastSatz(p.schwellen, p.radZuerst) +
-        "\n\nGibt es noch keine 28 Tage Geschichte, steht der Wert auf 2.0, sobald in den letzten 7 Tagen trainiert wurde — ein Wiedereinstieg sieht deshalb erst einmal wie eine Überlastung aus.",
+        "\n\nGibt es noch keine 28 Tage Geschichte, steht der Wert auf 2.0, sobald in den letzten 7 Tagen trainiert wurde. Deshalb heisst der Wert „noch nicht aussagekräftig“, solange weniger als sechs Wochen Daten vorliegen oder die Fitness unter 25 liegt: ein hoher Quotient aus zwei kleinen Zahlen ist dann kein Belastungssignal. Dann zählt die Grenze für den Wochenumfang.",
       quelle: "lib/trainingLoad.ts · computeAcwr, activityLoad",
     };
   },

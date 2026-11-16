@@ -64,6 +64,7 @@ export default function Heute({
   readiness,
   garminReadiness,
   acwr,
+  acwrTragfaehig = true,
   injuryRisk,
   rampRate,
   monotony,
@@ -76,6 +77,8 @@ export default function Heute({
   /** Garmins eigener Wert von heute, falls die Uhr einen liefert. */
   garminReadiness: { score: number; level: string | null; recoveryTimeHours: number | null } | null;
   acwr: number;
+  /** Traegt die Load Ratio (lib/injuryKriterien.ts)? Bei tiefer Grundlast sagt sie nichts. */
+  acwrTragfaehig?: boolean;
   injuryRisk: InjuryRisk;
   rampRate: number;
   monotony: number | null;
@@ -87,8 +90,14 @@ export default function Heute({
   /** Rad-Schwellenpuls zuerst nennen (lib/sportreihe.ts). */
   radZuerst?: boolean;
 }) {
-  const lastLage: Ton | null = acwr > 1.3 ? "schlecht" : acwr < 0.8 ? "warn" : "gut";
-  const lastWort = acwr > 1.3 ? "zu viel auf einmal" : acwr < 0.8 ? "unter der Norm" : "im sicheren Bereich";
+  const lastLage: Ton | null = !acwrTragfaehig ? null : acwr > 1.3 ? "schlecht" : acwr < 0.8 ? "warn" : "gut";
+  const lastWort = !acwrTragfaehig
+    ? "noch nicht aussagekräftig"
+    : acwr > 1.3
+      ? "zu viel auf einmal"
+      : acwr < 0.8
+        ? "unter der Norm"
+        : "im sicheren Bereich";
   const risikoTon: Ton = injuryRisk.score >= 60 ? "schlecht" : injuryRisk.score >= 30 ? "warn" : "gut";
   const hatNorm = Boolean(readiness.asOfDate);
 

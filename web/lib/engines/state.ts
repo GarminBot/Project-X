@@ -48,6 +48,7 @@ import {
   type SportBucket,
   wochenSprung,
 } from "../trainingLoad";
+import { acwrTragfaehigAus } from "../injuryKriterien";
 import { detectOverload, flagWochenRueckblick, type OverloadVerdict } from "../overload";
 import { computeReadiness, type Readiness } from "../readiness";
 import { detectHealthAlerts, type HealthAlert } from "../alerts";
@@ -138,6 +139,12 @@ export type AthleteState = {
    */
   tsbSeries: number[];
   acwr: number | null;
+  /**
+   * Traegt die Load Ratio (lib/injuryKriterien.ts)? Morgengruss, Rueckmeldung und
+   * Zweitmeinung nennen sie sonst ohne den Zusatz, den der Chat-Kontext traegt
+   * (Pruefer-Befund 16.11.2026).
+   */
+  acwrTragfaehig: boolean;
   rampRate: number | null;
   injuryRisk: ReturnType<typeof computeInjuryRisk>;
   readiness: Readiness;
@@ -226,6 +233,8 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
   const series = computeLoadSeries(dailyLoad, loadStart, today, "voll");
   const latest = series[series.length - 1] ?? null;
   const acwr = computeAcwr(dailyLoad, today);
+  // Bei tiefer Grundlast ein Rechenartefakt (lib/injuryKriterien.ts) — wie im Kontext.
+  const acwrOk = acwrTragfaehigAus(dailyLoad, latest?.ctl, today);
   const rampRate = computeRampRate(series);
 
   // ── Energieverfuegbarkeit (6.1/6.2): DIESELBE Zusammenstellung wie im ──
@@ -254,6 +263,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
   const overload = detectOverload({
     days: healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, sleepHours: h.sleepHours, sleepStatus: h.sleepStatus })),
     acwr,
+    acwrTragfaehig: acwrOk,
     // RF-01.3: bei Athletinnen loesen HRV und Ruhepuls allein kein Downgrade
     // aus — in der Lutealphase sinkt die HRV systematisch um 3-9 % und der
     // Ruhepuls steigt um rund 3 %, auf die eigene Baseline normalisiert fast
@@ -344,8 +354,9 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     load: latest ? { ctl: latest.ctl, atl: latest.atl, tsb: latest.tsb } : null,
     tsbSeries: series.map((d) => d.tsb),
     acwr,
+    acwrTragfaehig: acwrOk,
     rampRate,
-    injuryRisk: computeInjuryRisk(acwr, rampRate),
+    injuryRisk: computeInjuryRisk(acwr, rampRate, acwrOk),
     readiness,
     overload,
     reds: redsLage.reds,

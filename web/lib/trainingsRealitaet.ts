@@ -285,7 +285,11 @@ export function renderTrainingsRealitaet(r: TrainingsRealitaet, lage?: Datenlage
     KEINE_ERFINDUNG,
     "SO BENUTZT DU DAS: Die Wissenschaft bestimmt die STRUKTUR (welche Einheit wann), diese Zahlen bestimmen die KALIBRIERUNG (welche Pace, welcher Puls, wie lang).",
     `Ein Zielband, das mehr als 10-15 % von der passenden Median-Zeile abweicht, ist falsch — nimm die reale Zahl oder schlag einen Retest vor (R-39). Gib NIE eine Formel-Zone aus, die der Athlet seit Wochen nicht laeuft.`,
-    `Das Wochenvolumen knuepft an ${r.minutenProWoche} Min/Woche an, nicht an einer Standard-Einstiegswoche. Hoechstens +10 % pro Woche.`,
+    // Keine zweite Zahl neben dem Wochenumfang (lib/wochenumfang.ts): der Schnitt hier laeuft
+    // ueber acht Wochen mit leeren Wochen und Stretching, die Grenze dort ueber die vier ganzen
+    // Wochen mit Aufzeichnung — zwei "reale" Schnitte mit je +10 % widersprachen sich im selben
+    // Auftrag (Pruefer-Befund 16.11.2026).
+    `Das Wochenvolumen knuepft an das an, was der Athlet wirklich trainiert (der gerechnete Wochenumfang nennt Schnitt und Grenze je Woche), nicht an eine Standard-Einstiegswoche.`,
   );
   if (!r.hardware.radPowermeter) zeilen.push("KEIN Radleistungsmesser belegt — keine Watt-Vorgaben fuers Rad, steuere ueber Puls.");
   if (!r.hardware.laufLeistung) zeilen.push("KEIN Laufleistungsmesser belegt — keine Watt-Vorgaben fuers Laufen.");

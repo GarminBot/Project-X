@@ -57,8 +57,10 @@ import {
 import { beanspruchePlanAnstoss } from "./repo";
 import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
 import { baueWochenKontext } from "./planPruefKontext";
-import { abstandKontextAus, abstandZeilen, wochenBilanzenFuer, type PruefKontext } from "./planSanity";
+import { abstandKontextAus, abstandZeilen, kraftKontextAus, umfangKontextAus, wochenBilanzenFuer, type PruefKontext } from "./planSanity";
+import { nenntEntlastung, umfangAuftrag, umfangsVerstoesse } from "./wochenumfang";
 import { abstandAuftrag, abstandsVerstoesse } from "./harteTage";
+import { kraftAbstandAuftrag, kraftVerstoesse } from "./kraftAbstand";
 import { kraftBefund, qualitaetBefund, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
 import { netzFuerNeuaufbau } from "./wochenvertragNetz";
 import { aktiveTerminTage, decktTerminAb, istAktiv } from "./partnerTermine";
@@ -419,6 +421,65 @@ export function abstandsVerstoesseImVorschlag(
   );
   return abstandsVerstoesse(zeilen, k)
     .filter((v) => v.behebbar)
+    .map((v) => v.text);
+}
+
+/**
+ * Schwere Beinkraft im Vorschlag, die zu dicht vor einer harten Einheit, an Folgetagen
+ * oder zu oft liegt und die ein zweiter Versuch beheben kann (lib/kraftAbstand.ts).
+ * Gezaehlt auf dem Endzustand wie der Abstand; was danach noch steht, macht das Netz
+ * vor dem Schreiben leicht.
+ */
+export function kraftVerstoesseImVorschlag(
+  vorschlag: VorschlagTag[],
+  vereinbart: VereinbarterTag[],
+  skelett: TrainingSkeleton | null | undefined,
+  level: Level,
+  norm: VorschlagNorm,
+  kontext: PruefKontext,
+): string[] {
+  const k = kraftKontextAus(kontext);
+  if (!k) return [];
+  const workouts = normalisiereVorschlag(vorschlag, vereinbart, skelett, level, norm);
+  const zeilen = abstandZeilen(
+    workouts.map((w) => ({ date: w.date, title: w.title, detail: w.detail, durationMin: w.durationMin, arbeitMin: w.arbeitMin, sessionTyp: w.sessionTyp, slot: w.slot, startTime: w.startTime, pinned: w.id != null })),
+    kontext,
+  );
+  return kraftVerstoesse(zeilen, k)
+    .filter((v) => v.behebbar)
+    .map((v) => v.text);
+}
+
+/**
+ * Wochen des Vorschlags, die mehr tragen als der reale Schnitt plus Rampe, oder eine
+ * Entlastungswoche, die keine ist (lib/wochenumfang.ts) — als Zeilen fuer den
+ * Zweitversuch. Nennt der Vorschlag die erste Woche seines Fensters Entlastung oder
+ * Regeneration, wird sie geprueft wie eine: Name und Zahlen passen zusammen, oder es
+ * ist ein Verstoss. Zu viel weggenommen zaehlt nicht (eine Abwaegung).
+ */
+export function umfangsVerstoesseImVorschlag(
+  vorschlag: VorschlagTag[],
+  vereinbart: VereinbarterTag[],
+  skelett: TrainingSkeleton | null | undefined,
+  level: Level,
+  norm: VorschlagNorm,
+  kontext: PruefKontext,
+  phase: string | null | undefined,
+): string[] {
+  const k = umfangKontextAus(kontext);
+  if (!k) return [];
+  const workouts = normalisiereVorschlag(vorschlag, vereinbart, skelett, level, norm);
+  // Das Label meint die erste GANZE Woche des Fensters. Beginnt das Fenster mitten in der
+  // Woche (Neuaufbau aus einem Ereignis), ist unklar, welche Woche es meint: dann zaehlt
+  // nur die Entlastungswoche des Zyklus (Pruefer-Befund 16.11.2026).
+  const benannt = nenntEntlastung(phase) && wochenMontag(norm.von) === norm.von ? norm.von : null;
+  return umfangsVerstoesse(
+    // Vereinbarte Zeilen kann ein zweiter Versuch nicht kuerzen.
+    workouts.map((w) => ({ date: w.date, title: w.title, sessionTyp: w.sessionTyp, durationMin: w.durationMin, pinned: w.id != null })),
+    k,
+    benannt,
+  )
+    .filter((v) => v.hart)
     .map((v) => v.text);
 }
 
@@ -2232,11 +2293,14 @@ async function neuplanungAusfuehren(
   let wochenKontext: ReturnType<typeof baueWochenKontext> | null = null;
   let wochenAuftrag = "";
   try {
+    // `vergangen`: vor dem FENSTER, nicht nur vor heute. Am Sonntagabend plant die
+    // Wochenplanung ab Montag, und die Zeilen des Sonntags zaehlen fuer Abstand und Kraft am
+    // Montag (Pruefer-Befund 16.11.2026). Bei einem Neuaufbau aus einem Ereignis ist beides heute.
     wochenKontext = baueWochenKontext({
       profile,
       races,
       heute: today,
-      vergangen: oldWorkouts.filter((w) => w.date < today),
+      vergangen: oldWorkouts.filter((w) => w.date < fenster.von),
       aktivitaeten: activities,
       krank: krankheitAus(healthDays, today).lage !== "keine",
       terminTage: aktiveTerminTage(gemeinsameTermine),
@@ -2259,6 +2323,12 @@ async function neuplanungAusfuehren(
         .map((w) => ({ date: w.date, title: w.title, detail: w.detail ?? "", sessionTyp: w.sessionTyp, arbeitMin: w.arbeitMin, slot: w.slot, pinned: true }));
       wochenAuftrag += abstandAuftrag(abstandZeilen(vereinbarteZeilen, wochenKontext.kontext), abstandK, fenster.von, fenster.bis);
     }
+    // Schwere Beinkraft nie in den 24 h vor einer harten Einheit (lib/kraftAbstand.ts).
+    const kraftK = kraftKontextAus(wochenKontext.kontext);
+    if (kraftK) wochenAuftrag += kraftAbstandAuftrag(kraftK);
+    // Der Wochenumfang aus dem Ist: Schnitt, Grenze je Woche, Entlastung (lib/wochenumfang.ts).
+    const umfangK = umfangKontextAus(wochenKontext.kontext);
+    if (umfangK) wochenAuftrag += umfangAuftrag(umfangK, fenster.von, fenster.bis, profile.weeklyGoalHours);
   } catch (err) {
     console.error(`Plan ${userId}: Wochenvertrag nicht rechenbar — der Plan entsteht ohne ihn:`, err);
     wochenKontext = null;
@@ -2407,6 +2477,10 @@ async function neuplanungAusfuehren(
           // Abstand geht vor Anzahl: zwei harte Tage zu dicht beieinander, soweit die
           // Planung eine der beiden Einheiten aendern darf (lib/harteTage.ts).
           ...(wochenKontext ? abstandsVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),
+          // Schwere Beinkraft vor einer harten Einheit, an Folgetagen oder zu oft (lib/kraftAbstand.ts).
+          ...(wochenKontext ? kraftVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),
+          // Der Wochenumfang aus dem Ist und die Entlastung, auch die nur so genannte (lib/wochenumfang.ts).
+          ...(wochenKontext ? umfangsVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext, r.currentPhase?.label) : []),
           // Eine harte Einheit des Modells ohne Arbeitszeit (Pflichtfeld, 6.4) — nur, was
           // geschrieben wird: an einem vereinbarten Tag faellt die Zeile des Modells weg.
           ...ohneArbeitszeit(verschmelzeMitPins(r.workouts, gepinnt)),
@@ -2984,6 +3058,11 @@ export async function wendePlanAn(
   // Protokolliert, wie der Auftrag es verlangt: ein Verstoss gegen den Abstand harter
   // Tage, den das Modell nach dem zweiten Versuch stehen liess und der Code behoben hat.
   if (netz.abstand.length > 0) console.warn(`Plan ${userId}: Abstand harter Tage erzwungen — locker statt hart: ${netz.abstand.join(", ")}.`);
+  if (netz.kraft.length > 0) console.warn(`Plan ${userId}: schwere Kraft erzwungen leicht — vor einer harten Einheit, an Folgetagen oder zu oft: ${netz.kraft.join(", ")}.`);
+  // Der Wochenumfang wird nicht vom Code gekuerzt (die Texte der Einheiten nennen ihre
+  // Dauer, eine gekuerzte Zeile widerspraeche ihnen): was nach dem zweiten Versuch
+  // noch zu viel ist, steht im Protokoll und auf /plan beim Coach.
+  if (netz.umfang.length > 0) console.warn(`Plan ${userId}: Wochenumfang nach dem zweiten Versuch weiter ueber der Grenze — ${netz.umfang.join(" | ")}`);
 
   // Vereinbarte Zeilen bekommen nur die Struktur-Korrektur, keinen neuen Inhalt.
   const zuAktualisieren = normalisiert

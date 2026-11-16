@@ -736,6 +736,8 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   const wochen = planGeaendert ? await wochenvertragVerletzt(userId, operations) : "";
   const fahrtage = planGeaendert ? await rennserieVerletzt(userId, operations) : "";
   const abstand = planGeaendert ? await abstandVerletzt(userId, operations) : "";
+  const kraftAbstand = planGeaendert ? await kraftAbstandVerletzt(userId, operations) : "";
+  const umfang = planGeaendert ? await umfangVerletzt(userId, operations) : "";
   return (
     (planGeaendert || markiert
       ? `Direkt im Trainingsplan geändert, ab sofort sichtbar unter Trainingsplan: ${results.join(" ")}`
@@ -750,6 +752,12 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       : "") +
     (abstand
       ? `\n\nACHTUNG, zwei harte Tage liegen jetzt zu dicht beieinander:\n${abstand}\nAbstand geht vor Anzahl: korrigier das in DIESER Antwort (die harte Einheit locker machen oder auf einen Tag mit Abstand legen), oder sag ihm ausdruecklich, dass er es so wollte und was es kostet.`
+      : "") +
+    (kraftAbstand
+      ? `\n\nACHTUNG, schwere Beinkraft liegt jetzt falsch:\n${kraftAbstand}\nKorrigier das in DIESER Antwort (die Kraft nach der harten Einheit oder 48 h davor, oder leicht), oder sag ihm ausdruecklich, dass er es so wollte.`
+      : "") +
+    (umfang
+      ? `\n\nACHTUNG, der Wochenumfang passt jetzt nicht zu dem, was der Athlet zuletzt trainiert hat:\n${umfang}\nKorrigier das in DIESER Antwort, oder sag ihm ausdruecklich, dass er es so wollte und was es kostet.`
       : "") +
     (neuerStand ? `\n\n${FRISCHER_STAND_KOPF}\n${neuerStand}` : "")
   );
@@ -802,6 +810,39 @@ async function abstandVerletzt(userId: string, operations: Operation[]): Promise
     return (await abstandVerstoesseAn(userId, todayIsoZurich(), daten)).map((t) => `- ${t}`).join("\n");
   } catch (err) {
     console.error(`edit_planned_workouts: Abstands-Pruefung fuer ${userId} fehlgeschlagen:`, err);
+    return "";
+  }
+}
+
+/**
+ * Traegt eine beruehrte Woche nach der Aenderung mehr als den realen Schnitt plus Rampe
+ * (lib/wochenumfang.ts)? Verboten wird nichts — der Coach erfaehrt es in DIESER Antwort.
+ */
+async function umfangVerletzt(userId: string, operations: Operation[]): Promise<string> {
+  const daten = [...new Set(operations.flatMap((o) => [o.date, o.toDate]).filter((d): d is string => !!d && isValidIsoDate(d)))].sort();
+  if (daten.length === 0) return "";
+  try {
+    const { umfangVerstoesseAn } = await import("./wochenvertragNetz");
+    return (await umfangVerstoesseAn(userId, todayIsoZurich(), daten)).map((t) => `- ${t}`).join("\n");
+  } catch (err) {
+    console.error(`edit_planned_workouts: Wochenumfang fuer ${userId} fehlgeschlagen:`, err);
+    return "";
+  }
+}
+
+/**
+ * Liegt nach der Aenderung schwere Beinkraft zu dicht vor einer harten Einheit, am
+ * Folgetag einer anderen oder zu oft in der Woche (lib/kraftAbstand.ts)? Wie beim Abstand:
+ * verboten wird nichts, der Coach erfaehrt es in DIESER Antwort.
+ */
+async function kraftAbstandVerletzt(userId: string, operations: Operation[]): Promise<string> {
+  const daten = [...new Set(operations.flatMap((o) => [o.date, o.toDate]).filter((d): d is string => !!d && isValidIsoDate(d)))].sort();
+  if (daten.length === 0) return "";
+  try {
+    const { kraftAbstandVerstoesseAn } = await import("./wochenvertragNetz");
+    return (await kraftAbstandVerstoesseAn(userId, todayIsoZurich(), daten)).map((t) => `- ${t}`).join("\n");
+  } catch (err) {
+    console.error(`edit_planned_workouts: Kraft-Abstand fuer ${userId} fehlgeschlagen:`, err);
     return "";
   }
 }

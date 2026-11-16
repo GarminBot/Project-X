@@ -28,7 +28,11 @@ test("urteileUeberlastung rechnet die Spitze aus den Einheiten — der Wochenspr
   // die Kalenderwoche ab Mo 21.09. hat bis heute zwei der vier Laeufe, der
   // Wochensprung ist also ein Minus, kein Sprung (seit dem 07.11.2026).
   const woche = (von) => [0, 2, 4, 6].map((d) => ({ date: tag(von + d), type: "Lauf", title: "Lauf", durationMin: 60, avgHr: 140, distanceKm: 10 }));
-  const basis = [...woche(-41), ...woche(-34), ...woche(-27), ...woche(-20), ...woche(-13)];
+  // Acht Wochen mehr Geschichte: unter sechs Wochen Daten oder Fitness 25 ruht das ganze
+  // Flag (Load Ratio bei tiefer Grundlast, seit 16.11.2026), und dieser Test prueft die
+  // Verdrahtung der Spitze, nicht die Ruhe.
+  const frueher = Array.from({ length: 8 }, (_, i) => woche(-48 - 7 * i)).flat();
+  const basis = [...frueher, ...woche(-41), ...woche(-34), ...woche(-27), ...woche(-20), ...woche(-13)];
   // Dieselben 60 Minuten, aber 13 km statt 10: ueber 1.10 x dem laengsten der 30 Tage.
   const letzteWoche = woche(-6).map((a, i) => (i === 3 ? { ...a, distanceKm: 13, title: "Schneller Lauf" } : a));
   const urteil = (acts) =>
@@ -39,4 +43,9 @@ test("urteileUeberlastung rechnet die Spitze aus den Einheiten — der Wochenspr
   assert.match(sig(mitSpitze, "volume").detail, /Woche Mo 21\.09\. bis heute -50 % gegen die ganze Vorwoche/, "kein Wochensprung");
   const ohneSpitze = urteil([...basis, ...woche(-6)]);
   assert.equal(sig(ohneSpitze, "volume").active, false);
+  // Mit nur fuenf Wochen Geschichte (Fitness unter 25) ruht das Flag: die Spitze steht im
+  // Satz, zaehlt aber nicht.
+  const kurz = urteil([...basis.slice(frueher.length), ...letzteWoche]);
+  assert.equal(sig(kurz, "volume").active, false);
+  assert.match(sig(kurz, "volume").detail, /Schneller Lauf: 13 km.*\(zaehlt nicht: bei weniger als 6 Wochen Daten oder Fitness unter 25 gilt die Grenze des Wochenumfangs\)$/);
 });

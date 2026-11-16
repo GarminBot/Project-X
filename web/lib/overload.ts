@@ -36,7 +36,7 @@ import {
 import { beschreibeSpitze, einheitenSpitzen } from "./gelaendeRegeln";
 import { mergeDuplicateActivities } from "./analyticsShaping";
 import { morgenCheckSignal, type MorgenCheckTag } from "./morgenCheck";
-import { ACWR_THRESHOLD, injuryKriterien, TSB_NEGATIVE_DAYS, VOLUME_JUMP_PCT } from "./injuryKriterien";
+import { ACWR_NICHT_TRAGFAEHIG, ACWR_THRESHOLD, acwrTragfaehigAus, FLAG_RUHT, injuryKriterien, TSB_NEGATIVE_DAYS, VOLUME_JUMP_PCT } from "./injuryKriterien";
 
 export type OverloadDay = {
   date: string;
@@ -212,6 +212,13 @@ export function detectOverload(params: {
    * die Einzeleinheit mit Verletzungen zusammen, das Wochenverhaeltnis nicht.
    */
   einheitenSpitze?: string | null;
+  /**
+   * Traegt die Load Ratio (lib/injuryKriterien.ts acwrTragfaehigAus)? Bei tiefer
+   * Grundlast oder weniger als sechs Wochen Daten ist ein hoher Quotient ein
+   * Rechenartefakt: kein Kriterium, kein Grund fuer eine Entlastung. Ohne Angabe zaehlt
+   * sie wie bisher (Tests der Regel ohne Lastreihe); jeder Aufrufer im Betrieb gibt es mit.
+   */
+  acwrTragfaehig?: boolean;
 }): OverloadVerdict {
   const {
     days,
@@ -224,6 +231,7 @@ export function detectOverload(params: {
     flagWochenInFolge = 0,
     zweitsignalPflicht = false,
     einheitenSpitze = null,
+    acwrTragfaehig,
   } = params;
   const weeklyVolumeJumpPct = sprungDaten !== undefined ? (sprungDaten?.prozent ?? null) : (params.weeklyVolumeJumpPct ?? null);
 
@@ -273,7 +281,7 @@ export function detectOverload(params: {
   // "TSB FAELLT seit > 5 Tagen kontinuierlich (Trend, nicht Absolutwert –
   // siehe 5.1)". Ein Athlet, dessen Form von -30 auf -20 steigt, erfuellt es
   // jetzt korrekt NICHT mehr.
-  const kriterien = injuryKriterien({ acwr, tsbSeries, wochenSprungPct: weeklyVolumeJumpPct ?? null, einheitenSpitze: Boolean(einheitenSpitze) });
+  const kriterien = injuryKriterien({ acwr, tsbSeries, wochenSprungPct: weeklyVolumeJumpPct ?? null, einheitenSpitze: Boolean(einheitenSpitze), acwrTragfaehig });
   const { tsbLongNegative, acwrHigh, volumeJump } = kriterien;
 
   // 5.2, viertes Signal: subjektiver Stress >= 7 an zwei Tagen in Folge.
@@ -344,7 +352,7 @@ export function detectOverload(params: {
     {
       key: "acwr",
       label: `Load Ratio >${ACWR_THRESHOLD}`,
-      detail: acwr != null ? `ACWR ${acwr}` : "nicht berechenbar",
+      detail: acwr != null ? `ACWR ${acwr}${acwrTragfaehig === false ? ` (${ACWR_NICHT_TRAGFAEHIG})` : ""}` : "nicht berechenbar",
       active: acwrHigh,
       bestaetigt: acwrHigh,
     },
@@ -357,18 +365,19 @@ export function detectOverload(params: {
           ? wochenSprungText(sprungDaten)
           : weeklyVolumeJumpPct != null
             ? `Woche ${weeklyVolumeJumpPct > 0 ? "+" : ""}${weeklyVolumeJumpPct} % gegen die Vorwoche`
-            : "Wochensprung nicht berechenbar"),
+            : "Wochensprung nicht berechenbar") +
+        (kriterien.ruht ? ` (${FLAG_RUHT})` : ""),
       active: volumeJump,
       bestaetigt: volumeJump,
     },
     {
       key: "tsb",
       label: `Form faellt seit >${TSB_NEGATIVE_DAYS} Tagen`,
-      detail: tsbLongNegative
+      detail: (tsbLongNegative
         ? `faellt kontinuierlich, aktuell ${tsbSeries[tsbSeries.length - 1]}`
         : tsbSeries.length > 0
           ? `TSB aktuell ${tsbSeries[tsbSeries.length - 1]}`
-          : "nicht berechenbar",
+          : "nicht berechenbar") + (kriterien.ruht ? ` (${FLAG_RUHT})` : ""),
       active: tsbLongNegative,
       bestaetigt: tsbLongNegative,
     },
@@ -554,11 +563,14 @@ export function flagWochenRueckblick(params: {
     // urteilt die Rueckrechnung mit einer anderen Skala als die Gegenwart. Das
     // Ende bleibt der Anker, es fliesst also weiterhin kein Wissen aus der
     // Zukunft ein.
-    const tsbBisAnker = computeLoadSeries(dailyLoadByDate, tagVersatz(anker, -7), anker, "voll").map((d) => d.tsb);
+    const reiheBisAnker = computeLoadSeries(dailyLoadByDate, tagVersatz(anker, -7), anker, "voll");
+    const tsbBisAnker = reiheBisAnker.map((d) => d.tsb);
 
     const urteil = detectOverload({
       days: tageBisAnker,
       acwr: computeAcwr(dailyLoadByDate, anker),
+      // Dieselbe Bedingung wie heute, am Anker gerechnet: Fitness und Daten bis dahin.
+      acwrTragfaehig: acwrTragfaehigAus(dailyLoadByDate, reiheBisAnker.at(-1)?.ctl, anker),
       tsbSeries: tsbBisAnker,
       // Die Woche des Ankers bis zum Anker, gegen ihre Vorwoche — derselbe
       // Wochentag wie heute, also dieselbe angeschnittene Woche.
@@ -695,6 +707,7 @@ export function urteileUeberlastung(p: {
   return detectOverload({
     days: overloadTage,
     acwr: computeAcwr(dailyLoadByDate, today),
+    acwrTragfaehig: acwrTragfaehigAus(dailyLoadByDate, loadSeries.at(-1)?.ctl, today),
     tsbSeries: loadSeries.map((d) => d.tsb),
     wochenSprung: berechneWochenSprung(activities, today),
     einheitenSpitze: spitzeBis(activities, today),

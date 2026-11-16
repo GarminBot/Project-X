@@ -630,11 +630,13 @@ export function treiberText(name: string): string {
 // Eigene, transparent dokumentierte Komposition (keine klinisch validierte
 // Formel — wie computeReadiness in lib/readiness.ts ein nachvollziehbarer,
 // aber selbst gewählter Trainer-Heuristik-Score, kein medizinisches Urteil).
-export function computeInjuryRisk(acwr: number, rampRate: number): InjuryRisk {
-  // ACWR-Risiko: 0 innerhalb 0.8–1.3, steigt in beide Richtungen ausserhalb.
+export function computeInjuryRisk(acwr: number, rampRate: number, acwrTragfaehig = true): InjuryRisk {
+  // ACWR-Risiko: 0 innerhalb 0.8–1.3, steigt in beide Richtungen ausserhalb. Bei tiefer
+  // Grundlast oder weniger als sechs Wochen Daten traegt die Load Ratio nicht
+  // (lib/injuryKriterien.ts acwrTragfaehigAus) und zaehlt nicht mit.
   let acwrRisk = 0;
-  if (acwr > 1.3) acwrRisk = clamp((acwr - 1.3) * 150, 0, 100);
-  else if (acwr < 0.8) acwrRisk = clamp((0.8 - acwr) * 80, 0, 100);
+  if (acwrTragfaehig && acwr > 1.3) acwrRisk = clamp((acwr - 1.3) * 150, 0, 100);
+  else if (acwrTragfaehig && acwr < 0.8) acwrRisk = clamp((0.8 - acwr) * 80, 0, 100);
 
   // Ramp-Rate-Risiko: 0 bis 6 Pkt/Woche, steigt danach.
   const rampRisk = clamp((rampRate - 6) * 15, 0, 100);

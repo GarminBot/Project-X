@@ -35,7 +35,8 @@ import { dauerText } from "@/lib/zeitformat";
 import { getWeather } from "@/lib/weather";
 import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { resolveSourceOrder } from "@/lib/sourcePriority";
-import { LAST_ZEILEN, activityLoad, computeAcwr } from "@/lib/trainingLoad";
+import { LAST_ZEILEN, activityLoad, computeAcwr, computeLoadSeries } from "@/lib/trainingLoad";
+import { acwrTragfaehigAus } from "@/lib/injuryKriterien";
 import ActivitiesPanel from "@/components/ActivitiesPanel";
 import { statusText } from "@/lib/garminStatus";
 import { bestimmeTrainingsstatus } from "@/lib/trainingsstatus";
@@ -726,8 +727,12 @@ export default async function Dashboard({
     );
   }
   const acwr = computeAcwr(dailyLoadByDate, todayIso);
-  const acwrLage = acwr > 1.3 ? "schlecht" : acwr < 0.8 ? "warn" : "gut";
-  const acwrWort = acwr > 1.3 ? "zu viel auf einmal" : acwr < 0.8 ? "unter der Norm" : "im sicheren Bereich";
+  // Bei tiefer Grundlast oder unter sechs Wochen Daten traegt die Ratio nicht (lib/injuryKriterien.ts): dann
+  // ohne Farbe und ohne Urteil, wie auf /analytics und im Chat (Pruefer-Befund 16.11.2026).
+  const fitnessHeute = computeLoadSeries(dailyLoadByDate, todayIso, todayIso, "voll").at(-1)?.ctl;
+  const acwrOk = acwrTragfaehigAus(dailyLoadByDate, fitnessHeute, todayIso);
+  const acwrLage = !acwrOk ? undefined : acwr > 1.3 ? "schlecht" : acwr < 0.8 ? "warn" : "gut";
+  const acwrWort = !acwrOk ? "noch nicht aussagekräftig" : acwr > 1.3 ? "zu viel auf einmal" : acwr < 0.8 ? "unter der Norm" : "im sicheren Bereich";
 
   // Misst das Geraet dieses Feld UEBERHAUPT? "Heute kein Wert" und "kann das
   // Geraet nicht" sehen auf der Kachel gleich aus, sind aber zwei verschiedene

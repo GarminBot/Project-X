@@ -8,6 +8,37 @@
 
 /** 5.6: Load Ratio > 1,5. */
 export const ACWR_THRESHOLD = 1.5;
+
+/**
+ * Unter dieser chronischen Last (Fitness) ist die Load Ratio ein Rechenartefakt: ein
+ * hoher Quotient aus zwei kleinen Zahlen sagt nichts ueber Belastung (kalibrierbar).
+ */
+export const ACWR_MIN_CTL = 25;
+/** So viele Tage Daten braucht die Load Ratio, bevor sie zaehlt — sechs Wochen. */
+export const ACWR_MIN_TAGE = 42;
+
+/**
+ * Traegt die Load Ratio heute? Nur mit mindestens sechs Wochen Daten und einer
+ * chronischen Last ab 25. Darunter loest sie nichts aus (kein Kriterium des
+ * Injury-Risk-Flags, keine Massnahme): es gelten die Rampe des Wochenumfangs
+ * (lib/wochenumfang.ts) und die Mehrsignal-Logik.
+ *
+ * `tageslast`: die Tageslast je Datum, wie sie die Load Ratio rechnet — ihr erster
+ * Tag bis `bis` ist der Beginn der Daten. `ctl`: die Fitness an `bis`.
+ */
+export function acwrTragfaehigAus(tageslast: ReadonlyMap<string, number>, ctl: number | null | undefined, bis: string): boolean {
+  if (ctl == null || ctl < ACWR_MIN_CTL) return false;
+  let erster: string | null = null;
+  for (const [datum, last] of tageslast) if (datum <= bis && last > 0 && (erster == null || datum < erster)) erster = datum;
+  if (!erster) return false;
+  const tage = Math.round((Date.parse(`${bis}T00:00:00Z`) - Date.parse(`${erster}T00:00:00Z`)) / 86_400_000);
+  return tage >= ACWR_MIN_TAGE;
+}
+
+/** Der Satz dazu, wo die Load Ratio genannt wird und nicht traegt. */
+export const ACWR_NICHT_TRAGFAEHIG = `nicht aussagekraeftig: weniger als 6 Wochen Daten oder Fitness unter ${ACWR_MIN_CTL} — kein Grund fuer eine Entlastung`;
+/** Der Satz bei Volumensprung und Form, wenn das Flag ruht. */
+export const FLAG_RUHT = `zaehlt nicht: bei weniger als 6 Wochen Daten oder Fitness unter ${ACWR_MIN_CTL} gilt die Grenze des Wochenumfangs`;
 /** 5.4: Wochenvolumen-Sprung > 10 %. */
 export const VOLUME_JUMP_PCT = 10;
 /** 5.4: TSB faellt seit > 5 Tagen. */
@@ -33,6 +64,14 @@ export type InjuryKriterien = {
   acwrHigh: boolean;
   /** Wie viele der drei aktiv sind — ab zwei steht das Flag (5.4). */
   anzahl: number;
+  /**
+   * Bei tiefer Grundlast ruht das ganze Flag (Trainingsgrundlagen, Load Ratio bei tiefer Grundlast), nicht nur die Load Ratio: dann sind
+   * alle drei Kriterien aus, und es gelten die Grenze des Wochenumfangs und die
+   * Mehrsignal-Logik (5.2). Bis zum 16.11.2026 fiel nur die Load Ratio weg, und
+   * Volumensprung plus fallende Form ergaben bei Fitness 14 trotzdem "reduzieren"
+   * (Pruefer-Befund).
+   */
+  ruht: boolean;
 };
 
 /**
@@ -44,11 +83,14 @@ export function injuryKriterien(a: {
   tsbSeries: readonly number[];
   wochenSprungPct: number | null;
   einheitenSpitze?: boolean;
+  /** Traegt die Load Ratio (acwrTragfaehigAus)? false: sie ist kein Kriterium. Ohne Angabe zaehlt sie wie bisher. */
+  acwrTragfaehig?: boolean;
 }): InjuryKriterien {
+  if (a.acwrTragfaehig === false) return { volumeJump: false, tsbLongNegative: false, acwrHigh: false, anzahl: 0, ruht: true };
   const acwrHigh = a.acwr != null && a.acwr > ACWR_THRESHOLD;
   const volumeJump = (a.wochenSprungPct != null && a.wochenSprungPct > VOLUME_JUMP_PCT) || a.einheitenSpitze === true;
   const tsbLongNegative = tsbFaelltLange(a.tsbSeries);
-  return { volumeJump, tsbLongNegative, acwrHigh, anzahl: [volumeJump, tsbLongNegative, acwrHigh].filter(Boolean).length };
+  return { volumeJump, tsbLongNegative, acwrHigh, anzahl: [volumeJump, tsbLongNegative, acwrHigh].filter(Boolean).length, ruht: false };
 }
 
 /**
