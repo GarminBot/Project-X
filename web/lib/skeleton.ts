@@ -30,6 +30,7 @@ import {
   type SkelettAusschluss,
   type SkelettEintrag,
   type SkelettRolle,
+  type SkelettSportwechsel,
   type SkelettWochenregel,
   type StreichEintrag,
   type TrainingSkeleton,
@@ -260,6 +261,29 @@ export function wochenregelLabel(r: SkelettWochenregel): string {
     .replace(/ je Woche, dauerhaft$/, "");
 }
 
+/** Der gespeicherte Sportwechsel, geprueft — offen bleibt nur, was im Skelett noch steht. */
+function sportwechselAus(roh: unknown, eintraege: SkelettEintrag[]): SkelettSportwechsel | null {
+  if (!roh || typeof roh !== "object") return null;
+  const w = roh as Record<string, unknown>;
+  if (typeof w.am !== "string" || !w.am) return null;
+  const offen: SkelettSportwechsel["offen"] = [];
+  for (const r of Array.isArray(w.offen) ? w.offen : []) {
+    if (!r || typeof r !== "object") continue;
+    const o = r as Record<string, unknown>;
+    if (!istWochentag(o.tag) || typeof o.sport !== "string" || typeof o.name !== "string") continue;
+    const slot = o.slot === "am" || o.slot === "pm" ? o.slot : undefined;
+    // Ein inzwischen entfernter Termin ist keine offene Frage mehr.
+    if (!eintraege.some((e) => e.tag === o.tag && e.rolle === "fix" && (!slot || !e.slot || e.slot === slot))) continue;
+    offen.push({ tag: o.tag, ...(slot ? { slot } : {}), sport: o.sport.slice(0, 30), name: o.name.slice(0, 40) });
+  }
+  const entfernt = (Array.isArray(w.entfernt) ? w.entfernt : [])
+    .filter((t): t is string => typeof t === "string" && t.trim() !== "")
+    .map((t) => t.trim().slice(0, 120))
+    .slice(0, 10);
+  if (offen.length === 0 && entfernt.length === 0) return null;
+  return { am: w.am, offen, entfernt };
+}
+
 export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
   if (!roh || typeof roh !== "object") return null;
   const o = roh as Record<string, unknown>;
@@ -384,8 +408,10 @@ export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
   // Ein Skelett aus NUR einer Wochenzahl ist ebenso gueltig ("mindestens zwei
   // Qualitaetsreize pro Woche" sagt nichts ueber einen Wochentag).
   if (eintraege.length === 0 && ausschluesse.length === 0 && wochenregeln.length === 0) return null;
+  const sportwechsel = sportwechselAus(o.sportwechsel, eintraege);
   return {
     eintraege,
+    ...(sportwechsel ? { sportwechsel } : {}),
     ...(ausschluesse.length > 0 ? { ausschluesse } : {}),
     ...(wochenregeln.length > 0 ? { wochenregeln } : {}),
     ...(ausfaelle.length > 0 ? { ausfaelle } : {}),
@@ -1098,6 +1124,20 @@ export function bereinigeSkelettSportarten(
   weggefallen: { id: string; worte: string[] }[] = [],
 ): TrainingSkeleton | null {
   if (!s) return null;
+  const { eintraege, entfernt, geaendert } = bereinige(s, sportarten, weggefallen);
+  void entfernt;
+  if (!geaendert) return s;
+  // Durch die Normalisierung: faellt eine Paarhaelfte weg, verliert die andere
+  // ihren Slot, und Streichreihenfolge oder Anker auf den Termin fallen mit.
+  return normalisiereSkelett({ ...s, eintraege }) ?? null;
+}
+
+/** Die Aufraeum-Regel von bereinigeSkelettSportarten, mit dem, was sie entfernt hat. */
+function bereinige(
+  s: TrainingSkeleton,
+  sportarten: string[],
+  weggefallen: { id: string; worte: string[] }[],
+): { eintraege: SkelettEintrag[]; entfernt: SkelettEintrag[]; geaendert: boolean } {
   const aktiv = new Set(sportarten);
   const nennt = (hinweis: string | undefined) => {
     const t = (hinweis ?? "").toLowerCase();
@@ -1105,10 +1145,12 @@ export function bereinigeSkelettSportarten(
   };
   let geaendert = false;
   const eintraege: SkelettEintrag[] = [];
+  const entfernt: SkelettEintrag[] = [];
   for (const e of s.eintraege) {
     const fremd = e.sport != null && !wirdBetrieben(e.sport, aktiv);
     if (e.rolle === "fix" && (fremd || (!e.sport && nennt(e.hinweis)))) {
       geaendert = true;
+      entfernt.push(e);
       continue;
     }
     if (fremd) {
@@ -1120,10 +1162,79 @@ export function bereinigeSkelettSportarten(
     }
     eintraege.push(e);
   }
-  if (!geaendert) return s;
-  // Durch die Normalisierung: faellt eine Paarhaelfte weg, verliert die andere
-  // ihren Slot, und Streichreihenfolge oder Anker auf den Termin fallen mit.
-  return normalisiereSkelett({ ...s, eintraege }) ?? null;
+  return { eintraege, entfernt, geaendert };
+}
+
+/** Die Sportart-Familien, die diese Sportarten betreiben (Triathlon: Laufen, Rad, Schwimmen; Hyrox laeuft). */
+function betriebeneFamilien(sportarten: string[]): Set<SportFamilie> {
+  const f = new Set<SportFamilie>();
+  for (const id of sportarten) {
+    const eigene = sportFamilie(id);
+    if (eigene && eigene !== "sonst") f.add(eigene);
+    if (id === "triathlon") ["lauf", "rad", "schwimmen"].forEach((x) => f.add(x as SportFamilie));
+    if (id === "hyrox") f.add("lauf");
+  }
+  return f;
+}
+
+/**
+ * Nach einem Sportartwechsel: aufraeumen UND sagen, was offen ist (R-101, Fynns
+ * R-88: feste Termine der beendeten Sportart "zur Bestaetigung vorlegen statt still
+ * weiterfuehren").
+ *
+ * Fynn nahm am 10.11.2026 Fussball aus seinen Sportarten. "Mi fix Matchli
+ * (freiwillig)" blieb stehen, weil das Aufraeumen nur "fussball" und "Fussball"
+ * kannte — still, und die Normalisierung erzwang das Matchli weiter jede Woche.
+ * Er spielte es am 11.11. noch: still loeschen waere ebenso falsch gewesen.
+ *
+ *   - Was das Aufraeumen erkennt (Kennung im Feld `sport`, Name der Sportart im
+ *     Hinweis), faellt wie bisher weg — und steht jetzt in `entfernt`.
+ *   - Ein fester Termin, den erst die Sportart-Familie erkennt ("Matchli", "Match",
+ *     "Moto-Training"), BLEIBT und steht in `offen`: der Coach fragt, /profil zeigt es.
+ *
+ * Unveraendert (dieselbe Referenz), wenn der Wechsel nichts betrifft — dann bleibt
+ * auch ein frueherer offener Wechsel stehen.
+ */
+export function skelettNachSportwechsel(
+  s: TrainingSkeleton | null,
+  sportarten: string[],
+  weggefallen: { id: string; name: string; worte: string[] }[],
+  am: string,
+): TrainingSkeleton | null {
+  if (!s || weggefallen.length === 0) return s;
+  const { eintraege, entfernt, geaendert } = bereinige(s, sportarten, weggefallen);
+  const betrieben = betriebeneFamilien(sportarten);
+  const offen: SkelettSportwechsel["offen"] = [];
+  for (const e of eintraege) {
+    if (e.rolle !== "fix") continue;
+    const familie = sportFamilie(e.hinweis);
+    if (!familie || familie === "sonst" || betrieben.has(familie)) continue;
+    const w = weggefallen.find((x) => sportFamilie(x.id) === familie);
+    if (w) offen.push({ tag: e.tag, ...(e.slot ? { slot: e.slot } : {}), sport: w.id, name: w.name });
+  }
+  if (!geaendert && offen.length === 0) return s;
+  const text = (e: SkelettEintrag) => `${eintragName(e)} ${e.hinweis ?? e.sport ?? "fester Termin"}`;
+  return (
+    normalisiereSkelett({
+      ...s,
+      eintraege,
+      sportwechsel: { am, offen, entfernt: entfernt.map(text) },
+    }) ?? null
+  );
+}
+
+/** Die offenen Fragen eines Sportwechsels, je mit dem Termin, wie er heute im Skelett steht. */
+export function offeneSportBezuege(
+  s: TrainingSkeleton | null | undefined,
+): { tag: Wochentag; slot?: "am" | "pm"; termin: string; sportName: string }[] {
+  if (!s?.sportwechsel) return [];
+  const out: { tag: Wochentag; slot?: "am" | "pm"; termin: string; sportName: string }[] = [];
+  for (const o of s.sportwechsel.offen) {
+    const e = s.eintraege.find((x) => x.tag === o.tag && x.rolle === "fix" && (!o.slot || !x.slot || x.slot === o.slot));
+    if (!e) continue;
+    out.push({ tag: o.tag, ...(e.slot ? { slot: e.slot } : {}), termin: e.hinweis ?? e.sport ?? "fester Termin", sportName: o.name });
+  }
+  return out;
 }
 
 /** Der maschinenlesbare Block fuer den Coach-Kontext. Leer ohne Skelett. */
@@ -1174,6 +1285,22 @@ export function renderSkelett(
         .map((a) => `${a.tag} ${a.datum}${a.slot ? ` (${a.slot})` : ""}${a.grund ? ` — ${a.grund}` : ""}`)
         .join("; ")}.`,
     );
+  }
+  // R-101: was ein Sportartwechsel entfernt oder offen gelassen hat. Steht hier, bis
+  // die naechste Vereinbarung am Skelett ihn beantwortet (mergeSkelett laesst ihn fallen).
+  const offeneFragen = offeneSportBezuege(s);
+  if (s.sportwechsel) {
+    const am = s.sportwechsel.am.slice(0, 10);
+    if (s.sportwechsel.entfernt.length > 0) {
+      teile.push(`Beim Sportartwechsel am ${am} aus dem Skelett entfernt: ${s.sportwechsel.entfernt.join("; ")}.`);
+    }
+    if (offeneFragen.length > 0) {
+      teile.push(
+        `OFFEN seit dem Sportartwechsel am ${am}: ${offeneFragen
+          .map((o) => `${eintragName(o)} "${o.termin}" nennt ${o.sportName}, das nicht mehr zu seinen Sportarten gehoert`)
+          .join("; ")}. Der Termin gilt weiter, bis er etwas sagt — frag ihn einmal, ob er bleibt (weg: trainingSkeletonEntfernen; bleibt: denselben Tag mit trainingSkeleton bestaetigen).`,
+      );
+    }
   }
   // Ein am/pm-Paar ist eine Abmachung ueber die ANZAHL, nicht nur ueber die
   // Rollen — ausdruecklich sagen, sonst liest das Modell zwei Zeilen

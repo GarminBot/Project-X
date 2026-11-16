@@ -96,7 +96,7 @@ import {
   sortiereNachQuelle,
   waehlePrimaerquelle,
 } from "./sourcePriority";
-import { bereinigeSkelettSportarten, normalisiereSkelett } from "./skeleton";
+import { normalisiereSkelett, skelettNachSportwechsel } from "./skeleton";
 import { loeseZeitraum, type TagesblockAufgeloest } from "./tagesbloecke";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich, zeitzoneOderZurich } from "./time";
 // Rein (rechnet nur Termine), importiert nichts aus repo — kein Kreis.
@@ -523,9 +523,16 @@ export async function updateAthleteProfile(
       const nachher = [patch.sport ?? alt.sport, ...((patch.secondarySports ?? alt.secondarySports) ?? [])];
       const weggefallen = vorher
         .filter((s) => !nachher.includes(s))
-        .map((id) => ({ id, worte: [id, ...(SPORTS.find((x) => x.id === id)?.label.split(/[\s/]+/) ?? [])].filter((w) => w.length >= 2 && w.toLowerCase() !== "allgemein") }));
+        .map((id) => ({
+          id,
+          name: SPORTS.find((x) => x.id === id)?.label ?? id,
+          worte: [id, ...(SPORTS.find((x) => x.id === id)?.label.split(/[\s/]+/) ?? [])].filter((w) => w.length >= 2 && w.toLowerCase() !== "allgemein"),
+        }));
       const alteFassung = normalisiereSkelett(alt.trainingSkeleton);
-      const bereinigt = bereinigeSkelettSportarten(alteFassung, nachher, weggefallen);
+      // R-101: nicht still — was wegfaellt und was nur ueber sein Wort die abgelegte
+      // Sportart nennt ("Matchli"), steht danach im Skelett (sportwechsel): der Coach
+      // fragt, /profil zeigt es, die Werkzeug-Rueckmeldung nennt es.
+      const bereinigt = skelettNachSportwechsel(alteFassung, nachher, weggefallen, new Date().toISOString());
       if (bereinigt !== alteFassung) skelettNachWechsel = bereinigt;
     }
   }

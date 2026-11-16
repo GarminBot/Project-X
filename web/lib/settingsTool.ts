@@ -16,7 +16,7 @@ import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import { addMemoryEntry, getAllCalendars, getAthleteProfile, getConnection, setCalendarAccess, setGarminAutoPush, updateAthleteProfile, updateUserName, vergleichswert } from "./repo";
 import { SOURCE_BY_PROVIDER, trenneVerbindung } from "./verbindungTrennen";
 import { WOCHENTAGE, type FundamentEintrag, type SkelettAusschluss, type SkelettEintrag, type SkelettWochenregel, type StreichEintrag, type TrainingSkeleton, type Wochentag } from "@/db/schema";
-import { mergeSkelett, mitAusfall, normalisiereSkelett, skelettEintragAus, wochenregelText } from "./skeleton";
+import { mergeSkelett, mitAusfall, normalisiereSkelett, offeneSportBezuege, skelettEintragAus, wochenregelText } from "./skeleton";
 import { WOCHENREGEL_MAX } from "./wochenvertrag";
 import { listeAusEingabe } from "./werkzeugListe";
 import { skelettWiderspruch, skelettWiderspruchText } from "./engines/skelettBehauptung";
@@ -1249,6 +1249,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     }
   }
 
+  const vorDemSchreiben = new Date().toISOString();
   try {
     if (Object.keys(patch).length > 0) {
       await updateAthleteProfile(userId, patch);
@@ -1274,6 +1275,28 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   // Gelesen wird der Stand NACH dem Schreiben (lib/engines/skelettBehauptung.ts).
   // Die Warnung geht im selben Zug zurueck, damit der Coach es noch in dieser
   // Antwort richtig stellt.
+  // R-101: hat ein Sportartwechsel im Skelett etwas entfernt oder offen gelassen
+  // (lib/skeleton.ts skelettNachSportwechsel), sagt es die Rueckmeldung im selben Zug.
+  // Sonst geschah es still: Fynns "Matchli (freiwillig)" blieb am 10.11.2026 nach dem
+  // Wechsel ohne Fussball stehen und wurde jede Woche erzwungen, ohne dass jemand fragte.
+  let sportwechselText = "";
+  if ((patch.sport !== undefined || patch.secondarySports !== undefined) && !("trainingSkeleton" in patch)) {
+    const s = await getAthleteProfile(userId)
+      .then((p) => p.trainingSkeleton ?? null)
+      .catch(() => null);
+    if (s?.sportwechsel && s.sportwechsel.am >= vorDemSchreiben) {
+      const teile: string[] = [];
+      if (s.sportwechsel.entfernt.length > 0) teile.push(`aus dem Wochenskelett entfernt: ${s.sportwechsel.entfernt.join("; ")}`);
+      const offen = offeneSportBezuege(s);
+      if (offen.length > 0) {
+        teile.push(
+          `OFFEN: ${offen.map((o) => `${o.tag} "${o.termin}" nennt ${o.sportName}`).join("; ")} — frag ihn, ob der Termin bleibt (weg: trainingSkeletonEntfernen; bleibt: denselben Tag mit trainingSkeleton bestaetigen)`,
+        );
+      }
+      if (teile.length > 0) sportwechselText = `Sportartwechsel: ${teile.join(". ")}.`;
+    }
+  }
+
   let skelettWarnung = "";
   if (reasoning && /skelett/i.test(reasoning)) {
     const stand =
@@ -1307,7 +1330,8 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   return (
     `Einstellungen aktualisiert: ${changed.join(", ")}.${needsReplan ? " Der Plan wird passend dazu im Hintergrund neu erstellt — schau in ca. einer Minute unter Trainingsplan vorbei." : ""}` +
     (ablehnungText ? ` ${ablehnungText}` : "") +
-    (skelettWarnung ? ` ${skelettWarnung}` : "")
+    (skelettWarnung ? ` ${skelettWarnung}` : "") +
+    (sportwechselText ? ` ${sportwechselText}` : "")
   );
 }
 

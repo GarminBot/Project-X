@@ -1238,6 +1238,24 @@ export type TrainingSkeleton = {
   quelle: "chat" | "profil";
   /** Wortlaut der Vereinbarung, fuer die Anzeige auf /profil. */
   wortlaut?: string;
+  /**
+   * Was der letzte Sportartwechsel im Skelett entfernt oder offen gelassen hat
+   * (R-101: feste Termine der beendeten Sportart "zur Bestaetigung vorlegen statt
+   * still weiterfuehren"). Geschrieben nur von updateAthleteProfile (lib/repo.ts,
+   * skelettNachSportwechsel), gelesen ueber offeneSportBezuege (lib/skeleton.ts).
+   * Jede neue Vereinbarung am Skelett (mergeSkelett) beantwortet ihn und laesst ihn
+   * fallen; ein einmaliger Ausfall nicht.
+   */
+  sportwechsel?: SkelettSportwechsel;
+};
+
+export type SkelettSportwechsel = {
+  /** ISO-Zeitstempel des Wechsels. */
+  am: string;
+  /** Feste Termine, die eine abgelegte Sportart nur ueber ihr Wort nennen ("Matchli") — sie bleiben, bis der Athlet etwas sagt. */
+  offen: { tag: Wochentag; slot?: "am" | "pm"; sport: string; name: string }[];
+  /** Feste Termine der abgelegten Sportart, die der Wechsel entfernt hat ("Di MX Technik"). */
+  entfernt: string[];
 };
 
 /** Ein Segment eines Rennresultats (16.5.1): Zeit, Perzentil im Feld (Top-x %, kleiner = besser), Penalty. */
