@@ -149,6 +149,8 @@ test("verdrahtet: Planlauf vor der Planung, Coach-Kontext mit derselben Rechnung
   assert.match(coach, /\$\{qualitaetsWaechter\.aktiv \? `\$\{qualitaetsWaechter\.text\}\\n` : ""\}/);
   const p = readFileSync(new URL("../lib/qualitaetsWaechterPflege.ts", import.meta.url), "utf8");
   assert.match(p, /minute < 8 \* 60 \|\| minute >= 20 \* 60/, "nur tagsueber");
+  assert.match(p, /letzterTest: letzterLeistungstest\(einhaltung, heute\),/, "der erledigte Test zaehlt auch in der Pflege");
+  assert.match(coach, /letzterTest: letzterLeistungstest\(params\.fundamentEinhaltung, today\),/, "und im Kontext");
   assert.match(p, /darfProaktiv\(userId, "qualitaet-waechter"\)/, "Probezeit und Abo-Pause: ausgesetzt");
   assert.match(p, /releaseNotification\(userId, QUALITAETS_MELDUNG\.kind, QUALITAETS_MELDUNG\.dedupKey\)/, "Freigabe beim naechsten Reiz");
 });

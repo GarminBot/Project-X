@@ -118,7 +118,7 @@ test("die Bezuege: Rahmen, Gedaechtnis von VOR dem Wechsel, kommende Wettkaempfe
     rennen: [
       { id: "r1", name: "Meisterschaftsmatch", date: "2026-11-22" },
       { id: "r2", name: "Cup", date: "2026-11-29", sport: "fussball" },
-      { id: "r3", name: "Derby", date: "2026-11-08" },
+      { id: "r3", name: "Derby", date: "2026-11-08", sport: "fussball" },
       { id: "r4", name: "Gippingen", date: "2026-12-31", sport: "laufsport" },
     ],
     serien: [
