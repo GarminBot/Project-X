@@ -124,6 +124,13 @@ test("Wettkampftempo: das Zieltempo erst innerhalb von 3 % des Testniveaus", () 
   );
   assert.match(wettkampftempoZeile(pfad(1.05)), /^Wettkampftempo 10 km: das Zieltempo 4:00\/km liegt mehr als 3 % über dem Testniveau\. Wettkampfspezifische Einheiten laufen im Tempo, das die heutige Schwelle ergibt \(rund 4:13\/km\); das Zieltempo kommt erst, wenn der Abstand unter 3 % liegt\.$/);
   assert.match(fortschrittspfadBlock(pfad(1.05)), /\nWettkampftempo 10 km: /, "steht im Fortschrittspfad");
+  // Ein Ziel langsamer als das heutige Niveau (Produktionsprobe 17.11.2026).
+  assert.equal(
+    wettkampftempoZeile(pfad(0.95)),
+    "Wettkampftempo 10 km: das Zieltempo 4:00/km ist langsamer als das, was die heutige Schwelle ergibt (rund 3:47/km) — wettkampfspezifische Einheiten dürfen es nutzen.",
+  );
+  const marathon = fortschrittspfadAus({ goal: "Marathon unter 3:40", performanceSettings: { thresholdPaceMinPerKm: 4.5 }, trainingAgeYears: 8, wiedereinstieg: false });
+  assert.match(wettkampftempoZeile(marathon), /dürfen es nutzen; über diese Strecke entscheidet die Ausdauer\.$/);
   assert.equal(wettkampftempoZeile(fortschrittspfadAus({ goal: "FTP 300 W", performanceSettings: { ftpWatts: 280 }, trainingAgeYears: 5, wiedereinstieg: false })), "", "nur Laufen");
   assert.equal(wettkampftempoZeile({ ...pfad(1.05), widersprochen: true }), "", "nie aus einer widersprochenen Schwelle");
   assert.equal(wettkampftempoZeile(null), "");

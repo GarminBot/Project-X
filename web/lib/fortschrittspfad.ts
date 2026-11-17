@@ -300,6 +300,15 @@ export function wettkampftempoZeile(p: Fortschrittspfad | null): string {
   const zielTempo = ziel.zeitSek / ziel.km / 60;
   const heute = niveauTempo(ziel.km, p.istWert);
   const strecke = ziel.label.replace(/ in .*$/, "");
+  // Ein Ziel, das langsamer ist als das heutige Niveau (Produktionsprobe 17.11.2026: «innerhalb von
+  // 3 %» stand bei einem Ziel 7 % unter dem Niveau): das Zieltempo ist frei, die Frage ist eine andere.
+  if (p.abstandProzent <= 0) {
+    return (
+      `Wettkampftempo ${strecke}: das Zieltempo ${paceText(zielTempo)} ist langsamer als das, was die heutige Schwelle ergibt (rund ${paceText(heute)}) — ` +
+      "wettkampfspezifische Einheiten dürfen es nutzen" +
+      (ziel.km >= 21 ? "; über diese Strecke entscheidet die Ausdauer." : ".")
+    );
+  }
   if (p.abstandProzent <= WETTKAMPFTEMPO_MAX_PROZENT) {
     return `Wettkampftempo ${strecke}: das Zieltempo ${paceText(zielTempo)} liegt innerhalb von ${WETTKAMPFTEMPO_MAX_PROZENT} % des Testniveaus (heute rund ${paceText(heute)}) — wettkampfspezifische Einheiten dürfen es nutzen.`;
   }
