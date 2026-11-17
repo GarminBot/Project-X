@@ -17,7 +17,7 @@
 
 import { planDosis, type ReizArt } from "./reiz";
 import { istLeistungstest } from "./testOhneZiel";
-import { shiftIsoDate, wochenMontag } from "./time";
+import { wochenMontag } from "./time";
 
 /** Die Stufen des Deltas in Minuten Arbeitszeit im Zielband (Richtwerte, Rad und MTB). */
 export const ARBEITSZEIT_STUFEN: Record<ReizArt, readonly number[]> = {
