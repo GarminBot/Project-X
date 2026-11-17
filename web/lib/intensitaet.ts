@@ -112,11 +112,19 @@ export function reizFenster(
      * Fehlt = das Grundmodell der Sportart.
      */
     blockmodell?: boolean;
+    /**
+     * Ist der Double-Threshold-Tag frei (lib/steuergroessen.ts)? false = ueber 10 h hoechstens drei
+     * Reize, der vierte gibt es nur als Double-Threshold-Tag. Fehlt = wie bisher (vier).
+     */
+    doubleThreshold?: boolean;
   },
 ): { min: number; max: number } {
   // Im Typ Pflicht; zur Laufzeit nachsichtig (Aufrufer ohne TypeScript, alte Tests).
   const iv = intensitaetsverteilung(wochenstunden, level, opts?.sport, { hartTageMax: opts?.hartTageMax, blockmodell: opts?.blockmodell });
-  if (iv.gilt && mitAusdauerkern(opts?.sport) && !opts?.blockmodell) return katalogFenster(wochenstunden, iv.reize, zyklusBudget, opts?.hartTageMax);
+  if (iv.gilt && mitAusdauerkern(opts?.sport) && !opts?.blockmodell) {
+    const f = katalogFenster(wochenstunden, iv.reize, zyklusBudget, opts?.hartTageMax);
+    return opts?.doubleThreshold === false && f.max > 3 ? { min: Math.min(f.min, 3), max: Math.max(3, zyklusBudget) } : f;
+  }
   // Greift R-51 nicht (Einsteiger, kein hinterlegtes Volumen), gibt es keine
   // belastbare Untergrenze — dann bleibt es beim Zyklus-Budget allein.
   const min = iv.gilt ? iv.reize : 0;

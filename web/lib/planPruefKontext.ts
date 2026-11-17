@@ -55,6 +55,7 @@ import { zielbaenderAus } from "./zielBaender";
 import { istPflichttermin } from "./pflichttermin";
 import { durabilityFuer, familienDisziplinen, phaseAm, zweiterReizDerWoche, type FamilienWoche } from "./einheitenFamilien";
 import { saisonLage } from "./saison";
+import { doubleThresholdAus, steuerungAus } from "./steuergroessen";
 import { arbeitszeitStand, STUFEN_SPORTARTEN } from "./arbeitszeit";
 import { sichtbareSchwellen } from "./thresholds";
 
@@ -309,6 +310,12 @@ export type PruefKontextEingabe = {
      * PFLICHT im Typ wie die Beschwerden: eine Stelle ohne sie pruefte keine Zahl.
      */
     performanceSettings: PerformanceSettings | null | undefined;
+    /**
+     * Jahre systematischen Trainings (lib/steuergroessen.ts): ueber 10 h gibt erst es mit sicherer
+     * Steuerung den Double-Threshold-Tag frei. Fehlt das Feld (undefined), bleibt es beim Katalog
+     * wie bisher; null heisst «nicht bekannt» und gibt ihn nicht frei.
+     */
+    trainingAgeYears?: number | null;
   };
   races: Race[];
   heute: string;
@@ -418,6 +425,12 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   // (Tests ohne TypeScript), im Typ Pflicht.
   const serien = wirksameRennserien(sport, a.rennserien);
   const rahmen = mastersRahmen({ alter, sport, level, wochenstunden: profile.weeklyGoalHours, blockOption });
+  // Der Double-Threshold-Tag (lib/steuergroessen.ts): nur, wenn der Aufrufer das Trainingsalter
+  // mitgibt — ohne das Feld bleibt der Katalog wie bisher.
+  const doubleThreshold =
+    profile.trainingAgeYears === undefined
+      ? undefined
+      : doubleThresholdAus({ trainingAgeYears: profile.trainingAgeYears, wochenstunden: profile.weeklyGoalHours, steuerung: steuerungAus(profile.performanceSettings) }).frei;
   // VO2max-Erhalt und Entwicklungsblock: Masters ueber ihren Rahmen, alle anderen mit Ausdauerkern
   // seit dem 16.11.2026 (lib/masters.ts vo2maxPflichtAus). Nie in der Fundamentphase.
   const vo2maxPflicht = (rahmen ? rahmen.vo2maxPflicht : vo2maxPflichtAus({ sport, level })) && !fundament.ohneUeberSchwelle;
@@ -460,6 +473,8 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
                 sport,
                 // In einer Woche der Blockphase gilt das Zyklus-Budget, nicht der Katalog.
                 blockmodell: blockmodellAm(sport, montag, blockOption),
+                // Ueber 10 h: der vierte Reiz nur als Double-Threshold-Tag (lib/steuergroessen.ts).
+                doubleThreshold,
               })
             : null,
       ausnahmen: ausnahmen.filter((x) => x.von <= sonntag && x.bis >= montag),

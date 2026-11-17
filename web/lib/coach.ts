@@ -153,6 +153,7 @@ import { schwellenFormat, schwellenFormatText } from "./schwellenFormat";
 import { sessionVariantenBlock } from "./sessionVarianten";
 import { familienBlock } from "./einheitenFamilien";
 import { hauptsportZielBlock, hauptsportZielLage } from "./hauptsportZiel";
+import { steuergroessenZeile } from "./steuergroessen";
 import { arztBlock } from "./dokumentWerte";
 import { istAthletin, leseGeschlecht } from "./geschlecht";
 import { EVIDENZ_HINWEIS } from "./regelEvidenz";
@@ -3764,6 +3765,8 @@ ${[
   profile.trainingAgeYears != null
     ? `Trainingsalter: ${profile.trainingAgeYears === 0 ? "faengt gerade an" : `${profile.trainingAgeYears} Jahre systematisch`}`
     : "Trainingsalter: nicht bekannt — bei Gelegenheit fragen (update_athlete_settings)",
+  // Ueber 10 h: ob der vierte Reiz als Double-Threshold-Tag frei ist (lib/steuergroessen.ts).
+  steuergroessenZeile({ trainingAgeYears: profile.trainingAgeYears, wochenstunden: profile.weeklyGoalHours, performanceSettings: profile.performanceSettings }),
   profile.goal && `Ziel: ${profile.goal}`,
   // `experience` ist RAUS: die Spalte wird ausser beim Anlegen des Profils
   // (mit Leerstring) nirgends beschrieben — kein Werkzeug, kein Formular. Die
