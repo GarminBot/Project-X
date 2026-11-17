@@ -253,3 +253,34 @@ test("Verdrahtung: eine Regel fuer Kontext, Pruefung, Werkzeug und Anzeige", () 
   // Vorschlagen darf der Coach sie in der spezifischen Vorbereitung, nur bei Rad und MTB.
   assert.match(ohneKommentar("../lib/saison.ts"), /sport && BLOCK_OPTION_SPORTARTEN\.has\(sport\)\s*\?\s*" Fuer das Rad ist hier eine Blockphase moeglich/);
 });
+
+test("/plan: in einer Woche der Blockphase begruendet der Hinweis nicht mit dem Katalog", async () => {
+  const { pruefePlan } = await import("../lib/planSanity.ts");
+  const OHNE_HISTORIE = { tage: 0, einheiten: 0, minutenProWoche: 0, laengsteEinheitMin: 0, gruppen: [], hardware: { radPowermeter: false, laufLeistung: false } };
+  const woche = Array.from({ length: 7 }, (_, i) => ({ date: shiftIsoDate("2026-11-23", i), title: "Grundlage", detail: "", durationMin: 60, sessionTyp: "z1z2" }));
+  const hinweis = (sport) => {
+    const k = baueWochenKontext({
+      profile: { sport, level: "amateur", memberSince: MEMBER, birthYear: 1990, weeklyGoalHours: 8.5, trainingSkeleton: SKELETT },
+      races: [],
+      heute: "2026-11-23",
+      aktivitaeten: [],
+    });
+    return pruefePlan(woche, OHNE_HISTORIE, k.kontext).find((b) => b.art === "intensitaet" && /keine harte Einheit/.test(b.text));
+  };
+  const rad = hinweis("radsport");
+  assert.ok(rad, "die leere Blockwoche ist ein Hinweis");
+  assert.doesNotMatch(rad.text, /Untergrenze nach Wochenstunden/, "in der Blockphase gilt der Katalog nicht");
+  assert.match(hinweis("laufsport").text, /Untergrenze nach Wochenstunden/, "beim Laeufer derselbe Hinweis mit dem Katalog");
+});
+
+test("Saison: in der spezifischen Vorbereitung nennt der Kontext die Option, nur bei Rad und MTB", async () => {
+  const { saisonLage } = await import("../lib/saison.ts");
+  const heute = "2026-08-19";
+  const rennen = (sport) => ({ id: "r", name: "Rundfahrt", date: shiftIsoDate(heute, 40), priority: "A", sport });
+  const lage = (sport) => saisonLage({ races: [rennen(sport)], sport, level: "amateur", memberSince: new Date("2024-01-01T00:00:00Z"), today: heute });
+  for (const sport of ["radsport", "mtb"]) {
+    assert.equal(lage(sport).phase, "vorbereitung-spezifisch", sport);
+    assert.match(lage(sport).inhalt, /Blockphase moeglich/, sport);
+  }
+  for (const sport of ["laufsport", "triathlon", "ski"]) assert.doesNotMatch(lage(sport).inhalt ?? "", /Blockphase/, sport);
+});
