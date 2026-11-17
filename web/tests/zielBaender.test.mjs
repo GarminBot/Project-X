@@ -71,6 +71,11 @@ test("Laufen: das Bossi-Band beruehrt die Schwelle nicht mehr, die Schwelle blei
   assert.match(vo2[0].athletenText, /^Die Tempovorgabe am 21\.11\./);
   assert.deepEqual(pruefe(LAUF, zeile("Schwellenlauf 3×8 Min", "3×8 Min Schwelle 4:05–4:15/km, 2 Min Trabpause", "schwelle"), "lauf"), []);
   assert.deepEqual(pruefe(LAUF, zeile("VO2max 4×4 Min", "4×4 Min bei 3:52–3:58/km, 3 Min Trabpause"), "lauf"), []);
+  // Nennt ein Satzteil zwei Reizarten, passt eine Zahl in eines ihrer Baender — mit dem Spielraum
+  // beim Laufen auch knapp daneben, dazwischen beim Rad nicht (Grundlage bis 167, Schwelle ab 213 W).
+  assert.deepEqual(pruefe(LAUF, zeile("Wechsel", "6×3 Min im Wechsel Schwelle und VO2max 3:58/km", "schwelle"), "lauf"), []);
+  assert.equal(pruefe(RAD, zeile("Grundlage mit Schwelle", "90 Min Grundlage mit 3×10 Min Schwelle bei 190 W", "schwelle"), "rad").length, 1);
+  assert.deepEqual(pruefe(RAD, zeile("Grundlage mit Schwelle", "90 Min Grundlage mit 3×10 Min Schwelle bei 215 W", "schwelle"), "rad"), []);
   // Die Grundlage hat nur die harte Seite: langsamer ist nie zu hart, schneller schon.
   assert.deepEqual(pruefe(LAUF, zeile("Lockerer Dauerlauf", "50 Min locker 5:30–5:50/km", "z1z2"), "lauf"), []);
   assert.equal(pruefe(LAUF, zeile("Lockerer Dauerlauf", "50 Min locker 4:20–4:30/km", "z1z2"), "lauf").length, 1);

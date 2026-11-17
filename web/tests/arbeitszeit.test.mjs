@@ -55,6 +55,12 @@ test("Stand: die juengste Woche mit Dosis zaehlt, ihr laengster Reiz; Ausfall, z
   const mitTest = arbeitszeitStand([...vergangen, { date: "2026-11-15", title: "FTP-Test (Rampe)", detail: "", sessionTyp: "schwelle", arbeitMin: 12 }], "2026-11-17", keine);
   assert.equal(mitTest.schwelle.nachEntlastung, true);
   assert.deepEqual(arbeitszeitStand([], "2026-11-17", keine), {});
+  // Ein Reiz unter der Mindestdosis ist keiner: die Woche mit nur 10 Min Schwelle zaehlt nicht als Stand.
+  assert.deepEqual(arbeitszeitStand([...vergangen, schwelle("2026-11-16", 10, { detail: "10 Min" })], "2026-11-17", keine).schwelle, {
+    woche: "2026-11-09",
+    arbeitMin: 40,
+    nachEntlastung: false,
+  });
 });
 
 test("Befund: eine kommende Woche unter dem Erreichten, ausser nach Entlastung oder Test", () => {
