@@ -46,6 +46,7 @@ import { mitSpur } from "@/lib/llm/kontext";
 import { pflegeFundament } from "@/lib/fundamentPflege";
 import { pflegeBeschwerden } from "@/lib/beschwerdenAblauf";
 import { pflegeQualitaetsWaechter } from "@/lib/qualitaetsWaechterPflege";
+import { pflegeLevelFrage } from "@/lib/levelRueckfragePflege";
 import { beschwerdenGeaendertAm } from "@/lib/beschwerden";
 import { planLaufAktion, wochenplanungFaellig } from "@/lib/planFenster";
 import { wochenplanungAnstossen } from "@/lib/wochenplanung";
@@ -217,6 +218,11 @@ async function lauf() {
         plan: sicht.plan,
       });
       if (qualitaet) console.log(`[plan-review] ${userId}: ${qualitaet}`);
+      // ── DAS LEVEL NUR MIT SEINER ANTWORT (lib/levelRueckfrage.ts, Entscheid 17.11.2026) ──
+      // Ein Einsteiger mit mehreren Trainingsjahren bekommt einmal eine feste Rueckfrage; das
+      // Werkzeug stellt nur mit seiner Antwort um. Ohne Modell, wirft nie.
+      const levelFrage = await pflegeLevelFrage(userId, planProfil);
+      if (levelFrage) console.log(`[plan-review] ${userId}: ${levelFrage}`);
       const need = planRefreshNeed(
         planProfil,
         customCoverageUntil,

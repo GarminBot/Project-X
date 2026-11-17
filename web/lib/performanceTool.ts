@@ -97,6 +97,14 @@ export const PERFORMANCE_TOOL: Anthropic.Tool = {
         },
         additionalProperties: false,
       },
+      // Seit dem 17.11.2026 (lib/schwellenWiderspruch.ts): der Hinweis «Schwellen pruefen»
+      // kaeme sonst immer wieder, auch nachdem der Athlet «stehen lassen» gesagt hat.
+      schwelleBestaetigt: {
+        type: "array",
+        items: { type: "string", enum: ["thresholdPaceMinPerKm", "lthrRun", "lthrRide"] },
+        description:
+          "Nur auf seine Aussage: Felder, deren Wert der Athlet nach dem Hinweis «Schwellen pruefen» ausdruecklich behalten will. Dann kommt der Hinweis nicht wieder, bis sich der Wert aendert.",
+      },
       reasoning: {
         type: "string",
         description: "Konkrete Begründung (welcher Test, welcher Trend, welche Aussage) — KURZ, 1-2 Sätze. Wird als Gedächtnis-Eintrag gespeichert, sobald ein Wert übernommen wurde (ohne übernommenen Wert kein Eintrag), und bei Überlänge gekürzt.",
@@ -117,8 +125,11 @@ export type PerformanceToolInput = {
   preferPowerTargets?: boolean;
   hyroxDivision?: "open" | "pro";
   customZones?: { ride?: ZoneCeilings; run?: ZoneCeilings };
+  schwelleBestaetigt?: string[];
   reasoning?: string;
 };
+
+const BESTAETIGBAR = ["thresholdPaceMinPerKm", "lthrRun", "lthrRide"] as const;
 
 // Merged nur die mitgegebenen Felder in die bestehenden Einstellungen — kein
 // Tool-Aufruf überschreibt versehentlich Felder, die er gar nicht meinte.
@@ -247,6 +258,10 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
     patch.hyroxDivision = input.hyroxDivision;
     changed.push(`Hyrox-Division → ${input.hyroxDivision}`);
   }
+  const bestaetigt = (Array.isArray(input.schwelleBestaetigt) ? input.schwelleBestaetigt : []).filter((f): f is (typeof BESTAETIGBAR)[number] =>
+    (BESTAETIGBAR as readonly string[]).includes(f),
+  );
+  if (bestaetigt.length > 0) changed.push(`Bestaetigt, der Hinweis «Schwellen pruefen» kommt nicht wieder, bis sich der Wert aendert: ${bestaetigt.join(", ")}`);
 
   // Wird IMMER angehaengt, wenn etwas abgelehnt wurde — auch wenn daneben
   // etwas gespeichert werden konnte. Der Coach soll den Athleten fragen statt
@@ -296,6 +311,11 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
           ...(input.customZones.ride ? { ride: { ...alt.ride, ...input.customZones.ride } } : {}),
           ...(input.customZones.run ? { run: { ...alt.run, ...input.customZones.run } } : {}),
         };
+      }
+      // Der bestaetigte Wert ist der, der nach diesem Aufruf gilt (lib/schwellenWiderspruch.ts).
+      for (const feld of bestaetigt) {
+        const wert = merged[feld];
+        if (wert != null) merged.__bestaetigt = { ...(merged.__bestaetigt ?? {}), [feld]: wert };
       }
       return merged;
     });

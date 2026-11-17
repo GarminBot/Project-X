@@ -75,6 +75,7 @@ import { beschreibeWiederholung, ortsUhrzeit, terminAm } from "./wiederholung";
 import { kontextBlock as essplanKontextBlock, type GespeicherterPlan } from "./essplan";
 import { dauerText } from "./zeitformat";
 import { sichtbareSchwellen } from "./thresholds";
+import { schwellenWiderspruchBlock, schwellenWidersprueche } from "./schwellenWiderspruch";
 import { faelligeZustandstexte, renderZustandstexte, testHeuteAnkuendigen } from "./zustandstexte";
 import { tagesGateRegeln } from "./frameworkDoc";
 import { normalisiereSkelett, offeneWochenzahlen, renderSkelett, skelettAbgleich, wochenregelLabel } from "./skeleton";
@@ -2296,6 +2297,12 @@ export function buildAthleteContext(params: {
   // es zurueck: eine Bereinigung beim Laden waere damit eine stille Loeschung.
   // Siehe sichtbareSchwellen in lib/thresholds.ts.
   const schwellen = sichtbareSchwellen(profile.performanceSettings);
+  // Eine Schwelle, die den eigenen Aufzeichnungen der letzten 60 Tage klar widerspricht
+  // (lib/schwellenWiderspruch.ts, Entscheid 17.11.2026): der Coach sieht den Widerspruch mit
+  // der Einheit, die ihn belegt, und fragt einmal nach. Der Code aendert keine Schwelle.
+  const schwellenPruefen = schwellenWiderspruchBlock(
+    schwellenWidersprueche(schwellen, einheiten.filter((e) => e.date >= shiftIsoDate(todayIsoZurich(), -60))),
+  );
 
   // RF-12: Gewicht nur zeigen, wenn kein ungeklaerter Energie-Verdacht offen
   // ist (lib/koerperkomposition.ts). Der Marker kommt aus dem proaktiven Lauf,
@@ -3907,7 +3914,7 @@ ${
       .filter(Boolean)
       .join(" · ");
   })() || "Keine gesetzt — bei Bedarf danach fragen oder aus den Daten ableiten."
-}
+}${schwellenPruefen ? `\n\n${schwellenPruefen}` : ""}
 ${
   // ── §6: DIE FORMEL DARF DIE REALITAET NICHT UEBERSTIMMEN ─────────────────
   //

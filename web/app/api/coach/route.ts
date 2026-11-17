@@ -42,6 +42,7 @@ import {
   zaehleAufruf,
 } from "@/lib/coachTools";
 import { mitBeilagen } from "@/lib/chatMarker";
+import { meldeAnUndWarte, meldeErgebnis, zaehltAlsGleich, type GleichMarke } from "@/lib/gleicheNachricht";
 import { ohneDokumentVerweise, verweisFilter } from "@/lib/internesWissen";
 import { begrenzeVerlauf, toAlternatingMessages } from "@/lib/conversation";
 import {
@@ -117,10 +118,26 @@ export async function POST(req: Request) {
   // budgetMs aus dem maxDuration DIESER Datei — damit kann es nicht
   // auseinanderlaufen. Die Frist jedes Modell-Aufrufs leitet sich davon ab
   // (lib/llm/kontext.ts, fristMs), statt aus einer festen Konstante.
-  return mitSpur({ quelle: "web", budgetMs: maxDuration * 1000 }, () => beantworteAnfrage(req));
+  return mitSpur({ quelle: "web", budgetMs: maxDuration * 1000 }, async () => {
+    // Dieselbe Nachricht nochmal (lib/gleicheNachricht.ts): den Ausgang des Zugs meldet der
+    // Strom an seinem Ende. Endet die Anfrage vorher (Absage, Fehler, kein Strom), gilt der Zug
+    // als gescheitert, und dieselbe Nachricht laeuft beim naechsten Mal normal.
+    const gleich: GleichHalter = { marke: null, strom: false };
+    try {
+      const antwort = await beantworteAnfrage(req, gleich);
+      if (!gleich.strom) await meldeErgebnis(gleich.marke, null);
+      return antwort;
+    } catch (err) {
+      await meldeErgebnis(gleich.marke, null);
+      throw err;
+    }
+  });
 }
 
-async function beantworteAnfrage(req: Request) {
+/** Die Marke dieses Zugs fuer lib/gleicheNachricht.ts, und ob der Strom sie selbst abschliesst. */
+type GleichHalter = { marke: GleichMarke | null; strom: boolean };
+
+async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
   // 401 statt 500: requireUser() wirft ohne Sitzung, und die Ausnahme landete
   // als Serverfehler im Log — obwohl nur das Cookie fehlte (abgelaufener Tab).
   const user = await getCurrentUser();
@@ -178,6 +195,20 @@ async function beantworteAnfrage(req: Request) {
     if (bewertung) {
       return new Response(bewertung.text, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     }
+  }
+
+  // ── DIESELBE NACHRICHT NOCHMAL (lib/gleicheNachricht.ts) ──────────────────
+  // Am 05.11. kam derselbe Text dreimal, der zweite, waehrend der erste noch lief: zwei Zuege
+  // bauten den Plan gleichzeitig um. Laeuft der erste noch, wartet dieser auf ihn (der Strom
+  // des ersten erreicht den Browser nach einem Abriss nicht mehr) und zeigt dessen Antwort; ist
+  // er beantwortet, kommt dieselbe Antwort ohne Modell und ohne neue Zeilen im Verlauf.
+  if (lastUserMessage && zaehltAlsGleich(lastUserMessage.content, attachments.length > 0)) {
+    const lage = await meldeAnUndWarte(user.sub, lastUserMessage.content);
+    if (lage?.art === "beantwortet") {
+      console.log(`[gleiche-nachricht] ${user.sub}: dieselbe Nachricht ist beantwortet — die Antwort nochmals, ohne Modell.`);
+      return new Response(lage.antwort, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    }
+    if (lage?.art === "laeuft-jetzt") gleich.marke = lage.marke;
   }
 
   const [profile, activities, healthDays, zyklusTage, races, zyklusMarker, rennserien] = await Promise.all([
@@ -1006,6 +1037,7 @@ ${ernaehrungOut.text}</jetzt>` },
           fullReply = mitDateien;
         }
         await addCoachMessage(user.sub, "assistant", vorspann + fullReply);
+        await meldeErgebnis(gleich.marke, vorspann + fullReply);
         turnLog.replyChars = fullReply.length;
         await recordCoachTurn(user.sub, turnLog);
         spurAbschluss();
@@ -1026,6 +1058,7 @@ ${ernaehrungOut.text}</jetzt>` },
         } catch (saveErr) {
           console.error("Coach-Antwort konnte nach Fehler nicht gespeichert werden:", saveErr);
         }
+        await meldeErgebnis(gleich.marke, null);
         await recordCoachTurn(user.sub, turnLog);
         spurAbschluss();
         controller.close();
@@ -1033,6 +1066,8 @@ ${ernaehrungOut.text}</jetzt>` },
     },
   });
 
+  // Ab hier meldet der Strom den Ausgang selbst (lib/gleicheNachricht.ts).
+  gleich.strom = true;
   return new Response(readable, {
     headers: { "Content-Type": "text/plain; charset=utf-8" },
   });

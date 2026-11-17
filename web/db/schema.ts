@@ -1442,6 +1442,12 @@ export type PerformanceSettings = {
    * geschrieben haben. Nur dieser Wert darf von Apple nachgezogen werden.
    */
   __apple?: Record<string, number>;
+  /**
+   * Werte, die der Athlet trotz eines Hinweises «Schwellen pruefen» bestaetigt hat
+   * (lib/schwellenWiderspruch.ts, seit dem 17.11.2026): Feld -> Wert bei der Bestaetigung.
+   * Solange der Wert gleich bleibt, kommt der Hinweis nicht wieder.
+   */
+  __bestaetigt?: Record<string, number>;
 };
 
 // provider: "strava" | "garmin" | "whoop" | "oura" | "apple_health" | "telegram" | "whatsapp"
