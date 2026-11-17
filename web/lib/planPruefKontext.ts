@@ -27,7 +27,7 @@ import { plyoRahmen } from "./plyometrie";
 import { BLOCK_VERTEILT_ABSTAND_TAGE, HARTE_TAGE_ABSTAND_TAGE, HARTE_TAGE_MAX, mastersPruefKontext, mastersRahmen, vo2maxPflichtAus, vo2maxStand, type PlanZeileKurz } from "./masters";
 import { faelltAus, hartBudget, normalisiereSkelett, wettkampfDaten } from "./skeleton";
 import { ABSTAND_TAGE, HARTE_NEBENSPORT } from "./harteTage";
-import { aufzeichnungsTage, bezugsMontag, vergangeneMinutenJeTag, wochenSchnitt, type UmfangEinheit } from "./wochenumfang";
+import { aufzeichnungsTage, bezugsMontag, nenntEntlastung, vergangeneMinutenJeTag, wochenSchnitt, type UmfangEinheit } from "./wochenumfang";
 import { mergeDuplicateActivities, type LoggedActivity } from "./analyticsShaping";
 import { sportFamilie } from "./sportFamilie";
 import { istMxAufzeichnung } from "./mx";
@@ -261,6 +261,13 @@ export type PruefKontextEingabe = {
      * Sperre gerade herausnimmt, und das Netz legte Kraft auf ein schmerzendes Bein.
      */
     beschwerden: unknown;
+    /**
+     * Das Phasen-Label des letzten Neuaufbaus und der Montag der Woche, die es meint
+     * (athlete_profiles.plan_phase_woche). Nennt es eine Entlastung, pruefen /plan, das
+     * Edit-Werkzeug, das Netz und der Chat diese Woche wie der Neuaufbau (lib/wochenumfang.ts).
+     */
+    planPhaseLabel?: string | null;
+    planPhaseWoche?: string | null;
   };
   races: Race[];
   heute: string;
@@ -270,7 +277,7 @@ export type PruefKontextEingabe = {
    */
   vergangen?: (PlanZeileKurz & { durationMin?: number | null; arbeitMin?: number | null; pinned?: boolean | null; slot?: string | null; startTime?: string | null })[];
   /** Die aufgezeichneten Einheiten — aus ihnen kommen die erledigten Krafttage. */
-  aktivitaeten: { date: string; type: string; title?: string | null; durationMin: number }[];
+  aktivitaeten: { date: string; type: string; title?: string | null; durationMin: number; gesamtMin?: number | null }[];
   /**
    * Liegen heute Krankheitszeichen vor? PFLICHT im Typ, wie terminTage: /plan liess
    * beides weg, Neuaufbau und der damalige Nachtlauf gaben es mit — die Seite zeigte "keine Kraft
@@ -531,6 +538,9 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
             // Das Wochenziel ist die Zielgroesse: die Rampe endet dort.
             wochenzielMin: profile.weeklyGoalHours != null && profile.weeklyGoalHours > 0 ? Math.round(profile.weeklyGoalHours * 60) : null,
             wiedereinstieg: umfangImWiedereinstieg(wieder, bezug, (m) => schnittVor(m).minuten),
+            // Die Woche, die der gespeicherte Plan selbst Entlastung nennt — vorher pruefte
+            // das nur der Neuaufbau an seinem eigenen Vorschlag (Pruefer-Befund zu Etappe 2).
+            benanntEntlastung: nenntEntlastung(profile.planPhaseLabel) && profile.planPhaseWoche ? profile.planPhaseWoche : null,
           };
         })();
 

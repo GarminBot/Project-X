@@ -152,8 +152,12 @@ export async function syncStravaForUser(userId: string): Promise<number> {
   // EINMAL das volle Fenster; der Vermerk in connections.meta haelt fest,
   // dass es geschehen ist. Ohne ihn ginge JEDER Tick tief (zwei Seiten statt
   // einer, gegen ein Kontingent, das die ganze Anwendung teilt).
-  const hoehenmeterNachtrag = !erstSync && !(await getConnectionOhneToken(userId, "strava"))?.meta?.hoehenmeterNachtrag;
-  const rueckblickTage = erstSync || hoehenmeterNachtrag ? STRAVA_SYNC_LOOKBACK_DAYS : 14;
+  const meta = erstSync ? null : (await getConnectionOhneToken(userId, "strava"))?.meta;
+  const hoehenmeterNachtrag = !erstSync && !meta?.hoehenmeterNachtrag;
+  // Dasselbe fuer die Gesamtzeit (activities.gesamt_min, 17.11.2026): der Wochenumfang
+  // rechnet ueber vier Wochen, das schmale Fenster truege sie erst nach einem Monat nach.
+  const gesamtzeitNachtrag = !erstSync && !meta?.gesamtzeitNachtrag;
+  const rueckblickTage = erstSync || hoehenmeterNachtrag || gesamtzeitNachtrag ? STRAVA_SYNC_LOOKBACK_DAYS : 14;
   const afterUnix = Math.floor(Date.now() / 1000) - rueckblickTage * 86_400;
   const items = await fetchStravaActivities(accessToken, afterUnix);
   await upsertActivities(userId, items);

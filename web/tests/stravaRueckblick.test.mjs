@@ -88,8 +88,10 @@ test("der Sync-Code nutzt die Unterscheidung", async (t) => {
     // der einmalige Nachtrag der Hoehenmeter tief — aber nur, solange der
     // Vermerk fehlt. Das Verhalten selbst (90 Tage, dann 14) prueft
     // tests/hoehenmeter.test.mjs ueber den echten Sync-Pfad.
-    assert.match(umgebung, /erstSync \|\| hoehenmeterNachtrag \? STRAVA_SYNC_LOOKBACK_DAYS : 14/);
+    // Seit dem 17.11.2026 ebenso der einmalige Nachtrag der Gesamtzeit (activities.gesamt_min).
+    assert.match(umgebung, /erstSync \|\| hoehenmeterNachtrag \|\| gesamtzeitNachtrag \? STRAVA_SYNC_LOOKBACK_DAYS : 14/);
     assert.match(umgebung, /meta\?\.hoehenmeterNachtrag/);
+    assert.match(umgebung, /meta\?\.gesamtzeitNachtrag/);
   });
 
   await t.test("die Quellen-Zeichenkette passt zu der, die geschrieben wird", () => {

@@ -136,6 +136,7 @@ type PhaseProfileFields = Pick<
   | "memberSince"
   | "planPhaseLabel"
   | "planPhaseFocus"
+  | "planPhaseWoche"
   | "planMacroOutlook"
   | "planLastRegeneratedAt"
   | "trainingSkeleton"
@@ -2922,6 +2923,12 @@ async function recordRegenerationOutcome(
    * fuer noch offen. Ohne Wert (Batch-Weg) gilt wie bisher "jetzt".
    */
   stand?: Date,
+  /**
+   * Der Montag der Woche, die das Label meint (die erste ganze Woche des Fensters), sonst
+   * null. Nur zusammen mit dem Label geschrieben (athlete_profiles.plan_phase_woche): daran
+   * pruefen /plan, Edit-Werkzeug, Netz und Chat eine "Entlastungswoche" wie der Neuaufbau.
+   */
+  phaseWoche?: string | null,
 ): Promise<void> {
   const jetzt = new Date();
   const anker = !error && stand ? stand : jetzt;
@@ -2940,7 +2947,7 @@ async function recordRegenerationOutcome(
       planLastRegenerationError: error,
       // Nur bei Erfolg mitgegeben — ein Fehlschlag darf die zuletzt bekannte,
       // vom Coach bestimmte Phase nicht überschreiben/löschen.
-      ...(currentPhase ? { planPhaseLabel: currentPhase.label, planPhaseFocus: currentPhase.focus } : {}),
+      ...(currentPhase ? { planPhaseLabel: currentPhase.label, planPhaseFocus: currentPhase.focus, planPhaseWoche: phaseWoche ?? null } : {}),
       ...(macroOutlook ? { planMacroOutlook: macroOutlook } : {}),
     });
   } catch (err) {
@@ -3276,7 +3283,9 @@ export async function wendePlanAn(
   // Die vereinbarten Zeilen (und alles, was oben nicht griff) gegen die gemeldeten
   // Beschwerden: geschrieben ist geschrieben, aber eine gesperrte Einheit bleibt nicht stehen.
   if (!beschwerdenSperre.leer) await setzeSperreDurch(userId, { heute: today });
-  await recordRegenerationOutcome(userId, null, phase, ausblick, stand);
+  // Das Label meint die erste GANZE Woche des Fensters — dieselbe Regel wie im Zweitversuch
+  // (umfangsVerstoesseImVorschlag). Beginnt das Fenster mitten in der Woche, meint es keine.
+  await recordRegenerationOutcome(userId, null, phase, ausblick, stand, wochenMontag(von) === von ? von : null);
 
   // Push auf die Uhr, wenn entweder der Nutzer Auto-Push auf /verbindungen
   // aktiviert hat, ODER dieser Aufruf explizit "forcePush" ist — genutzt vom

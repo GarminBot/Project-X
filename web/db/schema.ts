@@ -324,6 +324,14 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // dann gilt weiterhin die statische Rotation als ehrlicher Fallback.
   planPhaseLabel: text("plan_phase_label"),
   planPhaseFocus: text("plan_phase_focus"),
+  /**
+   * Der Montag der Woche, die das Phasen-Label meint: die erste ganze Woche des Fensters, das
+   * der letzte gelungene Neuaufbau geplant hat — null, wenn das Fenster mitten in der Woche
+   * begann (dann ist unklar, welche Woche gemeint ist). Daran pruefen /plan, das Edit-Werkzeug
+   * und das Netz eine "Entlastungswoche" wie der Neuaufbau (lib/wochenumfang.ts, Migration
+   * 0124, 17.11.2026). Geschrieben nur zusammen mit dem Label.
+   */
+  planPhaseWoche: text("plan_phase_woche"),
   planMacroOutlook: jsonb("plan_macro_outlook").$type<{ weekOffset: number; label: string; focus: string }[]>(),
   // Essens-Foto-Analyse (lib/meal.ts): Referenzmass für die Portionsgrössen-
   // Schätzung auf Fotos. Beim ALLERERSTEN Essensfoto (null) fragt der Coach
@@ -1706,6 +1714,14 @@ export const activities = pgTable(
     type: text("type").notNull(), // "Lauf" | "Rad" | "Kraft" | ...
     distanceKm: real("distance_km").notNull().default(0),
     durationMin: integer("duration_min").notNull().default(0),
+    /**
+     * Gesamtzeit in Minuten, wo die Quelle sie neben der Bewegungszeit liefert (Strava
+     * elapsed_time; duration_min ist dort moving_time). Nur fuer den Wochenumfang
+     * (lib/wochenumfang.ts umfangsMinuten): Stopps zaehlen bis zu einem Viertel der
+     * Bewegungszeit mit, sonst sank der Plan eines Stadtfahrers Woche fuer Woche, weil die
+     * Planzeile die ganze Dauer meint (Migration 0124, 17.11.2026). null = unbekannt.
+     */
+    gesamtMin: integer("gesamt_min"),
     avgHr: integer("avg_hr"),
     avgPaceMinPerKm: real("avg_pace_min_per_km"),
     source: text("source").notNull(), // "Strava" | "Garmin" | "Manuell"

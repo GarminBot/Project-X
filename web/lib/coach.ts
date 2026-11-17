@@ -1342,6 +1342,9 @@ export function planBefundeFluechtig(
     setupCompletedAt?: Date | null;
     /** Die gemeldeten Beschwerden (lib/beschwerden.ts) — sie heben Teile des Wochenvertrags auf. */
     beschwerden: unknown;
+    /** Label des letzten Neuaufbaus und die Woche, die es meint — eine benannte Entlastung (lib/wochenumfang.ts). */
+    planPhaseLabel?: string | null;
+    planPhaseWoche?: string | null;
   },
   /** R-66/R-67/R-68: Kraftphase und Alter fuer Check 7 und 8 — der Aufrufer hat sie schon gerechnet. */
   kraft?: { sport: Sport; lage: KraftLage; alter: number | null } | null,
@@ -1384,6 +1387,8 @@ export function planBefundeFluechtig(
         fundament: profile.fundament ?? null,
         setupCompletedAt: profile.setupCompletedAt ?? null,
         beschwerden: profile.beschwerden ?? null,
+        planPhaseLabel: profile.planPhaseLabel ?? null,
+        planPhaseWoche: profile.planPhaseWoche ?? null,
       },
       races: woche?.races ?? [],
       heute,

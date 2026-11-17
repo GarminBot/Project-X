@@ -116,6 +116,8 @@ type StravaActivity = {
   start_date_local: string; // ISO
   distance: number; // Meter
   moving_time: number; // Sekunden
+  /** Gesamtzeit samt Stopps, Sekunden — steht in derselben Antwort (activities.gesamt_min). */
+  elapsed_time?: number;
   average_heartrate?: number;
   // ── Leistung ──────────────────────────────────────────────────────────────
   // Diese Felder stehen in DERSELBEN Antwort (Stravas SummaryActivity), die wir
@@ -359,6 +361,9 @@ export async function fetchStravaActivities(accessToken: string, afterUnix: numb
       type: TYPE_MAP[a.type] ?? "Sonstiges",
       distanceKm: Math.round(distanceKm * 100) / 100,
       durationMin: Math.round(durationMin),
+      // Die Gesamtzeit samt Stopps, nur fuer den Wochenumfang (lib/wochenumfang.ts
+      // umfangsMinuten). duration_min bleibt die Bewegungszeit.
+      gesamtMin: typeof a.elapsed_time === "number" && a.elapsed_time > 0 ? Math.round(a.elapsed_time / 60) : null,
       avgHr: a.average_heartrate ? Math.round(a.average_heartrate) : null,
       avgPaceMinPerKm: distanceKm > 0 ? Math.round((durationMin / distanceKm) * 100) / 100 : null,
       avgWatts: watt(a.average_watts),
