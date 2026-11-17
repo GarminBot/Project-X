@@ -147,9 +147,11 @@ test("gescheitert, tot oder ohne gespeicherte Antwort: dieselbe Nachricht laeuft
   const b = await G.meldeAn(id, TEXT);
   assert.equal(b?.art, "laeuft-jetzt", "nach einem Fehlertext laeuft die Wiederholung");
   assert.notEqual(b.marke.seit, a.marke.seit, "die Zeile gehoert jetzt dem neuen Zug");
-  // Ein Ergebnis des alten Zugs trifft die neue Zeile nicht.
+  // Ein Ergebnis des alten Zugs trifft die neue Zeile nicht, weder als Antwort noch als Fehler.
   await G.meldeErgebnis(a.marke, "zu spaet");
   assert.equal((await G.meldeAn(id, TEXT))?.art, "laeuft-schon");
+  await G.meldeErgebnis(a.marke, null);
+  assert.equal((await G.meldeAn(id, TEXT))?.art, "laeuft-schon", "ein spaeter Fehler gibt die Zeile des neuen Zugs nicht frei");
 
   // Tot: laeuft laenger als LAEUFT_HOECHSTENS_S.
   await db.execute(sql`update rate_limits set fenster_start = fenster_start - make_interval(secs => ${G.LAEUFT_HOECHSTENS_S + 5}) where bucket = 'gleiche-nachricht' and schluessel like ${`${id}:%`}`);
