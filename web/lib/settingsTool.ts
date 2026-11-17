@@ -279,7 +279,7 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       methodologyPreference: {
         type: "string",
         description:
-          "Dauerhafte Anweisungen an dich (Methodik, Stil, feste Wuensche). ERSETZT den bisherigen Text vollstaendig — Vorhandenes mit uebernehmen. Schwaech nie still ab, was er gesagt hat (aus 'eine Einheit pro Woche' wird nicht '0-1x optional'); eine Zahl pro Woche gehoert zusaetzlich in wochenregeln.",
+          "Dauerhafte Anweisungen an dich (Methodik, Stil, feste Wuensche). ERSETZT den bisherigen Text vollstaendig — Vorhandenes mit uebernehmen. Ergaenzen geht frei. Abschwaechen oder einen bestehenden Satz ersetzen/streichen speichert das Werkzeug NUR, wenn er es in dieser Nachricht verlangt oder deinem Vorschlag (mit Vorher und Nachher) zugestimmt hat — sonst lehnt es ab (aus 'eine Einheit pro Woche' wird nie still '0-1x optional'). Eine Zahl pro Woche gehoert zusaetzlich in wochenregeln.",
       },
       coachStyle: {
         type: "string",

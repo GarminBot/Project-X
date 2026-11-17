@@ -177,12 +177,34 @@ export function sportBezuege(a: {
 const datumKurz = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
 const namen = (familien: readonly SportFamilie[]) => familien.map((x) => NAME[x]).join(" und ");
 
+/**
+ * Das Kontingent harter Einheiten, neu abgeleitet fuer die Sportarten von heute: dieselbe
+ * Rechnung wie der Wochenvertrag (Reiz-Mindestkatalog nach Wochenstunden, Masters-Deckel,
+ * Fundamentphase), aber OHNE die gespeicherten Wochenzahlen — die sind Abmachungen von vor
+ * dem Wechsel und gehen zur Rueckfrage. Fynns Abnahme S-3: "Kontingent am Tag des
+ * Saisonendes neu berechnet und zur Bestaetigung vorgelegt".
+ */
+export type NeuesKontingent = {
+  min: number;
+  max: number;
+  /** Name der Hauptsportart (SPORTS). */
+  sportName: string;
+  /** Wochenstunden des Profils; null oder 0 = offen. */
+  stunden: number | null;
+  /** Die gespeicherten Qualitaets- und VO2max-Zahlen im Wortlaut — offen oder schon bestaetigt. */
+  abmachungen: { text: string; offen: boolean }[];
+};
+
+const zahl = (k: { min: number; max: number }) => (k.max > k.min ? `${k.min} bis ${k.max}` : `${k.min}`);
+
 /** Der Block fuer den Coach-Kontext, solange der Wechsel laeuft. Leer ohne Wechsel. */
 export function sportwechselBlock(a: {
   ereignis: SportwechselEreignis | null | undefined;
   heute: string;
   familien: readonly SportFamilie[];
   bezuege: readonly SportBezug[];
+  /** Das neu abgeleitete Kontingent; fehlt, wenn es nicht zu rechnen war. */
+  kontingent?: NeuesKontingent | null;
 }): string {
   if (!sportwechselLaeuft(a.ereignis, a.heute)) return "";
   const e = a.ereignis;
@@ -205,6 +227,20 @@ export function sportwechselBlock(a: {
   }
   if (e.neu.length > 0) {
     zeilen.push(`Neu dazu: ${e.neu.map((s) => s.name).join(", ")}. Wie oft in der Woche, sagt er oder das Wochenskelett — frag, wenn es nirgends steht.`);
+  }
+  const k = a.kontingent;
+  if (k) {
+    const grundlage = `${k.sportName}, ${k.stunden && k.stunden > 0 ? `${k.stunden} h/Woche` : "ohne Wochenziel"}`;
+    const offen = k.abmachungen.filter((x) => x.offen);
+    const fest = k.abmachungen.filter((x) => !x.offen);
+    zeilen.push(
+      `Kontingent neu abgeleitet fuer seine Sportarten von heute (${grundlage}): ${zahl(k)} harte Einheiten je Woche (Mindestkatalog, Wochenvertrag ohne Abmachungen).` +
+        (offen.length > 0
+          ? ` Vereinbart ist noch ${offen.map((x) => `"${x.text}"`).join(" und ")} von vor dem Wechsel: leg ihm beides vor und frag einmal, was gelten soll (bleibt: dieselbe Wochenzahl bestaetigen; weg: wochenregelnAufheben).`
+          : fest.length > 0
+            ? ` Es gilt seine Abmachung ${fest.map((x) => `"${x.text}"`).join(" und ")}, bis er sie aendert.`
+            : ` Sag es ihm einmal in Klartext; die Zahl gilt, solange er nichts anderes abmacht.`),
+    );
   }
   if (a.bezuege.length > 0) {
     const WO: Record<SportBezug["wo"], string> = {

@@ -256,3 +256,39 @@ test("/profil plant nach einem Wechsel sofort neu, mit dem Wechsel als Grund", (
   const plan = readFileSync(new URL("../lib/plan.ts", import.meta.url), "utf8");
   assert.match(plan, /sportwechselAuftragFuer\(profile, today\) \+/, "der Neuaufbau nennt den Wechsel am Kontextende");
 });
+
+test("das Kontingent neu abgeleitet und vorgelegt (Abnahme S-3): neben der alten Abmachung, sonst als Klartext", () => {
+  const k = (abmachungen) => ({ min: 2, max: 3, sportName: "Laufsport", stunden: 6, abmachungen });
+  const mitOffener = S.sportwechselBlock({ ereignis: WECHSEL, heute: HEUTE, familien: ["fussball"], bezuege: [], kontingent: k([{ text: "höchstens 1 harte Einheit", offen: true }]) });
+  assert.match(mitOffener, /Kontingent neu abgeleitet fuer seine Sportarten von heute \(Laufsport, 6 h\/Woche\): 2 bis 3 harte Einheiten je Woche/);
+  assert.match(mitOffener, /Vereinbart ist noch "höchstens 1 harte Einheit" von vor dem Wechsel: leg ihm beides vor und frag einmal, was gelten soll/);
+  assert.match(S.sportwechselBlock({ ereignis: WECHSEL, heute: HEUTE, familien: [], bezuege: [], kontingent: k([]) }), /Sag es ihm einmal in Klartext; die Zahl gilt, solange er nichts anderes abmacht\./);
+  assert.match(S.sportwechselBlock({ ereignis: WECHSEL, heute: HEUTE, familien: [], bezuege: [], kontingent: k([{ text: "mindestens 2 harte Einheiten", offen: false }]) }), /Es gilt seine Abmachung "mindestens 2 harte Einheiten", bis er sie aendert\./);
+  assert.match(S.sportwechselBlock({ ereignis: WECHSEL, heute: HEUTE, familien: [], bezuege: [], kontingent: { ...k([]), min: 2, max: 2, stunden: 0 } }), /\(Laufsport, ohne Wochenziel\): 2 harte Einheiten je Woche/);
+});
+
+test("im Coach-Kontext: die Zahl kommt aus dem Wochenvertrag ohne die gespeicherte Abmachung", async () => {
+  const { buildAthleteContext } = await import("../lib/coach.ts");
+  const vorZweiTagen = new Date(Date.now() - 2 * 86_400_000).toISOString();
+  const skelett = normalisiereSkelett({
+    eintraege: [{ tag: "So", rolle: "grundlage", hinweis: "Longrun", anker: true }],
+    wochenregeln: [{ typ: "qualitaet", max: 1, grund: "neben dem Match" }],
+    sportwechsel: { am: vorZweiTagen, offen: [], entfernt: [], regeln: ["qualitaet"] },
+    gesetztAm: "2026-10-30T10:00:00Z",
+    quelle: "chat",
+  });
+  const t = buildAthleteContext({
+    profile: {
+      userId: "test", sport: "laufsport", secondarySports: ["radsport"], level: "amateur", goal: null, city: null,
+      weeklyGoalHours: 6, constraints: null, preferences: null, methodologyPreference: null,
+      memberSince: new Date("2026-06-01T00:00:00Z"), coachIntroCompleted: true, setupCompletedAt: new Date("2026-06-01T00:00:00Z"),
+      performanceSettings: null, timezone: "Europe/Zurich", trainingSkeleton: skelett,
+      letzterSportwechsel: { am: vorZweiTagen, abgelegt: [{ id: "fussball", name: "Fussball" }], neu: [] },
+    },
+    memory: [], activities: [], healthDays: [], races: [], plan: [], rennserien: [],
+  });
+  const m = /Kontingent neu abgeleitet fuer seine Sportarten von heute \(Laufsport, 6 h\/Woche\): (\d+)(?: bis (\d+))? harte Einheiten je Woche/.exec(t);
+  assert.ok(m, "die Zeile fehlt");
+  assert.ok(Number(m[1]) >= 2, `ohne die Abmachung «hoechstens 1» verlangt der Katalog mindestens zwei, nicht ${m[1]}`);
+  assert.match(t, /Vereinbart ist noch "höchstens 1 harte Einheit" von vor dem Wechsel/);
+});

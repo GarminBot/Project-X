@@ -36,8 +36,9 @@ import { DAY_BLOCK_TOOL, executeDayBlockTool, type DayBlockToolInput } from "./t
 import { HEALTH_SAMPLES_TOOL, executeHealthSamplesTool, type HealthSamplesToolInput } from "./healthSamplesTool";
 import { STRAVA_TEXT_TOOL, executeStravaTextTool, type StravaTextToolInput } from "./stravaTextTool";
 import { LIVE_PROVIDER, LIVE_TOOLS, fuehreLiveWerkzeugAus } from "./live";
-import { CALENDAR_PROVIDERS, getCoachMessages } from "./repo";
+import { CALENDAR_PROVIDERS, getAthleteProfile, getCoachMessages } from "./repo";
 import { trennenAbgelehnt, trennenVerlangt } from "./engines/trennAbsicht";
+import { anweisungAbgelehnt, anweisungZugestimmt, pruefeAnweisungsAenderung } from "./anweisungAenderung";
 import { ablehnungsHinweis, type WerkzeugErgebnis } from "./engines/speicherBehauptung";
 
 const ALLE_WERKZEUGE: Anthropic.Tool[] = [
@@ -407,7 +408,8 @@ export async function dispatchCoachTool(
       return await executeScheduleTool(userId, toolUse.input as ScheduleToolInput);
     }
     if (toolUse.name === SETTINGS_TOOL.name) {
-      const input = toolUse.input as SettingsToolInput;
+      let input = toolUse.input as SettingsToolInput;
+      const abgelehnt: string[] = [];
       // Trennen loescht alle Daten der Quelle — nur nach Warnung und Zustimmung
       // (lib/engines/trennAbsicht.ts). Der Rest des Aufrufs laeuft trotzdem.
       if (input.verbindungTrennen && !trennenVerlangt(input.verbindungTrennen, athletenText ?? "", await vorigeCoachNachricht(userId))) {
@@ -416,10 +418,27 @@ export async function dispatchCoachTool(
         // sonst eine Trennung, die es nie gab.
         const { verbindungTrennen, reasoning: _begruendung, ...rest } = input;
         void _begruendung;
-        const sonst = Object.keys(rest).length > 0 ? await executeSettingsTool(userId, rest) : "";
-        return [sonst, trennenAbgelehnt(verbindungTrennen)].filter(Boolean).join("\n");
+        abgelehnt.push(trennenAbgelehnt(verbindungTrennen));
+        input = rest;
       }
-      return await executeSettingsTool(userId, input);
+      // Seine Anweisungen abschwaechen oder ersetzen nur mit seiner Zustimmung in diesem Zug
+      // (lib/anweisungAenderung.ts, Entscheid vom 17.11.2026). Am 07.11. schrieb der Coach
+      // Fynns "Rad eine Einheit pro Woche" zu "0-1x optional" um, und zwei Wochen fehlte das Rad.
+      if (typeof input.methodologyPreference === "string") {
+        const vorher = (await getAthleteProfile(userId).catch(() => null))?.methodologyPreference ?? "";
+        const pruefung = pruefeAnweisungsAenderung(vorher, input.methodologyPreference);
+        if (pruefung.zustimmungNoetig && !anweisungZugestimmt(athletenText ?? "", await vorigeCoachNachricht(userId), pruefung)) {
+          // Ebenfalls ohne Begruendung: sonst stuende die Aenderung im Gedaechtnis.
+          const { methodologyPreference: _abgelehnt, reasoning: _begruendung, ...rest } = input;
+          void _abgelehnt;
+          void _begruendung;
+          abgelehnt.push(anweisungAbgelehnt(pruefung));
+          input = rest;
+        }
+      }
+      if (abgelehnt.length === 0) return await executeSettingsTool(userId, input);
+      const sonst = Object.keys(input).length > 0 ? await executeSettingsTool(userId, input) : "";
+      return [sonst, ...abgelehnt].filter(Boolean).join("\n");
     }
     if (toolUse.name === LIVE_GARMIN_TOOL.name) {
       return await executeLiveGarminTool(userId, toolUse.input as LiveGarminToolInput);

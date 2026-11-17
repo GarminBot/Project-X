@@ -77,7 +77,7 @@ import { dauerText } from "./zeitformat";
 import { sichtbareSchwellen } from "./thresholds";
 import { faelligeZustandstexte, renderZustandstexte, testHeuteAnkuendigen } from "./zustandstexte";
 import { tagesGateRegeln } from "./frameworkDoc";
-import { normalisiereSkelett, renderSkelett, skelettAbgleich } from "./skeleton";
+import { normalisiereSkelett, offeneWochenzahlen, renderSkelett, skelettAbgleich, wochenregelLabel } from "./skeleton";
 import { kraftImWiedereinstieg, wiedereinstiegAus, WIEDEREINSTIEG_PAUSE_TAGE } from "./wiedereinstieg";
 import { reizBilanz } from "./reizBilanz";
 import { reizVerlauf } from "./reiz";
@@ -85,7 +85,7 @@ import { fundamentKraftAnatomisch, fundamentLage, testTaktFuer, WAECHTER_WOCHEN,
 import type { ReizDaten } from "./reizDatenLaden";
 import { pruefePlan, wochenBilanzenFuer } from "./planSanity";
 import { baueWochenKontext } from "./planPruefKontext";
-import { abgelegteFamilien, sportBezuege, sportwechselBlock, sportwechselLaeuft } from "./sportwechsel";
+import { abgelegteFamilien, sportBezuege, sportwechselBlock, sportwechselLaeuft, type NeuesKontingent } from "./sportwechsel";
 import { rennserieBlock, rennserieLage, wirksameRennserien, type RennserieMarker } from "./rennserie";
 import { bilanzBlock } from "./wochenvertrag";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
@@ -3445,7 +3445,49 @@ export function buildAthleteContext(params: {
         rennen: races,
         serien: geplant ?? [],
       }),
+      kontingent: neuesKontingentFuer(),
     }).trim();
+  }
+  // Das Kontingent harter Einheiten fuer die Sportarten von heute, ohne die gespeicherten
+  // Wochenzahlen: derselbe Pruef-Kontext wie Wochenvertrag, /plan und Neuaufbau
+  // (lib/planPruefKontext.ts), nur mit einem Skelett ohne Wochenregeln. Ein Zusatz: faellt die
+  // Rechnung aus, steht der Block ohne die Zahl da.
+  function neuesKontingentFuer(): NeuesKontingent | null {
+    try {
+      const skelett = normalisiereSkelett(profile.trainingSkeleton);
+      const ohneZahlen = skelett ? normalisiereSkelett({ ...skelett, wochenregeln: [] }) : null;
+      const montag = wochenMontag(today);
+      const q = baueWochenKontext({
+        profile: {
+          sport: profile.sport,
+          level: (profile.level ?? "amateur") as Level,
+          memberSince: profile.memberSince,
+          birthYear: profile.birthYear ?? null,
+          weeklyGoalHours: profile.weeklyGoalHours,
+          trainingSkeleton: ohneZahlen,
+          fundament: profile.fundament ?? null,
+          setupCompletedAt: profile.setupCompletedAt ?? null,
+          sourcePriority: profile.sourcePriority ?? null,
+          beschwerden: profile.beschwerden ?? null,
+        },
+        races: races.map((r) => ({ ...r, priority: r.priority as "A" | "B" | "C" })) as Race[],
+        heute: today,
+        aktivitaeten: einheiten,
+        krank: krankheit.lage !== "keine",
+        terminTage: [],
+        rennserien: params.rennserien,
+      }).soll(montag, shiftIsoDate(montag, 6)).qualitaet;
+      if (!q) return null;
+      const offen = new Set(offeneWochenzahlen(skelett).map((z) => z.text));
+      const abmachungen = (skelett?.wochenregeln ?? [])
+        .filter((r) => (r.typ === "qualitaet" || r.typ === "vo2max") && (r.bis == null || r.bis >= today))
+        .map((r) => wochenregelLabel(r))
+        .map((text) => ({ text, offen: offen.has(text) }));
+      return { min: q.min, max: q.max, sportName: sportLabel(profile.sport), stunden: profile.weeklyGoalHours ?? null, abmachungen };
+    } catch (err) {
+      console.error("Sportwechsel: Kontingent nicht gerechnet:", err);
+      return null;
+    }
   }
 
   // ── 4.1 / R-41 + R-43: Mehrsport-Koordination ────────────────────────────
