@@ -164,13 +164,15 @@ const OHNE_BAND = /(sprint|antritt|anaerob|attacke|steigerung|strides|neuromusk|
  * am Samstag VO2max» meint beide, und eine Zahl passt dann zu einem der beiden Baender. Das Wort
  * «Schwelle» in «über der Schwelle» oder «Sub-Schwelle» zaehlt nicht als die Schwelle selbst.
  */
-function zieleIm(text: string): Ziel[] {
+function zieleIm(text: string, bossiZeile = false): Ziel[] {
   const t = text.toLowerCase();
   const out: Ziel[] = [];
   // Grundlast und Surges einer Bossi-Einheit haben ihre eigenen Baender: nennt der Text sie,
-  // gilt nur deren Band — sonst ginge eine zu hohe Grundlast im VO2max-Band durch.
-  if (/grundlast/.test(t)) out.push({ bossi: "grundlast" });
-  if (/surge|spitzen/.test(t)) out.push({ bossi: "surges" });
+  // gilt nur deren Band — sonst ginge eine zu hohe Grundlast im VO2max-Band durch. Nur in einer
+  // Bossi-Einheit: «keine Spitzen» oder «Grundlast» in einer anderen Zeile meinen etwas anderes
+  // (Produktionsprobe 17.11.2026: Mikrointervalle wurden gegen das Surge-Band geprueft).
+  if (bossiZeile && /grundlast/.test(t)) out.push({ bossi: "grundlast" });
+  if (bossiZeile && /surge/.test(t)) out.push({ bossi: "surges" });
   if (out.length > 0) return out;
   if (/over-?\s*unders?|over\s*\/\s*under|über-?\s*unter/.test(t)) out.push({ art: "schwelle" }, { art: "ueberschwelle" });
   if (/mikrointervall|micro-?burst/.test(t)) out.push({ art: "ueberschwelle" }, { art: "kurzintervall" });
@@ -183,7 +185,8 @@ function zieleIm(text: string): Ziel[] {
   const ohneNachbarn = t.replace(new RegExp(ueber.source, "g"), " ").replace(new RegExp(unter.source, "g"), " ");
   if (/schwelle|threshold|ftp-?intervall|cruise|tempodauer|double-?threshold/.test(ohneNachbarn)) out.push({ art: "schwelle" });
   if (/grundlage|z(?:one)?\s*2(?!\d)|lit(?![a-zäöü])/.test(t)) out.push({ art: "grundlage" });
-  return out;
+  // Je Reizart einmal: «Über-Schwellen-Mikrointervalle» nennt die Ueber-Schwelle zweimal.
+  return out.filter((x, i) => out.findIndex((y) => ("art" in x && "art" in y ? x.art === y.art : !("art" in x) && !("art" in y) && x.bossi === y.bossi)) === i);
 }
 
 /** Ohne Wort im Text: was der Session-Typ zulaesst. */
@@ -290,16 +293,24 @@ export function zielwertBefunde(
     const lauf = familie === "lauf" ? b.lauf : null;
     if (!rad && !lauf) continue;
     const text = `${z.title}. ${z.detail ?? ""}`;
-    const zeileZiele = zieleIm(text);
+    const bossi = /bossi/i.test(text);
+    // Eine lockere Einheit wird nur auf ihrer harten Seite geprueft, egal welches Wort sonst darin
+    // steht: «deutlich unter der Schwelle» in einem langsamen Longrun ist kein Schwellenreiz
+    // (Produktionsprobe 17.11.2026: zwei langsame Laeufe galten als «ausserhalb des Bands»).
+    const locker = z.sessionTyp === "z1z2";
+    const zeileZiele = locker ? [] : zieleIm(text, bossi);
     const standard = zeileZiele.length > 0 ? zeileZiele : zieleDesTyps(z.sessionTyp);
     for (const teil of satzteile(text)) {
       // In einer harten Einheit sind Einlaufen, Pausen und Auslaufen kein Zielwert. In der
       // Grundlage ist «locker» der Inhalt selbst, und dort zaehlt ohnehin nur die harte Seite.
-      if (z.sessionTyp !== "z1z2" && NEBENTEIL.test(teil) && !/grundlast/i.test(teil)) continue;
+      if (!locker && NEBENTEIL.test(teil) && !/grundlast/i.test(teil)) continue;
       if (OHNE_BAND.test(teil)) continue;
-      const eigene = zieleIm(teil);
+      const eigene = locker ? [] : zieleIm(teil, bossi);
       const ziele = eigene.length > 0 ? eigene : standard;
       if (!ziele || ziele.length === 0) continue;
+      // Kennt die Sportart fuer eine der genannten Reizarten kein Band (beim Laufen Ueber-Schwelle
+      // und Kurzintervalle), gibt es kein Urteil — sonst pruefte man gegen das Band daneben.
+      if (lauf && ziele.some((x) => "art" in x && !lauf.baender[x.art])) continue;
       const werte = rad ? wattWerte(teil, rad.ftp) : paceWerte(teil);
       if (werte.length === 0) continue;
       const baender = ziele

@@ -83,6 +83,22 @@ test("Laufen: das Bossi-Band beruehrt die Schwelle nicht mehr, die Schwelle blei
   assert.deepEqual(pruefe({ rad: RAD.rad, lauf: LAUF.lauf }, zeile("Schwellenlauf", "3×10 Min bei 290 W (Stryd)", "schwelle"), "lauf"), []);
 });
 
+test("Produktionsprobe 17.11.2026: keine Fehlalarme bei langsamen lockeren Laeufen, Ueber-Schwelle beim Laufen und «Spitzen»", () => {
+  // Ein langsamer Longrun, der die Schwelle nur erwaehnt, ist nicht zu hart.
+  assert.deepEqual(pruefe(LAUF, zeile("Longrun locker (Negative Split)", "90 Min deutlich unter der Schwelle, 6:10–6:30/km, zweite Haelfte etwas zuegiger", "z1z2"), "lauf"), []);
+  // Steht in einer lockeren Einheit ein harter Teil, gilt trotzdem das Grundlagenband: die Zeile
+  // ist als locker getippt und traegt Intensitaet — das soll der Coach sehen.
+  assert.equal(pruefe(LAUF, zeile("Lockerer Lauf", "40 Min locker, dann 4×1 Min über der Schwelle 4:00/km", "z1z2"), "lauf").length, 1);
+  // Fuer Ueber-Schwellen-Mikrointervalle kennt das Laufen kein Band: kein Urteil statt des Bands daneben.
+  assert.deepEqual(pruefe(LAUF, zeile("Schwellenlauf — Über-Schwellen-Mikrointervalle", "8×3 Min leicht über der Schwelle 3:58–4:02/km, 1 Min Trab", "schwelle"), "lauf"), []);
+  // «Spitzen» und «Grundlast» ausserhalb einer Bossi-Einheit sind keine Surges.
+  assert.deepEqual(pruefe(RAD, zeile("Über-Schwellen-Mikrointervalle (Rad)", "8×3 Min leicht über der Schwelle 230–240 W, keine Spitzen darüber", "schwelle"), "rad"), []);
+  // Die Reizart steht in der Meldung einmal, auch wenn der Text sie doppelt nennt.
+  const b = pruefe(RAD, zeile("Ueber-Schwellen-Mikrointervalle (Rad)", "Über-Schwellen-Mikrointervalle 250 W über der Schwelle", "schwelle"), "rad");
+  assert.equal(b.length, 1);
+  assert.equal(b[0].text.split("Über-Schwelle 230–241 W").length - 1, 1, b[0].text);
+});
+
 test("Was keinen Zielwert hat, wird nicht geprueft: Tests, Ersatzzeilen, MX, Sprints, Wettkampftempo, Vergangenes", () => {
   assert.deepEqual(pruefe(RAD, zeile("FTP-Test (Rampe)", "Rampe: jede Minute +20 W ab 150 W bis zum Abbruch", "schwelle"), "rad"), [], "Rampe ist Protokoll, der Test hat eigene Regeln");
   assert.deepEqual(pruefe(RAD, zeile("Locker aufs Rad statt «Intervalle»", "60 Min locker 200 W", "z1z2"), "rad"), []);
