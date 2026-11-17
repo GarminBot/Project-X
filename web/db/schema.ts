@@ -1455,6 +1455,14 @@ export type PerformanceSettings = {
    * Solange der Wert gleich bleibt, kommt der Hinweis nicht wieder.
    */
   __bestaetigt?: Record<string, number>;
+  /**
+   * Mit welchem Protokoll FTP und Schwellenpace zuletzt getestet wurden (lib/thresholds.ts
+   * TEST_PROTOKOLLE), samt dem Wert, den der Test ergab: schreibt ein anderer Weg die Schwelle
+   * neu (Formular, Garmin, Apple), gilt das Protokoll nicht mehr (protokollDerSchwelle), ohne
+   * dass jeder Weg es loeschen muss. Fynns Delta vom 14.11.2026: pro Athlet dasselbe Protokoll.
+   */
+  ftpProtokoll?: { protokoll: string; wert: number };
+  paceProtokoll?: { protokoll: string; wert: number };
 };
 
 // provider: "strava" | "garmin" | "whoop" | "oura" | "apple_health" | "telegram" | "whatsapp"

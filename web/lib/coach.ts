@@ -74,7 +74,7 @@ import { jetztText, todayIsoIn, todayIsoZurich, wochenMontag, zeitzoneOderZurich
 import { beschreibeWiederholung, ortsUhrzeit, terminAm } from "./wiederholung";
 import { kontextBlock as essplanKontextBlock, type GespeicherterPlan } from "./essplan";
 import { dauerText } from "./zeitformat";
-import { sichtbareSchwellen } from "./thresholds";
+import { protokollDerSchwelle, sichtbareSchwellen, TEST_PROTOKOLLE } from "./thresholds";
 import { schwellenWiderspruchBlock, schwellenWidersprueche } from "./schwellenWiderspruch";
 import { zielbaenderAus, zielbaenderBlock } from "./zielBaender";
 import { faelligeZustandstexte, renderZustandstexte, testHeuteAnkuendigen } from "./zustandstexte";
@@ -3907,12 +3907,18 @@ ${
   // Je Sportart beisammen, die eigene zuerst (lib/sportreihe.ts) — vorher fest
   // Rad zuerst, auch fuer Laeufer.
   (() => {
-    const rad = [schwellen?.ftpWatts && `FTP Rad ${schwellen.ftpWatts}W`, schwellen?.lthrRide && `LTHR Rad ${schwellen.lthrRide}bpm`];
+    // Das Protokoll des letzten Tests steht beim Wert, den es ergab (lib/thresholds.ts
+    // protokollDerSchwelle): pro Athlet dasselbe Protokoll beibehalten (Fynns Delta vom 14.11.2026).
+    const protokoll = (feld: "ftpWatts" | "thresholdPaceMinPerKm") => {
+      const p = protokollDerSchwelle(schwellen, feld);
+      return p ? ` (${TEST_PROTOKOLLE[p].label}; den naechsten Test mit demselben Protokoll)` : "";
+    };
+    const rad = [schwellen?.ftpWatts && `FTP Rad ${schwellen.ftpWatts}W${protokoll("ftpWatts")}`, schwellen?.lthrRide && `LTHR Rad ${schwellen.lthrRide}bpm`];
     const lauf = [
       schwellen?.lthrRun && `LTHR Lauf ${schwellen.lthrRun}bpm`,
       // Als m:ss, nie dezimal: "4.75 min/km" liest ein Modell so leicht als
       // 4:75 wie ein Mensch — und die Seite zeigt denselben Wert als 4:45.
-      schwellen?.thresholdPaceMinPerKm && `Schwellenpace ${formatPace(schwellen.thresholdPaceMinPerKm)}`,
+      schwellen?.thresholdPaceMinPerKm && `Schwellenpace ${formatPace(schwellen.thresholdPaceMinPerKm)}${protokoll("thresholdPaceMinPerKm")}`,
       schwellen?.strydCpWatts && `Stryd CP ${schwellen.strydCpWatts}W`,
     ];
     return [...(radZuerst ? [...rad, ...lauf] : [...lauf, ...rad]), schwellen?.preferPowerTargets && "bevorzugt Watt-Ziele auf der Uhr"]

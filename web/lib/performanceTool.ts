@@ -17,6 +17,7 @@ import {
   TEST_PROTOKOLLE,
   type TestProtokoll,
   paceAusText,
+  protokollWechselAus,
   protokollWiderspruch,
 } from "./thresholds";
 // Die Rueckmeldung nennt die Pace so, wie der Coach sie dem Athleten sagt —
@@ -36,9 +37,11 @@ export const PERFORMANCE_TOOL: Anthropic.Tool = {
     properties: {
       testProtokoll: {
         type: "string",
-        enum: ["rampentest", "laktat_stufentest", "30min_lauf_letzte20", "20min_rad", "20min_lauf", "unbekannt"],
+        enum: ["rampentest", "rampentest_letzte_minute", "laktat_stufentest", "30min_lauf_letzte20", "20min_rad", "20min_lauf", "unbekannt"],
         description:
-          "Wie der Wert zustande kam. Melde den ROHWERT aus dem Test und das Protokoll — die Umrechnung auf die Schwelle passiert hier (Framework 3.2: 20-min-Test Rad 95 %, Lauf 98 %; Rampentest, Laktattest und 30-min-Test mit Auswertung der letzten 20 Minuten brauchen keinen Faktor). Rechne NICHT selbst um, sonst wird der Faktor zweimal angewandt. Weisst du das Protokoll nicht, frag danach, bevor du speicherst.",
+          "Wie der Wert zustande kam. Melde den ROHWERT aus dem Test und das Protokoll — die Umrechnung auf die Schwelle passiert hier (Framework 3.2: 20-min-Test Rad 95 %, Lauf 98 %; Laktattest und 30-min-Test mit Auswertung der letzten 20 Minuten brauchen keinen Faktor). Rechne NICHT selbst um, sonst wird der Faktor zweimal angewandt. Weisst du das Protokoll nicht, frag danach, bevor du speicherst. " +
+          "Rampentest: meldet der Athlet die Leistung der letzten ganz gefahrenen Minute (1-Min-Stufen), nimm rampentest_letzte_minute — gespeichert werden 75 % davon. Nennt er die FTP, die die Plattform (Zwift o. ae.) schon ausgerechnet hat, nimm rampentest. " +
+          "Pro Athlet dasselbe Protokoll wie beim letzten Test (steht bei den Leistungsschwellen); ein Wechsel wird gekennzeichnet.",
       },
       ftpWatts: { type: "number", description: "FTP in Watt fuers RAD — jeder Rad-Leistungstest gehoert hierher. ROHWERT aus dem Test, siehe testProtokoll." },
       lthrRide: { type: "number", description: "Neuer Schwellenpuls Rad (bpm), nur falls sich das ändert." },
@@ -239,6 +242,13 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
     // Feld — gemeldet wird der ROHWERT aus dem Test, gespeichert die Schwelle.
     else setzeZahl("thresholdPaceMinPerKm", gelesen.minProKm, (v) => `Schwellenpace → ${formatPace(v)}`);
   }
+  // Das Protokoll gehoert zum Wert, den es ergab (Fynns Delta vom 14.11.2026: pro Athlet dasselbe
+  // Protokoll beibehalten, einen Wechsel kennzeichnen). Ohne Protokoll bleibt kein Eintrag: der
+  // alte traegt den alten Wert und gilt damit nicht mehr (protokollDerSchwelle).
+  const protokoll = input.testProtokoll && input.testProtokoll !== "unbekannt" ? input.testProtokoll : null;
+  if (protokoll && typeof patch.ftpWatts === "number") patch.ftpProtokoll = { protokoll, wert: patch.ftpWatts };
+  if (protokoll && typeof patch.thresholdPaceMinPerKm === "number") patch.paceProtokoll = { protokoll, wert: patch.thresholdPaceMinPerKm };
+  const protokollWechsel: string[] = [];
   if (input.customZones) {
     const zonenText = (sport: string, z: Record<string, number | undefined>) =>
       Object.entries(z)
@@ -297,6 +307,8 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
     // zwei Aufrufe in derselben Antwort laufen parallel, und ohne Sperre
     // schrieb der zweite den ersten wieder weg.
     const gespeichert = await aendereLeistungsschwellen(userId, (bisher) => {
+      // Ein Wechsel des Protokolls gegenueber dem, das den bisherigen Wert ergab (lib/thresholds.ts).
+      protokollWechsel.push(...protokollWechselAus(bisher, patch));
       const merged: PerformanceSettings = { ...bisher, ...patch };
       // ── ZONEN VERSCHACHTELT MERGEN, NICHT ERSETZEN ──────────────────────
       //
@@ -340,7 +352,12 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
       umgerechnet.length > 0
         ? ` Umgerechnet nach Testprotokoll (Framework 3.2): ${umgerechnet.join("; ")}. Sag dem Athleten, dass du seinen Rohwert auf die Schwelle umgerechnet hast, und nenn beide Zahlen.`
         : "";
-    return `Leistungsschwellen aktualisiert: ${changed.join(", ")}. Wirkt sich sofort auf Zonen und Trainingslast (/analytics) aus.${umrechnung}${ablehnung}${widerspruchText}${strydText}`;
+    // Ein Protokollwechsel macht zwei Tests nur bedingt vergleichbar — der Athlet soll es wissen.
+    const wechselText =
+      protokollWechsel.length > 0
+        ? ` PROTOKOLLWECHSEL: ${protokollWechsel.join("; ")}. Die beiden Werte sind nur bedingt vergleichbar — sag es dem Athleten, und plane den naechsten Test wieder mit dem jetzigen Protokoll.`
+        : "";
+    return `Leistungsschwellen aktualisiert: ${changed.join(", ")}. Wirkt sich sofort auf Zonen und Trainingslast (/analytics) aus.${umrechnung}${wechselText}${ablehnung}${widerspruchText}${strydText}`;
   } catch (err) {
     console.error(`executePerformanceTool: fehlgeschlagen für User ${userId}:`, err);
     return `Leistungsschwellen konnten nicht gespeichert werden: ${err instanceof Error ? err.message : "unbekannter Fehler"}`;

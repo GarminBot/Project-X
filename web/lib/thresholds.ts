@@ -236,6 +236,10 @@ export type SchwellenFeld = keyof typeof SCHWELLEN_GRENZEN;
 // und Laktattest gibt es auf dem Rad und auf dem Laufband, sie bleiben offen.
 export const TEST_PROTOKOLLE = {
   rampentest: { faktor: 1, label: "Rampentest", sport: null },
+  // Fynns Delta vom 14.11.2026: 1-Min-Stufen, die FTP ist rund 75 % der letzten ganz gefahrenen
+  // Minute. Fuer diesen Rohwert; nennt der Athlet die FTP, die die Plattform schon ausgerechnet
+  // hat, gilt "rampentest" ohne Faktor.
+  rampentest_letzte_minute: { faktor: 0.75, label: "Rampentest mit 1-Min-Stufen (75 % der letzten ganz gefahrenen Minute)", sport: "rad" },
   laktat_stufentest: { faktor: 1, label: "Laktat-Stufentest", sport: null },
   "30min_lauf_letzte20": { faktor: 1, label: "30-min-Zeitfahren, letzte 20 Minuten gewertet", sport: "lauf" },
   "20min_rad": { faktor: 0.95, label: "20-min-Test Rad", sport: "rad" },
@@ -244,6 +248,42 @@ export const TEST_PROTOKOLLE = {
 } as const;
 
 export type TestProtokoll = keyof typeof TEST_PROTOKOLLE;
+
+/**
+ * Mit welchem Protokoll die Schwelle zuletzt getestet wurde — nur, solange sie den Wert traegt,
+ * den dieser Test ergab. Ein von Hand getippter, aus Garmin oder Apple uebernommener Wert hat
+ * kein Protokoll. Fynns Delta vom 14.11.2026: pro Athlet dasselbe Protokoll beibehalten.
+ */
+/**
+ * Die Schwellen, deren neues Protokoll ein anderes ist als das, das den bisherigen Wert ergab —
+ * je als Satz fuer die Rueckmeldung des Werkzeugs. Leer, wenn nichts wechselt oder einer der
+ * beiden Tests ohne Protokoll war.
+ */
+export function protokollWechselAus(
+  bisher: PerformanceSettings | null | undefined,
+  neu: Pick<PerformanceSettings, "ftpProtokoll" | "paceProtokoll">,
+): string[] {
+  const out: string[] = [];
+  const label = (p: string) => TEST_PROTOKOLLE[p as TestProtokoll]?.label ?? p;
+  for (const [feld, n, name] of [
+    ["ftpWatts", neu.ftpProtokoll, "FTP"],
+    ["thresholdPaceMinPerKm", neu.paceProtokoll, "Schwellenpace"],
+  ] as const) {
+    const vorher = protokollDerSchwelle(bisher, feld);
+    if (n && vorher && vorher !== n.protokoll) out.push(`${name}: vorher ${label(vorher)}, jetzt ${label(n.protokoll)}`);
+  }
+  return out;
+}
+
+export function protokollDerSchwelle(
+  s: PerformanceSettings | null | undefined,
+  feld: "ftpWatts" | "thresholdPaceMinPerKm",
+): TestProtokoll | null {
+  const p = feld === "ftpWatts" ? s?.ftpProtokoll : s?.paceProtokoll;
+  const wert = s?.[feld];
+  if (!p || typeof wert !== "number" || p.wert !== wert || p.protokoll === "unbekannt") return null;
+  return Object.prototype.hasOwnProperty.call(TEST_PROTOKOLLE, p.protokoll) ? (p.protokoll as TestProtokoll) : null;
+}
 
 /** Zu welcher Sportart jedes Schwellenfeld gehoert. */
 export const FELD_SPORT: Record<SchwellenFeld, "rad" | "lauf"> = {
