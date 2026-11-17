@@ -131,6 +131,7 @@ test("Erkennung im Plantext", () => {
   assert.equal(antrittFormAus("Hügelsprints 8×10 s"), "huegelsprint");
   assert.equal(antrittFormAus("Lockere Ausfahrt mit 8 Sprints à 12 s"), "sprint");
   assert.equal(antrittFormAus("Koppeltraining für die Sprintdistanz"), null);
+  assert.equal(antrittFormAus("Lockerer Lauf vor dem Sprint-Triathlon am Sonntag"), null);
   assert.equal(antrittFormAus("Lauf mit 1 km Trabpause 200 m"), null, "eine Trabpause ist keine 200-m-Wiederholung");
   // Eine schonende Einheit nennt sie verneint (Produktionsprobe 17.11.2026).
   assert.equal(antrittFormAus("60 Min locker auf dem Rad, kein Wiegetritt, keine Antritte"), null);
@@ -161,7 +162,8 @@ test("Dreimal in Folge dieselbe Form am selben Wochentag: ein Hinweis beim dritt
   assert.deepEqual(monotonieBefunde([drei[0], { ...drei[1], outcome: "ausgefallen" }, drei[2]], HEUTE), []);
   assert.deepEqual(monotonieBefunde([drei[0], drei[1], z("2026-11-24", "Locker aufs Rad statt «Fahrtspiel 50 Min»")], HEUTE), []);
   // Der Satz liest sich mit jeder Familie.
-  const sprints = ["2026-11-10", "2026-11-17", "2026-11-24"].map((d) => z(d, "Lockerer Lauf mit 6 Steigerungen"));
+  // «Steigerungslaeufe» ist auch die lockere Form «Antritte am Ende» (lib/sessionVarianten.ts).
+  const sprints = ["2026-11-10", "2026-11-17", "2026-11-24"].map((d) => z(d, "Lockerer Lauf mit 6 Steigerungsläufen"));
   assert.match(monotonieBefunde(sprints, HEUTE)[0].text, /^Di 24\.11\.: die Einheit mit Antritt und Sprint hat zum dritten Mal in Folge/);
   assert.equal(monotonieBefunde(sprints, HEUTE).length, 1, "die Steigerungen zaehlen nur bei Antritt und Sprint, nicht noch einmal als lockere Form");
 });
