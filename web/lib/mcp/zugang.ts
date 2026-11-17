@@ -11,8 +11,8 @@
 //   3. Eine MCP-Probezeit von MCP_PROBE_TAGE Tagen ohne Karte, ab der ersten
 //      Zustimmung auf /ki/verbinden.
 //
-// VORLAEUFIG (Entscheid Fynn offen, die Fragen gingen beim Neustart der
-// Sitzung verloren): 9/69 CHF, 7 Tage, im Coach inbegriffen. Jede dieser drei
+// Entschieden am 17.11.2026 (Fynn: „entscheide passen so“, nach Vorschlaegen
+// vom 16.11.): 9/69 CHF, 7 Tage, im Coach inbegriffen. Jede dieser drei
 // Angaben steht genau einmal hier.
 //
 // Wie jede Sperre der Bezahlschranke haengt auch diese am Schalter

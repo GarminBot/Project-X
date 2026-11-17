@@ -8,7 +8,7 @@
 
 | Teil | Schritte | Dauer |
 |---|---|---|
-| 0. Vier Entscheide | – | 5 Minuten |
+| 0. Vier Entscheide | – | erledigt am 17.11.2026 |
 | 1. Datenbank | 1–2 | 10 Minuten |
 | 2. Stripe und Vercel | 3–5 | 20 Minuten |
 | 3. Mergen und nachsehen | 6–7 | 15 Minuten |
@@ -26,11 +26,11 @@
 
 ---
 
-## Teil 0 — Vier Entscheide (vorläufig gesetzt)
+## Teil 0 — Vier Entscheide (entschieden am 17.11.2026)
 
-Deine Antworten auf die vier Fragen gingen beim Neustart der Sitzung verloren. Gebaut ist deshalb mit Vorschlägen. Jeder steht genau an einer Stelle und ist schnell geändert.
+Gebaut war mit Vorschlägen, weil die Antworten beim Neustart der Sitzung verloren gingen. Am 17.11.2026 hast du sie bestätigt („entscheide passen so“), zusammen mit der Verhaltensänderung für Konten ohne Coach-Abo (PR #22) und der Lesart der AGB (Schritt 6). Jeder Entscheid steht genau an einer Stelle.
 
-| Entscheid | Vorschlag | Wo ändern |
+| Frage | Entscheid | Wo |
 |---|---|---|
 | Preis des eigenen Abos | 9 CHF im Monat, 69 CHF im Jahr (athletedata: 9 $ und 69 $) | `MCP_PREISE` in `web/lib/mcp/zugang.ts`, dazu die Preise in Stripe (Schritt 3) |
 | Probezeit | 7 Tage ohne Karte, ab der ersten Zustimmung, einmal je Konto | `MCP_PROBE_TAGE` in `web/lib/mcp/zugang.ts` |
@@ -131,7 +131,7 @@ Die Website braucht nichts Neues. `NEXT_PUBLIC_APP_URL` ist im Projekt `marketin
 
 Erst nach Schritt 2. Die Website baut sich aus `site/` mit (neue Seite `sniixx.com/mcp`, Link in der Fusszeile, neue Fassung von AGB und Datenschutzerklärung).
 
-**AGB:** Der neue Abschnitt „Sniixx in KI-Apps“ betrifft nur, wer die neue Funktion nutzt. Bestehende Pflichten ändern sich nicht. Nach meiner Lesart ist das keine „wesentliche Änderung“, die 30 Tage vorher per Mail angekündigt werden muss. Das entscheidest du. AGB und Datenschutzerklärung tragen neu den Stand 16. November 2026.
+**AGB:** Der neue Abschnitt „Sniixx in KI-Apps“ betrifft nur, wer die neue Funktion nutzt. Bestehende Pflichten ändern sich nicht. Deshalb ist es keine „wesentliche Änderung“, die 30 Tage vorher per Mail angekündigt werden muss (entschieden am 17.11.2026). AGB und Datenschutzerklärung tragen neu den Stand 16. November 2026.
 
 ### Schritt 7: Live-Stand prüfen (10 Minuten)
 
