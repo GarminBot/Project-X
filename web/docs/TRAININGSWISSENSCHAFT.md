@@ -9,6 +9,8 @@
 
 **Nummern im Repo (Update vom 11.11.2026):** Das Update führt zwei neue Regeln als R-72 (MX/SX-Rennserie, 16.4.11) und R-73 (Fundamentphase mit definiertem Ende, 11.4). Auch diese Nummern tragen hier Gelände-Regeln (Abschnitt 19). Die zwei neuen heissen deshalb **R-85** (Rennserie) und **R-86** (Fundamentphase); seine R-70 und R-71 sind wie bisher R-83 und R-84. Geändert hat das Update ausserdem 1.1 (Messhinweis), 1.3 (VO2max phasenabhängig, Protein als Punkt 4), 4.2 (Punkt 4, Mindestdosis), die Registerzeile R-39 (Testkadenz) und die Quellen. Übernommen wurde nur, was er geändert hat; die lokalen Teile (0.7, 5.4.1, 6.5 Punkt 1b, Abschnitt 19, die Quellenkorrekturen und die Auslegung zu R-83 in 1.3) bleiben.
 
+**Übernahme des Deltas vom 14.11.2026 (Repo, 17.11.2026):** Sein Delta bringt 25 neue Regeln. Sie bekommen hier eigene Nummern mit demselben Versatz wie die früheren Updates, sobald das ganze Delta gebaut ist; bis dahin stehen sie in Worten. Nachgeführt sind schon das **Grundmodell nach Sportart** (Kasten am Anfang von Abschnitt 1), der **Reiz-Mindestkatalog nach Wochenstunden** (1.1, ersetzt die Level-Tabellen der Ausdauersportarten in Abschnitt 4 und den Begriff «Fundament-Schwelle»), der **VO2max-Erhalt für alle mit Ausdauerkern** (1.3) und die Registerzeilen R-01, R-51, R-52 und R-83. Wo der Text weiter unten noch vom Blockmodell für alle spricht, gilt dieser Stand.
+
 **Begleitdokument für Athletinnen:** `TRAININGSWISSENSCHAFT-ATHLETINNEN.md` erweitert dieses Framework um zyklus-, verhütungs- und menopausenspezifische Evidenz (Regeln RF-01 bis RF-16). Es ersetzt nichts – alle Regeln hier gelten für Athletinnen unverändert, sofern dort kein Delta definiert ist. Wichtigstes Delta: phasenadjustierte HRV-/RHR-Baseline für 5.2 (RF-01), ohne die die Downgrade-Logik bei Athletinnen systematisch Fehlalarme erzeugt.
 
 **Architektur-Grundsatz – Produktvision:** Dieses Framework treibt einen Coach an, der Trainings, Hinweise, Berichte und Rückmeldungen **proaktiv** liefert – gesteuert von Claude selbst zur Laufzeit, nicht nur einmalig zur Entwicklungszeit hart programmiert. Daraus folgt eine wichtige Arbeitsteilung für die Umsetzung:
@@ -26,10 +28,10 @@
 
 | ID | Trigger | Aktion | Referenz |
 |---|---|---|---|
-| R-01 | Standard-Zykluslauf | 4-Wochen-Rhythmus: Woche 1 HIT-Block (70–80 % Volumen), Woche 2–4 LIT mit je 1 HIT-/Schwelleneinheit | 1 |
-| R-51 | Athlet mit etabliertem Fundament (nicht Einsteiger), Wochenvolumen bekannt | LIT:HIT-Verhältnis nach Volumen skalieren (80:20 bei >8-10h bis Floor 65:35 bei <4h), umgesetzt über Mindestanzahl Qualitätsreize/Woche (2 bei niedrigem Volumen) statt direkter Prozentvorgabe. Nicht für Einsteiger (R-03) | 1.1 |
-| R-52 | Aufeinanderfolgende HIT-Blockwochen (Elite/Amateur mit Schwellenarbeit) | Schwellen-Format nicht identisch wiederholen – zwischen kurzen Bakken-Intervallen, längeren Sub-Schwellen-Intervallen und Über-Schwellen-Mikrointervallen rotieren, Intensitätsband und Pausenlänge zyklusübergreifend variieren | 1.2 |
-| R-83 | Athlet ≥ ~45 J. (Masters), Ausdauersteuerung | Verteilung bleibt R-51; zusätzlich: (1) VO2max **phasenabhängig**: Entwicklungsblock 3–6 Wochen mit VO2max-Formaten auf den 1–2 harten Tagen, wenn VO2max Limiter ist (z. B. 5.13-Trend fällt); sonst Erhaltungsmodus mit VO2max-Reiz mind. alle 1–2 Wochen – nie pauschal dauerhaft wöchentlich (verdrängt Schwellenarbeit), nie seltener als ~14 Tage; (2) ≥72h zwischen harten Tagen, Ceiling 1–2/Woche (präzisiert R-61; gilt ausserhalb der Blockwoche, Auslegung in 1.3); (3) Blockwoche für ≥~50 J. oder <8h Volumen auf 3 Qualitätseinheiten reduzieren oder verteiltes Modell (Heuristik – Block-Evidenz stammt von jüngeren Probanden); (4) Proteinempfehlungen fix am oberen Ende (0,4 g/kg post-workout, Tagesziel oberes Ende 1,6–2,0 g/kg, auf 3–4 Mahlzeiten verteilt) wegen anaboler Resistenz – Kraft (8.5–8.7) bleibt das primäre Gegenmittel | 1.3 |
+| R-01 | Standard-Zykluslauf | **Grundmodell nach Sportart (Übernahme 14.11.2026):** Laufen, Triathlon, Langlauf, Rad und MTB kontinuierlich – Qualitätsreize jede Woche nach Wochenstunden (1.1), der 4-Wochen-Rhythmus regelt dort nur Umfang, Entlastung und Test. Hyrox, MX, Fussball, Fitness: 4-Wochen-Rhythmus wie bisher – Woche 1 HIT-Block (70–80 % Volumen), Woche 2–4 LIT mit je 1 HIT-/Schwelleneinheit | 1 |
+| R-51 | Athlet mit etabliertem Fundament (nicht Einsteiger), Wochenvolumen bekannt | LIT:HIT-Verhältnis nach Volumen (80:20 bei >8-10h bis Floor 65:35 bei <4h) als Folge der Mindestanzahl Qualitätsreize nach Wochenstunden (Reiz-Mindestkatalog 1.1, Übernahme 14.11.2026: unter 6 h 2, 6–10 h 2–3, über 10 h 3), nicht als direkte Prozentvorgabe. Nicht für Einsteiger (R-03) | 1.1 |
+| R-52 | Aufeinanderfolgende Wochen mit Schwellenarbeit (kontinuierliches Modell) bzw. HIT-Blockwochen (Blockmodell) | Schwellen-Format nicht identisch wiederholen – zwischen kurzen Bakken-Intervallen, längeren Sub-Schwellen-Intervallen und Über-Schwellen-Mikrointervallen rotieren, Intensitätsband und Pausenlänge zyklusübergreifend variieren | 1.2 |
+| R-83 | Athlet ≥ ~45 J. (Masters), Ausdauersteuerung | Verteilung bleibt R-51; zusätzlich: (1) VO2max **phasenabhängig**: Entwicklungsblock 3–6 Wochen mit VO2max-Formaten auf den 1–2 harten Tagen, wenn VO2max Limiter ist (z. B. 5.13-Trend fällt); sonst Erhaltungsmodus mit VO2max-Reiz mind. alle 1–2 Wochen – nie pauschal dauerhaft wöchentlich (verdrängt Schwellenarbeit), nie seltener als ~14 Tage (Erhalt und Entwicklungsblock gelten seit dem 14.11.2026 für alle mit Ausdauerkern ausser Einsteigern, 1.3); bei 2 harten Tagen pro Woche ist der Masters-Standard 1× VO2max + 1× Schwelle; (2) ≥72h zwischen harten Tagen, Ceiling 1–2/Woche (präzisiert R-61; gilt ausserhalb der Blockwoche, Auslegung in 1.3); (3) Blockwoche für ≥~50 J. oder <8h Volumen auf 3 Qualitätseinheiten reduzieren oder verteiltes Modell (Heuristik – Block-Evidenz stammt von jüngeren Probanden); (4) Proteinempfehlungen fix am oberen Ende (0,4 g/kg post-workout, Tagesziel oberes Ende 1,6–2,0 g/kg, auf 3–4 Mahlzeiten verteilt) wegen anaboler Resistenz – Kraft (8.5–8.7) bleibt das primäre Gegenmittel | 1.3 |
 | R-84 | Rad-/Lauf-Session wird für einen Plan-Slot ausgestaltet | Variante aus der Session-Bibliothek (4.2) rotieren: LIT-Slot → V1–V5 (physiologisch gleichwertig, Monotonie-Guardrail: dieselbe Einheit max. 2× in Folge), VO2max-Slot → (a) klassisch / (b) Rønnestad 30/15 / (c) Bossi-Variation / (d) Hügel. **Slot-Zweck, Zonenbudget (R-51) und Wochenskelett (R-35) bleiben unangetastet** – Variation betrifft nur den Inhalt im Slot. Einsteiger: V1–V3 bzw. (a)/(d); Masters: (b)/(c) erfüllen den R-83-Pflichtreiz | 4.2 |
 | R-41 | Mehrsport-Athlet (nicht Triathlon), Wochenplanung | Nur eine führende Disziplin trägt HIT/Schwelle pro Zyklus-Woche, andere Disziplinen auf LIT/Erhaltung; Gesamt-HIT-Kontingent inkl. Kraft-TSS (R-20) darf Level-Obergrenze nicht überschreiten | 4.1 |
 | R-42 | MX-Athlet mit Rad-Ergänzung, Konflikt um Qualitäts-Slot **oder** Downgrade wegen Überlastungssignalen (5.4/5.5) nötig | MX erhält immer Priorität, Rad wird auf LIT gesetzt bzw. **bei Downgrade-Bedarf zuerst reduziert/gestrichen** – unabhängig vom Rad-Fitnessstand. **Bestätigter Fehlerfall:** Ein Downgrade, das MX auf "submaximal" reduzierte und ein volles Rad-Z1 unangetastet ließ, verletzt diese Regel direkt – korrekt wäre gewesen, das Rad zu streichen und MX unverändert oder in reduzierter Moto-Zahl zu fahren (16.4.1–16.4.3) | 4.1, 16.4, 16.4.1 |
@@ -147,6 +149,16 @@
 
 ## 1. Kern-Periodisierungsmodell: 3:1 Mesozyklus (1 HIT-Blockwoche / 3 LIT-Fokus-Wochen)
 
+**Grundmodell nach Sportart (Übernahme aus dem Delta vom 14.11.2026, geht dem Rest dieses Abschnitts vor):** Das Blockmodell unten stammt aus Studien mit trainierten Radfahrern (Rønnestad 2012/2014); die Norweger-Methode ist dagegen ein kontinuierliches Laufmodell. Läufer bekamen mit dem Blockmodell in drei von vier Wochen nur einen Qualitätsreiz. Seither gilt je Sportart:
+
+| Sportart | Grundmodell | Der 4-Wochen-Rhythmus regelt |
+|---|---|---|
+| Laufen, Triathlon, Langlauf | Kontinuierlich: Qualitätsreize jede Woche nach Wochenstunden (Katalog 1.1), Schwellenformat rotiert von Woche zu Woche (1.2), VO2max-Erhalt (1.3) | Umfang, Entlastung und Test – nicht die Intensität |
+| Rad, MTB | Kontinuierlich wie Laufen | wie Laufen |
+| Hyrox, MX, Fussball, Fitness | Blockmodell wie unten (MX 16.4, Hyrox 16.5) | Blockwoche und LIT-Wochen wie bisher |
+
+Was unten über die Blockwoche und über «LIT-Wochen mit 1 HIT-/Schwelleneinheit» steht, gilt nur noch für das Blockmodell. **Evidenzgrad:** B/C – Norweger-Methode aus Praxis und beschreibenden Studien (Kelemen 2023, Casado 2023), keine grossen RCTs; Blockmodell A/B für trainierte Radfahrer, Übertragung auf andere Gruppen unklar.
+
 **Revidiert gegenüber der ursprünglichen 2:1-Annahme** – die tatsächlich validierte Struktur (Rønnestad, Hansen & Ellefsen 2012/2014) ist ein **3:1-Verhältnis**, nicht 2:1, und arbeitet nicht mit einer Nulldosis an Intensität in den Basis-Wochen.
 
 **Prinzip:** Eine konzentrierte Woche mit 5 HIT-Einheiten, gefolgt von drei Wochen mit LIT-Fokus und **hohem Volumen, aber weiterhin 1 HIT-/Schwelleneinheit pro Woche** – kein vollständiger Intensitätsentzug.
@@ -169,9 +181,10 @@
 
 Nach 2–3 Zyklen (8–12 Wochen, primär für Elite mit vollem Laktat-Stufentest relevant – siehe Level-Differenzierung in 3.2): **Test- und Deload-Woche** (Issurin: geplante Entlastung zur Superkompensation vor Retest). **Magnitude (Präzisierung):** Gesamtvolumen um **~30–35 %** gegenüber der letzten Aufbauwoche reduzieren – nicht als pauschale Kürzung über alle Disziplinen gleich, sondern **differenziert nach muskuloskelettaler Last** (siehe 15.4): Laufanteil stärker kürzen als Rad/Rudern/Schwimmen bei gleicher Zone, da Letztere die Beine ohnehin schon schonen und der Deload-Grund meist Ermüdung/Erholung, nicht spezifisch muskuloskelettale Überlastung ist. Auslöser für vorgezogene/verlängerte Deload-Woche: siehe 10.3.1 (CTL-Delta gegen Zieltrajektorie). Amateur/Einsteiger folgen einer eigenen, leichteren Testfrequenz ohne zwingende Kopplung an diese volle Deload-Woche (Details 3.2).
 
-**Level-abhängige Anwendung:**
-- **Elite/Amateur mit Trainingserfahrung:** 3:1-Blockmodell wie oben, HIT-Format nach Double-Threshold-Logik (submaximal, mehrfach pro Woche in der Blockwoche).
-- **Einsteiger:** Kein Block-Zyklus – daher lineare Progression (Abschnitt 3, Progressionsregeln) statt 3:1-Rhythmus, da für diese Gruppe keine Evidenz zur Block-Periodisierung vorliegt.
+**Anwendung nach Sportart und Trainingsstand (Übernahme 14.11.2026):**
+- **Blockmodell (Hyrox, MX, Fussball, Fitness), mit Trainingserfahrung:** 3:1 wie oben, HIT-Format nach Double-Threshold-Logik (submaximal, mehrfach pro Woche in der Blockwoche).
+- **Kontinuierliches Modell (Laufen, Triathlon, Langlauf, Rad, MTB), mit Trainingserfahrung:** Qualitätsreize jede Woche nach dem Katalog in 1.1, keine Blockwoche.
+- **Einsteiger:** Kein Block-Zyklus – daher lineare Progression (Abschnitt 3, Progressionsregeln) statt 3:1-Rhythmus, da für diese Gruppe keine Evidenz zur Block-Periodisierung vorliegt; von Beginn an Steigerungen und alle 2–3 Wochen eine moderate Tempoeinheit (11.4).
 
 ### 1.1 Volumenabhängige Intensitätsverteilung (neu – Korrektur/Verfeinerung des starren 80/20)
 
@@ -184,7 +197,15 @@ Nach 2–3 Zyklen (8–12 Wochen, primär für Elite mit vollem Laktat-Stufentes
 | 4–6h | ~70:30 | Deckt sich mit dem etablierten Pyramidal-Modell (70-20-10) |
 | <4h | **Floor bei ca. 65:35 – nicht weiter absenken** | Unterhalb dieser Schwelle fehlt Evidenz; Gefahr des schwellenlastigen Musters, das in derselben Quelle (Stöggl & Sperlich) nachweislich **schlechter** abschnitt als polarisiert |
 
-**Praktische Umsetzung – Mindestanzahl statt Prozentrechnung:** Statt die Prozentzahl direkt vorzugeben, wird die **Mindestanzahl qualitativ unterschiedlicher Reize/Woche** gesteuert (Anknüpfung an die bereits bestehende "1 HIT-/Schwelleneinheit pro LIT-Woche"-Regel oben) – bei Volumen unter der Fundament-Schwelle (unten) auf **2 unterschiedliche Qualitätsreize/Woche zwischen Z3–Z5** angehoben. Die Prozentverteilung in der Tabelle ist die **Konsequenz** dieser fixen Mindestanzahl bei sinkendem Volumen, nicht ein separat vorgegebener Zielwert.
+**Praktische Umsetzung – Mindestanzahl statt Prozentrechnung (Reiz-Mindestkatalog, Übernahme 14.11.2026):** Statt die Prozentzahl direkt vorzugeben, wird die **Mindestanzahl qualitativ unterschiedlicher Reize/Woche** nach Wochenstunden gesteuert. Alle mit Trainingserfahrung brauchen dieselben Reizarten (Schwelle, VO2max, neuromuskulär, spezifisch); die Zahl folgt dem Volumen, nicht einem Level:
+
+| Wochenstunden (Ausdauer) | Qualitätsreize/Woche | Zusammensetzung (Rotation über 2 Wochen) | Zusätzlich |
+|---|---|---|---|
+| unter 6 h | 2 | 1× Schwelle + 1× VO2max oder wettkampfspezifisch im Wechsel | Steigerungen/Antritte in einer Grundlageneinheit |
+| 6–10 h | 2–3 | 1–2× Schwelle (Format-Rotation 1.2) + 1× VO2max/spezifisch | dazu alle 2 Wochen eine lange Einheit mit Belastungsblöcken in der zweiten Hälfte |
+| über 10 h | 3 (+1) | 2× Schwelle + 1× VO2max/spezifisch; ein Double-Threshold-Tag (zwei Schwelleneinheiten am selben Tag) nur mit ≥ 3 Jahren Trainingsalter und sicherer Steuerung (Laktat oder bewährte Zonen) | wie oben |
+
+Die Zahlen sind **Untergrenzen**; nach oben begrenzen Erholung (5.2), der Abstand harter Tage (48 h, Masters 72 h) und das Gesamt-Kontingent (4.1). Masters und niedrige Erholungsfähigkeit: höchstens 2 harte Tage, ein dritter Reiz nur als kurzer Sub-Schwellen-Block (90–95 % LT2, ≤ 20 Min Arbeitszeit) in einer lockeren Einheit – er zählt nicht als harter Tag. Ohne bekannte Wochenstunden gilt die kleinste Zeile. Rückkehr nach Pause oder Beschwerde (Abschnitt 11, R-07) geht vor, Einsteiger behalten die lineare Progression. Die Prozentverteilung in der Tabelle oben ist die **Konsequenz** dieser Mindestanzahl bei sinkendem Volumen, nicht ein separat vorgegebener Zielwert.
 
 **Messhinweis (verhindert Fehlinterpretation von Zonen-Reports):** In **Zeit-in-Zone** gemessen liegt der harte Anteil real deutlich unter den Tabellenwerten – bei 8–9h und 2 Reizen à 15–25min echter Arbeitszeit sind ~8–12 % Zeit über der Schwelle normal und korrekt. Die Tabellen-Prozente beschreiben die **Session-/Slot-Verteilung** (inkl. Ein-/Auslaufen und Pausen der Qualitätseinheiten), nie wörtliche Minuten im Zielband. Ein Athleten-Report "nur X % in Z4/Z5" wird deshalb gegen **Reiz-Anzahl und Mindestdosis** geprüft (4.2/R-84 Punkt 4), nicht gegen die Tabellen-Prozente – 0 % über Wochen ist dagegen ein echter Befund (R-86-Guard, 11.4).
 
@@ -202,7 +223,7 @@ Nach 2–3 Zyklen (8–12 Wochen, primär für Elite mit vollem Laktat-Stufentes
 | **Intensitätsband innerhalb "Schwelle" variieren** | Nicht jede Schwelleneinheit exakt auf LT2 – bewusst zwischen leicht sub-schwellig (~90–95 %), an der Schwelle (100 %) und leicht supra-schwellig (105–110 %) wechseln | Unterschiedliche Anpassungen (Laktat-Produktion vs. -Clearance), verhindert Gewöhnungseffekt |
 | **Pausenlänge als eigener Steuerhebel** | Kurze Pausen (1–2min, HF/Laktat bleibt erhöht) vs. lange Pausen (3–5min, vollständigere Erholung ermöglicht härtere/längere Wiederholungen) | Kurze Pausen trainieren Steady-State-Toleranz bei erhöhter Belastung, lange Pausen ermöglichen höhere Einzelreiz-Qualität – beides hat unterschiedlichen Trainingswert |
 
-**Engine-Regel:** Bei aufeinanderfolgenden HIT-Blockwochen (Abschnitt 1) wird das Schwellen-Format **nicht identisch wiederholt** – die Engine rotiert zwischen den drei Format-Varianten (a/b/c oben) und variiert Intensitätsband/Pausenlänge zyklusübergreifend, statt jedes Mal dasselbe Intervall-Schema mit nur leicht gestiegenen Zielwerten auszugeben. Das gilt für Elite/Amateur mit etablierter Schwellenarbeit – bei Einsteigern (kein Double-Threshold-Format, siehe oben) nicht relevant.
+**Engine-Regel:** Von Woche zu Woche (kontinuierliches Modell) bzw. von Blockwoche zu Blockwoche (Blockmodell, Abschnitt 1) wird das Schwellen-Format **nicht identisch wiederholt** – die Engine rotiert zwischen den drei Format-Varianten (a/b/c oben) und variiert Intensitätsband/Pausenlänge zyklusübergreifend, statt jedes Mal dasselbe Intervall-Schema mit nur leicht gestiegenen Zielwerten auszugeben. Das gilt für Elite/Amateur mit etablierter Schwellenarbeit – bei Einsteigern (kein Double-Threshold-Format, siehe oben) nicht relevant.
 
 ### 1.3 Masters-Modifier (≥ ~45 Jahre) für die Ausdauersteuerung (neu)
 
@@ -212,9 +233,10 @@ Nach 2–3 Zyklen (8–12 Wochen, primär für Elite mit vollem Laktat-Stufentes
 1. **VO2max phasenabhängig – Entwicklung vs. Erhalt (präzisiert):** Eine fixe Frequenz greift zu kurz, weil Steigern und Halten unterschiedliche Dosen brauchen:
    - **Entwicklungsblock** (wenn VO2max der Limiter ist – z. B. fallender VO2max-Trend (5.13), Limiter-Befund oder Vorbereitungsphase): 3–6 Wochen, in denen die 1–2 harten Tage der Woche (Ceiling aus Punkt 2 bleibt unangetastet) **VO2max-Formate** sind (4.2 (a)–(d) rotierend), Schwellenarbeit solange nur auf Erhalt. Das entspricht den Interventionsprotokollen, die VO2max-Verbesserungen auch bei Älteren zeigen (HIIT-Meta-Analysen: typischerweise 2–3 Einheiten/Woche über Wochenblöcke) – ein Reiz alle 2–3 Wochen *steigert* kein VO2max, er verlangsamt nur den Verfall.
    - **Erhaltungsmodus** (Standard zwischen Blöcken): mind. **alle 1–2 Wochen** ein echter VO2max-Reiz in der Rotation (1.2/R-52) – nie monatelang ausschließlich Sub-Schwellen-Formate, auch wenn diese sich "machbarer" anfühlen. Erhalt hängt an der wiederkehrenden Intensität, nicht an hoher Frequenz (Hickson-Studienreihe: VO2max bleibt bei auf 1/3 reduzierter Frequenz/Dauer erhalten, solange die Intensität bleibt – Evidenz von jüngeren Probanden, als Übertragung gekennzeichnet).
+   - **Für alle mit Ausdauerkern (Übernahme 14.11.2026):** Erhaltungsmodus und Entwicklungsblock gelten seither für alle ausser Einsteigern, nicht nur für Masters – Hickson und die HIIT-Literatur sind altersunabhängig, und ohne Pflichtreiz verdrängt die Schwellenrotation (1.2) den VO2max-Reiz über Monate. Masters zusätzlich: bei 2 harten Tagen pro Woche ist der Standard **wöchentlich 1× VO2max + 1× Schwelle**, bei nur 1 hartem Tag im Wechsel; gelenkschonende Formate bevorzugen.
    - **Warum nicht pauschal wöchentlich:** Bei nur 1–2 Qualitäts-Slots/Woche (R-51/R-83) würde ein permanenter wöchentlicher VO2max-Pflichtreiz die Schwellenarbeit dauerhaft verdrängen – und die trägt FTP-Entwicklung und Wettkampfspezifik (Double-Threshold-Kern, Abschnitt 1). Der Wechsel Entwicklungsblock ↔ Erhaltungsmodus liefert die Adaptationsdichte, ohne die Schwelle zu opfern.
 2. **Längere Abstände zwischen harten Tagen:** ≥72h statt der generellen 48–72h; harte-Tage-Ceiling 1–2/Woche (präzisiert das bestehende "Masters konservativer" aus R-61).
-3. **Blockwoche reduzieren:** Die 5-HIT-Blockwoche (Abschnitt 1) stammt aus Studien mit jüngeren, trainierten Fahrern (Rønnestad 2012/2014) – für Masters ≥~50 oder bei Wochenvolumen <8h wird die Blockwoche auf **3 Qualitätseinheiten mit vollen Erholungsabständen** reduziert oder durch das verteilte Modell (1 Qualitätsreiz alle 2–3 Tage) ersetzt. **Status: Heuristik** – die Block-Evidenz für Masters fehlt schlicht, das ist eine Vorsichts-Übertragung, keine belegte Formel.
+3. **Blockwoche reduzieren (nur in Sportarten mit Blockwoche):** Die 5-HIT-Blockwoche (Abschnitt 1) stammt aus Studien mit jüngeren, trainierten Fahrern (Rønnestad 2012/2014) – für Masters ≥~50 oder bei Wochenvolumen <8h wird die Blockwoche auf **3 Qualitätseinheiten mit vollen Erholungsabständen** reduziert oder durch das verteilte Modell (1 Qualitätsreiz alle 2–3 Tage) ersetzt. **Status: Heuristik** – die Block-Evidenz für Masters fehlt schlicht, das ist eine Vorsichts-Übertragung, keine belegte Formel.
 4. **Protein ans obere Ende (anabole Resistenz):** Alternde Muskulatur reagiert schwächer auf Protein-/Trainingsreize ("anabole Resistenz") – für eine maximale Muskelproteinsynthese brauchen Ältere ~0,40 g/kg Protein **pro Mahlzeit** statt ~0,25 g/kg bei Jüngeren (Moore et al. 2015; Breen & Phillips 2011). Konsequenz für die Engine: Bei Masters werden die bestehenden Proteinempfehlungen **fix am oberen Ende** ausgegeben – Post-Workout 0,4 g/kg (oberes Ende der 14.1-Spanne), Tagesziel am oberen Ende der 1,6–2,0 g/kg (14.3), verteilt auf 3–4 proteinhaltige Mahlzeiten statt einer großen Dosis. **Wichtig:** Das wirksamste Gegenmittel gegen anabole Resistenz bleibt Krafttraining (8.5–8.7, RF-15) – die Proteinanpassung ergänzt es, sie ersetzt es nicht. Keine neue Mechanik, nur Masters-Präzisierung bestehender Werte.
 
 **Klarstellung zur Qualitäts-Zusammensetzung (gilt für alle, nicht nur Masters):** Der Qualitätsanteil aus 1.1 (bis 35 % am Floor) ist **nicht** 35 % Vollgas – er verteilt sich über die R-52-Formate, also auch Sub-Schwellen-/Sweet-Spot-Arbeit (Variante b, 90–95 % LT2). Die "Grauzone bewusst minimieren"-Regel (Abschnitt 2) meint unstrukturiertes Dahinfahren zwischen den Schwellen, nicht geplante Sub-Schwellen-Intervalle.
@@ -310,7 +332,7 @@ Jeder Fortschritt muss an mind. einer KPI sichtbar sein, bevor die nächste Prog
 
 ## 4. Sport-Cocktails im 3:1-Modell
 
-*Hinweis: "LIT-Wochen" (2–4) enthalten weiterhin 1 HIT-/Schwelleneinheit, siehe Abschnitt 1. Für Einsteiger gilt kein Block-Zyklus, sondern lineare Progression – die HIT-Spalte ist entsprechend konservativer zu lesen.*
+*Hinweis (Übernahme 14.11.2026): Für Laufen, Triathlon, Langlauf, Rad und MTB gibt es keine Level-Tabellen mehr – die Zahl der Qualitätsreize kommt aus dem Katalog in 1.1, die Inhalte aus 1.2 und 4.2 (Tabelle «Ausdauersportarten» unten). Die Tabellen für Hyrox, Fitness, Fussball und MX gelten weiter; dort enthalten die "LIT-Wochen" (2–4) weiterhin 1 HIT-/Schwelleneinheit, siehe Abschnitt 1. Für Einsteiger gilt kein Block-Zyklus, sondern lineare Progression – die HIT-Spalte ist entsprechend konservativer zu lesen.*
 
 ### 4.1 Mehrsport-Koordination (bisher fehlend – gilt für Triathlon, Hyrox, MX+Rad, Fußball+Kraft etc.)
 
@@ -322,7 +344,7 @@ Jeder Fortschritt muss an mind. einer KPI sichtbar sein, bevor die nächste Prog
 
 - In jeder 3:1-Zyklus-Woche (Abschnitt 1) trägt **standardmäßig nur eine Disziplin den HIT-/Schwelle-Reiz**, alle anderen bleiben in dieser Woche auf LIT/Erhaltungsdosis – nicht mehrere Disziplinen gleichzeitig auf voller Intensität.
 - **Ausnahme Triathlon:** Hier ist "eine Disziplin führt" pro Woche zu starr, da alle drei Disziplinen im Wettkampf gleichzeitig gefordert sind – dort gilt stattdessen ein **wöchentliches Gesamt-Kontingent** an Schwellensessions über alle drei Disziplinen (siehe bestehende Tabelle: Amateur 3 Schwellensessions/Woche **verteilt**, nicht 3 pro Disziplin), das nicht durch zusätzliche Intensität in einer anderen Sportart überschritten wird.
-- **Gesamt-Kontingent-Regel (für alle Mehrsport-Fälle):** Die Summe aller HIT-/Schwellensessions über sämtliche Disziplinen einer Woche darf die für das jeweilige Level definierte Obergrenze (Abschnitt 4, einzelne Tabellen) nicht überschreiten – Kraft-Sessions (Abschnitt 8) zählen dabei über ihre TSS-Näherung (R-20) mit in die Gesamtlast, nicht separat.
+- **Gesamt-Kontingent-Regel (für alle Mehrsport-Fälle):** Die Summe aller HIT-/Schwellensessions über sämtliche Disziplinen einer Woche darf die definierte Obergrenze (Ausdauersportarten: Katalog in 1.1; sonst Abschnitt 4, einzelne Tabellen) nicht überschreiten – Kraft-Sessions (Abschnitt 8) zählen dabei über ihre TSS-Näherung (R-20) mit in die Gesamtlast, nicht separat.
 
 **Regel: MX hat Vorrang als Hauptsportart**
 
@@ -366,33 +388,18 @@ Jeder Fortschritt muss an mind. einer KPI sichtbar sein, bevor die nächste Prog
 3. Jede Variante trägt den Zweck-Einzeiler (bestehender Kommunikationsstandard, 16.5/Plan-Generierung Abschnitt 7) – der Athlet sieht, *warum* heute dieses Format dran ist.
 4. **Mindestdosis pro Qualitätsreiz (ein Reiz "zählt" erst dann):** Schwellen-Reiz ≥ ~15–25min, VO2max-Reiz ≥ ~12–15min **kumulierte echte Arbeitszeit** im Zielband – Pausen zählen nicht mit. Eine einzelne 30/15-Serie (13×30s ≈ 6,5min harte Zeit) *färbt* eine Einheit als VO2max-Format, *füllt* sie aber nicht – das Rønnestad-Format (b) erfüllt die Dosis erst mit seinen 3 Serien (~19,5min). Formate unterhalb der Mindestdosis erfüllen weder die Mindestanzahl aus 1.1/R-51 noch den R-83-Pflichtreiz. (Bestätigter Praxisfall: 6 Monate formal "mit VO2max-Formaten" geplant, real nur ~6min echte Z4/Z5-Zeit pro Woche.)
 
-### Radsport
-| Level | Blockwoche (HIT) | LIT-Wochen (mit 1× Schwelle) | KPI |
-|---|---|---|---|
-| Elite | 4–5× Schwelle/VO2max (4×8min FTP) | Lange Zone-2-Rides + 1× Schwelleneinheit/Woche | FTP-Test |
-| Amateur | 2× Intervall-Session (verlängertes Wochenende) | 1 langer Ride + Pendel-Zone2 + 1× Tempo/Woche | Pace/Power @ RPE |
-| Einsteiger | kein Block – stattdessen langsame lineare Steigerung | Reine Zone-1/2-Gewöhnung, 1 moderate Tempo-Einheit alle 2–3 Wochen | Feldtest 20min @ RPE6 |
+### Ausdauersportarten (Laufen, Triathlon, Langlauf, Rad, MTB) – Übernahme 14.11.2026
 
-### MTB
-| Level | LIT | HIT | KPI |
-|---|---|---|---|
-| Elite | Gelände-Grundlage + Technik | Anstiegsintervalle, Kraftausdauer | Segment-Zeiten |
-| Amateur | 1 lange Fahrt, Technikfokus | 1 Intervall-/Anstiegseinheit | Standardstrecke-Zeit |
-| Einsteiger | Balance/Technik in Zone 1–2 | keine echten HIT-Blöcke, stattdessen Techniksteigerung | Technik-Checkliste |
+Die Zahl der Qualitätsreize je Woche steht im Katalog (1.1), für alle mit Trainingserfahrung gleich. Hier steht nur noch, womit die Reize gefüllt werden:
 
-### Laufsport
-| Level | LIT | HIT | KPI |
+| Sportart | Inhalte der Qualitätsreize | Grundlage | KPI |
 |---|---|---|---|
-| Elite | Hohes Volumen, Double-Threshold-Vorbereitung | Double-Threshold-Tage (Bakken) | VDOT, LT2-Pace |
-| Amateur | 80/20-Grundlage | 1× Schwelleneinheit statt Double | VDOT-Feldtest |
-| Einsteiger | Maffetone/MAF (HF-gesteuert) | 1 sanfte Tempo-Steigerung, kein LT2-Training | 5-km-Zeit @ fixer HF |
-
-### Triathlon
-| Level | LIT | HIT | KPI |
-|---|---|---|---|
-| Elite | Hohe Stundenzahl über 3 Disziplinen | Double-Threshold verteilt (Bu-Modell) | Laktat/HRV pro Disziplin |
-| Amateur | Grundlage je Disziplin, 1 Brick | 3 Schwellensessions verteilt (nicht doppelt/Tag) | CSS, Pace, Power |
-| Einsteiger | Getrennte Basis je Disziplin | 1 leichte Kopplungseinheit | Disziplin-Einzelzeiten |
+| Laufen | Schwelle in Format-Rotation (1.2), VO2max (4.2, beim Laufen bevorzugt (a)/(d)), Steigerungen; Double-Threshold-Tage (Bakken) nur nach 1.1 | 80/20-Grundlage, lange Läufe | VDOT, LT2-Pace (Feldtest 3.2) |
+| Triathlon | Gesamt-Kontingent über die drei Disziplinen (4.1), verteilt, nicht zwei Schwellen am selben Tag ausser Double-Threshold nach 1.1 (Bu-Modell) | Grundlage je Disziplin, 1 Koppeleinheit | CSS, Pace, Power je Disziplin |
+| Langlauf | Schwelle, VO2max, saisonale Double-Threshold-Phasen nach 1.1 | 80/20-Basis, Technik | Laktatkurve, Pace @ RPE |
+| Rad | Schwelle (z. B. 4×8–10 Min an der FTP, Sweet Spot), VO2max (4.2 (a)–(c)) | Lange Zone-2-Fahrten | FTP-Test (3.2) |
+| MTB | Wie Rad, dazu Anstiegsintervalle und Kraftausdauer im Gelände | Gelände-Grundlage + Technik | Segment-Zeiten, Standardstrecke |
+| Einsteiger (alle fünf) | Keine Reize nach Katalog: Steigerungen, eine moderate Tempo-Einheit alle 2–3 Wochen, kein LT2-Training | Zone-1/2-Gewöhnung, HF- oder RPE-gesteuert (Maffetone/MAF), Technik | Zeit über feste Strecke @ fixer HF |
 
 ### Hyrox
 | Level | LIT | HIT | KPI |
@@ -426,12 +433,7 @@ Jeder Fortschritt muss an mind. einer KPI sichtbar sein, bevor die nächste Prog
 
 *(Sportartspezifische Evidenz hier am dünnsten – eher Erfahrungswerte als Studienlage.)*
 
-### Skifahren (Langlauf)
-| Level | LIT | HIT | KPI |
-|---|---|---|---|
-| Elite | 80/20-Basis | Double-Threshold-Blöcke saisonal | Laktatkurve |
-| Amateur | 1 lange Zone-1/2-Einheit | 1 Schwelleneinheit | Pace @ RPE |
-| Einsteiger | MAF/RPE-Basis, Technikfokus | leichte Tempo-Steigerung | Technik + Zeit über Strecke |
+*(Langlauf steht seit dem 14.11.2026 oben bei den Ausdauersportarten.)*
 
 ---
 

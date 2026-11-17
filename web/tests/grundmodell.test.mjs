@@ -200,16 +200,41 @@ test("Framework-Block: Fundamentphase und Masters ueber 10 h nennen keine Zahl, 
   assert.match(coach, /mehrsportRegeln\(\{\s*sport: profile\.sport,\s*level: zyklusLevel,/);
 });
 
-test("Planung und Nachschlagen: das Dokument nennt noch den alten Zyklus — der Stand von heute geht vor", async () => {
-  assert.match(lies("../lib/phasePlan.ts"), /<\/trainingswissenschaft>\s+Wo das Dokument und die Regeln hier voneinander abweichen, gelten die Regeln hier/);
-  const { executeFrameworkTool, ZYKLUS_STAND } = await import("../lib/frameworkTool.ts");
-  for (const abschnitt of [1, 4]) {
-    const text = await executeFrameworkTool("probe", { abschnitt });
-    assert.ok(text.includes(ZYKLUS_STAND), `Abschnitt ${abschnitt}`);
-    assert.ok(text.indexOf(ZYKLUS_STAND) < 400, `Abschnitt ${abschnitt}: der Stand steht vor dem Wortlaut`);
+test("das Trainingsdokument fuehrt den neuen Zyklus selbst — Planung und Nachschlagen brauchen keinen Vorspann mehr", async () => {
+  const { frameworkSection } = await import("../lib/frameworkDoc.ts");
+  const eins = frameworkSection(1)?.inhalt ?? "";
+  // Der Kasten zum Grundmodell steht VOR dem alten Wortlaut zur Blockwoche.
+  const kasten = eins.indexOf("**Grundmodell nach Sportart (Übernahme aus dem Delta vom 14.11.2026, geht dem Rest dieses Abschnitts vor):**");
+  assert.ok(kasten >= 0 && kasten < eins.indexOf("**Prinzip:**"), "der Kasten fehlt oder steht nach dem Blockmodell");
+  assert.match(eins, /\| Laufen, Triathlon, Langlauf \| Kontinuierlich: Qualitätsreize jede Woche nach Wochenstunden/);
+  assert.match(eins, /\| Hyrox, MX, Fussball, Fitness \| Blockmodell wie unten/);
+  // 1.1: der Katalog statt der «Fundament-Schwelle».
+  assert.match(eins, /\| unter 6 h \| 2 \|/);
+  assert.match(eins, /\| 6–10 h \| 2–3 \|/);
+  assert.match(eins, /\| über 10 h \| 3 \(\+1\) \|/);
+  assert.doesNotMatch(eins, /Fundament-Schwelle/);
+  assert.doesNotMatch(eins, /Bei aufeinanderfolgenden HIT-Blockwochen \(Abschnitt 1\)/);
+  // 1.3: VO2max-Erhalt fuer alle, Masters mit dem Wochenstandard.
+  assert.match(eins, /Erhaltungsmodus und Entwicklungsblock gelten seither für alle ausser Einsteigern/);
+  // Abschnitt 4: keine Level-Tabellen der Ausdauersportarten mehr, Hyrox/MX/Fussball/Fitness bleiben.
+  const vier = frameworkSection(4)?.inhalt ?? "";
+  for (const alt of ["### Radsport", "### MTB", "### Laufsport", "### Triathlon", "### Skifahren"]) {
+    assert.ok(!vier.includes(alt + "\n"), `${alt} steht noch als Level-Tabelle da`);
   }
-  assert.ok(!(await executeFrameworkTool("probe", { abschnitt: 5 })).includes(ZYKLUS_STAND), "Abschnitt 5 betrifft es nicht");
-  assert.ok(!(await executeFrameworkTool("probe", { abschnitt: 1, dokument: "athletinnen" })).includes(ZYKLUS_STAND), "das Begleitdokument nicht");
+  assert.match(vier, /### Ausdauersportarten \(Laufen, Triathlon, Langlauf, Rad, MTB\)/);
+  for (const bleibt of ["### Hyrox", "### Fitness/Allgemein", "### Fußball", "### MX (Motocross)"]) assert.ok(vier.includes(bleibt), bleibt);
+  // Register: R-01 nennt das Grundmodell, R-51 den Katalog.
+  const register = frameworkSection(0)?.inhalt ?? "";
+  assert.match(register, /\| R-01 \| Standard-Zykluslauf \| \*\*Grundmodell nach Sportart \(Übernahme 14\.11\.2026\):\*\*/);
+  assert.match(register, /\| R-51 \|[^\n]*Reiz-Mindestkatalog 1\.1/);
+
+  // Der Vorspann beim Nachschlagen und der Vorrang-Satz im Planungsprompt sind weg.
+  const tool = await import("../lib/frameworkTool.ts");
+  assert.equal(tool.ZYKLUS_STAND, undefined);
+  const text = await tool.executeFrameworkTool("probe", { abschnitt: 1 });
+  assert.doesNotMatch(text, /\[STAND 16\.11\.2026/);
+  assert.match(text, /Grundmodell nach Sportart/);
+  assert.doesNotMatch(lies("../lib/phasePlan.ts"), /Wo das Dokument und die Regeln hier voneinander abweichen/);
   // Die Einrichtung verspricht keine Blockzyklen mehr.
   for (const datei of ["../lib/einrichten.ts", "../lib/levelRule.ts"]) assert.doesNotMatch(lies(datei), /Blockzykl/, datei);
 });

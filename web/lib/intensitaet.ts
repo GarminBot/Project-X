@@ -83,10 +83,12 @@ export const REIZE_NIEDRIGES_VOLUMEN = 2;
  * Zyklus-Budget (`hartBudget`) gibt einer LIT-Woche EINE harte Einheit,
  * R-51 verlangt bei niedrigem Volumen ZWEI. Nebeneinandergelegt sieht das aus
  * wie ein Konflikt zwischen zwei Regeln desselben Dokuments — ist es aber
- * nicht: Abschnitt 1.1 sagt woertlich "Anknuepfung an die bereits bestehende
- * '1 HIT-/Schwelleneinheit pro LIT-Woche'-Regel oben — bei Volumen unter der
- * Fundament-Schwelle auf 2 unterschiedliche Qualitaetsreize/Woche angehoben".
- * R-51 ERSETZT die Regel also nicht, es hebt sie an.
+ * nicht: Abschnitt 1.1 sagte bis zum 17.11.2026 woertlich "Anknuepfung an die
+ * bereits bestehende '1 HIT-/Schwelleneinheit pro LIT-Woche'-Regel oben — bei
+ * Volumen unter der Fundament-Schwelle auf 2 unterschiedliche Qualitaetsreize/Woche
+ * angehoben". R-51 ERSETZT die Regel also nicht, es hebt sie an. Seither steht in 1.1
+ * der Katalog nach Wochenstunden (katalogZeile unten), der fuer die Sportarten mit
+ * Ausdauerkern ohne Blockwoche gilt; fuer die uebrigen bleibt diese Herleitung.
  *
  * Daraus folgt beides: die Untergrenze ist R-51s Mindestanzahl, und die
  * Obergrenze ist das Zyklus-Budget — aber nie kleiner als die Untergrenze,
