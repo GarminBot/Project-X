@@ -633,6 +633,11 @@ export function buildFrameworkContext(
      */
     blockmodell?: boolean;
     blockOption?: BlockOption | null;
+    /**
+     * Die gelernte Erholungsfaehigkeit ist langsam (lib/erholungsfaehigkeit.ts): dann dieselbe
+     * Obergrenze wie ab 45 — hoechstens 2 harte Tage. Fehlt = nicht bekannt.
+     */
+    erholungLangsam?: boolean;
   },
   /**
    * Wochenvolumen in Stunden (athlete_profiles.weekly_goal_hours).
@@ -863,7 +868,8 @@ export function buildFrameworkContext(
   // Hier stand eine feste 80/20-Zeile, die das Dokument ausdruecklich als
   // Sonderfall fuer >8-10 h einordnet; ein Athlet mit 4 h bekam sie trotzdem.
   const iv = intensitaetsverteilung(wochenstunden, level, sport, {
-    hartTageMax: masters ? HARTE_TAGE_MAX : undefined,
+    hartTageMax: masters || makro?.erholungLangsam ? HARTE_TAGE_MAX : undefined,
+    deckelGrund: !masters && makro?.erholungLangsam ? "Bei langsamer Erholung" : undefined,
     blockmodell: makro?.blockmodell === true,
   });
   // 1.3, "Klarstellung zur Qualitaets-Zusammensetzung (gilt fuer alle)": der

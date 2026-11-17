@@ -50,12 +50,13 @@ import {
 import type { PruefKontext } from "./planSanity";
 import { serieDerWoche, wirksameRennserien, type RennserieMarker } from "./rennserie";
 import { familieDerHauptsportart, normalisiereBeschwerden, sperreAus } from "./beschwerden";
-import type { FundamentEintrag, PerformanceSettings, TrainingSkeleton } from "@/db/schema";
+import type { ErholungEintrag, FundamentEintrag, PerformanceSettings, TrainingSkeleton } from "@/db/schema";
 import { zielbaenderAus } from "./zielBaender";
 import { istPflichttermin } from "./pflichttermin";
 import { durabilityFuer, familienDisziplinen, phaseAm, zweiterReizDerWoche, type FamilienWoche } from "./einheitenFamilien";
 import { saisonLage } from "./saison";
 import { doubleThresholdAus, steuerungAus } from "./steuergroessen";
+import { erholtLangsam } from "./erholungsfaehigkeit";
 import { arbeitszeitStand, STUFEN_SPORTARTEN } from "./arbeitszeit";
 import { sichtbareSchwellen } from "./thresholds";
 
@@ -316,6 +317,12 @@ export type PruefKontextEingabe = {
      * wie bisher; null heisst «nicht bekannt» und gibt ihn nicht frei.
      */
     trainingAgeYears?: number | null;
+    /**
+     * Die gelernte Erholungsfaehigkeit (lib/erholungsfaehigkeit.ts, von der Planpflege
+     * gespeichert): langsam heisst dieselben Grenzen wie ab 45 — hoechstens 2 harte Tage,
+     * 72 h Abstand. Fehlt oder zu alt = nicht bekannt.
+     */
+    erholung?: ErholungEintrag | null;
   };
   races: Race[];
   heute: string;
@@ -425,6 +432,9 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   // (Tests ohne TypeScript), im Typ Pflicht.
   const serien = wirksameRennserien(sport, a.rennserien);
   const rahmen = mastersRahmen({ alter, sport, level, wochenstunden: profile.weeklyGoalHours, blockOption });
+  // Die gelernte Erholungsfaehigkeit (lib/erholungsfaehigkeit.ts): wer langsam erholt, bekommt
+  // dieselben Grenzen wie ab 45 — hoechstens 2 harte Tage je Woche und 72 h Abstand.
+  const langsam = erholtLangsam(profile.erholung, heute, sport);
   // Der Double-Threshold-Tag (lib/steuergroessen.ts): nur, wenn der Aufrufer das Trainingsalter
   // mitgibt — ohne das Feld bleibt der Katalog wie bisher.
   const doubleThreshold =
@@ -469,7 +479,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
                 // R-83, 1.3 Punkt 2: "Ceiling 1-2/Woche" gilt ausserhalb der Blockwoche. Das
                 // Zyklus-Budget (1 je LIT-Woche) ist KEIN Gegenargument — fuer einen Masters-
                 // Athleten sind zwei harte Tage mit 72 h Abstand ausdruecklich erlaubt.
-                hartTageMax: rahmen ? HARTE_TAGE_MAX : undefined,
+                hartTageMax: rahmen || langsam ? HARTE_TAGE_MAX : undefined,
                 sport,
                 // In einer Woche der Blockphase gilt das Zyklus-Budget, nicht der Katalog.
                 blockmodell: blockmodellAm(sport, montag, blockOption),
@@ -545,7 +555,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   const sportHart = (e: { type: string; title?: string | null }) => HARTE_NEBENSPORT.has(sportFamilie(e.type, e.title) ?? "") || istMxAufzeichnung(e.type, e.title);
   const abstand: PruefKontext["abstand"] = {
     pflichttage: new Set(pflichttermine.map((t) => t.date)),
-    mindestTage: rahmen ? HARTE_TAGE_ABSTAND_TAGE : ABSTAND_TAGE,
+    mindestTage: rahmen || langsam ? HARTE_TAGE_ABSTAND_TAGE : ABSTAND_TAGE,
     blockwocheAm: (d) => profile.memberSince != null && istBlockwoche(profile.memberSince, wochenMontag(d), level, sport, blockOption),
     blockMindestTage: rahmen?.blockReduziert ? BLOCK_VERTEILT_ABSTAND_TAGE : null,
     // Die TAGE des Lagers, nicht seine Kalenderwochen und nicht die Abklingwoche danach

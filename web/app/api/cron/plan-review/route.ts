@@ -48,6 +48,7 @@ import { pflegeBeschwerden } from "@/lib/beschwerdenAblauf";
 import { pflegeQualitaetsWaechter } from "@/lib/qualitaetsWaechterPflege";
 import { pflegeLevelFrage } from "@/lib/levelRueckfragePflege";
 import { pflegeFahrtagFrage } from "@/lib/fahrtagFragePflege";
+import { pflegeErholung } from "@/lib/erholungsPflege";
 import { beschwerdenGeaendertAm } from "@/lib/beschwerden";
 import { planLaufAktion, wochenplanungFaellig } from "@/lib/planFenster";
 import { wochenplanungAnstossen } from "@/lib/wochenplanung";
@@ -229,6 +230,11 @@ async function lauf() {
       // Text, ohne Modell, einmal je Fahrtag, wirft nie.
       const fahrtagFrage = await pflegeFahrtagFrage(userId, planProfil);
       if (fahrtagFrage) console.log(`[plan-review] ${userId}: ${fahrtagFrage}`);
+      // ── DIE GELERNTE ERHOLUNGSFAEHIGKEIT (lib/erholungsfaehigkeit.ts) ──
+      // Einmal am Tag aus HRV, Ruhepuls und den harten Tagen; langsam heisst die Grenzen ab 45.
+      // Ohne Modell, wirft nie. Wirkt ab dem naechsten Aufbau dieses Kontexts.
+      const erholung = await pflegeErholung(userId, planProfil);
+      if (erholung) console.log(`[plan-review] ${userId}: ${erholung}`);
       const need = planRefreshNeed(
         planProfil,
         customCoverageUntil,

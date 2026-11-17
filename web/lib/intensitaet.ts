@@ -146,7 +146,12 @@ export function intensitaetsverteilung(
    * Katalogs richten sich danach. blockmodell — Rad/MTB in einer vereinbarten Blockphase: dann
    * die Verteilung des Blockmodells statt des Katalogs (lib/grundmodell.ts blockmodellAm).
    */
-  opts: { hartTageMax?: number; blockmodell?: boolean } = {},
+  opts: {
+    hartTageMax?: number;
+    blockmodell?: boolean;
+    /** Wofuer der Deckel gilt, im Text («Ab 45», «Bei langsamer Erholung», lib/erholungsfaehigkeit.ts). Fehlt = «Ab 45». */
+    deckelGrund?: string;
+  } = {},
 ): Intensitaetsverteilung {
   // R-03: fuer Einsteiger gilt R-51 ausdruecklich NICHT ("kein Block-Zyklus,
   // keine Intensitaets-Feinsteuerung dieser Art fuer Einsteiger"). Sie brauchen
@@ -163,7 +168,7 @@ export function intensitaetsverteilung(
   }
 
   // Sportarten mit Ausdauerkern: der Reiz-Mindestkatalog nach Wochenstunden (siehe unten).
-  if (mitAusdauerkern(sport) && !opts?.blockmodell) return katalogVerteilung(wochenstunden, opts?.hartTageMax);
+  if (mitAusdauerkern(sport) && !opts?.blockmodell) return katalogVerteilung(wochenstunden, opts?.hartTageMax, opts?.deckelGrund);
 
   // Kein oder offenes Wochenziel (0 heisst "der Coach bestimmt", null heisst
   // "nie gefragt"). Dann gibt es keine Volumenbasis — und eine erfundene waere
@@ -241,7 +246,7 @@ export function katalogZeile(wochenstunden: number | null | undefined): KatalogZ
   return MINDESTKATALOG[2];
 }
 
-function katalogVerteilung(wochenstunden: number | null | undefined, hartTageMax?: number): Intensitaetsverteilung {
+function katalogVerteilung(wochenstunden: number | null | undefined, hartTageMax?: number, deckelGrund = "Ab 45"): Intensitaetsverteilung {
   const zeile = katalogZeile(wochenstunden);
   const h = typeof wochenstunden === "number" && wochenstunden > 0 ? wochenstunden : null;
   const stufe = STUFEN.find((s) => (h ?? 0) >= s.abStunden) ?? STUFEN[STUFEN.length - 1];
@@ -253,7 +258,7 @@ function katalogVerteilung(wochenstunden: number | null | undefined, hartTageMax
   const spanne = min === max ? `${min}` : `${min}-${max}`;
   const gedeckelt =
     hartTageMax != null && zeile.max > hartTageMax
-      ? ` Ab 45 hoechstens ${hartTageMax} harte Tage: ein weiterer Reiz hoechstens als kurzer Sub-Schwellen-Block (90-95 % LT2, hoechstens 20 Min Arbeitszeit) in einer lockeren Einheit, als lockere Einheit eingetragen — er zaehlt nicht als harter Tag.`
+      ? ` ${deckelGrund} hoechstens ${hartTageMax} harte Tage: ein weiterer Reiz hoechstens als kurzer Sub-Schwellen-Block (90-95 % LT2, hoechstens 20 Min Arbeitszeit) in einer lockeren Einheit, als lockere Einheit eingetragen — er zaehlt nicht als harter Tag.`
       : "";
   return {
     reize: min,

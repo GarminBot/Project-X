@@ -14,7 +14,7 @@ import { disziplinenVon, istMehrsport, mehrsportRegeln, pruefeMehrsportWoche } f
 import { baueWettkampfplan, renderWettkampfplan, zielzeitAusNotiz } from "./racePlan";
 import { renderRennDiagnostik } from "./rennDiagnostik";
 import type { WettkampfDaten, WettkampfEckdaten } from "@/db/schema";
-import type { FundamentEintrag, Wochentag } from "@/db/schema";
+import type { ErholungEintrag, FundamentEintrag, Wochentag } from "@/db/schema";
 import { renderHyroxRahmen } from "./hyrox";
 import type { Streckenprofil } from "./gpx";
 import {
@@ -154,6 +154,7 @@ import { sessionVariantenBlock } from "./sessionVarianten";
 import { familienBlock } from "./einheitenFamilien";
 import { hauptsportZielBlock, hauptsportZielLage } from "./hauptsportZiel";
 import { steuergroessenZeile } from "./steuergroessen";
+import { erholtLangsam, erholungZeile } from "./erholungsfaehigkeit";
 import { fortschrittspfadAus, fortschrittspfadBlock, wettkampfZiel, wettkampftempoZeile } from "./fortschrittspfad";
 import { fokusZeile, limiterGespraechBlock, limiterGespraechFaellig, limiterHypothese, vereinbarterFokus } from "./limiter";
 import { arztBlock } from "./dokumentWerte";
@@ -1355,6 +1356,8 @@ export function planBefundeFluechtig(
     /** Label des letzten Neuaufbaus und die Woche, die es meint — eine benannte Entlastung (lib/wochenumfang.ts). */
     planPhaseLabel?: string | null;
     planPhaseWoche?: string | null;
+    /** Die gelernte Erholungsfaehigkeit (lib/erholungsfaehigkeit.ts) — langsam heisst die Grenzen ab 45. */
+    erholung?: ErholungEintrag | null;
   },
   /** R-66/R-67/R-68: Kraftphase und Alter fuer Check 7 und 8 — der Aufrufer hat sie schon gerechnet. */
   kraft?: { sport: Sport; lage: KraftLage; alter: number | null } | null,
@@ -1401,6 +1404,8 @@ export function planBefundeFluechtig(
         planPhaseWoche: profile.planPhaseWoche ?? null,
         // Die Zielbaender (lib/zielBaender.ts) aus denselben Schwellen wie der Block oben.
         performanceSettings: schwellen ?? null,
+        // Die gelernte Erholungsfaehigkeit (lib/erholungsfaehigkeit.ts): langsam = Masters-Grenzen.
+        erholung: profile.erholung ?? null,
       },
       races: woche?.races ?? [],
       heute,
@@ -3502,6 +3507,8 @@ export function buildAthleteContext(params: {
           beschwerden: profile.beschwerden ?? null,
           // Nur das Soll der Woche ist gefragt, keine Zielwerte.
           performanceSettings: null,
+          // Das Soll haengt an der gelernten Erholung (lib/erholungsfaehigkeit.ts) wie im Pruef-Kontext.
+          erholung: profile.erholung ?? null,
         },
         races: races.map((r) => ({ ...r, priority: r.priority as "A" | "B" | "C" })) as Race[],
         heute: today,
@@ -3651,9 +3658,12 @@ export function buildAthleteContext(params: {
     // Entlastungswoche wird die Intensitaet nur kurz angetippt: dort eine (Pruefer-Befund
     // 16.11.2026: "Kontingent 3" neben "Intensitaet nur kurz antippen").
     const entlastung = !serieAktiv && zyklusLage(profile.memberSince, today, zyklusLevel).testwoche;
+    // Langsame Erholung (lib/erholungsfaehigkeit.ts) deckelt wie ab 45, sonst nennt dieser Block
+    // eine andere Zahl als der Katalog im Framework-Block.
     const hartTageMax = entlastung
       ? 1
-      : mastersRahmen({ alter: alterJahre, sport: profile.sport, level: zyklusLevel, wochenstunden: profile.weeklyGoalHours, blockOption }) != null
+      : mastersRahmen({ alter: alterJahre, sport: profile.sport, level: zyklusLevel, wochenstunden: profile.weeklyGoalHours, blockOption }) != null ||
+          erholtLangsam(profile.erholung, today, profile.sport)
         ? HARTE_TAGE_MAX
         : undefined;
     // Das Level des Zyklus: in der Fundamentphase das der Einsteiger (eine harte Einheit),
@@ -3770,6 +3780,8 @@ ${[
     : "Trainingsalter: nicht bekannt — bei Gelegenheit fragen (update_athlete_settings)",
   // Ueber 10 h: ob der vierte Reiz als Double-Threshold-Tag frei ist (lib/steuergroessen.ts).
   steuergroessenZeile({ trainingAgeYears: profile.trainingAgeYears, wochenstunden: profile.weeklyGoalHours, performanceSettings: profile.performanceSettings }),
+  // Die gelernte Erholungsfaehigkeit (lib/erholungsfaehigkeit.ts), nur mit einer Stufe.
+  erholungZeile(profile.erholung, today, profile.sport),
   profile.goal && `Ziel: ${profile.goal}`,
   // `experience` ist RAUS: die Spalte wird ausser beim Anlegen des Profils
   // (mit Leerstring) nirgends beschrieben — kein Werkzeug, kein Formular. Die
@@ -4234,6 +4246,8 @@ ${buildFrameworkContext(
     // Block nennt die Phase mit Ende und Grund (lib/grundmodell.ts).
     blockmodell: blockmodellHeute,
     blockOption: serieAktiv ? null : blockOption,
+    // Langsame Erholung (lib/erholungsfaehigkeit.ts): derselbe Deckel wie ab 45 im Katalog-Text.
+    erholungLangsam: erholtLangsam(profile.erholung, today, profile.sport),
     // v4/3.2: der Test hat seit dieser Fassung einen EIGENEN Takt je Level —
     // nur bei Elite faellt er mit der Deloadwoche zusammen. Waehrend der
     // Fundamentphase alle 4 Wochen (R-39).

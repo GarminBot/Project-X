@@ -570,6 +570,21 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // naechste Vereinbarung am Skelett. Geschrieben NUR in updateAthleteProfile, nach der
   // Einrichtung. NULL = seit der Einrichtung kein Wechsel.
   letzterSportwechsel: jsonb("letzter_sportwechsel").$type<SportwechselEreignis>(),
+  // ── DIE GELERNTE ERHOLUNGSFAEHIGKEIT (lib/erholungsfaehigkeit.ts, 17.11.2026) ──
+  //
+  // Wie schnell HRV und Ruhepuls nach harten Tagen zur eigenen Basis zurueckkehren
+  // (Fynns Delta vom 14.11.2026, Steuergroessen). Geschrieben NUR von der Planpflege
+  // (pflegeErholung), hoechstens einmal am Tag; gelesen ueber erholungWirksam, das einen
+  // Stand ueber 14 Tage alt nicht mehr gelten laesst. NULL = nie gerechnet.
+  erholung: jsonb("erholung").$type<ErholungEintrag>(),
+  // ── VERFUEGBARKEIT JE FAHRTAG (lib/verfuegbarkeit.ts, 17.11.2026) ─────────
+  //
+  // Ob an einem Datum die Hauptsportart moeglich ist (MX: Strecke, Wetter, Motorrad,
+  // Transport) — Fynns Delta: «Die Athletenangabe wird als Verfuegbarkeit im Kalender
+  // gespeichert, nicht nur im Chat». Geschrieben von der Antwort auf die Rueckfrage zwei
+  // Tage vorher und vom Werkzeug fuer die Einstellungen; vergangene Daten fallen beim
+  // Schreiben weg. NULL = nichts angegeben.
+  verfuegbarkeit: jsonb("verfuegbarkeit").$type<VerfuegbarkeitEintrag[]>(),
   // ── WOCHEN-ERNAEHRUNGSPLAN (lib/essplan.ts, 23.09.2026) ─────────────────
   //
   // An welchem Wochentag der Plan kommt: "Mo" … "So", "aus" = ausdruecklich
@@ -1305,6 +1320,40 @@ export type SkelettSportwechsel = {
   regeln?: ("qualitaet" | "vo2max")[];
 };
 
+/** Die gelernte Erholungsfaehigkeit (athlete_profiles.erholung, lib/erholungsfaehigkeit.ts). */
+export type ErholungEintrag = {
+  stufe: "niedrig" | "normal" | "hoch";
+  /** Harte Tage mit Messung am Morgen danach. */
+  faelle: number;
+  /** Median der Tage, bis HRV und Ruhepuls wieder im eigenen Band liegen (0–3). */
+  tageBisZurueck: number;
+  /** Median des HRV-Abfalls am Morgen danach, in Prozent der Basis. */
+  hrvAbfallProzent: number | null;
+  /** Zuerich-Datum der Rechnung. */
+  am: string;
+};
+
+/** Ein Tag, an dem die Hauptsportart moeglich ist oder nicht (athlete_profiles.verfuegbarkeit). */
+export type VerfuegbarkeitEintrag = {
+  datum: string;
+  /** Kennung der Sportart, heute "mx". */
+  sport: string;
+  moeglich: boolean;
+  grund: string | null;
+  /** ISO-Zeitstempel der Angabe. */
+  am: string;
+  quelle: "frage" | "chat";
+};
+
+/** Die Bestwerte einer Radeinheit ueber feste Dauern (activities.leistungskurve, lib/leistungskurve.ts). */
+export type Leistungskurve = {
+  /** Beste Durchschnittsleistung in Watt je Dauer in Sekunden ("15", "60", "300", "1200", "3600"). */
+  bestwerte: Record<string, number>;
+  /** Abfall der besten 20 Minuten nach 2 Stunden gegen davor, in Prozent (nur ab 2.5 h). */
+  abfall2hProzent: number | null;
+  quelle: "garmin" | "strava";
+};
+
 /** Der letzte Wechsel der Sportarten nach der Einrichtung (athlete_profiles.letzter_sportwechsel). */
 export type SportwechselEreignis = {
   /** ISO-Zeitstempel des Wechsels. */
@@ -1937,6 +1986,14 @@ export const activities = pgTable(
      * eines Workouts. Also lebt der Verlauf so lange wie die Einheit selbst.
      */
     workoutSeries: jsonb("workout_series").$type<WorkoutVerlauf>(),
+    /**
+     * Die Bestwerte einer Radeinheit ueber feste Dauern (15 s, 1, 5, 20, 60 Min) und der
+     * Abfall nach 2 Stunden — fuer das Limiter-Profil (lib/limiter.ts, Fynns Delta vom
+     * 14.11.2026). Eine eigene Spalte, nicht im garmin_detail: auch Strava liefert sie,
+     * und ein Strava-Teilobjekt im Detail verdraengte beim Zusammenfuehren Garmins volles
+     * Detail. Nur mit echtem Leistungsmesser. NULL = nicht gerechnet.
+     */
+    leistungskurve: jsonb("leistungskurve").$type<Leistungskurve>(),
     /**
      * Die aufgezeichnete Strecke als kodierte Polyline (lib/route.ts).
      *

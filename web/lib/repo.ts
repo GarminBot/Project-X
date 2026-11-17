@@ -38,7 +38,7 @@ import {
 } from "@/db/schema";
 import { istWorkoutSlot } from "@/db/schema";
 import { ohneDokumentVerweise } from "./internesWissen";
-import type { Beschwerde, FundamentEintrag, GarminRunde, GarminZonenMinuten, MorgenCheck, MxMessung, SportwechselEreignis } from "@/db/schema";
+import type { Beschwerde, ErholungEintrag, FundamentEintrag, GarminRunde, GarminZonenMinuten, MorgenCheck, MxMessung, SportwechselEreignis, VerfuegbarkeitEintrag } from "@/db/schema";
 import type { ReizDatenZeile } from "./reiz";
 import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coachStil";
@@ -170,6 +170,10 @@ export type AthleteProfile = {
   beschwerden: Beschwerde[] | null;
   /** Der letzte Sportartwechsel nach der Einrichtung (lib/sportwechsel.ts). null = keiner. */
   letzterSportwechsel: SportwechselEreignis | null;
+  /** Die gelernte Erholungsfaehigkeit (lib/erholungsfaehigkeit.ts), von der Planpflege. null = nie gerechnet. */
+  erholung: ErholungEintrag | null;
+  /** Die Verfuegbarkeit je Fahrtag (lib/verfuegbarkeit.ts). null = nichts angegeben. */
+  verfuegbarkeit: VerfuegbarkeitEintrag[] | null;
   /** RF-12: Beginn der laufenden REDs-Verdachts-Episode (lib/koerperkomposition.ts). */
   redsVerdachtSeit: Date | null;
   /** RF-12: von der Athletin gemeldete aerztliche Klaerung — hebt die Ausblendung auf. */
@@ -318,6 +322,8 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     fundament: profile.fundament ?? null,
     beschwerden: profile.beschwerden ?? null,
     letzterSportwechsel: profile.letzterSportwechsel ?? null,
+    erholung: profile.erholung ?? null,
+    verfuegbarkeit: profile.verfuegbarkeit ?? null,
     redsVerdachtSeit: profile.redsVerdachtSeit ?? null,
     koerperkompositionGeklaertAm: profile.koerperkompositionGeklaertAm ?? null,
     probezeitFreiDauerhaft: profile.probezeitFreiDauerhaft ?? false,
@@ -457,6 +463,10 @@ export async function updateAthleteProfile(
     koerperkompositionGeklaertAm: Date | null;
     /** Die Fundamentphase (lib/fundament.ts): Einrichtung, Werkzeug und Planpflege schreiben sie hier. */
     fundament: FundamentEintrag | null;
+    /** Die gelernte Erholungsfaehigkeit (lib/erholungsfaehigkeit.ts): schreibt nur die Planpflege. */
+    erholung: ErholungEintrag | null;
+    /** Die Verfuegbarkeit je Fahrtag (lib/verfuegbarkeit.ts). */
+    verfuegbarkeit: VerfuegbarkeitEintrag[] | null;
   }>,
 ) {
   // ── EIN ZEITSTEMPEL FUER PLAN-RELEVANTE AENDERUNGEN ──────────────────────
@@ -4252,6 +4262,25 @@ export async function loesePinDerZeile(userId: string, id: string): Promise<void
     .update(plannedWorkouts)
     .set({ pinned: false })
     .where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.id, id), eq(plannedWorkouts.pinned, true)));
+}
+
+/**
+ * Die Aufzeichnungen seit einem Datum, schmal: Dauer und Garmins Trainingseffekt (anaerob,
+ * aerob) — fuer die harten Tage der gelernten Erholungsfaehigkeit (lib/erholungsfaehigkeit.ts).
+ * Nur lesend; Dubletten aus zwei Quellen schaden nicht, es zaehlt das Datum.
+ */
+export async function getErholungsAufzeichnungen(userId: string, seitIso: string): Promise<{ date: string; durationMin: number | null; teAnaerob: number | null; teAerob: number | null }[]> {
+  const zeilen = await db
+    .select({
+      date: activitiesTable.date,
+      durationMin: activitiesTable.durationMin,
+      teAnaerob: sql<string | null>`(${activitiesTable.garminDetail} ->> 'trainingseffektAnaerob')`,
+      teAerob: sql<string | null>`(${activitiesTable.garminDetail} ->> 'trainingseffektAerob')`,
+    })
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), gte(activitiesTable.date, seitIso)));
+  const zahl = (x: string | null) => (x == null || x === "" || !Number.isFinite(Number(x)) ? null : Number(x));
+  return zeilen.map((z) => ({ date: z.date, durationMin: z.durationMin ?? null, teAnaerob: zahl(z.teAnaerob), teAerob: zahl(z.teAerob) }));
 }
 
 // Vergangene geplante Einheiten fuer den Soll-Ist-Vergleich (siehe
