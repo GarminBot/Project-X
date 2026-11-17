@@ -76,6 +76,7 @@ import { kontextBlock as essplanKontextBlock, type GespeicherterPlan } from "./e
 import { dauerText } from "./zeitformat";
 import { sichtbareSchwellen } from "./thresholds";
 import { schwellenWiderspruchBlock, schwellenWidersprueche } from "./schwellenWiderspruch";
+import { zielbaenderAus, zielbaenderBlock } from "./zielBaender";
 import { faelligeZustandstexte, renderZustandstexte, testHeuteAnkuendigen } from "./zustandstexte";
 import { tagesGateRegeln } from "./frameworkDoc";
 import { normalisiereSkelett, offeneWochenzahlen, renderSkelett, skelettAbgleich, wochenregelLabel } from "./skeleton";
@@ -1391,6 +1392,8 @@ export function planBefundeFluechtig(
         beschwerden: profile.beschwerden ?? null,
         planPhaseLabel: profile.planPhaseLabel ?? null,
         planPhaseWoche: profile.planPhaseWoche ?? null,
+        // Die Zielbaender (lib/zielBaender.ts) aus denselben Schwellen wie der Block oben.
+        performanceSettings: schwellen ?? null,
       },
       races: woche?.races ?? [],
       heute,
@@ -3487,6 +3490,8 @@ export function buildAthleteContext(params: {
           setupCompletedAt: profile.setupCompletedAt ?? null,
           sourcePriority: profile.sourcePriority ?? null,
           beschwerden: profile.beschwerden ?? null,
+          // Nur das Soll der Woche ist gefragt, keine Zielwerte.
+          performanceSettings: null,
         },
         races: races.map((r) => ({ ...r, priority: r.priority as "A" | "B" | "C" })) as Race[],
         heute: today,
@@ -3916,6 +3921,14 @@ ${
   })() || "Keine gesetzt — bei Bedarf danach fragen oder aus den Daten ableiten."
 }${schwellenPruefen ? `\n\n${schwellenPruefen}` : ""}
 ${
+  // Die Zielbaender aus dem letzten Test (lib/zielBaender.ts): die Zahlen, die der Coach in
+  // Einheiten schreiben darf — im Chat (edit_planned_workouts) wie in der Planung. Gerechnet,
+  // nicht vom Modell: vorher stand fuer Bossi-Intervalle eine Grundlast ueber dem VO2max-Band.
+  (() => {
+    const block = zielbaenderBlock(zielbaenderAus(schwellen));
+    return block ? `${block}\n` : "";
+  })()
+}${
   // ── §6: DIE FORMEL DARF DIE REALITAET NICHT UEBERSTIMMEN ─────────────────
   //
   // Direkt unter den Leistungsschwellen, und das ist Absicht: die Zeile

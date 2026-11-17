@@ -38,6 +38,8 @@ import type { Band, TrainingsRealitaet } from "./trainingsRealitaet";
 import { pruefeTonalitaet, SCHWELLE_HINWEIS, SCHWELLE_WARNUNG, type TonTag } from "./tonalitaet";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { katalogAm, type BlockOption } from "./grundmodell";
+import { zielwertBefunde, type Zielbaender } from "./zielBaender";
+import { sportFamilie } from "./sportFamilie";
 import { istMxEinheit } from "./mx";
 import { planDosis } from "./reiz";
 import { rennserieBefunde, type RennserieMarker } from "./rennserie";
@@ -102,7 +104,7 @@ export function athletenZeile(b: Pick<Befund, "art" | "stufe" | "text" | "athlet
 export type Befund = {
   /** Womit der Athlet den Befund verknuepfen kann. */
   datum?: string;
-  art: "tempo" | "puls" | "volumen" | "dauer" | "struktur" | "kontinuitaet" | "tonalitaet" | "intensitaet" | "kraft" | "umfang" | "test";
+  art: "tempo" | "puls" | "volumen" | "dauer" | "struktur" | "kontinuitaet" | "tonalitaet" | "intensitaet" | "kraft" | "umfang" | "test" | "zielwert";
   /** Eine Zeile im Klartext, ohne Fachjargon. */
   text: string;
   /**
@@ -412,6 +414,8 @@ export type PruefKontext = {
    * Wochen gilt das Zyklus-Budget statt des Katalogs nach Wochenstunden. Fehlt = keine.
    */
   blockOption?: BlockOption | null;
+  /** Die Zielbaender aus dem letzten Test (lib/zielBaender.ts): jede Vorgabe einer Einheit liegt in ihrem Band. */
+  zielbaender?: Zielbaender | null;
   /** Fuer Check 7: die Kraftphase (lib/kraftphase.ts). "erhalt" macht aus dem Hinweis eine Warnung. */
   kraftphase?: KraftPhase | null;
   /** Fuer Check 8 (R-67): welche Plyometrie-Stufe erlaubt ist. */
@@ -496,6 +500,7 @@ export function pruefePlan(
   befunde.push(...pruefeKraftAbstand(plan, ctx));
   befunde.push(...pruefeUmfang(plan, ctx));
   befunde.push(...pruefeTestOhneZiel(plan, ctx));
+  befunde.push(...pruefeZielwerte(plan, ctx));
 
   if (realitaet.einheiten === 0) return befunde;
 
@@ -963,6 +968,22 @@ function pruefeTestOhneZiel(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] 
       },
     ];
   });
+}
+
+/**
+ * Die Watt- und Pace-Vorgaben der Einheiten gegen die Zielbaender aus dem letzten Test
+ * (lib/zielBaender.ts). Eine Warnung: die Zahl steht im Plan des Athleten, und eine zu hohe
+ * Vorgabe macht aus einer Grundlage eine harte Einheit oder aus einem VO2max-Reiz einen
+ * Abbruch. Korrigieren kann sie nur der Coach (die Zahl steht im Freitext).
+ */
+function pruefeZielwerte(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  if (!ctx.zielbaender || plan.length === 0) return [];
+  const ab = ctx.wochen?.heute ?? plan.map((t) => t.date).sort()[0];
+  return zielwertBefunde(
+    plan.filter((t) => t.outcome !== "ausgefallen"),
+    ctx.zielbaender,
+    { ab, hauptFamilie: sportFamilie(ctx.sport ?? undefined) },
+  ).map((b) => ({ datum: b.datum, art: "zielwert" as const, stufe: "warnung" as const, text: b.text, athletenText: b.athletenText }));
 }
 
 /** Der Kontext fuer lib/kraftAbstand.ts — null, wenn der Aufrufer ihn nicht mitgibt. */

@@ -63,6 +63,7 @@ import { nenntEntlastung, umfangAuftrag, umfangsVerstoesse } from "./wochenumfan
 import { abstandAuftrag, abstandsVerstoesse } from "./harteTage";
 import { kraftAbstandAuftrag, kraftVerstoesse } from "./kraftAbstand";
 import { TEST_AUFTRAG, testsMitZielwert } from "./testOhneZiel";
+import { zielwertAuftrag, zielwertBefunde } from "./zielBaender";
 import { katalogLuecke, kraftBefund, qualitaetBefund, langerLaufBefund, sportBefunde, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
 import { blockmodellAm, katalogAm, wirksameBlockOption, type BlockOption } from "./grundmodell";
 import { netzFuerNeuaufbau } from "./wochenvertragNetz";
@@ -2443,6 +2444,8 @@ async function neuplanungAusfuehren(
     if (umfangK) wochenAuftrag += umfangAuftrag(umfangK, fenster.von, fenster.bis, profile.weeklyGoalHours);
     // Ein Leistungstest nennt keinen Zielwert und keinen Bezug auf den letzten Wert (lib/testOhneZiel.ts).
     wochenAuftrag += TEST_AUFTRAG;
+    // Watt und Pace der Einheiten aus den gerechneten Zielbaendern (lib/zielBaender.ts).
+    if (wochenKontext.kontext.zielbaender) wochenAuftrag += zielwertAuftrag(wochenKontext.kontext.zielbaender);
   } catch (err) {
     console.error(`Plan ${userId}: Wochenvertrag nicht rechenbar — der Plan entsteht ohne ihn:`, err);
     wochenKontext = null;
@@ -2606,6 +2609,11 @@ async function neuplanungAusfuehren(
           ...ohneArbeitszeit(verschmelzeMitPins(r.workouts, gepinnt)),
           // Ein Leistungstest des Modells mit Zielwert oder Bezug auf den letzten Wert (lib/testOhneZiel.ts).
           ...testsMitZielwert(verschmelzeMitPins(r.workouts, gepinnt)),
+          // Eine Watt- oder Pace-Vorgabe ausserhalb ihres gerechneten Bands (lib/zielBaender.ts) — nur,
+          // was das Modell schreibt: eine vereinbarte Zeile bleibt, wie sie ist.
+          ...(wochenKontext?.kontext.zielbaender
+            ? zielwertBefunde(r.workouts, wochenKontext.kontext.zielbaender, { ab: fenster.von, hauptFamilie: sportFamilie(profile.sport ?? undefined) }).map((b) => b.text)
+            : []),
           // Eine Einheit, die eine gemeldete Beschwerde sperrt (lib/beschwerden.ts): der Code
           // ersetzte sie vor dem Schreiben ohnehin — der zweite Versuch gibt dem Coach die
           // Gelegenheit, die Woche selbst ohne die Sportart zu gestalten.

@@ -787,6 +787,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   const kraftAbstand = planGeaendert ? await kraftAbstandVerletzt(userId, operations) : "";
   const umfang = planGeaendert ? await umfangVerletzt(userId, operations) : "";
   const testZiel = planGeaendert ? await testZielVerletzt(userId, operations) : "";
+  const zielwert = planGeaendert ? await zielwertVerletzt(userId, operations) : "";
   return (
     (planGeaendert || markiert
       ? `Direkt im Trainingsplan geändert, ab sofort sichtbar unter Trainingsplan: ${results.join(" ")}`
@@ -816,6 +817,9 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       : "") +
     (testZiel
       ? `\n\nACHTUNG, ein Leistungstest nennt jetzt einen Zielwert:\n${testZiel}\nEin Test hat keine Vorgabe und keinen Bezug auf den letzten Wert, sonst deckelt sie das Ergebnis. Schreib den Test in DIESER Antwort ohne (set): nur Protokoll, Pacing-Hinweis (gleichmaessig maximal, nicht zu schnell starten) und was gewertet wird.`
+      : "") +
+    (zielwert
+      ? `\n\nACHTUNG, eine Watt- oder Pace-Vorgabe passt nicht zum letzten Test:\n${zielwert}\nSchreib die Einheit in DIESER Antwort mit Werten aus «## Zielbänder» neu (set). Passt keines, nenn keine Zahl und sag «Test fällig, Zonen prüfen».`
       : "") +
     (neuerStand ? `\n\n${FRISCHER_STAND_KOPF}\n${neuerStand}` : "")
   );
@@ -901,6 +905,22 @@ async function testZielVerletzt(userId: string, operations: Operation[]): Promis
     return (await testZielwerteAn(userId, todayIsoZurich(), daten)).map((t) => `- ${t}`).join("\n");
   } catch (err) {
     console.error(`edit_planned_workouts: Test-Pruefung fuer ${userId} fehlgeschlagen:`, err);
+    return "";
+  }
+}
+
+/**
+ * Liegt eine Watt- oder Pace-Vorgabe an einem beruehrten Tag ausserhalb ihres gerechneten
+ * Bands (lib/zielBaender.ts)? Verboten wird nichts — der Coach erfaehrt es in DIESER Antwort.
+ */
+async function zielwertVerletzt(userId: string, operations: Operation[]): Promise<string> {
+  const daten = [...new Set(operations.flatMap((o) => [o.date, o.toDate]).filter((d): d is string => !!d && isValidIsoDate(d)))].sort();
+  if (daten.length === 0) return "";
+  try {
+    const { zielwertVerstoesseAn } = await import("./wochenvertragNetz");
+    return (await zielwertVerstoesseAn(userId, todayIsoZurich(), daten)).map((t) => `- ${t}`).join("\n");
+  } catch (err) {
+    console.error(`edit_planned_workouts: Zielwert-Pruefung fuer ${userId} fehlgeschlagen:`, err);
     return "";
   }
 }

@@ -36,6 +36,7 @@ import { umfangsVerstoesse } from "./wochenumfang";
 import { abstandsVerstoesse, erzwingeAbstand, type AbstandsVerstoss } from "./harteTage";
 import { erzwingeKraftAbstand, kraftVerstoesse, type KraftVerstoss } from "./kraftAbstand";
 import { testOhneZielwert, zielwerteImTest } from "./testOhneZiel";
+import { zielwertBefunde } from "./zielBaender";
 import { sportFamilie, watchSportHinweis } from "./sportFamilie";
 import { KURZAUFZEICHNUNG_MIN } from "./analyticsShaping";
 import { istSprintPivotSport } from "./kraftphase";
@@ -620,6 +621,23 @@ export async function testZielwerteAn(userId: string, heute: string, daten: read
     const werte = zielwerteImTest({ title: w.title, detail: w.detail, sessionTyp: w.sessionTyp, watchSport: w.watchPlan?.sport ?? null, arbeitMin: w.arbeitMin });
     return werte.length > 0 ? [`${w.date} "${w.title}": ${werte.map((x) => `«${x}»`).join(", ")}`] : [];
   });
+}
+
+/**
+ * Watt- und Pace-Vorgaben an den beruehrten Tagen ausserhalb ihres gerechneten Bands
+ * (lib/zielBaender.ts) — fuer das Edit-Werkzeug. Verboten wird nichts: der Coach erfaehrt es
+ * in derselben Antwort, und /plan zeigt es, solange es so steht.
+ */
+export async function zielwertVerstoesseAn(userId: string, heute: string, daten: readonly string[]): Promise<string[]> {
+  const tage = new Set(daten.filter((d) => d >= heute));
+  if (tage.size === 0) return [];
+  const { rows, pruef } = await ladeBilanzen(userId, heute);
+  const b = pruef.kontext.zielbaender;
+  if (!b) return [];
+  const zeilen = rows
+    .filter((w) => tage.has(w.date) && w.outcome !== "ausgefallen")
+    .map((w) => ({ date: w.date, title: w.title, detail: w.detail, sessionTyp: w.sessionTyp, watchSport: w.watchPlan?.sport ?? null }));
+  return zielwertBefunde(zeilen, b, { ab: heute, hauptFamilie: sportFamilie(pruef.kontext.sport ?? undefined) }).map((x) => x.text);
 }
 
 /**

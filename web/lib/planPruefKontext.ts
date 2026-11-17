@@ -50,7 +50,9 @@ import {
 import type { PruefKontext } from "./planSanity";
 import { serieDerWoche, wirksameRennserien, type RennserieMarker } from "./rennserie";
 import { familieDerHauptsportart, normalisiereBeschwerden, sperreAus } from "./beschwerden";
-import type { FundamentEintrag, TrainingSkeleton } from "@/db/schema";
+import type { FundamentEintrag, PerformanceSettings, TrainingSkeleton } from "@/db/schema";
+import { zielbaenderAus } from "./zielBaender";
+import { sichtbareSchwellen } from "./thresholds";
 
 /** Wieviele Wochen ab dem Montag der laufenden Woche mit Ausnahmen belegt werden (Planfenster + Reserve). */
 const AUSNAHME_WOCHEN = 4;
@@ -270,6 +272,12 @@ export type PruefKontextEingabe = {
      */
     planPhaseLabel?: string | null;
     planPhaseWoche?: string | null;
+    /**
+     * Die Leistungsschwellen (athlete_profiles.performance_settings): aus ihnen rechnet der Kontext
+     * die Zielbaender (lib/zielBaender.ts), gegen die jede Vorgabe einer Einheit geprueft wird.
+     * PFLICHT im Typ wie die Beschwerden: eine Stelle ohne sie pruefte keine Zahl.
+     */
+    performanceSettings: PerformanceSettings | null | undefined;
   };
   races: Race[];
   heute: string;
@@ -561,6 +569,8 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
     skelett,
     sport: sport ?? undefined,
     blockOption,
+    // Die Zielbaender aus dem letzten Test (lib/zielBaender.ts) — nur sichtbare, plausible Schwellen.
+    zielbaender: zielbaenderAus(sichtbareSchwellen(profile.performanceSettings)),
     kraftphase: lage.phase,
     plyo: plyoRahmen({ level: profile.level, alter }),
     masters: mastersPruefKontext({
