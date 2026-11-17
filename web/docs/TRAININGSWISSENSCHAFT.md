@@ -154,7 +154,7 @@
 | Sportart | Grundmodell | Der 4-Wochen-Rhythmus regelt |
 |---|---|---|
 | Laufen, Triathlon, Langlauf | Kontinuierlich: Qualitätsreize jede Woche nach Wochenstunden (Katalog 1.1), Schwellenformat rotiert von Woche zu Woche (1.2), VO2max-Erhalt (1.3) | Umfang, Entlastung und Test – nicht die Intensität |
-| Rad, MTB | Kontinuierlich wie Laufen | wie Laufen |
+| Rad, MTB | Kontinuierlich wie Laufen. Als Option eine **Blockphase** von 4–12 Wochen in der spezifischen Vorbereitung bzw. vor dem Saisonhöhepunkt: nur mit Zustimmung des Athleten, mit vereinbartem Ende, dann gilt dort das Blockmodell unten | wie Laufen; in der Blockphase Blockwoche und LIT-Wochen, die erste Woche der Phase ist die Blockwoche |
 | Hyrox, MX, Fussball, Fitness | Blockmodell wie unten (MX 16.4, Hyrox 16.5) | Blockwoche und LIT-Wochen wie bisher |
 
 Was unten über die Blockwoche und über «LIT-Wochen mit 1 HIT-/Schwelleneinheit» steht, gilt nur noch für das Blockmodell. **Evidenzgrad:** B/C – Norweger-Methode aus Praxis und beschreibenden Studien (Kelemen 2023, Casado 2023), keine grossen RCTs; Blockmodell A/B für trainierte Radfahrer, Übertragung auf andere Gruppen unklar.
@@ -184,6 +184,7 @@ Nach 2–3 Zyklen (8–12 Wochen, primär für Elite mit vollem Laktat-Stufentes
 **Anwendung nach Sportart und Trainingsstand (Übernahme 14.11.2026):**
 - **Blockmodell (Hyrox, MX, Fussball, Fitness), mit Trainingserfahrung:** 3:1 wie oben, HIT-Format nach Double-Threshold-Logik (submaximal, mehrfach pro Woche in der Blockwoche).
 - **Kontinuierliches Modell (Laufen, Triathlon, Langlauf, Rad, MTB), mit Trainingserfahrung:** Qualitätsreize jede Woche nach dem Katalog in 1.1, keine Blockwoche.
+- **Blockphase für Rad und MTB (Option, Übernahme 14.11.2026):** Der Coach schlägt sie in der spezifischen Vorbereitung oder vor dem Saisonhöhepunkt vor; sie gilt erst mit dem Ja des Athleten und dauert 4–12 Wochen (ein bis drei Zyklen, wie die Interventionen bei Rønnestad). Ihr Zyklus zählt ab ihrem Beginn: die erste Woche ist die Blockwoche, danach drei LIT-Wochen. Sie beginnt nie mit der Test- und Deload-Woche. In der Blockwoche gilt der Abstand harter Tage nicht (für Masters die reduzierte Fassung, 1.3), der Katalog nach Wochenstunden ruht während der Phase. Danach wieder kontinuierlich.
 - **Einsteiger:** Kein Block-Zyklus – daher lineare Progression (Abschnitt 3, Progressionsregeln) statt 3:1-Rhythmus, da für diese Gruppe keine Evidenz zur Block-Periodisierung vorliegt; von Beginn an Steigerungen und alle 2–3 Wochen eine moderate Tempoeinheit (11.4).
 
 ### 1.1 Volumenabhängige Intensitätsverteilung (neu – Korrektur/Verfeinerung des starren 80/20)

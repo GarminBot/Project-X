@@ -950,7 +950,13 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                     erfaehrt der Athlet von einer falsch gespeicherten Zahl nur ueber den Coach. */}
                 {wochenzahlen.map((r, i) => (
                   <li key={`woche-${i}`} className="flex items-baseline justify-between gap-3 border-b border-hairline py-2 text-[13.5px]">
-                    <span className="text-ink">{r.bis ? `Jede Woche bis ${kurzDatum(r.bis)}` : "Jede Woche"}</span>
+                    <span className="text-ink">
+                      {r.typ === "block"
+                        ? `${r.ab ? `Vom ${kurzDatum(r.ab)} ` : ""}bis ${kurzDatum(r.bis ?? "")}`
+                        : r.bis
+                          ? `Jede Woche bis ${kurzDatum(r.bis)}`
+                          : "Jede Woche"}
+                    </span>
                     <span className="text-right text-muted">
                       {wochenregelLabel(r)}
                       {r.grund ? ` — ${r.grund}` : ""}

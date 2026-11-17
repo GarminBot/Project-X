@@ -18,7 +18,7 @@ import { testBefehl, type LagerLage as MakroLagerLage, type TestLage as MakroTes
 import type { Streckenprofil } from "./gpx";
 import { mxSharpening, mxWochenprofil, vorbereitungsLage, type Vorbereitungstyp } from "./mx";
 import { intensitaetsverteilung } from "./intensitaet";
-import { grundmodell } from "./grundmodell";
+import { BLOCK_OPTION_SPORTARTEN, grundmodell, type BlockOption } from "./grundmodell";
 import { mxBibliothekBlock } from "./mxBibliothek";
 import { MX_GUARDRAILS } from "./mxMessung";
 import { kraftSatz, type KraftLage } from "./kraftphase";
@@ -315,6 +315,13 @@ const STRENGTH_SLOT_SPORTS = new Set<Sport>(["radsport", "laufsport", "triathlon
 // DB-Korrektur) liess bisher JEDE Seite mit einem 500 abstürzen, weil hier
 // undefined[level] zugegriffen wurde. Lieber ein generischer Cocktail plus
 // Log-Eintrag als eine tote App.
+/**
+ * Der HIT-Teil des Cocktails fuer Rad und MTB in einer vereinbarten Blockphase (lib/grundmodell.ts):
+ * der Text der Sportart sagt "nach Wochenstunden", und der Katalog ruht in der Phase.
+ */
+export const BLOCKPHASE_HIT =
+  "im Blockmodell der vereinbarten Blockphase: in der Blockwoche dichte Schwellen- und VO2max-Einheiten (Double-Threshold-Logik), in den Grundlagenwochen eine harte Einheit";
+
 export function getCocktail(sport: Sport, level: Level): Cocktail {
   const bySport = COCKTAILS[sport] ?? COCKTAILS.laufsport;
   const cocktail = bySport[level];
@@ -406,11 +413,21 @@ const MESOCYCLE_KONTINUIERLICH: Record<MesocycleWeek, { label: string; focus: st
   4: { label: "Aufbau+", focus: "100–110 % Volumen, Qualitätsreize nach Wochenstunden — Konsolidierung" },
 };
 
-export function mesocyclePhase(week: MesocycleWeek, level: Level, masters: { blockReduziert: boolean } | null | undefined, sport: Sport | string | null | undefined) {
+export function mesocyclePhase(
+  week: MesocycleWeek,
+  level: Level,
+  masters: { blockReduziert: boolean } | null | undefined,
+  sport: Sport | string | null | undefined,
+  /**
+   * Rad oder MTB in einer vereinbarten Blockphase (lib/grundmodell.ts blockmodellAm): dann die
+   * Phasen des Blockmodells. Fehlt = das Grundmodell der Sportart.
+   */
+  blockmodell: boolean = false,
+) {
   if (level === "einsteiger") {
     return { label: "Lineare Progression", focus: "Kein Block-Zyklus — stetige Steigerung" };
   }
-  if (grundmodell(sport) === "kontinuierlich") return MESOCYCLE_KONTINUIERLICH[week];
+  if (grundmodell(sport) === "kontinuierlich" && !blockmodell) return MESOCYCLE_KONTINUIERLICH[week];
   if (week === 1 && masters?.blockReduziert) return BLOCKWOCHE_MASTERS;
   return MESOCYCLE_PHASES[week];
 }
@@ -609,6 +626,13 @@ export function buildFrameworkContext(
      * null bei Einsteigern. Fehlt = keine Phase.
      */
     fundament?: { schwelleJeWoche: number | null } | null;
+    /**
+     * Rad oder MTB in einer vereinbarten Blockphase (lib/grundmodell.ts): `blockmodell` heisst,
+     * diese Woche plant im Blockmodell; `blockOption` ist die Phase selbst (Beginn, Ende, Grund)
+     * fuer die Zeile im Block, auch wenn sie erst kommt. Fehlt = das Grundmodell der Sportart.
+     */
+    blockmodell?: boolean;
+    blockOption?: BlockOption | null;
   },
   /**
    * Wochenvolumen in Stunden (athlete_profiles.weekly_goal_hours).
@@ -648,7 +672,7 @@ export function buildFrameworkContext(
   vo2max?: { stand?: Vo2maxStand | null; block?: Vo2maxBlock | null; anzeichen?: readonly string[] } | null,
 ): string {
   const cocktail = getCocktail(sport, level);
-  const phase = currentPhase ?? mesocyclePhase(1, level, masters?.rahmen, sport);
+  const phase = currentPhase ?? mesocyclePhase(1, level, masters?.rahmen, sport, makro?.blockmodell === true);
   // Nicht-Informationen bewusst weglassen: dieser Block geht bei JEDER
   // Nachricht mit, und "kein Kraft-Slot noetig" / "kein Wettkampf hinterlegt"
   // sagen dem Coach nichts, was er nicht auch am Fehlen erkennt.
@@ -789,6 +813,22 @@ export function buildFrameworkContext(
       teile.push(`Trainingslager "${l.kommend.name}" ab ${l.kommend.von} bis ${l.kommend.bis} — den Aufbau darauf ausrichten.`);
     }
   }
+  // Die Blockphase von Rad und MTB (lib/grundmodell.ts): eine Option, die der Athlet vereinbart
+  // hat, mit Ende. Ihre Zeile steht auch, solange sie erst kommt, damit der Coach den Aufbau
+  // darauf ausrichtet und nicht vergisst, dass sie endet.
+  if (makro?.blockOption && BLOCK_OPTION_SPORTARTEN.has(sport)) {
+    const b = makro.blockOption;
+    const zeitraum = `${b.ab ? `ab ${b.ab} ` : ""}bis ${b.bis}${b.grund ? ` (${b.grund})` : ""}`;
+    const blockwoche = masters?.rahmen.blockReduziert
+      ? "die Blockwoche in der reduzierten Fassung: hoechstens 3 Qualitaetseinheiten mit 72 h Abstand oder verteilt"
+      : "die Blockwoche mit bis zu 5 harten Einheiten bei 70-80 % Volumen, auch an Folgetagen";
+    teile.push(
+      `BLOCKPHASE vereinbart ${zeitraum}${makro.blockmodell ? " — diese Woche gehoert dazu" : " — sie hat noch nicht begonnen"}. ` +
+        `In ihren Wochen plant das Rad im Blockmodell des 3:1-Zyklus: ${blockwoche}, in den drei Wochen danach Grundlage mit einer harten Einheit. ` +
+        `Der Katalog nach Wochenstunden ruht in dieser Zeit. Nach dem Ende wieder jede Woche Qualitaetsreize nach Wochenstunden. ` +
+        `Verlaengern, verkuerzen oder aufheben nur, wenn der Athlet es sagt (update_athlete_settings, Wochenregel block).`,
+    );
+  }
   const makroBlock = teile.length > 0 ? `\n${teile.join("\n")}` : "";
 
   // 2.1: Trittfrequenz gehoert zur Zonen-Vorgabe, nicht nur Puls/Pace/Watt.
@@ -822,7 +862,10 @@ export function buildFrameworkContext(
   // ueber die ANZAHL der Qualitaetsreize — nicht ueber den Prozentsatz.
   // Hier stand eine feste 80/20-Zeile, die das Dokument ausdruecklich als
   // Sonderfall fuer >8-10 h einordnet; ein Athlet mit 4 h bekam sie trotzdem.
-  const iv = intensitaetsverteilung(wochenstunden, level, sport, { hartTageMax: masters ? HARTE_TAGE_MAX : undefined });
+  const iv = intensitaetsverteilung(wochenstunden, level, sport, {
+    hartTageMax: masters ? HARTE_TAGE_MAX : undefined,
+    blockmodell: makro?.blockmodell === true,
+  });
   // 1.3, "Klarstellung zur Qualitaets-Zusammensetzung (gilt fuer alle)": der
   // Qualitaetsanteil ist nicht Vollgas, er verteilt sich ueber die
   // R-52-Formate, also auch Sub-Schwellen-/Sweet-Spot-Arbeit. "Grauzone
@@ -870,7 +913,7 @@ export function buildFrameworkContext(
   return `## Framework
 ${sportLabel(sport)}/${levelLabel(level)}${evidenceNote ? ` (${evidenceNote})` : ""} — Phase: ${phasenZeile}
 Zonen: ${ZONE_GUIDANCE[level]}${mxZonenNote}
-Cocktail: LIT ${cocktail.lit} | HIT ${fundamentLaeuft ? "in der Fundamentphase nach ihrem Block" : cocktail.hit} | KPI ${cocktail.kpi} (Test: ${KPI_FREQUENCY[level]})
+Cocktail: LIT ${cocktail.lit} | HIT ${fundamentLaeuft ? "in der Fundamentphase nach ihrem Block" : makro?.blockmodell === true && BLOCK_OPTION_SPORTARTEN.has(sport) ? BLOCKPHASE_HIT : cocktail.hit} | KPI ${cocktail.kpi} (Test: ${KPI_FREQUENCY[level]})
 ${strengthNote}${intensitaetsZeile}${mastersZeile}${vo2maxZeile}
 ${kadenzNote}
 Progression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.${raceBlock}${makroBlock}`;

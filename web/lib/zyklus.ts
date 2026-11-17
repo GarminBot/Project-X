@@ -18,7 +18,7 @@
 // und wurde nie ausgefuehrt.
 
 import type { Level, Sport } from "./framework";
-import { grundmodell } from "./grundmodell";
+import { blockmodellAm, grundmodell, type BlockOption } from "./grundmodell";
 import { shiftIsoDate, wochenMontag } from "./time";
 
 // ── DER ZYKLUS ZAEHLT IN KALENDERWOCHEN (12.11.2026, Entscheid Fynn: "c") ─────
@@ -411,12 +411,23 @@ export function derivedMesocycleWeek(memberSince: Date, today: string): 1 | 2 | 
  * einzige Quelle, und coach.ts konnte sie nicht lesen, ohne einen Import-Zyklus
  * ueber plan.ts zu bauen. Jetzt steht sie einmal hier.
  */
-export function istBlockwoche(memberSince: Date, heute: string, level: Level, sport: Sport | string | null | undefined): boolean {
+export function istBlockwoche(
+  memberSince: Date,
+  heute: string,
+  level: Level,
+  sport: Sport | string | null | undefined,
+  /**
+   * Die vereinbarte Blockphase von Rad/MTB (lib/grundmodell.ts wirksameBlockOption), sonst null.
+   * Pflicht wie die Sportart: ein Aufrufer ohne sie laese eine Woche der Blockphase anders.
+   */
+  blockOption: BlockOption | null,
+): boolean {
   if (level === "einsteiger") return false;
   // Laufen, Triathlon, Langlauf, Rad und MTB planen kontinuierlich (lib/grundmodell.ts): keine Blockwoche,
-  // der 3:1-Rhythmus regelt dort nur Umfang, Entlastung und Test. Die Sportart ist Pflicht, damit
-  // kein Aufrufer die Woche anders liest als die anderen.
-  if (grundmodell(sport) === "kontinuierlich") return false;
+  // der 3:1-Rhythmus regelt dort nur Umfang, Entlastung und Test — ausser Rad/MTB in einer
+  // vereinbarten Blockphase. Die Sportart ist Pflicht, damit kein Aufrufer die Woche anders liest
+  // als die anderen.
+  if (!blockmodellAm(sport, heute, blockOption)) return false;
   // ── EINE DELOADWOCHE IST NIE EINE BLOCKWOCHE ────────────────────────────
   //
   // Die 1-4-Rotation und der Deload-Zaehler haben denselben Anker, aber einen
@@ -437,5 +448,51 @@ export function istBlockwoche(memberSince: Date, heute: string, level: Level, sp
   // Wettkampf-Guard gibt. Ein Pflichttest, der ungeprueft in eine Rennwoche
   // rutscht, waere teurer als der Widerspruch, den er behebt.
   if (zyklusLage(memberSince, heute, level).testwoche) return false;
-  return derivedMesocycleWeek(memberSince, heute) === 1;
+  return blockZyklusWoche(memberSince, heute, sport, blockOption) === 1;
+}
+
+/**
+ * Die Woche im Blockzyklus fuer die Kalenderwoche von `heute`: 1 ist die Blockwoche, 2 bis 4 die
+ * Grundlagenwochen. Fuer die Sportarten mit eigenem Zyklus die Rotation seit der Anmeldung
+ * (derivedMesocycleWeek). Rad und MTB zaehlen in einer vereinbarten Blockphase ab deren Beginn:
+ * die erste Woche der Phase ist die Blockwoche, danach drei Grundlagenwochen, wie im Blockmodell
+ * der Studien mit trainierten Radfahrern. An der Rotation seit der Anmeldung haette eine Phase von
+ * vier Wochen ihre Blockwoche nur zufaellig am Anfang und in jedem dritten Zyklus gar nicht: dort
+ * liegt die Entlastungswoche auf Woche 1. Die Entlastungswoche bleibt die des Zyklus (istBlockwoche
+ * oben); dass sie nicht auf den Beginn der Phase faellt, prueft das Werkzeug beim Vereinbaren.
+ */
+export function blockZyklusWoche(
+  memberSince: Date,
+  heute: string,
+  sport: Sport | string | null | undefined,
+  blockOption: BlockOption | null | undefined,
+): 1 | 2 | 3 | 4 {
+  if (blockOption?.ab && grundmodell(sport) === "kontinuierlich" && blockmodellAm(sport, heute, blockOption)) {
+    const wochen = Math.round((Date.parse(wochenMontag(heute)) - Date.parse(wochenMontag(blockOption.ab))) / (7 * 86_400_000));
+    if (wochen >= 0) return ((wochen % 4) + 1) as 1 | 2 | 3 | 4;
+  }
+  return derivedMesocycleWeek(memberSince, heute);
+}
+
+/**
+ * Die Wochen einer Blockphase, die Blockwochen sind (Montage) — und die, die als Entlastungswoche
+ * des Zyklus keine sein koennen. Fuer die Rueckmeldung des Werkzeugs: der Athlet soll beim
+ * Vereinbaren wissen, wann die harten Wochen kommen.
+ */
+export function blockwochenDerPhase(
+  memberSince: Date,
+  level: Level,
+  sport: Sport | string | null | undefined,
+  blockOption: BlockOption,
+): { blockwochen: string[]; entlastung: string[] } {
+  const blockwochen: string[] = [];
+  const entlastung: string[] = [];
+  // Ohne Beginn zaehlt die Rotation seit der Anmeldung; das Werkzeug speichert immer einen.
+  if (!blockOption.ab) return { blockwochen, entlastung };
+  for (let montag = wochenMontag(blockOption.ab); montag <= blockOption.bis; montag = shiftIsoDate(montag, 7)) {
+    if (blockZyklusWoche(memberSince, montag, sport, blockOption) !== 1) continue;
+    if (zyklusLage(memberSince, montag, level).testwoche) entlastung.push(montag);
+    else blockwochen.push(montag);
+  }
+  return { blockwochen, entlastung };
 }

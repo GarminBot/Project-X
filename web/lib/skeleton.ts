@@ -39,6 +39,7 @@ import {
 import { sessionTypAusText, type SessionTyp } from "./gating";
 import type { Level } from "./framework";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
+import { BLOCK_OPTION_SPORTARTEN } from "./grundmodell";
 import { falte } from "./falte";
 import { passtZurEinheit, sportFamilie, type SportFamilie } from "./sportFamilie";
 
@@ -194,6 +195,16 @@ function wochenregelnAus(roh: unknown): SkelettWochenregel[] {
   for (const r of Array.isArray(roh) ? roh : []) {
     if (!r || typeof r !== "object") continue;
     const w = r as Record<string, unknown>;
+    // Die Blockphase von Rad/MTB (lib/grundmodell.ts): ein Zeitraum, keine Zahl — Beginn und
+    // Ende sind Pflicht, sonst ruhte der Zyklus der Phase auf einem unbekannten Anfang.
+    if (w.typ === "block") {
+      const tag = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+      const ab = tag(w.ab);
+      const bis = tag(w.bis);
+      if (!ab || !bis || ab > bis) continue;
+      je.set("block", { typ: "block", ab, bis, ...(typeof w.grund === "string" && w.grund.trim() ? { grund: w.grund.trim().slice(0, 120) } : {}) });
+      continue;
+    }
     if (w.typ !== "kraft" && w.typ !== "qualitaet" && w.typ !== "vo2max" && w.typ !== "sport") continue;
     const regel: SkelettWochenregel = { typ: w.typ };
     if (w.typ === "sport") {
@@ -239,6 +250,10 @@ export function wochenregelSportName(sport: string | undefined): string {
  */
 export function wochenregelText(r: SkelettWochenregel): string {
   const mehr = (n: number, ein: string, viele: string) => `${n} ${n === 1 ? ein : viele}`;
+  // Die Blockphase ist ein Zeitraum, keine Zahl je Woche.
+  if (r.typ === "block") {
+    return `Blockphase (Rad im Blockmodell: Blockwoche, dann drei Grundlagenwochen)${r.ab ? ` ab ${r.ab}` : ""}${r.bis ? ` bis ${r.bis}` : ""}${r.grund ? ` — ${r.grund}` : ""}`;
+  }
   let zahl: string;
   if (r.typ === "kraft") {
     zahl = r.min === 0 ? "keine Krafteinheit verlangt" : `mindestens ${mehr(r.min ?? 1, "Krafteinheit", "Krafteinheiten")}`;
@@ -273,6 +288,8 @@ export function wochenregelText(r: SkelettWochenregel): string {
  * Verschiedenes sagen.
  */
 export function wochenregelLabel(r: SkelettWochenregel): string {
+  // Die Zeile auf /plan nennt das Ende schon ("Bis …"); hier steht, was in der Zeit gilt.
+  if (r.typ === "block") return "Blockphase: eine Woche mit dichten harten Einheiten, dann drei Wochen Grundlage";
   return wochenregelText({ typ: r.typ, min: r.min, max: r.max, ...(r.sport ? { sport: r.sport } : {}) })
     .replace(" (Schwelle/HIT)", "")
     .replace("hoechstens", "höchstens")
@@ -1241,7 +1258,11 @@ export function skelettNachSportwechsel(
   } = {},
 ): TrainingSkeleton | null {
   const neu = opts.neu ?? [];
-  if (!s || (weggefallen.length === 0 && neu.length === 0)) return s;
+  // Die Blockphase gilt nur mit Rad oder MTB als Hauptsportart (lib/grundmodell.ts). Wird eine
+  // andere Hauptsportart, faellt sie weg und steht in `entfernt` — auch, wenn Rad als Zweitsportart
+  // bleibt und sonst nichts wegfaellt.
+  const blockWeg = (s?.wochenregeln ?? []).some((r) => r.typ === "block") && !BLOCK_OPTION_SPORTARTEN.has(sportarten[0] ?? "");
+  if (!s || (weggefallen.length === 0 && neu.length === 0 && !blockWeg)) return s;
   const { eintraege, entfernt, geaendert } = bereinige(s, sportarten, weggefallen);
   const betrieben = betriebeneFamilien(sportarten);
   // Ueber die Familien der abgelegten Sportart, nicht ueber ihre Kennung allein: auch
@@ -1257,6 +1278,10 @@ export function skelettNachSportwechsel(
   }
   const entfernteRegeln: SkelettWochenregel[] = [];
   const wochenregeln = (s.wochenregeln ?? []).filter((r) => {
+    if (r.typ === "block" && blockWeg) {
+      entfernteRegeln.push(r);
+      return false;
+    }
     if (r.typ !== "sport" || !r.sport) return true;
     const familie = sportFamilie(r.sport);
     if (!familie || familie === "sonst" || betrieben.has(familie) || !abgelegtVon(familie)) return true;
@@ -1281,7 +1306,10 @@ export function skelettNachSportwechsel(
       sportwechsel: {
         am,
         offen,
-        entfernt: [...entfernt.map(text), ...entfernteRegeln.map((r) => `Wochenzahl «${wochenregelLabel(r)}»`)],
+        entfernt: [
+          ...entfernt.map(text),
+          ...entfernteRegeln.map((r) => (r.typ === "block" ? `Blockphase bis ${datumKurz(r.bis ?? "", wochentagAus(r.bis ?? "") ?? "").trim()}` : `Wochenzahl «${wochenregelLabel(r)}»`)),
+        ],
         ...(regeln.length > 0 ? { regeln } : {}),
       },
     }) ?? null

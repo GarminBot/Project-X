@@ -78,6 +78,7 @@ import { sichtbareSchwellen } from "./thresholds";
 import { faelligeZustandstexte, renderZustandstexte, testHeuteAnkuendigen } from "./zustandstexte";
 import { tagesGateRegeln } from "./frameworkDoc";
 import { normalisiereSkelett, offeneWochenzahlen, renderSkelett, skelettAbgleich, wochenregelLabel } from "./skeleton";
+import { blockmodellAm, wirksameBlockOption } from "./grundmodell";
 import { kraftImWiedereinstieg, wiedereinstiegAus, WIEDEREINSTIEG_PAUSE_TAGE } from "./wiedereinstieg";
 import { reizBilanz } from "./reizBilanz";
 import { reizVerlauf } from "./reiz";
@@ -2844,6 +2845,10 @@ export function buildAthleteContext(params: {
     krankTage: krankheitsTage(healthDays),
   });
   const zyklusLevel = fundament.steuerung.zyklusLevel;
+  // Die vereinbarte Blockphase von Rad/MTB (lib/grundmodell.ts): in ihren Wochen plant das Rad
+  // im Blockmodell (Blockwoche, Zyklus-Budget), dieselbe Rechnung wie /plan und die Planung.
+  const blockOption = wirksameBlockOption(normalisiereSkelett(profile.trainingSkeleton)?.wochenregeln, today, { sport: profile.sport, level: zyklusLevel });
+  const blockmodellHeute = blockmodellAm(profile.sport, today, blockOption);
   // R-85 / 16.4.11: zwischen erstem und letztem Serienrennen ist der 3:1-Zyklus ausgesetzt —
   // keine Entlastungs-, Test- oder Blockwoche, kein Formatwechsel nach Block (R-52, R-84),
   // kein Taper je Rennen (taperAnkerRennen). Danach folgt der Uebergang mit Bike-Pause.
@@ -3009,7 +3014,7 @@ export function buildAthleteContext(params: {
           reizSchwellenpace,
           today,
           {
-            masters: mastersRahmen({ alter: alterJahre, sport: profile.sport, level: zyklusLevel, wochenstunden: profile.weeklyGoalHours }) != null,
+            masters: mastersRahmen({ alter: alterJahre, sport: profile.sport, level: zyklusLevel, wochenstunden: profile.weeklyGoalHours, blockOption }) != null,
             // Der Hinweis "faellig" nur, wo die Ausdauer das Laufen IST: ein Radfahrer
             // mit zwei lockeren Laeufen bekaeme sonst einen Planungsauftrag fuer eine
             // Sportart, die nicht seine ist. Bei Fussball sind die Vereinstermine die
@@ -3055,6 +3060,7 @@ export function buildAthleteContext(params: {
       // Waehrend der Fundamentphase kein VO2max-Pflichtreiz und keine Blockwoche.
       level: zyklusLevel,
       wochenstunden: profile.weeklyGoalHours,
+      blockOption,
     });
     if (!rahmen) return null;
     return { rahmen, ...vo2maxLage(rahmen.vo2maxPflicht) };
@@ -3615,7 +3621,7 @@ export function buildAthleteContext(params: {
     const mehrsport = istMehrsport(profile.sport, profile.secondarySports);
     if (!mehrsport) return "";
     // In der MX-Rennserie gibt es keine Blockwoche (R-85, 3:1 ausgesetzt).
-    const blockwoche = !serieAktiv && istBlockwoche(profile.memberSince, today, zyklusLevel, profile.sport);
+    const blockwoche = !serieAktiv && istBlockwoche(profile.memberSince, today, zyklusLevel, profile.sport, blockOption);
     // wochenstunden mit: R-51 (1.1) hebt das Kontingent bei niedrigem
     // Volumen an — ohne den Wert meldete die Pruefung genau die Anzahl als
     // Ueberschreitung, die R-51 vorschreibt. Der Masters-Deckel mit: sonst nennt
@@ -3625,7 +3631,7 @@ export function buildAthleteContext(params: {
     const entlastung = !serieAktiv && zyklusLage(profile.memberSince, today, zyklusLevel).testwoche;
     const hartTageMax = entlastung
       ? 1
-      : mastersRahmen({ alter: alterJahre, sport: profile.sport, level: zyklusLevel, wochenstunden: profile.weeklyGoalHours }) != null
+      : mastersRahmen({ alter: alterJahre, sport: profile.sport, level: zyklusLevel, wochenstunden: profile.weeklyGoalHours, blockOption }) != null
         ? HARTE_TAGE_MAX
         : undefined;
     // Das Level des Zyklus: in der Fundamentphase das der Einsteiger (eine harte Einheit),
@@ -3638,6 +3644,7 @@ export function buildAthleteContext(params: {
       blockwoche,
       wochenstunden: profile.weeklyGoalHours,
       hartTageMax,
+      blockmodell: blockmodellHeute,
     });
     const befunde = pruefeMehrsportWoche(
       plan.filter((d) => d.date >= today).slice(0, 7).map((d) => ({
@@ -3646,7 +3653,7 @@ export function buildAthleteContext(params: {
         sessionTyp: d.sessionTyp,
         watchSport: d.watchSport,
       })),
-      { sport: profile.sport, level: zyklusLevel, blockwoche, mehrsport, disziplinen, wochenstunden: profile.weeklyGoalHours, hartTageMax },
+      { sport: profile.sport, level: zyklusLevel, blockwoche, mehrsport, disziplinen, wochenstunden: profile.weeklyGoalHours, hartTageMax, blockmodell: blockmodellHeute },
     );
     return befunde.length > 0
       ? `${regeln}\nAktueller Plan: ${befunde.map((b) => `${b.text} [${b.regel}]`).join(" ")}`
@@ -4117,6 +4124,10 @@ ${buildFrameworkContext(
     // Beides sind ZEITPUNKTE, die jemand mitzaehlen muss — als Prosa im
     // Dokument haben sie nie stattgefunden. In der MX-Rennserie ausgesetzt (R-85).
     zyklus: serieAktiv ? null : zyklusLage(profile.memberSince, today, zyklusLevel),
+    // Rad/MTB in einer vereinbarten Blockphase: Verteilung und Phase des Blockmodells, und der
+    // Block nennt die Phase mit Ende und Grund (lib/grundmodell.ts).
+    blockmodell: blockmodellHeute,
+    blockOption: serieAktiv ? null : blockOption,
     // v4/3.2: der Test hat seit dieser Fassung einen EIGENEN Takt je Level —
     // nur bei Elite faellt er mit der Deloadwoche zusammen. Waehrend der
     // Fundamentphase alle 4 Wochen (R-39).

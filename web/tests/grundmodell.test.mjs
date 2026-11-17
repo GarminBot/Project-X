@@ -160,8 +160,8 @@ test("Neuaufbau: die Untergrenze nach Wochenstunden zaehlt im Zweitversuch, nur 
   assert.equal(katalogLuecke({ montag: "2026-11-16", sonntag: "2026-11-22", qualitaet: null }), null);
   assert.match(
     lies("../lib/plan.ts"),
-    /qualitaetBefund\(b\)\?\.text \?\? \(mitAusdauerkern\(kontext\.sport\) && !kontext\.fundament \? katalogLuecke\(b\) : null\)/,
-    "nur mit Ausdauerkern und nicht in der Fundamentphase",
+    /qualitaetBefund\(b\)\?\.text \?\? \(katalogAm\(kontext\.sport, b\.montag, kontext\.blockOption\) && !kontext\.fundament \? katalogLuecke\(b\) : null\)/,
+    "nur mit Ausdauerkern, nicht in einer Woche der Blockphase und nicht in der Fundamentphase",
   );
 });
 

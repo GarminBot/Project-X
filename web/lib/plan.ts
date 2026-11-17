@@ -17,7 +17,7 @@ import { gelaendeAuftrag, gelaendeFuerFuss, gelaendeLageFuer } from "./gelaendeR
 import { istSessionTyp, sessionTypAusText } from "./gating";
 import { arbeitMinFuer, ohneArbeitszeit } from "./reiz";
 import { fundamentAuftrag, fundamentSteuerungAus, KRITERIEN_WOCHEN, type EinhaltungsTag } from "./fundament";
-import { derivedMesocycleWeek, zyklusLage } from "./zyklus";
+import { blockZyklusWoche, derivedMesocycleWeek, istBlockwoche, zyklusLage } from "./zyklus";
 import { pushEligibleWorkoutsToWatch, removeStaleWatchEntries, zuRaeumendeUhrZeilen } from "./garminWorkouts";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { darfProaktiv, leseBudget } from "./budget";
@@ -64,7 +64,7 @@ import { abstandAuftrag, abstandsVerstoesse } from "./harteTage";
 import { kraftAbstandAuftrag, kraftVerstoesse } from "./kraftAbstand";
 import { TEST_AUFTRAG, testsMitZielwert } from "./testOhneZiel";
 import { katalogLuecke, kraftBefund, qualitaetBefund, sportBefunde, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
-import { mitAusdauerkern } from "./grundmodell";
+import { blockmodellAm, katalogAm, wirksameBlockOption, type BlockOption } from "./grundmodell";
 import { netzFuerNeuaufbau } from "./wochenvertragNetz";
 import { aktiveTerminTage, decktTerminAb, istAktiv } from "./partnerTermine";
 import { rennserieAuftrag, rennserieBefunde } from "./rennserie";
@@ -76,6 +76,7 @@ import { setzeSperreDurch, sperrLageFuer } from "./beschwerdenAblauf";
 import {
   hatAusschluss,
   istWeicherVerstoss,
+  normalisiereSkelett,
   pruefeVereinbarungen,
   vereinbarungenAuftrag,
   wettkampfDaten,
@@ -404,7 +405,8 @@ export function wochenLueckenImVorschlag(
     // Eine vereinbarte Sportart ("Rad 1x pro Woche") ist eine Abmachung wie die Qualitaetszahl.
     .flatMap((b) => [
       kraftBefund(b, { erhalt: kontext.kraftphase === "erhalt" })?.text,
-      qualitaetBefund(b)?.text ?? (mitAusdauerkern(kontext.sport) && !kontext.fundament ? katalogLuecke(b) : null),
+      // In einer Woche der Blockphase von Rad/MTB gilt das Zyklus-Budget, nicht der Katalog (lib/grundmodell.ts).
+      qualitaetBefund(b)?.text ?? (katalogAm(kontext.sport, b.montag, kontext.blockOption) && !kontext.fundament ? katalogLuecke(b) : null),
       vo2maxBefund(b)?.text,
       ...sportBefunde(b).map((s) => s.text),
     ])
@@ -659,7 +661,22 @@ export function resolveCurrentPhase(profile: PhaseProfileFields, today = todayIs
     return { label: profile.planPhaseLabel, focus: profile.planPhaseFocus ?? "" };
   }
   const level = zyklusLevelFuer(profile, today);
-  return mesocyclePhase(derivedMesocycleWeek(profile.memberSince, today), level, mastersRahmenAusProfil({ ...profile, level }), profile.sport);
+  const option = blockOptionFuer(profile, today, level);
+  return mesocyclePhase(
+    blockZyklusWoche(profile.memberSince, today, profile.sport, option),
+    level,
+    mastersRahmenAusProfil({ ...profile, level }),
+    profile.sport,
+    blockmodellAm(profile.sport, today, option),
+  );
+}
+
+/**
+ * Die wirksame Blockphase von Rad/MTB aus dem Profil (lib/grundmodell.ts) — fuer Phase,
+ * Ausblick und Standardplan dieselbe Regel wie im Kontext und in der Pruefung.
+ */
+function blockOptionFuer(profile: PhaseProfileFields, heute: string, level: Level): BlockOption | null {
+  return wirksameBlockOption(normalisiereSkelett(profile.trainingSkeleton)?.wochenregeln, heute, { sport: profile.sport, level });
 }
 
 /**
@@ -815,26 +832,32 @@ function standardplanBis(
   ausser: ReadonlySet<string> = new Set(),
 ): PlanDay[] {
   const wochen: PlanDay[] = [];
+  // Die vereinbarte Blockphase von Rad/MTB: in ihren Wochen das Muster des Blockmodells, ihr
+  // Zyklus zaehlt ab ihrem Beginn, und die Blockwoche haelt keinen Abstand (lib/grundmodell.ts).
+  const option = blockOptionFuer(profile, von, zyklusLevelFuer(profile, von));
+  const blockwoche = new Set<string>();
   for (let start = wochenMontag(von); start <= bis; start = shiftDateStr(start, 7)) {
     // In der Fundamentphase der Plan der Einsteiger (kein Blockzyklus, kein HIT).
     const level = zyklusLevelFuer(profile, start);
-    wochen.push(
-      ...generateWeekPlan(
-        profile.sport,
-        level,
-        derivedMesocycleWeek(profile.memberSince, start),
-        start,
-        profile.trainingSkeleton,
-        zyklusLage(profile.memberSince, start, level).testwoche,
-        // Die Doppeltage gehoeren zur Leistungsklasse (lib/planner.ts, skelettLevel).
-        profile.level as Level,
-      ),
+    const woche = generateWeekPlan(
+      profile.sport,
+      level,
+      blockZyklusWoche(profile.memberSince, start, profile.sport, option),
+      start,
+      profile.trainingSkeleton,
+      zyklusLage(profile.memberSince, start, level).testwoche,
+      // Die Doppeltage gehoeren zur Leistungsklasse (lib/planner.ts, skelettLevel).
+      profile.level as Level,
+      level !== "einsteiger" && blockmodellAm(profile.sport, start, option),
     );
+    if (istBlockwoche(profile.memberSince, start, level, profile.sport, option)) for (const t of woche) blockwoche.add(t.date);
+    wochen.push(...woche);
   }
   return standardplanMitAbstand(
     wochen.filter((t) => t.date >= von && t.date <= bis && !ausser.has(t.date)),
     profile.sport,
     vorherHart,
+    (datum) => blockwoche.has(datum),
   ).map((t) => ({
     ...t,
     // generateWeekPlan setzt "heute" an den ersten Tag SEINES Fensters — das ist hier der
@@ -2086,9 +2109,15 @@ function buildMacroOutlook(profile: PhaseProfileFields, currentPhase: PlanPhase,
   // In der Fundamentphase rechnet der Ausblick wie fuer Einsteiger (zyklusLevelFuer).
   const level = zyklusLevelFuer(profile, today);
   const inDeload = zyklusLage(profile.memberSince, today, level).testwoche;
+  // Rad/MTB in einer vereinbarten Blockphase: ihre Wochen zaehlen ab ihrem Beginn, die anderen
+  // nach der Rotation (lib/zyklus.ts blockZyklusWoche) — ohne Phase dasselbe wie `base + offset`.
+  const option = blockOptionFuer(profile, today, level);
   return [0, 1, 2, 3].map((offset) => {
-    const weekNumber = (((base - 1 + offset) % 4) + 1) as MesocycleWeek;
-    const phase = mesocyclePhase(weekNumber, level, mastersRahmenAusProfil({ ...profile, level }), profile.sport);
+    const datum = shiftDateStr(today, 7 * offset);
+    const weekNumber: MesocycleWeek = option
+      ? blockZyklusWoche(profile.memberSince, datum, profile.sport, option)
+      : ((((base - 1 + offset) % 4) + 1) as MesocycleWeek);
+    const phase = mesocyclePhase(weekNumber, level, mastersRahmenAusProfil({ ...profile, level }), profile.sport, blockmodellAm(profile.sport, datum, option));
     const focus = offset === 0 && inDeload ? DELOAD_FOKUS : phase.focus;
     return { weekOffset: offset, label: phase.label, focus };
   });

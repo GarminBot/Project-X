@@ -134,7 +134,11 @@ test("der Framework-Kontext nutzt die Rechnung statt einer festen Zeile", async 
   });
 
   await t.test("stattdessen die gerechnete", () => {
-    assert.match(ohneKommentare, /intensitaetsverteilung\(wochenstunden, level, sport, \{ hartTageMax: masters \? HARTE_TAGE_MAX : undefined \}\)/);
+    // Seit dem 17.11.2026 mit der Blockphase von Rad/MTB (lib/grundmodell.ts): dort die Verteilung des Blockmodells.
+    assert.match(
+      ohneKommentare,
+      /intensitaetsverteilung\(wochenstunden, level, sport, \{\s*hartTageMax: masters \? HARTE_TAGE_MAX : undefined,\s*blockmodell: makro\?\.blockmodell === true,\s*\}\)/,
+    );
     assert.match(ohneKommentare, /\$\{intensitaetsZeile\}/);
   });
 
@@ -146,7 +150,10 @@ test("der Framework-Kontext nutzt die Rechnung statt einer festen Zeile", async 
       .join("\n");
     const i = c.indexOf("buildFrameworkContext(");
     assert.ok(i > 0, "kein Aufruf");
-    assert.match(c.slice(i, i + 1400), /profile\.weeklyGoalHours/, "das Wochenvolumen kommt nicht an");
+    // Bis zur schliessenden Klammer des Aufrufs: der Makro-Block davor waechst mit jeder Lage (seit dem
+    // 17.11.2026 auch die Blockphase), ein festes Fenster schlug dann ohne Grund an.
+    const aufruf = c.slice(i, c.indexOf(")}", i) + 2);
+    assert.match(aufruf, /profile\.weeklyGoalHours/, "das Wochenvolumen kommt nicht an");
   });
 });
 

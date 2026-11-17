@@ -1151,8 +1151,11 @@ export type SkelettWochenregel = {
    * "sport": eine Abmachung ueber eine Sportart je Woche ("Rad 1x pro Woche, wenn es
    * drin liegt", Fynn 05.11.2026) — dann traegt `sport` die SPORTS-Kennung. Gezaehlt
    * im Wochenvertrag (lib/wochenvertrag.ts) wie Kraft und Qualitaet.
+   *
+   * "block": die Blockphase von Rad/MTB (lib/grundmodell.ts, 17.11.2026) — kein Zaehler,
+   * sondern ein Zeitraum (ab, bis, grund; 4-12 Wochen), in dem das Blockmodell gilt.
    */
-  typ: "kraft" | "qualitaet" | "vo2max" | "sport";
+  typ: "kraft" | "qualitaet" | "vo2max" | "sport" | "block";
   /** Nur bei typ "sport": welche Sportart (SPORTS-Kennung, z.B. "radsport"). */
   sport?: string;
   min?: number;
