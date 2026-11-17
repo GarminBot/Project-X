@@ -91,8 +91,12 @@ test("Produktionsprobe 17.11.2026: keine Fehlalarme bei langsamen lockeren Laeuf
   assert.equal(pruefe(LAUF, zeile("Lockerer Lauf", "40 Min locker, dann 4×1 Min über der Schwelle 4:00/km", "z1z2"), "lauf").length, 1);
   // Fuer Ueber-Schwellen-Mikrointervalle kennt das Laufen kein Band: kein Urteil statt des Bands daneben.
   assert.deepEqual(pruefe(LAUF, zeile("Schwellenlauf — Über-Schwellen-Mikrointervalle", "8×3 Min leicht über der Schwelle 3:58–4:02/km, 1 Min Trab", "schwelle"), "lauf"), []);
+  // Ohne eigenes Wort im Satzteil gilt, was die Zeile nennt: Schwelle, Ueber-Schwelle und
+  // Kurzintervalle — beim Laufen ohne Band fuer zwei davon, also kein Urteil.
+  assert.deepEqual(pruefe(LAUF, zeile("Schwellenlauf — Über-Schwellen-Mikrointervalle", "8×3 Min bei 3:58–4:02/km, 1 Min Trab", "schwelle"), "lauf"), []);
   // «Spitzen» und «Grundlast» ausserhalb einer Bossi-Einheit sind keine Surges.
   assert.deepEqual(pruefe(RAD, zeile("Über-Schwellen-Mikrointervalle (Rad)", "8×3 Min leicht über der Schwelle 230–240 W, keine Spitzen darüber", "schwelle"), "rad"), []);
+  assert.deepEqual(pruefe(RAD, zeile("Über-Schwellen-Mikrointervalle (Rad)", "8×3 Min bei 230–240 W, keine Spitzen darüber", "schwelle"), "rad"), []);
   // Die Reizart steht in der Meldung einmal, auch wenn der Text sie doppelt nennt.
   const b = pruefe(RAD, zeile("Ueber-Schwellen-Mikrointervalle (Rad)", "Über-Schwellen-Mikrointervalle 250 W über der Schwelle", "schwelle"), "rad");
   assert.equal(b.length, 1);
