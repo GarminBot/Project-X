@@ -159,6 +159,16 @@ Erst nach Schritt 2. Die Website baut sich aus `site/` mit (neue Seite `sniixx.c
 4. Schreibprobe: „Verschieb meine Einheit von morgen auf übermorgen.“ Claude fragt vor der Änderung nach, denn alle schreibenden Werkzeuge sind als verändernd markiert (ausser du hast das Werkzeug in Claude auf „immer erlauben“ gestellt). Danach in der App auf `/plan` nachsehen und die Einheit zurückschieben.
 5. In der App unter **KI-Apps**: die Verbindung steht mit „zuletzt …, N Abrufe“. **Trennen** → der nächste Aufruf in Claude verlangt eine neue Anmeldung.
 
+### Schritt 8a: Der Weg eines neuen Kunden (10 Minuten, optional)
+
+Wer über «Connect» in einer KI-App oder über «Kostenlos testen» auf `sniixx.com/mcp` ein Konto anlegt, braucht nur das Konto, die Einwilligung und seine Uhr. Danach steht er auf «KI-Apps» mit «So geht es los», auf jedem Gerät, auch wenn er den Bestätigungslink auf dem Handy öffnet. Die Einrichtung des Coachs bietet die Seite an, sie ist kein Schritt. Erst mit ihr beginnen die 14 Tage des Coachs.
+
+1. In der App abmelden oder ein privates Fenster öffnen. Sonst nimmt die Zustimmungsseite deine bestehende Anmeldung und verbindet dein eigenes Konto.
+2. Auf `sniixx.com/mcp` «Kostenlos testen», mit einer zweiten Adresse registrieren, die du lesen kannst.
+3. Den Bestätigungslink auf dem Handy öffnen: Einwilligung, danach «KI-Apps». Keine Einrichtung.
+4. Dort weder Strava (belegt einen der 10 Plätze) noch deine echte Uhr verbinden.
+5. Am Ende das Testkonto unter «Profil» löschen.
+
 ### Schritt 9: Mit dem MCP Inspector (5 Minuten, optional)
 
 Anthropics Portal fragt, ob jedes Werkzeug getestet ist, über den Inspector oder als eigener Connector in Claude. Schritt 8 genügt dafür. Wer alle Werkzeuge einzeln sehen will:
@@ -203,7 +213,7 @@ Was in die zehn Schritte gehört:
    - Support: `info@sniixx.com`
    - Icon: `web/public/marke/sniixx-512.png`
    - Adresse der Seite (Slug): `sniixx`. **Sie bleibt für immer.**
-4. **Use cases:** Fragen zu Plan, Trainings und Erholung; Plan ändern; Trainings, Mahlzeiten und Messwerte erfassen. Voraussetzung: ein Sniixx-Konto mit abgeschlossener Einrichtung, nach 7 Tagen ein Abo (oder der Coach). Liest und schreibt.
+4. **Use cases:** Fragen zu Plan, Trainings und Erholung; Plan ändern; Trainings, Mahlzeiten und Messwerte erfassen. Voraussetzung: ein Sniixx-Konto mit Einwilligung (die Einrichtung des Coachs braucht es nicht), nach 7 Tagen ein Abo (oder der Coach). Liest und schreibt.
 5. **Company:** Sniixx Intelligence (Einzelfirma, Inhaber Fynn Zumstein), `https://sniixx.com`, Kontakt `info@sniixx.com`.
 6. **Authentication:** Anmeldung nötig, OAuth. **Keine Client-ID und kein Geheimnis eintragen:** Claude registriert sich selbst (Dynamic Client Registration).
 7. **Data handling:** die Schnittstelle ist unsere eigene. Personal health data: **ja**. Sponsored content: nein.

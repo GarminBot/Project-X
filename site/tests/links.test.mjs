@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { appUrl, registrierenUrl, anmeldenUrl, indexieren, siteUrl } from "../lib/app.ts";
+import { appUrl, registrierenUrl, kiEinstiegUrl, anmeldenUrl, indexieren, siteUrl } from "../lib/app.ts";
 import { alleSeiten, HAUPT_SEITEN } from "../lib/navigation.ts";
 import { trenneKopf, abschnitte } from "../lib/kopf.ts";
 import { slug } from "../lib/slug.ts";
@@ -53,6 +53,7 @@ test("lib/app.ts: Vorgabe, Bereinigung, Registrierung", () => {
     delete process.env.NEXT_PUBLIC_APP_URL;
     assert.equal(appUrl(), "https://sniixx.com");
     assert.equal(registrierenUrl(), "https://sniixx.com/login?neu=1");
+    assert.equal(kiEinstiegUrl(), "https://sniixx.com/api/mcp/einstieg");
     assert.equal(anmeldenUrl(), "https://sniixx.com/login");
     process.env.NEXT_PUBLIC_APP_URL = "app.sniixx.com/";
     assert.equal(appUrl(), "https://app.sniixx.com", "Schema ergaenzt, Schraegstrich weg");

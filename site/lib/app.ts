@@ -48,6 +48,16 @@ export function registrierenUrl(): string {
   return `${appUrl()}/login?neu=1`;
 }
 
+/**
+ * Der Weg ins Konto fuer KI-Apps (web/app/api/mcp/einstieg): registriert wie
+ * oben, merkt sich aber, dass es um KI-Apps geht. Danach fuehrt die App auf
+ * /ki (Uhr verbinden, KI-App verbinden) statt in die Einrichtung des Coachs,
+ * auch wenn der Bestaetigungslink auf einem anderen Geraet geoeffnet wird.
+ */
+export function kiEinstiegUrl(): string {
+  return `${appUrl()}/api/mcp/einstieg`;
+}
+
 export function anmeldenUrl(): string {
   return `${appUrl()}/login`;
 }

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
+import { zielOhneEinrichtung } from "@/lib/mcp/einstieg";
 import { einheitenAmTag } from "@/lib/planner";
 import { slotLabel } from "@/db/schema";
 import { redirect } from "next/navigation";
@@ -99,7 +100,7 @@ export default async function Dashboard({
     redirect("/api/mcp/weiter");
   }
   if (!profile.coachIntroCompleted) {
-    redirect("/einrichten");
+    redirect(await zielOhneEinrichtung(user.sub, profile));
   }
   // Eine per Link gemerkte Trainingspartner-Einladung (lib/partnerEinladungCookie.ts):
   // wer sich dafuer registriert hat, soll nach der Einrichtung dort landen —

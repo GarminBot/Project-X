@@ -144,7 +144,9 @@ test("jedes Ziel der Bestaetigungs-Route ist ohne Anmeldung erreichbar", async (
   const ziele = [...src.matchAll(/zurueck\("([^"]+)"\)/g)].map((m) => m[1].split("?")[0]);
   assert.ok(ziele.length >= 2, "keine Ziele gefunden");
   for (const z of ziele) {
-    if (z === "/einrichten") continue; // dorthin geht es MIT Sitzung
+    // Dorthin geht es MIT Sitzung: das Dashboard fragt die Einwilligung und
+    // schickt in die Einrichtung oder, fuer ein Konto fuer KI-Apps, auf /ki.
+    if (z === "/") continue;
     assert.ok(istOeffentlich(z), `${z} ist nicht oeffentlich — der Athlet sieht die Meldung nie`);
   }
   assert.ok(istOeffentlich("/api/auth/bestaetigen"), "die Route selbst ist nicht oeffentlich");

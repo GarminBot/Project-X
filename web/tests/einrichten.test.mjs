@@ -81,16 +81,21 @@ test("Schritt-Modell", async (t) => {
 
 test("alle Wege fuehren nach /einrichten, keiner mehr ins Chat-Onboarding", async (t) => {
   await t.test("Dashboard, Plan und Coach leiten ohne abgeschlossene Einrichtung nach /einrichten", () => {
+    // Seit dem 17.11.2026 ueber zielOhneEinrichtung: die Einrichtung, ein Konto
+    // fuer KI-Apps auf /ki (lib/mcp/einstieg.ts). Nie in den Chat.
     for (const p of ["../app/page.tsx", "../app/plan/page.tsx", "../app/coach/page.tsx"]) {
       const code = ohne(p);
-      assert.ok(/redirect\("\/einrichten"\)/.test(code), `${p} leitet nicht nach /einrichten`);
+      assert.ok(/redirect\(await zielOhneEinrichtung\(user\.sub, profile\)\)/.test(code), `${p} leitet nicht ueber zielOhneEinrichtung`);
       assert.ok(!/coachIntroCompleted[^\n]*\n[^\n]*redirect\("\/coach"\)/.test(code), `${p} leitet noch nach /coach`);
     }
+    const regel = ohne("../lib/mcp/einstieg.ts");
+    assert.match(regel, /export type ZielOhneEinrichtung = "\/ki" \| "\/einrichten";/, "die Weiche kennt nur die Einrichtung und /ki");
   });
 
   await t.test("/kennenlernen und die Registrierung zeigen auf /einrichten", () => {
     assert.ok(/redirect\("\/einrichten"\)/.test(ohne("../app/kennenlernen/page.tsx")));
-    assert.ok(/redirect: "\/einrichten"/.test(ohne("../app/api/auth/signup/route.ts")));
+    // Ein Konto fuer KI-Apps geht auf /ki (lib/mcp/einstieg.ts), jedes andere in die Einrichtung.
+    assert.ok(/redirect: fuerKiApps \? "\/ki" : "\/einrichten"/.test(ohne("../app/api/auth/signup/route.ts")));
     // Die Anmeldeseite folgt dem redirect-Feld des Servers; einen eigenen
     // Koerperdaten-Schritt hat sie nicht mehr (der ist Schritt 2 auf /einrichten).
     //

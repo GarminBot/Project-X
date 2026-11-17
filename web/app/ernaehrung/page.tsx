@@ -18,6 +18,7 @@ import { deriveNutritionTargetsAction } from "@/lib/actions";
 import Erklaerung from "@/components/Erklaerung";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
 import { requireExistingUser } from "@/lib/auth";
+import { zielOhneEinrichtung } from "@/lib/mcp/einstieg";
 import { getNutritionSummary, type NutritionSummary } from "@/lib/nutritionStore";
 import { getAthleteProfile } from "@/lib/repo";
 import { todayIsoIn } from "@/lib/time";
@@ -78,7 +79,7 @@ export default async function ErnaehrungPage() {
   const [summary, profile] = await Promise.all([getNutritionSummary(user.sub, { sicht }), getAthleteProfile(user.sub)]);
   // Wie Dashboard, /plan und /analytics: vor dem Abschluss der Einrichtung gibt
   // es hier nichts — auch nicht für ein Konto, das nur Sniixx in KI-Apps nutzt.
-  if (!profile.coachIntroCompleted) redirect("/einrichten");
+  if (!profile.coachIntroCompleted) redirect(await zielOhneEinrichtung(user.sub, profile));
   const heuteIso = todayIsoIn(profile.timezone);
   // Der Plan, der heute gilt — dieselbe Abfrage wie der Coach-Kontext
   // (ladeAktuellenEssplan), damit Seite und Chat denselben Plan meinen.

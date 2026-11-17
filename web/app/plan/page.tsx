@@ -15,6 +15,7 @@
  * ordnet nur (lib/planKlartext.ts, ohne Datenbank testbar).
  */
 
+import { zielOhneEinrichtung } from "@/lib/mcp/einstieg";
 import { hatSpur } from "@/lib/route";
 import { zielZustaende } from "@/lib/uhr/zielZustand";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
@@ -146,7 +147,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const einwilligung = einwilligungsAdresse(profile, "/plan");
   if (einwilligung) redirect(einwilligung);
   if (!profile.coachIntroCompleted) {
-    redirect("/einrichten");
+    redirect(await zielOhneEinrichtung(user.sub, profile));
   }
 
   const today = todayIsoZurich();

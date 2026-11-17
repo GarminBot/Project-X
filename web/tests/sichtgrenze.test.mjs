@@ -337,6 +337,12 @@ test("Waechter: vor dem Abschluss der Einrichtung zeigen Dashboard, Plan, Coach,
   // ohne diese Weiche saehe es hier alles mit frischen Daten.
   for (const seite of ["../app/page.tsx", "../app/plan/page.tsx", "../app/coach/page.tsx", "../app/analytics/page.tsx", "../app/ernaehrung/page.tsx"]) {
     const code = ohneKommentare(readFileSync(new URL(seite, import.meta.url), "utf8"));
-    assert.match(code, /if \(!profile\.coachIntroCompleted\)\s*\{?\s*redirect\("\/einrichten"\)/, `${seite} leitet ohne abgeschlossene Einrichtung nicht um`);
+    // Wohin, entscheidet zielOhneEinrichtung: die Einrichtung, ein Konto fuer
+    // KI-Apps auf /ki (lib/mcp/einstieg.ts). Gezeigt wird hier so oder so nichts.
+    assert.match(
+      code,
+      /if \(!profile\.coachIntroCompleted\)\s*\{?\s*redirect\(await zielOhneEinrichtung\(user\.sub, profile\)\)/,
+      `${seite} leitet ohne abgeschlossene Einrichtung nicht um`,
+    );
   }
 });

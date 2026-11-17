@@ -113,6 +113,11 @@ export const OEFFENTLICH_EXAKT = [
   // (lib/mcp/auftragCookie.ts). Athletendaten liest sie erst nach
   // requireExistingUser().
   "/ki/verbinden",
+  // Der Einstieg von sniixx.com/mcp (lib/mcp/einstieg.ts): wer hier ankommt,
+  // hat meist noch kein Konto. Ohne Sitzung setzt die Route nur das Cookie des
+  // Auftrags und schickt zur Registrierung, mit Sitzung auf /ki. Liest keine
+  // Athletendaten.
+  "/api/mcp/einstieg",
 ];
 
 /** Dieser Pfad und alles darunter. Jeder Eintrag braucht eine Begruendung. */

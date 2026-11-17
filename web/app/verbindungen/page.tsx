@@ -1135,14 +1135,18 @@ export default async function VerbindungenPage({
         )}
       </header>
 
-      {/* Aus dem Chat oder der Einrichtung hierher gesprungen: ein sichtbarer Weg zurueck. */}
+      {/* Aus dem Chat, der Einrichtung oder dem Start fuer KI-Apps hierher gesprungen: ein sichtbarer Weg zurueck. */}
       {rueckweg && (
         <div className="rise rise-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-l-2 border-brand/60 py-0.5 pl-3">
           <p className="text-[13.5px] text-muted">
-            {rueckweg.startsWith("/einrichten") ? "Verbinde, was du brauchst — danach geht es in der Einrichtung weiter." : "Verbinde, was du brauchst — danach geht es im Gespräch weiter."}
+            {rueckweg.startsWith("/einrichten")
+              ? "Verbinde, was du brauchst — danach geht es in der Einrichtung weiter."
+              : rueckweg.startsWith("/ki")
+                ? "Verbinde, was du brauchst — danach geht es bei den KI-Apps weiter."
+                : "Verbinde, was du brauchst — danach geht es im Gespräch weiter."}
           </p>
           <Link href={rueckweg} className={knopfLeise}>
-            {rueckweg.startsWith("/einrichten") ? "Zurück zur Einrichtung" : "Zurück zum Coach"}
+            {rueckweg.startsWith("/einrichten") ? "Zurück zur Einrichtung" : rueckweg.startsWith("/ki") ? "Zurück zu den KI-Apps" : "Zurück zum Coach"}
           </Link>
         </div>
       )}
