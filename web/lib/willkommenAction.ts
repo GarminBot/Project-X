@@ -82,6 +82,10 @@ export async function schliesseRegistrierungAb(
     }
     // Ein Aktionscode setzt die Probezeit auf seine Tage. Wirft nie.
     if (aktion) await wendeAktionscodeAn(user.sub, aktion);
+    // Ueber eine KI-App gekommen (lib/mcp/einstieg.ts)? Dieselbe Markierung wie
+    // bei der Registrierung mit Passwort. Wirft nie.
+    const { merkeKontoFuerKiApps, registrierungUeberKiApp } = await import("./mcp/einstieg");
+    if (await registrierungUeberKiApp()) await merkeKontoFuerKiApps(user.sub);
     // Woher das Konto kam — dieselbe Stelle wie bei der E-Mail-Registrierung
     // (app/api/auth/signup/route.ts). Wirft nie.
     const { herkunftAusCookie, legeHerkunftAn, vergissHerkunftCookie } = await import("./marketing/herkunftRepo");

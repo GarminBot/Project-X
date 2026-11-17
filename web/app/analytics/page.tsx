@@ -36,6 +36,7 @@ import {
   getPrimaryHealthSource,
   getRaces,
 } from "@/lib/repo";
+import { zielOhneEinrichtung } from "@/lib/mcp/einstieg";
 import { sichtbareSchwellen } from "@/lib/thresholds";
 import {
   activityLoad,
@@ -123,7 +124,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   // Einrichtung nie abschliesst, saehe sonst die ganze Analyse mit frischen
   // Daten, ohne Probezeit und ohne Coach (Fynn: „sonst nichts“). Die
   // Einrichtung selbst fragt vorher die Einwilligung.
-  if (!profile.coachIntroCompleted) redirect("/einrichten");
+  if (!profile.coachIntroCompleted) redirect(await zielOhneEinrichtung(user.sub, profile));
   const [primaryActivitySource, primaryHealthSource] = await Promise.all([
     getPrimaryActivitySource(user.sub, profile.sourcePriority),
     getPrimaryHealthSource(user.sub, profile.sourcePriority),

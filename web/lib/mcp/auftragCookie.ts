@@ -19,6 +19,14 @@ export const MCP_AUFTRAG_COOKIE = "sx_mcp_auftrag";
 /** 30 Minuten — Registrierung samt Bestaetigungsmail passt hinein, ein vergessener Tab nicht mehr. */
 export const MCP_AUFTRAG_COOKIE_SEKUNDEN = 30 * 60;
 
+/**
+ * Der Wert ohne Auftrag einer App: der Knopf auf sniixx.com/mcp
+ * (/api/mcp/einstieg). auftragAus liest ihn nicht als Auftrag, also schickt
+ * /api/mcp/weiter auf /ki; die Registrierung merkt sich daran ein Konto fuer
+ * KI-Apps (lib/mcp/einstieg.ts).
+ */
+export const MCP_EINSTIEG_WERT = "einstieg=ki";
+
 /** Laenger wird eine echte Anfrage nicht; ein Cookie darf 4 KB haben. */
 export const MAX_AUFTRAG_ZEICHEN = 3_500;
 

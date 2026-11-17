@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { einwilligungsAdresse } from "@/lib/einwilligung";
 import CoachChat from "@/components/CoachChat";
 import { requireExistingUser } from "@/lib/auth";
+import { zielOhneEinrichtung } from "@/lib/mcp/einstieg";
 import { hatAdminZugang } from "@/lib/rollen";
 import { dispatchProactiveCheck } from "@/lib/proactive";
 import { getAthleteProfile, getCoachMessages, getConnections, getRpeStand } from "@/lib/repo";
@@ -55,7 +56,7 @@ export default async function CoachPage({
   // der Einrichtung: ohne sie arbeitet Sniixx nicht mit Gesundheitsdaten.
   const einwilligung = einwilligungsAdresse(profile, "/coach");
   if (einwilligung) redirect(einwilligung);
-  if (!profile.coachIntroCompleted) redirect("/einrichten");
+  if (!profile.coachIntroCompleted) redirect(await zielOhneEinrichtung(user.sub, profile));
 
   // Begrüssung ist reine Anzeige (nicht gespeichert, kein Modellaufruf) —
   // deshalb darf sie ruhig konkret sein. Ein blosses "Was liegt dir auf dem

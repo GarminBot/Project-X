@@ -5,6 +5,7 @@ import { findUserByEmail } from "@/lib/auth";
 import { abgelaufenMeldung, herkunftAusAktionscode, pruefeCode, wendeAktionscodeAn } from "@/lib/codeEinloesen";
 import { verarbeiteRegistrierung } from "@/lib/empfehlungen";
 import { herkunftAusCookie, legeHerkunftAn, vergissHerkunftCookie } from "@/lib/marketing/herkunftRepo";
+import { merkeKontoFuerKiApps, registrierungUeberKiApp } from "@/lib/mcp/einstieg";
 import { gibEinladungZurueck, merkeEinloeser, type EingeloesterCode } from "@/lib/invites";
 import { bestaetigungsLink, bestaetigungsMail, kontoBestehtMail, mailVersandKonfiguriert, sendeMail } from "@/lib/mail";
 import { SIGNUP_ADRESSE_REGEL, SIGNUP_REGEL, ipAus, pruefeUndZaehle } from "@/lib/rateLimit";
@@ -202,6 +203,12 @@ export async function POST(req: Request) {
     });
     await vergissHerkunftCookie();
 
+    // Kam die Registrierung ueber eine KI-App (lib/mcp/einstieg.ts)? Dann merkt
+    // sich das Konto den kurzen Weg auf /ki, auch wenn der Bestaetigungslink
+    // auf einem anderen Geraet geoeffnet wird, wo das Cookie fehlt. Wirft nie.
+    const fuerKiApps = await registrierungUeberKiApp();
+    if (fuerKiApps) await merkeKontoFuerKiApps(user.id);
+
     // ── MIT MAILVERSAND: BESTAETIGEN, BEVOR ES WEITERGEHT ─────────────────
     //
     // `legeKontoAn` hat das Konto unbestaetigt angelegt und den Token gleich
@@ -239,7 +246,7 @@ export async function POST(req: Request) {
     // Das redirect-Feld ist der Rueckfall, falls jemand diesen Endpunkt direkt
     // aufruft; der Client springt selbst dorthin.
     await meldeAn(email, password);
-    return Response.json({ ok: true, redirect: "/einrichten" });
+    return Response.json({ ok: true, redirect: fuerKiApps ? "/ki" : "/einrichten" });
   } catch (err) {
     // Volle Details landen in den Server-Logs (z.B. Vercel -> Deployment ->
     // Runtime Logs), dem Client geben wir nur eine sichere, generische Meldung.

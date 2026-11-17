@@ -10,18 +10,24 @@
  * Produktion): dann steht ein Satz da, kein Fehler.
  */
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import KopierAdresse from "@/components/KopierAdresse";
 import SubmitButton from "@/components/SubmitButton";
 import { Hinweis } from "@/components/dashboard/Bausteine";
 import { requireExistingUser } from "@/lib/auth";
 import { datumText } from "@/lib/abo";
 import { oeffnePortalAction } from "@/lib/aboActions";
+import { einwilligungsAdresse } from "@/lib/einwilligung";
 import { starteMcpCheckoutAction, trenneMcpVerbindungAction, type McpAboFehler } from "@/lib/mcp/aktionen";
+import { MCP_AUFTRAG_COOKIE } from "@/lib/mcp/auftragCookie";
 import { adressen } from "@/lib/mcp/oauthEndpunkte";
 import { listeVerbindungen, mcpTabellenFehlen, type McpVerbindungAnzeige } from "@/lib/mcp/oauthRepo";
 import { SCHREIBEN } from "@/lib/mcp/oauth";
 import { ladeMcpZugang, MCP_PREISE, MCP_PROBE_TAGE, type McpZugangLage } from "@/lib/mcp/zugang";
+import { PROBEZEIT_TAGE, probezeitTageFuer } from "@/lib/probezeit";
+import { getAthleteProfile, leseProbezeitAnker } from "@/lib/repo";
 import { stripeKonfiguriert, stripeMcpPreise } from "@/lib/stripe";
 import { zurichDayKey } from "@/lib/time";
 
@@ -57,6 +63,22 @@ export default async function KiSeite({ searchParams }: { searchParams: Promise<
   const sp = await searchParams;
   const a = adressen();
 
+  // Fuer ein Konto fuer KI-Apps ist /ki der Anfang (lib/mcp/einstieg.ts). Zuerst
+  // die Einwilligung: ohne sie verbindet Sniixx weder eine Uhr noch eine KI-App.
+  const profile = await getAthleteProfile(user.sub);
+  const einwilligung = einwilligungsAdresse(profile, "/ki");
+  if (einwilligung) redirect(einwilligung);
+  // Wartet eine KI-App auf die Zustimmung, oder kam der Athlet ueber den
+  // Einstieg von sniixx.com/mcp: weiter wie aus Dashboard und Einrichtung.
+  // /api/mcp/weiter loescht das Cookie, ohne Auftrag geht es hierher zurueck.
+  if ((await cookies()).get(MCP_AUFTRAG_COOKIE)?.value) redirect("/api/mcp/weiter");
+  // Ohne abgeschlossene Einrichtung beginnt hier alles: Uhr verbinden, dann die
+  // KI-App. Der Coach ist ein Angebot, kein Schritt. Die Zahl seiner Probetage
+  // kommt aus dem Konto (14 oder 30 mit Bestandsschutz, dazu ein Bonus).
+  const ersterStart = !profile.setupCompletedAt;
+  const anker = ersterStart ? await leseProbezeitAnker(user.sub) : null;
+  const coachTage = anker ? probezeitTageFuer(anker) : PROBEZEIT_TAGE;
+
   let verbindungen: McpVerbindungAnzeige[] = [];
   let eingerichtet = true;
   try {
@@ -83,6 +105,40 @@ export default async function KiSeite({ searchParams }: { searchParams: Promise<
           deiner Erholung — und lässt eine Einheit verschieben, einen Wettkampf eintragen oder ein Training auf die Uhr legen.
         </p>
       </header>
+
+      {ersterStart && (
+        <section className="rise rise-2 space-y-4 rounded-2xl border border-hairline bg-surface p-5">
+          <h2 className="abschnitt-titel">So geht es los</h2>
+          <ol className="list-decimal space-y-3 pl-5 text-[14.5px] leading-relaxed text-ink">
+            <li>
+              <span className="font-semibold">Uhr oder Trainings-App verbinden.</span>{" "}
+              <span className="text-muted">
+                Zum Beispiel Garmin, Apple Health oder Polar. Ohne sie kennt Sniixx keine Trainings, und deine KI-App fände nichts.
+              </span>
+              <span className="mt-2 block">
+                <Link href="/verbindungen?zurueck=%2Fki" className="knopf-klein">
+                  Uhr verbinden
+                </Link>
+              </span>
+            </li>
+            <li>
+              <span className="font-semibold">Sniixx in der KI-App verbinden,</span>{" "}
+              <span className="text-muted">
+                mit der Adresse unten. Hast du in Claude oder ChatGPT schon auf «Connect» getippt und dein Konto auf einem anderen
+                Gerät bestätigt, tipp dort noch einmal darauf.
+              </span>
+            </li>
+          </ol>
+          <p className="text-[14px] leading-relaxed text-muted">
+            Mehr braucht es nicht. Den Sniixx-Coach mit Plan, Chat und Morgennachricht kannst du jederzeit {coachTage} Tage gratis
+            testen:{" "}
+            <Link href="/einrichten" className={LINK}>
+              Coach einrichten
+            </Link>
+            .
+          </p>
+        </section>
+      )}
 
       {!eingerichtet && <Hinweis art="warnung">Sniixx für KI-Apps wird gerade eingerichtet. Verbinden geht in Kürze.</Hinweis>}
       {sp.getrennt && <Hinweis art="info">Die App ist getrennt. Sie kommt nur mit einer neuen Zustimmung wieder an deine Daten.</Hinweis>}

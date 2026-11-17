@@ -73,8 +73,10 @@ export async function GET(req: Request) {
     return zurueck("/login?fehler=bestaetigung");
   }
 
-  // verifyOtp hat die Sitzungs-Cookies gesetzt. Von hier geht es direkt in die
-  // Einrichtung — derselbe Weg, den die Registrierung frueher nach dem
-  // automatischen Anmelden genommen hat.
-  return zurueck("/einrichten");
+  // verifyOtp hat die Sitzungs-Cookies gesetzt. Weiter geht es ueber das
+  // Dashboard: es fragt die Einwilligung und schickt dann in die Einrichtung,
+  // ein Konto fuer KI-Apps aber auf /ki (lib/mcp/einstieg.ts). Der Link wird
+  // oft auf einem anderen Geraet geoeffnet als die Registrierung; dort fehlt
+  // das Cookie des Auftrags, die Markierung in der Datenbank nicht.
+  return zurueck("/");
 }
