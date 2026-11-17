@@ -42,6 +42,7 @@ import type { SkelettWochenregel } from "@/db/schema";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { vo2maxReizMitDosis } from "./masters";
 import { ERSATZ_PRAEFIXE, ersatzArt, istErsatzTitel } from "./ersatzTitel";
+import { LANGER_LAUF_RUHT, type LangerLaufSoll } from "./langerLauf";
 import { istMxEinheit } from "./mx";
 import { MINDESTDOSIS_MIN, planDosis } from "./reiz";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
@@ -116,7 +117,13 @@ export type WochenSoll = {
    * Qualitaetszahl: ihr Fehlen ist eine Warnung mit Zweitversuch. Krankheit, Taper,
    * Wettkampf, Lager und Rennserie lassen sie ruhen (SPORT_RUHT).
    */
-  sportarten?: { sport: string; familie: SportFamilie; name: string; min: number; grund?: string }[];
+  sportarten?: { sport: string; familie: SportFamilie; name: string; min: number; grund?: string; weich?: true }[];
+  /**
+   * Der lange Lauf je Woche (lib/langerLauf.ts, Entscheid vom 17.11.2026): fuer Laufsport und
+   * Triathlon einer ab `abMin` Minuten. Fehlt = nicht verlangt (andere Sportart, Fundamentphase,
+   * zu wenige Laeufe, um "lang" zu rechnen). Weich wie eine fehlende Qualitaet.
+   */
+  langerLauf?: LangerLaufSoll | null;
 };
 
 /** Das Soll einer Woche — der Aufrufer rechnet es je Montag (Blockwoche, Deload und Testwoche wechseln). */
@@ -187,7 +194,21 @@ export type WochenBilanz = {
     tage: string[];
     ausgenommen: string | null;
     minBeurteilbar: boolean;
+    /** "wenn es drin liegt": eine Luecke zaehlt nur, wenn Platz gewesen waere. */
+    weich?: boolean;
+    /** Bei weich: der erste Tag, an dem sie Platz gehabt haette — null, wenn keiner. */
+    platz?: string | null;
   }[];
+  /** Der lange Lauf dieser Woche — nur, wenn er verlangt ist (WochenSoll.langerLauf). */
+  langerLauf?: {
+    abMin: number;
+    laengsteMin: number;
+    /** Tage mit einem Lauf ab `abMin`, geplant und nicht ausgefallen, oder vor heute aufgezeichnet. */
+    ist: number;
+    tage: string[];
+    ausgenommen: string | null;
+    beurteilbar: boolean;
+  };
   /** Tage ab heute, an die eine Krafteinheit ohne Konflikt passt (leer, wenn nichts fehlt). */
   freieTage: string[];
   /** Dieselben Plaetze mit der Art, wie die Kraft dort hineinkommt — fuer das Netz. */
@@ -334,7 +355,7 @@ export function wendeRegelnAn(soll: WochenSoll, regeln: readonly WochenRegel[] |
   const sportarten = [...sportJe.values()].flatMap((r) => {
     const familie = sportFamilie(r.sport);
     if (!familie || familie === "sonst" || familie === "kraft") return [];
-    return [{ sport: r.sport!, familie, name: wochenregelSportName(r.sport), min: Math.min(Math.round(r.min!), WOCHENREGEL_MAX), ...(r.grund ? { grund: r.grund } : {}) }];
+    return [{ sport: r.sport!, familie, name: wochenregelSportName(r.sport), min: Math.min(Math.round(r.min!), WOCHENREGEL_MAX), ...(r.grund ? { grund: r.grund } : {}), ...(r.weich ? { weich: true as const } : {}) }];
   });
   return { kraft, qualitaet, ausnahmen, ...(vo2max ? { vo2max } : {}), ...(sportarten.length > 0 ? { sportarten } : {}) };
 }
@@ -374,7 +395,11 @@ export function wochenBilanzen(a: {
   /** Wo in dieser Woche noch ein Reiz mit Abstand Platz hat (lib/harteTage.ts) — fuer `qualitaet.platz`. */
   reizPlaetze?: (montag: string, sonntag: string) => string[];
   /** Aufgezeichnete Einheiten mit ihrer Sportart (lib/sportreihe.ts disziplinDerEinheit) — fuer die vereinbarten Sportarten vor heute. */
-  sportErledigt?: readonly { date: string; familie: SportFamilie | null }[] | null;
+  sportErledigt?: readonly { date: string; familie: SportFamilie | null; durationMin?: number | null }[] | null;
+  /** Die Umfang-Grenze einer Woche (lib/wochenumfang.ts grenzeFuer) — fuer den Platz einer weichen Sportart. */
+  umfangGrenze?: (montag: string) => number | null;
+  /** Die Minuten der vergangenen Tage (Aufzeichnung samt festem Termin) — dieselbe Zahl wie der Wochenumfang. */
+  vergangenProTag?: ReadonlyMap<string, number>;
 }): WochenBilanz[] {
   const istQ = a.istQualitaet ?? ((z: WochenZeile) => QUALITAET_SESSION_TYPEN.has(z.sessionTyp ?? ""));
   const montage = [...new Set(a.zeilen.map((z) => wochenMontag(z.date)))].sort();
@@ -481,8 +506,29 @@ export function wochenBilanzen(a: {
           tage: [...tageSet].sort(),
           ausgenommen: ruht?.grund ?? null,
           minBeurteilbar: bilanz.vollstaendig && vergangenesBekannt,
+          ...(s.weich ? { weich: true, platz: sportPlatz({ zeilen, montag, sonntag, heute: a.heute, familie: s.familie, gesperrteTage: a.gesperrteTage, gesperrteWochentage: a.gesperrteWochentage, sportErledigt: a.sportErledigt, umfangGrenze: a.umfangGrenze, vergangenProTag: a.vergangenProTag }) } : {}),
         };
       });
+    }
+    // Der lange Lauf: ein Lauf ab der Schwelle, geplant und nicht ausgefallen, vor heute auch
+    // aufgezeichnet — dieselbe Regel wie bei den vereinbarten Sportarten.
+    if (soll.langerLauf) {
+      const ll = soll.langerLauf;
+      const ruht = soll.ausnahmen.find((x) => LANGER_LAUF_RUHT.has(x.art) && x.von <= sonntag && x.bis >= montag) ?? null;
+      const tageSet = new Set(
+        zeilen.filter((z) => !istAusgefallen(z) && !istRuheZeile(z) && familieDerPlanzeile(z.title) === "lauf" && (z.durationMin ?? 0) >= ll.abMin).map((z) => z.date),
+      );
+      for (const e of a.sportErledigt ?? []) {
+        if (e.date >= montag && e.date <= sonntag && e.date < a.heute && e.familie === "lauf" && (e.durationMin ?? 0) >= ll.abMin) tageSet.add(e.date);
+      }
+      bilanz.langerLauf = {
+        abMin: ll.abMin,
+        laengsteMin: ll.laengsteMin,
+        ist: tageSet.size,
+        tage: [...tageSet].sort(),
+        ausgenommen: ruht?.grund ?? null,
+        beurteilbar: bilanz.vollstaendig && vergangenesBekannt,
+      };
     }
     out.push(bilanz);
   }
@@ -821,10 +867,84 @@ export function vo2maxBefund(b: WochenBilanz): { woche: string; text: string; at
  * zusaetzlich oder an Stelle einer lockeren steht, sagt der Code nicht — das sagen
  * die Anweisungen des Athleten.
  */
+/**
+ * Haette eine weiche Sportart ("wenn es drin liegt") in dieser Woche Platz gehabt? Der erste
+ * freie Tag ab heute — keine Einheit ausser einem nicht vereinbarten Ruhetag, kein fester
+ * Termin und kein Wettkampf, kein Ruhe- oder Fixtag des Skeletts — an dem eine Einheit dieser
+ * Sportart (ihr Median aus seinen Einheiten, sonst der Median aller) unter die Umfang-Grenze der
+ * Woche passt. Ohne Grenze zaehlt nur der freie Tag; ohne freien Tag: kein Platz, kein Befund.
+ */
+export function sportPlatz(a: {
+  zeilen: readonly WochenZeile[];
+  montag: string;
+  sonntag: string;
+  heute: string;
+  familie: SportFamilie;
+  gesperrteTage?: ReadonlySet<string>;
+  gesperrteWochentage?: ReadonlySet<string>;
+  sportErledigt?: readonly { date: string; familie: SportFamilie | null; durationMin?: number | null }[] | null;
+  umfangGrenze?: (montag: string) => number | null;
+  vergangenProTag?: ReadonlyMap<string, number>;
+}): string | null {
+  const median = (w: number[]) => {
+    const s = w.filter((x) => x > 0).sort((x, y) => x - y);
+    return s.length === 0 ? null : s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+  };
+  const seit = shiftIsoDate(a.heute, -56);
+  const erledigt = (a.sportErledigt ?? []).filter((e) => e.date >= seit && e.date < a.heute);
+  const dauer =
+    median(erledigt.filter((e) => e.familie === a.familie).map((e) => e.durationMin ?? 0)) ?? median(erledigt.map((e) => e.durationMin ?? 0));
+  const grenze = a.umfangGrenze?.(a.montag) ?? null;
+  if (grenze != null && dauer != null) {
+    let woche = 0;
+    for (const d of wochenTage(a.montag)) {
+      const geplant = a.zeilen.filter((z) => z.date === d && !istAusgefallen(z)).reduce((s, z) => s + (z.durationMin ?? 0), 0);
+      woche += d < a.heute ? (a.vergangenProTag?.get(d) ?? geplant) : geplant;
+    }
+    if (woche + dauer > grenze) return null;
+  }
+  for (const d of wochenTage(a.montag)) {
+    if (d < a.heute || d > a.sonntag) continue;
+    if (a.gesperrteTage?.has(d) || a.gesperrteWochentage?.has(weekdayShortZurich(d))) continue;
+    const amTag = a.zeilen.filter((z) => z.date === d && !istAusgefallen(z));
+    if (amTag.some((z) => !istRuheZeile(z) || z.pinned)) continue;
+    return d;
+  }
+  return null;
+}
+
+/** Fehlt in einer ausgeplanten Woche der lange Lauf? Weich: Warnung auf /plan und Zweitversuch, kein Netz. */
+export function langerLaufBefund(b: WochenBilanz): { woche: string; text: string; athletenText: string } | null {
+  const l = b.langerLauf;
+  if (!l || l.ausgenommen || !l.beurteilbar || l.ist > 0) return null;
+  return {
+    woche: b.montag,
+    text:
+      `Woche ab ${kurzDatum(b.montag)}: kein langer Lauf geplant — in jeder normalen Woche steht einer, ab ${l.abMin} Min (das 1.15-Fache des Medians seiner Laeufe der letzten acht Wochen). ` +
+      `Er waechst von seinem laengsten der acht Wochen (${l.laengsteMin} Min) aus hoechstens um 10 % und haelt die Laengengrenze ein; locker, nie an einem harten Tag.`,
+    athletenText:
+      `In der Woche ab ${kurzDatum(b.montag)} steht kein langer Lauf im Plan (ab ${l.abMin} Minuten, gemessen an deinen Läufen der letzten acht Wochen). ` +
+      `Sag es dem Coach im Chat: er plant ihn ein oder erklärt, warum diese Woche ohne ihn ist.`,
+  };
+}
+
 export function sportBefunde(b: WochenBilanz): { woche: string; sport: string; text: string; athletenText: string }[] {
   return (b.sportarten ?? [])
-    .filter((s) => !s.ausgenommen && s.minBeurteilbar && s.ist < s.min)
+    // "wenn es drin liegt": ohne Platz in der Woche ist die Luecke kein Befund.
+    .filter((s) => !s.ausgenommen && s.minBeurteilbar && s.ist < s.min && (!s.weich || !!s.platz))
     .map((s) => {
+      if (s.weich && s.platz) {
+        return {
+          woche: b.montag,
+          sport: s.sport,
+          text:
+            `Woche ab ${kurzDatum(b.montag)}: keine ${s.name}-Einheit geplant, obwohl Platz waere (z.B. am ${kurzDatum(s.platz)}) — VEREINBART ist ${s.min} je Woche, wenn es drin liegt (Wochenzahl im Skelett, Sportart ${s.sport}). ` +
+            `Plane sie locker an einem freien Tag ein, oder sag ihm, warum diese Woche ohne sie bleibt.`,
+          athletenText:
+            `In der Woche ab ${kurzDatum(b.montag)} steht keine ${s.name}-Einheit im Plan, obwohl am ${kurzDatum(s.platz)} Platz wäre. Abgemacht ist ${s.min} pro Woche, wenn es drin liegt. ` +
+            `Sag es dem Coach im Chat: er plant sie ein oder erklärt, warum diese Woche ohne sie ist.`,
+        };
+      }
       const ist = s.ist === 0 ? `keine ${s.name}-Einheit` : `${s.ist} ${s.name}-Einheit${s.ist === 1 ? "" : "en"}`;
       return {
         woche: b.montag,
@@ -866,6 +986,10 @@ export function bilanzZeile(b: WochenBilanz): string {
   }
   for (const s of b.sportarten ?? []) {
     teile.push(s.ausgenommen ? `${s.name} ${s.ist} (nicht verlangt: ${s.ausgenommen})` : `${s.name} ${s.ist} von ${s.min} (vereinbart)`);
+  }
+  if (b.langerLauf) {
+    const l = b.langerLauf;
+    teile.push(l.ausgenommen ? `Langer Lauf ${l.ist} (nicht verlangt: ${l.ausgenommen})` : `Langer Lauf ${l.ist} von 1 (ab ${l.abMin} Min)`);
   }
   if (!b.vollstaendig) teile.push(`${b.offeneTage.length} Tag${b.offeneTage.length === 1 ? "" : "e"} noch ungeplant`);
   return teile.length === 0 ? "" : `- ${kurzDatum(b.montag)} bis ${kurzDatum(b.sonntag)}: ${teile.join(" · ")}`;
@@ -936,7 +1060,17 @@ export function wochenvertragAuftrag(a: {
       teile.push(
         ruht
           ? `${sp.name} nicht verlangt (${ruht.grund})`
-          : `${sp.name} mindestens ${sp.min} (vereinbart${sp.grund ? `: ${sp.grund}` : ""}; locker — ob zusaetzlich oder an Stelle einer lockeren Einheit, sagen seine Anweisungen; nie an Stelle des Ankers oder einer harten Einheit)`,
+          : sp.weich
+            ? `${sp.name} mindestens ${sp.min}, WENN ES DRIN LIEGT (vereinbart${sp.grund ? `: ${sp.grund}` : ""}; locker an einem freien Tag, wenn Wochenumfang, Abstand harter Tage und feste Termine es zulassen; passt sie nicht, faellt sie ohne Befund weg; nie an Stelle des Ankers oder einer harten Einheit)`
+            : `${sp.name} mindestens ${sp.min} (vereinbart${sp.grund ? `: ${sp.grund}` : ""}; locker — ob zusaetzlich oder an Stelle einer lockeren Einheit, sagen seine Anweisungen; nie an Stelle des Ankers oder einer harten Einheit)`,
+      );
+    }
+    if (s.langerLauf) {
+      const ruht = s.ausnahmen.find((x) => LANGER_LAUF_RUHT.has(x.art) && x.von <= sonntag && x.bis >= montag);
+      teile.push(
+        ruht
+          ? `Langer Lauf nicht verlangt (${ruht.grund})`
+          : `Langer Lauf: einer ab ${s.langerLauf.abMin} Min (sein laengster der letzten acht Wochen: ${s.langerLauf.laengsteMin} Min; von dort hoechstens +10 %, Laengengrenze beachten; locker, nie an einem harten Tag)`,
       );
     }
     if (a.bisher && a.bisher.montag === montag) {

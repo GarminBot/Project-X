@@ -1158,6 +1158,12 @@ export type SkelettWochenregel = {
   typ: "kraft" | "qualitaet" | "vo2max" | "sport" | "block";
   /** Nur bei typ "sport": welche Sportart (SPORTS-Kennung, z.B. "radsport"). */
   sport?: string;
+  /**
+   * Nur bei typ "sport": "wenn es drin liegt" (Entscheid vom 17.11.2026). Eingeplant, wenn
+   * Wochenumfang, Abstand harter Tage und feste Termine es zulassen; fehlt sie ohne Platz,
+   * ist das kein Befund — nur wenn Platz gewesen waere (lib/wochenvertrag.ts sportPlatz).
+   */
+  weich?: true;
   min?: number;
   max?: number;
   /**

@@ -213,6 +213,8 @@ function wochenregelnAus(roh: unknown): SkelettWochenregel[] {
       const familie = sportFamilie(sport);
       if (!sport || !familie || familie === "sonst" || familie === "kraft") continue;
       regel.sport = sport;
+      // "wenn es drin liegt" (Entscheid vom 17.11.2026): nur bei einer Sportart.
+      if (w.weich === true) regel.weich = true;
     }
     let gueltig = true;
     for (const k of ["min", "max"] as const) {
@@ -258,7 +260,7 @@ export function wochenregelText(r: SkelettWochenregel): string {
   if (r.typ === "kraft") {
     zahl = r.min === 0 ? "keine Krafteinheit verlangt" : `mindestens ${mehr(r.min ?? 1, "Krafteinheit", "Krafteinheiten")}`;
   } else if (r.typ === "sport") {
-    zahl = `${wochenregelSportName(r.sport)}: mindestens ${mehr(r.min ?? 1, "Einheit", "Einheiten")}`;
+    zahl = `${wochenregelSportName(r.sport)}: mindestens ${mehr(r.min ?? 1, "Einheit", "Einheiten")}${r.weich ? " (wenn es drin liegt)" : ""}`;
   } else if (r.typ === "vo2max") {
     const min = r.min ?? 1;
     const max = r.max ?? min;
@@ -290,7 +292,7 @@ export function wochenregelText(r: SkelettWochenregel): string {
 export function wochenregelLabel(r: SkelettWochenregel): string {
   // Die Zeile auf /plan nennt das Ende schon ("Bis …"); hier steht, was in der Zeit gilt.
   if (r.typ === "block") return "Blockphase: eine Woche mit dichten harten Einheiten, dann drei Wochen Grundlage";
-  return wochenregelText({ typ: r.typ, min: r.min, max: r.max, ...(r.sport ? { sport: r.sport } : {}) })
+  return wochenregelText({ typ: r.typ, min: r.min, max: r.max, ...(r.sport ? { sport: r.sport } : {}), ...(r.weich ? { weich: true as const } : {}) })
     .replace(" (Schwelle/HIT)", "")
     .replace("hoechstens", "höchstens")
     .replace(/ je Woche, dauerhaft$/, "");

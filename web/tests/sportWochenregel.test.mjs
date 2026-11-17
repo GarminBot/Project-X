@@ -106,3 +106,53 @@ test("der Zweitversuch des Neuaufbaus zaehlt die fehlende Sportart als Verstoss"
   const mit = wochenLueckenImVorschlag(vorschlag(woche({ "2026-11-25": "Rad Z2 60 Min" })), [], null, "amateur", norm, kontext);
   assert.deepEqual(mit.filter((x) => /radsport/.test(x)), []);
 });
+
+// ── «Wenn es drin liegt» (Entscheid vom 17.11.2026) ───────────────────────────
+// Eine weiche Abmachung: eingeplant, wenn Wochenumfang, Abstand harter Tage und feste Termine
+// es zulassen; passt sie nicht, faellt sie ohne Befund weg. Fehlt sie, obwohl Platz gewesen
+// waere, ist das eine Warnung mit Zweitversuch. So hat Fynn es gesagt: "ich moechte es einmal
+// pro Woche, wenn es drin liegt".
+const WEICH = { typ: "sport", sport: "radsport", min: 1, weich: true };
+const { sportPlatz } = await import("../lib/wochenvertrag.ts");
+
+test("weich wird gespeichert, nur bei einer Sportart, und steht im Wortlaut", () => {
+  const s = normalisiereSkelett({ eintraege: [], wochenregeln: [WEICH, { typ: "qualitaet", min: 2, weich: true }] });
+  assert.equal(s.wochenregeln.find((r) => r.typ === "sport").weich, true);
+  assert.equal(s.wochenregeln.find((r) => r.typ === "qualitaet").weich, undefined, "nur bei typ sport");
+  assert.equal(wochenregelLabel(WEICH), "Rad: mindestens 1 Einheit (wenn es drin liegt)");
+  assert.deepEqual(wochenregelnAusEingabe([WEICH], HEUTE).regeln, [{ typ: "sport", sport: "radsport", weich: true, min: 1 }]);
+  const auftrag = wochenvertragAuftrag({ soll: (m, so) => wendeRegelnAn(LEER, [WEICH], m, so), heute: "2026-11-23", tage: 7 });
+  assert.match(auftrag, /Rad mindestens 1, WENN ES DRIN LIEGT/);
+});
+
+test("ohne Platz kein Befund — mit Platz (ein freier Tag, Umfang reicht) eine Warnung", () => {
+  const soll = (m, so) => wendeRegelnAn(LEER, [WEICH], m, so);
+  // Jeder Tag belegt: kein Platz, kein Befund.
+  const voll = wochenBilanzen({ zeilen: woche(), heute: HEUTE, soll }).find((b) => b.montag === "2026-11-23");
+  assert.equal(voll.sportarten[0].platz, null);
+  assert.deepEqual(sportBefunde(voll), []);
+  // Ein nicht vereinbarter Ruhetag am Mittwoch: dort waere Platz.
+  const mitRuhe = woche().map((z) => (z.date === "2026-11-25" ? { ...z, title: "Ruhetag", sessionTyp: "ruhe", durationMin: 0 } : z));
+  const frei = wochenBilanzen({ zeilen: mitRuhe, heute: HEUTE, soll }).find((b) => b.montag === "2026-11-23");
+  assert.equal(frei.sportarten[0].platz, "2026-11-25");
+  const [befund] = sportBefunde(frei);
+  assert.match(befund.athletenText, /^In der Woche ab Mo 23\.11\. steht keine Rad-Einheit im Plan, obwohl am Mi 25\.11\. Platz wäre\. Abgemacht ist 1 pro Woche, wenn es drin liegt\./);
+  // Ein vereinbarter Ruhetag (gepinnt oder im Skelett) ist kein Platz.
+  const gepinnt = mitRuhe.map((z) => (z.date === "2026-11-25" ? { ...z, pinned: true } : z));
+  assert.equal(wochenBilanzen({ zeilen: gepinnt, heute: HEUTE, soll }).find((b) => b.montag === "2026-11-23").sportarten[0].platz, null);
+  assert.equal(
+    wochenBilanzen({ zeilen: mitRuhe, heute: HEUTE, soll, gesperrteWochentage: new Set(["Mi"]) }).find((b) => b.montag === "2026-11-23").sportarten[0].platz,
+    null,
+    "Ruhetag im Skelett",
+  );
+  // Der Umfang reicht nicht: 6 x 45 Min geplant, Grenze 300, eine Radfahrt dauert bei ihm 60.
+  const erledigt = [{ date: "2026-11-10", familie: "rad", durationMin: 60 }, { date: "2026-11-03", familie: "rad", durationMin: 60 }];
+  const knapp = wochenBilanzen({ zeilen: mitRuhe, heute: HEUTE, soll, sportErledigt: erledigt, umfangGrenze: () => 300 }).find((b) => b.montag === "2026-11-23");
+  assert.equal(knapp.sportarten[0].platz, null, "270 + 60 liegt ueber 300");
+  const genug = wochenBilanzen({ zeilen: mitRuhe, heute: HEUTE, soll, sportErledigt: erledigt, umfangGrenze: () => 330 }).find((b) => b.montag === "2026-11-23");
+  assert.equal(genug.sportarten[0].platz, "2026-11-25");
+  // Die feste Abmachung (ohne weich) bleibt ein Befund, auch ohne Platz.
+  const fest = wochenBilanzen({ zeilen: woche(), heute: HEUTE, soll: (m, so) => wendeRegelnAn(LEER, [RAD], m, so) }).find((b) => b.montag === "2026-11-23");
+  assert.equal(sportBefunde(fest).length, 1);
+  assert.equal(typeof sportPlatz, "function");
+});

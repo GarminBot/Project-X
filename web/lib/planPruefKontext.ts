@@ -20,6 +20,7 @@
 //   Ausnahmen           Zyklus (lib/zyklus.ts), Taper (lib/framework.ts), Lager
 
 import type { Race, Level, Sport } from "./framework";
+import { langerLaufSoll } from "./langerLauf";
 import { computeTaper, hatMaximalkraftSlot, istTaper, taperAnkerRennen, daysBetween } from "./framework";
 import { istSprintPivotSport, type KraftLage } from "./kraftphase";
 import { alterAus, kraftLageAus } from "./kraftKontext";
@@ -398,6 +399,9 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   });
   const kraft = kraftSollFuer(sport, lage.phase);
 
+  // Der lange Lauf je Woche (Entscheid vom 17.11.2026): fuer Laufsport und Triathlon, nicht in der
+  // Fundamentphase (dort gelten ihre Regeln). Die Schwelle kommt aus den aufgezeichneten Laeufen.
+  const langerLauf = fundament.laeuft ? null : langerLaufSoll(sport, zusammengefuehrt(a.aktivitaeten, profile.sourcePriority), heute);
   const soll: SollFuerWoche = (montag, sonntag): WochenSoll => {
     // Vor dem Beitritt gibt es nichts zu verlangen.
     const vorBeitritt = profile.memberSince != null && sonntag < profile.memberSince.toISOString().slice(0, 10);
@@ -421,7 +425,8 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
             : null,
       ausnahmen: ausnahmen.filter((x) => x.von <= sonntag && x.bis >= montag),
     };
-    const mitRegeln = wendeRegelnAn(basis, skelett?.wochenregeln, montag, sonntag);
+    // Der lange Lauf (lib/langerLauf.ts) haengt nicht an einer Wochenregel — er steht neben ihnen.
+    const mitRegeln = { ...wendeRegelnAn(basis, skelett?.wochenregeln, montag, sonntag), ...(langerLauf ? { langerLauf } : {}) };
     // Der VO2max-Entwicklungsblock gilt, wo der VO2max-Erhalt gilt (vo2maxPflicht unten): fuer
     // Masters mit VO2max-Pflicht und seit dem 16.11.2026 fuer alle mit Ausdauerkern — nicht fuer
     // Einsteiger und nicht waehrend der Fundamentphase (dort zaehlt `level` als Einsteiger, und der
@@ -455,7 +460,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   // Die Sportart jeder aufgezeichneten Einheit — fuer vereinbarte Sportarten vor heute (Wochenregel "sport").
   const sportErledigt = a.aktivitaeten
     .filter((e) => e.durationMin >= KRAFT_MIN_DAUER)
-    .map((e) => ({ date: e.date, familie: disziplinDerEinheit({ type: e.type, title: e.title }) }));
+    .map((e) => ({ date: e.date, familie: disziplinDerEinheit({ type: e.type, title: e.title }), durationMin: e.durationMin }));
 
   const aktuelleWoche = { von: wochenMontag(heute), bis: shiftIsoDate(wochenMontag(heute), 6) };
   const reihenfolge: WochenAusnahme["art"][] = ["krank", "beschwerde", "lager", "rennserie", "taper", "wettkampf", "deload", "wiedereinstieg", "regel"];

@@ -770,6 +770,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   const krank = await krankheitsWarnung(userId, operations);
   const wochen = planGeaendert ? await wochenvertragVerletzt(userId, operations) : "";
   const sportarten = planGeaendert ? await sportartenVerletzt(userId, operations) : "";
+  const langerLauf = planGeaendert ? await langerLaufVerletzt(userId, operations) : "";
   const fahrtage = planGeaendert ? await rennserieVerletzt(userId, operations) : "";
   const abstand = planGeaendert ? await abstandVerletzt(userId, operations) : "";
   const kraftAbstand = planGeaendert ? await kraftAbstandVerletzt(userId, operations) : "";
@@ -786,6 +787,9 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       : "") +
     (sportarten
       ? `\n\nACHTUNG, nach dieser Aenderung fehlt einer Woche eine VEREINBARTE Sportart:\n${sportarten}\nPlane sie in DIESER Antwort ein (set), oder sag ihm ausdruecklich, warum die Woche ohne sie bleibt. Will er die Abmachung aendern, geht das ueber update_athlete_settings (wochenregeln, typ sport).`
+      : "") +
+    (langerLauf
+      ? `\n\nHINWEIS, nach dieser Aenderung fehlt einer Woche der lange Lauf:\n${langerLauf}\nPlane ihn in DIESER Antwort ein (set), oder sag ihm, warum die Woche ohne ihn bleibt.`
       : "") +
     (fahrtage
       ? `\n\nACHTUNG, gegen die MX-Regeln fuer Fahrtage (R-85):\n${fahrtage}\nKorrigier das in DIESER Antwort, oder sag ihm ausdruecklich, warum es so bleibt.`
@@ -917,6 +921,19 @@ async function kraftAbstandVerletzt(userId: string, operations: Operation[]): Pr
  * geaendert hat, ist der einzige, der es in DIESER Antwort noch richten kann.
  * Verboten wird nichts. Dynamisch geladen: das Netz laedt dieses Werkzeug selbst.
  */
+/** Fehlt einer beruehrten Woche der lange Lauf (lib/langerLauf.ts)? Leer sonst. Verboten wird nichts. */
+async function langerLaufVerletzt(userId: string, operations: Operation[]): Promise<string> {
+  const daten = [...new Set(operations.flatMap((o) => [o.date, o.toDate]).filter((d): d is string => !!d && isValidIsoDate(d)))].sort();
+  if (daten.length === 0) return "";
+  try {
+    const { langerLaufLueckenInWochen } = await import("./wochenvertragNetz");
+    return (await langerLaufLueckenInWochen(userId, todayIsoZurich(), daten)).map((t) => `- ${t}`).join("\n");
+  } catch (err) {
+    console.error(`edit_planned_workouts: Pruefung des langen Laufs fuer ${userId} fehlgeschlagen:`, err);
+    return "";
+  }
+}
+
 /** Fehlt einer beruehrten Woche eine vereinbarte Sportart (Wochenregel "sport")? Leer sonst. */
 async function sportartenVerletzt(userId: string, operations: Operation[]): Promise<string> {
   const daten = [...new Set(operations.flatMap((o) => [o.date, o.toDate]).filter((d): d is string => !!d && isValidIsoDate(d)))].sort();

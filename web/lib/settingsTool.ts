@@ -82,7 +82,7 @@ export function wochenregelnAusEingabe(
     const d = new Date(`${b}T00:00:00Z`);
     return /^\d{4}-\d{2}-\d{2}$/.test(b) && !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === b;
   };
-  for (const r of listeAusEingabe<{ typ?: unknown; sport?: unknown; min?: unknown; max?: unknown; ab?: unknown; bis?: unknown; grund?: unknown }>(roh)) {
+  for (const r of listeAusEingabe<{ typ?: unknown; sport?: unknown; weich?: unknown; min?: unknown; max?: unknown; ab?: unknown; bis?: unknown; grund?: unknown }>(roh)) {
     // ── Der VO2max-Entwicklungsblock ─────────────────────────────────────
     // 3-6 Wochen, in denen die harten Tage VO2max-Formate sind. Fuer alle mit VO2max-Pflicht
     // (Masters und seit dem 16.11.2026 alle mit Ausdauerkern), immer mit Ende und Grund — eine
@@ -232,6 +232,8 @@ export function wochenregelnAusEingabe(
     regeln.push({
       typ: r.typ,
       ...(r.typ === "sport" ? { sport } : {}),
+      // "wenn es drin liegt" (Entscheid vom 17.11.2026): nur bei einer Sportart.
+      ...(r.typ === "sport" && r.weich === true ? { weich: true as const } : {}),
       ...(min != null ? { min } : {}),
       ...(max != null ? { max } : {}),
       ...(ab ? { ab } : {}),
@@ -507,13 +509,18 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
           "typ 'block' ist die BLOCKPHASE fuer Rad und MTB (nur mit Rad oder MTB als Hauptsportart, kein Einsteiger, keine Fundamentphase): 4 bis 12 Wochen im Blockmodell statt jede Woche Qualitaetsreize nach Wochenstunden — die erste Woche ist die Blockwoche mit dichten harten Tagen, danach drei Grundlagenwochen mit je einer harten Einheit, und so weiter. " +
           "Schlag sie nur in der spezifischen Vorbereitung oder vor dem Saisonhoehepunkt vor, und setz sie nur, wenn der Athlet zugestimmt hat. Pflicht: bis und grund; ab ist der Montag des Beginns (ohne Angabe der naechste Montag). Beispiel: {typ:'block', ab:'<Montag>', bis:'<Sonntag in 8 Wochen>', grund:'Vorbereitung Rundfahrt'}. Die Rueckmeldung nennt die Blockwochen. " +
           "NUR DIESES FELD HAELT EINE WOCHENZAHL: Planung, Planpruefung und Planpflege zaehlen genau sie. Ein Gedaechtnis-Eintrag allein ist eine Bitte — die Pruefung meldet die Woche dann weiter gegen den Standardwert. " +
-          "typ 'sport' ist eine Abmachung ueber eine WEITERE SPORTART je Woche (nur min, mit sport): 'Rad einmal pro Woche, wenn es drin liegt' -> {typ:'sport', sport:'radsport', min:1, grund:'wenn es drin liegt'}. Sagst du ihm eine Zahl pro Woche fuer eine Sportart zu, setz sie HIER — als Satz in den Anweisungen haelt sie nicht. " +
+          "typ 'sport' ist eine Abmachung ueber eine WEITERE SPORTART je Woche (nur min, mit sport): 'Rad einmal pro Woche, wenn es drin liegt' -> {typ:'sport', sport:'radsport', min:1, weich:true}; 'jede Woche Rad' (fest) -> ohne weich. Sagst du ihm eine Zahl pro Woche fuer eine Sportart zu, setz sie HIER — als Satz in den Anweisungen haelt sie nicht. " +
           "Je typ gilt eine Regel (bei 'sport' je Sportart eine), eine neue ersetzt die alte. Die Sicherheitsregeln bleiben (Abstand zwischen harten Tagen, Krankheit, Gate).",
         items: {
           type: "object",
           properties: {
             typ: { type: "string", enum: ["kraft", "qualitaet", "vo2max", "sport", "block"] },
             sport: { type: "string", enum: SPORT_IDS, description: "Nur bei typ sport: welche Sportart (z.B. radsport)." },
+            weich: {
+              type: "boolean",
+              description:
+                "Nur bei typ sport: true heisst «wenn es drin liegt» — eingeplant, wenn Wochenumfang, Abstand harter Tage und feste Termine es zulassen; fehlt sie ohne Platz, ist das kein Befund. Ohne weich ist sie fest: jede Woche.",
+            },
             min: { type: "integer", minimum: 0, maximum: 5 },
             max: { type: "integer", minimum: 0, maximum: 5, description: "Bei typ qualitaet und vo2max." },
             ab: { type: "string", description: "YYYY-MM-DD, erster Tag der Gueltigkeit (bei 'ab naechster Woche' der Montag). Weglassen fuer sofort. Nicht bei typ vo2max." },
