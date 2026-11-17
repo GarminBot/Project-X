@@ -911,16 +911,6 @@ async function kraftAbstandVerletzt(userId: string, operations: Operation[]): Pr
   }
 }
 
-/**
- * Fehlt nach der Aenderung einer beruehrten, ausgeplanten Woche die Kraft?
- *
- * Das Werkzeug pruefte bisher nur die Vereinbarungen des Skeletts: ein 'clear'
- * oder 'set' auf dem einzigen Krafttag einer Woche blieb unbemerkt, und die
- * Antwort sagte "erledigt" (Audit 10.11.2026, S-3). Dieselbe Bilanz wie /plan
- * und das naechtliche Netz (lib/wochenvertragNetz.ts) — der Coach, der den Tag gerade
- * geaendert hat, ist der einzige, der es in DIESER Antwort noch richten kann.
- * Verboten wird nichts. Dynamisch geladen: das Netz laedt dieses Werkzeug selbst.
- */
 /** Fehlt einer beruehrten Woche der lange Lauf (lib/langerLauf.ts)? Leer sonst. Verboten wird nichts. */
 async function langerLaufVerletzt(userId: string, operations: Operation[]): Promise<string> {
   const daten = [...new Set(operations.flatMap((o) => [o.date, o.toDate]).filter((d): d is string => !!d && isValidIsoDate(d)))].sort();
@@ -947,6 +937,16 @@ async function sportartenVerletzt(userId: string, operations: Operation[]): Prom
   }
 }
 
+/**
+ * Fehlt nach der Aenderung einer beruehrten, ausgeplanten Woche die Kraft?
+ *
+ * Das Werkzeug pruefte bisher nur die Vereinbarungen des Skeletts: ein 'clear'
+ * oder 'set' auf dem einzigen Krafttag einer Woche blieb unbemerkt, und die
+ * Antwort sagte "erledigt" (Audit 10.11.2026, S-3). Dieselbe Bilanz wie /plan
+ * und das naechtliche Netz (lib/wochenvertragNetz.ts) — der Coach, der den Tag gerade
+ * geaendert hat, ist der einzige, der es in DIESER Antwort noch richten kann.
+ * Verboten wird nichts. Dynamisch geladen: das Netz laedt dieses Werkzeug selbst.
+ */
 async function wochenvertragVerletzt(userId: string, operations: Operation[]): Promise<string> {
   const daten = [
     ...new Set(
