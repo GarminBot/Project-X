@@ -36,7 +36,7 @@ test("Deloadwoche", async (t) => {
         const heute = wocheN(w);
         if (!zyklusLage(START, heute, level).testwoche) continue;
         assert.equal(
-          istBlockwoche(START, heute, level),
+          istBlockwoche(START, heute, level, "hyrox"),
           false,
           `${level}, Woche ${w} (${heute}) ist Deload UND Blockwoche`,
         );
@@ -74,7 +74,7 @@ test("Deloadwoche", async (t) => {
       const heute = wocheN(w);
       if (zyklusLage(START, heute, "amateur").testwoche) continue;
       if (derivedMesocycleWeek(START, heute) !== 1) continue;
-      assert.equal(istBlockwoche(START, heute, "amateur"), true, `Woche ${w} haette Blockwoche bleiben muessen`);
+      assert.equal(istBlockwoche(START, heute, "amateur", "hyrox"), true, `Woche ${w} haette Blockwoche bleiben muessen`);
       gefunden++;
     }
     assert.ok(gefunden > 5, `nur ${gefunden} normale Blockwochen geprueft`);
@@ -82,16 +82,31 @@ test("Deloadwoche", async (t) => {
 
   await t.test("Einsteiger haben nie eine Blockwoche (Regression)", () => {
     for (let w = 0; w < 24; w++) {
-      assert.equal(istBlockwoche(START, wocheN(w), "einsteiger"), false);
+      assert.equal(istBlockwoche(START, wocheN(w), "einsteiger", "hyrox"), false);
+    }
+  });
+
+  await t.test("Sportarten mit Ausdauerkern haben nie eine Blockwoche (Grundmodell nach Sportart)", () => {
+    for (const sport of ["laufsport", "triathlon", "ski", "radsport", "mtb"]) {
+      for (let w = 0; w < 24; w++) {
+        assert.equal(istBlockwoche(START, wocheN(w), "amateur", sport), false, `${sport}, Woche ${w}`);
+      }
     }
   });
 
   await t.test("der Fallback-Planer baut in der Deloadwoche kein 3-HIT-Muster", () => {
     const harte = (plan) => plan.filter((p) => p.sessionTyp === "hit").length;
-    const ohne = generateWeekPlan("laufsport", "amateur", 1, wocheN(0), null, false);
-    const mit = generateWeekPlan("laufsport", "amateur", 1, wocheN(0), null, true);
+    // Hyrox behaelt den Zyklus mit Blockwoche (lib/grundmodell.ts).
+    const ohne = generateWeekPlan("hyrox", "amateur", 1, wocheN(0), null, false);
+    const mit = generateWeekPlan("hyrox", "amateur", 1, wocheN(0), null, true);
     assert.ok(harte(ohne) >= 2, `Blockwoche sollte mehrere HIT-Einheiten haben (war ${harte(ohne)})`);
     assert.ok(harte(mit) < harte(ohne), `Deloadwoche muss weniger HIT haben (${harte(mit)} vs ${harte(ohne)})`);
+    // Laufen plant kontinuierlich: jede Woche Schwelle und VO2max, in der Deloadwoche weniger.
+    const qualitaet = (plan) => plan.filter((p) => p.sessionTyp === "hit" || p.sessionTyp === "schwelle").length;
+    for (const woche of [1, 2, 3, 4]) {
+      assert.equal(qualitaet(generateWeekPlan("laufsport", "amateur", woche, wocheN(0), null, false)), 2, `Laufen, Rotationswoche ${woche}`);
+    }
+    assert.ok(qualitaet(generateWeekPlan("laufsport", "amateur", 1, wocheN(0), null, true)) < 2, "Laufen, Deloadwoche");
   });
 
   await t.test("ohne den neuen Parameter ist der Plan byte-identisch (Regression)", () => {

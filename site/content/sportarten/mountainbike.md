@@ -17,13 +17,15 @@ Er reicht zwei Wochen voraus, Tag für Tag mit Dauer, Typ und Ziel. Feste Tage w
 
 ## So sieht eine Woche aus
 
-Wie viel harte Arbeit in eine Woche gehört, hängt von deinem Level ab.
+Wie viel harte Arbeit in eine Woche gehört, hängt von deinen Wochenstunden ab, nicht von einem Etikett. Wer schon trainiert, bekommt jede Woche Intervalle an der Schwelle und darüber, gern am Anstieg. Mit dem Umfang wächst ihre Zahl.
 
-| Level | Der ruhige Teil | Der harte Teil |
+| Wochenstunden | Harte Einheiten pro Woche | Zusammensetzung |
 |---|---|---|
-| Einsteiger | Balance und Technik in Zone 1 und 2 | keine harten Blöcke, dafür wird die Technik anspruchsvoller |
-| Amateur | eine lange Fahrt mit Blick auf die Technik | eine Einheit mit Intervallen oder Anstiegen |
-| Elite | Grundlage im Gelände und Technik | Anstiegsintervalle und Kraftausdauer |
+| unter 6 | zwei | eine an der Schwelle, eine darüber oder als Anstiegsintervalle |
+| 6 bis 10 | zwei bis drei | ein- bis zweimal an der Schwelle, einmal darüber oder als Anstiegsintervalle |
+| über 10 | drei | zweimal an der Schwelle, einmal darüber oder als Anstiegsintervalle |
+
+Den grössten Teil der Woche machen die ruhigen Fahrten aus, eine davon lang und mit Blick auf die Technik. Zwischen zwei harten Tagen liegen mindestens 48 Stunden, ab 45 Jahren 72, und dann sind es höchstens zwei pro Woche. Nur im Trainingslager stehen harte Tage dichter. Einsteigerinnen und Einsteiger fahren noch keine harten Blöcke: bei ihnen wird stattdessen die Technik anspruchsvoller, in Zone 1 und 2.
 
 ## Woran du gesteuert wirst
 

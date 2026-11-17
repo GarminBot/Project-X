@@ -23,7 +23,7 @@ import { routeFuerAthlet } from "./llm/modellWahl";
 import { darfProaktiv, leseBudget } from "./budget";
 import { generatePlanFromKnowledge, type PhasePlanResult } from "./phasePlan";
 import { startePlanBatch } from "./planBatch";
-import { generateWeekPlan, type PlanDay } from "./planner";
+import { generateWeekPlan, standardplanMitAbstand, type PlanDay } from "./planner";
 import { uhrHinweis } from "./uhr/strukturPruefung";
 import { baueAufbau } from "./uhr/aufbau";
 import { uhrTestOhneZiel } from "./uhr/testZiel";
@@ -63,7 +63,8 @@ import { nenntEntlastung, umfangAuftrag, umfangsVerstoesse } from "./wochenumfan
 import { abstandAuftrag, abstandsVerstoesse } from "./harteTage";
 import { kraftAbstandAuftrag, kraftVerstoesse } from "./kraftAbstand";
 import { TEST_AUFTRAG, testsMitZielwert } from "./testOhneZiel";
-import { kraftBefund, qualitaetBefund, sportBefunde, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
+import { katalogLuecke, kraftBefund, qualitaetBefund, sportBefunde, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
+import { mitAusdauerkern } from "./grundmodell";
 import { netzFuerNeuaufbau } from "./wochenvertragNetz";
 import { aktiveTerminTage, decktTerminAb, istAktiv } from "./partnerTermine";
 import { rennserieAuftrag, rennserieBefunde } from "./rennserie";
@@ -395,11 +396,17 @@ export function wochenLueckenImVorschlag(
   )
     .filter((b) => b.sonntag >= heute && b.vollstaendig)
     // Die fehlende Kraft (im Text der Phase: in der Wettkampfphase die Erhaltungsdosis),
-    // eine unterschrittene VEREINBARTE Qualitaetszahl und ein vereinbarter VO2max-
-    // Entwicklungsblock ohne sein Format (R-83) — der Standardwert bleibt ein Hinweis
-    // auf /plan und loest keinen bezahlten Zweitversuch aus.
+    // eine unterschrittene VEREINBARTE Qualitaetszahl, ein vereinbarter VO2max-
+    // Entwicklungsblock ohne sein Format (R-83) und seit dem 16.11.2026 die Untergrenze nach
+    // Wochenstunden bei Sportarten mit Ausdauerkern (katalogLuecke, nicht in der
+    // Fundamentphase). Auf /plan bleibt diese ein Hinweis.
     // Eine vereinbarte Sportart ("Rad 1x pro Woche") ist eine Abmachung wie die Qualitaetszahl.
-    .flatMap((b) => [kraftBefund(b, { erhalt: kontext.kraftphase === "erhalt" })?.text, qualitaetBefund(b)?.text, vo2maxBefund(b)?.text, ...sportBefunde(b).map((s) => s.text)])
+    .flatMap((b) => [
+      kraftBefund(b, { erhalt: kontext.kraftphase === "erhalt" })?.text,
+      qualitaetBefund(b)?.text ?? (mitAusdauerkern(kontext.sport) && !kontext.fundament ? katalogLuecke(b) : null),
+      vo2maxBefund(b)?.text,
+      ...sportBefunde(b).map((s) => s.text),
+    ])
     .filter((t): t is string => typeof t === "string");
 }
 
@@ -651,7 +658,7 @@ export function resolveCurrentPhase(profile: PhaseProfileFields, today = todayIs
     return { label: profile.planPhaseLabel, focus: profile.planPhaseFocus ?? "" };
   }
   const level = zyklusLevelFuer(profile, today);
-  return mesocyclePhase(derivedMesocycleWeek(profile.memberSince, today), level, mastersRahmenAusProfil({ ...profile, level }));
+  return mesocyclePhase(derivedMesocycleWeek(profile.memberSince, today), level, mastersRahmenAusProfil({ ...profile, level }), profile.sport);
 }
 
 /**
@@ -740,31 +747,9 @@ async function saeeStandardplan(
   // nichts.
   if (!(await beanspruchePlanNeuplanung(userId))) return false;
   try {
-    // Ganze Wochen ab heute, jede mit ihrer eigenen Zyklus-Lage — genau wie der
-    // fruehere Rueckfall es tat (getActivePlan fuer Woche 1, getExtendedPlan fuer 2).
-    // Drei statt zwei: das Saat-Ende liegt bis zu 14 Tage nach heute (Sonntag nach
-    // der Wochenplanung), gefiltert wird unten auf zielEnde.
-    const wochen: PlanDay[] = [];
-    for (const versatz of [0, 7, 14]) {
-      const start = shiftDateStr(today, versatz);
-      // In der Fundamentphase der Plan der Einsteiger (kein Blockzyklus, kein HIT).
-      const level = zyklusLevelFuer(profile, start);
-      wochen.push(
-        ...generateWeekPlan(
-          profile.sport,
-          level,
-          derivedMesocycleWeek(profile.memberSince, start),
-          start,
-          profile.trainingSkeleton,
-          zyklusLage(profile.memberSince, start, level).testwoche,
-          // Die Doppeltage gehoeren zur Leistungsklasse (lib/planner.ts, skelettLevel).
-          profile.level as Level,
-        ),
-      );
-    }
-
-    const zuSaeen = wochen
-      .filter((t) => t.date >= today && t.date <= zielEnde && !belegt.has(t.date))
+    // Ganze Kalenderwochen ab dem Montag dieser Woche mit dem Abstand harter Tage — dieselbe
+    // Rechnung wie die Rueckfaelle ohne Zeile (standardplanBis).
+    const zuSaeen = standardplanBis(profile, today, zielEnde, harteDatenAus(vorhandene), belegt)
       .map((t) => ({
         date: t.date,
         day: t.day,
@@ -802,6 +787,59 @@ async function saeeStandardplan(
   } finally {
     await gibPlanNeuplanungFrei(userId);
   }
+}
+
+/** Die Tage mit einer harten Zeile (Schwelle, HIT) — fuer den Abstand des Standardplans. */
+function harteDatenAus(zeilen: readonly { date: string; sessionTyp: string | null }[]): string[] {
+  return zeilen.filter((w) => w.sessionTyp === "hit" || w.sessionTyp === "schwelle").map((w) => w.date);
+}
+
+/**
+ * Der Standardplan von `von` bis `bis`: ganze Kalenderwochen ab dem Montag der Woche von `von`,
+ * jede mit ihrer eigenen Zyklus-Lage, und der Abstand harter Tage ueber die Wochengrenze und zu
+ * schon gespeicherten harten Tagen (`vorherHart`, lib/planner.ts standardplanMitAbstand). Tage in
+ * `ausser` (schon belegt) fallen vor dem Abstand weg; ihre harten Zeilen stehen in `vorherHart`.
+ *
+ * EINE Rechnung fuer die Saat und die beiden Rueckfaelle ohne Zeile (getActivePlan, Vorschau in
+ * getExtendedPlan): ein Rueckfall liefert denselben Plan wie die Saat, nur ohne ids. Bis zum
+ * 16.11.2026 begannen die Fenster am heutigen Tag. Damit bekam eine Entlastungswoche des Zyklus
+ * die Reize der Woche davor, und nachdem die Saat auf Kalenderwochen umgestellt war, rechneten
+ * die Rueckfaelle noch ab heute ohne Abstand (Pruefer-Befund, tests/standardplanSaat).
+ */
+function standardplanBis(
+  profile: PhaseProfileFields,
+  von: string,
+  bis: string,
+  vorherHart: readonly string[] = [],
+  ausser: ReadonlySet<string> = new Set(),
+): PlanDay[] {
+  const wochen: PlanDay[] = [];
+  for (let start = wochenMontag(von); start <= bis; start = shiftDateStr(start, 7)) {
+    // In der Fundamentphase der Plan der Einsteiger (kein Blockzyklus, kein HIT).
+    const level = zyklusLevelFuer(profile, start);
+    wochen.push(
+      ...generateWeekPlan(
+        profile.sport,
+        level,
+        derivedMesocycleWeek(profile.memberSince, start),
+        start,
+        profile.trainingSkeleton,
+        zyklusLage(profile.memberSince, start, level).testwoche,
+        // Die Doppeltage gehoeren zur Leistungsklasse (lib/planner.ts, skelettLevel).
+        profile.level as Level,
+      ),
+    );
+  }
+  return standardplanMitAbstand(
+    wochen.filter((t) => t.date >= von && t.date <= bis && !ausser.has(t.date)),
+    profile.sport,
+    vorherHart,
+  ).map((t) => ({
+    ...t,
+    // generateWeekPlan setzt "heute" an den ersten Tag SEINES Fensters — das ist hier der
+    // Montag, nicht heute. Der Status kommt deshalb aus dem Datum, wie bei jeder Planzeile.
+    status: planStatus(t.date, von),
+  }));
 }
 
 /**
@@ -978,9 +1016,9 @@ export async function getActivePlan(
     // R-35: das Skelett geht MIT in den Fallback. Ohne Skelett ist das
     // Ergebnis byte-identisch zu vorher (Frueh-Rueckkehr in generateWeekPlan).
     // Bis zum Sonntag: was danach kommt, rechnet getExtendedPlan als Vorschau-Woche.
-    plan: generateWeekPlan(profile.sport, zyklusLevelFuer(profile, today), derivedMesocycleWeek(profile.memberSince, today), today, profile.trainingSkeleton, zyklusLage(profile.memberSince, today, zyklusLevelFuer(profile, today)).testwoche, profile.level as Level).filter(
-      (t) => t.date <= genauBis,
-    ),
+    // Dieselbe Rechnung wie die Saat (standardplanBis): Kalenderwochen ab Montag, Abstand
+    // harter Tage auch zu den gespeicherten Zeilen.
+    plan: standardplanBis(profile, today, genauBis, harteDatenAus(custom)),
     genauBis,
     isCustom: false,
     source: null,
@@ -1985,8 +2023,12 @@ export async function getExtendedPlan(
     // Dasselbe Merkmal wie die Saat und der Planlauf: die Phase vom Coach.
     : profile.planPhaseLabel
       ? []
-      // roughStart, nicht today: die Aussage gilt fuer die ZWEITE Woche.
-      : generateWeekPlan(profile.sport, zyklusLevelFuer(profile, roughStart), derivedMesocycleWeek(profile.memberSince, roughStart), roughStart, profile.trainingSkeleton, zyklusLage(profile.memberSince, roughStart, zyklusLevelFuer(profile, roughStart)).testwoche, profile.level as Level);
+      // Ab roughStart, nicht ab heute: die Aussage gilt fuer die ZWEITE Woche. Gerechnet wird
+      // ab heute wie in der Saat (standardplanBis), damit der Abstand ueber die Wochengrenze
+      // derselbe ist; Tage mit Zeile fallen weg, ihre harten Zeilen zaehlen fuer den Abstand.
+      : standardplanBis(profile, today, shiftDateStr(roughStart, 6), harteDatenAus(custom), new Set(custom.map((w) => w.date))).filter(
+          (t) => t.date >= roughStart,
+        );
 
   const macroOutlook = buildMacroOutlook(profile, precise.currentPhase, today);
 
@@ -2045,7 +2087,7 @@ function buildMacroOutlook(profile: PhaseProfileFields, currentPhase: PlanPhase,
   const inDeload = zyklusLage(profile.memberSince, today, level).testwoche;
   return [0, 1, 2, 3].map((offset) => {
     const weekNumber = (((base - 1 + offset) % 4) + 1) as MesocycleWeek;
-    const phase = mesocyclePhase(weekNumber, level, mastersRahmenAusProfil({ ...profile, level }));
+    const phase = mesocyclePhase(weekNumber, level, mastersRahmenAusProfil({ ...profile, level }), profile.sport);
     const focus = offset === 0 && inDeload ? DELOAD_FOKUS : phase.focus;
     return { weekOffset: offset, label: phase.label, focus };
   });

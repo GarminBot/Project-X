@@ -37,6 +37,7 @@ import type { TrainingSkeleton } from "@/db/schema";
 import type { Band, TrainingsRealitaet } from "./trainingsRealitaet";
 import { pruefeTonalitaet, SCHWELLE_HINWEIS, SCHWELLE_WARNUNG, type TonTag } from "./tonalitaet";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
+import { mitAusdauerkern } from "./grundmodell";
 import { istMxEinheit } from "./mx";
 import { planDosis } from "./reiz";
 import { rennserieBefunde, type RennserieMarker } from "./rennserie";
@@ -60,6 +61,7 @@ import {
   blockwocheAm,
   vo2maxReizMitDosis,
   type MastersPruefKontext,
+  type Vo2maxStand,
 } from "./masters";
 import { qualitaetBefund, istKraftZeile, kraftBefund, sportBefunde, vo2maxBefund, wochenBilanzen, type SollFuerWoche, type WochenBilanz, type WochenZeile } from "./wochenvertrag";
 
@@ -411,6 +413,12 @@ export type PruefKontext = {
   plyo?: PlyoRahmen | null;
   /** Fuer Check 10 (R-83): Masters-Rahmen, Zyklus und Stand des VO2max-Reizes (lib/masters.ts). */
   masters?: MastersPruefKontext | null;
+  /**
+   * VO2max-Erhalt fuer alle mit Ausdauerkern OHNE Masters-Rahmen (lib/masters.ts vo2maxPflichtAus,
+   * seit dem 16.11.2026): der Stand des letzten Reizes aus den vergangenen Planzeilen. null = gilt
+   * nicht, Masters (Check 10 prueft dort), oder keine Vergangenheit bekannt (Chat).
+   */
+  vo2maxErhalt?: { stand: Vo2maxStand } | null;
   /** Fuer Check 11 (R-84): das Level entscheidet, welche Varianten erlaubt sind. */
   varianten?: { level: Level } | null;
   /**
@@ -473,6 +481,7 @@ export function pruefePlan(
   befunde.push(...pruefePlyo(plan, ctx));
   befunde.push(...pruefeHyroxDichte(plan, ctx));
   befunde.push(...pruefeMasters(plan, ctx));
+  befunde.push(...pruefeVo2maxErhalt(plan, ctx));
   befunde.push(...pruefeVarianten(plan, ctx));
   befunde.push(...pruefeArmPump(plan, ctx, bilanzen));
   befunde.push(...pruefeFundament(plan, ctx));
@@ -1230,8 +1239,12 @@ function pruefeQualitaetsreize(plan: PruefbarerTag[], ctx: PruefKontext, bilanze
         art: "intensitaet",
         stufe: "hinweis",
         text:
-          `Woche ab ${woche}: ${anzahl === 0 ? "keine" : anzahl} harte Einheit${anzahl === 1 ? "" : "en"} (Schwelle oder HIT) — vorgesehen sind ${q.min === q.max ? q.min : `${q.min} bis ${q.max}`}. ` +
-          `Bei wenig Wochenstunden STEIGT die Mindestanzahl, weil sich das Verhaeltnis sonst unter den 65:35-Floor verschiebt. ` +
+          `Woche ab ${woche}: ${anzahl === 0 ? "keine harte Einheit" : `${anzahl} harte Einheit${anzahl === 1 ? "" : "en"}`} (Schwelle oder HIT) — vorgesehen sind ${q.min === q.max ? q.min : `${q.min} bis ${q.max}`}. ` +
+          // Mit Ausdauerkern kommt die Zahl aus dem Mindestkatalog nach Wochenstunden (lib/intensitaet.ts),
+          // nicht aus dem Floor der Verteilung: dort gilt sie bei jedem Volumen.
+          (mitAusdauerkern(ctx.sport)
+            ? `Die Zahl ist die Untergrenze nach Wochenstunden: Schwelle jede Woche, dazu VO2max oder Wettkampftempo. `
+            : `Bei wenig Wochenstunden STEIGT die Mindestanzahl, weil sich das Verhaeltnis sonst unter den 65:35-Floor verschiebt. `) +
           `Ist es Absicht (Erholung, Krankheit), passt es so — dann sag es, statt es mit einer Phase zu begruenden, die nicht im Plan steht.`,
       });
       continue;
@@ -1449,7 +1462,7 @@ function pruefeMasters(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
       stufe: "warnung",
       text: block
         ? `Blockwoche ab ${daten[0]}: ${daten.length} harte Tage — reduziert (${m.rahmen.blockGrund}) sind es hoechstens ${BLOCK_QUALITAET_MAX} mit 72 h Abstand, oder das verteilte Modell (R-83, 1.3).`
-        : `Woche ab ${daten[0]}: ${daten.length} harte Tage — ab 45 ausserhalb der Blockwoche hoechstens ${HARTE_TAGE_MAX} (R-83, 1.3).`,
+        : `Woche ab ${daten[0]}: ${daten.length} harte Tage — ab 45 ${m.rahmen.mitBlockwoche ? "ausserhalb der Blockwoche " : ""}hoechstens ${HARTE_TAGE_MAX} (R-83, 1.3).`,
     });
   }
 
@@ -1458,24 +1471,82 @@ function pruefeMasters(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
   // (pruefeVo2maxBlock) — der Erhaltungshinweis sagte dasselbe ein zweites Mal.
   const startMontag = wochenMontag(start);
   const imBlock = ctx.wochen?.soll(startMontag, plusTage(startMontag, 6)).vo2max != null;
-  const v = m.vo2max;
-  if (m.rahmen.vo2maxPflicht && v?.tageSeit != null && !imBlock) {
-    // Nur mit Dosis (12 Min ueber der Schwelle): eine Serie 30/15 "faerbt" nur.
-    const geplant = plan.filter((t) => t.date >= start && t.date <= ende && vo2maxReizMitDosis(t)).map((t) => t.date).sort()[0];
-    const luecke = geplant ? v.tageSeit + tageZwischen(start, geplant) : v.tageSeit + 7;
-    if (luecke > VO2MAX_SPAETESTENS_TAGE) {
+  const erhalt = m.rahmen.vo2maxPflicht && !imBlock ? vo2maxErhaltBefund(plan, m.vo2max, start, ende, true) : null;
+  if (erhalt) befunde.push(erhalt);
+
+  // ── Der Wochenstandard ab 45 (Fynns Delta vom 14.11.2026) ──
+  // Nicht mehr harte Tage, aber ein hoeherer VO2max-Anteil daran: bei zwei harten Tagen in der
+  // Woche ist einer VO2max (mit Dosis). Nicht in der Blockwoche (eigene Masters-Regel), nicht
+  // in einer Wettkampfwoche, und nicht doppelt neben dem Erhaltungshinweis.
+  if (m.rahmen.vo2maxPflicht && !imBlock && !erhalt && !blockwocheAm(m, start)) {
+    const imFenster = tage.filter((d) => d >= start && d <= ende);
+    const vo2 = plan.some((t) => t.date >= start && t.date <= ende && vo2maxReizMitDosis(t));
+    if (imFenster.length >= 2 && !imFenster.some((d) => harte.get(d)) && !vo2) {
       befunde.push({
-        datum: geplant ?? start,
+        datum: imFenster[0],
         art: "intensitaet",
         stufe: "hinweis",
         text:
-          `${v.letzter ? `Letzter VO2max-Reiz am ${v.letzter}` : `Seit ${v.tageSeit} Tagen kein VO2max-Reiz im Plan`}` +
-          `${geplant ? `, der naechste erst am ${geplant}` : ", und auch diese Woche keiner"} — ab 45 gehoert mind. alle 1-2 Wochen einer hinein, mit mind. 12 Min ueber der Schwelle ` +
-          `(Ueber-Schwellen-Format, Ronnestad-Kurzintervalle oder Bossi-Variation): VO2max verfaellt im Alter schneller als die Schwelle (R-83, 1.3).`,
+          `Woche ab ${imFenster[0]}: ${imFenster.length} harte Tage, keiner davon ein VO2max-Reiz mit Dosis — ab 45 ist bei zwei harten Tagen ` +
+          `der Standard je Woche 1x VO2max (mind. 12 Min ueber der Schwelle, gelenkschonend: Huegel oder Kurzintervalle) und 1x Schwelle.`,
       });
     }
   }
   return befunde;
+}
+
+/**
+ * Der VO2max-Erhalt: hoechstens 14 Tage ohne VO2max-Reiz mit Dosis. EINE Rechnung fuer
+ * Masters (Check 10, Begruendung mit dem Alter) und alle anderen mit Ausdauerkern (seit dem
+ * 16.11.2026, pruefeVo2maxErhalt). Nur mit Dosis (12 Min ueber der Schwelle): eine Serie
+ * 30/15 "faerbt" nur. In einer Woche ohne Intensitaet (krank, Beschwerde, Wiedereinstieg) und
+ * in Taper, Entlastung oder Lager fragt niemand: diese Ausnahmen beginnen alle heute und setzen
+ * so den Wechselgrund, vor dem pruefeMasters und pruefeVo2maxErhalt gar nicht erst pruefen.
+ */
+function vo2maxErhaltBefund(
+  plan: PruefbarerTag[],
+  v: Vo2maxStand | null | undefined,
+  start: string,
+  ende: string,
+  masters: boolean,
+): Befund | null {
+  if (v?.tageSeit == null) return null;
+  const geplant = plan.filter((t) => t.date >= start && t.date <= ende && vo2maxReizMitDosis(t)).map((t) => t.date).sort()[0];
+  // Schon ueberfaellig, und die Woche plant ihn ein: mehr geht nicht. Vorher stand auch dann
+  // "der naechste erst am …" — gegen genau die Planung, die die Regel verlangt.
+  if (geplant && v.tageSeit >= VO2MAX_SPAETESTENS_TAGE) return null;
+  const luecke = geplant ? v.tageSeit + tageZwischen(start, geplant) : v.tageSeit + 7;
+  if (luecke <= VO2MAX_SPAETESTENS_TAGE) return null;
+  return {
+    datum: geplant ?? start,
+    art: "intensitaet",
+    stufe: "hinweis",
+    text:
+      `${v.letzter ? `Letzter VO2max-Reiz am ${v.letzter}` : `Seit ${v.tageSeit} Tagen kein VO2max-Reiz im Plan`}` +
+      `${geplant ? `, der naechste erst am ${geplant}` : ", und auch diese Woche keiner"} — ` +
+      (masters
+        ? `ab 45 gehoert mind. alle 1-2 Wochen einer hinein, mit mind. 12 Min ueber der Schwelle ` +
+          `(Ueber-Schwellen-Format, Ronnestad-Kurzintervalle oder Bossi-Variation): VO2max verfaellt im Alter schneller als die Schwelle (R-83, 1.3).`
+        : `mind. alle 1-2 Wochen (hoechstens 14 Tage Abstand) gehoert einer hinein, mit mind. 12 Min ueber der Schwelle ` +
+          `(Ueber-Schwellen-Format, Ronnestad-Kurzintervalle oder Bossi-Variation): sonst verdraengt die Schwellenarbeit ihn ueber Monate.`),
+  };
+}
+
+/**
+ * VO2max-Erhalt fuer alle mit Ausdauerkern ohne Masters-Rahmen (Fynns Delta vom 14.11.2026,
+ * "VO2max universell"; Masters prueft Check 10). Geprueft werden die ersten sieben Tage des
+ * Fensters, wie in Check 10, und nur, wo die vergangenen Planzeilen bekannt sind.
+ */
+function pruefeVo2maxErhalt(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  const e = ctx.vo2maxErhalt;
+  if (!e || ctx.masters || ctx.wechselGrund) return [];
+  const daten = [...new Set(plan.map((t) => t.date))].sort();
+  if (daten.length === 0) return [];
+  const start = daten[0];
+  const startMontag = wochenMontag(start);
+  if (ctx.wochen?.soll(startMontag, plusTage(startMontag, 6)).vo2max != null) return [];
+  const b = vo2maxErhaltBefund(plan, e.stand, start, plusTage(start, 6), false);
+  return b ? [b] : [];
 }
 
 /**

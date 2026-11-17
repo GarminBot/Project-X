@@ -8,6 +8,7 @@
 // "Lauf-Schwelle", systemisch aber genauso fordernd.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   disziplinenVon,
   istMehrsport,
@@ -45,9 +46,16 @@ test("wer gilt als Mehrsport-Athlet", async (t) => {
 test("R-41: das Kontingent gilt fuer die SUMME", async (t) => {
   const basis = { sport: "laufsport", level: "amateur", mehrsport: true, disziplinen: ["running", "cycling"] };
 
-  await t.test("in einer LIT-Woche traegt der Plan EINE harte Einheit", () => {
-    assert.equal(kontingent("amateur", false), 1);
-    assert.equal(kontingent("amateur", true), 3);
+  await t.test("ohne Ausdauerkern (Hyrox) traegt eine LIT-Woche EINE harte Einheit, die Blockwoche drei", () => {
+    assert.equal(kontingent("amateur", false, null, "hyrox"), 1);
+    assert.equal(kontingent("amateur", true, null, "hyrox"), 3);
+  });
+
+  await t.test("mit Ausdauerkern der Mindestkatalog nach Wochenstunden — Masters hoechstens zwei", () => {
+    assert.equal(kontingent("amateur", false, 8.5, "laufsport"), 3, "6-10 h: 2-3");
+    assert.equal(kontingent("amateur", false, 4, "laufsport"), 2);
+    assert.equal(kontingent("amateur", false, 8.5, "laufsport", 2), 2, "Masters: dieselbe Zahl wie die Masters-Zeile");
+    assert.equal(kontingent("amateur", false, 12, "triathlon", 2), 2);
   });
 
   await t.test("Einsteiger sind gedeckelt, auch in einer formalen Blockwoche (R-03)", () => {
@@ -72,8 +80,19 @@ test("R-41: das Kontingent gilt fuer die SUMME", async (t) => {
   });
 
   await t.test("aber die Zahl steht weiter im Kontext, damit der Coach sie beim Planen kennt", () => {
-    assert.match(mehrsportRegeln({ ...basis, blockwoche: false }), /Kontingent harte Einheiten: 1/);
-    assert.match(mehrsportRegeln({ ...basis, blockwoche: true }), /Kontingent harte Einheiten: 3/);
+    // Laufen plant kontinuierlich (lib/grundmodell.ts): auch ohne Wochenstunden mindestens zwei.
+    assert.match(mehrsportRegeln({ ...basis, blockwoche: false }), /Kontingent harte Einheiten: 2/);
+    assert.match(mehrsportRegeln({ ...basis, blockwoche: false, wochenstunden: 8.5 }), /Kontingent harte Einheiten: 3/);
+    assert.match(mehrsportRegeln({ ...basis, blockwoche: false, wochenstunden: 8.5, hartTageMax: 2 }), /Kontingent harte Einheiten: 2/);
+    const hyrox = { ...basis, sport: "hyrox" };
+    assert.match(mehrsportRegeln({ ...hyrox, blockwoche: false }), /Kontingent harte Einheiten: 1/);
+    assert.match(mehrsportRegeln({ ...hyrox, blockwoche: true }), /Kontingent harte Einheiten: 3/);
+  });
+
+  await t.test("Verdrahtung: der Coach-Kontext gibt den Masters-Deckel mit", () => {
+    const c = readFileSync(new URL("../lib/coach.ts", import.meta.url), "utf8");
+    assert.match(c, /mehrsportRegeln\(\{[\s\S]{0,200}hartTageMax,\n\s*\}\)/);
+    assert.match(c, /pruefeMehrsportWoche\([\s\S]{0,400}wochenstunden: profile\.weeklyGoalHours, hartTageMax \}/);
   });
 
   await t.test("Kraft zaehlt NICHT ins Kontingent", () => {

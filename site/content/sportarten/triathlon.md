@@ -17,13 +17,15 @@ Der Plan reicht zwei Wochen voraus, Tag für Tag mit Dauer, Typ und Ziel. Zwei E
 
 ## So sieht eine Woche aus
 
-Wie viel harte Arbeit in eine Woche gehört, hängt von deinem Level ab.
+Wie viel harte Arbeit in eine Woche gehört, hängt von deinen Wochenstunden ab, nicht von einem Etikett. Gezählt wird über alle drei Disziplinen zusammen: ein hartes Intervall auf dem Rad fordert den Körper so wie eines beim Laufen.
 
-| Level | Der ruhige Teil | Der harte Teil |
+| Wochenstunden | Harte Einheiten pro Woche | Zusammensetzung |
 |---|---|---|
-| Einsteiger | getrennte Grundlage in jeder Disziplin | eine leichte Koppeleinheit |
-| Amateur | Grundlage in jeder Disziplin, dazu eine Koppeleinheit | drei Schwelleneinheiten, über die Woche verteilt und nie zwei am selben Tag |
-| Elite | viele Stunden über alle drei Disziplinen | Schwellenarbeit, verteilt über alle drei |
+| unter 6 | zwei | eine an der Schwelle, eine darüber oder im Wettkampftempo |
+| 6 bis 10 | zwei bis drei | ein- bis zweimal an der Schwelle, einmal darüber oder im Wettkampftempo |
+| über 10 | drei | zweimal an der Schwelle, einmal darüber oder im Wettkampftempo |
+
+Die harten Einheiten verteilen sich über die Disziplinen, nie zwei am selben Tag. Dazu kommen Grundlage in jeder Disziplin und eine Koppeleinheit. Zwischen zwei harten Tagen liegen mindestens 48 Stunden, ab 45 Jahren 72, und dann sind es höchstens zwei pro Woche. Nur im Trainingslager stehen harte Tage dichter. Einsteigerinnen und Einsteiger trainieren jede Disziplin zuerst getrennt und ruhig, dazu kommt eine leichte Koppeleinheit.
 
 Eine Koppeleinheit ist Rad und Laufen direkt hintereinander, so wie im Rennen.
 

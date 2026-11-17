@@ -3,6 +3,7 @@ titel: "VO2max verbessern: was der Wert sagt und was wirkt"
 beschreibung: "VO2max verbessern: was der Wert bedeutet, ab wann er nach Alter als gut gilt, wie Garmin und Apple Watch ihn schätzen, warum er sinkt und was wirkt."
 suchbegriff: "VO2max verbessern"
 datum: "2026-11-12"
+geaendert: "2026-11-16"
 bild: "schluss"
 ---
 
@@ -92,6 +93,6 @@ Im Rennen entscheidet selten die Grösse des Motors allein. Es zählt, wie viel 
 
 Sniixx zeigt die VO2max aus deiner Uhr getrennt für Laufen und Velo. Daneben steht in der Analyse ein eigener Wert für die aerobe Ökonomie, gerechnet aus deinen Einheiten. Laufen die beiden auseinander, weist Sniixx darauf hin, statt eine der Quellen für falsch zu erklären.
 
-Im Plan zählt eine harte Einheit erst, wenn die Mindestmenge an harter Arbeit erreicht ist. Ab 45 achtet der Plan in den Ausdauersportarten darauf, dass spätestens alle zwei Wochen ein Reiz über der Schwelle steht. Zeigt dein Trend dann nach unten, schlägt der Coach einen Block von drei bis sechs Wochen vor, und du entscheidest, ob du ihn machst. Jeden Morgen werden Schlaf, Ruhepuls und HRV gegen deine eigene Norm gelesen. Kippt die Erholung, wird die harte Einheit zurückgestuft, bevor du sie machst.
+Im Plan zählt eine harte Einheit erst, wenn die Mindestmenge an harter Arbeit erreicht ist. In den Ausdauersportarten achtet der Plan darauf, dass spätestens alle zwei Wochen ein Reiz über der Schwelle steht. Wer neu einsteigt, baut zuerst gleichmässig auf; für ihn gilt das noch nicht. Ab 45 ist bei zwei harten Tagen jede Woche einer davon ein solcher Reiz. Zeigt dein Trend dann nach unten, schlägt der Coach einen Block von drei bis sechs Wochen vor, und du entscheidest, ob du ihn machst. Jeden Morgen werden Schlaf, Ruhepuls und HRV gegen deine eigene Norm gelesen. Kippt die Erholung, wird die harte Einheit zurückgestuft, bevor du sie machst.
 
 Du kannst Sniixx Coach {{probezeit_tage}} Tage kostenlos testen, ohne Karte. Die Probezeit beginnt nach Abschluss der Einrichtung.

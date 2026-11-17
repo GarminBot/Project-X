@@ -73,25 +73,33 @@ test("Ausnahmen: Krankheit gilt fuer die laufende Woche, der Wiedereinstieg nur 
   assert.equal(ausnahmenAus({ memberSince: MEMBER, level: "amateur", races: [], heute: "2026-11-18", wiedereinstiegBis: "2026-11-17" }).some((x) => x.art === "wiedereinstieg"), false);
 });
 
-test("das Soll wird je WOCHE gerechnet — Blockwoche, und R-83 fuer Masters (Audit F7)", () => {
-  // Eine Woche, die kein Block ist, und eine, die einer ist.
+test("das Soll wird je WOCHE gerechnet — Mindestkatalog, Blockwoche ohne Ausdauerkern, und R-83 fuer Masters (Audit F7)", () => {
+  // Eine Woche, die im Zyklus ohne Ausdauerkern (Hyrox) kein Block ist, und eine, die einer ist.
   let lit = null;
   let block = null;
   for (let i = 0; i < 12 && (!lit || !block); i++) {
     const m = shiftIsoDate("2026-02-09", i * 7);
-    if (istBlockwoche(MEMBER, m, "amateur")) block ??= m;
+    if (istBlockwoche(MEMBER, m, "amateur", "hyrox")) block ??= m;
     else lit ??= m;
   }
-  const nichtMasters = baue({ profile: { birthYear: 1990 } });
-  const masters = baue({ profile: { birthYear: 1974 } }); // 52 Jahre
-  const sollLit = (k) => k.soll(lit, shiftIsoDate(lit, 6)).qualitaet;
-  const sollBlock = (k) => k.soll(block, shiftIsoDate(block, 6)).qualitaet;
-  assert.deepEqual(sollLit(nichtMasters), { min: 1, max: 1 });
-  assert.deepEqual(sollLit(masters), { min: 1, max: 2 }, "Ceiling 1-2/Woche: zwei harte Tage in einer LIT-Woche sind erlaubt");
-  assert.equal(sollBlock(nichtMasters).max, 3);
-  assert.equal(sollBlock(masters).max, 3);
+  const soll = (k, mo) => k.soll(mo, shiftIsoDate(mo, 6)).qualitaet;
+  // Laufen (8.5 h) plant kontinuierlich (lib/grundmodell.ts): jede Woche 2-3 Reize, auch in der
+  // Kalenderwoche, die bei Hyrox eine Blockwoche ist. Masters hoechstens zwei harte Tage.
+  const lauf = baue({ profile: { birthYear: 1990 } });
+  const laufMasters = baue({ profile: { birthYear: 1974 } }); // 52 Jahre
+  for (const mo of [lit, block]) {
+    assert.deepEqual(soll(lauf, mo), { min: 2, max: 3 }, mo);
+    assert.deepEqual(soll(laufMasters, mo), { min: 2, max: 2 }, `${mo}: Masters`);
+  }
+  // Hyrox behaelt den Zyklus: eine harte Einheit in der LIT-Woche, bis drei in der Blockwoche.
+  const hyrox = baue({ profile: { sport: "hyrox", birthYear: 1990 } });
+  const hyroxMasters = baue({ profile: { sport: "hyrox", birthYear: 1974 } });
+  assert.deepEqual(soll(hyrox, lit), { min: 1, max: 1 });
+  assert.deepEqual(soll(hyroxMasters, lit), { min: 1, max: 2 }, "Ceiling 1-2/Woche: zwei harte Tage in einer LIT-Woche sind erlaubt");
+  assert.equal(soll(hyrox, block).max, 3);
+  assert.equal(soll(hyroxMasters, block).max, 3);
   // Erichs Zusage vom 10.11. war damit nie ein Verstoss.
-  assert.equal(masters.soll(lit, shiftIsoDate(lit, 6)).kraft.min, 1);
+  assert.equal(laufMasters.soll(lit, shiftIsoDate(lit, 6)).kraft.min, 1);
 });
 
 test("vor dem Beitritt und ohne Beitrittsdatum wird nichts verlangt", () => {

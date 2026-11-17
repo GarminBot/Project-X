@@ -98,7 +98,7 @@ test("Kontextende: der Anker steht bei den festen Vereinbarungen — am Wettkamp
   assert.match(t, /So 15\.11\.: Anker: Longrun, waechst woechentlich — eine lockere Einheit \(Laufen\), keine harte und nicht nur Kraft; wird nie gestrichen/);
   assert.doesNotMatch(vereinbarungenAuftrag(FYNN, [SO], "amateur", { ohnePaar: new Set([SO]) }), /Anker/);
   const SCHL = normalisiereSkelett({ eintraege: [{ tag: "Di", rolle: "schluessel", hinweis: "Intervalle", anker: true }] });
-  assert.match(vereinbarungenAuftrag(SCHL, ["2026-11-17"]), /Anker: Intervalle — die harte Einheit/);
+  assert.match(vereinbarungenAuftrag(SCHL, ["2026-11-17"]), /Anker: Intervalle — ein Qualitaetsreiz der Woche/);
 });
 
 // ── DER FREIWILLIGE FESTE TERMIN ─────────────────────────────────────────────

@@ -137,10 +137,11 @@ test("Masters: der Deckel harter Tage gilt je Kalenderwoche, nicht je Woche ab d
   // Anmeldung an einem Donnerstag. Mo 07.01.2030 lag nach der alten Zaehlung in einer anderen
   // Zykluswoche (einer Blockwoche) als Do und So: drei harte Tage in derselben Kalenderwoche
   // blieben ohne Befund. Jetzt ist es eine LIT-Woche mit drei harten Tagen (R-83: hoechstens 2).
+  // Hyrox: der Zyklus mit Blockwoche gilt nur noch fuer Sportarten ohne Ausdauerkern (lib/grundmodell.ts).
   const { pruefePlan } = await import("../lib/planSanity.ts");
   const { mastersPruefKontext } = await import("../lib/masters.ts");
   const ms = new Date("2029-12-13T09:00:00Z");
-  for (const d of ["2030-01-07", "2030-01-10", "2030-01-13"]) assert.equal(istBlockwoche(ms, d, "amateur"), false, `${d} LIT`);
+  for (const d of ["2030-01-07", "2030-01-10", "2030-01-13"]) assert.equal(istBlockwoche(ms, d, "amateur", "hyrox"), false, `${d} LIT`);
   const tage = ["2030-01-07", "2030-01-08", "2030-01-09", "2030-01-10", "2030-01-11", "2030-01-12", "2030-01-13"];
   const hart = new Set(["2030-01-07", "2030-01-10", "2030-01-13"]);
   const plan = tage.map((date) => ({
@@ -151,8 +152,8 @@ test("Masters: der Deckel harter Tage gilt je Kalenderwoche, nicht je Woche ab d
     sessionTyp: hart.has(date) ? "hit" : "z1z2",
   }));
   const ctx = {
-    sport: "laufsport",
-    masters: mastersPruefKontext({ alter: 48, sport: "laufsport", level: "amateur", wochenstunden: 10, memberSince: ms, vergangen: [], heute: "2030-01-07" }),
+    sport: "hyrox",
+    masters: mastersPruefKontext({ alter: 48, sport: "hyrox", level: "amateur", wochenstunden: 10, memberSince: ms, vergangen: [], heute: "2030-01-07" }),
   };
   const historie = { tage: 0, einheiten: 0, minutenProWoche: 0, laengsteEinheitMin: 0, gruppen: [], hardware: { radPowermeter: false, laufLeistung: false } };
   const befunde = pruefePlan(plan, historie, ctx).filter((b) => /R-83/.test(b.text));

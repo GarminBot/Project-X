@@ -96,7 +96,10 @@ test("Level: gerechnet, mit einem Satz in der Sprache der App", async (t) => {
     assert.equal(v.level, "einsteiger");
     const satz = levelSatz(v.level, e);
     assert.ok(satz.includes("weniger als einem Jahr"), satz);
-    assert.ok(satz.includes("lineare Steigerung"), satz);
+    // Seit dem 16.11.2026 in Worten der App: «gleichmässige Steigerung» statt «lineare
+    // Steigerung statt Blockzyklen» (eine Blockwoche haben Laeufer nicht mehr).
+    assert.ok(satz.includes("gleichmässige Steigerung"), satz);
+    assert.ok(!/Blockzykl|Blockwoche/.test(satz), satz);
   });
 
   await t.test("Elite nur mit Laktatsteuerung und hohem Volumen", () => {

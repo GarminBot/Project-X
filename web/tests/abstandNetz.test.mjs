@@ -44,14 +44,15 @@ const SA = "2026-11-14";
 const SO = "2026-11-15";
 const TAG = { [SA0]: "Sa", [HEUTE]: "So", [MO]: "Mo", [DI]: "Di", [MI]: "Mi", [DO]: "Do", [FR]: "Fr", [SA]: "Sa", [SO]: "So" };
 
-async function konto({ skelett = null, geburtsjahr = 1998, level = "einsteiger" } = {}) {
+async function konto({ skelett = null, geburtsjahr = 1998, level = "einsteiger", sport = "laufsport" } = {}) {
   const id = randomUUID();
   konten.push(id);
   // Montag, 05.01.2026 als Beitritt (der Zyklus zaehlt ab der Registrierung): damit ist
   // fest, welche Wochen Blockwochen sind — fuer "amateur" die ab dem 02.11.2026, die
-  // Testwoche ab dem 09.11. nicht. "einsteiger" hat nie eine.
+  // Testwoche ab dem 09.11. nicht. "einsteiger" hat nie eine, und seit dem 16.11.2026
+  // auch Laufen, Triathlon, Langlauf, Rad und MTB nicht mehr (lib/grundmodell.ts).
   await db.insert(users).values({ id, email: `abstand-${id}@test.invalid`, name: "Abstand", createdAt: new Date("2026-01-05T00:00:00Z") });
-  await db.insert(athleteProfiles).values({ userId: id, sport: "laufsport", level, weeklyGoalHours: 6, birthYear: geburtsjahr, coachIntroCompleted: true, trainingSkeleton: skelett });
+  await db.insert(athleteProfiles).values({ userId: id, sport, level, weeklyGoalHours: 6, birthYear: geburtsjahr, coachIntroCompleted: true, trainingSkeleton: skelett });
   return id;
 }
 
@@ -297,10 +298,17 @@ test("Kontext: was gestern aufgezeichnet wurde und hart war, zaehlt — auch ohn
 });
 
 test("Kontext: in der Blockwoche und im Trainingslager stehen harte Tage absichtlich dicht — danach gilt der Abstand wieder", { skip: !LOKAL }, async () => {
-  // Fuer dieses Konto (Beitritt 05.01.2026, amateur) ist die Woche ab dem 02.11.2026 eine Blockwoche.
-  const block = await konto({ level: "amateur" });
+  // Fuer dieses Konto (Beitritt 05.01.2026, amateur, Hyrox mit eigenem Zyklus) ist die Woche
+  // ab dem 02.11.2026 eine Blockwoche.
+  const block = await konto({ level: "amateur", sport: "hyrox" });
   for (const d of ["2026-11-03", "2026-11-04", "2026-11-05"]) await zeile(block, d, "hit", "VO2max-Intervalle");
   assert.deepEqual(await erzwingeAbstandImPlan(block, "2026-11-01"), [], "die Blockwoche bleibt, wie der Coach sie gebaut hat");
+  // Laufen hat seit dem 16.11.2026 keine Blockwoche mehr: dieselbe Woche, der mittlere Tag weicht.
+  const laeufer = await konto({ level: "amateur" });
+  for (const d of ["2026-11-03", "2026-11-04", "2026-11-05"]) await zeile(laeufer, d, "hit", "VO2max-Intervalle");
+  const ohneBlock = await erzwingeAbstandImPlan(laeufer, "2026-11-01");
+  assert.equal(ohneBlock.length, 1, JSON.stringify(ohneBlock));
+  assert.match(ohneBlock[0], /2026-11-04/);
   // Dieselben drei Tage in der Woche danach (keine Blockwoche): der mittlere weicht.
   for (const d of [DI, MI, DO]) await zeile(block, d, "hit", "VO2max-Intervalle");
   const danach = await erzwingeAbstandImPlan(block, HEUTE);

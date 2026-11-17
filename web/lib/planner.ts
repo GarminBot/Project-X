@@ -10,6 +10,9 @@ import type { Aufbau } from "./uhr/aufbau";
 import { slotReihenfolge, type SkelettEintrag, type TrainingSkeleton } from "@/db/schema";
 import { rolleZuSessionTyp, skelettFuerTag } from "./skeleton";
 import { istMxEinheit } from "./mx";
+import { grundmodell, mitAusdauerkern } from "./grundmodell";
+import { ABSTAND_TAGE, HARTE_NEBENSPORT } from "./harteTage";
+import { sportFamilie } from "./sportFamilie";
 
 // Watch-Felder nur gesetzt, wenn der Tag aus einer individuellen, vom Coach
 // erstellten Zeile stammt (siehe lib/plan.ts getActivePlan) — der generierte
@@ -155,11 +158,16 @@ export function generateWeekPlan(
 ): PlanDay[] {
   const cocktail = getCocktail(sport, level);
   const strength = hasStrengthSlot(sport);
-  const isBlockWeek = level !== "einsteiger" && week === 1 && !deload;
+  // Laufen, Triathlon, Langlauf, Rad und MTB haben keine Blockwoche (lib/grundmodell.ts).
+  const isBlockWeek = level !== "einsteiger" && week === 1 && !deload && grundmodell(sport) !== "kontinuierlich";
+  // Eine Sportart mit Ausdauerkern traegt jede Woche mindestens zwei Qualitaetsreize (der
+  // Mindestkatalog nach Wochenstunden, lib/intensitaet.ts): Schwelle und, drei Tage spaeter,
+  // VO2max oder Wettkampftempo. Die anderen Sportarten behalten ihre eine Einheit.
+  const zweiReize = level !== "einsteiger" && !deload && mitAusdauerkern(sport);
 
   // Wochenmuster: 0 = heute, ... 6 = in 6 Tagen.
   // "H" = HIT/Schwelle (cocktail.hit), "L" = LIT (cocktail.lit), "K" = Kraft, "R" = Ruhetag.
-  let pattern: ("H" | "L" | "K" | "R")[];
+  let pattern: ("H" | "V" | "L" | "K" | "R")[];
   if (level === "einsteiger") {
     // Kein Block-Zyklus (Framework §1) — konstante, lineare Struktur. Mit Kraft-Slot
     // (R-68, 8.2: 1-2x/Woche GPP auch fuer Einsteiger) steht EINE Krafteinheit am Tag NACH
@@ -168,6 +176,9 @@ export function generateWeekPlan(
     pattern = ["L", "R", "H", strength ? "K" : "R", "L", "R", "L"];
   } else if (isBlockWeek) {
     pattern = ["H", strength ? "K" : "R", "H", strength ? "K" : "R", "H", "L", "R"];
+  } else if (zweiReize) {
+    // Schwelle am dritten, VO2max oder Wettkampftempo am sechsten Tag: drei Tage Abstand.
+    pattern = ["L", strength ? "K" : "R", "H", strength ? "K" : "R", "L", "V", "R"];
   } else {
     // LIT-Woche mit genau 1 HIT-/Schwelleneinheit (Framework §1).
     pattern = ["L", strength ? "K" : "R", "H", strength ? "K" : "R", "L", "L", "R"];
@@ -192,6 +203,11 @@ export function generateWeekPlan(
         title = isBlockWeek ? "HIT-Einheit (Blockwoche)" : "Schwelleneinheit";
         detail = cocktail.hit;
         sessionTyp = isBlockWeek ? "hit" : "schwelle";
+        break;
+      case "V":
+        title = "VO2max oder Wettkampftempo";
+        detail = "Intervalle über der Schwelle oder im Wettkampftempo, im Wechsel mit der Woche davor.";
+        sessionTyp = "hit";
         break;
       case "L":
         title = "Lockere Einheit (LIT)";
@@ -272,13 +288,22 @@ function wendeSkelettAn(
   skelett: TrainingSkeleton,
   ctx: { sport: Sport; level: Level; skelettLevel: Level; isBlockWeek: boolean; cocktail: ReturnType<typeof getCocktail>; strength: boolean },
 ): PlanDay[] {
-  const vorrat = { H: 0, L: 0, K: 0, R: 0 };
+  // Die harten Reize der Woche in ihrer Reihenfolge: zuerst die Schwelle, dann VO2max oder
+  // Wettkampftempo (lib/grundmodell.ts), in der Blockwoche die HIT-Einheiten. Ein Schluessel-Tag
+  // des Skeletts nimmt den ersten; die freien Tage bekommen die uebrigen SAMT Titel und Text.
+  // Vorher zaehlte hier nur eine Zahl, und beide Reize hiessen "Schwelleneinheit": der
+  // VO2max-Reiz ging verloren (Pruefer-Befund 16.11.2026).
+  const reize: PlanDay[] = tage.filter((t) => t.sessionTyp === "hit" || t.sessionTyp === "schwelle");
+  const vorrat = { L: 0, K: 0, R: 0 };
   for (const t of tage) {
-    if (t.sessionTyp === "hit" || t.sessionTyp === "schwelle") vorrat.H++;
-    else if (t.sessionTyp === "z1z2") vorrat.L++;
+    if (t.sessionTyp === "hit" || t.sessionTyp === "schwelle") continue;
+    if (t.sessionTyp === "z1z2") vorrat.L++;
     else if (t.sessionTyp === "kraft") vorrat.K++;
     else vorrat.R++;
   }
+  // Feste Termine einer intensiven Nebensportart (Match, Fahrtag) sind harte Tage fuer den
+  // Abstand (lib/harteTage.ts), ohne einen Reiz zu verbrauchen.
+  const festHart: string[] = [];
 
   const belegt = new Map<string, PlanDay[]>();
   const frei: PlanDay[] = [];
@@ -301,11 +326,12 @@ function wendeSkelettAn(
       // Ausser beim MX-Tag (siehe Kopfkommentar): der belegt das Kontingent
       // planmaessig und wird nie heruntergestuft.
       const mxTag = ctx.sport === "mx" && e.rolle === "schluessel" && !nenntSupportSport(e);
-      const hartVerfuegbar = vorrat.H > 0 || mxTag;
+      const hartVerfuegbar = reize.length > 0 || mxTag;
       const effektiv: SessionTyp =
         (typ === "hit" || typ === "schwelle") && !hartVerfuegbar ? "z1z2" : typ;
+      if (effektiv === "fix" && HARTE_NEBENSPORT.has(sportFamilie(e.sport, e.hinweis) ?? "")) festHart.push(t.date);
       if (effektiv === "hit" || effektiv === "schwelle") {
-        if (vorrat.H > 0) vorrat.H--;
+        if (reize.length > 0) reize.shift();
         // Nur der MX-Tag ueber dem Deckel landet hier: er tritt an die Stelle
         // einer lockeren Einheit, damit Ruhetag und Athletik der Woche bleiben
         // (16.4.4-Tabelle: 1 echter Ruhetag, Athletik nach Skelett).
@@ -330,16 +356,36 @@ function wendeSkelettAn(
     belegt.set(t.date, erzeugt);
   }
 
-  // 2. Freie Tage mit dem Rest fuellen — harte Einheiten zuerst und moeglichst
-  //    weit von den schon belegten harten Tagen entfernt (Abschnitt 1:
-  //    48-72 h Erholung zwischen HIT-Reizen).
-  const harteDaten = [...belegt.values()].flat().filter((p) => p.sessionTyp === "hit" || p.sessionTyp === "schwelle").map((p) => p.date);
-  const nachAbstand = [...frei].sort((a, b) => abstand(b.date, harteDaten) - abstand(a.date, harteDaten));
+  // 2. Freie Tage: jeder uebrige harte Reiz einzeln auf den freien Tag mit dem groessten
+  //    Abstand zu allen harten Tagen (auch zu den festen Terminen einer intensiven
+  //    Nebensportart), mindestens 48 h (lib/harteTage.ts). Bei Gleichstand der Tag, den das
+  //    Muster vorsah. Passt keiner mehr, faellt der Reiz weg und der Tag bleibt locker: Abstand
+  //    geht vor Anzahl. Vorher wurden die freien Tage einmal sortiert und der zweite Reiz nicht
+  //    neu gelegt — mit zwei Reizen je Woche landeten sie auf Folgetagen (Pruefer-Befund 16.11.2026).
+  //    In der Blockwoche stehen harte Tage absichtlich dicht: dort gilt nur der groesste Abstand.
+  const harteDaten = [
+    ...[...belegt.values()].flat().filter((p) => p.sessionTyp === "hit" || p.sessionTyp === "schwelle").map((p) => p.date),
+    ...festHart,
+  ];
   const gefuellt = new Map<string, PlanDay>();
+  let offen = [...frei];
+  for (const reiz of reize) {
+    const ziel = offen
+      .map((t) => ({ t, a: abstand(t.date, harteDaten), n: abstand(t.date, [reiz.date]) }))
+      .filter((x) => ctx.isBlockWeek || x.a >= ABSTAND_TAGE)
+      .sort((x, y) => y.a - x.a || x.n - y.n)[0]?.t;
+    if (!ziel) {
+      vorrat.L++;
+      continue;
+    }
+    gefuellt.set(ziel.date, { ...ziel, title: reiz.title, detail: reiz.detail, sessionTyp: reiz.sessionTyp });
+    harteDaten.push(ziel.date);
+    offen = offen.filter((t) => t.date !== ziel.date);
+  }
+  const nachAbstand = [...offen].sort((a, b) => abstand(b.date, harteDaten) - abstand(a.date, harteDaten));
   for (const t of nachAbstand) {
     let typ: SessionTyp;
-    if (vorrat.H > 0) { typ = ctx.isBlockWeek ? "hit" : "schwelle"; vorrat.H--; harteDaten.push(t.date); }
-    else if (vorrat.K > 0 && ctx.strength) { typ = "kraft"; vorrat.K--; }
+    if (vorrat.K > 0 && ctx.strength) { typ = "kraft"; vorrat.K--; }
     else if (vorrat.L > 0) { typ = "z1z2"; vorrat.L--; }
     else { typ = "ruhe"; }
     gefuellt.set(t.date, { ...t, ...beschreibung(typ, ctx), sessionTyp: typ });
@@ -348,6 +394,38 @@ function wendeSkelettAn(
   return tage
     .flatMap((t) => belegt.get(t.date) ?? [gefuellt.get(t.date) ?? t])
     .sort((a, b) => a.date.localeCompare(b.date) || slotReihenfolge(a.slot) - slotReihenfolge(b.slot));
+}
+
+/**
+ * Der Abstand harter Tage ueber die Wochengrenze hinweg (lib/harteTage.ts: mindestens 48 h).
+ *
+ * generateWeekPlan rechnet je Woche; die Saat legt mehrere Wochen nebeneinander, und ein
+ * harter Tag am Sonntag des Skeletts traf so auf einen am Montag der naechsten Woche. Dieser
+ * Nachlauf geht die Tage in Reihenfolge durch und macht einen harten Tag locker, der weniger als
+ * 48 h nach dem letzten liegt — auch nach einem schon gespeicherten (`vorherHart`). Nur fuer
+ * Sportarten mit Ausdauerkern: bei MX sind die Fahrtage die Struktur, bei Hyrox und den anderen
+ * gilt ihr eigener Zyklus (die Blockwoche steht dort absichtlich dicht).
+ */
+export function standardplanMitAbstand(tage: PlanDay[], sport: Sport | null | undefined, vorherHart: readonly string[] = []): PlanDay[] {
+  if (!mitAusdauerkern(sport)) return tage;
+  const hart = (t: PlanDay) => t.sessionTyp === "hit" || t.sessionTyp === "schwelle";
+  const akzeptiert = [...vorherHart];
+  const zuDicht = (datum: string) => akzeptiert.some((d) => d !== datum && abstand(datum, [d]) < ABSTAND_TAGE);
+  return [...tage]
+    .sort((a, b) => a.date.localeCompare(b.date) || slotReihenfolge(a.slot) - slotReihenfolge(b.slot))
+    .map((t) => {
+      if (!hart(t)) return t;
+      if (zuDicht(t.date)) {
+        return {
+          ...t,
+          title: "Lockere Einheit (LIT)",
+          detail: "Locker im Grundlagenbereich: die harte Einheit dieses Tages fällt weg, denn zwischen zwei harten Tagen liegen mindestens 48 Stunden.",
+          sessionTyp: "z1z2" as SessionTyp,
+        };
+      }
+      akzeptiert.push(t.date);
+      return t;
+    });
 }
 
 /**
@@ -403,6 +481,6 @@ function beschreibung(
   }
 }
 
-export function currentPhaseLabel(week: MesocycleWeek, level: Level) {
-  return mesocyclePhase(week, level);
+export function currentPhaseLabel(week: MesocycleWeek, level: Level, sport: Sport) {
+  return mesocyclePhase(week, level, null, sport);
 }

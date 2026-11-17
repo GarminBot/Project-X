@@ -105,7 +105,7 @@ export type WochenSoll = {
   qualitaet: { min: number; max: number; vereinbart?: boolean } | null;
   ausnahmen: readonly WochenAusnahme[];
   /**
-   * Der VO2max-Entwicklungsblock fuer Masters (R-83, Wochenregel "vo2max"): je Woche
+   * Der VO2max-Entwicklungsblock (Wochenregel "vo2max"; Masters und seit dem 16.11.2026 alle mit Ausdauerkern): je Woche
    * so viele VO2max-Formate mit Dosis. Immer vereinbart, immer mit Ende. Fehlt = keiner.
    * Die Ausnahmen der Qualitaet (Deload, Taper, Krankheit …) lassen ihn ruhen.
    */
@@ -751,6 +751,26 @@ export function kraftBefund(b: WochenBilanz, opts: { erhalt?: boolean } = {}): W
  * Zweitversuch (Pruefer-Befund 11.11.2026). Nur in einer ausgeplanten Woche ohne
  * Ausnahme — "weniger als vereinbart" ist eine Abwaegung, wie beim fehlenden Paar.
  */
+/**
+ * Die Untergrenze nach Wochenstunden (Reiz-Mindestkatalog, lib/intensitaet.ts) ist nicht
+ * erreicht — als Zeile fuer den Zweitversuch des Neuaufbaus. Auf /plan bleibt sie ein Hinweis
+ * (lib/planSanity.ts), denn dort ist nichts abgemacht. Seit dem 16.11.2026 zaehlt sie im
+ * Neuaufbau wie die Kraft: Fynns Delta nennt die Wochen ohne Reiz (24 Tage ohne Schwellenarbeit,
+ * sieben Wochen vor dem A-Wettkampf) als Hauptbefund. Der Aufrufer entscheidet, fuer wen
+ * (Sportarten mit Ausdauerkern, nicht in der Fundamentphase). Wie bei der Abmachung: ohne Platz
+ * mit Abstand verfaellt der Reiz.
+ */
+export function katalogLuecke(b: WochenBilanz): string | null {
+  const q = b.qualitaet;
+  if (!q || q.vereinbart || q.ausgenommen || !q.minBeurteilbar || q.ist >= q.min) return null;
+  if (q.platz != null && q.platz.length === 0) return null;
+  const ist = q.ist === 0 ? "keine harte Einheit" : q.ist === 1 ? "1 harte Einheit" : `${q.ist} harte Einheiten`;
+  return (
+    `Woche ab ${kurzDatum(b.montag)}: ${ist} (Schwelle oder HIT) geplant — die Untergrenze nach Wochenstunden ist ${q.min}. ` +
+    `Leg die fehlende auf einen Tag mit mindestens 48 h Abstand zu den harten Tagen, als Schwelle oder als VO2max/Wettkampftempo, je nachdem, was die Woche noch nicht hat.`
+  );
+}
+
 export function qualitaetBefund(b: WochenBilanz): { woche: string; text: string; athletenText: string } | null {
   const q = b.qualitaet;
   if (!q || !q.vereinbart || q.ausgenommen || !q.minBeurteilbar || q.ist >= q.min) return null;

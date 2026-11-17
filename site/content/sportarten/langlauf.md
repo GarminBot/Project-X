@@ -17,13 +17,15 @@ Er reicht zwei Wochen voraus, Tag für Tag mit Dauer, Typ und Ziel, und kennt de
 
 ## So sieht eine Woche aus
 
-Wie viel harte Arbeit in eine Woche gehört, hängt von deinem Level ab.
+Wie viel harte Arbeit in eine Woche gehört, hängt von deinen Wochenstunden ab, nicht von einem Etikett. Wer schon trainiert, bekommt jede Woche Arbeit an der Schwelle, dazu Intervalle darüber oder im Wettkampftempo, im Winter auf Schnee, im Sommer auf Rollski, zu Fuss oder auf dem Rad.
 
-| Level | Der ruhige Teil | Der harte Teil |
+| Wochenstunden | Harte Einheiten pro Woche | Zusammensetzung |
 |---|---|---|
-| Einsteiger | ruhige Grundlage nach Puls und Gefühl, mit Blick auf die Technik | eine leichte Temposteigerung |
-| Amateur | eine lange Einheit in Zone 1 und 2 | eine Schwelleneinheit |
-| Elite | viel ruhiger Umfang | Blöcke mit zwei Schwelleneinheiten am Tag, je nach Saisonphase |
+| unter 6 | zwei | eine an der Schwelle, eine darüber oder im Wettkampftempo |
+| 6 bis 10 | zwei bis drei | ein- bis zweimal an der Schwelle, einmal darüber oder im Wettkampftempo |
+| über 10 | drei | zweimal an der Schwelle, einmal darüber oder im Wettkampftempo |
+
+Den grössten Teil der Woche machen die ruhigen Einheiten aus, eine davon lang, in Zone 1 und 2. Zwischen zwei harten Tagen liegen mindestens 48 Stunden, ab 45 Jahren 72, und dann sind es höchstens zwei pro Woche. Nur im Trainingslager stehen harte Tage dichter. Einsteigerinnen und Einsteiger trainieren zuerst ruhig nach Puls und Gefühl, mit Blick auf die Technik und einer leichten Temposteigerung.
 
 ## Woran du gesteuert wirst
 

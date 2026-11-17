@@ -32,7 +32,7 @@ import { renderEinheitUrteil, renderRunden, renderZonenZeile } from "./garminAct
 import { istBlockwoche, lagerLage, rampUrteil, testLage, wochenSeit, zyklusLage } from "./zyklus";
 import { istSprintPivotSport, kraftphase, type KraftLage } from "./kraftphase";
 import { plyoBlock, plyoLage, plyoRahmen } from "./plyometrie";
-import { entwicklungsAnzeichen, mastersRahmen, vo2maxBlockAus, vo2maxStand } from "./masters";
+import { entwicklungsAnzeichen, HARTE_TAGE_MAX, mastersRahmen, vo2maxBlockAus, vo2maxPflichtAus, vo2maxStand } from "./masters";
 import { hasStrengthSlot } from "./framework";
 import { renderSegmente } from "./stravaSegments";
 import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
@@ -3024,6 +3024,25 @@ export function buildAthleteContext(params: {
   // R-83 / 1.3: der Masters-Rahmen (ab ~45, Ausdauersportarten). Den Stand
   // des VO2max-Reizes kennt nur die Planung — sie gibt die vergangenen
   // Planzeilen mit; im Chat fehlt er, statt zu raten.
+  // VO2max-Erhalt und Entwicklungsblock (seit dem 16.11.2026 fuer alle mit Ausdauerkern, vorher nur
+  // Masters): der Stand aus den vergangenen Planzeilen, der laufende Block, die Anzeichen fuer
+  // einen. EINE Rechnung fuer die Masters-Zeile und die VO2max-Zeile darunter.
+  const vo2maxLage = (pflicht: boolean) => {
+    if (!pflicht) return { stand: null, block: null, anzeichen: [] as string[] };
+    const vergangen = params.vergangenePlanzeilen ?? [];
+    // Der laufende Entwicklungsblock (Wochenregel "vo2max") — waehrend der Fundamentphase gibt es
+    // keine Pflicht (zyklusLevel), wie im Pruef-Kontext (lib/planPruefKontext.ts).
+    const block = vo2maxBlockAus(normalisiereSkelett(profile.trainingSkeleton)?.wochenregeln, today);
+    // Die Anzeichen fuer einen Block: nur im Chat (dort laedt der Zug den VO2max-Verlauf,
+    // und dort schlaegt der Coach den Block vor) und nur, wenn keiner laeuft.
+    const anzeichen = (() => {
+      if (block || params.vo2maxVerlauf === undefined) return [];
+      const rad = hauptSportBucket(profile.sport, profile.secondarySports) === "ride";
+      const reihe = (params.vo2maxVerlauf ?? []).map((v) => (rad ? v.rad : v.lauf));
+      return entwicklungsAnzeichen({ vo2Trend: vo2Trend(reihe), vo2Sport: rad ? "Rad" : "Laufen", saisonPhase: saison?.phase ?? null });
+    })();
+    return { stand: vergangen.length > 0 ? vo2maxStand(vergangen, today) : null, block, anzeichen };
+  };
   const mastersBlock = (() => {
     const rahmen = mastersRahmen({
       alter: alterJahre,
@@ -3033,21 +3052,10 @@ export function buildAthleteContext(params: {
       wochenstunden: profile.weeklyGoalHours,
     });
     if (!rahmen) return null;
-    const vergangen = params.vergangenePlanzeilen ?? [];
-    // Der laufende VO2max-Entwicklungsblock (Wochenregel "vo2max", 1.3 Punkt 1) — nur mit
-    // VO2max-Pflicht; waehrend der Fundamentphase ist sie aus (zyklusLevel), wie im
-    // Pruef-Kontext (lib/planPruefKontext.ts).
-    const block = rahmen.vo2maxPflicht ? vo2maxBlockAus(normalisiereSkelett(profile.trainingSkeleton)?.wochenregeln, today) : null;
-    // Die Anzeichen fuer einen Block: nur im Chat (dort laedt der Zug den VO2max-Verlauf,
-    // und dort schlaegt der Coach den Block vor) und nur, wenn keiner laeuft.
-    const anzeichen = (() => {
-      if (!rahmen.vo2maxPflicht || block || params.vo2maxVerlauf === undefined) return [];
-      const rad = hauptSportBucket(profile.sport, profile.secondarySports) === "ride";
-      const reihe = (params.vo2maxVerlauf ?? []).map((v) => (rad ? v.rad : v.lauf));
-      return entwicklungsAnzeichen({ vo2Trend: vo2Trend(reihe), vo2Sport: rad ? "Rad" : "Laufen", saisonPhase: saison?.phase ?? null });
-    })();
-    return { rahmen, stand: vergangen.length > 0 ? vo2maxStand(vergangen, today) : null, block, anzeichen };
+    return { rahmen, ...vo2maxLage(rahmen.vo2maxPflicht) };
   })();
+  // Alle anderen mit Ausdauerkern: dieselbe Lage als eigene Zeile (lib/masters.ts vo2maxSatz).
+  const vo2maxAllgemein = !mastersBlock && vo2maxPflichtAus({ sport: profile.sport, level: zyklusLevel }) ? vo2maxLage(true) : null;
   // ── EIGENER ANKER, NICHT DER TAPER-ANKER ────────────────────────────────
   //
   // Der Block hing an demselben Wettkampf wie die Taper-Rechnung. Das ist aber
@@ -3560,17 +3568,29 @@ export function buildAthleteContext(params: {
     const mehrsport = istMehrsport(profile.sport, profile.secondarySports);
     if (!mehrsport) return "";
     // In der MX-Rennserie gibt es keine Blockwoche (R-85, 3:1 ausgesetzt).
-    const blockwoche = !serieAktiv && istBlockwoche(profile.memberSince, today, zyklusLevel);
+    const blockwoche = !serieAktiv && istBlockwoche(profile.memberSince, today, zyklusLevel, profile.sport);
     // wochenstunden mit: R-51 (1.1) hebt das Kontingent bei niedrigem
     // Volumen an — ohne den Wert meldete die Pruefung genau die Anzahl als
-    // Ueberschreitung, die R-51 vorschreibt.
+    // Ueberschreitung, die R-51 vorschreibt. Der Masters-Deckel mit: sonst nennt
+    // dieser Block "3", die Masters-Zeile im selben Kontext "hoechstens 2". In der
+    // Entlastungswoche wird die Intensitaet nur kurz angetippt: dort eine (Pruefer-Befund
+    // 16.11.2026: "Kontingent 3" neben "Intensitaet nur kurz antippen").
+    const entlastung = !serieAktiv && zyklusLage(profile.memberSince, today, zyklusLevel).testwoche;
+    const hartTageMax = entlastung
+      ? 1
+      : mastersRahmen({ alter: alterJahre, sport: profile.sport, level: zyklusLevel, wochenstunden: profile.weeklyGoalHours }) != null
+        ? HARTE_TAGE_MAX
+        : undefined;
+    // Das Level des Zyklus: in der Fundamentphase das der Einsteiger (eine harte Einheit),
+    // dieselbe Zahl wie der Wochenvertrag.
     const regeln = mehrsportRegeln({
       sport: profile.sport,
-      level: profile.level,
+      level: zyklusLevel,
       disziplinen,
       mehrsport,
       blockwoche,
       wochenstunden: profile.weeklyGoalHours,
+      hartTageMax,
     });
     const befunde = pruefeMehrsportWoche(
       plan.filter((d) => d.date >= today).slice(0, 7).map((d) => ({
@@ -3579,7 +3599,7 @@ export function buildAthleteContext(params: {
         sessionTyp: d.sessionTyp,
         watchSport: d.watchSport,
       })),
-      { sport: profile.sport, level: profile.level, blockwoche, mehrsport, disziplinen, wochenstunden: profile.weeklyGoalHours },
+      { sport: profile.sport, level: zyklusLevel, blockwoche, mehrsport, disziplinen, wochenstunden: profile.weeklyGoalHours, hartTageMax },
     );
     return befunde.length > 0
       ? `${regeln}\nAktueller Plan: ${befunde.map((b) => `${b.text} [${b.regel}]`).join(" ")}`
@@ -4063,6 +4083,9 @@ ${buildFrameworkContext(
       races.map((r) => ({ name: r.name, date: r.date, endDate: r.endDate ?? null, kind: r.kind ?? "wettkampf" })),
       today,
     ),
+    // Die laufende Fundamentphase steuert Intensitaet und Cocktail (dieselbe Steuerung wie der
+    // Wochenvertrag, lib/planPruefKontext.ts).
+    fundament: fundament.steuerung.laeuft ? { schwelleJeWoche: fundament.steuerung.schwelleJeWoche } : null,
   },
   // R-51 (1.1): die Intensitaetsverteilung haengt am Wochenvolumen. Der Wert
   // steuerte bisher ausschliesslich, WIEVIEL trainiert wird — nie, WIE INTENSIV.
@@ -4072,6 +4095,7 @@ ${buildFrameworkContext(
   mastersBlock,
   // Sperrt eine gemeldete Beschwerde den Test der Hauptsportart, steht er nicht als PFLICHT da.
   testSperreDerHauptsportart(profile.beschwerden, today, profile.sport),
+  vo2maxAllgemein,
 )}
 
 ${

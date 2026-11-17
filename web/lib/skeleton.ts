@@ -965,7 +965,7 @@ function paarAm(s: TrainingSkeleton, tag: Wochentag, datum: string, level: Level
 
 /** Wie eine Rolle im Auftrag heisst — fuer das Modell, nicht fuer den Athleten. */
 const ROLLE_AUFTRAG: Record<SkelettRolle, string> = {
-  schluessel: "die harte Einheit (Zykluswoche bestimmt HIT oder Schwelle)",
+  schluessel: "ein Qualitaetsreiz der Woche (Schwelle, VO2max oder Wettkampftempo; in einer Blockwoche HIT)",
   grundlage: "locker",
   athletik: "Kraft/Athletik",
   ruhe: "frei",
@@ -1338,7 +1338,7 @@ export function renderSkelett(
       ? [`Streichreihenfolge bei knapper Woche (R-61, vorab vereinbart): zuerst ${s.streichreihenfolge.map(eintragName).join(", dann ")}.`]
       : []),
     readinessKurzregel(s),
-    "Die Rollen fuellst du je Woche mit dem passenden Session-Typ (Abschnitt 1): schluessel = die harte Einheit der Woche (Blockwoche HIT, sonst Schwelle), grundlage = locker, athletik = Kraft, ruhe = frei, fix = fremder Termin, nicht verschiebbar.",
+    "Die Rollen fuellst du je Woche mit dem passenden Session-Typ (Abschnitt 1): schluessel = ein Qualitaetsreiz der Woche (Schwelle, VO2max oder Wettkampftempo; in einer Blockwoche HIT), grundlage = locker, athletik = Kraft, ruhe = frei, fix = fremder Termin, nicht verschiebbar.",
     ...(freiwillige.length > 0
       ? [
           `Freiwillige feste Termine (FREIWILLIG: ${freiwillige.map((e) => `${eintragName(e)}${e.hinweis ? ` ${e.hinweis}` : ""}`).join(", ")}): er geht hin, wenn es passt. Ob einer diese Woche im Plan steht, entscheidest du nach der Woche (Belastung, Abstand harter Tage, Ziel) — erzwungen wird er nicht, verschoben auch nicht. Steht er im Plan, zaehlt er wie jeder feste Termin.`,

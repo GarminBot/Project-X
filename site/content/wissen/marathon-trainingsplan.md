@@ -3,7 +3,7 @@ titel: "Marathon-Trainingsplan: Was anders ist als beim Halbmarathon"
 beschreibung: "Vom Halbmarathon zum Marathon: wie du den langen Lauf steigerst, unterwegs isst, schrittweise taperst und am Berg nach Anstrengung statt Pace läufst."
 suchbegriff: "Trainingsplan Marathon"
 datum: "2026-11-05"
-geaendert: "2026-11-13"
+geaendert: "2026-11-16"
 bild: "hero"
 ---
 
@@ -15,7 +15,7 @@ In diesem Artikel geht es um das, was sich ändert. Wie Periodisierung und Inten
 
 Auch im Trainingsplan für den Marathon trägt das ruhige Training den grössten Teil der Woche. Die harten Einheiten setzen gezielte Reize an und über der zweiten Schwelle, und die Grauzone dazwischen hältst du bewusst kurz.
 
-Wer ein etabliertes Fundament hat, trainiert in einem Vier-Wochen-Rhythmus: eine Woche mit mehreren harten Einheiten bei reduziertem Umfang, danach drei Wochen mit mehr ruhigem Umfang und je einer harten Einheit. Wer neu einsteigt, steigert dagegen linear, mit höchstens zehn Prozent mehr Umfang pro Woche.
+Wer ein etabliertes Fundament hat, setzt jede Woche harte Reize: unter sechs Stunden zwei, einen an der Schwelle und einen darüber oder im Wettkampftempo, ab sechs Stunden zwei bis drei. Über mehrere Wochen steigt der Umfang in Wellen, mit einer Erholungswoche in regelmässigen Abständen. Wer neu einsteigt, steigert dagegen linear, mit höchstens zehn Prozent mehr Umfang pro Woche.
 
 Der Unterschied zum Halbmarathon liegt also nicht im Prinzip, sondern in der Dauer.
 

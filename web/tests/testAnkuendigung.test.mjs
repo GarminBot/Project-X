@@ -115,6 +115,7 @@ test("verdrahtet: der Kontext rechnet gestern und die Sperre der Hauptsportart m
   assert.match(coach, /const testGesperrt = testSperreDerHauptsportart\(profile\.beschwerden, today, profile\.sport\) != null;/);
   assert.match(coach, /const testGesperrtGestern = testSperreAmTag\(profile\.beschwerden, gestern, profile\.sport\) != null;/);
   assert.match(coach, /testFaellig: !serieAktiv && testHeuteAnkuendigen\(test, testGestern, testGesperrt, testGesperrtGestern\)/);
-  // Der Framework-Block bekommt dieselbe Sperre als letztes Argument.
-  assert.match(coach, /mastersBlock,\s*\/\/[^\n]*\n\s*testSperreDerHauptsportart\(profile\.beschwerden, today, profile\.sport\),\s*\)\}/);
+  // Der Framework-Block bekommt dieselbe Sperre direkt nach dem Masters-Rahmen (danach nur noch
+  // der VO2max-Erhalt fuer alle, seit dem 16.11.2026).
+  assert.match(coach, /mastersBlock,\s*\/\/[^\n]*\n\s*testSperreDerHauptsportart\(profile\.beschwerden, today, profile\.sport\),\s*vo2maxAllgemein,\s*\)\}/);
 });

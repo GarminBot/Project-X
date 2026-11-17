@@ -47,6 +47,7 @@ import type { SkelettWochenregel } from "@/db/schema";
 import type { Level, Sport } from "./framework";
 import { istVo2maxReiz, MINDESTDOSIS_MIN } from "./reiz";
 import type { SaisonPhase } from "./saison";
+import { grundmodell, mitAusdauerkern } from "./grundmodell";
 import { istBlockwoche } from "./zyklus";
 
 /** 1.3: "Masters-Modifier (>= ~45 Jahre)". */
@@ -110,7 +111,10 @@ export type MastersRahmen = {
    * Einsteiger nicht. Fuer sie bleiben die Abstaende (Punkt 2).
    */
   vo2maxPflicht: boolean;
-  /** Einsteiger haben keinen Block-Zyklus (R-03) — dann gibt es auch keine Blockwoche. */
+  /**
+   * Einsteiger haben keinen Block-Zyklus (R-03) — dann gibt es auch keine Blockwoche. Laufen,
+   * Triathlon, Langlauf, Rad und MTB ebenso nicht: sie planen kontinuierlich (lib/grundmodell.ts).
+   */
   mitBlockwoche: boolean;
 };
 
@@ -141,7 +145,7 @@ export function mastersRahmen(a: {
     blockReduziert,
     blockGrund,
     vo2maxPflicht: a.level !== "einsteiger",
-    mitBlockwoche: a.level !== "einsteiger",
+    mitBlockwoche: a.level !== "einsteiger" && grundmodell(a.sport) !== "kontinuierlich",
   };
 }
 
@@ -269,6 +273,59 @@ export function entwicklungsAnzeichen(a: {
   return out;
 }
 
+// ── VO2MAX FUER ALLE (Fynns Delta vom 14.11.2026, "VO2max universell") ───────
+//
+// Erhalt (hoechstens 14 Tage ohne VO2max-Reiz mit Dosis) und Entwicklungsblock galten bis
+// zum 16.11.2026 nur fuer Masters. Die Begruendung (Erhalt ueber Intensitaet, die
+// HIIT-Literatur) gilt altersunabhaengig, und die Schwellenrotation kann den Reiz sonst
+// monatelang verdraengen. Seither gilt beides fuer jeden mit Ausdauerkern (lib/grundmodell.ts),
+// ausser Einsteigern und waehrend der Fundamentphase. Masters behalten ihren Satz (mastersSatz)
+// mit demselben VO2max-Teil und dazu den Wochenstandard. Die Nummer der Regel kommt mit dem Register.
+
+/** Gilt der VO2max-Erhalt? Ausdauerkern, kein Einsteiger (Level des Zyklus: in der Fundamentphase "einsteiger"). */
+export function vo2maxPflichtAus(a: { sport: Sport | string | null | undefined; level: Level }): boolean {
+  return mitAusdauerkern(a.sport) && a.level !== "einsteiger";
+}
+
+/** Der VO2max-Teil des Framework-Blocks — derselbe Text fuer Masters und alle anderen. */
+function vo2maxTeil(stand: Vo2maxStand | null | undefined, extra: { block?: Vo2maxBlock | null; anzeichen?: readonly string[] }, masters: boolean): string {
+  const b = extra.block;
+  if (b) {
+    const zahl = b.min === b.max ? `genau ${b.min}` : `${b.min} bis ${b.max}`;
+    return (
+      `VO2max-ENTWICKLUNGSBLOCK bis ${b.bis}${b.grund ? ` (${b.grund})` : ""}: in jeder Woche sind die harten Tage VO2max-Formate ` +
+      `(Varianten rotierend, je mind. ${MINDESTDOSIS_MIN.vo2max} Min ueber der Schwelle), ${zahl} je Woche — die Schwelle laeuft nur auf Erhalt. ` +
+      (masters ? `Der Deckel von ${HARTE_TAGE_MAX} harten Tagen und die 72 h Abstand bleiben. ` : `Der Abstand harter Tage bleibt. `) +
+      `Danach wieder der Erhalt.`
+    );
+  }
+  let s =
+    `VO2max-Erhalt: mindestens alle 1-2 Wochen (hoechstens ${VO2MAX_SPAETESTENS_TAGE} Tage Abstand) ein echter VO2max-Reiz mit Dosis ` +
+    `(mind. ${MINDESTDOSIS_MIN.vo2max} Min ueber der Schwelle) — Ueber-Schwellen-Format aus der Rotation, Ronnestad-Kurzintervalle oder Bossi-Variation; ` +
+    `nicht mehr Intensitaet, aber nie monatelang nur Sub-Schwelle.`;
+  if (stand?.letzter) {
+    s += ` Letzter laut Plan: ${stand.letzter} (vor ${stand.tageSeit} Tagen).`;
+  } else if (stand?.tageSeit != null) {
+    s += ` In den letzten ${stand.tageSeit} Tagen stand keiner im Plan.`;
+  }
+  if (stand?.faellig) s += " DIESE WOCHE FAELLIG — plane einen ein.";
+  if (extra.anzeichen && extra.anzeichen.length > 0) {
+    s +=
+      ` Ein ENTWICKLUNGSBLOCK ist angezeigt (${extra.anzeichen.join("; ")}): ${ENTWICKLUNG_WOCHEN.min}-${ENTWICKLUNG_WOCHEN.max} Wochen, ` +
+      `in denen die harten Tage VO2max-Formate sind und die Schwelle nur auf Erhalt laeuft. Schlag ihn dem Athleten vor — zustimmen muss er. ` +
+      `Setzen ueber update_athlete_settings: wochenregeln {typ:'vo2max', min:1, max:2, bis:<in 3-6 Wochen>, grund}.`;
+  }
+  return s;
+}
+
+/**
+ * Der VO2max-Satz fuer den Framework-Block eines Athleten OHNE Masters-Rahmen (dort steht
+ * derselbe Teil in mastersSatz). Leer, wenn der Erhalt nicht gilt.
+ */
+export function vo2maxSatz(stand?: Vo2maxStand | null, extra: { block?: Vo2maxBlock | null; anzeichen?: readonly string[] } = {}): string {
+  return vo2maxTeil(stand, extra, false);
+}
+
 /**
  * Der Satz fuer den Framework-Block.
  *
@@ -286,32 +343,14 @@ export function mastersSatz(
     `Masters (R-83, 1.3, ${r.alter} J.): die Verteilung bleibt (R-51), das Alter aendert zwei andere Stellgroessen.`,
   ];
   if (r.vo2maxPflicht) {
-    const b = extra.block;
-    if (b) {
-      const zahl = b.min === b.max ? `genau ${b.min}` : `${b.min} bis ${b.max}`;
+    teile.push(vo2maxTeil(stand, extra, true));
+    // Der Wochenstandard ab 45 (Fynns Delta vom 14.11.2026): nicht mehr harte Tage, aber
+    // ein hoeherer VO2max-Anteil daran. Ohne Block: zwei harte Tage = je einer VO2max und Schwelle.
+    if (!extra.block) {
       teile.push(
-        `VO2max-ENTWICKLUNGSBLOCK bis ${b.bis}${b.grund ? ` (${b.grund})` : ""}: in jeder Woche sind die harten Tage VO2max-Formate ` +
-          `(Varianten rotierend, je mind. ${MINDESTDOSIS_MIN.vo2max} Min ueber der Schwelle), ${zahl} je Woche — die Schwelle laeuft nur auf Erhalt. ` +
-          `Der Deckel von ${HARTE_TAGE_MAX} harten Tagen und die 72 h Abstand bleiben. Danach wieder der Erhalt.`,
+        `Bei zwei harten Tagen ist der Standard je Woche 1x VO2max und 1x Schwelle, bei nur einem harten Tag im Wechsel; ` +
+          `gelenkschonende Formate bevorzugen (Huegel, Kurzintervalle, bei Beschwerden das Rad), dazu jede Woche Steigerungen oder kurze Antritte.`,
       );
-    } else {
-      let s =
-        `VO2max-Erhalt: mindestens alle 1-2 Wochen (hoechstens ${VO2MAX_SPAETESTENS_TAGE} Tage Abstand) ein echter VO2max-Reiz mit Dosis ` +
-        `(mind. ${MINDESTDOSIS_MIN.vo2max} Min ueber der Schwelle) — Ueber-Schwellen-Format aus der Rotation, Ronnestad-Kurzintervalle oder Bossi-Variation; ` +
-        `nicht mehr Intensitaet, aber nie monatelang nur Sub-Schwelle.`;
-      if (stand?.letzter) {
-        s += ` Letzter laut Plan: ${stand.letzter} (vor ${stand.tageSeit} Tagen).`;
-      } else if (stand?.tageSeit != null) {
-        s += ` In den letzten ${stand.tageSeit} Tagen stand keiner im Plan.`;
-      }
-      if (stand?.faellig) s += " DIESE WOCHE FAELLIG — plane einen ein.";
-      if (extra.anzeichen && extra.anzeichen.length > 0) {
-        s +=
-          ` Ein ENTWICKLUNGSBLOCK ist angezeigt (${extra.anzeichen.join("; ")}): ${ENTWICKLUNG_WOCHEN.min}-${ENTWICKLUNG_WOCHEN.max} Wochen, ` +
-          `in denen die harten Tage VO2max-Formate sind und die Schwelle nur auf Erhalt laeuft. Schlag ihn dem Athleten vor — zustimmen muss er. ` +
-          `Setzen ueber update_athlete_settings: wochenregeln {typ:'vo2max', min:1, max:2, bis:<in 3-6 Wochen>, grund}.`;
-      }
-      teile.push(s);
     }
   }
   teile.push(
@@ -348,6 +387,8 @@ export type MastersPruefKontext = {
   rahmen: MastersRahmen;
   level: Level;
   memberSince: Date;
+  /** Die Hauptsportart — sie entscheidet, ob es eine Blockwoche gibt (lib/grundmodell.ts). */
+  sport: Sport | null;
   vo2max: Vo2maxStand | null;
 };
 
@@ -372,11 +413,12 @@ export function mastersPruefKontext(a: {
     rahmen,
     level: a.level,
     memberSince: a.memberSince,
+    sport: a.sport ?? null,
     vo2max: a.vergangen && a.vergangen.length > 0 ? vo2maxStand(a.vergangen, a.heute) : null,
   };
 }
 
 /** Faellt dieses Datum in eine Blockwoche des Zyklus? (Dieselbe Rechnung wie das Kontingent.) */
 export function blockwocheAm(k: MastersPruefKontext, datum: string): boolean {
-  return istBlockwoche(k.memberSince, datum, k.level);
+  return istBlockwoche(k.memberSince, datum, k.level, k.sport);
 }

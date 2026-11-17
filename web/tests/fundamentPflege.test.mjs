@@ -128,7 +128,9 @@ test("die Texte an den Athleten: in eigenen Worten mit Umlauten, ohne Regelnumme
   // Was sie zusagen.
   assert.match(alle[0], /^Willkommen zurück! Nach 16 Wochen Pause starten wir mit einer Fundamentphase: bis und mit Donnerstag, 19\. November 2026 nur locker, danach eine Schwelleneinheit pro Woche/);
   assert.doesNotMatch(alle[1], /nur locker/, "liegen die zwei lockeren Wochen hinter ihm, sagt sie sie nicht an");
-  assert.match(alle[1], /starten wir mit einer Fundamentphase: eine Schwelleneinheit pro Woche und ein ruhiger Aufbau/);
+  assert.match(alle[1], /starten wir mit einer Fundamentphase: eine Schwelleneinheit pro Woche, noch nichts darüber, ein ruhiger Aufbau\./);
+  // Laufen kennt keine Blockwoche mehr (lib/grundmodell.ts): die Meldung verspricht keine.
+  assert.doesNotMatch(alle[1], /Blockwoche/);
   assert.match(alle[2], /^Willkommen zurück! Nach der langen Pause/);
   assert.match(alle[3], /Ich führe dich ab heute als Amateur\.$/, "der Einsteiger hoert vom Level");
   assert.doesNotMatch(alle[4], /Amateur/, "der Wiedereinsteiger nicht — sein Level aendert sich nicht");
@@ -224,7 +226,7 @@ test("Beginn aus den Daten: lange Pause nach dem Kontostart, Rueckkehr vor fuenf
   assert.equal(msgs.length, 1);
   assert.equal(
     msgs[0],
-    `Willkommen zurück! Nach 16 Wochen Pause starten wir mit einer Fundamentphase: bis und mit ${datumLang(shiftIsoDate(HEUTE, 8))} nur locker, danach eine Schwelleneinheit pro Woche und ein ruhiger Aufbau ohne Blockwochen. ` +
+    `Willkommen zurück! Nach 16 Wochen Pause starten wir mit einer Fundamentphase: bis und mit ${datumLang(shiftIsoDate(HEUTE, 8))} nur locker, danach eine Schwelleneinheit pro Woche, noch nichts darüber, ein ruhiger Aufbau. ` +
       `Sie endet, sobald du wieder sicher im Training stehst — das sehe ich an deinen Daten, nicht am Kalender.`,
   );
   // Die naechste Nacht: der Eintrag ist da, die Pause ist nicht mehr neu — nichts.

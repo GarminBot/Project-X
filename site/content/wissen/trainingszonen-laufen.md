@@ -3,7 +3,7 @@ titel: "Trainingszonen beim Laufen: bestimmen und richtig nutzen"
 beschreibung: "Drei Zonen statt fünf Farben: was ruhig, Grauzone und hart beim Laufen heisst, wie du deine Zonen mit einem Feldtest bestimmst und wann du neu misst."
 suchbegriff: "Trainingszonen Laufen"
 datum: "2026-10-12"
-geaendert: "2026-11-12"
+geaendert: "2026-11-16"
 bild: "funktionen"
 appBild: "plan-woche"
 ---
@@ -30,7 +30,7 @@ Die Grauzone ist nicht verboten. Für alle Level gilt dasselbe: bewusst wenig Ze
 
 Im Alltag rutscht man leicht hinein. Der lockere Lauf mit Kolleginnen und Kollegen wird zum mittelschnellen Lauf. Die Runde nach einem langen Arbeitstag wird zum Stressabbau mit Tempo. Das fühlt sich nach Training an, aber am Ende der Woche fehlt oft beides: die Ruhe für das Fundament und die Frische für die harte Einheit.
 
-Ein ruhiger Lauf ist darum kein schwacher Lauf. Er ist so gewollt. Wie viel ruhig und wie viel hart in deine Woche gehört, hängt bei Läuferinnen und Läufern mit etabliertem Fundament vom Wochenvolumen ab. Gesteuert wird das nicht über Prozentrechnen, sondern über eine Mindestzahl unterschiedlicher Qualitätsreize, bei niedrigem Volumen zwei pro Woche. Die Richtwerte dazu stehen im [Artikel zur Periodisierung](/wissen/halbmarathon-trainingsplan-periodisierung).
+Ein ruhiger Lauf ist darum kein schwacher Lauf. Er ist so gewollt. Wie viel ruhig und wie viel hart in deine Woche gehört, hängt bei Läuferinnen und Läufern mit etabliertem Fundament vom Wochenvolumen ab. Gesteuert wird das nicht über Prozentrechnen, sondern über eine Mindestzahl harter Reize pro Woche: zwei, ab sechs Stunden zwei bis drei, über zehn Stunden drei. Die Richtwerte dazu stehen im [Artikel zur Periodisierung](/wissen/halbmarathon-trainingsplan-periodisierung).
 
 ## Woran du dich in jeder Zone orientierst
 
@@ -40,7 +40,7 @@ Welche Messgrösse dich führt, hängt davon ab, wo du im Training stehst. Sniix
 - **Amateure:** Im ruhigen Bereich führen Herzfrequenz und Pace. In harten Einheiten führt die Pace aus deinem eigenen Test.
 - **Leistungssportlerinnen und Leistungssportler:** Hier führen Laktat, Pace oder Leistung. Harte Einheiten liegen bei 2,5 bis 4 mmol Laktat.
 
-Für Einsteiger gilt ohnehin eine einfachere Planung: eine lineare Steigerung statt eines Zyklus mit Blockwochen. Die Zonen bleiben dieselben, nur die Messgrösse ist eine andere.
+Für Einsteiger gilt ohnehin eine einfachere Planung: eine lineare Steigerung statt harter Reize jede Woche. Die Zonen bleiben dieselben, nur die Messgrösse ist eine andere.
 
 ## So bestimmst du deine Zonen: der Feldtest
 

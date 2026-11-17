@@ -64,7 +64,7 @@ const TEXTE: Record<ZustandsWechsel, { quelle: string; text: string }> = {
   },
   "nfor-eskalation": {
     quelle: "12.2",
-    text: "Deine Belastungssignale zeigen seit mehreren Wochen ein wiederkehrendes Muster, das über eine normale Blockwoche hinausgeht – wir bauen diese Woche bewusst stark ab und empfehlen, das mit einer Sportmedizin- oder Fachperson zu besprechen.",
+    text: "Deine Belastungssignale zeigen seit mehreren Wochen ein wiederkehrendes Muster, das über eine normale harte Woche hinausgeht – wir bauen diese Woche bewusst stark ab und empfehlen, das mit einer Sportmedizin- oder Fachperson zu besprechen.",
   },
   "lager-start": {
     quelle: "16.2/16.3",
@@ -197,14 +197,14 @@ export function fundamentMeldung(
       const zuerst = a.lockerBisText ? `bis und mit ${a.lockerBisText} nur locker, danach eine Schwelleneinheit pro Woche` : "eine Schwelleneinheit pro Woche";
       return (
         `Willkommen zurück! ${a.pauseWochen ? `Nach ${a.pauseWochen} Wochen Pause` : "Nach der langen Pause"} starten wir mit einer Fundamentphase: ` +
-        `${zuerst} und ein ruhiger Aufbau ohne Blockwochen. ` +
+        `${zuerst}, noch nichts darüber, ein ruhiger Aufbau. ` +
         `Sie endet, sobald du wieder sicher im Training stehst — das sehe ich an deinen Daten, nicht am Kalender.`
       );
     }
     case "fundament-ende":
       return a.grund === "kriterien"
         ? `Deine Fundamentphase ist geschafft: Du hast die letzten vier Wochen zuverlässig trainiert, deine Grundlage ist stabil, und die ${a.art === "einsteiger" ? "Tempo-Einheiten" : "Schwelleneinheiten"} hast du gut vertragen. ` +
-            `Ab jetzt gilt das normale Training, mit Blockwochen und auch mit Einheiten über der Schwelle.${einsteigerZeile}`
+            `Ab jetzt gilt das normale Training, mit mehr harten Einheiten und auch mit Einheiten über der Schwelle.${einsteigerZeile}`
         : `Deine Fundamentphase endet heute. Ich hatte dich gefragt, ob wir sie verlängern sollen, und keinen Grund dafür gehört. ` +
             `Ab jetzt gilt das normale Training.${einsteigerZeile} Passt es noch nicht, sag es mir — dann verlängern wir, mit einem Grund und einem Datum.`;
     case "fundament-entscheid": {

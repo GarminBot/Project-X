@@ -149,7 +149,8 @@ test("Auftrag ans Kontextende: genau die Tage dieser Planung, je Abmachung eine 
   assert.match(noe, /- Di 27\.10\., Mi 28\.10\., Do 29\.10\., Fr 30\.10\., Di 03\.11\.,.*: nichts vor 12 Uhr/);
   assert.match(noe, /- Mo 26\.10\., Fr 30\.10\., Mo 02\.11\., Fr 06\.11\.: Ruhetag\./);
   const erich = vereinbarungenAuftrag(ERICH, daten);
-  assert.match(erich, /- Di 27\.10\., Di 03\.11\.: zwei Einheiten, zwei Eintraege mit slot "am" und "pm" \(am: die harte Einheit .*\(laufsport\); pm: Kraft\/Athletik\)/);
+  // Die Rolle "schluessel" heisst seit dem 16.11.2026 "ein Qualitaetsreiz der Woche" (lib/skeleton.ts ROLLE_AUFTRAG).
+  assert.match(erich, /- Di 27\.10\., Di 03\.11\.: zwei Einheiten, zwei Eintraege mit slot "am" und "pm" \(am: ein Qualitaetsreiz der Woche .*\(laufsport\); pm: Kraft\/Athletik\)/);
   assert.match(erich, /- Do 29\.10\., Do 05\.11\.: zwei Einheiten/);
   // Nur Tage, die geplant werden — der rollende Tag bekommt nur seinen.
   assert.doesNotMatch(vereinbarungenAuftrag(ERICH, ["2026-11-05"]), /Di 03\.11\./);

@@ -18,6 +18,7 @@
 // und wurde nie ausgefuehrt.
 
 import type { Level, Sport } from "./framework";
+import { grundmodell } from "./grundmodell";
 import { shiftIsoDate, wochenMontag } from "./time";
 
 // ── DER ZYKLUS ZAEHLT IN KALENDERWOCHEN (12.11.2026, Entscheid Fynn: "c") ─────
@@ -410,8 +411,12 @@ export function derivedMesocycleWeek(memberSince: Date, today: string): 1 | 2 | 
  * einzige Quelle, und coach.ts konnte sie nicht lesen, ohne einen Import-Zyklus
  * ueber plan.ts zu bauen. Jetzt steht sie einmal hier.
  */
-export function istBlockwoche(memberSince: Date, heute: string, level: Level): boolean {
+export function istBlockwoche(memberSince: Date, heute: string, level: Level, sport: Sport | string | null | undefined): boolean {
   if (level === "einsteiger") return false;
+  // Laufen, Triathlon, Langlauf, Rad und MTB planen kontinuierlich (lib/grundmodell.ts): keine Blockwoche,
+  // der 3:1-Rhythmus regelt dort nur Umfang, Entlastung und Test. Die Sportart ist Pflicht, damit
+  // kein Aufrufer die Woche anders liest als die anderen.
+  if (grundmodell(sport) === "kontinuierlich") return false;
   // ── EINE DELOADWOCHE IST NIE EINE BLOCKWOCHE ────────────────────────────
   //
   // Die 1-4-Rotation und der Deload-Zaehler haben denselben Anker, aber einen

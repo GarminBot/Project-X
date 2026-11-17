@@ -3,7 +3,7 @@ titel: "Laufen im Winter: Training, Laufband und Erkältung"
 beschreibung: "Laufen im Winter: wofür die kalten Monate im Trainingsjahr da sind, wie du bei Dunkelheit und Glätte trainierst und was bei einer Erkältung gilt."
 suchbegriff: "Laufen im Winter"
 datum: "2026-11-12"
-geaendert: "2026-11-13"
+geaendert: "2026-11-16"
 bild: "ueber"
 appBild: "dashboard-handy"
 ---
@@ -22,7 +22,7 @@ Wie die Phasen und Zyklen ineinandergreifen, steht im Artikel [Halbmarathon-Trai
 
 ## Wie viel Intensität im Winter bleibt
 
-Grundlage heisst nicht null Tempo. Auch in der Vorbereitung bleibt die Intensität im Plan, nur vorsichtiger dosiert. Wer etabliert trainiert, behält auch jetzt jede Woche mindestens eine harte Einheit; die Woche mit mehreren harten Einheiten fällt vorsichtiger aus als später in der Saison. Einsteigerinnen und Einsteiger bauen ruhig auf, setzen aber regelmässig kurze Reize, etwa Steigerungsläufe am Ende eines lockeren Laufs.
+Grundlage heisst nicht null Tempo. Auch in der Vorbereitung bleibt die Intensität im Plan, nur vorsichtiger dosiert. Wer etabliert trainiert, behält auch jetzt jede Woche harte Reize, je nach Wochenstunden zwei oder mehr; im Winter liegen sie eher an und knapp unter der Schwelle als weit darüber. Einsteigerinnen und Einsteiger bauen ruhig auf, setzen aber regelmässig kurze Reize, etwa Steigerungsläufe am Ende eines lockeren Laufs.
 
 Monate ganz ohne harte Einheit sind nicht die sichere Wahl, sondern eine Falle: Der schnelle Bereich bleibt über den ganzen Winter liegen, und im Frühling fehlt er.
 

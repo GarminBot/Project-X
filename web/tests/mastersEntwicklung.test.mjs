@@ -108,11 +108,11 @@ test("der Satz im Kontext: Erhalt, angezeigter Block, laufender Block", () => {
 
 // ── Der Block als Wochenregel ─────────────────────────────────────────────────
 
-test("das Werkzeug: nur fuer Masters, 3 bis 6 Wochen, mit Grund — sonst einzeln abgelehnt", () => {
+test("das Werkzeug: nur wo der Block erlaubt ist (vo2maxErlaubt), 3 bis 6 Wochen, mit Grund — sonst einzeln abgelehnt", () => {
   const regel = (extra = {}) => ({ typ: "vo2max", min: 1, max: 2, bis: shiftIsoDate(HEUTE, 28), grund: "VO2max faellt", ...extra });
   const nein = wochenregelnAusEingabe([regel()], HEUTE, { vo2maxErlaubt: false });
   assert.deepEqual(nein.regeln, []);
-  assert.match(nein.abgelehnt[0], /Entwicklungsblock gilt nur fuer Masters ab 45/);
+  assert.match(nein.abgelehnt[0], /Entwicklungsblock gilt nur in einer Ausdauersportart/);
 
   const ok = wochenregelnAusEingabe([regel()], HEUTE, { vo2maxErlaubt: true });
   assert.deepEqual(ok.regeln, [{ typ: "vo2max", min: 1, max: 2, bis: shiftIsoDate(HEUTE, 28), grund: "VO2max faellt" }]);
@@ -214,7 +214,10 @@ test("der Pruef-Kontext gibt den Block nur, wo er gilt: Masters mit VO2max-Pflic
     });
   const naechster = shiftIsoDate(MO, 7);
   assert.ok(kontext({}).soll(naechster, shiftIsoDate(naechster, 6)).vo2max, "Masters: der Block gilt");
-  assert.equal(kontext({ birthYear: jahr - 30 }).soll(naechster, shiftIsoDate(naechster, 6)).vo2max ?? null, null, "unter 45: nicht");
+  // Seit dem 16.11.2026 fuer alle mit Ausdauerkern (VO2max fuer alle), nicht nur ab 45.
+  assert.ok(kontext({ birthYear: jahr - 30 }).soll(naechster, shiftIsoDate(naechster, 6)).vo2max, "unter 45 mit Ausdauerkern: der Block gilt");
+  assert.equal(kontext({ birthYear: jahr - 30, sport: "hyrox" }).soll(naechster, shiftIsoDate(naechster, 6)).vo2max ?? null, null, "Hyrox unter 45: kein Ausdauerkern");
+  assert.equal(kontext({ birthYear: jahr - 30, level: "einsteiger" }).soll(naechster, shiftIsoDate(naechster, 6)).vo2max ?? null, null, "Einsteiger: nicht");
   assert.equal(kontext({ sport: "fussball" }).soll(naechster, shiftIsoDate(naechster, 6)).vo2max ?? null, null, "Fussball: R-83 gilt nicht");
   const wieder = { art: "wiedereinstieg", beginn: shiftIsoDate(HEUTE, -30), quelle: "athlet", pauseWochen: 20 };
   assert.equal(kontext({ fundament: wieder }).soll(naechster, shiftIsoDate(naechster, 6)).vo2max ?? null, null, "in der Fundamentphase nichts ueber der Schwelle");
@@ -225,8 +228,13 @@ test("Verdrahtung: Pruefung, Zweitversuch, /plan und Kontext kennen den Block", 
   assert.match(sanity, /const block = vo2maxBefund\(b\);/);
   assert.match(sanity, /befunde\.push\(\.\.\.pruefeVo2maxBlock\(ctx, bilanzen\)\);/, "die Pruefung ruft den Block-Befund auch");
   assert.match(sanity, /wochenregel: "vo2max",/);
-  // Danach darf die vereinbarte Sportart folgen (tests/sportWochenregel.test.mjs) — der Block bleibt im Zweitversuch.
-  assert.match(lies("../lib/plan.ts"), /qualitaetBefund\(b\)\?\.text, vo2maxBefund\(b\)\?\.text(?:, \.\.\.sportBefunde\(b\)\.map\(\(s\) => s\.text\))?\]/);
+  // Zwischen Qualitaet und Block steht seit dem 16.11.2026 die Untergrenze nach Wochenstunden
+  // (katalogLuecke), danach darf die vereinbarte Sportart folgen (tests/sportWochenregel.test.mjs)
+  // — der Block bleibt im Zweitversuch.
+  assert.match(
+    lies("../lib/plan.ts"),
+    /qualitaetBefund\(b\)\?\.text(?: \?\? \([^\n]*katalogLuecke\(b\) : null\))?,\s*vo2maxBefund\(b\)\?\.text,?\s*(?:\.\.\.sportBefunde\(b\)\.map\(\(s\) => s\.text\),?\s*)?\]/,
+  );
   assert.match(lies("../app/plan/page.tsx"), /b\.wochenregel === "qualitaet" \|\| b\.wochenregel === "vo2max"/);
   const coach = lies("../lib/coach.ts");
   assert.match(coach, /vo2maxBlockAus\(/);
@@ -244,7 +252,8 @@ test("Verdrahtung: Pruefung, Zweitversuch, /plan und Kontext kennen den Block", 
   // Die Werkzeug-Beschreibung nennt die Art und ihre Grenzen.
   const werkzeug = lies("../lib/settingsTool.ts");
   assert.match(werkzeug, /enum: \["kraft", "qualitaet", "vo2max"(?:, "sport")?\]/);
-  assert.match(werkzeug, /vo2maxErlaubt: mastersFuerBlock/);
+  assert.match(werkzeug, /vo2maxErlaubt: blockErlaubt/);
+  assert.match(werkzeug, /rahmenFuerBlock \? rahmenFuerBlock\.vo2maxPflicht : vo2maxPflichtAus\(\{ sport: profil\.sport, level: steuerung\.zyklusLevel \}\)/);
 });
 
 // ── Reiz-Bilanz und Protein ───────────────────────────────────────────────────
@@ -306,7 +315,7 @@ test("Protein am oberen Ende ab 45: 0.4 g/kg nach der Einheit, 2.0 g/kg am Tag, 
 
 // ── Das Werkzeug gegen die lokale Datenbank ───────────────────────────────────
 
-test("das Werkzeug setzt den Block fuer einen Masters-Athleten und lehnt ihn sonst ab", { skip: LOKAL ? false : "nur gegen eine lokale Datenbank" }, async () => {
+test("das Werkzeug setzt den Block fuer jeden mit Ausdauerkern und lehnt ihn ohne ab", { skip: LOKAL ? false : "nur gegen eine lokale Datenbank" }, async () => {
   const { db } = await import("../db/index.ts");
   const { users, athleteProfiles } = await import("../db/schema.ts");
   const { eq } = await import("drizzle-orm");
@@ -319,12 +328,12 @@ test("das Werkzeug setzt den Block fuer einen Masters-Athleten und lehnt ihn son
   after(async () => {
     for (const id of ids) await db.delete(users).where(eq(users.id, id));
   });
-  const konto = async (birthYear) => {
+  const konto = async (birthYear, sport = "laufsport") => {
     const [u] = await db.insert(users).values({ email: `masters-${randomUUID()}@test.invalid`, name: "Probe" }).returning({ id: users.id });
     ids.push(u.id);
     await db.insert(athleteProfiles).values({
       userId: u.id,
-      sport: "laufsport",
+      sport,
       level: "amateur",
       birthYear,
       weeklyGoalHours: 7,
@@ -343,8 +352,14 @@ test("das Werkzeug setzt den Block fuer einen Masters-Athleten und lehnt ihn son
   await executeSettingsTool(alt, { reasoning: "doch nicht", wochenregelnAufheben: ["vo2max"] });
   assert.deepEqual((await getAthleteProfile(alt)).trainingSkeleton?.wochenregeln ?? [], []);
 
+  // Seit dem 16.11.2026 auch unter 45, wenn die Sportart einen Ausdauerkern hat.
   const jung = await konto(jahr - 30);
-  const n = await executeSettingsTool(jung, { reasoning: "Block", wochenregeln: [{ typ: "vo2max", bis, grund: "VO2max faellt" }] });
-  assert.match(n, /Entwicklungsblock gilt nur fuer Masters ab 45/, n);
-  assert.deepEqual((await getAthleteProfile(jung)).trainingSkeleton?.wochenregeln ?? [], [], "nichts gespeichert");
+  const j = await executeSettingsTool(jung, { reasoning: "Block", wochenregeln: [{ typ: "vo2max", bis, grund: "VO2max faellt" }] });
+  assert.match(j, /VO2max-Entwicklungsblock/, j);
+  assert.deepEqual((await getAthleteProfile(jung)).trainingSkeleton.wochenregeln, [{ typ: "vo2max", min: 1, max: 2, bis, grund: "VO2max faellt" }]);
+  // Ohne Ausdauerkern (Hyrox unter 45) bleibt er abgelehnt.
+  const hyrox = await konto(jahr - 30, "hyrox");
+  const n = await executeSettingsTool(hyrox, { reasoning: "Block", wochenregeln: [{ typ: "vo2max", bis, grund: "VO2max faellt" }] });
+  assert.match(n, /Entwicklungsblock gilt nur in einer Ausdauersportart/, n);
+  assert.deepEqual((await getAthleteProfile(hyrox)).trainingSkeleton?.wochenregeln ?? [], [], "nichts gespeichert");
 });

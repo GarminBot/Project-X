@@ -128,5 +128,17 @@ async function abschnittNachschlagen(input: FrameworkToolInput): Promise<string>
   if (!section) {
     return `Abschnitt ${nummer} gibt es nicht. Verfügbar:\n${verzeichnis}`;
   }
+  // Der Zyklus (Abschnitt 1) und die Level-Tabellen (Abschnitt 4) sind seit dem 16.11.2026 fuer
+  // die Sportarten mit Ausdauerkern ueberholt (lib/grundmodell.ts, lib/intensitaet.ts); das
+  // Dokument selbst wird erst mit dem ganzen Delta nachgefuehrt. Sonst las der Coach hier die
+  // Blockwoche, die seine Planung nicht mehr kennt.
+  if (!athletinnen && (nummer === 1 || nummer === 4)) return `${ZYKLUS_STAND}\n\n${section.inhalt}`;
   return section.inhalt;
 }
+
+/** Was im Zyklus und in den Level-Tabellen nicht mehr gilt — derselbe Stand wie im Planungsprompt. */
+export const ZYKLUS_STAND =
+  "[STAND 16.11.2026, geht dem Text unten vor: Laufen, Triathlon, Langlauf, Rad und MTB planen OHNE Blockwoche und ohne 'LIT-Woche mit einer harten Einheit'. " +
+  "Jede Woche traegt Qualitaetsreize nach Wochenstunden (unter 6 h zwei, 6 bis 10 h zwei bis drei, ueber 10 h drei; ab 45 hoechstens zwei harte Tage), " +
+  "aus Schwelle und VO2max oder Wettkampftempo; der 3:1-Rhythmus regelt dort nur Umfang, Entlastung und Test. Die Level-Tabellen gelten fuer diese Sportarten nur noch fuer die Inhalte, nicht fuer die Zahl. " +
+  "Fuer Hyrox, MX, Fussball und Fitness gilt der Text unten weiter.]";
