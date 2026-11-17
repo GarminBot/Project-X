@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const { normalisiereSkelett, wochenregelText, wochenregelLabel } = await import("../lib/skeleton.ts");
-const { familieDerPlanzeile, wendeRegelnAn, wochenBilanzen, sportBefunde, wochenvertragAuftrag } = await import("../lib/wochenvertrag.ts");
+const { familieDerPlanzeile, wendeRegelnAn, wochenBilanzen, sportBefunde, wochenvertragAuftrag, bilanzZeile } = await import("../lib/wochenvertrag.ts");
 const { pruefePlan } = await import("../lib/planSanity.ts");
 const { wochenregelnAusEingabe } = await import("../lib/settingsTool.ts");
 
@@ -177,6 +177,13 @@ test("weich mit Platz: eine kurze lockere Einheit wechselt gleich lang, und so s
   assert.equal(rad(ausgefallen).platz, null, "eine ausgefallene Einheit ist kein Tausch");
   // Eine Rad-Einheit, die schon dasteht, ist kein Tausch: sie zaehlt.
   assert.equal(rad(wocheAus(OHNE_PLATZ, { "2026-11-27": ["Lockere Ausfahrt Rad", { durationMin: 45 }] })).ist, 1);
+  // Bei zwei je Woche ist die eine Radfahrt, die dasteht, nie der Tausch fuer die zweite.
+  const zweiRad = (m, so) => wendeRegelnAn(LEER, [{ ...WEICH, min: 2 }], m, so);
+  const mitRad = wocheAus(OHNE_PLATZ, { "2026-11-27": ["Lockere Ausfahrt Rad", { durationMin: 45 }] });
+  const b2 = wochenBilanzen({ zeilen: mitRad, heute: HEUTE, soll: zweiRad }).find((x) => x.montag === "2026-11-23");
+  assert.deepEqual([b2.sportarten[0].ist, b2.sportarten[0].platz], [1, null]);
+  // Die Zeile fuer den Coach sagt, dass es weich ist.
+  assert.match(bilanzZeile(radBilanz(zeilen)), /Rad 0 von 1 \(vereinbart, wenn es drin liegt\)/);
   // Nie heute: der Tag kann schon begonnen haben.
   assert.equal(rad(zeilen, { heute: "2026-11-27" }).platz, null);
 });

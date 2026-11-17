@@ -519,7 +519,7 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
             weich: {
               type: "boolean",
               description:
-                "Nur bei typ sport: true heisst «wenn es drin liegt» — eingeplant, wenn Wochenumfang, Abstand harter Tage und feste Termine es zulassen; fehlt sie ohne Platz, ist das kein Befund. Ohne weich ist sie fest: jede Woche.",
+                "Nur bei typ sport: true heisst «wenn es drin liegt» — eingeplant an einem freien Tag (ein Ruhetag bleibt, der Wochenumfang reicht) oder an Stelle einer kurzen lockeren Einheit, gleich lang; nie an einem festen Termin, nie an Stelle des Ankers, des langen Laufs oder einer harten Einheit. Fehlt sie ohne Platz, ist das kein Befund. Ohne weich ist sie fest: jede Woche.",
             },
             min: { type: "integer", minimum: 0, maximum: 5 },
             max: { type: "integer", minimum: 0, maximum: 5, description: "Bei typ qualitaet und vo2max." },
