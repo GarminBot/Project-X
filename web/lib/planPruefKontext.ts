@@ -34,7 +34,7 @@ import { sportFamilie } from "./sportFamilie";
 import { istMxAufzeichnung } from "./mx";
 import { reizFenster } from "./intensitaet";
 import { istBlockwoche, zyklusLage } from "./zyklus";
-import { blockmodellAm, wirksameBlockOption } from "./grundmodell";
+import { blockmodellAm, mitAusdauerkern, wirksameBlockOption } from "./grundmodell";
 import { disziplinDerEinheit } from "./sportreihe";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag, zurichDayKey } from "./time";
 import { kraftImWiedereinstieg, wiedereinstiegAus, type Wiedereinstieg } from "./wiedereinstieg";
@@ -52,6 +52,7 @@ import { serieDerWoche, wirksameRennserien, type RennserieMarker } from "./renns
 import { familieDerHauptsportart, normalisiereBeschwerden, sperreAus } from "./beschwerden";
 import type { FundamentEintrag, PerformanceSettings, TrainingSkeleton } from "@/db/schema";
 import { zielbaenderAus } from "./zielBaender";
+import { arbeitszeitStand, STUFEN_SPORTARTEN } from "./arbeitszeit";
 import { sichtbareSchwellen } from "./thresholds";
 
 /** Wieviele Wochen ab dem Montag der laufenden Woche mit Ausnahmen belegt werden (Planfenster + Reserve). */
@@ -565,12 +566,27 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
         })();
 
   const vergangen = a.vergangen ?? [];
+  // Die Arbeitszeit je Reizart (lib/arbeitszeit.ts): aus den vergangenen Planzeilen, nur mit
+  // Ausdauerkern, nicht fuer Einsteiger und nicht in der Fundamentphase (dort gilt ihr Auftrag).
+  // Die Ausnahmen-Liste beginnt mit der laufenden Woche; fuer vergangene Wochen zaehlen die
+  // Entlastungswoche des Zyklus und eine Wettkampfwoche.
+  const qualitaetAusgenommen = (montag: string): boolean => {
+    const sonntag = shiftIsoDate(montag, 6);
+    if (profile.memberSince && zyklusLage(profile.memberSince, montag, level).testwoche) return true;
+    if (a.races.some((r) => r.kind !== "trainingslager" && r.date >= montag && r.date <= sonntag)) return true;
+    return soll(montag, sonntag).ausnahmen.some((x) => x.gilt.includes("qualitaet"));
+  };
+  const arbeitszeit =
+    a.vergangen && mitAusdauerkern(sport) && level !== "einsteiger" && !fundament.laeuft
+      ? { stand: arbeitszeitStand(a.vergangen, heute, qualitaetAusgenommen), stufen: STUFEN_SPORTARTEN.has(sport ?? ""), ausnahmeAm: qualitaetAusgenommen }
+      : null;
   const kontext: PruefKontext = {
     skelett,
     sport: sport ?? undefined,
     blockOption,
     // Die Zielbaender aus dem letzten Test (lib/zielBaender.ts) — nur sichtbare, plausible Schwellen.
     zielbaender: zielbaenderAus(sichtbareSchwellen(profile.performanceSettings)),
+    arbeitszeit,
     kraftphase: lage.phase,
     plyo: plyoRahmen({ level: profile.level, alter }),
     masters: mastersPruefKontext({

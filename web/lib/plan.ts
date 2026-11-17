@@ -65,6 +65,7 @@ import { kraftAbstandAuftrag, kraftVerstoesse } from "./kraftAbstand";
 import { TEST_AUFTRAG, testsMitZielwert } from "./testOhneZiel";
 import { zielwertAuftrag, zielwertBefunde } from "./zielBaender";
 import { katalogLuecke, kraftBefund, qualitaetBefund, langerLaufBefund, sportBefunde, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
+import { arbeitszeitAuftrag } from "./arbeitszeit";
 import { blockmodellAm, katalogAm, wirksameBlockOption, type BlockOption } from "./grundmodell";
 import { netzFuerNeuaufbau } from "./wochenvertragNetz";
 import { aktiveTerminTage, decktTerminAb, istAktiv } from "./partnerTermine";
@@ -2446,6 +2447,9 @@ async function neuplanungAusfuehren(
     wochenAuftrag += TEST_AUFTRAG;
     // Watt und Pace der Einheiten aus den gerechneten Zielbaendern (lib/zielBaender.ts).
     if (wochenKontext.kontext.zielbaender) wochenAuftrag += zielwertAuftrag(wochenKontext.kontext.zielbaender);
+    // Die Arbeitszeit je Reizart steigt ueber den Block (lib/arbeitszeit.ts).
+    const az = wochenKontext.kontext.arbeitszeit;
+    if (az) wochenAuftrag += arbeitszeitAuftrag(az.stand, az.stufen);
   } catch (err) {
     console.error(`Plan ${userId}: Wochenvertrag nicht rechenbar — der Plan entsteht ohne ihn:`, err);
     wochenKontext = null;
