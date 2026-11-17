@@ -8,8 +8,8 @@
 -- (lib/verfuegbarkeit.ts), aus der Antwort auf die Rueckfrage vor einem Fahrtag oder vom
 -- Werkzeug fuer die Einstellungen.
 --
--- activities.leistungskurve: die Bestwerte einer Radeinheit ueber feste Dauern und der
--- Abfall nach 2 Stunden (lib/leistungskurve.ts), fuer das Limiter-Profil.
+-- activities.leistungskurve: die Bestwerte einer Radeinheit ueber 5, 20 und 60 Minuten
+-- (lib/leistungskurve.ts), fuer das Limiter-Profil.
 --
 -- Nur HINZUFUEGEN, alle drei ohne Default und nullable — also zuerst gegen Produktion,
 -- dann der Code. Von Hand geschrieben wie 0112-0124 (der Snapshot liegt hinter dem Schema).
