@@ -27,7 +27,8 @@
 // Jeder Webhook-Aufruf und jede Web-Anfrage laeuft in einer eigenen Invocation (CLAUDE.md,
 // Regel 6). Der Merker ist eine Zeile in rate_limits (Vorgang "gleiche-nachricht", Schluessel
 // Konto und Pruefsumme des Texts), wie die Warteschlange des Messengers, ohne Migration:
-//   fenster_start  Ankunft des Zugs, dem die Zeile gehoert
+//   fenster_start  Ankunft des Zugs, dem die Zeile gehoert; nach seiner Antwort deren Zeitpunkt
+//                  (so kommt nie ein Morgengruss, der waehrend des Zugs dazwischenkam, zurueck)
 //   treffer        0 laeuft, 1 beantwortet, 2 gescheitert
 //   gesperrt_bis   Ankunft + GLEICH_FENSTER_MIN
 // Ein Zug, der nach LAEUFT_HOECHSTENS_S noch "laeuft", ist tot (Vercel-Zeitdeckel 300 s,
@@ -114,7 +115,7 @@ export async function meldeAn(userId: string, text: string): Promise<GleichLage 
     const erst = (da.rows as { seit: string; treffer: number }[])[0];
     if (!erst) return null;
     if (Number(erst.treffer) === STATUS.laeuft) return { art: "laeuft-schon" };
-    const antwort = await gespeicherteAntwort(userId, text, erst.seit);
+    const antwort = Number(erst.treffer) === STATUS.beantwortet ? await gespeicherteAntwort(userId, erst.seit) : null;
     if (antwort) return { art: "beantwortet", antwort };
     // Beantwortet, aber keine gespeicherte Antwort (eine Absage, die nicht in den Verlauf
     // kommt, oder ein geloeschter Verlauf): diesen Zug normal laufen lassen und uebernehmen.
@@ -133,34 +134,47 @@ export async function meldeAn(userId: string, text: string): Promise<GleichLage 
 }
 
 /**
- * Die Antwort des ersten Zugs: die erste Coach-Nachricht nach der juengsten Nachricht des
- * Athleten mit genau diesem Text seit seiner Ankunft (5 s Spielraum fuer die Uhren).
+ * Die Antwort des ersten Zugs. Beim Abschluss merkt sich die Zeile ihren Zeitpunkt
+ * (`meldeErgebnis` setzt `fenster_start` auf die juengste Coach-Nachricht seit der Ankunft):
+ * "die erste Coach-Nachricht nach der Frage" waere ein Morgengruss oder eine Rueckmeldung
+ * nach dem Training gewesen, wenn sie waehrend des Zugs dazwischenkam.
  */
-async function gespeicherteAntwort(userId: string, text: string, seit: string): Promise<string | null> {
+async function gespeicherteAntwort(userId: string, seit: string): Promise<string | null> {
   const r = await db.execute(sql`
-    select a.content from coach_messages u
-    join lateral (
-      select content from coach_messages a
-      where a.user_id = u.user_id and a.role = 'assistant' and a.created_at > u.created_at
-      order by a.created_at limit 1
-    ) a on true
-    where u.user_id = ${userId} and u.role = 'user' and btrim(u.content) = ${text.trim()}
-      and u.created_at >= ${seit}::timestamptz - interval '5 seconds'
-    order by u.created_at desc limit 1
+    select content from coach_messages
+    where user_id = ${userId} and role = 'assistant' and created_at = ${seit}::timestamptz
+    limit 1
   `);
-  const inhalt = (r.rows as { content: string }[])[0]?.content ?? null;
-  return inhalt && !istFehlerAntwort(inhalt) ? inhalt : null;
+  return (r.rows as { content: string }[])[0]?.content ?? null;
 }
 
-/** Der Zug ist fertig. Nur die eigene Zeile (seit), sonst gehoert sie laengst einem anderen. Wirft nie. */
+/**
+ * Der Zug ist fertig. Nur die eigene Zeile (seit), sonst gehoert sie laengst einem anderen.
+ * Beantwortet: `fenster_start` wird der Zeitpunkt seiner Antwort, der juengsten Coach-Nachricht
+ * seit der Ankunft (beide Chat-Wege speichern sie unmittelbar davor). Steht keine da (eine
+ * Absage, die nicht in den Verlauf kommt), bleibt die Ankunft, und die naechste gleiche
+ * Nachricht laeuft normal. Wirft nie.
+ */
 export async function meldeErgebnis(marke: GleichMarke | null | undefined, antwort: string | null): Promise<void> {
   if (!marke) return;
-  const status = antwort != null && !istFehlerAntwort(antwort) ? STATUS.beantwortet : STATUS.gescheitert;
+  const beantwortet = antwort != null && !istFehlerAntwort(antwort);
+  const userId = marke.schluessel.split(":")[0];
   try {
-    await db.execute(sql`
-      update rate_limits set treffer = ${status}
-      where bucket = ${VORGANG} and schluessel = ${marke.schluessel} and fenster_start = ${marke.seit}::timestamptz
-    `);
+    await db.execute(
+      beantwortet
+        ? sql`
+          update rate_limits r set treffer = ${STATUS.beantwortet},
+            fenster_start = coalesce((
+              select max(m.created_at) from coach_messages m
+              where m.user_id = ${userId} and m.role = 'assistant' and m.created_at >= r.fenster_start
+            ), r.fenster_start)
+          where r.bucket = ${VORGANG} and r.schluessel = ${marke.schluessel} and r.fenster_start = ${marke.seit}::timestamptz
+        `
+        : sql`
+          update rate_limits set treffer = ${STATUS.gescheitert}
+          where bucket = ${VORGANG} and schluessel = ${marke.schluessel} and fenster_start = ${marke.seit}::timestamptz
+        `,
+    );
   } catch (err) {
     console.error(`[gleiche-nachricht] Ergebnis nicht gespeichert:`, err);
   }

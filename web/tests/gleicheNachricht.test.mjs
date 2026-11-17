@@ -178,6 +178,20 @@ test("gescheitert mit einer Absage im Verlauf (Web-Chat): dieselbe Nachricht lae
   assert.equal((await G.meldeAn(id, TEXT))?.art, "laeuft-jetzt");
 });
 
+test("kommt waehrend des Zugs eine andere Coach-Nachricht dazwischen (Morgengruss), ist die Antwort die des Zugs", async () => {
+  const id = await konto();
+  const erst = await G.meldeAn(id, TEXT);
+  await db.insert(coachMessages).values({ userId: id, role: "user", content: TEXT });
+  await warte(5);
+  await db.insert(coachMessages).values({ userId: id, role: "assistant", content: "Guten Morgen! Heute steht ein lockerer Lauf an." });
+  await warte(5);
+  await db.insert(coachMessages).values({ userId: id, role: "assistant", content: "DIE ANTWORT DES ZUGS" });
+  await G.meldeErgebnis(erst.marke, "DIE ANTWORT DES ZUGS");
+  const lage = await G.meldeAn(id, TEXT);
+  assert.equal(lage?.art, "beantwortet");
+  assert.equal(lage.antwort, "DIE ANTWORT DES ZUGS");
+});
+
 test("die Antwort des ersten Zugs ist die erste Coach-Nachricht nach SEINER Frage, nicht eine aeltere", async () => {
   const id = await konto();
   // Dieselbe Frage von gestern mit ihrer Antwort: zaehlt nicht.
