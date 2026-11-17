@@ -190,8 +190,12 @@ test("die Kraft-Warnung traegt ihren Text fuer /plan mit — in den Worten des A
   // der Athletentext gilt immer, ein Pruefhinweis an den Coach nie (tests/planBefundAnzeige.test.mjs).
   assert.equal(athletenZeile(b), b.athletenText);
   assert.match(seite, /const text = athletenZeile\(b\);/);
-  // Offen stehen die Kraft-Warnung UND eine vereinbarte Wochenzahl, die der Plan nicht haelt.
-  assert.match(seite, /\(b\) => b\.woche != null && b\.stufe === "warnung" && \(b\.art === "kraft" \|\| b\.wochenregel === "qualitaet" \|\| b\.wochenregel === "vo2max" \|\| b\.wochenregel === "sport"\)/);
+  // Offen stehen die Kraft-Warnung UND eine vereinbarte Wochenzahl, die der Plan nicht haelt —
+  // seit dem 17.11.2026 auch der fehlende lange Lauf (tests/langerLauf.test.mjs).
+  assert.match(
+    seite,
+    /\(b\) => b\.woche != null && b\.stufe === "warnung" && \(b\.art === "kraft" \|\| b\.wochenregel === "qualitaet" \|\| b\.wochenregel === "vo2max" \|\| b\.wochenregel === "sport"(?: \|\| b\.wochenregel === "langerLauf")?\)/,
+  );
   // Der Satz zur Erhaltungseinheit gehoert nur zur Kraft.
   assert.match(seite, /\{g\[0\]\.art === "kraft"\s+\? " Sag dem Coach im Chat, an welchem Tag sie passt/);
   // Je Art ein Hinweis: die naechste Woche im Wortlaut (in den Worten des Athleten), weitere als Zahl.
