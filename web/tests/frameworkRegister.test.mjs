@@ -26,7 +26,8 @@ function registerRegeln() {
   const register = frameworkSection(0)?.inhalt ?? "";
   return zeilenVon(register)
     .filter((z) => z.startsWith("| R-"))
-    .map((z) => z.slice(2, 6));
+    // Die Kennung ganz: seit dem Delta vom 14.11.2026 gibt es dreistellige (R-100 bis R-111).
+    .map((z) => z.slice(2).split(" ")[0]);
 }
 
 /** Zeilen eines Abschnitts, getrimmt — ohne Regex, siehe Kopf von tabellenZeile(). */
@@ -78,7 +79,7 @@ test("jede im Code genannte Regel steht auch im Register", () => {
       if (eintrag.isDirectory()) { lauf(pfad); continue; }
       if (!eintrag.name.endsWith(".ts")) continue;
       const text = readFileSync(pfad, "utf8");
-      for (const m of text.matchAll(/\bR-(\d\d)\b/g)) {
+      for (const m of text.matchAll(/\bR-(\d{2,3})\b/g)) {
         const id = "R-" + m[1];
         if (!genannt.has(id)) genannt.set(id, eintrag.name);
       }
@@ -283,12 +284,43 @@ test("die Struktur des Hauptdokuments bleibt vollstaendig", () => {
   assert.deepEqual(nummern, [...Array(20).keys()]);
 });
 
-test("Eine Regelnummer, die das Register noch nicht fuehrt, nennt der Code nicht (Framework-Delta vom 14.11.2026)", () => {
-  // Fynns neue Regeln R-74 bis R-98 heissen hier R-87 bis R-111 (Versatz +13). Ins Register
-  // kommen sie erst, wenn das ganze Delta gebaut ist; bis dahin nennt der Code nur Worte. Am
-  // 16.11.2026 standen sieben Kommentare mit Nummern im Code — dazu in SEINER Zaehlung, die
-  // hier eine andere Regel meint ("R-87" fuer den Kraft-Abstand, hier waere es R-100).
-  // Die Kennung ganz, auch dreistellig (registerRegeln schneidet bei vier Zeichen ab).
+test("Die Regeln des Deltas vom 14.11.2026 tragen ihre Bedeutung (R-87 bis R-111, Versatz 13)", () => {
+  // Fynns R-74 bis R-98 heissen hier R-87 bis R-111. Seit dem 17.11.2026 stehen sie im Register.
+  // Gerade deshalb gilt die Bedeutung: in SEINER Zaehlung ist R-87 der Kraft-Abstand, hier das
+  // Grundmodell — am 16.11.2026 standen sieben Kommentare mit seinen Nummern im Code.
+  const zeile = (id) => zeilenVon(frameworkSection(0)?.inhalt ?? "").find((z) => z.startsWith(`| ${id} |`)) ?? "";
+  const bedeutung = {
+    "R-87": /Grundmodell nach Sportart/,
+    "R-88": /Reiz-Mindestkatalog nach Wochenstunden/,
+    "R-89": /VO2max-Erhalt universell/,
+    "R-90": /Einheitenfamilien/,
+    "R-91": /Fortschrittspfad/,
+    "R-92": /Test ohne Zielvorgabe/,
+    "R-93": /Schmerz-Monitoring/,
+    "R-94": /Deduplizierung/,
+    "R-95": /Steuergrössen neben dem Level/,
+    "R-96": /Single Source of Truth/,
+    "R-97": /Progression innerhalb der Reizart/,
+    "R-98": /Plausibilitätsbänder/,
+    "R-99": /Nebensportart zählt mit/,
+    "R-100": /Abstand Kraft → Schlüsseleinheit/,
+    "R-101": /Sportwechsel nie still/,
+    "R-102": /Abstand geht vor Anzahl/,
+    "R-103": /Ziel und Kennzahl in der Hauptsportart/,
+    "R-104": /Guard bei tiefer Grundlast/,
+    "R-105": /Wochenvolumen aus dem Ist/,
+    "R-106": /Lastmethode je Typ/,
+    "R-107": /Warnsymptome vor Trainingslogik/,
+    "R-108": /Pflichttermin als eigener Typ/,
+    "R-109": /Reize nach Fahrtagen/,
+    "R-110": /Limiter-Gespräch/,
+    "R-111": /Plan B je Fahrtag/,
+  };
+  for (const [id, re] of Object.entries(bedeutung)) assert.match(zeile(id), re, id);
+});
+
+test("Eine Regelnummer, die das Register nicht fuehrt, nennt der Code nicht (Framework-Delta vom 14.11.2026)", () => {
+  // Die Kennung ganz, auch dreistellig.
   const imRegister = new Set(zeilenVon(frameworkSection(0)?.inhalt ?? "").filter((z) => z.startsWith("| R-")).map((z) => z.slice(2).split(" ")[0]));
   assert.ok(imRegister.has("R-86") && imRegister.has("R-01"), "das Register wird gelesen");
   const wurzel = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
