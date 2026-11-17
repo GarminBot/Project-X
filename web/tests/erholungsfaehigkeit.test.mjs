@@ -116,7 +116,10 @@ test("Kein Fall ohne Basis, ohne Morgenwert oder vor einem weiteren harten Tag",
 });
 
 test("Die Stufe: erst ab sechs Faellen, langsam ab einem Median von 2 Tagen, schnell bei 0 Tagen", () => {
-  assert.equal(erholungAus({ ...reihe(() => 2), harteTage: reihe(() => 2).harteTage.slice(0, MIN_FAELLE - 1) }), null, "zu wenige Faelle");
+  // Fest fuenf harte Tage, nicht aus der Konstante gerechnet: sonst wanderte der Test mit ihr.
+  assert.equal(erholungsFaelle({ ...reihe(() => 2), harteTage: reihe(() => 2).harteTage.slice(0, 5) }).length, 5);
+  assert.equal(erholungAus({ ...reihe(() => 2), harteTage: reihe(() => 2).harteTage.slice(0, 5) }), null, "fuenf Faelle sind zu wenige");
+  assert.equal(erholungAus({ ...reihe(() => 2), harteTage: reihe(() => 2).harteTage.slice(0, 6) })?.stufe, "niedrig", "ab sechs");
   const langsam = erholungAus(reihe(() => 2));
   assert.equal(langsam.stufe, "niedrig");
   assert.equal(langsam.tageBisZurueck, 2);
