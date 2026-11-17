@@ -4292,10 +4292,11 @@ export async function getLeistungskurven(userId: string, seitIso: string): Promi
 }
 
 /**
- * Einheiten mit Leistung seit einem Datum, deren Kurve noch fehlt — fuer die Pflege
- * (lib/leistungskurvePflege.ts). Schmal; ob es eine Fahrt ist, entscheidet die Pflege.
+ * Einheiten mit Leistung seit einem Datum, mit und ohne Kurve — fuer die Pflege
+ * (lib/leistungskurvePflege.ts). Schmal; ob es eine Fahrt ist und welche sie holt, entscheidet
+ * die Pflege (auch die mit Kurve braucht sie: daran erkennt sie die Strava-Kopie einer Fahrt).
  */
-export async function getEinheitenOhneLeistungskurve(userId: string, seitIso: string) {
+export async function getEinheitenMitLeistung(userId: string, seitIso: string) {
   return db
     .select({
       id: activitiesTable.id,
@@ -4306,16 +4307,10 @@ export async function getEinheitenOhneLeistungskurve(userId: string, seitIso: st
       externalId: activitiesTable.externalId,
       durationMin: activitiesTable.durationMin,
       deviceWatts: activitiesTable.deviceWatts,
+      hatKurve: sql<boolean>`(${activitiesTable.leistungskurve} is not null)`,
     })
     .from(activitiesTable)
-    .where(
-      and(
-        eq(activitiesTable.userId, userId),
-        gte(activitiesTable.date, seitIso),
-        gt(activitiesTable.avgWatts, 0),
-        sql`${activitiesTable.leistungskurve} is null`,
-      ),
-    )
+    .where(and(eq(activitiesTable.userId, userId), gte(activitiesTable.date, seitIso), gt(activitiesTable.avgWatts, 0)))
     .orderBy(desc(activitiesTable.date));
 }
 

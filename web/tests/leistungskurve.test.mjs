@@ -106,8 +106,8 @@ test("Die Limiter-Hypothese beim Rad: FTP gegen die besten 5 Minuten", () => {
   assert.equal(rad(null, 300).art, "fehlt");
 });
 
-test("Welche Einheiten die Pflege holt: Fahrten mit Leistungsmesser, Garmin und Apple vor Strava", () => {
-  const e = (id, type, source, deviceWatts = null, date = "2026-11-10") => ({ id, date, type, title: "", source, externalId: "1", durationMin: 60, deviceWatts });
+test("Welche Einheiten die Pflege holt: Fahrten mit Leistungsmesser ohne Kurve, Garmin und Apple vor Strava, keine Strava-Kopie", () => {
+  const e = (id, type, source, deviceWatts = null, date = "2026-11-10", o = {}) => ({ id, date, type, title: "", source, externalId: "1", durationMin: 60, deviceWatts, hatKurve: false, ...o });
   const k = kandidatenFuerKurve([
     e("s1", "Ride", "Strava", true, "2026-11-12"),
     e("s2", "Ride", "Strava", false),
@@ -115,8 +115,18 @@ test("Welche Einheiten die Pflege holt: Fahrten mit Leistungsmesser, Garmin und 
     e("l1", "running", "Garmin"),
     e("a1", "Radfahren", "Apple Health", null, "2026-11-09"),
     e("w1", "Ride", "Wahoo"),
+    e("g2", "cycling", "Garmin", null, "2026-11-08", { hatKurve: true }),
   ]);
   assert.deepEqual(k.map((x) => x.id), ["g1", "a1", "s1"]);
+  // Die Strava-Kopie einer Garmin-Fahrt (gleicher Tag, Bewegungszeit etwas kuerzer) holt sie nicht,
+  // auch wenn die Garmin-Fahrt ihre Kurve schon hat. Eine zweite, deutlich laengere Fahrt am selben Tag schon.
+  const kopien = kandidatenFuerKurve([
+    e("g3", "cycling", "Garmin", null, "2026-11-07", { hatKurve: true, durationMin: 120 }),
+    e("s3", "Ride", "Strava", true, "2026-11-07", { durationMin: 104 }),
+    e("s4", "Ride", "Strava", true, "2026-11-07", { durationMin: 45 }),
+    e("s5", "Ride", "Strava", true, "2026-11-06", { durationMin: 104 }),
+  ]);
+  assert.deepEqual(kopien.map((x) => x.id), ["s4", "s5"], "s3 ist eine Kopie");
   assert.equal(quelleDerKurve("Health Connect"), "apple");
   assert.equal(quelleDerKurve("Wahoo"), null);
 });
