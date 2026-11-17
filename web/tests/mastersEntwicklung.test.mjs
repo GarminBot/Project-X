@@ -231,10 +231,11 @@ test("Verdrahtung: Pruefung, Zweitversuch, /plan und Kontext kennen den Block", 
   // Zwischen Qualitaet und Block steht seit dem 16.11.2026 die Untergrenze nach Wochenstunden
   // (katalogLuecke), danach darf die vereinbarte Sportart folgen (tests/sportWochenregel.test.mjs)
   // und seit dem 17.11.2026 der lange Lauf (tests/langerLauf.test.mjs) — der Block bleibt im
-  // Zweitversuch.
+  // Zweitversuch. Ebenfalls seit dem 17.11.2026 haengt hinter der Untergrenze die MX-Woche
+  // (mxLuecke, tests/mxWoche.test.mjs), umgebrochen und mit Kommentar.
   assert.match(
     lies("../lib/plan.ts"),
-    /qualitaetBefund\(b\)\?\.text(?: \?\? \([^\n]*katalogLuecke\(b\) : null\))?,\s*vo2maxBefund\(b\)\?\.text,?\s*(?:\.\.\.sportBefunde\(b\)\.map\(\(s\) => s\.text\),?\s*)?(?:langerLaufBefund\(b\)\?\.text,?\s*)?\]/,
+    /qualitaetBefund\(b\)\?\.text(?:\s*\?\?\s*\([^\n]*katalogLuecke\(b\) : null\))?(?:\s*\?\?\s*(?:\/\/[^\n]*\n\s*)?mxLuecke\(b\)\?\.text\s*\?\?\s*null)?,\s*vo2maxBefund\(b\)\?\.text,?\s*(?:\.\.\.sportBefunde\(b\)\.map\(\(s\) => s\.text\),?\s*)?(?:langerLaufBefund\(b\)\?\.text,?\s*)?\]/,
   );
   assert.match(lies("../app/plan/page.tsx"), /b\.wochenregel === "qualitaet" \|\| b\.wochenregel === "vo2max"/);
   const coach = lies("../lib/coach.ts");
