@@ -155,6 +155,7 @@ import { familienBlock } from "./einheitenFamilien";
 import { hauptsportZielBlock, hauptsportZielLage } from "./hauptsportZiel";
 import { steuergroessenZeile } from "./steuergroessen";
 import { fortschrittspfadAus, fortschrittspfadBlock } from "./fortschrittspfad";
+import { fokusZeile, limiterGespraechBlock, limiterGespraechFaellig, limiterHypothese, vereinbarterFokus } from "./limiter";
 import { arztBlock } from "./dokumentWerte";
 import { istAthletin, leseGeschlecht } from "./geschlecht";
 import { EVIDENZ_HINWEIS } from "./regelEvidenz";
@@ -4090,6 +4091,29 @@ ${
       }),
     );
     return block ? `${block}\n` : "";
+  })()
+}${
+  // Limiter (lib/limiter.ts): der vereinbarte Fokus fuer Chat und Planung, und nach einem Test das
+  // Gespraech dazu — nur im Chat (dort laedt der Zug den VO2max-Verlauf).
+  (() => {
+    if (compact) return "";
+    const fokus = vereinbarterFokus(memory);
+    const teile: string[] = [];
+    const zeile = fokusZeile(fokus);
+    if (zeile) teile.push(zeile);
+    if (params.vo2maxVerlauf !== undefined) {
+      const test = limiterGespraechFaellig({ testVerlauf: profile.performanceSettings?.testVerlauf, heute: today, fokus });
+      if (test) {
+        const vo2maxLauf = [...(params.vo2maxVerlauf ?? [])].reverse().find((v) => v.lauf != null)?.lauf ?? null;
+        const hypothese = limiterHypothese({
+          disziplin: test.feld === "ftpWatts" ? "rad" : "lauf",
+          schwellePaceMinPerKm: profile.performanceSettings?.thresholdPaceMinPerKm ?? null,
+          vo2maxLauf,
+        });
+        teile.push(limiterGespraechBlock(test, hypothese));
+      }
+    }
+    return teile.length > 0 ? `${teile.join("\n")}\n` : "";
   })()
 }## Reiz-Bilanz Laufen (gerechnet aus den Runden der Uhr)
 ${reizText}
