@@ -41,7 +41,7 @@ import { KURZAUFZEICHNUNG_MIN } from "./analyticsShaping";
 import { istSprintPivotSport } from "./kraftphase";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
-import { kraftBefund, kraftNetzInhalt, kraftNetzTag, sportBefunde, type NetzKandidat } from "./wochenvertrag";
+import { kraftBefund, kraftNetzInhalt, kraftNetzTag, langerLaufBefund, sportBefunde, type NetzKandidat } from "./wochenvertrag";
 import type { NormalisierbarerTag } from "./planNormalize";
 import type { Wiedereinstieg } from "./wiedereinstieg";
 import type { FundamentSteuerung } from "./fundament";
@@ -684,6 +684,19 @@ export async function sportLueckenInWochen(userId: string, heute: string, daten:
   return bilanzen
     .filter((b) => montage.has(b.montag) && b.sonntag >= heute && b.vollstaendig)
     .flatMap((b) => sportBefunde(b).map((s) => s.text));
+}
+
+/** Fuer das Edit-Werkzeug: fehlt einer beruehrten, ausgeplanten Woche der lange Lauf (lib/langerLauf.ts)? */
+export async function langerLaufLueckenInWochen(userId: string, heute: string, daten: readonly string[]): Promise<string[]> {
+  const montage = new Set(daten.filter((d) => d >= wochenMontag(heute)).map((d) => wochenMontag(d)));
+  if (montage.size === 0) return [];
+  const { bilanzen } = await ladeBilanzen(userId, heute);
+  return bilanzen
+    .filter((b) => montage.has(b.montag) && b.sonntag >= heute && b.vollstaendig)
+    .flatMap((b) => {
+      const l = langerLaufBefund(b);
+      return l ? [l.text] : [];
+    });
 }
 
 /**

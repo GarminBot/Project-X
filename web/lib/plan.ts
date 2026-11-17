@@ -63,7 +63,7 @@ import { nenntEntlastung, umfangAuftrag, umfangsVerstoesse } from "./wochenumfan
 import { abstandAuftrag, abstandsVerstoesse } from "./harteTage";
 import { kraftAbstandAuftrag, kraftVerstoesse } from "./kraftAbstand";
 import { TEST_AUFTRAG, testsMitZielwert } from "./testOhneZiel";
-import { katalogLuecke, kraftBefund, qualitaetBefund, sportBefunde, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
+import { katalogLuecke, kraftBefund, qualitaetBefund, langerLaufBefund, sportBefunde, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
 import { blockmodellAm, katalogAm, wirksameBlockOption, type BlockOption } from "./grundmodell";
 import { netzFuerNeuaufbau } from "./wochenvertragNetz";
 import { aktiveTerminTage, decktTerminAb, istAktiv } from "./partnerTermine";
@@ -409,6 +409,7 @@ export function wochenLueckenImVorschlag(
       qualitaetBefund(b)?.text ?? (katalogAm(kontext.sport, b.montag, kontext.blockOption) && !kontext.fundament ? katalogLuecke(b) : null),
       vo2maxBefund(b)?.text,
       ...sportBefunde(b).map((s) => s.text),
+      langerLaufBefund(b)?.text,
     ])
     .filter((t): t is string => typeof t === "string");
 }

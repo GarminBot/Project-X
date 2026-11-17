@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const { normalisiereSkelett, wochenregelText, wochenregelLabel } = await import("../lib/skeleton.ts");
-const { familieDerPlanzeile, wendeRegelnAn, wochenBilanzen, sportBefunde, wochenvertragAuftrag } = await import("../lib/wochenvertrag.ts");
+const { familieDerPlanzeile, wendeRegelnAn, wochenBilanzen, sportBefunde, wochenvertragAuftrag, bilanzZeile } = await import("../lib/wochenvertrag.ts");
 const { pruefePlan } = await import("../lib/planSanity.ts");
 const { wochenregelnAusEingabe } = await import("../lib/settingsTool.ts");
 
@@ -105,4 +105,122 @@ test("der Zweitversuch des Neuaufbaus zaehlt die fehlende Sportart als Verstoss"
   assert.ok(ohne.some((x) => /VEREINBART ist 1 je Woche \(Wochenzahl im Skelett, Sportart radsport\)/.test(x)), ohne.join(" | "));
   const mit = wochenLueckenImVorschlag(vorschlag(woche({ "2026-11-25": "Rad Z2 60 Min" })), [], null, "amateur", norm, kontext);
   assert.deepEqual(mit.filter((x) => /radsport/.test(x)), []);
+});
+
+// ── «Wenn es drin liegt» (Entscheid vom 17.11.2026) ───────────────────────────
+// Eine weiche Abmachung: eingeplant, wenn Wochenumfang, Abstand harter Tage und feste Termine
+// es zulassen; passt sie nicht, faellt sie ohne Befund weg. Fehlt sie, obwohl Platz gewesen
+// waere, ist das eine Warnung mit Zweitversuch. So hat Fynn es gesagt: "ich moechte es einmal
+// pro Woche, wenn es drin liegt".
+const WEICH = { typ: "sport", sport: "radsport", min: 1, weich: true };
+const { sportPlatz } = await import("../lib/wochenvertrag.ts");
+
+test("weich wird gespeichert, nur bei einer Sportart, und steht im Wortlaut", () => {
+  const s = normalisiereSkelett({ eintraege: [], wochenregeln: [WEICH, { typ: "qualitaet", min: 2, weich: true }] });
+  assert.equal(s.wochenregeln.find((r) => r.typ === "sport").weich, true);
+  assert.equal(s.wochenregeln.find((r) => r.typ === "qualitaet").weich, undefined, "nur bei typ sport");
+  assert.equal(wochenregelLabel(WEICH), "Rad: mindestens 1 Einheit (wenn es drin liegt)");
+  assert.deepEqual(wochenregelnAusEingabe([WEICH], HEUTE).regeln, [{ typ: "sport", sport: "radsport", weich: true, min: 1 }]);
+  const auftrag = wochenvertragAuftrag({ soll: (m, so) => wendeRegelnAn(LEER, [WEICH], m, so), heute: "2026-11-23", tage: 7 });
+  assert.match(auftrag, /Rad mindestens 1, WENN ES DRIN LIEGT/);
+});
+
+// Die Woche ab Mo 23.11.: EIN Ruhetag (der bleibt), sonst Hartes, Vereinbartes und Langes. Keine
+// Einheit, die wechseln koennte, und kein freier Tag.
+const OHNE_PLATZ = {
+  "2026-11-23": ["Intervalle", { sessionTyp: "hit", durationMin: 60 }],
+  "2026-11-24": ["Lockerer Lauf", { pinned: true }],
+  "2026-11-25": ["Schwellenlauf", { sessionTyp: "schwelle", durationMin: 60 }],
+  "2026-11-26": ["Ruhetag", { sessionTyp: "ruhe", durationMin: 0 }],
+  "2026-11-27": ["Lockerer Lauf", { durationMin: 80 }],
+  "2026-11-28": ["Intervalle", { sessionTyp: "hit", durationMin: 60 }],
+  "2026-11-29": ["Longrun", { durationMin: 100 }],
+};
+const wocheAus = (o, aenderung = {}) => Object.entries({ ...o, ...aenderung }).map(([d, [titel, extra]]) => z(d, titel, extra));
+const sollWeich = (m, so) => wendeRegelnAn(LEER, [WEICH], m, so);
+const radBilanz = (zeilen, opts = {}) => wochenBilanzen({ zeilen, heute: HEUTE, soll: sollWeich, ...opts }).find((b) => b.montag === "2026-11-23");
+const rad = (zeilen, opts) => radBilanz(zeilen, opts).sportarten[0];
+const RAD_ERLEDIGT = [{ date: "2026-11-10", familie: "rad", durationMin: 60 }, { date: "2026-11-03", familie: "rad", durationMin: 60 }];
+
+test("weich ohne Platz kein Befund: der einzige Ruhetag, Vereinbartes, Hartes und Langes wechseln nie", () => {
+  const b = radBilanz(wocheAus(OHNE_PLATZ));
+  assert.equal(b.sportarten[0].platz, null);
+  assert.deepEqual(sportBefunde(b), []);
+  // Fest (ohne weich) ist dieselbe Woche ein Befund.
+  const fest = wochenBilanzen({ zeilen: wocheAus(OHNE_PLATZ), heute: HEUTE, soll: (m, so) => wendeRegelnAn(LEER, [RAD], m, so) }).find((x) => x.montag === "2026-11-23");
+  assert.equal(sportBefunde(fest).length, 1);
+  assert.equal(typeof sportPlatz, "function");
+});
+
+test("weich mit Platz: eine kurze lockere Einheit wechselt gleich lang, und so steht es im Befund", () => {
+  const zeilen = wocheAus(OHNE_PLATZ, { "2026-11-27": ["Lockeres Ausspulen", { durationMin: 45 }] });
+  const s = rad(zeilen);
+  assert.equal(s.platz, "2026-11-27");
+  assert.equal(s.platzStatt, "Lockeres Ausspulen");
+  const [befund] = sportBefunde(radBilanz(zeilen));
+  assert.match(befund.athletenText, /^In der Woche ab Mo 23\.11\. steht keine Rad-Einheit im Plan, obwohl sie am Fr 27\.11\. Platz hätte, statt «Lockeres Ausspulen» und gleich lang\. Abgemacht ist 1 pro Woche, wenn es drin liegt\./);
+  assert.match(befund.text, /obwohl Platz waere \(z\.B\. am Fr 27\.11\. an Stelle von «Lockeres Ausspulen», gleich lang\)/);
+  // Was nicht wechselt: ein Anker oder gemeinsamer Termin, ein Qualitaetsreiz (MX), der Tag nach
+  // einem Wettkampf, ein gesperrter Tag, der lange Lauf.
+  assert.equal(rad(zeilen, { geschuetzt: (x) => x.date === "2026-11-27" }).platz, null, "Anker");
+  assert.equal(rad(zeilen, { istQualitaet: (x) => x.date === "2026-11-27" }).platz, null, "Qualitaetsreiz");
+  assert.equal(rad(zeilen, { renntage: new Set(["2026-11-26"]) }).platz, null, "Tag nach dem Wettkampf");
+  assert.equal(rad(zeilen, { gesperrteTage: new Set(["2026-11-27"]) }).platz, null, "Wettkampf, Tag davor, Verabredung");
+  assert.equal(rad(zeilen, { gesperrteWochentage: new Set(["Fr"]) }).platz, null, "Ruhe- oder Fixtag des Skeletts");
+  const mitLangemLauf = (m, so) => ({ ...sollWeich(m, so), langerLauf: { abMin: 45, laengsteMin: 60, medianMin: 39 } });
+  assert.equal(
+    wochenBilanzen({ zeilen, heute: HEUTE, soll: mitLangemLauf }).find((x) => x.montag === "2026-11-23").sportarten[0].platz,
+    null,
+    "ab der Schwelle ist es der lange Lauf",
+  );
+  const ausgefallen = zeilen.map((x) => (x.date === "2026-11-27" ? { ...x, outcome: "ausgefallen" } : x));
+  assert.equal(rad(ausgefallen).platz, null, "eine ausgefallene Einheit ist kein Tausch");
+  // Eine Rad-Einheit, die schon dasteht, ist kein Tausch: sie zaehlt.
+  assert.equal(rad(wocheAus(OHNE_PLATZ, { "2026-11-27": ["Lockere Ausfahrt Rad", { durationMin: 45 }] })).ist, 1);
+  // Bei zwei je Woche ist die eine Radfahrt, die dasteht, nie der Tausch fuer die zweite.
+  const zweiRad = (m, so) => wendeRegelnAn(LEER, [{ ...WEICH, min: 2 }], m, so);
+  const mitRad = wocheAus(OHNE_PLATZ, { "2026-11-27": ["Lockere Ausfahrt Rad", { durationMin: 45 }] });
+  const b2 = wochenBilanzen({ zeilen: mitRad, heute: HEUTE, soll: zweiRad }).find((x) => x.montag === "2026-11-23");
+  assert.deepEqual([b2.sportarten[0].ist, b2.sportarten[0].platz], [1, null]);
+  // Die Zeile fuer den Coach sagt, dass es weich ist.
+  assert.match(bilanzZeile(radBilanz(zeilen)), /Rad 0 von 1 \(vereinbart, wenn es drin liegt\)/);
+  // Nie heute: der Tag kann schon begonnen haben.
+  assert.equal(rad(zeilen, { heute: "2026-11-27" }).platz, null);
+});
+
+test("weich: ein freier Tag nur, wenn ein Ruhetag bleibt, und nur, wenn der Umfang reicht", () => {
+  // Zwei Ruhetage: einer ist Platz, und ein freier Tag geht vor dem Tausch.
+  const zwei = wocheAus(OHNE_PLATZ, { "2026-11-24": ["Ruhetag", { sessionTyp: "ruhe", durationMin: 0 }], "2026-11-27": ["Lockeres Ausspulen", { durationMin: 45 }] });
+  const s = rad(zwei);
+  assert.deepEqual([s.platz, s.platzStatt], ["2026-11-24", null]);
+  assert.match(sportBefunde(radBilanz(zwei))[0].athletenText, /obwohl am Di 24\.11\. Platz wäre\. Abgemacht ist 1 pro Woche, wenn es drin liegt\./);
+  // Ein vereinbarter Ruhetag ist kein Platz, der andere schon: einer bleibt.
+  const gepinnt = zwei.map((x) => (x.date === "2026-11-24" ? { ...x, pinned: true } : x));
+  assert.equal(rad(gepinnt).platz, "2026-11-26");
+  // Der Umfang: 325 Min geplant, eine Radfahrt dauert bei ihm 60.
+  assert.equal(rad(zwei, { sportErledigt: RAD_ERLEDIGT, umfangGrenze: () => 400 }).platz, "2026-11-24", "385 passt unter 400");
+  const knapp = rad(zwei, { sportErledigt: RAD_ERLEDIGT, umfangGrenze: () => 380 });
+  assert.deepEqual([knapp.platz, knapp.platzStatt], ["2026-11-27", "Lockeres Ausspulen"], "385 liegt ueber 380: nur der Tausch, gleich lang");
+  // Ohne Tausch und ohne Umfang: kein Platz.
+  const ohneTausch = wocheAus(OHNE_PLATZ, { "2026-11-24": ["Ruhetag", { sessionTyp: "ruhe", durationMin: 0 }] });
+  assert.equal(rad(ohneTausch, { sportErledigt: RAD_ERLEDIGT, umfangGrenze: () => 380 }).platz, null);
+  assert.equal(rad(ohneTausch).platz, "2026-11-24", "ohne Grenze reicht der freie Tag");
+});
+
+test("/plan und Zweitversuch rechnen den Platz mit derselben Umfang-Grenze", async () => {
+  const ohneTausch = wocheAus(OHNE_PLATZ, { "2026-11-24": ["Ruhetag", { sessionTyp: "ruhe", durationMin: 0 }] });
+  const kontext = (minuten) => ({
+    wochen: { soll: sollWeich, heute: HEUTE, sportErledigt: RAD_ERLEDIGT },
+    umfang: { schnitt: { minuten, wochen: [], mitDaten: 4 }, vergangenProTag: new Map() },
+  });
+  const radBefunde = (minuten) => pruefePlan(ohneTausch, { einheiten: 0, gruppen: [] }, kontext(minuten)).filter((b) => b.wochenregel === "sport");
+  assert.equal(radBefunde(200).length, 0, "die Grenze laesst keine Radfahrt zu: kein Befund");
+  assert.equal(radBefunde(600).length, 1, "mit Platz im Umfang: eine Warnung");
+  const { wochenLueckenImVorschlag } = await import("../lib/plan.ts");
+  const TAG = { "2026-11-23": "Mo", "2026-11-24": "Di", "2026-11-25": "Mi", "2026-11-26": "Do", "2026-11-27": "Fr", "2026-11-28": "Sa", "2026-11-29": "So" };
+  const vorschlag = ohneTausch.map((r) => ({ ...r, day: TAG[r.date], watchEligible: false }));
+  const norm = { von: "2026-11-23", tage: 7 };
+  const luecken = (minuten) => wochenLueckenImVorschlag(vorschlag, [], null, "amateur", norm, kontext(minuten)).filter((x) => /Rad-Einheit geplant, obwohl Platz waere/.test(x));
+  assert.equal(luecken(200).length, 0);
+  assert.equal(luecken(600).length, 1);
 });

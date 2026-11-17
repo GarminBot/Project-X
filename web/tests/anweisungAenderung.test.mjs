@@ -116,6 +116,12 @@ test("ueber den Werkzeug-Weg des Chats: ohne Zustimmung bleibt der alte Text, mi
     const p = await getAthleteProfile(u.id);
     assert.equal(p.methodologyPreference, VORHER, "der alte Text bleibt");
     assert.equal(p.goal, "Gippingen unter 40", "der Rest des Aufrufs laeuft");
+    const { getMemoryEntries } = await import("../lib/repo.ts");
+    assert.equal(
+      (await getMemoryEntries(u.id)).some((e) => /Fokus Laufen/.test(e.content)),
+      false,
+      "ohne Begruendung: die abgelehnte Aenderung steht nicht im Gedaechtnis",
+    );
     const mit = await dispatchCoachTool(u.id, aufruf({ reasoning: "auf seinen Wunsch", methodologyPreference: NACHHER }), "Ja, passe meine Anweisungen so an");
     assert.doesNotMatch(mit, /ABGELEHNT/);
     assert.equal((await getAthleteProfile(u.id)).methodologyPreference, NACHHER);

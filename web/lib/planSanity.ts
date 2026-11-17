@@ -44,7 +44,7 @@ import { rennserieBefunde, type RennserieMarker } from "./rennserie";
 import { abstandsVerstoesse, reizPlaetze, type AbstandKontext } from "./harteTage";
 import { kraftVerstoesse, type KraftKontext, type KraftZeile } from "./kraftAbstand";
 import { zielwerteImTest } from "./testOhneZiel";
-import { umfangsVerstoesse, type UmfangKontext } from "./wochenumfang";
+import { grenzeFuer, umfangsVerstoesse, type UmfangKontext } from "./wochenumfang";
 
 import type { Level, Sport } from "./framework";
 import { litVarianteAus, vo2maxVarianteAus } from "./sessionVarianten";
@@ -63,7 +63,7 @@ import {
   type MastersPruefKontext,
   type Vo2maxStand,
 } from "./masters";
-import { qualitaetBefund, istKraftZeile, kraftBefund, sportBefunde, vo2maxBefund, wochenBilanzen, type SollFuerWoche, type WochenBilanz, type WochenZeile } from "./wochenvertrag";
+import { qualitaetBefund, istKraftZeile, kraftBefund, langerLaufBefund, sportBefunde, vo2maxBefund, wochenBilanzen, type SollFuerWoche, type WochenBilanz, type WochenZeile } from "./wochenvertrag";
 
 /** "Mo 16.11." — fuer die Texte an den Athleten. */
 const kurzDatumSanity = (iso: string) => `${weekdayShortZurich(iso)} ${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
@@ -142,7 +142,7 @@ export type Befund = {
    */
   kraftAbstand?: { art: "vorReiz" | "folgetag" | "zuOft"; datum: string; reizDatum: string | null; netzZiel: string | null };
   /** Der Befund kommt aus einer vereinbarten Wochenzahl (Skelett, wochenregeln). */
-  wochenregel?: "qualitaet" | "vo2max" | "sport";
+  wochenregel?: "qualitaet" | "vo2max" | "sport" | "langerLauf";
   /** Nur bei wochenregel "sport": welche Sportart (SPORTS-Kennung) — /plan zeigt je Sportart einen Hinweis. */
   sport?: string;
   /**
@@ -482,6 +482,7 @@ export function pruefePlan(
   befunde.push(...pruefeQualitaetsreize(plan, ctx, bilanzen));
   befunde.push(...pruefeVo2maxBlock(ctx, bilanzen));
   befunde.push(...pruefeSportarten(ctx, bilanzen));
+  befunde.push(...pruefeLangerLauf(ctx, bilanzen));
   befunde.push(...pruefeKraft(plan, ctx, bilanzen));
   befunde.push(...pruefePlyo(plan, ctx));
   befunde.push(...pruefeHyroxDichte(plan, ctx));
@@ -868,6 +869,7 @@ export function wochenBilanzenFuer(plan: PruefbarerTag[], ctx: PruefKontext): Wo
     .map((v) => ({ date: v.date, title: v.title ?? "", detail: v.detail ?? "", sessionTyp: v.sessionTyp, durationMin: v.durationMin, arbeitMin: v.arbeitMin, pinned: v.pinned, outcome: v.outcome }));
   const abstand = abstandKontextAus(ctx);
   const zeilenFuerAbstand = abstand ? abstandZeilen(plan, ctx) : [];
+  const umfang = umfangKontextAus(ctx);
   return wochenBilanzen({
     zeilen: [...vergangen, ...plan.filter((t) => t.date >= montag)],
     heute: w.heute,
@@ -885,6 +887,9 @@ export function wochenBilanzenFuer(plan: PruefbarerTag[], ctx: PruefKontext): Wo
     // Abstand geht vor Anzahl: wo in der Woche noch ein Reiz Platz hat. Ohne Platz
     // verfaellt er, und die fehlende Zahl ist kein Befund (lib/harteTage.ts).
     reizPlaetze: abstand ? (mo, so) => reizPlaetze(zeilenFuerAbstand, abstand, mo, so, reizGesperrtAm(ctx)) : undefined,
+    // "wenn es drin liegt": der Platz einer weichen Sportart haengt an der Umfang-Grenze der Woche.
+    umfangGrenze: umfang ? (mo) => grenzeFuer(mo, umfang)?.grenze ?? null : undefined,
+    vergangenProTag: umfang?.vergangenProTag,
   });
 }
 
@@ -1111,6 +1116,16 @@ function pruefeSportarten(ctx: PruefKontext, bilanzen: WochenBilanz[]): Befund[]
         (s): Befund => ({ datum: b.montag, woche: b.montag, art: "struktur", stufe: "warnung", wochenregel: "sport", sport: s.sport, text: s.text, athletenText: s.athletenText }),
       ),
     );
+}
+
+/** Der lange Lauf je Woche (lib/langerLauf.ts): weich, eine Warnung je Woche ohne ihn. */
+function pruefeLangerLauf(ctx: PruefKontext, bilanzen: WochenBilanz[]): Befund[] {
+  const heute = ctx.wochen?.heute ?? "";
+  return bilanzen.flatMap((b): Befund[] => {
+    if (b.sonntag < heute) return [];
+    const l = langerLaufBefund(b);
+    return l ? [{ datum: b.montag, woche: b.montag, art: "struktur", stufe: "warnung", wochenregel: "langerLauf", text: l.text, athletenText: l.athletenText }] : [];
+  });
 }
 
 function pruefeVo2maxBlock(ctx: PruefKontext, bilanzen: WochenBilanz[]): Befund[] {

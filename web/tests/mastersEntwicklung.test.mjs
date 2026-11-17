@@ -230,10 +230,11 @@ test("Verdrahtung: Pruefung, Zweitversuch, /plan und Kontext kennen den Block", 
   assert.match(sanity, /wochenregel: "vo2max",/);
   // Zwischen Qualitaet und Block steht seit dem 16.11.2026 die Untergrenze nach Wochenstunden
   // (katalogLuecke), danach darf die vereinbarte Sportart folgen (tests/sportWochenregel.test.mjs)
-  // — der Block bleibt im Zweitversuch.
+  // und seit dem 17.11.2026 der lange Lauf (tests/langerLauf.test.mjs) — der Block bleibt im
+  // Zweitversuch.
   assert.match(
     lies("../lib/plan.ts"),
-    /qualitaetBefund\(b\)\?\.text(?: \?\? \([^\n]*katalogLuecke\(b\) : null\))?,\s*vo2maxBefund\(b\)\?\.text,?\s*(?:\.\.\.sportBefunde\(b\)\.map\(\(s\) => s\.text\),?\s*)?\]/,
+    /qualitaetBefund\(b\)\?\.text(?: \?\? \([^\n]*katalogLuecke\(b\) : null\))?,\s*vo2maxBefund\(b\)\?\.text,?\s*(?:\.\.\.sportBefunde\(b\)\.map\(\(s\) => s\.text\),?\s*)?(?:langerLaufBefund\(b\)\?\.text,?\s*)?\]/,
   );
   assert.match(lies("../app/plan/page.tsx"), /b\.wochenregel === "qualitaet" \|\| b\.wochenregel === "vo2max"/);
   const coach = lies("../lib/coach.ts");

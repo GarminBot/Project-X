@@ -402,6 +402,8 @@ Die Zahl der Qualitätsreize je Woche steht im Katalog (1.1), für alle mit Trai
 | MTB | Wie Rad, dazu Anstiegsintervalle und Kraftausdauer im Gelände | Gelände-Grundlage + Technik | Segment-Zeiten, Standardstrecke |
 | Einsteiger (alle fünf) | Keine Reize nach Katalog: Steigerungen, eine moderate Tempo-Einheit alle 2–3 Wochen, kein LT2-Training | Zone-1/2-Gewöhnung, HF- oder RPE-gesteuert (Maffetone/MAF), Technik | Zeit über feste Strecke @ fixer HF |
 
+> **Lokaler Teil (17.11.2026, nicht in Fynns Master-Fassung, dort nachtragen): ein langer Lauf je normaler Woche.** Für Laufsport und Triathlon (mit seinem Lauf) steht in jeder normalen Woche ein langer Lauf, locker und nie an einem harten Tag. «Lang» heisst ab dem 1,15-Fachen des Medians seiner Läufe der letzten acht Wochen, keine feste Minutenzahl. Von seinem längsten Lauf aus wächst der lange Lauf höchstens um 10 %, die Längengrenze (R-81) gilt. Ausgenommen sind Entlastungs-, Taper- und Wettkampfwoche, Lager, Rennserie, Krankheit, gemeldete Beschwerde, Wiedereinstieg und die Fundamentphase (11.4). Fehlt er, gibt es eine Warnung und einen zweiten Planungsversuch, aber keinen automatischen Eintrag. Anlass: Bei Fynn verlangte bis zum 16.11.2026 keine Regel einen langen Lauf, und vom 28.09. bis 15.11. lief er keinen über 60 Minuten. Im Code: `lib/langerLauf.ts`.
+
 ### Hyrox
 | Level | LIT | HIT | KPI |
 |---|---|---|---|
