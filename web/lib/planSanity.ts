@@ -43,6 +43,7 @@ import { sportFamilie } from "./sportFamilie";
 import { arbeitszeitBefunde, type ArbeitszeitStand } from "./arbeitszeit";
 import { pflichtterminBefunde, type PflichtTermin } from "./pflichttermin";
 import { formenDerZeile, monotonieBefunde, type Disziplin, type FamilienWoche, type FamilienZeile } from "./einheitenFamilien";
+import { fahrtageOhnePlanB } from "./fahrtagPlanB";
 import { istMxEinheit } from "./mx";
 import { planDosis } from "./reiz";
 import { rennserieBefunde, type RennserieMarker } from "./rennserie";
@@ -518,6 +519,7 @@ export function pruefePlan(
   befunde.push(...pruefeVo2maxErhalt(plan, ctx));
   befunde.push(...pruefeVarianten(plan, ctx));
   befunde.push(...pruefeFamilien(plan, ctx, bilanzen));
+  befunde.push(...pruefePlanB(plan, ctx));
   befunde.push(...pruefeArmPump(plan, ctx, bilanzen));
   befunde.push(...pruefeFundament(plan, ctx));
   befunde.push(...pruefeRennserie(plan, ctx));
@@ -1766,6 +1768,16 @@ function pruefeFamilien(plan: PruefbarerTag[], ctx: PruefKontext, bilanzen: Woch
     befunde.push({ datum: b.datum, art: "intensitaet", stufe: "hinweis", text: b.text, athletenText: b.athletenText });
   }
   return befunde;
+}
+
+/**
+ * Ein Fahrtag ohne vorab benannten Ersatz (lib/fahrtagPlanB.ts). Nur ein Befund fuer den Coach:
+ * ohne athletenText steht er nicht auf /plan, aber im Kontext, und der Coach kann ihn nachtragen.
+ */
+function pruefePlanB(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  if (ctx.sport !== "mx" || plan.length === 0) return [];
+  const ab = ctx.wochen?.heute ?? [...plan.map((t) => t.date)].sort()[0];
+  return fahrtageOhnePlanB(plan, ab).map((b) => ({ datum: b.datum, art: "intensitaet" as const, stufe: "hinweis" as const, text: b.text }));
 }
 
 /**

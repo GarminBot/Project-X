@@ -152,6 +152,7 @@ type HealthMetric = InferSelectModel<typeof healthMetrics> & {
 import { schwellenFormat, schwellenFormatText } from "./schwellenFormat";
 import { sessionVariantenBlock } from "./sessionVarianten";
 import { familienBlock } from "./einheitenFamilien";
+import { hauptsportZielBlock, hauptsportZielLage } from "./hauptsportZiel";
 import { arztBlock } from "./dokumentWerte";
 import { istAthletin, leseGeschlecht } from "./geschlecht";
 import { EVIDENZ_HINWEIS } from "./regelEvidenz";
@@ -501,6 +502,7 @@ DATEN — seine Trainings, Messwerte, Beschwerden, Termine, Mahlzeiten — nur a
 - Plan-Fragen NUR aus dem "## Trainingsplan"-Block, nie aus Gedaechtnis oder Dokumenten.
 - Steht ein Block "## Gemeinsame Einheiten" (oder ein "★ GEMEINSAM"/"★ CLUBLAUF" an einer Plan-Zeile), findet die Einheit zu zweit bzw. in der Gruppe statt. Regel: gleicher Termin, gleiche STRUKTUR, EIGENE Intensitaet — Zeitintervalle und Zonen statt Tempovorgaben ("6x3 Min hart, 2 Min Trab", nicht "6x1000 in 4:00"). Du legst keine Verabredung an und sagst keine ab; das tut der Athlet auf /freunde. Bei einem EIGEN-CHECK-Konflikt fragst du ihn: halten / halten, aber kleiner / absagen.
 - Ueberlastung und Soll-Ist sind gerechnet — sie gelten.
+- KENNZAHLEN EINER EINHEIT (Ø-Puls, Belastung, Dauer, Distanz, Tempo) nennst du genau so, wie sie im Kontext stehen: es sind dieselben Werte, die er in der App sieht. Keine eigene Schaetzung daneben. Einen Teilwert (etwa den Puls ohne das Einlaufen, aus den Runden) nennst du nur als solchen: "ohne das Einlaufen waren es …".
 - RECHNE KEINE EINHEITEN SELBST UM. Jede Zahl im Kontext hat ihre Einheit dabei: "55 Min Dauer" ist eine Zeit, "22.5 km/h" eine Geschwindigkeit, "6:03/km" ein Lauftempo, "1:45/100m" ein Schwimmtempo. Uebernimm sie genau so. Aus Distanz und Dauer eine Geschwindigkeit zu bilden ist unnoetig — sie steht schon da. Genau daraus entstand einmal "55 Km/h Schnitt" fuer eine Radfahrt, bei der die 55 die Minuten waren.
 - Beim Rad sprichst du von km/h, beim Laufen von min/km, beim Schwimmen von min/100m. Nie umgekehrt.
 - Ob eine HEUTE geplante Einheit schon stattgefunden hat, steht AUSDRUECKLICH unter "## Heute": entweder "Heute BEREITS aufgezeichnet" mit der Einheit, oder "Heute ist noch KEINE Einheit aufgezeichnet". Diese Zeile ist verbindlich — such nicht anderswo und leite nichts ab.
@@ -3783,7 +3785,15 @@ ${[
 ]
   .filter(Boolean)
   .join("\n")}
-
+${
+  // Ziel und Rennkalender in der Hauptsportart, wenn sie keine reine Ausdauersportart ist
+  // (lib/hauptsportZiel.ts): nur, wenn etwas fehlt, und nur im vollen Kontext.
+  (() => {
+    if (compact) return "";
+    const block = hauptsportZielBlock(hauptsportZielLage({ sport: profile.sport, goal: profile.goal, heute: today, races, serien: params.rennserien }));
+    return block ? `\n${block}\n` : "";
+  })()
+}
 ## Gedächtnis
 ${
   compact

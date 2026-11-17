@@ -47,6 +47,7 @@ import { pflegeFundament } from "@/lib/fundamentPflege";
 import { pflegeBeschwerden } from "@/lib/beschwerdenAblauf";
 import { pflegeQualitaetsWaechter } from "@/lib/qualitaetsWaechterPflege";
 import { pflegeLevelFrage } from "@/lib/levelRueckfragePflege";
+import { pflegeFahrtagFrage } from "@/lib/fahrtagFragePflege";
 import { beschwerdenGeaendertAm } from "@/lib/beschwerden";
 import { planLaufAktion, wochenplanungFaellig } from "@/lib/planFenster";
 import { wochenplanungAnstossen } from "@/lib/wochenplanung";
@@ -223,6 +224,11 @@ async function lauf() {
       // Werkzeug stellt nur mit seiner Antwort um. Ohne Modell, wirft nie.
       const levelFrage = await pflegeLevelFrage(userId, planProfil);
       if (levelFrage) console.log(`[plan-review] ${userId}: ${levelFrage}`);
+      // ── ZWEI TAGE VOR EINEM FAHRTAG (lib/fahrtagPlanB.ts) ──
+      // Nur MX: klappt der Fahrtag? Bei einer Absage wandert der Reiz frueh genug ins Rad. Fester
+      // Text, ohne Modell, einmal je Fahrtag, wirft nie.
+      const fahrtagFrage = await pflegeFahrtagFrage(userId, planProfil);
+      if (fahrtagFrage) console.log(`[plan-review] ${userId}: ${fahrtagFrage}`);
       const need = planRefreshNeed(
         planProfil,
         customCoverageUntil,

@@ -69,6 +69,7 @@ import { katalogLuecke, kraftBefund, mxLuecke, qualitaetBefund, langerLaufBefund
 import { arbeitszeitAuftrag } from "./arbeitszeit";
 import { pflichtterminAuftrag, pflichtterminBefunde } from "./pflichttermin";
 import { familienAuftrag } from "./einheitenFamilien";
+import { MX_PLAN_B_AUFTRAG } from "./fahrtagPlanB";
 import { blockmodellAm, katalogAm, wirksameBlockOption, type BlockOption } from "./grundmodell";
 import { netzFuerNeuaufbau } from "./wochenvertragNetz";
 import { aktiveTerminTage, decktTerminAb, istAktiv } from "./partnerTermine";
@@ -2466,6 +2467,8 @@ async function neuplanungAusfuehren(
     // Block, Antritt und Sprint (lib/einheitenFamilien.ts).
     const familien = wochenKontext.kontext.familien;
     if (familien) wochenAuftrag += familienAuftrag(familien.wochen(fenster.von, fenster.bis));
+    // Jeder Fahrtag mit einem vorab benannten Ersatz (lib/fahrtagPlanB.ts).
+    if (profile.sport === "mx") wochenAuftrag += MX_PLAN_B_AUFTRAG;
   } catch (err) {
     console.error(`Plan ${userId}: Wochenvertrag nicht rechenbar — der Plan entsteht ohne ihn:`, err);
     wochenKontext = null;
