@@ -68,6 +68,7 @@ import { zielwertAuftrag, zielwertBefunde } from "./zielBaender";
 import { katalogLuecke, kraftBefund, mxLuecke, qualitaetBefund, langerLaufBefund, sportBefunde, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
 import { arbeitszeitAuftrag } from "./arbeitszeit";
 import { pflichtterminAuftrag, pflichtterminBefunde } from "./pflichttermin";
+import { familienAuftrag } from "./einheitenFamilien";
 import { blockmodellAm, katalogAm, wirksameBlockOption, type BlockOption } from "./grundmodell";
 import { netzFuerNeuaufbau } from "./wochenvertragNetz";
 import { aktiveTerminTage, decktTerminAb, istAktiv } from "./partnerTermine";
@@ -2461,6 +2462,10 @@ async function neuplanungAusfuehren(
     if (az) wochenAuftrag += arbeitszeitAuftrag(az.stand, az.stufen);
     // Pflichttermine von Dritten im Fenster: darum herum planen (lib/pflichttermin.ts).
     wochenAuftrag += pflichtterminAuftrag(wochenKontext.kontext.pflichttermine ?? [], fenster.von, fenster.bis);
+    // Die Einheitenfamilien je Kalenderwoche: der Reiz neben der Schwelle, die lange Einheit mit
+    // Block, Antritt und Sprint (lib/einheitenFamilien.ts).
+    const familien = wochenKontext.kontext.familien;
+    if (familien) wochenAuftrag += familienAuftrag(familien.wochen(fenster.von, fenster.bis));
   } catch (err) {
     console.error(`Plan ${userId}: Wochenvertrag nicht rechenbar — der Plan entsteht ohne ihn:`, err);
     wochenKontext = null;

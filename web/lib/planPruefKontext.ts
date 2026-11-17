@@ -53,6 +53,8 @@ import { familieDerHauptsportart, normalisiereBeschwerden, sperreAus } from "./b
 import type { FundamentEintrag, PerformanceSettings, TrainingSkeleton } from "@/db/schema";
 import { zielbaenderAus } from "./zielBaender";
 import { istPflichttermin } from "./pflichttermin";
+import { durabilityFuer, familienDisziplinen, phaseAm, zweiterReizDerWoche, type FamilienWoche } from "./einheitenFamilien";
+import { saisonLage } from "./saison";
 import { arbeitszeitStand, STUFEN_SPORTARTEN } from "./arbeitszeit";
 import { sichtbareSchwellen } from "./thresholds";
 
@@ -612,10 +614,75 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
     a.vergangen && mitAusdauerkern(sport) && level !== "einsteiger" && !fundament.laeuft
       ? { stand: arbeitszeitStand(a.vergangen, heute, qualitaetAusgenommen), stufen: STUFEN_SPORTARTEN.has(sport ?? ""), ausnahmeAm: qualitaetAusgenommen }
       : null;
+  // ── DIE EINHEITENFAMILIEN (lib/einheitenFamilien.ts) ─────────────────────
+  //
+  // Nur Laufen und Rad. Die Saisonphase entscheidet, wann der Reiz neben der Schwelle zwischen
+  // VO2max und Wettkampfspezifischem wechselt; die Woche entscheidet, ob die lange Einheit ihren
+  // Block traegt. Ohne Intensitaet (krank, gesperrte Hauptsportart, die ersten zwei Wochen des
+  // Wiedereinstiegs) entfallen auch die Steigerungen; Entlastung, Taper und Test lassen sie stehen.
+  const familienDisz = familienDisziplinen(sport);
+  const familien: PruefKontext["familien"] =
+    familienDisz.length === 0
+      ? null
+      : (() => {
+          const saison = profile.memberSince
+            ? saisonLage({
+                races: races.map((r) => ({
+                  id: r.id,
+                  name: r.name,
+                  date: r.date,
+                  endDate: r.endDate ?? null,
+                  priority: r.priority as "A" | "B" | "C",
+                  kind: r.kind ?? null,
+                  sport: (r.sport as Sport | undefined) ?? null,
+                })),
+                sport: sport as Sport,
+                level: profile.level,
+                memberSince: profile.memberSince,
+                today: heute,
+              })
+            : null;
+          const antrittAusgenommen = (montag: string): boolean =>
+            (fundament.ohneIntensitaetBis != null && montag <= fundament.ohneIntensitaetBis) ||
+            soll(montag, shiftIsoDate(montag, 6)).ausnahmen.some((x) => x.art === "krank" || x.art === "beschwerde" || x.art === "wiedereinstieg");
+          const wochen = (von: string, bis: string): FamilienWoche[] => {
+            const out: FamilienWoche[] = [];
+            for (let montag = wochenMontag(von); montag <= bis; montag = shiftIsoDate(montag, 7)) {
+              const s = soll(montag, shiftIsoDate(montag, 6));
+              const ausgenommen = qualitaetAusgenommen(montag) || (abstand.blockwocheAm?.(montag) ?? false);
+              const reize = s.qualitaet?.max ?? null;
+              out.push({
+                montag,
+                zweiter: ausgenommen || fundament.laeuft || level === "einsteiger" || (reize != null && reize < 2) ? null : zweiterReizDerWoche(montag, phaseAm(saison, montag)),
+                durability: durabilityFuer({
+                  disziplinen: familienDisz,
+                  wochenstunden: profile.weeklyGoalHours,
+                  level,
+                  fundamentLaeuft: fundament.laeuft,
+                  montag,
+                  ausgenommen,
+                  masters: rahmen != null,
+                  qualitaetMax: reize,
+                }),
+                antritt: !antrittAusgenommen(montag),
+              });
+            }
+            return out;
+          };
+          return {
+            disziplinen: familienDisz,
+            vergangen: vergangen
+              .filter((w) => w.date >= shiftIsoDate(heute, -21))
+              .map((w) => ({ date: w.date, title: w.title, detail: w.detail, sessionTyp: w.sessionTyp, outcome: w.outcome })),
+            antrittAusgenommen,
+            wochen,
+          };
+        })();
   const kontext: PruefKontext = {
     skelett,
     sport: sport ?? undefined,
     blockOption,
+    familien,
     // Die Zielbaender aus dem letzten Test (lib/zielBaender.ts) — nur sichtbare, plausible Schwellen.
     zielbaender: zielbaenderAus(sichtbareSchwellen(profile.performanceSettings)),
     arbeitszeit,

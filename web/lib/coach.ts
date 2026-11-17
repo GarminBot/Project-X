@@ -151,6 +151,7 @@ type HealthMetric = InferSelectModel<typeof healthMetrics> & {
 // bitte nicht ohne neue Messung verschieben.
 import { schwellenFormat, schwellenFormatText } from "./schwellenFormat";
 import { sessionVariantenBlock } from "./sessionVarianten";
+import { familienBlock } from "./einheitenFamilien";
 import { arztBlock } from "./dokumentWerte";
 import { istAthletin, leseGeschlecht } from "./geschlecht";
 import { EVIDENZ_HINWEIS } from "./regelEvidenz";
@@ -4205,7 +4206,8 @@ ${
   // wenn die Regel greift; sonst steht hier gar nichts, statt eine Variante zu
   // erzwingen, die nicht passt (Einsteiger, Deloadwoche). In der MX-Rennserie gibt es
   // keine Bloecke, und das Rad laeuft Z1/Z2 zur Absorption (R-85).
-  serieAktiv ? "" : compact ? "" : schwellenFormatText(schwellenFormat(profile.memberSince, today, zyklusLevel))
+  // Laufen und Rad haben in der Rotation zwei Formen mehr (lib/einheitenFamilien.ts).
+  serieAktiv ? "" : compact ? "" : schwellenFormatText(schwellenFormat(profile.memberSince, today, zyklusLevel, profile.sport))
 }
 
 ${
@@ -4214,6 +4216,13 @@ ${
   // VO2max-Einheit die zwei Formen, die als ihr Pflichtreiz zaehlen (R-83). Nicht in der
   // MX-Rennserie: dort ist das Rennen der Spitzenreiz, das Rad laeuft Z1/Z2 (R-85).
   serieAktiv ? "" : compact ? "" : sessionVariantenBlock({ heute: today, level: zyklusLevel, masters: mastersBlock != null, ohneVo2max: fundament.steuerung.ohneUeberSchwelle, radZuerst })
+}
+
+${
+  // Die Einheitenfamilien (lib/einheitenFamilien.ts): Antritt und Sprint und das
+  // Wettkampfspezifische je Datum, die Gewichtung der Saisonphase — nur bei der Planung, nur
+  // fuer Laufen und Rad.
+  compact ? "" : familienBlock({ heute: today, sport: profile.sport, level: zyklusLevel, saison, ohneUeberSchwelle: fundament.steuerung.ohneUeberSchwelle, radZuerst })
 }
 
 ${(() => {

@@ -28,8 +28,9 @@
  * jedem Nutzer dauerhaft auf 1, weil niemand ihn fortschrieb).
  */
 
-import type { Level } from "./framework";
+import type { Level, Sport } from "./framework";
 import { zyklusLage } from "./zyklus";
+import { schwellenZusatz } from "./einheitenFamilien";
 
 export type SchwellenFormat = {
   /** Kurzname der Variante, fuer die Anzeige. */
@@ -88,7 +89,7 @@ export type FormatLage =
  * `gilt: false` heisst, dass R-52 hier nicht greift — dann soll der Coach
  * nichts vorgegeben bekommen, statt eine Variante zu erzwingen, die nicht passt.
  */
-export function schwellenFormat(memberSince: Date, heute: string, level: Level): FormatLage {
+export function schwellenFormat(memberSince: Date, heute: string, level: Level, sport?: Sport | string | null): FormatLage {
   // "bei Einsteigern (kein Double-Threshold-Format) nicht relevant" — sie
   // bekommen ueberhaupt keine strukturierte Schwellenarbeit, eine Rotation
   // waere gegenstandslos.
@@ -109,14 +110,18 @@ export function schwellenFormat(memberSince: Date, heute: string, level: Level):
   // verlangt Variation "zyklusuebergreifend". Waehlte man die Variante nach der
   // Woche IM Zyklus, bekaeme jede erste Blockwoche fuer immer dieselbe Form.
   const blockwoche = (lage.zyklus - 1) * 4 + lage.wocheImZyklus;
-  const i = (blockwoche - 1) % VARIANTEN.length;
-  const format = VARIANTEN[i];
+  // Die Einheitenfamilien (lib/einheitenFamilien.ts): Laufen und Rad haben zwei Formen mehr
+  // (Tempodauerlauf und Cruise-Intervalle, Sweet Spot und Over-Unders). Sie stehen hinter den drei
+  // Formaten in derselben Rotation — fuenf Formen, Woche fuer Woche eine andere.
+  const pool = [...VARIANTEN, ...schwellenZusatz(sport)];
+  const i = (blockwoche - 1) % pool.length;
+  const format = pool[i];
 
   return {
     gilt: true,
     format,
     blockwoche,
-    naechstes: VARIANTEN[blockwoche % VARIANTEN.length].name,
+    naechstes: pool[blockwoche % pool.length].name,
   };
 }
 

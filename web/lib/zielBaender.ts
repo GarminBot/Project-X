@@ -158,6 +158,8 @@ type Ziel = { art: ReizBand } | { bossi: "grundlast" | "surges" };
 
 const NEBENTEIL = /(ein(?:roll|lauf|fahr)|aus(?:roll|lauf|fahr)|aufw[aä]rm|warm-?up|cool-?down|pause|erholung|locker|trab|zwischen)/i;
 const OHNE_BAND = /(sprint|antritt|anaerob|attacke|steigerung|strides|neuromusk|wettkampftempo|renntempo|zieltempo|rennsimulation|marathontempo|halbmarathon|10-?km-?(?:pace|tempo)|5-?km-?(?:pace|tempo))/i;
+/** Ein Satzteil einer lockeren Einheit, der einen Block knapp unter der Schwelle nennt. */
+const SUB_IM_LOCKEREN = /sweet\s*-?\s*spot|sub-?\s*schwell|knapp\s+unter\s+(?:der\s+)?schwelle/i;
 
 /**
  * Welche Reizarten ein Text nennt — alle, nicht nur die erste: eine Zeile «Schwelle 3×10 Min,
@@ -319,7 +321,11 @@ export function zielwertBefunde(
       if (baender.length === 0) continue;
       const nurGrundlage = ziele.every((x) => "art" in x && x.art === "grundlage");
       const spiel = (rad ? rad.ftp : lauf!.schwelleSek) * TOLERANZ;
-      const daneben = werte.find((w) => !passt(w, baender, spiel, { nurGrundlage, lauf: !rad }));
+      // Der kurze Block knapp unter der Schwelle in einer lockeren Einheit (Masters, die lange
+      // Einheit mit Block, lib/einheitenFamilien.ts) zaehlt nicht als harter Tag: nennt der Satzteil
+      // ihn, passt auch das Sub-Schwellen-Band. Langsamer als die Grundlage passt ohnehin.
+      const sub = locker && SUB_IM_LOCKEREN.test(teil) ? (rad ? rad.baender.subschwelle : lauf!.baender.subschwelle) : null;
+      const daneben = werte.find((w) => !passt(w, baender, spiel, { nurGrundlage, lauf: !rad }) && !(sub && passt(w, [sub], spiel, { nurGrundlage: false, lauf: !rad })));
       if (!daneben) continue;
       const bandText = ziele
         .map((x) => {

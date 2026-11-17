@@ -42,6 +42,7 @@ import { zielwertBefunde, type Zielbaender } from "./zielBaender";
 import { sportFamilie } from "./sportFamilie";
 import { arbeitszeitBefunde, type ArbeitszeitStand } from "./arbeitszeit";
 import { pflichtterminBefunde, type PflichtTermin } from "./pflichttermin";
+import { formenDerZeile, monotonieBefunde, type Disziplin, type FamilienWoche, type FamilienZeile } from "./einheitenFamilien";
 import { istMxEinheit } from "./mx";
 import { planDosis } from "./reiz";
 import { rennserieBefunde, type RennserieMarker } from "./rennserie";
@@ -423,6 +424,17 @@ export type PruefKontext = {
   /** Die Pflichttermine von Dritten (lib/pflichttermin.ts): die zwei Tage davor ohne harte Einheit. */
   pflichttermine?: readonly PflichtTermin[];
   /**
+   * Die Einheitenfamilien (lib/einheitenFamilien.ts), nur fuer Laufen und Rad: die vergangenen
+   * Zeilen der letzten drei Wochen (Monotonie am selben Wochentag), die Wochen ohne Pflicht fuer
+   * Antritt und Sprint und je Kalenderwoche, was die Familien verlangen (Auftrag an den Neuaufbau).
+   */
+  familien?: {
+    disziplinen: readonly Disziplin[];
+    vergangen: readonly FamilienZeile[];
+    antrittAusgenommen: (montag: string) => boolean;
+    wochen: (von: string, bis: string) => FamilienWoche[];
+  } | null;
+  /**
    * Die zuletzt erreichte Arbeitszeit je Reizart (lib/arbeitszeit.ts), ob die Stufen des Deltas
    * gelten (Rad, MTB) und welche Wochen eine Ausnahme der Qualitaet haben. Fehlt im Chat (er
    * kennt keine vergangenen Planzeilen) und ohne Ausdauerkern.
@@ -505,6 +517,7 @@ export function pruefePlan(
   befunde.push(...pruefeMasters(plan, ctx));
   befunde.push(...pruefeVo2maxErhalt(plan, ctx));
   befunde.push(...pruefeVarianten(plan, ctx));
+  befunde.push(...pruefeFamilien(plan, ctx, bilanzen));
   befunde.push(...pruefeArmPump(plan, ctx, bilanzen));
   befunde.push(...pruefeFundament(plan, ctx));
   befunde.push(...pruefeRennserie(plan, ctx));
@@ -1703,6 +1716,54 @@ function pruefeVarianten(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
         text: `${t.title}: Einsteiger bekommen nur die gleichmaessige Form, Kadenz-Bloecke und Antritte am Ende, bei VO2max nur die klassische Form oder den Huegel (R-84, 4.2).`,
       });
     }
+  }
+  return befunde;
+}
+
+/**
+ * Check 11b: die Einheitenfamilien (lib/einheitenFamilien.ts), nur fuer Laufen und Rad.
+ *
+ * Jede ganze Woche mindestens einmal Antritt und Sprint am Ende einer lockeren Einheit — ausser
+ * krank, mit einer Beschwerde, die die Hauptsportart sperrt, und im Wiedereinstieg ohne
+ * Intensitaet; Entlastung, Taper und Test lassen die Steigerungen stehen. Und keine Form dreimal
+ * in Folge am selben Wochentag, gezaehlt ueber die vergangenen Zeilen und den Plan.
+ *
+ * Nur Hinweise: beides haelt die Beine schnell und den Reiz frisch, keine Sicherheitsgrenze.
+ */
+function pruefeFamilien(plan: PruefbarerTag[], ctx: PruefKontext, bilanzen: WochenBilanz[]): Befund[] {
+  const f = ctx.familien;
+  if (!f || plan.length === 0) return [];
+  const heute = ctx.wochen?.heute ?? [...plan.map((t) => t.date)].sort()[0];
+  const befunde: Befund[] = [];
+  for (const woche of [...new Set(plan.map((t) => wochenMontag(t.date)))].sort()) {
+    const sonntag = shiftIsoDate(woche, 6);
+    if (sonntag < heute || f.antrittAusgenommen(woche)) continue;
+    const bilanz = bilanzen.find((b) => b.montag === woche);
+    const tage = plan.filter((t) => t.date >= woche && t.date <= sonntag);
+    const ganz = bilanz ? bilanz.vollstaendig : new Set(tage.map((t) => t.date)).size === 7;
+    if (!ganz) continue;
+    const erster = tage.map((t) => t.date).sort()[0] ?? woche;
+    const vorher: PruefbarerTag[] = (ctx.vorwoche ?? [])
+      .filter((t) => t.date >= woche && t.date < erster)
+      .map((t) => ({ ...t, title: t.title ?? "", detail: t.detail ?? "" }));
+    const alle = [...vorher, ...tage].filter((t) => t.outcome !== "ausgefallen");
+    if (alle.some((t) => formenDerZeile(t).some((x) => x.familie === "antritt"))) continue;
+    const locker = alle.filter((t) => {
+      if (t.sessionTyp !== "z1z2") return false;
+      const s = sportAus(t);
+      return s === "run" || s === "ride";
+    });
+    if (locker.length < 2) continue;
+    befunde.push({
+      datum: woche,
+      art: "intensitaet",
+      stufe: "hinweis",
+      text: `Woche ab ${kurzDatumSanity(woche)}: keine Einheit mit Antritt und Sprint — jede Woche gehoert mindestens eine lockere Einheit mit Steigerungen oder kurzen Sprints am Ende dazu (kein harter Tag; Form nach «## Einheitenfamilien»).`,
+      athletenText: `In der Woche ab ${kurzDatumSanity(woche)} steht keine Einheit mit Steigerungen oder kurzen Sprints. Ein paar kurze, schnelle Abschnitte am Ende einer lockeren Einheit halten die Beine schnell — sag es dem Coach, er baut sie ein.`,
+    });
+  }
+  for (const b of monotonieBefunde([...f.vergangen, ...plan], heute)) {
+    befunde.push({ datum: b.datum, art: "intensitaet", stufe: "hinweis", text: b.text, athletenText: b.athletenText });
   }
   return befunde;
 }
