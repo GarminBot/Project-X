@@ -165,6 +165,19 @@ test("gescheitert, tot oder ohne gespeicherte Antwort: dieselbe Nachricht laeuft
   assert.equal((await G.meldeAn(id, TEXT))?.art, "laeuft-jetzt", `nach ${G.GLEICH_FENSTER_MIN} Minuten ist es eine neue Nachricht`);
 });
 
+test("gescheitert mit einer Absage im Verlauf (Web-Chat): dieselbe Nachricht laeuft normal, die Absage kommt nicht als Antwort", async () => {
+  // Der Web-Chat speichert eine Absage (Probezeit, Budget) als Coach-Nachricht und endet ohne
+  // Strom; die Anfrage gilt dann als gescheitert. Die Absage ist kein Fehlertext — sie darf
+  // trotzdem nicht als «die Antwort» zurueckkommen, die Wiederholung fragt die Sperre neu.
+  const id = await konto();
+  const a = await G.meldeAn(id, TEXT);
+  await db.insert(coachMessages).values({ userId: id, role: "user", content: TEXT });
+  await warte(5);
+  await db.insert(coachMessages).values({ userId: id, role: "assistant", content: "Deine Probezeit ist abgelaufen. Weiter geht es mit einem Abo unter /abo." });
+  await G.meldeErgebnis(a.marke, null);
+  assert.equal((await G.meldeAn(id, TEXT))?.art, "laeuft-jetzt");
+});
+
 test("die Antwort des ersten Zugs ist die erste Coach-Nachricht nach SEINER Frage, nicht eine aeltere", async () => {
   const id = await konto();
   // Dieselbe Frage von gestern mit ihrer Antwort: zaehlt nicht.
