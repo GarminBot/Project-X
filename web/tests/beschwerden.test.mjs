@@ -804,7 +804,8 @@ test("sperrVerstoss nennt Grund und Kennung; was erlaubt ist, gibt null", () => 
   assert.equal(sperrVerstoss({ date: "2026-11-18", title: "Kraft — Oberkörper", detail: "Liegestütze, Rudern.", sessionTyp: "kraft" }, sperre, OPTS), null);
   assert.equal(sperrVerstoss({ date: "2026-11-18", title: "Ruhetag", detail: "", sessionTyp: "ruhe" }, sperre, OPTS), null);
   assert.equal(sperrVerstoss({ date: "2026-11-10", title: "Lockerer Dauerlauf", detail: "", sessionTyp: "z1z2" }, sperre, OPTS), null, "ein vergangener Tag");
-  assert.equal(sperrVerstoesseImVorschlag(WOCHE(), a.liste, OPTS).length, 5);
+  // Fuenf Laeufe und seit dem 17.11.2026 die Kraft mit Ausfallschritten am 17.11.
+  assert.equal(sperrVerstoesseImVorschlag(WOCHE(), a.liste, OPTS).length, 6);
   assert.deepEqual(sperrVerstoesseImVorschlag(WOCHE(), null, OPTS), []);
 });
 

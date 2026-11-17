@@ -108,7 +108,8 @@ test("Ein Zitat mit Kraft, Motos oder VO2max im alten Titel macht den Ersatz nic
 test("die Sperre liest ihre eigenen Zeilen mit derselben Funktion — keine zweite Liste der Anfaenge", async () => {
   const { readFileSync } = await import("node:fs");
   const quelle = readFileSync(new URL("../lib/beschwerden.ts", import.meta.url), "utf8");
-  assert.match(quelle, /import \{ ersatzArt \} from "\.\/ersatzTitel";/, "lib/beschwerden.ts liest ersatzArt nicht aus lib/ersatzTitel.ts");
+  // Seit dem 17.11.2026 kommen aus derselben Datei auch die Titel der Kraft-Ersatzzeilen (KRAFT_ERSATZ_PRAEFIXE).
+  assert.match(quelle, /import \{[^}]*\bersatzArt\b[^}]*\} from "\.\/ersatzTitel";/, "lib/beschwerden.ts liest ersatzArt nicht aus lib/ersatzTitel.ts");
   assert.doesNotMatch(quelle, /function ersatzArt\(|const ERSATZ_TITEL\b/, "lib/beschwerden.ts hat wieder eine eigene Fassung der Titelanfaenge");
   // Jeder Anfang, den die Sperre schreibt, steht in ERSATZ_PRAEFIXE (sonst laese sie ihn nicht als Ersatz).
   for (const vorlage of quelle.matchAll(/title: `([^`$]*)\$\{/g)) {
