@@ -9,8 +9,8 @@
 | Teil | Schritte | Dauer |
 |---|---|---|
 | 0. Vier Entscheide | – | erledigt am 17.11.2026 |
-| 1. Datenbank | 1–2 | 10 Minuten |
-| 2. Stripe und Vercel | 3–5 | 20 Minuten |
+| 1. Datenbank | 1–2 | erledigt am 17.11.2026 (nachgesehen: die Tabellen stehen) |
+| 2. Stripe und Vercel | 3–5 | Preise und Vercel erledigt am 17.11.2026; Schritt 4 (Kundenportal) nachsehen |
 | 3. Mergen und nachsehen | 6–7 | 15 Minuten |
 | 4. Selbst testen | 8–9 | 20 Minuten |
 | 5. In die Verzeichnisse | 10–12 | ein Abend, dazu die Prüfzeit von Anthropic und OpenAI |

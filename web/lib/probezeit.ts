@@ -495,7 +495,17 @@ export async function coachRuhtFuer(userId: string, env: NodeJS.ProcessEnv = pro
 
 /** Ruht der Hintergrund-Sync fuer diesen Athleten (D3a, 14 Tage nach dem Ende)? */
 export async function syncRuhtFuer(userId: string, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
-  const lage = await probezeitFuer(userId, env);
+  return syncRuhtBei(userId, await probezeitFuer(userId, env), env);
+}
+
+/**
+ * Wie `syncRuhtFuer`, mit einer schon gelesenen Lage (die Quellen-Meldung liest
+ * sie ohnehin). Wer fragt, ob der Sync eines Athleten ruht, fragt eine der
+ * beiden: `syncRuht` allein kennt Sniixx in KI-Apps nicht. So schwieg die
+ * Meldung ueber eine ausgefallene Quelle bei einem Abo fuer KI-Apps, obwohl der
+ * Sync weiterlief (gefunden am 17.11.2026 beim Einmischen von main).
+ */
+export async function syncRuhtBei(userId: string, lage: ProbezeitLage | null, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
   if (lage == null || !syncRuht(lage, env)) return false;
   // Sniixx in KI-Apps (Abo oder Probezeit dafuer) braucht frische Daten, auch
   // wenn der Coach pausiert. Dynamisch geladen: lib/mcp/zugang.ts liest dieses Modul.

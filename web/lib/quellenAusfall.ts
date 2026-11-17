@@ -209,12 +209,14 @@ export async function pruefeQuellenAusfall(p: {
     const { meldeAthleten } = await import("./athletenMeldung");
     const { publicAppUrl } = await import("./appUrl");
     const { baueMail, anrede } = await import("./mailLayout");
-    const { probezeitFuer, syncRuht, modellRuht } = await import("./probezeit");
+    const { probezeitFuer, syncRuhtBei, modellRuht } = await import("./probezeit");
     const url = `${publicAppUrl().replace(/\/+$/, "")}/verbindungen`;
 
     const env = p.probezeit?.env ?? process.env;
     const lage = p.probezeit ? p.probezeit.lage : await probezeitFuer(p.userId, env);
-    const art = ausfallMeldungFuer(lage, { syncRuht: lage != null && syncRuht(lage, env), modellRuht: lage != null && modellRuht(lage, env) });
+    // Ob der Sync ruht, mit Sniixx in KI-Apps (syncRuhtBei): deren Abo haelt ihn wach,
+    // und dann braucht der Athlet die Meldung, auch wenn der Coach nicht plant.
+    const art = ausfallMeldungFuer(lage, { syncRuht: await syncRuhtBei(p.userId, lage, env), modellRuht: lage != null && modellRuht(lage, env) });
     if (art === "keine") return [];
     const plant = art === "voll";
 

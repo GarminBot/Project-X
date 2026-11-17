@@ -662,6 +662,26 @@ test("Verdrahtung (Waechter)", async (t) => {
     }
     assert.ok(geprueft >= 5, `nur ${geprueft} Aufrufe gefunden — sucht der Waechter noch am richtigen Ort?`);
   });
+  await t.test("ob der Sync eines Athleten ruht, fragen nur syncRuhtFuer und syncRuhtBei", () => {
+    // `syncRuht` allein kennt Sniixx in KI-Apps nicht: damit schwieg die Meldung ueber
+    // eine ausgefallene Quelle bei einem Abo fuer KI-Apps, obwohl der Sync lief (17.11.2026).
+    const dateien = [];
+    const sammle = (dir) => {
+      for (const name of readdirSync(dir)) {
+        const pfad = `${dir}/${name}`;
+        if (statSync(pfad).isDirectory()) sammle(pfad);
+        else if (/\.(ts|tsx)$/.test(name)) dateien.push(pfad);
+      }
+    };
+    const wurzel = fileURLToPath(new URL("..", import.meta.url));
+    for (const d of ["app", "lib", "components"]) sammle(fileURLToPath(new URL(`../${d}`, import.meta.url)));
+    const roh = dateien
+      .map((d) => d.slice(wurzel.length))
+      .filter((d) => d !== "lib/probezeit.ts")
+      .filter((d) => /\bsyncRuht\(/.test(ohne(`../${d}`)));
+    assert.deepEqual(roh, [], "syncRuht( direkt aufgerufen — syncRuhtFuer oder syncRuhtBei nehmen");
+    assert.match(ohne("../lib/quellenAusfall.ts"), /syncRuhtBei\(p\.userId, lage, env\)/);
+  });
   await t.test("die AGB nennen beide Regeln, mit dem Stichtag aus dem Code", () => {
     const agb = readFileSync(new URL("../content/agb.md", import.meta.url), "utf8");
     const MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
