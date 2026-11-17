@@ -281,6 +281,9 @@ export async function sendMessage(chatId: number, rohtext: string) {
   // fertigen HTML koennte mitten in einem <b> landen, und unbalanciertes
   // Markup lehnt Telegram komplett ab. Die Knoepfe haengen am LETZTEN Stueck:
   // sie gehoeren unter die Frage, und die steht am Ende.
+  // Leer heisst: nichts zu sagen. askCoach gibt das zurueck, wenn dieselbe Nachricht schon
+  // laeuft (lib/gleicheNachricht.ts) — Telegram lehnt eine leere Nachricht ohnehin ab.
+  if (!rohtext.trim()) return;
   const fassung = telegramFassung(rohtext, publicAppUrl());
   const stuecke = teileText(fassung.text, TELEGRAM_ROH_MAX);
   for (let i = 0; i < stuecke.length; i++) {

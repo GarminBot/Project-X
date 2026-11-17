@@ -90,6 +90,7 @@ import { getWeather, weatherToText } from "./weather";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
 import { mitChatZug } from "./chatZug";
+import { meldeAn, meldeErgebnis, zaehltAlsGleich } from "./gleicheNachricht";
 
 /**
  * Loest einen Verknuepfungs-Code ein und liefert den Athleten dahinter —
@@ -203,10 +204,30 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   // Kennung im Log und zaehlt gegen dasselbe Budget.
   return mitSpur({ quelle: "messenger", userId, budgetMs: MESSENGER_BUDGET_MS }, async () => {
     try {
-      // Ein Zug nach dem anderen (lib/chatZug.ts). INNERHALB der Spur: die
-      // Wartezeit geht vom Zeitbudget der Invocation ab, sonst reichten die
-      // Fristen der Modellaufrufe ueber den Zeitdeckel von Vercel hinaus.
-      return await mitChatZug(userId, () => beantworteNachricht(userId, userText, images));
+      // Dieselbe Nachricht nochmal (lib/gleicheNachricht.ts): laeuft die erste noch, nichts tun
+      // (ihre Antwort kommt in denselben Chat); ist sie beantwortet, dieselbe Antwort ohne Modell
+      // und ohne sie nochmals zu speichern. Vor der Warteschlange: sonst wartete die zweite auf
+      // die erste und schickte danach die Antwort ein zweites Mal.
+      const gleich = zaehltAlsGleich(userText, images.length > 0) ? await meldeAn(userId, userText) : null;
+      if (gleich?.art === "laeuft-schon") {
+        console.log(`[gleiche-nachricht] ${userId}: dieselbe Nachricht laeuft schon — keine zweite Antwort.`);
+        return "";
+      }
+      if (gleich?.art === "beantwortet") {
+        console.log(`[gleiche-nachricht] ${userId}: dieselbe Nachricht ist beantwortet — die Antwort nochmals, ohne Modell.`);
+        return gleich.antwort;
+      }
+      const marke = gleich?.art === "laeuft-jetzt" ? gleich.marke : null;
+      let antwort: string | null = null;
+      try {
+        // Ein Zug nach dem anderen (lib/chatZug.ts). INNERHALB der Spur: die
+        // Wartezeit geht vom Zeitbudget der Invocation ab, sonst reichten die
+        // Fristen der Modellaufrufe ueber den Zeitdeckel von Vercel hinaus.
+        antwort = await mitChatZug(userId, () => beantworteNachricht(userId, userText, images));
+        return antwort;
+      } finally {
+        await meldeErgebnis(marke, antwort);
+      }
     } finally {
       spurAbschluss();
     }
