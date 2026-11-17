@@ -132,6 +132,7 @@ test("Wettkampftempo: das Zieltempo erst innerhalb von 3 % des Testniveaus", () 
 test("Das Ziel eines Wettkampfs: Distanz aus Name oder Notiz, Zielzeit aus der Notiz", () => {
   assert.deepEqual(distanzAus("Stadtmarathon (mit Halbmarathon-Variante)"), { km: 42.195, label: "Marathon" });
   assert.equal(distanzAus("Greifenseelauf"), null);
+  assert.deepEqual(distanzAus("(Vorbereitung auf den Halbmarathon) Stadtlauf 10 km"), { km: 10, label: "10 km" }, "was in Klammern steht, zaehlt nicht");
   assert.deepEqual(wettkampfZiel({ name: "Stadtmarathon", note: "Zielzeit 3:15", zielzeitMin: 195 }), { art: "lauf", km: 42.195, zeitSek: 11700, label: "Marathon in 3:15:00" });
   assert.equal(wettkampfZiel({ name: "Stadtlauf", note: "10 km, Ziel 38:00", zielzeitMin: 38 }).label, "10 km in 38:00");
   assert.equal(wettkampfZiel({ name: "Stadtlauf", note: "Ziel 38:00", zielzeitMin: 38 }), null, "ohne Distanz kein Ziel");
