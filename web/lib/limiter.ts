@@ -10,8 +10,9 @@
 //   1. Daten, als HYPOTHESE (gerechnet, hier): beim Laufen, wie nah die Schwelle an der VO2max
 //      liegt — die Geschwindigkeit an der Schwelle gegen die Geschwindigkeit an der VO2max der Uhr
 //      (Daniels). Nah an der Decke (ab 90 %; trainierte Laeufer liegen meist bei 80 bis 88 %): eher die VO2max ist der Hebel. Deutlich darunter
-//      (unter 80 %): die Schwelle. Fehlt ein Wert (beim Rad fehlt die 5-Min-Leistung immer, sie wird
-//      nicht gespeichert), plant der Coach einen kurzen Zusatztest in der naechsten Testwoche.
+//      (unter 80 %): die Schwelle. Beim Rad die FTP gegen die beste Leistung ueber 5 Minuten der
+//      letzten 90 Tage (lib/leistungskurve.ts, seit dem 17.11.2026; vorher fehlte sie immer). Fehlt
+//      ein Wert, plant der Coach einen kurzen Zusatztest in der naechsten Testwoche.
 //   2. Selbsteinschaetzung erfragen (das Modell): wo er Zeit verliert, was am haertesten ist, was
 //      er selbst als Schwaeche sieht, was frueher funktioniert hat.
 //   3. Beides gegenueberstellen, Widersprueche nennen, EINEN Fokus vorschlagen.
@@ -42,16 +43,42 @@ export function vVo2maxMProMin(vo2max: number): number | null {
 
 export type LimiterHypothese = { art: "decke" | "schwelle" | "ausgeglichen" | "fehlt"; text: string };
 
+// Beim Rad: die FTP gegen die beste Leistung ueber 5 Minuten der letzten 90 Tage
+// (lib/leistungskurve.ts). Ueblich sind grob 78 bis 85 %; ab 88 % liegt die Schwelle nah an der
+// Decke, unter 75 % weit darunter — dieselbe Heuristik wie beim Laufen, mit Athletendaten zu
+// kalibrieren. Ab 95 % war in den Daten kein maximaler 5-Min-Einsatz: der Wert stammt aus
+// Trainingsfahrten und taugt dann nicht.
+export const RAD_DECKE_AB = 0.88;
+export const RAD_SCHWELLE_UNTER = 0.75;
+export const RAD_KEIN_MAXIMUM_AB = 0.95;
+
+const RAD_ZUSATZTEST =
+  "plan ihn als kurzen Zusatztest in der nächsten Testwoche ein (5–6 Min so hart wie gleichmässig möglich), er ersetzt dort eine Qualitätseinheit.";
+
 export function limiterHypothese(a: {
   disziplin: "lauf" | "rad" | null;
   schwellePaceMinPerKm?: number | null;
   vo2maxLauf?: number | null;
+  /** Rad: die FTP und die beste Leistung ueber 5 Minuten der letzten 90 Tage. */
+  ftpWatts?: number | null;
+  p5Watts?: number | null;
 }): LimiterHypothese | null {
   if (a.disziplin === "rad") {
-    return {
-      art: "fehlt",
-      text: "Für das Rad fehlt der Wert über 5 Minuten (er wird nicht gespeichert): plan ihn als kurzen Zusatztest in der nächsten Testwoche ein (5–6 Min so hart wie gleichmässig möglich), er ersetzt dort eine Qualitätseinheit.",
-    };
+    if (!(a.ftpWatts && a.ftpWatts > 0) || !(a.p5Watts && a.p5Watts > 0)) {
+      return { art: "fehlt", text: `Für das Rad fehlt ein Bestwert über 5 Minuten aus den letzten 90 Tagen: ${RAD_ZUSATZTEST}` };
+    }
+    const anteil = a.ftpWatts / a.p5Watts;
+    const prozent = Math.round(anteil * 100);
+    if (anteil >= RAD_KEIN_MAXIMUM_AB) {
+      return {
+        art: "fehlt",
+        text: `Die FTP liegt bei ${prozent} % der besten 5 Minuten der letzten 90 Tage (${a.p5Watts} W): in den Fahrten war kein maximaler 5-Min-Einsatz dabei, der Wert taugt nicht für eine Hypothese — ${RAD_ZUSATZTEST}`,
+      };
+    }
+    const basis = `Die FTP liegt bei ${prozent} % der besten 5 Minuten der letzten 90 Tage (${a.p5Watts} W, aus Trainingsfahrten — war keine davon ein maximaler Einsatz, ist der echte Wert höher und das Verhältnis kleiner).`;
+    if (anteil >= RAD_DECKE_AB) return { art: "decke", text: `${basis} Das ist nah an der Decke: eher die VO2max begrenzt — ein Entwicklungsblock für die VO2max wäre der Hebel.` };
+    if (anteil < RAD_SCHWELLE_UNTER) return { art: "schwelle", text: `${basis} Das ist deutlich darunter: Schwellenarbeit ist der grössere Hebel.` };
+    return { art: "ausgeglichen", text: `${basis} Schwelle und 5-Min-Leistung liegen im üblichen Verhältnis: die Daten zeigen keinen klaren Engpass, hier entscheidet seine Einschätzung.` };
   }
   if (a.disziplin !== "lauf") return null;
   const v = a.vo2maxLauf != null ? vVo2maxMProMin(a.vo2maxLauf) : null;

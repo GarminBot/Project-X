@@ -63,11 +63,12 @@ import {
   getLatestGarminSnapshot,
   getVerbundeneApps,
   getVo2maxVerlauf,
+  getLeistungskurven,
 } from "@/lib/repo";
 import { mastersRahmenAusProfil, vo2maxPflichtAus } from "@/lib/masters";
 import type { Level, Sport } from "@/lib/framework";
 import type { CoachTurnLog } from "@/db/schema";
-import { todayIsoIn, todayIsoZurich, todayRangeZurich } from "@/lib/time";
+import { shiftIsoDate, todayIsoIn, todayIsoZurich, todayRangeZurich } from "@/lib/time";
 import { normalisiereBeschwerden } from "@/lib/beschwerden";
 import { wiedereinstiegAus } from "@/lib/wiedereinstieg";
 import { fundamentStandFuerPruefung } from "@/lib/fundament";
@@ -82,6 +83,7 @@ import { istZeitueberschreitung } from "@/lib/llm/rueckfall";
 import { ladeMahlzeitenFenster } from "@/lib/mahlzeitenFenster";
 import { beantworteBewertung } from "@/lib/bewertungAntwort";
 import { beantworteFahrtagFrage } from "@/lib/fahrtagAntwort";
+import { BESTWERTE_TAGE, radBestwerte } from "@/lib/leistungskurve";
 
 export const runtime = "nodejs";
 // VON 60 AUF 300 (18.08.). Die 60 waren selbst gesetzt, nicht erzwungen: mit
@@ -510,7 +512,11 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
   vo2maxPflichtAus({ sport: profile.sport, level: profile.level as Level })
     ? await getVo2maxVerlauf(user.sub, 60, todayIsoZurich()).catch(() => [])
     : null;
-  const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut, essplan });
+  // Die Rad-Bestwerte der letzten 90 Tage (lib/leistungskurve.ts) — siehe lib/chatbot.ts.
+  const radBestwerteStand = await getLeistungskurven(user.sub, shiftIsoDate(todayIsoZurich(), -BESTWERTE_TAGE))
+    .then((z) => radBestwerte(z, todayIsoZurich()))
+    .catch(() => null);
+  const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut, essplan });
 
   const newestMessage = contextMessages[contextMessages.length - 1];
   const newestTurn = newestMessage

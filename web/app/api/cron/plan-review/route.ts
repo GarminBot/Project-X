@@ -49,6 +49,7 @@ import { pflegeQualitaetsWaechter } from "@/lib/qualitaetsWaechterPflege";
 import { pflegeLevelFrage } from "@/lib/levelRueckfragePflege";
 import { pflegeFahrtagFrage } from "@/lib/fahrtagFragePflege";
 import { pflegeErholung } from "@/lib/erholungsPflege";
+import { pflegeLeistungskurven } from "@/lib/leistungskurvePflege";
 import { beschwerdenGeaendertAm } from "@/lib/beschwerden";
 import { planLaufAktion, wochenplanungFaellig } from "@/lib/planFenster";
 import { wochenplanungAnstossen } from "@/lib/wochenplanung";
@@ -235,6 +236,11 @@ async function lauf() {
       // Ohne Modell, wirft nie. Wirkt ab dem naechsten Aufbau dieses Kontexts.
       const erholung = await pflegeErholung(userId, planProfil);
       if (erholung) console.log(`[plan-review] ${userId}: ${erholung}`);
+      // ── DIE RAD-BESTWERTE (lib/leistungskurve.ts) ──
+      // Hoechstens zwei Fahrten je Lauf, nur mit Luft im Zeitbudget: ein Abruf je Fahrt beim
+      // Anbieter, kein Modell. Fuer das Limiter-Gespraech (FTP gegen die besten 5 Minuten).
+      const kurven = await pflegeLeistungskurven(userId, { bisMs: startedAt + LAUF_BUDGET_MS - 120_000 });
+      if (kurven) console.log(`[plan-review] ${userId}: ${kurven}`);
       const need = planRefreshNeed(
         planProfil,
         customCoverageUntil,

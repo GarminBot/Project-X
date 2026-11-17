@@ -38,7 +38,7 @@ import {
 } from "@/db/schema";
 import { istWorkoutSlot } from "@/db/schema";
 import { ohneDokumentVerweise } from "./internesWissen";
-import type { Beschwerde, ErholungEintrag, FundamentEintrag, GarminRunde, GarminZonenMinuten, MorgenCheck, MxMessung, SportwechselEreignis, VerfuegbarkeitEintrag } from "@/db/schema";
+import type { Beschwerde, ErholungEintrag, FundamentEintrag, GarminRunde, GarminZonenMinuten, Leistungskurve, MorgenCheck, MxMessung, SportwechselEreignis, VerfuegbarkeitEintrag } from "@/db/schema";
 import type { ReizDatenZeile } from "./reiz";
 import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coachStil";
@@ -4281,6 +4281,50 @@ export async function getErholungsAufzeichnungen(userId: string, seitIso: string
     .where(and(eq(activitiesTable.userId, userId), gte(activitiesTable.date, seitIso)));
   const zahl = (x: string | null) => (x == null || x === "" || !Number.isFinite(Number(x)) ? null : Number(x));
   return zeilen.map((z) => ({ date: z.date, durationMin: z.durationMin ?? null, teAnaerob: zahl(z.teAnaerob), teAerob: zahl(z.teAerob) }));
+}
+
+/** Die gespeicherten Leistungskurven seit einem Datum (lib/leistungskurve.ts radBestwerte). Nur lesend. */
+export async function getLeistungskurven(userId: string, seitIso: string): Promise<{ date: string; leistungskurve: Leistungskurve | null }[]> {
+  return db
+    .select({ date: activitiesTable.date, leistungskurve: activitiesTable.leistungskurve })
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), gte(activitiesTable.date, seitIso), sql`${activitiesTable.leistungskurve} is not null`));
+}
+
+/**
+ * Einheiten mit Leistung seit einem Datum, deren Kurve noch fehlt — fuer die Pflege
+ * (lib/leistungskurvePflege.ts). Schmal; ob es eine Fahrt ist, entscheidet die Pflege.
+ */
+export async function getEinheitenOhneLeistungskurve(userId: string, seitIso: string) {
+  return db
+    .select({
+      id: activitiesTable.id,
+      date: activitiesTable.date,
+      type: activitiesTable.type,
+      title: activitiesTable.title,
+      source: activitiesTable.source,
+      externalId: activitiesTable.externalId,
+      durationMin: activitiesTable.durationMin,
+      deviceWatts: activitiesTable.deviceWatts,
+    })
+    .from(activitiesTable)
+    .where(
+      and(
+        eq(activitiesTable.userId, userId),
+        gte(activitiesTable.date, seitIso),
+        gt(activitiesTable.avgWatts, 0),
+        sql`${activitiesTable.leistungskurve} is null`,
+      ),
+    )
+    .orderBy(desc(activitiesTable.date));
+}
+
+/** Schreibt die Kurve einer Einheit (lib/leistungskurvePflege.ts). */
+export async function setzeLeistungskurve(userId: string, id: string, kurve: Leistungskurve): Promise<void> {
+  await db
+    .update(activitiesTable)
+    .set({ leistungskurve: kurve })
+    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.id, id)));
 }
 
 // Vergangene geplante Einheiten fuer den Soll-Ist-Vergleich (siehe

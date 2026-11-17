@@ -11,6 +11,7 @@ import { linkCodes } from "@/db/schema";
 import { istSchnellKandidat, leseKurzbefehl, schnellAntwort, type SchnellZusatz } from "./engines/quickReply";
 import { beantworteBewertung } from "./bewertungAntwort";
 import { beantworteFahrtagFrage } from "./fahrtagAntwort";
+import { BESTWERTE_TAGE, radBestwerte } from "./leistungskurve";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState } from "./engines/state";
 import { buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
@@ -76,11 +77,12 @@ import {
   getLatestGarminSnapshot,
   getVerbundeneApps,
   getVo2maxVerlauf,
+  getLeistungskurven,
 } from "./repo";
 import { mastersRahmenAusProfil, vo2maxPflichtAus } from "./masters";
 import type { Level, Sport } from "./framework";
 import type { CoachTurnLog } from "@/db/schema";
-import { todayIsoIn, todayIsoZurich, todayRangeZurich } from "./time";
+import { shiftIsoDate, todayIsoIn, todayIsoZurich, todayRangeZurich } from "./time";
 import { normalisiereBeschwerden } from "./beschwerden";
 import { wiedereinstiegAus } from "./wiedereinstieg";
 import { fundamentStandFuerPruefung } from "./fundament";
@@ -370,6 +372,11 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   vo2maxPflichtAus({ sport: profile.sport, level: profile.level as Level })
     ? await getVo2maxVerlauf(userId, 60, todayIsoZurich()).catch(() => [])
     : null;
+  // Die Rad-Bestwerte der letzten 90 Tage (lib/leistungskurve.ts) — fuer das Limiter-Gespraech;
+  // scheitert die Abfrage, fehlt nur die Zeile.
+  const radBestwerteStand = await getLeistungskurven(userId, shiftIsoDate(todayIsoZurich(), -BESTWERTE_TAGE))
+    .then((z) => radBestwerte(z, todayIsoZurich()))
+    .catch(() => null);
   const routing = await routeFuerAthlet(userId, images.length > 0 ? "vision" : "chat", entscheid.budget, {
     fremdErlaubt: true,
     // Siehe app/api/coach/route.ts: im Kennenlernen alle Werkzeuge laden.
@@ -446,7 +453,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   // den das Modell tatsaechlich gelesen hat — nicht die Bausteine, aus denen
   // er entstanden ist. Das waere eine Behauptung darueber.
   const planTageImKontext = plan.length + (roughPlan?.length ?? 0);
-  const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster, fluechtigOut: ernaehrungOut, essplan });
+  const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster, fluechtigOut: ernaehrungOut, essplan });
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",

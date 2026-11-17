@@ -158,6 +158,7 @@ import { erholtLangsam, erholungZeile } from "./erholungsfaehigkeit";
 import { verfuegbarkeitZeile } from "./verfuegbarkeit";
 import { fortschrittspfadAus, fortschrittspfadBlock, wettkampfZiel, wettkampftempoZeile } from "./fortschrittspfad";
 import { fokusZeile, limiterGespraechBlock, limiterGespraechFaellig, limiterHypothese, vereinbarterFokus } from "./limiter";
+import { radBestwerteZeile, type RadBestwerte } from "./leistungskurve";
 import { arztBlock } from "./dokumentWerte";
 import { istAthletin, leseGeschlecht } from "./geschlecht";
 import { EVIDENZ_HINWEIS } from "./regelEvidenz";
@@ -2168,6 +2169,11 @@ export function buildAthleteContext(params: {
    * Anzeichen — auch die Saisonphase nicht.
    */
   vo2maxVerlauf?: { date: string; lauf: number | null; rad: number | null }[] | null;
+  /**
+   * Die Rad-Bestwerte der letzten 90 Tage (lib/leistungskurve.ts radBestwerte). Nur die Chat-Wege
+   * laden sie: fuer das Limiter-Gespraech nach einem Test und als Zeile fuer den Coach.
+   */
+  radBestwerte?: RadBestwerte | null;
   // Laesst die minutengenaue Jetzt-Zeile (und das Wetter) weg. Beides aendert
   // sich zwischen zwei Nachrichten und macht damit JEDEN Cache-Breakpoint
   // davor wertlos — Prompt-Caching ist ein Byte-Prefix-Vergleich. Die Chat-
@@ -4139,6 +4145,9 @@ ${
     const teile: string[] = [];
     const zeile = fokusZeile(fokus);
     if (zeile) teile.push(zeile);
+    // Die Rad-Bestwerte der letzten 90 Tage (lib/leistungskurve.ts), nur im Chat geladen.
+    const bestwerte = radBestwerteZeile(params.radBestwerte);
+    if (bestwerte) teile.push(`## Rad-Bestwerte\n${bestwerte}`);
     if (params.vo2maxVerlauf !== undefined) {
       const test = limiterGespraechFaellig({ testVerlauf: profile.performanceSettings?.testVerlauf, heute: today, fokus });
       if (test) {
@@ -4147,6 +4156,9 @@ ${
           disziplin: test.feld === "ftpWatts" ? "rad" : "lauf",
           schwellePaceMinPerKm: profile.performanceSettings?.thresholdPaceMinPerKm ?? null,
           vo2maxLauf,
+          // Beim Rad: die FTP gegen die beste Leistung ueber 5 Minuten (lib/leistungskurve.ts).
+          ftpWatts: schwellen?.ftpWatts ?? null,
+          p5Watts: params.radBestwerte?.p5?.watt ?? null,
         });
         teile.push(limiterGespraechBlock(test, hypothese));
       }

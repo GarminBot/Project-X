@@ -1345,13 +1345,14 @@ export type VerfuegbarkeitEintrag = {
   quelle: "frage" | "chat";
 };
 
-/** Die Bestwerte einer Radeinheit ueber feste Dauern (activities.leistungskurve, lib/leistungskurve.ts). */
+/**
+ * Die Bestwerte einer Radeinheit ueber feste Dauern (activities.leistungskurve, lib/leistungskurve.ts).
+ * Leere `bestwerte` heisst: geholt, aber kein brauchbarer Watt-Verlauf — die Pflege fragt nicht nochmal.
+ */
 export type Leistungskurve = {
-  /** Beste Durchschnittsleistung in Watt je Dauer in Sekunden ("15", "60", "300", "1200", "3600"). */
+  /** Beste Durchschnittsleistung in Watt je Dauer in Sekunden ("300", "1200", "3600"). */
   bestwerte: Record<string, number>;
-  /** Abfall der besten 20 Minuten nach 2 Stunden gegen davor, in Prozent (nur ab 2.5 h). */
-  abfall2hProzent: number | null;
-  quelle: "garmin" | "strava";
+  quelle: "garmin" | "strava" | "apple";
 };
 
 /** Der letzte Wechsel der Sportarten nach der Einrichtung (athlete_profiles.letzter_sportwechsel). */
