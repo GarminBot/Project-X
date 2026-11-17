@@ -54,34 +54,53 @@ const DISTANZEN: { re: RegExp; km: number; label: string }[] = [
   { re: /(?:^|[^\d])5\s*-?\s*(?:km|k)(?![a-zäöü])/i, km: 5, label: "5 km" },
 ];
 
-/** Die Zielzeit im Text, gelesen nach der Distanz (bei 5 und 10 km ist «35:00» eine Minutenangabe). */
-function zeitAus(text: string, km: number): number | null {
-  const hms = /(?:^|[^\d:])(\d{1,2}):(\d{2}):(\d{2})(?![\d:])/.exec(text);
-  if (hms) return Number(hms[1]) * 3600 + Number(hms[2]) * 60 + Number(hms[3]);
-  const hm = /(?:^|[^\d:])(\d{1,2}):(\d{2})(?![\d:])/.exec(text);
-  if (hm) {
-    const a = Number(hm[1]);
-    const b = Number(hm[2]);
-    // Bis 10 km ist «mm:ss» die Regel (ausser einer kleinen ersten Zahl), darueber «h:mm».
-    return km <= 10 && a >= 12 ? a * 60 + b : a * 3600 + b * 60;
+/** Eine Zeitangabe im Text, noch ohne Distanz gedeutet. */
+type ZeitToken = { art: "hms"; h: number; m: number; s: number } | { art: "hm"; a: number; b: number } | { art: "h"; h: number; m: number } | { art: "min"; min: number };
+
+/** Alle Zeitangaben eines Textstuecks, in ihrer Reihenfolge. */
+function zeitTokens(text: string): ZeitToken[] {
+  const re = /(?:^|[^\d:])(\d{1,2}):(\d{2}):(\d{2})(?![\d:])|(?:^|[^\d:])(\d{1,2}):(\d{2})(?![\d:])|(?:^|[^\d])(\d)\s*h\s*(\d{1,2})?(?![a-zäöü\d])|(\d{2,3})\s*(?:min|minuten)(?![a-zäöü])|(?:unter|sub|in)\s*(\d{2,3})(?![\d:.,])/gi;
+  const out: ZeitToken[] = [];
+  for (const m of text.matchAll(re)) {
+    if (m[1] != null) out.push({ art: "hms", h: Number(m[1]), m: Number(m[2]), s: Number(m[3]) });
+    else if (m[4] != null) out.push({ art: "hm", a: Number(m[4]), b: Number(m[5]) });
+    else if (m[6] != null) out.push({ art: "h", h: Number(m[6]), m: Number(m[7] ?? 0) });
+    else out.push({ art: "min", min: Number(m[8] ?? m[9]) });
   }
-  const hStd = /(\d)\s*h\s*(\d{1,2})?/i.exec(text);
-  if (hStd && km > 10) return Number(hStd[1]) * 3600 + Number(hStd[2] ?? 0) * 60;
-  const min = /(\d{2,3})\s*(?:min|minuten)(?![a-zäöü])/i.exec(text) ?? /(?:unter|sub|in)\s*(\d{2,3})(?![\d:])/i.exec(text);
-  if (min) return Number(min[1]) * 60;
-  return null;
+  return out;
 }
 
+/** Die Zeit in Sekunden, gedeutet nach der Distanz: bis 10 km ist «35:00» eine Minutenangabe. */
+function sekundenFuer(t: ZeitToken, km: number): number | null {
+  if (t.art === "hms") return t.h * 3600 + t.m * 60 + t.s;
+  if (t.art === "hm") return km <= 10 && t.a >= 12 ? t.a * 60 + t.b : t.a * 3600 + t.b * 60;
+  if (t.art === "h") return km > 10 ? t.h * 3600 + t.m * 60 : null;
+  return t.min * 60;
+}
+
+/**
+ * Das Ziel als Kennwert. Was in Klammern steht, ist Kontext (Vorgeschichte, eine Prognose) und
+ * zaehlt nicht: «10 km unter 35 Minuten (… 2:36 Marathon …)» ist ein 10-km-Ziel. Es gilt die zuerst
+ * genannte Distanz mit der Zeit aus ihrem eigenen Satzstueck; steht dort keine, werden Zeiten und
+ * Distanzen der Reihe nach gepaart («5 km / 10 km Richtung 21:53 / 49:19» heisst 5 km in 21:53).
+ */
 export function leistungszielAus(goal: string | null | undefined): Leistungsziel | null {
   const t = (goal ?? "").trim();
   if (!t) return null;
   const ftp = /ftp\s*(?:von|auf|über|ueber|>)?\s*(\d{3})\s*(?:w|watt)(?![a-zäöü])/i.exec(t) ?? /(\d{3})\s*(?:w|watt)\s*ftp/i.exec(t);
   if (ftp) return { art: "rad", ftpWatt: Number(ftp[1]), label: `FTP ${ftp[1]} W` };
-  const d = DISTANZEN.find((x) => x.re.test(t));
-  if (!d) return null;
-  const zeit = zeitAus(t.replace(d.re, " "), d.km);
-  if (zeit == null || zeit < d.km * 120 || zeit > d.km * 600) return null; // 2:00 bis 10:00 je km
-  return { art: "lauf", km: d.km, zeitSek: zeit, label: `${d.label} in ${zeitText(zeit)}` };
+  const ohneKlammern = t.replace(/\([^)]*\)/g, " ");
+  const treffer = DISTANZEN.flatMap((d) =>
+    [...ohneKlammern.matchAll(new RegExp(d.re.source, "gi"))].map((m) => ({ d, index: m.index ?? 0, ende: (m.index ?? 0) + m[0].length })),
+  ).sort((a, b) => a.index - b.index);
+  if (treffer.length === 0) return null;
+  const erste = treffer[0];
+  const naechste = treffer.find((x) => x.index >= erste.ende);
+  const eigene = zeitTokens(ohneKlammern.slice(erste.ende, naechste ? naechste.index : undefined));
+  const token = eigene[0] ?? zeitTokens(ohneKlammern.slice(treffer[treffer.length - 1].ende))[0];
+  const zeit = token ? sekundenFuer(token, erste.d.km) : null;
+  if (zeit == null || zeit < erste.d.km * 120 || zeit > erste.d.km * 600) return null; // 2:00 bis 10:00 je km
+  return { art: "lauf", km: erste.d.km, zeitSek: zeit, label: `${erste.d.label} in ${zeitText(zeit)}` };
 }
 
 const zeitText = (sek: number) => {
@@ -103,12 +122,23 @@ export function zielSchwellenpace(z: { km: number; zeitSek: number }): number {
 
 // ── 3. Die erwartete Spanne je Testzyklus ──────────────────────────────────
 
-export function spanneJeZyklus(a: { trainingAgeYears: number | null | undefined; wiedereinstieg: boolean }): [number, number] {
-  if (a.wiedereinstieg) return [2, 4];
-  if (a.trainingAgeYears == null) return [1, 2.5];
-  if (a.trainingAgeYears < 2) return [2, 4];
-  if (a.trainingAgeYears < 5) return [1, 2.5];
-  return [0.5, 1.5];
+/** Ab so viel Abstand geht es am Anfang schneller (weit unter dem eigenen Niveau). */
+export const GROSSER_ABSTAND_PROZENT = 15;
+
+export function spanneJeZyklus(a: { trainingAgeYears: number | null | undefined; wiedereinstieg: boolean; abstandProzent?: number }): [number, number] {
+  const basis: [number, number] = a.wiedereinstieg
+    ? [2, 4]
+    : a.trainingAgeYears == null
+      ? [1, 2.5]
+      : a.trainingAgeYears < 2
+        ? [2, 4]
+        : a.trainingAgeYears < 5
+          ? [1, 2.5]
+          : [0.5, 1.5];
+  // «abhaengig von Trainingsalter UND Abstand»: weit unter dem eigenen Niveau geht es am Anfang
+  // schneller, aber nie ueber 5 % je Zyklus.
+  if ((a.abstandProzent ?? 0) >= GROSSER_ABSTAND_PROZENT) return [Math.min(basis[0] + 0.5, 4), Math.min(basis[1] + 1, 5)];
+  return basis;
 }
 
 // ── 2. und 4. Abstand und Status ───────────────────────────────────────────
@@ -128,13 +158,18 @@ export type Fortschrittspfad = {
   schritte: { datum: string; prozent: number; imPfad: boolean | null }[];
   /** Zweimal in Folge unter dem Pfad. */
   ursachenPruefen: boolean;
+  /** Die Schwelle widerspricht den eigenen Aufzeichnungen (lib/schwellenWiderspruch.ts): kein Pfad aus ihr. */
+  widersprochen: boolean;
 };
 
 export function fortschrittspfadAus(a: {
   goal: string | null | undefined;
+  /** Die SICHTBAREN Schwellen (lib/thresholds.ts sichtbareSchwellen): eine unplausible rechnet keinen Pfad. */
   performanceSettings: PerformanceSettings | null | undefined;
   trainingAgeYears: number | null | undefined;
   wiedereinstieg: boolean;
+  /** Welche Schwellen den eigenen Aufzeichnungen widersprechen (lib/schwellenWiderspruch.ts, Feldnamen). */
+  widersprocheneFelder?: readonly string[];
 }): Fortschrittspfad | null {
   const ziel = leistungszielAus(a.goal);
   if (!ziel) return null;
@@ -145,7 +180,8 @@ export function fortschrittspfadAus(a: {
   const zielWert = ziel.art === "rad" ? ziel.ftpWatt : zielSchwellenpace(ziel);
   // Beim Laufen ist kleiner schneller.
   const abstandProzent = ziel.art === "rad" ? ((zielWert - istWert) / istWert) * 100 : ((istWert - zielWert) / zielWert) * 100;
-  const spanne = spanneJeZyklus(a);
+  const spanne = spanneJeZyklus({ ...a, abstandProzent });
+  const widersprochen = (a.widersprocheneFelder ?? []).includes(feld);
   const zyklen: [number, number] | null = abstandProzent > 0 ? [Math.max(1, Math.ceil(abstandProzent / spanne[1])), Math.max(1, Math.ceil(abstandProzent / spanne[0]))] : null;
   const verlauf = ((s as { testVerlauf?: TestEintrag[] } | null | undefined)?.testVerlauf ?? []).filter((e) => e.feld === feld);
   const schritte = verlauf.slice(1).map((e, i) => {
@@ -155,8 +191,11 @@ export function fortschrittspfadAus(a: {
   });
   const letzte = schritte.slice(-2);
   const ursachenPruefen = abstandProzent > 0 && letzte.length === 2 && letzte.every((x) => x.imPfad === false);
-  return { ziel, feld, zielWert, istWert, abstandProzent, spanne, zyklen, tests: verlauf, schritte, ursachenPruefen };
+  return { ziel, feld, zielWert, istWert, abstandProzent, spanne, zyklen, tests: verlauf, schritte, ursachenPruefen, widersprochen };
 }
+
+/** Ab so vielen Zyklen (rund ein Jahr) schlaegt der Coach ein Zwischenziel vor. */
+export const ZWISCHENZIEL_AB_ZYKLEN = 13;
 
 const pct = (x: number) => `${Number(x.toFixed(1))} %`;
 const datumKurz = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
@@ -164,12 +203,26 @@ const datumKurz = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
 /** Der Block im vollen Kontext — nur ohne kommenden A-Wettkampf (sonst rechnet die Saison). */
 export function fortschrittspfadBlock(p: Fortschrittspfad | null): string {
   if (!p) return "";
+  if (p.widersprochen) {
+    return (
+      `## Fortschrittspfad (Ziel ohne Wettkampfdatum)\nZiel: ${p.ziel.label}. Die Schwelle widerspricht seinen eigenen Aufzeichnungen (siehe «Schwellen prüfen»): ` +
+      "aus ihr rechnet sich kein Pfad. Nenn bis zum nächsten Test keinen Abstand und keine Zeitspanne."
+    );
+  }
   const wert = (v: number) => (p.feld === "ftpWatts" ? `${Math.round(v)} W` : paceText(v));
   const kopf =
     `Ziel: ${p.ziel.label} → ${p.feld === "ftpWatts" ? "FTP" : "Schwelle bei rund"} ${wert(p.zielWert)} (gerechnet). ` +
     `Heute: ${wert(p.istWert)}${p.tests.length > 0 ? ` (Test vom ${datumKurz(p.tests[p.tests.length - 1].datum)})` : ""}.`;
   if (p.abstandProzent <= 0) {
-    return `## Fortschrittspfad (Ziel ohne Wettkampfdatum)\n${kopf} Der Kennwert ist erreicht: sag es ihm, und frag, ob er das Ziel höher setzen oder mit einem Wettkampf bestätigen will.`;
+    // Ab dem Halbmarathon beweist die Schwelle allein das Ziel nicht: die Umrechnung setzt voraus,
+    // dass die Ausdauer das Tempo ueber die ganze Strecke traegt.
+    const lang = p.ziel.art === "lauf" && p.ziel.km >= 21;
+    return (
+      `## Fortschrittspfad (Ziel ohne Wettkampfdatum)\n${kopf} Der Kennwert ist erreicht` +
+      (lang
+        ? ": die Schwelle reicht für das Ziel, über diese Strecke entscheidet jetzt die Ausdauer (langer Lauf, Verpflegung). Sag es ihm so, und frag, ob er es mit einem Wettkampf bestätigen will."
+        : ": sag es ihm, und frag, ob er das Ziel höher setzen oder mit einem Wettkampf bestätigen will.")
+    );
   }
   const zeilen = [
     "## Fortschrittspfad (Ziel ohne Wettkampfdatum)",
@@ -177,6 +230,12 @@ export function fortschrittspfadBlock(p: Fortschrittspfad | null): string {
     `Erwartet je Testzyklus (rund ${TESTZYKLUS_WOCHEN} Wochen): ${pct(p.spanne[0])} bis ${pct(p.spanne[1])}` +
       (p.zyklen ? ` — realistisch in ${p.zyklen[0]} bis ${p.zyklen[1]} Zyklen, etwa ${Math.round((p.zyklen[0] * TESTZYKLUS_WOCHEN) / 4.35)} bis ${Math.round((p.zyklen[1] * TESTZYKLUS_WOCHEN) / 4.35)} Monate.` : "."),
   ];
+  if (p.zyklen && p.zyklen[1] > ZWISCHENZIEL_AB_ZYKLEN) {
+    zeilen.push(
+      `Das reicht über ein Jahr hinaus: schlag ein Zwischenziel für die nächsten drei Testzyklen vor (rund ${pct(3 * p.spanne[0])} bis ${pct(3 * p.spanne[1])} besser als heute), ` +
+        "und frag, ob Ziel und Zeitrahmen für ihn so stimmen.",
+    );
+  }
   const letzter = p.schritte[p.schritte.length - 1];
   if (letzter) {
     zeilen.push(

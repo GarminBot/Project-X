@@ -2310,9 +2310,10 @@ export function buildAthleteContext(params: {
   // Eine Schwelle, die den eigenen Aufzeichnungen der letzten 60 Tage klar widerspricht
   // (lib/schwellenWiderspruch.ts, Entscheid 17.11.2026): der Coach sieht den Widerspruch mit
   // der Einheit, die ihn belegt, und fragt einmal nach. Der Code aendert keine Schwelle.
-  const schwellenPruefen = schwellenWiderspruchBlock(
-    schwellenWidersprueche(schwellen, einheiten.filter((e) => e.date >= shiftIsoDate(todayIsoZurich(), -60))),
-  );
+  // Dieselbe Liste liest der Fortschrittspfad (lib/fortschrittspfad.ts): aus einer widersprochenen
+  // Schwelle rechnet er keinen Abstand.
+  const schwellenWiderspruchListe = schwellenWidersprueche(schwellen, einheiten.filter((e) => e.date >= shiftIsoDate(todayIsoZurich(), -60)));
+  const schwellenPruefen = schwellenWiderspruchBlock(schwellenWiderspruchListe);
 
   // RF-12: Gewicht nur zeigen, wenn kein ungeklaerter Energie-Verdacht offen
   // ist (lib/koerperkomposition.ts). Der Marker kommt aus dem proaktiven Lauf,
@@ -4085,9 +4086,11 @@ ${
     const block = fortschrittspfadBlock(
       fortschrittspfadAus({
         goal: profile.goal,
-        performanceSettings: profile.performanceSettings,
+        // Nur plausible Schwellen, und keine, die den eigenen Aufzeichnungen widerspricht.
+        performanceSettings: schwellen ? { ...schwellen, testVerlauf: profile.performanceSettings?.testVerlauf } : null,
         trainingAgeYears: profile.trainingAgeYears,
         wiedereinstieg: fundament.steuerung.laeuft && fundament.steuerung.art === "wiedereinstieg",
+        widersprocheneFelder: schwellenWiderspruchListe.map((w) => w.feld),
       }),
     );
     return block ? `${block}\n` : "";

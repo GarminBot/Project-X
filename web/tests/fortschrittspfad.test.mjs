@@ -25,6 +25,12 @@ test("Das Ziel als Kennwert: Distanz und Zeit oder FTP", () => {
   assert.equal(leistungszielAus("fitter werden und Spass haben"), null);
   assert.equal(leistungszielAus("10 km laufen"), null, "ohne Zeit kein Kennwert");
   assert.equal(leistungszielAus("10 km unter 5 Min"), null, "unmoeglich schnell");
+  // Klammern sind Kontext: die Vorgeschichte ist nicht das Ziel (Produktionsprobe 17.11.2026).
+  assert.equal(leistungszielAus("10 km unter 38 Minuten (Wunschziel) — mit Vorgeschichte (2:50 Marathon, 3x Ironman)").label, "10 km in 38:00");
+  // Zwei Distanzen, zwei Zeiten: der Reihe nach gepaart, es gilt die erste.
+  assert.equal(leistungszielAus("Schneller werden (5 km / 10 km Richtung 23:10 / 48:30)"), null, "alles in Klammern: kein Ziel");
+  assert.equal(leistungszielAus("5 km / 10 km Richtung 23:10 / 48:30").label, "5 km in 23:10");
+  assert.equal(leistungszielAus("Marathon in 3:15, danach 10 km unter 42").label, "Marathon in 3:15:00", "die zuerst genannte Distanz mit ihrer eigenen Zeit");
   // Zielzeit auf eine Stunde umgerechnet (Riegel 1.06): 10 km in 35:00 → Schwelle rund 3:37/km.
   assert.ok(Math.abs(zielSchwellenpace({ km: 10, zeitSek: 2100 }) - 3.608) < 0.005);
 });
@@ -35,6 +41,10 @@ test("Die Spanne je Testzyklus nach Trainingsalter", () => {
   assert.deepEqual(spanneJeZyklus({ trainingAgeYears: 12, wiedereinstieg: false }), [0.5, 1.5]);
   assert.deepEqual(spanneJeZyklus({ trainingAgeYears: 12, wiedereinstieg: true }), [2, 4], "Wiedereinsteiger mit Vorgeschichte schneller");
   assert.deepEqual(spanneJeZyklus({ trainingAgeYears: null, wiedereinstieg: false }), [1, 2.5]);
+  // «nach Trainingsalter UND Abstand»: weit unter dem eigenen Niveau geht es am Anfang schneller.
+  assert.deepEqual(spanneJeZyklus({ trainingAgeYears: 12, wiedereinstieg: false, abstandProzent: 20 }), [1, 2.5]);
+  assert.deepEqual(spanneJeZyklus({ trainingAgeYears: 1, wiedereinstieg: false, abstandProzent: 20 }), [2.5, 5]);
+  assert.deepEqual(spanneJeZyklus({ trainingAgeYears: 12, wiedereinstieg: false, abstandProzent: 14.9 }), [0.5, 1.5]);
 });
 
 test("Der Testverlauf: nur mit Protokoll, derselbe Tag ersetzt sich, hoechstens zwoelf", () => {
@@ -79,14 +89,30 @@ test("Der Block: Kennwert, Abstand, Spanne, Urteil, nie ein Datum", () => {
   assert.match(b, /Zweimal in Folge unter dem Pfad: prüf die Ursachen in dieser Reihenfolge und sprich sie an — 1\. Umsetzung/);
   assert.match(b, /nie als Datum/);
   const erreicht = fortschrittspfadBlock(pfad(tests(["2026-11-26", 3.5])));
-  assert.match(erreicht, /Der Kennwert ist erreicht/);
+  assert.match(erreicht, /Der Kennwert ist erreicht: sag es ihm, und frag, ob er das Ziel höher setzen/);
+  const marathon = fortschrittspfadBlock(fortschrittspfadAus({ goal: "Marathon unter 3:40", performanceSettings: { thresholdPaceMinPerKm: 4.5 }, trainingAgeYears: 8, wiedereinstieg: false }));
+  assert.match(marathon, /Der Kennwert ist erreicht: die Schwelle reicht für das Ziel, über diese Strecke entscheidet jetzt die Ausdauer/);
   const rad = fortschrittspfadBlock(fortschrittspfadAus({ goal: "FTP 300 W", performanceSettings: { ftpWatts: 270 }, trainingAgeYears: 12, wiedereinstieg: false }));
   assert.match(rad, /Ziel: FTP 300 W → FTP 300 W \(gerechnet\)\. Heute: 270 W\. Abstand 11\.1 %\./);
+  // 8 bis 23 Zyklen: ueber ein Jahr — ein Zwischenziel fuer drei Zyklen.
+  assert.match(rad, /Das reicht über ein Jahr hinaus: schlag ein Zwischenziel für die nächsten drei Testzyklen vor \(rund 1\.5 % bis 4\.5 % besser als heute\)/);
+  assert.ok(!/Zwischenziel/.test(b), "unter einem Jahr kein Zwischenziel");
   assert.equal(fortschrittspfadBlock(null), "");
+});
+
+test("Eine Schwelle, die den eigenen Aufzeichnungen widerspricht, rechnet keinen Pfad", () => {
+  const p = fortschrittspfadAus({ goal: "10 km unter 35 Min", performanceSettings: { thresholdPaceMinPerKm: 5.5 }, trainingAgeYears: 3, wiedereinstieg: false, widersprocheneFelder: ["thresholdPaceMinPerKm"] });
+  assert.equal(p.widersprochen, true);
+  const b = fortschrittspfadBlock(p);
+  assert.match(b, /^## Fortschrittspfad \(Ziel ohne Wettkampfdatum\)\nZiel: 10 km in 35:00\. Die Schwelle widerspricht seinen eigenen Aufzeichnungen/);
+  assert.ok(!/\d %|Zyklen|Monate|\/km/.test(b), "keine Zahl aus der widersprochenen Schwelle");
+  assert.equal(fortschrittspfadAus({ goal: "FTP 300 W", performanceSettings: { ftpWatts: 270 }, trainingAgeYears: 3, wiedereinstieg: false, widersprocheneFelder: ["thresholdPaceMinPerKm"] }).widersprochen, false, "nur das eigene Feld");
 });
 
 test("Verdrahtung: nur ohne A-Wettkampf im vollen Kontext; das Werkzeug schreibt den Verlauf", () => {
   const coach = lies("../lib/coach.ts");
   assert.match(coach, /if \(compact \|\| saison\) return "";\n\s*const block = fortschrittspfadBlock\(\n\s*fortschrittspfadAus\(\{/);
+  assert.match(coach, /performanceSettings: schwellen \? \{ \.\.\.schwellen, testVerlauf: profile\.performanceSettings\?\.testVerlauf \} : null,/);
+  assert.match(coach, /widersprocheneFelder: schwellenWiderspruchListe\.map\(\(w\) => w\.feld\),/);
   assert.match(lies("../lib/performanceTool.ts"), /const verlauf = testVerlaufNeu\(bisher\?\.testVerlauf, patch, protokoll, zurichDayKey\(new Date\(\)\)\);\n\s*if \(verlauf\) merged\.testVerlauf = verlauf;/);
 });
