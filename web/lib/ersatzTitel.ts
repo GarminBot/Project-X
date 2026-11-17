@@ -33,6 +33,30 @@ export function ersatzArt(titel: string): ErsatzArt | null {
 }
 
 /**
+ * Die Krafteinheiten, die die Sperre bei einer Beschwerde an den Beinen oder einem Warnzeichen
+ * schreibt (lib/beschwerden.ts, seit dem 17.11.2026). Sie sind KEIN Ersatz im Sinn von
+ * ERSATZ_PRAEFIXE: es sind echte Krafteinheiten (sie zaehlen in der Woche als Kraft), nur ohne
+ * Beine oder mit leichten Beinen. Deshalb stehen sie nicht in ERSATZ_ANFANG, und ihr Titel zitiert
+ * die alte Einheit nicht — ein Zitat «Maximalkraft Beine» laese sonst jeder Leser als schwere
+ * Beinkraft. Die Sperre liest ihre eigenen Zeilen mit kraftErsatzArt, um sie nicht noch einmal zu
+ * ersetzen (oder strenger, wenn die Beschwerde strenger wird).
+ */
+export const KRAFT_ERSATZ_PRAEFIXE = {
+  ohneBeine: "Kraft Oberkörper und Rumpf — ",
+  leicht: "Kraft leicht — ",
+} as const;
+
+export type KraftErsatzArt = keyof typeof KRAFT_ERSATZ_PRAEFIXE;
+
+/** Welche Krafteinheit der Sperre die Zeile ist — streng am Titelanfang, sonst null. */
+export function kraftErsatzArt(titel: string): KraftErsatzArt | null {
+  for (const art of Object.keys(KRAFT_ERSATZ_PRAEFIXE) as KraftErsatzArt[]) {
+    if (titel.startsWith(KRAFT_ERSATZ_PRAEFIXE[art])) return art;
+  }
+  return null;
+}
+
+/**
  * Locker gelesen fuer alle, die eine Zeile am Titel einordnen: auch ein Titel, den das Modell so
  * schreibt ("Locker statt Intervalle"), ist eine lockere Einheit.
  */

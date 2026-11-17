@@ -39,7 +39,8 @@
 
 import type { Beschwerde, BeschwerdeMeldung, BeschwerdeStufe } from "@/db/schema";
 import { sportFamilie, watchSportHinweis, type SportFamilie } from "./sportFamilie";
-import { ersatzArt } from "./ersatzTitel";
+import { ersatzArt, KRAFT_ERSATZ_PRAEFIXE, kraftErsatzArt } from "./ersatzTitel";
+import { istSchwereBeinkraft } from "./kraftAbstand";
 
 /** Bis zu diesem Schmerz bei Belastung (0–10) bleibt die Sportart erlaubt. */
 export const SCHMERZ_GRENZE = 3;
@@ -215,11 +216,21 @@ export type Sperre = {
   /**
    * Eine Pause wegen einer Stelle an den Beinen, solange schon der Alltag schmerzt:
    * dann auch in der Ersatzsportart keine harte Einheit, nur Lockeres (`beinSperre`).
-   * Kraft bleibt aussen vor, wie beim Warnzeichen.
+   * Kraft regelt `kraft`.
    */
   beine: SperrGrund | null;
+  /**
+   * Was eine Krafteinheit darf (seit dem 17.11.2026, Entscheid Fynn ueber die Koordination):
+   * bei einer Pause wegen einer Stelle an den Beinen oder einem Warnzeichen nur Oberkoerper und
+   * Rumpf ("ohneBeine"), in «nur locker» an den Beinen leichte Beinkraft ("leicht"), bei einem
+   * Warnzeichen mit Pause gar kein Training ("pause"). Schwere Beinkraft erst nach dem Abschluss.
+   */
+  kraft: KraftSperre | null;
   leer: boolean;
 };
+
+export type KraftSperre = { stufe: "pause" | "ohneBeine" | "leicht"; grund: SperrGrund };
+const KRAFT_STRENGE: Record<KraftSperre["stufe"], number> = { leicht: 1, ohneBeine: 2, pause: 3 };
 
 /**
  * Eine Stelle an den Beinen, von der Hüfte bis zu den Zehen, mit Leiste und Gesäss:
@@ -277,7 +288,11 @@ export function sperreAus(liste: readonly Beschwerde[], heute: string): Sperre {
   const testAb = new Map<SportFamilie, { ab: string; ort: string; gekoppelt?: boolean }>();
   let alle: SperrGrund | null = null;
   let beine: SperrGrund | null = null;
+  let kraft: KraftSperre | null = null;
   const strenger = (a: SperrGrund | undefined | null, b: SperrGrund) => !a || STRENGE[b.stufe] > STRENGE[a.stufe];
+  const kraftStrenger = (neu: KraftSperre) => {
+    if (!kraft || KRAFT_STRENGE[neu.stufe] > KRAFT_STRENGE[kraft.stufe]) kraft = neu;
+  };
   for (const b of liste) {
     if (b.ende) {
       if (b.testAb && b.testAb > heute) {
@@ -293,14 +308,25 @@ export function sperreAus(liste: readonly Beschwerde[], heute: string): Sperre {
     const grund: SperrGrund = { stufe: b.stufe, ort: b.ort, id: b.id, seit: b.seit, stufeSeit: b.stufeSeit, art: b.art };
     if (b.art === "warnzeichen") {
       if (strenger(alle, grund)) alle = grund;
+      kraftStrenger({ stufe: b.stufe === "pause" ? "pause" : "ohneBeine", grund });
       continue;
     }
     for (const f of mitGekoppelten(b.sportarten as SportFamilie[])) {
       if (strenger(familien.get(f), grund)) familien.set(f, grund);
     }
     if (!beine && beinSperre(b)) beine = grund;
+    // An den Beinen: in der Pause keine Beinuebungen (auch wenn das Gehen schon geht: der
+    // Belastungstest fehlt noch), in «nur locker» leichte Beinkraft.
+    if (istBeinOrt(b.ort)) kraftStrenger({ stufe: b.stufe === "pause" ? "ohneBeine" : "leicht", grund });
   }
-  return { familien, alle, testAb, beine, leer: familien.size === 0 && alle == null && beine == null && testAb.size === 0 };
+  return {
+    familien,
+    alle,
+    testAb,
+    beine,
+    kraft,
+    leer: familien.size === 0 && alle == null && beine == null && kraft == null && testAb.size === 0,
+  };
 }
 
 function mitGekoppelten(familien: readonly SportFamilie[]): SportFamilie[] {
@@ -585,15 +611,18 @@ type SperrTreffer = {
   familie: SportFamilie | null;
   /** Nicht die Sportart der Zeile ist gesperrt, sondern jede harte Einheit (`Sperre.beine`). */
   beine?: true;
+  /** Eine Krafteinheit, und was aus ihr wird (`Sperre.kraft`). */
+  kraft?: KraftSperre["stufe"];
 };
 
 /** Ist diese Zeile von einer Sperre betroffen — und von welcher? */
 function sperrGrundFuer(z: SperrZeile, sperre: Sperre, opts: SperrOptionen): SperrTreffer | null {
   const typ = z.sessionTyp ?? null;
   if (typ === "ruhe" || istSchonendeZeile(z)) return null;
-  // Ein Warnzeichen gilt fuer jede Sportart. Kraft bleibt aussen vor: gesperrt sind
-  // harte Ausdauereinheiten und Tests, die Kraft beurteilt der Coach mit dem Athleten.
-  if (sperre.alle && typ !== "kraft") {
+  // Krafteinheiten regelt Sperre.kraft (Beine und Warnzeichen), nie die Sperre der Ausdauer.
+  if (typ === "kraft") return kraftTreffer(z, sperre);
+  // Ein Warnzeichen gilt fuer jede Ausdauersportart: gesperrt sind harte Einheiten und Tests.
+  if (sperre.alle) {
     if (sperre.alle.stufe === "pause") return { grund: sperre.alle, familie: null };
     if (istHart(z)) return { grund: sperre.alle, familie: null };
   }
@@ -607,6 +636,63 @@ function sperrGrundFuer(z: SperrZeile, sperre: Sperre, opts: SperrOptionen): Spe
   // (und auf dem Crosstrainer oder beim Rudern) nur Lockeres erlaubt.
   if (sperre.beine && typ !== "kraft" && istHart(z)) return { grund: sperre.beine, familie: treffer?.familie ?? eigeneFamilie(z, opts), beine: true };
   return null;
+}
+
+/**
+ * Eine Uebung, die die Beine belastet, im Titel oder Text einer Krafteinheit. Lieber eine zu viel:
+ * eine Krafteinheit, die faelschlich ohne Beine geschrieben wird, kostet nichts; eine Kniebeuge auf
+ * einer schmerzenden Wade schon.
+ */
+const BEIN_UEBUNG =
+  /(kniebeug|squat|ausfallschritt|lunge|kreuzheb|deadlift|(?<![a-zäöüß])rdl(?![a-zäöüß])|wadenheb|calf|spr(?:u|ü|ue)ng|jump|h(?:ü|ue)pf|step-?up|aufsteig|beinpress|leg ?press|hip ?thrust|glute|br(?:ü|ue)cke|bulgarian|split|nordic|hamstring|beinbeuger|beinstrecker|good ?morning|kettlebell|swing|wall ?sit|pistol|einbeinig|(?<![a-zäöüß])bein)/i;
+/** Oberkoerper und Rumpf, ausdruecklich genannt. */
+const NUR_OBEN =
+  /(oberk(?:ö|oe)rper|rumpf|core|(?<![a-zäöüß])arme(?![a-zäöüß])|schulter|brust|r(?:ü|ue)cken|liegest(?:ü|ue)tz|klimmz(?:u|ü|ue)g|rudern|bankdr(?:ü|ue)ck|plank|unterarmst(?:ü|ue)tz|seitst(?:ü|ue)tz|dead ?bug|pallof)/i;
+
+/** Eine Krafteinheit, die erkennbar nur Oberkoerper und Rumpf trainiert. */
+function ohneBeinuebung(z: Pick<SperrZeile, "title" | "detail">): boolean {
+  const text = `${z.title} ${z.detail ?? ""}`;
+  return !BEIN_UEBUNG.test(text) && NUR_OBEN.test(text);
+}
+
+/**
+ * Was die Sperre mit einer Krafteinheit tut (`Sperre.kraft`). Eine eigene Krafteinheit der Sperre
+ * bleibt stehen, solange sie zur Stufe passt; wird die Beschwerde strenger, weicht auch sie.
+ */
+function kraftTreffer(z: SperrZeile, sperre: Sperre): SperrTreffer | null {
+  const k = sperre.kraft;
+  if (!k) return null;
+  const schon = kraftErsatzArt(z.title);
+  if (k.stufe === "pause") return { grund: k.grund, familie: "kraft", kraft: "pause" };
+  if (k.stufe === "ohneBeine") {
+    return schon === "ohneBeine" || ohneBeinuebung(z) ? null : { grund: k.grund, familie: "kraft", kraft: "ohneBeine" };
+  }
+  // «nur locker» an den Beinen: nur die schwere Beinkraft weicht (lib/kraftAbstand.ts liest sie).
+  return schon == null && istSchwereBeinkraft(z) ? { grund: k.grund, familie: "kraft", kraft: "leicht" } : null;
+}
+
+/** Die Krafteinheit, die die Sperre schreibt: gleiche Dauer, ohne Beine oder mit leichten Beinen. */
+function kraftErsatz(z: SperrZeile, g: SperrGrund, stufe: "ohneBeine" | "leicht"): SperrErsatz {
+  const dauer = z.durationMin != null && z.durationMin > 0 ? z.durationMin : null;
+  const dauerText = dauer != null ? `${dauer} Min` : "Die geplante Zeit";
+  const detail =
+    stufe === "ohneBeine"
+      ? `${dauerText} Kraft für Oberkörper und Rumpf, ohne Beinübungen: Liegestütze, Rudern mit Band oder Kurzhantel, Schulterdrücken im Sitzen, ` +
+        `Unterarmstütz, Seitstütz, Dead Bug. Moderat und ohne Pressen. ` +
+        (g.art === "warnzeichen"
+          ? `So bleibt es, bis «${g.ort}» ärztlich abgeklärt oder eindeutig abgeklungen ist.`
+          : `Wegen «${g.ort}» bleiben die Beine draussen, bis die Stelle wieder belastbar ist. Dann kommt zuerst leichte Beinkraft.`)
+      : `${dauerText} Kraft, die Beine leicht: nur mit dem eigenen Körpergewicht oder leichter Last, langsam und kontrolliert, nichts, ` +
+        `was an «${g.ort}» über 3 von 10 schmerzt. Oberkörper und Rumpf wie gewohnt. Schwere Beinkraft erst, wenn die Beschwerde abgeschlossen ist.`;
+  return {
+    title: `${KRAFT_ERSATZ_PRAEFIXE[stufe]}${g.ort}`,
+    detail,
+    sessionTyp: "kraft",
+    durationMin: dauer,
+    arbeitMin: null,
+    watchSport: null,
+    watchEligible: false,
+  };
 }
 
 /**
@@ -860,7 +946,12 @@ export function wendeSperreAn<T extends SperrZeile>(zeilen: readonly T[], sperre
     }
     let ersatz: SperrErsatz;
     if (treffer) {
-      ersatz = treffer.beine ? beinErsatz(z, treffer.grund, treffer.familie) : ersatzFuer(z, treffer.grund, treffer.familie, opts, sperre);
+      ersatz =
+        treffer.kraft === "ohneBeine" || treffer.kraft === "leicht"
+          ? kraftErsatz(z, treffer.grund, treffer.kraft)
+          : treffer.beine
+            ? beinErsatz(z, treffer.grund, treffer.familie)
+            : ersatzFuer(z, treffer.grund, treffer.familie, opts, sperre);
     } else {
       const dauer = z.durationMin != null && z.durationMin > 0 ? z.durationMin : null;
       ersatz = {
@@ -903,6 +994,12 @@ export function sperrVerstoss(z: SperrZeile, sperre: Sperre, opts: SperrOptionen
   if (treffer) {
     const g = treffer.grund;
     const sport = treffer.familie ? SPORT_NAME[treffer.familie] : "Training";
+    if (treffer.kraft === "ohneBeine") {
+      return `«${z.title}» am ${z.date}: wegen «${g.ort}» (Beschwerde ${g.id}) nur Kraft für Oberkörper und Rumpf, keine Beinübungen (Kniebeugen, Ausfallschritte, Wadenheben, Sprünge).`;
+    }
+    if (treffer.kraft === "leicht") {
+      return `«${z.title}» am ${z.date}: wegen «${g.ort}» (Beschwerde ${g.id}) nur leichte Beinkraft (eigenes Körpergewicht oder leichte Last, Schmerz höchstens 3 von 10), schwere Beinkraft erst nach dem Abschluss.`;
+    }
     if (treffer.beine) {
       return (
         `«${z.title}» am ${z.date}: solange «${g.ort}» schon im Alltag schmerzt, ist auch ${(treffer.familie && IN_DER_SPORTART[treffer.familie]) ?? "im Ersatztraining"} ` +
@@ -1425,6 +1522,24 @@ function meldungText(m: BeschwerdeMeldung): string {
   return teile.join(", ") || "ohne Angaben";
 }
 
+/**
+ * Was diese Beschwerde fuer die Kraft heisst — fuer den Coach (Kontext, Auftrag, Werkzeug), in
+ * denselben Stufen, die `Sperre.kraft` durchsetzt. Leer, wo der Code die Kraft nicht anfasst
+ * (eine Stelle ausserhalb der Beine: das beurteilt der Coach mit dem Athleten).
+ */
+export function kraftSatz(b: Beschwerde): string {
+  if (b.ende || b.stufe === "beobachten") return "";
+  if (b.art === "warnzeichen") {
+    return b.stufe === "pause"
+      ? "Auch keine Krafteinheit: der Code ersetzt sie durch einen Ruhetag."
+      : "Kraft nur für Oberkörper und Rumpf, moderat und ohne Pressen: der Code ersetzt Krafteinheiten mit Beinen.";
+  }
+  if (!istBeinOrt(b.ort)) return "Kraft bleibt, aber ohne Übungen, die die Stelle belasten.";
+  return b.stufe === "pause"
+    ? "Kraft nur für Oberkörper und Rumpf, keine Beinübungen (Kniebeugen, Ausfallschritte, Wadenheben, Sprünge): der Code ersetzt Krafteinheiten mit Beinen."
+    : "Beinkraft nur leicht (eigenes Körpergewicht oder leichte Last, Schmerz höchstens 3 von 10), schwere Beinkraft erst nach dem Abschluss: der Code ersetzt sie.";
+}
+
 /** Was fuer diese Beschwerde heute gilt und was als Naechstes kommt — eine Zeile je Punkt. */
 function lageZeilen(b: Beschwerde, heute: string): string[] {
   const z: string[] = [];
@@ -1433,7 +1548,7 @@ function lageZeilen(b: Beschwerde, heute: string): string[] {
   const kopf = `[${b.id}] «${b.ort}» (${b.art === "warnzeichen" ? "Warnzeichen" : "Schmerz"}), seit ${b.seit} (${tage} Tage)`;
   if (b.art === "warnzeichen") {
     z.push(
-      `- ${kopf}: ${b.stufe === "pause" ? "KEIN TRAINING" : "KEINE HARTE EINHEIT UND KEIN MAXIMALTEST, in keiner Sportart"}, bis es ärztlich abgeklärt oder eindeutig abgeklungen ist.`,
+      `- ${kopf}: ${b.stufe === "pause" ? "KEIN TRAINING" : "KEINE HARTE EINHEIT UND KEIN MAXIMALTEST, in keiner Sportart"}, bis es ärztlich abgeklärt oder eindeutig abgeklungen ist. ${kraftSatz(b)}`,
     );
     z.push(
       "  Empfiehl die ärztliche Abklärung AUSDRÜCKLICH, auch wenn er abwiegelt («so schlimm ist es nicht» ist keine Entwarnung). " +
@@ -1443,7 +1558,8 @@ function lageZeilen(b: Beschwerde, heute: string): string[] {
   } else if (b.stufe === "pause") {
     z.push(
       `- ${kopf}: PAUSE für ${sportListe(b)} — keine Belastung in diesen Sportarten, auch nicht locker, kein Probelauf. Im Plan steht Ersatz ohne Stossbelastung.` +
-        (alltagSchmerztNoch(b) ? ALLTAG_SCHMERZT : ""),
+        (alltagSchmerztNoch(b) ? ALLTAG_SCHMERZT : "") +
+        ` ${kraftSatz(b)}`,
     );
     z.push(
       "  Nächster Schritt: sobald der Alltag (Gehen, Treppen) UND ein einfacher Belastungstest (zum Beispiel zehnmal einbeinig hüpfen) schmerzfrei sind → " +
@@ -1453,7 +1569,7 @@ function lageZeilen(b: Beschwerde, heute: string): string[] {
     const ab = shift(b.stufeSeit, LOCKER_MINDESTENS_TAGE);
     z.push(
       `- ${kopf}: NUR LOCKER für ${sportListe(b)} seit ${b.stufeSeit} — Grundlage ja, keine Schwelle, kein HIT, keine Antritte oder Steigerungen, kein Test. ` +
-        `Umfang in dieser Sportart bei 50–70 % von vor der Pause beginnen, höchstens +10 % je Woche; bis ${shift(ab, -1)} keine Einheit über ${LOCKER_ERSTE_WOCHE_MAX_MIN} Minuten (der Code kürzt sie).`,
+        `Umfang in dieser Sportart bei 50–70 % von vor der Pause beginnen, höchstens +10 % je Woche; bis ${shift(ab, -1)} keine Einheit über ${LOCKER_ERSTE_WOCHE_MAX_MIN} Minuten (der Code kürzt sie). ${kraftSatz(b)}`,
     );
     z.push(
       heute >= ab
@@ -1508,8 +1624,8 @@ export function beschwerdenAuftrag(roh: unknown, heute: string): string {
     if (b.art === "warnzeichen") {
       z.push(
         b.stufe === "pause"
-          ? `- «${b.ort}» (Warnzeichen): KEIN TRAINING an jedem Tag dieses Plans, bis der Athlet meldet, dass es abgeklärt ist. Plane Ruhetage.`
-          : `- «${b.ort}» (Warnzeichen): keine Schwelle, kein HIT, kein Test und kein Wettkampftempo, in KEINER Sportart, an keinem Tag dieses Plans. Lockere Grundlage und Kraft ohne Pressen sind erlaubt.`,
+          ? `- «${b.ort}» (Warnzeichen): KEIN TRAINING an jedem Tag dieses Plans, auch keine Kraft, bis der Athlet meldet, dass es abgeklärt ist. Plane Ruhetage.`
+          : `- «${b.ort}» (Warnzeichen): keine Schwelle, kein HIT, kein Test und kein Wettkampftempo, in KEINER Sportart, an keinem Tag dieses Plans. Lockere Grundlage ist erlaubt. ${kraftSatz(b)}`,
       );
       continue;
     }
@@ -1518,7 +1634,8 @@ export function beschwerdenAuftrag(roh: unknown, heute: string): string {
       z.push(
         `- «${b.ort}»: ${sport} PAUSIERT. Plane an KEINEM Tag eine Einheit in diesen Sportarten — auch keine lockere, keine Antritte, keinen Probelauf, keinen Test. ` +
           "Ersetze sie durch Einheiten mit weniger Stossbelastung (Rad, Crosstrainer, Schwimmen — was der Athlet hat, siehe Gedächtnis) bei gleicher Zone und Dauer. " +
-          "Qualität in der Ersatzsportart nur, wenn sie die Stelle nicht belastet; im Zweifel locker. Kraft bleibt, aber ohne Übungen, die die Stelle belasten." +
+          "Qualität in der Ersatzsportart nur, wenn sie die Stelle nicht belastet; im Zweifel locker. " +
+          kraftSatz(b) +
           (alltagSchmerztNoch(b) ? ALLTAG_SCHMERZT : ""),
       );
     } else {
@@ -1528,7 +1645,8 @@ export function beschwerdenAuftrag(roh: unknown, heute: string): string {
         // (Pruefer, 16.11.2026: hier stand fuer Tests der Tag `ab` selbst).
         `- «${b.ort}»: ${sport} NUR LOCKER (seit ${b.stufeSeit}). In diesen Sportarten nur Grundlage — keine Schwelle, kein HIT, keine Antritte, keine Steigerungen, kein Fahrtspiel, kein Test (frühestens eine Woche nach dem Abschluss, also nicht vor dem ${shift(ab, TEST_NACH_ABSCHLUSS_TAGE)}). ` +
           `Wiedereinstieg: der Wochenumfang in der Sportart beginnt bei 50–70 % von vor der Pause und steigt um höchstens 10 % je Woche; die erste Einheit ist kurz, und bis zum ${shift(ab, -1)} ist keine Einheit dieser Sportart länger als ${LOCKER_ERSTE_WOCHE_MAX_MIN} Minuten. ` +
-          "Die Qualität der Woche liegt so lange in einer Sportart, die die Stelle nicht belastet, oder entfällt.",
+          "Die Qualität der Woche liegt so lange in einer Sportart, die die Stelle nicht belastet, oder entfällt. " +
+          kraftSatz(b),
       );
     }
   }
@@ -1649,7 +1767,7 @@ export function beschwerdenHinweise(roh: unknown, _heute: string): string[] {
       out.push(
         b.stufe === "pause"
           ? `Wegen «${b.ort}» ist kein Training eingetragen, bis es ärztlich abgeklärt oder eindeutig abgeklungen ist. Sag deinem Coach, sobald du mehr weisst.`
-          : `Wegen «${b.ort}» stehen keine harten Einheiten und kein Test im Plan, bis es ärztlich abgeklärt oder eindeutig abgeklungen ist. Sag deinem Coach, sobald du mehr weisst.`,
+          : `Wegen «${b.ort}» stehen keine harten Einheiten und kein Test im Plan, und Kraft nur für Oberkörper und Rumpf, bis es ärztlich abgeklärt oder eindeutig abgeklungen ist. Sag deinem Coach, sobald du mehr weisst.`,
       );
       continue;
     }
@@ -1659,12 +1777,14 @@ export function beschwerdenHinweise(roh: unknown, _heute: string): string[] {
         `${sport} pausiert wegen «${b.ort}» (seit ${tagKurz(b.seit)}). Im Plan steht Ersatz, der die Stelle schont.` +
           // Sonst fragt er sich, warum die Intervalle auf dem Rad verschwunden sind (Sperre.beine).
           (beinSperre(b) ? " Solange schon das Gehen schmerzt, sind auch die anderen Einheiten locker." : "") +
+          (istBeinOrt(b.ort) ? " Kraft nur für Oberkörper und Rumpf." : "") +
           " Sag deinem Coach, sobald Gehen und Hüpfen wieder schmerzfrei sind.",
       );
     } else {
       const ab = shift(b.stufeSeit, LOCKER_MINDESTENS_TAGE);
       out.push(
-        `${sport} nach «${b.ort}» vorerst nur locker: harte Einheiten frühestens ab ${tagKurz(ab)}, Tests ab ${tagKurz(shift(ab, TEST_NACH_ABSCHLUSS_TAGE))}, wenn es schmerzfrei bleibt.`,
+        `${sport} nach «${b.ort}» vorerst nur locker: harte Einheiten frühestens ab ${tagKurz(ab)}, Tests ab ${tagKurz(shift(ab, TEST_NACH_ABSCHLUSS_TAGE))}, wenn es schmerzfrei bleibt.` +
+          (istBeinOrt(b.ort) ? " Beinkraft vorerst nur leicht." : ""),
       );
     }
   }
