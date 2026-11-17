@@ -5,11 +5,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   TEST_VERLAUF_MAX,
+  distanzAus,
   fortschrittspfadAus,
   fortschrittspfadBlock,
   leistungszielAus,
+  niveauTempo,
   spanneJeZyklus,
   testVerlaufNeu,
+  wettkampfZiel,
+  wettkampftempoZeile,
   zielSchwellenpace,
 } from "../lib/fortschrittspfad.ts";
 
@@ -109,7 +113,35 @@ test("Eine Schwelle, die den eigenen Aufzeichnungen widerspricht, rechnet keinen
   assert.equal(fortschrittspfadAus({ goal: "FTP 300 W", performanceSettings: { ftpWatts: 270 }, trainingAgeYears: 3, wiedereinstieg: false, widersprocheneFelder: ["thresholdPaceMinPerKm"] }).widersprochen, false, "nur das eigene Feld");
 });
 
+test("Wettkampftempo: das Zieltempo erst innerhalb von 3 % des Testniveaus", () => {
+  // 10 km in 40:00 verlangt eine Schwelle von rund 4:05.6/km.
+  const zielSchwelle = zielSchwellenpace({ km: 10, zeitSek: 2400 });
+  assert.ok(Math.abs(niveauTempo(10, zielSchwelle) - 4.0) < 0.001, "die Umkehrung ergibt die Zielzeit");
+  const pfad = (faktor) => fortschrittspfadAus({ goal: "10 km unter 40 Min", performanceSettings: { thresholdPaceMinPerKm: zielSchwelle * faktor }, trainingAgeYears: 5, wiedereinstieg: false });
+  assert.equal(
+    wettkampftempoZeile(pfad(1.02)),
+    "Wettkampftempo 10 km: das Zieltempo 4:00/km liegt innerhalb von 3 % des Testniveaus (heute rund 4:05/km) — wettkampfspezifische Einheiten dürfen es nutzen.",
+  );
+  assert.match(wettkampftempoZeile(pfad(1.05)), /^Wettkampftempo 10 km: das Zieltempo 4:00\/km liegt mehr als 3 % über dem Testniveau\. Wettkampfspezifische Einheiten laufen im Tempo, das die heutige Schwelle ergibt \(rund 4:13\/km\); das Zieltempo kommt erst, wenn der Abstand unter 3 % liegt\.$/);
+  assert.match(fortschrittspfadBlock(pfad(1.05)), /\nWettkampftempo 10 km: /, "steht im Fortschrittspfad");
+  assert.equal(wettkampftempoZeile(fortschrittspfadAus({ goal: "FTP 300 W", performanceSettings: { ftpWatts: 280 }, trainingAgeYears: 5, wiedereinstieg: false })), "", "nur Laufen");
+  assert.equal(wettkampftempoZeile({ ...pfad(1.05), widersprochen: true }), "", "nie aus einer widersprochenen Schwelle");
+  assert.equal(wettkampftempoZeile(null), "");
+});
+
+test("Das Ziel eines Wettkampfs: Distanz aus Name oder Notiz, Zielzeit aus der Notiz", () => {
+  assert.deepEqual(distanzAus("Stadtmarathon (mit Halbmarathon-Variante)"), { km: 42.195, label: "Marathon" });
+  assert.equal(distanzAus("Greifenseelauf"), null);
+  assert.deepEqual(wettkampfZiel({ name: "Stadtmarathon", note: "Zielzeit 3:15", zielzeitMin: 195 }), { art: "lauf", km: 42.195, zeitSek: 11700, label: "Marathon in 3:15:00" });
+  assert.equal(wettkampfZiel({ name: "Stadtlauf", note: "10 km, Ziel 38:00", zielzeitMin: 38 }).label, "10 km in 38:00");
+  assert.equal(wettkampfZiel({ name: "Stadtlauf", note: "Ziel 38:00", zielzeitMin: 38 }), null, "ohne Distanz kein Ziel");
+  assert.equal(wettkampfZiel({ name: "Stadtlauf 10 km", note: null, zielzeitMin: null }), null, "ohne Zielzeit kein Ziel");
+  assert.equal(wettkampfZiel({ name: "Stadtlauf 10 km", note: "Ziel 5:00", zielzeitMin: 5 }), null, "unmoeglich schnell");
+});
+
 test("Verdrahtung: nur ohne A-Wettkampf im vollen Kontext; das Werkzeug schreibt den Verlauf", () => {
+  assert.match(lies("../lib/coach.ts"), /if \(compact \|\| !saison\) return "";\n\s*const anker = races\.find\(/);
+  assert.match(lies("../lib/coach.ts"), /const ziel = wettkampfZiel\(\{ name: anker\.name, note: anker\.note, zielzeitMin: zielzeitAusNotiz\(anker\.note\) \}\);/);
   const coach = lies("../lib/coach.ts");
   assert.match(coach, /if \(compact \|\| saison\) return "";\n\s*const block = fortschrittspfadBlock\(\n\s*fortschrittspfadAus\(\{/);
   assert.match(coach, /performanceSettings: schwellen \? \{ \.\.\.schwellen, testVerlauf: profile\.performanceSettings\?\.testVerlauf \} : null,/);

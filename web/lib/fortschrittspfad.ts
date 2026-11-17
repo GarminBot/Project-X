@@ -78,6 +78,24 @@ function sekundenFuer(t: ZeitToken, km: number): number | null {
   return t.min * 60;
 }
 
+/** Die zuerst genannte Laufdistanz eines Texts (Klammern zaehlen nicht), z. B. im Namen eines Wettkampfs. */
+export function distanzAus(text: string | null | undefined): { km: number; label: string } | null {
+  const ohneKlammern = (text ?? "").replace(/\([^)]*\)/g, " ");
+  const treffer = DISTANZEN.flatMap((d) => [...ohneKlammern.matchAll(new RegExp(d.re.source, "gi"))].map((m) => ({ d, index: m.index ?? 0 }))).sort(
+    (a, b) => a.index - b.index,
+  );
+  return treffer[0] ? { km: treffer[0].d.km, label: treffer[0].d.label } : null;
+}
+
+/** Das Ziel eines Wettkampfs: Distanz aus Name oder Notiz, Zielzeit in Minuten (lib/racePlan.ts zielzeitAusNotiz). */
+export function wettkampfZiel(a: { name: string; note?: string | null; zielzeitMin: number | null }): Leistungsziel | null {
+  const d = distanzAus(`${a.name} ${a.note ?? ""}`);
+  if (!d || a.zielzeitMin == null) return null;
+  const zeit = a.zielzeitMin * 60;
+  if (zeit < d.km * 120 || zeit > d.km * 600) return null;
+  return { art: "lauf", km: d.km, zeitSek: zeit, label: `${d.label} in ${zeitText(zeit)}` };
+}
+
 /**
  * Das Ziel als Kennwert. Was in Klammern steht, ist Kontext (Vorgeschichte, eine Prognose) und
  * zaehlt nicht: «10 km unter 35 Minuten (… 2:36 Marathon …)» ist ein 10-km-Ziel. Es gilt die zuerst
@@ -164,6 +182,8 @@ export type Fortschrittspfad = {
 
 export function fortschrittspfadAus(a: {
   goal: string | null | undefined;
+  /** Ein schon bekanntes Ziel (A-Wettkampf mit Zielzeit) statt des Texts. */
+  ziel?: Leistungsziel | null;
   /** Die SICHTBAREN Schwellen (lib/thresholds.ts sichtbareSchwellen): eine unplausible rechnet keinen Pfad. */
   performanceSettings: PerformanceSettings | null | undefined;
   trainingAgeYears: number | null | undefined;
@@ -171,7 +191,7 @@ export function fortschrittspfadAus(a: {
   /** Welche Schwellen den eigenen Aufzeichnungen widersprechen (lib/schwellenWiderspruch.ts, Feldnamen). */
   widersprocheneFelder?: readonly string[];
 }): Fortschrittspfad | null {
-  const ziel = leistungszielAus(a.goal);
+  const ziel = a.ziel ?? leistungszielAus(a.goal);
   if (!ziel) return null;
   const s = a.performanceSettings;
   const feld: TestEintrag["feld"] = ziel.art === "rad" ? "ftpWatts" : "thresholdPaceMinPerKm";
@@ -250,6 +270,41 @@ export function fortschrittspfadBlock(p: Fortschrittspfad | null): string {
         "2. Reizdosis (Qualitätsreize je Woche mit Mindestdosis, VO2max-Erhalt), 3. Erholung und Ernährung, 4. erst dann Ziel oder Zeitrahmen offen anpassen.",
     );
   }
+  const tempo = wettkampftempoZeile(p);
+  if (tempo) zeilen.push(tempo);
   zeilen.push("Sag es als Spanne («du liegst im Plan» / «unter dem Plan», realistisch in … Monaten), nie als Datum. Die Spanne ist eine Faustregel aus seinem Trainingsalter.");
   return zeilen.join("\n");
+}
+
+// ── Wettkampftempo: das Zieltempo erst nah am Testniveau ─────────────────
+
+/**
+ * «Wettkampftempo aus der Zielzeit, frühestens wenn es innerhalb von 3 % des aktuellen Testniveaus
+ * liegt» (Fynns Delta vom 14.11.2026, Ergaenzung zu den Laufbaendern). Weiter weg trainieren die
+ * wettkampfspezifischen Einheiten im Tempo, das die heutige Schwelle fuer diese Strecke ergibt:
+ * ein Zieltempo, das er heute nicht laufen kann, macht aus der Einheit einen Test, den er verliert.
+ */
+export const WETTKAMPFTEMPO_MAX_PROZENT = 3;
+
+/** Das Tempo (min/km), das die heutige Schwelle fuer diese Strecke ergibt (Riegel, die Umkehrung von zielSchwellenpace). */
+export function niveauTempo(km: number, schwellePaceMinPerKm: number): number {
+  const kmInEinerStunde = 60 / schwellePaceMinPerKm;
+  const sekunden = 3600 * Math.pow(km / kmInEinerStunde, RIEGEL);
+  return sekunden / km / 60;
+}
+
+/** Die Zeile zum Wettkampftempo — nur fuer ein Laufziel, nie aus einer widersprochenen Schwelle. */
+export function wettkampftempoZeile(p: Fortschrittspfad | null): string {
+  if (!p || p.ziel.art !== "lauf" || p.widersprochen) return "";
+  const ziel = p.ziel;
+  const zielTempo = ziel.zeitSek / ziel.km / 60;
+  const heute = niveauTempo(ziel.km, p.istWert);
+  const strecke = ziel.label.replace(/ in .*$/, "");
+  if (p.abstandProzent <= WETTKAMPFTEMPO_MAX_PROZENT) {
+    return `Wettkampftempo ${strecke}: das Zieltempo ${paceText(zielTempo)} liegt innerhalb von ${WETTKAMPFTEMPO_MAX_PROZENT} % des Testniveaus (heute rund ${paceText(heute)}) — wettkampfspezifische Einheiten dürfen es nutzen.`;
+  }
+  return (
+    `Wettkampftempo ${strecke}: das Zieltempo ${paceText(zielTempo)} liegt mehr als ${WETTKAMPFTEMPO_MAX_PROZENT} % über dem Testniveau. ` +
+    `Wettkampfspezifische Einheiten laufen im Tempo, das die heutige Schwelle ergibt (rund ${paceText(heute)}); das Zieltempo kommt erst, wenn der Abstand unter ${WETTKAMPFTEMPO_MAX_PROZENT} % liegt.`
+  );
 }

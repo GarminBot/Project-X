@@ -154,7 +154,7 @@ import { sessionVariantenBlock } from "./sessionVarianten";
 import { familienBlock } from "./einheitenFamilien";
 import { hauptsportZielBlock, hauptsportZielLage } from "./hauptsportZiel";
 import { steuergroessenZeile } from "./steuergroessen";
-import { fortschrittspfadAus, fortschrittspfadBlock } from "./fortschrittspfad";
+import { fortschrittspfadAus, fortschrittspfadBlock, wettkampfZiel, wettkampftempoZeile } from "./fortschrittspfad";
 import { fokusZeile, limiterGespraechBlock, limiterGespraechFaellig, limiterHypothese, vereinbarterFokus } from "./limiter";
 import { arztBlock } from "./dokumentWerte";
 import { istAthletin, leseGeschlecht } from "./geschlecht";
@@ -4094,6 +4094,26 @@ ${
       }),
     );
     return block ? `${block}\n` : "";
+  })()
+}${
+  // Das Wettkampftempo des A-Wettkampfs (lib/fortschrittspfad.ts wettkampftempoZeile): das
+  // Zieltempo aus der Notiz erst, wenn es innerhalb von 3 % des Testniveaus liegt.
+  (() => {
+    if (compact || !saison) return "";
+    const anker = races.find((r) => (saison.anker.id != null && r.id === saison.anker.id) || (r.date === saison.anker.date && r.name === saison.anker.name));
+    if (!anker) return "";
+    const ziel = wettkampfZiel({ name: anker.name, note: anker.note, zielzeitMin: zielzeitAusNotiz(anker.note) });
+    const zeile = wettkampftempoZeile(
+      fortschrittspfadAus({
+        goal: null,
+        ziel,
+        performanceSettings: schwellen ? { ...schwellen, testVerlauf: profile.performanceSettings?.testVerlauf } : null,
+        trainingAgeYears: profile.trainingAgeYears,
+        wiedereinstieg: fundament.steuerung.laeuft && fundament.steuerung.art === "wiedereinstieg",
+        widersprocheneFelder: schwellenWiderspruchListe.map((w) => w.feld),
+      }),
+    );
+    return zeile ? `## Wettkampftempo (${anker.name})\n${zeile}\n` : "";
   })()
 }${
   // Limiter (lib/limiter.ts): der vereinbarte Fokus fuer Chat und Planung, und nach einem Test das
