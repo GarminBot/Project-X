@@ -8,6 +8,14 @@
 // einen langen Lauf (Bericht .local/analyse-longrun-velo-2026-11-15.md).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+
+const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
+for (const zeile of ENV.split(String.fromCharCode(10))) {
+  if (zeile.startsWith("DATABASE_URL=")) process.env.DATABASE_URL = zeile.slice("DATABASE_URL=".length).trim().replace(/^"|"$/g, "");
+}
+const LOKAL = /@(localhost|127\.0\.0\.1)/.test(process.env.DATABASE_URL ?? "");
 
 const L = await import("../lib/langerLauf.ts");
 const { baueWochenKontext } = await import("../lib/planPruefKontext.ts");
@@ -87,4 +95,38 @@ test("im Pruef-Kontext: Laufsport und Triathlon ja, Rad und die Fundamentphase n
   assert.equal(baue(PROFIL({ sport: "radsport" })).soll(montag, shiftIsoDate(montag, 6)).langerLauf, undefined);
   const fundament = baue(PROFIL({ fundament: { art: "wiedereinstieg", beginn: "2026-11-10", quelle: "werkzeug", pauseWochen: 14 } }));
   assert.equal(fundament.soll(montag, shiftIsoDate(montag, 6)).langerLauf, undefined, "die Fundamentphase hat ihre eigenen Regeln");
+});
+
+test("das Edit-Werkzeug nennt es, wenn eine Aenderung den langen Lauf aus einer ausgeplanten Woche nimmt", { skip: !LOKAL }, async () => {
+  const { db } = await import("../db/index.ts");
+  const { users, athleteProfiles, plannedWorkouts, activities } = await import("../db/schema.ts");
+  const { eq } = await import("drizzle-orm");
+  const { executePlanEditTool } = await import("../lib/planEditTool.ts");
+  const { todayIsoZurich, wochenMontag } = await import("../lib/time.ts");
+  const heute = todayIsoZurich();
+  const id = randomUUID();
+  await db.insert(users).values({ id, email: `langer-lauf-${id}@test.invalid`, name: "Langer Lauf" });
+  await db.insert(athleteProfiles).values({ userId: id, sport: "laufsport", level: "amateur" });
+  try {
+    // Vier lockere Laeufe in den letzten acht Wochen: lang ist ab dem 1.15-Fachen ihres Medians.
+    for (const [tage, min] of [[3, 40], [10, 43], [17, 45], [24, 50]]) {
+      await db.insert(activities).values({ userId: id, date: shiftIsoDate(heute, -tage), title: "Lauf", type: "running", distanceKm: min / 6, durationMin: min, source: "Garmin", externalId: `langer-lauf-${id}-${tage}` });
+    }
+    // Die naechste Kalenderwoche liegt an jedem Tag ganz in der Zukunft.
+    const mo = shiftIsoDate(wochenMontag(heute), 7);
+    for (let i = 0; i < 7; i++) {
+      await db.insert(plannedWorkouts).values({
+        userId: id, date: shiftIsoDate(mo, i), day: "Mo", slot: "ganztags",
+        title: i === 6 ? "Longrun" : "Lockerer Lauf", detail: "locker", durationMin: i === 6 ? 80 : 40, sessionTyp: "z1z2", herkunft: "coach",
+      });
+    }
+    const ruhig = await executePlanEditTool(id, { operations: [{ action: "set", date: shiftIsoDate(mo, 1), title: "Lockerer Lauf", detail: "45 Min locker", sessionTyp: "z1z2", durationMin: 45 }] });
+    assert.match(ruhig, /Direkt im Trainingsplan geändert/);
+    assert.doesNotMatch(ruhig, /fehlt einer Woche der lange Lauf/, "der Sonntag traegt ihn noch");
+    const ohne = await executePlanEditTool(id, { operations: [{ action: "set", date: shiftIsoDate(mo, 6), title: "Lockerer Lauf", detail: "40 Min locker", sessionTyp: "z1z2", durationMin: 40 }] });
+    assert.match(ohne, /HINWEIS, nach dieser Aenderung fehlt einer Woche der lange Lauf/);
+    assert.match(ohne, /kein langer Lauf geplant/);
+  } finally {
+    await db.delete(users).where(eq(users.id, id));
+  }
 });
