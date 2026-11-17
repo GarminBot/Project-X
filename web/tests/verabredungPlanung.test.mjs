@@ -285,7 +285,8 @@ test("Verdrahtung: jede Planung bekommt die ganze Terminliste, jede Aenderung st
     assert.match(s, /const stand = new Date\(\);\s*const \[profile, activities, healthDays, races, memory, oldWorkouts, garminRow, zyklusTage, rennserien\]/);
     assert.match(s, /return wendePlanAn\(userId, result, forcePush, oldWorkouts, fenster, source, stand\);/);
     // Phase und Ausblick gehen seit dem 11.11.2026 vorher durch phasenTextOhneWiedereinstieg — der Anker bleibt "stand".
-    assert.match(s, /await recordRegenerationOutcome\(userId, null, phase, ausblick, stand\);/);
+    // Seit dem 17.11.2026 mit dem Montag der Woche, die das Label meint (plan_phase_woche).
+    assert.match(s, /await recordRegenerationOutcome\(userId, null, phase, ausblick, stand, wochenMontag\(von\) === von \? von : null\);/);
     assert.match(s, /const anker = !error && stand \? stand : jetzt;/);
     assert.match(s, /planLastAttemptAt: anker,/, "Versuch und Anker gleich — sonst hielte planVersuchLage den Lauf fuer offen");
     assert.match(s, /\{ planLastRegeneratedAt: anker \}/);

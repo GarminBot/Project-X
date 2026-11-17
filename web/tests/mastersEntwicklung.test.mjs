@@ -251,7 +251,7 @@ test("Verdrahtung: Pruefung, Zweitversuch, /plan und Kontext kennen den Block", 
   assert.doesNotMatch(lies("../lib/plan.ts"), /getVo2maxVerlauf\(/, "../lib/plan.ts");
   // Die Werkzeug-Beschreibung nennt die Art und ihre Grenzen.
   const werkzeug = lies("../lib/settingsTool.ts");
-  assert.match(werkzeug, /enum: \["kraft", "qualitaet", "vo2max"(?:, "sport")?\]/);
+  assert.match(werkzeug, /enum: \["kraft", "qualitaet", "vo2max"(?:, "sport")?(?:, "block")?\]/);
   assert.match(werkzeug, /vo2maxErlaubt: blockErlaubt/);
   assert.match(werkzeug, /rahmenFuerBlock \? rahmenFuerBlock\.vo2maxPflicht : vo2maxPflichtAus\(\{ sport: profil\.sport, level: steuerung\.zyklusLevel \}\)/);
 });
