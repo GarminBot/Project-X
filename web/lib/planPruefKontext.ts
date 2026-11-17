@@ -246,6 +246,30 @@ export function ausnahmenAus(a: {
   return out;
 }
 
+/**
+ * MX als Hauptsportart ausserhalb einer Rennserie (Fynns Delta vom 14.11.2026, "Qualitaetsreize nach
+ * Anzahl MX-Tage"): die Fahrtage zaehlen zuerst, harte Tage insgesamt hoechstens 3.
+ *   2-3 Fahrtage  Rad und Lauf nur Grundlage — das Fenster ist die Zahl der Fahrtage.
+ *   1 Fahrtag     dazu ein Qualitaetsreiz im Support (Schwelle und VO2max im Wechsel).
+ *   0 Fahrtage    Bike-Pause, Winter, Verletzung: der Support uebernimmt den Katalog nach
+ *                 Wochenstunden (lib/intensitaet.ts, wie bei Rad).
+ * Ohne Rueckfrage entschieden: kein Masters-Deckel von zwei harten Tagen, wie ihn das Delta nennt —
+ * Fynn hat am 24.10.2026 entschieden, dass R-83 fuer MX nicht gilt (die Fahrtage sind dort die
+ * Qualitaetsreize). Einsteiger bekommen keinen zusaetzlichen Reiz zum einen Fahrtag.
+ */
+export function mxFensterFuer(a: { wochenstunden: number | null | undefined; level: Level }): (fahrtage: number) => { min: number; max: number } {
+  const HART_MAX = 3;
+  return (fahrtage) => {
+    if (fahrtage >= 2) {
+      const n = Math.min(fahrtage, HART_MAX);
+      return { min: n, max: n };
+    }
+    if (fahrtage === 1) return a.level === "einsteiger" ? { min: 1, max: 1 } : { min: 2, max: 2 };
+    const k = reizFenster(a.wochenstunden, a.level, hartBudget(false), { sport: "radsport" });
+    return { min: k.min, max: Math.min(k.max, HART_MAX) };
+  };
+}
+
 export type PruefKontextEingabe = {
   profile: {
     sport: Sport | null | undefined;
@@ -633,6 +657,9 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
       renntage: new Set(renntage),
       gesperrteWochentage,
       geschuetzt: (z) => ankerTage.has(weekdayShortZurich(z.date)),
+      // MX ausserhalb einer Rennserie: das Fenster haengt an den Fahrtagen der Woche (mxFensterFuer).
+      // In einer Serienwoche hebt die Ausnahme "rennserie" die Qualitaet ohnehin auf.
+      mxFenster: sport === "mx" ? mxFensterFuer({ wochenstunden: profile.weeklyGoalHours, level }) : undefined,
     },
   };
   return { kontext, soll, ausnahmen, wenigerBegruendetAm, wiedereinstieg: wieder, fundament };

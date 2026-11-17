@@ -66,7 +66,7 @@ import {
   type MastersPruefKontext,
   type Vo2maxStand,
 } from "./masters";
-import { qualitaetBefund, istKraftZeile, kraftBefund, langerLaufBefund, sportBefunde, vo2maxBefund, wochenBilanzen, type SollFuerWoche, type WochenBilanz, type WochenZeile } from "./wochenvertrag";
+import { qualitaetBefund, istKraftZeile, kraftBefund, langerLaufBefund, sportBefunde, vo2maxBefund, wochenBilanzen, type SollFuerWoche, type WochenBilanz, type WochenZeile, mxLuecke } from "./wochenvertrag";
 
 /** "Mo 16.11." — fuer die Texte an den Athleten. */
 const kurzDatumSanity = (iso: string) => `${weekdayShortZurich(iso)} ${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
@@ -407,6 +407,8 @@ export type PruefKontext = {
     gesperrteWochentage?: ReadonlySet<string>;
     /** Zeilen, die das Netz nicht anfassen darf (Anker des Skeletts). */
     geschuetzt?: (z: WochenZeile) => boolean;
+    /** MX ausserhalb einer Rennserie: das Fenster der harten Einheiten je Zahl der Fahrtage (lib/planPruefKontext.ts mxFensterFuer). */
+    mxFenster?: (fahrtage: number) => { min: number; max: number } | null;
   } | null;
   /** Fuer Check 7 (R-66/R-68): die Sportart entscheidet, ob ein Kraft-Slot erwartet wird. */
   sport?: Sport | null;
@@ -903,6 +905,7 @@ export function wochenBilanzenFuer(plan: PruefbarerTag[], ctx: PruefKontext): Wo
     // "wenn es drin liegt": der Platz einer weichen Sportart haengt an der Umfang-Grenze der Woche.
     umfangGrenze: umfang ? (mo) => grenzeFuer(mo, umfang)?.grenze ?? null : undefined,
     vergangenProTag: umfang?.vergangenProTag,
+    mxFenster: w.mxFenster,
   });
 }
 
@@ -1288,6 +1291,12 @@ function pruefeQualitaetsreize(plan: PruefbarerTag[], ctx: PruefKontext, bilanze
       if (q.platz != null && q.platz.length === 0) continue;
       // Eine VEREINBARTE Zahl ist eine Abmachung: ihr Fehlen ist eine Warnung, die der
       // Neuaufbau als Verstoss zaehlt und mit einem zweiten Versuch nachbessert (lib/wochenvertrag.ts).
+      // MX ausserhalb einer Rennserie: was die Fahrtage der Woche verlangen (lib/wochenvertrag.ts mxLuecke).
+      const mx = mxLuecke(b);
+      if (mx) {
+        befunde.push({ datum: woche, art: "intensitaet", stufe: "hinweis", text: mx.text, athletenText: mx.athletenText });
+        continue;
+      }
       const vereinbart = qualitaetBefund(b);
       if (vereinbart) {
         befunde.push({

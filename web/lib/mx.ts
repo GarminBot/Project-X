@@ -435,6 +435,17 @@ export const MX_FAHRZEIT_ANTEIL = 0.8;
  */
 export const MX_MOTOS = { min: 3, max: 4, minutenMin: 15, minutenMax: 30 } as const;
 
+/**
+ * Der Auftrag an den Neuaufbau eines MX-Athleten fuer Wochen ausserhalb einer Rennserie (Fynns Delta
+ * vom 14.11.2026, "Qualitaetsreize nach Anzahl MX-Tage"). Gezaehlt wird im Wochenvertrag
+ * (lib/planPruefKontext.ts mxFensterFuer); in einer Serienwoche gilt die Schablone der Serie.
+ */
+export const MX_WOCHE_AUFTRAG =
+  `\n\nMX-WOCHE AUSSERHALB EINER RENNSERIE: die Fahrtage zaehlen zuerst, harte Tage insgesamt hoechstens 3. ` +
+  `Bei 2-3 Fahrtagen sind Rad und Lauf nur Grundlage. Bei 1 Fahrtag kommt ein Qualitaetsreiz im Rad oder Lauf dazu (Schwelle und VO2max im Wechsel, mit Mindestdosis). ` +
+  `Ohne Fahrtag (Bike-Pause, Winter, Verletzung) uebernehmen Rad und Lauf die Reize nach Wochenstunden. Nie ein Qualitaetsreiz am Tag vor einem Fahrtag. ` +
+  `Jeder Fahrtag bekommt ein Tagesziel und Bausteine aus der MX-Bibliothek, ueber die Wochen rotierend und an der Schwaeche ausgerichtet; dieselbe Tagesstruktur hoechstens zweimal in Folge.`;
+
 export type MxDowngrade =
   | { art: "support-streichen"; text: string }
   | { art: "motos-reduzieren"; text: string }

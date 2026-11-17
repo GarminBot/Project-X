@@ -63,8 +63,9 @@ import { nenntEntlastung, umfangAuftrag, umfangsVerstoesse } from "./wochenumfan
 import { abstandAuftrag, abstandsVerstoesse } from "./harteTage";
 import { kraftAbstandAuftrag, kraftVerstoesse } from "./kraftAbstand";
 import { TEST_AUFTRAG, testsMitZielwert } from "./testOhneZiel";
+import { MX_WOCHE_AUFTRAG } from "./mx";
 import { zielwertAuftrag, zielwertBefunde } from "./zielBaender";
-import { katalogLuecke, kraftBefund, qualitaetBefund, langerLaufBefund, sportBefunde, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
+import { katalogLuecke, kraftBefund, mxLuecke, qualitaetBefund, langerLaufBefund, sportBefunde, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
 import { arbeitszeitAuftrag } from "./arbeitszeit";
 import { blockmodellAm, katalogAm, wirksameBlockOption, type BlockOption } from "./grundmodell";
 import { netzFuerNeuaufbau } from "./wochenvertragNetz";
@@ -408,7 +409,11 @@ export function wochenLueckenImVorschlag(
     .flatMap((b) => [
       kraftBefund(b, { erhalt: kontext.kraftphase === "erhalt" })?.text,
       // In einer Woche der Blockphase von Rad/MTB gilt das Zyklus-Budget, nicht der Katalog (lib/grundmodell.ts).
-      qualitaetBefund(b)?.text ?? (katalogAm(kontext.sport, b.montag, kontext.blockOption) && !kontext.fundament ? katalogLuecke(b) : null),
+      qualitaetBefund(b)?.text ??
+        (katalogAm(kontext.sport, b.montag, kontext.blockOption) && !kontext.fundament ? katalogLuecke(b) : null) ??
+        // MX ausserhalb einer Rennserie: was die Fahrtage der Woche verlangen.
+        mxLuecke(b)?.text ??
+        null,
       vo2maxBefund(b)?.text,
       ...sportBefunde(b).map((s) => s.text),
       langerLaufBefund(b)?.text,
@@ -2426,7 +2431,10 @@ async function neuplanungAusfuehren(
         heute: fenster.von,
         tage: planTage,
         bisher: wochenBilanzenFuer([], wochenKontext.kontext).find((b) => b.montag === wochenMontag(today)) ?? null,
-      }) + fundamentAuftrag(wochenKontext.fundament);
+      }) +
+      fundamentAuftrag(wochenKontext.fundament) +
+      // MX ausserhalb einer Rennserie: die Fahrtage zaehlen zuerst (lib/mx.ts MX_WOCHE_AUFTRAG).
+      (profile.sport === "mx" ? MX_WOCHE_AUFTRAG : "");
     // Der Abstand harter Tage samt den harten Tagen, die schon feststehen (vereinbart,
     // fester Termin, Wettkampf, gestern geschehen) — direkt hinter den Wochenzahlen,
     // gegen die er sonst verliert.

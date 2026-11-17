@@ -44,6 +44,7 @@ import { vo2maxReizMitDosis } from "./masters";
 import { ERSATZ_PRAEFIXE, ersatzArt, istErsatzTitel } from "./ersatzTitel";
 import { LANGER_LAUF_RUHT, type LangerLaufSoll } from "./langerLauf";
 import { istMxEinheit } from "./mx";
+import { istFahrtagTitel } from "./rennserie";
 import { MINDESTDOSIS_MIN, planDosis } from "./reiz";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
 import { sportFamilie, type SportFamilie } from "./sportFamilie";
@@ -172,6 +173,11 @@ export type WochenBilanz = {
      * faerbt die Woche, zaehlt aber nicht (4.2 Punkt 4).
      */
     unterDosis: string[];
+    /**
+     * Nur bei MX ausserhalb einer Rennserie (mxFenster): die Fahrtage der Woche, nach denen sich
+     * das Fenster richtet. Fehlt = das Fenster ist das Soll.
+     */
+    fahrtage?: number;
   } | null;
   /** Der VO2max-Entwicklungsblock dieser Woche (R-83) — nur, wenn einer gilt. */
   vo2max?: {
@@ -402,6 +408,12 @@ export function wochenBilanzen(a: {
   umfangGrenze?: (montag: string) => number | null;
   /** Die Minuten der vergangenen Tage (Aufzeichnung samt festem Termin) — dieselbe Zahl wie der Wochenumfang. */
   vergangenProTag?: ReadonlyMap<string, number>;
+  /**
+   * MX als Hauptsportart ausserhalb einer Rennserie (Fynns Delta vom 14.11.2026, "Qualitaetsreize
+   * nach Anzahl MX-Tage"): das Fenster der harten Einheiten haengt an den Fahrtagen der Woche
+   * (lib/planPruefKontext.ts mxFensterFuer). Fehlt = das Soll gilt, wie es ist.
+   */
+  mxFenster?: (fahrtage: number) => { min: number; max: number } | null;
 }): WochenBilanz[] {
   const istQ = a.istQualitaet ?? ((z: WochenZeile) => QUALITAET_SESSION_TYPEN.has(z.sessionTyp ?? ""));
   const montage = [...new Set(a.zeilen.map((z) => wochenMontag(z.date)))].sort();
@@ -464,9 +476,14 @@ export function wochenBilanzen(a: {
       // die Zahl auch an einer als "hit" getippten Moto.
       const unterDosis = (z: WochenZeile) => planDosis(z)?.dosis === "darunter" && !istMxEinheit(z.title, z.detail ?? "");
       const q = zeilen.filter((z) => istQ(z) && !istAusgefallen(z) && !unterDosis(z));
+      // MX ausserhalb einer Rennserie: die Fahrtage zaehlen zuerst, der Rest der Woche richtet
+      // sich nach ihnen (mxFenster). Eine vereinbarte Zahl geht vor, eine Ausnahme hebt ohnehin auf.
+      const fahrtage = new Set(zeilen.filter((z) => !istAusgefallen(z) && z.sessionTyp !== "ruhe" && istFahrtagTitel(z.title)).map((z) => z.date)).size;
+      const mx = a.mxFenster && !soll.qualitaet.vereinbart ? a.mxFenster(fahrtage) : null;
       bilanz.qualitaet = {
-        min: soll.qualitaet.min,
-        max: soll.qualitaet.max,
+        min: mx ? mx.min : soll.qualitaet.min,
+        max: mx ? mx.max : soll.qualitaet.max,
+        ...(mx ? { fahrtage } : {}),
         ist: q.length,
         tage: [...new Set(q.map((z) => z.date))].sort(),
         ausgenommen: qualAusnahme?.grund ?? null,
@@ -827,6 +844,34 @@ export function kraftBefund(b: WochenBilanz, opts: { erhalt?: boolean } = {}): W
  * (Sportarten mit Ausdauerkern, nicht in der Fundamentphase). Wie bei der Abmachung: ohne Platz
  * mit Abstand verfaellt der Reiz.
  */
+/**
+ * MX ausserhalb einer Rennserie: der Woche fehlt der Reiz, den ihre Fahrtage verlangen (Fynns Delta
+ * vom 14.11.2026, "Qualitaetsreize nach Anzahl MX-Tage") — oder null. Fuer den Coach (`text`) und
+ * in den Worten des Athleten (`athletenText`). Nur in einer ausgeplanten Woche ohne Ausnahme und
+ * ohne Abmachung, und nur mit Platz mit Abstand: Abstand geht vor Anzahl.
+ */
+export function mxLuecke(b: WochenBilanz): { text: string; athletenText: string } | null {
+  const q = b.qualitaet;
+  if (!q || q.fahrtage == null || q.vereinbart || q.ausgenommen || !q.minBeurteilbar || q.ist >= q.min) return null;
+  if (q.platz != null && q.platz.length === 0) return null;
+  const fehlen = q.min - q.ist;
+  const reize = fehlen === 1 ? "ein Qualitaetsreiz" : `${fehlen} Qualitaetsreize`;
+  if (q.fahrtage >= 1) {
+    return {
+      text:
+        `Woche ab ${kurzDatum(b.montag)}: ${q.fahrtage} Fahrtag — dazu gehoert ${reize} im Rad oder Lauf (Schwelle und VO2max im Wechsel, mit Mindestdosis), ` +
+        `mit 48 h Abstand zu den harten Tagen und nicht am Tag vor dem Fahrtag (Frische vor dem Fahren).`,
+      athletenText: `In der Woche ab ${kurzDatum(b.montag)} steht nur ein Fahrtag. Dazu gehört eine harte Einheit auf dem Rad oder beim Laufen — sag es dem Coach im Chat, er plant sie ein.`,
+    };
+  }
+  return {
+    text:
+      `Woche ab ${kurzDatum(b.montag)}: kein Fahrtag — Rad und Lauf uebernehmen die Reize nach Wochenstunden (es fehlen ${fehlen}), ` +
+      `mit 48 h Abstand zu den harten Tagen.`,
+    athletenText: `In der Woche ab ${kurzDatum(b.montag)} fährst du nicht. Dann übernehmen Rad und Laufen die harten Einheiten — sag es dem Coach im Chat, er plant sie ein.`,
+  };
+}
+
 export function katalogLuecke(b: WochenBilanz): string | null {
   const q = b.qualitaet;
   if (!q || q.vereinbart || q.ausgenommen || !q.minBeurteilbar || q.ist >= q.min) return null;
