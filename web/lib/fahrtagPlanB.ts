@@ -55,6 +55,18 @@ export function planBAus(detail: string | null | undefined): string | null {
   return m ? m[1].trim().replace(/\s*[.;]\s*$/, "") : null;
 }
 
+/**
+ * Welcher Fahrtag gefragt wurde, steht als Marker in der gespeicherten Frage. Setzt nur der Code;
+ * die Anzeige nimmt ihn heraus (RE_RESTMARKER), fuer das Modell ohneCodeMarker. Die Antwort
+ * «Klappt»/«Klappt nicht» liest lib/fahrtagAntwort.ts daran.
+ */
+export const fahrtagMarker = (datum: string) => `[[fahrtag-frage: ${datum}]]`;
+
+export function fahrtagMarkerDatum(inhalt: string | null | undefined): string | null {
+  const m = /\[\[\s*fahrtag-frage\s*:\s*(\d{4}-\d{2}-\d{2})\s*\]\]/i.exec(inhalt ?? "");
+  return m ? m[1] : null;
+}
+
 /** Die Rueckfrage, fest formuliert, mit zwei Antwort-Knoepfen. */
 export function fahrtagFrageText(z: FahrtagZeile): string {
   const planB = planBAus(z.detail);
@@ -63,6 +75,6 @@ export function fahrtagFrageText(z: FahrtagZeile): string {
     (planB
       ? `Wenn nicht, sag es mir jetzt — dann lege ich den Reiz frühzeitig um. Fällt er kurzfristig aus, gilt dein Plan B: ${planB}.`
       : "Wenn nicht, sag es mir jetzt — dann lege ich den Reiz frühzeitig aufs Rad oder aufs Ergometer.") +
-    `\n\n[[antworten: ${FAHRTAG_FRAGE_ANTWORTEN.join("|")}]]`
+    `\n\n${fahrtagMarker(z.date)}\n[[antworten: ${FAHRTAG_FRAGE_ANTWORTEN.join("|")}]]`
   );
 }

@@ -59,6 +59,7 @@ import {
   verschiebePlannedWorkout,
 } from "./repo";
 import { rennserieBefunde } from "./rennserie";
+import { fahrtagTrotzAbsage } from "./verfuegbarkeit";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
 import { slotLabel } from "@/db/schema";
 import { SESSION_TYPEN, istSessionTyp, sessionTypAusText, type SessionTyp } from "./gating";
@@ -783,6 +784,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   const sportarten = planGeaendert ? await sportartenVerletzt(userId, operations) : "";
   const langerLauf = planGeaendert ? await langerLaufVerletzt(userId, operations) : "";
   const fahrtage = planGeaendert ? await rennserieVerletzt(userId, operations) : "";
+  const abgesagt = planGeaendert ? await abgesagterFahrtagVerletzt(userId, operations) : "";
   const abstand = planGeaendert ? await abstandVerletzt(userId, operations) : "";
   const kraftAbstand = planGeaendert ? await kraftAbstandVerletzt(userId, operations) : "";
   const umfang = planGeaendert ? await umfangVerletzt(userId, operations) : "";
@@ -802,6 +804,9 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       : "") +
     (langerLauf
       ? `\n\nHINWEIS, nach dieser Aenderung fehlt einer Woche der lange Lauf:\n${langerLauf}\nPlane ihn in DIESER Antwort ein (set), oder sag ihm, warum die Woche ohne ihn bleibt.`
+      : "") +
+    (abgesagt
+      ? `\n\nACHTUNG, an diesem Tag hat der Athlet den Fahrtag abgesagt:\n${abgesagt}\nLeg den Reiz in DIESER Antwort um, ausser er sagt jetzt ausdruecklich, dass es doch klappt — dann halte das mit update_athlete_settings (fahrtagVerfuegbarkeit) fest.`
       : "") +
     (fahrtage
       ? `\n\nACHTUNG, gegen die MX-Regeln fuer Fahrtage (R-85):\n${fahrtage}\nKorrigier das in DIESER Antwort, oder sag ihm ausdruecklich, warum es so bleibt.`
@@ -852,6 +857,31 @@ async function rennserieVerletzt(userId: string, operations: Operation[]): Promi
       .join("\n");
   } catch (err) {
     console.error(`edit_planned_workouts: R-85-Pruefung fuer ${userId} fehlgeschlagen:`, err);
+    return "";
+  }
+}
+
+/**
+ * Steht nach der Aenderung ein Fahrtag an einem Tag, den der Athlet abgesagt hat
+ * (lib/verfuegbarkeit.ts)? Dieselbe Rechnung wie /plan und der Neuaufbau. Verboten wird nichts:
+ * der Coach erfaehrt es in DIESER Antwort.
+ */
+async function abgesagterFahrtagVerletzt(userId: string, operations: Operation[]): Promise<string> {
+  const daten = [...new Set(operations.flatMap((o) => [o.date, o.toDate]).filter((d): d is string => !!d && isValidIsoDate(d)))].sort();
+  if (daten.length === 0) return "";
+  try {
+    const profil = await getAthleteProfile(userId);
+    if (profil.sport !== "mx" || !profil.verfuegbarkeit?.length) return "";
+    const zeilen = (await Promise.all(daten.map((d) => getPlannedWorkoutsByDate(userId, d)))).flat();
+    return fahrtagTrotzAbsage(
+      zeilen.map((w) => ({ date: w.date, title: w.title, outcome: w.outcome })),
+      profil.verfuegbarkeit,
+      todayIsoZurich(),
+    )
+      .map((b) => `- ${b.text}`)
+      .join("\n");
+  } catch (err) {
+    console.error(`edit_planned_workouts: Verfuegbarkeits-Pruefung fuer ${userId} fehlgeschlagen:`, err);
     return "";
   }
 }

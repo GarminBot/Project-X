@@ -155,6 +155,7 @@ import { familienBlock } from "./einheitenFamilien";
 import { hauptsportZielBlock, hauptsportZielLage } from "./hauptsportZiel";
 import { steuergroessenZeile } from "./steuergroessen";
 import { erholtLangsam, erholungZeile } from "./erholungsfaehigkeit";
+import { verfuegbarkeitZeile } from "./verfuegbarkeit";
 import { fortschrittspfadAus, fortschrittspfadBlock, wettkampfZiel, wettkampftempoZeile } from "./fortschrittspfad";
 import { fokusZeile, limiterGespraechBlock, limiterGespraechFaellig, limiterHypothese, vereinbarterFokus } from "./limiter";
 import { arztBlock } from "./dokumentWerte";
@@ -3782,6 +3783,8 @@ ${[
   steuergroessenZeile({ trainingAgeYears: profile.trainingAgeYears, wochenstunden: profile.weeklyGoalHours, performanceSettings: profile.performanceSettings }),
   // Die gelernte Erholungsfaehigkeit (lib/erholungsfaehigkeit.ts), nur mit einer Stufe.
   erholungZeile(profile.erholung, today, profile.sport),
+  // Nur MX: welche Fahrtage der Athlet zu- oder abgesagt hat (lib/verfuegbarkeit.ts).
+  profile.sport === "mx" ? verfuegbarkeitZeile(profile.verfuegbarkeit, today) : null,
   profile.goal && `Ziel: ${profile.goal}`,
   // `experience` ist RAUS: die Spalte wird ausser beim Anlegen des Profils
   // (mit Leerstring) nirgends beschrieben — kein Werkzeug, kein Formular. Die

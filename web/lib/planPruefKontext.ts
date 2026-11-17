@@ -323,6 +323,8 @@ export type PruefKontextEingabe = {
      * 72 h Abstand. Fehlt oder zu alt = nicht bekannt.
      */
     erholung?: ErholungEintrag | null;
+    /** Die Verfuegbarkeit je Fahrtag (lib/verfuegbarkeit.ts), wie gespeichert. */
+    verfuegbarkeit?: unknown;
   };
   races: Race[];
   heute: string;
@@ -740,6 +742,8 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
       : null,
     wettkampfDaten: wettkampfDaten(races),
     pflichttermine,
+    // Die Verfuegbarkeit je Fahrtag (lib/verfuegbarkeit.ts): an einem abgesagten Tag kein Fahrtag.
+    verfuegbarkeit: profile.verfuegbarkeit ?? null,
     // Nur noch fuer die uebrigen Wochenvergleiche (Kontinuitaet, Hyrox, Masters,
     // Varianten, Sprache) — aus Struktur, nie aus dem Label.
     wechselGrund: gerade?.grund ?? null,

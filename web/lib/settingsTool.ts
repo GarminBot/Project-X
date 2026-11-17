@@ -17,11 +17,12 @@ import { datumImJahr, pruefeGeburtsdatum } from "./geburtstag";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import { addMemoryEntry, getAllCalendars, getAthleteProfile, getConnection, setCalendarAccess, setGarminAutoPush, updateAthleteProfile, updateUserName, vergleichswert } from "./repo";
 import { SOURCE_BY_PROVIDER, trenneVerbindung } from "./verbindungTrennen";
-import { WOCHENTAGE, type FundamentEintrag, type SkelettAusschluss, type SkelettEintrag, type SkelettWochenregel, type StreichEintrag, type TrainingSkeleton, type Wochentag } from "@/db/schema";
+import { WOCHENTAGE, type FundamentEintrag, type SkelettAusschluss, type SkelettEintrag, type SkelettWochenregel, type StreichEintrag, type TrainingSkeleton, type VerfuegbarkeitEintrag, type Wochentag } from "@/db/schema";
 import { anweisungsRueckmeldung } from "./anweisungAenderung";
 import { mergeSkelett, mitAusfall, normalisiereSkelett, offeneSportBezuege, offeneWochenzahlen, skelettEintragAus, wochenregelSportName, wochenregelText } from "./skeleton";
 import { WOCHENREGEL_MAX } from "./wochenvertrag";
 import { listeAusEingabe } from "./werkzeugListe";
+import { mxFixAusfall, mxFixZurueck, setzeVerfuegbarkeit, verfuegbarkeitAm, VERFUEGBARKEIT_GRUND_MAX, VERFUEGBARKEIT_HORIZONT_TAGE } from "./verfuegbarkeit";
 import { skelettWiderspruch, skelettWiderspruchText } from "./engines/skelettBehauptung";
 import { DEFAULT_SOURCE_PRIORITY, resolveSourceOrder } from "./sourcePriority";
 import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
@@ -575,6 +576,20 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
         description:
           "Datenquellen, wichtigste zuerst. Bei gleichem Wert gewinnt die vordere; fehlt dort einer, ergaenzt die naechste. Am besten die ganze Wunschliste angeben.",
       },
+      fahrtagVerfuegbarkeit: {
+        type: "array",
+        description:
+          "Nur Motocross: ob ein Fahrtag an einem Datum stattfinden kann ('am Samstag ist die Strecke zu', 'Motorrad bis Freitag in der Werkstatt'). Je Datum ein Eintrag. moeglich false legt den Fahrtag um (ein fester MX-Termin faellt an dem Datum aus, der Plan wird neu gebaut), true nimmt eine Absage zurueck. Die Knoepfe «Klappt»/«Klappt nicht» der Rueckfrage zwei Tage vorher speichert der Code selbst.",
+        items: {
+          type: "object",
+          properties: {
+            datum: { type: "string", description: "YYYY-MM-DD" },
+            moeglich: { type: "boolean" },
+            grund: { type: "string", description: "Woran es liegt, kurz (Strecke, Wetter, Motorrad, Transport)." },
+          },
+          required: ["datum", "moeglich"],
+        },
+      },
       reasoning: {
         type: "string",
         description: "Was er gesagt hat und was sich aendert, 1-2 Saetze. Wird als Gedaechtnis-Eintrag gespeichert.",
@@ -633,6 +648,7 @@ export type SettingsToolInput = {
   sourcePriority?: string[];
   verbindungTrennen?: (typeof TRENNBARE_PROVIDER)[number];
   wettkampfKalender?: { name?: string; lesen?: boolean; titel?: boolean; aktiv?: boolean; prioritaet?: string };
+  fahrtagVerfuegbarkeit?: { datum?: string; moeglich?: boolean; grund?: string }[];
   reasoning?: string;
 };
 
@@ -737,6 +753,8 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     koerperkompositionGeklaertAm: Date | null;
     /** Die Fundamentphase (lib/fundament.ts) — nur ueber fundamentAenderung oder den Levelwechsel. */
     fundament: FundamentEintrag | null;
+    /** Die Verfuegbarkeit je Fahrtag (lib/verfuegbarkeit.ts), nur MX. */
+    verfuegbarkeit: VerfuegbarkeitEintrag[] | null;
   }> = {};
 
   // ── EIN UNGUELTIGER WERT WIRD GEMELDET, NICHT VERSCHLUCKT ─────────────────
@@ -1355,6 +1373,49 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
           changed.push(r.text);
           needsReplan = true;
         }
+      }
+    }
+  }
+
+  // ── VERFUEGBARKEIT JE FAHRTAG (lib/verfuegbarkeit.ts) ─────────────────────
+  //
+  // Nur MX: was der Athlet im Chat ueber einen Fahrtag sagt («am Samstag ist die Strecke zu»),
+  // als Struktur. Eine Absage legt den Fahrtag um — ein fester MX-Termin faellt an dem Datum aus,
+  // und der Plan wird neu gebaut; eine Zusage nach einer Absage nimmt beides zurueck.
+  const fahrtagEingabe = listeAusEingabe(input.fahrtagVerfuegbarkeit);
+  if (fahrtagEingabe.length > 0) {
+    const profil = await getAthleteProfile(userId);
+    const heute = todayIsoZurich();
+    if (profil.sport !== "mx") {
+      abgelehnt.push("fahrtagVerfuegbarkeit gilt nur fuer Motocross als Hauptsportart");
+    } else {
+      const neu: VerfuegbarkeitEintrag[] = [];
+      for (const roh of fahrtagEingabe) {
+        const e = (roh ?? {}) as { datum?: unknown; moeglich?: unknown; grund?: unknown };
+        const datum = typeof e.datum === "string" ? e.datum.trim() : "";
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(datum) || datum < heute || datum > shiftIsoDate(heute, VERFUEGBARKEIT_HORIZONT_TAGE) || typeof e.moeglich !== "boolean") {
+          abgelehnt.push(`fahrtagVerfuegbarkeit ${datum || "ohne Datum"}: nur ein Datum ab heute (YYYY-MM-DD) mit moeglich true oder false`);
+          continue;
+        }
+        const grund = typeof e.grund === "string" && e.grund.trim() ? e.grund.trim().slice(0, VERFUEGBARKEIT_GRUND_MAX) : null;
+        neu.push({ datum, sport: "mx", moeglich: e.moeglich, grund, am: new Date().toISOString(), quelle: "chat" });
+      }
+      if (neu.length > 0) {
+        patch.verfuegbarkeit = setzeVerfuegbarkeit(profil.verfuegbarkeit, neu, heute);
+        let s: TrainingSkeleton | null = patch.trainingSkeleton !== undefined ? patch.trainingSkeleton : (profil.trainingSkeleton ?? null);
+        let skelettNeu = false;
+        for (const e of neu) {
+          const n = e.moeglich ? mxFixZurueck(s, e.datum) : mxFixAusfall(s, e.datum);
+          if (n) {
+            s = n;
+            skelettNeu = true;
+          }
+        }
+        if (skelettNeu) patch.trainingSkeleton = s;
+        for (const e of neu) {
+          changed.push(`Fahrtag ${weekdayShortZurich(e.datum)} ${e.datum.slice(8, 10)}.${e.datum.slice(5, 7)}. → ${e.moeglich ? "klappt" : `abgesagt${e.grund ? ` (${e.grund})` : ""}`}`);
+        }
+        if (neu.some((e) => !e.moeglich || verfuegbarkeitAm(profil.verfuegbarkeit, e.datum)?.moeglich === false)) needsReplan = true;
       }
     }
   }

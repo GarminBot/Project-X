@@ -281,9 +281,15 @@ export function ohneCodeMarker(inhalt: string): string {
     .replace(RE_MORGEN, "")
     .replace(RE_PDF, "")
     .replace(RE_BEWERTUNG, "")
+    .replace(RE_FAHRTAG, "")
     .replace(RE_ABO, "")
     .trimEnd();
 }
+
+// Seit dem 17.11.2026: nach welchem Fahrtag die Rueckfrage zwei Tage vorher fragt
+// (lib/fahrtagPlanB.ts). Setzt nur der Code; ahmte das Modell ihn nach, gaelte ein
+// «Klappt nicht» danach als Absage eines Tages, nach dem niemand gefragt hat.
+const RE_FAHRTAG = /\[\[\s*fahrtag-frage\s*:[^\]]{0,40}\]\]/gi;
 
 // Seit dem 18.10.2026: welcher Schritt der Bewertungsfrage zuletzt gestellt
 // wurde (lib/bewertung.ts). Setzt nur der Code; in der Anzeige nimmt ihn

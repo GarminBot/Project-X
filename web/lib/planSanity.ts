@@ -44,6 +44,7 @@ import { arbeitszeitBefunde, type ArbeitszeitStand } from "./arbeitszeit";
 import { pflichtterminBefunde, type PflichtTermin } from "./pflichttermin";
 import { formenDerZeile, monotonieBefunde, type Disziplin, type FamilienWoche, type FamilienZeile } from "./einheitenFamilien";
 import { fahrtageOhnePlanB } from "./fahrtagPlanB";
+import { fahrtagTrotzAbsage } from "./verfuegbarkeit";
 import { istMxEinheit } from "./mx";
 import { planDosis } from "./reiz";
 import { rennserieBefunde, type RennserieMarker } from "./rennserie";
@@ -424,6 +425,8 @@ export type PruefKontext = {
   zielbaender?: Zielbaender | null;
   /** Die Pflichttermine von Dritten (lib/pflichttermin.ts): die zwei Tage davor ohne harte Einheit. */
   pflichttermine?: readonly PflichtTermin[];
+  /** Die Verfuegbarkeit je Fahrtag (lib/verfuegbarkeit.ts): an einem abgesagten Tag kein Fahrtag. Fehlt = keine. */
+  verfuegbarkeit?: unknown;
   /**
    * Die Einheitenfamilien (lib/einheitenFamilien.ts), nur fuer Laufen und Rad: die vergangenen
    * Zeilen der letzten drei Wochen (Monotonie am selben Wochentag), die Wochen ohne Pflicht fuer
@@ -520,6 +523,7 @@ export function pruefePlan(
   befunde.push(...pruefeVarianten(plan, ctx));
   befunde.push(...pruefeFamilien(plan, ctx, bilanzen));
   befunde.push(...pruefePlanB(plan, ctx));
+  befunde.push(...pruefeVerfuegbarkeit(plan, ctx));
   befunde.push(...pruefeArmPump(plan, ctx, bilanzen));
   befunde.push(...pruefeFundament(plan, ctx));
   befunde.push(...pruefeRennserie(plan, ctx));
@@ -1778,6 +1782,22 @@ function pruefePlanB(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
   if (ctx.sport !== "mx" || plan.length === 0) return [];
   const ab = ctx.wochen?.heute ?? [...plan.map((t) => t.date)].sort()[0];
   return fahrtageOhnePlanB(plan, ab).map((b) => ({ datum: b.datum, art: "intensitaet" as const, stufe: "hinweis" as const, text: b.text }));
+}
+
+/**
+ * Ein Fahrtag an einem Tag, den der Athlet abgesagt hat (lib/verfuegbarkeit.ts) — eine Warnung
+ * auf /plan in seinen Worten. Der Neuaufbau zaehlt denselben Befund im Zweitversuch.
+ */
+function pruefeVerfuegbarkeit(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  if (ctx.sport !== "mx" || plan.length === 0 || !ctx.verfuegbarkeit) return [];
+  const ab = ctx.wochen?.heute ?? [...plan.map((t) => t.date)].sort()[0];
+  return fahrtagTrotzAbsage(plan, ctx.verfuegbarkeit, ab).map((b) => ({
+    datum: b.datum,
+    art: "struktur" as const,
+    stufe: "warnung" as const,
+    text: b.text,
+    athletenText: b.athletenText,
+  }));
 }
 
 /**

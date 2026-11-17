@@ -12,6 +12,7 @@ import { darfProaktiv } from "./budget";
 import { ladePlanSicht } from "./plan";
 import { FAHRTAG_FRAGE_KIND, FAHRTAG_FRAGE_TAGE_VORHER, fahrtagFrageText, fahrtagFuerFrage } from "./fahrtagPlanB";
 import { shiftIsoDate, zonenTeile, zurichDayKey } from "./time";
+import { verfuegbarkeitAm } from "./verfuegbarkeit";
 
 export async function pflegeFahrtagFrage(userId: string, profile: AthleteProfile, opt: { jetztMs?: number } = {}): Promise<string | null> {
   try {
@@ -25,6 +26,8 @@ export async function pflegeFahrtagFrage(userId: string, profile: AthleteProfile
       heute,
     );
     if (!fahrtag) return null;
+    // Hat er den Tag schon zu- oder abgesagt (lib/verfuegbarkeit.ts), fragt niemand mehr.
+    if (verfuegbarkeitAm(profile.verfuegbarkeit, fahrtag.date)) return null;
     if (await wurdeGesendet(userId, FAHRTAG_FRAGE_KIND, fahrtag.date)) return null;
     const minute = zonenTeile(jetzt, "Europe/Zurich").minuten;
     if (minute < 8 * 60 || minute >= 20 * 60) return "Fahrtag-Rueckfrage wartet aufs Tagesfenster (8–20 Uhr)";

@@ -10,6 +10,7 @@ import { db } from "@/db";
 import { linkCodes } from "@/db/schema";
 import { istSchnellKandidat, leseKurzbefehl, schnellAntwort, type SchnellZusatz } from "./engines/quickReply";
 import { beantworteBewertung } from "./bewertungAntwort";
+import { beantworteFahrtagFrage } from "./fahrtagAntwort";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState } from "./engines/state";
 import { buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
@@ -256,6 +257,24 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
         error: null,
       });
       return bewertung.text;
+    }
+    // Die Antwort auf die Fahrtag-Rueckfrage (lib/fahrtagAntwort.ts): «Klappt» oder «Klappt
+    // nicht», ohne Modell in die Struktur. Ein Fehler hier verschluckt die Nachricht nie.
+    const fahrtag = await beantworteFahrtagFrage(userId, userText).catch((err) => {
+      console.error(`Fahrtag-Antwort fehlgeschlagen für ${userId}:`, err);
+      return null;
+    });
+    if (fahrtag) {
+      await recordCoachTurn(userId, {
+        at: new Date().toISOString(),
+        channel: "messenger",
+        rounds: 0,
+        tools: [`fahrtag:${fahrtag.art}`],
+        closingUsed: false,
+        replyChars: fahrtag.text.length,
+        error: null,
+      });
+      return fahrtag.text;
     }
   }
 

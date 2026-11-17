@@ -70,6 +70,7 @@ import { arbeitszeitAuftrag } from "./arbeitszeit";
 import { pflichtterminAuftrag, pflichtterminBefunde } from "./pflichttermin";
 import { familienAuftrag } from "./einheitenFamilien";
 import { MX_PLAN_B_AUFTRAG } from "./fahrtagPlanB";
+import { fahrtagTrotzAbsage, verfuegbarkeitAuftrag, verfuegbarkeitGeaendertAm } from "./verfuegbarkeit";
 import { blockmodellAm, katalogAm, wirksameBlockOption, type BlockOption } from "./grundmodell";
 import { netzFuerNeuaufbau } from "./wochenvertragNetz";
 import { aktiveTerminTage, decktTerminAb, istAktiv } from "./partnerTermine";
@@ -1130,7 +1131,10 @@ export function planVersuchLage(
 export const HOHE_DICHTE_EINHEITEN = 8;
 
 export function planRefreshNeed(
-  profile: Pick<AthleteProfile, "coachIntroCompleted" | "planLastRegeneratedAt" | "planLastAttemptAt" | "trainingSkeleton" | "settingsChangedAt">,
+  profile: Pick<AthleteProfile, "coachIntroCompleted" | "planLastRegeneratedAt" | "planLastAttemptAt" | "trainingSkeleton" | "settingsChangedAt"> & {
+    /** Die Verfuegbarkeit je Fahrtag (lib/verfuegbarkeit.ts): ein abgesagter Fahrtag ist ein Ausloeser. */
+    verfuegbarkeit?: unknown;
+  },
   customCoverageUntil: string | null,
   today = todayIsoZurich(),
   overloadLevel?: "ok" | "beobachten" | "reduzieren",
@@ -1266,6 +1270,17 @@ export function planRefreshNeed(
     const versuchtSeither = Boolean(profile.planLastAttemptAt && profile.planLastAttemptAt.getTime() > beschwerdenGeaendert.getTime());
     if (!versuchtSeither || stundenSeitLetzter >= PLAN_RETRY_STUNDEN) {
       return { needed: true, reason: "Gemeldete Beschwerde ist neu oder hat sich geändert — der Plan muss ihr folgen" };
+    }
+  }
+
+  // Ein abgesagter Fahrtag (lib/verfuegbarkeit.ts): die Antwort auf die Rueckfrage und das
+  // Werkzeug stossen den Neuaufbau selbst an; hier holt die Planpflege einen verworfenen oder
+  // gescheiterten Anstoss nach. Dieselbe Wiederhol-Sperre wie bei der Beschwerde.
+  const fahrtagAbgesagt = verfuegbarkeitGeaendertAm(profile.verfuegbarkeit, today);
+  if (fahrtagAbgesagt && seitLetzterPlanung(fahrtagAbgesagt)) {
+    const versuchtSeither = Boolean(profile.planLastAttemptAt && profile.planLastAttemptAt.getTime() > fahrtagAbgesagt.getTime());
+    if (!versuchtSeither || stundenSeitLetzter >= PLAN_RETRY_STUNDEN) {
+      return { needed: true, reason: "Ein Fahrtag ist abgesagt — der Plan muss ihn umlegen" };
     }
   }
 
@@ -2469,6 +2484,8 @@ async function neuplanungAusfuehren(
     if (familien) wochenAuftrag += familienAuftrag(familien.wochen(fenster.von, fenster.bis));
     // Jeder Fahrtag mit einem vorab benannten Ersatz (lib/fahrtagPlanB.ts).
     if (profile.sport === "mx") wochenAuftrag += MX_PLAN_B_AUFTRAG;
+    // Ein Fahrtag, den der Athlet abgesagt hat, wandert (lib/verfuegbarkeit.ts).
+    if (profile.sport === "mx") wochenAuftrag += verfuegbarkeitAuftrag(profile.verfuegbarkeit, fenster.von, fenster.bis);
   } catch (err) {
     console.error(`Plan ${userId}: Wochenvertrag nicht rechenbar — der Plan entsteht ohne ihn:`, err);
     wochenKontext = null;
@@ -2649,6 +2666,13 @@ async function neuplanungAusfuehren(
           ...rennserieBefunde(serienZeilen(r), { sport: profile.sport, serien: rennserien, ab: fenster.von })
             .filter((b) => b.behebbar)
             .map((b) => b.text),
+          // Ein Fahrtag an einem Tag, den der Athlet abgesagt hat (lib/verfuegbarkeit.ts) — nur,
+          // was das Modell schreibt: ein vereinbarter Tag bleibt, dann sagt es /plan.
+          ...fahrtagTrotzAbsage(
+            verschmelzeMitPins(r.workouts, gepinnt).filter((w) => !gepinnt.some((g) => g.date === w.date)),
+            profile.verfuegbarkeit,
+            fenster.von,
+          ).map((b) => b.text),
         ];
       } catch (err) {
         console.error(`Plan ${userId}: Vorschlag liess sich nicht gegen die Vorgaben zaehlen — er wird so geschrieben:`, err);
