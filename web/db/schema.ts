@@ -709,6 +709,12 @@ export type WakeState = {
   gemeldetAm?: string | null;
   /** true = die Korrektur fuer diesen Tag ist bereits raus. */
   korrekturGesendet?: boolean;
+  /**
+   * Die Tage (YYYY-MM-DD, hoechstens die letzten sieben), an denen die Nacht spaeter kam als die
+   * Geduld des Morgengrusses oder gar nicht (lib/engines/wake.ts). Geht ueber den Tageswechsel mit,
+   * anders als die Felder oben. Kein Schema-Wechsel noetig (jsonb).
+   */
+  spaeteNaechte?: string[];
 };
 
 // Tagesziele für den Ernährungsspeicher. Bewusst als JSONB (wie

@@ -79,15 +79,17 @@ after(async () => {
 });
 
 /**
- * Eine Zone, in der es JETZT 09:xx Uhr ist — Morgenzeit 07:00 ist vorbei, die
- * Notbremse (ab 11:00) noch nicht. So prueft der Lauf mit der echten Uhr, ohne
- * dass der Test an der Tageszeit haengt. Etc/GMT-N heisst UTC+N.
+ * Eine Zone, in der es JETZT 07:xx Uhr ist, und eine Morgenzeit hoechstens 15 Minuten
+ * davor: die Morgenzeit ist vorbei, die Geduld (eine Stunde, seit dem 17.11.2026) noch
+ * lange nicht. So prueft der Lauf mit der echten Uhr, ohne dass der Test an der
+ * Tageszeit haengt, auch kurz vor der vollen Stunde. Etc/GMT-N heisst UTC+N.
  */
 function morgenZone() {
-  let versatz = (((9 - new Date().getUTCHours()) % 24) + 24) % 24;
+  let versatz = (((7 - new Date().getUTCHours()) % 24) + 24) % 24;
   if (versatz > 14) versatz -= 24;
   return versatz === 0 ? "Etc/GMT" : `Etc/GMT${versatz > 0 ? "-" : "+"}${Math.abs(versatz)}`;
 }
+const morgenZeit = () => `07:${String(Math.max(0, new Date().getUTCMinutes() - 15)).padStart(2, "0")}`;
 
 async function konto({ quelle, status }) {
   const id = randomUUID();
@@ -101,7 +103,7 @@ async function konto({ quelle, status }) {
     level: "amateur",
     coachIntroCompleted: true,
     timezone: zone,
-    morningBriefingTime: "07:00",
+    morningBriefingTime: morgenZeit(),
     // Aus: der Lauf prueft trotzdem und schreibt den Grund, aber er ruft kein
     // Modell fuer den Gruss und stellt nichts zu.
     morningBriefingEnabled: false,
@@ -131,14 +133,17 @@ test("Von Hand genannter Schlaf: fertig, und der Athlet ist wach", async (t) => 
     assert.equal(r.vorbehalt, undefined, "seine eigene Angabe braucht keinen Vorbehalt");
   });
 
-  await t.test("derselbe Stand OHNE die Herkunft wartet bis zur Notbremse — so lief es bis heute", () => {
-    // Der Lauf um 10:00 in der Produktion, wortgleich mit diesem Grund.
+  await t.test("derselbe Stand OHNE die Herkunft wartet — seit dem 17.11.2026 hoechstens eine Stunde", () => {
+    // Bis zum 17.11. wartete dieser Stand bis zur Notbremse um 11:00 (Lauf um 10:00 in der
+    // Produktion, wortgleich mit diesem Grund). Seither gilt «puenktlich vor vollstaendig»:
+    // eine Stunde nach der Morgenzeit (07:15) geht der Gruss, ohne Nachtende mit Vorbehalt.
     const vorher = { date: HEUTE, sleepHours: 6.75, sleepStatus: null, seenAt: `${HEUTE}T06:00:29Z` };
-    const r = pruefeAufwachen({ ...robin, ...um(10, 0), sleepHours: 6.75, vorher });
+    const r = pruefeAufwachen({ ...robin, ...um(8, 14), sleepHours: 6.75, vorher });
     assert.equal(r.bereit, false);
     assert.match(r.grund, /kein Nachtende/);
-    const notbremse = pruefeAufwachen({ ...robin, ...um(11, 0), sleepHours: 6.75, vorher });
-    assert.equal(notbremse.bereit, true, "erst um 11:00");
+    const geduld = pruefeAufwachen({ ...robin, ...um(8, 15), sleepHours: 6.75, vorher });
+    assert.equal(geduld.bereit, true, "um 08:15, nicht erst um 11:00");
+    assert.ok(geduld.vorbehalt, "ohne Nachtende nennt der Gruss die Zahl nicht als Tatsache");
   });
 
   await t.test("beim ERSTEN Sehen kein 'waechst noch' — eine genannte Zahl waechst nicht", () => {

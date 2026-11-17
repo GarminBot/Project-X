@@ -24,6 +24,7 @@
 // ist; der Versand haengt unten in `pruefeQuellenAusfall`.
 
 import type { ConnectionProvider } from "./repo";
+import type { ProbezeitLage } from "./probezeit";
 import { zeitspanne } from "./syncAppStand";
 
 /** Ab wann ein durchgehend scheiternder Abruf gemeldet wird. */
@@ -126,24 +127,41 @@ function seitSatz(a: Ausfall): string {
   return a.seitText === "gestern" ? "Seit gestern" : a.seitText.replace(/^seit/, "Seit");
 }
 
+/**
+ * Welche Meldung zur Lage des Kontos passt (Entscheid 17.11.2026, ueber die Koordination).
+ *
+ * - "voll": der Coach plant, also sagt die Meldung, dass er derweil ohne die Werte plant.
+ * - "ohne-planung": nach dem Ende der Probezeit (und in einer Abo-Pause) laeuft der Sync
+ *   noch, aber der Coach plant nicht. «Ich plane derweil» waere falsch, der Rest stimmt:
+ *   was jetzt nicht ankommt, fehlt ihm, wenn er zurueckkommt.
+ * - "keine": der Sync ruht auch (14 Tage nach dem Ende der Probezeit). Dann holt niemand
+ *   etwas ab, und neu zu verbinden aendert nichts.
+ *
+ * `lage` null heisst: Schalter aus oder Anker nicht lesbar, der Coach plant wie bisher.
+ */
+export type AusfallMeldungArt = "voll" | "ohne-planung" | "keine";
+export function ausfallMeldungFuer(lage: ProbezeitLage | null, ruht: { syncRuht: boolean; modellRuht: boolean }): AusfallMeldungArt {
+  if (!lage) return "voll";
+  if (ruht.syncRuht) return "keine";
+  return ruht.modellRuht ? "ohne-planung" : "voll";
+}
+
 /** Der Text fuer Telegram und den Chat — in der Stimme des Coachs. */
-export function ausfallText(a: Ausfall, verbindungenUrl: string): string {
+export function ausfallText(a: Ausfall, verbindungenUrl: string, opts: { coachPlant?: boolean } = {}): string {
+  const plant = opts.coachPlant ?? true;
   if (a.art === "sync-app" && a.provider === "health_connect") {
     return (
-      `⚠️ ${seitSatz(a)} hat mir die Sync-App keine Werte von Health Connect mehr geschickt. ` +
-      `Ich plane derweil ohne deine neuen Trainings, deinen Schlaf und deinen Ruhepuls.
-
-` +
-      `${syncAppRat(a.provider)}
-
-` +
+      `⚠️ ${seitSatz(a)} hat mir die Sync-App keine Werte von Health Connect mehr geschickt.` +
+      (plant ? ` Ich plane derweil ohne deine neuen Trainings, deinen Schlaf und deinen Ruhepuls.` : "") +
+      `\n\n${syncAppRat(a.provider)}\n\n` +
       `Stand: ${verbindungenUrl}`
     );
   }
   if (a.art === "sync-app") {
     return (
-      `⚠️ ${seitSatz(a)} hat mir die Sync-App keine Werte von Apple Health mehr geschickt. ` +
-      `Ich plane derweil ohne deine neuen Trainings, deinen Schlaf und deinen Ruhepuls.\n\n` +
+      `⚠️ ${seitSatz(a)} hat mir die Sync-App keine Werte von Apple Health mehr geschickt.` +
+      (plant ? ` Ich plane derweil ohne deine neuen Trainings, deinen Schlaf und deinen Ruhepuls.` : "") +
+      `\n\n` +
       `Öffne die App einmal — wurde sie im App-Switcher weggewischt, läuft der Hintergrund-Sync erst danach wieder. ` +
       `Startet sie gar nicht mehr, ist ihre TestFlight-Version abgelaufen; dann sag mir kurz Bescheid, das kann nur der Betreiber beheben.\n\n` +
       `Stand: ${verbindungenUrl}`
@@ -152,7 +170,7 @@ export function ausfallText(a: Ausfall, verbindungenUrl: string): string {
   const grund = a.fehler ? `\n\nWoran es liegt: „${a.fehler}"` : "";
   return (
     `⚠️ ${seitSatz(a)} kommt von **${a.name}** nichts mehr an — jeder Abruf ist gescheitert.${grund}\n\n` +
-    `Ich plane derweil ohne deine neuen Trainings und Gesundheitswerte. ` +
+    (plant ? `Ich plane derweil ohne deine neuen Trainings und Gesundheitswerte. ` : "") +
     `Bitte verbinde ${a.name} neu: ${verbindungenUrl}`
   );
 }
@@ -168,6 +186,9 @@ export type QuellenMeldung = { provider: string; status: string; grund: string }
  * Spur dieses Laufs schon geschrieben ist. Bewusst NICHT im proaktiven Lauf:
  * dessen Sperren (Probezeit, Nachtschutz je Charakter, Einrichtung) gelten
  * fuer Modell-Nachrichten; hier reicht das Tagesfenster und die Einrichtung.
+ * Die Probezeit zaehlt nur fuer den Wortlaut und fuer den ruhenden Sync
+ * (`ausfallMeldungFuer`, seit dem 17.11.2026): bis dahin sagte die Meldung
+ * nach dem Ende der Probezeit «ich plane derweil ohne …», obwohl niemand plante.
  *
  * Wirft nie.
  */
@@ -176,6 +197,8 @@ export async function pruefeQuellenAusfall(p: {
   stunde: number;
   einrichtungFertig: boolean;
   jetzt?: number;
+  /** Nur fuer Tests: die Lage der Probezeit statt der gelesenen, samt Schalter. */
+  probezeit?: { lage: ProbezeitLage | null; env: NodeJS.ProcessEnv };
 }): Promise<QuellenMeldung[]> {
   if (!p.einrichtungFertig) return [];
   if (p.stunde < MELDUNG_FRUEHESTENS_STUNDE || p.stunde > MELDUNG_SPAETESTENS_STUNDE) return [];
@@ -186,14 +209,21 @@ export async function pruefeQuellenAusfall(p: {
     const { meldeAthleten } = await import("./athletenMeldung");
     const { publicAppUrl } = await import("./appUrl");
     const { baueMail, anrede } = await import("./mailLayout");
+    const { probezeitFuer, syncRuht, modellRuht } = await import("./probezeit");
     const url = `${publicAppUrl().replace(/\/+$/, "")}/verbindungen`;
+
+    const env = p.probezeit?.env ?? process.env;
+    const lage = p.probezeit ? p.probezeit.lage : await probezeitFuer(p.userId, env);
+    const art = ausfallMeldungFuer(lage, { syncRuht: lage != null && syncRuht(lage, env), modellRuht: lage != null && modellRuht(lage, env) });
+    if (art === "keine") return [];
+    const plant = art === "voll";
 
     const verbindungen = await getConnectionsOhneToken(p.userId);
     for (const v of verbindungen) {
       const meta = (v.meta as Record<string, unknown> | null) ?? null;
       const a = quellenAusfall(v.provider as ConnectionProvider, meta, p.jetzt);
       if (!a) continue;
-      const text = ausfallText(a, url);
+      const text = ausfallText(a, url, { coachPlant: plant });
       const r = await meldeAthleten(p.userId, {
         kind: "quelle-ausfall",
         dedupKey: `${a.provider}:${a.seit}`,
@@ -202,7 +232,12 @@ export async function pruefeQuellenAusfall(p: {
           betreff: a.art === "sync-app" ? "Die Sync-App schickt nichts mehr" : `${a.name} liefert keine Daten mehr`,
           ...baueMail({
             titel: a.art === "sync-app" ? `${a.name} ist verstummt` : `${a.name} ist ausgefallen`,
-            vorschau: a.art === "sync-app" ? "Seit zwei Tagen kommen keine Werte mehr an." : `Jeder Abruf bei ${a.name} scheitert — ich plane derweil blind.`,
+            vorschau:
+              a.art === "sync-app"
+                ? "Seit zwei Tagen kommen keine Werte mehr an."
+                : plant
+                  ? `Jeder Abruf bei ${a.name} scheitert — ich plane derweil blind.`
+                  : `Jeder Abruf bei ${a.name} scheitert.`,
             bloecke: [
               { art: "text", inhalt: `${anrede(name)} — ${text.replace(/^⚠️ /, "").split("\n\n")[0]}` },
               ...(a.fehler ? [{ art: "kasten" as const, inhalt: `Woran es liegt: „${a.fehler}"` }] : []),
@@ -211,7 +246,9 @@ export async function pruefeQuellenAusfall(p: {
                 inhalt:
                   a.art === "sync-app"
                     ? syncAppRat(a.provider)
-                    : "Ich plane derweil ohne deine neuen Trainings und Gesundheitswerte. Zwei Minuten, und es läuft wieder:",
+                    : plant
+                      ? "Ich plane derweil ohne deine neuen Trainings und Gesundheitswerte. Zwei Minuten, und es läuft wieder:"
+                      : "Zwei Minuten, und es läuft wieder:",
               },
               { art: "knopf", text: a.art === "sync-app" ? "Stand ansehen" : `${a.name} neu verbinden`, href: url },
               { art: "klein", inhalt: "— dein Coach bei Sniixx" },
