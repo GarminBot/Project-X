@@ -156,6 +156,8 @@ test("Gegen die Datenbank: die Pflege rechnet die Kurve einer Apple-Fahrt, Laeuf
     const [lauf] = await db.insert(activities).values({ userId: u.id, date: "2026-11-13", title: "Lauf", type: "running", durationMin: 50, source: "Apple Health", avgWatts: 260 }).returning();
     const [strava] = await db.insert(activities).values({ userId: u.id, date: "2026-11-16", title: "Ride", type: "Ride", durationMin: 60, source: "Strava", externalId: "123", avgWatts: 190, deviceWatts: false }).returning();
 
+    // Ohne Luft im Zeitbudget holt die Pflege nichts.
+    assert.equal(await pflegeLeistungskurven(u.id, { heute, bisMs: Date.now() - 1 }), "Leistungskurven: 0 gerechnet, 0 ohne brauchbaren Verlauf, 2 offen");
     const text = await pflegeLeistungskurven(u.id, { heute });
     assert.equal(text, "Leistungskurven: 1 gerechnet, 1 ohne brauchbaren Verlauf, 0 offen");
     const zeile = async (id) => (await db.select().from(activities).where(eq(activities.id, id)))[0];

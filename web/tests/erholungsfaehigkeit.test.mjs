@@ -39,7 +39,7 @@ const START = plus(HEUTE, -119);
  * 120 Messtage: HRV im Wechsel 55/65, Ruhepuls 49/51. An den harten Tagen (alle `abstand` Tage ab
  * Tag 35) bleibt der Morgenwert `nachlauf(i)` Tage lang tief (HRV 40, Ruhepuls 56).
  */
-function reihe(nachlauf, { morgenHrv, abstand = 7 } = {}) {
+function reihe(nachlauf, { morgenHrv, abstand = 7, tiefHrv = 40 } = {}) {
   const tage = [];
   const harte = [];
   const tief = new Set();
@@ -54,7 +54,7 @@ function reihe(nachlauf, { morgenHrv, abstand = 7 } = {}) {
   }
   for (let i = 0; i < 120; i++) {
     const d = plus(START, i);
-    const hrv = tief.has(d) ? 40 : (morgen.get(d) ?? (i % 2 ? 55 : 65));
+    const hrv = tief.has(d) ? tiefHrv : (morgen.get(d) ?? (i % 2 ? 55 : 65));
     tage.push({ date: d, hrv, ruhepuls: tief.has(d) ? 56 : i % 2 ? 49 : 51 });
   }
   return { tage, harteTage: harte, heute: HEUTE };
@@ -68,6 +68,14 @@ test("Die Faelle: je harter Tag, wie lange HRV und Ruhepuls ausserhalb des eigen
   assert.deepEqual([...new Set(erholungsFaelle(reihe(() => 0)).map((x) => x.tageBisZurueck))], [0]);
   // Hoechstens drei Morgen.
   assert.deepEqual([...new Set(erholungsFaelle(reihe(() => 5, { abstand: 14 })).map((x) => x.tageBisZurueck))], [3]);
+});
+
+test("Die Morgen direkt nach einem harten Tag gehoeren nicht zur Basis", () => {
+  // Alle drei Tage hart, am Morgen danach eine maessig tiefe HRV. In der Basis drueckten diese
+  // Morgen das Band so weit hinunter, dass die Reaktion darin verschwaende.
+  const f = erholungsFaelle(reihe(() => 1, { abstand: 3, tiefHrv: 52 }));
+  assert.ok(f.length >= MIN_FAELLE, `${f.length} Faelle`);
+  assert.ok(f.every((x) => x.tageBisZurueck >= 1), JSON.stringify(f.map((x) => x.tageBisZurueck)));
 });
 
 test("Nach dem naechsten harten Tag wird nicht weitergezaehlt, und der Ruhepuls zaehlt nur ohne HRV", () => {

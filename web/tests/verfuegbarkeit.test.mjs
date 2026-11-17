@@ -206,8 +206,12 @@ test("Gegen die Datenbank: «Klappt nicht» legt den Fahrtag um, «Klappt» nimm
       trainingSkeleton: skelett([{ tag: weekdayShortZurich(tag), rolle: "fix", sport: "mx", hinweis: "MX Training auf der Strecke" }]),
     });
 
-    // Ohne Frage: nichts.
+    // Ohne Frage: nichts. Und eine Frage zu einem Tag, der schon vorbei ist, auch nicht.
     assert.equal(await beantworteFahrtagFrage(u.id, "Klappt nicht"), null);
+    await addCoachMessage(u.id, "assistant", fahrtagFrageText({ date: shiftIsoDate(heute, -1), title: "MX Training (Strecke)", detail: "" }));
+    assert.equal(await beantworteFahrtagFrage(u.id, "Klappt nicht"), null, "der Tag ist vorbei");
+    assert.deepEqual((await getAthleteProfile(u.id)).verfuegbarkeit ?? [], []);
+    await db.delete(coachMessages).where(eq(coachMessages.userId, u.id));
     await addCoachMessage(u.id, "assistant", fahrtagFrageText({ date: tag, title: "MX Training (Strecke)", detail: "" }));
     // Eine andere Antwort geht an den Coach.
     assert.equal(await beantworteFahrtagFrage(u.id, "klappt leider nur am Morgen"), null);
