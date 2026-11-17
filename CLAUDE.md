@@ -595,7 +595,7 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 - Geplante Einheiten gehen auf: Garmin (direkt), **Intervals.icu**, `.fit`-Datei, Kalender. Wahoo und COROS können es im Code, stehen aber unter Bald.
 
 **Womit zu rechnen ist**
-- Rund 7'320 Tests (`cd web && npm test`), Website rund 220 (`cd site && npm test`, mit Export). Migrationen bis `0125`.
+- Rund 7'360 Tests (`cd web && npm test`), Website rund 220 (`cd site && npm test`, mit Export). Migrationen bis `0125`.
 - Kosten je Athlet und Monat: gemessen rund **1.20 $** seit dem GLM-Umbau (27.09.–25.10.2026). Mit Chat und Proaktivem auf V4.1 Flash gerechnet rund **1.60 $**.
 - Harte Grenzen: 50 $/Monat je Athlet (Notbremse), 100 $/Monat gesamt (harter Stopp fuer alle).
 
@@ -678,7 +678,7 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
   - tsc 0. Die drei neuen Testdateien: 14, 11 und 7 Tests grün, je mit einem Durchlauf gegen die lokale Datenbank. Zwei bestehende Verdrahtungs-Wächter kannten die neue Form noch nicht (`intensitaet`, der eigene) und sind angepasst.
   - Gegenproben auf dem committeten Stand, je mit Exit-Code und Testzahl: 47 Stellen (16 Erholung, 15 Verfügbarkeit, 16 Leistungskurve), alle rot mit Testnamen. Eine war zuerst grün (der Test rechnete «zu wenige Fälle» aus der Konstante) und hat jetzt einen festen Fall.
   - Probe gegen die Produktion, nur lesend, mit den reinen Funktionen (kein Abruf bei Garmin oder Strava): Erholung bei keinem Konto «langsam» (3 normal, 2 schnell, 5 ohne Stufe mangels Fällen oder HRV, 1 Athletin, 1 ohne Daten), die Grenzen ändern sich heute für niemanden. Das MX-Konto hat 2 Fahrtage in 14 Tagen, beide würden bei einer Absage im Skelett als Ausfall erkannt; eine Rückfrage mit Marker gab es noch nicht. Rad: 190 Fahrten mit Leistung ohne Kurve bei 4 Konten, davon 105 Strava-Kopien von Garmin-Fahrten. Seither ausgelassen (Regel oben); es bleiben 85 Garmin-Fahrten und 20, die es nur auf Strava gibt, höchstens 6 je Konto und Tag.
-  - Volle Web-Suite auf dem Stand des Pushs: die Zahlen stehen im Nachtrag darunter.
+  - Volle Web-Suite auf 0c851a95, dem gepushten Stand: Der erste Lauf hatte 5 rote, alle wegen Speichermangel am Rechner (7.6 GB, 1.2 GB frei): drei Dateien mit «process out of memory», zwei abgebrochene Verbindungen zur lokalen Datenbank. Einzeln liefen alle fünf grün (68 von 68). Der zweite Lauf mit drei statt sieben Prozessen (`--test-concurrency=3`): 7'361 Tests, 7'360 grün, 0 rot, 1 `todo` (das Icon der Sync-App). Wer die Suite auf diesem Rechner fährt, nimmt besser gleich drei Prozesse.
 - **Nicht verifizierbar von hier:** die echten Abrufe der Leistungskurve bei Garmin und Strava (die Probe rief keinen Anbieter) und wie das Modell mit der Rad-Hypothese und der Absage eines Fahrtags spricht.
 - **Nach dem Deploy nachsehen:** Der nächste plan-review-Lauf meldet `fehler=0`, dazu je Konto «Erholung gelernt: …» oder nichts und «Leistungskurven: …» ohne «Abruf gescheitert» in Serie. Bei Vercel keine neue Fehlergruppe an `plan-review`, `/api/coach`, `/plan`, Telegram- und WhatsApp-Webhook.
 ---
