@@ -45,6 +45,8 @@ test("Der Auftrag nennt die Termine im Fenster, die Regel nie verschieben", () =
   assert.match(pflichtterminAuftrag([TERMIN], "2026-11-23", "2026-11-29"), /PFLICHTTERMINE \(nicht verschiebbar\): Sa 28\.11\. Leistungstest Nationalteam\. Plane darum herum: in den 2 Tagen davor keine harte Einheit, am Tag danach locker oder Ruhe/);
   assert.match(pflichtterminAuftrag([TERMIN], "2026-11-16", "2026-11-26"), /Leistungstest Nationalteam/, "die zwei Tage davor liegen im Fenster");
   assert.equal(pflichtterminAuftrag([TERMIN], "2026-11-09", "2026-11-15"), "");
+  assert.equal(pflichtterminAuftrag([TERMIN], "2026-11-30", "2026-12-06"), "", "ein Termin vor dem Fenster steht nicht im Auftrag");
+  assert.match(pflichtterminAuftrag([TERMIN], "2026-11-29", "2026-12-06"), /Leistungstest Nationalteam/, "am Tag danach gilt er noch: locker oder Ruhe");
   assert.match(PFLICHTTERMIN_REGEL, /schlag nie vor, einen zu verschieben oder auszulassen/);
   assert.match(PFLICHTTERMIN_REGEL, /VOR der Belastung der medizinischen Betreuung bzw\. dem verantwortlichen Trainer vor Ort/);
   // Prioritaet C: kein Taper.

@@ -154,6 +154,7 @@ test("Dreimal in Folge dieselbe Form am selben Wochentag: ein Hinweis beim dritt
   assert.deepEqual(monotonieBefunde(drei, "2026-11-25"), [], "das dritte Mal liegt vor `ab`");
   assert.deepEqual(monotonieBefunde([drei[0], drei[1], z("2026-11-24", "Negative Split 50 Min")], HEUTE), []);
   assert.deepEqual(monotonieBefunde([drei[0], drei[2], z("2026-11-18", "Fahrtspiel 50 Min")], HEUTE), [], "anderer Wochentag");
+  assert.equal(monotonieBefunde([...drei, z("2026-11-18", "Fahrtspiel 50 Min")], HEUTE).length, 1, "ein anderer Wochentag dazwischen unterbricht die Folge am Dienstag nicht");
   const vo2 = ["2026-11-05", "2026-11-12", "2026-11-19"].map((d) => z(d, "VO2max 5×4 min", "hit"));
   assert.deepEqual(monotonieBefunde(vo2, "2026-11-01").map((x) => x.datum), ["2026-11-19"]);
   // Ausgefallenes zaehlt nicht, und eine Ersatzzeile der Beschwerden-Sperre traegt keine Form.
@@ -162,6 +163,7 @@ test("Dreimal in Folge dieselbe Form am selben Wochentag: ein Hinweis beim dritt
   // Der Satz liest sich mit jeder Familie.
   const sprints = ["2026-11-10", "2026-11-17", "2026-11-24"].map((d) => z(d, "Lockerer Lauf mit 6 Steigerungen"));
   assert.match(monotonieBefunde(sprints, HEUTE)[0].text, /^Di 24\.11\.: die Einheit mit Antritt und Sprint hat zum dritten Mal in Folge/);
+  assert.equal(monotonieBefunde(sprints, HEUTE).length, 1, "die Steigerungen zaehlen nur bei Antritt und Sprint, nicht noch einmal als lockere Form");
 });
 
 const profil = (o = {}) => ({ sport: "laufsport", level: "amateur", memberSince: new Date("2026-01-05T00:00:00Z"), birthYear: 1995, weeklyGoalHours: 8, trainingSkeleton: null, beschwerden: null, performanceSettings: null, ...o });
