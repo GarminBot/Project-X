@@ -232,7 +232,10 @@ test("Der Katalog nennt den Grund des Deckels", () => {
 
 test("Verdrahtung: Planlauf, Kontext, Framework, Mehrsport und die Quelle der Gesundheit", () => {
   const route = lies("../app/api/cron/plan-review/route.ts");
-  assert.match(route, /pflegeFahrtagFrage\(userId, planProfil\)[\s\S]{0,600}pflegeErholung\(userId, planProfil\)[\s\S]{0,400}planRefreshNeed\(/);
+  // Nach der Fahrtag-Rueckfrage und vor der Entscheidung ueber den Neuaufbau, in dieser Reihenfolge.
+  const stellen = ["pflegeFahrtagFrage(userId, planProfil)", "pflegeErholung(userId, planProfil)", "planRefreshNeed("].map((s) => route.indexOf(s));
+  assert.ok(stellen.every((i) => i > 0), JSON.stringify(stellen));
+  assert.deepEqual([...stellen].sort((a, b) => a - b), stellen, "Reihenfolge");
   const coach = lies("../lib/coach.ts");
   assert.ok((coach.match(/erholung: profile\.erholung \?\? null/g) ?? []).length >= 2, "beide Wochen-Kontexte im Chat");
   assert.match(coach, /erholungZeile\(profile\.erholung, today, profile\.sport\)/);

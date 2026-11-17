@@ -135,9 +135,10 @@ test("der Framework-Kontext nutzt die Rechnung statt einer festen Zeile", async 
 
   await t.test("stattdessen die gerechnete", () => {
     // Seit dem 17.11.2026 mit der Blockphase von Rad/MTB (lib/grundmodell.ts): dort die Verteilung des Blockmodells.
+    // Und mit der gelernten Erholung (lib/erholungsfaehigkeit.ts): langsam deckelt wie ab 45, mit eigenem Grund im Text.
     assert.match(
       ohneKommentare,
-      /intensitaetsverteilung\(wochenstunden, level, sport, \{\s*hartTageMax: masters \? HARTE_TAGE_MAX : undefined,\s*blockmodell: makro\?\.blockmodell === true,\s*\}\)/,
+      /intensitaetsverteilung\(wochenstunden, level, sport, \{\s*hartTageMax: masters \|\| makro\?\.erholungLangsam \? HARTE_TAGE_MAX : undefined,\s*deckelGrund: !masters && makro\?\.erholungLangsam \? "Bei langsamer Erholung" : undefined,\s*blockmodell: makro\?\.blockmodell === true,\s*\}\)/,
     );
     assert.match(ohneKommentare, /\$\{intensitaetsZeile\}/);
   });
