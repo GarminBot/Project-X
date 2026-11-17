@@ -31,7 +31,7 @@
 
 import { type Level, type RacePriority, type Sport, taperFensterTage } from "./framework";
 import { shiftIsoDate } from "./time";
-import { grundmodell } from "./grundmodell";
+import { BLOCK_OPTION_SPORTARTEN, grundmodell } from "./grundmodell";
 
 /**
  * Alle FUENF Phasen der Tabelle 10.1 (Uebergang, Vorbereitung allgemein,
@@ -165,7 +165,11 @@ function inhaltFuer(phase: SaisonPhase, level: Level, sport: Sport | null | unde
       return einsteiger
         ? "Sportartspezifische Intensitaet steigt vorsichtig. Weiter lineare Progression, kein Blockzyklus (R-03)."
         : kontinuierlich
-          ? "Sportartspezifische Intensitaet steigt: VO2max und Wettkampftempo bekommen mehr Gewicht, Double-Threshold nur mit sicherer Steuerung."
+          ? "Sportartspezifische Intensitaet steigt: VO2max und Wettkampftempo bekommen mehr Gewicht, Double-Threshold nur mit sicherer Steuerung." +
+            // Das Delta vom 14.11.2026: fuer Rad und MTB ist hier die Blockwoche eine Option (lib/grundmodell.ts).
+            (sport && BLOCK_OPTION_SPORTARTEN.has(sport)
+              ? " Fuer das Rad ist hier eine Blockphase moeglich (4-12 Wochen im Blockmodell, Abschnitt 1) — vorschlagen darfst du sie, gelten tut sie erst mit seinem Ja (update_athlete_settings, Wochenregel block)."
+              : "")
           : "Sportartspezifische Intensitaet steigt, Double-Threshold-Format etabliert sich. Volle 3:1-Anwendung (Abschnitt 1).";
     case "wettkampfperiode":
       return (

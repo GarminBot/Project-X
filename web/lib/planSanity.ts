@@ -37,7 +37,7 @@ import type { TrainingSkeleton } from "@/db/schema";
 import type { Band, TrainingsRealitaet } from "./trainingsRealitaet";
 import { pruefeTonalitaet, SCHWELLE_HINWEIS, SCHWELLE_WARNUNG, type TonTag } from "./tonalitaet";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
-import { mitAusdauerkern } from "./grundmodell";
+import { katalogAm, type BlockOption } from "./grundmodell";
 import { istMxEinheit } from "./mx";
 import { planDosis } from "./reiz";
 import { rennserieBefunde, type RennserieMarker } from "./rennserie";
@@ -407,6 +407,11 @@ export type PruefKontext = {
   } | null;
   /** Fuer Check 7 (R-66/R-68): die Sportart entscheidet, ob ein Kraft-Slot erwartet wird. */
   sport?: Sport | null;
+  /**
+   * Die vereinbarte Blockphase von Rad/MTB (lib/grundmodell.ts wirksameBlockOption): in ihren
+   * Wochen gilt das Zyklus-Budget statt des Katalogs nach Wochenstunden. Fehlt = keine.
+   */
+  blockOption?: BlockOption | null;
   /** Fuer Check 7: die Kraftphase (lib/kraftphase.ts). "erhalt" macht aus dem Hinweis eine Warnung. */
   kraftphase?: KraftPhase | null;
   /** Fuer Check 8 (R-67): welche Plyometrie-Stufe erlaubt ist. */
@@ -1242,7 +1247,7 @@ function pruefeQualitaetsreize(plan: PruefbarerTag[], ctx: PruefKontext, bilanze
           `Woche ab ${woche}: ${anzahl === 0 ? "keine harte Einheit" : `${anzahl} harte Einheit${anzahl === 1 ? "" : "en"}`} (Schwelle oder HIT) — vorgesehen sind ${q.min === q.max ? q.min : `${q.min} bis ${q.max}`}. ` +
           // Mit Ausdauerkern kommt die Zahl aus dem Mindestkatalog nach Wochenstunden (lib/intensitaet.ts),
           // nicht aus dem Floor der Verteilung: dort gilt sie bei jedem Volumen.
-          (mitAusdauerkern(ctx.sport)
+          (katalogAm(ctx.sport, woche, ctx.blockOption)
             ? `Die Zahl ist die Untergrenze nach Wochenstunden: Schwelle jede Woche, dazu VO2max oder Wettkampftempo. `
             : `Bei wenig Wochenstunden STEIGT die Mindestanzahl, weil sich das Verhaeltnis sonst unter den 65:35-Floor verschiebt. `) +
           `Ist es Absicht (Erholung, Krankheit), passt es so — dann sag es, statt es mit einer Phase zu begruenden, die nicht im Plan steht.`,

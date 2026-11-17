@@ -60,3 +60,69 @@ test("ueber das Werkzeug: die Rueckmeldung traegt Vorher, Nachher und die Warnun
     await db.delete(users).where(eq(users.id, u.id));
   }
 });
+
+// ── Abschwaechen nur mit seiner Zustimmung (Entscheid vom 17.11.2026) ─────────
+const { pruefeAnweisungsAenderung, anweisungZugestimmt, anweisungAbgelehnt } = await import("../lib/anweisungAenderung.ts");
+
+test("was die Zustimmung braucht: abschwaechen oder ersetzen — ergaenzen und die erste Fassung nicht", () => {
+  const fynn = pruefeAnweisungsAenderung(VORHER, NACHHER);
+  assert.equal(fynn.zustimmungNoetig, true);
+  assert.deepEqual(fynn.weggefallen, ["rad bleibt erhaltung, eine einheit pro woche"]);
+  assert.equal(pruefeAnweisungsAenderung(VORHER, `${VORHER} Kein Velo bei Regen.`).zustimmungNoetig, false, "angehaengt");
+  assert.equal(pruefeAnweisungsAenderung("", NACHHER).zustimmungNoetig, false, "die erste Fassung ersetzt nichts");
+  const ersetzt = pruefeAnweisungsAenderung("Fussball Di und Do. Longrun am Sonntag.", "Longrun am Sonntag.");
+  assert.equal(ersetzt.zustimmungNoetig, true, "ein Satz faellt weg");
+  assert.deepEqual(ersetzt.weggefallen, ["fussball di und do"]);
+  assert.equal(pruefeAnweisungsAenderung(VORHER, VORHER).zustimmungNoetig, false, "unveraendert");
+});
+
+test("seine Zustimmung: selbst verlangt, Ja auf den Vorschlag, oder die Abschwaechung in seinen Worten", () => {
+  const fynn = pruefeAnweisungsAenderung(VORHER, NACHHER);
+  // 07.11.2026: Fynn schrieb nur, er konzentriere sich aufs Laufen — kein Wort zu Rad oder Anweisungen.
+  assert.equal(anweisungZugestimmt("konzentriere mich ab sofort voll auf running", "", fynn), false);
+  const vorschlag = "Soll ich deine Anweisungen so anpassen: «Rad nur noch optional»?";
+  assert.equal(anweisungZugestimmt("Ja", vorschlag, fynn), true);
+  assert.equal(anweisungZugestimmt("👍", vorschlag, fynn), true);
+  assert.equal(anweisungZugestimmt("Ja", "Wie war der Lauf?", fynn), false, "ein Ja ohne Vorschlag zu den Anweisungen");
+  assert.equal(anweisungZugestimmt("Nein, lass es so", vorschlag, fynn), false);
+  assert.equal(anweisungZugestimmt("Ja, aber lieber nicht jetzt", vorschlag, fynn), false);
+  assert.equal(anweisungZugestimmt("Bitte ändere meine Anweisungen: Rad nur noch optional", "", fynn), true, "selbst verlangt");
+  assert.equal(anweisungZugestimmt("Ja, passe meine Anweisungen so an", "", fynn), true, "getrenntes Verb");
+  assert.equal(anweisungZugestimmt("Nimm das Fussball aus meinen Anweisungen raus", "", fynn), true);
+  assert.equal(anweisungZugestimmt("Soll ich meine Anweisungen ändern?", "", fynn), false, "eine Frage nach Rat");
+  assert.equal(anweisungZugestimmt("Wie machst du das mit meinen Anweisungen?", "", fynn), false, "eine Frage, kein Auftrag");
+  assert.equal(anweisungZugestimmt("Kannst du das in meine Anweisungen schreiben?", "", fynn), true, "eine Bitte als Frage");
+  // Die Abschwaechung in seinen eigenen Worten — ohne verlorene Zahl.
+  const weich = pruefeAnweisungsAenderung("Rad als Erhaltung.", "Rad nur noch optional als Erhaltung.");
+  assert.equal(anweisungZugestimmt("Rad ist ab jetzt nur noch optional", "", weich), true);
+  assert.equal(anweisungZugestimmt("Rad ist ab jetzt optional", "", weich), false, "«nur noch» kam nicht von ihm");
+  assert.match(anweisungAbgelehnt(fynn), /^methodologyPreference ABGELEHNT — seine Anweisungen sind unveraendert\. Die neue Fassung schwaecht ab oder ersetzt, was vorher stand \(«optional», .*«rad bleibt erhaltung, eine einheit pro woche» fehlt\)/);
+});
+
+test("ueber den Werkzeug-Weg des Chats: ohne Zustimmung bleibt der alte Text, mit ihr gilt der neue", async (t) => {
+  if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
+  const { db } = await import("../db/index.ts");
+  const { users } = await import("../db/schema.ts");
+  const { eq } = await import("drizzle-orm");
+  const { getAthleteProfile, updateAthleteProfile } = await import("../lib/repo.ts");
+  const { dispatchCoachTool } = await import("../lib/coachTools.ts");
+  const [u] = await db.insert(users).values({ email: `anweisung-zustimmung-${randomUUID()}@test.local`, name: "Anweisung" }).returning();
+  const aufruf = (input) => ({ type: "tool_use", id: `t-${randomUUID()}`, name: "update_athlete_settings", input });
+  try {
+    await getAthleteProfile(u.id);
+    await updateAthleteProfile(u.id, { methodologyPreference: VORHER, goal: "Gippingen" });
+    const ohne = await dispatchCoachTool(u.id, aufruf({ reasoning: "Fokus Laufen", methodologyPreference: NACHHER, goal: "Gippingen unter 40" }), "konzentriere mich ab sofort voll auf running");
+    assert.match(ohne, /methodologyPreference ABGELEHNT/);
+    const p = await getAthleteProfile(u.id);
+    assert.equal(p.methodologyPreference, VORHER, "der alte Text bleibt");
+    assert.equal(p.goal, "Gippingen unter 40", "der Rest des Aufrufs laeuft");
+    const mit = await dispatchCoachTool(u.id, aufruf({ reasoning: "auf seinen Wunsch", methodologyPreference: NACHHER }), "Ja, passe meine Anweisungen so an");
+    assert.doesNotMatch(mit, /ABGELEHNT/);
+    assert.equal((await getAthleteProfile(u.id)).methodologyPreference, NACHHER);
+    // Ergaenzen geht ohne Frage.
+    const dazu = await dispatchCoachTool(u.id, aufruf({ reasoning: "Ergaenzung", methodologyPreference: `${NACHHER} Kein Velo bei Regen.` }), "Kein Velo bei Regen");
+    assert.doesNotMatch(dazu, /ABGELEHNT/);
+  } finally {
+    await db.delete(users).where(eq(users.id, u.id));
+  }
+});

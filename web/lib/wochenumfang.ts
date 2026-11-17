@@ -85,7 +85,34 @@ export const WIEDEREINSTIEG_UMFANG_WOCHEN = 6;
  */
 export const ENTLASTUNG_WORT = /^\s*(?:(?:woche|kw)\s*\d+\s*[:–—-]?\s*)?(?:entlastung|deload|regeneration|erholung|ruhewoche|recovery)/i;
 
-export type UmfangEinheit = { date: string; type: string; title?: string | null; durationMin: number };
+export type UmfangEinheit = {
+  date: string;
+  type: string;
+  title?: string | null;
+  durationMin: number;
+  /** Gesamtzeit samt Stopps, wo die Quelle sie liefert (Strava elapsed_time, activities.gesamt_min). */
+  gesamtMin?: number | null;
+};
+
+/**
+ * Wie viel der Stopps zaehlt: hoechstens ein Viertel der Bewegungszeit (kalibrierbar). Strava
+ * liefert als Dauer die Bewegungszeit, die Planzeile meint die ganze Dauer — eine Stadtfahrt
+ * von 90 Minuten zeichnet Strava mit rund 78 auf. Ohne Ausgleich sank die Grenze (Schnitt +10 %)
+ * Woche fuer Woche, obwohl der Athlet genau den Plan fuhr (Pruefer-Befund zu Etappe 2). Der
+ * Deckel haelt eine Kaffeepause von einer Stunde draussen.
+ */
+export const STOPP_ANTEIL_MAX = 0.25;
+
+/**
+ * Die Minuten einer Aufzeichnung fuer den Wochenumfang: die Gesamtzeit, wenn die Quelle sie
+ * kennt, aber hoechstens die Bewegungszeit plus STOPP_ANTEIL_MAX. Ohne Gesamtzeit (Garmin,
+ * Apple, aeltere Strava-Zeilen) die Dauer wie bisher.
+ */
+export function umfangsMinuten(e: { durationMin: number; gesamtMin?: number | null }): number {
+  const bewegt = Math.max(0, e.durationMin || 0);
+  if (typeof e.gesamtMin !== "number" || !(e.gesamtMin > bewegt)) return bewegt;
+  return Math.min(e.gesamtMin, Math.round(bewegt * (1 + STOPP_ANTEIL_MAX)));
+}
 export type UmfangPlanZeile = {
   date: string;
   title: string;
@@ -109,7 +136,7 @@ export type WochenSchnitt = {
   mitDaten: number;
 };
 
-const minutenVonEinheit = (e: UmfangEinheit) => (istLastfrei(e.type, e.title ?? "") ? 0 : Math.max(0, e.durationMin || 0));
+const minutenVonEinheit = (e: UmfangEinheit) => (istLastfrei(e.type, e.title ?? "") ? 0 : umfangsMinuten(e));
 const minutenVonZeile = (z: UmfangPlanZeile) =>
   z.sessionTyp === "ruhe" || z.outcome === "ausgefallen" || istLastfreiTitel(z.title) ? 0 : Math.max(0, z.durationMin ?? 0);
 const istFest = (z: UmfangPlanZeile) => z.fest === true || z.pinned === true || z.sessionTyp === "fix";
@@ -225,6 +252,13 @@ export type UmfangKontext = {
    * Umfangs vor der Pause, +10 % je Woche, sechs Wochen lang.
    */
   wiedereinstieg?: { abMontag: string; vorher: number } | null;
+  /**
+   * Der Montag der Woche, die der gespeicherte Plan selbst Entlastung, Regeneration oder
+   * Erholung nennt (das Label des letzten Neuaufbaus, athlete_profiles.plan_phase_woche).
+   * /plan, das Edit-Werkzeug und das Netz pruefen sie wie der Neuaufbau, der sein eigenes
+   * Label ausdruecklich mitgibt (umfangsVerstoesse, dritter Parameter).
+   */
+  benanntEntlastung?: string | null;
 };
 
 export type WochenGrenze = {
@@ -335,6 +369,9 @@ function festText(t: WochenTeile): string {
  */
 export function umfangsVerstoesse(zeilen: readonly UmfangPlanZeile[], k: UmfangKontext, benanntEntlastung?: string | null): UmfangsVerstoss[] {
   if (zeilen.length === 0) return [];
+  // Gibt der Aufrufer ein Label mit (der Neuaufbau seinen eigenen Vorschlag), gilt nur dieses;
+  // sonst das gespeicherte des letzten Neuaufbaus (/plan, Edit-Werkzeug, Netz).
+  const benannt = benanntEntlastung !== undefined ? benanntEntlastung : (k.benanntEntlastung ?? null);
   const montage = [...new Set(zeilen.filter((z) => z.date >= k.heute).map((z) => wochenMontag(z.date)))].sort();
   const out: UmfangsVerstoss[] = [];
   for (const montag of montage) {
@@ -343,7 +380,7 @@ export function umfangsVerstoesse(zeilen: readonly UmfangPlanZeile[], k: UmfangK
     if (teile == null) continue;
     const woche = teile.vorbei + teile.geplant;
     const ab = `Woche ab ${kurzDatum(montag)}`;
-    const entlastung = k.entlastungAm?.(montag) === true || benanntEntlastung === montag;
+    const entlastung = k.entlastungAm?.(montag) === true || benannt === montag;
     if (entlastung) {
       const s = montag >= bezugsMontag(k.heute) ? k.schnitt : (k.schnittVor?.(montag) ?? k.schnitt);
       const b = s.minuten;

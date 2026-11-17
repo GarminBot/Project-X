@@ -184,9 +184,10 @@ test("Werkzeug: das Schema kennt wochenregeln und wochenregelnAufheben", () => {
   const p = SETTINGS_TOOL.input_schema.properties;
   // "vo2max" ist der Entwicklungsblock fuer Masters (R-83, tests/mastersEntwicklung.test.mjs).
   // "sport" ist eine weitere Sportart je Woche ("Rad 1x pro Woche", tests/sportWochenregel.test.mjs).
-  assert.deepEqual(p.wochenregeln.items.properties.typ.enum, ["kraft", "qualitaet", "vo2max", "sport"]);
+  // "block" ist die Blockphase fuer Rad und MTB (seit 17.11.2026, tests/blockphase.test.mjs).
+  assert.deepEqual(p.wochenregeln.items.properties.typ.enum, ["kraft", "qualitaet", "vo2max", "sport", "block"]);
   assert.deepEqual(p.wochenregeln.items.required, ["typ"]);
-  assert.deepEqual(p.wochenregelnAufheben.items.enum, ["kraft", "qualitaet", "vo2max", "sport"]);
+  assert.deepEqual(p.wochenregelnAufheben.items.enum, ["kraft", "qualitaet", "vo2max", "sport", "block"]);
   assert.match(p.wochenregeln.description, /NUR DIESES FELD HAELT EINE WOCHENZAHL/);
   // Der Coach weiss es aus dem System-Prompt: eine Zahl pro Woche gehoert in die Wochenregeln.
   const prompt = readFileSync(new URL("../lib/coach.ts", import.meta.url), "utf8");

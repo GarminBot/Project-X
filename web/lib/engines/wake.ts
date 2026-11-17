@@ -40,7 +40,7 @@
 // der Hintergrund-Lauf kommt ohnehin regelmässig vorbei.
 
 import type { WakeState } from "@/db/schema";
-import { zonenTeile } from "@/lib/time";
+import { shiftIsoDate, zonenTeile } from "@/lib/time";
 import { schlafGuete, teilscanVerdacht } from "./schlafGuete";
 
 export type WakeCheck = {
@@ -66,6 +66,18 @@ export type WakeCheck = {
    */
   fensterZu?: boolean;
 };
+
+/** Wie lange nach der Wunschzeit auf eine fertige Nacht gewartet wird (Einstellung wakeGeduldStunden). */
+export const GEDULD_STANDARD_STUNDEN = 1;
+/** Mehr wird es nie, auch nicht ueber die Einstellung: puenktlich vor vollstaendig (17.11.2026). */
+export const GEDULD_HOECHSTENS_STUNDEN = 1;
+/**
+ * Kam die Nacht an so vielen der letzten SPAET_FENSTER_TAGE Tage spaeter als die Geduld (oder gar
+ * nicht), wird nicht mehr gewartet: dann kommt sie verlaesslich spaet (die Uhr synchronisiert erst,
+ * wenn er die App oeffnet), und Warten verschiebt nur den Gruss.
+ */
+export const SPAET_MIN_TAGE = 5;
+export const SPAET_FENSTER_TAGE = 7;
 
 export function pruefeAufwachen(params: {
   /** Aktueller Schlafwert für heute, oder null wenn noch keiner da ist. */
@@ -130,9 +142,9 @@ export function pruefeAufwachen(params: {
    */
   morgenEndeStunde?: number;
   /**
-   * Wie kurz vor Fensterende die Notbremse greifen darf (Nachricht ohne
-   * vollständige Schlafdaten). Grösser = eher, kleiner = mehr Zeit für das
-   * Gerät, die Nacht noch final zu schreiben.
+   * Seit dem 17.11.2026 ohne Wirkung (puenktlich vor vollstaendig: es zaehlt nur
+   * noch die Geduld von hoechstens einer Stunde). Bleibt im Typ, damit die
+   * gespeicherten Einstellungen und /admin/technik nicht brechen.
    */
   letzteChanceMinuten?: number;
   /** Zeitzone des Athleten — für die Umrechnung des Nachtendes. */
@@ -156,7 +168,11 @@ export function pruefeAufwachen(params: {
   syncAlterMinuten?: number | null;
 }): WakeCheck {
   const { sleepHours, sleepStatus, vorher, todayIso, aktuelleStunde, wunschStunde, schlafSignalMoeglich } = params;
-  const GEDULD_STUNDEN = params.geduldStunden ?? 3;
+  // Puenktlich vor vollstaendig (Entscheid 17.11.2026, ueber die Koordination): hoechstens eine
+  // Stunde nach der Wunschzeit auf die Nacht warten. Bis dahin waren es 3 h plus «letzte Chance»
+  // vor Fensterende: ein Konto bekam den Gruss an 7 von 7 Tagen erst um 11 Uhr statt um 08:30,
+  // weil seine Uhr die Nacht erst gegen 11 Uhr zu Garmin schickte.
+  const GEDULD_MIN = Math.min(Math.max(params.geduldStunden ?? GEDULD_STANDARD_STUNDEN, 0), GEDULD_HOECHSTENS_STUNDEN) * 60;
   const STABIL_AB_MINUTEN = params.stabilMinuten ?? 12;
   const FRUEHESTENS_STUNDE = params.fruehestensStunde ?? 6;
   const WACH_MINUTEN = params.wachMinuten ?? 20;
@@ -164,7 +180,6 @@ export function pruefeAufwachen(params: {
   const MIN_SCHLAF_FRUEHSTART = params.minSchlafFruehstart ?? 5;
   const FENSTER_STUNDEN = params.fensterStunden ?? 4;
   const MORGEN_ENDE_STUNDE = params.morgenEndeStunde ?? 12;
-  const LETZTE_CHANCE_MIN = params.letzteChanceMinuten ?? 60;
   const jetzt = params.jetzt ?? new Date();
   const jetztMin = aktuelleStunde * 60 + (params.aktuelleMinute ?? 0);
 
@@ -178,21 +193,6 @@ export function pruefeAufwachen(params: {
   // Grundlage der Korrektur, die dieser Umbau erst moeglich macht.
   //
   // An einem NEUEN Tag ist der Neuanfang richtig: die Felder gehoeren zum Tag.
-  const uebernehmen = (felder: Partial<WakeState>): WakeState => ({
-    ...(gleicherTag && vorher ? vorher : {}),
-    date: todayIso,
-    seenAt: jetzt.toISOString(),
-    ...felder,
-  }) as WakeState;
-  const neuerZustand: WakeState | null =
-    sleepHours == null
-      ? gleicherTag
-        ? null
-        : uebernehmen({ sleepHours: null })
-      : wertGeaendert
-        ? uebernehmen({ sleepHours, sleepStatus })
-        : null;
-
   // ── Signale VOR der Entscheidung berechnen ───────────────────────────────
   // Wach-Dauer: nur belastbar, wenn das Nachtende zu HEUTE gehört — ein
   // sleepEndAt von gestern (heutige Zeile noch ohne Schlaf) wäre sonst eine
@@ -274,6 +274,45 @@ export function pruefeAufwachen(params: {
 
   // ── Regel 1: nie vor der Wunschzeit / Untergrenze ────────────────────────
   const untergrenzeMin = wunschStunde != null ? wunschStunde * 60 + (params.wunschMinute ?? 0) : FRUEHESTENS_STUNDE * 60;
+
+  // ── Spaete Naechte (Entscheid 17.11.2026) ───────────────────────────────
+  // Heute gilt als spaet, wenn die Geduld abgelaufen ist und die Nacht noch nicht fertig da ist.
+  // Gemessen wird immer gegen die Geduld, auch wenn heute nicht gewartet wird: sonst bliebe ein
+  // Athlet, dessen Uhr wieder frueher synchronisiert, fuer immer ohne Wartezeit.
+  const frueherSpaet = (vorher?.spaeteNaechte ?? []).filter(
+    (d) => d < todayIso && d >= shiftIsoDate(todayIso, -SPAET_FENSTER_TAGE),
+  );
+  const heuteSpaet =
+    (vorher?.spaeteNaechte ?? []).includes(todayIso) ||
+    (schlafSignalMoeglich && jetztMin >= untergrenzeMin + GEDULD_MIN && !nachtFertig);
+  const spaeteNaechte = heuteSpaet ? [...frueherSpaet, todayIso] : frueherSpaet;
+  const chronischSpaet = frueherSpaet.length >= SPAET_MIN_TAGE;
+  const listeGeaendert = spaeteNaechte.join() !== (vorher?.spaeteNaechte ?? []).join();
+
+  const uebernehmen = (felder: Partial<WakeState>): WakeState => ({
+    ...(gleicherTag && vorher ? vorher : {}),
+    date: todayIso,
+    seenAt: jetzt.toISOString(),
+    // Die spaeten Naechte gehoeren nicht zum Tag: sie gehen ueber den Tageswechsel mit.
+    spaeteNaechte,
+    ...felder,
+  }) as WakeState;
+  // Aendert sich nur die Liste der spaeten Naechte, bleibt seenAt stehen: daran misst sich,
+  // wie lange der Schlafwert schon unveraendert ist (stabilSeit).
+  const nurListe = (): WakeState => uebernehmen({ seenAt: vorher?.seenAt ?? jetzt.toISOString() });
+  const neuerZustand: WakeState | null =
+    sleepHours == null
+      ? gleicherTag
+        ? listeGeaendert
+          ? nurListe()
+          : null
+        : uebernehmen({ sleepHours: null })
+      : wertGeaendert
+        ? uebernehmen({ sleepHours, sleepStatus })
+        : listeGeaendert
+          ? nurListe()
+          : null;
+
   if (jetztMin < untergrenzeMin) {
     if (wunschStunde != null) {
       const hh = String(wunschStunde).padStart(2, "0");
@@ -377,8 +416,12 @@ export function pruefeAufwachen(params: {
   // ist. Beide Bedingungen zusammen heissen "wir haben lange genug gewartet
   // UND gleich ist die Chance vorbei". Die Nachricht ist damit garantiert —
   // nur eben so spaet wie noetig statt so frueh wie moeglich.
-  const geduldAbgelaufen =
-    jetztMin >= untergrenzeMin + GEDULD_STUNDEN * 60 && jetztMin >= fensterEnde - LETZTE_CHANCE_MIN;
+  //
+  // Seit dem 17.11.2026 (Entscheid ueber die Koordination: puenktlich vor vollstaendig) nur noch
+  // die Geduld von hoechstens einer Stunde, ohne «letzte Chance vor Fensterende», und bei chronisch
+  // spaeter Nacht gar keine. Die Regel «fehlt die Nacht, keine Werte von gestern als heutige»
+  // bleibt (lib/briefing.ts fehlendeNachtwerteZeile).
+  const geduldAbgelaufen = jetztMin >= untergrenzeMin + (chronischSpaet ? 0 : GEDULD_MIN);
 
   // ── Regel 2: Schlafwert muss da und fertig sein ──────────────────────────
   if (sleepHours == null) {

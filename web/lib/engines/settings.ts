@@ -29,7 +29,8 @@ export const STANDARD_ENGINE_SETTINGS: Required<EngineSettings> = {
   hrvAlarmSd: 2.5,
   schlafHinweisH: 5,
   schlafAlarmH: 4,
-  wakeGeduldStunden: 3,
+  // Hoechstens 1 (Entscheid 17.11.2026: puenktlich vor vollstaendig, lib/engines/wake.ts).
+  wakeGeduldStunden: 1,
   wakeStabilMinuten: 12,
   memoryBasisAnzahl: 10,
   memoryTrefferAnzahl: 6,
@@ -115,7 +116,7 @@ export const EINSTELLUNGS_TEXTE: Record<keyof EngineSettings, { label: string; h
   schlafAlarmH: { label: "Schlaf — Alarm unter", hilfe: "Stunden. Löst eine Nachricht aus.", einheit: "h" },
   wakeGeduldStunden: {
     label: "Warten auf Schlafdaten",
-    hilfe: "Wie lange nach der Wunschzeit auf einen fertigen Schlafwert gewartet wird, bevor ohne ihn gesendet wird.",
+    hilfe: "Wie lange nach der Wunschzeit auf einen fertigen Schlafwert gewartet wird, bevor ohne ihn gesendet wird. Höchstens 1 Stunde: pünktlich vor vollständig (17.11.2026). Kam die Nacht an 5 der letzten 7 Tage später, wird gar nicht gewartet.",
     einheit: "h",
   },
   wakeStabilMinuten: {
@@ -179,7 +180,7 @@ export const EINSTELLUNGS_TEXTE: Record<keyof EngineSettings, { label: string; h
   },
   wakeLetzteChanceMinuten: {
     label: "Notbremse greift vor Fensterende",
-    hilfe: "Liegen bis dahin keine vollständigen Schlafdaten vor, geht die Morgennachricht OHNE Schlafzahlen raus — lieber unvollständig als gar nicht. Vorher feuerte sie stur 3 Stunden nach der Untergrenze und nahm dem Gerät damit die Chance, die Nacht noch final zu schreiben.",
+    hilfe: "Seit dem 17.11.2026 ohne Wirkung: die Morgennachricht wartet höchstens die Geduld (oben) auf die Nacht und geht dann ohne Schlafzahlen raus.",
     einheit: "Min",
   },
   // ACHTUNG BEIM EINSCHALTEN: der System-Prompt (lib/coach.ts, Abschnitt
@@ -226,7 +227,7 @@ export const GRENZEN: Record<keyof EngineSettings, [number, number]> = {
   hrvAlarmSd: [0.5, 6],
   schlafHinweisH: [1, 10],
   schlafAlarmH: [0.5, 9],
-  wakeGeduldStunden: [0, 12],
+  wakeGeduldStunden: [0, 1],
   wakeStabilMinuten: [0, 240],
   memoryBasisAnzahl: [1, 100],
   memoryTrefferAnzahl: [0, 100],

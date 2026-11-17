@@ -312,14 +312,15 @@ test("Verdrahtung: Kontext, /plan, der Neuaufbau und der Planer kennen R-83", ()
   // Phasen-Rueckfall und Makro-Ausblick (Anzeige und Prompt) mit der reduzierten Blockwoche.
   const plan = lies("../lib/plan.ts");
   // Das Level ist das des Zyklus: in der Fundamentphase das der Einsteiger (R-86, zyklusLevelFuer).
+  // Seit dem 17.11.2026 mit der Blockphase von Rad/MTB: Woche im Zyklus der Phase und das Blockmodell.
   assert.match(
     plan,
-    /const level = zyklusLevelFuer\(profile, today\);\n\s*return mesocyclePhase\(derivedMesocycleWeek\(profile\.memberSince, today\), level, mastersRahmenAusProfil\(\{ \.\.\.profile, level \}\), profile\.sport\)/,
-    "resolveCurrentPhase ohne Masters, ohne Fundamentphase oder ohne Sportart (Grundmodell)",
+    /const level = zyklusLevelFuer\(profile, today\);\n\s*const option = blockOptionFuer\(profile, today, level\);\n\s*return mesocyclePhase\(\n\s*blockZyklusWoche\(profile\.memberSince, today, profile\.sport, option\),\n\s*level,\n\s*mastersRahmenAusProfil\(\{ \.\.\.profile, level \}\),\n\s*profile\.sport,\n\s*blockmodellAm\(profile\.sport, today, option\),\n\s*\)/,
+    "resolveCurrentPhase ohne Masters, ohne Fundamentphase, ohne Sportart (Grundmodell) oder ohne Blockphase",
   );
   assert.match(
     plan,
-    /const level = zyklusLevelFuer\(profile, today\);\n[\s\S]{0,400}mesocyclePhase\(weekNumber, level, mastersRahmenAusProfil\(\{ \.\.\.profile, level \}\), profile\.sport\)/,
-    "Makro-Ausblick ohne Masters, ohne Fundamentphase oder ohne Sportart (Grundmodell)",
+    /const level = zyklusLevelFuer\(profile, today\);\n[\s\S]{0,900}mesocyclePhase\(weekNumber, level, mastersRahmenAusProfil\(\{ \.\.\.profile, level \}\), profile\.sport, blockmodellAm\(profile\.sport, datum, option\)\)/,
+    "Makro-Ausblick ohne Masters, ohne Fundamentphase, ohne Sportart (Grundmodell) oder ohne Blockphase",
   );
 });

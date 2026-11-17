@@ -217,13 +217,17 @@ test("Pause fuers Laufen: jede Laufeinheit wird zur lockeren Radfahrt, der Rest 
     assert.equal(nach[k].sessionTyp, "z1z2", k);
     assert.equal(nach[k].arbeitMin, null, k);
   }
-  assert.equal(r.geaendert.length, 5);
+  // Dazu die Krafteinheit mit Ausfallschritten: an der Wade nur Oberkoerper und Rumpf (seit 17.11.2026).
+  assert.equal(r.geaendert.length, 6);
   // Gleiche Dauer wie die ersetzte Einheit (Ersatz bei gleicher Dauer).
   assert.equal(nach["2026-11-21 ganztags"].durationMin, 108);
   assert.equal(nach["2026-11-17 am"].durationMin, 63);
-  // Unveraendert: Ruhetag, Kraft, die Radfahrt, Stretching, der vergangene Tag.
+  // Die Kraft bleibt Kraft, gleiche Dauer, aber ohne Beine.
+  assert.equal(nach["2026-11-17 pm"].title, "Kraft Oberkörper und Rumpf — linke Wade");
+  assert.equal(nach["2026-11-17 pm"].sessionTyp, "kraft");
+  assert.equal(nach["2026-11-17 pm"].durationMin, 40);
+  // Unveraendert: Ruhetag, die Radfahrt, Stretching, der vergangene Tag.
   assert.equal(nach["2026-11-16 ganztags"].title, "Ruhetag");
-  assert.equal(nach["2026-11-17 pm"].title, "Kraft — präventiv (abends)");
   assert.equal(nach["2026-11-20 ganztags"].title, "Lockeres Rad Z2 — Tag vor dem Long Run", "eine Radfahrt, die den Long Run nur im Titel nennt");
   assert.equal(nach["2026-11-23 ganztags"].title, "Stretching", "Dehnen ist keine Laufeinheit, auch wenn die Beschreibung den Lauf nennt");
   assert.equal(nach["2026-11-14 ganztags"].title, "Lockerer Lauf", "ein erledigter Tag bleibt die Aufzeichnung des Solls");
@@ -319,7 +323,8 @@ test("Schonendes nur ohne Sportart im Titel; Ausweichsportarten und Woerter auf 
   for (const t of ["Crosstrainer Z2 60 Min", "Aquajogging 45 Min", "Rudern Z2", "Ellipsentrainer locker"]) assert.equal(ersetzt(t), false, t);
   // Rennvelo ist Rad, Verlauf und Ablauf sind kein Lauf.
   for (const t of ["Rennvelo Grundlage", "Lockeres Rad Z2 — Verlauf nach Gefühl", "Rad Z2 — Ablauf locker"]) assert.equal(ersetzt(t), false, t);
-  assert.equal(ersetzt("Kreislauf-Training", "kraft"), false);
+  // Kreislauf ist kein Lauf; als Krafteinheit ohne Beine bleibt sie auch an der Wade stehen.
+  assert.equal(ersetzt("Kreislauf-Training: Liegestütze, Rudern, Plank", "kraft"), false);
   // Ein Warnzeichen in der Pause sperrt auch die Ausweichsportart.
   const w = ok(melde(null, { action: "report", art: "warnzeichen", ort: "Brustschmerz", stufe: "pause" }));
   assert.equal(wendeSperreAn([tag("Crosstrainer Z2 60 Min")], sperreAus(w.liste, HEUTE), OPTS).zeilen[0].title, "Pause — Brustschmerz");
@@ -352,16 +357,21 @@ test("nach dem Abschluss wartet nur noch der Test", () => {
   assert.equal(wendeSperreAn(amTag, sperre, { ...OPTS, heute: "2026-11-18" }).geaendert.length, 0);
 });
 
-test("ein Warnzeichen nimmt die harten Einheiten in JEDER Sportart heraus, Kraft und Grundlage bleiben", () => {
+test("ein Warnzeichen nimmt die harten Einheiten in JEDER Sportart heraus, Grundlage bleibt, Kraft nur ohne Beine", () => {
   const a = ok(melde(null, { action: "report", art: "warnzeichen", ort: "Atemnot bei Belastung" }));
   const rad = [zeile("2026-11-17", "ganztags", "schwelle", 80, "Schwelle auf dem Rad — 2×15", "2×15 Min bei 95 % FTP."), zeile("2026-11-18", "ganztags", "z1z2", 60, "Lockere Ausfahrt"), zeile("2026-11-19", "ganztags", "kraft", 45, "Maximalkraft")];
   const r = wendeSperreAn(rad, sperreAus(a.liste, HEUTE), { heute: HEUTE, hauptsport: "radsport", ersatz: "rad" });
-  assert.deepEqual(r.geaendert.map((g) => g.zeile.date), ["2026-11-17"]);
+  assert.deepEqual(r.geaendert.map((g) => g.zeile.date), ["2026-11-17", "2026-11-19"]);
   assert.match(r.zeilen[0].detail, /ärztlich abgeklärt/);
+  // Seit 17.11.2026: bei einem Warnzeichen nur Oberkoerper und Rumpf, moderat.
+  assert.equal(r.zeilen[2].title, "Kraft Oberkörper und Rumpf — Atemnot bei Belastung");
+  assert.equal(r.zeilen[2].sessionTyp, "kraft");
+  assert.match(r.zeilen[2].detail, /ohne Pressen/);
   // Stufe pause: gar kein Training.
   const p = ok(melde(null, { action: "report", art: "warnzeichen", ort: "Brustschmerz", stufe: "pause" }));
   const rp = wendeSperreAn(rad, sperreAus(p.liste, HEUTE), { heute: HEUTE, hauptsport: "radsport", ersatz: "rad" });
-  assert.deepEqual(rp.zeilen.filter((z) => z.sessionTyp === "ruhe").map((z) => z.date), ["2026-11-17", "2026-11-18"]);
+  // Kein Training heisst auch keine Kraft (seit 17.11.2026).
+  assert.deepEqual(rp.zeilen.filter((z) => z.sessionTyp === "ruhe").map((z) => z.date), ["2026-11-17", "2026-11-18", "2026-11-19"]);
 });
 
 // ── Schmerzt an den Beinen schon der Alltag: auch die Ersatzsportart nur locker ──
@@ -412,14 +422,17 @@ test("schmerzt an den Beinen schon das Gehen, wird auch die harte Einheit auf de
   assert.match(nach["2026-11-19 ganztags"].detail, /auch im Ersatztraining keine harte Einheit/);
   // Der Lauf bleibt in der Pause: er wird zur Radfahrt, nicht zum lockeren Lauf.
   assert.equal(nach["2026-11-20 ganztags"].title, "Locker aufs Rad statt Laufen — linke Wade");
-  // Unveraendert: Kraft (auch mit Sprints im Titel: die beurteilt der Coach mit dem
-  // Athleten) und die lockere Radfahrt.
-  assert.equal(nach["2026-11-17 pm"].title, "Kraft — präventiv");
-  assert.equal(nach["2026-11-18 pm"].title, "Kraft — Maximalkraft und Sprints");
+  // Kraft mit Beinen (Ausfallschritte, Squat, Sprints) wird Kraft fuer Oberkoerper und Rumpf,
+  // gleiche Dauer (seit 17.11.2026). Die lockere Radfahrt bleibt.
+  assert.equal(nach["2026-11-17 pm"].title, "Kraft Oberkörper und Rumpf — linke Wade");
+  assert.equal(nach["2026-11-18 pm"].title, "Kraft Oberkörper und Rumpf — linke Wade");
+  assert.equal(nach["2026-11-18 pm"].durationMin, 42);
+  assert.equal(nach["2026-11-18 pm"].sessionTyp, "kraft");
+  assert.doesNotMatch(nach["2026-11-18 pm"].detail, /Squat|RDL|Sprint/);
   assert.equal(nach["2026-11-18 am"].title, "Lockeres Rad Z2 — gleichmässig");
   assert.equal(nach["2026-11-22 ganztags"].title, "Locker statt «Schwelle auf dem Rad statt Lauf — 3×10 Min»");
   assert.match(nach["2026-11-22 ganztags"].detail, /auch auf dem Rad keine harte Einheit/);
-  assert.equal(r.geaendert.length, 4);
+  assert.equal(r.geaendert.length, 6);
   // Einen festen Termin fasst der Code nicht an, er nennt ihn — als «nur locker», nicht als Pause.
   assert.deepEqual(r.fest, [{ date: "2026-11-21", title: "Vereinstraining Rad — Intervalle (fix)", grund: "nur locker wegen «linke Wade»" }]);
   // Ein zweiter Lauf aendert nichts mehr.
@@ -429,7 +442,10 @@ test("schmerzt an den Beinen schon das Gehen, wird auch die harte Einheit auf de
   assert.match(v, /solange «linke Wade» schon im Alltag schmerzt, ist auch auf dem Rad keine harte Einheit erlaubt/);
   assert.match(v, new RegExp(a.eintrag.id));
   assert.equal(sperrVerstoss(ERICH_WOCHE()[2], sperre, OPTS), null, "lockeres Rad ist erlaubt");
-  assert.equal(sperrVerstoesseImVorschlag(ERICH_WOCHE(), a.liste, OPTS).length, 4);
+  assert.equal(sperrVerstoesseImVorschlag(ERICH_WOCHE(), a.liste, OPTS).length, 6);
+  // Eine Krafteinheit nur fuer Oberkoerper und Rumpf bleibt.
+  const oben = [zeile("2026-11-19", "pm", "kraft", 35, "Kraft — Oberkörper", "Liegestütze, Klimmzüge, Unterarmstütz.")];
+  assert.equal(wendeSperreAn(oben, sperre, OPTS).geaendert.length, 0);
 });
 
 test("ohne neue Angabe zum Alltag gilt die letzte; schmerzfreies Gehen hebt die Sperre auf und stoesst den Neuaufbau an", () => {
@@ -447,11 +463,13 @@ test("ohne neue Angabe zum Alltag gilt die letzte; schmerzfreies Gehen hebt die 
   const sperre = sperreAus(c.liste, "2026-11-17");
   assert.equal(sperre.beine, null);
   const r = wendeSperreAn(ERICH_WOCHE().slice(1), sperre, { ...OPTS, heute: "2026-11-17" });
+  // Der Lauf weicht, die Schwelle auf dem Crosstrainer bleibt. Die Kraft bleibt ohne Beine,
+  // bis «nur locker» gilt: der Belastungstest fehlt noch (seit 17.11.2026).
   assert.deepEqual(
     r.geaendert.map((g) => g.zeile.date),
-    ["2026-11-20"],
-    "nur der Lauf weicht, die Schwelle auf dem Crosstrainer bleibt",
+    ["2026-11-17", "2026-11-18", "2026-11-20"],
   );
+  assert.ok(r.geaendert.filter((g) => g.zeile.sessionTyp === "kraft").every((g) => g.ersatz.title === "Kraft Oberkörper und Rumpf — linke Wade"));
   assert.doesNotMatch(beschwerdenAuftrag(c.liste, "2026-11-17"), /Alltag ist noch NICHT schmerzfrei/);
 });
 
@@ -626,12 +644,104 @@ test("die Familie der Hauptsportart steht an einer Stelle", () => {
   assert.equal(familieDerHauptsportart("unbekannt"), null);
 });
 
+// ── Kraft bei einer Beschwerde an den Beinen (17.11.2026, Entscheid Fynn ueber die Koordination) ──
+//
+// Anlass: Erichs Plan hatte am 17. und 18.11. Ausfallschritte und Kniebeugen mit 55 kg,
+// waehrend das Gehen mit der Wade noch schmerzte. In der Pause (oder bei einem Warnzeichen)
+// nur Oberkoerper und Rumpf, in «nur locker» leichte Beinkraft, schwere erst nach dem Abschluss.
+
+const KRAFT_WOCHE = () => [
+  zeile("2026-11-17", "pm", "kraft", 40, "Kraft — präventiv", "Ausfallschritte 3×8/Bein, RDL 2×8, Liegestütze 3×10, Unterarmstütz."),
+  zeile("2026-11-18", "pm", "kraft", 42, "Kraft — Maximalkraft abends", "Squat 55 kg 4×5, RDL moderat 3×8, Liegestütze 3×10."),
+  zeile("2026-11-19", "pm", "kraft", 30, "Kraft — Oberkörper", "Liegestütze, Klimmzüge, Rudern mit Band, Unterarmstütz."),
+  zeile("2026-11-20", "pm", "kraft", 35, "Kraft — präventiv, Eigengewicht", "Kniebeuge zum Stuhl 2×12, Brücke 2×15, Plank."),
+];
+
+test("Pause an der Wade: Kraft nur fuer Oberkoerper und Rumpf, gleiche Dauer, und ein zweiter Lauf aendert nichts", () => {
+  const sperre = sperreAus(PAUSE().liste, HEUTE);
+  assert.equal(sperre.kraft?.stufe, "ohneBeine");
+  const r = wendeSperreAn(KRAFT_WOCHE(), sperre, OPTS);
+  const nach = Object.fromEntries(r.zeilen.map((z) => [z.date, z]));
+  for (const d of ["2026-11-17", "2026-11-18", "2026-11-20"]) {
+    assert.equal(nach[d].title, "Kraft Oberkörper und Rumpf — linke Wade", d);
+    assert.equal(nach[d].sessionTyp, "kraft", d);
+    assert.match(nach[d].detail, /ohne Beinübungen/, d);
+  }
+  assert.equal(nach["2026-11-18"].durationMin, 42);
+  assert.equal(nach["2026-11-19"].title, "Kraft — Oberkörper", "nur Oberkoerper bleibt stehen");
+  assert.equal(wendeSperreAn(r.zeilen, sperre, OPTS).geaendert.length, 0);
+});
+
+test("«nur locker» an der Wade: schwere Beinkraft wird leicht, leichte bleibt, und die Kraft ohne Beine von vorher auch", () => {
+  const locker = ok(melde(PAUSE().liste, { action: "update", alltagSchmerzfrei: true, belastungstestSchmerzfrei: true }, HEUTE));
+  const sperre = sperreAus(locker.liste, HEUTE);
+  assert.equal(sperre.kraft?.stufe, "leicht");
+  const zeilen = [
+    zeile("2026-11-18", "pm", "kraft", 42, "Kraft — Maximalkraft abends", "Kniebeuge 4×5 bei 85 %, Kreuzheben 3×5."),
+    zeile("2026-11-19", "pm", "kraft", 35, "Kraft — präventiv, Eigengewicht", "Kniebeuge zum Stuhl 2×12, Brücke 2×15, Plank."),
+    zeile("2026-11-20", "pm", "kraft", 30, "Kraft Oberkörper und Rumpf — linke Wade", "Liegestütze, Rudern."),
+  ];
+  const r = wendeSperreAn(zeilen, sperre, OPTS);
+  assert.deepEqual(r.geaendert.map((g) => g.zeile.date), ["2026-11-18"]);
+  assert.equal(r.zeilen[0].title, "Kraft leicht — linke Wade");
+  assert.match(r.zeilen[0].detail, /über 3 von 10/);
+  assert.equal(wendeSperreAn(r.zeilen, sperre, OPTS).geaendert.length, 0);
+  // Wird es wieder schlechter, weicht auch die leichte Kraft.
+  const wieder = sperreAus(PAUSE().liste, HEUTE);
+  assert.equal(wendeSperreAn(r.zeilen, wieder, OPTS).zeilen[0].title, "Kraft Oberkörper und Rumpf — linke Wade");
+});
+
+test("Kraft an einer Stelle ausserhalb der Beine und nach dem Abschluss: der Code fasst sie nicht an", () => {
+  const schulter = ok(melde(null, { action: "report", ort: "rechte Schulter", sportarten: ["schwimmen"], alltagSchmerzfrei: false }));
+  const s = sperreAus(schulter.liste, HEUTE);
+  assert.equal(s.kraft, null);
+  assert.equal(wendeSperreAn(KRAFT_WOCHE(), s, OPTS).geaendert.length, 0);
+  // Abgeschlossen (aus «nur locker», eine Woche spaeter): schwere Beinkraft ist wieder erlaubt.
+  const p = ok(melde(null, { action: "report", ort: "rechtes Knie", sportarten: ["lauf"], alltagSchmerzfrei: false, seit: "2026-11-01" }, "2026-11-01"));
+  const l = ok(melde(p.liste, { action: "update", alltagSchmerzfrei: true, belastungstestSchmerzfrei: true }, "2026-11-03"));
+  const zu = ok(melde(l.liste, { action: "close" }, "2026-11-10"));
+  assert.equal(sperreAus(zu.liste, HEUTE).kraft, null);
+});
+
+test("die Kraft der Sperre zaehlt weiter als Kraft der Woche und nie als schwere Beinkraft", async () => {
+  const { istKraftZeile } = await import("../lib/wochenvertrag.ts");
+  const { istSchwereBeinkraft } = await import("../lib/kraftAbstand.ts");
+  const ohne = wendeSperreAn(KRAFT_WOCHE().slice(1, 2), sperreAus(PAUSE().liste, HEUTE), OPTS).zeilen[0];
+  const locker = ok(melde(PAUSE().liste, { action: "update", alltagSchmerzfrei: true, belastungstestSchmerzfrei: true }, HEUTE));
+  const leicht = wendeSperreAn([zeile("2026-11-18", "pm", "kraft", 42, "Maximalkraft Beine", "Kniebeuge 4×5 bei 85 %.")], sperreAus(locker.liste, HEUTE), OPTS).zeilen[0];
+  assert.equal(leicht.title, "Kraft leicht — linke Wade");
+  for (const z of [ohne, leicht]) {
+    assert.equal(istKraftZeile(z), true, z.title);
+    assert.equal(istSchwereBeinkraft(z), false, z.title);
+  }
+});
+
+test("Coach, Planung und /plan sagen zur Kraft dasselbe, was der Code durchsetzt", () => {
+  const pause = PAUSE();
+  assert.match(beschwerdenAuftrag(pause.liste, HEUTE), /Kraft nur für Oberkörper und Rumpf, keine Beinübungen/);
+  assert.match(beschwerdenBlock(pause.liste, HEUTE), /Kraft nur für Oberkörper und Rumpf, keine Beinübungen/);
+  assert.match(beschwerdenHinweise(pause.liste, HEUTE).join(" "), /Kraft nur für Oberkörper und Rumpf\./);
+  const locker = ok(melde(pause.liste, { action: "update", alltagSchmerzfrei: true, belastungstestSchmerzfrei: true }, HEUTE));
+  assert.match(beschwerdenAuftrag(locker.liste, HEUTE), /Beinkraft nur leicht/);
+  assert.match(beschwerdenHinweise(locker.liste, HEUTE).join(" "), /Beinkraft vorerst nur leicht\./);
+  const schulter = ok(melde(null, { action: "report", ort: "rechte Schulter", sportarten: ["schwimmen"], schmerzBelastung: 5 }));
+  assert.match(beschwerdenAuftrag(schulter.liste, HEUTE), /Kraft bleibt, aber ohne Übungen, die die Stelle belasten/);
+  const warn = ok(melde(null, { action: "report", art: "warnzeichen", ort: "Brustschmerz", stufe: "pause" }));
+  assert.match(beschwerdenAuftrag(warn.liste, HEUTE), /KEIN TRAINING an jedem Tag dieses Plans, auch keine Kraft/);
+});
+
 test("was der Code in den Plan schreibt, liest ein Athlet: Umlaute, keine internen Woerter, keine Diagnose", () => {
   const sperre = sperreAus(PAUSE().liste, HEUTE);
   const texte = [
     ...wendeSperreAn(WOCHE(), sperre, OPTS).geaendert.flatMap((g) => [g.ersatz.title, g.ersatz.detail]),
     ...wendeSperreAn(WOCHE(), sperre, { ...OPTS, ersatz: "offen" }).geaendert.flatMap((g) => [g.ersatz.title, g.ersatz.detail]),
     ...wendeSperreAn(ERICH_WOCHE(), sperre, OPTS).geaendert.flatMap((g) => [g.ersatz.title, g.ersatz.detail]),
+    ...wendeSperreAn(KRAFT_WOCHE(), sperre, OPTS).geaendert.flatMap((g) => [g.ersatz.title, g.ersatz.detail]),
+    ...wendeSperreAn(
+      [zeile("2026-11-18", "pm", "kraft", 42, "Maximalkraft Beine", "Kniebeuge 4×5 bei 85 %.")],
+      sperreAus(ok(melde(PAUSE().liste, { action: "update", alltagSchmerzfrei: true, belastungstestSchmerzfrei: true })).liste, HEUTE),
+      OPTS,
+    ).geaendert.flatMap((g) => [g.ersatz.title, g.ersatz.detail]),
     ...beschwerdenHinweise(PAUSE().liste, HEUTE),
     abklaerungText(PAUSE().eintrag),
   ];
@@ -689,10 +799,13 @@ test("sperrVerstoss nennt Grund und Kennung; was erlaubt ist, gibt null", () => 
   assert.match(v, /Laufen pausiert wegen «linke Wade»/);
   assert.match(v, new RegExp(a.eintrag.id));
   assert.equal(sperrVerstoss({ date: "2026-11-18", title: "Lockere Ausfahrt", detail: "60 Min Rad.", sessionTyp: "z1z2" }, sperre, OPTS), null);
-  assert.equal(sperrVerstoss({ date: "2026-11-18", title: "Kraft", detail: "", sessionTyp: "kraft" }, sperre, OPTS), null);
+  // Kraft an der Wade: nur Oberkoerper und Rumpf (seit 17.11.2026); ausdruecklich ohne Beine ist erlaubt.
+  assert.match(sperrVerstoss({ date: "2026-11-18", title: "Kraft", detail: "", sessionTyp: "kraft" }, sperre, OPTS), /nur Kraft für Oberkörper und Rumpf, keine Beinübungen/);
+  assert.equal(sperrVerstoss({ date: "2026-11-18", title: "Kraft — Oberkörper", detail: "Liegestütze, Rudern.", sessionTyp: "kraft" }, sperre, OPTS), null);
   assert.equal(sperrVerstoss({ date: "2026-11-18", title: "Ruhetag", detail: "", sessionTyp: "ruhe" }, sperre, OPTS), null);
   assert.equal(sperrVerstoss({ date: "2026-11-10", title: "Lockerer Dauerlauf", detail: "", sessionTyp: "z1z2" }, sperre, OPTS), null, "ein vergangener Tag");
-  assert.equal(sperrVerstoesseImVorschlag(WOCHE(), a.liste, OPTS).length, 5);
+  // Fuenf Laeufe und seit dem 17.11.2026 die Kraft mit Ausfallschritten am 17.11.
+  assert.equal(sperrVerstoesseImVorschlag(WOCHE(), a.liste, OPTS).length, 6);
   assert.deepEqual(sperrVerstoesseImVorschlag(WOCHE(), null, OPTS), []);
 });
 
@@ -828,13 +941,16 @@ test("das Werkzeug meldet die Pause, ersetzt die Laeufe sofort und loest den Pin
   assert.match(antwort, /PAUSE für lauf/);
   assert.match(antwort, /auch auf dem Rad und im Ersatztraining keine harte Einheit: der Code ersetzt sie durch lockere/, "das Gehen schmerzt: das Werkzeug sagt es dem Coach");
   assert.match(antwort, /keinen Hüpftest und keine Sprünge in einen Plantext/, "was der Code nicht ersetzt, ist ein Auftrag an den Coach");
-  assert.match(antwort, /Im Plan sofort ersetzt \(3\)/);
+  // Drei Laeufe und die Krafteinheit am Abend (an der Wade nur Oberkoerper und Rumpf, seit 17.11.2026).
+  assert.match(antwort, /Im Plan sofort ersetzt \(4\)/);
+  assert.match(antwort, /Kraft nur für Oberkörper und Rumpf, keine Beinübungen/);
   const zeilen = await zeilenVon(id);
   const am = (d, slot) => zeilen.find((z) => z.date === d && z.slot === slot);
   assert.match(am(t(1), "am").title, /^Locker aufs Rad statt Laufen/);
   assert.equal(am(t(1), "am").sessionTyp, "z1z2");
   assert.equal(am(t(1), "am").arbeitMin, null);
-  assert.equal(am(t(1), "pm").title, "Kraft abends", "die Abendeinheit des Doppeltags bleibt");
+  assert.equal(am(t(1), "pm").title, "Kraft Oberkörper und Rumpf — linke Wade", "die Abendeinheit des Doppeltags bleibt Kraft, ohne Beine");
+  assert.equal(am(t(1), "pm").sessionTyp, "kraft");
   assert.match(am(t(2), "ganztags").title, /^Locker aufs Rad statt Laufen/);
   assert.match(am(t(3), "ganztags").title, /^Locker aufs Rad statt Laufen/);
   assert.equal(am(t(3), "ganztags").pinned, false, "der Ersatz ist keine Abmachung");
@@ -931,7 +1047,8 @@ test("setzeSperreDurch tut ohne Beschwerde nichts und ist nach einem Lauf fertig
   const r0 = wendeMeldungAn(null, { action: "report", ort: "rechtes Knie", sportarten: ["lauf"], stufe: "pause" }, todayIsoZurich());
   await repo.aendereBeschwerden(id, () => ({ liste: r0.liste, ergebnis: null }));
   const eins = await setzeSperreDurch(id, { ohneUhr: true });
-  assert.equal(eins.ersetzt.length, 3);
+  // Drei Laeufe und die Krafteinheit (am Knie in der Pause ohne Beine, seit 17.11.2026).
+  assert.equal(eins.ersetzt.length, 4);
   assert.ok((await zeilenVon(id)).some((z) => /^Ersatz ohne Laufen — rechtes Knie$/.test(z.title)));
   assert.deepEqual((await setzeSperreDurch(id, { ohneUhr: true })).ersetzt, [], "ein zweiter Lauf findet nichts mehr");
   // Die Pflege ruft dasselbe Netz und meldet vor Ablauf der zwei Wochen nichts.

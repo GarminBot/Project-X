@@ -88,6 +88,35 @@ test("der Text nennt Quelle, Dauer, Grund und den Weg — und sagt, dass der Coa
   assert.match(apple, /TestFlight-Version abgelaufen/);
 });
 
+// Entscheid 17.11.2026 (ueber die Koordination): nach dem Ende der Probezeit plant der Coach
+// nicht mehr, «ich plane derweil» waere falsch. Ruht auch der Sync, holt niemand etwas ab.
+const PROBEZEIT_AN = { COACH_PROBEZEIT_AKTIV: "1" };
+const ANKER = { setupCompletedAt: "2026-11-06T10:00:00Z", registriertAm: "2026-11-06T09:00:00Z", timezone: "Europe/Zurich" };
+
+test("nach der Probezeit: ohne «ich plane derweil», solange der Sync laeuft; ruht er auch, keine Meldung", async () => {
+  const { probezeitLage, syncRuht, modellRuht } = await import("../lib/probezeit.ts");
+  const { ausfallMeldungFuer } = await import("../lib/quellenAusfall.ts");
+  const art = (lage, env = PROBEZEIT_AN) => ausfallMeldungFuer(lage, { syncRuht: syncRuht(lage, env), modellRuht: modellRuht(lage, env) });
+  // 14 Tage ab dem 06.11. (Tag 14 ist der 19.11.), der Sync laeuft 14 Tage weiter (bis 03.12.).
+  assert.equal(art(probezeitLage({ ...ANKER, heute: "2026-11-10" })), "voll", "in der Probezeit wie bisher");
+  assert.equal(art(probezeitLage({ ...ANKER, heute: "2026-11-25" })), "ohne-planung");
+  assert.equal(art(probezeitLage({ ...ANKER, heute: "2026-12-10" })), "keine");
+  assert.equal(art(probezeitLage({ ...ANKER, heute: "2026-12-10" }), {}), "voll", "ohne den Schalter ruht nichts");
+  assert.equal(ausfallMeldungFuer(null, { syncRuht: false, modellRuht: false }), "voll", "Anker nicht lesbar: wie bisher");
+
+  const strava = quellenAusfall("strava", { fehlerSeit: iso(T0 - 2 * 24 * H), letzterSync: { at: iso(T0), teile: [{ name: "Abruf", ergebnis: "401", fehler: true }] } }, T0);
+  const apple = quellenAusfall("apple_health", { syncApp: { letzterLauf: { at: iso(T0 - 3 * 24 * H) } } }, T0);
+  const hc = quellenAusfall("health_connect", { syncApp: { letzterLauf: { at: iso(T0 - 3 * 24 * H) } } }, T0);
+  for (const a of [strava, apple, hc]) {
+    const mit = ausfallText(a, "https://x/verbindungen");
+    const ohne = ausfallText(a, "https://x/verbindungen", { coachPlant: false });
+    assert.match(mit, /plane derweil/, a.provider);
+    assert.doesNotMatch(ohne, /plane/i, a.provider);
+    assert.match(ohne, /https:\/\/x\/verbindungen/, a.provider);
+    assert.equal(ohne.split("\n\n").length, mit.split("\n\n").length, `${a.provider}: nur der Satz faellt weg, kein Absatz`);
+  }
+});
+
 // ── Der Stempel, gegen die Datenbank ────────────────────────────────────────
 
 const { db } = await import("../db/index.ts");
@@ -175,6 +204,37 @@ test("Tick: eine seit gestern tote Garmin-Verbindung landet EINMAL im Chat — n
     assert.notEqual(seit2, seit);
     const drei = await pruefeQuellenAusfall({ userId: id, stunde: 12, einrichtungFertig: true, jetzt: Date.parse(seit2) + (AUSFALL_STUNDEN + 1) * H });
     assert.equal(drei.length, 1, "ein neuer Ausfall verdient eine neue Meldung");
+  } finally {
+    await db.delete(users).where(eq(users.id, id));
+  }
+});
+
+test("Tick nach der Probezeit: die Meldung ohne «ich plane derweil», bei ruhendem Sync keine", async () => {
+  const { probezeitLage } = await import("../lib/probezeit.ts");
+  const id = await konto();
+  try {
+    await db.insert(connections).values({ userId: id, provider: "garmin", externalId: "g1" });
+    await merkeSyncSpur(id, "garmin", [{ name: "Abruf", ergebnis: "Garmin-Sitzung abgelaufen — bitte neu verbinden.", fehler: true }]);
+    const spaeter = Date.parse(leseFehlerSeit(await meta(id, "garmin"))) + (AUSFALL_STUNDEN + 1) * H;
+    const lauf = (heute) =>
+      pruefeQuellenAusfall({
+        userId: id,
+        stunde: 10,
+        einrichtungFertig: true,
+        jetzt: spaeter,
+        probezeit: { lage: probezeitLage({ ...ANKER, heute }), env: PROBEZEIT_AN },
+      });
+    const chat = () => db.select().from(coachMessages).where(eq(coachMessages.userId, id));
+
+    assert.deepEqual(await lauf("2026-12-10"), [], "ruht der Sync, entfaellt die Meldung");
+    assert.equal((await chat()).length, 0);
+
+    const r = await lauf("2026-11-25");
+    assert.equal(r.length, 1, JSON.stringify(r));
+    const [nachricht] = await chat();
+    assert.match(nachricht.content, /Seit gestern kommt von \*\*Garmin\*\* nichts mehr an/);
+    assert.doesNotMatch(nachricht.content, /plane/i);
+    assert.match(nachricht.content, /verbinde Garmin neu/);
   } finally {
     await db.delete(users).where(eq(users.id, id));
   }

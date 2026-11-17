@@ -1035,7 +1035,7 @@ export async function clearCustomPlanAction() {
   // nach der Rückkehr zum Standardplan ein veralteter AI-Phasen-Titel stehen,
   // der nicht mehr zum jetzt wieder generischen Plan passt (siehe
   // lib/plan.ts resolveCurrentPhase: null lässt die Rotation greifen).
-  await updateAthleteProfile(user.sub, { planPhaseLabel: null, planPhaseFocus: null, planMacroOutlook: null });
+  await updateAthleteProfile(user.sub, { planPhaseLabel: null, planPhaseFocus: null, planPhaseWoche: null, planMacroOutlook: null });
   revalidatePath("/");
   revalidatePath("/plan");
 }

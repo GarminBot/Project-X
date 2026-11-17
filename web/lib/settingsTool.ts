@@ -8,7 +8,9 @@
 // genutzt.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import { shiftIsoDate, todayIsoZurich, weekdayShortZurich, zeitzoneOderZurich, zurichDayKey } from "./time";
+import { shiftIsoDate, todayIsoZurich, weekdayShortZurich, wochenMontag, zeitzoneOderZurich, zurichDayKey } from "./time";
+import { BLOCKPHASE_MAX_TAGE, BLOCKPHASE_MIN_TAGE, BLOCK_OPTION_SPORTARTEN, blockOptionAus } from "./grundmodell";
+import { blockwochenDerPhase, zyklusLage } from "./zyklus";
 import { fundamentAenderung, fundamentNachLevelwechsel, fundamentSteuerungAus, type FundamentWerkzeugEingabe } from "./fundament";
 import { ENTWICKLUNG_WOCHEN, HARTE_TAGE_MAX, mastersRahmenAusProfil, vo2maxPflichtAus } from "./masters";
 import { datumImJahr, pruefeGeburtsdatum } from "./geburtstag";
@@ -66,8 +68,12 @@ function dauerGrenzenAus(roh: unknown): SkelettAusschluss[] {
 export function wochenregelnAusEingabe(
   roh: unknown,
   heute: string,
-  /** Darf ein VO2max-Entwicklungsblock gesetzt werden (Masters mit VO2max-Pflicht, R-83)? */
-  opts: { vo2maxErlaubt?: boolean } = {},
+  /**
+   * vo2maxErlaubt: darf ein VO2max-Entwicklungsblock gesetzt werden (VO2max-Pflicht)?
+   * blockphase: darf eine Blockphase gesetzt werden (Rad/MTB als Hauptsportart, kein Einsteiger,
+   * keine Fundamentphase), und ist die Woche ab einem Montag die Entlastungswoche des Zyklus?
+   */
+  opts: { vo2maxErlaubt?: boolean; blockphase?: { erlaubt: boolean; entlastungAm: (montag: string) => boolean } } = {},
 ): { regeln: SkelettWochenregel[]; abgelehnt: string[] } {
   const regeln: SkelettWochenregel[] = [];
   const abgelehnt: string[] = [];
@@ -111,8 +117,57 @@ export function wochenregelnAusEingabe(
       regeln.push({ typ: "vo2max", min, max, bis: b, grund });
       continue;
     }
+    // ── Die Blockphase von Rad und MTB (lib/grundmodell.ts) ──────────────
+    // Eine Option, die der Athlet vereinbart: 4 bis 12 Wochen, Beginn an einem Montag (ihre erste
+    // Woche ist die Blockwoche), immer mit Ende und Grund. Sie beginnt nie mit der Entlastungswoche
+    // des Zyklus — sonst haette eine Phase von vier Wochen keine Blockwoche.
+    if (r.typ === "block") {
+      if (!opts.blockphase?.erlaubt) {
+        abgelehnt.push(
+          "Blockphase: nur mit Rad oder MTB als Hauptsportart, nicht fuer Einsteiger und nicht in der Fundamentphase — NICHT gespeichert.",
+        );
+        continue;
+      }
+      const abRoh = typeof r.ab === "string" ? r.ab.trim() : "";
+      if (abRoh && !istTag(abRoh)) {
+        abgelehnt.push(`Blockphase: "ab" muss ein Datum YYYY-MM-DD sein ("${abRoh}") — NICHT gespeichert.`);
+        continue;
+      }
+      if (abRoh && abRoh < heute) {
+        abgelehnt.push(`Blockphase: "ab" ${abRoh} liegt in der Vergangenheit — NICHT gespeichert.`);
+        continue;
+      }
+      // Der Beginn ist ein Montag: der genannte Tag, wenn er einer ist, sonst der naechste. Ohne
+      // Angabe der naechste Montag (heute, wenn heute Montag ist) — eine angebrochene Woche wird
+      // keine Blockwoche mehr.
+      const basis = abRoh || heute;
+      const ab = wochenMontag(basis) === basis ? basis : shiftIsoDate(wochenMontag(basis), 7);
+      const vonTag = shiftIsoDate(ab, BLOCKPHASE_MIN_TAGE - 1);
+      const bisTag = shiftIsoDate(ab, BLOCKPHASE_MAX_TAGE - 1);
+      const b = typeof r.bis === "string" ? r.bis.trim() : "";
+      if (!istTag(b) || b < vonTag || b > bisTag) {
+        abgelehnt.push(
+          `Blockphase: sie beginnt am Montag ${ab} und dauert ${BLOCKPHASE_MIN_TAGE / 7} bis ${BLOCKPHASE_MAX_TAGE / 7} Wochen — "bis" zwischen ${vonTag} und ${bisTag} — NICHT gespeichert.`,
+        );
+        continue;
+      }
+      const grund = typeof r.grund === "string" ? r.grund.trim().slice(0, 120) : "";
+      if (!grund) {
+        abgelehnt.push("Blockphase: sie braucht einen Grund (z. B. spezifische Vorbereitung auf ein Rennen, Saisonhoehepunkt) — NICHT gespeichert.");
+        continue;
+      }
+      if (opts.blockphase.entlastungAm(ab)) {
+        abgelehnt.push(
+          `Blockphase: die Woche ab ${ab} ist die Entlastungswoche des Zyklus, und die erste Woche der Blockphase ist ihre Blockwoche. ` +
+            `Frag ihn, ob sie eine Woche spaeter beginnen kann (ab ${shiftIsoDate(ab, 7)}) — NICHT gespeichert.`,
+        );
+        continue;
+      }
+      regeln.push({ typ: "block", ab, bis: b, grund });
+      continue;
+    }
     if (r.typ !== "kraft" && r.typ !== "qualitaet" && r.typ !== "sport") {
-      abgelehnt.push(`Wochenzahl: typ muss "kraft", "qualitaet", "vo2max" oder "sport" sein ("${String(r.typ)}") — NICHT gespeichert.`);
+      abgelehnt.push(`Wochenzahl: typ muss "kraft", "qualitaet", "vo2max", "sport" oder "block" sein ("${String(r.typ)}") — NICHT gespeichert.`);
       continue;
     }
     // Eine vereinbarte Sportart ("Rad 1x pro Woche, wenn es drin liegt"): die Kennung ist
@@ -279,7 +334,7 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       methodologyPreference: {
         type: "string",
         description:
-          "Dauerhafte Anweisungen an dich (Methodik, Stil, feste Wuensche). ERSETZT den bisherigen Text vollstaendig — Vorhandenes mit uebernehmen. Schwaech nie still ab, was er gesagt hat (aus 'eine Einheit pro Woche' wird nicht '0-1x optional'); eine Zahl pro Woche gehoert zusaetzlich in wochenregeln.",
+          "Dauerhafte Anweisungen an dich (Methodik, Stil, feste Wuensche). ERSETZT den bisherigen Text vollstaendig — Vorhandenes mit uebernehmen. Ergaenzen geht frei. Abschwaechen oder einen bestehenden Satz ersetzen/streichen speichert das Werkzeug NUR, wenn er es in dieser Nachricht verlangt oder deinem Vorschlag (mit Vorher und Nachher) zugestimmt hat — sonst lehnt es ab (aus 'eine Einheit pro Woche' wird nie still '0-1x optional'). Eine Zahl pro Woche gehoert zusaetzlich in wochenregeln.",
       },
       coachStyle: {
         type: "string",
@@ -449,13 +504,15 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
           "Mit 'ab' gilt sie erst von diesem Tag an: sagt er 'ab naechster Woche', setz ab auf den Montag — ohne 'ab' gilt sie sofort, auch fuer die laufende Woche. " +
           "typ 'vo2max' ist der VO2max-ENTWICKLUNGSBLOCK (Ausdauersportart, kein Einsteiger; im Framework-Block die Zeile 'VO2max-Erhalt' bzw. die Masters-Zeile): 3-6 Wochen, in denen die harten Tage VO2max-Formate sind und die Schwelle nur auf Erhalt laeuft — nur, wenn der Athlet zugestimmt hat. " +
           "Pflicht: bis (in 3 bis 6 Wochen) und grund; min/max je Woche 1 bis 2 (ohne Angabe 1 bis 2). Beispiel: {typ:'vo2max', min:1, max:2, bis:'<in 4 Wochen>', grund:'VO2max faellt, Vorbereitung'}. " +
+          "typ 'block' ist die BLOCKPHASE fuer Rad und MTB (nur mit Rad oder MTB als Hauptsportart, kein Einsteiger, keine Fundamentphase): 4 bis 12 Wochen im Blockmodell statt jede Woche Qualitaetsreize nach Wochenstunden — die erste Woche ist die Blockwoche mit dichten harten Tagen, danach drei Grundlagenwochen mit je einer harten Einheit, und so weiter. " +
+          "Schlag sie nur in der spezifischen Vorbereitung oder vor dem Saisonhoehepunkt vor, und setz sie nur, wenn der Athlet zugestimmt hat. Pflicht: bis und grund; ab ist der Montag des Beginns (ohne Angabe der naechste Montag). Beispiel: {typ:'block', ab:'<Montag>', bis:'<Sonntag in 8 Wochen>', grund:'Vorbereitung Rundfahrt'}. Die Rueckmeldung nennt die Blockwochen. " +
           "NUR DIESES FELD HAELT EINE WOCHENZAHL: Planung, Planpruefung und Planpflege zaehlen genau sie. Ein Gedaechtnis-Eintrag allein ist eine Bitte — die Pruefung meldet die Woche dann weiter gegen den Standardwert. " +
           "typ 'sport' ist eine Abmachung ueber eine WEITERE SPORTART je Woche (nur min, mit sport): 'Rad einmal pro Woche, wenn es drin liegt' -> {typ:'sport', sport:'radsport', min:1, grund:'wenn es drin liegt'}. Sagst du ihm eine Zahl pro Woche fuer eine Sportart zu, setz sie HIER — als Satz in den Anweisungen haelt sie nicht. " +
           "Je typ gilt eine Regel (bei 'sport' je Sportart eine), eine neue ersetzt die alte. Die Sicherheitsregeln bleiben (Abstand zwischen harten Tagen, Krankheit, Gate).",
         items: {
           type: "object",
           properties: {
-            typ: { type: "string", enum: ["kraft", "qualitaet", "vo2max", "sport"] },
+            typ: { type: "string", enum: ["kraft", "qualitaet", "vo2max", "sport", "block"] },
             sport: { type: "string", enum: SPORT_IDS, description: "Nur bei typ sport: welche Sportart (z.B. radsport)." },
             min: { type: "integer", minimum: 0, maximum: 5 },
             max: { type: "integer", minimum: 0, maximum: 5, description: "Bei typ qualitaet und vo2max." },
@@ -469,8 +526,8 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       },
       wochenregelnAufheben: {
         type: "array",
-        description: "Die vereinbarte Wochenzahl dieser Art aufheben — es gelten wieder die Standardwerte ('vo2max' beendet den Entwicklungsblock vor seinem Ende, 'sport' hebt jede vereinbarte Sportart auf).",
-        items: { type: "string", enum: ["kraft", "qualitaet", "vo2max", "sport"] },
+        description: "Die vereinbarte Wochenzahl dieser Art aufheben — es gelten wieder die Standardwerte ('vo2max' beendet den Entwicklungsblock vor seinem Ende, 'sport' hebt jede vereinbarte Sportart auf, 'block' beendet die Blockphase).",
+        items: { type: "string", enum: ["kraft", "qualitaet", "vo2max", "sport", "block"] },
       },
       fundament: {
         type: "object",
@@ -1086,13 +1143,22 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     const rahmenFuerBlock = mastersRahmenAusProfil({ birthYear: profil.birthYear, sport: profil.sport as Sport, level: steuerung.zyklusLevel, weeklyGoalHours: profil.weeklyGoalHours });
     const blockErlaubt =
       (rahmenFuerBlock ? rahmenFuerBlock.vo2maxPflicht : vo2maxPflichtAus({ sport: profil.sport, level: steuerung.zyklusLevel })) && !steuerung.ohneUeberSchwelle;
-    const wochenzahlen = wochenregelnAusEingabe(input.wochenregeln, heute, { vo2maxErlaubt: blockErlaubt });
+    // Die Blockphase von Rad/MTB (lib/grundmodell.ts wirksameBlockOption): dieselbe Lage wie
+    // ueberall, wo sie gelesen wird — Rad oder MTB als Hauptsportart, kein Einsteiger, keine
+    // Fundamentphase (dort zaehlt der Zyklus wie fuer Einsteiger).
+    const wochenzahlen = wochenregelnAusEingabe(input.wochenregeln, heute, {
+      vo2maxErlaubt: blockErlaubt,
+      blockphase: {
+        erlaubt: BLOCK_OPTION_SPORTARTEN.has(profil.sport ?? "") && steuerung.zyklusLevel !== "einsteiger",
+        entlastungAm: (montag) => zyklusLage(profil.memberSince, montag, steuerung.zyklusLevel).testwoche,
+      },
+    });
     abgelehnt.push(...wochenzahlen.abgelehnt);
     let neu = mergeSkelett(profil.trainingSkeleton, patchEintraege, entfernen, {
       quelle: "chat",
       ...(wochenzahlen.regeln.length > 0 ? { wochenregeln: wochenzahlen.regeln } : {}),
       wochenregelnAufheben: (input.wochenregelnAufheben ?? []).filter(
-        (t): t is SkelettWochenregel["typ"] => t === "kraft" || t === "qualitaet" || t === "vo2max" || t === "sport",
+        (t): t is SkelettWochenregel["typ"] => t === "kraft" || t === "qualitaet" || t === "vo2max" || t === "sport" || t === "block",
       ),
       ausschluesse: [
         ...tage(input.keineIntensitaetAn).map((tag) => ({ tag, was: "intensitaet" as const })),
@@ -1205,7 +1271,15 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
       // Die Wochenzahl MUSS in der Rueckmeldung stehen, in Worten: sonst bestaetigt
       // der Coach "zwei Reize pro Woche" mit einem Text, in dem keine Zahl vorkommt.
       const zahlen = neu?.wochenregeln?.length ? "Wochenzahlen: " + neu.wochenregeln.map(wochenregelText).join(" | ") : "";
-      const teile = [liste, aus, zahlen, reihe, beginn, bleibt].filter(Boolean).join("; ");
+      // Die Blockphase: wann ihre Blockwochen liegen, damit er es dem Athleten sagen kann.
+      const phase = blockOptionAus(neu?.wochenregeln, heute);
+      const blockwochen = phase ? blockwochenDerPhase(profil.memberSince, steuerung.zyklusLevel, profil.sport, phase) : null;
+      const block = blockwochen
+        ? `Blockwochen der Phase: ${blockwochen.blockwochen.map((d) => `ab ${d}`).join(", ") || "keine"}` +
+          (blockwochen.entlastung.length ? ` (statt Block Entlastungswoche des Zyklus: ab ${blockwochen.entlastung.join(", ab ")})` : "") +
+          " — die anderen Wochen der Phase sind Grundlagenwochen mit einer harten Einheit"
+        : "";
+      const teile = [liste, aus, zahlen, block, reihe, beginn, bleibt].filter(Boolean).join("; ");
       changed.push(neu ? "Wochenskelett: " + (teile || "leer") : "Wochenskelett aufgehoben");
       needsReplan = true;
     }

@@ -47,7 +47,7 @@ import type { SkelettWochenregel } from "@/db/schema";
 import type { Level, Sport } from "./framework";
 import { istVo2maxReiz, MINDESTDOSIS_MIN } from "./reiz";
 import type { SaisonPhase } from "./saison";
-import { grundmodell, mitAusdauerkern } from "./grundmodell";
+import { BLOCK_OPTION_SPORTARTEN, grundmodell, mitAusdauerkern, type BlockOption } from "./grundmodell";
 import { istBlockwoche } from "./zyklus";
 
 /** 1.3: "Masters-Modifier (>= ~45 Jahre)". */
@@ -113,7 +113,8 @@ export type MastersRahmen = {
   vo2maxPflicht: boolean;
   /**
    * Einsteiger haben keinen Block-Zyklus (R-03) — dann gibt es auch keine Blockwoche. Laufen,
-   * Triathlon, Langlauf, Rad und MTB ebenso nicht: sie planen kontinuierlich (lib/grundmodell.ts).
+   * Triathlon, Langlauf, Rad und MTB ebenso nicht: sie planen kontinuierlich (lib/grundmodell.ts),
+   * ausser Rad und MTB mit einer vereinbarten Blockphase.
    */
   mitBlockwoche: boolean;
 };
@@ -124,6 +125,8 @@ export function mastersRahmen(a: {
   sport: Sport | null | undefined;
   level: Level;
   wochenstunden: number | null | undefined;
+  /** Die vereinbarte Blockphase von Rad/MTB (lib/grundmodell.ts): solange es eine gibt, hat er Blockwochen. */
+  blockOption?: BlockOption | null;
 }): MastersRahmen | null {
   if (typeof a.alter !== "number" || !Number.isFinite(a.alter) || a.alter < MASTERS_AUSDAUER_AB_JAHREN) return null;
   if (!a.sport || !R83_SPORTARTEN.has(a.sport)) return null;
@@ -145,7 +148,8 @@ export function mastersRahmen(a: {
     blockReduziert,
     blockGrund,
     vo2maxPflicht: a.level !== "einsteiger",
-    mitBlockwoche: a.level !== "einsteiger" && grundmodell(a.sport) !== "kontinuierlich",
+    mitBlockwoche:
+      a.level !== "einsteiger" && (grundmodell(a.sport) !== "kontinuierlich" || (a.blockOption != null && BLOCK_OPTION_SPORTARTEN.has(a.sport))),
   };
 }
 
@@ -389,6 +393,8 @@ export type MastersPruefKontext = {
   memberSince: Date;
   /** Die Hauptsportart — sie entscheidet, ob es eine Blockwoche gibt (lib/grundmodell.ts). */
   sport: Sport | null;
+  /** Die vereinbarte Blockphase von Rad/MTB, sonst null — Pflicht wie die Sportart. */
+  blockOption: BlockOption | null;
   vo2max: Vo2maxStand | null;
 };
 
@@ -406,6 +412,8 @@ export function mastersPruefKontext(a: {
   memberSince: Date | null | undefined;
   vergangen?: readonly PlanZeileKurz[];
   heute: string;
+  /** Die vereinbarte Blockphase von Rad/MTB (lib/grundmodell.ts wirksameBlockOption), sonst null. */
+  blockOption: BlockOption | null;
 }): MastersPruefKontext | null {
   const rahmen = mastersRahmen(a);
   if (!rahmen || !a.memberSince) return null;
@@ -414,11 +422,12 @@ export function mastersPruefKontext(a: {
     level: a.level,
     memberSince: a.memberSince,
     sport: a.sport ?? null,
+    blockOption: a.blockOption,
     vo2max: a.vergangen && a.vergangen.length > 0 ? vo2maxStand(a.vergangen, a.heute) : null,
   };
 }
 
 /** Faellt dieses Datum in eine Blockwoche des Zyklus? (Dieselbe Rechnung wie das Kontingent.) */
 export function blockwocheAm(k: MastersPruefKontext, datum: string): boolean {
-  return istBlockwoche(k.memberSince, datum, k.level, k.sport);
+  return istBlockwoche(k.memberSince, datum, k.level, k.sport, k.blockOption);
 }

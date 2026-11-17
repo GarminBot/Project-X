@@ -27,12 +27,13 @@ import { plyoRahmen } from "./plyometrie";
 import { BLOCK_VERTEILT_ABSTAND_TAGE, HARTE_TAGE_ABSTAND_TAGE, HARTE_TAGE_MAX, mastersPruefKontext, mastersRahmen, vo2maxPflichtAus, vo2maxStand, type PlanZeileKurz } from "./masters";
 import { faelltAus, hartBudget, normalisiereSkelett, wettkampfDaten } from "./skeleton";
 import { ABSTAND_TAGE, HARTE_NEBENSPORT } from "./harteTage";
-import { aufzeichnungsTage, bezugsMontag, vergangeneMinutenJeTag, wochenSchnitt, type UmfangEinheit } from "./wochenumfang";
+import { aufzeichnungsTage, bezugsMontag, nenntEntlastung, vergangeneMinutenJeTag, wochenSchnitt, type UmfangEinheit } from "./wochenumfang";
 import { mergeDuplicateActivities, type LoggedActivity } from "./analyticsShaping";
 import { sportFamilie } from "./sportFamilie";
 import { istMxAufzeichnung } from "./mx";
 import { reizFenster } from "./intensitaet";
 import { istBlockwoche, zyklusLage } from "./zyklus";
+import { blockmodellAm, wirksameBlockOption } from "./grundmodell";
 import { disziplinDerEinheit } from "./sportreihe";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag, zurichDayKey } from "./time";
 import { kraftImWiedereinstieg, wiedereinstiegAus, type Wiedereinstieg } from "./wiedereinstieg";
@@ -261,6 +262,13 @@ export type PruefKontextEingabe = {
      * Sperre gerade herausnimmt, und das Netz legte Kraft auf ein schmerzendes Bein.
      */
     beschwerden: unknown;
+    /**
+     * Das Phasen-Label des letzten Neuaufbaus und der Montag der Woche, die es meint
+     * (athlete_profiles.plan_phase_woche). Nennt es eine Entlastung, pruefen /plan, das
+     * Edit-Werkzeug, das Netz und der Chat diese Woche wie der Neuaufbau (lib/wochenumfang.ts).
+     */
+    planPhaseLabel?: string | null;
+    planPhaseWoche?: string | null;
   };
   races: Race[];
   heute: string;
@@ -270,7 +278,7 @@ export type PruefKontextEingabe = {
    */
   vergangen?: (PlanZeileKurz & { durationMin?: number | null; arbeitMin?: number | null; pinned?: boolean | null; slot?: string | null; startTime?: string | null })[];
   /** Die aufgezeichneten Einheiten — aus ihnen kommen die erledigten Krafttage. */
-  aktivitaeten: { date: string; type: string; title?: string | null; durationMin: number }[];
+  aktivitaeten: { date: string; type: string; title?: string | null; durationMin: number; gesamtMin?: number | null }[];
   /**
    * Liegen heute Krankheitszeichen vor? PFLICHT im Typ, wie terminTage: /plan liess
    * beides weg, Neuaufbau und der damalige Nachtlauf gaben es mit — die Seite zeigte "keine Kraft
@@ -342,6 +350,10 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   });
   const level = fundament.zyklusLevel;
   const skelett: TrainingSkeleton | null = normalisiereSkelett(profile.trainingSkeleton);
+  // Die vereinbarte Blockphase von Rad/MTB (lib/grundmodell.ts): in ihren Wochen gelten
+  // Blockwoche, Zyklus-Budget und die Ausnahme beim Abstand wie bei Hyrox.
+  // Gilt nur mit Rad/MTB als Hauptsportart und nie, solange der Zyklus wie fuer Einsteiger zaehlt.
+  const blockOption = wirksameBlockOption(skelett?.wochenregeln, heute, { sport: profile.sport, level });
   const alter = a.alter ?? alterAus(profile.birthYear);
   // Der Wiedereinstieg, gerechnet aus den Trainingstagen: er macht die ersten zwei
   // Wochen zur Ausnahme fuers Qualitaetsfenster und die ersten drei zur anatomischen
@@ -365,7 +377,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   // R-85 gilt nur fuer MX (lib/rennserie.ts wirksameRennserien). Zur Laufzeit nachsichtig
   // (Tests ohne TypeScript), im Typ Pflicht.
   const serien = wirksameRennserien(sport, a.rennserien);
-  const rahmen = mastersRahmen({ alter, sport, level, wochenstunden: profile.weeklyGoalHours });
+  const rahmen = mastersRahmen({ alter, sport, level, wochenstunden: profile.weeklyGoalHours, blockOption });
   // VO2max-Erhalt und Entwicklungsblock: Masters ueber ihren Rahmen, alle anderen mit Ausdauerkern
   // seit dem 16.11.2026 (lib/masters.ts vo2maxPflichtAus). Nie in der Fundamentphase.
   const vo2maxPflicht = (rahmen ? rahmen.vo2maxPflicht : vo2maxPflichtAus({ sport, level })) && !fundament.ohneUeberSchwelle;
@@ -397,12 +409,14 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
         fundament.schwelleJeWoche != null
           ? { min: fundament.schwelleJeWoche, max: fundament.schwelleJeWoche }
           : profile.memberSince
-            ? reizFenster(profile.weeklyGoalHours, level, hartBudget(istBlockwoche(profile.memberSince, montag, level, sport)), {
+            ? reizFenster(profile.weeklyGoalHours, level, hartBudget(istBlockwoche(profile.memberSince, montag, level, sport, blockOption)), {
                 // R-83, 1.3 Punkt 2: "Ceiling 1-2/Woche" gilt ausserhalb der Blockwoche. Das
                 // Zyklus-Budget (1 je LIT-Woche) ist KEIN Gegenargument — fuer einen Masters-
                 // Athleten sind zwei harte Tage mit 72 h Abstand ausdruecklich erlaubt.
                 hartTageMax: rahmen ? HARTE_TAGE_MAX : undefined,
                 sport,
+                // In einer Woche der Blockphase gilt das Zyklus-Budget, nicht der Katalog.
+                blockmodell: blockmodellAm(sport, montag, blockOption),
               })
             : null,
       ausnahmen: ausnahmen.filter((x) => x.von <= sonntag && x.bis >= montag),
@@ -469,7 +483,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   const sportHart = (e: { type: string; title?: string | null }) => HARTE_NEBENSPORT.has(sportFamilie(e.type, e.title) ?? "") || istMxAufzeichnung(e.type, e.title);
   const abstand: PruefKontext["abstand"] = {
     mindestTage: rahmen ? HARTE_TAGE_ABSTAND_TAGE : ABSTAND_TAGE,
-    blockwocheAm: (d) => profile.memberSince != null && istBlockwoche(profile.memberSince, wochenMontag(d), level, sport),
+    blockwocheAm: (d) => profile.memberSince != null && istBlockwoche(profile.memberSince, wochenMontag(d), level, sport, blockOption),
     blockMindestTage: rahmen?.blockReduziert ? BLOCK_VERTEILT_ABSTAND_TAGE : null,
     // Die TAGE des Lagers, nicht seine Kalenderwochen und nicht die Abklingwoche danach
     // (beides fuehrt die Ausnahmen-Liste als "lager"): dort gilt der Abstand wie immer.
@@ -531,6 +545,9 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
             // Das Wochenziel ist die Zielgroesse: die Rampe endet dort.
             wochenzielMin: profile.weeklyGoalHours != null && profile.weeklyGoalHours > 0 ? Math.round(profile.weeklyGoalHours * 60) : null,
             wiedereinstieg: umfangImWiedereinstieg(wieder, bezug, (m) => schnittVor(m).minuten),
+            // Die Woche, die der gespeicherte Plan selbst Entlastung nennt — vorher pruefte
+            // das nur der Neuaufbau an seinem eigenen Vorschlag (Pruefer-Befund zu Etappe 2).
+            benanntEntlastung: nenntEntlastung(profile.planPhaseLabel) && profile.planPhaseWoche ? profile.planPhaseWoche : null,
           };
         })();
 
@@ -538,6 +555,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   const kontext: PruefKontext = {
     skelett,
     sport: sport ?? undefined,
+    blockOption,
     kraftphase: lage.phase,
     plyo: plyoRahmen({ level: profile.level, alter }),
     masters: mastersPruefKontext({
@@ -548,6 +566,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
       memberSince: profile.memberSince,
       vergangen,
       heute,
+      blockOption,
     }),
     // Fuer alle anderen mit Ausdauerkern dieselbe Rechnung (pruefeVo2maxErhalt); der Chat kennt keine
     // vergangenen Planzeilen, dort entfaellt sie wie bei Masters.

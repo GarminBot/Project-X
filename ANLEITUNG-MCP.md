@@ -51,7 +51,7 @@ Neue Tabellen kommen ZUERST in die Produktion, dann der Code (Regel „Migration
 
 ### Schritt 1: Prüfen, was in der Produktion fehlt (5 Minuten)
 
-**Andere Arbeitszweige:** Der Migrator wendet nur an, was jünger ist als die zuletzt angewendete Migration (Regel „Parallele Worktrees“ in CLAUDE.md). `0123_mcp` hat `when` 1794870734697. Davor stehen aus `main` `0122_letzter_sportwechsel` (1794848740277, am 16.11. in der Produktion angewendet) und `0121_beschwerden`. Bis zum 16.11. hiess sie `0122_mcp` mit einem früheren `when`, das der Migrator nach dem Sportwechsel still übersprungen hätte. Auf deinem Rechner und in den Zweigen der Cloud-Sessions nachsehen (`git ls-remote origin 'refs/heads/*'`, je Zweig das Journal), ob ein anderer Zweig eine wartende Migration mit kleinerem `when` hat:
+**Andere Arbeitszweige:** Der Migrator wendet nur an, was jünger ist als die zuletzt angewendete Migration (Regel „Parallele Worktrees“ in CLAUDE.md). `0123_mcp` hat `when` 1794870734697. Davor stehen aus `main` `0124_umfang_gesamtzeit_phasenwoche` (1794860000000: die Nummer nach 0123, das `when` bewusst davor, und laut seiner Datei zuerst in die Produktion), `0122_letzter_sportwechsel` (1794848740277, am 16.11. in der Produktion angewendet) und `0121_beschwerden`. Bis zum 16.11. hiess sie `0122_mcp` mit einem früheren `when`, das der Migrator nach dem Sportwechsel still übersprungen hätte. Auf deinem Rechner und in den Zweigen der Cloud-Sessions nachsehen (`git ls-remote origin 'refs/heads/*'`, je Zweig das Journal), ob ein anderer Zweig eine wartende Migration mit kleinerem `when` hat:
 
 ```
 cd ~/dev/aicoach && grep -H '"when": 1794' */web/db/migrations/meta/_journal.json
@@ -68,7 +68,9 @@ SELECT to_regclass('public.mcp_clients');
 COMMIT;
 ```
 
-Erwartet: `max(created_at)` ist 1794848740277 (`0122_letzter_sportwechsel`), also kleiner als 1794870734697, und `to_regclass` ist leer.
+Erwartet: `max(created_at)` ist 1794860000000 (`0124_umfang_gesamtzeit_phasenwoche`), also kleiner als 1794870734697, und `to_regclass` ist leer.
+
+Steht dort noch 1794848740277, fehlt `0124` in der Produktion. Schritt 2 wendet dann beide an, erst `0123`, dann `0124`, solange er aus dem heutigen Stand dieses Zweigs läuft, denn dessen Journal kennt beide. Nie aus einem älteren Stand ohne `0124` im Journal: dann steht `0123` mit dem späteren `when` in der Produktion, und der Migrator überspringt `0124` danach lautlos. In der lokalen Datenbank dieses Zweigs ist genau das am 17.11. passiert.
 
 ### Schritt 2: Migration anwenden (5 Minuten)
 
@@ -85,7 +87,7 @@ SELECT count(*), max(created_at) FROM drizzle.__drizzle_migrations;
 COMMIT;
 ```
 
-Erwartet: fünf Zeilen (`mcp_clients`, `mcp_codes`, `mcp_konten`, `mcp_tokens`, `mcp_verbindungen`), alle mit `t` (Row-Level-Security an). `max(created_at)` ist 1794870734697, und die Anzahl entspricht den Einträgen in `web/db/migrations/meta/_journal.json`.
+Erwartet: fünf Zeilen (`mcp_clients`, `mcp_codes`, `mcp_konten`, `mcp_tokens`, `mcp_verbindungen`), alle mit `t` (Row-Level-Security an). `max(created_at)` ist 1794870734697, und die Anzahl entspricht den Einträgen in `web/db/migrations/meta/_journal.json`. Ist es eine weniger, wurde eine übersprungen.
 
 ---
 

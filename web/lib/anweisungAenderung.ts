@@ -67,3 +67,86 @@ export function anweisungsRueckmeldung(vorher: string | null | undefined, nachhe
   }
   return teile.join(" ");
 }
+
+// ── ABSCHWAECHEN NUR MIT SEINER ZUSTIMMUNG (Entscheid vom 17.11.2026) ─────────
+//
+// Aus der Warnung oben wird an einer Stelle eine Grenze: das Werkzeug (lib/coachTools.ts,
+// dispatchCoachTool) speichert eine neue Fassung, die eine bestehende Anweisung abschwaecht
+// oder ersetzt, nur, wenn der Athlet in DIESEM Zug zugestimmt hat — dasselbe Muster wie das
+// Trennen einer Verbindung (lib/engines/trennAbsicht.ts). Ergaenzen ohne Abschwaechen bleibt
+// frei, ebenso die allererste Fassung. Rein, ohne Datenbank.
+
+export type AnweisungsPruefung = AnweisungsAenderung & {
+  vorher: string;
+  nachher: string;
+  /** Saetze von vorher, die in der neuen Fassung nicht mehr stehen. */
+  weggefallen: string[];
+  /** Schwaecht die neue Fassung ab oder ersetzt sie etwas, das vorher stand? */
+  zustimmungNoetig: boolean;
+};
+
+/** Die Saetze eines Texts, verglichen ohne Gross/Klein, Leerraum und Satzzeichen am Ende. */
+function saetzeVon(s: string): string[] {
+  return s
+    .split(/(?<=[.!?;])\s+|\n+/)
+    .map((x) => faltung(x).replace(/[.!?;,:]+$/, ""))
+    .filter((x) => x.length >= 3);
+}
+
+export function pruefeAnweisungsAenderung(vorher: string | null | undefined, nachher: string): AnweisungsPruefung {
+  const alt = (vorher ?? "").trim();
+  const neu = nachher.trim();
+  const a = anweisungsAenderung(alt, neu);
+  const neuGefaltet = faltung(neu);
+  const weggefallen = saetzeVon(alt).filter((s) => !neuGefaltet.includes(s));
+  // Die erste Fassung schwaecht nichts ab und ersetzt nichts.
+  const zustimmungNoetig = alt !== "" && alt !== neu && (a.abschwaechungen.length > 0 || a.verloreneZahlen.length > 0 || weggefallen.length > 0);
+  return { ...a, vorher: alt, nachher: neu, weggefallen, zustimmungNoetig };
+}
+
+const normalisiert = (s: string) => s.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
+
+/** Er nennt seine Anweisungen ... */
+const ANWEISUNG = /\banweisung/;
+/**
+ * ... und eine Aenderung daran — auch als getrenntes Verb ("passe meine Anweisungen so an",
+ * "nimm das raus", "trag es ein", "schreib sie um").
+ */
+const AENDERUNG = /\b(?:aender|anpass|schreib|streich|entfern|ersetz|loesch|formulier|uebernimm|uebernehm|aktualisier|mach|raus\b|rein\b|eintrag|trag\b)|\bpass\w*\b[^.?!]{0,60}\ban\b|\bnimm\b[^.?!]{0,60}\b(?:raus|weg)\b/;
+/** Ein Ja auf die Frage des Coachs (wie lib/engines/trennAbsicht.ts). */
+const ZUSTIMMUNG = /^\s*(?:(?:ja|jap|jawohl|ok|okay|oki|mach(?: das| es|'s)?|bitte|genau|passt|einverstanden|klar|gerne|sicher|stimmt)(?![a-z])|👍)/u;
+/** Ein Nein oder ein Aufschub schlaegt jedes Ja. */
+const NEIN = /^\s*(?:nein|nee|noe|stopp?|warte)\b|\b(?:doch nicht|lieber nicht|nicht (?:aendern|anpassen)|lass (?:es|das)(?: so)?\b)/;
+/** Eine Frage nach Rat ist kein Auftrag. */
+const NUR_FRAGE = /^\s*(?:soll(?:te)? ich|muss ich|was|wie|warum|wieso|weshalb|wo|wann)\b/;
+
+/**
+ * Hat der Athlet in DIESER Nachricht zugestimmt? Drei Wege:
+ *   1. er verlangt es selbst ("nimm das Fussball aus meinen Anweisungen");
+ *   2. er sagt Ja, und die vorige Nachricht des Coachs hat die Anweisungen genannt (Vorschlag);
+ *   3. jedes abschwaechende Wort der neuen Fassung stammt aus seiner Nachricht ("Rad ab jetzt
+ *      nur noch optional") — dann hat er es ausdruecklich so gesagt.
+ */
+export function anweisungZugestimmt(athletenText: string, vorigeCoachNachricht: string, p: AnweisungsPruefung): boolean {
+  const a = normalisiert(athletenText.replace(/^\s*🎤\s*/u, ""));
+  if (!a.trim() || NEIN.test(a)) return false;
+  if (ANWEISUNG.test(a) && AENDERUNG.test(a) && !NUR_FRAGE.test(a)) return true;
+  if (ZUSTIMMUNG.test(a) && !a.includes("?") && ANWEISUNG.test(normalisiert(vorigeCoachNachricht))) return true;
+  const muster = ABSCHWAECHUNG.filter((x) => x.muster.test(p.nachher) && !x.muster.test(p.vorher));
+  return muster.length > 0 && p.verloreneZahlen.length === 0 && muster.every((x) => x.muster.test(athletenText));
+}
+
+/** Rueckmeldung an das Modell, wenn die Aenderung abgelehnt wurde. */
+export function anweisungAbgelehnt(p: AnweisungsPruefung): string {
+  const kurz = (s: string) => (s.length > 120 ? `${s.slice(0, 120)} …` : s);
+  const was = [
+    ...p.abschwaechungen,
+    ...p.verloreneZahlen.map((z) => `die Zahl «${z}» fehlt`),
+    ...p.weggefallen.slice(0, 3).map((s) => `«${kurz(s)}» fehlt`),
+  ].join(", ");
+  return (
+    `methodologyPreference ABGELEHNT — seine Anweisungen sind unveraendert. Die neue Fassung schwaecht ab oder ersetzt, was vorher stand (${was}). ` +
+    `Das speichert das Werkzeug nur, wenn er es in DIESER Nachricht verlangt oder deinem Vorschlag zugestimmt hat. ` +
+    `Frag ihn mit Vorher und Nachher, ob du es so aendern sollst, und behaupte nicht, es sei geaendert. Ergaenzen geht ohne Frage: den alten Text vollstaendig behalten und anhaengen.`
+  );
+}

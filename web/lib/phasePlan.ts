@@ -278,8 +278,6 @@ Verbindliche fachliche Grundlage — halte dich daran, das ist das Trainingskonz
 ${frameworkDocFuerPlanung()}
 </trainingswissenschaft>
 
-Wo das Dokument und die Regeln hier voneinander abweichen, gelten die Regeln hier und die gerechneten Bloecke im Kontext. Das betrifft vor allem den Zyklus: Laufen, Triathlon, Langlauf, Rad und MTB planen OHNE Blockwoche und ohne "LIT-Woche mit einer harten Einheit". Jede Woche traegt Qualitaetsreize nach Wochenstunden (unter 6 h zwei, 6 bis 10 h zwei bis drei, ueber 10 h drei; ab 45 hoechstens zwei harte Tage), zusammengesetzt aus Schwelle und VO2max oder Wettkampftempo; der 3:1-Rhythmus regelt dort nur Umfang, Entlastung und Test. Die Zahl jeder Woche steht im Wochenvertrag am Ende des Kontexts, als Untergrenze. Fuer Hyrox, MX, Fussball und Fitness gilt der Zyklus des Dokuments weiter.
-
 Regeln:
 - ${INTERNE_GRUNDLAGEN_KURZ} Das gilt fuer title, detail, das Phasen-Label und den Makro-Ausblick: die Nummern in diesem Prompt sind Querverweise fuer dich, nicht fuer ihn.
 - RUHETAGE GEHOEREN IN DEN PLAN, sichtbar als eigener Eintrag mit title "Ruhetag" und sessionTyp "ruhe". Mindestens EIN echter Ruhetag pro Woche (ausser das Wochenskelett sagt ausdruecklich etwas anderes), und nach einem Wettkampf oder einer sehr harten Einheit ein weiterer. Ein Plan, der 14 Tage am Stueck trainiert, ist kein Plan — an einem echten Konto standen 23 Trainingstage in Folge. Der Athlet muss den freien Tag SEHEN, sonst haelt er ihn fuer vergessen.

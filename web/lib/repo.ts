@@ -205,6 +205,8 @@ export type AthleteProfile = {
   planLastRegenerationError: string | null;
   planPhaseLabel: string | null;
   planPhaseFocus: string | null;
+  /** Der Montag der Woche, die planPhaseLabel meint (Migration 0124) — null, wenn keine. */
+  planPhaseWoche: string | null;
   planMacroOutlook: { weekOffset: number; label: string; focus: string }[] | null;
   nutritionTargets: NutritionTargets | null;
   lastBackgroundCheckAt: Date | null;
@@ -334,6 +336,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     planLastRegenerationError: profile.planLastRegenerationError,
     planPhaseLabel: profile.planPhaseLabel,
     planPhaseFocus: profile.planPhaseFocus,
+    planPhaseWoche: profile.planPhaseWoche ?? null,
     planMacroOutlook: profile.planMacroOutlook ?? null,
     nutritionTargets: profile.nutritionTargets ?? null,
     lastBackgroundCheckAt: profile.lastBackgroundCheckAt ?? null,
@@ -431,6 +434,8 @@ export async function updateAthleteProfile(
     planLastRegenerationError: string | null;
     planPhaseLabel: string | null;
     planPhaseFocus: string | null;
+    /** Nur zusammen mit planPhaseLabel schreiben (lib/plan.ts recordRegenerationOutcome). */
+    planPhaseWoche: string | null;
     planMacroOutlook: { weekOffset: number; label: string; focus: string }[] | null;
     nutritionTargets: NutritionTargets | null;
     lastBackgroundCheckAt: Date | null;
@@ -1004,6 +1009,8 @@ const KONTEXT_SPALTEN = {
   type: activitiesTable.type,
   distanceKm: activitiesTable.distanceKm,
   durationMin: activitiesTable.durationMin,
+  // Fuer den Wochenumfang (lib/wochenumfang.ts umfangsMinuten): Stravas Gesamtzeit.
+  gesamtMin: activitiesTable.gesamtMin,
   avgHr: activitiesTable.avgHr,
   avgPaceMinPerKm: activitiesTable.avgPaceMinPerKm,
   source: activitiesTable.source,
@@ -1422,6 +1429,8 @@ export async function upsertActivities(
      */
     elevationGainM?: number | null;
     elevationLossM?: number | null;
+    /** Gesamtzeit samt Stopps, wo die Quelle sie neben der Bewegungszeit liefert (Strava). Wie calories: coalesce. */
+    gesamtMin?: number | null;
     /** Ortszeit-Zeichenkette; nur Garmin und Strava liefern eine (siehe db/schema.ts). */
     startedAt?: string | null;
     // Optional, weil nicht jede Quelle Leistung liefert (Oura, Apple Health)
@@ -1521,6 +1530,7 @@ export async function upsertActivities(
     calories: sql`coalesce(${ex(t.calories)}, ${t.calories})`,
     elevationGainM: sql`coalesce(${ex(t.elevationGainM)}, ${t.elevationGainM})`,
     elevationLossM: sql`coalesce(${ex(t.elevationLossM)}, ${t.elevationLossM})`,
+    gesamtMin: sql`coalesce(${ex(t.gesamtMin)}, ${t.gesamtMin})`,
   };
   const setWhere = sql`${t.date} is distinct from ${ex(t.date)}
     or ${t.title} is distinct from ${ex(t.title)}
@@ -1536,7 +1546,8 @@ export async function upsertActivities(
     or (${ex(t.deviceWatts)} is not null and ${t.deviceWatts} is distinct from ${ex(t.deviceWatts)})
     or (${ex(t.calories)} is not null and ${t.calories} is distinct from ${ex(t.calories)})
     or (${ex(t.elevationGainM)} is not null and ${t.elevationGainM} is distinct from ${ex(t.elevationGainM)})
-    or (${ex(t.elevationLossM)} is not null and ${t.elevationLossM} is distinct from ${ex(t.elevationLossM)})`;
+    or (${ex(t.elevationLossM)} is not null and ${t.elevationLossM} is distinct from ${ex(t.elevationLossM)})
+    or (${ex(t.gesamtMin)} is not null and ${t.gesamtMin} is distinct from ${ex(t.gesamtMin)})`;
 
   let geschrieben = 0;
   for (let i = 0; i < zeilen.length; i += 200) {
@@ -6213,6 +6224,7 @@ export async function resetCoachKnowledge(userId: string) {
       setupSchritt: "koerper",
       planPhaseLabel: null,
       planPhaseFocus: null,
+      planPhaseWoche: null,
       planMacroOutlook: null,
       // DAS WOCHENSKELETT IST GELERNTES, keine Basis-Einstellung — es ist die
       // Summe dessen, was im Gespraech vereinbart wurde. Es blieb bis zum
@@ -6647,15 +6659,17 @@ export async function ergaenzeGarminPrognosen(userId: string, tage: GarminProgno
  * (autoPushWorkouts, letzterSync, gesperrtBis) unberuehrt bleibt.
  */
 /**
- * Vermerk, dass Stravas volles Fenster einmal mit Hoehenmetern nachgeladen
- * wurde (Migration 0106, lib/sync.ts syncStravaForUser). Atomar per `||` wie
- * merkePrognoseVerlaufStand — der Rest von `meta` bleibt unberuehrt.
+ * Vermerk, dass Stravas volles Fenster einmal nachgeladen wurde — mit Hoehenmetern
+ * (Migration 0106) und mit der Gesamtzeit (Migration 0124, activities.gesamt_min). Ein
+ * voller Abruf bringt beides, also beide Vermerke (lib/sync.ts syncStravaForUser).
+ * Atomar per `||` wie merkePrognoseVerlaufStand — der Rest von `meta` bleibt unberuehrt.
  */
 export async function merkeStravaHoehenmeterNachtrag(userId: string): Promise<void> {
+  const jetzt = new Date().toISOString();
   await db
     .update(connectionsTable)
     .set({
-      meta: sql`coalesce(${connectionsTable.meta}, '{}'::jsonb) || ${JSON.stringify({ hoehenmeterNachtrag: new Date().toISOString() })}::jsonb`,
+      meta: sql`coalesce(${connectionsTable.meta}, '{}'::jsonb) || ${JSON.stringify({ hoehenmeterNachtrag: jetzt, gesamtzeitNachtrag: jetzt })}::jsonb`,
     })
     .where(and(eq(connectionsTable.userId, userId), eq(connectionsTable.provider, "strava")));
 }

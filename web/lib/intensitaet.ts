@@ -83,10 +83,12 @@ export const REIZE_NIEDRIGES_VOLUMEN = 2;
  * Zyklus-Budget (`hartBudget`) gibt einer LIT-Woche EINE harte Einheit,
  * R-51 verlangt bei niedrigem Volumen ZWEI. Nebeneinandergelegt sieht das aus
  * wie ein Konflikt zwischen zwei Regeln desselben Dokuments — ist es aber
- * nicht: Abschnitt 1.1 sagt woertlich "Anknuepfung an die bereits bestehende
- * '1 HIT-/Schwelleneinheit pro LIT-Woche'-Regel oben — bei Volumen unter der
- * Fundament-Schwelle auf 2 unterschiedliche Qualitaetsreize/Woche angehoben".
- * R-51 ERSETZT die Regel also nicht, es hebt sie an.
+ * nicht: Abschnitt 1.1 sagte bis zum 17.11.2026 woertlich "Anknuepfung an die
+ * bereits bestehende '1 HIT-/Schwelleneinheit pro LIT-Woche'-Regel oben — bei
+ * Volumen unter der Fundament-Schwelle auf 2 unterschiedliche Qualitaetsreize/Woche
+ * angehoben". R-51 ERSETZT die Regel also nicht, es hebt sie an. Seither steht in 1.1
+ * der Katalog nach Wochenstunden (katalogZeile unten), der fuer die Sportarten mit
+ * Ausdauerkern ohne Blockwoche gilt; fuer die uebrigen bleibt diese Herleitung.
  *
  * Daraus folgt beides: die Untergrenze ist R-51s Mindestanzahl, und die
  * Obergrenze ist das Zyklus-Budget — aber nie kleiner als die Untergrenze,
@@ -101,11 +103,20 @@ export function reizFenster(
   wochenstunden: number | null | undefined,
   level: Level,
   zyklusBudget: number,
-  opts: { hartTageMax?: number; sport: Sport | string | null | undefined },
+  opts: {
+    hartTageMax?: number;
+    sport: Sport | string | null | undefined;
+    /**
+     * Gilt in dieser Woche das Blockmodell (lib/grundmodell.ts blockmodellAm)? Dann das
+     * Zyklus-Budget statt des Katalogs — auch fuer Rad/MTB in einer vereinbarten Blockphase.
+     * Fehlt = das Grundmodell der Sportart.
+     */
+    blockmodell?: boolean;
+  },
 ): { min: number; max: number } {
   // Im Typ Pflicht; zur Laufzeit nachsichtig (Aufrufer ohne TypeScript, alte Tests).
-  const iv = intensitaetsverteilung(wochenstunden, level, opts?.sport, { hartTageMax: opts?.hartTageMax });
-  if (iv.gilt && mitAusdauerkern(opts?.sport)) return katalogFenster(wochenstunden, iv.reize, zyklusBudget, opts?.hartTageMax);
+  const iv = intensitaetsverteilung(wochenstunden, level, opts?.sport, { hartTageMax: opts?.hartTageMax, blockmodell: opts?.blockmodell });
+  if (iv.gilt && mitAusdauerkern(opts?.sport) && !opts?.blockmodell) return katalogFenster(wochenstunden, iv.reize, zyklusBudget, opts?.hartTageMax);
   // Greift R-51 nicht (Einsteiger, kein hinterlegtes Volumen), gibt es keine
   // belastbare Untergrenze — dann bleibt es beim Zyklus-Budget allein.
   const min = iv.gilt ? iv.reize : 0;
@@ -122,8 +133,12 @@ export function intensitaetsverteilung(
   wochenstunden: number | null | undefined,
   level: Level,
   sport: Sport | string | null | undefined,
-  /** Masters (R-83): hoechstens so viele harte Tage — die Zahl und der Text des Katalogs richten sich danach. */
-  opts: { hartTageMax?: number } = {},
+  /**
+   * hartTageMax — Masters (R-83): hoechstens so viele harte Tage, die Zahl und der Text des
+   * Katalogs richten sich danach. blockmodell — Rad/MTB in einer vereinbarten Blockphase: dann
+   * die Verteilung des Blockmodells statt des Katalogs (lib/grundmodell.ts blockmodellAm).
+   */
+  opts: { hartTageMax?: number; blockmodell?: boolean } = {},
 ): Intensitaetsverteilung {
   // R-03: fuer Einsteiger gilt R-51 ausdruecklich NICHT ("kein Block-Zyklus,
   // keine Intensitaets-Feinsteuerung dieser Art fuer Einsteiger"). Sie brauchen
@@ -140,7 +155,7 @@ export function intensitaetsverteilung(
   }
 
   // Sportarten mit Ausdauerkern: der Reiz-Mindestkatalog nach Wochenstunden (siehe unten).
-  if (mitAusdauerkern(sport)) return katalogVerteilung(wochenstunden, opts?.hartTageMax);
+  if (mitAusdauerkern(sport) && !opts?.blockmodell) return katalogVerteilung(wochenstunden, opts?.hartTageMax);
 
   // Kein oder offenes Wochenziel (0 heisst "der Coach bestimmt", null heisst
   // "nie gefragt"). Dann gibt es keine Volumenbasis — und eine erfundene waere

@@ -324,6 +324,14 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // dann gilt weiterhin die statische Rotation als ehrlicher Fallback.
   planPhaseLabel: text("plan_phase_label"),
   planPhaseFocus: text("plan_phase_focus"),
+  /**
+   * Der Montag der Woche, die das Phasen-Label meint: die erste ganze Woche des Fensters, das
+   * der letzte gelungene Neuaufbau geplant hat — null, wenn das Fenster mitten in der Woche
+   * begann (dann ist unklar, welche Woche gemeint ist). Daran pruefen /plan, das Edit-Werkzeug
+   * und das Netz eine "Entlastungswoche" wie der Neuaufbau (lib/wochenumfang.ts, Migration
+   * 0124, 17.11.2026). Geschrieben nur zusammen mit dem Label.
+   */
+  planPhaseWoche: text("plan_phase_woche"),
   planMacroOutlook: jsonb("plan_macro_outlook").$type<{ weekOffset: number; label: string; focus: string }[]>(),
   // Essens-Foto-Analyse (lib/meal.ts): Referenzmass für die Portionsgrössen-
   // Schätzung auf Fotos. Beim ALLERERSTEN Essensfoto (null) fragt der Coach
@@ -709,6 +717,12 @@ export type WakeState = {
   gemeldetAm?: string | null;
   /** true = die Korrektur fuer diesen Tag ist bereits raus. */
   korrekturGesendet?: boolean;
+  /**
+   * Die Tage (YYYY-MM-DD, hoechstens die letzten sieben), an denen die Nacht spaeter kam als die
+   * Geduld des Morgengrusses oder gar nicht (lib/engines/wake.ts). Geht ueber den Tageswechsel mit,
+   * anders als die Felder oben. Kein Schema-Wechsel noetig (jsonb).
+   */
+  spaeteNaechte?: string[];
 };
 
 // Tagesziele für den Ernährungsspeicher. Bewusst als JSONB (wie
@@ -1137,8 +1151,11 @@ export type SkelettWochenregel = {
    * "sport": eine Abmachung ueber eine Sportart je Woche ("Rad 1x pro Woche, wenn es
    * drin liegt", Fynn 05.11.2026) — dann traegt `sport` die SPORTS-Kennung. Gezaehlt
    * im Wochenvertrag (lib/wochenvertrag.ts) wie Kraft und Qualitaet.
+   *
+   * "block": die Blockphase von Rad/MTB (lib/grundmodell.ts, 17.11.2026) — kein Zaehler,
+   * sondern ein Zeitraum (ab, bis, grund; 4-12 Wochen), in dem das Blockmodell gilt.
    */
-  typ: "kraft" | "qualitaet" | "vo2max" | "sport";
+  typ: "kraft" | "qualitaet" | "vo2max" | "sport" | "block";
   /** Nur bei typ "sport": welche Sportart (SPORTS-Kennung, z.B. "radsport"). */
   sport?: string;
   min?: number;
@@ -1700,6 +1717,14 @@ export const activities = pgTable(
     type: text("type").notNull(), // "Lauf" | "Rad" | "Kraft" | ...
     distanceKm: real("distance_km").notNull().default(0),
     durationMin: integer("duration_min").notNull().default(0),
+    /**
+     * Gesamtzeit in Minuten, wo die Quelle sie neben der Bewegungszeit liefert (Strava
+     * elapsed_time; duration_min ist dort moving_time). Nur fuer den Wochenumfang
+     * (lib/wochenumfang.ts umfangsMinuten): Stopps zaehlen bis zu einem Viertel der
+     * Bewegungszeit mit, sonst sank der Plan eines Stadtfahrers Woche fuer Woche, weil die
+     * Planzeile die ganze Dauer meint (Migration 0124, 17.11.2026). null = unbekannt.
+     */
+    gesamtMin: integer("gesamt_min"),
     avgHr: integer("avg_hr"),
     avgPaceMinPerKm: real("avg_pace_min_per_km"),
     source: text("source").notNull(), // "Strava" | "Garmin" | "Manuell"

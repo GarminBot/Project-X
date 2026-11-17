@@ -50,15 +50,16 @@ after(async () => {
 });
 
 /**
- * Eine Zone, in der es JETZT 09:xx Uhr ist — die Morgenzeit 07:00 ist vorbei,
- * die Notbremse (ab 11:00) noch nicht. Dasselbe Verfahren wie in
- * tests/morgenVonHand.test.mjs. Etc/GMT-N heisst UTC+N.
+ * Eine Zone, in der es JETZT 07:xx Uhr ist, und eine Morgenzeit hoechstens 15 Minuten davor:
+ * die Morgenzeit ist vorbei, die Geduld (eine Stunde, seit dem 17.11.2026) noch lange nicht.
+ * Dasselbe Verfahren wie in tests/morgenVonHand.test.mjs. Etc/GMT-N heisst UTC+N.
  */
 function morgenZone() {
-  let versatz = (((9 - new Date().getUTCHours()) % 24) + 24) % 24;
+  let versatz = (((7 - new Date().getUTCHours()) % 24) + 24) % 24;
   if (versatz > 14) versatz -= 24;
   return versatz === 0 ? "Etc/GMT" : `Etc/GMT${versatz > 0 ? "-" : "+"}${Math.abs(versatz)}`;
 }
+const morgenZeit = () => `07:${String(Math.max(0, new Date().getUTCMinutes() - 15)).padStart(2, "0")}`;
 
 /** Ein Konto mit EINER Garmin-Nacht, `vorTagen` Tage vor heute — und heute keiner. */
 async function konto(vorTagen) {
@@ -73,7 +74,7 @@ async function konto(vorTagen) {
     level: "amateur",
     coachIntroCompleted: true,
     timezone: zone,
-    morningBriefingTime: "07:00",
+    morningBriefingTime: morgenZeit(),
     // Aus: der Lauf prueft trotzdem und schreibt den Grund, ruft aber kein
     // Modell fuer den Gruss und stellt nichts zu.
     morningBriefingEnabled: false,
@@ -84,7 +85,7 @@ async function konto(vorTagen) {
 }
 
 test("Morgennachricht ohne Schlaf-Tracking in den letzten Tagen: die Uhrzeit entscheidet", async (t) => {
-  await t.test("letzte Nacht vor 70 Tagen (wie Christof): um 09 Uhr bereit, nicht erst um 11", async () => {
+  await t.test("letzte Nacht vor 70 Tagen (wie Christof): zur Morgenzeit bereit, nicht erst um 11", async () => {
     const { id, zone } = await konto(70);
     const out = await runDueProactiveWork(id);
     assert.match(out.briefingGrund, /Uhrzeit entscheidet/, `Zone ${zone}: ${out.briefingGrund}`);

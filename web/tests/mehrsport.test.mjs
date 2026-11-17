@@ -91,8 +91,9 @@ test("R-41: das Kontingent gilt fuer die SUMME", async (t) => {
 
   await t.test("Verdrahtung: der Coach-Kontext gibt den Masters-Deckel mit", () => {
     const c = readFileSync(new URL("../lib/coach.ts", import.meta.url), "utf8");
-    assert.match(c, /mehrsportRegeln\(\{[\s\S]{0,200}hartTageMax,\n\s*\}\)/);
-    assert.match(c, /pruefeMehrsportWoche\([\s\S]{0,400}wochenstunden: profile\.weeklyGoalHours, hartTageMax \}/);
+    // Seit dem 17.11.2026 auch die Blockphase von Rad/MTB (dort das Kontingent des Blockmodells).
+    assert.match(c, /mehrsportRegeln\(\{[\s\S]{0,200}hartTageMax,\n\s*blockmodell: blockmodellHeute,\n\s*\}\)/);
+    assert.match(c, /pruefeMehrsportWoche\([\s\S]{0,400}wochenstunden: profile\.weeklyGoalHours, hartTageMax, blockmodell: blockmodellHeute \}/);
   });
 
   await t.test("Kraft zaehlt NICHT ins Kontingent", () => {

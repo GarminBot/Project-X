@@ -20,6 +20,7 @@ import {
   SCHMERZ_GRENZE,
   TEST_NACH_ABSCHLUSS_TAGE,
   beinSperre,
+  kraftSatz,
   sperreAus,
   tagKurz,
   wendeMeldungAn,
@@ -61,7 +62,7 @@ export const INJURY_TOOL: Anthropic.Tool = {
         type: "array",
         items: { type: "string", enum: [...BESCHWERDE_SPORTARTEN] },
         description:
-          "Welche Sportarten die Stelle belastet (bei art schmerz). Laufen zieht Fussball mit. Bei update kommen sie DAZU, weg faellt keine. Kraft sperrst du hier nicht: pass die Uebungen an oder setz die Wochenzahl Kraft auf 0 (update_athlete_settings wochenregeln).",
+          "Welche Sportarten die Stelle belastet (bei art schmerz). Laufen zieht Fussball mit. Bei update kommen sie DAZU, weg faellt keine. Kraft ist hier keine Sportart: an den Beinen und bei einem Warnzeichen regelt die Sperre die Krafteinheiten selbst (in der Pause ohne Beine, in «nur locker» leichte Beinkraft); bei anderen Stellen passt du die Uebungen an.",
       },
       sportartenFrei: {
         type: "array",
@@ -182,7 +183,7 @@ export async function executeInjuryTool(userId: string, input: InjuryToolInput):
     } else if (b.stufe === "pause") {
       teile.push(
         "Sag ihm klar: keine Belastung in dieser Sportart, auch nicht locker und kein Probelauf, bis Gehen UND ein einfacher Belastungstest (zehnmal einbeinig hüpfen) schmerzfrei sind. " +
-          `Dann meldest du es (action update) und es gilt «nur locker»; Intensität frühestens ${LOCKER_MINDESTENS_TAGE} Tage später, Tests danach. Keine Diagnose, keine Heilungsdauer.`,
+          `Dann meldest du es (action update) und es gilt «nur locker»; Intensität frühestens ${LOCKER_MINDESTENS_TAGE} Tage später, Tests danach. Keine Diagnose, keine Heilungsdauer. ${kraftSatz(b)}`,
       );
       // Was der Code ersetzt, sind harte Einheiten (nicht Kraft, nicht der Text einer
       // lockeren Zeile): der Rest ist ein Auftrag an den Coach, kein Versprechen (Pruefer, 16.11.2026).
@@ -204,7 +205,7 @@ export async function executeInjuryTool(userId: string, input: InjuryToolInput):
     } else if (b.stufe === "locker") {
       const ab = shiftIsoDate(b.stufeSeit, LOCKER_MINDESTENS_TAGE);
       teile.push(
-        `Sag ihm: die Sportart ist wieder erlaubt, aber nur Grundlage, kurz beginnen. Harte Einheiten frühestens ab ${tagKurz(ab)}, Tests ab ${tagKurz(shiftIsoDate(ab, TEST_NACH_ABSCHLUSS_TAGE))}, wenn es schmerzfrei bleibt. Kommt der Schmerz zurück, sofort melden.`,
+        `Sag ihm: die Sportart ist wieder erlaubt, aber nur Grundlage, kurz beginnen. Harte Einheiten frühestens ab ${tagKurz(ab)}, Tests ab ${tagKurz(shiftIsoDate(ab, TEST_NACH_ABSCHLUSS_TAGE))}, wenn es schmerzfrei bleibt. Kommt der Schmerz zurück, sofort melden. ${kraftSatz(b)}`,
       );
     } else {
       teile.push(`Nichts gesperrt. Frag nach der nächsten Belastung nach: Schmerz 0–10 dabei, und am Morgen danach besser, gleich oder schlechter. Über ${SCHMERZ_GRENZE} oder schlechter → action update.`);

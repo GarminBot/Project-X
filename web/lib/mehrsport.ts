@@ -155,6 +155,8 @@ export function kontingent(
   sport: Sport | string | null | undefined,
   /** Masters (R-83): hoechstens zwei harte Tage — dieselbe Zahl wie die Masters-Zeile im Kontext. */
   hartTageMax?: number,
+  /** Rad/MTB in einer vereinbarten Blockphase (lib/grundmodell.ts blockmodellAm): dann das Zyklus-Budget. */
+  blockmodell?: boolean,
 ): number {
   if (level === "einsteiger") return 1;
   // R-51 kann die Zahl ANHEBEN (lib/intensitaet.ts, reizFenster). Ohne das
@@ -163,7 +165,7 @@ export function kontingent(
   // ihn vorschreibt. Seit dem Mindestkatalog (16.11.2026) traegt eine Woche mit
   // Ausdauerkern bis zu drei; ohne den Masters-Deckel stuende hier "3", zwei Zeilen
   // ueber "hoechstens 2" in der Masters-Zeile.
-  return reizFenster(wochenstunden, level, hartBudget(blockwoche), { sport, hartTageMax }).max;
+  return reizFenster(wochenstunden, level, hartBudget(blockwoche), { sport, hartTageMax, blockmodell }).max;
 }
 
 /** Die Disziplin einer geplanten Einheit, so grob wie noetig. */
@@ -201,6 +203,8 @@ export function pruefeMehrsportWoche(
     wochenstunden?: number | null;
     /** Masters (R-83): hoechstens zwei harte Tage. */
     hartTageMax?: number;
+    /** Rad/MTB in einer vereinbarten Blockphase (lib/grundmodell.ts blockmodellAm). */
+    blockmodell?: boolean;
   },
 ): MehrsportBefund[] {
   const befunde: MehrsportBefund[] = [];
@@ -215,7 +219,7 @@ export function pruefeMehrsportWoche(
   const harte = tage.filter(
     (t) => (HART.has(t.sessionTyp ?? "") || istMxEinheit(t.title)) && !ZAEHLT_NICHT.has(t.sessionTyp ?? ""),
   );
-  const budget = kontingent(a.level, a.blockwoche, a.wochenstunden, a.sport, a.hartTageMax);
+  const budget = kontingent(a.level, a.blockwoche, a.wochenstunden, a.sport, a.hartTageMax, a.blockmodell);
 
   // ── R-41, Teil 1: das Gesamt-Kontingent — HIER NICHT MEHR ────────────────
   //
@@ -291,9 +295,11 @@ export function mehrsportRegeln(a: {
   wochenstunden?: number | null;
   /** Masters (R-83): hoechstens zwei harte Tage. */
   hartTageMax?: number;
+  /** Rad/MTB in einer vereinbarten Blockphase (lib/grundmodell.ts blockmodellAm). */
+  blockmodell?: boolean;
 }): string {
   if (!a.mehrsport) return "";
-  const budget = kontingent(a.level, a.blockwoche, a.wochenstunden, a.sport, a.hartTageMax);
+  const budget = kontingent(a.level, a.blockwoche, a.wochenstunden, a.sport, a.hartTageMax, a.blockmodell);
   const zeilen = [
     `## Mehrsport (Abschnitt 4.1)`,
     ...(a.disziplinen.length > 0 ? [`Disziplinen: ${a.disziplinen.join(", ")}.`] : []),

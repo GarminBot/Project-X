@@ -127,6 +127,12 @@ export function einheitenText(plan: PlanDay[], datum: string): string | null {
 
 const WEEKDAYS = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 
+/** Die harte Einheit in der Blockwoche einer Blockphase von Rad/MTB (Text im Plan des Athleten). */
+export const BLOCKWOCHE_HARTE_EINHEIT =
+  "Harte Einheit der Blockwoche: Schwelle oder VO2max. Diese Woche trägt mehrere davon dicht hintereinander, danach folgen drei Wochen Grundlage.";
+/** Die eine harte Einheit in einer Grundlagenwoche der Blockphase. */
+export const BLOCKPHASE_GRUNDLAGE_HART = "Schwelle oder VO2max: die eine harte Einheit dieser Grundlagenwoche der Blockphase.";
+
 export function generateWeekPlan(
   sport: Sport,
   level: Level,
@@ -155,15 +161,29 @@ export function generateWeekPlan(
    * Fehlt = `level`, also das bisherige Verhalten.
    */
   skelettLevel?: Level,
+  /**
+   * Rad oder MTB in einer Woche der vereinbarten Blockphase (lib/grundmodell.ts blockmodellAm):
+   * dann das Muster des Blockmodells, wie bei Hyrox. `week` ist dann die Woche im Zyklus der
+   * Phase (lib/zyklus.ts blockZyklusWoche). Fehlt = das Grundmodell der Sportart.
+   */
+  blockmodell?: boolean,
 ): PlanDay[] {
-  const cocktail = getCocktail(sport, level);
   const strength = hasStrengthSlot(sport);
-  // Laufen, Triathlon, Langlauf, Rad und MTB haben keine Blockwoche (lib/grundmodell.ts).
-  const isBlockWeek = level !== "einsteiger" && week === 1 && !deload && grundmodell(sport) !== "kontinuierlich";
+  // Laufen, Triathlon, Langlauf, Rad und MTB haben keine Blockwoche (lib/grundmodell.ts) — ausser
+  // Rad und MTB in einer vereinbarten Blockphase.
+  const imBlockmodell = grundmodell(sport) !== "kontinuierlich" || blockmodell === true;
+  const isBlockWeek = level !== "einsteiger" && week === 1 && !deload && imBlockmodell;
+  // In der Blockphase von Rad/MTB passt der Text der Sportart ("Qualitätsreize nach Wochenstunden")
+  // nicht: der Katalog ruht dort. Die Zeile steht im Plan des Athleten, also in seinen Worten.
+  const blockphase = blockmodell === true && grundmodell(sport) === "kontinuierlich" && level !== "einsteiger";
+  const cocktail = blockphase
+    ? { ...getCocktail(sport, level), hit: isBlockWeek ? BLOCKWOCHE_HARTE_EINHEIT : BLOCKPHASE_GRUNDLAGE_HART }
+    : getCocktail(sport, level);
   // Eine Sportart mit Ausdauerkern traegt jede Woche mindestens zwei Qualitaetsreize (der
   // Mindestkatalog nach Wochenstunden, lib/intensitaet.ts): Schwelle und, drei Tage spaeter,
-  // VO2max oder Wettkampftempo. Die anderen Sportarten behalten ihre eine Einheit.
-  const zweiReize = level !== "einsteiger" && !deload && mitAusdauerkern(sport);
+  // VO2max oder Wettkampftempo. Die anderen Sportarten behalten ihre eine Einheit, ebenso Rad
+  // und MTB in den Grundlagenwochen einer Blockphase.
+  const zweiReize = level !== "einsteiger" && !deload && mitAusdauerkern(sport) && !imBlockmodell;
 
   // Wochenmuster: 0 = heute, ... 6 = in 6 Tagen.
   // "H" = HIT/Schwelle (cocktail.hit), "L" = LIT (cocktail.lit), "K" = Kraft, "R" = Ruhetag.
@@ -404,13 +424,22 @@ function wendeSkelettAn(
  * Nachlauf geht die Tage in Reihenfolge durch und macht einen harten Tag locker, der weniger als
  * 48 h nach dem letzten liegt — auch nach einem schon gespeicherten (`vorherHart`). Nur fuer
  * Sportarten mit Ausdauerkern: bei MX sind die Fahrtage die Struktur, bei Hyrox und den anderen
- * gilt ihr eigener Zyklus (die Blockwoche steht dort absichtlich dicht).
+ * gilt ihr eigener Zyklus (die Blockwoche steht dort absichtlich dicht). Dasselbe gilt fuer die
+ * Blockwoche einer vereinbarten Blockphase von Rad/MTB (`blockwocheAm`): zwei harte Tage in ihr
+ * stehen dicht, zu einem harten Tag davor oder danach gilt der Abstand.
  */
-export function standardplanMitAbstand(tage: PlanDay[], sport: Sport | null | undefined, vorherHart: readonly string[] = []): PlanDay[] {
+export function standardplanMitAbstand(
+  tage: PlanDay[],
+  sport: Sport | null | undefined,
+  vorherHart: readonly string[] = [],
+  blockwocheAm: (datum: string) => boolean = () => false,
+): PlanDay[] {
   if (!mitAusdauerkern(sport)) return tage;
   const hart = (t: PlanDay) => t.sessionTyp === "hit" || t.sessionTyp === "schwelle";
   const akzeptiert = [...vorherHart];
-  const zuDicht = (datum: string) => akzeptiert.some((d) => d !== datum && abstand(datum, [d]) < ABSTAND_TAGE);
+  // Wie lib/harteTage.ts: nur zwei harte Tage, die BEIDE in der Blockwoche liegen, duerfen dicht stehen.
+  const zuDicht = (datum: string) =>
+    akzeptiert.some((d) => d !== datum && abstand(datum, [d]) < ABSTAND_TAGE && !(blockwocheAm(d) && blockwocheAm(datum)));
   return [...tage]
     .sort((a, b) => a.date.localeCompare(b.date) || slotReihenfolge(a.slot) - slotReihenfolge(b.slot))
     .map((t) => {

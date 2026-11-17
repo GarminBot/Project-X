@@ -159,7 +159,8 @@ test("Phasen-Label und Makro-Ausblick des Neuaufbaus behaupten keinen Wiedereins
   assert.match(s, /const f = netz\.fundament;/, "die Fundamentphase aus demselben Pruef-Kontext wie das Netz");
   assert.match(s, /phasenTextOhneWiedereinstieg\(result\.currentPhase, w, f\)/);
   assert.match(s, /result\.macroOutlook\.map\(\(m\) => phasenTextOhneWiedereinstieg\(m, w, f\)\)/);
-  assert.match(s, /await recordRegenerationOutcome\(userId, null, phase, ausblick, stand\);/);
+  // Seit dem 17.11.2026 mit dem Montag der Woche, die das Label meint (plan_phase_woche) — der Anker bleibt "stand".
+  assert.match(s, /await recordRegenerationOutcome\(userId, null, phase, ausblick, stand, wochenMontag\(von\) === von \? von : null\);/);
   const netz = readFileSync(new URL("../lib/wochenvertragNetz.ts", import.meta.url), "utf8");
   assert.match(netz, /fundament: pruef\.fundament \}/, "das Netz gibt die Steuerung seines Pruef-Kontexts zurueck");
   assert.match(netz, /wiedereinstieg: null, fundament: null \}/, "und ohne Rechnung keine");
