@@ -39,6 +39,8 @@ import { LIVE_PROVIDER, LIVE_TOOLS, fuehreLiveWerkzeugAus } from "./live";
 import { CALENDAR_PROVIDERS, getAthleteProfile, getCoachMessages } from "./repo";
 import { trennenAbgelehnt, trennenVerlangt } from "./engines/trennAbsicht";
 import { anweisungAbgelehnt, anweisungZugestimmt, pruefeAnweisungsAenderung } from "./anweisungAenderung";
+import { levelAbgelehnt, levelZugestimmt } from "./levelRueckfrage";
+import { LEVELS, type Level } from "./framework";
 import { ablehnungsHinweis, type WerkzeugErgebnis } from "./engines/speicherBehauptung";
 
 const ALLE_WERKZEUGE: Anthropic.Tool[] = [
@@ -433,6 +435,20 @@ export async function dispatchCoachTool(
           void _abgelehnt;
           void _begruendung;
           abgelehnt.push(anweisungAbgelehnt(pruefung));
+          input = rest;
+        }
+      }
+      // Das Level nur mit seiner Antwort (lib/levelRueckfrage.ts, Entscheid vom 17.11.2026): ein
+      // Einsteiger mit zwoelf Trainingsjahren wird nie still zum Amateur, und eine ungefragte
+      // Nachricht (ohne Athletentext) stellt nie um.
+      if (typeof input.level === "string") {
+        const jetzt = (await getAthleteProfile(userId).catch(() => null))?.level ?? null;
+        const ziel = input.level as Level;
+        if (ziel !== jetzt && LEVELS.some((l) => l.id === ziel) && !levelZugestimmt(athletenText ?? "", await vorigeCoachNachricht(userId), ziel)) {
+          const { level: _abgelehnt, reasoning: _begruendung, ...rest } = input;
+          void _abgelehnt;
+          void _begruendung;
+          abgelehnt.push(levelAbgelehnt(ziel));
           input = rest;
         }
       }
