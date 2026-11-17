@@ -19,7 +19,7 @@ const LOKAL = /@(localhost|127\.0\.0\.1)/.test(process.env.DATABASE_URL ?? "");
 
 const L = await import("../lib/langerLauf.ts");
 const { baueWochenKontext } = await import("../lib/planPruefKontext.ts");
-const { wochenBilanzen, langerLaufBefund, wochenvertragAuftrag } = await import("../lib/wochenvertrag.ts");
+const { wochenBilanzen, langerLaufBefund, wochenvertragAuftrag, bilanzZeile } = await import("../lib/wochenvertrag.ts");
 const { pruefePlan } = await import("../lib/planSanity.ts");
 const { shiftIsoDate } = await import("../lib/time.ts");
 
@@ -52,6 +52,9 @@ test("eine Woche ohne Lauf ab der Schwelle ist ein Befund — in seinen Worten u
   assert.match(ohne.athletenText, /^In der Woche ab Mo 23\.11\. steht kein langer Lauf im Plan \(ab 50 Minuten, gemessen an deinen Läufen der letzten acht Wochen\)/);
   assert.match(ohne.text, /kein langer Lauf geplant — in jeder normalen Woche steht einer, ab 50 Min/);
   assert.equal(langerLaufBefund(bilanz(woche({}, { "2026-11-29": 60 }))), null, "ein Lauf von 60 Minuten am Sonntag");
+  // Die Zeile fuer den Coach zaehlt mit.
+  assert.match(bilanzZeile(bilanz(woche())), /Langer Lauf 0 von 1 \(ab 50 Min\)/);
+  assert.match(bilanzZeile(bilanz(woche({}, { "2026-11-29": 60 }))), /Langer Lauf 1 von 1/);
   assert.equal(langerLaufBefund(bilanz(woche({}, { "2026-11-29": 50 }))), null, "genau die Schwelle zaehlt");
   // Ein Ersatz aufs Rad ist kein Lauf.
   assert.ok(langerLaufBefund(bilanz(woche({ "2026-11-29": "Locker aufs Rad statt Longrun" }, { "2026-11-29": 90 }))));
