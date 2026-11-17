@@ -4,7 +4,7 @@ untertitel: Was du bekommst, was es kostet, wie du kündigst — und was Sniixx 
 beschreibung: AGB von Sniixx — Probezeit, Abo für 39 CHF pro Monat oder 399 CHF pro Jahr, Kündigung, Zahlung über Stripe, Haftung, Schweizer Recht.
 ---
 
-Stand: 6. November 2026
+Stand: 16. November 2026
 
 ## 1. Wer mit wem
 
@@ -15,6 +15,8 @@ Diese Bedingungen gelten zwischen dir und **Sniixx Intelligence**, Einzelfirma, 
 Sniixx ist ein Trainingsbegleiter für Ausdauer- und Fitnesssport. Die App liest die Trainings- und Gesundheitsdaten aus den Geräten und Diensten, die du selbst verbindest, rechnet daraus nach festen Regeln einen Trainingsplan, Tagesform, Belastungs-, Erholungs- und Ernährungshinweise, und lässt ein Sprachmodell diese in Worte fassen — im Chat, per Messenger und in ungefragten Nachrichten wie der Morgennachricht oder der Rückmeldung nach dem Training.
 
 **Sniixx ist keine medizinische Anwendung.** Die App stellt keine Diagnosen, ersetzt keine ärztliche Beratung und ist kein Medizinprodukt. Alle Hinweise sind Vorschläge für gesunde, erwachsene Sportlerinnen und Sportler. Ob du ein Training ausführst, entscheidest du selbst und auf eigene Verantwortung. Bei Schmerzen, Krankheitszeichen, bekannten Vorerkrankungen oder Schwangerschaft klärst du dein Training mit einer Ärztin oder einem Arzt ab, nicht mit der App.
+
+Auf Wunsch stellt Sniixx deine Daten zudem einem KI-Assistenten deiner Wahl zur Verfügung (siehe „Sniixx in KI-Apps“).
 
 Der Funktionsumfang entwickelt sich weiter. Sniixx darf Funktionen ergänzen, ändern oder einstellen, solange der Kern — Trainingsplan, Auswertung und Coach — erhalten bleibt.
 
@@ -72,6 +74,23 @@ Während der Pause **ruht der Coach**: keine Antworten, keine Planung, keine Nac
 
 **Danach läuft das Abo von selbst weiter.** Drei Tage vor dem Ende der Pause erinnert dich Sniixx mit dem Datum und dem Betrag der nächsten Belastung. Du kannst das Ende verschieben oder die Pause jederzeit früher beenden. Beendest du sie früher, laufen die angehängten Tage ab sofort weiter; sind keine angehängt, wird der Betrag sofort belastet. Kündigst du während der Pause, endet das Abo an dem Tag, an dem sonst die nächste Belastung käme — belastet wird dann nichts mehr.
 
+## 5c. Sniixx in KI-Apps
+
+Du kannst Sniixx mit einem KI-Assistenten verbinden, etwa mit Claude oder ChatGPT. Die App liest dann deine Sniixx-Daten. Erlaubst du es beim Verbinden, ändert sie auch Einträge in deinem Konto (Plan, Trainings, Messwerte, Mahlzeiten, Wettkämpfe, Leistungswerte) und legt geplante Einheiten auf deine Uhr. Daten, die nur von Strava stammen, gibt Sniixx dabei nicht heraus.
+
+**Im Coach inbegriffen.** Mit einem laufenden Abo nach „Abo und Preise“, während deiner Probezeit und solange Sniixx dein Konto von der Abo-Pflicht ausnimmt, ist die Verbindung mit KI-Apps ohne Aufpreis enthalten. Während einer Pause ist sie es nicht.
+
+**Eigenes Abo.** Ohne Coach gibt es die Verbindung mit KI-Apps als eigenes Abo:
+
+- **KI-Apps monatlich:** 9 CHF pro Monat, verlängert sich automatisch um jeweils einen Monat.
+- **KI-Apps jährlich:** 69 CHF pro Jahr, verlängert sich automatisch um jeweils ein Jahr.
+
+Dieses Abo umfasst nur die Verbindung mit KI-Apps, nicht den Coach, die Planung durch Sniixx, die ungefragten Nachrichten und die Auswertungen in der App. Damit die KI-App aktuelle Daten liest, synchronisiert Sniixx deine verbundenen Geräte weiter. In der App selbst siehst du ohne Coach den Stand wie unter „Probezeit“ beschrieben; was danach ankommt, liefert Sniixx nur an die KI-App. Zahlung, Zahlungsverzug, Preisänderungen und Kündigung richten sich nach „Abo und Preise“ und „Kündigung“. Pausieren gibt es für dieses Abo nicht, und beim Einladen von Freunden zählt es nicht als Abo.
+
+**Probezeit.** Die Verbindung mit KI-Apps steht dir **7 Tage kostenlos** zur Verfügung, ohne Angabe eines Zahlungsmittels. Die Probezeit beginnt mit deiner ersten Zustimmung und wird je Konto nur einmal gewährt. Schliesst du das Abo vorher ab, werden die restlichen Tage angerechnet wie unter „Abo und Preise“ beschrieben. Danach liefert Sniixx der KI-App keine Daten mehr, bis ein Abo läuft.
+
+**Was eine KI-App tut, verantwortet ihr Anbieter.** Die Antworten stammen von der KI-App, nicht von Sniixx, und für sie gelten die Bedingungen ihres Anbieters. Sniixx haftet nicht für diese Antworten und nicht dafür, was der Anbieter mit den Daten tut, die die App bei Sniixx abruft. Änderungen, die eine KI-App mit deiner Erlaubnis in deinem Konto vornimmt, gelten als deine eigenen. Trennen kannst du jede Verbindung jederzeit in der App unter „KI-Apps“. Eine Verbindung, die 90 Tage lang nicht genutzt wurde, meldet die KI-App neu an. Auch hier gilt: Sniixx ist keine medizinische Anwendung, und eine KI-App ist es ebenso wenig.
+
 ## 6. Kündigung
 
 Du kannst dein Abo **jederzeit** kündigen — im Kundenportal, das du über die Abo-Seite in der App erreichst. Die Kündigung wirkt zum Ende der laufenden Periode: bis dahin bleibt alles nutzbar, danach wird nichts mehr belastet. Für die bereits bezahlte Periode gibt es keine anteilige Rückerstattung; das gilt auch für das Jahresabo.
@@ -106,7 +125,7 @@ Sniixx läuft auf Rechenzentren Dritter und hängt von den Diensten ab, die du v
 
 Sniixx haftet für Schäden nur bei Absicht oder grober Fahrlässigkeit. Für leichte Fahrlässigkeit, für indirekte Schäden und entgangenen Gewinn sowie für Schäden aus der Nutzung von Trainingsvorschlägen ist die Haftung ausgeschlossen, soweit das Gesetz das zulässt. **Trainingsentscheide triffst du selbst.** Sniixx haftet nicht für Verletzungen, gesundheitliche Folgen oder Leistungseinbussen, die aus der Umsetzung der Vorschläge entstehen. Die Haftung für Personenschäden bleibt im gesetzlichen Umfang bestehen.
 
-Sniixx haftet nicht für Fehler in Daten, die von verbundenen Geräten und Diensten stammen, und nicht für Leistungen dieser Dritten.
+Sniixx haftet nicht für Fehler in Daten, die von verbundenen Geräten und Diensten stammen, und nicht für Leistungen dieser Dritten — auch nicht für die Antworten einer KI-App.
 
 ## 10. Daten
 

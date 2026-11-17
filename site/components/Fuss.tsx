@@ -2,7 +2,7 @@ import Link from "next/link";
 import Wortmarke from "./Wortmarke";
 import { anmeldenUrl } from "@/lib/app";
 import { inhalt } from "@/lib/inhalte";
-import { RECHTS_SEITEN, SPORT_SEITE } from "@/lib/navigation";
+import { MCP_SEITE, RECHTS_SEITEN, SPORT_SEITE } from "@/lib/navigation";
 import { menueSeiten } from "@/lib/wissen";
 import { ZAHLUNGSARTEN } from "@/lib/zahlungsarten";
 
@@ -50,6 +50,9 @@ export default function Fuss() {
             {/* Die Sportarten nur hier, nicht im Menü der Kopfzeile: dort passt kein weiterer Punkt (components/Kopf.tsx). */}
             <Link href={SPORT_SEITE.pfad} className="block text-tinte hover:text-akzent">
               {SPORT_SEITE.titel}
+            </Link>
+            <Link href={MCP_SEITE.pfad} className="block text-tinte hover:text-akzent">
+              {MCP_SEITE.titel}
             </Link>
             <a href={anmeldenUrl()} className="block text-tinte hover:text-akzent">
               Anmelden

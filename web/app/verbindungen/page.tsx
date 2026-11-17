@@ -59,6 +59,8 @@ import ScrollZuAnbieter from "@/components/ScrollZuAnbieter";
 import SubmitButton from "@/components/SubmitButton";
 import { Abschnitt, Leer, tonKlasse } from "@/components/analytics/klartext/Rahmen";
 import { Hinweis } from "@/components/dashboard/Bausteine";
+import { SichtHinweis } from "@/components/SichtHinweis";
+import { ladeSicht } from "@/lib/sichtgrenze";
 import { aufzaehlung, kalenderAufgeklappt, verbindungenSchlagzeile } from "@/lib/verbindungenKlartext";
 import { geraetZu, teileAnbieter } from "@/lib/geraeteStand";
 import { verbindungsLage } from "@/lib/verbindungsLage";
@@ -475,8 +477,15 @@ export default async function VerbindungenPage({
   const beispiele = sportBeispiele(profile.sport);
   // Die Einheiten nur, wo die Stunden entscheiden (Fitness ohne Zweitsportart) —
   // dieselbe Regel wie /analytics, sonst sagte diese Seite etwas anderes.
+  //
+  // Ohne Coach zeigt die App den Stand bis zum Ende des Syncs (lib/sichtgrenze.ts).
+  // Die Verbindungen bleiben bedienbar — fuer eine KI-App sind sie das Abo —, der
+  // Satz oben sagt, wohin neue Daten gehen.
+  const sicht = await ladeSicht(user.sub);
   const einheitenFuerFolge =
-    hauptSportBucket(profile.sport, profile.secondarySports) === undefined ? mergeDuplicateActivities(await getActivities(user.sub, LAST_ZEILEN), profile.sourcePriority) : undefined;
+    hauptSportBucket(profile.sport, profile.secondarySports) === undefined
+      ? mergeDuplicateActivities(await getActivities(user.sub, LAST_ZEILEN, undefined, { bis: sicht.bis }), profile.sourcePriority)
+      : undefined;
   const radZuerst =
     laufRadFolge(disziplinReihenfolge(profile.sport, { zweitsportarten: profile.secondarySports, einheiten: einheitenFuerFolge, heute: todayIsoZurich() }))[0] === "ride";
   const byProvider = new Map(connections.map((c) => [c.provider, c]));
@@ -1110,6 +1119,20 @@ export default async function VerbindungenPage({
           </span>{" "}
           {kopf.rest}
         </h1>
+        {/* Der umgekehrte Weg: Sniixx in Claude oder ChatGPT (MCP, /ki) — wer
+            hier nach "Claude verbinden" sucht, soll die Seite finden. */}
+        <p className="mt-3 text-[13.5px] text-muted">
+          Sniixx in Claude oder ChatGPT nutzen?{" "}
+          <Link href="/ki" className="text-ink underline decoration-dotted underline-offset-4 hover:text-brand">
+            Unter KI-Apps
+          </Link>
+          .
+        </p>
+        {sicht.bis && (
+          <div className="mt-3">
+            <SichtHinweis sicht={sicht} />
+          </div>
+        )}
       </header>
 
       {/* Aus dem Chat oder der Einrichtung hierher gesprungen: ein sichtbarer Weg zurueck. */}

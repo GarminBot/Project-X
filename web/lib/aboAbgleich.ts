@@ -20,7 +20,8 @@ export async function gleicheAboAb(userId: string, abo: AboZustand, frischGeaend
   const veraltet = abo.status != null && ["active", "trialing", "past_due"].includes(abo.status) && !aboAktiv(abo);
   if (!frischGeaendert && !veraltet) return abo;
   try {
-    const sub = await holeNeuesteSubscription(abo.customerId);
+    // Nur Coach-Abos: ein MCP-Abo desselben Kunden gehoert nach mcp_konten (lib/mcp/).
+    const sub = await holeNeuesteSubscription(abo.customerId, { ohneMcp: true });
     if (!sub) return abo;
     const { zustand } = zustandAusSubscription(sub, stripePreise());
     await setzeAboZustand(userId, zustand, new Date());

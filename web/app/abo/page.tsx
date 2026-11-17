@@ -31,6 +31,8 @@ import { publicAppUrl } from "@/lib/appUrl";
 import { EmpfehlungsBlock } from "@/components/EmpfehlungsBlock";
 import { Hinweis } from "@/components/dashboard/Bausteine";
 import SubmitButton from "@/components/SubmitButton";
+import { doppeltBezahlt, mcpHaeltSyncWach } from "@/lib/mcp/zugang";
+import { leseMcpKonto } from "@/lib/mcp/kontoRepo";
 
 export const metadata = { title: "Abo" };
 
@@ -81,6 +83,11 @@ export default async function AboSeite({
   // Ein pausiertes Abo ist ein Abo: nichts zu kaufen, das Kundenportal bleibt.
   const abgeschlossen = lage.status === "abo" || lage.status === "pausiert";
   const brauchtKeins = lage.status === "freigeschaltet" && lage.bis == null;
+  // Ein eigenes Abo fuer KI-Apps neben dem Coach, der es einschliesst: der
+  // Athlet zahlt doppelt, bis er es kuendigt (lib/mcp/zugang.ts doppeltBezahlt).
+  const doppelt = doppeltBezahlt(lage, await leseMcpKonto(user.sub));
+  // Haelt ein Abo fuer KI-Apps den Sync am Leben, ruht er nicht (lib/mcp/zugang.ts).
+  const syncFuerKiApps = lage.status === "abgelaufen" && !lage.syncLaeuft && (await mcpHaeltSyncWach(user.sub));
 
   return (
     <div className="mx-auto w-full max-w-[46rem] space-y-9">
@@ -111,7 +118,7 @@ export default async function AboSeite({
 
       <section className="rise rise-2 space-y-3 border-t border-hairline pt-6">
         <h2 className="abschnitt-titel">Dein Stand</h2>
-        <p className="text-[15px] leading-relaxed text-ink">{probezeitText(lage)}</p>
+        <p className="text-[15px] leading-relaxed text-ink">{probezeitText(lage, { syncFuerKiApps })}</p>
         {!scharf && (lage.status === "laeuft" || lage.status === "abgelaufen") && (
           <p className="text-[13px] text-muted">
             Die Probezeit ist noch nicht scharf geschaltet — dein Zugang läuft bis dahin unverändert weiter.
@@ -126,6 +133,26 @@ export default async function AboSeite({
               Kündigen, Zahlungsmittel ändern, Rechnungen herunterladen — alles im Kundenportal von Stripe.
             </p>
           </form>
+        )}
+        {doppelt && (
+          <div className="space-y-3 pt-1">
+            <Hinweis art="warnung">
+              Dein Abo für{" "}
+              <Link href="/ki" className="underline decoration-dotted underline-offset-4 hover:text-brand">
+                KI-Apps
+              </Link>{" "}
+              läuft noch und wird weiter belastet. Im Coach ist es inbegriffen: kündige es im Kundenportal, dann endet es mit der
+              bezahlten Zeit.
+            </Hinweis>
+            {/* Mit Coach-Abo steht «Abo verwalten» schon oben; das Portal zeigt beide Abos. */}
+            {!abgeschlossen && (
+              <form action={oeffnePortalAction}>
+                <SubmitButton className={SEKUNDAER} pendingText="Kundenportal wird geöffnet…">
+                  Abo verwalten
+                </SubmitButton>
+              </form>
+            )}
+          </div>
         )}
       </section>
 

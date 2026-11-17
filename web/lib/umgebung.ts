@@ -371,6 +371,20 @@ export const VARIABLEN = [
     beginntMit("price_"),
   ),
   eintrag(
+    "STRIPE_PRICE_MCP_MONAT",
+    "Zahlung",
+    "feinjustierung",
+    "Preis-ID des MCP-Abos im Monat (9 CHF, eigenes Produkt in Stripe). Ohne sie gibt es auf /ki keinen Checkout; der MCP selbst und die Probezeit laufen trotzdem.",
+    beginntMit("price_"),
+  ),
+  eintrag(
+    "STRIPE_PRICE_MCP_JAHR",
+    "Zahlung",
+    "feinjustierung",
+    "Preis-ID des MCP-Abos im Jahr (69 CHF). Ohne sie bietet /ki nur das Monatsabo an.",
+    beginntMit("price_"),
+  ),
+  eintrag(
     "COACH_PROBEZEIT_AKTIV",
     "Zahlung",
     "feinjustierung",

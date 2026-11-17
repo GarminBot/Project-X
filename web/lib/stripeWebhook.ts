@@ -34,7 +34,7 @@
 // Die Abhaengigkeiten kommen als Parameter, damit das Modul ohne Netz und mit
 // der echten Datenbank testbar ist; die Route verdrahtet die echten.
 
-import { idVon, rechnungAus, zustandAusSubscription, type AboZustand, type SubscriptionAehnlich, type VerzugRechnung } from "./abo";
+import { idVon, istMcpSubscription, rechnungAus, zustandAusSubscription, type AboZustand, type SubscriptionAehnlich, type VerzugRechnung } from "./abo";
 
 export const STRIPE_QUELLE = "stripe";
 
@@ -84,6 +84,15 @@ export type WebhookAbhaengigkeiten = {
    * Aufrufer ohne Marketing (Tests) nichts nachreichen muss.
    */
   merkeZahlung?: (z: ZahlungFuerBilanz) => Promise<void>;
+  /**
+   * Das MCP-Abo (lib/mcp/zugang.ts): seine Preise und der Schreibweg nach
+   * mcp_konten. Optional — ohne sie verhaelt sich der Webhook wie vorher. Eine
+   * MCP-Subscription (Preis oder Metadatum produkt: mcp) geht NIE in die
+   * Spalten des Coachs, auch nicht, wenn hier etwas fehlt: dann wird sie
+   * uebergangen.
+   */
+  mcpPreise?: { monat: string | null; jahr: string | null };
+  setzeMcpAboZustand?: (userId: string, z: AboZustand, stand: Date) => Promise<"geschrieben" | "veraltet">;
 };
 
 /** Was die Bilanz von einer Zahlung braucht — aus der Rechnung bzw. der Charge gelesen. */
@@ -171,7 +180,16 @@ async function speichere(
   sub: SubscriptionAehnlich,
   stand: Date,
   userIdHinweis: string | null,
-): Promise<{ ergebnis: string; userId?: string; zustand?: AboZustand }> {
+): Promise<{ ergebnis: string; userId?: string; zustand?: AboZustand; mcp?: boolean }> {
+  if (istMcpSubscription(sub, deps.mcpPreise ?? {})) {
+    const { zustand, userId: ausMetadaten } = zustandAusSubscription(sub, deps.mcpPreise ?? {});
+    let userId = userIdHinweis ?? ausMetadaten;
+    if (!userId && zustand.customerId) userId = await deps.findeUserIdZuStripeCustomer(zustand.customerId);
+    if (!userId) return { ergebnis: "ignoriert: MCP-Subscription ohne Konto", mcp: true };
+    if (!deps.setzeMcpAboZustand) return { ergebnis: "ignoriert: MCP-Subscription, aber kein Schreibweg eingerichtet", userId, mcp: true };
+    const r = await deps.setzeMcpAboZustand(userId, zustand, stand);
+    return { ergebnis: `mcp ${r}: ${zustand.status}${zustand.plan ? ` (${zustand.plan})` : ""}`, userId, zustand, mcp: true };
+  }
   const { zustand, userId: ausMetadaten } = zustandAusSubscription(sub, deps.preise);
   let userId = userIdHinweis ?? ausMetadaten;
   if (!userId && zustand.customerId) userId = await deps.findeUserIdZuStripeCustomer(zustand.customerId);
@@ -220,11 +238,14 @@ async function verarbeite(event: EventAehnlich, deps: WebhookAbhaengigkeiten): P
       //
       // BEWUSST NICHT an checkout.session.completed: dort steht noch gar
       // nicht fest, ob bezahlt wurde.
-      if (event.type === "invoice.paid" && r.userId && istErsteEchteZahlung(o)) {
+      // Das Empfehlungsprogramm belohnt ein Coach-Abo (einen Monat zu 39 CHF),
+      // nicht das MCP-Abo.
+      if (event.type === "invoice.paid" && r.userId && !r.mcp && istErsteEchteZahlung(o)) {
         await deps.merkeErsteZahlung(r.userId);
       }
       if (event.type === "invoice.paid" && r.userId && deps.merkeZahlung) {
-        const zahlung = zahlungAusRechnung(o, r.userId, r.zustand?.plan ?? null, eventZeit);
+        const plan = r.zustand?.plan ?? null;
+        const zahlung = zahlungAusRechnung(o, r.userId, r.mcp ? `mcp-${plan ?? "?"}` : plan, eventZeit);
         if (zahlung) await deps.merkeZahlung(zahlung);
       }
       // ── DIE ABBUCHUNG IST FEHLGESCHLAGEN ──────────────────────────────
@@ -234,7 +255,9 @@ async function verarbeite(event: EventAehnlich, deps: WebhookAbhaengigkeiten): P
       // ein Ereignis zu einem schon gekuendigten Abo auch nicht. Die Mail
       // ist eine Zugabe — ihr Ergebnis steht im Text, ein Fehler wirft
       // nicht (sonst wiederholte Stripe das Schreiben des Zustands).
-      if (event.type === "invoice.payment_failed" && r.userId && r.zustand?.status === "past_due") {
+      // Die Verzug-Mail spricht vom Coach und seinen Preisen. Beim MCP-Abo
+      // erinnert Stripe selbst; der Zugang laeuft dieselbe Frist (aboAktiv).
+      if (event.type === "invoice.payment_failed" && r.userId && !r.mcp && r.zustand?.status === "past_due") {
         const rechnung = rechnungAus(o);
         if (rechnung) {
           const m = await deps.meldeZahlungsverzug(r.userId, rechnung, r.zustand);

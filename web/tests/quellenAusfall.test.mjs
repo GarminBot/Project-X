@@ -239,3 +239,40 @@ test("Tick nach der Probezeit: die Meldung ohne «ich plane derweil», bei ruhen
     await db.delete(users).where(eq(users.id, id));
   }
 });
+
+test("Tick nach der Probezeit mit Sniixx in KI-Apps: der Sync laeuft weiter, also kommt die Meldung, ohne «ich plane derweil»", async () => {
+  const { probezeitLage } = await import("../lib/probezeit.ts");
+  const { mcpKonten } = await import("../db/schema.ts");
+  // Die Coach-Probezeit ist auch in der Datenbank vorbei, sonst zaehlte der
+  // Zugang als «im Coach inbegriffen» und hielte den Sync nicht wach.
+  const vor60 = new Date(Date.now() - 60 * 24 * H);
+  const id = randomUUID();
+  await db.insert(users).values({ id, email: `ausfall-ki-${id}@test.invalid`, name: "Kim KI", createdAt: new Date("2026-10-01T08:00:00Z") });
+  await db.insert(athleteProfiles).values({ userId: id, sport: "laufsport", level: "amateur", coachIntroCompleted: true, timezone: "Europe/Zurich", setupCompletedAt: vor60 });
+  try {
+    await db.insert(connections).values({ userId: id, provider: "garmin", externalId: "g1" });
+    await merkeSyncSpur(id, "garmin", [{ name: "Abruf", ergebnis: "Garmin-Sitzung abgelaufen — bitte neu verbinden.", fehler: true }]);
+    const spaeter = Date.parse(leseFehlerSeit(await meta(id, "garmin"))) + (AUSFALL_STUNDEN + 1) * H;
+    const lauf = () =>
+      pruefeQuellenAusfall({
+        userId: id,
+        stunde: 10,
+        einrichtungFertig: true,
+        jetzt: spaeter,
+        // Am 10.12. ruht der Sync ohne KI-Apps (der Test darueber).
+        probezeit: { lage: probezeitLage({ ...ANKER, heute: "2026-12-10" }), env: PROBEZEIT_AN },
+      });
+
+    assert.deepEqual(await lauf(), [], "ohne Zugang fuer KI-Apps ruht der Sync, keine Meldung");
+
+    // Die Probezeit fuer KI-Apps seit zwei Tagen haelt den Sync wach (lib/mcp/zugang.ts mcpHaeltSyncWach).
+    await db.insert(mcpKonten).values({ userId: id, probeAb: new Date(Date.now() - 2 * 24 * H) });
+    const r = await lauf();
+    assert.equal(r.length, 1, `der Sync laeuft fuer die KI-App, also braucht der Athlet die Meldung: ${JSON.stringify(r)}`);
+    const [nachricht] = await db.select().from(coachMessages).where(eq(coachMessages.userId, id));
+    assert.match(nachricht.content, /verbinde Garmin neu/);
+    assert.doesNotMatch(nachricht.content, /plane/i, "der Coach pausiert, er plant nichts");
+  } finally {
+    await db.delete(users).where(eq(users.id, id));
+  }
+});

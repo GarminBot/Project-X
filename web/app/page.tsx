@@ -10,6 +10,7 @@ import { dispatchProactiveCheck } from "@/lib/proactive";
 import { nextRace, raceStatus, sportLabel, taperAnkerRennen } from "@/lib/framework";
 import { requireExistingUser } from "@/lib/auth";
 import { PARTNER_EINLADUNG_COOKIE } from "@/lib/partnerEinladungCookie";
+import { MCP_AUFTRAG_COOKIE } from "@/lib/mcp/auftragCookie";
 import { zyklusAnzeige, ladePlanSicht, phasenAnzeige, comparePlanToActual, REST_TITLE } from "@/lib/plan";
 import { urteileUeberlastung } from "@/lib/overload";
 import { lagerLage } from "@/lib/zyklus";
@@ -29,6 +30,7 @@ import {
 import { RHR_DEVICE, RHR_ESTIMATED, RHR_MANUAL, RHR_POLAR_NIGHTLY } from "@/lib/restingHrMethod";
 import { syncAllProviders } from "@/lib/sync";
 import { hinweisAnzeigen, probezeitFuer, probezeitLage, probezeitText } from "@/lib/probezeit";
+import { ladeSicht } from "@/lib/sichtgrenze";
 import { ABO_AKTIVIEREN_PFAD } from "@/lib/chatMarker";
 import { currentHourZurich, shiftIsoDate, todayIsoZurich } from "@/lib/time";
 import { dauerText } from "@/lib/zeitformat";
@@ -90,6 +92,12 @@ export default async function Dashboard({
   // der Einrichtung: ohne sie arbeitet Sniixx nicht mit Gesundheitsdaten.
   const einwilligung = einwilligungsAdresse(profile, "/");
   if (einwilligung) redirect(einwilligung);
+  // Eine KI-App (Claude, ChatGPT) wartet auf die Zustimmung, und die Anmeldung
+  // ist jetzt durch: zurueck auf /ki/verbinden — VOR der Einrichtung, die der
+  // MCP nicht braucht (lib/mcp/auftragCookie.ts).
+  if ((await cookies()).get(MCP_AUFTRAG_COOKIE)?.value) {
+    redirect("/api/mcp/weiter");
+  }
   if (!profile.coachIntroCompleted) {
     redirect("/einrichten");
   }
@@ -144,6 +152,10 @@ export default async function Dashboard({
     healthSource ?? getPrimaryHealthSource(user.sub, profile.sourcePriority),
   ]);
 
+  // Ohne Coach zeigt die App den Stand bis zum Ende des Syncs (lib/sichtgrenze.ts):
+  // was danach ankommt, geht nur an eine KI-App. Die Grenze gilt in den
+  // Abfragen selbst, vor ihrem limit.
+  const sicht = await ladeSicht(user.sub);
   const [rohAktivitaeten, healthDays, garminRow] = await Promise.all([
     // ── ALLE QUELLEN LADEN, DUPLIKATE ZUSAMMENFUEHREN ────────────────────
     //
@@ -164,15 +176,15 @@ export default async function Dashboard({
     // Liste nach dem Zusammenfuehren weniger Einheiten uebrig bleiben — mit 30
     // Rohzeilen waere die Wochensumme bei einem Athleten mit zwei Quellen
     // knapp geworden.
-    getActivities(user.sub, LAST_ZEILEN),
+    getActivities(user.sub, LAST_ZEILEN, undefined, { bis: sicht.bis }),
     // Ohne Umschalter (healthSource undefined) fällt jedes einzelne FELD auf
     // die nächste Quelle der Reihenfolge zurück; mit Umschalter gilt strikt
     // die gewählte Quelle. Beides ist gewollt: die automatische Anzeige soll
     // möglichst vollständig sein, die manuelle Wahl soll wirklich zwingen.
-    getHealthMetrics(user.sub, 7, healthSource, profile.sourcePriority),
+    getHealthMetrics(user.sub, 7, healthSource, profile.sourcePriority, { bis: sicht.bis }),
     // Garmins eigene Werte — lagen seit dem Sync in der Datenbank, waren aber
     // auf keiner Seite sichtbar, nur im Coach-Kontext.
-    getLatestGarminSnapshot(user.sub),
+    getLatestGarminSnapshot(user.sub, { bis: sicht.bis }),
   ]);
   // Duplikate zusammenfuehren — dasselbe Verfahren wie im Coach-Kontext.
   //
@@ -213,6 +225,10 @@ export default async function Dashboard({
       bonusTage: profile.probezeitBonusTage,
     });
   const probezeitHinweis = hinweisAnzeigen(probezeit);
+  // Ein Abo oder die Probezeit fuer KI-Apps haelt den Sync am Leben (lib/mcp/zugang.ts):
+  // dann steht im Hinweis nicht "der Sync ruht", sondern wohin die neuen Daten
+  // gehen. ladeSicht hat es oben schon gefragt, nur fuer genau diesen Fall.
+  const syncFuerKiApps = sicht.kiApp;
   const readiness = computeReadiness(
     healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, bodyBattery: h.bodyBattery })),
     activities.map((a) => ({ date: a.date, durationMin: a.durationMin })),
@@ -1200,7 +1216,7 @@ export default async function Dashboard({
             // Eine Pause hat der Athlet selbst gewaehlt — ein Hinweis, keine Warnung.
             <Hinweis art={probezeit.status === "abgelaufen" ? "gefahr" : probezeit.status === "pausiert" ? "info" : "warnung"}>
               <span className="font-medium text-ink">{probezeit.status === "abo" || probezeit.status === "pausiert" ? "Abo:" : "Probezeit:"}</span>{" "}
-              {probezeitText(probezeit)}{" "}
+              {probezeitText(probezeit, { syncFuerKiApps })}{" "}
               <Link
                 href={probezeit.status === "pausiert" ? ABO_AKTIVIEREN_PFAD : "/abo"}
                 className="text-ink underline decoration-dotted underline-offset-4"

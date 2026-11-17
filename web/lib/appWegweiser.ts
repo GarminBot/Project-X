@@ -174,6 +174,17 @@ export const WEGWEISER: readonly WegweiserSeite[] = [
     nicht: "Telegram und WhatsApp stehen NICHT hier, sondern unter «Coach»",
   },
   {
+    pfad: "/ki",
+    kurz: "Sniixx in Claude, ChatGPT und anderen KI-Apps (MCP)",
+    orte: [
+      { beschriftung: "Deine Adresse", knoepfe: ["Kopieren"] },
+      { beschriftung: "So verbindest du", was: "je App" },
+      { beschriftung: "Verbundene Apps", knoepfe: ["Trennen"] },
+      { beschriftung: "Abo", was: "MCP-Abo, im Coach-Abo inbegriffen" },
+    ],
+    nicht: "Geräte stehen unter «Verbindungen»",
+  },
+  {
     pfad: "/profil",
     kurz: "Stammdaten und Konto",
     orte: [

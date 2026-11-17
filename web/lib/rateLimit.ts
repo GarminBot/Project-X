@@ -243,6 +243,26 @@ export const EINHEIT_BILD_REGEL: LimitRegel = { maxVersuche: 10, fensterMinuten:
 /** Datenexport: eine komplette Kontokopie ist die teuerste Lese-Abfrage der App. */
 export const EXPORT_REGEL: LimitRegel = { maxVersuche: 3, fensterMinuten: 60, sperreMinuten: 60 };
 
+/**
+ * MCP: Registrierung neuer KI-Apps je IP (lib/mcp/oauthEndpunkte.ts).
+ *
+ * Grosszuegig, weil Claude sich bei JEDER neuen Verbindung neu registriert und
+ * alle Registrierungen aus Anthropics Adressbereich kommen — eine enge Grenze
+ * je IP traefe alle Athleten zusammen. Sie haelt nur ein Skript davon ab, die
+ * Tabelle zu fluten; das taegliche Aufraeumen nimmt unbenutzte Apps wieder weg.
+ */
+export const MCP_REGISTRIERUNG_REGEL: LimitRegel = { maxVersuche: 200, fensterMinuten: 60, sperreMinuten: 60 };
+
+/** MCP: Token-Anfragen je App (client_id), nicht je IP — dieselbe Begruendung wie oben. */
+export const MCP_TOKEN_REGEL: LimitRegel = { maxVersuche: 120, fensterMinuten: 10, sperreMinuten: 10 };
+
+/**
+ * MCP: Werkzeug-Aufrufe je Konto (app/mcp/route.ts). Eine KI ruft fuer eine
+ * Antwort oft zehn und mehr Werkzeuge; 300 in 10 Minuten trifft keinen
+ * Menschen, der fragt, aber eine Schleife, die nicht mehr aufhoert.
+ */
+export const MCP_REGEL: LimitRegel = { maxVersuche: 300, fensterMinuten: 10, sperreMinuten: 10 };
+
 /** Der Header, den ein Client bei 429 lesen kann — die Sekunden bis zur Freigabe. */
 export function retryAfter(sekunden: number): Record<string, string> {
   return { "retry-after": String(Math.max(1, Math.ceil(sekunden))) };

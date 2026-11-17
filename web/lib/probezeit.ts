@@ -60,7 +60,7 @@
 // Periodenende plus Kulanz, past_due bis zur Zahlungsverzugs-Frist.
 
 import { shiftIsoDate, todayIsoIn, zonenTeile } from "./time";
-import { aboAktiv, aboLage, aboPausiert, LEERES_ABO, type AboLage, type AboZustand } from "./abo";
+import { aboAktiv, aboLage, aboPausiert, datumText, LEERES_ABO, type AboLage, type AboZustand } from "./abo";
 import { publicAppUrl } from "./appUrl";
 
 /**
@@ -284,7 +284,12 @@ export function probezeitLage(
   // dann sofort, waehrend die Schluss-Mail (lib/probezeitMail.ts, derselbe
   // spaetere der beiden Tage) noch 14 Tage Sync versprach.
   const freiIso = freiBis ? zonenTeile(freiBis, p.timezone).iso : null;
-  const letzterFreierTag = freiIso && freiIso > endetAm ? freiIso : endetAm;
+  // Ebenso nach einem beendeten Abo: sein letzter bezahlter Tag (16.11.2026).
+  // Ohne ihn stand bei jemandem, der ein Jahr bezahlt hat, das Ende seiner
+  // Probezeit von damals da: der Sync ruhte am Tag nach dem Abo-Ende, und die
+  // Sichtgrenze (sichtBis) haette das ganze bezahlte Jahr verborgen.
+  const aboBis = beendetesAboBis(p.abo, p.timezone, heute);
+  const letzterFreierTag = [freiIso, aboBis].reduce<string>((spaetester, tag) => (tag && tag > spaetester ? tag : spaetester), endetAm);
   const syncBis = shiftIsoDate(letzterFreierTag, SYNC_NACHLAUF_TAGE);
   return {
     status: "abgelaufen",
@@ -295,6 +300,19 @@ export function probezeitLage(
     syncLaeuft: heute <= syncBis,
     laenge,
   };
+}
+
+/**
+ * Der letzte bezahlte Tag eines Abos, das nicht mehr laeuft (ISO, in der Zone
+ * des Athleten). Ein Abo, das nie bezahlt wurde (incomplete), zaehlt nicht;
+ * ein Ende in der Zukunft (sofort beendet) zaehlt als heute.
+ */
+function beendetesAboBis(abo: AboZustand | null | undefined, timezone: string | null | undefined, heute: string): string | null {
+  if (!abo?.status || abo.status === "incomplete" || abo.status === "incomplete_expired") return null;
+  const bis = alsDatum(abo.bis);
+  if (!bis) return null;
+  const iso = zonenTeile(bis, timezone).iso;
+  return iso > heute ? heute : iso;
 }
 
 /**
@@ -312,6 +330,29 @@ export function modellRuht(lage: ProbezeitLage, env: NodeJS.ProcessEnv = process
  */
 export function syncRuht(lage: ProbezeitLage, env: NodeJS.ProcessEnv = process.env): boolean {
   return probezeitAktiv(env) && lage.status === "abgelaufen" && !lage.syncLaeuft;
+}
+
+/**
+ * Bis zu welchem Tag die App synchronisierte Daten zeigt — null heisst: alles
+ * (16.11.2026, Fynn: „mit dem mcp soll lediglich die verbindung gehen, sonst
+ * nichts, also kein analyse etc. pp“).
+ *
+ * Ruht der Sync, zeigt die App den Stand bis zu seinem letzten Tag. Was danach
+ * noch ankommt (ein Abo fuer KI-Apps haelt den Sync am Leben, Apple Health
+ * und Strava liefern von selbst, die Knoepfe auf /verbindungen), liegt in der
+ * Datenbank und geht an die KI-App, aber nicht in Dashboard, Analyse, Plan
+ * und Ernaehrung. So schaltet das kleine Abo in der App nichts frei, und wer
+ * ganz ohne Abo ist, sieht nicht mehr als es: die AGB („Probezeit“)
+ * versprechen 14 Tage Sync, danach den Stand bis dahin. Mit einem Abo oder
+ * einer Freischaltung faellt die Grenze, und alles steht da.
+ *
+ * Angewendet nur ueber lib/sichtgrenze.ts (ladeSicht) und die SichtOpts der
+ * Lader in lib/repo.ts; ein Waechter (tests/sichtgrenze.test.mjs) haelt jede
+ * Seite daran.
+ */
+export function sichtBis(lage: ProbezeitLage | null, env: NodeJS.ProcessEnv = process.env): string | null {
+  if (!lage || lage.status !== "abgelaufen") return null;
+  return syncRuht(lage, env) ? lage.syncBis : null;
 }
 
 /** D4a: der Hinweis auf dem Dashboard — nur mit Schalter, sonst saehen die Bestandskonten "abgelaufen". */
@@ -354,7 +395,7 @@ function tagenText(n: number): string {
 }
 
 /** Text fuer den Dashboard-Hinweis (D4a) und die Admin-Zeile. */
-export function probezeitText(lage: ProbezeitLage): string {
+export function probezeitText(lage: ProbezeitLage, opts: { syncFuerKiApps?: boolean } = {}): string {
   switch (lage.status) {
     case "keine-einrichtung":
       return "Probezeit nicht gestartet — die Einrichtung ist nicht abgeschlossen.";
@@ -370,8 +411,14 @@ export function probezeitText(lage: ProbezeitLage): string {
       return lage.verbleibend === 0
         ? `Heute ist der letzte Tag deiner Probezeit (Tag ${lage.tag} von ${lage.laenge}).`
         : `Noch ${tagText(lage.verbleibend)} Probezeit (Tag ${lage.tag} von ${lage.laenge}).`;
-    case "abgelaufen":
-      return `Probezeit seit ${tagenText(lage.seitTagen)} abgelaufen — der Coach pausiert${lage.syncLaeuft ? `, der Sync laeuft noch bis ${lage.syncBis}` : ", der Sync ruht"}.`;
+    case "abgelaufen": {
+      const kopf = `Probezeit seit ${tagenText(lage.seitTagen)} abgelaufen — der Coach pausiert`;
+      if (lage.syncLaeuft) return `${kopf}, der Sync läuft noch bis ${datumText(lage.syncBis)}.`;
+      // Was die App danach zeigt, sagt sichtBis: den Stand bis syncBis.
+      return opts.syncFuerKiApps
+        ? `${kopf}. Neue Daten gehen nur noch an deine KI-App, hier siehst du den Stand bis ${datumText(lage.syncBis)}.`
+        : `${kopf}, der Sync ruht. Hier siehst du den Stand bis ${datumText(lage.syncBis)}.`;
+    }
   }
 }
 
@@ -435,8 +482,33 @@ export async function probezeitSperre(userId: string, env: NodeJS.ProcessEnv = p
   return lage && modellRuht(lage, env) ? lage : null;
 }
 
+/**
+ * Ruht der Coach (Probezeit vorbei oder Abo pausiert, mit Schalter)? Dann legt
+ * Sniixx nichts von selbst auf Uhr, Fern-Ziele und Kalender — weder der
+ * proaktive Lauf noch eine Planaenderung (16.11.2026). Ist der Anker nicht
+ * lesbar, ruht nichts: im Zweifel nicht sperren, wie ueberall hier.
+ */
+export async function coachRuhtFuer(userId: string, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
+  const lage = await probezeitFuer(userId, env);
+  return lage != null && modellRuht(lage, env);
+}
+
 /** Ruht der Hintergrund-Sync fuer diesen Athleten (D3a, 14 Tage nach dem Ende)? */
 export async function syncRuhtFuer(userId: string, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
-  const lage = await probezeitFuer(userId, env);
-  return lage != null && syncRuht(lage, env);
+  return syncRuhtBei(userId, await probezeitFuer(userId, env), env);
+}
+
+/**
+ * Wie `syncRuhtFuer`, mit einer schon gelesenen Lage (die Quellen-Meldung liest
+ * sie ohnehin). Wer fragt, ob der Sync eines Athleten ruht, fragt eine der
+ * beiden: `syncRuht` allein kennt Sniixx in KI-Apps nicht. So schwieg die
+ * Meldung ueber eine ausgefallene Quelle bei einem Abo fuer KI-Apps, obwohl der
+ * Sync weiterlief (gefunden am 17.11.2026 beim Einmischen von main).
+ */
+export async function syncRuhtBei(userId: string, lage: ProbezeitLage | null, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
+  if (lage == null || !syncRuht(lage, env)) return false;
+  // Sniixx in KI-Apps (Abo oder Probezeit dafuer) braucht frische Daten, auch
+  // wenn der Coach pausiert. Dynamisch geladen: lib/mcp/zugang.ts liest dieses Modul.
+  const { mcpHaeltSyncWach } = await import("./mcp/zugang");
+  return !(await mcpHaeltSyncWach(userId, env));
 }

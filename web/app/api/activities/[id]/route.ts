@@ -11,6 +11,7 @@
 // wie jede Seite; ein fremder Aufruf landet auf /login.
 import { requireExistingUser } from "@/lib/auth";
 import { getActivityById } from "@/lib/repo";
+import { imSichtfenster, ladeSicht } from "@/lib/sichtgrenze";
 
 export const runtime = "nodejs";
 
@@ -18,6 +19,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const user = await requireExistingUser();
   const { id } = await params;
   const row = await getActivityById(user.sub, id);
-  if (!row) return Response.json({ error: "Einheit nicht gefunden." }, { status: 404 });
+  // Hinter der Sichtgrenze (lib/sichtgrenze.ts) gibt es die Einheit in der App nicht.
+  if (!row || !imSichtfenster(row.date, await ladeSicht(user.sub))) return Response.json({ error: "Einheit nicht gefunden." }, { status: 404 });
   return Response.json(row);
 }

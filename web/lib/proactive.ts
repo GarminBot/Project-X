@@ -55,7 +55,7 @@ import { hatNachzubesserndeUhrEinheiten, ohneGarminVerbindung, raeumeWatchWaisen
 import { pruefeGeburtstagsgruss } from "./geburtstagsgruss";
 import { pruefeBewertungsfrage } from "./bewertungFrage";
 import { currentTimeIn, shiftIsoDate, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
-import { probezeitFuer } from "./probezeit";
+import { modellRuht, probezeitFuer } from "./probezeit";
 import { datumText } from "./abo";
 import { SCHLAF_TRACKING_TAGE } from "./geburtstag";
 import { abendHinweisErlaubt, essenHinweiseText } from "./essensvorschlag";
@@ -326,9 +326,15 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
   // sind sie "pushed" oder "push_failed", beides triggert nicht erneut.
   // Die Abo-Pause (lib/aboPause.ts): derselbe zwischengespeicherte Anker wie
   // in darfProaktiv, also keine zusaetzliche Abfrage im Normalfall.
-  const pause = await probezeitFuer(userId)
-    .then((l) => (l?.status === "pausiert" ? l : null))
-    .catch(() => null);
+  const lage = await probezeitFuer(userId).catch(() => null);
+  const pause = lage?.status === "pausiert" ? lage : null;
+  // Ruht der Coach (Probezeit vorbei, Abo pausiert), legt dieser Lauf nichts
+  // von selbst auf Uhr und Fern-Ziele (16.11.2026): der Weg auf die Uhr ruft
+  // fuer die Schritte ein Modell, und ein Abo fuer KI-Apps umfasst nur die
+  // Verbindung (Fynn: „sonst nichts“). Auf die Uhr kommt dann nur, was der
+  // Athlet ausdruecklich schickt — der Knopf auf /plan, das Werkzeug seiner KI-App.
+  // Dieselbe Regel wie coachRuhtFuer (lib/probezeit.ts, auch im Plan-Werkzeug), hier mit der schon geladenen Lage.
+  const coachRuht = lage != null && modellRuht(lage);
 
   let ohneGarmin = false;
   try {
@@ -351,18 +357,18 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     // Garmin nur mit Auto-Push (inoffizielle Anbindung, Default aus). Die
     // Fern-Ziele brauchen keinen zweiten Schalter — dort IST das Verbinden die
     // Freigabe; die Begruendung steht bei hatOffeneFernZiele.
-    // In einer Abo-Pause nichts auf die Uhr: der Plan ruht, und der Weg auf
-    // die Uhr ruft fuer die Schritte ein Modell (uhr-schritte).
+    // Ruht der Coach (coachRuht oben), nichts auf die Uhr: der Plan ruht, und
+    // der Weg auf die Uhr ruft fuer die Schritte ein Modell (uhr-schritte).
     // Faellig ist auch eine Einheit, die SCHON auf der Uhr liegt, aber eine
     // falsche Struktur traegt (seit dem 07.11.2026, lib/uhr/strukturPruefung.ts):
     // der Sammel-Push bessert sie ab morgen nach. Die Pruefung laeuft erst,
     // wenn sonst nichts ansteht — sie liest die Strukturen der Woche.
     const garminFaellig =
       !ohneGarmin &&
-      !pause &&
+      !coachRuht &&
       (await getGarminAutoPush(userId)) &&
       ((await hasPendingWatchWorkouts(userId, todayIso)) || (await hatNachzubesserndeUhrEinheiten(userId, todayIso)));
-    const zieleFaellig = !pause && (await (await import("./uhr/zieleLauf")).hatOffeneFernZiele(userId));
+    const zieleFaellig = !coachRuht && (await (await import("./uhr/zieleLauf")).hatOffeneFernZiele(userId));
     if (garminFaellig || zieleFaellig) {
       await dispatchWatchSync(userId);
     }

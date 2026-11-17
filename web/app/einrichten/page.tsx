@@ -17,7 +17,9 @@
  * oder der Wert von der Vorgabe abweicht. Vorbelegt wird nur aus
  * Geraetedaten, und dann steht es dabei.
  */
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { MCP_AUFTRAG_COOKIE } from "@/lib/mcp/auftragCookie";
 import { sportBeispiele } from "@/lib/sportBeispiele";
 import { hauptSportBucket } from "@/lib/sportreihe";
 import { einwilligungsAdresse } from "@/lib/einwilligung";
@@ -102,6 +104,10 @@ export default async function EinrichtenPage({ searchParams }: { searchParams: P
   // der Einrichtung: ohne sie arbeitet Sniixx nicht mit Gesundheitsdaten.
   const einwilligung = einwilligungsAdresse(profile, "/einrichten");
   if (einwilligung) redirect(einwilligung);
+  // Kam der Athlet aus einer KI-App (Claude, ChatGPT), die sich verbinden
+  // wollte, geht es zuerst dorthin zurueck — die Einrichtung des Coachs
+  // braucht der MCP nicht (lib/mcp/auftragCookie.ts).
+  if ((await cookies()).get(MCP_AUFTRAG_COOKIE)?.value) redirect("/api/mcp/weiter");
   if (profile.coachIntroCompleted) redirect("/");
 
   const schritt = aktuellerSchritt(profile.setupSchritt, params.schritt ?? null);

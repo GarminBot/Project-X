@@ -1488,6 +1488,11 @@ export async function deriveNutritionTargetsAction() {
 // eigene, billigere Aktion als die Erstberechnung.
 export async function refreshDailyNutritionTargetAction() {
   const user = await requireUser();
+  // Ruht der Sync, zeigt /ernaehrung den Stand bis zu seinem Ende
+  // (lib/sichtgrenze.ts) und zieht keinen Tagesbedarf nach: der kaeme aus dem
+  // Training von heute und kostete ein Modell, waehrend der Coach pausiert.
+  const { ladeSicht } = await import("./sichtgrenze");
+  if ((await ladeSicht(user.sub)).bis) return;
   // Der Frische-Kurzschluss in lib/nutritionStore.ts verhindert den Aufruf im
   // Normalfall — die Drossel faengt den Rest (ein Skript, das die Seite laedt).
   const drossel = await pruefeUndZaehle("ernaehrung", user.sub, ERNAEHRUNG_REGEL);

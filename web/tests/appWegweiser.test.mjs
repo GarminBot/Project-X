@@ -112,6 +112,7 @@ const QUELLEN = {
   "/verbindungen": ["app/verbindungen/page.tsx", "components/SourcePriorityPanel.tsx", "components/CalendarAccessPanel.tsx"],
   "/profil": ["app/profil/page.tsx", "components/KontoPanel.tsx", "components/MfaPanel.tsx"],
   "/abo": ["app/abo/page.tsx", "components/AboPauseAbschnitt.tsx"],
+  "/ki": ["app/ki/page.tsx", "components/KopierAdresse.tsx"],
   "/tools": ["app/tools/page.tsx"],
 };
 const MENUE_QUELLEN = ["components/Nav.tsx", "components/ThemeSchalter.tsx"];

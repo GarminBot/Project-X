@@ -450,7 +450,8 @@ test("der Sync laedt den Verlauf nach — nicht bei force, nicht ohne durchgekom
 
 test("die Analyse-Seite liest den Verlauf schlank und rendert den Grund, wenn nichts da ist", () => {
   const seite = readFileSync(new URL("../app/analytics/page.tsx", import.meta.url), "utf8");
-  assert.match(seite, /getGarminPrognosen\(user\.sub, shiftIsoDate\(todayIso, -\(PROGNOSE_MAX_TAGE - 1\)\)\)/);
+  // Mit der Sichtgrenze der Seite (lib/sichtgrenze.ts, seit 16.11.2026).
+  assert.match(seite, /getGarminPrognosen\(user\.sub, shiftIsoDate\(todayIso, -\(PROGNOSE_MAX_TAGE - 1\)\), bisSicht\)/);
   assert.match(seite, /<PrognoseVerlauf tage=\{prognose\.tage\} reihen=\{prognose\.reihen\} detail=\{prognose\.detail\} wer="Garmins Prognose" \/>/);
   assert.match(seite, /prognoseLeerGrund\(\{/);
   // Den Grund zu BERECHNEN reicht nicht: die Gegenprobe (Ausgabe durch {null}

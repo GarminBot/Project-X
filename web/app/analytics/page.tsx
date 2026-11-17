@@ -20,6 +20,7 @@
  */
 
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { requireExistingUser } from "@/lib/auth";
 import {
   getActivities,
@@ -88,6 +89,8 @@ import Leistungsprofil, { LeistungsZonen } from "@/components/analytics/klartext
 import Ernaehrung from "@/components/analytics/klartext/Ernaehrung";
 import PrognoseVerlauf from "@/components/analytics/klartext/PrognoseVerlauf";
 import { ladeEigenePrognose } from "@/lib/eigenePrognoseLaden";
+import { ladeSicht } from "@/lib/sichtgrenze";
+import { SichtHinweis } from "@/components/SichtHinweis";
 import { eigenePrognoseGrundlage } from "@/lib/eigenePrognose";
 
 export const metadata = { title: "Analyse" };
@@ -105,12 +108,22 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const todayIso = todayIsoZurich();
   const fensterStart = shiftIsoDate(todayIso, -(fensterTage - 1));
 
-  const [profile, activitySources, healthSources, races] = await Promise.all([
+  // Ohne Coach der Stand bis zum Ende des Syncs (lib/sichtgrenze.ts) — in
+  // jeder Abfrage unten, auch in Prognose und Ernaehrung.
+  const [profile, activitySources, healthSources, races, sicht] = await Promise.all([
     getAthleteProfile(user.sub),
     getActivitySources(user.sub),
     getHealthMetricSources(user.sub),
     getRaces(user.sub),
+    ladeSicht(user.sub),
   ]);
+  const bisSicht = { bis: sicht.bis };
+  // Wie Dashboard und /plan: vor dem Abschluss der Einrichtung gibt es hier
+  // nichts (16.11.2026). Ein Konto, das nur Sniixx in KI-Apps nutzt und die
+  // Einrichtung nie abschliesst, saehe sonst die ganze Analyse mit frischen
+  // Daten, ohne Probezeit und ohne Coach (Fynn: „sonst nichts“). Die
+  // Einrichtung selbst fragt vorher die Einwilligung.
+  if (!profile.coachIntroCompleted) redirect("/einrichten");
   const [primaryActivitySource, primaryHealthSource] = await Promise.all([
     getPrimaryActivitySource(user.sub, profile.sourcePriority),
     getPrimaryHealthSource(user.sub, profile.sourcePriority),
@@ -119,21 +132,21 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     // Ohne feste Quelle: dieselbe feldweise Ergaenzung wie auf dem Dashboard.
     // Mindestens 120 Tage, damit die Normen (60 Tage) auch am Fensteranfang
     // eine Grundlage haben.
-    getHealthMetrics(user.sub, Math.max(120, fensterTage + 60), undefined, profile.sourcePriority),
-    getActivities(user.sub, LAST_ZEILEN),
-    getNutritionSummary(user.sub),
-    getLatestGarminSnapshot(user.sub),
-    getGarminSnapshots(user.sub, Math.max(60, fensterTage), todayIso),
+    getHealthMetrics(user.sub, Math.max(120, fensterTage + 60), undefined, profile.sourcePriority, bisSicht),
+    getActivities(user.sub, LAST_ZEILEN, undefined, bisSicht),
+    getNutritionSummary(user.sub, { sicht: bisSicht }),
+    getLatestGarminSnapshot(user.sub, bisSicht),
+    getGarminSnapshots(user.sub, Math.max(60, fensterTage), todayIso, bisSicht),
     // Wettkampfprognose: nur Datum und vier Zeiten, immer fuer das laengste
     // Fenster der Ansicht (die kuerzeren sind Ausschnitte im Browser) —
     // unabhaengig vom Zeitraum-Schalter der Seite.
-    getGarminPrognosen(user.sub, shiftIsoDate(todayIso, -(PROGNOSE_MAX_TAGE - 1))),
+    getGarminPrognosen(user.sub, shiftIsoDate(todayIso, -(PROGNOSE_MAX_TAGE - 1)), bisSicht),
     // Fuer den Grund, wenn die Ansicht leer bleibt: ist Garmin ueberhaupt
     // verbunden, und was hat das Nachladen ergeben (connections.meta)?
     getConnectionOhneToken(user.sub, "garmin"),
     // Die eigene Prognose samt Verlauf — derselbe Lader wie im Coach-Kontext
     // (lib/eigenePrognoseLaden.ts), damit beide fuer heute dieselbe Zahl sehen.
-    ladeEigenePrognose(user.sub, { heute: todayIso, geburtsjahr: profile.birthYear ?? null, verlaufTage: PROGNOSE_MAX_TAGE }),
+    ladeEigenePrognose(user.sub, { heute: todayIso, geburtsjahr: profile.birthYear ?? null, verlaufTage: PROGNOSE_MAX_TAGE, sicht: bisSicht }),
   ]);
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
   // RF-12: Gewicht ausblenden, solange ein Energie-Verdacht nicht aerztlich
@@ -1028,6 +1041,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   return (
     <div className="mx-auto w-full max-w-[112rem] space-y-8">
       {kopf}
+      <SichtHinweis sicht={sicht} />
       {leerSeite ? (
         leer
       ) : (

@@ -115,8 +115,8 @@ test("die Lage — Kalendertage in der Zone des Athleten (Bestandskonto, 30 Tage
     const l45 = probezeitLage({ ...ANKER, heute: tag(45) });
     assert.equal(l45.status, "abgelaufen");
     assert.equal(l45.syncLaeuft, false);
-    assert.match(probezeitText(l45), /der Sync ruht/);
-    assert.match(probezeitText(l31), /Sync laeuft noch bis/);
+    assert.match(probezeitText(l45), /der Sync ruht\. Hier siehst du den Stand bis 14\.10\.2026\.$/);
+    assert.match(probezeitText(l31), /der Sync läuft noch bis 14\.10\.2026\.$/);
   });
 
   await t.test("ohne Abschluss laufen keine Probetage; ein Abo hat keine", () => {
@@ -365,7 +365,7 @@ test("14 Tage fuer neue Konten, 30 fuer den Bestand", async (t) => {
 // ── Die Gates ueber die echten Funktionen und die echte Datenbank ─────────
 
 const { db } = await import("../db/index.ts");
-const { users, athleteProfiles } = await import("../db/schema.ts");
+const { users, athleteProfiles, mcpKonten } = await import("../db/schema.ts");
 const { eq } = await import("drizzle-orm");
 const { darfChatten, darfProaktiv } = await import("../lib/budget.ts");
 const { setzeProbezeitFreischaltung } = await import("../lib/repo.ts");
@@ -403,7 +403,11 @@ test("die Gates: Chat, proaktiv, Sync — mit und ohne Schalter", async (t) => {
   const dauerhaftFrei = await konto(60, { probezeitFreiDauerhaft: true });
   const befristetFrei = await konto(60, { probezeitFreiBis: vorTagen(-60) });
   const freiAbgelaufen = await konto(60, { probezeitFreiBis: vorTagen(1) });
-  const alle = [laengstVorbei, imNachlauf, mittendrin, ohneEinrichtung, dauerhaftFrei, befristetFrei, freiAbgelaufen];
+  // Sniixx in KI-Apps haelt den Sync am Leben (lib/mcp/zugang.ts mcpHaeltSyncWach).
+  const mitKiAbo = await konto(60);
+  const mitKiProbe = await konto(60);
+  const kiProbeVorbei = await konto(60);
+  const alle = [laengstVorbei, imNachlauf, mittendrin, ohneEinrichtung, dauerhaftFrei, befristetFrei, freiAbgelaufen, mitKiAbo, mitKiProbe, kiProbeVorbei];
   t.after(async () => {
     for (const uid of alle) await db.delete(users).where(eq(users.id, uid));
     delete process.env.COACH_PROBEZEIT_AKTIV;
@@ -431,6 +435,20 @@ test("die Gates: Chat, proaktiv, Sync — mit und ohne Schalter", async (t) => {
     assert.match(pro.nachricht, /Probezeit abgelaufen — briefing/);
     assert.equal(await syncRuhtFuer(laengstVorbei), true);
     assert.equal((await probezeitSperre(laengstVorbei))?.status, "abgelaufen");
+  });
+
+  await t.test("60 Tage vorbei, aber Sniixx in KI-Apps: der Sync laeuft, der Coach bleibt still", async () => {
+    await db.insert(mcpKonten).values([
+      { userId: mitKiAbo, probeAb: vorTagen(40), aboStatus: "active", aboBis: vorTagen(-20), aboPlan: "monat", aboKuendigt: false },
+      { userId: mitKiProbe, probeAb: vorTagen(2) },
+      { userId: kiProbeVorbei, probeAb: vorTagen(20) },
+    ]);
+    probezeitCacheLeeren();
+    assert.equal(await syncRuhtFuer(mitKiAbo), false, "Abo fuer KI-Apps: die KI-App braucht frische Daten");
+    assert.equal((await darfChatten(mitKiAbo)).erlaubt, false, "der Coach pausiert trotzdem");
+    assert.equal((await darfProaktiv(mitKiAbo, "plan")).erlaubt, false, "und plant nichts");
+    assert.equal(await syncRuhtFuer(mitKiProbe), false, "Probezeit fuer KI-Apps: der Sync laeuft");
+    assert.equal(await syncRuhtFuer(kiProbeVorbei), true, "Probezeit fuer KI-Apps vorbei: der Sync ruht wieder");
   });
 
   await t.test("der Gesundheitsalarm ist NICHT ausgenommen (Entscheid 07.09.2026)", async () => {
@@ -644,6 +662,26 @@ test("Verdrahtung (Waechter)", async (t) => {
     }
     assert.ok(geprueft >= 5, `nur ${geprueft} Aufrufe gefunden — sucht der Waechter noch am richtigen Ort?`);
   });
+  await t.test("ob der Sync eines Athleten ruht, fragen nur syncRuhtFuer und syncRuhtBei", () => {
+    // `syncRuht` allein kennt Sniixx in KI-Apps nicht: damit schwieg die Meldung ueber
+    // eine ausgefallene Quelle bei einem Abo fuer KI-Apps, obwohl der Sync lief (17.11.2026).
+    const dateien = [];
+    const sammle = (dir) => {
+      for (const name of readdirSync(dir)) {
+        const pfad = `${dir}/${name}`;
+        if (statSync(pfad).isDirectory()) sammle(pfad);
+        else if (/\.(ts|tsx)$/.test(name)) dateien.push(pfad);
+      }
+    };
+    const wurzel = fileURLToPath(new URL("..", import.meta.url));
+    for (const d of ["app", "lib", "components"]) sammle(fileURLToPath(new URL(`../${d}`, import.meta.url)));
+    const roh = dateien
+      .map((d) => d.slice(wurzel.length))
+      .filter((d) => d !== "lib/probezeit.ts")
+      .filter((d) => /\bsyncRuht\(/.test(ohne(`../${d}`)));
+    assert.deepEqual(roh, [], "syncRuht( direkt aufgerufen — syncRuhtFuer oder syncRuhtBei nehmen");
+    assert.match(ohne("../lib/quellenAusfall.ts"), /syncRuhtBei\(p\.userId, lage, env\)/);
+  });
   await t.test("die AGB nennen beide Regeln, mit dem Stichtag aus dem Code", () => {
     const agb = readFileSync(new URL("../content/agb.md", import.meta.url), "utf8");
     const MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -664,7 +702,8 @@ test("Verdrahtung (Waechter)", async (t) => {
   await t.test("das Dashboard zeigt die Restlaufzeit nur ueber hinweisAnzeigen", () => {
     const p = ohne("../app/page.tsx");
     assert.match(p, /hinweisAnzeigen\(probezeit\)/);
-    assert.match(p, /probezeitText\(probezeit\)/);
+    // Seit dem 16.11.2026 mit dem Sync fuer KI-Apps (lib/mcp/zugang.ts mcpHaeltSyncWach).
+    assert.match(p, /probezeitText\(probezeit, \{ syncFuerKiApps \}\)/);
   });
   await t.test("/admin zeigt die Lage samt Freischaltung, nennt den Schalterzustand und kann sie setzen", () => {
     const a = ohne("../app/admin/page.tsx");

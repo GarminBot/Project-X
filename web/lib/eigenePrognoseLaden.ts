@@ -19,7 +19,7 @@ import {
   type EigenePrognoseKontextDaten,
 } from "./eigenePrognose";
 import type { PrognoseTag } from "./prognoseVerlauf";
-import { getLaeufeFuerPrognose } from "./repo";
+import { getLaeufeFuerPrognose, type SichtOpts } from "./repo";
 import { shiftIsoDate } from "./time";
 
 /** Der Coach bekommt heute und den Stand von vor 4 Wochen — dieselbe Spanne wie die Kennzahl auf der Seite. */
@@ -38,10 +38,11 @@ export function ladeFensterStart(heute: string, zurueckTage: number): string {
  */
 export async function ladeEigenePrognose(
   userId: string,
-  opts: { heute: string; geburtsjahr: number | null; verlaufTage?: number },
+  opts: { heute: string; geburtsjahr: number | null; verlaufTage?: number; sicht?: SichtOpts },
 ): Promise<EigenePrognoseKontextDaten & { verlauf: PrognoseTag[] }> {
   const verlaufTage = opts.verlaufTage ?? 0;
-  const laeufe = await getLaeufeFuerPrognose(userId, ladeFensterStart(opts.heute, Math.max(verlaufTage, KONTEXT_VERGLEICH_TAGE)));
+  // Die Sichtgrenze der Seite (lib/sichtgrenze.ts); der Coach gibt keine mit.
+  const laeufe = await getLaeufeFuerPrognose(userId, ladeFensterStart(opts.heute, Math.max(verlaufTage, KONTEXT_VERGLEICH_TAGE)), opts.sicht);
   const v = bereiteLaeufeVor(laeufe, opts.geburtsjahr);
   return {
     lage: berechneEigenePrognose(v, opts.heute),

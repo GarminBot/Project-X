@@ -152,7 +152,13 @@ test("Preise auf der Website sind die Preise im Code", () => {
   assert.equal(ZAHLEN.preis_monat, monat);
   assert.equal(ZAHLEN.preis_jahr, jahr);
   const jeMonat = Math.round((jahr / 12) * 100) / 100;
-  const erlaubt = [monat, jahr, jeMonat, monat * 12 - jahr, 0];
+  // Das Abo fuer KI-Apps (MCP, web/lib/mcp/zugang.ts, seit 16.11.2026) — ein
+  // eigenes Produkt mit eigenen zwei Preisen; auch sie nur aus dem Code.
+  const mcpMonat = Number(konstante("mcp/zugang.ts", /monat:\s*\{\s*chf:\s*(\d+)/));
+  const mcpJahr = Number(konstante("mcp/zugang.ts", /jahr:\s*\{\s*chf:\s*(\d+)/));
+  assert.equal(ZAHLEN.mcp_preis_monat, mcpMonat);
+  assert.equal(ZAHLEN.mcp_preis_jahr, mcpJahr);
+  const erlaubt = [monat, jahr, jeMonat, monat * 12 - jahr, 0, mcpMonat, mcpJahr];
   let genannt = 0;
   for (const datei of alleTexte()) {
     // Jede CHF-Zahl im gerenderten Text muss einer der zwei Preise, dem

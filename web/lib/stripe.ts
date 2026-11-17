@@ -29,7 +29,7 @@
 import Stripe from "stripe";
 import { publicAppUrl } from "./appUrl";
 import type { AboPlan } from "./abo";
-import { planAusPreisId } from "./abo";
+import { istMcpSubscription, planAusPreisId } from "./abo";
 import { PAUSE_METADATEN } from "./aboPause";
 
 export type StripeKonfiguration =
@@ -86,6 +86,19 @@ export function preisIdFuer(plan: AboPlan, env?: NodeJS.ProcessEnv): string {
 export function planFuerPreisId(priceId: string | null | undefined, env?: NodeJS.ProcessEnv): AboPlan | null {
   return planAusPreisId(priceId, stripePreise(env));
 }
+
+/**
+ * Die zwei Preise des MCP-Abos (lib/mcp/zugang.ts, 9 bzw. 69 CHF) — ein eigenes
+ * Produkt in Stripe. Optional: ohne sie gibt es auf /ki keinen Checkout, sonst
+ * aendert sich nichts. Woertlich gelesen wie die vier oben (tests/umgebung).
+ */
+export function stripeMcpPreise(env?: NodeJS.ProcessEnv): { monat: string | null; jahr: string | null } {
+  const monat = env ? env.STRIPE_PRICE_MCP_MONAT : process.env.STRIPE_PRICE_MCP_MONAT;
+  const jahr = env ? env.STRIPE_PRICE_MCP_JAHR : process.env.STRIPE_PRICE_MCP_JAHR;
+  return { monat: monat?.trim() || null, jahr: jahr?.trim() || null };
+}
+
+
 
 // Modul-Zustand mit Absicht: der SDK-Client haelt nur den Schluessel und einen
 // HTTP-Agenten, keine Athletendaten. Er wird je Invocation einmal gebaut; auf
@@ -215,6 +228,13 @@ export async function erstelleCheckoutUrl(p: {
   customerId: string;
   plan: AboPlan;
   /**
+   * Welches Produkt: der Coach (Standard, Preise STRIPE_PRICE_MONAT/_JAHR,
+   * zurueck auf /abo) oder das MCP-Abo (STRIPE_PRICE_MCP_*, zurueck auf /ki).
+   * Das Metadatum `produkt` geht an die Subscription — daran erkennt der
+   * Webhook sie auch, wenn die Preis-Variablen fehlen (lib/stripeWebhook.ts).
+   */
+  produkt?: "coach" | "mcp";
+  /**
    * Restliche Probetage, die angerechnet werden — als Stripe-Testphase.
    *
    * Bis zum 09.09.2026 VERFIELEN sie: wer an Tag 20 abschloss, verschenkte
@@ -231,18 +251,23 @@ export async function erstelleCheckoutUrl(p: {
   // Math.max(0, NaN) ist NaN, nicht 0 — ohne die Endlichkeitspruefung ginge ein
   // kaputter Wert als Trial-Dauer an Stripe.
   const trial = Number.isFinite(roh) ? Math.max(0, Math.trunc(roh)) : 0;
+  const mcp = p.produkt === "mcp";
+  const mcpPreis = mcp ? stripeMcpPreise()[p.plan] : null;
+  if (mcp && !mcpPreis) throw new Error("MCP-Abo nicht eingerichtet — es fehlt STRIPE_PRICE_MCP_MONAT oder STRIPE_PRICE_MCP_JAHR");
+  const seite = mcp ? "ki" : "abo";
+  const metadaten: Record<string, string> = mcp ? { userId: p.userId, plan: p.plan, produkt: "mcp" } : { userId: p.userId, plan: p.plan };
   const params: Stripe.Checkout.SessionCreateParams = {
     mode: "subscription",
     customer: p.customerId,
-    line_items: [{ price: preisIdFuer(p.plan), quantity: 1 }],
-    success_url: `${basis}/abo?erfolg=1`,
-    cancel_url: `${basis}/abo?abbruch=1`,
+    line_items: [{ price: mcpPreis ?? preisIdFuer(p.plan), quantity: 1 }],
+    success_url: `${basis}/${seite}?erfolg=1`,
+    cancel_url: `${basis}/${seite}?abbruch=1`,
     // Beide Wege zurueck zum Konto: client_reference_id auf der Sitzung, die
     // userId als Metadatum auf der Subscription, die daraus entsteht.
     client_reference_id: p.userId,
-    metadata: { userId: p.userId, plan: p.plan },
+    metadata: metadaten,
     subscription_data: {
-      metadata: { userId: p.userId, plan: p.plan },
+      metadata: metadaten,
       ...(trial > 0
         ? {
             trial_period_days: trial,
@@ -311,7 +336,7 @@ export async function erstelleCheckoutUrl(p: {
   // etwa nachdem der Athlet den Plan gewechselt hat (anderer Schluessel).
   const minute = Math.floor(Date.now() / 60_000);
   const s = await stripe.checkout.sessions.create(params, {
-    idempotencyKey: `checkout-${p.userId}-${p.plan}-${minute}`,
+    idempotencyKey: `checkout-${p.userId}-${mcp ? "mcp-" : ""}${p.plan}-${minute}`,
   });
   if (!s.url) throw new Error("Stripe hat keine Checkout-Adresse geliefert.");
   return s.url;
@@ -400,9 +425,13 @@ export async function holeSubscription(id: string): Promise<Stripe.Subscription>
  * liefert absteigend nach Erstellung; status "all", damit eine gerade
  * gekuendigte auch gefunden wird (sonst zeigte die Seite "kein Abo").
  */
-export async function holeNeuesteSubscription(customerId: string): Promise<Stripe.Subscription | null> {
-  const liste = await stripeClient().subscriptions.list({ customer: customerId, status: "all", limit: 1 });
-  return liste.data[0] ?? null;
+export async function holeNeuesteSubscription(customerId: string, opts: { ohneMcp?: boolean } = {}): Promise<Stripe.Subscription | null> {
+  // Ein Kunde kann neben dem Coach-Abo ein MCP-Abo haben. Der Abgleich auf
+  // /abo schreibt in die Spalten des COACHS — dort darf ein MCP-Abo nie
+  // landen, sonst schaltete es den Coach fuer 9 CHF frei.
+  const liste = await stripeClient().subscriptions.list({ customer: customerId, status: "all", limit: opts.ohneMcp ? 10 : 1 });
+  const mcpPreise = stripeMcpPreise();
+  return liste.data.find((s) => !opts.ohneMcp || !istMcpSubscription(s as never, mcpPreise)) ?? null;
 }
 
 /**

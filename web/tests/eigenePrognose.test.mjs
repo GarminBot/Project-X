@@ -512,7 +512,8 @@ test("der Block steht im echten Athletenkontext — und fehlt, wenn ein Pfad ihn
 
 test("Seite und Coach lesen ueber den einen Lader; der Parameter ist Pflicht; der Prompt kennt die Regel", () => {
   const seite = readFileSync(new URL("../app/analytics/page.tsx", import.meta.url), "utf8");
-  assert.match(seite, /ladeEigenePrognose\(user\.sub, \{ heute: todayIso, geburtsjahr: profile\.birthYear \?\? null, verlaufTage: PROGNOSE_MAX_TAGE \}\)/);
+  // Mit der Sichtgrenze der Seite (lib/sichtgrenze.ts, seit 16.11.2026); der Coach gibt keine mit.
+  assert.match(seite, /ladeEigenePrognose\(user\.sub, \{ heute: todayIso, geburtsjahr: profile\.birthYear \?\? null, verlaufTage: PROGNOSE_MAX_TAGE, sicht: bisSicht \}\)/);
   assert.match(seite, /\{ name: "Unsere Rechnung", inhalt: unsere \}/);
   assert.match(seite, /\{ name: "Garmin", inhalt: garminAnsicht \}/);
   // Die Verzweigung selbst: ohne Garmin-Werte nur unsere Rechnung, kein Reiter.
