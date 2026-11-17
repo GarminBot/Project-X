@@ -154,10 +154,16 @@ export function uhrText(p: PlanZeileEingabe): string {
 export function wettkampfText(p: PlanZeileEingabe): string {
   const l = p.wettkaempfe ?? [];
   if (l.length === 0) return "";
-  const namen = l
+  // Ein Pflichttermin von Dritten (lib/pflichttermin.ts) ist kein Wettkampf: eigene Zeile, nie verschieben.
+  const pflicht = l.filter((r) => r.kind === "pflichttermin");
+  const rennen = l.filter((r) => r.kind !== "pflichttermin");
+  const namen = rennen
     .map((r) => `${r.name}${r.kind === "trainingslager" ? " (Trainingslager)" : ` (Prio ${r.priority})`}`)
     .join(", ");
-  return ` ⚑ WETTKAMPF an diesem Tag: ${namen}`;
+  return (
+    (namen ? ` ⚑ WETTKAMPF an diesem Tag: ${namen}` : "") +
+    (pflicht.length ? ` ⚑ PFLICHTTERMIN an diesem Tag (nicht verschiebbar): ${pflicht.map((r) => r.name).join(", ")}` : "")
+  );
 }
 
 /**
@@ -227,7 +233,9 @@ function tagesTermineWorte(p: PlanNachrichtEingabe): string[] {
   const rennen = (p.wettkaempfe ?? [])
     // Abgesagtes gibt die Aufloesung nur /plan mit; hier gilt: abgesagt heisst abgesagt.
     .filter((r) => !(r as { abgesagt?: boolean }).abgesagt)
-    .map((r) => (r.kind === "trainingslager" ? `Trainingslager: ${r.name}` : `Wettkampf: ${r.name} (Prio ${r.priority})`));
+    .map((r) =>
+      r.kind === "trainingslager" ? `Trainingslager: ${r.name}` : r.kind === "pflichttermin" ? `Pflichttermin: ${r.name}` : `Wettkampf: ${r.name} (Prio ${r.priority})`,
+    );
   const gemeinsam = (p.gemeinsam ?? []).map((g) => {
     const kenn = [g.startTime ? `um ${g.startTime}` : null, g.dauerMin ? `${g.dauerMin} Min` : null, GEMEINSAM_TYP_LABEL[g.typ]]
       .filter(Boolean)

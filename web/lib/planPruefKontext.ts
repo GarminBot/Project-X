@@ -52,6 +52,7 @@ import { serieDerWoche, wirksameRennserien, type RennserieMarker } from "./renns
 import { familieDerHauptsportart, normalisiereBeschwerden, sperreAus } from "./beschwerden";
 import type { FundamentEintrag, PerformanceSettings, TrainingSkeleton } from "@/db/schema";
 import { zielbaenderAus } from "./zielBaender";
+import { istPflichttermin } from "./pflichttermin";
 import { arbeitszeitStand, STUFEN_SPORTARTEN } from "./arbeitszeit";
 import { sichtbareSchwellen } from "./thresholds";
 
@@ -215,7 +216,10 @@ export function ausnahmenAus(a: {
     }
 
     const rennen = a.races.find((r) => r.kind !== "trainingslager" && r.date >= montag && r.date <= sonntag);
-    if (rennen) out.push({ art: "wettkampf", von: montag, bis: sonntag, grund: `Wettkampfwoche (${rennen.name})`, gilt: ["qualitaet"] });
+    if (rennen) {
+      const grund = istPflichttermin(rennen) ? `Woche mit Pflichttermin (${rennen.name})` : `Wettkampfwoche (${rennen.name})`;
+      out.push({ art: "wettkampf", von: montag, bis: sonntag, grund, gilt: ["qualitaet"] });
+    }
 
     const lagerWoche = lager.find((l) => l.date <= sonntag && (l.endDate ?? l.date) >= montag);
     if (lagerWoche) out.push({ art: "lager", von: montag, bis: sonntag, grund: `Trainingslager (${lagerWoche.name})`, gilt: ["kraft", "qualitaet"] });
@@ -477,7 +481,10 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   // Wettkaempfe stehen in `races`, nicht als Planzeile vom Typ "wettkampf": die Regel
   // "nie am Tag vor HIT oder Wettkampf" sah sie deshalb nicht, und das Netz haette den
   // Shakeout am Freitag vor dem Rennen durch Kraft ersetzt (Pruefer-Befund 11.11.2026).
-  const renntage = [...wettkampfDaten(races)];
+  // Ein Pflichttermin von Dritten (lib/pflichttermin.ts) zaehlt hier wie ein Wettkampftag: harter
+  // Tag beim Abstand, kein Kraft-Netz am Tag davor, Erholung danach.
+  const pflichttermine = races.filter(istPflichttermin).map((r) => ({ date: r.date, name: r.name }));
+  const renntage = [...wettkampfDaten(races), ...pflichttermine.map((t) => t.date)];
   // Zur Laufzeit nachsichtig (ein Aufrufer ohne TypeScript darf den Kontext nicht
   // kippen), im Typ Pflicht.
   const gesperrteTage = new Set<string>([...renntage, ...renntage.map((d) => shiftIsoDate(d, -1)), ...(a.terminTage ?? [])]);
@@ -520,6 +527,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   );
   const sportHart = (e: { type: string; title?: string | null }) => HARTE_NEBENSPORT.has(sportFamilie(e.type, e.title) ?? "") || istMxAufzeichnung(e.type, e.title);
   const abstand: PruefKontext["abstand"] = {
+    pflichttage: new Set(pflichttermine.map((t) => t.date)),
     mindestTage: rahmen ? HARTE_TAGE_ABSTAND_TAGE : ABSTAND_TAGE,
     blockwocheAm: (d) => profile.memberSince != null && istBlockwoche(profile.memberSince, wochenMontag(d), level, sport, blockOption),
     blockMindestTage: rahmen?.blockReduziert ? BLOCK_VERTEILT_ABSTAND_TAGE : null,
@@ -639,6 +647,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
       ? { art: fundament.art!, ohneUeberSchwelle: fundament.ohneUeberSchwelle, ohneIntensitaetBis: fundament.ohneIntensitaetBis }
       : null,
     wettkampfDaten: wettkampfDaten(races),
+    pflichttermine,
     // Nur noch fuer die uebrigen Wochenvergleiche (Kontinuitaet, Hyrox, Masters,
     // Varianten, Sprache) — aus Struktur, nie aus dem Label.
     wechselGrund: gerade?.grund ?? null,

@@ -77,6 +77,7 @@ import { dauerText } from "./zeitformat";
 import { protokollDerSchwelle, sichtbareSchwellen, TEST_PROTOKOLLE } from "./thresholds";
 import { schwellenWiderspruchBlock, schwellenWidersprueche } from "./schwellenWiderspruch";
 import { zielbaenderAus, zielbaenderBlock } from "./zielBaender";
+import { istPflichttermin, PFLICHTTERMIN_REGEL } from "./pflichttermin";
 import { faelligeZustandstexte, renderZustandstexte, testHeuteAnkuendigen } from "./zustandstexte";
 import { tagesGateRegeln } from "./frameworkDoc";
 import { normalisiereSkelett, offeneWochenzahlen, renderSkelett, skelettAbgleich, wochenregelLabel } from "./skeleton";
@@ -2572,11 +2573,13 @@ export function buildAthleteContext(params: {
   const raceList =
     races.length > 0
       ? races
-          .map(
-            (r) =>
-              `- ${r.date}: ${r.name} (Prioritaet ${r.priority}${r.note ? " - " + r.note : ""})${streckeZeile(r)}${r.id ? ` [id ${r.id}]` : ""}`,
+          .map((r) =>
+            // Ein Pflichttermin von Dritten (lib/pflichttermin.ts) ist kein Wettkampf: er heisst so, wie er ist.
+            istPflichttermin(r)
+              ? `- ${r.date}: PFLICHTTERMIN ${r.name} (von Dritten vorgegeben, nicht verschiebbar${r.note ? " - " + r.note : ""})${r.id ? ` [id ${r.id}]` : ""}`
+              : `- ${r.date}: ${r.name} (Prioritaet ${r.priority}${r.note ? " - " + r.note : ""})${streckeZeile(r)}${r.id ? ` [id ${r.id}]` : ""}`,
           )
-          .join("\n")
+          .join("\n") + (races.some(istPflichttermin) ? `\n${PFLICHTTERMIN_REGEL}` : "")
       : "Keine Wettkaempfe im Kalender. Erwaehnt der Athlet einen Termin, trag ihn mit manage_races ein - ohne Eintrag findet kein Tapering statt.";
 
   // Fuer den Chat (compact) eine gekuerzte Fassung. Vorher stand dort GAR

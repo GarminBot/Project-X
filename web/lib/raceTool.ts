@@ -25,6 +25,7 @@ import { pruefeAdresse } from "./fremdAbruf";
 import { streckensucheAngebracht } from "./streckenSuche";
 import { eckdatenGeaendert, planeNachStreckeNeu, stosseStreckensucheAn, sucheUndSpeichere } from "./streckenSucheAblauf";
 import { todayIsoIn, zeitzoneOderZurich } from "./time";
+import { PFLICHTTERMIN_KIND } from "./pflichttermin";
 
 export type RaceToolInput = {
   action: "add" | "update" | "delete" | "cancel" | "reinstate" | "clear_course" | "strecke_suchen" | "resultat" | "zeitbudget" | "taktik";
@@ -38,7 +39,7 @@ export type RaceToolInput = {
   priority?: RacePriority;
   sport?: Sport;
   note?: string;
-  kind?: "wettkampf" | "trainingslager" | "rennserie";
+  kind?: "wettkampf" | "trainingslager" | "rennserie" | "pflichttermin";
   endDate?: string;
   /** 16.3. Leerstring loescht den Block wieder. */
   vorbereitung?: Vorbereitungstyp | "";
@@ -94,12 +95,14 @@ export const RACE_TOOL: Anthropic.Tool = {
       note: { type: "string", description: "Distanz, Zielzeit, Ort." },
       kind: {
         type: "string",
-        enum: ["wettkampf", "trainingslager", "rennserie"],
+        enum: ["wettkampf", "trainingslager", "rennserie", "pflichttermin"],
         description:
           "Default wettkampf. trainingslager = Volumen steigt 30-50 %, danach Abklingwoche. Braucht endDate. " +
           "rennserie = MX-/SX-Rennserie (nur Hauptsportart Motocross, R-85): date = ERSTES, endDate = LETZTES Serienrennen. Zwischen beiden plant der Coach " +
           "im Rennserien-Mikrozyklus statt im 3:1-Aufbau, danach folgt die Bike-Pause. Die einzelnen Rennen bleiben eigene Wettkaempfe (kind wettkampf). " +
-          "Aendern oder absagen laesst sich eine Serie nicht — loeschen (delete, id aus dem Block MX-Rennserie) und neu anlegen.",
+          "Aendern oder absagen laesst sich eine Serie nicht — loeschen (delete, id aus dem Block MX-Rennserie) und neu anlegen. " +
+          "pflichttermin = ein Termin, den Dritte vorgeben und der nicht verschiebbar ist (Kader- oder Nationalteam-Testtag, Selektion, Pflichttraining, Termin mit Praesenzpflicht): name, date, note mit Inhalt und erwarteter Belastung. " +
+          "Er zaehlt als harter Tag ohne Taper; die zwei Tage davor bleiben ohne harte Einheit. Ist unklar, ob ein Termin Pflicht ist, frag zuerst.",
       },
       endDate: { type: "string", description: "Trainingslager: letzter Tag. Rennserie: Datum des letzten Serienrennens." },
       grund: { type: "string", description: "Nur bei cancel: warum er ausfaellt, in seinen Worten (\"Platz gesperrt\")." },
@@ -522,6 +525,30 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
   const existing = await getRaces(userId);
   const duplicate = existing.find((r) => r.date === input.date && r.name.toLowerCase() === input.name!.toLowerCase());
   if (duplicate) return `"${input.name}" am ${input.date} steht bereits im Kalender (id ${duplicate.id}).`;
+
+  // ── EIN PFLICHTTERMIN VON DRITTEN (lib/pflichttermin.ts) ──────────────────
+  // Prioritaet C: kein Taper (computeTaper), er zaehlt als harter Tag. Kein Enddatum, keine
+  // Vorbereitung, keine Streckensuche — er ist kein Wettkampf.
+  if (input.kind === "pflichttermin") {
+    const profil = await getAthleteProfile(userId);
+    await addRace(userId, {
+      name: input.name,
+      date: input.date,
+      priority: "C",
+      sport: input.sport ?? profil.sport,
+      note: input.note,
+      kind: PFLICHTTERMIN_KIND,
+      endDate: null,
+      vorbereitung: null,
+    });
+    revalidatePath("/plan");
+    deferPlanRegeneration(userId, `Pflichttermin "${input.name}" eingetragen`, true);
+    return (
+      `Pflichttermin "${input.name}" am ${input.date} eingetragen (nicht verschiebbar). ` +
+      "Der Plan wird im Hintergrund darum herum gebaut: die zwei Tage davor ohne harte Einheit, am Tag danach locker oder Ruhe, und der Termin zaehlt als harter Tag der Woche. " +
+      "Schlag nie vor, ihn zu verschieben oder auszulassen."
+    );
+  }
 
   // Sportart nur nachschlagen, wenn das Werkzeug wirklich läuft — günstiger,
   // als sie durch den gesamten Dispatch zu reichen.

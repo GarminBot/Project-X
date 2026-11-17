@@ -458,7 +458,7 @@ function Woche({
                           </span>
                         ) : e.wettkampf ? (
                           <span className="mb-0.5 block text-[10.5px] font-medium uppercase tracking-[0.06em] text-amber-700 dark:text-amber-400">
-                            {e.wettkampf.kind === "trainingslager" ? "Trainingslager" : "Wettkampf"}
+                            {e.wettkampf.kind === "trainingslager" ? "Trainingslager" : e.wettkampf.kind === "pflichttermin" ? "Pflichttermin" : "Wettkampf"}
                           </span>
                         ) : zeit ? (
                           <span className="mb-0.5 block text-[10.5px] font-medium uppercase tracking-[0.06em] opacity-70">{zeit}</span>
@@ -666,7 +666,7 @@ function EinheitZeile({ e, aktiv, waehle }: { e: BandEinheit; aktiv: boolean; wa
             <span aria-hidden="true" className="mr-1.5 text-brand">✓</span>
           ) : e.wettkampf ? (
             <span className="mr-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-amber-700 dark:text-amber-400">
-              {e.wettkampf.kind === "trainingslager" ? "Lager" : "Wettkampf"}
+              {e.wettkampf.kind === "trainingslager" ? "Lager" : e.wettkampf.kind === "pflichttermin" ? "Pflichttermin" : "Wettkampf"}
             </span>
           ) : zeit ? (
             <span className="mr-1.5 text-[11.5px] text-faint">{zeit}</span>
@@ -786,8 +786,8 @@ function Karte({
           </p>
           {[...(e.wettkampf ? [e.wettkampf] : []), ...t.wettkaempfe].map((r) => (
             <p key={r.raceId} className="mt-1 text-[13.5px] font-medium text-amber-700 dark:text-amber-400">
-              {r.kind === "trainingslager" ? "Trainingslager" : "Wettkampf"}: {r.name}
-              {r.kind === "trainingslager" ? "" : ` · Prio ${r.priority}`}
+              {r.kind === "trainingslager" ? "Trainingslager" : r.kind === "pflichttermin" ? "Pflichttermin" : "Wettkampf"}: {r.name}
+              {r.kind === "trainingslager" ? "" : r.kind === "pflichttermin" ? " · nicht verschiebbar" : ` · Prio ${r.priority}`}
             </p>
           ))}
           <h4 className="mt-1 font-[family-name:var(--font-display)] text-[20px] font-bold leading-tight text-ink">{e.titel}</h4>

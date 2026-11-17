@@ -903,7 +903,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                   {[...vergangene].reverse().map((t) => (
                     <li key={t.r.id} className="flex items-baseline justify-between gap-3 py-2 text-[13px] text-muted">
                       <span>
-                        {t.r.name} <span className="text-faint">· {t.r.kind === "trainingslager" ? "Lager" : `Prio ${t.r.priority}`}</span>
+                        {t.r.name} <span className="text-faint">· {t.r.kind === "trainingslager" ? "Lager" : t.r.kind === "pflichttermin" ? "Pflichttermin" : `Prio ${t.r.priority}`}</span>
                       </span>
                       <span className="tnum text-[11px] text-faint">{kurzDatum(t.r.date)}</span>
                     </li>

@@ -83,6 +83,8 @@ export type AbstandKontext = {
   ausgenommenAm?: (datum: string) => boolean;
   /** Die Wettkampftage (aus `races` — sie stehen nicht als Planzeile da). */
   renntage?: ReadonlySet<string>;
+  /** Darunter die Pflichttermine von Dritten (lib/pflichttermin.ts) — nur fuer die Benennung im Befund. */
+  pflichttage?: ReadonlySet<string>;
   /** Traegt dieser Tag laut Wochenskelett einen festen Termin, der als hart zaehlt? */
   harterFixTag?: (datum: string) => boolean;
   /** Tage VOR heute mit einer aufgezeichneten harten Einheit (Nebensportart, Fahrtag). */
@@ -155,7 +157,7 @@ export function harteTage(zeilen: readonly HartZeile[], k: AbstandKontext): Map<
       else t.reize.push(z);
     }
   }
-  for (const d of k.renntage ?? []) gegeben(d, "Wettkampf");
+  for (const d of k.renntage ?? []) gegeben(d, k.pflichttage?.has(d) ? "Pflichttermin" : "Wettkampf");
   for (const d of k.aufgezeichnetHart ?? []) if (d < k.heute) gegeben(d, "aufgezeichnet");
   // DER HARTE FESTE TERMIN DES SKELETTS ZAEHLT, WIE AUCH IMMER SEINE ZEILE GETIPPT IST.
   // Die Normalisierung laesst die Zeile des Modells stehen, wenn sie den Termin abdeckt

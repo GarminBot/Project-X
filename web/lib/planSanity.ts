@@ -41,6 +41,7 @@ import { katalogAm, type BlockOption } from "./grundmodell";
 import { zielwertBefunde, type Zielbaender } from "./zielBaender";
 import { sportFamilie } from "./sportFamilie";
 import { arbeitszeitBefunde, type ArbeitszeitStand } from "./arbeitszeit";
+import { pflichtterminBefunde, type PflichtTermin } from "./pflichttermin";
 import { istMxEinheit } from "./mx";
 import { planDosis } from "./reiz";
 import { rennserieBefunde, type RennserieMarker } from "./rennserie";
@@ -105,7 +106,7 @@ export function athletenZeile(b: Pick<Befund, "art" | "stufe" | "text" | "athlet
 export type Befund = {
   /** Womit der Athlet den Befund verknuepfen kann. */
   datum?: string;
-  art: "tempo" | "puls" | "volumen" | "dauer" | "struktur" | "kontinuitaet" | "tonalitaet" | "intensitaet" | "kraft" | "umfang" | "test" | "zielwert" | "arbeitszeit";
+  art: "tempo" | "puls" | "volumen" | "dauer" | "struktur" | "kontinuitaet" | "tonalitaet" | "intensitaet" | "kraft" | "umfang" | "test" | "zielwert" | "arbeitszeit" | "pflichttermin";
   /** Eine Zeile im Klartext, ohne Fachjargon. */
   text: string;
   /**
@@ -419,6 +420,8 @@ export type PruefKontext = {
   blockOption?: BlockOption | null;
   /** Die Zielbaender aus dem letzten Test (lib/zielBaender.ts): jede Vorgabe einer Einheit liegt in ihrem Band. */
   zielbaender?: Zielbaender | null;
+  /** Die Pflichttermine von Dritten (lib/pflichttermin.ts): die zwei Tage davor ohne harte Einheit. */
+  pflichttermine?: readonly PflichtTermin[];
   /**
    * Die zuletzt erreichte Arbeitszeit je Reizart (lib/arbeitszeit.ts), ob die Stufen des Deltas
    * gelten (Rad, MTB) und welche Wochen eine Ausnahme der Qualitaet haben. Fehlt im Chat (er
@@ -511,6 +514,7 @@ export function pruefePlan(
   befunde.push(...pruefeTestOhneZiel(plan, ctx));
   befunde.push(...pruefeZielwerte(plan, ctx));
   befunde.push(...pruefeArbeitszeit(plan, ctx));
+  befunde.push(...pruefePflichttermine(plan, ctx));
 
   if (realitaet.einheiten === 0) return befunde;
 
@@ -1010,6 +1014,22 @@ function pruefeArbeitszeit(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
     datum: b.woche,
     art: "arbeitszeit" as const,
     stufe: "hinweis" as const,
+    text: b.text,
+    athletenText: b.athletenText,
+  }));
+}
+
+/**
+ * Eine harte Einheit in den zwei Tagen vor einem Pflichttermin (lib/pflichttermin.ts). Eine
+ * Warnung: der Termin ist nicht verschiebbar, also weicht die Einheit.
+ */
+function pruefePflichttermine(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  if (!ctx.pflichttermine?.length || plan.length === 0) return [];
+  const ab = ctx.wochen?.heute ?? plan.map((t) => t.date).sort()[0];
+  return pflichtterminBefunde(plan, ctx.pflichttermine, { ab }).map((b) => ({
+    datum: b.datum,
+    art: "pflichttermin" as const,
+    stufe: "warnung" as const,
     text: b.text,
     athletenText: b.athletenText,
   }));

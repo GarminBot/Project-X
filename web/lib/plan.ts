@@ -67,6 +67,7 @@ import { MX_WOCHE_AUFTRAG } from "./mx";
 import { zielwertAuftrag, zielwertBefunde } from "./zielBaender";
 import { katalogLuecke, kraftBefund, mxLuecke, qualitaetBefund, langerLaufBefund, sportBefunde, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
 import { arbeitszeitAuftrag } from "./arbeitszeit";
+import { pflichtterminAuftrag, pflichtterminBefunde } from "./pflichttermin";
 import { blockmodellAm, katalogAm, wirksameBlockOption, type BlockOption } from "./grundmodell";
 import { netzFuerNeuaufbau } from "./wochenvertragNetz";
 import { aktiveTerminTage, decktTerminAb, istAktiv } from "./partnerTermine";
@@ -2458,6 +2459,8 @@ async function neuplanungAusfuehren(
     // Die Arbeitszeit je Reizart steigt ueber den Block (lib/arbeitszeit.ts).
     const az = wochenKontext.kontext.arbeitszeit;
     if (az) wochenAuftrag += arbeitszeitAuftrag(az.stand, az.stufen);
+    // Pflichttermine von Dritten im Fenster: darum herum planen (lib/pflichttermin.ts).
+    wochenAuftrag += pflichtterminAuftrag(wochenKontext.kontext.pflichttermine ?? [], fenster.von, fenster.bis);
   } catch (err) {
     console.error(`Plan ${userId}: Wochenvertrag nicht rechenbar — der Plan entsteht ohne ihn:`, err);
     wochenKontext = null;
@@ -2626,6 +2629,8 @@ async function neuplanungAusfuehren(
           ...(wochenKontext?.kontext.zielbaender
             ? zielwertBefunde(r.workouts, wochenKontext.kontext.zielbaender, { ab: fenster.von, hauptFamilie: sportFamilie(profile.sport ?? undefined) }).map((b) => b.text)
             : []),
+          // Eine harte Einheit in den zwei Tagen vor einem Pflichttermin (lib/pflichttermin.ts).
+          ...pflichtterminBefunde(r.workouts, wochenKontext?.kontext.pflichttermine ?? [], { ab: fenster.von }).map((b) => b.text),
           // Eine Einheit, die eine gemeldete Beschwerde sperrt (lib/beschwerden.ts): der Code
           // ersetzte sie vor dem Schreiben ohnehin — der zweite Versuch gibt dem Coach die
           // Gelegenheit, die Woche selbst ohne die Sportart zu gestalten.

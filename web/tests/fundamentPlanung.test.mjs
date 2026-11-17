@@ -204,7 +204,7 @@ test("der Auftrag an den Neuaufbau nennt, was gilt — und nichts, wenn keine Ph
   // Nachtlauf, der es neben seiner Wochenbilanz las, ist weg), aus DERSELBEN Steuerung
   // wie Pruefung und Netz (baueWochenKontext), mit dem Wochenvertrag am Ende.
   const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
-  assert.match(lies("../lib/plan.ts"), /\}\) \+ fundamentAuftrag\(wochenKontext\.fundament\);/);
+  assert.match(lies("../lib/plan.ts"), /\}\) \+\s*fundamentAuftrag\(wochenKontext\.fundament\)(?:;| \+)/);
   assert.equal(existsSync(new URL("../lib/planRoll.ts", import.meta.url)), false, "der rollende Tageslauf ist zurueck");
 });
 
