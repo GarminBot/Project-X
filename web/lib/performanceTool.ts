@@ -24,6 +24,8 @@ import {
 // "Schwellenpace → 4.53min/km" waere genau die Schreibweise, die den Fehler
 // erzeugt hat.
 import { formatPace } from "./analyticsShaping";
+import { testVerlaufNeu } from "./fortschrittspfad";
+import { zurichDayKey } from "./time";
 
 /** Sportarten, in denen ein Laufleistungsmesser (Stryd) ohne Beleg plausibel ist — Riegel unten. */
 const LAUF_MIT_STRYD = new Set(["laufsport", "triathlon", "hyrox"]);
@@ -310,6 +312,9 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
       // Ein Wechsel des Protokolls gegenueber dem, das den bisherigen Wert ergab (lib/thresholds.ts).
       protokollWechsel.push(...protokollWechselAus(bisher, patch));
       const merged: PerformanceSettings = { ...bisher, ...patch };
+      // Der Verlauf der Tests (lib/fortschrittspfad.ts): ein Wert aus einem Test mit Protokoll kommt dazu.
+      const verlauf = testVerlaufNeu(bisher?.testVerlauf, patch, protokoll, zurichDayKey(new Date()));
+      if (verlauf) merged.testVerlauf = verlauf;
       // ── ZONEN VERSCHACHTELT MERGEN, NICHT ERSETZEN ──────────────────────
       //
       // Der flache Spread oben wuerde beim Setzen einer einzigen Rad-Zone die

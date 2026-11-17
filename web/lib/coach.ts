@@ -154,6 +154,7 @@ import { sessionVariantenBlock } from "./sessionVarianten";
 import { familienBlock } from "./einheitenFamilien";
 import { hauptsportZielBlock, hauptsportZielLage } from "./hauptsportZiel";
 import { steuergroessenZeile } from "./steuergroessen";
+import { fortschrittspfadAus, fortschrittspfadBlock } from "./fortschrittspfad";
 import { arztBlock } from "./dokumentWerte";
 import { istAthletin, leseGeschlecht } from "./geschlecht";
 import { EVIDENZ_HINWEIS } from "./regelEvidenz";
@@ -4075,7 +4076,22 @@ ${macroOutlookText}`
 }
 
 ${renderSaison(saison, compact)}
-## Reiz-Bilanz Laufen (gerechnet aus den Runden der Uhr)
+${
+  // Ein Leistungsziel ohne Wettkampfdatum (lib/fortschrittspfad.ts): ohne A-Wettkampf gibt es keine
+  // Saison und damit keine Trajektorie — dann der Pfad aus Ziel, letztem Test und Trainingsalter.
+  (() => {
+    if (compact || saison) return "";
+    const block = fortschrittspfadBlock(
+      fortschrittspfadAus({
+        goal: profile.goal,
+        performanceSettings: profile.performanceSettings,
+        trainingAgeYears: profile.trainingAgeYears,
+        wiedereinstieg: fundament.steuerung.laeuft && fundament.steuerung.art === "wiedereinstieg",
+      }),
+    );
+    return block ? `${block}\n` : "";
+  })()
+}## Reiz-Bilanz Laufen (gerechnet aus den Runden der Uhr)
 ${reizText}
 ## Wiedereinstieg (gerechnet aus den Trainingstagen, Abschnitt 11)
 ${wiedereinstieg.text}

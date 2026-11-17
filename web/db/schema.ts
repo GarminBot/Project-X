@@ -1463,6 +1463,12 @@ export type PerformanceSettings = {
    */
   ftpProtokoll?: { protokoll: string; wert: number };
   paceProtokoll?: { protokoll: string; wert: number };
+  /**
+   * Die Tests mit Protokoll, aelteste zuerst, hoechstens zwoelf (lib/fortschrittspfad.ts): daran misst
+   * der Fortschrittspfad eines Ziels ohne Wettkampfdatum, ob der Athlet im Pfad liegt. Geschrieben
+   * nur vom Werkzeug fuer die Schwellen, wenn ein Wert aus einem Test mit Protokoll kommt.
+   */
+  testVerlauf?: { datum: string; feld: "ftpWatts" | "thresholdPaceMinPerKm"; wert: number; protokoll: string }[];
 };
 
 // provider: "strava" | "garmin" | "whoop" | "oura" | "apple_health" | "telegram" | "whatsapp"
