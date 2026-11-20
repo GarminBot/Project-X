@@ -80,7 +80,8 @@ export const WATCH_DISTANCE_STEP_SCHEMA = {
 
 const WATCH_REPEAT_STEP_SCHEMA = {
   type: "object",
-  description: "Wiederholungsblock, z.B. '6x100m' oder '3 Runden Zirkel'. Enthält die Schritte EINER Runde.",
+  description:
+    "Wiederholungsblock, z.B. '6x100m' oder '3 Runden Zirkel'. Enthält die Schritte EINER Runde. Sätze × Wiederholungen ('3 Sätze à 8× 40/20'): ein Block je Satz mit allen Wiederholungen, nie mehrere Wiederholungen in einem Schritt.",
   properties: {
     kind: { type: "string", enum: ["repeat"] },
     iterations: { type: "integer", description: "Anzahl Runden, mind. 1." },

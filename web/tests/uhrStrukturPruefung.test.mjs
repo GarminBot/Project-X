@@ -53,6 +53,10 @@ import {
   OK_FYNN_KRAFT_LAENGER,
   OK_BAKKEN,
   OK_ERICH_LONGRUN_1X,
+  NOE_KURZINTERVALLE_GEFALTET,
+  OK_NOE_MIKRO_9X3,
+  OK_NOE_ANTRITTE_5X,
+  OK_NOE_KADENZ_4X5,
 } from "./uhrStrukturFaelle.mjs";
 
 // Zwei kleine echte Faelle, die nur die Normalisierung betreffen.
@@ -106,8 +110,9 @@ test("Erichs Peloton (60 Min) zweimal hintereinander faellt durch: 120 statt 60 
 
 test("Noes Ronnestad (3 Serien a 13x 30/15, 60 Min) als eine Serie a 3 faellt durch", () => {
   // Die alte Treue-Pruefung liess es durch: sie nimmt die KLEINSTE genannte
-  // Zahl ("3 Serien"), und 3 Belastungen waren da.
-  assert.deepEqual(schwer(NOE_RONNESTAD, SCHWELLEN_NOE), ["beginn", "dauer"]);
+  // Zahl ("3 Serien"), und 3 Belastungen waren da. Seit dem 20.11. faellt es
+  // auch an den Wiederholungen auf (3 Serien × 13 verlangen 39 Belastungen).
+  assert.deepEqual(schwer(NOE_RONNESTAD, SCHWELLEN_NOE), ["beginn", "dauer", "gefaltet"]);
   assert.match(befunde(NOE_RONNESTAD, SCHWELLEN_NOE).find((b) => b.art === "dauer").text, /nur 5 Min, geplant sind 60 Min/);
 });
 
@@ -163,6 +168,167 @@ test("die Grauzone schuetzt eine text-treue Struktur vor dem Ersatz (Probe vom 0
   assert.equal(uhrNachbesserungNoetig({ detail: textTreu.detail, durationMin: 80, watchPlan: textTreu.plan }, SCHWELLEN_NOE), false, "eine Vermutung wird nicht nachgebessert");
 });
 
+// ── WIEDERHOLUNGEN IN EINEM SCHRITT (20.11.2026) ────────────────────────────
+
+test("Noes Kurzintervalle (3 Saetze x 8x 40/20) mit den acht Wiederholungen in EINEM Schritt fallen durch", () => {
+  // So lag es am 19.11. auf der Uhr: 3x [6.4 Min am Stueck bei 300-320 W, 2.67
+  // Min locker, 4 Min locker]. Nichts schlug an: die Dauer (64 von 80 Min)
+  // liegt im Band, und die Treue nimmt die kleinste Zahl ("3 Saetze") — drei
+  // Belastungen waren da.
+  assert.deepEqual(schwer(NOE_KURZINTERVALLE_GEFALTET, SCHWELLEN_NOE), ["gefaltet"]);
+  const b = befunde(NOE_KURZINTERVALLE_GEFALTET, SCHWELLEN_NOE).find((x) => x.art === "gefaltet");
+  assert.match(b.text, /3 Sätze × 8 Wiederholungen/);
+  assert.match(b.text, /nur 3 Belastungen/);
+  assert.match(b.text, /je Satz ein Wiederholungsblock mit 8 Durchgängen/);
+  const zeile = { detail: NOE_KURZINTERVALLE_GEFALTET.detail, durationMin: 80, watchPlan: NOE_KURZINTERVALLE_GEFALTET.plan };
+  assert.equal(uhrNachbesserungNoetig(zeile, SCHWELLEN_NOE), true, "was so schon auf der Uhr liegt, schreibt der Sammel-Push neu");
+  assert.match(uhrHinweis(zeile, SCHWELLEN_NOE), /in einen Schritt zusammengefasst/);
+});
+
+test("Noes Ronnestad vom 29.10. (3 Serien a 13x) faellt auch an den Wiederholungen durch, nicht nur an der Dauer", () => {
+  const b = befunde(NOE_RONNESTAD, SCHWELLEN_NOE).find((x) => x.art === "gefaltet");
+  assert.ok(b, "3 Serien à 13× verlangen 39 Belastungen, auf der Uhr standen 3");
+  assert.match(b.text, /3 Serien × 13 Wiederholungen/);
+  assert.match(b.text, /je Serie ein Wiederholungsblock mit 13 Durchgängen/);
+});
+
+/** Dieselbe Einheit, richtig gebaut: je Satz ein Block mit acht Durchgaengen (die Form von OK_ERICH_RONNESTAD). */
+const NOE_KURZINTERVALLE_RICHTIG = {
+  ...NOE_KURZINTERVALLE_GEFALTET,
+  plan: {
+    sport: "cycling",
+    steps: [
+      { kind: "single", stepType: "warmup", durationMinutes: 15, description: "Einrollen, locker — 85-95 U/min", target: { type: "power", min: 120, max: 160 } },
+      ...[1, 2, 3].flatMap((satz) => [
+        {
+          kind: "repeat",
+          iterations: 8,
+          description: `Satz ${satz}`,
+          steps: [
+            { kind: "single", stepType: "interval", durationMinutes: 0.67, description: "40 s @ 300-320 W", target: { type: "power", min: 300, max: 320 } },
+            { kind: "single", stepType: "recovery", durationMinutes: 0.33, description: "20 s locker" },
+          ],
+        },
+        ...(satz < 3 ? [{ kind: "single", stepType: "recovery", durationMinutes: 4, description: "4 Min locker zwischen den Sätzen" }] : []),
+      ]),
+      { kind: "single", stepType: "cooldown", durationMinutes: 10, description: "Ausrollen, locker — 85-95 U/min" },
+    ],
+  },
+};
+
+test("dieselbe Einheit richtig gebaut hat keinen Fehler — auch nicht mit „8x 40 s“ im Schrittnamen", () => {
+  // 15 + 3x8 + 2x4 + 10 = 57 von 80 Min: der Text zaehlt weniger auf als die
+  // Planzeile, das ist hoechstens die Grauzone der Dauer (eine Vermutung).
+  assert.deepEqual(schwer(NOE_KURZINTERVALLE_RICHTIG, SCHWELLEN_NOE), []);
+  assert.ok(!arten(NOE_KURZINTERVALLE_RICHTIG, SCHWELLEN_NOE).includes("gefaltet"));
+  const mitZahlImNamen = structuredClone(NOE_KURZINTERVALLE_RICHTIG);
+  for (const s of mitZahlImNamen.plan.steps) if (s.kind === "repeat") s.steps[0].description = "8x 40 s @ 300-320 W";
+  assert.deepEqual(schwer(mitZahlImNamen, SCHWELLEN_NOE), [], "der Name nennt 8, und der Schritt laeuft 8-mal");
+});
+
+test("gefaltet erkennt der Plantext auch dann, wenn der Schrittname keine Zahl traegt", () => {
+  const ohneZahl = structuredClone(NOE_KURZINTERVALLE_GEFALTET);
+  ohneZahl.plan.steps[1].steps[0].description = "VO2max hart";
+  assert.deepEqual(schwer(ohneZahl, SCHWELLEN_NOE), ["gefaltet"]);
+  // Saetze, Serien, Bloecke, die Schreibweise mit x und mit Klammer: 24 Belastungen.
+  for (const text of [
+    "15 Min einrollen, 3 Sätze à 8× 40 s hart, 20 s locker, 4 Min Pause, 10 Min ausrollen.",
+    "15 Min einrollen, 3 Serien a 8x 40 s / 20 s, 10 Min ausrollen.",
+    "15 Min einrollen, 3 Blöcke mit je 8 × 40/20, 10 Min ausrollen.",
+    "15 Min einrollen, 3x8x40 s mit 20 s locker, 10 Min ausrollen.",
+    "15 Min einrollen, 3 × (8 × 40 s / 20 s), 10 Min ausrollen.",
+    "15 Min einrollen, 3 Sätze à 8 Wiederholungen à 40 s, 10 Min ausrollen.",
+  ]) {
+    assert.deepEqual(schwer({ ...ohneZahl, detail: text }, SCHWELLEN_NOE), ["gefaltet"], text);
+  }
+});
+
+test("Saetze ohne Dauer je Wiederholung (Lauf-ABC, Kraft) verlangen keine Belastungen auf der Uhr", () => {
+  const ohneZahl = structuredClone(NOE_KURZINTERVALLE_GEFALTET);
+  ohneZahl.plan.steps[1].steps[0].description = "VO2max hart";
+  for (const text of [
+    "15 Min einrollen, 2 Sätze zu je 10 Wiederholungen Lauf-ABC, dann 3x 6 Min hart, 10 Min ausrollen.",
+    "15 Min einrollen, 3 Sätze x 8 Wdh. Kniebeugen, dann 3x 6 Min hart, 10 Min ausrollen.",
+  ]) {
+    assert.deepEqual(schwer({ ...ohneZahl, detail: text }, SCHWELLEN_NOE), [], text);
+  }
+});
+
+test("ohne Saetze im Text: ein Schritt, dessen Name N Wiederholungen nennt, laeuft N-mal", () => {
+  const detail = "15 Min einrollen, 2x 20 Min Sweet Spot mit 5 Min locker dazwischen, 10 Min ausrollen.";
+  const gefaltet = {
+    detail,
+    durationMin: 70,
+    plan: {
+      sport: "cycling",
+      steps: [
+        { kind: "single", stepType: "warmup", durationMinutes: 15 },
+        { kind: "single", stepType: "interval", durationMinutes: 45, description: "2x 20 Min Sweet Spot" },
+        { kind: "single", stepType: "cooldown", durationMinutes: 10 },
+      ],
+    },
+  };
+  assert.deepEqual(schwer(gefaltet), ["gefaltet"]);
+  assert.match(befunde(gefaltet).find((b) => b.art === "gefaltet").text, /„2x 20 Min Sweet Spot“ fasst 2 Wiederholungen in einen Schritt/);
+  // Richtig: im Block mit zwei Durchgaengen, oder zweimal ausgeschrieben.
+  const imBlock = {
+    ...gefaltet,
+    plan: {
+      sport: "cycling",
+      steps: [
+        { kind: "single", stepType: "warmup", durationMinutes: 15 },
+        { kind: "repeat", iterations: 2, steps: [{ kind: "single", stepType: "interval", durationMinutes: 20, description: "2x 20 Min Sweet Spot" }, { kind: "single", stepType: "recovery", durationMinutes: 5 }] },
+        { kind: "single", stepType: "cooldown", durationMinutes: 10 },
+      ],
+    },
+  };
+  assert.deepEqual(befunde(imBlock), []);
+  const ausgeschrieben = {
+    ...gefaltet,
+    plan: {
+      sport: "cycling",
+      steps: [
+        { kind: "single", stepType: "warmup", durationMinutes: 15 },
+        { kind: "single", stepType: "interval", durationMinutes: 20, description: "2x 20 Min Sweet Spot" },
+        { kind: "single", stepType: "recovery", durationMinutes: 5 },
+        { kind: "single", stepType: "interval", durationMinutes: 20, description: "2x 20 Min Sweet Spot" },
+        { kind: "single", stepType: "cooldown", durationMinutes: 10 },
+      ],
+    },
+  };
+  assert.deepEqual(befunde(ausgeschrieben), []);
+  // Der Name nennt die Wiederholungen eines ANDEREN Blocks ("zwischen den 9x 3 Min").
+  const nachbar = {
+    detail: "15 Min einrollen, 9x 3 Min über der Schwelle mit je 1 Min locker, dazwischen Z2, 10 Min ausrollen.",
+    durationMin: 72,
+    plan: {
+      sport: "cycling",
+      steps: [
+        { kind: "single", stepType: "warmup", durationMinutes: 15 },
+        { kind: "repeat", iterations: 9, steps: [{ kind: "single", stepType: "interval", durationMinutes: 3 }, { kind: "single", stepType: "recovery", durationMinutes: 1 }] },
+        { kind: "single", stepType: "interval", durationMinutes: 11, description: "Z2 zwischen den 9x 3 Min" },
+        { kind: "single", stepType: "cooldown", durationMinutes: 10 },
+      ],
+    },
+  };
+  assert.deepEqual(befunde(nachbar), []);
+});
+
+test("Kraft bleibt bei ihrer eigenen Pruefung — dort sind gefaltete Saetze eine Vermutung (lib/uhrStrukturTreue.ts)", () => {
+  const kraft = {
+    detail: "Kniebeuge 4 Sätze à 6 Wiederholungen, 2 Min Pause.",
+    durationMin: 20,
+    plan: { sport: "strength", steps: [{ kind: "single", stepType: "interval", durationMinutes: 12, description: "Kniebeuge 4 Sätze" }] },
+  };
+  assert.ok(!arten(kraft).includes("gefaltet"));
+});
+
+test("der Ersatz traegt den Titel als Schrittnamen — auch mit „3×8“ darin ist er kein gefalteter Schritt", () => {
+  const e = vereinfachterPlan({ sport: "cycling" }, "VO2max 3x 8x 40/20", 80, "Die Wiederholungen sind in einen Schritt zusammengefasst.");
+  assert.deepEqual(strukturBefunde(e, { detail: NOE_KURZINTERVALLE_GEFALTET.detail, durationMin: 80 }), []);
+  assert.equal(uhrNachbesserungNoetig({ detail: NOE_KURZINTERVALLE_GEFALTET.detail, durationMin: 80, watchPlan: e }), false);
+});
+
 // ── DIE RICHTIGEN: kein einziger Befund ─────────────────────────────────────
 
 test("richtige Strukturen bleiben ohne Befund — auch wo der Text weniger aufzaehlt als die Planzeile", () => {
@@ -178,6 +344,10 @@ test("richtige Strukturen bleiben ohne Befund — auch wo der Text weniger aufza
     ["Fynns Kraft", OK_FYNN_KRAFT_LAENGER, SCHWELLEN_FYNN],
     ["Bakken 5x5.5 Min", OK_BAKKEN, null],
     ["Erichs Long Run in 1x-Bloecken", OK_ERICH_LONGRUN_1X, SCHWELLEN_ERICH],
+    // Noes Woche vom 16.11.: 9x 3 Min, 5x Antritte, 4x 5 Min Kadenz — je ein Block.
+    ["Noes 9x 3 Min ueber der Schwelle", OK_NOE_MIKRO_9X3, SCHWELLEN_NOE],
+    ["Noes Antritte am Ende", OK_NOE_ANTRITTE_5X, SCHWELLEN_NOE],
+    ["Noes Kadenz-Bloecke", OK_NOE_KADENZ_4X5, SCHWELLEN_NOE],
   ]) {
     assert.deepEqual(befunde(fall, schwellen), [], `${name} darf keinen Befund haben`);
   }

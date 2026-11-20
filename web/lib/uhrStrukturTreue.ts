@@ -178,21 +178,25 @@ const RE_SAETZE = new RegExp(
 
 export type KraftStruktur = { ok: true } | { ok: false; hinweis: string };
 
+/** Ein Belastungsschritt, dessen Name `n` Durchgaenge nennt, der aber nur `laeuft`-mal laeuft. */
+export type GefalteterSchritt = { name: string; n: number; laeuft: number };
+
 /**
- * Traegt jede Belastung einen Namen, und ist kein Satz-Block in einen Schritt
- * gefaltet? Fuer Trainingsarten ausserhalb der Namenspflicht immer ok.
+ * Welche Belastungsschritte fassen mehrere Durchgaenge in EINEN Schritt?
  *
- * "Gefaltet" heisst: der Name nennt N Saetze, aber der Schritt laeuft weniger
- * als N-mal — als Einzelschritt einmal, in einem Wiederholungsblock so oft wie
- * dessen Durchgaenge. Ein Modell, das die Saetze selbst AUSSCHREIBT und jeden
- * gleich benennt ("Kniebeuge 3x5" dreimal hintereinander), faltet nichts:
- * dann steht derselbe Name N-mal da, und das zaehlt wie ein Block.
+ * "Gefaltet" heisst: der Name nennt N Saetze oder N Wiederholungen ("Kniebeuge
+ * 4 Saetze", "8x 40 s @ 300-320 W"), aber der Schritt laeuft weniger als
+ * N-mal — als Einzelschritt einmal, in einem Wiederholungsblock so oft wie
+ * dessen Durchgaenge. Ein Modell, das die Durchgaenge selbst AUSSCHREIBT und
+ * jeden gleich benennt ("Kniebeuge 3x5" dreimal hintereinander), faltet
+ * nichts: dann steht derselbe Name N-mal da, und das zaehlt wie ein Block.
+ *
+ * Fuer Kraft (pruefeKraftStruktur, eine Vermutung) und fuer Ausdauer
+ * (strukturBefunde in lib/uhr/strukturPruefung.ts, ein Fehler) — wie eine
+ * Trainingsart den Befund wertet, entscheidet der Aufrufer.
  */
-export function pruefeKraftStruktur(sport: string | null | undefined, steps: WatchStep[] | null | undefined): KraftStruktur {
-  if (!sport || !NAMENSPFLICHT.has(sport) || !Array.isArray(steps) || steps.length === 0) return { ok: true };
-  let belastungen = 0;
-  let ohneNamen = 0;
-  const gefaltet: string[] = [];
+export function gefalteteSchritte(steps: WatchStep[] | null | undefined): GefalteterSchritt[] {
+  if (!Array.isArray(steps) || steps.length === 0) return [];
   // Wie oft derselbe Name unter den Einzelschritten vorkommt — fuer die
   // ausgeschriebene Form.
   const namenZaehler = new Map<string, number>();
@@ -202,22 +206,42 @@ export function pruefeKraftStruktur(sport: string | null | undefined, steps: Wat
       namenZaehler.set(n, (namenZaehler.get(n) ?? 0) + 1);
     }
   }
+  const gefaltet: GefalteterSchritt[] = [];
   const pruefe = (s: WatchSingleStep, durchgaenge: number) => {
     if (s.stepType !== "interval") return;
-    belastungen += 1;
     const name = s.description?.trim() ?? "";
-    if (!name) {
-      ohneNamen += 1;
-      return;
-    }
+    if (!name) return;
     const m = name.match(RE_SAETZE);
     const n = m ? Number(m[1]) : 0;
-    if (n >= 2 && Math.max(durchgaenge, namenZaehler.get(name) ?? 0) < n) gefaltet.push(name.slice(0, 40));
+    const laeuft = Math.max(durchgaenge, namenZaehler.get(name) ?? 0);
+    if (n >= 2 && laeuft < n) gefaltet.push({ name, n, laeuft });
   };
   for (const s of steps) {
     if (s.kind === "repeat") for (const k of s.steps ?? []) pruefe(k, Math.max(1, s.iterations ?? 1));
     else pruefe(s, 1);
   }
+  return gefaltet;
+}
+
+/**
+ * Traegt jede Belastung einen Namen, und ist kein Satz-Block in einen Schritt
+ * gefaltet (gefalteteSchritte)? Fuer Trainingsarten ausserhalb der
+ * Namenspflicht immer ok.
+ */
+export function pruefeKraftStruktur(sport: string | null | undefined, steps: WatchStep[] | null | undefined): KraftStruktur {
+  if (!sport || !NAMENSPFLICHT.has(sport) || !Array.isArray(steps) || steps.length === 0) return { ok: true };
+  let belastungen = 0;
+  let ohneNamen = 0;
+  const zaehle = (s: WatchSingleStep) => {
+    if (s.stepType !== "interval") return;
+    belastungen += 1;
+    if (!s.description?.trim()) ohneNamen += 1;
+  };
+  for (const s of steps) {
+    if (s.kind === "repeat") for (const k of s.steps ?? []) zaehle(k);
+    else zaehle(s);
+  }
+  const gefaltet = gefalteteSchritte(steps).map((g) => g.name.slice(0, 40));
   const teile: string[] = [];
   if (ohneNamen > 0) {
     teile.push(

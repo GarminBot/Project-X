@@ -109,7 +109,12 @@ export const WATCH_STRUCTURE_RULES =
   // entstehen lassen.
   "- GANZE EINHEIT, RICHTIGE REIHENFOLGE: Die Schritte bilden die ganze Einheit ab, vom ersten bis zum letzten Meter, in der Reihenfolge, in der sie gelaufen oder gefahren wird: Aufwärmen zuerst, dann der Hauptteil; was 'danach', 'am Ende' oder 'zum Abschluss' kommt, steht hinten; der Ausklang zuletzt. Jeder Teil steht GENAU EINMAL da, nie doppelt. warmup nur am Anfang, cooldown nur am Ende, beide NIE in einem repeat-Block.\n" +
   "- DAUER: Die Summe aller Schritte (Wiederholungen mitgerechnet) ergibt die geplante Gesamtdauer (±10 %). Nennt der Text Blöcke INNERHALB einer langen Einheit ('Long Run mit 4×5 Min Kadenz-Blöcken, Rest gleichmässig Z2'), steht die übrige Grundlage als eigene Schritte davor und danach — die Blöcke allein sind nicht die Einheit. Nennt der Text selbst die Teildauern, gelten sie.\n" +
-  "- SERIEN: '3 Serien à 13× 30 s hart / 15 s locker, 3 Min Rollen zwischen den Serien' sind drei repeat-Blöcke mit je 13 Durchgängen [interval 0.5 + recovery 0.25] und dazwischen je ein recovery-Schritt von 3 Min — nie nur eine Serie und nie nur 3 Durchgänge.\n" +
+  // 20.11.2026: Noes "3 Saetze x 8x 40 s @ 300-320 W mit je 20 s locker" lag
+  // als 3x [EIN Schritt "8x 40 s" ueber 6.4 Min] auf der Uhr — die Saetze als
+  // Block, die Wiederholungen eines Satzes in einem Schritt. Das Schema kennt
+  // nur eine Ebene Wiederholung; die Pruefung (lib/uhr/strukturPruefung.ts,
+  // Befund "gefaltet") faengt es ab, diese Regel soll es verhindern.
+  "- SÄTZE UND SERIEN (Sätze, Serien, Blöcke × Wiederholungen): '3 Serien à 13× 30 s hart / 15 s locker, 3 Min Rollen zwischen den Serien' oder '3 Sätze x 8x 40 s mit je 20 s locker, 4 Min zwischen den Sätzen' sind je Satz EIN repeat-Block mit ALLEN Wiederholungen des Satzes — drei repeat-Blöcke mit je 13 Durchgängen [interval 0.5 + recovery 0.25] bzw. je 8 Durchgängen [interval 0.67 + recovery 0.33], dazwischen je ein recovery-Schritt mit der Satzpause. NIE die Sätze zum repeat-Block machen und darin mehrere Wiederholungen in EINEN Schritt fassen: ein Schritt '8x 40 s' über 6 Min verlangt auf der Uhr 6 Min am Stück. Nie nur eine Serie und nie nur 3 Durchgänge.\n" +
   "- KADENZ (Schritte/min, U/min) ist nie ein target, auch kein Puls- oder Watt-Ziel. WATT beim Laufen nur aus der Lauf-Schwelle (Stryd-CP), beim Rad nur aus der FTP — Rad-Watt sind beim Laufen falsch und umgekehrt.";
 
 const STEPS_SCHEMA = {

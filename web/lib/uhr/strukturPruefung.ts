@@ -41,7 +41,7 @@ import type { Schwellen } from "./abbildung";
 import { KRAFT_FAMILIE } from "./garminKraft";
 import { bereinigeZiele, OHNE_STEUERGROESSE } from "./zielPlausibilitaet";
 import { uhrTestOhneZiel } from "./testZiel";
-import { strukturHinweisOderNull } from "../uhrStrukturTreue";
+import { belastungsAbschnitte, gefalteteSchritte, strukturHinweisOderNull } from "../uhrStrukturTreue";
 
 /**
  * Ausdauer: die Uhr fuehrt durch Zeit oder Strecke und ein Ziel. Hier gehoert
@@ -217,7 +217,7 @@ const DAUER_MINDESTABSTAND_MIN = 8;
 
 // ── BEFUNDE ─────────────────────────────────────────────────────────────────
 
-export type StrukturBefundArt = "dauer" | "rahmen" | "beginn" | "hauptteil" | "reihenfolge";
+export type StrukturBefundArt = "dauer" | "rahmen" | "beginn" | "hauptteil" | "reihenfolge" | "gefaltet";
 /**
  * `schwer`: sicher falsch — neu bauen, und gelingt das nicht, geht der Ersatz
  * auf die Uhr. Sonst eine Vermutung: ein Korrekturversuch, ein Hinweis, aber
@@ -250,6 +250,115 @@ function istHarterBeginn(st: WatchStep, sport: WatchSport): boolean {
 }
 
 const RAHMEN_WORT: Record<string, string> = { warmup: "Das Aufwärmen", cooldown: "Der Ausklang" };
+
+// ── WIEDERHOLUNGEN IN EINEM SCHRITT (20.11.2026) ───────────────────────────
+//
+// Noe, 19.11., „HIT — VO2max-Kurzintervalle“: „3 Saetze x 8x 40 s @ 300-320 W
+// mit je 20 s locker, 4 Min zwischen den Saetzen“. Auf der Uhr stand
+// 3x [EIN Schritt „8x 40 s @ 300-320 W“ ueber 6.4 Min, 2.67 Min locker, 4 Min
+// locker] — die Uhr verlangte dreimal 6:24 am Stueck bei 300-320 W statt 24
+// Belastungen von 40 s. Das Schema kennt nur EINE Ebene Wiederholung; das
+// Modell machte die Saetze zum Block und faltete die Wiederholungen eines
+// Satzes in einen Schritt.
+//
+// Keine Pruefung schlug an: die Dauer lag bei 80 % (im Band), und die Treue
+// (lib/uhrStrukturTreue.ts) nimmt mit Absicht die KLEINSTE genannte Zahl —
+// „3 Saetze“, und drei Belastungen waren da. Noes Ronnestad vom 29.10. (3
+// Serien a 13x 30/15 als eine Serie) war dieselbe Klasse und fiel nur an der
+// Dauer auf. Mit dem Velo hat es nur insofern zu tun, als Saetze aus kurzen
+// Wiederholungen (40/20, 30/15) vor allem in Rad-Einheiten vorkommen; die
+// Erzeugung ist fuer Lauf und Rad dieselbe.
+//
+// Zwei Wege, ein Befund:
+//   - Der PLANTEXT nennt Saetze und Wiederholungen nebeneinander („3 Saetze x
+//     8x 40 s“, „3 Serien a 13x 30 s“, „3x8x40 s“): dann verlangt er Saetze
+//     MAL Wiederholungen Belastungen, nicht die kleinere der beiden Zahlen.
+//     Nur mit einer Dauer oder Strecke je Wiederholung — „2 Saetze zu je 10
+//     Wiederholungen Lauf-ABC“ ist keine Belastung auf der Uhr.
+//   - Der SCHRITTNAME nennt N Wiederholungen, und der Schritt laeuft seltener
+//     (gefalteteSchritte, dieselbe Regel wie bei Kraft) — ausser ein anderer
+//     Block traegt N Durchgaenge („Z2 zwischen den 9x 3 Min“).
+// Ein FEHLER, keine Vermutung: die Uhr fordert eine Belastung am Stueck, die
+// der Plan nie meint. Nur bei Ausdauer — bei Kraft sind gefaltete Saetze die
+// Vermutung aus lib/uhrStrukturTreue.ts, und Wiederholungen eines Satzes
+// zaehlt dort die Uhr.
+
+/** Das Wort fuer die Saetze aus dem Plantext — in Mehr- und Einzahl („je Satz“). */
+const SATZ_WOERTER: Record<string, [string, string]> = {
+  saetze: ["Sätze", "Satz"],
+  sätze: ["Sätze", "Satz"],
+  serien: ["Serien", "Serie"],
+  bloecke: ["Blöcke", "Block"],
+  blöcke: ["Blöcke", "Block"],
+  durchgaenge: ["Durchgänge", "Durchgang"],
+  durchgänge: ["Durchgänge", "Durchgang"],
+  runden: ["Runden", "Runde"],
+  sets: ["Sets", "Set"],
+};
+
+/** Dauer oder Strecke EINER Wiederholung: „40 s“, „3 Min“, „400 m“, „30''“, „40/20“. */
+const WDH_MASS = String.raw`\(?\s*\d+(?:[.,]\d+)?\s*(?:s\b|sek|sec|min|m\b|km\b|["'’″′]|\/\s*\d)`;
+
+/** „3 Saetze x 8x 40 s“, „3 Serien à 13× 30 s“, „3 Blöcke mit je 8 × 40/20“, „3 Sätze à 8 Wiederholungen à 40 s“. */
+const RE_SAETZE_WORT = new RegExp(
+  String.raw`(?<![\d,.:])(\d{1,2})(?:\s*[-–]\s*\d{1,2})?\s*(${Object.keys(SATZ_WOERTER).join("|")})\b` +
+    String.raw`\s*(?:à|a(?=\s)|x|×|zu|mit|von|:)?\s*(?:je\s+)?(\d{1,2})(?:\s*[-–]\s*\d{1,2})?\s*` +
+    String.raw`(?:[x×]|(?:Wiederholungen|Wdh\.?|Reps)\s*(?:à|a(?=\s)|zu|je|von|mit|:)?)\s*` +
+    WDH_MASS,
+  "gi",
+);
+
+/** „3x8x40 s“, „3 × (8 × 40 s / 20 s)“, „2x (4x3 Min)“. */
+const RE_SAETZE_X = new RegExp(String.raw`(?<![\d,.:])(\d{1,2})\s*[x×]\s*\(?\s*(\d{1,2})\s*[x×]\s*` + WDH_MASS, "gi");
+
+export type SaetzeMalWiederholungen = { saetze: number; wdh: number; mehrzahl: string; einzahl: string };
+
+/**
+ * Saetze mal Wiederholungen, wie sie der Plantext nebeneinander nennt — oder
+ * null. Bei mehreren die kleinste Zahl Belastungen (dieselbe Vorsicht wie die
+ * Treue: gefragt ist nur, ob die Wiederholungen spurlos zusammengefallen sind),
+ * bei einem Bereich („3-4 Serien“) die untere Zahl.
+ */
+export function saetzeMalWiederholungen(text: string | null | undefined): SaetzeMalWiederholungen | null {
+  if (!text) return null;
+  let bester: SaetzeMalWiederholungen | null = null;
+  const nimm = (saetze: number, wdh: number, wort: string | undefined) => {
+    if (!(saetze >= 2 && wdh >= 2)) return;
+    const [mehrzahl, einzahl] = SATZ_WOERTER[wort?.toLowerCase() ?? "saetze"] ?? SATZ_WOERTER.saetze;
+    if (!bester || saetze * wdh < bester.saetze * bester.wdh) bester = { saetze, wdh, mehrzahl, einzahl };
+  };
+  for (const m of text.matchAll(RE_SAETZE_WORT)) nimm(Number(m[1]), Number(m[3]), m[2]);
+  for (const m of text.matchAll(RE_SAETZE_X)) nimm(Number(m[1]), Number(m[2]), undefined);
+  return bester;
+}
+
+/** Der Befund „Wiederholungen in einem Schritt“ einer Ausdauer-Struktur — oder null. */
+function gefaltetBefund(steps: WatchStep[], detail: string | null | undefined): StrukturBefund | null {
+  const vorhanden = belastungsAbschnitte(steps);
+  const satz = saetzeMalWiederholungen(detail);
+  if (satz && vorhanden < satz.saetze * satz.wdh) {
+    return {
+      art: "gefaltet",
+      schwer: true,
+      text:
+        `Der Plan verlangt ${satz.saetze} ${satz.mehrzahl} × ${satz.wdh} Wiederholungen, auf der Uhr ` +
+        (vorhanden === 1 ? "steht nur 1 Belastung" : `stehen nur ${vorhanden} Belastungen`) +
+        ` — die Wiederholungen sind in einen Schritt zusammengefasst. Auf die Uhr gehört je ${satz.einzahl} ein Wiederholungsblock mit ${satz.wdh} Durchgängen (Belastung und Pause), dazwischen die Pause.`,
+    };
+  }
+  // Ein anderer Block mit mindestens N Durchgaengen: dann nennt der Name dessen
+  // Wiederholungen („Z2 zwischen den 9x 3 Min“), er fasst sie nicht zusammen.
+  const groessterBlock = Math.max(0, ...steps.map((s) => (s.kind === "repeat" ? (s.iterations ?? 1) : 0)));
+  const g = gefalteteSchritte(steps).find((x) => x.n > groessterBlock);
+  if (!g) return null;
+  return {
+    art: "gefaltet",
+    schwer: true,
+    text:
+      `„${g.name.slice(0, 40)}“ fasst ${g.n} Wiederholungen in einen Schritt — auf der Uhr stünde ein Block am Stück statt ${g.n} Belastungen mit Pause. ` +
+      `Jede Wiederholung gehört als eigener Schritt auf die Uhr: ein Wiederholungsblock mit ${g.n} Durchgängen (Belastung und Pause), bei mehreren Sätzen ein Block je Satz.`,
+  };
+}
 
 /**
  * Was an der Struktur als GANZER Einheit nicht stimmt — gemessen, nicht
@@ -305,6 +414,12 @@ export function strukturBefunde(
         text: "Die Uhr beginnt direkt mit der Belastung — das Aufwärmen aus dem Plan fehlt oder steht an der falschen Stelle.",
         schwer: true,
       });
+    }
+    // Nie am Ersatz: sein einziger Schritt traegt den Titel, und der nennt oft
+    // „3×8“ — er IST mit Absicht ein Block (vereinfachterPlan).
+    if (hatBelastung && !plan.vereinfacht) {
+      const gefaltet = gefaltetBefund(steps, opts.detail);
+      if (gefaltet) befunde.push(gefaltet);
     }
   }
 
