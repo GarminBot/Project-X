@@ -33,11 +33,25 @@ import { zonenTeile } from "./time";
 
 export type AboPlan = "monat" | "jahr";
 
-/** Die zwei Abos (Entscheid des Betreibers, 08.09.2026). Preise in CHF, Stripe rechnet damit. */
+/**
+ * Die zwei Abos (Entscheid des Betreibers, 08.09.2026). Preise in CHF.
+ *
+ * Seit dem 20.11.2026 29 statt 39 und 299 statt 399 CHF (Entscheid der
+ * Gruender). Abgebucht wird bei Stripe ueber die Preis-IDs in
+ * STRIPE_PRICE_MONAT und STRIPE_PRICE_JAHR, nicht ueber diese Zahlen: wer hier
+ * etwas aendert, legt dort zuerst die neuen Preise an und stellt die
+ * bestehenden Abos um (DEPLOYMENT.md, 12f „Preis ändern“). Alle Texte an
+ * einen Athleten („Nächste Zahlung … 29 CHF“) nehmen an, dass sein Abo zum
+ * Preis von hier laeuft. Die Website liest beide Zahlen per Regex
+ * (site/lib/zahlen.ts): die Form der zwei Zeilen unten bleibt, wie sie ist.
+ */
 export const PREISE: Record<AboPlan, { chf: number; name: string; laufzeit: string; jeMonat: number }> = {
-  monat: { chf: 39, name: "Monatlich", laufzeit: "pro Monat", jeMonat: 39 },
-  jahr: { chf: 399, name: "Jährlich", laufzeit: "pro Jahr", jeMonat: Math.round((399 / 12) * 100) / 100 },
+  monat: { chf: 29, name: "Monatlich", laufzeit: "pro Monat", jeMonat: 29 },
+  jahr: { chf: 299, name: "Jährlich", laufzeit: "pro Jahr", jeMonat: Math.round((299 / 12) * 100) / 100 },
 };
+
+/** Was das Jahresabo gegenueber zwoelf Monatsabos spart, in CHF (299 gegen 12 × 29: 49). */
+export const JAHR_ERSPARNIS_CHF = PREISE.monat.chf * 12 - PREISE.jahr.chf;
 
 /** Tage nach dem Periodenende, in denen "active" noch gilt (Webhook-Verzug). */
 export const ABO_KULANZ_TAGE = 3;
@@ -238,7 +252,9 @@ export type SubscriptionAehnlich = {
   /** Bis API-Version 2025-03-31 auf der Subscription selbst … */
   current_period_end?: number | null;
   /** … seit "basil" (2025-03-31) auf jeder Position. */
-  items?: { data?: Array<{ current_period_end?: number | null; price?: { id?: string | null } | null }> | null } | null;
+  items?: {
+    data?: Array<{ current_period_end?: number | null; price?: { id?: string | null; recurring?: PreisTakt | null } | null }> | null;
+  } | null;
   metadata?: Record<string, string> | null;
 };
 
@@ -247,11 +263,39 @@ export function idVon(x: string | { id: string } | null | undefined): string | n
   return typeof x === "string" ? x : (x.id ?? null);
 }
 
-/** Welcher unserer zwei Plaene hinter einer Stripe-Preis-ID steht. */
-export function planAusPreisId(priceId: string | null | undefined, preise: { monat?: string | null; jahr?: string | null }): AboPlan | null {
+/** Der Takt eines wiederkehrenden Stripe-Preises (`price.recurring`). */
+export type PreisTakt = { interval?: string | null; interval_count?: number | null };
+
+/**
+ * Welcher unserer zwei Plaene hinter einem Stripe-Preis steht.
+ *
+ * Zuerst die Preis-IDs aus der Umgebung (STRIPE_PRICE_MONAT/_JAHR). Kennt
+ * sie die ID nicht, entscheidet der Takt des Preises selbst: ein Preis, der
+ * jeden Monat abbucht, ist ein Monatsabo, einer, der jedes Jahr abbucht, ein
+ * Jahresabo. Geraten wird nichts — ohne Takt, oder bei einem anderen (alle
+ * drei Monate), bleibt der Plan leer.
+ *
+ * ── WARUM DER TAKT (Preiswechsel vom 20.11.2026) ───────────────────────────
+ *
+ * Ein Preis ist bei Stripe unveraenderlich: aus 39 wird 29 CHF nur ueber
+ * einen NEUEN Preis mit neuer ID, und die Umgebung nennt danach nur noch
+ * diese. Die bestehenden Abos laufen aber auf der alten ID, bis der Betreiber
+ * sie umstellt (DEPLOYMENT.md, 12f „Preis ändern“). Ohne den Takt stuende
+ * jedes davon ab dem Wechsel ohne Plan da: „Abo“ statt „Monatlich“ auf /abo,
+ * in den Finanzen nicht mehr unter den laufenden Abos, und eine
+ * Jahreszahlung zaehlte im Rohertrag nur einen Monat Modellkosten.
+ */
+export function planAusPreisId(
+  priceId: string | null | undefined,
+  preise: { monat?: string | null; jahr?: string | null },
+  takt?: PreisTakt | null,
+): AboPlan | null {
   if (!priceId) return null;
   if (preise.monat && priceId === preise.monat) return "monat";
   if (preise.jahr && priceId === preise.jahr) return "jahr";
+  if (!takt || (takt.interval_count != null && takt.interval_count !== 1)) return null;
+  if (takt.interval === "month") return "monat";
+  if (takt.interval === "year") return "jahr";
   return null;
 }
 
@@ -307,7 +351,7 @@ export function zustandAusSubscription(
     zustand: {
       status: sub.status,
       bis,
-      plan: planAusPreisId(position?.price?.id ?? null, preise),
+      plan: planAusPreisId(position?.price?.id ?? null, preise, position?.price?.recurring),
       kuendigt: sub.cancel_at_period_end === true || kuendigung != null,
       subscriptionId: sub.id,
       customerId: idVon(sub.customer),

@@ -238,7 +238,7 @@ async function verarbeite(event: EventAehnlich, deps: WebhookAbhaengigkeiten): P
       //
       // BEWUSST NICHT an checkout.session.completed: dort steht noch gar
       // nicht fest, ob bezahlt wurde.
-      // Das Empfehlungsprogramm belohnt ein Coach-Abo (einen Monat zu 39 CHF),
+      // Das Empfehlungsprogramm belohnt ein Coach-Abo (einen Monatspreis),
       // nicht das MCP-Abo.
       if (event.type === "invoice.paid" && r.userId && !r.mcp && istErsteEchteZahlung(o)) {
         await deps.merkeErsteZahlung(r.userId);

@@ -9,10 +9,10 @@
 //
 // ── ROHERTRAG STATT UMSATZ ─────────────────────────────────────────────────
 //
-// Ein Abo bringt nicht 39 Franken, sondern 39 minus Stripe-Gebuehr minus das,
-// was der Coach fuer diesen Athleten an Modellkosten verursacht. Jeder ROAS
-// hier rechnet auf diesem Rohertrag — ein ROAS auf Umsatz sieht besser aus und
-// liesse das Team Geld verlieren, waehrend die Zahl gruen ist.
+// Ein Abo bringt nicht seinen Preis, sondern den Preis minus Stripe-Gebuehr
+// minus das, was der Coach fuer diesen Athleten an Modellkosten verursacht.
+// Jeder ROAS hier rechnet auf diesem Rohertrag — ein ROAS auf Umsatz sieht
+// besser aus und liesse das Team Geld verlieren, waehrend die Zahl gruen ist.
 //
 // ── KLEINE ZAHLEN ──────────────────────────────────────────────────────────
 //

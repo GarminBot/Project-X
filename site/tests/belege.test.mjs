@@ -12,6 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { abschnitte, trenneKopf } from "../lib/kopf.ts";
 import { belegeAus } from "../lib/belege.ts";
+import { ZAHLEN } from "../lib/zahlen.ts";
 
 const SITE = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const WEB = path.join(SITE, "..", "web");
@@ -79,7 +80,11 @@ test("jede Aussage steht dort, wohin ihr Link zeigt", () => {
 
 test("Zahlen kommen aus dem Code, nie getippt", () => {
   // lib/zahlen.ts füllt die Platzhalter beim Bauen aus web/lib (Preis, Probezeit).
-  assert.doesNotMatch(text, /\b(30|39|399)\b/, "eine getippte Zahl in content/belege.md — Platzhalter nehmen");
+  // Die heutigen Zahlen aus dem Code und die frueheren (Probezeit 30 bis zum
+  // 05.11.2026, Preise 39 und 399 CHF bis zum 20.11.2026): weder die einen
+  // noch die anderen duerfen hier getippt stehen.
+  const zahlen = [ZAHLEN.probezeit_tage, ZAHLEN.preis_monat, ZAHLEN.preis_jahr, 30, 39, 399];
+  assert.doesNotMatch(text, new RegExp(`\\b(${zahlen.join("|")})\\b`), "eine getippte Zahl in content/belege.md — Platzhalter nehmen");
 });
 
 const OUT = path.join(SITE, "out");

@@ -21,6 +21,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { istOeffentlich } from "../lib/oeffentlichePfade.ts";
 import { wurzelOhneSitzung } from "../lib/wechsel.ts";
+import { PREISE } from "../lib/abo.ts";
 
 const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
@@ -91,15 +92,17 @@ test("die Preise stehen in CHF auf einer oeffentlichen Seite", () => {
   // CHF anzeigen." Der Checkout tut das ohnehin; die oeffentliche Seite nimmt
   // dem Pruefer die Suche ab.
   const landing = lies("../content/landing.md");
-  assert.match(landing, /39 CHF/, "der Monatspreis fehlt auf der Startseite");
-  assert.match(landing, /399 CHF/, "der Jahrespreis fehlt auf der Startseite");
+  // Die Preise aus lib/abo.ts (seit 20.11.2026 29 und 299 CHF), nicht getippt.
+  const preis = (chf) => new RegExp(`(?<![\\d.])${chf} CHF`);
+  assert.match(landing, preis(PREISE.monat.chf), "der Monatspreis fehlt auf der Startseite");
+  assert.match(landing, preis(PREISE.jahr.chf), "der Jahrespreis fehlt auf der Startseite");
   // Der frühere Satz war seit der Bezahlschranke schlicht falsch.
   assert.ok(
     !/Kein Abo, keine Preisliste/.test(landing),
     "die Startseite behauptet weiterhin, es gebe kein Abo",
   );
   // Die AGB nennen sie ebenfalls — dort sucht der Pruefer zuerst.
-  assert.match(lies("../content/agb.md"), /39 CHF|39\s*CHF/);
+  assert.match(lies("../content/agb.md"), preis(PREISE.monat.chf));
 });
 
 test("die Zahlungsarten sind auf allen oeffentlichen Seiten dieselben", () => {

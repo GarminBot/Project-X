@@ -21,7 +21,7 @@ if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
 process.env.ENCRYPTION_KEY ??= "0".repeat(64);
 delete process.env.COACH_PROBEZEIT_AKTIV;
 
-const { aboAktiv, aboLage, zustandAusSubscription, planAusPreisId, idVon, datumText, PREISE, ABO_KULANZ_TAGE, ZAHLUNGSVERZUG_TAGE, LEERES_ABO } =
+const { aboAktiv, aboLage, zustandAusSubscription, planAusPreisId, idVon, datumText, PREISE, JAHR_ERSPARNIS_CHF, ABO_KULANZ_TAGE, ZAHLUNGSVERZUG_TAGE, LEERES_ABO } =
   await import("../lib/abo.ts");
 const { probezeitLage, probezeitText, hinweisAnzeigen, probezeitFuer, probezeitCacheLeeren, probezeitSperrtext } = await import("../lib/probezeit.ts");
 const { istOeffentlich, OEFFENTLICH_EXAKT } = await import("../lib/oeffentlichePfade.ts");
@@ -94,10 +94,38 @@ test("zustandAusSubscription: Periodenende auf der Position (basil) vor der Subs
   assert.equal(a.zustand.kuendigt, false);
   assert.equal(a.zustand.customerId, "cus_2");
 
-  // Unbekannte Preis-ID: kein Plan — nie geraten.
+  // Unbekannte Preis-ID ohne Takt: kein Plan — nie geraten.
   assert.equal(zustandAusSubscription({ id: "s", status: "active", customer: null, items: { data: [{ price: { id: "price_x" } }] } }, preise).zustand.plan, null);
   assert.equal(planAusPreisId(null, preise), null);
   assert.equal(planAusPreisId("price_m", { monat: null, jahr: null }), null);
+  assert.equal(planAusPreisId(null, preise, { interval: "month", interval_count: 1 }), null, "ohne Preis kein Plan, auch mit Takt");
+});
+
+test("Preiswechsel: ein Abo auf dem alten Preis bleibt Monats- oder Jahresabo (Takt des Preises)", () => {
+  // Nach dem Wechsel vom 20.11.2026 nennt die Umgebung nur noch die neuen
+  // Preis-IDs. Die bestehenden Abos laufen auf den alten, bis der Betreiber
+  // sie umstellt — und duerfen bis dahin ihren Plan nicht verlieren.
+  const preise = { monat: "price_m_neu", jahr: "price_j_neu" };
+  const monat = { interval: "month", interval_count: 1 };
+  const jahr = { interval: "year", interval_count: 1 };
+  assert.equal(planAusPreisId("price_m_alt", preise, monat), "monat");
+  assert.equal(planAusPreisId("price_j_alt", preise, jahr), "jahr");
+  assert.equal(planAusPreisId("price_j_alt", preise, { interval: "year" }), "jahr", "ohne interval_count heisst es einmal");
+  // Die ID aus der Umgebung geht vor: sie ist die Zuordnung, die der Betreiber gesetzt hat.
+  assert.equal(planAusPreisId("price_m_neu", preise, jahr), "monat");
+  assert.equal(planAusPreisId("price_j_neu", preise, monat), "jahr");
+  // Ein anderer Takt ist keiner unserer Plaene.
+  assert.equal(planAusPreisId("price_x", preise, { interval: "month", interval_count: 3 }), null);
+  assert.equal(planAusPreisId("price_x", preise, { interval: "week", interval_count: 1 }), null);
+  assert.equal(planAusPreisId("price_x", preise, { interval: null }), null);
+  assert.equal(planAusPreisId("price_x", preise, null), null);
+
+  // Durch die ganze Zuordnung: so kommt eine Subscription im Webhook an (die
+  // Position traegt den vollen Preis samt recurring).
+  const alt = (id, takt) => ({ id: "sub_alt", status: "active", customer: "cus_9", items: { data: [{ current_period_end: 1_800_000_000, price: { id, recurring: takt } }] } });
+  assert.equal(zustandAusSubscription(alt("price_m_alt", monat), preise).zustand.plan, "monat");
+  assert.equal(zustandAusSubscription(alt("price_j_alt", jahr), preise).zustand.plan, "jahr");
+  assert.equal(zustandAusSubscription(alt("price_m_neu", monat), preise).zustand.plan, "monat");
   assert.equal(idVon(undefined), null);
   assert.equal(idVon({ id: "x" }), "x");
 });
@@ -155,15 +183,34 @@ test("hinweisAnzeigen beim Abo: nur bei offener Zahlung — und der Sperrtext ne
   }
 });
 
-test("Preise: 39 CHF im Monat, 399 CHF im Jahr — wie in den AGB und im Impressum", () => {
-  assert.equal(PREISE.monat.chf, 39);
-  assert.equal(PREISE.jahr.chf, 399);
-  assert.equal(PREISE.jahr.jeMonat, 33.25);
-  for (const seite of ["agb", "impressum"]) {
-    const { text } = inhaltsSeite(seite);
-    assert.match(text, /39 CHF/, `${seite}: Monatspreis`);
-    assert.match(text, /399 CHF/, `${seite}: Jahrespreis`);
+test("Preise: 29 CHF im Monat, 299 CHF im Jahr (seit 20.11.2026) — wie in den AGB, im Impressum und auf der Startseite", async () => {
+  // Bewusst festgenagelt: ein Preiswechsel ist ein Entscheid, kein Nebeneffekt.
+  // Wer hier aendert, aendert auch die Preise bei Stripe (DEPLOYMENT.md 12f).
+  assert.equal(PREISE.monat.chf, 29);
+  assert.equal(PREISE.jahr.chf, 299);
+  assert.equal(PREISE.jahr.jeMonat, 24.92);
+  assert.equal(JAHR_ERSPARNIS_CHF, 49);
+  // Die Texte sind von Hand geschrieben (Rechtstexte: was dort steht, ist
+  // vereinbart). Deshalb liest dieser Test sie gegen PREISE: jeder
+  // Frankenbetrag darin ist einer der Preise, und beide Preise stehen drin.
+  // Am 20.11.2026 haette sonst ein vergessener alter Preis in den AGB
+  // ueberlebt.
+  const { MCP_PREISE } = await import("../lib/mcp/zugang.ts");
+  const erlaubt = new Set([PREISE.monat.chf, PREISE.jahr.chf, PREISE.jahr.jeMonat, MCP_PREISE.monat.chf, MCP_PREISE.jahr.chf]);
+  for (const seite of ["agb", "impressum", "landing"]) {
+    // Mit dem Kopf: die Beschreibung der AGB fuer Suchmaschinen nennt die Preise auch.
+    const { kopf, text: rumpf } = inhaltsSeite(seite);
+    const text = [...Object.values(kopf).filter((v) => typeof v === "string"), rumpf].join("\n");
+    assert.match(text, new RegExp(`(?<![\\d.])${PREISE.monat.chf} CHF`), `${seite}: Monatspreis`);
+    assert.match(text, new RegExp(`(?<![\\d.])${PREISE.jahr.chf} CHF`), `${seite}: Jahrespreis`);
+    const betraege = [...text.matchAll(/(?<![\d.])(\d+(?:\.\d+)?)\s*CHF/g)].map((m) => Number(m[1]));
+    for (const b of betraege) assert.ok(erlaubt.has(b), `${seite}: ${b} CHF ist keiner der Preise aus lib/abo.ts`);
   }
+  // /abo rechnet die Ersparnis des Jahresabos, statt sie zu umschreiben: bis
+  // zum 20.11.2026 stand dort „zwei Monate geschenkt“ (bei 299 sind es 1.7).
+  const abo = ohne("../app/abo/page.tsx");
+  assert.doesNotMatch(abo, /Monate? geschenkt/);
+  assert.match(abo, /\$\{JAHR_ERSPARNIS_CHF\} CHF weniger als zwölf Monate einzeln/);
 });
 
 test("Waechter: die Rechtstexte sind oeffentlich, /abo und der Rest nicht", () => {

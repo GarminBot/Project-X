@@ -20,7 +20,7 @@ import Link from "next/link";
 import { requireExistingUser } from "@/lib/auth";
 import { leseProbezeitAnker } from "@/lib/repo";
 import { PROBEZEIT_TAGE, probezeitAktiv, probezeitLage, probezeitTageFuer, probezeitText } from "@/lib/probezeit";
-import { LEERES_ABO, PREISE, type AboPlan } from "@/lib/abo";
+import { JAHR_ERSPARNIS_CHF, LEERES_ABO, PREISE, type AboPlan } from "@/lib/abo";
 import { gleicheAboAb } from "@/lib/aboAbgleich";
 import { zeitzoneOderZurich } from "@/lib/time";
 import { AboPauseAbschnitt, type PauseSuche } from "@/components/AboPauseAbschnitt";
@@ -199,7 +199,7 @@ export default async function AboSeite({
                     </span>
                     <span className="text-[13px] text-muted">
                       {plan === "jahr"
-                        ? `Entspricht ${p.jeMonat.toFixed(2)} CHF im Monat — zwei Monate geschenkt.`
+                        ? `Entspricht ${p.jeMonat.toFixed(2)} CHF im Monat — ${JAHR_ERSPARNIS_CHF} CHF weniger als zwölf Monate einzeln.`
                         : "Verlängert sich monatlich, jederzeit zum Monatsende kündbar."}
                     </span>
                   </label>

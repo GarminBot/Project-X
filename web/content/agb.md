@@ -1,10 +1,10 @@
 ---
 titel: Allgemeine Geschäftsbedingungen
 untertitel: Was du bekommst, was es kostet, wie du kündigst — und was Sniixx nicht ist. In Klartext.
-beschreibung: AGB von Sniixx — Probezeit, Abo für 39 CHF pro Monat oder 399 CHF pro Jahr, Kündigung, Zahlung über Stripe, Haftung, Schweizer Recht.
+beschreibung: AGB von Sniixx — Probezeit, Abo für 29 CHF pro Monat oder 299 CHF pro Jahr, Kündigung, Zahlung über Stripe, Haftung, Schweizer Recht.
 ---
 
-Stand: 16. November 2026
+Stand: 20. November 2026
 
 ## 1. Wer mit wem
 
@@ -36,8 +36,8 @@ Nach dem Ende der Probezeit ohne Abo **pausiert der Coach**: Chat, Planung und d
 
 Sniixx gibt es in zwei Abos:
 
-- **Monatlich:** 39 CHF pro Monat, Laufzeit ein Monat, verlängert sich automatisch um jeweils einen Monat.
-- **Jährlich:** 399 CHF pro Jahr, Laufzeit ein Jahr, verlängert sich automatisch um jeweils ein Jahr.
+- **Monatlich:** 29 CHF pro Monat, Laufzeit ein Monat, verlängert sich automatisch um jeweils einen Monat.
+- **Jährlich:** 299 CHF pro Jahr, Laufzeit ein Jahr, verlängert sich automatisch um jeweils ein Jahr.
 
 Die Preise verstehen sich in Schweizer Franken. Sniixx Intelligence ist zurzeit nicht mehrwertsteuerpflichtig; sollte sich das ändern, verstehen sich die Preise inklusive der gesetzlichen Mehrwertsteuer. Das Abo gilt ab dem Abschluss sofort.
 
@@ -51,7 +51,7 @@ Die Preise verstehen sich in Schweizer Franken. Sniixx Intelligence ist zurzeit 
 
 ## 5a. Freunde einladen
 
-Du kannst über deine Abo-Seite Einladungen erzeugen und weitergeben. Wer sich damit registriert, bekommt **30 zusätzliche Probetage** (44 statt 14). Schliesst diese Person danach ein Abo ab und behält es mindestens 30 Tage, bekommst du **einen Gratismonat** im Wert von 39 CHF als Guthaben, das mit deiner nächsten Rechnung verrechnet wird. Hast du zum Zeitpunkt der Gutschrift noch kein Abo, wird das Guthaben gutgeschrieben und beim Abschluss deines Abos verrechnet.
+Du kannst über deine Abo-Seite Einladungen erzeugen und weitergeben. Wer sich damit registriert, bekommt **30 zusätzliche Probetage** (44 statt 14). Schliesst diese Person danach ein Abo ab und behält es mindestens 30 Tage, bekommst du **einen Gratismonat** im Wert von 29 CHF als Guthaben, das mit deiner nächsten Rechnung verrechnet wird. Hast du zum Zeitpunkt der Gutschrift noch kein Abo, wird das Guthaben gutgeschrieben und beim Abschluss deines Abos verrechnet.
 
 Die zusätzlichen Probetage für die eingeladene Person setzen voraus, dass du selbst zu diesem Zeitpunkt ein bezahltes Abo hast.
 

@@ -168,6 +168,34 @@ test("invoice.paid / payment_failed: Subscription-ID aus der Rechnung (direkt od
   assert.equal(a2.some((a) => a[0] === "hole"), false);
 });
 
+test("Preiswechsel (20.11.2026): eine Verlaengerung auf dem alten Jahrespreis bleibt ein Jahresabo — im Konto und in der Bilanz", async () => {
+  // Die Umgebung kennt nur noch die neuen Preis-IDs (PREISE oben). Das Abo
+  // laeuft noch auf der alten — erkannt am Takt des Preises.
+  const zahlungen = [];
+  const { deps, aufrufe } = attrappen({
+    holeSubscription: async (id) => ({
+      id,
+      status: "active",
+      customer: "cus_alt",
+      items: { data: [{ current_period_end: SEK, price: { id: "price_jahr_399", recurring: { interval: "year", interval_count: 1 } } }] },
+      metadata: { userId: "u-alt" },
+    }),
+    merkeZahlung: async (z) => {
+      zahlungen.push(z);
+    },
+  });
+  const ev = ereignis("invoice.paid", { id: "in_alt", subscription: "sub_alt", billing_reason: "subscription_cycle", amount_paid: 39900, currency: "chf" });
+  const r = await verarbeiteStripeEvent(ev, deps);
+  assert.equal(r.ok, true);
+  assert.match(r.ergebnis, /^geschrieben: active \(jahr\)/);
+  assert.equal(aufrufe.find((a) => a[0] === "setze")[2].plan, "jahr");
+  assert.deepEqual(
+    zahlungen.map((z) => [z.id, z.art, z.plan, z.betragRappen]),
+    [["in_alt", "verlaengerung", "jahr", 39900]],
+    "ohne Plan zaehlte die Jahreszahlung im Rohertrag nur einen Monat Modellkosten",
+  );
+});
+
 test("Einmaligkeit, fremde Typen, Fehler: Reservierung, Ignorieren, Freigabe", async () => {
   // Schon verarbeitet: die Reservierung sagt nein — nichts passiert.
   const { deps, aufrufe } = attrappen({ beansprucheUpdate: async () => false });

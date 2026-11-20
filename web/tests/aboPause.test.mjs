@@ -67,6 +67,9 @@ const neu = () => {
 // Import blockiert sonst den ersten Verbindungsaufbau).
 const P = await import("../lib/aboPause.ts");
 const A = await import("../lib/abo.ts");
+// Der Betrag in den Texten kommt aus PREISE (lib/abo.ts), hier nie getippt:
+// beim Preiswechsel vom 20.11.2026 standen hier fuenfmal „39 CHF“.
+const MONATSPREIS = `${A.PREISE.monat.chf} CHF`;
 const PZ = await import("../lib/probezeit.ts");
 const M = await import("../lib/chatMarker.ts");
 const TT = await import("../lib/telegramTasten.ts");
@@ -189,7 +192,7 @@ test("Wieder aktivieren mitten in der Pause: der Coach ist sofort da, die 8 Tage
   assert.equal(r.plan.zahlungIso, "2026-12-23");
   assert.equal(r.plan.sofort, false);
   assert.equal(r.plan.zahlung.toISOString(), "2026-12-22T23:00:00.000Z");
-  assert.match(P.reaktivierungsText(r.plan, LAUFENDE_PAUSE), /^Ab sofort läuft dein Abo wieder\. Nächste Zahlung: 23\.12\.2026, 39 CHF\.$/);
+  assert.equal(P.reaktivierungsText(r.plan, LAUFENDE_PAUSE), `Ab sofort läuft dein Abo wieder. Nächste Zahlung: 23.12.2026, ${MONATSPREIS}.`);
 });
 
 test("Wieder aktivieren ohne angehaengte Tage: heute wird bezahlt", () => {
@@ -198,7 +201,8 @@ test("Wieder aktivieren ohne angehaengte Tage: heute wird bezahlt", () => {
   assert.ok(r.ok);
   assert.equal(r.plan.sofort, true);
   assert.equal(r.plan.zahlung, "jetzt");
-  assert.match(P.reaktivierungsText(r.plan, ohne), /Heute werden 39 CHF belastet/);
+  const sofort = P.reaktivierungsText(r.plan, ohne);
+  assert.ok(sofort.includes(`Heute werden ${MONATSPREIS} belastet`), sofort);
 });
 
 test("Eine vereinbarte, noch nicht begonnene Pause zuruecknehmen: die alte Zahlung gilt wieder", () => {
@@ -248,7 +252,7 @@ test("Die Erinnerung: ab drei Tagen vor dem Ende, bis zum Vortag", () => {
   assert.equal(reise, null);
   const text = P.pauseErinnerungText({ ...am("2027-01-31"), abo: LAUFENDE_PAUSE });
   assert.match(text, /^In 3 Tagen, am 03\.02\.2027, ist deine Pause vorbei\./);
-  assert.match(text, /Nächste Zahlung am 11\.02\.2027 \(39 CHF\)/);
+  assert.ok(text.includes(`Nächste Zahlung am 11.02.2027 (${MONATSPREIS})`), text);
   assert.match(P.pauseErinnerungText({ ...am("2027-02-02"), abo: LAUFENDE_PAUSE }), /^Morgen, am 03\.02\.2027/);
 });
 
@@ -257,7 +261,7 @@ test("Texte: Datum und Betrag stehen drin, kein ß", () => {
   const z = P.pauseZusammenfassung(r.plan, MONATSABO);
   assert.match(z, /Pause vom 03\.11\.2026 bis 03\.02\.2027/);
   assert.match(z, /8 bezahlte Tage hängen hinten an\./);
-  assert.match(z, /Nächste Zahlung am 11\.02\.2027 \(39 CHF\)\./);
+  assert.ok(z.includes(`Nächste Zahlung am 11.02.2027 (${MONATSPREIS}).`), z);
   const ohne = P.planePause({ abo: MONATSABO, abIso: "2026-11-11", bisIso: "2027-02-11", zone: ZONE, jetzt: HEUTE_1411 });
   assert.doesNotMatch(P.pauseZusammenfassung(ohne.plan, MONATSABO), /hängen|hängt/, "ohne angehaengte Tage kein Satz darueber");
   const alle = [z, P.pauseAntwort("2027-02-03"), P.pauseHinweis("2027-02-03"), ...Object.values(P.PAUSE_ABLEHNUNG_TEXT)];
@@ -786,7 +790,7 @@ test("echte Wege gegen die lokale Datenbank", { skip: LOKAL ? false : "nur gegen
     const an = telegram.filter((x) => x.methode === "sendMessage" && x.rumpf.chat_id === chat);
     assert.equal(an.length, 1, JSON.stringify(r));
     assert.match(an[0].rumpf.text, new RegExp(`^In 3 Tagen, am ${A.datumText(k.bisIso).replace(/\./g, "\\.")}, ist deine Pause vorbei`));
-    assert.match(an[0].rumpf.text, /Nächste Zahlung am .* \(39 CHF\)/);
+    assert.match(an[0].rumpf.text, new RegExp(`Nächste Zahlung am .* \\(${MONATSPREIS}\\)`));
     const [verlauf] = await db.select().from(S.coachMessages).where(and(eq(S.coachMessages.userId, k.id), eq(S.coachMessages.role, "assistant")));
     assert.match(verlauf.content, /ist deine Pause vorbei/, "auch im Chatverlauf");
     neu();

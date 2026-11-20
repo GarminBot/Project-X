@@ -4,7 +4,7 @@ untertitel: Wer hinter Sniixx steht, wer dein Vertragspartner ist und wie du den
 beschreibung: Impressum von Sniixx — Sniixx Intelligence, Einzelfirma, Inhaber Fynn Zumstein, Künten, Schweiz.
 ---
 
-Stand: 4. November 2026
+Stand: 20. November 2026
 
 ## Anbieter und Vertragspartner
 
@@ -25,7 +25,7 @@ Sniixx ist eine Trainingsplan-App für Ausdauer- und Fitnesssport. Sie rechnet a
 
 ## Preise und Zahlung
 
-Nach einer Probezeit von 14 Tagen kostet Sniixx **39 CHF pro Monat** oder **399 CHF pro Jahr**. Zahlungen wickelt der Zahlungsdienstleister **Stripe** ab (Stripe Payments Europe, Ltd., 1 Grand Canal Street Lower, Dublin 2, Irland); möglich sind Kreditkarte und TWINT. Karten- und TWINT-Daten gibst du direkt bei Stripe ein — Sniixx sieht und speichert sie nicht. Die Einzelheiten stehen in den [AGB](/agb).
+Nach einer Probezeit von 14 Tagen kostet Sniixx **29 CHF pro Monat** oder **299 CHF pro Jahr**. Zahlungen wickelt der Zahlungsdienstleister **Stripe** ab (Stripe Payments Europe, Ltd., 1 Grand Canal Street Lower, Dublin 2, Irland); möglich sind Kreditkarte und TWINT. Karten- und TWINT-Daten gibst du direkt bei Stripe ein — Sniixx sieht und speichert sie nicht. Die Einzelheiten stehen in den [AGB](/agb).
 
 ## Rechtliches
 

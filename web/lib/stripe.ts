@@ -300,7 +300,7 @@ export async function erstelleCheckoutUrl(p: {
     //
     // "if_required" heisst woertlich: Karte nur, wenn fuer die ERSTE
     // Abrechnungsperiode etwas faellig ist. Fuer zahlende Athleten aendert
-    // sich damit nichts (39 bzw. 399 CHF sind faellig, die Karte wird
+    // sich damit nichts (der Preis des Abos ist faellig, die Karte wird
     // abgefragt) — nur der Null-Fall kommt ohne aus.
     //
     // DIE KEHRSEITE, damit sie niemand spaeter sucht: bei einem BEFRISTETEN

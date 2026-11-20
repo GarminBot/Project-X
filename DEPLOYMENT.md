@@ -136,8 +136,8 @@ In den Vercel-Projekteinstellungen unter **Environment Variables** alle Werte au
 | `COACH_PROBEZEIT_AKTIV` | **Standard: nicht gesetzt = aus.** `1` schaltet die Probezeit scharf (Onboarding D3a/D4a): nach Tag 14 ab Abschluss der Einrichtung (Konten von vor dem 05.11.2026: Tag 30) ruhen Coach und proaktive Nachrichten, der Sync läuft 14 Tage weiter, 3 Tage vor dem Ende (Bestand: 7) zeigt das Dashboard die Restlaufzeit. **Erst zusammen mit den vier Stripe-Variablen setzen** (Schritt 12f) — die Bestandskonten wären sonst sofort "abgelaufen" (`lib/probezeit.ts`; die Lage steht ohne Wirkung schon auf `/admin`) |
 | `STRIPE_SECRET_KEY` | Geheimer Schlüssel aus dem Stripe-Dashboard (`sk_live_…`, für Preview `sk_test_…`) — siehe Schritt 12f |
 | `STRIPE_WEBHOOK_SECRET` | Signing Secret des Webhook-Endpunkts `/api/webhooks/stripe` (`whsec_…`) — Schritt 12f |
-| `STRIPE_PRICE_MONAT` | Preis-ID des Monatsabos, 39 CHF (`price_…`) — Schritt 12f |
-| `STRIPE_PRICE_JAHR` | Preis-ID des Jahresabos, 399 CHF (`price_…`) — Schritt 12f |
+| `STRIPE_PRICE_MONAT` | Preis-ID des Monatsabos, 29 CHF (bis 20.11.2026: 39) (`price_…`) — Schritt 12f |
+| `STRIPE_PRICE_JAHR` | Preis-ID des Jahresabos, 299 CHF (bis 20.11.2026: 399) (`price_…`) — Schritt 12f |
 
 Die Provider-Variablen (Strava/Garmin/Whoop/Oura/Polar/Suunto/Kalender/Telegram/WhatsApp) folgen in
 den Schritten weiter unten — ohne sie läuft die App bereits (Login,
@@ -936,7 +936,7 @@ einreichen. Wir fragen nur `email` und `profile` ab — das sind nicht-sensible
 Bereiche, die Prüfung ist entsprechend schlank. Ohne Verifizierung bleibt es
 bei der Domain, egal was im Branding steht.
 
-## 12f. Bezahlschranke (Stripe) — 14 Tage Probezeit (Konten von vor dem 05.11.2026: 30), dann 39 CHF/Monat oder 399 CHF/Jahr
+## 12f. Bezahlschranke (Stripe) — 14 Tage Probezeit (Konten von vor dem 05.11.2026: 30), dann 29 CHF/Monat oder 299 CHF/Jahr
 
 **Ohne diesen Schritt läuft alles wie bisher weiter.** `lib/stripe.ts` prüft die vier Variablen gemeinsam: fehlt eine, zeigt `/abo` „Zahlung noch nicht eingerichtet", der Webhook antwortet 503, und die Probezeit bleibt ohne Wirkung (solange `COACH_PROBEZEIT_AKTIV` nicht gesetzt ist). Konten, die vom Abo ausgenommen sind (Betreiber, Familie, befristete Tester), setzt du auf `/admin` unter „Freischaltung" — ein gültiges Abo gewinnt immer, eine Freischaltung ist nur das Geschenk daneben.
 
@@ -950,7 +950,7 @@ bei der Domain, egal was im Branding steht.
 
 ### Einrichten (30 Minuten, einmalig — zuerst im Testmodus)
 
-1. **Produkt und zwei Preise** anlegen (Product catalog → Add product): Name „Sniixx", zwei wiederkehrende Preise **in CHF**: 39.00 monatlich, 399.00 jährlich. Die beiden `price_…`-IDs sind `STRIPE_PRICE_MONAT` und `STRIPE_PRICE_JAHR`. Im Testmodus gibt es eigene IDs — die kommen in **Preview**, die Live-IDs in **Production**.
+1. **Produkt und zwei Preise** anlegen (Product catalog → Add product): Name „Sniixx", zwei wiederkehrende Preise **in CHF**: 29.00 monatlich, 299.00 jährlich (bis zum 20.11.2026 39.00 und 399.00; wie man einen Preis ersetzt, steht unten unter „Preis ändern“). Die beiden `price_…`-IDs sind `STRIPE_PRICE_MONAT` und `STRIPE_PRICE_JAHR`. Im Testmodus gibt es eigene IDs — die kommen in **Preview**, die Live-IDs in **Production**.
 2. **Zahlungsarten** (Settings → Payment methods): Karten sind an; **TWINT** einschalten. TWINT verlangt CHF-Preise und einen Kunden mit Schweizer Adresse — beides gibt Checkout selbst vor; im Code steht bewusst keine feste Liste, damit eine neue Zahlungsart kein Deploy braucht.
 3. **Kundenportal** (Settings → Billing → Customer portal): Kündigung **zum Periodenende** erlauben, Zahlungsmittel ändern erlauben, Rechnungsverlauf zeigen. Der Knopf „Abo verwalten" auf `/abo` führt dorthin — im Code gibt es keine eigene Kündigung, das ist Absicht.
 4. **Webhook-Endpunkt** (Developers → Webhooks → Add endpoint): URL `https://sniixx.com/api/webhooks/stripe`, Ereignisse genau diese acht: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`, `charge.dispute.closed`. Das **Signing Secret** (`whsec_…`) ist `STRIPE_WEBHOOK_SECRET`. Die API-Version des Endpunkts ist egal — der Code liest das Periodenende an beiden Stellen, an denen Stripe es je geführt hat.
@@ -966,6 +966,22 @@ bei der Domain, egal was im Branding steht.
 - Im Kundenportal kündigen. Erwartung: `/abo` sagt „gekündigt — läuft noch bis …", der Coach arbeitet bis dahin weiter.
 - Im Dashboard die Subscription sofort beenden (Cancel now). Erwartung: mit `COACH_PROBEZEIT_AKTIV=1` schweigt der Coach ab dem nächsten Aufruf (Probezeit des Wegwerf-Kontos ist vorbei), der Dashboard-Hinweis zeigt „Zum Abo".
 - Testzahlung fehlschlagen lassen (Testkarte `4000 0000 0000 0341` als neues Zahlungsmittel, dann Rechnung erneut versuchen). Erwartung: Stand „Zahlung offen … der Zugang bleibt bis …".
+
+### Preis ändern (zuletzt am 20.11.2026: 39 → 29 und 399 → 299 CHF)
+
+Bei Stripe lässt sich ein Preis nicht ändern, nur durch einen neuen ersetzen. Die App zeigt den Preis aus `PREISE` (`web/lib/abo.ts`), Stripe bucht den Preis hinter der Preis-ID ab — beides muss zusammenpassen.
+
+1. **Neue Preise anlegen** (Product catalog → Produkt „Sniixx" → *Add another price*): wiederkehrend, **in CHF**, 29.00 monatlich und 299.00 jährlich. Das Produkt bleibt dasselbe. Im Testmodus genauso (für Preview).
+2. **Variablen in Vercel ersetzen**, BEVOR der Code mit den neuen Zahlen deployt wird: `STRIPE_PRICE_MONAT` und `STRIPE_PRICE_JAHR` bekommen die neuen `price_…`-IDs (Production: Live-IDs, Preview: Testmodus-IDs). Sonst stünde nach dem Deploy auf Website und `/abo` der neue Preis, und die Kasse verlangte den alten.
+3. **Deployen** (den Code mergen; eine geänderte Variable wirkt erst mit dem nächsten Deploy). Ab da kostet jeder neue Abschluss den neuen Preis. Die Website (eigenes Vercel-Projekt) liest die Zahlen beim Bauen aus `web/lib/abo.ts` und baut beim selben Push neu.
+4. **Kundenportal** (Settings → Billing → Customer portal → Abonnements): steht dort ein Wechsel zwischen Monats- und Jahresabo, die alten Preise durch die neuen ersetzen. Sonst wechselt ein Athlet im Portal zum alten Preis.
+5. **Bestehende Abos umstellen**: jedes laufende Coach-Abo auf einem alten Preis öffnen (beim alten Preis im Product catalog stehen sie aufgelistet) → *Update subscription* → bei der Position den neuen Preis desselben Takts wählen (Monat → Monat, Jahr → Jahr) → **anteilige Verrechnung aus** („Don't prorate") → speichern. Der neue Preis gilt ab der nächsten Verlängerung, so wie AGB Abschnitt 5 es für Preisänderungen sagt; die laufende Periode bleibt bezahlt, es entsteht keine Rechnung. Pausierte Abos (Testphase) und gekündigte gleich. Nicht anfassen: das Produkt „Sniixx in KI-Apps".
+   **Warum das Pflicht ist:** Jeder Text an einen Athleten nennt den Preis aus `PREISE` — „Nächste Zahlung am … (29 CHF)" auf `/abo` und in der Pause-Erinnerung, „Heute werden 29 CHF belastet" beim Reaktivieren, die Verzug-Mail ohne Rechnungsbetrag, die Finanzen unter „Laufende Abos". Ein Abo, das bei Stripe auf dem alten Preis bleibt, bekäme 29 angekündigt und 39 abgebucht.
+6. **Die zahlenden Athleten informieren**: AGB Abschnitt 5 verspricht, Preisänderungen per Mail anzukündigen. Bei einer Senkung verliert niemand etwas, eine kurze Mail („ab deiner nächsten Verlängerung 29 statt 39 CHF") gehört trotzdem dazu.
+7. **Alte Preise archivieren** (alter Preis → *Archive*), sobald kein Abo mehr darauf läuft: damit kann sie niemand mehr abschliessen, auch kein vergessener Link.
+8. **Kontrolle**: im Testmodus auf `/abo` die Kasse öffnen — Stripe zeigt den neuen Betrag; beim alten Preis im Dashboard keine aktiven Abos mehr; `/admin/technik` → „Kasse und Zahlungsarten" zeigt die letzten Sitzungen.
+
+Was die App dabei überbrückt: bis Schritt 5 erledigt ist, erkennt sie ein Abo auf einer alten Preis-ID am Takt des Preises (monatlich oder jährlich, `planAusPreisId` in `lib/abo.ts`). Es bleibt „Monatlich" oder „Jährlich", zählt in den Finanzen weiter mit, und eine Jahreszahlung zieht im Rohertrag zwölf Monate Modellkosten ab statt einem. Die Reihenfolge von Schritt 3 und 5 ist deshalb egal; Schritt 5 selbst darf nicht fehlen. Die Empfehlungs-Prämie steht je Empfehlung fest, seit sich der Geworbene registriert hat: eine offene Empfehlung von vor dem Wechsel bringt weiter 39 CHF.
 
 ### Grenzen, die man kennen muss
 

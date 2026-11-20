@@ -82,6 +82,6 @@ Der Zugang ist offen — du kannst dich direkt registrieren. Hast du eine Einlad
 
 Schliesst du früher ab, verlierst du nichts: die restlichen Probetage werden angerechnet und die erste Belastung entsprechend nach hinten geschoben.
 
-Danach **39 CHF pro Monat** oder **399 CHF pro Jahr** (das sind 33.25 CHF im Monat). Kündbar jederzeit zum Ende der laufenden Periode. Bezahlt wird über Stripe, per Kreditkarte oder TWINT; deine Zahlungsdaten gibst du dort ein, Sniixx sieht sie nie. Die Einzelheiten stehen in den [AGB](/agb).
+Danach **29 CHF pro Monat** oder **299 CHF pro Jahr** (das sind 24.92 CHF im Monat). Kündbar jederzeit zum Ende der laufenden Periode. Bezahlt wird über Stripe, per Kreditkarte oder TWINT; deine Zahlungsdaten gibst du dort ein, Sniixx sieht sie nie. Die Einzelheiten stehen in den [AGB](/agb).
 
 Wenn das nach etwas klingt, das du brauchen könntest: schreib mir. Ich antworte selbst.

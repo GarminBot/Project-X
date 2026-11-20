@@ -25,6 +25,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const F = await import("../lib/finanzen.ts");
+const { PREISE } = await import("../lib/abo.ts");
 const ST = await import("../lib/stripe.ts");
 const ORK = await import("../lib/llm/openrouterKonto.ts");
 const { bt, fakeStripe, fakeOpenRouter, setzeStripeUmgebung } = await import("./finanzenFakes.mjs");
@@ -278,7 +279,9 @@ test("laufende Abos: nach Listenpreis, gekuendigte, pausierte und Probezeiten za
     // zaehlt als pausiert, nicht als laufend und nicht als Probezeit.
     { status: "trialing", plan: "jahr", kuendigt: false, aktiv: true, pausiert: true },
   ]);
-  assert.deepEqual(a, { anzahl: 3, gekuendigt: 1, pausiert: 1, rappenJeMonat: 3900 + 3325 + 3900 });
+  // Nach Listenpreis aus PREISE (lib/abo.ts): zwei Monatsabos und ein Zwoelftel Jahresabo.
+  const monat = PREISE.monat.chf * 100;
+  assert.deepEqual(a, { anzahl: 3, gekuendigt: 1, pausiert: 1, rappenJeMonat: Math.round(monat + (PREISE.jahr.chf * 100) / 12 + monat) });
 });
 
 test("betragAusText: Schweizer Schreibweisen, nichts Negatives, hoechstens Rappen", () => {
@@ -768,7 +771,7 @@ test("Datenbank: zwoelf Monate, Fixkosten und Abos aus denselben Zeilen", DB_TES
   assert.equal(lage.monate.filter((z) => z.laufend).map((z) => z.monat).join(), "2022-06");
   assert.deepEqual(lage.fixkosten, { rappenJeMonat: 1800 + 250, posten: 2 }, "Vercel voll, Domain ein Zwoelftel, Supabase beendet");
   // Abos: andere Tests legen eigene an — hier nur, dass unsere mitzaehlen
-  assert.ok(lage.abos.anzahl >= 2 && lage.abos.gekuendigt >= 1 && lage.abos.rappenJeMonat >= 3900 + 3325, JSON.stringify(lage.abos));
+  assert.ok(lage.abos.anzahl >= 2 && lage.abos.gekuendigt >= 1 && lage.abos.rappenJeMonat >= Math.round(PREISE.monat.chf * 100 + (PREISE.jahr.chf * 100) / 12), JSON.stringify(lage.abos));
 });
 
 test("Datenbank: anlegen, beenden, loeschen — und die fehlende Tabelle als Zustand", DB_TEST, async () => {
