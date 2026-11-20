@@ -65,7 +65,13 @@ test("„erste“ ist Sprache, „die erste App“ eine Behauptung", () => {
 test("Angebote nur aus der Preisliste: Preise, Probetage, kein Rabatt", () => {
   assert.equal(urteil(`Nur ${PREISLISTE.monatChf} CHF im Monat`, "allgemein"), "freigeben");
   assert.equal(urteil(`Ein Jahr für Fr. ${PREISLISTE.jahrChf}.–`, "allgemein"), "freigeben");
-  assert.equal(urteil("Jetzt nur 29 CHF im Monat", "allgemein"), "sperren");
+  // Bis zum 20.11.2026 stand hier 29 als Beispiel fuer einen falschen Preis —
+  // seither ist 29 der Preis. Die alten Preise sperrt die Pruefung jetzt.
+  assert.equal(PREISLISTE.monatChf, 29);
+  assert.equal(PREISLISTE.jahrChf, 299);
+  assert.equal(urteil("Jetzt nur 19 CHF im Monat", "allgemein"), "sperren");
+  assert.equal(urteil("Sniixx kostet 39 CHF im Monat", "allgemein"), "sperren", "der alte Monatspreis");
+  assert.equal(urteil("Ein Jahr für 399 CHF", "allgemein"), "sperren", "der alte Jahrespreis");
   assert.equal(urteil("60 Tage kostenlos testen", "allgemein"), PREISLISTE.probezeitTage + PREISLISTE.bonusTage === 60 ? "freigeben" : "sperren");
   assert.equal(urteil("45 Tage kostenlos testen", "allgemein"), "sperren");
   // Seit dem 04.11.2026: Probezeit 14, Bonus 30, mit Einladung 44. Die 30 ist

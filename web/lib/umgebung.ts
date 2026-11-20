@@ -27,6 +27,9 @@
  * ausschliesslich: gesetzt ja/nein, und ob die FORM stimmt.
  */
 
+// Die Preise fuer die Beschreibung der zwei Preis-IDs: ohne Datenbank, nur
+// lib/time.ts dahinter.
+import { PREISE } from "./abo";
 // Rein (vergleicht nur zwei Werte) — dieselbe Regel, nach der die
 // Marketing-Zentrale einen eigenen Bot annimmt oder nicht.
 import { gleicherTelegramBot } from "./marketing/telegramBot";
@@ -360,14 +363,14 @@ export const VARIABLEN = [
     "STRIPE_PRICE_MONAT",
     "Zahlung",
     "kanal",
-    "Preis-ID des Monatsabos (39 CHF) aus dem Stripe-Dashboard; ohne sie kann kein Monatsabo abgeschlossen werden.",
+    `Preis-ID des Monatsabos (${PREISE.monat.chf} CHF, wie in lib/abo.ts) aus dem Stripe-Dashboard; ohne sie kann kein Monatsabo abgeschlossen werden.`,
     beginntMit("price_"),
   ),
   eintrag(
     "STRIPE_PRICE_JAHR",
     "Zahlung",
     "kanal",
-    "Preis-ID des Jahresabos (399 CHF) aus dem Stripe-Dashboard; ohne sie kann kein Jahresabo abgeschlossen werden.",
+    `Preis-ID des Jahresabos (${PREISE.jahr.chf} CHF, wie in lib/abo.ts) aus dem Stripe-Dashboard; ohne sie kann kein Jahresabo abgeschlossen werden.`,
     beginntMit("price_"),
   ),
   eintrag(

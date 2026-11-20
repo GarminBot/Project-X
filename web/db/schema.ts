@@ -3759,8 +3759,8 @@ export const inviteCodes = pgTable("invite_codes", {
 //     keinen Umsatz, nur Modellkosten (~1.20 $/Monat, gemessen).
 //   - Der Werber bekommt Geld erst NACH der Zahlung des Geworbenen — gedeckt
 //     durch genau diese Zahlung.
-// Ohne diese Asymmetrie waere Selbst-Empfehlung ein Geschaeft: 39 CHF
-// einzahlen, 78 CHF Gegenwert herausholen. Mit ihr ist es ein Nullsummenspiel.
+// Ohne diese Asymmetrie waere Selbst-Empfehlung ein Geschaeft: einen
+// Monatspreis einzahlen, zwei herausholen. Mit ihr ist es ein Nullsummenspiel.
 //
 // ── WARUM EIN STATUS UND KEIN BOOLEAN ──────────────────────────────────────
 //

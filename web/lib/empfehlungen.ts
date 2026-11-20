@@ -4,17 +4,17 @@
 //
 // Pro echter Zahlung darf hoechstens der Wert dieser Zahlung ausgeschuettet
 // werden. Wer das verletzt, baut ein Geschaeft fuer Selbst-Empfehler: zwei
-// volle Gratismonate (78 CHF) fuer eine Zahlung von 39 CHF, und zwei
+// volle Gratismonate fuer die Zahlung eines Monats, und zwei
 // Mailadressen genuegen. Deshalb sind die beiden Belohnungen NICHT dasselbe,
 // obwohl beide "ein Monat gratis" heissen:
 //
 //   GEWORBENER  30 zusaetzliche Probetage, sofort bei der Registrierung.
 //               Er haette in dieser Zeit ohnehin nicht bezahlt — das kostet
 //               keinen Umsatz, nur Modellkosten (~1.20 $/Monat, gemessen).
-//   WERBER      39 CHF, aber erst wenn der Geworbene wirklich bezahlt hat.
+//   WERBER      ein Monatspreis, aber erst wenn der Geworbene wirklich bezahlt hat.
 //               Gedeckt durch genau diese Zahlung.
 //
-// Damit ist Selbst-Empfehlung ein Nullsummenspiel: 39 CHF rein, 39 CHF raus,
+// Damit ist Selbst-Empfehlung ein Nullsummenspiel: ein Monatspreis rein, einer raus,
 // plus der Aufwand, ein zweites Konto zu pflegen.
 //
 // ── WARUM DER GEWORBENEN-BONUS AM WERBER HAENGT ────────────────────────────
@@ -58,7 +58,14 @@ export const BONUS_TAGE = 30;
  */
 export const HALTEFRIST_TAGE = 30;
 
-/** Was der Werber bekommt: ein Monatspreis, unabhaengig von seinem Plan. */
+/**
+ * Was der Werber bekommt: ein Monatspreis, unabhaengig von seinem Plan.
+ *
+ * Gespeichert wird der Betrag je Empfehlung, wenn der Geworbene sich
+ * registriert (empfehlungen.betrag_rappen), und gutgeschrieben wird genau
+ * dieser. Eine Empfehlung von vor dem Preiswechsel am 20.11.2026 behaelt
+ * deshalb ihre 39 CHF, wie es damals in den AGB stand.
+ */
 export const BELOHNUNG_RAPPEN = PREISE.monat.chf * 100;
 
 /**

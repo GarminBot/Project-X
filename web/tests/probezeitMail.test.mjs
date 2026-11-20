@@ -35,6 +35,7 @@ const {
   ENDE_MAIL_MAX_TAGE,
 } = await import("../lib/probezeitMail.ts");
 const { probezeitLage, SYNC_NACHLAUF_TAGE } = await import("../lib/probezeit.ts");
+const { PREISE } = await import("../lib/abo.ts");
 
 // Ohne `registriert` zaehlt die Einrichtung: "2026-09-01" ist ein Bestandskonto
 // mit 30 Tagen (Stichtag 05.11.2026).
@@ -203,8 +204,9 @@ test("die Vorwarnung nennt Datum, Restzeit, Preise, Link — und dass nichts abg
   assert.match(m.text, /Hallo Fynn/);
   assert.match(m.text, /30\.09\.2026/);
   assert.match(m.text, /7 Tage/);
-  assert.match(m.text, /39 CHF/);
-  assert.match(m.text, /399 CHF/);
+  // Die Preise aus PREISE (lib/abo.ts), seit dem 20.11.2026 29 und 299 CHF.
+  assert.ok(m.text.includes(`${PREISE.monat.chf} CHF pro Monat`), m.text);
+  assert.ok(m.text.includes(`${PREISE.jahr.chf} CHF pro Jahr`), m.text);
   assert.match(m.text, /https:\/\/sniixx\.com\/abo/);
   assert.match(m.text, /es wird nichts abgebucht/i);
   assert.match(m.text, new RegExp(`${SYNC_NACHLAUF_TAGE} Tage weiter ausgelesen`));

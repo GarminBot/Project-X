@@ -22,7 +22,7 @@ if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
 process.env.ENCRYPTION_KEY ??= "0".repeat(64);
 
 const { verzugMail, meldeZahlungsverzug } = await import("../lib/verzugMail.ts");
-const { rechnungAus, ZAHLUNGSVERZUG_TAGE } = await import("../lib/abo.ts");
+const { rechnungAus, ZAHLUNGSVERZUG_TAGE, PREISE } = await import("../lib/abo.ts");
 const { verarbeiteStripeEvent } = await import("../lib/stripeWebhook.ts");
 
 const SEK = Math.floor(Date.parse("2026-10-01T10:00:00Z") / 1000);
@@ -52,9 +52,11 @@ test("der Wortlaut: Betrag, die Frist aus lib/abo.ts (Periodenende + Verzugstage
   assert.match(m.text, /https:\/\/sniixx\.com\/abo/);
   assert.match(m.html, /Rechnung ansehen und bezahlen/);
 
-  // Ohne Betrag und Link: der Planpreis und der Abo-Knopf.
+  // Ohne Betrag und Link: der Planpreis und der Abo-Knopf. (Mit Betrag gilt
+  // der Betrag der Rechnung oben, 39 CHF: so stehen alte Abos bis zur
+  // Umstellung auf den Preis vom 20.11.2026 bei Stripe.)
   const ohne = verzugMail({ name: null, rechnung: { id: "in_2", link: null, betragRappen: null, waehrung: null }, zustand: { ...ZUSTAND, plan: "jahr" } });
-  assert.match(ohne.text, /399 CHF/);
+  assert.ok(ohne.text.includes(`${PREISE.jahr.chf} CHF`), ohne.text);
   assert.match(ohne.html, /Zahlungsmittel prüfen/);
   assert.ok(!/invoice\.stripe/.test(ohne.text));
 });

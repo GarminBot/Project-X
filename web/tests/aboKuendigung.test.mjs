@@ -61,6 +61,8 @@ after(() => {
 // der Import der Route blockiert sonst den ersten Verbindungsaufbau).
 const A = await import("../lib/abo.ts");
 const P = await import("../lib/aboPause.ts");
+// Der Betrag in den Texten kommt aus PREISE (lib/abo.ts), hier nie getippt.
+const MONATSPREIS = `${A.PREISE.monat.chf} CHF`;
 const ST = await import("../lib/stripe.ts");
 const AB = await import("../lib/aboPauseAblauf.ts");
 const ER = await import("../lib/aboPauseErinnerung.ts");
@@ -185,7 +187,8 @@ test("Ende verschieben: das Abo endet entsprechend spaeter, die Zusammenfassung 
   // Nicht gekuendigt: dieselbe Rechnung mit der Zahlung.
   const offen = P.planePauseEnde({ abo: { ...PAUSIERT_GEKUENDIGT, kuendigt: false }, bisIso: "2027-03-03", zone: ZONE, jetzt: IN_DER_PAUSE });
   assert.equal(offen.plan.gekuendigt, false);
-  assert.match(P.pauseZusammenfassung(offen.plan, PAUSIERT_GEKUENDIGT), /Nächste Zahlung am 11\.03\.2027 \(39 CHF\)/);
+  const offenText = P.pauseZusammenfassung(offen.plan, PAUSIERT_GEKUENDIGT);
+  assert.ok(offenText.includes(`Nächste Zahlung am 11.03.2027 (${MONATSPREIS})`), offenText);
 });
 
 test("Zuruecknehmen vor dem Beginn: das Abo endet am alten Zahltag", () => {
@@ -238,7 +241,7 @@ test("Die Erinnerung vor dem Ende: mit angehaengten Tagen 'endet am', ohne sie e
   assert.doesNotMatch(text, /Zahlung|CHF/);
   const mail = ER.pauseErinnerungMail({ name: "Paula", bisIso: "2027-02-03", zahlungIso: "2027-02-11", plan: "monat", gekuendigt: true });
   assert.match(mail.text, /gekündigt/);
-  assert.doesNotMatch(mail.text, /Zahlung|39 CHF/);
+  assert.doesNotMatch(mail.text, new RegExp(`Zahlung|${MONATSPREIS}`));
 
   const ohneTage = { ...PAUSIERT_GEKUENDIGT, bis: mitternacht("2027-02-03") };
   const f0 = P.erinnerungFaellig({ abo: ohneTage, zone: ZONE, jetzt: new Date("2027-01-31T09:00:00Z") });
@@ -511,7 +514,7 @@ test("echte Wege gegen die lokale Datenbank", { skip: LOKAL ? false : "nur gegen
       const mail = mails.find((m) => [m.to].flat().some((x) => String(x).includes(ohneMessenger.id)));
       assert.ok(mail, `keine Mail an das Konto ohne Messenger (${JSON.stringify(r)})`);
       assert.match(mail.text, /gekündigt/);
-      assert.doesNotMatch(mail.text, /Zahlung|39 CHF/);
+      assert.doesNotMatch(mail.text, new RegExp(`Zahlung|${MONATSPREIS}`));
     } finally {
       delete process.env.RESEND_API_KEY;
     }
@@ -533,7 +536,7 @@ test("echte Wege gegen die lokale Datenbank", { skip: LOKAL ? false : "nur gegen
       }),
     );
     const text = (h) => h.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/\s+/g, " ");
-    assert.match(text(html.offen), /Nächste Zahlung am 11\.02\.2027 \(39 CHF\)/, "der Gegenfall");
+    assert.ok(text(html.offen).includes(`Nächste Zahlung am 11.02.2027 (${MONATSPREIS})`), "der Gegenfall");
     assert.match(text(html.gekuendigt), /Pausiert bis 03\.02\.2027\..* Dein Abo ist gekündigt und endet am 11\.02\.2027 — belastet wird nichts mehr\./);
     assert.doesNotMatch(text(html.gekuendigt), /Nächste Zahlung/);
     assert.match(text(html.gekuendigtAktivieren), /Ab sofort läuft dein Abo wieder\. Dein Abo ist gekündigt und endet am 09\.12\.2026/);

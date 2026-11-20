@@ -10,7 +10,7 @@
 // auf main von Hand repariert — kein Deploy mehr, auch kein anderer.
 //
 // Und eine getippte Probezeit („14 Tage kostenlos“) oder ein getippter Preis
-// („39 CHF“) laesst Marke & Recht zu Recht durch (die Zahl stimmt ja heute),
+// („29 CHF“) laesst Marke & Recht zu Recht durch (die Zahl stimmt ja heute),
 // macht aber site/tests/zusagen.test.mjs rot: auf der Website stehen Preise
 // und Probezeit nur als Platzhalter, damit sie mit dem Code mitgehen.
 //
