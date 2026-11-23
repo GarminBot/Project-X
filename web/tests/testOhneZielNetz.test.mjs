@@ -42,6 +42,10 @@ const TAG = { [HEUTE]: "So", [MO]: "Mo", [DI]: "Di", [MI]: "Mi" };
 
 const MIT_ZIEL = "10 Min einlaufen, 3–4 kurze Steigerungen, dann 20 Min im Testblock — zieh gleichmässig durch, orientier dich an deinem Wert vom 21.10. (4:30/km bei 160 bpm). 10 Min auslaufen.";
 const OHNE_ZIEL = "10 Min einlaufen, 3–4 kurze Steigerungen, dann 20 Min im Testblock — zieh gleichmässig durch. 10 Min auslaufen.";
+// Gespeichert geht der Text durch den Schreibfilter (lib/nurAusfuehrung.ts, 23.11.2026): der streicht
+// "orientier dich an deinem Wert vom 21.10." schon als Bezug auf einen frueheren Tag. Damit der Planlauf
+// hier etwas zu tun hat, traegt die gespeicherte Fassung einen Zielwert ohne Bezug.
+const MIT_ZIEL_GESPEICHERT = "10 Min einlaufen, 3–4 kurze Steigerungen, dann 20 Min im Testblock — zieh gleichmässig durch, Zielbereich 4:30–4:35/km bei 160 bpm. 10 Min auslaufen.";
 
 async function konto() {
   const id = randomUUID();
@@ -98,7 +102,7 @@ test("Die Plan-Pruefung: ein Befund fuer den Coach und ein Satz fuer den Athlete
 
 test("Gespeicherter Plan: der Planlauf streicht den Zielwert, und was nie angefasst wird", { skip: !LOKAL }, async () => {
   const id = await konto();
-  await zeile(id, MO, "Feldtest 20 Min", MIT_ZIEL, { uhr: true });
+  await zeile(id, MO, "Feldtest 20 Min", MIT_ZIEL_GESPEICHERT, { uhr: true });
   assert.equal((await testZielwerteAn(id, HEUTE, [MO])).length, 1, "das Edit-Werkzeug sieht denselben Befund");
   const h = await erzwingeTestOhneZielImPlan(id, HEUTE);
   assert.deepEqual(h, [`${MO}: Zielwert aus dem Test "Feldtest 20 Min" gestrichen.`]);
@@ -116,10 +120,10 @@ test("Gespeicherter Plan: der Planlauf streicht den Zielwert, und was nie angefa
 
   // Heute, Vereinbartes und ein Test, dessen Protokoll der Code nicht kennt, bleiben stehen.
   const heute = await konto();
-  await zeile(heute, HEUTE, "Feldtest 20 Min", MIT_ZIEL);
+  await zeile(heute, HEUTE, "Feldtest 20 Min", MIT_ZIEL_GESPEICHERT);
   assert.deepEqual(await erzwingeTestOhneZielImPlan(heute, HEUTE), [], "heute hat der Athlet vielleicht schon angefangen");
   const vereinbart = await konto();
-  await zeile(vereinbart, MO, "Feldtest 20 Min", MIT_ZIEL, { vereinbart: true });
+  await zeile(vereinbart, MO, "Feldtest 20 Min", MIT_ZIEL_GESPEICHERT, { vereinbart: true });
   assert.deepEqual(await erzwingeTestOhneZielImPlan(vereinbart, HEUTE), []);
   assert.equal((await testZielwerteAn(vereinbart, HEUTE, [MO])).length, 1, "gemeldet wird es weiterhin");
   const schwimmen = await konto();
@@ -143,7 +147,8 @@ test("Edit-Werkzeug: schreibt der Coach einen Test mit Zielwert, erfaehrt er es 
   const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
   const id = await konto();
   const antwort = await executePlanEditTool(id, {
-    operations: [{ action: "set", date: shiftIsoDate(todayIsoZurich(), 2), title: "Feldtest 20 Min", detail: MIT_ZIEL, sessionTyp: "schwelle", durationMin: 60, arbeitMin: 20 }],
+    // Mit Zielwert ohne Bezug: "orientier dich an deinem Wert vom 21.10." streicht schon der Schreibfilter.
+    operations: [{ action: "set", date: shiftIsoDate(todayIsoZurich(), 2), title: "Feldtest 20 Min", detail: MIT_ZIEL_GESPEICHERT, sessionTyp: "schwelle", durationMin: 60, arbeitMin: 20 }],
   });
   assert.match(antwort, /ACHTUNG, ein Leistungstest nennt jetzt einen Zielwert/);
   const ok = await konto();

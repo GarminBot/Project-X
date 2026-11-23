@@ -127,7 +127,11 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
                 "PFLICHT bei jeder Wiederholung: sagt der Athlet \"jeden Mittwoch\", \"immer freitags frei\", \"woechentlich\" oder \"ab jetzt jede Woche\", setze true. Der Wochentag wird dann als DAUERHAFTE Struktur gespeichert und gilt in JEDER kuenftigen Woche — nicht nur an diesem einen Datum. Ohne dieses Flag ist die Aenderung nach dem aktuellen Planungsfenster wieder weg.",
             },
             title: { type: "string", description: "Kurztitel, nur bei set." },
-            detail: { type: "string", description: "Umfang und Intensitaet, nur bei set." },
+            detail: {
+              type: "string",
+              description:
+                "Nur bei set: die Ausfuehrung DIESER Einheit (Aufbau, Umfang, Intensitaet, Technik). Keine Begruendung, kein Bezug auf andere Tage oder Einheiten ('vor der Schwelle morgen', 'nach dem Longrun'), kein Tagesabschnitt — solche Saetze werden falsch, sobald sich ein anderer Tag bewegt, und der Code streicht sie.",
+            },
             durationMin: { type: "integer", description: "Dauer in Minuten, nur bei set. Ruhetag = 0." },
             arbeitMin: {
               type: "integer",
@@ -463,7 +467,9 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
         await setPlannedWorkout(userId, date, {
           day: weekdayShortZurich(date),
           title: "Ruhetag",
-          detail: `Die Einheit wurde auf ${zielDatum} verschoben — an diesem Tag ist nichts geplant.`,
+          // Nur, was fuer diesen Tag gilt: "auf den 27.11. verschoben" stimmte nach der
+          // naechsten Verschiebung nicht mehr (lib/nurAusfuehrung.ts).
+          detail: "Kein Training an diesem Tag.",
           watchPlan: null,
           sessionTyp: "ruhe",
           durationMin: 0,
@@ -525,7 +531,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
         await setPlannedWorkout(userId, date, {
           day: weekdayShortZurich(date),
           title: "Ruhetag",
-          detail: "Auf Wunsch des Athleten freigehalten — kein Training an diesem Tag.",
+          detail: "Kein Training an diesem Tag.",
           watchPlan: null,
           sessionTyp: "ruhe",
           durationMin: 0,

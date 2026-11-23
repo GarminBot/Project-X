@@ -211,7 +211,7 @@ test("16.4.4 im Formel-Rueckfall MIT Skelett: der zweite MX-Tag wird NICHT auf z
       const p = woche("mx", skelett, w);
       assert.ok(hart(typ(p, "Mi")), `Woche ${w} Mi: ${typ(p, "Mi")}`);
       assert.ok(hart(typ(p, "Sa")), `Woche ${w} Sa: ${typ(p, "Sa")}`);
-      assert.equal(p.filter((d) => /diese Woche locker/.test(d.detail)).length, 0, `Woche ${w}: Herabstufung`);
+      assert.ok(p.every((d) => hart(d.sessionTyp) || !/schwelle|hit/i.test(d.sessionTyp ?? "")), `Woche ${w}: Herabstufung`);
     }
   });
 
@@ -242,10 +242,12 @@ test("16.4.4 im Formel-Rueckfall MIT Skelett: der zweite MX-Tag wird NICHT auf z
     const p3 = woche("laufsport", drei, 2);
     assert.equal(p3.filter((d) => hart(d.sessionTyp)).length, 2, JSON.stringify(p3.map((d) => [d.day, d.sessionTyp])));
     assert.equal(typ(p3, "Sa"), "z1z2");
-    // Ohne Hinweis traegt der herabgestufte Tag die Begruendung im Text; MIT
-    // Hinweis ersetzt der Hinweis den Text (bestehendes Verhalten).
+    // Der herabgestufte Tag traegt die Beschreibung der lockeren Einheit — ohne
+    // "die harte Einheit dieser Woche liegt woanders" (lib/nurAusfuehrung.ts, 23.11.2026).
     const ohneHinweis = { ...drei, eintraege: drei.eintraege.map(({ tag, rolle }) => ({ tag, rolle })) };
-    assert.equal(woche("laufsport", ohneHinweis, 2).filter((d) => /diese Woche locker/.test(d.detail)).length, 1);
+    const herab = woche("laufsport", ohneHinweis, 2);
+    assert.equal(typ(herab, "Sa"), "z1z2");
+    assert.ok(herab.every((d) => !/woanders|diese Woche/i.test(d.detail)), JSON.stringify(herab.map((d) => d.detail)));
   });
 });
 

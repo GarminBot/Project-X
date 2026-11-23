@@ -19,7 +19,7 @@ test("die Nordics bleiben in der leichten Fassung — am Folgetag und bei zu vie
   for (const art of ["folgetag", "zuOft"]) {
     const l = leichteKraftStatt(schwer, { art });
     assert.equal(l.title, LEICHTE_KRAFT_TITEL);
-    assert.match(l.detail, /Nordic Hamstring Curls bleiben wie geplant/, art);
+    assert.match(l.detail, /Dazu die Nordic Hamstring Curls wie geplant\.$/, art);
     assert.equal(istSchwereBeinkraft(l), false, `${art}: die leichte Fassung ist keine schwere Beinkraft`);
   }
 });

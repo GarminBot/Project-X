@@ -16,6 +16,8 @@ import { kalenderwoche, tageZwischen, wochenstart } from "@/lib/trainingsbogen";
 import { shiftIsoDate } from "@/lib/time";
 import { SESSION_TYP_LABEL } from "@/lib/planRender";
 import { dauerText } from "@/lib/zeitformat";
+import { sportFamilie, watchSportHinweis } from "@/lib/sportFamilie";
+import { profilOhneStruktur, type ProfilAbschnitt } from "@/lib/intensitaetsProfil";
 
 export const WOCHENTAG_KURZ = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] as const;
 export const WOCHENTAG_LANG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"] as const;
@@ -126,6 +128,28 @@ export type BandEinheit = {
   herkunft: string;
   /** Gehoert zur groben Vorschau-Woche (lib/planFenster.ts genauBisAm). */
   grob: boolean;
+  /** Das Symbol der Tageskarte (symbolFuer). */
+  symbol: SportSymbol;
+  /**
+   * Das Intervall-Profil rechts in der Karte: aus der Uhr-Struktur, sonst ein
+   * Balken in der Farbe der Haerte (lib/intensitaetsProfil.ts). null: keins.
+   */
+  profil: ProfilAbschnitt[] | null;
+};
+
+/**
+ * Was aus einer vergangenen Einheit der laufenden Woche wurde — eine Karte je
+ * geplanter Einheit, wie davor im Plan. Aus derselben Zuordnung wie der
+ * Rueckblick (comparePlanToActual).
+ */
+export type RueckblickEinheit = {
+  titel: string;
+  outcome: PlanAdherenceDay["outcome"];
+  /** Die Aufzeichnung ("Morning Run 8.2 km, 45 Min") oder der Grund des Athleten. */
+  text: string | null;
+  /** "ausgefallen" nur abgeleitet: es kam keine Aufzeichnung (lib/plan.ts). */
+  ohneAufzeichnung: boolean;
+  symbol: SportSymbol;
 };
 
 export type BandTag = {
@@ -150,6 +174,8 @@ export type BandTag = {
   /** Fuer vergangene Tage der laufenden Woche: was daraus wurde. */
   rueckblick: PlanAdherenceDay["outcome"] | null;
   rueckblickText: string | null;
+  /** Dasselbe je Einheit, fuer die Tageskarten (leer an Tagen ohne Planzeile). */
+  rueckblickEinheiten: RueckblickEinheit[];
 };
 
 export type BandWoche = {
@@ -169,6 +195,13 @@ export type BandWoche = {
   grob: boolean;
   /** Alle Einheiten dieser Woche sind gesaete Standard-Zeilen, keine Coach-Entscheidung. */
   standard: boolean;
+  /**
+   * Der Stand der LAUFENDEN Woche (Kopf der Woche, 23.11.2026): was schon
+   * trainiert ist gegen das, was die ganze Woche geplant hat (vergangene
+   * Planzeilen plus der Rest ab heute). null fuer jede andere Woche und ohne
+   * die Eingaben dafuer.
+   */
+  stand: { trainiertMin: number; geplantMin: number } | null;
 };
 
 export type Wochenband = {
@@ -228,7 +261,29 @@ function bandEinheit(
     vereinbart: Boolean(p.pinned),
     herkunft: p.herkunft ?? "coach",
     grob: p.grob,
+    symbol: symbolFuer({ titel: p.title, typ, watchSport: p.watchSport ?? null }),
+    profil: p.profil ?? profilOhneStruktur(typ, typeof p.durationMin === "number" ? p.durationMin : null),
   };
+}
+
+// ── DAS SYMBOL DER TAGESKARTE ────────────────────────────────────────────────
+
+export type SportSymbol = "lauf" | "rad" | "schwimmen" | "kraft" | "ski" | "mx" | "fussball" | "ruhe" | "wettkampf" | "termin" | "allgemein";
+
+/**
+ * Welches Symbol eine Einheit in der Tageskarte traegt. Der Typ geht vor
+ * (Ruhetag, Wettkampf, Kraft), dann die Sportart aus Titel und Uhr-Sportart
+ * (lib/sportFamilie.ts, dieselbe Erkennung wie der Soll-Ist-Abgleich). Eine
+ * gemischte oder unbekannte Einheit bekommt das allgemeine Zeichen, ein fester
+ * Termin ohne Sportart den Kalender.
+ */
+export function symbolFuer(e: { titel: string; typ?: string | null; watchSport?: string | null }): SportSymbol {
+  if (e.typ === "ruhe" || (e.typ == null && RUHE.test(e.titel))) return "ruhe";
+  if (e.typ === "wettkampf") return "wettkampf";
+  if (e.typ === "kraft") return "kraft";
+  const f = sportFamilie(e.titel, watchSportHinweis(e.watchSport));
+  if (f && f !== "sonst") return f;
+  return e.typ === "fix" ? "termin" : "allgemein";
 }
 
 /**
@@ -249,6 +304,13 @@ export function baueWochenband(input: {
   heuteErledigt?: PlanAdherenceDay[];
   /** Ziel-Zustaende je Einheit (lib/uhr/zielZustand.ts). Fehlt, solange nichts verbunden ist. */
   zielStand?: Map<string, ZielAnzeige[]>;
+  /**
+   * Fuer den Stand der laufenden Woche: die zusammengefuehrten Aufzeichnungen
+   * (je reale Einheit eine Zeile, lib/analyticsShaping.ts) und die vergangenen
+   * Planzeilen. Fehlt eines, steht kein Stand da.
+   */
+  aufzeichnungen?: { date: string; durationMin: number }[];
+  vergangen?: { date: string; title: string; durationMin: number | null; sessionTyp?: string | null; watchSport?: string | null }[];
 }): Wochenband {
   const proTag = new Map<string, PlanSichtTag[]>();
   for (const t of input.tage) {
@@ -257,6 +319,9 @@ export function baueWochenband(input: {
     proTag.set(t.date, liste);
   }
   const rueck = new Map(input.rueckblick.map((r) => [r.date, r]));
+  // Alle Rueckmeldungen eines Tages, in der Reihenfolge des Plans (AM vor PM).
+  const rueckJeTag = new Map<string, PlanAdherenceDay[]>();
+  for (const r of input.rueckblick) rueckJeTag.set(r.date, [...(rueckJeTag.get(r.date) ?? []), r]);
   // Mehrere Eintraege je Tag sind moeglich (AM/PM), deshalb eine Liste.
   const heuteFertig = [...(input.heuteErledigt ?? [])];
   const daten = [...proTag.keys()].sort();
@@ -344,6 +409,19 @@ export function baueWochenband(input: {
         gemeinsam: freieTermine,
         rueckblick: vergangen ? (r?.outcome ?? null) : null,
         rueckblickText: vergangen && r ? (r.actual ?? r.planned) : null,
+        rueckblickEinheiten: vergangen
+          ? (rueckJeTag.get(date) ?? []).map((x) => ({
+              titel: x.planned,
+              outcome: x.outcome,
+              text: x.actual ?? x.note ?? null,
+              ohneAufzeichnung: Boolean(x.ohneAufzeichnung),
+              // Typ und Uhr-Sportart aus der vergangenen Planzeile, sonst nur aus dem Titel.
+              symbol: (() => {
+                const zeile = input.vergangen?.find((v) => v.date === date && v.title === x.planned);
+                return symbolFuer({ titel: x.planned, typ: x.outcome === "ruhetag" ? "ruhe" : (zeile?.sessionTyp ?? null), watchSport: zeile?.watchSport ?? null });
+              })(),
+            }))
+          : [],
       });
     }
     const { kw } = kalenderwoche(mo);
@@ -359,9 +437,30 @@ export function baueWochenband(input: {
       geplanteTage,
       grob: irgendeine && alleGrob,
       standard: irgendeine && alleStandard,
+      stand: mo <= input.heute && input.heute <= shiftIsoDate(mo, 6) ? wochenStand(mo, input, minuten) : null,
     });
   }
   return { wochen, maxMin, planEnde, budgetMin };
+}
+
+/**
+ * Trainiert gegen geplant fuer die laufende Woche: die Aufzeichnungen von
+ * Montag bis heute, und als Plan die vergangenen Planzeilen der Woche (ohne
+ * Ruhetage) plus die geplanten Minuten ab heute. Ohne die Eingaben null.
+ */
+function wochenStand(
+  montag: string,
+  input: { heute: string; aufzeichnungen?: { date: string; durationMin: number }[]; vergangen?: { date: string; title: string; durationMin: number | null; sessionTyp?: string | null }[] },
+  abHeute: number,
+): { trainiertMin: number; geplantMin: number } | null {
+  if (!input.aufzeichnungen || !input.vergangen) return null;
+  const trainiertMin = Math.round(
+    input.aufzeichnungen.filter((a) => a.date >= montag && a.date <= input.heute).reduce((s, a) => s + (a.durationMin > 0 ? a.durationMin : 0), 0),
+  );
+  const vorher = input.vergangen
+    .filter((v) => v.date >= montag && v.date < input.heute && !istRuhe({ sessionTyp: v.sessionTyp ?? null, durationMin: v.durationMin, title: v.title }))
+    .reduce((s, v) => s + (v.durationMin != null && v.durationMin > 0 ? v.durationMin : 0), 0);
+  return { trainiertMin, geplantMin: vorher + abHeute };
 }
 
 // ── DIE SCHLAGZEILE ────────────────────────────────────────────────────────

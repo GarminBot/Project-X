@@ -38,6 +38,7 @@ import {
 } from "@/db/schema";
 import { istWorkoutSlot } from "@/db/schema";
 import { ohneDokumentVerweise } from "./internesWissen";
+import { nurAusfuehrung } from "./nurAusfuehrung";
 import type { Beschwerde, ErholungEintrag, FundamentEintrag, GarminRunde, GarminZonenMinuten, Leistungskurve, MorgenCheck, MxMessung, SportwechselEreignis, VerfuegbarkeitEintrag } from "@/db/schema";
 import type { ReizDatenZeile } from "./reiz";
 import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
@@ -3994,12 +3995,16 @@ export function ohneTypKuerzel(titel: string): string {
  * internen Grundlagen (lib/internesWissen.ts). Sie gehen nicht nur auf /plan,
  * sondern auch auf die Uhr, in den Kalender und in die Strava-Beschreibung —
  * deshalb hier beim Schreiben, an allen drei Schreibwegen.
+ *
+ * Die Beschreibung dazu nur mit der Ausfuehrung (lib/nurAusfuehrung.ts): ohne
+ * Begruendung und ohne Bezug auf andere Tage, die nach der naechsten
+ * Verschiebung nicht mehr stimmen (23.11.2026).
  */
 function planTexteIntern<T extends { title: string; detail: string; note?: string | null }>(w: T): T {
   return {
     ...w,
     title: ohneTypKuerzel(ohneDokumentVerweise(w.title)),
-    detail: ohneDokumentVerweise(w.detail),
+    detail: nurAusfuehrung(ohneDokumentVerweise(w.detail)),
     ...(typeof w.note === "string" ? { note: ohneDokumentVerweise(w.note) } : {}),
   };
 }

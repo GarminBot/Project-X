@@ -97,6 +97,7 @@ test("4: die angetippte Zeile bleibt stehen — nachgemessen vor dem Malen", () 
   assert.match(effekt, /const verschoben = t\.el\.getBoundingClientRect\(\)\.top - t\.oben;/);
   assert.match(effekt, /window\.scrollBy\(0, verschoben\)/);
   assert.match(wurzel, /tipp\.current = \{ el, oben: el\.getBoundingClientRect\(\)\.top, ansicht \};/, "die Lage wird beim Tipp gemerkt");
-  // Die Zeile der Agenda reicht sich selbst weiter, nicht nur ihren Schluessel.
-  assert.match(funktion("EinheitZeile"), /onClick=\{\(ev\) => waehle\(ev\.currentTarget\)\}/);
+  // Die Karte der Agenda reicht sich selbst weiter, nicht nur ihren Schluessel
+  // (seit 23.11.2026 eine Tageskarte, EinheitKarte, vorher die Zeile EinheitZeile).
+  assert.match(funktion("EinheitKarte"), /onClick=\{\(ev\) => waehle\(ev\.currentTarget\)\}/);
 });

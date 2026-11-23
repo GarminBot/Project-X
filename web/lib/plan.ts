@@ -5,6 +5,8 @@
 // oder dem Coach mitgeben (Dashboard, /plan, /api/coach, /api/meal,
 // lib/chatbot.ts), damit nirgends unterschiedliche Pläne angezeigt werden.
 
+import { nurAusfuehrung } from "./nurAusfuehrung";
+import { intensitaetsProfil } from "./intensitaetsProfil";
 import { slotReihenfolge, type TrainingSkeleton } from "@/db/schema";
 import type { GarminSnapshot } from "./garminMetrics";
 import { after } from "next/server";
@@ -960,7 +962,10 @@ export async function getActivePlan(
       date: w.date,
       day: w.day,
       title: w.title,
-      detail: w.detail,
+      // Nur die Ausfuehrung (lib/nurAusfuehrung.ts): auch Zeilen, die vor dem
+      // 23.11.2026 mit Begruendungen und Bezuegen auf andere Tage gespeichert
+      // wurden, kommen ohne sie an — auf /plan, beim Coach und in der KI-App.
+      detail: nurAusfuehrung(w.detail),
       status: planStatus(w.date, today),
       id: w.id,
       watchEligible: w.watchEligible,
@@ -981,6 +986,8 @@ export async function getActivePlan(
       // wie der Hinweis darueber, auch ohne Zielwert im Test (lib/uhr/testZiel.ts):
       // eine gespeicherte Struktur traegt ihn, bis sie neu auf die Uhr geht.
       aufbau: w.watchEligible ? baueAufbau(w.watchPlan ? uhrTestOhneZiel(w.watchPlan, w.title).plan : null) : null,
+      // Das Intervall-Profil der Tageskarte aus derselben Struktur (lib/intensitaetsProfil.ts).
+      profil: w.watchEligible ? intensitaetsProfil(w.watchPlan, w.sessionTyp) : null,
       pinned: w.pinned,
       // Die Rueckmeldung des Athleten ("abgesagt", "teilweise") gehoert an die
       // Zeile, damit das Band sie am selben Tag zeigen kann.
@@ -2027,7 +2034,7 @@ export async function getExtendedPlan(
           date: w.date,
           day: w.day,
           title: w.title,
-          detail: w.detail,
+          detail: nurAusfuehrung(w.detail),
           status: planStatus(w.date, today),
           slot: w.slot,
           // Uhr-Felder MITGEBEN. Sie fehlten hier — und damit konnte /plan fuer

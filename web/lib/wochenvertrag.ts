@@ -746,9 +746,7 @@ export function kraftNetzInhalt(a: {
     detail:
       "Ganzkörper mit Grundübungen, rund 30 Min: Kniebeuge oder Ausfallschritte, Hüftbrücke oder Kreuzheben, ein Zug (Rudern, Klimmzug), ein Druck (Liegestütz, Schulterdrücken), Rumpf (Plank, Seitstütz). " +
       dosis +
-      (a.vorHart ? " Leicht gehalten: am Tag danach steht eine harte Einheit." : " Nicht direkt vor einer harten Einheit.") +
-      nordic +
-      " Ergänzt, weil in dieser Woche sonst keine Krafteinheit stand. Sag dem Coach, wenn sie an einem anderen Tag besser passt.",
+      nordic,
     durationMin: 30,
     sessionTyp: "kraft",
   };

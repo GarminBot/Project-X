@@ -4,6 +4,7 @@
 // Mesozyklus-Woche berechnet, damit eine Sport-/Level-Änderung sofort den
 // richtigen Plan zeigt statt einen veralteten DB-Eintrag.
 
+import type { ProfilAbschnitt } from "./intensitaetsProfil";
 import { getCocktail, hasStrengthSlot, mesocyclePhase, type Level, type MesocycleWeek, type Sport } from "./framework";
 import type { SessionTyp } from "./gating";
 import type { Aufbau } from "./uhr/aufbau";
@@ -65,6 +66,11 @@ export type PlanDay = {
    * Zur Lesezeit gerechnet wie uhrStrukturHinweis.
    */
   aufbau?: Aufbau | null;
+  /**
+   * Das Intervall-Profil fuer die Tageskarte auf /plan (lib/intensitaetsProfil.ts),
+   * aus derselben Uhr-Struktur wie der Aufbau. null ohne Struktur.
+   */
+  profil?: ProfilAbschnitt[] | null;
   /** Vom Athleten vereinbart (edit_planned_workouts mit `vereinbart`). */
   pinned?: boolean | null;
   /**
@@ -272,7 +278,7 @@ function kraftVorHartLeicht(tage: PlanDay[]): PlanDay[] {
   };
   return tage.map((t) =>
     t.sessionTyp === "kraft" && t.title === "Krafttraining" && hartAm.has(naechster(t.date))
-      ? { ...t, title: "Krafttraining (leicht)", detail: "Leichte Kraft ohne schwere Lasten: Rumpf, Stabilität und Mobilität — am Tag danach steht eine harte Einheit." }
+      ? { ...t, title: "Krafttraining (leicht)", detail: "Leichte Kraft ohne schwere Lasten: Rumpf, Stabilität und Mobilität." }
       : t,
   );
 }
@@ -362,12 +368,9 @@ function wendeSkelettAn(
 
       erzeugt.push({
         ...t,
+        // Ein harter Tag, der diese Woche locker bleibt, bekommt die Beschreibung der
+        // lockeren Einheit — ohne "die harte Einheit liegt woanders" (lib/nurAusfuehrung.ts).
         ...beschreibung(effektiv, ctx),
-        ...(effektiv === "z1z2" && (typ === "hit" || typ === "schwelle")
-          ? {
-              detail: `${ctx.cocktail.lit} — diese Woche locker: die harte Einheit dieser Woche liegt woanders.`,
-            }
-          : {}),
         sessionTyp: effektiv,
         slot: eintraege.length > 1 ? e.slot : undefined,
         ...(e.hinweis ? { detail: e.hinweis } : {}),
@@ -448,7 +451,7 @@ export function standardplanMitAbstand(
         return {
           ...t,
           title: "Lockere Einheit (LIT)",
-          detail: "Locker im Grundlagenbereich: die harte Einheit dieses Tages fällt weg, denn zwischen zwei harten Tagen liegen mindestens 48 Stunden.",
+          detail: "Locker im Grundlagenbereich.",
           sessionTyp: "z1z2" as SessionTyp,
         };
       }
