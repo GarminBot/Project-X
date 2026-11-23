@@ -262,8 +262,9 @@ test("«nur locker»: harte Einheiten, Antritte, Fahrtspiel, der Test und in der
   assert.match(hit.title, /^Locker statt «VO2max/);
   assert.equal(hit.sessionTyp, "z1z2");
   assert.equal(hit.durationMin, LOCKER_ERSTE_WOCHE_MAX_MIN, "erste Woche: gekuerzt");
-  assert.match(hit.detail, new RegExp(`frühestens ab ${shiftIsoDate(HEUTE, LOCKER_MINDESTENS_TAGE).slice(8)}\\.`));
-  assert.match(hit.detail, /keine Einheit über 45 Minuten/);
+  // Nur die Ausfuehrung (lib/nurAusfuehrung.ts): ab wann es wieder hart wird, steht auf /plan bei der Beschwerde.
+  assert.match(hit.detail, /locker im Grundlagenbereich, ohne Antritte und ohne Steigerungen\. Meldet sich «linke Wade», hör auf/);
+  assert.doesNotMatch(hit.detail, /frühestens|\d\d\.\d\d\./);
   assert.equal(r.zeilen.find((z) => z.date === "2026-11-21").durationMin, 45, "der Long Run von 108 Min in der ersten Woche");
   assert.equal(r.zeilen.find((z) => z.date === "2026-11-24").durationMin, 65, "nach der ersten Woche nicht gekuerzt, nur locker");
   assert.equal(r.zeilen.find((z) => z.date === "2026-11-20").title, "Lockeres Rad Z2 — Tag vor dem Long Run", "Rad bleibt");
@@ -290,7 +291,8 @@ test("wird es wieder schlechter, weichen auch die Ersatzzeilen von vorher", () =
   for (const z of ab) assert.doesNotMatch(z.title, /^Locker statt «/, `${z.date}: der Lauf von «nur locker» steht noch`);
   const ersetzt = r.zeilen.find((z) => z.date === "2026-11-21");
   assert.equal(ersetzt.title, "Locker aufs Rad statt Laufen — linke Wade");
-  assert.match(ersetzt.detail, /^45 Min locker auf dem Rad statt «Long Run Z2 — gleichmässig»: /, "kein Ersatz im Ersatz verschachtelt");
+  assert.match(ersetzt.detail, /^45 Min locker auf dem Rad, /);
+  assert.doesNotMatch(ersetzt.detail, /statt «/, "die Beschreibung nennt die ersetzte Einheit nicht (lib/nurAusfuehrung.ts)");
 
   // Ein Warnzeichen, das von «locker» auf «pause» geht: auch die lockeren Ersatzzeilen werden Pause.
   const w1 = ok(melde(null, { action: "report", art: "warnzeichen", ort: "Atemnot bei Belastung" }));
@@ -351,7 +353,7 @@ test("nach dem Abschluss wartet nur noch der Test", () => {
   const sperre = sperreAus(c.liste, "2026-11-18");
   const r = wendeSperreAn(WOCHE(), sperre, { ...OPTS, heute: "2026-11-18" });
   assert.deepEqual(r.geaendert.map((g) => g.zeile.date), ["2026-11-24"], "Laeufe sind wieder frei, der Test am Tag vor der Freigabe noch nicht");
-  assert.match(r.zeilen.find((z) => z.date === "2026-11-24").detail, /frühestens ab 25\.11\./);
+  assert.equal(r.zeilen.find((z) => z.date === "2026-11-24").detail, "65 Min locker im Grundlagenbereich.");
   // Ein Test AM Tag der Freigabe ist erlaubt.
   const amTag = [zeile("2026-11-25", "ganztags", "schwelle", 65, "Feldtest — 20-Min-Zeitfahren", "Text.", { arbeitMin: 20 })];
   assert.equal(wendeSperreAn(amTag, sperre, { ...OPTS, heute: "2026-11-18" }).geaendert.length, 0);
@@ -362,7 +364,7 @@ test("ein Warnzeichen nimmt die harten Einheiten in JEDER Sportart heraus, Grund
   const rad = [zeile("2026-11-17", "ganztags", "schwelle", 80, "Schwelle auf dem Rad — 2×15", "2×15 Min bei 95 % FTP."), zeile("2026-11-18", "ganztags", "z1z2", 60, "Lockere Ausfahrt"), zeile("2026-11-19", "ganztags", "kraft", 45, "Maximalkraft")];
   const r = wendeSperreAn(rad, sperreAus(a.liste, HEUTE), { heute: HEUTE, hauptsport: "radsport", ersatz: "rad" });
   assert.deepEqual(r.geaendert.map((g) => g.zeile.date), ["2026-11-17", "2026-11-19"]);
-  assert.match(r.zeilen[0].detail, /ärztlich abgeklärt/);
+  assert.match(r.zeilen[0].detail, /Kommt «Atemnot bei Belastung» unterwegs wieder, hör sofort auf/);
   // Seit 17.11.2026: bei einem Warnzeichen nur Oberkoerper und Rumpf, moderat.
   assert.equal(r.zeilen[2].title, "Kraft Oberkörper und Rumpf — Atemnot bei Belastung");
   assert.equal(r.zeilen[2].sessionTyp, "kraft");
@@ -414,12 +416,12 @@ test("schmerzt an den Beinen schon das Gehen, wird auch die harte Einheit auf de
   assert.equal(vo2.durationMin, 50, "gleiche Dauer, nur die Intensitaet weicht");
   assert.equal(vo2.arbeitMin, null);
   assert.equal(vo2.watchSport, "cycling", "die Sportart bleibt");
-  assert.match(vo2.detail, /auch auf dem Rad keine harte Einheit/);
-  assert.match(vo2.detail, /sobald Gehen und Treppen schmerzfrei sind/);
+  assert.match(vo2.detail, /locker auf dem Rad im Grundlagenbereich, ohne Antritte und ohne Steigerungen\. Meldet sich «linke Wade» unterwegs, hör auf\.$/);
+  assert.doesNotMatch(vo2.detail, /sobald|Alltag/, "warum und bis wann steht auf /plan bei der Beschwerde");
   assert.doesNotMatch(vo2.detail, /hüpf/i, "kein Huepftest, solange das Gehen schmerzt");
   // Die Ausweich-Einheit mit Schwelle wird ebenso locker; ohne Sportart heisst es Ersatztraining.
   assert.match(nach["2026-11-19 ganztags"].title, /^Locker statt «Crosstrainer — 3×10 Min Schwelle»$/);
-  assert.match(nach["2026-11-19 ganztags"].detail, /auch im Ersatztraining keine harte Einheit/);
+  assert.match(nach["2026-11-19 ganztags"].detail, /locker im Ersatztraining im Grundlagenbereich/);
   // Der Lauf bleibt in der Pause: er wird zur Radfahrt, nicht zum lockeren Lauf.
   assert.equal(nach["2026-11-20 ganztags"].title, "Locker aufs Rad statt Laufen — linke Wade");
   // Kraft mit Beinen (Ausfallschritte, Squat, Sprints) wird Kraft fuer Oberkoerper und Rumpf,
@@ -431,7 +433,7 @@ test("schmerzt an den Beinen schon das Gehen, wird auch die harte Einheit auf de
   assert.doesNotMatch(nach["2026-11-18 pm"].detail, /Squat|RDL|Sprint/);
   assert.equal(nach["2026-11-18 am"].title, "Lockeres Rad Z2 — gleichmässig");
   assert.equal(nach["2026-11-22 ganztags"].title, "Locker statt «Schwelle auf dem Rad statt Lauf — 3×10 Min»");
-  assert.match(nach["2026-11-22 ganztags"].detail, /auch auf dem Rad keine harte Einheit/);
+  assert.match(nach["2026-11-22 ganztags"].detail, /locker auf dem Rad im Grundlagenbereich/);
   assert.equal(r.geaendert.length, 6);
   // Einen festen Termin fasst der Code nicht an, er nennt ihn — als «nur locker», nicht als Pause.
   assert.deepEqual(r.fest, [{ date: "2026-11-21", title: "Vereinstraining Rad — Intervalle (fix)", grund: "nur locker wegen «linke Wade»" }]);
@@ -586,7 +588,7 @@ test("steht die Sportart nur in der Beschreibung, nennt der Ersatz sie, und der 
   const zeilen = [zeile("2026-11-17", "am", "hit", 60, "VO2max-Intervalle 5×4 Min", "Auf dem Rad: 5×4 Min hart, 3 Min locker dazwischen.")];
   const eins = wendeSperreAn(zeilen, sperre, OPTS);
   assert.match(eins.zeilen[0].title, /^Locker statt «VO2max-Intervalle 5×4 Min»$/);
-  assert.match(eins.zeilen[0].detail, /auch auf dem Rad keine harte Einheit/);
+  assert.match(eins.zeilen[0].detail, /locker auf dem Rad im Grundlagenbereich/);
   assert.equal(wendeSperreAn(eins.zeilen, sperre, OPTS).geaendert.length, 0);
 });
 
@@ -604,7 +606,8 @@ test("/plan sagt, warum auch die Radeinheiten locker sind, und Tests kommen erst
   const hinweis = beschwerdenHinweise(locker.liste, HEUTE).join(" ");
   assert.match(hinweis, new RegExp(`harte Einheiten frühestens ab ${tag(ab).replace(/\./g, "\\.")}, Tests ab ${tag(testAb).replace(/\./g, "\\.")}`));
   const ersatz = wendeSperreAn([zeile("2026-11-18", "am", "hit", 40, "Intervalle im Lauf", "6×800 m.")], sperreAus(locker.liste, HEUTE), OPTS).zeilen[0];
-  assert.match(ersatz.detail, new RegExp(`Tests ab ${tag(testAb).replace(/\./g, "\\.")}`));
+  // Der Ersatz selbst nennt kein Datum mehr (lib/nurAusfuehrung.ts) — das sagt der Hinweis oben.
+  assert.doesNotMatch(ersatz.detail, /Tests ab|frühestens/);
 });
 
 test("ein harter Lauf, wenn nur Langlauf pausiert: der Ersatz nennt das Laufen, und der zweite Lauf aendert nichts", () => {
@@ -616,7 +619,7 @@ test("ein harter Lauf, wenn nur Langlauf pausiert: der Ersatz nennt das Laufen, 
   const opts = { heute: HEUTE, hauptsport: "ski", ersatz: "rad" };
   const eins = wendeSperreAn([zeile("2026-11-17", "am", "hit", 50, "Intervalle 6×800 m", "Laufen: 6×800 m im 10-km-Tempo, 2 Min Trabpause.")], sperre, opts);
   assert.match(eins.zeilen[0].title, /^Locker statt «Intervalle 6×800 m»$/);
-  assert.match(eins.zeilen[0].detail, /auch beim Laufen keine harte Einheit/);
+  assert.match(eins.zeilen[0].detail, /locker beim Laufen im Grundlagenbereich/);
   assert.equal(wendeSperreAn(eins.zeilen, sperre, opts).geaendert.length, 0);
 });
 

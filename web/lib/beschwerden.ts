@@ -678,12 +678,9 @@ function kraftErsatz(z: SperrZeile, g: SperrGrund, stufe: "ohneBeine" | "leicht"
   const detail =
     stufe === "ohneBeine"
       ? `${dauerText} Kraft für Oberkörper und Rumpf, ohne Beinübungen: Liegestütze, Rudern mit Band oder Kurzhantel, Schulterdrücken im Sitzen, ` +
-        `Unterarmstütz, Seitstütz, Dead Bug. Moderat und ohne Pressen. ` +
-        (g.art === "warnzeichen"
-          ? `So bleibt es, bis «${g.ort}» ärztlich abgeklärt oder eindeutig abgeklungen ist.`
-          : `Wegen «${g.ort}» bleiben die Beine draussen, bis die Stelle wieder belastbar ist. Dann kommt zuerst leichte Beinkraft.`)
+        `Unterarmstütz, Seitstütz, Dead Bug. Moderat und ohne Pressen.`
       : `${dauerText} Kraft, die Beine leicht: nur mit dem eigenen Körpergewicht oder leichter Last, langsam und kontrolliert, nichts, ` +
-        `was an «${g.ort}» über 3 von 10 schmerzt. Oberkörper und Rumpf wie gewohnt. Schwere Beinkraft erst, wenn die Beschwerde abgeschlossen ist.`;
+        `was an «${g.ort}» über 3 von 10 schmerzt. Oberkörper und Rumpf wie gewohnt.`;
   return {
     title: `${KRAFT_ERSATZ_PRAEFIXE[stufe]}${g.ort}`,
     detail,
@@ -765,10 +762,12 @@ function beinErsatz(z: SperrZeile, g: SperrGrund, familie: SportFamilie | null):
   const wo = (familie && IN_DER_SPORTART[familie]) ?? "im Ersatztraining";
   return {
     title: `Locker statt «${alt ?? "harte Einheit"}»`,
+    // Nur die Ausfuehrung (lib/nurAusfuehrung.ts): warum und bis wann, steht auf /plan bei
+    // der Beschwerde. Die Sportart bleibt im Text ("locker beim Laufen"): ohne sie las der
+    // zweite Lauf den Ersatz ueber die Hauptsportart und ersetzte ihn noch einmal.
     detail:
-      `${dauer != null ? `${dauer} Min` : "Die geplante Zeit"} locker im Grundlagenbereich, ohne Antritte und ohne Steigerungen. ` +
-      `Solange «${g.ort}» schon im Alltag schmerzt, gibt es auch ${wo} keine harte Einheit. Sie kommt wieder, sobald Gehen und Treppen ` +
-      `schmerzfrei sind — sag es mir dann. Meldet sich die Stelle unterwegs, hör auf.`,
+      `${dauer != null ? `${dauer} Min` : "Die geplante Zeit"} locker ${wo} im Grundlagenbereich, ohne Antritte und ohne Steigerungen. ` +
+      `Meldet sich «${g.ort}» unterwegs, hör auf.`,
     sessionTyp: "z1z2",
     durationMin: dauer,
     arbeitMin: null,
@@ -784,7 +783,6 @@ function ersatzFuer(z: SperrZeile, g: SperrGrund, familie: SportFamilie | null, 
   // die Einheit dahinter heisst dann schlicht "die geplante Einheit".
   const war = ersatzArt(z.title);
   const alt = war === "locker" ? kurzTitel(innererTitel(z.title)) : war ? null : kurzTitel(z.title);
-  const stattAlt = alt ? ` statt «${alt}»` : "";
   const stelle = g.ort;
 
   if (g.art === "warnzeichen") {
@@ -792,9 +790,7 @@ function ersatzFuer(z: SperrZeile, g: SperrGrund, familie: SportFamilie | null, 
     if (g.stufe === "pause") {
       return {
         title: `Pause — ${stelle}`,
-        detail:
-          `Kein Training, bis «${stelle}» ärztlich abgeklärt oder eindeutig abgeklungen ist.${alt ? ` Ersetzt «${alt}».` : ""} ` +
-          `Sag mir, sobald du mehr weisst — dann stelle ich den Plan wieder um.`,
+        detail: `Kein Training, bis «${stelle}» ärztlich abgeklärt oder eindeutig abgeklungen ist.`,
         sessionTyp: "ruhe",
         durationMin: 0,
         arbeitMin: null,
@@ -804,9 +800,7 @@ function ersatzFuer(z: SperrZeile, g: SperrGrund, familie: SportFamilie | null, 
     }
     return {
       title: `Locker statt «${alt ?? "harte Einheit"}»`,
-      detail:
-        `${dauerText} locker im Grundlagenbereich, ohne harte Abschnitte. Die harte Einheit wartet, bis «${stelle}» ärztlich abgeklärt ` +
-        `oder eindeutig abgeklungen ist. Kommt es unterwegs wieder, hör sofort auf.`,
+      detail: `${dauerText} locker im Grundlagenbereich, ohne harte Abschnitte. Kommt «${stelle}» unterwegs wieder, hör sofort auf.`,
       sessionTyp: "z1z2",
       durationMin: dauerGeplant,
       arbeitMin: null,
@@ -824,13 +818,9 @@ function ersatzFuer(z: SperrZeile, g: SperrGrund, familie: SportFamilie | null, 
     const dauerText = dauer != null ? `${dauer} Min` : "Die geplante Zeit";
     return {
       title: `Locker statt «${alt ?? "geplante Einheit"}»`,
-      detail:
-        `${dauerText} locker im Grundlagenbereich, ohne Antritte und ohne Steigerungen. Nach der Pause wegen «${stelle}» kommt zuerst nur Grundlage` +
-        (ersteWoche ? ` und in der ersten Woche keine Einheit über ${LOCKER_ERSTE_WOCHE_MAX_MIN} Minuten` : "") +
-        // Ein Test erst eine Woche nach dem Abschluss (TEST_NACH_ABSCHLUSS_TAGE), und schliessen
-        // geht fruehestens am Tag `ab`: bis zum Pruefer vom 16.11.2026 nannte der Satz fuer
-        // Tests denselben Tag wie fuer harte Einheiten, und die Sperre hielt ihn nicht ein.
-        `: harte Einheiten frühestens ab ${tagKurz(ab)}, Tests ab ${tagKurz(shift(ab, TEST_NACH_ABSCHLUSS_TAGE))}, wenn es bis dahin schmerzfrei bleibt. Meldet sich die Stelle, hör auf und sag es mir.`,
+      // Ab wann harte Einheiten und Tests wieder gehen, sagt /plan bei der Beschwerde
+      // (beschwerdenHinweise) — in der Beschreibung waere es ein Datum, das veraltet.
+      detail: `${dauerText} locker im Grundlagenbereich, ohne Antritte und ohne Steigerungen. Meldet sich «${stelle}», hör auf und sag es mir.`,
       sessionTyp: "z1z2",
       durationMin: dauer,
       arbeitMin: null,
@@ -847,9 +837,7 @@ function ersatzFuer(z: SperrZeile, g: SperrGrund, familie: SportFamilie | null, 
   if (radFrei && opts.ersatz === "rad") {
     return {
       title: `Locker aufs Rad statt ${sport} — ${stelle}`,
-      detail:
-        `${dauerText} locker auf dem Rad${stattAlt}: ${sport} pausiert wegen «${stelle}». Gleichmässig im Grundlagenbereich, ` +
-        `ohne Antritte und ohne Wiegetritt. Spürst du die Stelle dabei, hör auf und sag es mir.`,
+      detail: `${dauerText} locker auf dem Rad, gleichmässig im Grundlagenbereich, ohne Antritte und ohne Wiegetritt. Spürst du «${stelle}» dabei, hör auf und sag es mir.`,
       sessionTyp: "z1z2",
       durationMin: dauer,
       arbeitMin: null,
@@ -860,8 +848,8 @@ function ersatzFuer(z: SperrZeile, g: SperrGrund, familie: SportFamilie | null, 
   return {
     title: `Ersatz ohne ${sport} — ${stelle}`,
     detail:
-      `${dauerText} locker mit etwas, das die Stelle nicht belastet (zum Beispiel ${ausweichBeispiele(sperre)} — was du hast)${stattAlt}: ` +
-      `${sport} pausiert wegen «${stelle}». Geht davon nichts schmerzfrei, ist heute frei. Sag mir, was du gemacht hast.`,
+      `${dauerText} locker mit etwas, das «${stelle}» nicht belastet (zum Beispiel ${ausweichBeispiele(sperre)} — was du hast). ` +
+      `Geht davon nichts schmerzfrei, ist der Tag frei. Sag mir, was du gemacht hast.`,
     sessionTyp: "z1z2",
     durationMin: dauer,
     arbeitMin: null,
@@ -956,9 +944,7 @@ export function wendeSperreAn<T extends SperrZeile>(zeilen: readonly T[], sperre
       const dauer = z.durationMin != null && z.durationMin > 0 ? z.durationMin : null;
       ersatz = {
         title: `Locker statt «${kurzTitel(z.title)}»`,
-        detail:
-          `${dauer != null ? `${dauer} Min` : "Die geplante Zeit"} locker im Grundlagenbereich. Der Test wartet noch: nach «${testZuFrueh!.ort}» ` +
-          `frühestens ab ${tagKurz(testZuFrueh!.ab)}, damit das Ergebnis nicht von der Pause gefärbt ist.`,
+        detail: `${dauer != null ? `${dauer} Min` : "Die geplante Zeit"} locker im Grundlagenbereich.`,
         sessionTyp: "z1z2",
         durationMin: dauer,
         arbeitMin: null,

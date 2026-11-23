@@ -20,6 +20,7 @@ import {
   wochenBilanzen,
   wochenvertragAuftrag,
 } from "../lib/wochenvertrag.ts";
+import { nurAusfuehrung } from "../lib/nurAusfuehrung.ts";
 
 const SOLL = { kraft: { min: 1, ziel: 2, grund: "Test" }, qualitaet: { min: 1, max: 2 }, ausnahmen: [] };
 const soll = (s = SOLL) => () => s;
@@ -235,7 +236,9 @@ test("der Inhalt der Erhaltungseinheit ist EINER, mit Nordic nur fuer Sprint/Piv
   assert.equal(lauf.sessionTyp, "kraft");
   assert.equal(lauf.durationMin, 30);
   assert.doesNotMatch(lauf.detail, /Nordic/);
-  assert.match(lauf.detail, /Ergänzt, weil in dieser Woche sonst keine Krafteinheit stand/);
+  // Nur die Ausfuehrung (lib/nurAusfuehrung.ts): kein "Ergänzt, weil …" und kein Bezug auf die harte Einheit.
+  assert.equal(nurAusfuehrung(lauf.detail), lauf.detail);
+  assert.doesNotMatch(lauf.detail, /Ergänzt|weil|harten Einheit/);
   assert.match(lauf.detail, /5–8 Wiederholungen mit schwerem/);
   const fussball = kraftNetzInhalt({ sprintPivot: true, erhalt: true });
   assert.match(fussball.detail, /Nordic Hamstring Curls/);

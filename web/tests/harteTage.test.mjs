@@ -279,19 +279,18 @@ test("Die letzte Sicherung: die harte Einheit wird eine lockere", async (t) => {
 
   await t.test("lockerStattHart: in den Worten des Athleten, die Dauer bleibt", () => {
     const hart = { date: SO, day: "So", title: "Bossi-Variation (VO2max)", detail: "5×5 Min …", watchEligible: true, watchSport: "running", slot: "ganztags", sessionTyp: "hit", durationMin: 65, arbeitMin: 25, startTime: "09:00" };
-    const neu = lockerStattHart(hart, { mindestTage: 2 });
+    const neu = lockerStattHart(hart);
     assert.equal(neu.sessionTyp, "z1z2");
     assert.equal(neu.arbeitMin, null);
     assert.equal(neu.durationMin, 65);
     assert.equal(neu.title, "Lockerer Dauerlauf");
     assert.equal(neu.startTime, "09:00");
     assert.equal(neu.watchEligible, true);
-    assert.match(neu.detail, /mindestens 48 Stunden/);
-    assert.match(neu.detail, /gleichmässig/);
+    // Nur die Ausfuehrung (lib/nurAusfuehrung.ts): warum sie weicht, steht nicht in der Beschreibung.
+    assert.equal(neu.detail, "Locker im Grundlagenbereich, gleichmässig und ohne Tempoanteile.");
     assert.doesNotMatch(neu.detail, /R-\d|Abschnitt|ß|ae|oe|ue(?!r)/);
-    assert.equal(lockerStattHart({ ...hart, title: "Longride — Sub-Schwellen-Blöcke", watchSport: "cycling", durationMin: 160 }, { mindestTage: 3 }).title, "Lockere Ausfahrt");
-    assert.match(lockerStattHart(hart, { mindestTage: 3 }).detail, /mindestens 72 Stunden/);
-    assert.equal(lockerStattHart({ ...hart, title: "Kurzintervalle", watchSport: undefined }, { mindestTage: 2 }).title, "Lockere Einheit");
+    assert.equal(lockerStattHart({ ...hart, title: "Longride — Sub-Schwellen-Blöcke", watchSport: "cycling", durationMin: 160 }).title, "Lockere Ausfahrt");
+    assert.equal(lockerStattHart({ ...hart, title: "Kurzintervalle", watchSport: undefined }).title, "Lockere Einheit");
     // Der Ersatz ist selbst kein harter Tag mehr.
     assert.equal(harteTage([neu], k()).size, 0);
   });

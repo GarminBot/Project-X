@@ -64,20 +64,21 @@ test("Planeinheit: alle drei Schreibwege filtern Titel, Beschreibung und Notiz",
   // 2. Die volle Neuplanung.
   await repo.replacePlannedWorkouts(
     id,
-    [{ date: "2030-01-08", day: "Di", title: "Ruhetag", detail: "Carb-Loading beginnt morgen (R-13: 8-12 g/kg über 36-48 h).", note: "automatische Planpflege (R-61)" }],
+    [{ date: "2030-01-08", day: "Di", title: "Ruhetag", detail: "Carb-Loading beginnt morgen. Heute 8-12 g/kg Kohlenhydrate (R-13).", note: "automatische Planpflege (R-61)" }],
     "2030-01-08",
   );
   // 3. Die Saat des Standardplans.
-  await repo.saeeStandardZeilen(id, [{ date: "2030-01-09", day: "Mi", title: "Lockerer Lauf", detail: "Diese Woche locker: die harte Einheit liegt woanders (Abschnitt 1)." }]);
+  await repo.saeeStandardZeilen(id, [{ date: "2030-01-09", day: "Mi", title: "Lockerer Lauf", detail: "Diese Woche locker: die harte Einheit liegt woanders. 40 Min ruhig (Abschnitt 1)." }]);
 
   const zeilen = await db.select().from(plannedWorkouts).where(eq(plannedWorkouts.userId, id));
   assert.equal(zeilen.length, 3);
   const nach = Object.fromEntries(zeilen.map((z) => [z.date, z]));
   assert.equal(nach["2030-01-07"].title, "Schwelle");
   assert.equal(nach["2030-01-07"].detail, "Format nach Rotation: längere Intervalle.");
-  assert.equal(nach["2030-01-08"].detail, "Carb-Loading beginnt morgen (8-12 g/kg über 36-48 h).");
+  // Dieselben drei Wege streichen auch Bezuege auf andere Tage (lib/nurAusfuehrung.ts, 23.11.2026).
+  assert.equal(nach["2030-01-08"].detail, "Heute 8-12 g/kg Kohlenhydrate.");
   assert.equal(nach["2030-01-08"].note, "automatische Planpflege");
-  assert.equal(nach["2030-01-09"].detail, "Diese Woche locker: die harte Einheit liegt woanders.");
+  assert.equal(nach["2030-01-09"].detail, "40 Min ruhig.");
   for (const z of zeilen) {
     for (const feld of [z.title, z.detail, z.note ?? ""]) assert.equal(enthaeltDokumentVerweis(feld), false, feld);
   }

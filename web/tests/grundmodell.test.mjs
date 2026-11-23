@@ -128,7 +128,8 @@ test("Standardplan ueber die Wochengrenze: ein harter Tag direkt nach einem hart
   const tage = [z("2026-11-22", "schwelle"), z("2026-11-23", "hit", "VO2max oder Wettkampftempo"), z("2026-11-25", "schwelle")];
   const r = standardplanMitAbstand(tage, "laufsport");
   assert.deepEqual(r.map((t) => t.sessionTyp), ["schwelle", "z1z2", "schwelle"]);
-  assert.match(r[1].detail, /zwischen zwei harten Tagen liegen mindestens 48 Stunden/);
+  // Nur die Ausfuehrung (lib/nurAusfuehrung.ts, 23.11.2026): kein "zwischen zwei harten Tagen …".
+  assert.equal(r[1].detail, "Locker im Grundlagenbereich.");
   assert.doesNotMatch(r[1].detail, /ß/);
   assert.equal(standardplanMitAbstand([z("2026-11-23", "hit")], "laufsport", ["2026-11-22"])[0].sessionTyp, "z1z2", "auch nach einer gespeicherten Zeile");
   assert.equal(standardplanMitAbstand([z("2026-11-24", "hit")], "laufsport", ["2026-11-22"])[0].sessionTyp, "hit", "48 h reichen");

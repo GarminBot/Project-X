@@ -101,7 +101,7 @@ test("Gespeicherter Plan: die harte Einheit am Vortag eines festen harten Termin
   });
   const [di] = await getPlannedWorkoutsByDate(id, DI);
   assert.equal(di.title, "Lockerer Dauerlauf");
-  assert.match(di.detail, /mindestens 48 Stunden/);
+  assert.equal(di.detail, "Locker im Grundlagenbereich, gleichmässig und ohne Tempoanteile.");
   assert.equal(di.durationMin, 62, "die Dauer bleibt");
   assert.equal(di.arbeitMin, null);
   assert.equal(di.startTime, "18:00", "die Startzeit bleibt");
@@ -173,7 +173,8 @@ test("Gespeicherter Plan: an einem Doppeltag weicht nur die harte Haelfte, und a
   assert.equal(h.length, 1, JSON.stringify(h));
   const [don] = await getPlannedWorkoutsByDate(masters, DO);
   assert.equal(don.sessionTyp, "z1z2");
-  assert.match(don.detail, /mindestens 72 Stunden/);
+  // Ab 45 gelten 72 Stunden: der Donnerstag weicht (48 Stunden haetten ihn stehen lassen).
+  assert.equal(don.detail, "Locker im Grundlagenbereich, gleichmässig und ohne Tempoanteile.");
 
   // Der harte Tag von GESTERN zaehlt auch im gespeicherten Plan: mit 72 Stunden liegt
   // die harte Einheit von morgen zu dicht an ihm.

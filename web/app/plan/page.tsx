@@ -200,8 +200,11 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
 
   // §6: passen die Zahlen im Plan zu dem, was er wirklich trainiert? Zur
   // LESEZEIT gerechnet — die Realitaet aendert sich mit jeder Einheit.
+  // Je reale Einheit eine Zeile (Garmin + Strava = eine) — fuer die Trainingsrealitaet und
+  // den Stand der laufenden Woche im Kopf des Plans.
+  const zusammengefuehrt = mergeDuplicateActivities(einheiten, profile.sourcePriority);
   const realitaet = berechneTrainingsRealitaet(
-    mergeDuplicateActivities(einheiten, profile.sourcePriority).map((a) => ({
+    zusammengefuehrt.map((a) => ({
       date: a.date,
       type: a.type,
       durationMin: a.durationMin,
@@ -332,7 +335,17 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // Die Uebungsvideos waehlen die Athleten gemeinsam (lib/uebungVideoWahl.ts):
   // ein unpassendes ist fuer alle weg, ein gewaehltes sehen alle. Zwei kleine
   // Abfragen fuer das ganze Band; scheitern sie, gilt die Liste.
-  const bandRoh = baueWochenband({ tage, heute: today, budgetStunden: profile.weeklyGoalHours, rueckblick: adherence, heuteErledigt, zielStand });
+  const bandRoh = baueWochenband({
+    tage,
+    heute: today,
+    budgetStunden: profile.weeklyGoalHours,
+    rueckblick: adherence,
+    heuteErledigt,
+    zielStand,
+    // Der Stand der laufenden Woche: trainiert gegen geplant (Kopf der Woche).
+    aufzeichnungen: zusammengefuehrt.map((a) => ({ date: a.date, durationMin: a.durationMin })),
+    vergangen: vergangen.map((v) => ({ date: v.date, title: v.title, durationMin: v.durationMin ?? null, sessionTyp: v.sessionTyp ?? null, watchSport: v.watchPlan?.sport ?? null })),
+  });
   const band = mitVideoWahl(bandRoh, await ladeVideoLageSicher(schluesselIm(bandRoh)), Boolean(process.env.YOUTUBE_API_KEY));
   const schlagzeile = planSchlagzeile(band, today, anzeigePhase.label);
   const bilanz = rueckblickBilanz(adherence);
@@ -613,8 +626,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                 // Zeile je Tag — der Satz beschriebe dort eine Ansicht, die
                 // gar nicht zu sehen ist.
                 <>
-                  <span className="sm:hidden">Eine Zeile je Tag, die Farbe zeigt, wie hart. Ein Tippen zeigt die Einheit ganz.</span>
-                  <span className="hidden sm:inline">
+                  <span className="md:hidden">Eine Karte je Tag — die Balken rechts zeigen den Aufbau, je höher, desto härter. Ein Tippen zeigt die Einheit ganz.</span>
+                  <span className="hidden md:inline">
                     Ein Block je Einheit — so hoch, wie sie lang ist, so kräftig, wie sie hart ist. Ein Klick zeigt sie ganz.
                   </span>
                 </>
@@ -637,7 +650,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               ) : null}
               <Wochenband band={band} garminVerbunden={Boolean(garmin)} />
               <Legende />
-              <div className="mt-4 hidden sm:block">
+              <div className="mt-4 hidden md:block">
                 <LegendeFelder feld="inline-block h-2.5 w-4 rounded-[2px]" />
               </div>
 
@@ -1051,7 +1064,7 @@ function Befunde({ befunde, unvollstaendig }: { befunde: { stufe: string; text: 
 function Legende() {
   const feld = "inline-block h-2.5 w-4 rounded-[2px]";
   return (
-    <details className="group mt-4 sm:hidden">
+    <details className="group mt-4 md:hidden">
       <summary className="cursor-pointer list-none text-[12px] text-faint [&::-webkit-details-marker]:hidden hover:text-muted">
         <span className="mr-1.5 inline-block w-3 transition-transform duration-150 group-open:rotate-90">›</span>
         Was die Farben bedeuten
@@ -1066,6 +1079,11 @@ function Legende() {
 function LegendeFelder({ feld }: { feld: string }) {
   return (
     <p className="flex flex-wrap gap-x-4 gap-y-1.5 text-[11.5px] text-muted">
+      {/* Das Grau steht nur im Profil der Tageskarte (lib/intensitaetsProfil.ts). */}
+      <span className="flex items-center gap-1.5">
+        <span className={`${feld} bg-tick`} />
+        Ein-, Auslaufen, Pausen
+      </span>
       <span className="flex items-center gap-1.5">
         <span className={`${feld} bg-brand/25`} />
         Grundlage

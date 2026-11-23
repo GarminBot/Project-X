@@ -33,7 +33,7 @@ import { krankheitAus } from "./krankheit";
 import { baueWochenKontext } from "./planPruefKontext";
 import { abstandKontextAus, kraftKontextAus, umfangKontextAus, wochenBilanzenFuer, type PruefbarerTag } from "./planSanity";
 import { umfangsVerstoesse } from "./wochenumfang";
-import { abstandsVerstoesse, erzwingeAbstand, type AbstandsVerstoss } from "./harteTage";
+import { abstandsVerstoesse, erzwingeAbstand } from "./harteTage";
 import { erzwingeKraftAbstand, kraftVerstoesse, type KraftVerstoss } from "./kraftAbstand";
 import { testOhneZielwert, zielwerteImTest } from "./testOhneZiel";
 import { zielwertBefunde } from "./zielBaender";
@@ -238,16 +238,16 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
  * Dauer bleibt (eine lange Einheit mit Tempoblöcken bleibt die lange Einheit der
  * Woche, nur ohne die Blöcke), Slot und Startzeit ebenso.
  */
-export function lockerStattHart<T extends NormalisierbarerTag>(z: T, v: Pick<AbstandsVerstoss, "mindestTage">): T {
+export function lockerStattHart<T extends NormalisierbarerTag>(z: T): T {
   const familie = sportFamilie(z.title, watchSportHinweis(z.watchSport));
   const titel =
     familie === "lauf" ? "Lockerer Dauerlauf" : familie === "rad" ? "Lockere Ausfahrt" : familie === "schwimmen" ? "Lockeres Schwimmen" : familie === "ski" ? "Lockere Langlauf-Einheit" : "Lockere Einheit";
   return {
     ...z,
     title: titel,
-    detail:
-      `Locker im Grundlagenbereich, gleichmässig und ohne Tempoanteile. ` +
-      `Die harte Einheit dieses Tages entfällt: zwischen zwei harten Tagen liegen mindestens ${v.mindestTage * 24} Stunden. Nachgeholt wird sie nicht.`,
+    // Nur die Ausfuehrung (lib/nurAusfuehrung.ts): warum die harte Einheit weicht, steht
+    // nicht in der Beschreibung — sie wuerde nach der naechsten Verschiebung nicht mehr stimmen.
+    detail: `Locker im Grundlagenbereich, gleichmässig und ohne Tempoanteile.`,
     sessionTyp: "z1z2",
     arbeitMin: null,
   };
@@ -272,12 +272,6 @@ export const LEICHTE_KRAFT_MAX_MIN = 40;
  * keine Regelnummer.
  */
 export function leichteKraftStatt<T extends NormalisierbarerTag>(z: T, v: Pick<KraftVerstoss, "art">): T {
-  const grund =
-    v.art === "vorReiz"
-      ? "sie lag weniger als 24 Stunden vor einer harten Einheit, und die gehört auf frische Beine"
-      : v.art === "folgetag"
-        ? "schwere Beinkraft an zwei Tagen in Folge erholt sich nicht"
-        : "mehr als zwei schwere Krafttage in einer Woche sind zu viel";
   // Die Nordic Hamstring Curls (Verletzungsschutz der Sprint- und Pivot-Sportarten) sind keine schwere
   // Beinkraft und bleiben, wo sie standen — ausser am Tag vor einer harten Einheit: dort braeuchte der
   // Muskelkater der Oberschenkelrueckseite die frischen Beine (Entscheid 16.11.2026). /plan sagt dann,
@@ -288,9 +282,8 @@ export function leichteKraftStatt<T extends NormalisierbarerTag>(z: T, v: Pick<K
     title: LEICHTE_KRAFT_TITEL,
     detail:
       `Moderate Kraft statt schwerer Lasten, ohne Sprünge: Kniebeuge oder Beinpresse und Ausfallschritte, 2–3 Sätze zu 10–12 Wiederholungen mit mittlerem Gewicht (drei Wiederholungen bleiben übrig), ` +
-      `dazu Rumpf (Unterarmstütz, Seitstütz, Dead Bug) und Mobilität für Hüfte und Sprunggelenk. ` +
-      (nordic ? `Die Nordic Hamstring Curls bleiben wie geplant. ` : "") +
-      `Die schwere Krafteinheit dieses Tages entfällt: ${grund}.`,
+      `dazu Rumpf (Unterarmstütz, Seitstütz, Dead Bug) und Mobilität für Hüfte und Sprunggelenk.` +
+      (nordic ? ` Dazu die Nordic Hamstring Curls wie geplant.` : ""),
     sessionTyp: "kraft",
     durationMin: typeof z.durationMin === "number" ? Math.min(z.durationMin, LEICHTE_KRAFT_MAX_MIN) : z.durationMin,
     arbeitMin: null,
@@ -376,14 +369,10 @@ export async function erzwingeAbstandImPlan(userId: string, heute: string): Prom
     outcome: w.outcome,
   });
   const sicht = rows.filter((w) => w.herkunft !== "standard" && w.date >= shiftIsoDate(heute, -7));
-  const mindest = new Map<string, number>();
   const r = erzwingeAbstand(
     sicht.filter((w) => w.date >= heute).map((w) => ({ ...alsHart(w), fest: w.date === heute || terminTage.has(w.date) })),
     k,
-    (z, v) => {
-      mindest.set(z.date, v.mindestTage);
-      return { ...z, sessionTyp: "z1z2", arbeitMin: null };
-    },
+    (z) => ({ ...z, sessionTyp: "z1z2", arbeitMin: null }),
     sicht.filter((w) => w.date < heute).map(alsHart),
   );
   const hinweise: string[] = [];
@@ -415,7 +404,6 @@ export async function erzwingeAbstandImPlan(userId: string, heute: string): Prom
           durationMin: alt.durationMin ?? undefined,
           arbeitMin: alt.arbeitMin ?? null,
         },
-        { mindestTage: mindest.get(g.datum) ?? k.mindestTage },
       );
       // Liegt die harte Einheit schon auf der Uhr, wird sie dort vorher entfernt
       // (dieselbe Reihenfolge wie im Edit-Werkzeug und im Kraft-Netz).

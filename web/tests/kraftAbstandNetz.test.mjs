@@ -93,7 +93,8 @@ test("Gespeicherter Plan: die schwere Kraft am Vorabend der Intervalle wird leic
   assert.equal(di.durationMin, LEICHTE_KRAFT_MAX_MIN);
   assert.equal(di.pinned, false);
   assert.equal(di.note, "Angepasst: schwere Kraft vor einer harten Einheit");
-  assert.match(di.detail, /weniger als 24 Stunden vor einer harten Einheit/);
+  assert.match(di.detail, /^Moderate Kraft statt schwerer Lasten/);
+  assert.doesNotMatch(di.detail, /harten Einheit|Stunden/, "nur die Ausfuehrung (lib/nurAusfuehrung.ts)");
   assert.deepEqual(di.watchPlan, { sport: "strength_training", steps: [] }, "die Schritte der schweren Einheit gehen nicht auf die Uhr");
   const [mi] = await getPlannedWorkoutsByDate(id, MI);
   assert.equal(mi.sessionTyp, "hit", "die harte Einheit fasst die Sicherung nie an");
@@ -199,7 +200,9 @@ test("Das Kraft-Netz legt vor eine Schwelle nur die leichte Fassung, und die Sic
   assert.equal(h.length, 1, JSON.stringify(h));
   const [di] = await getPlannedWorkoutsByDate(id, DI);
   assert.match(di.title, /^Kraft \((?:Basis|Erhaltung), leicht\)$/);
-  assert.match(di.detail, /Leicht gehalten: am Tag danach steht eine harte Einheit/);
+  // Nur die Ausfuehrung: kein "am Tag danach steht eine harte Einheit" (lib/nurAusfuehrung.ts).
+  assert.match(di.detail, /eigenen Körpergewicht oder leichten Gewichten/);
+  assert.doesNotMatch(di.detail, /Tag danach|harte Einheit/);
   assert.deepEqual(await erzwingeKraftAbstandImPlan(id, HEUTE), [], "die leichte Fassung haelt die Regel");
 });
 
