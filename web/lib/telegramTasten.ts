@@ -31,7 +31,8 @@
 //                      aktivieren, n = abbrechen. Kein Zustand im Knopf — was
 //                      gilt, rechnet der Tipp aus dem Abo des Chats.
 //   x                  schon gewaehlt — tut nichts
-import { leseMarker, markerAlsText, type ChatPdf, type MarkerErgebnis } from "./chatMarker";
+import { leseMarker, markerAlsText, videoZeilen, type ChatPdf, type MarkerErgebnis } from "./chatMarker";
+import { sucheAdresse, videoAdresse } from "./uebungVideos";
 import { ohneDokumentVerweise } from "./internesWissen";
 import { istIsoTag, istPdfArt, pdfKnopfText, type PdfArt } from "./essplanDatei";
 import { istRpe, RPE_HINWEIS } from "./rpeSkala";
@@ -87,6 +88,12 @@ export function baueTastatur(m: MarkerErgebnis, appUrl: string): Tastatur | null
   // der Bot schickt die Datei in den Chat (lib/telegram.ts, handleKnopf).
   const pdfKnoepfe = m.pdfs.filter((p) => p.knopf).map((p) => ({ text: pdfKnopfText(p.art), callback_data: `pdf:${p.art}:${p.start}` }));
   if (pdfKnoepfe.length > 0) zeilen.push(pdfKnoepfe);
+  // Die YouTube-Suche, wenn das Werkzeug kein Video anhaengen konnte (23.11.2026,
+  // lib/uebungVideoTool.ts). Ein Knopf mit Adresse — immer https, also auch
+  // lokal erlaubt, anders als die Verweise in die App.
+  for (const begriff of m.videoSuchen) {
+    zeilen.push([{ text: m.videoSuchen.length > 1 ? `YouTube: ${begriff.slice(0, 40)}` : "Auf YouTube suchen", url: sucheAdresse(begriff) }]);
+  }
   // Die Abo-Pause: ein Rueckruf, kein Link — aktiviert wird im Chat, ohne
   // Anmeldung im Browser (Entscheid Fynn, 03.11.2026).
   if (m.aboAktivieren) zeilen.push([{ text: ABO_KNOPF_TEXT, callback_data: "ap:r" }]);
@@ -121,6 +128,12 @@ export type TelegramFassung = {
   morgenDatum: string | null;
   /** Dateien, die zu dieser Nachricht gehoeren ([[pdf: …]]) — sie folgen als eigene Nachrichten. */
   pdfSofort: { art: PdfArt; start: string }[];
+  /**
+   * Die Adresse des ersten Videos ([[video: …]]) — fuer die Link-Vorschau des
+   * letzten Stuecks (lib/telegram.ts). Ohne sie nimmt Telegram den ersten Link
+   * im Text, und das muss nicht das Video sein.
+   */
+  vorschau: string | null;
 };
 
 const mitZusatz = (text: string, zusatz: string[]) => (zusatz.length > 0 ? `${text}\n\n${zusatz.join("\n")}`.trim() : text);
@@ -136,11 +149,18 @@ export function telegramFassung(roh: string, appUrl: string): TelegramFassung {
   // noch einmal ausgeschrieben unter den Text. Ebenso die Dateien, die der
   // Athlet verlangt hat: sie kommen selbst, ein Verweis darauf waere doppelt.
   const pdfSofort = gelesen.pdfs.filter((p: ChatPdf) => !p.knopf).map(({ art, start }) => ({ art, start }));
-  const m = { ...gelesen, morgenCheck: null, pdfs: gelesen.pdfs.filter((p) => p.knopf) };
+  // Die Videos stehen als Link IM Text, mit oder ohne Knoepfe: Telegram zeigt
+  // zum Link eine Vorschau, in der das Video spielt. Deshalb fehlen sie in `m`
+  // — sonst stuenden sie im Rueckfall ohne Knoepfe ein zweites Mal da. Die
+  // YouTube-Suche bleibt in `m`: sie wird ein Knopf (baueTastatur).
+  const videos = videoZeilen({ videos: gelesen.videos, videoSuchen: [] });
+  const vorschau = gelesen.videos[0] ? videoAdresse(gelesen.videos[0].id) : null;
+  const m = { ...gelesen, morgenCheck: null, pdfs: gelesen.pdfs.filter((p) => p.knopf), videos: [] };
+  const text = mitZusatz(m.text, videos);
   const morgenDatum = gelesen.morgenCheck;
   const ausgeschrieben = markerAlsText(m, appUrl);
   const tastatur = baueTastatur(m, appUrl);
-  if (!tastatur) return { text: mitZusatz(m.text, ausgeschrieben), tastatur: null, zusatzOhneTastatur: "", morgenDatum, pdfSofort };
+  if (!tastatur) return { text: mitZusatz(text, ausgeschrieben), tastatur: null, zusatzOhneTastatur: "", morgenDatum, pdfSofort, vorschau };
   const zusatz: string[] = [];
   // Die Skala braucht ihre Bedeutung als Satz: Knoepfe tragen nur Ziffern.
   if (m.rpe) zusatz.push(RPE_HINWEIS);
@@ -148,7 +168,7 @@ export function telegramFassung(roh: string, appUrl: string): TelegramFassung {
     if (m.verbinden) zusatz.push(`Geräte verbinden: ${appUrl}/verbindungen`);
     for (const v of m.verweise) zusatz.push(`${v.text}: ${appUrl}${v.pfad}`);
   }
-  return { text: mitZusatz(m.text, zusatz), tastatur, zusatzOhneTastatur: ausgeschrieben.join("\n"), morgenDatum, pdfSofort };
+  return { text: mitZusatz(text, zusatz), tastatur, zusatzOhneTastatur: ausgeschrieben.join("\n"), morgenDatum, pdfSofort, vorschau };
 }
 
 // ── DIE MORGEN-KARTE ───────────────────────────────────────────────────────

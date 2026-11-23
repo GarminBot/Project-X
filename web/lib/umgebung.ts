@@ -249,7 +249,7 @@ export const VARIABLEN = [
   eintrag("GOOGLE_HEALTH_CLIENT_ID", "Anbieter", "kanal", "Ohne sie lässt sich Google Health (Fitbit, Pixel Watch, Android-Fremdgeräte) nicht verbinden — eigenes Cloud-Projekt, nicht das des Kalenders (DEPLOYMENT.md 10h)."),
   eintrag("GOOGLE_HEALTH_CLIENT_SECRET", "Anbieter", "kanal", "Zweite Hälfte des Google-Health-Zugangs — ohne sie schlägt der Tausch des Codes gegen ein Token fehl, und die Erneuerung ebenso."),
   eintrag("GOOGLE_HEALTH_WEBHOOK_SECRET", "Anbieter", "kanal", "Das beim Anlegen des Google-Health-Subscribers gewählte Geheimnis — ohne ihn antwortet der Webhook mit 503 und neue Daten kommen nur im Cron-Takt."),
-  eintrag("YOUTUBE_API_KEY", "Anbieter", "kanal", "Ohne ihn gibt es keine Videosuche in der Karte auf /plan — ein unpassendes Übungsvideo ersetzt man dann nur über einen eingefügten YouTube-Link (DEPLOYMENT.md 10i)."),
+  eintrag("YOUTUBE_API_KEY", "Anbieter", "kanal", "Ohne ihn gibt es keine Videosuche, weder in der Karte auf /plan noch beim Coach im Chat — ein unpassendes Übungsvideo ersetzt man dann nur über einen eingefügten YouTube-Link, und der Coach schickt nur das Video aus dem Plan oder einen Suchlink (DEPLOYMENT.md 10i)."),
   eintrag("COROS_TEST_UMGEBUNG", "Anbieter", "feinjustierung", "Auf 1 gesetzt laufen alle COROS-Aufrufe gegen das Testsystem opentest.coros.com — für die Partner-Prüfung vor der Freigabe. In Produktion leer lassen."),
 
   // ── Mail ─────────────────────────────────────────────────────────────────

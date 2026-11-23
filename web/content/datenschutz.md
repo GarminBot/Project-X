@@ -4,7 +4,7 @@ untertitel: Was Sniixx über dich speichert, wo es liegt, wer es sieht und wie d
 beschreibung: Datenschutzerklärung von Sniixx, dem Trainingsbegleiter — Gesundheits- und Trainingsdaten, Speicherort, Sprachmodelle, Löschung.
 ---
 
-Stand: 17. November 2026
+Stand: 23. November 2026
 
 ## Wer verantwortlich ist
 
@@ -103,15 +103,17 @@ Trotzdem ehrlich gesagt: ein solches Rechteck zeigt, in welcher Gegend du unterw
 
 ## Übungsvideos
 
-Zu vielen Kraft- und Athletikübungen zeigt Sniixx auf dem Plan ein Video, das die Ausführung vorführt. Die Videos liegen bei **YouTube** (Google Ireland Limited, Irland; Mutterkonzern Google LLC, USA) und stammen von den Kanälen, die jeweils dabeistehen — nicht von Sniixx.
+Zu vielen Kraft- und Athletikübungen zeigt Sniixx auf dem Plan ein Video, das die Ausführung vorführt, und auf Wunsch hängt der Coach eines an seine Antwort im Chat. Die Videos liegen bei **YouTube** (Google Ireland Limited, Irland; Mutterkonzern Google LLC, USA) und stammen von den Kanälen, die jeweils dabeistehen — nicht von Sniixx.
 
-Solange du nicht tippst, lädt Sniixx **nichts** von YouTube, auch kein Vorschaubild. Erst wenn du bei einer Übung auf „Video laden" tippst — oder beim Auswählen eines Videos auf „Ansehen" oder „Übernehmen" —, wird der YouTube-Spieler eingebettet, im erweiterten Datenschutzmodus (youtube-nocookie.com). Ab diesem Moment erhält Google deine IP-Adresse, Angaben zu Browser und Gerät und die Adresse unserer Seite; beim Abspielen kann YouTube Cookies oder vergleichbare Speicher setzen und die Nutzung auswerten, auch in den USA. Was Google damit tut, regelt die Datenschutzerklärung von Google (policies.google.com/privacy).
+Solange du nicht tippst, lädt Sniixx **nichts** von YouTube, auch kein Vorschaubild. Erst wenn du bei einer Übung oder einem Video im Chat auf „Video laden" tippst — oder beim Auswählen eines Videos auf „Ansehen" oder „Übernehmen" —, wird der YouTube-Spieler eingebettet, im erweiterten Datenschutzmodus (youtube-nocookie.com). Ab diesem Moment erhält Google deine IP-Adresse, Angaben zu Browser und Gerät und die Adresse unserer Seite; beim Abspielen kann YouTube Cookies oder vergleichbare Speicher setzen und die Nutzung auswerten, auch in den USA. Was Google damit tut, regelt die Datenschutzerklärung von Google (policies.google.com/privacy).
 
-Wählst du „Laden und künftig nicht mehr fragen", merkt sich das **nur dieser Browser** — im lokalen Speicher deines Geräts, nicht in deinem Konto. Ab dann erscheinen auch die Vorschaubilder, und sie kommen ebenfalls von Google. Zurücknehmen kannst du das jederzeit unter dem Aufbau einer Einheit („wieder nachfragen") oder indem du die Websitedaten löschst.
+Wählst du „Laden und künftig nicht mehr fragen", merkt sich das **nur dieser Browser** — im lokalen Speicher deines Geräts, nicht in deinem Konto. Ab dann erscheinen auch die Vorschaubilder, und sie kommen ebenfalls von Google. Zurücknehmen kannst du das jederzeit unter dem Aufbau einer Einheit oder unter einem geöffneten Video im Chat („wieder nachfragen") oder indem du die Websitedaten löschst.
 
 **Videos gemeinsam auswählen.** Zeigt ein Video nicht die Übung, kannst du es als unpassend markieren; dann zeigt Sniixx es bei dieser Übung niemandem mehr. Ein anderes Video wählst du, indem du einen Link von YouTube einfügst oder, falls eingerichtet, in Sniixx suchst. Was du wählst, sehen danach alle bei dieser Übung. Damit ein Video mit der Zeit als „geprüft" gelten kann, speichern wir in deinem Konto, welche Übungsvideos du abgespielt, als unpassend markiert oder gewählt hast. Andere Athletinnen und Athleten sehen nur das Video und wie viele es angesehen haben, **nie deinen Namen**. Die Suche und die Prüfung eines eingefügten Links laufen über unseren Server: an Google geht dabei nur der Suchbegriff bzw. die Video-Adresse, nicht deine IP-Adresse. Löschst du dein Konto, löschen wir deine Angaben dazu. Was du an der Übung geändert hast — ein gewähltes oder ein gesperrtes Video —, bleibt für die anderen so, wie es ist, ohne Bezug zu dir: gespeichert ist dort nur das Video, nicht wer es gewählt oder gesperrt hat.
 
-Für Übungen ohne Video steht ein Link „Auf YouTube suchen". Er öffnet YouTube in einem neuen Fenster; was dort geschieht, liegt bei YouTube.
+**Videos im Chat.** Fragst du den Coach, wie eine Übung geht, oder willst du ein Video dazu, hängt er eines an seine Antwort: das Video, das Sniixx bei dieser Übung im Plan zeigt, oder — wenn es dort keins gibt oder du etwas anderes suchst — einen Treffer der YouTube-Suche, den bei Sniixx niemand ausgesucht hat. Auch diese Suche läuft über unseren Server: an Google geht nur der Suchbegriff (der Name der Übung), nicht deine Nachricht und nicht deine IP-Adresse. Im Chat in der App gilt dasselbe wie auf dem Plan: geladen wird erst, wenn du tippst. In Telegram und WhatsApp schickt der Coach einen Link. Telegram zeigt dazu eine Vorschau mit Titel und Bild, die Telegram selbst bei YouTube abholt; WhatsApp zeigt keine. Erst wenn du das Video dort abspielst oder den Link öffnest, verbindet sich dein Gerät mit YouTube. Ein Video aus dem Chat landet nicht im Plan und nicht bei anderen.
+
+Für Übungen ohne Video steht ein Link „Auf YouTube suchen" — auf dem Plan, und im Chat, wenn der Coach kein Video findet. Er öffnet YouTube in einem neuen Fenster; was dort geschieht, liegt bei YouTube.
 
 ## Die Zeile in deiner Strava-Beschreibung
 

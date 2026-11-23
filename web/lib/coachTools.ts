@@ -23,6 +23,7 @@ import { LIVE_GARMIN_TOOL, executeLiveGarminTool, type LiveGarminToolInput } fro
 import { MEAL_LOG_TOOL, executeMealTool, type MealToolInput } from "./mealTool";
 import { FRAMEWORK_TOOL, executeFrameworkTool, type FrameworkToolInput } from "./frameworkTool";
 import { WEATHER_TOOL, executeWeatherTool, type WeatherToolInput } from "./weatherTool";
+import { UEBUNG_VIDEO_TOOL, executeUebungVideoTool, type UebungVideoToolInput } from "./uebungVideoTool";
 import { RACE_TOOL, executeRaceTool, type RaceToolInput } from "./raceTool";
 import { TRAINING_LOG_TOOL, executeTrainingLogTool, type TrainingLogToolInput } from "./trainingLogTool";
 import { MEMORY_TOOL, executeMemoryTool, type MemoryToolInput } from "./memoryTool";
@@ -54,6 +55,10 @@ const ALLE_WERKZEUGE: Anthropic.Tool[] = [
   MEAL_LOG_TOOL,
   FRAMEWORK_TOOL,
   WEATHER_TOOL,
+  // Ein YouTube-Video zu einer Uebung an die Antwort (23.11.2026): zuerst
+  // das Video aus dem Plan, sonst die Suche. Geht immer mit — das Video aus
+  // dem Plan braucht weder App noch Schluessel.
+  UEBUNG_VIDEO_TOOL,
   RACE_TOOL,
   TRAINING_LOG_TOOL,
   MEMORY_TOOL,
@@ -197,7 +202,9 @@ export function coachTools(verbundeneApps?: ReadonlySet<string> | null): Anthrop
   // geteilt, ein Treffer kostet also 10 %.
   //
   // WORAN MAN MERKT, DASS ES ZU VIELE WERDEN: Anthropic nennt als Faustregel,
-  // dass die Treffsicherheit ab 30-50 Werkzeugen leidet. Wir liegen bei 28.
+  // dass die Treffsicherheit ab 30-50 Werkzeugen leidet. Wir liegen bei 36
+  // (seit dem 23.11.2026, find_exercise_video; der Deckel steht in
+  // tests/liveWerkzeuge.test.mjs, ein Athlet sieht nur die seiner Apps).
   // Steigt die Zahl deutlich, ist die Antwort NICHT wieder Zurueckhaltung,
   // sondern Zusammenlegen — nach dem Muster von get_live_garmin_data, das 24
   // Abrufe hinter EINER `category` buendelt.
@@ -467,6 +474,11 @@ export async function dispatchCoachTool(
     }
     if (toolUse.name === WEATHER_TOOL.name) {
       return await executeWeatherTool(userId, toolUse.input as WeatherToolInput);
+    }
+    if (toolUse.name === UEBUNG_VIDEO_TOOL.name) {
+      // Das Video kommt als Beilage ([[video: …]]) — dispatchMitBeilagen nimmt
+      // es aus dem Ergebnis, bevor das Modell es liest.
+      return await executeUebungVideoTool(userId, toolUse.input as UebungVideoToolInput);
     }
     if (toolUse.name === RACE_TOOL.name) {
       return await executeRaceTool(userId, toolUse.input as RaceToolInput);

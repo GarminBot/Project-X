@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { pruefeYoutubeVideo, sucheYoutube, entitaetenAufloesen } = await import("../lib/youtube.ts");
+const { pruefeYoutubeVideo, sucheYoutube, entitaetenAufloesen, isoDauerSekunden, youtubeDetails } = await import("../lib/youtube.ts");
 
 /** Ein Abruf, der mitschreibt und eine feste Antwort gibt. */
 function gestellt(status, koerper) {
@@ -80,4 +80,47 @@ test("Entitaeten: einmal aufgeloest, nicht doppelt", () => {
   assert.equal(entitaetenAufloesen("&amp;quot;"), "&quot;", "ein kodiertes &quot; bleibt Text");
   assert.equal(entitaetenAufloesen("&#252;ber &#x1F4AA;"), "über 💪");
   assert.equal(entitaetenAufloesen("&lt;b&gt;"), "<b>");
+});
+
+// ── Details (videos.list, seit dem 23.11.2026 fuer die Suche im Chat) ──────
+
+test("ISO-Dauer: Minuten, Stunden, Tage, Live (P0D) und Unlesbares", () => {
+  assert.equal(isoDauerSekunden("PT4M13S"), 253);
+  assert.equal(isoDauerSekunden("PT1H2M"), 3720);
+  assert.equal(isoDauerSekunden("PT45S"), 45);
+  assert.equal(isoDauerSekunden("P1DT1S"), 86401);
+  assert.equal(isoDauerSekunden("P0D"), 0, "eine Live-Uebertragung hat keine Dauer");
+  for (const kaputt of ["", "P", "PT", "PT4M13", "4:13", "P1DT", null, 253]) assert.equal(isoDauerSekunden(kaputt), null, String(kaputt));
+});
+
+test("Details: genau die drei Felder, gueltige Kennungen einmal, Sprache als Kuerzel", async () => {
+  const f = gestellt(200, {
+    items: [
+      { id: "AAAAAAAAAAA", contentDetails: { duration: "PT4M13S" }, snippet: { defaultAudioLanguage: "de-CH" } },
+      { id: "BBBBBBBBBBB", contentDetails: { duration: "PT1H" }, snippet: { defaultLanguage: "en" } },
+      { id: "CCCCCCCCCCC", contentDetails: { duration: "P0D" }, snippet: { defaultAudioLanguage: "zxx" } },
+      { id: "kaputt", contentDetails: { duration: "PT1M" } },
+    ],
+  });
+  const d = await youtubeDetails(["AAAAAAAAAAA", "BBBBBBBBBBB", "AAAAAAAAAAA", "CCCCCCCCCCC", "../x"], "GEHEIM", f.abrufen);
+  assert.deepEqual(Object.fromEntries(d), {
+    AAAAAAAAAAA: { dauerSek: 253, sprache: "de" },
+    BBBBBBBBBBB: { dauerSek: 3600, sprache: "en" },
+    CCCCCCCCCCC: { dauerSek: 0, sprache: null },
+  });
+  const url = new URL(f.aufrufe[0]);
+  assert.equal(url.origin + url.pathname, "https://www.googleapis.com/youtube/v3/videos");
+  assert.equal(url.searchParams.get("id"), "AAAAAAAAAAA,BBBBBBBBBBB,CCCCCCCCCCC", "jede gueltige Kennung einmal");
+  assert.equal(url.searchParams.get("part"), "contentDetails,snippet");
+  assert.match(url.searchParams.get("fields"), /^items\(id,contentDetails\/duration,snippet\/defaultAudioLanguage,snippet\/defaultLanguage\)$/);
+  assert.equal(url.searchParams.get("key"), "GEHEIM");
+});
+
+test("Details: ohne Kennung kein Abruf; Fehler, Netz und kaputtes JSON geben null — nie eine Ausnahme", async () => {
+  const leer = gestellt(200, { items: [] });
+  assert.deepEqual([...(await youtubeDetails(["../x"], "k", leer.abrufen))], []);
+  assert.equal(leer.aufrufe.length, 0);
+  assert.equal(await youtubeDetails(["AAAAAAAAAAA"], "k", gestellt(403, { error: {} }).abrufen), null);
+  assert.equal(await youtubeDetails(["AAAAAAAAAAA"], "k", gestellt(0, new Error("offline")).abrufen), null);
+  assert.equal(await youtubeDetails(["AAAAAAAAAAA"], "k", gestellt(200, "kein json").abrufen), null);
 });

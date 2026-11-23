@@ -86,6 +86,14 @@ test("Übungsvideos (23.09.2026): der Abschnitt steht drin, und der Link aus der
   assert.match(text, /bleibt für die anderen so, wie es ist, ohne Bezug zu dir/, "was beim Loeschen mit Wahl und Sperre passiert");
   assert.match(text, /nur das Video, nicht wer es gewählt oder gesperrt hat/, "uebung_videos hat keinen Personenbezug");
   assert.match(text, /„Ansehen" oder „Übernehmen"/, "auch die Videowahl laedt von YouTube — 'erst nach Video laden' allein stimmte nicht");
+  // Seit dem 23.11.2026 auch im Chat (find_exercise_video): dieselbe Zusage, die
+  // Suche ueber den Server, und was Telegram und WhatsApp mit dem Link tun.
+  assert.match(text, /\*\*Videos im Chat\.\*\*/);
+  assert.match(text, /an Google geht nur der Suchbegriff \(der Name der Übung\), nicht deine Nachricht und nicht deine IP-Adresse/);
+  assert.match(text, /Telegram zeigt dazu eine Vorschau mit Titel und Bild, die Telegram selbst bei YouTube abholt; WhatsApp zeigt keine/);
+  // Die Karte im Chat zeigt denselben Hinweis wie der Plan — samt Link hierher.
+  const chatKarte = readFileSync(new URL("../components/coach/ChatVideo.tsx", import.meta.url), "utf8");
+  assert.match(chatKarte, /<VideoFlaeche /, "die Chat-Karte nutzt den Hinweis vom Plan, nicht einen eigenen ohne Link");
   // Der Hinweis unter einem Video verlinkt auf die Sprungmarke — sie muss aus
   // der Ueberschrift entstehen, sonst landet der Athlet oben auf der Seite.
   const karte = readFileSync(new URL("../components/plan/UebungVideo.tsx", import.meta.url), "utf8");

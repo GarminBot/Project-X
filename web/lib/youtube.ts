@@ -17,6 +17,13 @@
 // mit Kontingent: 10 000 Einheiten am Tag, eine Suche kostet 100 — rund 100
 // Suchen am Tag fuer ALLE Athleten zusammen. Ist es aufgebraucht, sagt die
 // Karte das und bietet "Link einfuegen" an; der Weg geht immer.
+//
+// ── DETAILS (videos.list, mit Schluessel) ────────────────────────────────────
+// Seit dem 23.11.2026 fuer die Suche des Coachs im Chat (lib/uebungVideoTool.ts):
+// Dauer und gesprochene Sprache der Treffer. Die Suche liefert beides nicht,
+// und ohne Dauer kaeme "eine Stunde Workout" statt einer Vorfuehrung durch —
+// genau das, was lib/uebungVideos.ts an einer blinden Suche befuerchtet.
+// Kostet EINE Einheit fuer bis zu 50 Videos.
 
 import { istVideoId } from "./uebungVideos";
 
@@ -115,5 +122,75 @@ export async function sucheYoutube(begriff: string, schluessel: string, abrufen:
     return { ok: true, treffer };
   } catch {
     return { ok: false, grund: "netz" };
+  }
+}
+
+export type YoutubeDetails = {
+  /** Laenge in Sekunden; 0 bei einer Live-Uebertragung, null wenn unlesbar. */
+  dauerSek: number | null;
+  /** Gesprochene Sprache als Kuerzel ("de", "en") — nur, wenn der Kanal sie angibt. */
+  sprache: string | null;
+};
+
+/** ISO-8601-Dauer, wie YouTube sie liefert ("PT4M13S", "PT1H2M", "P0D") → Sekunden; null, wenn unlesbar. */
+export function isoDauerSekunden(iso: unknown): number | null {
+  if (typeof iso !== "string") return null;
+  const t = iso.trim();
+  if (t === "P" || t === "PT" || t.endsWith("T")) return null;
+  const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/.exec(t);
+  if (!m) return null;
+  const [, tage, std, min, sek] = m;
+  return Number(tage ?? 0) * 86400 + Number(std ?? 0) * 3600 + Number(min ?? 0) * 60 + Math.round(Number(sek ?? 0));
+}
+
+/** "de-CH", "de", "en-US" → "de", "en"; "zxx" (ohne Sprache) und Unbekanntes → null. */
+function sprachKuerzel(roh: unknown): string | null {
+  if (typeof roh !== "string") return null;
+  const m = /^([a-z]{2})(?:[-_]|$)/i.exec(roh.trim());
+  return m ? m[1].toLowerCase() : null;
+}
+
+/**
+ * Dauer und Sprache zu bis zu 50 Videos. Wirft nie: bei einem Fehler null —
+ * dann fehlt der Filter, nicht das Video. Ein Video, das YouTube nicht mehr
+ * herausgibt (geloescht, privat), fehlt in der Antwort und damit in der Karte.
+ */
+export async function youtubeDetails(
+  ids: readonly string[],
+  schluessel: string,
+  abrufen: Abruf = fetch,
+): Promise<Map<string, YoutubeDetails> | null> {
+  const gueltig = [...new Set(ids.filter((id) => istVideoId(id)))].slice(0, 50);
+  if (gueltig.length === 0) return new Map();
+  const q = new URLSearchParams({
+    part: "contentDetails,snippet",
+    id: gueltig.join(","),
+    // Nur die drei Felder — die Beschreibung eines Videos ist sonst schnell
+    // ein paar Kilobyte, je Treffer.
+    fields: "items(id,contentDetails/duration,snippet/defaultAudioLanguage,snippet/defaultLanguage)",
+    key: schluessel,
+  });
+  let antwort: Response;
+  try {
+    antwort = await abrufen(`https://www.googleapis.com/youtube/v3/videos?${q}`, { signal: AbortSignal.timeout(8000), cache: "no-store" });
+  } catch {
+    return null;
+  }
+  if (!antwort.ok) return null;
+  try {
+    const j = (await antwort.json()) as {
+      items?: { id?: unknown; contentDetails?: { duration?: unknown }; snippet?: { defaultAudioLanguage?: unknown; defaultLanguage?: unknown } }[];
+    };
+    const raus = new Map<string, YoutubeDetails>();
+    for (const it of j.items ?? []) {
+      if (!istVideoId(it.id)) continue;
+      raus.set(it.id, {
+        dauerSek: isoDauerSekunden(it.contentDetails?.duration),
+        sprache: sprachKuerzel(it.snippet?.defaultAudioLanguage) ?? sprachKuerzel(it.snippet?.defaultLanguage),
+      });
+    }
+    return raus;
+  } catch {
+    return null;
   }
 }

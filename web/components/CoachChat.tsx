@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { ABO_AKTIVIEREN_PFAD, leseMarker } from "@/lib/chatMarker";
 import { pdfKnopfText, pdfPfad } from "@/lib/essplanDatei";
 import RpeSkala from "@/components/coach/RpeSkala";
 import MorgenKarte from "@/components/coach/MorgenKarte";
+import ChatVideo from "@/components/coach/ChatVideo";
+import { abonniereYoutubeErlaubt, leseYoutubeErlaubt, setzeYoutubeErlaubt } from "@/components/plan/UebungVideo";
+import { sucheAdresse } from "@/lib/uebungVideos";
 import type { MorgenStand } from "@/lib/morgenCheck";
 import ChatVerbindungen, { type VerbindungsStatus } from "@/components/ChatVerbindungen";
 import FormatierterText from "@/components/FormatierterText";
@@ -166,6 +169,24 @@ export default function CoachChat({
   const bottomRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Videos, die der Coach angehaengt hat ([[video: …]], components/coach/
+  // ChatVideo.tsx). Dieselbe Einwilligung wie auf /plan: gemerkt (nur dieser
+  // Browser) oder einmalig je Video-ID. Offen ist hoechstens eins — sonst
+  // spielten zwei Videos gleichzeitig. Der Schluessel enthaelt die Nachricht,
+  // weil dasselbe Video in zwei Antworten stehen kann.
+  const youtubeGemerkt = useSyncExternalStore(abonniereYoutubeErlaubt, leseYoutubeErlaubt, () => false);
+  const [youtubeEinmal, setYoutubeEinmal] = useState<ReadonlySet<string>>(() => new Set());
+  const [offenesVideo, setOffenesVideo] = useState<string | null>(null);
+  const videoErlauben = (videoId: string, merken: boolean) => {
+    if (merken) setzeYoutubeErlaubt(true);
+    setYoutubeEinmal((alt) => new Set(alt).add(videoId));
+  };
+  const videoNachfragen = () => {
+    setzeYoutubeErlaubt(false);
+    setYoutubeEinmal(new Set());
+    setOffenesVideo(null);
+  };
 
   // Beim Öffnen des Chats direkt ans Ende springen: bisher wurde nur beim
   // Senden/Streamen gescrollt, sodass man einen langen Verlauf oben beim
@@ -511,7 +532,29 @@ export default function CoachChat({
                   const stand = marker.rpe ? rpeStand?.[marker.rpe] : undefined;
                   return (
                     <>
-                      {(marker.verweise.length > 0 || marker.pdfs.length > 0 || marker.aboAktivieren) && (
+                      {/* Videos zur Antwort (find_exercise_video): eine Karte je
+                          Video, so breit wie die Blase. Geladen wird erst nach
+                          "Video laden" — siehe components/coach/ChatVideo.tsx. */}
+                      {marker.videos.length > 0 && (
+                        <div className="w-full max-w-[85%] space-y-2 pt-1.5 sm:max-w-[28rem]">
+                          {marker.videos.map((v) => {
+                            const schluessel = `${i}:${v.id}`;
+                            return (
+                              <ChatVideo
+                                key={v.id}
+                                video={v}
+                                offen={offenesVideo === schluessel}
+                                umschalten={() => setOffenesVideo((o) => (o === schluessel ? null : schluessel))}
+                                gemerkt={youtubeGemerkt}
+                                darfSpielen={youtubeGemerkt || youtubeEinmal.has(v.id)}
+                                erlauben={(merken) => videoErlauben(v.id, merken)}
+                                nachfragen={videoNachfragen}
+                              />
+                            );
+                          })}
+                        </div>
+                      )}
+                      {(marker.verweise.length > 0 || marker.pdfs.length > 0 || marker.aboAktivieren || marker.videoSuchen.length > 0) && (
                         <div className="flex flex-wrap gap-2 pt-1.5">
                           {/* Die automatische Antwort waehrend einer Abo-Pause:
                               im Web geht der Knopf auf /abo, dort steht die
@@ -533,6 +576,14 @@ export default function CoachChat({
                           {marker.pdfs.map((p) => (
                             <a key={`${p.art}-${p.start}`} href={pdfPfad(p.art, p.start)} download className={chip}>
                               {pdfKnopfText(p.art)} ↓
+                            </a>
+                          ))}
+                          {/* Kein Video ging (kein Treffer, Kontingent leer): die
+                              Suche bei YouTube, ehrlich als Suche beschriftet wie
+                              auf /plan. Ein neues Fenster — vorher laedt nichts. */}
+                          {marker.videoSuchen.map((b) => (
+                            <a key={b} href={sucheAdresse(b)} target="_blank" rel="noopener noreferrer" className={chip}>
+                              Auf YouTube suchen ↗
                             </a>
                           ))}
                         </div>

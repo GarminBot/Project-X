@@ -312,3 +312,11 @@ export function vorschauAdresse(id: string): string {
 export function sucheAdresse(begriff: string): string {
   return `https://www.youtube.com/results?search_query=${encodeURIComponent(begriff)}`;
 }
+
+/**
+ * Das Video auf YouTube selbst — fuer Telegram und WhatsApp, wo der Coach es
+ * als Link schickt (lib/chatMarker.ts). Oeffnet auf dem Handy die YouTube-App.
+ */
+export function videoAdresse(id: string): string {
+  return `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`;
+}

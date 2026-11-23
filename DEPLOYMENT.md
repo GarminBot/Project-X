@@ -478,6 +478,8 @@ Seit dem 24.09.2026 wählen die Athleten die Übungsvideos gemeinsam (`lib/uebun
 
 **Stand 24.09.2026: eingerichtet und in Produktion bestätigt.** Der Betreiber hat den Schlüssel gesetzt, die Suche lief; die erste Wahl (bei „Plyometrie Stufe 1") steht in `uebung_videos` mit Titel und Kanal aus oEmbed. Die Fehlergründe (`quotaExceeded`, `keyInvalid`) sind weiterhin nur in `tests/youtube.test.mjs` gestellt, nicht echt ausgelöst. Kommt auf der Karte „Die Suche geht gerade nicht", steht im Vercel-Log `YouTube-Suche: der API-Schluessel wird abgelehnt`; „für heute ausgeschöpft" heisst: das Tageskontingent ist aufgebraucht.
 
+**Seit dem 23.11.2026 sucht auch der Coach im Chat damit** (Werkzeug `find_exercise_video`, `lib/uebungVideoTool.ts`): nur, wenn es bei der Übung kein Video aus dem Plan gibt oder der Athlet ein anderes will. Je Suche kommen 100 Einheiten dazu und eine für die Dauer der Treffer (`videos.list`, ebenfalls YouTube Data API v3, die Einschränkung des Schlüssels reicht). Je Athlet höchstens 20 Suchen am Tag. Ohne Schlüssel, bei leerem Kontingent oder ohne passenden Treffer hängt der Coach einen Link auf die YouTube-Suche an. Wird der Schlüssel abgelehnt, steht im Vercel-Log `find_exercise_video: der API-Schluessel wird abgelehnt`.
+
 ## 11. Apple Health verbinden (inkl. Cronometer-Ernährung)
 
 **Keine Vercel-Konfiguration nötig**, kein API-Schlüssel — läuft rein über `APP_URL`,

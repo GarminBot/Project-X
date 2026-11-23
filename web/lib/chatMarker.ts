@@ -17,6 +17,7 @@
 
 import { RPE_HINWEIS } from "./rpeSkala";
 import { istPdfArt, PDF_NAMEN, type PdfArt } from "./essplanDatei";
+import { sucheAdresse, videoAdresse } from "./uebungVideos";
 
 /** Antwort-Chip. `senden` = ein Tipp schickt sofort, sonst wird vorgefuellt. */
 export type Antwortchip = { text: string; senden: boolean };
@@ -31,6 +32,15 @@ export type ChatVerweis = { text: string; pfad: string };
  * Im Web-Chat ist beides ein Link zum Herunterladen.
  */
 export type ChatPdf = { art: PdfArt; start: string; knopf: boolean };
+
+/**
+ * Ein YouTube-Video zu dieser Antwort (23.11.2026, find_exercise_video in
+ * lib/uebungVideoTool.ts). `quelle`: "liste" = das Video, das Sniixx bei
+ * dieser Uebung zeigt (gemeinsame Wahl), "suche" = ein Treffer der
+ * YouTube-Suche, von niemandem bei uns angesehen. Im Web-Chat eine Karte, die
+ * erst nach "Video laden" etwas von YouTube holt; in Telegram und WhatsApp ein Link.
+ */
+export type ChatVideo = { id: string; quelle: "liste" | "suche"; titel: string; kanal: string };
 
 export type MarkerErgebnis = {
   /** Der Text ohne jeden Marker, so wie er angezeigt oder verschickt wird. */
@@ -61,6 +71,13 @@ export type MarkerErgebnis = {
    * Web-Chat fuehrt auf /abo.
    */
   aboAktivieren: boolean;
+  /** Videos zur Antwort ([[video: …]]) — setzt der Code, nie das Modell. */
+  videos: ChatVideo[];
+  /**
+   * Suchbegriffe fuer einen Link auf die YouTube-Suche ([[videosuche: …]]) —
+   * wenn das Werkzeug kein Video anhaengen konnte. Ehrlich als Suche beschriftet.
+   */
+  videoSuchen: string[];
 };
 
 // Tolerant gegenueber Gross-/Kleinschreibung und Leerzeichen, weil das Modell
@@ -96,6 +113,45 @@ const RE_MORGEN = /\[\[\s*morgencheck\s*:\s*(\d{4}-\d{2}-\d{2})\s*\]\]/gi;
 const RE_PDF = /\[\[\s*pdf(knopf)?\s*:\s*([a-z]{1,20})\s+(\d{4}-\d{2}-\d{2})\s*\]\]/gi;
 // Seit dem 03.11.2026: der Knopf unter der Antwort waehrend einer Abo-Pause.
 const RE_ABO = /\[\[\s*abo-aktivieren\s*\]\]/gi;
+// Seit dem 23.11.2026: ein Video zur Antwort und, wenn keins ging, die
+// YouTube-Suche (lib/uebungVideoTool.ts). Gebaut nur von videoMarker() und
+// videoSucheMarker() unten — die Felder sind dort bereinigt (keine Klammern,
+// kein "|"), und die Laengen bleiben unter den 300 Zeichen von RE_RESTMARKER.
+const RE_VIDEO = /\[\[\s*video\s*:\s*([A-Za-z0-9_-]{11})\s+(liste|suche)\s*\|([^\]|]{0,150})\|([^\]|]{0,90})\]\]/gi;
+const RE_VIDEOSUCHE = /\[\[\s*videosuche\s*:\s*([^\]|]{2,120}?)\s*\]\]/gi;
+
+/** Hoechstens so viele Videos und Suchlinks je Nachricht. */
+const MAX_VIDEOS = 3;
+const MAX_VIDEOSUCHEN = 2;
+
+/**
+ * Ein Feld fuer einen Video-Marker: eine Zeile, ohne eckige Klammern und
+ * ohne "|" (sonst zerfiele der Marker), ohne Zeichen der Auszeichnung
+ * (*_~`): ein Titel wie "*NEU* Kniebeuge" wuerde in Telegram und WhatsApp
+ * sonst fett.
+ */
+function markerFeld(s: string, max: number): string {
+  // Steuerzeichen ohne Regex (no-control-regex): jedes unter dem Leerzeichen und DEL.
+  const lesbar = Array.from(s, (c) => (c < " " || c === "\u007f" ? " " : c)).join("");
+  return lesbar
+    .replace(/[[\]|*_~`]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max)
+    .trim();
+}
+
+/** Der Marker zu einem Video — gebaut nur hier, gelesen nur in leseMarker(). Leer bei einer kaputten ID. */
+export function videoMarker(v: ChatVideo): string {
+  if (!/^[A-Za-z0-9_-]{11}$/.test(v.id)) return "";
+  return `[[video: ${v.id} ${v.quelle === "suche" ? "suche" : "liste"} | ${markerFeld(v.titel, 120) || "Video"} | ${markerFeld(v.kanal, 60)}]]`;
+}
+
+/** Der Marker fuer einen Link auf die YouTube-Suche. Leer, wenn kein Begriff bleibt. */
+export function videoSucheMarker(begriff: string): string {
+  const b = markerFeld(begriff, 100);
+  return b.length >= 2 ? `[[videosuche: ${b}]]` : "";
+}
 
 /** Der Marker fuer den Knopf „Abo wieder aktivieren“ — gebaut nur hier, gelesen nur in leseMarker(). */
 export const ABO_AKTIVIEREN_MARKER = "[[abo-aktivieren]]";
@@ -152,7 +208,9 @@ function zerlege(roh: string, senden: boolean): Antwortchip[] {
  * waehrend des Streamings — dann wird ein angefangener Marker mit abgeschnitten.
  */
 export function leseMarker(inhalt: string, imFluss = false): MarkerErgebnis {
-  if (!inhalt) return { text: "", chips: [], verbinden: false, rpe: null, verweise: [], morgenCheck: null, pdfs: [], aboAktivieren: false };
+  if (!inhalt) {
+    return { text: "", chips: [], verbinden: false, rpe: null, verweise: [], morgenCheck: null, pdfs: [], aboAktivieren: false, videos: [], videoSuchen: [] };
+  }
 
   const chips: Antwortchip[] = [];
   for (const m of inhalt.matchAll(RE_ANTWORTEN)) chips.push(...zerlege(m[1], true));
@@ -190,7 +248,21 @@ export function leseMarker(inhalt: string, imFluss = false): MarkerErgebnis {
   const aboAktivieren = RE_ABO.test(inhalt);
   RE_ABO.lastIndex = 0;
 
+  // Je Video einmal, auch wenn das Werkzeug zweimal dasselbe fand.
+  const videos: ChatVideo[] = [];
+  for (const m of inhalt.matchAll(RE_VIDEO)) {
+    if (videos.some((v) => v.id === m[1])) continue;
+    videos.push({ id: m[1], quelle: m[2].toLowerCase() === "suche" ? "suche" : "liste", titel: m[3].trim() || "Video", kanal: m[4].trim() });
+  }
+  const videoSuchen: string[] = [];
+  for (const m of inhalt.matchAll(RE_VIDEOSUCHE)) {
+    const begriff = m[1].trim();
+    if (begriff && !videoSuchen.includes(begriff)) videoSuchen.push(begriff);
+  }
+
   let text = inhalt
+    .replace(RE_VIDEO, "")
+    .replace(RE_VIDEOSUCHE, "")
     .replace(RE_ABO, "")
     .replace(RE_ANTWORTEN, "")
     .replace(RE_VORSCHLAEGE, "")
@@ -242,7 +314,18 @@ export function leseMarker(inhalt: string, imFluss = false): MarkerErgebnis {
     return true;
   });
 
-  return { text: text.trimEnd(), chips: eindeutig.slice(0, MAX_CHIPS), verbinden, rpe, verweise, morgenCheck, pdfs, aboAktivieren };
+  return {
+    text: text.trimEnd(),
+    chips: eindeutig.slice(0, MAX_CHIPS),
+    verbinden,
+    rpe,
+    verweise,
+    morgenCheck,
+    pdfs,
+    aboAktivieren,
+    videos: videos.slice(0, MAX_VIDEOS),
+    videoSuchen: videoSuchen.slice(0, MAX_VIDEOSUCHEN),
+  };
 }
 
 /**
@@ -275,7 +358,11 @@ export function strippeMarker(inhalt: string, appUrl?: string): string {
  * zuletzt angeboten hat.
  */
 export function ohneCodeMarker(inhalt: string): string {
+  // Auch die Videos: das Modell sieht nie eine Video-Kennung, sonst schriebe es
+  // sie als Link ab — dann ohne Pruefung, ob es das Video gibt.
   return inhalt
+    .replace(RE_VIDEO, "")
+    .replace(RE_VIDEOSUCHE, "")
     .replace(RE_RPE, "")
     .replace(RE_VERWEIS, "")
     .replace(RE_MORGEN, "")
@@ -306,11 +393,11 @@ const RE_BEWERTUNG = /\[\[\s*bewertung\s*:\s*(?:wert|text|zustimmung)\s*\]\]/gi;
 // fertige Antwort. Das Modell sieht den Marker nie — es soll ihn nicht
 // nachahmen — und kann ihn nicht vergessen, weil der Code ihn anhaengt.
 
-/** Nimmt die Beilagen ([[pdf: …]]) aus einem Werkzeug-Ergebnis. */
+/** Nimmt die Beilagen ([[pdf: …]], [[video: …]], [[videosuche: …]]) aus einem Werkzeug-Ergebnis. */
 export function trenneBeilagen(ergebnis: string): { text: string; beilagen: string[] } {
-  const beilagen = [...ergebnis.matchAll(RE_PDF)].map((m) => m[0]);
+  const beilagen = [...ergebnis.matchAll(RE_PDF), ...ergebnis.matchAll(RE_VIDEO), ...ergebnis.matchAll(RE_VIDEOSUCHE)].map((m) => m[0]);
   if (beilagen.length === 0) return { text: ergebnis, beilagen };
-  return { text: ergebnis.replace(RE_PDF, "").trimEnd(), beilagen };
+  return { text: ergebnis.replace(RE_PDF, "").replace(RE_VIDEO, "").replace(RE_VIDEOSUCHE, "").trimEnd(), beilagen };
 }
 
 /**
@@ -323,9 +410,22 @@ export function mitBeilagen(antwort: string, beilagen: string[]): string {
   return neu.length > 0 ? `${antwort}\n\n${neu.join("\n")}` : antwort;
 }
 
-/** Die Zeilen, die strippeMarker unter den Text schreibt — Antworten, Skala, Verweise. */
+/**
+ * Die Videos als Text: Titel und Kanal, darunter der Link. Telegram zeigt dazu
+ * eine Vorschau mit dem Spieler (lib/telegram.ts), WhatsApp den Link.
+ */
+export function videoZeilen(m: Pick<MarkerErgebnis, "videos" | "videoSuchen">): string[] {
+  const zeilen: string[] = [];
+  for (const v of m.videos) zeilen.push(`▶ ${v.titel}${v.kanal ? ` (${v.kanal})` : ""}\n${videoAdresse(v.id)}`);
+  for (const b of m.videoSuchen) zeilen.push(`Auf YouTube suchen («${b}»):\n${sucheAdresse(b)}`);
+  return zeilen;
+}
+
+/** Die Zeilen, die strippeMarker unter den Text schreibt — Videos, Antworten, Skala, Verweise. */
 export function markerAlsText(m: MarkerErgebnis, appUrl?: string): string[] {
-  const zusatz: string[] = [];
+  // Die Videos zuerst: sie gehoeren zum Inhalt der Antwort, die Antworten
+  // darunter sind schon die naechste Frage.
+  const zusatz: string[] = videoZeilen(m);
   if (m.chips.length > 0) zusatz.push(m.chips.map((c) => c.text).join(" · "));
   // "1 bis 10" im Satz: daran erkennt die Schnellantwort eine getippte Zahl
   // als Antwort (lib/engines/quickReply.ts), auch ohne Knoepfe.
