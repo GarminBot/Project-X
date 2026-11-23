@@ -246,6 +246,16 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
       "Nur mit gekoppelter Sync-App; ohne sie ist der Tresor leer. Hochfrequenz-Typen (Puls, Schritte, Energie) kommen als Tages- oder Stundenwerte, nicht roh — die Rohwerte verfallen nach 30 Tagen. Schlaf, Ruhepuls, HRV, VO2max, Schritte und Gewicht stehen ohnehin im Kontext (health_metrics) — dafuer NICHT dieses Werkzeug. Zyklus-Typen nur mit Einwilligung. Die Antwort ist auf 80 Zeilen gedeckelt: bei langen Zeitraeumen resolution=tag.",
   },
   {
+    gruppe: "Nachschlagen",
+    name: "find_exercise_video",
+    wofuer:
+      "Hängt ein YouTube-Video an die Antwort, das eine Übung vorführt: zuerst das Video, das Sniixx bei dieser Übung im Plan zeigt (kostet nichts), sonst den ersten passenden Treffer der YouTube-Suche (höchstens 15 Minuten), und wenn beides nicht geht, einen Link auf die YouTube-Suche.",
+    wann:
+      "Der Athlet fragt, wie eine Übung geht, oder will ein Video dazu: \"wie geht ein Bulgarian Split Squat?\", \"hast du ein Video zum Copenhagen Plank?\", \"zeig mir die Hüftmobilisation\" — mit suchbegriff, wenn er etwas Bestimmtes will (\"gibt's das für Anfänger?\", \"lieber auf Deutsch\"), mit anderes=true bei \"ein anderes Video bitte\".",
+    achtung:
+      "Das Video setzt der Code unter deine Antwort (im Web-Chat zum Abspielen, in Telegram und WhatsApp als Link). Ohne Aufruf kommt KEIN Video — also nie \"hier ist ein Video\" schreiben, ohne es aufgerufen zu haben, und nie selbst einen YouTube-Link schreiben: eine erfundene Adresse führt ins Leere. Ein Suchtreffer ist bei Sniixx von niemandem angesehen — sag das dazu. Nur für Übungen und Bewegungen, nicht für Theorie (Laktat, Ernährung, Trainingslehre).",
+  },
+  {
     gruppe: "Live-Abruf",
     name: "get_live_garmin_data",
     wofuer:
@@ -402,7 +412,7 @@ const GRUPPEN_HINWEIS: Record<WerkzeugGruppe, string> = {
   "Profil": "Wer der Athlet ist, wie er trainieren will, was du dir merkst.",
   "Erfassen": "Was passiert ist, aber keine Uhr aufgezeichnet hat.",
   "Termine": "Wettkaempfe, Kalender, und Nachrichten mit Zeitpunkt.",
-  "Nachschlagen": "Die Trainingswissenschaft im Wortlaut.",
+  "Nachschlagen": "Die Trainingswissenschaft im Wortlaut, dazu Wetter, Rohwerte und Übungsvideos.",
   "Live-Abruf": "Direkt bei der verbundenen App nachsehen, wenn der Kontext es nicht hergibt."
 };
 

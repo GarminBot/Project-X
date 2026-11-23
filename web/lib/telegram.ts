@@ -228,20 +228,27 @@ const TELEGRAM_ROH_MAX = 3000;
  * wuerden die Last verdoppeln, ohne etwas retten zu koennen — die
  * Wiederholung liegt in lib/deliver.ts.
  */
-async function sendeStueck(chatId: number, roh: string, tastatur: Tastatur | null = null, zusatzOhneTastatur = "") {
+async function sendeStueck(chatId: number, roh: string, tastatur: Tastatur | null = null, zusatzOhneTastatur = "", vorschau: string | null = null) {
   const klartext = entferneFormat(roh);
   // Ein leeres Stueck lehnt Telegram mit 400 ab. Frueher lief die Schleife
   // fuer einen leeren Text gar nicht erst — ohne diese Zeile wuerden daraus
   // zwei sichere Fehlschlaege.
   if (!klartext.trim()) return;
-  const knoepfe = tastatur ? { reply_markup: tastatur } : {};
+  // Ein Video zur Antwort (lib/telegramTasten.ts, `vorschau`): die Vorschau
+  // zeigt genau dieses Video, gross, mit dem Spieler — auch wenn im Text davor
+  // ein anderer Link steht. Die Vorschau holt Telegram selbst bei YouTube ab,
+  // nicht das Telefon des Athleten.
+  const beigaben = {
+    ...(tastatur ? { reply_markup: tastatur } : {}),
+    ...(vorschau ? { link_preview_options: { url: vorschau, prefer_large_media: true } } : {}),
+  };
 
   const html = zuTelegramHtml(roh);
   // Gibt es gar nichts zu uebersetzen (kein Marker, nichts zu maskieren),
   // dann waere ein Rueckfall wortgleich — also gleich schlicht senden.
   if (html !== klartext) {
     try {
-      await tg("sendMessage", { chat_id: chatId, text: html, parse_mode: "HTML", ...knoepfe });
+      await tg("sendMessage", { chat_id: chatId, text: html, parse_mode: "HTML", ...beigaben });
       return;
     } catch (err) {
       if (!(err instanceof TelegramApiError) || err.status !== 400) throw err;
@@ -249,17 +256,18 @@ async function sendeStueck(chatId: number, roh: string, tastatur: Tastatur | nul
     }
   }
   try {
-    await tg("sendMessage", { chat_id: chatId, text: klartext, ...knoepfe });
+    await tg("sendMessage", { chat_id: chatId, text: klartext, ...beigaben });
     return;
   } catch (err) {
-    // Ohne Knoepfe gibt es nichts mehr wegzulassen — der Fehler geht nach
-    // oben wie bisher (lib/deliver.ts wiederholt).
-    if (!tastatur || !(err instanceof TelegramApiError) || err.status !== 400) throw err;
-    console.error("Telegram: Nachricht mit Knoepfen abgelehnt (400), sende sie ohne:", err.description);
+    // Ohne Knoepfe und ohne Vorschau gibt es nichts mehr wegzulassen — der
+    // Fehler geht nach oben wie bisher (lib/deliver.ts wiederholt).
+    if ((!tastatur && !vorschau) || !(err instanceof TelegramApiError) || err.status !== 400) throw err;
+    console.error("Telegram: Nachricht mit Knoepfen oder Vorschau abgelehnt (400), sende sie ohne:", err.description);
   }
   // Der letzte Rueckfall, wieder NUR nach einem 400: ohne Knoepfe, die
   // Antworten ausgeschrieben wie vor dem 25.09.2026 — lieber abtippen als gar
-  // keine Nachricht.
+  // keine Nachricht. Auch ohne Vorschau-Angabe: der Link steht im Text, und
+  // Telegram nimmt dann von selbst den ersten.
   await tg("sendMessage", { chat_id: chatId, text: zusatzOhneTastatur ? `${klartext}\n\n${zusatzOhneTastatur}` : klartext });
 }
 
@@ -288,7 +296,7 @@ export async function sendMessage(chatId: number, rohtext: string) {
   const stuecke = teileText(fassung.text, TELEGRAM_ROH_MAX);
   for (let i = 0; i < stuecke.length; i++) {
     const letztes = i === stuecke.length - 1;
-    await sendeStueck(chatId, stuecke[i], letztes ? fassung.tastatur : null, letztes ? fassung.zusatzOhneTastatur : "");
+    await sendeStueck(chatId, stuecke[i], letztes ? fassung.tastatur : null, letztes ? fassung.zusatzOhneTastatur : "", letztes ? fassung.vorschau : null);
   }
   if (fassung.morgenDatum) await sendeMorgenKarte(chatId, fassung.morgenDatum);
   if (fassung.pdfSofort.length > 0) {

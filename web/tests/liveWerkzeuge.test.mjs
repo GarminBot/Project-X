@@ -225,6 +225,14 @@ test("Die Werkzeugzahl bleibt im vereinbarten Rahmen", () => {
   // Der Korridor ist eine Obergrenze, kein Soll — aber er soll auch nicht
   // unbemerkt gerissen werden. Anthropic nennt als Faustregel, dass die
   // Treffsicherheit ab 30-50 Werkzeugen leidet.
-  assert.ok(COACH_TOOLS.length <= 35, `${COACH_TOOLS.length} Werkzeuge — das ist ueber dem, was hier begruendet ist`);
+  //
+  // 36 statt 35 seit dem 23.11.2026 (find_exercise_video, Entscheid Fynn per
+  // Rueckfrage): ein eigenes Werkzeug statt eines dritten Wegs in
+  // consult_framework — die wiederkehrende Stoerung hier ist "das Modell ruft
+  // es nicht auf", und ein eigener Name wird am ehesten gefunden. Zusammenlegen
+  // ging nur ueber die Anbieter-Werkzeuge, deren Namen externe KI-Apps ueber
+  // MCP sehen. Ein Athlet sieht ohnehin nur die seiner Apps (typisch 23, ohne
+  // App 17). Wer hier wieder erhoeht, legt zuerst zusammen (lib/coachTools.ts).
+  assert.ok(COACH_TOOLS.length <= 36, `${COACH_TOOLS.length} Werkzeuge — das ist ueber dem, was hier begruendet ist`);
   assert.ok(COACH_TOOLS.length >= 25);
 });
