@@ -91,6 +91,13 @@ test("was nur die Einheit beschreibt, bleibt Zeichen fuer Zeichen", () => {
   assert.equal(nurAusfuehrung(null), null);
 });
 
+test("ein Datum vor einer Klammer beendet keinen Satz (volle Suite 23.11.2026: \"Testblock..\")", () => {
+  assert.equal(
+    nurAusfuehrung("10 Min einlaufen, dann 20 Min im Testblock — zieh gleichmässig durch, orientier dich an deinem Wert vom 21.10. (4:30/km bei 160 bpm). 10 Min auslaufen."),
+    "10 Min einlaufen, dann 20 Min im Testblock. 10 Min auslaufen.",
+  );
+});
+
 test("ein Bezug in einer Klammer nimmt nur die Klammer mit", () => {
   assert.equal(nurAusfuehrung("4x8 Min an der Schwelle (wie am Samstag), 2 Min Trab."), "4x8 Min an der Schwelle, 2 Min Trab.");
   assert.equal(nurAusfuehrung("Rumpf (Seitstütz, Dead Bug), 3x10 Ausfallschritte."), "Rumpf (Seitstütz, Dead Bug), 3x10 Ausfallschritte.");

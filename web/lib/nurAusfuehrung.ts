@@ -97,9 +97,11 @@ type Satz = { text: string; ende: string; trenner: string };
 
 /**
  * Den Text in Saetze teilen: an . ! ? vor Leerraum und einem Grossbuchstaben,
- * einer Ziffer, einem Anfuehrungszeichen oder einer Klammer, und an
- * Zeilenumbruechen. Nach einer Abkuerzung ("bzw.", "Nr.", "ca.", "Mind.")
- * endet kein Satz ("ca. 40 Min", "Mind. 6 h").
+ * einer Ziffer oder einem Anfuehrungszeichen, und an Zeilenumbruechen. Nach
+ * einer Abkuerzung ("bzw.", "Nr.", "ca.", "Mind.") endet kein Satz ("ca. 40
+ * Min", "Mind. 6 h"), vor einer Klammer auch nicht: in "vom 21.10. (4:30/km)"
+ * ist der Punkt der des Datums, und als eigener Satz blieb von der Klammer nach
+ * dem Test-Netz nur ein Punkt stehen ("Testblock..", volle Suite 23.11.2026).
  */
 function saetze(text: string): Satz[] {
   const raus: Satz[] = [];
@@ -123,7 +125,7 @@ function saetze(text: string): Satz[] {
     if (j < text.length && !/\s/.test(text[j])) continue;
     while (j < text.length && /\s/.test(text[j])) j++;
     const trenner = text.slice(k + 1, j);
-    if (j < text.length && !trenner.includes("\n") && !/[\p{Lu}\d«„"(\[]/u.test(text[j])) continue;
+    if (j < text.length && !trenner.includes("\n") && !/[\p{Lu}\d«„"]/u.test(text[j])) continue;
     if (c === "." && ABKUERZUNG_VOR_PUNKT.test(text.slice(start, i))) continue;
     raus.push(teile(text.slice(start, k + 1), trenner));
     start = j;
