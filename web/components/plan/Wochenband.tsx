@@ -639,31 +639,34 @@ function EinheitKarte({ e, heute, aktiv, waehle }: { e: BandEinheit; heute: bool
       className={[
         "block w-full rounded-[16px] border bg-surface px-3.5 py-3 text-left transition-[transform,box-shadow] duration-150 ease-out active:scale-[0.99]",
         aktiv ? "border-ink ring-1 ring-ink" : heute ? "border-[color:var(--brand-line)]" : "border-hairline",
-        e.wettkampf && !abgesagt ? "border-l-[3px] border-l-amber-500" : "",
+        // 2 px weniger Innenabstand fuer den dickeren Rand: der Titel bleibt buendig mit den anderen Karten.
+        e.wettkampf && !abgesagt ? "border-l-[3px] border-l-amber-500 pl-3" : "",
       ].join(" ")}
     >
-      <span className={["block", abgesagt || fertig ? "opacity-75" : ""].join(" ")}>
-        <span className="flex items-start gap-2">
-          <SportZeichen symbol={e.symbol} className="mt-[2px] h-4 w-4 shrink-0 text-muted" />
-          <span className={["line-clamp-2 min-w-0 text-[14.5px] font-semibold leading-snug", abgesagt ? "text-muted line-through decoration-1" : "text-ink"].join(" ")}>
+      {/* Das Symbol steht links, alles andere in EINER Spalte daneben: Dauer und Profil
+          beginnen buendig mit dem Titel, nicht unter dem Symbol (Fynn, 24.11.2026). */}
+      <span className={["flex items-start gap-2", abgesagt || fertig ? "opacity-75" : ""].join(" ")}>
+        <SportZeichen symbol={e.symbol} className="mt-[2px] h-4 w-4 shrink-0 text-muted" />
+        <span className="min-w-0 flex-1">
+          <span className={["line-clamp-2 text-[14.5px] font-semibold leading-snug", abgesagt ? "text-muted line-through decoration-1" : "text-ink"].join(" ")}>
             {e.titel}
           </span>
-        </span>
-        {wettkampf ? <span className="mt-1 block text-[11.5px] font-medium text-amber-700 dark:text-amber-400">{wettkampf}</span> : null}
-        {/* Dauer links, Profil rechts — der Titel darueber hat die ganze Breite. */}
-        <span className="mt-1.5 flex items-end justify-between gap-3">
-          <span className="tnum min-w-0 text-[12px] leading-snug text-muted">
-            {fertig ? (
-              <>
-                <span className="font-medium text-emerald-700 dark:text-emerald-400">✓ {fertig.wort}</span>
-                {fertig.aufzeichnung ? ` · ${fertig.aufzeichnung}` : ""}
-              </>
-            ) : (
-              meta.join(" · ")
-            )}
-            {etikett ? <span className="font-medium text-brand"> · ★ {etikett}</span> : null}
+          {wettkampf ? <span className="mt-1 block text-[11.5px] font-medium text-amber-700 dark:text-amber-400">{wettkampf}</span> : null}
+          {/* Dauer links, Profil rechts. */}
+          <span className="mt-1.5 flex items-end justify-between gap-3">
+            <span className="tnum min-w-0 text-[12px] leading-snug text-muted">
+              {fertig ? (
+                <>
+                  <span className="font-medium text-emerald-700 dark:text-emerald-400">✓ {fertig.wort}</span>
+                  {fertig.aufzeichnung ? ` · ${fertig.aufzeichnung}` : ""}
+                </>
+              ) : (
+                meta.join(" · ")
+              )}
+              {etikett ? <span className="font-medium text-brand"> · ★ {etikett}</span> : null}
+            </span>
+            {e.profil && !abgesagt ? <ProfilBalken profil={e.profil} gestrichelt={offeneDauer} className="mb-[2px] w-[88px] shrink-0" /> : null}
           </span>
-          {e.profil && !abgesagt ? <ProfilBalken profil={e.profil} gestrichelt={offeneDauer} className="mb-[2px] w-[88px] shrink-0" /> : null}
         </span>
       </span>
     </button>
