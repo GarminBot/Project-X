@@ -72,17 +72,12 @@ after(async () => {
   for (const id of konten) await db.delete(users).where(eq(users.id, id));
 });
 
-/**
- * Eine Zone, in der es JETZT 07:xx Uhr ist (Etc/GMT-N heisst UTC+N), und eine Morgenzeit
- * hoechstens 15 Minuten davor: seit dem 17.11.2026 wartet der Gruss nur noch eine Stunde
- * auf die Nacht, und nur in dieser Stunde ist ein Anstoss moeglich.
- */
+/** Eine Zone, in der es JETZT 09:xx Uhr ist (Etc/GMT-N heisst UTC+N). */
 function morgenZone() {
-  let versatz = (((7 - new Date().getUTCHours()) % 24) + 24) % 24;
+  let versatz = (((9 - new Date().getUTCHours()) % 24) + 24) % 24;
   if (versatz > 14) versatz -= 24;
   return versatz === 0 ? "Etc/GMT" : `Etc/GMT${versatz > 0 ? "-" : "+"}${Math.abs(versatz)}`;
 }
-const morgenZeit = () => `07:${String(Math.max(0, new Date().getUTCMinutes() - 15)).padStart(2, "0")}`;
 
 async function konto({ lieferungVorMin = 90, garminSchlaf = false, briefing = true, nachtHeute = null } = {}) {
   const id = randomUUID();
@@ -96,7 +91,7 @@ async function konto({ lieferungVorMin = 90, garminSchlaf = false, briefing = tr
     level: "amateur",
     coachIntroCompleted: true,
     timezone: zone,
-    morningBriefingTime: morgenZeit(),
+    morningBriefingTime: "07:00",
     morningBriefingEnabled: briefing,
     lastBackgroundCheckAt: new Date(),
   });
@@ -174,12 +169,9 @@ test("Aufwach-Pruefung: eine Apple-Nacht ist fertig, sobald sie da ist", async (
   const um = (hhmm) => ({ aktuelleStunde: Number(hhmm.slice(0, 2)), aktuelleMinute: Number(hhmm.slice(3)), jetzt: utc(hhmm) });
 
   await t.test("25.09.: Nacht um 09:17 da (Ende 06:00) — beim ersten Sehen bereit, nicht erst 09:41", () => {
-    // Morgenzeit 08:30 statt 07:15: seit dem 17.11.2026 wartet der Gruss nur eine Stunde, und um
-    // 09:20 laege 07:15 schon ausserhalb. Die Gegenprobe ohne die Angabe braucht die Wartezeit.
-    const spaeter = { ...robin, wunschStunde: 8, wunschMinute: 30 };
-    const r = pruefeAufwachen({ ...spaeter, ...um("09:20"), sleepHours: 6.65, sleepEndAt: utc("06:00"), vorher: null, nachtAmStueck: true });
+    const r = pruefeAufwachen({ ...robin, ...um("09:20"), sleepHours: 6.65, sleepEndAt: utc("06:00"), vorher: null, nachtAmStueck: true });
     assert.equal(r.bereit, true, r.grund);
-    const vorher = pruefeAufwachen({ ...spaeter, ...um("09:20"), sleepHours: 6.65, sleepEndAt: utc("06:00"), vorher: null });
+    const vorher = pruefeAufwachen({ ...robin, ...um("09:20"), sleepHours: 6.65, sleepEndAt: utc("06:00"), vorher: null });
     assert.equal(vorher.bereit, false, "ohne die Angabe wartete der erste Lauf");
     assert.match(vorher.grund, /wächst noch/);
   });
