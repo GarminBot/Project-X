@@ -76,7 +76,9 @@ import Wochenband from "@/components/plan/Wochenband";
 import { mitVideoWahl, schluesselIm } from "@/lib/uebungVideoWahl";
 import { ladeVideoLageSicher } from "@/lib/uebungVideoRepo";
 import Saisonstrahl from "@/components/plan/Saisonstrahl";
+import SaisonLeiste from "@/components/plan/SaisonLeiste";
 import {
+  baueSaisonLeiste,
   baueSaisonstrahl,
   baueWochenband,
   kurzDatum,
@@ -410,6 +412,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     taperTage,
   );
   const kuenftige = termine.filter((t) => t.r.date >= today || (t.r.endDate && t.r.endDate >= today));
+  // Nur auf dem Handy: die Saison in einer Zeile ueber dem Plan.
+  const leiste = baueSaisonLeiste({ saison, strahl, heute: today });
   const vergangene = termine.filter((t) => !kuenftige.includes(t));
   // R-85: die Marker der MX-Rennserien, mit Stand und Zahl der eingetragenen Rennen.
   // Wirksam nur bei Hauptsportart MX (lib/rennserie.ts wirksameRennserien).
@@ -535,9 +539,15 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   return (
     <div className="mx-auto w-full max-w-[112rem]">
       <div>
-        <div className="min-w-0 space-y-9">
+        {/* ── AUF DEM HANDY DER PLAN ZUERST ──────────────────────────────
+            Vorschlag B vom 25.11.2026: unter md begann der Plan erst unter
+            dem Rand. Dort stehen Kopf und Plan vorne (-order-1), die Saison
+            als Leiste im Kopf und ganz darunter. Ab md bleibt alles in der
+            Reihenfolge des Quelltexts. flex+gap statt space-y, damit die
+            Reihenfolge per order wechseln kann; der Abstand ist derselbe. */}
+        <div className="flex min-w-0 flex-col gap-9">
           {/* ── KOPF ─────────────────────────────────────────────────────── */}
-          <header className="rise rise-1">
+          <header className="rise rise-1 max-md:-order-1">
             <p className="mb-2 text-[12.5px] text-muted">
               {sportLabel(profile.sport)}
               {zyklusAnzeige(profile)} ·{" "}
@@ -545,13 +555,15 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                 ? `vom Coach geplant${customCoverageUntil ? ` bis ${kurzDatum(customCoverageUntil)}` : ""}${source && !/coach/i.test(source) ? ` · aus ${source}` : ""}`
                 : "Standardplan, noch nicht vom Coach angepasst"}
             </p>
-            <h1 className="font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:text-[40px] lg:text-[44px]">
+            {/* Auf dem Handy nur fuer Vorleser: die Saison-Leiste sagt dort
+                dasselbe kuerzer, und der Plan soll ohne Scrollen beginnen. */}
+            <h1 className="font-[family-name:var(--font-display)] text-[32px] max-md:sr-only font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:text-[40px] lg:text-[44px]">
               <span className="text-brand [text-decoration-color:color-mix(in_srgb,var(--brand)_45%,transparent)] [text-decoration-line:underline] [text-decoration-style:dotted] [text-decoration-thickness:2px] [text-underline-offset:7px]">
                 {schlagzeile.kopf}
               </span>{" "}
               {schlagzeile.rest}
             </h1>
-            <p className="mt-3 max-w-[60ch] text-[15px] leading-relaxed text-muted">
+            <p className="mt-3 max-w-[60ch] text-[15px] leading-relaxed text-muted max-md:hidden">
               {anzeigePhase.focus.replace(/[.;,]?\s*$/, "")}.{profile.goal ? ` Dein Ziel: ${profile.goal.replace(/[.;,]?\s*$/, "")}.` : ""}
             </p>
             {sicht.bis && (
@@ -559,6 +571,11 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                 <SichtHinweis sicht={sicht} />
               </div>
             )}
+            {leiste ? (
+              <div className="mt-3 md:hidden">
+                <SaisonLeiste leiste={leiste} />
+              </div>
+            ) : null}
           </header>
 
           {/* ── DIE SAISON ───────────────────────────────────────────────────
@@ -616,22 +633,16 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           ) : null}
 
           {/* ── DER PLAN ─────────────────────────────────────────────────── */}
-          <div className="rise rise-3">
+          {/* -mt-4: unter der Leiste genuegen 20 px, die Linie faellt dort weg. */}
+          <div className="rise rise-3 max-md:-order-1 max-md:-mt-4">
             <Abschnitt
               id="wochen"
               titel="Dein Plan"
+              kopfErstAbMd
               meta={band.planEnde ? `geplant bis ${tagMitDatum(band.planEnde)}` : "noch nichts geplant"}
-              satz={
-                // Auf dem Handy gibt es keine Bloecke mit Hoehe, sondern eine
-                // Zeile je Tag — der Satz beschriebe dort eine Ansicht, die
-                // gar nicht zu sehen ist.
-                <>
-                  <span className="md:hidden">Eine Karte je Tag — die Balken rechts zeigen den Aufbau, je höher, desto härter. Ein Tippen zeigt die Einheit ganz.</span>
-                  <span className="hidden md:inline">
-                    Ein Block je Einheit — so hoch, wie sie lang ist, so kräftig, wie sie hart ist. Ein Klick zeigt sie ganz.
-                  </span>
-                </>
-              }
+              // Nur ab md zu sehen (kopfErstAbMd): er beschreibt das Band. Was
+              // die Tageskarten auf dem Handy zeigen, steht dort in der Legende.
+              satz="Ein Block je Einheit — so hoch, wie sie lang ist, so kräftig, wie sie hart ist. Ein Klick zeigt sie ganz."
             >
               {/* Eine leere Vorschau-Woche hat seit dem 24.10.2026 keinen
                   Platzhalter mehr (lib/plan.ts, getExtendedPlan) — dann darf
@@ -1067,9 +1078,12 @@ function Legende() {
     <details className="group mt-4 md:hidden">
       <summary className="cursor-pointer list-none text-[12px] text-faint [&::-webkit-details-marker]:hidden hover:text-muted">
         <span className="mr-1.5 inline-block w-3 transition-transform duration-150 group-open:rotate-90">›</span>
-        Was die Farben bedeuten
+        Was die Balken bedeuten
       </summary>
       <div className="mt-2">
+        <p className="mb-2 text-[11.5px] leading-snug text-muted">
+          Eine Karte je Tag. Die Balken rechts zeigen den Aufbau der Einheit — je höher, desto härter. Ein Tippen zeigt sie ganz.
+        </p>
         <LegendeFelder feld={feld} />
       </div>
     </details>

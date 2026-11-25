@@ -724,6 +724,76 @@ export function baueSaisonstrahl(races: StrahlEingabe[], heute: string, taperTag
   return { von, bis, tageGesamt, heuteX: x(heute), marker, monate };
 }
 
+export type LeistenMarke = "A" | "B" | "C" | "lager";
+
+/**
+ * Die Saison in einer Zeile, ueber dem Plan auf dem Handy (/plan, Vorschlag B
+ * vom 25.11.2026). Sie ersetzt dort den Seitenkopf und schiebt die ganze
+ * Saison unter den Plan — der Plan beginnt so ohne Scrollen. Alles stammt aus
+ * saisonLage und dem Strahl; die Leiste rechnet nichts Eigenes.
+ */
+export type SaisonLeiste = {
+  marke: LeistenMarke;
+  /** "Gippingen Stauseelauf in 5 Wochen" */
+  titel: string;
+  /**
+   * ["Spezifische Vorbereitung", "Entlastung ab 07.12."] — als Teile, damit
+   * die Zeile zwischen ihnen umbricht und nicht mitten im Datum.
+   */
+  unter: string[];
+  heuteX: number;
+  /** Die kommenden Termine auf der kleinen Achse; `ziel` ist der aus dem Titel. */
+  punkte: { id: string; x: number; marke: LeistenMarke; ziel: boolean }[];
+};
+
+export function baueSaisonLeiste(p: {
+  saison: {
+    label: string;
+    anker: { id?: string; name: string; date: string };
+    entlastungAb: string | null;
+    naechstePhaseAb: string | null;
+  } | null;
+  strahl: Saisonstrahl;
+  heute: string;
+}): SaisonLeiste | null {
+  const marke = (m: StrahlMarker): LeistenMarke =>
+    m.kind === "trainingslager" ? "lager" : m.priority === "A" || m.priority === "B" ? m.priority : "C";
+  // Ein mehrtaegiger Termin, der laeuft, kommt noch: er endet nicht vor heute.
+  // Die Marker kommen nach Datum sortiert aus baueSaisonstrahl.
+  const kommend = p.strahl.marker.filter(
+    (m) => !m.abgesagt && (m.endDate && m.endDate > m.date ? m.endDate : m.date) >= p.heute,
+  );
+  // Der Anker der Saison vor dem naechsten Termin: nach ihm richtet sich die
+  // Phase in der zweiten Zeile. Ein B-Rennen in zwei Wochen steht als Punkt
+  // auf der Achse, der Titel bleibt beim Ziel.
+  const anker = p.saison
+    ? kommend.find((m) => (p.saison!.anker.id ? m.id === p.saison!.anker.id : m.name === p.saison!.anker.name && m.date === p.saison!.anker.date))
+    : undefined;
+  const ziel = anker ?? kommend[0];
+  if (!ziel) return null;
+
+  const wann = ziel.tage < 0 ? "läuft" : tageText(ziel.tage);
+  const unter = p.saison
+    ? [
+        p.saison.label,
+        anker && p.saison.entlastungAb
+          ? `Entlastung ab ${kurzDatum(p.saison.entlastungAb)}`
+          : p.saison.naechstePhaseAb
+            ? `nächste Phase ab ${kurzDatum(p.saison.naechstePhaseAb)}`
+            : null,
+      ]
+        .filter((t): t is string => Boolean(t))
+    : [`${kommend.length} ${kommend.length === 1 ? "Termin" : "Termine"} vor dir`];
+
+  return {
+    marke: marke(ziel),
+    titel: `${ziel.name} ${wann}`,
+    unter,
+    heuteX: p.strahl.heuteX,
+    punkte: kommend.map((m) => ({ id: m.id, x: m.x, marke: marke(m), ziel: m.id === ziel.id })),
+  };
+}
+
 /** "in 12 Tagen", "heute", "morgen", "vor 3 Tagen" */
 export function tageText(tage: number): string {
   if (tage === 0) return "heute";
