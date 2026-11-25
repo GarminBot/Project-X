@@ -18,10 +18,17 @@ export function Abschnitt({
   meta,
   satz,
   info,
+  kopfNurVorleser,
   children,
 }: {
   id: string;
   titel: string;
+  /**
+   * Titel und Meta nur fuer Vorleser, ohne Satz und ohne die Linie darueber.
+   * Fuer den Plan auf /plan, der direkt unter der Saison-Leiste beginnt und
+   * seinen Titel ("Diese Woche") selbst mitbringt.
+   */
+  kopfNurVorleser?: boolean;
   /** Das "i" neben dem Titel: wie die Zahlen dieses Abschnitts entstehen. */
   info?: ErklaerungText | null;
   /** Rechts in der Kopfzeile: Quellen, Zeitraum, Stand. */
@@ -30,6 +37,16 @@ export function Abschnitt({
   satz?: ReactNode;
   children: ReactNode;
 }) {
+  if (kopfNurVorleser)
+    return (
+      <section aria-labelledby={id}>
+        <div className="sr-only">
+          <h2 id={id}>{titel}</h2>
+          {meta ? <p>{meta}</p> : null}
+        </div>
+        {children}
+      </section>
+    );
   return (
     <section aria-labelledby={id} className="abschnitt">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">

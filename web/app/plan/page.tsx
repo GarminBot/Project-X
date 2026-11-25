@@ -76,7 +76,9 @@ import Wochenband from "@/components/plan/Wochenband";
 import { mitVideoWahl, schluesselIm } from "@/lib/uebungVideoWahl";
 import { ladeVideoLageSicher } from "@/lib/uebungVideoRepo";
 import Saisonstrahl from "@/components/plan/Saisonstrahl";
+import SaisonLeiste from "@/components/plan/SaisonLeiste";
 import {
+  baueSaisonLeiste,
   baueSaisonstrahl,
   baueWochenband,
   kurzDatum,
@@ -410,6 +412,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     taperTage,
   );
   const kuenftige = termine.filter((t) => t.r.date >= today || (t.r.endDate && t.r.endDate >= today));
+  // Die Saison in einer Zeile ueber dem Plan, klappt auf (Vorschlag B).
+  const leiste = baueSaisonLeiste({ saison, strahl, heute: today });
   const vergangene = termine.filter((t) => !kuenftige.includes(t));
   // R-85: die Marker der MX-Rennserien, mit Stand und Zahl der eingetragenen Rennen.
   // Wirksam nur bei Hauptsportart MX (lib/rennserie.ts wirksameRennserien).
@@ -532,10 +536,57 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         })),
     }));
 
+  // ── DIE SAISON ─────────────────────────────────────────────────────────
+  // Steht seit Vorschlag B (25.11.2026) in der Leiste ueber dem Plan und klappt
+  // dort auf. Nur ohne kommenden Termin (keine Leiste) als eigener Abschnitt
+  // unter dem Plan. Der Zeitstrahl ist die Uebersicht ueber die kommenden
+  // Wettkaempfe; weggeklappt bleibt der Ausblick auf die Folgewochen, den man
+  // selten braucht.
+  const saisonInhalt = (
+    <>
+      {saisonZellen ? <Kennzahlen klein zellen={saisonZellen} /> : null}
+
+      {/* DER ZEITSTRAHL STEHT GLEICH DA, sobald die Saison offen ist: er
+          IST die Uebersicht ueber die kommenden Wettkaempfe, also genau
+          das, wofuer man sie aufklappt. Noch einmal weggeklappt bleibt nur
+          der Ausblick auf die Folgewochen, den man selten braucht. */}
+      {alleRaces.length > 0 ? (
+        <div className={saisonZellen ? "mt-4" : ""}>
+          <Saisonstrahl strahl={strahl} />
+        </div>
+      ) : null}
+
+      {!saison && macroOutlook.length > 1 ? (
+        <details className="group mt-4">
+          <summary className="cursor-pointer list-none text-[12.5px] text-muted [&::-webkit-details-marker]:hidden hover:text-ink">
+            <span className="mr-1.5 inline-block w-3 text-faint transition-transform duration-150 group-open:rotate-90">›</span>
+            Ausblick auf die nächsten Wochen
+          </summary>
+          <div className="mt-3">
+            <Kennzahlen
+              klein
+              zellen={macroOutlook.slice(1, 4).map((w) => ({
+                label: `In ${w.weekOffset} ${w.weekOffset === 1 ? "Woche" : "Wochen"}`,
+                wert: w.label,
+                art: "wort" as const,
+                notiz: w.focus,
+              }))}
+            />
+          </div>
+        </details>
+      ) : null}
+    </>
+  );
+  const fokusSatz = `${anzeigePhase.focus.replace(/[.;,]?\s*$/, "")}.${profile.goal ? ` Dein Ziel: ${profile.goal.replace(/[.;,]?\s*$/, "")}.` : ""}`;
+
   return (
     <div className="mx-auto w-full max-w-[112rem]">
       <div>
-        <div className="min-w-0 space-y-9">
+        {/* ── DER PLAN OHNE SCROLLEN ─────────────────────────────────────
+            Vorschlag B vom 25.11.2026: der Plan begann unter dem Rand, weil
+            Schlagzeile, Fokus-Satz und die ganze Saison davor standen. Jetzt:
+            Kennzeile, die Saison als Leiste (klappt auf), gleich der Plan. */}
+        <div className="flex min-w-0 flex-col gap-9">
           {/* ── KOPF ─────────────────────────────────────────────────────── */}
           <header className="rise rise-1">
             <p className="mb-2 text-[12.5px] text-muted">
@@ -545,93 +596,37 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                 ? `vom Coach geplant${customCoverageUntil ? ` bis ${kurzDatum(customCoverageUntil)}` : ""}${source && !/coach/i.test(source) ? ` · aus ${source}` : ""}`
                 : "Standardplan, noch nicht vom Coach angepasst"}
             </p>
-            <h1 className="font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:text-[40px] lg:text-[44px]">
-              <span className="text-brand [text-decoration-color:color-mix(in_srgb,var(--brand)_45%,transparent)] [text-decoration-line:underline] [text-decoration-style:dotted] [text-decoration-thickness:2px] [text-underline-offset:7px]">
-                {schlagzeile.kopf}
-              </span>{" "}
-              {schlagzeile.rest}
+            {/* Nur fuer Vorleser: die Leiste sagt dasselbe kuerzer, und der
+                Plan soll ohne Scrollen beginnen. */}
+            <h1 className="sr-only">
+              {schlagzeile.kopf} {schlagzeile.rest}
             </h1>
-            <p className="mt-3 max-w-[60ch] text-[15px] leading-relaxed text-muted">
-              {anzeigePhase.focus.replace(/[.;,]?\s*$/, "")}.{profile.goal ? ` Dein Ziel: ${profile.goal.replace(/[.;,]?\s*$/, "")}.` : ""}
-            </p>
+            {/* Ohne Leiste steht der Fokus hier, sonst in ihr. */}
+            {leiste ? null : <p className="max-w-[60ch] text-[15px] leading-relaxed text-muted">{fokusSatz}</p>}
             {sicht.bis && (
               <div className="mt-3">
                 <SichtHinweis sicht={sicht} />
               </div>
             )}
+            {leiste ? (
+              <div className="mt-3">
+                <SaisonLeiste leiste={leiste}>
+                  <p className="mb-4 max-w-[60ch] text-[13.5px] leading-relaxed text-muted">{fokusSatz}</p>
+                  {saisonInhalt}
+                </SaisonLeiste>
+              </div>
+            ) : null}
           </header>
 
-          {/* ── DIE SAISON ───────────────────────────────────────────────────
-              KOMPAKT, WEIL DAS MEISTE SCHON OBEN STAND. Die Kachel "Diese
-              Woche" wiederholte den Seitenkopf woertlich — beide leiten aus
-              derselben Zyklus-Rotation ab, und der Kopf sagt es zuerst.
-              Uebrig bleibt sichtbar, was er NICHT sagt: der naechste Termin.
-              Der Ausblick auf die Folgewochen und der Strahl beantworten eine
-              Frage, die man selten stellt und nie beim ersten Blick — die
-              klappen auf.
-
-              Bei laufendem Taper bleiben die drei Kennzahlen stehen: dann ist
-              die Saison die Lage, nicht ein Ausblick. */}
-          {alleRaces.length > 0 || saison ? (
-            <div className="rise rise-2">
-              <Abschnitt
-                id="saison"
-                titel="Die Saison"
-                meta={alleRaces.length ? `${kuenftige.length} ${kuenftige.length === 1 ? "Termin" : "Termine"} vor dir` : undefined}
-              >
-                {saisonZellen ? <Kennzahlen klein zellen={saisonZellen} /> : null}
-
-                {/* DER ZEITSTRAHL BLEIBT SICHTBAR. Er war kurzzeitig mit im
-                    Aufklapper — falsch: er IST die Uebersicht ueber die
-                    kommenden Wettkaempfe, also genau das, wofuer man diesen
-                    Abschnitt aufschlaegt. Weggeklappt gehoert der Ausblick auf
-                    die Folgewochen, den man selten braucht. */}
-                {alleRaces.length > 0 ? (
-                  <div className={saisonZellen ? "mt-4" : ""}>
-                    <Saisonstrahl strahl={strahl} />
-                  </div>
-                ) : null}
-
-                {!saison && macroOutlook.length > 1 ? (
-                  <details className="group mt-4">
-                    <summary className="cursor-pointer list-none text-[12.5px] text-muted [&::-webkit-details-marker]:hidden hover:text-ink">
-                      <span className="mr-1.5 inline-block w-3 text-faint transition-transform duration-150 group-open:rotate-90">›</span>
-                      Ausblick auf die nächsten Wochen
-                    </summary>
-                    <div className="mt-3">
-                      <Kennzahlen
-                        klein
-                        zellen={macroOutlook.slice(1, 4).map((w) => ({
-                          label: `In ${w.weekOffset} ${w.weekOffset === 1 ? "Woche" : "Wochen"}`,
-                          wert: w.label,
-                          art: "wort" as const,
-                          notiz: w.focus,
-                        }))}
-                      />
-                    </div>
-                  </details>
-                ) : null}
-              </Abschnitt>
-            </div>
-          ) : null}
-
           {/* ── DER PLAN ─────────────────────────────────────────────────── */}
-          <div className="rise rise-3">
+          {/* -mt-4: unter der Leiste genuegen 20 px; Titel und Linie hat der
+              Plan nicht mehr, "Diese Woche" ist seine Ueberschrift. */}
+          <div className="rise rise-2 -mt-4">
             <Abschnitt
               id="wochen"
               titel="Dein Plan"
+              kopfNurVorleser
               meta={band.planEnde ? `geplant bis ${tagMitDatum(band.planEnde)}` : "noch nichts geplant"}
-              satz={
-                // Auf dem Handy gibt es keine Bloecke mit Hoehe, sondern eine
-                // Zeile je Tag — der Satz beschriebe dort eine Ansicht, die
-                // gar nicht zu sehen ist.
-                <>
-                  <span className="md:hidden">Eine Karte je Tag — die Balken rechts zeigen den Aufbau, je höher, desto härter. Ein Tippen zeigt die Einheit ganz.</span>
-                  <span className="hidden md:inline">
-                    Ein Block je Einheit — so hoch, wie sie lang ist, so kräftig, wie sie hart ist. Ein Klick zeigt sie ganz.
-                  </span>
-                </>
-              }
             >
               {/* Eine leere Vorschau-Woche hat seit dem 24.10.2026 keinen
                   Platzhalter mehr (lib/plan.ts, getExtendedPlan) — dann darf
@@ -650,7 +645,11 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               ) : null}
               <Wochenband band={band} garminVerbunden={Boolean(garmin)} />
               <Legende />
+              {/* Der Satz zum Band stand frueher unter dem Titel "Dein Plan". */}
               <div className="mt-4 hidden md:block">
+                <p className="mb-2 text-[12px] text-muted">
+                  Ein Block je Einheit — so hoch, wie sie lang ist, so kräftig, wie sie hart ist. Ein Klick zeigt sie ganz.
+                </p>
                 <LegendeFelder feld="inline-block h-2.5 w-4 rounded-[2px]" />
               </div>
 
@@ -755,6 +754,21 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               </div>
             </Abschnitt>
           </div>
+
+          {/* ── DIE SAISON OHNE LEISTE ──────────────────────────────────────
+              Kein kommender Termin, aber eine Saison oder vergangene Termine:
+              dann steht sie als Abschnitt unter dem Plan. */}
+          {!leiste && (alleRaces.length > 0 || saison) ? (
+            <div className="rise rise-3">
+              <Abschnitt
+                id="saison"
+                titel="Die Saison"
+                meta={alleRaces.length ? `${kuenftige.length} ${kuenftige.length === 1 ? "Termin" : "Termine"} vor dir` : undefined}
+              >
+                {saisonInhalt}
+              </Abschnitt>
+            </div>
+          ) : null}
 
           {/* ── RUECKBLICK ───────────────────────────────────────────────── */}
           {adherence.length > 0 ? (
@@ -1067,9 +1081,12 @@ function Legende() {
     <details className="group mt-4 md:hidden">
       <summary className="cursor-pointer list-none text-[12px] text-faint [&::-webkit-details-marker]:hidden hover:text-muted">
         <span className="mr-1.5 inline-block w-3 transition-transform duration-150 group-open:rotate-90">›</span>
-        Was die Farben bedeuten
+        Was die Balken bedeuten
       </summary>
       <div className="mt-2">
+        <p className="mb-2 text-[11.5px] leading-snug text-muted">
+          Eine Karte je Tag. Die Balken rechts zeigen den Aufbau der Einheit — je höher, desto härter. Ein Tippen zeigt sie ganz.
+        </p>
         <LegendeFelder feld={feld} />
       </div>
     </details>
