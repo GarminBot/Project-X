@@ -1,11 +1,12 @@
-// Die Saison als Leiste ueber dem Plan, nur auf dem Handy (25.11.2026, Fynn
+// Die Saison als Leiste ueber dem Plan, die sie aufklappt (25.11.2026, Fynn
 // waehlte Vorschlag B: "auf der Trainingsplan-Seite waere cool, wenn ich fuer
-// den Plan nicht noch nach unten scrollen muss"). Die Rechnung ist rein
-// (baueSaisonLeiste); die Seite stellt nur um — und nur unter md.
+// den Plan nicht noch nach unten scrollen muss", dann "Baue alles": auf Handy,
+// iPad und Laptop). Die Rechnung ist rein (baueSaisonLeiste); die Seite zeigt
+// nur an.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { baueSaisonLeiste, baueSaisonstrahl } from "../lib/planKlartext.ts";
+import { baueSaisonLeiste, baueSaisonstrahl, namensAusrichtung } from "../lib/planKlartext.ts";
 
 const heute = "2026-11-25";
 const A = { id: "a", name: "Silvesterlauf", date: "2026-12-31", priority: "A", kind: "wettkampf" };
@@ -69,22 +70,66 @@ test("Kein kommender Termin: keine Leiste", () => {
   assert.equal(leiste([{ ...A, abgesagt: true }], saison()), null);
 });
 
-// ── Die Seite: unter md Kopf und Plan zuerst, ab md unveraendert ────────────
-const seite = readFileSync(new URL("../app/plan/page.tsx", import.meta.url), "utf8");
-const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-
-test("/plan: unter md Kopf und Plan vor der Saison, die Leiste nur dort", () => {
-  // order wirkt nur in flex — space-y liesse die Reihenfolge des Quelltexts stehen.
-  assert.match(seite, /<div className="flex min-w-0 flex-col gap-9">\s*\{\/\* ── KOPF/);
-  assert.match(seite, /<header className="rise rise-1 max-md:-order-1">/);
-  assert.match(seite, /<div className="rise rise-3 max-md:-order-1[^"]*">\s*<Abschnitt\s+id="wochen"\s+titel="Dein Plan"\s+kopfErstAbMd\s/);
-  // Die Saison selbst bekommt kein order: ab md steht sie vor dem Plan, wie bisher.
-  assert.match(seite, /<div className="rise rise-2">\s*<Abschnitt\s+id="saison"/);
-  assert.match(seite, /<div className="mt-3 md:hidden">\s*<SaisonLeiste leiste=\{leiste\} \/>/);
-  // Die Schlagzeile bleibt fuer Vorleser, nur nicht im Bild.
-  assert.match(seite, /<h1 className="[^"]*max-md:sr-only/);
+test("Namen unter der Achse: das Ziel immer, dann heute, dann A vor Lager vor B vor C — keiner beruehrt einen anderen", () => {
+  const genf = { id: "g", name: "Frühlingslauf Genf", date: "2027-03-21", priority: "A", kind: "wettkampf" };
+  // Das Lager eine Woche vor Genf: ihre Namen koennen nicht beide stehen.
+  const lagerVorGenf = { ...lager, date: "2027-03-08", endDate: "2027-03-13" };
+  const l = leiste([A, B, C, lagerVorGenf, genf]);
+  const name = Object.fromEntries(l.punkte.map((p) => [p.id, p.zeigeName]));
+  assert.equal(name.a, true, "das Ziel steht immer mit Namen");
+  assert.equal(l.heuteName, true);
+  assert.equal(name.b, false, "der Chlauslauf liegt zu nah an heute");
+  assert.equal(name.g, true, "ein A-Rennen vor dem Lager");
+  assert.equal(name.l, false, "das Lager beruehrte Genf");
+  // Ueberlappungsfrei in der Rechnung: dieselbe Breite je Zeichen wie dort.
+  const spanne = (x, t) => {
+    const b = t.length * 0.01;
+    const a = namensAusrichtung(x);
+    return a === "links" ? [x, x + b] : a === "rechts" ? [x - b, x] : [x - b / 2, x + b / 2];
+  };
+  const gesetzt = [...l.punkte.filter((p) => p.zeigeName).map((p) => spanne(p.x, p.kurz)), ...(l.heuteName ? [spanne(l.heuteX, "heute")] : [])];
+  for (let i = 0; i < gesetzt.length; i++)
+    for (let j = i + 1; j < gesetzt.length; j++)
+      assert.ok(gesetzt[i][1] <= gesetzt[j][0] || gesetzt[j][1] <= gesetzt[i][0], `Namen ${i} und ${j} beruehren sich`);
 });
 
-test("Die Linie ueber dem Plan faellt nur unter md weg", () => {
-  assert.match(css, /@media \(width < 48rem\) \{\s*\.abschnitt-kopf-ab-md \{\s*border-top: 0;\s*padding-top: 0;/);
+test("heute ohne Namen, wenn das Ziel gleich daneben steht; am Rand buendig statt mittig", () => {
+  const morgen = { ...B, id: "m", name: "Morgenlauf", date: "2026-11-26", priority: "A" };
+  const l = leiste([morgen], null);
+  assert.equal(l.punkte[0].zeigeName, true);
+  assert.equal(l.heuteName, false);
+  assert.equal(namensAusrichtung(0.03), "links");
+  assert.equal(namensAusrichtung(0.5), "mitte");
+  assert.equal(namensAusrichtung(0.97), "rechts");
+});
+
+// ── Die Seite: Kennzeile, Leiste, gleich der Plan — auf allen Groessen ──────
+const seite = readFileSync(new URL("../app/plan/page.tsx", import.meta.url), "utf8");
+const leisteQuelle = readFileSync(new URL("../components/plan/SaisonLeiste.tsx", import.meta.url), "utf8");
+const rahmen = readFileSync(new URL("../components/analytics/klartext/Rahmen.tsx", import.meta.url), "utf8");
+
+test("/plan: die Saison klappt in der Leiste auf, der Plan folgt gleich darauf", () => {
+  // Die Leiste traegt Fokus und Saison; kein md:hidden mehr — B gilt auf jeder Groesse.
+  assert.match(seite, /<SaisonLeiste leiste=\{leiste\}>\s*<p [^>]*>\{fokusSatz\}<\/p>\s*\{saisonInhalt\}\s*<\/SaisonLeiste>/);
+  assert.doesNotMatch(seite, /md:hidden">\s*<SaisonLeiste/);
+  assert.doesNotMatch(seite, /-order-/, "die Reihenfolge ist die des Quelltexts");
+  // Die Schlagzeile nur fuer Vorleser, der Plan ohne sichtbaren Kopf.
+  assert.match(seite, /<h1 className="sr-only">/);
+  assert.match(seite, /<Abschnitt\s+id="wochen"\s+titel="Dein Plan"\s+kopfNurVorleser\s/);
+  // Die Saison als eigener Abschnitt nur ohne Leiste (kein kommender Termin) — nie doppelt.
+  assert.match(seite, /\{!leiste && \(alleRaces\.length > 0 \|\| saison\) \? \(\s*<div className="rise rise-3">\s*<Abschnitt\s+id="saison"/);
+  assert.equal(seite.match(/\{saisonInhalt\}/g).length, 2, "derselbe Inhalt in Leiste und Ersatz-Abschnitt");
+});
+
+test("Die Leiste: <details> mit eigener Gruppe, damit innere Aufklapper nicht mitdrehen", () => {
+  assert.match(leisteQuelle, /<details className="group\/leiste /);
+  assert.doesNotMatch(leisteQuelle, /group-open:/, "nur group-open/leiste: — sonst dreht der Ausblick-Pfeil mit");
+  // Achse: Handy ohne Namen, ab md mit Namen darunter, ab xl in der Zeile.
+  assert.match(leisteQuelle, /<Achse leiste=\{leiste\} className="mt-2\.5 block md:hidden group-open\/leiste:hidden" \/>/);
+  assert.match(leisteQuelle, /<Achse leiste=\{leiste\} mitNamen className="mt-3 hidden md:block xl:hidden md:group-open\/leiste:hidden" \/>/);
+  assert.match(leisteQuelle, /<Achse leiste=\{leiste\} mitNamen className="hidden min-w-0 flex-1 xl:block xl:group-open\/leiste:hidden" \/>/);
+});
+
+test("Abschnitt mit kopfNurVorleser: Titel als sr-only, ohne Linie", () => {
+  assert.match(rahmen, /if \(kopfNurVorleser\)\s*return \(\s*<section aria-labelledby=\{id\}>\s*<div className="sr-only">\s*<h2 id=\{id\}>/);
 });

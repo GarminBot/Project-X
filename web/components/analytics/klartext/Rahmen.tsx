@@ -18,17 +18,17 @@ export function Abschnitt({
   meta,
   satz,
   info,
-  kopfErstAbMd,
+  kopfNurVorleser,
   children,
 }: {
   id: string;
   titel: string;
   /**
-   * Titel, Meta und Satz erst ab md zeigen, darunter nur fuer Vorleser — und
-   * ohne die Linie darueber (.abschnitt-kopf-ab-md). Fuer den Plan auf dem
-   * Handy, der direkt unter der Saison-Leiste beginnt.
+   * Titel und Meta nur fuer Vorleser, ohne Satz und ohne die Linie darueber.
+   * Fuer den Plan auf /plan, der direkt unter der Saison-Leiste beginnt und
+   * seinen Titel ("Diese Woche") selbst mitbringt.
    */
-  kopfErstAbMd?: boolean;
+  kopfNurVorleser?: boolean;
   /** Das "i" neben dem Titel: wie die Zahlen dieses Abschnitts entstehen. */
   info?: ErklaerungText | null;
   /** Rechts in der Kopfzeile: Quellen, Zeitraum, Stand. */
@@ -37,9 +37,19 @@ export function Abschnitt({
   satz?: ReactNode;
   children: ReactNode;
 }) {
+  if (kopfNurVorleser)
+    return (
+      <section aria-labelledby={id}>
+        <div className="sr-only">
+          <h2 id={id}>{titel}</h2>
+          {meta ? <p>{meta}</p> : null}
+        </div>
+        {children}
+      </section>
+    );
   return (
-    <section aria-labelledby={id} className={kopfErstAbMd ? "abschnitt abschnitt-kopf-ab-md" : "abschnitt"}>
-      <div className={`mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1${kopfErstAbMd ? " max-md:sr-only" : ""}`}>
+    <section aria-labelledby={id} className="abschnitt">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         {/* scroll-mt: ein Sprung auf den Titel (#prognose-titel in der
             Adresse) landet unter der klebenden Kopfzeile und den Reitern der
             Analyse statt dahinter. */}
@@ -50,7 +60,7 @@ export function Abschnitt({
         </h2>
         {meta ? <p className="text-[11px] text-faint">{meta}</p> : null}
       </div>
-      {satz ? <p className={`mb-3 max-w-[80ch] text-[13px] leading-snug text-muted${kopfErstAbMd ? " max-md:hidden" : ""}`}>{satz}</p> : null}
+      {satz ? <p className="mb-3 max-w-[80ch] text-[13px] leading-snug text-muted">{satz}</p> : null}
       {children}
     </section>
   );

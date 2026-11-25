@@ -727,10 +727,10 @@ export function baueSaisonstrahl(races: StrahlEingabe[], heute: string, taperTag
 export type LeistenMarke = "A" | "B" | "C" | "lager";
 
 /**
- * Die Saison in einer Zeile, ueber dem Plan auf dem Handy (/plan, Vorschlag B
- * vom 25.11.2026). Sie ersetzt dort den Seitenkopf und schiebt die ganze
- * Saison unter den Plan — der Plan beginnt so ohne Scrollen. Alles stammt aus
- * saisonLage und dem Strahl; die Leiste rechnet nichts Eigenes.
+ * Die Saison in einer Zeile, ueber dem Plan (/plan, Vorschlag B vom
+ * 25.11.2026). Sie ersetzt den grossen Seitenkopf und klappt die ganze Saison
+ * auf — der Plan beginnt so ohne Scrollen. Alles stammt aus saisonLage und dem
+ * Strahl; die Leiste rechnet nichts Eigenes.
  */
 export type SaisonLeiste = {
   marke: LeistenMarke;
@@ -742,9 +742,36 @@ export type SaisonLeiste = {
    */
   unter: string[];
   heuteX: number;
-  /** Die kommenden Termine auf der kleinen Achse; `ziel` ist der aus dem Titel. */
-  punkte: { id: string; x: number; marke: LeistenMarke; ziel: boolean }[];
+  /** "heute" unter der Achse — nur, wenn kein beschrifteter Termin daneben steht. */
+  heuteName: boolean;
+  /**
+   * Die kommenden Termine auf der kleinen Achse; `ziel` ist der aus dem Titel.
+   * `kurz` steht ab md unter dem Punkt, wenn `zeigeName`.
+   */
+  punkte: { id: string; x: number; marke: LeistenMarke; ziel: boolean; kurz: string; zeigeName: boolean }[];
 };
+
+/**
+ * Namen unter der Achse der Leiste: jeder belegt so viel Achse, wie er Zeichen
+ * hat, und steht nur, wenn er keinen anderen beruehrt. Die Achse mit Namen ist
+ * mindestens rund 650 px breit (ab md unter dem Titel, ab xl daneben); ein
+ * Zeichen der 11-px-Schrift ist hoechstens rund 6.5 px, also 0.01 der Achse.
+ */
+const LEISTEN_ZEICHEN = 0.01;
+const LEISTEN_LUECKE = 0.02;
+// Ein Saisonhoehepunkt vor dem Lager: das Lager ist Weg, das A-Rennen Ziel.
+const LEISTEN_RANG: Record<LeistenMarke, number> = { A: 1, lager: 2, B: 3, C: 4 };
+
+/** Am Rand buendig, sonst mittig unter dem Punkt — dieselbe Regel fuer Rechnung und Anzeige. */
+export function namensAusrichtung(x: number): "links" | "mitte" | "rechts" {
+  return x < 0.08 ? "links" : x > 0.92 ? "rechts" : "mitte";
+}
+
+function namensSpanne(x: number, text: string): [number, number] {
+  const b = text.length * LEISTEN_ZEICHEN;
+  const a = namensAusrichtung(x);
+  return a === "links" ? [x, x + b] : a === "rechts" ? [x - b, x] : [x - b / 2, x + b / 2];
+}
 
 export function baueSaisonLeiste(p: {
   saison: {
@@ -785,12 +812,41 @@ export function baueSaisonLeiste(p: {
         .filter((t): t is string => Boolean(t))
     : [`${kommend.length} ${kommend.length === 1 ? "Termin" : "Termine"} vor dir`];
 
+  // Namen: das Ziel immer, dann "heute", dann A, Lager, B, C — jeweils nur,
+  // wenn sie keinen schon gesetzten Namen beruehren. Bei gleichem Rang der fruehere.
+  const kurz = (m: StrahlMarker) => strahlKurz(m.name, 18);
+  const belegt: [number, number][] = [namensSpanne(ziel.x, kurz(ziel))];
+  const frei = ([a, b]: [number, number]) => belegt.every(([c, d]) => b + LEISTEN_LUECKE <= c || d + LEISTEN_LUECKE <= a);
+  const heuteSpanne = namensSpanne(p.strahl.heuteX, "heute");
+  const heuteName = frei(heuteSpanne);
+  if (heuteName) belegt.push(heuteSpanne);
+  const mitName = new Set([ziel.id]);
+  const reihe = kommend
+    .filter((m) => m.id !== ziel.id)
+    .map((m, i) => ({ m, i }))
+    .sort((a, b) => LEISTEN_RANG[marke(a.m)] - LEISTEN_RANG[marke(b.m)] || a.i - b.i);
+  for (const { m } of reihe) {
+    const spanne = namensSpanne(m.x, kurz(m));
+    if (frei(spanne)) {
+      belegt.push(spanne);
+      mitName.add(m.id);
+    }
+  }
+
   return {
     marke: marke(ziel),
     titel: `${ziel.name} ${wann}`,
     unter,
     heuteX: p.strahl.heuteX,
-    punkte: kommend.map((m) => ({ id: m.id, x: m.x, marke: marke(m), ziel: m.id === ziel.id })),
+    heuteName,
+    punkte: kommend.map((m) => ({
+      id: m.id,
+      x: m.x,
+      marke: marke(m),
+      ziel: m.id === ziel.id,
+      kurz: kurz(m),
+      zeigeName: mitName.has(m.id),
+    })),
   };
 }
 

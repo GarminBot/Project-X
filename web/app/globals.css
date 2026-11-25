@@ -391,16 +391,6 @@ body {
   border-top: 1px solid var(--abschnitt-linie);
   padding-top: 1.25rem;
 }
-/* Auf dem Handy ohne Linie: der Plan auf /plan beginnt dort direkt unter der
-   Saison-Leiste, sein Kopf ist nur fuer Vorleser da (Abschnitt kopfErstAbMd).
-   Hier und nicht als Utility, weil .abschnitt ausserhalb der Layer steht und
-   jede Utility schlagen wuerde. 48rem = md. */
-@media (width < 48rem) {
-  .abschnitt-kopf-ab-md {
-    border-top: 0;
-    padding-top: 0;
-  }
-}
 .abschnitt-titel {
   font-size: 13px;
   font-weight: 600;
