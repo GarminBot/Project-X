@@ -38,6 +38,13 @@ export const RICHTUNGEN = [
     hypothese: "Weniger Reichweite, aber die besten Klicks und Registrierungen bei Leuten, die schon nach einem Plan suchen.",
     risiko: "Organisch schwach (Produktvideos bei Runna: 5'000 bis 30'000 Aufrufe).",
   },
+  {
+    id: "manifest",
+    name: "Manifest",
+    kurz: "Eine Stimme, ein Gedanke, jedes Wort im Bild (nach kuuttiaku)",
+    hypothese: "Sprache und Musik zusammen halten am besten (Meta: doppelte Wirkung auf das Interesse an der Marke), und ein Satz über die eigene Art zu trainieren wird geteilt. Dunkel und ernst als Gegenstück zur Freude der Kino-Filme.",
+    risiko: "Disziplin-Videos gibt es viele, und sie können streng wirken. Deshalb mit einem Gedanken, der nach Sniixx klingt: klug statt nur hart.",
+  },
 ];
 
 // Runde 1: drei Videos je Richtung, über die Sportarten gemischt. Kann eines
@@ -48,6 +55,7 @@ export const RUNDE_1 = [
   "POV-LA-1", "POV-HY-2", "POV-MS-1",
   "STIMME-LA-1", "STIMME-LA-2", "STIMME-HY-1",
   "BEWEIS-LA-1", "BEWEIS-LA-2", "BEWEIS-HY-1",
+  "MANIFEST-MS-1", "MANIFEST-LA-1", "MANIFEST-HY-1",
 ];
 
 export const DREHTAGE = [
@@ -57,7 +65,7 @@ export const DREHTAGE = [
     wann: "ein bewölkter Tag, 10:00 bis 15:45",
     wo: "Feldweg mit Wiese und Waldrand, eine Pfütze oder Furt, ein gerader flacher Abschnitt von 40 m",
     leute: "Fynn, eine Kamera-Person, die Nordic-Walkerin (ab 13:00)",
-    videos: ["KINO-LA-1", "POV-LA-1", "POV-LA-2", "BEWEIS-LA-1", "BEWEIS-LA-2", "KINO-MS-1 (DI Laufen)", "KINO-MS-4 (Laufen)", "STIMME-MS-1 (Pfütze, 120 fps)"],
+    videos: ["KINO-LA-1", "POV-LA-1", "POV-LA-2", "BEWEIS-LA-1", "BEWEIS-LA-2", "KINO-MS-1 (DI Laufen)", "KINO-MS-4 (Laufen)", "STIMME-MS-1 (Pfütze, 120 fps)", "MANIFEST-MS-1 (Schotterweg, Feld)", "MANIFEST-LA-1 (grauer Feldweg, Überholen)"],
     ablauf: [
       "10:00 Einlaufen, dann BEWEIS-LA-2 Zone 1 bis 3",
       "10:45 KINO-LA-1 ohne die Pfütze",
@@ -85,7 +93,7 @@ export const DREHTAGE = [
     wann: "früh 06:45 bis 08:15, Nachmittag 14:00 bis 16:30, an einem Tag mit Hochnebel",
     wo: "Zuhause und Dorfstrasse (morgens), ein Hügel über der Nebeldecke (nachmittags)",
     leute: "Fynn, eine Kamera-Person",
-    videos: ["KINO-LA-3", "KINO-LA-2", "ALLTAG-LA-1 (nur nach einer echten kurzen Nacht)"],
+    videos: ["KINO-LA-3", "KINO-LA-2", "ALLTAG-LA-1 (nur nach einer echten kurzen Nacht)", "MANIFEST-LA-1 (Wecker, Stirnlampe, Regen)", "MANIFEST-MS-1 (Ufer in der blauen Stunde, Regen)", "MANIFEST-HY-1 (lockerer Lauf im Nebel)"],
     ablauf: ["06:45 KINO-LA-3 Shots 1 und 2 zuhause", "07:00 KINO-LA-3 draussen bis zum ersten Licht", "14:00 auf dem Hügel: KINO-LA-2 oben zuerst, solange die Sonne steht", "15:30 KINO-LA-2 unten im Nebel"],
     packliste: ["Stirnlampe", "Stativ", "Wetter-App mit Nebelobergrenze, Webcam vom Hügel", "zweites Langarm", "Stirnlampe auch für den Abstieg"],
   },
@@ -95,7 +103,7 @@ export const DREHTAGE = [
     wann: "eine ruhige Zeit ohne Gäste, z. B. Sonntag 12:00 bis 16:00",
     wo: "CrossFit-Box oder Gym mit Schlitten, Wall-Ball-Ziel, Rudergerät und Tür nach draussen (mit Erlaubnis)",
     leute: "Fynn, ein Trainingspartner, ein Kollege als Kampfrichter, eine Kamera-Person",
-    videos: ["KINO-HY-1", "POV-HY-1", "POV-HY-2", "STIMME-HY-1", "ALLTAG-HY-1 (Training)", "BEWEIS-HY-1 (Kraft-Clips)", "KINO-MS-1 (MO Kraft)", "KINO-MS-4 (Hyrox, Fitness)", "STIMME-MS-1 (Kreide, 120 fps)"],
+    videos: ["KINO-HY-1", "POV-HY-1", "POV-HY-2", "STIMME-HY-1", "ALLTAG-HY-1 (Training)", "BEWEIS-HY-1 (Kraft-Clips)", "KINO-MS-1 (MO Kraft)", "KINO-MS-4 (Hyrox, Fitness)", "STIMME-MS-1 (Kreide, 120 fps)", "MANIFEST-HY-1 (Box)", "MANIFEST-MS-1 (Laufband, Kreide, Schlitten)"],
     ablauf: ["12:00 STIMME-HY-1 (noch frisch, Stimme klar)", "12:45 KINO-HY-1", "13:45 POV-HY-2 mit dem Partner", "14:30 POV-HY-1 mit dem Kampfrichter", "15:15 Zusatz-Shots für KINO-MS-1, KINO-MS-4, BEWEIS-HY-1, ALLTAG-HY-1"],
     packliste: ["Kreide", "Leiter für die Aufnahme von oben", "Funkmikrofon", "schwarzes Shirt für den Kampfrichter", "neue Schuhe im Karton (STIMME-HY-1)", "Einwilligungen, Erlaubnis der Box"],
   },
@@ -105,7 +113,7 @@ export const DREHTAGE = [
     wann: "11:00 bis 18:30 (Strasse am Tag, Platz ab 16:45 im Flutlicht)",
     wo: "Nebenstrassen mit Kurven und einem Dorfbrunnen, Kunstrasen mit Flutlicht (mit Erlaubnis des Vereins)",
     leute: "Fynn, Erich (Rennrad), fünf bis acht Mitspieler, drei Freunde als Trainer, eine Kamera-Person",
-    videos: ["KINO-MS-5", "KINO-MS-1 (Velo, Matchli)", "POV-MS-1", "KINO-MS-2", "BEWEIS-MS-1 (Match)", "KINO-MS-4 (Rennrad, Mountainbike, Fussball)"],
+    videos: ["KINO-MS-5", "KINO-MS-1 (Velo, Matchli)", "POV-MS-1", "KINO-MS-2", "BEWEIS-MS-1 (Match)", "KINO-MS-4 (Rennrad, Mountainbike, Fussball)", "MANIFEST-MS-1 (Velo im Abendlicht, Flutlicht)"],
     ablauf: ["11:00 KINO-MS-5 mit Erich", "13:30 KINO-MS-1 Velo-Shots, KINO-MS-4 Rennrad und Mountainbike", "15:30 POV-MS-1 am Spielfeldrand (noch hell)", "16:45 KINO-MS-2 im Flutlicht", "17:45 KINO-MS-1 Matchli, BEWEIS-MS-1, KINO-MS-4 Fussball"],
     packliste: ["Ball, Pfeife, dunkle Leibchen", "rote Stutzen", "Stoppuhr, Klemmbrett, Trainerjacke ohne Wappen", "Rennrad, Helm, Velo für die Kamera-Person", "Einwilligungen, Erlaubnis des Vereins"],
   },
@@ -125,7 +133,7 @@ export const DREHTAGE = [
     wann: "Samstag, 5.12.2026",
     wo: "Start- und Zielgelände in Niederrohrdorf, mit Erlaubnis des Veranstalters",
     leute: "Fynn, eine zweite Person für die Einwilligungen",
-    videos: ["STIMME-LA-1"],
+    videos: ["STIMME-LA-1", "MANIFEST-LA-1 (Startnummer, Start, auf der Strecke)"],
     ablauf: ["eine Stunde vor dem ersten Start aufbauen", "Mikrofon steht, bis die letzten im Ziel sind"],
     packliste: ["Mikrofon mit rotem Würfel auf Stativ", "Schild A3 «Warum läufst du heute?»", "zwei Handys auf Stativen, Funkmikrofon", "viele Einwilligungen, Stifte", "Flyer"],
   },
@@ -135,9 +143,19 @@ export const DREHTAGE = [
     wann: "eine normale Trainingswoche, jeden Tag 10 Minuten",
     wo: "wo das Training wirklich stattfindet",
     leute: "Fynn, meist allein mit Stativ",
-    videos: ["ALLTAG-MS-1", "BEWEIS-HY-1", "ALLTAG-LA-2 (Folgen 1 und 2)"],
+    videos: ["ALLTAG-MS-1", "BEWEIS-HY-1", "ALLTAG-LA-2 (Folgen 1 und 2)", "MANIFEST-MS-2", "MANIFEST-MS-1 (Schreibtisch, Wecker)", "MANIFEST-HY-1 (Treppe, Bettkante)"],
     ablauf: ["jeden Tag zwei Clips: einer vom Training, einer vom Alltag davor"],
     packliste: ["Stativ", "/plan der Woche"],
+  },
+  {
+    id: "S",
+    name: "Stimme",
+    wann: "30 Minuten, vor den Drehtagen der Manifest-Videos",
+    wo: "ein ruhiger, gedämpfter Raum (Kleiderschrank, Zimmer mit Vorhängen und Teppich)",
+    leute: "Fynn",
+    videos: ["MANIFEST-MS-1", "MANIFEST-LA-1", "MANIFEST-HY-1", "MANIFEST-MS-2"],
+    ablauf: ["Funkmikrofon am Kragen oder Handy 20 cm vor dem Mund, Flugmodus", "jeder Text dreimal, ruhig, Hochdeutsch, nach jedem Satz eine halbe Sekunde Pause", "die Aufnahmen schickst du mir zuerst: Ich lege die Zeiten fest, dann wird gedreht"],
+    packliste: ["Funkmikrofon oder Kopfhörer mit Mikrofon", "die Texte ausgedruckt oder auf dem zweiten Handy", "ein Glas Wasser"],
   },
   {
     id: "B",
@@ -165,9 +183,9 @@ export const TESTPLAN = {
       titel: "Phase 1: Richtungs-Test (7 Tage, bezahlt)",
       punkte: [
         "Eine Kampagne, optimiert auf «Einrichtung abgeschlossen». Das Ereignis schickt die App schon über die Conversions API an Meta (lib/marketing/plattformen/meta.ts).",
-        "Fünf Anzeigengruppen, eine pro Richtung, je die drei Videos der Runde 1. Pro Gruppe ein Konzept: So vermischt Meta die Richtungen nicht.",
+        "Sechs Anzeigengruppen, eine pro Richtung, je die drei Videos der Runde 1. Pro Gruppe ein Konzept: So vermischt Meta die Richtungen nicht.",
         "Zielgruppe breit: Deutschschweiz, 18 bis 55, Advantage+-Zielgruppe, Platzierungen automatisch.",
-        "Budget: CHF 10 bis 15 pro Tag und Gruppe, also CHF 350 bis 525 für sieben Tage. Meta empfiehlt, 20 bis 30 % des Werbegelds fürs Testen zu reservieren.",
+        "Budget: CHF 10 bis 15 pro Tag und Gruppe, also CHF 420 bis 630 für sieben Tage. Meta empfiehlt, 20 bis 30 % des Werbegelds fürs Testen zu reservieren. Ist das zu viel: zuerst die drei Richtungen, die in Phase 0 am besten liefen.",
         "Ziel-Adresse je Video: https://sniixx.com/?utm_source=meta&utm_medium=paid&utm_campaign=drehbuch-winter-2026&utm_content=<video-id klein>. So zählt jede Registrierung in unserer Datenbank beim richtigen Video.",
         "Anzeigenname: Video-ID und Haken, z. B. «KINO-LA-1_A». Endkarte mit «14 Tage kostenlos testen».",
         "Keine Varianten desselben Videos: Fast gleiche Anzeigen behandelt Meta als eine. Die Haken B und C kommen in Phase 2.",

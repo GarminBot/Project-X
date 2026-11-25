@@ -1,8 +1,8 @@
-# Kampagne Winter 2026: 28 Drehbücher
+# Kampagne Winter 2026: 32 Drehbücher
 
-Stand 25.11.2026. Auftrag von Fynn (25.11.2026): Videos, die einem Runna-Film auf Instagram «sehr sehr ähnlich» sind, dazu Formate, die auf Instagram sonst viele Aufrufe holen. Für Laufen, Hybrid und die Multisport-Auswahl, mindestens 20, ganz genau beschrieben, mit Kleidung. Danach eine Werbekampagne, und von der Richtung, die gewinnt, gibt es mehr.
+Stand 25.11.2026. Auftrag von Fynn (25.11.2026): Videos, die einem Runna-Film auf Instagram «sehr sehr ähnlich» sind, dazu Formate, die auf Instagram sonst viele Aufrufe holen. Für Laufen, Hybrid und die Multisport-Auswahl, mindestens 20, ganz genau beschrieben, mit Kleidung. Danach eine Werbekampagne, und von der Richtung, die gewinnt, gibt es mehr. Am selben Abend kam ein zweites Video dazu (kuuttiaku); daraus ist die Richtung Manifest entstanden.
 
-**28 Videos:** 12 Laufen, 6 Hybrid, 10 Multisport, in 5 Richtungen. 15 davon sind Runde 1 (drei je Richtung), der Rest Runde 2.
+**32 Videos:** 13 Laufen, 7 Hybrid, 12 Multisport, in 6 Richtungen. 18 davon sind Runde 1 (drei je Richtung), der Rest Runde 2.
 
 Die Daten stehen in [kampagne/](kampagne/). Daraus baut `node werkzeug/kampagne.mjs --md` diese Datei und `--html=<datei>` die Seite zum Drehen. Jeder Text im Bild, jeder Untertitel und jede Beschriftung läuft durch die Prüfung der App (unten, «Bauen und prüfen»).
 
@@ -38,6 +38,10 @@ Die Daten stehen in [kampagne/](kampagne/). Daraus baut `node werkzeug/kampagne.
 | [BEWEIS-LA-2](#beweis-la-2) | Fünf Zonen | Beweis | Laufen | 24.7 s | D1 | 1 |
 | [BEWEIS-HY-1](#beweis-hy-1) | Hybrid-Woche | Beweis | Hybrid | 22.0 s | W + D3 | 1 |
 | [BEWEIS-MS-1](#beweis-ms-1) | Spielplan | Beweis | Multisport | 19.7 s | B + D4 | 2 |
+| [MANIFEST-MS-1](#manifest-ms-1) | Wollen, müssen, wissen | Manifest | Multisport | 16.2 s | S + D1 + D2 + D3 + D4 + W | 1 |
+| [MANIFEST-LA-1](#manifest-la-1) | Niemand sieht's | Manifest | Laufen | 15.4 s | S + D2 + D1 + D6 | 1 |
+| [MANIFEST-HY-1](#manifest-hy-1) | Klüger | Manifest | Hybrid | 14.5 s | S + D3 + W | 1 |
+| [MANIFEST-MS-2](#manifest-ms-2) | Zwischen allem | Manifest | Multisport | 12.2 s | S + W | 2 |
 
 ## Die Richtungen
 
@@ -48,8 +52,11 @@ Die Kampagne soll zeigen, welche Richtung bei uns wirkt. Deshalb ist jede Richtu
 - **POV** (Humor zum Weiterschicken). Höchste Reichweite und die meisten Weiterleitungen, günstige Impressionen. *Risiko:* Viele lachen, wenige registrieren sich.
 - **Stimme** (Menschen reden: Mikrofon, Interview, Liste). Echte Stimmen halten am längsten (Halte-Rate) und bauen Vertrauen. Runnas Mikrofon- und Frage-Videos holen 10- bis 100-mal mehr Aufrufe als ihre Produktvideos. *Risiko:* Länger (45 bis 60 s), und die Marke steht weniger im Zentrum.
 - **Beweis** (Das Produkt bei der Arbeit). Weniger Reichweite, aber die besten Klicks und Registrierungen bei Leuten, die schon nach einem Plan suchen. *Risiko:* Organisch schwach (Produktvideos bei Runna: 5'000 bis 30'000 Aufrufe).
+- **Manifest** (Eine Stimme, ein Gedanke, jedes Wort im Bild (nach kuuttiaku)). Sprache und Musik zusammen halten am besten (Meta: doppelte Wirkung auf das Interesse an der Marke), und ein Satz über die eigene Art zu trainieren wird geteilt. Dunkel und ernst als Gegenstück zur Freude der Kino-Filme. *Risiko:* Disziplin-Videos gibt es viele, und sie können streng wirken. Deshalb mit einem Gedanken, der nach Sniixx klingt: klug statt nur hart.
 
-## Die Vorlage: Runna, «It's meant to be fun.» (Kampagne «Runna knows»)
+## Die Vorlagen
+
+### 1. Runna, «It's meant to be fun.» (Kampagne «Runna knows»)
 
 - 15.0 s Spot, 25 Bilder je Sekunde, 13 Einstellungen: im Schnitt eine neue alle 1.15 s.
 - Kein gesprochenes Wort. Die Spracherkennung findet nur Musik.
@@ -57,7 +64,7 @@ Die Kampagne soll zeigen, welche Richtung bei uns wirkt. Deshalb ist jede Richtu
 - Musik um 178 Schläge pro Minute (halbtaktig 89), ohne Gesang. Atempause bei 8.7 bis 10.2 s, Schluss bei 15.0 s.
 - Ein Satz im Bild («It's meant to be fun.») erst bei 11.7 s, also nach zwei Dritteln. Bei 13.8 s ersetzt ihn der Schriftzug «RUNNA KNOWS».
 
-| # | Zeit | Einstellung | Was passiert | Ton |
+| # | Zeit | Einstellung | Was passiert | Ton und Text |
 |---|---|---|---|---|
 | 1 | 0.00–0.76 | Nah von hinten: Hinterkopf und Schultern, leicht von unten, grauer Himmel, Bäume unscharf | steckt den weissen Kabel-Kopfhörer ins rechte Ohr | Wind, sehr leise |
 | 2 | 0.76–1.68 | Gross: Gesicht von schräg vorne, Hintergrund ganz unscharf | Augen zu, rückt den Kopfhörer zurecht, senkt den Blick | leise |
@@ -73,7 +80,7 @@ Die Kampagne soll zeigen, welche Richtung bei uns wirkt. Deshalb ist jede Richtu
 | 12 | 12.44–13.60 | Totale: Teich mit Holzgeländer | läuft dem Geländer entlang, Arme ausgebreitet | Musik, der Satz steht |
 | 13 | 13.60–15.04 | Halbtotale tief, auf Höhe des Wassers | rennt durch knöcheltiefes Wasser, es spritzt. Bei 13.8 s knallt «RUNNA KNOWS» riesig über das Bild, er läuft rechts hinaus, das leere Bild steht bis 15.0 s | Wasser, Musik, Schluss |
 
-**Was den Film ausmacht**
+**Was das Video ausmacht**
 
 - **Ritual vor dem Start.** Drei Detailaufnahmen (Ohr, Gesicht, Uhr), ganz leise. Die Musik setzt genau mit dem Tippen auf die Uhr ein: der Zuschauer startet mit.
 - **Freude statt Quälerei.** Flugzeugarme, Sprünge, Drehen, Lachen, Wasser. Kein Keuchen, kein Schweiss, keine Pace-Zahl.
@@ -97,6 +104,53 @@ Die Kampagne soll zeigen, welche Richtung bei uns wirkt. Deshalb ist jede Richtu
 - **Ein echter Produktmoment:** Auf der Garmin steht die Einheit aus Sniixx, kein Countdown einer fremden App.
 - **Schweizer Winter** statt Sommerwiese: Hochnebel, Raureif, Pfützen, Schnee.
 - Warum so viel eigen: Wer Aufbau UND Satz UND Schriftbild nachmacht, riskiert die Verwechslung mit Runna (UWG Art. 3 Abs. 1 lit. d) und sieht aus wie ein Abklatsch. Das Format gehört niemandem.
+
+### 2. kuuttiaku, «Discipline, Motivation, Obsession»
+
+- 15.9 s, 25 Bilder je Sekunde, 15 Einstellungen: im Schnitt eine neue alle 1.06 s, jeder Schnitt auf einem Satzteil.
+- Eine Stimme aus dem Off (englisch, ruhig) trägt alles: «There is a relationship between discipline, motivation and obsession, right? So discipline is I will make myself do the thing. Motivation is I want to do the thing. And obsession is I can't not do the thing.»
+- Jedes gesprochene Wort steht im Bild: kleine Wörter gestreut neben der Person, die Begriffe riesig in Grossbuchstaben in der Mitte. Der Schluss «I CAN'T NOT DO THE THING.» kommt Wort für Wort gross.
+- Darunter ein dunkler Beat um 75 BPM mit tiefem Bass, in den letzten 2 s ein Anstieg. Kein Logo bis zum Schluss.
+- Schwimmen, Velo, Laufband, Gym, Laufen, dazwischen Schreibtisch, Hotelzimmer und Büro: das Leben eines Athleten mit Job.
+
+| # | Zeit | Einstellung | Was passiert | Ton und Text |
+|---|---|---|---|---|
+| 1 | 0.00–0.64 | Nah von hinten: bis zur Brust im See, blaue Stunde, Petrol-Töne | rückt die weisse Badekappe zurecht | Stimme «There is a …», die Wörter klein links ins Bild gestreut |
+| 2 | 0.64–2.36 | Totale von der Seite: Rennvelo am Strassenrand, Abendlicht, Feld | trinkt aus der Flasche | «relationship», «between» klein rechts oben |
+| 3 | 2.36–3.04 | Halbnah: dunkles Gym, zwei Läufer auf Laufbändern, Neonröhren | laufen | «DISCIPLINE» gross in der Mitte |
+| 4 | 3.04–3.84 | Detail schwarzweiss: Schulter und Hals mit Schweiss | atmet | «MOTIVATION» gross |
+| 5 | 3.84–5.92 | Halbnah von unten: Gym, Brustgurt, Neonlicht | schaut auf die Uhr | «OBSESSION.», dann «DISCIPLINE» gross |
+| 6 | 5.92–7.52 | Halbtotale von vorne: Schotterweg, Wald, grauer Himmel, Kamera fährt rückwärts | läuft auf die Kamera zu | «is», «I», «will», «make» klein gestreut |
+| 7 | 7.52–8.32 | Halbtotale von oben: Schreibtisch am Abend, Lampe, Kopfhörer | arbeitet am Computer | «myself», «do», «the», «thing.» klein gestreut |
+| 8 | 8.32–9.24 | Nah schwarzweiss von hinten: Neopren, See | setzt die Schwimmbrille auf | «MOTIVATION» gross |
+| 9 | 9.24–9.96 | Nah von hinten am See, bewölkt | trinkt | «is», «I» klein |
+| 10 | 9.96–10.76 | Halbtotale: Hotelzimmer, Laptop im Bett, warmes Licht | arbeitet | «want», «to», «do», «the» klein |
+| 11 | 10.76–11.44 | Halbnah: Büro, Mütze, schwarzer Pulli | tippt | «thing.» klein |
+| 12 | 11.44–12.40 | Nah schwarzweiss: Oberkörper im Gym | atmet | «and» klein, «OBSESSION», «IS» gross |
+| 13 | 12.40–13.20 | Nah von unten, Weitwinkel: Gym, Tanktop | schaut hoch | «I», «CAN'T» gross |
+| 14 | 13.20–13.92 | Halbnah: dunkles Gym, Mütze verkehrt herum | schiebt den Schlitten | «NOT», «DO», «THE» gross nacheinander |
+| 15 | 13.92–15.88 | Totale schwarzweiss: Läufer vor einem Feld, von der Seite | läuft durchs Bild | «THING.» gross, der Beat steigt an, dann Schluss |
+
+**Was das Video ausmacht**
+
+- **Ein Gedanke in drei Teilen,** gesprochen: Begriff, dann seine Erklärung. 14 s Stimme, keine Musik-Pause.
+- **Jedes Wort im Bild:** klein und gestreut neben der Person, solange erklärt wird; riesig in der Mitte, wenn ein Begriff fällt. Das letzte Satzende kommt Wort für Wort gross.
+- **Bildwechsel auf jedem Satzteil:** 15 Einstellungen in 15.9 s.
+- **Sport und Alltag im Wechsel:** drei Ausdauersportarten und Gym, dazwischen Schreibtisch, Hotel und Büro. Das ist Identität («so lebe ich»), nicht Freude.
+- **Dunkel und kühl:** Petrol und Blau, warme Haut, drei Einstellungen in Schwarzweiss genau bei den grossen Begriffen.
+- **Kleidung schlicht:** dunkel oder grau, weisse Badekappe, weisser Helm, weisse Socken, Mütze. Ein Teamtrikot ist das einzige Logo.
+
+**Was wir übernehmen**
+
+- Stimme mit Wort-für-Wort-Schrift, die grossen Begriffe in der Mitte, das Wort-für-Wort-Ende.
+- Der Wechsel zwischen Sport und Alltag (Schule, Schreibtisch, Wecker), die dunklen Farben, Schwarzweiss zur Betonung.
+
+**Was wir anders machen**
+
+- **Eigener Text, eigene Stimme:** Der Ton der Vorlage klingt nach einem fremden Podcast-Ausschnitt. Den dürften wir weder posten noch in Anzeigen nutzen. Du sprichst einen eigenen Gedanken.
+- **Auf Hochdeutsch gesprochen:** Nur so passen die Wörter im Bild zu dem, was man hört. Schweizer Färbung ist erwünscht.
+- **Ein Gedanke, der nach Sniixx klingt:** klug statt nur hart. Kein Pathos über Besessenheit; bei uns zählt, was heute dran ist.
+- **Absender in den ersten 3 s, Endkarte in Signalrot, Socken in Signalrot,** und kein freier Oberkörper in Nahaufnahme (Körperbild, Meta).
 
 ## Für jedes Video
 
@@ -175,6 +229,7 @@ Die Kampagne soll zeigen, welche Richtung bei uns wirkt. Deshalb ist jede Richtu
 - **Sicherer Bereich (1080×1920):** Text nur zwischen 270 und 1250 px von oben, links 60 px und rechts 230 px frei. Oben liegt der Kopf von Instagram, unten die Beschriftung, rechts die Knöpfe.
 - **Haken-Text** (POV, Alltag, Beweis): ab dem ersten Bild sichtbar, höchstens sechs Wörter, oben im sicheren Bereich (300 bis 520 px von oben).
 - **Wo gesprochen wird: Untertitel immer eingebrannt.** Die meisten schauen zuerst ohne Ton.
+- **Manifest: jedes Wort im Bild.** Kleine Wörter (Schibsted Grotesk Bold, 44 px, weiss) erscheinen genau auf dem gesprochenen Wort, gestreut in einer lockeren Schräge neben der Person, nie über dem Gesicht; sie bleiben bis zum Satzende. Die grossen Begriffe (ExtraBold, Grossbuchstaben, 150 bis 180 px, warmes Weiss) stehen in der Mitte, bis zum nächsten Schnitt. Kein Einblenden, harte Schnitte.
 
 ### Recht und Sicherheit
 
@@ -234,7 +289,7 @@ Alle Videos tragen dieselbe ruhige Grundgarderobe mit einem einzigen roten Punkt
 
 **Wann:** ein bewölkter Tag, 10:00 bis 15:45. **Wo:** Feldweg mit Wiese und Waldrand, eine Pfütze oder Furt, ein gerader flacher Abschnitt von 40 m. **Wer:** Fynn, eine Kamera-Person, die Nordic-Walkerin (ab 13:00).
 
-**Videos:** KINO-LA-1, POV-LA-1, POV-LA-2, BEWEIS-LA-1, BEWEIS-LA-2, KINO-MS-1 (DI Laufen), KINO-MS-4 (Laufen), STIMME-MS-1 (Pfütze, 120 fps)
+**Videos:** KINO-LA-1, POV-LA-1, POV-LA-2, BEWEIS-LA-1, BEWEIS-LA-2, KINO-MS-1 (DI Laufen), KINO-MS-4 (Laufen), STIMME-MS-1 (Pfütze, 120 fps), MANIFEST-MS-1 (Schotterweg, Feld), MANIFEST-LA-1 (grauer Feldweg, Überholen)
 
 **Ablauf**
 
@@ -279,7 +334,7 @@ Alle Videos tragen dieselbe ruhige Grundgarderobe mit einem einzigen roten Punkt
 
 **Wann:** früh 06:45 bis 08:15, Nachmittag 14:00 bis 16:30, an einem Tag mit Hochnebel. **Wo:** Zuhause und Dorfstrasse (morgens), ein Hügel über der Nebeldecke (nachmittags). **Wer:** Fynn, eine Kamera-Person.
 
-**Videos:** KINO-LA-3, KINO-LA-2, ALLTAG-LA-1 (nur nach einer echten kurzen Nacht)
+**Videos:** KINO-LA-3, KINO-LA-2, ALLTAG-LA-1 (nur nach einer echten kurzen Nacht), MANIFEST-LA-1 (Wecker, Stirnlampe, Regen), MANIFEST-MS-1 (Ufer in der blauen Stunde, Regen), MANIFEST-HY-1 (lockerer Lauf im Nebel)
 
 **Ablauf**
 
@@ -300,7 +355,7 @@ Alle Videos tragen dieselbe ruhige Grundgarderobe mit einem einzigen roten Punkt
 
 **Wann:** eine ruhige Zeit ohne Gäste, z. B. Sonntag 12:00 bis 16:00. **Wo:** CrossFit-Box oder Gym mit Schlitten, Wall-Ball-Ziel, Rudergerät und Tür nach draussen (mit Erlaubnis). **Wer:** Fynn, ein Trainingspartner, ein Kollege als Kampfrichter, eine Kamera-Person.
 
-**Videos:** KINO-HY-1, POV-HY-1, POV-HY-2, STIMME-HY-1, ALLTAG-HY-1 (Training), BEWEIS-HY-1 (Kraft-Clips), KINO-MS-1 (MO Kraft), KINO-MS-4 (Hyrox, Fitness), STIMME-MS-1 (Kreide, 120 fps)
+**Videos:** KINO-HY-1, POV-HY-1, POV-HY-2, STIMME-HY-1, ALLTAG-HY-1 (Training), BEWEIS-HY-1 (Kraft-Clips), KINO-MS-1 (MO Kraft), KINO-MS-4 (Hyrox, Fitness), STIMME-MS-1 (Kreide, 120 fps), MANIFEST-HY-1 (Box), MANIFEST-MS-1 (Laufband, Kreide, Schlitten)
 
 **Ablauf**
 
@@ -323,7 +378,7 @@ Alle Videos tragen dieselbe ruhige Grundgarderobe mit einem einzigen roten Punkt
 
 **Wann:** 11:00 bis 18:30 (Strasse am Tag, Platz ab 16:45 im Flutlicht). **Wo:** Nebenstrassen mit Kurven und einem Dorfbrunnen, Kunstrasen mit Flutlicht (mit Erlaubnis des Vereins). **Wer:** Fynn, Erich (Rennrad), fünf bis acht Mitspieler, drei Freunde als Trainer, eine Kamera-Person.
 
-**Videos:** KINO-MS-5, KINO-MS-1 (Velo, Matchli), POV-MS-1, KINO-MS-2, BEWEIS-MS-1 (Match), KINO-MS-4 (Rennrad, Mountainbike, Fussball)
+**Videos:** KINO-MS-5, KINO-MS-1 (Velo, Matchli), POV-MS-1, KINO-MS-2, BEWEIS-MS-1 (Match), KINO-MS-4 (Rennrad, Mountainbike, Fussball), MANIFEST-MS-1 (Velo im Abendlicht, Flutlicht)
 
 **Ablauf**
 
@@ -364,7 +419,7 @@ Alle Videos tragen dieselbe ruhige Grundgarderobe mit einem einzigen roten Punkt
 
 **Wann:** Samstag, 5.12.2026. **Wo:** Start- und Zielgelände in Niederrohrdorf, mit Erlaubnis des Veranstalters. **Wer:** Fynn, eine zweite Person für die Einwilligungen.
 
-**Videos:** STIMME-LA-1
+**Videos:** STIMME-LA-1, MANIFEST-LA-1 (Startnummer, Start, auf der Strecke)
 
 **Ablauf**
 
@@ -383,7 +438,7 @@ Alle Videos tragen dieselbe ruhige Grundgarderobe mit einem einzigen roten Punkt
 
 **Wann:** eine normale Trainingswoche, jeden Tag 10 Minuten. **Wo:** wo das Training wirklich stattfindet. **Wer:** Fynn, meist allein mit Stativ.
 
-**Videos:** ALLTAG-MS-1, BEWEIS-HY-1, ALLTAG-LA-2 (Folgen 1 und 2)
+**Videos:** ALLTAG-MS-1, BEWEIS-HY-1, ALLTAG-LA-2 (Folgen 1 und 2), MANIFEST-MS-2, MANIFEST-MS-1 (Schreibtisch, Wecker), MANIFEST-HY-1 (Treppe, Bettkante)
 
 **Ablauf**
 
@@ -393,6 +448,24 @@ Alle Videos tragen dieselbe ruhige Grundgarderobe mit einem einzigen roten Punkt
 
 - Stativ
 - /plan der Woche
+
+### S Stimme
+
+**Wann:** 30 Minuten, vor den Drehtagen der Manifest-Videos. **Wo:** ein ruhiger, gedämpfter Raum (Kleiderschrank, Zimmer mit Vorhängen und Teppich). **Wer:** Fynn.
+
+**Videos:** MANIFEST-MS-1, MANIFEST-LA-1, MANIFEST-HY-1, MANIFEST-MS-2
+
+**Ablauf**
+
+- Funkmikrofon am Kragen oder Handy 20 cm vor dem Mund, Flugmodus
+- jeder Text dreimal, ruhig, Hochdeutsch, nach jedem Satz eine halbe Sekunde Pause
+- die Aufnahmen schickst du mir zuerst: Ich lege die Zeiten fest, dann wird gedreht
+
+**Packliste**
+
+- Funkmikrofon oder Kopfhörer mit Mikrofon
+- die Texte ausgedruckt oder auf dem zweiten Handy
+- ein Glas Wasser
 
 ### B Bildschirm
 
@@ -2011,6 +2084,288 @@ Sniixx stuft einen Vereinskalender als Wettkampfkalender ein. Dann ist jedes Spi
 
 **Titelbild:** Shot 3, /plan mit den markierten Spielen; darüber der Haken.
 
+<a id="manifest-ms-1"></a>
+
+### MANIFEST-MS-1 «Wollen, müssen, wissen»
+
+**Manifest · Multisport · 16.2 s · Drehtag S + D1 + D2 + D3 + D4 + W · Runde 1**
+
+Die Vorlage mit unserem Gedanken: Motivation heisst «ich will», Disziplin heisst «ich trainiere, auch wenn ich nicht will», und ein Plan heisst «ich weiss, was heute zählt». Dazu Velo, Laufband, Kreide, Regen, Schreibtisch und Flutlicht.
+
+*Warum:* So nah an der Vorlage wie es geht, mit einer Pointe, die nur wir haben: nicht Besessenheit, sondern Wissen, was heute dran ist. Sprache und Musik zusammen halten laut Meta und Emplifi am besten.
+
+| | |
+|---|---|
+| Besetzung | Fynn (Stimme und Bild), eine Kamera-Person |
+| Ort | Seeufer oder Reussufer in der blauen Stunde, Strassenrand mit Velo im Abendlicht, dunkles Gym mit Laufband, Strasse im Regen, Schreibtisch mit Lampe, Kunstrasen im Flutlicht, ein Feld. |
+| Licht | Dämmerung, Dunkelheit, Neon. Nichts bei Mittagslicht. Im Schnitt dunkel und kühl gegradet, die Shots 5 und 16 schwarzweiss. |
+| Kleidung | Dunkel statt hell: schwarzes oder anthrazitfarbenes T-Shirt oder Langarm, schwarze Shorts oder Tights, Socken in Signalrot (sie leuchten im Dunkeln), dazu eine Kappe in Ecru als heller Punkt wie die weisse Kappe der Vorlage. Im Alltag: schwarzer Hoodie oder Langarm in Ecru, Kopfhörer. |
+| Requisiten | Funkmikrofon oder Handy für die Stimme; Velo, Trinkflasche; Stirnlampe; Kreide; Handy mit /plan (echt); Ball |
+| Musik | Dunkler, ruhiger Beat, 75 BPM, tiefer Bass, ab 13.5 s ein Anstieg bis zur Endkarte. Die Stimme liegt 6 bis 8 dB über der Musik. |
+| Ziel-Adresse (Anzeige) | https://sniixx.com/?utm_source=meta&utm_medium=paid&utm_campaign=drehbuch-winter-2026&utm_content=manifest-ms-1 |
+
+| # | Zeit | Bild | Kamera | Was passiert | Ton | Text im Bild |
+|---|---|---|---|---|---|---|
+| 1 | 0.0–1.3 | Nah von hinten: Fynn am Ufer in der blauen Stunde | Schulterhöhe, 1×, Stativ | rückt die Kappe zurecht, der Atem dampft | Stimme: «Zwischen Motivation,» | klein «Zwischen», GROSS «MOTIVATION»; Absender klein oben links (bis 3.0 s) |
+| 2 | 1.3–2.5 | Totale von der Seite: Velo am Strassenrand, Abendlicht | Stativ, 2× | trinkt aus der Flasche | «Disziplin» | GROSS «DISZIPLIN» |
+| 3 | 2.5–4.2 | Halbnah: dunkles Gym, Fynn auf dem Laufband, Neonröhren | 1×, leicht von unten | läuft gleichmässig | «und einem Plan gibt es einen Unterschied.» | klein «und einem», GROSS «PLAN», klein «gibt es einen Unterschied.» |
+| 4 | 4.2–4.7 | Detail: Hand drückt Start an der Garmin | 1× | Klick | Pause, nur Musik |  |
+| 5 | 4.7–5.8 | Nah schwarzweiss: Gesicht im Profil, Schweiss | 2× | atmet aus | «Motivation heisst:» | GROSS «MOTIVATION», klein «heisst:» |
+| 6 | 5.8–7.3 | Halbtotale von vorne: Schotterweg, Fynn läuft auf die Kamera zu | Kamera-Person läuft voraus, 0.5× über die Schulter | rote Socken, ruhiger Blick | «Ich will heute trainieren.» | klein gestreut «Ich», «will», «heute», «trainieren.» |
+| 7 | 7.3–7.7 | Detail: Handy-Wecker leuchtet im dunklen Zimmer | 1×, Stativ | die Hand stellt ihn ab | Pause |  |
+| 8 | 7.7–8.8 | Halbnah von unten: Gym, Kreide, Fynn vor der Langhantel | 0.5× | klatscht die Kreide ab | «Disziplin heisst:» | GROSS «DISZIPLIN», klein «heisst:» |
+| 9 | 8.8–11.0 | Halbtotale: Strasse im Regen unter einer Laterne | Stativ, 2× | läuft mit Stirnlampe durchs Licht | «Ich trainiere, auch wenn ich nicht will.» | klein gestreut «Ich trainiere,», «auch», «wenn», «ich», «nicht», «will.» |
+| 10 | 11.0–11.4 | Detail: Handy mit /plan, heute (echt) | 1× | der Daumen tippt auf die Einheit | Pause |  |
+| 11 | 11.4–12.4 | Halbtotale von oben: Schreibtisch am Abend, Lampe, Kopfhörer, Hefte | Stativ, 1× | lernt, das Handy mit dem Plan liegt daneben | «Und ein Plan heisst:» | klein «Und ein», GROSS «PLAN», klein «heisst:» |
+| 12 | 12.4–12.9 | Nah von unten: Gym | 0.5× | schaut hoch | «Ich» | GROSS «ICH» |
+| 13 | 12.9–13.3 | Halbnah: Schlitten in der dunklen Box | 0.5×, Boden | schiebt an | «weiss,» | GROSS «WEISS,» |
+| 14 | 13.3–13.6 | Detail: Garmin | 1× | Start | «was» | GROSS «WAS» |
+| 15 | 13.6–14.0 | Nah im Flutlicht: Ball am Fuss | 0.5× | Schuss | «heute» | GROSS «HEUTE» |
+| 16 | 14.0–15.0 | Totale schwarzweiss: läuft von der Seite vor einem Feld durchs Bild | Stativ, 3× | läuft hinaus | «zählt.» und der Anstieg der Musik | GROSS «ZÄHLT.» |
+| 17 | 15.0–16.2 | Endkarte | keine Kamera: im Schnitt | Signalrot über das ganze Bild, Zeichen und Wortmarke weiss in der Mitte | die zwei Glocken | «Link in der Bio» (Beitrag) oder «14 Tage kostenlos testen» (Anzeige) |
+
+**Haken:** A «Zwischen Motivation, Disziplin und einem Plan» (Runde 1) · B «Motivation ist nicht das Problem.» · C «Was dich trainieren lässt»
+
+**Stimme (Hochdeutsch, ruhig):**
+
+> Zwischen Motivation, Disziplin und einem Plan gibt es einen Unterschied.
+> Motivation heisst: Ich will heute trainieren.
+> Disziplin heisst: Ich trainiere, auch wenn ich nicht will.
+> Und ein Plan heisst: Ich weiss, was heute zählt.
+
+**Grosse Wörter:** «MOTIVATION» · «DISZIPLIN» · «PLAN» · «ICH» · «WEISS,» · «WAS» · «HEUTE» · «ZÄHLT.»
+
+**Regie**
+
+- Zuerst die Stimme aufnehmen (Drehtag S), dann drehen. Die Bilder werden auf die Stimme geschnitten.
+- Hochdeutsch, ruhig, wie ein Satz an dich selbst. Nach jedem Satz eine halbe Sekunde Pause. Drei Durchgänge, ich nehme den besten.
+- Die kurzen Shots am Schluss (12 bis 15) sind je eine halbe Sekunde: jeden 3 s lang drehen, der Schnitt nimmt die beste halbe Sekunde.
+- Kein freier Oberkörper in Nahaufnahme. Ein dunkles T-Shirt sieht im Neonlicht genauso stark aus.
+
+**Beschriftung**
+
+```text
+Motivation heisst: Ich will. Disziplin heisst: Ich mache es trotzdem. Ein Plan heisst: Ich weiss, was heute zählt.
+
+Meinen Plan schreibt Sniixx, zwei Wochen voraus, um Schule, Matchli und Velo herum, und jeden Tag nachgerechnet.
+
+Schick das der Person, mit der du trainierst. Link in der Bio.
+
+#disziplin #motivation #multisport #trainingsplan #hybridtraining
+```
+
+**Titelbild:** Shot 3, das Laufband im Neonlicht; darüber gross «PLAN».
+
+**Achtung:** Die Strasse im Regen nur ohne Verkehr, Stirnlampe an.
+
+<a id="manifest-la-1"></a>
+
+### MANIFEST-LA-1 «Niemand sieht's»
+
+**Manifest · Laufen · 15.4 s · Drehtag S + D2 + D1 + D6 · Runde 1**
+
+Die Läufe, die niemand sieht: der Wecker um sechs, die Kilometer im Regen, die lockeren Tage, an denen du schneller könntest. Und am Renntag sieht man alles.
+
+*Warum:* Spricht jede Läuferin an, die im Dunkeln trainiert, und macht den lockeren Lauf zur Tugend. Genau das plant Sniixx: viel ruhig, wenig hart.
+
+| | |
+|---|---|
+| Besetzung | Fynn (Stimme und Bild), eine Kamera-Person, für Shot 8 eine Person vom Lauftreff |
+| Ort | Dunkles Zimmer, Haustür, Strasse mit Laternen im Regen, grauer Feldweg, Startgelände eines Volkslaufs (z. B. Chlauslauf am 5.12.). |
+| Licht | Nacht und Morgendämmerung, dann grauer Tag, das Rennen bei Tageslicht. Shot 13 schwarzweiss. |
+| Kleidung | Dunkel statt hell: schwarzes oder anthrazitfarbenes T-Shirt oder Langarm, schwarze Shorts oder Tights, Socken in Signalrot (sie leuchten im Dunkeln), dazu eine Kappe in Ecru als heller Punkt wie die weisse Kappe der Vorlage. Im Alltag: schwarzer Hoodie oder Langarm in Ecru, Kopfhörer. |
+| Requisiten | Stirnlampe; Startnummer und Sicherheitsnadeln (am Renntag die echte); Garmin; Funkmikrofon für die Stimme |
+| Musik | Wie MANIFEST-MS-1, mit Regen als Geräusch in den Shots 3 bis 5. |
+| Ziel-Adresse (Anzeige) | https://sniixx.com/?utm_source=meta&utm_medium=paid&utm_campaign=drehbuch-winter-2026&utm_content=manifest-la-1 |
+
+| # | Zeit | Bild | Kamera | Was passiert | Ton | Text im Bild |
+|---|---|---|---|---|---|---|
+| 1 | 0.0–1.6 | Detail: Handy-Wecker leuchtet im dunklen Zimmer, 05:58 | Stativ, 1× | die Hand greift danach | Stimme: «Niemand sieht den Wecker um» | GROSS «NIEMAND», klein «sieht den Wecker um»; Absender klein oben links (bis 3.0 s) |
+| 2 | 1.6–3.0 | Nah: Fynn auf der Bettkante | 1×, von der Seite | die Stirnlampe klickt an, Licht im Gesicht | «sechs.» | GROSS «SECHS.» |
+| 3 | 3.0–3.6 | Halbnah: die Haustür geht auf, draussen Regen | Stativ von aussen | tritt hinaus | Pause, Regen |  |
+| 4 | 3.6–4.6 | Halbtotale: Strasse im Regen, Laterne | Stativ, 2× | läuft durchs Licht | «Niemand sieht die Kilometer im» | GROSS «NIEMAND», klein «sieht die Kilometer im» |
+| 5 | 4.6–5.6 | Boden: Schuh platscht in die Pfütze, 120 fps | 0.5× | rote Socke, Spritzer | «Regen.» | GROSS «REGEN.» |
+| 6 | 5.6–6.0 | Detail: Garmin zeigt Puls und Zone (echt) | 1× | ein Blick aufs Handgelenk | Pause |  |
+| 7 | 6.0–7.0 | Halbtotale: grauer Feldweg | Stativ, 2× | läuft locker | «Niemand sieht die Tage,» | GROSS «NIEMAND», klein «sieht die Tage,» |
+| 8 | 7.0–8.6 | Halbtotale von der Seite | Stativ, 2× | eine Person vom Lauftreff überholt, Fynn bleibt ruhig im Tempo | «an denen du locker läufst,» | klein «an denen du», GROSS «LOCKER», klein «läufst,» |
+| 9 | 8.6–10.2 | Nah: Gesicht, ruhiger Atem, Blick nach vorne | mitlaufend, 1× | lässt den anderen ziehen | «obwohl du schneller könntest.» | klein gestreut «obwohl», «du», «schneller», «könntest.» |
+| 10 | 10.2–10.8 | Detail: Hände stecken die Startnummer an | 1× | Sicherheitsnadel | Pause, Stimmen des Startgeländes |  |
+| 11 | 10.8–11.8 | Halbnah: Startgelände, Fynn mit Startnummer zwischen anderen | 1× | hüpft auf der Stelle | «Aber am Renntag» | klein «Aber am», GROSS «RENNTAG» |
+| 12 | 11.8–12.6 | Totale: das Feld läuft los | Stativ erhöht, 0.5× | Start | «sieht man» | klein «sieht man» |
+| 13 | 12.6–14.2 | Halbtotale schwarzweiss: Fynn auf der Strecke, zieht an anderen vorbei | Stativ am Rand, 2× | kraftvoll, aber locker im Gesicht | «alles.» und der Anstieg der Musik | GROSS «ALLES.» |
+| 14 | 14.2–15.4 | Endkarte | keine Kamera: im Schnitt | Signalrot über das ganze Bild, Zeichen und Wortmarke weiss in der Mitte | die zwei Glocken | «Link in der Bio» (Beitrag) oder «14 Tage kostenlos testen» (Anzeige) |
+
+**Haken:** A «Niemand sieht den Wecker um sechs.» (Runde 1) · B «Die Läufe, die niemand sieht»
+
+**Stimme (Hochdeutsch, ruhig):**
+
+> Niemand sieht den Wecker um sechs.
+> Niemand sieht die Kilometer im Regen.
+> Niemand sieht die Tage, an denen du locker läufst, obwohl du schneller könntest.
+> Aber am Renntag sieht man alles.
+
+**Grosse Wörter:** «NIEMAND» · «SECHS.» · «REGEN.» · «LOCKER» · «RENNTAG» · «ALLES.»
+
+**Regie**
+
+- Die Renntag-Shots (10 bis 13) am Chlauslauf oder einem anderen Volkslauf drehen. Fremde Läufer nur von hinten oder klein, erkennbare Personen nur mit Einwilligung.
+- Shot 8: Der Überholende läuft wirklich schneller, Fynn wirklich locker. Nicht spielen, was der Puls nicht hergibt.
+- Shot 5 die Pfütze nur bei über 3 °C, sonst ein Schuh auf nassem Asphalt.
+
+**Beschriftung**
+
+```text
+Niemand sieht den Wecker um sechs. Niemand sieht die lockeren Tage. Am Renntag sieht man alles.
+
+Sniixx plant viele ruhige Läufe und wenige harte, so wie es dein Ziel braucht, und schickt jede Einheit auf deine Garmin.
+
+14 Tage kostenlos testen, Link in der Bio.
+
+#laufen #lauftraining #laufenimwinter #trainingsplan #disziplin
+```
+
+**Titelbild:** Shot 2, Gesicht im Licht der Stirnlampe; darüber gross «SECHS.»
+
+**Achtung:** Strasse im Dunkeln nur ohne Verkehr, mit Licht und Reflektoren.
+
+<a id="manifest-hy-1"></a>
+
+### MANIFEST-HY-1 «Klüger»
+
+**Manifest · Hybrid · 14.5 s · Drehtag S + D3 + W · Runde 1**
+
+Jeden Tag hart trainieren kann jeder. Das Problem ist der Tag danach. Stark wird, wer weiss, wann hart dran ist, und wann nicht. Dunkle Box, Kreide, Schlitten, dann der steife Morgen, der Technik-Tag und der harte Tag mit voller Kraft.
+
+*Warum:* Hybrid-Athleten trainieren oft zu hart. Der Satz dreht das übliche Disziplin-Pathos um und endet bei einer echten Regel des Hyrox-Plans: höchstens zwei harte Tage pro Woche.
+
+| | |
+|---|---|
+| Besetzung | Fynn (Stimme und Bild), eine Kamera-Person |
+| Ort | Dunkle Box mit Schlitten und Wall-Ball-Ziel, Treppenhaus, Schlafzimmer, Feldweg im Nebel. |
+| Licht | Neon in der Box, sonst Dämmerung. Shots 2 und 11 schwarzweiss. |
+| Kleidung | Dunkel statt hell: schwarzes oder anthrazitfarbenes T-Shirt oder Langarm, schwarze Shorts oder Tights, Socken in Signalrot (sie leuchten im Dunkeln), dazu eine Kappe in Ecru als heller Punkt wie die weisse Kappe der Vorlage. Im Alltag: schwarzer Hoodie oder Langarm in Ecru, Kopfhörer. |
+| Requisiten | Schlitten; Wall Ball; Kreide; Handy mit /plan (echt); Garmin; Funkmikrofon für die Stimme |
+| Musik | Wie MANIFEST-MS-1, beim harten Tag (Shot 10) ein Schlag mehr. |
+| Ziel-Adresse (Anzeige) | https://sniixx.com/?utm_source=meta&utm_medium=paid&utm_campaign=drehbuch-winter-2026&utm_content=manifest-hy-1 |
+
+| # | Zeit | Bild | Kamera | Was passiert | Ton | Text im Bild |
+|---|---|---|---|---|---|---|
+| 1 | 0.0–1.2 | Halbnah von unten: Schlitten in der dunklen Box, Neon | 0.5×, Boden | schiebt an | Stimme: «Jeden Tag hart» | klein «Jeden Tag», GROSS «HART»; Absender klein oben links (bis 3.0 s) |
+| 2 | 1.2–2.4 | Von oben, schwarzweiss: Wall Ball | Leiter, 1× | der Ball fliegt ans Ziel | «trainieren kann jeder.» | klein «trainieren kann», GROSS «JEDER.» |
+| 3 | 2.4–2.9 | Detail: Kreidewolke, 120 fps | 1× | Hände klatschen | Pause |  |
+| 4 | 2.9–4.4 | Halbtotale: Treppenhaus am Morgen | 1×, von unten | steigt steif die Treppe hinunter, hält sich am Geländer, verzieht das Gesicht (mit einem Augenzwinkern) | «Das Problem ist der Tag danach.» | klein «Das Problem ist der Tag», GROSS «DANACH.» |
+| 5 | 4.4–5.6 | Halbnah: Bettkante im dunklen Zimmer | 1× | massiert die Oberschenkel | «Und der Tag danach.» | klein «Und der Tag», GROSS «DANACH.» |
+| 6 | 5.6–6.1 | Detail: Handy mit /plan: heute Technik oder locker (echt) | 1× | der Daumen tippt | Pause |  |
+| 7 | 6.1–7.3 | Halbtotale: lockerer Lauf im Nebel | Stativ, 2× | läuft ruhig | «Stark wird,» | GROSS «STARK», klein «wird,» |
+| 8 | 7.3–8.6 | Halbnah: Technik am Wall Ball, leichter Ball | 1× | konzentriert, sauber | «wer weiss, wann hart dran ist.» | klein «wer», GROSS «WEISS,», klein «wann hart dran ist.» |
+| 9 | 8.6–9.4 | Detail: Garmin, Start der harten Einheit | 1× | Klick | Pause |  |
+| 10 | 9.4–10.6 | Halbtotale: der harte Tag | 0.5× am Boden vor dem Schlitten | schiebt mit voller Kraft, Schrei | «Und wann» | klein «Und wann» |
+| 11 | 10.6–11.8 | Totale schwarzweiss von oben: liegt auf der Matte, Arme ausgebreitet | Leiter, 1× | atmet, lacht | «nicht.» | GROSS «NICHT.» |
+| 12 | 11.8–13.3 | dasselbe Bild |  | liegt still | der Anstieg der Musik, dann Stille | «Höchstens zwei harte Tage pro Woche.» (klein, Mitte) |
+| 13 | 13.3–14.5 | Endkarte | keine Kamera: im Schnitt | Signalrot über das ganze Bild, Zeichen und Wortmarke weiss in der Mitte | die zwei Glocken | «Link in der Bio» (Beitrag) oder «14 Tage kostenlos testen» (Anzeige) |
+
+**Haken:** A «Jeden Tag hart trainieren kann jeder.» (Runde 1) · B «Härter ist nicht immer besser.»
+
+**Stimme (Hochdeutsch, ruhig):**
+
+> Jeden Tag hart trainieren kann jeder.
+> Das Problem ist der Tag danach.
+> Und der Tag danach.
+> Stark wird, wer weiss, wann hart dran ist.
+> Und wann nicht.
+
+**Grosse Wörter:** «HART» · «JEDER.» · «DANACH.» · «STARK» · «WEISS,» · «NICHT.»
+
+**Regie**
+
+- Die Treppe (Shot 4) mit einem Augenzwinkern spielen: ein bisschen steif, nicht leidend.
+- Der Satz am Schluss stimmt für einen Hyrox-Plan. Steht bei dir kein Hyrox-Ziel im Plan, dreht die Person, die eines hat (wie bei ALLTAG-HY-1).
+- Shots 6 und 9: echte Bildschirme und die echte Einheit des Tages.
+
+**Beschriftung**
+
+```text
+Jeden Tag hart trainieren kann jeder. Stark wird, wer weiss, wann hart dran ist. Und wann nicht.
+
+Im Hyrox-Plan von Sniixx stehen höchstens zwei harte Tage pro Woche, dazwischen Technik oder locker, damit der harte Tag wirklich hart sein kann.
+
+Schick das der Person, die nie einen Ruhetag nimmt. Link in der Bio.
+
+#hyrox #hybridtraining #krafttraining #trainingsplan #erholung
+```
+
+**Titelbild:** Shot 11, auf der Matte von oben; darüber gross «NICHT.»
+
+**Achtung:** Box nur mit Erlaubnis, keine fremden Gäste im Bild.
+
+<a id="manifest-ms-2"></a>
+
+### MANIFEST-MS-2 «Zwischen allem»
+
+**Manifest · Multisport · 12.2 s · Drehtag S + W · Runde 2**
+
+Ein Tag in fünf Wörtern: Schule bis vier, Training bis sieben, Lernen bis zehn, Schlafen bis sechs, und morgen wieder. Den Plan dafür macht Fynn nicht mehr selbst.
+
+*Warum:* Das stärkste Multisport-Format der Recherche (Training neben dem 9-to-5) im Manifest-Stil. Für Erwachsene dasselbe mit «Arbeit bis fünf» (Runde 2, z. B. mit Erich).
+
+| | |
+|---|---|
+| Besetzung | Fynn (Stimme und Bild), meist allein mit Stativ |
+| Ort | Schulhaus von aussen, Training (Gym, Flutlicht oder Feldweg), Schreibtisch, Bett, Haustür, Feld. |
+| Licht | Später Nachmittag bis früher Morgen, dunkel gegradet. Shot 9 schwarzweiss. |
+| Kleidung | Alltag: schwarzer Hoodie, Rucksack. Training: wie die anderen Manifest-Videos, Socken in Signalrot. |
+| Requisiten | Rucksack; Schreibtischlampe, Hefte; Handy-Wecker; Handy mit /plan (echt); Funkmikrofon für die Stimme |
+| Musik | Wie MANIFEST-MS-1, jeder Zeitblock auf einem Schlag. |
+| Ziel-Adresse (Anzeige) | https://sniixx.com/?utm_source=meta&utm_medium=paid&utm_campaign=drehbuch-winter-2026&utm_content=manifest-ms-2 |
+
+| # | Zeit | Bild | Kamera | Was passiert | Ton | Text im Bild |
+|---|---|---|---|---|---|---|
+| 1 | 0.0–1.2 | Halbtotale: Fynn kommt mit Rucksack aus dem Schulhaus | Stativ, 1× | geht auf die Kamera zu | Stimme: «Schule bis vier.» | GROSS «SCHULE», klein «bis vier.»; Absender klein oben links (bis 3.0 s) |
+| 2 | 1.2–2.4 | Halbnah: Training (Flutlicht, Gym oder Feldweg, was an dem Tag im Plan steht) | 1× | volle Bewegung | «Training bis sieben.» | GROSS «TRAINING», klein «bis sieben.» |
+| 3 | 2.4–3.6 | Halbtotale von oben: Schreibtisch, Lampe, Hefte, Kopfhörer | Stativ, 1× | lernt | «Lernen bis zehn.» | GROSS «LERNEN», klein «bis zehn.» |
+| 4 | 3.6–4.8 | Nah: Bett im Dunkeln | Stativ, 1× | legt das Handy weg, Licht aus | «Schlafen bis sechs.» | GROSS «SCHLAFEN», klein «bis sechs.» |
+| 5 | 4.8–6.0 | Detail: Handy-Wecker 06:00 | 1× | die Hand stellt ihn ab | «Und morgen wieder.» | klein «Und», GROSS «MORGEN», klein «wieder.» |
+| 6 | 6.0–6.5 | Halbnah: Haustür, kalter Morgen | Stativ von aussen | tritt hinaus | Pause |  |
+| 7 | 6.5–8.0 | Detail: Handy mit /plan, heute (echt) | über die Schulter, 1× | der Daumen tippt auf die Einheit des Tages | «Den Plan dafür» | klein «Den», GROSS «PLAN», klein «dafür» |
+| 8 | 8.0–9.6 | Halbtotale: läuft im Morgengrauen los | Stativ, 2× | rote Socken, Atem | «mache ich nicht mehr selbst.» | klein «mache ich nicht mehr», GROSS «SELBST.» |
+| 9 | 9.6–11.0 | Totale schwarzweiss: läuft durchs Feld | Stativ, 3× | läuft hinaus | der Anstieg der Musik | «Dein Coach denkt voraus.» (klein, Mitte) |
+| 10 | 11.0–12.2 | Endkarte | keine Kamera: im Schnitt | Signalrot über das ganze Bild, Zeichen und Wortmarke weiss in der Mitte | die zwei Glocken | «Link in der Bio» (Beitrag) oder «14 Tage kostenlos testen» (Anzeige) |
+
+**Haken:** A «Schule bis vier. Training bis sieben.» (Runde 1) · B «Arbeit bis fünf. Training bis sieben.»
+
+**Stimme (Hochdeutsch, ruhig):**
+
+> Schule bis vier.
+> Training bis sieben.
+> Lernen bis zehn.
+> Schlafen bis sechs.
+> Und morgen wieder.
+> Den Plan dafür mache ich nicht mehr selbst.
+
+**Grosse Wörter:** «SCHULE» · «TRAINING» · «LERNEN» · «SCHLAFEN» · «MORGEN» · «PLAN» · «SELBST.»
+
+**Regie**
+
+- Die Zeiten sind deine echten. Ist die Schule um halb vier fertig, heisst es «Schule bis halb vier».
+- Haken B ist dasselbe Video mit einer Person mit Vollzeitjob (Runde 2), Text: «Arbeit bis fünf. Training bis sieben. Familie bis zehn. Schlafen bis sechs. Und morgen wieder.»
+- Shot 2 zeigt das Training, das an diesem Tag wirklich im Plan steht.
+
+**Beschriftung**
+
+```text
+Schule bis vier. Training bis sieben. Lernen bis zehn. Schlafen bis sechs. Und morgen wieder.
+
+Den Plan dafür schreibt Sniixx: zwei Wochen voraus, in die freien Fenster deiner Woche, und neu, wenn etwas dazukommt.
+
+Schick das der Person, die auch alles unter einen Hut bringen muss. Link in der Bio.
+
+#trainingsplan #schule #multisport #disziplin #laufen
+```
+
+**Titelbild:** Shot 3, der Schreibtisch mit Lampe; darüber gross «LERNEN».
+
+**Achtung:** Schulhaus nur von aussen, keine Mitschüler erkennbar ohne Einwilligung.
+
 ## Kampagne: so testen wir
 
 ### Phase 0: gratis vortesten
@@ -2022,9 +2377,9 @@ Sniixx stuft einen Vereinskalender als Wettkampfkalender ein. Dann ist jedes Spi
 ### Phase 1: Richtungs-Test (7 Tage, bezahlt)
 
 - Eine Kampagne, optimiert auf «Einrichtung abgeschlossen». Das Ereignis schickt die App schon über die Conversions API an Meta (lib/marketing/plattformen/meta.ts).
-- Fünf Anzeigengruppen, eine pro Richtung, je die drei Videos der Runde 1. Pro Gruppe ein Konzept: So vermischt Meta die Richtungen nicht.
+- Sechs Anzeigengruppen, eine pro Richtung, je die drei Videos der Runde 1. Pro Gruppe ein Konzept: So vermischt Meta die Richtungen nicht.
 - Zielgruppe breit: Deutschschweiz, 18 bis 55, Advantage+-Zielgruppe, Platzierungen automatisch.
-- Budget: CHF 10 bis 15 pro Tag und Gruppe, also CHF 350 bis 525 für sieben Tage. Meta empfiehlt, 20 bis 30 % des Werbegelds fürs Testen zu reservieren.
+- Budget: CHF 10 bis 15 pro Tag und Gruppe, also CHF 420 bis 630 für sieben Tage. Meta empfiehlt, 20 bis 30 % des Werbegelds fürs Testen zu reservieren. Ist das zu viel: zuerst die drei Richtungen, die in Phase 0 am besten liefen.
 - Ziel-Adresse je Video: https://sniixx.com/?utm_source=meta&utm_medium=paid&utm_campaign=drehbuch-winter-2026&utm_content=<video-id klein>. So zählt jede Registrierung in unserer Datenbank beim richtigen Video.
 - Anzeigenname: Video-ID und Haken, z. B. «KINO-LA-1_A». Endkarte mit «14 Tage kostenlos testen».
 - Keine Varianten desselben Videos: Fast gleiche Anzeigen behandelt Meta als eine. Die Haken B und C kommen in Phase 2.

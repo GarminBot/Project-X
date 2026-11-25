@@ -19,7 +19,7 @@ und Firmen bis drei Personen). Der Drehplan steht in [PLAN.md](PLAN.md).
 | `src/reel/` | Der Reel: eigene Taktkarte (128.57 BPM, 14 Bilder je Schlag) mit Zeitkarten je Szene (`takt.ts`), eigene Cues (`cues.ts`), Haken, Chat-Anordnung und Titelbild. Die Szenen der langen Fassung laufen über `<Freeze>` je Bild in der Zeit des Reels. |
 | `ton/reel.js` | Das Arrangement des Reels; Instrumente und Busse kommen aus `synth.js` (`baue(…, { bpm, arrangement })`). |
 | `src/gleiche-frage/` | Die Reels «Gleiche Frage» ([GLEICHE-FRAGE.md](GLEICHE-FRAGE.md)): echte Bildschirmaufnahmen (lokal in `public/gleiche-frage/`, nicht versioniert) in Handys, wörtliche Zitate, Urteile, Fazit. Daten je Folge in `folge<N>.ts`, Ton in `ton/gleiche-frage.js`, Rendern mit `werkzeug/gleiche-frage.mjs`. |
-| `kampagne/` | Die 28 Drehbücher der Kampagne Winter 2026 ([KAMPAGNE.md](KAMPAGNE.md)): Vorlage, Grundlagen, Kleidung, Drehtage, Videos, Testplan. `werkzeug/kampagne.mjs` baut daraus KAMPAGNE.md und die Seite zum Drehen, `werkzeug/kampagne-pruefen.mjs` prüft jeden Text mit `pruefeText`. |
+| `kampagne/` | Die 32 Drehbücher der Kampagne Winter 2026 ([KAMPAGNE.md](KAMPAGNE.md)): zwei Vorlagen (Runna, kuuttiaku), Grundlagen, Kleidung, Drehtage, Videos, Testplan. `werkzeug/kampagne.mjs` baut daraus KAMPAGNE.md und die Seite zum Drehen, `werkzeug/kampagne-pruefen.mjs` prüft jeden Text mit `pruefeText`. |
 | `aufnahme/` | Testkonto „Lea Brunner“ säen (`saat-lea.mjs`, erzeugt aus der Website-Saat), App-Screens aufnehmen (`aufnahme.cjs`), zuschneiden, Fotos übernehmen. |
 | `public/screens/` | Die Aufnahmen der App (dunkel, Handy DPR 3, Desktop DPR 2). |
 | `public/fotos/` | Dieselben Unsplash-Fotos wie auf der Website (Quellen: `site/public/fotos/QUELLEN.md`). |

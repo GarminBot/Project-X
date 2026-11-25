@@ -61,6 +61,20 @@ for (const v of K.VIDEOS) {
   }
   for (const s of v.satz ?? []) if (s.text.length > 64) melde(v.id, `Satz ${s.id} ist ${s.text.length} Zeichen lang`);
 
+  // Manifest: Was in der Ton-Spalte gesprochen wird, ist genau der Sprechtext,
+  // und jedes grosse Wort steht im Sprechtext und als GROSS im Bild.
+  if (v.sprechtext?.length) {
+    const norm = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    const gesprochen = v.shots.flatMap((sh) => [...String(sh[5]).matchAll(/«([^»]+)»/g)].map((m) => m[1])).join(" ");
+    if (norm(gesprochen) !== norm(v.sprechtext.join(" "))) melde(v.id, `Ton-Spalte und Sprechtext weichen ab: «${norm(gesprochen)}» gegen «${norm(v.sprechtext.join(" "))}»`);
+    const imBild = new Set(v.shots.flatMap((sh) => [...String(sh[6]).matchAll(/GROSS «([^»]+)»/g)].map((m) => m[1])));
+    for (const w of v.grosseWoerter ?? []) {
+      if (!norm(v.sprechtext.join(" ")).split(" ").includes(norm(w))) melde(v.id, `grosses Wort «${w}» kommt im Sprechtext nicht vor`);
+      if (!imBild.has(w)) melde(v.id, `grosses Wort «${w}» steht in keinem Shot als GROSS`);
+    }
+    for (const w of imBild) if (!(v.grosseWoerter ?? []).includes(w)) melde(v.id, `GROSS «${w}» fehlt in grosseWoerter`);
+  }
+
   // Die Prüfung der App
   for (const t of K.texteImBild(v)) pruefe(`${v.id} ${t.wo}`, t.text, "allgemein");
   pruefe(`${v.id} Beschriftung`, v.beschriftung, "instagram");

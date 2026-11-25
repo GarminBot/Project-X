@@ -13,6 +13,7 @@ export const STAND = "25.11.2026";
 // Spot gehört.
 export const VORLAGE = {
   titel: "Runna, «It's meant to be fun.» (Kampagne «Runna knows»)",
+  marken: [{ t: 1.8, text: "Musik" }, { t: 11.68, text: "Satz" }, { t: 13.8, text: "Schriftzug" }],
   eckdaten: [
     "15.0 s Spot, 25 Bilder je Sekunde, 13 Einstellungen: im Schnitt eine neue alle 1.15 s.",
     "Kein gesprochenes Wort. Die Spracherkennung findet nur Musik.",
@@ -57,6 +58,57 @@ export const VORLAGE = {
     "**Ein echter Produktmoment:** Auf der Garmin steht die Einheit aus Sniixx, kein Countdown einer fremden App.",
     "**Schweizer Winter** statt Sommerwiese: Hochnebel, Raureif, Pfützen, Schnee.",
     "Warum so viel eigen: Wer Aufbau UND Satz UND Schriftbild nachmacht, riskiert die Verwechslung mit Runna (UWG Art. 3 Abs. 1 lit. d) und sieht aus wie ein Abklatsch. Das Format gehört niemandem.",
+  ],
+};
+
+// ── Die zweite Vorlage: kuuttiaku, «Discipline, Motivation, Obsession» ──────
+// Am 25.11.2026 nachgereicht (Instagram-Download 900×720, 25 fps, 19.9 s; ab
+// 15.88 s die Endkarte von Instagram). Ausgemessen wie die erste, die Stimme mit
+// faster-whisper wortgenau. Das Profil selbst war nicht lesbar (Instagram: 429).
+export const VORLAGE_KUUTTI = {
+  titel: "kuuttiaku, «Discipline, Motivation, Obsession»",
+  marken: [{ t: 2.36, text: "erstes grosses Wort" }, { t: 12.4, text: "Wort für Wort" }],
+  eckdaten: [
+    "15.9 s, 25 Bilder je Sekunde, 15 Einstellungen: im Schnitt eine neue alle 1.06 s, jeder Schnitt auf einem Satzteil.",
+    "Eine Stimme aus dem Off (englisch, ruhig) trägt alles: «There is a relationship between discipline, motivation and obsession, right? So discipline is I will make myself do the thing. Motivation is I want to do the thing. And obsession is I can't not do the thing.»",
+    "Jedes gesprochene Wort steht im Bild: kleine Wörter gestreut neben der Person, die Begriffe riesig in Grossbuchstaben in der Mitte. Der Schluss «I CAN'T NOT DO THE THING.» kommt Wort für Wort gross.",
+    "Darunter ein dunkler Beat um 75 BPM mit tiefem Bass, in den letzten 2 s ein Anstieg. Kein Logo bis zum Schluss.",
+    "Schwimmen, Velo, Laufband, Gym, Laufen, dazwischen Schreibtisch, Hotelzimmer und Büro: das Leben eines Athleten mit Job.",
+  ],
+  shots: [
+    ["0.00", "0.64", "Nah von hinten: bis zur Brust im See, blaue Stunde, Petrol-Töne", "rückt die weisse Badekappe zurecht", "Stimme «There is a …», die Wörter klein links ins Bild gestreut"],
+    ["0.64", "2.36", "Totale von der Seite: Rennvelo am Strassenrand, Abendlicht, Feld", "trinkt aus der Flasche", "«relationship», «between» klein rechts oben"],
+    ["2.36", "3.04", "Halbnah: dunkles Gym, zwei Läufer auf Laufbändern, Neonröhren", "laufen", "«DISCIPLINE» gross in der Mitte"],
+    ["3.04", "3.84", "Detail schwarzweiss: Schulter und Hals mit Schweiss", "atmet", "«MOTIVATION» gross"],
+    ["3.84", "5.92", "Halbnah von unten: Gym, Brustgurt, Neonlicht", "schaut auf die Uhr", "«OBSESSION.», dann «DISCIPLINE» gross"],
+    ["5.92", "7.52", "Halbtotale von vorne: Schotterweg, Wald, grauer Himmel, Kamera fährt rückwärts", "läuft auf die Kamera zu", "«is», «I», «will», «make» klein gestreut"],
+    ["7.52", "8.32", "Halbtotale von oben: Schreibtisch am Abend, Lampe, Kopfhörer", "arbeitet am Computer", "«myself», «do», «the», «thing.» klein gestreut"],
+    ["8.32", "9.24", "Nah schwarzweiss von hinten: Neopren, See", "setzt die Schwimmbrille auf", "«MOTIVATION» gross"],
+    ["9.24", "9.96", "Nah von hinten am See, bewölkt", "trinkt", "«is», «I» klein"],
+    ["9.96", "10.76", "Halbtotale: Hotelzimmer, Laptop im Bett, warmes Licht", "arbeitet", "«want», «to», «do», «the» klein"],
+    ["10.76", "11.44", "Halbnah: Büro, Mütze, schwarzer Pulli", "tippt", "«thing.» klein"],
+    ["11.44", "12.40", "Nah schwarzweiss: Oberkörper im Gym", "atmet", "«and» klein, «OBSESSION», «IS» gross"],
+    ["12.40", "13.20", "Nah von unten, Weitwinkel: Gym, Tanktop", "schaut hoch", "«I», «CAN'T» gross"],
+    ["13.20", "13.92", "Halbnah: dunkles Gym, Mütze verkehrt herum", "schiebt den Schlitten", "«NOT», «DO», «THE» gross nacheinander"],
+    ["13.92", "15.88", "Totale schwarzweiss: Läufer vor einem Feld, von der Seite", "läuft durchs Bild", "«THING.» gross, der Beat steigt an, dann Schluss"],
+  ],
+  merkmale: [
+    "**Ein Gedanke in drei Teilen,** gesprochen: Begriff, dann seine Erklärung. 14 s Stimme, keine Musik-Pause.",
+    "**Jedes Wort im Bild:** klein und gestreut neben der Person, solange erklärt wird; riesig in der Mitte, wenn ein Begriff fällt. Das letzte Satzende kommt Wort für Wort gross.",
+    "**Bildwechsel auf jedem Satzteil:** 15 Einstellungen in 15.9 s.",
+    "**Sport und Alltag im Wechsel:** drei Ausdauersportarten und Gym, dazwischen Schreibtisch, Hotel und Büro. Das ist Identität («so lebe ich»), nicht Freude.",
+    "**Dunkel und kühl:** Petrol und Blau, warme Haut, drei Einstellungen in Schwarzweiss genau bei den grossen Begriffen.",
+    "**Kleidung schlicht:** dunkel oder grau, weisse Badekappe, weisser Helm, weisse Socken, Mütze. Ein Teamtrikot ist das einzige Logo.",
+  ],
+  uebernehmen: [
+    "Stimme mit Wort-für-Wort-Schrift, die grossen Begriffe in der Mitte, das Wort-für-Wort-Ende.",
+    "Der Wechsel zwischen Sport und Alltag (Schule, Schreibtisch, Wecker), die dunklen Farben, Schwarzweiss zur Betonung.",
+  ],
+  andersMachen: [
+    "**Eigener Text, eigene Stimme:** Der Ton der Vorlage klingt nach einem fremden Podcast-Ausschnitt. Den dürften wir weder posten noch in Anzeigen nutzen. Du sprichst einen eigenen Gedanken.",
+    "**Auf Hochdeutsch gesprochen:** Nur so passen die Wörter im Bild zu dem, was man hört. Schweizer Färbung ist erwünscht.",
+    "**Ein Gedanke, der nach Sniixx klingt:** klug statt nur hart. Kein Pathos über Besessenheit; bei uns zählt, was heute dran ist.",
+    "**Absender in den ersten 3 s, Endkarte in Signalrot, Socken in Signalrot,** und kein freier Oberkörper in Nahaufnahme (Körperbild, Meta).",
   ],
 };
 
@@ -161,6 +213,7 @@ export const GRUNDLAGEN = [
       "**Sicherer Bereich (1080×1920):** Text nur zwischen 270 und 1250 px von oben, links 60 px und rechts 230 px frei. Oben liegt der Kopf von Instagram, unten die Beschriftung, rechts die Knöpfe.",
       "**Haken-Text** (POV, Alltag, Beweis): ab dem ersten Bild sichtbar, höchstens sechs Wörter, oben im sicheren Bereich (300 bis 520 px von oben).",
       "**Wo gesprochen wird: Untertitel immer eingebrannt.** Die meisten schauen zuerst ohne Ton.",
+      "**Manifest: jedes Wort im Bild.** Kleine Wörter (Schibsted Grotesk Bold, 44 px, weiss) erscheinen genau auf dem gesprochenen Wort, gestreut in einer lockeren Schräge neben der Person, nie über dem Gesicht; sie bleiben bis zum Satzende. Die grossen Begriffe (ExtraBold, Grossbuchstaben, 150 bis 180 px, warmes Weiss) stehen in der Mitte, bis zum nächsten Schnitt. Kein Einblenden, harte Schnitte.",
     ],
   },
   {

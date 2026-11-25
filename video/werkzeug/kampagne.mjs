@@ -41,7 +41,7 @@ function markdown() {
 
   z.push(`# Kampagne Winter 2026: ${K.VIDEOS.length} Drehbücher`, "");
   z.push(
-    `Stand ${K.STAND}. Auftrag von Fynn (25.11.2026): Videos, die einem Runna-Film auf Instagram «sehr sehr ähnlich» sind, dazu Formate, die auf Instagram sonst viele Aufrufe holen. Für Laufen, Hybrid und die Multisport-Auswahl, mindestens 20, ganz genau beschrieben, mit Kleidung. Danach eine Werbekampagne, und von der Richtung, die gewinnt, gibt es mehr.`,
+    `Stand ${K.STAND}. Auftrag von Fynn (25.11.2026): Videos, die einem Runna-Film auf Instagram «sehr sehr ähnlich» sind, dazu Formate, die auf Instagram sonst viele Aufrufe holen. Für Laufen, Hybrid und die Multisport-Auswahl, mindestens 20, ganz genau beschrieben, mit Kleidung. Danach eine Werbekampagne, und von der Richtung, die gewinnt, gibt es mehr. Am selben Abend kam ein zweites Video dazu (kuuttiaku); daraus ist die Richtung Manifest entstanden.`,
     "",
     `**${K.VIDEOS.length} Videos:** ${SPORTARTEN.map((s) => `${proSport[s]} ${s}`).join(", ")}, in ${K.RICHTUNGEN.length} Richtungen. ${K.RUNDE_1.length} davon sind Runde 1 (drei je Richtung), der Rest Runde 2.`,
     "",
@@ -57,9 +57,12 @@ function markdown() {
   for (const r of K.RICHTUNGEN) z.push(`- **${r.name}** (${r.kurz}). ${r.hypothese} *Risiko:* ${r.risiko}`);
   z.push("");
 
-  z.push(`## Die Vorlage: ${K.VORLAGE.titel}`, "", ...liste(K.VORLAGE.eckdaten), "", "| # | Zeit | Einstellung | Was passiert | Ton |", "|---|---|---|---|---|");
-  K.VORLAGE.shots.forEach((s, i) => z.push(`| ${i + 1} | ${s[0]}–${s[1]} | ${zelle(s[2])} | ${zelle(s[3])} | ${zelle(s[4])} |`));
-  z.push("", "**Was den Film ausmacht**", "", ...liste(K.VORLAGE.merkmale), "", "**Was wir übernehmen**", "", ...liste(K.VORLAGE.uebernehmen), "", "**Was wir anders machen**", "", ...liste(K.VORLAGE.andersMachen), "");
+  z.push("## Die Vorlagen", "");
+  K.VORLAGEN.forEach((vl, n) => {
+    z.push(`### ${n + 1}. ${vl.titel}`, "", ...liste(vl.eckdaten), "", "| # | Zeit | Einstellung | Was passiert | Ton und Text |", "|---|---|---|---|---|");
+    vl.shots.forEach((s, i) => z.push(`| ${i + 1} | ${s[0]}–${s[1]} | ${zelle(s[2])} | ${zelle(s[3])} | ${zelle(s[4])} |`));
+    z.push("", "**Was das Video ausmacht**", "", ...liste(vl.merkmale), "", "**Was wir übernehmen**", "", ...liste(vl.uebernehmen), "", "**Was wir anders machen**", "", ...liste(vl.andersMachen), "");
+  });
 
   z.push("## Für jedes Video", "");
   for (const g of K.GRUNDLAGEN) z.push(`### ${g.titel}`, "", ...liste(g.punkte), "");
@@ -89,6 +92,7 @@ function markdown() {
     if (v.slam) z.push(`**Schriftzug:** «${v.slam}»`, "");
     if (v.haken?.length) z.push(`**Haken:** ${v.haken.map((h, i) => `${h.id} «${h.text}»${i === 0 ? " (Runde 1)" : ""}`).join(" · ")}`, "");
     if (v.fragen?.length) z.push("**Fragen**", "", ...liste(v.fragen), "");
+    if (v.sprechtext?.length) z.push("**Stimme (Hochdeutsch, ruhig):**", "", ...v.sprechtext.map((t) => `> ${t}`), "", `**Grosse Wörter:** ${v.grosseWoerter.map((w) => `«${w}»`).join(" · ")}`, "");
     z.push("**Regie**", "", ...liste(v.regie), "");
     z.push("**Beschriftung**", "", "```text", v.beschriftung, "```", "");
     z.push(`**Titelbild:** ${v.titelbild}`, "");
@@ -169,6 +173,10 @@ function vorschau(v) {
   const satz = v.satz?.[0]?.text;
   const bilder = [];
   bilder.push(`<figure class="bild"><div class="rahmen film"><span class="absender">${ZEICHEN}${WORTMARKE}</span>${haken ? `<span class="haken-vs">${esc(haken)}</span>` : ""}</div><figcaption>0 s: ${haken ? "Absender und Haken" : "Absender"}</figcaption></figure>`);
+  if (v.grosseWoerter?.length) {
+    bilder.push(`<figure class="bild"><div class="rahmen film"><span class="gross-vs">${esc(v.grosseWoerter[0])}</span></div><figcaption>erstes grosses Wort</figcaption></figure>`);
+    bilder.push(`<figure class="bild"><div class="rahmen film sw"><span class="gross-vs">${esc(v.grosseWoerter[v.grosseWoerter.length - 1])}</span></div><figcaption>letztes Wort, schwarzweiss</figcaption></figure>`);
+  }
   if (satz) bilder.push(`<figure class="bild"><div class="rahmen film"><span class="satz-vs">${esc(satz)}</span></div><figcaption>Satz nach zwei Dritteln</figcaption></figure>`);
   if (v.slam) bilder.push(`<figure class="bild"><div class="rahmen film"><span class="slam-vs">${esc(v.slam).replace(" ", "<br>")}</span></div><figcaption>Schriftzug</figcaption></figure>`);
   bilder.push(`<figure class="bild"><div class="rahmen ende">${zeichenSvg("zeichen gross")}${wortmarkeSvg("wortmarke gross")}<span class="ende-text">Link in der Bio</span></div><figcaption>Endkarte</figcaption></figure>`);
@@ -217,6 +225,7 @@ function videoKarte(v) {
   ${v.requisiten?.length ? `<div><dt>Requisiten</dt><dd><ul>${v.requisiten.map((x) => `<li>${inline(x)}</li>`).join("")}</ul></dd></div>` : ""}
   <div><dt>Musik</dt><dd>${inline(v.musik)}</dd></div>
 </dl>
+${v.sprechtext?.length ? `<div class="stimme"><h4>Stimme, Hochdeutsch und ruhig</h4><blockquote>${v.sprechtext.map((t) => `<p>${esc(t)}</p>`).join("")}</blockquote><p class="gross-woerter" aria-label="Grosse Wörter">${v.grosseWoerter.map((w) => `<span>${esc(w)}</span>`).join("")}</p></div>` : ""}
 ${vorschau(v)}
 ${zeitleiste(v.shots, { marken })}
 <ol class="shots">
@@ -261,11 +270,18 @@ function html() {
   const uebersicht = K.VIDEOS.map(
     (v) => `<tr><td><a href="#${anker(v.id)}" class="vid">${esc(v.id)}</a></td><td>${esc(v.titel)}</td><td>${esc(RICHTUNG[v.richtung].name)}</td><td>${esc(v.sport)}</td><td class="zahl">${esc(v.laenge)}</td><td>${esc(v.drehtag)}</td><td class="zahl">${runde(v.id)}</td></tr>`,
   ).join("");
-  const vorlageZeilen = K.VORLAGE.shots.map((s, i) => `<tr><td class="zahl">${i + 1}</td><td class="zahl tc">${s[0]}–${s[1]}</td><td>${esc(s[2])}</td><td>${esc(s[3])}</td><td>${esc(s[4])}</td></tr>`).join("");
-  const vorlageLeiste = zeitleiste(
-    K.VORLAGE.shots.map((s) => [s[0], s[1], s[2], "", s[3], s[4], /RUNNA KNOWS/.test(s[3]) ? "Schriftzug" : ""]),
-    { marken: [{ t: 1.8, text: "Musik" }, { t: 11.68, text: "Satz" }, { t: 13.8, text: "Schriftzug" }] },
-  );
+  const vorlagen = K.VORLAGEN.map((vl, n) => {
+    const zeilen = vl.shots.map((s, i) => `<tr><td class="zahl">${i + 1}</td><td class="zahl tc">${s[0]}–${s[1]}</td><td>${esc(s[2])}</td><td>${esc(s[3])}</td><td>${esc(s[4])}</td></tr>`).join("");
+    const leiste = zeitleiste(vl.shots.map((s) => [s[0], s[1], s[2], "", s[3], s[4], ""]), { marken: vl.marken ?? [] });
+    return `<section class="vorlage" id="vorlage-${n + 1}"><h3 class="vorlage-titel"><span class="vid">${n + 1}</span> ${esc(vl.titel)}</h3>
+<ul>${vl.eckdaten.map((x) => `<li>${inline(x)}</li>`).join("")}</ul>
+${leiste}
+<div class="tabelle" style="margin-top:1rem"><table><thead><tr><th>#</th><th>Zeit</th><th>Einstellung</th><th>Was passiert</th><th>Ton und Text</th></tr></thead><tbody>${zeilen}</tbody></table></div>
+<div class="vorlage-merkmale">
+  <section class="block"><h3>Was das Video ausmacht</h3><ul>${vl.merkmale.map((x) => `<li>${inline(x)}</li>`).join("")}</ul></section>
+  <section class="block"><h3>Was wir übernehmen</h3><ul>${vl.uebernehmen.map((x) => `<li>${inline(x)}</li>`).join("")}</ul><h3 style="margin-top:1rem">Was wir anders machen</h3><ul>${vl.andersMachen.map((x) => `<li>${inline(x)}</li>`).join("")}</ul></section>
+</div></section>`;
+  }).join("");
   const grundlagen = K.GRUNDLAGEN.map((g) => `<section class="block" id="g-${g.id}"><h3>${esc(g.titel)}</h3><ul>${g.punkte.map((p) => `<li>${inline(p)}</li>`).join("")}</ul></section>`).join("");
   const drehtage = K.DREHTAGE.map(
     (d) => `<article class="drehtag" id="tag-${anker(d.id)}"><h3><span class="vid">${esc(d.id)}</span> ${esc(d.name)}</h3>
@@ -375,13 +391,14 @@ tbody tr:last-child td, tbody tr:last-child th { border-bottom: 0; }
 .filterleiste { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); padding-block: 0.6rem; border-bottom: 1px solid var(--linie); display: grid; gap: 0.45rem; }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
 .filtergruppe { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+@media (max-width: 760px) { .filterleiste { position: static; } .video { scroll-margin-top: 1rem; } }
 .filtergruppe .etikett { min-width: 4.6rem; }
 .filter { font: 600 0.85rem var(--schrift); color: var(--tinte); background: var(--flaeche); border: 1px solid var(--regel); border-radius: var(--r-pille); padding: 0.28rem 0.75rem; cursor: pointer; }
 .filter[aria-pressed="true"] { background: var(--tinte); color: var(--bg); border-color: var(--tinte); }
 .filterstand { font-size: 0.85rem; color: var(--grau); }
 .filterstand button { font: inherit; color: var(--rot); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
 .videos { display: grid; gap: 1.5rem; margin-top: 1.25rem; }
-.video { background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r-m); padding: 1.2rem 1.2rem 1.3rem; display: grid; gap: 1rem; scroll-margin-top: 9rem; }
+.video { background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r-m); padding: 1.2rem 1.2rem 1.3rem; display: grid; gap: 1rem; scroll-margin-top: 12rem; }
 .kopf { display: grid; gap: 0.35rem; }
 .kennung { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
 .kopf h3 { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.025em; }
@@ -409,6 +426,16 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .absender .wortmarke { height: 6px; width: auto; fill: var(--auf-film); }
 .haken-vs { position: absolute; top: 22%; left: 8%; right: 20%; font-weight: 800; font-size: 0.56rem; line-height: 1.15; }
 .satz-vs { font-weight: 600; font-size: 0.5rem; text-align: center; line-height: 1.2; }
+.gross-vs { font-weight: 800; font-size: 0.78rem; line-height: 0.95; text-align: center; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.rahmen.film.sw { background: radial-gradient(120% 80% at 30% 20%, #5a5a5a 0%, #121212 70%); }
+.stimme { display: grid; gap: 0.5rem; }
+.stimme blockquote { margin: 0; padding: 0.2rem 0 0.2rem 1rem; border-left: 3px solid var(--tinte); display: grid; gap: 0.25rem; }
+.stimme blockquote p { font-size: 1.12rem; font-weight: 600; letter-spacing: -0.01em; }
+.gross-woerter { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.gross-woerter span { font-weight: 800; font-size: 0.78rem; letter-spacing: 0.02em; background: var(--film); color: var(--auf-film); border-radius: 6px; padding: 0.15rem 0.45rem; }
+.vorlagen { display: grid; gap: 2.4rem; }
+.vorlage { display: grid; gap: 0.8rem; }
+.vorlage-titel { font-size: 1.35rem; font-weight: 800; letter-spacing: -0.02em; }
 .slam-vs { font-weight: 800; font-size: 0.88rem; line-height: 0.92; text-align: center; letter-spacing: -0.02em; }
 .zeichen.gross { width: 1.9rem; height: 2.1rem; fill: var(--auf-rot); }
 .wortmarke.gross { width: 4rem; height: auto; fill: var(--auf-rot); }
@@ -471,23 +498,17 @@ ${SYMBOLE}
 <header class="kopfbereich">
   <p class="dach">${zeichenSvg("zeichen")}Sniixx · Kampagne Winter 2026 · Stand ${esc(K.STAND)}</p>
   <h1>${K.VIDEOS.length} Drehbücher für Reels und Anzeigen</h1>
-  <p class="lead">Nah am Runna-Film, dazu die Formate, die auf Instagram sonst am meisten holen. Jede Einstellung mit Zeit, Bild, Kamera, Handlung, Ton und Text, dazu Kleidung, Drehtage und der Plan, wie die Kampagne entscheidet, welche Richtung gewinnt.</p>
+  <p class="lead">Nah am Runna-Film und am Video von kuuttiaku, dazu die Formate, die auf Instagram sonst am meisten holen. Jede Einstellung mit Zeit, Bild, Kamera, Handlung, Ton und Text, dazu Kleidung, Drehtage und der Plan, wie die Kampagne entscheidet, welche Richtung gewinnt.</p>
   <p class="zahlen"><span><b>${K.VIDEOS.length}</b> Videos</span>${SPORTARTEN.map((s) => `<span><b>${proSport[s]}</b> ${s}</span>`).join("")}<span><b>${K.RICHTUNGEN.length}</b> Richtungen</span><span><b>${K.DREHTAGE.length}</b> Drehtage</span><span><b>${K.RUNDE_1.length}</b> in Runde 1</span></p>
-  <nav class="inhalt" aria-label="Inhalt"><a href="#uebersicht">Übersicht</a><a href="#vorlage">Vorlage</a><a href="#grundlagen">Für jedes Video</a><a href="#kleidung">Kleidung</a><a href="#drehtage">Drehtage</a><a href="#videos">Videos</a><a href="#kampagne">Kampagne</a><a href="#quellen">Quellen</a></nav>
+  <nav class="inhalt" aria-label="Inhalt"><a href="#uebersicht">Übersicht</a><a href="#vorlage">Vorlagen</a><a href="#grundlagen">Für jedes Video</a><a href="#kleidung">Kleidung</a><a href="#drehtage">Drehtage</a><a href="#videos">Videos</a><a href="#kampagne">Kampagne</a><a href="#quellen">Quellen</a></nav>
 </header>
 
 <h2 id="uebersicht">Übersicht</h2>
 <div class="richtungen">${richtungen}</div>
 <div class="tabelle" style="margin-top:1rem"><table><thead><tr><th>Video</th><th>Titel</th><th>Richtung</th><th>Sport</th><th>Länge</th><th>Drehtag</th><th>Runde</th></tr></thead><tbody>${uebersicht}</tbody></table></div>
 
-<h2 id="vorlage">Die Vorlage: ${esc(K.VORLAGE.titel)}</h2>
-<ul>${K.VORLAGE.eckdaten.map((x) => `<li>${inline(x)}</li>`).join("")}</ul>
-${vorlageLeiste}
-<div class="tabelle" style="margin-top:1rem"><table><thead><tr><th>#</th><th>Zeit</th><th>Einstellung</th><th>Was passiert</th><th>Ton</th></tr></thead><tbody>${vorlageZeilen}</tbody></table></div>
-<div class="vorlage-merkmale">
-  <section class="block"><h3>Was den Film ausmacht</h3><ul>${K.VORLAGE.merkmale.map((x) => `<li>${inline(x)}</li>`).join("")}</ul></section>
-  <section class="block"><h3>Was wir übernehmen</h3><ul>${K.VORLAGE.uebernehmen.map((x) => `<li>${inline(x)}</li>`).join("")}</ul><h3 style="margin-top:1rem">Was wir anders machen</h3><ul>${K.VORLAGE.andersMachen.map((x) => `<li>${inline(x)}</li>`).join("")}</ul></section>
-</div>
+<h2 id="vorlage">Die Vorlagen</h2>
+<div class="vorlagen">${vorlagen}</div>
 
 <h2 id="grundlagen">Für jedes Video</h2>
 <div class="mit-bild"><div class="grundlagen">${grundlagen}</div>${sichererBereich()}</div>
