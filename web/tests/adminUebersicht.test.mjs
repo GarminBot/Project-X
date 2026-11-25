@@ -22,6 +22,11 @@ const {
   kurzStatus,
   laufText,
   GESAMT_WARNANTEIL,
+  kontoGruppe,
+  zaehleGruppen,
+  startFilter,
+  KONTO_FILTER,
+  STANDARD_FILTER,
 } = await import("../lib/adminUebersicht.ts");
 
 const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
@@ -191,6 +196,98 @@ test("Kurzstatus je Konto", async (t) => {
     assert.deepEqual(kurzStatus({ status: "abo", abo: aboLage({}) }, true), { text: "Abo monatlich", ton: "gut" });
     assert.deepEqual(kurzStatus({ status: "abo", abo: aboLage({ plan: "jahr", kuendigt: true }) }, true), { text: "Abo jährlich · gekündigt", ton: "gut" });
     assert.deepEqual(kurzStatus({ status: "abo", abo: aboLage({ verzug: true }) }, true), { text: "Abo · Zahlung offen", ton: "schlecht" });
+  });
+});
+
+// Fynn, 25.11.2026: „wenn es mehr werden verlier ich irgend wann den überblick,
+// bau mir dort ein filter ein … nur probezeit, nur abo, einrichtung nicht
+// abgeschlossen etc, standart soll es auf probezeit sein“.
+test("Filter der Kontenliste", async (t) => {
+  const aboLage = (x) => ({ aktiv: true, status: "active", plan: "monat", bis: "2026-12-24", kuendigt: false, verzug: false, verzugBis: null, text: "", ...x });
+  const LAGEN = {
+    laeuft: { status: "laeuft", tag: 4, verbleibend: 10, endetAm: "2026-12-04", hinweis: false, laenge: 14 },
+    abo: { status: "abo", abo: aboLage({}) },
+    verzug: { status: "abo", abo: aboLage({ verzug: true }) },
+    pausiert: { status: "pausiert", abo: aboLage({}), bis: "2027-02-03" },
+    keineEinrichtung: { status: "keine-einrichtung" },
+    abgelaufen: { status: "abgelaufen", tag: 40, seitTagen: 10, endetAm: "2026-11-15", syncBis: "2026-11-29", syncLaeuft: true, laenge: 30 },
+    dauerhaft: { status: "freigeschaltet", bis: null, verbleibend: null, hinweis: false },
+    befristet: { status: "freigeschaltet", bis: "2026-11-28", verbleibend: 3, hinweis: true },
+  };
+
+  await t.test("jedes Konto in genau einer Gruppe", () => {
+    assert.equal(kontoGruppe(LAGEN.laeuft, true), "probezeit");
+    assert.equal(kontoGruppe(LAGEN.abo, true), "abo");
+    assert.equal(kontoGruppe(LAGEN.verzug, true), "abo", "eine offene Zahlung ist noch ein Abo");
+    assert.equal(kontoGruppe(LAGEN.pausiert, true), "abo", "ein pausiertes Abo ist ein Abo");
+    assert.equal(kontoGruppe(LAGEN.keineEinrichtung, true), "einrichtung");
+    assert.equal(kontoGruppe(LAGEN.abgelaufen, true), "abgelaufen");
+    assert.equal(kontoGruppe(LAGEN.dauerhaft, true), "frei");
+    assert.equal(kontoGruppe(LAGEN.befristet, true), "frei");
+  });
+  await t.test("die offene Einrichtung geht vor, wie im Kurzstatus", () => {
+    for (const lage of Object.values(LAGEN)) assert.equal(kontoGruppe(lage, false), "einrichtung", lage.status);
+  });
+  await t.test("unter jedem Knopf trägt die Zeile das Wort des Knopfs", () => {
+    // Sonst sucht der Betreiber ein Konto unter dem falschen Knopf.
+    const wort = {
+      probezeit: /^Probezeit · Tag /,
+      abo: /^Abo\b/,
+      einrichtung: /^Einrichtung offen$/,
+      abgelaufen: /^Probezeit abgelaufen$/,
+      frei: /^(freigeschaltet$|frei bis )/,
+    };
+    for (const eingerichtet of [true, false]) {
+      for (const lage of Object.values(LAGEN)) {
+        const gruppe = kontoGruppe(lage, eingerichtet);
+        assert.match(kurzStatus(lage, eingerichtet).text, wort[gruppe], `${lage.status} steht unter «${gruppe}»`);
+      }
+    }
+  });
+  await t.test("je Gruppe ein Knopf, der Standard vorne, „Alle“ am Schluss", () => {
+    const werte = KONTO_FILTER.map((f) => f.wert);
+    assert.deepEqual([...werte].sort(), ["abgelaufen", "abo", "alle", "einrichtung", "frei", "probezeit"]);
+    assert.equal(werte[0], STANDARD_FILTER);
+    assert.equal(werte.at(-1), "alle");
+    // Eine leere Liste ohne Satz saehe aus wie ein Fehler beim Laden.
+    for (const f of KONTO_FILTER) assert.ok(f.label.trim() && f.leer.trim(), `«${f.wert}» ohne Beschriftung oder ohne Satz für die leere Liste`);
+  });
+  await t.test("die Knöpfe zählen, „Alle“ ist die Summe", () => {
+    assert.deepEqual(zaehleGruppen(["probezeit", "abo", "probezeit", "frei"]), { probezeit: 2, abo: 1, einrichtung: 0, abgelaufen: 0, frei: 1, alle: 4 });
+    assert.deepEqual(zaehleGruppen([]), { probezeit: 0, abo: 0, einrichtung: 0, abgelaufen: 0, frei: 0, alle: 0 });
+  });
+  await t.test("die Seite kommt mit der Probezeit, nach einer Änderung mit der Gruppe der offenen Zeile", () => {
+    assert.equal(STANDARD_FILTER, "probezeit");
+    assert.equal(startFilter(undefined), "probezeit");
+    assert.equal(startFilter(null), "probezeit");
+    assert.equal(startFilter("frei"), "frei");
+    assert.equal(startFilter("abgelaufen"), "abgelaufen");
+  });
+});
+
+test("Quelltext: der Filter über der Kontenliste", async (t) => {
+  const dashboard = lies("../app/admin/page.tsx");
+  const ohneKommentare = (s) =>
+    s
+      .split("\n")
+      .filter((z) => !/^\s*(\/\/|\*|\/\*)/.test(z))
+      .join("\n");
+  const filter = ohneKommentare(lies("../components/admin/KontenFilter.tsx"));
+
+  await t.test("Gruppe und Kurzstatus kommen aus derselben Lage", () => {
+    assert.match(dashboard, /status: kurzStatus\(pz, z\.eingerichtet\), gruppe: kontoGruppe\(pz, z\.eingerichtet\)/);
+  });
+  await t.test("nach einer Änderung startet der Filter auf der Gruppe der offenen Zeile", () => {
+    assert.match(dashboard, /const offeneGruppe = kontoZeilen\.find\(\(k\) => zeileOffen\(k\.z\.userId\)\)\?\.gruppe;/);
+    assert.match(dashboard, /<KontenFilter\s+start=\{startFilter\(offeneGruppe\)\}/);
+  });
+  await t.test("ein Klick fragt den Server nicht, die Wahl steht in der Adresse", () => {
+    // Ein Link oder router.push je Knopf liesse die Seite bei jedem Klick
+    // Kosten, Clubs und Einladungen neu laden. In der Adresse bleibt die Wahl
+    // beim Neuladen stehen.
+    assert.match(filter, /useSearchParams\(\)/);
+    assert.match(filter, /window\.history\.replaceState\(/);
+    assert.doesNotMatch(filter, /<Link\b|router\.(push|replace)\(/);
   });
 });
 

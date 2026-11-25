@@ -228,3 +228,76 @@ export function kurzStatus(lage: ProbezeitLage, eingerichtet: boolean): { text: 
       return { text: "Probezeit abgelaufen", ton: "schlecht" };
   }
 }
+
+// ── FILTER DER KONTENLISTE ──────────────────────────────────────────────────
+//
+// Seit dem 25.11.2026 steht ueber der Liste ein Filter (Fynn: „wenn es mehr
+// werden verlier ich irgend wann den überblick, bau mir dort ein filter ein,
+// wo ich einstellen kann, nur probezeit, nur abo, einrichtung nicht
+// abgeschlossen etc, standart soll es auf probezeit sein“). Gewaehlt wird im
+// Browser (components/admin/KontenFilter.tsx); welche Gruppe ein Konto hat,
+// wie viele hinter jedem Knopf stehen und womit die Seite kommt, steht hier.
+
+/** Die Gruppe eines Kontos in der Liste — genau eine je Konto. */
+export type KontoGruppe = "probezeit" | "abo" | "einrichtung" | "abgelaufen" | "frei";
+/** Was der Filter zeigen kann: eine Gruppe oder alle Konten. */
+export type KontoFilter = KontoGruppe | "alle";
+
+/** Womit die Seite kommt (Wunsch des Betreibers). */
+export const STANDARD_FILTER: KontoFilter = "probezeit";
+
+/**
+ * Die Knoepfe ueber der Liste, in dieser Reihenfolge. `leer` steht da, wenn
+ * niemand in der Gruppe ist — eine leere Liste ohne Satz saehe aus wie ein
+ * Fehler beim Laden.
+ */
+export const KONTO_FILTER: readonly { wert: KontoFilter; label: string; leer: string }[] = [
+  { wert: "probezeit", label: "Probezeit", leer: "Gerade ist niemand in der Probezeit." },
+  { wert: "abo", label: "Abo", leer: "Noch kein Konto mit Abo." },
+  { wert: "einrichtung", label: "Einrichtung offen", leer: "Niemand hängt in der Einrichtung." },
+  { wert: "abgelaufen", label: "Abgelaufen", leer: "Bei niemandem ist die Probezeit abgelaufen." },
+  { wert: "frei", label: "Freigeschaltet", leer: "Kein Konto ist freigeschaltet." },
+  { wert: "alle", label: "Alle", leer: "Noch kein Konto." },
+];
+
+/**
+ * In welche Gruppe ein Konto faellt. Dieselbe Reihenfolge wie `kurzStatus`:
+ * zuerst die Einrichtung, dann die Lage. So steht ein Konto nie unter einem
+ * Knopf, dessen Wort seine Zeile nicht zeigt. Ein pausiertes Abo ist ein Abo
+ * (der Athlet kommt zurueck), eine offene Zahlung auch (die Zeile zeigt sie rot).
+ */
+export function kontoGruppe(lage: ProbezeitLage, eingerichtet: boolean): KontoGruppe {
+  if (!eingerichtet) return "einrichtung";
+  switch (lage.status) {
+    case "keine-einrichtung":
+      return "einrichtung";
+    case "laeuft":
+      return "probezeit";
+    case "abo":
+    case "pausiert":
+      return "abo";
+    case "abgelaufen":
+      return "abgelaufen";
+    case "freigeschaltet":
+      return "frei";
+  }
+}
+
+/** Wie viele Konten hinter jedem Knopf stehen; „alle“ ist die Summe. */
+export function zaehleGruppen(gruppen: readonly KontoGruppe[]): Record<KontoFilter, number> {
+  const anzahl: Record<KontoFilter, number> = { probezeit: 0, abo: 0, einrichtung: 0, abgelaufen: 0, frei: 0, alle: gruppen.length };
+  for (const g of gruppen) anzahl[g] += 1;
+  return anzahl;
+}
+
+/**
+ * Der Filter, mit dem die Seite kommt. Nach einer Aenderung an einem Konto
+ * ist dessen Zeile wieder offen (`zeileOffen` in app/admin/page.tsx), dann
+ * steht der Filter auf seiner Gruppe. Sonst verschwaende das Konto, das eben
+ * aus der Probezeit freigeschaltet wurde, aus der Liste, waehrend oben
+ * „gespeichert“ steht — und mit ihm das Formular fuer den zweiten Versuch,
+ * wenn die Nachricht nicht ankam.
+ */
+export function startFilter(offeneGruppe: KontoGruppe | null | undefined): KontoFilter {
+  return offeneGruppe ?? STANDARD_FILTER;
+}
