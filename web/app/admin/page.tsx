@@ -37,21 +37,26 @@ import {
   widerrufeEinladungAction,
 } from "@/lib/adminActions";
 import {
+  KONTO_FILTER,
   betrag,
+  kontoGruppe,
   kostenZeilen,
   kurzStatus,
   laufText,
   mitZusatz,
   monatsName,
   prognoseMonatsende,
+  startFilter,
   taktLage,
   ungefaehr,
   vormonatsStart,
   warnungen,
+  zaehleGruppen,
   type StatusTon,
 } from "@/lib/adminUebersicht";
 import SubmitButton from "@/components/SubmitButton";
 import FreischaltungBis from "@/components/admin/FreischaltungBis";
+import KontenFilter from "@/components/admin/KontenFilter";
 import { Hinweis } from "@/components/dashboard/Bausteine";
 
 export const metadata = { title: "Admin" };
@@ -177,6 +182,37 @@ export default async function AdminDashboard({
   // Kontos ist offen — auch nach einem Fehler, damit das Formular dasteht.
   const zeileOffen = (userId: string) => u === userId && Boolean(gespeichert || freischaltung || fehler);
 
+  // ── Kontenliste: Lage, Kurzstatus und Gruppe je Konto, einmal gerechnet ──
+  const kontoZeilen = zeilen.map((z) => {
+    // Probezeit (lib/probezeit.ts): die Lage rechnet immer, WIRKEN tut sie
+    // nur mit COACH_PROBEZEIT_AKTIV=1 — deshalb steht der Schalter unten.
+    const pz = probezeitLage({
+      setupCompletedAt: z.setupCompletedAt,
+      registriertAm: z.registriertAm,
+      timezone: z.zeitzone,
+      freiBis: z.probezeitFreiBis,
+      freiDauerhaft: z.probezeitFreiDauerhaft,
+      bonusTage: z.probezeitBonusTage,
+      // Der Abo-Zustand aus Stripe (Kopie in athlete_profiles) — ein
+      // gueltiges Abo gewinnt vor Freischaltung und Probezeit.
+      abo: {
+        status: z.aboStatus,
+        bis: z.aboBis,
+        plan: z.aboPlan === "monat" || z.aboPlan === "jahr" ? z.aboPlan : null,
+        kuendigt: z.aboKuendigt,
+        pauseAb: z.aboPauseAb,
+        pauseBis: z.aboPauseBis,
+        subscriptionId: null,
+        customerId: null,
+      },
+    });
+    return { z, pz, status: kurzStatus(pz, z.eingerichtet), gruppe: kontoGruppe(pz, z.eingerichtet) };
+  });
+  // Der Filter darüber (components/admin/KontenFilter.tsx): Standard Probezeit,
+  // nach einer Änderung die Gruppe der Zeile, die wieder offen ist.
+  const anzahlJeFilter = zaehleGruppen(kontoZeilen.map((k) => k.gruppe));
+  const offeneGruppe = kontoZeilen.find((k) => zeileOffen(k.z.userId))?.gruppe;
+
   return (
     <div className="mx-auto w-full max-w-[64rem] space-y-5">
       <header className="rise rise-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -269,36 +305,17 @@ export default async function AdminDashboard({
           titel={`Kosten pro Athlet · ${monat}`}
           rechts={<span className="hidden text-[12px] text-faint sm:inline">Aufrufe</span>}
         />
-        <ul className="divide-y divide-hairline">
-          {zeilen.map((z) => {
-            // Probezeit (lib/probezeit.ts): die Lage rechnet immer, WIRKEN tut sie
-            // nur mit COACH_PROBEZEIT_AKTIV=1 — deshalb steht der Schalter unten.
-            const pz = probezeitLage({
-              setupCompletedAt: z.setupCompletedAt,
-              registriertAm: z.registriertAm,
-              timezone: z.zeitzone,
-              freiBis: z.probezeitFreiBis,
-              freiDauerhaft: z.probezeitFreiDauerhaft,
-              bonusTage: z.probezeitBonusTage,
-              // Der Abo-Zustand aus Stripe (Kopie in athlete_profiles) — ein
-              // gueltiges Abo gewinnt vor Freischaltung und Probezeit.
-              abo: {
-                status: z.aboStatus,
-                bis: z.aboBis,
-                plan: z.aboPlan === "monat" || z.aboPlan === "jahr" ? z.aboPlan : null,
-                kuendigt: z.aboKuendigt,
-                pauseAb: z.aboPauseAb,
-                pauseBis: z.aboPauseBis,
-                subscriptionId: null,
-                customerId: null,
-              },
-            });
-            const status = kurzStatus(pz, z.eingerichtet);
+        <KontenFilter
+          start={startFilter(offeneGruppe)}
+          knoepfe={KONTO_FILTER.map((f) => ({ ...f, anzahl: anzahlJeFilter[f.wert] }))}
+          zeilen={kontoZeilen.map(({ z, pz, status, gruppe }) => {
             const chatAnteil = z.usd > 0 ? Math.round((z.chatUsd / z.usd) * 100) : 0;
-            return (
-              <li key={z.userId}>
-                {/* Die ganze Zeile klappt die Freischaltung auf — nach einer
-                    Aenderung kommt die Seite mit ?u= zurueck und die Zeile ist offen. */}
+            return {
+              id: z.userId,
+              gruppe,
+              // Die ganze Zeile klappt die Freischaltung auf — nach einer
+              // Aenderung kommt die Seite mit ?u= zurueck und die Zeile ist offen.
+              inhalt: (
                 <details open={zeileOffen(z.userId) ? true : undefined} className="group">
                   <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1.5 py-2.5 sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_4.75rem_3.25rem_1rem] [&::-webkit-details-marker]:hidden">
                     <span className="min-w-0">
@@ -380,10 +397,10 @@ export default async function AdminDashboard({
                     )}
                   </div>
                 </details>
-              </li>
-            );
+              ),
+            };
           })}
-        </ul>
+        />
         <p className="mt-2 text-[12px] leading-relaxed text-faint">
           Nur Modellkosten (OpenRouter, Anthropic), gemessen je Aufruf. Probezeit-Schalter{" "}
           {probezeitAktiv() ? "an." : "aus — die Probezeit wird gerechnet und gezeigt, sperrt aber nichts."} Eine Zeile anklicken für
