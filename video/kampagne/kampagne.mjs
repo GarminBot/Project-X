@@ -1,0 +1,233 @@
+// Richtungen, Drehtage und Testplan der Kampagne (KAMPAGNE.md).
+// Zahlen aus der Recherche vom 25.11.2026 stehen mit Quelle in QUELLEN;
+// Herstellerzahlen (Virlo, Motion, Billo) sind nicht unabhängig geprüft.
+
+export const RICHTUNGEN = [
+  {
+    id: "kino",
+    name: "Kino",
+    kurz: "Freude, wie im Runna-Film",
+    hypothese: "Emotion und ein wiedererkennbarer Look stoppen den Daumen und bauen die Marke. Freude ist in Anzeigen von Trainings-Apps fast leer: In 335 Anzeigen von Runna zeigen 1.5 % Freude, obwohl 73 % der App-Bewertungen davon sprechen.",
+    risiko: "Weniger Klicks als die anderen Richtungen. Deshalb steht der Absender in den ersten 3 s.",
+  },
+  {
+    id: "alltag",
+    name: "Alltag",
+    kurz: "Das Leben kommt dazwischen, der Plan zieht nach",
+    hypothese: "Ein echtes Problem und seine Lösung in einer echten Woche führen am direktesten zur Registrierung.",
+    risiko: "Braucht echte Ereignisse (Turnier, kurze Nacht). Was nicht echt passiert, wird nicht gedreht.",
+  },
+  {
+    id: "pov",
+    name: "POV",
+    kurz: "Humor zum Weiterschicken",
+    hypothese: "Höchste Reichweite und die meisten Weiterleitungen, günstige Impressionen.",
+    risiko: "Viele lachen, wenige registrieren sich.",
+  },
+  {
+    id: "stimme",
+    name: "Stimme",
+    kurz: "Menschen reden: Mikrofon, Interview, Liste",
+    hypothese: "Echte Stimmen halten am längsten (Halte-Rate) und bauen Vertrauen. Runnas Mikrofon- und Frage-Videos holen 10- bis 100-mal mehr Aufrufe als ihre Produktvideos.",
+    risiko: "Länger (45 bis 60 s), und die Marke steht weniger im Zentrum.",
+  },
+  {
+    id: "beweis",
+    name: "Beweis",
+    kurz: "Das Produkt bei der Arbeit",
+    hypothese: "Weniger Reichweite, aber die besten Klicks und Registrierungen bei Leuten, die schon nach einem Plan suchen.",
+    risiko: "Organisch schwach (Produktvideos bei Runna: 5'000 bis 30'000 Aufrufe).",
+  },
+];
+
+// Runde 1: drei Videos je Richtung, über die Sportarten gemischt. Kann eines
+// nicht echt entstehen, rückt eines aus Runde 2 derselben Richtung nach.
+export const RUNDE_1 = [
+  "KINO-LA-1", "KINO-HY-1", "KINO-MS-2",
+  "ALLTAG-MS-1", "ALLTAG-MS-2", "ALLTAG-HY-1",
+  "POV-LA-1", "POV-HY-2", "POV-MS-1",
+  "STIMME-LA-1", "STIMME-LA-2", "STIMME-HY-1",
+  "BEWEIS-LA-1", "BEWEIS-LA-2", "BEWEIS-HY-1",
+];
+
+export const DREHTAGE = [
+  {
+    id: "D1",
+    name: "Feld und Wasser",
+    wann: "ein bewölkter Tag, 10:00 bis 15:45",
+    wo: "Feldweg mit Wiese und Waldrand, eine Pfütze oder Furt, ein gerader flacher Abschnitt von 40 m",
+    leute: "Fynn, eine Kamera-Person, die Nordic-Walkerin (ab 13:00)",
+    videos: ["KINO-LA-1", "POV-LA-1", "POV-LA-2", "BEWEIS-LA-1", "BEWEIS-LA-2", "KINO-MS-1 (DI Laufen)", "KINO-MS-4 (Laufen)", "STIMME-MS-1 (Pfütze, 120 fps)"],
+    ablauf: [
+      "10:00 Einlaufen, dann BEWEIS-LA-2 Zone 1 bis 3",
+      "10:45 KINO-LA-1 ohne die Pfütze",
+      "12:00 BEWEIS-LA-1 (Lauf-Teil) und die Zusatz-Shots für KINO-MS-1 und KINO-MS-4",
+      "13:00 POV-LA-1 mit der Walkerin",
+      "13:45 POV-LA-2 (die Typen draussen)",
+      "14:30 BEWEIS-LA-2 Zone 4 und 5",
+      "15:00 Pfütze zuletzt (nasse Schuhe): KINO-LA-1 Shot 13 und die Zeitlupen",
+    ],
+    packliste: ["Garmin geladen, die Einheit des Tages darauf", "EarPods mit Kabel", "Stativ, Powerbank", "zwei Paar rote Socken extra, zweite Schuhe, Handtuch, warme Jacke", "Stirnband, Hoodie, selbstgemachte Startnummer, drei Jacken (POV-LA-2)", "Einwilligung der Walkerin"],
+  },
+  {
+    id: "D1b",
+    name: "Lauftreff",
+    wann: "Samstag, 09:00 bis 11:00",
+    wo: "derselbe Feldweg oder ein breiter Uferweg",
+    leute: "Fynn, vier bis sechs Freundinnen und Freunde, eine Kamera-Person mit Velo",
+    videos: ["KINO-LA-4", "STIMME-LA-2", "POV-LA-2 (Wettkämpfer mit der Gruppe)"],
+    ablauf: ["09:00 Einwilligungen, rote Socken verteilen", "09:15 KINO-LA-4", "10:00 STIMME-LA-2 (Interviews im Laufen)", "10:40 POV-LA-2 Shot 4"],
+    packliste: ["rote Socken für alle (Fünferpack)", "Hand-Mikrofon mit rotem Würfel, zwei Funkmikrofone", "Velo für die Kamera-Person", "Einwilligungen"],
+  },
+  {
+    id: "D2",
+    name: "Morgen und Nebel",
+    wann: "früh 06:45 bis 08:15, Nachmittag 14:00 bis 16:30, an einem Tag mit Hochnebel",
+    wo: "Zuhause und Dorfstrasse (morgens), ein Hügel über der Nebeldecke (nachmittags)",
+    leute: "Fynn, eine Kamera-Person",
+    videos: ["KINO-LA-3", "KINO-LA-2", "ALLTAG-LA-1 (nur nach einer echten kurzen Nacht)"],
+    ablauf: ["06:45 KINO-LA-3 Shots 1 und 2 zuhause", "07:00 KINO-LA-3 draussen bis zum ersten Licht", "14:00 auf dem Hügel: KINO-LA-2 oben zuerst, solange die Sonne steht", "15:30 KINO-LA-2 unten im Nebel"],
+    packliste: ["Stirnlampe", "Stativ", "Wetter-App mit Nebelobergrenze, Webcam vom Hügel", "zweites Langarm", "Stirnlampe auch für den Abstieg"],
+  },
+  {
+    id: "D3",
+    name: "Box",
+    wann: "eine ruhige Zeit ohne Gäste, z. B. Sonntag 12:00 bis 16:00",
+    wo: "CrossFit-Box oder Gym mit Schlitten, Wall-Ball-Ziel, Rudergerät und Tür nach draussen (mit Erlaubnis)",
+    leute: "Fynn, ein Trainingspartner, ein Kollege als Kampfrichter, eine Kamera-Person",
+    videos: ["KINO-HY-1", "POV-HY-1", "POV-HY-2", "STIMME-HY-1", "ALLTAG-HY-1 (Training)", "BEWEIS-HY-1 (Kraft-Clips)", "KINO-MS-1 (MO Kraft)", "KINO-MS-4 (Hyrox, Fitness)", "STIMME-MS-1 (Kreide, 120 fps)"],
+    ablauf: ["12:00 STIMME-HY-1 (noch frisch, Stimme klar)", "12:45 KINO-HY-1", "13:45 POV-HY-2 mit dem Partner", "14:30 POV-HY-1 mit dem Kampfrichter", "15:15 Zusatz-Shots für KINO-MS-1, KINO-MS-4, BEWEIS-HY-1, ALLTAG-HY-1"],
+    packliste: ["Kreide", "Leiter für die Aufnahme von oben", "Funkmikrofon", "schwarzes Shirt für den Kampfrichter", "neue Schuhe im Karton (STIMME-HY-1)", "Einwilligungen, Erlaubnis der Box"],
+  },
+  {
+    id: "D4",
+    name: "Platz und Strasse",
+    wann: "11:00 bis 18:30 (Strasse am Tag, Platz ab 16:45 im Flutlicht)",
+    wo: "Nebenstrassen mit Kurven und einem Dorfbrunnen, Kunstrasen mit Flutlicht (mit Erlaubnis des Vereins)",
+    leute: "Fynn, Erich (Rennrad), fünf bis acht Mitspieler, drei Freunde als Trainer, eine Kamera-Person",
+    videos: ["KINO-MS-5", "KINO-MS-1 (Velo, Matchli)", "POV-MS-1", "KINO-MS-2", "BEWEIS-MS-1 (Match)", "KINO-MS-4 (Rennrad, Mountainbike, Fussball)"],
+    ablauf: ["11:00 KINO-MS-5 mit Erich", "13:30 KINO-MS-1 Velo-Shots, KINO-MS-4 Rennrad und Mountainbike", "15:30 POV-MS-1 am Spielfeldrand (noch hell)", "16:45 KINO-MS-2 im Flutlicht", "17:45 KINO-MS-1 Matchli, BEWEIS-MS-1, KINO-MS-4 Fussball"],
+    packliste: ["Ball, Pfeife, dunkle Leibchen", "rote Stutzen", "Stoppuhr, Klemmbrett, Trainerjacke ohne Wappen", "Rennrad, Helm, Velo für die Kamera-Person", "Einwilligungen, Erlaubnis des Vereins"],
+  },
+  {
+    id: "D5",
+    name: "Schnee",
+    wann: "sobald Schnee liegt, 10:00 bis 15:00",
+    wo: "eine Loipe mit Wald und offener Ebene",
+    leute: "Fynn (oder wer gut Langlauf fährt), eine Kamera-Person auf Ski",
+    videos: ["KINO-MS-3", "KINO-MS-4 (Langlauf)", "STIMME-MS-1 (Schnee, 120 fps)"],
+    ablauf: ["10:00 Wald-Shots", "12:00 Ebene und Supertotale", "14:00 der Fall in den Tiefschnee zuletzt"],
+    packliste: ["Langlauf-Ausrüstung", "rote Mütze", "Handwärmer für den Akku", "Loipenpass"],
+  },
+  {
+    id: "D6",
+    name: "Chlauslauf",
+    wann: "Samstag, 5.12.2026",
+    wo: "Start- und Zielgelände in Niederrohrdorf, mit Erlaubnis des Veranstalters",
+    leute: "Fynn, eine zweite Person für die Einwilligungen",
+    videos: ["STIMME-LA-1"],
+    ablauf: ["eine Stunde vor dem ersten Start aufbauen", "Mikrofon steht, bis die letzten im Ziel sind"],
+    packliste: ["Mikrofon mit rotem Würfel auf Stativ", "Schild A3 «Warum läufst du heute?»", "zwei Handys auf Stativen, Funkmikrofon", "viele Einwilligungen, Stifte", "Flyer"],
+  },
+  {
+    id: "W",
+    name: "Über eine Woche",
+    wann: "eine normale Trainingswoche, jeden Tag 10 Minuten",
+    wo: "wo das Training wirklich stattfindet",
+    leute: "Fynn, meist allein mit Stativ",
+    videos: ["ALLTAG-MS-1", "BEWEIS-HY-1", "ALLTAG-LA-2 (Folgen 1 und 2)"],
+    ablauf: ["jeden Tag zwei Clips: einer vom Training, einer vom Alltag davor"],
+    packliste: ["Stativ", "/plan der Woche"],
+  },
+  {
+    id: "B",
+    name: "Bildschirm",
+    wann: "eine Stunde zuhause, nach den Drehtagen",
+    wo: "am Handy",
+    leute: "Fynn",
+    videos: ["alle Bildschirmaufnahmen: /plan, Chat, Garmin-Menü, Zonen, Kalender"],
+    ablauf: ["Nicht-stören an, volle Helligkeit, Hochformat", "jede Aufnahme mit 2 s Ruhe davor und danach", "langsam scrollen: schneller machen kann ich im Schnitt, langsamer nicht"],
+    packliste: ["Handy geladen", "die echten Chats und Pläne der Drehtage"],
+  },
+];
+
+export const TESTPLAN = {
+  phasen: [
+    {
+      titel: "Phase 0: gratis vortesten",
+      punkte: [
+        "Jedes fertige Video zuerst als normales Reel posten, zwei bis drei pro Woche, abends 18:30.",
+        "Nach sieben Tagen ablesen: Aufrufe, durchschnittliche Wiedergabedauer, Weiterleitungen, Gespeichert, neue Follower. Vergleich mit dem Median deines Kontos.",
+        "Was deutlich über dem Median liegt, geht sicher in Phase 1.",
+      ],
+    },
+    {
+      titel: "Phase 1: Richtungs-Test (7 Tage, bezahlt)",
+      punkte: [
+        "Eine Kampagne, optimiert auf «Einrichtung abgeschlossen». Das Ereignis schickt die App schon über die Conversions API an Meta (lib/marketing/plattformen/meta.ts).",
+        "Fünf Anzeigengruppen, eine pro Richtung, je die drei Videos der Runde 1. Pro Gruppe ein Konzept: So vermischt Meta die Richtungen nicht.",
+        "Zielgruppe breit: Deutschschweiz, 18 bis 55, Advantage+-Zielgruppe, Platzierungen automatisch.",
+        "Budget: CHF 10 bis 15 pro Tag und Gruppe, also CHF 350 bis 525 für sieben Tage. Meta empfiehlt, 20 bis 30 % des Werbegelds fürs Testen zu reservieren.",
+        "Ziel-Adresse je Video: https://sniixx.com/?utm_source=meta&utm_medium=paid&utm_campaign=drehbuch-winter-2026&utm_content=<video-id klein>. So zählt jede Registrierung in unserer Datenbank beim richtigen Video.",
+        "Anzeigenname: Video-ID und Haken, z. B. «KINO-LA-1_A». Endkarte mit «14 Tage kostenlos testen».",
+        "Keine Varianten desselben Videos: Fast gleiche Anzeigen behandelt Meta als eine. Die Haken B und C kommen in Phase 2.",
+      ],
+    },
+    {
+      titel: "Phase 2: mehr von der Richtung, die gewinnt",
+      punkte: [
+        "Vom Sieger-Video drei bis fünf neue Anfänge (die ersten 1 bis 3 s): die Haken B und C aus dem Drehbuch und neue. Ein neuer Anfang hebt die Haken-Rate, ein neuer Mittelteil die Halte-Rate.",
+        "Drei neue Videos derselben Richtung mit einer anderen Sportart: zuerst die Drehbücher der Runde 2 dieser Richtung.",
+        "Die Sieger in eine Dauer-Kampagne (Advantage+). Jede Woche die schwächste Anzeige ersetzen. Eine Dauer-Anzeige pausieren, wenn ihre Kosten pro Einrichtung zwei Tage lang 20 % über dem Schnitt liegen.",
+      ],
+    },
+  ],
+  kennzahlen: [
+    { name: "Haken-Rate", formel: "3-Sekunden-Wiedergaben ÷ Impressionen", richtwert: "Schnitt 25 %, gut ab 30 % (88'329 Meta-Anzeigen, 1. Halbjahr 2026)" },
+    { name: "Halte-Rate", formel: "ThruPlays ÷ 3-Sekunden-Wiedergaben", richtwert: "40 bis 50 % normal, unter 30 % schwach" },
+    { name: "Link-Klickrate", formel: "Link-Klicks ÷ Impressionen", richtwert: "0.9 bis 1.5 % normal" },
+    { name: "Kosten pro Einrichtung", formel: "Ausgaben ÷ «Einrichtung abgeschlossen»", richtwert: "die Zahl, die zählt; dazu die Registrierungen mit diesem utm_content in unserer Datenbank" },
+  ],
+  regeln: [
+    "Nicht vor drei Tagen und rund 2'000 Impressionen urteilen.",
+    "Eine Anzeige stoppen, wenn sie das Doppelte deiner Ziel-Kosten pro Einrichtung ausgegeben hat, ohne eine einzige Einrichtung.",
+    "Sieger ist die tiefste Kosten pro Einrichtung nach mindestens 10'000 Impressionen.",
+    "Ehrlich zum Budget: Mit CHF 10 bis 15 pro Tag kommt keine Gruppe auf die rund 50 Einrichtungen pro Woche, die Meta zum Lernen braucht. Darum entscheiden zuerst Haken-Rate, Halte-Rate und Klickrate; die Registrierungen in der Datenbank bestätigen.",
+    "Erwartung: Auf 20 bis 25 Anzeigen kommt etwa ein klarer Sieger. Das ist normal, kein Misserfolg.",
+  ],
+  meta: [
+    "Kein Text, der dem Zuschauer einen Gesundheits- oder Fitnesszustand unterstellt («Ist deine HRV im Keller?»). Deshalb erzählen unsere Haken in der Ich-Form.",
+    "Kein Vorher-nachher, kein Körperbild, keine Heilversprechen: Die Prüfung der App sperrt sie.",
+    "Musik in Anzeigen nur aus der Meta Sound Collection oder eigene.",
+    "Partnerschaftsanzeigen über das Konto von Mitwirkenden (z. B. Noe) kosten laut Meta im Schnitt 19 % weniger pro Ergebnis.",
+    "Ein bis zwei Standbilder als Vergleich lohnen sich (z. B. ein Bild aus KINO-LA-1 mit dem Satz): Meta empfiehlt Bilder im Mix.",
+  ],
+};
+
+export const QUELLEN = [
+  { was: "Runna: Plakate der Kampagne «Runna Knows» am New York Marathon", url: "https://manfromuncle.info/work/runna/" },
+  { was: "Runna mit SubwayTakes, 643'000 Aufrufe", url: "https://www.youtube.com/shorts/yq35HNovBjg" },
+  { was: "Runna, Frage-Karte «unhinged long run», 2.5 Mio.", url: "https://www.tiktok.com/@runna/video/7491347299264630038" },
+  { was: "Runna, offenes Mikrofon New York, 1.5 Mio.", url: "https://www.tiktok.com/@runna/video/7568862313889959170" },
+  { was: "Analyse von 335 Runna-Anzeigen (Freude 1.5 %)", url: "https://www.rocketshiphq.com/i-analyzed-335-runna-ads-with-ai-what-i-would-do-as-a-creative-strategist/" },
+  { was: "Pace-Leiter, 4.8 Mio.", url: "https://www.tiktok.com/@nicofelich/video/7315546376148880686" },
+  { was: "«Types of runners», 17.2 Mio.", url: "https://www.tiktok.com/@daniel.labelle/video/6853892341690879238" },
+  { was: "Interview im Laufen (Kate Mackz)", url: "https://dailydot.com/how-many-miles-you-running-tiktok-white-house" },
+  { was: "Under Armour, Trainingstagebuch in vier Folgen", url: "https://shortyawards.com/15th/virtual-training-diary" },
+  { was: "Fitness-Formate, Ausbruch über den Median (Herstellerzahlen)", url: "https://virlo.ai/tiktok-ideas/fitness" },
+  { was: "Hyrox-Formate (Herstellerzahlen)", url: "https://virlo.ai/agents/hyrox-pbdffw" },
+  { was: "Training neben dem 9-to-5 (Herstellerzahlen)", url: "https://virlo.ai/agents/ironman-70-3-training-bcq58k" },
+  { was: "Mosseri: Weiterleitungen treiben die Reichweite", url: "https://www.socialmediatoday.com/news/instagram-chief-post-share-rates-key-driver-reach/716540/" },
+  { was: "System1 für TikTok: Marke in den ersten 2 s", url: "https://ads.tiktok.com/business/en-US/blog/creative-effectiveness" },
+  { was: "iSpot: On mit Elmo, Marke übersehen", url: "https://www.ispot.tv/hub/character-appeal-vs-brand-recall-key-insights-from-on-runnings-elmo-campaign/" },
+  { was: "Meta: Reels mit Ton", url: "https://developers.facebook.com/blog/post/2024/11/07/unlock-the-power-of-reel-ads/" },
+  { was: "Meta: Tipps für Reels (Dez. 2025)", url: "https://www.socialmediatoday.com/news/meta-shares-reels-tips-for-marketers/806808/" },
+  { was: "Emplifi: Sprache und Gesicht in Reels", url: "https://www.socialmediatoday.com/news/human-speech-and-presence-help-drive-reels-engagement/815381" },
+  { was: "Meta: Budget für Tests, verschiedene Konzepte", url: "https://business.meta.com/news/three-steps-to-optimize-your-performance-with-creative-diversification/" },
+  { was: "Meta Andromeda: Vielfalt statt Varianten", url: "https://business.meta.com/news/the-creative-advantage-unlocking-the-power-of-diversification-with-meta-andromeda/" },
+  { was: "Haken-Rate und Halte-Rate, 88'329 Anzeigen (Herstellerzahlen)", url: "https://billo.app/blog/hook-rate-to-hold-rate" },
+  { was: "Testen für Abo-Apps (RevenueCat)", url: "https://www.revenuecat.com/blog/growth/high-velocity-creative-testing-framework-apps-meta" },
+  { was: "Sieger-Quote 2026 (Herstellerzahlen)", url: "https://motionapp.com/thumbstop-pulse/cb2026-key-benchmarks-and-insights" },
+  { was: "Lernphase bei Meta", url: "https://www.jonloomer.com/learning-phase/" },
+  { was: "Meta-Richtlinien für Fitness-Anzeigen", url: "https://www.magier.com/blog/meta-ads-creative-best-practices-for-health-and-fitness-brands" },
+];
