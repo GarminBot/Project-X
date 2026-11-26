@@ -10,7 +10,7 @@ Die Daten stehen in [kampagne/](kampagne/). Daraus baut `node werkzeug/kampagne.
 
 | Video | Titel | Richtung | Sport | Länge | Drehtag | Runde |
 |---|---|---|---|---|---|---|
-| [KINO-LA-1](#kino-la-1) | Kopfhörer rein | Kino | Laufen | 16.2 s | D1 | 1 |
+| [KINO-LA-1](#kino-la-1) | Kopfhörer rein | Kino | Laufen | 16.32 s | D1 | 1 |
 | [KINO-LA-2](#kino-la-2) | Über dem Nebel | Kino | Laufen | 16.2 s | D2 | 2 |
 | [KINO-LA-3](#kino-la-3) | Stirnlampe | Kino | Laufen | 16.2 s | D2 | 2 |
 | [KINO-LA-4](#kino-la-4) | Lauftreff | Kino | Laufen | 16.2 s | D1 | 2 |
@@ -157,7 +157,8 @@ Die Kampagne soll zeigen, welche Richtung bei uns wirkt. Deshalb ist jede Richtu
 ### Kamera (iPhone)
 
 - **Einstellungen → Kamera → Video aufnehmen: 4K, 25 fps.** Das Licht in der Schweiz flackert mit 50 Hz. Mit 25 fps flimmert nichts in der Halle, im Gym und unter Strassenlampen. Runna ist auch mit 25 fps gedreht.
-- **Im selben Menü «HDR-Video» ausschalten.** Sonst wirken die Clips im Schnitt flau (so war das Uhren-Video im Selbstversuch).
+- **Im selben Menü «HDR-Video» ausschalten, also SDR.** Instagram zeigt HDR je nach Handy zu hell oder flau, und Bildschirmaufnahmen, Endkarte und Schrift sind SDR: gemischt gibt das Farbsprünge. Im Selbstversuch musste das HDR-Video der Uhr erst umgerechnet werden, sonst war es flau.
+- **Einstellungen → Kamera → Formate: «Hohe Effizienz» (HEVC), ProRes aus, kein Apple Log.** ProRes braucht in 4K rund 1 GB für 10 Sekunden, HEVC rund 30 MB. Ein Drehtag in ProRes wären über 100 GB, die weder aufs Handy passen noch zu mir kommen, und Instagram rechnet am Ende ohnehin auf 1080×1920 mit wenig Datenrate herunter. Apple Log braucht eine Farbkorrektur, sonst ist es flau. In der Blackmagic-App dasselbe: H.265, Rec.709.
 - **Einstellungen → Kamera → Zeitlupe aufnehmen: 1080p, 120 fps.** Zeitlupe nur dort, wo im Drehbuch «120 fps» steht.
 - **Raster einschalten** (Einstellungen → Kamera → Raster): Horizont gerade, Person auf einer Drittellinie.
 - **Immer hochkant drehen (9:16)**, das Handy senkrecht. Nichts quer filmen, auch keine Totalen.
@@ -492,7 +493,7 @@ Ein Shot: Zeit in Sekunden (25 fps), Bild, Kamera (Position, Höhe, Objektiv, Be
 
 ### KINO-LA-1 «Kopfhörer rein»
 
-**Kino · Laufen · 16.2 s · Drehtag D1 · Runde 1**
+**Kino · Laufen · 16.32 s · Drehtag D1 · Runde 1**
 
 Der Runna-Film, so nah wie es geht: Kopfhörer rein, auf der Garmin die Einheit aus Sniixx starten, dann nur noch Freude im Feld, am Schluss durch die Pfütze.
 
@@ -505,25 +506,25 @@ Der Runna-Film, so nah wie es geht: Kopfhörer rein, auf der Garmin die Einheit 
 | Licht | Bewölkt oder Hochnebel, 10 bis 15 Uhr. Kein Regen. |
 | Kleidung | Grundgarderobe: Ecru-Langarm (ab 8 °C das T-Shirt), dunkle Shorts, rote Socken, helle Schuhe, weisse Kabel-Kopfhörer, Garmin. |
 | Requisiten | Garmin mit der Einheit des Tages (im Plan «Auf der Uhr» prüfen); Apple EarPods mit Kabel; Stativ; trockene rote Socken und zweite Schuhe; Handtuch, warme Jacke |
-| Musik | Hell und treibend, Indie oder Indie-Dance mit Gitarre, 170 bis 180 BPM (halbtaktig 85 bis 90), ohne Gesang in den ersten vier Sekunden. Einsatz genau auf den Tastendruck bei 1.8 s, Atempause bei 8.7 s. |
+| Musik | Eigener Track (ton/kampagne-kino.js, auch für Anzeigen frei): hell und treibend, Indie mit gezupften Gitarren, 166.7 BPM, ein Schlag genau 9 Bilder. Bis 1.80 s gedämpft wie aus dem Kopfhörer, Drop genau auf dem Tastendruck, Atempause bei der Supertotale (9.00 bis 10.44 s), Stopp bei 13.32 s, Schriftzug-Schlag mit den zwei Glocken bei 14.04 s. |
 | Ziel-Adresse (Anzeige) | https://sniixx.com/?utm_source=meta&utm_medium=paid&utm_campaign=drehbuch-winter-2026&utm_content=kino-la-1 |
 
 | # | Zeit | Bild | Kamera | Was passiert | Ton | Text im Bild |
 |---|---|---|---|---|---|---|
-| 1 | 0.0–0.8 | Nah von hinten: Hinterkopf und Schultern | 1 m hinter Fynn, Schulterhöhe leicht von unten, 1×, Stativ | steckt den rechten Kabel-Kopfhörer ins Ohr, der Atem dampft | Wind, Kabelrascheln | Absender klein oben links (bis 3.0 s) |
-| 2 | 0.8–1.7 | Gross: Gesicht schräg von vorne | 1.5 m, Augenhöhe, 2× (Hintergrund ganz unscharf) | Augen zu, atmet langsam aus (Dampfwolke), rückt den Kopfhörer zurecht, öffnet die Augen und senkt den Blick zur Uhr | Ausatmen |  |
-| 3 | 1.7–3.2 | Detail: linkes Handgelenk mit der Garmin | über die rechte Schulter von oben, 30 cm, 1×, die Uhr im mittleren Drittel | Auf dem Display steht der Name der Einheit aus Sniixx, gut lesbar. Der Daumen drückt die Start-Taste, die Uhr vibriert, der erste Schritt erscheint. | Musik setzt genau auf den Tastendruck ein (1.8 s), das Piepen der Uhr bleibt hörbar |  |
-| 4 | 3.2–4.3 | Halbnah von unten gegen den Himmel | Hüfthöhe, schräg nach oben, 1×, statisch | Blick von der Uhr hoch in die Weite, kurzes Lächeln, dreht sich nach rechts und läuft aus dem Bild. Der leere Himmel steht noch 0.4 s. | Musik |  |
-| 5 | 4.3–5.3 | Detail Beine von der Seite | 30 cm über dem Boden, fährt mit (Velo oder Mitlaufen), 1× | Schritte von links nach rechts, rote Socken und helle Schuhe gross, Kies spritzt | Musik, Schritte |  |
-| 6 | 5.3–6.3 | Nah von vorne | Kamera-Person läuft voraus und hält das Handy über die Schulter zurück (0.5×), oder geht geführt rückwärts (1×) | läuft locker auf die Kamera zu, Blick nach vorne, am Ende ein kurzes Grinsen in die Linse | Musik |  |
-| 7 | 6.3–7.5 | Totale von der Seite, Waldrand dahinter | 15 m weg, 2×, Stativ | drei grosse Hüpfer mit ausgebreiteten Armen («Flugzeug»), quer durchs Bild von links nach rechts | Musik |  |
-| 8 | 7.5–8.7 | Halbtotale von vorne, viel Himmel | Kniehöhe, 1×, statisch | kommt auf die Kamera zu, Flugzeugarme, reisst den rechten Arm hoch (Faust), springt, dreht nach links ab | Musik |  |
-| 9 | 8.7–10.2 | Supertotale: winzige Figur im Feld | 60 bis 100 m weg, 3× oder 5×, Stativ, Horizont im unteren Drittel | bleibt stehen und dreht sich zweimal mit ausgebreiteten Armen im Kreis | Atempause: die Musik wird dünn, Wind |  |
-| 10 | 10.2–11.7 | Nah, Weitwinkel | 50 cm vor dem Gesicht, Brusthöhe leicht von unten, 0.5× | lacht laut (echt, siehe Regie), streckt die rechte Hand zur Linse, als wolle er sie greifen, und zeigt dann auf den Zuschauer | Musik wieder voll |  |
-| 11 | 11.7–12.4 | Boden: Füsse rauschen vorbei | Handy flach am Wegrand, 0.5× | die Füsse fliegen 40 cm an der Linse vorbei, rote Socken, Kies | Musik, Knirschen | Satz (Variante A, B oder C), Mitte |
-| 12 | 12.4–13.6 | Totale am Wasser | Stativ, 2×, Steg oder Ufer quer im Bild | läuft über den Steg oder dem Ufer entlang, Arme ausgebreitet, von links nach rechts | Musik | Satz steht |
-| 13 | 13.6–15.0 | Halbtotale tief von der Seite: die Pfütze | 20 cm über dem Wasser, 1×, statisch; dazu ein Take mit 120 fps | rennt durch die Pfütze oder die Furt, das Wasser spritzt hoch, läuft rechts aus dem Bild; das leere Bild steht 0.5 s | bei 13.6 s bricht die Musik ab, nur das Spritzen; bei 13.8 s Schlag und die zwei Glocken | ab 13.8 s Schriftzug «DU LÄUFST.» (ersetzt den Satz) |
-| 14 | 15.0–16.2 | Endkarte | keine Kamera: im Schnitt | Signalrot über das ganze Bild, Zeichen und Wortmarke weiss in der Mitte | die zwei Glocken klingen aus | «Link in der Bio» (Beitrag) oder «14 Tage kostenlos testen» (Anzeige) |
+| 1 | 0.00–0.60 | Nah von hinten: Hinterkopf und Schultern | 1 m hinter Fynn, Schulterhöhe leicht von unten, 1×, Stativ | steckt den rechten Kabel-Kopfhörer ins Ohr, der Atem dampft | Wind, Kabelrascheln; die Musik leise und dumpf wie aus dem Kopfhörer | Absender klein oben links (bis 3.0 s) |
+| 2 | 0.60–1.20 | Gross: Gesicht schräg von vorne | 1.5 m, Augenhöhe, 2× (Hintergrund ganz unscharf) | Augen zu, atmet langsam aus (Dampfwolke), rückt den Kopfhörer zurecht, senkt den Blick zur Uhr | Ausatmen, Musik weiter dumpf |  |
+| 3 | 1.20–3.24 | Detail: linkes Handgelenk mit der Garmin | über die rechte Schulter von oben, 30 cm, 1×, die Uhr im mittleren Drittel | Von 1.20 bis 1.80 s steht der Name der Einheit aus Sniixx lesbar auf dem Display. Genau bei 1.80 s drückt der Daumen Start, die Uhr vibriert, der erste Schritt erscheint. | der Drop genau auf dem Tastendruck (1.80 s), das Piepen der Uhr bleibt hörbar |  |
+| 4 | 3.24–4.68 | Halbnah von unten gegen den Himmel | Hüfthöhe, schräg nach oben, 1×, statisch | Blick von der Uhr hoch in die Weite, kurzes Lächeln, dreht sich nach rechts und läuft aus dem Bild. Der leere Himmel steht noch 0.4 s. | Musik, E-Dur |  |
+| 5 | 4.68–5.76 | Detail Beine von der Seite | 30 cm über dem Boden, fährt mit (Velo oder Mitlaufen), 1× | Schritte von links nach rechts, rote Socken und helle Schuhe gross, Kies spritzt | Musik wechselt nach H-Dur, Schritte |  |
+| 6 | 5.76–6.84 | Nah von vorne | Kamera-Person läuft voraus und hält das Handy über die Schulter zurück (0.5×), oder geht geführt rückwärts (1×) | läuft locker auf die Kamera zu, Blick nach vorne, am Ende ein kurzes Grinsen in die Linse | Musik |  |
+| 7 | 6.84–7.92 | Totale von der Seite, Waldrand dahinter | 15 m weg, 2×, Stativ | drei grosse Hüpfer mit ausgebreiteten Armen («Flugzeug»), quer durchs Bild von links nach rechts | Musik |  |
+| 8 | 7.92–9.00 | Halbtotale von vorne, viel Himmel | Kniehöhe, 1×, statisch | kommt auf die Kamera zu, Flugzeugarme, reisst den rechten Arm hoch (Faust), springt, dreht nach links ab | Musik, cis-Moll |  |
+| 9 | 9.00–10.44 | Supertotale: winzige Figur im Feld | 60 bis 100 m weg, 3× oder 5×, Stativ, Horizont im unteren Drittel | bleibt stehen und dreht sich zweimal mit ausgebreiteten Armen im Kreis | Atempause: nur Gitarre und Fläche, ein Anstieg, Wind |  |
+| 10 | 10.44–11.52 | Nah, Weitwinkel | 50 cm vor dem Gesicht, Brusthöhe leicht von unten, 0.5× | lacht laut (echt, siehe Regie), streckt die rechte Hand zur Linse, als wolle er sie greifen, und zeigt dann auf den Zuschauer | wieder voll, A-Dur, Becken auf dem Schnitt |  |
+| 11 | 11.52–12.24 | Boden: Füsse rauschen vorbei | Handy flach am Wegrand, 0.5× | die Füsse fliegen 40 cm an der Linse vorbei, rote Socken, Kies | Musik, Knirschen | Satz (Variante A, B oder C), Mitte |
+| 12 | 12.24–13.32 | Totale am Wasser | Stativ, 2×, Steg oder Ufer quer im Bild | läuft über den Steg oder dem Ufer entlang, Arme ausgebreitet, von links nach rechts | Musik, am Ende ein kurzer Wirbel | Satz steht |
+| 13 | 13.32–15.12 | Halbtotale tief von der Seite: die Pfütze | 20 cm über dem Wasser, 1×, statisch; dazu ein Take mit 120 fps | rennt durch die Pfütze oder die Furt, das Wasser spritzt hoch, läuft rechts aus dem Bild; das leere Bild steht bis 15.12 s | bei 13.32 s Stopp der Musik, nur das Spritzen; bei 14.04 s Schlag, E-Dur und die zwei Glocken | ab 14.04 s Schriftzug «DU LÄUFST.» (ersetzt den Satz) |
+| 14 | 15.12–16.32 | Endkarte | keine Kamera: im Schnitt | Signalrot über das ganze Bild, Zeichen und Wortmarke weiss in der Mitte | die zwei Glocken klingen aus | «Link in der Bio» (Beitrag) oder «14 Tage kostenlos testen» (Anzeige) |
 
 **Satz nach zwei Dritteln:** A «Dein Coach denkt voraus.» (Runde 1) · B «Laufen darf leicht sein. Planen auch.» · C «Dein Plan kennt deine Nacht.»
 
@@ -2452,7 +2453,12 @@ cd video
 node werkzeug/kampagne.mjs --md                         # diese Datei
 node werkzeug/kampagne.mjs --html=out/kampagne.html     # die Seite zum Drehen
 cd ../web && node --experimental-strip-types --import ./tests/register.mjs ../video/werkzeug/kampagne-pruefen.mjs
+cd ../video
+node ton/baue-ton.mjs --kampagne=KINO-LA-1             # der eigene Track (public/ton/, nicht versioniert)
+node werkzeug/kampagne-animatic.mjs KINO-LA-1          # Animatic mit Musik (out/kampagne/)
 ```
+
+Eigene Musik haben bisher: KINO-LA-1 (Feld `takt`, Arrangement in `ton/kampagne-kino.js`). Dort verlangt die Prüfung jeden Schnitt nach dem Drop auf einem Schlag und auf einem ganzen Bild (25 fps), dazu Drop, Stopp und Schriftzug. Wer Schnitte verschiebt, verschiebt die Abschnitte im Arrangement mit (sie stehen dort in Schlägen).
 
 Die Prüfung schickt jeden Text in «…» aus Ton und Text im Bild, jeden Satz, Schriftzug, Haken und jede Frage durch `pruefeText` (art «allgemein») und jede Beschriftung durch `pruefeText` (art «instagram», höchstens 5 Hashtags). Dazu: Zeiten lückenlos und steigend, die Länge stimmt, Haken höchstens 7 Wörter, Satz höchstens 64 Zeichen, drei Videos je Richtung in Runde 1, jeder Drehtag und jedes Video existiert. Ein Befund heisst Exit 1. Ändert sich die Probezeit (`PROBEZEIT_TAGE`) oder eine gesperrte Aussage, meldet sie das.
 

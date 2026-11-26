@@ -33,11 +33,27 @@ const ohneMusik = process.argv.includes("--ohne-musik");
 // --stil=dembow|phonk: ein eigener Song im Trend-Stil (ton/gleiche-frage-stile.js) -> gleiche-frage-5-dembow.wav
 // --stil=signatur: ab Folge 1 kein Song, sondern die Ton-Signatur der Serie (ton/gleiche-frage-signatur.js)
 const stil = process.argv.find((a) => a.startsWith("--stil="))?.slice(7);
+// Ein Video der Kampagne (KAMPAGNE.md): --kampagne=KINO-LA-1 -> public/ton/kampagne-kino-la-1.wav
+// Raster und Länge kommen aus den Drehbuch-Daten (kampagne/videos-*.mjs, Feld `takt`).
+const kampagne = process.argv.find((a) => a.startsWith("--kampagne="))?.slice(11);
 // Die Reels auf -1.6 dBFS Spitze: so liegen sie bei -14 LUFS (REEL.md); nur Klaenge leiser (-4), der Song liegt darueber
-const spitze = Number(process.argv.find((a) => a.startsWith("--spitze="))?.slice(9) ?? (ohneMusik ? -4 : reel || folge || mx || sv ? -1.6 : -1.0));
+const spitze = Number(process.argv.find((a) => a.startsWith("--spitze="))?.slice(9) ?? (ohneMusik ? -4 : reel || folge || mx || sv || kampagne ? -1.6 : -1.0));
 
 let cues, sekunden, opt, name, ausgleich = 0;
-if (folge) {
+let skript = null;
+if (kampagne) {
+  const { VIDEOS } = await import(new URL("../kampagne/index.mjs", import.meta.url).href);
+  const v = VIDEOS.find((x) => x.id === kampagne);
+  if (!v?.takt) throw new Error(`${kampagne}: kein Video mit Feld «takt» in kampagne/`);
+  const ARRANGEMENT = { "KINO-LA-1": ["kampagne-kino.js", "kampagneKinoHell"] };
+  if (!ARRANGEMENT[v.id]) throw new Error(`${v.id}: noch kein Arrangement in ton/`);
+  cues = [];
+  sekunden = Number(String(v.laenge).replace(/\s*s$/, ""));
+  skript = ARRANGEMENT[v.id][0];
+  opt = { bpm: v.takt.bpm, arrangement: ARRANGEMENT[v.id][1], drop: v.takt.drop };
+  name = v.takt.ton;
+  ausgleich = 0.012; // Vorschau der zwei Kompressoren (synth.js speichere)
+} else if (folge) {
   const daten = await import(new URL(`../src/gleiche-frage/folge${folge}.ts`, import.meta.url).href);
   const { FPS, BPM } = await import(new URL("../src/gleiche-frage/takt.ts", import.meta.url).href);
   cues = daten.cues();
@@ -88,6 +104,7 @@ await page.addScriptTag({ path: path.join(HIER, "synth.js") });
 if (reel) await page.addScriptTag({ path: path.join(HIER, "reel.js") });
 if (mx) await page.addScriptTag({ path: path.join(HIER, "mx.js") });
 if (sv) await page.addScriptTag({ path: path.join(HIER, "selbstversuch.js") });
+if (skript) await page.addScriptTag({ path: path.join(HIER, skript) });
 if (folge) await page.addScriptTag({ path: path.join(HIER, "gleiche-frage.js") });
 if (folge && stil) await page.addScriptTag({ path: path.join(HIER, stil === "signatur" ? "gleiche-frage-signatur.js" : "gleiche-frage-stile.js") });
 const werte = await page.evaluate(async ({ cues, sekunden, opt }) => window.baue(cues, sekunden, opt), { cues, sekunden, opt });
