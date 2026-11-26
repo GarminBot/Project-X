@@ -54,6 +54,22 @@ for (const v of K.VIDEOS) {
   }
   for (const s of v.shots) if (s.length !== 7) melde(v.id, `Shot ${s[0]} hat ${s.length} statt 7 Spalten`);
 
+  // Musik im Raster: jeder Schnitt nach dem Drop auf einem Schlag und auf einem ganzen Bild (25 fps)
+  if (v.takt) {
+    const { schlag, drop, stopp, schriftzug } = v.takt;
+    const aufSchlag = (x) => Math.abs((x - drop) / schlag - Math.round((x - drop) / schlag)) < 1e-6;
+    const aufBild = (x) => Math.abs(x * 25 - Math.round(x * 25)) < 1e-6;
+    if (Math.abs(v.takt.bpm - 60 / schlag) > 1e-9) melde(v.id, "takt: bpm passt nicht zu schlag");
+    for (const sh of v.shots) {
+      const von = Number(sh[0]);
+      if (!aufBild(von)) melde(v.id, `Schnitt bei ${sh[0]} s liegt nicht auf einem ganzen Bild`);
+      if (von > drop && !aufSchlag(von)) melde(v.id, `Schnitt bei ${sh[0]} s liegt nicht auf einem Schlag`);
+    }
+    for (const [name, x] of [["Drop", drop], ["Stopp", stopp], ["Schriftzug", schriftzug]]) {
+      if (!aufBild(x) || !aufSchlag(x)) melde(v.id, `${name} bei ${x} s liegt nicht auf Schlag und Bild`);
+    }
+  }
+
   // Kurz genug: Haken höchstens 7 Wörter (ausser der Frage-Karte), Satz höchstens 64 Zeichen
   for (const h of v.haken ?? []) {
     const woerter = h.text.replace(/\{\{[^}]*\}\}/g, "X").split(/\s+/).filter(Boolean).length;

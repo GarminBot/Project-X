@@ -20,6 +20,7 @@ und Firmen bis drei Personen). Der Drehplan steht in [PLAN.md](PLAN.md).
 | `ton/reel.js` | Das Arrangement des Reels; Instrumente und Busse kommen aus `synth.js` (`baue(…, { bpm, arrangement })`). |
 | `src/gleiche-frage/` | Die Reels «Gleiche Frage» ([GLEICHE-FRAGE.md](GLEICHE-FRAGE.md)): echte Bildschirmaufnahmen (lokal in `public/gleiche-frage/`, nicht versioniert) in Handys, wörtliche Zitate, Urteile, Fazit. Daten je Folge in `folge<N>.ts`, Ton in `ton/gleiche-frage.js`, Rendern mit `werkzeug/gleiche-frage.mjs`. |
 | `kampagne/` | Die 32 Drehbücher der Kampagne Winter 2026 ([KAMPAGNE.md](KAMPAGNE.md)): zwei Vorlagen (Runna, kuuttiaku), Grundlagen, Kleidung, Drehtage, Videos, Testplan. `werkzeug/kampagne.mjs` baut daraus KAMPAGNE.md und die Seite zum Drehen, `werkzeug/kampagne-pruefen.mjs` prüft jeden Text mit `pruefeText`. |
+| `ton/kampagne-kino.js` | Die eigene Musik der Kampagne, bisher für KINO-LA-1: Indie mit gezupfter Gitarre (Karplus-Strong), 166.7 BPM, ein Schlag genau 9 Bilder. Bauen mit `node ton/baue-ton.mjs --kampagne=KINO-LA-1`, ansehen mit `node werkzeug/kampagne-animatic.mjs KINO-LA-1` (eine Karte pro Einstellung mit der Musik). |
 | `aufnahme/` | Testkonto „Lea Brunner“ säen (`saat-lea.mjs`, erzeugt aus der Website-Saat), App-Screens aufnehmen (`aufnahme.cjs`), zuschneiden, Fotos übernehmen. |
 | `public/screens/` | Die Aufnahmen der App (dunkel, Handy DPR 3, Desktop DPR 2). |
 | `public/fotos/` | Dieselben Unsplash-Fotos wie auf der Website (Quellen: `site/public/fotos/QUELLEN.md`). |
