@@ -157,7 +157,8 @@ Die Kampagne soll zeigen, welche Richtung bei uns wirkt. Deshalb ist jede Richtu
 ### Kamera (iPhone)
 
 - **Einstellungen → Kamera → Video aufnehmen: 4K, 25 fps.** Das Licht in der Schweiz flackert mit 50 Hz. Mit 25 fps flimmert nichts in der Halle, im Gym und unter Strassenlampen. Runna ist auch mit 25 fps gedreht.
-- **Im selben Menü «HDR-Video» ausschalten.** Sonst wirken die Clips im Schnitt flau (so war das Uhren-Video im Selbstversuch).
+- **Im selben Menü «HDR-Video» ausschalten, also SDR.** Instagram zeigt HDR je nach Handy zu hell oder flau, und Bildschirmaufnahmen, Endkarte und Schrift sind SDR: gemischt gibt das Farbsprünge. Im Selbstversuch musste das HDR-Video der Uhr erst umgerechnet werden, sonst war es flau.
+- **Einstellungen → Kamera → Formate: «Hohe Effizienz» (HEVC), ProRes aus, kein Apple Log.** ProRes braucht in 4K rund 1 GB für 10 Sekunden, HEVC rund 30 MB. Ein Drehtag in ProRes wären über 100 GB, die weder aufs Handy passen noch zu mir kommen, und Instagram rechnet am Ende ohnehin auf 1080×1920 mit wenig Datenrate herunter. Apple Log braucht eine Farbkorrektur, sonst ist es flau. In der Blackmagic-App dasselbe: H.265, Rec.709.
 - **Einstellungen → Kamera → Zeitlupe aufnehmen: 1080p, 120 fps.** Zeitlupe nur dort, wo im Drehbuch «120 fps» steht.
 - **Raster einschalten** (Einstellungen → Kamera → Raster): Horizont gerade, Person auf einer Drittellinie.
 - **Immer hochkant drehen (9:16)**, das Handy senkrecht. Nichts quer filmen, auch keine Totalen.
