@@ -30,7 +30,7 @@ import {
 } from "@/lib/repo";
 import { RHR_DEVICE, RHR_ESTIMATED, RHR_MANUAL, RHR_POLAR_NIGHTLY } from "@/lib/restingHrMethod";
 import { syncAllProviders } from "@/lib/sync";
-import { hinweisAnzeigen, probezeitFuer, probezeitLage, probezeitText } from "@/lib/probezeit";
+import { erinnerungsBalken, hinweisAnzeigen, probezeitFuer, probezeitLage, probezeitText } from "@/lib/probezeit";
 import { ladeSicht } from "@/lib/sichtgrenze";
 import { ABO_AKTIVIEREN_PFAD } from "@/lib/chatMarker";
 import { currentHourZurich, shiftIsoDate, todayIsoZurich } from "@/lib/time";
@@ -225,7 +225,10 @@ export default async function Dashboard({
       timezone: profile.timezone,
       bonusTage: profile.probezeitBonusTage,
     });
-  const probezeitHinweis = hinweisAnzeigen(probezeit);
+  // Die laufende Probezeit zaehlt ab Tag 5 der Balken ueber jeder Seite herunter
+  // (app/layout.tsx, erinnerungsBalken) — derselbe Countdown hier noch einmal waere
+  // doppelt. Abo, Pause, Freischaltung und das Ende bleiben ein Hinweis hier.
+  const probezeitHinweis = hinweisAnzeigen(probezeit) && !erinnerungsBalken(probezeit);
   // Ein Abo oder die Probezeit fuer KI-Apps haelt den Sync am Leben (lib/mcp/zugang.ts):
   // dann steht im Hinweis nicht "der Sync ruht", sondern wohin die neuen Daten
   // gehen. ladeSicht hat es oben schon gefragt, nur fuer genau diesen Fall.

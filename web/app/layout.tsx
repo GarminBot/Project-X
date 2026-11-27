@@ -8,9 +8,11 @@ import { Geist_Mono, Schibsted_Grotesk } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 import Nav from "@/components/Nav";
+import ProbezeitBalken from "@/components/ProbezeitBalken";
 import PwaStart from "@/components/PwaStart";
 import { getCurrentUser } from "@/lib/auth";
 import { isAdmin } from "@/lib/repo";
+import { erinnerungsBalkenFuer } from "@/lib/probezeit";
 import { publicAppUrl } from "@/lib/appUrl";
 import { rechtstextAdresse } from "@/lib/wechsel";
 import { HINTERGRUND, INSTALLIERBAR_EREIGNIS } from "@/lib/pwa";
@@ -88,8 +90,12 @@ export default async function RootLayout({
 }>) {
   const user = await getCurrentUser();
   // Eine Spalte per Primärschlüssel — der Menü-Eintrag darf nicht davon
-  // abhängen, dass jede Seite ihn selbst durchreicht.
-  const admin = user ? await isAdmin(user.sub).catch(() => false) : false;
+  // abhängen, dass jede Seite ihn selbst durchreicht. Daneben der
+  // Erinnerungsbalken der Probezeit (ab Tag 5, lib/probezeit.ts): aus
+  // demselben Grund hier und nicht je Seite, und ohne Schalter ohne Abfrage.
+  const [admin, balken] = user
+    ? await Promise.all([isAdmin(user.sub).catch(() => false), erinnerungsBalkenFuer(user.sub)])
+    : ([false, null] as const);
 
   return (
     <html
@@ -125,6 +131,9 @@ export default async function RootLayout({
           noch das eine Menue in der Kopfzeile. */}
       <body className="flex min-h-full flex-col">
         <Nav user={user ? { name: user.name, email: user.email } : null} isAdmin={admin} />
+        {/* Unter der Kopfzeile, nicht darin: er scrollt mit weg und nimmt
+            auf dem Handy keinen Platz, wenn man liest. */}
+        {balken && <ProbezeitBalken balken={balken} />}
         {/* VOLLE BREITE. Das fruehere max-w-5xl (1024px) liess auf jedem
             groesseren Monitor links und rechts leeren Rand. Die Seiten, die
             von einer schmalen Spalte leben (Chat, Formulare, Fliesstexte),

@@ -4,7 +4,7 @@ untertitel: Was du bekommst, was es kostet, wie du kündigst — und was Sniixx 
 beschreibung: AGB von Sniixx — Probezeit, Abo für 29 CHF pro Monat oder 299 CHF pro Jahr, Kündigung, Zahlung über Stripe, Haftung, Schweizer Recht.
 ---
 
-Stand: 20. November 2026
+Stand: 27. November 2026
 
 ## 1. Wer mit wem
 
@@ -28,7 +28,7 @@ Nicht erlaubt sind: das Konto Dritten zu überlassen, die App automatisiert oder
 
 ## 4. Probezeit
 
-Nach dem Abschluss der Einrichtung steht dir Sniixx **14 Tage kostenlos und im vollen Umfang** zur Verfügung — ohne Angabe eines Zahlungsmittels. Die Probezeit beginnt an dem Tag, an dem du die Einrichtung abschliesst, nicht schon mit der Registrierung. Ab dem 11. Tag zeigt die App, wie lange sie noch läuft. Hast du dein Konto vor dem 5. November 2026 eröffnet, dauert deine Probezeit wie damals vereinbart 30 Tage, und die App zeigt die Restzeit ab dem 23. Tag. Hast du bei der Registrierung einen Aktionscode eingegeben (etwa vom Flyer eines Laufs), dauert sie so viele Tage, wie der Code verspricht — sofern er an diesem Tag noch galt —, und die App zeigt die Restzeit ab drei Tagen vor dem Ende.
+Nach dem Abschluss der Einrichtung steht dir Sniixx **14 Tage kostenlos und im vollen Umfang** zur Verfügung — ohne Angabe eines Zahlungsmittels. Die Probezeit beginnt an dem Tag, an dem du die Einrichtung abschliesst, nicht schon mit der Registrierung. Ab dem 5. Tag zeigt die App, wie lange sie noch läuft. Hast du dein Konto vor dem 5. November 2026 eröffnet, dauert deine Probezeit wie damals vereinbart 30 Tage. Hast du bei der Registrierung einen Aktionscode eingegeben (etwa vom Flyer eines Laufs), dauert sie so viele Tage, wie der Code verspricht — sofern er an diesem Tag noch galt.
 
 Nach dem Ende der Probezeit ohne Abo **pausiert der Coach**: Chat, Planung und die ungefragten Nachrichten ruhen. Deine Daten, dein Plan und die Auswertungen bleiben lesbar; verbundene Geräte werden noch 14 Tage weiter synchronisiert, damit beim späteren Abschluss keine Lücke entsteht. Ein Konto ohne Abo wird nicht gelöscht — löschen kannst nur du, jederzeit auf deiner Profilseite. Sniixx kann einzelne Konten von der Abo-Pflicht ausnehmen; darauf besteht kein Anspruch.
 

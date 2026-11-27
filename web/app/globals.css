@@ -455,3 +455,18 @@ body {
 .protokoll-scroll::-webkit-scrollbar-thumb:hover {
   background: var(--muted);
 }
+
+/* ── Der Erinnerungsbalken der Probezeit (components/ProbezeitBalken.tsx) ────
+   Er steht zwischen Kopfzeile und Seite, ab Tag 5 der Probezeit. Wer seine
+   Hoehe aus dem Bildschirm rechnet (der Chat, components/CoachChat.tsx), zieht
+   --balken-hoehe ab — sonst rollt die ganze Seite um genau diesen Balken, und
+   die Eingabezeile rutscht auf dem Handy unter den Rand. Die Zahl ist die
+   Hoehe des Balkens: .knopf-klein (2.25rem) plus py-2 (2 x 0.5rem) plus die
+   Linie darunter (1px), auf dem Handy wie auf dem Rechner. Ueber :has(), damit
+   sie nur gilt, wo der Balken wirklich steht (auf /abo steht er nicht). */
+:root {
+  --balken-hoehe: 0px;
+}
+:root:has([data-probezeit-balken]) {
+  --balken-hoehe: calc(3.25rem + 1px);
+}

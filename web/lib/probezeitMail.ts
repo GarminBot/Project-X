@@ -17,6 +17,12 @@
 // Morgengruss strukturell nie feuern). Ein Modellaufruf faellt hier ohnehin
 // nicht an: die Texte stehen fest.
 //
+// ── DIESELBEN ZWEI ANLAESSE IM MESSENGER (seit 27.11.2026) ─────────────────
+// Der Durchgang unten schickt zu jeder faelligen Mail auch eine Nachricht
+// (lib/probezeitNachricht.ts): Telegram, sonst WhatsApp, immer im Chat, mit
+// dem Knopf zum Abo. Die Regel, WANN, bleibt hier (faelligeProbezeitMail) —
+// beide Wege lesen sie, jeder mit eigener Reservierung.
+//
 // ── WAS BEWUSST FEHLT ──────────────────────────────────────────────────────
 // Eine DRITTE Mail zum Ende des Sync-Nachlaufs (14 Tage nach Schluss). Zwei
 // Mails sind eine Information, drei sind eine Mahnung. Das Datum steht
@@ -30,7 +36,8 @@ import { aboLink, mailVersandKonfiguriert, sendeMail } from "./mail";
 import { anrede, baueMail } from "./mailLayout";
 import { PREISE } from "./abo";
 import { SYNC_NACHLAUF_TAGE, probezeitAktiv, probezeitLage, type ProbezeitLage } from "./probezeit";
-import { currentTimeIn, shiftIsoDate, todayIsoIn, zeitzoneOderZurich, zonenTeile } from "./time";
+import { sendeProbezeitNachricht } from "./probezeitNachricht";
+import { shiftIsoDate, zeitzoneOderZurich, zonenTeile } from "./time";
 
 /**
  * Fruehestens und spaetestens — in der ORTSZEIT des Athleten.
@@ -379,14 +386,22 @@ export async function pruefeProbezeitMail(p: {
  * nichts faellig ist. Bei niemandem faellig zu haben ist der Normalfall.
  *
  * Wirft nie: eine Mail-Diagnose darf den Hintergrund-Takt nicht aufhalten.
+ *
+ * `jetzt` nur fuer Tests (wie in lib/aboPauseErinnerung.ts): ein Test legt
+ * seine Konten in ein spaeteres Jahr und laeuft dort. So sieht ein Durchgang,
+ * den eine andere Testdatei gleichzeitig mit der echten Uhr startet, sie als
+ * Tag 1 — und reserviert ihnen nichts weg.
  */
-export async function pruefeProbezeitMails(env: NodeJS.ProcessEnv = process.env): Promise<{
+export async function pruefeProbezeitMails(env: NodeJS.ProcessEnv = process.env, jetzt: Date = new Date()): Promise<{
   geprueft: number;
+  /** Verschickte Mails. */
   gesendet: number;
+  /** Zugestellte Nachrichten im Messenger oder, ohne Messenger, im Chat (lib/probezeitNachricht.ts). */
+  nachrichten: number;
   fehler: number;
   meldungen: string[];
 }> {
-  const summe = { geprueft: 0, gesendet: 0, fehler: 0, meldungen: [] as string[] };
+  const summe = { geprueft: 0, gesendet: 0, nachrichten: 0, fehler: 0, meldungen: [] as string[] };
   if (!probezeitAktiv(env)) return summe;
 
   let kandidaten: Awaited<ReturnType<typeof leseProbezeitKandidaten>>;
@@ -400,8 +415,7 @@ export async function pruefeProbezeitMails(env: NodeJS.ProcessEnv = process.env)
   for (const k of kandidaten) {
     summe.geprueft++;
     const zone = zeitzoneOderZurich(k.timezone);
-    const heute = todayIsoIn(zone);
-    const { hour } = currentTimeIn(zone);
+    const { iso: heute, hour } = zonenTeile(jetzt, zone);
     const lage = probezeitLage({
       setupCompletedAt: k.setupCompletedAt,
       registriertAm: k.registriertAm,
@@ -411,10 +425,12 @@ export async function pruefeProbezeitMails(env: NodeJS.ProcessEnv = process.env)
       bonusTage: k.bonusTage,
       abo: k.abo,
       heute,
+      jetzt,
     });
     // Erst die reine Regel — sie kostet nichts. Nur wenn wirklich etwas
     // faellig ist, folgt die Reservierung und der Versand.
-    if (!faelligeProbezeitMail({ lage, freiBis: k.freiBis, timezone: k.timezone, heute, stunde: hour })) continue;
+    const faellig = faelligeProbezeitMail({ lage, freiBis: k.freiBis, timezone: k.timezone, heute, stunde: hour });
+    if (!faellig) continue;
 
     try {
       const r = await pruefeProbezeitMail({ userId: k.userId, lage, freiBis: k.freiBis, timezone: k.timezone, heute, stunde: hour, env });
@@ -426,9 +442,19 @@ export async function pruefeProbezeitMails(env: NodeJS.ProcessEnv = process.env)
       summe.fehler++;
       console.error(`[Probezeit-Mail] Lauf für ${k.userId.slice(0, 8)} fehlgeschlagen:`, err);
     }
+
+    // Derselbe Anlass im Messenger (lib/probezeitNachricht.ts, 27.11.2026):
+    // eigene Reservierung, also unabhaengig davon, ob die Mail eben durchging
+    // oder ob es ueberhaupt einen Mailversand gibt. Wirft nie.
+    const n = await sendeProbezeitNachricht(k.userId, faellig);
+    if (n.status === "gesendet" || n.status === "nur-chat") summe.nachrichten++;
+    else if (n.status === "fehler") summe.fehler++;
+    if (n.status !== "schon-gesendet") {
+      summe.meldungen.push(`${k.userId.slice(0, 8)}: Nachricht ${n.status}${n.kanal ? ` (${n.kanal})` : ""}${n.grund ? ` — ${n.grund}` : ""}`);
+    }
   }
-  if (summe.gesendet > 0 || summe.fehler > 0) {
-    console.log(`[Probezeit-Mail] ${summe.gesendet} verschickt, ${summe.fehler} Fehler: ${summe.meldungen.join(" | ")}`);
+  if (summe.gesendet > 0 || summe.nachrichten > 0 || summe.fehler > 0) {
+    console.log(`[Probezeit-Mail] ${summe.gesendet} Mails, ${summe.nachrichten} Nachrichten, ${summe.fehler} Fehler: ${summe.meldungen.join(" | ")}`);
   }
   return summe;
 }

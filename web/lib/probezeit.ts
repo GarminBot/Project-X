@@ -62,6 +62,7 @@
 import { shiftIsoDate, todayIsoIn, zonenTeile } from "./time";
 import { aboAktiv, aboLage, aboPausiert, datumText, LEERES_ABO, type AboLage, type AboZustand } from "./abo";
 import { publicAppUrl } from "./appUrl";
+import { datumLang } from "./freischaltung";
 
 /**
  * D2a/E5: Laenge der Probezeit in Kalendertagen (Tag 1 = Abschluss der
@@ -83,6 +84,19 @@ export const BESTAND_HINWEIS_TAGE_VORHER = 7;
 export const PROBEZEIT_STICHTAG = new Date("2026-11-05T00:00:00+01:00");
 /** D3a: so lange laeuft der Sync nach dem Ende weiter — ein spaeter Abschluss hat dann keine Luecke. */
 export const SYNC_NACHLAUF_TAGE = 14;
+/**
+ * Ab diesem Tag der Probezeit steht ueber jeder Seite der App ein schmaler
+ * Balken: wie viele Tage noch, bis wann, und ein Knopf zum Abo (27.11.2026,
+ * Fynn: „mach ab tag 5 noch einen kleinen erinnerungsbalken mit einem button
+ * zum das abo abzuschliessen und einem countdown mit tagen bis wann das
+ * probeabo gültig ist“).
+ *
+ * Bewusst die TAGESNUMMER, nicht die Restzeit wie bei der Vorwarnung
+ * (HINWEIS_TAGE_VORHER): der Balken ist keine Warnung, er sagt nur, wie lange
+ * es noch geht. Die ersten vier Tage gehoeren dem Ausprobieren; danach sieht
+ * ihn jeder, auch wer mit einer Einladung 44 Tage hat.
+ */
+export const ERINNERUNG_AB_TAG = 5;
 /**
  * Eine befristete Freischaltung kuendigt sich so viele Tage vorher an. Sie ist
  * ein Geschenk des Betreibers (Tester: 60 Tage), keine Probezeit — die
@@ -368,6 +382,75 @@ export function hinweisAnzeigen(lage: ProbezeitLage, env: NodeJS.ProcessEnv = pr
   return (lage.status === "laeuft" && lage.hinweis) || lage.status === "abgelaufen";
 }
 
+export type ErinnerungsBalken = {
+  /** Tage NACH heute bis zum Ende, wie in der Lage: am letzten Tag 0. */
+  verbleibend: number;
+  /** Letzter Tag der Probezeit (ISO). */
+  endetAm: string;
+  /** Die Vorwarnung ist faellig (Lage `hinweis`): der Balken sagt, was danach passiert. */
+  dringend: boolean;
+};
+
+/**
+ * Der Erinnerungsbalken ueber jeder Seite (ERINNERUNG_AB_TAG) — oder null.
+ *
+ * Nur mit Schalter, wie jeder Hinweis hier: ohne ihn saehen die Bestandskonten
+ * Tage, die nichts bedeuten. Nur in der LAUFENDEN Probezeit: ein Abo, eine
+ * Pause, eine Freischaltung und das Ende haben ihre eigenen Saetze auf dem
+ * Dashboard (hinweisAnzeigen). Wo der Balken steht, laesst das Dashboard
+ * seinen Hinweis zur laufenden Probezeit weg — dieselbe Restzeit zweimal
+ * untereinander waere Laerm.
+ */
+export function erinnerungsBalken(lage: ProbezeitLage | null, env: NodeJS.ProcessEnv = process.env): ErinnerungsBalken | null {
+  if (!lage || !probezeitAktiv(env)) return null;
+  if (lage.status !== "laeuft" || lage.tag < ERINNERUNG_AB_TAG) return null;
+  return { verbleibend: lage.verbleibend, endetAm: lage.endetAm, dringend: lage.hinweis };
+}
+
+export type ErinnerungsTexte = {
+  /** Der Countdown: "9 Tage", "1 Tag", am letzten Tag "Heute". */
+  zaehler: string;
+  /** Der Satz neben dem Zaehler — kurz fuers Handy, lang ab mittlerer Breite. */
+  kurz: string;
+  lang: string;
+  /** Der zweite Satz, nur auf breiten Bildschirmen: was ein Abschluss jetzt bringt oder was danach passiert. */
+  zusatz: string;
+  /** Alles als ein Satz — fuer Screenreader, die den Zaehler sonst ohne "noch" lesen. */
+  vorgelesen: string;
+};
+
+/**
+ * Die Worte im Balken. "Probezeit bis Samstag, 6. Dezember 2026": derselbe
+ * Kalendertag wie `endetAm`, gebaut wie in der Freischaltung (datumLang), damit
+ * Server und Browser dieselbe Zeichenkette sehen.
+ *
+ * Der Zusatz vor der Vorwarnung stimmt nur, weil lib/aboActions.ts die
+ * restlichen Tage als Testphase an Stripe gibt (AGB Abschnitt 5) — wer frueh
+ * abschliesst, verliert nichts.
+ */
+export function erinnerungsTexte(b: ErinnerungsBalken): ErinnerungsTexte {
+  const lang = datumLang(b.endetAm);
+  // "Samstag, 6. Dezember 2026" -> "6. Dezember": aufs Handy passt nur das, und
+  // mit geschuetztem Leerzeichen, sonst bricht die Zeile zwischen "6." und "Dezember".
+  const kurz = lang
+    .replace(/^[^,]+,\s*/, "")
+    .replace(/\s+\d{4}$/, "")
+    .replace(/\.\s+/, ".\u00a0");
+  const zusatz = b.dringend
+    ? `${b.verbleibend === 0 ? "Ab morgen" : "Danach"} pausiert der Coach, bis ein Abo läuft.`
+    : "Schliesst du vorher ab, zählen die restlichen Tage trotzdem.";
+  if (b.verbleibend === 0) {
+    return { zaehler: "Heute", kurz: "letzter Tag deiner Probezeit", lang: "letzter Tag deiner Probezeit", zusatz, vorgelesen: `Heute ist der letzte Tag deiner Probezeit. ${zusatz}` };
+  }
+  return {
+    zaehler: tagText(b.verbleibend),
+    kurz: `Probezeit bis ${kurz}`,
+    lang: `Probezeit bis ${lang}`,
+    zusatz,
+    vorgelesen: `Noch ${tagText(b.verbleibend)} Probezeit, bis ${lang}. ${zusatz}`,
+  };
+}
+
 /**
  * Der Satz, den ein Athlet liest, wenn der Coach wegen der Probezeit schweigt.
  * Einmal formuliert — er landet als Coach-Antwort im Verlauf (Chat) und im
@@ -469,6 +552,20 @@ export async function probezeitFuer(userId: string, env: NodeJS.ProcessEnv = pro
   }
   if (!anker) return null;
   return probezeitLage(anker);
+}
+
+/**
+ * Der Erinnerungsbalken fuer dieses Konto — gefragt vom Layout bei jedem
+ * Seitenaufbau. Ohne Schalter keine Abfrage (probezeitFuer), sonst eine aus
+ * dem Zwischenspeicher oben. Wirft nie: im Zweifel steht kein Balken da.
+ */
+export async function erinnerungsBalkenFuer(userId: string, env: NodeJS.ProcessEnv = process.env): Promise<ErinnerungsBalken | null> {
+  try {
+    return erinnerungsBalken(await probezeitFuer(userId, env), env);
+  } catch (err) {
+    console.error("[Probezeit] Erinnerungsbalken nicht bestimmbar:", err);
+    return null;
+  }
 }
 
 /** Nur fuer Tests: den Zwischenspeicher leeren. */
