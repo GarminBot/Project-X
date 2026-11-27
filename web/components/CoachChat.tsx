@@ -443,8 +443,9 @@ export default function CoachChat({
     {/* Die Hoehe ist der Rest zwischen Nav und Fusszeile: unter sm braucht die
         Fusszeile zwei bis drei Zeilen, deshalb dort mehr Abzug — sonst rollt
         die ganze Seite um ein paar Pixel, und die Eingabezeile springt beim
-        Tippen. */}
-    <div className="flex h-[calc(100dvh-12rem)] min-h-[24rem] min-w-0 flex-col sm:h-[calc(100dvh-10rem)]">
+        Tippen. Steht der Erinnerungsbalken der Probezeit darueber, geht auch
+        seine Hoehe ab (--balken-hoehe, app/globals.css). */}
+    <div className="flex h-[calc(100dvh-12rem-var(--balken-hoehe,0px))] min-h-[24rem] min-w-0 flex-col sm:h-[calc(100dvh-10rem-var(--balken-hoehe,0px))]">
       <h1 className="sr-only">Gespräch mit {name}</h1>
       <header className="border-b border-hairline pb-3">
         <div className="flex items-baseline justify-between gap-4">

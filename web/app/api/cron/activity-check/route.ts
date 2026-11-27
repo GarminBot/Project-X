@@ -166,7 +166,9 @@ async function lauf(anfrageUrl: string) {
     console.warn("Telegram-Menues je Chat:", JSON.stringify(chatMenues));
   }
 
-  // Die zwei Mails zum Ende des freien Zugangs (lib/probezeitMail.ts).
+  // Die zwei Mails zum Ende des freien Zugangs (lib/probezeitMail.ts) und,
+  // seit dem 27.11.2026, dieselben zwei Anlaesse im Messenger
+  // (lib/probezeitNachricht.ts) — im selben Durchgang, aus derselben Abfrage.
   //
   // HIER und nicht im Athleten-Lauf darunter: dessen Kandidatenliste verlangt
   // eine Geraeteverbindung, und ausgerechnet ein Athlet ohne Uhr muss per Mail

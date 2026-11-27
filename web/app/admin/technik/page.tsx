@@ -1331,7 +1331,8 @@ export default async function AdminTechnikPage({
                     sie laufen als eigener Durchgang im Cron, nicht im
                     Athleten-Lauf (lib/probezeitMail.ts). Sichtbar sind sie in
                     der Karte "Ungefragt verschickt" als probezeit-warnung
-                    bzw. probezeit-ende. */}
+                    bzw. probezeit-ende, dieselben Anlaesse im Messenger
+                    (lib/probezeitNachricht.ts) mit "-nachricht" dahinter. */}
                 <Zeile k="Nachhol-Sync gelaufen" v={l.synced ? "ja" : "nein (war aktuell genug)"} />
                 {/* Token-Verbrauch je proaktivem Pfad. WOZU: bis hierher war
                     "diese Pfade lesen nie aus dem Cache" eine RECHNUNG, keine

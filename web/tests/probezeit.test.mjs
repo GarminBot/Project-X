@@ -38,6 +38,7 @@ const {
   PROBEZEIT_STICHTAG,
   SYNC_NACHLAUF_TAGE,
   FREISCHALTUNG_HINWEIS_TAGE,
+  ERINNERUNG_AB_TAG,
   probezeitRegel,
   probezeitTageFuer,
   probezeitSperrtext,
@@ -689,8 +690,12 @@ test("Verdrahtung (Waechter)", async (t) => {
     const datum = `${tagNr}. ${MONATE[monat - 1]} ${jahr}`;
     assert.match(agb, new RegExp(`\\*\\*${PROBEZEIT_TAGE} Tage kostenlos und im vollen Umfang\\*\\*`));
     assert.ok(agb.includes(`Hast du dein Konto vor dem ${datum} eröffnet, dauert deine Probezeit wie damals vereinbart ${BESTAND_PROBEZEIT_TAGE} Tage`), `die AGB nennen den Stichtag ${datum} nicht`);
-    assert.ok(agb.includes(`Ab dem ${PROBEZEIT_TAGE - HINWEIS_TAGE_VORHER}. Tag zeigt die App`), "die AGB nennen den Tag der Vorwarnung nicht");
-    assert.ok(agb.includes(`ab dem ${BESTAND_PROBEZEIT_TAGE - BESTAND_HINWEIS_TAGE_VORHER}. Tag`), "die AGB nennen den Tag der Vorwarnung im Bestand nicht");
+    // Seit dem 27.11.2026 zaehlt der Balken ueber jeder Seite die Restzeit ab
+    // Tag 5 herunter, fuer jede Laenge (ERINNERUNG_AB_TAG). Bis dahin nannten
+    // die AGB Tag 11, im Bestand Tag 23 und bei einem Aktionscode drei Tage
+    // vor dem Ende: den Tag der Vorwarnung, der damals auch der Tag der Anzeige war.
+    assert.ok(agb.includes(`Ab dem ${ERINNERUNG_AB_TAG}. Tag zeigt die App, wie lange sie noch läuft.`), "die AGB nennen den Tag des Erinnerungsbalkens nicht");
+    assert.doesNotMatch(agb, /zeigt die Restzeit ab|Ab dem (11|23)\. Tag zeigt/, "die AGB nennen fuer die Restzeit noch einen spaeteren Tag");
   });
   await t.test("/abo nennt die Probezeit des Kontos, nicht das heutige Angebot", () => {
     // Sonst stuende ueber "Tag 18 von 30" eines Bestandskontos "14 Tage Probezeit".
