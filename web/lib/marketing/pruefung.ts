@@ -123,9 +123,10 @@ export function pruefeText(
     const wert = Number((m[1] ?? m[2]).replace(",", "."));
     if (!betraege.includes(wert)) befunde.push({ stufe: "sperren", regel: `Betrag ${wert} CHF steht nicht in der Preisliste`, stelle: m[0] });
   }
-  // "30 zusätzliche Probetage" / "30 Tage extra" ist der Bonus, "14 Tage
-  // kostenlos" die Probezeit. Getrennt geprueft, seit beide verschieden sind
-  // (04.11.2026): sonst ginge das alte "30 Tage kostenlos" als Bonuszahl durch.
+  // "15 zusätzliche Probetage" / "15 Tage extra" ist der Bonus (bis zum
+  // 28.11.2026: 30), "14 Tage kostenlos" die Probezeit. Getrennt geprueft, seit
+  // beide verschieden sind (04.11.2026): sonst ginge "15 Tage kostenlos" als
+  // Bonuszahl durch.
   for (const m of text.matchAll(/(\d+)\s*(zusätzlichen?\s+|extra\s+)?(?:probetage\w*(\s+(?:zusätzlich|extra))?|tage\s+(kostenlos|gratis|probe|testen|zusätzlich|extra))/gi)) {
     const zahl = Number(m[1]);
     const bonus = m[2] != null || m[3] != null || /^(?:zusätzlich|extra)$/i.test(m[4] ?? "");

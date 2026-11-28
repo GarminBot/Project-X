@@ -28,4 +28,4 @@ Kündbar jederzeit zum Ende der laufenden Periode, über das Kundenportal in der
 
 ## Freunde einladen
 
-Über deine Abo-Seite erzeugst du Einladungen. Wer sich damit registriert, bekommt {{bonus_tage}} zusätzliche Probetage. Schliesst diese Person ein Abo ab und behält es mindestens {{haltefrist_tage}} Tage, bekommst du einen Gratismonat im Wert von {{belohnung_chf}} CHF als Guthaben auf deine nächste Rechnung — bis zu {{max_belohnungen_jahr}} Mal im Jahr. Voraussetzung ist, dass du selbst ein bezahltes Abo hast. Die Einzelheiten stehen in den [AGB](/agb).
+Über deine Abo-Seite erzeugst du Einladungen. Wer sich damit registriert, bekommt {{bonus_tage}} zusätzliche Probetage. Schliesst diese Person ein Abo ab und behält es mindestens {{haltefrist_tage}} Tage, bekommst du {{belohnung_tage}} Gratistage im Wert von {{belohnung_chf}} CHF als Guthaben auf deine nächste Rechnung — bis zu {{max_belohnungen_jahr}} Mal im Jahr. Voraussetzung ist, dass du selbst ein bezahltes Abo hast. Die Einzelheiten stehen in den [AGB](/agb).

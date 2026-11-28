@@ -55,7 +55,19 @@ test("der Hinweis haengt an der RESTZEIT, nicht an der Tagesnummer", () => {
   assert.equal(spaet.hinweis, true);
 });
 
-test("neues Konto mit Einladung: aus 14 werden 44, die Vorwarnung 3 Tage vor dem Ende", () => {
+test("neues Konto mit Einladung seit dem 28.11.2026: aus 14 werden 29, die Vorwarnung 3 Tage vor dem Ende", async () => {
+  const { BONUS_TAGE } = await import("../lib/empfehlungen.ts");
+  assert.equal(BONUS_TAGE, 15);
+  const l = probezeitLage({ ...NEU, bonusTage: BONUS_TAGE, heute: "2026-11-21" });
+  assert.equal(l.tag, 12);
+  assert.equal(l.laenge, 29);
+  assert.equal(l.hinweis, false, "Tag 12 von 29: keine Warnung");
+  const spaet = probezeitLage({ ...NEU, bonusTage: BONUS_TAGE, heute: "2026-12-05" });
+  assert.equal(spaet.verbleibend, HINWEIS_TAGE_VORHER);
+  assert.equal(spaet.hinweis, true);
+});
+
+test("wer vor dem 28.11.2026 mit Einladung kam, behaelt 30 Bonustage: aus 14 werden 44", () => {
   const l = probezeitLage({ ...NEU, bonusTage: 30, heute: "2026-11-21" });
   assert.equal(l.tag, 12);
   assert.equal(l.laenge, PROBEZEIT_TAGE + 30);
@@ -252,4 +264,32 @@ test("die Einladung kommt als Link, nicht als Mail von uns (BGH I ZR 208/12)", (
   const s = lies("components/EmpfehlungsBlock.tsx");
   assert.ok(/Link kopieren/.test(s), "der kopierbare Link fehlt");
   assert.ok(!/type="email"/.test(s), "ein Adressfeld waere unverlangte Werbung mit unserem Absender");
+});
+
+// ── WAECHTER: DIE TAGE EINER EINLADUNG STEHEN NIE GETIPPT (28.11.2026) ────
+
+test("die Tage einer Einladung stehen in Formular, Startseite und AGB so, wie der Code sie gibt", async () => {
+  // Als der Bonus am 28.11.2026 auf 15 sank, stand „30“ noch dreimal getippt
+  // im Anmeldeformular und auf der Startseite.
+  const { BONUS_TAGE, WERBER_TAGE } = await import("../lib/empfehlungen.ts");
+  const formular = lies("components/LoginFormular.tsx");
+  assert.doesNotMatch(formular, /\d+ (Probe)?[Tt]age extra/, "das Formular tippt die Bonustage — bonusTage benutzen");
+  assert.match(formular, /\$\{bonusTage\} Probetage extra/);
+  assert.match(lies("app/login/page.tsx"), /bonusTage=\{BONUS_TAGE\}/);
+
+  const startseite = [...lies("content/landing.md").matchAll(/(\d+) Probetage extra/g)].map((m) => Number(m[1]));
+  assert.ok(startseite.length > 0, "die Startseite nennt den Bonus nicht mehr — dann gehoert diese Pruefung angepasst");
+  assert.deepEqual(startseite.filter((n) => n !== BONUS_TAGE), [], "die Startseite nennt andere Bonustage als BONUS_TAGE");
+
+  const agb = lies("content/agb.md");
+  assert.ok(
+    agb.includes(`**${BONUS_TAGE} zusätzliche Probetage** (${PROBEZEIT_TAGE + BONUS_TAGE} statt ${PROBEZEIT_TAGE})`),
+    "AGB 5a nennt nicht den Bonus aus BONUS_TAGE",
+  );
+  assert.ok(agb.includes(`**${WERBER_TAGE} Gratistage**`), "AGB 5a nennt nicht die Prämie aus WERBER_TAGE");
+  assert.match(agb, /persönlichen Code/, "AGB 5a: der Spezialcode fehlt — er gilt mehrfach, anders als jede Einladung");
+
+  for (const datei of ["app/abo/page.tsx", "components/EmpfehlungsBlock.tsx", "lib/marketing/preisliste.ts"]) {
+    assert.doesNotMatch(lies(datei), /einen Monat (gratis|gutgeschrieben)/, `${datei}: die Prämie ist seit dem 28.11.2026 kein ganzer Monat mehr`);
+  }
 });

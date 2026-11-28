@@ -54,6 +54,7 @@ export function LoginFormular({
   fehler,
   einladung,
   aktionsTage = null,
+  bonusTage,
   startInRegistrierung = false,
   startImCode = false,
   werbePlattform = null,
@@ -67,6 +68,12 @@ export function LoginFormular({
    * lib/aktionscodes.ts), die Probezeit damit INSGESAMT — sonst null.
    */
   aktionsTage?: number | null;
+  /**
+   * Was eine Einladung an Probetagen dazu bringt (BONUS_TAGE, lib/empfehlungen.ts).
+   * Von der Seite gereicht, nie getippt: bis zum 28.11.2026 stand hier dreimal
+   * „30“, als es laengst ein anderer Wert haette sein koennen.
+   */
+  bonusTage: number;
   /**
    * Aus /login?neu=1 — der Hauptknopf der Startseite fuehrt hierher.
    *
@@ -358,8 +365,8 @@ export function LoginFormular({
                   einladung && invite === einladung
                     ? aktionsTage
                       ? `Aktionscode übernommen — du testest ${aktionsTage} Tage gratis`
-                      : "aus deiner Einladung übernommen — du bekommst 30 Tage extra"
-                    : "hast du einen von einem Freund? Dann gibt es 30 Probetage extra"
+                      : `aus deiner Einladung übernommen — du bekommst ${bonusTage} Tage extra`
+                    : `hast du einen von einem Freund? Dann gibt es ${bonusTage} Probetage extra`
                 }
               >
                 <input
@@ -478,7 +485,7 @@ export function LoginFormular({
                 <p className="mt-2 text-[12px] text-faint">
                   {invite.trim()
                     ? `Dein Code ${invite.trim()} kommt mit.`
-                    : "Einen Einladungscode kannst du danach eintragen — er bringt 30 Probetage extra."}
+                    : `Einen Einladungscode kannst du danach eintragen — er bringt ${bonusTage} Probetage extra.`}
                 </p>
               )}
             </>

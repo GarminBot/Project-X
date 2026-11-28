@@ -15,7 +15,8 @@
 // testzeitraum sind, behalten ihre 30 tage". Dazu per Rueckfrage: die
 // Vorwarnung kommt 3 Tage vor dem Ende statt 7 (sonst stuende der Countdown
 // die ganze zweite Haelfte da), der Bonus einer Einladung bleibt 30 Tage
-// (also 44 statt 14).
+// (also 44 statt 14). Seit dem 28.11.2026 ist er 15 (29 statt 14,
+// lib/empfehlungen.ts BONUS_TAGE); wer vorher kam, behaelt seine 30.
 //
 // BESTANDSSCHUTZ AN DER REGISTRIERUNG, nicht an der Einrichtung: wer sich vor
 // dem Stichtag registriert hat, behaelt 30 Tage samt Vorwarnung 7 Tage vorher.
@@ -227,7 +228,7 @@ export type ProbezeitAnker = {
    * Zusaetzliche Probetage aus einer Empfehlung (lib/empfehlungen.ts).
    *
    * Sie verlaengern die Probezeit, statt eine zweite Weiche zu oeffnen: aus
-   * "Tag 12 von 14" wird "Tag 12 von 44". Bewusst NICHT ueber freiBis — eine
+   * "Tag 12 von 14" wird "Tag 12 von 29". Bewusst NICHT ueber freiBis — eine
    * Freischaltung heisst "vom Abo-Modell ausgenommen", ein Bonus heisst "die
    * Probezeit dauert laenger", und der Unterschied ist im Text sichtbar.
    */

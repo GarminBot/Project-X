@@ -12,7 +12,7 @@ import {
 import { redirect } from "next/navigation";
 import { requireAdmin } from "./auth";
 import { hatAdminZugang } from "./rollen";
-import { erzeugeEinladung, widerrufeEinladung } from "./invites";
+import { beendeSpezialcode, erzeugeEinladung, legeSpezialcodeAn, normalisiereCode, widerrufeEinladung } from "./invites";
 import {
   EINSTELLUNGS_TEXTE,
   GRENZEN,
@@ -463,6 +463,48 @@ export async function widerrufeEinladungAction(formData: FormData) {
   const code = formData.get("code")?.toString() ?? "";
   if (code) await widerrufeEinladung(code);
   revalidatePath("/admin");
+}
+
+/**
+ * Gibt einem Konto einen Spezialcode (lib/invites.ts, lib/empfehlungen.ts):
+ * mehrfach gueltig, der Werber bekommt je zahlender Empfehlung 30 Tage. Seit
+ * dem 28.11.2026, fuer Kjetil („kjetil_250“). Die Rueckmeldung kommt oben auf
+ * /admin; "NICHT" faerbt sie rot, wie beim Einladungscode.
+ */
+export async function erzeugeSpezialcodeAction(formData: FormData) {
+  await requireAdmin();
+  const userId = formData.get("userId")?.toString() ?? "";
+  const eingabe = formData.get("code")?.toString() ?? "";
+  const { db } = await import("@/db");
+  const { users } = await import("@/db/schema");
+  const { eq } = await import("drizzle-orm");
+  const [konto] = userId
+    ? await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, userId)).limit(1)
+    : [];
+  let meldung: string;
+  if (!konto) {
+    meldung = "Spezialcode NICHT angelegt: bitte ein Konto wählen.";
+  } else {
+    const wer = konto.name?.trim() || konto.email;
+    const r = await legeSpezialcodeAn(eingabe, userId, `Spezialcode von ${wer}`);
+    meldung = r.ok
+      ? `Spezialcode ${r.code} für ${wer} angelegt. Er gilt auch so, wie du ihn geschrieben hast (gross/klein und Unterstrich spielen keine Rolle); ${wer} sieht ihn auf /abo.`
+      : `Spezialcode NICHT angelegt: ${r.fehler}`;
+  }
+  revalidatePath("/admin");
+  redirect(`/admin?einladung=${encodeURIComponent(meldung)}`);
+}
+
+/** Beendet einen Spezialcode — was damit schon registriert ist, laeuft weiter. */
+export async function beendeSpezialcodeAction(formData: FormData) {
+  await requireAdmin();
+  const code = formData.get("code")?.toString() ?? "";
+  const beendet = code ? await beendeSpezialcode(code) : false;
+  const meldung = beendet
+    ? `Spezialcode ${normalisiereCode(code)} beendet — neue Registrierungen damit gehen nicht mehr, laufende Empfehlungen werden wie vereinbart ausbezahlt.`
+    : "Spezialcode NICHT beendet: nicht gefunden oder schon beendet.";
+  revalidatePath("/admin");
+  redirect(`/admin?einladung=${encodeURIComponent(meldung)}`);
 }
 
 /**

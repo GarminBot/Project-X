@@ -158,7 +158,11 @@ test("Preise auf der Website sind die Preise im Code", () => {
   const mcpJahr = Number(konstante("mcp/zugang.ts", /jahr:\s*\{\s*chf:\s*(\d+)/));
   assert.equal(ZAHLEN.mcp_preis_monat, mcpMonat);
   assert.equal(ZAHLEN.mcp_preis_jahr, mcpJahr);
-  const erlaubt = [monat, jahr, jeMonat, monat * 12 - jahr, 0, mcpMonat, mcpJahr];
+  // Dazu die Empfehlungspraemie: der Wert von WERBER_TAGE Tagen im Monatsabo
+  // (seit dem 28.11.2026 ein halber Monatspreis, vorher ein ganzer).
+  const werberTage = Number(konstante("empfehlungen.ts", /export const WERBER_TAGE\s*=\s*(\d+)/));
+  const praemie = Math.round((monat * 100 * werberTage) / 30) / 100;
+  const erlaubt = [monat, jahr, jeMonat, monat * 12 - jahr, 0, mcpMonat, mcpJahr, praemie];
   let genannt = 0;
   for (const datei of alleTexte()) {
     // Jede CHF-Zahl im gerenderten Text muss einer der zwei Preise, dem
@@ -180,10 +184,17 @@ test("Bonus-Tage und Belohnung sind die des Codes", () => {
   assert.equal(ZAHLEN.bonus_tage, bonus);
   assert.equal(ZAHLEN.haltefrist_tage, haltefrist);
   assert.equal(ZAHLEN.max_belohnungen_jahr, max);
-  assert.equal(ZAHLEN.belohnung_chf, ZAHLEN.preis_monat, "die Belohnung ist ein Monatspreis (lib/empfehlungen.ts BELOHNUNG_RAPPEN)");
+  const werberTage = Number(konstante("empfehlungen.ts", /export const WERBER_TAGE\s*=\s*(\d+)/));
+  assert.equal(ZAHLEN.belohnung_tage, werberTage);
+  assert.equal(
+    ZAHLEN.belohnung_chf,
+    Math.round((ZAHLEN.preis_monat * 100 * werberTage) / 30) / 100,
+    "die Belohnung ist der Wert von WERBER_TAGE Tagen im Monatsabo (lib/empfehlungen.ts belohnungRappen)",
+  );
   const preise = gerendert(path.join(SITE, "content", "preise.md"));
   assert.ok(preise.includes(`${bonus} zusätzliche Probetage`), "preise.md nennt die Bonus-Tage nicht");
   assert.ok(preise.includes(`${haltefrist} Tage`), "preise.md nennt die Haltefrist nicht");
+  assert.ok(preise.includes(`${werberTage} Gratistage`), "preise.md nennt nicht, wie viele Tage der Werber bekommt");
 });
 
 test("die Sportarten auf der Website sind die der App, vollstaendig", () => {
