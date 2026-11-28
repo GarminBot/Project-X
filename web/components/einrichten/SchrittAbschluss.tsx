@@ -99,7 +99,7 @@ export default function SchrittAbschluss({
       <div className="mt-8 border-t border-hairline pt-4">
         <p className="max-w-[70ch] text-[13.5px] leading-snug text-muted">
           Beim Start entsteht dein Trainingsplan aus allem, was hier steht, und {coachName} schreibt dir eine erste Nachricht.
-          Dein Gratismonat beginnt jetzt — nicht bei der Registrierung.
+          Deine Probezeit beginnt jetzt — nicht bei der Registrierung.
         </p>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <Link href="/einrichten?schritt=plan" className="text-sm text-muted hover:text-foreground">

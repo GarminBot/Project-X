@@ -54,6 +54,9 @@ function leseZahlen() {
   const preis_jahr = zahl("lib/abo.ts", /jahr:\s*\{\s*chf:\s*(\d+)/);
   const zahlungsverzug_tage = zahl("lib/abo.ts", /export const ZAHLUNGSVERZUG_TAGE\s*=\s*(\d+)/);
   const bonus_tage = zahl("lib/empfehlungen.ts", /export const BONUS_TAGE\s*=\s*(\d+)/);
+  // Was der Werber bekommt, in Tagen — als Guthaben der Wert dieser Tage im
+  // Monatsabo (lib/empfehlungen.ts belohnungRappen: Monatspreis * Tage / 30).
+  const belohnung_tage = zahl("lib/empfehlungen.ts", /export const WERBER_TAGE\s*=\s*(\d+)/);
   const haltefrist_tage = zahl("lib/empfehlungen.ts", /export const HALTEFRIST_TAGE\s*=\s*(\d+)/);
   const max_belohnungen_jahr = zahl("lib/empfehlungen.ts", /export const MAX_BELOHNUNGEN_PRO_JAHR\s*=\s*(\d+)/);
 
@@ -104,7 +107,8 @@ function leseZahlen() {
     zahlungsverzug_tage,
     bonus_tage,
     haltefrist_tage,
-    belohnung_chf: preis_monat,
+    belohnung_tage,
+    belohnung_chf: Math.round((preis_monat * 100 * belohnung_tage) / 30) / 100,
     max_belohnungen_jahr,
     plan_tage,
     sportarten,
@@ -134,6 +138,7 @@ export const PLATZHALTER: Record<string, string> = {
   zahlungsverzug_tage: String(ZAHLEN.zahlungsverzug_tage),
   bonus_tage: String(ZAHLEN.bonus_tage),
   haltefrist_tage: String(ZAHLEN.haltefrist_tage),
+  belohnung_tage: String(ZAHLEN.belohnung_tage),
   belohnung_chf: chf(ZAHLEN.belohnung_chf),
   max_belohnungen_jahr: String(ZAHLEN.max_belohnungen_jahr),
   plan_tage: String(ZAHLEN.plan_tage),

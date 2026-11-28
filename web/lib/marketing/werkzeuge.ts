@@ -16,10 +16,11 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { and, count, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { athleteProfiles, empfehlungen, inviteCodes, marketingInhalte, marketingWissen, runclubMitglieder, runclubs, users } from "@/db/schema";
 import { probezeitLage, type ProbezeitLage } from "../probezeit";
+import { SPEZIAL_ART } from "../invites";
 import { aktionenFuer, appVorlagen, eintragVon, texteVon, type KatalogEintrag } from "./aktionen";
 import { beurteileAusRoutine, fotosInVorschlaegen, schlageVor, wartendAufRecht, type Geldlage, type Pruefung, type ZweiteMeinung } from "./aktionenRepo";
 import { fotoFehler } from "./fotoSperre";
@@ -394,10 +395,23 @@ const empfehlungenLesen: Werkzeug = {
     input_schema: obj({}),
   },
   ausfuehren: async () => {
-    const [codes] = await db.select({ n: count() }).from(inviteCodes);
-    const eingeloest = await db.select({ n: count() }).from(inviteCodes).where(isNotNull(inviteCodes.usedAt));
+    // Spezialcodes (lib/invites.ts) fuer sich: sie gelten mehrfach, und bei
+    // ihnen heisst used_at „beendet“ — als Einladung gezaehlt, waeren sie
+    // ausgegeben und nie eingeloest.
+    const einmalig = ne(inviteCodes.art, SPEZIAL_ART);
+    const [codes] = await db.select({ n: count() }).from(inviteCodes).where(einmalig);
+    const eingeloest = await db.select({ n: count() }).from(inviteCodes).where(and(einmalig, isNotNull(inviteCodes.usedAt)));
+    const spezial = await db.select({ code: inviteCodes.code }).from(inviteCodes).where(eq(inviteCodes.art, SPEZIAL_ART));
+    const [ueberSpezial] =
+      spezial.length > 0
+        ? await db.select({ n: count() }).from(empfehlungen).where(inArray(empfehlungen.code, spezial.map((c) => c.code)))
+        : [{ n: 0 }];
     const status = await db.select({ status: empfehlungen.status, n: count() }).from(empfehlungen).groupBy(empfehlungen.status);
-    return [`Codes ausgegeben: ${codes?.n ?? 0}, eingelöst: ${eingeloest[0]?.n ?? 0}`, `Empfehlungen nach Status: ${status.map((s) => `${s.status} ${s.n}`).join(", ") || "keine"}`].join("\n");
+    return [
+      `Codes ausgegeben: ${codes?.n ?? 0}, eingelöst: ${eingeloest[0]?.n ?? 0}`,
+      `Persönliche Codes (mehrfach gültig, vom Betreiber vergeben): ${spezial.length}, Registrierungen darüber: ${ueberSpezial?.n ?? 0}`,
+      `Empfehlungen nach Status: ${status.map((s) => `${s.status} ${s.n}`).join(", ") || "keine"}`,
+    ].join("\n");
   },
 };
 

@@ -3,23 +3,24 @@
 // ── DIE INVARIANTE, AN DER ALLES HAENGT ────────────────────────────────────
 //
 // Pro echter Zahlung darf hoechstens der Wert dieser Zahlung ausgeschuettet
-// werden. Wer das verletzt, baut ein Geschaeft fuer Selbst-Empfehler: zwei
-// volle Gratismonate fuer die Zahlung eines Monats, und zwei
-// Mailadressen genuegen. Deshalb sind die beiden Belohnungen NICHT dasselbe,
-// obwohl beide "ein Monat gratis" heissen:
+// werden. Wer das verletzt, baut ein Geschaeft fuer Selbst-Empfehler: zweimal
+// Gratistage fuer die Zahlung eines Monats, und zwei Mailadressen genuegen.
+// Deshalb sind die beiden Belohnungen NICHT dasselbe, obwohl beide "15 Tage
+// gratis" heissen (bis zum 28.11.2026 "ein Monat gratis", 30 Tage):
 //
-//   GEWORBENER  30 zusaetzliche Probetage, sofort bei der Registrierung.
+//   GEWORBENER  15 zusaetzliche Probetage, sofort bei der Registrierung.
 //               Er haette in dieser Zeit ohnehin nicht bezahlt — das kostet
 //               keinen Umsatz, nur Modellkosten (~1.20 $/Monat, gemessen).
-//   WERBER      ein Monatspreis, aber erst wenn der Geworbene wirklich bezahlt hat.
-//               Gedeckt durch genau diese Zahlung.
+//   WERBER      der Wert von 15 Tagen (ein halber Monatspreis), aber erst wenn
+//               der Geworbene wirklich bezahlt hat. Gedeckt durch genau diese
+//               Zahlung.
 //
 // Damit ist Selbst-Empfehlung ein Nullsummenspiel: ein Monatspreis rein, einer raus,
 // plus der Aufwand, ein zweites Konto zu pflegen.
 //
 // ── WARUM DER GEWORBENEN-BONUS AM WERBER HAENGT ────────────────────────────
 //
-// Die Asymmetrie allein schliesst einen Weg nicht: wer nur die 44 Tage will,
+// Die Asymmetrie allein schliesst einen Weg nicht: wer nur die 29 Tage will,
 // haengt mit neuen Mailadressen Konto an Konto und zahlt nie. Deshalb gibt es
 // den Bonus NUR, wenn der Werber selbst schon zahlt — eine Kette aus
 // Wegwerfkonten bricht damit am ersten Glied ab. Werben darf trotzdem jeder ab
@@ -36,17 +37,72 @@
 // bei Checkout die Vorgabe. Solange das nicht an einer echten Subscription
 // gemessen ist, baue ich darauf nichts. Das Kundenguthaben ist eindeutig
 // dokumentiert: negativ = Gutschrift, wird automatisch auf die naechste
-// Rechnung angewendet, der Rest bleibt stehen.
+// Rechnung angewendet, der Rest bleibt stehen. Deshalb heisst "15 Tage" fuer
+// den Werber ein Betrag (belohnungRappen), keine verschobene Rechnung.
+//
+// ── SPEZIALCODES (seit dem 28.11.2026) ─────────────────────────────────────
+//
+// Fynn, 28.11.2026: „nur für kjetil: wenn er jemand bringen kann und diese
+// person dann auch ein abo abschliesst, bekommt er 30 tage und die andere
+// person normal 15. er soll ein spezialcode erhalten: kjetil_250“.
+//
+// Ein Spezialcode gehoert EINER Person, angelegt vom Betreiber auf /admin
+// (invite_codes.art SPEZIAL_ART, lib/invites.ts), und gilt mehrfach. Drei
+// Abweichungen von der Empfehlung, alle bewusst:
+//   1. Der Geworbene bekommt BONUS_TAGE, auch wenn der Werber selbst nicht
+//      zahlt. Die Bedingung bricht Ketten aus Wegwerfkonten ab — einen
+//      Spezialcode kann keine Kette erzeugen, nur der Betreiber.
+//   2. Der Werber bekommt SPEZIAL_WERBER_TAGE (30) statt WERBER_TAGE.
+//   3. Kein Jahresdeckel (MAX_BELOHNUNGEN_PRO_JAHR), und seine Praemien
+//      zaehlen nicht gegen den Deckel seiner gewoehnlichen Einladungen —
+//      ausdruecklich so gewollt (Fynn, 28.11.2026: „bei kjetil soll es auch
+//      nicht auf 5 oder so begrenzt sein“). Jede Praemie ist durch die
+//      Zahlung gedeckt, aus der sie kommt (die Invariante oben: 29 CHF
+//      Guthaben fuer mindestens 29 CHF Zahlung).
+// Sonst alles wie bei einer Empfehlung: erst die erste echte Zahlung, dann die
+// Haltefrist, Ruecknahme bei Rueckerstattung, Guthaben geparkt, solange der
+// Werber selbst nicht zahlt.
 
-import { and, desc, eq, isNull, isNotNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, isNotNull, lte, notInArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { athleteProfiles, empfehlungen, inviteCodes, users } from "@/db/schema";
 import { aboAktiv, PREISE } from "./abo";
-import { erzeugeEinladung, normalisiereCode } from "./invites";
+import { erzeugeEinladung, normalisiereCode, SPEZIAL_ART } from "./invites";
 import { stripeClient, stripeKonfiguriert } from "./stripe";
 
-/** Zusaetzliche Probetage fuer den Geworbenen — sein "Monat gratis". */
-export const BONUS_TAGE = 30;
+/**
+ * Zusaetzliche Probetage fuer den Geworbenen.
+ *
+ * 15 seit dem 28.11.2026 (Fynn: „im moment bekommen beide parteien 30 tage.
+ * das auf 15 tage kürzen“), vorher 30. Gesetzt EINMAL bei der Registrierung
+ * (athlete_profiles.probezeit_bonus_tage): wer vorher kam, behaelt seine 30.
+ * Getippt steht die Zahl nirgends (Waechter in tests/empfehlungen.test.mjs):
+ * am 28.11. stand die 30 noch dreimal im Anmeldeformular und auf der Startseite.
+ */
+export const BONUS_TAGE = 15;
+
+/**
+ * Was der Werber bekommt, in Tagen — so viele wie der Geworbene.
+ *
+ * Gutgeschrieben als Guthaben bei Stripe (Abschnitt oben), also als Betrag:
+ * der Wert dieser Tage im Monatsabo (belohnungRappen), bei 15 ein halber
+ * Monatspreis. Bis zum 28.11.2026 ein ganzer ("ein Monat gratis").
+ */
+export const WERBER_TAGE = 15;
+
+/** Was der Werber eines Spezialcodes je zahlender Empfehlung bekommt (Abschnitt oben). */
+export const SPEZIAL_WERBER_TAGE = 30;
+
+/** "Ein Monat gratis" waren 30 Tage — so rechnen Tage in einen Teil des Monatspreises um. */
+const MONAT_TAGE = 30;
+
+/**
+ * Der Wert von `tage` Tagen Monatsabo in Rappen: 15 Tage 1450, 30 Tage ein
+ * ganzer Monatspreis (2900). Aus PREISE gerechnet, nie getippt.
+ */
+export function belohnungRappen(tage: number): number {
+  return Math.round((PREISE.monat.chf * 100 * tage) / MONAT_TAGE);
+}
 
 /**
  * So lange nach der ersten Zahlung des Geworbenen wird gewartet.
@@ -59,14 +115,24 @@ export const BONUS_TAGE = 30;
 export const HALTEFRIST_TAGE = 30;
 
 /**
- * Was der Werber bekommt: ein Monatspreis, unabhaengig von seinem Plan.
+ * Was der Werber bekommt: der Wert von WERBER_TAGE Tagen, unabhaengig von
+ * seinem Plan.
  *
  * Gespeichert wird der Betrag je Empfehlung, wenn der Geworbene sich
  * registriert (empfehlungen.betrag_rappen), und gutgeschrieben wird genau
  * dieser. Eine Empfehlung von vor dem Preiswechsel am 20.11.2026 behaelt
- * deshalb ihre 39 CHF, wie es damals in den AGB stand.
+ * deshalb ihre 39 CHF, eine von vor dem 28.11.2026 ihren ganzen Monatspreis,
+ * wie es damals in den AGB stand.
  */
-export const BELOHNUNG_RAPPEN = PREISE.monat.chf * 100;
+export const BELOHNUNG_RAPPEN = belohnungRappen(WERBER_TAGE);
+
+/** Die Praemie je zahlender Empfehlung ueber einen Spezialcode, gespeichert wie oben. */
+export const SPEZIAL_BELOHNUNG_RAPPEN = belohnungRappen(SPEZIAL_WERBER_TAGE);
+
+/** 1450 -> "14.50", 2900 -> "29" — wie die Website (site/lib/zahlen.ts chf). */
+export function chfText(rappen: number): string {
+  return rappen % 100 === 0 ? String(rappen / 100) : (rappen / 100).toFixed(2);
+}
 
 /**
  * So viele Codes darf ein Athlet gleichzeitig offen haben.
@@ -84,7 +150,9 @@ export const MAX_OFFENE_CODES = 3;
  * Tesla nahm 5, Revolut 5 pro Kampagne, Peloton 4 — und Peloton musste
  * dreimal nachtraeglich senken (12 auf 6 auf 4), was Kunden veraergert.
  * Deshalb von Anfang an ein Deckel, nicht nachtraeglich. Fuenf Empfehlungen
- * sind 195 CHF Risiko und stoeren in einem ehrlichen Freundeskreis nie.
+ * sind fuenf halbe Monatspreise Risiko (bis zum 20.11.2026: 195 CHF) und
+ * stoeren in einem ehrlichen Freundeskreis nie. Fuer Spezialcodes gilt er
+ * nicht (Abschnitt oben).
  */
 export const MAX_BELOHNUNGEN_PRO_JAHR = 5;
 
@@ -164,7 +232,8 @@ export async function verarbeiteRegistrierung(p: {
 }): Promise<RegistrierungsErgebnis> {
   const nichts = (grund: string): RegistrierungsErgebnis => ({ bonusTage: 0, werberName: null, grund });
   try {
-    if (p.art !== "empfehlung" || !p.werberId) return nichts("Kein Empfehlungscode — Betreiber-Einladung.");
+    const spezial = p.art === SPEZIAL_ART;
+    if ((p.art !== "empfehlung" && !spezial) || !p.werberId) return nichts("Kein Empfehlungscode — Betreiber-Einladung.");
     // Selbst-Empfehlung: dieselbe Person auf beiden Seiten. Kann bei uns nur
     // ueber zwei Konten passieren, und genau dann greift die Karten-Pruefung
     // spaeter — hier faellt nur der triviale Fall.
@@ -183,16 +252,18 @@ export async function verarbeiteRegistrierung(p: {
     if (!werber) return nichts("Werber nicht gefunden.");
 
     // Der Bonus haengt daran, dass der Werber selbst zahlt — sonst waere eine
-    // Kette aus Wegwerfkonten ein Weg zu endlosen Gratistagen.
+    // Kette aus Wegwerfkonten ein Weg zu endlosen Gratistagen. Einen
+    // Spezialcode gibt nur der Betreiber aus, eine Kette kann ihn nicht
+    // erzeugen: dort gilt der Bonus ohne Bedingung.
     const zahlt = zahlenderKunde({ status: werber.status, bis: werber.bis });
-    const bonusTage = zahlt ? BONUS_TAGE : 0;
+    const bonusTage = zahlt || spezial ? BONUS_TAGE : 0;
 
     await db.insert(empfehlungen).values({
       werberId: p.werberId,
       geworbenerId: p.geworbenerId,
       code: normalisiereCode(p.code),
       status: "offen",
-      betragRappen: BELOHNUNG_RAPPEN,
+      betragRappen: spezial ? SPEZIAL_BELOHNUNG_RAPPEN : BELOHNUNG_RAPPEN,
     });
 
     if (bonusTage > 0) {
@@ -205,7 +276,7 @@ export async function verarbeiteRegistrierung(p: {
     return {
       bonusTage,
       werberName: werber.name,
-      grund: zahlt
+      grund: bonusTage > 0
         ? `${bonusTage} zusätzliche Probetage von ${werber.name}.`
         : "Empfehlung vermerkt — Bonustage gibt es, sobald dein Einladender selbst ein Abo hat.",
     };
@@ -263,10 +334,15 @@ export async function schuetteFaelligeAus(jetzt = new Date()): Promise<Ausschuet
       werberId: empfehlungen.werberId,
       geworbenerId: empfehlungen.geworbenerId,
       betragRappen: empfehlungen.betragRappen,
+      code: empfehlungen.code,
     })
     .from(empfehlungen)
     .where(and(eq(empfehlungen.status, "faellig"), isNotNull(empfehlungen.faelligAm), lte(empfehlungen.faelligAm, jetzt)))
     .limit(50);
+  if (faellig.length === 0) return bericht;
+  // Fuer Spezialcodes gilt kein Jahresdeckel (Abschnitt oben). Auch beendete
+  // zaehlen: was unter ihnen registriert wurde, laeuft weiter wie vereinbart.
+  const spezial = await spezialcodes();
 
   for (const e of faellig) {
     bericht.geprueft++;
@@ -287,22 +363,26 @@ export async function schuetteFaelligeAus(jetzt = new Date()): Promise<Ausschuet
         bericht.abgelehnt++;
         continue;
       }
-      // Deckel je Werber und Jahr.
-      const seitJahr = new Date(jetzt.getTime() - 365 * TAG_MS);
-      const [schon] = await db
-        .select({ n: sql<number>`count(*)` })
-        .from(empfehlungen)
-        .where(
-          and(
-            eq(empfehlungen.werberId, e.werberId),
-            eq(empfehlungen.status, "ausgeschuettet"),
-            sql`${empfehlungen.ausgeschuettetAm} >= ${seitJahr}`,
-          ),
-        );
-      if (Number(schon?.n ?? 0) >= MAX_BELOHNUNGEN_PRO_JAHR) {
-        await ablehnen(e.id, `Obergrenze von ${MAX_BELOHNUNGEN_PRO_JAHR} Belohnungen im Jahr erreicht.`);
-        bericht.abgelehnt++;
-        continue;
+      // Deckel je Werber und Jahr — nur fuer gewoehnliche Empfehlungen, und
+      // nur sie zaehlen dagegen.
+      if (!spezial.has(e.code)) {
+        const seitJahr = new Date(jetzt.getTime() - 365 * TAG_MS);
+        const [schon] = await db
+          .select({ n: sql<number>`count(*)` })
+          .from(empfehlungen)
+          .where(
+            and(
+              eq(empfehlungen.werberId, e.werberId),
+              eq(empfehlungen.status, "ausgeschuettet"),
+              sql`${empfehlungen.ausgeschuettetAm} >= ${seitJahr}`,
+              spezial.size > 0 ? notInArray(empfehlungen.code, [...spezial]) : undefined,
+            ),
+          );
+        if (Number(schon?.n ?? 0) >= MAX_BELOHNUNGEN_PRO_JAHR) {
+          await ablehnen(e.id, `Obergrenze von ${MAX_BELOHNUNGEN_PRO_JAHR} Belohnungen im Jahr erreicht.`);
+          bericht.abgelehnt++;
+          continue;
+        }
       }
 
       const [werber] = await db
@@ -349,6 +429,12 @@ export async function schuetteFaelligeAus(jetzt = new Date()): Promise<Ausschuet
     }
   }
   return bericht;
+}
+
+/** Alle Spezialcodes, auch beendete — es sind eine Handvoll. */
+async function spezialcodes(): Promise<Set<string>> {
+  const rows = await db.select({ code: inviteCodes.code }).from(inviteCodes).where(eq(inviteCodes.art, SPEZIAL_ART));
+  return new Set(rows.map((r) => r.code));
 }
 
 async function ablehnen(id: string, grund: string): Promise<void> {
@@ -483,6 +569,55 @@ export async function holeZurueck(geworbenerId: string, grund: string, jetzt = n
 
 // ── ANZEIGE ────────────────────────────────────────────────────────────────
 
+export type SpezialcodeStand = {
+  code: string;
+  /** Wem er gehoert — null, wenn das Konto geloescht ist. */
+  werberId: string | null;
+  werberName: string | null;
+  /** Nicht beendet, und es gibt das Konto noch (wie in loeseEinladungEin). */
+  aktiv: boolean;
+  /** Konten, die sich damit registriert haben. */
+  anmeldungen: number;
+  /** Davon haben bezahlt: die Haltefrist laeuft, oder die Praemie ist gutgeschrieben. */
+  bezahlt: number;
+  /** Praemien gutgeschrieben (bei Stripe oder als Guthaben geparkt). */
+  gutgeschrieben: number;
+};
+
+/**
+ * Die Spezialcodes mit ihren Zahlen — alle fuer /admin, mit `werberId` nur die
+ * aktiven dieser Person fuer /abo.
+ */
+export async function spezialcodeStand(werberId?: string): Promise<SpezialcodeStand[]> {
+  const codes = await db
+    .select({ code: inviteCodes.code, werberId: inviteCodes.createdBy, werberName: users.name, beendet: inviteCodes.usedAt })
+    .from(inviteCodes)
+    .leftJoin(users, eq(users.id, inviteCodes.createdBy))
+    .where(
+      werberId
+        ? and(eq(inviteCodes.art, SPEZIAL_ART), eq(inviteCodes.createdBy, werberId), isNull(inviteCodes.usedAt))
+        : eq(inviteCodes.art, SPEZIAL_ART),
+    )
+    .orderBy(desc(inviteCodes.createdAt));
+  if (codes.length === 0) return [];
+  const stand = await db
+    .select({ code: empfehlungen.code, status: empfehlungen.status, n: sql<number>`count(*)` })
+    .from(empfehlungen)
+    .where(inArray(empfehlungen.code, codes.map((c) => c.code)))
+    .groupBy(empfehlungen.code, empfehlungen.status);
+  const zahl = (code: string, status: string[]) =>
+    stand.filter((s) => s.code === code && status.includes(s.status)).reduce((summe, s) => summe + Number(s.n), 0);
+  return codes.map((c) => ({
+    code: c.code,
+    werberId: c.werberId,
+    werberName: c.werberName,
+    aktiv: c.beendet == null && c.werberId != null,
+    anmeldungen: zahl(c.code, ["offen", "faellig", "ausgeschuettet", "abgelehnt", "zurueckgeholt"]),
+    bezahlt: zahl(c.code, ["faellig", "ausgeschuettet"]),
+    gutgeschrieben: zahl(c.code, ["ausgeschuettet"]),
+  }));
+}
+
 export type EmpfehlungsUebersicht = {
   offeneCodes: string[];
   eingeloest: number;
@@ -490,21 +625,31 @@ export type EmpfehlungsUebersicht = {
   wartend: number;
   guthabenRappen: number;
   darfCodeAnfordern: boolean;
+  /** Die aktiven Spezialcodes dieser Person — meist keiner. */
+  spezialcodes: SpezialcodeStand[];
 };
 
 export async function uebersicht(userId: string): Promise<EmpfehlungsUebersicht> {
-  const [codes, stand, profil] = await Promise.all([
+  const [codes, stand, profil, spezialcodes] = await Promise.all([
     meineCodes(userId),
+    // Nur die gewoehnlichen Einladungen: die Zahlen stehen auf /abo neben
+    // „eingelöst“, und ein Spezialcode zeigt seine eigenen.
     db
       .select({ status: empfehlungen.status, n: sql<number>`count(*)` })
       .from(empfehlungen)
-      .where(eq(empfehlungen.werberId, userId))
+      .where(
+        and(
+          eq(empfehlungen.werberId, userId),
+          notInArray(empfehlungen.code, db.select({ code: inviteCodes.code }).from(inviteCodes).where(eq(inviteCodes.art, SPEZIAL_ART))),
+        ),
+      )
       .groupBy(empfehlungen.status),
     db
       .select({ guthaben: athleteProfiles.empfehlungsGuthabenRappen })
       .from(athleteProfiles)
       .where(eq(athleteProfiles.userId, userId))
       .limit(1),
+    spezialcodeStand(userId),
   ]);
   const zahl = (s: string) => Number(stand.find((r) => r.status === s)?.n ?? 0);
   const offeneCodes = codes.filter((c) => c.eingeloestAm == null).map((c) => c.code);
@@ -515,5 +660,6 @@ export async function uebersicht(userId: string): Promise<EmpfehlungsUebersicht>
     wartend: zahl("offen") + zahl("faellig"),
     guthabenRappen: profil[0]?.guthaben ?? 0,
     darfCodeAnfordern: offeneCodes.length < MAX_OFFENE_CODES,
+    spezialcodes,
   };
 }
