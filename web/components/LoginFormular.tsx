@@ -69,7 +69,7 @@ export function LoginFormular({
    */
   aktionsTage?: number | null;
   /**
-   * Was eine Einladung an Probetagen dazu bringt (BONUS_TAGE, lib/empfehlungen.ts).
+   * Was eine Einladung nach der ersten Zahlung an Tagen dazu bringt (BONUS_TAGE, lib/empfehlungen.ts).
    * Von der Seite gereicht, nie getippt: bis zum 28.11.2026 stand hier dreimal
    * „30“, als es laengst ein anderer Wert haette sein koennen.
    */
@@ -365,8 +365,8 @@ export function LoginFormular({
                   einladung && invite === einladung
                     ? aktionsTage
                       ? `Aktionscode übernommen — du testest ${aktionsTage} Tage gratis`
-                      : `aus deiner Einladung übernommen — du bekommst ${bonusTage} Tage extra`
-                    : `hast du einen von einem Freund? Dann gibt es ${bonusTage} Probetage extra`
+                      : `aus deiner Einladung übernommen — nach deiner ersten Zahlung kommen ${bonusTage} Tage gratis dazu`
+                    : `hast du einen von einem Freund? Dann gibt es nach der ersten Zahlung ${bonusTage} Tage gratis dazu`
                 }
               >
                 <input
@@ -485,7 +485,7 @@ export function LoginFormular({
                 <p className="mt-2 text-[12px] text-faint">
                   {invite.trim()
                     ? `Dein Code ${invite.trim()} kommt mit.`
-                    : `Einen Einladungscode kannst du danach eintragen — er bringt ${bonusTage} Probetage extra.`}
+                    : `Einen Einladungscode kannst du danach eintragen — er bringt nach der ersten Zahlung ${bonusTage} Tage gratis dazu.`}
                 </p>
               )}
             </>

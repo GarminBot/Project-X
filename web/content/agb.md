@@ -51,11 +51,11 @@ Die Preise verstehen sich in Schweizer Franken. Sniixx Intelligence ist zurzeit 
 
 ## 5a. Freunde einladen
 
-Du kannst über deine Abo-Seite Einladungen erzeugen und weitergeben. Wer sich damit registriert, bekommt **15 zusätzliche Probetage** (29 statt 14). Schliesst diese Person danach ein Abo ab und behält es mindestens 30 Tage, bekommst du **15 Gratistage**: einen halben Monatspreis als Guthaben, das mit deiner nächsten Rechnung verrechnet wird. Hast du zum Zeitpunkt der Gutschrift noch kein Abo, wird das Guthaben gutgeschrieben und beim Abschluss deines Abos verrechnet. Wer sich mit einer Einladung registriert hat, als es dafür noch 30 zusätzliche Probetage gab, behält sie; wer diese Person eingeladen hat, bekommt für sie weiterhin einen ganzen Gratismonat.
+Du kannst über deine Abo-Seite Einladungen erzeugen und weitergeben. Wer sich damit registriert, hat die normale Probezeit. Schliesst diese Person ein Abo ab, bekommt sie nach ihrer ersten Zahlung **15 Tage gratis** dazu: Ihre nächste Zahlung kommt 15 Tage später, beim Monatsabo nach 45 statt 30 Tagen. Behält sie ihr Abo nach der ersten Zahlung mindestens 30 Tage, bekommst du **15 Gratistage**: einen halben Monatspreis als Guthaben, das mit deiner nächsten Rechnung verrechnet wird. Hast du zum Zeitpunkt der Gutschrift noch kein Abo, wird das Guthaben gutgeschrieben und beim Abschluss deines Abos verrechnet.
 
-Die zusätzlichen Probetage für die eingeladene Person setzen voraus, dass du selbst zu diesem Zeitpunkt ein bezahltes Abo hast.
+Die 15 Tage für die eingeladene Person setzen voraus, dass du selbst zum Zeitpunkt ihrer ersten Zahlung ein bezahltes Abo hast. Sie gibt es einmal, nach der ersten Zahlung; hat sie ihr Abo dann schon gekündigt oder eine Pause vereinbart, entfallen sie. Wer sich mit einer Einladung registriert hat, als es dafür noch zusätzliche Probetage gab, behält diese und bekommt beim Abschluss keine weiteren Tage. Für eine Person, die sich registriert hat, als die Prämie noch ein ganzer Gratismonat war, bekommst du weiterhin einen ganzen Gratismonat.
 
-Einzelnen Personen gibt Sniixx einen **persönlichen Code**. Er gilt mehrfach und darf weitergegeben werden; welche Prämie die Person dafür bekommt, vereinbart Sniixx mit ihr direkt, und die Obergrenze unten gilt dafür nicht. Wer sich mit einem solchen Code registriert, bekommt ebenfalls 15 zusätzliche Probetage, auch wenn die Person mit dem Code selbst kein bezahltes Abo hat.
+Einzelnen Personen gibt Sniixx einen **persönlichen Code**. Er gilt mehrfach und darf weitergegeben werden; welche Prämie die Person dafür bekommt, vereinbart Sniixx mit ihr direkt, und die Obergrenze unten gilt dafür nicht. Wer sich mit einem solchen Code registriert und ein Abo abschliesst, bekommt nach der ersten Zahlung ebenfalls 15 Tage gratis dazu, auch wenn die Person mit dem Code selbst kein bezahltes Abo hat.
 
 Es gelten folgende Bedingungen:
 

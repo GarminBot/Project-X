@@ -8,9 +8,11 @@
 // Deshalb sind die beiden Belohnungen NICHT dasselbe, obwohl beide "15 Tage
 // gratis" heissen (bis zum 28.11.2026 "ein Monat gratis", 30 Tage):
 //
-//   GEWORBENER  15 zusaetzliche Probetage, sofort bei der Registrierung.
-//               Er haette in dieser Zeit ohnehin nicht bezahlt — das kostet
-//               keinen Umsatz, nur Modellkosten (~1.20 $/Monat, gemessen).
+//   GEWORBENER  15 Tage gratis NACH seiner ersten Zahlung (seit dem
+//               28.11.2026; vorher zusaetzliche Probetage bei der
+//               Registrierung): die naechste Zahlung rueckt 15 Tage nach
+//               hinten, beim Monatsabo 45 statt 30 Tage. Erst echtes Geld,
+//               dann die Tage — wer vorher kuendigt, bekommt nichts.
 //   WERBER      der Wert von 15 Tagen (ein halber Monatspreis), aber erst wenn
 //               der Geworbene wirklich bezahlt hat. Gedeckt durch genau diese
 //               Zahlung.
@@ -20,10 +22,12 @@
 //
 // ── WARUM DER GEWORBENEN-BONUS AM WERBER HAENGT ────────────────────────────
 //
-// Die Asymmetrie allein schliesst einen Weg nicht: wer nur die 29 Tage will,
-// haengt mit neuen Mailadressen Konto an Konto und zahlt nie. Deshalb gibt es
-// den Bonus NUR, wenn der Werber selbst schon zahlt — eine Kette aus
-// Wegwerfkonten bricht damit am ersten Glied ab. Werben darf trotzdem jeder ab
+// Die Asymmetrie allein schliesst einen Weg nicht: als der Bonus noch die
+// Probezeit verlaengerte, haette eine Kette aus neuen Mailadressen Konto an
+// Konto gehaengt und nie gezahlt. Deshalb gibt es den Bonus NUR, wenn der
+// Werber selbst schon zahlt — eine Kette aus Wegwerfkonten bricht damit am
+// ersten Glied ab. Seit er erst nach der ersten Zahlung kommt, ist die Kette
+// teurer; die Bedingung bleibt, geprueft bei dieser Zahlung. Werben darf trotzdem jeder ab
 // Tag 1; verdient wird nur, was ein zahlender Werber ausloest. WHOOP faehrt
 // dasselbe Modell ("credits will not be applied until the trial member becomes
 // a paying member").
@@ -65,17 +69,19 @@
 
 import { and, desc, eq, inArray, isNull, isNotNull, lte, notInArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { athleteProfiles, empfehlungen, inviteCodes, users } from "@/db/schema";
-import { aboAktiv, PREISE } from "./abo";
+import { athleteProfiles, empfehlungen, inviteCodes, marketingZahlungen, users } from "@/db/schema";
+import { aboAktiv, aboPausiert, aboPauseGeplant, EINLADUNG_METADATUM, PREISE, type AboZustand } from "./abo";
 import { erzeugeEinladung, normalisiereCode, SPEZIAL_ART } from "./invites";
 import { stripeClient, stripeKonfiguriert } from "./stripe";
 
 /**
- * Zusaetzliche Probetage fuer den Geworbenen.
+ * Die Tage, die der Geworbene nach seiner ersten Zahlung dazubekommt.
  *
  * 15 seit dem 28.11.2026 (Fynn: „im moment bekommen beide parteien 30 tage.
- * das auf 15 tage kürzen“), vorher 30. Gesetzt EINMAL bei der Registrierung
- * (athlete_profiles.probezeit_bonus_tage): wer vorher kam, behaelt seine 30.
+ * das auf 15 tage kürzen“), vorher 30 — und seit demselben Tag nach der
+ * ersten Zahlung (gewaehreEinladungsTage: die naechste Zahlung rueckt nach
+ * hinten), nicht mehr als Probetage bei der Registrierung. Wer vorher kam,
+ * behaelt seine Bonustage (athlete_profiles.probezeit_bonus_tage).
  * Getippt steht die Zahl nirgends (Waechter in tests/empfehlungen.test.mjs):
  * am 28.11. stand die 30 noch dreimal im Anmeldeformular und auf der Startseite.
  */
@@ -210,8 +216,8 @@ export async function meineCodes(userId: string): Promise<Array<{ code: string; 
 // ── DIE REGISTRIERUNG ──────────────────────────────────────────────────────
 
 export type RegistrierungsErgebnis = {
-  /** Zusaetzliche Probetage, die der Geworbene bekommt (0 = keine). */
-  bonusTage: number;
+  /** Ob daraus eine Empfehlung wurde (eine Zeile in empfehlungen). */
+  vermerkt: boolean;
   /** Fuer die Anzeige in der Einrichtung. */
   werberName: string | null;
   grund: string;
@@ -219,7 +225,8 @@ export type RegistrierungsErgebnis = {
 
 /**
  * Nach dem Anlegen des Kontos: aus einem eingeloesten Empfehlungscode eine
- * Empfehlung machen und den Bonus setzen.
+ * Empfehlung machen. Probetage gibt es dafuer seit dem 28.11.2026 keine mehr —
+ * die Tage kommen nach der ersten Zahlung (gewaehreEinladungsTage).
  *
  * WIRFT NIE. Die Registrierung ist an dieser Stelle abgeschlossen — ein
  * Fehler in der Buchfuehrung darf sie nicht nachtraeglich scheitern lassen.
@@ -230,7 +237,7 @@ export async function verarbeiteRegistrierung(p: {
   werberId: string | null;
   geworbenerId: string;
 }): Promise<RegistrierungsErgebnis> {
-  const nichts = (grund: string): RegistrierungsErgebnis => ({ bonusTage: 0, werberName: null, grund });
+  const nichts = (grund: string): RegistrierungsErgebnis => ({ vermerkt: false, werberName: null, grund });
   try {
     const spezial = p.art === SPEZIAL_ART;
     if ((p.art !== "empfehlung" && !spezial) || !p.werberId) return nichts("Kein Empfehlungscode — Betreiber-Einladung.");
@@ -239,24 +246,8 @@ export async function verarbeiteRegistrierung(p: {
     // spaeter — hier faellt nur der triviale Fall.
     if (p.werberId === p.geworbenerId) return nichts("Selbst-Empfehlung.");
 
-    const [werber] = await db
-      .select({
-        name: users.name,
-        status: athleteProfiles.aboStatus,
-        bis: athleteProfiles.aboBis,
-      })
-      .from(users)
-      .innerJoin(athleteProfiles, eq(athleteProfiles.userId, users.id))
-      .where(eq(users.id, p.werberId))
-      .limit(1);
+    const [werber] = await db.select({ name: users.name }).from(users).where(eq(users.id, p.werberId)).limit(1);
     if (!werber) return nichts("Werber nicht gefunden.");
-
-    // Der Bonus haengt daran, dass der Werber selbst zahlt — sonst waere eine
-    // Kette aus Wegwerfkonten ein Weg zu endlosen Gratistagen. Einen
-    // Spezialcode gibt nur der Betreiber aus, eine Kette kann ihn nicht
-    // erzeugen: dort gilt der Bonus ohne Bedingung.
-    const zahlt = zahlenderKunde({ status: werber.status, bis: werber.bis });
-    const bonusTage = zahlt || spezial ? BONUS_TAGE : 0;
 
     await db.insert(empfehlungen).values({
       werberId: p.werberId,
@@ -266,19 +257,10 @@ export async function verarbeiteRegistrierung(p: {
       betragRappen: spezial ? SPEZIAL_BELOHNUNG_RAPPEN : BELOHNUNG_RAPPEN,
     });
 
-    if (bonusTage > 0) {
-      await db
-        .update(athleteProfiles)
-        .set({ probezeitBonusTage: bonusTage })
-        .where(eq(athleteProfiles.userId, p.geworbenerId));
-    }
-
     return {
-      bonusTage,
+      vermerkt: true,
       werberName: werber.name,
-      grund: bonusTage > 0
-        ? `${bonusTage} zusätzliche Probetage von ${werber.name}.`
-        : "Empfehlung vermerkt — Bonustage gibt es, sobald dein Einladender selbst ein Abo hat.",
+      grund: `Empfehlung von ${werber.name} vermerkt — ${BONUS_TAGE} Tage gratis nach der ersten Zahlung.`,
     };
   } catch (err) {
     console.error("[Empfehlung] Registrierung konnte nicht verbucht werden:", err);
@@ -286,16 +268,177 @@ export async function verarbeiteRegistrierung(p: {
   }
 }
 
+// ── DIE TAGE DES GEWORBENEN, NACH DER ERSTEN ZAHLUNG ─────────────────────
+//
+// Fynn, 28.11.2026: „die andere person soll die 15 tage erst bekommen wenn sie
+// ein abo abgeschlossen hat nicht schon vorher“ und, per Rueckfrage
+// entschieden: erst zahlen, dann 45 Tage. Die Probezeit bleibt 14 Tage, die
+// Kasse rechnet nur die Resttage an (testphaseTage). Nach der ersten echten
+// Zahlung rueckt die NAECHSTE Zahlung um BONUS_TAGE nach hinten: bei Stripe
+// trial_end = Periodenende + 15 Tage, proration "none" — dieselbe Mechanik wie
+// die Abo-Pause ("Zeit anhaengen", lib/stripe.ts setzeAboTestphase). Die
+// Subscription steht dann bis zum neuen Zahltag auf "trialing", obwohl schon
+// bezahlt ist: deshalb zaehlt werberZahlt eine Testphase nach echter Zahlung
+// als zahlend, und die Ausschuettung prueft den Geworbenen mit aboAktiv.
+
+export type EinladungsTage = { tage: number; werberName: string | null };
+
+/** Echtes Coach-Geld dieses Kontos (marketing_zahlungen, seit Migration 0112). */
+async function hatEchtBezahlt(userId: string): Promise<boolean> {
+  const [z] = await db
+    .select({ n: sql<number>`count(*)` })
+    .from(marketingZahlungen)
+    .where(
+      and(
+        eq(marketingZahlungen.zahlerId, userId),
+        sql`${marketingZahlungen.betragRappen} > 0`,
+        sql`${marketingZahlungen.art} <> 'erstattung'`,
+        sql`(${marketingZahlungen.plan} is null or ${marketingZahlungen.plan} not like 'mcp-%')`,
+      ),
+    );
+  return Number(z?.n ?? 0) > 0;
+}
+
+/**
+ * Zahlt dieser Werber? Wie zahlenderKunde, und dazu eine Testphase NACH echter
+ * Zahlung (seine eigenen Einladungstage oder eine Pause): dort ist bezahlt, nur
+ * der naechste Zahltag liegt spaeter. Ohne das verloere ein Werber, der selbst
+ * eingeladen wurde, 15 Tage lang seine Ketten-Freigabe.
+ */
+async function werberZahlt(userId: string, abo: { status: string | null; bis: Date | string | null }): Promise<boolean> {
+  if (zahlenderKunde(abo)) return true;
+  return abo.status === "trialing" && aboAktiv(abo) && (await hatEchtBezahlt(userId));
+}
+
+/**
+ * Bekommt dieser Geworbene nach seiner ersten Zahlung Tage dazu — und von
+ * wem? Fuer /abo VOR der ersten Zahlung (die Empfehlung steht noch "offen")
+ * und fuer gewaehreEinladungsTage DANACH (`nachErsterZahlung`: die Empfehlung
+ * ist gerade faellig geworden, die erste Zahlung liegt hoechstens
+ * ERSTZAHLUNG_FENSTER_TAGE zurueck — so bekommt kein Bestandskunde die Tage
+ * bei einer spaeteren Verlaengerung nachgeworfen).
+ *
+ * Keine, wer seine Tage schon als Probetage bei der Registrierung bekam (bis
+ * zum 28.11.2026, probezeit_bonus_tage). Bei einer gewoehnlichen Einladung muss
+ * der Werber JETZT selbst zahlen (die Ketten-Sperre oben), beim Spezialcode
+ * nicht. WIRFT NIE — dann eben keine Tage.
+ */
+export async function einladungsTage(
+  geworbenerId: string,
+  opts: { nachErsterZahlung?: boolean; jetzt?: Date } = {},
+): Promise<EinladungsTage> {
+  const keine: EinladungsTage = { tage: 0, werberName: null };
+  const jetzt = opts.jetzt ?? new Date();
+  try {
+    const [e] = await db
+      .select({
+        code: empfehlungen.code,
+        werberId: empfehlungen.werberId,
+        status: empfehlungen.status,
+        ersteZahlungAm: empfehlungen.ersteZahlungAm,
+        bonusSchon: athleteProfiles.probezeitBonusTage,
+      })
+      .from(empfehlungen)
+      .innerJoin(athleteProfiles, eq(athleteProfiles.userId, empfehlungen.geworbenerId))
+      .where(eq(empfehlungen.geworbenerId, geworbenerId))
+      .limit(1);
+    if (!e?.werberId || (e.bonusSchon ?? 0) > 0) return keine;
+    if (opts.nachErsterZahlung) {
+      const vor = e.ersteZahlungAm ? jetzt.getTime() - new Date(e.ersteZahlungAm).getTime() : Number.POSITIVE_INFINITY;
+      if (e.status !== "faellig" || vor > ERSTZAHLUNG_FENSTER_TAGE * TAG_MS) return keine;
+    } else if (e.status !== "offen") {
+      return keine;
+    }
+    const [werber] = await db
+      .select({ name: users.name, status: athleteProfiles.aboStatus, bis: athleteProfiles.aboBis })
+      .from(users)
+      .innerJoin(athleteProfiles, eq(athleteProfiles.userId, users.id))
+      .where(eq(users.id, e.werberId))
+      .limit(1);
+    if (!werber) return keine;
+    const spezial = (await spezialcodes()).has(e.code);
+    if (!spezial && !(await werberZahlt(e.werberId, { status: werber.status, bis: werber.bis }))) return keine;
+    return { tage: BONUS_TAGE, werberName: werber.name };
+  } catch (err) {
+    console.error("[Empfehlung] Einladungstage nicht bestimmbar:", err);
+    return keine;
+  }
+}
+
+/** So lange nach der ersten Zahlung darf der Webhook die Tage noch anhaengen (Stripe stellt bis zu 3 Tage lang erneut zu). */
+const ERSTZAHLUNG_FENSTER_TAGE = 7;
+
+/**
+ * Ein neuer Zahltag mindestens so viele Tage hinter jetzt — sonst ist das
+ * Periodenende nicht das einer frisch bezahlten Periode, und ein trial_end
+ * darauf wuerde die bezahlte Zeit KUERZEN statt verlaengern.
+ */
+const MINDEST_RESTPERIODE_TAGE = 20;
+
+export type Zahltagverschiebung = (p: { subscriptionId: string; neuerZahltag: Date; tage: number }) => Promise<void>;
+
+/** Bei Stripe: trial_end auf den neuen Zahltag, ohne Verrechnung — die Tage sind geschenkt, nicht bezahlt. */
+const verschiebeBeiStripe: Zahltagverschiebung = async ({ subscriptionId, neuerZahltag, tage }) => {
+  await stripeClient().subscriptions.update(
+    subscriptionId,
+    {
+      trial_end: Math.floor(neuerZahltag.getTime() / 1000),
+      proration_behavior: "none",
+      metadata: { [EINLADUNG_METADATUM]: String(tage) },
+    },
+    // Je Subscription EIN Mal: eine erneute Zustellung innert 24 h bekommt die alte Antwort.
+    { idempotencyKey: `einladung-tage-${subscriptionId}` },
+  );
+};
+
+/**
+ * Vom Stripe-Webhook, direkt nach merkeErsteZahlung: die naechste Zahlung des
+ * Geworbenen um seine Einladungstage nach hinten schieben.
+ *
+ * Nur wenn: das Metadatum fehlt (sonst haengen die Tage schon an — eine
+ * erneute Zustellung tut nichts), das Abo nicht gekuendigt ist (wer geht,
+ * bekommt nichts angehaengt) und keine Pause vereinbart ist (die rechnet mit
+ * ihrem eigenen trial_end), das Periodenende eine frisch bezahlte Periode ist,
+ * und einladungsTage sie nach der ersten Zahlung gewaehrt.
+ *
+ * WIRFT bei einem Stripe-Fehler: dann scheitert der Webhook, Stripe stellt
+ * das Ereignis erneut zu, und der naechste Versuch holt es nach.
+ */
+export async function gewaehreEinladungsTage(
+  geworbenerId: string,
+  abo: AboZustand,
+  schonAngehaengt: boolean,
+  jetzt: Date = new Date(),
+  verschiebe: Zahltagverschiebung = verschiebeBeiStripe,
+): Promise<string> {
+  if (schonAngehaengt) return "Einladungstage hängen schon an";
+  if (!abo.subscriptionId || abo.kuendigt || aboPausiert(abo, jetzt) || aboPauseGeplant(abo, jetzt)) return "keine Einladungstage (gekündigt oder Pause)";
+  const bis = abo.bis ? new Date(abo.bis) : null;
+  if (!bis || !Number.isFinite(bis.getTime()) || bis.getTime() - jetzt.getTime() < MINDEST_RESTPERIODE_TAGE * TAG_MS) {
+    return "keine Einladungstage (Periodenende unklar)";
+  }
+  const anspruch = await einladungsTage(geworbenerId, { nachErsterZahlung: true, jetzt });
+  if (anspruch.tage <= 0) return "keine Einladungstage";
+  if (verschiebe === verschiebeBeiStripe && !stripeKonfiguriert().ok) return "keine Einladungstage (Stripe nicht eingerichtet)";
+  const neuerZahltag = new Date(bis.getTime() + anspruch.tage * TAG_MS);
+  await verschiebe({ subscriptionId: abo.subscriptionId, neuerZahltag, tage: anspruch.tage });
+  return `${anspruch.tage} Einladungstage angehängt, nächste Zahlung ${neuerZahltag.toISOString().slice(0, 10)}`;
+}
+
 // ── DIE ERSTE ZAHLUNG DES GEWORBENEN ───────────────────────────────────────
 
 /**
  * Vom Stripe-Webhook: der Geworbene hat zum ersten Mal ECHT bezahlt.
  *
- * Ausgeloest wird ausschliesslich von `invoice.paid` mit
- * `billing_reason === "subscription_create"` UND `amount_paid > 0` — nicht von
- * `checkout.session.completed`. Sonst wuerde ein 100-%-Gutschein (im Checkout
- * ist `allow_promotion_codes` an) eine Belohnung ausloesen, ohne dass ein
- * Franken geflossen ist.
+ * Ausgeloest von `invoice.paid` mit `amount_paid > 0` (istEchteZahlung,
+ * lib/stripeWebhook.ts), nicht von `checkout.session.completed` — und nicht
+ * mehr nur bei "subscription_create": nach einer angerechneten Testphase kommt
+ * das erste Geld mit "subscription_cycle" (bis zum 28.11.2026 ging es so
+ * verloren). Ein 100-%-Gutschein loest nichts aus, es floss kein Franken.
+ *
+ * DIE ERSTE ZAHLUNG ZAEHLT: nur eine noch OFFENE Empfehlung wird faellig. Jede
+ * weitere Rechnung findet keine mehr, die Haltefrist beginnt also an der
+ * ersten Zahlung und wird von keiner Verlaengerung verschoben.
  *
  * WIRFT NIE — der Webhook darf daran nicht scheitern.
  */
@@ -310,9 +453,49 @@ export async function merkeErsteZahlung(geworbenerId: string, jetzt = new Date()
   }
 }
 
+/**
+ * Holt erste Zahlungen nach, die der Webhook nicht erkannt hat.
+ *
+ * Bis zum 28.11.2026 zaehlte nur "subscription_create" (istEchteZahlung,
+ * lib/stripeWebhook.ts): wer waehrend der Probezeit abschloss, zahlte zuerst
+ * 0 CHF und danach mit "subscription_cycle", und seine Empfehlung blieb
+ * "offen". Jede echte Zahlung steht aber in marketing_zahlungen (seit
+ * Migration 0112, zahlungAusRechnung): eine offene Empfehlung, deren
+ * Geworbener dort nach seiner Registrierung mit einer Coach-Zahlung steht,
+ * wird faellig — gerechnet ab dieser ersten Zahlung, wie im Webhook. Ob er noch
+ * zahlt, prueft die Ausschuettung wie immer (gekuendigt oder zurueckerstattet:
+ * abgelehnt). Laeuft vor jeder Ausschuettung, faengt also auch einen
+ * verlorenen Webhook auf. Gibt die Zahl der nachgeholten Empfehlungen zurueck.
+ */
+export async function holeErsteZahlungenNach(): Promise<number> {
+  const r = await db.execute(sql`
+    with erste as (
+      select e.id, min(z.bezahlt_am) as am
+        from empfehlungen e
+        join marketing_zahlungen z on z.zahler_id = e.geworbener_id
+       where e.status = 'offen'
+         and z.betrag_rappen > 0
+         and z.art <> 'erstattung'
+         and (z.plan is null or z.plan not like 'mcp-%')
+         and z.bezahlt_am >= e.created_at
+       group by e.id
+    )
+    update empfehlungen e
+       set status = 'faellig',
+           erste_zahlung_am = erste.am,
+           faellig_am = erste.am + (${HALTEFRIST_TAGE}::int * interval '1 day')
+      from erste
+     where e.id = erste.id
+       and e.status = 'offen'
+    returning e.id`);
+  return r.rows.length;
+}
+
 // ── AUSSCHUETTEN ───────────────────────────────────────────────────────────
 
 export type AusschuettungsBericht = {
+  /** Erste Zahlungen, die der Webhook nicht erkannt hatte (holeErsteZahlungenNach). */
+  nachgeholt: number;
   geprueft: number;
   ausgeschuettet: number;
   geparkt: number;
@@ -327,7 +510,14 @@ export type AusschuettungsBericht = {
  * Stripe kosten.
  */
 export async function schuetteFaelligeAus(jetzt = new Date()): Promise<AusschuettungsBericht> {
-  const bericht: AusschuettungsBericht = { geprueft: 0, ausgeschuettet: 0, geparkt: 0, abgelehnt: 0, fehler: [] };
+  const bericht: AusschuettungsBericht = { nachgeholt: 0, geprueft: 0, ausgeschuettet: 0, geparkt: 0, abgelehnt: 0, fehler: [] };
+  try {
+    bericht.nachgeholt = await holeErsteZahlungenNach();
+  } catch (err) {
+    const text = err instanceof Error ? err.message : String(err);
+    bericht.fehler.push(`nachholen: ${text}`);
+    console.error("[Empfehlung] erste Zahlungen nicht nachgeholt:", text);
+  }
   const faellig = await db
     .select({
       id: empfehlungen.id,
@@ -358,7 +548,10 @@ export async function schuetteFaelligeAus(jetzt = new Date()): Promise<Ausschuet
         .from(athleteProfiles)
         .where(eq(athleteProfiles.userId, e.geworbenerId))
         .limit(1);
-      if (!geworbener || !zahlenderKunde(geworbener) || geworbener.kuendigt) {
+      // aboAktiv statt zahlenderKunde: er HAT bezahlt (sonst stuende die
+      // Empfehlung nicht auf faellig), und in seinen Einladungstagen oder einer
+      // Pause steht das Abo auf "trialing".
+      if (!geworbener || !aboAktiv(geworbener) || geworbener.kuendigt) {
         await ablehnen(e.id, "Der Geworbene hat gekündigt oder zahlt nicht mehr.");
         bericht.abgelehnt++;
         continue;
@@ -403,7 +596,7 @@ export async function schuetteFaelligeAus(jetzt = new Date()): Promise<Ausschuet
 
       // Werber zahlt noch nicht: die Belohnung wird GEPARKT statt verschenkt.
       // Sie wird beim Abschluss seines Abos verrechnet (siehe loeseGuthabenEin).
-      if (!zahlenderKunde(werber) || !werber.customerId || !stripeKonfiguriert().ok) {
+      if (!(await werberZahlt(e.werberId, werber)) || !werber.customerId || !stripeKonfiguriert().ok) {
         await db
           .update(athleteProfiles)
           .set({ empfehlungsGuthabenRappen: (werber.guthaben ?? 0) + e.betragRappen })

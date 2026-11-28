@@ -29,14 +29,13 @@ delete process.env.STRIPE_SECRET_KEY;
 const E = await import("../lib/empfehlungen.ts");
 const I = await import("../lib/invites.ts");
 const { pruefeCode } = await import("../lib/codeEinloesen.ts");
-const { PROBEZEIT_TAGE } = await import("../lib/probezeit.ts");
-const { PREISE } = await import("../lib/abo.ts");
+const { PREISE, LEERES_ABO } = await import("../lib/abo.ts");
 const { db } = await import("../db/index.ts");
-const { users, athleteProfiles, inviteCodes, empfehlungen } = await import("../db/schema.ts");
+const { users, athleteProfiles, inviteCodes, empfehlungen, marketingZahlungen } = await import("../db/schema.ts");
 const { eq, inArray } = await import("drizzle-orm");
 
 const TAG = 86_400_000;
-const angelegt = { konten: [], codes: [] };
+const angelegt = { konten: [], codes: [], zahlungen: [] };
 
 async function konto(abo = {}) {
   const [u] = await db.insert(users).values({ email: `spezial-${randomUUID()}@example.invalid`, name: "Kjetil Test" }).returning({ id: users.id });
@@ -52,6 +51,7 @@ const empfehlungVon = async (geworbenerId) =>
 const eigenerCode = () => `kjetil_${randomUUID().replace(/-/g, "").slice(0, 10)}`;
 
 after(async () => {
+  if (angelegt.zahlungen.length > 0) await db.delete(marketingZahlungen).where(inArray(marketingZahlungen.id, angelegt.zahlungen));
   const codes = angelegt.codes.map((c) => I.normalisiereCode(c));
   if (codes.length > 0) {
     await db.delete(empfehlungen).where(inArray(empfehlungen.code, codes));
@@ -81,26 +81,78 @@ test("15 Tage für beide Seiten, 30 für den Werber eines Spezialcodes — als T
 
 // ── EINE GEWÖHNLICHE EINLADUNG ─────────────────────────────────────────────
 
-test("Einladung eines zahlenden Werbers: 15 Probetage, gespeichert sind 14.50 CHF Prämie", async () => {
+test("Einladung eines zahlenden Werbers: keine Probetage mehr, 15 Tage nach der ersten Zahlung, gespeichert sind 14.50 CHF Prämie", async () => {
   const werber = await konto(zahlt());
   const code = await I.erzeugeEinladung(werber, "Test", "empfehlung");
   angelegt.codes.push(code);
   const geworben = await konto();
   const r = await E.verarbeiteRegistrierung({ code, art: "empfehlung", werberId: werber, geworbenerId: geworben });
-  assert.equal(r.bonusTage, 15);
-  assert.equal((await profil(geworben)).probezeitBonusTage, 15);
-  assert.equal(PROBEZEIT_TAGE + E.BONUS_TAGE, 29);
+  assert.equal(r.vermerkt, true);
+  assert.equal((await profil(geworben)).probezeitBonusTage, 0, "die Probezeit bleibt 14 (Fynn, 28.11.2026: erst beim Abo)");
+  assert.deepEqual(await E.einladungsTage(geworben), { tage: 15, werberName: "Kjetil Test" });
   assert.equal((await empfehlungVon(geworben)).betragRappen, 1450);
 });
 
-test("Einladung eines Werbers ohne Abo: keine Probetage — die Ketten-Sperre bleibt", async () => {
+test("Einladung eines Werbers ohne Abo: keine Tage — die Ketten-Sperre bleibt; eine Testphase NACH echter Zahlung zählt als zahlend", async () => {
   const werber = await konto();
   const code = await I.erzeugeEinladung(werber, "Test", "empfehlung");
   angelegt.codes.push(code);
   const geworben = await konto();
-  const r = await E.verarbeiteRegistrierung({ code, art: "empfehlung", werberId: werber, geworbenerId: geworben });
-  assert.equal(r.bonusTage, 0);
-  assert.equal((await profil(geworben)).probezeitBonusTage, 0);
+  await E.verarbeiteRegistrierung({ code, art: "empfehlung", werberId: werber, geworbenerId: geworben });
+  assert.equal((await E.einladungsTage(geworben)).tage, 0);
+  // In der Testphase ohne je bezahlt zu haben: weiter nichts.
+  await db.update(athleteProfiles).set({ aboStatus: "trialing", aboBis: new Date(Date.now() + 10 * TAG) }).where(eq(athleteProfiles.userId, werber));
+  assert.equal((await E.einladungsTage(geworben)).tage, 0, "eine Testphase vor der ersten Zahlung zählt nicht");
+  // Dieselbe Testphase nach echtem Geld (seine eigenen Einladungstage oder eine Pause): zahlend.
+  const id = `in_test_${randomUUID()}`;
+  await db.insert(marketingZahlungen).values({ id, zahlerId: werber, kanal: "empfehlung", art: "erst", plan: "monat", betragRappen: 2900, waehrung: "chf", bezahltAm: new Date() });
+  angelegt.zahlungen.push(id);
+  assert.equal((await E.einladungsTage(geworben)).tage, 15);
+});
+
+test("nach der ersten Zahlung rückt die nächste um 15 Tage nach hinten — einmal, nie bei Kündigung oder Pause, nie kürzer", async () => {
+  const jetzt = new Date();
+  const werber = await konto(zahlt());
+  const code = await I.erzeugeEinladung(werber, "Test", "empfehlung");
+  angelegt.codes.push(code);
+  const geworben = await konto();
+  await E.verarbeiteRegistrierung({ code, art: "empfehlung", werberId: werber, geworbenerId: geworben });
+  const aufrufe = [];
+  const verschiebe = async (p) => {
+    aufrufe.push(p);
+  };
+  const periodenEnde = new Date(jetzt.getTime() + 30 * TAG);
+  const abo = { ...LEERES_ABO, status: "active", bis: periodenEnde, plan: "monat", subscriptionId: "sub_test", customerId: "cus_test" };
+
+  // Vor der ersten Zahlung (Empfehlung offen): nichts.
+  assert.match(await E.gewaehreEinladungsTage(geworben, abo, false, jetzt, verschiebe), /keine/);
+  await E.merkeErsteZahlung(geworben, jetzt);
+  assert.match(await E.gewaehreEinladungsTage(geworben, abo, false, jetzt, verschiebe), /15 Einladungstage angehängt/);
+  assert.equal(aufrufe.length, 1);
+  assert.equal(aufrufe[0].subscriptionId, "sub_test");
+  assert.equal(aufrufe[0].tage, 15);
+  assert.equal(aufrufe[0].neuerZahltag.toISOString(), new Date(periodenEnde.getTime() + 15 * TAG).toISOString(), "45 statt 30 Tage bis zur nächsten Zahlung");
+
+  // Schon angehängt (Metadatum), gekündigt, Pause, ein Periodenende, das keine frisch bezahlte Periode ist: nichts.
+  assert.match(await E.gewaehreEinladungsTage(geworben, abo, true, jetzt, verschiebe), /schon/);
+  assert.match(await E.gewaehreEinladungsTage(geworben, { ...abo, kuendigt: true }, false, jetzt, verschiebe), /gekündigt/);
+  const pause = { ...abo, status: "trialing", pauseAb: new Date(jetzt.getTime() + 5 * TAG), pauseBis: new Date(jetzt.getTime() + 20 * TAG) };
+  assert.match(await E.gewaehreEinladungsTage(geworben, pause, false, jetzt, verschiebe), /Pause/);
+  assert.match(await E.gewaehreEinladungsTage(geworben, { ...abo, bis: new Date(jetzt.getTime() + 3 * TAG) }, false, jetzt, verschiebe), /Periodenende/, "nie die bezahlte Zeit kürzen");
+  // Eine spätere Verlängerung (die erste Zahlung liegt Wochen zurück): nichts.
+  const spaeter = new Date(jetzt.getTime() + 31 * TAG);
+  assert.match(await E.gewaehreEinladungsTage(geworben, { ...abo, bis: new Date(spaeter.getTime() + 30 * TAG) }, false, spaeter, verschiebe), /keine/);
+  assert.equal(aufrufe.length, 1, "nur einmal verschoben");
+});
+
+test("keine Einladungstage zu Probetagen aus der Registrierung (bis zum 28.11.2026) und ohne Einladung", async () => {
+  const werber = await konto(zahlt());
+  const alt = await konto({ probezeitBonusTage: 15 });
+  const code = await I.erzeugeEinladung(werber, "Test", "empfehlung");
+  angelegt.codes.push(code);
+  await E.verarbeiteRegistrierung({ code, art: "empfehlung", werberId: werber, geworbenerId: alt });
+  assert.equal((await E.einladungsTage(alt)).tage, 0, "wer die Tage schon als Probetage bekam");
+  assert.equal((await E.einladungsTage(await konto())).tage, 0, "ohne Einladung");
 });
 
 // ── DER SPEZIALCODE ────────────────────────────────────────────────────────
@@ -123,7 +175,7 @@ test("Spezialcode: so gespeichert, wie jedes Feld ihn liest — kjetil_250 wird 
   assert.match((await I.legeSpezialcodeAn("k_1", kjetil, "")).fehler, /4 bis 40/);
 });
 
-test("Spezialcode gilt mehrfach: zwei Registrierungen, beide mit 15 Tagen, auch wenn Kjetil selbst nicht zahlt", async () => {
+test("Spezialcode gilt mehrfach: zwei Registrierungen, beide mit 15 Tagen nach der ersten Zahlung, auch wenn Kjetil selbst nicht zahlt", async () => {
   const kjetil = await konto(); // kein Abo — beim Spezialcode egal
   const eingabe = eigenerCode();
   angelegt.codes.push(eingabe);
@@ -137,8 +189,9 @@ test("Spezialcode gilt mehrfach: zwei Registrierungen, beide mit 15 Tagen, auch 
     const geworben = await konto();
     await I.merkeEinloeser(getippt, geworben);
     const r = await E.verarbeiteRegistrierung({ code: geprueft.daten.code, art: geprueft.daten.art, werberId: kjetil, geworbenerId: geworben });
-    assert.equal(r.bonusTage, 15, "die andere Person bekommt normal 15");
-    assert.equal((await profil(geworben)).probezeitBonusTage, 15);
+    assert.equal(r.vermerkt, true);
+    assert.equal((await profil(geworben)).probezeitBonusTage, 0, "keine Probetage — die Tage kommen nach der ersten Zahlung");
+    assert.equal((await E.einladungsTage(geworben)).tage, 15, "die andere Person bekommt normal 15");
     const e = await empfehlungVon(geworben);
     assert.equal(e.werberId, kjetil);
     assert.equal(e.code, code);
@@ -210,7 +263,8 @@ test("Auszahlung: der Spezialcode hat keinen Jahresdeckel und zählt nicht gegen
   // Sechs zahlende Geworbene über den Spezialcode — mehr als der Deckel.
   const ueberSpezial = [];
   for (let i = 0; i < E.MAX_BELOHNUNGEN_PRO_JAHR + 1; i++) {
-    const g = await konto(zahlt());
+    // Der erste steckt in seinen Einladungstagen: bezahlt, Abo auf "trialing" — er zählt.
+    const g = await konto(i === 0 ? { aboStatus: "trialing", aboBis: new Date(Date.now() + 10 * TAG) } : zahlt());
     ueberSpezial.push(g);
     await db.insert(empfehlungen).values({ werberId: kjetil, geworbenerId: g, code, betragRappen: E.SPEZIAL_BELOHNUNG_RAPPEN, ...faellig });
   }
@@ -258,4 +312,17 @@ test("/admin legt Spezialcodes an und beendet sie, /abo zeigt sie dem Konto", ()
   }
   const abo = quelle("app/abo/page.tsx");
   assert.match(abo, /<SpezialcodeBlock codes=\{empfehlung\.spezialcodes\}/);
+});
+
+test("erst zahlen, dann 45 Tage: die Kasse rechnet nur Resttage, der Webhook hängt die Tage an, /abo nennt sie", () => {
+  const kasse = quelle("lib/aboActions.ts");
+  assert.match(kasse, /const trialTage = testphaseTage\(lage\);/);
+  assert.doesNotMatch(kasse, /await (einladungsTage|gewaehreEinladungsTage)\(/, "die Tage einer Einladung gehören nicht an die Kasse");
+  assert.match(quelle("app/api/webhooks/stripe/route.ts"), /gewaehreEinladungsTage: \(userId, abo, schonAngehaengt\) => gewaehreEinladungsTage\(userId, abo, schonAngehaengt\)/);
+  assert.match(quelle("app/abo/page.tsx"), /await einladungsTage\(user\.sub\)/);
+  // Die Registrierung setzt keine Probetage mehr.
+  const reg = quelle("lib/empfehlungen.ts");
+  const i = reg.indexOf("export async function verarbeiteRegistrierung");
+  assert.ok(i > 0);
+  assert.doesNotMatch(reg.slice(i, reg.indexOf("\n}\n", i)), /probezeitBonusTage/, "die Registrierung verlängert die Probezeit wieder");
 });

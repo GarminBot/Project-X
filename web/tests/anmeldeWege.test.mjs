@@ -73,7 +73,8 @@ test("das Einladungsfeld ist keine Aufgabe ohne Loesung", () => {
   // Seit dem 04.11.2026 nimmt das Feld auch einen Aktionscode (Flyer) — die
   // Beschriftung nennt beide, freiwillig bleibt es.
   assert.match(f, /label="Einladungs- oder Aktionscode \(freiwillig\)"/, "am Feld steht nicht, dass es freiwillig ist");
-  assert.match(f, /Probetage extra/, "es steht nicht dabei, was ein Code bringt — dann gibt niemand einen ein");
+  // Seit dem 28.11.2026 bringt eine Einladung die Tage beim Abo, nicht als Probetage.
+  assert.match(f, /Tage gratis dazu/, "es steht nicht dabei, was ein Code bringt — dann gibt niemand einen ein");
 });
 
 // ── 3) Ein OAuth-Fehler an der Wurzel geht nicht in der Startseite unter ────
@@ -139,7 +140,7 @@ test("der Hinweis unter dem Google-Knopf bietet den Code an, statt ihn zu verlan
   const stelle = f.indexOf("Einen Einladungscode kannst du danach eintragen");
   assert.ok(stelle > 0, "der Hinweis ist verschwunden — dann gehoert diese Pruefung angepasst");
   // Er nennt den Gegenwert, sonst traegt ihn niemand ein.
-  assert.match(f.slice(stelle, stelle + 200), /Probetage extra/, "der Hinweis sagt nicht, was ein Code bringt");
+  assert.match(f.slice(stelle, stelle + 200), /Tage gratis dazu/, "der Hinweis sagt nicht, was ein Code bringt");
   assert.ok(
     !/Auch hier brauchst du einen Einladungscode/.test(f),
     "der alte, verlangende Satz steht wieder da — unter dem Knopf fuer die Anmeldung OHNE Code",

@@ -192,7 +192,8 @@ test("Bonus-Tage und Belohnung sind die des Codes", () => {
     "die Belohnung ist der Wert von WERBER_TAGE Tagen im Monatsabo (lib/empfehlungen.ts belohnungRappen)",
   );
   const preise = gerendert(path.join(SITE, "content", "preise.md"));
-  assert.ok(preise.includes(`${bonus} zusätzliche Probetage`), "preise.md nennt die Bonus-Tage nicht");
+  // Seit dem 28.11.2026 beim Abschluss des Abos, nicht mehr als Probetage.
+  assert.ok(preise.includes(`${bonus} Tage gratis dazu`), "preise.md nennt die Bonus-Tage nicht");
   assert.ok(preise.includes(`${haltefrist} Tage`), "preise.md nennt die Haltefrist nicht");
   assert.ok(preise.includes(`${werberTage} Gratistage`), "preise.md nennt nicht, wie viele Tage der Werber bekommt");
 });

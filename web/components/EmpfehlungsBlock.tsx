@@ -66,8 +66,8 @@ export function EmpfehlungsBlock({
     <div className="space-y-4">
       {codes.length === 0 ? (
         <p className="text-[15px] leading-relaxed text-ink">
-          Du hast noch keine Einladung offen. Erzeug eine — dein Freund bekommt {bonusTage} Tage extra,
-          und sobald er ein Abo hat, bekommst du {werberTage} Tage gratis.
+          Du hast noch keine Einladung offen. Erzeug eine — schliesst dein Freund ein Abo ab, bekommt er nach seiner ersten
+          Zahlung {bonusTage} Tage gratis dazu, und du {werberTage} Tage, wenn er dabei bleibt.
         </p>
       ) : (
         <ul className="space-y-3">
@@ -107,7 +107,7 @@ export function EmpfehlungsBlock({
       )}
       <p className="text-[13px] leading-relaxed text-muted">
         Jede Einladung gilt genau einmal. Die {werberTage} Tage bekommst du als Guthaben von {praemieChf} CHF, wenn
-        dein Freund ein Abo abschliesst und es {haltefristTage} Tage behält — es wird mit deiner nächsten Rechnung
+        dein Freund nach seiner ersten Zahlung {haltefristTage} Tage dabei bleibt — es wird mit deiner nächsten Rechnung
         verrechnet.
       </p>
     </div>
