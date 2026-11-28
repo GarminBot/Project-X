@@ -291,11 +291,15 @@ export async function verarbeiteRegistrierung(p: {
 /**
  * Vom Stripe-Webhook: der Geworbene hat zum ersten Mal ECHT bezahlt.
  *
- * Ausgeloest wird ausschliesslich von `invoice.paid` mit
- * `billing_reason === "subscription_create"` UND `amount_paid > 0` — nicht von
- * `checkout.session.completed`. Sonst wuerde ein 100-%-Gutschein (im Checkout
- * ist `allow_promotion_codes` an) eine Belohnung ausloesen, ohne dass ein
- * Franken geflossen ist.
+ * Ausgeloest von `invoice.paid` mit `amount_paid > 0` (istEchteZahlung,
+ * lib/stripeWebhook.ts), nicht von `checkout.session.completed` — und nicht
+ * mehr nur bei "subscription_create": nach einer angerechneten Testphase kommt
+ * das erste Geld mit "subscription_cycle" (bis zum 28.11.2026 ging es so
+ * verloren). Ein 100-%-Gutschein loest nichts aus, es floss kein Franken.
+ *
+ * DIE ERSTE ZAHLUNG ZAEHLT: nur eine noch OFFENE Empfehlung wird faellig. Jede
+ * weitere Rechnung findet keine mehr, die Haltefrist beginnt also an der
+ * ersten Zahlung und wird von keiner Verlaengerung verschoben.
  *
  * WIRFT NIE — der Webhook darf daran nicht scheitern.
  */
@@ -310,9 +314,49 @@ export async function merkeErsteZahlung(geworbenerId: string, jetzt = new Date()
   }
 }
 
+/**
+ * Holt erste Zahlungen nach, die der Webhook nicht erkannt hat.
+ *
+ * Bis zum 28.11.2026 zaehlte nur "subscription_create" (istEchteZahlung,
+ * lib/stripeWebhook.ts): wer waehrend der Probezeit abschloss, zahlte zuerst
+ * 0 CHF und danach mit "subscription_cycle", und seine Empfehlung blieb
+ * "offen". Jede echte Zahlung steht aber in marketing_zahlungen (seit
+ * Migration 0112, zahlungAusRechnung): eine offene Empfehlung, deren
+ * Geworbener dort nach seiner Registrierung mit einer Coach-Zahlung steht,
+ * wird faellig — gerechnet ab dieser ersten Zahlung, wie im Webhook. Ob er noch
+ * zahlt, prueft die Ausschuettung wie immer (gekuendigt oder zurueckerstattet:
+ * abgelehnt). Laeuft vor jeder Ausschuettung, faengt also auch einen
+ * verlorenen Webhook auf. Gibt die Zahl der nachgeholten Empfehlungen zurueck.
+ */
+export async function holeErsteZahlungenNach(): Promise<number> {
+  const r = await db.execute(sql`
+    with erste as (
+      select e.id, min(z.bezahlt_am) as am
+        from empfehlungen e
+        join marketing_zahlungen z on z.zahler_id = e.geworbener_id
+       where e.status = 'offen'
+         and z.betrag_rappen > 0
+         and z.art <> 'erstattung'
+         and (z.plan is null or z.plan not like 'mcp-%')
+         and z.bezahlt_am >= e.created_at
+       group by e.id
+    )
+    update empfehlungen e
+       set status = 'faellig',
+           erste_zahlung_am = erste.am,
+           faellig_am = erste.am + (${HALTEFRIST_TAGE}::int * interval '1 day')
+      from erste
+     where e.id = erste.id
+       and e.status = 'offen'
+    returning e.id`);
+  return r.rows.length;
+}
+
 // ── AUSSCHUETTEN ───────────────────────────────────────────────────────────
 
 export type AusschuettungsBericht = {
+  /** Erste Zahlungen, die der Webhook nicht erkannt hatte (holeErsteZahlungenNach). */
+  nachgeholt: number;
   geprueft: number;
   ausgeschuettet: number;
   geparkt: number;
@@ -327,7 +371,14 @@ export type AusschuettungsBericht = {
  * Stripe kosten.
  */
 export async function schuetteFaelligeAus(jetzt = new Date()): Promise<AusschuettungsBericht> {
-  const bericht: AusschuettungsBericht = { geprueft: 0, ausgeschuettet: 0, geparkt: 0, abgelehnt: 0, fehler: [] };
+  const bericht: AusschuettungsBericht = { nachgeholt: 0, geprueft: 0, ausgeschuettet: 0, geparkt: 0, abgelehnt: 0, fehler: [] };
+  try {
+    bericht.nachgeholt = await holeErsteZahlungenNach();
+  } catch (err) {
+    const text = err instanceof Error ? err.message : String(err);
+    bericht.fehler.push(`nachholen: ${text}`);
+    console.error("[Empfehlung] erste Zahlungen nicht nachgeholt:", text);
+  }
   const faellig = await db
     .select({
       id: empfehlungen.id,

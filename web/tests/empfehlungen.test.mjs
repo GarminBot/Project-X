@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const { probezeitLage, PROBEZEIT_TAGE, BESTAND_PROBEZEIT_TAGE, BESTAND_HINWEIS_TAGE_VORHER, HINWEIS_TAGE_VORHER } = await import("../lib/probezeit.ts");
-const { istErsteEchteZahlung } = await import("../lib/stripeWebhook.ts");
+const { istEchteZahlung } = await import("../lib/stripeWebhook.ts");
 
 // Eingerichtet am 1.9.2026 — ein Bestandskonto mit 30 Tagen (lib/probezeit.ts,
 // Bestandsschutz vom 04.11.2026). NEU ist ein Konto von nach dem Stichtag: 14 Tage.
@@ -135,26 +135,28 @@ test("mit Empfehlungsbonus rechnet der Checkout die laengere Probezeit an", () =
   assert.equal(trialTageAus(l), 41, "40 verbleibende plus heute");
 });
 
-// ── DIE ERSTE ECHTE ZAHLUNG (der Gutschein-Riegel) ─────────────────────────
+// ── DIE ECHTE ZAHLUNG (der Gutschein-Riegel) ──────────────────────────────
 
-test("erste Zahlung: nur subscription_create UND ein Betrag ueber null", () => {
-  assert.equal(istErsteEchteZahlung({ billing_reason: "subscription_create", amount_paid: 3900 }), true);
+test("echte Zahlung: jede bezahlte Rechnung mit Betrag — beim Abschluss wie nach der Testphase", () => {
+  assert.equal(istEchteZahlung({ billing_reason: "subscription_create", amount_paid: 2900 }), true);
+  // Wer waehrend der Probezeit abschliesst (der Normalfall), zahlt zuerst
+  // 0 CHF; das erste Geld kommt nach der Testphase als "subscription_cycle".
+  // Bis zum 28.11.2026 wurde es uebergangen, der Werber bekam nie etwas.
+  assert.equal(istEchteZahlung({ billing_reason: "subscription_cycle", amount_paid: 2900 }), true);
+  // Dass eine Verlaengerung keine ZWEITE Praemie bringt, haelt merkeErsteZahlung
+  // fest (nur eine offene Empfehlung) — ausgefuehrt in tests/empfehlungErstzahlung.test.mjs.
 });
 
 test("ein 100-%-Gutschein loest KEINE Praemie aus", () => {
   // allow_promotion_codes steht im Checkout auf true — das ist kein
   // theoretischer Fall, es gibt bereits einen Test100-Gutschein.
-  assert.equal(istErsteEchteZahlung({ billing_reason: "subscription_create", amount_paid: 0 }), false);
-});
-
-test("eine Verlaengerung loest keine Praemie aus", () => {
-  assert.equal(istErsteEchteZahlung({ billing_reason: "subscription_cycle", amount_paid: 3900 }), false);
-  assert.equal(istErsteEchteZahlung({ billing_reason: "subscription_update", amount_paid: 3900 }), false);
+  assert.equal(istEchteZahlung({ billing_reason: "subscription_create", amount_paid: 0 }), false);
+  assert.equal(istEchteZahlung({ billing_reason: "subscription_cycle", amount_paid: 0 }), false);
 });
 
 test("Muell wirft nicht", () => {
-  for (const x of [null, undefined, {}, "nein", 42, { billing_reason: "subscription_create" }]) {
-    assert.equal(istErsteEchteZahlung(x), false);
+  for (const x of [null, undefined, {}, "nein", 42, { billing_reason: "subscription_create" }, { amount_paid: "2900" }, { amount_paid: -100 }]) {
+    assert.equal(istEchteZahlung(x), false);
   }
 });
 
@@ -235,7 +237,7 @@ test("die Praemie haengt an invoice.paid, nicht an checkout.session.completed", 
   const i = s.indexOf("merkeErsteZahlung(");
   assert.ok(i > 0, "merkeErsteZahlung wird nicht aufgerufen");
   const davor = s.slice(Math.max(0, i - 900), i);
-  assert.ok(/istErsteEchteZahlung/.test(davor), "ohne die Pruefung wuerde ein Gutschein eine Praemie ausloesen");
+  assert.ok(/istEchteZahlung/.test(davor), "ohne die Pruefung wuerde ein Gutschein eine Praemie ausloesen");
   assert.ok(/invoice\.paid/.test(davor), "der Ausloeser muss invoice.paid sein");
 });
 
