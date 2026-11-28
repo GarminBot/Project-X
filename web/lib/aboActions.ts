@@ -14,7 +14,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { requireExistingUser } from "./auth";
-import { bonusTageBeimAbschluss, fordereCodeAn, loeseGuthabenEin } from "./empfehlungen";
+import { fordereCodeAn, loeseGuthabenEin } from "./empfehlungen";
 import { leseAbo, leseProbezeitAnker, setzeKassenBestaetigung, setzeStripeCustomerId } from "./repo";
 import { agbFassung } from "./einwilligung";
 import { inhaltsSeite } from "./landingDoc";
@@ -94,16 +94,10 @@ export async function starteCheckoutAction(formData: FormData): Promise<void> {
     //
     // Nur bei einer laufenden Probezeit: eine Freischaltung ist ein Geschenk
     // des Betreibers und kein Guthaben, und ohne aktive Probezeit gibt es
-    // nichts anzurechnen.
-    //
-    // ── DIE TAGE EINER EINLADUNG KOMMEN JETZT DAZU (seit 28.11.2026) ───────
-    //
-    // Fynn: „die andere person soll die 15 tage erst bekommen wenn sie ein
-    // abo abgeschlossen hat nicht schon vorher“. Sie haengen an die Resttage
-    // an; einmal, beim ersten Abo (bonusTageBeimAbschluss, wirft nie).
+    // nichts anzurechnen. Die Tage einer Einladung kommen NICHT hier, sondern
+    // nach der ersten Zahlung (lib/empfehlungen.ts gewaehreEinladungsTage).
     const lage = anker ? probezeitLage(anker) : null;
-    const bonus = await bonusTageBeimAbschluss(user.sub);
-    const trialTage = testphaseTage(lage, bonus.tage);
+    const trialTage = testphaseTage(lage);
 
     url = await erstelleCheckoutUrl({ userId: user.sub, customerId, plan: plan as AboPlan, trialTage });
   } catch (err) {

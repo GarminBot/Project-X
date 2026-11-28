@@ -81,6 +81,13 @@ export type AboZustand = {
   pauseBis: Date | string | null;
 };
 
+/**
+ * Das Metadatum an der Subscription, das sagt: die Einladungstage haengen schon
+ * an (lib/empfehlungen.ts gewaehreEinladungsTage, seit 28.11.2026). Hier, damit
+ * der Webhook (lib/stripeWebhook.ts) es lesen kann, ohne die Datenbank zu laden.
+ */
+export const EINLADUNG_METADATUM = "einladung_tage";
+
 export const LEERES_ABO: AboZustand = {
   status: null,
   bis: null,
@@ -222,7 +229,11 @@ export function aboLage(z: AboZustand | null | undefined, opts: { jetzt?: Date; 
   } else if (aktiv && zustand.kuendigt) {
     text = `${name} gekündigt — läuft noch bis ${datumText(bis)}, danach wird nichts mehr belastet.`;
   } else if (aktiv) {
-    text = zustand.status === "trialing" ? `${name} in der Testphase bis ${datumText(bis)}.` : `${name} aktiv — verlängert sich am ${datumText(bis)}.`;
+    // "trialing" ist bei uns nie eine Werbe-Testphase: die angerechneten
+    // Probetage vor der ersten Zahlung oder, seit dem 28.11.2026, die
+    // Einladungstage NACH ihr (lib/empfehlungen.ts) — beides heisst fuer den
+    // Athleten: so lange zahlt er nichts.
+    text = zustand.status === "trialing" ? `${name} aktiv — nächste Zahlung am ${datumText(bis)}.` : `${name} aktiv — verlängert sich am ${datumText(bis)}.`;
   } else if (zustand.status === "past_due" || zustand.status === "unpaid") {
     text = "Zahlung fehlgeschlagen — das Abo pausiert, bis die Zahlung nachgeholt ist.";
   } else if (zustand.status === "canceled" || zustand.status === "incomplete_expired") {

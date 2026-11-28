@@ -29,7 +29,7 @@ import { fordereEmpfehlungsCodeAction, oeffnePortalAction, starteCheckoutAction,
 import {
   BELOHNUNG_RAPPEN,
   BONUS_TAGE,
-  bonusTageBeimAbschluss,
+  einladungsTage,
   chfText,
   HALTEFRIST_TAGE,
   MAX_OFFENE_CODES,
@@ -95,9 +95,10 @@ export default async function AboSeite({
   // Ein pausiertes Abo ist ein Abo: nichts zu kaufen, das Kundenportal bleibt.
   const abgeschlossen = lage.status === "abo" || lage.status === "pausiert";
   const brauchtKeins = lage.status === "freigeschaltet" && lage.bis == null;
-  // Kam der Athlet ueber eine Einladung, bekommt er beim Abschluss Tage dazu
-  // (seit 28.11.2026) — dieselbe Funktion wie die Kasse (lib/aboActions.ts).
-  const einladungsBonus = !abgeschlossen && !brauchtKeins ? await bonusTageBeimAbschluss(user.sub) : null;
+  // Kam der Athlet ueber eine Einladung, bekommt er nach seiner ersten Zahlung
+  // Tage dazu (seit 28.11.2026) — dieselbe Funktion wie der Webhook, der sie
+  // anhaengt (lib/empfehlungen.ts gewaehreEinladungsTage).
+  const einladungsBonus = !abgeschlossen && !brauchtKeins ? await einladungsTage(user.sub) : null;
   // Ein eigenes Abo fuer KI-Apps neben dem Coach, der es einschliesst: der
   // Athlet zahlt doppelt, bis er es kuendigt (lib/mcp/zugang.ts doppeltBezahlt).
   const doppelt = doppeltBezahlt(lage, await leseMcpKonto(user.sub));
@@ -190,8 +191,9 @@ export default async function AboSeite({
 
           {einladungsBonus && einladungsBonus.tage > 0 && (
             <Hinweis>
-              Du kommst über eine Einladung{einladungsBonus.werberName ? ` von ${vorname(einladungsBonus.werberName)}` : ""}: schliesst du
-              jetzt ab, bekommst du {einladungsBonus.tage} Tage gratis dazu. Deine erste Zahlung kommt entsprechend später.
+              Du kommst über eine Einladung{einladungsBonus.werberName ? ` von ${vorname(einladungsBonus.werberName)}` : ""}: nach deiner
+              ersten Zahlung bekommst du {einladungsBonus.tage} Tage gratis dazu — die nächste Zahlung kommt {einladungsBonus.tage} Tage
+              später, beim Monatsabo nach {30 + einladungsBonus.tage} statt 30 Tagen.
             </Hinweis>
           )}
 
@@ -304,8 +306,8 @@ export default async function AboSeite({
             <div>
               <h2 className="abschnitt-titel">Dein persönlicher Code</h2>
               <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
-                Er gilt für beliebig viele. Wer sich damit registriert und ein Abo abschliesst, bekommt {BONUS_TAGE} Tage gratis
-                dazu. Für jeden, der danach bezahlt und sein Abo {HALTEFRIST_TAGE} Tage behält, bekommst du {SPEZIAL_WERBER_TAGE} Tage
+                Er gilt für beliebig viele. Wer sich damit registriert und ein Abo abschliesst, bekommt nach der ersten Zahlung{" "}
+                {BONUS_TAGE} Tage gratis dazu. Für jeden, der bezahlt und sein Abo {HALTEFRIST_TAGE} Tage behält, bekommst du {SPEZIAL_WERBER_TAGE} Tage
                 gratis: {chfText(SPEZIAL_BELOHNUNG_RAPPEN)} CHF Guthaben, verrechnet mit deiner nächsten Rechnung.
               </p>
             </div>
@@ -315,8 +317,8 @@ export default async function AboSeite({
           <div>
             <h2 className="abschnitt-titel">Freunde einladen</h2>
             <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
-              Wer über deine Einladung kommt und ein Abo abschliesst, bekommt {BONUS_TAGE} Tage gratis dazu. Nach seiner ersten
-              Zahlung bekommst du {WERBER_TAGE} Tage gratis.
+              Wer über deine Einladung kommt und ein Abo abschliesst, bekommt nach seiner ersten Zahlung {BONUS_TAGE} Tage gratis
+              dazu — und du {WERBER_TAGE} Tage gratis, wenn er sein Abo {HALTEFRIST_TAGE} Tage behält.
             </p>
           </div>
         )}

@@ -55,19 +55,18 @@ test("der Hinweis haengt an der RESTZEIT, nicht an der Tagesnummer", () => {
   assert.equal(spaet.hinweis, true);
 });
 
-test("Einladung seit dem 28.11.2026: die Probezeit bleibt 14, die 15 Tage kommen beim Abschluss", async () => {
+test("Einladung seit dem 28.11.2026: die Probezeit bleibt 14, die Kasse rechnet nur die Resttage an", async () => {
   // Fynn: „die andere person soll die 15 tage erst bekommen wenn sie ein abo
-  // abgeschlossen hat nicht schon vorher“.
+  // abgeschlossen hat nicht schon vorher“ — und per Rueckfrage: erst zahlen,
+  // dann 45 Tage. Die 15 haengen nach der ersten Zahlung an (gewaehreEinladungsTage,
+  // tests/spezialcode.test.mjs), nicht an der Kasse.
   const { BONUS_TAGE } = await import("../lib/empfehlungen.ts");
   assert.equal(BONUS_TAGE, 15);
   const l = probezeitLage({ ...NEU, heute: "2026-11-19" });
   assert.equal(l.laenge, 14, "eine Einladung verlängert die Probezeit nicht mehr");
   assert.equal(l.tag, 10);
-  assert.equal(testphaseTage(l, BONUS_TAGE), 5 + 15, "an Tag 10 von 14: 5 Resttage plus die 15 der Einladung");
-  const vorbei = probezeitLage({ ...NEU, heute: "2026-12-01" });
-  assert.equal(vorbei.status, "abgelaufen");
-  assert.equal(testphaseTage(vorbei, BONUS_TAGE), 15, "nach der Probezeit die 15 allein");
-  for (const unsinn of [-15, Number.NaN, undefined]) assert.equal(testphaseTage(l, unsinn), 5, String(unsinn));
+  assert.equal(testphaseTage(l), 5, "an Tag 10 von 14: nur die 5 Resttage");
+  assert.equal(testphaseTage(probezeitLage({ ...NEU, heute: "2026-12-01" })), 0, "nach der Probezeit: sofort zahlen");
 });
 
 test("wer vor dem 28.11.2026 mit Einladung kam, behaelt 30 Bonustage: aus 14 werden 44", () => {

@@ -34,7 +34,7 @@
 // Die Abhaengigkeiten kommen als Parameter, damit das Modul ohne Netz und mit
 // der echten Datenbank testbar ist; die Route verdrahtet die echten.
 
-import { idVon, istMcpSubscription, rechnungAus, zustandAusSubscription, type AboZustand, type SubscriptionAehnlich, type VerzugRechnung } from "./abo";
+import { EINLADUNG_METADATUM, idVon, istMcpSubscription, rechnungAus, zustandAusSubscription, type AboZustand, type SubscriptionAehnlich, type VerzugRechnung } from "./abo";
 
 export const STRIPE_QUELLE = "stripe";
 
@@ -70,6 +70,13 @@ export type WebhookAbhaengigkeiten = {
   setzeAboZustand: (userId: string, z: AboZustand, stand: Date) => Promise<"geschrieben" | "veraltet" | "unbekannt">;
   /** Empfehlungsprogramm: der Geworbene hat zum ersten Mal echt bezahlt. */
   merkeErsteZahlung: (userId: string) => Promise<void>;
+  /**
+   * Empfehlungsprogramm (seit 28.11.2026): nach der ersten echten Zahlung die
+   * naechste um die Einladungstage nach hinten schieben (lib/empfehlungen.ts
+   * gewaehreEinladungsTage). `schonAngehaengt`: das Metadatum steht schon an
+   * der Subscription. Wirft bei einem Stripe-Fehler — dann stellt Stripe neu zu.
+   */
+  gewaehreEinladungsTage?: (userId: string, abo: AboZustand, schonAngehaengt: boolean) => Promise<string>;
   /** Empfehlungsprogramm: Rueckerstattung/Rueckbuchung — Praemie einziehen. */
   holeEmpfehlungZurueck: (userId: string, grund: string) => Promise<number>;
   /**
@@ -252,8 +259,15 @@ async function verarbeite(event: EventAehnlich, deps: WebhookAbhaengigkeiten): P
       // BEWUSST NICHT an checkout.session.completed: dort steht noch gar
       // nicht fest, ob bezahlt wurde.
       // Das Empfehlungsprogramm belohnt ein Coach-Abo, nicht das MCP-Abo.
+      let einladung = "";
       if (event.type === "invoice.paid" && r.userId && !r.mcp && istEchteZahlung(o)) {
         await deps.merkeErsteZahlung(r.userId);
+        // Erst zahlen, dann die Tage (Fynn, 28.11.2026): direkt nach der
+        // ersten echten Zahlung rueckt die naechste nach hinten.
+        if (deps.gewaehreEinladungsTage && r.zustand) {
+          const angehaengt = Boolean(obj(sub.metadata)[EINLADUNG_METADATUM]);
+          einladung = `; ${await deps.gewaehreEinladungsTage(r.userId, r.zustand, angehaengt)}`;
+        }
       }
       if (event.type === "invoice.paid" && r.userId && deps.merkeZahlung) {
         const plan = r.zustand?.plan ?? null;
@@ -276,7 +290,7 @@ async function verarbeite(event: EventAehnlich, deps: WebhookAbhaengigkeiten): P
           return { ergebnis: `${r.ergebnis}; Verzug-Mail: ${m.status}${m.grund ? ` (${m.grund})` : ""}`, userId: r.userId };
         }
       }
-      return { ergebnis: r.ergebnis, userId: r.userId };
+      return { ergebnis: r.ergebnis + einladung, userId: r.userId };
     }
     case "charge.refunded":
     case "charge.dispute.closed": {

@@ -55,7 +55,7 @@ export function preislisteText(p: Preisliste = PREISLISTE): string {
     "## Preisliste (aus dem Code — die einzigen Zahlen für Angebote)",
     `- Abo: ${p.monatChf} CHF pro Monat oder ${p.jahrChf} CHF pro Jahr. Zahlung mit TWINT oder Karte (TWINT ist seit Oktober 2026 an der Kasse eingeschaltet), jederzeit kündbar zum Periodenende.`,
     `- Probezeit: ${p.probezeitTage} Tage kostenlos, ohne Karte, ab Abschluss der Einrichtung.`,
-    `- Empfehlung: Wer mit dem Code eines zahlenden Athleten kommt und ein Abo abschliesst, bekommt ${p.bonusTage} Tage gratis dazu (die erste Zahlung kommt später; die Probezeit bleibt ${p.probezeitTage} Tage). Schreib es als «${p.bonusTage} zusätzliche Tage» oder «${p.bonusTage} Tage extra» beim Abo, nie als Probetage. Wer wirbt, bekommt ${WERBER_TAGE} Tage gutgeschrieben (ein halber Monatspreis), sobald der Geworbene zum ersten Mal bezahlt hat (nach einer Haltefrist, begrenzte Anzahl pro Jahr).`,
+    `- Empfehlung: Wer mit dem Code eines zahlenden Athleten kommt und ein Abo abschliesst, bekommt nach der ersten Zahlung ${p.bonusTage} Tage gratis dazu (die nächste Zahlung kommt ${p.bonusTage} Tage später; die Probezeit bleibt ${p.probezeitTage} Tage). Schreib es als «${p.bonusTage} zusätzliche Tage» oder «${p.bonusTage} Tage extra» beim Abo, nie als Probetage. Wer wirbt, bekommt ${WERBER_TAGE} Tage gutgeschrieben (ein halber Monatspreis), sobald der Geworbene zum ersten Mal bezahlt hat (nach einer Haltefrist, begrenzte Anzahl pro Jahr).`,
     "- Es gibt keine Rabatte, Gutscheine, Aktionen oder Gratis-Monate ausser diesen. Erfinde keine.",
   ].join("\n");
 }

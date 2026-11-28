@@ -66,8 +66,8 @@ export function EmpfehlungsBlock({
     <div className="space-y-4">
       {codes.length === 0 ? (
         <p className="text-[15px] leading-relaxed text-ink">
-          Du hast noch keine Einladung offen. Erzeug eine — schliesst dein Freund ein Abo ab, bekommt er {bonusTage} Tage
-          gratis dazu, und nach seiner ersten Zahlung bekommst du {werberTage} Tage gratis.
+          Du hast noch keine Einladung offen. Erzeug eine — schliesst dein Freund ein Abo ab, bekommt er nach seiner ersten
+          Zahlung {bonusTage} Tage gratis dazu, und du {werberTage} Tage, wenn er dabei bleibt.
         </p>
       ) : (
         <ul className="space-y-3">

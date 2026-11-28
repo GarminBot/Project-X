@@ -182,6 +182,29 @@ test("Empfehlung: die erste Zahlung nach der Testphase zählt, die Rechnung übe
   assert.deepEqual(erstzahlungen(), [["erstzahlung", "u-geholt"]]);
 });
 
+test("Einladung (28.11.2026): nach der ersten echten Zahlung hängen die Tage an — mit dem Merker an der Subscription nur einmal", async () => {
+  // Fynn: erst zahlen, dann 45 Tage. Ob es Tage gibt und wie viele, entscheidet
+  // lib/empfehlungen.ts (tests/spezialcode.test.mjs); hier nur die Verdrahtung.
+  const gewaehrt = [];
+  const gewaehreEinladungsTage = async (u, abo, schon) => {
+    gewaehrt.push([u, abo.subscriptionId, schon]);
+    return schon ? "Einladungstage hängen schon an" : "15 Einladungstage angehängt";
+  };
+  const { deps } = attrappen({ gewaehreEinladungsTage });
+  await verarbeiteStripeEvent(ereignis("invoice.paid", { id: "in_null", subscription: "sub_e", billing_reason: "subscription_create", amount_paid: 0, currency: "chf" }), deps);
+  assert.deepEqual(gewaehrt, [], "0 CHF ist keine Zahlung");
+  const r = await verarbeiteStripeEvent(ereignis("invoice.paid", { id: "in_e1", subscription: "sub_e", billing_reason: "subscription_cycle", amount_paid: 2900, currency: "chf" }), deps);
+  assert.match(r.ergebnis, /15 Einladungstage angehängt/);
+  assert.deepEqual(gewaehrt, [["u-geholt", "sub_e", false]]);
+
+  const { deps: mitMerker } = attrappen({
+    gewaehreEinladungsTage,
+    holeSubscription: async (id) => ({ id, status: "trialing", customer: "cus_geholt", items: { data: [{ current_period_end: SEK, price: { id: "price_m" } }] }, metadata: { userId: "u-geholt", einladung_tage: "15" } }),
+  });
+  await verarbeiteStripeEvent(ereignis("invoice.paid", { id: "in_e2", subscription: "sub_e", billing_reason: "subscription_cycle", amount_paid: 2900, currency: "chf" }), mitMerker);
+  assert.deepEqual(gewaehrt.at(-1), ["u-geholt", "sub_e", true], "das Metadatum steht schon: nicht noch einmal");
+});
+
 test("Preiswechsel (20.11.2026): eine Verlaengerung auf dem alten Jahrespreis bleibt ein Jahresabo — im Konto und in der Bilanz", async () => {
   // Die Umgebung kennt nur noch die neuen Preis-IDs (PREISE oben). Das Abo
   // laeuft noch auf der alten — erkannt am Takt des Preises.

@@ -16,9 +16,9 @@
 // Vorwarnung kommt 3 Tage vor dem Ende statt 7 (sonst stuende der Countdown
 // die ganze zweite Haelfte da), der Bonus einer Einladung bleibt 30 Tage
 // (also 44 statt 14). Seit dem 28.11.2026 verlaengert eine Einladung die
-// Probezeit gar nicht mehr: ihre 15 Tage kommen beim Abschluss des Abos
-// (lib/empfehlungen.ts bonusTageBeimAbschluss, testphaseTage unten). Wer vorher
-// mit Einladung kam, behaelt seine Bonustage hier.
+// Probezeit gar nicht mehr: ihre 15 Tage kommen nach der ersten Zahlung, die
+// naechste rueckt nach hinten (lib/empfehlungen.ts gewaehreEinladungsTage).
+// Wer vorher mit Einladung kam, behaelt seine Bonustage hier.
 //
 // BESTANDSSCHUTZ AN DER REGISTRIERUNG, nicht an der Einrichtung: wer sich vor
 // dem Stichtag registriert hat, behaelt 30 Tage samt Vorwarnung 7 Tage vorher.
@@ -151,16 +151,12 @@ export function probezeitTageFuer(p: ProbezeitAnker): number {
  * heutige noch frei ist; am letzten Probetag genau 1, Stripes Untergrenze.
  * Eine Freischaltung ist ein Geschenk des Betreibers und kein Guthaben.
  *
- * Dazu die Tage einer Einladung, seit dem 28.11.2026 erst beim Abschluss
- * (Fynn: „die andere person soll die 15 tage erst bekommen wenn sie ein abo
- * abgeschlossen hat nicht schon vorher“): wer an Tag 10 von 14 mit Einladung
- * abschliesst, zahlt in 5 + 15 = 20 Tagen; nach der Probezeit sind es die 15
- * allein. Ob es sie gibt, sagt bonusTageBeimAbschluss (lib/empfehlungen.ts).
+ * Die Tage einer Einladung gehoeren NICHT hierher (Fynn, 28.11.2026: erst
+ * zahlen, dann 45 Tage): sie haengen nach der ersten Zahlung an die bezahlte
+ * Periode an (lib/empfehlungen.ts gewaehreEinladungsTage).
  */
-export function testphaseTage(lage: ProbezeitLage | null, bonusBeimAbschluss = 0): number {
-  const rest = lage?.status === "laeuft" ? lage.verbleibend + 1 : 0;
-  const bonus = Number.isFinite(bonusBeimAbschluss) ? Math.max(0, Math.trunc(bonusBeimAbschluss)) : 0;
-  return rest + bonus;
+export function testphaseTage(lage: ProbezeitLage | null): number {
+  return lage?.status === "laeuft" ? lage.verbleibend + 1 : 0;
 }
 
 export type ProbezeitLage =
