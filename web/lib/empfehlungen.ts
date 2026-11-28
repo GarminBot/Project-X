@@ -54,10 +54,11 @@
 //      Spezialcode kann keine Kette erzeugen, nur der Betreiber.
 //   2. Der Werber bekommt SPEZIAL_WERBER_TAGE (30) statt WERBER_TAGE.
 //   3. Kein Jahresdeckel (MAX_BELOHNUNGEN_PRO_JAHR), und seine Praemien
-//      zaehlen nicht gegen den Deckel seiner gewoehnlichen Einladungen. Jede
-//      Praemie ist durch die Zahlung gedeckt, aus der sie kommt (die Invariante
-//      oben: 29 CHF Guthaben fuer mindestens 29 CHF Zahlung), und bei fuenf
-//      waere der Code nach fuenf Abos still stehen geblieben.
+//      zaehlen nicht gegen den Deckel seiner gewoehnlichen Einladungen —
+//      ausdruecklich so gewollt (Fynn, 28.11.2026: „bei kjetil soll es auch
+//      nicht auf 5 oder so begrenzt sein“). Jede Praemie ist durch die
+//      Zahlung gedeckt, aus der sie kommt (die Invariante oben: 29 CHF
+//      Guthaben fuer mindestens 29 CHF Zahlung).
 // Sonst alles wie bei einer Empfehlung: erst die erste echte Zahlung, dann die
 // Haltefrist, Ruecknahme bei Rueckerstattung, Guthaben geparkt, solange der
 // Werber selbst nicht zahlt.
