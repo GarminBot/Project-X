@@ -8,9 +8,11 @@
 // Deshalb sind die beiden Belohnungen NICHT dasselbe, obwohl beide "15 Tage
 // gratis" heissen (bis zum 28.11.2026 "ein Monat gratis", 30 Tage):
 //
-//   GEWORBENER  15 zusaetzliche Probetage, sofort bei der Registrierung.
-//               Er haette in dieser Zeit ohnehin nicht bezahlt — das kostet
-//               keinen Umsatz, nur Modellkosten (~1.20 $/Monat, gemessen).
+//   GEWORBENER  15 Tage gratis beim Abschluss seines Abos (seit dem
+//               28.11.2026; vorher zusaetzliche Probetage bei der
+//               Registrierung): die erste Zahlung kommt 15 Tage spaeter. Das
+//               verschiebt Umsatz, es kostet keinen — nur Modellkosten
+//               (~1.20 $/Monat, gemessen).
 //   WERBER      der Wert von 15 Tagen (ein halber Monatspreis), aber erst wenn
 //               der Geworbene wirklich bezahlt hat. Gedeckt durch genau diese
 //               Zahlung.
@@ -20,10 +22,12 @@
 //
 // ── WARUM DER GEWORBENEN-BONUS AM WERBER HAENGT ────────────────────────────
 //
-// Die Asymmetrie allein schliesst einen Weg nicht: wer nur die 29 Tage will,
-// haengt mit neuen Mailadressen Konto an Konto und zahlt nie. Deshalb gibt es
-// den Bonus NUR, wenn der Werber selbst schon zahlt — eine Kette aus
-// Wegwerfkonten bricht damit am ersten Glied ab. Werben darf trotzdem jeder ab
+// Die Asymmetrie allein schliesst einen Weg nicht: als der Bonus noch die
+// Probezeit verlaengerte, haette eine Kette aus neuen Mailadressen Konto an
+// Konto gehaengt und nie gezahlt. Deshalb gibt es den Bonus NUR, wenn der
+// Werber selbst schon zahlt — eine Kette aus Wegwerfkonten bricht damit am
+// ersten Glied ab. Seit er erst beim Abschluss kommt (mit Karte), ist die Kette
+// teurer; die Bedingung bleibt, geprueft beim Abschluss des Geworbenen. Werben darf trotzdem jeder ab
 // Tag 1; verdient wird nur, was ein zahlender Werber ausloest. WHOOP faehrt
 // dasselbe Modell ("credits will not be applied until the trial member becomes
 // a paying member").
@@ -71,11 +75,13 @@ import { erzeugeEinladung, normalisiereCode, SPEZIAL_ART } from "./invites";
 import { stripeClient, stripeKonfiguriert } from "./stripe";
 
 /**
- * Zusaetzliche Probetage fuer den Geworbenen.
+ * Die Tage, die der Geworbene beim Abschluss seines Abos dazubekommt.
  *
  * 15 seit dem 28.11.2026 (Fynn: „im moment bekommen beide parteien 30 tage.
- * das auf 15 tage kürzen“), vorher 30. Gesetzt EINMAL bei der Registrierung
- * (athlete_profiles.probezeit_bonus_tage): wer vorher kam, behaelt seine 30.
+ * das auf 15 tage kürzen“), vorher 30 — und seit demselben Tag erst beim
+ * Abschluss (bonusTageBeimAbschluss), nicht mehr als Probetage bei der
+ * Registrierung. Wer vorher kam, behaelt seine Bonustage
+ * (athlete_profiles.probezeit_bonus_tage).
  * Getippt steht die Zahl nirgends (Waechter in tests/empfehlungen.test.mjs):
  * am 28.11. stand die 30 noch dreimal im Anmeldeformular und auf der Startseite.
  */
@@ -210,8 +216,8 @@ export async function meineCodes(userId: string): Promise<Array<{ code: string; 
 // ── DIE REGISTRIERUNG ──────────────────────────────────────────────────────
 
 export type RegistrierungsErgebnis = {
-  /** Zusaetzliche Probetage, die der Geworbene bekommt (0 = keine). */
-  bonusTage: number;
+  /** Ob daraus eine Empfehlung wurde (eine Zeile in empfehlungen). */
+  vermerkt: boolean;
   /** Fuer die Anzeige in der Einrichtung. */
   werberName: string | null;
   grund: string;
@@ -219,7 +225,8 @@ export type RegistrierungsErgebnis = {
 
 /**
  * Nach dem Anlegen des Kontos: aus einem eingeloesten Empfehlungscode eine
- * Empfehlung machen und den Bonus setzen.
+ * Empfehlung machen. Probetage gibt es dafuer seit dem 28.11.2026 keine mehr —
+ * die Tage kommen beim Abschluss des Abos (bonusTageBeimAbschluss).
  *
  * WIRFT NIE. Die Registrierung ist an dieser Stelle abgeschlossen — ein
  * Fehler in der Buchfuehrung darf sie nicht nachtraeglich scheitern lassen.
@@ -230,7 +237,7 @@ export async function verarbeiteRegistrierung(p: {
   werberId: string | null;
   geworbenerId: string;
 }): Promise<RegistrierungsErgebnis> {
-  const nichts = (grund: string): RegistrierungsErgebnis => ({ bonusTage: 0, werberName: null, grund });
+  const nichts = (grund: string): RegistrierungsErgebnis => ({ vermerkt: false, werberName: null, grund });
   try {
     const spezial = p.art === SPEZIAL_ART;
     if ((p.art !== "empfehlung" && !spezial) || !p.werberId) return nichts("Kein Empfehlungscode — Betreiber-Einladung.");
@@ -239,24 +246,8 @@ export async function verarbeiteRegistrierung(p: {
     // spaeter — hier faellt nur der triviale Fall.
     if (p.werberId === p.geworbenerId) return nichts("Selbst-Empfehlung.");
 
-    const [werber] = await db
-      .select({
-        name: users.name,
-        status: athleteProfiles.aboStatus,
-        bis: athleteProfiles.aboBis,
-      })
-      .from(users)
-      .innerJoin(athleteProfiles, eq(athleteProfiles.userId, users.id))
-      .where(eq(users.id, p.werberId))
-      .limit(1);
+    const [werber] = await db.select({ name: users.name }).from(users).where(eq(users.id, p.werberId)).limit(1);
     if (!werber) return nichts("Werber nicht gefunden.");
-
-    // Der Bonus haengt daran, dass der Werber selbst zahlt — sonst waere eine
-    // Kette aus Wegwerfkonten ein Weg zu endlosen Gratistagen. Einen
-    // Spezialcode gibt nur der Betreiber aus, eine Kette kann ihn nicht
-    // erzeugen: dort gilt der Bonus ohne Bedingung.
-    const zahlt = zahlenderKunde({ status: werber.status, bis: werber.bis });
-    const bonusTage = zahlt || spezial ? BONUS_TAGE : 0;
 
     await db.insert(empfehlungen).values({
       werberId: p.werberId,
@@ -266,23 +257,67 @@ export async function verarbeiteRegistrierung(p: {
       betragRappen: spezial ? SPEZIAL_BELOHNUNG_RAPPEN : BELOHNUNG_RAPPEN,
     });
 
-    if (bonusTage > 0) {
-      await db
-        .update(athleteProfiles)
-        .set({ probezeitBonusTage: bonusTage })
-        .where(eq(athleteProfiles.userId, p.geworbenerId));
-    }
-
     return {
-      bonusTage,
+      vermerkt: true,
       werberName: werber.name,
-      grund: bonusTage > 0
-        ? `${bonusTage} zusätzliche Probetage von ${werber.name}.`
-        : "Empfehlung vermerkt — Bonustage gibt es, sobald dein Einladender selbst ein Abo hat.",
+      grund: `Empfehlung von ${werber.name} vermerkt — ${BONUS_TAGE} Tage gratis beim Abschluss des Abos.`,
     };
   } catch (err) {
     console.error("[Empfehlung] Registrierung konnte nicht verbucht werden:", err);
     return nichts("Fehler bei der Verbuchung.");
+  }
+}
+
+// ── DIE TAGE DES GEWORBENEN, BEIM ABSCHLUSS ───────────────────────────────
+
+export type BonusBeimAbschluss = { tage: number; werberName: string | null };
+
+/**
+ * Die Tage, die ein Geworbener beim Abschluss seines Abos dazubekommt (Fynn,
+ * 28.11.2026: „die andere person soll die 15 tage erst bekommen wenn sie ein
+ * abo abgeschlossen hat nicht schon vorher“). starteCheckoutAction legt sie auf
+ * die Stripe-Testphase (testphaseTage, lib/probezeit.ts), /abo nennt sie vor
+ * dem Abschluss — beide aus dieser Funktion, sonst verspraeche die Seite, was
+ * die Kasse nicht gibt.
+ *
+ * Einmal, beim ersten Abo: wer schon eines hatte (abo_status gesetzt, auch
+ * gekuendigt), bekommt sie nicht noch einmal. Wer seine Tage schon als
+ * Probetage bei der Registrierung bekam (bis zum 28.11.2026,
+ * probezeit_bonus_tage), auch nicht. Bei einer gewoehnlichen Einladung muss
+ * der Werber JETZT selbst zahlen (die Ketten-Sperre oben), beim Spezialcode
+ * nicht.
+ *
+ * WIRFT NIE: an einem Fehler hier darf kein Abschluss scheitern — dann eben
+ * ohne die Tage.
+ */
+export async function bonusTageBeimAbschluss(geworbenerId: string): Promise<BonusBeimAbschluss> {
+  const keine: BonusBeimAbschluss = { tage: 0, werberName: null };
+  try {
+    const [e] = await db
+      .select({
+        code: empfehlungen.code,
+        werberId: empfehlungen.werberId,
+        bonusSchon: athleteProfiles.probezeitBonusTage,
+        aboStatus: athleteProfiles.aboStatus,
+      })
+      .from(empfehlungen)
+      .innerJoin(athleteProfiles, eq(athleteProfiles.userId, empfehlungen.geworbenerId))
+      .where(eq(empfehlungen.geworbenerId, geworbenerId))
+      .limit(1);
+    if (!e?.werberId || (e.bonusSchon ?? 0) > 0 || e.aboStatus != null) return keine;
+    const [werber] = await db
+      .select({ name: users.name, status: athleteProfiles.aboStatus, bis: athleteProfiles.aboBis })
+      .from(users)
+      .innerJoin(athleteProfiles, eq(athleteProfiles.userId, users.id))
+      .where(eq(users.id, e.werberId))
+      .limit(1);
+    if (!werber) return keine;
+    const spezial = (await spezialcodes()).has(e.code);
+    if (!spezial && !zahlenderKunde({ status: werber.status, bis: werber.bis })) return keine;
+    return { tage: BONUS_TAGE, werberName: werber.name };
+  } catch (err) {
+    console.error("[Empfehlung] Tage beim Abschluss nicht bestimmbar:", err);
+    return keine;
   }
 }
 

@@ -14,11 +14,11 @@
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { requireExistingUser } from "./auth";
-import { fordereCodeAn, loeseGuthabenEin } from "./empfehlungen";
+import { bonusTageBeimAbschluss, fordereCodeAn, loeseGuthabenEin } from "./empfehlungen";
 import { leseAbo, leseProbezeitAnker, setzeKassenBestaetigung, setzeStripeCustomerId } from "./repo";
 import { agbFassung } from "./einwilligung";
 import { inhaltsSeite } from "./landingDoc";
-import { probezeitLage } from "./probezeit";
+import { probezeitLage, testphaseTage } from "./probezeit";
 import { erstelleCheckoutUrl, erstellePortalUrl, findeOderErstelleKunde, stripeKonfiguriert } from "./stripe";
 import { ABO_REGEL, pruefeUndZaehle } from "./rateLimit";
 import { aboAktiv, type AboPlan } from "./abo";
@@ -95,8 +95,15 @@ export async function starteCheckoutAction(formData: FormData): Promise<void> {
     // Nur bei einer laufenden Probezeit: eine Freischaltung ist ein Geschenk
     // des Betreibers und kein Guthaben, und ohne aktive Probezeit gibt es
     // nichts anzurechnen.
+    //
+    // ── DIE TAGE EINER EINLADUNG KOMMEN JETZT DAZU (seit 28.11.2026) ───────
+    //
+    // Fynn: „die andere person soll die 15 tage erst bekommen wenn sie ein
+    // abo abgeschlossen hat nicht schon vorher“. Sie haengen an die Resttage
+    // an; einmal, beim ersten Abo (bonusTageBeimAbschluss, wirft nie).
     const lage = anker ? probezeitLage(anker) : null;
-    const trialTage = lage?.status === "laeuft" ? lage.verbleibend + 1 : 0;
+    const bonus = await bonusTageBeimAbschluss(user.sub);
+    const trialTage = testphaseTage(lage, bonus.tage);
 
     url = await erstelleCheckoutUrl({ userId: user.sub, customerId, plan: plan as AboPlan, trialTage });
   } catch (err) {

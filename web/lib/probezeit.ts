@@ -15,8 +15,10 @@
 // testzeitraum sind, behalten ihre 30 tage". Dazu per Rueckfrage: die
 // Vorwarnung kommt 3 Tage vor dem Ende statt 7 (sonst stuende der Countdown
 // die ganze zweite Haelfte da), der Bonus einer Einladung bleibt 30 Tage
-// (also 44 statt 14). Seit dem 28.11.2026 ist er 15 (29 statt 14,
-// lib/empfehlungen.ts BONUS_TAGE); wer vorher kam, behaelt seine 30.
+// (also 44 statt 14). Seit dem 28.11.2026 verlaengert eine Einladung die
+// Probezeit gar nicht mehr: ihre 15 Tage kommen beim Abschluss des Abos
+// (lib/empfehlungen.ts bonusTageBeimAbschluss, testphaseTage unten). Wer vorher
+// mit Einladung kam, behaelt seine Bonustage hier.
 //
 // BESTANDSSCHUTZ AN DER REGISTRIERUNG, nicht an der Einrichtung: wer sich vor
 // dem Stichtag registriert hat, behaelt 30 Tage samt Vorwarnung 7 Tage vorher.
@@ -140,6 +142,27 @@ export function probezeitTageFuer(p: ProbezeitAnker): number {
   return probezeitRegel(p).tage + (Number.isFinite(bonus) ? Math.max(0, Math.trunc(bonus)) : 0);
 }
 
+/**
+ * Die Tage der Stripe-Testphase beim Abschluss eines Abos — die EINE Rechnung
+ * fuer lib/aboActions.ts und die Tests.
+ *
+ * Die Resttage der laufenden Probezeit werden angerechnet (seit 09.09.2026):
+ * verbleibend + 1, weil "verbleibend" die Tage NACH heute zaehlt und der
+ * heutige noch frei ist; am letzten Probetag genau 1, Stripes Untergrenze.
+ * Eine Freischaltung ist ein Geschenk des Betreibers und kein Guthaben.
+ *
+ * Dazu die Tage einer Einladung, seit dem 28.11.2026 erst beim Abschluss
+ * (Fynn: „die andere person soll die 15 tage erst bekommen wenn sie ein abo
+ * abgeschlossen hat nicht schon vorher“): wer an Tag 10 von 14 mit Einladung
+ * abschliesst, zahlt in 5 + 15 = 20 Tagen; nach der Probezeit sind es die 15
+ * allein. Ob es sie gibt, sagt bonusTageBeimAbschluss (lib/empfehlungen.ts).
+ */
+export function testphaseTage(lage: ProbezeitLage | null, bonusBeimAbschluss = 0): number {
+  const rest = lage?.status === "laeuft" ? lage.verbleibend + 1 : 0;
+  const bonus = Number.isFinite(bonusBeimAbschluss) ? Math.max(0, Math.trunc(bonusBeimAbschluss)) : 0;
+  return rest + bonus;
+}
+
 export type ProbezeitLage =
   /** setup_completed_at ist leer — die Einrichtung ist nicht abgeschlossen, es laufen keine Probetage. */
   | { status: "keine-einrichtung" }
@@ -225,10 +248,12 @@ export type ProbezeitAnker = {
   /** Der Abo-Zustand aus Stripe (Kopie in athlete_profiles). */
   abo?: AboZustand | null;
   /**
-   * Zusaetzliche Probetage aus einer Empfehlung (lib/empfehlungen.ts).
+   * Zusaetzliche Probetage aus einem Aktionscode (lib/aktionscodes.ts) oder
+   * aus einer Empfehlung von vor dem 28.11.2026 — seither kommen deren Tage
+   * erst beim Abschluss des Abos (testphaseTage).
    *
    * Sie verlaengern die Probezeit, statt eine zweite Weiche zu oeffnen: aus
-   * "Tag 12 von 14" wird "Tag 12 von 29". Bewusst NICHT ueber freiBis — eine
+   * "Tag 12 von 14" wird "Tag 12 von 30". Bewusst NICHT ueber freiBis — eine
    * Freischaltung heisst "vom Abo-Modell ausgenommen", ein Bonus heisst "die
    * Probezeit dauert laenger", und der Unterschied ist im Text sichtbar.
    */

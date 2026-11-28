@@ -34,6 +34,7 @@ const {
   hinweisAnzeigen,
   probezeitLage,
   probezeitCacheLeeren,
+  testphaseTage,
 } = await import("../lib/probezeit.ts");
 const { shiftIsoDate, todayIsoIn } = await import("../lib/time.ts");
 
@@ -138,9 +139,13 @@ test("am letzten Tag 'Heute' und was morgen passiert", () => {
 
 test("der Zusatz vor der Vorwarnung stimmt: /abo rechnet die restlichen Tage an", () => {
   // „zählen die restlichen Tage trotzdem“ ist ein Versprechen. Es haelt, weil
-  // der Checkout die Resttage als Testphase an Stripe gibt.
+  // der Checkout die Resttage als Testphase an Stripe gibt — seit dem
+  // 28.11.2026 ueber testphaseTage (lib/probezeit.ts), dazu die Tage einer
+  // Einladung. Ausgefuehrt, nicht nur gesucht: an Tag 10 von 14 sind es 5.
   const aktion = ohne("lib/aboActions.ts");
-  assert.match(aktion, /const trialTage = lage\?\.status === "laeuft" \? lage\.verbleibend \+ 1 : 0;/);
+  assert.match(aktion, /const trialTage = testphaseTage\(lage, bonus\.tage\);/);
+  assert.equal(testphaseTage(lage(NEU, neuTag(10))), 5);
+  assert.equal(testphaseTage(lage(NEU, neuTag(14))), 1, "am letzten Tag genau 1, Stripes Untergrenze");
 });
 
 // ── Die Darstellung ─────────────────────────────────────────────────────────

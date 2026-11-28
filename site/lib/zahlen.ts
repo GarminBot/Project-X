@@ -98,7 +98,6 @@ function leseZahlen() {
     mcp_preis_jahr,
     mcp_probe_tage,
     probezeit_tage,
-    probezeit_tage_mit_einladung: probezeit_tage + bonus_tage,
     sync_nachlauf_tage,
     preis_monat,
     preis_jahr,
@@ -129,7 +128,6 @@ export const ZAHLEN = leseZahlen();
 /** Was in Textdateien als {{name}} stehen darf. */
 export const PLATZHALTER: Record<string, string> = {
   probezeit_tage: String(ZAHLEN.probezeit_tage),
-  probezeit_tage_mit_einladung: String(ZAHLEN.probezeit_tage_mit_einladung),
   sync_nachlauf_tage: String(ZAHLEN.sync_nachlauf_tage),
   preis_monat: chf(ZAHLEN.preis_monat),
   preis_jahr: chf(ZAHLEN.preis_jahr),

@@ -12,7 +12,7 @@ link: Alles zu Preisen und Abo
 
 ## Die Probezeit
 
-{{probezeit_tage}} Tage, ohne Karte. Sie beginnt, wenn du die Einrichtung abgeschlossen hast — nicht schon bei der Registrierung. Hast du eine Einladung von jemandem, der Sniixx schon nutzt, sind es {{probezeit_tage_mit_einladung}} Tage.
+{{probezeit_tage}} Tage, ohne Karte. Sie beginnt, wenn du die Einrichtung abgeschlossen hast — nicht schon bei der Registrierung. Hast du eine Einladung von jemandem, der Sniixx schon nutzt, kommen beim Abschluss eines Abos {{bonus_tage}} Tage gratis dazu.
 
 Schliesst du früher ab, verlierst du nichts: die restlichen Probetage laufen vorne dran, die erste Belastung kommt erst danach. Dafür hinterlegst du beim Abschluss ein Zahlungsmittel; belastet wird es erst am Ende dieser Tage.
 
@@ -28,4 +28,4 @@ Kündbar jederzeit zum Ende der laufenden Periode, über das Kundenportal in der
 
 ## Freunde einladen
 
-Über deine Abo-Seite erzeugst du Einladungen. Wer sich damit registriert, bekommt {{bonus_tage}} zusätzliche Probetage. Schliesst diese Person ein Abo ab und behält es mindestens {{haltefrist_tage}} Tage, bekommst du {{belohnung_tage}} Gratistage im Wert von {{belohnung_chf}} CHF als Guthaben auf deine nächste Rechnung — bis zu {{max_belohnungen_jahr}} Mal im Jahr. Voraussetzung ist, dass du selbst ein bezahltes Abo hast. Die Einzelheiten stehen in den [AGB](/agb).
+Über deine Abo-Seite erzeugst du Einladungen. Wer sich damit registriert und ein Abo abschliesst, bekommt {{bonus_tage}} Tage gratis dazu. Behält diese Person ihr Abo nach der ersten Zahlung mindestens {{haltefrist_tage}} Tage, bekommst du {{belohnung_tage}} Gratistage im Wert von {{belohnung_chf}} CHF als Guthaben auf deine nächste Rechnung — bis zu {{max_belohnungen_jahr}} Mal im Jahr. Voraussetzung ist, dass du selbst ein bezahltes Abo hast. Die Einzelheiten stehen in den [AGB](/agb).

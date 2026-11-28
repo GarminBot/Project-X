@@ -67,5 +67,6 @@ test("das Empfehlungsprogramm darf die Startseite erwaehnen — als Bonus", () =
   // Die Gegenrichtung: der Code soll NICHT verschwiegen werden. Wer geworben
   // wurde, muss wissen, dass er seinen Code eintragen kann.
   const { text } = landingSeite();
-  assert.match(text, /Probetage/, "der Bonus fuer geworbene Athleten steht nicht auf der Startseite");
+  // Seit dem 28.11.2026 beim Abschluss des Abos, nicht als Probetage.
+  assert.match(text, /Einladung[^.]*Tage gratis dazu/, "der Bonus fuer geworbene Athleten steht nicht auf der Startseite");
 });

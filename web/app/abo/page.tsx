@@ -19,7 +19,7 @@
 import Link from "next/link";
 import { requireExistingUser } from "@/lib/auth";
 import { leseProbezeitAnker } from "@/lib/repo";
-import { PROBEZEIT_TAGE, probezeitAktiv, probezeitLage, probezeitTageFuer, probezeitText } from "@/lib/probezeit";
+import { probezeitAktiv, probezeitLage, probezeitTageFuer, probezeitText } from "@/lib/probezeit";
 import { JAHR_ERSPARNIS_CHF, LEERES_ABO, PREISE, type AboPlan } from "@/lib/abo";
 import { gleicheAboAb } from "@/lib/aboAbgleich";
 import { zeitzoneOderZurich } from "@/lib/time";
@@ -29,6 +29,7 @@ import { fordereEmpfehlungsCodeAction, oeffnePortalAction, starteCheckoutAction,
 import {
   BELOHNUNG_RAPPEN,
   BONUS_TAGE,
+  bonusTageBeimAbschluss,
   chfText,
   HALTEFRIST_TAGE,
   MAX_OFFENE_CODES,
@@ -40,6 +41,7 @@ import {
 import { publicAppUrl } from "@/lib/appUrl";
 import { EmpfehlungsBlock, SpezialcodeBlock } from "@/components/EmpfehlungsBlock";
 import { Hinweis } from "@/components/dashboard/Bausteine";
+import { vorname } from "@/lib/vorname";
 import SubmitButton from "@/components/SubmitButton";
 import { doppeltBezahlt, mcpHaeltSyncWach } from "@/lib/mcp/zugang";
 import { leseMcpKonto } from "@/lib/mcp/kontoRepo";
@@ -93,6 +95,9 @@ export default async function AboSeite({
   // Ein pausiertes Abo ist ein Abo: nichts zu kaufen, das Kundenportal bleibt.
   const abgeschlossen = lage.status === "abo" || lage.status === "pausiert";
   const brauchtKeins = lage.status === "freigeschaltet" && lage.bis == null;
+  // Kam der Athlet ueber eine Einladung, bekommt er beim Abschluss Tage dazu
+  // (seit 28.11.2026) — dieselbe Funktion wie die Kasse (lib/aboActions.ts).
+  const einladungsBonus = !abgeschlossen && !brauchtKeins ? await bonusTageBeimAbschluss(user.sub) : null;
   // Ein eigenes Abo fuer KI-Apps neben dem Coach, der es einschliesst: der
   // Athlet zahlt doppelt, bis er es kuendigt (lib/mcp/zugang.ts doppeltBezahlt).
   const doppelt = doppeltBezahlt(lage, await leseMcpKonto(user.sub));
@@ -180,6 +185,13 @@ export default async function AboSeite({
           {!konfiguration.ok && (
             <Hinweis art="warnung">
               Die Zahlung ist noch nicht eingerichtet — der Betreiber muss Stripe zuerst freischalten. Bis dahin ändert sich an deinem Zugang nichts.
+            </Hinweis>
+          )}
+
+          {einladungsBonus && einladungsBonus.tage > 0 && (
+            <Hinweis>
+              Du kommst über eine Einladung{einladungsBonus.werberName ? ` von ${vorname(einladungsBonus.werberName)}` : ""}: schliesst du
+              jetzt ab, bekommst du {einladungsBonus.tage} Tage gratis dazu. Deine erste Zahlung kommt entsprechend später.
             </Hinweis>
           )}
 
@@ -292,10 +304,9 @@ export default async function AboSeite({
             <div>
               <h2 className="abschnitt-titel">Dein persönlicher Code</h2>
               <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
-                Er gilt für beliebig viele. Wer sich damit registriert, bekommt {BONUS_TAGE} Tage extra —{" "}
-                {PROBEZEIT_TAGE + BONUS_TAGE} statt {PROBEZEIT_TAGE}. Für jeden, der danach ein Abo abschliesst und es{" "}
-                {HALTEFRIST_TAGE} Tage behält, bekommst du {SPEZIAL_WERBER_TAGE} Tage gratis: {chfText(SPEZIAL_BELOHNUNG_RAPPEN)} CHF
-                Guthaben, verrechnet mit deiner nächsten Rechnung.
+                Er gilt für beliebig viele. Wer sich damit registriert und ein Abo abschliesst, bekommt {BONUS_TAGE} Tage gratis
+                dazu. Für jeden, der danach bezahlt und sein Abo {HALTEFRIST_TAGE} Tage behält, bekommst du {SPEZIAL_WERBER_TAGE} Tage
+                gratis: {chfText(SPEZIAL_BELOHNUNG_RAPPEN)} CHF Guthaben, verrechnet mit deiner nächsten Rechnung.
               </p>
             </div>
             <SpezialcodeBlock codes={empfehlung.spezialcodes} basisUrl={publicAppUrl().replace(/\/+$/, "")} />
@@ -304,8 +315,8 @@ export default async function AboSeite({
           <div>
             <h2 className="abschnitt-titel">Freunde einladen</h2>
             <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
-              Wer über deine Einladung kommt, bekommt {BONUS_TAGE} Tage extra — {PROBEZEIT_TAGE + BONUS_TAGE} statt{" "}
-              {PROBEZEIT_TAGE}. Schliesst er danach ein Abo ab, bekommst du {WERBER_TAGE} Tage gratis.
+              Wer über deine Einladung kommt und ein Abo abschliesst, bekommt {BONUS_TAGE} Tage gratis dazu. Nach seiner ersten
+              Zahlung bekommst du {WERBER_TAGE} Tage gratis.
             </p>
           </div>
         )}

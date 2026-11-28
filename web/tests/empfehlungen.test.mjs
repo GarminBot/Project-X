@@ -9,7 +9,7 @@ import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const { probezeitLage, PROBEZEIT_TAGE, BESTAND_PROBEZEIT_TAGE, BESTAND_HINWEIS_TAGE_VORHER, HINWEIS_TAGE_VORHER } = await import("../lib/probezeit.ts");
+const { probezeitLage, testphaseTage, PROBEZEIT_TAGE, BESTAND_PROBEZEIT_TAGE, BESTAND_HINWEIS_TAGE_VORHER, HINWEIS_TAGE_VORHER } = await import("../lib/probezeit.ts");
 const { istEchteZahlung } = await import("../lib/stripeWebhook.ts");
 
 // Eingerichtet am 1.9.2026 — ein Bestandskonto mit 30 Tagen (lib/probezeit.ts,
@@ -55,16 +55,19 @@ test("der Hinweis haengt an der RESTZEIT, nicht an der Tagesnummer", () => {
   assert.equal(spaet.hinweis, true);
 });
 
-test("neues Konto mit Einladung seit dem 28.11.2026: aus 14 werden 29, die Vorwarnung 3 Tage vor dem Ende", async () => {
+test("Einladung seit dem 28.11.2026: die Probezeit bleibt 14, die 15 Tage kommen beim Abschluss", async () => {
+  // Fynn: „die andere person soll die 15 tage erst bekommen wenn sie ein abo
+  // abgeschlossen hat nicht schon vorher“.
   const { BONUS_TAGE } = await import("../lib/empfehlungen.ts");
   assert.equal(BONUS_TAGE, 15);
-  const l = probezeitLage({ ...NEU, bonusTage: BONUS_TAGE, heute: "2026-11-21" });
-  assert.equal(l.tag, 12);
-  assert.equal(l.laenge, 29);
-  assert.equal(l.hinweis, false, "Tag 12 von 29: keine Warnung");
-  const spaet = probezeitLage({ ...NEU, bonusTage: BONUS_TAGE, heute: "2026-12-05" });
-  assert.equal(spaet.verbleibend, HINWEIS_TAGE_VORHER);
-  assert.equal(spaet.hinweis, true);
+  const l = probezeitLage({ ...NEU, heute: "2026-11-19" });
+  assert.equal(l.laenge, 14, "eine Einladung verlängert die Probezeit nicht mehr");
+  assert.equal(l.tag, 10);
+  assert.equal(testphaseTage(l, BONUS_TAGE), 5 + 15, "an Tag 10 von 14: 5 Resttage plus die 15 der Einladung");
+  const vorbei = probezeitLage({ ...NEU, heute: "2026-12-01" });
+  assert.equal(vorbei.status, "abgelaufen");
+  assert.equal(testphaseTage(vorbei, BONUS_TAGE), 15, "nach der Probezeit die 15 allein");
+  for (const unsinn of [-15, Number.NaN, undefined]) assert.equal(testphaseTage(l, unsinn), 5, String(unsinn));
 });
 
 test("wer vor dem 28.11.2026 mit Einladung kam, behaelt 30 Bonustage: aus 14 werden 44", () => {
@@ -96,10 +99,8 @@ test("der Bonus verlaengert auch den Sync-Nachlauf, nicht nur die Probezeit", ()
 
 // ── DIE ANRECHNUNG BEIM CHECKOUT ───────────────────────────────────────────
 
-/** Dieselbe Rechnung wie in lib/aboActions.ts. */
-function trialTageAus(lage) {
-  return lage.status === "laeuft" ? lage.verbleibend + 1 : 0;
-}
+/** Seit dem 28.11.2026 dieselbe Funktion wie in lib/aboActions.ts (testphaseTage), ohne Einladung. */
+const trialTageAus = (lage) => testphaseTage(lage);
 
 test("wer an Tag 10 von 14 abschliesst, bekommt 5 Trial-Tage — wie im Beispiel der AGB", () => {
   const l = probezeitLage({ ...NEU, heute: "2026-11-19" });
@@ -275,19 +276,18 @@ test("die Tage einer Einladung stehen in Formular, Startseite und AGB so, wie de
   // im Anmeldeformular und auf der Startseite.
   const { BONUS_TAGE, WERBER_TAGE } = await import("../lib/empfehlungen.ts");
   const formular = lies("components/LoginFormular.tsx");
-  assert.doesNotMatch(formular, /\d+ (Probe)?[Tt]age extra/, "das Formular tippt die Bonustage — bonusTage benutzen");
-  assert.match(formular, /\$\{bonusTage\} Probetage extra/);
+  assert.doesNotMatch(formular, /\d+ (Probe)?[Tt]age (extra|gratis)/, "das Formular tippt die Bonustage — bonusTage benutzen");
+  assert.match(formular, /\$\{bonusTage\} Tage gratis dazu/);
+  assert.doesNotMatch(formular, /Probetage extra/, "seit dem 28.11.2026 kommen die Tage beim Abo, es sind keine Probetage");
   assert.match(lies("app/login/page.tsx"), /bonusTage=\{BONUS_TAGE\}/);
 
-  const startseite = [...lies("content/landing.md").matchAll(/(\d+) Probetage extra/g)].map((m) => Number(m[1]));
+  const startseite = [...lies("content/landing.md").matchAll(/(\d+) Tage gratis dazu/g)].map((m) => Number(m[1]));
   assert.ok(startseite.length > 0, "die Startseite nennt den Bonus nicht mehr — dann gehoert diese Pruefung angepasst");
   assert.deepEqual(startseite.filter((n) => n !== BONUS_TAGE), [], "die Startseite nennt andere Bonustage als BONUS_TAGE");
 
   const agb = lies("content/agb.md");
-  assert.ok(
-    agb.includes(`**${BONUS_TAGE} zusätzliche Probetage** (${PROBEZEIT_TAGE + BONUS_TAGE} statt ${PROBEZEIT_TAGE})`),
-    "AGB 5a nennt nicht den Bonus aus BONUS_TAGE",
-  );
+  assert.ok(agb.includes(`**${BONUS_TAGE} Tage gratis**`), "AGB 5a nennt nicht den Bonus aus BONUS_TAGE");
+  assert.doesNotMatch(agb, /zusätzliche Probetage\*\*/, "AGB 5a verspricht noch Probetage statt Tagen beim Abschluss");
   assert.ok(agb.includes(`**${WERBER_TAGE} Gratistage**`), "AGB 5a nennt nicht die Prämie aus WERBER_TAGE");
   assert.match(agb, /persönlichen Code/, "AGB 5a: der Spezialcode fehlt — er gilt mehrfach, anders als jede Einladung");
 

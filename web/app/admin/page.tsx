@@ -495,7 +495,8 @@ export default async function AdminDashboard({
         <section aria-labelledby="einladungen" className={KARTE}>
           <KartenKopf id="einladungen" titel="Einladungscodes" />
           <p className="mb-2.5 text-[12.5px] leading-relaxed text-muted">
-            Die Registrierung ist offen — ein Code bringt dem Geworbenen zusätzliche Probetage und gilt genau einmal.
+            Die Registrierung ist offen — ein Code bringt dem Geworbenen beim Abschluss seines Abos {BONUS_TAGE} Tage gratis und gilt
+            genau einmal.
           </p>
           <form action={erzeugeEinladungAction} className="space-y-2">
             <input name="notiz" placeholder="Für wen? (nur zur Orientierung)" className={EINGABE} />
@@ -563,7 +564,7 @@ export default async function AdminDashboard({
           <div className="mt-3 border-t border-hairline pt-2.5">
             <p className="text-[12.5px] font-semibold text-ink">Spezialcodes</p>
             <p className="mt-0.5 text-[12px] leading-relaxed text-faint">
-              Gehört einem Konto und gilt mehrfach. Wer sich damit registriert, bekommt {BONUS_TAGE} Tage extra. Das Konto
+              Gehört einem Konto und gilt mehrfach. Wer sich damit registriert, bekommt beim Abo {BONUS_TAGE} Tage gratis dazu. Das Konto
               bekommt für jedes Abo, das {HALTEFRIST_TAGE} Tage hält, {SPEZIAL_WERBER_TAGE} Tage ({chfText(SPEZIAL_BELOHNUNG_RAPPEN)} CHF
               Guthaben), ohne Jahresgrenze.
             </p>

@@ -29,7 +29,6 @@ delete process.env.STRIPE_SECRET_KEY;
 const E = await import("../lib/empfehlungen.ts");
 const I = await import("../lib/invites.ts");
 const { pruefeCode } = await import("../lib/codeEinloesen.ts");
-const { PROBEZEIT_TAGE } = await import("../lib/probezeit.ts");
 const { PREISE } = await import("../lib/abo.ts");
 const { db } = await import("../db/index.ts");
 const { users, athleteProfiles, inviteCodes, empfehlungen } = await import("../db/schema.ts");
@@ -81,26 +80,42 @@ test("15 Tage für beide Seiten, 30 für den Werber eines Spezialcodes — als T
 
 // ── EINE GEWÖHNLICHE EINLADUNG ─────────────────────────────────────────────
 
-test("Einladung eines zahlenden Werbers: 15 Probetage, gespeichert sind 14.50 CHF Prämie", async () => {
+test("Einladung eines zahlenden Werbers: keine Probetage mehr, 15 Tage beim Abschluss, gespeichert sind 14.50 CHF Prämie", async () => {
   const werber = await konto(zahlt());
   const code = await I.erzeugeEinladung(werber, "Test", "empfehlung");
   angelegt.codes.push(code);
   const geworben = await konto();
   const r = await E.verarbeiteRegistrierung({ code, art: "empfehlung", werberId: werber, geworbenerId: geworben });
-  assert.equal(r.bonusTage, 15);
-  assert.equal((await profil(geworben)).probezeitBonusTage, 15);
-  assert.equal(PROBEZEIT_TAGE + E.BONUS_TAGE, 29);
+  assert.equal(r.vermerkt, true);
+  assert.equal((await profil(geworben)).probezeitBonusTage, 0, "die Probezeit bleibt 14 (Fynn, 28.11.2026: erst beim Abo)");
+  assert.deepEqual(await E.bonusTageBeimAbschluss(geworben), { tage: 15, werberName: "Kjetil Test" });
   assert.equal((await empfehlungVon(geworben)).betragRappen, 1450);
 });
 
-test("Einladung eines Werbers ohne Abo: keine Probetage — die Ketten-Sperre bleibt", async () => {
+test("Einladung eines Werbers ohne Abo: keine Tage beim Abschluss — die Ketten-Sperre bleibt", async () => {
   const werber = await konto();
   const code = await I.erzeugeEinladung(werber, "Test", "empfehlung");
   angelegt.codes.push(code);
   const geworben = await konto();
-  const r = await E.verarbeiteRegistrierung({ code, art: "empfehlung", werberId: werber, geworbenerId: geworben });
-  assert.equal(r.bonusTage, 0);
-  assert.equal((await profil(geworben)).probezeitBonusTage, 0);
+  await E.verarbeiteRegistrierung({ code, art: "empfehlung", werberId: werber, geworbenerId: geworben });
+  assert.equal((await E.bonusTageBeimAbschluss(geworben)).tage, 0);
+  // Zahlt der Werber, wenn der Geworbene abschliesst, gibt es sie — geprüft wird beim Abschluss.
+  await db.update(athleteProfiles).set(zahlt()).where(eq(athleteProfiles.userId, werber));
+  assert.equal((await E.bonusTageBeimAbschluss(geworben)).tage, 15);
+});
+
+test("die 15 Tage gibt es einmal: nicht nach einem früheren Abo, nicht zu Probetagen von vor dem 28.11.2026, nicht ohne Einladung", async () => {
+  const werber = await konto(zahlt());
+  const nochmal = await konto({ aboStatus: "canceled", aboBis: new Date(Date.now() - 40 * TAG) });
+  const alt = await konto({ probezeitBonusTage: 15 });
+  for (const geworben of [nochmal, alt]) {
+    const code = await I.erzeugeEinladung(werber, "Test", "empfehlung");
+    angelegt.codes.push(code);
+    await E.verarbeiteRegistrierung({ code, art: "empfehlung", werberId: werber, geworbenerId: geworben });
+  }
+  assert.equal((await E.bonusTageBeimAbschluss(nochmal)).tage, 0, "wer schon ein Abo hatte");
+  assert.equal((await E.bonusTageBeimAbschluss(alt)).tage, 0, "wer die Tage schon als Probetage bekam");
+  assert.equal((await E.bonusTageBeimAbschluss(await konto())).tage, 0, "ohne Einladung");
 });
 
 // ── DER SPEZIALCODE ────────────────────────────────────────────────────────
@@ -123,7 +138,7 @@ test("Spezialcode: so gespeichert, wie jedes Feld ihn liest — kjetil_250 wird 
   assert.match((await I.legeSpezialcodeAn("k_1", kjetil, "")).fehler, /4 bis 40/);
 });
 
-test("Spezialcode gilt mehrfach: zwei Registrierungen, beide mit 15 Tagen, auch wenn Kjetil selbst nicht zahlt", async () => {
+test("Spezialcode gilt mehrfach: zwei Registrierungen, beide mit 15 Tagen beim Abo, auch wenn Kjetil selbst nicht zahlt", async () => {
   const kjetil = await konto(); // kein Abo — beim Spezialcode egal
   const eingabe = eigenerCode();
   angelegt.codes.push(eingabe);
@@ -137,8 +152,9 @@ test("Spezialcode gilt mehrfach: zwei Registrierungen, beide mit 15 Tagen, auch 
     const geworben = await konto();
     await I.merkeEinloeser(getippt, geworben);
     const r = await E.verarbeiteRegistrierung({ code: geprueft.daten.code, art: geprueft.daten.art, werberId: kjetil, geworbenerId: geworben });
-    assert.equal(r.bonusTage, 15, "die andere Person bekommt normal 15");
-    assert.equal((await profil(geworben)).probezeitBonusTage, 15);
+    assert.equal(r.vermerkt, true);
+    assert.equal((await profil(geworben)).probezeitBonusTage, 0, "keine Probetage — die Tage kommen beim Abo");
+    assert.equal((await E.bonusTageBeimAbschluss(geworben)).tage, 15, "die andere Person bekommt beim Abo normal 15");
     const e = await empfehlungVon(geworben);
     assert.equal(e.werberId, kjetil);
     assert.equal(e.code, code);
@@ -258,4 +274,17 @@ test("/admin legt Spezialcodes an und beendet sie, /abo zeigt sie dem Konto", ()
   }
   const abo = quelle("app/abo/page.tsx");
   assert.match(abo, /<SpezialcodeBlock codes=\{empfehlung\.spezialcodes\}/);
+});
+
+test("die 15 Tage kommen an der Kasse: dieselbe Funktion gibt sie der Testphase bei Stripe und nennt sie auf /abo", () => {
+  const kasse = quelle("lib/aboActions.ts");
+  assert.match(kasse, /const bonus = await bonusTageBeimAbschluss\(user\.sub\);/);
+  assert.match(kasse, /const trialTage = testphaseTage\(lage, bonus\.tage\);/);
+  assert.match(kasse, /erstelleCheckoutUrl\(\{ userId: user\.sub, customerId, plan: plan as AboPlan, trialTage \}\)/);
+  assert.match(quelle("app/abo/page.tsx"), /await bonusTageBeimAbschluss\(user\.sub\)/);
+  // Die Registrierung setzt keine Probetage mehr.
+  const reg = quelle("lib/empfehlungen.ts");
+  const i = reg.indexOf("export async function verarbeiteRegistrierung");
+  assert.ok(i > 0);
+  assert.doesNotMatch(reg.slice(i, reg.indexOf("\n}\n", i)), /probezeitBonusTage/, "die Registrierung verlängert die Probezeit wieder");
 });
