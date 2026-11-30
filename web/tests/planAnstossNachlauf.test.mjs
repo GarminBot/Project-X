@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const { naechsterAnstossSchritt, nimmAnstossAuf, ANSTOSS_RUHE_MS, ANSTOSS_TAKT_MS, OFFEN_GILT_MS } = await import("../lib/planAnstoss.ts");
+const { naechsterAnstossSchritt, nimmAnstossAuf, ANSTOSS_RUHE_MS, ANSTOSS_TAKT_MS } = await import("../lib/planAnstoss.ts");
 
 const T = Date.UTC(2026, 10, 30, 16, 35);
 const d = (ms) => (ms == null ? null : new Date(ms));
@@ -53,11 +53,10 @@ test("solange auf /profil geklickt wird, wartet er auf Ruhe", () => {
 });
 
 test("Anstoesse im selben Prozess fahren mit: Freigabe und Direktweg zaehlen, der spaeteste Zeitpunkt gilt", () => {
-  const a = { quellen: ["Sportarten geändert: Radsport neu"], forcePush: false, direktErzwingen: false, angestossenUm: T, seit: T };
+  const a = { quellen: ["Sportarten geändert: Radsport neu"], forcePush: false, direktErzwingen: false, angestossenUm: T };
   const b = nimmAnstossAuf(a, { quelle: "vom Coach im Gespräch angepasst", forcePush: true, direktErzwingen: false, angestossenUm: T + 400 });
-  assert.deepEqual(b, { quellen: ["Sportarten geändert: Radsport neu", "vom Coach im Gespräch angepasst"], forcePush: true, direktErzwingen: false, angestossenUm: T + 400, seit: T });
+  assert.deepEqual(b, { quellen: ["Sportarten geändert: Radsport neu", "vom Coach im Gespräch angepasst"], forcePush: true, direktErzwingen: false, angestossenUm: T + 400 });
   assert.equal(nimmAnstossAuf(b, { quelle: "vom Coach im Gespräch angepasst", forcePush: false, direktErzwingen: true, angestossenUm: T + 100 }).angestossenUm, T + 400);
-  assert.ok(OFFEN_GILT_MS >= 10_000 && OFFEN_GILT_MS <= 60_000);
 });
 
 /**

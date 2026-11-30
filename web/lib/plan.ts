@@ -58,7 +58,7 @@ import {
   verwerfeStandardZeilen,
 } from "./repo";
 import { beanspruchePlanAnstoss, ladeAnstossLage, PLAN_SPERRE_GILT_MS, vermerkePlanAnstoss } from "./repo";
-import { ANSTOSS_TAKT_MS, ANSTOSS_WARTEN_MAX_MS, naechsterAnstossSchritt, nimmAnstossAuf, OFFEN_GILT_MS, type OffenerAnstoss } from "./planAnstoss";
+import { ANSTOSS_TAKT_MS, ANSTOSS_WARTEN_MAX_MS, naechsterAnstossSchritt, nimmAnstossAuf, type OffenerAnstoss } from "./planAnstoss";
 import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
 import { baueWochenKontext } from "./planPruefKontext";
 import { abstandKontextAus, abstandZeilen, kraftKontextAus, umfangKontextAus, wochenBilanzenFuer, type PruefKontext } from "./planSanity";
@@ -2859,25 +2859,21 @@ export function deferPlanRegeneration(
   } else {
     const offen = offeneAnstoesse.get(userId);
     if (offen) {
-      const zusammen = nimmAnstossAuf(offen, { quelle: source, forcePush, direktErzwingen, angestossenUm });
-      if (angestossenUm - offen.seit < OFFEN_GILT_MS) {
-        offeneAnstoesse.set(userId, zusammen);
-        console.log(`Plan-Neuplanung fuer ${userId}: "${source}" faehrt mit dem offenen Anstoss mit.`);
-        return;
-      }
-      // Laenger offen (eine lange Chat-Antwort, oder ein after(), das nie lief): zusammenfuehren UND
-      // ein eigenes after() — als Netz, falls das erste nie laeuft. Laufen beide, schickt nur das
-      // erste ab (unten).
-      offeneAnstoesse.set(userId, { ...zusammen, seit: angestossenUm });
+      offeneAnstoesse.set(userId, nimmAnstossAuf(offen, { quelle: source, forcePush, direktErzwingen, angestossenUm }));
+      console.log(`Plan-Neuplanung fuer ${userId}: "${source}" faehrt mit dem offenen Anstoss mit.`);
     } else {
-      offeneAnstoesse.set(userId, { quellen: [source], forcePush, direktErzwingen, angestossenUm, seit: angestossenUm });
+      offeneAnstoesse.set(userId, { quellen: [source], forcePush, direktErzwingen, angestossenUm });
     }
   }
+  // JEDER Anstoss registriert sein after(), auch der mitfahrende: das erste, das laeuft, schickt
+  // alles Offene ab (unten), die anderen schweigen. Vorher kehrte ein Anstoss innert 30 s ohne
+  // after() zurueck und hing am after() des ersten — kam er aus einer anderen Anfrage, wartete er
+  // auf deren Ende (eine lange Chat-Antwort), und lief jenes after() nie, ging er verloren.
 
   after(async () => {
     let anstoss: OffenerAnstoss;
     if (mindestabstandMs > 0) {
-      anstoss = { quellen: [source], forcePush, direktErzwingen, angestossenUm, seit: angestossenUm };
+      anstoss = { quellen: [source], forcePush, direktErzwingen, angestossenUm };
     } else {
       // Was bis jetzt dazukam, faehrt mit; ein spaeterer Anstoss beginnt einen eigenen. Ist keiner
       // mehr offen, hat ein frueheres after() ihn schon abgeschickt — mit diesem darin, denn er

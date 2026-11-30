@@ -104,22 +104,20 @@ export function naechsterAnstossSchritt(
   return { art: "planen" };
 }
 
-/** Ein Anstoss, der noch nicht abgeschickt ist — weitere im selben Prozess fahren mit. */
+/**
+ * Ein Anstoss, der noch nicht abgeschickt ist — weitere im selben Prozess fahren mit. Jeder
+ * Anstoss registriert sein eigenes after() (lib/plan.ts deferPlanRegeneration): das erste, das
+ * laeuft, schickt alles Offene ab, die anderen finden nichts mehr und schweigen. So wartet keiner
+ * auf das Ende einer fremden Anfrage (einer langen Chat-Antwort), und keiner geht verloren, wenn
+ * ein after() nie laeuft.
+ */
 export type OffenerAnstoss = {
   quellen: string[];
   forcePush: boolean;
   direktErzwingen: boolean;
   /** Der SPAETESTE Zeitpunkt der zusammengefassten Anstoesse: erst ein Lauf danach erledigt alle. */
   angestossenUm: number;
-  /** Seit wann er offen ist — ein offener Anstoss, dessen after() nie lief, darf keinen spaeteren schlucken. */
-  seit: number;
 };
-
-/**
- * Laenger wartet ein Anstoss nicht auf sein after() (es laeuft Millisekunden nach der Antwort).
- * Ist er aelter, gilt er als verloren, und der naechste beginnt einen eigenen.
- */
-export const OFFEN_GILT_MS = 30_000;
 
 /** Einen weiteren Anstoss in einen offenen aufnehmen — Freigabe fuer die Uhr und Direktweg zaehlen, wenn einer sie verlangt. */
 export function nimmAnstossAuf(offen: OffenerAnstoss, neu: { quelle: string; forcePush: boolean; direktErzwingen: boolean; angestossenUm: number }): OffenerAnstoss {
@@ -128,6 +126,5 @@ export function nimmAnstossAuf(offen: OffenerAnstoss, neu: { quelle: string; for
     forcePush: offen.forcePush || neu.forcePush,
     direktErzwingen: offen.direktErzwingen || neu.direktErzwingen,
     angestossenUm: Math.max(offen.angestossenUm, neu.angestossenUm),
-    seit: offen.seit,
   };
 }

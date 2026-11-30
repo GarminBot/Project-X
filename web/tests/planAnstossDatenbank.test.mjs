@@ -63,9 +63,9 @@ test("zwei Anstoesse derselben Anfrage: ein Dispatch mit beiden Gruenden, der Fr
     deferPlanRegeneration(id, "Sportarten geändert: Radsport neu", false);
     await new Promise((r) => setTimeout(r, 5));
     deferPlanRegeneration(id, "vom Coach im Gespräch angepasst", true);
-    assert.equal(globalThis.__nachAntwort.length, 1, "der zweite faehrt mit, statt verworfen zu werden");
+    assert.equal(globalThis.__nachAntwort.length, 2, "der zweite faehrt mit und hat trotzdem sein eigenes after()");
     await f.antworten();
-    assert.equal(f.aufrufe.length, 1);
+    assert.equal(f.aufrufe.length, 1, "abgeschickt wird einmal");
     assert.match(f.aufrufe[0].url, /\/api\/internal\/plan-regenerate$/);
     const b = f.aufrufe[0].body;
     assert.equal(b.userId, id);
@@ -81,6 +81,30 @@ test("zwei Anstoesse derselben Anfrage: ein Dispatch mit beiden Gruenden, der Fr
     await f.antworten();
     assert.equal(f.aufrufe.length, 2);
     assert.equal(f.aufrufe[1].body.source, "Sportarten geändert: Laufsport neu");
+  } finally {
+    f.zurueck();
+    await weg(id);
+  }
+});
+
+test("ein zweiter Anstoss Millisekunden spaeter (andere Anfrage) haengt nicht am after() des ersten", async (t) => {
+  // Vorher kehrte er innert 30 s ohne eigenes after() zurueck: kam er aus einer anderen Anfrage,
+  // wartete er auf deren Ende (eine lange Chat-Antwort), und lief jenes after() nie, war er weg.
+  if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
+  const { deferPlanRegeneration } = await import("../lib/plan.ts");
+  const id = await konto();
+  const f = abfangen();
+  try {
+    deferPlanRegeneration(id, "vom Coach im Gespräch angepasst", true);
+    await new Promise((r) => setTimeout(r, 5));
+    deferPlanRegeneration(id, "Sportarten geändert: Radsport neu", false);
+    const [erstes, zweites] = globalThis.__nachAntwort.splice(0);
+    await zweites();
+    assert.equal(f.aufrufe.length, 1, "die zweite Anfrage ist fertig: sie schickt beide ab");
+    assert.equal(f.aufrufe[0].body.source, "vom Coach im Gespräch angepasst + Sportarten geändert: Radsport neu");
+    assert.equal(f.aufrufe[0].body.forcePush, true);
+    await erstes();
+    assert.equal(f.aufrufe.length, 1, "das spaetere Ende der ersten schickt nichts mehr");
   } finally {
     f.zurueck();
     await weg(id);
