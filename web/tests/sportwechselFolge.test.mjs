@@ -95,3 +95,15 @@ test("die Klicks vom 30.11. nachgespielt: am Ende steht kein Wechsel im Auftrag 
   assert.equal(ereignis, null, "netto blieb alles, wie es war");
   assert.equal(sportwechselAuftragFuer({ letzterSportwechsel: ereignis, sport: profil.sport, secondarySports: profil.zweit }, "2026-11-30"), "");
 });
+
+test("ein Ereignis ohne Kern (nur der Stand eines geleerten Skeletts) ist kein Wechsel und kein «davor»", () => {
+  // Review 30.11.2026: nach einem reinen Tausch traegt ein Ereignis ohne abgelegte und neue Sportart
+  // den Stand des Skeletts (skelettFolge). Fuer Kontext, Auftrag, /profil und die Folge zaehlt es nicht.
+  const am = "2026-11-30T16:35:00.000Z";
+  const kernlos = { am, abgelegt: [], neu: [], skelettFolge: { vorher: { eintraege: [], gesetztAm: am, quelle: "chat" }, basis: ["radsport", "laufsport"], am } };
+  assert.equal(sportwechselLaeuft(kernlos, "2026-11-30"), false);
+  const f = sportwechselBuendeln({ vorher: ["laufsport", "radsport"], nachher: ["laufsport"], am: "2026-11-30T16:36:00.000Z", bisher: kernlos });
+  assert.equal(f.folge, false, "keine laufende Folge");
+  assert.equal(f.ereignis.davor, null, "kein leerer Wechsel als «davor»");
+  assert.deepEqual(f.ereignis.abgelegt.map((x) => x.id), ["radsport"]);
+});

@@ -249,6 +249,23 @@ test("Ganzzahl-Spalten: eine von Hand erfasste Einheit und geplante Minuten mit 
   }
 });
 
+test("log_training 'add' mit 45.5 Minuten: gespeichert 46, und die Rueckmeldung nennt dieselbe Zahl", async (t) => {
+  if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
+  const { db } = await import("../db/index.ts");
+  const { activities } = await import("../db/schema.ts");
+  const { eq } = await import("drizzle-orm");
+  const { executeTrainingLogTool } = await import("../lib/trainingLogTool.ts");
+  const id = await konto({ sport: "laufsport" });
+  try {
+    const antwort = await executeTrainingLogTool(id, { action: "add", date: "2026-11-28", title: "Lauf mit Freunden", type: "Laufen", durationMin: 45.5, rpe: 5 });
+    assert.match(antwort, /\(46 Min/, antwort);
+    const [a] = await db.select({ durationMin: activities.durationMin }).from(activities).where(eq(activities.userId, id));
+    assert.equal(a.durationMin, 46);
+  } finally {
+    await weg(id);
+  }
+});
+
 test("der Nachlauf liest Sperre, Anker und Einstellungen — und der Vermerk verwirft nichts", async (t) => {
   if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
   const { ladeAnstossLage, vermerkePlanAnstoss, beanspruchePlanNeuplanung, gibPlanNeuplanungFrei } = await import("../lib/repo.ts");
