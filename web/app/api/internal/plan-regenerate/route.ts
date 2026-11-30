@@ -30,7 +30,7 @@
 
 import { schreibePlanInKalender } from "@/lib/calendar/write";
 import { revalidatePath } from "next/cache";
-import { regeneratePlanFromFullContext, syncPlanToWatch } from "@/lib/plan";
+import { planeNachAnstoss, regeneratePlanFromFullContext, syncPlanToWatch } from "@/lib/plan";
 import { mitSpur, spurAbschluss } from "@/lib/llm/kontext";
 import { istInternerAufruf } from "@/lib/internalAuth";
 
@@ -87,6 +87,12 @@ async function planNeuErstellen(req: Request) {
     direktErzwingen?: boolean;
     /** Die Wochenplanung am Sonntagabend (lib/wochenplanung.ts): ab Montag statt ab heute. */
     wochenplanung?: boolean;
+    /**
+     * Der Zeitpunkt des Anstosses (lib/plan.ts deferPlanRegeneration, seit dem 30.11.2026).
+     * Dann plant die Route als Nachlauf (planeNachAnstoss): sie wartet auf einen laufenden
+     * Neuaufbau und eine kurze Ruhe auf /profil, statt am laufenden zu scheitern.
+     */
+    angestossenUm?: number;
   };
   if (!body.userId) {
     return new Response("userId erforderlich", { status: 400 });
@@ -120,6 +126,25 @@ async function planNeuErstellen(req: Request) {
 
   if (!body.source) {
     return new Response("source erforderlich", { status: 400 });
+  }
+
+  // ── EIN ANSTOSS GEHT NIE VERLOREN (30.11.2026, lib/planAnstoss.ts) ─────────
+  //
+  // Bis hierher scheiterte ein Anstoss am laufenden Neuaufbau ("eine andere laeuft
+  // bereits") — auch wenn jener seine Eingaben VOR der Aenderung gelesen hatte. Mit dem
+  // Zeitpunkt wartet er und plant danach genau einmal mit dem neusten Stand. Ohne ihn
+  // (die Wochenplanung, ein Aufruf aus einem alten Deployment) gilt der bisherige Weg.
+  if (typeof body.angestossenUm === "number" && Number.isFinite(body.angestossenUm) && body.wochenplanung !== true) {
+    const nachlauf = await planeNachAnstoss(body.userId, {
+      source: body.source,
+      forcePush: body.forcePush ?? false,
+      direktErzwingen: body.direktErzwingen ?? false,
+      angestossenUm: body.angestossenUm,
+      budgetEndetUm,
+    });
+    revalidatePath("/");
+    revalidatePath("/plan");
+    return Response.json(nachlauf);
   }
 
   const result = await regeneratePlanFromFullContext(

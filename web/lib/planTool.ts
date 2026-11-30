@@ -56,5 +56,5 @@ export async function executePlanTool(userId: string, instruction: string): Prom
   // nicht nur aus dem angezeigten Plan).
   deferPlanRegeneration(userId, "vom Coach im Gespräch angepasst", true);
 
-  return "Auftrag angenommen — der Plan wird jetzt im Hintergrund neu erstellt (dauert ca. 30–60 Sekunden) und danach automatisch mit der Uhr abgeglichen (alte Einträge entfernt, neue je nach Eignung gepusht). Der Athlet sieht das Ergebnis (oder eine Fehlermeldung) gleich auf /plan, noch nicht in dieser Antwort.";
+  return "Auftrag angenommen — der Plan wird jetzt im Hintergrund neu erstellt (meist innert ein bis zwei Minuten; läuft gerade schon ein Neuaufbau, folgt dieser direkt danach mit dem neusten Stand) und danach automatisch mit der Uhr abgeglichen (alte Einträge entfernt, neue je nach Eignung gepusht). Der Athlet sieht das Ergebnis (oder eine Fehlermeldung) gleich auf /plan, noch nicht in dieser Antwort.";
 }

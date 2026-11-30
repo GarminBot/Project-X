@@ -248,11 +248,14 @@ test("/profil plant nach einem Wechsel sofort neu, mit dem Wechsel als Grund", (
     assert.ok(ab > 0, feld);
     return quelle.slice(ab, quelle.indexOf("break;", ab));
   };
-  assert.match(fall("sport"), /planeNachSportwechsel\(user\.sub, alt,/);
-  assert.match(fall("secondarySports"), /planeNachSportwechsel\(user\.sub, alt,/);
+  // Seit dem 30.11.2026 mit dem Ergebnis des einzigen Schreibwegs (lib/repo.ts ProfilSchreibErgebnis):
+  // der Tausch von Haupt- und Zweitsportart (lib/sportwahl.ts) passiert dort, und auch er plant neu.
+  assert.match(fall("sport"), /planeNachSportwechsel\(user\.sub, r\)/);
+  assert.match(fall("secondarySports"), /planeNachSportwechsel\(user\.sub, r\)/);
   const fn = quelle.slice(quelle.indexOf("function planeNachSportwechsel"), quelle.indexOf("export async function patchProfil"));
-  assert.match(fn, /if \(!alt\?\.setupCompletedAt\) return;/);
-  assert.match(fn, /deferPlanRegeneration\(userId, sportwechselGrund\(wechsel\), false\)/);
+  assert.match(fn, /if \(!r\.nachEinrichtung \|\| !r\.sportartenGeaendert\) return;/, "nicht in der Einrichtung, nur bei einer Aenderung");
+  assert.match(fn, /const grund = r\.sportwechsel \? sportwechselGrund\(r\.sportwechsel\) : "Hauptsportart gewechselt";/);
+  assert.match(fn, /deferPlanRegeneration\(userId, grund, false\)/, "ohne Uhr-Push");
   const plan = readFileSync(new URL("../lib/plan.ts", import.meta.url), "utf8");
   assert.match(plan, /sportwechselAuftragFuer\(profile, today\) \+/, "der Neuaufbau nennt den Wechsel am Kontextende");
 });

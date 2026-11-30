@@ -1312,6 +1312,22 @@ export type SkelettSportwechsel = {
    * Einheit" galt neben dem Fussball): sie gelten weiter, bis er etwas sagt. Fehlt = keine.
    */
   regeln?: ("qualitaet" | "vo2max")[];
+  /**
+   * Das Skelett VOR der Folge von Wechseln (seit dem 30.11.2026, lib/skeleton.ts
+   * skelettNachSportwechselFolge): kommt eine kurz abgelegte Sportart zurueck, kehrt zurueck,
+   * was der Wechsel entfernt hat — Termine, Sportart der Eintraege, Wochenzahlen. Ohne den
+   * Stand loeschte ein Ab- und wieder Ankreuzen auf /profil «Rad 1x pro Woche» fuer immer.
+   * Ohne eigenen `sportwechsel.vorher` (keine Verschachtelung).
+   */
+  vorher?: TrainingSkeleton;
+  /** Die Sportarten zum Stand `vorher` (Hauptsportart zuerst). */
+  basis?: string[];
+  /**
+   * Fingerabdruck des Skeletts, wie der Wechsel es geschrieben hat (lib/skeleton.ts
+   * skelettFingerabdruck, ohne Ausfaelle und ohne diesen Vermerk). Stimmt er nicht mehr, hat
+   * jemand das Skelett inzwischen geaendert, und `vorher` gilt nicht mehr.
+   */
+  stand?: string;
 };
 
 /** Die gelernte Erholungsfaehigkeit (athlete_profiles.erholung, lib/erholungsfaehigkeit.ts). */
@@ -1349,14 +1365,38 @@ export type Leistungskurve = {
   quelle: "garmin" | "strava" | "apple";
 };
 
-/** Der letzte Wechsel der Sportarten nach der Einrichtung (athlete_profiles.letzter_sportwechsel). */
-export type SportwechselEreignis = {
+/** Der Kern eines Sportartwechsels: wann, was wegfiel, was dazukam. */
+export type SportwechselKern = {
   /** ISO-Zeitstempel des Wechsels. */
   am: string;
   /** Sportarten, die wegfielen (Kennung aus SPORTS und Name). */
   abgelegt: { id: string; name: string }[];
   /** Sportarten, die dazukamen. */
   neu: { id: string; name: string }[];
+};
+
+/**
+ * Der letzte Wechsel der Sportarten nach der Einrichtung (athlete_profiles.letzter_sportwechsel).
+ *
+ * Seit dem 30.11.2026 die NETTO-Aenderung einer Folge (lib/sportwechsel.ts sportwechselBuendeln):
+ * Wechsel kurz nacheinander zaehlen zusammen, gemessen an den Sportarten vor dem ersten. Wer auf
+ * /profil Radsport ab- und wieder ankreuzt, hat keinen Wechsel — vorher stand danach 28 Tage lang
+ * «Neu dazu: Radsport» im Auftrag jedes Neuaufbaus.
+ */
+export type SportwechselEreignis = SportwechselKern & {
+  /** Die Sportarten vor dem ersten Wechsel der Folge. Fehlt bei Bestandsdaten: dann beginnt der naechste Wechsel eine neue Folge. */
+  basis?: string[];
+  /** Der Wechsel, der vor der Folge galt — er gilt wieder, wenn die Folge netto nichts aendert. */
+  davor?: SportwechselKern | null;
+  /**
+   * Nur solange ein Schreiben der Sportarten das Wochenskelett ganz geleert hat: sein Stand vor
+   * der Folge, mit den Sportarten davor und dem Zeitpunkt des Schritts (lib/skeleton.ts
+   * skelettNachSportwechselFolge). Sonst traegt ihn der Vermerk im Skelett. Eigener Zeitpunkt,
+   * weil auch ein reiner Tausch von Haupt- und Zweitsportart das Skelett leeren kann (die
+   * Blockphase gilt nur mit Rad/MTB als Hauptsportart) — dann gibt es keinen Wechsel, und der
+   * Kern bleibt leer (`sportwechselLaeuft` uebergeht ein Ereignis ohne Kern).
+   */
+  skelettFolge?: { vorher: TrainingSkeleton; basis: string[]; am: string } | null;
 };
 
 /** Ein Segment eines Rennresultats (16.5.1): Zeit, Perzentil im Feld (Top-x %, kleiner = besser), Penalty. */

@@ -237,11 +237,38 @@ test("MX ist eine Disziplin — die Erhaltungsdosis-Pruefung war fuer den MX-Ath
 });
 
 test("der Regelblock fuer den Prompt", async (t) => {
-  await t.test("Hybrid bekommt die Ein-Disziplin-Regel", () => {
+  await t.test("Hybrid bekommt die Ein-Disziplin-Regel — fuehrend ist die Hauptsportart, nicht der Limiter", () => {
+    // Seit dem 30.11.2026: der Limiter (R-43) gilt laut Trainingsdokument nur bei Triathlon und
+    // Hyrox (4.1; 16.4.9 "bisher nur Triathlon/Hyrox"). Bei Lauf + Rad stand er hier trotzdem,
+    // gegen den HYBRID-Satz des Planungsprompts — und das Konto 9bb8c1ed bekam alle harten
+    // Einheiten aufs Velo, obwohl Laufen die Hauptsportart war.
     const r = mehrsportRegeln({ sport: "laufsport", level: "amateur", disziplinen: ["running", "cycling"], mehrsport: true, blockwoche: false });
     assert.match(r, /Nur EINE Disziplin/);
     assert.match(r, /R-41/);
-    assert.match(r, /LIMITER/);
+    assert.match(r, /die HAUPTSPORTART \(Laufsport\)/);
+    assert.match(r, /Die weiteren \(Rad\) bleiben auf LIT\/Erhaltung und ersetzen lockere Umfaenge/);
+    assert.match(r, /mind\. 1 Einheit pro Woche/);
+    assert.doesNotMatch(r, /LIMITER/);
+    // Radsport als Hauptsportart: dann fuehrt das Rad.
+    assert.match(mehrsportRegeln({ sport: "radsport", level: "amateur", disziplinen: ["cycling", "running"], mehrsport: true, blockwoche: false }), /die HAUPTSPORTART \(Radsport\)[\s\S]*Die weiteren \(Laufen\)/);
+  });
+
+  await t.test("Hyrox behaelt den Limiter (R-43): Laufen gehoert zum Wettkampf und ist oft der Limiter", () => {
+    // Review 30.11.2026: der Satz "die Hauptsportart fuehrt, die weiteren bleiben locker" verbot einem
+    // Hyrox-Athleten mit Laufsport dazu jeden harten Lauf. Fuer Hyrox gilt der Wortlaut von davor.
+    const r = mehrsportRegeln({ sport: "hyrox", level: "amateur", disziplinen: ["running"], mehrsport: true, blockwoche: false });
+    assert.match(r, /Nur EINE Disziplin traegt den harten Reiz dieser Woche, die anderen bleiben auf LIT\/Erhaltung/);
+    assert.match(r, /Verteilung nach LIMITER \(R-43\)/);
+    assert.match(r, /Erhaltungsdosis/);
+    assert.doesNotMatch(r, /HAUPTSPORTART/);
+    assert.doesNotMatch(r, /kein harter Reiz dort/);
+    // Und die Wochenpruefung meldet harte Laeufe bei Hyrox nicht als falsche Fuehrung.
+    const woche = [
+      { date: "2026-12-07", sessionTyp: "schwelle", watchSport: "running", title: "Lauf Schwelle" },
+      { date: "2026-12-09", sessionTyp: "z1z2", watchSport: "other", title: "Stationen locker" },
+    ];
+    const befunde = pruefeMehrsportWoche(woche, { sport: "hyrox", level: "amateur", disziplinen: ["running"], mehrsport: true, blockwoche: false });
+    assert.ok(!befunde.some((b) => /keine in der Hauptsportart/.test(b.text)), JSON.stringify(befunde));
   });
 
   await t.test("Triathlon bekommt stattdessen den Verteilungs-Satz", () => {
@@ -250,8 +277,54 @@ test("der Regelblock fuer den Prompt", async (t) => {
     assert.doesNotMatch(r, /Nur EINE Disziplin traegt/);
   });
 
-  await t.test("KEIN erfundener Limiter — nur die Regel und die Rueckfrage", () => {
-    const r = mehrsportRegeln({ sport: "laufsport", level: "amateur", disziplinen: ["running", "cycling"], mehrsport: true, blockwoche: false });
+  await t.test("KEIN erfundener Limiter — nur die Regel und die Rueckfrage (Triathlon)", () => {
+    const r = mehrsportRegeln({ sport: "triathlon", level: "amateur", disziplinen: ["running", "cycling", "swimming"], mehrsport: true, blockwoche: false });
+    assert.match(r, /LIMITER/);
     assert.match(r, /frag den Athleten/);
+  });
+});
+
+test("R-41 Teil 3: die harten Einheiten gehoeren in die Hauptsportart (30.11.2026)", async (t) => {
+  const lauf = { sport: "laufsport", level: "amateur", blockwoche: false, mehrsport: true, disziplinen: ["running", "cycling"] };
+
+  await t.test("alle harten Einheiten auf dem Velo bei Laufen als Hauptsportart: Warnung", () => {
+    // Der Vorschlag vom 30.11. (Konto 9bb8c1ed): Rad Schwelle, Rad VO2max, langer Ride mit Schwelle-Block.
+    const woche = [
+      tag("2026-12-09", "schwelle", "cycling", "Rad Schwelle: Über-Schwellen-Mikrointervalle"),
+      tag("2026-12-11", "hit", "cycling", "Rad VO2max: klassische Intervalle"),
+      tag("2026-12-12", "z1z2", "running", "Lauf locker"),
+    ];
+    const b = pruefeMehrsportWoche(woche, lauf).filter((x) => /Hauptsportart/.test(x.text));
+    assert.equal(b.length, 1, JSON.stringify(b));
+    assert.equal(b[0].regel, "R-41");
+    assert.equal(b[0].stufe, "warnung");
+    assert.match(b[0].text, /nur in cycling, keine in der Hauptsportart \(running\)/);
+  });
+
+  await t.test("die Hauptsportart traegt den Reiz: still", () => {
+    const woche = [tag("2026-12-09", "schwelle", "running"), tag("2026-12-11", "z1z2", "cycling")];
+    assert.deepEqual(pruefeMehrsportWoche(woche, lauf), []);
+  });
+
+  await t.test("eine Beschwerde sperrt die Hauptsportart: der Reiz darf aufs Rad", () => {
+    const woche = [tag("2026-12-09", "schwelle", "cycling"), tag("2026-12-11", "z1z2", "cycling")];
+    assert.equal(pruefeMehrsportWoche(woche, { ...lauf, hauptsportGesperrt: true }).filter((x) => /Hauptsportart/.test(x.text)).length, 0);
+  });
+
+  await t.test("eine harte Einheit ohne bestimmbare Disziplin ist kein Beleg", () => {
+    const woche = [tag("2026-12-09", "hit", "other", "Hyrox-Simulation"), tag("2026-12-11", "z1z2", "cycling")];
+    assert.equal(pruefeMehrsportWoche(woche, lauf).filter((x) => /Hauptsportart/.test(x.text)).length, 0);
+  });
+
+  await t.test("Triathlon verteilt — dort gibt es keine fuehrende Hauptsportart", () => {
+    const woche = [tag("2026-12-09", "schwelle", "cycling"), tag("2026-12-11", "hit", "swimming")];
+    const b = pruefeMehrsportWoche(woche, { ...lauf, sport: "triathlon", disziplinen: ["running", "cycling", "swimming"] });
+    assert.equal(b.filter((x) => /Hauptsportart/.test(x.text)).length, 0);
+  });
+
+  await t.test("Verdrahtung: der Coach-Kontext gibt die Sperre der Hauptsportart mit", () => {
+    const c = readFileSync(new URL("../lib/coach.ts", import.meta.url), "utf8");
+    assert.match(c, /const hauptsportGesperrt = beschwerdeAusnahme\(profile\.beschwerden, today, profile\.sport\)\?\.gilt\.includes\("qualitaet"\)/);
+    assert.match(c, /pruefeMehrsportWoche\([\s\S]{0,400}hauptsportGesperrt, wochenstunden/);
   });
 });

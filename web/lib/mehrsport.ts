@@ -31,7 +31,7 @@
 
 import { hartBudget } from "./skeleton";
 import { reizFenster, QUALITAET_SESSION_TYPEN } from "./intensitaet";
-import type { Level, Sport } from "./framework";
+import { SPORTS, type Level, type Sport } from "./framework";
 import { istMxEinheit } from "./mx";
 
 /** Session-Typen, die als "harte Einheit" im Sinne von R-41 zaehlen. */
@@ -74,6 +74,16 @@ export function fuehrendeDisziplinPflicht(sport: Sport): boolean {
 }
 
 /**
+ * R-43 (Abschnitt 4.1): bei Triathlon und Hyrox verteilt der LIMITER die harten Einheiten — die
+ * relativ schwaechste Disziplin/Station bekommt den groesseren Anteil. Bei Hyrox gehoert das Laufen
+ * zum Wettkampf und ist oft der Limiter; "die Hauptsportart fuehrt, Laufen bleibt locker" waere dort
+ * falsch (Review 30.11.2026). Fuer alle anderen fuehrt die Hauptsportart (R-41, mehrsportRegeln).
+ */
+export function limiterVerteilung(sport: Sport): boolean {
+  return sport === "triathlon" || sport === "hyrox";
+}
+
+/**
  * Sportart-Kennung (framework.ts) -> Disziplin-Kennung (wie im Uhr-Plan).
  *
  * Zwei Vokabulare, die es beide schon gibt: der Athlet waehlt "laufsport",
@@ -105,6 +115,9 @@ const SPORT_ZU_DISZIPLIN: Record<string, string> = {
 export function disziplinFuerSport(sport: string): string | null {
   return SPORT_ZU_DISZIPLIN[sport] ?? null;
 }
+
+/** Die Disziplinen in den Worten des Prompts. */
+const DISZIPLIN_NAME: Record<string, string> = { running: "Laufen", cycling: "Rad", swimming: "Schwimmen", mx: "Motocross" };
 
 /**
  * Die Disziplinen, die der Athlet betreibt — soweit maschinell vergleichbar.
@@ -205,6 +218,11 @@ export function pruefeMehrsportWoche(
     hartTageMax?: number;
     /** Rad/MTB in einer vereinbarten Blockphase (lib/grundmodell.ts blockmodellAm). */
     blockmodell?: boolean;
+    /**
+     * Eine gemeldete Beschwerde sperrt die Hauptsportart (lib/planPruefKontext.ts
+     * beschwerdeAusnahme): dann darf der Reiz in eine andere Sportart, und Teil 3 schweigt.
+     */
+    hauptsportGesperrt?: boolean;
   },
 ): MehrsportBefund[] {
   const befunde: MehrsportBefund[] = [];
@@ -257,6 +275,25 @@ export function pruefeMehrsportWoche(
         text: `Harte Einheiten in ${mitHart.length} Disziplinen gleichzeitig (${mitHart.join(", ")}). Pro Zyklus-Woche traegt nur EINE Disziplin den Reiz, die anderen bleiben auf LIT/Erhaltung — HIT belastet systemisch, unabhaengig von der Muskelgruppe.`,
       });
     }
+
+    // ── R-41, Teil 3: die fuehrende Disziplin ist die Hauptsportart (30.11.2026) ──
+    //
+    // Konto 9bb8c1ed, Laufsport mit Radsport dazu: der Neuaufbau legte Rad-Schwelle, Rad-VO2max
+    // und einen langen Ride mit Schwelle-Block in dieselbe Woche, ohne einen harten Lauf. Der
+    // Block unten verlangte bis dahin, die "schwaechste Disziplin" zu fuehren — eine Regel, die
+    // das Trainingsdokument nur fuer Triathlon und Hyrox kennt (4.1, R-43).
+    // Nur Disziplinen, die er betreibt: eine harte Einheit mit unbestimmter Uhr-Sportart ("other")
+    // ist kein Beleg fuer eine falsche Fuehrung.
+    const haupt = disziplinFuerSport(a.sport);
+    const neben = mitHart.filter((d) => d !== haupt && a.disziplinen.includes(d));
+    // Nicht bei Hyrox: dort fuehrt der Limiter (limiterVerteilung) — Hyrox hat heute ohnehin keine Disziplin.
+    if (haupt && !a.hauptsportGesperrt && !limiterVerteilung(a.sport) && neben.length > 0 && !mitHart.includes(haupt)) {
+      befunde.push({
+        regel: "R-41",
+        stufe: "warnung",
+        text: `Die harten Einheiten dieser Woche liegen nur in ${neben.join(", ")}, keine in der Hauptsportart (${haupt}). Fuehrend ist die Hauptsportart; die weiteren Sportarten ersetzen lockere Umfaenge.`,
+      });
+    }
   }
 
   // ── R-43-Leitplanke: keine Disziplin faellt ganz weg ──────────────────────
@@ -271,7 +308,9 @@ export function pruefeMehrsportWoche(
     befunde.push({
       regel: "R-43",
       stufe: "hinweis",
-      text: `Keine Einheit fuer ${fehlend.join(", ")} in dieser Woche. Erhaltungsdosis ist mind. 1x/Woche — eine Disziplin ganz zu streichen baut die Staerke ab, waehrend der Limiter aufgebaut wird.`,
+      text: fuehrendeDisziplinPflicht(a.sport)
+        ? `Keine Einheit fuer ${fehlend.join(", ")} in dieser Woche. Erhaltungsdosis ist mind. 1x/Woche — eine Sportart, die er betreibt, faellt nie ganz weg.`
+        : `Keine Einheit fuer ${fehlend.join(", ")} in dieser Woche. Erhaltungsdosis ist mind. 1x/Woche — eine Disziplin ganz zu streichen baut die Staerke ab, waehrend der Limiter aufgebaut wird.`,
     });
   }
 
@@ -305,18 +344,40 @@ export function mehrsportRegeln(a: {
     ...(a.disziplinen.length > 0 ? [`Disziplinen: ${a.disziplinen.join(", ")}.`] : []),
     `Kontingent harte Einheiten: ${budget} in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.`,
   ];
-  if (fuehrendeDisziplinPflicht(a.sport)) {
+  if (fuehrendeDisziplinPflicht(a.sport) && !limiterVerteilung(a.sport)) {
+    // ── DIE HAUPTSPORTART FUEHRT (30.11.2026) ──────────────────────────────
+    //
+    // Hier stand fuer JEDEN Mehrsport-Athleten "Verteilung nach LIMITER: die schwaechste
+    // Disziplin bekommt den groesseren Anteil", mit "frag den Athleten" — was ein Neuaufbau
+    // nicht kann. Das Trainingsdokument kennt den Limiter nur bei Triathlon und Hyrox (4.1,
+    // R-43; 16.4.9 nennt ihn "bisher nur Triathlon/Hyrox"), fuer MX gilt die Hauptsportart
+    // (R-42), und der Planungsprompt (HYBRID) wie /profil sagen: die Hauptsportart traegt die
+    // Schluesseleinheiten, die weiteren ersetzen lockere Umfaenge. Zwei Regeln gegeneinander:
+    // jeder Neuaufbau entschied neu, welche Sportart fuehrt — beim Konto 9bb8c1ed einmal alle
+    // harten Einheiten aufs Velo, obwohl Laufen die Hauptsportart war.
+    const haupt = SPORTS.find((s) => s.id === a.sport)?.label ?? a.sport;
+    const hauptDisziplin = disziplinFuerSport(a.sport);
+    const weitere = a.disziplinen.filter((d) => d !== hauptDisziplin).map((d) => DISZIPLIN_NAME[d] ?? d);
+    zeilen.push(
+      `Nur EINE Disziplin traegt den harten Reiz dieser Woche — die HAUPTSPORTART (${haupt}): Schwelle, VO2max und Wettkampftempo gehoeren dorthin.` +
+        (weitere.length > 0 ? ` Die weiteren (${weitere.join(", ")}) bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge` : ` Die weiteren bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge`) +
+        ` — kein harter Reiz dort, ausser er hat es so vereinbart (Wochenskelett, Anweisungen) oder eine gemeldete Beschwerde sperrt die Hauptsportart (dann gilt ihr Auftrag). Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — "Rad-Schwelle" ist muskuloskelettal schonender als "Lauf-Schwelle", systemisch aber genauso fordernd. Und die Hauptsportart ist die, in der er besser werden will.`,
+      `Die MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt.`,
+    );
+  } else if (fuehrendeDisziplinPflicht(a.sport)) {
+    // Hyrox: eine fuehrende Disziplin je Woche (R-41), welche, sagt der Limiter (R-43) — der Wortlaut
+    // von vor dem 30.11.2026.
     zeilen.push(
       `Nur EINE Disziplin traegt den harten Reiz dieser Woche, die anderen bleiben auf LIT/Erhaltung. Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — "Rad-Schwelle" ist muskuloskelettal schonender als "Lauf-Schwelle", systemisch aber genauso fordernd.`,
+      `Verteilung nach LIMITER (R-43): die schwaechste Disziplin bekommt den groesseren Anteil der Qualitaets-Slots, nicht die ohnehin starke. Welche das ist, weisst du aus den Testergebnissen und den realen Trainingsdaten — steht dort nichts Eindeutiges, frag den Athleten, statt gleichmaessig zu verteilen.`,
+      `Jede Disziplin behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis). Keine wird ganz gestrichen, auch die starke nicht.`,
     );
   } else {
     zeilen.push(
       `Triathlon ist die Ausnahme von "eine fuehrende Disziplin" — verteil das Kontingent ueber die drei Disziplinen, aber ueberschreite es nicht.`,
+      `Verteilung nach LIMITER (R-43): die schwaechste Disziplin bekommt den groesseren Anteil der Qualitaets-Slots, nicht die ohnehin starke. Welche das ist, weisst du aus den Testergebnissen und den realen Trainingsdaten — steht dort nichts Eindeutiges, frag den Athleten, statt gleichmaessig zu verteilen.`,
+      `Jede Disziplin behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis). Keine wird ganz gestrichen, auch die starke nicht.`,
     );
   }
-  zeilen.push(
-    `Verteilung nach LIMITER (R-43): die schwaechste Disziplin bekommt den groesseren Anteil der Qualitaets-Slots, nicht die ohnehin starke. Welche das ist, weisst du aus den Testergebnissen und den realen Trainingsdaten — steht dort nichts Eindeutiges, frag den Athleten, statt gleichmaessig zu verteilen.`,
-    `Jede Disziplin behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis). Keine wird ganz gestrichen, auch die starke nicht.`,
-  );
   return zeilen.join("\n");
 }
