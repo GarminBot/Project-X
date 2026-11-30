@@ -165,11 +165,15 @@ export async function speichereGesundheit(text: string): Promise<({ ok: true } &
           const p = await getAthleteProfile(user.sub);
           return { methodologyPreference: p.methodologyPreference, constraints: p.constraints };
         },
-        patchProfil: (patch) => updateAthleteProfile(user.sub, patch),
+        patchProfil: async (patch) => {
+          await updateAthleteProfile(user.sub, patch);
+        },
       }),
       uebernimmWochenstruktur(user.sub, text, {
         lese: async () => (await getAthleteProfile(user.sub)).trainingSkeleton ?? null,
-        schreibe: (s) => updateAthleteProfile(user.sub, { trainingSkeleton: s }),
+        schreibe: async (s) => {
+          await updateAthleteProfile(user.sub, { trainingSkeleton: s });
+        },
       }),
     ]);
     revalidatePath("/profil");

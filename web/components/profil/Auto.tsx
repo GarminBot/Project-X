@@ -192,6 +192,13 @@ export function AutoWahl({
 }) {
   const { zustand, fehler, speichere } = useSpeichern(feld);
   const [gewaehlt, setGewaehlt] = useState(wert);
+  // Aendert sich der Stand auf dem Server (ein Tausch, das Werkzeug des Coachs), gilt er —
+  // siehe AutoMehrfach. Waehrend des Speicherns zeigt die Wahl, was angetippt wurde.
+  const [gesehen, setGesehen] = useState(wert);
+  if (gesehen !== wert) {
+    setGesehen(wert);
+    setGewaehlt(wert);
+  }
 
   return (
     <div>
@@ -257,6 +264,19 @@ export function AutoMehrfach({
 }) {
   const { zustand, fehler, speichere } = useSpeichern(feld);
   const [gewaehlt, setGewaehlt] = useState<string[]>(wert);
+  // ── DER SERVER GEWINNT, SOBALD ER SICH AENDERT (30.11.2026) ───────────────
+  //
+  // Der eigene Stand kam nur beim ersten Zeichnen aus `wert`. Wechselte danach die
+  // Hauptsportart, nahm der Server sie aus den Zweitsportarten — die Pillen zeigten aber
+  // weiter die alte Auswahl: beim Konto 9bb8c1ed stand Laufsport angekreuzt, waehrend das
+  // Profil nur noch Radsport kannte, und der Plan wurde ohne Laufen gebaut. Jetzt gilt nach
+  // jedem Speichern (revalidatePath) wieder, was gespeichert ist.
+  const serverStand = wert.join("|");
+  const [gesehen, setGesehen] = useState(serverStand);
+  if (gesehen !== serverStand) {
+    setGesehen(serverStand);
+    setGewaehlt(wert);
+  }
 
   const umschalten = (id: string) => {
     const neu = gewaehlt.includes(id) ? gewaehlt.filter((x) => x !== id) : [...gewaehlt, id];

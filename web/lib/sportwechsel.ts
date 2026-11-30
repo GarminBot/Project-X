@@ -12,10 +12,11 @@
 // Geschrieben wird das Ereignis allein in updateAthleteProfile (lib/repo.ts), nach der
 // Einrichtung. Freitext des Athleten schreibt der Code nie um — er zeigt ihn nur.
 
-import type { SportwechselEreignis, TrainingSkeleton } from "@/db/schema";
+import type { SportwechselEreignis, SportwechselKern, TrainingSkeleton } from "@/db/schema";
 import { SPORTS } from "./framework";
 import { betriebeneFamilien, offeneSportBezuege } from "./skeleton";
 import { sportFamilie, type SportFamilie } from "./sportFamilie";
+import { SPORTWECHSEL_FOLGE_MS } from "./sportwahl";
 import { zurichDayKey } from "./time";
 
 /** So lange steht ein Wechsel im Kontext, im Auftrag jedes Neuaufbaus und auf /profil. */
@@ -49,6 +50,54 @@ export function sportwechselEreignis(
   const neu = [...n].filter((id) => !v.has(id)).map((id) => ({ id, name: sportName(id) }));
   if (abgelegt.length === 0 && neu.length === 0) return null;
   return { am, abgelegt, neu };
+}
+
+export { SPORTWECHSEL_FOLGE_MS };
+
+/** Nur der Kern — ein gespeicherter Vorgaenger traegt keine eigene Folge mit (keine Verschachtelung). */
+function kernVon(e: SportwechselKern): SportwechselKern {
+  return { am: e.am, abgelegt: e.abgelegt.map((s) => ({ id: s.id, name: s.name })), neu: e.neu.map((s) => ({ id: s.id, name: s.name })) };
+}
+
+export type SportwechselFolge = {
+  /** Was in athlete_profiles.letzter_sportwechsel stehen soll — null heisst: keiner. */
+  ereignis: SportwechselEreignis | null;
+  /** Gehoert dieser Wechsel zu einer laufenden Folge? */
+  folge: boolean;
+  /** Netto seit dem Beginn der Folge — null, wenn die Folge netto nichts aendert. */
+  netto: SportwechselEreignis | null;
+};
+
+/**
+ * Das Ereignis nach einem weiteren Wechsel: die NETTO-Aenderung der Folge (siehe
+ * SPORTWECHSEL_FOLGE_MS), gemessen an den Sportarten vor ihrem ersten Wechsel.
+ *
+ *   - Aendert sich die MENGE nicht (Haupt- und Zweitsportart getauscht): null, nichts zu schreiben.
+ *   - Neue Folge: das Ereignis dieses Schritts, mit den Sportarten davor als `basis` und dem
+ *     bisherigen Ereignis als `davor`.
+ *   - Laufende Folge: netto gegen `basis`. Hebt sich alles auf, gilt wieder `davor` (oder keiner).
+ *
+ * Ein Bestandsereignis ohne `basis` beginnt nie eine laufende Folge — so wird nichts geraten.
+ */
+export function sportwechselBuendeln(a: {
+  vorher: readonly (string | null | undefined)[];
+  nachher: readonly (string | null | undefined)[];
+  am: string;
+  bisher: SportwechselEreignis | null | undefined;
+}): SportwechselFolge | null {
+  const schritt = sportwechselEreignis(a.vorher, a.nachher, a.am);
+  if (!schritt) return null;
+  const b = a.bisher ?? null;
+  const abstand = b?.am ? Date.parse(a.am) - Date.parse(b.am) : NaN;
+  const laufend = !!b && Array.isArray(b.basis) && Number.isFinite(abstand) && abstand >= 0 && abstand < SPORTWECHSEL_FOLGE_MS;
+  if (laufend) {
+    const basis = [...new Set(b!.basis!.filter((x): x is string => typeof x === "string" && x !== ""))];
+    const netto = sportwechselEreignis(basis, a.nachher, a.am);
+    const davor = b!.davor ? kernVon(b!.davor) : null;
+    return { ereignis: netto ? { ...netto, basis, davor } : davor, folge: true, netto };
+  }
+  const basis = [...new Set(a.vorher.filter((x): x is string => typeof x === "string" && x !== ""))];
+  return { ereignis: { ...schritt, basis, davor: b ? kernVon(b) : null }, folge: false, netto: schritt };
 }
 
 /** Der Grund fuer den Neuaufbau ("Sportarten geändert: Fussball abgelegt, Radsport neu"). */

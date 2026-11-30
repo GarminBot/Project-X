@@ -88,7 +88,7 @@ import { reizVerlauf } from "./reiz";
 import { fundamentKraftAnatomisch, fundamentLage, testTaktFuer, WAECHTER_WOCHEN, waechterAus, type EinhaltungsTag } from "./fundament";
 import type { ReizDaten } from "./reizDatenLaden";
 import { pruefePlan, wochenBilanzenFuer } from "./planSanity";
-import { baueWochenKontext } from "./planPruefKontext";
+import { baueWochenKontext, beschwerdeAusnahme } from "./planPruefKontext";
 import { abgelegteFamilien, sportBezuege, sportwechselBlock, sportwechselLaeuft, type NeuesKontingent } from "./sportwechsel";
 import { rennserieBlock, rennserieLage, wirksameRennserien, type RennserieMarker } from "./rennserie";
 import { bilanzBlock } from "./wochenvertrag";
@@ -3685,6 +3685,8 @@ export function buildAthleteContext(params: {
       hartTageMax,
       blockmodell: blockmodellHeute,
     });
+    // Sperrt eine gemeldete Beschwerde die Hauptsportart, darf der Reiz in eine andere (R-41 Teil 3 schweigt).
+    const hauptsportGesperrt = beschwerdeAusnahme(profile.beschwerden, today, profile.sport)?.gilt.includes("qualitaet") ?? false;
     const befunde = pruefeMehrsportWoche(
       plan.filter((d) => d.date >= today).slice(0, 7).map((d) => ({
         date: d.date,
@@ -3692,7 +3694,7 @@ export function buildAthleteContext(params: {
         sessionTyp: d.sessionTyp,
         watchSport: d.watchSport,
       })),
-      { sport: profile.sport, level: zyklusLevel, blockwoche, mehrsport, disziplinen, wochenstunden: profile.weeklyGoalHours, hartTageMax, blockmodell: blockmodellHeute },
+      { sport: profile.sport, level: zyklusLevel, blockwoche, mehrsport, disziplinen, hauptsportGesperrt, wochenstunden: profile.weeklyGoalHours, hartTageMax, blockmodell: blockmodellHeute },
     );
     return befunde.length > 0
       ? `${regeln}\nAktueller Plan: ${befunde.map((b) => `${b.text} [${b.regel}]`).join(" ")}`

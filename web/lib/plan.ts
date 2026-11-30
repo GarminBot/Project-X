@@ -57,7 +57,8 @@ import {
   saeeStandardZeilen,
   verwerfeStandardZeilen,
 } from "./repo";
-import { beanspruchePlanAnstoss } from "./repo";
+import { beanspruchePlanAnstoss, ladeAnstossLage, PLAN_SPERRE_GILT_MS, vermerkePlanAnstoss } from "./repo";
+import { ANSTOSS_WARTEN_MAX_MS, naechsterAnstossSchritt, nimmAnstossAuf, OFFEN_GILT_MS, type OffenerAnstoss } from "./planAnstoss";
 import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
 import { baueWochenKontext } from "./planPruefKontext";
 import { abstandKontextAus, abstandZeilen, kraftKontextAus, umfangKontextAus, wochenBilanzenFuer, type PruefKontext } from "./planSanity";
@@ -2800,7 +2801,7 @@ export async function syncPlanToWatch(userId: string, opts: { garminFreigabe?: b
 // der eigentlichen (womöglich lang laufenden) Neuplanung — ein Timeout hier
 // ist der ERWARTETE Normalfall, kein Fehler.
 /**
- * Wann fuer diesen Athleten zuletzt eine Neuplanung angestossen wurde.
+ * Anstoesse, die in DIESEM Prozess noch nicht abgeschickt sind — je Athlet einer.
  *
  * ── WARUM DAS NOETIG IST (gemessen, 11.08.2026) ─────────────────────────────
  * Der Athlet trug abends vier Fussballmatches ein. `manage_races` stoesst bei
@@ -2809,15 +2810,23 @@ export async function syncPlanToWatch(userId: string, opts: { garminFreigabe?: b
  * je 0.226 $. Das war der GROESSTE Sonnet-Posten des Tages (0.45 $ von 0.70 $),
  * und beide erzeugten denselben Plan.
  *
- * Ein Zeitfenster statt eines Zaehlers, weil der Auslöser verteilt ist: die
- * vier Aufrufe kommen aus einer einzigen Werkzeug-Runde, koennen aber je nach
- * Kanal auch aus getrennten Invocations stammen. Prozessspeicher reicht dafuer:
- * die Aufrufe einer Runde teilen sich immer eine Invocation, und genau die
- * Haeufung innerhalb einer Runde ist der teure Fall.
+ * ── UND WARUM NICHT MEHR VERWERFEN (30.11.2026) ─────────────────────────────
+ * Hier stand eine 90-Sekunden-Sperre je Prozess und in der Datenbank. Sie fasste
+ * nicht nur die vier Aufrufe EINER Runde zusammen, sondern verwarf auch jeden
+ * Klick der naechsten anderthalb Minuten — waehrend der laufende Neuaufbau seine
+ * Eingaben laengst gelesen hatte. Konto 9bb8c1ed: ein Velo-Plan und danach ein
+ * Laufplan aus Zwischenstaenden von /profil, und ein verschluckter Auftrag aus dem
+ * Chat (lib/planAnstoss.ts erzaehlt es ganz).
+ *
+ * Jetzt fasst der Prozess nur zusammen, was noch nicht abgeschickt ist: ein
+ * weiterer Anstoss, waehrend der erste auf sein after() wartet, faehrt mit (der
+ * Neuaufbau liest seine Eingaben ohnehin erst danach). Alles andere entscheidet der
+ * Nachlauf in der eigenen Invocation (planeNachAnstoss): er wartet auf einen
+ * laufenden Neuaufbau und plant danach genau einmal mit dem neusten Stand.
  */
-const letzteAnstoesse = new Map<string, number>();
-/** Naeher als das beieinander ergibt garantiert denselben Plan. */
-const ANSTOSS_MINDESTABSTAND_MS = 90_000;
+const offeneAnstoesse = new Map<string, OffenerAnstoss>();
+/** Fremde Anstoesse (Trainingspartner) dieses Prozesses — nur fuer ihren Mindestabstand. */
+const fremdeAnstoesse = new Map<string, number>();
 /** Anstoss aus einem fremden Konto (Trainingspartner): hoechstens so oft. */
 export const FREMD_ANSTOSS_MINDESTABSTAND_MS = 30 * 60_000;
 
@@ -2828,22 +2837,44 @@ export function deferPlanRegeneration(
   /** Direkt rechnen statt ueber die Batches API — fuer den Batch-Rueckfall. */
   direktErzwingen = false,
   /**
-   * Mindestabstand zum letzten Versuch in DIESEM Konto. Der Anstoss aus einem
-   * fremden Konto (Trainingspartner) nimmt einen laengeren: sonst koennte ein
-   * Freund durch Anlegen und Loeschen im 90-s-Takt bezahlte Neuaufbauten auf
-   * das Budget des anderen ausloesen. Was die Sperre verwirft, holt die
-   * Planpflege nach (planRefreshNeed, Ausloeser "gemeinsame Einheit").
+   * NUR fuer den Anstoss aus einem FREMDEN Konto (Trainingspartner): hoechstens einer
+   * je Abstand, der Rest wird verworfen — sonst koennte ein Freund durch Anlegen und
+   * Loeschen bezahlte Neuaufbauten auf das Budget des anderen ausloesen. Was die Sperre
+   * verwirft, holt die Planpflege nach (planRefreshNeed, Ausloeser "gemeinsame
+   * Einheit"). Ein eigener Anstoss (0, der Standard) wird nie verworfen (30.11.2026).
    */
-  mindestabstandMs = ANSTOSS_MINDESTABSTAND_MS,
+  mindestabstandMs = 0,
 ): void {
-  const zuletzt = letzteAnstoesse.get(userId);
-  if (zuletzt != null && Date.now() - zuletzt < mindestabstandMs) {
-    console.log(`Plan-Neuplanung fuer ${userId} uebersprungen ("${source}") — vor ${Math.round((Date.now() - zuletzt) / 1000)}s bereits angestossen.`);
-    return;
+  // Der Zeitpunkt NACH dem Schreiben des Ausloesers — jeder Aufrufer ruft hier erst,
+  // wenn seine Aenderung in der Datenbank steht. Ein Neuaufbau, der danach liest, sieht sie.
+  const angestossenUm = Date.now();
+
+  if (mindestabstandMs > 0) {
+    const zuletzt = fremdeAnstoesse.get(userId);
+    if (zuletzt != null && Date.now() - zuletzt < mindestabstandMs) {
+      console.log(`Plan-Neuplanung fuer ${userId} uebersprungen ("${source}") — fremder Anstoss vor ${Math.round((Date.now() - zuletzt) / 1000)}s.`);
+      return;
+    }
+    fremdeAnstoesse.set(userId, angestossenUm);
+  } else {
+    const offen = offeneAnstoesse.get(userId);
+    if (offen && angestossenUm - offen.seit < OFFEN_GILT_MS) {
+      offeneAnstoesse.set(userId, nimmAnstossAuf(offen, { quelle: source, forcePush, direktErzwingen, angestossenUm }));
+      console.log(`Plan-Neuplanung fuer ${userId}: "${source}" faehrt mit dem offenen Anstoss mit.`);
+      return;
+    }
+    offeneAnstoesse.set(userId, { quellen: [source], forcePush, direktErzwingen, angestossenUm, seit: angestossenUm });
   }
-  letzteAnstoesse.set(userId, Date.now());
 
   after(async () => {
+    // Was bis jetzt dazukam, faehrt mit; ein spaeterer Anstoss beginnt einen eigenen.
+    const anstoss: OffenerAnstoss =
+      mindestabstandMs > 0
+        ? { quellen: [source], forcePush, direktErzwingen, angestossenUm, seit: angestossenUm }
+        : (offeneAnstoesse.get(userId) ?? { quellen: [source], forcePush, direktErzwingen, angestossenUm, seit: angestossenUm });
+    if (mindestabstandMs <= 0) offeneAnstoesse.delete(userId);
+    const quelle = anstoss.quellen.join(" + ");
+
     // ── WAEHREND DES KENNENLERNENS WIRD NICHT GEPLANT ──────────────────────
     //
     // An einem echten Konto nachgemessen (17.08., Registrierung 17:58): das
@@ -2869,10 +2900,9 @@ export function deferPlanRegeneration(
     try {
       const profil = await getAthleteProfile(userId);
       if (!profil.coachIntroCompleted) {
-        console.log(`Plan-Neuplanung fuer ${userId} uebersprungen ("${source}") — Kennenlernen laeuft noch.`);
-        // Drossel zuruecknehmen: sonst blockiert dieser uebersprungene Anstoss
-        // den naechsten ECHTEN (etwa den Abschluss 30 Sekunden spaeter).
-        letzteAnstoesse.delete(userId);
+        console.log(`Plan-Neuplanung fuer ${userId} uebersprungen ("${quelle}") — Kennenlernen laeuft noch.`);
+        // Der fremde Abstand gilt nur fuer einen Anstoss, der wirklich hinausging.
+        if (mindestabstandMs > 0) fremdeAnstoesse.delete(userId);
         return;
       }
     } catch (err) {
@@ -2887,40 +2917,81 @@ export function deferPlanRegeneration(
     // Coach kündigte eine Umplanung an, plan_last_regenerated_at blieb drei
     // Tage alt, kein Fehler). Die eigentliche Neuplanung überschreibt diesen
     // Eintrag gleich darauf mit Erfolg oder konkretem Fehler.
+    //
+    // Nur den Versuch vermerken, keinen Fehler erfinden: ist der Zeitstempel frisch
+    // und steht kein Ergebnis daneben, zeigt /plan "laeuft gerade"; bleibt er stehen,
+    // wird daraus "angestossen, aber nicht zurueckgekommen".
     try {
-      // ── NUR DEN VERSUCH VERMERKEN, KEINEN FEHLER ERFINDEN ───────────────
-      //
-      // Hier stand dieser Text im FEHLER-Feld, und /plan rendert das Feld rot.
-      // Wer den Knopf drueckte, las also unmittelbar danach "⚠️ fehlgeschlagen",
-      // obwohl der Lauf gerade erst gestartet war. Der blaue Vorrang half nur
-      // beim Batch-Weg: `plan_batch` wird erst nach dem vollen Kontextaufbau
-      // gesetzt und bei einem Nicht-Anthropic-Modell nie.
-      //
-      // Jetzt zaehlt allein der Versuchs-Zeitstempel. Ist er frisch und steht
-      // kein Ergebnis daneben, zeigt /plan "laeuft gerade"; bleibt er stehen,
-      // wird daraus von selbst "angestossen, aber nicht zurueckgekommen" —
-      // ohne dass jemand einen Fehler behaupten muesste, den es (noch) nicht
-      // gibt.
-      //
-      // ATOMAR statt blossem Zeitstempel. Der 90-Sekunden-Abstand oben lebt im
-      // Prozessspeicher — auf Vercel hat jede Invocation ihren eigenen, und
-      // sechs Athleten-Wege (Knopf, Wettkampf, Skelett, Anweisungen, Kalender)
-      // koennen ihn Ruecken an Ruecken oder auf verschiedenen Instanzen treffen
-      // (Skeptiker-Runde 05.09.2026). Das bedingte UPDATE auf
-      // plan_last_attempt_at gilt ueber Instanzen hinweg: verliert dieser Lauf,
-      // hat ein anderer in den letzten 90 s angestossen. Setzt zugleich den
-      // Versuchs-Zeitstempel und loescht den letzten Fehler — wie bisher.
-      const frei = await beanspruchePlanAnstoss(userId, mindestabstandMs);
-      if (!frei) {
-        console.log(`Plan-Neuplanung fuer ${userId} uebersprungen ("${source}") — laut Datenbank vor <${Math.round(mindestabstandMs / 1000)} s bereits angestossen.`);
-        return;
+      if (mindestabstandMs > 0) {
+        // Der fremde Anstoss: atomar ueber Instanzen hinweg hoechstens einer je Abstand.
+        const frei = await beanspruchePlanAnstoss(userId, mindestabstandMs);
+        if (!frei) {
+          console.log(`Plan-Neuplanung fuer ${userId} uebersprungen ("${quelle}") — laut Datenbank vor <${Math.round(mindestabstandMs / 1000)} s bereits angestossen.`);
+          return;
+        }
+      } else {
+        // Der eigene: vermerkt, nie verworfen — der Nachlauf entscheidet (planeNachAnstoss).
+        await vermerkePlanAnstoss(userId);
       }
     } catch {
       // Reine Buchfuehrung — darf den Dispatch nie verhindern.
     }
 
-    await dispatchInternal(userId, { source, forcePush, direktErzwingen });
+    await dispatchInternal(userId, {
+      source: quelle,
+      forcePush: anstoss.forcePush,
+      direktErzwingen: anstoss.direktErzwingen,
+      angestossenUm: anstoss.angestossenUm,
+    });
   });
+}
+
+/**
+ * Der Nachlauf eines Anstosses, in der eigenen Invocation (app/api/internal/plan-regenerate).
+ *
+ * Wartet auf einen laufenden Neuaufbau und eine kurze Ruhe der Einstellungen, plant dann
+ * selbst — oder gar nicht, wenn ein Lauf die Eingaben schon nach dem Anstoss gelesen hat
+ * (lib/planAnstoss.ts naechsterAnstossSchritt). Hatte der Anstoss die Uhr freigegeben
+ * (forcePush) und plante ein anderer Lauf fuer ihn, geht die Freigabe danach an die Uhr —
+ * sonst verloere ein Wunsch aus dem Chat seine Freigabe an einen Klick auf /profil.
+ */
+export async function planeNachAnstoss(
+  userId: string,
+  a: { source: string; forcePush: boolean; direktErzwingen: boolean; angestossenUm: number; budgetEndetUm: number },
+): Promise<PlanRegenerationResult & { nachlauf?: "erledigt" | "verpasst" | "aufgegeben" }> {
+  // Fuer den Neuaufbau selbst bleibt genug Zeit: hoechstens ANSTOSS_WARTEN_MAX_MS warten,
+  // und nie so lange, dass dem Modellaufruf weniger als die Haelfte des Budgets bliebe.
+  const frist = Math.min(Date.now() + ANSTOSS_WARTEN_MAX_MS, a.budgetEndetUm - (a.budgetEndetUm - Date.now()) / 2);
+  let laufNachAnstossGesehen = false;
+  for (;;) {
+    const lage = await ladeAnstossLage(userId);
+    if (!lage) return { ok: false, error: "Kein Profil zu diesem Konto." };
+    const schritt = naechsterAnstossSchritt(lage, a.angestossenUm, { jetzt: Date.now(), sperreGiltMs: PLAN_SPERRE_GILT_MS, laufNachAnstossGesehen });
+    if (schritt.art === "erledigt") {
+      console.log(`Plan-Nachlauf fuer ${userId} ("${a.source}"): ein Neuaufbau hat danach gelesen — erledigt.`);
+      if (a.forcePush) await syncPlanToWatch(userId, { garminFreigabe: true }).catch((err) => console.error(`Plan-Nachlauf ${userId}: Uhr-Freigabe fehlgeschlagen:`, err));
+      return { ok: true, nachlauf: "erledigt" };
+    }
+    if (schritt.art === "verpasst") {
+      console.warn(`Plan-Nachlauf fuer ${userId} ("${a.source}"): der Neuaufbau nach dem Anstoss kam ohne Ergebnis zurueck — die Planpflege holt nach.`);
+      return { ok: false, nachlauf: "verpasst", error: "Der Neuaufbau nach diesem Anstoss ist ohne Ergebnis geblieben." };
+    }
+    if (schritt.art === "warten") {
+      if (schritt.nachDemAnstoss) laufNachAnstossGesehen = true;
+      if (Date.now() + schritt.ms > frist) {
+        console.warn(`Plan-Nachlauf fuer ${userId} ("${a.source}"): nach ${Math.round((Date.now() - a.angestossenUm) / 1000)} s aufgegeben (${schritt.grund === "lauf" ? "ein Neuaufbau haelt die Sperre" : "keine Ruhe auf /profil"}) — die Planpflege holt nach.`);
+        return { ok: false, nachlauf: "aufgegeben", error: "Der Neuaufbau konnte nicht nachgeholt werden." };
+      }
+      await new Promise((r) => setTimeout(r, schritt.ms));
+      continue;
+    }
+    // Selbst planen: der Versuch gilt ab jetzt (/plan zeigt "laeuft gerade").
+    await vermerkePlanAnstoss(userId).catch(() => undefined);
+    const r = await regeneratePlanFromFullContext(userId, a.source, a.forcePush, a.budgetEndetUm, a.direktErzwingen);
+    // Zwischen dem Blick und der Sperre kam ein anderer: dann auf ihn warten.
+    if ("laeuftBereits" in r && r.laeuftBereits) continue;
+    return r;
+  }
 }
 
 // Stösst die interne Route an, ohne auf ihr Ergebnis zu warten.
@@ -2977,7 +3048,15 @@ export function dispatchWochenplanung(userId: string): Promise<void> {
 
 function dispatchInternal(
   userId: string,
-  payload: { source?: string; forcePush?: boolean; mode?: "plan" | "watch"; direktErzwingen?: boolean; wochenplanung?: boolean },
+  payload: {
+    source?: string;
+    forcePush?: boolean;
+    mode?: "plan" | "watch";
+    direktErzwingen?: boolean;
+    wochenplanung?: boolean;
+    /** Der Zeitpunkt des Anstosses (deferPlanRegeneration) — die Route plant dann als Nachlauf (planeNachAnstoss). */
+    angestossenUm?: number;
+  },
   timeoutMs = 10_000,
 ): Promise<void> {
   const appUrl =

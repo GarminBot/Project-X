@@ -1,0 +1,117 @@
+// Ein Anstoss zum Neuaufbau geht nie verloren (30.11.2026).
+//
+// ── DER ANLASS ──────────────────────────────────────────────────────────────
+// Konto 9bb8c1ed, 30.11.2026, 17:35-17:47: zehn Aenderungen der Sportarten auf /profil. Die
+// erste stiess einen Neuaufbau an, die naechsten innert 90 Sekunden verwarf die Sperre in
+// deferPlanRegeneration («vor 1s bereits angestossen»). Der laufende Neuaufbau hatte seine
+// Eingaben aber schon VOR diesen Klicks gelesen: um 17:37 sah er nur Radsport und baute einen
+// reinen Velo-Plan, um 17:46 nur Laufsport und baute einen reinen Laufplan. Das Wieder-
+// Ankreuzen Sekunden spaeter ging verloren, bis die Planpflege um 18:01 nachholte. Dieselbe
+// Sperre verschluckte um 17:47 den Auftrag aus dem Chat, obwohl der Coach dem Athleten schon
+// «der Plan wird jetzt neu erstellt» geschrieben hatte.
+//
+// ── DIE REGEL ───────────────────────────────────────────────────────────────
+// Ein Anstoss traegt seinen Zeitpunkt (`angestossenUm`, NACH dem Schreiben des Ausloesers).
+// Er gilt als erledigt, sobald ein Neuaufbau seine Eingaben DANACH gelesen hat:
+//   - ein fertiger Lauf mit Anker (plan_last_regenerated_at, der Stand beim Lesen) danach, oder
+//   - ein laufender Lauf, der die Sperre (plan_regen_claimed_at) danach genommen hat — auf ihn
+//     wird gewartet; scheitert er, plant dieser Anstoss nicht noch einmal (sonst vervielfachte
+//     ein Ausfall des Modells die Versuche), die Planpflege holt nach wie bisher.
+// Sonst wartet er, bis kein Lauf mehr die Sperre haelt, und plant selbst. Mehrere Anstoesse
+// waehrend eines Laufs ergeben danach GENAU einen Nachlauf: wer die Sperre zuerst bekommt,
+// plant, die anderen sehen ihn und sind erledigt.
+//
+// ── DIE RUHE ────────────────────────────────────────────────────────────────
+// Solange auf /profil geklickt wird, ist jeder gelesene Stand ein Zwischenstand. Ein Anstoss
+// plant deshalb erst, wenn die planungsrelevanten Einstellungen (settings_changed_at) seit
+// RUHE_MS still sind. Zehn Klicks ergeben so einen Neuaufbau mit dem letzten Stand.
+//
+// Rein, ohne Import: die Entscheidung je Blick auf die Datenbank. Die Schleife mit Datenbank,
+// Warten und Neuaufbau steht in lib/plan.ts (planeNachAnstoss).
+
+/** So lange muessen die Einstellungen still sein, bevor ein Anstoss plant. */
+export const ANSTOSS_RUHE_MS = 20_000;
+/** So oft schaut ein wartender Anstoss nach. */
+export const ANSTOSS_TAKT_MS = 3_000;
+/**
+ * Laenger wartet ein Anstoss nicht (ein Neuaufbau braucht 30-70 Sekunden, mit langsamem
+ * Anbieter selten mehr). Danach bleibt es der Planpflege — sie sieht geaenderte Einstellungen
+ * an settings_changed_at (lib/plan.ts planRefreshNeed).
+ */
+export const ANSTOSS_WARTEN_MAX_MS = 5 * 60_000;
+
+export type AnstossLage = {
+  /** plan_regen_claimed_at: ein Lauf haelt die Sperre seit dann. */
+  sperreSeit: Date | null;
+  /** plan_last_regenerated_at: der Stand, den der letzte ERFOLGREICHE Lauf gelesen hat. */
+  anker: Date | null;
+  /** settings_changed_at: die letzte planungsrelevante Aenderung der Einstellungen. */
+  einstellungenAm: Date | null;
+};
+
+export type AnstossSchritt =
+  /** Ein Lauf hat die Eingaben nach dem Anstoss gelesen und ist fertig. */
+  | { art: "erledigt" }
+  /** Der Lauf nach dem Anstoss ist ohne Ergebnis zu Ende (gescheitert, ausgesetzt, Batch). */
+  | { art: "verpasst" }
+  /** Warten: ein Lauf haelt die Sperre (`nachDemAnstoss`: er hat sie nach dem Anstoss genommen) oder es ist noch keine Ruhe. */
+  | { art: "warten"; ms: number; grund: "lauf" | "ruhe"; nachDemAnstoss: boolean }
+  /** Selbst planen. */
+  | { art: "planen" };
+
+/**
+ * Was ein Anstoss jetzt tut — je Blick auf die Datenbank.
+ *
+ * `laufNachAnstossGesehen`: der Aufrufer hat schon einmal einen Lauf gesehen, der die Sperre
+ * nach dem Anstoss genommen hatte. Ist die Sperre frei und der Anker trotzdem nicht weiter,
+ * ist dieser Lauf ohne Ergebnis zu Ende — kein zweiter Versuch von hier.
+ */
+export function naechsterAnstossSchritt(
+  lage: AnstossLage,
+  angestossenUm: number,
+  o: { jetzt: number; sperreGiltMs: number; laufNachAnstossGesehen: boolean; ruheMs?: number; taktMs?: number },
+): AnstossSchritt {
+  const ruheMs = o.ruheMs ?? ANSTOSS_RUHE_MS;
+  const taktMs = o.taktMs ?? ANSTOSS_TAKT_MS;
+  const anker = lage.anker?.getTime() ?? null;
+  // Strikt danach: ein Lauf, der in derselben Millisekunde las, gilt nicht — lieber einmal
+  // zu viel geplant als eine Aenderung verloren.
+  if (anker != null && anker > angestossenUm) return { art: "erledigt" };
+  const sperre = lage.sperreSeit?.getTime() ?? null;
+  const sperreAktiv = sperre != null && o.jetzt - sperre < o.sperreGiltMs;
+  if (sperreAktiv) return { art: "warten", ms: taktMs, grund: "lauf", nachDemAnstoss: sperre! > angestossenUm };
+  if (o.laufNachAnstossGesehen) return { art: "verpasst" };
+  const einst = lage.einstellungenAm?.getTime() ?? null;
+  if (einst != null && o.jetzt - einst < ruheMs) {
+    return { art: "warten", ms: Math.max(250, ruheMs - (o.jetzt - einst)), grund: "ruhe", nachDemAnstoss: false };
+  }
+  return { art: "planen" };
+}
+
+/** Ein Anstoss, der noch nicht abgeschickt ist — weitere im selben Prozess fahren mit. */
+export type OffenerAnstoss = {
+  quellen: string[];
+  forcePush: boolean;
+  direktErzwingen: boolean;
+  /** Der SPAETESTE Zeitpunkt der zusammengefassten Anstoesse: erst ein Lauf danach erledigt alle. */
+  angestossenUm: number;
+  /** Seit wann er offen ist — ein offener Anstoss, dessen after() nie lief, darf keinen spaeteren schlucken. */
+  seit: number;
+};
+
+/**
+ * Laenger wartet ein Anstoss nicht auf sein after() (es laeuft Millisekunden nach der Antwort).
+ * Ist er aelter, gilt er als verloren, und der naechste beginnt einen eigenen.
+ */
+export const OFFEN_GILT_MS = 30_000;
+
+/** Einen weiteren Anstoss in einen offenen aufnehmen — Freigabe fuer die Uhr und Direktweg zaehlen, wenn einer sie verlangt. */
+export function nimmAnstossAuf(offen: OffenerAnstoss, neu: { quelle: string; forcePush: boolean; direktErzwingen: boolean; angestossenUm: number }): OffenerAnstoss {
+  return {
+    quellen: offen.quellen.includes(neu.quelle) ? offen.quellen : [...offen.quellen, neu.quelle],
+    forcePush: offen.forcePush || neu.forcePush,
+    direktErzwingen: offen.direktErzwingen || neu.direktErzwingen,
+    angestossenUm: Math.max(offen.angestossenUm, neu.angestossenUm),
+    seit: offen.seit,
+  };
+}

@@ -64,13 +64,17 @@ test("nur der erste Anstoss in 90 s gewinnt — auch von zwei Instanzen gleichze
 
 test("Waechter: deferPlanRegeneration reserviert in der Datenbank, bevor es anstoesst", () => {
   const src = readFileSync(new URL("../lib/plan.ts", import.meta.url), "utf8").replace(/\/\/.*$/gm, "");
-  // Seit dem 23.09.2026 mit Parameter: ein Anstoss aus einem fremden Konto
-  // (Trainingspartner) nimmt einen laengeren Abstand. Der Standard bleibt der
-  // 90-Sekunden-Abstand — beides hier festgehalten.
-  const claim = src.indexOf("beanspruchePlanAnstoss(userId, mindestabstandMs)");
+  // Seit dem 30.11.2026 (lib/planAnstoss.ts): die bedingte Reservierung gilt nur noch fuer den
+  // Anstoss aus einem FREMDEN Konto (Trainingspartner). Der eigene wird nie verworfen, nur
+  // vermerkt — der Nachlauf in der Route wartet auf einen laufenden Neuaufbau und plant danach.
+  // Vorher verwarf die 90-Sekunden-Sperre jeden Klick, waehrend der laufende Neuaufbau seine
+  // Eingaben schon gelesen hatte (Konto 9bb8c1ed: ein reiner Velo-, dann ein reiner Laufplan).
   const start = src.indexOf("export function deferPlanRegeneration(");
-  const dispatch = src.indexOf("dispatchInternal(userId, { source, forcePush, direktErzwingen })");
-  assert.ok(start >= 0 && claim > start, "die Reservierung fehlt in deferPlanRegeneration");
-  assert.ok(dispatch > claim, "der Anstoss muss NACH der Reservierung stehen");
-  assert.ok(src.indexOf("mindestabstandMs = ANSTOSS_MINDESTABSTAND_MS,", start) > start, "der Standardabstand ist nicht mehr der 90-s-Abstand");
+  const claim = src.indexOf("beanspruchePlanAnstoss(userId, mindestabstandMs)", start);
+  const vermerk = src.indexOf("vermerkePlanAnstoss(userId)", start);
+  const dispatch = src.indexOf("await dispatchInternal(userId, {", start);
+  assert.ok(start >= 0 && claim > start, "die Reservierung des fremden Anstosses fehlt in deferPlanRegeneration");
+  assert.ok(vermerk > start, "der eigene Anstoss vermerkt den Versuch");
+  assert.ok(dispatch > claim && dispatch > vermerk, "der Anstoss muss NACH Reservierung und Vermerk stehen");
+  assert.ok(src.indexOf("mindestabstandMs = 0,", start) > start, "ohne Abstand ist der Anstoss ein eigener");
 });

@@ -20,7 +20,7 @@ import { istVorbereitungstyp } from "./mx";
 import { baueStreckenprofil } from "./gpx";
 import { deriveNutritionTargets, refreshDailyNutritionTarget } from "./nutritionStore";
 import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
-import { sportwechselEreignis, sportwechselGrund } from "./sportwechsel";
+import { sportwechselGrund } from "./sportwechsel";
 import { planeNachStreckeNeu, stosseStreckensucheAn } from "./streckenSucheAblauf";
 import { verschiebeQuelle } from "./sourcePriority";
 import { vergissZyklusEinwilligung } from "./llm/zyklusSchutz";
@@ -43,6 +43,7 @@ import {
   setRaceCourse,
   merkeSyncSpur,
   type ConnectionProvider,
+  type ProfilSchreibErgebnis,
   getAthleteProfile,
   getPlannedWorkoutById,
   getPlannedWorkouts,
@@ -197,11 +198,16 @@ export type ProfilFeld =
  * "Grundeinstellungen geaendert". Nicht in der Einrichtung — dort ist die Wahl kein
  * Wechsel, und geplant wird mit ihrem Abschluss. Ohne Uhr-Push: eine Aenderung auf /profil
  * ist keine Freigabe dafuer (lib/plan.ts, wendePlanAn).
+ *
+ * Seit dem 30.11.2026 auch nach einem Tausch von Haupt- und Zweitsportart (lib/sportwahl.ts):
+ * die Menge bleibt dieselbe, aber die Hauptsportart traegt die Schluesseleinheiten. Und der
+ * Neuaufbau verliert keinen Klick mehr: was waehrend eines Laufs dazukommt, plant der Nachlauf
+ * (lib/plan.ts planeNachAnstoss), nach einer kurzen Ruhe auf /profil.
  */
-function planeNachSportwechsel(userId: string, alt: Awaited<ReturnType<typeof getAthleteProfile>> | null, nachher: (string | null | undefined)[]): void {
-  if (!alt?.setupCompletedAt) return;
-  const wechsel = sportwechselEreignis([alt.sport, ...alt.secondarySports], nachher, new Date().toISOString());
-  if (wechsel) deferPlanRegeneration(userId, sportwechselGrund(wechsel), false);
+function planeNachSportwechsel(userId: string, r: ProfilSchreibErgebnis): void {
+  if (!r.nachEinrichtung || !r.sportartenGeaendert) return;
+  const grund = r.sportwechsel ? sportwechselGrund(r.sportwechsel) : "Hauptsportart gewechselt";
+  deferPlanRegeneration(userId, grund, false);
 }
 
 export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Promise<{ ok: boolean; text?: string }> {
@@ -216,16 +222,13 @@ export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Pr
     case "sport": {
       const sport = SPORTS.find((s) => s.id === text)?.id;
       if (!sport) return { ok: false, text: "Unbekannte Sportart." };
-      const alt = await getAthleteProfile(user.sub).catch(() => null);
-      const zweit = alt?.secondarySports.includes(sport) ? alt.secondarySports.filter((id) => id !== sport) : undefined;
-      await updateAthleteProfile(user.sub, {
-        sport: sport as Sport,
-        // Die neue Hauptsportart darf nicht gleichzeitig Zweitsportart sein.
-        ...(zweit ? { secondarySports: zweit } : {}),
-        onboardingCompleted: true,
-      });
+      // Die Zweitsportarten bleiben bewusst weg: updateAthleteProfile nimmt die neue
+      // Hauptsportart aus ihnen und laesst die bisherige an ihre Stelle ruecken
+      // (lib/sportwahl.ts, nach der Einrichtung). Bis zum 30.11.2026 stand hier die eigene
+      // Liste ohne die neue Hauptsportart — und die bisherige fiel ganz weg.
+      const r = await updateAthleteProfile(user.sub, { sport: sport as Sport, onboardingCompleted: true });
       await verwerfeVeralteteSaat(user.sub);
-      planeNachSportwechsel(user.sub, alt, [sport, ...(zweit ?? alt?.secondarySports ?? [])]);
+      planeNachSportwechsel(user.sub, r);
       break;
     }
     case "level": {
@@ -302,12 +305,10 @@ export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Pr
       break;
 
     case "secondarySports": {
-      const alt = await getAthleteProfile(user.sub).catch(() => null);
-      const gewaehlt = (Array.isArray(wert) ? wert : [])
-        .map(String)
-        .filter((id) => SPORTS.some((s) => s.id === id) && id !== alt?.sport);
-      await updateAthleteProfile(user.sub, { secondarySports: gewaehlt });
-      planeNachSportwechsel(user.sub, alt, [alt?.sport, ...gewaehlt]);
+      // Die Hauptsportart nimmt updateAthleteProfile heraus (lib/sportwahl.ts).
+      const gewaehlt = (Array.isArray(wert) ? wert : []).map(String).filter((id) => SPORTS.some((s) => s.id === id));
+      const r = await updateAthleteProfile(user.sub, { secondarySports: gewaehlt });
+      planeNachSportwechsel(user.sub, r);
       break;
     }
 
@@ -886,7 +887,9 @@ export async function submitAthleteKnowledgeAction(formData: FormData) {
     const { uebernimmWochenstruktur } = await import("./wochenstrukturText");
     await uebernimmWochenstruktur(user.sub, pastedText, {
       lese: async () => (await getAthleteProfile(user.sub)).trainingSkeleton ?? null,
-      schreibe: (s) => updateAthleteProfile(user.sub, { trainingSkeleton: s }),
+      schreibe: async (s) => {
+        await updateAthleteProfile(user.sub, { trainingSkeleton: s });
+      },
     });
   }
 

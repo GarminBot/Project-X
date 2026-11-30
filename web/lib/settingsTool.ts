@@ -510,7 +510,7 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
           "typ 'block' ist die BLOCKPHASE fuer Rad und MTB (nur mit Rad oder MTB als Hauptsportart, kein Einsteiger, keine Fundamentphase): 4 bis 12 Wochen im Blockmodell statt jede Woche Qualitaetsreize nach Wochenstunden — die erste Woche ist die Blockwoche mit dichten harten Tagen, danach drei Grundlagenwochen mit je einer harten Einheit, und so weiter. " +
           "Schlag sie nur in der spezifischen Vorbereitung oder vor dem Saisonhoehepunkt vor, und setz sie nur, wenn der Athlet zugestimmt hat. Pflicht: bis und grund; ab ist der Montag des Beginns (ohne Angabe der naechste Montag). Beispiel: {typ:'block', ab:'<Montag>', bis:'<Sonntag in 8 Wochen>', grund:'Vorbereitung Rundfahrt'}. Die Rueckmeldung nennt die Blockwochen. " +
           "NUR DIESES FELD HAELT EINE WOCHENZAHL: Planung, Planpruefung und Planpflege zaehlen genau sie. Ein Gedaechtnis-Eintrag allein ist eine Bitte — die Pruefung meldet die Woche dann weiter gegen den Standardwert. " +
-          "typ 'sport' ist eine Abmachung ueber eine WEITERE SPORTART je Woche (nur min, mit sport): 'Rad einmal pro Woche, wenn es drin liegt' -> {typ:'sport', sport:'radsport', min:1, weich:true}; 'jede Woche Rad' (fest) -> ohne weich. Sagst du ihm eine Zahl pro Woche fuer eine Sportart zu, setz sie HIER — als Satz in den Anweisungen haelt sie nicht. " +
+          "typ 'sport' ist eine Abmachung ueber eine WEITERE SPORTART je Woche (nur min, mit sport): 'Rad einmal pro Woche, wenn es drin liegt' -> {typ:'sport', sport:'radsport', min:1, weich:true}; 'jede Woche Rad' (fest) -> ohne weich. Sagst du ihm eine Zahl pro Woche fuer eine Sportart zu, setz sie HIER — als Satz in den Anweisungen haelt sie nicht. Wuenscht er eine MISCHUNG zweier Sportarten ('eine schoene Durchmischung von Velo und Laufen'), frag nach der Zahl je Woche fuer die Zweitsportart und setz sie hier: ohne Zahl entscheidet jeder Neuaufbau die Mischung neu. " +
           "Je typ gilt eine Regel (bei 'sport' je Sportart eine), eine neue ersetzt die alte. Die Sicherheitsregeln bleiben (Abstand zwischen harten Tagen, Krankheit, Gate).",
         items: {
           type: "object",
@@ -1423,7 +1423,13 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   const vorDemSchreiben = new Date().toISOString();
   try {
     if (Object.keys(patch).length > 0) {
-      await updateAthleteProfile(userId, patch);
+      const r = await updateAthleteProfile(userId, patch);
+      // Wird eine Zweitsportart zur Hauptsportart, rueckt die bisherige nach (lib/sportwahl.ts,
+      // 30.11.2026) — das muss der Coach wissen, sonst sagt er "Rad ist raus".
+      if (r.getauscht) {
+        const p = await getAthleteProfile(userId).catch(() => null);
+        if (p) changed.push(`Hybrid-Sportarten → ${p.secondarySports.join(", ")} (die bisherige Hauptsportart bleibt als Zweitsportart; soll sie ganz weg, secondarySports ausdruecklich setzen)`);
+      }
     }
     if (input.garminAutoPush != null) {
       await setGarminAutoPush(userId, input.garminAutoPush);
@@ -1505,7 +1511,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   }
 
   return (
-    `Einstellungen aktualisiert: ${changed.join(", ")}.${needsReplan ? " Der Plan wird passend dazu im Hintergrund neu erstellt — schau in ca. einer Minute unter Trainingsplan vorbei." : ""}` +
+    `Einstellungen aktualisiert: ${changed.join(", ")}.${needsReplan ? " Der Plan wird passend dazu im Hintergrund neu erstellt — schau in ein bis zwei Minuten unter Trainingsplan vorbei." : ""}` +
     (ablehnungText ? ` ${ablehnungText}` : "") +
     (skelettWarnung ? ` ${skelettWarnung}` : "") +
     (sportwechselText ? ` ${sportwechselText}` : "") +

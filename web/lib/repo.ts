@@ -97,8 +97,9 @@ import {
   sortiereNachQuelle,
   waehlePrimaerquelle,
 } from "./sourcePriority";
-import { normalisiereSkelett, skelettNachSportwechsel } from "./skeleton";
-import { sportwechselEreignis } from "./sportwechsel";
+import { normalisiereSkelett, skelettNachSportwechselFolge } from "./skeleton";
+import { sportwechselBuendeln, sportwechselEreignis } from "./sportwechsel";
+import { sportartenNachWahl, sportMenge } from "./sportwahl";
 import { loeseZeitraum, type TagesblockAufgeloest } from "./tagesbloecke";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich, zeitzoneOderZurich } from "./time";
 // Rein (rechnet nur Termine), importiert nichts aus repo — kein Kreis.
@@ -469,7 +470,7 @@ export async function updateAthleteProfile(
     /** Die Verfuegbarkeit je Fahrtag (lib/verfuegbarkeit.ts). */
     verfuegbarkeit: VerfuegbarkeitEintrag[] | null;
   }>,
-) {
+): Promise<ProfilSchreibErgebnis> {
   // ── EIN ZEITSTEMPEL FUER PLAN-RELEVANTE AENDERUNGEN ──────────────────────
   //
   // Nur diese Felder entwerten den GANZEN Plan: Sportart und Level bestimmen
@@ -510,7 +511,9 @@ export async function updateAthleteProfile(
 
   let planRelevant = false;
   let skelettNachWechsel: TrainingSkeleton | null | undefined;
-  let wechsel: SportwechselEreignis | null = null;
+  // undefined = das Ereignis bleibt, wie es ist; null = es gibt danach keins.
+  let wechsel: SportwechselEreignis | null | undefined;
+  const ergebnis: ProfilSchreibErgebnis = { sportwechsel: null, sportartenGeaendert: false, hauptsportGeaendert: false, getauscht: false, nachEinrichtung: false };
   if (kandidaten.length > 0) {
     const [alt] = await db
       .select({
@@ -523,14 +526,35 @@ export async function updateAthleteProfile(
         trainingSkeleton: athleteProfiles.trainingSkeleton,
         fundament: athleteProfiles.fundament,
         setupCompletedAt: athleteProfiles.setupCompletedAt,
+        letzterSportwechsel: athleteProfiles.letzterSportwechsel,
       })
       .from(athleteProfiles)
       .where(eq(athleteProfiles.userId, userId))
       .limit(1);
+
+    // ── HAUPT- UND ZWEITSPORTART: EINE REGEL FUER JEDEN WEG (30.11.2026) ────
+    //
+    // lib/sportwahl.ts: wird eine Zweitsportart zur Hauptsportart, tauschen die beiden (nach
+    // der Einrichtung), und die Hauptsportart steht nie zugleich unter den Zweitsportarten.
+    // Hier und nicht in /profil allein: das Werkzeug des Coachs setzt `sport` ebenso, und dort
+    // fiel die bisherige Hauptsportart genauso weg.
+    const sportPatch = (patch.sport !== undefined || patch.secondarySports !== undefined) && alt;
+    if (sportPatch) {
+      const wahl = sportartenNachWahl({
+        altSport: alt.sport,
+        altZweit: alt.secondarySports ?? [],
+        neuSport: patch.sport,
+        neuZweit: patch.secondarySports,
+        tauschen: !!alt.setupCompletedAt,
+      });
+      patch = { ...patch, sport: wahl.sport as Sport, secondarySports: wahl.secondarySports };
+      ergebnis.getauscht = wahl.getauscht;
+    }
     // Ohne Zeile (kann bei einem Rennen zwischen Anlegen und Schreiben
     // vorkommen) gilt jede Angabe als Aenderung — lieber einmal zu viel neu
     // planen als einen Sportartwechsel verschlucken.
-    planRelevant = !alt || kandidaten.some((f) => vergleichswert(alt[f]) !== vergleichswert(patch[f]));
+    const geprueft = PLAN_RELEVANT.filter((f) => f in patch && patch[f] !== undefined);
+    planRelevant = !alt || geprueft.some((f) => vergleichswert(alt[f]) !== vergleichswert(patch[f]));
 
     // ── SPORTARTWECHSEL RAEUMT DAS SKELETT AUF (26.10.2026) ────────────────
     //
@@ -539,48 +563,86 @@ export async function updateAthleteProfile(
     // Sportart ("Di fix, MX Technik") faellt aus dem Skelett, sonst erzwingt
     // ihn die Normalisierung bei jedem Neuaufbau weiter. Setzt der Patch das
     // Skelett selbst, gilt seins.
-    const sportPatch = (patch.sport !== undefined || patch.secondarySports !== undefined) && alt;
     const vorher = alt ? [alt.sport, ...(alt.secondarySports ?? [])] : [];
     const nachher = alt ? [patch.sport ?? alt.sport, ...((patch.secondarySports ?? alt.secondarySports) ?? [])] : [];
     const jetzt = new Date().toISOString();
+    if (sportPatch) {
+      ergebnis.nachEinrichtung = !!alt.setupCompletedAt;
+      ergebnis.hauptsportGeaendert = (patch.sport ?? alt.sport) !== alt.sport;
+      const v = sportMenge(vorher[0], vorher.slice(1));
+      const n = sportMenge(nachher[0], nachher.slice(1));
+      ergebnis.sportartenGeaendert = ergebnis.hauptsportGeaendert || v.size !== n.size || [...v].some((x) => !n.has(x));
+      // Der Schritt selbst, fuer den Grund des Neuaufbaus ("Sportarten geändert: Radsport neu").
+      ergebnis.sportwechsel = sportwechselEreignis(vorher, nachher, jetzt);
+    }
     // ── DER WECHSEL ALS EREIGNIS (lib/sportwechsel.ts, 16.11.2026) ──────────
     //
     // Fynns Delta vom 14.11.2026: ein Wechsel ist nie still. Was die abgelegte Sportart
     // noch nennt, steht danach als "von vor dem Wechsel" im Kontext, und jeder Neuaufbau
     // nennt den Grund. Erst nach der Einrichtung — dort ist die Wahl kein Wechsel.
-    if (sportPatch && alt.setupCompletedAt) wechsel = sportwechselEreignis(vorher, nachher, jetzt);
+    // Seit dem 30.11.2026 die NETTO-Aenderung einer Folge (sportwechselBuendeln): wer kurz
+    // ab- und wieder ankreuzt, hat keinen Wechsel.
+    const bisher = (alt?.letzterSportwechsel as SportwechselEreignis | null | undefined) ?? null;
+    const folge = sportPatch && alt.setupCompletedAt ? sportwechselBuendeln({ vorher, nachher, am: jetzt, bisher }) : null;
+    if (folge) wechsel = folge.ereignis;
     const sportGeaendert = sportPatch && !("trainingSkeleton" in patch);
-    if (sportGeaendert && alt.trainingSkeleton) {
-      const weggefallen = vorher
-        .filter((s) => !nachher.includes(s))
-        .map((id) => ({
-          id,
-          name: SPORTS.find((x) => x.id === id)?.label ?? id,
-          worte: [id, ...(SPORTS.find((x) => x.id === id)?.label.split(/[\s/]+/) ?? [])].filter((w) => w.length >= 2 && w.toLowerCase() !== "allgemein"),
-        }));
-      const alteFassung = normalisiereSkelett(alt.trainingSkeleton);
+    if (sportGeaendert && (alt.trainingSkeleton || bisher?.skelettVorher)) {
+      const beschreibe = (id: string) => ({
+        id,
+        name: SPORTS.find((x) => x.id === id)?.label ?? id,
+        worte: [id, ...(SPORTS.find((x) => x.id === id)?.label.split(/[\s/]+/) ?? [])].filter((w) => w.length >= 2 && w.toLowerCase() !== "allgemein"),
+      });
       // Nicht still (Fynns Delta vom 14.11.2026) — was wegfaellt und was nur ueber sein Wort die abgelegte
       // Sportart nennt ("Matchli"), steht danach im Skelett (sportwechsel): der Coach
-      // fragt, /profil zeigt es, die Werkzeug-Rueckmeldung nennt es.
-      const bereinigt = skelettNachSportwechsel(alteFassung, nachher, weggefallen, jetzt, { neu: wechsel?.neu ?? [], kontingent: !!alt.setupCompletedAt });
-      if (bereinigt !== alteFassung) skelettNachWechsel = bereinigt;
+      // fragt, /profil zeigt es, die Werkzeug-Rueckmeldung nennt es. Gerechnet vom Stand vor
+      // der Folge (skelettNachSportwechselFolge): eine zurueckkehrende Sportart bringt zurueck,
+      // was ihr kurzer Abschied entfernt hat.
+      const s = skelettNachSportwechselFolge({
+        aktuell: normalisiereSkelett(alt.trainingSkeleton),
+        ereignisVorher: bisher?.skelettVorher ? { skelett: bisher.skelettVorher, basis: bisher.basis ?? null, am: bisher.am } : null,
+        vorherSportarten: vorher,
+        sportarten: nachher,
+        am: jetzt,
+        kontingent: !!alt.setupCompletedAt,
+        beschreibe,
+      });
+      skelettNachWechsel = s.skelett;
+      // Ganz geleert: der Stand davor faehrt im Ereignis mit, sonst kaeme er nie zurueck.
+      if (s.vorherFuerEreignis && wechsel) wechsel = { ...wechsel, skelettVorher: s.vorherFuerEreignis };
     }
   }
 
   const mitSkelett = {
     ...patch,
     ...(skelettNachWechsel !== undefined ? { trainingSkeleton: skelettNachWechsel } : {}),
-    ...(wechsel ? { letzterSportwechsel: wechsel } : {}),
+    ...(wechsel !== undefined ? { letzterSportwechsel: wechsel } : {}),
   };
   const werte = planRelevant ? { ...mitSkelett, settingsChangedAt: new Date() } : mitSkelett;
   // Drizzle wirft "No values to set", wenn nichts Schreibbares uebrig bleibt.
   // Vorher verdeckte der Zeitstempel diesen Fall bei plan-relevanten Feldern —
   // seit dem Vergleich oben tut er das nicht mehr, und ein Patch aus lauter
   // `undefined` (oder ein leerer) wuerde die Funktion zum Werfen bringen.
-  if (!Object.values(werte).some((v) => v !== undefined)) return;
+  if (!Object.values(werte).some((v) => v !== undefined)) return ergebnis;
 
   await db.update(athleteProfiles).set(werte).where(eq(athleteProfiles.userId, userId));
+  return ergebnis;
 }
+
+/**
+ * Was ein Schreiben an den Sportarten bewirkt hat — fuer den Neuaufbau, den /profil danach
+ * anstoesst (lib/actions.ts planeNachSportwechsel), und die Rueckmeldung des Werkzeugs.
+ */
+export type ProfilSchreibErgebnis = {
+  /** Der Schritt dieses Schreibens (nicht die Folge) — null, wenn die Menge gleich blieb. */
+  sportwechsel: SportwechselEreignis | null;
+  /** Hauptsportart oder Menge der Sportarten hat sich geaendert. */
+  sportartenGeaendert: boolean;
+  hauptsportGeaendert: boolean;
+  /** Die bisherige Hauptsportart ist unter «Dazu noch» gerueckt (lib/sportwahl.ts). */
+  getauscht: boolean;
+  /** Die Einrichtung war abgeschlossen. */
+  nachEinrichtung: boolean;
+};
 
 /**
  * Leistungsschwellen lesen, aendern und schreiben UNTER EINER ZEILENSPERRE.
@@ -1413,6 +1475,43 @@ export async function getPrimaryActivitySource(userId: string, order?: string[])
   return waehlePrimaerquelle(sources, reihenfolge);
 }
 
+/**
+ * Eine Zahl fuer eine Ganzzahl-Spalte: gerundet, NaN und Unendlich als null, undefined bleibt
+ * undefined (Drizzle laesst das Feld dann weg).
+ *
+ * ── DER ANLASS (25.-28.11.2026) ──────────────────────────────────────────────
+ * Zwift liefert die Durchschnittsleistung mit Nachkommastellen (133.263 W), avg_watts ist eine
+ * Ganzzahl. Postgres lehnte darauf den GANZEN Block ab ("invalid input syntax for type integer"),
+ * und keine einzige Zwift-Fahrt des Kontos 9bb8c1ed kam an — bei jedem Sync, vier Tage lang.
+ * Hier und nicht beim Anbieter, weil es ein gutes Dutzend Sync-Wege gibt.
+ */
+export function ganzeZahl(v: number | null | undefined): number | null | undefined {
+  if (v === undefined) return undefined;
+  if (v === null || typeof v !== "number" || !Number.isFinite(v)) return null;
+  return Math.round(v);
+}
+
+/** Die Ganzzahl-Spalten einer Aktivitaet (db/schema.ts activities) — siehe ganzeZahl. */
+export function aktivitaetGanzzahlig<
+  T extends {
+    durationMin: number;
+    avgHr?: number | null;
+    calories?: number | null;
+    elevationGainM?: number | null;
+    elevationLossM?: number | null;
+    gesamtMin?: number | null;
+    avgWatts?: number | null;
+    normalizedWatts?: number | null;
+    maxWatts?: number | null;
+  },
+>(z: T): T {
+  const r: T = { ...z, durationMin: ganzeZahl(z.durationMin) ?? 0 };
+  for (const k of ["avgHr", "calories", "elevationGainM", "elevationLossM", "gesamtMin", "avgWatts", "normalizedWatts", "maxWatts"] as const) {
+    if (k in z) (r as Record<string, unknown>)[k] = ganzeZahl(z[k]);
+  }
+  return r;
+}
+
 // Für Sync von Strava/Garmin: externalId dedupliziert, wiederholter Sync
 // überschreibt nur bestehende Zeilen statt Duplikate anzulegen.
 export async function upsertActivities(
@@ -1564,7 +1663,7 @@ export async function upsertActivities(
   for (let i = 0; i < zeilen.length; i += 200) {
     const r = await db
       .insert(t)
-      .values(zeilen.slice(i, i + 200).map((z) => ({ userId, ...z })))
+      .values(zeilen.slice(i, i + 200).map((z) => ({ userId, ...aktivitaetGanzzahlig(z) })))
       .onConflictDoUpdate({ target: [t.userId, t.externalId], set, setWhere })
       .returning({ id: t.id });
     geschrieben += r.length;
@@ -2013,7 +2112,8 @@ export async function setActivityGarminDetail(
   if (detail?.hoehenmeterAb != null && detail.hoehenmeterAb >= 0 && detail.hoehenmeterAb <= 9000) {
     patch.elevationLossM = sql`coalesce(${activitiesTable.elevationLossM}, ${Math.round(detail.hoehenmeterAb)})`;
   }
-  if (opts.avgHr != null) patch.avgHr = sql`coalesce(${activitiesTable.avgHr}, ${opts.avgHr})`;
+  // Ganzzahl-Spalten (ganzeZahl): Garmins Detail liefert Puls und Watt teils mit Nachkommastellen.
+  if (opts.avgHr != null && Number.isFinite(opts.avgHr)) patch.avgHr = sql`coalesce(${activitiesTable.avgHr}, ${ganzeZahl(opts.avgHr)})`;
   // BESTEHENDES gewinnt (coalesce mit der Spalte zuerst): hat der Athlet sein
   // RPE schon im Chat genannt (log_training 'rate'), ueberschreibt die Uhr es
   // nicht — eine bewusste Antwort schlaegt die beilaeufige Eingabe. Umgekehrt
@@ -2023,9 +2123,9 @@ export async function setActivityGarminDetail(
   if (opts.route) patch.route = sql`coalesce(${activitiesTable.route}, ${JSON.stringify(opts.route)}::jsonb)`;
   if (opts.watt) {
     const { avg, norm, max } = opts.watt;
-    if (avg != null) patch.avgWatts = sql`coalesce(${activitiesTable.avgWatts}, ${avg})`;
-    if (norm != null) patch.normalizedWatts = sql`coalesce(${activitiesTable.normalizedWatts}, ${norm})`;
-    if (max != null) patch.maxWatts = sql`coalesce(${activitiesTable.maxWatts}, ${max})`;
+    if (avg != null) patch.avgWatts = sql`coalesce(${activitiesTable.avgWatts}, ${ganzeZahl(avg)})`;
+    if (norm != null) patch.normalizedWatts = sql`coalesce(${activitiesTable.normalizedWatts}, ${ganzeZahl(norm)})`;
+    if (max != null) patch.maxWatts = sql`coalesce(${activitiesTable.maxWatts}, ${ganzeZahl(max)})`;
     // Garmin kennt keine geschätzten Watt — liegt hier ein Wert, kam er von
     // einem echten Leistungsmesser. Anders als bei Strava ist das keine
     // Vermutung, sondern folgt daraus, dass Garmin ohne Messer gar nichts
@@ -2619,6 +2719,17 @@ export async function hatKuerzlichSchlafGemeldet(userId: string, abIso: string):
 // Für Sync von Garmin/Whoop/Oura: (userId, date, source) dedupliziert, ein
 // erneuter Sync überschreibt nur die bestehende Zeile dieser Quelle/dieses
 // Tages statt Duplikate anzulegen.
+/** Die Ganzzahl-Spalten eines Gesundheitstags (db/schema.ts health_metrics) — siehe ganzeZahl. */
+function gesundheitGanzzahlig<
+  T extends { restingHr?: number | null; bodyBattery?: number | null; stressScore?: number | null; steps?: number | null; activeKcal?: number | null; exerciseMin?: number | null },
+>(z: T): T {
+  const r: T = { ...z };
+  for (const k of ["restingHr", "bodyBattery", "stressScore", "steps", "activeKcal", "exerciseMin"] as const) {
+    if (k in z) (r as Record<string, unknown>)[k] = ganzeZahl(z[k]);
+  }
+  return r;
+}
+
 export async function upsertHealthMetrics(
   userId: string,
   source: string,
@@ -2685,7 +2796,9 @@ export async function upsertHealthMetrics(
     // Chat (lib/healthLogTool.ts) — also ausgerechnet der Weg, bei dem ein
     // Mensch mitliest. Ein kuenftiger siebter Sync erbt die Pruefung hier
     // automatisch.
-    const { item, verworfen } = filtereUnplausible(roh);
+    // Ganzzahl-Spalten bekommen Ganzzahlen (ganzeZahl): ein Ruhepuls von 52.4 aus dem
+    // Kurzbefehl haette sonst den ganzen Tag abgelehnt, wie bei Zwift die Watt.
+    const { item, verworfen } = filtereUnplausible(gesundheitGanzzahlig(roh));
     if (verworfen.length > 0) {
       verworfenGesamt.push(...verworfen);
       console.warn(
@@ -2925,8 +3038,9 @@ export async function korrigiereAktivitaet(
   const felder: string[] = [];
   for (const feld of ["distanceKm", "durationMin", "avgHr"] as const) {
     const wert = werte[feld];
-    if (wert == null) continue;
-    set[feld] = wert;
+    if (wert == null || !Number.isFinite(wert)) continue;
+    // Dauer und Puls sind Ganzzahl-Spalten (ganzeZahl): "45.5 Minuten" haette die Korrektur abgelehnt.
+    set[feld] = feld === "distanceKm" ? wert : Math.round(wert);
     felder.push(feld);
   }
   if (felder.length === 0) return { ok: false, felder: [] };
@@ -8107,4 +8221,38 @@ export async function beanspruchePlanAnstoss(userId: string, mindestabstandMs: n
     returning user_id
   `);
   return (r.rows?.length ?? 0) > 0;
+}
+
+/**
+ * Vermerkt einen Anstoss zum Neuaufbau, OHNE ihn zu verwerfen (30.11.2026, lib/planAnstoss.ts):
+ * plan_last_attempt_at auf jetzt — /plan zeigt damit "laeuft gerade" —, der letzte Fehler weg.
+ * Ob geplant wird, entscheidet der Nachlauf in der eigenen Invocation (lib/plan.ts planeNachAnstoss).
+ */
+export async function vermerkePlanAnstoss(userId: string): Promise<void> {
+  await db.execute(sql`
+    update athlete_profiles
+    set plan_last_attempt_at = now(), plan_last_regeneration_error = null
+    where user_id = ${userId}
+  `);
+}
+
+/** Wie lange die Sperre eines laufenden Neuaufbaus gilt (beanspruchePlanNeuplanung) — fuer den Nachlauf. */
+export const PLAN_SPERRE_GILT_MS = CLAIM_TIMEOUT_MS;
+
+/**
+ * Was ein wartender Anstoss je Blick braucht (lib/planAnstoss.ts naechsterAnstossSchritt): die
+ * Sperre des laufenden Neuaufbaus, den Anker des letzten erfolgreichen und die letzte
+ * planungsrelevante Aenderung der Einstellungen. null, wenn es kein Profil gibt.
+ */
+export async function ladeAnstossLage(userId: string): Promise<{ sperreSeit: Date | null; anker: Date | null; einstellungenAm: Date | null } | null> {
+  const [z] = await db
+    .select({
+      sperreSeit: athleteProfiles.planRegenClaimedAt,
+      anker: athleteProfiles.planLastRegeneratedAt,
+      einstellungenAm: athleteProfiles.settingsChangedAt,
+    })
+    .from(athleteProfiles)
+    .where(eq(athleteProfiles.userId, userId))
+    .limit(1);
+  return z ? { sperreSeit: z.sperreSeit ?? null, anker: z.anker ?? null, einstellungenAm: z.einstellungenAm ?? null } : null;
 }
