@@ -129,7 +129,9 @@ test("der Batch-Rueckfall rechnet nicht mehr inline", async (t) => {
     // Ohne das legte die ausgelagerte Rechnung wieder einen Batch an, und der
     // Rueckfall liefe im Kreis: Batch, zu langsam, Batch, ...
     assert.ok(/direktErzwingen\?: boolean/.test(plan), "dispatchInternal kennt das Feld nicht");
-    assert.ok(/dispatchInternal\(userId, \{ source, forcePush, direktErzwingen \}\)/.test(plan), "es wird nicht mitgesendet");
+    // Seit dem 30.11.2026 schickt deferPlanRegeneration den zusammengefassten Anstoss (lib/planAnstoss.ts):
+    // direktErzwingen kommt aus ihm, zusammen mit dem Zeitpunkt fuer den Nachlauf.
+    assert.ok(/dispatchInternal\(userId, \{[\s\S]{0,120}direktErzwingen: anstoss\.direktErzwingen,[\s\S]{0,120}\}\)/.test(plan), "es wird nicht mitgesendet");
     const route = ohne("../app/api/internal/plan-regenerate/route.ts");
     assert.ok(/direktErzwingen\?: boolean/.test(route), "die Route liest das Feld nicht");
     assert.ok(/body\.direktErzwingen \?\? false/.test(route), "die Route reicht es nicht weiter");
