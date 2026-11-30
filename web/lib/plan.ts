@@ -58,7 +58,7 @@ import {
   verwerfeStandardZeilen,
 } from "./repo";
 import { beanspruchePlanAnstoss, ladeAnstossLage, PLAN_SPERRE_GILT_MS, vermerkePlanAnstoss } from "./repo";
-import { ANSTOSS_WARTEN_MAX_MS, naechsterAnstossSchritt, nimmAnstossAuf, OFFEN_GILT_MS, type OffenerAnstoss } from "./planAnstoss";
+import { ANSTOSS_TAKT_MS, ANSTOSS_WARTEN_MAX_MS, naechsterAnstossSchritt, nimmAnstossAuf, OFFEN_GILT_MS, type OffenerAnstoss } from "./planAnstoss";
 import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
 import { baueWochenKontext } from "./planPruefKontext";
 import { abstandKontextAus, abstandZeilen, kraftKontextAus, umfangKontextAus, wochenBilanzenFuer, type PruefKontext } from "./planSanity";
@@ -2858,20 +2858,29 @@ export function deferPlanRegeneration(
     fremdeAnstoesse.set(userId, angestossenUm);
   } else {
     const offen = offeneAnstoesse.get(userId);
-    if (offen && angestossenUm - offen.seit < OFFEN_GILT_MS) {
-      offeneAnstoesse.set(userId, nimmAnstossAuf(offen, { quelle: source, forcePush, direktErzwingen, angestossenUm }));
-      console.log(`Plan-Neuplanung fuer ${userId}: "${source}" faehrt mit dem offenen Anstoss mit.`);
-      return;
+    if (offen) {
+      const zusammen = nimmAnstossAuf(offen, { quelle: source, forcePush, direktErzwingen, angestossenUm });
+      if (angestossenUm - offen.seit < OFFEN_GILT_MS) {
+        offeneAnstoesse.set(userId, zusammen);
+        console.log(`Plan-Neuplanung fuer ${userId}: "${source}" faehrt mit dem offenen Anstoss mit.`);
+        return;
+      }
+      // Laenger offen (eine lange Chat-Antwort, oder ein after(), das nie lief): zusammenfuehren UND
+      // ein eigenes after() — laufen beide, fasst der Nachlauf die zwei Anstoesse zusammen.
+      offeneAnstoesse.set(userId, { ...zusammen, seit: angestossenUm });
+    } else {
+      offeneAnstoesse.set(userId, { quellen: [source], forcePush, direktErzwingen, angestossenUm, seit: angestossenUm });
     }
-    offeneAnstoesse.set(userId, { quellen: [source], forcePush, direktErzwingen, angestossenUm, seit: angestossenUm });
   }
+  // Was dieses after() abschickt, wenn ein frueheres den offenen Anstoss schon genommen hat.
+  const eigener: OffenerAnstoss =
+    mindestabstandMs > 0
+      ? { quellen: [source], forcePush, direktErzwingen, angestossenUm, seit: angestossenUm }
+      : (offeneAnstoesse.get(userId) ?? { quellen: [source], forcePush, direktErzwingen, angestossenUm, seit: angestossenUm });
 
   after(async () => {
     // Was bis jetzt dazukam, faehrt mit; ein spaeterer Anstoss beginnt einen eigenen.
-    const anstoss: OffenerAnstoss =
-      mindestabstandMs > 0
-        ? { quellen: [source], forcePush, direktErzwingen, angestossenUm, seit: angestossenUm }
-        : (offeneAnstoesse.get(userId) ?? { quellen: [source], forcePush, direktErzwingen, angestossenUm, seit: angestossenUm });
+    const anstoss: OffenerAnstoss = mindestabstandMs > 0 ? eigener : (offeneAnstoesse.get(userId) ?? eigener);
     if (mindestabstandMs <= 0) offeneAnstoesse.delete(userId);
     const quelle = anstoss.quellen.join(" + ");
 
@@ -2988,8 +2997,13 @@ export async function planeNachAnstoss(
     // Selbst planen: der Versuch gilt ab jetzt (/plan zeigt "laeuft gerade").
     await vermerkePlanAnstoss(userId).catch(() => undefined);
     const r = await regeneratePlanFromFullContext(userId, a.source, a.forcePush, a.budgetEndetUm, a.direktErzwingen);
-    // Zwischen dem Blick und der Sperre kam ein anderer: dann auf ihn warten.
-    if ("laeuftBereits" in r && r.laeuftBereits) continue;
+    // Zwischen dem Blick und der Sperre kam ein anderer: dann auf ihn warten. Einen Takt Pause,
+    // denn ein Lauf im selben Prozess setzt seine Sperre in der Datenbank erst gleich.
+    if ("laeuftBereits" in r && r.laeuftBereits) {
+      if (Date.now() + ANSTOSS_TAKT_MS > frist) return { ...r, nachlauf: "aufgegeben" };
+      await new Promise((res) => setTimeout(res, ANSTOSS_TAKT_MS));
+      continue;
+    }
     return r;
   }
 }

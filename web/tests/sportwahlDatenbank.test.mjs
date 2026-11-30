@@ -155,3 +155,40 @@ test("der Nachlauf liest Sperre, Anker und Einstellungen — und der Vermerk ver
     await weg(id);
   }
 });
+
+test("ein Skelett aus nur «Rad 2x pro Woche»: verschwindet mit Radsport und kommt mit ihm zurueck", async (t) => {
+  if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
+  const { getAthleteProfile, updateAthleteProfile } = await import("../lib/repo.ts");
+  const { normalisiereSkelett } = await import("../lib/skeleton.ts");
+  const nurZahl = { eintraege: [], wochenregeln: [{ typ: "sport", sport: "radsport", min: 2, grund: "Mischung" }], gesetztAm: "2026-11-26T08:00:00.000Z", quelle: "chat" };
+  const id = await konto({ sport: "laufsport", secondarySports: ["radsport"], setupCompletedAt: new Date("2026-11-25T09:59:00Z"), trainingSkeleton: nurZahl });
+  try {
+    await updateAthleteProfile(id, { secondarySports: [] });
+    let p = await getAthleteProfile(id);
+    assert.equal(p.trainingSkeleton, null, "ohne Radsport bleibt vom Skelett nichts");
+    assert.deepEqual(normalisiereSkelett(p.letzterSportwechsel.skelettVorher), normalisiereSkelett(nurZahl), "der Stand faehrt im Ereignis mit");
+
+    await updateAthleteProfile(id, { secondarySports: ["radsport"] });
+    p = await getAthleteProfile(id);
+    assert.deepEqual(normalisiereSkelett(p.trainingSkeleton), normalisiereSkelett(nurZahl), "die Abmachung ist zurueck");
+    assert.equal(p.letzterSportwechsel, null);
+  } finally {
+    await weg(id);
+  }
+});
+
+test("das Werkzeug des Coachs: Laufen zur Hauptsportart — Radsport bleibt und die Rueckmeldung sagt es", async (t) => {
+  if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
+  const { getAthleteProfile } = await import("../lib/repo.ts");
+  const { executeSettingsTool } = await import("../lib/settingsTool.ts");
+  const id = await konto({ sport: "radsport", secondarySports: ["laufsport"], setupCompletedAt: new Date("2026-11-25T09:59:00Z") });
+  try {
+    const antwort = await executeSettingsTool(id, { sport: "laufsport" });
+    const p = await getAthleteProfile(id);
+    assert.equal(p.sport, "laufsport");
+    assert.deepEqual(p.secondarySports, ["radsport"]);
+    assert.match(antwort, /Hybrid-Sportarten → radsport \(die bisherige Hauptsportart bleibt als Zweitsportart/);
+  } finally {
+    await weg(id);
+  }
+});

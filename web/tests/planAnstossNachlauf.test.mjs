@@ -136,7 +136,7 @@ test("Waechter: ein eigener Anstoss wird nie verworfen, der Nachlauf entscheidet
   // Der Nachlauf wartet auf den laufenden Neuaufbau, statt am "laeuftBereits" zu scheitern.
   const nachlauf = src.slice(ende, src.indexOf("\n}\n", ende));
   assert.match(nachlauf, /naechsterAnstossSchritt\(/);
-  assert.match(nachlauf, /if \("laeuftBereits" in r && r\.laeuftBereits\) continue;/);
+  assert.match(nachlauf, /if \("laeuftBereits" in r && r\.laeuftBereits\) \{[\s\S]{0,200}setTimeout\(res, ANSTOSS_TAKT_MS\)\);\s*continue;/, "nach laeuftBereits ein Takt Pause, dann warten");
   assert.match(nachlauf, /syncPlanToWatch\(userId, \{ garminFreigabe: true \}\)/, "die Freigabe fuer die Uhr geht nicht verloren");
 
   const route = readFileSync(new URL("../app/api/internal/plan-regenerate/route.ts", import.meta.url), "utf8");

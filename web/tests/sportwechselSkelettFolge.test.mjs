@@ -18,8 +18,14 @@ const um = (min) => new Date(Date.UTC(2026, 10, 30, 16, 35) + min * 60_000).toIS
 // Wie die Datenbank: jsonb gibt die Schluessel in eigener Reihenfolge zurueck.
 const ausDb = (s) => (s == null ? s : normalisiereSkelett(JSON.parse(JSON.stringify(s, Object.keys(flach(s)).sort()))));
 function flach(o, acc = {}) {
-  if (Array.isArray(o)) o.forEach((x) => flach(x, acc));
-  else if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) ((acc[k] = true), flach(v, acc));
+  if (Array.isArray(o)) {
+    for (const x of o) flach(x, acc);
+  } else if (o && typeof o === "object") {
+    for (const [k, v] of Object.entries(o)) {
+      acc[k] = true;
+      flach(v, acc);
+    }
+  }
   return acc;
 }
 
@@ -114,6 +120,9 @@ test("in der Einrichtung raeumt ein dazugewaehlter Sport nichts auf (wie bisher)
 
 test("der Fingerabdruck haengt nicht an der Reihenfolge der Schluessel und nicht an Ausfaellen", () => {
   const umgedreht = JSON.parse(JSON.stringify(MISCHUNG, Object.keys(flach(MISCHUNG)).sort().reverse()));
+  assert.notDeepEqual(Object.keys(umgedreht), Object.keys(MISCHUNG), "die Schluessel stehen wirklich anders");
+  // Ohne Normalisierung: der Fingerabdruck selbst muss die Reihenfolge ignorieren.
+  assert.equal(skelettFingerabdruck(umgedreht), skelettFingerabdruck(MISCHUNG));
   assert.equal(skelettFingerabdruck(normalisiereSkelett(umgedreht)), skelettFingerabdruck(MISCHUNG));
   assert.equal(skelettFingerabdruck(mitAusfall(MISCHUNG, { datum: "2026-12-06", tag: "So" })), skelettFingerabdruck(MISCHUNG));
   assert.notEqual(skelettFingerabdruck(mergeSkelett(MISCHUNG, [{ tag: "Mi", rolle: "ruhe" }], [], {})), skelettFingerabdruck(MISCHUNG));
