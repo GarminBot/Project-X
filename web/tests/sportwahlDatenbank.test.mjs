@@ -99,6 +99,90 @@ test("in der Einrichtung tauscht nichts und es entsteht kein Ereignis", async (t
   }
 });
 
+test("nach «Von vorne beginnen» (Einrichtung laeuft wieder): kein Tausch, die Liste der Einrichtung gilt", async (t) => {
+  // Review 30.11.2026: setup_completed_at bleibt beim Neustart stehen (Anker der Probezeit), die
+  // Einrichtung laeuft aber ab dem Sport-Schritt, und ihre Liste «Dazu noch» fuehrt ihren eigenen Stand.
+  if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
+  const { getAthleteProfile, updateAthleteProfile } = await import("../lib/repo.ts");
+  const id = await konto({ sport: "mx", secondarySports: ["radsport"], setupCompletedAt: new Date("2026-09-01T09:00:00Z"), setupSchritt: "koerper" });
+  try {
+    const r = await updateAthleteProfile(id, { sport: "radsport" });
+    assert.equal(r.getauscht, false);
+    const p = await getAthleteProfile(id);
+    assert.equal(p.sport, "radsport");
+    assert.deepEqual(p.secondarySports, [], "MX rueckt nicht ungefragt nach");
+  } finally {
+    await weg(id);
+  }
+});
+
+test("ein Skelett aus nur der Blockphase: der Tausch leert es, der Tausch zurueck bringt sie wieder", async (t) => {
+  // Review 30.11.2026: ein reiner Tausch ist kein Wechsel (die Menge bleibt), trotzdem darf der
+  // Stand nicht verloren gehen — er faehrt in einem Ereignis ohne Kern mit, das niemand als Wechsel liest.
+  if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
+  const { getAthleteProfile, updateAthleteProfile } = await import("../lib/repo.ts");
+  const { normalisiereSkelett } = await import("../lib/skeleton.ts");
+  const { sportwechselLaeuft } = await import("../lib/sportwechsel.ts");
+  const { todayIsoZurich } = await import("../lib/time.ts");
+  const nurBlock = { eintraege: [], wochenregeln: [{ typ: "block", ab: "2026-11-30", bis: "2027-01-24", grund: "Vorbereitung" }], gesetztAm: "2026-11-26T08:00:00.000Z", quelle: "chat" };
+  const id = await konto({ sport: "radsport", secondarySports: ["laufsport"], setupCompletedAt: new Date("2026-11-25T09:59:00Z"), trainingSkeleton: nurBlock });
+  try {
+    const r = await updateAthleteProfile(id, { sport: "laufsport" });
+    assert.equal(r.getauscht, true);
+    let p = await getAthleteProfile(id);
+    assert.equal(p.trainingSkeleton, null, "die Blockphase gilt nur mit Rad als Hauptsportart");
+    assert.deepEqual(p.letzterSportwechsel.abgelegt, []);
+    assert.deepEqual(p.letzterSportwechsel.neu, []);
+    assert.deepEqual(normalisiereSkelett(p.letzterSportwechsel.skelettFolge.vorher), normalisiereSkelett(nurBlock));
+    assert.equal(sportwechselLaeuft(p.letzterSportwechsel, todayIsoZurich()), false, "fuer Kontext, Auftrag und /profil kein Wechsel");
+
+    await updateAthleteProfile(id, { sport: "radsport" });
+    p = await getAthleteProfile(id);
+    assert.deepEqual(normalisiereSkelett(p.trainingSkeleton), normalisiereSkelett(nurBlock), "die Blockphase ist zurueck");
+    assert.equal(p.letzterSportwechsel, null, "nichts bleibt zurueck");
+  } finally {
+    await weg(id);
+  }
+});
+
+test("wer das Skelett dazwischen selbst setzt, beantwortet den gemerkten Stand: nichts kehrt zurueck", async (t) => {
+  if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
+  const { getAthleteProfile, updateAthleteProfile } = await import("../lib/repo.ts");
+  const nurBlock = { eintraege: [], wochenregeln: [{ typ: "block", ab: "2026-11-30", bis: "2027-01-24", grund: "Vorbereitung" }], gesetztAm: "2026-11-26T08:00:00.000Z", quelle: "chat" };
+  const id = await konto({ sport: "radsport", secondarySports: ["laufsport"], setupCompletedAt: new Date("2026-11-25T09:59:00Z"), trainingSkeleton: nurBlock });
+  try {
+    await updateAthleteProfile(id, { sport: "laufsport" });
+    // Der Athlet loescht das (leere) Skelett auf /profil ausdruecklich — ein eigener Schreibweg.
+    await updateAthleteProfile(id, { trainingSkeleton: null });
+    let p = await getAthleteProfile(id);
+    assert.equal(p.letzterSportwechsel?.skelettFolge, undefined, "der gemerkte Stand ist weg");
+    await updateAthleteProfile(id, { sport: "radsport" });
+    p = await getAthleteProfile(id);
+    assert.equal(p.trainingSkeleton, null, "die Blockphase kommt nicht ungefragt zurueck");
+  } finally {
+    await weg(id);
+  }
+});
+
+test("«Von vorne beginnen» nimmt den gemerkten Stand eines geleerten Skeletts mit", async (t) => {
+  // Der Neustart leert das Skelett absichtlich (der alte MX-Dienstag, 26.10.2026) — der naechste
+  // Sportwechsel darf es nicht aus dem Ereignis zurueckholen.
+  if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
+  const { getAthleteProfile, updateAthleteProfile, resetCoachKnowledge } = await import("../lib/repo.ts");
+  const nurBlock = { eintraege: [], wochenregeln: [{ typ: "block", ab: "2026-11-30", bis: "2027-01-24", grund: "Vorbereitung" }], gesetztAm: "2026-11-26T08:00:00.000Z", quelle: "chat" };
+  const id = await konto({ sport: "radsport", secondarySports: ["laufsport"], setupCompletedAt: new Date("2026-11-25T09:59:00Z"), trainingSkeleton: nurBlock });
+  try {
+    await updateAthleteProfile(id, { sport: "laufsport" });
+    assert.ok((await getAthleteProfile(id)).letzterSportwechsel?.skelettFolge, "der Stand ist gemerkt");
+    await resetCoachKnowledge(id);
+    const p = await getAthleteProfile(id);
+    assert.equal(p.letzterSportwechsel?.skelettFolge, undefined, "der Neustart nimmt ihn mit");
+    assert.equal(p.trainingSkeleton, null);
+  } finally {
+    await weg(id);
+  }
+});
+
 test("Ganzzahl-Spalten: Zwifts 133.263 Watt landen als 133, statt die ganze Lieferung abzulehnen", async (t) => {
   if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
   const { db } = await import("../db/index.ts");
@@ -136,6 +220,35 @@ test("Ganzzahl-Spalten: Zwifts 133.263 Watt landen als 133, statt die ganze Lief
   }
 });
 
+test("Ganzzahl-Spalten: eine von Hand erfasste Einheit und geplante Minuten mit Nachkommastellen", async (t) => {
+  // Review 30.11.2026: addManualActivity (log_training 'add') schrieb Dauer, Puls und RPE ungerundet,
+  // die Planschreiber ebenso die Dauer — eine Zahl mit Komma liess Postgres die Zeile (oder den
+  // ganzen Plan-Block) ablehnen.
+  if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
+  const { db } = await import("../db/index.ts");
+  const { activities, plannedWorkouts } = await import("../db/schema.ts");
+  const { eq } = await import("drizzle-orm");
+  const { addManualActivity, replacePlannedWorkouts, setPlannedWorkout } = await import("../lib/repo.ts");
+  const id = await konto({ sport: "laufsport" });
+  try {
+    await addManualActivity(id, { date: "2026-11-29", title: "Lauf am See", type: "Laufen", durationMin: 45.5, distanceKm: 10, avgHr: 140.6, rpe: 6.5, feeling: null });
+    const [a] = await db.select().from(activities).where(eq(activities.userId, id));
+    assert.deepEqual({ durationMin: a.durationMin, avgHr: a.avgHr, rpe: a.rpe }, { durationMin: 46, avgHr: 141, rpe: 7 });
+    assert.equal(a.avgPaceMinPerKm, 4.6, "die Pace passt zur gespeicherten Dauer");
+
+    await replacePlannedWorkouts(id, [{ date: "2026-12-07", day: "Mo", title: "Lauf locker", detail: "37.5 Min locker", durationMin: 37.5 }], "2026-12-07");
+    await setPlannedWorkout(id, "2026-12-08", { day: "Di", title: "Lauf Schwelle", detail: "3x8 Min Schwelle", durationMin: 52.5 });
+    await setPlannedWorkout(id, "2026-12-08", { day: "Di", title: "Lauf Schwelle", detail: "3x8 Min Schwelle", durationMin: 58.4 });
+    const zeilen = await db.select({ date: plannedWorkouts.date, durationMin: plannedWorkouts.durationMin }).from(plannedWorkouts).where(eq(plannedWorkouts.userId, id));
+    assert.deepEqual(zeilen.sort((x, y) => x.date.localeCompare(y.date)), [
+      { date: "2026-12-07", durationMin: 38 },
+      { date: "2026-12-08", durationMin: 58 },
+    ]);
+  } finally {
+    await weg(id);
+  }
+});
+
 test("der Nachlauf liest Sperre, Anker und Einstellungen — und der Vermerk verwirft nichts", async (t) => {
   if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
   const { ladeAnstossLage, vermerkePlanAnstoss, beanspruchePlanNeuplanung, gibPlanNeuplanungFrei } = await import("../lib/repo.ts");
@@ -144,13 +257,20 @@ test("der Nachlauf liest Sperre, Anker und Einstellungen — und der Vermerk ver
     await vermerkePlanAnstoss(id);
     await vermerkePlanAnstoss(id);
     let l = await ladeAnstossLage(id);
-    assert.deepEqual(l, { sperreSeit: null, anker: null, einstellungenAm: null });
+    assert.deepEqual(l, { sperreSeit: null, anker: null, einstellungenAm: null, fehlerAm: null });
     assert.equal(await beanspruchePlanNeuplanung(id), true);
     l = await ladeAnstossLage(id);
     assert.ok(l.sperreSeit instanceof Date && Date.now() - l.sperreSeit.getTime() < 10_000);
     await gibPlanNeuplanungFrei(id);
     assert.equal((await ladeAnstossLage(id)).sperreSeit, null);
     assert.equal(await ladeAnstossLage(randomUUID()), null);
+    // Der Zeitpunkt des letzten Fehlers (Review 30.11.2026): nur mit Fehler, und der Vermerk loescht ihn.
+    const { updateAthleteProfile } = await import("../lib/repo.ts");
+    const gescheitert = new Date("2026-11-30T17:40:00Z");
+    await updateAthleteProfile(id, { planLastAttemptAt: gescheitert, planLastRegenerationError: "Modell nicht erreichbar" });
+    assert.equal((await ladeAnstossLage(id)).fehlerAm?.toISOString(), gescheitert.toISOString());
+    await vermerkePlanAnstoss(id);
+    assert.equal((await ladeAnstossLage(id)).fehlerAm, null);
   } finally {
     await weg(id);
   }
@@ -166,7 +286,8 @@ test("ein Skelett aus nur «Rad 2x pro Woche»: verschwindet mit Radsport und ko
     await updateAthleteProfile(id, { secondarySports: [] });
     let p = await getAthleteProfile(id);
     assert.equal(p.trainingSkeleton, null, "ohne Radsport bleibt vom Skelett nichts");
-    assert.deepEqual(normalisiereSkelett(p.letzterSportwechsel.skelettVorher), normalisiereSkelett(nurZahl), "der Stand faehrt im Ereignis mit");
+    assert.deepEqual(normalisiereSkelett(p.letzterSportwechsel.skelettFolge.vorher), normalisiereSkelett(nurZahl), "der Stand faehrt im Ereignis mit");
+    assert.deepEqual(p.letzterSportwechsel.skelettFolge.basis, ["laufsport", "radsport"]);
 
     await updateAthleteProfile(id, { secondarySports: ["radsport"] });
     p = await getAthleteProfile(id);

@@ -15,8 +15,13 @@
 // Er gilt als erledigt, sobald ein Neuaufbau seine Eingaben DANACH gelesen hat:
 //   - ein fertiger Lauf mit Anker (plan_last_regenerated_at, der Stand beim Lesen) danach, oder
 //   - ein laufender Lauf, der die Sperre (plan_regen_claimed_at) danach genommen hat — auf ihn
-//     wird gewartet; scheitert er, plant dieser Anstoss nicht noch einmal (sonst vervielfachte
-//     ein Ausfall des Modells die Versuche), die Planpflege holt nach wie bisher.
+//     wird gewartet; scheitert er (ein Fehler steht seit seinem Beginn), plant dieser Anstoss
+//     nicht noch einmal (sonst vervielfachte ein Ausfall des Modells die Versuche), die
+//     Planpflege holt nach wie bisher. Gibt er die Sperre ohne neuen Anker und ohne Fehler frei,
+//     war er kein Neuaufbau (die Saat des Standardplans, eine Wochenplanung, die nicht mehr dran
+//     ist) — dann plant der Anstoss selbst. Sonst ginge ausgerechnet der erste Plan nach der
+//     Einrichtung verloren: das Dashboard saet den Standardplan unter derselben Sperre (Review
+//     30.11.2026).
 // Sonst wartet er, bis kein Lauf mehr die Sperre haelt, und plant selbst. Mehrere Anstoesse
 // waehrend eines Laufs ergeben danach GENAU einen Nachlauf: wer die Sperre zuerst bekommt,
 // plant, die anderen sehen ihn und sind erledigt.
@@ -47,29 +52,39 @@ export type AnstossLage = {
   anker: Date | null;
   /** settings_changed_at: die letzte planungsrelevante Aenderung der Einstellungen. */
   einstellungenAm: Date | null;
+  /**
+   * plan_last_attempt_at, wenn daneben ein Fehler steht (plan_last_regeneration_error): wann der
+   * letzte Neuaufbau gescheitert ist. null ohne Fehler. Fehlt der Wert, gilt null.
+   */
+  fehlerAm?: Date | null;
 };
 
 export type AnstossSchritt =
   /** Ein Lauf hat die Eingaben nach dem Anstoss gelesen und ist fertig. */
   | { art: "erledigt" }
-  /** Der Lauf nach dem Anstoss ist ohne Ergebnis zu Ende (gescheitert, ausgesetzt, Batch). */
+  /** Der Neuaufbau nach dem Anstoss ist gescheitert (ein Fehler steht seit seinem Beginn). */
   | { art: "verpasst" }
-  /** Warten: ein Lauf haelt die Sperre (`nachDemAnstoss`: er hat sie nach dem Anstoss genommen) oder es ist noch keine Ruhe. */
-  | { art: "warten"; ms: number; grund: "lauf" | "ruhe"; nachDemAnstoss: boolean }
+  /**
+   * Warten: ein Lauf haelt die Sperre (`nachDemAnstoss`: er hat sie nach dem Anstoss genommen,
+   * `sperreSeit` ist sein Beginn) oder es ist noch keine Ruhe.
+   */
+  | { art: "warten"; ms: number; grund: "lauf"; nachDemAnstoss: boolean; sperreSeit: number }
+  | { art: "warten"; ms: number; grund: "ruhe"; nachDemAnstoss: false }
   /** Selbst planen. */
   | { art: "planen" };
 
 /**
  * Was ein Anstoss jetzt tut — je Blick auf die Datenbank.
  *
- * `laufNachAnstossGesehen`: der Aufrufer hat schon einmal einen Lauf gesehen, der die Sperre
- * nach dem Anstoss genommen hatte. Ist die Sperre frei und der Anker trotzdem nicht weiter,
- * ist dieser Lauf ohne Ergebnis zu Ende — kein zweiter Versuch von hier.
+ * `laufNachAnstossSeit`: der Beginn des letzten Laufs, den der Aufrufer die Sperre nach dem
+ * Anstoss halten sah (null: keinen). Ist die Sperre frei, der Anker nicht weiter und steht ein
+ * Fehler seit diesem Beginn, ist der Neuaufbau gescheitert — kein zweiter Versuch von hier.
+ * Ohne Fehler war es keiner (Standardplan, Wochenplanung ohne Arbeit): weiter wie sonst.
  */
 export function naechsterAnstossSchritt(
   lage: AnstossLage,
   angestossenUm: number,
-  o: { jetzt: number; sperreGiltMs: number; laufNachAnstossGesehen: boolean; ruheMs?: number; taktMs?: number },
+  o: { jetzt: number; sperreGiltMs: number; laufNachAnstossSeit: number | null; ruheMs?: number; taktMs?: number },
 ): AnstossSchritt {
   const ruheMs = o.ruheMs ?? ANSTOSS_RUHE_MS;
   const taktMs = o.taktMs ?? ANSTOSS_TAKT_MS;
@@ -79,8 +94,9 @@ export function naechsterAnstossSchritt(
   if (anker != null && anker > angestossenUm) return { art: "erledigt" };
   const sperre = lage.sperreSeit?.getTime() ?? null;
   const sperreAktiv = sperre != null && o.jetzt - sperre < o.sperreGiltMs;
-  if (sperreAktiv) return { art: "warten", ms: taktMs, grund: "lauf", nachDemAnstoss: sperre! > angestossenUm };
-  if (o.laufNachAnstossGesehen) return { art: "verpasst" };
+  if (sperreAktiv) return { art: "warten", ms: taktMs, grund: "lauf", nachDemAnstoss: sperre! > angestossenUm, sperreSeit: sperre! };
+  const fehler = lage.fehlerAm?.getTime() ?? null;
+  if (o.laufNachAnstossSeit != null && fehler != null && fehler >= o.laufNachAnstossSeit) return { art: "verpasst" };
   const einst = lage.einstellungenAm?.getTime() ?? null;
   if (einst != null && o.jetzt - einst < ruheMs) {
     return { art: "warten", ms: Math.max(250, ruheMs - (o.jetzt - einst)), grund: "ruhe", nachDemAnstoss: false };

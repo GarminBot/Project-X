@@ -1379,11 +1379,11 @@ export type SkelettFolgeErgebnis = {
   /** Das Skelett zum Schreiben. undefined = unveraendert lassen, null = es bleibt keins. */
   skelett: TrainingSkeleton | null | undefined;
   /**
-   * Bleibt vom Skelett nichts uebrig, der Stand vor der Folge — er faehrt im Ereignis mit
-   * (athlete_profiles.letzter_sportwechsel.skelettVorher), weil es keinen Vermerk mehr gibt,
-   * der ihn tragen koennte. Sonst null.
+   * Bleibt vom Skelett nichts uebrig, der Stand vor der Folge und die Sportarten davor — er
+   * faehrt im Ereignis mit (athlete_profiles.letzter_sportwechsel.skelettFolge), weil es keinen
+   * Vermerk mehr gibt, der ihn tragen koennte. Sonst null.
    */
-  vorherFuerEreignis: TrainingSkeleton | null;
+  vorherFuerEreignis: { vorher: TrainingSkeleton; basis: string[] } | null;
 };
 
 /**
@@ -1449,7 +1449,7 @@ export function skelettNachSportwechselFolge(a: {
   const erg = skelettNachSportwechsel(stand, [...a.sportarten], weg, a.am, { neu, kontingent: a.kontingent });
   // Netto nichts zu raeumen: unveraendert — oder, am Ende einer Folge, der Stand davor kehrt zurueck.
   if (erg === stand) return { skelett: ausFolge ? stand : undefined, vorherFuerEreignis: null };
-  if (!erg) return { skelett: null, vorherFuerEreignis: ohneFolgeStand(stand) };
+  if (!erg) return { skelett: null, vorherFuerEreignis: { vorher: ohneFolgeStand(stand), basis: [...vorher] } };
   const vermerk = erg.sportwechsel ?? { am: a.am, offen: [], entfernt: [] };
   const mitStand = normalisiereSkelett({
     ...erg,

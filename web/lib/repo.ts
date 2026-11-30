@@ -98,7 +98,7 @@ import {
   waehlePrimaerquelle,
 } from "./sourcePriority";
 import { normalisiereSkelett, skelettNachSportwechselFolge } from "./skeleton";
-import { sportwechselBuendeln, sportwechselEreignis } from "./sportwechsel";
+import { ohneSkelettFolge, sportwechselBuendeln, sportwechselEreignis } from "./sportwechsel";
 import { sportartenNachWahl, sportMenge } from "./sportwahl";
 import { loeseZeitraum, type TagesblockAufgeloest } from "./tagesbloecke";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich, zeitzoneOderZurich } from "./time";
@@ -526,6 +526,7 @@ export async function updateAthleteProfile(
         trainingSkeleton: athleteProfiles.trainingSkeleton,
         fundament: athleteProfiles.fundament,
         setupCompletedAt: athleteProfiles.setupCompletedAt,
+        setupSchritt: athleteProfiles.setupSchritt,
         letzterSportwechsel: athleteProfiles.letzterSportwechsel,
       })
       .from(athleteProfiles)
@@ -540,14 +541,21 @@ export async function updateAthleteProfile(
     // fiel die bisherige Hauptsportart genauso weg.
     const sportPatch = (patch.sport !== undefined || patch.secondarySports !== undefined) && alt;
     if (sportPatch) {
+      // Getauscht wird nur, wenn die Einrichtung abgeschlossen ist UND nicht neu laeuft: nach «Von
+      // vorne beginnen» bleibt setup_completed_at stehen (Anker der Probezeit), die Einrichtung
+      // fragt die Sportarten aber neu, und ihre Liste «Dazu noch» fuehrt den eigenen Stand
+      // (components/einrichten/SchrittSport.tsx) — ein Tausch dort waere unsichtbar (Review 30.11.2026).
+      const einrichtungLaeuft = alt.setupSchritt != null && alt.setupSchritt !== "abschluss";
       const wahl = sportartenNachWahl({
         altSport: alt.sport,
         altZweit: alt.secondarySports ?? [],
         neuSport: patch.sport,
         neuZweit: patch.secondarySports,
-        tauschen: !!alt.setupCompletedAt,
+        tauschen: !!alt.setupCompletedAt && !einrichtungLaeuft,
       });
-      patch = { ...patch, sport: wahl.sport as Sport, secondarySports: wahl.secondarySports };
+      // `sport` nur, wenn er im Auftrag stand: ohne neue Hauptsportart bleibt sie, wie sie ist, und ein
+      // Mitschreiben des eben gelesenen Werts koennte eine gleichzeitige Aenderung zuruecksetzen.
+      patch = { ...patch, ...(patch.sport !== undefined ? { sport: wahl.sport as Sport } : {}), secondarySports: wahl.secondarySports };
       ergebnis.getauscht = wahl.getauscht;
     }
     // Ohne Zeile (kann bei einem Rennen zwischen Anlegen und Schreiben
@@ -586,7 +594,8 @@ export async function updateAthleteProfile(
     const folge = sportPatch && alt.setupCompletedAt ? sportwechselBuendeln({ vorher, nachher, am: jetzt, bisher }) : null;
     if (folge) wechsel = folge.ereignis;
     const sportGeaendert = sportPatch && !("trainingSkeleton" in patch);
-    if (sportGeaendert && (alt.trainingSkeleton || bisher?.skelettVorher)) {
+    const geleert = bisher?.skelettFolge ?? null;
+    if (sportGeaendert && (alt.trainingSkeleton || geleert)) {
       const beschreibe = (id: string) => ({
         id,
         name: SPORTS.find((x) => x.id === id)?.label ?? id,
@@ -599,7 +608,7 @@ export async function updateAthleteProfile(
       // was ihr kurzer Abschied entfernt hat.
       const s = skelettNachSportwechselFolge({
         aktuell: normalisiereSkelett(alt.trainingSkeleton),
-        ereignisVorher: bisher?.skelettVorher ? { skelett: bisher.skelettVorher, basis: bisher.basis ?? null, am: bisher.am } : null,
+        ereignisVorher: geleert ? { skelett: geleert.vorher, basis: geleert.basis, am: geleert.am } : null,
         vorherSportarten: vorher,
         sportarten: nachher,
         am: jetzt,
@@ -607,15 +616,34 @@ export async function updateAthleteProfile(
         beschreibe,
       });
       skelettNachWechsel = s.skelett;
-      // Ganz geleert: der Stand davor faehrt im Ereignis mit, sonst kaeme er nie zurueck.
-      if (s.vorherFuerEreignis && wechsel) wechsel = { ...wechsel, skelettVorher: s.vorherFuerEreignis };
+      // ── DER STAND EINES GELEERTEN SKELETTS (30.11.2026) ──────────────────
+      //
+      // Bleibt nichts uebrig, faehrt der Stand vor der Folge im Ereignis mit, sonst kaeme er nie
+      // zurueck. Auch nach einem reinen Tausch, der kein Wechsel ist: ein Skelett aus nur einer
+      // Blockphase leert sich, wenn Laufen die Hauptsportart wird — und der Tausch zurueck
+      // Sekunden spaeter fand vorher nichts mehr. Ohne Ereignis traegt ihn eines ohne Kern
+      // (sportwechselLaeuft uebergeht es). Bleibt ein Skelett, traegt es den Stand selbst.
+      const traeger = wechsel !== undefined ? wechsel : bisher;
+      if (s.vorherFuerEreignis) {
+        wechsel = { ...(traeger ?? { am: jetzt, abgelegt: [], neu: [] }), skelettFolge: { ...s.vorherFuerEreignis, am: jetzt } };
+      } else if (traeger?.skelettFolge) {
+        wechsel = ohneSkelettFolge(traeger);
+      }
     }
   }
+  // Wer das Skelett selbst setzt, beantwortet einen geleerten Stand: er kehrt danach nicht zurueck.
+  const skelettGesetzt = "trainingSkeleton" in patch && patch.trainingSkeleton !== undefined;
+  if (skelettGesetzt && wechsel) wechsel = ohneSkelettFolge(wechsel);
 
   const mitSkelett = {
     ...patch,
     ...(skelettNachWechsel !== undefined ? { trainingSkeleton: skelettNachWechsel } : {}),
-    ...(wechsel !== undefined ? { letzterSportwechsel: wechsel } : {}),
+    ...(wechsel !== undefined
+      ? { letzterSportwechsel: wechsel }
+      : skelettGesetzt
+        ? // Ohne gelesenes Ereignis: nur den gemerkten Stand entfernen, in derselben Anweisung.
+          { letzterSportwechsel: sql`${athleteProfiles.letzterSportwechsel} - 'skelettFolge'` }
+        : {}),
   };
   const werte = planRelevant ? { ...mitSkelett, settingsChangedAt: new Date() } : mitSkelett;
   // Drizzle wirft "No values to set", wenn nichts Schreibbares uebrig bleibt.
@@ -2953,17 +2981,20 @@ export async function addManualActivity(
     startedAt?: string | null;
   },
 ) {
+  // Ganzzahl-Spalten (ganzeZahl): "45.5 Minuten" oder RPE 6.5 aus dem Gespraech lehnte Postgres
+  // sonst ab, und die Einheit fehlte (Review 30.11.2026, wie korrigiereAktivitaet).
+  const dauer = ganzeZahl(a.durationMin) ?? 0;
   await db.insert(activitiesTable).values({
     userId,
     date: a.date,
     title: a.title,
     type: a.type,
     distanceKm: a.distanceKm,
-    durationMin: a.durationMin,
-    avgHr: a.avgHr,
-    avgPaceMinPerKm: a.distanceKm > 0 ? a.durationMin / a.distanceKm : null,
+    durationMin: dauer,
+    avgHr: ganzeZahl(a.avgHr) ?? null,
+    avgPaceMinPerKm: a.distanceKm > 0 ? dauer / a.distanceKm : null,
     source: "Manuell",
-    rpe: a.rpe,
+    rpe: ganzeZahl(a.rpe) ?? null,
     feeling: a.feeling,
     startedAt: a.startedAt ?? null,
   });
@@ -4008,7 +4039,7 @@ export async function setPlannedWorkout(
         // bleibt die Morgeneinheit eine Morgeneinheit.
         slot: existing.slot,
         sessionTyp: values.sessionTyp ?? null,
-        durationMin: values.durationMin ?? null,
+        durationMin: ganzeZahl(values.durationMin) ?? null,
         arbeitMin: values.arbeitMin ?? null,
         // undefined = nicht erwaehnt, also stehen lassen.
         ...(values.startTime === undefined ? {} : { startTime: values.startTime }),
@@ -4072,7 +4103,7 @@ export async function setPlannedWorkout(
       detail: values.detail,
       slot,
       sessionTyp: values.sessionTyp ?? null,
-      durationMin: values.durationMin ?? null,
+      durationMin: ganzeZahl(values.durationMin) ?? null,
       arbeitMin: values.arbeitMin ?? null,
       startTime: values.startTime ?? null,
       // Vorgabe bleibt der bisherige Text — nur wer eine eigene Herkunft
@@ -4192,7 +4223,8 @@ export async function replacePlannedWorkouts(
     // widerspruchsfrei — der Slot-Vergleich genuegt.
     const einzufuegen = workouts.filter((w) => !geschuetzt.has(`${w.date}|${w.slot ?? "ganztags"}`));
     if (einzufuegen.length > 0) {
-      await tx.insert(plannedWorkouts).values(einzufuegen.map((w) => ({ userId, ...planTexteIntern(w) })));
+      // duration_min ist eine Ganzzahl: 37.5 geplante Minuten liessen sonst den ganzen Block scheitern.
+      await tx.insert(plannedWorkouts).values(einzufuegen.map((w) => ({ userId, ...planTexteIntern(w), durationMin: ganzeZahl(w.durationMin) })));
     }
   });
 }
@@ -4263,7 +4295,7 @@ export async function saeeStandardZeilen(
       detail: w.detail,
       slot: w.slot ?? "ganztags",
       sessionTyp: w.sessionTyp ?? null,
-      durationMin: w.durationMin ?? null,
+      durationMin: ganzeZahl(w.durationMin) ?? null,
       // Der Punkt der ganzen Uebung: diese Zeile ist Saat, keine Abmachung.
       herkunft: "standard",
       // R-35: pushbar ist der Regelfall. "pending_approval" heisst "bereit fuer
@@ -6422,6 +6454,9 @@ export async function resetCoachKnowledge(userId: string) {
       // Einrichtung fuehrt Teil-Aenderungen zusammen (mergeSkelett) und haette
       // den alten Dienstag nie entfernt.
       trainingSkeleton: null,
+      // Ebenso der gemerkte Stand eines kurz zuvor geleerten Skeletts (letzter_sportwechsel.
+      // skelettFolge, 30.11.2026) — sonst braechte ihn der naechste Sportwechsel zurueck.
+      letzterSportwechsel: sql`${athleteProfiles.letzterSportwechsel} - 'skelettFolge'`,
     })
     .where(eq(athleteProfiles.userId, userId));
 }
@@ -8241,18 +8276,30 @@ export const PLAN_SPERRE_GILT_MS = CLAIM_TIMEOUT_MS;
 
 /**
  * Was ein wartender Anstoss je Blick braucht (lib/planAnstoss.ts naechsterAnstossSchritt): die
- * Sperre des laufenden Neuaufbaus, den Anker des letzten erfolgreichen und die letzte
- * planungsrelevante Aenderung der Einstellungen. null, wenn es kein Profil gibt.
+ * Sperre des laufenden Neuaufbaus, den Anker des letzten erfolgreichen, die letzte
+ * planungsrelevante Aenderung der Einstellungen und wann der letzte Neuaufbau scheiterte.
+ * null, wenn es kein Profil gibt.
  */
-export async function ladeAnstossLage(userId: string): Promise<{ sperreSeit: Date | null; anker: Date | null; einstellungenAm: Date | null } | null> {
+export async function ladeAnstossLage(
+  userId: string,
+): Promise<{ sperreSeit: Date | null; anker: Date | null; einstellungenAm: Date | null; fehlerAm: Date | null } | null> {
   const [z] = await db
     .select({
       sperreSeit: athleteProfiles.planRegenClaimedAt,
       anker: athleteProfiles.planLastRegeneratedAt,
       einstellungenAm: athleteProfiles.settingsChangedAt,
+      versuchAm: athleteProfiles.planLastAttemptAt,
+      fehler: athleteProfiles.planLastRegenerationError,
     })
     .from(athleteProfiles)
     .where(eq(athleteProfiles.userId, userId))
     .limit(1);
-  return z ? { sperreSeit: z.sperreSeit ?? null, anker: z.anker ?? null, einstellungenAm: z.einstellungenAm ?? null } : null;
+  if (!z) return null;
+  return {
+    sperreSeit: z.sperreSeit ?? null,
+    anker: z.anker ?? null,
+    einstellungenAm: z.einstellungenAm ?? null,
+    // recordRegenerationOutcome schreibt bei einem Fehler den Versuch mit; vermerkePlanAnstoss loescht den Fehler.
+    fehlerAm: z.fehler ? (z.versuchAm ?? null) : null,
+  };
 }

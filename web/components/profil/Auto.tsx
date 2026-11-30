@@ -43,7 +43,8 @@ function Status({ zustand, text }: { zustand: Zustand; text?: string }) {
 function useSpeichern(feld: ProfilFeld) {
   const [zustand, setZustand] = useState<Zustand>("ruht");
   const [fehler, setFehler] = useState<string | undefined>(undefined);
-  const [, starte] = useTransition();
+  // `laeuft`: noch ein Speichern unterwegs (alle Transitionen dieses Felds zusammen).
+  const [laeuft, starte] = useTransition();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const speichere = (wert: string | string[]) => {
@@ -69,7 +70,7 @@ function useSpeichern(feld: ProfilFeld) {
     });
   };
 
-  return { zustand, fehler, speichere };
+  return { zustand, fehler, speichere, laeuft };
 }
 
 const FELD_KLASSE =
@@ -190,12 +191,12 @@ export function AutoWahl({
   hinweis?: ReactNode;
   spalten?: 1 | 2 | 3;
 }) {
-  const { zustand, fehler, speichere } = useSpeichern(feld);
+  const { zustand, fehler, speichere, laeuft } = useSpeichern(feld);
   const [gewaehlt, setGewaehlt] = useState(wert);
   // Aendert sich der Stand auf dem Server (ein Tausch, das Werkzeug des Coachs), gilt er —
   // siehe AutoMehrfach. Waehrend des Speicherns zeigt die Wahl, was angetippt wurde.
   const [gesehen, setGesehen] = useState(wert);
-  if (gesehen !== wert) {
+  if (gesehen !== wert && !laeuft) {
     setGesehen(wert);
     setGewaehlt(wert);
   }
@@ -262,7 +263,7 @@ export function AutoMehrfach({
   wert: string[];
   hinweis?: ReactNode;
 }) {
-  const { zustand, fehler, speichere } = useSpeichern(feld);
+  const { zustand, fehler, speichere, laeuft } = useSpeichern(feld);
   const [gewaehlt, setGewaehlt] = useState<string[]>(wert);
   // ── DER SERVER GEWINNT, SOBALD ER SICH AENDERT (30.11.2026) ───────────────
   //
@@ -270,10 +271,12 @@ export function AutoMehrfach({
   // Hauptsportart, nahm der Server sie aus den Zweitsportarten — die Pillen zeigten aber
   // weiter die alte Auswahl: beim Konto 9bb8c1ed stand Laufsport angekreuzt, waehrend das
   // Profil nur noch Radsport kannte, und der Plan wurde ohne Laufen gebaut. Jetzt gilt nach
-  // jedem Speichern (revalidatePath) wieder, was gespeichert ist.
+  // jedem Speichern (revalidatePath) wieder, was gespeichert ist — aber erst, wenn nichts mehr
+  // unterwegs ist: der Stand nach dem ersten von zwei schnellen Klicks wuerde sonst den zweiten
+  // Haken wegnehmen, und ein dritter Klick in dieser Luecke schriebe ihn ab (Review 30.11.2026).
   const serverStand = wert.join("|");
   const [gesehen, setGesehen] = useState(serverStand);
-  if (gesehen !== serverStand) {
+  if (gesehen !== serverStand && !laeuft) {
     setGesehen(serverStand);
     setGewaehlt(wert);
   }

@@ -71,12 +71,23 @@ test("Waechter: /profil und das Werkzeug gehen durch die eine Regel im einzigen 
   assert.match(sport, /planeNachSportwechsel\(user\.sub, r\)/);
 });
 
+test("Waechter: ohne neue Hauptsportart schreibt updateAthleteProfile `sport` nicht mit (kein verlorenes Update)", () => {
+  // Review 30.11.2026: ein Schreiben NUR der Zweitsportarten schrieb den eben gelesenen `sport` mit —
+  // eine gleichzeitige Aenderung durch das Werkzeug des Coachs haette er zurueckgesetzt.
+  const src = readFileSync(new URL("../lib/repo.ts", import.meta.url), "utf8");
+  assert.match(src, /patch = \{ \.\.\.patch, \.\.\.\(patch\.sport !== undefined \? \{ sport: wahl\.sport as Sport \} : \{\}\), secondarySports: wahl\.secondarySports \};/);
+});
+
 test("Waechter: /profil zeigt nach jedem Speichern, was gespeichert ist (keine veralteten Haekchen)", () => {
   // Konto 9bb8c1ed: nach einem Wechsel der Hauptsportart stand Laufsport unter «Dazu noch»
   // angekreuzt, waehrend das Profil nur noch Radsport kannte.
   const src = readFileSync(new URL("../components/profil/Auto.tsx", import.meta.url), "utf8");
   const mehrfach = src.slice(src.indexOf("export function AutoMehrfach("));
-  assert.match(mehrfach, /const serverStand = wert\.join\("\|"\);\s*const \[gesehen, setGesehen\] = useState\(serverStand\);\s*if \(gesehen !== serverStand\) \{\s*setGesehen\(serverStand\);\s*setGewaehlt\(wert\);\s*\}/);
+  assert.match(mehrfach, /const serverStand = wert\.join\("\|"\);\s*const \[gesehen, setGesehen\] = useState\(serverStand\);\s*if \(gesehen !== serverStand && !laeuft\) \{\s*setGesehen\(serverStand\);\s*setGewaehlt\(wert\);\s*\}/);
+  // Erst wenn nichts mehr unterwegs ist (Review 30.11.2026): `laeuft` ist der Pending-Zustand der Transition.
+  assert.match(src, /const \[laeuft, starte\] = useTransition\(\);/);
+  assert.match(mehrfach, /const \{ zustand, fehler, speichere, laeuft \} = useSpeichern\(feld\);/);
   const wahl = src.slice(src.indexOf("export function AutoWahl("), src.indexOf("export function AutoMehrfach("));
-  assert.match(wahl, /const \[gesehen, setGesehen\] = useState\(wert\);\s*if \(gesehen !== wert\) \{\s*setGesehen\(wert\);\s*setGewaehlt\(wert\);\s*\}/);
+  assert.match(wahl, /const \[gesehen, setGesehen\] = useState\(wert\);\s*if \(gesehen !== wert && !laeuft\) \{\s*setGesehen\(wert\);\s*setGewaehlt\(wert\);\s*\}/);
+  assert.match(wahl, /const \{ zustand, fehler, speichere, laeuft \} = useSpeichern\(feld\);/);
 });

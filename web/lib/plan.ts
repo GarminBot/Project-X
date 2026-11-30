@@ -2866,22 +2866,28 @@ export function deferPlanRegeneration(
         return;
       }
       // Laenger offen (eine lange Chat-Antwort, oder ein after(), das nie lief): zusammenfuehren UND
-      // ein eigenes after() — laufen beide, fasst der Nachlauf die zwei Anstoesse zusammen.
+      // ein eigenes after() — als Netz, falls das erste nie laeuft. Laufen beide, schickt nur das
+      // erste ab (unten).
       offeneAnstoesse.set(userId, { ...zusammen, seit: angestossenUm });
     } else {
       offeneAnstoesse.set(userId, { quellen: [source], forcePush, direktErzwingen, angestossenUm, seit: angestossenUm });
     }
   }
-  // Was dieses after() abschickt, wenn ein frueheres den offenen Anstoss schon genommen hat.
-  const eigener: OffenerAnstoss =
-    mindestabstandMs > 0
-      ? { quellen: [source], forcePush, direktErzwingen, angestossenUm, seit: angestossenUm }
-      : (offeneAnstoesse.get(userId) ?? { quellen: [source], forcePush, direktErzwingen, angestossenUm, seit: angestossenUm });
 
   after(async () => {
-    // Was bis jetzt dazukam, faehrt mit; ein spaeterer Anstoss beginnt einen eigenen.
-    const anstoss: OffenerAnstoss = mindestabstandMs > 0 ? eigener : (offeneAnstoesse.get(userId) ?? eigener);
-    if (mindestabstandMs <= 0) offeneAnstoesse.delete(userId);
+    let anstoss: OffenerAnstoss;
+    if (mindestabstandMs > 0) {
+      anstoss = { quellen: [source], forcePush, direktErzwingen, angestossenUm, seit: angestossenUm };
+    } else {
+      // Was bis jetzt dazukam, faehrt mit; ein spaeterer Anstoss beginnt einen eigenen. Ist keiner
+      // mehr offen, hat ein frueheres after() ihn schon abgeschickt — mit diesem darin, denn er
+      // wurde beim Aufruf aufgenommen. Ein zweites Abschicken waere ein doppelter Nachlauf (und
+      // nach "erledigt" ein zweiter Abgleich mit der Uhr).
+      const offen = offeneAnstoesse.get(userId);
+      if (!offen) return;
+      anstoss = offen;
+      offeneAnstoesse.delete(userId);
+    }
     const quelle = anstoss.quellen.join(" + ");
 
     // ── WAEHREND DES KENNENLERNENS WIRD NICHT GEPLANT ──────────────────────
@@ -2971,22 +2977,33 @@ export async function planeNachAnstoss(
   // Fuer den Neuaufbau selbst bleibt genug Zeit: hoechstens ANSTOSS_WARTEN_MAX_MS warten,
   // und nie so lange, dass dem Modellaufruf weniger als die Haelfte des Budgets bliebe.
   const frist = Math.min(Date.now() + ANSTOSS_WARTEN_MAX_MS, a.budgetEndetUm - (a.budgetEndetUm - Date.now()) / 2);
-  let laufNachAnstossGesehen = false;
+  // Der Beginn des letzten Laufs, der die Sperre nach dem Anstoss hielt (lib/planAnstoss.ts).
+  let laufNachAnstossSeit: number | null = null;
   for (;;) {
-    const lage = await ladeAnstossLage(userId);
+    let lage: Awaited<ReturnType<typeof ladeAnstossLage>>;
+    try {
+      lage = await ladeAnstossLage(userId);
+    } catch (err) {
+      // Ein Aussetzer der Datenbank (Pooler) beendet das Warten nicht: bis zu 100 Blicke in fuenf
+      // Minuten, einer davon darf scheitern (Review 30.11.2026). Erst an der Frist ist Schluss.
+      console.warn(`Plan-Nachlauf fuer ${userId}: Blick auf die Datenbank fehlgeschlagen, naechster Versuch:`, err);
+      if (Date.now() + ANSTOSS_TAKT_MS > frist) return { ok: false, nachlauf: "aufgegeben", error: "Der Neuaufbau konnte nicht nachgeholt werden." };
+      await new Promise((r) => setTimeout(r, ANSTOSS_TAKT_MS));
+      continue;
+    }
     if (!lage) return { ok: false, error: "Kein Profil zu diesem Konto." };
-    const schritt = naechsterAnstossSchritt(lage, a.angestossenUm, { jetzt: Date.now(), sperreGiltMs: PLAN_SPERRE_GILT_MS, laufNachAnstossGesehen });
+    const schritt = naechsterAnstossSchritt(lage, a.angestossenUm, { jetzt: Date.now(), sperreGiltMs: PLAN_SPERRE_GILT_MS, laufNachAnstossSeit });
     if (schritt.art === "erledigt") {
       console.log(`Plan-Nachlauf fuer ${userId} ("${a.source}"): ein Neuaufbau hat danach gelesen — erledigt.`);
       if (a.forcePush) await syncPlanToWatch(userId, { garminFreigabe: true }).catch((err) => console.error(`Plan-Nachlauf ${userId}: Uhr-Freigabe fehlgeschlagen:`, err));
       return { ok: true, nachlauf: "erledigt" };
     }
     if (schritt.art === "verpasst") {
-      console.warn(`Plan-Nachlauf fuer ${userId} ("${a.source}"): der Neuaufbau nach dem Anstoss kam ohne Ergebnis zurueck — die Planpflege holt nach.`);
-      return { ok: false, nachlauf: "verpasst", error: "Der Neuaufbau nach diesem Anstoss ist ohne Ergebnis geblieben." };
+      console.warn(`Plan-Nachlauf fuer ${userId} ("${a.source}"): der Neuaufbau nach dem Anstoss ist gescheitert — die Planpflege holt nach.`);
+      return { ok: false, nachlauf: "verpasst", error: "Der Neuaufbau nach diesem Anstoss ist gescheitert." };
     }
     if (schritt.art === "warten") {
-      if (schritt.nachDemAnstoss) laufNachAnstossGesehen = true;
+      if (schritt.grund === "lauf" && schritt.nachDemAnstoss) laufNachAnstossSeit = Math.max(laufNachAnstossSeit ?? 0, schritt.sperreSeit);
       if (Date.now() + schritt.ms > frist) {
         console.warn(`Plan-Nachlauf fuer ${userId} ("${a.source}"): nach ${Math.round((Date.now() - a.angestossenUm) / 1000)} s aufgegeben (${schritt.grund === "lauf" ? "ein Neuaufbau haelt die Sperre" : "keine Ruhe auf /profil"}) — die Planpflege holt nach.`);
         return { ok: false, nachlauf: "aufgegeben", error: "Der Neuaufbau konnte nicht nachgeholt werden." };

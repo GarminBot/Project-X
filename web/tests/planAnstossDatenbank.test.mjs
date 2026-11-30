@@ -120,7 +120,7 @@ test("der fremde Anstoss (Trainingspartner) bleibt begrenzt: hoechstens einer je
   }
 });
 
-test("ein Anstoss mehr als 30 s spaeter in derselben langen Antwort: zusammengefuehrt, die Freigabe des ersten bleibt", async (t) => {
+test("ein Anstoss mehr als 30 s spaeter in derselben langen Antwort: zusammengefuehrt, die Freigabe des ersten bleibt, EIN Nachlauf", async (t) => {
   if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
   const { deferPlanRegeneration } = await import("../lib/plan.ts");
   const id = await konto();
@@ -132,11 +132,33 @@ test("ein Anstoss mehr als 30 s spaeter in derselben langen Antwort: zusammengef
     deferPlanRegeneration(id, "Sportarten geändert: Radsport neu", false);
     assert.equal(globalThis.__nachAntwort.length, 2, "ein zweites after() als Netz, falls das erste nie laeuft");
     await f.antworten();
-    assert.equal(f.aufrufe.length, 2);
-    for (const a of f.aufrufe) {
-      assert.equal(a.body.source, "vom Coach im Gespräch angepasst + Sportarten geändert: Radsport neu");
-      assert.equal(a.body.forcePush, true, "die Freigabe des ersten geht nicht verloren");
-    }
+    // Review 30.11.2026: beide liefen — vorher schickten beide ab (zwei Nachlaeufe, nach "erledigt"
+    // ein zweiter Abgleich mit der Uhr). Das zweite findet nichts Offenes mehr und schweigt.
+    assert.equal(f.aufrufe.length, 1, "genau ein Nachlauf");
+    assert.equal(f.aufrufe[0].body.source, "vom Coach im Gespräch angepasst + Sportarten geändert: Radsport neu");
+    assert.equal(f.aufrufe[0].body.forcePush, true, "die Freigabe des ersten geht nicht verloren");
+  } finally {
+    Date.now = echt;
+    f.zurueck();
+    await weg(id);
+  }
+});
+
+test("laeuft das erste after() nie, schickt das zweite den zusammengefuehrten Anstoss ab", async (t) => {
+  if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
+  const { deferPlanRegeneration } = await import("../lib/plan.ts");
+  const id = await konto();
+  const f = abfangen();
+  const echt = Date.now;
+  try {
+    deferPlanRegeneration(id, "vom Coach im Gespräch angepasst", true);
+    Date.now = () => echt() + 31_000;
+    deferPlanRegeneration(id, "Sportarten geändert: Radsport neu", false);
+    const [, zweites] = globalThis.__nachAntwort.splice(0);
+    await zweites();
+    assert.equal(f.aufrufe.length, 1);
+    assert.equal(f.aufrufe[0].body.source, "vom Coach im Gespräch angepasst + Sportarten geändert: Radsport neu");
+    assert.equal(f.aufrufe[0].body.forcePush, true);
   } finally {
     Date.now = echt;
     f.zurueck();

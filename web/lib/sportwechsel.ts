@@ -87,7 +87,8 @@ export function sportwechselBuendeln(a: {
 }): SportwechselFolge | null {
   const schritt = sportwechselEreignis(a.vorher, a.nachher, a.am);
   if (!schritt) return null;
-  const b = a.bisher ?? null;
+  // Ein Ereignis ohne Kern traegt nur den Stand eines geleerten Skeletts — kein Wechsel, keine Folge.
+  const b = hatSportwechselKern(a.bisher) ? a.bisher! : null;
   const abstand = b?.am ? Date.parse(a.am) - Date.parse(b.am) : NaN;
   const laufend = !!b && Array.isArray(b.basis) && Number.isFinite(abstand) && abstand >= 0 && abstand < SPORTWECHSEL_FOLGE_MS;
   if (laufend) {
@@ -109,9 +110,25 @@ export function sportwechselGrund(e: SportwechselEreignis): string {
   return `Sportarten geändert: ${teile.join(", ")}`;
 }
 
+/**
+ * Traegt das Ereignis einen Wechsel? Ein Ereignis ohne abgelegte und ohne neue Sportart traegt nur
+ * den Stand eines geleerten Skeletts (`skelettFolge`, nach einem reinen Tausch von Haupt- und
+ * Zweitsportart) — fuer Kontext, Auftrag, /profil und die Folge ist es kein Wechsel.
+ */
+export function hatSportwechselKern(e: SportwechselKern | null | undefined): boolean {
+  return !!e && ((e.abgelegt?.length ?? 0) > 0 || (e.neu?.length ?? 0) > 0);
+}
+
+/** Das Ereignis ohne den Stand eines geleerten Skeletts — null, wenn ohne ihn kein Wechsel bleibt. */
+export function ohneSkelettFolge(e: SportwechselEreignis): SportwechselEreignis | null {
+  const { skelettFolge: _weg, ...rest } = e;
+  void _weg;
+  return hatSportwechselKern(rest) ? rest : null;
+}
+
 /** Gilt der Wechsel noch (die ersten SPORTWECHSEL_TAGE Tage, nach dem Zuercher Kalender)? */
 export function sportwechselLaeuft(e: SportwechselEreignis | null | undefined, heute: string): e is SportwechselEreignis {
-  if (!e?.am) return false;
+  if (!e?.am || !hatSportwechselKern(e)) return false;
   const tag = zurichDayKey(new Date(e.am));
   const tage = Math.round((Date.parse(`${heute}T00:00:00Z`) - Date.parse(`${tag}T00:00:00Z`)) / 86_400_000);
   return tage >= 0 && tage < SPORTWECHSEL_TAGE;

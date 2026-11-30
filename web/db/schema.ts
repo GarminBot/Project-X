@@ -1389,10 +1389,14 @@ export type SportwechselEreignis = SportwechselKern & {
   /** Der Wechsel, der vor der Folge galt — er gilt wieder, wenn die Folge netto nichts aendert. */
   davor?: SportwechselKern | null;
   /**
-   * Nur wenn der Wechsel das Wochenskelett ganz geleert hat: sein Stand vor der Folge
-   * (lib/skeleton.ts skelettNachSportwechselFolge). Sonst traegt ihn der Vermerk im Skelett.
+   * Nur solange ein Schreiben der Sportarten das Wochenskelett ganz geleert hat: sein Stand vor
+   * der Folge, mit den Sportarten davor und dem Zeitpunkt des Schritts (lib/skeleton.ts
+   * skelettNachSportwechselFolge). Sonst traegt ihn der Vermerk im Skelett. Eigener Zeitpunkt,
+   * weil auch ein reiner Tausch von Haupt- und Zweitsportart das Skelett leeren kann (die
+   * Blockphase gilt nur mit Rad/MTB als Hauptsportart) — dann gibt es keinen Wechsel, und der
+   * Kern bleibt leer (`sportwechselLaeuft` uebergeht ein Ereignis ohne Kern).
    */
-  skelettVorher?: TrainingSkeleton | null;
+  skelettFolge?: { vorher: TrainingSkeleton; basis: string[]; am: string } | null;
 };
 
 /** Ein Segment eines Rennresultats (16.5.1): Zeit, Perzentil im Feld (Top-x %, kleiner = besser), Penalty. */

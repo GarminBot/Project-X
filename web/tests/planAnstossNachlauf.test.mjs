@@ -12,8 +12,8 @@ const { naechsterAnstossSchritt, nimmAnstossAuf, ANSTOSS_RUHE_MS, ANSTOSS_TAKT_M
 
 const T = Date.UTC(2026, 10, 30, 16, 35);
 const d = (ms) => (ms == null ? null : new Date(ms));
-const lage = ({ sperre = null, anker = null, einst = null } = {}) => ({ sperreSeit: d(sperre), anker: d(anker), einstellungenAm: d(einst) });
-const o = (jetzt, gesehen = false) => ({ jetzt, sperreGiltMs: 600_000, laufNachAnstossGesehen: gesehen });
+const lage = ({ sperre = null, anker = null, einst = null, fehler = null } = {}) => ({ sperreSeit: d(sperre), anker: d(anker), einstellungenAm: d(einst), fehlerAm: d(fehler) });
+const o = (jetzt, seit = null) => ({ jetzt, sperreGiltMs: 600_000, laufNachAnstossSeit: seit });
 
 test("erledigt erst ein Lauf, der NACH dem Anstoss gelesen hat", () => {
   assert.deepEqual(naechsterAnstossSchritt(lage({ anker: T + 1 }), T, o(T + 50_000)), { art: "erledigt" });
@@ -22,14 +22,26 @@ test("erledigt erst ein Lauf, der NACH dem Anstoss gelesen hat", () => {
 });
 
 test("ein laufender Lauf: warten — und merken, ob er nach dem Anstoss begann", () => {
-  assert.deepEqual(naechsterAnstossSchritt(lage({ sperre: T - 5_000 }), T, o(T + 1_000)), { art: "warten", ms: ANSTOSS_TAKT_MS, grund: "lauf", nachDemAnstoss: false });
-  assert.deepEqual(naechsterAnstossSchritt(lage({ sperre: T + 2_000 }), T, o(T + 3_000)), { art: "warten", ms: ANSTOSS_TAKT_MS, grund: "lauf", nachDemAnstoss: true });
+  assert.deepEqual(naechsterAnstossSchritt(lage({ sperre: T - 5_000 }), T, o(T + 1_000)), { art: "warten", ms: ANSTOSS_TAKT_MS, grund: "lauf", nachDemAnstoss: false, sperreSeit: T - 5_000 });
+  assert.deepEqual(naechsterAnstossSchritt(lage({ sperre: T + 2_000 }), T, o(T + 3_000)), { art: "warten", ms: ANSTOSS_TAKT_MS, grund: "lauf", nachDemAnstoss: true, sperreSeit: T + 2_000 });
   // Eine abgelaufene Sperre (der Lauf starb ohne Freigabe) haelt nicht auf.
   assert.equal(naechsterAnstossSchritt(lage({ sperre: T - 700_000 }), T, o(T + 1_000)).art, "planen");
 });
 
-test("der Lauf nach dem Anstoss kam ohne Ergebnis zurueck: kein zweiter Versuch von hier", () => {
-  assert.deepEqual(naechsterAnstossSchritt(lage({ anker: T - 60_000 }), T, o(T + 60_000, true)), { art: "verpasst" });
+test("der Neuaufbau nach dem Anstoss ist gescheitert: kein zweiter Versuch von hier", () => {
+  // Er begann T+2 s und schrieb seinen Fehler T+50 s — der Versuch steht seit seinem Beginn.
+  assert.deepEqual(naechsterAnstossSchritt(lage({ anker: T - 60_000, fehler: T + 50_000 }), T, o(T + 60_000, T + 2_000)), { art: "verpasst" });
+});
+
+test("eine Sperre ohne Neuaufbau (Saat des Standardplans, Wochenplanung ohne Arbeit): der Anstoss plant selbst", () => {
+  // Review 30.11.2026: "Einrichtung abgeschlossen" stoesst an, das Dashboard saet im selben Moment
+  // den Standardplan unter derselben Sperre — kein Anker, kein Fehler. Vorher hiess das "verpasst",
+  // und der erste Plan des Coachs blieb bis zur Planpflege aus.
+  assert.equal(naechsterAnstossSchritt(lage({ anker: null }), T, o(T + 60_000, T + 2_000)).art, "planen");
+  // Ein alter Fehler (vor dem Beginn dieses Laufs) zaehlt nicht.
+  assert.equal(naechsterAnstossSchritt(lage({ anker: T - 60_000, fehler: T - 30_000 }), T, o(T + 60_000, T + 2_000)).art, "planen");
+  // Ohne gesehenen Lauf nach dem Anstoss zaehlt auch ein frischer Fehler nicht — er gehoert einem Lauf von davor.
+  assert.equal(naechsterAnstossSchritt(lage({ anker: T - 60_000, fehler: T + 1_000 }), T, o(T + 60_000)).art, "planen");
 });
 
 test("solange auf /profil geklickt wird, wartet er auf Ruhe", () => {
@@ -54,17 +66,22 @@ test("Anstoesse im selben Prozess fahren mit: Freigabe und Direktweg zaehlen, de
  * den Stand beim Start und braucht `dauerMs`. Wie die Route: wer planen will, waehrend ein anderer
  * die Sperre hat, wartet einen Takt (laeuftBereits).
  */
-function simuliere(klicks, dauerMs = 40_000) {
+function simuliere(klicks, dauerMs = 40_000, saaten = []) {
   const db = { sperreSeit: null, anker: null, einstellungenAm: null };
   let zustand = null;
   let lauf = null;
+  // Eine Saat des Standardplans: haelt die Sperre kurz, ohne Anker und ohne Fehler.
+  let saat = null;
+  const offeneSaaten = [...saaten];
   const laeufe = [];
-  const warter = klicks.map((k) => ({ angestossenUm: k.t + 1, wach: k.t + 1, gesehen: false, ende: null }));
+  const warter = klicks.map((k) => ({ angestossenUm: k.t + 1, wach: k.t + 1, seit: null, ende: null }));
   let ki = 0;
   for (let schritte = 0; schritte < 100_000; schritte++) {
     const zeiten = [];
     if (ki < klicks.length) zeiten.push(klicks[ki].t);
     if (lauf) zeiten.push(lauf.ende);
+    if (saat) zeiten.push(saat.ende);
+    if (offeneSaaten.length > 0) zeiten.push(offeneSaaten[0].t);
     for (const w of warter) if (!w.ende) zeiten.push(w.wach);
     if (zeiten.length === 0) break;
     const jetzt = Math.min(...zeiten);
@@ -79,13 +96,25 @@ function simuliere(klicks, dauerMs = 40_000) {
       laeufe.push(lauf);
       lauf = null;
     }
+    if (saat && saat.ende === jetzt) {
+      db.sperreSeit = null;
+      saat = null;
+    }
+    while (offeneSaaten.length > 0 && offeneSaaten[0].t === jetzt) {
+      const n = offeneSaaten.shift();
+      // Wie beanspruchePlanNeuplanung: nur, wenn frei.
+      if (db.sperreSeit == null) {
+        db.sperreSeit = jetzt;
+        saat = { ende: jetzt + n.dauerMs };
+      }
+    }
     for (const w of warter) {
       if (w.ende || w.wach !== jetzt) continue;
-      const s = naechsterAnstossSchritt(lage({ sperre: db.sperreSeit, anker: db.anker, einst: db.einstellungenAm }), w.angestossenUm, o(jetzt, w.gesehen));
+      const s = naechsterAnstossSchritt(lage({ sperre: db.sperreSeit, anker: db.anker, einst: db.einstellungenAm }), w.angestossenUm, o(jetzt, w.seit));
       if (s.art === "erledigt" || s.art === "verpasst") {
         w.ende = s.art;
       } else if (s.art === "warten") {
-        if (s.nachDemAnstoss) w.gesehen = true;
+        if (s.grund === "lauf" && s.nachDemAnstoss) w.seit = Math.max(w.seit ?? 0, s.sperreSeit);
         w.wach = jetzt + s.ms;
       } else if (db.sperreSeit != null) {
         w.wach = jetzt + ANSTOSS_TAKT_MS;
@@ -114,6 +143,16 @@ test("die Klicks vom 30.11.: jeder Neuaufbau liest einen ruhigen Stand, der letz
   for (const w of r.warter) assert.ok(r.laeufe.some((l) => l.start > w.angestossenUm - 1), `${w.angestossenUm}`);
 });
 
+test("die Saat des Standardplans haelt die Sperre waehrend des Wartens: der erste Plan entsteht trotzdem", () => {
+  // "Einrichtung abgeschlossen" um T, das Dashboard saet T+19 s fuer 1.5 s — der Nachlauf wacht nach
+  // der Ruhe (T+20 s) mitten in der Saat auf und sieht ihre Sperre. Vorher: "verpasst", kein Plan
+  // bis zur Planpflege.
+  const r = simuliere([{ t: T, zustand: "eingerichtet" }], 40_000, [{ t: T + 19_000, dauerMs: 1_500 }]);
+  assert.ok(r.warter[0].seit != null, "der Nachlauf hat die Sperre der Saat gesehen");
+  assert.equal(r.warter[0].ende, "geplant");
+  assert.deepEqual(r.laeufe.map((l) => l.gelesen), ["eingerichtet"]);
+});
+
 test("ein Auftrag aus dem Chat waehrend eines laufenden Neuaufbaus kommt direkt danach dran", () => {
   const r = simuliere([
     { t: T, zustand: "Profil" },
@@ -138,6 +177,10 @@ test("Waechter: ein eigener Anstoss wird nie verworfen, der Nachlauf entscheidet
   assert.match(nachlauf, /naechsterAnstossSchritt\(/);
   assert.match(nachlauf, /if \("laeuftBereits" in r && r\.laeuftBereits\) \{[\s\S]{0,200}setTimeout\(res, ANSTOSS_TAKT_MS\)\);\s*continue;/, "nach laeuftBereits ein Takt Pause, dann warten");
   assert.match(nachlauf, /syncPlanToWatch\(userId, \{ garminFreigabe: true \}\)/, "die Freigabe fuer die Uhr geht nicht verloren");
+  // Ein Aussetzer der Datenbank beim Nachsehen beendet das Warten nicht (Review 30.11.2026).
+  assert.match(nachlauf, /try \{\s*lage = await ladeAnstossLage\(userId\);\s*\} catch \(err\) \{[\s\S]{0,600}setTimeout\(r, ANSTOSS_TAKT_MS\)\);\s*continue;/, "Blick gescheitert: einen Takt warten, weiter");
+  // Aufgegeben wird nur nach einem Fehler des Laufs nach dem Anstoss — die Saat des Standardplans ist keiner.
+  assert.match(nachlauf, /laufNachAnstossSeit = Math\.max\(laufNachAnstossSeit \?\? 0, schritt\.sperreSeit\)/);
 
   const route = readFileSync(new URL("../app/api/internal/plan-regenerate/route.ts", import.meta.url), "utf8");
   assert.match(route, /typeof body\.angestossenUm === "number"[\s\S]{0,200}planeNachAnstoss\(body\.userId/);

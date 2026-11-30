@@ -253,6 +253,24 @@ test("der Regelblock fuer den Prompt", async (t) => {
     assert.match(mehrsportRegeln({ sport: "radsport", level: "amateur", disziplinen: ["cycling", "running"], mehrsport: true, blockwoche: false }), /die HAUPTSPORTART \(Radsport\)[\s\S]*Die weiteren \(Laufen\)/);
   });
 
+  await t.test("Hyrox behaelt den Limiter (R-43): Laufen gehoert zum Wettkampf und ist oft der Limiter", () => {
+    // Review 30.11.2026: der Satz "die Hauptsportart fuehrt, die weiteren bleiben locker" verbot einem
+    // Hyrox-Athleten mit Laufsport dazu jeden harten Lauf. Fuer Hyrox gilt der Wortlaut von davor.
+    const r = mehrsportRegeln({ sport: "hyrox", level: "amateur", disziplinen: ["running"], mehrsport: true, blockwoche: false });
+    assert.match(r, /Nur EINE Disziplin traegt den harten Reiz dieser Woche, die anderen bleiben auf LIT\/Erhaltung/);
+    assert.match(r, /Verteilung nach LIMITER \(R-43\)/);
+    assert.match(r, /Erhaltungsdosis/);
+    assert.doesNotMatch(r, /HAUPTSPORTART/);
+    assert.doesNotMatch(r, /kein harter Reiz dort/);
+    // Und die Wochenpruefung meldet harte Laeufe bei Hyrox nicht als falsche Fuehrung.
+    const woche = [
+      { date: "2026-12-07", sessionTyp: "schwelle", watchSport: "running", title: "Lauf Schwelle" },
+      { date: "2026-12-09", sessionTyp: "z1z2", watchSport: "other", title: "Stationen locker" },
+    ];
+    const befunde = pruefeMehrsportWoche(woche, { sport: "hyrox", level: "amateur", disziplinen: ["running"], mehrsport: true, blockwoche: false });
+    assert.ok(!befunde.some((b) => /keine in der Hauptsportart/.test(b.text)), JSON.stringify(befunde));
+  });
+
   await t.test("Triathlon bekommt stattdessen den Verteilungs-Satz", () => {
     const r = mehrsportRegeln({ sport: "triathlon", level: "amateur", disziplinen: ["running", "cycling", "swimming"], mehrsport: true, blockwoche: false });
     assert.match(r, /Ausnahme von "eine fuehrende Disziplin"/);

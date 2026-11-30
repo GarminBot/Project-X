@@ -87,8 +87,8 @@ test("ein Skelett aus nur der Wochenzahl verschwindet — der Stand faehrt im Er
   });
   const ab = schritt(nurZahl, ["laufsport", "radsport"], ["laufsport"], 0);
   assert.equal(ab.skelett, null);
-  assert.deepEqual(ab.vorherFuerEreignis, nurZahl);
-  const wieder = schritt(null, ["laufsport"], ["laufsport", "radsport"], 0.5, { skelett: ab.vorherFuerEreignis, basis: ["laufsport", "radsport"], am: um(0) });
+  assert.deepEqual(ab.vorherFuerEreignis, { vorher: nurZahl, basis: ["laufsport", "radsport"] });
+  const wieder = schritt(null, ["laufsport"], ["laufsport", "radsport"], 0.5, { skelett: ab.vorherFuerEreignis.vorher, basis: ab.vorherFuerEreignis.basis, am: um(0) });
   assert.deepEqual(wieder.skelett, nurZahl);
   // Ohne den Stand im Ereignis oder nach der Folge: nichts.
   assert.equal(schritt(null, ["laufsport"], ["laufsport", "radsport"], 0.5).skelett, undefined);
@@ -106,6 +106,27 @@ test("Hauptsportart Rad -> Lauf -> Rad: die Blockphase kehrt zurueck", () => {
   assert.equal(weg.skelett.wochenregeln?.some((r) => r.typ === "block") ?? false, false, "nur mit Rad als Hauptsportart");
   const zurueck = schritt(ausDb(weg.skelett), ["laufsport", "radsport"], ["radsport", "laufsport"], 2);
   assert.deepEqual(zurueck.skelett, block);
+});
+
+test("ein Skelett aus nur der Blockphase: der Tausch leert es, der Stand faehrt mit, der Tausch zurueck bringt sie wieder", () => {
+  // Review 30.11.2026: ein reiner Tausch aendert die Menge nicht, es gibt kein Wechsel-Ereignis —
+  // der Stand muss trotzdem mitfahren (repo.ts legt ihn in ein Ereignis ohne Kern).
+  const nurBlock = normalisiereSkelett({
+    eintraege: [],
+    wochenregeln: [{ typ: "block", ab: "2026-11-30", bis: "2027-01-24", grund: "Vorbereitung" }],
+    gesetztAm: "2026-11-26T08:00:00.000Z",
+    quelle: "chat",
+  });
+  const weg = schritt(nurBlock, ["radsport", "laufsport"], ["laufsport", "radsport"], 0);
+  assert.equal(weg.skelett, null, "mit Laufen als Hauptsportart bleibt nichts");
+  assert.deepEqual(weg.vorherFuerEreignis, { vorher: nurBlock, basis: ["radsport", "laufsport"] });
+  const zurueck = schritt(null, ["laufsport", "radsport"], ["radsport", "laufsport"], 0.1, { skelett: weg.vorherFuerEreignis.vorher, basis: weg.vorherFuerEreignis.basis, am: um(0) });
+  assert.deepEqual(zurueck.skelett, nurBlock, "die Blockphase ist zurueck");
+  assert.equal(zurueck.vorherFuerEreignis, null);
+  // Zweimal getauscht, ohne zurueck: der Stand von vor der Folge faehrt weiter mit.
+  const nochmal = schritt(null, ["laufsport", "radsport"], ["laufsport", "radsport"], 0.2, { skelett: nurBlock, basis: ["radsport", "laufsport"], am: um(0.1) });
+  assert.equal(nochmal.skelett, null);
+  assert.deepEqual(nochmal.vorherFuerEreignis, { vorher: nurBlock, basis: ["radsport", "laufsport"] });
 });
 
 test("in der Einrichtung raeumt ein dazugewaehlter Sport nichts auf (wie bisher)", () => {

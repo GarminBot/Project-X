@@ -319,6 +319,8 @@ export async function executeTrainingLogTool(userId: string, input: TrainingLogT
   if (!dauer || dauer <= 0) {
     return "Zum Erfassen brauche ich die Dauer in Minuten — ohne sie kann ich die Belastung nicht berechnen.";
   }
+  // Ganze Minuten, wie gespeichert (activities.duration_min ist eine Ganzzahl) — die Rueckmeldung nennt dieselbe Zahl.
+  dauer = Math.round(dauer);
   if (dauer < 1 || dauer > 2880) return `${dauer} Minuten ist nicht plausibel — nichts erfasst.`;
   if (input.rpe != null && (input.rpe < 1 || input.rpe > 10)) {
     return `RPE ${input.rpe} liegt ausserhalb der Skala 1-10.`;
