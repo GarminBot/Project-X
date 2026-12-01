@@ -528,6 +528,19 @@ export function freiesFenster(bloecke: AchsenBlock[], ab: number, bisSpaetestens
  * lib/framework.ts. Diese Funktion entscheidet nur, WELCHES davon die
  * Schlagzeile traegt — sie rechnet nichts nach.
  */
+/**
+ * Zaehlt eine Planzeile von heute als noch offen (Tageslage.offeneZeilen)?
+ *
+ * Nicht "gemacht", "ruhetag" oder "trotzdem trainiert" (comparePlanToActual,
+ * lib/plan.ts). Bis zum 01.12.2026 zaehlte das Dashboard alles ausser
+ * "gemacht" als offen — eine Ruhetag-Zeile (auch die des Standardplans) war
+ * damit eine offene Zeile ohne Dauer, und die Schlagzeile sagte am Ruhetag
+ * "Heute steht noch etwas an im Plan, ohne feste Dauer".
+ */
+export function zaehltAlsOffen(outcome: string | null | undefined): boolean {
+  return outcome !== "gemacht" && outcome !== "ruhetag" && outcome !== "trotzdem trainiert";
+}
+
 export type Tageslage = {
   /** Fuer heute ist ausdruecklich Ruhe geplant. */
   ruhetag: boolean;

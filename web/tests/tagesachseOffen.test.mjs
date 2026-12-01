@@ -126,3 +126,27 @@ test("die Stille endet weiterhin an jetzt — ein verschobener Block macht sie n
   });
   for (const s of a.stille) assert.ok(s.bis <= 14 + 1e-9, `Stille bis ${s.bis} liegt hinter jetzt`);
 });
+
+// ── Am Ruhetag steht «Ruhetag», nicht «Heute steht noch etwas an» (01.12.2026) ─
+test("eine Ruhetag-Zeile im Plan ist nicht offen — die Schlagzeile sagt Ruhetag", async () => {
+  const { bestimmeUrteil, zaehltAlsOffen } = await import("../lib/tagesachse.ts");
+  // So kommt der Standardplan am Ruhetag aus comparePlanToActual.
+  const sollIst = [{ outcome: "ruhetag" }];
+  const offeneZeilen = sollIst.filter((t) => zaehltAlsOffen(t.outcome)).length;
+  assert.equal(offeneZeilen, 0);
+  const achse = baueAchse({ ...leer, jetzt: 10, geplant: [{ title: "Ruhetag", durationMin: 0, slot: "ganztags", startTime: null }] });
+  const u = bestimmeUrteil(achse, { ruhetag: true, erledigt: false, offeneZeilen });
+  assert.equal(u.kopf, "Ruhetag", `Schlagzeile: ${u.kopf} ${u.rest}`);
+  // Und die anderen Ergebnisse bleiben, was sie waren.
+  assert.equal(zaehltAlsOffen("ausgefallen"), true, "fuer heute heisst ausgefallen: steht noch aus");
+  assert.equal(zaehltAlsOffen("teilweise"), true);
+  assert.equal(zaehltAlsOffen(undefined), true);
+  assert.equal(zaehltAlsOffen("gemacht"), false);
+  assert.equal(zaehltAlsOffen("trotzdem trainiert"), false);
+});
+
+test("Verdrahtung: das Dashboard zaehlt offene Zeilen ueber zaehltAlsOffen", async () => {
+  const { readFileSync } = await import("node:fs");
+  const seite = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.match(seite, /offeneZeilen: todayAll\.filter\(\(_, i\) => zaehltAlsOffen\(heuteSollIst\[i\]\?\.outcome\)\)\.length,/);
+});

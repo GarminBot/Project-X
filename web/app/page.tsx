@@ -46,7 +46,7 @@ import { bestimmeTrainingsstatus } from "@/lib/trainingsstatus";
 import TagesAchse from "@/components/dashboard/TagesAchse";
 import { BelegZeile, Hinweis, Skala, type BelegZelle } from "@/components/dashboard/Bausteine";
 import { waehleBelege } from "@/lib/belegAuswahl";
-import { baueAchse, bestimmeUrteil, type Tageslage } from "@/lib/tagesachse";
+import { baueAchse, bestimmeUrteil, zaehltAlsOffen, type Tageslage } from "@/lib/tagesachse";
 import { wettkampfZuKalendertermin } from "@/lib/engines/wettkampf";
 import { baueProtokoll } from "@/lib/protokoll";
 import Protokoll from "@/components/dashboard/Protokoll";
@@ -661,7 +661,9 @@ export default async function Dashboard({
         ? { rennen: upcoming.name, tageBis: upcomingTaper.days }
         : null,
     lager: lager.aktiv ? { tag: lager.tagImLager, von: lager.tageGesamt } : null,
-    offeneZeilen: nochOffen.length,
+    // Ruhetag-Zeilen sind nicht offen (zaehltAlsOffen) — sonst verdeckten sie die
+    // Ruhetag-Schlagzeile. Die Achse bekommt weiter nochOffen.
+    offeneZeilen: todayAll.filter((_, i) => zaehltAlsOffen(heuteSollIst[i]?.outcome)).length,
     keinPlan: keinPlanHeute,
     // Ein ganztaegig eingetragener eigener Block hat keinen Platz auf der
     // Achse — die Schlagzeile muss ihn trotzdem kennen, sonst bietet sie ein
