@@ -313,3 +313,21 @@ test("Wochenstunden: eine Stufe unter drei Stunden fuer den Einsteiger mit zwei 
   assert.equal(stundenOptionFuer(4), "4", "die bestehenden Werte finden ihre Stufe wie bisher");
   assert.equal(stundenOptionFuer(6), "6.5");
 });
+
+test("Level-Satz: Einzahl und Mehrzahl stimmen an den Randwerten", () => {
+  // Amateur mit Belegen.
+  assert.match(levelSatz("amateur", { jahre: 1 }), /— 1 Jahr regelmässiges Training\./);
+  assert.match(levelSatz("amateur", { jahre: 3 }), /— 3 Jahre regelmässiges Training\./);
+  assert.match(levelSatz("amateur", { jahre: 12 }), /über 10 Jahre regelmässiges Training/);
+  assert.match(levelSatz("amateur", { jahre: 1, einheitenProWoche: 2, longestKm: 5 }), /1 Jahr regelmässiges Training, 5 km schaffst du sicher, rund 2 Einheiten pro Woche\./);
+  assert.match(levelSatz("amateur", { einheitenProWoche: 3.5 }), /rund 3\.5 Einheiten pro Woche/);
+  // Fundamentphase nach einer Pause: Verb mit.
+  assert.match(levelSatz("amateur", { jahre: 1, pauseWochen: 16 }), /— 1 Jahr Training zählt\./);
+  assert.match(levelSatz("amateur", { jahre: 3, pauseWochen: 16 }), /— 3 Jahre Training zählen\./);
+  assert.match(levelSatz("amateur", { jahre: 12, pauseWochen: 16 }), /— über 10 Jahre Training zählen\./);
+  for (const e of [{ jahre: 1 }, { jahre: 1, pauseWochen: 16 }, { jahre: 1, einheitenProWoche: 2 }]) {
+    assert.doesNotMatch(levelSatz("amateur", e), /\b1 Jahre\b|\b1 Einheiten\b/, JSON.stringify(e));
+  }
+  // Elite und Einsteiger nennen keine eigene Zahl ausser den festen Schwellen.
+  assert.doesNotMatch(levelSatz("elite", {}), /\d/);
+});

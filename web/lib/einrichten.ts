@@ -255,10 +255,10 @@ export function levelSatz(level: Level, e: LevelEingaben): string {
     return `Wir führen dich als Einsteiger${weil}. Das heisst: eine gleichmässige Steigerung mit lockeren Einheiten und ab und zu einem Tempo, und Steuerung nach Gefühl statt nach Pace.`;
   }
   if (e.jahre != null && e.jahre >= 1 && (e.pauseWochen ?? 0) >= FUNDAMENT_PAUSE_WOCHEN) {
-    return `Wir führen dich als Amateur — ${e.jahre >= 10 ? "über 10" : e.jahre} Jahre Training zählen. Nach der Pause beginnst du mit einer Fundamentphase: zwei Wochen locker, dann eine Schwelleneinheit pro Woche und ein ruhiger Aufbau, bis du wieder sicher im Training stehst. Danach gilt das normale Training.`;
+    return `Wir führen dich als Amateur — ${e.jahre >= 10 ? "über 10 Jahre Training zählen" : e.jahre === 1 ? "1 Jahr Training zählt" : `${e.jahre} Jahre Training zählen`}. Nach der Pause beginnst du mit einer Fundamentphase: zwei Wochen locker, dann eine Schwelleneinheit pro Woche und ein ruhiger Aufbau, bis du wieder sicher im Training stehst. Danach gilt das normale Training.`;
   }
   const belege: string[] = [];
-  if (e.jahre != null && e.jahre >= 1) belege.push(e.jahre >= 10 ? "über 10 Jahre regelmässiges Training" : `${e.jahre} Jahre regelmässiges Training`);
+  if (e.jahre != null && e.jahre >= 1) belege.push(e.jahre >= 10 ? "über 10 Jahre regelmässiges Training" : `${e.jahre} ${e.jahre === 1 ? "Jahr" : "Jahre"} regelmässiges Training`);
   if (e.longestKm != null && e.longestKm >= 5) belege.push(`${e.longestKm} km schaffst du sicher`);
   if (e.einheitenProWoche != null && e.einheitenProWoche >= 2) belege.push(`rund ${e.einheitenProWoche} Einheiten pro Woche`);
   return belege.length > 0
