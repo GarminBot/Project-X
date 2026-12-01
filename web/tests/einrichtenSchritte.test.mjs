@@ -304,3 +304,12 @@ test("Level-Satz: hinter «weil» stehen Nebensaetze, das Verb am Ende — fuer 
     assert.doesNotMatch(satz, /weil du (trainierst|kommst)|sind noch neu/, satz);
   }
 });
+
+test("Wochenstunden: eine Stufe unter drei Stunden fuer den Einsteiger mit zwei Laeufen", () => {
+  assert.equal(STUNDEN_OPTIONEN[0].id, "2.5");
+  assert.equal(STUNDEN_OPTIONEN[0].label, "Bis 3 Stunden");
+  assert.equal(stundenOptionFuer(2), "2.5");
+  assert.equal(stundenOptionFuer(2.5), "2.5");
+  assert.equal(stundenOptionFuer(4), "4", "die bestehenden Werte finden ihre Stufe wie bisher");
+  assert.equal(stundenOptionFuer(6), "6.5");
+});

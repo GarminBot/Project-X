@@ -295,7 +295,11 @@ export function pruefeWettkampfEingabe(
 // dort etwas. 0 heisst "der Coach bestimmt" (lib/repo.ts: null waere "nie
 // gefragt", und das kommt hier nicht vor).
 
+// "Bis 3 Stunden" seit dem 01.12.2026: ein Einsteiger mit zwei Laeufen pro Woche
+// fand sich nicht. 2.5 h liegt in derselben Zeile des Mindestkatalogs wie 4 h
+// ("unter 6 h"), und die Umfang-Grenze endet am Wochenziel — beides gewollt.
 export const STUNDEN_OPTIONEN = [
+  { id: "2.5", label: "Bis 3 Stunden" },
   { id: "4", label: "3 bis 5 Stunden" },
   { id: "6.5", label: "5 bis 8 Stunden" },
   { id: "10", label: "8 bis 12 Stunden" },
