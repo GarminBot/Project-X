@@ -51,7 +51,17 @@ export type BriefingEingabe = {
  *              seiner Zone geschrieben, ein UTC-Vergleich waere zwischen
  *              Mitternacht und 02 Uhr Sommerzeit einen Tag daneben.
  */
-export function briefingLage(a: BriefingEingabe, heute: string, jetzt = Date.now()): Lage {
+export function briefingLage(
+  a: BriefingEingabe,
+  heute: string,
+  jetzt = Date.now(),
+  /**
+   * "athlet" auf /coach: ein neues Konto (noch nie ein Morgengruss, noch kein
+   * Lauf) liest keine Betriebssprache in Rot. /admin/technik bleibt bei der
+   * Diagnose (Vorgabe "admin").
+   */
+  sicht: "athlet" | "admin" = "admin",
+): Lage {
   if (!a.aktiv) return { text: "ausgeschaltet", ton: undefined };
   if (a.datum === heute) return { text: "heute gesendet", ton: "gut" };
 
@@ -62,7 +72,12 @@ export function briefingLage(a: BriefingEingabe, heute: string, jetzt = Date.now
   }
 
   const lauf = a.lauf;
-  if (!lauf) return { text: "offen — noch kein Hintergrund-Lauf", ton: "schlecht" };
+  if (!lauf) {
+    // Fuer ein neues Konto ist das kein Fehler, sondern der Anfang. Fuer eines,
+    // das schon Morgengruesse bekam, bleibt es die Diagnose in Rot.
+    if (sicht === "athlet" && a.datum == null) return { text: "noch keine — die erste kommt an einem der nächsten Morgen", ton: undefined };
+    return { text: "offen — noch kein Hintergrund-Lauf", ton: "schlecht" };
+  }
   if (lauf.briefing === "fehler") return { text: `Fehler: ${lauf.briefingGrund}`.slice(0, 80), ton: "schlecht" };
   // Probezeit abgelaufen oder Notbremse: ein Zustand, kein Fehler — wie "ausgeschaltet".
   if (lauf.briefing === "ausgesetzt") return { text: `ausgesetzt — ${lauf.briefingGrund}`.slice(0, 80), ton: undefined };
