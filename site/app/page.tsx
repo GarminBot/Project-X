@@ -119,7 +119,7 @@ export default function StartSeite() {
       {/* 1. Hero: das Foto traegt, der Text steht unten links, das Handy rechts. Seit dem 01.12.2026 niedriger und kleiner gesetzt. */}
       <section className="relative overflow-clip">
         <Foto name="hero" hoch="hero-hoch" sofort schleier="stark" sizes="100vw" className="absolute inset-0" bildKlasse="parallax" />
-        <div className="nacht-text ueber-foto mx-auto flex min-h-[500px] w-full max-w-[1280px] flex-col justify-end px-5 pb-9 pt-24 sm:px-8 sm:pb-12 lg:min-h-[min(64svh,640px)]">
+        <div className="nacht-text ueber-foto mx-auto flex min-h-[460px] w-full max-w-[1280px] flex-col justify-end px-5 pb-8 pt-20 sm:px-8 sm:pb-12 lg:min-h-[min(64svh,640px)]">
           <div className="grid gap-10 md:grid-cols-[minmax(0,7fr)_minmax(0,4fr)] md:items-end md:gap-14">
             <div>
               {/* Weiss statt Akzent: das Hellrot steht hier ueber Nebel und Himmel, wo es nicht traegt. */}
