@@ -1,37 +1,26 @@
 /*
   Das eine Skript der Website. Handgeschrieben, ohne Framework, unter 7 KB
-  (tests/design.test.mjs misst das). Es tut sechs Dinge und sonst nichts:
+  (tests/design.test.mjs misst das). Es tut sieben Dinge und sonst nichts:
 
   1. Meldet, dass es laeuft (html.bewegt) - erst dann versteckt globals.css
-     die .hebe-Elemente bis zu ihrem Auftritt. Faellt das Skript aus, ist
-     alles von Anfang an sichtbar.
+     die .hebe-Elemente. Faellt das Skript aus, ist alles sichtbar.
   2. Zeigt .hebe-Elemente, sobald sie ins Bild kommen (IntersectionObserver,
-     einmalig; kein Scroll-Ereignis, kein Zustand). Was beim Start schon im
-     Bild steht, wird SOFORT gezeigt, einmal gemessen, bevor html.bewegt
-     gesetzt wird - so haengt der sichtbare Teil der Seite nie daran, wann
-     der Browser die erste Beobachtung liefert (nach einem Seitenwechsel mit
-     View Transition kann das ein paar Bilder dauern).
-  3. Zaehlt Zahlen mit data-zaehler hoch, wenn sie ins Bild kommen. Die Zahl
-     steht vorher schon fertig im HTML - fuer Vorleser, Suchmaschinen und
-     Browser ohne Skript; gezaehlt wird nur die Anzeige.
-
-  Bei prefers-reduced-motion bleibt das Einblenden (globals.css macht daraus
-  ein blosses Ueberblenden), das Zaehlen entfaellt.
-
-  4. Reicht Kampagnen-Parameter (utm_*, Klick-IDs der Werbeplattformen), den
-     Code eines Flyers (einladung) und den Host der verweisenden Seite an
-     jeden Knopf in die App weiter
-     (AUFTRAG-MARKETING-AGENTUR.md, Abschnitt 7). Kein Cookie, kein Dritter:
-     gemerkt fuer den Tab in sessionStorage, damit es auch nach einem Klick
-     auf /preise noch da ist. Die App liest es in proxy.ts. Die Liste ist
-     dieselbe wie in web/lib/marketing/herkunft.ts (Test haelt sie gleich).
-     Nach „Nicht merken" (5.) weder gemerkt noch weitergegeben.
-  5. Zeigt den Hinweis (components/Hinweis.tsx), bis der Browser eine
-     Antwort kennt. Die Antwort ist das einzige Dauerhafte der Website:
-     localStorage sx_hinweis, "ok" oder "nein".
-  6. Der Film (Film.tsx): ein Klick aufs Titelbild startet ihn (in Edge tut
-     das sonst nur das kleine Dreieck), das andere Format haelt an, beim
-     Drehen des Handys uebernimmt es die Stelle.
+     einmalig). Was beim Start schon im Bild steht, wird SOFORT gezeigt,
+     einmal gemessen, bevor html.bewegt gesetzt wird.
+  3. Zaehlt Zahlen mit data-zaehler hoch. Die Zahl steht fertig im HTML;
+     gezaehlt wird nur die Anzeige. Bei prefers-reduced-motion nicht.
+  4. Reicht Kampagnen-Parameter (utm_*, Klick-IDs), den Code eines Flyers
+     (einladung) und den Host der verweisenden Seite an jeden Knopf in die
+     App weiter (AUFTRAG-MARKETING-AGENTUR.md, 7). Kein Cookie, kein Dritter:
+     fuer den Tab in sessionStorage. Die Liste ist dieselbe wie in
+     web/lib/marketing/herkunft.ts. Nach „Nicht merken" (5.) nichts davon.
+  5. Zeigt den Hinweis (components/Hinweis.tsx), bis eine Antwort bekannt
+     ist - das einzige Dauerhafte: localStorage sx_hinweis, "ok"/"nein".
+  6. Der Film (Film.tsx): Klick aufs Titelbild startet ihn, das andere
+     Format haelt an, beim Drehen uebernimmt es die Stelle.
+  7. Steht ein gueltiger Aktionscode in der Adresse (einladung), zeigt es
+     sein Band (components/Aktionsband.tsx) und setzt seine Tage auf die
+     Probezeit-Knoepfe. Nichts gemerkt; auch nach „Nicht merken".
 */
 (function () {
   var d = document;
@@ -73,6 +62,17 @@
         if (a.href.indexOf(app + "/") !== 0 || a.host === location.host) return;
         weiter.push([a, a.href]);
         a.href += (a.href.indexOf("?") < 0 ? "?" : "&") + merk;
+      });
+    }
+  } catch {}
+  try {
+    var a = d.querySelector('[data-aktion="' + c.toUpperCase() + '"]');
+    if (a && Date.now() < +a.getAttribute("data-bis")) {
+      a.hidden = false;
+      var p = a.getAttribute("data-probe");
+      d.querySelectorAll(".knopf span").forEach(function (s) {
+        var t = s.textContent;
+        if (!s.children.length && t.indexOf(p + " Tage") == 0) s.textContent = a.getAttribute("data-tage") + t.slice(p.length);
       });
     }
   } catch {}
