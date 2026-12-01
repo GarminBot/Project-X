@@ -41,7 +41,7 @@ function markdown() {
 
   z.push(`# Kampagne Winter 2026: ${K.VIDEOS.length} Drehbücher`, "");
   z.push(
-    `Stand ${K.STAND}. Auftrag von Fynn (25.11.2026): Videos, die einem Runna-Film auf Instagram «sehr sehr ähnlich» sind, dazu Formate, die auf Instagram sonst viele Aufrufe holen. Für Laufen, Hybrid und die Multisport-Auswahl, mindestens 20, ganz genau beschrieben, mit Kleidung. Danach eine Werbekampagne, und von der Richtung, die gewinnt, gibt es mehr. Am selben Abend kam ein zweites Video dazu (kuuttiaku); daraus ist die Richtung Manifest entstanden.`,
+    `Stand ${K.STAND}. Auftrag von Fynn (25.11.2026): Videos, die einem Runna-Film auf Instagram «sehr sehr ähnlich» sind, dazu Formate, die auf Instagram sonst viele Aufrufe holen. Für Laufen, Hybrid und die Multisport-Auswahl, mindestens 20, ganz genau beschrieben, mit Kleidung. Danach eine Werbekampagne, und von der Richtung, die gewinnt, gibt es mehr. Am selben Abend kam ein zweites Video dazu (kuuttiaku); daraus ist die Richtung Manifest entstanden. Am 01.12.2026 kam Fynns Idee «Ziel zuerst» dazu (KINO-LA-5, in Runde 1 statt KINO-MS-2).`,
     "",
     `**${K.VIDEOS.length} Videos:** ${SPORTARTEN.map((s) => `${proSport[s]} ${s}`).join(", ")}, in ${K.RICHTUNGEN.length} Richtungen. ${K.RUNDE_1.length} davon sind Runde 1 (drei je Richtung), der Rest Runde 2.`,
     "",
@@ -120,9 +120,11 @@ function markdown() {
     "cd ../video",
     "node ton/baue-ton.mjs --kampagne=KINO-LA-1             # der eigene Track (public/ton/, nicht versioniert)",
     "node werkzeug/kampagne-animatic.mjs KINO-LA-1          # Animatic mit Musik (out/kampagne/)",
+    "node ton/baue-ton.mjs --kampagne=KINO-LA-5             # ebenso für «Ziel zuerst»",
+    "node werkzeug/kampagne-animatic.mjs KINO-LA-5",
     "```",
     "",
-    `Eigene Musik haben bisher: ${K.VIDEOS.filter((v) => v.takt).map((v) => v.id).join(", ")} (Feld \`takt\`, Arrangement in \`ton/kampagne-kino.js\`). Dort verlangt die Prüfung jeden Schnitt nach dem Drop auf einem Schlag und auf einem ganzen Bild (25 fps), dazu Drop, Stopp und Schriftzug. Wer Schnitte verschiebt, verschiebt die Abschnitte im Arrangement mit (sie stehen dort in Schlägen).`,
+    `Eigene Musik haben bisher: ${K.VIDEOS.filter((v) => v.takt).map((v) => v.id).join(", ")} (Feld \`takt\`, Arrangements in \`ton/kampagne-kino.js\`). Dort verlangt die Prüfung jeden Schnitt auf einem ganzen Bild (25 fps) und nach dem Drop auf dem Raster der Musik (\`takt.raster\`, sonst ein Schlag; bei KINO-LA-5 ein Sechzehntel, 3 Bilder), dazu Drop, Stopp, Stille, Wiedereinsatz und Schriftzug. Wer bei KINO-LA-1 Schnitte verschiebt, verschiebt die Abschnitte im Arrangement mit (sie stehen dort in Schlägen). KINO-LA-5 liest seine Abschnitte (Ziel, Training, Endkarte) aus dem Drehbuch, dort genügt das Drehbuch.`,
     "",
     "Die Prüfung schickt jeden Text in «…» aus Ton und Text im Bild, jeden Satz, Schriftzug, Haken und jede Frage durch `pruefeText` (art «allgemein») und jede Beschriftung durch `pruefeText` (art «instagram», höchstens 5 Hashtags). Dazu: Zeiten lückenlos und steigend, die Länge stimmt, Haken höchstens 7 Wörter, Satz höchstens 64 Zeichen, drei Videos je Richtung in Runde 1, jeder Drehtag und jedes Video existiert. Ein Befund heisst Exit 1. Ändert sich die Probezeit (`PROBEZEIT_TAGE`) oder eine gesperrte Aussage, meldet sie das.",
     "",
@@ -163,12 +165,13 @@ function zeitleiste(shots, opts = {}) {
   const gesamt = t[t.length - 1][1];
   const teile = shots.map((s, i) => {
     const dauer = t[i][1] - t[i][0];
-    const art = /^Endkarte/.test(s[2]) ? " ist-ende" : /Schriftzug/.test(s[6] ?? s[4] ?? "") ? " ist-slam" : "";
+    const art = /^Endkarte/.test(s[2]) ? " ist-ende" : /Schriftzug/.test(s[6] ?? s[4] ?? "") ? " ist-slam" : /^Training/.test(s[2]) ? " ist-training" : "";
     const titel = `${i + 1} · ${s[0]}–${s[1]} s · ${s[2]}`;
     return `<span class="takt${art}" style="flex-grow:${dauer.toFixed(2)}" title="${esc(titel)}">${i + 1}</span>`;
   });
-  const marken = (opts.marken ?? []).map((m) => `<span class="marke${m.t / gesamt > 0.6 ? " rechts" : ""}" style="left:${((m.t / gesamt) * 100).toFixed(2)}%"><i>${esc(m.text)}</i></span>`).join("");
-  return `<div class="zeitleiste" role="img" aria-label="Zeitleiste: ${shots.length} Einstellungen in ${gesamt} Sekunden">${teile.join("")}${marken}</div><div class="skala"><span>0 s</span><span>${gesamt} s</span></div>`;
+  // Liegen zwei Marken nah beieinander, steht die zweite Beschriftung eine Zeile höher (sonst überlappen sie auf dem Handy)
+  const marken = (opts.marken ?? []).map((m, i, alle) => `<span class="marke${m.t / gesamt > 0.6 ? " rechts" : ""}${i > 0 && (m.t - alle[i - 1].t) / gesamt < 0.22 ? " hoch" : ""}" style="left:${((m.t / gesamt) * 100).toFixed(2)}%"><i>${esc(m.text)}</i></span>`).join("");
+  return `<div class="zeitleiste" role="img" aria-label="Zeitleiste: ${shots.length} Einstellungen in ${gesamt} Sekunden">${teile.join("")}${marken}</div><div class="skala"><span>0 s</span>${shots.some((s) => /^Training/.test(s[2])) ? "<span>schraffiert: Training</span>" : ""}<span>${gesamt} s</span></div>`;
 }
 
 const kurzZitat = (s) => (String(s).match(/«([^»]+)»/) ?? [])[1];
@@ -206,7 +209,10 @@ function videoKarte(v) {
     .join("\n");
   const marken = [];
   const satzShot = v.shots.find((s) => /Satz/.test(s[6]) && zahl(s[0]) != null);
-  if (satzShot) marken.push({ t: zahl(satzShot[0]), text: "Satz" });
+  if (satzShot) {
+    const ab = /ab ([\d.]+) s Satz/.exec(satzShot[6]); // «ab 8.64 s Satz»: mitten im Shot
+    marken.push({ t: ab ? Number(ab[1]) : zahl(satzShot[0]), text: "Satz" });
+  }
   const slamShot = v.shots.find((s) => /Schriftzug/.test(s[6]) && zahl(s[0]) != null);
   if (slamShot) marken.push({ t: zahl(slamShot[0]) + 0.2, text: "Schriftzug" });
   const varianten = (liste, art) =>
@@ -449,10 +455,13 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .takt { flex-basis: 0; min-width: 0; background: var(--flaeche-2); border: 1px solid var(--regel); border-radius: 4px; font: 600 0.66rem var(--mono); color: var(--grau); display: grid; place-items: center; overflow: hidden; }
 .takt.ist-slam { background: var(--film); color: var(--auf-film); border-color: var(--film); }
 .takt.ist-ende { background: var(--rot-flaeche); color: var(--auf-rot); border-color: var(--rot-flaeche); }
+.takt.ist-training { background: repeating-linear-gradient(135deg, var(--flaeche-2) 0 3px, var(--regel) 3px 5px); color: var(--tinte); }
 .marke { position: absolute; top: -0.25rem; bottom: -0.25rem; width: 2px; background: var(--rot); }
 .marke i { position: absolute; top: -1.15rem; left: 3px; font: 600 0.66rem var(--schrift); font-style: normal; color: var(--rot); white-space: nowrap; }
 .marke.rechts i { left: auto; right: 3px; }
 .zeitleiste:has(.marke) { margin-top: 1.4rem; }
+.marke.hoch i { top: -2.15rem; }
+.zeitleiste:has(.marke.hoch) { margin-top: 2.35rem; }
 .skala { display: flex; justify-content: space-between; font: 500 0.7rem var(--mono); color: var(--grau); }
 .shots { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--linie); }
 .shot { display: grid; grid-template-columns: 2.4rem 6.2rem minmax(0, 1fr) minmax(0, 1.25fr); gap: 0.4rem 1rem; padding-block: 0.75rem; border-bottom: 1px solid var(--linie); margin: 0; }

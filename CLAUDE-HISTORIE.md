@@ -4955,3 +4955,43 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
 - **Nicht verifizierbar von hier:** echtes iOS-Safari (Tastatur, Datumsrad), der erste Planaufbau und die Willkommensnachricht mit Modell, die Fehlercodes von Supabase und die Antworten von Garmin in der Produktion, Stripe.
 - **Offen (nur Fynn):** Die Gesamtgrenze steht auf 100 $ im Monat (in Vercel nicht überschrieben) und würde bei rund 55 bis 85 aktiven neuen Konten den Coach für alle stoppen: auf `/admin/technik` anheben. OpenRouter-Guthaben, Resend-Tarif und Supabase-Grösse prüfen (ANLEITUNG-GERAETE-SCHLUESSEL.md, Teil A). Ein Prüfer hat die lokalen Werte von `ANTHROPIC_API_KEY` und `OPENROUTER_API_KEY` in seine Werkzeug-Ausgabe geschrieben (nicht ins Repo): nach dem Anlass tauschen, falls es dieselben wie in der Produktion sind.
 - **Offen (Code, nach dem Anlass):** Konten mit dauerhaft scheiternder Zustellung belegen je Takt einen Platz der Probezeit-Meldungen; die Prämien-Runde hat keine Frist; Tage ganz ohne Garmin-Werte werden in jedem Takt neu gefragt; «Zyklus-Woche 2 von 4» am ersten Tag und «Dauer offen» im Standardplan; Sichern der Einrichtung bei `pagehide`.
+
+**KINO-LA-5 «Ziel zuerst»: Drehbuch, Track und Animatic (2026-12-01):**
+- **Gefragt:** *„Ich hab ne super idee für ein video: und zwar startet es mit dem einlaufen vom marathon oder einem lauf … in zielzeit dann switcht es immer kurz an den anfang und wieder zur einlaufen scene, immer für kurze bruchteile von der sekunde. Und dann so: everything is possible with sniixx. Start today oder so was … 5-12 sek … am anfang längere teile beim anfang vom training und kürzere beim ziel einlauf … zieleinlauf viel los, laut schnell, und dann wieder ausschnitte von langsamen zähen leiden“*, dazu ein Talkshow-Clip («Never open an ad like this»: mit dem Höhepunkt beginnen, dann zurück).
+- **Gemacht:**
+  - Drehbuch KINO-LA-5 in `video/kampagne/videos-kino.mjs`: 12.24 s, 19 Einstellungen, Ziel und Training im Wechsel. Die Trainings-Stücke werden kürzer (1.20 bis 0.12 s), die Ziel-Stücke länger (0.12 bis 2.04 s). Vier Paare mit gleichem Ausschnitt (Füsse, Gesicht, Hände, Uhr). Ab 8.04 s Zeitlupe in Stille mit Herzschlag, ab 8.64 s der Satz, bei 10.08 s «FANG HEUTE AN.». Das Ziel wird am Chlauslauf (D6, 5.12.) mit zwei Kameras gedreht, das Training an D1, D2, D4 und W.
+  - Fynns Schluss «everything is possible with sniixx» steht nicht wörtlich drin: Satz B «Alles ist möglich.» ohne «mit Sniixx», weil ein Erfolgsversprechen nicht haltbar ist (UWG) und Meta es im Fitness-Bereich ablehnt. Die englische Fassung ist Satz C mit «START TODAY.» (Runde 2).
+  - In Runde 1 ersetzt KINO-LA-5 das Video KINO-MS-2, das in Runde 2 rückt. Multisport bleibt in Runde 1 mit vier Videos.
+  - Track `kampagneKinoZiel` in `video/ton/kampagne-kino.js`:
+    - 125 BPM, ein Schlag 0.48 s = 12 Bilder, Schnitt-Raster 0.12 s = 3 Bilder (`takt.raster`).
+    - Die Musik läuft durch und ist nur in den Ziel-Shots offen. Im Training ist sie hart weg, dort laufen Platzhalter für den Originalton je Shot aus der Ton-Spalte (Atem, Platschen, Wind, Uhr, Regen, Klick).
+    - Die Abschnitte kommen aus dem Drehbuch (`opt.abschnitte` aus `baue-ton.mjs`).
+    - Gitarre und Schlagzeug teilt KINO-LA-5 mit KINO-LA-1 (`kinoInstrumente`), bei KINO-LA-5 ohne Hall, damit am harten Schnitt nichts nachklingt.
+  - Prüfung: Raster, Stille und Wiedereinsatz müssen auf Raster und Bild liegen.
+  - Animatic: Ziel-Karten hell, Training dunkel.
+  - Drehbuch-Seite: Trainings-Shots schraffiert, die Marke «Satz» steht dort, wo der Satz kommt (8.64 s), nahe Marken sind versetzt. Am Handy überlappten sich vorher «Satz» und «Schriftzug», auf der ganzen Seite betraf das zwölf Marken.
+- **Was jetzt gilt:** die Regel «Drehbücher der Kampagne» mit Raster statt nur Schlag. Wer bei KINO-LA-5 Schnitte verschiebt, ändert nur das Drehbuch, der Track folgt.
+- **Verifiziert:**
+  - Track 12.24 s, mit dem ffmpeg des Containers (ebur128): −14.8 LUFS integriert, Spitze −1.5 dBTP.
+  - Pegel je Shot (RMS):
+
+    | Abschnitt | Pegel |
+    |---|---|
+    | Ziel | −14.0 bis −15.6 dBFS |
+    | Training | −24 bis −32 dBFS |
+    | Uhr / Klick | −36.7 / −35.4 dBFS (fast still, so gewollt) |
+    | Wiedereinsatz | −14.5 dBFS |
+    | Schriftzug | −11.3 dBFS |
+    | Endkarte | −19.0 dBFS |
+
+  - Über 200 Hz (grob ein Handylautsprecher) bleiben die Trainings-Shots gleich laut. Der Herzschlag lag zuerst fast ganz unter 300 Hz und hat jetzt mit einem Klopfen in der Mitte über 300 Hz eine Spitze von −26.6 dBFS.
+  - Animatic: Die Szenenerkennung findet alle 18 Schnitte genau auf den Drehbuch-Zeiten. Der Pegelsprung im Ton liegt an den klaren Schnitten 0 bis 10 ms daneben.
+  - KINO-LA-1 nach dem Umbau neu gerendert und mit der Hörprobe vom 26.11. verglichen: Die Energie je Oktavband ist höchstens 0.25 dB anders, der Rest liegt gleichmässig über alle Abschnitte, es fehlt kein Teil.
+  - Prüfung nach dem Merge von main: 33 Videos (Laufen 14, Hybrid 7, Multisport 12), 485 Texte, alles freigegeben. Gegenprobe: Ein Schnitt bei 4.24 s statt 4.20 s und der Wiedereinsatz bei 8.66 s ergeben Exit 1 mit zwei Befunden, die Datei ist danach byte-gleich zurück.
+  - Drehbuch-Seite: kein seitliches Scrollen bei 360 bis 1280 px, die Zeitleiste hell und dunkel angesehen.
+- **Nicht verifizierbar von hier:** wie es klingt (Publikum und Atem sind synthetische Platzhalter, im fertigen Video kommt beides aus dem Originalton); ob der Veranstalter das Filmen am Ziel erlaubt.
+- **Offen (nur Fynn):**
+  - anhören;
+  - die Erlaubnis am Chlauslauf (Ziel filmen, zwei Kamera-Personen);
+  - die Ziel-Shots am 5.12. drehen und je ein Foto der vier Ausschnitte machen;
+  - Trainings-Clips aus den Wochen davor sammeln (sie sind die ehrlichsten).

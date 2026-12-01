@@ -4,7 +4,7 @@
 // schickt jeden Text, der ins Bild oder in eine Beschriftung kommt, durch die
 // echte Prüfung der App (web/lib/marketing/pruefung.ts).
 
-export const STAND = "25.11.2026";
+export const STAND = "01.12.2026";
 
 // ── Die Vorlage: Runna, «It's meant to be fun.» ─────────────────────────────
 // Bild für Bild ausgemessen (ffmpeg, Schnitterkennung, 10 Bilder je Sekunde),

@@ -45,12 +45,15 @@ if (kampagne) {
   const { VIDEOS } = await import(new URL("../kampagne/index.mjs", import.meta.url).href);
   const v = VIDEOS.find((x) => x.id === kampagne);
   if (!v?.takt) throw new Error(`${kampagne}: kein Video mit Feld «takt» in kampagne/`);
-  const ARRANGEMENT = { "KINO-LA-1": ["kampagne-kino.js", "kampagneKinoHell"] };
+  const ARRANGEMENT = { "KINO-LA-1": ["kampagne-kino.js", "kampagneKinoHell"], "KINO-LA-5": ["kampagne-kino.js", "kampagneKinoZiel"] };
   if (!ARRANGEMENT[v.id]) throw new Error(`${v.id}: noch kein Arrangement in ton/`);
   cues = [];
   sekunden = Number(String(v.laenge).replace(/\s*s$/, ""));
   skript = ARRANGEMENT[v.id][0];
-  opt = { bpm: v.takt.bpm, arrangement: ARRANGEMENT[v.id][1], drop: v.takt.drop };
+  // Die Abschnitte (Ziel, Training, Endkarte) aus dem Drehbuch: die Musik folgt den Schnitten
+  const art = (bild) => (/^Ziel/.test(bild) ? "ziel" : /^Training/.test(bild) ? "training" : /^Endkarte/.test(bild) ? "ende" : "andere");
+  const abschnitte = v.shots.map((sh) => ({ von: Number(sh[0]), bis: Number(sh[1]), art: art(sh[2]) }));
+  opt = { bpm: v.takt.bpm, arrangement: ARRANGEMENT[v.id][1], drop: v.takt.drop, takt: v.takt, abschnitte };
   name = v.takt.ton;
   ausgleich = 0.012; // Vorschau der zwei Kompressoren (synth.js speichere)
 } else if (folge) {
