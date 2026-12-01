@@ -36,7 +36,7 @@ import { taktLage as taktLageAus } from "@/lib/adminUebersicht";
 import { einrichtungsStand } from "@/lib/einrichten";
 import { route, ALLE_TASK_TYPEN } from "@/lib/modelRouting";
 import { gesamtlage, leseBudget } from "@/lib/budget";
-import { GESAMTGRENZE_MAX_USD, GESAMTGRENZE_MIN_USD, gesamtgrenzeQuelleText, type GesamtgrenzeQuelle } from "@/lib/gesamtgrenze";
+import { GESAMTGRENZE_MAX_USD, GESAMTGRENZE_MIN_USD, gesamtgrenzeFehlerText, gesamtgrenzeQuelleText, type GesamtgrenzeQuelle } from "@/lib/gesamtgrenze";
 import { GELTUNG_TAGE, leseCacheUebersicht } from "@/lib/rechercheCache";
 import { MODELLE, modellLabel, openrouterAktiv } from "@/lib/llm/modelle";
 import {
@@ -1825,7 +1825,7 @@ export default async function AdminTechnikPage({
         )}
       </Karte>
 
-      <GesamtgrenzeKarte lage={await gesamtlageVersprochen} fehler={grenzeFehler ?? null} gespeichert={grenzeGespeichert === "1"} />
+      <GesamtgrenzeKarte lage={await gesamtlageVersprochen} fehler={gesamtgrenzeFehlerText(grenzeFehler)} gespeichert={grenzeGespeichert === "1"} />
 
       <Karte
         id="modellwahl"

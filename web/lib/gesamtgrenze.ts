@@ -38,13 +38,27 @@ export function wirksameGesamtgrenze(gespeichert: unknown, umgebung: string | un
   return { usd: GESAMTGRENZE_VORGABE_USD, quelle: "vorgabe" };
 }
 
+/**
+ * Die festen Fehlertexte der Karte auf /admin/technik. In die Adresse geht nur
+ * die Kennung: ein Text aus der Adresse liesse sich per Link faelschen.
+ */
+export const GESAMTGRENZE_FEHLER = {
+  spanne: `Die Gesamtgrenze muss zwischen ${GESAMTGRENZE_MIN_USD} und ${GESAMTGRENZE_MAX_USD} $ liegen.`,
+} as const;
+export type GesamtgrenzeFehler = keyof typeof GESAMTGRENZE_FEHLER;
+
+/** Der Text zu einer Kennung aus der Adresse — eine unbekannte zeigt nichts. */
+export function gesamtgrenzeFehlerText(kennung: string | null | undefined): string | null {
+  return kennung && Object.hasOwn(GESAMTGRENZE_FEHLER, kennung) ? GESAMTGRENZE_FEHLER[kennung as GesamtgrenzeFehler] : null;
+}
+
 /** Rein: eine Eingabe von /admin/technik pruefen. Leer heisst: zurueck zur Umgebung. */
-export function pruefeGesamtgrenze(roh: string): { ok: true; usd: number | null } | { ok: false; text: string } {
+export function pruefeGesamtgrenze(roh: string): { ok: true; usd: number | null } | { ok: false; text: string; kennung: GesamtgrenzeFehler } {
   const t = roh.trim().replace(/[’']/g, "").replace(",", ".");
   if (t === "") return { ok: true, usd: null };
   const usd = Number(t);
   if (!Number.isFinite(usd) || usd < GESAMTGRENZE_MIN_USD || usd > GESAMTGRENZE_MAX_USD) {
-    return { ok: false, text: `Die Gesamtgrenze muss zwischen ${GESAMTGRENZE_MIN_USD} und ${GESAMTGRENZE_MAX_USD} $ liegen (eingegeben: ${roh.trim()}).` };
+    return { ok: false, kennung: "spanne", text: `${GESAMTGRENZE_FEHLER.spanne} (eingegeben: ${roh.trim()})` };
   }
   return { ok: true, usd: Math.round(usd) };
 }

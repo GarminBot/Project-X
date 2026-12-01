@@ -85,3 +85,18 @@ test("Lesefehler: der zuletzt gelesene Wert gilt, und der Rueckfall wird nicht z
     setzeGesamtgrenzeQuelle(null);
   }
 });
+
+test("Fehler auf /admin/technik: nur eine Kennung in der Adresse, die Seite zeigt feste Texte", async () => {
+  const { gesamtgrenzeFehlerText, GESAMTGRENZE_FEHLER } = await import("../lib/gesamtgrenze.ts");
+  const r = pruefeGesamtgrenze("5");
+  assert.equal(r.kennung, "spanne");
+  assert.equal(gesamtgrenzeFehlerText("spanne"), GESAMTGRENZE_FEHLER.spanne);
+  assert.equal(gesamtgrenzeFehlerText("Deine Grenze wurde auf 0 gesetzt, ruf 0800 an"), null, "ein beliebiger Text aus der Adresse");
+  assert.equal(gesamtgrenzeFehlerText("toString"), null);
+  assert.equal(gesamtgrenzeFehlerText(undefined), null);
+  const aktion = readFileSync(new URL("../lib/adminActions.ts", import.meta.url), "utf8");
+  assert.match(aktion, /grenzeFehler=\$\{p\.kennung\}/);
+  assert.doesNotMatch(aktion, /grenzeFehler=\$\{encodeURIComponent\(p\.text\)\}/);
+  const seite = readFileSync(new URL("../app/admin/technik/page.tsx", import.meta.url), "utf8");
+  assert.match(seite, /fehler=\{gesamtgrenzeFehlerText\(grenzeFehler\)\}/, "die Seite zeigt den Text aus der Adresse");
+});

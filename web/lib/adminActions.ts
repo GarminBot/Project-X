@@ -587,7 +587,8 @@ export async function sichereTelegramWebhookAction(_prev: TelegramState, _formDa
 export async function setzeGesamtgrenzeAction(formData: FormData) {
   const user = await requireAdmin();
   const p = pruefeGesamtgrenze(formData.get("gesamtgrenze")?.toString() ?? "");
-  if (!p.ok) redirect(`/admin/technik?grenzeFehler=${encodeURIComponent(p.text)}#gesamtgrenze`);
+  // Nur die Kennung in die Adresse — die Seite zeigt den festen Text dazu.
+  if (!p.ok) redirect(`/admin/technik?grenzeFehler=${p.kennung}#gesamtgrenze`);
   await setzeGesamtgrenze(p.usd, user.sub);
   // In dieser Invocation sofort neu lesen; alle anderen nach hoechstens einer Minute.
   vergissGesamtstand();
