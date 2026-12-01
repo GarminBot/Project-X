@@ -56,6 +56,7 @@ import SchrittCoach from "@/components/einrichten/SchrittCoach";
 import SchrittGesundheit from "@/components/einrichten/SchrittGesundheit";
 import SchrittPlan from "@/components/einrichten/SchrittPlan";
 import SchrittAbschluss, { type Zeile } from "@/components/einrichten/SchrittAbschluss";
+import { SicherungsRahmen } from "@/components/einrichten/Bausteine";
 import { getMemoryEntries } from "@/lib/repo";
 import { QUELLE_ONBOARDING } from "@/lib/einrichtenGesundheit";
 import { LEVELS } from "@/lib/framework";
@@ -147,7 +148,9 @@ export default async function EinrichtenPage({ searchParams }: { searchParams: P
         </p>
       ) : null}
 
-      <Inhalt schritt={schritt} userId={user.sub} profile={profile} params={params} heute={heute} frischVerbunden={frischVerbunden} />
+      <SicherungsRahmen key={schritt}>
+        <Inhalt schritt={schritt} userId={user.sub} profile={profile} params={params} heute={heute} frischVerbunden={frischVerbunden} />
+      </SicherungsRahmen>
     </div>
   );
 }

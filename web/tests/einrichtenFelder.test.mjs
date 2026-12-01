@@ -1,0 +1,184 @@
+// Kein Feld der Einrichtung verliert beim Weitergehen still etwas
+// (Chlauslauf-Audit, 01.12.2026).
+//
+// Am Handy (iOS Safari) verliert ein Feld beim Tipp auf einen Knopf den Fokus
+// nicht zuverlaessig: was nur bei onBlur speicherte, ging beim Tipp auf
+// "Weiter" verloren, und eine Sperre am gespeicherten Wert zeigte nach dem
+// Tippen einen grauen Knopf. Geprueft werden die Regel (lib/feldSpeicher.ts)
+// mit einer Spiel-Uhr und die Verdrahtung: die Navigation sichert alle Felder,
+// BEVOR sie den Schritt merkt.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const { feldSpeicher, sichereAlle } = await import("../lib/feldSpeicher.ts");
+const { zielBlockiert, wahlBlockiert } = await import("../lib/einrichtenWeiter.ts");
+
+const lies = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+
+function spielUhr() {
+  const timer = new Map();
+  let n = 0;
+  return {
+    setTimeout: (fn) => {
+      n += 1;
+      timer.set(n, fn);
+      return n;
+    },
+    clearTimeout: (id) => timer.delete(id),
+    laufen: () => {
+      const alle = [...timer.values()];
+      timer.clear();
+      for (const fn of alle) fn();
+    },
+    offen: () => timer.size,
+  };
+}
+
+function langsam() {
+  const aufrufe = [];
+  const warten = [];
+  return {
+    aufrufe,
+    speichere: (w) =>
+      new Promise((resolve) => {
+        aufrufe.push(w);
+        warten.push(resolve);
+      }),
+    erledige: (r = { ok: true }) => warten.shift()?.(r),
+  };
+}
+
+const tick = () => new Promise((r) => setImmediate(r));
+
+test("getippt und sofort weiter: sichere speichert, was dasteht — ohne onBlur", async () => {
+  const uhr = spielUhr();
+  const gespeichert = [];
+  const f = feldSpeicher({
+    gespeichert: "",
+    speichere: async (w) => {
+      gespeichert.push(w);
+      return { ok: true };
+    },
+    uhr,
+  });
+  f.setze("H");
+  f.setze("Halbmarathon unter 2 h");
+  assert.equal(f.offen(), true, "getippt, aber noch nicht gespeichert");
+  const r = await f.sichere();
+  assert.deepEqual(r, { ok: true });
+  assert.deepEqual(gespeichert, ["Halbmarathon unter 2 h"], "nur der letzte Wert, kein Zwischenstand");
+  assert.equal(f.offen(), false);
+  assert.equal(uhr.offen(), 0, "die Pause ist mit dem Sichern erledigt");
+});
+
+test("die Pause beim Tippen speichert von selbst", async () => {
+  const uhr = spielUhr();
+  const gespeichert = [];
+  const f = feldSpeicher({ gespeichert: "", speichere: async (w) => (gespeichert.push(w), { ok: true }), uhr });
+  f.setze("72");
+  f.setze("72.5");
+  assert.deepEqual(gespeichert, [], "beim Tippen nicht jeder Buchstabe");
+  uhr.laufen();
+  await tick();
+  await tick();
+  assert.deepEqual(gespeichert, ["72.5"]);
+});
+
+test("der zuletzt gewaehlte Wert gewinnt, auch wenn ein Lauf noch unterwegs ist", async () => {
+  const s = langsam();
+  const f = feldSpeicher({ gespeichert: null, speichere: s.speichere, verzoegerungMs: 0 });
+  f.setze("laufsport");
+  await tick();
+  assert.deepEqual(s.aufrufe, ["laufsport"], "der erste Lauf ist schon unterwegs");
+  f.setze("radsport");
+  f.setze("triathlon");
+  const fertig = f.sichere();
+  s.erledige();
+  await tick();
+  await tick();
+  // Der zweite Lauf nimmt den Wert bei SEINEM Start: triathlon, nicht radsport.
+  assert.deepEqual(s.aufrufe, ["laufsport", "triathlon"]);
+  s.erledige();
+  assert.deepEqual(await fertig, { ok: true });
+  assert.equal(f.offen(), false);
+  assert.equal(f.wert(), "triathlon");
+});
+
+test("eine Eingabe waehrend des Sicherns wird mitgesichert", async () => {
+  const s = langsam();
+  const f = feldSpeicher({ gespeichert: "", speichere: s.speichere, uhr: spielUhr() });
+  f.setze("alt");
+  const weiter = f.sichere();
+  await tick();
+  f.setze("neu");
+  s.erledige();
+  await tick();
+  await tick();
+  s.erledige();
+  assert.deepEqual(await weiter, { ok: true });
+  assert.deepEqual(s.aufrufe, ["alt", "neu"]);
+  assert.equal(f.offen(), false);
+});
+
+test("Funkloch: die Wahl bleibt offen, bis ein neuer Versuch gelingt", async () => {
+  let netz = false;
+  const zustaende = [];
+  const f = feldSpeicher({
+    gespeichert: null,
+    speichere: async () => {
+      if (!netz) throw new Error("fetch failed");
+      return { ok: true };
+    },
+    verzoegerungMs: 0,
+    melde: (s) => zustaende.push(s),
+  });
+  f.setze("radsport");
+  await tick();
+  await tick();
+  assert.equal(f.offen(), true, "nicht gespeichert heisst offen — daran haengt die Sperre von Weiter");
+  assert.equal(zustaende.at(-1).zustand, "fehler");
+  assert.equal((await f.sichere()).ok, false);
+  netz = true;
+  assert.deepEqual(await f.sichere(), { ok: true });
+  assert.equal(f.offen(), false);
+  assert.equal(zustaende.at(-1).zustand, "fertig");
+});
+
+test("sichereAlle: scheitert ein Feld, geht es nicht weiter — mit Grund", async () => {
+  const ok = await sichereAlle([async () => ({ ok: true }), async () => ({ ok: true })]);
+  assert.deepEqual(ok, { ok: true });
+  const nein = await sichereAlle([
+    async () => ({ ok: true }),
+    async () => ({ ok: false, text: "Das Gewicht sieht nicht plausibel aus (25 bis 250 kg)." }),
+    async () => {
+      throw new Error("weg");
+    },
+  ]);
+  assert.equal(nein.ok, false);
+  assert.match(nein.text, /Gewicht sieht nicht plausibel/);
+});
+
+test("Ziel: Weiter haengt am getippten Text, nicht am gespeicherten", () => {
+  assert.equal(zielBlockiert({ text: "Halbmarathon im Frühling", rennen: 0, formOffen: false, name: "", datum: "" }), null);
+  assert.match(zielBlockiert({ text: "  ", rennen: 0, formOffen: false, name: "", datum: "" }), /worauf du hinarbeitest/);
+  assert.equal(zielBlockiert({ text: "", rennen: 1, formOffen: false, name: "", datum: "" }), null);
+});
+
+test("Verdrahtung: die Navigation sichert alle Felder, bevor sie den Schritt merkt", () => {
+  const nav = lies("components/einrichten/Navigation.tsx");
+  const sichern = nav.indexOf("rahmen.sichereAlle()");
+  assert.ok(sichern > 0, "Navigation ruft sichereAlle nicht");
+  assert.ok(sichern < nav.indexOf("await vorWeiter()"), "erst sichern, dann vorWeiter");
+  assert.ok(sichern < nav.indexOf("await merkeSchritt("), "erst sichern, dann den Schritt merken");
+  const seite = lies("app/einrichten/page.tsx");
+  assert.match(seite, /<SicherungsRahmen[^>]*>\s*<Inhalt /, "der Schritt-Inhalt steht nicht im Rahmen");
+});
+
+test("Verdrahtung Ziel: der Text speichert beim Tippen, die Sperre liest den getippten Text", () => {
+  const ziel = lies("components/einrichten/SchrittZiel.tsx");
+  assert.match(ziel, /useFeld\(goal,/, "Zieltext nicht als selbst speicherndes Feld");
+  assert.match(ziel, /onChange=\{\(e\) => ziel\.setze\(e\.target\.value\)\}/);
+  assert.match(ziel, /zielBlockiert\(\{ text,/);
+  assert.doesNotMatch(ziel, /gespeichert\.trim\(\)/, "die Sperre darf nicht am gespeicherten Wert haengen");
+});

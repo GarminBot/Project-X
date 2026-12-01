@@ -21,6 +21,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { merkeSchritt } from "@/lib/einrichtenActions";
 import { vorherigerSchritt, type SchrittId } from "@/lib/einrichten";
+import { useSicherung } from "./Bausteine";
 
 export const KNOPF_PRIMAER =
   "knopf";
@@ -54,11 +55,22 @@ export default function Navigation({
   const [laeuft, starte] = useTransition();
   const [fehler, setFehler] = useState<string | null>(null);
   const zurueck = vorherigerSchritt(schritt);
+  const rahmen = useSicherung();
 
   function weiter() {
     setFehler(null);
     starte(async () => {
       try {
+        // Zuerst alles sichern, was in den Feldern steht: am Handy kommt das
+        // onBlur beim Tipp auf diesen Knopf nicht zuverlaessig an, und ohne
+        // dieses Warten ginge ein getipptes Gewicht still verloren.
+        if (rahmen) {
+          const s = await rahmen.sichereAlle();
+          if (!s.ok) {
+            setFehler(s.text ?? "Das hat nicht geklappt.");
+            return;
+          }
+        }
         if (vorWeiter) {
           const v = await vorWeiter();
           if (!v.ok) {
