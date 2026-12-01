@@ -55,18 +55,19 @@ test("hoechstens die feste Zahl je Takt — der Rest kommt im naechsten Takt dra
   const erster = await pruefeEssplaene({ jetzt: MONTAG, anstossen, kandidaten: ids.map((id) => kandidat(id)), hoechstens: 2 });
   assert.equal(erster.angestossen, 2);
   assert.equal(erster.verschoben, 1, "wer nicht drankam, zaehlt als verschoben");
-  assert.deepEqual(angestossen, ids.slice(0, 2));
+  assert.equal(new Set(angestossen).size, 2);
+  const rest = ids.find((id) => !angestossen.includes(id));
 
   // Naechster Takt: die zwei laufen gerade (Spur "laeuft"), der dritte kommt dran.
   const laeuft = { at: new Date(MONTAG.getTime() - 60_000).toISOString(), status: "laeuft", start: "2026-11-02" };
   const zweiter = await pruefeEssplaene({
     jetzt: MONTAG,
     anstossen,
-    kandidaten: [kandidat(ids[0], laeuft), kandidat(ids[1], laeuft), kandidat(ids[2])],
+    kandidaten: ids.map((id) => kandidat(id, id === rest ? null : laeuft)),
     hoechstens: 2,
   });
   assert.equal(zweiter.angestossen, 1);
-  assert.equal(angestossen.at(-1), ids[2]);
+  assert.equal(angestossen.at(-1), rest);
 });
 
 test("nach der Frist beginnt kein neuer Anstoss", async () => {
@@ -94,4 +95,32 @@ test("Reihenfolge: ohne Versuch zuerst, dann der aelteste — ein gerade geschei
 test("Verdrahtung: der Takt gibt der Runde eine Frist", () => {
   const route = readFileSync(new URL("../app/api/cron/activity-check/route.ts", import.meta.url), "utf8");
   assert.match(route, /pruefeEssplaene\(\{ bisMs: Date\.now\(\) \+ ESSPLAN_ZEIT_MS \}\)/);
+});
+
+test("Deckel oder Frist erreicht: die Runde endet, ohne die uebrigen Konten abzufragen", async () => {
+  const id = await konto();
+  // Kaputte Kennungen: eine Abfrage fuer sie stuende als Fehler im Ergebnis.
+  const kaputt = Array.from({ length: 5 }, (_, i) => kandidat(`kein-konto-${i}`));
+  // Ein Platz, das echte Konto nimmt ihn: danach kein Konto mehr abfragen.
+  const angestossen = [];
+  const r = await pruefeEssplaene({ jetzt: MONTAG, anstossen: async (u) => (angestossen.push(u), { ok: true }), kandidaten: [kandidat(id)], hoechstens: 1 });
+  assert.deepEqual(angestossen, [id]);
+  const voll = await pruefeEssplaene({ jetzt: MONTAG, anstossen: async () => ({ ok: true }), kandidaten: kaputt, hoechstens: 0 });
+  assert.deepEqual(voll.fehler, [], "nach dem Deckel wurde trotzdem abgefragt");
+  assert.equal(voll.verschoben, 5);
+  assert.equal(r.verschoben, 0);
+  const frist = await pruefeEssplaene({ jetzt: MONTAG, anstossen: async () => ({ ok: true }), kandidaten: kaputt, bisMs: 1, uhr: () => 2 });
+  assert.deepEqual(frist.fehler, [], "nach der Frist wurde trotzdem abgefragt");
+  assert.equal(frist.verschoben, 5);
+});
+
+test("eine Absage belegt keinen Platz, und bei Gleichstand rotiert die Reihe je Takt — niemand verhungert", () => {
+  const liste = Array.from({ length: 4 }, (_, i) => ({ name: String(i), spur: null }));
+  const vorn = new Set();
+  for (let takt = 0; takt < 4; takt++) vorn.add(essplanReihenfolge(liste, takt * 600_000)[0].name);
+  assert.equal(vorn.size, 4, "nicht jedes Konto kommt einmal vorne an");
+  const quelle = readFileSync(new URL("../lib/essplanRunde.ts", import.meta.url), "utf8");
+  // Gezaehlt wird erst nach darfProaktiv.
+  const absage = quelle.indexOf("if (!(await darfProaktiv(k.userId, ESSPLAN_LABEL)).erlaubt) continue;");
+  assert.ok(absage > 0 && quelle.indexOf("anstoesse += 1;", absage) > absage);
 });
