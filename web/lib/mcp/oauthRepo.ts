@@ -9,6 +9,7 @@
 import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { mcpClients, mcpCodes, mcpTokens, mcpVerbindungen } from "@/db/schema";
+import { fehlerText } from "../fehlerText";
 import {
   CODE_GUELTIG_MS,
   ERNEUERUNG_GUELTIG_TAGE,
@@ -296,7 +297,9 @@ export async function merkeNutzung(verbindungId: string, jetzt = new Date()): Pr
       .set({ aufrufe: sql`${mcpVerbindungen.aufrufe} + 1`, zuletztGenutztAm: jetzt })
       .where(eq(mcpVerbindungen.id, verbindungId));
   } catch (err) {
-    console.error("[MCP] Nutzung nicht vermerkt:", err instanceof Error ? err.message : err);
+    // Mit der Ursache zuerst (lib/fehlerText.ts): Drizzle schreibt sonst nur
+    // "Failed query: update …", und was die Datenbank sagte, fehlte im Log.
+    console.error("[MCP] Nutzung nicht vermerkt:", fehlerText(err));
   }
 }
 
