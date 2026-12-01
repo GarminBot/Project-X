@@ -463,9 +463,13 @@ export async function loescheKontoUeberall(userId: string): Promise<void> {
   // Zuletzt und bewusst ohne Wurf. Die zwei Seiten oben MUESSEN gelingen
   // (sonst bleibt ein anmeldefaehiges Konto oder liegen Daten herum); der
   // Stripe-Kunde ist Kontaktdaten ohne Zugang. Scheitert er, ist das Konto
-  // trotzdem geloescht und der Grund steht im Log.
+  // trotzdem geloescht; der Grund steht im Log und geht als Alarm an den
+  // Betreiber (lib/stripeLoeschAlarm.ts).
   if (customerId) {
     const { loescheStripeKunde } = await import("../stripe");
-    await loescheStripeKunde(customerId);
+    const { meldeStripeLoeschung } = await import("../stripeLoeschAlarm");
+    // Scheitert es, erfaehrt es der Betreiber mit der Kundennummer — sonst
+    // liefe ein Abo weiter, und die Nummer waere mit der Zeile weg.
+    await meldeStripeLoeschung(customerId, await loescheStripeKunde(customerId).catch((err) => ({ ok: false, fehler: String(err) })));
   }
 }
