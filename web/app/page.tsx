@@ -858,7 +858,9 @@ export default async function Dashboard({
       label: "Load Ratio",
       rang: 4,
       info: ERKLAERUNG.loadRatio({ schwellen: profile.performanceSettings, radZuerst: laufRadFolge(reihenfolge)[0] === "ride" }),
-      wert: acwr > 0 ? acwr.toFixed(2) : null,
+      // Ohne tragfaehige Grundlast keine Zahl (acwrOk): mit einer einzigen Einheit
+      // stand hier «4.00» neben «noch nicht aussagekräftig».
+      wert: acwr > 0 ? (acwrOk ? acwr.toFixed(2) : "—") : null,
       leerGrund: "Noch keine Trainingslast",
       ton: acwr > 0 ? acwrLage : undefined,
       notiz: acwr > 0 ? `letzte 7 gegen 28 Tage · ${acwrWort}` : "sobald Einheiten aufgezeichnet sind",

@@ -197,7 +197,19 @@ export default function Heute({
         <Zelle s={2} z={1}>
           {/* Die Load Ratio auf derselben Skala wie die zwei Balken daneben:
               0.5 bis 2.0, der sichere Bereich 0.8–1.3 steht als Hinweis. */}
-          <SkalaBalken titel="Load Ratio" wert={acwr} min={0.5} max={2} anzeige={acwr.toFixed(2)} linksLabel="0.5" rechtsLabel="2.0" />
+          {/* Ohne tragfaehige Grundlast (lib/injuryKriterien.ts) keine Zahl und kein
+              Balken: bei einem Konto mit einer Einheit stand sonst «4.00» mit vollem
+              Balken neben «noch nicht aussagekräftig». */}
+          <SkalaBalken
+            titel="Load Ratio"
+            wert={acwrTragfaehig ? acwr : null}
+            min={0.5}
+            max={2}
+            anzeige={acwr.toFixed(2)}
+            linksLabel="0.5"
+            rechtsLabel="2.0"
+            leerText="—"
+          />
         </Zelle>
         <Zelle s={2} z={2} className="md:pt-3">
           <Kennzahlen
