@@ -14,7 +14,7 @@ artikel: hyrox-training-anfaenger, laufen-und-krafttraining, pulszonen-laufen-zo
 
 Ein Hyrox-Rennen sind acht Läufe über einen Kilometer, und nach jedem Lauf wartet eine Station. Wer nur das Laufen oder nur die Kraft trainiert, verliert im anderen Teil. Der Plan führt beides zusammen.
 
-Die wichtigste Regel dabei: höchstens zwei harte Tage pro Woche. Alles dazwischen ist Technik oder locker. Der Plan reicht zwei Wochen voraus, Tag für Tag mit Dauer, Typ und Ziel.
+Die wichtigste Regel dabei: höchstens zwei harte Tage pro Woche. Alles dazwischen ist Technik oder locker. Der Plan reicht bis zu zwei Wochen voraus, Tag für Tag mit Dauer, Typ und Ziel.
 
 ## So sieht eine Woche aus
 

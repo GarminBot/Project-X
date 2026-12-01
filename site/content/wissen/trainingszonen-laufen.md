@@ -97,6 +97,6 @@ Für dich heisst das: Ein einzelner auffälliger Wert ist allein kein Grund, den
 
 ## Was Sniixx Coach dabei übernimmt
 
-Hinter Sniixx Coach steckt Sportwissenschaft, in Code gerechnet; das Sprachmodell formuliert, es erfindet nicht. Dein Trainingsplan steht zwei Wochen im Voraus, Tag für Tag, mit Dauer, Typ und Ziel, und auf Wunsch kommt er als strukturiertes Training auf deine Garmin-Uhr. Deine Erholungswerte werden über mehrere Tage gegen deine eigene Norm gelesen. Kippt etwas, wird die harte Einheit zurückgestuft, bevor du sie machst. Sniixx stellt keine Diagnosen und ersetzt keine Ärztin und keinen Arzt.
+Hinter Sniixx Coach steckt Sportwissenschaft, in Code gerechnet; das Sprachmodell formuliert, es erfindet nicht. Dein Trainingsplan steht bis zu zwei Wochen im Voraus, Tag für Tag, mit Dauer, Typ und Ziel, und auf Wunsch kommt er als strukturiertes Training auf deine Garmin-Uhr. Deine Erholungswerte werden über mehrere Tage gegen deine eigene Norm gelesen. Kippt etwas, wird die harte Einheit zurückgestuft, bevor du sie machst. Sniixx stellt keine Diagnosen und ersetzt keine Ärztin und keinen Arzt.
 
 Du kannst Sniixx Coach {{probezeit_tage}} Tage kostenlos testen, ohne Karte. Die Probezeit beginnt nach Abschluss der Einrichtung.

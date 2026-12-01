@@ -13,7 +13,7 @@ artikel: laufen-und-krafttraining, trainingsplan-mit-ki-erstellen, hrv-im-traini
 
 Kein Wettkampf, kein Zieltempo: Hier geht es darum, stärker und ausdauernder zu werden und dabei gesund zu bleiben. Der Plan stellt das Krafttraining in die Mitte und ergänzt es mit Ausdauer, zum Beispiel Laufen oder Rad.
 
-Er reicht zwei Wochen voraus und kennt deine festen Tage, etwa das Training im Studio am Dienstag. Sagst du dem Coach, dass eine Woche anders läuft, passt er sie an.
+Er reicht bis zu zwei Wochen voraus und kennt deine festen Tage, etwa das Training im Studio am Dienstag. Sagst du dem Coach, dass eine Woche anders läuft, passt er sie an.
 
 ## So sieht eine Woche aus
 

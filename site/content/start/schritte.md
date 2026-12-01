@@ -15,7 +15,7 @@ Sportart, Ziel, feste Termine: etwa fünf Minuten, jeder Schritt wird sofort ges
 
 ## Der Coach plant
 
-Zwei Wochen, Tag für Tag, mit Dauer und Ziel — fixe Termine bleiben fix, die Einheiten gehen auf Wunsch auf die Uhr.
+Bis zu zwei Wochen voraus, Tag für Tag, mit Dauer und Ziel — fixe Termine bleiben fix, die Einheiten gehen auf Wunsch auf die Uhr.
 
 ## Er meldet sich von selbst
 

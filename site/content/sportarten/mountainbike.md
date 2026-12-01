@@ -2,7 +2,7 @@
 sportart: Mountainbike
 titel: Trainingsplan Mountainbike
 seitentitel: "Trainingsplan Mountainbike: Grundlage und Technik"
-beschreibung: "Trainingsplan fürs Mountainbike: Grundlage im Gelände, Anstiegsintervalle, Technik und Kraft, zwei Wochen voraus geplant und an deine Erholung angepasst."
+beschreibung: "Trainingsplan fürs Mountainbike: Grundlage im Gelände, Anstiegsintervalle, Technik und Kraft, bis zu zwei Wochen voraus geplant und an deine Erholung angepasst."
 untertitel: Grundlage im Gelände, Intervalle am Anstieg und Technik. In einem Plan, der deine Woche kennt.
 kachel: Grundlage im Gelände, Anstiege und Technik.
 stand: gebaut
@@ -13,7 +13,7 @@ artikel: zone-2-training, vo2max-verbessern, garmin-trainingsplan
 
 Mountainbiken ist Ausdauer und Fahrtechnik zugleich. Der Plan behandelt beides: ruhige Fahrten im Gelände für die Grundlage, Intervalle am Anstieg für die Härte, und Technik als eigener Inhalt statt als Zufall.
 
-Er reicht zwei Wochen voraus, Tag für Tag mit Dauer, Typ und Ziel. Feste Tage wie die Tour am Samstag stehen als Struktur dahinter. Dazu kommt Kraft, mindestens einmal pro Woche.
+Er reicht bis zu zwei Wochen voraus, Tag für Tag mit Dauer, Typ und Ziel. Feste Tage wie die Tour am Samstag stehen als Struktur dahinter. Dazu kommt Kraft, mindestens einmal pro Woche.
 
 ## So sieht eine Woche aus
 

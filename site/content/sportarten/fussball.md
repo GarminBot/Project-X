@@ -14,7 +14,7 @@ artikel: fussball-winterpause-trainingsplan, laufen-und-krafttraining, laufen-im
 
 Im Fussball gibt der Verein den Takt vor: Training unter der Woche, Match am Wochenende. Dein Plan baut darum herum. Die Vereinstermine stehen als feste Struktur hinter jeder Woche, und sie zählen als die harten Einheiten.
 
-Was Sniixx dazu plant, ist das, was im Mannschaftstraining zu kurz kommt: ruhige Ausdauer, Kraft und Erholung. Der Plan reicht zwei Wochen voraus, Tag für Tag mit Dauer, Typ und Ziel. Fällt das Vereinstraining einmal aus, sagst du es dem Coach: Der Termin fällt für diesen Tag weg, und die Woche wird neu geplant.
+Was Sniixx dazu plant, ist das, was im Mannschaftstraining zu kurz kommt: ruhige Ausdauer, Kraft und Erholung. Der Plan reicht bis zu zwei Wochen voraus, Tag für Tag mit Dauer, Typ und Ziel. Fällt das Vereinstraining einmal aus, sagst du es dem Coach: Der Termin fällt für diesen Tag weg, und die Woche wird neu geplant.
 
 ## So sieht eine Woche aus
 
