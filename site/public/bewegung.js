@@ -4,16 +4,16 @@
   2. Zeigt .hebe-Elemente, wenn sie ins Bild kommen (IntersectionObserver);
      was beim Start schon im Bild steht, sofort.
   3. Zaehlt data-zaehler hoch (nicht bei prefers-reduced-motion).
-  4. Reicht Kampagnen-Parameter, den Code eines Flyers (einladung) und den
-     Host der verweisenden Seite an die Knoepfe in die App weiter, fuer den
-     Tab in sessionStorage. Liste wie web/lib/marketing/herkunft.ts.
+  4. Kampagnen-Parameter, Flyer-Code (einladung) und Host der verweisenden
+     Seite an die Knoepfe in die App, fuer den Tab in sessionStorage. Liste
+     wie web/lib/marketing/herkunft.ts.
   5. Der Hinweis (Hinweis.tsx): dauerhaft nur localStorage sx_hinweis.
      Nach „Nicht merken" nichts aus 4.
   6. Film (Film.tsx): Klick aufs Titelbild startet, Drehen wechselt Format.
-  7. Gueltiger Aktionscode in der Adresse (einladung, auf Folgeseiten
-     aktion): zeigt sein Band (Aktionsband.tsx), setzt seine Tage auf
-     Knoepfe und [data-angebot], haengt ihn an Links der Website. Nichts
-     gespeichert; nach „Nicht merken" keine Links.
+  7. Gueltiger Aktionscode in der Adresse (einladung, Folgeseiten aktion):
+     Band (Aktionsband.tsx), Tage auf Knoepfe und [data-angebot], als aktion
+     an Links der Website, als einladung an die App, falls dort noch nicht.
+     Nichts gespeichert; nach „Nicht merken" keine Links.
 */
 (function () {
   var d = document;
@@ -49,7 +49,7 @@
     }
     if (merk && app) {
       d.querySelectorAll("a[href]").forEach(function (a) {
-        // Nur Knoepfe in die App, nie ein Link der Website (auch bei gleicher Domain).
+        // Nur Knoepfe in die App, nie Links der Website (auch gleiche Domain).
         if (a.href.indexOf(app + "/") !== 0 || a.host === location.host) return;
         weiter.push([a, a.href]);
         a.href += (a.href.indexOf("?") < 0 ? "?" : "&") + merk;
@@ -66,9 +66,14 @@
         var t = s.textContent;
         if (!s.children.length && t.indexOf(p + " Tage") == 0) s.textContent = a.getAttribute("data-tage") + t.slice(p.length);
       });
-      // Weiter durch die Website: der Code in der Adresse, nicht im Speicher.
       if (wahl !== "nein")
         d.querySelectorAll("a[href]").forEach(function (l) {
+          if (app && l.href.indexOf(app + "/") === 0 && l.host !== location.host) {
+            if (c || /einladung=/.test(merk)) return;
+            if (!weiter.some(function (w) { return w[0] === l; })) weiter.push([l, l.href]);
+            l.href += (l.href.indexOf("?") < 0 ? "?" : "&") + "einladung=" + k.toUpperCase();
+            return;
+          }
           if (l.host !== location.host || (l.hash && l.pathname === location.pathname)) return;
           var u = new URL(l.href);
           u.searchParams.set("aktion", k.toUpperCase());
@@ -127,7 +132,7 @@
   var ruhig = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var hoehe = window.innerHeight || d.documentElement.clientHeight;
 
-  // Einmal beim Start gemessen: was im Bild steht, bekommt .da vor dem Verstecken.
+  // Einmal beim Start: was im Bild steht, bekommt .da vor dem Verstecken.
   var alle = d.querySelectorAll(".hebe");
   var offen = [];
   for (var i = 0; i < alle.length; i++) {

@@ -24,7 +24,7 @@ const P = String(ZAHLEN.probezeit_tage);
 const CHLAUS = aktionenAus(QUELLE).find((a) => a.code === "CHLAUSLAUF");
 
 /** Eine Seite mit den Bändern (wie beim Bau gesetzt), den Knöpfen, der Preis-Einleitung und Links. */
-function seite({ suche = "", pfad = "/", jetzt, baender, lokal = {} }) {
+function seite({ suche = "", pfad = "/", jetzt, baender, lokal = {}, merk = null }) {
   const knoepfe = [
     { children: [], textContent: `${P} Tage kostenlos testen` }, // Hero, Preise, Schluss
     { children: [{}], textContent: `Kostenlos testen${P} Tage kostenlos testen` }, // Kopfzeile: aeussere Spanne mit zwei inneren
@@ -57,7 +57,7 @@ function seite({ suche = "", pfad = "/", jetzt, baender, lokal = {} }) {
     }
   }
   const lokalM = new Map(Object.entries(lokal));
-  const sitzung = new Map();
+  const sitzung = new Map(merk ? [["sx_herkunft", merk]] : []);
   const umgebung = {
     document: {
       referrer: "",
@@ -127,6 +127,22 @@ test("zweite Seite im selben Besuch (?aktion=…): Band und Tage stehen wieder d
   assert.equal(s.knoepfe[0].textContent, `${CHLAUS.tage} Tage kostenlos testen`);
   assert.equal(s.knoepfe[4].textContent.startsWith(`${CHLAUS.tage} Tage kostenlos`), true);
   assert.equal(s.sitzung.has("sx_herkunft"), false, "aktion allein ist keine Herkunft — sonst ueberschriebe die zweite Seite die erste");
+});
+
+test("nur ?aktion= in der Adresse (geteilter Link, neuer Tab): der Knopf in die App bekommt den Code als einladung", () => {
+  const s = seite({ suche: "?aktion=CHLAUSLAUF", pfad: "/preise", jetzt: AM_LAUF, baender: [CHLAUS] });
+  assert.equal(s.links[0].href, "https://app.sniixx.com/login?neu=1&einladung=CHLAUSLAUF", "ohne einladung bekaeme er in der App die normale Probezeit");
+  assert.equal(s.sitzung.has("sx_herkunft"), false, "nichts Neues gemerkt");
+  // Im selben Besuch traegt der Merker der ersten Seite den Code schon: nicht doppelt.
+  const besuch = seite({ suche: "?aktion=CHLAUSLAUF", pfad: "/preise", jetzt: AM_LAUF, baender: [CHLAUS], merk: "utm_source=runclub&einladung=CHLAUSLAUF&h_seite=%2F" });
+  assert.equal(besuch.links[0].href, "https://app.sniixx.com/login?neu=1&utm_source=runclub&einladung=CHLAUSLAUF&h_seite=%2F");
+  // Nach „Nicht merken“ geht er nicht in die App (wie jeder Code, Datenschutzerklaerung).
+  assert.equal(seite({ suche: "?aktion=CHLAUSLAUF", pfad: "/preise", jetzt: AM_LAUF, baender: [CHLAUS], lokal: { sx_hinweis: "nein" } }).links[0].href, "https://app.sniixx.com/login?neu=1");
+  const spaeter = seite({ suche: "?aktion=CHLAUSLAUF", pfad: "/preise", jetzt: AM_LAUF, baender: [CHLAUS] });
+  spaeter.nichtMerken();
+  assert.equal(spaeter.links[0].href, "https://app.sniixx.com/login?neu=1", "nach dem Tipp auf „Nicht merken“ traegt der Knopf den Code noch");
+  // Abgelaufen: nichts.
+  assert.equal(seite({ suche: "?aktion=CHLAUSLAUF", pfad: "/preise", jetzt: CHLAUS.bis, baender: [CHLAUS] }).links[0].href, "https://app.sniixx.com/login?neu=1");
 });
 
 test("„Nicht merken“: das Band steht auf der Seite mit dem Code, die Links tragen ihn nicht weiter", () => {
