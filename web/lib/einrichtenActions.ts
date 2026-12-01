@@ -75,6 +75,7 @@ export async function speichereKoerper(e: KoerperEingabe): Promise<{ ok: boolean
     weightKg: e.weightKg ?? null,
     heightCm: e.heightCm ?? null,
     sex: e.sex ?? null,
+    keinGeschlecht: e.keinGeschlecht === true,
   });
   return r.ok ? { ok: true } : { ok: false, text: r.text };
 }

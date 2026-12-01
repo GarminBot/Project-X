@@ -38,7 +38,7 @@ export default function SchrittKoerper({
   essplanVersandtag: string | null;
   ernaehrungVorlieben: ErnaehrungVorlieben | null;
 }) {
-  const [geschlecht, setGeschlecht] = useState<"m" | "w" | "">(sex === "m" || sex === "w" ? sex : "");
+  const [geschlecht, setGeschlecht] = useState<"m" | "w" | "-" | "">(sex === "m" || sex === "w" ? sex : sex == null ? "" : "-");
   const geschlechtQ = useAktion();
 
   // Die drei Felder speichern beim Verlassen UND vor dem Weitergehen (der
@@ -141,11 +141,12 @@ export default function SchrittKoerper({
           { id: "w", name: "Weiblich" },
           { id: "-", name: "Keine Angabe" },
         ]}
-        wert={geschlecht === "" ? (sex == null ? null : "-") : geschlecht}
+        wert={geschlecht === "" ? null : geschlecht}
         onWahl={(id) => {
           const v = id === "m" || id === "w" ? id : "";
-          setGeschlecht(v);
-          if (v) geschlechtQ.fuehreAus(() => speichereKoerper({ sex: v }));
+          setGeschlecht(v || "-");
+          // "Keine Angabe" loescht, was gespeichert ist — vorher aenderte es nur die Anzeige.
+          geschlechtQ.fuehreAus(() => speichereKoerper(v ? { sex: v } : { keinGeschlecht: true }));
         }}
         quittung={<Quittung zustand={geschlechtQ.zustand} text={geschlechtQ.fehler} />}
         hinweis="Geht nur in die Kalorienformel ein. Ohne Angabe rechnet dein Coach den Mittelwert und gibt eine etwas breitere Spanne aus."

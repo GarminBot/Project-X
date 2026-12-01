@@ -223,6 +223,7 @@ test("Koerperdaten: Pruefung", async (t) => {
 
 // ── Gegen die lokale Datenbank ───────────────────────────────────────────────
 
+const lies = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const { db } = await import("../db/index.ts");
 const { users, athleteProfiles } = await import("../db/schema.ts");
 const { eq } = await import("drizzle-orm");
@@ -253,6 +254,17 @@ test("Datenbank: Koerperdaten und Skelett", async (t) => {
       assert.equal(p.heightCm, 180);
       assert.equal(p.birthYear, 1996, "das Geburtsjahr wurde ueberschrieben");
       assert.equal(p.sex, "m");
+    });
+
+    await t.test("«Keine Angabe» loescht ein gespeichertes Geschlecht — ein leeres sex (JSON-Endpunkt) nicht", async () => {
+      assert.ok((await speichereKoerperdaten(id, { sex: "" })).ok);
+      assert.equal((await getAthleteProfile(id)).sex, "m", "ein leeres Feld des alten Endpunkts darf nichts loeschen");
+      assert.ok((await speichereKoerperdaten(id, { keinGeschlecht: true })).ok);
+      assert.equal((await getAthleteProfile(id)).sex, null, "Keine Angabe liess das Geschlecht stehen");
+      const k = lies("components/einrichten/SchrittKoerper.tsx");
+      assert.match(k, /speichereKoerper\(v \? \{ sex: v \} : \{ keinGeschlecht: true \}\)/, "die Kachel «Keine Angabe» schickt nichts");
+      assert.match(lies("lib/einrichtenActions.ts"), /keinGeschlecht: e\.keinGeschlecht === true/);
+      await speichereKoerperdaten(id, { sex: "m" });
     });
 
     await t.test("das Skelett aus dem Raster ueberlebt in der Datenbank und der Rundlauf stimmt", async () => {

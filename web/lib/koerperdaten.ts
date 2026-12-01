@@ -20,6 +20,12 @@ export type KoerperEingabe = {
   weightKg?: number | null;
   heightCm?: number | null;
   sex?: "m" | "w" | "" | null;
+  /**
+   * "Keine Angabe" gewaehlt: ein gespeichertes Geschlecht wird geloescht.
+   * Eigenes Feld, weil ein leeres `sex` beim aelteren JSON-Endpunkt "nicht
+   * angegeben" heisst und dort nichts loeschen darf.
+   */
+  keinGeschlecht?: boolean;
 };
 
 export type KoerperErgebnis = { ok: true; gespeichert: string[] } | { ok: false; text: string };
@@ -63,6 +69,9 @@ export async function speichereKoerperdaten(userId: string, e: KoerperEingabe): 
   }
   if (e.sex != null && e.sex !== "") {
     patch.sex = e.sex;
+    gespeichert.push("Geschlecht");
+  } else if (e.keinGeschlecht) {
+    patch.sex = null;
     gespeichert.push("Geschlecht");
   }
   if (Object.keys(patch).length > 0) await updateAthleteProfile(userId, patch);
