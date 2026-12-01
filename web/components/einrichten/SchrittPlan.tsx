@@ -27,6 +27,17 @@ export default function SchrittPlan({ dokumente, planBeispiel }: { dokumente: Do
   const datei = useRef<HTMLInputElement | null>(null);
   const textQ = useAktion();
 
+  // Den abgetippten Plan übernehmen. Auch "Weiter" ruft das (vorWeiter): wer
+  // getippt und nicht auf "Übernehmen" getippt hat, verlor sonst den Text.
+  async function uebernimm(): Promise<{ ok: boolean; text?: string }> {
+    if (antwort !== "ja" || !text.trim()) return { ok: true };
+    const r = await speicherePlanText(text);
+    if (!r.ok) return r;
+    if (r.id) setListe((l) => [...l, { id: r.id!, name: "Abgetippter Plan" }]);
+    setText("");
+    return { ok: true };
+  }
+
   async function hochladen(file: File) {
     setFehler(null);
     setMeldung(null);
@@ -113,17 +124,7 @@ export default function SchrittPlan({ dokumente, planBeispiel }: { dokumente: Do
             {text.trim() ? (
               <button
                 type="button"
-                onClick={() =>
-                  textQ.fuehreAus(
-                    async () => {
-                      const r = await speicherePlanText(text);
-                      if (!r.ok) return r;
-                      if (r.id) setListe((l) => [...l, { id: r.id!, name: "Abgetippter Plan" }]);
-                      setText("");
-                      return { ok: true };
-                    },
-                  )
-                }
+                onClick={() => textQ.fuehreAus(uebernimm)}
                 className={`${KNOPF_PRIMAER} mt-2`}
               >
                 Übernehmen
@@ -156,6 +157,8 @@ export default function SchrittPlan({ dokumente, planBeispiel }: { dokumente: Do
 
       <Navigation
         schritt="plan"
+        vorWeiter={uebernimm}
+        wartetext={antwort === "ja" && text.trim() ? "Ich übernehme deinen Plan…" : undefined}
         blockiert={laedt ? "Warte, bis die Datei gelesen ist." : antwort == null ? "Sag kurz, ob du schon einen Plan hast." : null}
       />
     </div>

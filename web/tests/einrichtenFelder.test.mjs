@@ -205,3 +205,14 @@ test("Verdrahtung Über dich: kein Feld speichert nur bei onBlur", () => {
     assert.ok(k.includes(`onChange={(e) => ${feld}.setze(e.target.value)}`), `${feld} haelt die Eingabe nur im Browser`);
   }
 });
+
+// ── Schritt "Plan": der abgetippte Plan ─────────────────────────────────────
+
+test("Verdrahtung Plan: Weiter übernimmt einen getippten Plan, auch ohne «Übernehmen»", () => {
+  const p = lies("components/einrichten/SchrittPlan.tsx");
+  assert.match(p, /vorWeiter=\{uebernimm\}/, "Weiter verwirft den getippten Plan");
+  const fn = p.slice(p.indexOf("async function uebernimm("), p.indexOf("async function hochladen("));
+  assert.match(fn, /if \(antwort !== "ja" \|\| !text\.trim\(\)\) return \{ ok: true \};/);
+  assert.match(fn, /await speicherePlanText\(text\)/);
+  assert.match(fn, /if \(!r\.ok\) return r;/, "ein Fehlschlag muss hier halten");
+});
