@@ -59,10 +59,10 @@ export default function FunktionenSeite() {
       </nav>
       {teile.map((t, i) => (
         <section key={t.titel} id={slug(t.titel)} className={["scroll-mt-24", i > 0 ? "border-t border-linie" : ""].join(" ")}>
-          <div className="mx-auto grid w-full max-w-[1280px] gap-10 px-5 py-16 sm:px-8 sm:py-24 lg:grid-cols-2 lg:items-center lg:gap-16">
+          <div className="mx-auto grid w-full max-w-[1280px] gap-10 px-5 sm:px-8 abschnitt lg:grid-cols-2 lg:items-center lg:gap-16">
             <div className={["hebe", i % 2 === 1 ? "lg:order-2" : ""].join(" ")}>
               <p className="ziffern text-[13px] font-semibold text-akzent">0{i + 1}</p>
-              <h2 className="mt-3 max-w-[24ch] text-[30px] font-extrabold leading-[1.05] tracking-[-0.03em] text-tinte sm:text-[40px]">{t.titel}</h2>
+              <h2 className="mt-3 max-w-[24ch] titel-abschnitt text-tinte">{t.titel}</h2>
               <div className="mt-6">
                 <Markdown text={t.text} />
               </div>

@@ -55,7 +55,7 @@ export function UnterseiteKopf({
         <Foto name={foto} schleier="stark" sizes="100vw" className="absolute inset-0" bildKlasse="zoom-langsam" />
         <div
           className={[
-            "nacht-text ueber-foto flex min-h-[440px] flex-col justify-end pb-12 pt-36 sm:min-h-[540px] sm:pb-16",
+            "nacht-text ueber-foto flex min-h-[340px] flex-col justify-end pb-9 pt-28 sm:min-h-[400px] sm:pb-12",
             lesespalte ? LESESPALTE : "mx-auto w-full max-w-[1280px] px-5 sm:px-8",
           ].join(" ")}
         >
@@ -63,14 +63,13 @@ export function UnterseiteKopf({
             {oben && <div className="auftritt mb-4 text-[14px] text-tinte/80">{oben}</div>}
             <h1
               className={[
-                "auftritt hyphens-auto font-extrabold text-tinte",
-                lesespalte ? "text-[36px] leading-[1.02] tracking-[-0.03em] sm:text-[52px]" : "text-[40px] leading-[0.98] tracking-[-0.035em] sm:text-[64px]",
+                "auftritt titel-seite hyphens-auto text-tinte",
               ].join(" ")}
             >
               {kopf.titel}
             </h1>
             {kopf.untertitel && (
-              <p className="auftritt mt-5 max-w-[52ch] text-[18px] leading-[1.45] text-tinte/85 sm:text-[21px]" style={VERZUG(100)}>
+              <p className="auftritt mt-4 max-w-[52ch] text-[16px] leading-[1.45] text-tinte/85 sm:text-[18px]" style={VERZUG(100)}>
                 {kopf.untertitel}
               </p>
             )}
@@ -80,11 +79,11 @@ export function UnterseiteKopf({
     );
   }
   return (
-    <header className="mx-auto w-full max-w-[1280px] px-5 pb-10 pt-14 sm:px-8 sm:pb-14 sm:pt-20">
-      <div className="max-w-[62ch] space-y-5">
-        <h1 className="auftritt hyphens-auto text-[40px] font-extrabold leading-[0.98] tracking-[-0.035em] text-tinte sm:text-[60px]">{kopf.titel}</h1>
+    <header className="mx-auto w-full max-w-[1280px] px-5 pb-8 pt-10 sm:px-8 sm:pb-10 sm:pt-14">
+      <div className="max-w-[62ch] space-y-4">
+        <h1 className="auftritt titel-seite hyphens-auto text-tinte">{kopf.titel}</h1>
         {kopf.untertitel && (
-          <p className="auftritt text-[18px] leading-[1.5] text-grau sm:text-[21px]" style={VERZUG(100)}>
+          <p className="auftritt text-[16px] leading-[1.5] text-grau sm:text-[18px]" style={VERZUG(100)}>
             {kopf.untertitel}
           </p>
         )}

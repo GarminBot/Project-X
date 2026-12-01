@@ -13,7 +13,7 @@ export default function NichtGefunden() {
   return (
     <section className="mx-auto w-full max-w-[1280px] px-5 py-24 sm:px-8 sm:py-32">
       <p className="auftritt ziffern text-[13px] font-semibold text-akzent">404</p>
-      <h1 className="auftritt mt-3 max-w-[20ch] hyphens-auto text-[40px] font-extrabold leading-[0.98] tracking-[-0.035em] text-tinte sm:text-[60px]" style={{ "--verzug": "80ms" } as React.CSSProperties}>
+      <h1 className="auftritt mt-3 max-w-[20ch] hyphens-auto titel-seite text-tinte" style={{ "--verzug": "80ms" } as React.CSSProperties}>
         Diese Seite gibt es nicht.
       </h1>
       <p className="auftritt mt-5 max-w-[52ch] text-[17px] leading-[1.55] text-grau" style={{ "--verzug": "160ms" } as React.CSSProperties}>

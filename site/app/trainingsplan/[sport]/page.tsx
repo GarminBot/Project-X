@@ -82,7 +82,7 @@ export default async function SportSeite({ params }: { params: Promise<{ sport: 
             </Link>{" "}
             · {s.sportart}
           </p>
-          <h1 className="auftritt hyphens-auto text-[40px] font-extrabold leading-[0.98] tracking-[-0.035em] text-tinte sm:text-[60px]" style={VERZUG(60)}>
+          <h1 className="auftritt hyphens-auto titel-seite text-tinte" style={VERZUG(60)}>
             {s.titel}
           </h1>
           <p className="auftritt mt-5 max-w-[46ch] text-[18px] leading-[1.5] text-grau sm:text-[21px]" style={VERZUG(120)}>
@@ -98,8 +98,8 @@ export default async function SportSeite({ params }: { params: Promise<{ sport: 
 
       {teile.map((t) => (
         <section key={t.titel} id={anker(t.titel)} className="scroll-mt-24 border-t border-linie">
-          <div className="mx-auto grid w-full max-w-[1280px] gap-6 px-5 py-14 sm:px-8 sm:py-20 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-16">
-            <h2 className="hebe max-w-[18ch] text-[28px] font-extrabold leading-[1.05] tracking-[-0.025em] text-tinte sm:text-[36px]">{t.titel}</h2>
+          <div className="mx-auto grid w-full max-w-[1280px] gap-6 px-5 sm:px-8 abschnitt lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-16">
+            <h2 className="hebe max-w-[18ch] titel-abschnitt text-tinte">{t.titel}</h2>
             <div className="hebe">
               <Markdown text={t.text} />
             </div>
@@ -108,8 +108,8 @@ export default async function SportSeite({ params }: { params: Promise<{ sport: 
       ))}
 
       <section id="stand" className="border-t border-linie">
-        <div className="mx-auto grid w-full max-w-[1280px] gap-6 px-5 py-14 sm:px-8 sm:py-20 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-16">
-          <h2 className="hebe max-w-[18ch] text-[28px] font-extrabold leading-[1.05] tracking-[-0.025em] text-tinte sm:text-[36px]">Gut zu wissen</h2>
+        <div className="mx-auto grid w-full max-w-[1280px] gap-6 px-5 sm:px-8 abschnitt lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-16">
+          <h2 className="hebe max-w-[18ch] titel-abschnitt text-tinte">Gut zu wissen</h2>
           <div className="hebe max-w-[62ch] space-y-4">
             {STAND_TEXT[s.stand] && <p className="text-[17px] leading-[1.55] text-grau">{STAND_TEXT[s.stand]}</p>}
             {s.hinweis && <p className="text-[17px] leading-[1.55] text-grau">{s.hinweis}</p>}
@@ -123,8 +123,8 @@ export default async function SportSeite({ params }: { params: Promise<{ sport: 
 
       {weiter.length > 0 && (
         <section id="weiterlesen" aria-labelledby="weiterlesen-titel" className="border-t border-linie">
-          <div className="mx-auto w-full max-w-[1280px] px-5 py-14 sm:px-8 sm:py-20">
-            <h2 id="weiterlesen-titel" className="hebe mb-10 text-[28px] font-extrabold leading-[1.05] tracking-[-0.025em] text-tinte sm:mb-12 sm:text-[36px]">
+          <div className="mx-auto w-full max-w-[1280px] px-5 sm:px-8 abschnitt">
+            <h2 id="weiterlesen-titel" className="hebe mb-7 titel-abschnitt text-tinte sm:mb-12">
               Weiterlesen
             </h2>
             <ArtikelKarten liste={weiter} reihe ebene={3} />
@@ -133,8 +133,8 @@ export default async function SportSeite({ params }: { params: Promise<{ sport: 
       )}
 
       <section id="sportarten" aria-labelledby="sportarten-titel" className="border-t border-linie">
-        <div className="mx-auto w-full max-w-[1280px] px-5 py-14 sm:px-8 sm:py-20">
-          <h2 id="sportarten-titel" className="hebe mb-8 text-[28px] font-extrabold leading-[1.05] tracking-[-0.025em] text-tinte sm:text-[36px]">
+        <div className="mx-auto w-full max-w-[1280px] px-5 sm:px-8 abschnitt">
+          <h2 id="sportarten-titel" className="hebe mb-8 titel-abschnitt text-tinte">
             Weitere Sportarten
           </h2>
           <div className="hebe">

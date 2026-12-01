@@ -163,6 +163,69 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /*
+    Die Groessen der Website an EINER Stelle (01.12.2026, Fynn: „viel zu gross
+    und viel zu viel sachen drauf“). Seitentitel, Abschnittstitel, Blocktitel
+    und der Abstand eines Abschnitts: jede Seite nimmt diese Klassen, statt
+    eigene Pixelwerte zu tippen. Richtwerte: H1 34 px am Handy, 52 px am
+    Laptop; H2 26 und 34; Abstand 44 und 80. Fliesstext bleibt bei 16-17 px.
+  */
+  .titel-seite {
+    font-size: 34px;
+    font-weight: 800;
+    line-height: 1.02;
+    letter-spacing: -0.03em;
+  }
+  .titel-abschnitt {
+    font-size: 26px;
+    font-weight: 800;
+    line-height: 1.08;
+    letter-spacing: -0.025em;
+  }
+  .titel-block {
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+  }
+  .abschnitt {
+    padding-block: 44px;
+  }
+  .abschnitt-eng {
+    padding-block: 36px;
+  }
+  @media (min-width: 640px) {
+    .titel-seite {
+      font-size: 44px;
+    }
+    .titel-abschnitt {
+      font-size: 30px;
+    }
+    .titel-block {
+      font-size: 22px;
+    }
+    .abschnitt {
+      padding-block: 64px;
+    }
+    .abschnitt-eng {
+      padding-block: 48px;
+    }
+  }
+  @media (min-width: 1024px) {
+    .titel-seite {
+      font-size: 52px;
+    }
+    .titel-abschnitt {
+      font-size: 34px;
+    }
+    .abschnitt {
+      padding-block: 80px;
+    }
+    .abschnitt-eng {
+      padding-block: 56px;
+    }
+  }
+
   /* Sprung zum Inhalt: unsichtbar, bis die Tastatur ihn erreicht. */
   .sprung {
     position: absolute;

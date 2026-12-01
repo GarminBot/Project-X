@@ -45,22 +45,22 @@ export default function Preise({ kompakt = false }: { kompakt?: boolean }) {
   return (
     <div className="staffel grid gap-4 sm:grid-cols-2 lg:gap-6">
       {karten.map((k) => (
-        <div key={k.name} className={["hebe hebt-sich flex flex-col rounded-[16px] border p-5 min-[360px]:p-7 sm:p-9", k.betont ? "border-akzent bg-toenung" : "border-linie bg-papier"].join(" ")}>
+        <div key={k.name} className={["hebe hebt-sich flex flex-col rounded-[16px] border p-5 sm:p-7", k.betont ? "border-akzent bg-toenung" : "border-linie bg-papier"].join(" ")}>
           <p className="text-[13px] font-semibold uppercase tracking-[0.06em] text-grau">{k.name}</p>
           {/* Ohne .ziffern: unter tabellarischen Ziffern setzt Schibsted auch den Punkt auf Ziffernbreite („33 . 25“). */}
-          <p className="mt-6 text-[56px] font-extrabold leading-none tracking-[-0.04em] text-tinte sm:text-[64px]">
+          <p className="mt-3 text-[44px] font-extrabold leading-none tracking-[-0.04em] text-tinte sm:text-[52px]">
             {k.preis}
             <span className="ml-2 text-[16px] font-medium tracking-normal text-grau">{k.einheit}</span>
           </p>
-          <ul className="mt-7 divide-y divide-linie border-y border-linie text-[15px] leading-[1.5] text-grau">
+          <ul className="mt-5 divide-y divide-linie border-y border-linie text-[15px] leading-[1.5] text-grau">
             {k.zeilen.map((z, i) => (
-              <li key={i} className="py-2.5">
+              <li key={i} className="py-2">
                 {z}
               </li>
             ))}
           </ul>
           {!kompakt && (
-            <div className="mt-auto pt-9">
+            <div className="mt-auto pt-6">
               <Knopf href={registrierenUrl()} art={k.betont ? "voll" : "leise"}>
                 {ZAHLEN.probezeit_tage} Tage kostenlos testen
               </Knopf>
