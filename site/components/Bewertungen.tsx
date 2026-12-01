@@ -57,7 +57,7 @@ export default function Bewertungen({
             </p>
           </div>
           {alleLink ? (
-            <Link href="/bewertungen" className="link text-[15px] font-bold text-tinte sm:ml-auto">
+            <Link href="/bewertungen" className="link -my-3 py-3 text-[15px] font-bold text-tinte sm:ml-auto">
               Alle Bewertungen lesen
             </Link>
           ) : null}

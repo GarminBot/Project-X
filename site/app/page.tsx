@@ -163,7 +163,7 @@ export default function StartSeite() {
       <section aria-label="Verbindungen" className="border-b border-linie">
         <p className="mx-auto w-full max-w-[1280px] px-5 py-3.5 text-[14px] leading-[1.5] text-grau sm:px-8">
           <span className="font-semibold text-tinte">Funktioniert mit</span> {`${PLATZHALTER.geraete_verfuegbar}.`}{" "}
-          <Link href="/geraete" className="link whitespace-nowrap font-semibold text-tinte">
+          <Link href="/geraete" className="link -my-3 inline-block whitespace-nowrap py-3 font-semibold text-tinte">
             Alle Geräte
           </Link>
         </p>
@@ -273,7 +273,7 @@ export default function StartSeite() {
         <div className="space-y-5">
           <Preise />
           <div className="hebe">
-            <Link href="/preise" className="link text-[15px] font-bold text-tinte">
+            <Link href="/preise" className="link -my-3 inline-block py-3 text-[15px] font-bold text-tinte">
               {preise.kopf.link || "Alles zu Preisen und Abo"}
             </Link>
           </div>
@@ -289,7 +289,7 @@ export default function StartSeite() {
               <li key={f.titel} className="hebe flex flex-col rounded-[16px] border border-linie bg-papier p-4 sm:p-5">
                 <h3 className="text-[16px] font-bold text-tinte">{f.titel}</h3>
                 <p className="mt-1.5 flex-1 text-[15px] leading-[1.5] text-grau">{f.text}</p>
-                <Link href={l.href} className="link mt-3 self-start py-1 text-[14px] font-bold text-tinte">
+                <Link href={l.href} className="link -mb-2 mt-1 self-start py-3 text-[14px] font-bold text-tinte">
                   {l.text}
                 </Link>
               </li>
