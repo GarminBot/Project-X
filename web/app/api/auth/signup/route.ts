@@ -1,4 +1,6 @@
+import { cookies } from "next/headers";
 import { db } from "@/db";
+import { CODE_COOKIE } from "@/lib/codeCookie";
 import { athleteProfiles, users } from "@/db/schema";
 import type { Aktionscode } from "@/lib/aktionscodes";
 import { findUserByEmail } from "@/lib/auth";
@@ -251,6 +253,7 @@ export async function POST(req: Request) {
           { status: 502 },
         );
       }
+      await vergissCodeCookie();
       return Response.json({ ok: true, postfach: true, email });
     }
 
@@ -263,6 +266,7 @@ export async function POST(req: Request) {
     // Das redirect-Feld ist der Rueckfall, falls jemand diesen Endpunkt direkt
     // aufruft; der Client springt selbst dorthin.
     await meldeAn(email, password);
+    await vergissCodeCookie();
     return Response.json({ ok: true, redirect: fuerKiApps ? "/ki" : "/einrichten" });
   } catch (err) {
     // Volle Details landen in den Server-Logs (z.B. Vercel -> Deployment ->
@@ -270,5 +274,21 @@ export async function POST(req: Request) {
     console.error("Signup fehlgeschlagen:", err);
     if (eingeloest) await gibEinladungZurueck(eingeloest);
     return Response.json({ error: "Registrierung fehlgeschlagen. Bitte später erneut versuchen." }, { status: 500 });
+  }
+}
+
+/**
+ * Das Cookie mit dem Code (lib/codeCookie.ts) hat nach einer gelungenen
+ * Registrierung seinen Zweck erfuellt. Bis zum 01.12.2026 loeschte es nur der
+ * Weg ueber Google (/willkommen); nach einer E-Mail-Registrierung blieb es eine
+ * Stunde, und /login fuellte den Code im selben Browser wieder vor. Erst nach
+ * dem Erfolg geloescht: scheitert die Mail, wird das Konto wieder geloescht,
+ * und der Code soll beim naechsten Versuch noch dastehen. Wirft nie.
+ */
+async function vergissCodeCookie(): Promise<void> {
+  try {
+    (await cookies()).delete(CODE_COOKIE);
+  } catch {
+    // Ohne Anfrage (Test) nicht schreibbar.
   }
 }

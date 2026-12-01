@@ -70,3 +70,15 @@ test("Drossel am Anlass: 60 je IP und Stunde, und der Text nennt Wartezeit und A
   assert.match(willkommen, /pruefeUndZaehle\("signup", ip, SIGNUP_REGEL\)/, "Google zaehlt am selben Zaehler");
   assert.match(willkommen, /registrierungGedrosseltText\(drossel\.sperreSekunden, "ip"\)/);
 });
+
+test("nach einer gelungenen E-Mail-Registrierung ist das Code-Cookie weg — vorher fuellte /login den Code wieder vor", () => {
+  const route = lies("app/api/auth/signup/route.ts");
+  const nachAnlegen = route.slice(route.indexOf("const userId = angelegt.id;"));
+  // Beide Erfolgswege: mit Bestaetigungsmail und ohne Mailversand.
+  assert.match(nachAnlegen, /await vergissCodeCookie\(\);\n\s*return Response\.json\(\{ ok: true, postfach: true, email \}\);/);
+  assert.match(nachAnlegen, /await vergissCodeCookie\(\);\n\s*return Response\.json\(\{ ok: true, redirect: fuerKiApps/);
+  assert.match(route, /\(await cookies\(\)\)\.delete\(CODE_COOKIE\)/);
+  // Vor dem Anlegen (bekannte Adresse, Anmeldung ueber Google) bleibt es: dort geht es mit Google weiter.
+  const vorAnlegen = route.slice(0, route.indexOf("const userId = angelegt.id;"));
+  assert.doesNotMatch(vorAnlegen, /vergissCodeCookie\(\)/);
+});
