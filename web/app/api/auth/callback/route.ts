@@ -12,7 +12,9 @@
 // in public.users existiert: requireExistingUser findet nichts und laesst
 // niemanden durch. Erst /willkommen kann daraus ein Konto machen, und nur
 // gegen einen gueltigen Code.
+import { cookies } from "next/headers";
 import { publicAppUrl } from "@/lib/appUrl";
+import { CODE_COOKIE, loginNachGoogleAbbruch } from "@/lib/codeCookie";
 import { googleRueckruf } from "@/lib/supabase/oauth";
 
 export const runtime = "nodejs";
@@ -24,14 +26,16 @@ export async function GET(req: Request) {
   const basis = publicAppUrl();
 
   // Wer bei Google abbricht, kommt mit ?error zurueck. Das ist kein Fehler
-  // unsererseits und braucht keine Fehlermeldung, nur den Weg zurueck.
+  // unsererseits und braucht keine Fehlermeldung, nur den Weg zurueck — mit
+  // dem Code aus dem Cookie, sonst registriert er sich per E-Mail ohne ihn.
+  const cookieCode = (await cookies()).get(CODE_COOKIE)?.value ?? null;
   if (fehler || !code) {
-    return Response.redirect(new URL("/login", basis), 303);
+    return Response.redirect(new URL(loginNachGoogleAbbruch(cookieCode, false), basis), 303);
   }
 
   const lage = await googleRueckruf(code);
   if (lage.art === "fehler") {
-    return Response.redirect(new URL("/login?fehler=google", basis), 303);
+    return Response.redirect(new URL(loginNachGoogleAbbruch(cookieCode, true), basis), 303);
   }
   if (lage.art === "bekannt") {
     return Response.redirect(new URL("/", basis), 303);

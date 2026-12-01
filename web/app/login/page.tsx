@@ -39,6 +39,8 @@
 // Ein Orakel entsteht dabei nicht: die Antwort haengt an der SITZUNG des
 // Aufrufers, nicht an einer Adresse. Wer keine hat, sieht das normale
 // Formular — unabhaengig davon, welches Konto er meint.
+import { cookies } from "next/headers";
+import { CODE_COOKIE, normalisiereCookieCode } from "@/lib/codeCookie";
 import { aktionscodeLage } from "@/lib/aktionscodes";
 import { BONUS_TAGE } from "@/lib/empfehlungen";
 import { mailVersandKonfiguriert } from "@/lib/mail";
@@ -60,7 +62,9 @@ export default async function LoginPage({
   // niemand soll acht Zeichen aus einer Mail abtippen. Auf Laenge und Form
   // beschnitten, damit aus der Adresszeile kein beliebiger Text ins Feld
   // wandert; geprueft wird der Code ohnehin erst beim Absenden auf dem Server.
-  const codeAusLink = (einladung ?? "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 40);
+  // Ohne Code in der Adresse zaehlt der aus dem Cookie (gesetzt beim Start
+  // ueber Google): wer dort abbricht und es per E-Mail versucht, behaelt ihn.
+  const codeAusLink = normalisiereCookieCode(einladung || (await cookies()).get(CODE_COOKIE)?.value);
   // Ein Aktionscode im Link (QR-Code eines Flyers, lib/aktionscodes.ts) sagt,
   // wie lange die Probezeit damit dauert — sonst stuende dort „15 Tage extra“
   // (BONUS_TAGE), was nur fuer eine Einladung stimmt.

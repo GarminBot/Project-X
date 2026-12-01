@@ -20,3 +20,17 @@ export const CODE_COOKIE_SEKUNDEN = 60 * 60;
 export function normalisiereCookieCode(code: string | null | undefined): string {
   return (code ?? "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 40);
 }
+
+/**
+ * Wohin es nach einem abgebrochenen oder gescheiterten Rueckruf von Google
+ * geht. Lag ein Code im Cookie, geht er mit, und das Formular steht wieder
+ * auf "Registrieren" mit dem Code im Feld: vorher landete der Neue auf /login
+ * OHNE Code, registrierte sich per E-Mail und bekam 14 statt 30 Tage.
+ */
+export function loginNachGoogleAbbruch(cookieCode: string | null | undefined, gescheitert: boolean): string {
+  const code = normalisiereCookieCode(cookieCode);
+  const teile: string[] = [];
+  if (gescheitert) teile.push("fehler=google");
+  if (code) teile.push("neu=1", `einladung=${code}`);
+  return teile.length > 0 ? `/login?${teile.join("&")}` : "/login";
+}
