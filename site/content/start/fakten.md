@@ -1,7 +1,12 @@
 ---
-# Drei Fakten unter dem Hero. Jede Zwischenueberschrift ist ein Feld,
-# der Absatz darunter die Erklaerung. Nur, was im Code oder in einem
-# Dokument des Repos belegt ist.
+# Drei Karten „Warum du dem Plan trauen kannst“ auf der Startseite. Jede
+# Zwischenueberschrift ist eine Karte, der Absatz darunter ihr Satz, der Link
+# je Karte steht in app/page.tsx (VERTRAUEN_LINKS). Nur, was im Code oder in
+# einem Dokument des Repos belegt ist. Die Langfassung (Regel im Code, eine
+# Zahl an zwei Orten, der Coach aendert den Plan) steht seit dem 01.12.2026
+# auf /wissenschaft (content/start/unterschiede.md).
+titel: Warum du dem Plan trauen kannst.
+hinweis: Sniixx stellt keine Diagnosen und ersetzt keine Ärztin und keinen Arzt.
 ---
 
 ## Regeln im Code

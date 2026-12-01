@@ -203,8 +203,14 @@ test("die Sportarten auf der Website sind die der App, vollstaendig", () => {
   const SPORTS = [...block.matchAll(/label:\s*"([^"]+)"/g)].map((m) => m[1]);
   assert.ok(SPORTS.length >= 9, `nur ${SPORTS.length} Sportarten aus framework.ts gelesen`);
   assert.deepEqual(ZAHLEN.sportarten, SPORTS);
+  // Bis zum 01.12.2026 stand die Liste ({{sportarten}}) im Text der Startseite.
+  // Seither stehen die Sportarten dort nur als Kacheln, gebaut aus derselben
+  // Liste (ZAHLEN.sportarten, oben gleich SPORTS); dass jede Kachel im Export
+  // steht, prueft tests/sportarten.test.mjs. Hier: die Sportarten-Seiten
+  // nennen jede Sportart im Kopf, getippt steht keine Liste mehr im Text.
   const text = gerendert(path.join(SITE, "content", "start", "sportarten.md"));
-  for (const label of SPORTS) assert.ok(text.includes(label), `Sportart „${label}" fehlt auf der Website`);
+  assert.ok(!SPORTS.filter((l) => text.includes(l)).length || SPORTS.every((l) => text.includes(l)), "content/start/sportarten.md nennt einige Sportarten, aber nicht alle");
+  assert.match(readFileSync(path.join(SITE, "components", "grafik", "Sportarten.tsx"), "utf8"), /ZAHLEN.sportarten.map/, "die Kacheln der Startseite kommen nicht mehr aus der Liste der App");
   assert.equal(PLATZHALTER.sportarten_anzahl, String(SPORTS.length));
 });
 
@@ -287,7 +293,10 @@ test("jeder Abschnitt aus AUFTRAG-MARKETING-SEITE.md, Abschnitt 3, existiert als
   // getippte Liste im_einsatz fuer die vierte Zahl. Seither kommt die Liste
   // aus web/lib/geraeteStand.ts (lib/zahlen.ts) — tests/geraete.test.mjs
   // verlangt, dass die Datei NICHT zurueckkommt.
-  const start = ["hero", "fakten", "problem", "schritte", "unterschiede", "funktionen", "sportarten", "wissenschaft", "daten", "schluss"];
+  // "wissenschaft" und "daten" standen hier bis zum 01.12.2026: die Startseite
+  // zeigt seither keinen eigenen Wissenschafts- und Daten-Abschnitt mehr, ihr
+  // Inhalt steht auf /wissenschaft, in der FAQ und der Datenschutzerklaerung.
+  const start = ["hero", "fakten", "problem", "schritte", "unterschiede", "funktionen", "sportarten", "schluss"];
   for (const n of start) assert.ok(existsSync(path.join(SITE, "content", "start", `${n}.md`)), `content/start/${n}.md fehlt`);
   for (const n of ["preise", "funktionen", "geraete", "wissenschaft", "ueber", "kontakt"]) {
     assert.ok(existsSync(path.join(SITE, "content", `${n}.md`)), `content/${n}.md fehlt`);

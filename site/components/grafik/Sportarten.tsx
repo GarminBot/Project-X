@@ -7,11 +7,10 @@ import { ZAHLEN } from "@/lib/zahlen";
 /**
  * Die Sportarten als Fotowand: jede Sportart aus web/lib/framework.ts
  * (gelesen in lib/zahlen.ts — dieselbe Liste wie der Platzhalter
- * {{sportarten}}) bekommt eine Kachel mit Foto und Namen. Die erste ist
- * gross: neun gleiche Kacheln waeren ein Raster, eine grosse und acht kleine
- * sind ein Bild. Auf dem Handy liegt die grosse quer ueber beide Spalten,
- * damit keine Luecke bleibt (9 = 1×2 + 8×1 in zwei Spalten; am Laptop
- * 12 = 1×4 + 8×1 in drei Spalten).
+ * {{sportarten}}) bekommt eine Kachel mit Foto und Namen. Seit dem
+ * 01.12.2026 neun gleich kleine Kacheln: drei je Zeile am Handy, alle neun in
+ * einer Zeile am Laptop (vorher eine grosse und acht kleine, ueber zwei
+ * Bildschirmhoehen).
  *
  * Seit dem 12.11.2026 fuehrt jede Kachel auf die Seite ihrer Sportart
  * (/trainingsplan/<adresse>, lib/sportarten.ts). Der Name auf der Kachel ist
@@ -42,28 +41,17 @@ export function sportFoto(sportart: string): FotoName {
   return name;
 }
 
-const STUFEN = ["Einsteiger", "Amateur", "Elite"];
-
 export default function Sportarten({ className = "" }: { className?: string }) {
   return (
-    <figure className={className}>
-      <ul className="staffel grid grid-cols-2 gap-2 sm:gap-3 lg:grid-flow-dense lg:grid-cols-3">
-        {ZAHLEN.sportarten.map((sport, i) => {
-          const name = sportFoto(sport);
-          const gross = i === 0;
-          return (
-            <li key={sport} className={["hebe kachel relative overflow-hidden rounded-[10px]", gross ? "col-span-2 aspect-[8/5] lg:row-span-2 lg:aspect-auto" : "aspect-[4/5]"].join(" ")}>
-              <Link href={sportAdresse(sportSeiteFuer(sport))} className="group absolute inset-0 block">
-                <Foto name={name} schleier="unten" sizes={gross ? "(min-width: 1024px) 44vw, 100vw" : "(min-width: 1024px) 22vw, 50vw"} className="absolute inset-0" />
-                <span className="nacht-text absolute bottom-0 left-0 z-[2] block p-4 text-[15px] font-bold leading-tight text-tinte group-hover:underline sm:p-5 sm:text-[17px]">{sport}</span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-      <figcaption className="mt-4 max-w-[62ch] text-[13px] leading-[1.5] text-grau">
-        {STUFEN.join(", ")}: für jede Sportart gebaut, nicht nur beschriftet. Auch kombiniert — eine Hauptsportart trägt die Schlüsseleinheiten, weitere ersetzen lockere Umfänge.
-      </figcaption>
-    </figure>
+    <ul className={`staffel grid grid-cols-3 gap-2 lg:grid-cols-9 ${className}`}>
+      {ZAHLEN.sportarten.map((sport) => (
+        <li key={sport} className="hebe kachel relative aspect-square overflow-hidden rounded-[10px] md:aspect-[16/10] lg:aspect-[3/4]">
+          <Link href={sportAdresse(sportSeiteFuer(sport))} className="group absolute inset-0 block">
+            <Foto name={sportFoto(sport)} schleier="unten" bisBreite={800} sizes="(min-width: 1024px) 140px, 33vw" className="absolute inset-0" />
+            <span className="nacht-text absolute bottom-0 left-0 z-[2] block p-2.5 text-[13px] font-bold leading-tight text-tinte group-hover:underline sm:p-3 sm:text-[14px]">{sport}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }

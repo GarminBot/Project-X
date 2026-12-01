@@ -183,7 +183,9 @@ test("Scroll-Animationen haengen am Fenster, nicht an einem Rahmen: kein overflo
   assert.ok(!/overflow:\s*hidden/.test(foto), ".foto hat overflow: hidden — dann steht jede Parallaxe darin still");
   const scroll = /\b(parallax|zoom-langsam|aufziehen)\b/;
   const mit = KOMPONENTEN.filter((f) => scroll.test(readFileSync(f, "utf8")));
-  assert.ok(mit.length >= 3, `nur ${mit.length} Dateien mit Scroll-Animation gefunden — Klassennamen geaendert?`);
+  // 2 statt 3 seit dem 01.12.2026: das Panorama der Startseite (eigene Datei) ist weg;
+  // Parallaxe steht noch im Hero und im Schluss (app/page.tsx), der Zoom im Seitenkopf (Unterseite.tsx).
+  assert.ok(mit.length >= 2, `nur ${mit.length} Dateien mit Scroll-Animation gefunden — Klassennamen geaendert?`);
   for (const f of mit) {
     assert.ok(!/\boverflow-hidden\b/.test(readFileSync(f, "utf8")), `${path.relative(SITE, f)} hat eine Scroll-Animation und overflow-hidden — overflow-clip benutzen`);
   }

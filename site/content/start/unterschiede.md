@@ -1,4 +1,7 @@
 ---
+# Seit dem 01.12.2026 auf /wissenschaft (#was-ein-chatbot-nicht-kann), mit der
+# Regelkette, derselben Zahl an zwei Orten und dem Chat-Ausschnitt; vorher der
+# lange Nacht-Abschnitt der Startseite. Die Datei bleibt hier, wo sie war.
 kicker: Was anders ist
 titel: Drei Dinge, die ein Chatbot mit deinen Daten nicht kann.
 ---
