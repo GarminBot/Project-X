@@ -60,7 +60,7 @@ import {
   einmalJeTag,
 } from "./repo";
 import { shiftIsoDate, todayIsoIn, zeitzoneOderZurich } from "./time";
-import { herzfrequenzWerte, hrvAusAntwort } from "./garminTageswerte";
+import { bodyBatteryAbschnitte, herzfrequenzWerte, hrvAusAntwort } from "./garminTageswerte";
 
 const ACTIVITY_SYNC_LOOKBACK_DAYS = 90;
 // getHeartRate()/getHrvStatus() erlauben nur Einzeltage (kein Zeitraum wie
@@ -716,7 +716,17 @@ export async function syncGarminForUser(userId: string): Promise<number> {
   }
 
   try {
-    const bodyBattery = await sdk.health.getBodyBattery({ start: healthSince, end: new Date() });
+    // In Abschnitten von hoechstens 28 Tagen: ueber 60 Tage (Erst-Sync)
+    // antwortete Garmin mit 400, und die ganze Historie fehlte. Die Teile
+    // werden der Reihe nach geholt und zusammengefuegt; das Format bleibt das
+    // von Garmin (eine Liste von Tagesberichten).
+    const teile: unknown[] = [];
+    for (const abschnitt of bodyBatteryAbschnitte(healthSince, new Date())) {
+      const r = await sdk.health.getBodyBattery(abschnitt);
+      if (Array.isArray(r)) teile.push(...r);
+      else if (r) teile.push(r);
+    }
+    const bodyBattery: unknown = teile;
     // Je Tag der Hoechstwert des Morgens — so voll ist die Batterie nach der Nacht
     // (lib/garminBodyBattery.ts). Bis zum 16.11.2026 las diese Stelle nur `calendarDate`,
     // Garmin schickt `date`: gespeichert wurde nie ein Wert, und jeder Lauf meldete einen Fehler.

@@ -63,3 +63,26 @@ test("einmalJeTag: einmal je Konto, Schluessel und Tag (gegen die lokale Datenba
     await db.delete(users).where(eq(users.id, id));
   }
 });
+
+test("Body Battery beim Erst-Sync: Abschnitte von hoechstens 28 Tagen, lueckenlos", async () => {
+  const { bodyBatteryAbschnitte, BODY_BATTERY_MAX_TAGE } = await import("../lib/garminTageswerte.ts");
+  assert.equal(BODY_BATTERY_MAX_TAGE, 28);
+  const tag = (d) => d.toISOString().slice(0, 10);
+  const teile = bodyBatteryAbschnitte(new Date("2026-09-26T10:00:00Z"), new Date("2026-11-25T10:00:00Z"));
+  assert.deepEqual(
+    teile.map((t) => [tag(t.start), tag(t.end)]),
+    [
+      ["2026-09-26", "2026-10-23"],
+      ["2026-10-24", "2026-11-20"],
+      ["2026-11-21", "2026-11-25"],
+    ],
+    "der Zeitraum, der mit 400 scheiterte",
+  );
+  for (const t of teile) assert.ok((t.end - t.start) / 86_400_000 + 1 <= 28);
+  const kurz = bodyBatteryAbschnitte(new Date("2026-11-24T10:00:00Z"), new Date("2026-12-01T10:00:00Z"));
+  assert.equal(kurz.length, 1, "der normale Lauf (7 Tage) bleibt eine Abfrage");
+
+  const g = lies("lib/garminConnect.ts");
+  assert.match(g, /for \(const abschnitt of bodyBatteryAbschnitte\(healthSince, new Date\(\)\)\) \{/);
+  assert.doesNotMatch(g, /getBodyBattery\(\{ start: healthSince, end: new Date\(\) \}\)/, "wieder alles in einer Abfrage");
+});
