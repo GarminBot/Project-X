@@ -3066,6 +3066,15 @@ const WATCH_ANSTOSS_MINDESTABSTAND_MS = 20_000;
  * hat der Aufrufer entschieden und atomar beansprucht; die Route prueft es vor dem
  * Modellaufruf noch einmal (neuplanungAusfuehren).
  */
+/**
+ * Den ersten Plan nachholen (lib/wochenplanung.ts ersterPlanAnstossen): ein
+ * gewoehnlicher Neuaufbau ab heute in einer eigenen Invocation, 4 Sekunden
+ * Wartezeit wie bei der Wochenplanung.
+ */
+export function dispatchErsterPlan(userId: string): Promise<void> {
+  return dispatchInternal(userId, { source: "Erster Plan (nachgeholt)" }, 4_000);
+}
+
 export function dispatchWochenplanung(userId: string): Promise<void> {
   // 4 statt 10 Sekunden Wartezeit, wie beim Uhr-Abgleich: der Takt stoesst bis zu
   // zehn Konten nacheinander an, und die Antwort der Zielroute kommt ohnehin erst

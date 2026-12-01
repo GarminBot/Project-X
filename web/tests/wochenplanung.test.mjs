@@ -268,3 +268,51 @@ test("Verdrahtung: der Takt laeuft alle 15 Minuten ueber alle Konten und merkt s
   const anstoss = lib.indexOf("await dispatchWochenplanung(userId);");
   assert.ok(frage > 0 && anspruch > frage && anstoss > anspruch, "Reihenfolge Frage, Beanspruchung, Anstoss stimmt nicht");
 });
+
+// ── Der erste Plan, wenn der erste Versuch scheiterte (01.12.2026) ─────────
+
+test("erster Plan: nie einen Plan des Coachs, kein Versuch in der letzten Stunde — der Takt holt ihn nach", { skip: !LOKAL }, async () => {
+  const { limitZuruecksetzen } = await import("../lib/rateLimit.ts");
+  const neu = await konto({ planPhaseLabel: null, planLastRegeneratedAt: null, planLastAttemptAt: new Date(Date.now() - 2 * 3_600_000) });
+  const geradeVersucht = await konto({ planPhaseLabel: null, planLastRegeneratedAt: null, planLastAttemptAt: new Date(Date.now() - 10 * 60_000) });
+  const zurueckZumStandard = await konto({ planPhaseLabel: null, planLastRegeneratedAt: VOR_SONNTAG });
+  const nochInDerEinrichtung = await konto({ planPhaseLabel: null, planLastRegeneratedAt: null, coachIntroCompleted: false });
+  try {
+    // Mittwochmittag: keine Wochenplanung faellig.
+    const t = await wochenplanungsTakt({ jetzt: new Date("2026-11-18T11:00:00Z"), konten: [neu, geradeVersucht, zurueckZumStandard, nochInDerEinrichtung] });
+    assert.deepEqual(t.erstePlaene, [neu]);
+    assert.equal(anstoesseFuer(neu).length, 1);
+    assert.deepEqual(anstoesseFuer(neu)[0].body, { userId: neu, source: "Erster Plan (nachgeholt)" }, "ein gewoehnlicher Neuaufbau, keine Wochenplanung");
+    assert.equal(anstoesseFuer(geradeVersucht).length, 0, "ein Versuch in der letzten Stunde laeuft vielleicht noch");
+    assert.equal(anstoesseFuer(zurueckZumStandard).length, 0, "wer zum Standardplan zurueck wollte, bekommt keinen Coach-Plan aufgedraengt");
+    assert.equal(anstoesseFuer(nochInDerEinrichtung).length, 0);
+    assert.ok((await profil(neu)).planLastAttemptAt > new Date(Date.now() - 60_000), "der Versuch ist nicht gestempelt");
+  } finally {
+    for (const id of [neu, geradeVersucht]) await limitZuruecksetzen("erster-plan", id);
+  }
+});
+
+test("erster Plan: zusammen mit der Wochenplanung hoechstens der Deckel, und hoechstens 4 Anstoesse je Konto und Tag", { skip: !LOKAL }, async () => {
+  const { ersterPlanAnstossen, ERSTER_PLAN_JE_TAG } = await import("../lib/wochenplanung.ts");
+  const { limitZuruecksetzen } = await import("../lib/rateLimit.ts");
+  assert.equal(ERSTER_PLAN_JE_TAG, 4);
+  const woche = await konto();
+  const erst1 = await konto({ planPhaseLabel: null, planLastRegeneratedAt: null });
+  const erst2 = await konto({ planPhaseLabel: null, planLastRegeneratedAt: null });
+  try {
+    const t = await wochenplanungsTakt({ jetzt: SONNTAG_ABEND, konten: [woche, erst1, erst2], max: 2 });
+    assert.equal(t.angestossen.length + t.erstePlaene.length, 2, "der gemeinsame Deckel");
+    assert.deepEqual(t.angestossen, [woche], "die Wochenplanung zuerst");
+    assert.equal(t.spaeter, 1);
+
+    // Ein dauerhaft scheiternder Aufbau: der Stempel laeuft jedes Mal ab, aber nach 4 am Tag ist Schluss.
+    const ergebnisse = [];
+    for (let i = 0; i < ERSTER_PLAN_JE_TAG + 1; i++) {
+      await db.update(athleteProfiles).set({ planLastAttemptAt: null }).where(eq(athleteProfiles.userId, erst2));
+      ergebnisse.push((await ersterPlanAnstossen(erst2)).anstoss);
+    }
+    assert.deepEqual(ergebnisse, ["angestossen", "angestossen", "angestossen", "angestossen", "spaeter"]);
+  } finally {
+    for (const id of [erst1, erst2]) await limitZuruecksetzen("erster-plan", id);
+  }
+});
