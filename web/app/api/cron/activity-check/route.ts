@@ -106,6 +106,9 @@ async function ruftArbeiter(
 // Nutzer beim nächsten Tick als eine hart abgeschnittene Function.
 const TIME_BUDGET_MS = 50_000;
 
+/** So lange darf die Essplan-Runde neue Anstoesse beginnen (jeder bis 8 s). */
+const ESSPLAN_ZEIT_MS = 12_000;
+
 export async function GET(req: Request) {
   if (!isAuthorizedCronCall(req)) {
     return new Response("Unauthorized", { status: 401 });
@@ -191,7 +194,10 @@ async function lauf(anfrageUrl: string) {
   // Athleten-Lauf — ein Essplan braucht keine Uhr. Der Plan selbst entsteht in
   // einer eigenen Invocation; hier bleibt es bei einer Abfrage und, am
   // Versandtag, einem kurzen Anstoss je Athlet.
-  const essplaene = await pruefeEssplaene();
+  // Hoechstens ESSPLAN_ANSTOESSE_JE_TAKT Anstoesse und hoechstens 12 s fuer
+  // neue (Chlauslauf-Audit, 01.12.2026): die Runde laeuft VOR dem Zeitbudget
+  // des Athleten-Laufs und durfte am Versandtag den ganzen Takt fressen.
+  const essplaene = await pruefeEssplaene({ bisMs: Date.now() + ESSPLAN_ZEIT_MS });
 
   // Faellige Empfehlungspraemien ausschuetten (lib/empfehlungen.ts).
   //

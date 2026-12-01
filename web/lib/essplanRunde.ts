@@ -127,7 +127,32 @@ export function essplanImHintergrund(userId: string, auftrag: EssplanAuftrag, bu
   );
 }
 
-export type EssplanRundeErgebnis = { angebote: number; angestossen: number; fehler: string[] };
+export type EssplanRundeErgebnis = { angebote: number; angestossen: number; fehler: string[]; verschoben?: number };
+
+/**
+ * Hoechstens so viele Anstoesse (Plan oder Angebot) je Takt (Chlauslauf-Audit,
+ * 01.12.2026). Die Runde laeuft im activity-check VOR dessen Zeitbudget und
+ * der Reihe nach, jeder Anstoss bis zu 8 s: bei hundert Faelligen am
+ * Versandtag frass sie den ganzen Takt (maxDuration 60), und die Athleten
+ * darunter kamen nicht dran. Wer nicht drankam, steht im naechsten Takt vorne
+ * (`essplanReihenfolge`).
+ */
+export const ESSPLAN_ANSTOESSE_JE_TAKT = 10;
+
+/**
+ * Rein: wer zuerst drankommt — wer heute noch keinen Versuch hatte, dann der
+ * aelteste Versuch. Ein Konto, das gerade gescheitert ist, steht hinten.
+ */
+export function essplanReihenfolge<K extends { spur: { at?: string | null } | null }>(kandidaten: K[]): K[] {
+  const zeit = (k: K) => {
+    const t = k.spur?.at ? Date.parse(k.spur.at) : Number.NaN;
+    return Number.isFinite(t) ? t : -Infinity;
+  };
+  return kandidaten
+    .map((k, i) => ({ k, i }))
+    .sort((a, b) => zeit(a.k) - zeit(b.k) || a.i - b.i)
+    .map((x) => x.k);
+}
 
 /**
  * Der Durchgang je Cron-Tick. Wirft nie.
@@ -142,11 +167,28 @@ export async function pruefeEssplaene(
     jetzt?: Date;
     anstossen?: (userId: string, auftrag: EssplanAuftrag) => Promise<{ ok: boolean; grund?: string }>;
     kandidaten?: EssplanKandidat[];
+    /** Hoechstens so viele Anstoesse in diesem Takt (Vorgabe ESSPLAN_ANSTOESSE_JE_TAKT). */
+    hoechstens?: number;
+    /** Danach kein neuer Anstoss mehr (Date.now()-Zeit) — der Rest kommt im naechsten Takt. */
+    bisMs?: number;
+    uhr?: () => number;
   } = {},
 ): Promise<EssplanRundeErgebnis> {
   const jetzt = opts.jetzt ?? new Date();
   const anstossen = opts.anstossen ?? stosseEssplanAn;
-  const ergebnis: EssplanRundeErgebnis = { angebote: 0, angestossen: 0, fehler: [] };
+  const hoechstens = opts.hoechstens ?? ESSPLAN_ANSTOESSE_JE_TAKT;
+  const uhr = opts.uhr ?? Date.now;
+  const ergebnis: EssplanRundeErgebnis = { angebote: 0, angestossen: 0, fehler: [], verschoben: 0 };
+  let anstoesse = 0;
+  // Darf noch einer angestossen werden? Sonst zaehlt er als verschoben.
+  const nochPlatz = () => {
+    if (anstoesse < hoechstens && (opts.bisMs == null || uhr() < opts.bisMs)) {
+      anstoesse += 1;
+      return true;
+    }
+    ergebnis.verschoben = (ergebnis.verschoben ?? 0) + 1;
+    return false;
+  };
 
   let kandidaten: EssplanKandidat[];
   try {
@@ -156,7 +198,7 @@ export async function pruefeEssplaene(
     return ergebnis;
   }
 
-  for (const k of kandidaten) {
+  for (const k of essplanReihenfolge(kandidaten)) {
     try {
       const { iso: heute, hour: stunde } = zonenTeile(jetzt, k.timezone);
 
@@ -167,6 +209,7 @@ export async function pruefeEssplaene(
         // dem ein Angebot zu machen, auf das niemand antworten kann, waere
         // schlechter als keins.
         if (!(await darfProaktiv(k.userId, ANGEBOT_KIND)).erlaubt) continue;
+        if (!nochPlatz()) continue;
         const r = await sendeEssplanAngebot(k.userId);
         if (r.status === "fehler") {
           ergebnis.fehler.push(`${k.userId}: Angebot — ${r.grund}`);
@@ -189,6 +232,7 @@ export async function pruefeEssplaene(
       // nicht erst anstossen. Sonst lehnt erst die Erstellung ab — mit
       // "fehler" in der Spur und einem neuen Versuch bei jedem Tick (27.10.2026).
       if (!(await darfProaktiv(k.userId, ESSPLAN_LABEL)).erlaubt) continue;
+      if (!nochPlatz()) continue;
       const r = await anstossen(k.userId, { start: heute, quelle: "automatisch", versuch: f.versuch });
       if (r.ok) ergebnis.angestossen++;
       else ergebnis.fehler.push(`${k.userId}: Plan — ${r.grund}`);
