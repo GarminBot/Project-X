@@ -20,7 +20,7 @@ export default function Geschichte() {
     <section id="geschichte" aria-labelledby="geschichte-titel" className="scroll-mt-24 border-t border-linie pt-16 sm:pt-24">
       <div className="grid gap-10 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] lg:gap-16">
         <div className="hebe">
-          <h2 id="geschichte-titel" className="text-[34px] font-extrabold leading-[1.0] tracking-[-0.035em] text-tinte sm:text-[48px]">
+          <h2 id="geschichte-titel" className="titel-abschnitt text-tinte">
             {kopf.titel}
           </h2>
           <div className="mt-6 max-w-[62ch] space-y-4">

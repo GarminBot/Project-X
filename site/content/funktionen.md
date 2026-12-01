@@ -9,13 +9,13 @@ beschreibung: Trainingsplan auf die Uhr, Coach im Chat, auf Telegram und WhatsAp
 
 ## Trainingsplan
 
-Der Plan reicht zwei Wochen voraus, Tag für Tag: Titel, Dauer, Typ (locker, Schwelle, Intervalle, Kraft, Ruhe), ein Ziel in Puls, Tempo oder Watt. Die erste Woche genau, die zweite grob — und sie wird jeden Tag ein Stück weitergeschrieben, damit der Plan nie ausläuft.
+Der Plan reicht bis zu zwei Wochen voraus, Tag für Tag: Titel, Dauer, Typ (locker, Schwelle, Intervalle, Kraft, Ruhe), ein Ziel in Puls, Tempo oder Watt. Am Sonntagabend plant Sniixx die nächste Woche genau und die übernächste als Vorschau. Unter der Woche rechnet er den Plan nach, sobald sich etwas ändert.
 
 Feste Termine sind fest: Vereinstraining am Dienstag, Ruhetag am Montag, Longrun am Sonntag stehen als Struktur hinter jeder Woche und werden nicht weggeplant. Zwei Einheiten an einem Tag gehen, mit Reihenfolge und Abstand nach festen Regeln.
 
 Wettkämpfe stehen im Kalender mit Priorität A, B oder C. Vor einem A-Wettkampf wird getapert, vor einem C-Termin nicht. Lädst du die Strecke als GPX hoch, rechnet Sniixx das Pacing je Abschnitt und die Verpflegungspunkte auf der Strecke — und legt sie in flache Stücke statt in den Anstieg. Ein Trainingslager erhöht das Volumen, eine Absage nimmt den Termin aus der Planung, ohne ihn zu verstecken.
 
-Auf die Garmin-Uhr geht jede Einheit als strukturiertes Training mit Schritten und Zielen, einzeln freigegeben oder automatisch. Für andere Geräte gibt es Intervals.icu und die .fit-Datei; mehr dazu unter [Geräte](/geraete).
+Auf die Garmin-Uhr geht jede Einheit der genau geplanten Woche als strukturiertes Training mit Schritten und Zielen, einzeln freigegeben oder automatisch; die Vorschau bleibt in der App. Für andere Geräte gibt es Intervals.icu und die .fit-Datei; mehr dazu unter [Geräte](/geraete).
 
 Nach jeder Änderung prüft Sniixx den Plan gegen deine Trainingsrealität der letzten acht Wochen: Passt das Tempo einer Einheit nicht zu dem, was du wirklich läufst, steht das sichtbar auf der Planseite.
 

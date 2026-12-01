@@ -15,8 +15,21 @@ export function einrichtungAdresse(): string {
   return `mailto:${mail}?subject=${encodeURIComponent(betreff)}`;
 }
 
-export default function Einrichtung({ className = "" }: { className?: string }) {
+export default function Einrichtung({ className = "", zeile = false }: { className?: string; zeile?: boolean }) {
   const { kopf, text } = inhalt("start/einrichtung.md");
+  // Auf der Startseite EINE Zeile mit Knopf (01.12.2026), die Langfassung steht auf /ueber.
+  if (zeile) {
+    return (
+      <div id="einrichtung" className={`hebe flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-linie pt-5 ${className}`}>
+        <p className="min-w-0 flex-[1_1_22rem] text-[15px] leading-[1.5] text-grau">
+          <strong className="font-bold text-tinte">{kopf.titel}</strong> {kopf.kurz}
+        </p>
+        <Knopf href={einrichtungAdresse()} art="leise">
+          {kopf.knopf || "Gespräch anfragen"}
+        </Knopf>
+      </div>
+    );
+  }
   return (
     <div className={`hebe grid gap-6 rounded-[16px] border border-linie bg-papier p-6 sm:p-8 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-10 ${className}`}>
       <div>

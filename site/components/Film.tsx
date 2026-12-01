@@ -16,7 +16,8 @@ import { FILM } from "@/lib/film";
  * beim Drehen des Handys das andere Format uebernehmen.
  *
  * Mittig (Fynn, 19.10.2026: „auf dem Handy nicht mittig“ — das Hochformat ist
- * auf 78 svh begrenzt und damit oft schmaler als die Spalte).
+ * auf 52 svh begrenzt und damit oft schmaler als die Spalte; seit dem 01.12.2026
+ * kleiner gefasst, quer hoechstens 720 px breit).
  *
  * Unter dem Film steht nichts. Eine Textfassung gab es kurz ("Der Film als
  * Text") — Fynn, 19.10.2026: „nimm ‚der film als text‘ raus“. Die
@@ -27,7 +28,7 @@ import { FILM } from "@/lib/film";
 export default function Film({ className = "" }: { className?: string }) {
   const name = `Der Sniixx-Film, ${FILM.sekunden} Sekunden, mit Ton`;
   return (
-    <figure className={["mx-auto w-full max-w-[min(100%,calc(78svh*9/16))] md:max-w-[min(100%,calc(85svh*16/9))]", className].join(" ")}>
+    <figure className={["mx-auto w-full max-w-[min(100%,calc(52svh*9/16))] md:max-w-[min(100%,calc(62svh*16/9),720px)]", className].join(" ")}>
       <div className="film relative w-full overflow-clip rounded-[16px] border border-linie bg-nacht">
         <video
           className="block aspect-[9/16] w-full md:hidden"

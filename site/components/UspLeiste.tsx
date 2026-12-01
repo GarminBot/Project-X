@@ -41,17 +41,51 @@ function Zeichen({ name, className = "" }: { name: ZeichenName; className?: stri
   );
 }
 
+/**
+ * Wohin eine Kachel fuehrt (seit 01.12.2026): auf den Abschnitt, der sie
+ * ausfuehrt. Die Anker entstehen aus den Titeln in content/funktionen.md
+ * (lib/slug.ts); tests/links.test.mjs prueft, dass es sie gibt. Die
+ * persoenliche Einrichtung hat keine eigene Seite — ihr Weg ist die Zeile
+ * unter dem Vergleich auf derselben Seite.
+ */
+export const USP_ZIELE: Record<string, string> = {
+  "Alles per Chat": "/funktionen#der-coach",
+  "Training auf der Uhr": "/geraete",
+  "Analyse am Morgen": "/funktionen#morgennachricht",
+  "Plan, der nachrechnet": "/funktionen#trainingsplan",
+  "Bremst vor Überlastung": "/funktionen#ueberlastung",
+  "Persönlich eingerichtet": "#einrichtung",
+};
+
+/**
+ * Am Handy eine dichte Liste (Zeichen links, Titel und Satz rechts), ab sm
+ * zwei, ab lg drei Spalten. Die ganze Kachel ist der Link (der Titel traegt
+ * ihn, ein ::after deckt die Kachel).
+ */
 export default function UspLeiste() {
   const punkte = uspPunkteAus(abschnitte(inhalt("start/usp.md").text).teile);
   return (
     <ul className="staffel grid gap-px overflow-clip rounded-[16px] border border-linie bg-linie sm:grid-cols-2 lg:grid-cols-3">
-      {punkte.map((p) => (
-        <li key={p.titel} className="hebe bg-papier p-6 sm:p-7">
-          <Zeichen name={p.zeichen} className="h-7 w-7 text-akzent" />
-          <h3 className="mt-5 text-[20px] font-extrabold leading-[1.15] tracking-[-0.015em] text-tinte">{p.titel}</h3>
-          <p className="mt-2 max-w-[38ch] text-[15px] leading-[1.5] text-grau">{p.text}</p>
-        </li>
-      ))}
+      {punkte.map((p) => {
+        const ziel = USP_ZIELE[p.titel];
+        return (
+          <li key={p.titel} className="hebe relative grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3 bg-papier px-4 py-3.5 sm:px-5 sm:py-4">
+            <Zeichen name={p.zeichen} className="mt-0.5 h-6 w-6 text-akzent" />
+            <div>
+              <h3 className="text-[16px] font-extrabold leading-[1.2] tracking-[-0.01em] text-tinte">
+                {ziel ? (
+                  <a href={ziel} className="after:absolute after:inset-0 hover:underline">
+                    {p.titel}
+                  </a>
+                ) : (
+                  p.titel
+                )}
+              </h3>
+              <p className="mt-1 max-w-[42ch] text-[14px] leading-[1.45] text-grau">{p.text}</p>
+            </div>
+          </li>
+        );
+      })}
     </ul>
   );
 }

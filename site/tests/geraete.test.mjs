@@ -145,10 +145,11 @@ test("die FAQ nennt heute und bald aus der Liste", () => {
   assert.match(t, /Bald kommen \{\{geraete_bald\}\} dazu/);
 });
 
-test("die vierte Zahl der Startseite zaehlt die Liste aus der App", () => {
+// Bis zum 01.12.2026 stand die Liste als vierte Zahl im Zahlenband der
+// Startseite; seither als Zeile „Funktioniert mit …“ unter dem Hero.
+test("die Zeile „Funktioniert mit“ unter dem Hero nennt die Liste aus der App", () => {
   const seite = readFileSync(path.join(SITE, "app", "page.tsx"), "utf8");
-  assert.match(seite, /const verbindungen = ZAHLEN\.geraete_verfuegbar;/);
-  assert.match(seite, /Verbindungen, die du heute nutzen kannst: \$\{PLATZHALTER\.geraete_verfuegbar\}/);
+  assert.match(seite, /Funktioniert mit<\/span> \{`\$\{PLATZHALTER\.geraete_verfuegbar\}\.`\}/);
   assert.ok(!existsSync(path.join(CONTENT, "start", "geraete.md")), "content/start/geraete.md ist zurueck — die getippte Liste im_einsatz gibt es nicht mehr");
 });
 
@@ -166,6 +167,6 @@ test("im Export: /geraete und die Startseite zeigen den Stand aus der Liste", { 
   assert.ok(geraete.includes(`Bald dazu: ${PLATZHALTER.geraete_bald}.`), "die Bald-Zeile steht nicht auf /geraete");
   assert.deepEqual(standWorte(geraete.slice(0, geraete.indexOf("Ohne Uhr"))), []);
   const start = text("index.html");
-  assert.ok(start.includes(`Verbindungen, die du heute nutzen kannst: ${PLATZHALTER.geraete_verfuegbar}.`), "die vierte Zahl nennt die Liste nicht");
+  assert.ok(start.includes(`Funktioniert mit ${PLATZHALTER.geraete_verfuegbar}.`), "die Zeile unter dem Hero nennt die Liste nicht");
   assert.ok(start.includes(`Bald kommen ${PLATZHALTER.geraete_bald} dazu.`), "die FAQ auf der Startseite nennt Bald nicht");
 });

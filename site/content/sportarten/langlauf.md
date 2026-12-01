@@ -13,7 +13,7 @@ artikel: laufen-im-winter, laufen-und-krafttraining, zone-2-training
 
 Im Sommer trainieren viele Langläuferinnen und Langläufer auf Rollski, zu Fuss und auf dem Rad. Der Plan zählt alles zusammen, was deine Ausdauer trägt: zuerst die Einheiten auf Schnee und auf Rollski, dazu Laufen und Rad.
 
-Er reicht zwei Wochen voraus, Tag für Tag mit Dauer, Typ und Ziel, und kennt deine festen Tage. Dazu kommt Kraft, mindestens einmal pro Woche.
+Er reicht bis zu zwei Wochen voraus, Tag für Tag mit Dauer, Typ und Ziel, und kennt deine festen Tage. Dazu kommt Kraft, mindestens einmal pro Woche.
 
 ## So sieht eine Woche aus
 

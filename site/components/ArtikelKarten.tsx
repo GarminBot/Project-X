@@ -24,8 +24,28 @@ import { datumText, type Artikel } from "@/lib/wissen";
  */
 const KARTE_BIS_BREITE = 1400;
 
-export default function ArtikelKarten({ liste, reihe = false, ebene = 2 }: { liste: Artikel[]; reihe?: boolean; ebene?: 2 | 3 }) {
+export default function ArtikelKarten({ liste, reihe = false, ebene = 2, klein = false }: { liste: Artikel[]; reihe?: boolean; ebene?: 2 | 3; klein?: boolean }) {
   if (liste.length === 0) return null;
+  // Die Startseite seit dem 01.12.2026: kleine Karten — am Handy Bild links,
+  // Titel rechts; ab md drei nebeneinander. Dasselbe Foto wie im Artikel.
+  if (klein) {
+    const Klein = ebene === 3 ? "h3" : "h2";
+    return (
+      <ul className="staffel grid gap-4 md:grid-cols-3 md:gap-6">
+        {liste.map((a) => (
+          <li key={a.slug} className="hebe">
+            <Link href={`/wissen/${a.slug}`} className="group grid grid-cols-[6.5rem_minmax(0,1fr)] items-start gap-4 md:block">
+              <Foto name={a.foto} bisBreite={800} sizes="(min-width: 1280px) 390px, (min-width: 768px) 30vw, 104px" className="aspect-[4/3] rounded-[10px] md:aspect-[16/9]" />
+              <div>
+                <p className="text-[13px] text-grau md:mt-3">{datumText(a.datum)}</p>
+                <Klein className="mt-0.5 text-[17px] font-extrabold leading-[1.2] tracking-[-0.015em] text-tinte group-hover:text-akzent">{a.titel}</Klein>
+              </div>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    );
+  }
   const drei = reihe && liste.length >= 3;
   const Titel = ebene === 3 ? "h3" : "h2";
   return (

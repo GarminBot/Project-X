@@ -203,9 +203,22 @@ test("die Sportarten auf der Website sind die der App, vollstaendig", () => {
   const SPORTS = [...block.matchAll(/label:\s*"([^"]+)"/g)].map((m) => m[1]);
   assert.ok(SPORTS.length >= 9, `nur ${SPORTS.length} Sportarten aus framework.ts gelesen`);
   assert.deepEqual(ZAHLEN.sportarten, SPORTS);
-  const text = gerendert(path.join(SITE, "content", "start", "sportarten.md"));
-  for (const label of SPORTS) assert.ok(text.includes(label), `Sportart „${label}" fehlt auf der Website`);
+  // Bis zum 01.12.2026 stand die Liste ({{sportarten}}) im Text der
+  // Startseite. Seither stehen die Sportarten dort als Kacheln, gebaut aus
+  // derselben Liste; geprueft wird das im Export (Test unten).
   assert.equal(PLATZHALTER.sportarten_anzahl, String(SPORTS.length));
+});
+
+test("im Export: die Startseite nennt jede Sportart der App mit Namen, und jeder Name führt auf ihre Seite", { skip: existsSync(path.join(SITE, "out", "index.html")) ? false : "out/ fehlt — erst `npm run build`" }, () => {
+  const block = konstante("framework.ts", /export const SPORTS[^=]*=\s*\[([\s\S]*?)\n\];/);
+  const SPORTS = [...block.matchAll(/label:\s*"([^"]+)"/g)].map((m) => m[1]);
+  const html = readFileSync(path.join(SITE, "out", "index.html"), "utf8").split("<!-- -->").join("");
+  const start = html.indexOf('<section id="fuer-wen"');
+  assert.ok(start >= 0, "der Abschnitt „Für wen“ fehlt");
+  const teil = html.slice(start, html.indexOf("</section>", start));
+  const verlinkt = new Map([...teil.matchAll(/<a[^>]*href="\/trainingsplan\/([a-z0-9-]+)"[^>]*>([\s\S]*?)<\/a>/g)].map((m) => [m[2].replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").trim(), m[1]]));
+  for (const label of SPORTS) assert.ok(verlinkt.has(label), `Sportart „${label}“ steht nicht als Link auf der Startseite`);
+  assert.equal(verlinkt.size, SPORTS.length, "mehr oder weniger Sportarten-Links als in der App");
 });
 
 test("wie weit der Plan reicht, kommt aus dem Code", () => {
@@ -287,7 +300,10 @@ test("jeder Abschnitt aus AUFTRAG-MARKETING-SEITE.md, Abschnitt 3, existiert als
   // getippte Liste im_einsatz fuer die vierte Zahl. Seither kommt die Liste
   // aus web/lib/geraeteStand.ts (lib/zahlen.ts) — tests/geraete.test.mjs
   // verlangt, dass die Datei NICHT zurueckkommt.
-  const start = ["hero", "fakten", "problem", "schritte", "unterschiede", "funktionen", "sportarten", "wissenschaft", "daten", "schluss"];
+  // "wissenschaft" und "daten" standen hier bis zum 01.12.2026: die Startseite
+  // zeigt seither keinen eigenen Wissenschafts- und Daten-Abschnitt mehr, ihr
+  // Inhalt steht auf /wissenschaft, in der FAQ und der Datenschutzerklaerung.
+  const start = ["hero", "fakten", "problem", "schritte", "unterschiede", "funktionen", "sportarten", "schluss"];
   for (const n of start) assert.ok(existsSync(path.join(SITE, "content", "start", `${n}.md`)), `content/start/${n}.md fehlt`);
   for (const n of ["preise", "funktionen", "geraete", "wissenschaft", "ueber", "kontakt"]) {
     assert.ok(existsSync(path.join(SITE, "content", `${n}.md`)), `content/${n}.md fehlt`);

@@ -1,11 +1,10 @@
 ---
-# Die Liste der Sportarten kommt aus web/lib/framework.ts (Platzhalter
-# {{sportarten}}), die Anzahl daraus. Steht hier keine getippte Liste, kann
-# sie nicht veralten.
+# Die Sportarten selbst stehen als Kacheln darunter (components/grafik/Sportarten.tsx,
+# aus web/lib/framework.ts), die Anzahl im Titel kommt aus derselben Liste.
+# Steht hier keine getippte Liste, kann sie nicht veralten.
 kicker: Für wen
 titel: {{sportarten_anzahl_wort}} Sportarten, drei Stufen, auch kombiniert.
+link: Alle Sportarten ansehen
 ---
 
-{{sportarten}}. Für jede davon ist die Trainingslogik real — Zonen, Wochenmischung, Tapering —, nicht nur beschriftet. Einsteiger, Amateur oder Elite: das Level bestimmt, wie viel harte Arbeit eine Woche verträgt, und es wird aus deinen Angaben und Daten gerechnet, nicht geraten.
-
-Mehrere Sportarten zugleich gehen ausdrücklich: Laufen und Rad, Fussball und Laufen, Motocross und Rad. Eine führt, die anderen ergänzen — mit einem Kontingent harter Einheiten für alle zusammen, weil ein harter Reiz den ganzen Körper belastet.
+Für jede ist die Trainingslogik real — Zonen, Wochenmischung, Tapering —, nicht nur beschriftet, und mehrere Sportarten gehen auch zusammen.

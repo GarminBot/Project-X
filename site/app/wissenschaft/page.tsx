@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Fragment } from "react";
+import Bild from "@/components/Bild";
+import DieselbeZahl from "@/components/DieselbeZahl";
 import Datenfluss from "@/components/grafik/Datenfluss";
+import Regelkette from "@/components/grafik/Regelkette";
 import Grundsaetze from "@/components/Grundsaetze";
 import Knopf from "@/components/Knopf";
 import Markdown from "@/components/Markdown";
@@ -43,6 +46,9 @@ export default function WissenschaftSeite() {
   const liste = grundsaetzeAus(abschnitte(grundsaetze.text).teile);
   const artikel = neusteArtikel(5);
   const quellen = inhalt("quellen.md").kopf;
+  const unterschiedeDatei = inhalt("start/unterschiede.md");
+  const unterschiedeKopf = unterschiedeDatei.kopf;
+  const unterschiede = abschnitte(unterschiedeDatei.text).teile;
   const stand = new Date(`${QUELLEN_STAND}T12:00:00Z`).toLocaleDateString("de-CH", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Zurich" });
   return (
     <>
@@ -80,6 +86,59 @@ export default function WissenschaftSeite() {
             )}
           </Fragment>
         ))}
+        {/*
+          Drei Dinge, die ein Chatbot mit deinen Daten nicht kann — bis zum
+          01.12.2026 der lange Nacht-Abschnitt der Startseite, seither hier,
+          mit seinen drei Beweisen: die Regel auf ihrem Weg, dieselbe Zahl an
+          zwei Orten, der Coach, der den Plan aendert.
+        */}
+        {unterschiede.length > 0 && (
+          <section id="was-ein-chatbot-nicht-kann" aria-labelledby="chatbot-titel" className="scroll-mt-24 border-t border-linie py-12">
+            <h2 id="chatbot-titel" className="hebe max-w-[28ch] text-[26px] font-extrabold leading-[1.1] tracking-[-0.025em] text-tinte sm:text-[32px]">
+              {unterschiedeKopf.titel}
+            </h2>
+            <div className="mt-10 space-y-14">
+              {unterschiede[0] && (
+                <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:gap-14">
+                  <div className="hebe">
+                    <h3 className="titel-block max-w-[24ch] text-tinte">{unterschiede[0].titel}</h3>
+                    <div className="mt-3">
+                      <Markdown text={unterschiede[0].text} />
+                    </div>
+                  </div>
+                  <Regelkette className="self-start" />
+                </div>
+              )}
+              {unterschiede[1] && (
+                <div>
+                  <div className="hebe max-w-[62ch]">
+                    <h3 className="titel-block max-w-[24ch] text-tinte">{unterschiede[1].titel}</h3>
+                    <div className="mt-3">
+                      <Markdown text={unterschiede[1].text} />
+                    </div>
+                  </div>
+                  <DieselbeZahl className="mt-8" nebeneinander />
+                </div>
+              )}
+              {unterschiede[2] && (
+                <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-center lg:gap-14">
+                  <div className="hebe">
+                    <h3 className="titel-block max-w-[24ch] text-tinte">{unterschiede[2].titel}</h3>
+                    <div className="mt-3">
+                      <Markdown text={unterschiede[2].text} />
+                    </div>
+                  </div>
+                  <Bild
+                    name="chat-planaenderung"
+                    schwebt
+                    alt="Ein Chat-Ausschnitt: das Turnier am Samstag ist dazugekommen, der Coach trägt es ein, legt die Radtour auf Freitag und kürzt den Longrun am Sonntag"
+                    className="hebe"
+                  />
+                </div>
+              )}
+            </div>
+          </section>
+        )}
         <section id="quellen" aria-labelledby="quellen-titel" className="scroll-mt-24 border-t border-linie py-12">
           <div className="hebe md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-14">
             <div>

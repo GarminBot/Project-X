@@ -25,7 +25,7 @@ export default function FaqSeite() {
       <Brotkrumen pfad="/faq" />
       <header className="mx-auto w-full max-w-[1280px] px-5 pb-10 pt-14 sm:px-8 sm:pb-14 sm:pt-20">
         <div className="max-w-[62ch] space-y-5">
-          <h1 className="auftritt text-[40px] font-extrabold leading-[0.98] tracking-[-0.035em] text-tinte sm:text-[60px]">Fragen und Antworten</h1>
+          <h1 className="auftritt titel-seite text-tinte">Fragen und Antworten</h1>
           <p className="auftritt text-[18px] leading-[1.5] text-grau sm:text-[21px]" style={{ "--verzug": "100ms" } as React.CSSProperties}>
             Was vor dem ersten Konto gefragt wird — und was ehrlich dazugehört.
           </p>

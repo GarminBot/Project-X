@@ -121,6 +121,6 @@ Reicht die Zeit danach nicht mehr für das Ziel, ist das eine ehrliche Auskunft,
 
 ## Was Sniixx Coach dabei übernimmt
 
-Dein Plan steht bei Sniixx zwei Wochen im Voraus, Tag für Tag, mit Dauer, Typ und Ziel in Puls, Tempo oder Watt. Trägst du den Halbmarathon als A-Wettkampf ein, wird davor getapert. Fällt eine Einheit aus oder zeigen Schlaf und Erholungswerte über mehrere Tage nach unten, rechnet der Plan nach, bevor die nächste harte Einheit ansteht. Was Sniixx sonst kann, steht unter [Funktionen](/funktionen).
+Dein Plan steht bei Sniixx bis zu zwei Wochen im Voraus, Tag für Tag, mit Dauer, Typ und Ziel in Puls, Tempo oder Watt. Trägst du den Halbmarathon als A-Wettkampf ein, wird davor getapert. Fällt eine Einheit aus oder zeigen Schlaf und Erholungswerte über mehrere Tage nach unten, rechnet der Plan nach, bevor die nächste harte Einheit ansteht. Was Sniixx sonst kann, steht unter [Funktionen](/funktionen).
 
 Du kannst Sniixx Coach {{probezeit_tage}} Tage kostenlos testen, ohne Karte. Die Probezeit beginnt nach Abschluss der Einrichtung.

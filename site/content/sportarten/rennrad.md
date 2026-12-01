@@ -2,7 +2,7 @@
 sportart: Radsport
 titel: Trainingsplan Rennrad
 seitentitel: "Trainingsplan Rennrad: nach Watt, Puls und Alltag"
-beschreibung: "Trainingsplan fürs Rennrad nach Watt oder Herzfrequenz: Grundlage, Intervalle und Kraft, zwei Wochen voraus geplant und an deine Erholung angepasst."
+beschreibung: "Trainingsplan fürs Rennrad nach Watt oder Herzfrequenz: Grundlage, Intervalle und Kraft, bis zu zwei Wochen voraus geplant und an deine Erholung angepasst."
 untertitel: Grundlage, Intervalle und Kraft. Gesteuert nach Watt oder Puls, geplant um deinen Alltag.
 kachel: Nach Watt oder Puls, mit Grundlage, Intervallen und Kraft.
 stand: erprobt
@@ -11,7 +11,7 @@ artikel: zone-2-training, vo2max-verbessern, garmin-trainingsplan
 
 ## Was dein Radplan berücksichtigt
 
-Zwei Wochen voraus, Tag für Tag: Dauer, Typ und ein Ziel in Watt oder Puls. Der Plan kennt deine festen Tage, die lange Ausfahrt am Wochenende ebenso wie den Arbeitsweg, und er rechnet nach, wenn eine Woche anders läuft als gedacht.
+Bis zu zwei Wochen voraus, Tag für Tag: Dauer, Typ und ein Ziel in Watt oder Puls. Der Plan kennt deine festen Tage, die lange Ausfahrt am Wochenende ebenso wie den Arbeitsweg, und er rechnet nach, wenn eine Woche anders läuft als gedacht.
 
 Der grösste Teil sind ruhige Fahrten in Zone 1 und 2, mit einer Trittfrequenz von 85 bis 95 Umdrehungen pro Minute. So arbeiten Herz und Kreislauf und nicht nur die Beine. Dazu kommen Intervalle und Kraft, mindestens einmal pro Woche.
 

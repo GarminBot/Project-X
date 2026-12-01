@@ -58,7 +58,7 @@ export default function UeberSeite() {
       <header className="mx-auto w-full max-w-[1280px] px-5 pb-12 pt-14 sm:px-8 sm:pb-16 sm:pt-20">
         <div className="max-w-[62ch]">
           {kopf.kicker && <p className="auftritt mb-4 text-[13px] font-semibold uppercase tracking-[0.06em] text-akzent">{kopf.kicker}</p>}
-          <h1 className="auftritt text-[40px] font-extrabold leading-[0.98] tracking-[-0.035em] text-tinte sm:text-[64px]">{kopf.titel}</h1>
+          <h1 className="auftritt titel-seite text-tinte">{kopf.titel}</h1>
           {kopf.untertitel && (
             <p className="auftritt mt-5 max-w-[56ch] text-[18px] leading-[1.5] text-grau sm:text-[21px]" style={VERZUG(100)}>
               {kopf.untertitel}
@@ -77,9 +77,9 @@ export default function UeberSeite() {
       )}
 
       <section id="nachpruefen" aria-labelledby="belege-titel" className="nacht mt-24 scroll-mt-24 sm:mt-32">
-        <div className="mx-auto w-full max-w-[1280px] px-5 py-16 sm:px-8 sm:py-24">
+        <div className="mx-auto w-full max-w-[1280px] px-5 sm:px-8 abschnitt">
           <header className="hebe mb-10 max-w-[64ch] sm:mb-14">
-            <h2 id="belege-titel" className="text-[34px] font-extrabold leading-[1.0] tracking-[-0.035em] text-tinte sm:text-[48px]">
+            <h2 id="belege-titel" className="titel-abschnitt text-tinte">
               {belegeDatei.kopf.titel}
             </h2>
             {belegeDatei.kopf.einleitung && <p className="mt-5 max-w-[52ch] text-[18px] leading-[1.5] text-grau sm:text-[20px]">{belegeDatei.kopf.einleitung}</p>}
@@ -89,7 +89,7 @@ export default function UeberSeite() {
       </section>
 
       <div className="mx-auto w-full max-w-[1280px] px-5 sm:px-8">
-        <div className="py-14 sm:py-20">
+        <div className="abschnitt">
           <Einrichtung />
         </div>
         {teile

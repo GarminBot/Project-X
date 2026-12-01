@@ -13,7 +13,7 @@ artikel: triathlon-trainingsplan-berufstaetige, laufen-und-krafttraining, zone-2
 
 Drei Disziplinen heisst nicht dreimal so viel harte Arbeit. Ein harter Reiz belastet den ganzen Körper, egal ob im Wasser, auf dem Rad oder zu Fuss. Darum zählt Sniixx die harten Einheiten für alle drei Disziplinen zusammen, statt jede für sich zu planen.
 
-Der Plan reicht zwei Wochen voraus, Tag für Tag mit Dauer, Typ und Ziel. Zwei Einheiten am selben Tag plant Sniixx mit Reihenfolge und Abstand nach festen Regeln. Dazu kommt Kraft, mindestens einmal pro Woche.
+Der Plan reicht bis zu zwei Wochen voraus, Tag für Tag mit Dauer, Typ und Ziel. Zwei Einheiten am selben Tag plant Sniixx mit Reihenfolge und Abstand nach festen Regeln. Dazu kommt Kraft, mindestens einmal pro Woche.
 
 ## So sieht eine Woche aus
 

@@ -107,7 +107,7 @@ Ohne Leistungsmesser steuerst du Anstiege über den Puls oder dein Anstrengungsg
 
 ## Was Sniixx Coach dabei übernimmt
 
-Hinter Sniixx Coach steckt Sportwissenschaft, von Periodisierung und Zonen über Tapering bis zu Erholung und Ernährung, in Code gerechnet; das Sprachmodell formuliert, es erfindet nicht. Dein Trainingsplan steht zwei Wochen im Voraus, Tag für Tag, mit Dauer, Typ und Ziel, und kommt auf Wunsch als strukturiertes Training auf deine Garmin-Uhr. Verbindest du deinen Kalender (Apple, Google oder Outlook), kennt der Plan deine Termine.
+Hinter Sniixx Coach steckt Sportwissenschaft, von Periodisierung und Zonen über Tapering bis zu Erholung und Ernährung, in Code gerechnet; das Sprachmodell formuliert, es erfindet nicht. Dein Trainingsplan steht bis zu zwei Wochen im Voraus, Tag für Tag, mit Dauer, Typ und Ziel, und kommt auf Wunsch als strukturiertes Training auf deine Garmin-Uhr. Verbindest du deinen Kalender (Apple, Google oder Outlook), kennt der Plan deine Termine.
 
 Für den Wettkampf genügt eine Nachricht: Schreib dem Coach im Browser, auf Telegram oder auf WhatsApp, und er trägt deinen Marathon selbst ein. Danach steht er so in der App. Nach dem Aufwachen meldet sich der Coach mit der Analyse deiner Nacht: wie sie war, was heute ansteht, worauf du achten solltest. Deine Erholungswerte liest Sniixx über mehrere Tage gegen deine eigene Norm. Kippt etwas, wird die harte Einheit zurückgestuft, bevor du sie machst. Für die Ernährung genügt ein Foto vom Teller, ein Satz im Chat oder die Tagesbilanz aus Cronometer; der Bedarf wird aus Grundumsatz und Training gerechnet.
 

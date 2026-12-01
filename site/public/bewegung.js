@@ -1,37 +1,19 @@
 /*
-  Das eine Skript der Website. Handgeschrieben, ohne Framework, unter 7 KB
-  (tests/design.test.mjs misst das). Es tut sechs Dinge und sonst nichts:
-
-  1. Meldet, dass es laeuft (html.bewegt) - erst dann versteckt globals.css
-     die .hebe-Elemente bis zu ihrem Auftritt. Faellt das Skript aus, ist
-     alles von Anfang an sichtbar.
-  2. Zeigt .hebe-Elemente, sobald sie ins Bild kommen (IntersectionObserver,
-     einmalig; kein Scroll-Ereignis, kein Zustand). Was beim Start schon im
-     Bild steht, wird SOFORT gezeigt, einmal gemessen, bevor html.bewegt
-     gesetzt wird - so haengt der sichtbare Teil der Seite nie daran, wann
-     der Browser die erste Beobachtung liefert (nach einem Seitenwechsel mit
-     View Transition kann das ein paar Bilder dauern).
-  3. Zaehlt Zahlen mit data-zaehler hoch, wenn sie ins Bild kommen. Die Zahl
-     steht vorher schon fertig im HTML - fuer Vorleser, Suchmaschinen und
-     Browser ohne Skript; gezaehlt wird nur die Anzeige.
-
-  Bei prefers-reduced-motion bleibt das Einblenden (globals.css macht daraus
-  ein blosses Ueberblenden), das Zaehlen entfaellt.
-
-  4. Reicht Kampagnen-Parameter (utm_*, Klick-IDs der Werbeplattformen), den
-     Code eines Flyers (einladung) und den Host der verweisenden Seite an
-     jeden Knopf in die App weiter
-     (AUFTRAG-MARKETING-AGENTUR.md, Abschnitt 7). Kein Cookie, kein Dritter:
-     gemerkt fuer den Tab in sessionStorage, damit es auch nach einem Klick
-     auf /preise noch da ist. Die App liest es in proxy.ts. Die Liste ist
-     dieselbe wie in web/lib/marketing/herkunft.ts (Test haelt sie gleich).
-     Nach „Nicht merken" (5.) weder gemerkt noch weitergegeben.
-  5. Zeigt den Hinweis (components/Hinweis.tsx), bis der Browser eine
-     Antwort kennt. Die Antwort ist das einzige Dauerhafte der Website:
-     localStorage sx_hinweis, "ok" oder "nein".
-  6. Der Film (Film.tsx): ein Klick aufs Titelbild startet ihn (in Edge tut
-     das sonst nur das kleine Dreieck), das andere Format haelt an, beim
-     Drehen des Handys uebernimmt es die Stelle.
+  Das eine Skript der Website, ohne Framework, unter 7 KB (tests/design).
+  1. html.bewegt: erst dann versteckt globals.css die .hebe-Elemente.
+  2. Zeigt .hebe-Elemente, wenn sie ins Bild kommen (IntersectionObserver);
+     was beim Start schon im Bild steht, sofort.
+  3. Zaehlt data-zaehler hoch (nicht bei prefers-reduced-motion).
+  4. Kampagnen-Parameter, Flyer-Code (einladung) und Host der verweisenden
+     Seite an die Knoepfe in die App, fuer den Tab in sessionStorage. Liste
+     wie web/lib/marketing/herkunft.ts.
+  5. Der Hinweis (Hinweis.tsx): dauerhaft nur localStorage sx_hinweis.
+     Nach „Nicht merken" nichts aus 4.
+  6. Film (Film.tsx): Klick aufs Titelbild startet, Drehen wechselt Format.
+  7. Gueltiger Aktionscode in der Adresse (einladung, Folgeseiten aktion):
+     Band (Aktionsband.tsx), Tage auf Knoepfe und [data-angebot], als aktion
+     an Links der Website, als einladung an die App, falls dort noch nicht.
+     Nichts gespeichert; nach „Nicht merken" keine Links.
 */
 (function () {
   var d = document;
@@ -67,13 +49,37 @@
     }
     if (merk && app) {
       d.querySelectorAll("a[href]").forEach(function (a) {
-        // Nur Knoepfe in die App — nie ein Link innerhalb der Website, auch
-        // dann nicht, wenn die App-Adresse (Bau ohne NEXT_PUBLIC_APP_URL)
-        // auf dieselbe Domain zeigt.
+        // Nur Knoepfe in die App, nie Links der Website (auch gleiche Domain).
         if (a.href.indexOf(app + "/") !== 0 || a.host === location.host) return;
         weiter.push([a, a.href]);
         a.href += (a.href.indexOf("?") < 0 ? "?" : "&") + merk;
       });
+    }
+  } catch {}
+  try {
+    var k = c || (q.get("aktion") || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 40);
+    var a = d.querySelector('[data-aktion="' + k.toUpperCase() + '"]');
+    if (a && Date.now() < +a.getAttribute("data-bis")) {
+      a.hidden = false;
+      var p = a.getAttribute("data-probe");
+      d.querySelectorAll(".knopf span,[data-angebot],[data-angebot] span").forEach(function (s) {
+        var t = s.textContent;
+        if (!s.children.length && t.indexOf(p + " Tage") == 0) s.textContent = a.getAttribute("data-tage") + t.slice(p.length);
+      });
+      if (wahl !== "nein")
+        d.querySelectorAll("a[href]").forEach(function (l) {
+          if (app && l.href.indexOf(app + "/") === 0 && l.host !== location.host) {
+            if (c || /einladung=/.test(merk)) return;
+            if (!weiter.some(function (w) { return w[0] === l; })) weiter.push([l, l.href]);
+            l.href += (l.href.indexOf("?") < 0 ? "?" : "&") + "einladung=" + k.toUpperCase();
+            return;
+          }
+          if (l.host !== location.host || (l.hash && l.pathname === location.pathname)) return;
+          var u = new URL(l.href);
+          u.searchParams.set("aktion", k.toUpperCase());
+          weiter.push([l, l.href]);
+          l.href = u.href;
+        });
     }
   } catch {}
   try {
@@ -126,8 +132,7 @@
   var ruhig = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var hoehe = window.innerHeight || d.documentElement.clientHeight;
 
-  // Einmalige Messung beim Start, nicht beim Scrollen: was jetzt im Bild
-  // steht, bekommt sein .da, bevor irgendetwas versteckt wird.
+  // Einmal beim Start: was im Bild steht, bekommt .da vor dem Verstecken.
   var alle = d.querySelectorAll(".hebe");
   var offen = [];
   for (var i = 0; i < alle.length; i++) {
