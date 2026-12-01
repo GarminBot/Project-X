@@ -283,25 +283,25 @@ test("Datenbank: Koerperdaten und Skelett", async (t) => {
   }
 });
 
-test("Level-Satz: hinter «weil» stehen Nebensaetze, das Verb am Ende — fuer jede Begruendung", () => {
-  // Jede Einsteiger-Begruendung einzeln und alle zusammen.
-  const faelle = [
-    [{ jahre: 0 }, "weil du seit weniger als einem Jahr regelmässig trainierst."],
-    [{ jahre: 3, einheitenProWoche: 1 }, "weil du auf unter zwei Einheiten pro Woche kommst."],
-    [{ jahre: 3, longestKm: 3 }, "weil längere Strecken als 5 km noch neu für dich sind."],
-    [
-      { jahre: 0, einheitenProWoche: 1, longestKm: 3 },
-      "weil du seit weniger als einem Jahr regelmässig trainierst und du auf unter zwei Einheiten pro Woche kommst und längere Strecken als 5 km noch neu für dich sind.",
-    ],
-  ];
-  for (const [e, teil] of faelle) {
+test("Level-Satz: die Begruendungen als Aufzaehlung — Komma, ein «und» am Schluss, fuer jede Kombination", () => {
+  const A = { jahre: 0 };
+  const B = { einheitenProWoche: 1 };
+  const C = { longestKm: 3 };
+  const erwartet = new Map([
+    ["A", "weil du seit weniger als einem Jahr regelmässig trainierst."],
+    ["B", "weil du auf unter zwei Einheiten pro Woche kommst."],
+    ["C", "weil längere Strecken als 5 km noch neu für dich sind."],
+    ["AB", "weil du seit weniger als einem Jahr regelmässig trainierst und auf unter zwei Einheiten pro Woche kommst."],
+    ["AC", "weil du seit weniger als einem Jahr regelmässig trainierst und längere Strecken als 5 km noch neu für dich sind."],
+    ["BC", "weil du auf unter zwei Einheiten pro Woche kommst und längere Strecken als 5 km noch neu für dich sind."],
+    ["ABC", "weil du seit weniger als einem Jahr regelmässig trainierst, auf unter zwei Einheiten pro Woche kommst und längere Strecken als 5 km noch neu für dich sind."],
+  ]);
+  for (const [schluessel, teil] of erwartet) {
+    const e = { jahre: 3, ...(schluessel.includes("A") ? A : {}), ...(schluessel.includes("B") ? B : {}), ...(schluessel.includes("C") ? C : {}) };
     const satz = levelSatz("einsteiger", e);
-    assert.ok(satz.includes(teil), satz);
-  }
-  // Kein Hauptsatz hinter "weil": "weil du trainierst", "weil du kommst", "weil … sind noch".
-  for (const [e] of faelle) {
-    const satz = levelSatz("einsteiger", e);
-    assert.doesNotMatch(satz, /weil du (trainierst|kommst)|sind noch neu/, satz);
+    assert.ok(satz.includes(`Einsteiger, ${teil}`), `${schluessel}: ${satz}`);
+    const weilTeil = satz.slice(0, satz.indexOf(". "));
+    assert.doesNotMatch(weilTeil, / und du | und .* und /, `${schluessel}: zwei «und» oder ein doppeltes «du»: ${satz}`);
   }
 });
 

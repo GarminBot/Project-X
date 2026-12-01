@@ -222,6 +222,18 @@ export function distanzOptionenFuer(sport: string | null | undefined): { id: str
 }
 
 /**
+ * Nebensaetze hinter "weil" aufzaehlen: Komma, und ein "und" vor dem letzten.
+ * Folgt ein Satz mit "du" auf einen mit "du", faellt das zweite "du" weg
+ * ("weil du A trainierst, auf B kommst und C … sind"); ein Satz mit eigenem
+ * Subjekt behaelt es. Vorher: "weil du A und du B und C".
+ */
+export function weilAufzaehlung(saetze: readonly string[]): string {
+  const teile = saetze.map((t, i) => (i > 0 && t.startsWith("du ") && saetze[i - 1].startsWith("du ") ? t.slice(3) : t));
+  if (teile.length <= 1) return teile.join("");
+  return `${teile.slice(0, -1).join(", ")} und ${teile[teile.length - 1]}`;
+}
+
+/**
  * Der Satz zur Einstufung, wie er dem Athleten angezeigt wird.
  *
  * lib/levelRule.ts liefert eine Begruendung fuer den COACH (erste Person,
@@ -239,7 +251,7 @@ export function levelSatz(level: Level, e: LevelEingaben): string {
     if (e.jahre != null && e.jahre < 1) gruende.push("du seit weniger als einem Jahr regelmässig trainierst");
     if (e.einheitenProWoche != null && e.einheitenProWoche < 2) gruende.push("du auf unter zwei Einheiten pro Woche kommst");
     if (e.longestKm != null && e.longestKm < 5) gruende.push("längere Strecken als 5 km noch neu für dich sind");
-    const weil = gruende.length > 0 ? `, weil ${gruende.join(" und ")}` : "";
+    const weil = gruende.length > 0 ? `, weil ${weilAufzaehlung(gruende)}` : "";
     return `Wir führen dich als Einsteiger${weil}. Das heisst: eine gleichmässige Steigerung mit lockeren Einheiten und ab und zu einem Tempo, und Steuerung nach Gefühl statt nach Pace.`;
   }
   if (e.jahre != null && e.jahre >= 1 && (e.pauseWochen ?? 0) >= FUNDAMENT_PAUSE_WOCHEN) {
