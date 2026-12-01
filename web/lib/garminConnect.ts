@@ -720,12 +720,25 @@ export async function syncGarminForUser(userId: string): Promise<number> {
     // antwortete Garmin mit 400, und die ganze Historie fehlte. Die Teile
     // werden der Reihe nach geholt und zusammengefuegt; das Format bleibt das
     // von Garmin (eine Liste von Tagesberichten).
+    // Je Abschnitt ein eigenes try: scheitert einer, bleiben die gelungenen,
+    // und der Fehler wird unten EINMAL gemeldet (der erste). Ein Rate-Limit
+    // bricht ab, wie in den Tagesschleifen.
     const teile: unknown[] = [];
+    let abschnittFehler: unknown = null;
     for (const abschnitt of bodyBatteryAbschnitte(healthSince, new Date())) {
-      const r = await sdk.health.getBodyBattery(abschnitt);
-      if (Array.isArray(r)) teile.push(...r);
-      else if (r) teile.push(r);
+      try {
+        const r = await sdk.health.getBodyBattery(abschnitt);
+        if (Array.isArray(r)) teile.push(...r);
+        else if (r) teile.push(r);
+      } catch (err) {
+        abschnittFehler ??= err;
+        if (err instanceof GarminRateLimitError) {
+          rateLimited = true;
+          break;
+        }
+      }
     }
+    if (abschnittFehler) meldeBodyBatteryFehler(abschnittFehler);
     const bodyBattery: unknown = teile;
     // Je Tag der Hoechstwert des Morgens — so voll ist die Batterie nach der Nacht
     // (lib/garminBodyBattery.ts). Bis zum 16.11.2026 las diese Stelle nur `calendarDate`,
@@ -742,6 +755,9 @@ export async function syncGarminForUser(userId: string): Promise<number> {
       );
     }
   } catch (err) {
+    meldeBodyBatteryFehler(err);
+  }
+  function meldeBodyBatteryFehler(err: unknown): void {
     if (err instanceof GarminValidationError) {
       console.error(`syncGarminForUser: Body-Battery-Validierung fehlgeschlagen für User ${userId}: ${err.issues.join(", ")}`);
     } else {

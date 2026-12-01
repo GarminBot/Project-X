@@ -86,3 +86,11 @@ test("Body Battery beim Erst-Sync: Abschnitte von hoechstens 28 Tagen, lueckenlo
   assert.match(g, /for \(const abschnitt of bodyBatteryAbschnitte\(healthSince, new Date\(\)\)\) \{/);
   assert.doesNotMatch(g, /getBodyBattery\(\{ start: healthSince, end: new Date\(\) \}\)/, "wieder alles in einer Abfrage");
 });
+
+test("Body Battery: scheitert ein Abschnitt, bleiben die gelungenen — der Fehler kommt einmal", () => {
+  const g = lies("lib/garminConnect.ts");
+  const schleife = g.slice(g.indexOf("for (const abschnitt of bodyBatteryAbschnitte("), g.indexOf("const bodyBattery: unknown = teile;"));
+  assert.match(schleife, /try \{\n\s*const r = await sdk\.health\.getBodyBattery\(abschnitt\);/, "der Abruf steht nicht im eigenen try");
+  assert.match(schleife, /abschnittFehler \?\?= err;/, "nur der erste Fehler wird gemeldet");
+  assert.match(g, /if \(abschnittFehler\) meldeBodyBatteryFehler\(abschnittFehler\);\n\s*const bodyBattery: unknown = teile;/, "die gelungenen Teile gehen trotzdem weiter");
+});
