@@ -22,3 +22,30 @@ test("Google abgebrochen oder gescheitert: der Code aus dem Cookie geht mit, das
   const login = lies("app/login/page.tsx");
   assert.match(login, /normalisiereCookieCode\(einladung \|\| \(await cookies\(\)\)\.get\(CODE_COOKIE\)\?\.value\)/, "die Seite liest den Code nicht aus dem Cookie");
 });
+
+test("Google abgebrochen, dann per E-Mail: «Adresse existiert schon» heisst Einheitsantwort und Mail, nicht 500", async () => {
+  const { istAdresseVergeben } = await import("../lib/supabase/adresseVergeben.ts");
+  const { AuthApiError } = await import("@supabase/auth-js");
+  // So kommt der Fehler aus der installierten Bibliothek (GoTrueAdminApi -> AuthApiError mit code).
+  assert.equal(istAdresseVergeben(new AuthApiError("A user with this email address has already been registered", 422, "email_exists")), true);
+  assert.equal(istAdresseVergeben(new AuthApiError("User already registered", 422, "user_already_exists")), true);
+  assert.equal(istAdresseVergeben(new AuthApiError("Password should be at least 6 characters", 422, "weak_password")), false);
+  assert.equal(istAdresseVergeben(new AuthApiError("boom", 500, "unexpected_failure")), false);
+  assert.equal(istAdresseVergeben(null), false);
+  assert.equal(istAdresseVergeben(new AuthApiError("A user with this email address has already been registered", 422, undefined)), false, "nur der Code zaehlt, nie der Text");
+
+  const konto = lies("lib/supabase/konto.ts");
+  assert.equal((konto.match(/vergeben: istAdresseVergeben\(error\)/g) ?? []).length, 2, "beide Wege des Anlegens melden die vergebene Adresse");
+
+  const route = lies("app/api/auth/signup/route.ts");
+  const zweig = route.slice(route.indexOf("if (!angelegt.ok) {"), route.indexOf("const userId = angelegt.id;"));
+  assert.match(zweig, /if \(angelegt\.vergeben\) \{/);
+  assert.match(zweig, /sendeMail\(\{ an: email, \.\.\.kontoMitGoogleMail\(\) \}\)/, "die Person erfaehrt nicht, dass es mit Google weitergeht");
+  assert.match(zweig, /return Response\.json\(\{ ok: true, postfach: true, email \}\);/, "nicht dieselbe Antwort wie jede Registrierung");
+  assert.ok(zweig.indexOf("gibEinladungZurueck") < zweig.indexOf("angelegt.vergeben"), "der Einladungscode wird nicht verbrannt");
+
+  const { kontoMitGoogleMail } = await import("../lib/mail.ts");
+  const mail = kontoMitGoogleMail();
+  assert.match(mail.betreff, /Google/);
+  assert.match(JSON.stringify(mail), /Mit Google anmelden/);
+});

@@ -7,7 +7,7 @@ import { verarbeiteRegistrierung } from "@/lib/empfehlungen";
 import { herkunftAusCookie, legeHerkunftAn, vergissHerkunftCookie } from "@/lib/marketing/herkunftRepo";
 import { merkeKontoFuerKiApps, registrierungUeberKiApp } from "@/lib/mcp/einstieg";
 import { gibEinladungZurueck, merkeEinloeser, type EingeloesterCode } from "@/lib/invites";
-import { bestaetigungsLink, bestaetigungsMail, kontoBestehtMail, mailVersandKonfiguriert, sendeMail } from "@/lib/mail";
+import { bestaetigungsLink, bestaetigungsMail, kontoBestehtMail, kontoMitGoogleMail, mailVersandKonfiguriert, sendeMail } from "@/lib/mail";
 import { SIGNUP_ADRESSE_REGEL, SIGNUP_REGEL, ipAus, pruefeUndZaehle } from "@/lib/rateLimit";
 import { SignupSchema } from "@/lib/signupSchema";
 import {
@@ -156,6 +156,23 @@ export async function POST(req: Request) {
     const angelegt = await legeKontoAn({ email, passwort: password, name });
     if (!angelegt.ok) {
       if (eingeloest) await gibEinladungZurueck(eingeloest);
+      // ── ANMELDUNG UEBER GOOGLE, ABER KEIN KONTO ──────────────────────────
+      //
+      // Wer zuerst «Mit Google» gewaehlt und auf /willkommen abgebrochen hat,
+      // hat bei Supabase eine Anmeldung, aber keine Zeile in public.users:
+      // findUserByEmail oben findet nichts, und das Anlegen scheitert hier.
+      // Bis zum 01.12.2026 kam "Registrierung fehlgeschlagen" (500). Jetzt
+      // dieselbe Einheitsantwort wie bei einer bekannten Adresse — keine
+      // Auskunft, ob es ein Konto gibt —, und die Mail an diese Adresse sagt,
+      // dass es mit Google weitergeht.
+      if (angelegt.vergeben) {
+        if (!mailVersandKonfiguriert()) {
+          return Response.json({ error: "Diese E-Mail-Adresse ist bereits registriert." }, { status: 409 });
+        }
+        const versand = await sendeMail({ an: email, ...kontoMitGoogleMail() });
+        if (!versand.ok) console.error("Hinweismail (Anmeldung ueber Google) nicht zugestellt:", versand.fehler);
+        return Response.json({ ok: true, postfach: true, email });
+      }
       return Response.json({ error: angelegt.fehler }, { status: 500 });
     }
     const userId = angelegt.id;
