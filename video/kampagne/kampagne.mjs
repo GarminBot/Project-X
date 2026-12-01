@@ -50,7 +50,7 @@ export const RICHTUNGEN = [
 // Runde 1: drei Videos je Richtung, über die Sportarten gemischt. Kann eines
 // nicht echt entstehen, rückt eines aus Runde 2 derselben Richtung nach.
 export const RUNDE_1 = [
-  "KINO-LA-1", "KINO-HY-1", "KINO-MS-2",
+  "KINO-LA-1", "KINO-HY-1", "KINO-LA-5",
   "ALLTAG-MS-1", "ALLTAG-MS-2", "ALLTAG-HY-1",
   "POV-LA-1", "POV-HY-2", "POV-MS-1",
   "STIMME-LA-1", "STIMME-LA-2", "STIMME-HY-1",
@@ -65,7 +65,7 @@ export const DREHTAGE = [
     wann: "ein bewölkter Tag, 10:00 bis 15:45",
     wo: "Feldweg mit Wiese und Waldrand, eine Pfütze oder Furt, ein gerader flacher Abschnitt von 40 m",
     leute: "Fynn, eine Kamera-Person, die Nordic-Walkerin (ab 13:00)",
-    videos: ["KINO-LA-1", "POV-LA-1", "POV-LA-2", "BEWEIS-LA-1", "BEWEIS-LA-2", "KINO-MS-1 (DI Laufen)", "KINO-MS-4 (Laufen)", "STIMME-MS-1 (Pfütze, 120 fps)", "MANIFEST-MS-1 (Schotterweg, Feld)", "MANIFEST-LA-1 (grauer Feldweg, Überholen)"],
+    videos: ["KINO-LA-1", "POV-LA-1", "POV-LA-2", "BEWEIS-LA-1", "BEWEIS-LA-2", "KINO-MS-1 (DI Laufen)", "KINO-MS-4 (Laufen)", "STIMME-MS-1 (Pfütze, 120 fps)", "MANIFEST-MS-1 (Schotterweg, Feld)", "MANIFEST-LA-1 (grauer Feldweg, Überholen)", "KINO-LA-5 (Training: Füsse im Matsch, Uhr beim Intervall)"],
     ablauf: [
       "10:00 Einlaufen, dann BEWEIS-LA-2 Zone 1 bis 3",
       "10:45 KINO-LA-1 ohne die Pfütze",
@@ -93,7 +93,7 @@ export const DREHTAGE = [
     wann: "früh 06:45 bis 08:15, Nachmittag 14:00 bis 16:30, an einem Tag mit Hochnebel",
     wo: "Zuhause und Dorfstrasse (morgens), ein Hügel über der Nebeldecke (nachmittags)",
     leute: "Fynn, eine Kamera-Person",
-    videos: ["KINO-LA-3", "KINO-LA-2", "ALLTAG-LA-1 (nur nach einer echten kurzen Nacht)", "MANIFEST-LA-1 (Wecker, Stirnlampe, Regen)", "MANIFEST-MS-1 (Ufer in der blauen Stunde, Regen)", "MANIFEST-HY-1 (lockerer Lauf im Nebel)"],
+    videos: ["KINO-LA-3", "KINO-LA-2", "ALLTAG-LA-1 (nur nach einer echten kurzen Nacht)", "MANIFEST-LA-1 (Wecker, Stirnlampe, Regen)", "MANIFEST-MS-1 (Ufer in der blauen Stunde, Regen)", "MANIFEST-HY-1 (lockerer Lauf im Nebel)", "KINO-LA-5 (Training: Schuhe im Flur, Gesicht mit Stirnlampe, Stirnlampen-Klick)"],
     ablauf: ["06:45 KINO-LA-3 Shots 1 und 2 zuhause", "07:00 KINO-LA-3 draussen bis zum ersten Licht", "14:00 auf dem Hügel: KINO-LA-2 oben zuerst, solange die Sonne steht", "15:30 KINO-LA-2 unten im Nebel"],
     packliste: ["Stirnlampe", "Stativ", "Wetter-App mit Nebelobergrenze, Webcam vom Hügel", "zweites Langarm", "Stirnlampe auch für den Abstieg"],
   },
@@ -113,7 +113,7 @@ export const DREHTAGE = [
     wann: "11:00 bis 18:30 (Strasse am Tag, Platz ab 16:45 im Flutlicht)",
     wo: "Nebenstrassen mit Kurven und einem Dorfbrunnen, Kunstrasen mit Flutlicht (mit Erlaubnis des Vereins)",
     leute: "Fynn, Erich (Rennrad), fünf bis acht Mitspieler, drei Freunde als Trainer, eine Kamera-Person",
-    videos: ["KINO-MS-5", "KINO-MS-1 (Velo, Matchli)", "POV-MS-1", "KINO-MS-2", "BEWEIS-MS-1 (Match)", "KINO-MS-4 (Rennrad, Mountainbike, Fussball)", "MANIFEST-MS-1 (Velo im Abendlicht, Flutlicht)"],
+    videos: ["KINO-MS-5", "KINO-MS-1 (Velo, Matchli)", "POV-MS-1", "KINO-MS-2", "BEWEIS-MS-1 (Match)", "KINO-MS-4 (Rennrad, Mountainbike, Fussball)", "MANIFEST-MS-1 (Velo im Abendlicht, Flutlicht)", "KINO-LA-5 (Training: Hände auf den Knien im Flutlicht)"],
     ablauf: ["11:00 KINO-MS-5 mit Erich", "13:30 KINO-MS-1 Velo-Shots, KINO-MS-4 Rennrad und Mountainbike", "15:30 POV-MS-1 am Spielfeldrand (noch hell)", "16:45 KINO-MS-2 im Flutlicht", "17:45 KINO-MS-1 Matchli, BEWEIS-MS-1, KINO-MS-4 Fussball"],
     packliste: ["Ball, Pfeife, dunkle Leibchen", "rote Stutzen", "Stoppuhr, Klemmbrett, Trainerjacke ohne Wappen", "Rennrad, Helm, Velo für die Kamera-Person", "Einwilligungen, Erlaubnis des Vereins"],
   },
@@ -132,9 +132,9 @@ export const DREHTAGE = [
     name: "Chlauslauf",
     wann: "Samstag, 5.12.2026",
     wo: "Start- und Zielgelände in Niederrohrdorf, mit Erlaubnis des Veranstalters",
-    leute: "Fynn, eine zweite Person für die Einwilligungen",
-    videos: ["STIMME-LA-1", "MANIFEST-LA-1 (Startnummer, Start, auf der Strecke)"],
-    ablauf: ["eine Stunde vor dem ersten Start aufbauen", "Mikrofon steht, bis die letzten im Ziel sind"],
+    leute: "Fynn, eine zweite Person für die Einwilligungen; läuft Fynn selbst mit, betreut sie das Mikrofon, und zwei Kamera-Personen stehen am Ziel (KINO-LA-5)",
+    videos: ["STIMME-LA-1", "MANIFEST-LA-1 (Startnummer, Start, auf der Strecke)", "KINO-LA-5 (Zieleinlauf, alle Ziel-Shots)"],
+    ablauf: ["eine Stunde vor dem ersten Start aufbauen", "Mikrofon steht, bis die letzten im Ziel sind", "für KINO-LA-5: Kamera A und B zehn Minuten vor Fynns erwarteter Zielzeit bereit, beide mit 120 fps; nach dem Lauf je ein Foto der Ausschnitte (Füsse, Gesicht, Hände, Uhr) für die Trainings-Shots"],
     packliste: ["Mikrofon mit rotem Würfel auf Stativ", "Schild A3 «Warum läufst du heute?»", "zwei Handys auf Stativen, Funkmikrofon", "viele Einwilligungen, Stifte", "Flyer"],
   },
   {
@@ -143,7 +143,7 @@ export const DREHTAGE = [
     wann: "eine normale Trainingswoche, jeden Tag 10 Minuten",
     wo: "wo das Training wirklich stattfindet",
     leute: "Fynn, meist allein mit Stativ",
-    videos: ["ALLTAG-MS-1", "BEWEIS-HY-1", "ALLTAG-LA-2 (Folgen 1 und 2)", "MANIFEST-MS-2", "MANIFEST-MS-1 (Schreibtisch, Wecker)", "MANIFEST-HY-1 (Treppe, Bettkante)"],
+    videos: ["ALLTAG-MS-1", "BEWEIS-HY-1", "ALLTAG-LA-2 (Folgen 1 und 2)", "MANIFEST-MS-2", "MANIFEST-MS-1 (Schreibtisch, Wecker)", "MANIFEST-HY-1 (Treppe, Bettkante)", "KINO-LA-5 (Faszienrolle, Regen am Fenster)"],
     ablauf: ["jeden Tag zwei Clips: einer vom Training, einer vom Alltag davor"],
     packliste: ["Stativ", "/plan der Woche"],
   },

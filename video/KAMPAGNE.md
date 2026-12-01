@@ -1,8 +1,8 @@
-# Kampagne Winter 2026: 32 Drehbücher
+# Kampagne Winter 2026: 33 Drehbücher
 
-Stand 25.11.2026. Auftrag von Fynn (25.11.2026): Videos, die einem Runna-Film auf Instagram «sehr sehr ähnlich» sind, dazu Formate, die auf Instagram sonst viele Aufrufe holen. Für Laufen, Hybrid und die Multisport-Auswahl, mindestens 20, ganz genau beschrieben, mit Kleidung. Danach eine Werbekampagne, und von der Richtung, die gewinnt, gibt es mehr. Am selben Abend kam ein zweites Video dazu (kuuttiaku); daraus ist die Richtung Manifest entstanden.
+Stand 01.12.2026. Auftrag von Fynn (25.11.2026): Videos, die einem Runna-Film auf Instagram «sehr sehr ähnlich» sind, dazu Formate, die auf Instagram sonst viele Aufrufe holen. Für Laufen, Hybrid und die Multisport-Auswahl, mindestens 20, ganz genau beschrieben, mit Kleidung. Danach eine Werbekampagne, und von der Richtung, die gewinnt, gibt es mehr. Am selben Abend kam ein zweites Video dazu (kuuttiaku); daraus ist die Richtung Manifest entstanden. Am 01.12.2026 kam Fynns Idee «Ziel zuerst» dazu (KINO-LA-5, in Runde 1 statt KINO-MS-2).
 
-**32 Videos:** 13 Laufen, 7 Hybrid, 12 Multisport, in 6 Richtungen. 18 davon sind Runde 1 (drei je Richtung), der Rest Runde 2.
+**33 Videos:** 14 Laufen, 7 Hybrid, 12 Multisport, in 6 Richtungen. 18 davon sind Runde 1 (drei je Richtung), der Rest Runde 2.
 
 Die Daten stehen in [kampagne/](kampagne/). Daraus baut `node werkzeug/kampagne.mjs --md` diese Datei und `--html=<datei>` die Seite zum Drehen. Jeder Text im Bild, jeder Untertitel und jede Beschriftung läuft durch die Prüfung der App (unten, «Bauen und prüfen»).
 
@@ -14,9 +14,10 @@ Die Daten stehen in [kampagne/](kampagne/). Daraus baut `node werkzeug/kampagne.
 | [KINO-LA-2](#kino-la-2) | Über dem Nebel | Kino | Laufen | 16.2 s | D2 | 2 |
 | [KINO-LA-3](#kino-la-3) | Stirnlampe | Kino | Laufen | 16.2 s | D2 | 2 |
 | [KINO-LA-4](#kino-la-4) | Lauftreff | Kino | Laufen | 16.2 s | D1 | 2 |
+| [KINO-LA-5](#kino-la-5) | Ziel zuerst | Kino | Laufen | 12.24 s | D6 + D1 + D2 + D4 + W | 1 |
 | [KINO-HY-1](#kino-hy-1) | Kreide | Kino | Hybrid | 16.2 s | D3 | 1 |
 | [KINO-MS-1](#kino-ms-1) | Eine Woche | Kino | Multisport | 16.2 s | D4 | 2 |
-| [KINO-MS-2](#kino-ms-2) | Flutlicht | Kino | Multisport | 16.2 s | D4 | 1 |
+| [KINO-MS-2](#kino-ms-2) | Flutlicht | Kino | Multisport | 16.2 s | D4 | 2 |
 | [KINO-MS-3](#kino-ms-3) | Spur | Kino | Multisport | 16.2 s | D5 | 2 |
 | [KINO-MS-4](#kino-ms-4) | Neun | Kino | Multisport | 14.0 s | alle | 2 |
 | [KINO-MS-5](#kino-ms-5) | Brunnen | Kino | Multisport | 16.2 s | D4 | 2 |
@@ -290,7 +291,7 @@ Alle Videos tragen dieselbe ruhige Grundgarderobe mit einem einzigen roten Punkt
 
 **Wann:** ein bewölkter Tag, 10:00 bis 15:45. **Wo:** Feldweg mit Wiese und Waldrand, eine Pfütze oder Furt, ein gerader flacher Abschnitt von 40 m. **Wer:** Fynn, eine Kamera-Person, die Nordic-Walkerin (ab 13:00).
 
-**Videos:** KINO-LA-1, POV-LA-1, POV-LA-2, BEWEIS-LA-1, BEWEIS-LA-2, KINO-MS-1 (DI Laufen), KINO-MS-4 (Laufen), STIMME-MS-1 (Pfütze, 120 fps), MANIFEST-MS-1 (Schotterweg, Feld), MANIFEST-LA-1 (grauer Feldweg, Überholen)
+**Videos:** KINO-LA-1, POV-LA-1, POV-LA-2, BEWEIS-LA-1, BEWEIS-LA-2, KINO-MS-1 (DI Laufen), KINO-MS-4 (Laufen), STIMME-MS-1 (Pfütze, 120 fps), MANIFEST-MS-1 (Schotterweg, Feld), MANIFEST-LA-1 (grauer Feldweg, Überholen), KINO-LA-5 (Training: Füsse im Matsch, Uhr beim Intervall)
 
 **Ablauf**
 
@@ -335,7 +336,7 @@ Alle Videos tragen dieselbe ruhige Grundgarderobe mit einem einzigen roten Punkt
 
 **Wann:** früh 06:45 bis 08:15, Nachmittag 14:00 bis 16:30, an einem Tag mit Hochnebel. **Wo:** Zuhause und Dorfstrasse (morgens), ein Hügel über der Nebeldecke (nachmittags). **Wer:** Fynn, eine Kamera-Person.
 
-**Videos:** KINO-LA-3, KINO-LA-2, ALLTAG-LA-1 (nur nach einer echten kurzen Nacht), MANIFEST-LA-1 (Wecker, Stirnlampe, Regen), MANIFEST-MS-1 (Ufer in der blauen Stunde, Regen), MANIFEST-HY-1 (lockerer Lauf im Nebel)
+**Videos:** KINO-LA-3, KINO-LA-2, ALLTAG-LA-1 (nur nach einer echten kurzen Nacht), MANIFEST-LA-1 (Wecker, Stirnlampe, Regen), MANIFEST-MS-1 (Ufer in der blauen Stunde, Regen), MANIFEST-HY-1 (lockerer Lauf im Nebel), KINO-LA-5 (Training: Schuhe im Flur, Gesicht mit Stirnlampe, Stirnlampen-Klick)
 
 **Ablauf**
 
@@ -379,7 +380,7 @@ Alle Videos tragen dieselbe ruhige Grundgarderobe mit einem einzigen roten Punkt
 
 **Wann:** 11:00 bis 18:30 (Strasse am Tag, Platz ab 16:45 im Flutlicht). **Wo:** Nebenstrassen mit Kurven und einem Dorfbrunnen, Kunstrasen mit Flutlicht (mit Erlaubnis des Vereins). **Wer:** Fynn, Erich (Rennrad), fünf bis acht Mitspieler, drei Freunde als Trainer, eine Kamera-Person.
 
-**Videos:** KINO-MS-5, KINO-MS-1 (Velo, Matchli), POV-MS-1, KINO-MS-2, BEWEIS-MS-1 (Match), KINO-MS-4 (Rennrad, Mountainbike, Fussball), MANIFEST-MS-1 (Velo im Abendlicht, Flutlicht)
+**Videos:** KINO-MS-5, KINO-MS-1 (Velo, Matchli), POV-MS-1, KINO-MS-2, BEWEIS-MS-1 (Match), KINO-MS-4 (Rennrad, Mountainbike, Fussball), MANIFEST-MS-1 (Velo im Abendlicht, Flutlicht), KINO-LA-5 (Training: Hände auf den Knien im Flutlicht)
 
 **Ablauf**
 
@@ -418,14 +419,15 @@ Alle Videos tragen dieselbe ruhige Grundgarderobe mit einem einzigen roten Punkt
 
 ### D6 Chlauslauf
 
-**Wann:** Samstag, 5.12.2026. **Wo:** Start- und Zielgelände in Niederrohrdorf, mit Erlaubnis des Veranstalters. **Wer:** Fynn, eine zweite Person für die Einwilligungen.
+**Wann:** Samstag, 5.12.2026. **Wo:** Start- und Zielgelände in Niederrohrdorf, mit Erlaubnis des Veranstalters. **Wer:** Fynn, eine zweite Person für die Einwilligungen; läuft Fynn selbst mit, betreut sie das Mikrofon, und zwei Kamera-Personen stehen am Ziel (KINO-LA-5).
 
-**Videos:** STIMME-LA-1, MANIFEST-LA-1 (Startnummer, Start, auf der Strecke)
+**Videos:** STIMME-LA-1, MANIFEST-LA-1 (Startnummer, Start, auf der Strecke), KINO-LA-5 (Zieleinlauf, alle Ziel-Shots)
 
 **Ablauf**
 
 - eine Stunde vor dem ersten Start aufbauen
 - Mikrofon steht, bis die letzten im Ziel sind
+- für KINO-LA-5: Kamera A und B zehn Minuten vor Fynns erwarteter Zielzeit bereit, beide mit 120 fps; nach dem Lauf je ein Foto der Ausschnitte (Füsse, Gesicht, Hände, Uhr) für die Trainings-Shots
 
 **Packliste**
 
@@ -439,7 +441,7 @@ Alle Videos tragen dieselbe ruhige Grundgarderobe mit einem einzigen roten Punkt
 
 **Wann:** eine normale Trainingswoche, jeden Tag 10 Minuten. **Wo:** wo das Training wirklich stattfindet. **Wer:** Fynn, meist allein mit Stativ.
 
-**Videos:** ALLTAG-MS-1, BEWEIS-HY-1, ALLTAG-LA-2 (Folgen 1 und 2), MANIFEST-MS-2, MANIFEST-MS-1 (Schreibtisch, Wecker), MANIFEST-HY-1 (Treppe, Bettkante)
+**Videos:** ALLTAG-MS-1, BEWEIS-HY-1, ALLTAG-LA-2 (Folgen 1 und 2), MANIFEST-MS-2, MANIFEST-MS-1 (Schreibtisch, Wecker), MANIFEST-HY-1 (Treppe, Bettkante), KINO-LA-5 (Faszienrolle, Regen am Fenster)
 
 **Ablauf**
 
@@ -743,6 +745,77 @@ Markier die Person, die immer zu spät kommt. Link in der Bio.
 
 **Achtung:** Alle Personen unterschreiben die Einwilligung vor dem Dreh.
 
+<a id="kino-la-5"></a>
+
+### KINO-LA-5 «Ziel zuerst»
+
+**Kino · Laufen · 12.24 s · Drehtag D6 + D1 + D2 + D4 + W · Runde 1**
+
+Fynns Idee: Das Video beginnt mit dem Zieleinlauf (laut, schnell, Publikum) und springt dann immer wieder zurück ins Training (leise, langsam, zäh). Zuerst sind die Trainings-Stücke lang und die Ziel-Blitze kurz, dann kippt es: Das Training wird kürzer, das Ziel länger, bis das Ziel ganz übernimmt. Am Schluss: «Jedes Ziel fängt mit dem ersten Training an.»
+
+*Warum:* Der Grundsatz aus dem Clip, den Fynn geschickt hat (ein Werber in einer alten Talkshow): «Start at the peak moment … then you go back and show how he did it.» Der Höhepunkt ist der Haken, das Zurückspringen hält, weil jeder wissen will, wie es dazu kam. Der harte Wechsel laut und leise hält den Daumen in jeder Sekunde. Und die Geschichte ist echt: Fynns eigenes Ziel.
+
+| | |
+|---|---|
+| Besetzung | Fynn; am Ziel zwei Kamera-Personen (A frontal, B tief neben der Zeitmatte); für Shot Z7 Freunde hinter der Ziellinie |
+| Ort | Ziel eines echten Laufs (z. B. der Chlauslauf am 5.12., sonst der nächste Volkslauf, mit Erlaubnis des Veranstalters); fürs Training: Flur zuhause, matschiger Feldweg, Bahn oder Kunstrasen im Flutlicht, Boden zuhause, Fenster. |
+| Licht | Ziel bei Tageslicht. Training dunkel und kühl (Morgen, Abend, Regen), im Schnitt noch dunkler gegradet: Die zwei Welten sollen sich auch in der Farbe unterscheiden. |
+| Kleidung | In beiden Welten dieselben roten Socken (sie verbinden die Bilder). Am Ziel das Rennoutfit mit Startnummer; im Training Langarm oder Regenjacke, Stirnlampe. |
+| Requisiten | Garmin (Intervall-Einheit aus Sniixx für T5, Stopp im Ziel für Z6); Stirnlampe; zwei Handys am Ziel, eins flach auf einem Mini-Stativ neben der Zeitmatte (mit Erlaubnis); Faszienrolle; Einwilligungen der Freunde |
+| Musik | Treibender Beat um 125 BPM, der nur im Ziel läuft: Jeder Schnitt ins Training schneidet Musik und Publikum hart weg, übrig bleiben Atem, Regen und Schritte. Bei 8.04 s alles still, nur ein Herzschlag (die Zeitlupe), bei 8.64 s kommen Publikum und Musik mit voller Wucht zurück, bei 10.08 s der Schlag mit den zwei Glocken. Wiedereinsatz und Schlag liegen auf ganzen Schlägen. Alle Schnitte liegen auf einem Raster von 0.12 s (3 Bilder), so kann ich den Track genau darauf bauen. |
+| Ziel-Adresse (Anzeige) | https://sniixx.com/?utm_source=meta&utm_medium=paid&utm_campaign=drehbuch-winter-2026&utm_content=kino-la-5 |
+
+| # | Zeit | Bild | Kamera | Was passiert | Ton | Text im Bild |
+|---|---|---|---|---|---|---|
+| 1 | 0.00–0.96 | Ziel 1, Halbtotale von vorne: Zielgerade, Fynn im Endspurt, Publikum links und rechts | Kamera A seitlich hinter der Ziellinie (nicht im Weg), Brusthöhe, 3×, folgt ihm | Endspurt, Mund offen, Blick auf die Uhr über dem Ziel | Originalton laut: Publikum, Kuhglocken, Speaker; Musik voll | «Ziel: {{Zeit}}» oben (die echte Zeit); Absender klein oben links (bis 3.0 s) |
+| 2 | 0.96–2.16 | Training 1, Halbnah: dunkler Morgen im Flur, Stirnlampe | Stativ, 1×, tief | bindet langsam die Schuhe, ein Seufzer, draussen Regen | harter Schnitt in die Stille: nur Regen und Atem | «Der Weg dahin:» oben |
+| 3 | 2.16–2.28 | Ziel 2, Detail: Kuhglocke, klatschende Hände | 1×, 120 fps | Bewegung, keine erkennbaren Gesichter | ein lauter Glockenschlag |  |
+| 4 | 2.28–3.24 | Training 2, Detail Füsse (Paar 1): Schritte durch Matsch im Regen | Bodenhöhe, 0.5×, Kamera am Wegrand | schwer und langsam, die roten Socken nass | Platschen, Atem, Regen |  |
+| 5 | 3.24–3.48 | Ziel 3, Detail Füsse (Paar 1): der Fuss trifft die Zeitmatte | Kamera B flach neben der Zeitmatte, 0.5×, 120 fps, dieselbe Höhe wie Training 2 | schnell, rote Socke | Piep der Zeitmessung, Publikum |  |
+| 6 | 3.48–4.20 | Training 3, Gross (Paar 2): Gesicht im Dunkeln mit Stirnlampe, Atemdampf | 2×, Gesicht von der Seite | Bergsprint: presst die Luft aus, verzerrt vor Anstrengung | keuchender Atem, sonst nichts |  |
+| 7 | 4.20–4.44 | Ziel 4, Gross (Paar 2): dasselbe Gesicht im Ziel | Kamera A, 3×, gleicher Ausschnitt wie Training 3 | Schrei, Lachen | Publikum, Schrei |  |
+| 8 | 4.44–5.04 | Training 4, Halbtotale (Paar 3): Bahn oder Kunstrasen im Flutlicht | Stativ, 2× | nach dem Intervall, Hände auf den Knien, allein | schwerer Atem, Wind |  |
+| 9 | 5.04–5.40 | Ziel 5, Halbtotale (Paar 3): auf der Ziellinie | Kamera A, 2× | reisst beide Arme hoch | Publikum, Kuhglocken |  |
+| 10 | 5.40–5.88 | Training 5, Detail (Paar 4): Garmin mit der Intervall-Einheit aus Sniixx | über die Schulter, 1× | der Daumen drückt die Rundentaste, der nächste Schritt erscheint | Piep der Uhr, Atem |  |
+| 11 | 5.88–6.24 | Ziel 6, Detail (Paar 4): Garmin im Ziel | Kamera B, 1× | drückt Stopp, die Endzeit steht auf dem Display | Piep, Publikum |  |
+| 12 | 6.24–6.60 | Training 6, von oben: abends auf dem Boden mit der Faszienrolle | Stativ, 1× | rollt, verzieht das Gesicht | Stille, eine Uhr tickt |  |
+| 13 | 6.60–7.08 | Ziel 7, Halbnah: hinter der Ziellinie | Kamera A, 1× | Freunde umarmen Fynn, Schulterklopfen | Publikum, Lachen |  |
+| 14 | 7.08–7.32 | Training 7, Detail: Regen am Fenster, die nassen Schuhe im Flur | 1× | nichts bewegt sich | Regen |  |
+| 15 | 7.32–7.92 | Ziel 8, Totale: das Ziel von der Seite, viele Menschen | Kamera A erhöht, 0.5× | Fynn läuft durchs Bild | Publikum am lautesten |  |
+| 16 | 7.92–8.04 | Training 8, Detail: Stirnlampe | 1× | der Daumen drückt den Knopf, das Licht geht an | Klick |  |
+| 17 | 8.04–10.08 | Ziel 9, Halbtotale von vorne in Zeitlupe | Kamera A, 2×, 120 fps (auf 25 fps verlangsamt) | überquert die Ziellinie mit erhobenen Armen, ganz langsam | ab 8.04 s still, nur ein Herzschlag; ab 8.64 s Publikum und Musik mit voller Wucht | ab 8.64 s Satz (A, B oder C), Mitte |
+| 18 | 10.08–11.04 | Ziel 10, Nah nach dem Ziel | Kamera A, 1×, geht auf ihn zu | atmet, lächelt, schaut in die Kamera | Schlag und die zwei Glocken | Schriftzug «FANG HEUTE AN.» (ersetzt den Satz) |
+| 19 | 11.04–12.24 | Endkarte | keine Kamera: im Schnitt | Signalrot über das ganze Bild, Zeichen und Wortmarke weiss in der Mitte | die zwei Glocken klingen aus | «Link in der Bio» (Beitrag) oder «14 Tage kostenlos testen» (Anzeige) |
+
+**Satz nach zwei Dritteln:** A «Jedes Ziel fängt mit dem ersten Training an.» (Runde 1) · B «Alles ist möglich.» · C «Everything is possible.»
+
+**Schriftzug:** «FANG HEUTE AN.»
+
+**Regie**
+
+- Am Ziel gibt es nur einen Versuch: Kamera A und B stehen zehn Minuten vor deiner erwarteten Zielzeit bereit und filmen durch, bis du hinter der Linie bist. Kamera A filmt alle Ziel-Shots (Z1, Z4, Z5, Z7 bis Z10) in einem Durchgang, Kamera B tief neben der Zeitmatte (Z3, Z6), beide mit 120 fps.
+- Die Paare sind der Trick: Füsse, Gesicht, Hände und Uhr haben im Training denselben Ausschnitt wie im Ziel. Mach am Ziel nach dem Lauf ein Foto von jedem Ausschnitt und richte die Trainings-Shots daran aus.
+- Die Zeit im Bild («Ziel: {{Zeit}}») ist deine echte Zeit, auch wenn sie nicht die Zielzeit ist. Ein ehrliches Ziel ist besser als ein geschöntes.
+- «Der Weg dahin» zeigt echtes Training aus deinem Plan. Clips aus den Wochen vor dem Lauf (z. B. vom Selbstversuch) sind die besten, weil sie wirklich davor entstanden sind.
+- Satz B ohne «mit Sniixx»: Ein Versprechen, dass mit uns alles möglich ist, können wir nicht halten (UWG, und Meta lehnt Erfolgsversprechen im Fitness-Bereich ab). Satz C ist dieselbe Idee auf Englisch, dann auch der Schriftzug «START TODAY.» (Runde 2).
+- Kuhglocken und Publikum nur ohne erkennbare Gesichter oder mit Einwilligung.
+
+**Beschriftung**
+
+```text
+Das Ziel sieht jeder. Den Weg dahin nicht.
+
+{{Wochen}} Wochen Training mit Sniixx: zwei Wochen voraus geplant, jeden Tag nachgerechnet, jede Einheit auf der Garmin. Dann war das Ziel da.
+
+Was ist dein Ziel? 14 Tage kostenlos testen, Link in der Bio.
+
+#laufen #lauftraining #laufziel #trainingsplan #volkslauf
+```
+
+**Titelbild:** Ziel 9, der Moment über der Linie; darüber «Ziel: {{Zeit}}».
+
+**Achtung:** Am Ziel nicht im Weg stehen: Kamera A seitlich, Kamera B nur mit Erlaubnis des Veranstalters neben der Zeitmatte. Echte Zeit, echte Bilder: Nichts im Ziel nachstellen, was nicht im Rennen passiert ist.
+
 <a id="kino-hy-1"></a>
 
 ### KINO-HY-1 «Kreide»
@@ -871,7 +944,7 @@ Sniixx plant alle deine Sportarten in einem Plan: das Vereinstraining als feste 
 
 ### KINO-MS-2 «Flutlicht»
 
-**Kino · Multisport · 16.2 s · Drehtag D4 · Runde 1**
+**Kino · Multisport · 16.2 s · Drehtag D4 · Runde 2**
 
 Fussball im Runna-Stil: rote Stutzen hochziehen, Pfiff, Flutlicht, Dribbling, Tor, die Mannschaft springt Fynn auf den Rücken.
 
@@ -2456,9 +2529,11 @@ cd ../web && node --experimental-strip-types --import ./tests/register.mjs ../vi
 cd ../video
 node ton/baue-ton.mjs --kampagne=KINO-LA-1             # der eigene Track (public/ton/, nicht versioniert)
 node werkzeug/kampagne-animatic.mjs KINO-LA-1          # Animatic mit Musik (out/kampagne/)
+node ton/baue-ton.mjs --kampagne=KINO-LA-5             # ebenso für «Ziel zuerst»
+node werkzeug/kampagne-animatic.mjs KINO-LA-5
 ```
 
-Eigene Musik haben bisher: KINO-LA-1 (Feld `takt`, Arrangement in `ton/kampagne-kino.js`). Dort verlangt die Prüfung jeden Schnitt nach dem Drop auf einem Schlag und auf einem ganzen Bild (25 fps), dazu Drop, Stopp und Schriftzug. Wer Schnitte verschiebt, verschiebt die Abschnitte im Arrangement mit (sie stehen dort in Schlägen).
+Eigene Musik haben bisher: KINO-LA-1, KINO-LA-5 (Feld `takt`, Arrangements in `ton/kampagne-kino.js`). Dort verlangt die Prüfung jeden Schnitt auf einem ganzen Bild (25 fps) und nach dem Drop auf dem Raster der Musik (`takt.raster`, sonst ein Schlag; bei KINO-LA-5 ein Sechzehntel, 3 Bilder), dazu Drop, Stopp, Stille, Wiedereinsatz und Schriftzug. Wer bei KINO-LA-1 Schnitte verschiebt, verschiebt die Abschnitte im Arrangement mit (sie stehen dort in Schlägen). KINO-LA-5 liest seine Abschnitte (Ziel, Training, Endkarte) aus dem Drehbuch, dort genügt das Drehbuch.
 
 Die Prüfung schickt jeden Text in «…» aus Ton und Text im Bild, jeden Satz, Schriftzug, Haken und jede Frage durch `pruefeText` (art «allgemein») und jede Beschriftung durch `pruefeText` (art «instagram», höchstens 5 Hashtags). Dazu: Zeiten lückenlos und steigend, die Länge stimmt, Haken höchstens 7 Wörter, Satz höchstens 64 Zeichen, drei Videos je Richtung in Runde 1, jeder Drehtag und jedes Video existiert. Ein Befund heisst Exit 1. Ändert sich die Probezeit (`PROBEZEIT_TAGE`) oder eine gesperrte Aussage, meldet sie das.
 

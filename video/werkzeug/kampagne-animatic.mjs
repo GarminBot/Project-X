@@ -56,12 +56,17 @@ function karte(s, i) {
   }
   const imBild = [];
   if (von < 3) imBild.push("Absender oben links");
-  if (/ersetzt den Satz/.test(s[6]) && satz) imBild.push(`Satz «${satz}» bis ${v.takt.schriftzug.toFixed(2)} s, dann ${zitate(s[6]).map((z) => `«${z}»`).join(" ")}`);
-  else {
+  if (/ersetzt den Satz/.test(s[6]) && satz) {
+    const schrift = zitate(s[6]).map((z) => `«${z}»`).join(" ");
+    // Beginnt der Shot erst mit dem Schriftzug, steht der Satz in ihm gar nicht mehr
+    imBild.push(von < v.takt.schriftzug - 1e-6 ? `Satz «${satz}» bis ${v.takt.schriftzug.toFixed(2)} s, dann ${schrift}` : `${schrift} (statt des Satzes)`);
+  } else {
     for (const z of zitate(s[6])) imBild.push(`«${z}»`);
-    if (/Satz \(|Satz steht/.test(s[6]) && satz) imBild.push(`Satz: «${satz}»`);
+    const ab = /ab ([\d.]+) s Satz/.exec(s[6]);
+    if (ab && satz) imBild.push(`Satz ab ${ab[1]} s: «${satz}»`);
+    else if (/Satz \(|Satz steht/.test(s[6]) && satz) imBild.push(`Satz: «${satz}»`);
   }
-  return `<div class="karte">
+  return `<div class="karte${/^Ziel/.test(s[2]) ? " hell" : ""}">
 <p class="kopf"><span>${esc(v.id)} · ${esc(v.titel)}</span><span>Shot ${i + 1} / ${v.shots.length}</span></p>
 <p class="zeit">${von.toFixed(2)} – ${bis.toFixed(2)} s</p>
 <h1>${esc(s[2])}</h1>
@@ -89,6 +94,13 @@ h1{font-size:34px;line-height:1.08;font-weight:800;letter-spacing:-0.02em}
 .leiste i{flex-basis:0;border-radius:3px;background:#3a2a28}
 .leiste i.vorbei{background:#6b5552}
 .leiste i.jetzt{background:#ff5a4f}
+.karte.hell{background:#faf7f6;color:#1c1414}
+.karte.hell .kopf,.karte.hell .kamera,.karte.hell .ton b,.karte.hell .bild b{color:#62585a}
+.karte.hell .ton,.karte.hell .bild{color:#3b3132}
+.karte.hell .zeit{color:#d92b20}
+.karte.hell .leiste i{background:#e8dedc}
+.karte.hell .leiste i.vorbei{background:#b0a2a0}
+.karte.hell .leiste i.jetzt{background:#d92b20}
 .ende{position:relative;height:960px;background:#d92b20;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px}
 .ende .z{width:120px;height:131px;fill:#fff}
 .ende .w{width:260px;height:auto;fill:#fff}

@@ -57,16 +57,18 @@ for (const v of K.VIDEOS) {
   // Musik im Raster: jeder Schnitt nach dem Drop auf einem Schlag und auf einem ganzen Bild (25 fps)
   if (v.takt) {
     const { schlag, drop, stopp, schriftzug } = v.takt;
-    const aufSchlag = (x) => Math.abs((x - drop) / schlag - Math.round((x - drop) / schlag)) < 1e-6;
+    const raster = v.takt.raster ?? schlag; // Schnitte auf dem Raster (Schlag oder ein Teil davon)
+    const aufSchlag = (x) => Math.abs((x - drop) / raster - Math.round((x - drop) / raster)) < 1e-6;
     const aufBild = (x) => Math.abs(x * 25 - Math.round(x * 25)) < 1e-6;
     if (Math.abs(v.takt.bpm - 60 / schlag) > 1e-9) melde(v.id, "takt: bpm passt nicht zu schlag");
     for (const sh of v.shots) {
       const von = Number(sh[0]);
       if (!aufBild(von)) melde(v.id, `Schnitt bei ${sh[0]} s liegt nicht auf einem ganzen Bild`);
-      if (von > drop && !aufSchlag(von)) melde(v.id, `Schnitt bei ${sh[0]} s liegt nicht auf einem Schlag`);
+      if (von > drop && !aufSchlag(von)) melde(v.id, `Schnitt bei ${sh[0]} s liegt nicht auf ${v.takt.raster ? `dem Raster der Musik (${raster} s)` : "einem Schlag"}`);
     }
-    for (const [name, x] of [["Drop", drop], ["Stopp", stopp], ["Schriftzug", schriftzug]]) {
-      if (!aufBild(x) || !aufSchlag(x)) melde(v.id, `${name} bei ${x} s liegt nicht auf Schlag und Bild`);
+    for (const [name, x] of [["Drop", drop], ["Stopp", stopp], ["Schriftzug", schriftzug], ["Stille", v.takt.stille], ["Zurück", v.takt.zurueck]]) {
+      if (x == null) continue;
+      if (!aufBild(x) || !aufSchlag(x)) melde(v.id, `${name} bei ${x} s liegt nicht auf Raster und Bild`);
     }
   }
 
