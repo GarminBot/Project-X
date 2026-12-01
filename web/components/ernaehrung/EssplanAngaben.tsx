@@ -53,9 +53,11 @@ export default function EssplanAngaben({
   });
   const allergienTextQ = useFeld(vorlieben?.allergienText ?? "", (v) => speichereEssplanAngaben({ allergienText: v }), {
     gleich: (a, b) => a.trim() === b.trim(),
+    feldId: "ep-allergien",
   });
   const abneigungenQ = useFeld(vorlieben?.abneigungen ?? "", (v) => speichereEssplanAngaben({ abneigungen: v }), {
     gleich: (a, b) => a.trim() === b.trim(),
+    feldId: "ep-abneigungen",
   });
   const budgetQ = useFeld<string | null>(vorlieben?.budget ?? null, (v) => (v ? speichereEssplanAngaben({ budget: v }) : Promise.resolve({ ok: true })), sofort);
   const kochzeitQ = useFeld<string | null>(vorlieben?.kochzeit ?? null, (v) => (v ? speichereEssplanAngaben({ kochzeit: v }) : Promise.resolve({ ok: true })), sofort);

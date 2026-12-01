@@ -287,3 +287,30 @@ test("Verdrahtung Raster und Ernährung: was getippt wird, sichert der Rahmen", 
     assert.ok(e.includes(`const ${feld} = useFeld`), `${feld} meldet sich nicht beim Rahmen an`);
   }
 });
+
+// ── Rueckversicherung am Feld (Browser-Pruefung 01.12.2026, WebKit) ─────────
+test("vor dem Sichern liest jedes Textfeld seinen Wert aus dem Feld — ein fehlendes change-Ereignis verliert nichts", () => {
+  const b = lies("components/einrichten/Bausteine.tsx");
+  const anmelden = b.slice(b.indexOf("const ab = rahmen?.registriere("));
+  assert.match(anmelden, /^const ab = rahmen\?\.registriere\(\(\) => \{\n\s*ausDemFeld\(false\);\n\s*return speicher\.sichere\(\);/, "Weiter sichert nur den Zustand");
+  assert.match(b, /sichere: \(\) => \{\n\s*ausDemFeld\(true\);/, "onBlur sichert nur den Zustand");
+  assert.match(b, /document\.getElementById\(opts\.feldId\)/);
+  // Jedes Textfeld nennt die id, die sein Eingabefeld traegt.
+  for (const [datei, paare] of [
+    ["components/einrichten/SchrittKoerper.tsx", ["e-geburt", "e-gewicht", "e-groesse"]],
+    ["components/einrichten/SchrittZiel.tsx", ["e-ziel"]],
+    ["components/ernaehrung/EssplanAngaben.tsx", ["ep-allergien", "ep-abneigungen"]],
+  ]) {
+    const s = lies(datei);
+    for (const id of paare) {
+      assert.ok(s.includes(`feldId: "${id}"`), `${datei}: ${id} ohne Rueckversicherung`);
+      assert.ok(s.includes(`id="${id}"`), `${datei}: kein Feld mit id ${id}`);
+    }
+  }
+});
+
+test("das Geburtsdatum speichert schon bei der Aenderung — ein Datumsfeld meldet nur ganze Daten", () => {
+  const k = lies("components/einrichten/SchrittKoerper.tsx");
+  const datum = k.slice(k.indexOf("const datumF = useFeld"), k.indexOf("const gewichtF"));
+  assert.match(datum, /verzoegerungMs: 0,/);
+});

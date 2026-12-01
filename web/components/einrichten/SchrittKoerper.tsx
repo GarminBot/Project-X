@@ -45,8 +45,11 @@ export default function SchrittKoerper({
   // Rahmen der Einrichtung, lib/feldSpeicher.ts): am Handy kommt das onBlur
   // beim Tipp auf "Weiter" oder "Überspringen" nicht zuverlaessig an. Beim
   // Tippen selbst nicht — eine halb getippte "7" ist kein Gewicht.
+  // Das Datum speichert schon bei der Aenderung: ein Datumsfeld meldet nur
+  // vollstaendige Daten, eine halbe Eingabe wie bei "7" fuer 72 kg gibt es nicht.
   const datumF = useFeld<string>("", (d: string) => (d ? speichereKoerper({ birthDate: d }) : Promise.resolve({ ok: true })), {
-    verzoegerungMs: null,
+    verzoegerungMs: 0,
+    feldId: "e-geburt",
   });
   const gewichtF = useFeld(
     weightKg != null ? String(weightKg) : "",
@@ -54,7 +57,7 @@ export default function SchrittKoerper({
       const w = koerperZahl(s);
       return w == null ? Promise.resolve({ ok: true }) : speichereKoerper({ weightKg: w });
     },
-    { verzoegerungMs: null, gleich: (a, b) => koerperZahl(a) === koerperZahl(b) },
+    { verzoegerungMs: null, gleich: (a, b) => koerperZahl(a) === koerperZahl(b), feldId: "e-gewicht" },
   );
   const groesseF = useFeld(
     heightCm != null ? String(heightCm) : "",
@@ -62,7 +65,7 @@ export default function SchrittKoerper({
       const h = koerperZahl(s);
       return h == null ? Promise.resolve({ ok: true }) : speichereKoerper({ heightCm: Math.round(h) });
     },
-    { verzoegerungMs: null, gleich: (a, b) => rund(koerperZahl(a)) === rund(koerperZahl(b)) },
+    { verzoegerungMs: null, gleich: (a, b) => rund(koerperZahl(a)) === rund(koerperZahl(b)), feldId: "e-groesse" },
   );
   const datum = datumF.wert;
   const gewicht = gewichtF.wert;

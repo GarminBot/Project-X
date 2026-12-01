@@ -41,7 +41,7 @@ export default function SchrittZiel({
   // Der Zieltext speichert beim Tippen (nach einer kurzen Pause) und sicher
   // vor dem Weitergehen — nicht erst bei onBlur, das am Handy beim Tipp auf
   // "Weiter" nicht zuverlaessig kommt. "Weiter" haengt am GETIPPTEN Text.
-  const ziel = useFeld(goal, (t: string) => patchProfil("goal", t), { gleich: (a, b) => a.trim() === b.trim() });
+  const ziel = useFeld(goal, (t: string) => patchProfil("goal", t), { gleich: (a, b) => a.trim() === b.trim(), feldId: "e-ziel" });
   const text = ziel.wert;
   const [liste, setListe] = useState<Rennen[]>(rennen);
   const [formOffen, setFormOffen] = useState(false);

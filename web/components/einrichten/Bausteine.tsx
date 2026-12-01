@@ -59,7 +59,7 @@ export function useSicherung(): Rahmen | null {
 export function useFeld<T>(
   anfang: T,
   speichere: (wert: T) => Promise<SpeicherErgebnis>,
-  opts: { verzoegerungMs?: number | null; gleich?: (a: T, b: T) => boolean } = {},
+  opts: { verzoegerungMs?: number | null; gleich?: (a: T, b: T) => boolean; feldId?: string } = {},
 ) {
   const [wert, setWert] = useState<T>(anfang);
   const [stand, setStand] = useState<SpeicherStand>({ zustand: "ruht", offen: false });
@@ -80,15 +80,35 @@ export function useFeld<T>(
   useEffect(() => {
     speicher.setzeSpeichere(speichere);
   }, [speicher, speichere]);
+  // ── RUECKVERSICHERUNG AM FELD (Browser-Pruefung 01.12.2026) ──────────────
+  // In WebKit kam beim Datumsfeld kein change-Ereignis an: der Zustand blieb
+  // leer, und das Sichern vor "Weiter" fand nichts zu speichern. Ein Textfeld
+  // nennt deshalb seine id (`feldId`), und vor jedem Sichern wird der Wert
+  // direkt aus dem Feld gelesen, wenn er vom Zustand abweicht. Ueber die id
+  // statt einen Ref: gelesen wird nur im Ereignis, nie beim Rendern.
+  const ausDemFeld = (mitZustand: boolean) => {
+    if (!opts.feldId || typeof document === "undefined") return;
+    const el = document.getElementById(opts.feldId);
+    const jetzt = speicher.wert();
+    if ((el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && typeof jetzt === "string" && el.value !== jetzt) {
+      if (mitZustand) setWert(el.value as T);
+      speicher.setze(el.value as T);
+    }
+  };
   const rahmen = useSicherung();
   useEffect(() => {
-    const ab = rahmen?.registriere(() => speicher.sichere());
+    const ab = rahmen?.registriere(() => {
+      ausDemFeld(false);
+      return speicher.sichere();
+    });
     return () => {
       ab?.();
       // Weg ohne "Weiter" ("Zurück", anderer Schritt): was noch wartet, geht
       // trotzdem ab, statt mit dem Timer zu verfallen.
       if (speicher.offen()) void speicher.sichere();
     };
+    // ausDemFeld liest nur opts.feldId und den Speicher — beide aendern sich nicht.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rahmen, speicher]);
   return {
     wert,
@@ -96,7 +116,10 @@ export function useFeld<T>(
       setWert(v);
       speicher.setze(v);
     },
-    sichere: () => speicher.sichere(),
+    sichere: () => {
+      ausDemFeld(true);
+      return speicher.sichere();
+    },
     /** Der neuste Wert, auch vor dem naechsten Rendern (zwei schnelle Tipps). */
     jetzt: () => speicher.wert(),
     zustand: stand.zustand,
