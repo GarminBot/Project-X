@@ -246,3 +246,44 @@ test("eine Wahl, die nicht gespeichert ist, sperrt Weiter — mit «Nochmal vers
   }
   assert.match(lies("components/einrichten/Bausteine.tsx"), /Nochmal versuchen/);
 });
+// ── Jedes Feld der zehn Schritte ─────────────────────────────────────────────
+
+test("in keinem Schritt speichert ein onBlur etwas anderes als das eigene Feld", () => {
+  const dateien = [
+    "components/einrichten/SchrittZiel.tsx",
+    "components/einrichten/SchrittKoerper.tsx",
+    "components/einrichten/SchrittZeit.tsx",
+    "components/einrichten/SchrittSport.tsx",
+    "components/einrichten/SchrittCoach.tsx",
+    "components/einrichten/SchrittPlan.tsx",
+    "components/einrichten/SchrittGesundheit.tsx",
+    "components/einrichten/SchrittErfahrung.tsx",
+    "components/ernaehrung/EssplanAngaben.tsx",
+  ];
+  for (const d of dateien) {
+    const s = lies(d);
+    for (const m of s.matchAll(/onBlur=\{([^}]*)\}/g)) {
+      assert.match(m[1], /^\(\) => void \w+\.sichere\(\)$/, `${d}: onBlur speichert an useFeld vorbei: ${m[1]}`);
+    }
+    // Ein Textfeld, dessen onChange nur einen lokalen Zustand setzt, braucht
+    // einen eigenen Weg vor dem Weitergehen (vorWeiter) oder eine Sperre.
+    for (const m of s.matchAll(/onChange=\{\(e\) => (set\w+)\(e\.target\.value\)\}/g)) {
+      const erlaubt = {
+        "components/einrichten/SchrittZiel.tsx": ["setName", "setDatum", "setSport"],
+        "components/einrichten/SchrittPlan.tsx": ["setText"],
+        "components/einrichten/SchrittGesundheit.tsx": ["setText"],
+      }[d] ?? [];
+      assert.ok(erlaubt.includes(m[1]), `${d}: ${m[1]} haelt eine Eingabe nur im Browser`);
+    }
+  }
+});
+
+test("Verdrahtung Raster und Ernährung: was getippt wird, sichert der Rahmen", () => {
+  const z = lies("components/einrichten/SchrittZeit.tsx");
+  assert.match(z, /const rasterF = useFeld<RasterTag\[\]>\(raster,/, "das Raster verfaellt beim Weitergehen mit seinem Timer");
+  assert.doesNotMatch(z, /useEffect/, "kein eigener Timer daneben");
+  const e = lies("components/ernaehrung/EssplanAngaben.tsx");
+  for (const feld of ["allergienTextQ", "abneigungenQ", "formQ", "allergienQ", "budgetQ", "kochzeitQ", "personenQ", "tagQ"]) {
+    assert.ok(e.includes(`const ${feld} = useFeld`), `${feld} meldet sich nicht beim Rahmen an`);
+  }
+});

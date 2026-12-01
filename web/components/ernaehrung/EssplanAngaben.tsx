@@ -12,9 +12,8 @@
 // gewaehlt wurde, ist nicht gewaehlt dargestellt. Vorgewaehlt ist nichts,
 // auch nicht der Montag.
 
-import { useState } from "react";
 import type { ErnaehrungVorlieben } from "@/db/schema";
-import { speichereEssplanAngaben, type EssplanAngabe } from "@/lib/essplanActions";
+import { speichereEssplanAngaben } from "@/lib/essplanActions";
 import {
   ALLERGIEN,
   BUDGETS,
@@ -29,7 +28,7 @@ import {
   VERSANDTAG_NAMEN,
   VERSANDTAGE,
 } from "@/lib/essplan";
-import { FELD, Kacheln, Pillen, Quittung, useAktion } from "@/components/einrichten/Bausteine";
+import { FELD, Kacheln, Pillen, Quittung, useFeld } from "@/components/einrichten/Bausteine";
 
 export default function EssplanAngaben({
   versandtag,
@@ -40,26 +39,36 @@ export default function EssplanAngaben({
   vorlieben: ErnaehrungVorlieben | null;
   mitVersandtag?: boolean;
 }) {
-  const [tag, setTag] = useState<string | null>(versandtag);
-  const [form, setForm] = useState<string | null>(vorlieben?.form ?? null);
-  const [allergien, setAllergien] = useState<string[]>(vorlieben?.allergien ?? []);
-  const [allergienText, setAllergienText] = useState(vorlieben?.allergienText ?? "");
-  const [abneigungen, setAbneigungen] = useState(vorlieben?.abneigungen ?? "");
-  const [budget, setBudget] = useState<string | null>(vorlieben?.budget ?? null);
-  const [kochzeit, setKochzeit] = useState<string | null>(vorlieben?.kochzeit ?? null);
+  // Jede Angabe ist ein selbst speicherndes Feld (useFeld): eine Wahl sofort,
+  // ein Text beim Tippen nach einer kurzen Pause. In der Einrichtung sichert
+  // "Weiter" alle, bevor es weitergeht — vorher speicherten die Texte nur bei
+  // onBlur, und am Handy ging ein getipptes "Kiwi" beim Tipp auf "Weiter"
+  // verloren. Ein leerer Text ist eine Angabe (geloescht), kein Nichts.
+  const sofort = { verzoegerungMs: 0 };
+  const tagQ = useFeld<string | null>(versandtag, (v) => (v ? speichereEssplanAngaben({ versandtag: v }) : Promise.resolve({ ok: true })), sofort);
+  const formQ = useFeld<string | null>(vorlieben?.form ?? null, (v) => (v ? speichereEssplanAngaben({ form: v }) : Promise.resolve({ ok: true })), sofort);
+  const allergienQ = useFeld<string[]>(vorlieben?.allergien ?? [], (v) => speichereEssplanAngaben({ allergien: v }), {
+    ...sofort,
+    gleich: (a, b) => a.join("|") === b.join("|"),
+  });
+  const allergienTextQ = useFeld(vorlieben?.allergienText ?? "", (v) => speichereEssplanAngaben({ allergienText: v }), {
+    gleich: (a, b) => a.trim() === b.trim(),
+  });
+  const abneigungenQ = useFeld(vorlieben?.abneigungen ?? "", (v) => speichereEssplanAngaben({ abneigungen: v }), {
+    gleich: (a, b) => a.trim() === b.trim(),
+  });
+  const budgetQ = useFeld<string | null>(vorlieben?.budget ?? null, (v) => (v ? speichereEssplanAngaben({ budget: v }) : Promise.resolve({ ok: true })), sofort);
+  const kochzeitQ = useFeld<string | null>(vorlieben?.kochzeit ?? null, (v) => (v ? speichereEssplanAngaben({ kochzeit: v }) : Promise.resolve({ ok: true })), sofort);
   // Nie gewaehlt = keine Wahl dargestellt; gerechnet wird dann fuer einen.
-  const [personen, setPersonen] = useState<number | null>(vorlieben?.personen ?? null);
-
-  const tagQ = useAktion();
-  const personenQ = useAktion();
-  const formQ = useAktion();
-  const allergienQ = useAktion();
-  const allergienTextQ = useAktion();
-  const abneigungenQ = useAktion();
-  const budgetQ = useAktion();
-  const kochzeitQ = useAktion();
-
-  const speichere = (q: ReturnType<typeof useAktion>, teil: EssplanAngabe) => q.fuehreAus(() => speichereEssplanAngaben(teil));
+  const personenQ = useFeld<number | null>(vorlieben?.personen ?? null, (v) => (v != null ? speichereEssplanAngaben({ personen: v }) : Promise.resolve({ ok: true })), sofort);
+  const tag = tagQ.wert;
+  const form = formQ.wert;
+  const allergien = allergienQ.wert;
+  const allergienText = allergienTextQ.wert;
+  const abneigungen = abneigungenQ.wert;
+  const budget = budgetQ.wert;
+  const kochzeit = kochzeitQ.wert;
+  const personen = personenQ.wert;
 
   return (
     <div className="space-y-5">
@@ -69,8 +78,7 @@ export default function EssplanAngaben({
         optionen={ERNAEHRUNGSFORMEN.map((f) => ({ id: f.id, name: f.name, beschreibung: f.beschreibung }))}
         wert={form}
         onWahl={(id) => {
-          setForm(id);
-          speichere(formQ, { form: id });
+          formQ.setze(id);
         }}
         quittung={<Quittung zustand={formQ.zustand} text={formQ.fehler} />}
       />
@@ -80,9 +88,8 @@ export default function EssplanAngaben({
         optionen={ALLERGIEN.map((a) => ({ id: a.id, name: a.name }))}
         werte={allergien}
         onUmschalten={(id) => {
-          const neu = allergien.includes(id) ? allergien.filter((x) => x !== id) : [...allergien, id];
-          setAllergien(neu);
-          speichere(allergienQ, { allergien: neu });
+          const jetzt = allergienQ.jetzt();
+          allergienQ.setze(jetzt.includes(id) ? jetzt.filter((x) => x !== id) : [...jetzt, id]);
         }}
         quittung={<Quittung zustand={allergienQ.zustand} text={allergienQ.fehler} />}
         hinweis="Kommt im Plan nie vor — auch nicht als Zutat. Jeder Plan wird vor dem Versand darauf geprüft."
@@ -101,10 +108,8 @@ export default function EssplanAngaben({
           maxLength={MAX_ALLERGIEN_TEXT}
           placeholder="z.B. Kiwi, Sellerie, Fruktose"
           value={allergienText}
-          onChange={(e) => setAllergienText(e.target.value)}
-          onBlur={() => {
-            if (allergienText.trim() !== (vorlieben?.allergienText ?? "")) speichere(allergienTextQ, { allergienText });
-          }}
+          onChange={(e) => allergienTextQ.setze(e.target.value)}
+          onBlur={() => void allergienTextQ.sichere()}
           className={FELD}
         />
       </div>
@@ -122,10 +127,8 @@ export default function EssplanAngaben({
           maxLength={MAX_ABNEIGUNGEN}
           placeholder="z.B. Pilze, Oliven, Rosenkohl"
           value={abneigungen}
-          onChange={(e) => setAbneigungen(e.target.value)}
-          onBlur={() => {
-            if (abneigungen.trim() !== (vorlieben?.abneigungen ?? "")) speichere(abneigungenQ, { abneigungen });
-          }}
+          onChange={(e) => abneigungenQ.setze(e.target.value)}
+          onBlur={() => void abneigungenQ.sichere()}
           className={FELD}
         />
       </div>
@@ -136,8 +139,7 @@ export default function EssplanAngaben({
         optionen={BUDGETS.map((b) => ({ id: b.id, name: b.name, beschreibung: b.beschreibung }))}
         wert={budget}
         onWahl={(id) => {
-          setBudget(id);
-          speichere(budgetQ, { budget: id });
+          budgetQ.setze(id);
         }}
         quittung={<Quittung zustand={budgetQ.zustand} text={budgetQ.fehler} />}
       />
@@ -148,8 +150,7 @@ export default function EssplanAngaben({
         optionen={KOCHZEITEN.map((k) => ({ id: k.id, name: k.name, beschreibung: k.beschreibung }))}
         wert={kochzeit}
         onWahl={(id) => {
-          setKochzeit(id);
-          speichere(kochzeitQ, { kochzeit: id });
+          kochzeitQ.setze(id);
         }}
         quittung={<Quittung zustand={kochzeitQ.zustand} text={kochzeitQ.fehler} />}
       />
@@ -172,8 +173,7 @@ export default function EssplanAngaben({
                 aria-checked={aktiv}
                 aria-label={n === 1 ? "Nur für mich" : `${n} Personen`}
                 onClick={() => {
-                  setPersonen(n);
-                  speichere(personenQ, { personen: n });
+                  personenQ.setze(n);
                 }}
                 className={[
                   "min-w-[2.25rem] rounded-full border px-3 py-1 text-[13px] transition-colors",
@@ -213,8 +213,7 @@ export default function EssplanAngaben({
                   aria-checked={aktiv}
                   aria-label={id === KEIN_PLAN ? "Keinen Wochenplan" : VERSANDTAG_NAMEN[id as keyof typeof VERSANDTAG_NAMEN]}
                   onClick={() => {
-                    setTag(id);
-                    speichere(tagQ, { versandtag: id });
+                    tagQ.setze(id);
                   }}
                   className={[
                     "rounded-full border px-3 py-1 text-[13px] transition-colors",
