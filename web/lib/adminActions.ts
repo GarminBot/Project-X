@@ -21,6 +21,8 @@ import {
   STANDARD_ENGINE_SETTINGS,
 } from "./engines/settings";
 import type { EngineSettings } from "@/db/schema";
+import { pruefeGesamtgrenze, setzeGesamtgrenze } from "./gesamtgrenze";
+import { vergissGesamtstand } from "./budget";
 
 /**
  * Speichert die Engine-Schwellen. Nur Admins.
@@ -575,4 +577,21 @@ export async function sichereTelegramWebhookAction(_prev: TelegramState, _formDa
   } catch (err) {
     return { ok: false, text: `Telegram nicht erreichbar: ${err instanceof Error ? err.message : "unbekannt"}` };
   }
+}
+
+/**
+ * Die Gesamtgrenze der Modellkosten umstellen — ohne Deploy (lib/gesamtgrenze.ts).
+ * Nur mit Admin-Zugang (requireAdmin, auch der Mitgruender). Leer heisst:
+ * zurueck zu COACH_GESAMT_BUDGET_USD.
+ */
+export async function setzeGesamtgrenzeAction(formData: FormData) {
+  const user = await requireAdmin();
+  const p = pruefeGesamtgrenze(formData.get("gesamtgrenze")?.toString() ?? "");
+  if (!p.ok) redirect(`/admin/technik?grenzeFehler=${encodeURIComponent(p.text)}#gesamtgrenze`);
+  await setzeGesamtgrenze(p.usd, user.sub);
+  // In dieser Invocation sofort neu lesen; alle anderen nach hoechstens einer Minute.
+  vergissGesamtstand();
+  revalidatePath("/admin/technik");
+  revalidatePath("/admin");
+  redirect("/admin/technik?grenzeGespeichert=1#gesamtgrenze");
 }
