@@ -50,17 +50,51 @@ export function abgelaufenMeldung(aktion: Aktionscode): string {
  * also nie mehr als versprochen und nie weniger. WIRFT NIE — das Konto steht
  * bereits, ein Fehler hier darf die Registrierung nicht scheitern lassen.
  */
-export async function wendeAktionscodeAn(userId: string, aktion: Aktionscode, jetzt: Date = new Date()): Promise<number> {
+export async function wendeAktionscodeAn(
+  userId: string,
+  aktion: Aktionscode,
+  jetzt: Date = new Date(),
+  abh: {
+    schreibe?: (userId: string, bonus: number) => Promise<void>;
+    alarm?: (art: string, text: string) => Promise<boolean>;
+  } = {},
+): Promise<number> {
+  const schreibe =
+    abh.schreibe ??
+    (async (id: string, bonus: number) => {
+      await db.update(athleteProfiles).set({ probezeitBonusTage: bonus }).where(eq(athleteProfiles.userId, id));
+    });
+  let bonus = 0;
   try {
-    const bonus = bonusTageFuer(aktion, probezeitRegel({ registriertAm: jetzt }).tage);
-    if (bonus > 0) {
-      await db.update(athleteProfiles).set({ probezeitBonusTage: bonus }).where(eq(athleteProfiles.userId, userId));
-    }
-    return bonus;
+    bonus = bonusTageFuer(aktion, probezeitRegel({ registriertAm: jetzt }).tage);
+    if (bonus <= 0) return 0;
   } catch (err) {
-    console.error(`[Aktionscode] Bonus fuer ${userId} nicht gesetzt:`, err);
+    console.error(`[Aktionscode] Bonus fuer ${userId} nicht gerechnet:`, err);
     return 0;
   }
+  // Einmal wiederholen: ein kurzer Aussetzer der Datenbank am Anlass (viele
+  // Registrierungen gleichzeitig) darf aus 30 nicht still 14 Tage machen.
+  for (let versuch = 1; versuch <= 2; versuch += 1) {
+    try {
+      await schreibe(userId, bonus);
+      return bonus;
+    } catch (err) {
+      console.error(`[Aktionscode] Bonus fuer ${userId} nicht gesetzt (Versuch ${versuch}):`, err);
+    }
+  }
+  // Scheitert es zweimal, erfaehrt es der Betreiber und kann die Tage von Hand
+  // setzen. Je Konto eine eigene Art: sendeOpsAlarm meldet jede Art nur einmal
+  // am Tag, und zwei Konten am selben Tag sind zwei Faelle.
+  try {
+    const alarm = abh.alarm ?? (await import("./opsAlarm")).sendeOpsAlarm;
+    await alarm(
+      `aktionscode-${userId}`,
+      `Aktionscode ${aktion.code}: die Probetage (${bonus} zusätzlich) liessen sich für Konto ${userId} nicht setzen. Das Konto hat jetzt nur die normale Probezeit — bitte probezeit_bonus_tage = ${bonus} von Hand setzen.`,
+    );
+  } catch (err) {
+    console.error(`[Aktionscode] Alarm fuer ${userId} nicht zugestellt:`, err);
+  }
+  return 0;
 }
 
 /**
