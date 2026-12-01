@@ -34,3 +34,33 @@ export function wahlBlockiert(f: { offen: boolean; zustand: "ruht" | "laeuft" | 
     ? "Deine Wahl ist noch nicht gespeichert. Tipp auf «Nochmal versuchen»."
     : "Einen Moment, deine Wahl wird gespeichert…";
 }
+
+/**
+ * Schritt "Erfahrung": was schon gespeichert ist (Browser-Pruefung 01.12.2026).
+ * Nach "Zurück" aus Schritt 5 standen die Antworten leer und "Weiter" war
+ * gesperrt, obwohl das Level gespeichert und der Schritt erledigt war. Die
+ * Seite und die Nachfrage beim Mount (leseErfahrungsStand) lesen beide hier:
+ * ein Level nur, wenn der Schritt erledigt ist; vorbelegt wird nur, was
+ * gespeichert ist (Trainingsjahre, Pause aus der Einrichtung) — Distanz und
+ * Einheiten speichert der Schritt nicht, sie werden nicht geraten.
+ */
+export function erfahrungsStand(p: {
+  erledigt: boolean;
+  level: string | null | undefined;
+  trainingAgeYears: number | null | undefined;
+  fundament?: { quelle?: string | null; art?: string | null; pauseWochen?: number | null } | null;
+}): { level: "einsteiger" | "amateur" | "elite" | null; jahre: number | null; pauseWochen: number | null } {
+  const level = p.erledigt && (p.level === "einsteiger" || p.level === "amateur" || p.level === "elite") ? p.level : null;
+  const f = p.fundament;
+  return {
+    level,
+    jahre: p.trainingAgeYears ?? null,
+    pauseWochen: f?.quelle === "einrichtung" && f.art === "wiedereinstieg" ? (f.pauseWochen ?? null) : null,
+  };
+}
+
+export const LEVEL_NAME: Record<"einsteiger" | "amateur" | "elite", string> = {
+  einsteiger: "Einsteiger",
+  amateur: "Amateur",
+  elite: "Elite",
+};

@@ -39,12 +39,14 @@ import {
   naechsterSchritt,
   neuerStand,
   pruefeWettkampfEingabe,
+  schrittErledigt,
   skelettPatchAusRaster,
   TAGE,
   type RasterTag,
   type SchrittId,
   type WettkampfEingabe,
 } from "./einrichten";
+import { erfahrungsStand } from "./einrichtenWeiter";
 
 /**
  * Merkt, dass ein Schritt abgeschlossen ist, und sagt, welcher als Naechstes
@@ -322,4 +324,21 @@ export async function schliesseEinrichtungAb(): Promise<{ ok: boolean; text?: st
     console.error(`schliesseEinrichtungAb(${user.sub}):`, err);
     return { ok: false, text: "Der Abschluss hat nicht geklappt. Bitte nochmal." };
   }
+}
+
+/**
+ * Schritt 4: der gespeicherte Stand, frisch aus der Datenbank. Die Seite gibt
+ * ihn schon mit; diese Nachfrage beim Mount faengt den Fall, dass der Browser
+ * die Seite aus seinem Verlauf wiederherstellt (Zurueck), mit den Angaben vom
+ * ersten Besuch — dann stuende "Weiter" gesperrt vor einem gespeicherten Level.
+ */
+export async function leseErfahrungsStand(): Promise<ReturnType<typeof erfahrungsStand>> {
+  const user = await requireUser();
+  const p = await getAthleteProfile(user.sub);
+  return erfahrungsStand({
+    erledigt: schrittErledigt(p.setupSchritt, "erfahrung"),
+    level: p.level,
+    trainingAgeYears: p.trainingAgeYears,
+    fundament: p.fundament,
+  });
 }

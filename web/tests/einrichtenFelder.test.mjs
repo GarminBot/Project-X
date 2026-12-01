@@ -343,3 +343,19 @@ test("Überspringen ueberspringt: weder eine unplausible Angabe noch ein Netzfeh
   assert.match(nav, /onClick=\{\(\) => weiter\(true\)\} disabled=\{laeuft\} className=\{KNOPF_LEISE\}/, "der leise Knopf ueberspringt nicht");
   assert.match(nav, /onClick=\{\(\) => weiter\(false\)\}/, "«Weiter» haelt bei einem Fehler nicht mehr an");
 });
+
+// ── Schritt 4 nach «Zurück» (Browser-Pruefung 01.12.2026) ──────────────────
+test("Erfahrung nach Zurück: ein gespeichertes Level gibt Weiter frei und wird gezeigt, geraten wird nichts", async () => {
+  const { erfahrungsStand } = await import("../lib/einrichtenWeiter.ts");
+  assert.deepEqual(erfahrungsStand({ erledigt: true, level: "amateur", trainingAgeYears: 7, fundament: null }), { level: "amateur", jahre: 7, pauseWochen: null });
+  assert.equal(erfahrungsStand({ erledigt: false, level: "amateur", trainingAgeYears: null }).level, null, "die Spaltenvorgabe ist keine Antwort");
+  assert.equal(erfahrungsStand({ erledigt: true, level: "amateur", trainingAgeYears: 3, fundament: { quelle: "einrichtung", art: "wiedereinstieg", pauseWochen: 16 } }).pauseWochen, 16);
+  assert.equal(erfahrungsStand({ erledigt: true, level: "amateur", trainingAgeYears: 3, fundament: { quelle: "werkzeug", art: "wiedereinstieg", pauseWochen: 16 } }).pauseWochen, null);
+
+  const k = lies("components/einrichten/SchrittErfahrung.tsx");
+  assert.match(k, /leseErfahrungsStand\(\)/, "keine Nachfrage, wenn die Seite ohne Level kommt");
+  assert.match(k, /setBestaetigt\(\(b\) => b \?\? s\.level\)/, "Weiter bleibt nach Zurück gesperrt");
+  assert.match(k, /Gespeichert: \{LEVEL_NAME\[gespeichertesLevel\]\}/, "das gespeicherte Level steht nicht da");
+  assert.doesNotMatch(k, /setDistanzId\(\(|setEinheitenId\(\(/, "Distanz und Einheiten werden nicht gespeichert — also nicht vorbelegt");
+  assert.match(lies("app/einrichten/page.tsx"), /level=\{erfahrungsStand\(\{ erledigt: schrittErledigt\(gespeichert, "erfahrung"\)/);
+});

@@ -10,8 +10,10 @@
 //
 // Elite gibt es nur ueber das Haekchen zur Laktatsteuerung — nie automatisch.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { patchProfil } from "@/lib/actions";
+import { leseErfahrungsStand } from "@/lib/einrichtenActions";
+import { LEVEL_NAME } from "@/lib/einrichtenWeiter";
 import { schlageLevelVor, type LevelEingaben } from "@/lib/levelRule";
 import { EINHEITEN_PRO_WOCHE, ERFAHRUNG_JAHRE, PAUSE_OPTIONEN, levelSatz } from "@/lib/einrichten";
 import type { Level } from "@/lib/framework";
@@ -63,7 +65,30 @@ export default function SchrittErfahrung({
   const [selbst, setSelbst] = useState<Level | null>(null);
   const [anders, setAnders] = useState(false);
   const [bestaetigt, setBestaetigt] = useState<Level | null>(level);
+  // Das gespeicherte Level, solange niemand die Fragen neu beantwortet — es
+  // traegt "Weiter" und den Kasten unten (Browser-Pruefung 01.12.2026).
+  const [gespeichertesLevel, setGespeichertesLevel] = useState<Level | null>(level);
   const q = useAktion();
+
+  // Kam die Seite ohne Level (der Browser stellt sie nach "Zurück" aus seinem
+  // Verlauf wieder her, mit den Angaben vom ersten Besuch), fragt sie einmal
+  // nach. Vorbelegt wird nur, was gespeichert ist; nichts wird geraten.
+  useEffect(() => {
+    if (level != null) return;
+    let aktiv = true;
+    leseErfahrungsStand()
+      .then((s) => {
+        if (!aktiv || !s.level) return;
+        setGespeichertesLevel(s.level);
+        setBestaetigt((b) => b ?? s.level);
+        setJahreId((j) => j ?? naechsteOption(ERFAHRUNG_JAHRE, s.jahre, (o) => o.jahre));
+        setPauseId((p) => p ?? (s.pauseWochen == null ? "0" : naechsteOption(PAUSE_OPTIONEN, s.pauseWochen, (o) => o.wochen)));
+      })
+      .catch(() => {});
+    return () => {
+      aktiv = false;
+    };
+  }, [level]);
 
   const eingaben: LevelEingaben = {
     jahre: ERFAHRUNG_JAHRE.find((o) => o.id === jahreId)?.jahre ?? null,
@@ -86,6 +111,7 @@ export default function SchrittErfahrung({
   const aendere = (setzer: () => void) => {
     setzer();
     setBestaetigt(null);
+    setGespeichertesLevel(null);
   };
 
   function bestaetige() {
@@ -211,6 +237,13 @@ export default function SchrittErfahrung({
               />
             </div>
           ) : null}
+        </div>
+      ) : gespeichertesLevel ? (
+        <div className="rounded-2xl bg-surface border border-hairline px-4 py-4">
+          <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-faint">Dein Level</p>
+          <p className="mt-2 text-[14.5px] leading-snug text-ink">
+            Gespeichert: {LEVEL_NAME[gespeichertesLevel]}. Willst du es neu rechnen lassen, beantworte die Fragen oben neu.
+          </p>
         </div>
       ) : (
         <p className="text-[12.5px] text-faint">Beantworte die Fragen oben, dann rechnen wir dein Level.</p>
