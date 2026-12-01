@@ -59,6 +59,7 @@ import {
   leseAnbieterSperre,
 } from "./repo";
 import { shiftIsoDate, todayIsoIn, zeitzoneOderZurich } from "./time";
+import { herzfrequenzWerte } from "./garminTageswerte";
 
 const ACTIVITY_SYNC_LOOKBACK_DAYS = 90;
 // getHeartRate()/getHrvStatus() erlauben nur Einzeltage (kein Zeitraum wie
@@ -626,9 +627,6 @@ export async function syncGarminForUser(userId: string): Promise<number> {
   );
   const brauchtAbruf = (iso: string) => immerNeu.has(iso) || !abgeschlossen.has(iso);
   const uebersprungeneTage = healthTage.filter((iso) => !brauchtAbruf(iso)).length;
-  // Ein Datum als Date fuer das SDK — 12:00 UTC, damit keine Zeitzone der
-  // Welt es auf den Nachbartag schiebt.
-  const alsDate = (iso: string) => new Date(`${iso}T12:00:00Z`);
 
   const byDate = new Map<
     string,
@@ -764,14 +762,19 @@ export async function syncGarminForUser(userId: string): Promise<number> {
   for (const iso of healthTage) {
     if (rateLimited) break;
     if (!brauchtAbruf(iso)) continue;
-    const d = alsDate(iso);
 
     try {
       // Liegt fuer den Tag bereits Garmins eigener Wert vor, waere die
       // Naeherung ohnehin zum Verwerfen bestimmt — Anfrage gespart.
+      // Ueber garminRawGet statt sdk.health.getHeartRate: fuer einen Tag ohne
+      // Messung schickt Garmin `heartRateValues: null`, das Schema des SDK
+      // kennt nur "fehlt", und jeder Takt schrieb einen Validierungsfehler ins
+      // Log (rund 2'100 in 7 Tagen bei 6 Konten). Derselbe Pfad wie im SDK.
       const hr =
-        bekannteMethoden.get(iso) === RHR_DEVICE ? (hrUebersprungen++, null) : await sdk.health.getHeartRate(d);
-      const values = (hr?.heartRateValues ?? []).map(([, v]) => v).filter((v): v is number => v != null);
+        bekannteMethoden.get(iso) === RHR_DEVICE
+          ? (hrUebersprungen++, null)
+          : await garminRawGet(userId, `/wellness-service/wellness/dailyHeartRate/${displayName}`, { date: iso });
+      const values = herzfrequenzWerte(hr);
       if (values.length > 0) {
         // AUSDRUECKLICH als Naeherung gekennzeichnet — und damit nur noch ein
         // LUECKENFUELLER. Das Tagesminimum der Herzfrequenzkurve ist kein
