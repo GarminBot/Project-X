@@ -125,7 +125,9 @@ test("der Durchgang schickt zu jeder faelligen Mail die Nachricht — mit der Re
   assert.match(mail, /const faellig = faelligeProbezeitMail\(\{ lage, freiBis: k\.freiBis, timezone: k\.timezone, heute, stunde: hour \}\);\s*\n\s*if \(!faellig\) continue;/);
   assert.match(mail, /await sendeProbezeitNachricht\(k\.userId, faellig\)/);
   // Ausserhalb des try der Mail: scheitert die Mail, kommt die Nachricht trotzdem.
-  const block = mail.slice(mail.indexOf("for (const k of kandidaten)"));
+  // Seit dem 01.12.2026 in zufaelliger Reihenfolge mit Grenze je Takt (lib/taktGrenze.ts).
+  const block = mail.slice(mail.indexOf("for (const k of (takt.mische ?? gemischt)(kandidaten))"));
+  assert.ok(block.length < mail.length, "die Schleife ueber die Kandidaten fehlt");
   assert.ok(block.indexOf("sendeProbezeitNachricht(") > block.indexOf("} catch (err) {"), "die Nachricht haengt im try der Mail");
 });
 

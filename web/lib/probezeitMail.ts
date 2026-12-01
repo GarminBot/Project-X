@@ -38,6 +38,7 @@ import { PREISE } from "./abo";
 import { SYNC_NACHLAUF_TAGE, probezeitAktiv, probezeitLage, type ProbezeitLage } from "./probezeit";
 import { sendeProbezeitNachricht } from "./probezeitNachricht";
 import { shiftIsoDate, zeitzoneOderZurich, zonenTeile } from "./time";
+import { gemischt, taktGrenze, type TaktGrenze } from "./taktGrenze";
 
 /**
  * Fruehestens und spaetestens — in der ORTSZEIT des Athleten.
@@ -392,7 +393,21 @@ export async function pruefeProbezeitMail(p: {
  * den eine andere Testdatei gleichzeitig mit der echten Uhr startet, sie als
  * Tag 1 — und reserviert ihnen nichts weg.
  */
-export async function pruefeProbezeitMails(env: NodeJS.ProcessEnv = process.env, jetzt: Date = new Date()): Promise<{
+export async function pruefeProbezeitMails(
+  env: NodeJS.ProcessEnv = process.env,
+  jetzt: Date = new Date(),
+  /**
+   * Hoechstens TAKT_HOECHSTENS Meldungen und TAKT_FRIST_MS je Takt (lib/taktGrenze.ts,
+   * Pruefer-Befund 01.12.2026): 14 bzw. 30 Tage nach dem Chlauslauf werden die
+   * Meldungen fuer alle Neuen am selben Tag faellig, und die Runde laeuft vor dem
+   * Zeitbudget des Athleten-Laufs. Wer nicht drankam, kommt in einem der naechsten
+   * Takte dran — Reihenfolge zufaellig (gemischt), die Reservierungen halten den
+   * Fortschritt. Eine Meldung, die so spaeter kommt, rechnet ihren Inhalt beim
+   * Versand neu (lage, faelligeProbezeitMail mit Fenster 8–21 Uhr): sie stimmt dann
+   * oder entfaellt, sie ist nie falsch.
+   */
+  takt: { grenze?: TaktGrenze; mische?: <T>(liste: readonly T[]) => T[] } = {},
+): Promise<{
   geprueft: number;
   /** Verschickte Mails. */
   gesendet: number;
@@ -412,7 +427,9 @@ export async function pruefeProbezeitMails(env: NodeJS.ProcessEnv = process.env,
     return { ...summe, fehler: 1, meldungen: ["Kandidaten nicht lesbar"] };
   }
 
-  for (const k of kandidaten) {
+  const grenze = takt.grenze ?? taktGrenze();
+  for (const k of (takt.mische ?? gemischt)(kandidaten)) {
+    if (grenze.voll()) break;
     summe.geprueft++;
     const zone = zeitzoneOderZurich(k.timezone);
     const { iso: heute, hour } = zonenTeile(jetzt, zone);
@@ -432,8 +449,10 @@ export async function pruefeProbezeitMails(env: NodeJS.ProcessEnv = process.env,
     const faellig = faelligeProbezeitMail({ lage, freiBis: k.freiBis, timezone: k.timezone, heute, stunde: hour });
     if (!faellig) continue;
 
+    let gearbeitet = false;
     try {
       const r = await pruefeProbezeitMail({ userId: k.userId, lage, freiBis: k.freiBis, timezone: k.timezone, heute, stunde: hour, env });
+      if (r.status !== "schon-gesendet" && r.status !== "nicht-faellig") gearbeitet = true;
       if (r.status === "gesendet") summe.gesendet++;
       else if (r.status === "fehler" || r.status === "kein-versand") summe.fehler++;
       // Kurz-ID statt Adresse: diese Zeile landet im Vercel-Log (Befund 31.10.2026).
@@ -447,6 +466,10 @@ export async function pruefeProbezeitMails(env: NodeJS.ProcessEnv = process.env,
     // eigene Reservierung, also unabhaengig davon, ob die Mail eben durchging
     // oder ob es ueberhaupt einen Mailversand gibt. Wirft nie.
     const n = await sendeProbezeitNachricht(k.userId, faellig);
+    if (n.status !== "schon-gesendet") gearbeitet = true;
+    // Nur was wirklich hinausging (oder scheiterte), belegt einen Platz — eine
+    // schon erledigte Meldung kostet nur die Frist.
+    if (gearbeitet) grenze.gezaehlt();
     if (n.status === "gesendet" || n.status === "nur-chat") summe.nachrichten++;
     else if (n.status === "fehler") summe.fehler++;
     if (n.status !== "schon-gesendet") {

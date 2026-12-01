@@ -122,6 +122,9 @@ export async function GET(req: Request) {
 }
 
 async function lauf(anfrageUrl: string) {
+  // Der Anfang der Invocation: das Zeitbudget des Athleten-Laufs rechnet ab
+  // hier, nicht ab seiner eigenen Erstellung — die Vorschritte zaehlen mit.
+  const laufStart = Date.now();
   // ── PULS ZUERST, VOR ALLER ARBEIT ────────────────────────────────────────
   //
   // Gemessen werden soll "der Tick kam an und war autorisiert" — nicht "der
@@ -181,6 +184,8 @@ async function lauf(anfrageUrl: string) {
   //
   // Der Normalfall ist EINE Abfrage und danach reine Rechnung: an den
   // allermeisten Tagen ist bei niemandem etwas faellig.
+  // Hoechstens TAKT_HOECHSTENS Meldungen und TAKT_FRIST_MS je Runde (lib/taktGrenze.ts):
+  // 14 bzw. 30 Tage nach dem Chlauslauf werden sie fuer alle Neuen am selben Tag faellig.
   const probezeitMails = await pruefeProbezeitMails();
 
   // Die Erinnerung drei Tage vor dem Ende einer Abo-Pause (lib/aboPauseErinnerung.ts)
@@ -207,7 +212,7 @@ async function lauf(anfrageUrl: string) {
   // Abfrage. Wirft nie; Fehler stehen im Bericht.
   const empfehlungen = await schuetteFaelligeAus();
 
-  const budget = starteZeitbudget(TIME_BUDGET_MS, BEDARF_SYNC_MS, maxDuration * 1000);
+  const budget = starteZeitbudget(TIME_BUDGET_MS, BEDARF_SYNC_MS, maxDuration * 1000, laufStart);
   const userIds = await getUserIdsForBackgroundWork();
   let checked = 0;
   let deferred = 0;
