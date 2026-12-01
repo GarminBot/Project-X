@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { hatDatenquelle } from "@/lib/datenquelle";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
 import { zielOhneEinrichtung } from "@/lib/mcp/einstieg";
 import { einheitenAmTag } from "@/lib/planner";
@@ -85,6 +86,8 @@ export default async function Dashboard({
   // Kalender-Zuordnung unten braucht auch die abgesagten, damit ein Termin
   // des Vereins nicht als anonyme Belegung stehenbleibt.
   const races = alleRaces.filter((r) => !r.cancelledAt);
+  // Eine Uhr, ein Ring, eine Plattform oder die Sync-App — nicht Telegram oder ein Kalender.
+  const quelleVerbunden = hatDatenquelle(connections);
 
   // Fuer JEDES Konto ohne abgeschlossene Einrichtung: sie laeuft als eigener
   // Ablauf auf /einrichten (AUFTRAG-ONBOARDING.md) — vorher im Chat, davor
@@ -1083,6 +1086,24 @@ export default async function Dashboard({
 
       </header>
 
+      {/* ── NOCH KEINE QUELLE ──────────────────────────────────────────────
+          Ohne verbundene Uhr steht die Handlung oben, nicht erst unter «Letzte
+          Aktivitäten» (Chlauslauf-Audit, 01.12.2026). Ein Hinweis, keine
+          Sperre: wer ohne Uhr trainiert, liest eine Zeile und scrollt weiter.
+          Sie verschwindet, sobald eine Datenquelle verbunden ist
+          (lib/datenquelle.ts — Telegram, Kalender und Intervals zaehlen nicht). */}
+      {!quelleVerbunden ? (
+        <section aria-label="Uhr verbinden" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border border-hairline bg-surface px-4 py-3">
+          <p className="text-[13.5px] text-ink">
+            <span className="font-semibold">Verbinde deine Uhr</span>
+            <span className="text-muted"> — dann landen deine Einheiten und deine Erholung von selbst hier, und dein Coach plant damit.</span>
+          </p>
+          <Link href="/verbindungen" className="knopf-klein shrink-0">
+            Uhr verbinden
+          </Link>
+        </section>
+      ) : null}
+
       {/* ── TAGESFORM ───────────────────────────────────────────────────── */}
       {/* Die Ueberschrift ist der Titel der Skala selbst — eine zusaetzliche
           sr-only-Zeile haette Vorlesern "Tagesform" zweimal hintereinander
@@ -1264,7 +1285,7 @@ export default async function Dashboard({
         </div>
       </div>
 
-      {activities.length === 0 && (
+      {activities.length === 0 && quelleVerbunden && (
         <p className="text-[13.5px] text-muted">
           Noch keine Trainings.{" "}
           <Link href="/verbindungen" className="text-brand underline underline-offset-2">
