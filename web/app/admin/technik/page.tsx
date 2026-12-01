@@ -301,15 +301,18 @@ function GesamtgrenzeKarte({
   lage,
   fehler,
   gespeichert,
+  offen,
 }: {
   lage: { ausgegebenUsd: number; grenzeUsd: number; quelle: GesamtgrenzeQuelle; anteil: number } | null;
   fehler: string | null;
   gespeichert: boolean;
+  /** Am Aufruf berechnet, wie bei jeder Karte der Seite (tests/adminAufklapper). */
+  offen: boolean;
 }) {
   return (
     <Karte
       id="gesamtgrenze"
-      offen={Boolean(fehler) || gespeichert || (lage != null && lage.anteil >= 0.8)}
+      offen={offen}
       titel="Gesamtgrenze der Modellkosten"
       unter="Erreichen alle Konten zusammen die Grenze, macht der Coach für ALLE keinen Modellaufruf mehr, bis der Monat wechselt. Hier ohne Deploy umstellbar; wirkt nach spätestens einer Minute."
     >
@@ -401,6 +404,7 @@ export default async function AdminTechnikPage({
   const kassenLageVersprochen = leseKassenLage();
 
   const athleten = await listAthletes();
+  const gesamtlageDaten = await gesamtlageVersprochen;
   const orAktiv = openrouterAktiv();
   const gewaehlt = athleten.find((a) => a.userId === u) ?? athleten[0];
   // Drei Ebenen getrennt laden: was der Athlet gesetzt hat, was global gilt,
@@ -1825,7 +1829,13 @@ export default async function AdminTechnikPage({
         )}
       </Karte>
 
-      <GesamtgrenzeKarte lage={await gesamtlageVersprochen} fehler={gesamtgrenzeFehlerText(grenzeFehler)} gespeichert={grenzeGespeichert === "1"} />
+      <GesamtgrenzeKarte
+        lage={gesamtlageDaten}
+        fehler={gesamtgrenzeFehlerText(grenzeFehler)}
+        gespeichert={grenzeGespeichert === "1"}
+        // Offen nach einer Rueckmeldung (Fehler oder gespeichert) und ab 80 % der Grenze.
+        offen={!!grenzeFehler || grenzeGespeichert === "1" || (gesamtlageDaten != null && gesamtlageDaten.anteil >= 0.8)}
+      />
 
       <Karte
         id="modellwahl"

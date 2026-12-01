@@ -57,7 +57,8 @@ test("Verdrahtung: nur mit Admin-Zugang, und die Seite zeigt Verbrauch, Grenze u
   assert.match(fn, /^export async function setzeGesamtgrenzeAction\(formData: FormData\) \{\n  const user = await requireAdmin\(\);/, "zuerst requireAdmin");
   assert.match(fn, /pruefeGesamtgrenze\(/);
   const seite = lies("app/admin/technik/page.tsx");
-  assert.match(seite, /<GesamtgrenzeKarte lage=\{await gesamtlageVersprochen\}/);
+  assert.match(seite, /const gesamtlageDaten = await gesamtlageVersprochen;/);
+  assert.match(seite, /<GesamtgrenzeKarte\s+lage=\{gesamtlageDaten\}/);
   for (const t of ["Verbraucht in diesem Monat", "Woher die Grenze kommt", "setzeGesamtgrenzeAction"]) assert.ok(seite.includes(t), t);
   const waechter = lies("app/api/cron/watchdog/route.ts");
   assert.doesNotMatch(waechter, /GESAMT_BUDGET_USD/, "der Waechter meldet die alte Grenze");
