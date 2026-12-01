@@ -62,7 +62,7 @@
     if (a && Date.now() < +a.getAttribute("data-bis")) {
       a.hidden = false;
       var p = a.getAttribute("data-probe");
-      d.querySelectorAll(".knopf span,[data-angebot]").forEach(function (s) {
+      d.querySelectorAll(".knopf span,[data-angebot],[data-angebot] span").forEach(function (s) {
         var t = s.textContent;
         if (!s.children.length && t.indexOf(p + " Tage") == 0) s.textContent = a.getAttribute("data-tage") + t.slice(p.length);
       });

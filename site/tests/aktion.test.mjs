@@ -31,6 +31,8 @@ function seite({ suche = "", pfad = "/", jetzt, baender, lokal = {} }) {
     { children: [], textContent: "Kostenlos testen" },
     { children: [], textContent: "Alle Fragen und Antworten" },
     { children: [], textContent: `${P} Tage kostenlos, ohne Karte. Danach ${ZAHLEN.preis_monat} CHF im Monat.` }, // [data-angebot]
+    { children: [{}], textContent: `${P} Tage, ohne Karte. Sie beginnt …` }, // /preise, Abschnitt Probezeit: die Huelle
+    { children: [], textContent: `${P} Tage, ohne Karte. Sie beginnt …` }, // und darin die Spanne des Absatzes
   ];
   const link = (href) => {
     const u = new URL(href);
@@ -60,7 +62,7 @@ function seite({ suche = "", pfad = "/", jetzt, baender, lokal = {} }) {
     document: {
       referrer: "",
       documentElement: { getAttribute: (n) => (n === "data-app" ? "https://app.sniixx.com" : null), classList: { add() {} } },
-      querySelectorAll: (sel) => (sel === ".knopf span,[data-angebot]" ? knoepfe : sel === "a[href]" ? links : []),
+      querySelectorAll: (sel) => (sel === ".knopf span,[data-angebot],[data-angebot] span" ? knoepfe : sel === "a[href]" ? links : []),
       querySelector: (sel) => elemente.find((e) => sel === `[data-aktion="${e.attr["data-aktion"]}"]`) ?? null,
       getElementById: (id) => (id === "hinweis" ? hinweis : null),
     },
@@ -103,6 +105,8 @@ test("gültiger Code in der Adresse: das Band erscheint, die Probezeit-Knöpfe n
   assert.equal(s.knoepfe[2].textContent, "Kostenlos testen");
   assert.equal(s.knoepfe[3].textContent, "Alle Fragen und Antworten");
   assert.equal(s.knoepfe[4].textContent, `${CHLAUS.tage} Tage kostenlos, ohne Karte. Danach ${ZAHLEN.preis_monat} CHF im Monat.`, "die Preis-Einleitung nennt die Tage des Codes nicht");
+  assert.equal(s.knoepfe[5].textContent, `${P} Tage, ohne Karte. Sie beginnt …`, "eine Huelle mit Kindern wird nicht ueberschrieben");
+  assert.equal(s.knoepfe[6].textContent, `${CHLAUS.tage} Tage, ohne Karte. Sie beginnt …`, "der Absatz zur Probezeit auf /preise nennt die Tage des Codes nicht");
   // Klein geschrieben oder mit Trennzeichen getippt: derselbe Code wie in der App (normalisiereAktionscode).
   assert.equal(seite({ suche: "?einladung=chlaus-lauf", jetzt: AM_LAUF, baender: [CHLAUS] }).baender[0].hidden, false);
 });
@@ -175,6 +179,9 @@ test("im Export: jede Seite trägt das Band verborgen, mit Tagen und Ende aus de
     assert.equal(m[3], P);
   }
   assert.equal((html.match(/data-aktion="/g) ?? []).length, aktiv.length, "ein abgelaufener Code steht noch in der Seite");
+  // Der Abschnitt „Die Probezeit“ auf /preise traegt die Markierung, sein Absatz beginnt mit den Tagen.
+  const preise = readFileSync(path.join(OUT, "preise.html"), "utf8").split("<!-- -->").join("");
+  assert.ok(new RegExp(`data-angebot="true"><div[^>]*><p[^>]*><span>${P} Tage, ohne Karte`).test(preise), "/preise: der Absatz zur Probezeit ist nicht markiert");
   // Die Preis-Einleitung auf Startseite und /preise traegt die Markierung, ihr Text beginnt mit den Tagen.
   for (const n of ["index.html", "preise.html"]) {
     const t = readFileSync(path.join(OUT, n), "utf8").split("<!-- -->").join("");
