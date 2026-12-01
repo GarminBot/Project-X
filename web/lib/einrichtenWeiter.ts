@@ -13,6 +13,12 @@ export function zielBlockiert(z: { text: string; rennen: number; formOffen: bool
   return "Sag in einem Satz, worauf du hinarbeitest.";
 }
 
+/** Eine Zahl aus einem Feld der Einrichtung ("72,5" wie "72.5"); leer = keine Angabe. */
+export function koerperZahl(s: string): number | null {
+  const n = Number(s.replace(",", "."));
+  return s.trim() && Number.isFinite(n) ? n : null;
+}
+
 /**
  * Eine Wahl (Sportart, Stunden, Coach) gilt erst, wenn sie gespeichert ist:
  * solange sie offen ist, bleibt "Weiter" gesperrt. Vorher stand im Funkloch

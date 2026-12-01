@@ -182,3 +182,26 @@ test("Verdrahtung Ziel: der Text speichert beim Tippen, die Sperre liest den get
   assert.match(ziel, /zielBlockiert\(\{ text,/);
   assert.doesNotMatch(ziel, /gespeichert\.trim\(\)/, "die Sperre darf nicht am gespeicherten Wert haengen");
 });
+
+// ── Schritt "Über dich": Geburtsdatum, Gewicht, Grösse ──────────────────────
+
+test("Zahlenfelder: speichern nicht beim Tippen, aber sicher auf Abruf (Weiter, Überspringen)", async () => {
+  const uhr = spielUhr();
+  const gespeichert = [];
+  const f = feldSpeicher({ gespeichert: "", speichere: async (w) => (gespeichert.push(w), { ok: true }), verzoegerungMs: null, uhr });
+  f.setze("7");
+  f.setze("72.5");
+  assert.equal(uhr.offen(), 0, "eine halb getippte Zahl startet keinen Speicherlauf");
+  assert.deepEqual(gespeichert, []);
+  assert.equal(f.offen(), true);
+  assert.deepEqual(await f.sichere(), { ok: true });
+  assert.deepEqual(gespeichert, ["72.5"]);
+});
+
+test("Verdrahtung Über dich: kein Feld speichert nur bei onBlur", () => {
+  const k = lies("components/einrichten/SchrittKoerper.tsx");
+  for (const feld of ["datumF", "gewichtF", "groesseF"]) {
+    assert.ok(k.includes(`const ${feld} = useFeld`), `${feld} ist kein selbst speicherndes Feld`);
+    assert.ok(k.includes(`onChange={(e) => ${feld}.setze(e.target.value)}`), `${feld} haelt die Eingabe nur im Browser`);
+  }
+});
