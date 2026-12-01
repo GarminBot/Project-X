@@ -14,7 +14,7 @@ untertitel: Ein Dienstag aus dem Demo-Konto, in der Reihenfolge, in der es passi
 
 ## Trainingsplan
 
-Zwei Wochen im Voraus, Tag für Tag, mit Dauer, Typ und Ziel. Auf Wunsch als strukturiertes Training auf die Garmin-Uhr — jede Einheit einzeln freigegeben oder automatisch.
+Bis zu zwei Wochen im Voraus, Tag für Tag, mit Dauer, Typ und Ziel. Auf Wunsch als strukturiertes Training auf die Garmin-Uhr — jede Einheit einzeln freigegeben oder automatisch.
 
 ## Der Coach
 

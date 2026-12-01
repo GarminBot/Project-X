@@ -15,7 +15,10 @@ import { ZyklusSchalter } from "@/components/profil/Schalter";
 import EssplanAngaben from "@/components/ernaehrung/EssplanAngaben";
 import type { ErnaehrungVorlieben } from "@/db/schema";
 import Navigation from "./Navigation";
-import { FELD, Kacheln, Quittung, useAktion } from "./Bausteine";
+import { FELD, Kacheln, Quittung, useAktion, useFeld } from "./Bausteine";
+import { koerperZahl } from "@/lib/einrichtenWeiter";
+
+const rund = (n: number | null) => (n == null ? null : Math.round(n));
 
 export default function SchrittKoerper({
   birthYear,
@@ -35,19 +38,38 @@ export default function SchrittKoerper({
   essplanVersandtag: string | null;
   ernaehrungVorlieben: ErnaehrungVorlieben | null;
 }) {
-  const [datum, setDatum] = useState("");
-  const [gewicht, setGewicht] = useState(weightKg != null ? String(weightKg) : "");
-  const [groesse, setGroesse] = useState(heightCm != null ? String(heightCm) : "");
-  const [geschlecht, setGeschlecht] = useState<"m" | "w" | "">(sex === "m" || sex === "w" ? sex : "");
-  const datumQ = useAktion();
-  const gewichtQ = useAktion();
-  const groesseQ = useAktion();
+  const [geschlecht, setGeschlecht] = useState<"m" | "w" | "-" | "">(sex === "m" || sex === "w" ? sex : sex == null ? "" : "-");
   const geschlechtQ = useAktion();
 
-  const zahl = (s: string) => {
-    const n = Number(s.replace(",", "."));
-    return s.trim() && Number.isFinite(n) ? n : null;
-  };
+  // Die drei Felder speichern beim Verlassen UND vor dem Weitergehen (der
+  // Rahmen der Einrichtung, lib/feldSpeicher.ts): am Handy kommt das onBlur
+  // beim Tipp auf "Weiter" oder "Überspringen" nicht zuverlaessig an. Beim
+  // Tippen selbst nicht — eine halb getippte "7" ist kein Gewicht.
+  // Das Datum speichert schon bei der Aenderung: ein Datumsfeld meldet nur
+  // vollstaendige Daten, eine halbe Eingabe wie bei "7" fuer 72 kg gibt es nicht.
+  const datumF = useFeld<string>("", (d: string) => (d ? speichereKoerper({ birthDate: d }) : Promise.resolve({ ok: true })), {
+    verzoegerungMs: 0,
+    feldId: "e-geburt",
+  });
+  const gewichtF = useFeld(
+    weightKg != null ? String(weightKg) : "",
+    (s: string) => {
+      const w = koerperZahl(s);
+      return w == null ? Promise.resolve({ ok: true }) : speichereKoerper({ weightKg: w });
+    },
+    { verzoegerungMs: null, gleich: (a, b) => koerperZahl(a) === koerperZahl(b), feldId: "e-gewicht" },
+  );
+  const groesseF = useFeld(
+    heightCm != null ? String(heightCm) : "",
+    (s: string) => {
+      const h = koerperZahl(s);
+      return h == null ? Promise.resolve({ ok: true }) : speichereKoerper({ heightCm: Math.round(h) });
+    },
+    { verzoegerungMs: null, gleich: (a, b) => rund(koerperZahl(a)) === rund(koerperZahl(b)), feldId: "e-groesse" },
+  );
+  const datum = datumF.wert;
+  const gewicht = gewichtF.wert;
+  const groesse = groesseF.wert;
 
   return (
     <div className="space-y-6">
@@ -56,17 +78,15 @@ export default function SchrittKoerper({
           <label htmlFor="e-geburt" className="text-[12.5px] text-muted">
             Geburtsdatum
           </label>
-          <Quittung zustand={datumQ.zustand} text={datumQ.fehler} />
+          <Quittung zustand={datumF.zustand} text={datumF.fehler} />
         </div>
         <input
           id="e-geburt"
           type="date"
           value={datum}
           max={new Date().toISOString().slice(0, 10)}
-          onChange={(e) => setDatum(e.target.value)}
-          onBlur={() => {
-            if (datum) datumQ.fuehreAus(() => speichereKoerper({ birthDate: datum }));
-          }}
+          onChange={(e) => datumF.setze(e.target.value)}
+          onBlur={() => void datumF.sichere()}
           className={FELD}
         />
         {!datum && birthYear ? <p className="mt-1 text-[11.5px] text-faint">Gespeichert: Jahrgang {birthYear}.</p> : null}
@@ -78,7 +98,7 @@ export default function SchrittKoerper({
             <label htmlFor="e-gewicht" className="text-[12.5px] text-muted">
               Gewicht (kg)
             </label>
-            <Quittung zustand={gewichtQ.zustand} text={gewichtQ.fehler} />
+            <Quittung zustand={gewichtF.zustand} text={gewichtF.fehler} />
           </div>
           <input
             id="e-gewicht"
@@ -89,11 +109,8 @@ export default function SchrittKoerper({
             max={250}
             placeholder="72.5"
             value={gewicht}
-            onChange={(e) => setGewicht(e.target.value)}
-            onBlur={() => {
-              const w = zahl(gewicht);
-              if (w != null && w !== weightKg) gewichtQ.fuehreAus(() => speichereKoerper({ weightKg: w }));
-            }}
+            onChange={(e) => gewichtF.setze(e.target.value)}
+            onBlur={() => void gewichtF.sichere()}
             className={FELD}
           />
         </div>
@@ -102,7 +119,7 @@ export default function SchrittKoerper({
             <label htmlFor="e-groesse" className="text-[12.5px] text-muted">
               Grösse (cm)
             </label>
-            <Quittung zustand={groesseQ.zustand} text={groesseQ.fehler} />
+            <Quittung zustand={groesseF.zustand} text={groesseF.fehler} />
           </div>
           <input
             id="e-groesse"
@@ -112,11 +129,8 @@ export default function SchrittKoerper({
             max={250}
             placeholder="178"
             value={groesse}
-            onChange={(e) => setGroesse(e.target.value)}
-            onBlur={() => {
-              const h = zahl(groesse);
-              if (h != null && Math.round(h) !== heightCm) groesseQ.fuehreAus(() => speichereKoerper({ heightCm: Math.round(h) }));
-            }}
+            onChange={(e) => groesseF.setze(e.target.value)}
+            onBlur={() => void groesseF.sichere()}
             className={FELD}
           />
         </div>
@@ -130,11 +144,12 @@ export default function SchrittKoerper({
           { id: "w", name: "Weiblich" },
           { id: "-", name: "Keine Angabe" },
         ]}
-        wert={geschlecht === "" ? (sex == null ? null : "-") : geschlecht}
+        wert={geschlecht === "" ? null : geschlecht}
         onWahl={(id) => {
           const v = id === "m" || id === "w" ? id : "";
-          setGeschlecht(v);
-          if (v) geschlechtQ.fuehreAus(() => speichereKoerper({ sex: v }));
+          setGeschlecht(v || "-");
+          // "Keine Angabe" loescht, was gespeichert ist — vorher aenderte es nur die Anzeige.
+          geschlechtQ.fuehreAus(() => speichereKoerper(v ? { sex: v } : { keinGeschlecht: true }));
         }}
         quittung={<Quittung zustand={geschlechtQ.zustand} text={geschlechtQ.fehler} />}
         hinweis="Geht nur in die Kalorienformel ein. Ohne Angabe rechnet dein Coach den Mittelwert und gibt eine etwas breitere Spanne aus."

@@ -50,6 +50,7 @@
 
 import { probezeitFuer, probezeitSperre, probezeitSperrtext } from "./probezeit";
 import { leseGesamtkosten, leseKostenlage, type Kostenlage } from "./usage";
+import { leseGesamtgrenze, type GesamtgrenzeQuelle } from "./gesamtgrenze";
 import { pauseAntwort, pauseHinweis } from "./aboPause";
 import { datumText } from "./abo";
 
@@ -78,8 +79,11 @@ export const NOTBREMSE_USD = BUDGET_USD * NOTBREMSE_FAKTOR;
  * WAS BEIM ERREICHEN PASSIERT (seit 07.09.2026): KEIN Modellaufruf mehr, auf
  * keinem Weg. Vorher lief hier eine Drosselung (guenstigstes Modell, kurze
  * Antworten) weiter — genau die stille Verschlechterung, die der Betreiber
- * nicht will. Ein Stopp ist ehrlicher: /admin zeigt die Grenze rot, und die
- * Aenderung ist eine Umgebungsvariable.
+ * nicht will. Ein Stopp ist ehrlicher: /admin zeigt die Grenze rot.
+ *
+ * Seit dem 01.12.2026 ist das nur noch der Rueckfall: WAS GILT, sagt
+ * leseGesamtgrenze (lib/gesamtgrenze.ts), umstellbar auf /admin/technik ohne
+ * Deploy. Diese Konstante liest nur noch die Umgebung.
  */
 export const GESAMT_BUDGET_USD = Number(process.env.COACH_GESAMT_BUDGET_USD || "100");
 
@@ -92,12 +96,25 @@ export const GESAMT_BUDGET_USD = Number(process.env.COACH_GESAMT_BUDGET_USD || "
  * Ueberschreitung greift bis zu eine Minute spaeter — bei einem Skript sind
  * das ein paar Cent, kein Loch.
  */
-let gesamtStand: { wert: number; bis: number } | null = null;
+let gesamtStand: { wert: number; grenze: number; bis: number } | null = null;
 const GESAMT_CACHE_MS = 60_000;
 // Zustand ausserhalb der Datenbank, begruendet: das ist die Test-Naht fuer die
 // Kostenquelle (tests/notbremseFuerAlle.test.mjs) — im Betrieb zeigt sie immer
 // auf leseGesamtkosten, je Invocation neu, und wird nie umgestellt.
 let gesamtkostenQuelle: () => Promise<number> = leseGesamtkosten;
+// Dieselbe Naht fuer die Grenze (tests/gesamtgrenze.test.mjs). Die Grenze steht
+// im selben Zwischenspeicher wie die Kosten und mit derselben Begruendung:
+// eine Umstellung auf /admin/technik greift damit nach hoechstens einer Minute.
+let grenzeQuelle: () => Promise<number | { usd: number; lesefehler?: boolean }> = leseGesamtgrenze;
+// ── WAS GILT, WENN DIE EINSTELLUNG NICHT LESBAR IST (01.12.2026) ─────────
+// Der zuletzt erfolgreich gelesene Wert DIESER Instanz, sonst die Umgebung
+// (leseGesamtgrenze faellt selbst auf sie zurueck). Die Umgebung allein waere
+// falsch, sobald auf /admin/technik eine hoehere Grenze steht: bei Kosten
+// dazwischen sperrte ein einzelner Lesefehler den Coach. Und ein Rueckfall wird
+// NIE zwischengespeichert — der naechste Aufruf liest neu, statt 60 s mit dem
+// Rueckfall zu leben. Zustand ausserhalb der Datenbank, begruendet: er ist nur
+// ein besserer Rueckfall als die Umgebung, nie die Quelle der Wahrheit.
+let letzteGeleseneGrenze: number | null = null;
 
 /** Nur fuer Tests: die Kostenquelle ersetzen (null = zurueck zur Datenbank) und den Zwischenspeicher leeren. */
 export function setzeGesamtkostenQuelle(fn: (() => Promise<number>) | null): void {
@@ -105,15 +122,33 @@ export function setzeGesamtkostenQuelle(fn: (() => Promise<number>) | null): voi
   gesamtStand = null;
 }
 
+/** Nur fuer Tests: die Grenze ersetzen (null = zurueck zu leseGesamtgrenze) und den Zwischenspeicher leeren. */
+export function setzeGesamtgrenzeQuelle(fn: (() => Promise<number | { usd: number; lesefehler?: boolean }>) | null): void {
+  grenzeQuelle = fn ?? leseGesamtgrenze;
+  gesamtStand = null;
+  letzteGeleseneGrenze = null;
+}
+
+/** Nach einer Umstellung auf /admin/technik: in DIESER Invocation sofort neu lesen. */
+export function vergissGesamtstand(): void {
+  gesamtStand = null;
+}
+
 export async function gesamtbudgetUeberschritten(): Promise<boolean> {
-  if (GESAMT_BUDGET_USD <= 0) return false;
   try {
     if (!gesamtStand || Date.now() > gesamtStand.bis) {
-      gesamtStand = { wert: Number(await gesamtkostenQuelle()), bis: Date.now() + GESAMT_CACHE_MS };
+      const [wert, roh] = await Promise.all([gesamtkostenQuelle(), grenzeQuelle()]);
+      const g = typeof roh === "number" ? { usd: roh } : roh;
+      const lesefehler = typeof roh === "object" && roh.lesefehler === true;
+      if (!lesefehler) letzteGeleseneGrenze = Number(g.usd);
+      const grenze = lesefehler && letzteGeleseneGrenze != null ? letzteGeleseneGrenze : Number(g.usd);
+      // Mit Lesefehler nicht zwischenspeichern (bis = 0): der naechste Aufruf liest neu.
+      gesamtStand = { wert: Number(wert), grenze, bis: lesefehler ? 0 : Date.now() + GESAMT_CACHE_MS };
     }
-    if (gesamtStand.wert >= GESAMT_BUDGET_USD) {
+    if (gesamtStand.grenze <= 0) return false;
+    if (gesamtStand.wert >= gesamtStand.grenze) {
       console.warn(
-        `[Kosten] Gesamtbudget erreicht: ${gesamtStand.wert.toFixed(2)} von ${GESAMT_BUDGET_USD} $ — kein Modellaufruf mehr.`,
+        `[Kosten] Gesamtbudget erreicht: ${gesamtStand.wert.toFixed(2)} von ${gesamtStand.grenze} $ — kein Modellaufruf mehr.`,
       );
       return true;
     }
@@ -149,19 +184,20 @@ export function budgetAlarmStufe(anteil: number): BudgetAlarmStufe | null {
 }
 
 /** Nur fuer die Anzeige auf /admin — ohne Zwischenspeicher, immer frisch. */
-export async function gesamtlage(): Promise<{ ausgegebenUsd: number; grenzeUsd: number; anteil: number }> {
-  const ausgegebenUsd = await leseGesamtkosten();
+export async function gesamtlage(): Promise<{ ausgegebenUsd: number; grenzeUsd: number; quelle: GesamtgrenzeQuelle; anteil: number }> {
+  const [ausgegebenUsd, grenze] = await Promise.all([leseGesamtkosten(), leseGesamtgrenze()]);
   return {
     ausgegebenUsd,
-    grenzeUsd: GESAMT_BUDGET_USD,
-    anteil: GESAMT_BUDGET_USD > 0 ? ausgegebenUsd / GESAMT_BUDGET_USD : 0,
+    grenzeUsd: grenze.usd,
+    quelle: grenze.quelle,
+    anteil: grenze.usd > 0 ? ausgegebenUsd / grenze.usd : 0,
   };
 }
 
 export class GesamtbudgetErreicht extends Error {
   readonly label: string;
   constructor(label: string) {
-    super(`Gesamtbudget der Installation erreicht (${GESAMT_BUDGET_USD} $ im Monat) — "${label}" nicht ausgefuehrt.`);
+    super(`Gesamtbudget der Installation erreicht — "${label}" nicht ausgefuehrt.`);
     this.name = "GesamtbudgetErreicht";
     this.label = label;
   }

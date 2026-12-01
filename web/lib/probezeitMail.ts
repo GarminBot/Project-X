@@ -17,6 +17,12 @@
 // Morgengruss strukturell nie feuern). Ein Modellaufruf faellt hier ohnehin
 // nicht an: die Texte stehen fest.
 //
+// ── DIESELBEN ZWEI ANLAESSE IM MESSENGER (seit 27.11.2026) ─────────────────
+// Der Durchgang unten schickt zu jeder faelligen Mail auch eine Nachricht
+// (lib/probezeitNachricht.ts): Telegram, sonst WhatsApp, immer im Chat, mit
+// dem Knopf zum Abo. Die Regel, WANN, bleibt hier (faelligeProbezeitMail) —
+// beide Wege lesen sie, jeder mit eigener Reservierung.
+//
 // ── WAS BEWUSST FEHLT ──────────────────────────────────────────────────────
 // Eine DRITTE Mail zum Ende des Sync-Nachlaufs (14 Tage nach Schluss). Zwei
 // Mails sind eine Information, drei sind eine Mahnung. Das Datum steht
@@ -30,7 +36,9 @@ import { aboLink, mailVersandKonfiguriert, sendeMail } from "./mail";
 import { anrede, baueMail } from "./mailLayout";
 import { PREISE } from "./abo";
 import { SYNC_NACHLAUF_TAGE, probezeitAktiv, probezeitLage, type ProbezeitLage } from "./probezeit";
-import { currentTimeIn, shiftIsoDate, todayIsoIn, zeitzoneOderZurich, zonenTeile } from "./time";
+import { sendeProbezeitNachricht } from "./probezeitNachricht";
+import { shiftIsoDate, zeitzoneOderZurich, zonenTeile } from "./time";
+import { gemischt, taktGrenze, type TaktGrenze } from "./taktGrenze";
 
 /**
  * Fruehestens und spaetestens — in der ORTSZEIT des Athleten.
@@ -379,14 +387,36 @@ export async function pruefeProbezeitMail(p: {
  * nichts faellig ist. Bei niemandem faellig zu haben ist der Normalfall.
  *
  * Wirft nie: eine Mail-Diagnose darf den Hintergrund-Takt nicht aufhalten.
+ *
+ * `jetzt` nur fuer Tests (wie in lib/aboPauseErinnerung.ts): ein Test legt
+ * seine Konten in ein spaeteres Jahr und laeuft dort. So sieht ein Durchgang,
+ * den eine andere Testdatei gleichzeitig mit der echten Uhr startet, sie als
+ * Tag 1 — und reserviert ihnen nichts weg.
  */
-export async function pruefeProbezeitMails(env: NodeJS.ProcessEnv = process.env): Promise<{
+export async function pruefeProbezeitMails(
+  env: NodeJS.ProcessEnv = process.env,
+  jetzt: Date = new Date(),
+  /**
+   * Hoechstens TAKT_HOECHSTENS Meldungen und TAKT_FRIST_MS je Takt (lib/taktGrenze.ts,
+   * Pruefer-Befund 01.12.2026): 14 bzw. 30 Tage nach dem Chlauslauf werden die
+   * Meldungen fuer alle Neuen am selben Tag faellig, und die Runde laeuft vor dem
+   * Zeitbudget des Athleten-Laufs. Wer nicht drankam, kommt in einem der naechsten
+   * Takte dran — Reihenfolge zufaellig (gemischt), die Reservierungen halten den
+   * Fortschritt. Eine Meldung, die so spaeter kommt, rechnet ihren Inhalt beim
+   * Versand neu (lage, faelligeProbezeitMail mit Fenster 8–21 Uhr): sie stimmt dann
+   * oder entfaellt, sie ist nie falsch.
+   */
+  takt: { grenze?: TaktGrenze; mische?: <T>(liste: readonly T[]) => T[] } = {},
+): Promise<{
   geprueft: number;
+  /** Verschickte Mails. */
   gesendet: number;
+  /** Zugestellte Nachrichten im Messenger oder, ohne Messenger, im Chat (lib/probezeitNachricht.ts). */
+  nachrichten: number;
   fehler: number;
   meldungen: string[];
 }> {
-  const summe = { geprueft: 0, gesendet: 0, fehler: 0, meldungen: [] as string[] };
+  const summe = { geprueft: 0, gesendet: 0, nachrichten: 0, fehler: 0, meldungen: [] as string[] };
   if (!probezeitAktiv(env)) return summe;
 
   let kandidaten: Awaited<ReturnType<typeof leseProbezeitKandidaten>>;
@@ -397,11 +427,12 @@ export async function pruefeProbezeitMails(env: NodeJS.ProcessEnv = process.env)
     return { ...summe, fehler: 1, meldungen: ["Kandidaten nicht lesbar"] };
   }
 
-  for (const k of kandidaten) {
+  const grenze = takt.grenze ?? taktGrenze();
+  for (const k of (takt.mische ?? gemischt)(kandidaten)) {
+    if (grenze.voll()) break;
     summe.geprueft++;
     const zone = zeitzoneOderZurich(k.timezone);
-    const heute = todayIsoIn(zone);
-    const { hour } = currentTimeIn(zone);
+    const { iso: heute, hour } = zonenTeile(jetzt, zone);
     const lage = probezeitLage({
       setupCompletedAt: k.setupCompletedAt,
       registriertAm: k.registriertAm,
@@ -411,13 +442,17 @@ export async function pruefeProbezeitMails(env: NodeJS.ProcessEnv = process.env)
       bonusTage: k.bonusTage,
       abo: k.abo,
       heute,
+      jetzt,
     });
     // Erst die reine Regel — sie kostet nichts. Nur wenn wirklich etwas
     // faellig ist, folgt die Reservierung und der Versand.
-    if (!faelligeProbezeitMail({ lage, freiBis: k.freiBis, timezone: k.timezone, heute, stunde: hour })) continue;
+    const faellig = faelligeProbezeitMail({ lage, freiBis: k.freiBis, timezone: k.timezone, heute, stunde: hour });
+    if (!faellig) continue;
 
+    let gearbeitet = false;
     try {
       const r = await pruefeProbezeitMail({ userId: k.userId, lage, freiBis: k.freiBis, timezone: k.timezone, heute, stunde: hour, env });
+      if (r.status !== "schon-gesendet" && r.status !== "nicht-faellig") gearbeitet = true;
       if (r.status === "gesendet") summe.gesendet++;
       else if (r.status === "fehler" || r.status === "kein-versand") summe.fehler++;
       // Kurz-ID statt Adresse: diese Zeile landet im Vercel-Log (Befund 31.10.2026).
@@ -426,9 +461,23 @@ export async function pruefeProbezeitMails(env: NodeJS.ProcessEnv = process.env)
       summe.fehler++;
       console.error(`[Probezeit-Mail] Lauf für ${k.userId.slice(0, 8)} fehlgeschlagen:`, err);
     }
+
+    // Derselbe Anlass im Messenger (lib/probezeitNachricht.ts, 27.11.2026):
+    // eigene Reservierung, also unabhaengig davon, ob die Mail eben durchging
+    // oder ob es ueberhaupt einen Mailversand gibt. Wirft nie.
+    const n = await sendeProbezeitNachricht(k.userId, faellig);
+    if (n.status !== "schon-gesendet") gearbeitet = true;
+    // Nur was wirklich hinausging (oder scheiterte), belegt einen Platz — eine
+    // schon erledigte Meldung kostet nur die Frist.
+    if (gearbeitet) grenze.gezaehlt();
+    if (n.status === "gesendet" || n.status === "nur-chat") summe.nachrichten++;
+    else if (n.status === "fehler") summe.fehler++;
+    if (n.status !== "schon-gesendet") {
+      summe.meldungen.push(`${k.userId.slice(0, 8)}: Nachricht ${n.status}${n.kanal ? ` (${n.kanal})` : ""}${n.grund ? ` — ${n.grund}` : ""}`);
+    }
   }
-  if (summe.gesendet > 0 || summe.fehler > 0) {
-    console.log(`[Probezeit-Mail] ${summe.gesendet} verschickt, ${summe.fehler} Fehler: ${summe.meldungen.join(" | ")}`);
+  if (summe.gesendet > 0 || summe.nachrichten > 0 || summe.fehler > 0) {
+    console.log(`[Probezeit-Mail] ${summe.gesendet} Mails, ${summe.nachrichten} Nachrichten, ${summe.fehler} Fehler: ${summe.meldungen.join(" | ")}`);
   }
   return summe;
 }

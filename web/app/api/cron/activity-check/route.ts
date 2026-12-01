@@ -106,6 +106,9 @@ async function ruftArbeiter(
 // Nutzer beim nächsten Tick als eine hart abgeschnittene Function.
 const TIME_BUDGET_MS = 50_000;
 
+/** So lange darf die Essplan-Runde neue Anstoesse beginnen (jeder bis 8 s). */
+const ESSPLAN_ZEIT_MS = 12_000;
+
 export async function GET(req: Request) {
   if (!isAuthorizedCronCall(req)) {
     return new Response("Unauthorized", { status: 401 });
@@ -119,6 +122,9 @@ export async function GET(req: Request) {
 }
 
 async function lauf(anfrageUrl: string) {
+  // Der Anfang der Invocation: das Zeitbudget des Athleten-Laufs rechnet ab
+  // hier, nicht ab seiner eigenen Erstellung — die Vorschritte zaehlen mit.
+  const laufStart = Date.now();
   // ── PULS ZUERST, VOR ALLER ARBEIT ────────────────────────────────────────
   //
   // Gemessen werden soll "der Tick kam an und war autorisiert" — nicht "der
@@ -166,7 +172,9 @@ async function lauf(anfrageUrl: string) {
     console.warn("Telegram-Menues je Chat:", JSON.stringify(chatMenues));
   }
 
-  // Die zwei Mails zum Ende des freien Zugangs (lib/probezeitMail.ts).
+  // Die zwei Mails zum Ende des freien Zugangs (lib/probezeitMail.ts) und,
+  // seit dem 27.11.2026, dieselben zwei Anlaesse im Messenger
+  // (lib/probezeitNachricht.ts) — im selben Durchgang, aus derselben Abfrage.
   //
   // HIER und nicht im Athleten-Lauf darunter: dessen Kandidatenliste verlangt
   // eine Geraeteverbindung, und ausgerechnet ein Athlet ohne Uhr muss per Mail
@@ -176,6 +184,8 @@ async function lauf(anfrageUrl: string) {
   //
   // Der Normalfall ist EINE Abfrage und danach reine Rechnung: an den
   // allermeisten Tagen ist bei niemandem etwas faellig.
+  // Hoechstens TAKT_HOECHSTENS Meldungen und TAKT_FRIST_MS je Runde (lib/taktGrenze.ts):
+  // 14 bzw. 30 Tage nach dem Chlauslauf werden sie fuer alle Neuen am selben Tag faellig.
   const probezeitMails = await pruefeProbezeitMails();
 
   // Die Erinnerung drei Tage vor dem Ende einer Abo-Pause (lib/aboPauseErinnerung.ts)
@@ -189,7 +199,10 @@ async function lauf(anfrageUrl: string) {
   // Athleten-Lauf — ein Essplan braucht keine Uhr. Der Plan selbst entsteht in
   // einer eigenen Invocation; hier bleibt es bei einer Abfrage und, am
   // Versandtag, einem kurzen Anstoss je Athlet.
-  const essplaene = await pruefeEssplaene();
+  // Hoechstens ESSPLAN_ANSTOESSE_JE_TAKT Anstoesse und hoechstens 12 s fuer
+  // neue (Chlauslauf-Audit, 01.12.2026): die Runde laeuft VOR dem Zeitbudget
+  // des Athleten-Laufs und durfte am Versandtag den ganzen Takt fressen.
+  const essplaene = await pruefeEssplaene({ bisMs: Date.now() + ESSPLAN_ZEIT_MS });
 
   // Faellige Empfehlungspraemien ausschuetten (lib/empfehlungen.ts).
   //
@@ -199,7 +212,7 @@ async function lauf(anfrageUrl: string) {
   // Abfrage. Wirft nie; Fehler stehen im Bericht.
   const empfehlungen = await schuetteFaelligeAus();
 
-  const budget = starteZeitbudget(TIME_BUDGET_MS, BEDARF_SYNC_MS, maxDuration * 1000);
+  const budget = starteZeitbudget(TIME_BUDGET_MS, BEDARF_SYNC_MS, maxDuration * 1000, laufStart);
   const userIds = await getUserIdsForBackgroundWork();
   let checked = 0;
   let deferred = 0;

@@ -21,6 +21,8 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { merkeSchritt } from "@/lib/einrichtenActions";
 import { vorherigerSchritt, type SchrittId } from "@/lib/einrichten";
+import { useSicherung } from "./Bausteine";
+import { NETZ_SATZ } from "@/lib/feldSpeicher";
 
 export const KNOPF_PRIMAER =
   "knopf";
@@ -54,11 +56,28 @@ export default function Navigation({
   const [laeuft, starte] = useTransition();
   const [fehler, setFehler] = useState<string | null>(null);
   const zurueck = vorherigerSchritt(schritt);
+  const rahmen = useSicherung();
 
-  function weiter() {
+  /**
+   * `ueberspringen` (der leise Knopf, "Überspringen", "Später"): wer nichts
+   * angeben will, wird nicht aufgehalten. Gespeichert wird trotzdem, was
+   * stimmt; eine unplausible Angabe lehnt der Server ab (sie wird verworfen,
+   * nichts Falsches gespeichert), und ein Netzfehler haelt auch nicht auf.
+   */
+  function weiter(ueberspringen = false) {
     setFehler(null);
     starte(async () => {
       try {
+        // Zuerst alles sichern, was in den Feldern steht: am Handy kommt das
+        // onBlur beim Tipp auf diesen Knopf nicht zuverlaessig an, und ohne
+        // dieses Warten ginge ein getipptes Gewicht still verloren.
+        if (rahmen) {
+          const s = await rahmen.sichereAlle();
+          if (!s.ok && !ueberspringen) {
+            setFehler(s.text ?? "Das hat nicht geklappt.");
+            return;
+          }
+        }
         if (vorWeiter) {
           const v = await vorWeiter();
           if (!v.ok) {
@@ -78,7 +97,10 @@ export default function Navigation({
         // dynamisch, der naechste Schritt wird ohnehin frisch gerendert.
         router.push(`/einrichten?schritt=${r.naechster}`);
       } catch {
-        setFehler("Das hat nicht geklappt. Bitte nochmal.");
+        // Kam ein Server-Aufruf gar nicht zurueck (Funkloch), dieselbe Meldung
+        // wie beim Sichern der Felder — fuer «Weiter» und «Überspringen» gleich.
+        // Das Merken des Schritts ist ein Server-Aufruf: ohne Netz geht es nicht weiter.
+        setFehler(NETZ_SATZ);
       }
     });
   }
@@ -96,11 +118,11 @@ export default function Navigation({
         <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
           {blockiert ? <span className="text-[12px] text-faint">{blockiert}</span> : null}
           {spaeterText ? (
-            <button type="button" onClick={weiter} disabled={laeuft} className={KNOPF_LEISE}>
+            <button type="button" onClick={() => weiter(true)} disabled={laeuft} className={KNOPF_LEISE}>
               {spaeterText}
             </button>
           ) : null}
-          <button type="button" onClick={weiter} disabled={laeuft || Boolean(blockiert)} className={KNOPF_PRIMAER}>
+          <button type="button" onClick={() => weiter(false)} disabled={laeuft || Boolean(blockiert)} className={KNOPF_PRIMAER}>
             {laeuft ? (wartetext ?? "Einen Moment…") : weiterText}
           </button>
         </div>

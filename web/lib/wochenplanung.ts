@@ -19,11 +19,12 @@
 // Invocations hinweg. Wer verliert, stoesst nichts an. Die Route prueft vor dem
 // Modellaufruf noch einmal, ob die Woche inzwischen geplant ist.
 
-import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { athleteProfiles } from "@/db/schema";
 import { darfProaktiv } from "./budget";
-import { dispatchWochenplanung } from "./plan";
+import { dispatchErsterPlan, dispatchWochenplanung } from "./plan";
+import { pruefeUndZaehle, type LimitRegel } from "./rateLimit";
 import { wochenplanungFaellig } from "./planFenster";
 import { beanspruchePlanAnstoss } from "./repo";
 
@@ -64,7 +65,38 @@ export type WochenplanungsTakt = {
   ausgesetzt: string[];
   /** Faellig, aber in diesem Takt nicht dran (Deckel, Wiederholsperre). */
   spaeter: number;
+  /** Konten ohne je einen Plan des Coachs, deren erster Plan nachgeholt wird. */
+  erstePlaene: string[];
 };
+
+// ── DER ERSTE PLAN, WENN DER ERSTE VERSUCH SCHEITERT (01.12.2026) ─────────
+//
+// Nach der Einrichtung stoesst deferPlanRegeneration den ersten Plan an.
+// Scheiterte er (Modellfehler, Zeitlimit), holte ihn nur der Planlauf nach:
+// dreimal am Tag, hoechstens zwei Neuaufbauten je Lauf. Am Chlauslauf, mit
+// vielen Neuen, stuenden sie so tagelang auf dem Standardplan mit "Letzter
+// Versuch … fehlgeschlagen". Deshalb nimmt dieser Takt sie mit, im selben
+// Deckel wie die Wochenplanung: Einrichtung abgeschlossen, noch NIE ein Plan
+// des Coachs (kein planPhaseLabel UND kein planLastRegeneratedAt — wer
+// "Zurueck zum Standardplan" gewaehlt hat, hatte einen und gehoert nicht
+// dazu), kein Versuch in den letzten 60 Minuten. Hoechstens
+// ERSTER_PLAN_JE_TAG Anstoesse je Konto und Tag: ein dauerhaft scheiternder
+// Aufbau kostet sonst endlos; danach bleibt es beim Planlauf.
+
+/** So viele Anstoesse fuer den ersten Plan bekommt ein Konto hoechstens je Tag (gezaehlt in rate_limits). */
+export const ERSTER_PLAN_JE_TAG = 4;
+const ERSTER_PLAN_REGEL: LimitRegel = { maxVersuche: ERSTER_PLAN_JE_TAG, fensterMinuten: 24 * 60, sperreMinuten: 24 * 60 };
+
+/** Den ersten Plan nachholen: dieselbe Reihenfolge der Pruefungen wie bei der Wochenplanung. */
+export async function ersterPlanAnstossen(userId: string): Promise<{ anstoss: Anstoss; nachricht?: string }> {
+  const darf = await darfProaktiv(userId, "plan");
+  if (!darf.erlaubt) return { anstoss: "ausgesetzt", nachricht: darf.nachricht };
+  const tag = await pruefeUndZaehle("erster-plan", userId, ERSTER_PLAN_REGEL);
+  if (!tag.erlaubt) return { anstoss: "spaeter" };
+  if (!(await beanspruchePlanAnstoss(userId, WOCHENPLANUNG_WIEDERHOLEN_MS))) return { anstoss: "spaeter" };
+  await dispatchErsterPlan(userId);
+  return { anstoss: "angestossen" };
+}
 
 /**
  * Ein Takt der Wochenplanung: alle Konten mit einem Plan des Coachs, die faellig
@@ -80,7 +112,7 @@ export async function wochenplanungsTakt(
 ): Promise<WochenplanungsTakt> {
   const jetzt = opts.jetzt ?? new Date();
   const max = opts.max ?? WOCHENPLANUNG_JE_TAKT;
-  if (opts.konten && opts.konten.length === 0) return { angesehen: 0, faellig: 0, angestossen: [], ausgesetzt: [], spaeter: 0 };
+  if (opts.konten && opts.konten.length === 0) return { angesehen: 0, faellig: 0, angestossen: [], ausgesetzt: [], spaeter: 0, erstePlaene: [] };
   const kandidaten = await db
     .select({
       userId: athleteProfiles.userId,
@@ -116,5 +148,42 @@ export async function wochenplanungsTakt(
       spaeter++;
     }
   }
-  return { angesehen: kandidaten.length, faellig: faellig.length, angestossen, ausgesetzt, spaeter };
+
+  // Der erste Plan derer, deren erster Versuch scheiterte — im selben Deckel.
+  const erstePlaene: string[] = [];
+  if (angestossen.length < max) {
+    const ohnePlan = await db
+      .select({ userId: athleteProfiles.userId })
+      .from(athleteProfiles)
+      .where(
+        and(
+          eq(athleteProfiles.coachIntroCompleted, true),
+          isNull(athleteProfiles.planPhaseLabel),
+          isNull(athleteProfiles.planLastRegeneratedAt),
+          or(
+            isNull(athleteProfiles.planLastAttemptAt),
+            // Die Uhr der Datenbank, wie bei beanspruchePlanAnstoss — nicht `jetzt`.
+            sql`${athleteProfiles.planLastAttemptAt} < now() - make_interval(secs => ${WOCHENPLANUNG_WIEDERHOLEN_MS / 1000})`,
+          ),
+          opts.konten ? inArray(athleteProfiles.userId, [...opts.konten]) : undefined,
+        ),
+      )
+      .orderBy(sql`${athleteProfiles.planLastAttemptAt} asc nulls first`);
+    for (const k of ohnePlan) {
+      if (angestossen.length + erstePlaene.length >= max) {
+        spaeter++;
+        continue;
+      }
+      try {
+        const r = await ersterPlanAnstossen(k.userId);
+        if (r.anstoss === "angestossen") erstePlaene.push(k.userId);
+        else if (r.anstoss === "ausgesetzt") ausgesetzt.push(`${k.userId}: ${r.nachricht ?? "ausgesetzt"}`);
+        else spaeter++;
+      } catch (err) {
+        console.error(`Erster Plan fuer ${k.userId} nicht angestossen:`, err);
+        spaeter++;
+      }
+    }
+  }
+  return { angesehen: kandidaten.length, faellig: faellig.length, angestossen, ausgesetzt, spaeter, erstePlaene };
 }

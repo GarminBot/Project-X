@@ -12,10 +12,11 @@
 // Geschrieben wird das Ereignis allein in updateAthleteProfile (lib/repo.ts), nach der
 // Einrichtung. Freitext des Athleten schreibt der Code nie um — er zeigt ihn nur.
 
-import type { SportwechselEreignis, TrainingSkeleton } from "@/db/schema";
+import type { SportwechselEreignis, SportwechselKern, TrainingSkeleton } from "@/db/schema";
 import { SPORTS } from "./framework";
 import { betriebeneFamilien, offeneSportBezuege } from "./skeleton";
 import { sportFamilie, type SportFamilie } from "./sportFamilie";
+import { SPORTWECHSEL_FOLGE_MS } from "./sportwahl";
 import { zurichDayKey } from "./time";
 
 /** So lange steht ein Wechsel im Kontext, im Auftrag jedes Neuaufbaus und auf /profil. */
@@ -51,6 +52,55 @@ export function sportwechselEreignis(
   return { am, abgelegt, neu };
 }
 
+export { SPORTWECHSEL_FOLGE_MS };
+
+/** Nur der Kern — ein gespeicherter Vorgaenger traegt keine eigene Folge mit (keine Verschachtelung). */
+function kernVon(e: SportwechselKern): SportwechselKern {
+  return { am: e.am, abgelegt: e.abgelegt.map((s) => ({ id: s.id, name: s.name })), neu: e.neu.map((s) => ({ id: s.id, name: s.name })) };
+}
+
+export type SportwechselFolge = {
+  /** Was in athlete_profiles.letzter_sportwechsel stehen soll — null heisst: keiner. */
+  ereignis: SportwechselEreignis | null;
+  /** Gehoert dieser Wechsel zu einer laufenden Folge? */
+  folge: boolean;
+  /** Netto seit dem Beginn der Folge — null, wenn die Folge netto nichts aendert. */
+  netto: SportwechselEreignis | null;
+};
+
+/**
+ * Das Ereignis nach einem weiteren Wechsel: die NETTO-Aenderung der Folge (siehe
+ * SPORTWECHSEL_FOLGE_MS), gemessen an den Sportarten vor ihrem ersten Wechsel.
+ *
+ *   - Aendert sich die MENGE nicht (Haupt- und Zweitsportart getauscht): null, nichts zu schreiben.
+ *   - Neue Folge: das Ereignis dieses Schritts, mit den Sportarten davor als `basis` und dem
+ *     bisherigen Ereignis als `davor`.
+ *   - Laufende Folge: netto gegen `basis`. Hebt sich alles auf, gilt wieder `davor` (oder keiner).
+ *
+ * Ein Bestandsereignis ohne `basis` beginnt nie eine laufende Folge — so wird nichts geraten.
+ */
+export function sportwechselBuendeln(a: {
+  vorher: readonly (string | null | undefined)[];
+  nachher: readonly (string | null | undefined)[];
+  am: string;
+  bisher: SportwechselEreignis | null | undefined;
+}): SportwechselFolge | null {
+  const schritt = sportwechselEreignis(a.vorher, a.nachher, a.am);
+  if (!schritt) return null;
+  // Ein Ereignis ohne Kern traegt nur den Stand eines geleerten Skeletts — kein Wechsel, keine Folge.
+  const b = hatSportwechselKern(a.bisher) ? a.bisher! : null;
+  const abstand = b?.am ? Date.parse(a.am) - Date.parse(b.am) : NaN;
+  const laufend = !!b && Array.isArray(b.basis) && Number.isFinite(abstand) && abstand >= 0 && abstand < SPORTWECHSEL_FOLGE_MS;
+  if (laufend) {
+    const basis = [...new Set(b!.basis!.filter((x): x is string => typeof x === "string" && x !== ""))];
+    const netto = sportwechselEreignis(basis, a.nachher, a.am);
+    const davor = b!.davor ? kernVon(b!.davor) : null;
+    return { ereignis: netto ? { ...netto, basis, davor } : davor, folge: true, netto };
+  }
+  const basis = [...new Set(a.vorher.filter((x): x is string => typeof x === "string" && x !== ""))];
+  return { ereignis: { ...schritt, basis, davor: b ? kernVon(b) : null }, folge: false, netto: schritt };
+}
+
 /** Der Grund fuer den Neuaufbau ("Sportarten geändert: Fussball abgelegt, Radsport neu"). */
 export function sportwechselGrund(e: SportwechselEreignis): string {
   const teile = [
@@ -60,9 +110,25 @@ export function sportwechselGrund(e: SportwechselEreignis): string {
   return `Sportarten geändert: ${teile.join(", ")}`;
 }
 
+/**
+ * Traegt das Ereignis einen Wechsel? Ein Ereignis ohne abgelegte und ohne neue Sportart traegt nur
+ * den Stand eines geleerten Skeletts (`skelettFolge`, nach einem reinen Tausch von Haupt- und
+ * Zweitsportart) — fuer Kontext, Auftrag, /profil und die Folge ist es kein Wechsel.
+ */
+export function hatSportwechselKern(e: SportwechselKern | null | undefined): boolean {
+  return !!e && ((e.abgelegt?.length ?? 0) > 0 || (e.neu?.length ?? 0) > 0);
+}
+
+/** Das Ereignis ohne den Stand eines geleerten Skeletts — null, wenn ohne ihn kein Wechsel bleibt. */
+export function ohneSkelettFolge(e: SportwechselEreignis): SportwechselEreignis | null {
+  const { skelettFolge: _weg, ...rest } = e;
+  void _weg;
+  return hatSportwechselKern(rest) ? rest : null;
+}
+
 /** Gilt der Wechsel noch (die ersten SPORTWECHSEL_TAGE Tage, nach dem Zuercher Kalender)? */
 export function sportwechselLaeuft(e: SportwechselEreignis | null | undefined, heute: string): e is SportwechselEreignis {
-  if (!e?.am) return false;
+  if (!e?.am || !hatSportwechselKern(e)) return false;
   const tag = zurichDayKey(new Date(e.am));
   const tage = Math.round((Date.parse(`${heute}T00:00:00Z`) - Date.parse(`${tag}T00:00:00Z`)) / 86_400_000);
   return tage >= 0 && tage < SPORTWECHSEL_TAGE;

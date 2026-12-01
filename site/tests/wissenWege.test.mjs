@@ -154,8 +154,9 @@ test("im Export: die Startseite zeigt die neusten drei Artikel als Karten und ve
     assert.match(teil, new RegExp(`/fotos/${foto}-\\d+\\.webp`), `die Karte von ${a.slug} zeigt ihr Foto ${foto} nicht`);
   }
   assert.ok(teil.includes('href="/wissen"'), "kein Verweis auf alle Artikel");
-  // Vor den Fragen: wer bis dahin noch zoegert, findet hier den Weg ins Wissen.
-  assert.ok(html.indexOf('<section id="wissen"') < html.indexOf('<section id="fragen"'), "der Abschnitt steht nicht vor den Fragen");
+  // Seit dem 01.12.2026 (Entscheid Fynn) nach Fragen und Team, vor dem
+  // Schluss — vorher vor den Fragen. Sichtbar bleibt er (CLAUDE.md, „Wissensartikel nie ausser Sicht“).
+  assert.ok(html.indexOf('<section id="wissen"') > html.indexOf('<section id="fragen"'), "der Abschnitt steht nicht nach den Fragen");
 });
 
 test("im Export: jeder Artikel endet mit „Weiterlesen“ — die anderen, hoechstens drei, neuste zuerst", { skip: ohneBau }, () => {

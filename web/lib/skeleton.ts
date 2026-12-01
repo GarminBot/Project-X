@@ -42,6 +42,7 @@ import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { BLOCK_OPTION_SPORTARTEN } from "./grundmodell";
 import { falte } from "./falte";
 import { passtZurEinheit, sportFamilie, type SportFamilie } from "./sportFamilie";
+import { SPORTWECHSEL_FOLGE_MS } from "./sportwahl";
 
 const MAX_HINWEIS = 60;
 /** Dauer-Grenzen eines Tages ("laenger"/"kuerzer"): darunter und darueber ist es keine Abmachung, sondern ein Tippfehler. */
@@ -321,8 +322,24 @@ function sportwechselAus(roh: unknown, eintraege: SkelettEintrag[], wochenregeln
   const regeln = [...new Set(Array.isArray(w.regeln) ? w.regeln : [])].filter(
     (typ): typ is "qualitaet" | "vo2max" => (typ === "qualitaet" || typ === "vo2max") && wochenregeln.some((r) => r.typ === typ),
   );
-  if (offen.length === 0 && entfernt.length === 0 && regeln.length === 0) return null;
-  return { am: w.am, offen, entfernt, ...(regeln.length > 0 ? { regeln } : {}) };
+  // Der Stand vor einer Folge von Wechseln (30.11.2026, skelettNachSportwechselFolge) — nie
+  // verschachtelt: sein eigener Vermerk verliert hier `vorher`, `basis` und `stand`.
+  const vorher = w.vorher && typeof w.vorher === "object" ? normalisiereSkelett(ohneFolgeStand(w.vorher as TrainingSkeleton)) : null;
+  const basis = Array.isArray(w.basis) ? [...new Set(w.basis.filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim().slice(0, 30)))].slice(0, 12) : null;
+  const stand = typeof w.stand === "string" && w.stand ? w.stand.slice(0, 40) : null;
+  const folge = vorher && basis && stand ? { vorher, basis, stand } : null;
+  if (offen.length === 0 && entfernt.length === 0 && regeln.length === 0 && !folge) return null;
+  return { am: w.am, offen, entfernt, ...(regeln.length > 0 ? { regeln } : {}), ...(folge ?? {}) };
+}
+
+/** Der Vermerk ohne den Stand einer Folge — fuer `vorher` (keine Verschachtelung) und den Vergleich. */
+function ohneFolgeStand(s: TrainingSkeleton): TrainingSkeleton {
+  if (!s.sportwechsel) return s;
+  const { vorher: _v, basis: _b, stand: _s, ...rest } = s.sportwechsel;
+  void _v;
+  void _b;
+  void _s;
+  return { ...s, sportwechsel: rest };
 }
 
 export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
@@ -1316,6 +1333,129 @@ export function skelettNachSportwechsel(
       },
     }) ?? null
   );
+}
+
+/** JSON mit sortierten Schluesseln: dasselbe Objekt ergibt denselben Text, egal in welcher Reihenfolge es gebaut wurde. */
+function stabilesJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stabilesJson).join(",")}]`;
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    return `{${Object.keys(o)
+      .filter((k) => o[k] !== undefined)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${stabilesJson(o[k])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(v ?? null);
+}
+
+/**
+ * Der Fingerabdruck eines Skeletts — ohne Ausfaelle und ohne den Vermerk des Sportwechsels.
+ * Daran erkennt skelettNachSportwechselFolge, ob das Skelett seit dem letzten Wechsel noch so
+ * steht, wie der Wechsel es geschrieben hat. Ein Ausfall aendert ihn nicht: er ist keine
+ * Vereinbarung und laeuft neben den Wechseln her (mitAusfall, lib/verfuegbarkeit.ts).
+ */
+export function skelettFingerabdruck(s: TrainingSkeleton | null | undefined): string {
+  if (!s) return "leer";
+  const text = stabilesJson({
+    eintraege: s.eintraege,
+    ausschluesse: s.ausschluesse ?? [],
+    streichreihenfolge: s.streichreihenfolge ?? [],
+    wochenregeln: s.wochenregeln ?? [],
+    gesetztAm: s.gesetztAm,
+    quelle: s.quelle,
+    wortlaut: s.wortlaut ?? null,
+  });
+  // FNV-1a, 32 Bit: ohne Import, im Browser wie auf dem Server gleich.
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return `${h.toString(16).padStart(8, "0")}-${text.length}`;
+}
+
+export type SkelettFolgeErgebnis = {
+  /** Das Skelett zum Schreiben. undefined = unveraendert lassen, null = es bleibt keins. */
+  skelett: TrainingSkeleton | null | undefined;
+  /**
+   * Bleibt vom Skelett nichts uebrig, der Stand vor der Folge und die Sportarten davor — er
+   * faehrt im Ereignis mit (athlete_profiles.letzter_sportwechsel.skelettFolge), weil es keinen
+   * Vermerk mehr gibt, der ihn tragen koennte. Sonst null.
+   */
+  vorherFuerEreignis: { vorher: TrainingSkeleton; basis: string[] } | null;
+};
+
+/**
+ * Das Skelett nach einem Wechsel der Sportarten, gerechnet von dem Stand VOR der Folge
+ * (30.11.2026, SPORTWECHSEL_FOLGE_MS).
+ *
+ * skelettNachSportwechsel raeumt auf, was eine abgelegte Sportart betraf — und gab es nie
+ * zurueck. Wer auf /profil Radsport ab- und wieder ankreuzte (Konto 9bb8c1ed: 9 Sekunden
+ * dazwischen), verlor «Rad 1x pro Woche», die Sportart seiner Eintraege und seine Rad-Termine
+ * fuer immer. Hier zaehlt die NETTO-Aenderung seit dem ersten Wechsel der Folge, gerechnet vom
+ * Stand davor: kommt die Sportart zurueck, steht das Skelett wieder wie vorher.
+ *
+ * Der Stand davor gilt nur, solange das Skelett seither nicht anders geaendert wurde
+ * (`stand`, skelettFingerabdruck) — eine neue Vereinbarung (mergeSkelett) beantwortet den
+ * Wechsel und laesst den Vermerk ohnehin fallen. Ausfaelle sind keine Vereinbarung: es gelten
+ * die von heute. Ist das Skelett ganz verschwunden, traegt das Ereignis den Stand
+ * (`ereignisVorher`), sonst nichts.
+ */
+export function skelettNachSportwechselFolge(a: {
+  /** Das Skelett heute, normalisiert. */
+  aktuell: TrainingSkeleton | null;
+  /** Der Stand, den das letzte Ereignis traegt, falls das Skelett verschwunden ist. */
+  ereignisVorher?: { skelett?: TrainingSkeleton | null; basis?: string[] | null; am?: string | null } | null;
+  /** Die Sportarten vor diesem Schritt. */
+  vorherSportarten: readonly string[];
+  /** Die Sportarten nach diesem Schritt, die Hauptsportart zuerst. */
+  sportarten: readonly string[];
+  am: string;
+  /** Das Kontingent zur Bestaetigung vorlegen (nach der Einrichtung, wie skelettNachSportwechsel). */
+  kontingent: boolean;
+  /** Name und Suchwoerter einer Sportart (aus SPORTS) — fuer das Aufraeumen. */
+  beschreibe: (id: string) => { id: string; name: string; worte: string[] };
+}): SkelettFolgeErgebnis {
+  const jetzt = Date.parse(a.am);
+  const imFenster = (t: string | null | undefined) => {
+    const ms = t ? Date.parse(t) : NaN;
+    return Number.isFinite(ms) && Number.isFinite(jetzt) && jetzt - ms >= 0 && jetzt - ms < SPORTWECHSEL_FOLGE_MS;
+  };
+  const rec = a.aktuell?.sportwechsel;
+  let stand: TrainingSkeleton | null;
+  let basis: readonly string[];
+  let ausFolge = false;
+  if (a.aktuell && rec?.vorher && rec.basis && rec.stand === skelettFingerabdruck(a.aktuell) && imFenster(rec.am)) {
+    stand = normalisiereSkelett({ ...rec.vorher, ausfaelle: a.aktuell.ausfaelle ?? [] });
+    basis = rec.basis;
+    ausFolge = true;
+  } else if (!a.aktuell && a.ereignisVorher?.skelett && a.ereignisVorher.basis && imFenster(a.ereignisVorher.am)) {
+    stand = normalisiereSkelett(ohneFolgeStand(a.ereignisVorher.skelett));
+    basis = a.ereignisVorher.basis;
+    ausFolge = true;
+  } else {
+    stand = a.aktuell ? ohneFolgeStand(a.aktuell) : null;
+    basis = a.vorherSportarten;
+  }
+  if (!stand) return { skelett: undefined, vorherFuerEreignis: null };
+
+  const nachher = new Set(a.sportarten);
+  const vorher = new Set(basis);
+  const weg = [...vorher].filter((id) => !nachher.has(id)).map(a.beschreibe);
+  // In der Einrichtung ist eine dazugewaehlte Sportart kein Wechsel (wie bisher: dort gab es kein
+  // Ereignis und damit kein `neu`) — sonst raeumte jedes Ankreuzen das Skelett auf.
+  const neu = a.kontingent ? [...nachher].filter((id) => !vorher.has(id)).map((id) => ({ id, name: a.beschreibe(id).name })) : [];
+  const erg = skelettNachSportwechsel(stand, [...a.sportarten], weg, a.am, { neu, kontingent: a.kontingent });
+  // Netto nichts zu raeumen: unveraendert — oder, am Ende einer Folge, der Stand davor kehrt zurueck.
+  if (erg === stand) return { skelett: ausFolge ? stand : undefined, vorherFuerEreignis: null };
+  if (!erg) return { skelett: null, vorherFuerEreignis: { vorher: ohneFolgeStand(stand), basis: [...vorher] } };
+  const vermerk = erg.sportwechsel ?? { am: a.am, offen: [], entfernt: [] };
+  const mitStand = normalisiereSkelett({
+    ...erg,
+    sportwechsel: { ...vermerk, vorher: ohneFolgeStand(stand), basis: [...vorher], stand: skelettFingerabdruck(erg) },
+  });
+  return { skelett: mitStand ?? erg, vorherFuerEreignis: null };
 }
 
 /**

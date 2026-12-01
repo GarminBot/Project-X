@@ -134,6 +134,8 @@ export default async function CoachPage({
       lauf: profile.proactiveLastRun,
     },
     heuteIso,
+    undefined,
+    "athlet",
   );
   const einstellungen = (
     <CoachEinstellungen

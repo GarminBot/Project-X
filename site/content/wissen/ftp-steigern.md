@@ -2,7 +2,7 @@
 titel: "FTP steigern: Trainingsplan für Rennrad und Mountainbike"
 beschreibung: "FTP steigern auf Rennrad und Mountainbike: richtig testen, in welchen Wattbereichen trainieren, wie Intervalle wachsen und was realistisch ist."
 suchbegriff: "FTP steigern"
-datum: "2026-11-23"
+datum: "2026-11-26"
 bild: "sport-radsport"
 ---
 
@@ -43,7 +43,9 @@ Alles andere fährst du ruhig, in Zone 1 und 2. Warum das keine verlorene Zeit i
 
 ## Wie viel Intensität in die Woche gehört
 
-Die Zahl der harten Einheiten richtet sich nach deinen Wochenstunden: zwei unter sechs Stunden, zwei bis drei zwischen sechs und zehn, drei darüber. Das ist eine Untergrenze, kein Ziel, und der Abstand zählt mehr als die Anzahl. Ein harter Reiz braucht 48 bis 72 Stunden, bis der Körper ihn verarbeitet hat. Ab 45 Jahren liegen zwischen zwei harten Tagen 72 Stunden, und dann sind es höchstens zwei pro Woche.
+Wie viele harte Einheiten in eine Woche passen, hängt von deinen Wochenstunden ab. Mit etwas Trainingserfahrung sind es als Richtwert zwei unter sechs Stunden, zwei bis drei zwischen sechs und zehn und drei darüber. Mehr bringt selten mehr, denn der Abstand zählt mehr als die Anzahl: Ein harter Reiz braucht 48 bis 72 Stunden, bis der Körper ihn verarbeitet hat.
+
+Zwei Ausnahmen gehen diesem Richtwert vor. Ab 45 Jahren sind es höchstens zwei harte Tage pro Woche, auch wenn du mehr als zehn Stunden fährst, und zwischen ihnen liegen 72 Stunden. Und wer gerade erst strukturiert anfängt oder nach einer Pause zurückkommt, beginnt mit weniger harten Einheiten und steigert erst, wenn die geplanten Wochen über einen Monat und mehr ohne Beschwerden aufgehen.
 
 Der Rest ist ruhig. Wer mehr als acht bis zehn Stunden fährt, ist rund 80 Prozent der Zeit locker unterwegs. Mit wenig Zeit wiegen die harten Einheiten schwerer: Unter vier Stunden pro Woche kann der harte Anteil bis rund ein Drittel betragen. Zusätzliche harte Tage ohne Erholung dazwischen bringen selten, was sie kosten – sie nehmen der nächsten harten Einheit die Qualität.
 
@@ -95,7 +97,7 @@ Bleibt die FTP zweimal hintereinander hinter dem zurück, was du erwartet hast, 
 
 ## Block statt Gleichmass?
 
-Für erfahrene Fahrerinnen und Fahrer gibt es eine Alternative zur gleichmässigen Verteilung: eine Blockphase von vier bis zwölf Wochen vor dem Saisonhöhepunkt. Sie beginnt mit einer Woche mit bis zu fünf harten Einheiten, danach folgen drei Wochen mit viel ruhigem Umfang und je einer harten Einheit. In Studien mit gut trainierten Radfahrern legten die Leistung an der Schwelle und die VO2max so stärker zu als mit gleichmässig verteilter Intensität. Eine andere Studie über zwölf Wochen fand allerdings keinen Unterschied. Der Block ist darum eine Option für Fortgeschrittene mit einem klaren Ziel, nicht der Normalfall – und für Einsteiger nicht gedacht.
+Für erfahrene Fahrerinnen und Fahrer gibt es eine Alternative zur gleichmässigen Verteilung: eine Blockphase von vier bis zwölf Wochen vor dem Saisonhöhepunkt. Sie beginnt mit einer Woche mit bis zu fünf harten Einheiten, danach folgen drei Wochen mit viel ruhigem Umfang und je einer harten Einheit. In Studien mit gut trainierten Radfahrern legten die Leistung an der Schwelle und die VO2max so stärker zu als mit gleichmässig verteilter Intensität. Eine andere Studie über zwölf Wochen fand allerdings keinen Unterschied. Der Block ist darum eine Option für Fortgeschrittene mit einem klaren Ziel, nicht der Normalfall – für Einsteiger nicht gedacht und ab 45 Jahren nur in einer zurückhaltenderen Fassung.
 
 ## Mountainbike: FTP im Gelände
 
@@ -107,7 +109,7 @@ Ein FTP-Test und harte Intervalle sind anstrengend, aber sie sollen nicht wehtun
 
 ## Was Sniixx Coach dabei übernimmt
 
-Sniixx Coach schreibt deinen Trainingsplan zwei Wochen voraus, Tag für Tag mit Dauer, Typ und Ziel, und schickt die Einheiten auf Wunsch als strukturiertes Training auf deine Garmin-Uhr. Dahinter steckt Sportwissenschaft – Zonen, Periodisierung, Erholung – in Code gerechnet. Das Sprachmodell formuliert, es erfindet nicht.
+Sniixx Coach schreibt deinen Trainingsplan bis zu zwei Wochen voraus, Tag für Tag mit Dauer, Typ und Ziel, und schickt die Einheiten auf Wunsch als strukturiertes Training auf deine Garmin-Uhr. Dahinter steckt Sportwissenschaft – Zonen, Periodisierung, Erholung – in Code gerechnet. Das Sprachmodell formuliert, es erfindet nicht.
 
 Deine Fahrten kommen über Garmin, Strava, Wahoo, Zwift, MyWhoosh oder Intervals.icu. Nach dem Aufwachen meldet sich der Coach mit der Analyse deiner Nacht, und deine Erholungswerte stehen gegen deine eigene Norm, über mehrere Tage. Kippt etwas, wird die harte Einheit zurückgestuft, bevor du sie fährst. Kommt am Samstag eine Gruppenausfahrt dazu, sagst du es dem Coach auf Telegram, WhatsApp oder im Browser: Er trägt sie ein und passt die Woche an. Sniixx stellt keine Diagnosen und ersetzt keine Ärztin und keinen Arzt.
 

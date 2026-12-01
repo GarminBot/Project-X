@@ -163,3 +163,19 @@ test("die Hilfsfunktionen", async (t) => {
     assert.match(tonKlasse(undefined), /text-faint/);
   });
 });
+
+// ── /coach fuer ein neues Konto (Chlauslauf-Audit, 01.12.2026) ─────────────
+test("ein neues Konto liest auf /coach keine Betriebssprache in Rot — /admin behaelt die Diagnose", () => {
+  const neu = { aktiv: true, datum: null, reserviertSeit: null, lauf: null };
+  const athlet = briefingLage(neu, HEUTE, JETZT, "athlet");
+  assert.doesNotMatch(athlet.text, /Hintergrund-Lauf/);
+  assert.notEqual(athlet.ton, "schlecht");
+  assert.equal(athlet.ton, undefined);
+  // Dieselbe Lage auf /admin/technik: die Diagnose bleibt.
+  assert.deepEqual(briefingLage(neu, HEUTE, JETZT), { text: "offen — noch kein Hintergrund-Lauf", ton: "schlecht" });
+  // Ein Konto, das schon Morgengruesse bekam und keinen Lauf hat: auch auf /coach rot.
+  const bestehend = briefingLage({ ...neu, datum: "2026-11-20" }, HEUTE, JETZT, "athlet");
+  assert.equal(bestehend.ton, "schlecht");
+  const coach = readFileSync(new URL("../app/coach/page.tsx", import.meta.url), "utf8");
+  assert.match(coach, /heuteIso,\s*undefined,\s*"athlet",\s*\);/, "/coach fragt nicht in der Sicht des Athleten");
+});

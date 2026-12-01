@@ -19,17 +19,29 @@
 import Link from "next/link";
 import { requireExistingUser } from "@/lib/auth";
 import { leseProbezeitAnker } from "@/lib/repo";
-import { PROBEZEIT_TAGE, probezeitAktiv, probezeitLage, probezeitTageFuer, probezeitText } from "@/lib/probezeit";
+import { probezeitAktiv, probezeitLage, probezeitTageFuer, probezeitText } from "@/lib/probezeit";
 import { JAHR_ERSPARNIS_CHF, LEERES_ABO, PREISE, type AboPlan } from "@/lib/abo";
 import { gleicheAboAb } from "@/lib/aboAbgleich";
 import { zeitzoneOderZurich } from "@/lib/time";
 import { AboPauseAbschnitt, type PauseSuche } from "@/components/AboPauseAbschnitt";
 import { stripeKonfiguriert } from "@/lib/stripe";
 import { fordereEmpfehlungsCodeAction, oeffnePortalAction, starteCheckoutAction, type AboFehler } from "@/lib/aboActions";
-import { BELOHNUNG_RAPPEN, BONUS_TAGE, MAX_OFFENE_CODES, uebersicht } from "@/lib/empfehlungen";
+import {
+  BELOHNUNG_RAPPEN,
+  BONUS_TAGE,
+  einladungsTage,
+  chfText,
+  HALTEFRIST_TAGE,
+  MAX_OFFENE_CODES,
+  SPEZIAL_BELOHNUNG_RAPPEN,
+  SPEZIAL_WERBER_TAGE,
+  uebersicht,
+  WERBER_TAGE,
+} from "@/lib/empfehlungen";
 import { publicAppUrl } from "@/lib/appUrl";
-import { EmpfehlungsBlock } from "@/components/EmpfehlungsBlock";
+import { EmpfehlungsBlock, SpezialcodeBlock } from "@/components/EmpfehlungsBlock";
 import { Hinweis } from "@/components/dashboard/Bausteine";
+import { vorname } from "@/lib/vorname";
 import SubmitButton from "@/components/SubmitButton";
 import { doppeltBezahlt, mcpHaeltSyncWach } from "@/lib/mcp/zugang";
 import { leseMcpKonto } from "@/lib/mcp/kontoRepo";
@@ -83,6 +95,10 @@ export default async function AboSeite({
   // Ein pausiertes Abo ist ein Abo: nichts zu kaufen, das Kundenportal bleibt.
   const abgeschlossen = lage.status === "abo" || lage.status === "pausiert";
   const brauchtKeins = lage.status === "freigeschaltet" && lage.bis == null;
+  // Kam der Athlet ueber eine Einladung, bekommt er nach seiner ersten Zahlung
+  // Tage dazu (seit 28.11.2026) — dieselbe Funktion wie der Webhook, der sie
+  // anhaengt (lib/empfehlungen.ts gewaehreEinladungsTage).
+  const einladungsBonus = !abgeschlossen && !brauchtKeins ? await einladungsTage(user.sub) : null;
   // Ein eigenes Abo fuer KI-Apps neben dem Coach, der es einschliesst: der
   // Athlet zahlt doppelt, bis er es kuendigt (lib/mcp/zugang.ts doppeltBezahlt).
   const doppelt = doppeltBezahlt(lage, await leseMcpKonto(user.sub));
@@ -170,6 +186,14 @@ export default async function AboSeite({
           {!konfiguration.ok && (
             <Hinweis art="warnung">
               Die Zahlung ist noch nicht eingerichtet — der Betreiber muss Stripe zuerst freischalten. Bis dahin ändert sich an deinem Zugang nichts.
+            </Hinweis>
+          )}
+
+          {einladungsBonus && einladungsBonus.tage > 0 && (
+            <Hinweis>
+              Du kommst über eine Einladung{einladungsBonus.werberName ? ` von ${vorname(einladungsBonus.werberName)}` : ""}: nach deiner
+              ersten Zahlung bekommst du {einladungsBonus.tage} Tage gratis dazu — die nächste Zahlung kommt {einladungsBonus.tage} Tage
+              später, beim Monatsabo nach {30 + einladungsBonus.tage} statt 30 Tagen.
             </Hinweis>
           )}
 
@@ -274,13 +298,30 @@ export default async function AboSeite({
       )}
 
       <section className="rise rise-4 space-y-4 border-t border-hairline pt-6">
-        <div>
-          <h2 className="abschnitt-titel">Freunde einladen</h2>
-          <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
-            Wer über deine Einladung kommt, bekommt {BONUS_TAGE} Tage extra — {PROBEZEIT_TAGE + BONUS_TAGE} statt{" "}
-            {PROBEZEIT_TAGE}. Schliesst er danach ein Abo ab, bekommst du einen Monat gratis.
-          </p>
-        </div>
+        {/* Ein Spezialcode (lib/invites.ts) ersetzt die einmaligen Einladungen:
+            er gilt mehrfach und bringt dem Werber mehr — daneben hiesse
+            „Einladung erzeugen“ nur, schlechtere Bedingungen anzubieten. */}
+        {empfehlung.spezialcodes.length > 0 ? (
+          <>
+            <div>
+              <h2 className="abschnitt-titel">Dein persönlicher Code</h2>
+              <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
+                Er gilt für beliebig viele. Wer sich damit registriert und ein Abo abschliesst, bekommt nach der ersten Zahlung{" "}
+                {BONUS_TAGE} Tage gratis dazu. Für jeden, der bezahlt und sein Abo {HALTEFRIST_TAGE} Tage behält, bekommst du {SPEZIAL_WERBER_TAGE} Tage
+                gratis: {chfText(SPEZIAL_BELOHNUNG_RAPPEN)} CHF Guthaben, verrechnet mit deiner nächsten Rechnung.
+              </p>
+            </div>
+            <SpezialcodeBlock codes={empfehlung.spezialcodes} basisUrl={publicAppUrl().replace(/\/+$/, "")} />
+          </>
+        ) : (
+          <div>
+            <h2 className="abschnitt-titel">Freunde einladen</h2>
+            <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
+              Wer über deine Einladung kommt und ein Abo abschliesst, bekommt nach seiner ersten Zahlung {BONUS_TAGE} Tage gratis
+              dazu — und du {WERBER_TAGE} Tage gratis, wenn er sein Abo {HALTEFRIST_TAGE} Tage behält.
+            </p>
+          </div>
+        )}
         {codeFehler && <Hinweis art="warnung">{codeFehler}</Hinweis>}
         {neuerCode === "1" && <Hinweis>Neue Einladung erzeugt — teil den Link mit deinem Freund.</Hinweis>}
         {empfehlung.guthabenRappen > 0 && (
@@ -289,20 +330,26 @@ export default async function AboSeite({
             ein Abo abschliesst.
           </Hinweis>
         )}
-        <EmpfehlungsBlock
-          codes={empfehlung.offeneCodes}
-          basisUrl={publicAppUrl().replace(/\/+$/, "")}
-          bonusTage={BONUS_TAGE}
-          praemieChf={BELOHNUNG_RAPPEN / 100}
-          maxOffen={MAX_OFFENE_CODES}
-          darfAnfordern={empfehlung.darfCodeAnfordern}
-          anfordern={fordereEmpfehlungsCodeAction}
-        />
-        {(empfehlung.eingeloest > 0 || empfehlung.ausgeschuettet > 0) && (
-          <p className="text-[13px] text-muted">
-            {empfehlung.eingeloest} eingelöst · {empfehlung.ausgeschuettet} Prämie(n) gutgeschrieben
-            {empfehlung.wartend > 0 ? ` · ${empfehlung.wartend} in Wartezeit` : ""}
-          </p>
+        {empfehlung.spezialcodes.length === 0 && (
+          <>
+            <EmpfehlungsBlock
+              codes={empfehlung.offeneCodes}
+              basisUrl={publicAppUrl().replace(/\/+$/, "")}
+              bonusTage={BONUS_TAGE}
+              werberTage={WERBER_TAGE}
+              praemieChf={chfText(BELOHNUNG_RAPPEN)}
+              haltefristTage={HALTEFRIST_TAGE}
+              maxOffen={MAX_OFFENE_CODES}
+              darfAnfordern={empfehlung.darfCodeAnfordern}
+              anfordern={fordereEmpfehlungsCodeAction}
+            />
+            {(empfehlung.eingeloest > 0 || empfehlung.ausgeschuettet > 0) && (
+              <p className="text-[13px] text-muted">
+                {empfehlung.eingeloest} eingelöst · {empfehlung.ausgeschuettet} Prämie(n) gutgeschrieben
+                {empfehlung.wartend > 0 ? ` · ${empfehlung.wartend} in Wartezeit` : ""}
+              </p>
+            )}
+          </>
         )}
       </section>
 

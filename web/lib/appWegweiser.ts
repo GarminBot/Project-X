@@ -211,7 +211,7 @@ export const WEGWEISER: readonly WegweiserSeite[] = [
       { beschriftung: "Abo abschliessen" },
       { beschriftung: "Abo verwalten", was: "kündigen, Zahlungsmittel, Rechnungen — im Kundenportal von Stripe" },
       { beschriftung: "Pause", was: "Abo pausieren" },
-      { beschriftung: "Freunde einladen", was: "Einladungslink mit zusätzlichen Probetagen" },
+      { beschriftung: "Freunde einladen", was: "Einladungslink: wer damit ein Abo abschliesst, bekommt nach der ersten Zahlung Tage gratis dazu" },
     ],
   },
   {

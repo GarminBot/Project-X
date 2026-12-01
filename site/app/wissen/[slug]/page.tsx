@@ -126,8 +126,8 @@ export default async function ArtikelSeite({ params }: { params: Promise<{ slug:
       </article>
       {weiter.length > 0 && (
         <section id="weiterlesen" aria-labelledby="weiterlesen-titel" className="border-t border-linie">
-          <div className="mx-auto w-full max-w-[1280px] px-5 py-14 sm:px-8 sm:py-20">
-            <h2 id="weiterlesen-titel" className="hebe mb-10 text-[28px] font-extrabold leading-[1.05] tracking-[-0.025em] text-tinte sm:mb-12 sm:text-[36px]">
+          <div className="mx-auto w-full max-w-[1280px] px-5 sm:px-8 abschnitt">
+            <h2 id="weiterlesen-titel" className="hebe mb-7 titel-abschnitt text-tinte sm:mb-12">
               Weiterlesen
             </h2>
             <ArtikelKarten liste={weiter} reihe ebene={3} />

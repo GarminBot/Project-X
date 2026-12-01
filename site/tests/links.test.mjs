@@ -99,3 +99,39 @@ test("jede Funktions-Karte der Startseite hat ihren Abschnitt auf /funktionen", 
   assert.equal(slug("Ernährung"), "ernaehrung");
   assert.equal(slug("Der Coach"), "der-coach");
 });
+
+test("jede USP-Kachel der Startseite führt auf einen Abschnitt, den es gibt", () => {
+  // Seit dem 01.12.2026 verlinkt jede Kachel (components/UspLeiste.tsx,
+  // USP_ZIELE) auf ihre Unterseite. Ein umbenannter Abschnitt auf
+  // /funktionen liesse den Link sonst still ins Leere zeigen.
+  const quelle = readFileSync(path.join(SITE, "components", "UspLeiste.tsx"), "utf8");
+  const block = /USP_ZIELE[^=]*=\s*\{([\s\S]*?)\n\};/.exec(quelle)?.[1] ?? "";
+  const ziele = Object.fromEntries([...block.matchAll(/"([^"]+)":\s*"([^"]+)"/g)].map((m) => [m[1], m[2]]));
+  const kacheln = abschnitte(trenneKopf(readFileSync(path.join(SITE, "content", "start", "usp.md"), "utf8")).text).teile.map((t) => t.titel);
+  assert.equal(kacheln.length, 6);
+  const funktionen = new Set(abschnitte(trenneKopf(readFileSync(path.join(SITE, "content", "funktionen.md"), "utf8")).text).teile.map((t) => slug(t.titel)));
+  for (const k of kacheln) {
+    const ziel = ziele[k];
+    assert.ok(ziel, `Kachel „${k}“ hat kein Ziel in USP_ZIELE`);
+    const [pfad, anker] = ziel.split("#");
+    if (pfad === "") {
+      assert.match(readFileSync(path.join(SITE, "components", "Einrichtung.tsx"), "utf8"), new RegExp(`id="${anker}"`), `#${anker} gibt es auf der Startseite nicht`);
+    } else if (pfad === "/funktionen") {
+      assert.ok(funktionen.has(anker), `Kachel „${k}“: /funktionen#${anker} gibt es nicht`);
+    } else {
+      assert.ok(alleSeiten().some((s) => s.pfad === pfad), `Kachel „${k}“: ${pfad} ist keine Seite`);
+    }
+  }
+});
+
+test("die Vertrauens-Karten der Startseite führen auf Seiten und Anker, die es gibt", () => {
+  const start = readFileSync(path.join(SITE, "app", "page.tsx"), "utf8");
+  const block = /VERTRAUEN_LINKS[^=]*=\s*\{([\s\S]*?)\n\};/.exec(start)?.[1] ?? "";
+  const ziele = [...block.matchAll(/href: "([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(ziele.length, 3);
+  for (const z of ziele) {
+    const [pfad, anker] = z.split("#");
+    assert.ok(pfad === "/datenschutz" || alleSeiten().some((s) => s.pfad === pfad), `${pfad} ist keine Seite`);
+    if (anker) assert.match(readFileSync(path.join(SITE, "app", pfad.slice(1), "page.tsx"), "utf8"), new RegExp(`id="${anker}"`), `${z}: den Anker gibt es nicht`);
+  }
+});

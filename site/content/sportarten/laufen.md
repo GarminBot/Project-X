@@ -8,7 +8,7 @@
 sportart: Laufsport
 titel: Trainingsplan Laufen
 seitentitel: "Trainingsplan Laufen: individuell, täglich angepasst"
-beschreibung: "Trainingsplan Laufen vom ersten Zehner bis zum Marathon: zwei Wochen voraus geplant, an Puls, Pace und Erholung angepasst und auf deiner Garmin-Uhr."
+beschreibung: "Trainingsplan Laufen vom ersten Zehner bis zum Marathon: bis zu zwei Wochen voraus geplant, an Puls, Pace und Erholung angepasst und auf deiner Garmin-Uhr."
 untertitel: Vom ersten Zehner bis zum Marathon. Ein Laufplan, der deine Woche kennt und jeden Tag nachrechnet.
 kachel: Vom ersten Zehner bis zum Marathon, nach Puls und Pace.
 stand: erprobt
@@ -17,7 +17,7 @@ artikel: trainingsplan-10-km, halbmarathon-trainingsplan-periodisierung, maratho
 
 ## Was dein Laufplan berücksichtigt
 
-Ein Laufplan aus dem Internet kennt dein Ziel. Dein Plan bei Sniixx kennt auch deine Woche: den Lauftreff am Dienstag, den Ruhetag am Montag, die Nacht von gestern. Er reicht zwei Wochen voraus, Tag für Tag mit Dauer, Typ und einem Ziel in Puls oder Pace, und er wird nachgerechnet, sobald sich etwas ändert.
+Ein Laufplan aus dem Internet kennt dein Ziel. Dein Plan bei Sniixx kennt auch deine Woche: den Lauftreff am Dienstag, den Ruhetag am Montag, die Nacht von gestern. Er reicht bis zu zwei Wochen voraus, Tag für Tag mit Dauer, Typ und einem Ziel in Puls oder Pace, und er wird nachgerechnet, sobald sich etwas ändert.
 
 Gebaut ist er aus ruhigen Läufen für das Fundament, einem langen Lauf und harten Einheiten an der Schwelle oder darüber. Dazu kommt Kraft, mindestens einmal pro Woche.
 

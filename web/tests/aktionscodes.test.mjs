@@ -298,3 +298,43 @@ test("AGB und Datenschutz sagen, was ein Aktionscode tut — mit den Werten aus 
   assert.ok(dauer, `CODE_COOKIE_SEKUNDEN ist ${CODE_COOKIE_SEKUNDEN} — Datenschutzerklärung („Technisches“) und diesen Test nachziehen`);
   assert.ok(ds.includes(`Aktionscode, den du vor einer Anmeldung mit Google eingetragen hast, bis zu deiner Registrierung (${dauer})`), `die Datenschutzerklärung nennt für das Code-Cookie nicht „${dauer}“`);
 });
+
+test("wendeAktionscodeAn: scheitert das Schreiben, einmal wiederholen, dann Alarm an den Betreiber — nie still 14 Tage", async () => {
+  // Ein Aussetzer: beim zweiten Versuch klappt es, kein Alarm.
+  let versuche = 0;
+  const alarme = [];
+  const alarm = async (art, text) => (alarme.push({ art, text }), true);
+  const einmalWeg = async () => {
+    versuche += 1;
+    if (versuche === 1) throw new Error("connection terminated");
+  };
+  assert.equal(await wendeAktionscodeAn("konto-a", CHLAUS, NACH_STICHTAG, { schreibe: einmalWeg, alarm }), 16);
+  assert.equal(versuche, 2, "kein zweiter Versuch");
+  assert.equal(alarme.length, 0);
+
+  // Zweimal weg: Alarm mit Konto und Code, die Funktion wirft trotzdem nicht.
+  const immerWeg = async () => {
+    throw new Error("connection terminated");
+  };
+  assert.equal(await wendeAktionscodeAn("konto-b", CHLAUS, NACH_STICHTAG, { schreibe: immerWeg, alarm }), 0);
+  assert.equal(alarme.length, 1, "der Betreiber erfaehrt es nicht");
+  assert.match(alarme[0].art, /konto-b/, "je Konto eine eigene Art, sonst schluckt die Tagessperre den zweiten Fall");
+  assert.match(alarme[0].text, /konto-b/);
+  assert.match(alarme[0].text, new RegExp(CHLAUS.code));
+
+  // Auch ein scheiternder Alarm laesst die Registrierung stehen.
+  const kaputt = async () => {
+    throw new Error("telegram weg");
+  };
+  assert.equal(await wendeAktionscodeAn("konto-c", CHLAUS, NACH_STICHTAG, { schreibe: immerWeg, alarm: kaputt }), 0);
+});
+
+test("Datenschutzerklärung nennt beide Namen des Codes in der Adresse — ohne neue Fassung", async () => {
+  const ds = readFileSync(new URL("../content/datenschutz.md", import.meta.url), "utf8");
+  // Die Website reicht den Code auf Folgeseiten als `aktion` weiter (Website-Bauer, 01.12.2026).
+  assert.match(ds, /Aktions- oder Einladungscode \(`einladung`, auf weiteren Seiten der Website `aktion`, etwa im QR-Code eines Flyers\)/);
+  // Eine Praezisierung, keine neue Verarbeitung: der Stand (daran haengt die gespeicherte
+  // Fassung, lib/einwilligung.ts) bleibt, und niemand muss neu einwilligen.
+  const { standAus } = await import("../lib/einwilligung.ts");
+  assert.equal(standAus(ds), "2026-11-23");
+});

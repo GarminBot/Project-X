@@ -119,13 +119,13 @@ function BlockAnsicht({ block }: { block: Block }) {
   switch (block.art) {
     case "h1":
       return (
-        <h1 className="max-w-[20ch] pt-2 text-[40px] font-extrabold leading-[1.0] tracking-[-0.03em] text-tinte sm:text-[56px]">
+        <h1 className="titel-seite max-w-[20ch] pt-2 text-tinte">
           <Text teile={block.inhalt} />
         </h1>
       );
     case "h2":
       return (
-        <h2 className="max-w-[28ch] pt-10 text-[26px] font-extrabold leading-[1.08] tracking-[-0.025em] text-tinte sm:text-[32px]">
+        <h2 className="max-w-[28ch] pt-8 text-[23px] font-extrabold leading-[1.1] tracking-[-0.025em] text-tinte sm:text-[28px]">
           <Text teile={block.inhalt} />
         </h2>
       );

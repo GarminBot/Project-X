@@ -31,7 +31,7 @@ import { classifySport } from "@/lib/trainingLoad";
 import { eingabenAusHistorie } from "@/lib/levelRule";
 import { berechneTrainingsRealitaet } from "@/lib/trainingsRealitaet";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
-import { SPORTS, type Level } from "@/lib/framework";
+import { SPORTS } from "@/lib/framework";
 import { COACH_STIL_ANZEIGE } from "@/lib/coachStil";
 import { shiftIsoDate, todayIsoIn, zeitzoneOderZurich } from "@/lib/time";
 import {
@@ -56,6 +56,8 @@ import SchrittCoach from "@/components/einrichten/SchrittCoach";
 import SchrittGesundheit from "@/components/einrichten/SchrittGesundheit";
 import SchrittPlan from "@/components/einrichten/SchrittPlan";
 import SchrittAbschluss, { type Zeile } from "@/components/einrichten/SchrittAbschluss";
+import { SicherungsRahmen } from "@/components/einrichten/Bausteine";
+import { erfahrungsStand } from "@/lib/einrichtenWeiter";
 import { getMemoryEntries } from "@/lib/repo";
 import { QUELLE_ONBOARDING } from "@/lib/einrichtenGesundheit";
 import { LEVELS } from "@/lib/framework";
@@ -147,7 +149,9 @@ export default async function EinrichtenPage({ searchParams }: { searchParams: P
         </p>
       ) : null}
 
-      <Inhalt schritt={schritt} userId={user.sub} profile={profile} params={params} heute={heute} frischVerbunden={frischVerbunden} />
+      <SicherungsRahmen key={schritt}>
+        <Inhalt schritt={schritt} userId={user.sub} profile={profile} params={params} heute={heute} frischVerbunden={frischVerbunden} />
+      </SicherungsRahmen>
     </div>
   );
 }
@@ -249,7 +253,7 @@ async function Inhalt({
       return (
         <SchrittErfahrung
           jahre={profile.trainingAgeYears}
-          level={schrittErledigt(gespeichert, "erfahrung") ? (profile.level as Level) : null}
+          level={erfahrungsStand({ erledigt: schrittErledigt(gespeichert, "erfahrung"), level: profile.level, trainingAgeYears: profile.trainingAgeYears }).level}
           historie={{
             longestKm: historie.longestKm != null ? Math.round(historie.longestKm) : null,
             einheitenProWoche: historie.einheitenProWoche != null ? Math.round(historie.einheitenProWoche * 2) / 2 : null,

@@ -57,8 +57,10 @@ import {
   getAbgeschlosseneGesundheitstage,
   merkeAnbieterSperre,
   leseAnbieterSperre,
+  einmalJeTag,
 } from "./repo";
 import { shiftIsoDate, todayIsoIn, zeitzoneOderZurich } from "./time";
+import { bodyBatteryAbschnitte, herzfrequenzWerte, hrvAusAntwort } from "./garminTageswerte";
 
 const ACTIVITY_SYNC_LOOKBACK_DAYS = 90;
 // getHeartRate()/getHrvStatus() erlauben nur Einzeltage (kein Zeitraum wie
@@ -626,9 +628,6 @@ export async function syncGarminForUser(userId: string): Promise<number> {
   );
   const brauchtAbruf = (iso: string) => immerNeu.has(iso) || !abgeschlossen.has(iso);
   const uebersprungeneTage = healthTage.filter((iso) => !brauchtAbruf(iso)).length;
-  // Ein Datum als Date fuer das SDK — 12:00 UTC, damit keine Zeitzone der
-  // Welt es auf den Nachbartag schiebt.
-  const alsDate = (iso: string) => new Date(`${iso}T12:00:00Z`);
 
   const byDate = new Map<
     string,
@@ -717,7 +716,30 @@ export async function syncGarminForUser(userId: string): Promise<number> {
   }
 
   try {
-    const bodyBattery = await sdk.health.getBodyBattery({ start: healthSince, end: new Date() });
+    // In Abschnitten von hoechstens 28 Tagen: ueber 60 Tage (Erst-Sync)
+    // antwortete Garmin mit 400, und die ganze Historie fehlte. Die Teile
+    // werden der Reihe nach geholt und zusammengefuegt; das Format bleibt das
+    // von Garmin (eine Liste von Tagesberichten).
+    // Je Abschnitt ein eigenes try: scheitert einer, bleiben die gelungenen,
+    // und der Fehler wird unten EINMAL gemeldet (der erste). Ein Rate-Limit
+    // bricht ab, wie in den Tagesschleifen.
+    const teile: unknown[] = [];
+    let abschnittFehler: unknown = null;
+    for (const abschnitt of bodyBatteryAbschnitte(healthSince, new Date())) {
+      try {
+        const r = await sdk.health.getBodyBattery(abschnitt);
+        if (Array.isArray(r)) teile.push(...r);
+        else if (r) teile.push(r);
+      } catch (err) {
+        abschnittFehler ??= err;
+        if (err instanceof GarminRateLimitError) {
+          rateLimited = true;
+          break;
+        }
+      }
+    }
+    if (abschnittFehler) meldeBodyBatteryFehler(abschnittFehler);
+    const bodyBattery: unknown = teile;
     // Je Tag der Hoechstwert des Morgens — so voll ist die Batterie nach der Nacht
     // (lib/garminBodyBattery.ts). Bis zum 16.11.2026 las diese Stelle nur `calendarDate`,
     // Garmin schickt `date`: gespeichert wurde nie ein Wert, und jeder Lauf meldete einen Fehler.
@@ -733,6 +755,9 @@ export async function syncGarminForUser(userId: string): Promise<number> {
       );
     }
   } catch (err) {
+    meldeBodyBatteryFehler(err);
+  }
+  function meldeBodyBatteryFehler(err: unknown): void {
     if (err instanceof GarminValidationError) {
       console.error(`syncGarminForUser: Body-Battery-Validierung fehlgeschlagen für User ${userId}: ${err.issues.join(", ")}`);
     } else {
@@ -759,19 +784,24 @@ export async function syncGarminForUser(userId: string): Promise<number> {
   );
   // rateLimited ist bewusst schon oben deklariert (vor der Schlaf-Schleife) —
   // ein Limit, das dort auftrat, gilt hier weiter.
-  let hrvMatched = 0;
+  let hrvUnbekannt: { iso: string; felder: string[] } | null = null;
   let hrUebersprungen = 0;
   for (const iso of healthTage) {
     if (rateLimited) break;
     if (!brauchtAbruf(iso)) continue;
-    const d = alsDate(iso);
 
     try {
       // Liegt fuer den Tag bereits Garmins eigener Wert vor, waere die
       // Naeherung ohnehin zum Verwerfen bestimmt — Anfrage gespart.
+      // Ueber garminRawGet statt sdk.health.getHeartRate: fuer einen Tag ohne
+      // Messung schickt Garmin `heartRateValues: null`, das Schema des SDK
+      // kennt nur "fehlt", und jeder Takt schrieb einen Validierungsfehler ins
+      // Log (rund 2'100 in 7 Tagen bei 6 Konten). Derselbe Pfad wie im SDK.
       const hr =
-        bekannteMethoden.get(iso) === RHR_DEVICE ? (hrUebersprungen++, null) : await sdk.health.getHeartRate(d);
-      const values = (hr?.heartRateValues ?? []).map(([, v]) => v).filter((v): v is number => v != null);
+        bekannteMethoden.get(iso) === RHR_DEVICE
+          ? (hrUebersprungen++, null)
+          : await garminRawGet(userId, `/wellness-service/wellness/dailyHeartRate/${displayName}`, { date: iso });
+      const values = herzfrequenzWerte(hr);
       if (values.length > 0) {
         // AUSDRUECKLICH als Naeherung gekennzeichnet — und damit nur noch ein
         // LUECKENFUELLER. Das Tagesminimum der Herzfrequenzkurve ist kein
@@ -804,21 +834,14 @@ export async function syncGarminForUser(userId: string): Promise<number> {
       // Kommentar bei garminRawGet (identisches Validierungsproblem wie bei
       // Schlaf: hrvSummary ist im SDK-Schema .optional(), nicht .nullable()).
       const payload = await garminRawGet(userId, `/hrv-service/hrv/${iso}`);
-      const summary = payload?.hrvSummary;
-      if (summary && typeof summary === "object" && !Array.isArray(summary)) {
-        const summaryObj = summary as Record<string, unknown>;
-        const value = summaryObj.lastNightAvg ?? summaryObj.weeklyAvg;
-        if (typeof value === "number") {
-          entry(iso).hrv = value;
-          hrvMatched++;
-        } else {
-          // Feldname stimmt nicht mit den angenommenen ("lastNightAvg"/
-          // "weeklyAvg") überein. Rohe Keys loggen, damit sich das Mapping
-          // ohne Rätselraten korrigieren lässt.
-          console.error(
-            `syncGarminForUser: HRV-Summary ohne bekanntes Feld für User ${userId} (${iso}). Vorhandene Keys: ${Object.keys(summaryObj).join(", ")}`,
-          );
-        }
+      // Eine Uhr ohne HRV liefert keine Zusammenfassung: das ist kein Fehler.
+      // Nur eine Zusammenfassung OHNE bekanntes Feld ist ein unbekanntes Format
+      // (hrvAusAntwort, lib/garminTageswerte.ts) — gemeldet unten, einmal am Tag.
+      const lage = hrvAusAntwort(payload);
+      if (lage.art === "wert") {
+        entry(iso).hrv = lage.wert;
+      } else if (lage.art === "unbekannt") {
+        hrvUnbekannt ??= { iso, felder: lage.felder };
       }
     } catch (err) {
       if (err instanceof GarminRateLimitError) rateLimited = true;
@@ -828,8 +851,13 @@ export async function syncGarminForUser(userId: string): Promise<number> {
       }
     }
   }
-  if (hrvMatched === 0 && !rateLimited) {
-    console.error(`syncGarminForUser: keine einzige HRV-Messung mit bekanntem Feldnamen gefunden für User ${userId}.`);
+  // Bis zum 01.12.2026 stand hier bei JEDEM Takt "keine einzige HRV-Messung"
+  // als Fehler, auch fuer Uhren ohne HRV. Jetzt nur ein unbekanntes Format, und
+  // hoechstens einmal je Konto und Tag (einmalJeTag, connections.meta).
+  if (hrvUnbekannt && (await einmalJeTag(userId, "garmin", "hrvFormatGemeldet", heuteIso))) {
+    console.error(
+      `syncGarminForUser: HRV-Summary ohne bekanntes Feld für User ${userId} (${hrvUnbekannt.iso}). Vorhandene Keys: ${hrvUnbekannt.felder.join(", ")}`,
+    );
   }
   if (hrUebersprungen > 0) {
     console.log(

@@ -10,6 +10,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { aktionscodeLage } from "@/lib/aktionscodes";
+import { BONUS_TAGE } from "@/lib/empfehlungen";
 import { getCurrentUser } from "@/lib/auth";
 import { CODE_COOKIE, normalisiereCookieCode } from "@/lib/codeCookie";
 import WillkommenForm from "@/components/WillkommenForm";
@@ -44,7 +45,7 @@ export default async function WillkommenPage() {
           Angemeldet als <span className="text-ink">{user.email}</span>.{" "}
           {aktion?.gueltig
             ? `Dein Code ${aktion.aktion.code} ist eingetragen — du testest ${aktion.aktion.gesamtTage} Tage gratis.`
-            : "Hast du einen Einladungscode von einem Freund, trag ihn ein — dann bekommst du zusätzliche Probetage. Ohne Code geht es genauso weiter."}
+            : `Hast du einen Einladungscode von einem Freund, trag ihn ein — dann bekommst du nach der ersten Zahlung deines Abos ${BONUS_TAGE} Tage gratis dazu. Ohne Code geht es genauso weiter.`}
         </p>
       </header>
       <WillkommenForm codeNoetig={false} codeVorgabe={codeVorgabe} werbePlattform={einwilligungsPlattform(await herkunftAusCookie())} />

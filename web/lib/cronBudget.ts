@@ -83,8 +83,19 @@ export type Zeitbudget = {
  * @param startBedarfMs Vorsichtiger Wert fuer den ERSTEN Durchgang, solange
  *                     noch nichts gemessen wurde.
  */
-export function starteZeitbudget(gesamtMs: number, startBedarfMs: number, hartesLimitMs?: number): Zeitbudget {
-  const start = Date.now();
+export function starteZeitbudget(
+  gesamtMs: number,
+  startBedarfMs: number,
+  hartesLimitMs?: number,
+  /**
+   * Wann die Invocation begann (Date.now()-Zeit). Ohne Angabe: jetzt. Der
+   * activity-check gibt den Anfang seines Laufs mit — sonst zaehlten die
+   * Vorschritte davor (Mails, Erinnerungen, Essplan) nicht gegen maxDuration
+   * (Pruefer-Befund 01.12.2026).
+   */
+  startMs?: number,
+): Zeitbudget {
+  const start = startMs ?? Date.now();
   let maxGemessen = 0;
   let gemessen = false;
 

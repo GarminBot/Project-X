@@ -45,6 +45,7 @@ import { anmeldeFehler } from "../anmeldeFehler";
 import { istPasswortFehler } from "../passwortRegeln";
 import { supabaseAdmin } from "./admin";
 import { verlangeStimmigenZugang } from "./gespalten";
+import { istAdresseVergeben } from "./adresseVergeben";
 import { supabaseServer } from "./server";
 
 export type KontoErgebnis = { ok: true } | { ok: false; fehler: string };
@@ -116,7 +117,7 @@ export async function legeKontoAn(daten: {
   email: string;
   passwort: string;
   name: string;
-}): Promise<{ ok: true; id: string; bestaetigungsToken: string | null } | { ok: false; fehler: string }> {
+}): Promise<{ ok: true; id: string; bestaetigungsToken: string | null } | { ok: false; fehler: string; vergeben?: boolean }> {
   // Lokale Datenbank + gehostetes Supabase wuerde hier einen ECHTEN Login
   // anlegen, zu dem es dort keine Zeile gibt (lib/supabase/gespalten.ts).
   verlangeStimmigenZugang();
@@ -132,7 +133,7 @@ export async function legeKontoAn(daten: {
     });
     if (error || !data?.user || !data.properties?.hashed_token) {
       console.error("Supabase: Konto anlegen (generateLink) fehlgeschlagen:", error?.message);
-      return { ok: false, fehler: sammelMeldung(error?.message) };
+      return { ok: false, fehler: sammelMeldung(error?.message), vergeben: istAdresseVergeben(error) };
     }
     return { ok: true, id: data.user.id, bestaetigungsToken: data.properties.hashed_token };
   }
@@ -147,7 +148,7 @@ export async function legeKontoAn(daten: {
   });
   if (error || !data?.user) {
     console.error("Supabase: Konto anlegen fehlgeschlagen:", error?.message);
-    return { ok: false, fehler: sammelMeldung(error?.message) };
+    return { ok: false, fehler: sammelMeldung(error?.message), vergeben: istAdresseVergeben(error) };
   }
   return { ok: true, id: data.user.id, bestaetigungsToken: null };
 }
@@ -462,9 +463,13 @@ export async function loescheKontoUeberall(userId: string): Promise<void> {
   // Zuletzt und bewusst ohne Wurf. Die zwei Seiten oben MUESSEN gelingen
   // (sonst bleibt ein anmeldefaehiges Konto oder liegen Daten herum); der
   // Stripe-Kunde ist Kontaktdaten ohne Zugang. Scheitert er, ist das Konto
-  // trotzdem geloescht und der Grund steht im Log.
+  // trotzdem geloescht; der Grund steht im Log und geht als Alarm an den
+  // Betreiber (lib/stripeLoeschAlarm.ts).
   if (customerId) {
     const { loescheStripeKunde } = await import("../stripe");
-    await loescheStripeKunde(customerId);
+    const { meldeStripeLoeschung } = await import("../stripeLoeschAlarm");
+    // Scheitert es, erfaehrt es der Betreiber mit der Kundennummer — sonst
+    // liefe ein Abo weiter, und die Nummer waere mit der Zeile weg.
+    await meldeStripeLoeschung(customerId, await loescheStripeKunde(customerId).catch((err) => ({ ok: false, fehler: String(err) })));
   }
 }

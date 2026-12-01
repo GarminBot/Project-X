@@ -11,7 +11,8 @@ import { ZIEL_ARTEN } from "@/lib/einrichten";
 import type { SportBeispiele } from "@/lib/sportBeispiele";
 import Navigation from "./Navigation";
 import { KNOPF_LEISE, KNOPF_PRIMAER } from "./Navigation";
-import { FELD, Kacheln, Quittung, useAktion, type Option } from "./Bausteine";
+import { FELD, Kacheln, Quittung, useAktion, useFeld, type Option } from "./Bausteine";
+import { zielBlockiert } from "@/lib/einrichtenWeiter";
 
 type Rennen = { id: string; name: string; date: string; priority: string };
 
@@ -37,22 +38,22 @@ export default function SchrittZiel({
   beispiele: Pick<SportBeispiele, "wettkampf" | "ziel" | "bestzeit">;
 }) {
   const [art, setArt] = useState<string | null>(null);
-  const [text, setText] = useState(goal);
-  const [gespeichert, setGespeichert] = useState(goal);
+  // Der Zieltext speichert beim Tippen (nach einer kurzen Pause) und sicher
+  // vor dem Weitergehen — nicht erst bei onBlur, das am Handy beim Tipp auf
+  // "Weiter" nicht zuverlaessig kommt. "Weiter" haengt am GETIPPTEN Text.
+  const ziel = useFeld(goal, (t: string) => patchProfil("goal", t), { gleich: (a, b) => a.trim() === b.trim(), feldId: "e-ziel" });
+  const text = ziel.wert;
   const [liste, setListe] = useState<Rennen[]>(rennen);
   const [formOffen, setFormOffen] = useState(false);
   const [name, setName] = useState("");
   const [datum, setDatum] = useState("");
   const [prio, setPrio] = useState<string>("B");
   const [sport, setSport] = useState<string | null>(sportOptionen[0]?.id ?? null);
-  const zielQ = useAktion();
   const rennenQ = useAktion();
 
   function speichereText(t: string) {
-    if (t.trim() === gespeichert.trim()) return;
-    zielQ.fuehreAus(() => patchProfil("goal", t), (ok) => {
-      if (ok) setGespeichert(t);
-    });
+    ziel.setze(t);
+    void ziel.sichere();
   }
 
   function waehleArt(id: string) {
@@ -60,10 +61,7 @@ export default function SchrittZiel({
     // Die Bestzeit der eigenen Sportart (ein Radfahrer bekam eine 10-km-Laufbestzeit).
     const vorlage = id === "bestzeit" ? beispiele.bestzeit : (ZIEL_ARTEN.find((a) => a.id === id)?.vorlage ?? "");
     if (id === "wettkampf") setFormOffen(true);
-    if (!text.trim() && vorlage) {
-      setText(vorlage);
-      speichereText(vorlage);
-    }
+    if (!text.trim() && vorlage) speichereText(vorlage);
   }
 
   function wettkampfSpeichern() {
@@ -71,11 +69,7 @@ export default function SchrittZiel({
       const r = await speichereWettkampf({ name, date: datum, priority: prio, ...(sport ? { sport } : {}) });
       if (!r.ok) return r;
       setListe((l) => (l.some((x) => x.id === r.id) ? l : [...l, { id: r.id, name: name.trim(), date: datum, priority: prio }]));
-      if (!text.trim()) {
-        const t = `${name.trim()} am ${datum.split("-").reverse().join(".")}`;
-        setText(t);
-        speichereText(t);
-      }
+      if (!ziel.wert.trim()) speichereText(`${name.trim()} am ${datum.split("-").reverse().join(".")}`);
       setName("");
       setDatum("");
       setFormOffen(false);
@@ -83,7 +77,7 @@ export default function SchrittZiel({
     });
   }
 
-  const blockiert = gespeichert.trim() || liste.length > 0 ? null : "Sag in einem Satz, worauf du hinarbeitest.";
+  const blockiert = zielBlockiert({ text, rennen: liste.length, formOffen, name, datum });
 
   return (
     <div className="space-y-6">
@@ -100,15 +94,15 @@ export default function SchrittZiel({
           <label htmlFor="e-ziel" className="text-[12.5px] text-muted">
             In deinen Worten
           </label>
-          <Quittung zustand={zielQ.zustand} text={zielQ.fehler} />
+          <Quittung zustand={ziel.zustand} text={ziel.fehler} />
         </div>
         <textarea
           id="e-ziel"
           rows={2}
           value={text}
           placeholder={`z.B. ${beispiele.ziel}, oder einfach wieder regelmässig trainieren`}
-          onChange={(e) => setText(e.target.value)}
-          onBlur={() => speichereText(text)}
+          onChange={(e) => ziel.setze(e.target.value)}
+          onBlur={() => void ziel.sichere()}
           className={`${FELD} leading-snug`}
         />
       </div>

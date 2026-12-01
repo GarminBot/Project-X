@@ -26,6 +26,7 @@ import { aboLink, mailVersandKonfiguriert, sendeMail } from "./mail";
 import { anrede, baueMail } from "./mailLayout";
 import { zeitzoneOderZurich, zonenTeile } from "./time";
 import { MAIL_FRUEHESTENS_STUNDE, MAIL_SPAETESTENS_STUNDE } from "./probezeitMail";
+import { gemischt, taktGrenze, type TaktGrenze } from "./taktGrenze";
 
 export const ERINNERUNG_ART = "abo-pause-ende";
 
@@ -120,7 +121,12 @@ async function erinnere(p: {
  * Abfrage (dieselbe wie die Probezeit-Mails), der Rest ist Rechnung. Nur mit
  * scharfer Bezahlschranke, nur tagsueber in der Zone des Athleten. Wirft nie.
  */
-export async function pruefePauseErinnerungen(env: NodeJS.ProcessEnv = process.env, jetzt = new Date()): Promise<{
+export async function pruefePauseErinnerungen(
+  env: NodeJS.ProcessEnv = process.env,
+  jetzt = new Date(),
+  /** Dieselben Grenzen je Takt wie bei den Probezeit-Mails (lib/taktGrenze.ts). */
+  takt: { grenze?: TaktGrenze; mische?: <T>(liste: readonly T[]) => T[] } = {},
+): Promise<{
   gesendet: number;
   fehler: number;
   meldungen: string[];
@@ -134,7 +140,9 @@ export async function pruefePauseErinnerungen(env: NodeJS.ProcessEnv = process.e
     console.error("[Pause-Erinnerung] Kandidaten nicht lesbar:", err);
     return { ...summe, fehler: 1, meldungen: ["Kandidaten nicht lesbar"] };
   }
-  for (const k of kandidaten) {
+  const grenze = takt.grenze ?? taktGrenze();
+  for (const k of (takt.mische ?? gemischt)(kandidaten)) {
+    if (grenze.voll()) break;
     const zone = zeitzoneOderZurich(k.timezone);
     const faellig = erinnerungFaellig({ abo: k.abo, zone, jetzt });
     if (!faellig) continue;
@@ -144,6 +152,7 @@ export async function pruefePauseErinnerungen(env: NodeJS.ProcessEnv = process.e
       const r = await erinnere({ userId: k.userId, ...faellig, plan: k.abo.plan });
       if (r.status === "gesendet") summe.gesendet++;
       if (r.status === "fehler" || r.status === "kein-weg") summe.fehler++;
+      if (r.status !== "schon-gesendet") grenze.gezaehlt();
       if (r.status !== "schon-gesendet") summe.meldungen.push(`${k.userId.slice(0, 8)}: ${r.status}${r.grund ? ` — ${r.grund}` : ""}`);
     } catch (err) {
       summe.fehler++;

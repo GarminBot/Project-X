@@ -222,6 +222,18 @@ export function distanzOptionenFuer(sport: string | null | undefined): { id: str
 }
 
 /**
+ * Nebensaetze hinter "weil" aufzaehlen: Komma, und ein "und" vor dem letzten.
+ * Folgt ein Satz mit "du" auf einen mit "du", faellt das zweite "du" weg
+ * ("weil du A trainierst, auf B kommst und C … sind"); ein Satz mit eigenem
+ * Subjekt behaelt es. Vorher: "weil du A und du B und C".
+ */
+export function weilAufzaehlung(saetze: readonly string[]): string {
+  const teile = saetze.map((t, i) => (i > 0 && t.startsWith("du ") && saetze[i - 1].startsWith("du ") ? t.slice(3) : t));
+  if (teile.length <= 1) return teile.join("");
+  return `${teile.slice(0, -1).join(", ")} und ${teile[teile.length - 1]}`;
+}
+
+/**
  * Der Satz zur Einstufung, wie er dem Athleten angezeigt wird.
  *
  * lib/levelRule.ts liefert eine Begruendung fuer den COACH (erste Person,
@@ -233,18 +245,20 @@ export function levelSatz(level: Level, e: LevelEingaben): string {
     return "Wir führen dich als Elite — du trainierst nach Laktatwerten aus einem Stufentest. Das ist die Steuerung, die für diese Stufe vorgesehen ist.";
   }
   if (level === "einsteiger") {
+    // Nebensaetze, denn sie stehen hinter "weil" — bis zum 01.12.2026 standen hier
+    // Hauptsaetze ("weil du trainierst seit …"), und jeder Neue las den Fehler.
     const gruende: string[] = [];
-    if (e.jahre != null && e.jahre < 1) gruende.push("du trainierst seit weniger als einem Jahr regelmässig");
-    if (e.einheitenProWoche != null && e.einheitenProWoche < 2) gruende.push("du kommst auf unter zwei Einheiten pro Woche");
-    if (e.longestKm != null && e.longestKm < 5) gruende.push("längere Strecken als 5 km sind noch neu für dich");
-    const weil = gruende.length > 0 ? `, weil ${gruende.join(" und ")}` : "";
+    if (e.jahre != null && e.jahre < 1) gruende.push("du seit weniger als einem Jahr regelmässig trainierst");
+    if (e.einheitenProWoche != null && e.einheitenProWoche < 2) gruende.push("du auf unter zwei Einheiten pro Woche kommst");
+    if (e.longestKm != null && e.longestKm < 5) gruende.push("längere Strecken als 5 km noch neu für dich sind");
+    const weil = gruende.length > 0 ? `, weil ${weilAufzaehlung(gruende)}` : "";
     return `Wir führen dich als Einsteiger${weil}. Das heisst: eine gleichmässige Steigerung mit lockeren Einheiten und ab und zu einem Tempo, und Steuerung nach Gefühl statt nach Pace.`;
   }
   if (e.jahre != null && e.jahre >= 1 && (e.pauseWochen ?? 0) >= FUNDAMENT_PAUSE_WOCHEN) {
-    return `Wir führen dich als Amateur — ${e.jahre >= 10 ? "über 10" : e.jahre} Jahre Training zählen. Nach der Pause beginnst du mit einer Fundamentphase: zwei Wochen locker, dann eine Schwelleneinheit pro Woche und ein ruhiger Aufbau, bis du wieder sicher im Training stehst. Danach gilt das normale Training.`;
+    return `Wir führen dich als Amateur — ${e.jahre >= 10 ? "über 10 Jahre Training zählen" : e.jahre === 1 ? "1 Jahr Training zählt" : `${e.jahre} Jahre Training zählen`}. Nach der Pause beginnst du mit einer Fundamentphase: zwei Wochen locker, dann eine Schwelleneinheit pro Woche und ein ruhiger Aufbau, bis du wieder sicher im Training stehst. Danach gilt das normale Training.`;
   }
   const belege: string[] = [];
-  if (e.jahre != null && e.jahre >= 1) belege.push(e.jahre >= 10 ? "über 10 Jahre regelmässiges Training" : `${e.jahre} Jahre regelmässiges Training`);
+  if (e.jahre != null && e.jahre >= 1) belege.push(e.jahre >= 10 ? "über 10 Jahre regelmässiges Training" : `${e.jahre} ${e.jahre === 1 ? "Jahr" : "Jahre"} regelmässiges Training`);
   if (e.longestKm != null && e.longestKm >= 5) belege.push(`${e.longestKm} km schaffst du sicher`);
   if (e.einheitenProWoche != null && e.einheitenProWoche >= 2) belege.push(`rund ${e.einheitenProWoche} Einheiten pro Woche`);
   return belege.length > 0
@@ -293,7 +307,11 @@ export function pruefeWettkampfEingabe(
 // dort etwas. 0 heisst "der Coach bestimmt" (lib/repo.ts: null waere "nie
 // gefragt", und das kommt hier nicht vor).
 
+// "Bis 3 Stunden" seit dem 01.12.2026: ein Einsteiger mit zwei Laeufen pro Woche
+// fand sich nicht. 2.5 h liegt in derselben Zeile des Mindestkatalogs wie 4 h
+// ("unter 6 h"), und die Umfang-Grenze endet am Wochenziel — beides gewollt.
 export const STUNDEN_OPTIONEN = [
+  { id: "2.5", label: "Bis 3 Stunden" },
   { id: "4", label: "3 bis 5 Stunden" },
   { id: "6.5", label: "5 bis 8 Stunden" },
   { id: "10", label: "8 bis 12 Stunden" },

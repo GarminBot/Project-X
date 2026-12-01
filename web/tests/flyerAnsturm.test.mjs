@@ -19,7 +19,8 @@ const { LOGIN_REGEL, LOGIN_IP_REGEL, SIGNUP_REGEL, SIGNUP_ADRESSE_REGEL, GARMIN_
 
 test("Drosseln: zwanzig Registrierungen hinter einer Adresse, aber hoechstens fuenf je E-Mail", () => {
   // Am Anlass sitzen Dutzende hinter derselben IPv4 (app.sniixx.com hat kein IPv6).
-  assert.ok(SIGNUP_REGEL.maxVersuche >= 20, `nur ${SIGNUP_REGEL.maxVersuche} Registrierungen je IP und Stunde`);
+  assert.ok(SIGNUP_REGEL.maxVersuche >= 60, `nur ${SIGNUP_REGEL.maxVersuche} Registrierungen je IP und Stunde`);
+  assert.equal(SIGNUP_ADRESSE_REGEL.maxVersuche, 5, "die Grenze je E-Mail-Adresse bleibt bei fuenf");
   assert.ok(SIGNUP_REGEL.fensterMinuten <= 60);
   // Ein Skript gegen EINE Adresse bleibt trotzdem kurz.
   assert.ok(SIGNUP_ADRESSE_REGEL.maxVersuche <= 5);

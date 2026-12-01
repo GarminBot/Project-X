@@ -11,7 +11,7 @@ untertitel: "{{sportarten_anzahl_wort}} Sportarten, drei Stufen, auch kombiniert
 
 ## Was in jedem Plan steckt
 
-Egal in welcher Sportart: Dein Plan reicht zwei Wochen voraus, Tag für Tag mit Dauer, Typ und Ziel. Feste Termine wie das Vereinstraining oder der Lauftreff stehen als Struktur dahinter. Wettkämpfe trägst du mit Priorität ein, und der Plan läuft auf den wichtigsten zu.
+Egal in welcher Sportart: Dein Plan reicht bis zu zwei Wochen voraus, Tag für Tag mit Dauer, Typ und Ziel. Feste Termine wie das Vereinstraining oder der Lauftreff stehen als Struktur dahinter. Wettkämpfe trägst du mit Priorität ein, und der Plan läuft auf den wichtigsten zu.
 
 Jeden Morgen werden Schlaf, Ruhepuls und HRV gegen deine eigene Norm gelesen. Kippt die Erholung, wird die harte Einheit zurückgestuft, bevor du sie machst. Den Coach erreichst du im Browser, auf Telegram und auf WhatsApp. Mehr dazu unter [Funktionen](/funktionen).
 

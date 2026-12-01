@@ -9,9 +9,140 @@
 // Dieselbe Regel wie dort: eine Rueckmeldung nach jedem Speichern, und ein
 // Fehler bleibt stehen, bis er behoben ist.
 
-import { useRef, useState, useTransition, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
+import { feldSpeicher, sichereAlle, type SpeicherErgebnis, type SpeicherStand } from "@/lib/feldSpeicher";
 
 export type Option = { id: string; name: string; beschreibung?: string };
+
+// ── Nichts geht beim Weitergehen verloren ──────────────────────────────────
+//
+// Jedes Feld eines Schritts meldet sich beim Rahmen an (useFeld), und die
+// Navigation sichert alle, BEVOR sie weitergeht — am Handy loest der Tipp auf
+// "Weiter" kein onBlur zuverlaessig aus (lib/feldSpeicher.ts). Ohne Rahmen
+// (/ernaehrung) speichert ein Feld trotzdem von selbst, nur fragt dort niemand
+// vor dem Weitergehen nach.
+
+type Rahmen = {
+  registriere: (sichere: () => Promise<SpeicherErgebnis>) => () => void;
+  sichereAlle: () => Promise<SpeicherErgebnis>;
+};
+
+const SicherungsKontext = createContext<Rahmen | null>(null);
+
+export function SicherungsRahmen({ children }: { children: ReactNode }) {
+  const felder = useRef(new Set<() => Promise<SpeicherErgebnis>>());
+  const rahmen = useMemo<Rahmen>(
+    () => ({
+      registriere: (sichere) => {
+        felder.current.add(sichere);
+        return () => {
+          felder.current.delete(sichere);
+        };
+      },
+      sichereAlle: () => sichereAlle([...felder.current]),
+    }),
+    [],
+  );
+  return <SicherungsKontext.Provider value={rahmen}>{children}</SicherungsKontext.Provider>;
+}
+
+export function useSicherung(): Rahmen | null {
+  return useContext(SicherungsKontext);
+}
+
+/**
+ * Ein Feld, das von selbst speichert: Text nach einer kurzen Pause
+ * (`verzoegerungMs`, Vorgabe 600), eine Wahl sofort (`verzoegerungMs: 0`).
+ * `offen` ist wahr, solange das, was dasteht, nicht gespeichert ist — daran
+ * haengt eine Wahl, die "Weiter" sperren muss.
+ */
+export function useFeld<T>(
+  anfang: T,
+  speichere: (wert: T) => Promise<SpeicherErgebnis>,
+  opts: { verzoegerungMs?: number | null; gleich?: (a: T, b: T) => boolean; feldId?: string } = {},
+) {
+  const [wert, setWert] = useState<T>(anfang);
+  const [stand, setStand] = useState<SpeicherStand>({ zustand: "ruht", offen: false });
+  const [speicher] = useState(() => {
+    let ruhe: ReturnType<typeof setTimeout> | null = null;
+    return feldSpeicher<T>({
+      gespeichert: anfang,
+      speichere,
+      gleich: opts.gleich,
+      verzoegerungMs: opts.verzoegerungMs,
+      melde: (s) => {
+        if (ruhe) clearTimeout(ruhe);
+        setStand(s);
+        if (s.zustand === "fertig") ruhe = setTimeout(() => setStand((x) => ({ ...x, zustand: "ruht" })), 2200);
+      },
+    });
+  });
+  useEffect(() => {
+    speicher.setzeSpeichere(speichere);
+  }, [speicher, speichere]);
+  // ── RUECKVERSICHERUNG AM FELD (Browser-Pruefung 01.12.2026) ──────────────
+  // In WebKit kam beim Datumsfeld kein change-Ereignis an: der Zustand blieb
+  // leer, und das Sichern vor "Weiter" fand nichts zu speichern. Ein Textfeld
+  // nennt deshalb seine id (`feldId`), und vor jedem Sichern wird der Wert
+  // direkt aus dem Feld gelesen, wenn er vom Zustand abweicht. Ueber die id
+  // statt einen Ref: gelesen wird nur im Ereignis, nie beim Rendern.
+  const ausDemFeld = (mitZustand: boolean) => {
+    if (!opts.feldId || typeof document === "undefined") return;
+    const el = document.getElementById(opts.feldId);
+    const jetzt = speicher.wert();
+    if ((el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && typeof jetzt === "string" && el.value !== jetzt) {
+      if (mitZustand) setWert(el.value as T);
+      speicher.setze(el.value as T);
+    }
+  };
+  const rahmen = useSicherung();
+  useEffect(() => {
+    const ab = rahmen?.registriere(() => {
+      ausDemFeld(false);
+      return speicher.sichere();
+    });
+    return () => {
+      ab?.();
+      // Weg ohne "Weiter" ("Zurück", anderer Schritt): was noch wartet, geht
+      // trotzdem ab, statt mit dem Timer zu verfallen.
+      if (speicher.offen()) void speicher.sichere();
+    };
+    // ausDemFeld liest nur opts.feldId und den Speicher — beide aendern sich nicht.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rahmen, speicher]);
+  return {
+    wert,
+    setze: (v: T) => {
+      setWert(v);
+      speicher.setze(v);
+    },
+    sichere: () => {
+      ausDemFeld(true);
+      return speicher.sichere();
+    },
+    /** Der neuste Wert, auch vor dem naechsten Rendern (zwei schnelle Tipps). */
+    jetzt: () => speicher.wert(),
+    zustand: stand.zustand,
+    fehler: stand.fehler,
+    offen: stand.offen,
+  };
+}
+
+export { wahlBlockiert } from "@/lib/einrichtenWeiter";
+
+/** Quittung einer Wahl, mit "Nochmal versuchen", wenn sie gescheitert ist. */
+export function WahlQuittung({ feld }: { feld: { zustand: Zustand; fehler?: string; offen: boolean; sichere: () => Promise<SpeicherErgebnis> } }) {
+  return (
+    <span className="inline-flex items-baseline gap-2">
+      <Quittung zustand={feld.zustand} text={feld.fehler} />
+      {feld.zustand === "fehler" && feld.offen ? (
+        <button type="button" onClick={() => void feld.sichere()} className="text-[11.5px] text-ink underline decoration-hairline underline-offset-2">
+          Nochmal versuchen
+        </button>
+      ) : null}
+    </span>
+  );
+}
 
 export type Zustand = "ruht" | "laeuft" | "fertig" | "fehler";
 

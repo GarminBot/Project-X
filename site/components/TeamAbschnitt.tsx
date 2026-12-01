@@ -9,7 +9,8 @@ import { teamFotoDa } from "@/lib/teamFoto";
 /**
  * Der Abschnitt „Wer dahinter steht“ der Startseite: die Menschen aus
  * content/team.md, darunter der Weg nach /ueber. Liest seine Datei selbst,
- * damit die Startseite dafür nur eine Zeile braucht.
+ * damit die Startseite dafür nur eine Zeile braucht. Kompakt (01.12.2026):
+ * je Person ein Satz, die Langfassung steht auf /ueber.
  */
 export default function TeamAbschnitt() {
   const { kopf, text } = inhalt("team.md");
@@ -17,8 +18,8 @@ export default function TeamAbschnitt() {
   if (mitglieder.length === 0) return null;
   return (
     <Abschnitt id="wer-dahinter-steht" titel={kopf.titel} einleitung={kopf.untertitel}>
-      <div className="space-y-8">
-        <Team mitglieder={mitglieder} />
+      <div className="space-y-6">
+        <Team mitglieder={mitglieder} kompakt />
         <div className="hebe">
           <Knopf href="/ueber" art="leise">
             {kopf.link || "Mehr über uns"}

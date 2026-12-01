@@ -255,6 +255,32 @@ export function kontoBestehtMail(name: string | null): Omit<Mail, "an"> {
   };
 }
 
+/**
+ * Zu dieser Adresse gibt es eine Anmeldung ueber Google, aber noch kein
+ * eingerichtetes Konto (abgebrochen auf /willkommen). Die Registrierung per
+ * E-Mail scheitert dann bei Supabase; die Antwort an den Browser ist dieselbe
+ * wie bei jeder Registrierung, und nur diese Mail sagt der Person, wie es
+ * weitergeht. Ohne Namen: der stammt aus dem Formular, nicht vom Konto.
+ */
+export function kontoMitGoogleMail(): Omit<Mail, "an"> {
+  return {
+    betreff: "Melde dich bei Sniixx mit Google an",
+    ...baueMail({
+      titel: "Mit Google anmelden",
+      vorschau: "Zu deiner Adresse gibt es schon eine Anmeldung über Google.",
+      bloecke: [
+        {
+          art: "text",
+          inhalt: `${anrede(null)} — gerade wurde versucht, dich mit dieser E-Mail-Adresse bei Sniixx zu registrieren. Zu der Adresse gibt es schon eine Anmeldung über Google. Tipp auf der Anmeldeseite auf «Mit Google anmelden», dann geht es mit deinem Konto weiter.`,
+        },
+        { art: "knopf", text: "Zur Anmeldung", href: loginLink() },
+        { art: "klein", inhalt: "Hast du einen Code, zum Beispiel vom Flyer? Den trägst du nach der Anmeldung mit Google ein, bevor dein Konto entsteht." },
+      ],
+      fussnote: "Warst du das nicht, musst du nichts tun. Ohne dein Google-Konto kommt niemand hinein.",
+    }),
+  };
+}
+
 export function resetMail(name: string | null, link: string, gueltigMinuten: number): Omit<Mail, "an"> {
   return {
     betreff: "Neues Passwort setzen",

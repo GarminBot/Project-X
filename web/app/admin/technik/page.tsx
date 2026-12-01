@@ -35,7 +35,8 @@ import { rollenBeschriftung } from "@/lib/rollen";
 import { taktLage as taktLageAus } from "@/lib/adminUebersicht";
 import { einrichtungsStand } from "@/lib/einrichten";
 import { route, ALLE_TASK_TYPEN } from "@/lib/modelRouting";
-import { leseBudget } from "@/lib/budget";
+import { gesamtlage, leseBudget } from "@/lib/budget";
+import { GESAMTGRENZE_MAX_USD, GESAMTGRENZE_MIN_USD, gesamtgrenzeFehlerText, gesamtgrenzeQuelleText, type GesamtgrenzeQuelle } from "@/lib/gesamtgrenze";
 import { GELTUNG_TAGE, leseCacheUebersicht } from "@/lib/rechercheCache";
 import { MODELLE, modellLabel, openrouterAktiv } from "@/lib/llm/modelle";
 import {
@@ -66,6 +67,7 @@ import {
   resetAllModelsAction,
   resetEngineSettingsAction,
   saveEngineSettingsAction,
+  setzeGesamtgrenzeAction,
   saveGlobalModelChoiceAction,
   saveModelChoiceAction,
   dryRunModelChoiceAction,
@@ -290,6 +292,69 @@ function Karte({
   );
 }
 
+/**
+ * Die Gesamtgrenze der Modellkosten — umstellbar ohne Deploy (Chlauslauf-Audit,
+ * 01.12.2026). Erreichen alle Konten zusammen die Grenze, ruht der Coach fuer
+ * alle bis zum Monatswechsel.
+ */
+function GesamtgrenzeKarte({
+  lage,
+  fehler,
+  gespeichert,
+  offen,
+}: {
+  lage: { ausgegebenUsd: number; grenzeUsd: number; quelle: GesamtgrenzeQuelle; anteil: number } | null;
+  fehler: string | null;
+  gespeichert: boolean;
+  /** Am Aufruf berechnet, wie bei jeder Karte der Seite (tests/adminAufklapper). */
+  offen: boolean;
+}) {
+  return (
+    <Karte
+      id="gesamtgrenze"
+      offen={offen}
+      titel="Gesamtgrenze der Modellkosten"
+      unter="Erreichen alle Konten zusammen die Grenze, macht der Coach für ALLE keinen Modellaufruf mehr, bis der Monat wechselt. Hier ohne Deploy umstellbar; wirkt nach spätestens einer Minute."
+    >
+      {fehler ? <p className="mb-3 border-l-2 border-rose-500 pl-3 text-[13px] text-ink">Nicht gespeichert — {fehler}</p> : null}
+      {gespeichert ? <p className="mb-3 text-[13px] text-emerald-700 dark:text-emerald-400">Gespeichert.</p> : null}
+      {lage ? (
+        <>
+          <Zeile k="Verbraucht in diesem Monat" v={`${lage.ausgegebenUsd.toFixed(2)} $`} />
+          <Zeile
+            k="Grenze"
+            v={`${lage.grenzeUsd} $ (${Math.round(lage.anteil * 100)} %)`}
+            ton={lage.anteil >= 1 ? "schlecht" : lage.anteil >= 0.8 ? "warn" : undefined}
+          />
+          <Zeile k="Woher die Grenze kommt" v={gesamtgrenzeQuelleText(lage.quelle)} />
+        </>
+      ) : (
+        <p className="text-[13px] text-muted">Die Kosten liessen sich gerade nicht lesen.</p>
+      )}
+      <form action={setzeGesamtgrenzeAction} className="mt-4 flex flex-wrap items-end gap-3">
+        <div>
+          <label htmlFor="gesamtgrenze" className="mb-1 block text-[12.5px] font-medium">
+            Neue Grenze in $ ({GESAMTGRENZE_MIN_USD}–{GESAMTGRENZE_MAX_USD}, leer = aus Vercel)
+          </label>
+          <input
+            id="gesamtgrenze"
+            name="gesamtgrenze"
+            type="number"
+            min={GESAMTGRENZE_MIN_USD}
+            max={GESAMTGRENZE_MAX_USD}
+            step={1}
+            defaultValue={lage?.quelle === "einstellung" ? lage.grenzeUsd : ""}
+            className="feld w-40"
+          />
+        </div>
+        <button type="submit" className="knopf-zweit">
+          Grenze speichern
+        </button>
+      </form>
+    </Karte>
+  );
+}
+
 function Zeile({ k, v, ton }: { k: string; v: string; ton?: "gut" | "warn" | "schlecht" }) {
   const farbe =
     ton === "gut"
@@ -318,15 +383,28 @@ const HERKUNFT_TEXT: Record<string, string> = {
 export default async function AdminTechnikPage({
   searchParams,
 }: {
-  searchParams: Promise<{ u?: string; frage?: string; nachricht?: string; fehler?: string; gespeichert?: string; probe?: string; alleVars?: string }>;
+  searchParams: Promise<{
+    u?: string;
+    frage?: string;
+    nachricht?: string;
+    fehler?: string;
+    gespeichert?: string;
+    probe?: string;
+    alleVars?: string;
+    grenzeFehler?: string;
+    grenzeGespeichert?: string;
+  }>;
 }) {
   await requireAdmin();
-  const { u, frage, nachricht, fehler, gespeichert, probe, alleVars } = await searchParams;
+  const { u, frage, nachricht, fehler, gespeichert, probe, alleVars, grenzeFehler, grenzeGespeichert } = await searchParams;
+  // Die Gesamtgrenze der Modellkosten: Verbrauch, Grenze und woher sie kommt.
+  const gesamtlageVersprochen = gesamtlage().catch(() => null);
   // Der einzige Stripe-Aufruf der Seite: frueh gestartet, damit er neben den
   // Datenbankabfragen laeuft statt danach. Wirft nie (leseKassenLage).
   const kassenLageVersprochen = leseKassenLage();
 
   const athleten = await listAthletes();
+  const gesamtlageDaten = await gesamtlageVersprochen;
   const orAktiv = openrouterAktiv();
   const gewaehlt = athleten.find((a) => a.userId === u) ?? athleten[0];
   // Drei Ebenen getrennt laden: was der Athlet gesetzt hat, was global gilt,
@@ -1331,7 +1409,8 @@ export default async function AdminTechnikPage({
                     sie laufen als eigener Durchgang im Cron, nicht im
                     Athleten-Lauf (lib/probezeitMail.ts). Sichtbar sind sie in
                     der Karte "Ungefragt verschickt" als probezeit-warnung
-                    bzw. probezeit-ende. */}
+                    bzw. probezeit-ende, dieselben Anlaesse im Messenger
+                    (lib/probezeitNachricht.ts) mit "-nachricht" dahinter. */}
                 <Zeile k="Nachhol-Sync gelaufen" v={l.synced ? "ja" : "nein (war aktuell genug)"} />
                 {/* Token-Verbrauch je proaktivem Pfad. WOZU: bis hierher war
                     "diese Pfade lesen nie aus dem Cache" eine RECHNUNG, keine
@@ -1749,6 +1828,14 @@ export default async function AdminTechnikPage({
           })()
         )}
       </Karte>
+
+      <GesamtgrenzeKarte
+        lage={gesamtlageDaten}
+        fehler={gesamtgrenzeFehlerText(grenzeFehler)}
+        gespeichert={grenzeGespeichert === "1"}
+        // Offen nach einer Rueckmeldung (Fehler oder gespeichert) und ab 80 % der Grenze.
+        offen={!!grenzeFehler || grenzeGespeichert === "1" || (gesamtlageDaten != null && gesamtlageDaten.anteil >= 0.8)}
+      />
 
       <Karte
         id="modellwahl"

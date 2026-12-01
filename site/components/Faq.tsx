@@ -12,13 +12,13 @@ export default function Faq({ fragen }: { fragen: Frage[] }) {
     <div className="border-t border-linie">
       {fragen.map((f) => (
         <details key={f.frage} className="border-b border-linie">
-          <summary className="flex cursor-pointer list-none items-baseline justify-between gap-6 py-5 text-[18px] font-bold leading-snug text-tinte [&::-webkit-details-marker]:hidden sm:text-[19px]">
+          <summary className="flex cursor-pointer list-none items-baseline justify-between gap-6 py-4 text-[16px] font-bold leading-snug text-tinte [&::-webkit-details-marker]:hidden sm:text-[17px]">
             <span>{f.frage}</span>
             <span aria-hidden="true" className="plus shrink-0 text-[26px] font-light leading-none text-grau">
               +
             </span>
           </summary>
-          <div className="pb-7 pr-0 sm:pr-16">
+          <div className="pb-5 pr-0 sm:pr-16">
             <Markdown text={f.antwort} />
           </div>
         </details>

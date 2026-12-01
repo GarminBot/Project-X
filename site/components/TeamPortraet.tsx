@@ -42,7 +42,7 @@ export default function TeamPortraet({ m, gespiegelt = false, zuerst = false }: 
       </div>
       <div className={["hebe", gespiegelt ? "lg:order-1" : ""].join(" ")}>
         <p className="text-[13px] font-semibold uppercase tracking-[0.06em] text-akzent">{m.rolle}</p>
-        <h2 id={`person-${slug(m.name)}`} className="mt-3 text-[40px] font-extrabold leading-[0.98] tracking-[-0.035em] text-tinte sm:text-[56px]">
+        <h2 id={`person-${slug(m.name)}`} className="mt-3 titel-seite text-tinte">
           {m.name}
         </h2>
         <div className="mt-6 max-w-[46ch] [&_p]:text-[19px] sm:[&_p]:text-[21px]">

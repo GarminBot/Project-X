@@ -16,4 +16,4 @@ Ja, zum Ende der laufenden Periode, über das Kundenportal in der App. Der Zugan
 
 ## Was bringt eine Einladung?
 
-Wer sich mit deiner Einladung registriert, bekommt {{bonus_tage}} Probetage extra. Behält die Person ihr Abo mindestens {{haltefrist_tage}} Tage, bekommst du einen Gratismonat als Guthaben auf deine nächste Rechnung. Bedingung: Du hast selbst ein bezahltes Abo.
+Wer sich mit deiner Einladung registriert und ein Abo abschliesst, bekommt nach der ersten Zahlung {{bonus_tage}} Tage gratis dazu. Behält die Person ihr Abo nach der ersten Zahlung mindestens {{haltefrist_tage}} Tage, bekommst du {{belohnung_tage}} Gratistage als Guthaben auf deine nächste Rechnung. Bedingung: Du hast selbst ein bezahltes Abo.

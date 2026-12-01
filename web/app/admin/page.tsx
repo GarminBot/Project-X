@@ -21,7 +21,8 @@ import { leseKostenJeKonto, leseVormonatsKosten, monatsStart } from "@/lib/usage
 import { gesamtlage, NOTBREMSE_USD } from "@/lib/budget";
 import { probezeitAktiv, probezeitLage, probezeitText } from "@/lib/probezeit";
 import { einrichtungsStand } from "@/lib/einrichten";
-import { listeEinladungen } from "@/lib/invites";
+import { listeEinladungen, SPEZIAL_ART } from "@/lib/invites";
+import { BONUS_TAGE, chfText, HALTEFRIST_TAGE, SPEZIAL_BELOHNUNG_RAPPEN, SPEZIAL_WERBER_TAGE, spezialcodeStand } from "@/lib/empfehlungen";
 import { AKTIONSCODES, gueltigBisText } from "@/lib/aktionscodes";
 import { zaehleAktionscodeAnmeldungen } from "@/lib/codeEinloesen";
 import { ladeNaechsteClubLaeufe, ladeRunclubsFuerAdmin } from "@/lib/runclubRepo";
@@ -31,8 +32,10 @@ import { freischaltungNachricht, vorschlagBis } from "@/lib/freischaltung";
 import { vorname } from "@/lib/vorname";
 import { publicAppUrl } from "@/lib/appUrl";
 import {
+  beendeSpezialcodeAction,
   deleteAthleteAction,
   erzeugeEinladungAction,
+  erzeugeSpezialcodeAction,
   setzeFreischaltungAction,
   widerrufeEinladungAction,
 } from "@/lib/adminActions";
@@ -128,7 +131,7 @@ export default async function AdminDashboard({
 
   const heute = todayIsoZurich();
   const start = monatsStart();
-  const [konten, kostenJeKonto, gesamt, vormonat, einladungen, clubs, taktPuls, videos, aktionsAnmeldungen] = await Promise.all([
+  const [konten, kostenJeKonto, gesamt, vormonat, einladungen, clubs, taktPuls, videos, aktionsAnmeldungen, spezialcodes] = await Promise.all([
     ladeKontenFuerAdmin(),
     leseKostenJeKonto(),
     gesamtlage(),
@@ -139,6 +142,7 @@ export default async function AdminDashboard({
     // Scheitert die Zaehlung, bleibt die Seite stehen und die Kachel sagt es.
     zaehleVideoAenderungen().catch(() => null),
     zaehleAktionscodeAnmeldungen().catch(() => null),
+    spezialcodeStand().catch(() => null),
   ]);
   const naechsteLaeufe = await ladeNaechsteClubLaeufe(
     clubs.map((c) => c.id),
@@ -163,8 +167,11 @@ export default async function AdminDashboard({
   // Kein Konto mit Zugang zum Admin-Bereich: weder das eigene noch das des
   // anderen Admins (lib/rollen.ts) — deleteAthleteAction prueft dasselbe.
   const loeschbar = zeilen.filter((z) => !hatAdminZugang(z.role)).sort((a, b) => a.name.localeCompare(b.name, "de"));
-  const offeneCodes = einladungen.filter((e) => !e.usedAt);
-  const eingeloest = einladungen.filter((e) => e.usedAt);
+  // Spezialcodes stehen fuer sich (unten in der Kachel): bei ihnen heisst
+  // usedAt „beendet“, nicht „eingeloest“, und zurueckziehen laesst sich keiner.
+  const offeneCodes = einladungen.filter((e) => !e.usedAt && e.art !== SPEZIAL_ART);
+  const eingeloest = einladungen.filter((e) => e.usedAt && e.art !== SPEZIAL_ART);
+  const kontenNachName = [...zeilen].sort((a, b) => a.name.localeCompare(b.name, "de"));
 
   // ── Rückmeldung einer Aktion ─────────────────────────────────────────────
   // Oben, nicht in der Kachel: nach dem Absenden landet die Seite oben, und
@@ -488,7 +495,8 @@ export default async function AdminDashboard({
         <section aria-labelledby="einladungen" className={KARTE}>
           <KartenKopf id="einladungen" titel="Einladungscodes" />
           <p className="mb-2.5 text-[12.5px] leading-relaxed text-muted">
-            Die Registrierung ist offen — ein Code bringt dem Geworbenen zusätzliche Probetage und gilt genau einmal.
+            Die Registrierung ist offen — ein Code bringt dem Geworbenen nach seiner ersten Zahlung {BONUS_TAGE} Tage gratis und gilt
+            genau einmal.
           </p>
           <form action={erzeugeEinladungAction} className="space-y-2">
             <input name="notiz" placeholder="Für wen? (nur zur Orientierung)" className={EINGABE} />
@@ -550,6 +558,70 @@ export default async function AdminDashboard({
               </ul>
             </div>
           )}
+          {/* Spezialcodes (lib/invites.ts, lib/empfehlungen.ts): einem Konto
+              gegeben, mehrfach gültig, seit dem 28.11.2026 (Kjetil). Gezählt
+              über die Empfehlungen, die mit dem Code entstanden sind. */}
+          <div className="mt-3 border-t border-hairline pt-2.5">
+            <p className="text-[12.5px] font-semibold text-ink">Spezialcodes</p>
+            <p className="mt-0.5 text-[12px] leading-relaxed text-faint">
+              Gehört einem Konto und gilt mehrfach. Wer sich damit registriert, bekommt nach der ersten Zahlung {BONUS_TAGE} Tage gratis dazu. Das Konto
+              bekommt für jedes Abo, das {HALTEFRIST_TAGE} Tage hält, {SPEZIAL_WERBER_TAGE} Tage ({chfText(SPEZIAL_BELOHNUNG_RAPPEN)} CHF
+              Guthaben), ohne Jahresgrenze.
+            </p>
+            {spezialcodes === null ? (
+              <p className="mt-1 text-[12.5px] text-muted">Spezialcodes nicht lesbar.</p>
+            ) : (
+              spezialcodes.length > 0 && (
+                <ul className="mt-1 space-y-0.5">
+                  {spezialcodes.map((c) => (
+                    <li key={c.code} className="flex flex-wrap items-baseline gap-x-3 text-[12.5px]">
+                      <span className={`font-[family-name:var(--font-mono)] font-medium ${c.aktiv ? "text-ink" : "text-faint line-through"}`}>
+                        {c.code}
+                      </span>
+                      <span className="text-muted">{c.werberName ?? "Konto gelöscht"}</span>
+                      <span className="text-muted">
+                        {c.anmeldungen} Anmeldungen · {c.bezahlt} mit Abo · {c.gutgeschrieben} gutgeschrieben
+                      </span>
+                      {c.aktiv ? (
+                        <form action={beendeSpezialcodeAction}>
+                          <input type="hidden" name="code" value={c.code} />
+                          <button className="text-[12.5px] text-rose-700 underline decoration-hairline underline-offset-[3px] dark:text-rose-400">
+                            beenden
+                          </button>
+                        </form>
+                      ) : (
+                        <span className="text-faint">beendet</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )
+            )}
+            <form action={erzeugeSpezialcodeAction} className="mt-2 flex flex-wrap gap-2">
+              <select name="userId" required defaultValue="" className={`${EINGABE} flex-1 basis-[12rem]`} aria-label="Konto für den Spezialcode">
+                <option value="" disabled>
+                  Konto wählen …
+                </option>
+                {kontenNachName.map((k) => (
+                  <option key={k.userId} value={k.userId}>
+                    {k.name} — {k.email}
+                  </option>
+                ))}
+              </select>
+              <input
+                name="code"
+                required
+                placeholder="Code, z. B. kjetil_250"
+                autoComplete="off"
+                spellCheck={false}
+                aria-label="Spezialcode"
+                className={`${EINGABE} flex-1 basis-[9rem]`}
+              />
+              <SubmitButton pendingText="Lege an…" className={KNOPF_PRIMAER}>
+                Spezialcode anlegen
+              </SubmitButton>
+            </form>
+          </div>
         </section>
 
         <section aria-labelledby="gefahrenzone" className="min-w-0 rounded-[10px] border border-rose-500/40 bg-surface px-4 py-3.5 sm:px-5">

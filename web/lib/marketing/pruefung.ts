@@ -123,15 +123,19 @@ export function pruefeText(
     const wert = Number((m[1] ?? m[2]).replace(",", "."));
     if (!betraege.includes(wert)) befunde.push({ stufe: "sperren", regel: `Betrag ${wert} CHF steht nicht in der Preisliste`, stelle: m[0] });
   }
-  // "30 zusätzliche Probetage" / "30 Tage extra" ist der Bonus, "14 Tage
-  // kostenlos" die Probezeit. Getrennt geprueft, seit beide verschieden sind
-  // (04.11.2026): sonst ginge das alte "30 Tage kostenlos" als Bonuszahl durch.
+  // "15 zusätzliche Tage" / "15 Tage extra" ist der Bonus (bis zum 28.11.2026:
+  // 30), "14 Tage kostenlos" die Probezeit. Getrennt geprueft, seit beide
+  // verschieden sind (04.11.2026): sonst ginge "15 Tage kostenlos" als
+  // Bonuszahl durch. Seit dem 28.11.2026 kommt der Bonus beim Abschluss des
+  // Abos und ist keine Probezeit mehr: "15 zusätzliche Probetage" ist gesperrt.
   for (const m of text.matchAll(/(\d+)\s*(zusätzlichen?\s+|extra\s+)?(?:probetage\w*(\s+(?:zusätzlich|extra))?|tage\s+(kostenlos|gratis|probe|testen|zusätzlich|extra))/gi)) {
     const zahl = Number(m[1]);
     const bonus = m[2] != null || m[3] != null || /^(?:zusätzlich|extra)$/i.test(m[4] ?? "");
     if (!erlaubteTage(p).includes(zahl)) befunde.push({ stufe: "sperren", regel: `${m[1]} Tage passen weder zur Probezeit noch zum Bonus`, stelle: m[0] });
     else if (!bonus && !erlaubteProbezeitTage(p).includes(zahl)) {
-      befunde.push({ stufe: "sperren", regel: `${m[1]} Tage sind nicht die Probezeit (${p.probezeitTage} Tage, mit Einladung ${p.probezeitTage + p.bonusTage})`, stelle: m[0] });
+      befunde.push({ stufe: "sperren", regel: `${m[1]} Tage sind nicht die Probezeit (${p.probezeitTage} Tage; eine Einladung bringt beim Abo ${p.bonusTage} Tage dazu)`, stelle: m[0] });
+    } else if (bonus && zahl === p.bonusTage && zahl !== p.probezeitTage && /probetag/i.test(m[0])) {
+      befunde.push({ stufe: "sperren", regel: `Der Einladungsbonus sind keine Probetage, er kommt beim Abschluss des Abos — „${p.bonusTage} zusätzliche Tage“ oder „${p.bonusTage} Tage extra“ beim Abo`, stelle: m[0] });
     }
   }
   const rabatt = /\b(\d+\s*%\s*(rabatt|günstiger|off|reduziert)|rabatt|gutschein|aktion|black\s*friday|gratis[-\s]?monat|monat\s+gratis|sonderangebot)\b/i.exec(text);

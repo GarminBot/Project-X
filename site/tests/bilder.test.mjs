@@ -75,8 +75,20 @@ test("jede Datei unter public/bilder steht im Manifest — nichts auf Vorrat", (
 });
 
 test("jedes Manifest-Bild wird auf einer Seite gebraucht", () => {
+  // Gebraucht heisst: der Quelltext einer Seite nennt es, oder ein
+  // Wissensartikel zeigt es (Kopffeld appBild) — wie bei den Fotos
+  // (tests/fotos.test.mjs). Seit dem 01.12.2026 stehen die drei Bilder der
+  // vier Schritte nicht mehr auf der Startseite, aber in Artikeln.
+  const wissen = path.join(SITE, "content", "wissen");
+  const imArtikel = new Set(
+    readdirSync(wissen)
+      .filter((n) => n.endsWith(".md"))
+      .map((n) => /^appBild:\s*"?([a-z0-9-]+)"?\s*$/m.exec(readFileSync(path.join(wissen, n), "utf8"))?.[1])
+      .filter(Boolean),
+  );
+  assert.ok(imArtikel.size > 0, "kein Artikel nennt ein appBild — liest der Test das Feld noch?");
   for (const name of Object.keys(manifest())) {
-    assert.ok(QUELLEN.includes(`"${name}"`), `${name} steht im Manifest, aber keine Seite zeigt es`);
+    assert.ok(QUELLEN.includes(`"${name}"`) || imArtikel.has(name), `${name} steht im Manifest, aber keine Seite und kein Artikel zeigt es`);
   }
 });
 

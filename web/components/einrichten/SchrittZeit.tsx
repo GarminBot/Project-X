@@ -8,12 +8,11 @@
 // Ride, der nach einer Woche aus dem Plan gefallen war, weil er nur als
 // Kalendertag eingetragen war.
 
-import { useEffect, useRef, useState } from "react";
 import { patchProfil } from "@/lib/actions";
 import { speichereSkelett } from "@/lib/einrichtenActions";
 import { STUNDEN_OPTIONEN, TAG_NAMEN, type RasterTag } from "@/lib/einrichten";
 import Navigation from "./Navigation";
-import { FELD, Kacheln, Quittung, useAktion } from "./Bausteine";
+import { FELD, Kacheln, Quittung, useFeld, wahlBlockiert, WahlQuittung } from "./Bausteine";
 
 const ARTEN: { id: RasterTag["art"]; name: string }[] = [
   { id: "frei", name: "frei" },
@@ -22,33 +21,23 @@ const ARTEN: { id: RasterTag["art"]; name: string }[] = [
 ];
 
 export default function SchrittZeit({ stundenId, raster }: { stundenId: string | null; raster: RasterTag[] }) {
-  const [stunden, setStunden] = useState<string | null>(stundenId);
-  const [tage, setTage] = useState<RasterTag[]>(raster);
-  const stundenQ = useAktion();
-  const rasterQ = useAktion();
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const letztesGespeichert = useRef(JSON.stringify(raster));
-
+  // Die Stunden gelten erst, wenn sie gespeichert sind (Funkloch: "Weiter" bleibt gesperrt).
+  const stundenF = useFeld<string | null>(stundenId, (id) => (id ? patchProfil("weeklyGoalHours", id) : Promise.resolve({ ok: true })), {
+    verzoegerungMs: 0,
+  });
+  const stunden = stundenF.wert;
   // Das Raster speichert gesammelt, 600 ms nach der letzten Aenderung — beim
-  // Tippen eines Hinweises soll nicht jeder Buchstabe eine Aktion sein.
-  useEffect(() => {
-    const jetzt = JSON.stringify(tage);
-    if (jetzt === letztesGespeichert.current) return;
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      letztesGespeichert.current = jetzt;
-      rasterQ.fuehreAus(() => speichereSkelett(tage));
-    }, 600);
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-    };
-    // rasterQ ist stabil genug — die Funktion aendert sich mit dem Zustand,
-    // soll den Timer aber nicht neu starten.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tage]);
+  // Tippen eines Hinweises soll nicht jeder Buchstabe eine Aktion sein — und
+  // sicher vor dem Weitergehen. Vorher loeschte der Wechsel zum naechsten
+  // Schritt den wartenden Timer: wer den Termin tippte und gleich auf
+  // "Weiter" tippte, hatte ihn nicht im Skelett.
+  const rasterF = useFeld<RasterTag[]>(raster, (t) => speichereSkelett(t), {
+    gleich: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  });
+  const tage = rasterF.wert;
 
   const setze = (tag: RasterTag["tag"], patch: Partial<RasterTag>) =>
-    setTage((t) => t.map((x) => (x.tag === tag ? { ...x, ...patch } : x)));
+    rasterF.setze(rasterF.jetzt().map((x) => (x.tag === tag ? { ...x, ...patch } : x)));
 
   return (
     <div className="space-y-6">
@@ -57,18 +46,15 @@ export default function SchrittZeit({ stundenId, raster }: { stundenId: string |
         spalten={3}
         optionen={STUNDEN_OPTIONEN.map((o) => ({ id: o.id, name: o.label }))}
         wert={stunden}
-        onWahl={(id) => {
-          setStunden(id);
-          stundenQ.fuehreAus(() => patchProfil("weeklyGoalHours", id));
-        }}
-        quittung={<Quittung zustand={stundenQ.zustand} text={stundenQ.fehler} />}
+        onWahl={(id) => stundenF.setze(id)}
+        quittung={<WahlQuittung feld={stundenF} />}
         hinweis="Ein Rahmen, kein Soll. Dein Coach plant hinein und sagt dir, wenn dein Ziel mehr bräuchte."
       />
 
       <div>
         <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-3">
           <span className="text-[12.5px] text-muted">Feste Tage — Vereinstraining, Kurs, Familie, dein fester Ruhetag</span>
-          <Quittung zustand={rasterQ.zustand} text={rasterQ.fehler} />
+          <Quittung zustand={rasterF.zustand} text={rasterF.fehler} />
         </div>
         <ul className="divide-y divide-hairline rounded-2xl bg-surface border border-hairline">
           {tage.map((t) => (
@@ -114,7 +100,7 @@ export default function SchrittZeit({ stundenId, raster }: { stundenId: string |
         </p>
       </div>
 
-      <Navigation schritt="zeit" blockiert={stunden ? null : "Wähle, wie viel Zeit du pro Woche hast."} />
+      <Navigation schritt="zeit" blockiert={stunden ? wahlBlockiert(stundenF) : "Wähle, wie viel Zeit du pro Woche hast."} />
     </div>
   );
 }

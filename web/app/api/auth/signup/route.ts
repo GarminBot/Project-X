@@ -1,4 +1,6 @@
+import { cookies } from "next/headers";
 import { db } from "@/db";
+import { CODE_COOKIE } from "@/lib/codeCookie";
 import { athleteProfiles, users } from "@/db/schema";
 import type { Aktionscode } from "@/lib/aktionscodes";
 import { findUserByEmail } from "@/lib/auth";
@@ -7,8 +9,8 @@ import { verarbeiteRegistrierung } from "@/lib/empfehlungen";
 import { herkunftAusCookie, legeHerkunftAn, vergissHerkunftCookie } from "@/lib/marketing/herkunftRepo";
 import { merkeKontoFuerKiApps, registrierungUeberKiApp } from "@/lib/mcp/einstieg";
 import { gibEinladungZurueck, merkeEinloeser, type EingeloesterCode } from "@/lib/invites";
-import { bestaetigungsLink, bestaetigungsMail, kontoBestehtMail, mailVersandKonfiguriert, sendeMail } from "@/lib/mail";
-import { SIGNUP_ADRESSE_REGEL, SIGNUP_REGEL, ipAus, pruefeUndZaehle } from "@/lib/rateLimit";
+import { bestaetigungsLink, bestaetigungsMail, kontoBestehtMail, kontoMitGoogleMail, mailVersandKonfiguriert, sendeMail } from "@/lib/mail";
+import { SIGNUP_ADRESSE_REGEL, SIGNUP_REGEL, ipAus, pruefeUndZaehle, registrierungGedrosseltText } from "@/lib/rateLimit";
 import { SignupSchema } from "@/lib/signupSchema";
 import {
   istAdresseBestaetigt,
@@ -42,7 +44,7 @@ export async function POST(req: Request) {
     const drossel = !proIp.erlaubt ? proIp : proAdresse;
     if (!drossel.erlaubt) {
       return Response.json(
-        { error: "Zu viele Registrierungen von hier. Bitte später nochmal." },
+        { error: registrierungGedrosseltText(drossel.sperreSekunden, !proIp.erlaubt ? "ip" : "adresse") },
         { status: 429, headers: { "retry-after": String(drossel.sperreSekunden) } },
       );
     }
@@ -156,6 +158,22 @@ export async function POST(req: Request) {
     const angelegt = await legeKontoAn({ email, passwort: password, name });
     if (!angelegt.ok) {
       if (eingeloest) await gibEinladungZurueck(eingeloest);
+      // ── ANMELDUNG UEBER GOOGLE, ABER KEIN KONTO ──────────────────────────
+      //
+      // Wer zuerst «Mit Google» gewaehlt und auf /willkommen abgebrochen hat,
+      // hat bei Supabase eine Anmeldung, aber keine Zeile in public.users:
+      // findUserByEmail oben findet nichts, und das Anlegen scheitert hier.
+      // Bis zum 01.12.2026 kam "Registrierung fehlgeschlagen" (500). Jetzt
+      // dieselbe Einheitsantwort wie bei einer bekannten Adresse — keine
+      // Auskunft, ob es ein Konto gibt —, und die Mail an diese Adresse sagt,
+      // dass es mit Google weitergeht.
+      // Ohne Mailversand (nur lokal) bleibt es beim Sammelsatz unten: ein zweiter
+      // 409 waere ein Adressverzeichnis (tests/verkaufsreife.test.mjs).
+      if (angelegt.vergeben && mailVersandKonfiguriert()) {
+        const versand = await sendeMail({ an: email, ...kontoMitGoogleMail() });
+        if (!versand.ok) console.error("Hinweismail (Anmeldung ueber Google) nicht zugestellt:", versand.fehler);
+        return Response.json({ ok: true, postfach: true, email });
+      }
       return Response.json({ error: angelegt.fehler }, { status: 500 });
     }
     const userId = angelegt.id;
@@ -234,6 +252,7 @@ export async function POST(req: Request) {
           { status: 502 },
         );
       }
+      await vergissCodeCookie();
       return Response.json({ ok: true, postfach: true, email });
     }
 
@@ -246,6 +265,7 @@ export async function POST(req: Request) {
     // Das redirect-Feld ist der Rueckfall, falls jemand diesen Endpunkt direkt
     // aufruft; der Client springt selbst dorthin.
     await meldeAn(email, password);
+    await vergissCodeCookie();
     return Response.json({ ok: true, redirect: fuerKiApps ? "/ki" : "/einrichten" });
   } catch (err) {
     // Volle Details landen in den Server-Logs (z.B. Vercel -> Deployment ->
@@ -253,5 +273,21 @@ export async function POST(req: Request) {
     console.error("Signup fehlgeschlagen:", err);
     if (eingeloest) await gibEinladungZurueck(eingeloest);
     return Response.json({ error: "Registrierung fehlgeschlagen. Bitte später erneut versuchen." }, { status: 500 });
+  }
+}
+
+/**
+ * Das Cookie mit dem Code (lib/codeCookie.ts) hat nach einer gelungenen
+ * Registrierung seinen Zweck erfuellt. Bis zum 01.12.2026 loeschte es nur der
+ * Weg ueber Google (/willkommen); nach einer E-Mail-Registrierung blieb es eine
+ * Stunde, und /login fuellte den Code im selben Browser wieder vor. Erst nach
+ * dem Erfolg geloescht: scheitert die Mail, wird das Konto wieder geloescht,
+ * und der Code soll beim naechsten Versuch noch dastehen. Wirft nie.
+ */
+async function vergissCodeCookie(): Promise<void> {
+  try {
+    (await cookies()).delete(CODE_COOKIE);
+  } catch {
+    // Ohne Anfrage (Test) nicht schreibbar.
   }
 }

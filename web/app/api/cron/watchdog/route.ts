@@ -49,7 +49,7 @@ async function raeumeMcpLeise(): Promise<{ codes: number; tokens: number; client
   }
 }
 import { publicAppUrl } from "@/lib/appUrl";
-import { BUDGET_WARNSCHWELLE, GESAMT_BUDGET_USD, NOTBREMSE_USD, budgetAlarmStufe, gesamtlage } from "@/lib/budget";
+import { BUDGET_WARNSCHWELLE, NOTBREMSE_USD, budgetAlarmStufe, gesamtlage } from "@/lib/budget";
 import { leseKontenUeberGrenze } from "@/lib/usage";
 
 /**
@@ -66,7 +66,7 @@ import { leseKontenUeberGrenze } from "@/lib/usage";
  * Tag und darf keine Zustellung abwarten; hier laeuft es stuendlich, und eine
  * Stunde Verzug ist bei einer Monatsgrenze nichts.
  */
-async function meldeKostenlage(): Promise<{ gesamtAnteil: number | null; stufe: string | null; notbremseKonten: number }> {
+async function meldeKostenlage(): Promise<{ gesamtAnteil: number | null; stufe: string | null; notbremseKonten: number; grenzeUsd: number | null }> {
   try {
     const g = await gesamtlage();
     const stufe = budgetAlarmStufe(g.anteil);
@@ -75,15 +75,15 @@ async function meldeKostenlage(): Promise<{ gesamtAnteil: number | null; stufe: 
     if (stufe === "stopp") {
       await sendeOpsAlarm(
         "budget-stopp",
-        `🛑 Modellkosten: die Gesamtgrenze ist erreicht — ${g.ausgegebenUsd.toFixed(2)} von ${GESAMT_BUDGET_USD} $ in diesem Monat.\n\n` +
-          `Der Coach ist damit für ALLE Athleten pausiert (kein Modellaufruf auf keinem Weg), bis der Monat wechselt oder COACH_GESAMT_BUDGET_USD höher gesetzt wird.\n\n` +
+        `🛑 Modellkosten: die Gesamtgrenze ist erreicht — ${g.ausgegebenUsd.toFixed(2)} von ${g.grenzeUsd} $ in diesem Monat.\n\n` +
+          `Der Coach ist damit für ALLE Athleten pausiert (kein Modellaufruf auf keinem Weg), bis der Monat wechselt oder die Gesamtgrenze auf /admin/technik höher gesetzt wird.\n\n` +
           `Nachsehen: ${admin}`,
       );
     } else if (stufe === "warnung") {
       await sendeOpsAlarm(
         "budget-warnung",
-        `⚠️ Modellkosten: ${g.ausgegebenUsd.toFixed(2)} von ${GESAMT_BUDGET_USD} $ (${prozent} %) in diesem Monat verbraucht.\n\n` +
-          `Ab ${GESAMT_BUDGET_USD} $ stoppt JEDER Modellaufruf für alle Athleten. Wenn das erwartete Nutzung ist: COACH_GESAMT_BUDGET_USD anheben; wenn nicht: auf /admin nachsehen, welches Konto es treibt.\n\n` +
+        `⚠️ Modellkosten: ${g.ausgegebenUsd.toFixed(2)} von ${g.grenzeUsd} $ (${prozent} %) in diesem Monat verbraucht.\n\n` +
+          `Ab ${g.grenzeUsd} $ stoppt JEDER Modellaufruf für alle Athleten. Wenn das erwartete Nutzung ist: die Gesamtgrenze auf /admin/technik anheben (ohne Deploy); wenn nicht: auf /admin nachsehen, welches Konto es treibt.\n\n` +
           `Nachsehen: ${admin}`,
       );
     }
@@ -98,11 +98,11 @@ async function meldeKostenlage(): Promise<{ gesamtAnteil: number | null; stufe: 
           `Nachsehen: ${admin}`,
       );
     }
-    return { gesamtAnteil: g.anteil, stufe, notbremseKonten: konten.length };
+    return { gesamtAnteil: g.anteil, stufe, notbremseKonten: konten.length, grenzeUsd: g.grenzeUsd };
   } catch (err) {
     // Diagnose darf den Waechter nie mitreissen.
     console.error("meldeKostenlage fehlgeschlagen:", err);
-    return { gesamtAnteil: null, stufe: null, notbremseKonten: 0 };
+    return { gesamtAnteil: null, stufe: null, notbremseKonten: 0, grenzeUsd: null };
   }
 }
 
@@ -190,7 +190,7 @@ export async function GET(req: Request) {
   return Response.json({
     ok: true,
     verdikt: taktTot && zweiterBeleg ? "alarm" : athletenTot ? "athleten-nicht-bearbeitet" : "ok",
-    kosten: { ...kosten, warnschwelle: BUDGET_WARNSCHWELLE, grenzeUsd: GESAMT_BUDGET_USD, notbremseUsd: NOTBREMSE_USD },
+    kosten: { ...kosten, warnschwelle: BUDGET_WARNSCHWELLE, notbremseUsd: NOTBREMSE_USD },
     aufgeraeumt,
     externLetzterTick: extern?.at.toISOString() ?? null,
     externAlterMin: alterMin,

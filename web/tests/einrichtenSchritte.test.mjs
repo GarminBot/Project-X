@@ -223,6 +223,7 @@ test("Koerperdaten: Pruefung", async (t) => {
 
 // ── Gegen die lokale Datenbank ───────────────────────────────────────────────
 
+const lies = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const { db } = await import("../db/index.ts");
 const { users, athleteProfiles } = await import("../db/schema.ts");
 const { eq } = await import("drizzle-orm");
@@ -255,6 +256,17 @@ test("Datenbank: Koerperdaten und Skelett", async (t) => {
       assert.equal(p.sex, "m");
     });
 
+    await t.test("«Keine Angabe» loescht ein gespeichertes Geschlecht — ein leeres sex (JSON-Endpunkt) nicht", async () => {
+      assert.ok((await speichereKoerperdaten(id, { sex: "" })).ok);
+      assert.equal((await getAthleteProfile(id)).sex, "m", "ein leeres Feld des alten Endpunkts darf nichts loeschen");
+      assert.ok((await speichereKoerperdaten(id, { keinGeschlecht: true })).ok);
+      assert.equal((await getAthleteProfile(id)).sex, null, "Keine Angabe liess das Geschlecht stehen");
+      const k = lies("components/einrichten/SchrittKoerper.tsx");
+      assert.match(k, /speichereKoerper\(v \? \{ sex: v \} : \{ keinGeschlecht: true \}\)/, "die Kachel «Keine Angabe» schickt nichts");
+      assert.match(lies("lib/einrichtenActions.ts"), /keinGeschlecht: e\.keinGeschlecht === true/);
+      await speichereKoerperdaten(id, { sex: "m" });
+    });
+
     await t.test("das Skelett aus dem Raster ueberlebt in der Datenbank und der Rundlauf stimmt", async () => {
       const raster = TAGE.map((tag) => ({ tag, art: "frei" }));
       raster[1] = { tag: "Di", art: "fix", hinweis: "Vereinstraining 19:30" };
@@ -269,4 +281,53 @@ test("Datenbank: Koerperdaten und Skelett", async (t) => {
   } finally {
     await db.delete(users).where(eq(users.id, id));
   }
+});
+
+test("Level-Satz: die Begruendungen als Aufzaehlung — Komma, ein «und» am Schluss, fuer jede Kombination", () => {
+  const A = { jahre: 0 };
+  const B = { einheitenProWoche: 1 };
+  const C = { longestKm: 3 };
+  const erwartet = new Map([
+    ["A", "weil du seit weniger als einem Jahr regelmässig trainierst."],
+    ["B", "weil du auf unter zwei Einheiten pro Woche kommst."],
+    ["C", "weil längere Strecken als 5 km noch neu für dich sind."],
+    ["AB", "weil du seit weniger als einem Jahr regelmässig trainierst und auf unter zwei Einheiten pro Woche kommst."],
+    ["AC", "weil du seit weniger als einem Jahr regelmässig trainierst und längere Strecken als 5 km noch neu für dich sind."],
+    ["BC", "weil du auf unter zwei Einheiten pro Woche kommst und längere Strecken als 5 km noch neu für dich sind."],
+    ["ABC", "weil du seit weniger als einem Jahr regelmässig trainierst, auf unter zwei Einheiten pro Woche kommst und längere Strecken als 5 km noch neu für dich sind."],
+  ]);
+  for (const [schluessel, teil] of erwartet) {
+    const e = { jahre: 3, ...(schluessel.includes("A") ? A : {}), ...(schluessel.includes("B") ? B : {}), ...(schluessel.includes("C") ? C : {}) };
+    const satz = levelSatz("einsteiger", e);
+    assert.ok(satz.includes(`Einsteiger, ${teil}`), `${schluessel}: ${satz}`);
+    const weilTeil = satz.slice(0, satz.indexOf(". "));
+    assert.doesNotMatch(weilTeil, / und du | und .* und /, `${schluessel}: zwei «und» oder ein doppeltes «du»: ${satz}`);
+  }
+});
+
+test("Wochenstunden: eine Stufe unter drei Stunden fuer den Einsteiger mit zwei Laeufen", () => {
+  assert.equal(STUNDEN_OPTIONEN[0].id, "2.5");
+  assert.equal(STUNDEN_OPTIONEN[0].label, "Bis 3 Stunden");
+  assert.equal(stundenOptionFuer(2), "2.5");
+  assert.equal(stundenOptionFuer(2.5), "2.5");
+  assert.equal(stundenOptionFuer(4), "4", "die bestehenden Werte finden ihre Stufe wie bisher");
+  assert.equal(stundenOptionFuer(6), "6.5");
+});
+
+test("Level-Satz: Einzahl und Mehrzahl stimmen an den Randwerten", () => {
+  // Amateur mit Belegen.
+  assert.match(levelSatz("amateur", { jahre: 1 }), /— 1 Jahr regelmässiges Training\./);
+  assert.match(levelSatz("amateur", { jahre: 3 }), /— 3 Jahre regelmässiges Training\./);
+  assert.match(levelSatz("amateur", { jahre: 12 }), /über 10 Jahre regelmässiges Training/);
+  assert.match(levelSatz("amateur", { jahre: 1, einheitenProWoche: 2, longestKm: 5 }), /1 Jahr regelmässiges Training, 5 km schaffst du sicher, rund 2 Einheiten pro Woche\./);
+  assert.match(levelSatz("amateur", { einheitenProWoche: 3.5 }), /rund 3\.5 Einheiten pro Woche/);
+  // Fundamentphase nach einer Pause: Verb mit.
+  assert.match(levelSatz("amateur", { jahre: 1, pauseWochen: 16 }), /— 1 Jahr Training zählt\./);
+  assert.match(levelSatz("amateur", { jahre: 3, pauseWochen: 16 }), /— 3 Jahre Training zählen\./);
+  assert.match(levelSatz("amateur", { jahre: 12, pauseWochen: 16 }), /— über 10 Jahre Training zählen\./);
+  for (const e of [{ jahre: 1 }, { jahre: 1, pauseWochen: 16 }, { jahre: 1, einheitenProWoche: 2 }]) {
+    assert.doesNotMatch(levelSatz("amateur", e), /\b1 Jahre\b|\b1 Einheiten\b/, JSON.stringify(e));
+  }
+  // Elite und Einsteiger nennen keine eigene Zahl ausser den festen Schwellen.
+  assert.doesNotMatch(levelSatz("elite", {}), /\d/);
 });

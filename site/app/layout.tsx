@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Schibsted_Grotesk } from "next/font/google";
 import "./globals.css";
 import Fuss from "@/components/Fuss";
+import Aktionsband from "@/components/Aktionsband";
 import Hinweis from "@/components/Hinweis";
 import Kopf from "@/components/Kopf";
 import { appUrl, indexieren, siteUrl } from "@/lib/app";
@@ -86,6 +87,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* Gleich nach dem Sprung, vor der Kopfzeile: wer vorliest oder mit der
             Tastatur geht, trifft den Hinweis zuerst — sichtbar steht er unten. */}
         <Hinweis />
+        {/* Das Angebot eines Flyers, verborgen, bis /bewegung.js den Code in der Adresse findet (01.12.2026). */}
+        <Aktionsband />
         <Kopf />
         <main id="inhalt" className="flex-1">
           {children}

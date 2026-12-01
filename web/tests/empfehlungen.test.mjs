@@ -9,8 +9,8 @@ import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const { probezeitLage, PROBEZEIT_TAGE, BESTAND_PROBEZEIT_TAGE, BESTAND_HINWEIS_TAGE_VORHER, HINWEIS_TAGE_VORHER } = await import("../lib/probezeit.ts");
-const { istErsteEchteZahlung } = await import("../lib/stripeWebhook.ts");
+const { probezeitLage, testphaseTage, PROBEZEIT_TAGE, BESTAND_PROBEZEIT_TAGE, BESTAND_HINWEIS_TAGE_VORHER, HINWEIS_TAGE_VORHER } = await import("../lib/probezeit.ts");
+const { istEchteZahlung } = await import("../lib/stripeWebhook.ts");
 
 // Eingerichtet am 1.9.2026 — ein Bestandskonto mit 30 Tagen (lib/probezeit.ts,
 // Bestandsschutz vom 04.11.2026). NEU ist ein Konto von nach dem Stichtag: 14 Tage.
@@ -55,7 +55,21 @@ test("der Hinweis haengt an der RESTZEIT, nicht an der Tagesnummer", () => {
   assert.equal(spaet.hinweis, true);
 });
 
-test("neues Konto mit Einladung: aus 14 werden 44, die Vorwarnung 3 Tage vor dem Ende", () => {
+test("Einladung seit dem 28.11.2026: die Probezeit bleibt 14, die Kasse rechnet nur die Resttage an", async () => {
+  // Fynn: „die andere person soll die 15 tage erst bekommen wenn sie ein abo
+  // abgeschlossen hat nicht schon vorher“ — und per Rueckfrage: erst zahlen,
+  // dann 45 Tage. Die 15 haengen nach der ersten Zahlung an (gewaehreEinladungsTage,
+  // tests/spezialcode.test.mjs), nicht an der Kasse.
+  const { BONUS_TAGE } = await import("../lib/empfehlungen.ts");
+  assert.equal(BONUS_TAGE, 15);
+  const l = probezeitLage({ ...NEU, heute: "2026-11-19" });
+  assert.equal(l.laenge, 14, "eine Einladung verlängert die Probezeit nicht mehr");
+  assert.equal(l.tag, 10);
+  assert.equal(testphaseTage(l), 5, "an Tag 10 von 14: nur die 5 Resttage");
+  assert.equal(testphaseTage(probezeitLage({ ...NEU, heute: "2026-12-01" })), 0, "nach der Probezeit: sofort zahlen");
+});
+
+test("wer vor dem 28.11.2026 mit Einladung kam, behaelt 30 Bonustage: aus 14 werden 44", () => {
   const l = probezeitLage({ ...NEU, bonusTage: 30, heute: "2026-11-21" });
   assert.equal(l.tag, 12);
   assert.equal(l.laenge, PROBEZEIT_TAGE + 30);
@@ -84,10 +98,8 @@ test("der Bonus verlaengert auch den Sync-Nachlauf, nicht nur die Probezeit", ()
 
 // ── DIE ANRECHNUNG BEIM CHECKOUT ───────────────────────────────────────────
 
-/** Dieselbe Rechnung wie in lib/aboActions.ts. */
-function trialTageAus(lage) {
-  return lage.status === "laeuft" ? lage.verbleibend + 1 : 0;
-}
+/** Seit dem 28.11.2026 dieselbe Funktion wie in lib/aboActions.ts (testphaseTage), ohne Einladung. */
+const trialTageAus = (lage) => testphaseTage(lage);
 
 test("wer an Tag 10 von 14 abschliesst, bekommt 5 Trial-Tage — wie im Beispiel der AGB", () => {
   const l = probezeitLage({ ...NEU, heute: "2026-11-19" });
@@ -123,26 +135,28 @@ test("mit Empfehlungsbonus rechnet der Checkout die laengere Probezeit an", () =
   assert.equal(trialTageAus(l), 41, "40 verbleibende plus heute");
 });
 
-// ── DIE ERSTE ECHTE ZAHLUNG (der Gutschein-Riegel) ─────────────────────────
+// ── DIE ECHTE ZAHLUNG (der Gutschein-Riegel) ──────────────────────────────
 
-test("erste Zahlung: nur subscription_create UND ein Betrag ueber null", () => {
-  assert.equal(istErsteEchteZahlung({ billing_reason: "subscription_create", amount_paid: 3900 }), true);
+test("echte Zahlung: jede bezahlte Rechnung mit Betrag — beim Abschluss wie nach der Testphase", () => {
+  assert.equal(istEchteZahlung({ billing_reason: "subscription_create", amount_paid: 2900 }), true);
+  // Wer waehrend der Probezeit abschliesst (der Normalfall), zahlt zuerst
+  // 0 CHF; das erste Geld kommt nach der Testphase als "subscription_cycle".
+  // Bis zum 28.11.2026 wurde es uebergangen, der Werber bekam nie etwas.
+  assert.equal(istEchteZahlung({ billing_reason: "subscription_cycle", amount_paid: 2900 }), true);
+  // Dass eine Verlaengerung keine ZWEITE Praemie bringt, haelt merkeErsteZahlung
+  // fest (nur eine offene Empfehlung) — ausgefuehrt in tests/empfehlungErstzahlung.test.mjs.
 });
 
 test("ein 100-%-Gutschein loest KEINE Praemie aus", () => {
   // allow_promotion_codes steht im Checkout auf true — das ist kein
   // theoretischer Fall, es gibt bereits einen Test100-Gutschein.
-  assert.equal(istErsteEchteZahlung({ billing_reason: "subscription_create", amount_paid: 0 }), false);
-});
-
-test("eine Verlaengerung loest keine Praemie aus", () => {
-  assert.equal(istErsteEchteZahlung({ billing_reason: "subscription_cycle", amount_paid: 3900 }), false);
-  assert.equal(istErsteEchteZahlung({ billing_reason: "subscription_update", amount_paid: 3900 }), false);
+  assert.equal(istEchteZahlung({ billing_reason: "subscription_create", amount_paid: 0 }), false);
+  assert.equal(istEchteZahlung({ billing_reason: "subscription_cycle", amount_paid: 0 }), false);
 });
 
 test("Muell wirft nicht", () => {
-  for (const x of [null, undefined, {}, "nein", 42, { billing_reason: "subscription_create" }]) {
-    assert.equal(istErsteEchteZahlung(x), false);
+  for (const x of [null, undefined, {}, "nein", 42, { billing_reason: "subscription_create" }, { amount_paid: "2900" }, { amount_paid: -100 }]) {
+    assert.equal(istEchteZahlung(x), false);
   }
 });
 
@@ -223,7 +237,7 @@ test("die Praemie haengt an invoice.paid, nicht an checkout.session.completed", 
   const i = s.indexOf("merkeErsteZahlung(");
   assert.ok(i > 0, "merkeErsteZahlung wird nicht aufgerufen");
   const davor = s.slice(Math.max(0, i - 900), i);
-  assert.ok(/istErsteEchteZahlung/.test(davor), "ohne die Pruefung wuerde ein Gutschein eine Praemie ausloesen");
+  assert.ok(/istEchteZahlung/.test(davor), "ohne die Pruefung wuerde ein Gutschein eine Praemie ausloesen");
   assert.ok(/invoice\.paid/.test(davor), "der Ausloeser muss invoice.paid sein");
 });
 
@@ -252,4 +266,31 @@ test("die Einladung kommt als Link, nicht als Mail von uns (BGH I ZR 208/12)", (
   const s = lies("components/EmpfehlungsBlock.tsx");
   assert.ok(/Link kopieren/.test(s), "der kopierbare Link fehlt");
   assert.ok(!/type="email"/.test(s), "ein Adressfeld waere unverlangte Werbung mit unserem Absender");
+});
+
+// ── WAECHTER: DIE TAGE EINER EINLADUNG STEHEN NIE GETIPPT (28.11.2026) ────
+
+test("die Tage einer Einladung stehen in Formular, Startseite und AGB so, wie der Code sie gibt", async () => {
+  // Als der Bonus am 28.11.2026 auf 15 sank, stand „30“ noch dreimal getippt
+  // im Anmeldeformular und auf der Startseite.
+  const { BONUS_TAGE, WERBER_TAGE } = await import("../lib/empfehlungen.ts");
+  const formular = lies("components/LoginFormular.tsx");
+  assert.doesNotMatch(formular, /\d+ (Probe)?[Tt]age (extra|gratis)/, "das Formular tippt die Bonustage — bonusTage benutzen");
+  assert.match(formular, /\$\{bonusTage\} Tage gratis dazu/);
+  assert.doesNotMatch(formular, /Probetage extra/, "seit dem 28.11.2026 kommen die Tage beim Abo, es sind keine Probetage");
+  assert.match(lies("app/login/page.tsx"), /bonusTage=\{BONUS_TAGE\}/);
+
+  const startseite = [...lies("content/landing.md").matchAll(/(\d+) Tage gratis dazu/g)].map((m) => Number(m[1]));
+  assert.ok(startseite.length > 0, "die Startseite nennt den Bonus nicht mehr — dann gehoert diese Pruefung angepasst");
+  assert.deepEqual(startseite.filter((n) => n !== BONUS_TAGE), [], "die Startseite nennt andere Bonustage als BONUS_TAGE");
+
+  const agb = lies("content/agb.md");
+  assert.ok(agb.includes(`**${BONUS_TAGE} Tage gratis**`), "AGB 5a nennt nicht den Bonus aus BONUS_TAGE");
+  assert.doesNotMatch(agb, /zusätzliche Probetage\*\*/, "AGB 5a verspricht noch Probetage statt Tagen beim Abschluss");
+  assert.ok(agb.includes(`**${WERBER_TAGE} Gratistage**`), "AGB 5a nennt nicht die Prämie aus WERBER_TAGE");
+  assert.match(agb, /persönlichen Code/, "AGB 5a: der Spezialcode fehlt — er gilt mehrfach, anders als jede Einladung");
+
+  for (const datei of ["app/abo/page.tsx", "components/EmpfehlungsBlock.tsx", "lib/marketing/preisliste.ts"]) {
+    assert.doesNotMatch(lies(datei), /einen Monat (gratis|gutgeschrieben)/, `${datei}: die Prämie ist seit dem 28.11.2026 kein ganzer Monat mehr`);
+  }
 });

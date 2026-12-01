@@ -72,6 +72,7 @@ export function SkalaBalken({
   linksLabel,
   rechtsLabel,
   titel,
+  leerText = "Kein Wert",
 }: {
   wert: number | null;
   min: number;
@@ -81,6 +82,8 @@ export function SkalaBalken({
   rechtsLabel: string;
   /** Fuer Vorleser (aria-label des Messbalkens). */
   titel: string;
+  /** Was ohne Wert dasteht (Vorgabe "Kein Wert"; die Load Ratio ohne tragfaehige Grundlast: "—"). */
+  leerText?: string;
 }) {
   const spanne = Math.max(1e-9, max - min);
   const anteil = wert == null ? null : Math.min(1, Math.max(0, (wert - min) / spanne));
@@ -104,7 +107,7 @@ export function SkalaBalken({
           </span>
         ) : (
           <span className="shrink-0 rounded-full border border-hairline px-2.5 py-1 text-[12px] text-muted">
-            Kein Wert
+            {leerText}
           </span>
         )}
 

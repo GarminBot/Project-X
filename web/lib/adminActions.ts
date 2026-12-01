@@ -12,7 +12,7 @@ import {
 import { redirect } from "next/navigation";
 import { requireAdmin } from "./auth";
 import { hatAdminZugang } from "./rollen";
-import { erzeugeEinladung, widerrufeEinladung } from "./invites";
+import { beendeSpezialcode, erzeugeEinladung, legeSpezialcodeAn, normalisiereCode, widerrufeEinladung } from "./invites";
 import {
   EINSTELLUNGS_TEXTE,
   GRENZEN,
@@ -21,6 +21,8 @@ import {
   STANDARD_ENGINE_SETTINGS,
 } from "./engines/settings";
 import type { EngineSettings } from "@/db/schema";
+import { pruefeGesamtgrenze, setzeGesamtgrenze } from "./gesamtgrenze";
+import { vergissGesamtstand } from "./budget";
 
 /**
  * Speichert die Engine-Schwellen. Nur Admins.
@@ -466,6 +468,48 @@ export async function widerrufeEinladungAction(formData: FormData) {
 }
 
 /**
+ * Gibt einem Konto einen Spezialcode (lib/invites.ts, lib/empfehlungen.ts):
+ * mehrfach gueltig, der Werber bekommt je zahlender Empfehlung 30 Tage. Seit
+ * dem 28.11.2026, fuer Kjetil („kjetil_250“). Die Rueckmeldung kommt oben auf
+ * /admin; "NICHT" faerbt sie rot, wie beim Einladungscode.
+ */
+export async function erzeugeSpezialcodeAction(formData: FormData) {
+  await requireAdmin();
+  const userId = formData.get("userId")?.toString() ?? "";
+  const eingabe = formData.get("code")?.toString() ?? "";
+  const { db } = await import("@/db");
+  const { users } = await import("@/db/schema");
+  const { eq } = await import("drizzle-orm");
+  const [konto] = userId
+    ? await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, userId)).limit(1)
+    : [];
+  let meldung: string;
+  if (!konto) {
+    meldung = "Spezialcode NICHT angelegt: bitte ein Konto wählen.";
+  } else {
+    const wer = konto.name?.trim() || konto.email;
+    const r = await legeSpezialcodeAn(eingabe, userId, `Spezialcode von ${wer}`);
+    meldung = r.ok
+      ? `Spezialcode ${r.code} für ${wer} angelegt. Er gilt auch so, wie du ihn geschrieben hast (gross/klein und Unterstrich spielen keine Rolle); ${wer} sieht ihn auf /abo.`
+      : `Spezialcode NICHT angelegt: ${r.fehler}`;
+  }
+  revalidatePath("/admin");
+  redirect(`/admin?einladung=${encodeURIComponent(meldung)}`);
+}
+
+/** Beendet einen Spezialcode — was damit schon registriert ist, laeuft weiter. */
+export async function beendeSpezialcodeAction(formData: FormData) {
+  await requireAdmin();
+  const code = formData.get("code")?.toString() ?? "";
+  const beendet = code ? await beendeSpezialcode(code) : false;
+  const meldung = beendet
+    ? `Spezialcode ${normalisiereCode(code)} beendet — neue Registrierungen damit gehen nicht mehr, laufende Empfehlungen werden wie vereinbart ausbezahlt.`
+    : "Spezialcode NICHT beendet: nicht gefunden oder schon beendet.";
+  revalidatePath("/admin");
+  redirect(`/admin?einladung=${encodeURIComponent(meldung)}`);
+}
+
+/**
  * Erzeugt einen Passwort-Link fuer einen Athleten und zeigt ihn EINMAL an.
  *
  * Die Bruecke, solange es keinen Mailversand gibt: der Link wird von Hand
@@ -533,4 +577,22 @@ export async function sichereTelegramWebhookAction(_prev: TelegramState, _formDa
   } catch (err) {
     return { ok: false, text: `Telegram nicht erreichbar: ${err instanceof Error ? err.message : "unbekannt"}` };
   }
+}
+
+/**
+ * Die Gesamtgrenze der Modellkosten umstellen — ohne Deploy (lib/gesamtgrenze.ts).
+ * Nur mit Admin-Zugang (requireAdmin, auch der Mitgruender). Leer heisst:
+ * zurueck zu COACH_GESAMT_BUDGET_USD.
+ */
+export async function setzeGesamtgrenzeAction(formData: FormData) {
+  const user = await requireAdmin();
+  const p = pruefeGesamtgrenze(formData.get("gesamtgrenze")?.toString() ?? "");
+  // Nur die Kennung in die Adresse — die Seite zeigt den festen Text dazu.
+  if (!p.ok) redirect(`/admin/technik?grenzeFehler=${p.kennung}#gesamtgrenze`);
+  await setzeGesamtgrenze(p.usd, user.sub);
+  // In dieser Invocation sofort neu lesen; alle anderen nach hoechstens einer Minute.
+  vergissGesamtstand();
+  revalidatePath("/admin/technik");
+  revalidatePath("/admin");
+  redirect("/admin/technik?grenzeGespeichert=1#gesamtgrenze");
 }

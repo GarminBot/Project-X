@@ -34,7 +34,7 @@
 // Die Abhaengigkeiten kommen als Parameter, damit das Modul ohne Netz und mit
 // der echten Datenbank testbar ist; die Route verdrahtet die echten.
 
-import { idVon, istMcpSubscription, rechnungAus, zustandAusSubscription, type AboZustand, type SubscriptionAehnlich, type VerzugRechnung } from "./abo";
+import { EINLADUNG_METADATUM, idVon, istMcpSubscription, rechnungAus, zustandAusSubscription, type AboZustand, type SubscriptionAehnlich, type VerzugRechnung } from "./abo";
 
 export const STRIPE_QUELLE = "stripe";
 
@@ -70,6 +70,13 @@ export type WebhookAbhaengigkeiten = {
   setzeAboZustand: (userId: string, z: AboZustand, stand: Date) => Promise<"geschrieben" | "veraltet" | "unbekannt">;
   /** Empfehlungsprogramm: der Geworbene hat zum ersten Mal echt bezahlt. */
   merkeErsteZahlung: (userId: string) => Promise<void>;
+  /**
+   * Empfehlungsprogramm (seit 28.11.2026): nach der ersten echten Zahlung die
+   * naechste um die Einladungstage nach hinten schieben (lib/empfehlungen.ts
+   * gewaehreEinladungsTage). `schonAngehaengt`: das Metadatum steht schon an
+   * der Subscription. Wirft bei einem Stripe-Fehler — dann stellt Stripe neu zu.
+   */
+  gewaehreEinladungsTage?: (userId: string, abo: AboZustand, schonAngehaengt: boolean) => Promise<string>;
   /** Empfehlungsprogramm: Rueckerstattung/Rueckbuchung — Praemie einziehen. */
   holeEmpfehlungZurueck: (userId: string, grund: string) => Promise<number>;
   /**
@@ -132,15 +139,27 @@ const str = (x: unknown): string | null => (typeof x === "string" && x.trim() ? 
 const ref = (x: unknown): string | null => idVon(x as string | { id: string } | null | undefined);
 
 /**
- * Ist das die erste ECHTE Zahlung eines Abos?
+ * Hat diese Rechnung echtes Geld bewegt? Dann kann sie die ERSTE echte Zahlung
+ * eines Geworbenen sein. Ob sie es ist, sagt merkeErsteZahlung
+ * (lib/empfehlungen.ts): sie bewegt nur eine Empfehlung, die noch "offen"
+ * steht — jede spaetere Rechnung findet keine mehr.
+ *
+ * Bis zum 28.11.2026 zaehlte nur billing_reason "subscription_create". Seit
+ * dem 09.09. rechnet der Checkout die restlichen Probetage aber als
+ * Stripe-Testphase an: wer WAEHREND der Probezeit abschliesst (der Normalfall),
+ * bekommt zuerst eine Rechnung ueber 0 CHF mit "subscription_create", und das
+ * erste Geld kommt nach der Testphase mit "subscription_cycle". Diese Zahlung
+ * wurde uebergangen, die Empfehlung blieb offen, der Werber bekam nie etwas.
+ * Der 100-%-Gutschein bleibt draussen (amount_paid 0): allow_promotion_codes
+ * ist an, das ist kein theoretischer Fall.
  *
  * Rein und exportiert, damit ein Test sie AUSFUEHREN kann statt sie im
  * Quelltext zu suchen — die Regel entscheidet ueber Geld.
  */
-export function istErsteEchteZahlung(rechnung: unknown): boolean {
+export function istEchteZahlung(rechnung: unknown): boolean {
   const r = obj(rechnung);
   const betrag = typeof r.amount_paid === "number" ? r.amount_paid : 0;
-  return r.billing_reason === "subscription_create" && betrag > 0;
+  return betrag > 0;
 }
 
 /** Aus einer Rechnung die Subscription-ID — auf der Rechnung selbst (aeltere API) oder unter parent (basil). */
@@ -229,19 +248,26 @@ async function verarbeite(event: EventAehnlich, deps: WebhookAbhaengigkeiten): P
       const r = await speichere(deps, sub, new Date(), null);
       // ── DIE ERSTE ECHTE ZAHLUNG ───────────────────────────────────────
       //
-      // Beide Bedingungen zusammen, und beide sind noetig:
-      //   billing_reason "subscription_create" — nur die ERSTE Rechnung eines
-      //     Abos, nicht jede Verlaengerung (die traegt "subscription_cycle").
-      //   amount_paid > 0 — sonst wuerde ein 100-%-Gutschein eine Praemie
-      //     ausloesen, ohne dass ein Franken geflossen ist. Im Checkout ist
-      //     allow_promotion_codes an, das ist kein theoretischer Fall.
+      // Jede bezahlte Rechnung mit Betrag (istEchteZahlung); dass es die
+      // ERSTE ist, haelt merkeErsteZahlung fest (nur eine offene Empfehlung
+      // wird faellig). NICHT nur "subscription_create": nach einer
+      // angerechneten Testphase kommt das erste Geld mit "subscription_cycle"
+      // — bis zum 28.11.2026 ging es so verloren. amount_paid > 0, sonst
+      // wuerde ein 100-%-Gutschein eine Praemie ausloesen, ohne dass ein
+      // Franken geflossen ist.
       //
       // BEWUSST NICHT an checkout.session.completed: dort steht noch gar
       // nicht fest, ob bezahlt wurde.
-      // Das Empfehlungsprogramm belohnt ein Coach-Abo (einen Monatspreis),
-      // nicht das MCP-Abo.
-      if (event.type === "invoice.paid" && r.userId && !r.mcp && istErsteEchteZahlung(o)) {
+      // Das Empfehlungsprogramm belohnt ein Coach-Abo, nicht das MCP-Abo.
+      let einladung = "";
+      if (event.type === "invoice.paid" && r.userId && !r.mcp && istEchteZahlung(o)) {
         await deps.merkeErsteZahlung(r.userId);
+        // Erst zahlen, dann die Tage (Fynn, 28.11.2026): direkt nach der
+        // ersten echten Zahlung rueckt die naechste nach hinten.
+        if (deps.gewaehreEinladungsTage && r.zustand) {
+          const angehaengt = Boolean(obj(sub.metadata)[EINLADUNG_METADATUM]);
+          einladung = `; ${await deps.gewaehreEinladungsTage(r.userId, r.zustand, angehaengt)}`;
+        }
       }
       if (event.type === "invoice.paid" && r.userId && deps.merkeZahlung) {
         const plan = r.zustand?.plan ?? null;
@@ -264,7 +290,7 @@ async function verarbeite(event: EventAehnlich, deps: WebhookAbhaengigkeiten): P
           return { ergebnis: `${r.ergebnis}; Verzug-Mail: ${m.status}${m.grund ? ` (${m.grund})` : ""}`, userId: r.userId };
         }
       }
-      return { ergebnis: r.ergebnis, userId: r.userId };
+      return { ergebnis: r.ergebnis + einladung, userId: r.userId };
     }
     case "charge.refunded":
     case "charge.dispute.closed": {

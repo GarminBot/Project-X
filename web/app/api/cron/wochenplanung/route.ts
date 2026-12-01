@@ -40,7 +40,7 @@ async function lauf() {
   await merkeLauf("wochenplanung", {
     checked: t.angesehen,
     dauerMs: Date.now() - start,
-    hinweis: `faellig=${t.faellig} angestossen=${t.angestossen.length} ausgesetzt=${t.ausgesetzt.length} spaeter=${t.spaeter}`,
+    hinweis: `faellig=${t.faellig} angestossen=${t.angestossen.length} erstePlaene=${t.erstePlaene.length} ausgesetzt=${t.ausgesetzt.length} spaeter=${t.spaeter}`,
   });
   return t;
 }

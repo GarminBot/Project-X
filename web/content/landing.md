@@ -74,7 +74,7 @@ Sniixx ist keine medizinische Beratung und stellt keine Diagnosen. Die Überlast
 
 ## Wo Sniixx heute steht
 
-Der Zugang ist offen — du kannst dich direkt registrieren. Hast du eine Einladung von jemandem, der Sniixx schon nutzt, bekommst du damit 30 Probetage extra.
+Der Zugang ist offen — du kannst dich direkt registrieren. Hast du eine Einladung von jemandem, der Sniixx schon nutzt, bekommst du nach der ersten Zahlung deines Abos 15 Tage gratis dazu.
 
 ## Was es kostet
 

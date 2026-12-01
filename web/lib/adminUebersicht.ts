@@ -159,7 +159,7 @@ export function warnungen(e: {
   if (anteil >= 1) {
     w.push({
       art: "gefahr",
-      text: `Gesamtgrenze erreicht ($${e.gesamtUsd.toFixed(2)} von $${e.gesamtGrenzeUsd.toFixed(0)}): kein Modellaufruf mehr, bis der Monat wechselt oder COACH_GESAMT_BUDGET_USD steigt.`,
+      text: `Gesamtgrenze erreicht ($${e.gesamtUsd.toFixed(2)} von $${e.gesamtGrenzeUsd.toFixed(0)}): kein Modellaufruf mehr, bis der Monat wechselt oder die Gesamtgrenze auf /admin/technik steigt.`,
     });
   } else if (anteil >= GESAMT_WARNANTEIL) {
     w.push({
