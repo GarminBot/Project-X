@@ -8,7 +8,7 @@ import { herkunftAusCookie, legeHerkunftAn, vergissHerkunftCookie } from "@/lib/
 import { merkeKontoFuerKiApps, registrierungUeberKiApp } from "@/lib/mcp/einstieg";
 import { gibEinladungZurueck, merkeEinloeser, type EingeloesterCode } from "@/lib/invites";
 import { bestaetigungsLink, bestaetigungsMail, kontoBestehtMail, kontoMitGoogleMail, mailVersandKonfiguriert, sendeMail } from "@/lib/mail";
-import { SIGNUP_ADRESSE_REGEL, SIGNUP_REGEL, ipAus, pruefeUndZaehle } from "@/lib/rateLimit";
+import { SIGNUP_ADRESSE_REGEL, SIGNUP_REGEL, ipAus, pruefeUndZaehle, registrierungGedrosseltText } from "@/lib/rateLimit";
 import { SignupSchema } from "@/lib/signupSchema";
 import {
   istAdresseBestaetigt,
@@ -42,7 +42,7 @@ export async function POST(req: Request) {
     const drossel = !proIp.erlaubt ? proIp : proAdresse;
     if (!drossel.erlaubt) {
       return Response.json(
-        { error: "Zu viele Registrierungen von hier. Bitte später nochmal." },
+        { error: registrierungGedrosseltText(drossel.sperreSekunden, !proIp.erlaubt ? "ip" : "adresse") },
         { status: 429, headers: { "retry-after": String(drossel.sperreSekunden) } },
       );
     }

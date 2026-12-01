@@ -14,7 +14,7 @@ import { CODE_COOKIE } from "./codeCookie";
 import { abgelaufenMeldung, herkunftAusAktionscode, pruefeCode, wendeAktionscodeAn } from "./codeEinloesen";
 import { verarbeiteRegistrierung } from "./empfehlungen";
 import { gibEinladungZurueck, merkeEinloeser } from "./invites";
-import { ipAus, pruefeUndZaehle, SIGNUP_REGEL } from "./rateLimit";
+import { ipAus, pruefeUndZaehle, registrierungGedrosseltText, SIGNUP_REGEL } from "./rateLimit";
 
 export type WillkommenState = { fehler?: string };
 
@@ -42,7 +42,7 @@ export async function schliesseRegistrierungAb(
   const ip = ipAus(new Request("http://x", { headers: kopf }));
   const drossel = await pruefeUndZaehle("signup", ip, SIGNUP_REGEL);
   if (!drossel.erlaubt) {
-    return { fehler: "Zu viele Versuche von hier. Bitte später nochmal." };
+    return { fehler: registrierungGedrosseltText(drossel.sperreSekunden, "ip") };
   }
 
   // Der Code ist seit dem 09.09.2026 OPTIONAL — die Registrierung ist offen,

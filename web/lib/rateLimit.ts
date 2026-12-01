@@ -36,7 +36,7 @@ export type LimitRegel = {
 export const LOGIN_REGEL: LimitRegel = { maxVersuche: 5, fensterMinuten: 15, sperreMinuten: 15 };
 
 /**
- * Registrierung: zwanzig Versuche pro Stunde und IP — dazu fuenf je Adresse
+ * Registrierung: sechzig Versuche pro Stunde und IP — dazu fuenf je Adresse
  * (SIGNUP_ADRESSE_REGEL).
  *
  * Gezaehlt werden VERSUCHE, nicht angelegte Konten — auch ein falscher
@@ -50,8 +50,26 @@ export const LOGIN_REGEL: LimitRegel = { maxVersuche: 5, fensterMinuten: 15, spe
  * eine Stunde lang, auch ueber Google. Zwanzig decken einen Anlass; die
  * Adress-Regel haelt ein Skript an derselben Adresse trotzdem kurz, und das
  * Mailkontingent schuetzt der Tarif bei Resend, nicht eine enge IP-Grenze.
+ *
+ * Seit dem 01.12.2026 sechzig (Entscheid nach dem Audit vor dem Chlauslauf):
+ * am Anlass teilen sich weit mehr als zwanzig Neue dieselbe Adresse im
+ * Mobilfunk-NAT, und dieselbe Grenze gilt fuer "Mit Google" (/willkommen).
+ * Die Grenze je E-Mail-Adresse bleibt bei fuenf.
  */
-export const SIGNUP_REGEL: LimitRegel = { maxVersuche: 20, fensterMinuten: 60, sperreMinuten: 60 };
+export const SIGNUP_REGEL: LimitRegel = { maxVersuche: 60, fensterMinuten: 60, sperreMinuten: 60 };
+
+/**
+ * Was ein Neuer liest, wenn die Registrierung gedrosselt ist: wie lange noch
+ * und — wenn es an der geteilten Adresse liegt — der Ausweg ueber ein anderes
+ * Netz. Vorher stand nur "Bitte später nochmal", ohne Zeit und ohne Ausweg.
+ */
+export function registrierungGedrosseltText(sperreSekunden: number, artDerSperre: "ip" | "adresse"): string {
+  const minuten = Math.max(1, Math.ceil(sperreSekunden / 60));
+  const wann = minuten === 1 ? "in einer Minute" : `in ${minuten} Minuten`;
+  return artDerSperre === "ip"
+    ? `Gerade registrieren sich sehr viele über dasselbe Netz. Versuch es ${wann} nochmal — oder sofort mit mobilen Daten bzw. einem anderen Netz.`
+    : `Zu viele Versuche mit dieser E-Mail-Adresse. Versuch es ${wann} nochmal.`;
+}
 
 /**
  * Garmin verbinden (Passwort-Login, lib/garminConnect.ts) — je Konto drei

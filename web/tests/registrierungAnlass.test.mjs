@@ -49,3 +49,24 @@ test("Google abgebrochen, dann per E-Mail: «Adresse existiert schon» heisst Ei
   assert.match(mail.betreff, /Google/);
   assert.match(JSON.stringify(mail), /Mit Google anmelden/);
 });
+
+test("Drossel am Anlass: 60 je IP und Stunde, und der Text nennt Wartezeit und Ausweg", async () => {
+  const { SIGNUP_REGEL, SIGNUP_ADRESSE_REGEL, registrierungGedrosseltText } = await import("../lib/rateLimit.ts");
+  assert.equal(SIGNUP_REGEL.maxVersuche, 60);
+  assert.equal(SIGNUP_REGEL.fensterMinuten, 60);
+  assert.equal(SIGNUP_ADRESSE_REGEL.maxVersuche, 5);
+
+  const ip = registrierungGedrosseltText(1430, "ip");
+  assert.match(ip, /in 24 Minuten/, "die Wartezeit kommt aus der Sperre");
+  assert.match(ip, /mobilen Daten bzw\. einem anderen Netz/);
+  assert.match(registrierungGedrosseltText(20, "ip"), /in einer Minute/);
+  assert.match(registrierungGedrosseltText(3600, "adresse"), /in 60 Minuten/);
+  assert.doesNotMatch(registrierungGedrosseltText(3600, "adresse"), /anderen Netz/, "an der Adresse hilft kein anderes Netz");
+
+  const route = lies("app/api/auth/signup/route.ts");
+  assert.match(route, /registrierungGedrosseltText\(drossel\.sperreSekunden, !proIp\.erlaubt \? "ip" : "adresse"\)/);
+  assert.doesNotMatch(route, /Bitte später nochmal\./);
+  const willkommen = lies("lib/willkommenAction.ts");
+  assert.match(willkommen, /pruefeUndZaehle\("signup", ip, SIGNUP_REGEL\)/, "Google zaehlt am selben Zaehler");
+  assert.match(willkommen, /registrierungGedrosseltText\(drossel\.sperreSekunden, "ip"\)/);
+});
