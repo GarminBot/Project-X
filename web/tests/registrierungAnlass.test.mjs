@@ -39,7 +39,8 @@ test("Google abgebrochen, dann per E-Mail: «Adresse existiert schon» heisst Ei
 
   const route = lies("app/api/auth/signup/route.ts");
   const zweig = route.slice(route.indexOf("if (!angelegt.ok) {"), route.indexOf("const userId = angelegt.id;"));
-  assert.match(zweig, /if \(angelegt\.vergeben\) \{/);
+  assert.match(zweig, /if \(angelegt\.vergeben && mailVersandKonfiguriert\(\)\) \{/);
+  assert.doesNotMatch(zweig, /status: 409/, "ein zweiter 409 waere ein Adressverzeichnis");
   assert.match(zweig, /sendeMail\(\{ an: email, \.\.\.kontoMitGoogleMail\(\) \}\)/, "die Person erfaehrt nicht, dass es mit Google weitergeht");
   assert.match(zweig, /return Response\.json\(\{ ok: true, postfach: true, email \}\);/, "nicht dieselbe Antwort wie jede Registrierung");
   assert.ok(zweig.indexOf("gibEinladungZurueck") < zweig.indexOf("angelegt.vergeben"), "der Einladungscode wird nicht verbrannt");

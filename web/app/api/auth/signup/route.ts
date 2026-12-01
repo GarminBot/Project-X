@@ -167,10 +167,9 @@ export async function POST(req: Request) {
       // dieselbe Einheitsantwort wie bei einer bekannten Adresse — keine
       // Auskunft, ob es ein Konto gibt —, und die Mail an diese Adresse sagt,
       // dass es mit Google weitergeht.
-      if (angelegt.vergeben) {
-        if (!mailVersandKonfiguriert()) {
-          return Response.json({ error: "Diese E-Mail-Adresse ist bereits registriert." }, { status: 409 });
-        }
+      // Ohne Mailversand (nur lokal) bleibt es beim Sammelsatz unten: ein zweiter
+      // 409 waere ein Adressverzeichnis (tests/verkaufsreife.test.mjs).
+      if (angelegt.vergeben && mailVersandKonfiguriert()) {
         const versand = await sendeMail({ an: email, ...kontoMitGoogleMail() });
         if (!versand.ok) console.error("Hinweismail (Anmeldung ueber Google) nicht zugestellt:", versand.fehler);
         return Response.json({ ok: true, postfach: true, email });
