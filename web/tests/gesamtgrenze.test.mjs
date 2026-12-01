@@ -62,3 +62,26 @@ test("Verdrahtung: nur mit Admin-Zugang, und die Seite zeigt Verbrauch, Grenze u
   const waechter = lies("app/api/cron/watchdog/route.ts");
   assert.doesNotMatch(waechter, /GESAMT_BUDGET_USD/, "der Waechter meldet die alte Grenze");
 });
+
+test("Lesefehler: der zuletzt gelesene Wert gilt, und der Rueckfall wird nicht zwischengespeichert", async () => {
+  try {
+    setzeGesamtkostenQuelle(async () => 150);
+    let lage = { usd: 300 };
+    let aufrufe = 0;
+    setzeGesamtgrenzeQuelle(async () => (aufrufe++, lage));
+    assert.equal(await gesamtbudgetUeberschritten(), false, "150 von 300");
+    // Die Einstellung wird unlesbar: leseGesamtgrenze faellt auf die Umgebung (100) zurueck.
+    lage = { usd: 100, lesefehler: true };
+    setzeGesamtkostenQuelle(async () => 150); // leert nur den Zwischenspeicher der Kosten
+    const davor = aufrufe;
+    assert.equal(await gesamtbudgetUeberschritten(), false, "der zuletzt gelesene Wert (300) gilt, nicht die Umgebung");
+    assert.equal(await gesamtbudgetUeberschritten(), false);
+    assert.equal(aufrufe - davor, 2, "der Rueckfall wurde zwischengespeichert");
+    // Ohne je einen gelesenen Wert gilt der Rueckfall.
+    setzeGesamtgrenzeQuelle(async () => ({ usd: 100, lesefehler: true }));
+    assert.equal(await gesamtbudgetUeberschritten(), true, "150 von 100: ohne gelesenen Wert gilt die Umgebung");
+  } finally {
+    setzeGesamtkostenQuelle(null);
+    setzeGesamtgrenzeQuelle(null);
+  }
+});

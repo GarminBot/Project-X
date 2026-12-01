@@ -105,7 +105,16 @@ let gesamtkostenQuelle: () => Promise<number> = leseGesamtkosten;
 // Dieselbe Naht fuer die Grenze (tests/gesamtgrenze.test.mjs). Die Grenze steht
 // im selben Zwischenspeicher wie die Kosten und mit derselben Begruendung:
 // eine Umstellung auf /admin/technik greift damit nach hoechstens einer Minute.
-let grenzeQuelle: () => Promise<number> = async () => (await leseGesamtgrenze()).usd;
+let grenzeQuelle: () => Promise<number | { usd: number; lesefehler?: boolean }> = leseGesamtgrenze;
+// ── WAS GILT, WENN DIE EINSTELLUNG NICHT LESBAR IST (01.12.2026) ─────────
+// Der zuletzt erfolgreich gelesene Wert DIESER Instanz, sonst die Umgebung
+// (leseGesamtgrenze faellt selbst auf sie zurueck). Die Umgebung allein waere
+// falsch, sobald auf /admin/technik eine hoehere Grenze steht: bei Kosten
+// dazwischen sperrte ein einzelner Lesefehler den Coach. Und ein Rueckfall wird
+// NIE zwischengespeichert — der naechste Aufruf liest neu, statt 60 s mit dem
+// Rueckfall zu leben. Zustand ausserhalb der Datenbank, begruendet: er ist nur
+// ein besserer Rueckfall als die Umgebung, nie die Quelle der Wahrheit.
+let letzteGeleseneGrenze: number | null = null;
 
 /** Nur fuer Tests: die Kostenquelle ersetzen (null = zurueck zur Datenbank) und den Zwischenspeicher leeren. */
 export function setzeGesamtkostenQuelle(fn: (() => Promise<number>) | null): void {
@@ -114,9 +123,10 @@ export function setzeGesamtkostenQuelle(fn: (() => Promise<number>) | null): voi
 }
 
 /** Nur fuer Tests: die Grenze ersetzen (null = zurueck zu leseGesamtgrenze) und den Zwischenspeicher leeren. */
-export function setzeGesamtgrenzeQuelle(fn: (() => Promise<number>) | null): void {
-  grenzeQuelle = fn ?? (async () => (await leseGesamtgrenze()).usd);
+export function setzeGesamtgrenzeQuelle(fn: (() => Promise<number | { usd: number; lesefehler?: boolean }>) | null): void {
+  grenzeQuelle = fn ?? leseGesamtgrenze;
   gesamtStand = null;
+  letzteGeleseneGrenze = null;
 }
 
 /** Nach einer Umstellung auf /admin/technik: in DIESER Invocation sofort neu lesen. */
@@ -127,8 +137,13 @@ export function vergissGesamtstand(): void {
 export async function gesamtbudgetUeberschritten(): Promise<boolean> {
   try {
     if (!gesamtStand || Date.now() > gesamtStand.bis) {
-      const [wert, grenze] = await Promise.all([gesamtkostenQuelle(), grenzeQuelle()]);
-      gesamtStand = { wert: Number(wert), grenze: Number(grenze), bis: Date.now() + GESAMT_CACHE_MS };
+      const [wert, roh] = await Promise.all([gesamtkostenQuelle(), grenzeQuelle()]);
+      const g = typeof roh === "number" ? { usd: roh } : roh;
+      const lesefehler = typeof roh === "object" && roh.lesefehler === true;
+      if (!lesefehler) letzteGeleseneGrenze = Number(g.usd);
+      const grenze = lesefehler && letzteGeleseneGrenze != null ? letzteGeleseneGrenze : Number(g.usd);
+      // Mit Lesefehler nicht zwischenspeichern (bis = 0): der naechste Aufruf liest neu.
+      gesamtStand = { wert: Number(wert), grenze, bis: lesefehler ? 0 : Date.now() + GESAMT_CACHE_MS };
     }
     if (gesamtStand.grenze <= 0) return false;
     if (gesamtStand.wert >= gesamtStand.grenze) {

@@ -22,7 +22,12 @@ export const GESAMTGRENZE_MAX_USD = 2000;
 export const GESAMTGRENZE_VORGABE_USD = 100;
 
 export type GesamtgrenzeQuelle = "einstellung" | "umgebung" | "vorgabe";
-export type Gesamtgrenze = { usd: number; quelle: GesamtgrenzeQuelle };
+export type Gesamtgrenze = {
+  usd: number;
+  quelle: GesamtgrenzeQuelle;
+  /** Die Einstellung war nicht lesbar — `usd` ist dann der Rueckfall, kein gelesener Wert. */
+  lesefehler?: boolean;
+};
 
 /** Rein: was gilt, aus dem gespeicherten Wert und der Umgebung. */
 export function wirksameGesamtgrenze(gespeichert: unknown, umgebung: string | undefined): Gesamtgrenze {
@@ -54,6 +59,7 @@ export function gesamtgrenzeQuelleText(q: GesamtgrenzeQuelle): string {
  */
 export async function leseGesamtgrenze(): Promise<Gesamtgrenze> {
   let gespeichert: unknown = null;
+  let lesefehler = false;
   try {
     const [z] = await db
       .select({ settings: engineSettings.settings })
@@ -63,8 +69,10 @@ export async function leseGesamtgrenze(): Promise<Gesamtgrenze> {
     gespeichert = (z?.settings as { usd?: unknown } | undefined)?.usd ?? null;
   } catch (err) {
     console.error("leseGesamtgrenze fehlgeschlagen:", err);
+    lesefehler = true;
   }
-  return wirksameGesamtgrenze(gespeichert, process.env.COACH_GESAMT_BUDGET_USD);
+  const g = wirksameGesamtgrenze(gespeichert, process.env.COACH_GESAMT_BUDGET_USD);
+  return lesefehler ? { ...g, lesefehler: true } : g;
 }
 
 /** null loescht die Einstellung: dann gilt wieder die Umgebung. */
