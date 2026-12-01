@@ -9,6 +9,10 @@
  * Tippen einen grauen Knopf.
  */
 export function zielBlockiert(z: { text: string; rennen: number; formOffen: boolean; name: string; datum: string }): string | null {
+  // Ein offenes Wettkampfformular mit Inhalt ging beim Weitergehen still
+  // verloren. Still eintragen waere die andere Luege (vielleicht wollte er
+  // abbrechen) — also fragt der Knopf, bis er sich entschieden hat.
+  if (z.formOffen && (z.name.trim() || z.datum)) return "Trag den Wettkampf ein oder brich ab.";
   if (z.text.trim() || z.rennen > 0) return null;
   return "Sag in einem Satz, worauf du hinarbeitest.";
 }

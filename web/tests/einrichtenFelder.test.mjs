@@ -216,3 +216,14 @@ test("Verdrahtung Plan: Weiter übernimmt einen getippten Plan, auch ohne «Übe
   assert.match(fn, /await speicherePlanText\(text\)/);
   assert.match(fn, /if \(!r\.ok\) return r;/, "ein Fehlschlag muss hier halten");
 });
+
+// ── Schritt "Ziel": ein offenes Wettkampfformular ───────────────────────────
+
+test("Ziel: ein offenes Wettkampfformular mit Inhalt sperrt Weiter — nichts wird still eingetragen", () => {
+  const leer = { text: "Halbmarathon", rennen: 0, formOffen: true, name: "", datum: "" };
+  assert.equal(zielBlockiert(leer), null, "ein leeres offenes Formular haelt nicht auf");
+  assert.match(zielBlockiert({ ...leer, name: "Chlauslauf" }), /Trag den Wettkampf ein oder brich ab/);
+  assert.match(zielBlockiert({ ...leer, datum: "2027-04-11" }), /Trag den Wettkampf ein oder brich ab/);
+  assert.equal(zielBlockiert({ ...leer, name: "Chlauslauf", formOffen: false }), null, "nach Abbrechen geht es weiter");
+  assert.match(lies("components/einrichten/SchrittZiel.tsx"), /zielBlockiert\(\{ text, rennen: liste\.length, formOffen, name, datum \}\)/);
+});
