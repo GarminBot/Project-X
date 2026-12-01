@@ -203,15 +203,22 @@ test("die Sportarten auf der Website sind die der App, vollstaendig", () => {
   const SPORTS = [...block.matchAll(/label:\s*"([^"]+)"/g)].map((m) => m[1]);
   assert.ok(SPORTS.length >= 9, `nur ${SPORTS.length} Sportarten aus framework.ts gelesen`);
   assert.deepEqual(ZAHLEN.sportarten, SPORTS);
-  // Bis zum 01.12.2026 stand die Liste ({{sportarten}}) im Text der Startseite.
-  // Seither stehen die Sportarten dort nur als Kacheln, gebaut aus derselben
-  // Liste (ZAHLEN.sportarten, oben gleich SPORTS); dass jede Kachel im Export
-  // steht, prueft tests/sportarten.test.mjs. Hier: die Sportarten-Seiten
-  // nennen jede Sportart im Kopf, getippt steht keine Liste mehr im Text.
-  const text = gerendert(path.join(SITE, "content", "start", "sportarten.md"));
-  assert.ok(!SPORTS.filter((l) => text.includes(l)).length || SPORTS.every((l) => text.includes(l)), "content/start/sportarten.md nennt einige Sportarten, aber nicht alle");
-  assert.match(readFileSync(path.join(SITE, "components", "grafik", "Sportarten.tsx"), "utf8"), /ZAHLEN.sportarten.map/, "die Kacheln der Startseite kommen nicht mehr aus der Liste der App");
+  // Bis zum 01.12.2026 stand die Liste ({{sportarten}}) im Text der
+  // Startseite. Seither stehen die Sportarten dort als Kacheln, gebaut aus
+  // derselben Liste; geprueft wird das im Export (Test unten).
   assert.equal(PLATZHALTER.sportarten_anzahl, String(SPORTS.length));
+});
+
+test("im Export: die Startseite nennt jede Sportart der App mit Namen, und jeder Name führt auf ihre Seite", { skip: existsSync(path.join(SITE, "out", "index.html")) ? false : "out/ fehlt — erst `npm run build`" }, () => {
+  const block = konstante("framework.ts", /export const SPORTS[^=]*=\s*\[([\s\S]*?)\n\];/);
+  const SPORTS = [...block.matchAll(/label:\s*"([^"]+)"/g)].map((m) => m[1]);
+  const html = readFileSync(path.join(SITE, "out", "index.html"), "utf8").split("<!-- -->").join("");
+  const start = html.indexOf('<section id="fuer-wen"');
+  assert.ok(start >= 0, "der Abschnitt „Für wen“ fehlt");
+  const teil = html.slice(start, html.indexOf("</section>", start));
+  const verlinkt = new Map([...teil.matchAll(/<a[^>]*href="\/trainingsplan\/([a-z0-9-]+)"[^>]*>([\s\S]*?)<\/a>/g)].map((m) => [m[2].replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").trim(), m[1]]));
+  for (const label of SPORTS) assert.ok(verlinkt.has(label), `Sportart „${label}“ steht nicht als Link auf der Startseite`);
+  assert.equal(verlinkt.size, SPORTS.length, "mehr oder weniger Sportarten-Links als in der App");
 });
 
 test("wie weit der Plan reicht, kommt aus dem Code", () => {
