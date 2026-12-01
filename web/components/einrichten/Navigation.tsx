@@ -22,6 +22,7 @@ import { useState, useTransition } from "react";
 import { merkeSchritt } from "@/lib/einrichtenActions";
 import { vorherigerSchritt, type SchrittId } from "@/lib/einrichten";
 import { useSicherung } from "./Bausteine";
+import { NETZ_SATZ } from "@/lib/feldSpeicher";
 
 export const KNOPF_PRIMAER =
   "knopf";
@@ -96,7 +97,10 @@ export default function Navigation({
         // dynamisch, der naechste Schritt wird ohnehin frisch gerendert.
         router.push(`/einrichten?schritt=${r.naechster}`);
       } catch {
-        setFehler("Das hat nicht geklappt. Bitte nochmal.");
+        // Kam ein Server-Aufruf gar nicht zurueck (Funkloch), dieselbe Meldung
+        // wie beim Sichern der Felder — fuer «Weiter» und «Überspringen» gleich.
+        // Das Merken des Schritts ist ein Server-Aufruf: ohne Netz geht es nicht weiter.
+        setFehler(NETZ_SATZ);
       }
     });
   }

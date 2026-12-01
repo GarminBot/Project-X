@@ -359,3 +359,14 @@ test("Erfahrung nach Zurück: ein gespeichertes Level gibt Weiter frei und wird 
   assert.doesNotMatch(k, /setDistanzId\(\(|setEinheitenId\(\(/, "Distanz und Einheiten werden nicht gespeichert — also nicht vorbelegt");
   assert.match(lies("app/einrichten/page.tsx"), /level=\{erfahrungsStand\(\{ erledigt: schrittErledigt\(gespeichert, "erfahrung"\)/);
 });
+
+test("ohne Netz sagen «Weiter» und «Überspringen» dasselbe: prüf deine Verbindung", async () => {
+  const { NETZ_SATZ } = await import("../lib/feldSpeicher.ts");
+  assert.match(NETZ_SATZ, /prüf deine Verbindung/);
+  const nav = lies("components/einrichten/Navigation.tsx");
+  assert.doesNotMatch(nav, /Das hat nicht geklappt\. Bitte nochmal\./);
+  const fang = nav.slice(nav.indexOf("      } catch {", nav.indexOf("await merkeSchritt(")));
+  assert.match(fang, /^      \} catch \{[\s\S]*?setFehler\(NETZ_SATZ\);/, "der Fehlerfall nennt die Verbindung nicht");
+  // Ein einziger Weg fuer beide Knoepfe: weiter(true|false) teilt sich den Fang.
+  assert.equal((nav.match(/await merkeSchritt\(/g) ?? []).length, 1);
+});
