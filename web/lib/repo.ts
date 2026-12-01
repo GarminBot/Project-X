@@ -7957,6 +7957,40 @@ export async function merkeAnbieterSperre(
   }
 }
 
+/**
+ * Einmal je Tag: true nur beim ersten Aufruf mit diesem Schluessel und diesem
+ * Tag (atomar, in `connections.meta`, keine Migration). Fuer Meldungen ins
+ * Fehlerprotokoll, die sonst bei jedem Takt kaemen. Wirft nie; bei einem
+ * Datenbankfehler wird gemeldet (lieber eine Zeile zu viel als keine).
+ */
+export async function einmalJeTag(
+  userId: string,
+  provider: ConnectionProvider,
+  schluessel: string,
+  heuteIso: string,
+): Promise<boolean> {
+  try {
+    const pfad = `{${schluessel}}`;
+    const r = await db
+      .update(connectionsTable)
+      .set({
+        meta: sql`jsonb_set(coalesce(${connectionsTable.meta}, '{}'::jsonb), ${pfad}::text[], to_jsonb(${heuteIso}::text), true)`,
+      })
+      .where(
+        and(
+          eq(connectionsTable.userId, userId),
+          eq(connectionsTable.provider, provider),
+          sql`(${connectionsTable.meta} ->> ${schluessel}) is distinct from ${heuteIso}`,
+        ),
+      )
+      .returning({ id: connectionsTable.id });
+    return r.length > 0;
+  } catch (err) {
+    console.error(`einmalJeTag(${provider}, ${schluessel}) fehlgeschlagen:`, err);
+    return true;
+  }
+}
+
 /** Bis wann pausiert dieser Anbieter — oder null, wenn er frei ist. */
 export async function leseAnbieterSperre(
   userId: string,
