@@ -233,10 +233,12 @@ export function levelSatz(level: Level, e: LevelEingaben): string {
     return "Wir führen dich als Elite — du trainierst nach Laktatwerten aus einem Stufentest. Das ist die Steuerung, die für diese Stufe vorgesehen ist.";
   }
   if (level === "einsteiger") {
+    // Nebensaetze, denn sie stehen hinter "weil" — bis zum 01.12.2026 standen hier
+    // Hauptsaetze ("weil du trainierst seit …"), und jeder Neue las den Fehler.
     const gruende: string[] = [];
-    if (e.jahre != null && e.jahre < 1) gruende.push("du trainierst seit weniger als einem Jahr regelmässig");
-    if (e.einheitenProWoche != null && e.einheitenProWoche < 2) gruende.push("du kommst auf unter zwei Einheiten pro Woche");
-    if (e.longestKm != null && e.longestKm < 5) gruende.push("längere Strecken als 5 km sind noch neu für dich");
+    if (e.jahre != null && e.jahre < 1) gruende.push("du seit weniger als einem Jahr regelmässig trainierst");
+    if (e.einheitenProWoche != null && e.einheitenProWoche < 2) gruende.push("du auf unter zwei Einheiten pro Woche kommst");
+    if (e.longestKm != null && e.longestKm < 5) gruende.push("längere Strecken als 5 km noch neu für dich sind");
     const weil = gruende.length > 0 ? `, weil ${gruende.join(" und ")}` : "";
     return `Wir führen dich als Einsteiger${weil}. Das heisst: eine gleichmässige Steigerung mit lockeren Einheiten und ab und zu einem Tempo, und Steuerung nach Gefühl statt nach Pace.`;
   }

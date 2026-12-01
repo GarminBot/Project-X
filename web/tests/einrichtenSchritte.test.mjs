@@ -282,3 +282,25 @@ test("Datenbank: Koerperdaten und Skelett", async (t) => {
     await db.delete(users).where(eq(users.id, id));
   }
 });
+
+test("Level-Satz: hinter «weil» stehen Nebensaetze, das Verb am Ende — fuer jede Begruendung", () => {
+  // Jede Einsteiger-Begruendung einzeln und alle zusammen.
+  const faelle = [
+    [{ jahre: 0 }, "weil du seit weniger als einem Jahr regelmässig trainierst."],
+    [{ jahre: 3, einheitenProWoche: 1 }, "weil du auf unter zwei Einheiten pro Woche kommst."],
+    [{ jahre: 3, longestKm: 3 }, "weil längere Strecken als 5 km noch neu für dich sind."],
+    [
+      { jahre: 0, einheitenProWoche: 1, longestKm: 3 },
+      "weil du seit weniger als einem Jahr regelmässig trainierst und du auf unter zwei Einheiten pro Woche kommst und längere Strecken als 5 km noch neu für dich sind.",
+    ],
+  ];
+  for (const [e, teil] of faelle) {
+    const satz = levelSatz("einsteiger", e);
+    assert.ok(satz.includes(teil), satz);
+  }
+  // Kein Hauptsatz hinter "weil": "weil du trainierst", "weil du kommst", "weil … sind noch".
+  for (const [e] of faelle) {
+    const satz = levelSatz("einsteiger", e);
+    assert.doesNotMatch(satz, /weil du (trainierst|kommst)|sind noch neu/, satz);
+  }
+});
