@@ -188,7 +188,8 @@ test("im Export: jede Seite trägt das Band verborgen, mit Tagen und Ende aus de
   const html = readFileSync(path.join(OUT, "index.html"), "utf8");
   const aktiv = aktiveAktionen(Date.now(), QUELLE);
   for (const a of aktiv) {
-    const m = new RegExp(`<div data-aktion="${a.code}" data-bis="(\\d+)" data-tage="(\\d+)" data-probe="(\\d+)" hidden=""`).exec(html);
+    // data-nosnippet: keine Suchmaschine zeigt «Mit Code …» als Ausschnitt.
+    const m = new RegExp(`<div data-nosnippet="[^"]*" data-aktion="${a.code}" data-bis="(\\d+)" data-tage="(\\d+)" data-probe="(\\d+)" hidden=""`).exec(html);
     assert.ok(m, `${a.code}: kein verborgenes Band im Export`);
     assert.equal(Number(m[1]), a.bis);
     assert.equal(Number(m[2]), a.tage);
