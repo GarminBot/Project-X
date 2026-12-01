@@ -23,7 +23,9 @@ test("Verdrahtung: der Hinweis steht oben, nur ohne Quelle, und fuehrt nach /ver
   assert.ok(hinweis > 0, "kein Hinweis ohne Quelle");
   assert.ok(hinweis < seite.indexOf("── TAGESFORM"), "der Hinweis steht nicht oben");
   const block = seite.slice(hinweis, seite.indexOf(") : null}", hinweis));
-  assert.match(block, /href="\/verbindungen" className="knopf-klein/);
+  // Mindestens 44 px Tippflaeche am Handy: knopf ist 3rem hoch, knopf-klein nur 2.25rem.
+  assert.match(block, /href="\/verbindungen" className="knopf shrink-0"/, "der Knopf ist kleiner als 44 px");
+  assert.match(lies("app/globals.css"), /\.knopf,\n\s*\.knopf-zweit \{\n\s*height: 3rem;/);
   assert.match(block, /Verbinde deine Uhr/);
   assert.match(seite, /const quelleVerbunden = hatDatenquelle\(connections\);/);
 });

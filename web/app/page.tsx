@@ -1098,7 +1098,8 @@ export default async function Dashboard({
             <span className="font-semibold">Verbinde deine Uhr</span>
             <span className="text-muted"> — dann landen deine Einheiten und deine Erholung von selbst hier, und dein Coach plant damit.</span>
           </p>
-          <Link href="/verbindungen" className="knopf-klein shrink-0">
+          {/* knopf (48 px), nicht knopf-klein (36 px): die Hauptaktion am Handy braucht mindestens 44 px Tippflaeche. */}
+          <Link href="/verbindungen" className="knopf shrink-0">
             Uhr verbinden
           </Link>
         </section>
