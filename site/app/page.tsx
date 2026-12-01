@@ -269,7 +269,7 @@ export default function StartSeite() {
       </Abschnitt>
 
       {/* 9. Preise — die Zahlen kommen aus dem Code */}
-      <Abschnitt id="preise" kicker={preise.kopf.kicker} titel={preise.kopf.titel} einleitung={preise.kopf.untertitel}>
+      <Abschnitt id="preise" angebot kicker={preise.kopf.kicker} titel={preise.kopf.titel} einleitung={preise.kopf.untertitel}>
         <div className="space-y-5">
           <Preise />
           <div className="hebe">

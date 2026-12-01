@@ -23,7 +23,7 @@ export default function PreiseSeite() {
   return (
     <>
       <Brotkrumen pfad="/preise" />
-      <UnterseiteKopf kopf={kopf} />
+      <UnterseiteKopf kopf={kopf} angebot />
       <section className="mx-auto w-full max-w-[1280px] px-5 pb-8 sm:px-8">
         <Preise />
         <p className="hebe mt-5 text-[14px] text-grau">

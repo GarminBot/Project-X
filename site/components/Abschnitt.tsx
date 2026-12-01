@@ -19,6 +19,7 @@ export default function Abschnitt({
   ohneLinie = false,
   nacht = false,
   eng = false,
+  angebot = false,
 }: {
   id?: string;
   kicker?: string;
@@ -28,6 +29,8 @@ export default function Abschnitt({
   ohneLinie?: boolean;
   nacht?: boolean;
   eng?: boolean;
+  /** Die Einleitung nennt die Probezeit als Angebot: /bewegung.js setzt dort die Tage eines Aktionscodes ein. */
+  angebot?: boolean;
 }) {
   return (
     <section id={id} className={[nacht ? "nacht" : "", ohneLinie || nacht ? "" : "border-t border-linie"].join(" ")}>
@@ -36,7 +39,7 @@ export default function Abschnitt({
           <header className="hebe mb-7 max-w-[64ch] sm:mb-9">
             {kicker && <p className="mb-2.5 text-[13px] font-semibold uppercase tracking-[0.06em] text-akzent">{kicker}</p>}
             {titel && <h2 className="titel-abschnitt text-tinte">{titel}</h2>}
-            {einleitung && <p className="mt-3 max-w-[60ch] text-[16px] leading-[1.5] text-grau sm:text-[17px]">{einleitung}</p>}
+            {einleitung && <p data-angebot={angebot || undefined} className="mt-3 max-w-[60ch] text-[16px] leading-[1.5] text-grau sm:text-[17px]">{einleitung}</p>}
           </header>
         )}
         {children}

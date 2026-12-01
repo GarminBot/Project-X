@@ -23,14 +23,22 @@ const ohneBau = existsSync(path.join(OUT, "index.html")) ? false : "out/ fehlt �
 const P = String(ZAHLEN.probezeit_tage);
 const CHLAUS = aktionenAus(QUELLE).find((a) => a.code === "CHLAUSLAUF");
 
-/** Eine Seite mit den Bändern (wie beim Bau gesetzt) und den Knöpfen in die App. */
-function seite({ suche = "", jetzt, baender }) {
+/** Eine Seite mit den Bändern (wie beim Bau gesetzt), den Knöpfen, der Preis-Einleitung und Links. */
+function seite({ suche = "", pfad = "/", jetzt, baender, lokal = {} }) {
   const knoepfe = [
     { children: [], textContent: `${P} Tage kostenlos testen` }, // Hero, Preise, Schluss
     { children: [{}], textContent: `Kostenlos testen${P} Tage kostenlos testen` }, // Kopfzeile: aeussere Spanne mit zwei inneren
     { children: [], textContent: "Kostenlos testen" },
     { children: [], textContent: "Alle Fragen und Antworten" },
+    { children: [], textContent: `${P} Tage kostenlos, ohne Karte. Danach ${ZAHLEN.preis_monat} CHF im Monat.` }, // [data-angebot]
   ];
+  const link = (href) => {
+    const u = new URL(href);
+    return { href, host: u.host, pathname: u.pathname, hash: u.hash };
+  };
+  const links = [link("https://app.sniixx.com/login?neu=1"), link("https://sniixx.com/preise"), link("https://sniixx.com/preise#abo"), link("https://sniixx.com/#fragen"), link("mailto:info@sniixx.com")];
+  let klick = null;
+  const hinweis = { hidden: true, addEventListener: (art, f) => art === "click" && (klick = f) };
   const elemente = baender.map((a) => ({
     hidden: true,
     attr: { "data-aktion": a.code, "data-bis": String(a.bis), "data-tage": String(a.tage), "data-probe": P },
@@ -46,24 +54,27 @@ function seite({ suche = "", jetzt, baender }) {
       return jetzt;
     }
   }
+  const lokalM = new Map(Object.entries(lokal));
+  const sitzung = new Map();
   const umgebung = {
     document: {
       referrer: "",
       documentElement: { getAttribute: (n) => (n === "data-app" ? "https://app.sniixx.com" : null), classList: { add() {} } },
-      querySelectorAll: (sel) => (sel === ".knopf span" ? knoepfe : []),
+      querySelectorAll: (sel) => (sel === ".knopf span,[data-angebot]" ? knoepfe : sel === "a[href]" ? links : []),
       querySelector: (sel) => elemente.find((e) => sel === `[data-aktion="${e.attr["data-aktion"]}"]`) ?? null,
-      getElementById: () => null,
+      getElementById: (id) => (id === "hinweis" ? hinweis : null),
     },
-    location: { search: suche, pathname: "/", host: "sniixx.com" },
-    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    location: { search: suche, pathname: pfad, host: "sniixx.com" },
+    localStorage: { getItem: (k) => lokalM.get(k) ?? null, setItem: (k, v) => lokalM.set(k, v), removeItem: (k) => lokalM.delete(k) },
+    sessionStorage: { getItem: (k) => sitzung.get(k) ?? null, setItem: (k, v) => sitzung.set(k, v), removeItem: (k) => sitzung.delete(k) },
     URL,
     URLSearchParams,
     Date: FesteZeit,
   };
   umgebung.window = umgebung;
   vm.runInNewContext(SKRIPT, umgebung);
-  return { baender: elemente, knoepfe };
+  const nichtMerken = () => klick({ target: { closest: (x) => (x === "[data-hinweis]" ? { getAttribute: () => "nein" } : null) } });
+  return { baender: elemente, knoepfe, links, sitzung, nichtMerken };
 }
 
 const AM_LAUF = Date.parse("2026-12-05T10:00:00Z");
@@ -91,14 +102,49 @@ test("gültiger Code in der Adresse: das Band erscheint, die Probezeit-Knöpfe n
   assert.equal(s.knoepfe[1].textContent, `Kostenlos testen${P} Tage kostenlos testen`, "eine Spanne mit Kindern wird nicht überschrieben");
   assert.equal(s.knoepfe[2].textContent, "Kostenlos testen");
   assert.equal(s.knoepfe[3].textContent, "Alle Fragen und Antworten");
+  assert.equal(s.knoepfe[4].textContent, `${CHLAUS.tage} Tage kostenlos, ohne Karte. Danach ${ZAHLEN.preis_monat} CHF im Monat.`, "die Preis-Einleitung nennt die Tage des Codes nicht");
   // Klein geschrieben oder mit Trennzeichen getippt: derselbe Code wie in der App (normalisiereAktionscode).
   assert.equal(seite({ suche: "?einladung=chlaus-lauf", jetzt: AM_LAUF, baender: [CHLAUS] }).baender[0].hidden, false);
+});
+
+test("gültiger Code: Links der Website tragen ihn weiter, als Adresse — nichts Neues im Speicher", () => {
+  const s = seite({ suche: "?einladung=chlauslauf", jetzt: AM_LAUF, baender: [CHLAUS] });
+  assert.equal(s.links[1].href, "https://sniixx.com/preise?aktion=CHLAUSLAUF");
+  assert.equal(s.links[2].href, "https://sniixx.com/preise?aktion=CHLAUSLAUF#abo", "der Anker bleibt hinten");
+  assert.equal(s.links[3].href, "https://sniixx.com/#fragen", "ein Sprung auf derselben Seite bleibt, sonst laedt sie neu");
+  assert.equal(s.links[4].href, "mailto:info@sniixx.com");
+  assert.doesNotMatch(s.links[0].href, /aktion=/, "der Knopf in die App bekommt den Code als einladung, nicht als aktion");
+  assert.deepEqual([...s.sitzung.keys()], ["sx_herkunft"], "ein neuer Speicher-Schluessel");
+});
+
+test("zweite Seite im selben Besuch (?aktion=…): Band und Tage stehen wieder da, die Herkunft bleibt die der ersten Seite", () => {
+  const s = seite({ suche: "?aktion=CHLAUSLAUF", pfad: "/preise", jetzt: AM_LAUF, baender: [CHLAUS] });
+  assert.equal(s.baender[0].hidden, false);
+  assert.equal(s.knoepfe[0].textContent, `${CHLAUS.tage} Tage kostenlos testen`);
+  assert.equal(s.knoepfe[4].textContent.startsWith(`${CHLAUS.tage} Tage kostenlos`), true);
+  assert.equal(s.sitzung.has("sx_herkunft"), false, "aktion allein ist keine Herkunft — sonst ueberschriebe die zweite Seite die erste");
+});
+
+test("„Nicht merken“: das Band steht auf der Seite mit dem Code, die Links tragen ihn nicht weiter", () => {
+  const vorher = seite({ suche: "?einladung=CHLAUSLAUF", jetzt: AM_LAUF, baender: [CHLAUS], lokal: { sx_hinweis: "nein" } });
+  assert.equal(vorher.baender[0].hidden, false);
+  assert.equal(vorher.links[1].href, "https://sniixx.com/preise");
+  // Erst auf dieser Seite gewaehlt: die Links werden zurueckgesetzt.
+  const jetzt = seite({ suche: "?einladung=CHLAUSLAUF", jetzt: AM_LAUF, baender: [CHLAUS] });
+  assert.match(jetzt.links[1].href, /aktion=CHLAUSLAUF/);
+  jetzt.nichtMerken();
+  assert.equal(jetzt.links[1].href, "https://sniixx.com/preise");
+  assert.equal(jetzt.links[0].href, "https://app.sniixx.com/login?neu=1");
 });
 
 test("abgelaufener Code: nichts ändert sich, auch wenn die Seite vor dem Ablauf gebaut wurde", () => {
   const s = seite({ suche: "?einladung=CHLAUSLAUF", jetzt: CHLAUS.bis, baender: [CHLAUS] });
   assert.equal(s.baender[0].hidden, true);
   assert.equal(s.knoepfe[0].textContent, `${P} Tage kostenlos testen`);
+  assert.equal(s.links[1].href, "https://sniixx.com/preise", "ein abgelaufener Code reist nicht weiter");
+  const zweite = seite({ suche: "?aktion=CHLAUSLAUF", pfad: "/preise", jetzt: CHLAUS.bis, baender: [CHLAUS] });
+  assert.equal(zweite.baender[0].hidden, true, "auf der zweiten Seite nach Mitternacht");
+  assert.equal(zweite.knoepfe[4].textContent.startsWith(`${P} Tage`), true);
   // Am letzten Tag kurz vor Mitternacht gilt er noch.
   assert.equal(seite({ suche: "?einladung=CHLAUSLAUF", jetzt: CHLAUS.bis - 1, baender: [CHLAUS] }).baender[0].hidden, false);
 });
@@ -129,4 +175,9 @@ test("im Export: jede Seite trägt das Band verborgen, mit Tagen und Ende aus de
     assert.equal(m[3], P);
   }
   assert.equal((html.match(/data-aktion="/g) ?? []).length, aktiv.length, "ein abgelaufener Code steht noch in der Seite");
+  // Die Preis-Einleitung auf Startseite und /preise traegt die Markierung, ihr Text beginnt mit den Tagen.
+  for (const n of ["index.html", "preise.html"]) {
+    const t = readFileSync(path.join(OUT, n), "utf8").split("<!-- -->").join("");
+    assert.ok(new RegExp(`<p data-angebot="true"[^>]*>${P} Tage kostenlos`).test(t), `${n}: die Preis-Einleitung ist nicht markiert`);
+  }
 });

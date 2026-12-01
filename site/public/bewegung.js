@@ -1,26 +1,19 @@
 /*
-  Das eine Skript der Website. Handgeschrieben, ohne Framework, unter 7 KB
-  (tests/design.test.mjs misst das). Es tut sieben Dinge und sonst nichts:
-
-  1. Meldet, dass es laeuft (html.bewegt) - erst dann versteckt globals.css
-     die .hebe-Elemente. Faellt das Skript aus, ist alles sichtbar.
-  2. Zeigt .hebe-Elemente, sobald sie ins Bild kommen (IntersectionObserver,
-     einmalig). Was beim Start schon im Bild steht, wird SOFORT gezeigt,
-     einmal gemessen, bevor html.bewegt gesetzt wird.
-  3. Zaehlt Zahlen mit data-zaehler hoch. Die Zahl steht fertig im HTML;
-     gezaehlt wird nur die Anzeige. Bei prefers-reduced-motion nicht.
-  4. Reicht Kampagnen-Parameter (utm_*, Klick-IDs), den Code eines Flyers
-     (einladung) und den Host der verweisenden Seite an jeden Knopf in die
-     App weiter (AUFTRAG-MARKETING-AGENTUR.md, 7). Kein Cookie, kein Dritter:
-     fuer den Tab in sessionStorage. Die Liste ist dieselbe wie in
-     web/lib/marketing/herkunft.ts. Nach „Nicht merken" (5.) nichts davon.
-  5. Zeigt den Hinweis (components/Hinweis.tsx), bis eine Antwort bekannt
-     ist - das einzige Dauerhafte: localStorage sx_hinweis, "ok"/"nein".
-  6. Der Film (Film.tsx): Klick aufs Titelbild startet ihn, das andere
-     Format haelt an, beim Drehen uebernimmt es die Stelle.
-  7. Steht ein gueltiger Aktionscode in der Adresse (einladung), zeigt es
-     sein Band (components/Aktionsband.tsx) und setzt seine Tage auf die
-     Probezeit-Knoepfe. Nichts gemerkt; auch nach „Nicht merken".
+  Das eine Skript der Website, ohne Framework, unter 7 KB (tests/design).
+  1. html.bewegt: erst dann versteckt globals.css die .hebe-Elemente.
+  2. Zeigt .hebe-Elemente, wenn sie ins Bild kommen (IntersectionObserver);
+     was beim Start schon im Bild steht, sofort.
+  3. Zaehlt data-zaehler hoch (nicht bei prefers-reduced-motion).
+  4. Reicht Kampagnen-Parameter, den Code eines Flyers (einladung) und den
+     Host der verweisenden Seite an die Knoepfe in die App weiter, fuer den
+     Tab in sessionStorage. Liste wie web/lib/marketing/herkunft.ts.
+  5. Der Hinweis (Hinweis.tsx): dauerhaft nur localStorage sx_hinweis.
+     Nach „Nicht merken" nichts aus 4.
+  6. Film (Film.tsx): Klick aufs Titelbild startet, Drehen wechselt Format.
+  7. Gueltiger Aktionscode in der Adresse (einladung, auf Folgeseiten
+     aktion): zeigt sein Band (Aktionsband.tsx), setzt seine Tage auf
+     Knoepfe und [data-angebot], haengt ihn an Links der Website. Nichts
+     gespeichert; nach „Nicht merken" keine Links.
 */
 (function () {
   var d = document;
@@ -56,9 +49,7 @@
     }
     if (merk && app) {
       d.querySelectorAll("a[href]").forEach(function (a) {
-        // Nur Knoepfe in die App — nie ein Link innerhalb der Website, auch
-        // dann nicht, wenn die App-Adresse (Bau ohne NEXT_PUBLIC_APP_URL)
-        // auf dieselbe Domain zeigt.
+        // Nur Knoepfe in die App, nie ein Link der Website (auch bei gleicher Domain).
         if (a.href.indexOf(app + "/") !== 0 || a.host === location.host) return;
         weiter.push([a, a.href]);
         a.href += (a.href.indexOf("?") < 0 ? "?" : "&") + merk;
@@ -66,14 +57,24 @@
     }
   } catch {}
   try {
-    var a = d.querySelector('[data-aktion="' + c.toUpperCase() + '"]');
+    var k = c || (q.get("aktion") || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 40);
+    var a = d.querySelector('[data-aktion="' + k.toUpperCase() + '"]');
     if (a && Date.now() < +a.getAttribute("data-bis")) {
       a.hidden = false;
       var p = a.getAttribute("data-probe");
-      d.querySelectorAll(".knopf span").forEach(function (s) {
+      d.querySelectorAll(".knopf span,[data-angebot]").forEach(function (s) {
         var t = s.textContent;
         if (!s.children.length && t.indexOf(p + " Tage") == 0) s.textContent = a.getAttribute("data-tage") + t.slice(p.length);
       });
+      // Weiter durch die Website: der Code in der Adresse, nicht im Speicher.
+      if (wahl !== "nein")
+        d.querySelectorAll("a[href]").forEach(function (l) {
+          if (l.host !== location.host || (l.hash && l.pathname === location.pathname)) return;
+          var u = new URL(l.href);
+          u.searchParams.set("aktion", k.toUpperCase());
+          weiter.push([l, l.href]);
+          l.href = u.href;
+        });
     }
   } catch {}
   try {
@@ -126,8 +127,7 @@
   var ruhig = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var hoehe = window.innerHeight || d.documentElement.clientHeight;
 
-  // Einmalige Messung beim Start, nicht beim Scrollen: was jetzt im Bild
-  // steht, bekommt sein .da, bevor irgendetwas versteckt wird.
+  // Einmal beim Start gemessen: was im Bild steht, bekommt .da vor dem Verstecken.
   var alle = d.querySelectorAll(".hebe");
   var offen = [];
   for (var i = 0; i < alle.length; i++) {

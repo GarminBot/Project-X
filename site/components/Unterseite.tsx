@@ -41,6 +41,7 @@ export function UnterseiteKopf({
   foto,
   oben,
   lesespalte = false,
+  angebot = false,
 }: {
   kopf: Inhalt["kopf"];
   foto?: FotoName;
@@ -48,6 +49,8 @@ export function UnterseiteKopf({
   oben?: React.ReactNode;
   /** Titel in der Lesespalte statt links im Raster — fuer Artikel, deren Text darunter in der Mitte steht. */
   lesespalte?: boolean;
+  /** Der Untertitel nennt die Probezeit als Angebot (/bewegung.js, Aktionscode). */
+  angebot?: boolean;
 }) {
   if (foto) {
     return (
@@ -69,7 +72,7 @@ export function UnterseiteKopf({
               {kopf.titel}
             </h1>
             {kopf.untertitel && (
-              <p className="auftritt mt-4 max-w-[52ch] text-[16px] leading-[1.45] text-tinte/85 sm:text-[18px]" style={VERZUG(100)}>
+              <p data-angebot={angebot || undefined} className="auftritt mt-4 max-w-[52ch] text-[16px] leading-[1.45] text-tinte/85 sm:text-[18px]" style={VERZUG(100)}>
                 {kopf.untertitel}
               </p>
             )}
@@ -83,7 +86,7 @@ export function UnterseiteKopf({
       <div className="max-w-[62ch] space-y-4">
         <h1 className="auftritt titel-seite hyphens-auto text-tinte">{kopf.titel}</h1>
         {kopf.untertitel && (
-          <p className="auftritt text-[16px] leading-[1.5] text-grau sm:text-[18px]" style={VERZUG(100)}>
+          <p data-angebot={angebot || undefined} className="auftritt text-[16px] leading-[1.5] text-grau sm:text-[18px]" style={VERZUG(100)}>
             {kopf.untertitel}
           </p>
         )}
