@@ -227,3 +227,22 @@ test("Ziel: ein offenes Wettkampfformular mit Inhalt sperrt Weiter — nichts wi
   assert.equal(zielBlockiert({ ...leer, name: "Chlauslauf", formOffen: false }), null, "nach Abbrechen geht es weiter");
   assert.match(lies("components/einrichten/SchrittZiel.tsx"), /zielBlockiert\(\{ text, rennen: liste\.length, formOffen, name, datum \}\)/);
 });
+
+// ── Sportart, Stunden, Coach: eine Wahl im Funkloch ─────────────────────────
+
+test("eine Wahl, die nicht gespeichert ist, sperrt Weiter — mit «Nochmal versuchen»", () => {
+  assert.equal(wahlBlockiert({ offen: false, zustand: "fertig" }), null);
+  assert.match(wahlBlockiert({ offen: true, zustand: "fehler" }), /noch nicht gespeichert.*Nochmal versuchen/);
+  assert.match(wahlBlockiert({ offen: true, zustand: "laeuft" }), /wird gespeichert/);
+  for (const [d, feld, sperre] of [
+    ["components/einrichten/SchrittSport.tsx", "haupt", /blockiert=\{gewaehlt \? wahlBlockiert\(haupt\) :/],
+    ["components/einrichten/SchrittZeit.tsx", "stundenF", /blockiert=\{stunden \? wahlBlockiert\(stundenF\) :/],
+    ["components/einrichten/SchrittCoach.tsx", "q", /blockiert=\{gewaehlt \? wahlBlockiert\(q\) :/],
+  ]) {
+    const s = lies(d);
+    assert.ok(s.includes(`const ${feld} = useFeld<string | null>(`), `${d}: die Wahl ist kein gespeichertes Feld`);
+    assert.match(s, sperre, `${d}: Weiter haengt nicht an der gespeicherten Wahl`);
+    assert.ok(s.includes(`<WahlQuittung feld={${feld}} />`), `${d}: kein «Nochmal versuchen»`);
+  }
+  assert.match(lies("components/einrichten/Bausteine.tsx"), /Nochmal versuchen/);
+});

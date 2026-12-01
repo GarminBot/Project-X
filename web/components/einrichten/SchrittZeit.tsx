@@ -13,7 +13,7 @@ import { patchProfil } from "@/lib/actions";
 import { speichereSkelett } from "@/lib/einrichtenActions";
 import { STUNDEN_OPTIONEN, TAG_NAMEN, type RasterTag } from "@/lib/einrichten";
 import Navigation from "./Navigation";
-import { FELD, Kacheln, Quittung, useAktion } from "./Bausteine";
+import { FELD, Kacheln, Quittung, useAktion, useFeld, wahlBlockiert, WahlQuittung } from "./Bausteine";
 
 const ARTEN: { id: RasterTag["art"]; name: string }[] = [
   { id: "frei", name: "frei" },
@@ -22,9 +22,12 @@ const ARTEN: { id: RasterTag["art"]; name: string }[] = [
 ];
 
 export default function SchrittZeit({ stundenId, raster }: { stundenId: string | null; raster: RasterTag[] }) {
-  const [stunden, setStunden] = useState<string | null>(stundenId);
+  // Die Stunden gelten erst, wenn sie gespeichert sind (Funkloch: "Weiter" bleibt gesperrt).
+  const stundenF = useFeld<string | null>(stundenId, (id) => (id ? patchProfil("weeklyGoalHours", id) : Promise.resolve({ ok: true })), {
+    verzoegerungMs: 0,
+  });
+  const stunden = stundenF.wert;
   const [tage, setTage] = useState<RasterTag[]>(raster);
-  const stundenQ = useAktion();
   const rasterQ = useAktion();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const letztesGespeichert = useRef(JSON.stringify(raster));
@@ -57,11 +60,8 @@ export default function SchrittZeit({ stundenId, raster }: { stundenId: string |
         spalten={3}
         optionen={STUNDEN_OPTIONEN.map((o) => ({ id: o.id, name: o.label }))}
         wert={stunden}
-        onWahl={(id) => {
-          setStunden(id);
-          stundenQ.fuehreAus(() => patchProfil("weeklyGoalHours", id));
-        }}
-        quittung={<Quittung zustand={stundenQ.zustand} text={stundenQ.fehler} />}
+        onWahl={(id) => stundenF.setze(id)}
+        quittung={<WahlQuittung feld={stundenF} />}
         hinweis="Ein Rahmen, kein Soll. Dein Coach plant hinein und sagt dir, wenn dein Ziel mehr bräuchte."
       />
 
@@ -114,7 +114,7 @@ export default function SchrittZeit({ stundenId, raster }: { stundenId: string |
         </p>
       </div>
 
-      <Navigation schritt="zeit" blockiert={stunden ? null : "Wähle, wie viel Zeit du pro Woche hast."} />
+      <Navigation schritt="zeit" blockiert={stunden ? wahlBlockiert(stundenF) : "Wähle, wie viel Zeit du pro Woche hast."} />
     </div>
   );
 }

@@ -8,11 +8,10 @@
 // Training — und genau das darf er nicht (AUFTRAG-CHARAKTERE, Abschnitt 0).
 // Die Beispiele sind feste Texte in lib/coachStil.ts, kein Modellaufruf.
 
-import { useState } from "react";
 import { patchProfil, generateLinkCode } from "@/lib/actions";
 import { MorgenSchalter } from "@/components/profil/Schalter";
 import Navigation from "./Navigation";
-import { Quittung, useAktion } from "./Bausteine";
+import { useFeld, wahlBlockiert, WahlQuittung } from "./Bausteine";
 
 export type Charakter = { id: string; name: string; beschreibung: string; beispiele: { lage: string; text: string }[] };
 
@@ -28,8 +27,12 @@ export default function SchrittCoach({
   morgen: { aktiv: boolean; zeit: string };
   telegram: { verbunden: boolean; konfiguriert: boolean; botUsername?: string; code?: string | null };
 }) {
-  const [gewaehlt, setGewaehlt] = useState<string | null>(stil);
-  const q = useAktion();
+  // Gewaehlt ist erst, was gespeichert ist — sonst ginge es im Funkloch mit
+  // der Spaltenvorgabe weiter (wahlBlockiert sperrt "Weiter" bis dahin).
+  const q = useFeld<string | null>(stil, (id) => (id ? patchProfil("coachStyle", id) : Promise.resolve({ ok: true })), {
+    verzoegerungMs: 0,
+  });
+  const gewaehlt = q.wert;
   const lagen = stile[0]?.beispiele.map((b) => b.lage) ?? [];
 
   return (
@@ -37,7 +40,7 @@ export default function SchrittCoach({
       <div>
         <div className="mb-2 flex items-baseline justify-between gap-3">
           <span className="text-[12.5px] text-muted">Wähle deinen Coach</span>
-          <Quittung zustand={q.zustand} text={q.fehler} />
+          <WahlQuittung feld={q} />
         </div>
         <div className="grid gap-3 md:grid-cols-3" role="radiogroup" aria-label="Charakter">
           {stile.map((s) => {
@@ -48,10 +51,7 @@ export default function SchrittCoach({
                 type="button"
                 role="radio"
                 aria-checked={aktiv}
-                onClick={() => {
-                  setGewaehlt(s.id);
-                  q.fuehreAus(() => patchProfil("coachStyle", s.id));
-                }}
+                onClick={() => q.setze(s.id)}
                 className={[
                   // flex-col, weil ein <button> seinen Inhalt sonst vertikal zentriert: bei drei
                   // verschieden langen Karten stand "Kai" auf halber Hoehe, "Ruben" oben.
@@ -125,7 +125,7 @@ export default function SchrittCoach({
         )}
       </div>
 
-      <Navigation schritt="coach" blockiert={gewaehlt ? null : "Wähle deinen Coach."} />
+      <Navigation schritt="coach" blockiert={gewaehlt ? wahlBlockiert(q) : "Wähle deinen Coach."} />
     </div>
   );
 }

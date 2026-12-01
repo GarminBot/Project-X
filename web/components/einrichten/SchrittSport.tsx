@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { patchProfil } from "@/lib/actions";
 import Navigation from "./Navigation";
-import { Kacheln, Pillen, Quittung, useAktion, Vorbelegung, type Option } from "./Bausteine";
+import { Kacheln, Pillen, Quittung, useAktion, useFeld, Vorbelegung, wahlBlockiert, WahlQuittung, type Option } from "./Bausteine";
 
 export default function SchrittSport({
   sport,
@@ -22,16 +22,20 @@ export default function SchrittSport({
   optionen: Option[];
   vorschlag: { sport: string; label: string; anzahl: number } | null;
 }) {
-  const [gewaehlt, setGewaehlt] = useState<string | null>(sport);
+  // Die Wahl gilt erst, wenn sie gespeichert ist: scheitert patchProfil
+  // (Funkloch), bleibt "Weiter" gesperrt — sonst ginge es mit der
+  // Spaltenvorgabe weiter, und der Coach plante fuer die falsche Sportart.
+  const haupt = useFeld<string | null>(sport, (id) => (id ? patchProfil("sport", id) : Promise.resolve({ ok: true })), {
+    verzoegerungMs: 0,
+  });
+  const gewaehlt = haupt.wert;
   const [dazu, setDazu] = useState<string[]>(zweit);
-  const hauptQ = useAktion();
   const zweitQ = useAktion();
 
   function waehle(id: string) {
-    setGewaehlt(id);
+    haupt.setze(id);
     const rest = dazu.filter((x) => x !== id);
     if (rest.length !== dazu.length) setDazu(rest);
-    hauptQ.fuehreAus(() => patchProfil("sport", id));
   }
 
   return (
@@ -51,7 +55,7 @@ export default function SchrittSport({
         optionen={optionen}
         wert={gewaehlt}
         onWahl={waehle}
-        quittung={<Quittung zustand={hauptQ.zustand} text={hauptQ.fehler} />}
+        quittung={<WahlQuittung feld={haupt} />}
         hinweis="Die Hauptsportart trägt die Schlüsseleinheiten. Was du daneben machst, ersetzt lockere Umfänge."
       />
 
@@ -70,7 +74,7 @@ export default function SchrittSport({
         />
       ) : null}
 
-      <Navigation schritt="sport" blockiert={gewaehlt ? null : "Wähle zuerst deine Hauptsportart."} />
+      <Navigation schritt="sport" blockiert={gewaehlt ? wahlBlockiert(haupt) : "Wähle zuerst deine Hauptsportart."} />
     </div>
   );
 }
