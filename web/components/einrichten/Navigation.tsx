@@ -57,7 +57,13 @@ export default function Navigation({
   const zurueck = vorherigerSchritt(schritt);
   const rahmen = useSicherung();
 
-  function weiter() {
+  /**
+   * `ueberspringen` (der leise Knopf, "Überspringen", "Später"): wer nichts
+   * angeben will, wird nicht aufgehalten. Gespeichert wird trotzdem, was
+   * stimmt; eine unplausible Angabe lehnt der Server ab (sie wird verworfen,
+   * nichts Falsches gespeichert), und ein Netzfehler haelt auch nicht auf.
+   */
+  function weiter(ueberspringen = false) {
     setFehler(null);
     starte(async () => {
       try {
@@ -66,7 +72,7 @@ export default function Navigation({
         // dieses Warten ginge ein getipptes Gewicht still verloren.
         if (rahmen) {
           const s = await rahmen.sichereAlle();
-          if (!s.ok) {
+          if (!s.ok && !ueberspringen) {
             setFehler(s.text ?? "Das hat nicht geklappt.");
             return;
           }
@@ -108,11 +114,11 @@ export default function Navigation({
         <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
           {blockiert ? <span className="text-[12px] text-faint">{blockiert}</span> : null}
           {spaeterText ? (
-            <button type="button" onClick={weiter} disabled={laeuft} className={KNOPF_LEISE}>
+            <button type="button" onClick={() => weiter(true)} disabled={laeuft} className={KNOPF_LEISE}>
               {spaeterText}
             </button>
           ) : null}
-          <button type="button" onClick={weiter} disabled={laeuft || Boolean(blockiert)} className={KNOPF_PRIMAER}>
+          <button type="button" onClick={() => weiter(false)} disabled={laeuft || Boolean(blockiert)} className={KNOPF_PRIMAER}>
             {laeuft ? (wartetext ?? "Einen Moment…") : weiterText}
           </button>
         </div>

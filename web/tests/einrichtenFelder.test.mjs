@@ -11,7 +11,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const { feldSpeicher, sichereAlle } = await import("../lib/feldSpeicher.ts");
+const { feldSpeicher, sichereAlle, VERBINDUNG_FEHLT: VERBINDUNG } = await import("../lib/feldSpeicher.ts");
 const { zielBlockiert, wahlBlockiert } = await import("../lib/einrichtenWeiter.ts");
 
 const lies = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -313,4 +313,33 @@ test("das Geburtsdatum speichert schon bei der Aenderung — ein Datumsfeld meld
   const k = lies("components/einrichten/SchrittKoerper.tsx");
   const datum = k.slice(k.indexOf("const datumF = useFeld"), k.indexOf("const gewichtF"));
   assert.match(datum, /verzoegerungMs: 0,/);
+});
+
+test("Meldung vor Weiter: Angabe und Netz getrennt, ohne verschachtelte Klammern", async () => {
+  const angabe = await sichereAlle([async () => ({ ok: false, text: "Das Gewicht sieht nicht plausibel aus (25 bis 250 kg)." })]);
+  assert.equal(angabe.text, "Das Gewicht sieht nicht plausibel aus (25 bis 250 kg). Korrigier den Wert oder leere das Feld.");
+  assert.doesNotMatch(angabe.text, /Verbindung/);
+  const netz = await sichereAlle([
+    async () => {
+      throw new Error("fetch failed");
+    },
+  ]);
+  assert.match(netz.text, /Verbindung/);
+  assert.doesNotMatch(netz.text, /\(.*\(/, "verschachtelte Klammern");
+  assert.equal(netz.netz, true);
+  // Ein Feld im Funkloch (feldSpeicher meldet netz) zaehlt als Netz, nicht als Angabe.
+  const f = feldSpeicher({ gespeichert: "", speichere: async () => { throw new Error("weg"); }, verzoegerungMs: null });
+  f.setze("72");
+  const r = await sichereAlle([() => f.sichere()]);
+  assert.match(r.text, /Verbindung/);
+  // Beides: die Angabe geht vor, sie laesst sich beheben.
+  const beides = await sichereAlle([async () => ({ ok: false, text: VERBINDUNG }), async () => ({ ok: false, text: "Die Grösse sieht nicht plausibel aus (100 bis 250 cm)." })]);
+  assert.match(beides.text, /^Die Grösse/);
+});
+
+test("Überspringen ueberspringt: weder eine unplausible Angabe noch ein Netzfehler haelt auf", () => {
+  const nav = lies("components/einrichten/Navigation.tsx");
+  assert.match(nav, /if \(!s\.ok && !ueberspringen\) \{/);
+  assert.match(nav, /onClick=\{\(\) => weiter\(true\)\} disabled=\{laeuft\} className=\{KNOPF_LEISE\}/, "der leise Knopf ueberspringt nicht");
+  assert.match(nav, /onClick=\{\(\) => weiter\(false\)\}/, "«Weiter» haelt bei einem Fehler nicht mehr an");
 });

@@ -20,7 +20,8 @@
 // - `offen` heisst: was dasteht, ist (noch) nicht gespeichert — laeuft gerade,
 //   wartet auf die Pause oder ist gescheitert.
 
-export type SpeicherErgebnis = { ok: boolean; text?: string };
+/** `netz`: die Aktion kam gar nicht zurueck (Funkloch) — kein Problem der Angabe. */
+export type SpeicherErgebnis = { ok: boolean; text?: string; netz?: boolean };
 export type SpeicherZustand = "ruht" | "laeuft" | "fertig" | "fehler";
 export type SpeicherStand = { zustand: SpeicherZustand; fehler?: string; offen: boolean };
 
@@ -88,7 +89,7 @@ export function feldSpeicher<T>(opts: {
       try {
         r = await speichere(wert);
       } catch {
-        r = { ok: false, text: VERBINDUNG_FEHLT };
+        r = { ok: false, text: VERBINDUNG_FEHLT, netz: true };
       }
       if (r.ok) {
         gespeichert = wert;
@@ -142,21 +143,34 @@ export function feldSpeicher<T>(opts: {
   };
 }
 
+/** Der Satz bei einem Netzfehler vor dem Weitergehen. */
+export const NETZ_SATZ = "Nicht gespeichert — prüf deine Verbindung und tipp nochmal auf Weiter.";
+
 /**
  * Mehrere Felder eines Schritts vor dem Weitergehen sichern. Scheitert eines,
- * geht es nicht weiter, und der Satz sagt, warum.
+ * geht es nicht weiter, und der Satz sagt, warum — zwei getrennte Faelle
+ * (Browser-Pruefung 01.12.2026, vorher ein Satz mit verschachtelten Klammern
+ * und "Angabe oder Verbindung"): eine unplausible Angabe nennt ihren Grund und
+ * den Ausweg, ein Netzfehler die Verbindung. Eine Angabe geht vor.
  */
 export async function sichereAlle(felder: Iterable<() => Promise<SpeicherErgebnis>>): Promise<SpeicherErgebnis> {
-  let fehler: string | undefined;
+  let angabe: string | undefined;
+  let netz = false;
   for (const sichere of felder) {
     let r: SpeicherErgebnis;
     try {
       r = await sichere();
     } catch {
-      r = { ok: false, text: VERBINDUNG_FEHLT };
+      r = { ok: false, text: VERBINDUNG_FEHLT, netz: true };
     }
-    if (!r.ok && fehler === undefined) fehler = r.text ?? VERBINDUNG_FEHLT;
+    if (r.ok) continue;
+    if (r.netz || !r.text || r.text === VERBINDUNG_FEHLT) netz = true;
+    else angabe ??= r.text;
   }
-  if (fehler === undefined) return { ok: true };
-  return { ok: false, text: `Noch nicht alles gespeichert (${fehler}). Prüf die Angabe oder deine Verbindung und tipp nochmal auf Weiter.` };
+  if (angabe !== undefined) {
+    const grund = /[.!?]$/.test(angabe.trim()) ? angabe.trim() : `${angabe.trim()}.`;
+    return { ok: false, text: `${grund} Korrigier den Wert oder leere das Feld.` };
+  }
+  if (netz) return { ok: false, text: NETZ_SATZ, netz: true };
+  return { ok: true };
 }
