@@ -26,7 +26,7 @@ export default function NotFound() {
           href="/"
           className="knopf"
         >
-          Zum Dashboard
+          Zu «Heute»
         </Link>
         <Link
           href="/coach"

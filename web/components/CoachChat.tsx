@@ -444,8 +444,9 @@ export default function CoachChat({
         Fusszeile zwei bis drei Zeilen, deshalb dort mehr Abzug — sonst rollt
         die ganze Seite um ein paar Pixel, und die Eingabezeile springt beim
         Tippen. Steht der Erinnerungsbalken der Probezeit darueber, geht auch
-        seine Hoehe ab (--balken-hoehe, app/globals.css). */}
-    <div className="flex h-[calc(100dvh-12rem-var(--balken-hoehe,0px))] min-h-[24rem] min-w-0 flex-col sm:h-[calc(100dvh-10rem-var(--balken-hoehe,0px))]">
+        seine Hoehe ab (--balken-hoehe, app/globals.css), und unter lg die
+        der Leiste am unteren Rand (--leiste-hoehe, ab lg 0). */}
+    <div className="flex h-[calc(100dvh-12rem-var(--balken-hoehe,0px)-var(--leiste-hoehe,0px))] min-h-[24rem] min-w-0 flex-col sm:h-[calc(100dvh-10rem-var(--balken-hoehe,0px)-var(--leiste-hoehe,0px))]">
       <h1 className="sr-only">Gespräch mit {name}</h1>
       <header className="border-b border-hairline pb-3">
         <div className="flex items-baseline justify-between gap-4">

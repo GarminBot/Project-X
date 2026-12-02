@@ -16,7 +16,10 @@
 //
 // ── WAS HIER GILT ──────────────────────────────────────────────────────────
 //
-// - Die Menüpunkte kommen aus lib/appMenue.ts, derselben Liste wie das Menü.
+// - Die Punkte kommen aus lib/appMenue.ts, derselben Liste, die die Leiste
+//   und die Kacheln auf /profil zeichnen. Ein Menü gibt es seit dem
+//   02.12.2026 nicht mehr: fünf Punkte stehen in der Leiste, der Rest als
+//   Kachel unter «Profil» — so nennt der Coach auch den Weg (wegZu).
 // - Jede `beschriftung` und jeder `knopf` steht genau so auf dem Bildschirm.
 //   tests/appWegweiser.test.mjs sucht jede davon in den Dateien, die die
 //   Seite zeichnen. Zieht ein Abschnitt um oder heisst er anders, wird der
@@ -31,9 +34,9 @@
 // schon verknüpft ist, ob er WhatsApp überhaupt sieht —, steht im Kontext
 // unter „## Verbundene Apps“ (messengerZeile unten).
 //
-// Ohne Imports ausser der Menüliste: der Test lädt die Datei direkt.
+// Ohne Imports ausser der Liste aus lib/appMenue.ts: der Test lädt die Datei direkt.
 
-import { APP_MENUE } from "./appMenue";
+import { APP_MENUE, LEISTE } from "./appMenue";
 
 export type WegweiserOrt = {
   /** Abschnitt, Reiter oder Feld — genau so beschriftet wie auf dem Bildschirm. */
@@ -47,7 +50,7 @@ export type WegweiserOrt = {
 };
 
 export type WegweiserSeite = {
-  /** Pfad der Seite — muss im Menü stehen (lib/appMenue.ts). */
+  /** Pfad der Seite — muss in lib/appMenue.ts stehen (Leiste oder Kachel unter «Profil»). */
   pfad: string;
   /** Wofür die Seite da ist, ein paar Worte. */
   kurz: string;
@@ -64,31 +67,6 @@ export const WEGWEISER: readonly WegweiserSeite[] = [
     kurz: "der Tag auf einen Blick",
     lage: "eine Einheit antippen zeigt ihre Kennzahlen; dort lässt sich auch die Strava-Beschreibung ändern",
     orte: [],
-  },
-  {
-    pfad: "/coach",
-    kurz: "der Chat mit dir",
-    lage: "die Einstellungen stehen am Computer rechts neben dem Chat, auf dem Handy unter dem Chat (nach unten scrollen)",
-    orte: [
-      {
-        beschriftung: "Telegram und WhatsApp",
-        knoepfe: ["Telegram verknüpfen", "WhatsApp verknüpfen"],
-        // Wie der Abschnitt bei IHM heisst, steht in seiner Messenger-Zeile
-        // (messengerZeile). Ein allgemeiner Satz „ohne WhatsApp heisst er nur
-        // «Telegram»“ hier liess das Modell in der Probe vom 13.11.2026 auch
-        // einem Admin mit WhatsApp-Knopf sagen, bei ihm heisse er nur «Telegram».
-        was: "danach «In Telegram öffnen» bzw. «In WhatsApp öffnen» und die vorbereitete Nachricht abschicken, der Code gilt 15 Minuten; verknüpfen kann nur er; ist einer verknüpft, steht dort «Trennen»",
-      },
-      { beschriftung: "Wer dich begleitet", was: "dein Charakter", werkzeug: "update_athlete_settings" },
-      { beschriftung: "Wie ausführlich", werkzeug: "update_athlete_settings" },
-      { beschriftung: "Anweisungen an den Coach", werkzeug: "update_athlete_settings" },
-      {
-        beschriftung: "Wann er sich meldet",
-        knoepfe: ["Morgennachricht schicken", "frühestens ab"],
-        werkzeug: "update_athlete_settings",
-      },
-      { beschriftung: "Essen und Trinken", was: "ob du Essen und Trinken von dir aus ansprichst", werkzeug: "update_athlete_settings" },
-    ],
   },
   {
     pfad: "/plan",
@@ -119,12 +97,28 @@ export const WEGWEISER: readonly WegweiserSeite[] = [
     ],
   },
   {
-    pfad: "/freunde",
-    kurz: "Trainingspartner",
+    pfad: "/coach",
+    kurz: "der Chat mit dir",
+    lage: "die Einstellungen stehen am Computer rechts neben dem Chat, auf dem Handy unter dem Chat (nach unten scrollen)",
     orte: [
-      { beschriftung: "Noch jemanden einladen", knoepfe: ["Link erneuern"], was: "beim ersten Mal heisst der Abschnitt «So geht es los»" },
-      { beschriftung: "Wann könntest du?" },
-      { beschriftung: "Verabredungen", was: "abmachen und absagen tut nur er" },
+      {
+        beschriftung: "Telegram und WhatsApp",
+        knoepfe: ["Telegram verknüpfen", "WhatsApp verknüpfen"],
+        // Wie der Abschnitt bei IHM heisst, steht in seiner Messenger-Zeile
+        // (messengerZeile). Ein allgemeiner Satz „ohne WhatsApp heisst er nur
+        // «Telegram»“ hier liess das Modell in der Probe vom 13.11.2026 auch
+        // einem Admin mit WhatsApp-Knopf sagen, bei ihm heisse er nur «Telegram».
+        was: "danach «In Telegram öffnen» bzw. «In WhatsApp öffnen» und die vorbereitete Nachricht abschicken, der Code gilt 15 Minuten; verknüpfen kann nur er; ist einer verknüpft, steht dort «Trennen»",
+      },
+      { beschriftung: "Wer dich begleitet", was: "dein Charakter", werkzeug: "update_athlete_settings" },
+      { beschriftung: "Wie ausführlich", werkzeug: "update_athlete_settings" },
+      { beschriftung: "Anweisungen an den Coach", werkzeug: "update_athlete_settings" },
+      {
+        beschriftung: "Wann er sich meldet",
+        knoepfe: ["Morgennachricht schicken", "frühestens ab"],
+        werkzeug: "update_athlete_settings",
+      },
+      { beschriftung: "Essen und Trinken", was: "ob du Essen und Trinken von dir aus ansprichst", werkzeug: "update_athlete_settings" },
     ],
   },
   {
@@ -137,6 +131,37 @@ export const WEGWEISER: readonly WegweiserSeite[] = [
         was: "FTP, Schwellenpuls, Schwellenpace, Stryd-CP, eigene Zonengrenzen",
         werkzeug: "update_performance_settings",
       },
+    ],
+  },
+  {
+    pfad: "/profil",
+    kurz: "Stammdaten und Konto",
+    orte: [
+      { beschriftung: "Dein Sport", was: "Hauptsportart, Hybrid, Level", werkzeug: "update_athlete_settings" },
+      {
+        beschriftung: "Dein Rahmen",
+        was: "Saisonziel, Wochenbudget, Wohnort, Zeitzone, Trainingsjahre, Rahmenbedingungen, Vorlieben, Geburtsdatum, Grösse, Geschlecht",
+        werkzeug: "update_athlete_settings",
+      },
+      { beschriftung: "Wie hart du trainieren willst", werkzeug: "update_athlete_settings" },
+      { beschriftung: "Was er über dich weiss", knoepfe: ["Etwas ergänzen"], was: "dein Gedächtnis, Einträge löschen, PDF hochladen", werkzeug: "manage_memory" },
+      { beschriftung: "Zyklusdaten", was: "seine Zustimmung, nur er" },
+      { beschriftung: "Konto", knoepfe: ["Passwort ändern", "Andere Geräte abmelden", "Daten herunterladen", "Konto löschen"] },
+      { beschriftung: "Zweiter Faktor" },
+      { beschriftung: "Sniixx als App", was: "installieren" },
+      // Bis zum 02.12.2026 im Menü der Kopfzeile.
+      { beschriftung: "Darstellung", was: "hell oder dunkel" },
+      { beschriftung: "Neu anfangen", was: "löscht Ziel, Gedächtnis und Chatverlauf" },
+      { beschriftung: "Abmelden" },
+    ],
+  },
+  {
+    pfad: "/freunde",
+    kurz: "Trainingspartner",
+    orte: [
+      { beschriftung: "Noch jemanden einladen", knoepfe: ["Link erneuern"], was: "beim ersten Mal heisst der Abschnitt «So geht es los»" },
+      { beschriftung: "Wann könntest du?" },
+      { beschriftung: "Verabredungen", was: "abmachen und absagen tut nur er" },
     ],
   },
   {
@@ -185,25 +210,6 @@ export const WEGWEISER: readonly WegweiserSeite[] = [
     nicht: "Geräte stehen unter «Verbindungen»",
   },
   {
-    pfad: "/profil",
-    kurz: "Stammdaten und Konto",
-    orte: [
-      { beschriftung: "Dein Sport", was: "Hauptsportart, Hybrid, Level", werkzeug: "update_athlete_settings" },
-      {
-        beschriftung: "Dein Rahmen",
-        was: "Saisonziel, Wochenbudget, Wohnort, Zeitzone, Trainingsjahre, Rahmenbedingungen, Vorlieben, Geburtsdatum, Grösse, Geschlecht",
-        werkzeug: "update_athlete_settings",
-      },
-      { beschriftung: "Wie hart du trainieren willst", werkzeug: "update_athlete_settings" },
-      { beschriftung: "Was er über dich weiss", knoepfe: ["Etwas ergänzen"], was: "dein Gedächtnis, Einträge löschen, PDF hochladen", werkzeug: "manage_memory" },
-      { beschriftung: "Zyklusdaten", was: "seine Zustimmung, nur er" },
-      { beschriftung: "Konto", knoepfe: ["Passwort ändern", "Andere Geräte abmelden", "Daten herunterladen", "Konto löschen"] },
-      { beschriftung: "Zweiter Faktor" },
-      { beschriftung: "Sniixx als App", was: "installieren" },
-      { beschriftung: "Neu anfangen", was: "löscht Ziel, Gedächtnis und Chatverlauf" },
-    ],
-  },
-  {
     pfad: "/abo",
     kurz: "Bezahlen, nur er",
     orte: [
@@ -221,17 +227,21 @@ export const WEGWEISER: readonly WegweiserSeite[] = [
   },
 ];
 
-/** Im Menü selbst, unter den Seiten. */
-export const MENUE_ZUSATZ: readonly WegweiserOrt[] = [
-  { beschriftung: "Darstellung", was: "hell oder dunkel" },
-  { beschriftung: "Abmelden" },
-];
-
-/** Der Menüpunkt zu einem Pfad, genau wie im Menü. */
+/** Der Name eines Punkts zu einem Pfad, genau wie in Leiste und Kacheln. */
 export function menuepunkt(pfad: string): string {
   const eintrag = APP_MENUE.find((m) => m.href === pfad);
-  if (!eintrag) throw new Error(`appWegweiser: ${pfad} steht nicht im Menü (lib/appMenue.ts)`);
+  if (!eintrag) throw new Error(`appWegweiser: ${pfad} steht nicht in lib/appMenue.ts`);
   return eintrag.label;
+}
+
+/**
+ * Der Weg zu einem Punkt, so wie er ihn sieht: «Coach» für einen Punkt der
+ * Leiste, «Profil» → «Verbindungen» für eine Kachel unter dem Profil.
+ */
+export function wegZu(pfad: string): string {
+  const eintrag = APP_MENUE.find((m) => m.href === pfad);
+  if (!eintrag) throw new Error(`appWegweiser: ${pfad} steht nicht in lib/appMenue.ts`);
+  return eintrag.ort === "leiste" ? `«${eintrag.label}»` : `«${menuepunkt("/profil")}» → «${eintrag.label}»`;
 }
 
 function ortText(o: WegweiserOrt): string {
@@ -249,16 +259,15 @@ export function wegweiserText(): string {
   const zeilen = [
     "## Wo was in der App steht",
     "",
-    "Fragt er, wo er etwas findet oder einstellt, nimm den Weg aus dieser Liste — nie geraten. Sagte eine frühere Antwort von dir etwas anderes, war sie falsch: sag ihm das. Nenn den Weg so, wie er ihn sieht: Menü (oben rechts) → Menüpunkt → Abschnitt oder Knopf, die Namen in «» genau wie beschriftet. Schreib ihm nie einen Pfad wie /coach oder /verbindungen — er sieht nur die Menüpunkte. Steht ein [Werkzeug] dabei, stellst du es ihm auf Wunsch auch selbst um — biete das an. Ohne [Werkzeug] kann nur er es tun: biete dann nicht an, es selbst zu erledigen. Was hier nicht steht, weisst du nicht sicher; sag das, statt eine Seite zu nennen.",
+    `Fragt er, wo er etwas findet oder einstellt, nimm den Weg aus dieser Liste — nie geraten. Sagte eine frühere Antwort von dir etwas anderes, war sie falsch: sag ihm das. Nenn den Weg so, wie er ihn sieht: Punkt → Abschnitt oder Knopf, die Namen in «» genau wie beschriftet. Ein Menü gibt es nicht: ${LEISTE.map((m) => `«${m.label}»`).join(", ")} stehen in der Leiste (Handy unten, Computer oben), alles andere als Kachel unter «${menuepunkt("/profil")}». Schreib ihm nie einen Pfad wie /coach oder /verbindungen — er sieht nur diese Namen. Steht ein [Werkzeug] dabei, stellst du es ihm auf Wunsch auch selbst um — biete das an. Ohne [Werkzeug] kann nur er es tun: biete dann nicht an, es selbst zu erledigen. Was hier nicht steht, weisst du nicht sicher; sag das, statt eine Seite zu nennen.`,
   ];
   for (const s of WEGWEISER) {
-    const teile = [`- «${menuepunkt(s.pfad)}»: ${s.kurz}.`];
+    const teile = [`- ${wegZu(s.pfad)}: ${s.kurz}.`];
     if (s.lage) teile.push(`${s.lage[0].toUpperCase()}${s.lage.slice(1)}.`);
     if (s.orte.length) teile.push(`${s.orte.map(ortText).join("; ")}.`);
     if (s.nicht) teile.push(`${s.nicht}.`);
     zeilen.push(teile.join(" "));
   }
-  zeilen.push(`- Im Menü selbst: ${MENUE_ZUSATZ.map(ortText).join(", ")}.`);
   return zeilen.join("\n");
 }
 
@@ -274,7 +283,6 @@ export function wegweiserText(): string {
  * am 29.10.2026 mit WHOOP auf /verbindungen.
  */
 export function messengerZeile(lage: { telegram: boolean; whatsapp: boolean; whatsappVerbindbar: boolean }): string {
-  const coach = menuepunkt("/coach");
   const mitWhatsapp = lage.whatsapp || lage.whatsappVerbindbar;
   const abschnitt = mitWhatsapp ? "Telegram und WhatsApp" : "Telegram";
   const stand = [
@@ -282,7 +290,7 @@ export function messengerZeile(lage: { telegram: boolean; whatsapp: boolean; wha
     lage.whatsapp ? "WhatsApp verknüpft" : lage.whatsappVerbindbar ? "WhatsApp nicht verknüpft" : null,
   ].filter(Boolean);
   const satz = [
-    `Messenger: ${stand.join(", ")}. Verknüpfen und trennen: Menü «${coach}» → «${abschnitt}» — nicht unter «${menuepunkt("/verbindungen")}».`,
+    `Messenger: ${stand.join(", ")}. Verknüpfen und trennen: ${wegZu("/coach")} → «${abschnitt}» — nicht unter ${wegZu("/verbindungen")}.`,
   ];
   if (!mitWhatsapp) {
     // Gemessen am 13.11.2026 mit dem echten Chat-Modell: mit „noch nicht“

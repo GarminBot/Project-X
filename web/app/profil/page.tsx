@@ -41,6 +41,9 @@ import { ZyklusSchalter } from "@/components/profil/Schalter";
 import PdfAblage from "@/components/profil/PdfAblage";
 import { Abschnitt } from "@/components/analytics/klartext/Rahmen";
 import AppInstallieren from "@/components/AppInstallieren";
+import AbmeldenKnopf from "@/components/AbmeldenKnopf";
+import ThemeSchalter from "@/components/ThemeSchalter";
+import MehrKacheln from "@/components/profil/MehrKacheln";
 import { dauerText } from "@/lib/zeitformat";
 import { bewertungVon } from "@/lib/bewertungRepo";
 import { darfErscheinen, istInsider, profilStatusText, sterneText } from "@/lib/bewertung";
@@ -179,6 +182,14 @@ export default async function ProfilPage({
           ))}
         </div>
       ) : null}
+
+      {/* ── MEHR ───────────────────────────────────────────────────────────
+          Was nicht in der Leiste steht (02.12.2026, kein Menue mehr): als
+          Kacheln gleich unter dem Kopf, wie bei TikTok und Instagram hinter
+          dem Profil. Die Liste kommt aus lib/appMenue.ts. */}
+      <div className="rise rise-1">
+        <MehrKacheln admin={hatAdminZugang(profile.role)} />
+      </div>
 
       {/* ── DEIN SPORT ─────────────────────────────────────────────────── */}
       <div className="rise rise-2">
@@ -543,9 +554,16 @@ export default async function ProfilPage({
         <KontoPanel email={user.email} name={user.name} mitPasswort={anmeldung?.mitPasswort ?? true} />
 
         {/* Installierbar als App (PWA): Knopf oder Anleitung je Plattform,
-            Texte in lib/pwa.ts. Das Menue verlinkt hierher (#app). */}
+            Texte in lib/pwa.ts. */}
         <Abschnitt id="app" titel="Sniixx als App">
           <AppInstallieren />
+        </Abschnitt>
+
+        {/* Hell, dunkel oder wie das System — bis zum 02.12.2026 im Menue.
+            Der Knopf in der Kopfzeile wechselt nur hell gegen dunkel; der
+            Rueckweg zu „System“ geht hier. */}
+        <Abschnitt id="darstellung" titel="Darstellung">
+          <ThemeSchalter voll />
         </Abschnitt>
 
         <Abschnitt id="neustart" titel="Neu anfangen">
@@ -555,6 +573,12 @@ export default async function ProfilPage({
           </p>
           <ResetCoachButton action={resetCoachKnowledgeAction} />
         </Abschnitt>
+
+        {/* Ganz unten, wie in den Einstellungen jeder App — bis zum
+            02.12.2026 der letzte Eintrag im Menue. */}
+        <div className="border-t border-hairline pt-6">
+          <AbmeldenKnopf />
+        </div>
       </div>
     </div>
   );

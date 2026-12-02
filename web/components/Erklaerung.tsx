@@ -152,7 +152,10 @@ export default function Erklaerung({ zu, text, quelle, titel }: { zu: string } &
           lage.art === "blatt" ? "rounded-t-[14px]" : "rounded-[10px]",
         ].join(" ")}
       >
-        <div className="min-h-0 overflow-y-auto p-3.5">
+        {/* Das Blatt endet am unteren Bildschirmrand: auf dem iPhone
+            (viewportFit "cover", app/layout.tsx) haelt das Polster den
+            letzten Satz ueber dem Home-Balken. */}
+        <div className={`min-h-0 overflow-y-auto p-3.5 ${lage.art === "blatt" ? "pb-[calc(0.875rem+env(safe-area-inset-bottom))]" : ""}`}>
           <div className="mb-1.5 flex items-start justify-between gap-3">
             <p className="text-[12.5px] font-medium">{titel ?? zu}</p>
             <button

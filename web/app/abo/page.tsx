@@ -364,7 +364,7 @@ export default async function AboSeite({
           Datenschutz
         </Link>
         <Link href="/" className="text-muted underline decoration-dotted underline-offset-4 hover:text-ink">
-          Zurück zum Dashboard
+          Zurück zu «Heute»
         </Link>
       </div>
     </div>

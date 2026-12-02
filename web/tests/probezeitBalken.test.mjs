@@ -184,9 +184,11 @@ test("der Chat zieht die Hoehe des Balkens ab — sonst rollt die Seite um genau
   // Polster, Fusszeile). Ohne Abzug rollte die Chat-Seite mit Balken um 53 px,
   // und die Eingabezeile laege auf dem Handy unter dem Rand (gemessen am
   // 27.11.2026 in Chromium: 47 px Ueberstand bei 390 x 844, mit Abzug 0).
+  // Seit dem 02.12.2026 geht unter lg auch die Leiste am unteren Rand ab
+  // (--leiste-hoehe, tests/leiste.test.mjs) — der Abzug des Balkens bleibt.
   const chat = lies("components/CoachChat.tsx");
-  assert.match(chat, / h-\[calc\(100dvh-12rem-var\(--balken-hoehe,0px\)\)\] /);
-  assert.match(chat, / sm:h-\[calc\(100dvh-10rem-var\(--balken-hoehe,0px\)\)\]/);
+  assert.match(chat, / h-\[calc\(100dvh-12rem-var\(--balken-hoehe,0px\)-var\(--leiste-hoehe,0px\)\)\] /);
+  assert.match(chat, / sm:h-\[calc\(100dvh-10rem-var\(--balken-hoehe,0px\)-var\(--leiste-hoehe,0px\)\)\]/);
   const css = lies("app/globals.css");
   assert.match(css, /:root \{\n {2}--balken-hoehe: 0px;\n\}/);
   assert.match(css, /:root:has\(\[data-probezeit-balken\]\) \{\n {2}--balken-hoehe: calc\(3\.25rem \+ 1px\);\n\}/);

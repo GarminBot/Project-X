@@ -4035,7 +4035,7 @@ ${
   // Erreichbare.
   arztBlock(memory)
 }
-## Trainingsplan (der einzige gültige — identisch mit Dashboard und /plan)
+## Trainingsplan (der einzige gültige — identisch mit «Heute» und «Plan» in der App)
 ${planOrigin}
 ${planText}
 ${wochenUmfangText(plan, roughPlan, profile.weeklyGoalHours)}
