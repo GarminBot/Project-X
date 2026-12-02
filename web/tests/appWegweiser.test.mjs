@@ -114,7 +114,7 @@ const QUELLEN = {
   "/ernaehrung": ["app/ernaehrung/page.tsx"],
   "/verbindungen": ["app/verbindungen/page.tsx", "components/SourcePriorityPanel.tsx", "components/CalendarAccessPanel.tsx"],
   // Darstellung und Abmelden standen bis zum 02.12.2026 im Menü der Kopfzeile.
-  "/profil": ["app/profil/page.tsx", "components/KontoPanel.tsx", "components/MfaPanel.tsx", "components/ThemeSchalter.tsx", "components/AbmeldenKnopf.tsx"],
+  "/profil": ["app/profil/page.tsx", "components/KontoPanel.tsx", "components/MfaPanel.tsx", "components/AbmeldenKnopf.tsx"],
   "/abo": ["app/abo/page.tsx", "components/AboPauseAbschnitt.tsx"],
   "/ki": ["app/ki/page.tsx", "components/KopierAdresse.tsx"],
   "/tools": ["app/tools/page.tsx"],
@@ -166,6 +166,12 @@ test("der Weg, den der Coach nennt: «Coach» in der Leiste, «Profil» → «Ve
   // gibt es nicht mehr: wer ihn nennt, schickt den Athleten ins Leere.
   assert.doesNotMatch(text, /oben rechts\)|Im Menü|Menüpunkt/, "der Wegweiser nennt noch das Menü");
   assert.match(text, /Ein Menü gibt es nicht/);
+  // Was im Menü selbst stand, kennt der Coach jetzt beim Profil — sonst wüsste
+  // er nicht mehr, wo man sich abmeldet oder die Darstellung wechselt.
+  const profil = WEGWEISER.find((s) => s.pfad === "/profil");
+  for (const b of ["Darstellung", "Abmelden"]) {
+    assert.ok(profil.orte.some((o) => o.beschriftung === b), `«${b}» fehlt beim Profil im Wegweiser`);
+  }
   assert.doesNotMatch(ohneKommentare(lies("components/Nav.tsx")), /aria-haspopup="menu"|>\s*Menü\s*</, "in der Kopfzeile steht wieder ein Menü-Knopf");
 });
 

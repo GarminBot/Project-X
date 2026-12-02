@@ -217,7 +217,7 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
     const ok = await setRaceCourse(userId, input.id, null);
     if (!ok) return "Kein Wettkampf mit dieser id gefunden — nichts geändert.";
     revalidatePath("/plan");
-    return "Streckenprofil entfernt. Fueling-Punkte und Abschnitts-Paces dazu fallen damit weg — ein neues GPX kannst du unter Trainingsplan hochladen oder mit strecke_suchen holen.";
+    return "Streckenprofil entfernt. Fueling-Punkte und Abschnitts-Paces dazu fallen damit weg — ein neues GPX kannst du unter «Plan» hochladen oder mit strecke_suchen holen.";
   }
 
   // ── STRECKE SELBST HOLEN (AUFTRAG-STRECKE-UND-HOEHENMETER.md, Phase 2) ──

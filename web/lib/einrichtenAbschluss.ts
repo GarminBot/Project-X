@@ -46,7 +46,7 @@ export const WILLKOMMEN_SCHLUESSEL = "einmal";
 export const WILLKOMMEN_FRIST_MS = 20_000;
 
 export function willkommenRueckfall(coachName: string): string {
-  return `Willkommen! Ich bin ${coachName}, dein Coach. Dein Plan entsteht gerade — in ein paar Minuten findest du ihn unter Trainingsplan. Morgen früh melde ich mich mit deinem ersten Morgengruss.`;
+  return `Willkommen! Ich bin ${coachName}, dein Coach. Dein Plan entsteht gerade — in ein paar Minuten findest du ihn unter «Plan». Morgen früh melde ich mich mit deinem ersten Morgengruss.`;
 }
 
 export type Fakten = {

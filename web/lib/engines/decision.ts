@@ -350,7 +350,7 @@ export function entscheideTageslage(state: AthleteState): Decision[] {
         kind: "plan-laeuft-aus",
         gewicht: 30,
         needsLlm: false,
-        message: `Dein Plan reicht noch bis ${state.planCoverageUntil}. Ich stelle die nächsten Wochen zusammen — schau nachher unter Trainingsplan.`,
+        message: `Dein Plan reicht noch bis ${state.planCoverageUntil}. Ich stelle die nächsten Wochen zusammen — schau nachher unter «Plan».`,
         fakten: [],
       });
     }

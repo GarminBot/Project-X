@@ -124,4 +124,28 @@ test("auf /profil: die Kacheln, die Darstellung und Abmelden", () => {
   const abmelden = ohneKommentare(lies("components/AbmeldenKnopf.tsx"));
   assert.match(abmelden, /fetch\("\/api\/auth\/logout", \{ method: "POST" \}\)/);
   assert.match(abmelden, /router\.push\("\/login"\)/);
+  // So nennt ihn der Coach (lib/appWegweiser.ts) — der Wegweiser-Test fände
+  // „Abmelden“ auch in Bezeichnern wie AbmeldenKnopf, deshalb hier die Beschriftung selbst.
+  assert.match(abmelden, /\? "Wird abgemeldet…" : "Abmelden"\}/, "der Knopf heisst nicht mehr «Abmelden»");
+});
+
+test("kein Text schickt mehr «unter Trainingsplan» oder «zum Dashboard» — die Punkte heissen «Plan» und «Heute»", async () => {
+  // Am 02.12.2026 sagten zehn Texte (Begrüssung im Chat, Werkzeug-Antworten,
+  // Meldungen nach dem Planbau) noch „unter Trainingsplan“, drei Knöpfe „Zum
+  // Dashboard“. Den Punkt gibt es so nicht mehr: wer ihn sucht, findet ihn nicht.
+  const { readdirSync, statSync } = await import("node:fs");
+  const wurzel = new URL("../", import.meta.url);
+  const dateien = [];
+  const sammle = (rel) => {
+    for (const name of readdirSync(new URL(rel, wurzel))) {
+      const r = `${rel}/${name}`;
+      if (statSync(new URL(r, wurzel)).isDirectory()) sammle(r);
+      else if (/\.(ts|tsx)$/.test(name)) dateien.push(r);
+    }
+  };
+  for (const d of ["app", "components", "lib"]) sammle(d);
+  assert.ok(dateien.length > 200, `nur ${dateien.length} Dateien gelesen — sucht der Test noch richtig?`);
+  const alt = /unter «?Trainingsplan»?\b|[Zz]um Dashboard|zurück zum Dashboard|auf dem Dashboard oder/;
+  const funde = dateien.filter((d) => alt.test(ohneKommentare(lies(d))));
+  assert.deepEqual(funde, []);
 });
