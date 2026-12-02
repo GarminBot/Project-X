@@ -5086,3 +5086,4 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - Der Wegweiser sagt „(Handy unten, sonst oben)“ (4'989 Zeichen). Der Wächter hält md und die Lage vor dem Mond fest.
   - Sichtprüfung: Bei 390 und 767 px steht die Leiste unten. Bei 768, 834, 1024 und 1440 px steht das Band rechtsbündig vor dem Mond, die Kopfzeile ist 57 px hoch, kein seitliches Rollen. «Mehr» klappt rechtsbündig darunter auf (bei 768 px von 456 bis 696, bei 1440 px von 1120 bis 1360).
   - Das iPad mini im Hochformat (744 px) liegt unter md und bekommt die Leiste unten.
+- **Volle Suite auf dem Endstand von #40:** 7'642 Tests, 7'625 grün, 0 rot, 16 übersprungen, 1 `todo` (wie vorher). Vercel-Vorschau gebaut.
