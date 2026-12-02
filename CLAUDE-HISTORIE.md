@@ -5021,7 +5021,7 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
 - **Was jetzt gilt:** Regel „Leiste statt Menü“ in REGELN.md, die Wegweiser-Regel ist nachgeführt.
 - **Verifiziert:**
   - tsc 0. ESLint auf den geänderten Dateien: 0 Fehler, 2 Warnungen, beide schon vorher da (`knopfAus` in /verbindungen, `leseBudget` in lib/plan.ts).
-  - Volle Suite auf dem ersten Stand: 7'641 Tests, 7'624 grün, 0 rot, 16 übersprungen (Supabase, Marketing-Playwright), 1 `todo` (App-Symbol der Sync-App, war schon vorher rot).
+  - Volle Suite auf dem ersten Stand: 7'641 Tests, 7'624 grün, 0 rot, 16 übersprungen (Supabase, Marketing-Playwright), 1 `todo` (App-Symbol der Sync-App, war schon vorher rot). Auf dem Endstand nochmals: 7'642 Tests, 7'625 grün, 0 rot, dieselben 16 übersprungen und 1 `todo`.
   - Neuer Wächter `tests/leiste.test.mjs` mit 10 Tests. Nachgeführt: appWegweiser (schärfer: Darstellung und Abmelden beim Profil, ThemeSchalter nicht mehr als Quelle), verkaufsreife, runclubSichtbarkeit, probezeitBalken.
   - **25 Gegenproben** in 29 Läufen, am Ende jede rot mit dem erwarteten Testnamen, danach byte-gleich zurück (Prüfsummen). Drei waren zuerst grün und haben die Tests geschärft: Abmelden aus dem Wegweiser gestrichen, «Darstellung» umbenannt (der Hell/Dunkel-Knopf trug das Wort), Knopf „Ausloggen“ (das Wort steckt in `AbmeldenKnopf`).
   - Vercel-Vorschau des PR gebaut (`next build` grün).
