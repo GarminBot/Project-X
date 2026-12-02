@@ -1,7 +1,7 @@
 // Die Navigation der App — EINE Liste für drei Leser.
 //
-// components/Nav.tsx zeichnet daraus die Leiste (auf dem Handy unten, ab lg
-// oben in der Kopfzeile), components/MehrMenue.tsx die Liste hinter «Mehr»,
+// components/Nav.tsx zeichnet daraus die Leiste (auf dem Handy unten, ab md
+// rechtsbündig oben in der Kopfzeile), components/MehrMenue.tsx die Liste hinter «Mehr»,
 // und lib/appWegweiser.ts sagt dem Coach, wo was steht. Stünde die Liste
 // zweimal da, hiesse ein Punkt in der App anders als in der Antwort des
 // Coachs, und eine neue Seite käme in der App an, aber nie beim Coach

@@ -12,7 +12,9 @@
 //     Verbindungen, KI-Apps, Abo, Tools, Runclubs und Admin nach Rolle, ganz
 //     unten Abmelden. Davor führte der Punkt («Profil», dann «Mehr») auf
 //     /profil mit Kacheln;
-//   - auf Handy und Tablet unten, ab lg dieselben Plätze in der Kopfzeile, die
+//   - auf dem Handy unten, ab md (Tablet, Rechner) dieselben Plätze
+//     rechtsbündig in der Kopfzeile („Auf tablet laptop etc soll es rechts
+//     bündig sein oben in der kopfzeile... also das ganze menüband“), die
 //     Liste klappt dort nach unten auf;
 //   - keine Leiste ohne Sitzung und in Anmeldung/Einrichtung;
 //   - beim Tippen weicht sie, und auf dem iPhone hält sie den Home-Balken frei.
@@ -76,7 +78,7 @@ test("«Mehr» ist ein Knopf, der eine Liste auf- und zuklappt — kein Link auf
   const nav = ohneKommentare(lies("components/Nav.tsx"));
   assert.match(nav, /import \{ LEISTE, MEHR \} from "@\/lib\/appMenue";/);
   assert.equal((nav.match(/LEISTE\.map\(/g) ?? []).length, 2, "unten und in der Kopfzeile dieselbe Liste");
-  // Zwei Knöpfe (Leiste unten, Kopfzeile ab lg), beide mit aria-expanded.
+  // Zwei Knöpfe (Leiste unten, Kopfzeile ab md), beide mit aria-expanded.
   assert.equal((nav.match(/data-mehr-knopf=""/g) ?? []).length, 2);
   assert.equal((nav.match(/aria-expanded=\{mehr\.offen\}/g) ?? []).length, 2);
   // Sie steht genau dann da, wenn «Mehr» offen ist — unten nach oben, oben nach unten.
@@ -93,9 +95,12 @@ test("«Mehr» ist ein Knopf, der eine Liste auf- und zuklappt — kein Link auf
   assert.match(ohneKommentare(lies("components/MehrMenue.tsx")), /onClick=\{schliessen\}/, "ein Eintrag schliesst die Liste nicht");
   // «Mehr» leuchtet, solange die Liste offen ist oder man auf einer ihrer Seiten steht.
   assert.match(nav, /leuchtet: offen \|\| mehrEintraege\(admin\)\.some\(\(e\) => istHier\(e\.href\)\)/);
-  // Untere Leiste nur unter lg, die Plätze in der Kopfzeile nur ab lg.
-  assert.match(nav, /data-leiste=""[\s\S]*?className=\{`fixed inset-x-0 bottom-0[^`]*lg:hidden/);
-  assert.match(nav, /aria-label="Hauptnavigation" className="[^"]*hidden[^"]*lg:flex/);
+  // Untere Leiste nur auf dem Handy (unter md), ab md die Plätze in der Kopfzeile —
+  // als ganzes Band rechtsbündig vor dem Mond, nicht links neben dem Logo.
+  assert.match(nav, /data-leiste=""[\s\S]*?className=\{`fixed inset-x-0 bottom-0[^`]*md:hidden/);
+  assert.match(nav, /aria-label="Hauptnavigation" className="[^"]*hidden[^"]*md:flex/);
+  // ({} sind die Reste der JSX-Kommentare nach ohneKommentare.)
+  assert.match(nav, /<div className="ml-auto flex shrink-0 items-center gap-1">\s*(?:\{\}\s*)*\{mitLeiste && <KopfReiter [^>]*\/>\}\s*(?:\{\}\s*)*<ThemeSchalter \/>/, "das Band steht nicht rechtsbündig vor dem Mond");
 });
 
 test("die Liste hinter «Mehr»: Profil zuerst, Runclubs und Admin nach Rolle, Abmelden ganz unten", () => {
@@ -160,7 +165,7 @@ test("beim Tippen weicht die Leiste (nur mit Finger), ohne dass die Seite spring
 
 test("Platz für die Leiste: Seite gepolstert, Chat kürzer, Home-Balken frei", () => {
   const css = lies("app/globals.css");
-  assert.match(css, /@media \(width < 64rem\) \{\s*:root:has\(\[data-leiste\]\) \{\s*--leiste-hoehe: calc\(3\.5rem \+ 1px \+ env\(safe-area-inset-bottom, 0px\)\);/);
+  assert.match(css, /@media \(width < 48rem\) \{\s*:root:has\(\[data-leiste\]\) \{\s*--leiste-hoehe: calc\(3\.5rem \+ 1px \+ env\(safe-area-inset-bottom, 0px\)\);/);
   assert.match(css, /body \{\s*padding-bottom: var\(--leiste-hoehe\);/, "die Fusszeile läge unter der Leiste");
   // Die Zahl in der Variable ist die Höhe der Leiste: h-14 = 3.5rem.
   assert.match(lies("components/Nav.tsx"), /<ul className="mx-auto grid h-14 /);

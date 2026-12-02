@@ -5080,3 +5080,9 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
     - Die Liste öffnet sich, `aria-expanded` und «Mehr» werden fett. Sie schliesst mit einem Tipp daneben, mit Escape (Fokus zurück auf den Knopf), mit einem Eintrag (/verbindungen, danach leuchtet «Mehr»), mit zweimal «Mehr» und mit «Plan» bei offener Liste (führt direkt hin).
     - Bei 390 px hell und dunkel, 320×568 (die Liste rollt in sich), 768 und 1440 (unter «Mehr» in der Kopfzeile).
     - Kein seitliches Rollen, keine Konsolenfehler, /profil ohne Kacheln.
+- **Nachtrag, gleicher Abend:** *„Auf tablet laptop etc soll es rechts bündig sein oben in der kopfzeile... also das ganze menüband“*.
+  - Die Leiste wechselt jetzt ab md (768 px) statt ab lg in die Kopfzeile: `md:hidden` und `md:flex`, `--leiste-hoehe` gilt unter 48rem.
+  - Das Band steht im rechten Block der Kopfzeile, rechtsbündig vor dem Mond.
+  - Der Wegweiser sagt „(Handy unten, sonst oben)“ (4'989 Zeichen). Der Wächter hält md und die Lage vor dem Mond fest.
+  - Sichtprüfung: Bei 390 und 767 px steht die Leiste unten. Bei 768, 834, 1024 und 1440 px steht das Band rechtsbündig vor dem Mond, die Kopfzeile ist 57 px hoch, kein seitliches Rollen. «Mehr» klappt rechtsbündig darunter auf (bei 768 px von 456 bis 696, bei 1440 px von 1120 bis 1360).
+  - Das iPad mini im Hochformat (744 px) liegt unter md und bekommt die Leiste unten.

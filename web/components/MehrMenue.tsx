@@ -15,7 +15,7 @@ import { darfRunclubsSehen } from "@/lib/runclubSichtbarkeit";
  * verschiedenen sachen sind“. Davor führte «Mehr» auf /profil mit Kacheln.
  *
  * Auf Handy und Tablet klappt sie über der Leiste auf, rechtsbündig über dem
- * Knopf (`richtung="hoch"`), ab lg unter «Mehr» in der Kopfzeile
+ * Knopf (`richtung="hoch"`), ab md (Tablet, Rechner) unter «Mehr» in der Kopfzeile
  * (`richtung="runter"`). Auf und zu macht components/Nav.tsx.
  *
  * Die Einträge kommen aus lib/appMenue.ts (IM_MEHR) — dieselben, aus denen der

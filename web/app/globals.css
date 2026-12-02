@@ -499,8 +499,8 @@ body {
 }
 
 /* ── Die Leiste unten (components/Nav.tsx, seit 02.12.2026) ──────────────────
-   Auf Handy und Tablet steht sie fest am unteren Rand; ab lg (64rem) nicht,
-   dort stehen ihre fuenf Punkte in der Kopfzeile. Um ihre Hoehe ist die Seite
+   Auf dem Handy steht sie fest am unteren Rand; ab md (48rem, Tablet und
+   Rechner) nicht, dort steht sie rechtsbuendig in der Kopfzeile. Um ihre Hoehe ist die Seite
    unten gepolstert — sonst laege die Fusszeile mit Impressum und Datenschutz
    unter ihr —, und wer seine Hoehe aus dem Bildschirm rechnet (der Chat,
    components/CoachChat.tsx), zieht --leiste-hoehe ab. Die Zahl ist die Hoehe
@@ -511,7 +511,7 @@ body {
 :root {
   --leiste-hoehe: 0px;
 }
-@media (width < 64rem) {
+@media (width < 48rem) {
   :root:has([data-leiste]) {
     --leiste-hoehe: calc(3.5rem + 1px + env(safe-area-inset-bottom, 0px));
   }

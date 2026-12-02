@@ -19,12 +19,13 @@ import { LEISTE, MEHR } from "@/lib/appMenue";
  * die wichtigsten punkte wie bei tiktok lder insta unten in eine leiste
  * packen“. Seither:
  *
- *   - Fünf Plätze in einer Leiste: auf Handy und Tablet unten, ab lg (1024 px)
- *     oben in der Kopfzeile — eine Leiste am unteren Rand eines grossen
- *     Bildschirms waere weit weg vom Inhalt. Vier Seiten aus LEISTE
+ *   - Fünf Plätze in einer Leiste: auf dem Handy unten, ab md (768 px, Tablet
+ *     und Rechner) rechtsbuendig oben in der Kopfzeile, neben dem Mond (Fynn:
+ *     „Auf tablet laptop etc soll es rechts bündig sein oben in der
+ *     kopfzeile... also das ganze menüband“). Vier Seiten aus LEISTE
  *     (lib/appMenue.ts), ganz rechts der Knopf «Mehr» (☰).
  *   - «Mehr» oeffnet eine Liste mit allem anderen (components/MehrMenue.tsx):
- *     ueber der Leiste, rechtsbuendig ueber dem Knopf, ab lg unter «Mehr» in
+ *     ueber der Leiste, rechtsbuendig ueber dem Knopf, ab md unter «Mehr» in
  *     der Kopfzeile. Fynn am selben Abend, mit eingezeichnetem Rahmen: „wenn
  *     ich auf mehr klicke soll wie ein drop up menü kommen“. Davor fuehrte der
  *     Punkt («Profil», dann «Mehr») auf /profil mit Kacheln — dort suchte
@@ -165,9 +166,9 @@ export default function Nav({ angemeldet, admin = false }: { angemeldet: boolean
             <Wortmarke className="h-6 w-auto shrink-0" />
           </Link>
 
-          {mitLeiste && <KopfReiter pathname={pathname} mehr={mehr} />}
-
           <div className="ml-auto flex shrink-0 items-center gap-1">
+            {/* Ab md die Leiste, als ganzes Band rechtsbuendig vor dem Mond. */}
+            {mitLeiste && <KopfReiter pathname={pathname} mehr={mehr} />}
             {/* Der schnelle Wechsel hell/dunkel; die volle Wahl mit „System“
                 steht auf /profil unter «Darstellung». Ohne Sitzung ist er der
                 einzige Weg an die dunkle Fassung. */}
@@ -195,10 +196,10 @@ export default function Nav({ angemeldet, admin = false }: { angemeldet: boolean
   );
 }
 
-/** Ab lg: dieselben Plaetze in der Kopfzeile, Symbol und Name nebeneinander. */
+/** Ab md: dieselben Plaetze rechtsbuendig in der Kopfzeile, Symbol und Name nebeneinander. */
 function KopfReiter({ pathname, mehr }: { pathname: string; mehr: MehrLage }) {
   return (
-    <nav aria-label="Hauptnavigation" className="ml-6 hidden items-center gap-1 lg:flex">
+    <nav aria-label="Hauptnavigation" className="mr-2 hidden items-center gap-1 md:flex">
       {LEISTE.map((m) => {
         const aktiv = isActive(pathname, m.href);
         const seite = aktiv ? "page" : undefined;
@@ -248,7 +249,7 @@ const CHIP_AKTIV = "bg-brand-tint font-semibold text-ink";
 const CHIP_RUHIG = "text-muted hover:bg-surface-2 hover:text-ink";
 
 /**
- * Unter lg: die Leiste am unteren Rand. data-leiste setzt --leiste-hoehe
+ * Unter md (Handy): die Leiste am unteren Rand. data-leiste setzt --leiste-hoehe
  * (app/globals.css): um so viel ist die Seite unten gepolstert, und so viel
  * zieht der Coach-Chat von seiner Hoehe ab. Beim Tippen bleibt das Element
  * im Dokument und wird nur ausgeblendet — die Seite springt dann nicht.
@@ -259,7 +260,7 @@ function UntereLeiste({ pathname, mehr }: { pathname: string; mehr: MehrLage }) 
     <nav
       aria-label="Hauptnavigation"
       data-leiste=""
-      className={`fixed inset-x-0 bottom-0 z-30 border-t border-surface-border bg-background/95 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur lg:hidden ${
+      className={`fixed inset-x-0 bottom-0 z-30 border-t border-surface-border bg-background/95 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur md:hidden ${
         tippt ? "invisible" : ""
       }`}
     >
