@@ -173,7 +173,7 @@ export async function executeHealthSamplesTool(userId: string, input: HealthSamp
   }
   const typ = gefunden.typ;
   if (typ.zyklus && !(await hatZyklusEinwilligung(userId))) {
-    return "Zyklusdaten darf ich ohne ausdrückliche Einwilligung nicht lesen. Sag ihm, dass er sie unter «Mehr» im Abschnitt «Zyklusdaten» erteilen kann.";
+    return "Zyklusdaten darf ich ohne ausdrückliche Einwilligung nicht lesen. Sag ihm, dass er sie unter «Mehr» → «Profil» im Abschnitt «Zyklusdaten» erteilen kann.";
   }
 
   const heute = tagKey(new Date(), tz);

@@ -11,6 +11,7 @@ import Nav from "@/components/Nav";
 import ProbezeitBalken from "@/components/ProbezeitBalken";
 import PwaStart from "@/components/PwaStart";
 import { getCurrentUser } from "@/lib/auth";
+import { isAdmin } from "@/lib/repo";
 import { erinnerungsBalkenFuer } from "@/lib/probezeit";
 import { publicAppUrl } from "@/lib/appUrl";
 import { rechtstextAdresse } from "@/lib/wechsel";
@@ -97,12 +98,14 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const user = await getCurrentUser();
-  // Der Erinnerungsbalken der Probezeit (ab Tag 5, lib/probezeit.ts): hier und
-  // nicht je Seite, damit keine Seite ihn vergisst, und ohne Schalter ohne
-  // Abfrage. Die Rollenabfrage fuer den Admin-Eintrag des Menues ist mit dem
-  // Menue entfallen (02.12.2026): Admin und Runclubs stehen als Kacheln auf
-  // /profil, und die Seite kennt die Rolle ohnehin.
-  const balken = user ? await erinnerungsBalkenFuer(user.sub) : null;
+  // Eine Spalte per Primärschlüssel — Admin und Runclubs in der Liste hinter
+  // «Mehr» (components/MehrMenue.tsx) dürfen nicht davon abhängen, dass jede
+  // Seite die Rolle selbst durchreicht. Daneben der Erinnerungsbalken der
+  // Probezeit (ab Tag 5, lib/probezeit.ts): aus demselben Grund hier und nicht
+  // je Seite, und ohne Schalter ohne Abfrage.
+  const [admin, balken] = user
+    ? await Promise.all([isAdmin(user.sub).catch(() => false), erinnerungsBalkenFuer(user.sub)])
+    : ([false, null] as const);
 
   return (
     <html
@@ -138,7 +141,7 @@ export default async function RootLayout({
           in app/globals.css, 0 ohne Leiste und ab lg. Sonst laege die
           Fusszeile mit Impressum und Datenschutz unter ihr. */}
       <body className="flex min-h-full flex-col">
-        <Nav angemeldet={Boolean(user)} />
+        <Nav angemeldet={Boolean(user)} admin={admin} />
         {/* Unter der Kopfzeile, nicht darin: er scrollt mit weg und nimmt
             auf dem Handy keinen Platz, wenn man liest. */}
         {balken && <ProbezeitBalken balken={balken} />}

@@ -433,6 +433,33 @@ body {
   @keyframes nurEinblenden { to { opacity: 1; } }
 }
 
+/* «Mehr» klappt auf (components/MehrMenue.tsx): ueber der Leiste von unten,
+   in der Kopfzeile von oben — kurz, damit sie der Hand nicht hinterherlaeuft.
+   Bei reduzierter Bewegung nur eingeblendet. */
+@media (prefers-reduced-motion: no-preference) {
+  .aufklappen-hoch {
+    transform-origin: bottom right;
+    animation: aufklappenHoch 160ms var(--ease-out);
+  }
+  .aufklappen-runter {
+    transform-origin: top right;
+    animation: aufklappenRunter 160ms var(--ease-out);
+  }
+}
+@keyframes aufklappenHoch {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+}
+@keyframes aufklappenRunter {
+  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aufklappen-hoch,
+  .aufklappen-runter { animation: aufklappenBlende 120ms ease; }
+}
+@keyframes aufklappenBlende {
+  from { opacity: 0; }
+}
+
 /* ── Protokoll: eine schmale, ruhige Bildlaufleiste ─────────────────────────
    Die Standardleiste des Systems ist breit und grau und steht mitten in einer
    Spalte, die sonst nur aus Haarlinien besteht. Schmal, mit der Farbe der

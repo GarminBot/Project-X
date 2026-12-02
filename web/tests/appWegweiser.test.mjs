@@ -11,7 +11,7 @@
 // Seither antwortet er aus lib/appWegweiser.ts. Dieser Test hält die Liste an
 // der App fest:
 //   - jeder Punkt aus lib/appMenue.ts hat einen Eintrag, in derselben Folge;
-//   - Leiste und Kacheln unter «Mehr» zeichnen diese Liste, keine zweite,
+//   - Leiste und Liste hinter «Mehr» zeichnen diese Liste, keine zweite,
 //     und der Coach nennt den Weg so, wie er ihn sieht (seit dem 02.12.2026
 //     gibt es kein Menü mehr: «Coach» bzw. «Mehr» → «Verbindungen»);
 //   - jede Beschriftung steht auf IHRER Seite — in einer Datei, die die Seite
@@ -31,7 +31,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { APP_MENUE } from "../lib/appMenue.ts";
-import { WEGWEISER, menuepunkt, messengerZeile, wegZu, wegweiserText } from "../lib/appWegweiser.ts";
+import { MEHR_ZUSATZ, WEGWEISER, menuepunkt, messengerZeile, wegZu, wegweiserText } from "../lib/appWegweiser.ts";
 import { COACH_TOOLS } from "../lib/coachTools.ts";
 import { buildAthleteContext, coachSystemBlocks } from "../lib/coach.ts";
 
@@ -113,8 +113,7 @@ const QUELLEN = {
   "/analytics": ["app/analytics/page.tsx", "lib/analyseKapitel.ts"],
   "/ernaehrung": ["app/ernaehrung/page.tsx"],
   "/verbindungen": ["app/verbindungen/page.tsx", "components/SourcePriorityPanel.tsx", "components/CalendarAccessPanel.tsx"],
-  // Darstellung und Abmelden standen bis zum 02.12.2026 im Menü der Kopfzeile.
-  "/profil": ["app/profil/page.tsx", "components/KontoPanel.tsx", "components/MfaPanel.tsx", "components/AbmeldenKnopf.tsx"],
+  "/profil": ["app/profil/page.tsx", "components/KontoPanel.tsx", "components/MfaPanel.tsx"],
   "/abo": ["app/abo/page.tsx", "components/AboPauseAbschnitt.tsx"],
   "/ki": ["app/ki/page.tsx", "components/KopierAdresse.tsx"],
   "/tools": ["app/tools/page.tsx"],
@@ -143,20 +142,23 @@ test("jeder Punkt hat einen Eintrag im Wegweiser und umgekehrt, in derselben Fol
   assert.throws(() => menuepunkt("/gibtsnicht"), /steht nicht in lib\/appMenue\.ts/);
 });
 
-test("Leiste und Kacheln zeichnen dieselbe Liste, keine zweite", () => {
-  // Die Leiste (Handy unten, ab lg in der Kopfzeile) und die Kacheln oben
-  // auf /profil — die zwei Stellen, an denen die Punkte heute stehen.
-  for (const datei of ["components/Nav.tsx", "components/profil/MehrKacheln.tsx"]) {
+/** Was in der Liste hinter «Mehr» selbst steht (MEHR_ZUSATZ) — von der Leiste aus geladen. */
+const MEHR_QUELLEN = ["components/MehrMenue.tsx", "components/AbmeldenKnopf.tsx"];
+
+test("Leiste und Liste hinter «Mehr» zeichnen dieselbe Liste, keine zweite", () => {
+  // Die Leiste (Handy unten, ab lg in der Kopfzeile) und die Liste, die
+  // «Mehr» öffnet — die zwei Stellen, an denen die Punkte heute stehen.
+  for (const datei of ["components/Nav.tsx", "components/MehrMenue.tsx"]) {
     assert.ok(erreichbar(datei).has(abs("lib/appMenue.ts")), `${datei} lädt lib/appMenue.ts nicht`);
     const code = ohneKommentare(lies(datei));
     for (const m of APP_MENUE) {
       assert.equal(code.includes(`label: "${m.label}"`), false, `${datei} führt «${m.label}» ein zweites Mal selbst — die Liste gehört nach lib/appMenue.ts`);
     }
   }
-  assert.ok(erreichbar("app/profil/page.tsx").has(abs("components/profil/MehrKacheln.tsx")), "/profil zeigt die Kacheln nicht — die Hälfte der Seiten wäre unerreichbar");
+  assert.ok(erreichbar("components/Nav.tsx").has(abs("components/MehrMenue.tsx")), "die Leiste öffnet die Liste hinter «Mehr» nicht — die Hälfte der Seiten wäre unerreichbar");
 });
 
-test("der Weg, den der Coach nennt: «Coach» in der Leiste, «Mehr» → «Verbindungen» als Kachel — nie ein Menü", () => {
+test("der Weg, den der Coach nennt: «Coach» in der Leiste, «Mehr» → «Verbindungen» in der Liste — nie ein Menü oben rechts", () => {
   for (const m of APP_MENUE) {
     assert.equal(wegZu(m.href), m.ort === "leiste" ? `«${m.label}»` : `«Mehr» → «${m.label}»`);
   }
@@ -166,12 +168,12 @@ test("der Weg, den der Coach nennt: «Coach» in der Leiste, «Mehr» → «Verb
   // gibt es nicht mehr: wer ihn nennt, schickt den Athleten ins Leere.
   assert.doesNotMatch(text, /oben rechts\)|Im Menü|Menüpunkt/, "der Wegweiser nennt noch das Menü");
   assert.match(text, /Ein Menü oben rechts gibt es nicht mehr/);
-  // Was im Menü selbst stand, kennt der Coach jetzt beim Profil — sonst wüsste
-  // er nicht mehr, wo man sich abmeldet oder die Darstellung wechselt.
+  // Was im alten Menü selbst stand, kennt der Coach weiter: die Darstellung
+  // beim Profil, Abmelden ganz unten in der Liste hinter «Mehr».
   const profil = WEGWEISER.find((s) => s.pfad === "/profil");
-  for (const b of ["Darstellung", "Abmelden"]) {
-    assert.ok(profil.orte.some((o) => o.beschriftung === b), `«${b}» fehlt beim Profil im Wegweiser`);
-  }
+  assert.ok(profil.orte.some((o) => o.beschriftung === "Darstellung"), "«Darstellung» fehlt beim Profil im Wegweiser");
+  assert.deepEqual(MEHR_ZUSATZ.map((o) => o.beschriftung), ["Abmelden"]);
+  assert.ok(text.includes("- «Mehr» → «Abmelden»."), "der Wegweiser sagt nicht, wo man sich abmeldet");
   assert.doesNotMatch(ohneKommentare(lies("components/Nav.tsx")), /aria-haspopup="menu"|>\s*Menü\s*</, "in der Kopfzeile steht wieder ein Menü-Knopf");
 });
 
@@ -192,6 +194,12 @@ test("jede Beschriftung steht auf ihrer Seite — in einer Datei, die die Seite 
       );
       geprueft++;
     }
+  }
+  const mehr = MEHR_QUELLEN.map((q) => ohneKommentare(lies(q)));
+  for (const q of MEHR_QUELLEN) assert.ok(erreichbar("components/Nav.tsx").has(abs(q)), `${q} hängt nicht an der Leiste`);
+  for (const o of MEHR_ZUSATZ) {
+    assert.ok(mehr.some((t) => t.includes(o.beschriftung)), `«${o.beschriftung}» steht nicht in der Liste hinter «Mehr» (${MEHR_QUELLEN.join(", ")})`);
+    geprueft++;
   }
   // Eine leere Schleife wäre grün: mindestens so viele, wie es heute sind.
   assert.ok(geprueft >= 60, `nur ${geprueft} Beschriftungen geprüft — ist die Liste leer gelaufen?`);

@@ -225,7 +225,7 @@ export default function CoachChat({
           next.push({ name: file.name, mediaType: "image/jpeg", dataBase64: await resizeImageToBase64(file) });
         } else if (file.type === "application/pdf") {
           if (file.size > MAX_PDF_BYTES) {
-            setAttachError(`${file.name} ist zu gross (max. 4 MB) — grössere PDFs bitte unter «Mehr» hochladen.`);
+            setAttachError(`${file.name} ist zu gross (max. 4 MB) — grössere PDFs bitte unter «Mehr» → «Profil» hochladen.`);
             continue;
           }
           next.push({ name: file.name, mediaType: "application/pdf", dataBase64: await readFileAsBase64(file) });

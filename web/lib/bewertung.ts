@@ -103,7 +103,7 @@ export function textFrage(wert: number): string {
 /** Ob und wie sie auf sniixx.com erscheinen darf. */
 export function zustimmungsFrage(mitText: boolean): string {
   return [
-    `Danke! Darf deine Bewertung${mitText ? " mit deinem Text" : ""} auf sniixx.com erscheinen? Wir lesen sie vorher. Zurücknehmen kannst du das jederzeit in der App unter «Mehr».`,
+    `Danke! Darf deine Bewertung${mitText ? " mit deinem Text" : ""} auf sniixx.com erscheinen? Wir lesen sie vorher. Zurücknehmen kannst du das jederzeit in der App unter «Mehr» → «Profil».`,
     "",
     `[[antworten: ${ZUSTIMMUNG_KNOPF.vorname} | ${ZUSTIMMUNG_KNOPF.anonym} | ${ZUSTIMMUNG_KNOPF.nein}]]`,
     marker("zustimmung"),
