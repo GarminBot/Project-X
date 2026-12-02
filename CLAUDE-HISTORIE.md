@@ -5058,4 +5058,5 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - tsc 0, ESLint 0. Leisten- und Wegweiser-Wächter grün.
   - 5 Gegenproben, je rot mit dem erwarteten Testnamen: alter Name, Personen-Symbol, „unter Profil hochladen“, „Profilseite“, „Ein Menü gibt es nicht“.
   - Zwei DB-Tests waren zuerst rot, weil der Container Postgres beendet hatte (ECONNREFUSED). Nach dem Neustart waren sie grün.
+  - Volle Suite: 7'642 Tests, 7'625 grün, 0 rot, 16 übersprungen, 1 `todo` (wie vorher). Vercel-Vorschau von #39 gebaut.
   - Sichtprüfung (Playwright, Testkonto, Bypass danach entfernt, `auth.ts`/`proxy.ts` gleich wie main) bei 390 hell und dunkel, 320 und 1440: «Mehr» aktiv auf /profil, leuchtet auf /verbindungen, Kacheln mit Runclubs und Admin, kein seitliches Rollen, keine Konsolenfehler.
