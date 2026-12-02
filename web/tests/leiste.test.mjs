@@ -3,7 +3,9 @@
 // Fynn: „Ich will den menü button "entfernen" und die wichtigsten punkte wie
 // bei tiktok lder insta unten in eine leiste packen.“ Entschieden per
 // Vorschlag und „Go, analyse an platz 4 passt“:
-//   - fünf Punkte: Heute, Plan, Coach (Mitte, Signalrot), Analyse, Profil;
+//   - fünf Punkte: Heute, Plan, Coach (Mitte, Signalrot), Analyse, Mehr
+//     (☰; hiess zuerst «Profil» — Fynn am selben Abend: „Und wo sind die
+//     anderen menüpunkte? Admin für mich, freunde etc???“, dann „Bau ersteres“);
 //   - alles andere als Kachel oben auf /profil, dazu Darstellung und Abmelden;
 //   - auf Handy und Tablet unten, ab lg dieselben Punkte in der Kopfzeile;
 //   - keine Leiste ohne Sitzung und in Anmeldung/Einrichtung;
@@ -19,20 +21,23 @@ const lies = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const ohneKommentare = (code) => code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
 const seiteDatei = (href) => (href === "/" ? "app/page.tsx" : `app${href}/page.tsx`);
 
-test("die Leiste: fünf Punkte, der Coach in der Mitte, Profil ganz rechts", () => {
+test("die Leiste: fünf Punkte, der Coach in der Mitte, «Mehr» ganz rechts", () => {
   assert.deepEqual(
     LEISTE.map((m) => m.label),
-    ["Heute", "Plan", "Coach", "Analyse", "Profil"],
+    ["Heute", "Plan", "Coach", "Analyse", "Mehr"],
     "Folge der Leiste geändert — mit Fynn abgesprochen?",
   );
   assert.equal(LEISTE[Math.floor(LEISTE.length / 2)].href, "/coach", "der Coach gehört in die Mitte");
-  assert.equal(LEISTE.at(-1).href, "/profil", "ganz rechts steht das Profil — der Weg zu allem anderen");
+  assert.equal(LEISTE.at(-1).href, "/profil", "ganz rechts steht «Mehr» (/profil) — der Weg zu allem anderen");
+  // Drei Striche, nicht die Person: unter einem Personen-Symbol suchte
+  // niemand Freunde oder Admin.
+  assert.match(lies("components/NavSymbol.tsx"), /case "\/profil":[\s\S]{0,400}?M4 6\.5h16M4 12h16M4 17\.5h16/, "«Mehr» zeigt nicht ☰");
   // Unter einem Symbol hat bei 320 px ein Fünftel Platz: „Trainingsplan“
   // passte nicht, deshalb heissen die Punkte kurz.
   for (const m of LEISTE) assert.ok(m.label.length <= 8, `«${m.label}» ist zu lang für die Leiste`);
 });
 
-test("jede Seite steht genau einmal: in der Leiste oder als Kachel unter «Profil»", () => {
+test("jede Seite steht genau einmal: in der Leiste oder als Kachel unter «Mehr»", () => {
   for (const m of APP_MENUE) {
     assert.ok(m.ort === "leiste" || m.ort === "profil", `«${m.label}»: ort ${m.ort}`);
     assert.ok(existsSync(new URL(`../${seiteDatei(m.href)}`, import.meta.url)), `«${m.label}»: ${seiteDatei(m.href)} fehlt`);
@@ -62,7 +67,7 @@ test("die Kopfzeile hat keinen Menü-Knopf mehr, und beide Leisten zeichnen LEIS
   assert.doesNotMatch(nav, /aria-haspopup|setOffen|Hauptmenü/, "das alte Menü ist zurück");
   assert.equal((nav.match(/LEISTE\.map\(/g) ?? []).length, 2, "unten und in der Kopfzeile dieselbe Liste");
   assert.match(nav, /import \{ LEISTE, UNTER_PROFIL \} from "@\/lib\/appMenue";/);
-  // Auf einer Kachel-Seite (Verbindungen, Abo …) leuchtet «Profil» — aria-current nur auf der Seite selbst.
+  // Auf einer Kachel-Seite (Verbindungen, Abo …) leuchtet «Mehr» — aria-current nur auf der Seite selbst.
   assert.match(nav, /href === "\/profil" && UNTER_PROFIL\.some\(\(m\) => isActive\(pathname, m\.href\)\)/);
   assert.equal((nav.match(/const aktiv = leuchtet\(pathname, m\.href\);/g) ?? []).length, 2);
   // Untere Leiste nur unter lg, die Punkte in der Kopfzeile nur ab lg.
@@ -129,10 +134,12 @@ test("auf /profil: die Kacheln, die Darstellung und Abmelden", () => {
   assert.match(abmelden, /\? "Wird abgemeldet…" : "Abmelden"\}/, "der Knopf heisst nicht mehr «Abmelden»");
 });
 
-test("kein Text schickt mehr «unter Trainingsplan» oder «zum Dashboard» — die Punkte heissen «Plan» und «Heute»", async () => {
+test("kein Text schickt mehr «unter Trainingsplan», «zum Dashboard» oder «unter Profil» — die Punkte heissen «Plan», «Heute» und «Mehr»", async () => {
   // Am 02.12.2026 sagten zehn Texte (Begrüssung im Chat, Werkzeug-Antworten,
   // Meldungen nach dem Planbau) noch „unter Trainingsplan“, drei Knöpfe „Zum
   // Dashboard“. Den Punkt gibt es so nicht mehr: wer ihn sucht, findet ihn nicht.
+  // Am Abend desselben Tags wurde «Profil» zu «Mehr»: „unter Profil
+  // hochladen“, „auf deiner Profilseite“, „auf /profil erteilen“ ebenso.
   const { readdirSync, statSync } = await import("node:fs");
   const wurzel = new URL("../", import.meta.url);
   const dateien = [];
@@ -145,7 +152,7 @@ test("kein Text schickt mehr «unter Trainingsplan» oder «zum Dashboard» — 
   };
   for (const d of ["app", "components", "lib"]) sammle(d);
   assert.ok(dateien.length > 200, `nur ${dateien.length} Dateien gelesen — sucht der Test noch richtig?`);
-  const alt = /unter «?Trainingsplan»?\b|[Zz]um Dashboard|zurück zum Dashboard|auf dem Dashboard oder/;
+  const alt = /unter «?Trainingsplan»?\b|[Zz]um Dashboard|zurück zum Dashboard|auf dem Dashboard oder|unter «?Profil»?\b|Profilseite|jederzeit in deinem Profil|auf \/profil erteilen|auf \/profil im Abschnitt/;
   const funde = dateien.filter((d) => alt.test(ohneKommentare(lies(d))));
   assert.deepEqual(funde, []);
 });

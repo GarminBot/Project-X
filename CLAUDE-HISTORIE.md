@@ -5041,3 +5041,22 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - Fynn: auf dem iPhone ansehen, in Safari und als installierte App (Leiste über dem Home-Balken, Tastatur im Coach-Chat, Querformat).
   - Den Wegweiser mit dem echten Chat-Modell proben, mit „Wo verbinde ich WhatsApp?“, „Wo melde ich mich ab?“ und „Wo stelle ich den Dunkelmodus ein?“.
   - Die App-Screenshots der Website (`site/public/bilder`) zeigen noch den Menü-Knopf. Neu schiessen mit `site/werkzeug/bilder` (rund zehn Minuten, Demo-Konto).
+
+**«Mehr» statt «Profil» in der Leiste (2026-12-02, abends):**
+- **Gefragt** (nach dem Merge der Leiste, #38): *„Und wo sind die anderen menüpunkte? Admin für mich, freunde etc???“*. Die Kacheln standen unter «Profil», gesucht hat sie dort niemand. Vorgeschlagen wurden «Mehr» mit ☰ oder ein Admin-Knopf oben. Antwort: *„Bau ersteres und merge es dann“*.
+- **Gemacht:**
+  - Der fünfte Punkt der Leiste heisst «Mehr», mit ☰ statt Person (aktiv: kräftigere Striche). Er führt weiter auf /profil: oben die Kacheln, darunter das Profil.
+  - Der Wegweiser nennt den Weg jetzt «Mehr» → «Verbindungen». Er sagt „Ein Menü oben rechts gibt es nicht mehr“, damit „Menü“ beim Athleten nicht ins Leere führt, und beschreibt /profil als „dein Profil, Stammdaten und Konto“ (4'995 Zeichen, Grenze 5'000).
+  - Texte, die das Profil als Ort nannten, sagen jetzt «Mehr»:
+    - PDF-Grenze im Chat;
+    - Einwilligung (auch der Link);
+    - Rückfrage zur Bewertung;
+    - Zyklus-Hinweise an Coach und Sync-App;
+    - der App-Hinweis „installiert“.
+  - Der Wächter in `tests/leiste.test.mjs` sucht auch nach „unter Profil“, „Profilseite“ und „auf /profil erteilen“.
+- **Verifiziert:**
+  - tsc 0, ESLint 0. Leisten- und Wegweiser-Wächter grün.
+  - 5 Gegenproben, je rot mit dem erwarteten Testnamen: alter Name, Personen-Symbol, „unter Profil hochladen“, „Profilseite“, „Ein Menü gibt es nicht“.
+  - Zwei DB-Tests waren zuerst rot, weil der Container Postgres beendet hatte (ECONNREFUSED). Nach dem Neustart waren sie grün.
+  - Volle Suite: 7'642 Tests, 7'625 grün, 0 rot, 16 übersprungen, 1 `todo` (wie vorher). Vercel-Vorschau von #39 gebaut.
+  - Sichtprüfung (Playwright, Testkonto, Bypass danach entfernt, `auth.ts`/`proxy.ts` gleich wie main) bei 390 hell und dunkel, 320 und 1440: «Mehr» aktiv auf /profil, leuchtet auf /verbindungen, Kacheln mit Runclubs und Admin, kein seitliches Rollen, keine Konsolenfehler.
