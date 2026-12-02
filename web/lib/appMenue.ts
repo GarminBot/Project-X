@@ -12,7 +12,7 @@
 // SEIT DEM 02.12.2026 KEIN MENÜ MEHR (Fynn: „Ich will den menü button
 // "entfernen" und die wichtigsten punkte wie bei tiktok lder insta unten in
 // eine leiste packen“).
-// Fünf Punkte stehen in der Leiste, alles andere als Kachel unter «Profil» —
+// Fünf Punkte stehen in der Leiste, alles andere als Kachel unter «Mehr» —
 // `ort` sagt, wo. Ein Punkt heisst überall gleich: „Heute“ und „Plan“ sind
 // kurz, weil unter einem Symbol in der Leiste nur ein kurzes Wort Platz hat
 // (vorher „Dashboard“ und „Trainingsplan“). tests/leiste.test.mjs hält Zahl,
@@ -20,7 +20,7 @@
 //
 // Ohne Imports: Nav.tsx ist eine Client-Komponente.
 
-/** "leiste": einer der fünf Punkte der Leiste. "profil": eine Kachel oben auf /profil. */
+/** "leiste": einer der fünf Punkte der Leiste. "profil": eine Kachel oben auf /profil (Punkt «Mehr»). */
 export type MenueOrt = "leiste" | "profil";
 
 export type MenueEintrag = { href: string; label: string; ort: MenueOrt };
@@ -33,10 +33,13 @@ export const APP_MENUE: readonly MenueEintrag[] = [
   // TikTok: der Chat ist die Hauptaktion der App.
   { href: "/coach", label: "Coach", ort: "leiste" },
   { href: "/analytics", label: "Analyse", ort: "leiste" },
-  // Ganz rechts wie bei TikTok und Instagram — und der Weg zu allem anderen.
-  { href: "/profil", label: "Profil", ort: "leiste" },
+  // Ganz rechts «Mehr» (☰): dein Profil und, als Kacheln oben auf der Seite,
+  // alles, was nicht in der Leiste steht. Hiess bis zum Abend des 02.12.2026
+  // «Profil» — Fynn: „Und wo sind die anderen menüpunkte? Admin für mich,
+  // freunde etc???“. Unter «Profil» suchte niemand Freunde oder Admin.
+  { href: "/profil", label: "Mehr", ort: "leiste" },
 
-  // ── Unter «Profil», als Kacheln oben auf der Seite ─────────────────────
+  // ── Unter «Mehr», als Kacheln oben auf der Seite ───────────────────────
   // Trainingspartner und Runclubs (AUFTRAG-TRAININGSPARTNER.md): der groesste
   // Hebel auf "wird trainiert" ist sozial, nicht analytisch.
   { href: "/freunde", label: "Freunde", ort: "profil" },
@@ -56,5 +59,5 @@ export const APP_MENUE: readonly MenueEintrag[] = [
 /** Die fünf Punkte der Leiste, in ihrer Folge. */
 export const LEISTE: readonly MenueEintrag[] = APP_MENUE.filter((m) => m.ort === "leiste");
 
-/** Die Kacheln oben auf /profil (ohne Runclubs und Admin — die hängen an der Rolle). */
+/** Die Kacheln oben auf /profil, Punkt «Mehr» (ohne Runclubs und Admin — die hängen an der Rolle). */
 export const UNTER_PROFIL: readonly MenueEintrag[] = APP_MENUE.filter((m) => m.ort === "profil");

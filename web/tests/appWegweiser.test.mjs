@@ -11,9 +11,9 @@
 // Seither antwortet er aus lib/appWegweiser.ts. Dieser Test hält die Liste an
 // der App fest:
 //   - jeder Punkt aus lib/appMenue.ts hat einen Eintrag, in derselben Folge;
-//   - Leiste und Kacheln unter «Profil» zeichnen diese Liste, keine zweite,
+//   - Leiste und Kacheln unter «Mehr» zeichnen diese Liste, keine zweite,
 //     und der Coach nennt den Weg so, wie er ihn sieht (seit dem 02.12.2026
-//     gibt es kein Menü mehr: «Coach» bzw. «Profil» → «Verbindungen»);
+//     gibt es kein Menü mehr: «Coach» bzw. «Mehr» → «Verbindungen»);
 //   - jede Beschriftung steht auf IHRER Seite — in einer Datei, die die Seite
 //     tatsächlich lädt, und nicht bloss in einem Kommentar;
 //   - wo der Wegweiser sagt „Telegram und WhatsApp stehen NICHT hier“, gibt es
@@ -156,16 +156,16 @@ test("Leiste und Kacheln zeichnen dieselbe Liste, keine zweite", () => {
   assert.ok(erreichbar("app/profil/page.tsx").has(abs("components/profil/MehrKacheln.tsx")), "/profil zeigt die Kacheln nicht — die Hälfte der Seiten wäre unerreichbar");
 });
 
-test("der Weg, den der Coach nennt: «Coach» in der Leiste, «Profil» → «Verbindungen» als Kachel — nie ein Menü", () => {
+test("der Weg, den der Coach nennt: «Coach» in der Leiste, «Mehr» → «Verbindungen» als Kachel — nie ein Menü", () => {
   for (const m of APP_MENUE) {
-    assert.equal(wegZu(m.href), m.ort === "leiste" ? `«${m.label}»` : `«Profil» → «${m.label}»`);
+    assert.equal(wegZu(m.href), m.ort === "leiste" ? `«${m.label}»` : `«Mehr» → «${m.label}»`);
   }
   const text = wegweiserText();
   for (const m of APP_MENUE) assert.ok(text.includes(`- ${wegZu(m.href)}: `), `die Zeile zu «${m.label}» nennt den Weg nicht`);
   // Bis zum 02.12.2026 stand hier „Menü (oben rechts) → Menüpunkt“. Den Knopf
   // gibt es nicht mehr: wer ihn nennt, schickt den Athleten ins Leere.
   assert.doesNotMatch(text, /oben rechts\)|Im Menü|Menüpunkt/, "der Wegweiser nennt noch das Menü");
-  assert.match(text, /Ein Menü gibt es nicht/);
+  assert.match(text, /Ein Menü oben rechts gibt es nicht mehr/);
   // Was im Menü selbst stand, kennt der Coach jetzt beim Profil — sonst wüsste
   // er nicht mehr, wo man sich abmeldet oder die Darstellung wechselt.
   const profil = WEGWEISER.find((s) => s.pfad === "/profil");
@@ -277,7 +277,7 @@ test("die Messenger-Zeile nennt Stand und Weg — und nie einen Knopf, den er ni
   assert.match(offen, /Telegram verknüpft/);
   assert.match(offen, /WhatsApp nicht verknüpft/);
   assert.match(offen, /Verknüpfen und trennen: «Coach» → «Telegram und WhatsApp»/);
-  assert.match(offen, /nicht unter «Profil» → «Verbindungen»/);
+  assert.match(offen, /nicht unter «Mehr» → «Verbindungen»/);
   assert.equal(/Knopf fehlt/.test(offen), false);
 
   const ohne = messengerZeile({ telegram: false, whatsapp: false, whatsappVerbindbar: false });

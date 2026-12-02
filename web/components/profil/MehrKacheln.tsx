@@ -4,7 +4,8 @@ import { UNTER_PROFIL } from "@/lib/appMenue";
 import { darfRunclubsSehen } from "@/lib/runclubSichtbarkeit";
 
 /**
- * Die Kacheln oben auf /profil — alles, was nicht in der Leiste steht.
+ * Die Kacheln oben auf /profil, dem Punkt «Mehr» — alles, was nicht in der
+ * Leiste steht.
  *
  * Seit dem 02.12.2026 gibt es kein Menü mehr (components/Nav.tsx): fünf Punkte
  * stehen in der Leiste, der Rest hier, wie bei TikTok und Instagram hinter dem

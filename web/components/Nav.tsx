@@ -22,8 +22,9 @@ import { LEISTE, UNTER_PROFIL } from "@/lib/appMenue";
  *     oben in der Kopfzeile — eine Leiste am unteren Rand eines grossen
  *     Bildschirms waere weit weg vom Inhalt. Beide zeichnen LEISTE aus
  *     lib/appMenue.ts; eine Seite ist bei jeder Breite gleich erreichbar.
- *   - Alles andere steht als Kachel oben auf /profil
- *     (components/profil/MehrKacheln.tsx), dazu Darstellung und Abmelden.
+ *   - Alles andere steht als Kachel oben auf /profil, dem Punkt «Mehr» (☰,
+ *     components/profil/MehrKacheln.tsx), dazu Darstellung und Abmelden. Der
+ *     Punkt hiess zuerst «Profil» — dort suchte niemand Freunde oder Admin.
  *   - Der Coach steht in der Mitte auf Signalrot, wie das „+“ bei TikTok — die
  *     eine Hauptaktion. Die aktive Seite zeigt ihr Symbol gefuellt und den
  *     Namen in Tinte, nie in Rot.
@@ -48,10 +49,10 @@ function isActive(pathname: string, href: string) {
 }
 
 /**
- * Leuchtet der Punkt? Die Seite selbst — und «Profil» auch auf den Seiten,
- * die als Kachel darunter liegen (Freunde, Verbindungen, Abo …): wie das
- * Profil bei Instagram in seinen Unterseiten. Man sieht, wo man ist und wohin
- * es zurueckgeht. aria-current="page" bleibt der Seite selbst vorbehalten.
+ * Leuchtet der Punkt? Die Seite selbst — und «Mehr» auch auf den Seiten, die
+ * als Kachel darunter liegen (Freunde, Verbindungen, Abo …): wie das Profil
+ * bei Instagram in seinen Unterseiten. Man sieht, wo man ist und wohin es
+ * zurueckgeht. aria-current="page" bleibt der Seite selbst vorbehalten.
  */
 function leuchtet(pathname: string, href: string) {
   return isActive(pathname, href) || (href === "/profil" && UNTER_PROFIL.some((m) => isActive(pathname, m.href)));

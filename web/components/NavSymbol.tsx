@@ -3,7 +3,7 @@
  *
  * Für die fünf Punkte der Leiste gibt es zwei Fassungen wie bei TikTok und
  * Instagram: Umriss für die anderen, gefüllt für die Seite, auf der man ist.
- * Die Kacheln unter «Profil» brauchen nur den Umriss. Der Coach steht immer
+ * Die Kacheln unter «Mehr» brauchen nur den Umriss. Der Coach steht immer
  * weiss auf seinem roten Knopf und hat deshalb keine gefüllte Fassung.
  *
  * Ohne "use client" und ohne Zustand: die Leiste (Client) und die Kacheln
@@ -78,22 +78,15 @@ export default function NavSymbol({ href, gefuellt = false, className }: Props) 
       );
     }
     case "/profil":
-      return gefuellt
-        ? svg(
-            <>
-              <circle cx="12" cy="8.2" r="4.2" />
-              <path d="M4.05 20.25C4.6 16.25 7.95 13.6 12 13.6s7.4 2.65 7.95 6.65a1 1 0 0 1-1 1.15H5.05a1 1 0 0 1-1-1.15Z" />
-            </>,
-            true,
-          )
-        : svg(
-            <>
-              <circle cx="12" cy="8.2" r="3.7" />
-              <path d="M4.8 20.4c.5-3.6 3.5-5.95 7.2-5.95s6.7 2.35 7.2 5.95" />
-            </>,
-          );
+      // «Mehr»: drei Striche (☰). Ein Strich hat keine Fläche — die aktive
+      // Fassung ist kräftiger statt gefüllt.
+      return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden="true" focusable="false" {...UMRISS} strokeWidth={gefuellt ? 2.6 : 1.8}>
+          <path d="M4 6.5h16M4 12h16M4 17.5h16" />
+        </svg>
+      );
 
-    // ── Die Kacheln unter «Profil» ─────────────────────────────────────
+    // ── Die Kacheln unter «Mehr» ───────────────────────────────────────
     case "/freunde":
       return svg(
         <>
