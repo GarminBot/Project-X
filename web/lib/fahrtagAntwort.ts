@@ -35,7 +35,7 @@ const kurz = (iso: string) => `${weekdayShortZurich(iso)} ${iso.slice(8, 10)}.${
 export function fahrtagAntwortText(datum: string, moeglich: boolean): string {
   return moeglich
     ? `Gut, dann bleibt der Fahrtag am ${kurz(datum)} im Plan.`
-    : `Danke. Dann fällt der Fahrtag am ${kurz(datum)} aus, und ich plane die Woche neu: Den Reiz holst du auf dem Rad oder auf dem Ergometer, die Technik kommt beim nächsten Fahrtag zuerst. In ein paar Minuten steht der neue Plan unter Trainingsplan.`;
+    : `Danke. Dann fällt der Fahrtag am ${kurz(datum)} aus, und ich plane die Woche neu: Den Reiz holst du auf dem Rad oder auf dem Ergometer, die Technik kommt beim nächsten Fahrtag zuerst. In ein paar Minuten steht der neue Plan unter «Plan».`;
 }
 
 /**

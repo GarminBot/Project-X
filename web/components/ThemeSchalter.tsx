@@ -66,7 +66,7 @@ function anwenden(w: Wahl) {
   window.dispatchEvent(new Event(EREIGNIS));
 }
 
-export default function ThemeSchalter({ imMenue = false }: { imMenue?: boolean }) {
+export default function ThemeSchalter({ voll = false }: { voll?: boolean }) {
   // Der Server kennt die Wahl nicht — er liefert "system", und der erste
   // Client-Durchgang korrigiert das. Deshalb ist "system" hier kein geratener
   // Wert, sondern der ehrliche Ausgangszustand.
@@ -76,33 +76,36 @@ export default function ThemeSchalter({ imMenue = false }: { imMenue?: boolean }
     anwenden(w);
   }
 
-  if (imMenue) {
-    // Im Menue die vollstaendige Wahl, inklusive Rueckweg zur Systemvorgabe.
+  if (voll) {
+    // Auf /profil unter «Darstellung» die vollstaendige Wahl, inklusive
+    // Rueckweg zur Systemvorgabe — in derselben Form wie die anderen Wahlen
+    // dort (AutoWahl, components/profil/Auto.tsx): Toenung und Tinte fuer die
+    // gewaehlte, Signalrot bleibt der Hauptaktion. Bis zum 02.12.2026 stand
+    // sie im Menue der Kopfzeile, das es nicht mehr gibt (components/Nav.tsx).
     return (
-      <div className="mt-1 border-t border-hairline px-3 pb-1 pt-2">
-        <p className="mb-1.5 text-[11px] uppercase tracking-[0.06em] text-faint">Darstellung</p>
-        <div className="flex gap-1" role="radiogroup" aria-label="Farbschema">
-          {(
-            [
-              ["system", "System"],
-              ["light", "Hell"],
-              ["dark", "Dunkel"],
-            ] as const
-          ).map(([w, label]) => (
-            <button
-              key={w}
-              type="button"
-              role="radio"
-              aria-checked={wahl === w}
-              onClick={() => setze(w)}
-              className={`flex-1 rounded-full px-2 py-1.5 text-[12px] transition-transform duration-150 ease-out active:scale-[0.97] ${
-                wahl === w ? "bg-brand-fill font-semibold text-[color:var(--brand-foreground)]" : "bg-surface-2 text-muted hover:text-ink"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+      <div className="grid max-w-md grid-cols-3 gap-2" role="radiogroup" aria-label="Farbschema">
+        {(
+          [
+            ["system", "System"],
+            ["light", "Hell"],
+            ["dark", "Dunkel"],
+          ] as const
+        ).map(([w, label]) => (
+          <button
+            key={w}
+            type="button"
+            role="radio"
+            aria-checked={wahl === w}
+            onClick={() => setze(w)}
+            className={`rounded-[10px] border px-3 py-2 text-[13.5px] transition-colors ${
+              wahl === w
+                ? "border-[color:var(--brand-line)] bg-[color:var(--brand-tint)] font-medium text-ink"
+                : "border-hairline bg-surface text-muted hover:border-rule"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
     );
   }

@@ -68,7 +68,7 @@ export default async function CoachPage({
     history.length === 0
         ? `Hey ${profile.name}! Schön, dass du da bist.\n\n` +
           (profile.goal
-            ? `Dein Ziel habe ich: ${profile.goal}. Deinen Plan dafür findest du unter Trainingsplan — sag mir einfach, wenn etwas nicht passt, dann ändere ich ihn direkt.\n\n`
+            ? `Dein Ziel habe ich: ${profile.goal}. Deinen Plan dafür findest du unter «Plan» — sag mir einfach, wenn etwas nicht passt, dann ändere ich ihn direkt.\n\n`
             : `Sag mir, worauf du hinarbeitest, dann bauen wir den Plan darauf auf.\n\n`) +
           `Du kannst mir alles erzählen, was mit deinem Training zu tun hat: ${beispiele.wieWar}, dass du krank bist, was du gegessen hast, wann du keine Zeit hast. Ich trage das ein und passe an — du musst nichts selbst pflegen.`
         : `Hey ${profile.name}! Was liegt dir auf dem Herzen?`;

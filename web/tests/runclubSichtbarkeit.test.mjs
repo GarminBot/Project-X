@@ -16,11 +16,13 @@ test("der Schalter entscheidet, nicht die Rolle allein", () => {
 
 test("Menue, Seiten und Beitritt fragen den Schalter", async (t) => {
   await t.test("Navigation", () => {
-    const nav = lies("../components/Nav.tsx");
-    assert.match(nav, /darfRunclubsSehen\(isAdmin\)/, "der Menuepunkt haengt am Schalter");
-    // Die feste Liste steht seit dem 13.11.2026 in lib/appMenue.ts (Nav.tsx: LINKS = APP_MENUE).
-    assert.match(nav, /const LINKS = APP_MENUE;/, "Nav.tsx zeichnet eine eigene Liste statt lib/appMenue.ts");
-    assert.doesNotMatch(lies("../lib/appMenue.ts"), /href: "\/runclubs"/, "kein fester Eintrag im Menue (lib/appMenue.ts)");
+    // Seit dem 02.12.2026 kein Menue mehr: Runclubs ist eine Kachel oben auf
+    // /profil (components/profil/MehrKacheln.tsx), nicht Teil der Leiste.
+    const kacheln = lies("../components/profil/MehrKacheln.tsx");
+    assert.match(kacheln, /darfRunclubsSehen\(admin\) \? \[\{ href: "\/runclubs"/, "die Kachel haengt am Schalter");
+    assert.match(kacheln, /\.\.\.UNTER_PROFIL,/, "die Kacheln zeichnen eine eigene Liste statt lib/appMenue.ts");
+    assert.doesNotMatch(lies("../lib/appMenue.ts"), /href: "\/runclubs"/, "kein fester Eintrag in der Navigation (lib/appMenue.ts)");
+    assert.doesNotMatch(lies("../components/Nav.tsx"), /\/runclubs/, "die Leiste fuehrt an der Liste vorbei auf /runclubs");
   });
   await t.test("die zwei Seiten antworten mit 404", () => {
     for (const p of ["../app/runclubs/page.tsx", "../app/runclubs/[id]/page.tsx"]) {

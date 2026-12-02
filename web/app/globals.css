@@ -470,3 +470,29 @@ body {
 :root:has([data-probezeit-balken]) {
   --balken-hoehe: calc(3.25rem + 1px);
 }
+
+/* ── Die Leiste unten (components/Nav.tsx, seit 02.12.2026) ──────────────────
+   Auf Handy und Tablet steht sie fest am unteren Rand; ab lg (64rem) nicht,
+   dort stehen ihre fuenf Punkte in der Kopfzeile. Um ihre Hoehe ist die Seite
+   unten gepolstert — sonst laege die Fusszeile mit Impressum und Datenschutz
+   unter ihr —, und wer seine Hoehe aus dem Bildschirm rechnet (der Chat,
+   components/CoachChat.tsx), zieht --leiste-hoehe ab. Die Zahl ist die Hoehe
+   der Leiste: h-14 (3.5rem), die Linie oben (1px) und der Home-Balken des
+   iPhones. Ueber :has() wie beim Balken der Probezeit, damit sie nur gilt,
+   wo die Leiste wirklich steht (nicht ohne Sitzung, nicht in der
+   Einrichtung). Wer die Leiste hoeher macht, aendert die Zahl hier mit. */
+:root {
+  --leiste-hoehe: 0px;
+}
+@media (width < 64rem) {
+  :root:has([data-leiste]) {
+    --leiste-hoehe: calc(3.5rem + 1px + env(safe-area-inset-bottom, 0px));
+  }
+}
+body {
+  padding-bottom: var(--leiste-hoehe);
+  /* viewportFit "cover" (app/layout.tsx): im Querformat laege der Inhalt
+     sonst unter der Kamera-Aussparung des iPhones. Ueberall sonst 0. */
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}

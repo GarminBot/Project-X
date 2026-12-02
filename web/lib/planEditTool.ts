@@ -798,7 +798,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   const zielwert = planGeaendert ? await zielwertVerletzt(userId, operations) : "";
   return (
     (planGeaendert || markiert
-      ? `Direkt im Trainingsplan geändert, ab sofort sichtbar unter Trainingsplan: ${results.join(" ")}`
+      ? `Direkt im Trainingsplan geändert, ab sofort sichtbar unter «Plan»: ${results.join(" ")}`
       : `Nichts geändert — keine Operation hat gegriffen: ${results.join(" ")}`) +
     (verstoesse ? `\n\nACHTUNG, gegen eine feste Vereinbarung aus dem Wochenskelett:\n${verstoesse}\nKorrigier das in dieser Antwort, oder sag ihm ausdruecklich, dass es gegen die Abmachung geht und warum.` : "") +
     (krank ? `\n\n${krank}` : "") +

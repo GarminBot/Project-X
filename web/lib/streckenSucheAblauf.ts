@@ -70,7 +70,7 @@ export function streckenText(name: string, e: SuchErgebnis): string {
     case "nur_eckdaten":
       return (
         `Für «${name}» habe ich keine Streckendatei gefunden, die ich prüfen kann — nur die Eckdaten des Veranstalters${eck ? `: ${eck}` : ""}. ` +
-        "Die habe ich hinterlegt. Hast du die GPX-Datei, lade sie unter Trainingsplan hoch oder schick sie mir."
+        "Die habe ich hinterlegt. Hast du die GPX-Datei, lade sie unter «Plan» hoch oder schick sie mir."
       );
     case "unpassend":
       return (

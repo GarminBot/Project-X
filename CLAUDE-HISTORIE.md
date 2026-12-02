@@ -4995,3 +4995,49 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - die Erlaubnis am Chlauslauf (Ziel filmen, zwei Kamera-Personen);
   - die Ziel-Shots am 5.12. drehen und je ein Foto der vier Ausschnitte machen;
   - Trainings-Clips aus den Wochen davor sammeln (sie sind die ehrlichsten).
+
+**Leiste statt Menü, wie bei TikTok (2026-12-02):**
+- **Gefragt** (mit Screenshots der Leisten von TikTok und Instagram): *„Ich will den menü button "entfernen" und die wichtigsten punkte wie bei tiktok lder insta unten in eine leiste packen. Versthest du?am besten so wie tiktok. Es soll natürlich ainn ergeben. Sag mir erst wie du wo was hinpacken würdest, nach meinem go kannst du loslegen.“* Vorgeschlagen: fünf Punkte, der Coach in der Mitte, der Rest unter Profil, am Rechner oben, kurze Namen. Antwort: *„Go, analyse an platz 4 passt“*.
+- **Gemacht:**
+  - `lib/appMenue.ts`: jeder Punkt hat `ort` („leiste“ oder „profil“), dazu `LEISTE` und `UNTER_PROFIL`. In der Leiste stehen «Heute» (vorher „Dashboard“), «Plan» (vorher „Trainingsplan“), «Coach», «Analyse» und «Profil». Unter Profil stehen Freunde, Ernährung, Verbindungen, KI-Apps, Abo und Tools.
+  - `components/Nav.tsx` ohne Menü:
+    - Oben bleiben Logo und Hell/Dunkel.
+    - Auf Handy und Tablet steht die Leiste unten: der Coach als roter Knopf in der Mitte, die aktive Seite mit gefülltem Symbol in Tinte. Auf Kachel-Seiten leuchtet «Profil».
+    - Ab lg stehen dieselben fünf Punkte in der Kopfzeile.
+    - Ohne Sitzung und in Anmeldung und Einrichtung gibt es keine Leiste, dort steht «Abmelden» oben.
+    - Beim Tippen (Finger, Feld mit Fokus) wird sie unsichtbar.
+  - `components/NavSymbol.tsx`: ein Symbol je Ziel, für die Leiste als Umriss und gefüllt.
+  - /profil: Kacheln gleich unter dem Kopf (`components/profil/MehrKacheln.tsx`, Runclubs und Admin nach Rolle), «Darstellung» (System/Hell/Dunkel, `ThemeSchalter voll`) und ganz unten «Abmelden» (`components/AbmeldenKnopf.tsx`). `InstallMenueEintrag.tsx` gelöscht, «Sniixx als App» stand schon auf /profil.
+  - Platz für die Leiste:
+    - `--leiste-hoehe` (globals.css, über `:has([data-leiste])`, nur unter lg). Darum ist `body` unten gepolstert, und der Coach-Chat zieht die Höhe ab.
+    - `viewportFit: "cover"` und Polster für Home-Balken und Querformat.
+    - Das Erklär-Blatt hält den letzten Satz über dem Home-Balken.
+  - Layout: Die Rollenabfrage je Seitenaufruf für den Admin-Eintrag entfällt (Admin steht als Kachel auf /profil, die Seite kennt die Rolle).
+  - Coach:
+    - `lib/appWegweiser.ts` nennt Wege als «Coach» → … bzw. «Profil» → «Verbindungen» (`wegZu`) und sagt „Ein Menü gibt es nicht“. Darstellung und Abmelden stehen beim Profil, die Messenger-Zeile folgt demselben Weg. Der Wegweiser hat jetzt 4'983 Zeichen, die Grenze im Test bleibt 5'000.
+    - „unter «Plan»“ statt „unter Trainingsplan“ an zehn Stellen: Begrüssung im Chat, Abschluss der Einrichtung, Werkzeug-Antworten, Meldungen nach dem Planbau.
+    - «Heute» statt „Dashboard“ auf den Fehlerseiten, auf /abo und /verbindungen, im Coach-Kontext und in zwei Werkzeugbeschreibungen.
+    - Der App-Hinweis „installiert“ auf /profil sagt nicht mehr „oben rechts“.
+- **Was jetzt gilt:** Regel „Leiste statt Menü“ in REGELN.md, die Wegweiser-Regel ist nachgeführt.
+- **Verifiziert:**
+  - tsc 0. ESLint auf den geänderten Dateien: 0 Fehler, 2 Warnungen, beide schon vorher da (`knopfAus` in /verbindungen, `leseBudget` in lib/plan.ts).
+  - Volle Suite auf dem ersten Stand: 7'641 Tests, 7'624 grün, 0 rot, 16 übersprungen (Supabase, Marketing-Playwright), 1 `todo` (App-Symbol der Sync-App, war schon vorher rot). Auf dem Endstand nochmals: 7'642 Tests, 7'625 grün, 0 rot, dieselben 16 übersprungen und 1 `todo`.
+  - Neuer Wächter `tests/leiste.test.mjs` mit 10 Tests. Nachgeführt: appWegweiser (schärfer: Darstellung und Abmelden beim Profil, ThemeSchalter nicht mehr als Quelle), verkaufsreife, runclubSichtbarkeit, probezeitBalken.
+  - **25 Gegenproben** in 29 Läufen, am Ende jede rot mit dem erwarteten Testnamen, danach byte-gleich zurück (Prüfsummen). Drei waren zuerst grün und haben die Tests geschärft: Abmelden aus dem Wegweiser gestrichen, «Darstellung» umbenannt (der Hell/Dunkel-Knopf trug das Wort), Knopf „Ausloggen“ (das Wort steckt in `AbmeldenKnopf`).
+  - Vercel-Vorschau des PR gebaut (`next build` grün).
+  - Sichtprüfung mit Playwright, lokales Testkonto (Bypass in `auth.ts`/`proxy.ts` danach entfernt, beide byte-gleich mit main, Testkonto gelöscht):
+    - 390 px hell und dunkel, 320, 768, 1024 und 1440 (hell und dunkel): die Leiste 57 px, bündig unten, kein seitliches Rollen.
+    - Die Fusszeile endet genau über der Leiste. Bei 320 px braucht der längste Name („Analyse“) 42 von 64 px.
+    - Ab 1024 px keine Leiste und kein Polster, die Punkte stehen in der Kopfzeile.
+    - Mit Finger weicht die Leiste beim Tippen im Chat und kommt danach zurück, mit Maus bei 700 px bleibt sie.
+    - /einwilligung und /einrichten ohne Leiste, mit «Abmelden» oben.
+    - Kacheln: als Admin 8, als Athlet 6. Auf /verbindungen leuchtet «Profil» ohne `aria-current`.
+    - Abmelden führt zu POST /api/auth/logout und dann auf /login. «Darstellung» setzt bzw. entfernt `data-theme`.
+    - Keine Konsolenfehler. Ohne Sitzung (/start, /login): keine Leiste, «Anmelden» oben.
+- **Nicht verifizierbar von hier:**
+  - ein echtes iPhone oder Android: Home-Balken und Querformat mit `viewportFit: "cover"`, die Tastatur im Chat, die installierte App;
+  - der neue Wortlaut des Wegweisers mit dem echten Chat-Modell (REGELN verlangt die Probe; hier fehlt der OpenRouter-Schlüssel).
+- **Offen:**
+  - Fynn: auf dem iPhone ansehen, in Safari und als installierte App (Leiste über dem Home-Balken, Tastatur im Coach-Chat, Querformat).
+  - Den Wegweiser mit dem echten Chat-Modell proben, mit „Wo verbinde ich WhatsApp?“, „Wo melde ich mich ab?“ und „Wo stelle ich den Dunkelmodus ein?“.
+  - Die App-Screenshots der Website (`site/public/bilder`) zeigen noch den Menü-Knopf. Neu schiessen mit `site/werkzeug/bilder` (rund zehn Minuten, Demo-Konto).
