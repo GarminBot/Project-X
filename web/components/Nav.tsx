@@ -4,11 +4,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import AbmeldenKnopf from "./AbmeldenKnopf";
+import MehrMenue, { mehrEintraege } from "./MehrMenue";
 import NavSymbol from "./NavSymbol";
 import ThemeSchalter from "./ThemeSchalter";
 import Wortmarke from "./Wortmarke";
 import Zeichen from "./Zeichen";
-import { LEISTE, UNTER_PROFIL } from "@/lib/appMenue";
+import { LEISTE, MEHR } from "@/lib/appMenue";
 
 /**
  * Kopfzeile und Leiste — EINE Liste, kein Menü.
@@ -18,13 +19,17 @@ import { LEISTE, UNTER_PROFIL } from "@/lib/appMenue";
  * die wichtigsten punkte wie bei tiktok lder insta unten in eine leiste
  * packen“. Seither:
  *
- *   - Fünf Punkte in einer Leiste: auf Handy und Tablet unten, ab lg (1024 px)
- *     oben in der Kopfzeile — eine Leiste am unteren Rand eines grossen
- *     Bildschirms waere weit weg vom Inhalt. Beide zeichnen LEISTE aus
- *     lib/appMenue.ts; eine Seite ist bei jeder Breite gleich erreichbar.
- *   - Alles andere steht als Kachel oben auf /profil, dem Punkt «Mehr» (☰,
- *     components/profil/MehrKacheln.tsx), dazu Darstellung und Abmelden. Der
- *     Punkt hiess zuerst «Profil» — dort suchte niemand Freunde oder Admin.
+ *   - Fünf Plätze in einer Leiste: auf dem Handy unten, ab md (768 px, Tablet
+ *     und Rechner) rechtsbuendig oben in der Kopfzeile, neben dem Mond (Fynn:
+ *     „Auf tablet laptop etc soll es rechts bündig sein oben in der
+ *     kopfzeile... also das ganze menüband“). Vier Seiten aus LEISTE
+ *     (lib/appMenue.ts), ganz rechts der Knopf «Mehr» (☰).
+ *   - «Mehr» oeffnet eine Liste mit allem anderen (components/MehrMenue.tsx):
+ *     ueber der Leiste, rechtsbuendig ueber dem Knopf, ab md unter «Mehr» in
+ *     der Kopfzeile. Fynn am selben Abend, mit eingezeichnetem Rahmen: „wenn
+ *     ich auf mehr klicke soll wie ein drop up menü kommen“. Davor fuehrte der
+ *     Punkt («Profil», dann «Mehr») auf /profil mit Kacheln — dort suchte
+ *     niemand Freunde oder Admin.
  *   - Der Coach steht in der Mitte auf Signalrot, wie das „+“ bei TikTok — die
  *     eine Hauptaktion. Die aktive Seite zeigt ihr Symbol gefuellt und den
  *     Namen in Tinte, nie in Rot.
@@ -46,16 +51,6 @@ const OHNE_LEISTE = ["/login", "/passwort-neu", "/willkommen", "/einwilligung", 
 
 function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
-}
-
-/**
- * Leuchtet der Punkt? Die Seite selbst — und «Mehr» auch auf den Seiten, die
- * als Kachel darunter liegen (Freunde, Verbindungen, Abo …): wie das Profil
- * bei Instagram in seinen Unterseiten. Man sieht, wo man ist und wohin es
- * zurueckgeht. aria-current="page" bleibt der Seite selbst vorbehalten.
- */
-function leuchtet(pathname: string, href: string) {
-  return isActive(pathname, href) || (href === "/profil" && UNTER_PROFIL.some((m) => isActive(pathname, m.href)));
 }
 
 function ohneLeiste(pathname: string) {
@@ -109,9 +104,50 @@ function useTippt(): boolean {
   return tippt;
 }
 
-export default function Nav({ angemeldet }: { angemeldet: boolean }) {
+/** Was Kopfzeile und Leiste zum Knopf «Mehr» wissen muessen. */
+type MehrLage = {
+  admin: boolean;
+  offen: boolean;
+  /** Die Liste ist offen, oder man steht auf einer ihrer Seiten (Profil, Freunde, Abo …). */
+  leuchtet: boolean;
+  aufZu: () => void;
+  schliessen: () => void;
+  istHier: (href: string) => boolean;
+};
+
+export default function Nav({ angemeldet, admin = false }: { angemeldet: boolean; admin?: boolean }) {
   const pathname = usePathname() ?? "";
   const mitLeiste = angemeldet && !ohneLeiste(pathname);
+
+  // Offen heisst: offen AUF DIESER SEITE. Wechselt die Seite — ein Eintrag,
+  // ein Punkt der Leiste, Abmelden, der Zurueck-Knopf —, ist die Liste zu,
+  // ohne setState in einem Effect (das loest eine Render-Kaskade aus).
+  const [offenAuf, setOffenAuf] = useState<string | null>(null);
+  const offen = offenAuf === pathname;
+  const istHier = (href: string) => isActive(pathname, href);
+  const mehr: MehrLage = {
+    admin,
+    offen,
+    leuchtet: offen || mehrEintraege(admin).some((e) => istHier(e.href)),
+    aufZu: () => setOffenAuf((v) => (v === pathname ? null : pathname)),
+    schliessen: () => setOffenAuf(null),
+    istHier,
+  };
+
+  // Escape schliesst und gibt den Fokus an den Knopf zurueck — sonst haengt
+  // die Tastatur in einer Liste, die optisch schon zu ist.
+  useEffect(() => {
+    if (!offen) return;
+    const ab = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOffenAuf(null);
+      // Der sichtbare der beiden Knoepfe: unten in der Leiste oder in der Kopfzeile.
+      const knopf = [...document.querySelectorAll<HTMLButtonElement>("[data-mehr-knopf]")].find((k) => k.offsetParent !== null);
+      knopf?.focus();
+    };
+    document.addEventListener("keydown", ab);
+    return () => document.removeEventListener("keydown", ab);
+  }, [offen]);
 
   return (
     <>
@@ -130,9 +166,9 @@ export default function Nav({ angemeldet }: { angemeldet: boolean }) {
             <Wortmarke className="h-6 w-auto shrink-0" />
           </Link>
 
-          {mitLeiste && <KopfReiter pathname={pathname} />}
-
           <div className="ml-auto flex shrink-0 items-center gap-1">
+            {/* Ab md die Leiste, als ganzes Band rechtsbuendig vor dem Mond. */}
+            {mitLeiste && <KopfReiter pathname={pathname} mehr={mehr} />}
             {/* Der schnelle Wechsel hell/dunkel; die volle Wahl mit „System“
                 steht auf /profil unter «Darstellung». Ohne Sitzung ist er der
                 einzige Weg an die dunkle Fassung. */}
@@ -142,26 +178,34 @@ export default function Nav({ angemeldet }: { angemeldet: boolean }) {
                 Anmelden
               </Link>
             )}
-            {angemeldet && !mitLeiste && <AbmeldenKnopf klein />}
+            {angemeldet && !mitLeiste && <AbmeldenKnopf art="klein" />}
           </div>
         </div>
       </header>
 
-      {mitLeiste && <UntereLeiste pathname={pathname} />}
+      {/* Daneben tippen schliesst die Liste. Unter Kopfzeile (z-20) und Leiste
+          (z-30), damit ein Tipp auf einen anderen Punkt gleich dorthin fuehrt
+          statt erst nur zu schliessen. Nicht in der Tab-Folge: mit der
+          Tastatur schliesst Escape. */}
+      {mitLeiste && offen && (
+        <button type="button" tabIndex={-1} aria-label="Mehr schliessen" onClick={mehr.schliessen} className="fixed inset-0 z-[19] cursor-default" />
+      )}
+
+      {mitLeiste && <UntereLeiste pathname={pathname} mehr={mehr} />}
     </>
   );
 }
 
-/** Ab lg: dieselben fuenf Punkte in der Kopfzeile, Symbol und Name nebeneinander. */
-function KopfReiter({ pathname }: { pathname: string }) {
+/** Ab md: dieselben Plaetze rechtsbuendig in der Kopfzeile, Symbol und Name nebeneinander. */
+function KopfReiter({ pathname, mehr }: { pathname: string; mehr: MehrLage }) {
   return (
-    <nav aria-label="Hauptnavigation" className="ml-6 hidden items-center gap-1 lg:flex">
+    <nav aria-label="Hauptnavigation" className="mr-2 hidden items-center gap-1 md:flex">
       {LEISTE.map((m) => {
-        const aktiv = leuchtet(pathname, m.href);
-        const seite = isActive(pathname, m.href) ? "page" : undefined;
+        const aktiv = isActive(pathname, m.href);
+        const seite = aktiv ? "page" : undefined;
         if (m.href === "/coach") {
           return (
-            <Link key={m.href} href={m.href} aria-current={seite} className="knopf-klein mx-1 gap-1.5 px-3.5">
+            <Link key={m.href} href={m.href} aria-current={seite} onClick={mehr.schliessen} className="knopf-klein mx-1 gap-1.5 px-3.5">
               <NavSymbol href={m.href} className="h-[17px] w-[17px]" />
               {m.label}
             </Link>
@@ -172,47 +216,65 @@ function KopfReiter({ pathname }: { pathname: string }) {
             key={m.href}
             href={m.href}
             aria-current={seite}
+            onClick={mehr.schliessen}
             // Toenung und Tinte wie der Chip der Vorlage — Signalrot als
             // Schrift auf der Toenung haette nur 4.0:1.
-            className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[13.5px] transition-colors duration-150 ${
-              aktiv ? "bg-brand-tint font-semibold text-ink" : "text-muted hover:bg-surface-2 hover:text-ink"
-            }`}
+            className={`${CHIP} ${aktiv ? CHIP_AKTIV : CHIP_RUHIG}`}
           >
             <NavSymbol href={m.href} gefuellt={aktiv} className="h-[18px] w-[18px]" />
             {m.label}
           </Link>
         );
       })}
+      <span className="relative">
+        <button
+          type="button"
+          data-mehr-knopf=""
+          aria-expanded={mehr.offen}
+          aria-controls={mehr.offen ? "mehr-oben" : undefined}
+          onClick={mehr.aufZu}
+          className={`${CHIP} ${mehr.leuchtet ? CHIP_AKTIV : CHIP_RUHIG}`}
+        >
+          <NavSymbol href="mehr" gefuellt={mehr.leuchtet} className="h-[18px] w-[18px]" />
+          {MEHR}
+        </button>
+        {mehr.offen && <MehrMenue id="mehr-oben" richtung="runter" admin={mehr.admin} aktiv={mehr.istHier} schliessen={mehr.schliessen} />}
+      </span>
     </nav>
   );
 }
 
+const CHIP = "inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[13.5px] transition-colors duration-150";
+const CHIP_AKTIV = "bg-brand-tint font-semibold text-ink";
+const CHIP_RUHIG = "text-muted hover:bg-surface-2 hover:text-ink";
+
 /**
- * Unter lg: die Leiste am unteren Rand. data-leiste setzt --leiste-hoehe
+ * Unter md (Handy): die Leiste am unteren Rand. data-leiste setzt --leiste-hoehe
  * (app/globals.css): um so viel ist die Seite unten gepolstert, und so viel
  * zieht der Coach-Chat von seiner Hoehe ab. Beim Tippen bleibt das Element
  * im Dokument und wird nur ausgeblendet — die Seite springt dann nicht.
  */
-function UntereLeiste({ pathname }: { pathname: string }) {
+function UntereLeiste({ pathname, mehr }: { pathname: string; mehr: MehrLage }) {
   const tippt = useTippt();
   return (
     <nav
       aria-label="Hauptnavigation"
       data-leiste=""
-      className={`fixed inset-x-0 bottom-0 z-30 border-t border-surface-border bg-background/95 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur lg:hidden ${
+      className={`fixed inset-x-0 bottom-0 z-30 border-t border-surface-border bg-background/95 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur md:hidden ${
         tippt ? "invisible" : ""
       }`}
     >
       <ul className="mx-auto grid h-14 max-w-lg grid-cols-5">
         {LEISTE.map((m) => {
-          const aktiv = leuchtet(pathname, m.href);
+          const aktiv = isActive(pathname, m.href);
           const coach = m.href === "/coach";
           return (
             <li key={m.href}>
               <Link
                 href={m.href}
-                aria-current={isActive(pathname, m.href) ? "page" : undefined}
-                className="flex h-full flex-col items-center justify-center gap-[3px] transition-transform duration-150 ease-out active:scale-[0.94]"
+                aria-current={aktiv ? "page" : undefined}
+                onClick={mehr.schliessen}
+                className={PLATZ}
               >
                 {coach ? (
                   // Weiss nur auf bg-brand-fill (Signalrot-Regel).
@@ -229,7 +291,27 @@ function UntereLeiste({ pathname }: { pathname: string }) {
             </li>
           );
         })}
+        {/* Der fuenfte Platz: kein Ziel, sondern der Knopf zur Liste. Sie
+            klappt rechtsbuendig ueber ihm auf (relative: daran haengt sie). */}
+        <li className="relative">
+          <button
+            type="button"
+            data-mehr-knopf=""
+            aria-expanded={mehr.offen}
+            aria-controls={mehr.offen ? "mehr-unten" : undefined}
+            onClick={mehr.aufZu}
+            className={`${PLATZ} w-full`}
+          >
+            <span className="grid h-7 place-items-center">
+              <NavSymbol href="mehr" gefuellt={mehr.leuchtet} className={`h-6 w-6 ${mehr.leuchtet ? "text-ink" : "text-muted"}`} />
+            </span>
+            <span className={`text-[11px] leading-none ${mehr.leuchtet ? "font-semibold text-ink" : "font-medium text-muted"}`}>{MEHR}</span>
+          </button>
+          {mehr.offen && <MehrMenue id="mehr-unten" richtung="hoch" admin={mehr.admin} aktiv={mehr.istHier} schliessen={mehr.schliessen} />}
+        </li>
       </ul>
     </nav>
   );
 }
+
+const PLATZ = "flex h-full flex-col items-center justify-center gap-[3px] transition-transform duration-150 ease-out active:scale-[0.94]";

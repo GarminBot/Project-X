@@ -1,14 +1,14 @@
 /**
- * Die Symbole der Navigation — je Ziel eins, nach Pfad.
+ * Die Symbole der Navigation — je Ziel eins, nach Pfad; dazu "mehr" für den
+ * Knopf, der die Liste öffnet (kein Pfad, er führt nirgends hin).
  *
- * Für die fünf Punkte der Leiste gibt es zwei Fassungen wie bei TikTok und
+ * Für die Plätze der Leiste gibt es zwei Fassungen wie bei TikTok und
  * Instagram: Umriss für die anderen, gefüllt für die Seite, auf der man ist.
- * Die Kacheln unter «Mehr» brauchen nur den Umriss. Der Coach steht immer
- * weiss auf seinem roten Knopf und hat deshalb keine gefüllte Fassung.
+ * Die Einträge der Liste hinter «Mehr» brauchen nur den Umriss. Der Coach
+ * steht immer weiss auf seinem roten Knopf und hat keine gefüllte Fassung.
  *
- * Ohne "use client" und ohne Zustand: die Leiste (Client) und die Kacheln
- * auf /profil (Server) zeichnen dieselben Symbole. Die Beschriftungen stehen
- * NICHT hier, sondern in lib/appMenue.ts.
+ * Ohne Zustand: Leiste und Liste (components/MehrMenue.tsx) zeichnen dieselben
+ * Symbole. Die Beschriftungen stehen NICHT hier, sondern in lib/appMenue.ts.
  */
 
 import type { ReactNode } from "react";
@@ -77,16 +77,24 @@ export default function NavSymbol({ href, gefuellt = false, className }: Props) 
         svg(saeulen)
       );
     }
-    case "/profil":
-      // «Mehr»: drei Striche (☰). Ein Strich hat keine Fläche — die aktive
-      // Fassung ist kräftiger statt gefüllt.
+    case "mehr":
+      // Der Knopf «Mehr»: drei Striche (☰). Ein Strich hat keine Fläche — die
+      // aktive Fassung (Liste offen oder eine ihrer Seiten) ist kräftiger.
       return (
         <svg viewBox="0 0 24 24" className={className} aria-hidden="true" focusable="false" {...UMRISS} strokeWidth={gefuellt ? 2.6 : 1.8}>
           <path d="M4 6.5h16M4 12h16M4 17.5h16" />
         </svg>
       );
 
-    // ── Die Kacheln unter «Mehr» ───────────────────────────────────────
+    // ── Die Einträge der Liste hinter «Mehr» ───────────────────────────
+    case "/profil":
+      return svg(
+        <>
+          <circle cx="12" cy="8.2" r="3.7" />
+          <path d="M4.8 20.4c.5-3.6 3.5-5.95 7.2-5.95s6.7 2.35 7.2 5.95" />
+        </>,
+      );
+
     case "/freunde":
       return svg(
         <>

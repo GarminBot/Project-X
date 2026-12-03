@@ -41,9 +41,7 @@ import { ZyklusSchalter } from "@/components/profil/Schalter";
 import PdfAblage from "@/components/profil/PdfAblage";
 import { Abschnitt } from "@/components/analytics/klartext/Rahmen";
 import AppInstallieren from "@/components/AppInstallieren";
-import AbmeldenKnopf from "@/components/AbmeldenKnopf";
 import ThemeSchalter from "@/components/ThemeSchalter";
-import MehrKacheln from "@/components/profil/MehrKacheln";
 import { dauerText } from "@/lib/zeitformat";
 import { bewertungVon } from "@/lib/bewertungRepo";
 import { darfErscheinen, istInsider, profilStatusText, sterneText } from "@/lib/bewertung";
@@ -182,14 +180,6 @@ export default async function ProfilPage({
           ))}
         </div>
       ) : null}
-
-      {/* ── MEHR ───────────────────────────────────────────────────────────
-          Was nicht in der Leiste steht (02.12.2026, kein Menue mehr): als
-          Kacheln gleich unter dem Kopf, wie bei TikTok und Instagram hinter
-          dem Profil. Die Liste kommt aus lib/appMenue.ts. */}
-      <div className="rise rise-1">
-        <MehrKacheln admin={hatAdminZugang(profile.role)} />
-      </div>
 
       {/* ── DEIN SPORT ─────────────────────────────────────────────────── */}
       <div className="rise rise-2">
@@ -574,11 +564,6 @@ export default async function ProfilPage({
           <ResetCoachButton action={resetCoachKnowledgeAction} />
         </Abschnitt>
 
-        {/* Ganz unten, wie in den Einstellungen jeder App — bis zum
-            02.12.2026 der letzte Eintrag im Menue. */}
-        <div className="border-t border-hairline pt-6">
-          <AbmeldenKnopf />
-        </div>
       </div>
     </div>
   );

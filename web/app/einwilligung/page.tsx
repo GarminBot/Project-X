@@ -59,7 +59,7 @@ export default async function EinwilligungSeite({ searchParams }: { searchParams
           </li>
           <li>
             Gespeichert wird in Zürich. Sniixx verkauft nichts und betreibt keine Werbung. Exportieren und löschen kannst du
-            alles jederzeit in der App unter «Mehr» → «Konto».
+            alles jederzeit in der App unter «Mehr» → «Profil».
           </li>
         </ul>
         <p className="text-muted">
@@ -102,11 +102,11 @@ export default async function EinwilligungSeite({ searchParams }: { searchParams
       </form>
 
       <p className="rise rise-3 max-w-[60ch] text-[13px] leading-relaxed text-faint">
-        Nicht einverstanden? Dann kann Sniixx nicht mit deinen Daten arbeiten. Unter{" "}
+        Nicht einverstanden? Dann kann Sniixx nicht mit deinen Daten arbeiten. Unter «Mehr» →{" "}
         <Link href="/profil" className={LINK}>
-          «Mehr»
+          «Profil»
         </Link>{" "}
-        → «Konto» kannst du alles herunterladen und dein Konto löschen.
+        kannst du alles herunterladen und dein Konto löschen.
       </p>
     </div>
   );

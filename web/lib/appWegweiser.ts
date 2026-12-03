@@ -17,9 +17,10 @@
 // ── WAS HIER GILT ──────────────────────────────────────────────────────────
 //
 // - Die Punkte kommen aus lib/appMenue.ts, derselben Liste, die die Leiste
-//   und die Kacheln auf /profil zeichnen. Ein Menü gibt es seit dem
-//   02.12.2026 nicht mehr: fünf Punkte stehen in der Leiste, der Rest als
-//   Kachel unter «Mehr» (/profil) — so nennt der Coach auch den Weg (wegZu).
+//   und die Liste hinter «Mehr» zeichnen. Ein Menü oben rechts gibt es seit
+//   dem 02.12.2026 nicht mehr: vier Seiten stehen in der Leiste, rechts
+//   daneben der Knopf «Mehr», der eine Liste mit allem anderen öffnet — so
+//   nennt der Coach auch den Weg (wegZu: «Mehr» → «Verbindungen»).
 // - Jede `beschriftung` und jeder `knopf` steht genau so auf dem Bildschirm.
 //   tests/appWegweiser.test.mjs sucht jede davon in den Dateien, die die
 //   Seite zeichnen. Zieht ein Abschnitt um oder heisst er anders, wird der
@@ -36,7 +37,7 @@
 //
 // Ohne Imports ausser der Liste aus lib/appMenue.ts: der Test lädt die Datei direkt.
 
-import { APP_MENUE, LEISTE } from "./appMenue";
+import { APP_MENUE, LEISTE, MEHR } from "./appMenue";
 
 export type WegweiserOrt = {
   /** Abschnitt, Reiter oder Feld — genau so beschriftet wie auf dem Bildschirm. */
@@ -50,7 +51,7 @@ export type WegweiserOrt = {
 };
 
 export type WegweiserSeite = {
-  /** Pfad der Seite — muss in lib/appMenue.ts stehen (Leiste oder Kachel unter «Mehr»). */
+  /** Pfad der Seite — muss in lib/appMenue.ts stehen (Leiste oder Liste hinter «Mehr»). */
   pfad: string;
   /** Wofür die Seite da ist, ein paar Worte. */
   kurz: string;
@@ -135,7 +136,7 @@ export const WEGWEISER: readonly WegweiserSeite[] = [
   },
   {
     pfad: "/profil",
-    kurz: "dein Profil, Stammdaten und Konto",
+    kurz: "Stammdaten und Konto",
     orte: [
       { beschriftung: "Dein Sport", was: "Hauptsportart, Hybrid, Level", werkzeug: "update_athlete_settings" },
       {
@@ -152,7 +153,6 @@ export const WEGWEISER: readonly WegweiserSeite[] = [
       // Bis zum 02.12.2026 im Menü der Kopfzeile.
       { beschriftung: "Darstellung", was: "hell oder dunkel" },
       { beschriftung: "Neu anfangen", was: "löscht Ziel, Gedächtnis und Chatverlauf" },
-      { beschriftung: "Abmelden" },
     ],
   },
   {
@@ -227,7 +227,10 @@ export const WEGWEISER: readonly WegweiserSeite[] = [
   },
 ];
 
-/** Der Name eines Punkts zu einem Pfad, genau wie in Leiste und Kacheln. */
+/** In der Liste hinter «Mehr» selbst, unter den Seiten (components/MehrMenue.tsx). */
+export const MEHR_ZUSATZ: readonly WegweiserOrt[] = [{ beschriftung: "Abmelden" }];
+
+/** Der Name eines Punkts zu einem Pfad, genau wie in Leiste und Liste. */
 export function menuepunkt(pfad: string): string {
   const eintrag = APP_MENUE.find((m) => m.href === pfad);
   if (!eintrag) throw new Error(`appWegweiser: ${pfad} steht nicht in lib/appMenue.ts`);
@@ -235,13 +238,13 @@ export function menuepunkt(pfad: string): string {
 }
 
 /**
- * Der Weg zu einem Punkt, so wie er ihn sieht: «Coach» für einen Punkt der
- * Leiste, «Mehr» → «Verbindungen» für eine Kachel auf /profil.
+ * Der Weg zu einem Punkt, so wie er ihn sieht: «Coach» für eine Seite der
+ * Leiste, «Mehr» → «Verbindungen» für einen Eintrag der Liste dahinter.
  */
 export function wegZu(pfad: string): string {
   const eintrag = APP_MENUE.find((m) => m.href === pfad);
   if (!eintrag) throw new Error(`appWegweiser: ${pfad} steht nicht in lib/appMenue.ts`);
-  return eintrag.ort === "leiste" ? `«${eintrag.label}»` : `«${menuepunkt("/profil")}» → «${eintrag.label}»`;
+  return eintrag.ort === "leiste" ? `«${eintrag.label}»` : `«${MEHR}» → «${eintrag.label}»`;
 }
 
 function ortText(o: WegweiserOrt): string {
@@ -259,7 +262,7 @@ export function wegweiserText(): string {
   const zeilen = [
     "## Wo was in der App steht",
     "",
-    `Fragt er, wo er etwas findet oder einstellt, nimm den Weg aus dieser Liste — nie geraten. Sagte eine frühere Antwort von dir etwas anderes, war sie falsch: sag ihm das. Nenn den Weg so, wie er ihn sieht: Punkt → Abschnitt oder Knopf, die Namen in «» genau wie beschriftet. Ein Menü oben rechts gibt es nicht mehr: ${LEISTE.map((m) => `«${m.label}»`).join(", ")} stehen in der Leiste (Handy unten, Computer oben), alles andere als Kachel unter «${menuepunkt("/profil")}». Schreib ihm nie einen Pfad wie /coach oder /verbindungen — er sieht nur diese Namen. Steht ein [Werkzeug] dabei, stellst du es ihm auf Wunsch auch selbst um — biete das an. Ohne [Werkzeug] kann nur er es tun: biete dann nicht an, es selbst zu erledigen. Was hier nicht steht, weisst du nicht sicher; sag das, statt eine Seite zu nennen.`,
+    `Fragt er, wo er etwas findet oder einstellt, nimm den Weg aus dieser Liste — nie geraten. Sagte eine frühere Antwort von dir etwas anderes, war sie falsch: sag ihm das. Nenn den Weg so, wie er ihn sieht: Punkt → Abschnitt oder Knopf, die Namen in «» genau wie beschriftet. Ein Menü oben rechts gibt es nicht mehr: ${LEISTE.map((m) => `«${m.label}»`).join(", ")} stehen in der Leiste (Handy unten, sonst oben), daneben «${MEHR}» mit allem anderen. Schreib ihm nie einen Pfad wie /coach oder /verbindungen — er sieht nur diese Namen. Steht ein [Werkzeug] dabei, stellst du es ihm auf Wunsch auch selbst um — biete das an. Ohne [Werkzeug] kann nur er es tun: biete dann nicht an, es selbst zu erledigen. Was hier nicht steht, weisst du nicht sicher; sag das, statt eine Seite zu nennen.`,
   ];
   for (const s of WEGWEISER) {
     const teile = [`- ${wegZu(s.pfad)}: ${s.kurz}.`];
@@ -268,6 +271,7 @@ export function wegweiserText(): string {
     if (s.nicht) teile.push(`${s.nicht}.`);
     zeilen.push(teile.join(" "));
   }
+  zeilen.push(`- «${MEHR}» → ${MEHR_ZUSATZ.map(ortText).join(", ")}.`);
   return zeilen.join("\n");
 }
 

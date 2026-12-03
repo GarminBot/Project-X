@@ -5060,3 +5060,30 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - Zwei DB-Tests waren zuerst rot, weil der Container Postgres beendet hatte (ECONNREFUSED). Nach dem Neustart waren sie grün.
   - Volle Suite: 7'642 Tests, 7'625 grün, 0 rot, 16 übersprungen, 1 `todo` (wie vorher). Vercel-Vorschau von #39 gebaut.
   - Sichtprüfung (Playwright, Testkonto, Bypass danach entfernt, `auth.ts`/`proxy.ts` gleich wie main) bei 390 hell und dunkel, 320 und 1440: «Mehr» aktiv auf /profil, leuchtet auf /verbindungen, Kacheln mit Runclubs und Admin, kein seitliches Rollen, keine Konsolenfehler.
+
+**«Mehr» klappt eine Liste auf (2026-12-02, spät abends):**
+- **Gefragt** (Screenshot von /profil mit den Kacheln, ein Rahmen über «Mehr» eingezeichnet): *„Ne gefällt mir noch nicht. Ich möchte kicht, dass wenn ich auf mehr drücke, dann einfach das profil kommt, wenn ich auf mehr klicke soll wie ein drop up menü kommen (wie eingezeichnet) wo dann die verschiedenen sachen sind...“*
+- **Gemacht:**
+  - «Mehr» ist ein Knopf und öffnet `components/MehrMenue.tsx`. Darin stehen Profil, Freunde, Ernährung, Verbindungen, KI-Apps, Abo, Tools, Runclubs und Admin nach Rolle, ganz unten Abmelden.
+  - Auf Handy und Tablet klappt die Liste rechtsbündig über der Leiste auf, ab lg unter «Mehr» in der Kopfzeile (160 ms, bei reduzierter Bewegung nur eingeblendet).
+  - Die Liste schliesst mit Escape, mit einem Tipp daneben, mit einem Eintrag oder Punkt der Leiste und mit jedem Seitenwechsel. «Mehr» leuchtet, solange sie offen ist oder man auf einer ihrer Seiten steht.
+  - `lib/appMenue.ts`: `ort` ist „leiste“ oder „mehr“, dazu `IM_MEHR` und `MEHR`. Die Leiste hat vier Seiten, «Mehr» ist der fünfte Platz.
+  - Das Layout fragt die Rolle wieder ab (`isAdmin`, mit dem Probezeit-Balken zusammen).
+  - /profil ist wieder nur das Profil: Kacheln und Abmelden-Knopf sind weg, `MehrKacheln.tsx` ist gelöscht.
+  - Der Wegweiser nennt Wege als «Mehr» → «Profil», «Mehr» → «Verbindungen» und «Mehr» → «Abmelden» (`MEHR_ZUSATZ`). Er hat 4'992 Zeichen, die Einleitung ist gekürzt.
+  - Die Texte zu Profil und Zyklusdaten sagen „unter «Mehr» → «Profil»“.
+- **Verifiziert:**
+  - tsc 0, ESLint 0. Leisten-Wächter mit 10 Tests, Wegweiser-, Verkaufsreife- und Runclub-Wächter nachgeführt.
+  - **16 Gegenproben**, am Ende jede rot mit dem erwarteten Testnamen, danach byte-gleich zurück. Eine war zuerst grün: eine per `false &&` abgeschaltete Liste. Seither hält der Test `{mehr.offen && <MehrMenue …` fest.
+  - Zwei DB-Tests waren wieder rot, weil der Container Postgres zwischen den Runden beendet. Nach dem Neustart waren sie grün.
+  - Sichtprüfung mit Playwright (Testkonto, Bypass danach entfernt, `auth.ts`/`proxy.ts` gleich wie main):
+    - Die Liste öffnet sich, `aria-expanded` und «Mehr» werden fett. Sie schliesst mit einem Tipp daneben, mit Escape (Fokus zurück auf den Knopf), mit einem Eintrag (/verbindungen, danach leuchtet «Mehr»), mit zweimal «Mehr» und mit «Plan» bei offener Liste (führt direkt hin).
+    - Bei 390 px hell und dunkel, 320×568 (die Liste rollt in sich), 768 und 1440 (unter «Mehr» in der Kopfzeile).
+    - Kein seitliches Rollen, keine Konsolenfehler, /profil ohne Kacheln.
+- **Nachtrag, gleicher Abend:** *„Auf tablet laptop etc soll es rechts bündig sein oben in der kopfzeile... also das ganze menüband“*.
+  - Die Leiste wechselt jetzt ab md (768 px) statt ab lg in die Kopfzeile: `md:hidden` und `md:flex`, `--leiste-hoehe` gilt unter 48rem.
+  - Das Band steht im rechten Block der Kopfzeile, rechtsbündig vor dem Mond.
+  - Der Wegweiser sagt „(Handy unten, sonst oben)“ (4'989 Zeichen). Der Wächter hält md und die Lage vor dem Mond fest.
+  - Sichtprüfung: Bei 390 und 767 px steht die Leiste unten. Bei 768, 834, 1024 und 1440 px steht das Band rechtsbündig vor dem Mond, die Kopfzeile ist 57 px hoch, kein seitliches Rollen. «Mehr» klappt rechtsbündig darunter auf (bei 768 px von 456 bis 696, bei 1440 px von 1120 bis 1360).
+  - Das iPad mini im Hochformat (744 px) liegt unter md und bekommt die Leiste unten.
+- **Volle Suite auf dem Endstand von #40:** 7'642 Tests, 7'625 grün, 0 rot, 16 übersprungen, 1 `todo` (wie vorher). Vercel-Vorschau gebaut.

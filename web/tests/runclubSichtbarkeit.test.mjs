@@ -16,11 +16,11 @@ test("der Schalter entscheidet, nicht die Rolle allein", () => {
 
 test("Menue, Seiten und Beitritt fragen den Schalter", async (t) => {
   await t.test("Navigation", () => {
-    // Seit dem 02.12.2026 kein Menue mehr: Runclubs ist eine Kachel oben auf
-    // /profil (components/profil/MehrKacheln.tsx), nicht Teil der Leiste.
-    const kacheln = lies("../components/profil/MehrKacheln.tsx");
-    assert.match(kacheln, /darfRunclubsSehen\(admin\) \? \[\{ href: "\/runclubs"/, "die Kachel haengt am Schalter");
-    assert.match(kacheln, /\.\.\.UNTER_PROFIL,/, "die Kacheln zeichnen eine eigene Liste statt lib/appMenue.ts");
+    // Seit dem 02.12.2026 kein Menue oben rechts mehr: Runclubs steht in der
+    // Liste hinter «Mehr» (components/MehrMenue.tsx), nicht in der Leiste.
+    const liste = lies("../components/MehrMenue.tsx");
+    assert.match(liste, /darfRunclubsSehen\(admin\) \? \[\{ href: "\/runclubs"/, "der Eintrag haengt am Schalter");
+    assert.match(liste, /\.\.\.IM_MEHR,/, "die Liste zeichnet eine eigene Liste statt lib/appMenue.ts");
     assert.doesNotMatch(lies("../lib/appMenue.ts"), /href: "\/runclubs"/, "kein fester Eintrag in der Navigation (lib/appMenue.ts)");
     assert.doesNotMatch(lies("../components/Nav.tsx"), /\/runclubs/, "die Leiste fuehrt an der Liste vorbei auf /runclubs");
   });

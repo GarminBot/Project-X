@@ -225,7 +225,7 @@ export default function CoachChat({
           next.push({ name: file.name, mediaType: "image/jpeg", dataBase64: await resizeImageToBase64(file) });
         } else if (file.type === "application/pdf") {
           if (file.size > MAX_PDF_BYTES) {
-            setAttachError(`${file.name} ist zu gross (max. 4 MB) — grössere PDFs bitte unter «Mehr» hochladen.`);
+            setAttachError(`${file.name} ist zu gross (max. 4 MB) — grössere PDFs bitte unter «Mehr» → «Profil» hochladen.`);
             continue;
           }
           next.push({ name: file.name, mediaType: "application/pdf", dataBase64: await readFileAsBase64(file) });
@@ -444,8 +444,8 @@ export default function CoachChat({
         Fusszeile zwei bis drei Zeilen, deshalb dort mehr Abzug — sonst rollt
         die ganze Seite um ein paar Pixel, und die Eingabezeile springt beim
         Tippen. Steht der Erinnerungsbalken der Probezeit darueber, geht auch
-        seine Hoehe ab (--balken-hoehe, app/globals.css), und unter lg die
-        der Leiste am unteren Rand (--leiste-hoehe, ab lg 0). */}
+        seine Hoehe ab (--balken-hoehe, app/globals.css), und unter md die
+        der Leiste am unteren Rand (--leiste-hoehe, ab md 0). */}
     <div className="flex h-[calc(100dvh-12rem-var(--balken-hoehe,0px)-var(--leiste-hoehe,0px))] min-h-[24rem] min-w-0 flex-col sm:h-[calc(100dvh-10rem-var(--balken-hoehe,0px)-var(--leiste-hoehe,0px))]">
       <h1 className="sr-only">Gespräch mit {name}</h1>
       <header className="border-b border-hairline pb-3">
