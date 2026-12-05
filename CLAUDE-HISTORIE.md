@@ -5087,3 +5087,12 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - Sichtprüfung: Bei 390 und 767 px steht die Leiste unten. Bei 768, 834, 1024 und 1440 px steht das Band rechtsbündig vor dem Mond, die Kopfzeile ist 57 px hoch, kein seitliches Rollen. «Mehr» klappt rechtsbündig darunter auf (bei 768 px von 456 bis 696, bei 1440 px von 1120 bis 1360).
   - Das iPad mini im Hochformat (744 px) liegt unter md und bekommt die Leiste unten.
 - **Volle Suite auf dem Endstand von #40:** 7'642 Tests, 7'625 grün, 0 rot, 16 übersprungen, 1 `todo` (wie vorher). Vercel-Vorschau gebaut.
+
+**Logo-Etiketten für den Bogen Avery Zweckform J4785 (2026-12-05, Chlauslauf-Morgen):**
+- **Gefragt** (mit einem Foto des Bogens J4785: zehn Namens-Etiketten für Textil, 80 × 50 mm, Inkjet): *„Ich hab hier auf aufklebe di ger. Mach mir bitte ein pdf mit unserem logo drauf für die einzelnen placketten“*.
+- **Gebaut:** `druck/etiketten.mjs` (`npm run etiketten`) setzt eine Seite A4 mit dem Logo mittig auf jeder Etikette, 58 mm breit. Zeichen, Abstand und Wortmarke stehen im Verhältnis von `.logo` auf den Flyern (`flyer.css`), die Pfade kommen aus `site/components/Wortmarke.tsx`. Dazu eine Probe mit den Umrissen für einen Testdruck auf Normalpapier und `--versatz x,y` für einen Drucker, der versetzt druckt. Beschrieben in `druck/README.md` unter «Etiketten».
+- **Die Masse des Bogens:** Zwei Websuchen fanden keine Masse, LibreOffice kennt J4785 nicht. Sie stammen aus der gLabels-Vorlage «Avery L4785» (Paket glabels-data 3.4.1): erste Etikette 18 mm von links und 13 mm von oben, Raster 95 × 55 mm, Eckradius 4 mm. Am Foto nachgemessen, an den Stanzlinien je Reihe (Hochpass, Profile): Reihenabstand 4,8 bis 5,1 mm, Spaltenabstand 14,5 bis 14,8 mm, Rand oben 12 bis 13 mm, links 17,6 mm. Von Auge sah der Reihenabstand auf dem Foto nach 2 mm aus, gemessen waren es 5.
+- **Verifiziert:**
+  - Das PDF mit 300 dpi gerastert: jede Kachel höchstens 0,13 mm neben ihrem Platz, das Logo 11 mm vom Rand links und rechts und 16,7 mm oben und unten, kein bedrucktes Pixel ausserhalb der Etiketten, kein Rasterbild.
+  - Acht Gegenproben, alle rot: Logo zu breit, Etikette verschoben, Logo nicht mittig, Schrift fehlt, Seite nicht A4, Rasterbild, Wortmarke.tsx anders, Farbe fehlt. Danach neu gerendert, pixelgleich mit den verschickten Dateien.
+  - **Nicht verifizierbar:** der Druck auf dem echten Bogen. Dafür gibt es die Probe.

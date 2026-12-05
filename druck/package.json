@@ -2,9 +2,10 @@
   "name": "sniixx-druck",
   "private": true,
   "type": "module",
-  "description": "Drucksachen von Sniixx (Flyer A5): HTML -> druckfertiges PDF mit Beschnitt, samt Pruefungen.",
+  "description": "Drucksachen von Sniixx (Flyer A5, Logo-Etiketten J4785): HTML -> druckfertiges PDF, samt Pruefungen.",
   "scripts": {
-    "flyer": "node render.mjs"
+    "flyer": "node render.mjs",
+    "etiketten": "node etiketten.mjs"
   },
   "dependencies": {
     "jsqr": "1.4.0",

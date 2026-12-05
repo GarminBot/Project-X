@@ -7,6 +7,9 @@ gesetzt, als druckfertiges PDF gerendert und vor der Ausgabe geprüft.
 Entschieden am 18.10.2026 aus drei Entwürfen (der dritte, «Foto», steht in der
 Git-Geschichte, ebenso die Chlauslauf-Entwürfe vom 04.11.).
 
+Dazu seit dem 05.12.2026 Etiketten mit dem Logo für den Bogen Avery Zweckform
+J4785 (ganz unten).
+
 ## Rendern
 
     cd druck
@@ -222,3 +225,51 @@ Kampagne angemeldet haben.
   Metadaten gespeichert (ein Foto kann den Aufnahmeort im EXIF tragen).
 - **Ein Gedankenstrich steht nie am Zeilenanfang:** `esc()` in `render.mjs`
   hängt ihn mit einem geschützten Leerzeichen ans Wort davor.
+
+## Etiketten mit dem Logo (Avery Zweckform J4785)
+
+Seit dem 05.12.2026 (Fynn, mit einem Foto des Bogens: „Mach mir bitte ein pdf
+mit unserem logo drauf für die einzelnen placketten“): auf jeder der zehn
+Namens-Etiketten des Bogens J4785 (Textil, 80 × 50 mm, Inkjet) das Logo,
+58 mm breit und mittig, im Verhältnis von `.logo` in `flyer.css` (Zeichen,
+Abstand, Wortmarke wie auf den Flyern), Pfade aus `site/components/Wortmarke.tsx`.
+
+    cd druck
+    node etiketten.mjs                     # Druckdatei, Probe, Vorschau
+    node etiketten.mjs --versatz 1,-0.5    # alles 1 mm nach rechts, 0,5 mm nach oben
+
+- `ausgabe/sniixx-etiketten-j4785.pdf`: die Druckdatei, eine Seite A4, nur das Logo.
+- `ausgabe/sniixx-etiketten-j4785-probe.pdf`: dieselbe Seite mit den Umrissen
+  der Etiketten und einer Zeile Anleitung, für Normalpapier.
+- `ausgabe/etiketten-vorschau.png`: die Probe als Bild, 150 dpi.
+
+**Drucken:** mit 100 % («Tatsächliche Grösse»), nie «An Seite anpassen», sonst
+schrumpft die Seite, und die unteren Reihen rutschen von den Etiketten. Zuerst
+die Probe auf Normalpapier drucken, auf den Bogen legen und gegen das Licht
+halten. Liegen die grauen Umrisse auf den Stanzlinien, passt es; sonst den
+Versatz ablesen und mit `--versatz` neu rendern. Den Bogen einzeln einlegen
+(nur Einzelblatteinzug, steht auf dem Bogen), die Kopfzeile «No. J4785» voraus.
+
+**Der Bogen:** A4, 2 × 5 Etiketten mit 4 mm Eckradius, die erste 18 mm von
+links und 13 mm von oben, Raster 95 × 55 mm. Die Masse stammen aus der
+gLabels-Vorlage «Avery L4785» (J4785 ist dieselbe Etikette für Inkjet) und sind
+am Foto des Bogens nachgemessen, an den Stanzlinien je Reihe: Reihenabstand 4,8
+bis 5,1 mm, Spaltenabstand 14,5 bis 14,8 mm, Rand oben 12 bis 13 mm, links
+17,6 mm (±1 mm, der Bogen war gewölbt). Die Ränder sind links und rechts
+(18/17 mm) und oben und unten (13/14 mm) fast gleich: ein um 180° gedreht
+eingelegter Bogen verschiebt um höchstens 1 mm. Ein anderer Bogen heisst
+`BOGEN`, `ETIKETTE` und `RASTER` oben in `etiketten.mjs` ändern.
+
+**Prüfungen** (Gegenproben am 05.12.2026: alle acht rot): jede Etikette auf
+0,05 mm am Platz, das Logo mittig und mindestens 5 mm vom Rand (ein Drucker
+zieht den Bogen um 1 bis 2 mm versetzt ein), die Schrift der Probe geladen, das
+PDF eine Seite A4 ohne Rasterbild und ohne Type-3-Schrift. Scheitert eine
+Prüfung, entsteht für diese Seite kein PDF.
+
+**Am PDF nachgemessen** (mit 300 dpi gerastert): jede Kachel höchstens 0,13 mm
+neben ihrem Platz, das ist ein halber CSS-Pixel. Ausserhalb der Etiketten ist
+kein Pixel bedruckt. Chromium schreibt die Seite als 209,89 × 297,01 mm, wie bei
+den Flyern innerhalb der 0,3 mm, die die Prüfung zulässt.
+
+Playwright 1.62.1 sucht seinen Chromium im Cache von `ms-playwright`. Liegt er
+woanders: `CHROMIUM=/pfad/zu/chrome node etiketten.mjs`.
