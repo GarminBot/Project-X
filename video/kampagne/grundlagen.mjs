@@ -235,6 +235,55 @@ export const GRUNDLAGEN = [
   },
 ];
 
+// ── Kurzfassung für den Drehzettel ──────────────────────────────────────────
+// Steht auf dem ausgedruckten Drehzettel unter «Vor dem Losgehen»
+// (werkzeug/kampagne-drehzettel.mjs): dieselben Regeln wie in GRUNDLAGEN, nur
+// kurz, dazu das Licht im Dunkeln. Wer oben etwas ändert, zieht es hier mit.
+// spalte: 1 links, 2 rechts; abhaken: mit Kästchen statt Punkten.
+export const CHECKLISTE = [
+  {
+    titel: "Handy",
+    spalte: 1,
+    abhaken: true,
+    punkte: [
+      "**4K, 25 fps.** «HDR-Video» aus (SDR). Formate «Hohe Effizienz», ProRes aus.",
+      "**Zeitlupe 1080p, 120 fps**, nur wo «120 fps» steht.",
+      "**Raster an, immer hochkant** (9:16), auch die Totalen.",
+      "**Belichtung und Schärfe sperren** (AE/AF-Sperre), dann etwa −0.5 dunkler.",
+      "**Flugmodus, Akku voll, Powerbank**, mindestens 30 GB frei.",
+      "Linse vor jeder Einstellung abwischen. Aus der warmen Tasche zwei Minuten liegen lassen, sonst beschlägt sie.",
+    ],
+  },
+  {
+    titel: "Uhr",
+    spalte: 1,
+    abhaken: true,
+    punkte: ["**Die Einheit von heute aus Sniixx liegt auf der Garmin** (im Plan «Auf der Uhr» prüfen). Nichts nachstellen."],
+  },
+  {
+    titel: "Beim Drehen",
+    spalte: 2,
+    abhaken: true,
+    punkte: [
+      "**Klappe:** vor jeder Einstellung die Shot-Nummer mit den Fingern zeigen und sagen, z. B. «Manifest LA 1, Shot 5, Take 2».",
+      "**Jede Einstellung mindestens dreimal.** Zwei Sekunden vorher starten, zwei danach stoppen, Bewegungen drei bis fünf Sekunden länger als im Drehbuch.",
+      "**Originalton immer mitlaufen lassen:** Schritte, Atem, Piepen der Uhr, Wasser. Bei Wind das Mikrofon mit der Hand abschirmen.",
+      "**Übergabe im Original** (AirDrop, Kabel, iCloud-Link), nie über WhatsApp. Ein Ordner je Video-Kennung.",
+    ],
+  },
+  {
+    titel: "Sicherheit und Recht",
+    spalte: 2,
+    abhaken: false,
+    punkte: [
+      "Jede erkennbare Person unterschreibt vor dem Dreh die Einwilligung.",
+      "Nur Wege ohne Verkehr. Im Winter nur auf Wegen und gemähten Wiesen, Äcker sind oft angesät.",
+      "Wasser nur knöcheltief, kein Eis. Unter 3 °C keine Wasser-Einstellung.",
+      "Im Dunkeln mit Licht und Reflektoren.",
+    ],
+  },
+];
+
 // ── Kleidung ───────────────────────────────────────────────────────────────
 export const KLEIDUNG = {
   warum:

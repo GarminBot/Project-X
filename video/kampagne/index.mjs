@@ -7,7 +7,7 @@ import { VIDEOS_BEWEIS } from "./videos-beweis.mjs";
 import { VIDEOS_MANIFEST } from "./videos-manifest.mjs";
 
 import { VORLAGE, VORLAGE_KUUTTI } from "./grundlagen.mjs";
-export { STAND, VORLAGE, VORLAGE_KUUTTI, GRUNDLAGEN, KLEIDUNG } from "./grundlagen.mjs";
+export { STAND, VORLAGE, VORLAGE_KUUTTI, GRUNDLAGEN, CHECKLISTE, KLEIDUNG } from "./grundlagen.mjs";
 
 /** Die Vorlagen in der Reihenfolge, in der sie kamen. */
 export const VORLAGEN = [VORLAGE, VORLAGE_KUUTTI];
