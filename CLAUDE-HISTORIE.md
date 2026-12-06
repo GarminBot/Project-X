@@ -5087,3 +5087,31 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - Sichtprüfung: Bei 390 und 767 px steht die Leiste unten. Bei 768, 834, 1024 und 1440 px steht das Band rechtsbündig vor dem Mond, die Kopfzeile ist 57 px hoch, kein seitliches Rollen. «Mehr» klappt rechtsbündig darunter auf (bei 768 px von 456 bis 696, bei 1440 px von 1120 bis 1360).
   - Das iPad mini im Hochformat (744 px) liegt unter md und bekommt die Leiste unten.
 - **Volle Suite auf dem Endstand von #40:** 7'642 Tests, 7'625 grün, 0 rot, 16 übersprungen, 1 `todo` (wie vorher). Vercel-Vorschau gebaut.
+
+**Drehzettel zum Ausdrucken, als Werkzeug im Repo (2026-12-06):**
+- **Gefragt:** *„Welche videos kann ich morgen auf dem longrun filmen?“*, dann *„Kannst du mir ein pdf machen mit den scenen welche ich heute drehen kann. Zum ausdrucken“* und auf das Angebot, das Skript ins Repo zu legen: *„ja mach das“*.
+- **Gemacht:**
+  - PDF für den Longrun vom So 6.12.2026, A4 mit 11 Seiten.
+    - Seite 1 ist die Übersicht nach Bedingung: immer, nur mit Clips dieser Woche, im Dunkeln, bewölkt, Hochnebel, Regen. Dazu der Entscheid hell oder dunkel (die Manifest-Videos brauchen dunkle Kleider) und die Seiten jedes Videos.
+    - Seite 2 ist «Vor dem Losgehen».
+    - Danach die Shots im Wortlaut der Drehbücher, mit drei Kästchen je Shot für die Takes.
+  - `video/werkzeug/kampagne-drehzettel.mjs` liest die Auswahl aus `video/kampagne/drehzettel/*.mjs` (erste Datei: `2026-12-06-longrun.mjs`, mit dem Aufbau im Kopf). «Vor dem Losgehen» kommt aus der neuen `CHECKLISTE` in `grundlagen.mjs`.
+  - Gepackt wird in Fächer, die je auf einer neuen Seite beginnen:
+    - zuerst ein Fach je langes Video;
+    - dann jedes kurze Video, das grösste zuerst, ins erste Fach, in dem es auf der letzten Seite noch Platz hat;
+    - ob es passt, sagt ein Probedruck.
+  - Ein langes Video trägt oben auf jeder Seite seines Fachs seinen Namen (benannte Seite mit `@top-left`). «Seite x von y» kommt aus `@bottom-right`.
+  - Nur Playwright: Die erste Fassung im Scratchpad suchte die Seiten mit `pdftotext` und legte die Kopfzeile mit pypdf über das PDF. Beides fehlt auf Fynns Windows-Rechner. Jetzt zählt das Werkzeug die Seiten im PDF selbst (`/Type /Page`) und rechnet die Lage jedes Videos aus Probedrucken der einzelnen Fächer.
+- **Was jetzt gilt:** die Regel «Drehzettel nur aus den Drehbüchern» in REGELN.md.
+- **Verifiziert:**
+  - Das Repo-Werkzeug ergibt 11 Seiten, wie die von Hand gepackte Fassung, in rund 3.5 s mit 44 Probedrucken. In der Reihenfolge der Übersicht wären es 14 Seiten gewesen, ohne «grösste zuerst» 12.
+  - Alle 14 Zeilen der Übersicht gegen das PDF geprüft (pdftotext, nur zur Kontrolle): Der Kopf jedes Videos steht auf der genannten Startseite, sein letzter Regie-Hinweis auf der genannten Endseite.
+  - Kopf- und Fusszeilen gelesen: «Seite 1 von 11» bis «Seite 11 von 11». Der Name des langen Videos steht oben auf beiden Seiten seines Fachs: KINO-LA-3 auf 6 und 7, KINO-LA-1 auf 8 und 9, KINO-LA-2 auf 10 und 11.
+  - Gegenproben:
+    - Shot 99 bei KINO-MS-4 bricht mit «Shot 99 gibt es nicht oder ist die Endkarte» ab.
+    - Eine kleine Probe mit einer Gruppe und einer Kleidung ergibt 2 Seiten ohne Entscheid-Kästchen.
+  - `kampagne-pruefen.mjs`: 485 Texte freigegeben. `kampagne.mjs --md` lässt KAMPAGNE.md unverändert.
+- **Nicht verifizierbar von hier:**
+  - wie der Ausdruck auf Fynns Drucker aussieht (Chromium bettet die Schrift als Type 3 ein);
+  - welche Chromium-Version auf seinem Rechner läuft (unter 131 bricht das Werkzeug mit einer Meldung ab).
+- **Offen (nur Fynn):** drucken und beim Dreh abhaken. Für den nächsten Drehtag sagen, wo und bei welchem Wetter gedreht wird, dann lege ich die Auswahl an.
