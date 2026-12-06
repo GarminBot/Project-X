@@ -5151,6 +5151,9 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
 - **Was jetzt gilt:** die Regel «Logos der Anbieter auf /verbindungen» in REGELN.md. Unter «Von bald nach verfügbar» steht ein Verweis darauf.
 - **Verifiziert:**
   - `tests/anbieterLogos` 8/8 grün. Die 18 Testdateien, die die Seite lesen, sind grün (190 Tests).
+  - Ganze Suite (`npm test -- --test-concurrency=3`, Node 22.23.5, 38 Minuten): 7641 Tests, 7584 grün, 12 übersprungen, 1 TODO. Nicht grün sind nur zwei Dateien, die dieser Zweig nicht berührt. Auf main (dc964fb) sind sie in dieser Umgebung genauso rot:
+    - `tests/sprachAufnahme.test.mjs`, „die Formatwahl je Browser“ (1 rot, 4 abgebrochen): Der äussere Test ist synchron und wartet nicht auf seine `t.test`, deshalb bricht Node die Untertests ab. Abhilfe: `async (t) => { await t.test(…); … }`.
+    - `tests/streckenSuche.test.mjs` ab „holeFremd: das Zeitlimit greift“ (39 abgebrochen): `holeFremd` setzt das Zeitlimit mit `AbortSignal.timeout`, und dieser Timer hält den Prozess nicht am Leben. Der Stub im Test wartet nur auf den Abbruch, die Ereignisschleife läuft leer, und Node bricht diesen und alle folgenden Tests der Datei ab. Abhilfe: im Test für die Dauer einen Timer halten, oder in `holeFremd` ein eigener `setTimeout` mit `AbortController`.
   - `npx tsc --noEmit` ohne Fehler. eslint ohne Fehler (die Warnung `knopfAus` gab es schon vorher).
   - Sichtprüfung mit Playwright (Testkonto, Bypass danach entfernt):
     - 390 und 1440 px, je hell und dunkel, dazu die aufgeklappte Bald-Liste;
