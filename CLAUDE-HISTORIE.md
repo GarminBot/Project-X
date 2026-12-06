@@ -5163,6 +5163,7 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
     - Suunto und COROS: mit der Partnerfreigabe.
     - WHOOP, Zwift, MyWhoosh, Oura: schriftlich anfragen.
     - Wahoo: die Lizenz des Media Kit annehmen oder nicht.
+  - **Bilder der Website:** `site/public/bilder/verbindungen-hell.webp` und `-dunkel.webp` zeigen die Seite noch ohne Kacheln. Was /verbindungen anbietet, ist gleich geblieben, also nicht neu fotografiert. Wer die Bilder angleichen will, lässt nur dieses Bild der Serie laufen (`site/werkzeug/bilder/README.md`, `node shot.mjs serie.json "bilder/verbindungen-"`).
   - **Nebenbefunde aus den Bedingungen**, ausserhalb der Logos und nicht geändert:
     - Intervals.icu verlangt ab dem 31.12.2026 für Apps mit mehreren Nutzern OAuth statt persönlicher API-Schlüssel (API Terms 3.1). Unsere Verbindung nutzt den Schlüssel des Athleten.
     - Oura (API Agreement 4(d)) erlaubt Daten für ein Sprachmodell nur über Ouras MCP-Server. WHOOP (API Terms 4) verbietet, mit seinen Daten KI-Systeme zu entwickeln oder zu verbessern. Beide stehen noch unter «bald», das zählt vor dem Freischalten.
