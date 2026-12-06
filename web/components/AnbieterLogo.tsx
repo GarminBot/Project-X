@@ -6,17 +6,19 @@ import { anfangsbuchstabe, logoFuer } from "@/lib/anbieterLogos";
  * Schmuck, keine Information: der Name steht immer daneben. Deshalb alt=""
  * und aria-hidden — ein Vorleser nennte sonst jeden Anbieter zweimal.
  *
- * DIE KACHEL IST IN BEIDEN THEMEN WEISS. Die Logos sind für helle Flächen
- * gezeichnet (Health Connect verlangt ausdrücklich Weiss oder sehr helles
- * Grau), und umfärben dürfen wir keines. Eine dunkle Fassung bietet nicht
- * jeder Anbieter an; eine weisse Kachel zeigt jedes Logo so, wie sein
- * Inhaber es vorsieht.
+ * Zwei Arten (lib/anbieterLogos.ts): ein App-Symbol bringt seine Fläche mit
+ * und füllt die Kachel ("flaeche"); ein Logo ohne eigene Fläche (Googles
+ * Zeichen) steht auf der weissen Kachel ("kachel").
  *
- * Ohne erlaubtes Logo (lib/anbieterLogos.ts, OHNE_LOGO) steht der erste
- * Buchstabe des Namens in UNSERER Schrift und UNSEREN Farben — erkennbar ein
+ * DIE WEISSE KACHEL IST IN BEIDEN THEMEN WEISS. Diese Logos sind für helle
+ * Flächen gezeichnet (Health Connect verlangt ausdrücklich Weiss oder sehr
+ * helles Grau), und umfärben dürfen wir keines.
+ *
+ * Steht ein Anbieter in OHNE_LOGO (seit dem 06.12.2026 keiner; dorthin kommt
+ * er, wenn er sein Logo zurückzieht), zeigt die Kachel den ersten Buchstaben
+ * des Namens in UNSERER Schrift und UNSEREN Farben — erkennbar ein
  * Platzhalter, kein Zeichen des Anbieters, und die Zeilen bleiben bündig.
- * Eine leere, gestrichelte Kachel (bis zum 06.12.2026 am Nachmittag) sah bei
- * 12 von 16 Anbietern aus wie Bilder, die nicht laden.
+ * Eine leere, gestrichelte Kachel sah aus wie ein Bild, das nicht lädt.
  *
  * Plain <img> wie bei Stravas Grafiken: die Dateien sind klein und sollen
  * unverändert ankommen, ohne Bildoptimierung dazwischen.
@@ -42,17 +44,23 @@ export default function AnbieterLogo({ anbieter, name, klein = false }: { anbiet
   }
 
   if (logo.art === "flaeche") {
+    // Ein App-Symbol füllt die Kachel und bekommt nur ihre Ecken. Hat es eine
+    // weisse Fläche (Polar, Apple Health, Outlook), zieht ein feiner Rand im
+    // hellen Modus die Kante — er liegt ÜBER dem Bild, denn ein Rand am <img>
+    // selbst verschwände darunter. Im dunklen Modus hebt sich Weiss von selbst ab.
     return (
-      // eslint-disable-next-line @next/next/no-img-element -- Datei des Anbieters unveraendert aus public/anbieter, ohne Bildoptimierung
-      <img
-        src={`/anbieter/${logo.datei}`}
-        alt=""
-        aria-hidden="true"
-        width={logo.breite}
-        height={logo.hoehe}
-        decoding="async"
-        className={`${masse} block shrink-0 object-cover`}
-      />
+      <span aria-hidden="true" className={`${masse} relative block shrink-0 overflow-hidden`}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- Datei des Anbieters unveraendert aus public/anbieter, ohne Bildoptimierung */}
+        <img
+          src={`/anbieter/${logo.datei}`}
+          alt=""
+          width={logo.breite}
+          height={logo.hoehe}
+          decoding="async"
+          className="block h-full w-full object-cover"
+        />
+        {logo.weiss && <span className="absolute inset-0 rounded-[inherit] ring-1 ring-inset ring-hairline dark:ring-0" />}
+      </span>
     );
   }
 
