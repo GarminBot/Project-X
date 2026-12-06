@@ -5119,3 +5119,57 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - Dabei: KINO-MS-4, STIMME-MS-1 und KINO-LA-5 (Faszienrolle am Abend). Mit Clips dieser Woche ALLTAG-MS-1 (Shot 9, die Totale im Nebel) und KINO-MS-1 (Shots 10 bis 12, mit Stativ auch allein). Wenn die Runde über den Nebel führt, KINO-LA-2 ohne die Shots 3, 6 und 7, für die jemand die Kamera hält oder mitläuft: Oben ist das Licht selten, unten lässt es sich nachholen.
   - Weg: KINO-LA-1 (4 von 13 Shots brauchen die Kamera-Person, graue Tage gibt es oft, also besser in einem Zug zu zweit), POV-LA-1 (Walkerin und Kamera-Person), MANIFEST-LA-1 (allein gingen nur die Shots 5 und 7, und die in dunklen Kleidern), dazu alles für Dunkelheit und Regen.
   - Ein eigener Hinweis («Stirnlampe für den Weg nach unten») widersprach dem Drehbuch von KINO-LA-2 («Abstieg im Dunkeln vermeiden: um 16:30 fertig sein»). Gestrichen, bevor das PDF rausging.
+
+**Logos der Anbieter auf /verbindungen (2026-12-06):**
+- **Gefragt:** *„Auf der verbindung seite, füge logos zu den verschiedenen geräten hinzu, deren originalen logos“*.
+- **Gemacht:**
+  - Kacheln links neben jedem Anbieter, in allen drei Listen und in der Reihenfolge der Quellen:
+    - 36 px neben dem Namen, 24 px in «Bald verfügbar».
+    - Die Kachel trägt ein Logo nur, wo die Bedingungen des Anbieters es uns erlauben.
+    - Das Logo ist die Datei des Anbieters, byte-gleich aus seiner Quelle (`lib/anbieterLogos.ts`, `public/anbieter/`, `components/AnbieterLogo.tsx`).
+  - Für alle 16 Anbieter die Bedingungen gelesen, mit drei Recherche-Agenten. Jede entscheidende Stelle danach selbst nachgelesen, live oder in den gesicherten Seiten.
+    - **Mit Logo, 4 von 16:** Google Health, Health Connect, Google Kalender (Googles Vorgaben für Partner) und Microsoft für den Microsoft-Kalender. Dort das Microsoft-Logo der Anmeldung, nicht das Outlook-Symbol: App-Symbole erlaubt Microsoft nur mit Lizenz.
+    - **Ohne Logo, 12, je mit Grund in `OHNE_LOGO`:**
+      - Apple Health: die HealthKit-Lizenz gilt nur für iOS-Apps.
+      - Garmin: nur für Lizenznehmer des Developer Program.
+      - Polar: das Wortzeichen für Partner wäre in 36 px knapp 5 px hoch, das Symbol ist für Partner nicht vorgesehen.
+      - Suunto: erst mit der Partnerfreigabe.
+      - COROS, WHOOP, Zwift und MyWhoosh: nur mit schriftlicher Zustimmung.
+      - Strava: nur der Knopf und „Powered by“, beides steht schon da.
+      - Oura: nur die Wortmarke, zu gross.
+      - Wahoo: das Media Kit nur gegen eine Lizenz, die die Firma bindet.
+      - Intervals.icu: das Logo nur für eine OAuth-Integration.
+  - Ohne Logo steht der erste Buchstabe des Namens in unserer Schrift. Die erste Fassung hatte leere, gestrichelte Kacheln, die bei 12 von 16 aussahen wie Bilder, die nicht laden.
+  - Die Logo-Kachel ist in beiden Themen weiss, der Buchstabe folgt dem Thema.
+  - Unter der Seite steht ein Markenvermerk mit Googles Marken (Googles „legal line“).
+  - Wächter `tests/anbieterLogos.test.mjs` (8 Tests):
+    - Logo oder Grund je Anbieter, mit Gegenprobe;
+    - Fingerabdruck und Eigengrösse jeder Datei, Herkunft nicht aus einer Logo-Sammlung;
+    - SVG ohne Skript und ohne Verweis nach aussen;
+    - keine Datei ohne Eintrag;
+    - die Kachel in allen Listen, der Platzhalter, der Vermerk.
+- **Was jetzt gilt:** die Regel «Logos der Anbieter auf /verbindungen» in REGELN.md. Unter «Von bald nach verfügbar» steht ein Verweis darauf.
+- **Verifiziert:**
+  - `tests/anbieterLogos` 8/8 grün. Die 18 Testdateien, die die Seite lesen, sind grün (190 Tests).
+  - Ganze Suite (`npm test -- --test-concurrency=3`, Node 22.23.5, 38 Minuten): 7641 Tests, 7584 grün, 12 übersprungen, 1 TODO. Nicht grün sind nur zwei Dateien, die dieser Zweig nicht berührt. Auf main (dc964fb) sind sie in dieser Umgebung genauso rot:
+    - `tests/sprachAufnahme.test.mjs`, „die Formatwahl je Browser“ (1 rot, 4 abgebrochen): Der äussere Test ist synchron und wartet nicht auf seine `t.test`, deshalb bricht Node die Untertests ab. Abhilfe: `async (t) => { await t.test(…); … }`.
+    - `tests/streckenSuche.test.mjs` ab „holeFremd: das Zeitlimit greift“ (39 abgebrochen): `holeFremd` setzt das Zeitlimit mit `AbortSignal.timeout`, und dieser Timer hält den Prozess nicht am Leben. Der Stub im Test wartet nur auf den Abbruch, die Ereignisschleife läuft leer, und Node bricht diesen und alle folgenden Tests der Datei ab. Abhilfe: im Test für die Dauer einen Timer halten, oder in `holeFremd` ein eigener `setTimeout` mit `AbortController`.
+  - `npx tsc --noEmit` ohne Fehler. eslint ohne Fehler (die Warnung `knopfAus` gab es schon vorher).
+  - Sichtprüfung mit Playwright (Testkonto, Bypass danach entfernt):
+    - 390 und 1440 px, je hell und dunkel, dazu die aufgeklappte Bald-Liste;
+    - alle Logos geladen, kein seitliches Rollen, keine Konsolenfehler.
+- **Nicht verifizierbar von hier:** ob ein Anbieter es anders auslegt. Die Gründe stützen sich auf den Wortlaut der Bedingungen vom 06.12.2026, nicht auf eine Rechtsauskunft.
+- **Offen (nur Fynn):**
+  - **Mehr Logos** gibt es mit einer Erlaubnis. Dann ersetzt ein Eintrag den Grund:
+    - Garmin: Developer Program, für Firmen „Starter Access“.
+    - Polar: das Symbol erfragen, oder eine breitere Fläche für Wortzeichen.
+    - Suunto und COROS: mit der Partnerfreigabe.
+    - WHOOP, Zwift, MyWhoosh, Oura: schriftlich anfragen.
+    - Wahoo: die Lizenz des Media Kit annehmen oder nicht.
+  - **Bilder der Website:** `site/public/bilder/verbindungen-hell.webp` und `-dunkel.webp` zeigen die Seite noch ohne Kacheln. Was /verbindungen anbietet, ist gleich geblieben, also nicht neu fotografiert. Wer die Bilder angleichen will, lässt nur dieses Bild der Serie laufen (`site/werkzeug/bilder/README.md`, `node shot.mjs serie.json "bilder/verbindungen-"`).
+  - **Nebenbefunde aus den Bedingungen**, ausserhalb der Logos und nicht geändert:
+    - Intervals.icu verlangt ab dem 31.12.2026 für Apps mit mehreren Nutzern OAuth statt persönlicher API-Schlüssel (API Terms 3.1). Unsere Verbindung nutzt den Schlüssel des Athleten.
+    - Oura (API Agreement 4(d)) erlaubt Daten für ein Sprachmodell nur über Ouras MCP-Server. WHOOP (API Terms 4) verbietet, mit seinen Daten KI-Systeme zu entwickeln oder zu verbessern. Beide stehen noch unter «bald», das zählt vor dem Freischalten.
+    - Wahoo verlangt die Nennung mit seinen Logos aus dem Media Kit und hat eine Wettbewerbsklausel gegen Apps, die Konkurrenten unterstützen.
+    - Polars Lizenz (3.1.5) verlangt, Polar als Quelle der Daten zu nennen.
+    - Zwift untersagt Apps, die ohne schriftliche Erlaubnis mit der Plattform sprechen, und automatisierte Abrufe (Terms of Service 5 xi, xiii). MyWhoosh verbietet, das Passwort weiterzugeben, und Datenabzug mit Robotern. Beide verbinden wir über die Anmeldung des Athleten.
