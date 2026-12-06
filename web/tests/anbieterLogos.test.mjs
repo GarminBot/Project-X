@@ -163,8 +163,12 @@ test("die Seite zeigt die Logos in allen drei Listen, als Schmuck, und nennt die
   const bald = seite.slice(seite.indexOf("BALD VERFUEGBAR"), seite.indexOf("Betriebsdiagnose"));
   assert.match(bald, /<AnbieterLogo anbieter=\{p\.id\} name=\{p\.name\} klein \/>/);
   assert.match(seite, /\{vermerk && <p [^>]*>\{vermerk\}<\/p>\}/, "der Markenvermerk steht nicht mehr auf der Seite");
-  // Die Reihenfolge der Quellen zeigt dieselbe Kachel, mit dem Namen der Quelle.
-  assert.match(lies("components/SourcePriorityPanel.tsx"), /<AnbieterLogo anbieter=\{anbieter\[quelle\]\} name=\{quelle\} klein \/>/);
+  // Eine Quelle ohne Verbindung, deren Daten noch zaehlen, steht mit derselben
+  // Kachel in «Verbunden»: seit dem 06.12.2026 ist die Liste zugleich die
+  // Reihenfolge der Quellen, den eigenen Abschnitt dafuer gibt es nicht mehr.
+  const nurDaten = seite.slice(seite.indexOf("const nurDatenZeile ="), seite.indexOf("const offeneZeile ="));
+  assert.match(nurDaten, /<AnbieterLogo anbieter=\{anbieter \?\? quelle\} name=\{name\} \/>/);
+  assert.ok(!existsSync(new URL("../components/SourcePriorityPanel.tsx", import.meta.url)), "der Abschnitt «Welche Quelle gilt» ist wieder da");
 
   // Ohne Kommentare: die Komponente erklaert dort, warum sie <img> nimmt.
   const kachel = lies("components/AnbieterLogo.tsx").replace(/\{?\/\*[\s\S]*?\*\/\}?/g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");

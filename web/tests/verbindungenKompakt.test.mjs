@@ -7,8 +7,24 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { syncAppLage, syncAppStand, zeitspanne } from "../lib/syncAppStand.ts";
+import { verbundenListe } from "../lib/verbindungenKlartext.ts";
 
 const lies = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+
+/** Die Eintraege der Anbieterliste auf /verbindungen: Kennung, Zeile (description) und «i» (info). */
+function anbieterTexte() {
+  const s = lies("app/verbindungen/page.tsx");
+  const start = s.indexOf("const PROVIDERS: Provider[]");
+  return s
+    .slice(start, s.indexOf("\n];", start))
+    .split(/\n {2}\{\n/)
+    .slice(1)
+    .map((e) => ({
+      id: e.match(/^ {4}id: "([a-z_]+)",/m)?.[1],
+      zeile: e.match(/^ {4}description:\s*\n?\s*"([^"]+)"/m)?.[1],
+      info: e.match(/^ {4}info:\s*\n?\s*"([^"]+)"/m)?.[1] ?? null,
+    }));
+}
 const JETZT = Date.parse("2026-09-08T10:00:00Z");
 const vor = (min) => ({ syncApp: { letzterLauf: { at: new Date(JETZT - min * 60000).toISOString(), trigger: "wecker", samples: 12, app: "1.0.3" } } });
 
@@ -86,12 +102,108 @@ test("Apple Health nennt die Apps, die darueber mitkommen — wer Cronometer nut
   // der Import des Schemas kostete hier 36 s.
   const roh = lies("db/schema.ts").match(/EXTERNE_TAGESBILANZ_QUELLEN[^=]*=\s*new Set\((\[[^\]]*\])\)/)?.[1];
   assert.ok(roh, "EXTERNE_TAGESBILANZ_QUELLEN nicht gefunden — Schreibweise in db/schema.ts geaendert?");
-  const s = lies("app/verbindungen/page.tsx");
-  const eintrag = s.slice(s.indexOf('id: "apple_health"'), s.indexOf('id: "google_calendar"'));
-  const beschreibung = eintrag.match(/description:\s*"([^"]+)"/)?.[1] ?? "";
+  // Seit dem 06.12.2026 hat die Zeile hoechstens fuenf Woerter: Cronometer
+  // steht darin (Fynns Beispiel „Essen aus Cronometer“), die uebrigen Apps im
+  // «i» daneben. Gefunden werden muessen sie weiterhin alle.
+  const apple = anbieterTexte().find((e) => e.id === "apple_health");
+  assert.match(apple?.zeile ?? "", /Cronometer/);
+  const beschreibung = `${apple?.zeile ?? ""} ${apple?.info ?? ""}`;
   for (const app of [...JSON.parse(roh), "Withings"]) {
-    assert.ok(beschreibung.includes(app), `Apple-Health-Zeile nennt ${app} nicht: "${beschreibung}"`);
+    assert.ok(beschreibung.includes(app), `Apple Health nennt ${app} weder in der Zeile noch im «i»: "${beschreibung}"`);
   }
+});
+
+// Was ein Satz nicht sagen darf: was ein Geraet nicht kann oder nur halb.
+const VERNEINUNG = /\b(nicht|nie|kein\w*|nur|ohne|höchstens|leider|fehlt)\b/i;
+
+test("jedes Geraet: Name und hoechstens fuenf Woerter, wofuer — mehr nur im «i», und nie, was nicht geht", () => {
+  // Fynn, 06.12.2026: „lasse den text bei den geräten weg. Nur titel und 4-5
+  // worte max für was es gut ist dieses gerät zu verbinden. Umzb zwift fahrten,
+  // oder essen aus cronometer … du kannst etwas mehr schreiben wenn du i
+  // infopunkte dazu machst. Es soll nie stehen, was nicht geht und was
+  // vielleicht nicht so gut ist.“
+  const eintraege = anbieterTexte();
+  assert.ok(eintraege.length >= 16, `nur ${eintraege.length} Anbieter gelesen`);
+  for (const e of eintraege) {
+    assert.ok(e.id && e.zeile, `ein Eintrag ohne Kennung oder Zeile: ${JSON.stringify(e)}`);
+    const woerter = e.zeile.split(/\s+/).filter(Boolean).length;
+    assert.ok(woerter <= 5, `${e.id}: ${woerter} Wörter („${e.zeile}“) — mehr gehört ins «i»`);
+    for (const t of [e.zeile, e.info].filter(Boolean)) assert.doesNotMatch(t, VERNEINUNG, `${e.id} sagt, was nicht geht: „${t}“`);
+  }
+  assert.ok(eintraege.filter((e) => e.info).length >= 5, "die «i»-Texte werden nicht mehr gelesen");
+
+  const s = lies("app/verbindungen/page.tsx");
+  // Das «i» steht neben dem Namen (components/Erklaerung.tsx, derselbe Baustein wie ueberall).
+  const offen = s.slice(s.indexOf("const offeneZeile ="), s.indexOf("const aktion ="));
+  assert.match(offen, /\{p\.info && <Erklaerung zu=\{p\.name\} titel=\{p\.name\} text=\{p\.info\} \/>\}/);
+  // Eine verbundene Zeile traegt weder die Beschreibung noch Eigenheiten
+  // (was ein Geraet nicht liefert) — dort steht, was man tun kann.
+  const verbunden = s.slice(s.indexOf("const verbundeneZeile ="), s.indexOf("const nurDatenZeile ="));
+  assert.doesNotMatch(verbunden, /p\.description|p\.info/, "die verbundene Zeile zeigt wieder die Beschreibung");
+  assert.doesNotMatch(s, /Body Battery gibt es nicht|liefert nur, was nach dem Verbinden|höchstens 90 Tage/, "eine Eigenheit steht wieder auf der Seite");
+});
+
+test("Google: die Offenlegung steht im Weg zu Google — nicht in der Liste und nicht hinter dem «i»", () => {
+  // Googles Verifizierung verlangt sie IN der App, gut sichtbar und VOR dem
+  // Verbinden. Seit dem 06.12.2026 klappt «Anmelden ›» sie auf, und erst
+  // darunter steht der Knopf zu Google: wer verbindet, hat sie gesehen.
+  const s = lies("app/verbindungen/page.tsx");
+  const start = s.indexOf("const GOOGLE_OFFENLEGUNG");
+  const tabelle = s.slice(start, s.indexOf("\n};", start));
+  for (const [id, dienst] of [["google_health", "Google Health"], ["google_calendar", "Google Kalender"]]) {
+    const satz = tabelle.match(new RegExp(`${id}: \`([^\`]+)\``))?.[1] ?? "";
+    assert.match(satz, new RegExp(`^Sniixx liest über ${dienst} .+, um `), `${id}: nicht im Format „Sniixx liest … um …“`);
+    assert.match(satz, /\$\{KI_HINWEIS_GOOGLE\}/, `${id}: der Satz zum Sprachmodell fehlt`);
+    assert.match(satz, /Beim Trennen werden diese Daten gelöscht\./, `${id}: das Löschen beim Trennen fehlt`);
+  }
+  const zeile = s.slice(s.indexOf("const offeneZeile ="), s.indexOf("/* Garmin, zweiter Schritt"));
+  assert.match(zeile, /const offenlegung = GOOGLE_OFFENLEGUNG\[p\.id\];/);
+  assert.match(zeile, /\|\| offenlegung != null;/, "Google hat keinen Aufklapper mehr");
+  // Im Aufklapper zuerst die Offenlegung, dann der Knopf.
+  const schritt = zeile.slice(zeile.indexOf("{offenlegung ? ("), zeile.indexOf(') : p.kind === "api-key" ? ('));
+  const satzStelle = schritt.indexOf("{offenlegung}");
+  assert.ok(satzStelle > 0 && satzStelle < schritt.indexOf("href={p.authorizeHref}"), "der Knopf zu Google steht nicht hinter der Offenlegung");
+  // Der direkte Knopf (aktion) steht nur in Zeilen OHNE Aufklapper.
+  assert.match(zeile, /\) : \(\s*<div className="[^"]*">\s*\{kopfZeile\}\s*\{aktion\}/);
+  assert.equal(zeile.split("{aktion}").length - 1, 1);
+});
+
+test("«Verbunden» ist zugleich die Reihenfolge der Quellen: sortiert, sichtbare Nachbarn, Intervals und Kalender darunter", () => {
+  // Fynn, 06.12.2026: „fasse zusammen: verbunden und welche quelle zuerst“ —
+  // bis dahin standen dieselben Geraete zweimal untereinander.
+  const reihenfolge = ["Garmin", "Strava", "Polar", "Suunto", "Apple Health", "Google Health"];
+  const verbunden = [
+    { anbieter: "strava", quelle: "Strava" },
+    { anbieter: "garmin", quelle: "Garmin" },
+    { anbieter: "intervals", quelle: null },
+    { anbieter: "apple_health", quelle: "Apple Health" },
+    { anbieter: "google_calendar", quelle: null },
+  ];
+  const z = verbundenListe(reihenfolge, verbunden, new Set(["Garmin", "Strava"]));
+  assert.deepEqual(z.map((x) => x.anbieter), ["garmin", "strava", "apple_health", "intervals", "google_calendar"]);
+  // Polar und Suunto (weder verbunden noch Daten) sind keine Nachbarn: dorthin sähe ein Schritt wirkungslos aus.
+  assert.deepEqual(z.map((x) => [x.oben, x.unten]), [[null, "Strava"], ["Garmin", "Apple Health"], ["Strava", null], [null, null], [null, null]]);
+  assert.deepEqual(z.map((x) => x.pfeile), [true, true, true, false, false]);
+
+  // Eine Quelle ohne Verbindung, deren Daten noch zaehlen, bleibt verschiebbar.
+  const alt = verbundenListe(reihenfolge, [{ anbieter: "strava", quelle: "Strava" }], new Set(["Garmin", "Strava"]));
+  assert.deepEqual(alt.map((x) => [x.anbieter, x.quelle, x.pfeile]), [[null, "Garmin", true], ["strava", "Strava", true]]);
+  // Mit einer einzigen Quelle gibt es nichts abzuwaegen: keine Pfeile.
+  const eine = verbundenListe(reihenfolge, [{ anbieter: "garmin", quelle: "Garmin" }, { anbieter: "intervals", quelle: null }], new Set(["Garmin"]));
+  assert.deepEqual(eine.map((x) => [x.anbieter, x.pfeile]), [["garmin", false], ["intervals", false]]);
+
+  // Die Seite zeichnet die Liste daraus; den Abschnitt «Welche Quelle gilt» gibt es nicht mehr.
+  const s = lies("app/verbindungen/page.tsx");
+  assert.match(s, /const verbundenZeilen = verbundenListe\(\s*profile\.sourcePriority,/);
+  assert.match(s, /<QuellenPfeile quelle=\{z\.quelle\} name=\{p\?\.name \?\? z\.quelle\} oben=\{z\.oben\} unten=\{z\.unten\} \/>/);
+  assert.doesNotMatch(s, /SourcePriorityPanel|titel="Welche Quelle gilt"/);
+  // Die Pfeile liegen ausserhalb des Aufklappers: ein Formular darf nicht in ein <summary>.
+  const zeile = s.slice(s.indexOf("const verbundeneZeile ="), s.indexOf("const nurDatenZeile ="));
+  assert.ok(zeile.indexOf("{pfeile &&") > zeile.indexOf("</details>"), "die Pfeile stehen im Aufklapper");
+  // Sie schicken den sichtbaren Nachbarn mit (verschiebeQuelle in lib/sourcePriority.ts).
+  const pfeile = lies("components/QuellenReihenfolge.tsx");
+  assert.match(pfeile, /name="nachbar" value=\{oben \?\? ""\}/);
+  assert.match(pfeile, /name="nachbar" value=\{unten \?\? ""\}/);
 });
 
 test("Apple Health: nur die Sync-App — Kurzbefehl und Export-App sind samt Libs weg", () => {

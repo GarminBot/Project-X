@@ -245,11 +245,22 @@ test("/verbindungen: die Beschreibung eines verfuegbaren Anbieters nennt kein Ba
   // Wahoo, COROS, Suunto und Zwift“ — vier Bald-Geraete, die jeder Athlet wie
   // verbindbar las (Pruefer). Die Beschreibung eines Bald-Anbieters selbst
   // steht unter „Bald verfügbar“ und darf seinen Namen tragen.
+  // Seit dem 06.12.2026 hat jeder Eintrag eine Zeile (description) und oft
+  // ein «i» (info) — beides liest der Athlet, also gilt die Regel fuer beides.
   const s = lies("app/verbindungen/page.tsx");
   const block = s.slice(s.indexOf("const PROVIDERS: Provider[]"), s.indexOf("\n];", s.indexOf("const PROVIDERS: Provider[]")));
-  const eintraege = [...block.matchAll(/^ {4}id: "([a-z_]+)",[\s\S]*?^ {4}description:\s*\n?\s*"([^"]+)"/gm)].map((m) => ({ id: m[1], text: m[2] }));
-  assert.ok(eintraege.length >= 14, `nur ${eintraege.length} Beschreibungen gelesen`);
-  const treffer = eintraege.filter((e) => istVerfuegbar(e.id) && baldOhneBald(e.text).length > 0).map((e) => `${e.id}: ${e.text}`);
+  const eintraege = block
+    .split(/\n {2}\{\n/)
+    .slice(1)
+    .map((e) => ({
+      id: e.match(/^ {4}id: "([a-z_]+)",/m)?.[1],
+      texte: ["description", "info"].map((f) => e.match(new RegExp(`^ {4}${f}:\\s*\\n?\\s*"([^"]+)"`, "m"))?.[1]).filter(Boolean),
+    }));
+  assert.ok(eintraege.length >= 14 && eintraege.every((e) => e.id && e.texte.length >= 1), `nur ${eintraege.length} Eintraege mit Beschreibung gelesen`);
+  assert.ok(eintraege.filter((e) => e.texte.length === 2).length >= 5, "die «i»-Texte (info) werden nicht mehr gelesen");
+  const treffer = eintraege
+    .filter((e) => istVerfuegbar(e.id))
+    .flatMap((e) => e.texte.filter((t) => baldOhneBald(t).length > 0).map((t) => `${e.id}: ${t}`));
   assert.deepEqual(treffer, []);
 });
 

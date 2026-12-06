@@ -183,10 +183,17 @@ export const WEGWEISER: readonly WegweiserSeite[] = [
     kurz: "NUR Geräte und Daten-Apps: Uhr, Strava, Apple Health über die Sync-App, Kalender",
     orte: [
       { beschriftung: "Weitere Geräte und Apps", was: "verbinden" },
-      { beschriftung: "Verbunden", knoepfe: ["Jetzt abrufen", "Trennen"], werkzeug: "update_athlete_settings" },
+      {
+        // Seit dem 06.12.2026 ist die Liste zugleich die Reihenfolge der
+        // Quellen; den Abschnitt «Welche Quelle gilt» gibt es nicht mehr.
+        // Knapp, weil der Wegweiser mit jeder Nachricht mitgeht (Grenze im Test).
+        beschriftung: "Verbunden",
+        knoepfe: ["Jetzt abrufen", "Trennen"],
+        was: "die obere Quelle gilt, Pfeile sortieren um",
+        werkzeug: "update_athlete_settings",
+      },
       { beschriftung: "Trainings automatisch auf die Uhr", was: "bei Garmin", werkzeug: "update_athlete_settings" },
       { beschriftung: "Nach dem Training in die Strava-Beschreibung", was: "bei Strava", werkzeug: "edit_strava_description" },
-      { beschriftung: "Welche Quelle gilt", werkzeug: "update_athlete_settings" },
       {
         // In der Probe vom 13.11.2026 hielt das Modell «Trainings hierhin
         // schreiben» für die Lese-Freigabe — deshalb jeder Schalter mit Namen.

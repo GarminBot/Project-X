@@ -85,7 +85,15 @@ test("die Seite entscheidet 'verbunden' nirgends mehr an der blossen Existenz", 
     !/const verbundene = sichtbareProvider\.filter\(\(p\) => byProvider\.has/.test(seite),
     "die obere Liste darf nicht an byProvider.has haengen",
   );
-  assert.ok(/aktivFuer\(provider\)/.test(seite), "die Quellen-Reihenfolge muss ueber aktivFuer laufen");
+  // Die Reihenfolge der Quellen steht seit dem 06.12.2026 in derselben Liste
+  // («Verbunden», lib/verbindungenKlartext.ts verbundenListe) und bekommt
+  // genau diese Verbindungen — also auch nur, was istAktiv sagt. Bis dahin
+  // rechnete die Seite eine eigene Menge mit aktivFuer(provider).
+  assert.ok(
+    /const verbundenZeilen = verbundenListe\(\s*profile\.sourcePriority,\s*verbundene\.map\(/.test(seite),
+    "die Quellen-Reihenfolge muss die verbundenen Quellen aus istAktiv bekommen",
+  );
+  assert.ok(/const istAktiv = \(p: Provider\) => aktivFuer\(p\.id\);/.test(seite), "istAktiv muss ueber aktivFuer laufen");
 });
 
 test("die Lage kommt aus lib/verbindungsLage.ts, nicht aus einer zweiten Fassung in der Seite", () => {

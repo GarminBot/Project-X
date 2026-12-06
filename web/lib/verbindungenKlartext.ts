@@ -90,3 +90,60 @@ export function kalenderAufgeklappt(such: { fokus?: string | null; verbunden?: s
   const verbunden = such.verbunden ?? "";
   return ["kalender", "apple_calendar", "caldav", "ics_feed"].includes(fokus) || verbunden === "google_calendar" || verbunden === "microsoft_calendar";
 }
+
+/**
+ * Eine Zeile der Liste «Verbunden» — die zugleich die Reihenfolge der Quellen
+ * ist.
+ *
+ * Bis zum 06.12.2026 standen dieselben Geräte zweimal untereinander: als
+ * Verbindung und darunter im Abschnitt «Welche Quelle gilt». Fynn, 06.12.2026:
+ * „fasse zusammen: verbunden und welche quelle zuerst“. Jetzt ist die Folge der
+ * Zeilen die Reihenfolge, und die Pfeile stehen in der Zeile.
+ */
+export type VerbundenZeile = {
+  /** Anbieter-Kennung (connections.provider); null: keine Verbindung mehr, aber Daten. */
+  anbieter: string | null;
+  /** Name der Quelle in der Reihenfolge; null bei Verbindungen, die keine Quelle sind. */
+  quelle: string | null;
+  /** Der SICHTBARE Nachbar darüber und darunter — dorthin schieben die Pfeile. */
+  oben: string | null;
+  unten: string | null;
+  /** Pfeile gibt es erst ab zwei Quellen: mit einer gibt es nichts abzuwägen. */
+  pfeile: boolean;
+};
+
+/**
+ * Die Liste «Verbunden», fertig sortiert.
+ *
+ * Oben die Quellen in der Reihenfolge des Athleten: verbunden oder mit Daten.
+ * Eine Quelle ohne Verbindung bleibt drin, solange ihre Daten zählen — sonst
+ * entschiede ihr Platz weiter, ohne dass man ihn sieht oder ändern kann.
+ * Darunter, was keine Quelle ist (Intervals.icu schreibt nur, Kalender), in
+ * der Folge, in der es hereinkommt, und ohne Pfeile.
+ *
+ * Die Nachbarn sind die sichtbaren, nicht die in der vollen Reihenfolge:
+ * dazwischen stehen Quellen, die weder verbunden sind noch Daten haben, und ein
+ * Schritt dorthin sähe wirkungslos aus (verschiebeQuelle in lib/sourcePriority.ts).
+ */
+export function verbundenListe(
+  reihenfolge: readonly string[],
+  verbunden: readonly { anbieter: string; quelle: string | null }[],
+  mitDaten: ReadonlySet<string>,
+): VerbundenZeile[] {
+  const anbieterZu = new Map<string, string>();
+  for (const v of verbunden) if (v.quelle && !anbieterZu.has(v.quelle)) anbieterZu.set(v.quelle, v.anbieter);
+  const sichtbar = reihenfolge.filter((q, i) => reihenfolge.indexOf(q) === i && (anbieterZu.has(q) || mitDaten.has(q)));
+  const pfeile = sichtbar.length >= 2;
+  const quellen: VerbundenZeile[] = sichtbar.map((q, i) => ({
+    anbieter: anbieterZu.get(q) ?? null,
+    quelle: q,
+    oben: pfeile ? (sichtbar[i - 1] ?? null) : null,
+    unten: pfeile ? (sichtbar[i + 1] ?? null) : null,
+    pfeile,
+  }));
+  const gezeigt = new Set(quellen.map((z) => z.anbieter));
+  const rest: VerbundenZeile[] = verbunden
+    .filter((v) => !gezeigt.has(v.anbieter))
+    .map((v) => ({ anbieter: v.anbieter, quelle: null, oben: null, unten: null, pfeile: false }));
+  return [...quellen, ...rest];
+}

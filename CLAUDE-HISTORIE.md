@@ -5212,3 +5212,30 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - `microsoft.svg` antwortet 404;
   - keine Laufzeitfehler in der Stunde danach (`get_runtime_errors`).
 - **Nicht von hier:** die angemeldete Seite /verbindungen in Produktion. Ohne Konto leitet sie auf /login, gezeigt wurde sie lokal mit dem Testkonto.
+
+**/verbindungen: eine Liste «Verbunden», Gerätetexte in fünf Worten (2026-12-06, dritter Teil):**
+- **Gefragt:** mit zwei Bildschirmfotos der Produktion vom iPhone: *„Zwei sachen 1. fasse zusammen: verbunden und welche wuelle zuerst... 2. lasse den text bei den geräten weg. Nur titel und 4-5 worte max für was es gut ist dieses gerät zu verbinden. Umzb zwift fahrten , oder "essen auf cheonometer" ... du kannst etwas mer schreiben wenn du "i" infppunlte dazu machst. Es soll kie stehen, was nicht geht und was vielleicht nicht so gut ist. Nur kmmer für was es ist und wie wir es kurzen wenn es das überhaupt braucht“*.
+- **Gemacht:**
+  - **Eine Liste statt zwei:** «Verbunden» steht in der Reihenfolge der Quellen, mit ↑↓ oben rechts in der Zeile (`QuellenPfeile`, `components/QuellenReihenfolge.tsx`). Die Zeilen rechnet `verbundenListe` (lib/verbindungenKlartext.ts). Eine getrennte Quelle mit Daten steht darin als „nicht mehr verbunden, Daten zählen weiter“. Pfeile, der Satz „Liefern zwei Geräte dasselbe, gilt das obere …“ und «Auf Standard zurücksetzen» (nur bei angepasster Reihenfolge) erscheinen erst ab zwei Quellen. Der Abschnitt «Welche Quelle gilt» und `components/SourcePriorityPanel.tsx` sind weg.
+  - **Texte:** je Gerät der Name und höchstens fünf Worte (`description`), etwa Zwift „Zwift-Fahrten mit Watt“ und Apple Health „Apple Watch, Essen aus Cronometer“. Mehr steht im neuen Feld `info` hinter dem «i» (`components/Erklaerung.tsx`), bei 8 von 16 Geräten. Gestrichen sind die Einschränkungen, die aufgeklappt bei verbundenen Geräten standen (Suunto, Polar, COROS und Google Health, je mit „Body Battery gibt es nicht“). Dort stehen jetzt nur noch «Jetzt abrufen» und «Trennen».
+  - **Google:** Die Offenlegung („Sniixx liest … um …“ samt KI-Hinweis) stand als langer Absatz in der Liste. Jetzt klappt «Anmelden ›» sie auf, und darunter steht erst «Weiter zu Google ↗» (`GOOGLE_OFFENLEGUNG`). Hinter ein «i» durfte sie nicht: Googles Verifizierung verlangt sie in der App, gut sichtbar und vor dem Verbinden.
+  - `SubmitButton` nimmt `label` (für „Garmin nach oben“). Der Wegweiser des Coachs kennt nur noch «Verbunden» (4986 von 5000 Zeichen).
+  - Wächter nachgeführt:
+    - `verbindungenKompakt`: fünf Worte, keine Verneinung in `description` und `info`, Offenlegung vor dem Link, `verbundenListe`;
+    - `geraeteStand`: liest je Eintrag `description` und `info`;
+    - `verbindungsLage`, `anbieterLogos`, `appWegweiser`.
+- **Was jetzt gilt:** die neue Regel in REGELN.md direkt nach den Logos («/verbindungen: «Verbunden» ist zugleich die Reihenfolge der Quellen …»). Die Logo-Regel nennt die Reihenfolge nicht mehr als eigenen Ort.
+- **Verifiziert:**
+  - TESTZEILE
+  - `npx tsc --noEmit` ohne Fehler, eslint ohne Fehler (die Warnung `knopfAus` gab es schon vorher).
+  - Sichtprüfung mit Playwright (Testkonto, Bypass danach entfernt):
+    - 390 und 1440 px, hell und dunkel, mit zwei verbundenen Quellen und einer getrennten mit Daten;
+    - kein seitliches Rollen, keine Konsolenfehler, alle Logos gemalt;
+    - das «i» bei Apple Health öffnet sich, auf dem Handy als Blatt;
+    - «Anmelden ›» bei Google Kalender zeigt die Offenlegung und darunter den Link `/api/connections/google-calendar/authorize`.
+  - Bei Garmin, Intervals.icu und Google Health steht das «i» im `<summary>` der aufklappbaren Zeile. Ein Klick darauf (Maus, Enter, Leertaste) klappt die Zeile in Chromium nicht auf, ein Tipp auf den Namen schon.
+- **Nicht verifiziert:**
+  - Safari: WebKit ist hier nicht installiert. Der Knopf enthält nur seinen Buchstaben, Safari sollte also gleich handeln wie Chromium.
+  - Ob Googles Prüfer den Schritt «Anmelden ›» als „prominently displayed“ gelten lässt.
+  - Die angemeldete Seite in Produktion.
+- **Offen (nur Fynn):** `site/public/bilder/verbindungen-hell.webp` und `-dunkel.webp` zeigen noch den alten Stand der Seite: ohne Logos und mit den alten Texten.
