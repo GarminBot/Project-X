@@ -5173,3 +5173,29 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
     - Wahoo verlangt die Nennung mit seinen Logos aus dem Media Kit und hat eine Wettbewerbsklausel gegen Apps, die Konkurrenten unterstützen.
     - Polars Lizenz (3.1.5) verlangt, Polar als Quelle der Daten zu nennen.
     - Zwift untersagt Apps, die ohne schriftliche Erlaubnis mit der Plattform sprechen, und automatisierte Abrufe (Terms of Service 5 xi, xiii). MyWhoosh verbietet, das Passwort weiterzugeben, und Datenabzug mit Robotern. Beide verbinden wir über die Anmeldung des Athleten.
+
+**Echte Logos der Anbieter auf /verbindungen (2026-12-06, zweiter Teil):**
+- **Gefragt:** nach dem Merge von #44, zum Stand mit Anfangsbuchstaben bei 12 von 16: *„Nicht alibi logos, die richtigen logos. Zeig sie mir hier zuerste bevor du sie einbaust“*. Nach der Vorschau aller 16 im Chat (hell und dunkel, 36 und 24 px): *„Einbauen“*.
+- **Gemacht:**
+  - Alle 16 Anbieter zeigen ihr echtes Logo: das App-Symbol, wie der Anbieter es selbst veröffentlicht. Schriftzüge wären in 36 px nicht zu lesen.
+    - **11 aus dem App Store:** Strava, Garmin, WHOOP, Oura, Polar, Suunto, Wahoo, COROS, Zwift, MyWhoosh, Outlook. Je der Eintrag, dessen Herausgeber der Anbieter ist (Apples Lookup-Schnittstelle, `sellerName`), in der Fassung 180×180 von Apples Bildserver (4–24 KB statt bis 1 MB in 1024 px).
+    - **Apple Health** aus Apples Design Resources (DMG, das einzige Symbol darin: 1920×1920, 55 KB). **Intervals.icu** aus dem Manifest der Web-App (`logo-192.png`). Die App „Intervals.icu Companion“ ist von McEwen Labs, deshalb nicht genommen.
+    - Google Health, Health Connect und Google Kalender wie in #44. Für «Outlook / Microsoft 365» steht jetzt das Outlook-Symbol statt des Microsoft-Logos (`microsoft.svg` gelöscht).
+  - Neue Kachel-Art `"flaeche"`: das Symbol füllt die Kachel und bekommt ihre Ecken. Weisse Symbole (Polar, Apple Health, Outlook, `weiss: true`) bekommen im hellen Modus einen feinen Rand, als Ebene über dem Bild.
+  - `OHNE_LOGO` ist leer. Die Markenbedingungen stehen weiter mit Wortlaut am Eintrag. Ohne Weiteres erlauben das gezeigte Zeichen nur Google (3 von 16); Microsoft gibt nur sein eigenes Logo frei, nicht das Outlook-Symbol. Fynn kannte das aus der Nachricht zur Vorschau und hat entschieden.
+  - Wächter `tests/anbieterLogos.test.mjs`, jetzt 9 Tests. Neu: `ZURUECKGEZOGEN` (ohne Logo steht nur, wer es zurückzieht), App-Symbole nur in 180×180 und mit App-Store-Seite, `weiss` nur bei `"flaeche"`, der Vermerk für alle 16.
+- **Was jetzt gilt:** die Regel «Logos der Anbieter auf /verbindungen» in REGELN.md, neu geschrieben. Sie hält die echten Logos als Fynns Entscheid fest, dazu die Quellen. `OHNE_LOGO` gilt nur, wenn ein Anbieter sein Logo zurückzieht. Ein neues Logo wird Fynn gezeigt, bevor es eingebaut wird.
+- **Verifiziert:**
+  - `tests/anbieterLogos` 9/9 grün. Gegenprobe mit vier eingebauten Fehlern: `weiss` an einer Kachel, falsche App-Store-Seite, ein Anbieter in `OHNE_LOGO` ohne Rückzug und ein Byte mehr in `polar.png`. Jeder wurde rot.
+  - 25 Testdateien rund um die Seite, die Bilder und `public/`, mit lokaler Datenbank: 368 Tests, 356 grün, 0 rot, 11 übersprungen. Dazu 1 TODO: das iOS-Symbol, offen seit dem 25.09.2026.
+  - `npx tsc --noEmit` ohne Fehler. eslint ohne Fehler (die Warnung `knopfAus` gab es schon vorher).
+  - Sichtprüfung mit Playwright (Testkonto, Bypass danach entfernt):
+    - 390 und 1440 px, je hell und dunkel, dazu die aufgeklappte Bald-Liste;
+    - alle 20 Bilder (16 Anbieter, 4 in der Reihenfolge der Quellen) geladen und gemalt;
+    - kein seitliches Rollen, keine Konsolenfehler.
+  - **Befund:** Chrome dekodiert das 1920-px-Symbol von Apple Health erst kurz vor dem Hinrollen. Ein ganzseitiges Foto ohne Rollen zeigte die Kachel deshalb leer. Nach `decode()` oder im Bild ist es da. `site/werkzeug/bilder/shot.mjs` rollt vor ganzen Seiten durch, das Website-Foto ist also nicht betroffen.
+- **Nicht verifizierbar von hier:** ob die Anbieter das dulden. Nach dem Wortlaut ihrer Bedingungen fehlt bei 13 von 16 die Erlaubnis. Apples HealthKit-Lizenz schliesst Websites ausdrücklich aus.
+- **Offen (nur Fynn):**
+  - **Absichern, wo gewünscht:** Garmin Developer Program; Freigaben von Suunto und COROS; WHOOP, Zwift, MyWhoosh und Oura schriftlich anfragen; Wahoo-Lizenz für das Media Kit. Verlangt ein Anbieter die Entfernung: den Eintrag nach `OHNE_LOGO`, den Anbieter nach `ZURUECKGEZOGEN`, die Datei löschen.
+  - **Apple Health in 1920 px:** die Datei hat 55 KB, entpackt aber rund 15 MB Speicher für eine Kachel von 36 px. Eine kleinere Fassung von Apple selbst gibt es im Paket nicht. Eine andere Datei wäre ein neues Logo und ginge zuerst an Fynn.
+  - **Bilder der Website:** `site/public/bilder/verbindungen-hell.webp` und `-dunkel.webp` zeigen die Seite noch ohne Logos, wie nach #44.
