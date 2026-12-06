@@ -127,6 +127,28 @@ export const OHNE_LOGO: Readonly<Record<string, string>> = {
   // Website. In der Sync-App (ios-sync/) wäre es erlaubt.
   apple_health:
     "Apples Lizenz erlaubt das Apple-Health-Symbol nur in iOS-Apps, ausdrücklich nicht auf Websites (Developer Artwork License Agreement for HealthKit, 2A/2B).",
+  // Intervals.icu, API Terms (www.intervals.icu/api-terms, gültig ab
+  // 31.12.2026, gelesen am 06.12.2026): 11.1 „You may display our published Intervals.icu
+  // name and logo to identify a genuine, authorised integration“ — und 3.1
+  // „Third-party Applications designed for multiple users must use OAuth …
+  // rather than collecting or sharing personal API keys.“ Wir verbinden über
+  // den persönlichen Schlüssel des Athleten (lib/intervals.ts). Den Namen
+  // nennen dürfen wir (11.2: „interoperates with a named service“).
+  intervals:
+    "Intervals.icu erlaubt sein Logo nur für eine autorisierte Integration (API Terms 11.1), und die verlangt bei Apps für mehrere Nutzer OAuth statt persönlicher API-Schlüssel (3.1) — wir verbinden über den Schlüssel des Athleten.",
+  // Zwift, Terms of Service vom 03.12.2026, Abschnitt 10: „‚Zwift' and our
+  // logos … may not be copied, imitated or used, in whole or in part, without
+  // our prior written permission.“ Das Logo-Paket im Newsroom ist für die
+  // Presse; eine Lizenz für Entwickler gibt es nicht (FAQ: kein Logo, das nach
+  // offizieller Unterstützung aussieht).
+  zwift:
+    "Zwift erlaubt sein Logo nur mit vorheriger schriftlicher Erlaubnis (Terms of Service, Abschnitt 10); eine Lizenz für Entwickler oder verbundene Apps gibt es nicht.",
+  // MyWhoosh, Terms and Conditions vom 12.11.2026: „The use of all such
+  // material without written consent will be considered illegal. Additionally,
+  // the logos … are also under the protection of the said laws.“ Ein
+  // Markenpaket gibt es nicht (mywhoosh.com/media: nur eine Adresse für Medien).
+  mywhoosh:
+    "MyWhoosh erlaubt Logos und Marken nur mit schriftlicher Zustimmung (Terms and Conditions vom 12.11.2026); ein Markenpaket für Dritte gibt es nicht.",
 };
 
 /** Das Logo zu einer Kennung aus connections.provider — null, wenn es keines gibt. */
