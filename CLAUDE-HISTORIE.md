@@ -5199,3 +5199,16 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - **Absichern, wo gewünscht:** Garmin Developer Program; Freigaben von Suunto und COROS; WHOOP, Zwift, MyWhoosh und Oura schriftlich anfragen; Wahoo-Lizenz für das Media Kit. Verlangt ein Anbieter die Entfernung: den Eintrag nach `OHNE_LOGO`, den Anbieter nach `ZURUECKGEZOGEN`, die Datei löschen.
   - **Apple Health in 1920 px:** die Datei hat 55 KB, entpackt aber rund 15 MB Speicher für eine Kachel von 36 px. Eine kleinere Fassung von Apple selbst gibt es im Paket nicht. Eine andere Datei wäre ein neues Logo und ginge zuerst an Fynn.
   - **Bilder der Website:** `site/public/bilder/verbindungen-hell.webp` und `-dunkel.webp` zeigen die Seite noch ohne Logos, wie nach #44.
+
+**Selbst mergen, jetzt auch in CLAUDE.md (2026-12-06):**
+- **Gefragt:** auf „Soll ich mergen?“ zu #45: *„Merge in zukunft von alleine. Hiermitt erzeile ich dir die erlaubnis“*.
+- **Befund:** Die Erlaubnis stand seit dem 26.11. in REGELN.md («Arbeitsweise», „Eigene PRs selbst mergen“), aber nicht in CLAUDE.md. Die Session las REGELN.md nur zu den Logos und fragte bei #44 und #45 trotzdem.
+- **Gemacht:**
+  - #45 aus dem Entwurf genommen und als Squash gemergt (`ff8f434`). Die Bedingungen der Regel waren erfüllt: beide Vorschauen grün, kein Konflikt, keine Kommentare.
+  - In CLAUDE.md («Arbeitsweise») eine Zeile mit Verweis auf REGELN.md. In REGELN.md neu: der erneute Entscheid, „ohne zu fragen“, die Produktion danach nachsehen.
+- **Verifiziert (Produktion nach #45):**
+  - beide Vercel-Bereitstellungen grün;
+  - alle 16 Dateien unter `app.sniixx.com/anbieter/` byte-gleich mit den Fingerabdrücken des Tests;
+  - `microsoft.svg` antwortet 404;
+  - keine Laufzeitfehler in der Stunde danach (`get_runtime_errors`).
+- **Nicht von hier:** die angemeldete Seite /verbindungen in Produktion. Ohne Konto leitet sie auf /login, gezeigt wurde sie lokal mit dem Testkonto.

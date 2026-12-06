@@ -28,6 +28,7 @@ Mehrbenutzer-Trainingscoach für Ausdauer- und Fitness-Sportarten (9 Sportarten)
 - Tests: `cd web && npm test` (auf schwachen Rechnern `--test-concurrency=3`), Website `cd site && npm test`, Typecheck `npx tsc --noEmit`. Nach Änderungen an `app/api/**` bei einem 404 zuerst `rm -rf web/.next`.
 - Produktions-Logs über das Vercel-MCP (`get_runtime_errors`, `get_runtime_logs`).
 - Ehrlich trennen zwischen „gebaut und getestet“ und „nicht verifizierbar“. Bei Session-Ende committen und pushen.
+- **Eigene PRs selbst mergen, ohne zu fragen** (Fynn, 26.11. und 06.12.2026: „Merge in zukunft von alleine. Hiermitt erzeile ich dir die erlaubnis“): sobald auf dem aktuellen Stand alles grün ist, als Squash, danach die Produktion nachsehen. Bedingungen und Ausnahmen (Migration noch nicht in Produktion, etwas offen gelassen): REGELN.md, «Arbeitsweise».
 
 ## Wohin neue Einträge gehören
 - Eine Regel, die man sonst verletzt → in den passenden Abschnitt von REGELN.md.
