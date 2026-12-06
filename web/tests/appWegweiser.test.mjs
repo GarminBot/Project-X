@@ -112,7 +112,7 @@ const QUELLEN = {
   "/freunde": ["app/freunde/page.tsx"],
   "/analytics": ["app/analytics/page.tsx", "lib/analyseKapitel.ts"],
   "/ernaehrung": ["app/ernaehrung/page.tsx"],
-  "/verbindungen": ["app/verbindungen/page.tsx", "components/SourcePriorityPanel.tsx", "components/CalendarAccessPanel.tsx"],
+  "/verbindungen": ["app/verbindungen/page.tsx", "components/CalendarAccessPanel.tsx"],
   "/profil": ["app/profil/page.tsx", "components/KontoPanel.tsx", "components/MfaPanel.tsx"],
   "/abo": ["app/abo/page.tsx", "components/AboPauseAbschnitt.tsx"],
   "/ki": ["app/ki/page.tsx", "components/KopierAdresse.tsx"],

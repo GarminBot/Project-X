@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import AppleHealthConnect, { type AlterEingang } from "@/components/AppleHealthConnect";
 import HealthConnectConnect from "@/components/HealthConnectConnect";
 import { hcLage } from "@/lib/healthConnect/stand";
@@ -10,7 +11,8 @@ import { disziplinReihenfolge, hauptSportBucket, laufRadFolge } from "@/lib/spor
 import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import BackgroundCheckStatus from "@/components/BackgroundCheckStatus";
-import SourcePriorityPanel from "@/components/SourcePriorityPanel";
+import { QuellenPfeile, StandardReihenfolge } from "@/components/QuellenReihenfolge";
+import Erklaerung from "@/components/Erklaerung";
 import StravaPushSetup from "@/components/StravaPushSetup";
 import AnbieterLogo from "@/components/AnbieterLogo";
 import { logoFuer, markenVermerk } from "@/lib/anbieterLogos";
@@ -63,7 +65,7 @@ import { Abschnitt, Leer, tonKlasse } from "@/components/analytics/klartext/Rahm
 import { Hinweis } from "@/components/dashboard/Bausteine";
 import { SichtHinweis } from "@/components/SichtHinweis";
 import { ladeSicht } from "@/lib/sichtgrenze";
-import { aufzaehlung, kalenderAufgeklappt, verbindungenSchlagzeile } from "@/lib/verbindungenKlartext";
+import { aufzaehlung, kalenderAufgeklappt, verbindungenSchlagzeile, verbundenListe } from "@/lib/verbindungenKlartext";
 import { geraetZu, teileAnbieter } from "@/lib/geraeteStand";
 import { verbindungsLage } from "@/lib/verbindungsLage";
 import { istErlaubterRueckweg } from "@/lib/oauthReturn";
@@ -138,10 +140,37 @@ export const metadata = { title: "Verbindungen" };
 const KI_HINWEIS_GOOGLE =
   "Ausschnitte davon gehen, wie alle deine Daten, an ein Sprachmodell, damit der Coach antworten kann — zum Training von Modellen dürfen sie nicht verwendet werden.";
 
+/**
+ * Was Sniixx über Google liest und wofür, im Format, das Google vorgibt:
+ * „{App} liest … um {Funktion}". Googles Verifizierung verlangt diese
+ * Offenlegung IN der App, gut sichtbar und VOR dem Verbinden („In-product
+ * privacy notifications must be prominently displayed in your app
+ * interface"), nicht nur in der Datenschutzerklärung.
+ *
+ * Deshalb steht sie nicht hinter dem «i» wie die übrigen Angaben zu einem
+ * Gerät, sondern IM WEG: «Anmelden ›» klappt sie auf, und erst darunter steht
+ * der Knopf zu Google. Wer verbindet, hat sie gelesen. Bis zum 06.12.2026
+ * stand sie als langer Absatz in der Liste (Fynn: „lasse den text bei den
+ * geräten weg. Nur titel und 4-5 worte max“).
+ */
+const GOOGLE_OFFENLEGUNG: Partial<Record<ConnectionProvider, string>> = {
+  google_health: `Sniixx liest über Google Health deine Trainings, Schlaf, Ruhepuls, HRV, SpO2, Gewicht, Schritte und die Liste deiner Geräte, um deinen Trainingsplan zu steuern, deine Erholung einzuschätzen und dir nach dem Training eine Rückmeldung zu geben. ${KI_HINWEIS_GOOGLE} Beim Trennen werden diese Daten gelöscht.`,
+  google_calendar: `Sniixx liest über Google Kalender deine Termine, ohne etwas zu ändern, um Trainings in freie Fenster zu legen. Titel und Ort nur, wenn du sie pro Kalender freigibst. ${KI_HINWEIS_GOOGLE} Beim Trennen werden diese Daten gelöscht.`,
+};
+
 type Provider = {
   id: ConnectionProvider;
   name: string;
+  /**
+   * Wofür sich das Verbinden lohnt, in höchstens fünf Wörtern: was ankommt
+   * (Fynn, 06.12.2026: „Nur titel und 4-5 worte max für was es gut ist dieses
+   * gerät zu verbinden. Umzb zwift fahrten, oder essen aus cronometer“).
+   * Nie, was nicht geht oder weniger gut ist — weder hier noch im «i».
+   * Wächter: tests/verbindungenKompakt.test.mjs.
+   */
   description: string;
+  /** Mehr dazu hinter dem «i» neben dem Namen: was ankommt und wie Sniixx es nutzt. */
+  info?: string;
   // "link-code" (Telegram, WhatsApp) gibt es hier seit dem 15.09.2026 nicht
   // mehr: die Messenger liefern keine Daten, sie sind der Kanal des Coachs —
   // und stehen deshalb im Coach-Chat (components/coach/CoachEinstellungen.tsx).
@@ -155,10 +184,11 @@ const PROVIDERS: Provider[] = [
   {
     id: "strava",
     name: "Strava",
-    // Die Beschreibung nach dem Training steht schon VOR dem Verbinden da:
+    description: "Alle Trainings, automatisch",
+    // Die Beschreibung nach dem Training steht schon VOR dem Verbinden im «i»:
     // Strava fragt beim Verbinden nach dem Schreibrecht, und der Athlet soll
     // wissen, wofuer (lib/stravaBeschreibung.ts).
-    description: "Aktivitäten automatisch importieren. Nach dem Training nennt Sniixx die Einheit in der Strava-Beschreibung (abschaltbar).",
+    info: "Neue Aktivitäten kommen von selbst, samt Segmenten. Nach dem Training nennt Sniixx die Einheit in der Strava-Beschreibung, abschaltbar — dafür fragt Strava beim Verbinden nach dem Recht, Aktivitäten zu bearbeiten.",
     kind: "oauth",
     envReady: Boolean(process.env.STRAVA_CLIENT_ID && process.env.STRAVA_CLIENT_SECRET),
     authorizeHref: "/api/connections/strava/authorize",
@@ -167,7 +197,8 @@ const PROVIDERS: Provider[] = [
   {
     id: "garmin",
     name: "Garmin Connect",
-    description: "Trainings, Puls, Schlaf, HRV, Body Battery",
+    description: "Trainings, Schlaf, HRV, Body Battery",
+    info: "Dazu Runden und Zonen, Trainingsstatus, VO2max und Bestleistungen. Und zurück: geplante Einheiten als strukturiertes Training auf deine Uhr.",
     kind: "garmin-credentials",
     envReady: true, // braucht keine eigenen API-Keys — Login läuft über Benutzername/Passwort, kein offizielles Developer-Program-OAuth
     setupNote:
@@ -176,7 +207,7 @@ const PROVIDERS: Provider[] = [
   {
     id: "whoop",
     name: "WHOOP",
-    description: "Workouts, Recovery, HRV, Ruhepuls, Schlaf, Gewicht",
+    description: "Recovery, Schlaf und HRV",
     kind: "oauth",
     envReady: Boolean(process.env.WHOOP_CLIENT_ID && process.env.WHOOP_CLIENT_SECRET),
     authorizeHref: "/api/connections/whoop/authorize",
@@ -186,7 +217,7 @@ const PROVIDERS: Provider[] = [
   {
     id: "oura",
     name: "Oura Ring",
-    description: "Schlaf, HRV, Readiness-Score",
+    description: "Schlaf, HRV und Readiness",
     kind: "oauth",
     envReady: Boolean(process.env.OURA_CLIENT_ID && process.env.OURA_CLIENT_SECRET),
     authorizeHref: "/api/connections/oura/authorize",
@@ -195,7 +226,8 @@ const PROVIDERS: Provider[] = [
   {
     id: "polar",
     name: "Polar Flow",
-    description: "Trainings, Schlaf, Nightly Recharge (HRV, Nachtpuls), Gewicht",
+    description: "Trainings, Schlaf, Nightly Recharge",
+    info: "Nightly Recharge bringt HRV und Nachtpuls, dazu kommt dein Gewicht. Vor dem Verbinden im Polar-Konto alle Zustimmungen erteilen.",
     kind: "oauth",
     envReady: Boolean(process.env.POLAR_CLIENT_ID && process.env.POLAR_CLIENT_SECRET),
     authorizeHref: "/api/connections/polar/authorize",
@@ -205,7 +237,7 @@ const PROVIDERS: Provider[] = [
   {
     id: "suunto",
     name: "Suunto",
-    description: "Trainings, Schlaf inkl. Phasen, HRV, Nacht-Ruhepuls",
+    description: "Trainings, Schlaf und HRV",
     kind: "oauth",
     envReady: Boolean(
       process.env.SUUNTO_CLIENT_ID && process.env.SUUNTO_CLIENT_SECRET && process.env.SUUNTO_SUBSCRIPTION_KEY,
@@ -217,7 +249,8 @@ const PROVIDERS: Provider[] = [
   {
     id: "wahoo",
     name: "Wahoo",
-    description: "Trainings von ELEMNT und KICKR — und geplante Einheiten hin auf ELEMNT und RIVAL",
+    description: "Trainings von ELEMNT und KICKR",
+    info: "Radfahrten mit Normalized Power. Und zurück: geplante Einheiten auf ELEMNT und RIVAL.",
     kind: "oauth",
     envReady: Boolean(process.env.WAHOO_CLIENT_ID && process.env.WAHOO_CLIENT_SECRET),
     authorizeHref: "/api/connections/wahoo/authorize",
@@ -227,7 +260,7 @@ const PROVIDERS: Provider[] = [
   {
     id: "coros",
     name: "COROS",
-    description: "Trainings mit Puls, Runden und Zonen aus der FIT-Datei, Schlaf, Ruhepuls, HRV, Schritte — und geplante Einheiten hin auf die Uhr",
+    description: "Trainings, Schlaf und HRV",
     kind: "oauth",
     envReady: Boolean(process.env.COROS_CLIENT_ID && process.env.COROS_CLIENT_SECRET),
     authorizeHref: "/api/connections/coros/authorize",
@@ -237,8 +270,8 @@ const PROVIDERS: Provider[] = [
   {
     id: "google_health",
     name: "Google Health",
-    description:
-      "Fitbit und Pixel Watch — und über die Google-Health-App alles, was ein Android-Telefon sammelt (Zepp/Amazfit, Samsung, Xiaomi): Trainings, Schlaf mit Phasen, Ruhepuls, HRV, SpO2, Gewicht, Schritte",
+    description: "Fitbit und Pixel Watch",
+    info: "Trainings, Schlaf mit Phasen, Ruhepuls, HRV, SpO2, Gewicht und Schritte. Über die Google-Health-App auf dem Android-Telefon kommen auch Zepp/Amazfit, Samsung und Xiaomi dazu.",
     kind: "oauth",
     envReady: Boolean(process.env.GOOGLE_HEALTH_CLIENT_ID && process.env.GOOGLE_HEALTH_CLIENT_SECRET),
     authorizeHref: "/api/connections/google-health/authorize",
@@ -250,8 +283,9 @@ const PROVIDERS: Provider[] = [
     name: "Intervals.icu",
     // Bis zum 29.10.2026 standen hier die Geraete, an die Intervals
     // weiterreicht — vier davon stehen bei uns unter "Bald" und lasen sich hier
-    // wie verbindbar. Dieselben Worte wie auf der Website (site/content/geraete.md).
-    description: "Geplante Trainings an die Geräte, die dein Intervals-Konto beliefert",
+    // wie verbindbar. Deshalb auch im «i» kein Geraetename.
+    description: "Geplante Einheiten an deine Geräte",
+    info: "Sniixx legt deinen Plan in den Intervals-Kalender, und Intervals reicht die Einheiten an die Geräte weiter, die dein Konto beliefert.",
     kind: "api-key",
     // Nichts einzurichten: der Athlet erzeugt den Schluessel selbst. Der
     // einzige Anbieter im Projekt, der ohne Vorarbeit des Betreibers geht.
@@ -268,7 +302,7 @@ const PROVIDERS: Provider[] = [
   {
     id: "zwift",
     name: "Zwift",
-    description: "Indoor-Fahrten mit Watt direkt vom Rollentrainer",
+    description: "Zwift-Fahrten mit Watt",
     kind: "indoor-credentials",
     envReady: true, // kein API-Schluessel noetig — Login ueber E-Mail/Passwort
     setupNote:
@@ -277,7 +311,7 @@ const PROVIDERS: Provider[] = [
   {
     id: "mywhoosh",
     name: "MyWhoosh",
-    description: "Indoor-Fahrten mit Watt direkt vom Rollentrainer",
+    description: "MyWhoosh-Fahrten mit Watt",
     kind: "indoor-credentials",
     envReady: true,
     setupNote:
@@ -286,12 +320,13 @@ const PROVIDERS: Provider[] = [
   {
     id: "apple_health",
     name: "Apple Health",
-    // Die Apps in der Klammer kommen ueber Apple Health mit (lib/healthkit/
-    // typen.ts herkunftsName, Ernaehrung: EXTERNE_TAGESBILANZ_QUELLEN). Sie
-    // stehen hier, weil sie sonst niemand findet — bis zum 18.10.2026 hiessen
-    // Cronometer und Withings weiter unten "Geplant.", obwohl beide liefen.
-    description:
-      "Apple Watch — und was andere Apps in Apple Health ablegen (Cronometer, MyFitnessPal, Yazio, Withings): Schlaf mit Phasen, Ruhepuls, HRV, Trainings, Gewicht, Körperfett, Ernährung. Über die Sync-App.",
+    // Die Apps kommen ueber Apple Health mit (lib/healthkit/typen.ts
+    // herkunftsName, Ernaehrung: EXTERNE_TAGESBILANZ_QUELLEN). Sie stehen hier,
+    // weil sie sonst niemand findet — bis zum 18.10.2026 hiessen Cronometer und
+    // Withings weiter unten "Geplant.", obwohl beide liefen. Cronometer in der
+    // Zeile (Fynns Beispiel), die uebrigen im «i».
+    description: "Apple Watch, Essen aus Cronometer",
+    info: "Dazu alles, was andere Apps in Apple Health ablegen, etwa MyFitnessPal, Yazio und Withings: Schlaf mit Phasen, Ruhepuls, HRV, Trainings, Gewicht, Körperfett und Ernährung. Über die Sync-App auf dem iPhone.",
     kind: "apple-health",
     envReady: true, // braucht keine eigenen API-Keys — die Sync-App koppelt sich per Token
     setupNote:
@@ -302,8 +337,7 @@ const PROVIDERS: Provider[] = [
     // Derselbe Name wie in lib/geraeteStand.ts — die Website und die
     // Bald-Zeile lesen ihn dort.
     name: "Health Connect",
-    description:
-      "Android: Samsung Galaxy Watch, Zepp/Amazfit, Xiaomi, Fitbit und alles, was in Health Connect landet — Schlaf mit Phasen, Ruhepuls, HRV, Trainings mit Puls, Gewicht, Schritte. Über die Sync-App.",
+    description: "Android: Samsung, Zepp, Xiaomi",
     kind: "health-connect",
     // Keine Schluessel, die Sync-App koppelt sich per Token. Was der Betreiber
     // liefern muss, ist die App selbst: ohne Installationslink laesst sich
@@ -317,7 +351,7 @@ const PROVIDERS: Provider[] = [
   {
     id: "google_calendar",
     name: "Google Kalender",
-    description: "Termine lesen, damit der Coach in freie Fenster plant",
+    description: "Freie Fenster für Trainings",
     kind: "oauth",
     envReady: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
     authorizeHref: "/api/connections/google-calendar/authorize",
@@ -327,7 +361,8 @@ const PROVIDERS: Provider[] = [
   {
     id: "microsoft_calendar",
     name: "Outlook / Microsoft 365",
-    description: "Geschäftskalender lesen, damit der Coach Reisen und Meetings kennt",
+    description: "Termine aus dem Geschäftskalender",
+    info: "Der Coach kennt deine Reisen und Meetings und legt die Trainings drumherum.",
     kind: "oauth",
     envReady: Boolean(process.env.MICROSOFT_CLIENT_ID && process.env.MICROSOFT_CLIENT_SECRET),
     authorizeHref: "/api/connections/microsoft-calendar/authorize",
@@ -510,14 +545,8 @@ export default async function VerbindungenPage({
     .filter((s, i, arr): s is Sport => Boolean(s) && arr.indexOf(s) === i)
     .map((s) => ({ id: s, label: sportLabel(s) }));
 
-  // Für die Reihenfolge-Karte: welche Quellen sind verbunden, welche haben
-  // schon einmal Daten geliefert. "Manuell" gehört in keine der beiden Mengen.
-  const verbundeneQuellen = new Set(
-    DEFAULT_SOURCE_PRIORITY.filter((q) => {
-      const provider = QUELLE_ZU_PROVIDER[q];
-      return provider != null && aktivFuer(provider);
-    }),
-  );
+  // Für die Reihenfolge in «Verbunden»: welche Quellen schon einmal Daten
+  // geliefert haben. "Manuell" gehört nicht dazu — es gilt immer zuerst.
   const quellenMitDaten = new Set([...activitySources, ...healthSources].filter((q) => q !== "Manuell"));
   // Aus der exportierten Liste statt aus einem Literal — das Literal hier
   // hatte Suunto nicht.
@@ -563,6 +592,18 @@ export default async function VerbindungenPage({
   const inEinrichtung = (p: Provider) => byProvider.has(p.id) && !aktivFuer(p.id);
 
   const verbundene = sichtbareProvider.filter(istAktiv);
+  // «VERBUNDEN» IST ZUGLEICH DIE REIHENFOLGE DER QUELLEN (06.12.2026). Bis
+  // dahin standen dieselben Geraete darunter noch einmal, im Abschnitt «Welche
+  // Quelle gilt» (Fynn: „fasse zusammen: verbunden und welche quelle zuerst“).
+  // Die Zeilen folgen jetzt profile.sourcePriority, die Pfeile stehen in der
+  // Zeile; was keine Quelle ist (Intervals.icu, Kalender), steht darunter.
+  const verbundenZeilen = verbundenListe(
+    profile.sourcePriority,
+    verbundene.map((p) => ({ anbieter: p.id, quelle: SOURCE_BY_PROVIDER[p.id] ?? null })),
+    quellenMitDaten,
+  );
+  const mitPfeilen = verbundenZeilen.some((z) => z.pfeile);
+  const reihenfolgeAngepasst = profile.sourcePriority.join(",") !== DEFAULT_SOURCE_PRIORITY.join(",");
   // EINEN KNOPF BEKOMMT, WAS VERFUEGBAR IST (lib/geraeteStand.ts). Seit dem
   // 03.11.2026 heisst das: es laesst sich heute verbinden (Fynn: „bei bald
   // verfügbar sollen nur geräte hin, die wirklich noch gar nicht verbunden
@@ -607,7 +648,10 @@ export default async function VerbindungenPage({
   const aufklapperKopf = "flex cursor-pointer list-none items-start gap-3 [&::-webkit-details-marker]:hidden";
   // Die Zeile einer verbundenen Quelle traegt das Logo (components/
   // AnbieterLogo.tsx): Pfeil, Kachel und Name stehen auf einer Mittellinie.
-  const zeilenKopf = "flex cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden";
+  // Rechts halten alle Zeilen denselben Platz frei, sobald es Pfeile gibt: die
+  // Pfeile liegen ueber diesem Rand, ausserhalb des Aufklappers (ein Formular
+  // darf nicht in ein <summary>), und „seit …" steht in jeder Zeile gleich.
+  const zeilenKopf = `flex cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden${mitPfeilen ? " pr-[4.5rem]" : ""}`;
   // Sync-Aktionen an einer Stelle statt achtmal dasselbe Formular.
   const SYNC_ACTION: Partial<Record<ConnectionProvider, typeof syncStravaAction>> = {
     strava: syncStravaAction,
@@ -628,8 +672,11 @@ export default async function VerbindungenPage({
       fokus === id ? "-mx-3 rounded-[10px] bg-[color:var(--brand-tint)] px-3 ring-1 ring-inset ring-[color:var(--brand-line)]" : "",
     ].join(" ");
 
-  /** Eine VERBUNDENE Quelle: eine Zeile mit Kurzstand, alles Weitere im Aufklapper. */
-  const verbundeneZeile = (p: Provider) => {
+  /**
+   * Eine VERBUNDENE Quelle: eine Zeile mit Kurzstand, alles Weitere im
+   * Aufklapper. `pfeile` sortieren sie in der Reihenfolge der Quellen.
+   */
+  const verbundeneZeile = (p: Provider, pfeile: ReactNode) => {
     const connection = byProvider.get(p.id)!;
     const meta = (connection.meta as Record<string, unknown> | null) ?? null;
     const pause = anbieterPause(meta);
@@ -673,6 +720,7 @@ export default async function VerbindungenPage({
 
     return (
       <li key={p.id} id={`anbieter-${p.id}`} className={zeilenKlasse(p.id)}>
+        <div className="relative">
         <details open={fokus === p.id || undefined} className="group">
           <summary className={zeilenKopf}>
             <Chevron mitte />
@@ -680,31 +728,37 @@ export default async function VerbindungenPage({
             <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <span className="text-[15px] font-medium text-ink">{p.name}</span>
               <span className={`text-[12.5px] ${stand.ton ? tonKlasse(stand.ton) : "text-faint"}`}>{stand.text}</span>
+              {/*
+                "Powered by Strava" — auch zugeklappt sichtbar, und zwar auf
+                JEDER Breite: bis zum 24.09.2026 blendete "hidden sm:block" es
+                unter 640 px aus, also auf jedem Handy. Seit dem 24.09. als
+                Stravas Logo, schwarz im hellen und weiss im dunklen Modus
+                (dark: folgt auch der Wahl im Theme-Schalter). Seit dem
+                06.12.2026 beim Namen statt am rechten Rand: dort stehen die
+                Pfeile der Reihenfolge, und auf dem Handy bricht das Logo jetzt
+                unter den Namen statt den Kurzstand in Silben zu zerlegen.
+              */}
+              {p.id === "strava" && (
+                <span className="shrink-0">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- Stravas SVG unveraendert aus public/strava, ohne Bildoptimierung */}
+                  <img src={STRAVA_GRAFIK.poweredHell.src} alt={STRAVA_GRAFIK.poweredHell.alt} width={138} height={14} className="block h-3.5 w-auto dark:hidden" />
+                  {/* eslint-disable-next-line @next/next/no-img-element -- dito, weisse Fassung */}
+                  <img src={STRAVA_GRAFIK.poweredDunkel.src} alt={STRAVA_GRAFIK.poweredDunkel.alt} width={138} height={14} className="hidden h-3.5 w-auto dark:block" />
+                </span>
+              )}
             </span>
-            {/*
-              "Powered by Strava" — auch zugeklappt sichtbar, und zwar auf JEDER
-              Breite: bis zum 24.09.2026 blendete "hidden sm:block" es unter
-              640 px aus, also auf jedem Handy. Seit dem 24.09. als Stravas
-              Logo, schwarz im hellen und weiss im dunklen Modus (dark: folgt
-              auch der Wahl im Theme-Schalter). Das "seit …" der anderen
-              Anbieter darf dort weiter wegfallen.
-            */}
-            {p.id === "strava" ? (
-              <span className="shrink-0">
-                {/* eslint-disable-next-line @next/next/no-img-element -- Stravas SVG unveraendert aus public/strava, ohne Bildoptimierung */}
-                <img src={STRAVA_GRAFIK.poweredHell.src} alt={STRAVA_GRAFIK.poweredHell.alt} width={138} height={14} className="block h-3.5 w-auto dark:hidden" />
-                {/* eslint-disable-next-line @next/next/no-img-element -- dito, weisse Fassung */}
-                <img src={STRAVA_GRAFIK.poweredDunkel.src} alt={STRAVA_GRAFIK.poweredDunkel.alt} width={138} height={14} className="hidden h-3.5 w-auto dark:block" />
-              </span>
-            ) : (
+            {p.id !== "strava" && (
               <span className="hidden shrink-0 text-[11.5px] text-faint sm:block">
                 seit {new Date(connection.connectedAt).toLocaleDateString("de-CH")}
               </span>
             )}
           </summary>
 
+          {/* Keine Beschreibung mehr und keine Eigenheiten (was ein Gerät
+              nicht liefert): wer verbunden hat, weiss, wofür (Fynn,
+              06.12.2026: „Es soll nie stehen, was nicht geht“). Hier steht,
+              was er tun kann. */}
           <div className="mt-3 space-y-3 pl-6 sm:pl-[72px]">
-            <p className="text-[13px] leading-snug text-muted">{p.description}</p>
             {p.id === "strava" && stravaAthletUrl(connection.externalId) && (
               // Stravas API Policy 2.4: ein klarer Weg zurueck zum eigenen
               // Strava-Konto, mit dem Text aus den Markenrichtlinien.
@@ -763,33 +817,6 @@ export default async function VerbindungenPage({
                   </p>
                 )}
               </div>
-            )}
-
-            {/* Zwei Eigenheiten, die sonst wie Defekte aussehen — je ein Satz. */}
-            {p.id === "suunto" && (
-              <p className="max-w-[80ch] text-[12px] leading-snug text-faint">
-                Ruhepuls ist bei Suunto das Nacht-Minimum (eigene Methode, nie gegen Garmin verglichen); Body Battery gibt
-                es nicht.
-              </p>
-            )}
-            {p.id === "polar" && (
-              <p className="max-w-[80ch] text-[12px] leading-snug text-faint">
-                Polar liefert nur, was nach dem Verbinden hochgeladen wurde; Ruhepuls ist der Nachtpuls, Body Battery gibt
-                es nicht.
-              </p>
-            )}
-            {p.id === "coros" && (
-              <p className="max-w-[80ch] text-[12px] leading-snug text-faint">
-                COROS liefert höchstens 90 Tage zurück; Puls, Runden und Zonen kommen aus der FIT-Datei (die neuesten
-                drei Einheiten je Abruf). Ruhepuls und HRV sind COROS&apos; eigene Nachtwerte; Body Battery gibt es nicht.
-              </p>
-            )}
-            {p.id === "google_health" && (
-              <p className="max-w-[80ch] text-[12px] leading-snug text-faint">
-                Fitbit und Pixel Watch kommen direkt. Andere Geräte (Zepp/Amazfit, Samsung, Xiaomi) nur, wenn auf dem
-                Android-Telefon die Google-Health-App läuft und dort Health Connect freigegeben ist — und nur mit den
-                Werten, die das Gerät weitergibt. Jeder Tag trägt sein Gerät als Herkunft. Body Battery gibt es nicht.
-              </p>
             )}
 
             {istApple && (
@@ -867,54 +894,69 @@ export default async function VerbindungenPage({
             {p.id === "strava" && istAdmin && <StravaPushSetup />}
           </div>
         </details>
+        {/* Die Pfeile liegen über dem freien Rand des Kopfs (zeilenKopf),
+            auf der Höhe der Kachel — ausserhalb des Aufklappers, damit ein
+            Tipp darauf ihn nicht öffnet. */}
+        {pfeile && <div className="absolute right-0 top-0 flex h-9 items-center">{pfeile}</div>}
+        </div>
       </li>
     );
   };
 
-  /** Eine NOCH NICHT verbundene, freigeschaltete Quelle: Name, ein Satz, der Verbinden-Weg. */
+  /**
+   * Eine Quelle ohne Verbindung, deren Daten noch zählen: sie bleibt in der
+   * Reihenfolge, sonst entschiede ihr Platz, ohne dass man ihn sieht.
+   */
+  const nurDatenZeile = (quelle: string, pfeile: ReactNode) => {
+    const anbieter = QUELLE_ZU_PROVIDER[quelle];
+    const name = PROVIDERS.find((p) => p.id === anbieter)?.name ?? quelle;
+    return (
+      <li key={`quelle-${quelle}`} className="py-3">
+        <div className="flex items-center gap-3">
+          <span aria-hidden className="w-3 shrink-0" />
+          <AnbieterLogo anbieter={anbieter ?? quelle} name={name} />
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="text-[15px] font-medium text-ink">{name}</span>
+            <span className="text-[12.5px] text-faint">nicht mehr verbunden, Daten zählen weiter</span>
+          </span>
+          {pfeile}
+        </div>
+      </li>
+    );
+  };
+
+  /**
+   * Eine NOCH NICHT verbundene, freigeschaltete Quelle: Name, wofür sie gut
+   * ist (höchstens fünf Wörter), mehr hinter dem «i», der Verbinden-Weg.
+   */
   const offeneZeile = (p: Provider) => {
     const mfa = p.id === "garmin" && garminMfaPending;
+    const offenlegung = GOOGLE_OFFENLEGUNG[p.id];
     // Garmin und die Indoor-Plattformen: Aufklaerung und Passwortfeld hinter
     // einem Aufklapper. Der Aufklapper IST die Zeile — Kopf links, der
     // Verbinden-Knopf rechts wie bei allen anderen, das Formular darunter.
-    const mitAufklapper = (p.kind === "garmin-credentials" && !mfa) || p.kind === "indoor-credentials" || p.kind === "api-key";
+    // Google ebenso: dort steht im Aufklapper die Offenlegung, und erst
+    // darunter der Weg zu Google (GOOGLE_OFFENLEGUNG).
+    const mitAufklapper =
+      (p.kind === "garmin-credentials" && !mfa) || p.kind === "indoor-credentials" || p.kind === "api-key" || offenlegung != null;
     // Zugang ausgestellt, aber noch nichts angekommen — der Athlet muss sehen,
     // dass er mitten in der Einrichtung steht und nicht bei null anfaengt.
     const einrichtung = inEinrichtung(p) ? verbindungsLage(p.id, null).hinweis : null;
+    // NUR NAME UND WOFÜR (06.12.2026, Fynn: „lasse den text bei den geräten
+    // weg. Nur titel und 4-5 worte max … du kannst etwas mehr schreiben wenn
+    // du i infopunkte dazu machst“). Was vorher hier stand — die Liste der
+    // Werte, der Polar-Hinweis, die Google-Offenlegung — steht im «i» oder,
+    // bei Google, im Schritt vor dem Verbinden.
     const kopfZeile = (
-      <span className="flex min-w-0 flex-1 basis-[14rem] items-start gap-3">
+      <span className="flex min-w-0 flex-1 basis-[9rem] items-center gap-3">
         <AnbieterLogo anbieter={p.id} name={p.name} />
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] font-medium text-ink">
             {p.name}
+            {p.info && <Erklaerung zu={p.name} titel={p.name} text={p.info} />}
             {einrichtung && <span className={`ml-2 text-[13px] font-normal ${tonKlasse("warn")}`}>{einrichtung}</span>}
           </span>
           <span className="block text-[13px] leading-snug text-muted">{p.description}</span>
-          {p.id === "polar" && (
-            <span className="mt-0.5 block text-[12px] text-faint">Im Polar-Konto vorher alle Zustimmungen erteilen.</span>
-          )}
-          {p.id === "google_health" && (
-            // Die Offenlegung IN der App, vor dem Verbinden — Googles Verifizierung
-            // verlangt sie genau hier (nicht nur in der Datenschutzerklärung):
-            // welche Daten, wofür. Format nach Googles Vorgabe „{App} liest … um {Funktion}".
-            <span className="mt-0.5 block text-[12px] text-faint">
-              Sniixx liest über Google Health deine Trainings, Schlaf, Ruhepuls, HRV, SpO2, Gewicht, Schritte und die
-              Liste deiner Geräte, um deinen Trainingsplan zu steuern, deine Erholung einzuschätzen und dir nach dem
-              Training eine Rückmeldung zu geben. {KI_HINWEIS_GOOGLE} Beim Trennen werden diese Daten gelöscht. Beim
-              Verbinden alle Haken setzen; für Zepp, Samsung oder Xiaomi vorher die Google-Health-App auf dem Telefon mit
-              Health Connect verbinden.
-            </span>
-          )}
-          {p.id === "google_calendar" && (
-            // Dieselbe Offenlegung für den Kalender (Scope calendar.readonly, bei
-            // Google „sensibel"): die Verifizierung prüft, ob die App VOR dem
-            // Verbinden sagt, was sie liest und dass es an ein Sprachmodell geht.
-            <span className="mt-0.5 block text-[12px] text-faint">
-              Sniixx liest über Google Kalender deine Termine, ohne etwas zu ändern, um Trainings in freie Fenster zu
-              legen. Titel und Ort nur, wenn du sie pro Kalender freigibst. {KI_HINWEIS_GOOGLE} Beim Trennen werden diese
-              Daten gelöscht.
-            </span>
-          )}
         </span>
       </span>
     );
@@ -962,20 +1004,40 @@ export default async function VerbindungenPage({
       <li key={p.id} id={`anbieter-${p.id}`} className={zeilenKlasse(p.id)}>
         {mitAufklapper ? (
           <details open={fokus === p.id || undefined} className="group">
-            <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-6 gap-y-2 [&::-webkit-details-marker]:hidden">
+            <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-4 gap-y-2 [&::-webkit-details-marker]:hidden">
               {kopfZeile}
               <span className={knopfLeise}>
                 {/* "Einrichten" statt "Verbinden": hier oeffnet sich ein
                     Formular auf DIESER Seite, es springt nichts weg. Das
-                    Chevron dreht sich beim Aufklappen. */}
-                Einrichten
+                    Chevron dreht sich beim Aufklappen. Bei Google
+                    "Anmelden": es oeffnet sich die Offenlegung, darunter der
+                    Weg zu Google. */}
+                {offenlegung ? "Anmelden" : "Einrichten"}
                 <span aria-hidden="true" className="ml-2 text-[11px] transition-transform group-open:rotate-90">
                   ›
                 </span>
               </span>
             </summary>
             <div className="mt-3 space-y-3 border-t border-hairline pt-3">
-              {p.kind === "api-key" ? (
+              {offenlegung ? (
+                <>
+                  {/* Die Offenlegung, die Googles Verifizierung vor dem
+                      Verbinden verlangt — im Weg, nicht hinter dem «i». */}
+                  <p className="max-w-[80ch] text-[13px] leading-snug text-muted">{offenlegung}</p>
+                  {p.id === "google_health" && (
+                    <p className="max-w-[80ch] text-[12px] leading-snug text-faint">
+                      Beim Verbinden alle Haken setzen; für Zepp, Samsung oder Xiaomi vorher die Google-Health-App auf dem
+                      Telefon mit Health Connect verbinden.
+                    </p>
+                  )}
+                  <a href={p.authorizeHref} className={knopfPrimaer}>
+                    Weiter zu Google
+                    <span aria-hidden="true" className="ml-2 text-[11px]">
+                      ↗
+                    </span>
+                  </a>
+                </>
+              ) : p.kind === "api-key" ? (
                 <>
                   {/* KEINE Warnung: hier wird kein Passwort abgefragt, sondern
                       ein Schluessel, den der Athlet selbst erzeugt und jederzeit
@@ -1077,7 +1139,7 @@ export default async function VerbindungenPage({
             </div>
           </details>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             {kopfZeile}
             {aktion}
           </div>
@@ -1184,31 +1246,32 @@ export default async function VerbindungenPage({
         </div>
       )}
 
-      {/* ── VERBUNDEN ────────────────────────────────────────────────────── */}
+      {/* ── VERBUNDEN, ZUGLEICH DIE REIHENFOLGE ───────────────────────────── */}
+      {/* Seit dem 06.12.2026 EINE Liste: die Zeilen stehen in der Reihenfolge
+          der Quellen, die Pfeile sortieren sie (verbundenListe). Der Satz
+          darunter erscheint erst, wenn es etwas abzuwaegen gibt. */}
       <div className="rise rise-2">
         <Abschnitt
           id="verbunden"
           titel="Verbunden"
           meta={verbundene.length > 0 ? `${verbundene.length} ${verbundene.length === 1 ? "Quelle" : "Quellen"} · Abruf alle paar Minuten` : undefined}
+          satz={mitPfeilen ? "Liefern zwei Geräte dasselbe, gilt das obere. Fehlt dort ein Wert, ergänzt ihn das nächste." : undefined}
         >
-          {verbundene.length > 0 ? (
-            <ul className="divide-y divide-hairline">{verbundene.map(verbundeneZeile)}</ul>
-          ) : (
-            <Leer text="Noch keine Verbindung. Deine Uhr ist der beste Anfang." />
+          {verbundene.length === 0 && <Leer text="Noch keine Verbindung. Deine Uhr ist der beste Anfang." />}
+          {verbundenZeilen.length > 0 && (
+            <ul className="divide-y divide-hairline">
+              {verbundenZeilen.map((z) => {
+                const p = z.anbieter ? PROVIDERS.find((x) => x.id === z.anbieter) : undefined;
+                const pfeile =
+                  z.pfeile && z.quelle ? (
+                    <QuellenPfeile quelle={z.quelle} name={p?.name ?? z.quelle} oben={z.oben} unten={z.unten} />
+                  ) : null;
+                return p ? verbundeneZeile(p, pfeile) : z.quelle ? nurDatenZeile(z.quelle, pfeile) : null;
+              })}
+            </ul>
           )}
+          {mitPfeilen && reihenfolgeAngepasst && <StandardReihenfolge />}
         </Abschnitt>
-      </div>
-
-      {/* Erscheint erst, wenn es ueberhaupt etwas abzuwaegen gibt (zwei
-          Quellen — verbunden oder mit Daten). Rendert sich sonst selbst weg. */}
-      <div className="rise rise-2">
-        <SourcePriorityPanel
-          reihenfolge={profile.sourcePriority}
-          verbunden={verbundeneQuellen}
-          mitDaten={quellenMitDaten}
-          angepasst={profile.sourcePriority.join(",") !== DEFAULT_SOURCE_PRIORITY.join(",")}
-          anbieter={QUELLE_ZU_PROVIDER}
-        />
       </div>
 
       {/* ── WEITERE GERAETE UND APPS ─────────────────────────────────────── */}

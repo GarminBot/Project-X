@@ -217,9 +217,10 @@ test("die Anzeige-Listen auf /verbindungen sind abgeleitet, nicht abgeschrieben"
   // Zwei behobene Fehler, hier festgenagelt. Beide waren KEINE leere Zeile,
   // sondern eine falsche Aussage bzw. eine fehlende Diagnose:
   //
-  //  - QUELLE_ZU_PROVIDER hatte Suunto nicht. SourcePriorityPanel zeigt
-  //    "nicht mehr verbunden" bei `!verbunden.has(q) && mitDaten.has(q)` —
-  //    genau die Lage eines aktiv verbundenen Suunto mit Daten.
+  //  - QUELLE_ZU_PROVIDER hatte Suunto nicht. Die Reihenfolge der Quellen
+  //    (bis 06.12.2026 SourcePriorityPanel, seither die Liste «Verbunden»)
+  //    zeigte "nicht mehr verbunden" bei einer Quelle mit Daten ohne
+  //    Verbindung — genau die Lage eines aktiv verbundenen Suunto mit Daten.
   //  - hasSyncableConnection hatte Suunto nicht. Ein Suunto-Athlet sah damit
   //    die Hintergrund-Takt-Diagnose nie, also die Anzeige, die einen stillen
   //    Cron-Ausfall ueberhaupt erst sichtbar macht.
