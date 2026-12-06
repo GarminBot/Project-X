@@ -1,7 +1,7 @@
 // Die Logos der Anbieter auf /verbindungen (lib/anbieterLogos.ts, 06.12.2026).
 //
-// Fynn: „Auf der Verbindungsseite füge Logos zu den verschiedenen Geräten
-// hinzu, deren originale Logos.“ Festgehalten wird:
+// Fynn: „Auf der verbindung seite, füge logos zu den verschiedenen geräten
+// hinzu, deren originalen logos“ Festgehalten wird:
 //   - Jedes Logo ist die Datei des Anbieters, byte-gleich (Fingerabdruck).
 //     Nachgezeichnet, umgefärbt oder aus einer Logo-Sammlung wäre es nicht
 //     mehr das Zeichen, das der Anbieter erlaubt.
@@ -11,11 +11,13 @@
 //   - In public/anbieter liegt nichts ohne Eintrag.
 //   - Die Seite zeigt die Logos in allen drei Listen, als Schmuck (alt=""),
 //     und nennt die Inhaber im Vermerk.
+//   - Ohne Logo steht der erste Buchstabe des Namens in unserer Schrift,
+//     kein Bild und keine leere Kachel.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { ANBIETER_LOGOS, OHNE_LOGO, logoFuer, markenVermerk } from "../lib/anbieterLogos.ts";
+import { ANBIETER_LOGOS, OHNE_LOGO, anfangsbuchstabe, logoFuer, markenVermerk } from "../lib/anbieterLogos.ts";
 
 const lies = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), "utf8");
 const ORDNER = new URL("../public/anbieter/", import.meta.url);
@@ -117,12 +119,14 @@ test("in public/anbieter liegt nur, was die Seite zeigt", () => {
 test("die Seite zeigt die Logos in allen drei Listen, als Schmuck, und nennt die Inhaber", () => {
   const seite = lies("app/verbindungen/page.tsx");
   const verbunden = seite.slice(seite.indexOf("const verbundeneZeile ="), seite.indexOf("const offeneZeile ="));
-  assert.match(verbunden, /<summary className=\{zeilenKopf\}>\s*<Chevron mitte \/>\s*<AnbieterLogo anbieter=\{p\.id\} \/>/);
+  assert.match(verbunden, /<summary className=\{zeilenKopf\}>\s*<Chevron mitte \/>\s*<AnbieterLogo anbieter=\{p\.id\} name=\{p\.name\} \/>/);
   const offen = seite.slice(seite.indexOf("const offeneZeile ="), seite.indexOf("const aktion ="));
-  assert.match(offen, /<AnbieterLogo anbieter=\{p\.id\} \/>/);
+  assert.match(offen, /<AnbieterLogo anbieter=\{p\.id\} name=\{p\.name\} \/>/);
   const bald = seite.slice(seite.indexOf("BALD VERFUEGBAR"), seite.indexOf("Betriebsdiagnose"));
-  assert.match(bald, /<AnbieterLogo anbieter=\{p\.id\} klein \/>/);
+  assert.match(bald, /<AnbieterLogo anbieter=\{p\.id\} name=\{p\.name\} klein \/>/);
   assert.match(seite, /\{vermerk && <p [^>]*>\{vermerk\}<\/p>\}/, "der Markenvermerk steht nicht mehr auf der Seite");
+  // Die Reihenfolge der Quellen zeigt dieselbe Kachel, mit dem Namen der Quelle.
+  assert.match(lies("components/SourcePriorityPanel.tsx"), /<AnbieterLogo anbieter=\{anbieter\[quelle\]\} name=\{quelle\} klein \/>/);
 
   // Ohne Kommentare: die Komponente erklaert dort, warum sie <img> nimmt.
   const kachel = lies("components/AnbieterLogo.tsx").replace(/\{?\/\*[\s\S]*?\*\/\}?/g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
@@ -133,6 +137,26 @@ test("die Seite zeigt die Logos in allen drei Listen, als Schmuck, und nennt die
   // Die Kachel ist in beiden Themen weiss: die Logos sind für helle Flächen gemacht.
   assert.match(kachel, /bg-white/);
   assert.doesNotMatch(kachel, /dark:bg-/, "eine dunkle Kachel setzte dunkle Logos auf dunklen Grund");
+  // Ohne Logo: der Anfangsbuchstabe in den Farben des Themas, kein Bild, keine
+  // leere Kachel (die sah aus wie ein Bild, das nicht lädt).
+  const ohne = kachel.slice(kachel.indexOf("if (!logo)"), kachel.indexOf('if (logo.art === "flaeche")'));
+  assert.match(ohne, /\{anfangsbuchstabe\(name\)\}/);
+  assert.match(ohne, /bg-background-alt/);
+  assert.doesNotMatch(ohne, /<img|bg-white|border-dashed/);
+});
+
+test("der Platzhalter ohne Logo ist der erste Buchstabe des Namens", () => {
+  assert.equal(anfangsbuchstabe("Garmin Connect"), "G");
+  assert.equal(anfangsbuchstabe("Intervals.icu"), "I");
+  assert.equal(anfangsbuchstabe("ŌURA"), "Ō");
+  assert.equal(anfangsbuchstabe("myWhoosh"), "M");
+  assert.equal(anfangsbuchstabe("  365 Tage"), "3");
+  assert.equal(anfangsbuchstabe(""), "·");
+  // Jeder Anbieter ohne Logo bekommt einen echten Buchstaben, keinen Punkt.
+  const seite = lies("app/verbindungen/page.tsx");
+  const namen = [...seite.matchAll(/^ {4}id: "([a-z_]+)",\n {4}name: "([^"]+)"/gm)].map((m) => [m[1], m[2]]);
+  assert.ok(namen.length >= 12, `nur ${namen.length} Namen gelesen`);
+  for (const [id, name] of namen) if (!ANBIETER_LOGOS[id]) assert.match(anfangsbuchstabe(name), /^\p{Lu}$/u, `${id}: ${name}`);
 });
 
 test("der Markenvermerk nennt Google, sobald ein Google-Logo steht — sonst nur den allgemeinen Satz", () => {

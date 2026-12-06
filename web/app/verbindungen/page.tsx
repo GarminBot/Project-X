@@ -676,7 +676,7 @@ export default async function VerbindungenPage({
         <details open={fokus === p.id || undefined} className="group">
           <summary className={zeilenKopf}>
             <Chevron mitte />
-            <AnbieterLogo anbieter={p.id} />
+            <AnbieterLogo anbieter={p.id} name={p.name} />
             <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <span className="text-[15px] font-medium text-ink">{p.name}</span>
               <span className={`text-[12.5px] ${stand.ton ? tonKlasse(stand.ton) : "text-faint"}`}>{stand.text}</span>
@@ -883,7 +883,7 @@ export default async function VerbindungenPage({
     const einrichtung = inEinrichtung(p) ? verbindungsLage(p.id, null).hinweis : null;
     const kopfZeile = (
       <span className="flex min-w-0 flex-1 basis-[14rem] items-start gap-3">
-        <AnbieterLogo anbieter={p.id} />
+        <AnbieterLogo anbieter={p.id} name={p.name} />
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] font-medium text-ink">
             {p.name}
@@ -1255,7 +1255,7 @@ export default async function VerbindungenPage({
               {bald.map((p) => (
                 <li key={p.id} className="py-2">
                   <div className="flex items-start gap-2.5">
-                    <AnbieterLogo anbieter={p.id} klein />
+                    <AnbieterLogo anbieter={p.id} name={p.name} klein />
                     <p className="min-w-0 flex-1 pt-px text-[13.5px] text-ink">
                       {p.name} <span className="text-muted">— {p.description}</span>
                     </p>

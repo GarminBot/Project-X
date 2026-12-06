@@ -55,7 +55,7 @@ export default function SourcePriorityPanel({
               {/* Die Kachel mittig, die Schrift bleibt auf einer Grundlinie. */}
               {anbieter[quelle] && (
                 <span className="self-center">
-                  <AnbieterLogo anbieter={anbieter[quelle]} klein />
+                  <AnbieterLogo anbieter={anbieter[quelle]} name={quelle} klein />
                 </span>
               )}
               <span className="text-[14px] font-medium text-ink">{quelle}</span>

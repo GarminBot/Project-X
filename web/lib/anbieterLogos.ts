@@ -2,8 +2,8 @@
 //
 // ── WARUM ES DIESE DATEI GIBT (06.12.2026) ──────────────────────────────────
 //
-// Fynn: „Auf der Verbindungsseite füge Logos zu den verschiedenen Geräten
-// hinzu, deren originale Logos.“ Bis dahin stand jede Quelle nur als Name da.
+// Fynn: „Auf der verbindung seite, füge logos zu den verschiedenen geräten
+// hinzu, deren originalen logos“ Bis dahin stand jede Quelle nur als Name da.
 //
 // ── DIE REGEL ────────────────────────────────────────────────────────────────
 //
@@ -14,9 +14,12 @@
 // (lib/stravaMarke.ts) und den Zahlungsarten der Website. Der Fingerabdruck
 // jeder Datei steht in tests/anbieterLogos.test.mjs.
 //
-// Wo die Bedingungen eines Anbieters sein Logo auf einer Website NICHT
-// erlauben, steht keines — der Grund steht in OHNE_LOGO, und die Zeile zeigt
-// eine leere Kachel. Lieber kein Logo als eines, das wir nicht zeigen dürfen.
+// Wo die Bedingungen eines Anbieters sein Logo für uns NICHT erlauben, steht
+// keines — der Grund steht in OHNE_LOGO, und die Kachel zeigt den ersten
+// Buchstaben des Namens in unserer Schrift (anfangsbuchstabe). Lieber kein
+// Logo als eines, das wir nicht zeigen dürfen. Am 06.12.2026 waren das 12 von
+// 16: wer ein Logo will, braucht meist eine Lizenz oder eine schriftliche
+// Erlaubnis des Anbieters (die Gründe nennen, welche).
 //
 // Wer ein Logo ersetzt (der Anbieter erneuert es), lädt die neue Datei aus
 // derselben Quelle und trägt Adresse, Datum und Fingerabdruck nach.
@@ -127,6 +130,36 @@ export const OHNE_LOGO: Readonly<Record<string, string>> = {
   // Website. In der Sync-App (ios-sync/) wäre es erlaubt.
   apple_health:
     "Apples Lizenz erlaubt das Apple-Health-Symbol nur in iOS-Apps, ausdrücklich nicht auf Websites (Developer Artwork License Agreement for HealthKit, 2A/2B).",
+  // Strava, Brand Guidelines (developers.strava.com/guidelines, „Last revised
+  // on September 29, 2025“): für Apps gibt es nur den Knopf „Connect with
+  // Strava“ (1.1) und die Zeichen „Powered by“ / „Compatible with Strava“
+  // (1.2); die API-Policy (4.1) erlaubt Stravas Marken nur „as described in
+  // the Brand Guidelines“. Ein Symbol für eine Kachel ist nicht darunter. Den
+  // Knopf und „Powered by Strava“ zeigt die Seite schon (lib/stravaMarke.ts).
+  strava:
+    "Strava gibt Apps nur den Knopf „Connect with Strava“ und die Zeichen „Powered by“ und „Compatible with Strava“ (Brand Guidelines); ein Symbol für eine Kachel ist nicht darunter. Knopf und „Powered by Strava“ stehen schon auf der Seite.",
+  // WHOOP, API Terms of Use (developer.whoop.com/api-terms-of-use, gültig ab
+  // 06.10.2026), Abschnitt 5: „Except as expressly authorized by WHOOP in
+  // writing, Company will not use any … logos … of WHOOP“. Die Logos auf der
+  // Design-Seite für Entwickler sind keine schriftliche Ermächtigung.
+  whoop:
+    "WHOOP erlaubt seine Logos nur mit schriftlicher Ermächtigung (API Terms of Use, Abschnitt 5); die Dateien auf der Seite für Entwickler ersetzen sie nicht.",
+  // Oura, API and MCP Agreement (gültig ab 08.06.2026) 6(e): Logos „only as
+  // described in Oura's Branding Guidelines“ — und die (API Brand Guidelines
+  // v1) regeln nur die Wortmarke, mit Mindestgrösse und Schutzzone; das
+  // Zeichen Ō allein kommt darin nicht vor. Für alles andere verlangt Oura
+  // eine schriftliche Erlaubnis (ouraring.com/guidelines-for-commercial-use).
+  oura:
+    "Oura erlaubt seine Logos nur, wie die API-Markenrichtlinien es beschreiben (API Agreement 6(e)); die regeln nur die Wortmarke, mit Mindestgrösse und Schutzzone zu gross für die Kachel, das Zeichen Ō allein nicht.",
+  // Wahoo, API Agreement („Attribution and Publicity“): Logos nur, wie Wahoo
+  // sie gibt, „in the format set out in Wahoo's Media Kit“. Das Media Kit
+  // (wahoo.widencollective.com) gibt sie nur gegen eine Lizenz heraus, die
+  // „on behalf of yourself and your company“ bindet, die Nutzung auf Werbung
+  // für Wahoo beschränkt und auf Anfrage Rechte an Wahoo abtreten lässt.
+  // Ob die Firma das annimmt, entscheidet der Betreiber. Ein Symbol gibt es
+  // ohnehin nicht, nur den Schriftzug.
+  wahoo:
+    "Wahoo gibt seine Logos nur über das Media Kit heraus, gegen eine Lizenz, die die Firma bindet und die Nutzung auf Werbung für Wahoo beschränkt; ein Symbol für eine Kachel gibt es nicht, nur den Schriftzug.",
   // Garmin, developer.garmin.com/brand-guidelines/connect (gelesen am
   // 06.12.2026): „For licensees with a commercially available integration of
   // the Garmin Connect portfolio of APIs, you can use the guidelines and
@@ -187,6 +220,15 @@ export const OHNE_LOGO: Readonly<Record<string, string>> = {
 /** Das Logo zu einer Kennung aus connections.provider — null, wenn es keines gibt. */
 export function logoFuer(anbieter: string): AnbieterLogo | null {
   return ANBIETER_LOGOS[anbieter] ?? null;
+}
+
+/**
+ * Der Platzhalter ohne Logo: der erste Buchstabe (oder die erste Ziffer) des
+ * Namens, wie er auf der Seite steht, gross geschrieben. Kein Zeichen des
+ * Anbieters — die Kachel setzt ihn in unserer Schrift und unseren Farben.
+ */
+export function anfangsbuchstabe(name: string): string {
+  return name.match(/[\p{L}\p{N}]/u)?.[0].toLocaleUpperCase("de-CH") ?? "·";
 }
 
 /**

@@ -1,4 +1,4 @@
-import { logoFuer } from "@/lib/anbieterLogos";
+import { anfangsbuchstabe, logoFuer } from "@/lib/anbieterLogos";
 
 /**
  * Das Logo eines Anbieters als Kachel links neben seinem Namen (/verbindungen).
@@ -12,14 +12,16 @@ import { logoFuer } from "@/lib/anbieterLogos";
  * jeder Anbieter an; eine weisse Kachel zeigt jedes Logo so, wie sein
  * Inhaber es vorsieht.
  *
- * Ohne erlaubtes Logo (lib/anbieterLogos.ts, OHNE_LOGO) bleibt die Kachel
- * leer, mit gestrichelter Linie — die Zeilen bleiben bündig, und nichts
- * täuscht ein Logo vor.
+ * Ohne erlaubtes Logo (lib/anbieterLogos.ts, OHNE_LOGO) steht der erste
+ * Buchstabe des Namens in UNSERER Schrift und UNSEREN Farben — erkennbar ein
+ * Platzhalter, kein Zeichen des Anbieters, und die Zeilen bleiben bündig.
+ * Eine leere, gestrichelte Kachel (bis zum 06.12.2026 am Nachmittag) sah bei
+ * 12 von 16 Anbietern aus wie Bilder, die nicht laden.
  *
  * Plain <img> wie bei Stravas Grafiken: die Dateien sind klein und sollen
  * unverändert ankommen, ohne Bildoptimierung dazwischen.
  */
-export default function AnbieterLogo({ anbieter, klein = false }: { anbieter: string; klein?: boolean }) {
+export default function AnbieterLogo({ anbieter, name, klein = false }: { anbieter: string; name: string; klein?: boolean }) {
   const logo = logoFuer(anbieter);
   // 36 px neben einer Zeile mit Namen und Satz, 24 px in der Bald-Liste.
   // Radius 10 wie jeder Kasten (REGELN.md, Signalrot); die kleine Kachel
@@ -27,7 +29,16 @@ export default function AnbieterLogo({ anbieter, klein = false }: { anbieter: st
   const masse = klein ? "h-6 w-6 rounded-[7px]" : "h-9 w-9 rounded-[10px]";
 
   if (!logo) {
-    return <span aria-hidden="true" className={`${masse} block shrink-0 border border-dashed border-rule`} />;
+    // Fläche und Schrift aus den Farben des Themas: dunkel im dunklen Modus,
+    // anders als die weisse Kachel eines echten Logos.
+    return (
+      <span
+        aria-hidden="true"
+        className={`${masse} flex shrink-0 select-none items-center justify-center bg-background-alt font-semibold text-muted ring-1 ring-inset ring-hairline ${klein ? "text-[11px]" : "text-[15px]"}`}
+      >
+        {anfangsbuchstabe(name)}
+      </span>
+    );
   }
 
   if (logo.art === "flaeche") {
