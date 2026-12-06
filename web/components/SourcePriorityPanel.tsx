@@ -1,6 +1,7 @@
 import { moveSourcePriorityAction, resetSourcePriorityAction } from "@/lib/actions";
 import { Abschnitt } from "@/components/analytics/klartext/Rahmen";
 import SubmitButton from "./SubmitButton";
+import AnbieterLogo from "./AnbieterLogo";
 
 /**
  * Die Wunsch-Reihenfolge der Datenquellen — was gilt, wenn zwei Geräte
@@ -17,6 +18,7 @@ export default function SourcePriorityPanel({
   verbunden,
   mitDaten,
   angepasst,
+  anbieter = {},
 }: {
   /** Vollständige, aufgelöste Reihenfolge (lib/sourcePriority.ts). */
   reihenfolge: string[];
@@ -26,6 +28,8 @@ export default function SourcePriorityPanel({
   mitDaten: Set<string>;
   /** true, sobald der Athlet die Reihenfolge selbst gesetzt hat. */
   angepasst: boolean;
+  /** Quellenname → Kennung in connections.provider, fuer das Logo (components/AnbieterLogo.tsx). */
+  anbieter?: Readonly<Record<string, string>>;
 }) {
   // Quellen, die weder verbunden sind noch je Daten geliefert haben, werden
   // ausgeblendet — eine Liste aus sechs Namen, von denen fünf nie etwas tun,
@@ -48,6 +52,12 @@ export default function SourcePriorityPanel({
           <li key={quelle} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
             <span className="flex min-w-0 items-baseline gap-2">
               <span className="tnum w-5 shrink-0 text-[11.5px] text-faint">{i + 1}.</span>
+              {/* Die Kachel mittig, die Schrift bleibt auf einer Grundlinie. */}
+              {anbieter[quelle] && (
+                <span className="self-center">
+                  <AnbieterLogo anbieter={anbieter[quelle]} klein />
+                </span>
+              )}
               <span className="text-[14px] font-medium text-ink">{quelle}</span>
               {!mitDaten.has(quelle) && <span className="text-[12px] text-faint">noch keine Daten</span>}
               {!verbunden.has(quelle) && mitDaten.has(quelle) && (

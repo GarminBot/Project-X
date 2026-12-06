@@ -12,6 +12,8 @@ import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import BackgroundCheckStatus from "@/components/BackgroundCheckStatus";
 import SourcePriorityPanel from "@/components/SourcePriorityPanel";
 import StravaPushSetup from "@/components/StravaPushSetup";
+import AnbieterLogo from "@/components/AnbieterLogo";
+import { logoFuer, markenVermerk } from "@/lib/anbieterLogos";
 import {
   cancelGarminMfaAction,
   confirmGarminMfaAction,
@@ -428,8 +430,12 @@ function taktAbgerissen(lastBackgroundCheckAt: Date | string | null | undefined)
   return Date.now() - new Date(lastBackgroundCheckAt).getTime() > TAKT_STALE_MIN * 60_000;
 }
 
-/** Der Pfeil eines Aufklappers — dreht sich beim Oeffnen (group-open). */
-function Chevron() {
+/**
+ * Der Pfeil eines Aufklappers — dreht sich beim Oeffnen (group-open).
+ * `mitte`: in einer Zeile mit Logo-Kachel steht er mittig statt auf der
+ * ersten Textzeile.
+ */
+function Chevron({ mitte = false }: { mitte?: boolean }) {
   return (
     <svg
       aria-hidden
@@ -437,7 +443,7 @@ function Chevron() {
       fill="none"
       stroke="currentColor"
       strokeWidth={1.5}
-      className="mt-[6px] h-3 w-3 shrink-0 text-faint transition-transform duration-150 ease-out group-open:rotate-90"
+      className={`${mitte ? "" : "mt-[6px] "}h-3 w-3 shrink-0 text-faint transition-transform duration-150 ease-out group-open:rotate-90`}
     >
       <path d="M4 2l4 4-4 4" />
     </svg>
@@ -567,6 +573,9 @@ export default async function VerbindungenPage({
   const { offene, bald, ohneSchluessel } = teileAnbieter(sichtbareProvider, { aktiv: istAktiv, inEinrichtung });
   // Ohne Messenger auf dieser Seite ist jede verbundene Zeile ein Geraet.
   const geraete = verbundene;
+  // Der Markenvermerk nennt die Inhaber der Logos, die diese Seite zeigt —
+  // Google verlangt ihn, wo seine Marken stehen (lib/anbieterLogos.ts).
+  const vermerk = markenVermerk([...verbundene, ...offene, ...bald].map((p) => p.id).filter((id) => logoFuer(id) != null));
 
   // Das Urteil rechnet lib/verbindungenKlartext.ts — ohne Datenbank pruefbar.
   const kopf = verbindungenSchlagzeile(
@@ -596,6 +605,9 @@ export default async function VerbindungenPage({
     "feld";
   const feldLabel = "mb-1 block text-[12px] text-muted";
   const aufklapperKopf = "flex cursor-pointer list-none items-start gap-3 [&::-webkit-details-marker]:hidden";
+  // Die Zeile einer verbundenen Quelle traegt das Logo (components/
+  // AnbieterLogo.tsx): Pfeil, Kachel und Name stehen auf einer Mittellinie.
+  const zeilenKopf = "flex cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden";
   // Sync-Aktionen an einer Stelle statt achtmal dasselbe Formular.
   const SYNC_ACTION: Partial<Record<ConnectionProvider, typeof syncStravaAction>> = {
     strava: syncStravaAction,
@@ -662,8 +674,9 @@ export default async function VerbindungenPage({
     return (
       <li key={p.id} id={`anbieter-${p.id}`} className={zeilenKlasse(p.id)}>
         <details open={fokus === p.id || undefined} className="group">
-          <summary className={aufklapperKopf}>
-            <Chevron />
+          <summary className={zeilenKopf}>
+            <Chevron mitte />
+            <AnbieterLogo anbieter={p.id} />
             <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <span className="text-[15px] font-medium text-ink">{p.name}</span>
               <span className={`text-[12.5px] ${stand.ton ? tonKlasse(stand.ton) : "text-faint"}`}>{stand.text}</span>
@@ -690,7 +703,7 @@ export default async function VerbindungenPage({
             )}
           </summary>
 
-          <div className="mt-3 space-y-3 pl-6">
+          <div className="mt-3 space-y-3 pl-6 sm:pl-[72px]">
             <p className="text-[13px] leading-snug text-muted">{p.description}</p>
             {p.id === "strava" && stravaAthletUrl(connection.externalId) && (
               // Stravas API Policy 2.4: ein klarer Weg zurueck zum eigenen
@@ -869,37 +882,40 @@ export default async function VerbindungenPage({
     // dass er mitten in der Einrichtung steht und nicht bei null anfaengt.
     const einrichtung = inEinrichtung(p) ? verbindungsLage(p.id, null).hinweis : null;
     const kopfZeile = (
-      <span className="min-w-0 flex-1 basis-[14rem]">
-        <span className="block text-[15px] font-medium text-ink">
-          {p.name}
-          {einrichtung && <span className={`ml-2 text-[13px] font-normal ${tonKlasse("warn")}`}>{einrichtung}</span>}
+      <span className="flex min-w-0 flex-1 basis-[14rem] items-start gap-3">
+        <AnbieterLogo anbieter={p.id} />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-medium text-ink">
+            {p.name}
+            {einrichtung && <span className={`ml-2 text-[13px] font-normal ${tonKlasse("warn")}`}>{einrichtung}</span>}
+          </span>
+          <span className="block text-[13px] leading-snug text-muted">{p.description}</span>
+          {p.id === "polar" && (
+            <span className="mt-0.5 block text-[12px] text-faint">Im Polar-Konto vorher alle Zustimmungen erteilen.</span>
+          )}
+          {p.id === "google_health" && (
+            // Die Offenlegung IN der App, vor dem Verbinden — Googles Verifizierung
+            // verlangt sie genau hier (nicht nur in der Datenschutzerklärung):
+            // welche Daten, wofür. Format nach Googles Vorgabe „{App} liest … um {Funktion}".
+            <span className="mt-0.5 block text-[12px] text-faint">
+              Sniixx liest über Google Health deine Trainings, Schlaf, Ruhepuls, HRV, SpO2, Gewicht, Schritte und die
+              Liste deiner Geräte, um deinen Trainingsplan zu steuern, deine Erholung einzuschätzen und dir nach dem
+              Training eine Rückmeldung zu geben. {KI_HINWEIS_GOOGLE} Beim Trennen werden diese Daten gelöscht. Beim
+              Verbinden alle Haken setzen; für Zepp, Samsung oder Xiaomi vorher die Google-Health-App auf dem Telefon mit
+              Health Connect verbinden.
+            </span>
+          )}
+          {p.id === "google_calendar" && (
+            // Dieselbe Offenlegung für den Kalender (Scope calendar.readonly, bei
+            // Google „sensibel"): die Verifizierung prüft, ob die App VOR dem
+            // Verbinden sagt, was sie liest und dass es an ein Sprachmodell geht.
+            <span className="mt-0.5 block text-[12px] text-faint">
+              Sniixx liest über Google Kalender deine Termine, ohne etwas zu ändern, um Trainings in freie Fenster zu
+              legen. Titel und Ort nur, wenn du sie pro Kalender freigibst. {KI_HINWEIS_GOOGLE} Beim Trennen werden diese
+              Daten gelöscht.
+            </span>
+          )}
         </span>
-        <span className="block text-[13px] leading-snug text-muted">{p.description}</span>
-        {p.id === "polar" && (
-          <span className="mt-0.5 block text-[12px] text-faint">Im Polar-Konto vorher alle Zustimmungen erteilen.</span>
-        )}
-        {p.id === "google_health" && (
-          // Die Offenlegung IN der App, vor dem Verbinden — Googles Verifizierung
-          // verlangt sie genau hier (nicht nur in der Datenschutzerklärung):
-          // welche Daten, wofür. Format nach Googles Vorgabe „{App} liest … um {Funktion}".
-          <span className="mt-0.5 block text-[12px] text-faint">
-            Sniixx liest über Google Health deine Trainings, Schlaf, Ruhepuls, HRV, SpO2, Gewicht, Schritte und die
-            Liste deiner Geräte, um deinen Trainingsplan zu steuern, deine Erholung einzuschätzen und dir nach dem
-            Training eine Rückmeldung zu geben. {KI_HINWEIS_GOOGLE} Beim Trennen werden diese Daten gelöscht. Beim
-            Verbinden alle Haken setzen; für Zepp, Samsung oder Xiaomi vorher die Google-Health-App auf dem Telefon mit
-            Health Connect verbinden.
-          </span>
-        )}
-        {p.id === "google_calendar" && (
-          // Dieselbe Offenlegung für den Kalender (Scope calendar.readonly, bei
-          // Google „sensibel"): die Verifizierung prüft, ob die App VOR dem
-          // Verbinden sagt, was sie liest und dass es an ein Sprachmodell geht.
-          <span className="mt-0.5 block text-[12px] text-faint">
-            Sniixx liest über Google Kalender deine Termine, ohne etwas zu ändern, um Trainings in freie Fenster zu
-            legen. Titel und Ort nur, wenn du sie pro Kalender freigibst. {KI_HINWEIS_GOOGLE} Beim Trennen werden diese
-            Daten gelöscht.
-          </span>
-        )}
       </span>
     );
     const aktion =
@@ -1191,6 +1207,7 @@ export default async function VerbindungenPage({
           verbunden={verbundeneQuellen}
           mitDaten={quellenMitDaten}
           angepasst={profile.sourcePriority.join(",") !== DEFAULT_SOURCE_PRIORITY.join(",")}
+          anbieter={QUELLE_ZU_PROVIDER}
         />
       </div>
 
@@ -1237,9 +1254,12 @@ export default async function VerbindungenPage({
             <ul className="mt-2 divide-y divide-hairline pl-6">
               {bald.map((p) => (
                 <li key={p.id} className="py-2">
-                  <p className="text-[13.5px] text-ink">
-                    {p.name} <span className="text-muted">— {p.description}</span>
-                  </p>
+                  <div className="flex items-start gap-2.5">
+                    <AnbieterLogo anbieter={p.id} klein />
+                    <p className="min-w-0 flex-1 pt-px text-[13.5px] text-ink">
+                      {p.name} <span className="text-muted">— {p.description}</span>
+                    </p>
+                  </div>
                   {istAdmin && (
                     <p className="mt-0.5 max-w-[80ch] text-[12px] leading-snug text-amber-700 dark:text-amber-400">
                       Betreiber: {geraetZu(p.id)?.fehlt ?? "kein Eintrag in lib/geraeteStand.ts."}{" "}
@@ -1290,6 +1310,9 @@ export default async function VerbindungenPage({
           </details>
         </div>
       )}
+
+      {/* Wem die Logos gehoeren. Klein und ganz unten: er ist Pflicht, nicht Inhalt. */}
+      {vermerk && <p className="rise rise-4 max-w-[80ch] text-[11.5px] leading-snug text-faint">{vermerk}</p>}
     </div>
   );
 }

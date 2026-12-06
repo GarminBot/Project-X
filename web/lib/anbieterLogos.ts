@@ -1,0 +1,162 @@
+// Die Logos der Anbieter auf /verbindungen — die Originale, an EINER Stelle.
+//
+// ── WARUM ES DIESE DATEI GIBT (06.12.2026) ──────────────────────────────────
+//
+// Fynn: „Auf der Verbindungsseite füge Logos zu den verschiedenen Geräten
+// hinzu, deren originale Logos.“ Bis dahin stand jede Quelle nur als Name da.
+//
+// ── DIE REGEL ────────────────────────────────────────────────────────────────
+//
+// Jede Datei unter public/anbieter/ ist die Datei des Anbieters, byte-gleich
+// aus SEINER Quelle: Markenpaket für Entwickler, Presse-Seite oder die eigene
+// Website. Nie nachgezeichnet, nie umgefärbt, nie aus einer Logo-Sammlung
+// (Wikimedia, Simple Icons & Co.) — dasselbe wie bei Strava
+// (lib/stravaMarke.ts) und den Zahlungsarten der Website. Der Fingerabdruck
+// jeder Datei steht in tests/anbieterLogos.test.mjs.
+//
+// Wo die Bedingungen eines Anbieters sein Logo auf einer Website NICHT
+// erlauben, steht keines — der Grund steht in OHNE_LOGO, und die Zeile zeigt
+// eine leere Kachel. Lieber kein Logo als eines, das wir nicht zeigen dürfen.
+//
+// Wer ein Logo ersetzt (der Anbieter erneuert es), lädt die neue Datei aus
+// derselben Quelle und trägt Adresse, Datum und Fingerabdruck nach.
+//
+// Keine Importe: die Datei wird von der Seite, der Komponente und dem Test
+// gelesen, und nichts davon soll eine Datenbank mitziehen.
+
+export type AnbieterLogo = {
+  /** Die Datei unter public/anbieter/. */
+  datei: string;
+  /** Eigengrösse der Datei: Pixel bei PNG, width/height bzw. viewBox bei SVG. */
+  breite: number;
+  hoehe: number;
+  /**
+   * "kachel": das Logo steht auf der weissen Kachel, mit Innenabstand.
+   * "flaeche": ein App-Symbol, das seine eigene Fläche mitbringt — es füllt
+   * die Kachel und bekommt nur deren Ecken.
+   */
+  art: "kachel" | "flaeche";
+  /** Innenabstand in Pixeln bei der grossen Kachel (36 px) — gleicht den Rand aus, den die Datei selbst mitbringt. */
+  innen?: number;
+  /** Wem die Marke gehört — für den Vermerk unter der Liste. */
+  inhaber: string;
+  /** Woher die Datei stammt: die Adresse der Datei selbst. */
+  quelle: string;
+  /** Die Seite des Anbieters, die die Datei anbietet, und was sie dazu sagt. */
+  seite: string;
+  /** Wann geholt (TT.MM.JJJJ). */
+  geholt: string;
+};
+
+export const ANBIETER_LOGOS: Readonly<Record<string, AnbieterLogo>> = {
+  // Googles eigene Vorgabe für Partner (developers.google.com/health/promote):
+  // „Use only the approved Google Health wordmark, logos, and color styles
+  // provided here. Don't alter the Google Health logo“ — und ausdrücklich
+  // KEIN altes Fitbit-Logo mehr für Google-Health-Verbindungen. Die Datei ist
+  // Icon_Square.png aus „Download Google Health logos“ (Google_Health_logos.zip).
+  google_health: {
+    datei: "google_health.png",
+    breite: 256,
+    hoehe: 256,
+    art: "kachel",
+    innen: 2,
+    inhaber: "Google LLC",
+    quelle: "https://developers.google.com/static/health/resources/Google_Health_logos.zip (Google_Health_logos/Icon_Square.png)",
+    seite: "https://developers.google.com/health/promote",
+    geholt: "06.12.2026",
+  },
+  // Health Connect UI guidelines, Abschnitt „Assets“: „Product icons should be
+  // used on a white or a very light gray background“ — deshalb steht jede
+  // Kachel auch im dunklen Modus weiss.
+  health_connect: {
+    datei: "health_connect.png",
+    breite: 192,
+    hoehe: 192,
+    art: "kachel",
+    innen: 3,
+    inhaber: "Google LLC",
+    quelle: "https://developer.android.com/static/downloads/assets/health_connect_logo.png",
+    seite: "https://developer.android.com/health-and-fitness/health-connect/ui/guidelines",
+    geholt: "06.12.2026",
+  },
+  // Das Kalender-Symbol von 2026, wie Google es auf workspace.google.com/
+  // products/calendar ausliefert (Googles Produkt-CDN). Googles Leitfaden für
+  // Partner (about.google/brand-resource-center/guidance/apis): Produkt-
+  // symbole „only when necessary“, etwa in einer Liste kompatibler Produkte,
+  // und mit Markenvermerk — der steht unter der Liste (markenVermerk).
+  google_calendar: {
+    datei: "google_calendar.svg",
+    breite: 192,
+    hoehe: 192,
+    art: "kachel",
+    innen: 4,
+    inhaber: "Google LLC",
+    quelle: "https://www.gstatic.com/images/branding/productlogos/calendar_2026/v2/web/192px.svg",
+    seite: "https://workspace.google.com/products/calendar/",
+    geholt: "06.12.2026",
+  },
+  // NICHT das Outlook-Symbol: Microsofts Markenrichtlinien erlauben App-
+  // Symbole nur mit ausdrücklicher Lizenz. Erlaubt ist das Microsoft-Logo in
+  // Apps, die sich über die Microsoft-Anmeldung verbinden — genau unser Weg
+  // (Entra-App, Calendars.Read). Die Datei ist „Microsoft logo“ von der Seite
+  // zum Branding der Microsoft identity platform („To download the official
+  // Microsoft logo for use in your app …“, „DON'T alter the Microsoft logo“).
+  microsoft_calendar: {
+    datei: "microsoft.svg",
+    breite: 21,
+    hoehe: 21,
+    art: "kachel",
+    innen: 8,
+    inhaber: "Microsoft Corporation",
+    quelle: "https://learn.microsoft.com/en-us/entra/identity-platform/media/howto-add-branding-in-apps/ms-symbollockup_mssymbol_19.svg",
+    seite: "https://learn.microsoft.com/en-us/entra/identity-platform/howto-add-branding-in-apps",
+    geholt: "06.12.2026",
+  },
+};
+
+/**
+ * Anbieter auf /verbindungen OHNE Logo, mit dem Grund. Steht ein Anbieter
+ * weder hier noch in ANBIETER_LOGOS, wird tests/anbieterLogos rot.
+ */
+export const OHNE_LOGO: Readonly<Record<string, string>> = {
+  // Apples „Developer Artwork License Agreement for HealthKit“ (liegt der
+  // Datei in Apples Design Resources bei, gelesen am 06.12.2026) erlaubt das
+  // Apple-Health-Symbol nur „in the user interface of your software
+  // applications that run on Apple's iOS operating system software“ und
+  // verbietet es ausdrücklich in „website content“. /verbindungen ist eine
+  // Website. In der Sync-App (ios-sync/) wäre es erlaubt.
+  apple_health:
+    "Apples Lizenz erlaubt das Apple-Health-Symbol nur in iOS-Apps, ausdrücklich nicht auf Websites (Developer Artwork License Agreement for HealthKit, 2A/2B).",
+};
+
+/** Das Logo zu einer Kennung aus connections.provider — null, wenn es keines gibt. */
+export function logoFuer(anbieter: string): AnbieterLogo | null {
+  return ANBIETER_LOGOS[anbieter] ?? null;
+}
+
+/**
+ * Der Markenvermerk unter der Liste, für die Anbieter, deren Logo die Seite
+ * gerade zeigt. Google verlangt ihn, wo seine Marken stehen („include a legal
+ * line in the footer or other appropriate area of your product“); für die
+ * anderen sagt der erste Satz dasselbe allgemein.
+ */
+export function markenVermerk(anbieter: readonly string[]): string | null {
+  const inhaber = [...new Set(anbieter.map((a) => logoFuer(a)?.inhaber).filter((x): x is string => Boolean(x)))];
+  if (inhaber.length === 0) return null;
+  const google = anbieter
+    .filter((a) => logoFuer(a)?.inhaber === "Google LLC")
+    .map((a) => GOOGLE_MARKE[a])
+    .filter((x): x is string => Boolean(x));
+  const satzGoogle =
+    google.length === 0
+      ? ""
+      : ` ${google.length === 1 ? google[0] : `${google.slice(0, -1).join(", ")} und ${google[google.length - 1]}`} ${google.length === 1 ? "ist eine Marke" : "sind Marken"} von Google LLC.`;
+  return `Namen und Logos der Anbieter sind Marken ihrer Inhaber.${satzGoogle}`;
+}
+
+/** Wie Googles Marken heissen (Googles Markenliste; „Google Calendar“ auf Deutsch „Google Kalender“). */
+const GOOGLE_MARKE: Readonly<Record<string, string>> = {
+  google_health: "Google Health",
+  health_connect: "Health Connect",
+  google_calendar: "Google Kalender",
+};
