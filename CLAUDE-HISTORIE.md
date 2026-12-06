@@ -5226,7 +5226,10 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
     - `verbindungsLage`, `anbieterLogos`, `appWegweiser`.
 - **Was jetzt gilt:** die neue Regel in REGELN.md direkt nach den Logos («/verbindungen: «Verbunden» ist zugleich die Reihenfolge der Quellen …»). Die Logo-Regel nennt die Reihenfolge nicht mehr als eigenen Ort.
 - **Verifiziert:**
-  - TESTZEILE
+  - Volle Suite (`npm test`, Node 22.23): 7645 Tests, 7588 grün, 12 übersprungen, 1 TODO (das iOS-Symbol).
+    - Rot sind nur zwei Dateien. Sie sind auf main genauso rot (geprüft an einer Kopie von `ea6526f`) und haben mit dieser Änderung nichts zu tun:
+      - `tests/sprachAufnahme.test.mjs`: die Untertests laufen ohne `await`, 4 abgebrochen;
+      - `tests/streckenSuche.test.mjs`: ab dem Zeitlimit-Test sind 39 abgebrochen („Promise resolution is still pending but the event loop has already resolved“).
   - `npx tsc --noEmit` ohne Fehler, eslint ohne Fehler (die Warnung `knopfAus` gab es schon vorher).
   - Sichtprüfung mit Playwright (Testkonto, Bypass danach entfernt):
     - 390 und 1440 px, hell und dunkel, mit zwei verbundenen Quellen und einer getrennten mit Daten;
