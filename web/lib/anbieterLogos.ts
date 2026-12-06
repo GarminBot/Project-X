@@ -127,6 +127,39 @@ export const OHNE_LOGO: Readonly<Record<string, string>> = {
   // Website. In der Sync-App (ios-sync/) wäre es erlaubt.
   apple_health:
     "Apples Lizenz erlaubt das Apple-Health-Symbol nur in iOS-Apps, ausdrücklich nicht auf Websites (Developer Artwork License Agreement for HealthKit, 2A/2B).",
+  // Garmin, developer.garmin.com/brand-guidelines/connect (gelesen am
+  // 06.12.2026): „For licensees with a commercially available integration of
+  // the Garmin Connect portfolio of APIs, you can use the guidelines and
+  // images provided here“ — und wer dort etwas lädt, stimmt den Bedingungen der
+  // Mediengalerie zu, die jede Verwendung ausser für Händler und Presse
+  // verbieten. Wir sind kein Lizenznehmer: die Verbindung läuft über die
+  // Anmeldung des Athleten (lib/garminConnect.ts). Der Weg zum Logo wäre das
+  // Garmin Connect Developer Program (für Firmen gibt es „Starter Access“).
+  garmin:
+    "Garmin gibt Logo und Garmin-Connect-Kachel nur Lizenznehmern des Garmin Connect Developer Program; wir verbinden über die Anmeldung des Athleten, nicht über dieses Programm.",
+  // Polar, API-Lizenz (polar.com/en/legal/polar-api-agreement) 7.3: auf Polar
+  // verweisen, um die Verbindung zu zeigen, ist erlaubt, „you agree to follow
+  // Polar's applicable Brand Guidelines“. Die Richtlinien für Partner (2022,
+  // Polars Medienbibliothek) geben dafür das Wortzeichen „POLAR“, unverändert,
+  // mit einer Schutzzone in der Grösse des „O“ auf allen Seiten — die Datei
+  // ist 300×112, das Zeichen darin 237×40. In der Kachel (36 px) bliebe es
+  // knapp 5 px hoch. Das Symbol allein (das rote „O“) geben die Richtlinien
+  // Partnern nicht, und „Powered by Polar“ muss Polar vorher freigeben.
+  polar:
+    "Polar gibt Partnern nur das Wortzeichen mit Schutzzone in der Grösse des „O“ (Brand Guidelines for Partners); in einer Kachel von 36 px bliebe es knapp 5 px hoch, und das Symbol allein ist für Partner nicht vorgesehen.",
+  // Suunto, API Zone (apizone.suunto.com): Marketing-Material kommt per Mail
+  // mit der Aufnahme ins Partnerprogramm — wir sind noch nicht aufgenommen
+  // (lib/geraeteStand.ts, „bald“). Terms of Service (us.suunto.com, gültig ab
+  // 23.07.2025) 18.2: kein Recht „to use any marks … without the prior written
+  // consent of Suunto“.
+  suunto:
+    "Suunto gibt Logos erst mit der Aufnahme ins Partnerprogramm weiter, und die steht noch aus; sonst nur mit schriftlicher Zustimmung (Terms of Service 18.2).",
+  // COROS, Terms of Service vom 23.04.2023, Abschnitt 6: „You may not use,
+  // copy, reproduce … or modify Marks in any way without our prior written
+  // consent.“ Richtlinien oder ein Paket für Partner sind nicht öffentlich;
+  // unser Partnerantrag ist offen (lib/geraeteStand.ts).
+  coros:
+    "COROS erlaubt seine Marken nur mit vorheriger schriftlicher Zustimmung (Terms of Service, Abschnitt 6); ein Markenpaket für Partner gibt es nicht öffentlich, und unser Partnerantrag ist offen.",
   // Intervals.icu, API Terms (www.intervals.icu/api-terms, gültig ab
   // 31.12.2026, gelesen am 06.12.2026): 11.1 „You may display our published Intervals.icu
   // name and logo to identify a genuine, authorised integration“ — und 3.1
