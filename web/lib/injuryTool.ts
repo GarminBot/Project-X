@@ -171,7 +171,7 @@ export async function executeInjuryTool(userId: string, input: InjuryToolInput):
   if (ergebnis.abgeschlossen) {
     teile.push(`Beschwerde abgeschlossen: «${b.ort}» (${b.id})${b.endeGrund ? ` — ${b.endeGrund}` : ""}.`);
     if (b.testAb) teile.push(`Intensität ist in den betroffenen Sportarten wieder planbar; ein Test frühestens ab ${b.testAb} (${TEST_NACH_ABSCHLUSS_TAGE} Tage mit Intensität zuerst).`);
-    teile.push("Der Plan wird im Hintergrund neu aufgebaut. Sag ihm, dass die Sperre aufgehoben ist und der neue Plan in ein paar Minuten unter Trainingsplan steht — nenn keine Einheiten, die es noch nicht gibt.");
+    teile.push("Der Plan wird im Hintergrund neu aufgebaut. Sag ihm, dass die Sperre aufgehoben ist und der neue Plan in ein paar Minuten unter «Plan» steht — nenn keine Einheiten, die es noch nicht gibt.");
   } else {
     const sport = b.art === "warnzeichen" ? "alle Sportarten" : b.sportarten.join(", ") || "noch keine Sportart";
     teile.push(`Beschwerde gespeichert: «${b.ort}» (${b.id}), ${STUFE_TEXT[b.stufe]} für ${sport}${ergebnis.vorher && ergebnis.vorher.stufe !== b.stufe ? ` (vorher ${STUFE_TEXT[ergebnis.vorher.stufe]})` : ""}.`);

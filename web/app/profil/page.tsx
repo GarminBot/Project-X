@@ -41,6 +41,7 @@ import { ZyklusSchalter } from "@/components/profil/Schalter";
 import PdfAblage from "@/components/profil/PdfAblage";
 import { Abschnitt } from "@/components/analytics/klartext/Rahmen";
 import AppInstallieren from "@/components/AppInstallieren";
+import ThemeSchalter from "@/components/ThemeSchalter";
 import { dauerText } from "@/lib/zeitformat";
 import { bewertungVon } from "@/lib/bewertungRepo";
 import { darfErscheinen, istInsider, profilStatusText, sterneText } from "@/lib/bewertung";
@@ -543,9 +544,16 @@ export default async function ProfilPage({
         <KontoPanel email={user.email} name={user.name} mitPasswort={anmeldung?.mitPasswort ?? true} />
 
         {/* Installierbar als App (PWA): Knopf oder Anleitung je Plattform,
-            Texte in lib/pwa.ts. Das Menue verlinkt hierher (#app). */}
+            Texte in lib/pwa.ts. */}
         <Abschnitt id="app" titel="Sniixx als App">
           <AppInstallieren />
+        </Abschnitt>
+
+        {/* Hell, dunkel oder wie das System — bis zum 02.12.2026 im Menue.
+            Der Knopf in der Kopfzeile wechselt nur hell gegen dunkel; der
+            Rueckweg zu „System“ geht hier. */}
+        <Abschnitt id="darstellung" titel="Darstellung">
+          <ThemeSchalter voll />
         </Abschnitt>
 
         <Abschnitt id="neustart" titel="Neu anfangen">
@@ -555,6 +563,7 @@ export default async function ProfilPage({
           </p>
           <ResetCoachButton action={resetCoachKnowledgeAction} />
         </Abschnitt>
+
       </div>
     </div>
   );

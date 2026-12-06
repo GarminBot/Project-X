@@ -66,7 +66,7 @@ export default function ErrorPage({
           href="/"
           className="knopf-zweit"
         >
-          Zum Dashboard
+          Zu «Heute»
         </Link>
       </div>
 

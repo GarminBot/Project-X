@@ -833,7 +833,7 @@ export default async function VerbindungenPage({
                   <p className="whitespace-pre-line border-l-2 border-hairline pl-2 text-muted">{baueBlock(beispiele.einheit)}</p>
                   <p>
                     Nur der Name der Einheit, nie Puls oder andere Messwerte. Was du selbst dazuschreibst, bleibt stehen;
-                    ändern oder entfernen kannst du es in der Karte einer Einheit auf dem Dashboard oder im Chat.
+                    ändern oder entfernen kannst du es in der Karte einer Einheit unter «Heute» oder im Chat.
                   </p>
                 </div>
                 {!hatSchreibrecht(meta) && (

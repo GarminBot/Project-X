@@ -57,10 +57,20 @@ test("Signup: keine Sackgasse fuer unbestaetigte Konten, und kein Adressverzeich
 // ── 2) Die Abo-Seite ist findbar ──────────────────────────────────────────────
 test("die Navigation fuehrt zu /abo — die AGB versprechen den Weg 'ueber die Abo-Seite in der App'", async () => {
   // Die Liste steht seit dem 13.11.2026 in lib/appMenue.ts (der Coach liest
-  // sie mit, lib/appWegweiser.ts); Nav.tsx zeichnet genau diese Liste.
+  // sie mit, lib/appWegweiser.ts). Seit dem 02.12.2026 gibt es kein Menue
+  // oben rechts mehr: vier Seiten in der Leiste (Nav.tsx zeichnet LEISTE),
+  // daneben «Mehr», das eine Liste oeffnet (MehrMenue zeichnet IM_MEHR) —
+  // /abo ist einer ihrer Eintraege.
   const { APP_MENUE } = await import("../lib/appMenue.ts");
-  assert.ok(APP_MENUE.some((m) => m.href === "/abo"), "kein Menüpunkt fuehrt zu /abo");
-  assert.match(lies("../components/Nav.tsx"), /const LINKS = APP_MENUE;/, "Nav.tsx zeichnet nicht die Liste aus lib/appMenue.ts");
+  const abo = APP_MENUE.find((m) => m.href === "/abo");
+  assert.ok(abo, "kein Punkt der Navigation fuehrt zu /abo");
+  if (abo.ort === "leiste") {
+    assert.match(lies("../components/Nav.tsx"), /LEISTE\.map\(/, "Nav.tsx zeichnet die Leiste nicht aus lib/appMenue.ts");
+  } else {
+    assert.equal(abo.ort, "mehr");
+    assert.match(lies("../components/MehrMenue.tsx"), /\.\.\.IM_MEHR,/, "die Liste hinter «Mehr» zeichnet nicht die Liste aus lib/appMenue.ts");
+    assert.match(lies("../components/Nav.tsx"), /<MehrMenue /, "die Leiste oeffnet die Liste nicht — /abo waere nur noch per getippter Adresse erreichbar");
+  }
   assert.match(lies("../content/agb.md"), /Abo-Seite in der App/);
 });
 

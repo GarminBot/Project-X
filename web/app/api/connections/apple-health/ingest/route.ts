@@ -403,7 +403,7 @@ async function verarbeiteAppPayload(userId: string, body: unknown): Promise<Resp
       ? {
           zyklusVerworfen,
           zyklusHinweis:
-            "Zyklusdaten kamen an, wurden aber NICHT gespeichert — dafür fehlt deine ausdrückliche Einwilligung. Du kannst sie auf /profil erteilen.",
+            "Zyklusdaten kamen an, wurden aber NICHT gespeichert — dafür fehlt deine ausdrückliche Einwilligung. Du kannst sie in Sniixx unter «Mehr» → «Profil» → «Zyklusdaten» erteilen.",
         }
       : {}),
     ...(messwerte.length === 0 && bilanzen === 0 && workouts.length === 0
@@ -589,7 +589,7 @@ export async function POST(req: Request) {
       ? {
           zyklusVerworfen,
           zyklusHinweis:
-            "Zyklusdaten kamen an, wurden aber NICHT gespeichert — dafür fehlt deine ausdrückliche Einwilligung. Du kannst sie auf /profil erteilen.",
+            "Zyklusdaten kamen an, wurden aber NICHT gespeichert — dafür fehlt deine ausdrückliche Einwilligung. Du kannst sie in Sniixx unter «Mehr» → «Profil» → «Zyklusdaten» erteilen.",
         }
       : {}),
   });

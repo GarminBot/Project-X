@@ -4995,3 +4995,95 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - die Erlaubnis am Chlauslauf (Ziel filmen, zwei Kamera-Personen);
   - die Ziel-Shots am 5.12. drehen und je ein Foto der vier Ausschnitte machen;
   - Trainings-Clips aus den Wochen davor sammeln (sie sind die ehrlichsten).
+
+**Leiste statt Menü, wie bei TikTok (2026-12-02):**
+- **Gefragt** (mit Screenshots der Leisten von TikTok und Instagram): *„Ich will den menü button "entfernen" und die wichtigsten punkte wie bei tiktok lder insta unten in eine leiste packen. Versthest du?am besten so wie tiktok. Es soll natürlich ainn ergeben. Sag mir erst wie du wo was hinpacken würdest, nach meinem go kannst du loslegen.“* Vorgeschlagen: fünf Punkte, der Coach in der Mitte, der Rest unter Profil, am Rechner oben, kurze Namen. Antwort: *„Go, analyse an platz 4 passt“*.
+- **Gemacht:**
+  - `lib/appMenue.ts`: jeder Punkt hat `ort` („leiste“ oder „profil“), dazu `LEISTE` und `UNTER_PROFIL`. In der Leiste stehen «Heute» (vorher „Dashboard“), «Plan» (vorher „Trainingsplan“), «Coach», «Analyse» und «Profil». Unter Profil stehen Freunde, Ernährung, Verbindungen, KI-Apps, Abo und Tools.
+  - `components/Nav.tsx` ohne Menü:
+    - Oben bleiben Logo und Hell/Dunkel.
+    - Auf Handy und Tablet steht die Leiste unten: der Coach als roter Knopf in der Mitte, die aktive Seite mit gefülltem Symbol in Tinte. Auf Kachel-Seiten leuchtet «Profil».
+    - Ab lg stehen dieselben fünf Punkte in der Kopfzeile.
+    - Ohne Sitzung und in Anmeldung und Einrichtung gibt es keine Leiste, dort steht «Abmelden» oben.
+    - Beim Tippen (Finger, Feld mit Fokus) wird sie unsichtbar.
+  - `components/NavSymbol.tsx`: ein Symbol je Ziel, für die Leiste als Umriss und gefüllt.
+  - /profil: Kacheln gleich unter dem Kopf (`components/profil/MehrKacheln.tsx`, Runclubs und Admin nach Rolle), «Darstellung» (System/Hell/Dunkel, `ThemeSchalter voll`) und ganz unten «Abmelden» (`components/AbmeldenKnopf.tsx`). `InstallMenueEintrag.tsx` gelöscht, «Sniixx als App» stand schon auf /profil.
+  - Platz für die Leiste:
+    - `--leiste-hoehe` (globals.css, über `:has([data-leiste])`, nur unter lg). Darum ist `body` unten gepolstert, und der Coach-Chat zieht die Höhe ab.
+    - `viewportFit: "cover"` und Polster für Home-Balken und Querformat.
+    - Das Erklär-Blatt hält den letzten Satz über dem Home-Balken.
+  - Layout: Die Rollenabfrage je Seitenaufruf für den Admin-Eintrag entfällt (Admin steht als Kachel auf /profil, die Seite kennt die Rolle).
+  - Coach:
+    - `lib/appWegweiser.ts` nennt Wege als «Coach» → … bzw. «Profil» → «Verbindungen» (`wegZu`) und sagt „Ein Menü gibt es nicht“. Darstellung und Abmelden stehen beim Profil, die Messenger-Zeile folgt demselben Weg. Der Wegweiser hat jetzt 4'983 Zeichen, die Grenze im Test bleibt 5'000.
+    - „unter «Plan»“ statt „unter Trainingsplan“ an zehn Stellen: Begrüssung im Chat, Abschluss der Einrichtung, Werkzeug-Antworten, Meldungen nach dem Planbau.
+    - «Heute» statt „Dashboard“ auf den Fehlerseiten, auf /abo und /verbindungen, im Coach-Kontext und in zwei Werkzeugbeschreibungen.
+    - Der App-Hinweis „installiert“ auf /profil sagt nicht mehr „oben rechts“.
+- **Was jetzt gilt:** Regel „Leiste statt Menü“ in REGELN.md, die Wegweiser-Regel ist nachgeführt.
+- **Verifiziert:**
+  - tsc 0. ESLint auf den geänderten Dateien: 0 Fehler, 2 Warnungen, beide schon vorher da (`knopfAus` in /verbindungen, `leseBudget` in lib/plan.ts).
+  - Volle Suite auf dem ersten Stand: 7'641 Tests, 7'624 grün, 0 rot, 16 übersprungen (Supabase, Marketing-Playwright), 1 `todo` (App-Symbol der Sync-App, war schon vorher rot). Auf dem Endstand nochmals: 7'642 Tests, 7'625 grün, 0 rot, dieselben 16 übersprungen und 1 `todo`.
+  - Neuer Wächter `tests/leiste.test.mjs` mit 10 Tests. Nachgeführt: appWegweiser (schärfer: Darstellung und Abmelden beim Profil, ThemeSchalter nicht mehr als Quelle), verkaufsreife, runclubSichtbarkeit, probezeitBalken.
+  - **25 Gegenproben** in 29 Läufen, am Ende jede rot mit dem erwarteten Testnamen, danach byte-gleich zurück (Prüfsummen). Drei waren zuerst grün und haben die Tests geschärft: Abmelden aus dem Wegweiser gestrichen, «Darstellung» umbenannt (der Hell/Dunkel-Knopf trug das Wort), Knopf „Ausloggen“ (das Wort steckt in `AbmeldenKnopf`).
+  - Vercel-Vorschau des PR gebaut (`next build` grün).
+  - Sichtprüfung mit Playwright, lokales Testkonto (Bypass in `auth.ts`/`proxy.ts` danach entfernt, beide byte-gleich mit main, Testkonto gelöscht):
+    - 390 px hell und dunkel, 320, 768, 1024 und 1440 (hell und dunkel): die Leiste 57 px, bündig unten, kein seitliches Rollen.
+    - Die Fusszeile endet genau über der Leiste. Bei 320 px braucht der längste Name („Analyse“) 42 von 64 px.
+    - Ab 1024 px keine Leiste und kein Polster, die Punkte stehen in der Kopfzeile.
+    - Mit Finger weicht die Leiste beim Tippen im Chat und kommt danach zurück, mit Maus bei 700 px bleibt sie.
+    - /einwilligung und /einrichten ohne Leiste, mit «Abmelden» oben.
+    - Kacheln: als Admin 8, als Athlet 6. Auf /verbindungen leuchtet «Profil» ohne `aria-current`.
+    - Abmelden führt zu POST /api/auth/logout und dann auf /login. «Darstellung» setzt bzw. entfernt `data-theme`.
+    - Keine Konsolenfehler. Ohne Sitzung (/start, /login): keine Leiste, «Anmelden» oben.
+- **Nicht verifizierbar von hier:**
+  - ein echtes iPhone oder Android: Home-Balken und Querformat mit `viewportFit: "cover"`, die Tastatur im Chat, die installierte App;
+  - der neue Wortlaut des Wegweisers mit dem echten Chat-Modell (REGELN verlangt die Probe; hier fehlt der OpenRouter-Schlüssel).
+- **Offen:**
+  - Fynn: auf dem iPhone ansehen, in Safari und als installierte App (Leiste über dem Home-Balken, Tastatur im Coach-Chat, Querformat).
+  - Den Wegweiser mit dem echten Chat-Modell proben, mit „Wo verbinde ich WhatsApp?“, „Wo melde ich mich ab?“ und „Wo stelle ich den Dunkelmodus ein?“.
+  - Die App-Screenshots der Website (`site/public/bilder`) zeigen noch den Menü-Knopf. Neu schiessen mit `site/werkzeug/bilder` (rund zehn Minuten, Demo-Konto).
+
+**«Mehr» statt «Profil» in der Leiste (2026-12-02, abends):**
+- **Gefragt** (nach dem Merge der Leiste, #38): *„Und wo sind die anderen menüpunkte? Admin für mich, freunde etc???“*. Die Kacheln standen unter «Profil», gesucht hat sie dort niemand. Vorgeschlagen wurden «Mehr» mit ☰ oder ein Admin-Knopf oben. Antwort: *„Bau ersteres und merge es dann“*.
+- **Gemacht:**
+  - Der fünfte Punkt der Leiste heisst «Mehr», mit ☰ statt Person (aktiv: kräftigere Striche). Er führt weiter auf /profil: oben die Kacheln, darunter das Profil.
+  - Der Wegweiser nennt den Weg jetzt «Mehr» → «Verbindungen». Er sagt „Ein Menü oben rechts gibt es nicht mehr“, damit „Menü“ beim Athleten nicht ins Leere führt, und beschreibt /profil als „dein Profil, Stammdaten und Konto“ (4'995 Zeichen, Grenze 5'000).
+  - Texte, die das Profil als Ort nannten, sagen jetzt «Mehr»:
+    - PDF-Grenze im Chat;
+    - Einwilligung (auch der Link);
+    - Rückfrage zur Bewertung;
+    - Zyklus-Hinweise an Coach und Sync-App;
+    - der App-Hinweis „installiert“.
+  - Der Wächter in `tests/leiste.test.mjs` sucht auch nach „unter Profil“, „Profilseite“ und „auf /profil erteilen“.
+- **Verifiziert:**
+  - tsc 0, ESLint 0. Leisten- und Wegweiser-Wächter grün.
+  - 5 Gegenproben, je rot mit dem erwarteten Testnamen: alter Name, Personen-Symbol, „unter Profil hochladen“, „Profilseite“, „Ein Menü gibt es nicht“.
+  - Zwei DB-Tests waren zuerst rot, weil der Container Postgres beendet hatte (ECONNREFUSED). Nach dem Neustart waren sie grün.
+  - Volle Suite: 7'642 Tests, 7'625 grün, 0 rot, 16 übersprungen, 1 `todo` (wie vorher). Vercel-Vorschau von #39 gebaut.
+  - Sichtprüfung (Playwright, Testkonto, Bypass danach entfernt, `auth.ts`/`proxy.ts` gleich wie main) bei 390 hell und dunkel, 320 und 1440: «Mehr» aktiv auf /profil, leuchtet auf /verbindungen, Kacheln mit Runclubs und Admin, kein seitliches Rollen, keine Konsolenfehler.
+
+**«Mehr» klappt eine Liste auf (2026-12-02, spät abends):**
+- **Gefragt** (Screenshot von /profil mit den Kacheln, ein Rahmen über «Mehr» eingezeichnet): *„Ne gefällt mir noch nicht. Ich möchte kicht, dass wenn ich auf mehr drücke, dann einfach das profil kommt, wenn ich auf mehr klicke soll wie ein drop up menü kommen (wie eingezeichnet) wo dann die verschiedenen sachen sind...“*
+- **Gemacht:**
+  - «Mehr» ist ein Knopf und öffnet `components/MehrMenue.tsx`. Darin stehen Profil, Freunde, Ernährung, Verbindungen, KI-Apps, Abo, Tools, Runclubs und Admin nach Rolle, ganz unten Abmelden.
+  - Auf Handy und Tablet klappt die Liste rechtsbündig über der Leiste auf, ab lg unter «Mehr» in der Kopfzeile (160 ms, bei reduzierter Bewegung nur eingeblendet).
+  - Die Liste schliesst mit Escape, mit einem Tipp daneben, mit einem Eintrag oder Punkt der Leiste und mit jedem Seitenwechsel. «Mehr» leuchtet, solange sie offen ist oder man auf einer ihrer Seiten steht.
+  - `lib/appMenue.ts`: `ort` ist „leiste“ oder „mehr“, dazu `IM_MEHR` und `MEHR`. Die Leiste hat vier Seiten, «Mehr» ist der fünfte Platz.
+  - Das Layout fragt die Rolle wieder ab (`isAdmin`, mit dem Probezeit-Balken zusammen).
+  - /profil ist wieder nur das Profil: Kacheln und Abmelden-Knopf sind weg, `MehrKacheln.tsx` ist gelöscht.
+  - Der Wegweiser nennt Wege als «Mehr» → «Profil», «Mehr» → «Verbindungen» und «Mehr» → «Abmelden» (`MEHR_ZUSATZ`). Er hat 4'992 Zeichen, die Einleitung ist gekürzt.
+  - Die Texte zu Profil und Zyklusdaten sagen „unter «Mehr» → «Profil»“.
+- **Verifiziert:**
+  - tsc 0, ESLint 0. Leisten-Wächter mit 10 Tests, Wegweiser-, Verkaufsreife- und Runclub-Wächter nachgeführt.
+  - **16 Gegenproben**, am Ende jede rot mit dem erwarteten Testnamen, danach byte-gleich zurück. Eine war zuerst grün: eine per `false &&` abgeschaltete Liste. Seither hält der Test `{mehr.offen && <MehrMenue …` fest.
+  - Zwei DB-Tests waren wieder rot, weil der Container Postgres zwischen den Runden beendet. Nach dem Neustart waren sie grün.
+  - Sichtprüfung mit Playwright (Testkonto, Bypass danach entfernt, `auth.ts`/`proxy.ts` gleich wie main):
+    - Die Liste öffnet sich, `aria-expanded` und «Mehr» werden fett. Sie schliesst mit einem Tipp daneben, mit Escape (Fokus zurück auf den Knopf), mit einem Eintrag (/verbindungen, danach leuchtet «Mehr»), mit zweimal «Mehr» und mit «Plan» bei offener Liste (führt direkt hin).
+    - Bei 390 px hell und dunkel, 320×568 (die Liste rollt in sich), 768 und 1440 (unter «Mehr» in der Kopfzeile).
+    - Kein seitliches Rollen, keine Konsolenfehler, /profil ohne Kacheln.
+- **Nachtrag, gleicher Abend:** *„Auf tablet laptop etc soll es rechts bündig sein oben in der kopfzeile... also das ganze menüband“*.
+  - Die Leiste wechselt jetzt ab md (768 px) statt ab lg in die Kopfzeile: `md:hidden` und `md:flex`, `--leiste-hoehe` gilt unter 48rem.
+  - Das Band steht im rechten Block der Kopfzeile, rechtsbündig vor dem Mond.
+  - Der Wegweiser sagt „(Handy unten, sonst oben)“ (4'989 Zeichen). Der Wächter hält md und die Lage vor dem Mond fest.
+  - Sichtprüfung: Bei 390 und 767 px steht die Leiste unten. Bei 768, 834, 1024 und 1440 px steht das Band rechtsbündig vor dem Mond, die Kopfzeile ist 57 px hoch, kein seitliches Rollen. «Mehr» klappt rechtsbündig darunter auf (bei 768 px von 456 bis 696, bei 1440 px von 1120 bis 1360).
+  - Das iPad mini im Hochformat (744 px) liegt unter md und bekommt die Leiste unten.
+- **Volle Suite auf dem Endstand von #40:** 7'642 Tests, 7'625 grün, 0 rot, 16 übersprungen, 1 `todo` (wie vorher). Vercel-Vorschau gebaut.

@@ -2575,7 +2575,7 @@ async function neuplanungAusfuehren(
       return {
         ok: false,
         batchLaeuft: true,
-        error: "Plan wird gerade erstellt — das dauert ein paar Minuten, dann steht er unter Trainingsplan.",
+        error: "Plan wird gerade erstellt — das dauert ein paar Minuten, dann steht er unter «Plan».",
       };
     }
     // Kein Batch moeglich (kein Schluessel, API-Fehler): weiter wie bisher.

@@ -110,7 +110,7 @@ export const INSTALL_TEXTE: Record<InstallLage, { titel: string; text: string }>
   },
   installiert: {
     titel: "Läuft als App",
-    text: "Sniixx ist installiert und läuft in einem eigenen Fenster. Menü, Abmelden und Einstellungen findest du wie gewohnt oben rechts.",
+    text: "Sniixx ist installiert und läuft in einem eigenen Fenster. Die Leiste führt durch die App; Abmelden steht ganz unten unter «Mehr», die Darstellung weiter unten auf dieser Seite.",
   },
   aufforderung: {
     titel: "Als App installieren",

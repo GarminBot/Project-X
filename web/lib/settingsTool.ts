@@ -1511,7 +1511,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   }
 
   return (
-    `Einstellungen aktualisiert: ${changed.join(", ")}.${needsReplan ? " Der Plan wird passend dazu im Hintergrund neu erstellt — schau in ein bis zwei Minuten unter Trainingsplan vorbei." : ""}` +
+    `Einstellungen aktualisiert: ${changed.join(", ")}.${needsReplan ? " Der Plan wird passend dazu im Hintergrund neu erstellt — schau in ein bis zwei Minuten unter «Plan» vorbei." : ""}` +
     (ablehnungText ? ` ${ablehnungText}` : "") +
     (skelettWarnung ? ` ${skelettWarnung}` : "") +
     (sportwechselText ? ` ${sportwechselText}` : "") +

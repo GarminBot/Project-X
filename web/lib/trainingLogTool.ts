@@ -80,7 +80,7 @@ export const TRAINING_LOG_TOOL: Anthropic.Tool = {
       },
       startTime: {
         type: "string",
-        description: "Startzeit HH:MM (Ortszeit), z.B. 19:30 — nennt der Athlet eine Uhrzeit oder einen Zeitraum, IMMER mitgeben: nur so steht die Einheit auf dem Zeitstrahl des Dashboards. Auch bei update nachtragbar.",
+        description: "Startzeit HH:MM (Ortszeit), z.B. 19:30 — nennt der Athlet eine Uhrzeit oder einen Zeitraum, IMMER mitgeben: nur so steht die Einheit auf dem Zeitstrahl unter «Heute». Auch bei update nachtragbar.",
       },
       distanceKm: { type: "number", description: "km. Bei Kraft/Yoga weglassen." },
       avgHr: { type: "integer" },

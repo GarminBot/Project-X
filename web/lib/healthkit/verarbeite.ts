@@ -81,7 +81,7 @@ export async function verarbeiteSyncBatch(userId: string, batch: SyncBatch, vora
   const samples: SyncSample[] = [];
   for (const s of batch.samples) {
     if (!zyklus && hkTyp(s.type)?.zyklus) {
-      rejected.push({ uuid: s.uuid, grund: "Zyklusdaten ohne Einwilligung — auf /profil erteilen" });
+      rejected.push({ uuid: s.uuid, grund: "Zyklusdaten ohne Einwilligung — in Sniixx unter «Mehr» → «Profil» erteilen" });
       continue;
     }
     samples.push(s);

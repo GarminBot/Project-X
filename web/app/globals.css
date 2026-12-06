@@ -433,6 +433,33 @@ body {
   @keyframes nurEinblenden { to { opacity: 1; } }
 }
 
+/* «Mehr» klappt auf (components/MehrMenue.tsx): ueber der Leiste von unten,
+   in der Kopfzeile von oben — kurz, damit sie der Hand nicht hinterherlaeuft.
+   Bei reduzierter Bewegung nur eingeblendet. */
+@media (prefers-reduced-motion: no-preference) {
+  .aufklappen-hoch {
+    transform-origin: bottom right;
+    animation: aufklappenHoch 160ms var(--ease-out);
+  }
+  .aufklappen-runter {
+    transform-origin: top right;
+    animation: aufklappenRunter 160ms var(--ease-out);
+  }
+}
+@keyframes aufklappenHoch {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+}
+@keyframes aufklappenRunter {
+  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aufklappen-hoch,
+  .aufklappen-runter { animation: aufklappenBlende 120ms ease; }
+}
+@keyframes aufklappenBlende {
+  from { opacity: 0; }
+}
+
 /* ── Protokoll: eine schmale, ruhige Bildlaufleiste ─────────────────────────
    Die Standardleiste des Systems ist breit und grau und steht mitten in einer
    Spalte, die sonst nur aus Haarlinien besteht. Schmal, mit der Farbe der
@@ -469,4 +496,30 @@ body {
 }
 :root:has([data-probezeit-balken]) {
   --balken-hoehe: calc(3.25rem + 1px);
+}
+
+/* ── Die Leiste unten (components/Nav.tsx, seit 02.12.2026) ──────────────────
+   Auf dem Handy steht sie fest am unteren Rand; ab md (48rem, Tablet und
+   Rechner) nicht, dort steht sie rechtsbuendig in der Kopfzeile. Um ihre Hoehe ist die Seite
+   unten gepolstert — sonst laege die Fusszeile mit Impressum und Datenschutz
+   unter ihr —, und wer seine Hoehe aus dem Bildschirm rechnet (der Chat,
+   components/CoachChat.tsx), zieht --leiste-hoehe ab. Die Zahl ist die Hoehe
+   der Leiste: h-14 (3.5rem), die Linie oben (1px) und der Home-Balken des
+   iPhones. Ueber :has() wie beim Balken der Probezeit, damit sie nur gilt,
+   wo die Leiste wirklich steht (nicht ohne Sitzung, nicht in der
+   Einrichtung). Wer die Leiste hoeher macht, aendert die Zahl hier mit. */
+:root {
+  --leiste-hoehe: 0px;
+}
+@media (width < 48rem) {
+  :root:has([data-leiste]) {
+    --leiste-hoehe: calc(3.5rem + 1px + env(safe-area-inset-bottom, 0px));
+  }
+}
+body {
+  padding-bottom: var(--leiste-hoehe);
+  /* viewportFit "cover" (app/layout.tsx): im Querformat laege der Inhalt
+     sonst unter der Kamera-Aussparung des iPhones. Ueberall sonst 0. */
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
 }

@@ -334,7 +334,7 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
   // verschluckter Wert waere fuer den Athleten von einem Fehler nicht zu
   // unterscheiden.
   if (input.menstrualFlow && !(await hatZyklusEinwilligung(userId))) {
-    return "Zyklusdaten darf ich ohne ausdrückliche Einwilligung nicht speichern. Sag ihm, dass er sie auf /profil im Abschnitt „Zyklusdaten“ erteilen kann — bis dahin trage ich nichts ein.";
+    return "Zyklusdaten darf ich ohne ausdrückliche Einwilligung nicht speichern. Sag ihm, dass er sie unter «Mehr» → «Profil» im Abschnitt «Zyklusdaten» erteilen kann — bis dahin trage ich nichts ein.";
   }
 
   // Die vier Morgen-Items (R-59). Geprueft wird VOR dem Schreiben und in
