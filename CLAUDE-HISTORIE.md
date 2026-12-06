@@ -5115,3 +5115,7 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - wie der Ausdruck auf Fynns Drucker aussieht (Chromium bettet die Schrift als Type 3 ein);
   - welche Chromium-Version auf seinem Rechner läuft (unter 131 bricht das Werkzeug mit einer Meldung ab).
 - **Offen (nur Fynn):** drucken und beim Dreh abhaken. Für den nächsten Drehtag sagen, wo und bei welchem Wetter gedreht wird, dann lege ich die Auswahl an.
+- **Nachtrag am Mittag:** *„Heute longrun, bin alleine, draussen ist es hell und neblig.“* Dafür `video/kampagne/drehzettel/2026-12-06-longrun-allein-nebel.mjs`, 6 Seiten (21 Probedrucke), alle Seiten angesehen.
+  - Dabei: KINO-MS-4, STIMME-MS-1 und KINO-LA-5 (Faszienrolle am Abend). Mit Clips dieser Woche ALLTAG-MS-1 (Shot 9, die Totale im Nebel) und KINO-MS-1 (Shots 10 bis 12, mit Stativ auch allein). Wenn die Runde über den Nebel führt, KINO-LA-2 ohne die Shots 3, 6 und 7, für die jemand die Kamera hält oder mitläuft: Oben ist das Licht selten, unten lässt es sich nachholen.
+  - Weg: KINO-LA-1 (4 von 13 Shots brauchen die Kamera-Person, graue Tage gibt es oft, also besser in einem Zug zu zweit), POV-LA-1 (Walkerin und Kamera-Person), MANIFEST-LA-1 (allein gingen nur die Shots 5 und 7, und die in dunklen Kleidern), dazu alles für Dunkelheit und Regen.
+  - Ein eigener Hinweis («Stirnlampe für den Weg nach unten») widersprach dem Drehbuch von KINO-LA-2 («Abstieg im Dunkeln vermeiden: um 16:30 fertig sein»). Gestrichen, bevor das PDF rausging.
