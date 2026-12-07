@@ -51,7 +51,7 @@ Die EAS-CLI holt `npx` beim Aufruf (`npx --yes eas-cli@latest`), sie ist **bewus
 
 Der Gratis-Tarif von EAS erlaubt **15 iOS-Builds und 15 Android-Builds pro Monat** (Warteschlange, 20–90 Minuten). Deshalb steckt alles Native, das Phase 3 braucht, schon in diesem Build.
 
-**90-Tage-Ablauf:** TestFlight-Builds laufen 90 Tage nach dem Upload ab. `.github/workflows/sync-app-rebuild.yml` baut am 1. jedes zweiten Monats neu und reicht ein — sobald `EXPO_TOKEN` als Repo-Secret liegt (Zugriff auf die Organisation) und die Apple-Zugangsdaten einmal interaktiv auf EAS hinterlegt sind. `/admin` zeigt, seit wann der laufende Build im Einsatz ist und wann er spätestens abläuft.
+**90-Tage-Ablauf:** TestFlight-Builds laufen 90 Tage nach dem Upload ab. `.github/workflows/sync-app-rebuild.yml` baut am 1. jedes zweiten Monats neu und reicht ein — sobald `EXPO_TOKEN` als Repo-Secret liegt (Zugriff auf die Organisation) und die Apple-Zugangsdaten einmal interaktiv auf EAS hinterlegt sind. `/admin` zeigt, seit wann der laufende Build im Einsatz ist und wann er spätestens abläuft. Gezählt wird je Build: die App schickt seit Build #6 (07.12.2026) ihre Build-Nummer aus dem Binary mit (`appInfo` in `src/sync.ts`, `expo-application`); die Builds davor meldeten nur „0.1.1“, und die Anzeige zählte seit dem ersten Build dieser Nummer. Ein Secret `EAS_PROJECT_ID` braucht der Lauf nicht, die Kennung steht in `app.config.ts`.
 
 ## Koppeln
 

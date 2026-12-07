@@ -25,6 +25,29 @@ test("die Build-Nummer kommt aus dem Binary, auf dem iPhone und auf Android", ()
   }
 });
 
+// Der automatische Neubau (.github/workflows/sync-app-rebuild.yml) reicht die
+// Secrets EAS_PROJECT_ID durch. Gibt es das Secret nicht, kommt es als leere
+// Zeichenkette an — und ueberschrieb mit `??` die feste Kennung. Der Lauf vom
+// 01.11.2026 scheiterte so mit "EAS project not configured".
+test("eine leere Umgebungsvariable ueberschreibt keine Kennung — sonst scheitert der automatische Neubau", async () => {
+  const namen = ["EAS_PROJECT_ID", "SYNC_APP_BUNDLE_ID", "SYNC_APP_ANDROID_PACKAGE"];
+  const vorher = namen.map((n) => process.env[n]);
+  try {
+    for (const n of namen) process.env[n] = "";
+    // Eigene Modul-Instanz (Abfrage-Teil), sonst kaeme die Fassung von oben aus dem Cache.
+    const { default: leer } = await import("../app.config.ts?leereUmgebung");
+    assert.equal(leer.extra.eas.projectId, "7f12105c-0af9-45d3-a2c9-f06ab0106281");
+    assert.equal(leer.ios.bundleIdentifier, "com.sniixx.sync");
+    assert.equal(leer.android.package, "com.sniixx.sync");
+    // Und die Umgebung darf weiterhin ueberschreiben.
+    process.env.EAS_PROJECT_ID = "testprojekt";
+    const { default: gesetzt } = await import("../app.config.ts?gesetzteUmgebung");
+    assert.equal(gesetzt.extra.eas.projectId, "testprojekt");
+  } finally {
+    namen.forEach((n, i) => (vorher[i] === undefined ? delete process.env[n] : (process.env[n] = vorher[i])));
+  }
+});
+
 test("die Konfiguration nennt keine Build-Nummer — EAS vergibt sie, und expo-application ist eine Abhaengigkeit", async () => {
   const { default: config } = await import("../app.config.ts");
   assert.equal(config.ios.buildNumber, undefined, "steht hier eine Nummer, gilt sie nicht (appVersionSource remote) und taeuscht nur");

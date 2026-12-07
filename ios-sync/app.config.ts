@@ -14,12 +14,14 @@ import type { ExpoConfig } from "expo/config";
 // Vor dem ERSTEN Build aendern ist gratis — danach waere es eine neue App.
 // Reverse-DNS zur Domain sniixx.com; com.sniixx.app/.coach bleiben fuer die
 // spaetere Haupt-App frei (Entscheid 05.09.2026).
-const BUNDLE_ID = process.env.SYNC_APP_BUNDLE_ID ?? "com.sniixx.sync";
+// `||` statt `??`, hier und bei den beiden Kennungen weiter unten: eine LEERE
+// Umgebungsvariable ist keine Angabe (siehe projectId am Ende der Datei).
+const BUNDLE_ID = process.env.SYNC_APP_BUNDLE_ID || "com.sniixx.sync";
 
 // Android (seit 31.10.2026): derselbe Paketname. Er ist bei Google Play wie
 // die Bundle-ID bei Apple endgueltig, sobald die erste Version hochgeladen
 // ist — und Health Connect bewilligt die Datentypen je Paketname.
-const ANDROID_PACKAGE = process.env.SYNC_APP_ANDROID_PACKAGE ?? "com.sniixx.sync";
+const ANDROID_PACKAGE = process.env.SYNC_APP_ANDROID_PACKAGE || "com.sniixx.sync";
 
 // Was die App in Health Connect liest — genau die Liste in src/hc.ts
 // (LESE_TYPEN), dazu das Lesen im Hintergrund. Jede Berechtigung braucht
@@ -159,7 +161,14 @@ const config: ExpoConfig = {
       // 05.09.2026 (`eas init --account sniixx-intelligence`). Keine
       // Geheimnis — die Kennung steht auch in der Dashboard-URL. Die Umgebung
       // darf sie ueberschreiben (z.B. fuer ein Testprojekt).
-      projectId: process.env.EAS_PROJECT_ID ?? "7f12105c-0af9-45d3-a2c9-f06ab0106281",
+      //
+      // `||`, NICHT `??`: der Rebuild-Lauf auf GitHub reicht das Secret
+      // EAS_PROJECT_ID durch, und ein Secret, das es nicht gibt, kommt dort als
+      // LEERE Zeichenkette an. Mit `??` ueberschrieb die leere Kennung die
+      // feste, und der einzige automatische Neubau (01.11.2026) scheiterte mit
+      // "EAS project not configured" — niemand merkte es, bis der Build fast
+      // abgelaufen war. tests/buildNummer.test.mjs haelt das fest.
+      projectId: process.env.EAS_PROJECT_ID || "7f12105c-0af9-45d3-a2c9-f06ab0106281",
     },
   },
 };

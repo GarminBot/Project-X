@@ -108,5 +108,7 @@ test("die iPhone-Einstellungen bleiben: HealthKit-Plugin, Hintergrund-Hook, Bund
   assert.match(cfg, /"@kingstinct\/react-native-healthkit",/);
   assert.match(cfg, /"\.\/plugins\/withHealthKitBackground"/);
   assert.match(cfg, /bundleIdentifier: BUNDLE_ID/);
-  assert.match(cfg, /SYNC_APP_BUNDLE_ID \?\? "com\.sniixx\.sync"/);
+  // `||` seit dem 07.12.2026 (eine leere Umgebungsvariable ist keine Angabe,
+  // tests/buildNummer.test.mjs) — die Bundle-ID selbst bleibt.
+  assert.match(cfg, /SYNC_APP_BUNDLE_ID \|\| "com\.sniixx\.sync"/);
 });
