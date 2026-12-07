@@ -111,8 +111,8 @@ Diese Datei bleibt die Übersicht: was fehlte, was erledigt ist und warum.
   - Das Icon war Expos Platzhalter.
   - Erledigt am 24.09. im Code: Umlaute, „dein Sniixx-Konto", KI-Hinweis und Datenschutz-Link in beiden Ansichten, Icon (das „ii", ohne Alphakanal), Name „Sniixx Sync" (Home-Bildschirm, Titel, Health-Dialog, Rechtstexte, Website), Version 0.1.2. **Wirkt erst mit dem nächsten Build** (WECHSEL-CHECKLISTE Schritt 9).
   - Nicht umbenannt: der Apple-Kurzbefehl „AI-Coach Sync" von früher (`.env.example`, Ingest-Route). Er heisst auf den iPhones so, die ihn geladen haben.
-- [ ] **Betreiber (WECHSEL-CHECKLISTE Schritt 10):** den Namen in App Store Connect auf „Sniixx Sync" ändern. TestFlight zeigt diesen Namen, nicht den aus dem Build.
-- [ ] **Betreiber (WECHSEL-CHECKLISTE Schritt 9):** `EXPO_TOKEN` als Repo-Secret setzen. Der Build vom 16.09. läuft um den 15.12.2026 ab, und ohne das Secret baut nichts nach.
+- [ ] **Betreiber (WECHSEL-CHECKLISTE Schritt 10):** den Namen in App Store Connect auf „Sniixx Sync" ändern. TestFlight zeigt diesen Namen, nicht den aus dem Build. Am 07.12.2026 nachgesehen: die öffentliche TestFlight-Seite nennt die App noch „Sniixx Intelligence Sync".
+- [x] **Betreiber (WECHSEL-CHECKLISTE Schritt 9):** `EXPO_TOKEN` als Repo-Secret setzen. Liegt seit dem 26.09.2026. Der erste automatische Neubau (01.11.) scheiterte trotzdem: das fehlende Secret `EAS_PROJECT_ID` kam als leere Zeichenkette an und überschrieb die feste Projekt-Kennung. Behoben am 07.12.2026 (`||` in `ios-sync/app.config.ts`), Build #6 am selben Tag von Hand gebaut und eingereicht; er läuft bis um den 07.03.2027. Der nächste automatische Lauf ist am 01.01.2027: danach unter Actions nachsehen, ob er grün ist.
 - [ ] **Entscheid, später:** App Store statt TestFlight. TestFlight ist auf 90 Tage je Build begrenzt und als Dauerweg für zahlende Kunden heikel. Für den App Store braucht es Screenshots, eine Support-URL, den Datenschutz-Fragebogen, eine Altersfreigabe und einen Prüferzugang (Demo-Konto plus Kopplungslink).
 
 ## 5. Strava

@@ -4,6 +4,7 @@
 // Hintergrund-Wecker und die Aufgabe koennen sich sonst ueberholen und
 // denselben Anker doppelt lesen.
 
+import * as Application from "expo-application";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 import { hkAdapter } from "./hk";
@@ -57,12 +58,24 @@ const BUDGET: Record<Trigger, Budget> = {
   aufgabe: { zeitbudgetMs: 40_000, uploadFristMs: 30_000, maxSamplesJeLauf: 10_000, abfrageLimit: 2000, typenAuffrischen: false, merkmale: true },
 };
 
-/** Was die App ueber sich selbst mitschickt — der Server zeigt es auf /verbindungen. */
+/**
+ * Was die App ueber sich selbst mitschickt — der Server zeigt es auf
+ * /verbindungen und zaehlt daran die 90 Tage eines TestFlight-Builds
+ * (web/lib/syncAppStand.ts: je Build der erste Kontakt).
+ *
+ * Die Build-Nummer kommt aus dem BINARY (CFBundleVersion), nicht aus der
+ * Konfiguration: EAS vergibt sie beim Bauen (eas.json, appVersionSource
+ * "remote"), in app.config.ts steht keine. Bis zum 07.12.2026 las diese
+ * Stelle `expoConfig.ios.buildNumber` und schickte deshalb immer null. Der
+ * Server kannte nur "0.1.1", zaehlte die 90 Tage seit dem ERSTEN Build dieser
+ * Nummer (16.09.2026) und haette nach jedem Neubau weiter "laeuft ab" gemeldet
+ * (in Produktion nachgesehen: bei allen vier Konten nur der Schluessel "0.1.1").
+ */
 export function appInfo(): WireBatch["app"] {
   const cfg = Constants.expoConfig;
   return {
     version: cfg?.version ?? "0.0.0",
-    build: cfg?.ios?.buildNumber ?? null,
+    build: Application.nativeBuildVersion ?? cfg?.ios?.buildNumber ?? null,
     ios: Platform.OS === "ios" ? String(Platform.Version) : null,
   };
 }

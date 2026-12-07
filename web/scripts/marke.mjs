@@ -5,11 +5,9 @@
 // Favicon). Die SVG ist die einzige Quelle — eine Groesse nachzureichen ist
 // ein Eintrag in GROESSEN, kein neues Bild. Seit dem 24.09.2026 ist das
 // Zeichen das ii der Website (vorher ein S), seit dem 25.09.2026 in Signalrot
-// und der Form „Schräg". Die App ist zuerst umgestellt; Website
-// (site/public/favicon.svg) und Sync-App (ios-sync/assets/icon.png) folgen in
-// einer zweiten Runde — tests/marke.test.mjs fuehrt beide bis dahin als
-// „todo". Wer dieses Skript vorher laufen laesst, schreibt das iOS-Icon schon
-// mit; das wirkt erst mit dem naechsten Build der Sync-App.
+// und der Form „Schräg". Die App war zuerst umgestellt, die Website am selben
+// Tag (site/public/favicon.svg), die Sync-App (ios-sync/assets/icon.png) am
+// 07.12.2026. Ein neues Icon der Sync-App wirkt erst mit ihrem naechsten Build.
 //
 // ── ZWEI FASSUNGEN, WEIL DIE PLATTFORMEN VERSCHIEDEN RUNDEN ─────────────
 //

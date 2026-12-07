@@ -22,6 +22,7 @@ import { beendeHcHintergrund, starteHcHintergrund } from "./src/hcHintergrund";
 import { leererHcZustand, nachNeuerHcKopplung, type HcFreigabe, type HcZustand } from "./src/hcLauf";
 import { entkoppelnHc, ladeHcZustand, ladeKopplung, speichereHcZustand, speichereKopplung } from "./src/hcSpeicher";
 import { hcSync, hcSyncLaeuft, nachHcLauf } from "./src/hcSync";
+import { DUNKEL, HELL, type Farben } from "./src/farben";
 import { falschePlattform, kopplungAus, kopplungKurz, type Kopplung } from "./src/kopplung";
 
 type Ansicht = "status" | "protokoll";
@@ -210,7 +211,7 @@ export default function AppAndroid() {
               autoCorrect={false}
               style={[s.eingabe, { color: c.text, borderColor: c.linie }]}
             />
-            <Knopf label="Koppeln" onPress={() => void koppeln(linkEingabe)} farbe={c.brand} deaktiviert={!linkEingabe.trim()} />
+            <Knopf label="Koppeln" onPress={() => void koppeln(linkEingabe)} farbe={c.flaeche} deaktiviert={!linkEingabe.trim()} />
             {meldung ? <Text style={[s.meldung, { color: c.warn }]}>{meldung}</Text> : null}
           </View>
         ) : ansicht === "protokoll" ? (
@@ -227,7 +228,7 @@ export default function AppAndroid() {
                 <Text style={[s.eintragText, { color: c.leise }]}>{e.ergebnis}</Text>
               </View>
             ))}
-            <Knopf label="Zurück" onPress={() => setAnsicht("status")} farbe={c.brand} />
+            <Knopf label="Zurück" onPress={() => setAnsicht("status")} farbe={c.flaeche} />
           </View>
         ) : (
           <View>
@@ -247,7 +248,7 @@ export default function AppAndroid() {
             ))}
             {meldung ? <Text style={[s.meldung, { color: c.text }]}>{meldung}</Text> : null}
 
-            <Knopf label={beschaeftigt ? "Synchronisiert …" : "Jetzt synchronisieren"} onPress={() => void starte("manuell")} farbe={c.brand} deaktiviert={beschaeftigt} />
+            <Knopf label={beschaeftigt ? "Synchronisiert …" : "Jetzt synchronisieren"} onPress={() => void starte("manuell")} farbe={c.flaeche} deaktiviert={beschaeftigt} />
             <Knopf label="Alle freigeben" onPress={() => void freigeben()} farbe={c.brand} leicht />
             <Knopf label="Health Connect öffnen" onPress={() => openHealthConnectSettings()} farbe={c.leise} leicht />
             <Knopf label="Protokoll" onPress={() => setAnsicht("protokoll")} farbe={c.leise} leicht />
@@ -301,21 +302,15 @@ function Knopf({ label, onPress, farbe, deaktiviert, leicht }: { label: string; 
   );
 }
 
-// Dieselben Farben wie App.tsx — die Sync-App bekommt Signalrot spaeter fuer
-// beide Plattformen zusammen (CLAUDE.md, Design).
-type Farben = { bg: string; text: string; leise: string; linie: string; brand: string; warn: string };
-const HELL: Farben = { bg: "#f6f7f5", text: "#171b19", leise: "#5d6661", linie: "#d9ded9", brand: "#2f7a4f", warn: "#a4551b" };
-const DUNKEL: Farben = { bg: "#0f1412", text: "#eef1ee", leise: "#9aa39d", linie: "#26302b", brand: "#5cb37e", warn: "#e0955a" };
-
 const s = StyleSheet.create({
   seite: { flex: 1, justifyContent: "center" },
   inhalt: { padding: 20, gap: 8 },
-  titel: { fontSize: 26, fontWeight: "700", marginBottom: 12 },
+  titel: { fontSize: 26, fontWeight: "800", marginBottom: 12 },
   absatz: { fontSize: 15, lineHeight: 21, marginBottom: 8 },
   klein: { fontSize: 12, lineHeight: 17, marginTop: 16 },
   link: { textDecorationLine: "underline", marginTop: 6 },
   abschnitt: { fontSize: 12, letterSpacing: 1, textTransform: "uppercase", marginTop: 18, marginBottom: 4 },
-  eingabe: { borderWidth: 1, borderRadius: 8, padding: 12, fontSize: 14, marginBottom: 10 },
+  eingabe: { borderWidth: 1, borderRadius: 10, padding: 12, fontSize: 14, marginBottom: 10 },
   meldung: { fontSize: 14, lineHeight: 20, marginTop: 8 },
   datenschutz: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, padding: 12, marginBottom: 12 },
   zeile: { flexDirection: "row", justifyContent: "space-between", gap: 12, paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth },

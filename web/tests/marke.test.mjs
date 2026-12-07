@@ -124,13 +124,54 @@ test("jede Rasterfassung der App zeigt das ii in den Farben der SVG", async () =
   for (const rel of RASTER) await zeigtDasZeichen(pfad(rel), rel);
 });
 
-test(
-  "das Icon der iOS-App zeigt dasselbe ii",
-  { todo: "Runde 2 (25.09.2026): npm run marke schreibt es, der naechste Build der Sync-App traegt es" },
-  async () => {
-    await zeigtDasZeichen(pfad("../ios-sync/assets/icon.png"), "../ios-sync/assets/icon.png");
-  },
-);
+// Seit dem 07.12.2026 scharf: bis dahin trug die Sync-App das gruene ii von
+// vor dem 25.09. und dieser Test stand als „todo".
+test("das Icon der iOS-App zeigt dasselbe ii", async () => {
+  await zeigtDasZeichen(pfad("../ios-sync/assets/icon.png"), "../ios-sync/assets/icon.png");
+  // Android legt das Bild auf eine eigene Flaeche: dieselbe Farbe wie die Kachel.
+  const kachelHex = ZEICHEN.match(/<rect width="100" height="100" rx="[\d.]+" fill="(#[0-9a-f]{6})"/i)[1];
+  assert.ok(
+    lies("../ios-sync/app.config.ts").includes(`adaptiveIcon: { foregroundImage: "./assets/icon.png", backgroundColor: "${kachelHex}" }`),
+    `app.config.ts: der Grund des Android-Icons ist nicht die Kachelfarbe ${kachelHex}`,
+  );
+});
+
+// Die Sync-App ist keine Web-Seite und kennt die CSS-Tokens nicht. Ihre Farben
+// stehen in ios-sync/src/farben.ts und sind dieselben wie die der App — sonst
+// laeuft sie beim naechsten Farbwechsel wieder allein weiter (vom 25.09. bis
+// 07.12.2026 war sie gruen, waehrend alles andere rot war).
+test("die Sync-App traegt die Farben der App, auf dem iPhone und auf Android", async () => {
+  const { HELL, DUNKEL } = await import("../../ios-sync/src/farben.ts");
+  const css = lies("app/globals.css");
+  // Jedes Token steht zuerst im hellen :root, danach im dunklen Block.
+  const token = (name) => [...css.matchAll(new RegExp(`^\\s*--${name}: (#[0-9a-f]{6});`, "gm"))].map((m) => m[1]);
+  for (const [feld, name] of [
+    ["bg", "background"],
+    ["text", "foreground"],
+    ["leise", "muted"],
+    ["linie", "hairline"],
+    ["brand", "brand"],
+    ["flaeche", "brand-fill"],
+  ]) {
+    const [hell, dunkel] = token(name);
+    assert.ok(hell && dunkel, `--${name} steht nicht hell und dunkel in globals.css`);
+    assert.equal(HELL[feld], hell, `farben.ts HELL.${feld} ist nicht --${name}`);
+    assert.equal(DUNKEL[feld], dunkel, `farben.ts DUNKEL.${feld} ist nicht --${name} (dunkel)`);
+  }
+  for (const datei of ["../ios-sync/App.tsx", "../ios-sync/AppAndroid.tsx"]) {
+    const q = lies(datei);
+    assert.ok(q.includes('import { DUNKEL, HELL, type Farben } from "./src/farben";'), `${datei} nimmt die Farben nicht aus src/farben.ts`);
+    assert.doesNotMatch(q, /const (HELL|DUNKEL)\b/, `${datei} fuehrt eine eigene Farbliste`);
+    // Weiss steht nur auf der Flaeche (Signalrot): ein gefuellter Knopf in
+    // `brand` waere dunkel Weiss auf Hellrot, 3.1:1.
+    const knoepfe = q.match(/<Knopf [^\n]*\/>/g) ?? [];
+    assert.ok(knoepfe.length >= 5, `${datei}: Knoepfe nicht gefunden — prueft dieser Test noch etwas?`);
+    for (const k of knoepfe) {
+      const gefuellt = !k.includes(" leicht");
+      assert.equal(k.includes("farbe={c.flaeche}"), gefuellt, `${datei}: ${k.slice(0, 60)} — gefuellt heisst c.flaeche, Umriss nie`);
+    }
+  }
+});
 
 test("die Bilder zum Hochladen sind quadratisch, ohne Alphakanal, und die Checkliste nennt sie", async () => {
   const liste = readFileSync(new URL("../../RELEASE-CHECKLISTE.md", import.meta.url), "utf8");

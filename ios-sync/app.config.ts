@@ -14,12 +14,14 @@ import type { ExpoConfig } from "expo/config";
 // Vor dem ERSTEN Build aendern ist gratis — danach waere es eine neue App.
 // Reverse-DNS zur Domain sniixx.com; com.sniixx.app/.coach bleiben fuer die
 // spaetere Haupt-App frei (Entscheid 05.09.2026).
-const BUNDLE_ID = process.env.SYNC_APP_BUNDLE_ID ?? "com.sniixx.sync";
+// `||` statt `??`, hier und bei den beiden Kennungen weiter unten: eine LEERE
+// Umgebungsvariable ist keine Angabe (siehe projectId am Ende der Datei).
+const BUNDLE_ID = process.env.SYNC_APP_BUNDLE_ID || "com.sniixx.sync";
 
 // Android (seit 31.10.2026): derselbe Paketname. Er ist bei Google Play wie
 // die Bundle-ID bei Apple endgueltig, sobald die erste Version hochgeladen
 // ist — und Health Connect bewilligt die Datentypen je Paketname.
-const ANDROID_PACKAGE = process.env.SYNC_APP_ANDROID_PACKAGE ?? "com.sniixx.sync";
+const ANDROID_PACKAGE = process.env.SYNC_APP_ANDROID_PACKAGE || "com.sniixx.sync";
 
 // Was die App in Health Connect liest — genau die Liste in src/hc.ts
 // (LESE_TYPEN), dazu das Lesen im Hintergrund. Jede Berechtigung braucht
@@ -77,6 +79,12 @@ const config: ExpoConfig = {
   // "gesperrt", "Schlaf dabei", "ohne Nachlauf". Braucht eine kuenftige
   // Aenderung den sauberen Nachweis, ist eine neue Nummer der Weg (dann mit
   // einer Beta-Pruefung rechnen).
+  //
+  // SEIT DEM BUILD VOM 07.12.2026 ist dieser Preis bezahlt: die App schickt
+  // ihre Build-Nummer aus dem Binary mit (appInfo in src/sync.ts), der Server
+  // vermerkt "0.1.1 (n)" und zaehlt die 90 Tage je Build. Derselbe Build traegt
+  // das rote Zeichen und die Farben der App (src/farben.ts) und bleibt aus dem
+  // Grund oben bei 0.1.1.
   version: "0.1.1",
   orientation: "portrait",
   icon: "./assets/icon.png",
@@ -104,10 +112,12 @@ const config: ExpoConfig = {
       "android.permission.WRITE_EXTERNAL_STORAGE",
       "android.permission.SYSTEM_ALERT_WINDOW",
     ],
-    // Das "ii" wie auf dem iPhone; der Grund in derselben Farbe wie der des
-    // Bildes (#121615), damit die runde oder eckige Maske des Launchers keinen
-    // hellen Rand zeigt. Die Expo-Vorlage (assets/android-icon-*) bleibt ungenutzt.
-    adaptiveIcon: { foregroundImage: "./assets/icon.png", backgroundColor: "#121615" },
+    // Das "ii" wie auf dem iPhone; der Grund in derselben Farbe wie die Kachel
+    // des Bildes (Signalrot, web/public/marke/sniixx.svg), damit die runde oder
+    // eckige Maske des Launchers keinen andersfarbigen Rand zeigt.
+    // web/tests/marke.test.mjs haelt die beiden gleich. Die Expo-Vorlage
+    // (assets/android-icon-*) bleibt ungenutzt.
+    adaptiveIcon: { foregroundImage: "./assets/icon.png", backgroundColor: "#d92b20" },
   },
   plugins: [
     [
@@ -151,7 +161,14 @@ const config: ExpoConfig = {
       // 05.09.2026 (`eas init --account sniixx-intelligence`). Keine
       // Geheimnis — die Kennung steht auch in der Dashboard-URL. Die Umgebung
       // darf sie ueberschreiben (z.B. fuer ein Testprojekt).
-      projectId: process.env.EAS_PROJECT_ID ?? "7f12105c-0af9-45d3-a2c9-f06ab0106281",
+      //
+      // `||`, NICHT `??`: der Rebuild-Lauf auf GitHub reicht das Secret
+      // EAS_PROJECT_ID durch, und ein Secret, das es nicht gibt, kommt dort als
+      // LEERE Zeichenkette an. Mit `??` ueberschrieb die leere Kennung die
+      // feste, und der einzige automatische Neubau (01.11.2026) scheiterte mit
+      // "EAS project not configured" — niemand merkte es, bis der Build fast
+      // abgelaufen war. tests/buildNummer.test.mjs haelt das fest.
+      projectId: process.env.EAS_PROJECT_ID || "7f12105c-0af9-45d3-a2c9-f06ab0106281",
     },
   },
 };
