@@ -7,6 +7,7 @@ import * as Linking from "expo-linking";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, AppState, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, useColorScheme, View } from "react-native";
 import { beendeHintergrund, starteHintergrund } from "./src/hintergrund";
+import { DUNKEL, HELL, type Farben } from "./src/farben";
 import { falschePlattform, kopplungAus, kopplungKurz, type Kopplung } from "./src/kopplung";
 import { leererZustand, letzterLesenderLauf, nachNeuerKopplung, type Zustand } from "./src/lauf";
 import { entkoppeln, ladeKopplung, ladeZustand, speichereKopplung, speichereZustand } from "./src/speicher";
@@ -194,7 +195,7 @@ export default function App() {
               autoCorrect={false}
               style={[s.eingabe, { color: c.text, borderColor: c.linie }]}
             />
-            <Knopf label="Koppeln" onPress={() => void koppeln(linkEingabe)} farbe={c.brand} deaktiviert={!linkEingabe.trim()} />
+            <Knopf label="Koppeln" onPress={() => void koppeln(linkEingabe)} farbe={c.flaeche} deaktiviert={!linkEingabe.trim()} />
             {meldung ? <Text style={[s.meldung, { color: c.warn }]}>{meldung}</Text> : null}
             <Text style={[s.klein, { color: c.leise }]}>Auf dem iPhone bleibt nur das Zugangs-Token im Schlüsselbund dieses Geräts. Gesundheitsdaten werden gelesen und gesendet, nie gespeichert.</Text>
             <DatenschutzLink c={c} />
@@ -216,7 +217,7 @@ export default function App() {
                 </Text>
               </View>
             ))}
-            <Knopf label="Zurück" onPress={() => setAnsicht("status")} farbe={c.brand} />
+            <Knopf label="Zurück" onPress={() => setAnsicht("status")} farbe={c.flaeche} />
           </View>
         ) : (
           <View>
@@ -247,7 +248,7 @@ export default function App() {
             ))}
             {meldung ? <Text style={[s.meldung, { color: c.text }]}>{meldung}</Text> : null}
 
-            <Knopf label={beschaeftigt ? "Synchronisiert …" : "Jetzt synchronisieren"} onPress={() => void starte("manuell")} farbe={c.brand} deaktiviert={beschaeftigt} />
+            <Knopf label={beschaeftigt ? "Synchronisiert …" : "Jetzt synchronisieren"} onPress={() => void starte("manuell")} farbe={c.flaeche} deaktiviert={beschaeftigt} />
             <Knopf label="Protokoll" onPress={() => setAnsicht("protokoll")} farbe={c.leise} leicht />
             <Knopf label="Entkoppeln" onPress={entkoppelnFragen} farbe={c.warn} leicht />
             <Text style={[s.klein, { color: c.leise }]}>Die App liest beim Öffnen, was seit dem letzten Lauf neu ist, und schickt es an dein Sniixx-Konto; dort wertet dein Coach es aus, auch mit einem KI-Sprachmodell. Im Hintergrund weckt iOS sie bei neuen Health-Daten — aber nur, solange das iPhone entsperrt war und die App nicht weggewischt wurde. Auf dem iPhone bleibt nichts davon.</Text>
@@ -296,19 +297,16 @@ function Knopf({ label, onPress, farbe, deaktiviert, leicht }: { label: string; 
   );
 }
 
-type Farben = { bg: string; text: string; leise: string; linie: string; brand: string; warn: string };
-const HELL: Farben = { bg: "#f6f7f5", text: "#171b19", leise: "#5d6661", linie: "#d9ded9", brand: "#2f7a4f", warn: "#a4551b" };
-const DUNKEL: Farben = { bg: "#0f1412", text: "#eef1ee", leise: "#9aa39d", linie: "#26302b", brand: "#5cb37e", warn: "#e0955a" };
 
 const s = StyleSheet.create({
   seite: { flex: 1, justifyContent: "center" },
   inhalt: { padding: 20, gap: 8 },
-  titel: { fontSize: 26, fontWeight: "700", marginBottom: 12 },
+  titel: { fontSize: 26, fontWeight: "800", marginBottom: 12 },
   absatz: { fontSize: 15, lineHeight: 21, marginBottom: 8 },
   klein: { fontSize: 12, lineHeight: 17, marginTop: 16 },
   link: { textDecorationLine: "underline", marginTop: 10 },
   abschnitt: { fontSize: 12, letterSpacing: 1, textTransform: "uppercase", marginTop: 18, marginBottom: 4 },
-  eingabe: { borderWidth: 1, borderRadius: 8, padding: 12, fontSize: 14, marginBottom: 10 },
+  eingabe: { borderWidth: 1, borderRadius: 10, padding: 12, fontSize: 14, marginBottom: 10 },
   meldung: { fontSize: 14, lineHeight: 20, marginTop: 8 },
   zeile: { flexDirection: "row", justifyContent: "space-between", gap: 12, paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth },
   zeileLabel: { fontSize: 14, flexShrink: 0 },

@@ -77,6 +77,12 @@ const config: ExpoConfig = {
   // "gesperrt", "Schlaf dabei", "ohne Nachlauf". Braucht eine kuenftige
   // Aenderung den sauberen Nachweis, ist eine neue Nummer der Weg (dann mit
   // einer Beta-Pruefung rechnen).
+  //
+  // SEIT DEM BUILD VOM 07.12.2026 ist dieser Preis bezahlt: die App schickt
+  // ihre Build-Nummer aus dem Binary mit (appInfo in src/sync.ts), der Server
+  // vermerkt "0.1.1 (n)" und zaehlt die 90 Tage je Build. Derselbe Build traegt
+  // das rote Zeichen und die Farben der App (src/farben.ts) und bleibt aus dem
+  // Grund oben bei 0.1.1.
   version: "0.1.1",
   orientation: "portrait",
   icon: "./assets/icon.png",
@@ -104,10 +110,12 @@ const config: ExpoConfig = {
       "android.permission.WRITE_EXTERNAL_STORAGE",
       "android.permission.SYSTEM_ALERT_WINDOW",
     ],
-    // Das "ii" wie auf dem iPhone; der Grund in derselben Farbe wie der des
-    // Bildes (#121615), damit die runde oder eckige Maske des Launchers keinen
-    // hellen Rand zeigt. Die Expo-Vorlage (assets/android-icon-*) bleibt ungenutzt.
-    adaptiveIcon: { foregroundImage: "./assets/icon.png", backgroundColor: "#121615" },
+    // Das "ii" wie auf dem iPhone; der Grund in derselben Farbe wie die Kachel
+    // des Bildes (Signalrot, web/public/marke/sniixx.svg), damit die runde oder
+    // eckige Maske des Launchers keinen andersfarbigen Rand zeigt.
+    // web/tests/marke.test.mjs haelt die beiden gleich. Die Expo-Vorlage
+    // (assets/android-icon-*) bleibt ungenutzt.
+    adaptiveIcon: { foregroundImage: "./assets/icon.png", backgroundColor: "#d92b20" },
   },
   plugins: [
     [

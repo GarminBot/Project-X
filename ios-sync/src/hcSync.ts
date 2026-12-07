@@ -9,6 +9,7 @@
 // (1000 Lesezugriffe je 15 Minuten), und ein Lauf soll das Telefon nicht
 // lange wach halten.
 
+import * as Application from "expo-application";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 import { hcAdapter } from "./hc";
@@ -31,7 +32,9 @@ export function hcAppInfo(): HcWireBatch["app"] {
   const cfg = Constants.expoConfig;
   return {
     version: cfg?.version ?? "0.0.0",
-    build: cfg?.android?.versionCode != null ? String(cfg.android.versionCode) : null,
+    // Der versionCode aus dem Binary: EAS vergibt ihn beim Bauen, in der
+    // Konfiguration steht keiner (siehe appInfo in sync.ts).
+    build: Application.nativeBuildVersion ?? (cfg?.android?.versionCode != null ? String(cfg.android.versionCode) : null),
     android: Platform.OS === "android" ? String(Platform.Version) : null,
   };
 }
