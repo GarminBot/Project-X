@@ -5273,7 +5273,8 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - Gegenproben, jede rot mit Testname: Coach ohne Aktivitäten, Rückmeldung ignoriert, Morgengruss ohne Zeile, Filter kaputt, Anfrage ohne `<kochweise>`, Reste-Grenze auch bei Meal Prep, zweimal kochen erlaubt, Erstellen ohne Kochweise, Entwurf ohne `vorkochen`, Textzeilen ohne Vorkochen, Seite ohne Hinweis, Angabe fällt weg, Mittag vom selben Abend vorgekocht, PDF ohne Vorkochen, Haltbarkeit 4 statt 3 Tage.
   - `npx tsc --noEmit` ohne Fehler. eslint ohne Fehler; die drei Warnungen in `lib/briefing.ts` gab es schon vorher.
   - Der Wegweiser des Coachs ist mit «Kochweise» bei 4997 von 5000 Zeichen.
-  - Volle Suite: läuft noch, das Ergebnis folgt.
+  - Volle Web-Suite auf d22c43c: 7687 Tests, 7629 grün, 12 übersprungen. Rot 3: die 2 `mitSparModell` in `kreuzRueckfall` (seither repariert, siehe oben) und `sprachAufnahme` (1). Abgebrochen 43: `streckenSuche` (39) und die 4 Untertests von `sprachAufnahme`. Beides steht seit #34 so in der Historie (Node 22 hier, das Projekt verlangt ≥ 24) und war im Basislauf vor den Änderungen genauso.
+  - Vercel: beide Vorschauen (project-x, marketing_sniixx) für d22c43c und dfdd7a4 fertig.
 - **Nicht verifiziert:**
   - Wie die echten Modelle (GLM, DeepSeek) die neuen Felder und Meal-Prep-Regeln befolgen: Hier gibt es keinen OpenRouter-Schlüssel, alle Läufe hatten ein abgefangenes Modell. Der erste echte Plan zeigt es (Spur in den Logs: «nur weiche Befunde»).
   - Wie der Coach im echten Chat mit dem Stand umgeht.
