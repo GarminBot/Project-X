@@ -209,13 +209,15 @@ export async function POST(req: Request) {
     // Woher das Konto kam (lib/marketing/herkunftRepo.ts). Wirft nie — an der
     // Messung darf keine Registrierung scheitern. Scheitert unten die Mail,
     // loescht loescheKontoUeberall die Zeile mit dem Konto (cascade). Ohne
-    // Cookie zaehlt ein Aktionscode zur Kampagne seines Flyers.
+    // Cookie zaehlt ein Aktionscode zur Kampagne seines Flyers; den Code selbst
+    // haelt die Zeile immer fest, auch neben einer Herkunft aus dem Cookie.
     await legeHerkunftAn({
       userId: user.id,
       herkunft: (await herkunftAusCookie()) ?? (aktion ? herkunftAusAktionscode(aktion) : null),
       selbstauskunft: quelle,
       selbstauskunftText: quelleText,
       empfohlen: Boolean(codeDaten),
+      aktionscode: aktion?.code ?? null,
       einwilligung: werbung === true,
       userAgent: req.headers.get("user-agent"),
     });

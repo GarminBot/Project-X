@@ -95,6 +95,7 @@ export async function schliesseRegistrierungAb(
       selbstauskunft: formData.get("quelle")?.toString(),
       selbstauskunftText: formData.get("quelleText")?.toString(),
       empfohlen: Boolean(codeDaten),
+      aktionscode: aktion?.code ?? null,
       einwilligung: formData.get("werbung") === "ja",
       userAgent: kopf.get("user-agent"),
     });

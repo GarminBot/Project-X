@@ -48,6 +48,11 @@ export type NeueHerkunft = {
   selbstauskunft?: unknown;
   selbstauskunftText?: unknown;
   empfohlen: boolean;
+  /**
+   * Der eingeloeste Aktionscode, so wie er in lib/aktionscodes.ts steht. Er
+   * aendert den Kanal nicht: kam das Konto ueber Google, bleibt es Google.
+   */
+  aktionscode?: string | null;
   /** Das Haekchen bei der Registrierung — zaehlt nur, wenn es etwas zurueckzumelden gibt. */
   einwilligung: boolean;
   /** Der User-Agent der Registrierung — gespeichert NUR mit Einwilligung (Meta verlangt ihn fuer Website-Ereignisse). */
@@ -83,6 +88,7 @@ export async function legeHerkunftAn(n: NeueHerkunft): Promise<void> {
         selbstauskunft: selbst,
         selbstauskunftText: selbst === "anderes" ? sauberFreitext(n.selbstauskunftText) : null,
         empfohlen: n.empfohlen,
+        aktionscode: n.aktionscode ?? null,
         werbeEinwilligung: einwilligung,
         einwilligungAm: einwilligung ? jetzt : null,
         userAgent: einwilligung && typeof n.userAgent === "string" && n.userAgent.trim() ? n.userAgent.trim().slice(0, 400) : null,

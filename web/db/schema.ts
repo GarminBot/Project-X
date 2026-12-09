@@ -4503,6 +4503,12 @@ export const marketingHerkunft = pgTable(
     /** Mit einem Empfehlungscode registriert. */
     empfohlen: boolean("empfohlen").notNull().default(false),
     /**
+     * Der Aktionscode (lib/aktionscodes.ts), mit dem das Konto registriert wurde —
+     * auch wenn ein Cookie eine andere Herkunft mitbrachte und die Kampagne des
+     * Flyers deshalb fehlt (Migration 0126). /admin zaehlt darueber.
+     */
+    aktionscode: text("aktionscode"),
+    /**
      * Darf die Anmeldung an Google/Meta zurueckgemeldet werden? Nur gefragt,
      * wenn eine Klick-ID da ist; nie vorausgewaehlt. Ohne Ja geht nichts raus.
      */
