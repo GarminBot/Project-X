@@ -302,6 +302,24 @@ test("Tageskarte: Menge des Athleten, bei mehreren die fuer alle — und ehrlich
   assert.match(einer, /Snack \(vor dem Training\) – Quark mit Apfel/);
 });
 
+test("Tageskarte Meal Prep (09.12.2026): was vorgekocht wird, steht am Ende — vorgekocht und ohne Kochen beim Gericht", () => {
+  const text = (k) => k.zeilen.map((z) => `${z.vorspann ? `${z.vorspann} ` : ""}${z.text}`).join(" | ");
+  const tag = structuredClone(inhalt().tage[0]);
+  tag.mahlzeiten[0].zubereitung = "ohne_kochen";
+  tag.mahlzeiten[1].zubereitung = "vorgekocht";
+  tag.mahlzeiten[2].zubereitung = "kochen";
+  tag.vorkochen = "Linsencurry, 3 Portionen: heute Abend, Di- und Mi-Mittag";
+  const karte = P.tagesKarte(tag, grundlage().tage[0], 1, 400, miss);
+  const t = text(karte);
+  assert.match(t, new RegExp(`Frühstück – ${tag.mahlzeiten[0].gericht} \\(ohne Kochen\\)`));
+  assert.match(t, new RegExp(`Mittag – ${tag.mahlzeiten[1].gericht} \\(vorgekocht\\)`));
+  assert.doesNotMatch(t, /\(kochen\)/, "kochen ist der Normalfall");
+  assert.match(t, /\| Vorkochen: Linsencurry, 3 Portionen: heute Abend, Di- und Mi-Mittag \| ~/, "nach den Mahlzeiten, vor der Fusszeile");
+  assert.ok(karte.hoehe > P.tagesKarte(inhalt().tage[0], grundlage().tage[0], 1, 400, miss).hoehe, "die Zeile zaehlt in der Hoehe mit");
+  // Ein alter Plan ohne Angaben sieht aus wie vorher.
+  assert.doesNotMatch(text(P.tagesKarte(inhalt().tage[0], grundlage().tage[0], 1, 400, miss)), /Vorkochen|vorgekocht|ohne Kochen/);
+});
+
 test("Titel und Hinweise: eine Person, mehrere, Vorrat", () => {
   assert.equal(P.listenTitel(1), "Einkaufsliste");
   assert.equal(P.listenTitel(3), "Einkaufsliste für 3 Personen");

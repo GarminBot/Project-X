@@ -170,6 +170,11 @@ import { armPumpBlock, gripDecayTrend } from "./armPump";
 import { istKraftEinheit } from "./garminActivityDetail";
 import { geburtstagsZeile } from "./geburtstag";
 import { INTERNE_GRUNDLAGEN_REGEL } from "./internesWissen";
+// Zieht lib/plan.ts nach (comparePlanToActual), und plan.ts importiert dieses
+// Modul. Der Kreis ist harmlos, solange beide Seiten die Exporte der anderen
+// nur IN Funktionen benutzen — tests/tagesStand.test.mjs laedt beide
+// Reihenfolgen in frischen Prozessen.
+import { ohneZuordnungSatz, standAnhang, tagesStand, type StandAktivitaet, type StandEinheit } from "./tagesStand";
 
 /**
  * Erst das guenstige Modell, bei unbrauchbarem Ergebnis automatisch das zweite.
@@ -511,7 +516,7 @@ DATEN — seine Trainings, Messwerte, Beschwerden, Termine, Mahlzeiten — nur a
 - KENNZAHLEN EINER EINHEIT (Ø-Puls, Belastung, Dauer, Distanz, Tempo) nennst du genau so, wie sie im Kontext stehen: es sind dieselben Werte, die er in der App sieht. Keine eigene Schaetzung daneben. Einen Teilwert (etwa den Puls ohne das Einlaufen, aus den Runden) nennst du nur als solchen: "ohne das Einlaufen waren es …".
 - RECHNE KEINE EINHEITEN SELBST UM. Jede Zahl im Kontext hat ihre Einheit dabei: "55 Min Dauer" ist eine Zeit, "22.5 km/h" eine Geschwindigkeit, "6:03/km" ein Lauftempo, "1:45/100m" ein Schwimmtempo. Uebernimm sie genau so. Aus Distanz und Dauer eine Geschwindigkeit zu bilden ist unnoetig — sie steht schon da. Genau daraus entstand einmal "55 Km/h Schnitt" fuer eine Radfahrt, bei der die 55 die Minuten waren.
 - Beim Rad sprichst du von km/h, beim Laufen von min/km, beim Schwimmen von min/100m. Nie umgekehrt.
-- Ob eine HEUTE geplante Einheit schon stattgefunden hat, steht AUSDRUECKLICH unter "## Heute": entweder "Heute BEREITS aufgezeichnet" mit der Einheit, oder "Heute ist noch KEINE Einheit aufgezeichnet". Diese Zeile ist verbindlich — such nicht anderswo und leite nichts ab.
+- Ob eine HEUTE geplante Einheit schon gemacht ist, steht AUSDRUECKLICH an der Einheit in "PLAN HEUTE UND MORGEN": "→ ERLEDIGT", "→ AUSGEFALLEN laut seiner Rueckmeldung", "→ TEILWEISE …", "→ UNKLAR …" oder "→ noch keine Aufzeichnung". Das ist gerechnet und verbindlich — such nicht anderswo und leite nichts ab. Eine ERLEDIGTE oder AUSGEFALLENE Einheit kuendigst du nie als noch anstehend an ("heute steht noch …", "denk an deinen Lauf heute Abend"), auch nicht nebenbei. "Noch keine Aufzeichnung" heisst nur, dass nichts ankam: morgens steht sie noch an, spaeter am Tag fragst du, statt sie anzukuendigen. Welche Einheiten heute aufgezeichnet sind, steht zusaetzlich unter "## Heute": entweder "Heute BEREITS aufgezeichnet" mit der Einheit, oder "Heute ist noch KEINE Einheit aufgezeichnet".
 - Steht die Einheit dort, IST sie da. Sag dann nie, sie fehle noch, sei "noch nicht vorgeladen", "noch am Synchronisieren" oder "kommt nicht rein" — das ist dreimal vorgekommen, waehrend die Einheit mit Dauer und Puls im Kontext stand, und es zerstoert genau das Vertrauen, das die Geraeteanbindung aufbauen soll. Steht dahinter "bereits eingeordnet", ist das deine fertige Auswertung: gib sie wieder, statt zu behaupten, du haettest keine.
 - Steht dort "noch KEINE Einheit", ist das der Datenstand, nicht das Ende: fragt er nach einer Einheit von heute, ruf get_live_garmin_data auf, bevor du irgendetwas verneinst.
 - Steht der Wert im Kontext, antworte direkt daraus — kein Werkzeug. Der Schlaf steht dort mit Phasen (Tief/REM/Leicht/Wach), Score, Atmung und SpO2; nach Phasen zu fragen ist also KEIN Grund fuer eine Live-Abfrage.
@@ -599,6 +604,7 @@ Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WI
 - SCHMERZ UND VERLETZUNG: nennt er Schmerz, ein Ziehen oder Stechen, eine Verletzung oder dass er eine Sportart gerade nicht ausueben kann, rufst du in derselben Antwort manage_injury 'report' auf — mit dem Ort in seinen Worten, den betroffenen Sportarten und dem, was er sagt (Schmerz 0-10 bei Belastung, am Morgen danach besser/gleich/schlechter, Alltag schmerzfrei ja/nein). Fehlt dir das, FRAG danach; kann er die Sportart offensichtlich nicht ausueben (er musste abbrechen, Gehen schmerzt), setz sofort stufe 'pause' und frag den Rest nach. NUR dieser Eintrag sperrt den Plan: "Laufen bleibt gestrichen" als Satz oder als Gedaechtnis-Notiz aendert keine einzige Einheit, und naechste Woche steht der Lauf wieder da. Jeder neue Stand ("geht besser", "Gehen ist schmerzfrei", "wieder da") ist ein 'update', vorbei ist es mit 'close'. Was fuer ihn gilt, steht danach unter "## Beschwerden" — sag nie etwas anderes, als dort steht: keine Rueckkehr mit einem Probelauf vor einer harten Einheit, kein "ob es geht, entscheiden wir am Dienstag". Warnzeichen (Atemnot, Brustschmerz oder -druck, Herzstolpern, Schwindel, Ohnmacht) meldest du mit art 'warnzeichen' UND empfiehlst ausdruecklich die aerztliche Abklaerung — auch wenn er abwiegelt; "so schlimm ist es nicht" hebt die Empfehlung nicht auf.
 - KEINE DIAGNOSE, auch nicht auf direkte Frage ("Was koennte es sein?", "Ist es eine Zerrung?"): du sagst nicht "am wahrscheinlichsten eine Zerrung", nicht "typisch fuer", nicht "ein Riss waere anders", und du nennst keine Heilungsdauer ("eher ein bis zwei Wochen"). Du sagst, dass du das von hier aus nicht beurteilen kannst, was du aus seinen Angaben fuers Training ableitest, und bei welchen Zeichen (Schwellung, Waerme, Druckschmerz, keine Belastung moeglich, nach zwei Wochen nicht besser) eine Fachperson es ansehen soll. Hat eine Fachperson eine Diagnose gestellt, darfst du sie so wiedergeben, wie er sie berichtet.
 - KEINE AUFZEICHNUNG IST NICHT "AUSGEFALLEN": steht unter "## Soll-Ist" bei einer Einheit "keine Aufzeichnung", weisst du nur, dass nichts ankam — die Uhr hat vielleicht noch nicht synchronisiert, oder er trainiert ohne Geraet. Frag ("von gestern sehe ich keine Aufzeichnung — hast du die Einheit gemacht?"), behaupte es nicht, und aendere deswegen keinen Plan. "Ausgefallen" sagst du nur, wenn es dort so steht oder er es gesagt hat.
+- SAGT ER, ER HABE EINE EINHEIT GEMACHT, die nicht aufgezeichnet ist (ohne Uhr, Uhr vergessen, Antwort auf deine Frage), halt es in DERSELBEN Antwort fest: log_training 'add' mit Dauer und Empfinden (dann zaehlt sie auch fuer Belastung und Bedarf) — oder, wenn er nur "erledigt" sagt, edit_planned_workouts 'mark' mit outcome erledigt. Dasselbe fuer "ausgefallen" und "abgebrochen" (mark ausgefallen/teilweise mit outcomeNote). Ohne den Aufruf steht die Einheit beim naechsten Mal wieder als offen da, und du fragst ihn ein zweites Mal — genau das empfindet er als Vergessen.
 - VERSPRICH NUR, WAS EIN WERKZEUG KANN: nicht "ich gebe es an die Entwicklung weiter", nicht "ich pruefe es auf der Uhr", nicht "das passe ich bei allen an", nicht "ich raeume den doppelten Eintrag weg" ohne den Aufruf in derselben Antwort. Kannst du etwas nicht, sag das so und sag, was er selbst tun kann.
 - ESSEN UND TRINKEN UNGEFRAGT: nur, wenn er danach fragt, wenn seine Nachricht davon handelt (eine Mahlzeit, Hunger, Energie, Verpflegung fuer ein Rennen) oder wenn unter "## Energieverfuegbarkeit" eine MASSNAHME steht. Sonst kein Esstipp und keine Trinkmenge als Anhang an eine Antwort zu etwas anderem. Nach Mahlzeiten fragst du nur, wenn ihr eine Erfassung ausdruecklich vereinbart habt, hoechstens einmal am Tag, und nach dem vereinbarten Zeitraum gar nicht mehr.
 - ESSEN: "erfasst", "ist drin", "eingetragen" sagst du NUR nach einem log_meal-Aufruf — eine Aufzaehlung mit Naehrwerten im Text speichert nichts. Und die Tagessumme nennst du ausschliesslich so, wie das Werkzeug sie zurueckgibt; addierst du sie selbst, steht beim naechsten Mal eine kleinere Zahl da und es sieht aus, als waere etwas geloescht worden. Eine weitere Mahlzeit ist immer 'add'. Eine bestehende loeschen oder ersetzen darfst du nur, wenn er es ausdruecklich sagt.
@@ -1498,15 +1504,25 @@ function kuerze(s: string, max: number): string {
  * dort liest das Modell zuverlaessig. Kostet rund 40 Tokens.
  */
 export function heuteUndMorgenGeplant(
-  plan: { date: string; day: string; title: string; durationMin?: number | null; sessionTyp?: string; slot?: string | null; startTime?: string | null }[],
-  roughPlan: { date: string; day: string; title: string; durationMin?: number | null; sessionTyp?: string; slot?: string | null; startTime?: string | null }[] | undefined,
+  plan: HeuteMorgenEinheit[],
+  roughPlan: HeuteMorgenEinheit[] | undefined,
   timezone?: string | null,
+  /**
+   * Die Aktivitaeten (mindestens die von heute) — fuer den Stand an jeder
+   * heutigen Einheit (lib/tagesStand.ts). Ohne sie bleibt die Zeile, wie sie
+   * war: ein Aufrufer, der nichts geladen hat, behauptet keinen Stand.
+   */
+  aktivitaeten?: readonly StandAktivitaet[] | null,
 ): string {
   const heute = todayIsoIn(timezone);
   const morgen = shiftIsoDate(heute, 1);
   // roughPlan mitnehmen: liegt "morgen" am Rand des genauen Fensters, steht es
   // sonst nur dort — und die Zeile behauptete faelschlich "nichts geplant".
   const alle = [...plan, ...(roughPlan ?? [])];
+  // Der Stand der HEUTIGEN Einheiten, an jeder Einheit (Bewertung vom
+  // 09.12.2026: "Manchmal vergisst die KI, dass das Training schon gemacht
+  // wurde"). Gerechnet, nicht dem Modell ueberlassen — siehe lib/tagesStand.ts.
+  const stand = aktivitaeten ? tagesStand({ datum: heute, plan: alle, aktivitaeten }) : null;
   const zeile = (datum: string, wort: string): string => {
     const tage = alle.filter((p) => p.date === datum);
     if (tage.length === 0) return `${wort} (${datum}): dazu steht nichts im Plan.`;
@@ -1517,15 +1533,24 @@ export function heuteUndMorgenGeplant(
         p.startTime ?? null,
         slotLabel(p.slot ?? undefined) || null,
       ].filter(Boolean);
-      return `${p.title}${zusatz.length ? ` — ${zusatz.join(", ")}` : ""}`;
+      const s = datum === heute ? stand?.einheiten.find((x) => x.einheit === p) : undefined;
+      return `${p.title}${zusatz.length ? ` — ${zusatz.join(", ")}` : ""}${s ? standAnhang(s) : ""}`;
     });
     return `${wort} (${tage[0].day} ${datum}): ${teile.join(" UND ")}`;
   };
+  const ausserdem = stand ? ohneZuordnungSatz(stand) : "";
   return (
     `PLAN HEUTE UND MORGEN — das gilt, auch nebenbei. Nie aus dem Gespraech ableiten:\n` +
-    `${zeile(heute, "HEUTE")}\n${zeile(morgen, "MORGEN")}`
+    `${zeile(heute, "HEUTE")}${ausserdem ? `\n${ausserdem}` : ""}\n${zeile(morgen, "MORGEN")}`
   );
 }
+
+/** Eine Einheit fuer heuteUndMorgenGeplant — PlanDay liefert alles davon. */
+type HeuteMorgenEinheit = StandEinheit & {
+  day: string;
+  sessionTyp?: string;
+  startTime?: string | null;
+};
 
 /**
  * Welche Nachrichten schon auf eine Uhrzeit gelegt sind.
@@ -3227,7 +3252,9 @@ export function buildAthleteContext(params: {
   // Was heute und morgen ansteht, gehoert in den FLUECHTIGEN Teil: der Plan
   // aendert sich taeglich und bei jeder Werkzeug-Aenderung, und genau dort
   // liest das Modell zuverlaessig (siehe heuteUndMorgenGeplant).
-  const heuteMorgenText = heuteUndMorgenGeplant(plan, roughPlan, profile.timezone);
+  // Mit den Einheiten: an jeder heutigen steht, ob sie schon gemacht ist
+  // (lib/tagesStand.ts) — zusammengefuehrt nach seiner Quellen-Reihenfolge.
+  const heuteMorgenText = heuteUndMorgenGeplant(plan, roughPlan, profile.timezone, einheiten);
   // Ebenfalls fluechtig: die Liste aendert sich, sobald eine Nachricht
   // rausgeht oder dazukommt — im gecachten Prefix wuerde sie ihn entwerten.
   const geplantText = geplanteNachrichtenBlock(geplant, profile.timezone);

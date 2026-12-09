@@ -172,7 +172,7 @@ export const WEGWEISER: readonly WegweiserSeite[] = [
       {
         beschriftung: "Wochenplan",
         knoepfe: ["Was du isst und wann der Plan kommt"],
-        was: "Ernährungsform, Allergien, Budget, Kochzeit, Personen, Versandtag",
+        was: "Ernährungsform, Allergien, Budget, Kochzeit, Kochweise, Personen, Versandtag",
         werkzeug: "manage_meal_plan",
       },
       { beschriftung: "Dein Bedarf", werkzeug: "manage_nutrition_targets" },

@@ -626,6 +626,12 @@ export type ErnaehrungVorlieben = {
   /** "15" | "30" | "60" — Minuten Kochzeit pro Tag, grob. */
   kochzeit?: string;
   /**
+   * "vorkochen" (Meal Prep: hoechstens einmal am Tag kochen, mittags
+   * Vorgekochtes) | "frisch" (jeden Tag frisch kochen). Fehlt = vorkochen,
+   * die Vorgabe seit dem 09.12.2026 (KOCHWEISEN in lib/essplan.ts).
+   */
+  kochweise?: string;
+  /**
    * Fuer wie viele Personen eingekauft wird (1-6, fehlt = 1). Der Plan bleibt
    * auf den Athleten abgestimmt; Einkaufsliste und Mengen gelten fuer alle
    * (28.09.2026, wie in der Vorlage "Mengen auf 3 Personen hochgerechnet").
@@ -664,6 +670,12 @@ export type EssplanMahlzeit = {
    * 28.09.2026.
    */
   fuerAlle?: string | null;
+  /**
+   * "kochen" (heute am Herd oder im Ofen) | "vorgekocht" (an einem frueheren
+   * Tag gekocht) | "ohne_kochen" (zusammenstellen, belegen, mischen). Fehlt
+   * bei allen Plaenen vor dem 09.12.2026 und bei einem Tausch ohne Angabe.
+   */
+  zubereitung?: "kochen" | "vorgekocht" | "ohne_kochen";
 };
 
 export type EssplanTag = {
@@ -671,6 +683,12 @@ export type EssplanTag = {
   /** Ein Satz: worauf es an diesem Tag ankommt. */
   fokus: string;
   mahlzeiten: EssplanMahlzeit[];
+  /**
+   * Was an diesem Tag zusaetzlich fuer spaetere Mahlzeiten gekocht wird, mit
+   * Menge und fuer welche ("Linsencurry, 3 Portionen: heute Abend, Di- und
+   * Mi-Mittag"). Fehlt an Tagen ohne Vorkochen und vor dem 09.12.2026.
+   */
+  vorkochen?: string;
 };
 
 export type EssplanInhalt = {

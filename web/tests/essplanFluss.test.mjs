@@ -249,7 +249,8 @@ test("Abwechslung: die Anfrage traegt Kuechen, Saison und die Gerichte der Vorwo
 });
 
 test("Abwechslung: jeden Tag dasselbe Fruehstueck, jeden Mittag Reste — einmal nachbessern, mit Zahl im Befund", async () => {
-  const id = await konto();
+  // «Jeden Tag frisch» (seine Wahl): die Regeln vom 26.10.2026.
+  const id = await konto({ ernaehrungVorlieben: { kochweise: "frisch" } });
   anfragen = [];
   const monoton = JSON.parse(planJson({ fruehstueck: ["Haferflocken mit Banane"] }));
   for (const t of monoton.tage) t.mahlzeiten.find((m) => m.art === "mittag").gericht = "Reste vom Vorabend";
@@ -257,9 +258,22 @@ test("Abwechslung: jeden Tag dasselbe Fruehstueck, jeden Mittag Reste — einmal
   const r = await erstelleEssplan(id, { start: heute, quelle: "seite" });
   assert.ok(r.ok, r.grund);
   assert.equal(anfragen.length, 2);
-  assert.match(text(anfragen[1]), /<nachbessern>[\s\S]*Frühstück «Haferflocken mit Banane» an 7 Tagen/);
+  assert.match(text(anfragen[0]), /<kochweise>\\nJeden Tag frisch kochen/);
+  assert.match(text(anfragen[1]), /<nachbessern>[\s\S]*Frühstück «Haferflocken mit Banane» an 7 Tagen — keines öfter als 2-mal/);
   assert.match(text(anfragen[1]), /<nachbessern>[\s\S]*Reste an 7 Mittagen/);
   assert.deepEqual(r.weich, []);
+
+  // Ohne Wahl gilt Meal Prep (09.12.2026): sieben Reste-Mittage sind dort
+  // gewollt, siebenmal dasselbe Fruehstueck nicht.
+  const vorkocher = await konto();
+  anfragen = [];
+  antworten = [JSON.stringify(monoton), planJson()];
+  const mp = await erstelleEssplan(vorkocher, { start: heute, quelle: "seite" });
+  assert.ok(mp.ok, mp.grund);
+  assert.equal(anfragen.length, 2);
+  assert.match(text(anfragen[0]), /<kochweise>\\nVorkochen \(Meal Prep\)/);
+  assert.match(text(anfragen[1]), /<nachbessern>[\s\S]*Frühstück «Haferflocken mit Banane» an 7 Tagen — keines öfter als 3-mal/);
+  assert.doesNotMatch(text(anfragen[1]), /Reste an/);
 
   // Mit einem Wunsch geht der Wunsch vor: kein <nachbessern> "diesmal NICHT"
   // gegen das, was er ausdruecklich wollte (Pruefer, 26.10.2026).
@@ -269,6 +283,67 @@ test("Abwechslung: jeden Tag dasselbe Fruehstueck, jeden Mittag Reste — einmal
   assert.ok(mitWunsch.ok, mitWunsch.grund);
   assert.equal(anfragen.length, 1, "ein Entwurf, der dem Wunsch folgt, wird nicht nachgebessert");
   assert.deepEqual(mitWunsch.weich, []);
+});
+
+// Die Bewertung vom 09.12.2026: "Ich kann nicht 2 mal am Tag kochen mit 5
+// Zutaten pro Mahlzeit." Ein Entwurf, der mittags UND abends kochen laesst,
+// wird nachgebessert; gespeichert wird der Meal-Prep-Plan, und auf Seite,
+// Mail und Werkzeug steht, was wann vorgekocht wird.
+function mealPrepJson({ zweimalKochen = false } = {}) {
+  const plan = JSON.parse(planJson());
+  // [Frühstück, Mittag, wie, Abend, wie, vorkochen] — drei Töpfe für acht Mahlzeiten.
+  const tage = [
+    ["Overnight Oats mit Beeren", "Vollkornbrot mit Hüttenkäse und Gurke", "ohne_kochen", "Linsencurry mit Reis", "kochen", "Linsencurry, 3 Portionen: heute Abend und die nächsten zwei Mittage"],
+    ["Overnight Oats mit Beeren", "Linsencurry mit Reis", "vorgekocht", "Chili sin Carne mit Reis", "kochen", "Chili, 3 Portionen: heute Abend, morgen Abend, übermorgen Mittag"],
+    ["Overnight Oats mit Beeren", "Linsencurry mit Reis", "vorgekocht", "Chili sin Carne mit Reis", "vorgekocht", null],
+    ["Birchermüesli mit Apfel", "Chili sin Carne mit Reis", "vorgekocht", "Ofengemüse mit Halloumi", "kochen", "Ofengemüse, doppelte Menge: heute Abend und morgen Mittag"],
+    ["Birchermüesli mit Apfel", "Ofengemüse mit Halloumi", "vorgekocht", "Kürbisrisotto", "kochen", "Kürbisrisotto, 2 Portionen: heute Abend und morgen Mittag"],
+    ["Joghurt mit Granola", "Kürbisrisotto", "vorgekocht", "Shakshuka mit Brot", "kochen", null],
+    ["Joghurt mit Granola", "Quinoa-Salat mit Kichererbsen", "ohne_kochen", "Spinat-Gnocchi mit Tomaten", "kochen", null],
+  ];
+  plan.tage.forEach((t, i) => {
+    const [f, m, mz, a, az, vorkochen] = tage[i];
+    const art = (x) => t.mahlzeiten.find((y) => y.art === x);
+    Object.assign(art("fruehstueck"), { gericht: f, zubereitung: "ohne_kochen" });
+    Object.assign(art("mittag"), zweimalKochen ? { gericht: `Frische ${m}`, zubereitung: "kochen" } : { gericht: m, zubereitung: mz });
+    Object.assign(art("abend"), { gericht: a, zubereitung: zweimalKochen ? "kochen" : az });
+    Object.assign(art("snack"), { zubereitung: "ohne_kochen" });
+    t.vorkochen = zweimalKochen ? null : vorkochen;
+  });
+  if (zweimalKochen) {
+    // Wie die Woche, die die Bewertung beschreibt: jeden Abend etwas anderes, mittags frisch.
+    plan.tage.forEach((t, i) => (t.mahlzeiten.find((y) => y.art === "abend").gericht = ABENDE[i]));
+  }
+  return JSON.stringify(plan);
+}
+
+test("Meal Prep: zweimal am Tag kochen wird nachgebessert — gespeichert wird, was vorgekocht wird", async () => {
+  const id = await konto({ ernaehrungVorlieben: { form: "vegetarisch" } });
+  anfragen = [];
+  antworten = [mealPrepJson({ zweimalKochen: true }), mealPrepJson()];
+  const r = await erstelleEssplan(id, { start: heute, quelle: "seite" });
+  assert.ok(r.ok, r.grund);
+  assert.equal(anfragen.length, 2, "der erste Entwurf liess mittags und abends kochen");
+  const erste = text(anfragen[0]);
+  assert.match(erste, /<kochweise>\\nVorkochen \(Meal Prep\)/);
+  assert.match(erste, /Mittagessen nie «kochen»/);
+  assert.match(text(anfragen[1]), /<nachbessern>[\s\S]*2-mal kochen an einem Tag \(Mittag, Abend\)/);
+  assert.deepEqual(r.weich, [], "der zweite Entwurf kocht hoechstens einmal am Tag");
+
+  const [gespeichert] = await plaene(id);
+  const tag0 = gespeichert.inhalt.tage[0];
+  assert.equal(tag0.vorkochen, "Linsencurry, 3 Portionen: heute Abend und die nächsten zwei Mittage");
+  assert.equal(gespeichert.inhalt.tage[1].mahlzeiten.find((m) => m.art === "mittag").zubereitung, "vorgekocht");
+
+  // Das Werkzeug zeigt es dem Coach, die Einstellung wechselt die Kochweise.
+  const { tagZeilen } = await import("../lib/essplan.ts");
+  assert.ok(tagZeilen(gespeichert.inhalt.tage[1]).some((z) => /^Mittag: Linsencurry mit Reis \(vorgekocht\)/.test(z)));
+  const antwort = await executeEssplanTool(id, { action: "einstellen", kochweise: "frisch" });
+  assert.match(antwort, /kocht jeden Tag frisch/);
+  assert.match(antwort, /gilt ab dem nächsten Plan — der aktuelle \([^)]+\) bleibt, wie er ist\. Biete an, ihn gleich neu zu erstellen/);
+  assert.equal((await profil(id)).ernaehrungVorlieben.kochweise, "frisch");
+  assert.equal((await profil(id)).ernaehrungVorlieben.form, "vegetarisch", "der Rest der Angaben bleibt");
+  assert.match(await executeEssplanTool(id, { action: "einstellen", kochweise: "mealprep" }), /NICHT gespeichert \(ungültiger Wert\): kochweise/);
 });
 
 test("Versand: Telegram bekommt die Kurzfassung mit Link, der Chat dieselbe — ohne Telegram die Mail mit allem", async () => {

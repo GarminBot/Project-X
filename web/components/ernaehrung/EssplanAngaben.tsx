@@ -19,6 +19,7 @@ import {
   BUDGETS,
   ERNAEHRUNGSFORMEN,
   KEIN_PLAN,
+  KOCHWEISEN,
   KOCHZEITEN,
   MAX_ABNEIGUNGEN,
   MAX_ALLERGIEN_TEXT,
@@ -61,6 +62,9 @@ export default function EssplanAngaben({
   });
   const budgetQ = useFeld<string | null>(vorlieben?.budget ?? null, (v) => (v ? speichereEssplanAngaben({ budget: v }) : Promise.resolve({ ok: true })), sofort);
   const kochzeitQ = useFeld<string | null>(vorlieben?.kochzeit ?? null, (v) => (v ? speichereEssplanAngaben({ kochzeit: v }) : Promise.resolve({ ok: true })), sofort);
+  // Nie gewaehlt = keine Wahl dargestellt; geplant wird dann mit Vorkochen
+  // (KOCHWEISE_VORGABE) — das sagt der Hinweis darunter.
+  const kochweiseQ = useFeld<string | null>(vorlieben?.kochweise ?? null, (v) => (v ? speichereEssplanAngaben({ kochweise: v }) : Promise.resolve({ ok: true })), sofort);
   // Nie gewaehlt = keine Wahl dargestellt; gerechnet wird dann fuer einen.
   const personenQ = useFeld<number | null>(vorlieben?.personen ?? null, (v) => (v != null ? speichereEssplanAngaben({ personen: v }) : Promise.resolve({ ok: true })), sofort);
   const tag = tagQ.wert;
@@ -70,6 +74,7 @@ export default function EssplanAngaben({
   const abneigungen = abneigungenQ.wert;
   const budget = budgetQ.wert;
   const kochzeit = kochzeitQ.wert;
+  const kochweise = kochweiseQ.wert;
   const personen = personenQ.wert;
 
   return (
@@ -155,6 +160,24 @@ export default function EssplanAngaben({
           kochzeitQ.setze(id);
         }}
         quittung={<Quittung zustand={kochzeitQ.zustand} text={kochzeitQ.fehler} />}
+      />
+
+      <Kacheln
+        label="Wie kochst du?"
+        spalten={2}
+        optionen={KOCHWEISEN.map((k) => ({ id: k.id, name: k.name, beschreibung: k.beschreibung }))}
+        wert={kochweise}
+        onWahl={(id) => {
+          kochweiseQ.setze(id);
+        }}
+        quittung={<Quittung zustand={kochweiseQ.zustand} text={kochweiseQ.fehler} />}
+        hinweis={
+          kochweise === "frisch"
+            ? "Mittags und abends frisch, jeden Abend ein anderes Gericht — ab dem nächsten Plan."
+            : kochweise
+              ? "Höchstens einmal am Tag kochen, dafür auf Vorrat. Am Tag steht, was du für welche Mahlzeit vorkochst — ab dem nächsten Plan."
+              : "Ohne Wahl gilt Vorkochen: höchstens einmal am Tag kochen, mittags Vorgekochtes oder etwas ohne Kochen."
+        }
       />
 
       <div>

@@ -35,7 +35,7 @@
 
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type RGB } from "pdf-lib";
 import type { EssplanInhalt, EssplanTag } from "@/db/schema";
-import { datumKurz, literText, MAHLZEIT_NAMEN, planPersonen, type GespeicherterPlan } from "./essplan";
+import { datumKurz, literText, MAHLZEIT_NAMEN, planPersonen, zubereitungHinweis, type GespeicherterPlan } from "./essplan";
 import { PDF_NAMEN, zeitraumKurz, type PdfArt } from "./essplanDatei";
 
 // ── ZEICHEN ─────────────────────────────────────────────────────────────────
@@ -361,7 +361,8 @@ export function tagesKarte(tag: EssplanTag, grund: TagGrund | undefined, persone
   zeilen.push(...absatz("kopf", `${datumKurz(tag.datum)}${training ? ` – ${training}` : ""}`, PLAN.kopf * s, innen, miss, 0));
   if (tag.fokus) zeilen.push(...absatz("fokus", druckbar(tag.fokus), PLAN.fokus * s, innen, miss, 1 * s));
   for (const m of tag.mahlzeiten) {
-    const titel = `${MAHLZEIT_NAMEN[m.art]}${m.zeitpunkt ? ` (${druckbar(m.zeitpunkt)})` : ""} – ${druckbar(m.gericht)}`;
+    const hinweis = zubereitungHinweis(m);
+    const titel = `${MAHLZEIT_NAMEN[m.art]}${m.zeitpunkt ? ` (${druckbar(m.zeitpunkt)})` : ""} – ${druckbar(m.gericht)}${hinweis ? ` (${hinweis})` : ""}`;
     zeilen.push(...absatz("titel", titel, PLAN.titel * s, innen, miss, PLAN.mahlzeitAbstand * s));
     // Bei mehreren Personen die Mengen fuer alle (wie in der Vorlage); fehlen
     // sie, steht ehrlich "pro Person" da statt einer falschen Zahl.
@@ -372,6 +373,10 @@ export function tagesKarte(tag: EssplanTag, grund: TagGrund | undefined, persone
       zeilen.push(...absatz("menge", menge, PLAN.text * s, innen, miss, 0, vorspann));
     }
   }
+  // Was heute fuer spaeter gekocht wird (Meal Prep, 09.12.2026) — nach den
+  // Mahlzeiten, wie in der App und in der Mail.
+  const vorkochen = tag.vorkochen ? druckbar(tag.vorkochen) : "";
+  if (vorkochen) zeilen.push(...absatz("menge", vorkochen, PLAN.text * s, innen, miss, PLAN.mahlzeitAbstand * s, "Vorkochen:"));
   const liter = grund ? literText(grund.trinkenMinMl, grund.trinkenMaxMl) : null;
   const fuss = [grund?.kcal != null ? `~${tausender(grund.kcal)} kcal` : null, liter ? `trinken ${liter}` : null].filter(
     (x): x is string => Boolean(x),

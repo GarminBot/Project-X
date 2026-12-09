@@ -35,7 +35,7 @@ import { buildContext } from "./nutritionStore";
 import { getAthleteProfile } from "./repo";
 import { ladeEssplanGrundlage } from "./essplanGrundlage";
 import { ladeVorwochenPlaene, merkeEssplanSpur, speichereEssplan, type EssplanZeile } from "./essplanRepo";
-import { baueAnfrage, ESSPLAN_SCHEMA, ESSPLAN_SYSTEM, leseEntwurf, planPersonen, planZeitraum, proteinBefunde, verstoesse, type Verstoss } from "./essplan";
+import { baueAnfrage, ESSPLAN_SCHEMA, ESSPLAN_SYSTEM, kochweiseVon, leseEntwurf, planPersonen, planZeitraum, proteinBefunde, verstoesse, type Verstoss } from "./essplan";
 import { abwechslungBlock, vielfaltBefunde } from "./essplanVielfalt";
 
 export type EssplanQuelle = "automatisch" | "seite" | "coach";
@@ -151,7 +151,9 @@ export async function erstelleEssplan(
       // Abendessen") prueft die Abwechslung nicht nach: der Prompt sagt
       // "Ein <wunsch> geht vor", und ein <nachbessern> "diesmal NICHT" hiesse
       // das Gegenteil (Pruefer, 26.10.2026).
-      ...(opts.anweisung?.trim() ? [] : vielfaltBefunde(gelesen.inhalt, vorwochen)),
+      // Dasselbe fuer Meal Prep (09.12.2026): "diese Woche koche ich jeden
+      // Abend" waere sonst ein <nachbessern> gegen seinen eigenen Wunsch.
+      ...(opts.anweisung?.trim() ? [] : vielfaltBefunde(gelesen.inhalt, vorwochen, kochweiseVon(vorlieben))),
     ];
     const harte = befunde.filter((x) => x.art === "hart");
     const weiche = befunde.filter((x) => x.art === "weich");
