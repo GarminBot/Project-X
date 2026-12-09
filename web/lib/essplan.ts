@@ -90,6 +90,49 @@ export const KOCHZEITEN = [
 ] as const;
 
 /**
+ * Wie er kocht — seit dem 09.12.2026. Eine Bewertung im App Store: "Die KI
+ * Ernährungshilfe versteht das Prinzip von Meal Prep nicht. Ich kann nicht 2
+ * mal am Tag kochen mit 5 Zutaten pro Mahlzeit." Die Regeln vom 26.10.2026
+ * (sieben verschiedene Abendessen, hoechstens drei Reste-Mittage) hiessen
+ * genau das: fast jeden Tag mittags UND abends kochen.
+ *
+ * Entscheid Fynn (Rueckfrage 09.12.2026, «Wählbar, Standard Meal Prep»):
+ * Vorkochen ist die Vorgabe — hoechstens einmal am Tag kochen, mittags
+ * Vorgekochtes oder ohne Kochen, am Tag steht, was fuer welche Mahlzeit
+ * vorgekocht wird, wenige Zutaten, die mehrmals vorkommen. Wer "jeden Tag
+ * frisch" waehlt, bekommt den Plan wie seit dem 26.10. Die Abwechslung von
+ * Woche zu Woche (Vorwochen, Kuechen, Saison) gilt in beiden.
+ */
+export const KOCHWEISEN = [
+  { id: "vorkochen", name: "Vorkochen", beschreibung: "höchstens einmal am Tag kochen, mittags Vorgekochtes" },
+  { id: "frisch", name: "Jeden Tag frisch", beschreibung: "mittags und abends frisch, mehr Abwechslung" },
+] as const;
+export type Kochweise = (typeof KOCHWEISEN)[number]["id"];
+export const KOCHWEISE_VORGABE: Kochweise = "vorkochen";
+
+/** Wie fuer ihn geplant wird: nur ein ausdrueckliches "frisch" ist frisch. */
+export function kochweiseVon(v: ErnaehrungVorlieben | null | undefined): Kochweise {
+  return v?.kochweise === "frisch" ? "frisch" : KOCHWEISE_VORGABE;
+}
+
+/** Wie eine Mahlzeit auf den Tisch kommt (Feld `zubereitung`). */
+export const ZUBEREITUNGEN = ["kochen", "vorgekocht", "ohne_kochen"] as const;
+export type Zubereitung = (typeof ZUBEREITUNGEN)[number];
+export const ZUBEREITUNG_NAMEN: Record<Zubereitung, string> = {
+  kochen: "kochen",
+  vorgekocht: "vorgekocht",
+  ohne_kochen: "ohne Kochen",
+};
+
+/**
+ * Der Hinweis neben dem Gericht — nur, wo er etwas sagt: "kochen" ist der
+ * Normalfall einer Mahlzeit und steht nirgends dabei.
+ */
+export function zubereitungHinweis(m: { zubereitung?: string | null }): string | null {
+  return m.zubereitung === "vorgekocht" || m.zubereitung === "ohne_kochen" ? ZUBEREITUNG_NAMEN[m.zubereitung] : null;
+}
+
+/**
  * Fuer wie viele Personen eingekauft wird (28.09.2026, gewuenscht mit der
  * Vorlage "Einkaufsliste … 3 Personen"). Der Plan bleibt auf den Athleten
  * abgestimmt; Einkaufsliste und Mengen (fuerAlle) gelten fuer alle.
@@ -161,6 +204,7 @@ export function bereinigeVorlieben(roh: unknown): ErnaehrungVorlieben {
   if (typeof r.abneigungen === "string") out.abneigungen = r.abneigungen.trim().slice(0, MAX_ABNEIGUNGEN);
   if (typeof r.budget === "string" && ids(BUDGETS).includes(r.budget)) out.budget = r.budget;
   if (typeof r.kochzeit === "string" && ids(KOCHZEITEN).includes(r.kochzeit)) out.kochzeit = r.kochzeit;
+  if (typeof r.kochweise === "string" && ids(KOCHWEISEN).includes(r.kochweise)) out.kochweise = r.kochweise;
   const personen = lesePersonen(r.personen);
   if (personen != null) out.personen = personen;
   return out;
@@ -174,7 +218,7 @@ export function mergeVorlieben(alt: ErnaehrungVorlieben | null | undefined, teil
 /** Hat der Athlet ueberhaupt etwas zu seinem Essen gesagt? */
 export function hatVorlieben(v: ErnaehrungVorlieben | null | undefined): boolean {
   if (!v) return false;
-  return Boolean(v.form || (v.allergien && v.allergien.length > 0) || v.allergienText || v.abneigungen || v.budget || v.kochzeit);
+  return Boolean(v.form || (v.allergien && v.allergien.length > 0) || v.allergienText || v.abneigungen || v.budget || v.kochzeit || v.kochweise);
 }
 
 // ── DATUM ───────────────────────────────────────────────────────────────────
@@ -1128,6 +1172,9 @@ function zeitpunkt(x: unknown): string | null {
   return t && !LEERER_ZEITPUNKT.test(t) ? t : null;
 }
 
+/** "nichts", "-", "keins": ein Modell, das statt null etwas hinschreibt, kocht an diesem Tag nichts vor. */
+const LEERES_VORKOCHEN = /^(-+|–|—|nichts|keins|keines|kein vorkochen|null|none|n\/a)\.?$/i;
+
 /**
  * Macht aus der Modellantwort einen Plan — oder sagt, warum nicht.
  *
@@ -1149,7 +1196,7 @@ export function leseEntwurf(
   const tage: EssplanTag[] = [];
   for (const datum of zeitraum) {
     const tag = tageRoh.find((x) => x && typeof x === "object" && gleicherTag((x as { datum?: unknown }).datum, datum)) as
-      | { fokus?: unknown; mahlzeiten?: unknown }
+      | { fokus?: unknown; mahlzeiten?: unknown; vorkochen?: unknown }
       | undefined;
     if (!tag) {
       fehler.push(`${datumKurz(datum)} fehlt.`);
@@ -1161,6 +1208,7 @@ export function leseEntwurf(
         const art = MAHLZEIT_ARTEN.find((k) => k === x.art);
         const protein = typeof x.proteinG === "number" && Number.isFinite(x.proteinG) && x.proteinG >= 0 && x.proteinG <= 150 ? Math.round(x.proteinG) : null;
         const fuerAlle = personen > 1 ? text(x.fuerAlle, 240) : "";
+        const zubereitung = ZUBEREITUNGEN.find((z) => z === x.zubereitung);
         return art
           ? {
               art,
@@ -1169,6 +1217,7 @@ export function leseEntwurf(
               proteinG: protein,
               zeitpunkt: zeitpunkt(x.zeitpunkt),
               ...(fuerAlle ? { fuerAlle } : {}),
+              ...(zubereitung ? { zubereitung } : {}),
             }
           : null;
       })
@@ -1180,7 +1229,8 @@ export function leseEntwurf(
       if (!mahlzeiten.some((m) => m.art === pflicht)) fehler.push(`${datumKurz(datum)}: ${MAHLZEIT_NAMEN[pflicht]} fehlt.`);
     }
     if (mahlzeiten.filter((m) => m.art === "snack").length > 3) fehler.push(`${datumKurz(datum)}: mehr als drei Snacks.`);
-    tage.push({ datum, fokus: text(tag.fokus, 220), mahlzeiten });
+    const vorkochen = text(tag.vorkochen, 240);
+    tage.push({ datum, fokus: text(tag.fokus, 220), mahlzeiten, ...(vorkochen && !LEERES_VORKOCHEN.test(vorkochen) ? { vorkochen } : {}) });
   }
 
   const einkaufsliste = (Array.isArray(r.einkaufsliste) ? r.einkaufsliste : [])
@@ -1273,6 +1323,23 @@ export const RESTE_MITTAG_MAX = 3;
 export const FRUEHSTUECK_GLEICH_MAX = 2;
 export const VORWOCHEN_GLEICH_MAX = 2;
 
+/**
+ * Dasselbe fuer Meal Prep (Entscheid Fynn, 09.12.2026, KOCHWEISEN) — RESTE_
+ * MITTAG_MAX und FRUEHSTUECK_GLEICH_MAX gelten nur noch fuer "frisch",
+ * VORWOCHEN_GLEICH_MAX fuer beide.
+ *
+ * Drei Mahlzeiten aus einem Topf und drei Tage im Kuehlschrank (Kochtag
+ * mitgezaehlt) gehoeren zusammen: einmal kochen, dreimal essen, und das
+ * Dritte ist spaetestens am zweiten Tag danach gegessen. Fuenf Zutaten: Fynns
+ * Rueckfrage nannte "wenige Zutaten", die Bewertung "5 Zutaten pro Mahlzeit"
+ * zweimal am Tag — Oel, Salz und Gewuerze zaehlen nicht, und die Zutaten
+ * kommen mehrmals vor.
+ */
+export const VORKOCHEN_FRUEHSTUECK_GLEICH_MAX = 3;
+export const VORKOCHEN_GERICHT_MAX = 3;
+export const VORKOCHEN_HALTBAR_TAGE = 3;
+export const VORKOCHEN_ZUTATEN_MAX = 5;
+
 export const ESSPLAN_SCHEMA = {
   type: "object",
   properties: {
@@ -1298,13 +1365,22 @@ export const ESSPLAN_SCHEMA = {
                   type: ["string", "null"],
                   description: "Nur wenn mehr als eine Person mitisst (<haushalt>): die Mengen dieser Mahlzeit fuer ALLE zusammen. Sonst null.",
                 },
+                zubereitung: {
+                  type: "string",
+                  enum: [...ZUBEREITUNGEN],
+                  description: "kochen = heute am Herd oder im Ofen; vorgekocht = an einem frueheren Tag gekocht, nur aufwaermen oder kalt; ohne_kochen = zusammenstellen, belegen, mischen.",
+                },
               },
-              required: ["art", "gericht", "portion", "proteinG", "zeitpunkt", "fuerAlle"],
+              required: ["art", "gericht", "portion", "proteinG", "zeitpunkt", "fuerAlle", "zubereitung"],
               additionalProperties: false,
             },
           },
+          vorkochen: {
+            type: ["string", "null"],
+            description: "Was heute zusaetzlich fuer spaetere Mahlzeiten gekocht wird, mit Menge und fuer welche Mahlzeiten. Ohne Vorkochen null.",
+          },
         },
-        required: ["datum", "fokus", "mahlzeiten"],
+        required: ["datum", "fokus", "mahlzeiten", "vorkochen"],
         additionalProperties: false,
       },
     },
@@ -1365,16 +1441,20 @@ export const ESSPLAN_SYSTEM = [
   "- Keine Nahrungsergänzungsmittel und kein Proteinpulver, ausser der Kontext sagt, dass er es schon nimmt.",
   "- Kein Kaloriendefizit, wenn unter «## Energieverfuegbarkeit» ein Verdacht oder eine Massnahme steht. Ein Defizit nur, wenn sein Ziel ausdrücklich Gewichtsverlust ist — dann höchstens rund 300-500 kcal an Ruhetagen, nie an harten Tagen.",
   "",
+  // Seit dem 09.12.2026 stehen die Regeln INNERHALB der Woche (wie oft
+  // gekocht wird, wie oft ein Gericht vorkommt) in <kochweise>, je nach
+  // seiner Wahl (kochweiseBlock): Meal Prep als Vorgabe, "jeden Tag frisch"
+  // auf Wunsch. Hier stehen sie nicht, damit das Modell nie beide sieht.
+  "KOCHWEISE: wie oft er kocht, was vorgekocht wird und wie oft ein Gericht in der Woche vorkommen darf, steht in <kochweise> — das gilt.",
+  "- zubereitung je Mahlzeit: «kochen» = heute am Herd oder im Ofen; «vorgekocht» = an einem früheren Tag gekocht, nur aufwärmen oder kalt essen; «ohne_kochen» = zusammenstellen, belegen, mischen, ohne Herd und Ofen (Müesli, Overnight Oats, Joghurt, belegtes Brot, Rohkost).",
+  "- vorkochen je Tag: was an diesem Tag zusätzlich für spätere Mahlzeiten gekocht wird, mit Menge und für welche Mahlzeiten («Linsencurry, 3 Portionen: heute Abend, Di- und Mi-Mittag»). An Tagen ohne Vorkochen null.",
+  "",
   // Bis zum 26.10.2026 stand hier "LEICHT WIEDERHOLBAR" mit "zwei bis drei
   // Frühstücke im Wechsel, Reste vom Abendessen als Mittagessen am nächsten
   // Tag" — und so sahen die Pläne aus, Woche für Woche (Messung und
-  // Entscheid in lib/essplanVielfalt.ts). Die Zahlen hier sind dieselben, die
-  // vielfaltBefunde() prüft.
+  // Entscheid in lib/essplanVielfalt.ts). Die Zahlen hier und in
+  // kochweiseBlock sind dieselben, die vielfaltBefunde() prüft.
   "ABWECHSLUNGSREICH, EINFACH, AUSGEWOGEN:",
-  "- Abendessen: sieben verschiedene Gerichte. Dieselbe Verbindung aus Proteinquelle und Beilage höchstens einmal pro Woche.",
-  `- Mittagessen: höchstens ${RESTE_MITTAG_MAX} aus Resten — und dann umgewandelt statt aufgewärmt: einmal kochen, zweimal anders essen (das Ofengemüse vom Abend wird zum lauwarmen Salat, übrige Linsen zur Suppe). Wer wenig Zeit hat, kocht Grundzutaten vor (Reis, Linsen, Ofengemüse) und kombiniert sie jeden Tag anders.`,
-  `- Frühstück: mindestens vier verschiedene, keines öfter als ${FRUEHSTUECK_GLEICH_MAX}-mal. Dasselbe Grundrezept mit anderem Obst oder Topping ist dasselbe Frühstück (Haferflocken mit Banane und Haferflocken mit Apfel sind eines). Vor harten oder langen Einheiten trotzdem leicht verdaulich.`,
-  "- Snacks abwechseln, nicht jeden Tag derselbe.",
   `- <vorwochen> zeigt, was in den letzten Plänen stand: davon höchstens ${VORWOCHEN_GLEICH_MAX} Hauptmahlzeiten übernehmen, alles andere neu — auch nicht dasselbe unter anderem Namen. Beim Frühstück mindestens zwei, die dort nicht vorkommen.`,
   "- <abwechslung> nennt die Küchen dieser Woche und was Saison hat: aus jeder dieser Küchen mindestens ein Abendessen, die übrigen Abende frei. Die Gemüse und Früchte im Mittelpunkt kommen in der Woche vor, die übrigen aus der Saison nach Belieben. Ein <wunsch> geht vor.",
   "- Zutaten aus einem normalen Schweizer Supermarkt, auch für die fremden Küchen — nichts aus Spezialgeschäften. Schweizer Begriffe (Poulet, Rahm, Quark, Rüebli).",
@@ -1386,6 +1466,36 @@ export const ESSPLAN_SYSTEM = [
   "TIPPS: höchstens drei kurze, praktische Hinweise (Vorkochen, Aufbewahren, Tausch-Optionen) — keine Wiederholung der Regeln.",
   "FOKUS je Tag: ein Satz, worauf es ankommt, mit Bezug auf sein Training («Morgen Longrun: heute Abend die grosse Portion Pasta»).",
 ].join("\n");
+
+/**
+ * Die Regeln innerhalb der Woche, je nach Kochweise (Entscheid Fynn,
+ * 09.12.2026, KOCHWEISEN). Dieselben Zahlen prueft vielfaltBefunde() in
+ * lib/essplanVielfalt.ts.
+ */
+export function kochweiseBlock(kochweise: Kochweise): string {
+  const zeilen =
+    kochweise === "frisch"
+      ? [
+          "Jeden Tag frisch kochen — so hat er es gewählt:",
+          "- Abendessen: sieben verschiedene Gerichte. Dieselbe Verbindung aus Proteinquelle und Beilage höchstens einmal pro Woche.",
+          `- Mittagessen: höchstens ${RESTE_MITTAG_MAX} aus Resten — und dann umgewandelt statt aufgewärmt: einmal kochen, zweimal anders essen (das Ofengemüse vom Abend wird zum lauwarmen Salat, übrige Linsen zur Suppe). Wer wenig Zeit hat, kocht Grundzutaten vor (Reis, Linsen, Ofengemüse) und kombiniert sie jeden Tag anders.`,
+          `- Frühstück: mindestens vier verschiedene, keines öfter als ${FRUEHSTUECK_GLEICH_MAX}-mal. Dasselbe Grundrezept mit anderem Obst oder Topping ist dasselbe Frühstück (Haferflocken mit Banane und Haferflocken mit Apfel sind eines). Vor harten oder langen Einheiten trotzdem leicht verdaulich.`,
+          "- Snacks abwechseln, nicht jeden Tag derselbe.",
+        ]
+      : [
+          "Vorkochen (Meal Prep): er kocht höchstens einmal am Tag und dafür auf Vorrat.",
+          "- Höchstens EINE Mahlzeit pro Tag mit zubereitung «kochen». Tage ganz ohne Kochen sind gut.",
+          "- Mittagessen nie «kochen»: aus Vorgekochtem («vorgekocht») oder ohne Kochen zusammengestellt («ohne_kochen»: Salat mit vorgekochten Linsen, belegtes Brot, Wrap). Am ersten Tag ist noch nichts vorgekocht — dann ohne Kochen.",
+          "- Wer kocht, kocht für mehrere Mahlzeiten: abends die doppelte oder dreifache Menge, oder an einem Tag zwei Gerichte auf einmal. Was dabei für später entsteht, steht in «vorkochen» dieses Tages; die späteren Mahlzeiten tragen zubereitung «vorgekocht» und denselben Gerichtnamen.",
+          `- Vorgekochtes ist innert ${VORKOCHEN_HALTBAR_TAGE} Tagen gegessen, der Kochtag mitgezählt (am Sonntag gekocht: bis Dienstag). Was länger halten soll, kommt ins Tiefkühlfach — dann steht das in «vorkochen».`,
+          `- Dasselbe Gericht höchstens ${VORKOCHEN_GERICHT_MAX}-mal in der Woche, Mittag und Abend zusammengezählt, und nie mittags und abends am selben Tag.`,
+          `- Wenige Zutaten: höchstens ${VORKOCHEN_ZUTATEN_MAX} je Gericht (Öl, Salz, Pfeffer, Gewürze und Kräuter nicht gezählt), und dieselben Zutaten in mehreren Gerichten der Woche (der Reis für drei Gerichte, der Broccoli für zwei) — die Einkaufsliste bleibt kurz.`,
+          `- Frühstück meist ohne Kochen: mindestens drei verschiedene, keines öfter als ${VORKOCHEN_FRUEHSTUECK_GLEICH_MAX}-mal. Was sich vorbereiten lässt (Overnight Oats, Birchermüesli), gleich für zwei, drei Tage. Dasselbe Grundrezept mit anderem Obst oder Topping ist dasselbe Frühstück. Vor harten oder langen Einheiten leicht verdaulich.`,
+          "- Snacks ohne Kochen, nicht jeden Tag derselbe.",
+          "- Einer der Tipps sagt in einem Satz, wann in dieser Woche was vorgekocht wird.",
+        ];
+  return `<kochweise>\n${zeilen.join("\n")}\n</kochweise>`;
+}
 
 function formName(id: string | undefined): string | null {
   return ERNAEHRUNGSFORMEN.find((f) => f.id === id)?.name ?? null;
@@ -1415,6 +1525,8 @@ export function vorliebenZeile(v: ErnaehrungVorlieben | null | undefined): strin
   if (budget) teile.push(`Budget ${budget.name.toLowerCase()}`);
   const koch = KOCHZEITEN.find((k) => k.id === v!.kochzeit);
   if (koch) teile.push(koch.id === "60" ? "kocht gerne länger" : `${koch.name.replace("Bis", "bis").replace("Etwa", "etwa")} kochen`);
+  if (v!.kochweise === "frisch") teile.push("kocht jeden Tag frisch");
+  else if (v!.kochweise === "vorkochen") teile.push("kocht vor (Meal Prep)");
   if (einkauf) teile.push(einkauf);
   return teile.join(" · ");
 }
@@ -1488,6 +1600,7 @@ export function baueAnfrage(p: {
     personen > 1
       ? `<haushalt>\nEs essen ${personen} Personen mit: der Athlet und ${personen - 1} weitere. Einkaufsliste und fuerAlle gelten für alle ${personen}; portion, proteinG, Energie und Proteinziel für den Athleten.\n</haushalt>`
       : "",
+    kochweiseBlock(kochweiseVon(v)),
     p.abwechslung?.trim() ?? "",
     p.anweisung?.trim() ? `<wunsch>\n${p.anweisung.trim().slice(0, MAX_ANWEISUNG)}\n</wunsch>` : "",
     p.nachbessern && p.nachbessern.length > 0
@@ -1542,6 +1655,7 @@ export function kurznachricht(p: { plan: GespeicherterPlan; heute: string; ohneA
       `${tag.datum === p.heute ? "Heute" : datumKurz(tag.datum)}: ${haupt.join(" · ")}${snacks.length > 0 ? ` · Snack: ${snacks.join(", ")}` : ""}.`,
     );
     if (tag.fokus) zeilen.push(tag.fokus);
+    if (tag.vorkochen) zeilen.push(`Vorkochen: ${tag.vorkochen}`);
   }
   const personen = planPersonen(plan.grundlage);
   zeilen.push(
@@ -1637,12 +1751,18 @@ export function einkaufslisteText(inhalt: EssplanInhalt): string {
     .join("\n\n");
 }
 
-/** Ein Tag als Zeilen — fuer die Mail und das Werkzeug. */
+/**
+ * Ein Tag als Zeilen — fuer die Mail, /essplan und das Werkzeug. Was
+ * vorgekocht ist oder ohne Kochen geht, steht beim Gericht; was heute fuer
+ * spaeter gekocht wird, als letzte Zeile (Meal Prep, 09.12.2026).
+ */
 export function tagZeilen(tag: EssplanTag): string[] {
-  return tag.mahlzeiten.map(
-    (m) =>
-      `${MAHLZEIT_NAMEN[m.art]}${m.zeitpunkt ? ` (${m.zeitpunkt})` : ""}: ${m.gericht} — ${m.portion}${m.proteinG != null ? ` · ${m.proteinG} g Protein` : ""}${m.fuerAlle ? ` · für alle: ${m.fuerAlle}` : ""}`,
-  );
+  const zeilen = tag.mahlzeiten.map((m) => {
+    const hinweis = zubereitungHinweis(m);
+    return `${MAHLZEIT_NAMEN[m.art]}${m.zeitpunkt ? ` (${m.zeitpunkt})` : ""}: ${m.gericht}${hinweis ? ` (${hinweis})` : ""} — ${m.portion}${m.proteinG != null ? ` · ${m.proteinG} g Protein` : ""}${m.fuerAlle ? ` · für alle: ${m.fuerAlle}` : ""}`;
+  });
+  if (tag.vorkochen) zeilen.push(`Vorkochen: ${tag.vorkochen}`);
+  return zeilen;
 }
 
 /**
@@ -1673,6 +1793,11 @@ export function kontextBlock(p: {
           : "Wochenplan: noch nie gefragt.",
   );
   zeilen.push(`Was er isst: ${vorliebenZeile(p.vorlieben)}.`);
+  zeilen.push(
+    kochweiseVon(p.vorlieben) === "frisch"
+      ? "Kochweise im Plan: jeden Tag frisch (seine Wahl). Will er lieber vorkochen: manage_meal_plan einstellen mit kochweise vorkochen, wirkt ab dem nächsten Plan."
+      : `Kochweise im Plan: Vorkochen (Meal Prep)${p.vorlieben?.kochweise ? "" : ", die Vorgabe"} — höchstens einmal am Tag kochen, mittags Vorgekochtes oder ohne Kochen. Will er jeden Tag frisch kochen: manage_meal_plan einstellen mit kochweise frisch, wirkt ab dem nächsten Plan.`,
+  );
   if (p.spur?.status === "laeuft" && p.spur.at && laeuftGerade(p.spur, p.jetztMs ?? Date.now())) {
     zeilen.push("Ein neuer Plan wird GERADE erstellt — er kommt in ein, zwei Minuten als eigene Nachricht. Nenne keine Gerichte daraus, bevor er da ist.");
   }
@@ -1691,8 +1816,15 @@ export function kontextBlock(p: {
     );
     for (const tagInhalt of p.plan.inhalt.tage.filter((x) => x.datum >= p.heute)) {
       const grund = g.tage.find((x) => x.datum === tagInhalt.datum);
-      const mahlzeiten = tagInhalt.mahlzeiten.map((m) => `${MAHLZEIT_NAMEN[m.art].slice(0, 1)}: ${m.gericht} (${m.portion})`).join(" | ");
-      zeilen.push(`- ${datumKurz(tagInhalt.datum)}${tagInhalt.datum === p.heute ? " (heute)" : ""}${grund ? ` [${grund.training}]` : ""}: ${mahlzeiten}`);
+      const mahlzeiten = tagInhalt.mahlzeiten
+        .map((m) => {
+          const hinweis = zubereitungHinweis(m);
+          return `${MAHLZEIT_NAMEN[m.art].slice(0, 1)}: ${m.gericht}${hinweis ? ` [${hinweis}]` : ""} (${m.portion})`;
+        })
+        .join(" | ");
+      zeilen.push(
+        `- ${datumKurz(tagInhalt.datum)}${tagInhalt.datum === p.heute ? " (heute)" : ""}${grund ? ` [${grund.training}]` : ""}: ${mahlzeiten}${tagInhalt.vorkochen ? ` | Vorkochen: ${tagInhalt.vorkochen}` : ""}`,
+      );
     }
     zeilen.push(
       "Fragen zum Essplan beantwortest du NUR aus diesem Block. Die Einkaufsliste holst du mit manage_meal_plan (einkaufsliste). Will er die Einkaufsliste oder den Essensplan als PDF, Datei oder zum Ausdrucken: manage_meal_plan (pdf) — die Datei hängt der Code an deine Antwort.",

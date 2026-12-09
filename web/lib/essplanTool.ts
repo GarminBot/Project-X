@@ -4,7 +4,7 @@
 // gehoert der Plan und alles, woraus er entsteht. Vier Aktionen:
 //
 //   einstellen    Versandtag und Angaben (Form, Allergien, Abneigungen,
-//                 Budget, Kochzeit). Der Weg, auf dem das Angebot vom
+//                 Budget, Kochzeit, Kochweise). Der Weg, auf dem das Angebot vom
 //                 24.09.2026 beantwortet wird: "ja" im Chat wird hier zum
 //                 Versandtag.
 //   erstellen     neu, im Hintergrund (eigene Invocation, lib/essplanRunde.ts)
@@ -35,12 +35,14 @@ import {
   ERNAEHRUNGSFORMEN,
   hatVorlieben,
   KEIN_PLAN,
+  KOCHWEISEN,
   KOCHZEITEN,
   leseVersandtag,
   MAHLZEIT_ARTEN,
   MAHLZEIT_NAMEN,
   MAX_ANWEISUNG,
   mergeVorlieben,
+  ZUBEREITUNGEN,
   PERSONEN_MAX,
   PERSONEN_MIN,
   personenText,
@@ -73,6 +75,7 @@ export type EssplanToolInput = {
   abneigungen?: string;
   budget?: string;
   kochzeit?: string;
+  kochweise?: string;
   anweisung?: string;
   datum?: string;
   mahlzeit?: string;
@@ -80,13 +83,14 @@ export type EssplanToolInput = {
   gericht?: string;
   portion?: string;
   proteinG?: number;
+  zubereitung?: string;
   einkauf?: string[];
 };
 
 export const ESSPLAN_TOOL: Anthropic.Tool = {
   name: "manage_meal_plan",
   description:
-    "Wochen-Ernaehrungsplan: einstellen (Versandtag, Ernaehrungsform, Allergien, Abneigungen, Budget, Kochzeit, Personen), erstellen (neu, im Hintergrund), tauschen (eine Mahlzeit ersetzen), einkaufsliste (lesen), pdf (Einkaufsliste oder Essensplan als Datei schicken).",
+    "Wochen-Ernaehrungsplan: einstellen (Versandtag, Ernaehrungsform, Allergien, Abneigungen, Budget, Kochzeit, Kochweise, Personen), erstellen (neu, im Hintergrund), tauschen (eine Mahlzeit ersetzen), einkaufsliste (lesen), pdf (Einkaufsliste oder Essensplan als Datei schicken).",
   input_schema: {
     type: "object",
     properties: {
@@ -100,6 +104,11 @@ export const ESSPLAN_TOOL: Anthropic.Tool = {
       abneigungen: { type: "string", description: "Was er gar nicht mag, kommagetrennt. ERSETZT." },
       budget: { type: "string", enum: BUDGETS.map((b) => b.id) },
       kochzeit: { type: "string", enum: KOCHZEITEN.map((k) => k.id), description: "Minuten pro Tag." },
+      kochweise: {
+        type: "string",
+        enum: KOCHWEISEN.map((k) => k.id),
+        description: "vorkochen = Meal Prep (hoechstens einmal am Tag kochen, mittags Vorgekochtes; die Vorgabe), frisch = jeden Tag frisch kochen. Wirkt ab dem naechsten Plan.",
+      },
       anweisung: { type: "string", description: "erstellen: Wunsch fuer diesen Plan." },
       datum: { type: "string", description: "tauschen: YYYY-MM-DD." },
       mahlzeit: { type: "string", enum: [...MAHLZEIT_ARTEN] },
@@ -107,6 +116,11 @@ export const ESSPLAN_TOOL: Anthropic.Tool = {
       gericht: { type: "string" },
       portion: { type: "string", description: "Ungefaehre Mengen." },
       proteinG: { type: "integer" },
+      zubereitung: {
+        type: "string",
+        enum: [...ZUBEREITUNGEN],
+        description: "tauschen: kochen, vorgekocht (an einem frueheren Tag gekocht) oder ohne_kochen.",
+      },
       fuerAlle: { type: "string", description: "tauschen, wenn der Plan fuer mehrere Personen gilt: die Mengen fuer alle zusammen." },
       einkauf: { type: "array", items: { type: "string" }, description: "tauschen: was zusaetzlich auf die Einkaufsliste gehoert, z.B. '200 g Tofu'." },
     },
@@ -115,7 +129,7 @@ export const ESSPLAN_TOOL: Anthropic.Tool = {
   },
 };
 
-const VORLIEBEN_FELDER = ["form", "allergien", "allergienText", "abneigungen", "budget", "kochzeit", "personen"] as const;
+const VORLIEBEN_FELDER = ["form", "allergien", "allergienText", "abneigungen", "budget", "kochzeit", "kochweise", "personen"] as const;
 
 export async function executeEssplanTool(userId: string, input: EssplanToolInput): Promise<string> {
   const profile = await getAthleteProfile(userId);
@@ -158,6 +172,12 @@ export async function executeEssplanTool(userId: string, input: EssplanToolInput
     if (input.personen !== undefined && sauber.personen != null && aktuell && planPersonen(aktuell.grundlage) !== sauber.personen) {
       teile.push(
         `Der aktuelle Plan ist für ${personenText(planPersonen(aktuell.grundlage))} gerechnet — Einkaufsliste und Mengen für ${personenText(sauber.personen)} gibt es mit einem neuen Plan. Biete an, ihn gleich zu erstellen (action erstellen).`,
+      );
+    }
+    // Wie die Personenzahl: der gespeicherte Plan bleibt, wie er geplant wurde.
+    if (input.kochweise !== undefined && sauber.kochweise && aktuell) {
+      teile.push(
+        `Die Kochweise gilt ab dem nächsten Plan — der aktuelle (${zeitraumText(aktuell.start)}) bleibt, wie er ist. Biete an, ihn gleich neu zu erstellen (action erstellen).`,
       );
     }
     return teile.join(" ");
@@ -232,6 +252,8 @@ export async function executeEssplanTool(userId: string, input: EssplanToolInput
     const passende = tag.mahlzeiten.map((m, i) => ({ m, i })).filter((x) => x.m.art === art);
     const nummer = Math.max(1, Math.floor(input.nummer ?? 1));
     const ziel = passende[nummer - 1];
+    // Nur, was er sagt: die Zubereitung des alten Gerichts passt selten zum neuen.
+    const zubereitung = ZUBEREITUNGEN.find((z) => z === input.zubereitung);
     const neu: EssplanMahlzeit = {
       art,
       gericht,
@@ -239,6 +261,7 @@ export async function executeEssplanTool(userId: string, input: EssplanToolInput
       proteinG: typeof input.proteinG === "number" && input.proteinG >= 0 && input.proteinG <= 150 ? Math.round(input.proteinG) : null,
       zeitpunkt: ziel?.m.zeitpunkt ?? null,
       ...(fuerAlle ? { fuerAlle } : {}),
+      ...(zubereitung ? { zubereitung } : {}),
     };
     // Kein Snack an dieser Stelle: dann ist es ein zusaetzlicher.
     if (ziel) tag.mahlzeiten[ziel.i] = neu;

@@ -25,6 +25,7 @@ import type { GarminSnapshot } from "./garminMetrics";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { darfProaktiv } from "./budget";
 import { einheitenText } from "./planner";
+import { standHeuteZeile } from "./tagesStand";
 import { schluesselVorhanden } from "./llm/aufruf";
 import { proaktiveWerkzeugRunde, PROAKTIV_WERKZEUG_HINWEIS } from "./proaktivRunde";
 import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, coachSystemBlocks, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokens } from "./coach";
@@ -494,6 +495,12 @@ export async function sendMorningBriefing(
     // Athlet von der Abendeinheit gar nichts.
     const heuteText = einheitenText(engineState.plan, engineState.today);
     if (heuteText) zeilen.push(`Heute laut Plan: ${heuteText}`);
+    // Was davon schon gemacht ist (lib/tagesStand.ts): wer vor dem Morgengruss
+    // trainiert oder die Einheit ohne Uhr gemeldet hat, liest sonst "heute
+    // steht dein Lauf an" (Bewertung vom 09.12.2026: "Manchmal vergisst die
+    // KI, dass das Training schon gemacht wurde").
+    const standHeute = standHeuteZeile({ datum: engineState.today, plan: engineState.plan, aktivitaeten: engineState.activities });
+    if (standHeute) zeilen.push(standHeute);
 
     // 5.8 / R-59: die vier subjektiven Kurz-Items.
     //

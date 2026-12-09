@@ -23,6 +23,8 @@ export type EssplanAngabe = {
   abneigungen?: string;
   budget?: string;
   kochzeit?: string;
+  /** "vorkochen" | "frisch" (09.12.2026, KOCHWEISEN in lib/essplan.ts). */
+  kochweise?: string;
   /** 1-6 — fuer wie viele eingekauft wird (28.09.2026). */
   personen?: number;
 };

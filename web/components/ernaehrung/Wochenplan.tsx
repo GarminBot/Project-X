@@ -11,7 +11,7 @@
 // Plan fuer mehrere Personen gerechnet ist, je Mahlzeit die Mengen fuer alle.
 
 import type { EssplanZeile } from "@/lib/essplanRepo";
-import { datumKurz, literText, MAHLZEIT_NAMEN, personenText, planPersonen } from "@/lib/essplan";
+import { datumKurz, literText, MAHLZEIT_NAMEN, personenText, planPersonen, zubereitungHinweis } from "@/lib/essplan";
 import { PDF_ARTEN, pdfKnopfText, pdfPfad } from "@/lib/essplanDatei";
 
 function tausender(n: number): string {
@@ -75,7 +75,10 @@ export default function Wochenplan({
                       <li key={`${m.art}-${i}`} className="flex gap-3">
                         <span className="w-[4.6rem] shrink-0 pt-px text-[12px] text-faint">{MAHLZEIT_NAMEN[m.art]}</span>
                         <span className="min-w-0 flex-1">
-                          <span className="block text-[13.5px] leading-snug text-ink">{m.gericht}</span>
+                          <span className="block text-[13.5px] leading-snug text-ink">
+                            {m.gericht}
+                            {zubereitungHinweis(m) ? <span className="ml-1.5 text-[12px] text-muted">· {zubereitungHinweis(m)}</span> : null}
+                          </span>
                           <span className="block text-[12px] leading-snug text-muted">
                             {m.portion}
                             {m.proteinG != null ? ` · ${m.proteinG} g Protein` : ""}
@@ -90,6 +93,12 @@ export default function Wochenplan({
                       </li>
                     ))}
                   </ul>
+                  {tag.vorkochen ? (
+                    <p className="mt-2 max-w-[70ch] text-[12.5px] leading-snug text-ink">
+                      <span className="text-muted">Vorkochen: </span>
+                      {tag.vorkochen}
+                    </p>
+                  ) : null}
                   <p className="mt-2 text-[12px] text-muted">
                     {trinken ? `Trinken: ${trinken}` : null}
                     {/* Die Energie steht ab sm in der Kopfzeile — hier nur auf dem

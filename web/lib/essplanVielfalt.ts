@@ -27,6 +27,16 @@
 //   - Jede Woche andere Kuechen plus das Saisongemuese des Monats.
 //   - Mindestens vier verschiedene Fruehstuecke, keines oefter als zweimal.
 //
+// ── UND AM 09.12.2026 ───────────────────────────────────────────────────────
+//
+// Eine Bewertung: "Ich kann nicht 2 mal am Tag kochen mit 5 Zutaten pro
+// Mahlzeit." Die Regeln oben hiessen genau das. Fynn hat entschieden
+// («Wählbar, Standard Meal Prep», KOCHWEISEN in lib/essplan.ts): Vorkochen
+// ist die Vorgabe — hoechstens einmal am Tag kochen, mittags Vorgekochtes,
+// dasselbe Gericht bis dreimal (vorkochBefunde unten). Die Reste-Grenze, die
+// sieben Abendessen und hoechstens zwei gleiche Fruehstuecke gelten nur noch
+// fuer "jeden Tag frisch". Vorwochen, Kuechen und Saison gelten fuer beide.
+//
 // ── WER WAS ENTSCHEIDET ─────────────────────────────────────────────────────
 //
 // Die Gerichte waehlt weiter der Coach. Diese Datei gibt ihm, was er dafuer
@@ -37,18 +47,23 @@
 //
 // Ohne Datenbank und ohne Modell; die Vorwochen laedt lib/essplanRepo.ts.
 
-import type { ErnaehrungVorlieben, EssplanInhalt } from "@/db/schema";
+import type { ErnaehrungVorlieben, EssplanInhalt, EssplanMahlzeit } from "@/db/schema";
 // Nur in diese Richtung: lib/essplan.ts importiert nichts von hier. Die
 // Grenzen (RESTE_MITTAG_MAX …) stehen dort, weil der Prompt sie beim Laden
 // des Moduls braucht — ein Kreis machte die Ladereihenfolge zum Fehler.
 import {
   datumKurz,
   FRUEHSTUECK_GLEICH_MAX,
+  KOCHWEISE_VORGABE,
   MAHLZEIT_NAMEN,
   normalisiere,
   RESTE_MITTAG_MAX,
   verstoesseImText,
+  VORKOCHEN_FRUEHSTUECK_GLEICH_MAX,
+  VORKOCHEN_GERICHT_MAX,
+  VORKOCHEN_HALTBAR_TAGE,
   VORWOCHEN_GLEICH_MAX,
+  type Kochweise,
   type Verstoss,
 } from "./essplan";
 
@@ -441,7 +456,12 @@ export function abwechslungBlock(p: {
  * damit selten (gleicher Kern heisst gleiches Grundrezept), ein Durchrutscher
  * moeglich.
  */
-export function vielfaltBefunde(inhalt: EssplanInhalt, vorwochen: readonly VorwochenPlan[] = []): Verstoss[] {
+export function vielfaltBefunde(
+  inhalt: EssplanInhalt,
+  vorwochen: readonly VorwochenPlan[] = [],
+  /** Seit dem 09.12.2026 (KOCHWEISEN in lib/essplan.ts): die Regeln INNERHALB der Woche haengen davon ab. */
+  kochweise: Kochweise = KOCHWEISE_VORGABE,
+): Verstoss[] {
   const out: Verstoss[] = [];
   for (const tag of inhalt.tage) {
     for (const m of tag.mahlzeiten) {
@@ -456,12 +476,17 @@ export function vielfaltBefunde(inhalt: EssplanInhalt, vorwochen: readonly Vorwo
     }
   }
 
-  const mittage = inhalt.tage.flatMap((t) => t.mahlzeiten.filter((m) => m.art === "mittag"));
-  const reste = mittage.filter((m) => istReste(m.gericht)).length;
-  if (reste > RESTE_MITTAG_MAX) {
-    out.push({ art: "weich", regel: `Reste an ${reste} Mittagen — höchstens ${RESTE_MITTAG_MAX}, und dann umgewandelt statt aufgewärmt`, wort: "", wo: "Woche" });
+  // Reste-Mittage begrenzt nur "frisch" — beim Vorkochen sind sie der Sinn
+  // der Sache (Bewertung vom 09.12.2026, KOCHWEISEN in lib/essplan.ts).
+  if (kochweise === "frisch") {
+    const mittage = inhalt.tage.flatMap((t) => t.mahlzeiten.filter((m) => m.art === "mittag"));
+    const reste = mittage.filter((m) => istReste(m.gericht)).length;
+    if (reste > RESTE_MITTAG_MAX) {
+      out.push({ art: "weich", regel: `Reste an ${reste} Mittagen — höchstens ${RESTE_MITTAG_MAX}, und dann umgewandelt statt aufgewärmt`, wort: "", wo: "Woche" });
+    }
   }
 
+  const fruehstueckMax = kochweise === "frisch" ? FRUEHSTUECK_GLEICH_MAX : VORKOCHEN_FRUEHSTUECK_GLEICH_MAX;
   const fruehstuecke = new Map<string, { n: number; name: string }>();
   for (const tag of inhalt.tage) {
     // Je Tag einmal, auch wenn zwei Fruehstuecke dastehen.
@@ -474,21 +499,25 @@ export function vielfaltBefunde(inhalt: EssplanInhalt, vorwochen: readonly Vorwo
     }
   }
   for (const { n, name } of fruehstuecke.values()) {
-    if (n > FRUEHSTUECK_GLEICH_MAX) {
-      out.push({ art: "weich", regel: `Frühstück «${name}» an ${n} Tagen — keines öfter als ${FRUEHSTUECK_GLEICH_MAX}-mal`, wort: "", wo: "Woche" });
+    if (n > fruehstueckMax) {
+      out.push({ art: "weich", regel: `Frühstück «${name}» an ${n} Tagen — keines öfter als ${fruehstueckMax}-mal`, wort: "", wo: "Woche" });
     }
   }
 
-  const abende = new Map<string, { n: number; name: string }>();
-  for (const m of inhalt.tage.flatMap((t) => t.mahlzeiten.filter((x) => x.art === "abend"))) {
-    const k = gerichtSchluessel(m.gericht);
-    if (!k) continue;
-    const x = abende.get(k) ?? { n: 0, name: gerichtName(m.gericht) };
-    x.n++;
-    abende.set(k, x);
-  }
-  for (const { n, name } of abende.values()) {
-    if (n > 1) out.push({ art: "weich", regel: `Abendessen «${name}» ${n}-mal in der Woche — sieben verschiedene`, wort: "", wo: "Woche" });
+  if (kochweise === "frisch") {
+    const abende = new Map<string, { n: number; name: string }>();
+    for (const m of inhalt.tage.flatMap((t) => t.mahlzeiten.filter((x) => x.art === "abend"))) {
+      const k = gerichtSchluessel(m.gericht);
+      if (!k) continue;
+      const x = abende.get(k) ?? { n: 0, name: gerichtName(m.gericht) };
+      x.n++;
+      abende.set(k, x);
+    }
+    for (const { n, name } of abende.values()) {
+      if (n > 1) out.push({ art: "weich", regel: `Abendessen «${name}» ${n}-mal in der Woche — sieben verschiedene`, wort: "", wo: "Woche" });
+    }
+  } else {
+    out.push(...vorkochBefunde(inhalt));
   }
 
   if (vorwochen.length > 0) {
@@ -512,6 +541,85 @@ export function vielfaltBefunde(inhalt: EssplanInhalt, vorwochen: readonly Vorwo
         wort: "",
         wo: "Woche",
       });
+    }
+  }
+  return out;
+}
+
+// ── MEAL PREP ───────────────────────────────────────────────────────────────
+
+/**
+ * Haelt sich ein Meal-Prep-Plan an das, was der Prompt verlangt
+ * (kochweiseBlock in lib/essplan.ts)? WEICH wie die Abwechslung.
+ *
+ * Geprueft wird, was sich am Plan selbst ablesen laesst: wie oft am Tag
+ * "kochen" dasteht, ob das Mittagessen gekocht wird, ob Vorgekochtes eine
+ * Quelle hat (ein Tag mit «vorkochen» innert der Haltbarkeit) und wie oft
+ * dasselbe Gericht vorkommt. Nicht geprueft: die Zahl der Zutaten (sie
+ * stehen nur als Freitext in der Portion) — dafuer steht die Regel im Prompt.
+ *
+ * Ohne `zubereitung` (ein Modell ohne strenges Schema, Plaene vor dem
+ * 09.12.2026) faellt der Teil weg, der sie braucht: geraten wird nicht.
+ */
+export function vorkochBefunde(inhalt: EssplanInhalt): Verstoss[] {
+  const out: Verstoss[] = [];
+  const mitZubereitung = inhalt.tage.some((t) => t.mahlzeiten.some((m) => m.zubereitung));
+  if (mitZubereitung) {
+    inhalt.tage.forEach((tag, i) => {
+      const wo = datumKurz(tag.datum);
+      const gekocht = tag.mahlzeiten.filter((m) => m.zubereitung === "kochen");
+      if (gekocht.length > 1) {
+        out.push({
+          art: "weich",
+          regel: `${gekocht.length}-mal kochen an einem Tag (${gekocht.map((m) => MAHLZEIT_NAMEN[m.art]).join(", ")}) — höchstens einmal, mittags Vorgekochtes oder ohne Kochen`,
+          wort: "",
+          wo,
+        });
+      } else if (gekocht.some((m) => m.art === "mittag")) {
+        out.push({ art: "weich", regel: "Mittagessen frisch gekocht — mittags Vorgekochtes oder ohne Kochen", wort: "", wo });
+      }
+      // Die Quelle: ein Tag mit «vorkochen» innert der Haltbarkeit (Kochtag
+      // mitgezaehlt, also die zwei Tage davor). Derselbe Tag zaehlt nur fuer
+      // Abend und Snack — mittags ist das Vorgekochte vom Abend noch nicht da.
+      const ohneQuelle = (m: EssplanMahlzeit) => {
+        const bis = m.art === "abend" || m.art === "snack" ? i + 1 : i;
+        return !inhalt.tage.slice(Math.max(0, i - (VORKOCHEN_HALTBAR_TAGE - 1)), bis).some((t) => t.vorkochen);
+      };
+      const vorgekocht = tag.mahlzeiten.find((m) => m.zubereitung === "vorgekocht" && ohneQuelle(m));
+      if (vorgekocht) {
+        out.push({
+          art: "weich",
+          regel:
+            i === 0
+              ? "vorgekocht am ersten Tag — es ist noch nichts vorgekocht, also ohne Kochen"
+              : `vorgekocht, aber an den ${VORKOCHEN_HALTBAR_TAGE - 1} Tagen davor steht kein «vorkochen» (Vorgekochtes hält ${VORKOCHEN_HALTBAR_TAGE} Tage, der Kochtag mitgezählt) — am Kochtag eintragen, was für welche Mahlzeit vorgekocht wird`,
+          wort: gerichtName(vorgekocht.gericht).slice(0, 80),
+          wo: `${wo} ${MAHLZEIT_NAMEN[vorgekocht.art]}`,
+        });
+      }
+    });
+  }
+
+  // Dasselbe Gericht: hoechstens dreimal, nie mittags und abends am selben Tag.
+  const gerichte = new Map<string, { n: number; name: string }>();
+  for (const tag of inhalt.tage) {
+    const heute = new Map<string, string>();
+    for (const m of tag.mahlzeiten.filter((x) => x.art === "mittag" || x.art === "abend")) {
+      const k = gerichtSchluessel(m.gericht);
+      if (!k) continue;
+      if (heute.has(k)) {
+        out.push({ art: "weich", regel: `«${gerichtName(m.gericht)}» mittags und abends am selben Tag`, wort: "", wo: datumKurz(tag.datum) });
+        continue;
+      }
+      heute.set(k, m.gericht);
+      const x = gerichte.get(k) ?? { n: 0, name: gerichtName(m.gericht) };
+      x.n++;
+      gerichte.set(k, x);
+    }
+  }
+  for (const { n, name } of gerichte.values()) {
+    if (n > VORKOCHEN_GERICHT_MAX) {
+      out.push({ art: "weich", regel: `«${name}» ${n}-mal in der Woche — dasselbe Gericht höchstens ${VORKOCHEN_GERICHT_MAX}-mal`, wort: "", wo: "Woche" });
     }
   }
   return out;

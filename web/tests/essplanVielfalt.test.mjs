@@ -122,7 +122,8 @@ test("Namen: Anlass, Reste und Mengen fallen weg — so wie die Pläne in der Pr
   ];
   for (const [roh, soll] of faelle) assert.equal(V.gerichtName(roh), soll, roh);
   const abende = plan({ fruehstueck: ["Müesli", "Rührei", "Skyr", "Toast"], mittag: ["Linsensalat"], abend: ["Carbo-Loading: Pasta mit Tomatensauce", "Carbo-Loading: Risotto mit Erbsen", "Dal", "Chili", "Rösti", "Curry", "Quiche"] });
-  assert.deepEqual(V.vielfaltBefunde(abende, []).filter((x) => /Abendessen/.test(x.regel)), []);
+  // "Sieben verschiedene Abendessen" gilt seit dem 09.12.2026 nur fuer "frisch".
+  assert.deepEqual(V.vielfaltBefunde(abende, [], "frisch").filter((x) => /Abendessen/.test(x.regel)), []);
 });
 
 test("Reste: erkannt, wie sie dastehen — und ein Restaurant ist keiner", () => {
@@ -198,8 +199,10 @@ const ABWECHSLUNGSREICH = plan({
   abend: ["Linsencurry mit Reis", "Gemüse-Lasagne", "Chili sin Carne mit Reis", "Ofengemüse mit Halloumi", "Kürbisrisotto", "Shakshuka mit Brot", "Spinat-Gnocchi mit Tomaten"],
 });
 
-test("Prüfung: eine abwechslungsreiche Woche besteht ohne Befund", () => {
-  assert.deepEqual(V.vielfaltBefunde(ABWECHSLUNGSREICH, []), []);
+test("Prüfung: eine abwechslungsreiche Woche besteht ohne Befund — in beiden Kochweisen", () => {
+  assert.deepEqual(V.vielfaltBefunde(ABWECHSLUNGSREICH, [], "frisch"), []);
+  assert.deepEqual(V.vielfaltBefunde(ABWECHSLUNGSREICH, [], "vorkochen"), []);
+  assert.deepEqual(V.vielfaltBefunde(ABWECHSLUNGSREICH, []), [], "ohne Angabe: Vorkochen");
 });
 
 test("Prüfung: die Woche von 4d911757 vom 18.10. — Skyr und Joghurt im Kreis, viermal Reste, dreimal Bolognese", () => {
@@ -208,12 +211,22 @@ test("Prüfung: die Woche von 4d911757 vom 18.10. — Skyr und Joghurt im Kreis,
     mittag: ["Poulet mit Reis und Broccoli", "Poulet mit Reis und Rüebli", "Poulet mit Reis und Broccoli (Reste)", "Thon-Reis-Pfanne mit Gemüse", "Hackfleisch-Reis-Pfanne mit Broccoli (Reste vom Vortag)", "Poulet mit Reis und Zucchetti (Reste vom Mittwoch)", "Poulet mit Reis und Broccoli (Reste vom Donnerstag)"],
     abend: ["Spaghetti Bolognese", "Hackfleisch-Pfanne mit Zucchetti und Reis", "Spaghetti Bolognese (Reste)", "Poulet-Gemüsecurry mit Reis", "Poulet-Nudeln mit Tomatensauce", "Hackfleisch-Gemüse-Pfanne mit Reis", "Spaghetti Bolognese (Reste vom Dienstag)"],
   });
-  const regeln = V.vielfaltBefunde(woche, []).map((x) => x.regel);
+  const regeln = V.vielfaltBefunde(woche, [], "frisch").map((x) => x.regel);
   assert.ok(regeln.some((r) => /^Reste an 4 Mittagen/.test(r)), regeln.join(" | "));
   assert.ok(regeln.some((r) => /Frühstück «Naturjoghurt mit Beeren» an 4 Tagen/.test(r)), regeln.join(" | "));
   assert.ok(regeln.some((r) => /Frühstück «Skyr mit Haferflocken» an 3 Tagen/.test(r)), regeln.join(" | "));
   assert.ok(regeln.some((r) => /Abendessen «Spaghetti Bolognese» 3-mal/.test(r)), regeln.join(" | "));
-  assert.ok(V.vielfaltBefunde(woche, []).every((x) => x.art === "weich"), "Abwechslung lässt keinen Plan scheitern");
+  assert.ok(V.vielfaltBefunde(woche, [], "frisch").every((x) => x.art === "weich"), "Abwechslung lässt keinen Plan scheitern");
+
+  // Dieselbe Woche als Meal Prep (09.12.2026): Reste sind dort der Sinn der
+  // Sache, dreimal Bolognese aus einem Topf auch — fünfmal Poulet mit Reis
+  // und viermal dasselbe Frühstück nicht.
+  const vorkochen = V.vielfaltBefunde(woche, [], "vorkochen").map((x) => x.regel);
+  assert.ok(!vorkochen.some((r) => /^Reste an/.test(r)), vorkochen.join(" | "));
+  assert.ok(!vorkochen.some((r) => /Bolognese/.test(r)), vorkochen.join(" | "));
+  assert.ok(vorkochen.some((r) => /^«Poulet mit Reis und Broccoli» 5-mal in der Woche — dasselbe Gericht höchstens 3-mal/.test(r)), vorkochen.join(" | "));
+  assert.ok(vorkochen.some((r) => /Frühstück «Naturjoghurt mit Beeren» an 4 Tagen — keines öfter als 3-mal/.test(r)), vorkochen.join(" | "));
+  assert.ok(!vorkochen.some((r) => /Skyr/.test(r)), "dreimal dasselbe Frühstück ist beim Vorkochen erlaubt");
 });
 
 test("Prüfung: genau an der Grenze — drei Reste und zweimal dasselbe Frühstück sind erlaubt, eins mehr nicht", () => {
@@ -225,6 +238,7 @@ test("Prüfung: genau an der Grenze — drei Reste und zweimal dasselbe Frühst�
         abend: ABWECHSLUNGSREICH.tage.map((t) => t.mahlzeiten[2].gericht),
       }),
       [],
+      "frisch",
     ).map((x) => x.regel);
   assert.deepEqual(mit(E.RESTE_MITTAG_MAX, E.FRUEHSTUECK_GLEICH_MAX), []);
   assert.ok(mit(E.RESTE_MITTAG_MAX + 1, E.FRUEHSTUECK_GLEICH_MAX).some((r) => r.startsWith("Reste an")));
@@ -295,13 +309,227 @@ test("Anfrage: der Block steht nach den Vorlieben und vor dem Wunsch", () => {
   assert.doesNotMatch(E.baueAnfrage({ start: START, grundlage, vorlieben: null }), /<abwechslung>/);
 });
 
-test("Prompt: die alte Wiederhol-Regel ist weg, die neuen Grenzen sind dieselben, die geprüft werden", () => {
+test("Prompt: die alte Wiederhol-Regel ist weg, die Grenzen stehen je Kochweise und sind dieselben, die geprüft werden", () => {
   assert.doesNotMatch(E.ESSPLAN_SYSTEM, /Reste vom Abendessen als Mittagessen am nächsten Tag/);
   assert.doesNotMatch(E.ESSPLAN_SYSTEM, /zwei bis drei Frühstücke im Wechsel/);
   assert.doesNotMatch(E.ESSPLAN_SYSTEM, /WIEDERHOLBAR/);
-  assert.match(E.ESSPLAN_SYSTEM, new RegExp(`Mittagessen: höchstens ${E.RESTE_MITTAG_MAX} aus Resten`));
-  assert.match(E.ESSPLAN_SYSTEM, new RegExp(`keines öfter als ${E.FRUEHSTUECK_GLEICH_MAX}-mal`));
   assert.match(E.ESSPLAN_SYSTEM, new RegExp(`höchstens ${E.VORWOCHEN_GLEICH_MAX} Hauptmahlzeiten übernehmen`));
   assert.match(E.ESSPLAN_SYSTEM, /<abwechslung>/);
   assert.match(E.ESSPLAN_SYSTEM, /<vorwochen>/);
+  // Seit dem 09.12.2026: die Regeln INNERHALB der Woche nur im Block der
+  // gewaehlten Kochweise — das Modell sieht nie beide.
+  assert.match(E.ESSPLAN_SYSTEM, /steht in <kochweise>/);
+  assert.doesNotMatch(E.ESSPLAN_SYSTEM, /aus Resten|sieben verschiedene Gerichte/);
+
+  const frisch = E.kochweiseBlock("frisch");
+  assert.match(frisch, new RegExp(`Mittagessen: höchstens ${E.RESTE_MITTAG_MAX} aus Resten`));
+  assert.match(frisch, new RegExp(`keines öfter als ${E.FRUEHSTUECK_GLEICH_MAX}-mal`));
+  assert.match(frisch, /Abendessen: sieben verschiedene Gerichte/);
+
+  const vorkochen = E.kochweiseBlock("vorkochen");
+  assert.match(vorkochen, /Höchstens EINE Mahlzeit pro Tag mit zubereitung «kochen»/);
+  assert.match(vorkochen, /Mittagessen nie «kochen»/);
+  assert.match(vorkochen, new RegExp(`Dasselbe Gericht höchstens ${E.VORKOCHEN_GERICHT_MAX}-mal in der Woche`));
+  assert.match(vorkochen, new RegExp(`innert ${E.VORKOCHEN_HALTBAR_TAGE} Tagen gegessen`));
+  assert.match(vorkochen, new RegExp(`höchstens ${E.VORKOCHEN_ZUTATEN_MAX} je Gericht`));
+  assert.match(vorkochen, new RegExp(`keines öfter als ${E.VORKOCHEN_FRUEHSTUECK_GLEICH_MAX}-mal`));
+  assert.doesNotMatch(vorkochen, /aus Resten|sieben verschiedene/, "die Regeln, die zweimal am Tag kochen hiessen, stehen dort nicht");
+});
+
+test("Anfrage: ohne Wahl Meal Prep, mit «frisch» die Regeln vom 26.10. — nie beide", () => {
+  const grundlage = { proteinZielG: 130, proteinHerkunft: "Test", tage: ZEITRAUM.map((datum) => ({ datum, training: "Ruhetag", kcal: 2400, trinkenMinMl: 2000, trinkenMaxMl: 2500 })), fehlend: [] };
+  for (const vorlieben of [null, {}, { form: "vegan" }, { kochweise: "vorkochen" }, { kochweise: "unsinn" }]) {
+    const text = E.baueAnfrage({ start: START, grundlage, vorlieben });
+    assert.match(text, /<kochweise>\nVorkochen \(Meal Prep\)/, JSON.stringify(vorlieben));
+    assert.doesNotMatch(text, /Jeden Tag frisch kochen/);
+  }
+  const frisch = E.baueAnfrage({ start: START, grundlage, vorlieben: { kochweise: "frisch" } });
+  assert.match(frisch, /<kochweise>\nJeden Tag frisch kochen/);
+  assert.doesNotMatch(frisch, /Meal Prep/);
+  // Nach Haushalt und Vorlieben, vor Abwechslung und Wunsch.
+  const abwechslung = V.abwechslungBlock({ start: START, userId: "u", vorlieben: null, vorwochen: [] });
+  const t = E.baueAnfrage({ start: START, grundlage, vorlieben: { personen: 2 }, anweisung: "mehr Fisch", abwechslung });
+  const i = (x) => t.indexOf(x);
+  assert.ok(i("</haushalt>") < i("<kochweise>") && i("</kochweise>") < i("<abwechslung>") && i("</abwechslung>") < i("<wunsch>"), t);
+});
+
+// ── Meal Prep (09.12.2026) ──────────────────────────────────────────────────
+//
+// Die Bewertung: "Die KI Ernährungshilfe versteht das Prinzip von Meal Prep
+// nicht. Ich kann nicht 2 mal am Tag kochen mit 5 Zutaten pro Mahlzeit."
+// Entscheid Fynn: «Wählbar, Standard Meal Prep» (KOCHWEISEN, lib/essplan.ts).
+
+/** Eine Meal-Prep-Woche, wie der Prompt sie verlangt: drei Töpfe reichen fuer acht Mahlzeiten. */
+const [K, V_, O] = ["kochen", "vorgekocht", "ohne_kochen"];
+const MEAL_PREP_TAGE = [
+  // [Frühstück, Mittag, Abend, vorkochen]
+  [["Overnight Oats mit Beeren", O], ["Vollkornbrot mit Hüttenkäse und Gurke", O], ["Linsencurry mit Reis", K], "Linsencurry, 3 Portionen: heute Abend, Di- und Mi-Mittag"],
+  [["Overnight Oats mit Beeren", O], ["Linsencurry mit Reis", V_], ["Chili sin Carne mit Reis", K], "Chili, 3 Portionen: heute Abend, Mi-Abend, Do-Mittag"],
+  [["Overnight Oats mit Beeren", O], ["Linsencurry mit Reis", V_], ["Chili sin Carne mit Reis", V_], null],
+  [["Birchermüesli mit Apfel", O], ["Chili sin Carne mit Reis", V_], ["Ofengemüse mit Halloumi", K], "Ofengemüse, doppelte Menge: heute Abend, Fr-Mittag"],
+  [["Birchermüesli mit Apfel", O], ["Ofengemüse mit Halloumi", V_], ["Kürbisrisotto", K], "Kürbisrisotto, 2 Portionen: heute Abend, Sa-Mittag"],
+  [["Joghurt mit Granola", O], ["Kürbisrisotto", V_], ["Shakshuka mit Brot", K], null],
+  [["Joghurt mit Granola", O], ["Quinoa-Salat mit Kichererbsen", O], ["Spinat-Gnocchi mit Tomaten", K], null],
+];
+function mealPrep(aendern = () => {}) {
+  const w = {
+    tage: ZEITRAUM.map((datum, i) => {
+      const [f, m, a, vorkochen] = MEAL_PREP_TAGE[i];
+      return {
+        datum,
+        fokus: "",
+        mahlzeiten: [
+          { art: "fruehstueck", gericht: f[0], portion: "1 Portion", proteinG: 30, zeitpunkt: null, zubereitung: f[1] },
+          { art: "mittag", gericht: m[0], portion: "1 Portion", proteinG: 40, zeitpunkt: null, zubereitung: m[1] },
+          { art: "abend", gericht: a[0], portion: "1 Portion", proteinG: 40, zeitpunkt: null, zubereitung: a[1] },
+          { art: "snack", gericht: ["Apfel", "Banane"][i % 2], portion: "1 Stück", proteinG: 10, zeitpunkt: null, zubereitung: O },
+        ],
+        ...(vorkochen ? { vorkochen } : {}),
+      };
+    }),
+    einkaufsliste: [{ kategorie: "Vorrat", artikel: [{ name: "Reis", menge: "1 kg" }] }],
+    tipps: [],
+  };
+  aendern(w);
+  return w;
+}
+const mahlzeit = (w, tag, art) => w.tage[tag].mahlzeiten.find((m) => m.art === art);
+
+test("Meal Prep: eine Woche mit einmal Kochen am Tag und Vorgekochtem zu Mittag besteht ohne Befund", () => {
+  assert.deepEqual(V.vielfaltBefunde(mealPrep(), [], "vorkochen"), []);
+  assert.deepEqual(V.vorkochBefunde(mealPrep()), []);
+  // Dieselbe Woche wäre für «frisch» zu eintönig — dort gelten die Regeln vom 26.10.
+  const frisch = V.vielfaltBefunde(mealPrep(), [], "frisch").map((x) => x.regel);
+  assert.ok(frisch.some((r) => /Abendessen «Chili sin Carne mit Reis» 2-mal/.test(r)), frisch.join(" | "));
+  assert.ok(frisch.some((r) => /Frühstück «Overnight Oats mit Beeren» an 3 Tagen/.test(r)), frisch.join(" | "));
+});
+
+test("Meal Prep: zweimal kochen an einem Tag ist ein Befund — genau das, was die Bewertung beschreibt", () => {
+  const w = mealPrep((x) => {
+    mahlzeit(x, 2, "mittag").zubereitung = K;
+    mahlzeit(x, 2, "abend").zubereitung = K;
+  });
+  const b = V.vielfaltBefunde(w, [], "vorkochen");
+  assert.equal(b.length, 1, JSON.stringify(b));
+  assert.equal(b[0].art, "weich");
+  assert.equal(b[0].wo, E.datumKurz(ZEITRAUM[2]));
+  assert.match(b[0].regel, /^2-mal kochen an einem Tag \(Mittag, Abend\) — höchstens einmal, mittags Vorgekochtes oder ohne Kochen$/);
+  // Frühstück und Abend gekocht: auch zweimal.
+  const fruehUndAbend = mealPrep((x) => (mahlzeit(x, 6, "fruehstueck").zubereitung = K));
+  assert.match(V.vorkochBefunde(fruehUndAbend)[0]?.regel ?? "", /^2-mal kochen an einem Tag \(Frühstück, Abend\)/);
+});
+
+test("Meal Prep: ein frisch gekochtes Mittagessen ist ein Befund, auch wenn der Abend vorgekocht ist", () => {
+  const w = mealPrep((x) => (mahlzeit(x, 2, "mittag").zubereitung = K));
+  const b = V.vorkochBefunde(w);
+  assert.deepEqual(b.map((x) => [x.regel, x.wo]), [["Mittagessen frisch gekocht — mittags Vorgekochtes oder ohne Kochen", E.datumKurz(ZEITRAUM[2])]]);
+});
+
+test("Meal Prep: Vorgekochtes braucht einen Kochtag mit «vorkochen» davor — mittags nie vom selben Abend", () => {
+  // Am ersten Tag gibt es mittags noch nichts Vorgekochtes — das Curry wird erst abends gekocht.
+  const erster = V.vorkochBefunde(mealPrep((x) => (mahlzeit(x, 0, "mittag").zubereitung = V_)));
+  assert.deepEqual(
+    erster.map((b) => [b.regel, b.wo]),
+    [["vorgekocht am ersten Tag — es ist noch nichts vorgekocht, also ohne Kochen", `${E.datumKurz(ZEITRAUM[0])} Mittag`]],
+  );
+  // Abends darf es vom selben Tag sein (am Nachmittag vorgekocht).
+  assert.deepEqual(V.vorkochBefunde(mealPrep((x) => (mahlzeit(x, 0, "abend").zubereitung = V_))), []);
+
+  // Ohne «vorkochen» am ersten Tag hat das Curry am zweiten Tag keine Quelle;
+  // am dritten zählt der zweite Tag (Chili) — geprüft wird die Quelle, nicht das Gericht.
+  const b = V.vorkochBefunde(mealPrep((x) => delete x.tage[0].vorkochen));
+  assert.deepEqual(b.map((x) => x.wo), [`${E.datumKurz(ZEITRAUM[1])} Mittag`]);
+  assert.match(b[0].regel, /an den 2 Tagen davor steht kein «vorkochen» \(Vorgekochtes hält 3 Tage, der Kochtag mitgezählt\)/);
+  assert.equal(b[0].wort, "Linsencurry mit Reis");
+
+  // Drei Tage nach dem letzten Kochtag ist zu spät.
+  const spaet = V.vorkochBefunde(
+    mealPrep((x) => {
+      delete x.tage[4].vorkochen;
+      delete x.tage[5].vorkochen;
+      mahlzeit(x, 6, "mittag").zubereitung = V_;
+    }),
+  );
+  assert.ok(spaet.some((b) => b.wo === `${E.datumKurz(ZEITRAUM[6])} Mittag`), JSON.stringify(spaet));
+});
+
+test("Meal Prep: dasselbe Gericht höchstens dreimal und nie mittags und abends am selben Tag", () => {
+  const viermal = V.vorkochBefunde(mealPrep((x) => (mahlzeit(x, 4, "mittag").gericht = "Linsencurry mit Reis")));
+  assert.deepEqual(viermal.map((b) => b.regel), ["«Linsencurry mit Reis» 4-mal in der Woche — dasselbe Gericht höchstens 3-mal"]);
+  const gleicherTag = V.vorkochBefunde(mealPrep((x) => (mahlzeit(x, 5, "abend").gericht = "Kürbisrisotto")));
+  assert.deepEqual(gleicherTag.map((b) => [b.regel, b.wo]), [["«Kürbisrisotto» mittags und abends am selben Tag", E.datumKurz(ZEITRAUM[5])]]);
+  // Reste ohne Namen zählen nicht als Gericht.
+  assert.deepEqual(V.vorkochBefunde(mealPrep((x) => x.tage.slice(1, 6).forEach((t) => (t.mahlzeiten[1].gericht = "Reste vom Vorabend")))), []);
+});
+
+test("Meal Prep: ohne «zubereitung» (alter Plan, Modell ohne Schema) wird nicht geraten", () => {
+  const w = mealPrep((x) => {
+    for (const t of x.tage) {
+      delete t.vorkochen;
+      for (const m of t.mahlzeiten) delete m.zubereitung;
+    }
+  });
+  assert.deepEqual(V.vorkochBefunde(w), []);
+  // Die Zählung der Gerichte braucht keine Zubereitung.
+  w.tage[4].mahlzeiten[1].gericht = "Linsencurry mit Reis";
+  assert.equal(V.vorkochBefunde(w).length, 1);
+});
+
+test("Meal Prep: der Entwurf trägt Zubereitung und Vorkochen bis auf die Seite — Unsinn fällt weg", () => {
+  const roh = mealPrep((x) => {
+    x.tage[5].vorkochen = "nichts";
+    x.tage[6].vorkochen = "  ";
+    mahlzeit(x, 6, "abend").zubereitung = "grillieren";
+  });
+  const r = E.leseEntwurf(roh, ZEITRAUM);
+  assert.ok(r.ok, JSON.stringify(r.fehler));
+  const t = r.inhalt.tage;
+  assert.equal(t[0].vorkochen, "Linsencurry, 3 Portionen: heute Abend, Di- und Mi-Mittag");
+  assert.equal("vorkochen" in t[2], false);
+  assert.equal("vorkochen" in t[5], false, "«nichts» ist kein Vorkochen");
+  assert.equal("vorkochen" in t[6], false);
+  assert.equal(t[1].mahlzeiten.find((m) => m.art === "mittag").zubereitung, "vorgekocht");
+  assert.equal("zubereitung" in t[6].mahlzeiten.find((m) => m.art === "abend"), false, "nur die drei Werte");
+
+  const zeilen = E.tagZeilen(t[1]);
+  assert.match(zeilen[1], /^Mittag: Linsencurry mit Reis \(vorgekocht\) — 1 Portion/);
+  assert.match(zeilen[2], /^Abend: Chili sin Carne mit Reis — /, "kochen ist der Normalfall und steht nicht dabei");
+  assert.match(zeilen[0], /^Frühstück: Overnight Oats mit Beeren \(ohne Kochen\)/);
+  assert.equal(zeilen.at(-1), "Vorkochen: Chili, 3 Portionen: heute Abend, Mi-Abend, Do-Mittag");
+  assert.ok(!E.tagZeilen(t[2]).some((z) => z.startsWith("Vorkochen")));
+
+  // Im Coach-Kontext: dieselben Angaben, und welche Kochweise gilt.
+  const plan = { start: START, inhalt: r.inhalt, grundlage: { proteinZielG: 130, proteinHerkunft: "", tage: [], fehlend: [] }, erstelltAm: new Date() };
+  const b = E.kontextBlock({ versandtag: "Mo", vorlieben: null, spur: null, plan, heute: START });
+  assert.match(b, /M: Linsencurry mit Reis \[vorgekocht\]|M: Vollkornbrot mit Hüttenkäse und Gurke \[ohne Kochen\]/);
+  assert.match(b, /\| Vorkochen: Linsencurry, 3 Portionen/);
+  assert.match(b, /Kochweise im Plan: Vorkochen \(Meal Prep\), die Vorgabe/);
+  assert.match(E.kontextBlock({ versandtag: "Mo", vorlieben: { kochweise: "frisch" }, spur: null, plan, heute: START }), /Kochweise im Plan: jeden Tag frisch \(seine Wahl\)/);
+  // Die Kurznachricht nennt, was heute vorgekocht wird.
+  assert.match(E.kurznachricht({ plan, heute: START, ohneAngaben: false }), /\nVorkochen: Linsencurry, 3 Portionen/);
+});
+
+test("Meal Prep: die Angabe — nur «vorkochen» oder «frisch», ohne Angabe gilt Vorkochen", () => {
+  assert.equal(E.bereinigeVorlieben({ kochweise: "frisch" }).kochweise, "frisch");
+  assert.equal(E.bereinigeVorlieben({ kochweise: "mealprep" }).kochweise, undefined);
+  assert.equal(E.kochweiseVon(null), "vorkochen");
+  assert.equal(E.kochweiseVon({}), "vorkochen");
+  assert.equal(E.kochweiseVon({ kochweise: "frisch" }), "frisch");
+  assert.equal(E.kochweiseVon({ kochweise: "quatsch" }), "vorkochen");
+  assert.equal(E.hatVorlieben({ kochweise: "frisch" }), true);
+  assert.equal(E.vorliebenZeile({ form: "vegan", kochweise: "frisch" }), "vegan · kocht jeden Tag frisch");
+  assert.equal(E.vorliebenZeile({ kochweise: "vorkochen" }), "kocht vor (Meal Prep)");
+  assert.deepEqual(E.mergeVorlieben({ form: "vegan", kochweise: "frisch" }, { kochweise: "vorkochen" }), { form: "vegan", kochweise: "vorkochen" });
+});
+
+test("Meal Prep: das Schema verlangt Zubereitung und Vorkochen — so prüft der Code, was der Prompt verlangt", () => {
+  const tag = E.ESSPLAN_SCHEMA.properties.tage.items;
+  assert.ok(tag.required.includes("vorkochen"));
+  assert.deepEqual(tag.properties.vorkochen.type, ["string", "null"]);
+  const m = tag.properties.mahlzeiten.items;
+  assert.ok(m.required.includes("zubereitung"));
+  assert.deepEqual(m.properties.zubereitung.enum, ["kochen", "vorgekocht", "ohne_kochen"]);
+  // Strenges Schema: jede Eigenschaft steht in required.
+  assert.deepEqual([...m.required].sort(), Object.keys(m.properties).sort());
+  assert.deepEqual([...tag.required].sort(), Object.keys(tag.properties).sort());
 });
