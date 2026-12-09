@@ -11,6 +11,7 @@ import { linkCodes } from "@/db/schema";
 import { istSchnellKandidat, leseKurzbefehl, schnellAntwort, type SchnellZusatz } from "./engines/quickReply";
 import { beantworteBewertung } from "./bewertungAntwort";
 import { beantworteFahrtagFrage } from "./fahrtagAntwort";
+import { beantworteEssplanFrage } from "./essplanFrageAntwort";
 import { BESTWERTE_TAGE, radBestwerte } from "./leistungskurve";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState } from "./engines/state";
@@ -277,6 +278,25 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
         error: null,
       });
       return fahrtag.text;
+    }
+    // Die Antwort auf die Frage vor dem naechsten Essplan (lib/essplanFrageAntwort.ts):
+    // «Vorkochen» oder «Jeden Tag frisch», ohne Modell in die Angaben. Alles andere geht
+    // an den Coach. Ein Fehler hier verschluckt die Nachricht nie.
+    const kochweise = await beantworteEssplanFrage(userId, userText).catch((err) => {
+      console.error(`Essplan-Frage: Antwort fehlgeschlagen für ${userId}:`, err);
+      return null;
+    });
+    if (kochweise) {
+      await recordCoachTurn(userId, {
+        at: new Date().toISOString(),
+        channel: "messenger",
+        rounds: 0,
+        tools: [`essplan-frage:${kochweise.art}`],
+        closingUsed: false,
+        replyChars: kochweise.text.length,
+        error: null,
+      });
+      return kochweise.text;
     }
   }
 

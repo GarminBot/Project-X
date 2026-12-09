@@ -652,6 +652,18 @@ export type EssplanSpur = {
   versuche?: number;
   /** Wann das einmalige Angebot rausging (ISO-Tag). */
   angebotAm?: string;
+  /**
+   * Die einmalige Frage vor dem naechsten Plan (09.12.2026, lib/essplanFrage.ts):
+   * wann sie rausging (ISO-Tag) und fuer welchen Starttag sie fragte.
+   */
+  frageAm?: string;
+  frageStart?: string;
+  /**
+   * Was beim naechsten Plan anders sein soll («Gaeste am Samstag»), vom Coach
+   * mit manage_meal_plan (wunsch) gemerkt. Der naechste Plan liest ihn als
+   * <wunsch> und leert ihn (null). `am` = ISO-Tag, an dem er gesagt wurde.
+   */
+  wunsch?: { text: string; am: string } | null;
 };
 
 export type EssplanMahlzeit = {

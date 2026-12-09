@@ -144,6 +144,32 @@ export async function merkeEssplanSpur(userId: string, teil: EssplanSpur): Promi
     .where(eq(athleteProfiles.userId, userId));
 }
 
+/**
+ * Merkt den Wunsch fuer den naechsten Plan (manage_meal_plan wunsch) — oder
+ * loescht ihn mit `null`. Ersetzt einen frueheren ganz.
+ */
+export async function merkeWunsch(userId: string, wunsch: { text: string; am: string } | null): Promise<void> {
+  await merkeEssplanSpur(userId, { wunsch });
+}
+
+/**
+ * Leert den gemerkten Wunsch, wenn er noch DERSELBE ist, den der Plan gelesen
+ * hat. Ein Plan braucht 1-3 Minuten; sagt der Athlet in der Zeit etwas Neues,
+ * gehoert das in den naechsten Plan und darf hier nicht verschwinden.
+ */
+export async function leereWunsch(userId: string, gelesen: { text: string; am: string }): Promise<void> {
+  await db
+    .update(athleteProfiles)
+    .set({ essplanSpur: sql`${athleteProfiles.essplanSpur} || '{"wunsch": null}'::jsonb` })
+    .where(
+      and(
+        eq(athleteProfiles.userId, userId),
+        sql`${athleteProfiles.essplanSpur} -> 'wunsch' ->> 'text' = ${gelesen.text}`,
+        sql`${athleteProfiles.essplanSpur} -> 'wunsch' ->> 'am' = ${gelesen.am}`,
+      ),
+    );
+}
+
 /** Versandtag und Angaben — beide optional, geschrieben wird nur, was kommt. */
 export async function speichereEssplanEinstellung(
   userId: string,

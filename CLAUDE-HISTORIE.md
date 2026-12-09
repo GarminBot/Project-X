@@ -5281,3 +5281,24 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - Die Seite /ernaehrung im Browser: Der Wochenplan ist nur als HTML gerendert geprüft, das Formular nur am Quelltext.
   - Keine Messung an Produktionsdaten: Von hier gibt es keinen Zugriff auf die Produktionsdatenbank.
 - **Offen:** Erinnerungen, die der Coach vor einer Einheit geplant hat (`schedule_message`), gehen weiterhin raus, auch wenn die Einheit schon gemacht ist. Nur die Nachfrage nach dem Training entfällt (`nachfrageErledigt`). Ob das vorkommt, wäre an `scheduled_messages` der Produktion zu messen.
+
+**Einmalige Frage vor dem nächsten Ernährungsplan: Kochweise und Wunsch (2026-12-09):**
+- **Gefragt:** *„vor dem nächsten ernährungsplan, soll jeder kurz gefragt werden, wie er es nächste woche haben möchte.“* Per Rückfrage entschieden: «Nur einmal, jetzt» (wegen der Umstellung auf Meal Prep, danach ändert man es selbst) und «Kochweise + Wunsch» (Knöpfe «Vorkochen» / «Jeden Tag frisch», dazu frei, was nächste Woche anders ist).
+- **Gemacht:**
+  - **`lib/essplanFrage.ts` (neu, rein):** wann die Frage fällig ist (`essplanFrageFaellig`: am Tag vor dem Versandtag, 10 bis 20 Uhr Ortszeit, einmal, nur mit Versandtag und Einrichtung vor dem 09.12.2026 13:00 UTC), der feste Text mit zwei Knöpfen und dem Marker `[[essplan-frage: Datum]]`, die Mail, das Lesen der Knopf-Antwort und die feste Rückmeldung.
+  - **Gestellt im Takt des Essplans** (`pruefeEssplaene`, vor dem Plan selbst, hinter `darfProaktiv`) über `meldeAthleten`: Telegram, sonst WhatsApp, sonst Mail, immer im Chat. Danach `essplan_spur.frageAm`/`frageStart`; einmal je Konto über `sent_notifications` (`essplan-frage`, `kochweise-2026-12`).
+  - **Knopf ohne Modell** (`lib/essplanFrageAntwort.ts`), wie die Fahrtag-Rückfrage, in `lib/chatbot.ts` und `app/api/coach/route.ts`: «Vorkochen» oder «Jeden Tag frisch» setzt `ernaehrung_vorlieben.kochweise` und antwortet fest («Notiert: … Dein nächster Plan kommt am … ab 8 Uhr.»). Mit Zusatz oder nach einer späteren Frage des Coachs geht die Nachricht an den Coach.
+  - **Der Wunsch für den nächsten Plan:** `manage_meal_plan` `wunsch` merkt ihn in `essplan_spur.wunsch` (JSONB, keine Migration). Der nächste Plan jeder Quelle liest ihn als `<wunsch>` (gemerkter zuerst, `wunschFuerPlan`) und leert ihn nur, wenn er derselbe geblieben ist (`leereWunsch`). Nach 14 Tagen gilt er nicht mehr. Der Coach sieht im Kontext, dass die Frage offen ist und welcher Wunsch gemerkt ist.
+  - Der Marker kommt nie beim Modell an (`ohneCodeMarker`) und nie in die Anzeige.
+- **Was jetzt gilt:** REGELN.md, unter «Wochen-Ernährungsplan» der Punkt «Einmalige Frage vor dem nächsten Plan (09.12.2026 …)». Der Satz zu `<wunsch>` sagt jetzt, dass auch ein gemerkter Wunsch die Vielfalt- und Meal-Prep-Prüfung auslässt.
+- **Wann gefragt wird:** am Tag vor dem nächsten Versandtag des Kontos zwischen 10 und 20 Uhr (Takt alle 30 Minuten). Wer morgen seinen Versandtag hat, wird nach dem Deploy noch heute bis 20 Uhr gefragt, alle anderen am Vortag ihres Versandtags.
+- **Verifiziert:**
+  - Neu `tests/essplanFrage.test.mjs` (8 Tests) und in `essplanFluss` der ganze Weg gegen die lokale Datenbank, mit abgefangenem Telegram und Modell: um 7 Uhr keine Frage, um 13 Uhr mit beiden Knöpfen, kein zweites Mal, der Knopf setzt «frisch» ohne Modellaufruf, Freitext und eine spätere Frage gehen an den Coach, der Wunsch steht im nächsten Plan und ist danach weg, ein fremder Wunsch wird nicht geleert.
+  - Gegenproben, jede rot mit Testname: Hook im Messenger entfernt, Marker beim Modell, Fenster ab 8 Uhr, Stichtag `>` statt `>=`, Frage am Versandtag selbst, Reihenfolge der Wünsche, Ablauf nach 14 Tagen weg, Wunsch im Plan auf 300 gekürzt, Frage nach dem Plan noch offen, Knopf mit Zusatz angenommen, Wunsch nicht geleert, fremder Wunsch geleert, spätere Frage ignoriert, Spur nicht gesetzt, Wunsch nicht gelesen.
+  - `npx tsc --noEmit` ohne Fehler, eslint ohne Fehler (die 4 Warnungen in `chatbot.ts` und `coach/route.ts` gibt es schon auf main).
+  - Volle Web-Suite auf 78a3d21 (in zwei Teilen, weil ein Lauf am Stück das Zeitlimit von 28 Minuten überschritt): 7696 Tests, 7640 grün, 12 übersprungen. Rot 1 und abgebrochen 43: `sprachAufnahme` (1 und 4) und `streckenSuche` (39), wie im Basislauf (Node 22 hier, das Projekt verlangt ≥ 24). Die 94 Dateien, die etwas Berührtes prüfen: 1456 von 1456 grün.
+  - Vercel: beide Vorschauen (project-x, marketing_sniixx) für 78a3d21 fertig.
+- **Nicht verifiziert:**
+  - Wie die Frage live in Telegram, WhatsApp und Mail aussieht.
+  - Wie das echte Modell einen frei geschriebenen Wunsch merkt und im Plan umsetzt: Hier gibt es keinen OpenRouter-Schlüssel.
+  - Wer konkret gefragt wird und wann: Von hier gibt es keinen Zugriff auf die Produktionsdatenbank. Nachzusehen in `sent_notifications` (kind `essplan-frage`) und `essplan_spur->>'frageAm'`.

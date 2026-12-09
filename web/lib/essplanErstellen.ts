@@ -34,8 +34,21 @@ import { darfProaktiv } from "./budget";
 import { buildContext } from "./nutritionStore";
 import { getAthleteProfile } from "./repo";
 import { ladeEssplanGrundlage } from "./essplanGrundlage";
-import { ladeVorwochenPlaene, merkeEssplanSpur, speichereEssplan, type EssplanZeile } from "./essplanRepo";
-import { baueAnfrage, ESSPLAN_SCHEMA, ESSPLAN_SYSTEM, kochweiseVon, leseEntwurf, planPersonen, planZeitraum, proteinBefunde, verstoesse, type Verstoss } from "./essplan";
+import { ladeVorwochenPlaene, leereWunsch, merkeEssplanSpur, speichereEssplan, type EssplanZeile } from "./essplanRepo";
+import {
+  baueAnfrage,
+  ESSPLAN_SCHEMA,
+  ESSPLAN_SYSTEM,
+  kochweiseVon,
+  leseEntwurf,
+  offenerWunsch,
+  planPersonen,
+  planZeitraum,
+  proteinBefunde,
+  verstoesse,
+  wunschFuerPlan,
+  type Verstoss,
+} from "./essplan";
 import { abwechslungBlock, vielfaltBefunde } from "./essplanVielfalt";
 
 export type EssplanQuelle = "automatisch" | "seite" | "coach";
@@ -85,6 +98,13 @@ export async function erstelleEssplan(
   };
 
   const profile = await getAthleteProfile(userId);
+  // Der gemerkte Wunsch (die Frage vor dem naechsten Plan, manage_meal_plan
+  // wunsch, 09.12.2026) gehoert in DIESEN Plan, gleich auf welchem Weg er
+  // entsteht — automatisch, von der Seite oder vom Coach. Nach dem Speichern
+  // ist er weg (speichern, leereWunsch).
+  const gemerkt = offenerWunsch(profile.essplanSpur, opts.start);
+  const anweisung = wunschFuerPlan(opts.anweisung, gemerkt?.text);
+  const mitWunsch = { ...opts, anweisung, gemerkterWunsch: gemerkt ? (profile.essplanSpur?.wunsch ?? null) : null };
   // Dieselbe Schranke wie jeder ungefragte Modellaufruf: Probezeit und die
   // Notbremsen des Budgets (lib/budget.ts).
   const entscheid = await darfProaktiv(userId, ESSPLAN_LABEL);
@@ -124,7 +144,7 @@ export async function erstelleEssplan(
         inhalt: [
           {
             art: "text",
-            text: `<athlete_context>\n${kontext}\n</athlete_context>\n\n${baueAnfrage({ start: opts.start, grundlage, vorlieben, anweisung: opts.anweisung, nachbessern, abwechslung })}`,
+            text: `<athlete_context>\n${kontext}\n</athlete_context>\n\n${baueAnfrage({ start: opts.start, grundlage, vorlieben, anweisung, nachbessern, abwechslung })}`,
           },
         ],
       });
@@ -153,7 +173,7 @@ export async function erstelleEssplan(
       // das Gegenteil (Pruefer, 26.10.2026).
       // Dasselbe fuer Meal Prep (09.12.2026): "diese Woche koche ich jeden
       // Abend" waere sonst ein <nachbessern> gegen seinen eigenen Wunsch.
-      ...(opts.anweisung?.trim() ? [] : vielfaltBefunde(gelesen.inhalt, vorwochen, kochweiseVon(vorlieben))),
+      ...(anweisung ? [] : vielfaltBefunde(gelesen.inhalt, vorwochen, kochweiseVon(vorlieben))),
     ];
     const harte = befunde.filter((x) => x.art === "hart");
     const weiche = befunde.filter((x) => x.art === "weich");
@@ -171,16 +191,16 @@ export async function erstelleEssplan(
       console.warn(`Essplan ${userId} mit ${model}: nur weiche Befunde: ${nachbessern.slice(0, 3).join("; ")}`);
       continue;
     }
-    return speichern(userId, opts, gelesen.inhalt, grundlage, []);
+    return speichern(userId, mitWunsch, gelesen.inhalt, grundlage, []);
   }
 
-  if (nurWeich) return speichern(userId, opts, nurWeich.inhalt, grundlage, nurWeich.weich);
+  if (nurWeich) return speichern(userId, mitWunsch, nurWeich.inhalt, grundlage, nurWeich.weich);
   return fehlschlag(grund || "Kein brauchbarer Entwurf.", bezahlt);
 }
 
 async function speichern(
   userId: string,
-  opts: { start: string; quelle: EssplanQuelle; anweisung?: string | null },
+  opts: { start: string; quelle: EssplanQuelle; anweisung?: string | null; gemerkterWunsch?: { text: string; am: string } | null },
   inhalt: EssplanInhalt,
   grundlage: Awaited<ReturnType<typeof ladeEssplanGrundlage>>,
   weich: Verstoss[],
@@ -190,6 +210,11 @@ async function speichern(
     await merkeEssplanSpur(userId, { at: new Date().toISOString(), status: "erstellt", start: opts.start, grund: "", versuche: 0 });
   } catch (err) {
     console.error(`Essplan-Spur fuer ${userId} nicht schreibbar:`, err);
+  }
+  // Der gemerkte Wunsch steht jetzt im Plan (anweisung) — weg damit. Nur wenn
+  // er noch derselbe ist: einen neuen, waehrend der Plan entstand, behalten.
+  if (opts.gemerkterWunsch) {
+    await leereWunsch(userId, opts.gemerkterWunsch).catch((err) => console.error(`Essplan-Wunsch fuer ${userId} nicht geleert:`, err));
   }
   if (weich.length > 0) console.warn(`Essplan ${userId}: gespeichert mit weichen Befunden: ${beschreibe(weich).join("; ")}`);
   return { ok: true, plan, weich };
