@@ -26,6 +26,7 @@ Mehrbenutzer-Trainingscoach für Ausdauer- und Fitness-Sportarten (9 Sportarten)
 - Deutsch (Schweiz, „ss“ statt „ß“), Entscheide kurz begründen — Fynn entwickelt mit. Dateien als UTF-8.
 - Dev: `cd web && npm run dev` (Port 3000), vorher lokale Postgres und `npm run db:migrate`. Secrets in `web/.env.local`, nie committen.
 - Tests: `cd web && npm test` (auf schwachen Rechnern `--test-concurrency=3`), Website `cd site && npm test`, Typecheck `npx tsc --noEmit`. Nach Änderungen an `app/api/**` bei einem 404 zuerst `rm -rf web/.next`.
+- **Gezielt oder voll** (Fynn, 09.12.2026): Bei einer kleinen Änderung laufen die zugehörigen Tests, dazu jede Testdatei, die eine geänderte Datei oder einen geänderten Namen nennt (grep in `web/tests`, Pflicht), und `tsc`. Die volle Suite läuft bei Schema/Migration, Planungslogik, Prompts und Athletentexten, Testhilfen und vor grösseren Merges. Ein CI dafür gibt es nicht. Details: REGELN.md, «Arbeitsweise».
 - Produktions-Logs über das Vercel-MCP (`get_runtime_errors`, `get_runtime_logs`).
 - Ehrlich trennen zwischen „gebaut und getestet“ und „nicht verifizierbar“. Bei Session-Ende committen und pushen.
 - **Eigene PRs selbst mergen, ohne zu fragen** (Fynn, 26.11. und 06.12.2026: „Merge in zukunft von alleine. Hiermitt erzeile ich dir die erlaubnis“): sobald auf dem aktuellen Stand alles grün ist, als Squash, danach die Produktion nachsehen. Bedingungen und Ausnahmen (Migration noch nicht in Produktion, etwas offen gelassen): REGELN.md, «Arbeitsweise».

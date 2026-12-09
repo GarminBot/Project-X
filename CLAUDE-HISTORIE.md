@@ -5314,3 +5314,4 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
 - **Geprüft:**
   - `tests/aktionscodes.test.mjs` mit zwei neuen Tests (gegoogelt + Code zählt, Kanal bleibt Google; Flyer und Code zählt einmal) und einer Verdrahtungsprüfung für beide Registrierungen. Zusammen mit den Marketing-Tests 43 von 43 grün. Gegenprobe: mit dem alten Zähler wird der neue Test rot.
   - `npx tsc --noEmit` ohne Fehler.
+- **Testregel festgehalten:** Fynn fragte, ob es immer die volle Suite braucht („das sind ja extrem viele test suites“), und sagte dann: „Ja, festhalten“. Jetzt steht in REGELN.md («Arbeitsweise») und kurz in CLAUDE.md: Bei kleinen Änderungen laufen die gezielten Tests, dazu Pflicht-grep in `web/tests` nach geänderten Dateien und Namen, und `tsc`. Die volle Suite läuft nur bei Schema/Migration, Planungslogik, Prompts und Athletentexten, Testhilfen und vor grösseren Merges. Ein CI, das die Tests ausführt, gibt es nicht.
