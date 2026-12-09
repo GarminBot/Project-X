@@ -5292,3 +5292,13 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - Der Marker kommt nie beim Modell an (`ohneCodeMarker`) und nie in die Anzeige.
 - **Was jetzt gilt:** REGELN.md, unter «Wochen-Ernährungsplan» der Punkt «Einmalige Frage vor dem nächsten Plan (09.12.2026 …)». Der Satz zu `<wunsch>` sagt jetzt, dass auch ein gemerkter Wunsch die Vielfalt- und Meal-Prep-Prüfung auslässt.
 - **Wann gefragt wird:** am Tag vor dem nächsten Versandtag des Kontos zwischen 10 und 20 Uhr (Takt alle 30 Minuten). Wer morgen seinen Versandtag hat, wird nach dem Deploy noch heute bis 20 Uhr gefragt, alle anderen am Vortag ihres Versandtags.
+- **Verifiziert:**
+  - Neu `tests/essplanFrage.test.mjs` (8 Tests) und in `essplanFluss` der ganze Weg gegen die lokale Datenbank, mit abgefangenem Telegram und Modell: um 7 Uhr keine Frage, um 13 Uhr mit beiden Knöpfen, kein zweites Mal, der Knopf setzt «frisch» ohne Modellaufruf, Freitext und eine spätere Frage gehen an den Coach, der Wunsch steht im nächsten Plan und ist danach weg, ein fremder Wunsch wird nicht geleert.
+  - Gegenproben, jede rot mit Testname: Hook im Messenger entfernt, Marker beim Modell, Fenster ab 8 Uhr, Stichtag `>` statt `>=`, Frage am Versandtag selbst, Reihenfolge der Wünsche, Ablauf nach 14 Tagen weg, Wunsch im Plan auf 300 gekürzt, Frage nach dem Plan noch offen, Knopf mit Zusatz angenommen, Wunsch nicht geleert, fremder Wunsch geleert, spätere Frage ignoriert, Spur nicht gesetzt, Wunsch nicht gelesen.
+  - `npx tsc --noEmit` ohne Fehler, eslint ohne Fehler (die 4 Warnungen in `chatbot.ts` und `coach/route.ts` gibt es schon auf main).
+  - Volle Web-Suite auf 78a3d21 (in zwei Teilen, weil ein Lauf am Stück das Zeitlimit von 28 Minuten überschritt): 7696 Tests, 7640 grün, 12 übersprungen. Rot 1 und abgebrochen 43: `sprachAufnahme` (1 und 4) und `streckenSuche` (39), wie im Basislauf (Node 22 hier, das Projekt verlangt ≥ 24). Die 94 Dateien, die etwas Berührtes prüfen: 1456 von 1456 grün.
+  - Vercel: beide Vorschauen (project-x, marketing_sniixx) für 78a3d21 fertig.
+- **Nicht verifiziert:**
+  - Wie die Frage live in Telegram, WhatsApp und Mail aussieht.
+  - Wie das echte Modell einen frei geschriebenen Wunsch merkt und im Plan umsetzt: Hier gibt es keinen OpenRouter-Schlüssel.
+  - Wer konkret gefragt wird und wann: Von hier gibt es keinen Zugriff auf die Produktionsdatenbank. Nachzusehen in `sent_notifications` (kind `essplan-frage`) und `essplan_spur->>'frageAm'`.
