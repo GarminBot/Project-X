@@ -1,14 +1,21 @@
 {
-  "anzahl": 4,
-  "schnitt": 5,
+  "anzahl": 5,
+  "schnitt": 4.8,
   "verteilung": {
     "1": 0,
     "2": 0,
     "3": 0,
-    "4": 0,
+    "4": 1,
     "5": 4
   },
   "stimmen": [
+    {
+      "wert": 4,
+      "text": "Die Trainingsplanung ist super. Jedoch fallen mir viele KI basierte Fehler auf die ein wenig stören oder verwirren. \nManachm vergisst die KI dass das Training schon gemacht wurde. \nDie KI Ernährungshilfe versteht das Prinzip von Meal Prep nicht. Ich kann nicht 2 mal am Tag kochen mit 5 Zutaten pro Mahlzeit.",
+      "name": null,
+      "sportart": null,
+      "monat": "2026-12"
+    },
     {
       "wert": 5,
       "text": "Ich finde es toll das du 24/7 verfügbar bist und du weisst welches training am besten für mich passt",
