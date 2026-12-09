@@ -83,6 +83,7 @@ import { istZeitueberschreitung } from "@/lib/llm/rueckfall";
 import { ladeMahlzeitenFenster } from "@/lib/mahlzeitenFenster";
 import { beantworteBewertung } from "@/lib/bewertungAntwort";
 import { beantworteFahrtagFrage } from "@/lib/fahrtagAntwort";
+import { beantworteEssplanFrage } from "@/lib/essplanFrageAntwort";
 import { BESTWERTE_TAGE, radBestwerte } from "@/lib/leistungskurve";
 
 export const runtime = "nodejs";
@@ -205,6 +206,14 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
     });
     if (fahrtag) {
       return new Response(fahrtag.text, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    }
+    // Die Antwort auf die Frage vor dem naechsten Essplan (lib/essplanFrageAntwort.ts), derselbe Weg wie im Messenger.
+    const kochweise = await beantworteEssplanFrage(user.sub, lastUserMessage.content).catch((err) => {
+      console.error(`Essplan-Frage: Antwort fehlgeschlagen für ${user.sub}:`, err);
+      return null;
+    });
+    if (kochweise) {
+      return new Response(kochweise.text, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     }
   }
 

@@ -26,6 +26,8 @@ import { angebotFaellig, essplanFaellig, hatVorlieben, istVersandtag } from "./e
 import { ladeEssplanFuerStart, leseEssplanKandidaten, merkeEssplanSpur, type EssplanKandidat } from "./essplanRepo";
 import { ESSPLAN_LABEL, erstelleEssplan, type EssplanQuelle } from "./essplanErstellen";
 import { ANGEBOT_KIND, sendeEssplanAngebot, versendeEssplan } from "./essplanVersand";
+import { ESSPLAN_FRAGE_KIND, ESSPLAN_FRAGE_SCHLUESSEL, essplanFrageFaellig, essplanFrageMail, essplanFrageText } from "./essplanFrage";
+import type { MeldungErgebnis } from "./athletenMeldung";
 
 /** Reservierung eines automatischen Versuchs — je Starttag und Versuch genau ein Lauf. */
 const ERSTELLEN_KIND = "essplan-erstellen";
@@ -127,7 +129,22 @@ export function essplanImHintergrund(userId: string, auftrag: EssplanAuftrag, bu
   );
 }
 
-export type EssplanRundeErgebnis = { angebote: number; angestossen: number; fehler: string[]; verschoben?: number };
+export type EssplanRundeErgebnis = { angebote: number; angestossen: number; fehler: string[]; verschoben?: number; fragen?: number };
+
+/**
+ * Stellt die einmalige Frage vor dem naechsten Plan (lib/essplanFrage.ts) ueber
+ * lib/athletenMeldung.ts. Wirft nie (meldeAthleten faengt alles ab).
+ */
+export async function stelleEssplanFrage(userId: string, start: string): Promise<MeldungErgebnis> {
+  // Dynamisch wie im Versand: athletenMeldung zieht telegram und chatbot nach (Importkreis).
+  const [{ meldeAthleten }, profil] = await Promise.all([import("./athletenMeldung"), getAthleteProfile(userId)]);
+  return meldeAthleten(userId, {
+    kind: ESSPLAN_FRAGE_KIND,
+    dedupKey: ESSPLAN_FRAGE_SCHLUESSEL,
+    text: essplanFrageText({ start, vorlieben: profil.ernaehrungVorlieben }),
+    mail: (name) => essplanFrageMail(name, { start, vorlieben: profil.ernaehrungVorlieben, appUrl: publicAppUrl() }),
+  });
+}
 
 /**
  * Hoechstens so viele Anstoesse (Plan oder Angebot) je Takt (Chlauslauf-Audit,
@@ -174,6 +191,8 @@ export async function pruefeEssplaene(
   opts: {
     jetzt?: Date;
     anstossen?: (userId: string, auftrag: EssplanAuftrag) => Promise<{ ok: boolean; grund?: string }>;
+    /** Die Frage vor dem naechsten Plan stellen (Vorgabe stelleEssplanFrage). */
+    fragen?: (userId: string, start: string) => Promise<{ status: string; grund: string }>;
     kandidaten?: EssplanKandidat[];
     /** Hoechstens so viele Anstoesse in diesem Takt (Vorgabe ESSPLAN_ANSTOESSE_JE_TAKT). */
     hoechstens?: number;
@@ -184,9 +203,10 @@ export async function pruefeEssplaene(
 ): Promise<EssplanRundeErgebnis> {
   const jetzt = opts.jetzt ?? new Date();
   const anstossen = opts.anstossen ?? stosseEssplanAn;
+  const fragen = opts.fragen ?? stelleEssplanFrage;
   const hoechstens = opts.hoechstens ?? ESSPLAN_ANSTOESSE_JE_TAKT;
   const uhr = opts.uhr ?? Date.now;
-  const ergebnis: EssplanRundeErgebnis = { angebote: 0, angestossen: 0, fehler: [], verschoben: 0 };
+  const ergebnis: EssplanRundeErgebnis = { angebote: 0, angestossen: 0, fehler: [], verschoben: 0, fragen: 0 };
   let anstoesse = 0;
   // Ist noch Platz (Deckel) und Zeit (Frist)? Gefragt VOR jeder Abfrage eines
   // Kontos: ist beides aus, endet die Runde, statt fuer jedes uebrige Konto noch
@@ -233,6 +253,34 @@ export async function pruefeEssplaene(
       }
 
       if (!istVersandtag(k.versandtag)) continue;
+
+      // Die einmalige Frage vor dem naechsten Plan (lib/essplanFrage.ts): am
+      // Vortag des Versandtags, also nie im selben Takt wie der Plan. Reine
+      // Rechnung zuerst — gestellt ist sie nur einmal je Konto.
+      const frage = essplanFrageFaellig({
+        versandtag: k.versandtag,
+        coachIntroCompleted: k.coachIntroCompleted,
+        setupCompletedAt: k.setupCompletedAt,
+        heute,
+        stunde,
+        spur: k.spur,
+      });
+      if (frage.faellig) {
+        // Wie beim Angebot: wer den Coach gerade nicht erreichen kann, bekommt
+        // keine Frage, auf die niemand antworten kann. Die Frage bleibt offen
+        // und kommt vor dem naechsten Plan.
+        if (!(await darfProaktiv(k.userId, ESSPLAN_FRAGE_KIND)).erlaubt) continue;
+        anstoesse += 1;
+        const r = await fragen(k.userId, frage.start);
+        if (r.status === "fehler") {
+          ergebnis.fehler.push(`${k.userId}: Frage — ${r.grund}`);
+          continue;
+        }
+        await merkeEssplanSpur(k.userId, { frageAm: heute, frageStart: frage.start });
+        if (r.status !== "schon-gesendet") ergebnis.fragen = (ergebnis.fragen ?? 0) + 1;
+        continue;
+      }
+
       // Erst die reine Rechnung, dann die Datenbank: an sechs von sieben Tagen
       // und vor 8 Uhr endet es hier ohne Abfrage.
       const basis = { versandtag: k.versandtag, coachIntroCompleted: k.coachIntroCompleted, heute, stunde, jetztMs: jetzt.getTime(), spur: k.spur };

@@ -346,6 +346,122 @@ test("Meal Prep: zweimal am Tag kochen wird nachgebessert — gespeichert wird, 
   assert.match(await executeEssplanTool(id, { action: "einstellen", kochweise: "mealprep" }), /NICHT gespeichert \(ungültiger Wert\): kochweise/);
 });
 
+test("Frage vor dem naechsten Plan (09.12.2026): einmal am Vortag mit Knoepfen, der Knopf stellt ein, der Wunsch geht in den naechsten Plan und ist danach weg", async () => {
+  process.env.TELEGRAM_BOT_TOKEN = "123:test";
+  delete process.env.RESEND_API_KEY;
+  const { verschiebe, wochentagVon } = await import("../lib/essplan.ts");
+  const { beantworteEssplanFrage } = await import("../lib/essplanFrageAntwort.ts");
+  const { leereWunsch } = await import("../lib/essplanRepo.ts");
+  const morgen = verschiebe(heute, 1);
+  const id = await konto({
+    essplanVersandtag: wochentagVon(morgen),
+    setupCompletedAt: new Date("2026-11-01T10:00:00Z"),
+    ernaehrungVorlieben: { form: "vegetarisch" },
+  });
+  await db.insert(connections).values({ userId: id, provider: "telegram", externalId: "4712" });
+  const kandidaten = async () => (await leseEssplanKandidaten()).filter((k) => k.userId === id);
+  const angestossen = [];
+  const anstossen = async (userId, auftrag) => (angestossen.push({ userId, ...auftrag }), { ok: true });
+  // Heute 12:00 UTC ist in Zuerich 13 oder 14 Uhr — im Fenster, Sommer wie Winter.
+  const mittag = new Date(`${heute}T12:00:00Z`);
+  netz.telegram.length = 0;
+
+  // Am Morgen (vor 10 Uhr Ortszeit) noch nicht.
+  const frueh = await pruefeEssplaene({ jetzt: new Date(`${heute}T07:00:00Z`), anstossen, kandidaten: await kandidaten() });
+  assert.equal(frueh.fragen, 0);
+  assert.equal(netz.telegram.length, 0);
+
+  const r = await pruefeEssplaene({ jetzt: mittag, anstossen, kandidaten: await kandidaten() });
+  assert.equal(r.fragen, 1, JSON.stringify(r));
+  assert.deepEqual(r.fehler, []);
+  assert.equal(angestossen.length, 0, "am Vortag entsteht kein Plan");
+  assert.equal(netz.telegram.length, 1);
+  const tg = netz.telegram[0];
+  assert.match(tg.text, /Morgen \(\w\w \d\d\.\d\d\.\) kommt dein nächster Ernährungsplan/);
+  assert.match(tg.text, /Ohne Antwort plane ich mit «Vorkochen»\./);
+  assert.doesNotMatch(tg.text, /\[\[|essplan-frage/, "kein Marker im Text");
+  assert.deepEqual(
+    tg.reply_markup.inline_keyboard.flat().map((k) => [k.text, k.callback_data]),
+    [
+      ["Vorkochen", "a:0"],
+      ["Jeden Tag frisch", "a:1"],
+    ],
+  );
+  const spur = (await profil(id)).essplanSpur;
+  assert.equal(spur.frageAm, heute);
+  assert.equal(spur.frageStart, morgen);
+  const chat = await db.select().from(coachMessages).where(eq(coachMessages.userId, id));
+  assert.equal(chat.length, 1);
+  assert.match(chat[0].content, new RegExp(`\\[\\[essplan-frage: ${morgen}\\]\\]`), "im Chat steht der Marker fuer die Antwort");
+
+  // Einmal: der naechste Takt fragt nicht nochmals.
+  const zweiter = await pruefeEssplaene({ jetzt: mittag, anstossen, kandidaten: await kandidaten() });
+  assert.equal(zweiter.fragen, 0);
+  assert.equal(netz.telegram.length, 1);
+
+  // Freier Text geht an den Coach — der Knopf stellt ein, ohne Modell.
+  anfragen = [];
+  assert.equal(await beantworteEssplanFrage(id, "Vorkochen, und am Samstag kommen Gäste"), null);
+  const antwort = await beantworteEssplanFrage(id, "Jeden Tag frisch");
+  assert.equal(antwort?.art, "frisch");
+  assert.match(antwort.text, new RegExp(`^Notiert: «Jeden Tag frisch»\\. Dein nächster Plan kommt am \\w\\w ${morgen.slice(8, 10)}\\.${morgen.slice(5, 7)}\\. ab 8 Uhr\\.`));
+  assert.equal(anfragen.length, 0, "kein Modellaufruf");
+  let p = await profil(id);
+  assert.equal(p.ernaehrungVorlieben.kochweise, "frisch");
+  assert.equal(p.ernaehrungVorlieben.form, "vegetarisch", "der Rest der Angaben bleibt");
+  const verlauf = await db.select().from(coachMessages).where(eq(coachMessages.userId, id));
+  assert.deepEqual(verlauf.map((m) => m.role).sort(), ["assistant", "assistant", "user"], "Frage, Antwort, feste Rueckmeldung");
+  // Fragt der Coach danach etwas anderes, gehoert die Antwort zu ihm.
+  await db.insert(coachMessages).values({ userId: id, role: "assistant", content: "Wie lief der Lauf? [[antworten: Gut|Streng]]" });
+  assert.equal(await beantworteEssplanFrage(id, "Vorkochen"), null);
+  assert.equal((await profil(id)).ernaehrungVorlieben.kochweise, "frisch");
+
+  // Der Wunsch: gemerkt mit dem Werkzeug, gelesen vom naechsten Plan, danach weg.
+  assert.match(
+    await executeEssplanTool(id, { action: "wunsch", anweisung: "Am Samstag kommen zwei Gäste zum Znacht" }),
+    /^Gemerkt für den nächsten Plan: «Am Samstag kommen zwei Gäste zum Znacht»\. Der nächste Plan \(kommt am \w+\) berücksichtigt ihn, danach ist er weg\./,
+  );
+  p = await profil(id);
+  assert.deepEqual(p.essplanSpur.wunsch, { text: "Am Samstag kommen zwei Gäste zum Znacht", am: heute });
+  // Ein anderer Wunsch als der gelesene wird nicht geleert (er kam, waehrend der Plan entstand).
+  await leereWunsch(id, { text: "etwas anderes", am: heute });
+  assert.equal((await profil(id)).essplanSpur.wunsch?.text, "Am Samstag kommen zwei Gäste zum Znacht");
+
+  anfragen = [];
+  antworten = [planJson()];
+  const plan = await erstelleEssplan(id, { start: heute, quelle: "automatisch" });
+  assert.ok(plan.ok, plan.grund);
+  assert.match(text(anfragen[0]), /<wunsch>\\nAm Samstag kommen zwei Gäste zum Znacht\\n<\/wunsch>/);
+  assert.match(text(anfragen[0]), /<kochweise>\\nJeden Tag frisch kochen/, "die per Knopf gewaehlte Kochweise gilt");
+  p = await profil(id);
+  assert.equal(p.essplanSpur.wunsch, null, "nach dem Plan ist der Wunsch weg");
+  assert.equal((await plaene(id))[0].anweisung, "Am Samstag kommen zwei Gäste zum Znacht");
+
+  // Der naechste Plan hat keinen Wunsch mehr.
+  anfragen = [];
+  antworten = [planJson()];
+  assert.ok((await erstelleEssplan(id, { start: heute, quelle: "seite" })).ok);
+  assert.doesNotMatch(text(anfragen[0]), /<wunsch>\\n/, "kein Wunsch-Block (der Systemtext nennt <wunsch> nur)");
+
+  // Gemerkter Wunsch und einer beim Erstellen: beide, der gemerkte zuerst, derselbe nur einmal.
+  await executeEssplanTool(id, { action: "wunsch", anweisung: "Mittwoch bis Freitag bin ich weg" });
+  anfragen = [];
+  antworten = [planJson()];
+  assert.ok((await erstelleEssplan(id, { start: heute, quelle: "coach", anweisung: "Mehr Linsen" })).ok);
+  assert.match(text(anfragen[0]), /<wunsch>\\nMittwoch bis Freitag bin ich weg\\nMehr Linsen\\n<\/wunsch>/);
+  await executeEssplanTool(id, { action: "wunsch", anweisung: "Mehr Linsen" });
+  anfragen = [];
+  antworten = [planJson()];
+  assert.ok((await erstelleEssplan(id, { start: heute, quelle: "coach", anweisung: "mehr linsen" })).ok);
+  assert.match(text(anfragen[0]), /<wunsch>\\nMehr Linsen\\n<\/wunsch>/);
+
+  // Leer loescht.
+  await executeEssplanTool(id, { action: "wunsch", anweisung: "Gäste am Sonntag" });
+  assert.equal(await executeEssplanTool(id, { action: "wunsch", anweisung: "  " }), "Wunsch für den nächsten Plan gelöscht.");
+  assert.equal((await profil(id)).essplanSpur.wunsch, null);
+  delete process.env.TELEGRAM_BOT_TOKEN;
+});
+
 test("Versand: Telegram bekommt die Kurzfassung mit Link, der Chat dieselbe — ohne Telegram die Mail mit allem", async () => {
   process.env.TELEGRAM_BOT_TOKEN = "123:test";
   process.env.RESEND_API_KEY = "re_test_essplan";

@@ -369,6 +369,7 @@ export function ohneCodeMarker(inhalt: string): string {
     .replace(RE_PDF, "")
     .replace(RE_BEWERTUNG, "")
     .replace(RE_FAHRTAG, "")
+    .replace(RE_ESSPLAN_FRAGE, "")
     .replace(RE_ABO, "")
     .trimEnd();
 }
@@ -377,6 +378,11 @@ export function ohneCodeMarker(inhalt: string): string {
 // (lib/fahrtagPlanB.ts). Setzt nur der Code; ahmte das Modell ihn nach, gaelte ein
 // «Klappt nicht» danach als Absage eines Tages, nach dem niemand gefragt hat.
 const RE_FAHRTAG = /\[\[\s*fahrtag-frage\s*:[^\]]{0,40}\]\]/gi;
+
+// Seit dem 09.12.2026: nach welchem Plan die Frage vor dem naechsten Essplan fragt
+// (lib/essplanFrage.ts). Setzt nur der Code; ahmte das Modell ihn nach, setzte ein
+// «Vorkochen» danach die Kochweise, ohne dass jemand gefragt hat.
+const RE_ESSPLAN_FRAGE = /\[\[\s*essplan-frage\s*:[^\]]{0,40}\]\]/gi;
 
 // Seit dem 18.10.2026: welcher Schritt der Bewertungsfrage zuletzt gestellt
 // wurde (lib/bewertung.ts). Setzt nur der Code; in der Anzeige nimmt ihn

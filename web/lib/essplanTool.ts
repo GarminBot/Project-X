@@ -1,7 +1,7 @@
 // Coach-Werkzeug fuer den Wochen-Ernaehrungsplan.
 //
 // Der Coach aendert, was dem Athleten gehoert (CLAUDE.md, Regel 8) — dazu
-// gehoert der Plan und alles, woraus er entsteht. Vier Aktionen:
+// gehoert der Plan und alles, woraus er entsteht. Die Aktionen:
 //
 //   einstellen    Versandtag und Angaben (Form, Allergien, Abneigungen,
 //                 Budget, Kochzeit, Kochweise). Der Weg, auf dem das Angebot vom
@@ -9,6 +9,10 @@
 //                 Versandtag.
 //   erstellen     neu, im Hintergrund (eigene Invocation, lib/essplanRunde.ts)
 //                 — der Plan kommt danach als Nachricht mit Link.
+//   wunsch        merken, was beim NAECHSTEN Plan anders sein soll ("am
+//                 Samstag kommen Gaeste") — die Antwort auf die Frage vor dem
+//                 naechsten Plan (lib/essplanFrage.ts, 09.12.2026). Der Plan
+//                 liest ihn als <wunsch> und leert ihn (lib/essplanErstellen.ts).
 //   tauschen      eine Mahlzeit ersetzen. OHNE Modellaufruf: der Coach hat das
 //                 Ersatzgericht im Gespraech schon formuliert. Gegen Form und
 //                 Allergien geprueft wie jeder Entwurf.
@@ -57,14 +61,14 @@ import {
   zeitraumText,
   type MahlzeitArt,
 } from "./essplan";
-import { aendereEssplanInhalt, ladeAktuellenEssplan, speichereEssplanEinstellung } from "./essplanRepo";
+import { aendereEssplanInhalt, ladeAktuellenEssplan, merkeWunsch, speichereEssplanEinstellung } from "./essplanRepo";
 import { pdfMarker } from "./chatMarker";
 import { istPdfArt, PDF_ARTEN, PDF_NAMEN, type PdfArt } from "./essplanDatei";
 import { stosseEssplanAn } from "./essplanRunde";
 import { erstelleEssplan } from "./essplanErstellen";
 
 export type EssplanToolInput = {
-  action: "einstellen" | "erstellen" | "tauschen" | "einkaufsliste" | "pdf";
+  action: "einstellen" | "erstellen" | "wunsch" | "tauschen" | "einkaufsliste" | "pdf";
   datei?: string;
   personen?: number;
   fuerAlle?: string;
@@ -90,11 +94,11 @@ export type EssplanToolInput = {
 export const ESSPLAN_TOOL: Anthropic.Tool = {
   name: "manage_meal_plan",
   description:
-    "Wochen-Ernaehrungsplan: einstellen (Versandtag, Ernaehrungsform, Allergien, Abneigungen, Budget, Kochzeit, Kochweise, Personen), erstellen (neu, im Hintergrund), tauschen (eine Mahlzeit ersetzen), einkaufsliste (lesen), pdf (Einkaufsliste oder Essensplan als Datei schicken).",
+    "Wochen-Ernaehrungsplan: einstellen (Versandtag, Ernaehrungsform, Allergien, Abneigungen, Budget, Kochzeit, Kochweise, Personen), erstellen (neu, im Hintergrund), wunsch (merken, was beim naechsten Plan anders sein soll), tauschen (eine Mahlzeit ersetzen), einkaufsliste (lesen), pdf (Einkaufsliste oder Essensplan als Datei schicken).",
   input_schema: {
     type: "object",
     properties: {
-      action: { type: "string", enum: ["einstellen", "erstellen", "tauschen", "einkaufsliste", "pdf"] },
+      action: { type: "string", enum: ["einstellen", "erstellen", "wunsch", "tauschen", "einkaufsliste", "pdf"] },
       datei: { type: "string", enum: ["einkaufsliste", "essensplan", "beide"], description: "pdf: welche Datei. Ohne Angabe die Einkaufsliste." },
       personen: { type: "integer", minimum: PERSONEN_MIN, maximum: PERSONEN_MAX, description: "Fuer wie viele Personen eingekauft wird (er mitgezaehlt)." },
       versandtag: { type: "string", enum: [...VERSANDTAGE, KEIN_PLAN], description: "Tag, an dem der Plan kommt; 'aus' = kein Plan." },
@@ -109,7 +113,11 @@ export const ESSPLAN_TOOL: Anthropic.Tool = {
         enum: KOCHWEISEN.map((k) => k.id),
         description: "vorkochen = Meal Prep (hoechstens einmal am Tag kochen, mittags Vorgekochtes; die Vorgabe), frisch = jeden Tag frisch kochen. Wirkt ab dem naechsten Plan.",
       },
-      anweisung: { type: "string", description: "erstellen: Wunsch fuer diesen Plan." },
+      anweisung: {
+        type: "string",
+        description:
+          "erstellen: Wunsch fuer diesen Plan. wunsch: was beim NAECHSTEN Plan anders sein soll (Gaeste, Tage weg, Lust auf etwas) — ERSETZT den gemerkten, also den ganzen Text; leer = loeschen.",
+      },
       datum: { type: "string", description: "tauschen: YYYY-MM-DD." },
       mahlzeit: { type: "string", enum: [...MAHLZEIT_ARTEN] },
       nummer: { type: "integer", description: "tauschen, bei mehreren Snacks: der wievielte (1 = erster)." },
@@ -181,6 +189,18 @@ export async function executeEssplanTool(userId: string, input: EssplanToolInput
       );
     }
     return teile.join(" ");
+  }
+
+  if (input.action === "wunsch") {
+    const text = input.anweisung?.trim().slice(0, MAX_ANWEISUNG) ?? "";
+    await merkeWunsch(userId, text ? { text, am: heute } : null);
+    if (!text) return "Wunsch für den nächsten Plan gelöscht.";
+    const tag = leseVersandtag(profile.essplanVersandtag);
+    const wann =
+      tag && tag !== KEIN_PLAN
+        ? `Der nächste Plan (kommt am ${VERSANDTAG_NAMEN[tag]}) berücksichtigt ihn, danach ist er weg.`
+        : "Er bekommt keinen Wochenplan von selbst — der Wunsch gilt für den nächsten, den du erstellst (biete das an).";
+    return `Gemerkt für den nächsten Plan: «${text}». ${wann} Der aktuelle Plan bleibt, wie er ist.`;
   }
 
   if (input.action === "erstellen") {

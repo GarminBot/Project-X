@@ -170,6 +170,14 @@ export const MAHLZEIT_NAMEN: Record<MahlzeitArt, string> = {
 export const MAX_ALLERGIEN_TEXT = 200;
 export const MAX_ABNEIGUNGEN = 300;
 export const MAX_ANWEISUNG = 300;
+/**
+ * Der <wunsch> im Plan kann aus ZWEI Wuenschen bestehen: dem gemerkten
+ * (essplan_spur.wunsch, aus der Frage vor dem naechsten Plan) und dem beim
+ * Erstellen genannten — je hoechstens MAX_ANWEISUNG.
+ */
+export const MAX_WUNSCH_IM_PLAN = 2 * MAX_ANWEISUNG + 1;
+/** So lange gilt ein gemerkter Wunsch; danach ist er von einer anderen Woche. */
+export const WUNSCH_GILT_TAGE = 14;
 
 // ── BEREINIGUNG ─────────────────────────────────────────────────────────────
 
@@ -258,6 +266,33 @@ export function zeitraumText(start: string): string {
 /** Gilt ein Plan, der an `start` beginnt, heute noch? */
 export function planGiltAm(start: string, heute: string): boolean {
   return start <= heute && heute <= verschiebe(start, 6);
+}
+
+// ── DER WUNSCH FUER DEN NAECHSTEN PLAN (09.12.2026) ─────────────────────────
+
+/**
+ * Der gemerkte Wunsch (essplan_spur.wunsch), solange er gilt — sonst null.
+ * Aelter als WUNSCH_GILT_TAGE gehoert er zu einer anderen Woche.
+ */
+export function offenerWunsch(spur: EssplanSpur | null | undefined, heute: string): { text: string; am: string } | null {
+  const w = spur?.wunsch;
+  if (!w || typeof w.text !== "string" || !w.text.trim() || typeof w.am !== "string") return null;
+  if (w.am < verschiebe(heute, -WUNSCH_GILT_TAGE)) return null;
+  return { text: w.text.trim().slice(0, MAX_ANWEISUNG), am: w.am };
+}
+
+/**
+ * Der <wunsch> eines Plans: der gemerkte zuerst, dann der beim Erstellen
+ * genannte. Nennt der Coach beim Erstellen denselben Wunsch nochmals, steht er
+ * einmal da.
+ */
+export function wunschFuerPlan(explizit: string | null | undefined, gemerkt: string | null | undefined): string | null {
+  const teile: string[] = [];
+  for (const t of [gemerkt, explizit]) {
+    const s = t?.trim().slice(0, MAX_ANWEISUNG);
+    if (s && !teile.some((x) => x.toLowerCase() === s.toLowerCase())) teile.push(s);
+  }
+  return teile.length > 0 ? teile.join("\n") : null;
 }
 
 // ── FAELLIGKEIT ─────────────────────────────────────────────────────────────
@@ -1602,7 +1637,7 @@ export function baueAnfrage(p: {
       : "",
     kochweiseBlock(kochweiseVon(v)),
     p.abwechslung?.trim() ?? "",
-    p.anweisung?.trim() ? `<wunsch>\n${p.anweisung.trim().slice(0, MAX_ANWEISUNG)}\n</wunsch>` : "",
+    p.anweisung?.trim() ? `<wunsch>\n${p.anweisung.trim().slice(0, MAX_WUNSCH_IM_PLAN)}\n</wunsch>` : "",
     p.nachbessern && p.nachbessern.length > 0
       ? `<nachbessern>\nDer erste Entwurf verstiess dagegen — diesmal NICHT:\n${p.nachbessern.map((x) => `- ${x}`).join("\n")}\n</nachbessern>`
       : "",
@@ -1798,6 +1833,18 @@ export function kontextBlock(p: {
       ? "Kochweise im Plan: jeden Tag frisch (seine Wahl). Will er lieber vorkochen: manage_meal_plan einstellen mit kochweise vorkochen, wirkt ab dem nächsten Plan."
       : `Kochweise im Plan: Vorkochen (Meal Prep)${p.vorlieben?.kochweise ? "" : ", die Vorgabe"} — höchstens einmal am Tag kochen, mittags Vorgekochtes oder ohne Kochen. Will er jeden Tag frisch kochen: manage_meal_plan einstellen mit kochweise frisch, wirkt ab dem nächsten Plan.`,
   );
+  // Die Frage vor dem naechsten Plan (lib/essplanFrage.ts) ist offen, bis der
+  // Plan fuer ihren Starttag da ist. Die Knoepfe beantwortet der Code; was er
+  // frei dazu schreibt, landet hier beim Coach.
+  if (p.spur?.frageStart && p.spur.frageAm && (!p.plan || p.plan.start < p.spur.frageStart)) {
+    zeilen.push(
+      `Du hast ihn am ${datumKurz(p.spur.frageAm)} gefragt, wie er den Plan ab ${datumKurz(p.spur.frageStart)} haben will: Kochweise, und ob nächste Woche etwas anders ist. Nennt er die Kochweise: einstellen mit kochweise. Nennt er etwas für nächste Woche (Gäste, Tage weg, Lust auf etwas): manage_meal_plan wunsch — der nächste Plan berücksichtigt es. Den Plan dafür NICHT jetzt erstellen, ausser er will ihn sofort.`,
+    );
+  }
+  const wunsch = offenerWunsch(p.spur, p.heute);
+  if (wunsch) {
+    zeilen.push(`Sein Wunsch für den nächsten Plan (am ${datumKurz(wunsch.am)} gemerkt): «${wunsch.text}». Der nächste Plan berücksichtigt ihn, danach ist er weg. Ändern oder ergänzen: manage_meal_plan wunsch mit dem ganzen neuen Text.`);
+  }
   if (p.spur?.status === "laeuft" && p.spur.at && laeuftGerade(p.spur, p.jetztMs ?? Date.now())) {
     zeilen.push("Ein neuer Plan wird GERADE erstellt — er kommt in ein, zwei Minuten als eigene Nachricht. Nenne keine Gerichte daraus, bevor er da ist.");
   }
