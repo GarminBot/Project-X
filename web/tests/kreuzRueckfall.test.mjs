@@ -45,6 +45,13 @@ globalThis.fetch = async (url, init) => {
     { status: 200, headers: { "content-type": "application/json" } },
   );
 };
+// Alle Importe stehen VOR dem ersten test()/after(). node:test startet die
+// angemeldeten Tests schon, waehrend das Modul noch an einem spaeteren
+// top-level await haengt. Stand dieser Import frueher weiter unten und dauerte
+// er unter Last laenger als die Tests davor, lief `after` (echtes fetch zurueck)
+// VOR den mitSparModell-Tests — die riefen dann das echte OpenRouter (401).
+// Gemessen 09.12.2026: unter CPU-Last 3 von 5 Laeufen rot.
+const { mitSparModell } = await import("../lib/coach.ts");
 after(() => {
   globalThis.fetch = echterFetch;
 });
@@ -200,7 +207,7 @@ test("Quelltext-Guards: kein Haiku-Rueckfall mehr, Frist 120 s", () => {
 // automatisch und am Budget-Waechter vorbei bei Anthropic. Diese Faelle
 // pruefen die Kette UEBER mitSparModell mit exakt der Verdrahtung, die die
 // Aufrufer seit dem Fix benutzen (stark = rueckfallModellFuer(guenstig)).
-const { mitSparModell } = await import("../lib/coach.ts");
+// (mitSparModell ist oben importiert, vor dem ersten test().)
 
 test("mitSparModell: unplausibles GLM-Ergebnis wiederholt mit FLASH — nie mit Anthropic", async () => {
   const r = await mitSparModell(
