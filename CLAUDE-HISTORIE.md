@@ -5302,3 +5302,16 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - Wie die Frage live in Telegram, WhatsApp und Mail aussieht.
   - Wie das echte Modell einen frei geschriebenen Wunsch merkt und im Plan umsetzt: Hier gibt es keinen OpenRouter-Schlüssel.
   - Wer konkret gefragt wird und wann: Von hier gibt es keinen Zugriff auf die Produktionsdatenbank. Nachzusehen in `sent_notifications` (kind `essplan-frage`) und `essplan_spur->>'frageAm'`.
+
+## Aktionscode-Zähler zählt jede Einlösung (2026-12-09)
+
+- **Anlass:** Fynn fragte, woher das neue Konto vom 09.12. kam (30 Tage Probezeit). Nur lesend in der Produktion nachgesehen: 16 Bonustage, die nur `wendeAktionscodeAn` setzt, also Code CHLAUSLAUF eingetippt. Die Herkunft war aber `google-suche` (Cookie: von google.com auf die Startseite, eine Minute vor der Registrierung), und /admin zeigte für CHLAUSLAUF 0 Anmeldungen, weil der Zähler nur die Flyer-Kampagne las. Fynn: „Ja, umbauen“.
+- **Gebaut:**
+  - Migration `0126_herkunft_aktionscode`: Spalte `marketing_herkunft.aktionscode` (nullable) und ein Nachtrag für die Konten, die vor der Spalte einen Aktionscode eingelöst haben (Bonustage > 0 seit dem 06.11., ohne Empfehlung). In der Produktion traf das nur lesend nachgesehen genau ein Konto.
+  - Beide Registrierungen (E-Mail-Route und `/willkommen`) geben `legeHerkunftAn` den Code mit. Der Kanal bleibt, wie er war.
+  - `zaehleAktionscodeAnmeldungen` zählt je Code jedes Konto einmal, das den Code eingelöst hat oder über die Kampagne kam. /admin schreibt „Anmeldungen mit dem Code oder über den Flyer“.
+  - Regel in REGELN.md («Aktionscodes», Herkunft) nachgeführt.
+- **Geprüft:**
+  - `tests/aktionscodes.test.mjs` mit zwei neuen Tests (gegoogelt + Code zählt, Kanal bleibt Google; Flyer und Code zählt einmal) und einer Verdrahtungsprüfung für beide Registrierungen. Zusammen mit den Marketing-Tests 43 von 43 grün. Gegenprobe: mit dem alten Zähler wird der neue Test rot.
+  - `npx tsc --noEmit` ohne Fehler.
+- **Testregel festgehalten:** Fynn fragte, ob es immer die volle Suite braucht („das sind ja extrem viele test suites“), und sagte dann: „Ja, festhalten“. Jetzt steht in REGELN.md («Arbeitsweise») und kurz in CLAUDE.md: Bei kleinen Änderungen laufen die gezielten Tests, dazu Pflicht-grep in `web/tests` nach geänderten Dateien und Namen, und `tsc`. Die volle Suite läuft nur bei Schema/Migration, Planungslogik, Prompts und Athletentexten, Testhilfen und vor grösseren Merges. Ein CI, das die Tests ausführt, gibt es nicht.

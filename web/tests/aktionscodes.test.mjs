@@ -159,6 +159,39 @@ test("wer den Code eintippt statt zu scannen, zählt zur Kampagne des Flyers", a
   }
 });
 
+test("erst gegoogelt, dann den Code eingetippt: der Kanal bleibt Google, /admin zählt ihn trotzdem (09.12.2026)", async () => {
+  // So kam am 09.12.2026 das erste Chlauslauf-Konto: das Cookie brachte die
+  // Google-Suche mit, die Kampagne des Flyers fehlte, der Zähler blieb bei 0.
+  const google = { am: NACH_STICHTAG.toISOString(), seite: "/", verweis: "www.google.com" };
+  const mitCode = await konto();
+  const ohneCode = await konto();
+  try {
+    const vorher = (await zaehleAktionscodeAnmeldungen()).get("CHLAUSLAUF");
+    await legeHerkunftAn({ userId: mitCode, herkunft: { erster: google, letzter: google }, empfohlen: false, aktionscode: CHLAUS.code, einwilligung: false, jetzt: NACH_STICHTAG });
+    await legeHerkunftAn({ userId: ohneCode, herkunft: { erster: google, letzter: google }, empfohlen: false, einwilligung: false, jetzt: NACH_STICHTAG });
+    const [h] = await db.select().from(marketingHerkunft).where(eq(marketingHerkunft.userId, mitCode));
+    assert.equal(h.kanal, "google-suche", "der Code ändert die Herkunft nicht");
+    assert.equal(h.kampagne, null);
+    assert.equal(h.aktionscode, "CHLAUSLAUF");
+    const [o] = await db.select().from(marketingHerkunft).where(eq(marketingHerkunft.userId, ohneCode));
+    assert.equal(o.aktionscode, null);
+    assert.equal((await zaehleAktionscodeAnmeldungen()).get("CHLAUSLAUF"), vorher + 1, "nur das Konto mit dem Code zählt");
+  } finally {
+    await weg(mitCode, ohneCode);
+  }
+});
+
+test("über den Flyer UND mit dem Code: das Konto zählt einmal, nicht zweimal", async () => {
+  const id = await konto();
+  try {
+    const vorher = (await zaehleAktionscodeAnmeldungen()).get("CHLAUSLAUF");
+    await legeHerkunftAn({ userId: id, herkunft: herkunftAusAktionscode(CHLAUS, NACH_STICHTAG), empfohlen: false, aktionscode: CHLAUS.code, einwilligung: false, jetzt: NACH_STICHTAG });
+    assert.equal((await zaehleAktionscodeAnmeldungen()).get("CHLAUSLAUF"), vorher + 1);
+  } finally {
+    await weg(id);
+  }
+});
+
 // ── VERDRAHTUNG ────────────────────────────────────────────────────────────
 
 test("beide Registrierungswege: Code prüfen VOR dem Anlegen, Bonus DANACH, Herkunft mit Ersatz", () => {
@@ -173,6 +206,7 @@ test("beide Registrierungswege: Code prüfen VOR dem Anlegen, Bonus DANACH, Herk
     assert.ok(pruefen > 0 && angelegt > pruefen, `${datei}: der Code muss VOR dem Anlegen geprüft werden`);
     assert.ok(bonus > angelegt, `${datei}: der Bonus eines Aktionscodes fehlt oder kommt vor dem Konto`);
     assert.match(t, /herkunftAusAktionscode\(aktion\)/, `${datei}: ohne Cookie fehlt die Kampagne des Codes`);
+    assert.match(t, /aktionscode: aktion\?\.code \?\? null/, `${datei}: der eingelöste Code fehlt in der Herkunft — /admin zählt ihn dann nicht`);
     assert.match(t, /abgelaufenMeldung\(/, `${datei}: ein abgelaufener Code sagt nicht, bis wann er galt`);
   }
 });

@@ -538,8 +538,9 @@ export default async function AdminDashboard({
             </details>
           )}
           {/* Aktionscodes (lib/aktionscodes.ts): einer für viele, auf einem
-              Flyer. Gezählt über die Kampagne — auch wer den QR-Code scannt
-              und den Code dann löscht, zählt mit. */}
+              Flyer. Gezählt wird, wer den Code eingelöst hat (auch nach einer
+              Google-Suche) oder über die Kampagne kam — auch wer den QR-Code
+              scannt und den Code dann löscht, zählt mit. */}
           {AKTIONSCODES.length > 0 && (
             <div className="mt-3 border-t border-hairline pt-2.5">
               <p className="text-[12.5px] font-semibold text-ink">Aktionscodes</p>
@@ -551,7 +552,7 @@ export default async function AdminDashboard({
                       {a.gesamtTage} Tage, gültig bis {gueltigBisText(a)}
                     </span>
                     <span className="text-muted">
-                      {aktionsAnmeldungen ? `${aktionsAnmeldungen.get(a.code) ?? 0} Anmeldungen über die Kampagne` : "Anmeldungen nicht lesbar"}
+                      {aktionsAnmeldungen ? `${aktionsAnmeldungen.get(a.code) ?? 0} Anmeldungen mit dem Code oder über den Flyer` : "Anmeldungen nicht lesbar"}
                     </span>
                   </li>
                 ))}

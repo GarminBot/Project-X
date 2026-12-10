@@ -8,7 +8,7 @@
 //     atomar reserviert und bei einem späteren Fehlschlag wieder freigegeben.
 //   Aktionscode (lib/aktionscodes.ts) — einer für viele, auf einem Flyer;
 //     nichts zu reservieren, nur gültig oder abgelaufen.
-import { eq, inArray, sql } from "drizzle-orm";
+import { eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { athleteProfiles, marketingHerkunft } from "@/db/schema";
 import { AKTIONSCODES, aktionscodeLage, bonusTageFuer, gueltigBisText, type Aktionscode } from "./aktionscodes";
@@ -107,18 +107,31 @@ export function herkunftAusAktionscode(aktion: Aktionscode, jetzt: Date = new Da
   return k ? { erster: k, letzter: k } : null;
 }
 
-/** Wie viele Konten über die Kampagne eines Aktionscodes kamen — für /admin. */
+/**
+ * Wie viele Konten ein Aktionscode gebracht hat — für /admin. Ein Konto zählt,
+ * wenn es den Code eingelöst hat (marketing_herkunft.aktionscode, seit 0126)
+ * ODER über die Kampagne seines Flyers kam (QR-Code gescannt, Code danach
+ * gelöscht). Jedes Konto einmal, auch wenn beides zutrifft.
+ *
+ * Bis zum 09.12.2026 zählte nur die Kampagne. Wer zuerst gegoogelt und den
+ * Code dann eingetippt hatte, trug die Herkunft aus dem Cookie (google-suche)
+ * und fehlte im Zähler, obwohl er 30 Tage bekam.
+ */
 export async function zaehleAktionscodeAnmeldungen(): Promise<Map<string, number>> {
+  const codes = AKTIONSCODES.map((a) => a.code);
   const kampagnen = AKTIONSCODES.map((a) => a.kampagne.utm_campaign);
   const zahl = new Map<string, number>(AKTIONSCODES.map((a) => [a.code, 0]));
-  if (kampagnen.length === 0) return zahl;
+  if (codes.length === 0) return zahl;
   const zeilen = await db
-    .select({ kampagne: marketingHerkunft.kampagne, n: sql<number>`count(*)` })
+    .select({ aktionscode: marketingHerkunft.aktionscode, kampagne: marketingHerkunft.kampagne, n: sql<number>`count(*)` })
     .from(marketingHerkunft)
-    .where(inArray(marketingHerkunft.kampagne, kampagnen))
-    .groupBy(marketingHerkunft.kampagne);
+    .where(or(inArray(marketingHerkunft.aktionscode, codes), inArray(marketingHerkunft.kampagne, kampagnen)))
+    .groupBy(marketingHerkunft.aktionscode, marketingHerkunft.kampagne);
   for (const a of AKTIONSCODES) {
-    zahl.set(a.code, Number(zeilen.find((z) => z.kampagne === a.kampagne.utm_campaign)?.n ?? 0));
+    const n = zeilen
+      .filter((z) => z.aktionscode === a.code || z.kampagne === a.kampagne.utm_campaign)
+      .reduce((summe, z) => summe + Number(z.n), 0);
+    zahl.set(a.code, n);
   }
   return zahl;
 }
