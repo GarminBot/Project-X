@@ -193,7 +193,8 @@ test("Strava (10.12.2026): vor dem Knopf steht, was Stravas Policy 2.1 verlangt 
   const zeile = s.slice(s.indexOf("const offeneZeile ="), s.indexOf("/* Garmin, zweiter Schritt"));
   assert.equal(s.split("src={STRAVA_GRAFIK.verbinden.src}").length - 1, 1, "Stravas Knopf steht mehr als einmal auf der Seite");
   const schritt = zeile.slice(zeile.indexOf("{offenlegung ? ("), zeile.indexOf(') : p.kind === "api-key" ? ('));
-  assert.ok(schritt.indexOf("{offenlegung}") < schritt.indexOf("src={STRAVA_GRAFIK.verbinden.src}"), "der Strava-Knopf steht nicht hinter der Offenlegung");
+  const text = schritt.indexOf("{offenlegung}");
+  assert.ok(text >= 0 && schritt.indexOf("src={STRAVA_GRAFIK.verbinden.src}") > text, "der Strava-Knopf steht nicht hinter der Offenlegung");
   // Ist Strava voll, kein Aufklapper — dann steht der Ausweg in der Zeile.
   assert.match(zeile, /p\.id === "strava" && stravaVoll \? \(\s*\/\/[^\n]*\n\s*<p [^>]*>\{STRAVA_VOLL_TEXT\}<\/p>/);
 });

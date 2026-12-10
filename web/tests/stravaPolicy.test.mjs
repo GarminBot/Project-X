@@ -30,6 +30,13 @@ delete process.env.TELEGRAM_BOT_TOKEN;
 delete process.env.RESEND_API_KEY;
 
 const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+// a steht vor b, und BEIDE stehen da. Ein blosses indexOf(a) < indexOf(b) ist
+// auch wahr, wenn a fehlt (-1): die Gegenprobe ohne Rueckfrage blieb so gruen.
+const vorher = (text, a, b) => {
+  const i = text.indexOf(a);
+  const j = text.indexOf(b);
+  return i >= 0 && j > i;
+};
 
 const { db } = await import("../db/index.ts");
 const { users, connections, activities, coachMessages } = await import("../db/schema.ts");
@@ -122,7 +129,7 @@ test("Webhook statt Polling: Strava hoechstens alle sechs Stunden aus dem Hinter
   // Der Abgleich steht direkt nach dem Speichern, mit demselben Fenster.
   const s = sync.slice(sync.indexOf("export async function syncStravaForUser"));
   assert.ok(
-    s.indexOf("await upsertActivities(userId, items);") < s.indexOf("await gleicheStravaLoeschungenAb(userId, items.map((i) => i.externalId), afterUnix);"),
+    vorher(s, "await upsertActivities(userId, items);", "await gleicheStravaLoeschungenAb(userId, items.map((i) => i.externalId), afterUnix);"),
     "der Abgleich nach dem Abruf fehlt",
   );
 });
@@ -132,12 +139,14 @@ test("der Webhook loescht nur nach Rueckfrage — und nie direkt", () => {
   assert.doesNotMatch(r, /deleteConnection\(/, "der Webhook nimmt die Verbindung wieder ohne Daten weg");
   assert.match(r, /event\?\.aspect_type === "delete"/, "Loesch-Ereignisse werden ignoriert (Policy 6.3)");
   const entzug = r.slice(r.indexOf("if (deauthorized) {", r.indexOf("after(")));
-  assert.ok(entzug.indexOf("stravaEntzugBestaetigt(userId)") < entzug.indexOf("loescheStravaNachEntzug(userId)"), "Entzug ohne Rueckfrage");
-  assert.match(r, /loescheBeiStravaGeloeschte\(userId, String\(event!\.object_id\)\)/);
+  assert.ok(vorher(entzug, "if (!(await stravaEntzugBestaetigt(userId))) {", "await loescheStravaNachEntzug(userId);"), "Entzug ohne Rueckfrage");
+  // Das Loesch-Ereignis kommt durch den Zaehler und loest die Loeschung aus.
+  assert.match(r, /if \(newActivity \|\| deauthorized \|\| geloeschteAktivitaet\) \{/, "Loesch-Ereignisse erreichen after() nicht");
+  assert.match(r, /if \(geloeschteAktivitaet\) \{\s*const weg = await loescheBeiStravaGeloeschte\(userId, String\(event!\.object_id\)\);/);
   // Das Trennen bei uns bestaetigt ebenfalls, NACH dem Loeschen.
   const t = lies("../lib/verbindungTrennen.ts");
   const tr = t.slice(t.indexOf("export async function trenneVerbindung"));
-  assert.ok(tr.indexOf("await loescheVerbindungUndDaten(userId, provider);") < tr.indexOf('bestaetigeStravaLoeschung(userId, "getrennt", stravaVerbindungId)'));
+  assert.ok(vorher(tr, "await loescheVerbindungUndDaten(userId, provider);", 'bestaetigeStravaLoeschung(userId, "getrennt", stravaVerbindungId)'));
 });
 
 test("Datenschutzerklaerung: ein Abschnitt zu Strava mit allem, was Policy 2.1 und 7.3 verlangen", () => {
