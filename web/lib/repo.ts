@@ -6194,6 +6194,58 @@ export async function deleteActivitiesBySource(userId: string, source: string) {
     .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.source, source)));
 }
 
+// Einzelne Aktivitaeten einer Quelle ueber ihre Kennung beim Anbieter loeschen
+// — fuer Strava, wenn der Athlet sie dort geloescht hat (Policy 6.3,
+// lib/stravaLoeschung.ts). Gibt zurueck, wie viele Zeilen weg sind.
+export async function deleteActivitiesByExternalIds(userId: string, source: string, externalIds: string[]): Promise<number> {
+  if (externalIds.length === 0) return 0;
+  const weg = await db
+    .delete(activitiesTable)
+    .where(
+      and(
+        eq(activitiesTable.userId, userId),
+        eq(activitiesTable.source, source),
+        inArray(activitiesTable.externalId, externalIds),
+      ),
+    )
+    .returning({ id: activitiesTable.id });
+  return weg.length;
+}
+
+// Steht diese Aktivitaet einer Quelle bei uns?
+export async function hatAktivitaetMitKennung(userId: string, source: string, externalId: string): Promise<boolean> {
+  const [zeile] = await db
+    .select({ id: activitiesTable.id })
+    .from(activitiesTable)
+    .where(
+      and(
+        eq(activitiesTable.userId, userId),
+        eq(activitiesTable.source, source),
+        eq(activitiesTable.externalId, externalId),
+      ),
+    )
+    .limit(1);
+  return Boolean(zeile);
+}
+
+// Die Kennungen beim Anbieter aller Aktivitaeten einer Quelle ab einem Tag
+// (Datum der Einheit, ISO). Der Abgleich nach dem Strava-Abruf vergleicht sie
+// mit dem, was Strava fuer dasselbe Fenster geliefert hat.
+export async function getExternalIdsSeit(userId: string, source: string, abDatum: string): Promise<string[]> {
+  const zeilen = await db
+    .select({ externalId: activitiesTable.externalId })
+    .from(activitiesTable)
+    .where(
+      and(
+        eq(activitiesTable.userId, userId),
+        eq(activitiesTable.source, source),
+        gte(activitiesTable.date, abDatum),
+        isNotNull(activitiesTable.externalId),
+      ),
+    );
+  return zeilen.map((z) => z.externalId).filter((k): k is string => typeof k === "string");
+}
+
 // Löscht ein Konto KOMPLETT — users-Zeile plus per ON DELETE CASCADE alles,
 // was daran hängt (Profil, Verbindungen inkl. Tokens, Aktivitäten,
 // Gesundheitsdaten, Pläne, Chat-Verlauf, Mahlzeiten, Gedächtnis, Wettkämpfe,

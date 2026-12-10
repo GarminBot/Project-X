@@ -137,7 +137,7 @@ export const metadata = { title: "Verbindungen" };
  * Training dienen. Deckt sich mit „Daten aus Google-Diensten" in
  * content/datenschutz.md; steht bei Google Health und Google Kalender.
  */
-const KI_HINWEIS_GOOGLE =
+const KI_HINWEIS =
   "Ausschnitte davon gehen, wie alle deine Daten, an ein Sprachmodell, damit der Coach antworten kann — zum Training von Modellen dürfen sie nicht verwendet werden.";
 
 /**
@@ -152,10 +152,17 @@ const KI_HINWEIS_GOOGLE =
  * der Knopf zu Google. Wer verbindet, hat sie gelesen. Bis zum 06.12.2026
  * stand sie als langer Absatz in der Liste (Fynn: „lasse den text bei den
  * geräten weg. Nur titel und 4-5 worte max“).
+ *
+ * STRAVA (10.12.2026): dieselbe Stelle im Weg, aus Stravas API-Policy 2.1 und
+ * 7.2. Vor dem Zugriff muss der Athlet erfahren, welche Daten kommen, wie
+ * sie kommen, wie er widerruft, wie er löschen lässt und dass das Löschen
+ * bestätigt wird (lib/stravaLoeschung.ts). Darunter Stravas eigener Knopf.
+ * Ist Strava voll, gibt es keinen Aufklapper, sondern STRAVA_VOLL_TEXT.
  */
-const GOOGLE_OFFENLEGUNG: Partial<Record<ConnectionProvider, string>> = {
-  google_health: `Sniixx liest über Google Health deine Trainings, Schlaf, Ruhepuls, HRV, SpO2, Gewicht, Schritte und die Liste deiner Geräte, um deinen Trainingsplan zu steuern, deine Erholung einzuschätzen und dir nach dem Training eine Rückmeldung zu geben. ${KI_HINWEIS_GOOGLE} Beim Trennen werden diese Daten gelöscht.`,
-  google_calendar: `Sniixx liest über Google Kalender deine Termine, ohne etwas zu ändern, um Trainings in freie Fenster zu legen. Titel und Ort nur, wenn du sie pro Kalender freigibst. ${KI_HINWEIS_GOOGLE} Beim Trennen werden diese Daten gelöscht.`,
+const OFFENLEGUNG: Partial<Record<ConnectionProvider, string>> = {
+  strava: `Sniixx liest über Strava deine Aktivitäten, auch private, mit Puls, Leistung, Strecke und Segmenten, dazu Profil, Ausrüstung und Zonen, um deinen Trainingsplan zu steuern und dir nach dem Training eine Rückmeldung zu geben. Neue Aktivitäten meldet Strava von selbst. Andere Athleten sehen sie nie. ${KI_HINWEIS} Widerrufen kannst du hier mit «Trennen» oder bei Strava unter Einstellungen › Meine Apps. Dann werden diese Daten gelöscht, und Sniixx bestätigt es dir. Was du bei Strava löschst, verschwindet auch hier.`,
+  google_health: `Sniixx liest über Google Health deine Trainings, Schlaf, Ruhepuls, HRV, SpO2, Gewicht, Schritte und die Liste deiner Geräte, um deinen Trainingsplan zu steuern, deine Erholung einzuschätzen und dir nach dem Training eine Rückmeldung zu geben. ${KI_HINWEIS} Beim Trennen werden diese Daten gelöscht.`,
+  google_calendar: `Sniixx liest über Google Kalender deine Termine, ohne etwas zu ändern, um Trainings in freie Fenster zu legen. Titel und Ort nur, wenn du sie pro Kalender freigibst. ${KI_HINWEIS} Beim Trennen werden diese Daten gelöscht.`,
 };
 
 type Provider = {
@@ -931,12 +938,12 @@ export default async function VerbindungenPage({
    */
   const offeneZeile = (p: Provider) => {
     const mfa = p.id === "garmin" && garminMfaPending;
-    const offenlegung = GOOGLE_OFFENLEGUNG[p.id];
+    const offenlegung = p.id === "strava" && stravaVoll ? undefined : OFFENLEGUNG[p.id];
     // Garmin und die Indoor-Plattformen: Aufklaerung und Passwortfeld hinter
     // einem Aufklapper. Der Aufklapper IST die Zeile — Kopf links, der
     // Verbinden-Knopf rechts wie bei allen anderen, das Formular darunter.
     // Google ebenso: dort steht im Aufklapper die Offenlegung, und erst
-    // darunter der Weg zu Google (GOOGLE_OFFENLEGUNG).
+    // darunter der Weg zu Google (OFFENLEGUNG), bei Strava Stravas Knopf.
     const mitAufklapper =
       (p.kind === "garmin-credentials" && !mfa) || p.kind === "indoor-credentials" || p.kind === "api-key" || offenlegung != null;
     // Zugang ausgestellt, aber noch nichts angekommen — der Athlet muss sehen,
@@ -968,21 +975,6 @@ export default async function VerbindungenPage({
       ) : p.id === "strava" && stravaVoll ? (
         // Kein Platz mehr bei Strava: der Knopf fuehrte nur zur Ablehnung.
         <p className="max-w-[46ch] text-[12.5px] leading-snug text-muted">{STRAVA_VOLL_TEXT}</p>
-      ) : p.id === "strava" ? (
-        // Stravas eigener Knopf, unveraendert (lib/stravaMarke.ts): 48 px hoch
-        // wie in den Richtlinien. Er fuehrt ueber unsere Route zu Stravas
-        // oauth/authorize. Bis zum 24.09.2026 stand hier ein Nachbau aus Text in
-        // Stravas altem Orange.
-        <a href={p.authorizeHref} className="inline-flex shrink-0 rounded-[10px] hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
-          {/* eslint-disable-next-line @next/next/no-img-element -- Stravas SVG unveraendert aus public/strava, ohne Bildoptimierung */}
-          <img
-            src={STRAVA_GRAFIK.verbinden.src}
-            alt={STRAVA_GRAFIK.verbinden.alt}
-            width={STRAVA_GRAFIK.verbinden.breite}
-            height={STRAVA_GRAFIK.verbinden.hoehe}
-            className="block h-12 w-auto"
-          />
-        </a>
       ) : p.kind === "oauth" ? (
         // DER KNOPF SAGT, WAS PASSIERT (11.09.2026). Vorher stand auf allen
         // vieren "Verbinden", dahinter lagen aber vier verschiedene Ablaeufe:
@@ -1030,12 +1022,30 @@ export default async function VerbindungenPage({
                       Telefon mit Health Connect verbinden.
                     </p>
                   )}
-                  <a href={p.authorizeHref} className={knopfPrimaer}>
-                    Weiter zu Google
-                    <span aria-hidden="true" className="ml-2 text-[11px]">
-                      ↗
-                    </span>
-                  </a>
+                  {p.id === "strava" ? (
+                    // Stravas eigener Knopf, unveraendert (lib/stravaMarke.ts):
+                    // 48 px hoch wie in den Richtlinien. Er fuehrt ueber unsere
+                    // Route zu Stravas oauth/authorize. Bis zum 24.09.2026 stand
+                    // hier ein Nachbau aus Text in Stravas altem Orange, bis zum
+                    // 10.12.2026 direkt in der Zeile, ohne Offenlegung davor.
+                    <a href={p.authorizeHref} className="inline-flex shrink-0 rounded-[10px] hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- Stravas SVG unveraendert aus public/strava, ohne Bildoptimierung */}
+                      <img
+                        src={STRAVA_GRAFIK.verbinden.src}
+                        alt={STRAVA_GRAFIK.verbinden.alt}
+                        width={STRAVA_GRAFIK.verbinden.breite}
+                        height={STRAVA_GRAFIK.verbinden.hoehe}
+                        className="block h-12 w-auto"
+                      />
+                    </a>
+                  ) : (
+                    <a href={p.authorizeHref} className={knopfPrimaer}>
+                      Weiter zu Google
+                      <span aria-hidden="true" className="ml-2 text-[11px]">
+                        ↗
+                      </span>
+                    </a>
+                  )}
                 </>
               ) : p.kind === "api-key" ? (
                 <>

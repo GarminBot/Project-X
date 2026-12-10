@@ -187,6 +187,13 @@ const SEITENGROESSE = 100;
 // Sicherheitsnetz gegen eine Endlosschleife, falls Strava wider Erwarten immer
 // volle Seiten liefert. 20 Seiten = 2000 Einheiten in 90 Tagen, unerreichbar.
 const MAX_SEITEN = 20;
+/**
+ * Ab so vielen Eintraegen kann die Liste abgeschnitten sein (MAX_SEITEN volle
+ * Seiten). Darunter ist sie vollstaendig — erst dann darf der Abgleich
+ * (lib/stravaLoeschung.ts) aus einem fehlenden Eintrag schliessen, dass die
+ * Aktivitaet bei Strava geloescht ist.
+ */
+export const STRAVA_LISTE_GRENZE = SEITENGROESSE * MAX_SEITEN;
 
 // ── STRAVAS EIGENE AUSLASTUNGSANGABE LESEN ────────────────────────────────
 //
@@ -462,6 +469,43 @@ export async function schreibeStravaBeschreibungRoh(
   if (res.status === 401 || res.status === 403) throw new StravaSchreibrechtError();
   if (!res.ok) throw new Error(`Strava hat die Beschreibung abgelehnt: ${res.status}`);
   return "ok";
+}
+
+/**
+ * Bestaetigt Strava, dass es etwas noch gibt? `true` NUR bei einer 2xx-Antwort.
+ *
+ * Gebraucht, bevor Sniixx auf ein Webhook-Ereignis hin loescht
+ * (lib/stravaLoeschung.ts). Strava signiert seine Ereignisse nicht, und eine
+ * Athleten-ID ist oeffentlich: ohne diese Gegenfrage koennte jeder mit einem
+ * gefaelschten POST die Daten eines Athleten loeschen lassen. Die Regel ist
+ * deshalb einseitig: nur eine ausdrueckliche Bestaetigung haelt das Loeschen
+ * auf. 404, 401 (Freigabe entzogen), 403 (privat ohne Freigabe — Policy 7.1)
+ * und jede Stoerung lassen es zu, damit ein echtes Ereignis nie liegen bleibt.
+ *
+ * Kein pruefeLimit: ein 429 soll hier nicht werfen, sondern "nicht bestaetigt"
+ * heissen. Wirft nie.
+ */
+async function stravaBestaetigt(pfad: string, accessToken: string, wo: string): Promise<boolean> {
+  try {
+    const res = await anbieterFetch(`https://www.strava.com/api/v3${pfad}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    await protokolliereLimit(res, wo);
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Lebt die Freigabe des Athleten noch? Ja nur, wenn Strava mit dem Token das Profil liefert. */
+export function stravaFreigabeLebt(accessToken: string): Promise<boolean> {
+  return stravaBestaetigt("/athlete", accessToken, "Freigabe prüfen");
+}
+
+/** Gibt es die Aktivitaet bei Strava noch (und darf Sniixx sie sehen)? */
+export function stravaAktivitaetBesteht(accessToken: string, stravaId: string): Promise<boolean> {
+  if (!STRAVA_ID.test(stravaId)) return Promise.resolve(false);
+  return stravaBestaetigt(`/activities/${stravaId}`, accessToken, "Aktivität prüfen");
 }
 
 export async function stravaRawGet<T>(pfad: string, accessToken: string, wo: string): Promise<T | null> {

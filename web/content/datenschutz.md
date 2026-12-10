@@ -62,6 +62,26 @@ Die Nutzung und Weitergabe von Informationen, die Sniixx über Google-Schnittste
 
 Sniixx's use and transfer to any other app of information received from Google APIs will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
 
+## Daten von Strava
+
+Verbindest du Strava, meldest du dich bei Strava an und erlaubst Sniixx dort ausdrücklich den Zugriff. Danach liest Sniixx über die Schnittstelle von Strava:
+
+- **deine Aktivitäten**, auch die privaten: Sportart, Zeit, Dauer, Distanz, Puls, Leistung, Höhenmeter, Kalorien, Strecke und Segmente;
+- **dein Profil** mit deiner Ausrüstung (samt Kilometerstand) und den Zonen, die du in Strava eingestellt hast.
+
+Neue Aktivitäten meldet Strava von selbst. Dazu fragt Sniixx höchstens alle sechs Stunden nach, ob etwas fehlt. Hast du es erlaubt, schreibt Sniixx eine Zeile in die Beschreibung deiner Aktivität (siehe „Die Zeile in deiner Strava-Beschreibung“).
+
+Sniixx verwendet diese Daten für dieselben Zwecke wie alle anderen: Trainingsplan, Tagesform, Rückmeldungen nach dem Training, und damit der Coach antworten kann. Dafür gehen Ausschnitte davon an die Sprachmodelle, die unter „Sprachmodelle“ stehen; die Anbieter dürfen sie nicht zum Training verwenden. **Andere Athleten sehen sie nie**, auch kein Trainingspartner und kein Runclub. Sniixx verkauft sie nicht, nutzt sie nicht für Werbung und gibt sie nicht an KI-Apps weiter, die du mit Sniixx verbindest.
+
+So wirst du sie wieder los:
+
+- **Trennen** auf der Seite Verbindungen, oder Sniixx bei Strava den Zugriff entziehen (Einstellungen › Meine Apps): Sniixx löscht sofort alles, was von Strava stammt, und bestätigt dir das per Telegram, WhatsApp oder E-Mail und im Chat.
+- **Eine Aktivität bei Strava löschen:** Sie verschwindet auch bei Sniixx, in der Regel sofort, spätestens nach 48 Stunden.
+- **Dein Konto löschen:** Alles von Strava ist mit weg, und Sniixx zieht die Freigabe bei Strava zurück.
+- Oder eine E-Mail an die Adresse oben.
+
+Für deine Daten bei Strava selbst gilt die [Datenschutzerklärung von Strava](https://www.strava.com/legal/privacy).
+
 ## Die iOS-App „Sniixx Sync" und Apple Health
 
 Die App liest die Health-Daten, die du im Apple-Dialog freigibst, und schickt sie an deinen Sniixx-Server. Sie speichert auf dem iPhone **keine Gesundheitsdaten** — nur den Kopplungsschlüssel (im Schlüsselbund) und Lesezeiger, damit sie weiss, was schon übertragen ist. Sie schreibt nichts nach Apple Health.
@@ -142,6 +162,7 @@ Alle Anbieter, die Daten in unserem Auftrag verarbeiten oder speichern, sind Auf
 - Hochfrequente Rohwerte aus Apple Health (Puls, Schritte, Energie, Distanz): **7 Tage**, danach bleiben nur Stundenwerte.
 - Gesprächsverlauf: bis zur Löschung des Kontos; der Coach sieht im Gespräch nur die letzten Tage, Älteres verdichtet er zu einer Kurzfassung.
 - Zugangsschlüssel verbundener Dienste: bis du die Verbindung trennst — dann werden sie zusammen mit den Daten dieser Quelle gelöscht.
+- Daten von Strava: bis du Strava trennst, Sniixx bei Strava den Zugriff entziehst oder dein Konto löschst. Eine Aktivität, die du bei Strava löschst, spätestens 48 Stunden danach.
 - Kopplungen mit Messengern: bis zum Trennen.
 - Verbindungen mit KI-Apps (Claude, ChatGPT und andere): bis du sie unter „KI-Apps“ trennst oder dein Konto löschst; abgelaufene Schlüssel löscht Sniixx täglich.
 - Abo-Zustand und Stripe-Kundennummer: bis zur Löschung des Kontos. Rechnungen und Zahlungsbelege bewahrt Stripe für uns während der gesetzlichen Frist von zehn Jahren auf (Buchführungspflicht) — auch nach der Löschung des Kontos.
