@@ -148,16 +148,17 @@ test("Google: die Offenlegung steht im Weg zu Google — nicht in der Liste und 
   // Verbinden. Seit dem 06.12.2026 klappt «Anmelden ›» sie auf, und erst
   // darunter steht der Knopf zu Google: wer verbindet, hat sie gesehen.
   const s = lies("app/verbindungen/page.tsx");
-  const start = s.indexOf("const GOOGLE_OFFENLEGUNG");
+  const start = s.indexOf("const OFFENLEGUNG");
+  assert.ok(start > 0, "die Tabelle der Offenlegungen fehlt");
   const tabelle = s.slice(start, s.indexOf("\n};", start));
   for (const [id, dienst] of [["google_health", "Google Health"], ["google_calendar", "Google Kalender"]]) {
     const satz = tabelle.match(new RegExp(`${id}: \`([^\`]+)\``))?.[1] ?? "";
     assert.match(satz, new RegExp(`^Sniixx liest über ${dienst} .+, um `), `${id}: nicht im Format „Sniixx liest … um …“`);
-    assert.match(satz, /\$\{KI_HINWEIS_GOOGLE\}/, `${id}: der Satz zum Sprachmodell fehlt`);
+    assert.match(satz, /\$\{KI_HINWEIS\}/, `${id}: der Satz zum Sprachmodell fehlt`);
     assert.match(satz, /Beim Trennen werden diese Daten gelöscht\./, `${id}: das Löschen beim Trennen fehlt`);
   }
   const zeile = s.slice(s.indexOf("const offeneZeile ="), s.indexOf("/* Garmin, zweiter Schritt"));
-  assert.match(zeile, /const offenlegung = GOOGLE_OFFENLEGUNG\[p\.id\];/);
+  assert.match(zeile, /const offenlegung = p\.id === "strava" && stravaVoll \? undefined : OFFENLEGUNG\[p\.id\];/);
   assert.match(zeile, /\|\| offenlegung != null;/, "Google hat keinen Aufklapper mehr");
   // Im Aufklapper zuerst die Offenlegung, dann der Knopf.
   const schritt = zeile.slice(zeile.indexOf("{offenlegung ? ("), zeile.indexOf(') : p.kind === "api-key" ? ('));
@@ -166,6 +167,36 @@ test("Google: die Offenlegung steht im Weg zu Google — nicht in der Liste und 
   // Der direkte Knopf (aktion) steht nur in Zeilen OHNE Aufklapper.
   assert.match(zeile, /\) : \(\s*<div className="[^"]*">\s*\{kopfZeile\}\s*\{aktion\}/);
   assert.equal(zeile.split("{aktion}").length - 1, 1);
+});
+
+test("Strava (10.12.2026): vor dem Knopf steht, was Stravas Policy 2.1 verlangt — und der Knopf steht nur dort", () => {
+  // Strava lehnte am 10.12.2026 den Antrag auf mehr Plaetze ab. Policy 2.1/7.2:
+  // vor dem Zugriff erfaehrt der Athlet, welche Daten, wie sie kommen, wie er
+  // widerruft, wie er loeschen laesst, und dass das Loeschen bestaetigt wird.
+  const s = lies("app/verbindungen/page.tsx");
+  const start = s.indexOf("const OFFENLEGUNG");
+  const tabelle = s.slice(start, s.indexOf("\n};", start));
+  const satz = tabelle.match(/strava: `([^`]+)`/)?.[1] ?? "";
+  assert.match(satz, /^Sniixx liest über Strava .+, um /, "nicht im Format „Sniixx liest … um …“");
+  const pflicht = [
+    [/deine Aktivitäten, auch private/, "welche Daten"],
+    [/meldet Strava von selbst/, "wie sie kommen"],
+    [/Andere Athleten sehen sie nie/, "wer sie sieht (Policy 2.3)"],
+    [/\$\{KI_HINWEIS\}/, "der Satz zum Sprachmodell"],
+    [/Widerrufen kannst du hier mit «Trennen» oder bei Strava/, "wie er widerruft"],
+    [/Dann werden diese Daten gelöscht, und Sniixx bestätigt es dir\./, "Loeschen und Bestaetigung"],
+    [/Was du bei Strava löschst, verschwindet auch hier\./, "Loeschungen bei Strava (Policy 6.3)"],
+  ];
+  for (const [muster, was] of pflicht) assert.match(satz, muster, `Strava-Offenlegung ohne: ${was}`);
+
+  // Stravas Knopf genau einmal, im Aufklapper hinter der Offenlegung.
+  const zeile = s.slice(s.indexOf("const offeneZeile ="), s.indexOf("/* Garmin, zweiter Schritt"));
+  assert.equal(s.split("src={STRAVA_GRAFIK.verbinden.src}").length - 1, 1, "Stravas Knopf steht mehr als einmal auf der Seite");
+  const schritt = zeile.slice(zeile.indexOf("{offenlegung ? ("), zeile.indexOf(') : p.kind === "api-key" ? ('));
+  const text = schritt.indexOf("{offenlegung}");
+  assert.ok(text >= 0 && schritt.indexOf("src={STRAVA_GRAFIK.verbinden.src}") > text, "der Strava-Knopf steht nicht hinter der Offenlegung");
+  // Ist Strava voll, kein Aufklapper — dann steht der Ausweg in der Zeile.
+  assert.match(zeile, /p\.id === "strava" && stravaVoll \? \(\s*\/\/[^\n]*\n\s*<p [^>]*>\{STRAVA_VOLL_TEXT\}<\/p>/);
 });
 
 test("«Verbunden» ist zugleich die Reihenfolge der Quellen: sortiert, sichtbare Nachbarn, Intervals und Kalender darunter", () => {

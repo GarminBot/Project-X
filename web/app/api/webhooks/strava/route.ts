@@ -10,12 +10,18 @@
 //
 // Sicherheit: die Route ist zwangsläufig öffentlich (Strava kann kein
 // Session-Cookie schicken, siehe proxy.ts). Beim Handshake prüfen wir das
-// verify_token; die Event-POSTs selbst sind bei Strava nicht signiert, sie
-// lösen aber nur einen Sync für den Athleten aus, dessen ID wir bereits
+// verify_token; die Event-POSTs selbst sind bei Strava nicht signiert. Ein
+// "create" löst nur einen Sync für den Athleten aus, dessen ID wir bereits
 // gespeichert haben — ein gefälschter Aufruf könnte also höchstens einen
 // zusätzlichen Sync anstossen, keine fremden Daten sehen oder verändern.
 // Die eigentlichen Trainingsdaten kommen NIE aus dem Event-Payload, sondern
 // immer aus dem anschliessenden Abruf mit unserem eigenen Athleten-Token.
+//
+// LÖSCHEN NUR NACH RÜCKFRAGE (10.12.2026, lib/stravaLoeschung.ts): "Zugriff
+// entzogen" und "Aktivität gelöscht" löschen Daten (Strava-Policy 2.5, 6.3,
+// 7.4). Bis dahin genügte ein gefälschtes "authorized: false", um die
+// Strava-Verbindung eines Athleten zu entfernen. Jetzt fragt Sniixx vorher bei
+// Strava nach, ob Freigabe bzw. Aktivität wirklich weg sind.
 //
 // Warum hier after() genügt, obwohl es sich das Zeitbudget mit der Anfrage
 // teilt (die Lektion aus der Plan-Regenerierung): dieser Handler antwortet
@@ -25,8 +31,9 @@
 
 import { after } from "next/server";
 import { syncGarminActivitiesForUser } from "@/lib/garminConnect";
-import { deleteConnection, getUserIdByExternalId } from "@/lib/repo";
+import { getUserIdByExternalId } from "@/lib/repo";
 import { stravaVerifyToken } from "@/lib/stravaWebhook";
+import { loescheBeiStravaGeloeschte, loescheStravaNachEntzug, stravaEntzugBestaetigt } from "@/lib/stravaLoeschung";
 import { schreibeStravaBeschreibungen } from "@/lib/stravaBeschreibungAblauf";
 import { mitSyncSperre, sendPostWorkoutFeedback, syncStravaForUser } from "@/lib/sync";
 import { STRAVA_WEBHOOK_REGEL, pruefeUndZaehle } from "@/lib/rateLimit";
@@ -79,8 +86,15 @@ export async function POST(req: Request) {
   // jedem Sync scheitert.
   const deauthorized =
     event?.object_type === "athlete" && event?.updates?.authorized === "false" && ownerId != null;
+  // Der Athlet hat eine Aktivität bei Strava gelöscht: sie muss hier innert 48
+  // Stunden verschwinden (Policy 6.3). Bis zum 10.12.2026 ignoriert.
+  const geloeschteAktivitaet =
+    event?.object_type === "activity" &&
+    event?.aspect_type === "delete" &&
+    ownerId != null &&
+    typeof event?.object_id === "number";
 
-  if (newActivity || deauthorized) {
+  if (newActivity || deauthorized || geloeschteAktivitaet) {
     // Der Aufruf ist unsigniert (Strava bietet keine Signatur), und eine
     // Athleten-ID ist oeffentlich. Ohne Zaehler konnte jeder POST mit einer
     // bekannten owner_id einen Sync gegen das ANWENDUNGSWEITE Strava-
@@ -101,8 +115,21 @@ export async function POST(req: Request) {
         }
 
         if (deauthorized) {
-          await deleteConnection(userId, "strava");
-          console.warn(`Strava-Webhook: Zugriff entzogen, Verbindung für ${userId} entfernt.`);
+          // Erst nachfragen: lebt die Freigabe noch, war das Ereignis
+          // gefälscht oder veraltet. Sonst Verbindung UND Strava-Daten weg,
+          // dann die schriftliche Bestätigung an den Athleten.
+          if (!(await stravaEntzugBestaetigt(userId))) {
+            console.warn(`Strava-Webhook: "Zugriff entzogen" für ${userId}, aber die Freigabe lebt — nichts gelöscht.`);
+            return;
+          }
+          await loescheStravaNachEntzug(userId);
+          console.warn(`Strava-Webhook: Zugriff entzogen, Verbindung und Strava-Daten für ${userId} gelöscht.`);
+          return;
+        }
+
+        if (geloeschteAktivitaet) {
+          const weg = await loescheBeiStravaGeloeschte(userId, String(event!.object_id));
+          if (weg) console.info(`Strava-Webhook: Aktivität ${event!.object_id} bei Strava gelöscht, hier entfernt.`);
           return;
         }
         // Warten statt ueberspringen: der Webhook WEISS, dass es neue Daten

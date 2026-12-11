@@ -58,6 +58,7 @@ import { todayIsoZurich, todayRangeZurich, zeitzoneOderZurich } from "./time";
 import { nachfrageErsetzbar, nachfrageErsetztHinweis, nachfrageGehoertZu } from "./einheitNachfrage";
 import { fetchStravaActivities, StravaLimitError } from "./strava";
 import { schreibeStravaBeschreibungen } from "./stravaBeschreibungAblauf";
+import { gleicheStravaLoeschungenAb } from "./stravaLoeschung";
 import { syncGoogleHealthForUser } from "./googleHealth";
 import { merkePuls } from "./heartbeat";
 import { fehlerText } from "./fehlerText";
@@ -103,6 +104,29 @@ const STRAVA_SYNC_LOOKBACK_DAYS = 90;
 // wollte: schnelles Erkennen des Aufwachens (Schlafdaten -> Morgen-Briefing)
 // und zeitnahe Rückmeldung nach einem Training.
 const MIN_AUTO_SYNC_INTERVAL_MS = 4 * 60 * 1000;
+
+// ── STRAVA FRAGT MAN NICHT ALLE ZEHN MINUTEN (10.12.2026) ──────────────────
+//
+// Jede neue Strava-Einheit meldet der Webhook sofort (app/api/webhooks/strava,
+// in Produktion aktiv: 55 Ereignisse in 72 Stunden bis zum 10.12.2026), und
+// er synchronisiert ohne diese Drossel. Der Hintergrund-Takt ist fuer Strava
+// nur das Netz darunter. Bis zum 10.12. lief er trotzdem alle zehn Minuten
+// je Athlet — rund 144 Listenabrufe am Tag fuer jeden, fast alle leer. Strava
+// lehnte am selben Tag den Antrag auf mehr Plaetze ab und nennt als
+// haeufigen Grund "API usage is not optimized"; die Seite zu den Limits rät
+// bei Polling ausdruecklich zu Webhooks.
+//
+// Sechs Stunden: ein verlorenes Ereignis (Strava stellt hoechstens dreimal
+// zu) holt das Netz noch am selben Tag nach, und der Abgleich darin
+// (lib/stravaLoeschung.ts) haelt die 48 Stunden fuer Loeschungen ein. Die
+// Knoepfe ("Jetzt synchronisieren", "Alle aktualisieren") und der Webhook
+// selbst gehen an dieser Drossel vorbei.
+export const STRAVA_NETZ_ABSTAND_MS = 6 * 60 * 60 * 1000;
+
+/** Wie lange der Hintergrund nach dem letzten Abruf mindestens wartet. */
+export function autoSyncAbstandMs(provider: ConnectionProvider): number {
+  return provider === "strava" ? STRAVA_NETZ_ABSTAND_MS : MIN_AUTO_SYNC_INTERVAL_MS;
+}
 
 // isStale ist entfallen: die Faelligkeit ist jetzt Teil der atomaren
 // Reservierung (repo.ts beanspruecheSync). Eine getrennte Pruefung davor waere
@@ -161,6 +185,11 @@ export async function syncStravaForUser(userId: string): Promise<number> {
   const afterUnix = Math.floor(Date.now() / 1000) - rueckblickTage * 86_400;
   const items = await fetchStravaActivities(accessToken, afterUnix);
   await upsertActivities(userId, items);
+  // Was im Fenster bei uns steht, aber nicht mehr kam, hat der Athlet bei
+  // Strava geloescht — Policy 6.3 verlangt, dass es hier innert 48 Stunden
+  // verschwindet. Das Netz unter dem Loesch-Ereignis des Webhooks, ohne
+  // zusaetzlichen Aufruf (lib/stravaLoeschung.ts). Wirft nie.
+  await gleicheStravaLoeschungenAb(userId, items.map((i) => i.externalId), afterUnix);
   // Erst NACH dem gelungenen Schreiben vermerken: scheitert der Abruf, kommt
   // der Nachtrag beim naechsten Tick wieder. Auch der Erst-Sync zaehlt — er
   // hat die Hoehenmeter schon mitgebracht.
@@ -730,7 +759,7 @@ export async function syncAllProviders(
       let gespeichert = 0;
       const gelaufen = await mitSyncSperre(userId, provider, async () => {
         gespeichert = await syncer(userId);
-      }, { minAbstandMs: opts.force ? 0 : MIN_AUTO_SYNC_INTERVAL_MS });
+      }, { minAbstandMs: opts.force ? 0 : autoSyncAbstandMs(provider) });
       if (!gelaufen) continue;
       attemptedAny = true;
       synced.push(conn.provider);

@@ -280,6 +280,33 @@ export async function trenneVerbindung(
     }
   }
 
+  // Die Kennung VOR dem Loeschen: an ihr haengt die eine Bestaetigung je
+  // Verbindung (lib/stravaLoeschung.ts).
+  const stravaVerbindungId = provider === "strava" ? ((await getConnection(userId, "strava"))?.id ?? null) : null;
+  await loescheVerbindungUndDaten(userId, provider);
+
+  // Strava verlangt, dass der Athlet das Loeschen schriftlich bestaetigt
+  // bekommt (API-Policy 2.5). Nach dem Loeschen, sonst bestaetigte die
+  // Nachricht etwas, das noch nicht geschehen ist. Wirft nie.
+  if (provider === "strava") {
+    const { bestaetigeStravaLoeschung } = await import("./stravaLoeschung");
+    await bestaetigeStravaLoeschung(userId, "getrennt", stravaVerbindungId);
+  }
+  return { uhrReste };
+}
+
+/**
+ * Die Verbindung und alles, was aus ihr stammt, aus der Datenbank nehmen —
+ * ohne den Anbieter noch einmal zu fragen.
+ *
+ * Eigene Funktion, weil es zwei Wege dorthin gibt: «Trennen» bei uns
+ * (trenneVerbindung oben, das vorher beim Anbieter aufraeumt) und den Entzug
+ * beim Anbieter selbst (Strava-Webhook, lib/stravaLoeschung.ts). Bis zum
+ * 10.12.2026 loeschte der Webhook nur die Verbindung, die Strava-Einheiten
+ * blieben stehen — Stravas Policy (2.5, 7.4) verlangt dort dasselbe Loeschen
+ * wie beim Trennen.
+ */
+export async function loescheVerbindungUndDaten(userId: string, provider: ConnectionProvider): Promise<void> {
   await deleteConnection(userId, provider);
   const source = SOURCE_BY_PROVIDER[provider];
   if (source) {
@@ -295,5 +322,4 @@ export async function trenneVerbindung(
     await deleteHealthkitTresor(userId);
     await deleteMealsBySource(userId, "Cronometer");
   }
-  return { uhrReste };
 }
