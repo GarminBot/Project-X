@@ -5349,7 +5349,7 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
 - **Geprüft hier im Container:**
   - Web: `tests/widgetDaten.test.mjs` (neu) 8 von 8. Darin ein Vertragstest: Serverantwort → JSON → `widgetAntwortAus` der App → Zeitleiste. Er schlug beim Zeichen für die Rückmeldung an, wie er soll.
   - Web, gezielt per Pflicht-grep: 102 von 102. Die beiden Tests gegen eine lokale Postgres 16 (`planGleichheit`, `planFrische`): 20 von 20.
-  - Web, volle Suite: läuft beim ersten Commit noch, das Ergebnis folgt im nächsten Commit.
+  - Web, volle Suite (lokale Postgres, Node 22, `--test-concurrency=4`, 39 Minuten): 7661 von 7717 grün, 1 rot, 43 abgebrochen, 12 übersprungen. Rot ist `sprachAufnahme` (1). Abgebrochen sind `streckenSuche` (39) und `sprachAufnahme` (4). Auf `main` mit derselben Umgebung ist es gleich: Node 22 hier, das Projekt verlangt ≥ 24. Der erste Lauf scheiterte in `anbieterZugang` nur am fehlenden `ENCRYPTION_KEY` der lokalen `.env.local`, mit Schlüssel grün.
   - Web: `npx tsc --noEmit` und ESLint auf den geänderten Dateien ohne Fehler.
   - Website: `tests/wechsel.test.mjs` 8 von 8. Der neue Pfad läuft per Rewrite, nicht per Weiterleitung.
   - Sync-App: `npm test` 107 von 107, `npm run typecheck` ohne Fehler. Neu sind `widgetDaten`, `widgetAnsicht` und `plattform`.
