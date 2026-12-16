@@ -5334,3 +5334,34 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - Danach gezielt auf dem committeten Stand: die 44 Testdateien, die eine geänderte Datei oder einen geänderten Namen nennen, 611 von 611 grün. `npx tsc --noEmit` ohne Fehler, ESLint auf den geänderten Dateien ohne Fehler. Website: Build und 236 von 236.
   - Gegenproben: 11 Verletzungen (Abgleich ohne Grenze, Aktivität und Entzug ohne Rückfrage, Bestätigung ohne Dedupe, Abgleich nicht verdrahtet, Takt wieder 4 Minuten, Webhook löscht direkt, ignoriert `delete`, `delete` nicht durch den Zähler, Entzug löscht nur die Verbindung, Offenlegung weg), jede macht einen Wächter rot. Zwei davon blieben zuerst grün, weil `indexOf(a) < indexOf(b)` auch bei fehlendem `a` (−1) stimmt; die Wächter verlangen seither beide Stellen.
 - **Nicht verifiziert:** echte Antworten von Strava auf `/athlete` und `/activities/{id}` nach einem Entzug (im Test nachgebaut: 401 bzw. 404), echte `delete`- und `authorized: false`-Ereignisse in Produktion, die Bestätigung in Telegram, WhatsApp und Mail (lokal ohne Schlüssel, geprüft nur im Chat). Die Produktionsdatenbank wurde weder gelesen noch beschrieben, gelesen wurden nur die Vercel-Logs (die 55 Strava-Ereignisse). Ob Strava einen neuen Antrag annimmt, entscheidet Strava, und mit „Behalten“ sehr wahrscheinlich nicht (A1.1).
+
+## iPhone-Widget „Sniixx Plan“ in der Sync-App (2026-12-16)
+
+- **Auftrag Fynn:** „Kannst du mir ein iphone widget programmieren?“ Auf die Rückfrage: in Sniixx Sync, mit „Heute Einheit, Nächste Tage, Nächster Wettkampf, Diese drei, aber zum swipen zwischen diesen drei also wechseln“.
+- **Entscheid zum Wischen:** Ein Widget kann man in sich nicht wischen. Gewechselt wird über drei Reiter im Widget (interaktiv ab iOS 17) und über die Einstellung „Ansicht“. Mit ihr legt man je ein Widget auf eine Seite fest, stapelt drei davon zu einem Smart Stack und wischt durch den Stapel. Weil das Widget eine Einstellung hat, braucht es iOS 17. Auf iOS 16 läuft die App ohne Widget.
+- **Gebaut:**
+  - Server: `GET /api/connections/apple-health/widget` (Token der Kopplung, Format `w1`, `Cache-Control: no-store`). Er liest den Plan über `ladePlanSicht`, die Texte über das neue `einheitTeile` in `lib/planRender.ts` (`einheitNachricht` baut seither daraus, Ausgabe gleich) und den nächsten Wettkampf über `getRaces`, ohne Trainingslager, Pflichttermine, Rennserien und Abgesagtes. Die reine Logik steht in `lib/widgetDaten.ts`.
+  - App: `src/widgetDaten.ts` (Antwort prüfen, Zeitleiste mit einem Eintrag je Tag ab Mitternacht, danach „Plan nicht aktuell“, Countdown je Eintrag, Symbole, Zeichen für die Rückmeldung). `src/widget.ts` holt den Plan und schreibt die Zeitleiste: beim Öffnen höchstens alle 60 s, nach einem Hintergrund-Lauf höchstens alle 30 Minuten. Die gewählte Seite bleibt beim Neuschreiben. Beim Entkoppeln steht im Widget der Hinweis zum Koppeln. `widgets/SniixxWidget.tsx` gibt es in klein, mittel und gross, hell und dunkel, mit den Farben aus `src/farben.ts`.
+  - Native über `expo-widgets` 57.0.28 und `@expo/ui` 57.0.26. Dazu kommen die Erweiterung `com.sniixx.sync.widget` und die App Group `group.com.sniixx.sync`. `plugins/withOhnePush.js` nimmt das `aps-environment` heraus, das `expo-widgets` immer setzt. Android schliesst beide Pakete vom Autolinking aus.
+- **Selbst gefunden und behoben:**
+  - Der erste Entwurf zeigte „✓ ausgefallen“. Jetzt setzt `ausgangText` das Zeichen je Wert: ✓ erledigt, ✕ ausgefallen, ◐ teilweise.
+  - `expo-widgets` hätte der App unbemerkt das Push-Entitlement angehängt. Das Plugin nimmt es wieder heraus.
+- **Geprüft hier im Container:**
+  - Web: `tests/widgetDaten.test.mjs` (neu) 8 von 8. Darin ein Vertragstest: Serverantwort → JSON → `widgetAntwortAus` der App → Zeitleiste. Er schlug beim Zeichen für die Rückmeldung an, wie er soll.
+  - Web, gezielt per Pflicht-grep: 102 von 102. Die beiden Tests gegen eine lokale Postgres 16 (`planGleichheit`, `planFrische`): 20 von 20.
+  - Web, volle Suite (lokale Postgres, Node 22, `--test-concurrency=4`, 39 Minuten): 7661 von 7717 grün, 1 rot, 43 abgebrochen, 12 übersprungen. Rot ist `sprachAufnahme` (1). Abgebrochen sind `streckenSuche` (39) und `sprachAufnahme` (4). Auf `main` mit derselben Umgebung ist es gleich: Node 22 hier, das Projekt verlangt ≥ 24. Der erste Lauf scheiterte in `anbieterZugang` nur am fehlenden `ENCRYPTION_KEY` der lokalen `.env.local`, mit Schlüssel grün.
+  - Web: `npx tsc --noEmit` und ESLint auf den geänderten Dateien ohne Fehler.
+  - Website: `tests/wechsel.test.mjs` 8 von 8. Der neue Pfad läuft per Rewrite, nicht per Weiterleitung.
+  - Sync-App: `npm test` 107 von 107, `npm run typecheck` ohne Fehler. Neu sind `widgetDaten`, `widgetAnsicht` und `plattform`.
+    - `widgetAnsicht` übersetzt das Widget mit Babel wie für die Erweiterung, baut `ExpoWidgets.bundle` mit Metro und rendert jede Grösse, Seite und Ansicht hell und dunkel in einer VM, wie `WidgetsJSRuntime.swift` es tut.
+    - Gegenprobe: eine Konstante auf Modulebene ergibt `ReferenceError`, und der Wächter wird rot.
+  - `npx expo config --type introspect` und `npx expo prebuild --platform ios` in einer Wegwerf-Kopie:
+    - Es entsteht das Target `ExpoWidgetsTarget` mit `AppIntentConfiguration` hinter `if #available(iOS 17.0, *)`.
+    - App Group in beiden Entitlements, kein `aps-environment`.
+    - Der HealthKit-Hook in der AppDelegate ist noch da.
+  - Autolinking: iOS hat beide Pakete, Android keines.
+- **Nicht verifiziert:**
+  - Kein Xcode-Build, kein Signieren, kein echtes iPhone. Wie das Widget aussieht, wie die Reiter reagieren und ob iOS die Zeitleiste pünktlich wechselt, zeigt erst ein Build.
+  - Der Endpunkt lief nicht gegen eine Datenbank mit echtem Plan, geprüft sind nur Typen und reine Logik.
+  - Kein EAS-Build gestartet. Der erste Build mit dem Widget muss interaktiv laufen (`npm run build:prod`), damit EAS das Profil für die Erweiterung und die App Group anlegt. Bis dahin scheitert der automatische Neubau.
+  - Produktion weder gelesen noch beschrieben.

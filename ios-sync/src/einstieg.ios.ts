@@ -5,5 +5,17 @@
 //
 // Dieselbe Reihenfolge wie vorher in index.ts: zuerst die Oberflaeche, dann
 // der Hintergrund (er definiert die Aufgabe im globalen Scope).
+//
+// Seit dem 16.12.2026 haengt sich hier auch das Widget an (src/widget.ts):
+// nach jedem Lauf und bei jedem Oeffnen holt es den Plan neu. Ebenfalls nur
+// iPhone — Widgets gibt es mit expo-widgets nur dort.
+import { starteHintergrund as hintergrund } from "./hintergrund";
+import { starteWidget } from "./widget";
+
 export { default as App } from "../App";
-export { starteHintergrund } from "./hintergrund";
+
+export async function starteHintergrund(): Promise<void> {
+  // Zuerst: der Hoerer muss stehen, bevor ein Hintergrund-Lauf fertig wird.
+  starteWidget();
+  await hintergrund();
+}
