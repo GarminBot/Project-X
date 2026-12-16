@@ -146,6 +146,59 @@ const config: ExpoConfig = {
     // Unser Hook: AppDelegate + "fetch" — NACH dem HealthKit-Plugin (Reihenfolge,
     // siehe Datei). Als Pfad, weil Expo lokale Plugins per require laedt.
     "./plugins/withHealthKitBackground",
+    // Das Widget (seit 16.12.2026): Heute · Naechste Tage · Wettkampf
+    // (widgets/SniixxWidget.tsx, Daten aus src/widget.ts). Das Plugin legt
+    // eine Widget-Erweiterung als eigenes Ziel an, dazu die App-Gruppe, ueber
+    // die App und Widget Daten teilen, und meldet beides EAS fuer die
+    // Zertifikate (extra.eas.build.experimental.ios.appExtensions).
+    //
+    // ENDGUELTIG WIE DIE BUNDLE-ID: Kennung der Erweiterung und App-Gruppe
+    // legt EAS beim ersten Build mit Widget im Apple-Portal an. Dieser erste
+    // Build muss deshalb von Hand laufen (`npm run build:prod`), nicht im
+    // automatischen Neubau — der fragt nichts und scheitert an den fehlenden
+    // Profilen (README, "Widget").
+    //
+    // `name` ist der Name in createWidget — tests/widgetAnsicht.test.mjs haelt
+    // beide gleich. `ansicht` laesst eine Kopie fest auf einer Seite stehen:
+    // so laesst sich das Widget stapeln (Smart Stack) und wischen.
+    //
+    // Davor: das Push-Entitlement, das expo-widgets immer setzt, wieder weg
+    // (Begruendung und Reihenfolge in der Datei).
+    "./plugins/withOhnePush",
+    [
+      "expo-widgets",
+      {
+        bundleIdentifier: `${BUNDLE_ID}.widget`,
+        groupIdentifier: `group.${BUNDLE_ID}`,
+        widgets: [
+          {
+            name: "SniixxWidget",
+            displayName: "Sniixx Plan",
+            description: "Heute, die nächsten Tage und dein nächster Wettkampf.",
+            ios: {
+              supportedFamilies: ["systemSmall", "systemMedium", "systemLarge"],
+              configuration: {
+                title: "Ansicht",
+                description: "Umschaltbar zeigt oben drei Reiter. Eine feste Seite eignet sich zum Stapeln.",
+                parameters: {
+                  ansicht: {
+                    title: "Ansicht",
+                    type: "enum",
+                    default: "wechseln",
+                    values: [
+                      { name: "Umschaltbar", value: "wechseln" },
+                      { name: "Heute", value: "heute" },
+                      { name: "Nächste Tage", value: "tage" },
+                      { name: "Wettkampf", value: "rennen" },
+                    ],
+                  },
+                },
+              },
+            },
+          },
+        ],
+      },
+    ],
     // ── Android ──────────────────────────────────────────────────────────
     // Health Connect: haengt an die MainActivity den Intent fuer "Datenschutz"
     // im Freigabe-Dialog und den activity-alias ab Android 14 (Quelltext der

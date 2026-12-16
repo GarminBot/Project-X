@@ -123,7 +123,8 @@ test("alles unter /api geht zur App", { skip: ohneApp }, () => {
   for (const p of ["/api/webhooks/stripe", "/api/cron/activity-check", "/api/connections/strava/callback", "/api/health", "/api/connections/apple-health"]) {
     assert.ok(muster.test(p), `${p} wuerde nicht mehr zur App geleitet`);
   }
-  for (const p of ["/api/abmelden", "/api/connections/apple-health/sync", "/api/connections/apple-health/ingest"]) {
+  // Das Widget der Sync-App liest mit demselben Token (16.12.2026).
+  for (const p of ["/api/abmelden", "/api/connections/apple-health/sync", "/api/connections/apple-health/ingest", "/api/connections/apple-health/widget"]) {
     assert.equal(muster.test(p), false, `${p} wird weitergeleitet statt durchgereicht — die Weiterleitung kaeme vor dem Rewrite`);
   }
   const ziele = Object.fromEntries(durchreichen.map((r) => [r.source, r.destination]));

@@ -12,6 +12,7 @@ import { falschePlattform, kopplungAus, kopplungKurz, type Kopplung } from "./sr
 import { leererZustand, letzterLesenderLauf, nachNeuerKopplung, type Zustand } from "./src/lauf";
 import { entkoppeln, ladeKopplung, ladeZustand, speichereKopplung, speichereZustand } from "./src/speicher";
 import { nachLauf, sync, syncLaeuft } from "./src/sync";
+import { widgetEntkoppelt } from "./src/widget";
 import type { WireFamilie } from "./src/wire";
 
 type Ansicht = "status" | "protokoll";
@@ -158,6 +159,7 @@ export default function App() {
         onPress: () => {
           void beendeHintergrund()
             .then(() => entkoppeln())
+            .then(() => widgetEntkoppelt())
             .then(() => {
               setKopplung(null);
               setZustand(leererZustand());

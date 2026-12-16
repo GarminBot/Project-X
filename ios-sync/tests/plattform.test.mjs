@@ -64,6 +64,19 @@ test("iPhone laedt nie Health Connect, Android nie HealthKit — ueber den ganze
   assert.ok([...android.dateien].some((d) => d.endsWith("einstieg.android.ts")));
 });
 
+test("das Widget gibt es nur auf dem iPhone: Android erreicht expo-widgets und @expo/ui nie", () => {
+  // Seit dem 16.12.2026 (widgets/SniixxWidget.tsx). Fuer Android sind beide
+  // Pakete zusaetzlich aus dem Autolinking genommen (package.json, expo.autolinking)
+  // — ein Import liefe dort ins Leere, das native Modul fehlt.
+  const ios = erreichbarePakete("ios");
+  const android = erreichbarePakete("android");
+  assert.ok(ios.pakete.has("expo-widgets"), "der iOS-Graph muss das Widget erreichen — sonst prueft dieser Test nichts");
+  assert.equal(android.pakete.has("expo-widgets"), false, "Android erreicht expo-widgets");
+  assert.equal(android.pakete.has("@expo/ui"), false, "Android erreicht @expo/ui");
+  const pkg = JSON.parse(readFileSync(join(WURZEL, "package.json"), "utf8"));
+  assert.deepEqual([...(pkg.expo?.autolinking?.android?.exclude ?? [])].sort(), ["@expo/ui", "expo-widgets"]);
+});
+
 // recordType der Bibliothek → Name der Berechtigung im Manifest.
 const RECHT = {
   ExerciseSession: "READ_EXERCISE",

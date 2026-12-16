@@ -25,18 +25,21 @@ Die Sync-App: liest Apple Health auf dem iPhone bzw. Health Connect auf Android 
 | `src/hcSync.ts` | Verdrahtung, Sperre, Budgets (Öffnen und Knopf 60 s, Hintergrund-Aufgabe 30 s), gzip mit Rückfall |
 | `src/hcHintergrund.ts` | WorkManager-Aufgabe, frühestens alle 15 Minuten |
 | `AppAndroid.tsx` | Android: Datenschutz zuoberst, Koppeln, „Alle freigeben“, Status, Protokoll |
-| `plugins/` | Config-Plugin: AppDelegate-Hook für Background Delivery (ruft `BackgroundDeliveryManager` über die ObjC-Laufzeit auf, ohne `import ReactNativeHealthkit` — der Import zog NitroModules/C++ ins App-Target), `UIBackgroundModes` (plain JS, weil Expo lokale Plugins per `require` lädt) |
+| `plugins/` | Config-Plugin: AppDelegate-Hook für Background Delivery (ruft `BackgroundDeliveryManager` über die ObjC-Laufzeit auf, ohne `import ReactNativeHealthkit` — der Import zog NitroModules/C++ ins App-Target), `UIBackgroundModes` (plain JS, weil Expo lokale Plugins per `require` lädt); `withOhnePush.js` nimmt das Push-Entitlement wieder heraus, das expo-widgets immer setzt |
+| `widgets/SniixxWidget.tsx` | das iPhone-Widget „Sniixx Plan“ (SwiftUI über `@expo/ui`). Läuft als Text in der Widget-Erweiterung, siehe „Widget“ |
+| `src/widgetDaten.ts` | Widget: Antwort `w1` des Servers prüfen und in eine Zeitleiste umrechnen (reine Funktionen) — Gegenstück zu `web/lib/widgetDaten.ts` |
+| `src/widget.ts` | Widget: Plan holen, Zeitleiste schreiben, Takt; nur iOS, geladen aus `src/einstieg.ios.ts` |
 | `tests/` | `node:test` ohne React Native — `npm test` |
 
 ## Prüfen ohne Telefon
 
 ```bash
-npm test          # 78 Prüfungen: Wire, Kopplung, Umwandlung, beide Läufe, AppDelegate-Hook, Plattform-Trennung, Android-Rechte
+npm test          # 107 Prüfungen: Wire, Kopplung, Umwandlung, beide Läufe, AppDelegate-Hook, Plattform-Trennung, Android-Rechte, Widget
 npm run typecheck
 npx expo config --type introspect   # zeigt Entitlements, UIBackgroundModes, Freigabetext — so, wie EAS sie setzt
 ```
 
-`expo prebuild` für iOS läuft auf Windows nicht; was das Plugin an der `AppDelegate.swift` ändert, prüft `tests/appDelegateHook.test.mjs` gegen `tests/fixtures/AppDelegate.sdk57.swift` (aus `node_modules/expo/template.tgz`). Für Android geht es auch auf Windows: `npx expo prebuild --platform android --no-install` in einer **Wegwerf-Kopie** des Ordners zeigt das fertige `AndroidManifest.xml` (am 31.10.2026 so geprüft: alle Rechte, der Datenschutz-Intent, `minSdk 26`, die gesperrten Rechte mit `tools:node="remove"`). Nie im Repo-Ordner — prebuild legt dort einen `android/`-Ordner an, und EAS baut dann daraus statt aus `app.config.ts`.
+`expo prebuild` für iOS läuft auf Windows nicht (unter Linux und macOS schon, ebenfalls nur in einer Wegwerf-Kopie: am 16.12.2026 so geprüft, mit Widget-Target, App Group und ohne Push-Entitlement); was das Plugin an der `AppDelegate.swift` ändert, prüft `tests/appDelegateHook.test.mjs` gegen `tests/fixtures/AppDelegate.sdk57.swift` (aus `node_modules/expo/template.tgz`). Für Android geht es auch auf Windows: `npx expo prebuild --platform android --no-install` in einer **Wegwerf-Kopie** des Ordners zeigt das fertige `AndroidManifest.xml` (am 31.10.2026 so geprüft: alle Rechte, der Datenschutz-Intent, `minSdk 26`, die gesperrten Rechte mit `tools:node="remove"`). Nie im Repo-Ordner — prebuild legt dort einen `android/`-Ordner an, und EAS baut dann daraus statt aus `app.config.ts`.
 
 ## Bauen (braucht ein Expo-Konto; für das iPhone die Apple-Developer-Mitgliedschaft)
 
@@ -65,6 +68,30 @@ Zwei Wege, beide ohne Zutun des Athleten:
 2. **BGTaskScheduler** (`expo-background-task`) als Netz — iOS plant ihn selbst, oft nur nachts.
 
 Messen, ob es trägt: der Status-Bildschirm zählt „N× geweckt, zuletzt …“, das Protokoll zeigt je Wecker „Wecker nach X s JS-Start, N Typen“ (Untergrenze — den nativen Start davor sieht JS nicht). Der Messplan mit fünf Szenarien steht in [../AUFTRAG-IOS-SYNC-APP.md](../AUFTRAG-IOS-SYNC-APP.md), Phase 3.
+
+## Widget (iPhone, ab iOS 17, seit 16.12.2026)
+
+Ein Widget „Sniixx Plan“ für den Home-Bildschirm, in klein, mittel und gross. Es zeigt drei Seiten:
+
+- **Heute:** die Einheiten des Tages mit Zeit, Titel und Kennzahlen. Eine zurückgemeldete Einheit trägt „✓ erledigt“, „✕ ausgefallen“ oder „◐ teilweise“.
+- **Nächste Tage:** die nächsten Tage, je Tag die Einheiten.
+- **Wettkampf:** der nächste Wettkampf mit den Tagen bis dahin.
+
+**Wechseln:** Ein Widget kann man nicht in sich wischen, das erlaubt Apple nicht. Deshalb gibt es zwei Wege:
+
+1. Oben im Widget drei Reiter zum Antippen (in klein als Symbole).
+2. Die Einstellung „Ansicht“ (lange drücken → Widget bearbeiten) legt das Widget auf eine Seite fest. Drei solche Widgets übereinander ergeben einen Smart Stack, durch den man wischt.
+
+**Woher die Daten kommen:** `GET /api/connections/apple-health/widget` mit dem Kopplungs-Token, Format `w1`. Der Server liest den Plan über `ladePlanSicht` und die Texte über `einheitTeile` (`web/lib/planRender.ts`), dieselben Teile wie die Kurzfassung im Chat. Das Widget holt nie selbst. Die App schreibt eine Zeitleiste mit einem Eintrag je Tag ab Mitternacht, danach steht „Plan nicht aktuell“, statt einen alten Tag als heute zu zeigen. Die App schreibt die Zeitleiste in zwei Fällen:
+
+- beim Öffnen, höchstens alle 60 s;
+- nach einem Hintergrund-Lauf, höchstens alle 30 Minuten.
+
+Antippen öffnet die App, und die lädt neu. Nach dem Entkoppeln steht im Widget, dass man koppeln soll. Ein Serverfehler lässt den letzten Stand stehen.
+
+**Erster Build mit dem Widget von Hand:** `npm run build:prod` interaktiv. EAS legt dabei das Profil für die Erweiterung `com.sniixx.sync.widget` und die App Group `group.com.sniixx.sync` an. Bis das einmal geschehen ist, scheitert der automatische Neubau (`--non-interactive`). Auf iOS 16 läuft die App wie bisher, nur ohne Widget.
+
+**Prüfen ohne Telefon:** `tests/widgetAnsicht.test.mjs` übersetzt das Widget wie Babel für die Erweiterung und rendert jede Grösse und Seite, hell und dunkel, in derselben JS-Umgebung wie `WidgetsJSRuntime.swift`. Der Test fängt damit den häufigsten Fehler: Die Widget-Funktion darf nichts ausserhalb ihrer selbst nennen, also keine Imports und keine Konstanten auf Modulebene. Sonst bleibt das Widget auf dem Gerät leer. Wie es auf einem echten iPhone aussieht, zeigt erst ein Build.
 
 ## Android (Health Connect, seit 31.10.2026)
 

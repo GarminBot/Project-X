@@ -42,6 +42,14 @@ export function syncUrl(k: Kopplung): string {
 }
 
 /**
+ * Adresse der Widget-Daten (web/app/api/connections/apple-health/widget) —
+ * dasselbe Token wie beim Sync. Nur iPhone: das Widget gibt es nur dort.
+ */
+export function widgetUrl(k: Kopplung): string {
+  return `${k.url}/api/connections/apple-health/widget`;
+}
+
+/**
  * Passt der Code zur Plattform, auf der die App laeuft? Ein iPhone-Code in
  * der Android-App (oder umgekehrt) faende beim Server kein Konto: jeder Lauf
  * endete mit "Token ungueltig". Die App sagt es deshalb schon beim Koppeln.

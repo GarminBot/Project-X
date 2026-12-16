@@ -220,6 +220,8 @@ test("der Proxy laesst die oeffentlichen Pfade unveraendert durch", async (t) =>
     const { istOeffentlich: oeffentlich } = await import("../lib/oeffentlichePfade.ts");
     assert.ok(oeffentlich("/api/connections/apple-health/ingest"), "Kurzbefehl-Ingest waere still hinter /login");
     assert.ok(oeffentlich("/api/connections/apple-health/sync"), "Sync-Endpunkt der iOS-App waere still hinter /login");
+    // Das Widget der Sync-App holt seine Daten mit demselben Token (16.12.2026).
+    assert.ok(oeffentlich("/api/connections/apple-health/widget"), "Widget-Daten der iOS-App waeren still hinter /login");
     assert.ok(!oeffentlich("/api/connections/strava/authorize"), "andere Verbindungs-Routen bleiben hinter der Sitzung");
     assert.ok(!oeffentlich("/verbindungen"));
   });

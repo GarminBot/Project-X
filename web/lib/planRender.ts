@@ -275,6 +275,35 @@ function aufbauWorte(a: Aufbau): string[] {
 }
 
 /**
+ * Eine Einheit in ihren Teilen — fuer eine Anzeige mit eigenem Layout, das
+ * Widget der Sync-App (lib/widgetDaten.ts). Dieselben Fakten wie die kurze
+ * Zeile von einheitNachricht, nur nicht zu einer Zeile zusammengesetzt:
+ * WAS dasteht, entscheidet weiterhin diese Datei, WIE es aussieht das Widget.
+ */
+export type EinheitTeile = {
+  /** "morgens um 06:30", "um 18:00", "" — Tagesabschnitt und Startzeit. */
+  zeit: string;
+  titel: string;
+  /** "55 Min, Grundlage" — "" ohne Angaben. */
+  kennzahlen: string;
+  /** Rueckmeldung des Athleten ("erledigt", "ausgefallen", "teilweise") oder null. */
+  ausgang: string | null;
+  /** Wettkampf und gemeinsame Termine des Tages, je ein Satz. */
+  termine: string[];
+};
+
+export function einheitTeile(p: PlanNachrichtEingabe): EinheitTeile {
+  const abschnitt = slotLabel(p.slot ?? undefined);
+  return {
+    zeit: [abschnitt, p.startTime ? `um ${p.startTime}` : null].filter(Boolean).join(" "),
+    titel: p.title,
+    kennzahlen: kennzahlenWorte(p),
+    ausgang: p.outcome || null,
+    termine: tagesTermineWorte(p),
+  };
+}
+
+/**
  * Eine Einheit, wie der Athlet sie im Messenger liest.
  *
  * `kurz` (fuer /woche): eine Zeile ohne Datum — Tagesabschnitt, Titel,
@@ -283,11 +312,8 @@ function aufbauWorte(a: Aufbau): string[] {
  * Wettkampf und gemeinsame Termine stehen in beiden Formen, wie im Kontext.
  */
 export function einheitNachricht(p: PlanNachrichtEingabe, kurz: boolean): string {
-  const abschnitt = slotLabel(p.slot ?? undefined);
-  const zeit = [abschnitt, p.startTime ? `um ${p.startTime}` : null].filter(Boolean).join(" ");
-  const kenn = kennzahlenWorte(p);
+  const { zeit, kennzahlen: kenn, termine } = einheitTeile(p);
   const ausgang = p.outcome ? ` (${p.outcome})` : "";
-  const termine = tagesTermineWorte(p);
   if (kurz) {
     return `${zeit ? `${zeit}: ` : ""}${p.title}${kenn ? ` · ${kenn}` : ""}${ausgang}${termine.length > 0 ? ` — ${termine.join("; ")}` : ""}`;
   }
