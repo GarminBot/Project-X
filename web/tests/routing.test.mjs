@@ -13,6 +13,7 @@ const HAIKU = "claude-haiku-4-5";
 const SONNET = "claude-sonnet-5";
 const GLM = "z-ai/glm-5.3-flash";
 const MINIMAX = "minimax/minimax-m4";
+const MISTRAL = "mistralai/mistral-5-flash";
 const PLAN_1214 = "deepseek/deepseek-v4.1-flash-1214";
 
 test("Auflösungsreihenfolge: Athlet vor global vor Code", async (t) => {
@@ -141,6 +142,7 @@ test("Regression: ohne jede Einstellung bleibt alles wie vorher", () => {
     "proaktiv-kurz": HAIKU,
     "nach-einheit": HAIKU, // eigene Aufgabe seit 20.12.2026, ohne OpenRouter wie die kurzen
     profile_update: HAIKU,
+    dokument: HAIKU, // eigene Aufgabe seit 20.12.2026; ohne OpenRouter Haiku wie vorher unter profile_update
     essplan: HAIKU, // wie die internen Ableitungen: ohne OpenRouter nicht auf DeepSeek
   };
   for (const typ of ALLE_TASK_TYPEN) assert.equal(route(typ).model, erwartet[typ], `${typ} hat sich geändert`);
@@ -167,6 +169,7 @@ test("die eingestellte Modellwahl gilt", async (t) => {
     plan: PLAN_1214, // Neuaufbau und Wochenplanung — seit dem 20.12.2026 auf 1214 (vorher seit Phase 1 GLM), direkt, ohne Batch
     vision: GLM, // Bilder — seit Phase 3 (GLM versteht Bilder, DeepSeek bleibt gesperrt)
     profile_update: GLM, // interne Umformungen — seit Phase 2
+    dokument: MISTRAL, // hochgeladene Dokumente — seit dem 20.12.2026 (Lesetest: Farbkalender 28/28 statt 0–12/28)
   };
   for (const [typ, modell] of Object.entries(erwartet)) {
     await t.test(`${typ} laeuft auf ${modell}`, () => {
@@ -310,5 +313,42 @@ test("nach dem Training: MiniMax mit Denken high, die anderen kurzen Nachrichten
     const rumpf = src.slice(src.indexOf("async function postWorkoutRueckmeldung"));
     assert.match(rumpf, /routeFuerAthlet\(userId, "nach-einheit"/);
     assert.doesNotMatch(rumpf.slice(0, rumpf.indexOf("for (const group of groups)")), /routeFuerAthlet\(userId, "proaktiv-kurz"/);
+  });
+});
+
+// ── Dokumente auf Mistral 5 Flash (20.12.2026) ────────────────────────────
+//
+// Betreiber-Entscheid nach einem Lesetest ("Umbau auf mistral, tokengrenze
+// auf 100000 tokens, um sicher zu sein"). Nur das Lesen hochgeladener
+// Dokumente wandert; die anderen internen Ableitungen bleiben auf GLM.
+test("Dokumente: Mistral 5 Flash mit 100'000 Tokens, die anderen internen Ableitungen bleiben auf GLM", async (t) => {
+  await t.test("Mistral, 100'000 Tokens, Denken low", () => {
+    const r = route("dokument", undefined, { fremdErlaubt: true });
+    assert.equal(r.model, MISTRAL);
+    assert.equal(r.maxTokens, 100_000);
+    assert.equal(r.reasoning, "low", "Mistral denkt Pflicht — ohne Aufwand nimmt es den eigenen");
+  });
+  await t.test("ohne OpenRouter Haiku mit der alten Grenze", () => {
+    const r = route("dokument");
+    assert.equal(r.model, HAIKU);
+    assert.equal(r.maxTokens, 20_000);
+    assert.equal(r.reasoning, undefined);
+  });
+  await t.test("eine Wahl auf /admin im Feld intern gilt auch hier", () => {
+    const r = route("dokument", undefined, { fremdErlaubt: true, wahl: { intern: GLM }, wahlHerkunft: { intern: "user_override" } });
+    assert.equal(r.model, GLM);
+    assert.equal(r.maxTokens, 100_000);
+  });
+  await t.test("die anderen internen Ableitungen wandern nicht mit", () => {
+    assert.equal(route("profile_update", undefined, { fremdErlaubt: true }).model, GLM);
+    assert.equal(route("essplan", undefined, { fremdErlaubt: true }).model, GLM);
+  });
+  await t.test("das Lesen eines Dokuments fragt diese Aufgabe an", async () => {
+    const fs = await import("node:fs");
+    const src = fs.readFileSync(new URL("../lib/trainingHistory.ts", import.meta.url), "utf8");
+    const rumpf = src.slice(src.indexOf("export async function extractTrainingHistoryFromDokument"));
+    assert.match(rumpf, /routeFuerAthlet\(userId, "dokument"/);
+    assert.match(rumpf, /route\("dokument"/);
+    assert.doesNotMatch(rumpf.slice(0, rumpf.indexOf("lesestoffFuer(")), /route(FuerAthlet)?\([^)]*"profile_update"/);
   });
 });

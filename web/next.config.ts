@@ -23,8 +23,24 @@ const nextConfig: NextConfig = {
     // Deploy, findet librsvg irgendeine Container-Schrift ohne lateinische
     // Glyphen und zeichnet ein Ersatzrechteck je Zeichen — am 19.09.2026 live
     // als elf Kaestchen statt "© swisstopo" auf dem Dashboard zu sehen.
-    "/**": ["content/**/*.md", "assets/schrift/*.ttf"],
+    "/**": [
+      "content/**/*.md",
+      "assets/schrift/*.ttf",
+      // Dieselbe Falle bei den PDF-Seitenbildern (lib/pdfSeiten.ts): pdf.js
+      // liest Ersatzschriften fuer nicht eingebettete Fonts, die Decoder fuer
+      // JBIG2/JPEG-2000-Scans und Zeichentabellen per Dateipfad. Fehlen sie
+      // im Deploy, kommt ein PDF mit Helvetica als Seite ohne Text beim
+      // Modell an — ohne Fehlermeldung.
+      "node_modules/pdfjs-dist/standard_fonts/*",
+      "node_modules/pdfjs-dist/wasm/*",
+      "node_modules/pdfjs-dist/cmaps/*",
+      "node_modules/pdfjs-dist/iccs/*",
+    ],
   },
+  // pdf.js und sein Canvas (lib/pdfSeiten.ts) laufen ungebuendelt aus
+  // node_modules: @napi-rs/canvas ist ein natives Modul, und pdf.js laedt es
+  // selbst per require — beides uebersteht das Buendeln nicht.
+  serverExternalPackages: ["pdfjs-dist", "@napi-rs/canvas"],
   // Kein "X-Powered-By: Next.js" — verraet die Technik, nuetzt niemandem.
   poweredByHeader: false,
   // Sicherheitsheader auf JEDER Antwort, auch API-Routen. Gemessen am
