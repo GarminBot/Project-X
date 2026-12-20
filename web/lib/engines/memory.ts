@@ -240,6 +240,11 @@ function gehtVollstaendigAufIn(aelter: Set<string>, neuer: Set<string>): boolean
   return true;
 }
 
+/** Ein eingelesenes Dokument (PDF, Fremdplan, Phasenplan) statt einer Notiz — erkennbar an der Herkunft. */
+export function istDokumentEintrag(e: Pick<MemoryEntry, "source">): boolean {
+  return /^(pdf|plan|phaseplan):/.test(e.source ?? "");
+}
+
 function tageAlt(erstellt: Date, jetzt: number): number {
   return Math.max(0, (jetzt - erstellt.getTime()) / 86_400_000);
 }
@@ -288,6 +293,19 @@ export function selectRelevantMemory(
     abgelaufeneAuffuellen?: boolean;
     /** Kuerzung fuer Dokumente (pdf:, plan:, phaseplan:) — ein Fremdplan braucht seinen Text. */
     dokumentMaxZeichen?: number;
+    /**
+     * Dokumente erst NACH der Auswahl verlaengern, mit diesem Zuschlag aufs Budget.
+     *
+     * Ohne das Feld (Planung) zaehlt ein Dokument schon in der Auswahl mit
+     * `dokumentMaxZeichen`. Mit dem Feld (Chat) geht es dort mit `maxZeichen`
+     * hinein wie jeder Eintrag. Erst danach werden die ausgewaehlten
+     * Dokumente, das neueste zuerst, auf `dokumentMaxZeichen` verlaengert,
+     * solange Restbudget plus Zuschlag reicht. Was ohne lange Dokumente
+     * ausgewaehlt wuerde, bleibt damit genau so ausgewaehlt: ein langer
+     * Fremdplan verdraengt keine Abmachung. Passt die lange Fassung nicht
+     * mehr, bleibt die kurze: die Verlaengerung nimmt kein Dokument heraus.
+     */
+    dokumentZusatzZeichen?: number;
     /**
      * "werkzeug" (Chat): Etikett Kategorie, Hinweis auf manage_memory.
      * "planung": Etikett Quelle (der Planer erkennt so ein Dokument), Hinweis
@@ -381,9 +399,12 @@ export function selectRelevantMemory(
   });
 
   // Kuerzung je Eintrag; ein Dokument (eingelesenes PDF, Fremdplan) darf
-  // laenger bleiben, wenn der Aufrufer das will.
+  // laenger bleiben, wenn der Aufrufer das will. Mit `dokumentZusatzZeichen`
+  // erst nach der Auswahl (Schritt 4d), bis dahin kurz wie jeder Eintrag.
+  const dokumentNachher = opts.dokumentZusatzZeichen !== undefined;
+  const dokumentLang = new Set<string>();
   const kuerze = (e: MemoryEntry) => {
-    const max = /^(pdf|plan|phaseplan):/.test(e.source ?? "") ? DOKUMENT_MAX : MAX_ZEICHEN;
+    const max = istDokumentEintrag(e) && (!dokumentNachher || dokumentLang.has(e.id)) ? DOKUMENT_MAX : MAX_ZEICHEN;
     return e.content.length > max ? `${e.content.slice(0, max)}…` : e.content;
   };
 
@@ -493,6 +514,26 @@ export function selectRelevantMemory(
       if (zeichen + laenge > BUDGET_ZEICHEN) continue;
       gewaehlt.add(b.e.id);
       zeichen += laenge;
+    }
+  }
+
+  // ── 4d. Dokumente verlaengern (nur mit dokumentZusatzZeichen, Chat) ──────
+  //
+  // Im Chat kam ein eingelesener Fremdplan bis zum 20.12.2026 mit 900 Zeichen
+  // an, die Planung sah 12'000. Der Coach, der den Plan gerade uebernehmen
+  // sollte, las also nur den Anfang. Dieselbe Asymmetrie wie bei Erichs
+  // Doppeltagen (26.10.), diesmal bei Dokumenten.
+  if (dokumentNachher) {
+    const grenzeDokumente = BUDGET_ZEICHEN + (opts.dokumentZusatzZeichen ?? 0);
+    for (const b of bewertet.filter((x) => gewaehlt.has(x.e.id) && istDokumentEintrag(x.e)).sort((x, y) => x.index - y.index)) {
+      const kurz = laengeVon(b.e);
+      dokumentLang.add(b.e.id);
+      const lang = laengeVon(b.e);
+      if (zeichen - kurz + lang > grenzeDokumente) {
+        dokumentLang.delete(b.e.id);
+        continue;
+      }
+      zeichen += lang - kurz;
     }
   }
 

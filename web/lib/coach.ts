@@ -53,7 +53,7 @@ import { tageswertVonHeute } from "./tdee";
 import { koerperkompositionAusgeblendet } from "./koerperkomposition";
 import { renderSaison, saisonLage } from "./saison";
 import { RHR_ESTIMATED, RHR_POLAR_NIGHTLY } from "./restingHrMethod";
-import { selectRelevantMemory } from "./engines/memory";
+import { istDokumentEintrag, selectRelevantMemory } from "./engines/memory";
 import type { PlanDay } from "./planner";
 import { einheitenAmTag } from "./planner";
 // Abschnitt 14 (Peri-Workout, Hydration, Supplements) als Regeln — bis jetzt
@@ -710,6 +710,22 @@ const MEMORY_VOLL_BUDGET = 30_000;
  * auch bei mehreren hundert Eintraegen (pflichtAlle in lib/engines/memory.ts).
  */
 const MEMORY_VOLL_PFLICHT = 22_000;
+/**
+ * Ein eingelesenes Dokument (PDF, Fremdplan) im Chat: so lang wie in der
+ * Planung (MEMORY_PLANUNG_OPTS), statt mit den 900 Zeichen jedes Eintrags.
+ *
+ * Bis zum 20.12.2026 sah der Chat nur den Anfang: ein PDF mit 7'000 Zeichen
+ * kam mit 925 an, die Planung bekam es ganz. Gerade in der Antwort auf den
+ * Upload soll der Coach den Plan aber uebernehmen und nachfragen.
+ *
+ * Verlaengert wird erst NACH der Auswahl, aus dem Restbudget plus
+ * MEMORY_VOLL_DOKUMENT_ZUSATZ (lib/engines/memory.ts, Schritt 4d). So
+ * verdraengt ein langes Dokument keine Abmachung; passt es nicht mehr ganz,
+ * bleibt die kurze Fassung. Mehrkosten nur fuer Athleten mit Dokument,
+ * hoechstens rund 3'500 Tokens je Nachricht, meist im Cache.
+ */
+const MEMORY_VOLL_DOKUMENT = 12_000;
+const MEMORY_VOLL_DOKUMENT_ZUSATZ = 12_000;
 
 /** Die Auswahl fuer den Chat bei voller Tiefe — exportiert fuer tests/gedaechtnisVoll. */
 export const MEMORY_VOLL_OPTS = {
@@ -719,6 +735,8 @@ export const MEMORY_VOLL_OPTS = {
   budgetZeichen: MEMORY_VOLL_BUDGET,
   pflichtAlle: true,
   pflichtBudget: MEMORY_VOLL_PFLICHT,
+  dokumentMaxZeichen: MEMORY_VOLL_DOKUMENT,
+  dokumentZusatzZeichen: MEMORY_VOLL_DOKUMENT_ZUSATZ,
 };
 
 /**
@@ -1707,7 +1725,10 @@ ${heuteAufgezeichnet(activities, profile.timezone)}`;
   const ohneFrage = selectRelevantMemory(relevanz.memory, "", opts);
   const mitFrage = selectRelevantMemory(relevanz.memory, relevanz.frage, opts);
   const bekannt = new Set(ohneFrage.eintraege.map((e) => e.id));
-  const extra = mitFrage.eintraege.filter((e) => !bekannt.has(e.id));
+  // Ohne Dokumente: sie stehen im Gedaechtnis-Block (MEMORY_VOLL_OPTS, bis
+  // 12'000 Zeichen). Hier ging ein PDF bei jedem Stichwort-Treffer ein zweites
+  // Mal mit, ungekuerzt und hinter der Cache-Grenze, also zum vollen Preis.
+  const extra = mitFrage.eintraege.filter((e) => !bekannt.has(e.id) && !istDokumentEintrag(e));
   if (extra.length === 0) return zeitUndKalender;
   return `${zeitUndKalender}
 

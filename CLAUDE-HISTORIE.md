@@ -5365,3 +5365,21 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - Der Endpunkt lief nicht gegen eine Datenbank mit echtem Plan, geprüft sind nur Typen und reine Logik.
   - Kein EAS-Build gestartet. Der erste Build mit dem Widget muss interaktiv laufen (`npm run build:prod`), damit EAS das Profil für die Erweiterung und die App Group anlegt. Bis dahin scheitert der automatische Neubau.
   - Produktion weder gelesen noch beschrieben.
+
+## Ein PDF im Chat: ganz statt 900 Zeichen (2026-12-20)
+
+- **Anlass:** Fynn: „Kjetil wollte ein pdf mit seinem plan hochlafen. Das hat 0 funktioniert.“ Dazu die Frage nach einem besseren Modell für Fotos und PDFs und nach besseren Modellen in derselben Preisklasse.
+- **Befund in der Produktion (Vercel-Logs, nur gelesen):** Ein PDF-Upload im Web-Chat am 20.12. um 11:59 UTC wurde fehlerfrei gelesen (`pdf-auswertung`, GLM 5.3 Flash über Parasail, Mistral-OCR davor, 21 s, `stop=end_turn`). Danach liefen zwei Werkzeug-Runden des Chats und eine angestossene Neuplanung. Ob es Kjetils Konto war und was im Gedächtnis steht, ist offen: diese Session hatte keinen Zugang zur Datenbank.
+- **Ursache, die sich im Code belegen liess:** Im Chat ging jeder Gedächtnis-Eintrag mit höchstens 900 Zeichen in den Kontext, auch ein Dokument (`MEMORY_VOLL_OPTS` ohne `dokumentMaxZeichen`). Ein PDF mit 7'000 Zeichen kam mit 925 an, die Planung bekam 12'000. Der Coach sollte den Plan in der Antwort auf den Upload übernehmen und kannte nur den Anfang. Nebenbefund: bei jedem Stichwort-Treffer stand dasselbe PDF ungekürzt ein zweites Mal im fluechtigen Block „Dazu passend aus dem Gedaechtnis“.
+- **Gebaut:**
+  - `selectRelevantMemory` kennt `dokumentZusatzZeichen`: Dokumente gehen kurz in die Auswahl und werden erst danach verlängert (Schritt 4d), das neueste zuerst, aus Restbudget plus Zuschlag. Die Auswahl ohne lange Dokumente bleibt damit genau dieselbe.
+  - `MEMORY_VOLL_OPTS`: `dokumentMaxZeichen` 12'000 (wie die Planung), `dokumentZusatzZeichen` 12'000.
+  - `jetztBlock` nimmt keine Dokumente mehr in „Dazu passend“. `istDokumentEintrag` ist die eine Stelle, die ein Dokument erkennt.
+  - Regel in REGELN.md beim Gedächtnis nachgeführt.
+- **Geprüft:**
+  - `tests/gedaechtnisDokument.test.mjs` (neu) 7 von 7. Gegenprobe mit dem alten Code: 6 von 7 rot, der siebte prüft die unveränderte Planung.
+  - Gezielt per Pflicht-grep (`engines/memory`, `MEMORY_VOLL`, `jetztBlock` usw.): 79 von 79.
+  - Volle Suite (lokale Postgres 16, Node 24, `--test-concurrency=3`, 39 Minuten): 7'657 von 7'710 grün, 37 rot, 16 übersprungen. Alle 37 in acht Dateien rund um Tokens (`anbieterZugang`, `kalenderSchreiben`, `liveAbruf`, `liveUrls`, `liveWerkzeuge`, `marketingArbeiter`, `stravaPolicy`, `syncZugang`), weil die lokale `.env.local` keinen `ENCRYPTION_KEY` hatte. Mit Schlüssel diese acht Dateien 119 von 119.
+  - `npx tsc --noEmit` und ESLint auf den geänderten Dateien ohne Fehler.
+- **Modellfrage, Stand 20.12.2026 (OpenRouter live, Artificial Analysis Index v5.1, nichts selbst gemessen):** GLM 5.3 Flash steht auf der neuen Skala bei 26 (der Kommentar „AA-Index 57, über Sonnet“ stammt aus der alten Skala). Für Dokumente empfohlen: Claude Sonnet 5.5 (2/10 $, Index 52, liest PDFs selbst), grob 0.05–0.15 $ je Dokument. Für Fotos im Chat Haiku 5.5 (0.10/0.50 $). Für den Chat DeepSeek V4.1 Flash 1214 (seit 14.12., Index 36/38, bei Fireworks etwa halb so teuer wie 1017). Offen und Fynns Entscheid: Anthropic steht in der Datenschutzerklärung nur als Notfall, und REGELN.md sagt „Anthropic nur Not-Schalter“. Die Live-Vergleiche macht Fynn in einer Session auf dem Laptop mit OpenRouter-Schlüssel.
+- **Nicht verifiziert:** Ob der Coach mit dem ganzen Dokument den Fremdplan sauber übernimmt, zeigt erst ein echter Upload nach dem Deploy. Grenze: ein Dokument ohne Wochentag, Ziel oder Abmachung zählt nicht zur Pflichtmenge und kann in einem Konto mit hunderten harten Einträgen ganz fehlen, wie vorher. Produktion nicht beschrieben.
