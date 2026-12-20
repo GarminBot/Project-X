@@ -123,7 +123,7 @@ test("datenschutz.md: Kalender-Fenster, Cookies, Passwort-Quellen und Rechenanbi
   const genannt = [...modelle.matchAll(/anbieterListe: \[([^\]]+)\]/g)]
     .flatMap((m) => m[1].split(",").map((s) => s.trim().replace(/"/g, "")))
     .filter((s) => s && !s.startsWith("google-"));
-  const namen = { deepinfra: /DeepInfra/, together: /Together AI/, fireworks: /Fireworks/, cloudflare: /Cloudflare/, modal: /Modal/, parasail: /Parasail/, openinference: /OpenInference/, "sail-research": /SAIL Research/, phala: /Phala/ };
+  const namen = { deepinfra: /DeepInfra/, together: /Together AI/, fireworks: /Fireworks/, cloudflare: /Cloudflare/, modal: /Modal/, parasail: /Parasail/, openinference: /OpenInference/, "sail-research": /SAIL Research/, phala: /Phala/, mistral: /Mistral AI/ };
   for (const slug of new Set(genannt)) {
     assert.ok(namen[slug], `Anbieter ${slug} steht in einer Ausweichliste, aber die Pruefung kennt ihn nicht — Text pruefen und hier ergaenzen`);
     assert.match(t, namen[slug], `Anbieter ${slug} fehlt in der Datenschutzerklaerung`);

@@ -4,7 +4,7 @@ untertitel: Was Sniixx über dich speichert, wo es liegt, wer es sieht und wie d
 beschreibung: Datenschutzerklärung von Sniixx, dem Trainingsbegleiter — Gesundheits- und Trainingsdaten, Speicherort, Sprachmodelle, Löschung.
 ---
 
-Stand: 23. November 2026
+Stand: 20. Dezember 2026
 
 ## Wer verantwortlich ist
 
@@ -107,7 +107,7 @@ Damit der Coach antworten kann, gehen Ausschnitte deiner Daten an Sprachmodelle:
 
 Die Modelle laufen über den Vermittler **OpenRouter** (OpenRouter, Inc., USA) bei ausgewählten Rechenanbietern — je nach Modell DeepInfra, Together AI, Fireworks, Cloudflare, Modal, Parasail, OpenInference, SAIL Research oder Phala (Sitz überwiegend in den USA); ist der bevorzugte Anbieter gerade nicht erreichbar, weicht die Anfrage auf einen anderen aus dieser Liste aus — nie auf einen, der nicht darin steht. Sniixx stellt bei jedem Aufruf ein, dass die Daten **nicht zum Training der Modelle verwendet werden dürfen** (`data_collection: deny`). Sprachnachrichten werden über Google Vertex AI in der EU-Region in Text umgewandelt. Für den Notfall kann der Betreiber auf Modelle von Anthropic (USA) umstellen.
 
-Ein PDF, das du hochlädst, liest über OpenRouter die Texterkennung von **Mistral AI** (Frankreich), bevor das Sprachmodell es auswertet. Recherchiert der Coach für eine Antwort, fragt er die Websuche von OpenRouter und die Literaturdatenbank **Europe PMC** (EMBL-EBI, Vereinigtes Königreich) ab — dorthin gehen nur Suchbegriffe, weder dein Name noch eine Kennung.
+Ein PDF, das du hochlädst, und das Foto eines Plans bei der Einrichtung liest das Sprachmodell Mistral 5 Flash von **Mistral AI** (Frankreich), ebenfalls über OpenRouter — ein PDF als Bilder seiner Seiten, damit auch Grafiken und Farben ankommen. Lässt sich ein PDF so nicht lesen, macht zuerst die Texterkennung von Mistral AI Text daraus. Recherchiert der Coach für eine Antwort, fragt er die Websuche von OpenRouter und die Literaturdatenbank **Europe PMC** (EMBL-EBI, Vereinigtes Königreich) ab — dorthin gehen nur Suchbegriffe, weder dein Name noch eine Kennung.
 
 Für die Nährwertschätzung fragt Sniixx die öffentliche Lebensmitteldatenbank des US-Landwirtschaftsministeriums (USDA FoodData Central) ab — dorthin gehen nur Lebensmittelnamen, keine Personendaten.
 

@@ -24,7 +24,7 @@
  * Helvetica ohne eingebettete Schrift kaeme als Seite ohne Text an.
  *
  * Scheitert hier irgendetwas (kaputtes oder verschluesseltes PDF, zu viele
- * Seiten, fehlende Datei), gibt die Funktion `ok: false` zurueck, und der
+ * Seiten, fehlende Datei, eine Schrift, die sich nicht zeichnen laesst), gibt die Funktion `ok: false` zurueck, und der
  * Aufrufer liest das PDF wie bisher ueber die Texterkennung
  * (lib/trainingHistory.ts). Ein Dokument geht also nie wegen dieses Wegs
  * verloren, es wird hoechstens ohne Farben gelesen.
@@ -48,6 +48,21 @@ export const PDF_BILD_LANGE_KANTE_PX = 1754;
 
 /** Ueber dieser Groesse wird eine Seite JPEG statt PNG (Fotos, Scans). */
 const PNG_HOECHSTENS_BYTES = 1_500_000;
+
+/**
+ * Schriften, deren Daten pdf.js nicht hat (`missingFile`): nicht im PDF
+ * eingebettet und keine der Standardschriften, fuer die pdf.js Ersatz
+ * mitbringt — oder die Ersatzschriften selbst fehlen im Deploy.
+ */
+export function fehlendeSchriften(objekte: Iterable<[string, unknown]>): string[] {
+  const namen = new Set<string>();
+  for (const [id, obj] of objekte) {
+    if (obj && typeof obj === "object" && (obj as { missingFile?: unknown }).missingFile === true) {
+      namen.add((obj as { fallbackName?: string }).fallbackName ? `${id} (${(obj as { fallbackName?: string }).fallbackName})` : id);
+    }
+  }
+  return [...namen];
+}
 
 export type Seitenbild = { mediaType: "image/png" | "image/jpeg"; base64: string };
 
@@ -116,6 +131,13 @@ export async function pdfAlsSeitenbilder(
       // @napi-rs/canvas ist kein DOM-Canvas, kann aber alles, was pdf.js davon
       // braucht (pdf.js nimmt in Node selbst dieses Paket fuer Zwischenflaechen).
       await seite.render({ canvas: canvas as unknown as HTMLCanvasElement, canvasContext: ctx as unknown as CanvasRenderingContext2D, viewport }).promise;
+      // Eine Schrift, die weder im PDF steckt noch aus den Ersatzschriften
+      // von pdf.js kommt, zeichnet der Canvas mit einer Systemschrift. Auf
+      // Vercel gibt es keine: der Text fehlte im Bild, ohne jede Meldung —
+      // und lokal unter Windows faellt es nicht auf (die Systemschriften
+      // springen ein; gemessen 20.12.2026). Dann lieber die Texterkennung.
+      const fehlend = fehlendeSchriften(seite.commonObjs as unknown as Iterable<[string, unknown]>);
+      if (fehlend.length) return { ok: false, grund: `Schrift weder im PDF noch ersetzbar: ${fehlend.join(", ")}`, seitenzahl };
       seite.cleanup();
       let bytes = await canvas.encode("png");
       let mediaType: Seitenbild["mediaType"] = "image/png";
