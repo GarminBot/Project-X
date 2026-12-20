@@ -97,7 +97,7 @@ import { berechneTrainingsRealitaet, renderTrainingsRealitaet } from "./training
 import { pruefeChecklist, renderChecklist } from "./planChecklist";
 import { activityLoad, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate, lastZeilenWarnung } from "./trainingLoad";
 import { ACWR_NICHT_TRAGFAEHIG, acwrTragfaehigAus } from "./injuryKriterien";
-import { disziplinReihenfolge, hauptSportBucket, laufRadFolge } from "./sportreihe";
+import { DISZIPLIN_NAME, disziplinDerEinheit, disziplinNamen, disziplinReihenfolge, hauptSportBucket, laufRadFolge, type Disziplin } from "./sportreihe";
 import {
   computeTrainability,
   gateFuerEinheit,
@@ -775,6 +775,8 @@ function compactActivities(
   tiefe: Kontexttiefe = "knapp",
   settings?: PerformanceSettings | null,
   hauptSport?: "run" | "ride",
+  reihenfolge?: readonly Disziplin[],
+  namen?: Record<Disziplin, string>,
 ): string {
   if (activities.length === 0) return "Noch keine Trainings erfasst — Uhr oder Trainings-App verbinden oder manuell eintragen.";
   // Bei voller Tiefe nicht "die letzten N", sondern "die letzten N TAGE": eine
@@ -792,7 +794,7 @@ function compactActivities(
   // Tagesgrenze wie im ganzen restlichen Kontext (Zurich), nicht UTC: sonst
   // drehen die Wochen zwischen 00:00 und 02:00 Sommerzeit schon, waehrend
   // "heute" zwei Zeilen weiter noch der Vortag ist.
-  const weekly = kalenderwochenSummenText(activities, todayIsoZurich(), tiefe === "voll" ? VOLL_WOCHEN : 3);
+  const weekly = kalenderwochenSummenText(activities, todayIsoZurich(), tiefe === "voll" ? VOLL_WOCHEN : 3, reihenfolge, namen);
 
   return `${detail}${zonenZeile(activities, settings, hauptSport)}\n(Wochen Mo–So: ${weekly || "keine Daten"}; ${activities.length} erfasst)`;
 }
@@ -810,28 +812,59 @@ function compactActivities(
  * Woche mit ihrem Montag da, und die laufende sagt, dass sie noch laeuft —
  * sonst liest sich ein Montag mit einer Einheit wie eine zu leichte Woche.
  *
+ * KILOMETER JE SPORTART, NICHT ZUSAMMEN (20.12.2026). Bis dahin stand eine
+ * Summe ueber alles da ("5× 52 km 218 Min"): Lauf, Rad und die 4.5 km einer
+ * Padel-Stunde in einer Zahl. Im Modellvergleich vom 20.12. (12 Modelle,
+ * 10 echte Fragen) nannten vier Modelle auf "analysier meine letzten 4
+ * Wochen" stattdessen die einzige Zahl, die "km pro Woche" hiess — den
+ * 180-Tage-Schnitt der Laufprognose (25 km statt rund 45 Laufkilometer).
+ * Jetzt steht je Woche, was davon Laufen, Rad und der Rest war — Strecke nur
+ * fuer Sportarten, in denen Kilometer etwas sagen, sonst Minuten — in der
+ * Reihenfolge der eigenen Sportart (lib/sportreihe.ts).
+ *
  * Exportiert fuer tests/wochenKalender.test.mjs. Nur Wochen mit Einheiten.
  */
 export function kalenderwochenSummenText(
-  activities: { date: string; distanceKm?: number | null; durationMin?: number | null }[],
+  activities: { date: string; type: string; title?: string | null; distanceKm?: number | null; durationMin?: number | null }[],
   heute: string,
   anzahl: number,
+  reihenfolge: readonly Disziplin[] = disziplinReihenfolge(null),
+  namen: Record<Disziplin, string> = DISZIPLIN_NAME,
 ): string {
   const montag = wochenMontag(heute);
   const kurz = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
+  const kmText = (km: number) => `${km < 10 ? km.toFixed(1) : km.toFixed(0)} km`;
   const teile: string[] = [];
   for (let w = 0; w < anzahl; w++) {
     const von = shiftIsoDate(montag, -7 * w);
     const bis = w === 0 ? heute : shiftIsoDate(von, 6);
     const drin = activities.filter((a) => a.date >= von && a.date <= bis);
     if (drin.length === 0) continue;
-    const km = drin.reduce((s, a) => s + (a.distanceKm ?? 0), 0);
     const min = drin.reduce((s, a) => s + (a.durationMin ?? 0), 0);
+    const je = new Map<Disziplin | null, { n: number; km: number; min: number }>();
+    for (const a of drin) {
+      const d = disziplinDerEinheit(a);
+      const s = je.get(d) ?? { n: 0, km: 0, min: 0 };
+      s.n++;
+      s.km += a.distanceKm ?? 0;
+      s.min += a.durationMin ?? 0;
+      je.set(d, s);
+    }
+    const aufteilung = [...reihenfolge, null]
+      .filter((d) => je.has(d))
+      .map((d) => {
+        const s = je.get(d)!;
+        const menge = d && STRECKEN_DISZIPLINEN.has(d) && s.km >= 0.5 ? kmText(s.km) : `${Math.round(s.min)} Min`;
+        return `${d ? namen[d] : "Sonstiges"} ${s.n}× ${menge}`;
+      });
     const name = w === 0 ? `diese Woche (Mo ${kurz(von)} bis heute, laeuft noch)` : w === 1 ? `Vorwoche (ab Mo ${kurz(von)})` : `Woche ab Mo ${kurz(von)}`;
-    teile.push(`${name}: ${drin.length}× ${km.toFixed(0)} km ${Math.round(min)} Min`);
+    teile.push(`${name}: ${drin.length}× ${Math.round(min)} Min (${aufteilung.join(", ")})`);
   }
   return teile.join(" | ");
 }
+
+/** Sportarten, deren Wochensumme in Kilometern etwas sagt; die uebrigen stehen in Minuten. */
+const STRECKEN_DISZIPLINEN: ReadonlySet<Disziplin> = new Set<Disziplin>(["lauf", "rad", "schwimmen", "ski"]);
 
 /**
  * Die Zonen-Aufteilung der zuletzt aufgezeichneten Einheit — EINE Zeile.
@@ -2450,8 +2483,23 @@ export function buildAthleteContext(params: {
   const mahlzeitenAufloesung = wirksameTagesMahlzeiten(mealsToday ?? []);
   const mahlzeitenOhneDoppelung = mahlzeitenAufloesung.wirksam;
 
+  // Welche Daten zuerst kommen — dieselbe Regel wie auf /analytics und dem
+  // Dashboard (lib/sportreihe.ts). Ordnet den Uhr-Block, die Schwellen, den
+  // Platz der Laufprognose und die Sportarten in den Wochensummen; das Modell
+  // nennt die erste Zahl zuerst. Das Stundenfenster haengt am Zuercher Datum
+  // wie auf den Seiten (todayIsoZurich), nicht an der Zone des Athleten —
+  // sonst entschieden Coach und Seite bei Fitness kurz vor Mitternacht ueber
+  // verschiedene 28 Tage.
+  const reihenfolge = disziplinReihenfolge(profile.sport, { zweitsportarten: profile.secondarySports, einheiten, heute: todayIsoZurich() });
   const acts = compact
-    ? compactActivities(einheiten, tiefe, schwellen, hauptSportBucket(profile.sport, profile.secondarySports))
+    ? compactActivities(
+        einheiten,
+        tiefe,
+        schwellen,
+        hauptSportBucket(profile.sport, profile.secondarySports),
+        reihenfolge,
+        disziplinNamen(profile.sport, profile.secondarySports),
+      )
     : einheiten.length > 0
       ? einheiten.map((a) => aktivitaetsZeile(a, true)).join("\n")
       : "Noch keine Trainings erfasst — Uhr oder Trainings-App verbinden oder manuell eintragen.";
@@ -2464,13 +2512,6 @@ export function buildAthleteContext(params: {
   // Block (siehe tagesZusatz); ohne fluechtigen Block bleibt er hier.
   const heuteIso = todayIsoIn(zeitzoneOderZurich(profile.timezone));
   const heuteAus = ohneJetzt ? heuteIso : null;
-  // Welche Daten zuerst kommen — dieselbe Regel wie auf /analytics und dem
-  // Dashboard (lib/sportreihe.ts). Ordnet den Uhr-Block, die Schwellen und den
-  // Platz der Laufprognose; das Modell nennt die erste Zahl zuerst. Das
-  // Stundenfenster haengt am Zuercher Datum wie auf den Seiten (todayIsoZurich),
-  // nicht an der Zone des Athleten — sonst entschieden Coach und Seite bei
-  // Fitness kurz vor Mitternacht ueber verschiedene 28 Tage.
-  const reihenfolge = disziplinReihenfolge(profile.sport, { zweitsportarten: profile.secondarySports, einheiten, heute: todayIsoZurich() });
   const radZuerst = laufRadFolge(reihenfolge)[0] === "ride";
   // Die Frische wird gegen das ECHTE Heute geprueft, nicht gegen heuteAus —
   // das ist nur im Chat gesetzt, und ausgerechnet die Morgennachricht (ohne
