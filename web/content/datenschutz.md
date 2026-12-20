@@ -4,7 +4,7 @@ untertitel: Was Sniixx über dich speichert, wo es liegt, wer es sieht und wie d
 beschreibung: Datenschutzerklärung von Sniixx, dem Trainingsbegleiter — Gesundheits- und Trainingsdaten, Speicherort, Sprachmodelle, Löschung.
 ---
 
-Stand: 20. Dezember 2026
+Stand: 23. November 2026
 
 ## Wer verantwortlich ist
 
