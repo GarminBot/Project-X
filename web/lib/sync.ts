@@ -54,7 +54,8 @@ import {
 } from "./repo";
 import { frischesToken } from "./anbieterZugang";
 import { DEFAULT_SOURCE_PRIORITY, MANUAL_SOURCE, mitManuell } from "./sourcePriority";
-import { todayIsoZurich, todayRangeZurich, zeitzoneOderZurich } from "./time";
+import { ortszeitAusStempel, todayIsoZurich, todayRangeZurich, zeitzoneOderZurich } from "./time";
+import { zeitpunktNachEinheit, type ZeitpunktNachEinheit } from "./nachEinheitZeitpunkt";
 import { nachfrageErsetzbar, nachfrageErsetztHinweis, nachfrageGehoertZu } from "./einheitNachfrage";
 import { fetchStravaActivities, StravaLimitError } from "./strava";
 import { schreibeStravaBeschreibungen } from "./stravaBeschreibungAblauf";
@@ -1015,15 +1016,21 @@ export function describeCompletedWorkout(
     garminDetail?: GarminActivityDetail | null;
     /** MX-Messwerte (R-55/R-56) — Griffkraft, RPE-Subscores, Baustein. */
     mxMessung?: MxMessung | null;
+    /** Ortszeit in den Ziffern (activities.startedAt), textlich gelesen. */
+    startedAt?: string | null;
   },
   sources: string[],
   healthDays: HealthMetric[],
   plan: PlanDay[],
 ): string {
+  // Ohne "gerade" seit dem 20.12.2026: die Rueckmeldung kommt auch fuer eine
+  // Einheit, die Stunden spaeter ankommt. Ob sie gerade vorbei ist, sagt der
+  // Satz aus lib/nachEinheitZeitpunkt.ts, und dafuer steht hier die Startzeit.
+  const startUhr = ortszeitAusStempel(activity.startedAt);
   const lines: string[] = [
-    `Der Athlet hat gerade folgendes Training absolviert (Quelle: ${sources.join("/")}):`,
+    `Der Athlet hat folgendes Training absolviert (Quelle: ${sources.join("/")}):`,
     `- Titel: ${activity.title} (${activity.type})`,
-    `- Datum: ${activity.date}`,
+    `- Datum: ${activity.date}${startUhr ? `, Start ${startUhr} Uhr` : ""}`,
   ];
   if (activity.distanceKm > 0) lines.push(`- Distanz: ${activity.distanceKm} km`);
   if (activity.durationMin > 0) lines.push(`- Dauer: ${activity.durationMin} Min`);
@@ -1144,6 +1151,8 @@ async function postWorkoutZusatz(p: {
   detail: GarminActivityDetail | null;
   state: AthleteState;
   profile: AthleteState["profile"];
+  /** Wie lange die Einheit her ist (lib/nachEinheitZeitpunkt.ts). */
+  zeitpunkt: ZeitpunktNachEinheit;
 }): Promise<{ fakten: string[]; essen: boolean }> {
   const { primary, detail, state, profile } = p;
   const zusatz: string[] = [];
@@ -1213,6 +1222,9 @@ async function postWorkoutZusatz(p: {
     wettkampfHeute: (state.races ?? []).some((r) => r.date === primary.date && r.kind !== "trainingslager" && !r.cancelledAt),
     // Seine Einstellung auf /coach: nur "Wenn es zaehlt" spricht hier Essen an.
     stufe: profile.essenHinweise,
+    // Liegt die Einheit Stunden zurueck (seit dem 20.12.2026 ohne Nachtruhe
+    // auch der Morgenlauf, der um 23:40 ankommt), ist "jetzt" vorbei.
+    zeitpunkt: p.zeitpunkt,
   });
   zusatz.push(`Essen/Trinken jetzt: ${ernaehrung.ja ? "ansprechen" : "weglassen"} (${ernaehrung.grund}).`);
   if (!ernaehrung.ja) return { fakten: zusatz, essen: false };
@@ -1244,18 +1256,21 @@ async function postWorkoutZusatz(p: {
 // Ziel/Plan, worauf jetzt zu achten ist — Ernährung, Flüssigkeit, Dehnen).
 // Wird per Telegram/WhatsApp verschickt, falls verbunden, UND immer als
 // Coach-Nachricht gespeichert, damit sie auch im Web-Chat sichtbar ist.
-/**
- * Nachtruhe fuer die Rueckmeldung nach dem Training.
- *
- * Ab dieser Stunde geht keine mehr raus. Grund: ein Sync um 23:40 (Uhr wird
- * spaet aufgeladen, Strava-Upload verzoegert) erzeugte ein "stark gelaufen
- * gerade — trink jetzt was" fuer einen Lauf von morgens um sieben. Inhaltlich
- * falsch, und es weckt.
- *
- * Die Aktivitaet bleibt unkommentiert und wird am naechsten Morgen
- * aufgegriffen — `getUncoachedRecentActivities` schaut zwei Tage zurueck.
- */
-const POSTWORKOUT_RUHE_AB_STUNDE = 22;
+//
+// ── KEINE NACHTRUHE fuer die Rueckmeldung nach dem Training (seit 20.12.2026)
+//
+// Bis dahin ging ab 22 Uhr und vor 6 Uhr (Ortszeit) keine raus. Grund war ein
+// Sync um 23:40, der "stark gelaufen gerade — trink jetzt was" fuer einen Lauf
+// von morgens um sieben erzeugte. Fynn, 20.12.2026: "Rückmeldung zum Training
+// soll eigentlich immer durch, aber nur das" — eine Einheit am spaeten Abend
+// blieb bis zum Morgen ohne Antwort. Alle anderen ungefragten Nachrichten
+// behalten ihre Nachtruhe (Morgengruss, Alarm, Screening, geplante
+// Nachrichten in lib/scheduleTool.ts).
+//
+// Der Fehler von damals ist seither inhaltlich behoben statt verdeckt: das
+// Modell erfaehrt, wann die Einheit endete, und der Hinweis zu Essen und
+// Trinken "jetzt" faellt bei einer alten Einheit weg
+// (lib/nachEinheitZeitpunkt.ts).
 
 /**
  * Hoechstens so viele Rueckmeldungen pro Lauf.
@@ -1265,7 +1280,6 @@ const POSTWORKOUT_RUHE_AB_STUNDE = 22;
  * verloren, es verschiebt sich nur. Siehe die Begruendung an der Schleife.
  */
 const POSTWORKOUT_MAX_PRO_LAUF = 2;
-const POSTWORKOUT_RUHE_BIS_STUNDE = 6;
 
 // Eigene Spur: laeuft aus Cron, Webhook oder einem after() heraus und darf
 // nicht das Budget einer Chat-Nachricht aufbrauchen, zu der er nicht gehoert.
@@ -1315,7 +1329,6 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
 
 async function postWorkoutRueckmeldung(userId: string): Promise<void> {
 
-  const { currentTimeIn } = await import("./time");
   const { getAthleteProfile } = await import("./repo");
   const profilVorab = await getAthleteProfile(userId);
 
@@ -1331,10 +1344,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   // spaeter. Dieselbe Sperre fuer alle anderen Kanaele: lib/proactive.ts.
   if (!profilVorab.coachIntroCompleted) return;
 
-  const zone = profilVorab.timezone;
-  const stunde = currentTimeIn(zone).hour;
-  if (stunde >= POSTWORKOUT_RUHE_AB_STUNDE || stunde < POSTWORKOUT_RUHE_BIS_STUNDE) return;
-
+  // Keine Nachtruhe: siehe "KEINE NACHTRUHE" ueber POSTWORKOUT_MAX_PRO_LAUF.
   const uncoached = await getUncoachedRecentActivities(userId, 2, { nichtVor: profilVorab.setupCompletedAt });
   if (uncoached.length === 0) return;
 
@@ -1559,11 +1569,20 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     // HRV-Trend als Trend statt als Rohwert, und die Rehydration fuer genau
     // die abgeschlossene Einheit. Dazu R-40 (5.7.2), das zwei bereits
     // gerechnete Signale erstmals gegeneinander haelt.
+    // ── WIE LANGE IST DIE EINHEIT HER? ───────────────────────────────────
+    //
+    // Seit dem 20.12.2026 ohne Nachtruhe: auch ein Morgenlauf, der erst um
+    // 23:40 ankommt, bekommt jetzt sofort seine Nachricht. Das Modell muss
+    // dann wissen, dass er nicht "gerade" trainiert hat, und Essen/Trinken
+    // "jetzt" faellt weg (lib/nachEinheitZeitpunkt.ts).
+    const zeitpunkt = zeitpunktNachEinheit(primary, new Date(), zeitzoneOderZurich(profile.timezone));
+
     const { fakten: zusatzFakten, essen: essenErlaubt } = await postWorkoutZusatz({
       primary,
       detail: (primary.garminDetail ?? null) as GarminActivityDetail | null,
       state: engineState,
       profile,
+      zeitpunkt,
     });
 
     // ── BEKOMMT JEDE EINHEIT EINE NACHRICHT? ───────────────────────────────
@@ -1647,7 +1666,9 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
                 // die der Athlet als Vorbild geschickt hat.
                 `Gerechnete Fakten (nutze sie, statt selbst zu rechnen):\n${[...entscheidung.fakten, ...zusatzFakten].map((f) => `- ${f}`).join("\n")}\n\n` +
                 (ersetzteNachfragen.length > 0 ? `${nachfrageErsetztHinweis(ersetzteNachfragen, zoneNachfrage)}\n\n` : "") +
-                "Er hat gerade trainiert und du meldest dich von dir aus. So baust du die Nachricht: " +
+                (zeitpunkt.satz ? `${zeitpunkt.satz}\n\n` : "") +
+                (zeitpunkt.frisch ? "Er hat gerade trainiert und du meldest dich von dir aus. " : "Er hat trainiert, die Einheit kam eben erst bei dir an, und du meldest dich von dir aus. ") +
+                "So baust du die Nachricht: " +
                 "(1) zuerst die Reaktion auf das, was er geleistet hat — konkret, mit Bezug auf das, was wirklich passiert ist, nicht allgemein; " +
                 "(2) ob es zum geplanten Tag passt (Plan-Block im Kontext) und was das für das Ziel bedeutet; " +
                 // Seit dem 30.10. "hoechstens" und Essen/Trinken nur auf das
