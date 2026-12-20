@@ -24,7 +24,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { COACH_MAX_TOKENS } from "./coach";
 import type { BudgetLage } from "./budget";
-import { anbieterVon, brauchtReasoning, kontextVollFuer, modellErlaubt, modellLabel, openrouterAktiv, FLASH, GLM, HAIKU, MINIMAX, PLAN_1214, PRO, SONNET } from "./llm/modelle";
+import { anbieterVon, brauchtReasoning, kontextVollFuer, modellErlaubt, modellLabel, openrouterAktiv, FLASH, GLM, HAIKU, MINIMAX, MISTRAL_FLASH, PLAN_1214, PRO, SONNET } from "./llm/modelle";
 import type { ModellWahl } from "./llm/modellWahl";
 
 /**
@@ -127,9 +127,21 @@ export type TaskTyp =
   | "nach-einheit"
   /**
    * Interne Ableitung ohne Nutzertext, die in den Datensatz des Athleten
-   * schreibt: Uhr-Schrittfolge, Naehrwertziele, Auswertung eines Dokuments.
+   * schreibt: Uhr-Schrittfolge, Naehrwertziele. (Die Auswertung eines
+   * Dokuments lief bis zum 20.12.2026 auch hier, heute "dokument".)
    */
   | "profile_update"
+  /**
+   * Das Lesen eines hochgeladenen Dokuments — PDF oder Foto eines Plans
+   * (lib/trainingHistory.ts), aus Chat, Telegram, WhatsApp, /profil und der
+   * Einrichtung.
+   *
+   * EIGENE AUFGABE seit dem 20.12.2026, abgetrennt von "profile_update": das
+   * Lesen laeuft auf Mistral 5 Flash, ein PDF als Seitenbilder (Begruendung
+   * und Messung an MISTRAL_FLASH in lib/llm/modelle.ts). Gesteuert vom
+   * /admin-Feld "intern" wie vorher.
+   */
+  | "dokument"
   /**
    * Der Wochen-Ernaehrungsplan (lib/essplanErstellen.ts): sieben Tage
    * Mahlzeiten nach Schema, danach maschinell gegen Ernaehrungsform und
@@ -150,7 +162,7 @@ export type TaskTyp =
  * Alle Typen in einer Liste — fuer den Trockenlauf auf /admin und die Tests.
  * Wer einen Typ ergaenzt und ihn hier vergisst, sieht ihn dort nicht.
  */
-export const ALLE_TASK_TYPEN: TaskTyp[] = ["chat", "vision", "plan", "proaktiv", "proaktiv-kurz", "nach-einheit", "profile_update", "essplan"];
+export const ALLE_TASK_TYPEN: TaskTyp[] = ["chat", "vision", "plan", "proaktiv", "proaktiv-kurz", "nach-einheit", "profile_update", "dokument", "essplan"];
 
 /** Alter Name, damit bestehende Signaturen lesbar bleiben. */
 export type Aufgabe = TaskTyp;
@@ -549,6 +561,33 @@ export function route(
       // ("Proaktiv: Sonnet") stand nach dem GLM-Wechsel neben model=GLM.
       grund: `Proaktiv: ${modellKurz(w.model)}` + w.hinweis,
       entscheidung: entscheidungAus(aufgabe, w, "Morgengruss"),
+    };
+  }
+
+  if (aufgabe === "dokument") {
+    // AUF MISTRAL 5 FLASH seit dem 20.12.2026 (Betreiber-Entscheid nach
+    // einem Lesetest, siehe MISTRAL_FLASH in lib/llm/modelle.ts). Ohne
+    // OpenRouter Haiku, das PDFs selbst liest. Dasselbe Feld "intern" auf
+    // /admin wie bis dahin unter "profile_update"; eine Wahl dort gilt auch
+    // hier (in Produktion am 20.12.2026 keine gespeichert, nur lesend geprueft).
+    const vorgabe = opts.fremdErlaubt && openrouterAktiv() ? MISTRAL_FLASH : HAIKU;
+    const w = waehleModell(vorgabe, opts.wahl?.intern, fremd, opts.wahlHerkunft?.intern);
+    return {
+      model: w.model,
+      // 100'000 (Betreiber, 20.12.2026: "um sicher zu sein"). Ein
+      // abgeschnittenes Dokument faellt niemandem auf — es fehlt einfach der
+      // Rest. Gemessen brauchte ein 20-Wochen-Plan 7'368 Tokens samt Denken.
+      // Abgerechnet wird nur, was entsteht; maxTokensFuer klemmt auf die
+      // Grenze des Modells (Haiku 64'000).
+      maxTokens: istFremdesModell(w.model) ? 100_000 : 20_000,
+      // Haiku wie bisher unter "profile_update" ohne Denken.
+      thinking: { type: "disabled" },
+      kontextVoll: kontextVollFuer(w.model),
+      // Mistral denkt Pflicht; "low" wie im Lesetest.
+      reasoning: istFremdesModell(w.model) ? "low" : undefined,
+      batch: false,
+      grund: `Dokument lesen: ${modellKurz(w.model)}` + w.hinweis,
+      entscheidung: entscheidungAus(aufgabe, w, "Dokument lesen"),
     };
   }
 

@@ -126,11 +126,13 @@ test("PDF_SCHEMA ist strict-konform — auf JEDER Objektebene", async () => {
   assert.deepEqual(PDF_SCHEMA.properties.werte.type, ["object", "null"]);
 });
 
-test("trainingHistory.ts: PDF-Auswertung laeuft ueber das Routing (profile_update)", () => {
+test("trainingHistory.ts: PDF-Auswertung laeuft ueber das Routing (dokument)", () => {
+  // Bis zum 20.12.2026 "profile_update", seither eine eigene Aufgabe
+  // "dokument" auf Mistral 5 Flash (tests/routing.test.mjs, tests/pdfSeiten.test.mjs).
   const s = lies("../lib/trainingHistory.ts");
-  assert.match(s, /routeFuerAthlet\(userId, "profile_update"/, "die Athletenwahl (intern-Feld) muss den Pfad steuern");
+  assert.match(s, /routeFuerAthlet\(userId, "dokument"/, "die Athletenwahl (intern-Feld) muss den Pfad steuern");
   assert.match(s, /schluesselVorhanden\(routing\.model\)/);
-  assert.match(s, /Math\.max\(routing\.maxTokens, 20000\)/, "das Dokument braucht mehr als die 4000 des Routings");
+  assert.match(s, /Math\.max\(routing\.maxTokens, 20000\)/, "20000 als Boden — das Routing traegt seit dem 20.12.2026 selbst 100'000");
   assert.equal(/model: SONNET/.test(s), false, "das harte SONNET-Literal ignorierte jede /admin-Einstellung");
   assert.equal(/process\.env\.ANTHROPIC_API_KEY/.test(s), false, "Schluessel-Pruefung nur noch modellabhaengig");
 });

@@ -154,6 +154,17 @@ export const PREISE: Record<string, Eintrag> = {
     cacheSchreiben5m: 1.0, // kein Schreibaufschlag ausgewiesen
     cacheSchreiben1h: 1.0,
   },
+  // Mistral 5 Flash (das Lesen hochgeladener Dokumente seit dem 20.12.2026):
+  // OpenRouter fuehrt zwei Mistral-Endpunkte, 0.08/0.24 und 0.10/0.30 — hier
+  // der hoehere. Im Lesetest vom 20.12. traf `usage.cost` genau 0.10/0.30
+  // (9'662 + 3'067 Tokens -> 0.0019 $). Kein Cache-Rabatt ausgewiesen.
+  "mistralai/mistral-5-flash": {
+    ein: 0.1,
+    aus: 0.3,
+    cacheLesen: 1.0,
+    cacheSchreiben5m: 1.0,
+    cacheSchreiben1h: 1.0,
+  },
   // Die beiden Transkriptions-Modelle (lib/transkription.ts), Preise am
   // Endpunkt google-vertex/eu (live 29.10.2026, die EU-Region kostet bei
   // Vertex 10 % mehr als global). Bis zum 20.10. stand hier Gemini 2.5

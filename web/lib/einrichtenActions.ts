@@ -229,7 +229,8 @@ export async function ladePlanHoch(e: {
   if ((e.base64.length * 3) / 4 > MAX_DOKUMENT_BYTES) return { ok: false, text: `${name} ist zu gross (max. 4 MB).` };
   // Derselbe Zaehler wie die drei anderen PDF-Wege (Web-Anhang, Telegram,
   // /profil): die Auswertung ist der teuerste Einzelaufruf nach dem Plan
-  // (OCR-Plugin plus Extraktion mit 20'000 Tokens) — und dieser vierte Weg
+  // (seit dem 20.12.2026 alle Seiten als Bilder an Mistral, bis 100'000
+  // Tokens; davor OCR-Plugin plus Extraktion) — und dieser vierte Weg
   // lief bis zum 15.09.2026 ohne ihn.
   const drossel = await pruefeUndZaehle("dokument", user.sub, DOKUMENT_REGEL);
   if (!drossel.erlaubt) return { ok: false, text: sperrText(drossel.sperreSekunden) };
