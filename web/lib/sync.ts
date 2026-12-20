@@ -1359,12 +1359,12 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     console.warn(`Post-Workout für ${userId} übersprungen: ${entscheid.nachricht}`);
     return;
   }
-  // OHNE fremdErlaubt — und das ist seit der Umstellung auf chatAufruf eine
-  // ENTSCHEIDUNG, keine technische Grenze mehr: der Aufruf laeuft jetzt ueber
-  // dieselbe Schicht wie der Chat und koennte ein OpenRouter-Modell
-  // ausfuehren. Ob er das SOLL, ist eine Frage der Modellwahl, nicht des
-  // Aufraeumens — deshalb bleibt es hier vorerst beim starken Modell.
-  const routing = await routeFuerAthlet(userId, "proaktiv-kurz", entscheid.budget, { fremdErlaubt: true });
+  // Eigene Aufgabe "nach-einheit" seit dem 20.12.2026: MiniMax M4 statt
+  // V4.1 Flash, nach einer Blindprobe an 8 echten Einheiten (Begruendung an
+  // MINIMAX in lib/llm/modelle.ts). Der Gate-Block bleibt trotzdem eine
+  // Bitte ans Modell: im Wiederholungstest kuerzte MiniMax die Einheit mit
+  // "Volumen -10 %" in 3 von 6 Laeufen, V4.1 Flash in 0 von 5.
+  const routing = await routeFuerAthlet(userId, "nach-einheit", entscheid.budget, { fremdErlaubt: true });
   // Siehe lib/nutrition.ts — gleicher Review-Befund: Guard am gewaehlten Modell.
   const { schluesselVorhanden } = await import("./llm/aufruf");
   if (!schluesselVorhanden(routing.model)) return;

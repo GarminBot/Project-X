@@ -130,6 +130,17 @@ export const PREISE: Record<string, Eintrag> = {
     cacheSchreiben5m: 1.0,
     cacheSchreiben1h: 1.0,
   },
+  // MiniMax M4 (die Nachricht nach dem Training seit dem 20.12.2026): die
+  // gepinnten Anbieter Fireworks und Modal verlangen beide 0.80/3.10, Cache
+  // lesen 0.05 (live geprueft 20.12.2026, /models/<id>/endpoints). In der
+  // Probe mit 16 echten Nachrichten deckte sich `usage.cost` damit.
+  "minimax/minimax-m4": {
+    ein: 0.8,
+    aus: 3.1,
+    cacheLesen: 0.0625, // $0.05 von $0.80
+    cacheSchreiben5m: 1.0, // kein Schreibaufschlag ausgewiesen
+    cacheSchreiben1h: 1.0,
+  },
   // Die beiden Transkriptions-Modelle (lib/transkription.ts), Preise am
   // Endpunkt google-vertex/eu (live 29.10.2026, die EU-Region kostet bei
   // Vertex 10 % mehr als global). Bis zum 20.10. stand hier Gemini 2.5

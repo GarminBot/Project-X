@@ -12,6 +12,7 @@ const PRO = "deepseek/deepseek-v4-pro-0813";
 const HAIKU = "claude-haiku-4-5";
 const SONNET = "claude-sonnet-5";
 const GLM = "z-ai/glm-5.3-flash";
+const MINIMAX = "minimax/minimax-m4";
 
 test("Auflösungsreihenfolge: Athlet vor global vor Code", async (t) => {
   await t.test("ohne Einstellung gilt die Code-Vorgabe", () => {
@@ -137,6 +138,7 @@ test("Regression: ohne jede Einstellung bleibt alles wie vorher", () => {
     plan: SONNET,
     proaktiv: SONNET,
     "proaktiv-kurz": HAIKU,
+    "nach-einheit": HAIKU, // eigene Aufgabe seit 20.12.2026, ohne OpenRouter wie die kurzen
     profile_update: HAIKU,
     essplan: HAIKU, // wie die internen Ableitungen: ohne OpenRouter nicht auf DeepSeek
   };
@@ -159,7 +161,8 @@ test("die eingestellte Modellwahl gilt", async (t) => {
     chat: FLASH, // DeepSeek seit dem 22.08., V4.1 seit dem 25.10.2026
     essplan: GLM, // Wochen-Ernaehrungsplan — am 24.09. kurz DeepSeek, nach zwei echten Laeufen zurueck
     proaktiv: FLASH, // Morgengruss — seit dem 25.10.2026 wie der Chat (vorher GLM)
-    "proaktiv-kurz": FLASH, // Post-Workout, Gesundheitsalarm, Naehrstoff-Hinweis — dito
+    "proaktiv-kurz": FLASH, // Gesundheitsalarm, Naehrstoff-Hinweis, Willkommen — dito
+    "nach-einheit": MINIMAX, // die Nachricht nach dem Training — seit dem 20.12.2026 (Blindprobe 7.1 gegen 5.9)
     plan: GLM, // Neuaufbau und Wochenplanung — seit Phase 1 direkt auf GLM, ohne Batch (die taegliche Fortschreibung gibt es seit dem 12.11.2026 nicht mehr)
     vision: GLM, // Bilder — seit Phase 3 (GLM versteht Bilder, DeepSeek bleibt gesperrt)
     profile_update: GLM, // interne Umformungen — seit Phase 2
@@ -273,4 +276,37 @@ test("Wochen-Ernaehrungsplan: eine Wahl im Feld 'intern' gilt auch fuer ihn — 
   for (const f of MODELL_FELDER) {
     for (const typ of FELD_AUFGABEN[f]) assert.ok(ALLE_TASK_TYPEN.includes(typ), `${typ} (Feld ${f}) fehlt in ALLE_TASK_TYPEN`);
   }
+});
+
+// ── Nach dem Training auf MiniMax M4 (20.12.2026) ─────────────────────────
+//
+// Betreiber-Entscheid nach einer Blindprobe an 8 echten Einheiten: MiniMax
+// 7.1 gegen 5.9 fuer 1017, und nur MiniMax setzte die Gate-Kuerzung um.
+// NUR diese Nachricht — Alarm, Naehrstoff-Hinweis und Willkommen sind nicht
+// geprueft und bleiben auf FLASH.
+test("nach dem Training: MiniMax mit Denken high, die anderen kurzen Nachrichten bleiben auf FLASH", async (t) => {
+  delete process.env.COACH_REASONING_EFFORT;
+  await t.test("MiniMax, Denken high, Luft fuer Denken plus Nachricht", () => {
+    const r = route("nach-einheit", undefined, { fremdErlaubt: true });
+    assert.equal(r.model, MINIMAX);
+    assert.equal(r.reasoning, "high");
+    assert.ok(r.maxTokens >= 12_000, `nur ${r.maxTokens} Tokens`);
+  });
+  await t.test("die anderen kurzen Nachrichten wandern nicht mit", () => {
+    assert.equal(route("proaktiv-kurz", undefined, { fremdErlaubt: true }).model, FLASH);
+    assert.equal(route("proaktiv", undefined, { fremdErlaubt: true }).model, FLASH);
+  });
+  await t.test("eine Wahl auf /admin im Feld proaktiv gilt auch hier", () => {
+    const r = route("nach-einheit", undefined, { fremdErlaubt: true, wahl: { proaktiv: FLASH }, wahlHerkunft: { proaktiv: "user_override" } });
+    assert.equal(r.model, FLASH);
+  });
+  await t.test("die Nachricht nach dem Training fragt diese Aufgabe an", async () => {
+    // Der Aufruf selbst laesst sich hier nicht ausfuehren (Datenbank, Zustellung);
+    // geprueft wird, dass lib/sync.ts die Aufgabe anfragt und nicht mehr die kurze.
+    const fs = await import("node:fs");
+    const src = fs.readFileSync(new URL("../lib/sync.ts", import.meta.url), "utf8");
+    const rumpf = src.slice(src.indexOf("async function postWorkoutRueckmeldung"));
+    assert.match(rumpf, /routeFuerAthlet\(userId, "nach-einheit"/);
+    assert.doesNotMatch(rumpf.slice(0, rumpf.indexOf("for (const group of groups)")), /routeFuerAthlet\(userId, "proaktiv-kurz"/);
+  });
 });

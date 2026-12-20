@@ -75,6 +75,22 @@ export const GLM = "z-ai/glm-5.3-flash";
  */
 export const FLASH = "deepseek/deepseek-v4.1-flash-1017";
 /**
+ * MiniMax M4 — NUR fuer die Nachricht nach dem Training (Aufgabe
+ * "nach-einheit", Betreiber-Entscheid 20.12.2026).
+ *
+ * Gemessen am 20.12.2026 an 8 echten Einheiten aus 7 Konten, dieselbe
+ * Anfrage an beide Modelle, blind bewertet: MiniMax 7.1 gegen 5.9 fuer 1017,
+ * besser in 6 von 8 Faellen. Der groesste Unterschied: zweimal stand im
+ * Gate-Block "Volumen -10 %" fuer die Krafteinheit am naechsten Tag —
+ * MiniMax kuerzte sie beide Male mit edit_planned_workouts und sagte es,
+ * 1017 kein einziges Mal (einmal schrieb es sogar "bleibt unveraendert").
+ * Kosten rund das 6.9-Fache von 1017 (im Schnitt 0.026 statt 0.004 $ je
+ * Nachricht); hochgerechnet auf die echten 30 Tage teuerstes Konto 3.63 $
+ * im Monat statt 2.55 $, unter der Grenze von 5 CHF je Konto.
+ * Dauer 6.5-27 s statt 6-12 s — im Hintergrund-Lauf ohne Belang.
+ */
+export const MINIMAX = "minimax/minimax-m4";
+/**
  * Gemini 3.1 Flash-Lite — NUR fuer die Transkription von Sprachnachrichten
  * (lib/transkription.ts). Scheitert es, hoert TRANSKRIPTION_RUECKFALL mit.
  *
@@ -327,6 +343,28 @@ export const MODELLE: Modell[] = [
     hinweis: "Stark und guenstig (AA-Index 57, ueber Sonnet 5). 0.15/0.50 $ je Mio. Kann Bilder, Werkzeuge, Schemata. Reasoning ist PFLICHT.",
   },
   {
+    id: MINIMAX,
+    label: "MiniMax M4",
+    // Fireworks und Modal fuehren 943'718 (live 20.12.2026); konservativ wie
+    // bei GLM — kein Pfad verlangt mehr als ~14'000.
+    maxOutput: 131072,
+    anbieter: "openrouter",
+    // Laut OpenRouter liest M4 Bilder, bei uns ist das nicht geprueft —
+    // dieselbe Haltung wie bei FLASH.
+    bilder: false,
+    // In der Probe vom 20.12.2026 rief es edit_planned_workouts und
+    // schedule_message mit gueltigen Argumenten.
+    werkzeuge: true,
+    // Beide in der Datenschutzerklaerung, beide mit Werkzeugen und Schemata
+    // (structured_outputs), beide 0.80/3.10. Der dritte Anbieter, MiniMax
+    // selbst, faellt raus: nicht in der Erklaerung, kein structured_outputs.
+    anbieterListe: ["fireworks", "modal"],
+    // Live 20.12.2026 bei beiden Anbietern: `enabled: false` -> 400
+    // "Reasoning is mandatory for this endpoint and cannot be disabled".
+    reasoning: "pflicht",
+    hinweis: "Nur die Nachricht nach dem Training. 0.80/3.10 $ je Mio. ueber Fireworks oder Modal. Kann Werkzeuge und Schemata. Reasoning ist PFLICHT.",
+  },
+  {
     id: TRANSKRIPTION,
     label: "Gemini 3.1 Flash-Lite (Transkription)",
     // OpenRouter: max_completion_tokens 65536 am Endpunkt google-vertex/eu (live 29.10.2026).
@@ -431,6 +469,11 @@ export const brauchtReasoning = (id: string): boolean => NACH_ID.get(id)?.reason
  * Die beiden Transkriptions-Modelle kreuzen nur untereinander: GLM hoert
  * nicht, ein Kreuz dorthin waere fuer eine Aufnahme gar kein Ausweich.
  *
+ * MiniMax (nur nach dem Training, seit 20.12.2026) faellt auf FLASH, nicht
+ * auf GLM: dieselbe Nachricht lief bis dahin auf FLASH, und von GLM kamen
+ * bis zum 25.10. die Nachrichten mit chinesischen Schriftzeichen mitten im
+ * Deutsch (siehe "proaktiv-kurz" in lib/modelRouting.ts).
+ *
  * ACHTUNG Faehigkeiten: der Aufrufer muss pruefen, ob das Gegenmodell den
  * Inhalt tragen kann (Bild an Flash geht nicht — kannBilder). Diese Funktion
  * beantwortet nur WOHIN, nicht OB.
@@ -439,6 +482,7 @@ export const rueckfallModellFuer = (id: string): string | null => {
   if (anbieterVon(id) !== "openrouter") return null;
   if (id === TRANSKRIPTION) return TRANSKRIPTION_RUECKFALL;
   if (id === TRANSKRIPTION_RUECKFALL) return TRANSKRIPTION;
+  if (id === MINIMAX) return FLASH;
   return id === GLM ? FLASH : GLM;
 };
 

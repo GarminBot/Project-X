@@ -24,7 +24,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { COACH_MAX_TOKENS } from "./coach";
 import type { BudgetLage } from "./budget";
-import { anbieterVon, brauchtReasoning, kontextVollFuer, modellErlaubt, modellLabel, openrouterAktiv, FLASH, GLM, HAIKU, PRO, SONNET } from "./llm/modelle";
+import { anbieterVon, brauchtReasoning, kontextVollFuer, modellErlaubt, modellLabel, openrouterAktiv, FLASH, GLM, HAIKU, MINIMAX, PRO, SONNET } from "./llm/modelle";
 import type { ModellWahl } from "./llm/modellWahl";
 
 /**
@@ -114,6 +114,18 @@ export type TaskTyp =
    */
   | "proaktiv-kurz"
   /**
+   * Die Nachricht nach dem Training (lib/sync.ts, postWorkoutRueckmeldung).
+   *
+   * EIGENE AUFGABE seit dem 20.12.2026, abgetrennt von "proaktiv-kurz":
+   * nur diese Nachricht laeuft auf MiniMax M4 (Begruendung und Messung an
+   * MINIMAX in lib/llm/modelle.ts). Alarm, Naehrstoff-Hinweis und
+   * Willkommen bleiben auf FLASH — sie sind nicht geprueft, und zwei davon
+   * gehen ueber Schemata, bei denen das Denken sonst abgeschaltet wird, was
+   * MiniMax nicht zulaesst. Gesteuert vom /admin-Feld "proaktiv" wie die
+   * beiden anderen ungefragten Nachrichten.
+   */
+  | "nach-einheit"
+  /**
    * Interne Ableitung ohne Nutzertext, die in den Datensatz des Athleten
    * schreibt: Uhr-Schrittfolge, Naehrwertziele, Auswertung eines Dokuments.
    */
@@ -138,7 +150,7 @@ export type TaskTyp =
  * Alle Typen in einer Liste — fuer den Trockenlauf auf /admin und die Tests.
  * Wer einen Typ ergaenzt und ihn hier vergisst, sieht ihn dort nicht.
  */
-export const ALLE_TASK_TYPEN: TaskTyp[] = ["chat", "vision", "plan", "proaktiv", "proaktiv-kurz", "profile_update", "essplan"];
+export const ALLE_TASK_TYPEN: TaskTyp[] = ["chat", "vision", "plan", "proaktiv", "proaktiv-kurz", "nach-einheit", "profile_update", "essplan"];
 
 /** Alter Name, damit bestehende Signaturen lesbar bleiben. */
 export type Aufgabe = TaskTyp;
@@ -480,6 +492,27 @@ export function route(
       batch: false,
       grund: `Kurze proaktive Nachricht: ${modellKurz(w.model)}` + w.hinweis,
       entscheidung: entscheidungAus(aufgabe, w, "Kurze proaktive Nachricht"),
+    };
+  }
+
+  if (aufgabe === "nach-einheit") {
+    // AUF MINIMAX M4 seit dem 20.12.2026 (Betreiber-Entscheid nach einer
+    // Blindprobe, siehe MINIMAX in lib/llm/modelle.ts). Ohne OpenRouter wie
+    // "proaktiv-kurz" auf Haiku. Dasselbe Feld "proaktiv" auf /admin wie die
+    // anderen ungefragten Nachrichten; eine Wahl dort gilt auch hier.
+    const vorgabe = opts.fremdErlaubt && openrouterAktiv() ? MINIMAX : HAIKU;
+    const w = waehleModell(vorgabe, opts.wahl?.proaktiv, fremd, opts.wahlHerkunft?.proaktiv);
+    return {
+      model: w.model,
+      // Wie "proaktiv-kurz": Luft fuer Denken "high". In der Probe brauchte
+      // MiniMax hoechstens 2'317 Ausgabe-Tokens samt Denken.
+      maxTokens: istFremdesModell(w.model) ? 12_000 : 4000,
+      thinking: denkenFuer(w.model, THINKING_MINIMUM),
+      kontextVoll: kontextVollFuer(w.model),
+      reasoning: istFremdesModell(w.model) ? "high" : undefined,
+      batch: false,
+      grund: `Nach dem Training: ${modellKurz(w.model)}` + w.hinweis,
+      entscheidung: entscheidungAus(aufgabe, w, "Nachricht nach dem Training"),
     };
   }
 

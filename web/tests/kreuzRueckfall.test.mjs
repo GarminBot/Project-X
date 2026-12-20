@@ -16,7 +16,7 @@ process.env.LLM_BACKOFF_MS = "10";
 process.env.OPENROUTER_API_KEY ??= "sk-or-test-nur-fuer-den-mock";
 
 
-const { GLM, FLASH, PRO, SONNET, rueckfallModellFuer } = await import("../lib/llm/modelle.ts");
+const { GLM, FLASH, MINIMAX, PRO, SONNET, rueckfallModellFuer } = await import("../lib/llm/modelle.ts");
 const { frageModell } = await import("../lib/llm/aufruf.ts");
 const { chatAufruf } = await import("../lib/llm/chatAufruf.ts");
 const { strukturierterAufruf } = await import("../lib/llm/strukturiert.ts");
@@ -71,6 +71,8 @@ test("rueckfallModellFuer: GLM<->Flash, alles andere OpenRouter -> GLM, Anthropi
   assert.equal(rueckfallModellFuer(GLM), FLASH);
   assert.equal(rueckfallModellFuer(FLASH), GLM);
   assert.equal(rueckfallModellFuer(PRO), GLM);
+  // MiniMax (nur nach dem Training) faellt auf FLASH, wo die Nachricht bis zum 20.12.2026 lief — nicht auf GLM.
+  assert.equal(rueckfallModellFuer(MINIMAX), FLASH);
   assert.equal(rueckfallModellFuer(SONNET), null, "Anthropic-Modelle sind der manuelle Not-Schalter, kein Kreuz-Ziel");
   assert.equal(rueckfallModellFuer("claude-haiku-4-5"), null);
 });

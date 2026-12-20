@@ -95,7 +95,7 @@ const REGELN = [
     // Praefixe ist eine POSITIVLISTE und veraltet still, wenn ein Modell einer
     // neuen Familie dazukommt (Review-Befund 27.08.: z-ai/ fehlte) —
     // tests/guard.test.mjs haelt sie deshalb gegen JEDE id aus MODELLE.
-    muster: /["'`](claude-[a-z0-9][a-z0-9.-]*|deepseek\/[a-z0-9][a-z0-9.-]*|z-ai\/[a-z0-9][a-z0-9.-]*|google\/[a-z0-9][a-z0-9.-]*)["'`]/,
+    muster: /["'`](claude-[a-z0-9][a-z0-9.-]*|deepseek\/[a-z0-9][a-z0-9.-]*|z-ai\/[a-z0-9][a-z0-9.-]*|minimax\/[a-z0-9][a-z0-9.-]*|google\/[a-z0-9][a-z0-9.-]*)["'`]/,
     erlaubt: (p) => p.startsWith(PROVIDER_SCHICHT) || MODELL_ID_AUSNAHMEN.includes(p),
     hinweis: "Modell-IDs gehoeren in lib/llm/modelle.ts; das Modell kommt aus route()/routeFuerAthlet().",
   },

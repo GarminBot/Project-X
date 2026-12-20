@@ -72,7 +72,7 @@ export const FELD_AUFGABEN: Record<ModellFeld, TaskTyp[]> = {
   // Neuaufbau und Wochenplanung sind dieselbe Aufgabe (seit dem 12.11.2026; bis
   // dahin steuerte das Feld auch den rollenden Tageslauf "plan-roll").
   plan: ["plan"],
-  proaktiv: ["proaktiv", "proaktiv-kurz"],
+  proaktiv: ["proaktiv", "proaktiv-kurz", "nach-einheit"],
   // Seit dem 24.09.2026 zwei Aufgaben: die Umformungen und der
   // Wochen-Ernaehrungsplan (eigene Grenze), beide mit Vorgabe GLM. Eine Wahl
   // hier gilt fuer beide.
