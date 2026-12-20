@@ -269,6 +269,15 @@ test("ein gelaufener Halbmarathon ist die Untergrenze, auch wenn die Marathonfor
   assert.ok(Math.round(M.zeitFuerVdot(lage.prognose.vdot * d.faktor, 21.0975)) > ausHm + 60);
 });
 
+test("der Ausdauer-Satz nennt den Zeitraum vor der Zahl — er ist ein Schnitt, nicht der aktuelle Umfang", () => {
+  // Modellvergleich 20.12.2026: als "25.3 km pro Woche (letzte 180 Tage; …)"
+  // gaben vier von zwoelf Modellen die Zahl als aktuellen Wochenumfang wieder.
+  const lage = rechne([...grundlage({ abstand: 4 }), feldtest(-20)]);
+  assert.ok(lage.ok);
+  const satz = M.eigenePrognoseGrundlage(lage.prognose).find((s) => s.startsWith("Ausdauer:"));
+  assert.match(satz, /^Ausdauer: im Schnitt der letzten \d+ Tage \d+\.\d Laufkilometer pro Woche \(/, satz);
+});
+
 test("der Deckel: vom Halbmarathon zum Marathon hoechstens Riegel-Exponent 1.2", () => {
   const lage = rechne([...grundlage({ abstand: 4 }), feldtest(-20)]);
   assert.ok(lage.ok);

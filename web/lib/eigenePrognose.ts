@@ -708,8 +708,12 @@ export function eigenePrognoseGrundlage(p: EigenePrognose): string[] {
     );
   }
   const au = p.ausdauer;
+  // Der Zeitraum steht VOR der Zahl (20.12.2026): als "25.3 km pro Woche
+  // (letzte 180 Tage; …)" uebernahmen vier von zwoelf Modellen die Zahl als
+  // aktuellen Wochenumfang und liessen die Klammer weg. Den aktuellen Umfang
+  // nennen die Wochensummen unter den Trainings.
   s.push(
-    `Ausdauer: ${au.wochenKm.toFixed(1)} km pro Woche (letzte ${au.tageWochenKm} Tage; für einen Marathon auf deinem Niveau wären es rund ${ganz(au.zielWochenKm)}), längster Lauf der letzten 10 Wochen ${au.laengsterKm.toFixed(1)} km (Ziel rund ${ganz(au.zielLangKm)}). Das ergibt eine Marathonform von ${ganz(Math.max(0, au.formProzent))} %.`,
+    `Ausdauer: im Schnitt der letzten ${au.tageWochenKm} Tage ${au.wochenKm.toFixed(1)} Laufkilometer pro Woche (für einen Marathon auf deinem Niveau wären es rund ${ganz(au.zielWochenKm)}), längster Lauf der letzten 10 Wochen ${au.laengsterKm.toFixed(1)} km (Ziel rund ${ganz(au.zielLangKm)}). Das ergibt eine Marathonform von ${ganz(Math.max(0, au.formProzent))} %.`,
   );
   const gebremst = p.distanzen.filter((d) => d.sekunden - d.ohneAbschlagSek >= 30);
   if (gebremst.length) {

@@ -27,6 +27,7 @@
 
 import { groupLikelyDuplicateActivities, mergeDuplicateActivities, tempoMitLabel } from "../analyticsShaping";
 import { kalenderwochenSummenText, streckeZeile } from "../coach";
+import { disziplinNamen, disziplinReihenfolge } from "../sportreihe";
 import { levelLabel, sportLabel, type Level, type Sport } from "../framework";
 import { renderRunden, renderZonenZeile } from "../garminActivityDetail";
 import { acwrTragfaehigAus } from "../injuryKriterien";
@@ -326,7 +327,7 @@ export async function belastungText(userId: string, args: Record<string, unknown
     `- Veränderung der Fitness pro Woche: ${r1(ramp)}`,
     `- Monotonie ${monotony != null ? r1(monotony) : "—"}, Strain ${strain != null ? Math.round(strain) : "—"}`,
     `- Wochenumfang: ${wochenSprungText(sprung)}`,
-    `- Wochen Mo–So: ${kalenderwochenSummenText(einheiten, heute, 8) || "keine Daten"}`,
+    `- Wochen Mo–So: ${kalenderwochenSummenText(einheiten, heute, 8, disziplinReihenfolge(profile.sport, { zweitsportarten: profile.secondarySports, einheiten, heute }), disziplinNamen(profile.sport, profile.secondarySports)) || "keine Daten"}`,
     `Verlauf der letzten ${tage} Tage (Datum: Tageslast, Fitness, Ermüdung, Form):`,
     ...serie.map((d) => `  ${d.date}: ${Math.round(d.load)}, ${r1(d.ctl)}, ${r1(d.atl)}, ${r1(d.tsb)}`),
   ];

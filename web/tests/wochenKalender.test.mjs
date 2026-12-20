@@ -47,15 +47,53 @@ test("Wochensummen im Kontext: Kalenderwochen mit Montag, die laufende sagt, das
   const text = kalenderwochenSummenText(ERICH, "2026-11-07", 3);
   assert.equal(
     text,
-    "diese Woche (Mo 02.11. bis heute, laeuft noch): 7× 54 km 407 Min | Vorwoche (ab Mo 26.10.): 6× 43 km 338 Min | Woche ab Mo 19.10.: 6× 56 km 405 Min",
+    "diese Woche (Mo 02.11. bis heute, laeuft noch): 7× 407 Min (Laufen 4× 54 km, Rad 2× 61 Min, Athletik 1× 39 Min) | Vorwoche (ab Mo 26.10.): 6× 338 Min (Laufen 4× 43 km, Rad 1× 60 Min, Athletik 1× 32 Min) | Woche ab Mo 19.10.: 6× 405 Min (Laufen 5× 56 km, Rad 1× 60 Min)",
   );
   // Die alten Zahlen (letzte sieben Tage) kommen nicht mehr vor.
   assert.doesNotMatch(text, /72 km|29 km/);
   // Am Montag steht die neue Woche mit einer Einheit da, als laufende Woche.
   const mo = kalenderwochenSummenText([...ERICH, E("2026-11-09", "running", 40, 7)], "2026-11-09", 2);
-  assert.match(mo, /^diese Woche \(Mo 09\.11\. bis heute, laeuft noch\): 1× 7 km 40 Min \| Vorwoche \(ab Mo 02\.11\.\): 7× 54 km 407 Min$/);
+  assert.match(mo, /^diese Woche \(Mo 09\.11\. bis heute, laeuft noch\): 1× 40 Min \(Laufen 1× 7\.0 km\) \| Vorwoche \(ab Mo 02\.11\.\): 7× 407 Min \(Laufen 4× 54 km, Rad 2× 61 Min, Athletik 1× 39 Min\)$/);
   // Eine Woche ohne Einheit faellt weg, wie bisher.
   assert.equal(kalenderwochenSummenText(ERICH, "2026-11-23", 2), "");
+});
+
+// Fynns Wochen vom 30.11. bis 20.12.2026 (zusammengefuehrt, aus der Produktion).
+// Im Modellvergleich vom 20.12. nannten vier von zwoelf Modellen auf "analysier
+// meine letzten 4 Wochen" 25 km pro Woche — den 180-Tage-Schnitt der
+// Laufprognose. Die Wochensumme daneben ("5× 52 km") warf Lauf, Rad und
+// Padel zusammen und hiess nicht "Laufen".
+const FYNN = [
+  E("2026-11-30", "running", 38, 7.18), E("2026-12-01", "running", 58, 10.87), E("2026-12-03", "running", 28, 5.31),
+  E("2026-12-04", "virtual_ride", 45, 17.15), E("2026-12-05", "running", 62, 11.56), E("2026-12-06", "running", 77, 13.14),
+  E("2026-12-06", "strength_training", 25, 0),
+  E("2026-12-07", "running", 35, 6.81), E("2026-12-07", "paddelball", 94, 4.49), E("2026-12-08", "running", 64, 12.33),
+  E("2026-12-10", "running", 80, 15.3), E("2026-12-11", "virtual_ride", 30, 13.53), E("2026-12-12", "running", 74, 9.91),
+  E("2026-12-13", "running", 93, 16.48),
+  E("2026-12-14", "running", 36, 6.89), E("2026-12-15", "running", 57, 11.21), E("2026-12-16", "virtual_ride", 45, 20.21),
+  E("2026-12-17", "running", 40, 6.87), E("2026-12-19", "running", 40, 6.86),
+];
+
+test("Wochensummen: Kilometer je Sportart, Padel nicht in den Laufkilometern", () => {
+  const text = kalenderwochenSummenText(FYNN, "2026-12-20", 3);
+  assert.equal(
+    text,
+    "diese Woche (Mo 14.12. bis heute, laeuft noch): 5× 218 Min (Laufen 4× 32 km, Rad 1× 20 km) | " +
+      "Vorwoche (ab Mo 07.12.): 7× 470 Min (Laufen 5× 61 km, Rad 1× 14 km, Sonstiges 1× 94 Min) | " +
+      "Woche ab Mo 30.11.: 7× 333 Min (Laufen 5× 48 km, Rad 1× 17 km, Athletik 1× 25 Min)",
+  );
+  // Keine Summe ueber alle Sportarten mehr: die alte "79 km" der Vorwoche
+  // enthielt Rad und Padel.
+  assert.doesNotMatch(text, /79 km|52 km|65 km/);
+});
+
+test("Wochensummen: die eigene Sportart zuerst, Langlauf heisst Langlauf", async () => {
+  const { disziplinReihenfolge, disziplinNamen } = await import("../lib/sportreihe.ts");
+  const rad = kalenderwochenSummenText(FYNN, "2026-12-20", 1, disziplinReihenfolge("radsport"));
+  assert.match(rad, /\(Rad 1× 20 km, Laufen 4× 32 km\)$/, rad);
+  const ski = [E("2026-12-15", "cross_country_skiing", 90, 18.4), E("2026-12-16", "running", 40, 7.2)];
+  const lang = kalenderwochenSummenText(ski, "2026-12-20", 1, disziplinReihenfolge("ski"), disziplinNamen("ski"));
+  assert.match(lang, /\(Langlauf 1× 18 km, Laufen 1× 7\.2 km\)$/, lang);
 });
 
 test("Rueckmeldung nach dem Training: 'Diese Woche bisher' zaehlt ab Montag", () => {
