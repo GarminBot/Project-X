@@ -111,6 +111,20 @@ export function openrouterGrundgeruest(
     schema?: unknown;
     schemaName?: string;
     reasoningEffort?: "low" | "medium" | "high";
+    /**
+     * Denken AUCH bei einem Modell, das es abschalten kann ("aus") — mit
+     * `reasoningEffort` als Stufe. Ohne dieses Feld bleibt die Abschaltung
+     * unten, wie sie ist.
+     *
+     * Eingefuehrt am 20.12.2026 fuer die Planung auf 1214: das Routing sagte
+     * "high", hier ging trotzdem `enabled: false` hinaus, und 1214 plante
+     * ohne Denken (2'184 Ausgabe-Tokens in 7 s statt ~25'000 in ~80 s) —
+     * gemessen und bewertet war nur die denkende Fassung. BEWUSST ein eigenes
+     * Feld statt "reasoningEffort gesetzt heisst denken": mehrere Aufrufer
+     * reichen routing.reasoning schon heute an DeepSeek durch und verlassen
+     * sich darauf, dass es dort wirkungslos bleibt.
+     */
+    denkenAn?: boolean;
     nurEinAnbieter?: boolean;
     /**
      * Websuche fuer DIESEN Aufruf zuschalten.
@@ -162,7 +176,7 @@ export function openrouterGrundgeruest(
     // Aufrufer anhebbar (der Plan faehrt "medium"). Die Denk-Tokens zaehlen
     // gegen max_tokens; wer ein Pflicht-Reasoning-Modell einsetzt, gibt dem
     // Aufruf Luft (siehe das reasoning-Feld in lib/llm/modelle.ts).
-    reasoning: brauchtReasoning(model) ? { effort: opt.reasoningEffort ?? "low" } : { enabled: false },
+    reasoning: brauchtReasoning(model) || opt.denkenAn ? { effort: opt.reasoningEffort ?? "low" } : { enabled: false },
     // Liefert usage.cost mit — den tatsaechlich abgerechneten Betrag, den
     // lib/pricing.ts unserer eigenen Tabelle vorzieht. Ohne das waeren die
     // Zahlen auf /admin und die Grundlage des Budget-Waechters eine

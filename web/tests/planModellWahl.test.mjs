@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { FELD_AUFGABEN, FELD_TEXTE, MODELL_FELDER } from "../lib/llm/modellWahl.ts";
 import { route } from "../lib/modelRouting.ts";
-import { GLM, PRO, SONNET } from "../lib/llm/modelle.ts";
+import { GLM, PLAN_1214, PRO, SONNET } from "../lib/llm/modelle.ts";
 
 process.env.ENABLE_OPENROUTER = "1";
 
@@ -41,11 +41,30 @@ test("Plan-Modell ist wieder eine Athletenwahl — vollstaendig verdrahtet", asy
     assert.equal(Object.keys(FELD_TEXTE).length, MODELL_FELDER.length);
   });
 
-  await t.test("Vorgabe: GLM direkt, ohne Batch, mit effort medium", () => {
+  // Seit dem 20.12.2026 1214 statt GLM (Betreiber-Entscheid nach echten
+  // Neuaufbauten, blind 6.75 gegen 5.75), Denken high, Grenze 100'000.
+  await t.test("Vorgabe: 1214 direkt, ohne Batch, mit effort high und 100'000 Tokens", () => {
     const r = route("plan", undefined, { fremdErlaubt: true });
-    assert.equal(r.model, GLM);
+    assert.equal(r.model, PLAN_1214);
     assert.equal(r.batch, false, "ein fremdes Modell darf nie in den Batch-Pfad");
-    assert.equal(r.reasoning, "medium", "der Plan faehrt medium, nicht den Grundgeruest-Default low");
+    assert.equal(r.reasoning, "high", "gemessen und bewertet ist nur high");
+    assert.equal(r.maxTokens, 100_000, "mit 16'000 wurden 3 von 4 Plaenen abgeschnitten");
+  });
+
+  await t.test("faellt 1214 aus, plant GLM", async () => {
+    const { rueckfallModellFuer } = await import("../lib/llm/modelle.ts");
+    assert.equal(rueckfallModellFuer(PLAN_1214), GLM);
+  });
+
+  await t.test("das geroutete maxTokens kommt beim Planaufruf an", () => {
+    // Bis zum 20.12.2026 nahm der Aufruf immer den Deckel aus bauePlanRequest
+    // (16'000) — das Routing-Feld kam nie an.
+    const phase = ohneKommentare("../lib/phasePlan.ts");
+    assert.match(phase, /maxTokens: Math\.max\(req\.max_tokens, maxTokens \?\? 0\)/);
+    const plan = ohneKommentare("../lib/plan.ts");
+    const aufrufe = plan.match(/generatePlanFromKnowledge\([\s\S]*?\);/g) ?? [];
+    assert.equal(aufrufe.length, 2, "Erst- und Zweitversuch");
+    for (const a of aufrufe) assert.match(a, /planRouting\.maxTokens/, a.slice(0, 120));
   });
 
   await t.test("ohne fremdErlaubt bleibt alles beim Alten: Sonnet ueber Batch", () => {

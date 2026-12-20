@@ -91,7 +91,7 @@ export const FELD_TEXTE: Record<ModellFeld, { label: string; hilfe: string }> = 
   plan: {
     label: "Trainingsplan",
     hilfe:
-      "Der Neuaufbau des Plans: die Wochenplanung am Sonntagabend und jeder Neuaufbau nach einem Ereignis. GLM laeuft direkt und ist in Sekunden fertig; ein Anthropic-Modell laeuft ueber die Batch-Warteschlange (guenstiger als sein Direktpreis, dafuer Minuten).",
+      "Der Neuaufbau des Plans: die Wochenplanung am Sonntagabend und jeder Neuaufbau nach einem Ereignis. DeepSeek 1214 (Vorgabe seit 20.12.2026) und GLM laufen direkt, 1214 in rund zwei Minuten, GLM in unter einer; ein Anthropic-Modell laeuft ueber die Batch-Warteschlange (guenstiger als sein Direktpreis, dafuer Minuten).",
   },
   intern: {
     label: "Interne Ableitungen",

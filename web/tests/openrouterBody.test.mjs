@@ -186,3 +186,24 @@ test("V4.1 Flash: Fireworks zuerst, Together als Ausweich — die anderen Modell
     assert.deepEqual(openrouterGrundgeruest(FLASH, { schema: { type: "object" } }).provider.order, ["fireworks", "together"]);
   });
 });
+
+// ── denkenAn (20.12.2026, Planung auf 1214) ───────────────────────────────
+// Das Routing sagte "high", hinaus ging `enabled: false`: 1214 plante ohne
+// Denken. Das Feld schaltet das Denken bei abschaltbaren Modellen ein — und
+// NUR das Feld: ein blosses reasoningEffort bleibt dort wie bisher wirkungslos.
+test("denkenAn: Denken auch bei abschaltbarem Reasoning, sonst unveraendert aus", async (t) => {
+  const PLAN_1214 = "deepseek/deepseek-v4.1-flash-1214";
+  await t.test("mit denkenAn geht die Stufe hinaus", () => {
+    assert.deepEqual(openrouterGrundgeruest(PLAN_1214, { reasoningEffort: "high", denkenAn: true }).reasoning, { effort: "high" });
+  });
+  await t.test("ohne denkenAn bleibt es aus — auch mit reasoningEffort", () => {
+    assert.deepEqual(openrouterGrundgeruest(PLAN_1214, { reasoningEffort: "high" }).reasoning, { enabled: false });
+    assert.deepEqual(openrouterGrundgeruest("deepseek/deepseek-v4.1-flash-1017", { reasoningEffort: "high" }).reasoning, { enabled: false });
+  });
+  await t.test("die Planung setzt es, strukturierterAufruf reicht es durch", () => {
+    const phase = readFileSync(new URL("../lib/phasePlan.ts", import.meta.url), "utf8");
+    assert.match(phase, /\{ reasoningEffort, denkenAn: true \}/);
+    const struk = readFileSync(new URL("../lib/llm/strukturiert.ts", import.meta.url), "utf8");
+    assert.match(struk, /denkenAn: a\.denkenAn/);
+  });
+});

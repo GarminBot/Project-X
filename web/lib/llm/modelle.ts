@@ -91,6 +91,19 @@ export const FLASH = "deepseek/deepseek-v4.1-flash-1017";
  */
 export const MINIMAX = "minimax/minimax-m4";
 /**
+ * DeepSeek V4.1 Flash 1214 — NUR fuer die Planung (Aufgabe "plan",
+ * Betreiber-Entscheid 20.12.2026: "Planung umstellen", Grenze 100'000 Tokens).
+ *
+ * Gemessen am 20.12.2026 an echten Neuaufbauten aus 4 Konten, blind
+ * bewertet: 1214 (Denken high) 6.75 gegen GLM 5.75, besser in allen vier
+ * Konten. Kosten rund ein Drittel (0.013 statt 0.038 $ je Lauf), Dauer
+ * 92-152 s statt 18-54 s — jede Neuplanung laeuft in einer eigenen
+ * Invocation mit 800 s. Das Denken braucht Platz: bis 22'670 Denk-Tokens in
+ * einem Aufruf, 28'666 Ausgabe gesamt; mit 16'000 wurden 3 von 4 Plaenen
+ * abgeschnitten. Deshalb 100'000 im Routing.
+ */
+export const PLAN_1214 = "deepseek/deepseek-v4.1-flash-1214";
+/**
  * Gemini 3.1 Flash-Lite — NUR fuer die Transkription von Sprachnachrichten
  * (lib/transkription.ts). Scheitert es, hoert TRANSKRIPTION_RUECKFALL mit.
  *
@@ -343,6 +356,32 @@ export const MODELLE: Modell[] = [
     hinweis: "Stark und guenstig (AA-Index 57, ueber Sonnet 5). 0.15/0.50 $ je Mio. Kann Bilder, Werkzeuge, Schemata. Reasoning ist PFLICHT.",
   },
   {
+    id: PLAN_1214,
+    label: "DeepSeek V4.1 Flash (1214)",
+    // Fireworks und Together fuehren 943'718 (live 20.12.2026); die Planung
+    // verlangt 100'000.
+    maxOutput: 131072,
+    anbieter: "openrouter",
+    // Wie FLASH: laut OpenRouter liest 1214 Bilder, bei uns nicht geprueft.
+    bilder: false,
+    werkzeuge: true,
+    // Genau die Einstellung aus der Messung vom 20.12.2026: Fireworks zuerst
+    // (alle gemessenen Aufrufe liefen dort), Together als Ausweich — beide in
+    // der Datenschutzerklaerung, beide mit Werkzeugen und Schemata.
+    //
+    // `reihenfolge` trotz der Warnung am Feld (zweiter Versuch landet wieder
+    // beim ersten Anbieter): Fireworks fuehrt 1214 in mehreren Fassungen zu
+    // sehr verschiedenen Preisen, Together ebenso — gemessen und bewertet ist
+    // nur der Fireworks-Weg. Ein schneller Anbieter-Fehler geht ueber
+    // allow_fallbacks ohnehin schon im selben Aufruf zu Together, und ein
+    // haengender endet am Kreuz-Rueckfall auf GLM.
+    anbieterListe: ["fireworks", "together"],
+    reihenfolge: true,
+    // Abschaltbar wie 1017; die Planung setzt "high" ueber das Routing.
+    reasoning: "aus",
+    hinweis: "Nur die Planung. 0.04-0.38/0.30-1.50 $ je Mio. ueber Fireworks, Together als Ausweich. Kann Werkzeuge und Schemata. Braucht fuer den Plan bis ~30k Ausgabe-Tokens.",
+  },
+  {
     id: MINIMAX,
     label: "MiniMax M4",
     // Fireworks und Modal fuehren 943'718 (live 20.12.2026); konservativ wie
@@ -468,6 +507,9 @@ export const brauchtReasoning = (id: string): boolean => NACH_ID.get(id)?.reason
  *
  * Die beiden Transkriptions-Modelle kreuzen nur untereinander: GLM hoert
  * nicht, ein Kreuz dorthin waere fuer eine Aufnahme gar kein Ausweich.
+ *
+ * 1214 (die Planung, seit 20.12.2026) faellt wie jedes andere Modell auf GLM
+ * — das bis dahin die Planung trug.
  *
  * MiniMax (nur nach dem Training, seit 20.12.2026) faellt auf FLASH, nicht
  * auf GLM: dieselbe Nachricht lief bis dahin auf FLASH, und von GLM kamen

@@ -13,6 +13,7 @@ const HAIKU = "claude-haiku-4-5";
 const SONNET = "claude-sonnet-5";
 const GLM = "z-ai/glm-5.3-flash";
 const MINIMAX = "minimax/minimax-m4";
+const PLAN_1214 = "deepseek/deepseek-v4.1-flash-1214";
 
 test("Auflösungsreihenfolge: Athlet vor global vor Code", async (t) => {
   await t.test("ohne Einstellung gilt die Code-Vorgabe", () => {
@@ -163,7 +164,7 @@ test("die eingestellte Modellwahl gilt", async (t) => {
     proaktiv: FLASH, // Morgengruss — seit dem 25.10.2026 wie der Chat (vorher GLM)
     "proaktiv-kurz": FLASH, // Gesundheitsalarm, Naehrstoff-Hinweis, Willkommen — dito
     "nach-einheit": MINIMAX, // die Nachricht nach dem Training — seit dem 20.12.2026 (Blindprobe 7.1 gegen 5.9)
-    plan: GLM, // Neuaufbau und Wochenplanung — seit Phase 1 direkt auf GLM, ohne Batch (die taegliche Fortschreibung gibt es seit dem 12.11.2026 nicht mehr)
+    plan: PLAN_1214, // Neuaufbau und Wochenplanung — seit dem 20.12.2026 auf 1214 (vorher seit Phase 1 GLM), direkt, ohne Batch
     vision: GLM, // Bilder — seit Phase 3 (GLM versteht Bilder, DeepSeek bleibt gesperrt)
     profile_update: GLM, // interne Umformungen — seit Phase 2
   };
@@ -201,7 +202,7 @@ test("die eingestellte Modellwahl gilt", async (t) => {
 // bleiben bei GLM. Denken "high" braucht Luft — die Denk-Tokens zaehlen gegen
 // dieselbe Grenze wie die Nachricht, und eine abgeschnittene Nachricht ist
 // leer (Session 37).
-test("Chat und Proaktives: V4.1 Flash mit Denken high und Luft dafuer — die Planung bleibt bei GLM", async (t) => {
+test("Chat und Proaktives: V4.1 Flash mit Denken high und Luft dafuer — Bilder und interne Ableitungen bleiben bei GLM", async (t) => {
   delete process.env.COACH_REASONING_EFFORT;
   for (const typ of ["chat", "proaktiv", "proaktiv-kurz"]) {
     await t.test(typ, () => {
@@ -211,8 +212,9 @@ test("Chat und Proaktives: V4.1 Flash mit Denken high und Luft dafuer — die Pl
       assert.ok(r.maxTokens >= 12_000, `${typ}: nur ${r.maxTokens} Tokens fuer Denken plus Nachricht`);
     });
   }
-  await t.test("die Planung und die Bilder wandern nicht mit", () => {
-    for (const typ of ["plan", "essplan", "vision", "profile_update"]) {
+  await t.test("die Bilder und die internen Ableitungen wandern nicht mit", () => {
+    // Die Planung ging am 20.12.2026 eigene Wege (1214, siehe planModellWahl.test.mjs).
+    for (const typ of ["essplan", "vision", "profile_update"]) {
       assert.equal(route(typ, undefined, { fremdErlaubt: true }).model, GLM, `${typ} ist mitgewandert`);
     }
   });

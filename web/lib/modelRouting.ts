@@ -24,7 +24,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { COACH_MAX_TOKENS } from "./coach";
 import type { BudgetLage } from "./budget";
-import { anbieterVon, brauchtReasoning, kontextVollFuer, modellErlaubt, modellLabel, openrouterAktiv, FLASH, GLM, HAIKU, MINIMAX, PRO, SONNET } from "./llm/modelle";
+import { anbieterVon, brauchtReasoning, kontextVollFuer, modellErlaubt, modellLabel, openrouterAktiv, FLASH, GLM, HAIKU, MINIMAX, PLAN_1214, PRO, SONNET } from "./llm/modelle";
 import type { ModellWahl } from "./llm/modellWahl";
 
 /**
@@ -385,11 +385,21 @@ export function route(
     // Sonnet-ueber-Batch gab): wer auf /admin ein Anthropic-Modell waehlt,
     // bekommt automatisch wieder den Batch-Weg — `batch` haengt am
     // gewaehlten Modell, nicht an der Aufgabe.
-    const planVorgabe = opts.fremdErlaubt && openrouterAktiv() ? GLM : SONNET;
+    //
+    // SEIT DEM 20.12.2026 V4.1 FLASH 1214 statt GLM (Betreiber-Entscheid nach
+    // echten Neuaufbauten, blind 6.75 gegen 5.75 — Messung an PLAN_1214 in
+    // lib/llm/modelle.ts). Faellt 1214 aus, uebernimmt GLM (Kreuz-Rueckfall).
+    const planVorgabe = opts.fremdErlaubt && openrouterAktiv() ? PLAN_1214 : SONNET;
     const w = waehleModell(planVorgabe, opts.wahl?.plan, fremd, opts.wahlHerkunft?.plan);
     return {
       model: w.model,
-      maxTokens: 16000,
+      // 100'000 fuer fremde Modelle (Betreiber 20.12.2026: "Kontext nicht
+      // begrenzen, Grenze ruhig auf 100000"): 1214 denkt mit "high" bis
+      // ~23'000 Tokens und schreibt den Plan danach; mit 16'000 wurden 3 von 4
+      // Plaenen abgeschnitten, mit 32'000 lag die Spitze bei 28'666. Ein
+      // hoeherer Deckel kostet fuer sich nichts. Anthropic bleibt bei 16'000
+      // (Haiku erlaubt hoechstens 64'000, und dort denkt der Direktweg nicht).
+      maxTokens: istFremdesModell(w.model) ? 100_000 : 16000,
       // BEWUSST NICHT denkenFuer(): Sonnet denkt hier NICHT (ohne
       // thinking-Feld denkt Sonnet 5 adaptiv, und die Denk-Tokens haben in
       // Session 31 die eigene 38-Sekunden-Frist gerissen). Fuer fremde
@@ -397,10 +407,11 @@ export function route(
       // Pflicht-Reasoning ueber `reasoning` unten.
       thinking: w.model === HAIKU ? haikuThinking(HAIKU_THINKING_TOKENS) : { type: "disabled" },
       kontextVoll: kontextVollFuer(w.model),
-      // "medium" statt des Grundgeruest-Defaults "low": der Plan ist die eine
-      // Aufgabe, bei der Qualitaet vor Tempo geht — gemessen kostet medium
-      // 1.4 s mehr und keinen Cent (5.1 statt 3.7 s im Live-Test).
-      reasoning: istFremdesModell(w.model) ? "medium" : undefined,
+      // "high" seit dem 20.12.2026 (1214): gemessen und bewertet ist nur
+      // diese Stufe. Mit "medium" brach 1214 bei 16'000 Tokens unzuverlaessig
+      // ab, und der Plan ist die eine Aufgabe, bei der Qualitaet vor Tempo
+      // geht. Bis dahin "medium" fuer GLM.
+      reasoning: istFremdesModell(w.model) ? "high" : undefined,
       // Nur Anthropic hat eine Batch API. Ein fremdes Modell muss synchron
       // laufen — sonst wanderte es in einen Batch-Pfad, den es nicht gibt.
       batch: anbieterVon(w.model) === "anthropic",
