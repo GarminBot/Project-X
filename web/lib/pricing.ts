@@ -130,6 +130,19 @@ export const PREISE: Record<string, Eintrag> = {
     cacheSchreiben5m: 1.0,
     cacheSchreiben1h: 1.0,
   },
+  // V4.1 Flash 1214 (die Planung seit dem 20.12.2026). Fireworks fuehrt 1214
+  // live (20.12.2026) in mehreren Fassungen von 0.04/0.30 bis 0.38/1.50,
+  // Together von 0.06/0.24 bis 0.30/1.20. Abgerechnet wurden in der Messung
+  // rund 0.04/0.30 mit Cache-Rabatt (`usage.cost`, 8 Aufrufe). Die Tabelle
+  // traegt den HOECHSTEN Satz der beiden Anbieter und keinen Cache-Rabatt —
+  // sie ist nur der Rueckfall, wenn `usage.cost` fehlt.
+  "deepseek/deepseek-v4.1-flash-1214": {
+    ein: 0.38,
+    aus: 1.5,
+    cacheLesen: 1.0,
+    cacheSchreiben5m: 1.0,
+    cacheSchreiben1h: 1.0,
+  },
   // MiniMax M4 (die Nachricht nach dem Training seit dem 20.12.2026): die
   // gepinnten Anbieter Fireworks und Modal verlangen beide 0.80/3.10, Cache
   // lesen 0.05 (live geprueft 20.12.2026, /models/<id>/endpoints). In der

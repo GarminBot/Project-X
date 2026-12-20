@@ -2591,7 +2591,7 @@ async function neuplanungAusfuehren(
   // Zusage bliebe die GLM-Vorgabe aus Phase 1 wirkungslos und das Routing
   // lieferte weiter Sonnet.
   const planRouting = await routeFuerAthlet(userId, "plan", budgetEntscheid.budget, { fremdErlaubt: true });
-  let result = await generatePlanFromKnowledge(context, fenster, budgetEndetUm, userId, planRouting.model, planRouting.reasoning || undefined);
+  let result = await generatePlanFromKnowledge(context, fenster, budgetEndetUm, userId, planRouting.model, planRouting.reasoning || undefined, planRouting.maxTokens);
 
   // ── FESTE VEREINBARUNGEN: GENAU EIN ZWEITER VERSUCH ──────────────────────
   //
@@ -2702,6 +2702,7 @@ async function neuplanungAusfuehren(
         userId,
         planRouting.model,
         planRouting.reasoning || undefined,
+        planRouting.maxTokens,
       );
       if (zweite.ok) {
         const danach = zaehlend(zweite);

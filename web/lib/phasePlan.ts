@@ -487,6 +487,14 @@ export async function generatePlanFromKnowledge(
    * Stelle entschieden wird. Fuer Anthropic-Modelle ohne Wirkung.
    */
   reasoningEffort?: "low" | "medium" | "high",
+  /**
+   * Das geroutete maxTokens (route("plan").maxTokens). FEHLTE bis zum
+   * 20.12.2026: der Aufruf nahm immer den Deckel aus bauePlanRequest
+   * (16'000 auf dem Direktweg), das Routing-Feld kam nie an — mit 1214 und
+   * Denken "high" heisst das 3 von 4 Plaenen abgeschnitten. Genommen wird das
+   * GROESSERE der beiden, damit der erprobte Deckel nie unterschritten wird.
+   */
+  maxTokens?: number,
 ): Promise<PhasePlanResult> {
   // Am MODELL gemessen, nicht hart am Anthropic-Schluessel: mit der
   // GLM-Vorgabe braucht dieser Pfad den OPENROUTER_API_KEY — der alte Check
@@ -566,7 +574,7 @@ export async function generatePlanFromKnowledge(
       userId,
       label: "plan",
       model: req.model,
-      maxTokens: req.max_tokens,
+      maxTokens: Math.max(req.max_tokens, maxTokens ?? 0),
       thinking: req.thinking,
       ...(reasoningEffort ? { reasoningEffort } : {}),
       system: req.system as SystemBlock[],
