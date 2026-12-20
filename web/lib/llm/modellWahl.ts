@@ -76,7 +76,7 @@ export const FELD_AUFGABEN: Record<ModellFeld, TaskTyp[]> = {
   // Seit dem 24.09.2026 zwei Aufgaben: die Umformungen und der
   // Wochen-Ernaehrungsplan (eigene Grenze), beide mit Vorgabe GLM. Eine Wahl
   // hier gilt fuer beide.
-  intern: ["profile_update", "essplan"],
+  intern: ["profile_update", "dokument", "essplan"],
 };
 
 export const FELD_TEXTE: Record<ModellFeld, { label: string; hilfe: string }> = {
@@ -96,7 +96,7 @@ export const FELD_TEXTE: Record<ModellFeld, { label: string; hilfe: string }> = 
   intern: {
     label: "Interne Ableitungen",
     hilfe:
-      "Uhr-Schrittfolge, Naehrwertziele, die Auswertung hochgeladener Dokumente (PDF) und der Wochen-Ernaehrungsplan. Bei Schrittfolge und Zielen wird ein Fehlgriff maschinell erkannt und mit dem starken Modell wiederholt, beim Ernaehrungsplan mit dem Gegenmodell.",
+      "Uhr-Schrittfolge, Naehrwertziele, das Lesen hochgeladener Dokumente (PDF und Fotos; Vorgabe seit 20.12.2026 Mistral 5 Flash, das ein PDF als Seitenbilder liest) und der Wochen-Ernaehrungsplan. Bei Schrittfolge und Zielen wird ein Fehlgriff maschinell erkannt und mit dem starken Modell wiederholt, beim Ernaehrungsplan mit dem Gegenmodell.",
   },
   proaktiv: {
     label: "Ungefragte Nachrichten",

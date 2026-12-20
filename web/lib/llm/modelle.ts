@@ -104,6 +104,28 @@ export const MINIMAX = "minimax/minimax-m4";
  */
 export const PLAN_1214 = "deepseek/deepseek-v4.1-flash-1214";
 /**
+ * Mistral 5 Flash — liest hochgeladene Dokumente (PDF und Foto eines Plans),
+ * seit dem 20.12.2026 (Betreiber-Entscheid: "Umbau auf mistral, tokengrenze
+ * auf 100000 tokens, um sicher zu sein").
+ *
+ * Ein PDF geht dabei als SEITENBILDER hinaus (lib/pdfSeiten.ts), nicht mehr
+ * als Text der Texterkennung. Gemessen am 20.12.2026 an selbst gebauten PDFs
+ * mit bekannter Wahrheit, je zwei Laeufe, digital und als Scan
+ * (.local/modell-audit-2026-12-20/pdf-test):
+ *   - ein Kalender, der die Art der Einheit nur ueber die Farbe zeigt: 28 von
+ *     28 Tagen richtig. Texterkennung + GLM (der Weg bis dahin) 0 bis 12 von
+ *     28 — es nannte schlicht jeden Tag "locker"; GLM mit Seitenbildern ebenso.
+ *   - Laktatkurve, Zonentabelle als eingebettetes Bild, Balken und Ring ohne
+ *     Zahlen, eine Notiz in Schreibschrift: alles richtig.
+ *   - ein 20-Wochen-Plan auf 20 Seiten: 140 von 140 Tagen, in EINEM Aufruf
+ *     47 s und 7'368 Ausgabe-Tokens samt Denken.
+ * Claude Haiku 5.5 las ebenso fehlerfrei, steht aber nur fuer den Notfall in
+ * der Datenschutzerklaerung; Mistral AI stand dort schon als Leser der PDFs.
+ * Kosten 0.002 $ (4 Seiten) bis 0.007 $ (20 Seiten) — billiger als die
+ * Texterkennung, die rund 0.002 $ je Seite kostet.
+ */
+export const MISTRAL_FLASH = "mistralai/mistral-5-flash";
+/**
  * Gemini 3.1 Flash-Lite — NUR fuer die Transkription von Sprachnachrichten
  * (lib/transkription.ts). Scheitert es, hoert TRANSKRIPTION_RUECKFALL mit.
  *
@@ -224,6 +246,14 @@ export type Modell = {
    * Fehlt das Feld, gilt "aus" — das bisherige Verhalten, byte-gleich.
    */
   reasoning?: "aus" | "pflicht";
+  /**
+   * Bekommt ein PDF als SEITENBILDER statt als Text der Texterkennung
+   * (lib/trainingHistory.ts, lib/pdfSeiten.ts). Nur wo gemessen: GLM liest
+   * Bilder zwar, verlor im Test vom 20.12.2026 aber dieselben Farben wie die
+   * Texterkennung und brach einmal mitten im Kalender ab — fuer GLM bleibt
+   * es beim Text. Fehlt das Feld, gilt nein.
+   */
+  pdfAlsSeitenbilder?: boolean;
   /**
    * Grobe Einordnung fuer die Oberflaeche — nicht fuer Entscheidungen im Code.
    * Zahlen aus lib/pricing.ts, hier nur als Orientierung fuer den Betreiber.
@@ -404,6 +434,30 @@ export const MODELLE: Modell[] = [
     hinweis: "Nur die Nachricht nach dem Training. 0.80/3.10 $ je Mio. ueber Fireworks oder Modal. Kann Werkzeuge und Schemata. Reasoning ist PFLICHT.",
   },
   {
+    id: MISTRAL_FLASH,
+    label: "Mistral 5 Flash",
+    // Mistral selbst fuehrt 262'144 (live 20.12.2026). Der Dokumentweg
+    // verlangt 100'000.
+    maxOutput: 262144,
+    anbieter: "openrouter",
+    // Live geprueft 20.12.2026: liest Seitenbilder bis in die Farben
+    // (Messung an MISTRAL_FLASH oben).
+    bilder: true,
+    // Nicht geprueft — der einzige Weg hierher (Dokumente) ruft keine
+    // Werkzeuge. So bleibt es auch auf /admin fuer den Chat unwaehlbar.
+    werkzeuge: false,
+    // Nur Mistral AI selbst (Frankreich), wie die Texterkennung, die schon in
+    // der Datenschutzerklaerung steht. OpenRouter fuehrt unter "mistral" zwei
+    // Endpunkte (0.08/0.24 und 0.10/0.30) und verteilt zwischen ihnen.
+    anbieterListe: ["mistral"],
+    // Live 20.12.2026: `enabled: false` -> 400 "Reasoning is mandatory for
+    // this endpoint and cannot be disabled". Im Test mit effort low dachte es
+    // 260-3'500 Tokens (die Grafik-Seiten am meisten).
+    reasoning: "pflicht",
+    pdfAlsSeitenbilder: true,
+    hinweis: "Nur das Lesen hochgeladener Dokumente, ein PDF als Seitenbilder. 0.10/0.30 $ je Mio. bei Mistral AI. Kann Bilder und Schemata. Reasoning ist PFLICHT.",
+  },
+  {
     id: TRANSKRIPTION,
     label: "Gemini 3.1 Flash-Lite (Transkription)",
     // OpenRouter: max_completion_tokens 65536 am Endpunkt google-vertex/eu (live 29.10.2026).
@@ -473,6 +527,8 @@ export const istBekannt = (id: string): boolean => NACH_ID.has(id);
 
 /** Versteht das Modell Bilder? Unbekannte Modelle gelten als "nein". */
 export const kannBilder = (id: string): boolean => NACH_ID.get(id)?.bilder ?? false;
+/** Geht ein PDF an dieses Modell als Seitenbilder (lib/pdfSeiten.ts)? Siehe das Feld `pdfAlsSeitenbilder`. */
+export const liestPdfAlsSeitenbilder = (id: string): boolean => NACH_ID.get(id)?.pdfAlsSeitenbilder ?? false;
 
 /** Versteht das Modell Audio? Unbekannte Modelle gelten als "nein". */
 export const kannAudio = (id: string): boolean => NACH_ID.get(id)?.audio ?? false;
@@ -515,6 +571,10 @@ export const brauchtReasoning = (id: string): boolean => NACH_ID.get(id)?.reason
  * auf GLM: dieselbe Nachricht lief bis dahin auf FLASH, und von GLM kamen
  * bis zum 25.10. die Nachrichten mit chinesischen Schriftzeichen mitten im
  * Deutsch (siehe "proaktiv-kurz" in lib/modelRouting.ts).
+ *
+ * Mistral 5 Flash (das Lesen von Dokumenten, seit 20.12.2026) faellt wie
+ * jedes andere auf GLM: GLM liest die Seitenbilder ebenfalls, nur Farben
+ * schlechter (Messung an MISTRAL_FLASH) — besser als gar kein Dokument.
  *
  * ACHTUNG Faehigkeiten: der Aufrufer muss pruefen, ob das Gegenmodell den
  * Inhalt tragen kann (Bild an Flash geht nicht — kannBilder). Diese Funktion

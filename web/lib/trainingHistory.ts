@@ -21,6 +21,8 @@ import { schluesselVorhanden } from "./llm/aufruf";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { route } from "./modelRouting";
 import { strukturierterAufruf } from "./llm/strukturiert";
+import { liestPdfAlsSeitenbilder } from "./llm/modelle";
+import { pdfAlsSeitenbilder } from "./pdfSeiten";
 import { schwelleIstPlausibel } from "./thresholds";
 
 /**
@@ -204,6 +206,38 @@ export type DokumentTeil =
   | { art: "dokument"; mediaType: "application/pdf"; base64: string }
   | { art: "bild"; mediaType: "image/jpeg" | "image/png" | "image/webp"; base64: string };
 
+const AUFTRAG_FOTO =
+  "Das ist ein Foto oder Screenshot eines Trainingsplans bzw. von Trainingsunterlagen. Lies alles Lesbare vollständig und strukturiert für den Trainingscoach heraus — Wochentage, Einheiten, Umfänge, Intensitäten, Termine. Was nicht lesbar ist, lässt du weg, statt zu raten.";
+const AUFTRAG_PDF = "Gib den Inhalt dieses Dokuments vollständig und strukturiert für den Trainingscoach wieder.";
+
+/**
+ * Wie das Dokument zum Modell geht.
+ *
+ * Ein PDF geht an ein Modell, das es so lesen kann (`liestPdfAlsSeitenbilder`,
+ * heute Mistral 5 Flash), als SEITENBILDER — so sieht es auch, was nur in
+ * Grafiken und Farben steht (Messung an MISTRAL_FLASH in lib/llm/modelle.ts).
+ * Geht das nicht — kaputtes oder verschluesseltes PDF, mehr als
+ * PDF_BILD_MAX_SEITEN Seiten, ein Fehler beim Zeichnen —, geht das PDF selbst
+ * hinaus und die Texterkennung liest es wie bis zum 20.12.2026: dann ohne
+ * Farben, aber nie gar nicht. Ein Foto geht immer, wie es ist.
+ */
+export async function lesestoffFuer(teil: DokumentTeil, model: string): Promise<{ teile: DokumentTeil[]; auftrag: string; seitenbilder: number }> {
+  if (teil.art === "bild") return { teile: [teil], auftrag: AUFTRAG_FOTO, seitenbilder: 0 };
+  if (!liestPdfAlsSeitenbilder(model)) return { teile: [teil], auftrag: AUFTRAG_PDF, seitenbilder: 0 };
+  const bilder = await pdfAlsSeitenbilder(teil.base64);
+  if (!bilder.ok) {
+    console.warn(`PDF-Auswertung: Seitenbilder nicht moeglich (${bilder.grund}) — lese ueber die Texterkennung.`);
+    return { teile: [teil], auftrag: AUFTRAG_PDF, seitenbilder: 0 };
+  }
+  return {
+    teile: bilder.seiten.map((b) => ({ art: "bild" as const, mediaType: b.mediaType, base64: b.base64 })),
+    auftrag:
+      `Das sind alle ${bilder.seitenzahl} Seiten eines PDF-Dokuments als Bilder, in ihrer Reihenfolge. ${AUFTRAG_PDF} ` +
+      "Lies auch, was nur in Grafiken steht: Werte aus Kurven und Balken, und was eine Farbe laut Legende bedeutet.",
+    seitenbilder: bilder.seitenzahl,
+  };
+}
+
 export async function extractTrainingHistoryFromPdf(
   base64Pdf: string,
   /** Fuer Kostenzeile UND Modellwahl des Athleten. Ohne ihn: Code-Vorgabe, kein Protokoll. */
@@ -217,11 +251,10 @@ export async function extractTrainingHistoryFromDokument(
   /** Fuer Kostenzeile UND Modellwahl des Athleten. Ohne ihn: Code-Vorgabe, kein Protokoll. */
   userId?: string,
 ): Promise<PdfExtractionResult> {
-  // Ueber das Routing statt hart SONNET (Phase 3 des GLM-Umbaus): die
-  // Aufgabe "profile_update" nennt die Auswertung eines Dokuments seit jeher
-  // in ihrer Beschreibung — verdrahtet war sie nie, dieser Pfad brachte sein
-  // Modell selbst mit und ignorierte damit jede /admin-Einstellung. Das PDF
-  // liest bei OpenRouter der file-parser (mistral-ocr) vor dem Modell.
+  // Ueber das Routing statt hart SONNET (Phase 3 des GLM-Umbaus). Seit dem
+  // 20.12.2026 eine eigene Aufgabe "dokument" auf Mistral 5 Flash (vorher
+  // "profile_update" auf GLM); ein PDF geht dort als Seitenbilder hinaus,
+  // siehe lesestoffFuer unten.
   // Ohne userId (theoretischer Altpfad — alle echten Aufrufer geben eine mit)
   // entscheidet die Code-Vorgabe ohne Athletenwahl.
   //
@@ -233,12 +266,14 @@ export async function extractTrainingHistoryFromDokument(
   // dieser Aufrufer ist der einzige des Zweigs OHNE maschinelle
   // Gegenpruefung (mitSparModell) — was hier verloren geht, merkt niemand.
   const routing = userId
-    ? await routeFuerAthlet(userId, "profile_update", undefined, { fremdErlaubt: true })
-    : route("profile_update", undefined, { fremdErlaubt: true });
+    ? await routeFuerAthlet(userId, "dokument", undefined, { fremdErlaubt: true })
+    : route("dokument", undefined, { fremdErlaubt: true });
   if (!schluesselVorhanden(routing.model)) {
     console.error(`PDF-Auswertung: Schluessel fuer ${routing.model} fehlt.`);
     return { ok: false, error: "Bei mir fehlt gerade der Zugang zum Modell — das liegt an mir, nicht an deiner Datei." };
   }
+
+  const lesestoff = await lesestoffFuer(teil, routing.model);
 
   try {
     const response = await strukturierterAufruf({
@@ -275,22 +310,14 @@ export async function extractTrainingHistoryFromDokument(
       // 20000 statt 16000: der Fliesstext steckt jetzt in einem JSON-Feld und
       // traegt dessen Escaping mit.
       // Math.max statt Literal: dieselbe Leser-Regel wie ueberall seit
-      // Phase 0 (tests/maxTokensLeser.test.mjs) — das Routing traegt 4000,
-      // dieses Dokument braucht mehr.
+      // Phase 0 (tests/maxTokensLeser.test.mjs). Seit dem 20.12.2026 traegt
+      // das Routing selbst 100'000 (Aufgabe "dokument"); die 20000 sind nur
+      // noch der Boden.
       maxTokens: Math.max(routing.maxTokens, 20000),
       schema: PDF_SCHEMA,
       system:
         "Du liest ein Dokument mit Trainingsinformationen eines Athleten (z.B. ein bisheriger Trainingsplan, Coach-Anweisungen, Trainingstagebuch, eine Übergabe von einem früheren Coach). Gib die für einen Trainingscoach relevanten Inhalte so VOLLSTÄNDIG und KONKRET wie möglich auf Deutsch wieder — Trainingsstruktur/-methodik, wiederkehrende feste Termine (z.B. Vereinstraining an bestimmten Wochentagen), Umfänge/Intensitäten je Phase, Verfügbarkeit, explizit genannte Vorlieben oder Einschränkungen, Ziele, Zeitrahmen. Kürze NICHT künstlich zusammen, um Platz zu sparen — Vollständigkeit hat Vorrang vor Kürze, dieser Text ist das dauerhafte Gedächtnis des Coaches über den Athleten. Gliedere strukturiert (Abschnitte/Stichpunkte). Nenne nur, was tatsächlich im Dokument steht — erfinde nichts und interpretiere nicht über den Text hinaus. Trag zusätzlich unter \"werte\" die konkreten Zahlen ein, die WÖRTLICH im Dokument stehen (Testergebnisse, Schwellen, Gewicht) — setze jedes Feld auf null, dessen Zahl nicht dasteht, und leite nichts her. Ärztliche Einschränkungen gehören wörtlich in das dafür vorgesehene Feld, weil sie bindend sind.",
-      inhalt: [
-        teil,
-        {
-          art: "text",
-          text:
-            teil.art === "bild"
-              ? "Das ist ein Foto oder Screenshot eines Trainingsplans bzw. von Trainingsunterlagen. Lies alles Lesbare vollständig und strukturiert für den Trainingscoach heraus — Wochentage, Einheiten, Umfänge, Intensitäten, Termine. Was nicht lesbar ist, lässt du weg, statt zu raten."
-              : "Gib den Inhalt dieses Dokuments vollständig und strukturiert für den Trainingscoach wieder.",
-        },
-      ],
+      inhalt: [...lesestoff.teile, { art: "text", text: lesestoff.auftrag }],
     });
 
     // Die Antwort ist jetzt JSON. Faellt das Parsen aus, bleibt der Rohtext
