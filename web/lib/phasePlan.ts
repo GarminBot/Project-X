@@ -576,7 +576,10 @@ export async function generatePlanFromKnowledge(
       model: req.model,
       maxTokens: Math.max(req.max_tokens, maxTokens ?? 0),
       thinking: req.thinking,
-      ...(reasoningEffort ? { reasoningEffort } : {}),
+      // denkenAn: die Stufe aus dem Routing gilt AUCH fuer ein Modell mit
+      // abschaltbarem Reasoning (1214 seit dem 20.12.2026) — ohne das Feld
+      // ging dort `enabled: false` hinaus und der Plan entstand ohne Denken.
+      ...(reasoningEffort ? { reasoningEffort, denkenAn: true } : {}),
       system: req.system as SystemBlock[],
       schema: PLAN_SCHEMA,
       inhalt: [{ art: "text", text: req.messages[0].content as string }],

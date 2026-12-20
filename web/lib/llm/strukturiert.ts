@@ -101,6 +101,11 @@ export type StrukturAnfrage = {
    */
   reasoningEffort?: "low" | "medium" | "high";
   /**
+   * Denken auch bei abschaltbarem Reasoning, mit `reasoningEffort` als Stufe
+   * — siehe `denkenAn` in openrouterGrundgeruest. Nur die Planung setzt es.
+   */
+  denkenAn?: boolean;
+  /**
    * Websuche fuer DIESEN Aufruf zuschalten (nur OpenRouter).
    *
    * Der Aufruf bleibt dabei quarantaeniert: dieser Weg kennt keine Werkzeuge,
@@ -503,6 +508,7 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
         ...openrouterGrundgeruest(a.model, {
           schema: a.schema,
           reasoningEffort: a.reasoningEffort,
+          denkenAn: a.denkenAn,
           // Art.-9-Schutz — siehe lib/llm/zyklusSchutz.ts.
           nurEinAnbieter: gepinnt,
           // Beide Plugins bauen dort EINE Liste. Stuenden sie hier als
