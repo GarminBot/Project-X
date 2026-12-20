@@ -203,7 +203,7 @@ export function nachfrageErsetztHinweis(nachfragen: { sendAt: Date; text: string
  * (`besprochen`) — die Rueckmeldung nach dem Training oder eine Antwort im Chat.
  *
  * Das Empfinden allein reicht nicht: die Uhr liefert es oft selbst, und bleibt
- * die Rueckmeldung aus (Nachtruhe, Budget, "unauffaellige Einheit"), ist die
+ * die Rueckmeldung aus (Budget, "unauffaellige Einheit"), ist die
  * Nachfrage das Einzige, was er an dem Abend vom Coach hoert (Pruefer-Befund
  * 30.10.2026). Und coachNote allein reicht auch nicht: sie steht auch an
  * Einheiten, zu denen keine Nachricht rausging ("Unauffaellige Einheit —

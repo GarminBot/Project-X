@@ -318,7 +318,11 @@ after(() => {
   globalThis.fetch = echtesFetch;
 });
 
-/** Eine Zeitzone, in der es gerade Tag ist — die Rueckmeldung ruht von 22 bis 6 Uhr. */
+/**
+ * Eine Zeitzone, in der es gerade Tag ist: Einheit und Nachfrage liegen dann
+ * sicher am selben Ortstag. (Bis zum 20.12.2026 ruhte die Rueckmeldung
+ * ausserdem von 22 bis 6 Uhr; das gilt nicht mehr, tests/nachEinheitNachts.test.mjs.)
+ */
 function zoneAmTag() {
   const kandidaten = ["Europe/Zurich", "America/New_York", "America/Los_Angeles", "Pacific/Honolulu", "Asia/Tokyo", "Asia/Kolkata", "Australia/Sydney", "Asia/Dubai"];
   const z = kandidaten.find((k) => {

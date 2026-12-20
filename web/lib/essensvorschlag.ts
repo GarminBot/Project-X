@@ -138,6 +138,11 @@ export function ernaehrungNachEinheit(p: {
   wettkampfHeute?: boolean;
   /** Seine Einstellung auf /coach. Nur "zaehlt" spricht hier Essen an. */
   stufe?: EssenHinweise;
+  /**
+   * Ist die Einheit gerade erst vorbei (lib/nachEinheitZeitpunkt.ts)? Fehlt
+   * die Angabe, gilt sie als frisch, wie vor dem 20.12.2026.
+   */
+  zeitpunkt?: { frisch: boolean; minutenSeitEnde: number | null };
 }): { ja: boolean; grund: string } {
   const stufe = p.stufe ?? ESSEN_HINWEISE_STANDARD;
   if (stufe !== "zaehlt") {
@@ -145,6 +150,14 @@ export function ernaehrungNachEinheit(p: {
       ja: false,
       grund: stufe === "aus" ? "er will von sich aus keine Hinweise zu Essen und Trinken (Einstellung)" : "er will Essen nur in der Morgennachricht (Einstellung)",
     };
+  }
+  // Seit dem 20.12.2026 kommt die Rueckmeldung auch nachts, also auch fuer
+  // einen Morgenlauf, der erst um 23:40 ankommt. "Jetzt auffuellen" ist dann
+  // falsch (der Fehler, fuer den es bis dahin die Nachtruhe gab). Vor der
+  // Dauer geprueft: auch nach einer langen Einheit ist der Moment vorbei.
+  if (p.zeitpunkt && !p.zeitpunkt.frisch) {
+    const her = p.zeitpunkt.minutenSeitEnde != null ? `${Math.round(p.zeitpunkt.minutenSeitEnde / 60)} Std` : "mehr als einen Tag";
+    return { ja: false, grund: `die Einheit ist schon ${her} vorbei, "jetzt" passt nicht mehr` };
   }
   const dauer = p.dauerMin ?? 0;
   if (dauer >= LANGE_EINHEIT_MIN) return { ja: true, grund: `lange Einheit (${Math.round(dauer)} Min)` };

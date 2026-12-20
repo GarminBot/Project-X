@@ -39,7 +39,9 @@ import { currentTimeIn, ortszeitZuDate, zeitzoneOderZurich } from "./time";
 import { beschreibeWiederholung, ersterTermin, leseWiederholung, ortsUhrzeit, terminAm } from "./wiederholung";
 
 /**
- * Nachtruhe — dieselben Grenzen wie bei der Rueckmeldung nach dem Training.
+ * Nachtruhe, 22 bis 6 Uhr Ortszeit. Bis zum 20.12.2026 galt sie auch fuer die
+ * Rueckmeldung nach dem Training; die kommt seither immer (lib/sync.ts,
+ * "KEINE NACHTRUHE"). Fuer geplante Nachrichten bleibt sie.
  *
  * Eine geplante Nachricht ist die einzige, deren Zeitpunkt frei waehlbar ist;
  * ohne Schranke koennte der Coach eine Erinnerung auf 03:00 legen. Der Athlet
