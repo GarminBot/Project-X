@@ -6,10 +6,10 @@
 //
 // ── WAS HIER ANDERS IST ALS BEI STRAVA ODER WAHOO ──────────────────────────
 //
-//  1. Garmin SCHICKT die Daten (lib/garminPush.ts). Auf unserer Stufe gibt es
+//  1. Garmin SCHICKT die Daten (lib/garminPush.ts). Fuer uns gibt es
 //     keinen Abruf "gib mir die Schritte von gestern". Was zurueckliegt, laesst
 //     sich nur ANFORDERN (fordereVerlaufAn) und kommt danach ebenfalls als Push.
-//  2. Das Erneuerungs-Token gilt drei Monate und wird bei JEDER Erneuerung
+//  2. Das Erneuerungs-Token laeuft ab und wird bei JEDER Erneuerung
 //     ausgetauscht. Ein nicht gespeichertes neues Token heisst: neu verbinden.
 //     Erneuert wird nur in lib/anbieterZugang.ts, unter der Datenbanksperre.
 //  3. Trennen MUSS bei Garmin gemeldet werden (meldeNutzerAb). Sonst schickt

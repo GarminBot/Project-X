@@ -14,7 +14,6 @@ import type { GarminActivityDetail, PerformanceSettings, WorkoutVerlauf } from "
 import { einheitAlsBild } from "./einheitBild";
 import { bildDaten, hatBildInhalt, type BildEinheit } from "./einheitBildDaten";
 import { kurvenAusVerlauf, stimmeTempoAb, verlaufAusApple, verlaufAusGarmin, verlaufAusStrava, type Verlauf } from "./einheitVerlauf";
-import { istOffiziell } from "./garminWeg";
 import type { Route } from "./route";
 import { routeAlsPng } from "./routeBild";
 import { belastungDerEinheit, classifySport } from "./trainingLoad";
@@ -49,11 +48,10 @@ async function verlaufDerZeile(userId: string, e: BildEinheit, serie: WorkoutVer
   // iOS-App (activities.workout_series, Reihen heartRate/power/speed/distance).
   if (e.source === "Apple Health" || e.source === "Health Connect") return verlaufAusApple(serie);
   if (e.source === "Garmin") {
-    // Offiziell verbunden liegt der Verlauf schon hier (lib/garminPush.ts), und
-    // nachfragen koennte man ihn nicht. Aeltere Einheiten haben keinen.
+    // Offiziell verbunden liegt der Verlauf schon hier (lib/garminPush.ts).
+    // Aeltere Einheiten haben keinen; der Abruf unten lehnt ein offizielles
+    // Konto selbst ab (restoreGarminSession), eine zweite Abfrage braucht es nicht.
     if (serie) return verlaufAusApple(serie);
-    const { getConnectionOhneToken } = await import("./repo");
-    if (istOffiziell(await getConnectionOhneToken(userId, "garmin"))) return null;
     const { garminAktivitaetsId } = await import("./garminActivityDetail");
     const id = garminAktivitaetsId(e.externalId);
     if (!id) return null;

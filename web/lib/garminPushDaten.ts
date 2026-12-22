@@ -171,7 +171,7 @@ function nachtEnde(e: Eintrag): Date | null {
  *
  * NICHT die offiziellen Namen durchreichen: "…_TENTATIVE" heisst dort nicht
  * "gleich kommt mehr", sondern "koennte sich noch aendern" — wer zwei
- * Garmin-Geraete besitzt, bekommt laut Garmin NIE etwas anderes. Als
+ * Garmin-Geraete besitzt, bekommt nie etwas anderes. Als
  * "vorlaeufig" gelesen, kaeme seine Morgennachricht jeden Tag erst zur
  * Notbremse. "enhanced_confirmed" ist genau dieser Zustand: gewertet, nicht
  * bestaetigt, dann entscheidet, ob die Zahl stillsteht.

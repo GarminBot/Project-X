@@ -9,7 +9,7 @@
 //
 // ── ANTWORT ────────────────────────────────────────────────────────────────
 // 200, sobald die Daten abgelegt sind, also bevor gerechnet wird: Garmin wartet
-// hoechstens 30 Sekunden. Scheitert das Ablegen, kommt eine 500, und Garmin
+// nicht lange. Scheitert das Ablegen, kommt eine 500, und Garmin
 // schickt denselben Push spaeter nochmal.
 
 import { createHash, timingSafeEqual } from "node:crypto";

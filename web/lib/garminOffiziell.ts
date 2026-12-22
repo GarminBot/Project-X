@@ -47,7 +47,7 @@ const TAG_SEK = 86_400;
 
 // ── DER VERLAUF ─────────────────────────────────────────────────────────────
 
-/** Ein Auftrag umfasst hoechstens einen Monat. 30 Tage bleiben immer darunter. */
+/** Ein Auftrag umfasst nur einen begrenzten Zeitraum; 30 Tage passen immer hinein. */
 const FENSTER_TAGE = 30;
 /** 60 Tage: so weit vergleichen Ueberlastung und Trainingsbereitschaft zurueck. */
 const FENSTER_ZAHL = 2;
@@ -122,8 +122,8 @@ export async function holeVerlaufWeiter(userId: string, token: string, opts: { b
       const status = err instanceof GarminApiFehler ? err.status : 0;
       const text = err instanceof Error ? err.message.slice(0, 200) : String(err);
       // Diese Absagen aendert kein Wiederholen: 400/404 Zeitraum oder Dienst
-      // nicht erlaubt, 401/403 dieser Dienst nicht fuer uns (Garmin fuehrt den
-      // Verlauf in einer hoeheren Zugangsstufe), 412 Freigabe fehlt. Schaltet
+      // nicht erlaubt, 401/403 der Verlauf ist fuer unseren Zugang
+      // nicht freigeschaltet, 412 Freigabe fehlt. Schaltet
       // der Athlet die Freigabe spaeter ein, oeffnet oeffneVerlaufNeu die
       // Teile wieder.
       if ([400, 401, 403, 404, 412].includes(status)) {
@@ -297,7 +297,7 @@ export async function syncGarminOffiziell(userId: string): Promise<number> {
 
   try {
     if (!gesperrtBis) {
-      // Haelt den Zugang am Leben: das Erneuerungs-Token gilt drei Monate, und
+      // Haelt den Zugang am Leben: das Erneuerungs-Token laeuft ab, und
       // wer nie ein Training auf die Uhr schickt, loeste sonst nie eine
       // Erneuerung aus. Wirft im Klartext, wenn Garmin den Zugang beendet hat.
       const token = await frischesToken(userId, "garmin");

@@ -78,7 +78,7 @@ const REFRESH_POLL_MS = 250;
  */
 const VORLAUF_MS: Partial<Record<ZugangProvider, number>> = {
   coros: 2 * 24 * 60 * 60 * 1000,
-  // Garmin empfiehlt mindestens zehn Minuten Abstand zum Ablauf. Eine
+  // Garmin will vor dem Ablauf erneuert werden, mit Abstand. Eine
   // Viertelstunde, weil ein Uhr-Push mehrere Aufrufe hintereinander macht und
   // das Token bis zum letzten gelten soll.
   garmin: 15 * 60 * 1000,

@@ -1337,16 +1337,6 @@ export function waehleSpurFuerBild(
   return beste;
 }
 
-export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
-  return mitSpur({ quelle: "hintergrund", userId }, async () => {
-    try {
-      return await postWorkoutRueckmeldung(userId);
-    } finally {
-      spurAbschluss();
-    }
-  });
-}
-
 /** So lange darf die Aufzeichnung nach der Einheit noch kommen. */
 const AUFZEICHNUNG_GEDULD_MS = 15 * 60 * 1000;
 
@@ -1364,6 +1354,16 @@ export async function wartetAufAufzeichnung(
     (a) => a.source === "Garmin" && a.garminDetailAt == null && Date.now() - new Date(a.createdAt).getTime() < AUFZEICHNUNG_GEDULD_MS,
   );
   return jung && istOffiziell(await getConnectionOhneToken(userId, "garmin"));
+}
+
+export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
+  return mitSpur({ quelle: "hintergrund", userId }, async () => {
+    try {
+      return await postWorkoutRueckmeldung(userId);
+    } finally {
+      spurAbschluss();
+    }
+  });
 }
 
 async function postWorkoutRueckmeldung(userId: string): Promise<void> {
