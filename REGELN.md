@@ -549,9 +549,14 @@ Der Auftrag [AUFTRAG-DATENBANK-ALS-ZENTRUM.md](AUFTRAG-DATENBANK-ALS-ZENTRUM.md)
   - Grösse und Zeit begrenzt, `robots.txt` beachtet.
 
   Wer eine weitere fremde Adresse abruft, nimmt `holeFremd`, nicht `fetch`.
-- **Website: Hinweis statt Cookie-Banner (18.10.2026, Entscheid Fynn):** Löst „ohne Banner“ aus AUFTRAG-MARKETING-AGENTUR.md 7.5 ab; „ohne Pixel“ gilt weiter. Die Website setzt kein Cookie und keinen Tracker. Der Hinweis beim ersten Besuch (`site/components/Hinweis.tsx`, Logik in `public/bewegung.js` Punkt 5) sagt genau das und bietet „Nicht merken“ an. Das verlangt Art. 45c FMG: informieren und auf die Ablehnung hinweisen. Danach wird die Herkunft (`sx_herkunft`) weder gemerkt noch an die App-Knöpfe gehängt, auch bei späteren Besuchen nicht.
+- **Website: Hinweis statt Cookie-Banner (18.10.2026, Entscheid Fynn):** Löst „ohne Banner“ aus AUFTRAG-MARKETING-AGENTUR.md 7.5 ab; „ohne Pixel“ gilt weiter. Die Website setzt kein Cookie und keinen Werbe-Tracker. Der Hinweis beim ersten Besuch (`site/components/Hinweis.tsx`, Logik in `public/bewegung.js` Punkt 5) sagt genau das und bietet „Nicht merken“ an. Das verlangt Art. 45c FMG: informieren und auf die Ablehnung hinweisen. Danach wird die Herkunft (`sx_herkunft`) weder gemerkt noch an die App-Knöpfe gehängt, auch bei späteren Besuchen nicht.
   - Dauerhaft speichert die Website nur die Antwort (`localStorage` `sx_hinweis`). Wächter: `web/tests/marketingHerkunft.test.mjs` und `site/tests/hinweis.test.mjs`, der bewegung.js in einer nachgebauten Seite ausführt.
-  - **Wer ein Pixel, ein Analytics-Skript oder ein Cookie auf die Website bringt, macht den Hinweis zur Lüge.** Dann braucht es vorher eine echte Einwilligung (Entwurf B: gemerkt erst nach „Einverstanden“).
+  - **Besuche werden gezählt, mit Abschalten statt Einwilligung (22.12.2026, Entscheid Fynn per Rückfrage).** Ausnahme von der Regel darunter, nur für Vercel Web Analytics (cookielos). Sie gilt nur unter diesen Bedingungen:
+    - Der Hinweis nennt das Zählen und dass „Nicht merken“ es abschaltet.
+    - Geladen wird nur über `bewegung.js` (Punkt 8), nie als Tag im HTML: das liefe auch nach „Nicht merken“.
+    - Von der Adresse gehen nur Pfad und `utm_…` hinaus, nie Klick-Kennung oder Code (`beforeSend`).
+    - Wächter: `site/tests/messung.test.mjs`. Nicht rechtlich geprüft ist, ob Information und Ablehnung (Art. 45c FMG) auch für Besucher aus der EU reichen.
+  - **Wer ein Pixel, ein anderes Analytics-Skript oder ein Cookie auf die Website bringt, macht den Hinweis zur Lüge.** Dann braucht es vorher eine echte Einwilligung (Entwurf B: gemerkt erst nach „Einverstanden“).
   - Die Anschrift des Inhabers (Strasse, PLZ, Künten) steht nur in Impressum, Datenschutz und AGB. Sein Name fehlt in der Fusszeile. Ein Team-Abschnitt mit Namen ist gewünscht und erlaubt (`site/tests/inhaber.test.mjs`).
   - Bildnachweise ohne Fotografen. Die Namen bleiben als Nachweis in `lib/fotos.ts` und `QUELLEN.md`.
   - Ab 1024 px sitzt der Hinweis rechts unten, links verdeckte er den Hero-Knopf. Auf dem Handy deckt er den Knopf, bis man einmal tippt — **so entschieden (Fynn, 18.10.: „Lass das Banner auf dem Handy so“)**, nicht kompakter bauen.
@@ -765,7 +770,6 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 - `info@sniixx.com` muss gelesen werden — eine Antwortadresse, die niemand oeffnet, ist schlimmer als keine.
 - `EXPO_TOKEN` als Repo-Secret, sonst laeuft die Sync-App nach 90 Tagen stumm aus.
 - `INTERNAL_SECRET` setzen (der `CRON_SECRET`-Rueckfall laeuft noch).
-- Web Analytics im Vercel-Dashboard einschalten.
 - WhatsApp einrichten ([ANLEITUNG-WHATSAPP.md](ANLEITUNG-WHATSAPP.md), 13 Schritte): eigene Prepaid-Nummer, Meta-App, Kreditkarte, sieben Werte in Vercel. Kosten gemessen 2–4 € im Monat für alle.
 - `YOUTUBE_API_KEY` ist seit dem 24.09.2026 gesetzt (DEPLOYMENT.md 10i). Fällt er weg, gibt es weder die Suche in der Karte noch im Chat; dann bleiben das Video aus dem Plan, eingefügte Links und der Suchlink.
 - **Alles weitere bis zum Start steht in [RELEASE-CHECKLISTE.md](RELEASE-CHECKLISTE.md)** (24.09.2026), jeweils mit Wer, und oben als Anleitung A–K Schritt für Schritt für den Betreiber: der alte Resend-MX (Post an `info@` landet teils im Resend-Dashboard) und DMARC, Strava-Kapazität (ohne Review max. 10 Nutzer), `EXPO_TOKEN` und der Name in App Store Connect, die Sicherung vom 24.09., BotFather, Stripe-Profil, Google-Branding und Kalender-Verifizierung, Strava-Grafiken, EU-Vertreter.
