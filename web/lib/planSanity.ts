@@ -1126,7 +1126,7 @@ export function makroBefundeFuer(plan: PruefbarerTag[], ctx: PruefKontext): Makr
         fahrtage: fahrten.size,
         minuten: umfang ? wochenMinuten(plan, umfang, b.montag) : null,
         grenzeMin: umfang ? (grenzeFuer(b.montag, umfang)?.grenze ?? null) : null,
-        krank: w.soll.ausnahmen.some((a) => a.art === "krank" && a.von <= b.sonntag && a.bis >= b.montag),
+        krank: w.soll(b.montag, b.sonntag).ausnahmen.some((a) => a.art === "krank" && a.von <= b.sonntag && a.bis >= b.montag),
       };
     }),
   );

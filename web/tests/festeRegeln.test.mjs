@@ -204,6 +204,18 @@ test("Makroplan: Fahrtage genau, Stunden auf ein Fuenftel, die Rampe geht vor", 
   assert.deepEqual(makroBefunde(MAKRO, [{ montag: "2027-02-01", vollstaendig: true, fahrtage: 3, minuten: 900 }]), []);
 });
 
+test("Makroplan im Pruef-Kontext: die Krankheitswoche darf leerer sein, die danach nicht", async () => {
+  const { makroBefundeFuer } = await import("../lib/planSanity.ts");
+  const tage = (montag) => Array.from({ length: 7 }, (_, i) => new Date(Date.parse(montag + "T12:00:00Z") + i * 864e5).toISOString().slice(0, 10));
+  const plan = tage("2026-12-28").map((date) => ({ date, title: "Ruhetag", detail: "", sessionTyp: "ruhe", durationMin: 0 }));
+  const krank = { art: "krank", von: "2026-12-26", bis: "2027-01-03", grund: "Krankheitszeichen", gilt: ["kraft", "qualitaet"] };
+  const befunde = (ausnahmen) =>
+    makroBefundeFuer(plan, { skelett: { makroplan: MAKRO }, wochen: { heute: "2026-12-26", soll: () => ({ kraft: null, qualitaet: null, ausnahmen }) } }).map((b) => b.art);
+  assert.deepEqual(befunde([]), ["fahrtage"], "ohne Krankheit fehlen die abgemachten Fahrtage");
+  assert.deepEqual(befunde([krank]), []);
+  assert.deepEqual(befunde([{ ...krank, bis: "2026-12-27" }]), ["fahrtage"], "die Ausnahme endete in der Woche davor");
+});
+
 test("Makroplan: Kontext ab der laufenden Woche, Auftrag nur fuer das Fenster", () => {
   assert.match(makroplanBlock(MAKRO, DI), /Woche ab 2026-12-28: 8 h, 2 Fahrtage, Grundlage\n- Woche ab 2027-01-04: 5 h, kein Fahrtag/);
   assert.doesNotMatch(makroplanBlock(MAKRO, "2027-01-05"), /2026-12-28/);
