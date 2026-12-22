@@ -258,7 +258,11 @@ test("schicken, neu schicken, entfernen: auf der Uhr liegt immer genau eines, am
   assert.equal(g.termine.get(n.garminScheduleId).workoutId, Number(n.garminWorkoutId));
   assert.equal(gw.markerRef(g.trainings.get(n.garminWorkoutId).description), r.id);
 
-  assert.deepEqual(await gw.pushWorkoutToWatch(userId, { ...n, title: "Lauf neu" }), { ok: true });
+  // Der Push haelt einen alten Stand in der Hand: er legt nichts an, das Bisherige bleibt.
+  await db.update(plannedWorkouts).set({ title: "Lauf neu", watchStatus: "pending_approval" }).where(eq(plannedWorkouts.id, r.id));
+  assert.equal((await gw.pushWorkoutToWatch(userId, n)).veraltet, true);
+  assert.deepEqual(aufDerUhr(g), [[heute, "Lauf"]]);
+  assert.deepEqual(await gw.pushWorkoutToWatch(userId, await lies(r.id)), { ok: true });
   assert.deepEqual(aufDerUhr(g), [[heute, "Lauf neu"]]);
   assert.equal(g.trainings.size, 1, "auch in der Bibliothek bleibt nichts liegen");
 
