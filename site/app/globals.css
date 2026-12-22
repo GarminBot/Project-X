@@ -395,7 +395,7 @@
     }
   }
   .kopf-konto {
-    padding: 16px 4px 6px;
+    padding: 18px 4px 4px;
     font-family: var(--font-plakat);
     font-size: 21px;
     font-weight: 500;
@@ -699,6 +699,11 @@
     align-items: center;
     padding-right: 8px;
   }
+  @media (max-width: 379px) {
+    .held-balken label {
+      width: 44px;
+    }
+  }
   .held-balken label::before {
     content: "";
     width: 100%;
@@ -718,11 +723,12 @@
     outline: 2px solid var(--tinte);
     outline-offset: -6px;
   }
+  /* Auf dem Handy oben rechts: unten sitzt dort das Bewertungssiegel. */
   .held-halt {
     position: absolute;
     z-index: 3;
     right: calc(var(--rand) - 10px);
-    bottom: 14px;
+    top: 10px;
     display: grid;
     width: 44px;
     height: 44px;
@@ -775,6 +781,7 @@
     }
     .held-halt {
       right: 62px;
+      top: auto;
       bottom: 24px;
     }
   }
@@ -820,6 +827,12 @@
       display: block;
       width: clamp(230px, 20vw, 290px);
       transform: rotate(4deg);
+    }
+  }
+  /* Schmaler laege das Handy im zweiten Bild auf dem Titel. */
+  @media (max-width: 1099px) {
+    .held-handy {
+      display: none;
     }
   }
   @media (min-width: 1680px) {
@@ -1181,16 +1194,13 @@
       font-size: 27px;
     }
     .blick {
-      grid-template-columns: minmax(0, 350px) minmax(0, 1fr);
-      align-items: center;
-      gap: 32px;
-      padding: 48px var(--rand) 0;
+      padding: 40px var(--rand) 0;
     }
     .blick-text {
+      max-width: 60ch;
       padding: 0;
     }
     .schirm {
-      min-height: 420px;
       padding: 22px 26px 14px;
     }
     .schirm img {
@@ -1202,7 +1212,10 @@
   }
   @media (min-width: 1100px) {
     .blick {
+      grid-template-columns: minmax(0, 350px) minmax(0, 1fr);
+      align-items: center;
       gap: 60px;
+      padding-top: 48px;
     }
     .blick-text h3 {
       font-size: 76px;
@@ -1419,9 +1432,7 @@
   }
   @media (min-width: 768px) {
     .preisband {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 25rem);
-      align-items: center;
-      padding: 66px 230px 60px 64px;
+      padding: 66px 200px 60px 64px;
     }
     .preisband::before {
       right: -90px;
@@ -1429,6 +1440,14 @@
     }
     .preisband-zahl {
       font-size: clamp(110px, 10.4vw, 150px);
+    }
+  }
+  /* Preis und Text nebeneinander erst, wenn der Preis daneben Platz hat. */
+  @media (min-width: 1240px) {
+    .preisband {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 25rem);
+      align-items: center;
+      padding-right: 230px;
     }
   }
 

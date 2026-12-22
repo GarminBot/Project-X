@@ -117,7 +117,8 @@ export default function StartSeite() {
         verfuegbar ist (Entscheid 18.10.2026); was bald kommt, nennt /geraete.
       */}
       <section aria-label="Verbindungen">
-        <p className="breit py-5 text-[14px] leading-[1.5] text-grau">
+        {/* Rechts Luft fuer das Bewertungssiegel, das beim Laden auf dieser Hoehe steht. */}
+        <p className="breit py-5 text-[14px] lg:pr-[290px] leading-[1.5] text-grau">
           <span className="font-semibold text-tinte">Funktioniert mit</span> {`${PLATZHALTER.geraete_verfuegbar}.`}{" "}
           <Link href="/geraete" className="link -my-3 inline-block whitespace-nowrap py-3 font-semibold text-tinte">
             Alle Geräte
