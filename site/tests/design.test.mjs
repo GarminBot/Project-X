@@ -151,6 +151,9 @@ test("Bewegung gibt unter prefers-reduced-motion nach, und niemand hoert auf das
   assert.ok(/IntersectionObserver/.test(js), "bewegung.js benutzt keinen IntersectionObserver");
   assert.ok(/prefers-reduced-motion/.test(js), "bewegung.js fragt reduced-motion nicht ab");
   assert.ok(!/import |require\(/.test(js), "bewegung.js darf nichts laden");
+  // Eine Ausnahme seit dem 22.12.2026: das Zaehlskript von Vercel (tests/messung.test.mjs).
+  assert.deepEqual([...js.matchAll(/\.src = ("[^"]*"|[^;]+)/g)].map((m) => m[1]), ['"/_vercel/insights/script.js"'], "bewegung.js laedt etwas anderes als das Zaehlskript");
+  assert.equal((js.match(/createElement\(/g) ?? []).length, 1);
   // Und es haengt genau einmal im Layout, verzoegert.
   const layout = readFileSync(path.join(SITE, "app", "layout.tsx"), "utf8");
   assert.equal((layout.match(/src="\/bewegung\.js"/g) ?? []).length, 1, "app/layout.tsx bindet /bewegung.js nicht genau einmal ein");

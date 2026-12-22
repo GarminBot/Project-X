@@ -1167,7 +1167,9 @@ alarmiert der Dienst auch den toten Takt, falls Telegram einmal nicht ankommt.
 `@vercel/analytics` ist eingebaut (`web/app/layout.tsx`, `<Analytics />`): Seitenaufrufe und
 Besucher, cookielos, IP nur gehasht — steht so in `web/content/datenschutz.md`. Daten kommen erst,
 wenn im Vercel-Dashboard **Project → Analytics → Enable** geklickt ist; ohne diesen Klick schickt
-das Skript nichts und meldet auch nichts. Kontingent und Preis stehen dort unter Usage (im
+das Skript nichts und meldet auch nichts. In beiden Projekten ist er geklickt (Stand 22.12.2026).
+**Auf der Website** (`marketing_sniixx`) lädt `site/public/bewegung.js` das Skript, ausser nach
+«Nicht merken» im Hinweis; bis zum 22.12.2026 fehlte es dort, davor gibt es keine Zahlen. Kontingent und Preis stehen dort unter Usage (im
 Pro-Tarif ist ein Grundkontingent inbegriffen). Kein weiterer Code nötig, keine Umgebungsvariable.
 
 ## 13f. Installierbar als App (PWA) — nichts einzustellen

@@ -144,7 +144,9 @@ export function ohneJs() {
   // Seit dem Umbau vom 21.09.2026 darf GENAU EIN Skript bleiben: das eigene,
   // handgeschriebene /bewegung.js (Einblenden beim Scrollen, Zahlen-Zaehler;
   // unter 7 KB, kein Framework, kein Zustand). Es haengt in app/layout.tsx
-  // als <script defer> und hat mit Next nichts zu tun. Daneben seit dem
+  // als <script defer> und hat mit Next nichts zu tun. Das Zaehlskript von
+  // Vercel laedt es selbst nach (seit 22.12.2026, tests/messung.test.mjs) —
+  // ein Tag dafuer im HTML liefe auch nach „Nicht merken“. Daneben seit dem
   // 24.09.2026 die strukturierten Daten der Startseite (JSON, nicht
   // ausfuehrbar; siehe fremdeSkripte). Alles andere — Chunks, RSC-Nutzlast,
   // Vorladen — bleibt verboten; tests/export.test.mjs und
