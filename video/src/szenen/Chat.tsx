@@ -142,16 +142,16 @@ export const GrosseBlase: React.FC<{ von: "du" | "coach"; start: number; childre
 const DI_1: Blk = { typ: "grundlage", oben: "✓ gemacht", titel: "Lockerer Dauerlauf", zeile: "7.6 km", min: 45 };
 const DI_2: Blk = { typ: "fix", oben: "19:00", titel: "Lauftreff", zeile: "1 Std", unten: "vereinbart", min: 60 };
 const DO: Blk = { typ: "hit", oben: "18:00", titel: "Intervalle 6×800 m", zeile: "55 Min", min: 55 };
-const KRAFT: Blk = { typ: "kraft", oben: "18:30", titel: "Kraft", zeile: "40 Min", min: 40 };
-const RAD_VOR: Blk = { typ: "grundlage", oben: "09:00", titel: "Rennrad", zeile: "1 Std 30", min: 90 };
-const RAD_NACH: Blk = { typ: "grundlage", oben: "18:00", titel: "Rennrad", zeile: "1 Std", min: 60 };
-const TURNIER: Blk = { typ: "wettkampf", oben: "Wettkampf", obenFarbe: "#ffb900", titel: "Fussballturnier", zeile: "14:00 · 1 Std 30", min: 90 };
-const LONG_VOR: Blk = { typ: "grundlage", oben: "08:30", titel: "Longrun", zeile: "1 Std 40", min: 100 };
-const LONG_NACH: Blk = { typ: "grundlage", oben: "08:30", titel: "Longrun", zeile: "1 Std 20", min: 80 };
+export const KRAFT: Blk = { typ: "kraft", oben: "18:30", titel: "Kraft", zeile: "40 Min", min: 40 };
+export const RAD_VOR: Blk = { typ: "grundlage", oben: "09:00", titel: "Rennrad", zeile: "1 Std 30", min: 90 };
+export const RAD_NACH: Blk = { typ: "grundlage", oben: "18:00", titel: "Rennrad", zeile: "1 Std", min: 60 };
+export const TURNIER: Blk = { typ: "wettkampf", oben: "Wettkampf", obenFarbe: "#ffb900", titel: "Fussballturnier", zeile: "14:00 · 1 Std 30", min: 90 };
+export const LONG_VOR: Blk = { typ: "grundlage", oben: "08:30", titel: "Longrun", zeile: "1 Std 40", min: 100 };
+export const LONG_NACH: Blk = { typ: "grundlage", oben: "08:30", titel: "Longrun", zeile: "1 Std 20", min: 80 };
 
 const TAGE = ["Mo 28", "Di 29", "Mi 30", "Do 01", "Fr 02", "Sa 03", "So 04"];
 
-const Etikett: React.FC<{ text: string; p: number; style?: React.CSSProperties; gross?: boolean }> = ({ text, p, style, gross }) =>
+export const Etikett: React.FC<{ text: string; p: number; style?: React.CSSProperties; gross?: boolean }> = ({ text, p, style, gross }) =>
   p <= 0 ? null : (
     <div
       style={{

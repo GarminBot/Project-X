@@ -5431,6 +5431,7 @@ Fynn: «Ich habe eine Einheit gemacht, aber noch immer keine Rückmeldung vom Co
 - **Geprüft:** `tests/nachEinheitNachts.test.mjs` (neu) 13 von 13, davon zwei gegen die lokale DB um 23 Uhr Ortszeit (Etc/GMT-Zone). Gegenprobe mit dem alten `sync.ts` und `essensvorschlag.ts`: 3 rot (Essensregel, Nachricht um 23 Uhr, alte Einheit). Volle Suite (lokale Postgres 16, `--test-concurrency=3`, 38 Minuten): 7'696 von 7'752 grün, 1 rot (`sprachAufnahme`), 43 abgebrochen (`streckenSuche`), 12 übersprungen; beide Dateien auf `main` in derselben Umgebung gleich. `npx tsc --noEmit` ohne Fehler, ESLint auf den geänderten Dateien 0 Fehler.
 - **Nicht verifiziert:** ob das Modell mit dem ZEITPUNKT-Satz tatsächlich ohne «gerade» schreibt (braucht einen echten Aufruf; der Essens-/Trinksatz wird vom Code gestrichen, der Rest ist eine Anweisung).
 
+<<<<<<< HEAD
 ## 22.12.2026 — Website: Besuche werden wirklich gezählt
 
 - **Frage Fynn:** ob ich eine Handy-App wie Google Analytics für die Website baue oder ob das schon über Google geht. Danach: «Nur messung».
@@ -5439,3 +5440,20 @@ Fynn: «Ich habe eine Einheit gemacht, aber noch immer keine Rückmeldung vom Co
 - **Gebaut:** `site/public/bewegung.js` Punkt 8 lädt `/_vercel/insights/script.js`, ausser nach «Nicht merken». **Falle:** Vercels Skript sendet die ganze Adresse, also auch `gclid`, `fbclid` und Einladungscodes; `beforeSend` lässt nur Pfad und `utm_…` durch. Die Erklärung im Kopf der Datei liegt jetzt in `site/README.md` (7-KB-Grenze, 6'942 Bytes). Hinweis, /ueber («kein Werbe-Tracker»), FAQ und Datenschutzerklärung nennen das Zählen; der Stand bleibt beim 23.11.2026 (Präzisierung, Vercel Web Analytics stand schon da).
 - **Geprüft:** Website-Suite 241 von 241 mit Export, `tsc` in beiden Projekten, Lint 0 Fehler. App gezielt per Pflicht-grep 36 Dateien, 482 Tests: 0 rot (vier erst, als lokal ein `ENCRYPTION_KEY` gesetzt war), 11 übersprungen (Marketing-Renderer ohne Playwright). Der gebaute Export im Browser mit Vercels echtem Skript und abgefangenem Versand: vor der Antwort und nach «Verstanden» je ein Aufruf mit gekürzter Adresse, nach «Nicht merken» keiner, kein Cookie, im lokalen Speicher nur `sx_hinweis`. Gegenproben (Abschalten entfernt, ganze Adresse, fremdes Skript) je rot. Banner bei 320, 390 und 1440 px angesehen.
 - **Nicht rechtlich geprüft:** ob Information und Ablehnung auch für Besucher aus der EU reichen.
+=======
+## 22.12.2026 — Anzeige «Irgendwas ist immer», 15 Sekunden, mit Higgsfield
+
+- **Auftrag Fynn:** «ich möchte dass du ein 15 sek video ad clip erstellst für sniixx.com … du darfst max 200tokens von higgsfield verwenden», zuerst das Konzept, dann «Passt, Clip bauen». Zum Logo: nur seine Originale (Regel in REGELN.md, Dateien in `marke/logo/`).
+- **Gebaut:** zwei Fassungen (Turnier, kurze Nacht), je mit und ohne Stimme, Konzept, Kennungen und Befehle in `video/IMMER.md`. Drei KI-Filmszenen ohne Menschen, App-Ansichten aus dem Demo-Konto in Remotion, eigene Musik, Stimme «Nora». Eigener Verbrauch rund 107 von 200 Credits.
+- **Falle, nur durch Messen gefunden:** `adelay=<ms>` ohne `:all=1` verzögert in ffmpeg nur den ersten Kanal. Die einkanalige Stimme wurde vorher still auf Stereo gebracht, rechts lagen deshalb alle neun Sätze übereinander bei Sekunde 0. Lautheit und Spitze sahen dabei gut aus. Aufgefallen ist es, weil Whisper den ersten Satz in der Mischung nicht erkannte.
+- **Geprüft:** alle Bilder der Fassungen als Bogen (4 bis 5 je Sekunde), Sätze durch `pruefeText`, Mischung −14 LUFS bei höchstens −1.9 dBTP, beide Kanäle gleich laut, jeder Satz per Whisper an seiner Stelle, die Szenen aus `werkzeug/immer-szenen.mjs` bildgleich neu gebaut, `npx tsc --noEmit` in `video/`.
+- **Nicht verifiziert:** wie es klingt (keine Ohren, nur Messwerte und Whisper) und wie die Anzeige läuft (nicht geschaltet).
+
+### Nachtrag am selben Tag: zweite Fassung
+
+- **Rückmeldung Fynn zur ersten:** «das sieht zu sehr nach ki aus. es dürfen schon auch leute zu sehen sein, oder zumindest teile von menschen. aber so ist das extrem kake. mach nochmal.» Beide Fassungen (Fussball-Flut, Bett auf dem Weg, Krete) sind verworfen und aus dem Repo entfernt, sie stehen noch in der Git-Geschichte.
+- **Neu:** eine Fassung mit neun kurzen Alltagsszenen im Handy-Look (Schuss im Matsch, Flur, Sofa im Treppenhaus, Küche, Niesen, Tippen, drei Laufszenen). App-Karte, Sätze, Musik, Stimme und Schlusskarte blieben, die Taktkarte ist leicht verschoben. Verfahren, Kennungen und Regeln: `video/IMMER.md`. Verbrauch rund 42 Credits, mit der ersten rund 149 von 200.
+- **Fallen:** Das Bildmodell malt bekannte Markenzeichen auf Kleider (auf der Hose in «kick» Bild für Bild übermalt). Zwischenbilder von 24 auf 30 fps reissen schnelle Schuhe auseinander, wenn der Bewegungsfluss nicht stark geglättet ist.
+- **Geprüft:** drei bis vier Bilder je Sekunde als Bogen, an vier Szenen zwölf Bilder am Stück, Mischung −14 LUFS bei höchstens −1.9 dBTP, jeder Satz per Whisper an seiner Stelle, `npx tsc --noEmit` in `video/`, `film.test.mjs` 7 von 8 (1 übersprungen, braucht den Website-Export), `fotoSperre.test.mjs` 17 von 17.
+- **Nicht verifiziert:** der Klang (nur gemessen) und die Wirkung (nicht geschaltet).
+>>>>>>> origin/main
