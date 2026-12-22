@@ -8,15 +8,16 @@
  */
 export type Wert = { zahl: string; was: string };
 
+/** Drei Werte, die man ohne Erklaerung versteht: statt HRV die Bereitschaft vom Dashboard (von 100). */
 export const NACHT: Wert[] = [
   { zahl: "7.7 h", was: "Schlaf" },
-  { zahl: "68", was: "HRV" },
+  { zahl: "74", was: "Bereitschaft" },
   { zahl: "51", was: "Ruhepuls" },
 ];
 
 export const MORGENLAUF: Wert[] = [
   { zahl: "45 Min", was: "lockerer Dauerlauf, flach" },
-  { zahl: "Zone 2", was: "Puls unter 145" },
+  { zahl: "145", was: "Puls, höher nicht" },
 ];
 
 /** Die Antwort auf das Turnier, Wort für Wort aus dem Chat (12:11). */

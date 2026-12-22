@@ -42,7 +42,7 @@ export default function Held() {
               <polyline key={p} points={p} />
             ))}
           </svg>
-          <dl aria-label="Messwerte einer Nacht aus dem Demo-Konto">
+          <dl aria-label="Messwerte eines Tages aus dem Demo-Konto">
             {NACHT.map((w, i) => (
               <div key={w.was} style={{ top: `${LINIEN[i].split(",").pop()}%` }}>
                 <dt>{w.was}</dt>

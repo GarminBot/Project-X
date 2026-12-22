@@ -5466,3 +5466,14 @@ Fynn: „Hole den Zweig website-vorlage … Leg dafür einen eigenen Zweig an, p
 - **Gefunden und behoben:** ohne `position: relative` an den Karten der Bewertungen hingen die Vorlesetexte an der Seite und machten sie 2239 px breit.
 - **Gemessen:** Website-Tests 244/244 (einer neu: die Startseite zeigt die App), `tsc` ohne Fehler, ESLint 0 Fehler. Kein seitliches Rollen auf 18 Breiten von 320 bis 2560, keine Konsolenfehler, alle Texte erscheinen beim Rollen. App-Tests, die Website-Dateien lesen: 129 von 138 grün, 4 übersprungen; 5 Dateien brechen ab, weil `web/.env.local` fehlt.
 - **Nicht geprüft:** Safari und echte Handys.
+
+**Dritter Nachtrag am selben Tag, zweite Kritik behoben** (Fynn: „mach das, für punkt 5 kannst du ja keine menschen verwenden und zitate erfinden … aber behebe das was dich stört, alles.“). Die Kritik war: falscher Vergleich (persönlicher Coach statt Gratisplan), der Rebell nur behauptet, zu viele Fachwörter, keine Freude, zu wenig echte Leute, Zielgruppe zu breit.
+
+- **Rebell:** „Brich den Plan. Er rechnet neu.“ mit der Woche steht direkt nach dem Hero.
+- **„Warum nicht gratis?“** (`content/start/gratis.md`) ersetzt den Vergleich mit dem persönlichen Coach als Hauptvergleich; dieser ist darunter zum Aufklappen.
+- **Fachwörter:** aus dem Tag, dem Hero und den kurzen Texten entfernt. Neue Frage „Ich fange gerade erst an“, dazu „Kann ich jederzeit kündigen?“; die Garmin-Partnerschaft und der Weg auf die Uhr stehen nur noch auf /faq.
+- **Freude:** zwei neue KI-Bilder (`lauftreff`, `seeweg`), `crew` ist gelöscht. Vier Entwürfe, 6 Credits, zusammen rund 97 von 200. Ein heller Strich auf einem Shirt ist retuschiert.
+- **Echte Stimmen:** Namen gross statt Gesichter. **Keine Zitate erfunden**, obwohl Fynn es vorschlug: das wären falsche Kundenstimmen (UWG) und gegen die eigene Regel zu Bewertungen.
+- **Wächter:** vier neue in `start.test.mjs` (Rebell zuerst, gratis ohne fremde Produkte, Tag ohne Fachwörter, Stimmen nur aus `bewertungen.json` und ohne Bild). `geraete.test` war kurz rot, weil ich die Gerätefrage von der Startseite genommen hatte; die Frage steht wieder dort, der Test ist unverändert.
+- **Gemessen:** Website-Tests 248/248, `tsc` ohne Fehler, ESLint 0 Fehler. Kein seitliches Rollen auf 18 Breiten von 320 bis 2560, keine Konsolenfehler, bei reduzierter Bewegung kein Video und keine Animation. Am Handy (390) 12928 Pixel, bei 1440 16977, also gleich lang wie vorher. App-Tests, die Website-Dateien lesen: 189 von 203 grün, 4 übersprungen; 10 Dateien starten ohne `web/.env.local` nicht.
+- **Nicht geprüft:** Safari und echte Handys.

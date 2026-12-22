@@ -212,14 +212,38 @@
     ]
   },
   {
-    "name": "crew",
-    "job": "3dc74168-f1a5-46b7-8b69-7aa4d116deaf",
+    "name": "lauftreff",
+    "job": "3223d033-51f7-4a84-bc4e-5dd3544fd2be",
     "breiten": [
-      2000,
       1400,
       900
     ],
-    "fokus": "46% 40%",
-    "alt": "Schwarzweiss: vier Läuferinnen und Läufer kommen unter einem Viadukt aus dem Nebel, am Boden brennt eine rote Fackel."
+    "fokus": "48% 30%",
+    "alt": "Schwarzweiss: drei Freunde stehen nach dem Lauf nachts Arm in Arm unter einer Brücke, verschwitzt, und lachen laut, eine Faust geht in die Luft.",
+    "retusche": [
+      {
+        "x": 1269,
+        "y": 1134,
+        "rx": 36,
+        "ry": 13,
+        "winkel": -20,
+        "farbe": [
+          10,
+          10,
+          10
+        ],
+        "warum": "heller Strich auf der Brust, der wie ein Markenzeichen aussah"
+      }
+    ]
+  },
+  {
+    "name": "seeweg",
+    "job": "2a643bf6-47ff-465a-9a65-f241dee2d997",
+    "breiten": [
+      1400,
+      900
+    ],
+    "fokus": "46% 30%",
+    "alt": "Schwarzweiss bei hellem Tag: eine Frau mit Locken joggt auf einem Weg am See, lacht und breitet die Arme aus, zwei Freundinnen laufen hinter ihr."
   }
 ]

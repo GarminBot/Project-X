@@ -10,7 +10,7 @@ Ohne Abo pausiert der Coach — keine Nachrichten, kein Chat, kein neuer Plan. D
 
 {{preis_monat}} CHF im Monat oder {{preis_jahr}} CHF im Jahr, nach {{probezeit_tage}} Tagen Probezeit. Mit TWINT oder Karte, über Stripe. Alles Weitere unter [Preise](/preise).
 
-## Kann ich jederzeit kündigen?
+## Kann ich jederzeit kündigen? [start]
 
 Ja, zum Ende der laufenden Periode, über das Kundenportal in der App. Der Zugang bleibt bis dahin, danach wird nichts mehr belastet.
 

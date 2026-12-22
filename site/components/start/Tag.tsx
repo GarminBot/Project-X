@@ -5,7 +5,7 @@ import { MORGENLAUF, TURNIER_ANTWORT, type Wert } from "@/lib/demoTag";
 import { inhalt } from "@/lib/inhalte";
 import type { KiBildName } from "@/lib/kiBilder";
 import { abschnitte } from "@/lib/kopf";
-import { MORGEN } from "@/lib/nachrichten";
+import { MORGEN_KURZ } from "@/lib/nachrichten";
 import { saetze } from "@/lib/saetze";
 import { slug } from "@/lib/slug";
 
@@ -33,8 +33,8 @@ import { slug } from "@/lib/slug";
 type Stunde = {
   bild: KiBildName;
   film?: string;
-  /** Das Bild ist dort hell, wo ab 1024 px die Uhrzeit steht: ein Schatten in die Ecke. */
-  ecke?: boolean;
+  /** Ein Bild mit lachenden Gesichtern: heller, mit weniger Schleier. */
+  freude?: boolean;
   /** Du schreibst dem Coach: die Zeile steht als Nachricht da. */
   frage?: boolean;
   /** Woher Titel, Text und Weg der weissen Haelfte kommen. */
@@ -46,12 +46,12 @@ type Stunde = {
 };
 
 const STUNDEN: Record<string, Stunde> = {
-  "06:52": { bild: "schnuersenkel", coach: { funktion: "Morgennachricht" }, antwort: MORGEN[0].text.split("\n\n") },
+  "06:52": { bild: "schnuersenkel", coach: { funktion: "Morgennachricht" }, antwort: MORGEN_KURZ.split("\n\n") },
   "07:05": { bild: "unterfuehrung", film: "/ki/unterfuehrung.mp4", coach: { usp: "Training auf der Uhr", href: "/geraete" }, werte: MORGENLAUF },
   "12:10": { bild: "fussballschuhe", frage: true, coach: { umbau: true, href: "/funktionen#der-coach" }, antwort: TURNIER_ANTWORT },
   "12:35": { bild: "teller", coach: { funktion: "Ernährung" }, app: { name: "ernaehrung-heute", quer: [6, 150, 598, 338], hoch: [8, 361, 356, 124], alt: "Die Ernährung in der App: 1460 von 2650 Kilokalorien, 194 von 340 Gramm Kohlenhydrate, darunter Haferflocken, Linsen-Curry mit Reis und Banane mit Nüssen, erfasst per Foto und Chat." } },
-  "19:00": { bild: "crew", ecke: true, coach: { treff: true, href: "/funktionen#trainingsplan" }, app: { name: "plan-woche", quer: [172, 52, 512, 282], hoch: [172, 52, 342, 282], alt: "Der Wochenplan in der App: am Dienstag der lockere Dauerlauf mit Haken und der Lauftreff um 19:00 als vereinbarter Termin, am Mittwoch Ruhetag, am Donnerstag Intervalle." } },
-  "21:30": { bild: "bordstein", coach: { funktion: "Überlastung" }, app: { name: "analyse-heute", quer: [796, 128, 404, 205], alt: "Die Belastungs-Balance in der App: 0.84, im sicheren Bereich." } },
+  "19:00": { bild: "lauftreff", freude: true, coach: { treff: true, href: "/funktionen#trainingsplan" }, app: { name: "plan-woche", quer: [172, 52, 512, 282], hoch: [172, 52, 342, 282], alt: "Der Wochenplan in der App: am Dienstag der lockere Dauerlauf mit Haken und der Lauftreff um 19:00 als vereinbarter Termin, am Mittwoch Ruhetag, am Donnerstag Intervalle." } },
+  "21:30": { bild: "bordstein", coach: { funktion: "Überlastung" }, app: { name: "analyse-heute", quer: [796, 128, 404, 112], alt: "Die Belastungs-Balance in der App: 0.84, im sicheren Bereich." } },
 };
 
 function coachText(c: Stunde["coach"]): { titel: string; text: string; href: string; name: string } {
@@ -102,7 +102,7 @@ export default function Tag() {
               <p className="stunde-uhr">
                 <time dateTime={t.titel}>{t.titel}</time>
               </p>
-              <div className={s.ecke ? "stunde-du stunde-ecke" : "stunde-du"}>
+              <div className={s.freude ? "stunde-du stunde-freude" : "stunde-du"}>
                 <KiBild name={s.bild} schleier="unten" sizes="(min-width: 1024px) 50vw, 86vw" className="absolute inset-0" bildKlasse={s.film ? "" : "parallax"} />
                 {s.film && (
                   <>

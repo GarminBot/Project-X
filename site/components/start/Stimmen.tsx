@@ -8,6 +8,11 @@ import { monatText, type Bewertungen as Stand } from "@/lib/bewertungen";
  * Schnitt mit der Anzahl. Bis zum 22.12.2026 stand die 4.8 so gross wie die
  * halbe Seite — bei einer Handvoll Antworten wirkt das duenn statt stark.
  *
+ * Der Name steht so gross, wie sonst ein Gesicht waere: Fotos der Leute gibt es
+ * nicht, und ein fremdes daneben gaebe sich als sie aus. Erfunden wird hier
+ * nichts, auch kein Zitat: gezeigt wird nur, was in content/bewertungen.json
+ * steht.
+ *
  * Stimmen mit Namen stehen vorne, weil man sieht, wer spricht. Ausgelassen
  * wird keine: auch eine kritische bleibt in der Reihe, sonst waere die Auswahl
  * eine Behauptung. Alle Stimmen und die Verteilung der Noten stehen auf
@@ -22,12 +27,13 @@ export default function Stimmen({ stand, hoechstens }: { stand: Stand; hoechsten
         <ul className="stimmen-reihe" tabIndex={0} aria-label="Die neusten Bewertungen, seitlich verschiebbar">
           {stimmen.map((s, i) => (
             <li key={i} className={(s.text?.length ?? 0) > 150 ? "lang" : undefined}>
-              <p>
-                <Sterne wert={s.wert} groesse={16} />
-                <span className="sr-only">{`${s.wert} von 5 Sternen`}</span>
+              <h3>{s.name ?? "Anonym"}</h3>
+              <p className="stimmen-wer">
+                <Sterne wert={s.wert} groesse={15} />
+                <span className="sr-only">{`${s.wert} von 5 Sternen, `}</span>
+                <span>{[s.sportart, monatText(s.monat)].filter(Boolean).join(" · ")}</span>
               </p>
               {s.text && <blockquote>«{s.text}»</blockquote>}
-              <p className="stimmen-wer">{[s.name ?? "Ohne Namen", s.sportart, monatText(s.monat)].filter(Boolean).join(" · ")}</p>
             </li>
           ))}
         </ul>

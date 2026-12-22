@@ -12,7 +12,7 @@ wischen: Wische durch den Tag.
 treff_titel: Dein Lauftreff bleibt. Der Plan baut darum herum.
 treff_text: Lauftreff, Vereinstraining, Match mit Freunden: Was fest ist, wird nicht weggeplant.
 mehr: Mehr dazu
-hinweis: Nachrichten und Zahlen stammen aus einem Demo-Konto, die Daten sind erfunden.
+hinweis: Nachrichten und Zahlen stammen aus einem Demo-Konto, die Daten sind erfunden. Nachrichten zum Teil gekürzt.
 ---
 
 ## 06:52

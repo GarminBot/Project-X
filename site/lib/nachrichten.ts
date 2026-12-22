@@ -22,6 +22,18 @@ export const MORGEN: Nachricht[] = [
   },
 ];
 
+/**
+ * Dieselbe Nachricht fuer die Startseite, gekuerzt um das eine Fachwort: wer
+ * gerade anfaengt, kennt HRV nicht. Gestrichen, nicht umformuliert; dass
+ * Nachrichten gekuerzt sind, sagt der Hinweis in content/start/tag.md.
+ */
+export const MORGEN_KURZ = ohneStelle(MORGEN[0].text, ", HRV 68");
+
+function ohneStelle(text: string, stelle: string): string {
+  if (!text.includes(stelle)) throw new Error(`lib/nachrichten.ts: „${stelle}“ steht nicht mehr in der Morgennachricht.`);
+  return text.replace(stelle, "");
+}
+
 export const KRANKHEIT: Nachricht[] = [
   { von: "du", zeit: "07:10", text: "Seit gestern Abend Halsweh und Schnupfen, kein Fieber. Lauftreff heute?" },
   {

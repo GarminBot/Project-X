@@ -19,7 +19,8 @@ export const KI_BILDER = {
   "unterfuehrung": { breiten: [2000, 1400, 900] as const, seiten: 1.7708, fokus: "68% 45%", alt: "Schwarzweiss: eine Läuferin sprintet nachts durch eine nasse Unterführung aus Beton, hinter ihr zieht ein roter Lichtstreifen durchs Bild.", job: "7832b5f1-61a0-4eb7-86de-3781be883b3e" },
   "schnuersenkel": { breiten: [2000, 1400, 900] as const, seiten: 1.7708, fokus: "62% 40%", alt: "Schwarzweiss: ein Läufer sitzt vor Tagesanbruch auf der Bettkante und bindet sich den Laufschuh, im Hintergrund glimmt ein rotes Licht.", job: "3a4b3068-f1a1-4a0a-b793-5332b6425171" },
   "handgelenk": { breiten: [2000, 1400, 900] as const, seiten: 1.7708, fokus: "62% 50%", alt: "Schwarzweiss: eine geballte Faust im Regen, am Handgelenk eine runde Sportuhr ohne Marke, um das Zifferblatt ein roter Ring.", job: "2168cfbe-b025-4c7c-9540-072c4e11aa39" },
-  "crew": { breiten: [2000, 1400, 900] as const, seiten: 2.3494, fokus: "46% 40%", alt: "Schwarzweiss: vier Läuferinnen und Läufer kommen unter einem Viadukt aus dem Nebel, am Boden brennt eine rote Fackel.", job: "3dc74168-f1a5-46b7-8b69-7aa4d116deaf" },
+  "lauftreff": { breiten: [1400, 900] as const, seiten: 1.3364, fokus: "48% 30%", alt: "Schwarzweiss: drei Freunde stehen nach dem Lauf nachts Arm in Arm unter einer Brücke, verschwitzt, und lachen laut, eine Faust geht in die Luft.", job: "3223d033-51f7-4a84-bc4e-5dd3544fd2be" },
+  "seeweg": { breiten: [1400, 900] as const, seiten: 1.3364, fokus: "46% 30%", alt: "Schwarzweiss bei hellem Tag: eine Frau mit Locken joggt auf einem Weg am See, lacht und breitet die Arme aus, zwei Freundinnen laufen hinter ihr.", job: "2a643bf6-47ff-465a-9a65-f241dee2d997" },
 } as const;
 
 export type KiBildName = keyof typeof KI_BILDER;

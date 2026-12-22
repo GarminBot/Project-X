@@ -22,10 +22,11 @@ const NAMEN = Object.keys(KI_BILDER);
 // gibt es nicht mehr.
 const CLIPS = { "unterfuehrung.mp4": 900 * 1024 };
 
+// FuerWen gehoert seit dem 22.12.2026 dazu: dort steht das helle Bild vom Seeweg.
 test("Manifest und Dateien passen zusammen, und jedes Bild wird gebraucht", () => {
   const erwartet = NAMEN.flatMap((n) => KI_BILDER[n].breiten.flatMap((b) => [`${n}-${b}.avif`, `${n}-${b}.webp`])).concat(Object.keys(CLIPS));
   assert.deepEqual(readdirSync(KI).sort(), erwartet.sort());
-  const quellen = [...["Held", "Tag", "Schluss"].map((n) => lies("components", "start", `${n}.tsx`)), lies("app", "page.tsx")].join("\n");
+  const quellen = [...["Held", "Tag", "FuerWen", "Schluss"].map((n) => lies("components", "start", `${n}.tsx`)), lies("app", "page.tsx")].join("\n");
   for (const n of NAMEN) assert.ok(quellen.includes(`"${n}"`), `${n} liegt in public/ki, steht aber nirgends`);
   const liste = JSON.parse(lies("werkzeug", "ki", "ki.json"));
   assert.deepEqual(liste.map((e) => e.name).sort(), [...NAMEN].sort(), "werkzeug/ki/ki.json und lib/kiBilder.ts laufen auseinander");

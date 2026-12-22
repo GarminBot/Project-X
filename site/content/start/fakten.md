@@ -11,7 +11,7 @@ hinweis: Sniixx stellt keine Diagnosen und ersetzt keine Ärztin und keinen Arzt
 
 ## Regeln im Code
 
-Trainingslast, Überlastung, Tapering: in Code gerechnet. Das Sprachmodell formuliert, es erfindet nicht.
+Wie viel du getan hast und wann es zu viel wird, rechnen feste Regeln. Das Sprachmodell formuliert, es erfindet nicht.
 
 ## Eine Zahl, eine Quelle
 

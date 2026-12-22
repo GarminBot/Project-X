@@ -36,10 +36,11 @@ import { PLATZHALTER, ZAHLEN } from "@/lib/zahlen";
  * der Rebell, also du. Weiss ist der Wissenschaftler, also der Coach. Die
  * Seite ist in der Mitte zerschnitten, und an dieser Achse kehrt sich alles um.
  *
- * Reihenfolge: Hero mit dem Schnitt — sechs Punkte, „Funktioniert mit“ und die
- * App auf dem Handy — ein Tag, zwei Seiten — fuer wen und Sportarten — die Woche — warum du dem Plan trauen
- * kannst — Film — vier Schritte — Bewertungen — Vergleich mit der
- * persoenlichen Einrichtung — Fragen — Aus dem Wissen — Schluss mit Preis.
+ * Reihenfolge: Hero mit dem Schnitt — der starre Plan bricht (die Woche) —
+ * sechs Punkte, „Funktioniert mit“ und die App auf dem Handy — ein Tag, zwei
+ * Seiten — fuer wen und Sportarten — warum du dem Plan trauen kannst — Film —
+ * vier Schritte — Bewertungen — warum nicht gratis, mit dem persoenlichen Coach
+ * zum Aufklappen und der persoenlichen Einrichtung — Fragen — Aus dem Wissen — Schluss mit Preis.
  *
  * Die Klasse .start schaltet auch die Kopfzeile um: in der Mitte geschnitten,
  * mit dem Menue als ganze Flaeche (globals.css). Die Unterseiten bleiben, wie
@@ -87,6 +88,7 @@ function vertrauenLink(titel: string) {
 export default function StartSeite() {
   const usp = inhalt("start/usp.md").kopf;
   const vergleich = inhalt("start/vergleich.md").kopf;
+  const gratis = inhalt("start/gratis.md").kopf;
   const hero = inhalt("start/hero.md").kopf;
   const fakten = inhalt("start/fakten.md");
   const bewertungen = leseBewertungen();
@@ -113,7 +115,10 @@ export default function StartSeite() {
       {/* 1. Hero: eine Laeuferin, zwei Welten, ein Schnitt (components/start/Held.tsx). */}
       <Held />
 
-      {/* 2. Was Sniixx fuer dich tut — sechs Punkte als ein grosser Satz (components/UspLeiste.tsx). */}
+      {/* 2. Der starre Plan bricht, Sniixx rechnet neu (components/start/Woche.tsx). */}
+      <Woche />
+
+      {/* 3. Was Sniixx fuer dich tut — sechs Punkte als ein grosser Satz (components/UspLeiste.tsx). */}
       <section className="hell punkte">
         <h2 className="sr-only">{usp.kicker || "Was Sniixx für dich tut"}</h2>
         <UspLeiste />
@@ -143,16 +148,13 @@ export default function StartSeite() {
         </div>
       </section>
 
-      {/* 3. Ein Tag in zwei Haelften: links du, rechts der Coach (components/start/Tag.tsx). */}
+      {/* 4. Ein Tag in zwei Haelften: links du, rechts der Coach (components/start/Tag.tsx). */}
       <Tag />
 
-      {/* 4. Fuer wen: drei Stufen, dann die Sportarten als Lamellen — jede fuehrt auf ihre Seite (components/start/FuerWen.tsx). */}
+      {/* 5. Fuer wen: drei Stufen, dann die Sportarten als Lamellen — jede fuehrt auf ihre Seite (components/start/FuerWen.tsx). */}
       <FuerWen />
 
-      {/* 5. Die Woche, in die das Leben hineinhaengt (components/start/Woche.tsx). */}
-      <Woche />
-
-      {/* 6. Warum du dem Plan trauen kannst — wie Fussnoten unter der Woche, je ein Weg zur Langfassung. */}
+      {/* 6. Warum du dem Plan trauen kannst — klein wie Fussnoten, je ein Weg zur Langfassung. */}
       <section id="vertrauen" className="hell belegt">
         <div className="breit">
           <h2 className="titel-block">{fakten.kopf.titel}</h2>
@@ -222,9 +224,24 @@ export default function StartSeite() {
         )
       )}
 
-      {/* 10. Persoenlicher Coach oder KI-Coach — sechs Zeilen auf der Achse, darunter die persoenliche Einrichtung als eine Zeile. */}
-      <Abschnitt id="vergleich" titel={vergleich.titel} einleitung={vergleich.untertitel}>
-        <Vergleich />
+      {/*
+        10. Warum nicht gratis — die Frage, die sich fast alle stellen (seit dem
+        22.12.2026). Sie sagt auch, wann gratis reicht. Der Vergleich mit dem
+        persoenlichen Coach (Wunsch des Inhabers, 18.10.2026) steht darunter zum
+        Aufklappen: mit 25 hat kaum jemand einen, den er ersetzen koennte.
+      */}
+      <Abschnitt id="vergleich" titel={gratis.titel} einleitung={gratis.untertitel} weg={{ href: gratis.link_ziel, text: gratis.link }}>
+        <Vergleich datei="start/gratis.md" />
+        <details className="frage gegen-coach">
+          <summary>
+            <span>{vergleich.titel}</span>
+            <span aria-hidden="true" className="plus shrink-0 text-akzent">
+              +
+            </span>
+          </summary>
+          <p>{vergleich.untertitel}</p>
+          <Vergleich datei="start/vergleich.md" still />
+        </details>
         <Einrichtung zeile />
       </Abschnitt>
 

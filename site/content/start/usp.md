@@ -17,7 +17,7 @@ Plan verschieben, Essen erfassen, fragen — auf Telegram oder WhatsApp, per Tex
 
 ## Training auf der Uhr
 
-Die Einheiten der genau geplanten Woche als strukturiertes Training auf deine Garmin-Uhr, über Intervals.icu oder als .fit-Datei.
+Du gibst die Einheit frei, und deine Garmin-Uhr sagt dir, wie lange und wie schnell. Sonst über Intervals.icu oder als Datei.
 
 ## Analyse am Morgen
 

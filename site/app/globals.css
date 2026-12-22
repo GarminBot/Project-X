@@ -1231,9 +1231,12 @@
   .tag-kopf p:last-child {
     color: #050505;
   }
-  /* Auf der Karte ist das Gruppenbild breiter als hoch: dort passen drei statt zwei hinein. */
-  .stunde-ecke {
-    --fokus: 62% 40%;
+  /* Das Lachen um 19:00 soll man sehen: helleres Bild, der Schleier nur unter der Zeile. */
+  .stunde-freude img {
+    filter: brightness(1.3);
+  }
+  .stunde-freude .schleier::after {
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.5) 24%, rgba(0, 0, 0, 0) 46%);
   }
   .tag-wischen {
     padding: 18px var(--rand) 14px;
@@ -1524,14 +1527,11 @@
       padding: 0 var(--rand) 44px 5vw;
       margin-left: 50%;
     }
-    .stunde-ecke {
-      --fokus: initial;
-    }
-    /* Der Nebel ist dort hell, wo die Uhrzeit steht: der Schleier geht auch in die Ecke. */
-    .stunde-ecke .schleier::after {
+    /* Dazu die Ecke, in der die Uhrzeit auf hellem Beton steht. */
+    .stunde-freude .schleier::after {
       background:
-        linear-gradient(to bottom left, rgba(0, 0, 0, 0.82) 12%, rgba(0, 0, 0, 0) 52%),
-        linear-gradient(to top, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.62) 30%, rgba(0, 0, 0, 0.12) 68%, rgba(0, 0, 0, 0) 100%);
+        linear-gradient(to bottom left, rgba(0, 0, 0, 0.85) 10%, rgba(0, 0, 0, 0) 32%),
+        linear-gradient(to top, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.4) 20%, rgba(0, 0, 0, 0) 42%);
     }
     /* Links laeuft das Schwarz bis ans Ende der Zeile durch. */
     .tag {
@@ -1551,9 +1551,7 @@
     gap: 18px;
     padding-bottom: 32px;
   }
-  .raum-kopf > div > p,
-  .woche-text,
-  .woche-text p {
+  .raum-kopf > div > p {
     max-width: 36rem;
     font-size: 17px;
     line-height: 1.5;
@@ -1643,30 +1641,51 @@
     .raum-kopf > div {
       margin-left: 50%;
     }
-    .raum-kopf > div > p,
-    .woche-text,
-    .woche-text p {
+    .raum-kopf > div > p {
       font-size: 18px;
     }
   }
 
   /* ----------------------------------------------------------------------
-     Die Woche (components/start/Woche.tsx): was dazwischenkommt, haengt aus
-     dem Schwarz der Sportarten herab und drueckt den Plan nach unten.
-     Optisch steht die Woche deshalb VOR ihrer Ueberschrift.
+     Der Rebell und die Woche (components/start/Woche.tsx): oben schwarz,
+     wogegen er sich wehrt, daneben jemand, der dem Zug nachrennt. Aus dem
+     Schwarz haengt herab, was dazwischenkommt, und drueckt den Plan nach unten.
      ---------------------------------------------------------------------- */
-  .woche {
-    display: flex;
-    flex-direction: column-reverse;
+  .rebell {
     overflow: clip;
   }
-  .woche-kopf {
+  .rebell-kopf {
     display: grid;
-    gap: 22px;
-    padding-block: 40px 44px;
+    gap: 18px;
+    padding-block: 52px 34px;
   }
-  .woche-text > p + p {
-    margin-top: 0.9em;
+  .rebell-text p {
+    max-width: 32rem;
+    font-size: 17px;
+    line-height: 1.5;
+    color: var(--grau);
+  }
+  .rebell .lamelle {
+    position: relative;
+    inset: auto;
+    width: auto;
+    height: 40vw;
+    margin: 8px -60px 0 12vw;
+  }
+  @media (min-width: 768px) {
+    .rebell-kopf {
+      grid-template: auto 1fr / 1fr 1fr;
+      gap: 24px 40px;
+      padding-block: 88px 56px;
+    }
+    .rebell-text p {
+      font-size: 18px;
+    }
+    .rebell .lamelle {
+      grid-area: 1 / 2 / 3 / 3;
+      height: 27vw;
+      margin: 0 -160px 0 40px;
+    }
   }
   .woche-tag {
     display: grid;
@@ -1771,23 +1790,12 @@
       font-size: 19px;
       line-height: 1.2;
     }
-    .woche-kopf {
-      grid-template-columns: 1fr 1fr;
-      gap: 24px 40px;
-      padding-block: 72px 80px;
-    }
-    .woche-kopf .titel-riese {
-      grid-column: 1 / -1;
-    }
-    .woche-text {
-      grid-column: 2;
-    }
   }
 
   /* Belegt: drei Punkte, klein wie Fussnoten. */
   .belegt > div {
     border-top: 0;
-    padding-bottom: 48px;
+    padding-block: 44px 48px;
   }
   .belegt h2 {
     padding-top: 20px;
@@ -1959,14 +1967,32 @@
   .stimmen-reihe > .lang {
     width: min(88vw, 640px);
   }
+  @media (max-width: 1023px) {
+    .stimmen-reihe > .lang blockquote {
+      font-size: 16px;
+    }
+  }
+  .stimmen-reihe h3 {
+    padding-top: 14px;
+    border-top: 4px solid var(--tinte);
+    font-family: var(--font-plakat);
+    font-size: clamp(50px, 14vw, 76px);
+    font-weight: 700;
+    line-height: 0.78;
+    text-transform: uppercase;
+  }
   .stimmen-reihe blockquote {
-    margin-top: 10px;
+    margin-top: 12px;
     font-size: 19px;
     font-weight: 500;
     line-height: 1.35;
   }
   .stimmen-wer {
-    margin-top: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    margin-top: 6px;
     font-size: 14px;
     color: var(--grau);
   }
@@ -2164,6 +2190,21 @@
     .start .frage > div {
       padding: 6px 0 44px 50%;
     }
+  }
+  /* Der persoenliche Coach zum Aufklappen (app/page.tsx): die Tabelle laeuft ueber die ganze Breite. */
+  .start .gegen-coach {
+    margin-top: 26px;
+    border-bottom: 3px solid var(--tinte);
+  }
+  .start .gegen-coach > summary {
+    padding-inline: var(--rand);
+  }
+  .start .gegen-coach > p {
+    max-width: calc(38rem + var(--rand));
+    padding: 6px var(--rand) 24px;
+    font-size: 17px;
+    line-height: 1.5;
+    color: var(--grau);
   }
 
   /* ----------------------------------------------------------------------

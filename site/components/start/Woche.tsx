@@ -1,8 +1,13 @@
+import Foto from "@/components/Foto";
 import Markdown from "@/components/Markdown";
 import { inhalt } from "@/lib/inhalte";
 
 /**
- * Eine Woche, in die das Leben hineinhaengt: was dazwischenkommt, faellt als
+ * Der Rebell bricht den starren Plan, der Wissenschaftler rechnet neu: die
+ * Geschichte hinter dem Claim, seit dem 22.12.2026 direkt nach dem Hero. Vorher
+ * stand sie im letzten Drittel, und „Run like a rebel“ blieb eine Behauptung.
+ *
+ * Darunter eine Woche, in die das Leben hineinhaengt: was dazwischenkommt, faellt als
  * schwarzer Balken von oben und schiebt den Plan nach unten (globals.css,
  * .woche). Drei Eingriffe, alle aus Regeln, die in web/ so gebaut sind — ein
  * fester Termin (Match) ersetzt die Einheit, eine kurze Nacht stuft die harte
@@ -30,14 +35,17 @@ const WOCHE: Tag[] = [
 export default function Woche() {
   const problem = inhalt("start/problem.md");
   return (
-    <section id="problem" className="hell woche">
-      <header className="breit woche-kopf">
+    <section id="problem" className="rebell">
+      <header className="breit rebell-kopf">
         <h2 className="hebe titel-riese">{problem.kopf.titel}</h2>
-        <div className="hebe woche-text">
+        <div className="hebe rebell-text">
           <Markdown text={problem.text} />
         </div>
+        <div className="lamelle">
+          <Foto name="problem" bisBreite={1400} sizes="(min-width: 768px) 60vw, 100vw" />
+        </div>
       </header>
-      <figure>
+      <figure className="hell woche">
         <ol className="woche-tage">
           {WOCHE.map((t) => {
             const gleich = t.vorher === t.nachher;

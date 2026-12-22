@@ -5,7 +5,7 @@
 // hat und was sonst still kaputtginge — nicht die Formulierung.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { abschnitte, trenneKopf } from "../lib/kopf.ts";
@@ -88,4 +88,57 @@ test("die Startseite zeigt die App: das Dashboard im Handyrahmen und Ausschnitte
       assert.ok(+b <= 600, `${name}: ein Ausschnitt von ${b} px Breite wird auf der Seite zu klein zum Lesen`);
     }
   }
+});
+
+// --- Seit dem 22.12.2026, zweite Runde Kritik (Fynn: „behebe das was dich
+// stoert, alles“): der Rebell zuerst, „Warum nicht gratis?“, keine Fachwoerter
+// im Tag, nur echte Stimmen. ---
+
+test("der starre Plan bricht direkt nach dem Hero", () => {
+  const seite = lies("app/page.tsx");
+  const stelle = (s) => {
+    const i = seite.indexOf(s);
+    assert.ok(i > 0, `${s} fehlt in app/page.tsx`);
+    return i;
+  };
+  assert.ok(stelle("<Held />") < stelle("<Woche />"));
+  assert.ok(stelle("<Woche />") < stelle("<UspLeiste />"), "ohne die Geschichte davor bleibt „Run like a rebel“ eine Behauptung");
+});
+
+test("„Warum nicht gratis?“ sagt, wann gratis reicht, und nennt kein fremdes Produkt", () => {
+  const { kopf, text } = trenneKopf(lies("content/start/gratis.md"));
+  const t = vergleichAus(parseMarkdown(fuelle(text, {})));
+  assert.deepEqual(t.spalten, ["Gratis reicht, wenn", "Sniixx lohnt sich, wenn"]);
+  assert.ok(t.zeilen.length >= 3);
+  // Ueber fremde Produkte nur, was auf deren eigenen Seiten steht (REGELN.md): hier also gar nichts.
+  const sichtbar = [kopf.titel, kopf.untertitel, text].join(" ");
+  assert.doesNotMatch(sichtbar, /ChatGPT|Claude|Gemini|Garmin|Strava|Polar|Runna|TrainingPeaks|Nike|Adidas/i);
+});
+
+const EXPORT = path.join(SITE, "out", "index.html");
+const ohneExport = existsSync(EXPORT) ? false : "kein out/ — zuerst npm run build";
+/** Ein Abschnitt der gebauten Startseite, von seiner id bis zur naechsten. */
+function gebaut(von, bis) {
+  const html = readFileSync(EXPORT, "utf8").split("<!-- -->").join("");
+  const a = html.indexOf(`id="${von}"`);
+  const b = html.indexOf(`id="${bis}"`, a);
+  assert.ok(a > 0 && b > a, `Abschnitt ${von} bis ${bis} nicht gefunden`);
+  return html.slice(a, b);
+}
+
+test("im Export: der Tag kommt ohne Fachwoerter aus", { skip: ohneExport }, () => {
+  const text = gebaut("funktionen", "fuer-wen").replace(/<[^>]+>/g, " ");
+  assert.match(text, /06:52/);
+  const fach = text.match(/\b(HRV|CTL|ATL|TSB|TSS|FTP|VO2max|Zone \d|Grundumsatz|Periodisierung|Tapering)\b/g);
+  assert.equal(fach, null, `Fachwort im Tag: ${fach}. Wer gerade anfaengt, steigt hier aus.`);
+});
+
+test("im Export: jede Stimme steht so in bewertungen.json, und keine traegt ein Bild", { skip: ohneExport }, () => {
+  const teil = gebaut("bewertungen", "vergleich");
+  const ausHtml = (s) => s.replace(/<[^>]+>/g, "").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, "&").trim();
+  const gezeigt = [...teil.matchAll(/<blockquote>([\s\S]*?)<\/blockquote>/g)].map((m) => ausHtml(m[1]).replace(/^«|»$/g, ""));
+  const echt = JSON.stringify(JSON.parse(lies("content/bewertungen.json")));
+  assert.ok(gezeigt.length > 0);
+  for (const z of gezeigt) assert.ok(echt.includes(JSON.stringify(z).slice(1, -1)), `Diese Stimme gibt es nicht: ${z}`);
+  assert.doesNotMatch(teil, /<img|<picture/, "ein fremdes Foto neben einem Namen gaebe sich als die Person aus");
 });

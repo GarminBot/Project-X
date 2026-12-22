@@ -35,8 +35,8 @@ Nach dem Aufwachen, nicht zu einer fixen Uhrzeit: wie die Nacht war, was heute a
 
 ## Ernährung
 
-Ein Foto vom Teller, ein Satz im Chat oder die Tagesbilanz aus Cronometer. Dein Bedarf wird aus Grundumsatz und Training gerechnet, nicht geschätzt.
+Ein Foto vom Teller oder ein Satz im Chat. Wie viel du heute brauchst, hängt von deinem Training ab, und das wird gerechnet, nicht geschätzt.
 
 ## Überlastung
 
-Erholungswerte gegen deine eigene Norm, über mehrere Tage. Kippt etwas, wird die harte Einheit zurückgestuft, bevor du sie machst — gerechnet, nicht geraten.
+Bist du mehrere Tage schlechter erholt als sonst, wird die harte Einheit leichter, bevor du sie machst. Gerechnet, nicht geraten.

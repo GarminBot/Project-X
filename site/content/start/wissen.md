@@ -4,6 +4,6 @@
 # Code; ohne Artikel gibt es den Abschnitt nicht.
 kicker: Aus dem Wissen
 titel: Was hinter dem Plan steht.
-untertitel: Periodisierung, Zonen, Tapering, Erholung, Ernährung — erklärt fürs eigene Training, und so, wie Sniixx damit plant.
+untertitel: Warum ruhig laufen schneller macht, wann Pause hilft und was auf den Teller gehört. So, wie Sniixx damit plant.
 link: Alle Artikel
 ---

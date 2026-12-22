@@ -22,6 +22,10 @@ Morgens nach dem Aufwachen, frühestens ab deiner eingestellten Zeit und erst, w
 
 Ja. Ein Plan von einem Trainer oder aus einem anderen Programm — als PDF, Foto oder Text — wird gelesen und übernommen. Der Coach führt ihn zunächst genau weiter und ändert höchstens eine Sache pro Woche, mit Begründung.
 
+## Ich fange gerade erst an. Ist Sniixx etwas für mich? [start]
+
+Ja. Beim Einrichten wählst du die Stufe Einsteiger. Dein Plan steigert dann gleichmässig, und gesteuert wird nach Gefühl: Kannst du unterwegs noch in ganzen Sätzen reden, passt das Tempo. Eine Uhr brauchst du dafür nicht.
+
 ## Ich plane mein Training gern selbst. Ist Sniixx etwas für mich?
 
 Wenn du gern selbst planst, mach das mit [Claude](https://claude.ai). Das ist ein gutes Werkzeug, wir nutzen es bei Sniixx intern auch. Sniixx ist für alle, die lieber trainieren als planen: Der Coach denkt jeden Tag mit, meldet sich von selbst und rechnet nach Regeln, die auf dem aktuellen Stand der [Sportwissenschaft](/wissenschaft) sind und laufend um neue ergänzt werden.

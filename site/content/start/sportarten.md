@@ -29,7 +29,7 @@ Ruhig beginnen, gleichmässig steigern. Nach Gefühl, ganz ohne Fachwörter.
 
 ## Du hast ein Ziel
 
-Neben Arbeit oder Studium: harte und ruhige Einheiten, passend zu deinen Stunden.
+Job, Freunde, Training: harte und ruhige Einheiten, passend zu deinen Stunden.
 
 ## Du willst alles
 

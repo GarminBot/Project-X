@@ -1,13 +1,13 @@
 import Link from "next/link";
-import Foto from "@/components/Foto";
+import KiBild from "@/components/KiBild";
 import Sportarten from "@/components/grafik/Sportarten";
 import { inhalt } from "@/lib/inhalte";
 import { abschnitte } from "@/lib/kopf";
 import { SPORT_SEITE } from "@/lib/navigation";
 
 /**
- * Fuer wen Sniixx ist: zuerst die drei Stufen in der Sprache der Leute, bei
- * Tageslicht und auf Weiss, darunter die Sportarten als schwarze Lamellen.
+ * Fuer wen Sniixx ist: zuerst die drei Stufen in der Sprache der Leute, auf
+ * Weiss, bei Tageslicht und mit einem Lachen (sonst ist auf der Seite Nacht), darunter die Sportarten als schwarze Lamellen.
  *
  * Die Stufen stehen seit dem 22.12.2026 ausgeschrieben da. Vorher sprach die
  * Seite nur von Zonen und Tapering, und wer gerade anfaengt, fand sich nicht
@@ -31,7 +31,7 @@ export default function FuerWen() {
         </header>
         <div className="wen-stufen">
           <div className="lamelle">
-            <Foto name="problem" bisBreite={1400} sizes="(min-width: 768px) 60vw, 110vw" />
+            <KiBild name="seeweg" sizes="(min-width: 768px) 60vw, 110vw" />
           </div>
           <ul>
             {teile.map((t) => (
