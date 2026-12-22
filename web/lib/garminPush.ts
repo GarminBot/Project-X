@@ -191,6 +191,15 @@ export async function verarbeiteEingang(p: { userId: string; fristMs?: number; w
       }
     }
   }
+  // Die Lieferung wird HIER vermerkt, nicht im Takt: fast immer verarbeitet der
+  // Webhook den Push sofort, und der Takt faende danach nichts mehr. Ohne den
+  // Vermerk stuende auf /verbindungen "noch nie Daten geliefert".
+  if (erg.gespeichert > 0) {
+    const at = new Date().toISOString();
+    await setzeGarminMeta(p.userId, { letzteLieferung: { at, anzahl: erg.gespeichert } }).catch((err) =>
+      console.warn(`Garmin-Lieferung fuer ${p.userId} nicht vermerkt:`, err),
+    );
+  }
   return erg;
 }
 

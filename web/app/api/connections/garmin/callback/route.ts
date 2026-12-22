@@ -52,7 +52,6 @@ export async function GET(req: Request) {
       `${n} ältere${n === 1 ? "s" : ""} Training${n === 1 ? "" : "s"} liess${n === 1 ? "" : "en"} sich nicht von der Uhr entfernen — bitte in Garmin Connect löschen, sonst steht es dort doppelt.`,
     );
   }
-  return Response.redirect(
-    await rueckwegUrl({ connected: "garmin", ...(hinweise.length > 0 ? { error: hinweise.join(" ") } : {}) }),
-  );
+  if (hinweise.length === 0) return Response.redirect(await rueckwegUrl({ connected: "garmin" }));
+  return Response.redirect(await rueckwegUrl({ connected: "garmin", error: hinweise.join(" ") }));
 }
