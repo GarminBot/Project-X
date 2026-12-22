@@ -84,7 +84,7 @@ import { rennserieAuftrag, rennserieBefunde } from "./rennserie";
 import { phasenTextOhneWiedereinstieg } from "./engines/phasenBehauptung";
 import { krankheitAus } from "./krankheit";
 import { ladeKrankheitsLage } from "./krankheitLaden";
-import { krankheitsAuftrag, krankheitsVerstoesse, wendeKrankheitAn } from "./krankheitSperre";
+import { imTrainingsstopp, krankheitsAuftrag, krankheitsVerstoesse, wendeKrankheitAn } from "./krankheitSperre";
 import { beschwerdenAuftrag, normalisiereBeschwerden, sperreAus, sperrVerstoesseImVorschlag, wendeSperreAn } from "./beschwerden";
 import { sportwechselAuftragFuer } from "./sportwechsel";
 import { setzeSperreDurch, sperrLageFuer } from "./beschwerdenAblauf";
@@ -2693,6 +2693,8 @@ async function neuplanungAusfuehren(
         return [
           ...vereinbarungsVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm)
             .filter((v) => !istWeicherVerstoss(v.art) || !(wochenKontext?.wenigerBegruendetAm(v.datum) ?? false))
+            // Ruhe im Trainingsstopp ist richtig, auch an einem Tag ohne vereinbarten Ruhetag.
+            .filter((v) => v.art !== "ruhetag" || !imTrainingsstopp(krankheit, v.datum, today))
             .map((v) => v.text),
           ...(wochenKontext ? wochenLueckenImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),
           // Abstand geht vor Anzahl: zwei harte Tage zu dicht beieinander, soweit die

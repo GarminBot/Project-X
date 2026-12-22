@@ -19,7 +19,7 @@ const { db } = await import("../db/index.ts");
 const { users, athleteProfiles } = await import("../db/schema.ts");
 const { eq } = await import("drizzle-orm");
 const { krankheitAus } = await import("../lib/krankheit.ts");
-const { krankheitsFenster, krankheitsAuftrag, krankheitsVerstoesse, wendeKrankheitAn, OHNE_INTENSITAET_TAGE } = await import("../lib/krankheitSperre.ts");
+const { imTrainingsstopp, krankheitsFenster, krankheitsAuftrag, krankheitsVerstoesse, wendeKrankheitAn, OHNE_INTENSITAET_TAGE } = await import("../lib/krankheitSperre.ts");
 const { lockerStattHart } = await import("../lib/wochenvertragNetz.ts");
 const { executeHealthLogTool } = await import("../lib/healthLogTool.ts");
 const { wendePlanAn } = await import("../lib/plan.ts");
@@ -90,11 +90,20 @@ test("oberhalb des Halses: locker geht, Intensitaet nicht; gesund gemeldet: nich
   assert.deepEqual(wendeKrankheitAn(plan, gesund, AN).zeilen, plan);
 });
 
+test("Ruhe im Trainingsstopp ist kein Verstoss gegen die vereinbarten Ruhetage", () => {
+  assert.deepEqual(["2026-12-21", HEUTE, "2026-12-23", "2026-12-24"].map((d) => imTrainingsstopp(husten, d, HEUTE)), [false, true, true, false]);
+  assert.equal(imTrainingsstopp(schnupfen, HEUTE, HEUTE), false, "oberhalb des Halses gibt es keinen Stopp");
+  const s = readFileSync(new URL("../lib/plan.ts", import.meta.url), "utf8");
+  const zaehlend = s.slice(s.indexOf("const zaehlend = "), s.indexOf("wochenLueckenImVorschlag(r.workouts"));
+  assert.match(zaehlend, /\.filter\(\(v\) => v\.art !== "ruhetag" \|\| !imTrainingsstopp\(krankheit, v\.datum, today\)\)/);
+});
+
 test("der Auftrag nennt die Tage und keine Regelnummer", () => {
   const t = krankheitsAuftrag(husten, HEUTE);
   assert.match(t, /Bis und mit 23\.12\.: KEIN Training/);
   assert.match(t, /Ab 24\.12\. nur locker/);
   assert.match(t, /bis und mit 30\.12\. keine Schwelle/);
+  assert.match(t, /geht vor vereinbarten Ruhetagen, Wochenzahlen und Makroplan/);
   assert.doesNotMatch(t, /R-\d|Abschnitt|docs/);
 });
 

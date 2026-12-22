@@ -198,6 +198,9 @@ test("Makroplan: Fahrtage genau, Stunden auf ein Fuenftel, die Rampe geht vor", 
   assert.deepEqual(woche({ minuten: 300 }), ["stunden"]);
   assert.deepEqual(woche({ minuten: 300, grenzeMin: 320 }), []);
   assert.deepEqual(woche({ fahrtage: 0, vollstaendig: false }), []);
+  // Krank: weniger ist richtig, mehr bleibt eine Abweichung.
+  assert.deepEqual(woche({ fahrtage: 0, minuten: 120, krank: true }), []);
+  assert.deepEqual(woche({ fahrtage: 4, minuten: 620, krank: true }), ["fahrtage", "stunden"]);
   assert.deepEqual(makroBefunde(MAKRO, [{ montag: "2027-02-01", vollstaendig: true, fahrtage: 3, minuten: 900 }]), []);
 });
 

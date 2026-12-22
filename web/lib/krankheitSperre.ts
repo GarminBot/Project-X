@@ -39,6 +39,16 @@ export function krankheitsFenster(k: Pick<KrankheitsLage, "lage" | "freiAb">, he
   return null;
 }
 
+/**
+ * Liegt der Tag im Trainingsstopp? Dann ist ein Ruhetag nie ein Verstoss, auch wenn an diesem
+ * Wochentag keiner vereinbart ist: in der Probe vom 22.12.2026 plante das Modell richtig Ruhe,
+ * und die Pruefung der Ruhetage schickte es dafuer in den Zweitversuch.
+ */
+export function imTrainingsstopp(k: Pick<KrankheitsLage, "lage" | "freiAb">, datum: string, heute: string): boolean {
+  const f = krankheitsFenster(k, heute);
+  return !!f?.ruheVor && datum >= heute && datum < f.ruheVor;
+}
+
 type Zeile = { date: string; title: string; sessionTyp?: string | null };
 /** `heuteTrainiert`: heute ist schon eine Einheit aufgezeichnet — die heutigen Zeilen bleiben dann, wie sie sind. */
 type Opts = { heute: string; heuteTrainiert?: boolean };
@@ -61,7 +71,8 @@ export function krankheitsAuftrag(k: Pick<KrankheitsLage, "lage" | "freiAb">, he
     "\n\n## Krankheit offen — gilt für diesen Plan\n" +
     (f.ruheVor ? `- Bis und mit ${tag(shiftIsoDate(f.ruheVor, -1))}: KEIN Training, auch keine Kraft und nichts Lockeres. Plane Ruhetage.\n` : "") +
     `- ${f.ruheVor ? `Ab ${tag(f.ruheVor)} nur locker und kürzer als sonst; bis` : "Bis"} und mit ${tag(shiftIsoDate(f.lockerVor, -1))} keine Schwelle, kein HIT, kein Test.\n` +
-    "- Der Code setzt beides durch. Vereinbarte Tage und feste Termine bleiben stehen."
+    "- Das geht vor vereinbarten Ruhetagen, Wochenzahlen und Makroplan: weniger ist in diesen Tagen richtig.\n" +
+    "- Der Code setzt es durch. Vereinbarte Tage und feste Termine bleiben stehen."
   );
 }
 

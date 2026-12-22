@@ -117,17 +117,18 @@ export type MakroBefund = { montag: string; art: "fahrtage" | "stunden"; text: s
 /**
  * Weicht eine AUSGEPLANTE Woche vom Makroplan ab? Mehr oder weniger Fahrtage als abgemacht, oder
  * die Stunden um mehr als ein Fuenftel. Zu wenige Stunden zaehlen nicht, wenn die Rampe
- * (`grenzeMin`) sie verlangt. Der Aufrufer rechnet Fahrtage und Minuten.
+ * (`grenzeMin`) sie verlangt, und in einer Krankheitswoche (`krank`) ist weniger immer richtig.
+ * Der Aufrufer rechnet Fahrtage und Minuten.
  */
 export function makroBefunde(
   plan: Makroplan | null | undefined,
-  wochen: readonly { montag: string; vollstaendig: boolean; fahrtage: number; minuten: number | null; grenzeMin?: number | null }[],
+  wochen: readonly { montag: string; vollstaendig: boolean; fahrtage: number; minuten: number | null; grenzeMin?: number | null; krank?: boolean }[],
 ): MakroBefund[] {
   const out: MakroBefund[] = [];
   for (const w of wochen) {
     const soll = makroWocheAm(plan, w.montag);
     if (!soll || !w.vollstaendig) continue;
-    if (soll.fahrtage != null && w.fahrtage !== soll.fahrtage) {
+    if (soll.fahrtage != null && w.fahrtage !== soll.fahrtage && !(w.krank && w.fahrtage < soll.fahrtage)) {
       out.push({
         montag: w.montag,
         art: "fahrtage",
@@ -139,7 +140,7 @@ export function makroBefunde(
       const ziel = soll.stunden * 60;
       const zuViel = w.minuten > ziel * (1 + MAKRO_TOLERANZ) && w.minuten - ziel > 30;
       const erlaubt = w.grenzeMin != null ? Math.min(ziel, w.grenzeMin) : ziel;
-      const zuWenig = w.minuten < erlaubt * (1 - MAKRO_TOLERANZ) && erlaubt - w.minuten > 30;
+      const zuWenig = !w.krank && w.minuten < erlaubt * (1 - MAKRO_TOLERANZ) && erlaubt - w.minuten > 30;
       if (zuViel || zuWenig) {
         const ist = Math.round((w.minuten / 60) * 10) / 10;
         out.push({
