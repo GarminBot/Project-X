@@ -5456,3 +5456,13 @@ Fynn: „Hole den Zweig website-vorlage … Leg dafür einen eigenen Zweig an, p
 - **Nicht geprüft:** Safari und echte Handys. Higgsfield: rund 91 der erlaubten 200 Credits.
 
 **Nachtrag am selben Tag, Schrift kleiner** (Fynn: „teilweise finde ich die schrift zu gross, gerade am anfang, mit diesen quick links etc. aber auch später, sonst finde ich den stil etc sehr cool“): alle Plakatgrössen der Startseite zurückgenommen, je nach Stelle um einen Fünftel bis gut die Hälfte (Quick Links am Laptop von 8.3 auf 4.1 Prozent der Breite, Abschnittstitel von 9.6 auf 6, Uhrzeiten von 18.4 auf 11), Abstände nachgezogen. Die Seite ist bei 1440 Pixeln 16281 statt 20841 Pixel hoch, am Handy (390) 18592 statt rund 20500. Auf dem Tablet hochkant war der Satz im Hero kaum lesbar, dort kommt der Schleier jetzt von unten.
+
+**Zweiter Nachtrag am selben Tag, eigene Kritik behoben** (Fynn: „dann beheb all deine sachen welche dich stören. ki meschen lassen.“). Die Kritik war: keine App zu sehen, alle allein und erschöpft, Preis ohne Begründung, die 4.8 riesig bei fünf Stimmen, am Handy 22 Bildschirme.
+
+- **App:** Dashboard im Handyrahmen nach dem Hero, dazu Ausschnitte von Ernährung, Wochenplan und Belastungs-Balance im Tag (`AppBlick`). Neue Handy-Aufnahmen gingen nicht, auf diesem Rechner fehlen Datenbank und `web/.env.local`; die Ausschnitte stammen aus den vorhandenen Bildern.
+- **Gruppe und Einsteiger:** 19:00 erzählt vom festen Lauftreff statt von der Analyse, das Bild ist heller und zeigt am Handy drei Leute. „Für wen“ beginnt mit drei Stufen auf Weiss (`FuerWen`). Alle KI-Bilder bleiben, neue wurden keine erzeugt.
+- **Preis:** darunter die Liste, was das Abo enthält. **Bewertungen:** Stimmen gross, Schnitt klein, Stimmen mit Namen vorne, alle fünf sichtbar.
+- **Länge:** am Handy (390) 12851 statt 18640 Pixel, bei 1440 16961 statt 16281 (die App-Ansichten und die drei Stufen brauchen Platz).
+- **Gefunden und behoben:** ohne `position: relative` an den Karten der Bewertungen hingen die Vorlesetexte an der Seite und machten sie 2239 px breit.
+- **Gemessen:** Website-Tests 244/244 (einer neu: die Startseite zeigt die App), `tsc` ohne Fehler, ESLint 0 Fehler. Kein seitliches Rollen auf 18 Breiten von 320 bis 2560, keine Konsolenfehler, alle Texte erscheinen beim Rollen. App-Tests, die Website-Dateien lesen: 129 von 138 grün, 4 übersprungen; 5 Dateien brechen ab, weil `web/.env.local` fehlt.
+- **Nicht geprüft:** Safari und echte Handys.

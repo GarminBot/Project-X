@@ -8,11 +8,18 @@ import { chf, ZAHLEN } from "@/lib/zahlen";
 /**
  * Der Schluss der Startseite: noch einmal der Schnitt aus dem Hero, diesmal
  * der Laeufer. Links der letzte Satz, rechts auf Weiss der Preis und noch
- * einmal der EINE rote Knopf. Jede Zahl kommt aus dem Code der App
+ * einmal der EINE rote Knopf. Unter dem Preis steht, was er alles enthaelt
+ * (die Liste in content/start/schluss.md): ohne sie steht die Zahl nackt da.
+ * Jede Zahl kommt aus dem Code der App
  * (lib/zahlen.ts); beide Abos im Vergleich stehen auf /preise.
  */
 export default function Schluss({ knopf }: { knopf: string }) {
-  const schluss = inhalt("start/schluss.md").kopf;
+  const { kopf: schluss, text } = inhalt("start/schluss.md");
+  const drin = text
+    .split("\n")
+    .filter((z) => z.startsWith("- "))
+    .map((z) => z.slice(2).trim());
+  if (!schluss.drin || drin.length === 0) throw new Error("content/start/schluss.md: drin oder die Liste darunter fehlt.");
   const preise = inhalt("preise.md").kopf;
   return (
     <section id="preise" aria-labelledby="schluss-titel" className="schluss">
@@ -30,6 +37,14 @@ export default function Schluss({ knopf }: { knopf: string }) {
         <p data-angebot="true" className="schluss-angebot">
           {preise.untertitel}
         </p>
+        <div className="schluss-drin">
+          <h3>{schluss.drin}</h3>
+          <ul>
+            {drin.map((d) => (
+              <li key={d}>{d}</li>
+            ))}
+          </ul>
+        </div>
         <Knopf href={registrierenUrl()}>{schluss.knopf || knopf}</Knopf>
         {schluss.hinweis && <p className="schluss-hinweis">{schluss.hinweis}</p>}
         <Link href="/preise" className="link inline-block py-2 text-[15px] font-semibold">

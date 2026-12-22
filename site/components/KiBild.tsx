@@ -10,7 +10,9 @@ import { KI_BILDER, type KiBildName } from "@/lib/kiBilder";
  *
  * `hoch` ist die eigene Hochformat-Fassung (Art Direction), `hochBei` die
  * Bedingung dafuer — im Hero dieselbe wie in globals.css, sonst stuenden Bild
- * und Text verschieden. `sofort` nur fuer das erste Bild des Heros, das
+ * und Text verschieden. Den Bildfokus aus dem Manifest kann eine Regel in
+ * globals.css mit --fokus ersetzen, wo der Rahmen ein anderes Format hat.
+ * `sofort` nur fuer das erste Bild des Heros, das
  * groesste der Seite.
  */
 export default function KiBild({
@@ -52,7 +54,7 @@ export default function KiBild({
           loading={sofort ? "eager" : "lazy"}
           fetchPriority={sofort ? "high" : undefined}
           decoding="async"
-          style={{ objectPosition: b.fokus }}
+          style={{ objectPosition: `var(--fokus, ${b.fokus})` }}
           className={bildKlasse}
         />
       </picture>

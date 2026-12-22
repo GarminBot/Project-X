@@ -1,6 +1,8 @@
 ---
-# Was der Coach kann, auf der Startseite im Tag (components/start/Tag.tsx) und
-# in der Woche (components/start/Woche.tsx). Jede Zwischenueberschrift muss
+# Was der Coach kann. Der Tag auf der Startseite (components/start/Tag.tsx)
+# zeigt daraus Morgennachricht, Ernährung und Überlastung; die anderen drei
+# stehen seit dem 22.12.2026 schon anderswo auf der Seite und ruhen hier.
+# Jede Zwischenueberschrift muss
 # WOERTLICH als Abschnitt in content/funktionen.md stehen: der Weg fuehrt auf
 # /funktionen#anker, und ein Test haelt beides zusammen. titel_<anker> ist die
 # grosse Zeile dazu.

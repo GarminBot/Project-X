@@ -9,5 +9,5 @@
 # diesen Satz waeren ausgewaehlte Stimmen eine Behauptung.
 kicker: Bewertungen
 titel: Nach zwei Wochen gefragt.
-untertitel: Wer mit Sniixx trainiert, wird nach zwei Wochen einmal im Chat gefragt — auf Telegram, WhatsApp oder im Browser. Der Schnitt zählt jede Antwort. Einzelne Stimmen erscheinen nur, wenn die Person zugestimmt hat und wir sie gelesen haben.
+untertitel: Wer mit Sniixx trainiert, wird nach zwei Wochen einmal im Chat gefragt. Der Schnitt zählt jede Antwort. Einzeln zeigen wir eine Stimme nur, wenn die Person zugestimmt hat und wir sie gelesen haben.
 ---

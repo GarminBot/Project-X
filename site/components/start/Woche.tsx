@@ -1,7 +1,5 @@
-import Link from "next/link";
 import Markdown from "@/components/Markdown";
 import { inhalt } from "@/lib/inhalte";
-import { abschnitte } from "@/lib/kopf";
 
 /**
  * Eine Woche, in die das Leben hineinhaengt: was dazwischenkommt, faellt als
@@ -13,6 +11,9 @@ import { abschnitte } from "@/lib/kopf";
  *
  * Eine Liste von Tagen statt einer Tabelle: am Handy stehen sie untereinander.
  * Vorleser hoeren je Tag „dazwischen“, „vorher“ und „danach“.
+ *
+ * Wie weit der Plan reicht, steht seit dem 22.12.2026 nur noch bei den
+ * Schritten: hier stand es ein zweites Mal.
  */
 type Tag = { tag: string; name: string; leben?: { was: string; wann?: string; lang: 1 | 2 | 3 }; vorher: string; nachher: string };
 
@@ -28,23 +29,12 @@ const WOCHE: Tag[] = [
 
 export default function Woche() {
   const problem = inhalt("start/problem.md");
-  const funktionen = inhalt("start/funktionen.md");
-  const plan = abschnitte(funktionen.text).teile.find((t) => t.titel === "Trainingsplan");
-  if (!plan) throw new Error("content/start/funktionen.md: der Abschnitt „Trainingsplan“ fehlt — die Woche auf der Startseite zeigt ihn.");
   return (
     <section id="problem" className="hell woche">
       <header className="breit woche-kopf">
         <h2 className="hebe titel-riese">{problem.kopf.titel}</h2>
         <div className="hebe woche-text">
           <Markdown text={problem.text} />
-        </div>
-        <div className="hebe woche-text">
-          <h3 className="titel-block">{funktionen.kopf.titel_trainingsplan}</h3>
-          <p>{plan.text}</p>
-          <Link href="/funktionen#trainingsplan" className="weg">
-            {funktionen.kopf.link}
-            <span className="sr-only">: Trainingsplan</span>
-          </Link>
         </div>
       </header>
       <figure>
@@ -78,7 +68,7 @@ export default function Woche() {
           })}
         </ol>
         <figcaption className="breit">
-          Beispielwoche. Der Match ersetzt den Lauftreff, die kurze Nacht stuft die harte Einheit zurück, die Sitzung schiebt die Kraft nach vorn — nach Regeln, nicht nach Gefühl.
+          Beispielwoche: verschoben nach Regeln, nicht nach Lust und Laune.
         </figcaption>
       </figure>
     </section>

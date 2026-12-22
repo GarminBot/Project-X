@@ -69,3 +69,23 @@ test("die persoenliche Einrichtung ist kostenlos — in Kachel, Abschnitt und FA
   assert.ok(faq, "FAQ-Frage fehlt");
   assert.match(faq.text, /kostenlos/);
 });
+
+test("die Startseite zeigt die App: das Dashboard im Handyrahmen und Ausschnitte im Tag", () => {
+  // Bis zum 22.12.2026 sah man auf der Startseite kein Bild der App. Die
+  // Ausschnitte muessen in der Datei liegen und gross genug bleiben: wer die
+  // Ansichten in anderer Groesse neu schiesst, merkt es hier.
+  const seite = readFileSync(path.join(SITE, "app", "page.tsx"), "utf8");
+  assert.match(seite, /name="dashboard-handy"\s+rahmen="handy"/);
+  const tag = readFileSync(path.join(SITE, "components", "start", "Tag.tsx"), "utf8");
+  const manifest = readFileSync(path.join(SITE, "lib", "bilder.ts"), "utf8");
+  const ausschnitte = [...tag.matchAll(/app: \{ name: "([a-z-]+)", (quer: \[[\d, ]+\](?:, hoch: \[[\d, ]+\])?)/g)];
+  assert.ok(ausschnitte.length >= 3, `nur ${ausschnitte.length} Ausschnitte der App im Tag`);
+  for (const [, name, wahl] of ausschnitte) {
+    const m = new RegExp(`"${name}": \\{[^}]*breite: (\\d+), hoehe: (\\d+)`).exec(manifest);
+    assert.ok(m, `${name} fehlt in lib/bilder.ts`);
+    for (const [, x, y, b, h] of wahl.matchAll(/\[(\d+), (\d+), (\d+), (\d+)\]/g)) {
+      assert.ok(+x + +b <= +m[1] && +y + +h <= +m[2], `${name}: der Ausschnitt ragt aus dem Bild`);
+      assert.ok(+b <= 600, `${name}: ein Ausschnitt von ${b} px Breite wird auf der Seite zu klein zum Lesen`);
+    }
+  }
+});

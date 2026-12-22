@@ -5,12 +5,13 @@ import ArtikelKarten from "@/components/ArtikelKarten";
 import Einrichtung from "@/components/Einrichtung";
 import Faq from "@/components/Faq";
 import Film from "@/components/Film";
+import Bild from "@/components/Bild";
 import KiBild from "@/components/KiBild";
-import Sportarten from "@/components/grafik/Sportarten";
 import BewertungsHinweis from "@/components/BewertungsHinweis";
 import { leseBewertungen, zeigeBewertungen } from "@/lib/bewertungen";
 import InstagramReihe from "@/components/InstagramReihe";
 import { leseInstagram, START_HOECHSTENS, zeigeInstagram } from "@/lib/instagram";
+import FuerWen from "@/components/start/FuerWen";
 import Held from "@/components/start/Held";
 import Schluss from "@/components/start/Schluss";
 import Schritte from "@/components/start/Schritte";
@@ -25,7 +26,6 @@ import { FILM } from "@/lib/film";
 import { inhalt } from "@/lib/inhalte";
 import { abschnitte } from "@/lib/kopf";
 import { alsJsonLd, strukturdaten, vorschau } from "@/lib/metadaten";
-import { SPORT_SEITE } from "@/lib/navigation";
 import { neusteArtikel } from "@/lib/wissen";
 import { PLATZHALTER, ZAHLEN } from "@/lib/zahlen";
 
@@ -36,8 +36,8 @@ import { PLATZHALTER, ZAHLEN } from "@/lib/zahlen";
  * der Rebell, also du. Weiss ist der Wissenschaftler, also der Coach. Die
  * Seite ist in der Mitte zerschnitten, und an dieser Achse kehrt sich alles um.
  *
- * Reihenfolge: Hero mit dem Schnitt — sechs Punkte und „Funktioniert mit“ —
- * ein Tag, zwei Seiten — Sportarten — die Woche — warum du dem Plan trauen
+ * Reihenfolge: Hero mit dem Schnitt — sechs Punkte, „Funktioniert mit“ und die
+ * App auf dem Handy — ein Tag, zwei Seiten — fuer wen und Sportarten — die Woche — warum du dem Plan trauen
  * kannst — Film — vier Schritte — Bewertungen — Vergleich mit der
  * persoenlichen Einrichtung — Fragen — Aus dem Wissen — Schluss mit Preis.
  *
@@ -89,7 +89,6 @@ export default function StartSeite() {
   const vergleich = inhalt("start/vergleich.md").kopf;
   const hero = inhalt("start/hero.md").kopf;
   const fakten = inhalt("start/fakten.md");
-  const sportarten = inhalt("start/sportarten.md");
   const bewertungen = leseBewertungen();
   const bewertungenKopf = inhalt("start/bewertungen.md").kopf;
   const instagram = leseInstagram();
@@ -130,8 +129,16 @@ export default function StartSeite() {
               Alle Geräte
             </Link>
           </p>
-          <div className="lamelle">
-            <KiBild name="handgelenk" sizes="(min-width: 768px) 60vw, 100vw" />
+          {/* Die App selbst, bevor irgendetwas erklaert wird: sonst sieht man erst im Film, was man da testet. */}
+          <div className="buehne">
+            <div className="lamelle">
+              <KiBild name="handgelenk" sizes="(min-width: 768px) 60vw, 100vw" />
+            </div>
+            <Bild
+              name="dashboard-handy"
+              rahmen="handy"
+              alt="Das Dashboard der App auf dem Handy: Guten Abend Mara, der Morgenlauf ist erledigt, heute Abend noch Lauftreff um 19:00. Darunter die Bereitschaft, 74 von 100, und der Tagesablauf."
+            />
           </div>
         </div>
       </section>
@@ -139,15 +146,8 @@ export default function StartSeite() {
       {/* 3. Ein Tag in zwei Haelften: links du, rechts der Coach (components/start/Tag.tsx). */}
       <Tag />
 
-      {/* 4. Die Sportarten als Lamellen — jede fuehrt auf ihre Seite, der Verweis im Kopf auf die Uebersicht. */}
-      <Abschnitt
-        id="fuer-wen"
-        titel={sportarten.kopf.titel}
-        einleitung={sportarten.text}
-        weg={{ href: SPORT_SEITE.pfad, text: sportarten.kopf.link || "Alle Sportarten ansehen" }}
-      >
-        <Sportarten kopf={sportarten.kopf} />
-      </Abschnitt>
+      {/* 4. Fuer wen: drei Stufen, dann die Sportarten als Lamellen — jede fuehrt auf ihre Seite (components/start/FuerWen.tsx). */}
+      <FuerWen />
 
       {/* 5. Die Woche, in die das Leben hineinhaengt (components/start/Woche.tsx). */}
       <Woche />
@@ -194,8 +194,8 @@ export default function StartSeite() {
 
       {/*
         9. Bewertungen — nach zwei Wochen gefragt, der Schnitt ueber alle,
-        einzeln nur mit Zustimmung und Freigabe (site/lib/bewertungen.ts). Der
-        Schnitt gross, daneben die neusten sechs. Unter drei Bewertungen kein
+        einzeln nur mit Zustimmung und Freigabe (site/lib/bewertungen.ts). Die
+        Stimmen gross, der Schnitt klein darunter. Unter drei Bewertungen kein
         Abschnitt.
 
         Darin die Instagram-Beitraege, in denen uns jemand markiert hat — die

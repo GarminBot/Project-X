@@ -1,6 +1,7 @@
 import Link from "next/link";
 import KiBild from "@/components/KiBild";
-import { BELASTUNG, LONGRUN, MITTAGESSEN, MORGENLAUF, TURNIER_ANTWORT, type Wert } from "@/lib/demoTag";
+import AppBlick from "@/components/start/AppBlick";
+import { MORGENLAUF, TURNIER_ANTWORT, type Wert } from "@/lib/demoTag";
 import { inhalt } from "@/lib/inhalte";
 import type { KiBildName } from "@/lib/kiBilder";
 import { abschnitte } from "@/lib/kopf";
@@ -11,12 +12,19 @@ import { slug } from "@/lib/slug";
 /**
  * Ein Tag in zwei Haelften: links schwarz, was du tust, rechts weiss, was der
  * Coach daraus macht. Dazwischen steht die Uhrzeit auf der Achse und kehrt
- * sich dort um (globals.css, .stunde). Am Handy liegen die Haelften
- * uebereinander, die Uhrzeit sitzt auf der Kante.
+ * sich dort um (globals.css, .stunde).
+ *
+ * Unter 1024 px ist jede Uhrzeit eine Karte in einer Reihe zum Wischen: das
+ * Bild oben, der Coach darunter, die Uhrzeit auf der Kante. Untereinander war
+ * der Tag am Handy sieben Bildschirme lang, ein Drittel der Seite (22.12.2026).
+ *
+ * Mittags, abends und nachts steht rechts die App selbst (AppBlick): bis dahin
+ * zeigte die Startseite kein einziges Bild von ihr.
  *
  * Die schwarzen Zeilen stehen in content/start/tag.md. Die weisse Haelfte hat
- * keinen eigenen Text: sie nimmt ihn, wo er schon steht (funktionen.md,
- * usp.md, umbau.md), die Zahlen aus lib/demoTag.ts. Eine Uhrzeit ohne Eintrag
+ * fast keinen eigenen Text: sie nimmt ihn, wo er schon steht (funktionen.md,
+ * usp.md, umbau.md), die Zahlen aus lib/demoTag.ts. Nur der Lauftreff um 19:00
+ * steht sonst nirgends, sein Text ist im Kopf von tag.md. Eine Uhrzeit ohne Eintrag
  * hier bricht den Bau — und umgekehrt.
  *
  * Die Schleife um 07:05 laeuft stumm und laesst sich anhalten (WCAG 2.2.2);
@@ -25,29 +33,36 @@ import { slug } from "@/lib/slug";
 type Stunde = {
   bild: KiBildName;
   film?: string;
-  /** Das Bild ist oben hell: dort steht die Uhrzeit, sie braucht mehr Schwarz. */
-  dunkler?: boolean;
+  /** Das Bild ist dort hell, wo ab 1024 px die Uhrzeit steht: ein Schatten in die Ecke. */
+  ecke?: boolean;
   /** Du schreibst dem Coach: die Zeile steht als Nachricht da. */
   frage?: boolean;
   /** Woher Titel, Text und Weg der weissen Haelfte kommen. */
-  coach: { funktion: string } | { usp: string; href: string } | { umbau: true; href: string };
+  coach: { funktion: string } | { usp: string; href: string } | { umbau: true; href: string } | { treff: true; href: string };
   werte?: Wert[];
   antwort?: string[];
+  /** Die App selbst, als Ausschnitt. */
+  app?: React.ComponentProps<typeof AppBlick>;
 };
 
 const STUNDEN: Record<string, Stunde> = {
   "06:52": { bild: "schnuersenkel", coach: { funktion: "Morgennachricht" }, antwort: MORGEN[0].text.split("\n\n") },
   "07:05": { bild: "unterfuehrung", film: "/ki/unterfuehrung.mp4", coach: { usp: "Training auf der Uhr", href: "/geraete" }, werte: MORGENLAUF },
   "12:10": { bild: "fussballschuhe", frage: true, coach: { umbau: true, href: "/funktionen#der-coach" }, antwort: TURNIER_ANTWORT },
-  "12:35": { bild: "teller", coach: { funktion: "Ernährung" }, werte: MITTAGESSEN },
-  "19:00": { bild: "crew", dunkler: true, coach: { funktion: "Analyse" }, werte: LONGRUN },
-  "21:30": { bild: "bordstein", coach: { funktion: "Überlastung" }, werte: BELASTUNG },
+  "12:35": { bild: "teller", coach: { funktion: "Ernährung" }, app: { name: "ernaehrung-heute", quer: [6, 150, 598, 338], hoch: [8, 361, 356, 124], alt: "Die Ernährung in der App: 1460 von 2650 Kilokalorien, 194 von 340 Gramm Kohlenhydrate, darunter Haferflocken, Linsen-Curry mit Reis und Banane mit Nüssen, erfasst per Foto und Chat." } },
+  "19:00": { bild: "crew", ecke: true, coach: { treff: true, href: "/funktionen#trainingsplan" }, app: { name: "plan-woche", quer: [172, 52, 512, 282], hoch: [172, 52, 342, 282], alt: "Der Wochenplan in der App: am Dienstag der lockere Dauerlauf mit Haken und der Lauftreff um 19:00 als vereinbarter Termin, am Mittwoch Ruhetag, am Donnerstag Intervalle." } },
+  "21:30": { bild: "bordstein", coach: { funktion: "Überlastung" }, app: { name: "analyse-heute", quer: [796, 128, 404, 205], alt: "Die Belastungs-Balance in der App: 0.84, im sicheren Bereich." } },
 };
 
 function coachText(c: Stunde["coach"]): { titel: string; text: string; href: string; name: string } {
   if ("umbau" in c) {
     const { kopf, text } = inhalt("start/umbau.md");
     return { titel: kopf.titel, text, href: c.href, name: "Der Coach" };
+  }
+  if ("treff" in c) {
+    const { kopf } = inhalt("start/tag.md");
+    if (!kopf.treff_titel || !kopf.treff_text) throw new Error("content/start/tag.md: treff_titel oder treff_text fehlt.");
+    return { titel: kopf.treff_titel, text: kopf.treff_text, href: c.href, name: "Trainingsplan" };
   }
   const datei = "usp" in c ? "start/usp.md" : "start/funktionen.md";
   const name = "usp" in c ? c.usp : c.funktion;
@@ -76,7 +91,8 @@ export default function Tag() {
         <p>{kopf.links}</p>
         <p>{kopf.rechts}</p>
       </header>
-      <ol>
+      <p className="tag-wischen">{kopf.wischen}</p>
+      <ol className="tage">
         {teile.map((t) => {
           const s = STUNDEN[t.titel];
           if (!s) throw new Error(`content/start/tag.md: ${t.titel} hat keinen Eintrag in components/start/Tag.tsx (STUNDEN).`);
@@ -86,8 +102,8 @@ export default function Tag() {
               <p className="stunde-uhr">
                 <time dateTime={t.titel}>{t.titel}</time>
               </p>
-              <div className="stunde-du">
-                <KiBild name={s.bild} schleier={s.dunkler ? "stark" : "unten"} sizes="(min-width: 1024px) 50vw, 100vw" className="absolute inset-0" bildKlasse={s.film ? "" : "parallax"} />
+              <div className={s.ecke ? "stunde-du stunde-ecke" : "stunde-du"}>
+                <KiBild name={s.bild} schleier="unten" sizes="(min-width: 1024px) 50vw, 86vw" className="absolute inset-0" bildKlasse={s.film ? "" : "parallax"} />
                 {s.film && (
                   <>
                     <video className="held-film" autoPlay muted loop playsInline disablePictureInPicture aria-hidden="true" tabIndex={-1}>
@@ -112,6 +128,11 @@ export default function Tag() {
                     {s.antwort.map((a) => (
                       <p key={a}>{a}</p>
                     ))}
+                  </div>
+                )}
+                {s.app && (
+                  <div className="hebe">
+                    <AppBlick {...s.app} />
                   </div>
                 )}
                 {s.werte && (
