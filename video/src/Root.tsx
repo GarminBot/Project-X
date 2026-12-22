@@ -19,6 +19,7 @@ import { MxReel, MxTitel } from "./mx/MxReel";
 import { DAUER as MX_DAUER, FPS as MX_FPS } from "./mx/daten";
 import { Selbstversuch, SelbstversuchTitel } from "./selbstversuch/Selbstversuch";
 import { DAUER as SV_DAUER } from "./selbstversuch/daten";
+import { Immer, IMMER_DAUER } from "./immer/Immer";
 import { KARUSSELLS } from "./karussell";
 
 const GleicheFrage1: React.FC<{ ton?: boolean }> = (p) => <GleicheFrageFolge folge={FOLGE1} {...p} />;
@@ -49,6 +50,9 @@ export const Root: React.FC = () => (
     <Composition id="Selbstversuch" component={Selbstversuch} durationInFrames={SV_DAUER} fps={FPS} width={1080} height={1920} />
     {/* Als Komposition mit 30 fps, nicht als <Still>: ein Still zaehlt mit 1 fps, startFrom={9} waere dann Sekunde 9 der Aufnahme (dort steht das Kontrollzentrum) */}
     <Composition id="SelbstversuchTitel" component={SelbstversuchTitel} durationInFrames={1} fps={FPS} width={1080} height={1920} />
+    {/* Anzeige «Irgendwas ist immer» (IMMER.md): 15 Sekunden, zwei Fassungen; Filmszenen aus public/immer (lokal) */}
+    <Composition id="ImmerTurnier" component={Immer} durationInFrames={IMMER_DAUER} fps={FPS} width={1080} height={1920} defaultProps={{ fassung: "a" as const }} />
+    <Composition id="ImmerNacht" component={Immer} durationInFrames={IMMER_DAUER} fps={FPS} width={1080} height={1920} defaultProps={{ fassung: "b" as const }} />
     {/* Karussell-Folien im Bild des Reels (KARUSSELL.md): je Folie ein Standbild 1080×1350, als Komposition mit 30 fps */}
     {KARUSSELLS.flatMap((k) => k.folien.map((Folie, i) => <Composition key={`${k.name}-${i}`} id={`Karussell-${k.name}-${i + 1}`} component={Folie} durationInFrames={1} fps={FPS} width={1080} height={k.hoehe ?? 1350} />))}
   </>
