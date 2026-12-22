@@ -133,6 +133,29 @@ test("jede Fassung liegt da, unter 40 MB, mit dem Inhaltsverzeichnis vorn und in
   assert.match(FILM.hoch.video, /-\d+\.mp4$/);
 });
 
+test("der Film ist so lang, wie der Titel sagt: 67 Sekunden, im Player 1:07", () => {
+  // Der Titel nennt die Zahl, der Player zeigt die abgerundete Laenge der Datei.
+  for (const f of FORMATE) {
+    const b = readFileSync(path.join(PUBLIC, f.video));
+    const i = b.indexOf("mvhd") + 4;
+    assert.equal(b[i], 0, `${f.video}: mvhd in Fassung 1, hier nicht gelesen`);
+    const sekunden = b.readUInt32BE(i + 16) / b.readUInt32BE(i + 12);
+    assert.equal(Math.floor(sekunden), FILM.sekunden, `${f.video} dauert ${sekunden.toFixed(2)} s`);
+  }
+});
+
+// Seit der Film von Rand zu Rand geht (22.12.2026), laegen Lautstaerke und
+// Vollbild unter dem Siegel mit den Bewertungen, das unten rechts schwebt.
+test("das Siegel mit den Bewertungen gleitet hinter dem Film durch", () => {
+  const css = readFileSync(path.join(SITE, "app", "globals.css"), "utf8");
+  const siegel = readFileSync(path.join(SITE, "components", "BewertungsHinweis.tsx"), "utf8");
+  const film = Number(/\n {2}\.kino \{[^}]*z-index: (\d+);/.exec(css)?.[1]);
+  const oben = Number(/\bz-(\d+)\b/.exec(/className="(bewertung-schwebt[^"]*)"/.exec(siegel)?.[1] ?? "")?.[1]);
+  const hinweis = Number(/\n {2}\.hinweis \{[^}]*z-index: (\d+);/.exec(css)?.[1]);
+  assert.ok(film > oben, `Film auf Ebene ${film}, Siegel auf ${oben}`);
+  assert.ok(film < hinweis, "der Hinweis zum ersten Besuch muss ueber dem Film liegen");
+});
+
 test("beide Titelbilder sind klein — der Browser laedt auch das des versteckten Formats", () => {
   // Gemessen in Chromium (18.10.2026): zwei <video poster>, eines davon mit
   // display:none, laden BEIDE Bilder. So entschieden, weil das Titelbild dann

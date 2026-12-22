@@ -1867,43 +1867,52 @@
     }
   }
 
-  /* Der Film: seine Laenge so hoch wie er selbst. */
-  .kino > div {
+  /* Der Film: oben der Titel mit der grossen Zahl, darunter das Bild von Rand
+     zu Rand. Ebene 21, ueber dem Siegel mit den Bewertungen (20): es deckte
+     sonst Lautstaerke und Vollbild zu. Der Hinweis zum ersten Besuch (30) und
+     die Kopfzeile (40) bleiben darueber. */
+  .kino {
+    position: relative;
+    z-index: 21;
+    padding-bottom: 28px;
+    background: var(--papier);
+  }
+  .kino header {
     display: grid;
-    gap: 26px;
-    padding-block: 52px;
+    gap: 14px;
+    padding-block: 52px 28px;
   }
   .kino h2 {
     font-family: var(--font-plakat);
-    font-size: 36px;
+    font-size: clamp(34px, 11vw, 54px);
     font-weight: 600;
     line-height: 0.84;
     text-transform: uppercase;
   }
+  .kino h2 span {
+    font-size: 1.9em;
+    font-weight: 700;
+    line-height: 0.72;
+    letter-spacing: -0.02em;
+  }
   .kino p {
     max-width: 34rem;
-    margin-top: 14px;
     font-size: 17px;
     line-height: 1.5;
     color: var(--grau);
   }
   @media (min-width: 1024px) {
-    .kino > div {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      align-items: center;
-      gap: 40px;
-      padding-block: 120px;
+    .kino {
+      padding-bottom: 48px;
+    }
+    .kino header {
+      grid-template-columns: max-content minmax(0, 1fr);
+      align-items: end;
+      gap: 56px;
+      padding-block: 88px 44px;
     }
     .kino h2 {
-      font-size: clamp(40px, 3.5vw, 64px);
-    }
-    .kino h2 span {
-      display: block;
-      margin: 0.04em 0 -0.02em -0.03em;
-      font-size: clamp(190px, 18vw, 320px);
-      font-weight: 700;
-      line-height: 0.74;
-      letter-spacing: -0.02em;
+      font-size: clamp(60px, 6vw, 108px);
     }
     .kino p {
       font-size: 18px;
@@ -1913,8 +1922,10 @@
   /* ----------------------------------------------------------------------
      Die Treppe (components/start/Schritte.tsx): vom Schwarz ins Weiss.
      ---------------------------------------------------------------------- */
+  /* Luft oben: die Punkte von „läuft" ragen aus der Zeile, und der Film
+     darueber liegt eine Ebene hoeher. */
   .stufen > h2 {
-    padding-bottom: 32px;
+    padding-block: 24px 32px;
   }
   .stufe {
     padding-block: 22px 20px;

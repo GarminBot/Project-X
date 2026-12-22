@@ -5489,3 +5489,11 @@ Fynn: „Hole den Zweig website-vorlage … Leg dafür einen eigenen Zweig an, p
 - **Wächter:** einer neu (Testknopf mitten auf der Seite). `wissenWege.test` angepasst: vorne der feste Laufartikel, dahinter die neusten zwei, vorher die neusten drei. Grund ist der Auftrag „Laufen zuerst“.
 - **Gemessen:** Website-Tests 249/249, `tsc` ohne Fehler, ESLint 0 Fehler. Kein seitliches Rollen auf 18 Breiten von 320 bis 2560, keine Konsolenfehler, bei reduzierter Bewegung kein Video und keine Animation. App-Tests, die Website-Dateien lesen: 189 von 203 grün, 4 übersprungen; dieselben 10 Dateien starten ohne `web/.env.local` nicht.
 - **Nicht geprüft:** Safari und echte Handys.
+
+**Fünfter Nachtrag am selben Tag, der Film gross** (Fynn: „ich finde es auch cool. das video … sag anstessen sniixx in 67 sekunden und füge das video etwas anderst ein, so ist es viel zu klein“).
+
+- **Grösse:** von Rand zu Rand statt höchstens 720 px; bei 1440×900 sind es 1440×810, am Handy (390) 390×693. Titel mit grosser 67 darüber.
+- **67 Sekunden:** der Film dauerte 68,0 s. Fassung 4 ist ohne neues Kodieren um eine Zehntelsekunde gekürzt, der Player zeigt 1:07. Die Titelbilder sind dieselben.
+- **Gefunden und behoben:** das Bewertungssiegel deckte Lautstärke und Vollbild zu und gleitet jetzt hinter dem Film-Abschnitt durch (`z-20` gegen 21). Dieser schnitt darauf die Punkte von „läuft“ im nächsten Titel ab.
+- **Gemessen:** beide Formate spielen in Edge mit Ton bis zum Ende. Website-Tests 251/251 (zwei neu: Länge der Datei gleich Titel, Siegel unter dem Film), `tsc` ohne Fehler, ESLint 0 Fehler.
+- **Nicht geprüft:** Safari und echte Handys.

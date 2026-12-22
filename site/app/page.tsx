@@ -100,7 +100,7 @@ export default function StartSeite() {
   const artikel = startArtikel(wissen.zuerst);
   const film = inhalt("start/film.md").kopf;
   const knopf = hero.knopf || `${ZAHLEN.probezeit_tage} Tage kostenlos testen`;
-  // „Sniixx in 68 Sekunden.": die Zahl steht so gross wie der Film daneben.
+  // „Sniixx in 67 Sekunden.": die Zahl steht groesser als die Worte.
   const [vorZahl, nachZahl] = film.titel.split(String(FILM.sekunden));
   if (nachZahl === undefined) throw new Error(`content/start/film.md: der Titel nennt nicht ${FILM.sekunden} Sekunden (lib/film.ts).`);
 
@@ -177,19 +177,17 @@ export default function StartSeite() {
         </div>
       </section>
 
-      {/* 7. Der Film — klein, wie Fynn ihn wollte (components/Film.tsx), daneben seine Laenge in voller Hoehe. */}
+      {/* 7. Der Film, von Rand zu Rand (components/Film.tsx), darueber Titel und Satz. */}
       <section id="film" className="kino">
-        <div className="breit">
-          <div>
-            <h2 className="hebe">
-              {vorZahl}
-              <span>{FILM.sekunden}</span>
-              {nachZahl}
-            </h2>
-            <p className="hebe">{film.untertitel}</p>
-          </div>
-          <Film className="hebe" />
-        </div>
+        <header className="breit">
+          <h2 className="hebe">
+            {vorZahl}
+            <span>{FILM.sekunden}</span>
+            {nachZahl}
+          </h2>
+          <p className="hebe">{film.untertitel}</p>
+        </header>
+        <Film className="hebe" />
       </section>
 
       {/* 8. Vier Schritte, eine Treppe aus dem Schwarz ins Weiss. */}
