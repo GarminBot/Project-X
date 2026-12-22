@@ -5,9 +5,9 @@
  *
  *   0 – immer      treibend, vom ersten Bild an voll (Bassdrum auf jedem Schlag)
  *   immer – stopp  enger: Klatscher, offene Hats, Wirbel in den Stopp
- *   stopp – antwort Stille: nur ein tiefer Nachhall und zwei Herzschläge
- *   antwort – krete  der Plan ordnet sich: Zupfer, Fläche, Anstieg
- *   krete – schluss  Auflösung nach F-Dur, alles offen
+ *   stopp – antwort Stille: nur ein tiefer Nachhall
+ *   antwort – lauf  der Plan ordnet sich: Zupfer, Fläche, Anstieg
+ *   lauf – schluss  Auflösung nach F-Dur, alles offen
  *   schluss        Schlag, Akkord, zwei Glocken, ausklingen
  */
 (function () {
@@ -48,8 +48,8 @@
       // ── Der Plan ordnet sich ──
       musikFilter.frequency.setValueAtTime(20000, Z.stopp);
       musikFilter.frequency.setValueAtTime(1400, Z.stopp + 0.31);
-      musikFilter.frequency.exponentialRampToValueAtTime(18000, Z.krete - 0.05);
-      musikFilter.frequency.setValueAtTime(20000, Z.krete);
+      musikFilter.frequency.exponentialRampToValueAtTime(18000, Z.lauf - 0.05);
+      musikFilter.frequency.setValueAtTime(20000, Z.lauf);
       const auf = [["Bb", 4], ["C", 4]];
       let t0 = 6.0;
       for (const [n, anzahl] of auf) { w.pad(t0, anzahl * SCHLAG, AK[n].pad, 1.1, 1500, 4200); t0 += anzahl * SCHLAG; }
@@ -60,13 +60,13 @@
         if (b >= 2) w.kick(t, 0.55 + 0.05 * b);
         if (b >= 4) w.hat(t + SCHLAG / 2, 0.8, false, 0.3);
       }
-      w.riser(8.0, Z.krete, 0.75); w.wirbel(9.0, Z.krete - 0.02); w.rueckwaerts(9.2, Z.krete, 0.9);
-      // ── Die Krete: F-Dur, offen ──
-      w.einschlag(Z.krete, 0.8); w.becken(Z.krete, 1.1, 2.6);
+      w.riser(8.0, Z.lauf, 0.75); w.wirbel(9.0, Z.lauf - 0.02); w.rueckwaerts(9.2, Z.lauf, 0.9);
+      // ── Draussen: F-Dur, offen ──
+      w.einschlag(Z.lauf, 0.8); w.becken(Z.lauf, 1.1, 2.6);
       const oben = ["F", "F", "C", "C", "Bb"];
-      w.pad(Z.krete, 2 * SCHLAG, AK.F.pad, 1.5, 5200); w.pad(Z.krete + 2 * SCHLAG, 2 * SCHLAG, AK.C.pad, 1.5, 5600); w.pad(Z.krete + 4 * SCHLAG, SCHLAG, AK.Bb.pad, 1.5, 6000);
-      for (let b = 0; Z.krete + b * SCHLAG < Z.schluss - 1e-6; b++) {
-        const t = Z.krete + b * SCHLAG, a = AK[oben[b]];
+      w.pad(Z.lauf, 2 * SCHLAG, AK.F.pad, 1.5, 5200); w.pad(Z.lauf + 2 * SCHLAG, 2 * SCHLAG, AK.C.pad, 1.5, 5600); w.pad(Z.lauf + 4 * SCHLAG, SCHLAG, AK.Bb.pad, 1.5, 6000);
+      for (let b = 0; Z.lauf + b * SCHLAG < Z.schluss - 1e-6; b++) {
+        const t = Z.lauf + b * SCHLAG, a = AK[oben[b]];
         w.kick(t, 1); if (b % 2 === 1) w.klatsch(t, 0.9);
         w.hat(t + SCHLAG / 2, 1, true, 0.3);
         for (let x = 0; x < 2; x++) w.bass(t + (x * SCHLAG) / 2, SCHLAG / 2 - 0.02, a.bass, 0.95);
@@ -81,16 +81,11 @@
     }
     // ── Klänge ──
     w.einschlag(Z.stopp, 0.3);
-    if (opt.fassung === "b") w.herz(Z.stopp + 0.45, 0.9);
     for (const c of cues) {
       const t = S(c.bild);
-      if (c.art === "zeichnen") w.zeichnen(t, S(c.i));
-      else if (c.art === "whoosh") w.whoosh(t, 0.42, 0.9);
+      if (c.art === "whoosh") w.whoosh(t, 0.42, 0.9);
       else w[c.art](t, c.i);
     }
-    // Die Bälle rollen zurück: ein langer Sog den Hang hinauf
-    w.rueckwaerts(Z.antwort, Z.antwort + 1.1, 0.35); w.whoosh(Z.antwort, 1.0, 0.7, -1);
-    w.whoosh(Z.krete - 0.3, 0.45, 1); // die Karte fällt weg
     w.pop(Z.schluss + 0.2, 2, 0.8); // der Knopf
   };
 })();

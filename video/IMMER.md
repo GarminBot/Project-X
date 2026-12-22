@@ -1,33 +1,38 @@
 # Anzeige «Irgendwas ist immer»
 
-15 Sekunden, 1080×1920, 30 Bilder, für Meta und TikTok (bezahlt). Freigegeben von Fynn am 22.12.2026 («Passt, Clip bauen»).
-Idee: Der Plan ist nie das Problem, das Leben ist es. Was dazwischenkommt, liegt buchstäblich auf dem Laufweg, und der
-Coach räumt es weg. Blick aus den eigenen Augen, **keine Menschen, keine Hände, keine KI-Gesichter**.
+15 Sekunden, 1080×1920, 30 Bilder, für Meta und TikTok (bezahlt). Idee: Der Plan ist nie das Problem, das Leben ist es.
+Turnier, Umzug, Überstunden, Erkältung: eine Nachricht an den Coach, und die Woche passt wieder.
 
-| Fassung | Haken | Auflösung | `utm_content` |
-|---|---|---|---|
-| A `ImmerTurnier` | «Samstag Turnier. Und mein Longrun?» (Flut aus Fussbällen) | Chat: Turnier dazu, Radtour auf Freitag (60 statt 90), Longrun 80 statt 100 | `immer-turnier` |
-| B `ImmerNacht` | «Dritte kurze Nacht. Heute Intervalle?» (Bett auf dem Weg) | HRV drei Nächte unter der Norm, Intervalle werden zum lockeren Lauf | `immer-nacht` |
+Das ist die zweite Fassung. Die erste (Flut aus Fussbällen, Bett auf dem Laufweg, Krete, ohne Menschen) hat Fynn am 22.12.2026
+abgelehnt: «das sieht zu sehr nach ki aus. es dürfen schon auch leute zu sehen sein, oder zumindest teile von menschen.»
+Damit gilt «keine KI-Menschen» (AUFTRAG-MARKETING-AGENTUR.md) für diese Anzeige nicht. Sonst bleibt die Regel, wie sie ist.
 
-Ziel-Adresse: `https://sniixx.com/?utm_source=meta&utm_medium=paid&utm_campaign=immer-winter-2026&utm_content=<oben>`
+Ziel-Adresse: `https://sniixx.com/?utm_source=meta&utm_medium=paid&utm_campaign=immer-winter-2026&utm_content=immer-turnier`
 
 ## Ablauf
 
 | Zeit | Bild | Text |
 |---|---|---|
-| 0–2.5 | Flut (A) oder Bett (B), Logo oben links bis 3 s | Haken ab Bild 0 |
-| 2.5–4.5 | die anderen Hindernisse | «Irgendwas ist immer.» |
-| 4.5–5.5 | alles steht, die Musik auch, die App-Karte fährt ein | «Schreib es deinem Coach.» / «Dein Coach sieht es.» |
-| 5.5–10 | App-Ansicht aus dem Demo-Konto, die Bälle rollen zurück | «Eine Nachricht. / Intervalle raus. Der Plan ist neu.» |
-| 10–12.5 | Krete über dem Nebelmeer | «Dein Coach denkt voraus. Du trainierst.» |
+| 0–1 | Schuss im Matsch, Logo oben links bis 3 s | «Samstag Turnier.» ab Bild 0 |
+| 1–2.5 | er steht im Flur, Ball unter dem Arm, Laufschuhe in der Hand, schaut ratlos in die Kamera | «Und mein Longrun?» |
+| 2.5–4.5 | Sofa klemmt im Treppenhaus, Überstunden in der Küche, sie niest | «Irgendwas ist immer.» |
+| 4.5–5 | er sitzt am Boden und tippt, die Musik reisst ab | «Schreib es deinem Coach.» |
+| 5–9.1 | App-Ansicht aus dem Demo-Konto, er bleibt unscharf dahinter | «Eine Nachricht. Der Plan ist neu.» |
+| 9.1–10 | er schmunzelt | |
+| 10–12.5 | Lauf von hinten, Pfütze, Selfie | «Dein Coach denkt voraus. Du trainierst.» |
 | 12.5–15 | Schlusskarte dunkel, Original-Logo | «14 Tage kostenlos testen», «Ohne Karte · sniixx.com» |
 
 ## Regeln, die man sonst verletzt
 
+- **Nach Handy aussehen, nicht nach Kino.** Normale Leute, volle Räume, graues Licht, Echtzeit, harte Schnitte. Keine Zooms, Blitze oder
+  Lichteffekte über dem Film. Kinolook, Nebelmeer und surreale Bilder waren der Grund für die Ablehnung.
+- **Die Leute sind erfunden.** Nie als Kunden, Tester oder mit einem Ergebnis zeigen oder zitieren.
+- **Jede Szene Bild für Bild nach Marken absuchen.** Das Modell malt von sich aus bekannte Zeichen auf Hosen, Schuhe und Pullover
+  (in «kick» übermalt, siehe `ZEICHEN` in `werkzeug/immer-szenen.py`; in «kueche» steht ab 1.9 s Schrift auf dem Pullover, darum endet das Stück vorher).
 - **Logo nur aus [`marke/logo/`](../marke/logo/LIESMICH.md)**, als Datei eingebunden (`public/logo/`), nie als nachgebaute Pfade.
 - **«Filmszenen: KI-generiert» bleibt im Bild**, solange eine KI-Szene läuft (AI Act Art. 50, AUFTRAG-MARKETING-AGENTUR.md).
   Beim Hochladen zusätzlich den KI-Schalter der Plattform setzen.
-- **Hellrot im Text nur für das Problem** (Longrun?, Intervalle?), nie für die Lösung.
+- **Hellrot im Text nur für das Problem** (Longrun?), nie für die Lösung.
 - Jeder Satz geht durch `pruefeText` (`web/lib/marketing/pruefung.ts`). Ändert sich die Probezeit, stimmen Knopf und Stimme nicht mehr.
 - Nichts Wichtiges unter 1440 px und in den rechten 140 px, oben 200 px frei ([REEL.md](REEL.md)).
 
@@ -35,27 +40,36 @@ Ziel-Adresse: `https://sniixx.com/?utm_source=meta&utm_medium=paid&utm_campaign=
 
 ```bash
 cd video
-node werkzeug/immer-szenen.mjs <Ordner mit den drei Originalen>   # nur, wenn public/immer/*.mp4 fehlen
-node werkzeug/immer.mjs ImmerTurnier ImmerNacht                   # Bild, stumm (je rund 90 s)
-node ton/baue-ton.mjs --immer=a && node ton/baue-ton.mjs --immer=b
-node ton/immer-mischen.mjs a && node ton/immer-mischen.mjs b      # out/immer/sniixx-immer-*.mp4, mit und ohne Stimme
+python werkzeug/immer-szenen.py <Ordner mit den neun Originalen>   # nur, wenn public/immer/*.mp4 fehlen; braucht opencv-python-headless
+node werkzeug/immer.mjs ImmerTurnier                               # Bild, stumm (rund 80 s)
+node ton/baue-ton.mjs --immer=ja && node ton/immer-mischen.mjs     # out/immer/sniixx-immer-turnier.mp4, mit und ohne Stimme
 ```
 
-`node werkzeug/immer.mjs ImmerTurnier --bilder=0,75,240` macht Standbilder. Zeiten und Sätze stehen nur in
-`src/immer/daten.ts`; Bild, Musik und Geräusche lesen sie dort. Wer dort etwas verschiebt, schiebt die Stimme in
+`node werkzeug/immer.mjs ImmerTurnier --bilder=0,75,240` macht Standbilder. Zeiten, Sätze und Schnittliste stehen nur in
+`src/immer/daten.ts`; Bild, Musik und Originalton lesen sie dort. Wer dort etwas verschiebt, schiebt die Stimme in
 `ton/immer-mischen.mjs` (`STIMME`) mit.
+
+Die Originale haben 24 Bilder pro Sekunde, der Film 30. `immer-szenen.py` rechnet Zwischenbilder in Echtzeit: Schneller abspielen sieht bei
+Menschen gehetzt aus. Der Bewegungsfluss ist absichtlich stark geglättet, sonst reissen schnelle Schuhe auseinander.
 
 ## Quellen (Higgsfield)
 
-Rund 107 Credits. Die Originale (720×1280, 24 Bilder, mit Ton) liegen nicht im Repo, sie sind bei Higgsfield über die Kennung abrufbar.
+Rund 42 Credits für diese Fassung, 107 für die abgelehnte. Verfahren: Standbild mit Soul V2, Stil «Old smartphone» (0.12 Credits), Fehler und Marken
+mit Seedream 5.5 korrigiert (1 Credit), dann mit Grok Imagine Video 1.5 Lite bewegt (1 Credit je Sekunde, 720×1280, mit Ton).
+Die Originale liegen nicht im Repo, sie sind bei Higgsfield über die Kennung abrufbar.
 
-| Datei | Kennung | Modell |
+| Datei | Kennung | Länge |
 |---|---|---|
-| `baelle.mp4` (5 s, vom leeren Weg zur Flut) | `2c608e9b-a735-4692-85e2-fb3b2e9e6268` | Seedance 2.6 |
-| `bett.mp4` (5 s) | `8f5bf0ac-225d-4c53-b267-d31d3e0121f2` | Seedance 2.6 |
-| `krete.mp4` (4 s) | `1abb7176-f433-495c-9889-a4e92953d6a1` | Seedance 2.6 |
-| `stimme-a.mp3`, `stimme-b.mp3` (versioniert) | Stimme «Nora», `d081b915-6623-4a44-bacf-80d0f1c90a03` | Eleven v4 |
+| `kick.mp4` | `342bab4a-2815-4cfe-b396-ddaa23dc3a94` | 3 s |
+| `flur.mp4` | `4de226bf-3d26-4152-b0e1-107ebc3917ac` | 3 s |
+| `sofa.mp4` | `337d9e7e-6684-4320-ae10-a14566f0cea1` | 3 s |
+| `kueche.mp4` | `f35f2171-433f-4048-abba-5481a529a435` | 3 s |
+| `niesen.mp4` | `05dcec47-c686-4352-a788-ea827fec9a2b` | 3 s |
+| `tippen.mp4` | `7fac24e7-8ff7-41a1-8339-9976b961ea33` | 6 s |
+| `strasse.mp4` | `a4e3b350-529e-4acd-ae78-32c0624d32da` | 3 s |
+| `pfuetze.mp4` | `ac6f867c-353d-4910-985d-1dad4a1bfc0e` | 3 s |
+| `selfie.mp4` | `f989531e-68ec-48da-8d75-ff7f471812c1` | 4 s |
+| `stimme.mp3` (versioniert) | Stimme «Nora», `d081b915-6623-4a44-bacf-80d0f1c90a03`, Eleven v4 | |
 
-Startbilder: `94c853f4-2fab-439e-86e1-ac65282fbef4` (leerer Weg), `eed6b586-5731-416f-9e85-16852a7e8b6a` (Flut),
-`19921d5d-9f4d-4c1e-b336-bc70c89ec8b1` (Bett), `728add6e-d627-48d4-9bc9-5d76cd149ceb` (Krete), alle Seedream 5.5 oder Nano Banana 3.
-Die Musik ist eigene (`ton/immer.js` auf `ton/synth.js`), die Geräusche stammen aus den Filmszenen.
+Die Musik ist eigene (`ton/immer.js` auf `ton/synth.js`), die Geräusche sind der Originalton der Szenen (`*.m4a`, versioniert).
+In «kick» rufen Zuschauer Englisch, dort bleibt nur der Schuss.

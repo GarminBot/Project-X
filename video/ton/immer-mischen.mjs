@@ -1,45 +1,47 @@
 // Mischt den Ton der Anzeige «Irgendwas ist immer» (IMMER.md) und legt ihn unter das stumme Bild:
-// eigene Musik (public/ton/immer-<f>.wav), die Originalgeräusche der Filmszenen und die Stimme.
-//   node ton/baue-ton.mjs --immer=a && node ton/immer-mischen.mjs a
-// Ergebnis: out/immer/sniixx-immer-<fassung>.mp4 und …-ohne-stimme.mp4 (-14 LUFS, Spitze höchstens -1.5 dBTP)
-// Die Szenen laufen 1.25-mal so schnell (24er-Material Bild für Bild auf 30 fps), der Ton zieht mit.
+// eigene Musik (public/ton/immer.wav), die Originalgeräusche der Filmszenen und die Stimme.
+//   node ton/baue-ton.mjs --immer=ja && node ton/immer-mischen.mjs
+// Ergebnis: out/immer/sniixx-immer-turnier.mp4 und …-ohne-stimme.mp4 (-14 LUFS, Spitze höchstens -1.5 dBTP)
+// Bild und Originalton lesen dieselbe Schnittliste (SCHNITTE in daten.ts), beides in Echtzeit.
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { T, FPS, DAUER } from "../src/immer/daten.ts";
+import { T, FPS, DAUER, SCHNITTE } from "../src/immer/daten.ts";
 
 const WURZEL = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const P = (...x) => path.join(WURZEL, ...x);
-const f = process.argv[2];
-if (f !== "a" && f !== "b") throw new Error("Fassung a oder b angeben");
 const s = (bild) => bild / FPS;
 const LAENGE = s(DAUER);
 mkdirSync(P("out", "immer"), { recursive: true });
 
-/** Geräusche: Datei, ab Quellbild (24 fps), Zeit im Film, Dauer im Film, Pegel in dB, rückwärts */
-const krete = ["krete.m4a", 0, s(T.krete), s(T.schluss - T.krete), -10];
-const zurueck = ["baelle.m4a", 30, s(T.antwort), 2.9, -15, true];
-const GERAEUSCH = {
-  a: [["baelle.m4a", 46, 0, 2.5, -5], ["bett.m4a", 16, 2.5, 1, -5], ["bett.m4a", 60, 3.5, 1, -5], zurueck, krete],
-  b: [["bett.m4a", 0, 0, 2.5, -5], ["bett.m4a", 76, 2.5, 1, -5], ["baelle.m4a", 90, 3.5, 1, -5], zurueck, krete],
-}[f];
+/**
+ * Originalton je Szene: Pegel in dB (gemessen: flur, tippen und die Laufszenen sind fast stumm, sofa und niesen laut), Ausklang
+ * über den Schnitt hinaus in s, und wo nötig nur ein Stück der Quelle (von, bis in s): in «kick» rufen
+ * Zuschauer auf Englisch, darum bleibt dort nur der Schuss.
+ */
+const PEGEL = { kick: [0, 0, [0.6, 0.78]], flur: [14, 0], sofa: [-4, 0.1], kueche: [8, 0], niesen: [-1, 0.2], tippen: [12, 0], strasse: [12, 0], pfuetze: [22, 0.15], selfie: [14, 0] };
+/** Geräusche: Datei, ab (Quelle, s), Zeit im Film, Dauer, Pegel in dB */
+const GERAEUSCH = SCHNITTE.map(({ datei, von, bis, ab }) => {
+  const [db, aus, stueck] = PEGEL[datei];
+  const q0 = Math.max(ab / FPS, stueck?.[0] ?? 0), q1 = Math.min((ab + bis - von) / FPS + aus, stueck?.[1] ?? Infinity);
+  return [`${datei}.m4a`, q0, s(von) + q0 - ab / FPS, q1 - q0, db];
+}).filter(([, , , dauer]) => dauer > 0.12);
 /** Stimme: Datei, von, bis (Quelle), Zeit im Film */
-const EN = [["stimme-a.mp3", 11.12, 12.78, 10.05], ["stimme-a.mp3", 13.03, 13.92, 11.62], ["stimme-a.mp3", 14.71, 17.02, 12.72]];
-const STIMME = {
-  a: [["stimme-a.mp3", 0, 1.28, 0.1], ["stimme-a.mp3", 1.82, 2.84, 1.36], ["stimme-a.mp3", 3.8, 5.17, 2.72], ["stimme-a.mp3", 5.79, 7.12, 4.6], ["stimme-a.mp3", 7.94, 8.89, 7.42], ["stimme-a.mp3", 9.21, 10.4, 8.4], ...EN],
-  b: [["stimme-b.mp3", 0, 1.43, 0.1], ["stimme-b.mp3", 2.31, 3.29, 1.5], ["stimme-a.mp3", 3.8, 5.17, 2.72], ["stimme-b.mp3", 4.01, 5.21, 4.6], ["stimme-b.mp3", 5.85, 6.94, 7.6], ...EN],
-}[f];
+const STIMME = [
+  ["stimme.mp3", 0, 1.28, 0.1], ["stimme.mp3", 1.82, 2.84, 1.36], ["stimme.mp3", 3.8, 5.17, 2.72], ["stimme.mp3", 5.79, 7.12, 4.6], ["stimme.mp3", 7.94, 8.89, 7.42],
+  ["stimme.mp3", 9.21, 10.4, 8.4], ["stimme.mp3", 11.12, 12.78, 10.05], ["stimme.mp3", 13.03, 13.92, 11.76], ["stimme.mp3", 14.71, 17.02, 12.72],
+];
 const TEMPO = 1.08;
 
 function bauen(mitStimme) {
-  const ein = ["-i", P("public", "ton", `immer-${f}.wav`)];
+  const ein = ["-i", P("public", "ton", "immer.wav")];
   const k = [`[0:a]aresample=48000,volume=0dB[musik]`];
   let n = 1;
   const g = [];
-  for (const [datei, ab, zeit, dauer, db, rueck] of GERAEUSCH) {
-    ein.push("-ss", String(ab / 24), "-t", String(dauer * 1.25), "-i", P("public", "immer", datei));
-    k.push(`[${n}:a]aresample=48000,aformat=channel_layouts=stereo,atempo=1.25${rueck ? ",areverse" : ""},afade=t=in:d=0.02,afade=t=out:st=${dauer - 0.06}:d=0.06,volume=${db - (mitStimme && zeit < s(T.stopp) ? 4 : 0)}dB,adelay=${Math.round(zeit * 1000)}:all=1[g${n}]`);
+  for (const [datei, ab, zeit, dauer, db] of GERAEUSCH) {
+    ein.push("-ss", ab.toFixed(3), "-t", dauer.toFixed(3), "-i", P("public", "immer", datei));
+    k.push(`[${n}:a]aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.012,afade=t=out:st=${(dauer - 0.1).toFixed(3)}:d=0.1,volume=${db - (mitStimme && zeit < s(T.immer) ? 3 : 0)}dB,adelay=${Math.round(zeit * 1000)}:all=1[g${n}]`);
     g.push(`[g${n}]`); n++;
   }
   k.push(`${g.join("")}amix=inputs=${g.length}:normalize=0:duration=longest[ger]`);
@@ -58,7 +60,7 @@ function bauen(mitStimme) {
     k.push(`[musik][ger]amix=inputs=2:normalize=0,apad=whole_dur=${LAENGE},asetnsamples=n=64,volume='1-0.684*${rampe}':eval=frame[bettd]`);
     k.push(`[bettd][st]amix=inputs=2:normalize=0,atrim=0:${LAENGE}[summe]`);
   } else k.push(`[musik][ger]amix=inputs=2:normalize=0,apad=whole_dur=${LAENGE},atrim=0:${LAENGE}[summe]`);
-  const roh = P("out", "immer", `roh-${f}${mitStimme ? "" : "-ohne"}.wav`);
+  const roh = P("out", "immer", `roh${mitStimme ? "" : "-ohne"}.wav`);
   execFileSync("ffmpeg", ["-y", "-v", "error", ...ein, "-filter_complex", k.join(";"), "-map", "[summe]", "-ar", "48000", "-ac", "2", "-c:a", "pcm_f32le", roh]);
   return roh;
 }
@@ -67,14 +69,14 @@ function mass(datei, filter = "") {
   const e = r.slice(r.lastIndexOf("Summary:"));
   return { lufs: Number(/I:\s+(-?[\d.]+) LUFS/.exec(e)[1]), spitze: Number(/Peak:\s+(-?[\d.]+) dBFS/.exec(e)[1]) };
 }
-const bild = P("out", "immer", f === "a" ? "ImmerTurnier.mp4" : "ImmerNacht.mp4");
+const bild = P("out", "immer", "ImmerTurnier.mp4");
 for (const mit of [true, false]) {
   const roh = bauen(mit);
   // Zwei Runden: der Begrenzer nimmt etwas Lautheit weg, die zweite Runde gleicht das aus
   let g = -14 - mass(roh).lufs;
   const kette = () => `volume=${g.toFixed(2)}dB,aresample=192000,alimiter=limit=0.79:attack=3:release=60:level=false,aresample=48000`;
   g += -14 - mass(roh, `${kette()},`).lufs;
-  const ziel = P("out", "immer", `sniixx-immer-${f === "a" ? "turnier" : "nacht"}${mit ? "" : "-ohne-stimme"}.mp4`);
+  const ziel = P("out", "immer", `sniixx-immer-turnier${mit ? "" : "-ohne-stimme"}.mp4`);
   execFileSync("ffmpeg", ["-y", "-v", "error", "-i", bild, "-i", roh, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-af", kette(), "-c:a", "aac", "-b:a", "256k", "-t", String(LAENGE), "-movflags", "+faststart", ziel]);
   const m = mass(ziel);
   console.log(`${path.basename(ziel)}: ${m.lufs} LUFS, Spitze ${m.spitze} dBTP, Verstärkung ${g.toFixed(1)} dB`);

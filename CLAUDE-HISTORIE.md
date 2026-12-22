@@ -5438,3 +5438,11 @@ Fynn: «Ich habe eine Einheit gemacht, aber noch immer keine Rückmeldung vom Co
 - **Falle, nur durch Messen gefunden:** `adelay=<ms>` ohne `:all=1` verzögert in ffmpeg nur den ersten Kanal. Die einkanalige Stimme wurde vorher still auf Stereo gebracht, rechts lagen deshalb alle neun Sätze übereinander bei Sekunde 0. Lautheit und Spitze sahen dabei gut aus. Aufgefallen ist es, weil Whisper den ersten Satz in der Mischung nicht erkannte.
 - **Geprüft:** alle Bilder der Fassungen als Bogen (4 bis 5 je Sekunde), Sätze durch `pruefeText`, Mischung −14 LUFS bei höchstens −1.9 dBTP, beide Kanäle gleich laut, jeder Satz per Whisper an seiner Stelle, die Szenen aus `werkzeug/immer-szenen.mjs` bildgleich neu gebaut, `npx tsc --noEmit` in `video/`.
 - **Nicht verifiziert:** wie es klingt (keine Ohren, nur Messwerte und Whisper) und wie die Anzeige läuft (nicht geschaltet).
+
+### Nachtrag am selben Tag: zweite Fassung
+
+- **Rückmeldung Fynn zur ersten:** «das sieht zu sehr nach ki aus. es dürfen schon auch leute zu sehen sein, oder zumindest teile von menschen. aber so ist das extrem kake. mach nochmal.» Beide Fassungen (Fussball-Flut, Bett auf dem Weg, Krete) sind verworfen und aus dem Repo entfernt, sie stehen noch in der Git-Geschichte.
+- **Neu:** eine Fassung mit neun kurzen Alltagsszenen im Handy-Look (Schuss im Matsch, Flur, Sofa im Treppenhaus, Küche, Niesen, Tippen, drei Laufszenen). App-Karte, Sätze, Musik, Stimme und Schlusskarte blieben, die Taktkarte ist leicht verschoben. Verfahren, Kennungen und Regeln: `video/IMMER.md`. Verbrauch rund 42 Credits, mit der ersten rund 149 von 200.
+- **Fallen:** Das Bildmodell malt bekannte Markenzeichen auf Kleider (auf der Hose in «kick» Bild für Bild übermalt). Zwischenbilder von 24 auf 30 fps reissen schnelle Schuhe auseinander, wenn der Bewegungsfluss nicht stark geglättet ist.
+- **Geprüft:** drei bis vier Bilder je Sekunde als Bogen, an vier Szenen zwölf Bilder am Stück, Mischung −14 LUFS bei höchstens −1.9 dBTP, jeder Satz per Whisper an seiner Stelle, `npx tsc --noEmit` in `video/`, `film.test.mjs` 7 von 8 (1 übersprungen, braucht den Website-Export), `fotoSperre.test.mjs` 17 von 17.
+- **Nicht verifiziert:** der Klang (nur gemessen) und die Wirkung (nicht geschaltet).

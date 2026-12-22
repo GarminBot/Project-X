@@ -1,5 +1,5 @@
 // Die Anzeige «Irgendwas ist immer» (IMMER.md): Bild rendern, Ton einlegen.
-//   node werkzeug/immer.mjs ImmerTurnier|ImmerNacht            → out/immer/<name>.mp4 (Bild stumm, CRF 16)
+//   node werkzeug/immer.mjs ImmerTurnier                       → out/immer/<name>.mp4 (Bild stumm, CRF 20)
 //   node werkzeug/immer.mjs ImmerTurnier --bilder=0,75,140     → out/immer/<name>-<bild>.jpg
 // Der Ton kommt danach über ton/immer-mischen.mjs dazu (mit und ohne Stimme).
 // Chrome: $CHROME_SHELL, sonst der aus dem Playwright-Ordner der Umgebung.
@@ -29,7 +29,7 @@ for (const id of ids) {
     for (const frame of bilder) await renderStill({ composition, serveUrl, frame, output: path.join(OUT, `${id}-${String(frame).padStart(3, "0")}.jpg`), imageFormat: "jpeg", jpegQuality: 90, puppeteerInstance: browser, timeoutInMilliseconds: 120000 });
   } else {
     await renderMedia({
-      composition, serveUrl, codec: "h264", outputLocation: path.join(OUT, `${id}.mp4`), puppeteerInstance: browser, crf: 16, muted: true,
+      composition, serveUrl, codec: "h264", outputLocation: path.join(OUT, `${id}.mp4`), puppeteerInstance: browser, crf: 20, muted: true,
       pixelFormat: "yuv420p", imageFormat: "jpeg", jpegQuality: 95, concurrency: 3, x264Preset: "medium", timeoutInMilliseconds: 120000,
     });
   }
