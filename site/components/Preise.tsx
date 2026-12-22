@@ -19,7 +19,7 @@ import { chf, ZAHLEN } from "@/lib/zahlen";
  *
  * Die Zahlungsarten stehen seit dem 20.10.2026 in der Fusszeile, nicht hier.
  */
-export default function Preise({ kompakt = false }: { kompakt?: boolean }) {
+export default function Preise() {
   const karten: { name: string; preis: string; einheit: string; zeilen: React.ReactNode[]; betont: boolean }[] = [
     {
       name: "Monatlich",
@@ -43,14 +43,14 @@ export default function Preise({ kompakt = false }: { kompakt?: boolean }) {
     },
   ];
   return (
-    <div className="staffel grid gap-4 sm:grid-cols-2 lg:gap-6">
+    <div className="staffel grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 lg:gap-6">
       {karten.map((k) => (
-        <div key={k.name} className={["hebe hebt-sich flex flex-col rounded-[4px] border p-5 sm:p-7", k.betont ? "border-akzent bg-toenung" : "border-linie bg-papier"].join(" ")}>
+        <div key={k.name} className={["hebe hebt-sich flex flex-col rounded-[4px] border p-5 lg:p-8", k.betont ? "border-akzent bg-toenung" : "border-linie bg-papier"].join(" ")}>
           <p className="titel-block text-grau">{k.name}</p>
           {/* Ohne .ziffern: unter tabellarischen Ziffern stuende auch der Punkt auf Ziffernbreite („33 . 25“). */}
           <p className="zahl-gross mt-5 text-tinte">
             {k.preis}
-            <span className="ml-3 text-[0.32em] font-medium text-grau">{k.einheit}</span>
+            <span className="ml-3 whitespace-nowrap text-[0.32em] font-medium text-grau">{k.einheit}</span>
           </p>
           <ul className="mt-5 divide-y divide-linie border-y border-linie text-[15px] leading-[1.5] text-grau">
             {k.zeilen.map((z, i) => (
@@ -59,13 +59,11 @@ export default function Preise({ kompakt = false }: { kompakt?: boolean }) {
               </li>
             ))}
           </ul>
-          {!kompakt && (
-            <div className="mt-auto pt-6">
-              <Knopf href={registrierenUrl()} art={k.betont ? "voll" : "leise"}>
-                {ZAHLEN.probezeit_tage} Tage kostenlos testen
-              </Knopf>
-            </div>
-          )}
+          <div className="mt-auto pt-6">
+            <Knopf href={registrierenUrl()} art={k.betont ? "voll" : "leise"}>
+              {ZAHLEN.probezeit_tage} Tage kostenlos testen
+            </Knopf>
+          </div>
         </div>
       ))}
     </div>

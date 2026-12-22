@@ -49,7 +49,7 @@ export default function FunktionenSeite() {
       <Brotkrumen pfad="/funktionen" />
       <UnterseiteKopf kopf={kopf} foto="funktionen" />
       <nav aria-label="Bereiche" className="border-b border-linie">
-        <div className="mx-auto flex w-full max-w-[1280px] flex-wrap gap-x-6 gap-y-2 px-5 py-4 text-[14px] font-medium text-grau sm:px-8">
+        <div className="breit flex flex-wrap gap-x-6 gap-y-2 py-4 text-[14px] font-medium text-grau">
           {teile.map((t) => (
             <a key={t.titel} href={`#${slug(t.titel)}`} className="link-nav">
               {t.titel}
@@ -59,7 +59,7 @@ export default function FunktionenSeite() {
       </nav>
       {teile.map((t, i) => (
         <section key={t.titel} id={slug(t.titel)} className={["scroll-mt-24", i > 0 ? "border-t border-linie" : ""].join(" ")}>
-          <div className="mx-auto grid w-full max-w-[1280px] gap-10 px-5 sm:px-8 abschnitt lg:grid-cols-2 lg:items-center lg:gap-16">
+          <div className="breit grid gap-10 abschnitt lg:grid-cols-2 lg:items-center lg:gap-16">
             <div className={["hebe", i % 2 === 1 ? "lg:order-2" : ""].join(" ")}>
               <p className="ziffern text-[13px] font-semibold text-akzent">0{i + 1}</p>
               <h2 className="mt-3 max-w-[24ch] titel-abschnitt text-tinte">{t.titel}</h2>

@@ -24,7 +24,7 @@ export default function PreiseSeite() {
     <>
       <Brotkrumen pfad="/preise" />
       <UnterseiteKopf kopf={kopf} angebot />
-      <section className="mx-auto w-full max-w-[1280px] px-5 pb-8 sm:px-8">
+      <section className="breit pb-8">
         <Preise />
         <p className="hebe mt-5 text-[14px] text-grau">
           Die Einzelheiten stehen in den{" "}
@@ -34,7 +34,7 @@ export default function PreiseSeite() {
           .
         </p>
       </section>
-      <div className="mx-auto w-full max-w-[1280px] px-5 pb-8 pt-8 sm:px-8">
+      <div className="breit pb-8 pt-8">
         {teile.map((t) => (
           <section key={t.titel} id={slug(t.titel)} className="hebe scroll-mt-24 border-t border-linie py-12 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-14">
             <h2 className="max-w-[20ch] titel-zeile text-tinte">{t.titel}</h2>

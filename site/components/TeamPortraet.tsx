@@ -29,7 +29,7 @@ export default function TeamPortraet({ m, gespiegelt = false, zuerst = false }: 
           <TeamFoto
             name={m.foto}
             variante="gross"
-            sizes="(min-width: 1280px) 528px, (min-width: 1024px) 42vw, (min-width: 640px) 576px, 100vw"
+            sizes="(min-width: 1600px) 660px, (min-width: 1024px) 42vw, (min-width: 640px) 576px, 100vw"
             alt={foto.alt}
             laden={zuerst ? "eager" : "lazy"}
             className="aspect-[3/4] w-full max-w-[36rem] rounded-[4px]"

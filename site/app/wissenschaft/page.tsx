@@ -54,7 +54,7 @@ export default function WissenschaftSeite() {
     <>
       <Brotkrumen pfad="/wissenschaft" />
       <UnterseiteKopf kopf={kopf} foto="wissenschaft" />
-      <div className="mx-auto w-full max-w-[1280px] px-5 pb-8 pt-6 sm:px-8 sm:pt-10">
+      <div className="breit pb-8 pt-6 sm:pt-10">
         {teile.map((t, i) => (
           <Fragment key={t.titel}>
             <section id={slug(t.titel)} className={["scroll-mt-24 py-12", i > 0 ? "border-t border-linie" : ""].join(" ")}>

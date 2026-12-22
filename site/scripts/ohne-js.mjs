@@ -136,7 +136,9 @@ export function ohneJs() {
       ? neu
       : neu.replace("<head>", `<head><!-- ohne-js ${marke} -->`);
     nachher += mitMarke.length;
-    writeFileSync(p, mitMarke);
+    // Nur schreiben, was sich aendert: der zweite Lauf (tests/export.test.mjs)
+    // leerte sonst jede Seite kurz, waehrend andere Tests sie gerade lasen.
+    if (mitMarke !== alt) writeFileSync(p, mitMarke);
   }
 
   // 3. Nachsehen, ob wirklich nichts Fremdes mehr uebrig ist — Tag UND Vorladen.

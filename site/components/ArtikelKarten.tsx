@@ -69,7 +69,7 @@ export default function ArtikelKarten({ liste, reihe = false, ebene = 2, gross =
             <Foto
               name={a.foto}
               bisBreite={KARTE_BIS_BREITE}
-              sizes={drei ? "(min-width: 1280px) 390px, (min-width: 1024px) 30vw, (min-width: 768px) 46vw, 100vw" : "(min-width: 1280px) 600px, (min-width: 768px) 46vw, 100vw"}
+              sizes={drei ? "(min-width: 1600px) 490px, (min-width: 1024px) 30vw, (min-width: 768px) 46vw, 100vw" : "(min-width: 1600px) 750px, (min-width: 768px) 46vw, 100vw"}
               className="aspect-[16/9] rounded-[4px]"
             />
             <p className="mt-5 text-[14px] text-grau">{datumText(a.datum)}</p>

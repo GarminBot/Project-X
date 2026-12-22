@@ -50,7 +50,7 @@ function Kachel({ b }: { b: Beitrag }) {
           <img
             src={bildPfad(b.id, BILD_BREITEN[0])}
             srcSet={BILD_BREITEN.map((w) => `${bildPfad(b.id, w)} ${w}w`).join(", ")}
-            sizes="(min-width: 1280px) 300px, (min-width: 640px) 24vw, 50vw"
+            sizes="(min-width: 1600px) 380px, (min-width: 640px) 24vw, 50vw"
             width={b.breite}
             height={b.hoehe}
             alt=""

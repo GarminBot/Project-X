@@ -101,15 +101,19 @@ function quelltexteMd(dir, aus = []) {
   return aus;
 }
 
-test("die Tokens stehen in globals.css, hell und dunkel — dazu die Nacht und die zwei Kurven", () => {
+test("die Tokens stehen in globals.css, fuer die Seite und die Nacht — dazu Schrift und die zwei Kurven", () => {
   for (const t of ["--papier", "--tinte", "--grau", "--linie", "--akzent", "--toenung"]) {
     const vorkommen = CSS.split(`${t}:`).length - 1;
-    assert.ok(vorkommen >= 2, `${t} muss hell UND dunkel definiert sein`);
+    assert.ok(vorkommen >= 2, `${t} muss fuer die Seite UND fuer .nacht definiert sein`);
   }
   // Seit Signalrot (25.09.2026) dasselbe Rot wie die App (web/app/globals.css).
   assert.ok(CSS.includes("#d92b20"), "das Signalrot der App fehlt");
   assert.ok(!CSS.includes("#1e5c3f"), "das Tannengruen von vorher steht noch in globals.css");
-  assert.ok(/Schibsted Grotesk/.test(CSS), "die Schrift der Richtung A fehlt");
+  // Seit dem 22.12.2026 der Monster-Stil (website-vorlage/ANLEITUNG.md): immer
+  // schwarz, Teko fuer die Titel, Saira fuer den Text statt Schibsted Grotesk.
+  assert.ok(/--font-teko/.test(CSS) && /--font-saira/.test(CSS), "Teko oder Saira fehlt");
+  assert.ok(!/prefers-color-scheme/.test(CSS), "der Stil ist immer schwarz — kein helles Thema");
+  assert.ok(/color-scheme: dark/.test(CSS), "color-scheme: dark fehlt — Formularfelder und Rollbalken waeren hell");
   // Die Nacht setzt nur Tokens neu — sie ist kein zweites Thema.
   const nacht = CSS.slice(CSS.indexOf(".nacht {"), CSS.indexOf("}", CSS.indexOf(".nacht {")));
   assert.ok(nacht.length > 0, ".nacht fehlt");

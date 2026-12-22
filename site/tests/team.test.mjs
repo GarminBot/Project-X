@@ -137,8 +137,7 @@ test("die Fotos bleiben leicht genug für eine Seite, die man auf dem Handy öff
   }
 });
 
-test("Startseite, /ueber und Impressum zeigen das Team aus content/team.md", () => {
-  assert.match(lies("app/page.tsx"), /<TeamAbschnitt \/>/, "die Startseite hat den Team-Abschnitt verloren");
+test("/ueber und Impressum zeigen das Team aus content/team.md", () => {
   const ueber = lies("app/ueber/page.tsx");
   assert.match(ueber, /inhalt\("team\.md"\)/);
   assert.match(ueber, /<TeamPortraet\b/);
@@ -148,8 +147,20 @@ test("Startseite, /ueber und Impressum zeigen das Team aus content/team.md", () 
 const OUT = path.join(SITE, "out");
 const gebaut = existsSync(path.join(OUT, "index.html")) && existsSync(path.join(OUT, "ueber.html"));
 
-test("im Export: beide mit Foto auf Startseite, /ueber und im Impressum", { skip: gebaut ? false : "out/ fehlt — erst `npm run build`" }, () => {
-  const seiten = { "index.html": "quadrat", "ueber.html": "gross", "impressum.html": "quadrat" };
+// Auftrag vom 22.12.2026 (website-vorlage/ANLEITUNG.md): „Fynn und Erich nie auf
+// der Startseite: kein Name, kein Foto, kein Team-Abschnitt.“ Bis dahin verlangte
+// dieser Test das Gegenteil. Geprueft wird der ganze Export samt den Daten fuer
+// die Suche, nicht nur der sichtbare Text. Der Link „Über uns“ bleibt.
+test("im Export: Fynn und Erich stehen nicht auf der Startseite", { skip: gebaut ? false : "out/ fehlt — erst `npm run build`" }, () => {
+  const html = readFileSync(path.join(OUT, "index.html"), "utf8");
+  for (const verboten of [/\bFynn\b/i, /\bErich\b/i, /Zumstein/i, /Kohler/i, /\/team\//, /Vater und Sohn/i]) {
+    assert.doesNotMatch(html, verboten, `index.html enthaelt ${verboten} — auf der Startseite steht niemand vom Team`);
+  }
+  assert.match(html, /href="\/ueber"/, "der Weg zu /ueber fehlt");
+});
+
+test("im Export: beide mit Foto auf /ueber und im Impressum", { skip: gebaut ? false : "out/ fehlt — erst `npm run build`" }, () => {
+  const seiten = { "ueber.html": "gross", "impressum.html": "quadrat" };
   for (const [seite, variante] of Object.entries(seiten)) {
     const html = readFileSync(path.join(OUT, seite), "utf8");
     for (const [name, voll] of [["fynn", "Fynn Zumstein"], ["erich", "Erich Kohler"]]) {

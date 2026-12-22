@@ -23,7 +23,7 @@ export default function FaqSeite() {
   return (
     <>
       <Brotkrumen pfad="/faq" />
-      <header className="mx-auto w-full max-w-[1280px] px-5 pb-10 pt-14 sm:px-8 sm:pb-14 sm:pt-20">
+      <header className="breit pb-10 pt-14 sm:pb-14 sm:pt-20">
         <div className="max-w-[62ch] space-y-5">
           <h1 className="auftritt titel-seite text-tinte">Fragen und Antworten</h1>
           <p className="auftritt text-[18px] leading-[1.5] text-grau sm:text-[21px]" style={{ "--verzug": "100ms" } as React.CSSProperties}>
@@ -38,7 +38,7 @@ export default function FaqSeite() {
           ))}
         </nav>
       </header>
-      <div className="mx-auto w-full max-w-[1280px] px-5 pb-8 sm:px-8">
+      <div className="breit pb-8">
         {gruppen.map((g) => (
           <section key={g.datei} id={slug(g.titel)} className="hebe scroll-mt-24 border-t border-linie py-10 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,3fr)] md:gap-14">
             <h2 className="mb-4 titel-zeile text-tinte md:sticky md:top-28 md:mb-0 md:self-start">{g.titel}</h2>

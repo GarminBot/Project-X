@@ -19,7 +19,7 @@ export default function Aktionsband() {
     <>
       {aktiveAktionen().map((a) => (
         <div key={a.code} data-nosnippet data-aktion={a.code} data-bis={a.bis} data-tage={a.tage} data-probe={ZAHLEN.probezeit_tage} hidden className="border-b border-linie bg-toenung">
-          <p className="mx-auto w-full max-w-[1280px] px-5 py-2.5 text-[14px] leading-[1.45] text-tinte sm:px-8">
+          <p className="breit py-2.5 text-[14px] leading-[1.45] text-tinte">
             <strong className="font-bold">Mit Code {a.code}:</strong> {a.tage} Tage kostenlos.
           </p>
         </div>

@@ -33,7 +33,7 @@ export default function WissenSeite() {
           untertitel: "Was hinter einem Plan steht, der nachrechnet: Periodisierung, Zonen, Tapering, Erholung, Ernährung — und wie Sniixx damit plant.",
         }}
       />
-      <div className="mx-auto w-full max-w-[1280px] px-5 pb-20 sm:px-8">
+      <div className="breit pb-20">
         {liste.length === 0 ? (
           <p className="max-w-[62ch] text-[17px] leading-relaxed text-grau">Die ersten Artikel sind in Arbeit.</p>
         ) : (

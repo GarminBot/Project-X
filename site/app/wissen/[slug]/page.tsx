@@ -126,7 +126,7 @@ export default async function ArtikelSeite({ params }: { params: Promise<{ slug:
       </article>
       {weiter.length > 0 && (
         <section id="weiterlesen" aria-labelledby="weiterlesen-titel" className="border-t border-linie">
-          <div className="mx-auto w-full max-w-[1280px] px-5 sm:px-8 abschnitt">
+          <div className="breit abschnitt">
             <h2 id="weiterlesen-titel" className="hebe mb-7 titel-abschnitt text-tinte sm:mb-12">
               Weiterlesen
             </h2>

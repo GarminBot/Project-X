@@ -11,7 +11,7 @@ export const metadata: Metadata = { robots: { index: false, follow: true } };
 
 export default function NichtGefunden() {
   return (
-    <section className="mx-auto w-full max-w-[1280px] px-5 py-24 sm:px-8 sm:py-32">
+    <section className="breit py-24 sm:py-32">
       <p className="auftritt ziffern text-[13px] font-semibold text-akzent">404</p>
       <h1 className="auftritt mt-3 max-w-[20ch] hyphens-auto titel-seite text-tinte" style={{ "--verzug": "80ms" } as React.CSSProperties}>
         Diese Seite gibt es nicht.

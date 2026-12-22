@@ -38,7 +38,7 @@ export default function Reiter() {
     return { ...r, text: teil.text, gross, anker: slug(r.titel) };
   });
   return (
-    <section id="funktionen" className="mx-auto max-w-[1600px] scroll-mt-20 pt-20 lg:pt-28">
+    <section id="funktionen" className="mx-auto max-w-[1600px] pt-20 lg:pt-28">
       <Etikett>{kopf.etikett}</Etikett>
       <div className="relative mt-7 lg:mt-9">
         {liste.map((r, i) => (

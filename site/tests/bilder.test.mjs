@@ -124,9 +124,13 @@ test("Vorschaukarte und Icons liegen in den Massen vor, die das Layout nennt", (
   for (const s of ['"/favicon.svg"', '"/favicon-32.png"', '"/apple-touch-icon.png"']) assert.ok(layout.includes(s), `${s} fehlt in den Icons`);
 });
 
-test("jedes Bild hat einen Alt-Text, und jede Quelle im Bild-Element folgt dem Thema", () => {
+test("jedes Bild hat einen Alt-Text, und die App-Ansichten stehen in der dunklen Fassung", () => {
   const bild = readFileSync(path.join(SITE, "components", "Bild.tsx"), "utf8");
-  assert.ok(bild.includes('media="(prefers-color-scheme: dark)"'), "die dunkle Quelle haengt nicht am Systemthema");
+  // Bis zum 22.12.2026 folgte die Quelle dem Systemthema. Der Monster-Stil ist
+  // immer schwarz (website-vorlage/ANLEITUNG.md): ein heller Screenshot, nur
+  // weil das Handy hell gestellt ist, waere ein Fehler.
+  assert.ok(bild.includes('thema = "dunkel"'), "ohne Angabe muss die dunkle Fassung stehen");
+  assert.ok(!bild.includes("prefers-color-scheme"), "die Website ist immer dunkel, die Bilder folgen nicht dem System");
   assert.ok(/alt: string/.test(bild) && !/alt\?:/.test(bild), "alt ist Pflicht");
   // Jede Verwendung nennt einen Alt-Text — ein leerer waere ein Bild ohne Worte.
   for (const t of QUELLEN.matchAll(/<Bild\b[^>]*?alt=\{?"([^"]*)"/g)) assert.ok(t[1].length > 20, `Alt-Text zu kurz: ${t[1]}`);

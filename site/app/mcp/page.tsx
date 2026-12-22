@@ -26,7 +26,7 @@ export default function McpSeite() {
     <>
       <Brotkrumen pfad="/mcp" />
       <UnterseiteKopf kopf={kopf} />
-      <div className="mx-auto w-full max-w-[1280px] space-y-5 px-5 pb-8 sm:px-8">
+      <div className="breit space-y-5 pb-8">
         {/* Die Adresse, die in Claude oder ChatGPT gehoert — die der App, nicht
             diese Seite. Wer sniixx.com/mcp eintruege, faende keinen Server. */}
         <p className="hebe max-w-[62ch] text-[15px] text-grau">
@@ -36,7 +36,7 @@ export default function McpSeite() {
             sonst fuehrte die App danach in die zehn Schritte des Coachs. */}
         <Knopf href={kiEinstiegUrl()}>Kostenlos testen</Knopf>
       </div>
-      <div className="mx-auto w-full max-w-[1280px] px-5 pb-16 pt-8 sm:px-8">
+      <div className="breit pb-16 pt-8">
         {teile.map((t) => (
           <section key={t.titel} id={slug(t.titel)} className="hebe scroll-mt-24 border-t border-linie py-12 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-14">
             <h2 className="max-w-[20ch] titel-zeile text-tinte">{t.titel}</h2>

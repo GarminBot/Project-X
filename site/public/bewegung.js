@@ -126,17 +126,17 @@
     });
   });
   var ruhig = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var hk = d.querySelector(".held-halt");
-  if (hk && !ruhig) {
-    var hv = d.querySelector(".held-film");
-    hk.hidden = false;
-    hk.onclick = function () {
-      hv[hv.paused ? "play" : "pause"]();
+  d.querySelectorAll(".held-halt").forEach(function (b) {
+    if (ruhig) return;
+    var v = d.querySelector(".held-film");
+    b.hidden = false;
+    b.onclick = function () {
+      v[v.paused ? "play" : "pause"]();
     };
-    (hv.onplay = hv.onpause = function () {
-      hk.setAttribute("aria-pressed", hv.paused);
+    (v.onplay = v.onpause = function () {
+      b.setAttribute("aria-pressed", v.paused);
     })();
-  }
+  });
   if (!("IntersectionObserver" in window)) return;
   var hoehe = window.innerHeight || d.documentElement.clientHeight;
 

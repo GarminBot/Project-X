@@ -179,7 +179,7 @@ test("zweimal laufen aendert nichts — sonst stuenden zwei Marker uebereinander
     ohneJs();
     nachher = readFileSync(seite, "utf8");
   } finally {
-    writeFileSync(seite, vorher);
+    if (readFileSync(seite, "utf8") !== vorher) writeFileSync(seite, vorher);
   }
 
   assert.equal(nachher, vorher, "der zweite Lauf hat die Seite veraendert");

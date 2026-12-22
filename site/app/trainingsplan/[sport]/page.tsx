@@ -74,7 +74,7 @@ export default async function SportSeite({ params }: { params: Promise<{ sport: 
   return (
     <>
       <Brotkrumen pfad={sportAdresse(s)} titel={s.titel} />
-      <header className="mx-auto grid w-full max-w-[1280px] gap-10 px-5 pb-14 pt-14 sm:px-8 sm:pb-20 sm:pt-20 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)] lg:items-end lg:gap-16">
+      <header className="breit grid gap-10 pb-14 pt-14 sm:pb-20 sm:pt-20 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)] lg:items-end lg:gap-16">
         <div className="max-w-[62ch]">
           <p className="auftritt mb-5 text-[13px] font-semibold uppercase tracking-[0.06em] text-grau">
             <Link href={SPORT_PFAD} className="link text-akzent">
@@ -93,12 +93,12 @@ export default async function SportSeite({ params }: { params: Promise<{ sport: 
             <p className="text-[14px] text-grau">Ohne Karte. Die Probezeit beginnt nach der Einrichtung.</p>
           </div>
         </div>
-        <Foto name={sportFoto(s.sportart)} sizes="(min-width: 1280px) 440px, (min-width: 1024px) 35vw, 100vw" className="auftritt aspect-[3/2] rounded-[4px] lg:aspect-[4/5]" />
+        <Foto name={sportFoto(s.sportart)} sizes="(min-width: 1600px) 550px, (min-width: 1024px) 35vw, 100vw" className="auftritt aspect-[3/2] rounded-[4px] lg:aspect-[4/5]" />
       </header>
 
       {teile.map((t) => (
         <section key={t.titel} id={anker(t.titel)} className="scroll-mt-24 border-t border-linie">
-          <div className="mx-auto grid w-full max-w-[1280px] gap-6 px-5 sm:px-8 abschnitt lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-16">
+          <div className="breit grid gap-6 abschnitt lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-16">
             <h2 className="hebe max-w-[18ch] titel-abschnitt text-tinte">{t.titel}</h2>
             <div className="hebe">
               <Markdown text={t.text} />
@@ -108,7 +108,7 @@ export default async function SportSeite({ params }: { params: Promise<{ sport: 
       ))}
 
       <section id="stand" className="border-t border-linie">
-        <div className="mx-auto grid w-full max-w-[1280px] gap-6 px-5 sm:px-8 abschnitt lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-16">
+        <div className="breit grid gap-6 abschnitt lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-16">
           <h2 className="hebe max-w-[18ch] titel-abschnitt text-tinte">Gut zu wissen</h2>
           <div className="hebe max-w-[62ch] space-y-4">
             {STAND_TEXT[s.stand] && <p className="text-[17px] leading-[1.55] text-grau">{STAND_TEXT[s.stand]}</p>}
@@ -123,7 +123,7 @@ export default async function SportSeite({ params }: { params: Promise<{ sport: 
 
       {weiter.length > 0 && (
         <section id="weiterlesen" aria-labelledby="weiterlesen-titel" className="border-t border-linie">
-          <div className="mx-auto w-full max-w-[1280px] px-5 sm:px-8 abschnitt">
+          <div className="breit abschnitt">
             <h2 id="weiterlesen-titel" className="hebe mb-7 titel-abschnitt text-tinte sm:mb-12">
               Weiterlesen
             </h2>
@@ -133,7 +133,7 @@ export default async function SportSeite({ params }: { params: Promise<{ sport: 
       )}
 
       <section id="sportarten" aria-labelledby="sportarten-titel" className="border-t border-linie">
-        <div className="mx-auto w-full max-w-[1280px] px-5 sm:px-8 abschnitt">
+        <div className="breit abschnitt">
           <h2 id="sportarten-titel" className="hebe mb-8 titel-abschnitt text-tinte">
             Weitere Sportarten
           </h2>

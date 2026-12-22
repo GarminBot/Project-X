@@ -23,7 +23,7 @@ export default function SportKarten({ liste }: { liste: SportSeite[] }) {
           <Link href={sportAdresse(s)} className="kachel group block">
             <Foto
               name={sportFoto(s.sportart)}
-              sizes={i === 0 ? "(min-width: 1280px) 400px, (min-width: 1024px) 31vw, 100vw" : "(min-width: 1280px) 400px, (min-width: 1024px) 31vw, 48vw"}
+              sizes={i === 0 ? "(min-width: 1600px) 500px, (min-width: 1024px) 31vw, 100vw" : "(min-width: 1600px) 500px, (min-width: 1024px) 31vw, 48vw"}
               className={["rounded-[4px]", i === 0 ? "aspect-[3/2] lg:aspect-[4/5]" : "aspect-[4/5]"].join(" ")}
             />
             <h2 className="mt-4 text-[19px] font-semibold leading-[1.15] text-tinte group-hover:text-akzent sm:text-[24px]">{s.titel}</h2>

@@ -222,6 +222,8 @@ test("das Foto-Element liest Alt-Text und Fokus aus dem Manifest und laedt nur d
   assert.ok(/type="image\/avif"/.test(foto) && /image\/webp/.test(foto), "AVIF zuerst, WebP als Rueckfall");
   // `sofort` (eager + high priority) nur beim Hero: alles andere waere ein
   // Wettlauf um die Leitung, den das groesste Bild verliert.
-  const sofort = [...QUELLEN.matchAll(/<Foto\b[^>]*\bsofort\b/g)].length;
-  assert.equal(sofort, 1, `${sofort} Fotos laden sofort — genau eines (der Hero) darf das`);
+  // Seit dem 22.12.2026 ist der Hero ein erzeugtes Bild (components/KiBild.tsx),
+  // darum zaehlen beide Elemente zusammen.
+  const sofort = [...QUELLEN.matchAll(/<(Foto|KiBild)\b[^>]*\bsofort\b/g)].map((m) => m[1]);
+  assert.deepEqual(sofort, ["KiBild"], `${sofort.length} Bilder laden sofort — genau eines (der Hero) darf das`);
 });

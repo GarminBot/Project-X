@@ -30,12 +30,12 @@ export default function SportartenSeite() {
     <>
       <Brotkrumen pfad={SPORT_PFAD} />
       <UnterseiteKopf kopf={kopf} />
-      <div className="mx-auto w-full max-w-[1280px] px-5 pb-16 sm:px-8 sm:pb-24">
+      <div className="breit pb-16 sm:pb-24">
         <SportKarten liste={liste} />
       </div>
       {teile.map((t) => (
         <section key={t.titel} className="border-t border-linie">
-          <div className="mx-auto grid w-full max-w-[1280px] gap-6 px-5 sm:px-8 abschnitt lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-16">
+          <div className="breit grid gap-6 abschnitt lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-16">
             <h2 className="hebe max-w-[18ch] titel-abschnitt text-tinte">{t.titel}</h2>
             <div className="hebe">
               <Markdown text={t.text} />
@@ -44,7 +44,7 @@ export default function SportartenSeite() {
         </section>
       ))}
       <section className="border-t border-linie">
-        <div className="mx-auto w-full max-w-[1280px] px-5 sm:px-8 abschnitt">
+        <div className="breit abschnitt">
           <div className="hebe max-w-[62ch] space-y-5">
             <p className="text-[24px] font-semibold leading-tight text-tinte sm:text-[30px]">Probier es mit deiner Sportart aus.</p>
             <p className="text-[17px] leading-[1.55] text-grau">Ohne Karte. Die Probezeit beginnt, wenn die Einrichtung fertig ist.</p>

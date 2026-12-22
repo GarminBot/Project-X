@@ -201,7 +201,8 @@ test("der Export: jede Artikelseite mit ihrem Foto im Kopf und der Lesespalte, d
     assert.doesNotMatch(html, /(?<![\w-])RF?-\d{2}[a-z]?(?!\w)|Steht auf (der|den) Regel|Referenzdokument/, `${a.slug}: nennt die internen Grundlagen`);
     const app = artikelAppBild(a.kopf.appbild);
     if (app) {
-      assert.ok(html.includes(`/bilder/${app.name}-hell.webp`) && html.includes(`/bilder/${app.name}-dunkel.webp`), `${a.slug}: die App-Ansicht ${app.name} fehlt`);
+      // Nur die dunkle Fassung: die Website ist seit dem 22.12.2026 immer schwarz (components/Bild.tsx).
+      assert.ok(html.includes(`/bilder/${app.name}-dunkel.webp`), `${a.slug}: die App-Ansicht ${app.name} fehlt`);
       assert.ok(html.includes("App-Ansicht aus dem Demo-Konto"), `${a.slug}: die App-Ansicht ohne Hinweis`);
     }
     // Die Karte der Uebersicht zeigt dasselbe Foto und verlinkt den Artikel.

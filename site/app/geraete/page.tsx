@@ -23,13 +23,13 @@ export default function GeraeteSeite() {
     <>
       <Brotkrumen pfad="/geraete" />
       <UnterseiteKopf kopf={kopf} foto="geraete" />
-      <section className="mx-auto w-full max-w-[1280px] px-5 pb-8 pt-14 sm:px-8 sm:pt-20">
+      <section className="breit pb-8 pt-14 sm:pt-20">
         <div className="hebe">
           <Markdown text={einleitung} />
         </div>
       </section>
       <section className="border-t border-linie">
-        <div className="mx-auto w-full max-w-[1280px] px-5 py-8 sm:px-8 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,3fr)] md:gap-14">
+        <div className="breit py-8 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,3fr)] md:gap-14">
           <nav aria-label="Abschnitte" className="hidden self-start md:sticky md:top-28 md:block">
             <ul className="space-y-2.5 text-[14px] text-grau">
               {teile.map((t) => (
