@@ -638,7 +638,7 @@
   /* Der grosse Titel eines Abschnitts: ueber die ganze Breite. */
   .titel-riese {
     font-family: var(--font-plakat);
-    font-size: clamp(42px, 14vw, 68px);
+    font-size: clamp(34px, 11vw, 54px);
     font-weight: 600;
     line-height: 0.84;
     letter-spacing: 0;
@@ -648,7 +648,7 @@
   }
   @media (min-width: 768px) {
     .titel-riese {
-      font-size: clamp(84px, 9.6vw, 176px);
+      font-size: clamp(60px, 6vw, 108px);
     }
   }
   .start h2,
@@ -697,7 +697,7 @@
   body:has(.start) .kopf-tafel > a:not(.knopf) {
     border: 0;
     padding: 0.12em 0 0;
-    font-size: clamp(44px, 8.6svh, 60px);
+    font-size: clamp(36px, 6.8svh, 50px);
     font-weight: 600;
     line-height: 0.92;
     letter-spacing: 0;
@@ -723,7 +723,7 @@
   @media (min-width: 768px) {
     body:has(.start) .kopf-tafel > a:not(.knopf) {
       width: max-content;
-      font-size: clamp(56px, 11svh, 128px);
+      font-size: clamp(44px, 8.4svh, 88px);
       line-height: 0.86;
     }
   }
@@ -769,6 +769,20 @@
     }
   }
 
+  /* Tablet hochkant: die Buehne ragt links und rechts hinaus, der Verlauf von
+     links laege ausserhalb. Dort kommt er von unten, unter den Satz. */
+  @media (min-width: 768px) and (max-width: 1023px) {
+    .held .schleier-links::after {
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.78) 18%, rgba(0, 0, 0, 0) 40%);
+    }
+    .held .held-unten p {
+      max-width: 15rem;
+    }
+    .held .held-claim {
+      font-size: min(9.4vw, calc(var(--held-h) * 0.17));
+    }
+  }
+
   .held {
     position: relative;
     isolation: isolate;
@@ -785,7 +799,7 @@
     z-index: 2;
     pointer-events: none;
     font-family: var(--font-plakat);
-    font-size: min(18.4vw, calc(var(--held-h) * 0.112));
+    font-size: min(16.4vw, calc(var(--held-h) * 0.1));
     font-weight: 700;
     line-height: 0.8;
     letter-spacing: -0.005em;
@@ -853,7 +867,7 @@
   }
   @media (min-width: 768px) {
     .held-claim {
-      font-size: min(9.2vw, calc(var(--held-h) * 0.19));
+      font-size: min(7.6vw, calc(var(--held-h) * 0.158));
       line-height: 0.78;
     }
     .held-claim > span > span {
@@ -912,7 +926,7 @@
     .messung dd {
       padding-top: 0.14em;
       font-family: var(--font-plakat);
-      font-size: clamp(38px, 3.6vw, 60px);
+      font-size: clamp(32px, 2.9vw, 50px);
       font-weight: 600;
       line-height: 0.8;
     }
@@ -936,7 +950,7 @@
   .saetze {
     padding-inline: var(--rand);
     font-family: var(--font-plakat);
-    font-size: clamp(39px, 12.2vw, 64px);
+    font-size: clamp(26px, 7.8vw, 40px);
     font-weight: 600;
     line-height: 0.86;
     text-transform: uppercase;
@@ -946,13 +960,11 @@
     display: inline;
   }
   .saetze li:not(:last-child)::after {
-    content: "";
-    display: inline-block;
-    width: 0.09em;
-    height: 0.62em;
-    margin: 0 0.24em 0 0.28em;
-    background: var(--akzent-flaeche);
-    transform: skewX(var(--schraeg));
+    /* Fester Leerschlag davor: der Strich steht nie am Zeilenanfang. Der
+       zweite Wert sagt Vorlesern, dass er nichts bedeutet. */
+    content: "\00a0/ ";
+    content: "\00a0/ " / "";
+    color: var(--akzent-flaeche);
   }
   .saetze a {
     transition: color var(--dauer) var(--ease-out);
@@ -986,11 +998,12 @@
       padding-top: 104px;
     }
     .saetze {
-      font-size: clamp(64px, 8.3vw, 152px);
+      font-size: clamp(40px, 4.1vw, 72px);
     }
     /* Breit genug: jeder Punkt bleibt in einer Zeile. */
     .saetze li {
       display: inline-block;
+      margin-right: 0.2em;
     }
     .verbunden {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
@@ -1030,7 +1043,7 @@
     display: flex;
     flex-direction: column;
     height: calc(var(--zeile) * 9);
-    --zeile: 86px;
+    --zeile: 72px;
   }
   .lamellen > li {
     position: relative;
@@ -1050,7 +1063,7 @@
   }
   .lamellen a {
     font-family: var(--font-plakat);
-    font-size: clamp(30px, 9.8vw, 48px);
+    font-size: clamp(26px, 7.9vw, 40px);
     font-weight: 600;
     line-height: 0.82;
     text-transform: uppercase;
@@ -1081,13 +1094,13 @@
   }
   @media (min-width: 768px) {
     .lamellen {
-      --zeile: clamp(84px, 7.6vw, 128px);
+      --zeile: clamp(70px, 5.9vw, 100px);
     }
     .lamelle {
       width: 52%;
     }
     .lamellen a {
-      font-size: clamp(56px, 5.9vw, 104px);
+      font-size: clamp(42px, 4vw, 70px);
     }
     .lamellen > li > a {
       max-width: none;
@@ -1121,7 +1134,7 @@
   }
   .lamellen-artikel > li {
     display: grid;
-    min-height: 200px;
+    min-height: 170px;
     align-items: center;
     padding-left: 46%;
   }
@@ -1130,7 +1143,7 @@
     width: 50%;
   }
   .lamellen-artikel a {
-    font-size: clamp(27px, 7.4vw, 36px);
+    font-size: clamp(23px, 6.2vw, 31px);
     line-height: 0.92;
   }
   .lamellen-artikel small {
@@ -1143,12 +1156,12 @@
   }
   @media (min-width: 768px) {
     .lamellen-artikel > li {
-      min-height: clamp(260px, 23vw, 380px);
+      min-height: clamp(210px, 18vw, 300px);
       padding-left: 44%;
       padding-right: 8vw;
     }
     .lamellen-artikel a {
-      font-size: clamp(44px, 4.7vw, 84px);
+      font-size: clamp(32px, 3vw, 54px);
       line-height: 0.88;
     }
     .lamellen-artikel small {
@@ -1167,7 +1180,7 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     align-items: end;
-    min-height: 74vw;
+    min-height: 58vw;
     padding-bottom: 26px;
     font-size: 16px;
     font-weight: 500;
@@ -1185,7 +1198,7 @@
     display: grid;
     align-content: center;
     font-family: var(--font-plakat);
-    font-size: 17.6vw;
+    font-size: 14vw;
     font-weight: 700;
     line-height: 0.78;
     text-transform: uppercase;
@@ -1204,6 +1217,7 @@
     color: #050505;
   }
   .stunde {
+    --uhr: min(24vw, 132px);
     position: relative;
     isolation: isolate;
     display: grid;
@@ -1213,7 +1227,7 @@
     display: flex;
     height: 92vw;
     align-items: flex-end;
-    padding: 0 var(--rand) calc(12.5vw + 14px);
+    padding: 0 var(--rand) calc(var(--uhr) * 0.35 + 14px);
     overflow: clip;
     background: #050505;
   }
@@ -1223,7 +1237,7 @@
     left: calc(var(--rand) - 0.03em);
     z-index: 3;
     font-family: var(--font-plakat);
-    font-size: 35vw;
+    font-size: var(--uhr);
     font-weight: 700;
     line-height: 0.72;
     color: #ffffff;
@@ -1235,16 +1249,16 @@
     position: relative;
     z-index: 2;
     max-width: 12em;
-    font-size: 24px;
+    font-size: 21px;
     font-weight: 600;
     line-height: 1.15;
   }
   .stunde-coach {
-    padding: calc(12.5vw + 26px) var(--rand) 60px;
+    padding: calc(var(--uhr) * 0.35 + 24px) var(--rand) 60px;
   }
   .stunde-coach h3 {
     font-family: var(--font-plakat);
-    font-size: clamp(38px, 11.6vw, 56px);
+    font-size: clamp(31px, 9vw, 44px);
     font-weight: 600;
     line-height: 0.86;
     text-transform: uppercase;
@@ -1302,7 +1316,7 @@
   }
   .werte dd {
     font-family: var(--font-plakat);
-    font-size: 54px;
+    font-size: 42px;
     font-weight: 600;
     line-height: 0.86;
   }
@@ -1342,12 +1356,12 @@
   }
   @media (min-width: 1024px) {
     .tag-kopf {
-      min-height: 46vw;
+      min-height: 30vw;
       padding-bottom: 44px;
       font-size: 20px;
     }
     .tag-kopf h2 {
-      font-size: 18.4vw;
+      font-size: 11vw;
       justify-content: center;
     }
     .tag-kopf h2 span {
@@ -1369,11 +1383,11 @@
     .stunde-uhr {
       top: 56px;
       left: 50%;
-      font-size: 18.4vw;
+      font-size: 11vw;
       transform: translateX(-50%);
     }
     .stunde-tat {
-      font-size: clamp(28px, 2.3vw, 40px);
+      font-size: clamp(23px, 1.8vw, 32px);
     }
     .held-halt {
       top: auto;
@@ -1381,21 +1395,21 @@
     }
     .stunde-frage {
       max-width: 26rem;
-      font-size: 21px;
+      font-size: 19px;
     }
     .stunde-coach {
-      min-height: 50vw;
-      padding: calc(56px + 13.2vw + 52px) var(--rand) 76px 5vw;
+      min-height: 41vw;
+      padding: calc(56px + 7.9vw + 48px) var(--rand) 76px 5vw;
     }
     .stunde-coach h3 {
       max-width: 9em;
-      font-size: clamp(56px, 5.2vw, 96px);
+      font-size: clamp(40px, 3.5vw, 64px);
     }
     .stunde-text {
       font-size: 18px;
     }
     .werte dd {
-      font-size: 72px;
+      font-size: 52px;
     }
     .tag-hinweis {
       padding: 0 var(--rand) 44px 5vw;
@@ -1412,7 +1426,7 @@
      Breite, die Einleitung beginnt auf der Achse.
      ---------------------------------------------------------------------- */
   .raum {
-    padding-block: 80px;
+    padding-block: 64px;
   }
   .raum-kopf {
     display: grid;
@@ -1440,11 +1454,11 @@
   }
   @media (min-width: 768px) {
     .raum {
-      padding-block: 132px;
+      padding-block: 104px;
     }
     .raum-kopf {
-      gap: 40px;
-      padding-bottom: 72px;
+      gap: 28px;
+      padding-bottom: 56px;
     }
     .raum-kopf > div {
       margin-left: 50%;
@@ -1543,7 +1557,7 @@
     }
     .woche-tag {
       display: flex;
-      min-height: 640px;
+      min-height: 540px;
       flex-direction: column;
       align-items: stretch;
       border-bottom: 0;
@@ -1551,13 +1565,13 @@
       --lang: 0px;
     }
     .woche-mit-1 {
-      --lang: 210px;
+      --lang: 170px;
     }
     .woche-mit-2 {
-      --lang: 300px;
+      --lang: 245px;
     }
     .woche-mit-3 {
-      --lang: 420px;
+      --lang: 340px;
     }
     .woche-leben {
       display: flex;
@@ -1568,11 +1582,11 @@
       margin: -36px 0 28px;
       padding: 0 14px 44px 16px;
       clip-path: polygon(0 0, 100% 0, 100% calc(100% - 44px), 0 100%);
-      font-size: clamp(30px, calc(3.9vw - 10px), 64px);
+      font-size: clamp(28px, 2.6vw, 48px);
       line-height: 0.84;
     }
     .woche-name {
-      font-size: clamp(60px, 6vw, 108px);
+      font-size: clamp(44px, 4.1vw, 74px);
       line-height: 0.8;
     }
     .woche-plan {
@@ -1581,7 +1595,7 @@
     }
     .woche-plan strong {
       margin-top: 4px;
-      font-size: 21px;
+      font-size: 19px;
       line-height: 1.2;
     }
     .woche-kopf {
@@ -1636,7 +1650,7 @@
   }
   .kino h2 {
     font-family: var(--font-plakat);
-    font-size: 48px;
+    font-size: 36px;
     font-weight: 600;
     line-height: 0.84;
     text-transform: uppercase;
@@ -1644,7 +1658,7 @@
   .kino h2 span {
     display: block;
     margin: 0.04em 0 -0.02em -0.03em;
-    font-size: min(74vw, 340px);
+    font-size: min(46vw, 220px);
     font-weight: 700;
     line-height: 0.74;
     letter-spacing: -0.02em;
@@ -1664,10 +1678,10 @@
       padding-block: 120px;
     }
     .kino h2 {
-      font-size: clamp(56px, 5.4vw, 96px);
+      font-size: clamp(40px, 3.5vw, 64px);
     }
     .kino h2 span {
-      font-size: clamp(300px, 34vw, 600px);
+      font-size: clamp(190px, 18vw, 320px);
     }
     .kino p {
       font-size: 18px;
@@ -1704,7 +1718,7 @@
   }
   .stufen .stufe h3 {
     font-family: var(--font-plakat);
-    font-size: clamp(36px, 11vw, 54px);
+    font-size: clamp(29px, 8.4vw, 42px);
     font-weight: 600;
     line-height: 0.86;
     text-transform: uppercase;
@@ -1723,7 +1737,7 @@
     /* Jede Stufe ist so hoch wie ihr Versatz mal vier: 14 Grad. */
     .stufe {
       display: grid;
-      min-height: clamp(180px, 15vw, 250px);
+      min-height: clamp(136px, 10.4vw, 184px);
       align-items: center;
       padding-block: 24px;
     }
@@ -1732,10 +1746,10 @@
       grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
       align-items: end;
       gap: 40px;
-      padding-left: calc(var(--rand) + (3 - var(--ein)) * clamp(45px, 3.75vw, 62px));
+      padding-left: calc(var(--rand) + (3 - var(--ein)) * clamp(34px, 2.6vw, 46px));
     }
     .stufen .stufe h3 {
-      font-size: clamp(72px, 7vw, 128px);
+      font-size: clamp(44px, 4.1vw, 74px);
     }
     .stufe p {
       margin: 0 0 0.5em;
@@ -1757,7 +1771,7 @@
   .stimmen-zahl {
     margin-left: -0.03em;
     font-family: var(--font-plakat);
-    font-size: min(62vw, 300px);
+    font-size: min(40vw, 190px);
     font-weight: 700;
     line-height: 0.7;
     letter-spacing: -0.02em;
@@ -1794,7 +1808,7 @@
   .stimmen-reihe blockquote {
     flex: 1;
     margin-top: 12px;
-    font-size: 21px;
+    font-size: 19px;
     font-weight: 500;
     line-height: 1.35;
   }
@@ -1810,7 +1824,7 @@
       align-items: end;
     }
     .stimmen-zahl {
-      font-size: clamp(300px, 34vw, 600px);
+      font-size: clamp(180px, 16vw, 280px);
     }
     .stimmen-reihe {
       margin-top: 0;
@@ -1818,7 +1832,7 @@
       scroll-padding-inline: 0;
     }
     .stimmen-reihe blockquote {
-      font-size: 25px;
+      font-size: 21px;
     }
   }
 
@@ -1857,7 +1871,7 @@
     justify-self: center;
     margin-bottom: 10px;
     font-family: var(--font-plakat);
-    font-size: 29px;
+    font-size: 24px;
     font-weight: 600;
     line-height: 1;
     text-transform: uppercase;
@@ -1874,7 +1888,7 @@
   .paarung thead th {
     padding: 14px 14px 0 var(--rand);
     font-family: var(--font-plakat);
-    font-size: 34px;
+    font-size: 27px;
     font-weight: 600;
     line-height: 0.88;
     text-transform: uppercase;
@@ -1908,13 +1922,13 @@
       align-self: center;
     }
     .paarung tbody th {
-      font-size: clamp(52px, 5vw, 92px);
+      font-size: clamp(34px, 3.1vw, 56px);
       line-height: 0.8;
       padding-top: 0.12em;
     }
     .paarung tbody td {
       padding-inline: var(--rand) 0;
-      font-size: 19px;
+      font-size: 17px;
     }
     .paarung tbody td:first-child {
       max-width: 22rem;
@@ -1926,7 +1940,7 @@
     }
     .paarung thead th {
       padding: 26px 0 0 var(--rand);
-      font-size: clamp(40px, 3.4vw, 60px);
+      font-size: clamp(28px, 2.3vw, 42px);
     }
     .paarung thead th:nth-child(2) {
       display: block;
@@ -1966,7 +1980,7 @@
   }
   .start .frage > summary {
     padding: 20px 0 13px;
-    font-size: clamp(29px, 8.4vw, 38px);
+    font-size: clamp(22px, 6.2vw, 28px);
     font-weight: 600;
     line-height: 0.92;
     letter-spacing: 0;
@@ -1981,7 +1995,7 @@
   @media (min-width: 768px) {
     .start .frage > summary {
       padding: 26px 0 16px;
-      font-size: clamp(44px, 4.4vw, 76px);
+      font-size: clamp(28px, 2.4vw, 42px);
     }
     .start .frage > div {
       padding: 6px 0 44px 50%;
@@ -2005,7 +2019,7 @@
   /* Am Handy unten im Bild: oben laege der Satz auf dem Gesicht. */
   .schluss-satz {
     position: absolute;
-    top: calc(var(--held-h) - 2 * 0.8 * 14.6vw - 14px);
+    top: calc(var(--held-h) - 2 * 0.8 * min(12vw, 84px) - 14px);
     left: var(--rand);
     right: var(--rand);
     z-index: 2;
@@ -2019,7 +2033,7 @@
   }
   .schluss-satz h2 {
     font-family: var(--font-plakat);
-    font-size: 14.6vw;
+    font-size: min(12vw, 84px);
     font-weight: 700;
     line-height: 0.8;
     text-transform: uppercase;
@@ -2033,7 +2047,7 @@
   }
   .schluss-zahl {
     font-family: var(--font-plakat);
-    font-size: 47vw;
+    font-size: min(34vw, 190px);
     font-weight: 700;
     line-height: 0.72;
     letter-spacing: -0.02em;
@@ -2077,7 +2091,7 @@
       width: 40%;
     }
     .schluss-satz h2 {
-      font-size: 8.4vw;
+      font-size: 5.9vw;
     }
     .schluss-satz p {
       display: block;
@@ -2100,7 +2114,7 @@
       background: none;
     }
     .schluss-zahl {
-      font-size: 17vw;
+      font-size: 11vw;
     }
   }
   body:has(.start) .seitenfuss {
