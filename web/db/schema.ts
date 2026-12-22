@@ -1300,8 +1300,53 @@ export type Beschwerde = {
   abklaerungEmpfohlenAm?: string;
 };
 
+/** Worueber eine feste Regel spricht (lib/festeRegeln.ts). */
+export type RegelEinheit = "kraft" | "beinkraft" | "hart" | "lang" | "lauf" | "rad" | "schwimmen" | "mx" | "fussball" | "training";
+/** Wo die Einheit gegenueber dem Bezug nie steht. */
+export type RegelLage = "selberTag" | "tagDavor" | "tagDanach";
+
+type SkelettRegelBasis = {
+  /** Kennung aus dem Inhalt ("kraft-selberTag-mx") — daran hebt der Coach sie auf. */
+  id: string;
+  /** Was der Athlet gesagt hat. */
+  wortlaut?: string;
+  /** Wann er es gesagt hat (YYYY-MM-DD). */
+  am?: string;
+  ab?: string;
+  bis?: string;
+};
+/**
+ * Eine feste Regel des Athleten, die der CODE bei jeder Planaenderung prueft (22.12.2026,
+ * lib/festeRegeln.ts): eine Beziehung zwischen zwei Einheiten, oder Woerter, die in keiner
+ * Einheit vorkommen.
+ */
+export type SkelettRegel =
+  | (SkelettRegelBasis & { art: "paar"; einheit: RegelEinheit; bezug: RegelEinheit; lage: RegelLage })
+  | (SkelettRegelBasis & { art: "ohne"; begriffe: string[]; in?: RegelEinheit });
+
+/**
+ * Eine Woche des abgemachten Makroplans (lib/makroplan.ts): "KW 1: 8 h, 2 Fahrtage, Grundlage".
+ * Bis zum 22.12.2026 stand so ein Plan nur als Chatnachricht da und fiel nach vier Tagen aus
+ * dem Blick des Modells.
+ */
+export type SkelettMakroWoche = {
+  /** Montag der Woche (YYYY-MM-DD). */
+  montag: string;
+  /** Trainingsstunden der Woche. */
+  stunden?: number;
+  /** Fahrtage (Motocross) der Woche. */
+  fahrtage?: number;
+  /** "Grundlage", "Belastung", "Entlastung", "Taper" … in den Worten der Abmachung. */
+  schwerpunkt?: string;
+  notiz?: string;
+};
+
 export type TrainingSkeleton = {
   eintraege: SkelettEintrag[];
+  /** Feste Regeln des Athleten, siehe SkelettRegel. Optional lesen. */
+  festeRegeln?: SkelettRegel[];
+  /** Der abgemachte Makroplan, Woche fuer Woche. Optional lesen. */
+  makroplan?: { am: string; wochen: SkelettMakroWoche[] };
   /** Einmalige Ausfaelle fester Termine (siehe SkelettAusfall). Optional lesen. */
   ausfaelle?: SkelettAusfall[];
   /** Ausschlussregeln. Fehlt bei allen Bestandsdaten — immer optional lesen. */

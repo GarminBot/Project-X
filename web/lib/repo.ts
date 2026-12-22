@@ -7,6 +7,7 @@ import { cache } from "react";
 import { schlafGuete } from "./engines/schlafGuete";
 import { istZyklusMemo } from "./zyklusMemo";
 import { istHarterEintrag } from "./engines/memory";
+import { ERSETZBARE_QUELLEN, ersetztVermerk, istGemerkt } from "./engines/episodisch";
 import { BETREIBER_ROLLE, hatAdminZugang } from "./rollen";
 import { db } from "@/db";
 import {
@@ -3976,7 +3977,9 @@ export async function setPlannedWorkout(
      * Neuplanung rechnete korrekt und ihr Ergebnis wurde verworfen.
      *
      * Ein Pin heisst "das hat der Athlet so gewollt", nicht "der Coach hat
-     * diesen Tag angefasst".
+     * diesen Tag angefasst". Seit dem 22.12.2026 gilt im CHAT ein gesetzter Tag der
+     * naechsten 14 Tage als abgemacht (lib/planEditTool.ts ABGEMACHT_TAGE); alles, was der
+     * Code oder eine ungefragte Nachricht schreibt, bleibt ungeschuetzt.
      */
     vereinbart?: boolean;
     /**
@@ -4386,6 +4389,18 @@ export async function pinPlannedWorkoutsForDate(userId: string, date: string) {
     .update(plannedWorkouts)
     .set({ pinned: true })
     .where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.date, date)));
+}
+
+/**
+ * Schuetzt GENAU DIE Einheit, die der Coach eben im Gespraech gesetzt hat — nachdem die
+ * Pruefungen des Edit-Werkzeugs sie gesehen haben (lib/planEditTool.ts). Steht dort inzwischen
+ * etwas anderes, passiert nichts.
+ */
+export async function schuetzePlannedWorkout(userId: string, zeile: { id: string; title: string }): Promise<void> {
+  await db
+    .update(plannedWorkouts)
+    .set({ pinned: true })
+    .where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.id, zeile.id), eq(plannedWorkouts.title, zeile.title)));
 }
 
 /**
@@ -4893,7 +4908,13 @@ export const MEMO_SOURCE = "coach-memo";
  * der Zerlegung wieder zu entfernen (lib/einrichtenGesundheit.ts). Alle
  * anderen Aufrufer ignorieren den Rueckgabewert wie bisher.
  */
-export async function addMemoryEntry(userId: string, content: string, source = "manual"): Promise<string | null> {
+export async function addMemoryEntry(
+  userId: string,
+  content: string,
+  source = "manual",
+  /** Wann es gesagt wurde, falls nicht jetzt: der Merk-Lauf schreibt am Morgen, was am Vorabend abgemacht wurde. */
+  gesagtAm?: Date,
+): Promise<string | null> {
   let trimmed = content.trim();
   if (!trimmed) return null;
 
@@ -4903,7 +4924,7 @@ export async function addMemoryEntry(userId: string, content: string, source = "
     trimmed = trimmed.slice(0, MAX_CHAT_ENTRY_CHARS).replace(/\s+\S*$/, "") + " […]";
   }
 
-  if (isChat || source === MEMO_SOURCE) {
+  if (isChat || istGemerkt(source)) {
     // Beinahe-Dubletten ersetzen statt anhängen: sagt der Athlet dieselbe
     // Sache im Gespräch zweimal (oder ruft der Coach dasselbe Tool erneut
     // auf), soll daraus EIN aktueller Eintrag werden, keine wachsende Kette.
@@ -4918,13 +4939,16 @@ export async function addMemoryEntry(userId: string, content: string, source = "
     if (duplicate) {
       await db
         .update(memoryEntries)
-        .set({ content: trimmed, createdAt: new Date() })
+        .set({ content: trimmed, createdAt: gesagtAm ?? new Date() })
         .where(eq(memoryEntries.id, duplicate.id));
       return duplicate.id;
     }
   }
 
-  const [neu] = await db.insert(memoryEntries).values({ userId, content: trimmed, source }).returning({ id: memoryEntries.id });
+  const [neu] = await db
+    .insert(memoryEntries)
+    .values({ userId, content: trimmed, source, ...(gesagtAm ? { createdAt: gesagtAm } : {}) })
+    .returning({ id: memoryEntries.id });
 
   if (isChat) {
     // Älteste Chat-Einträge über der Obergrenze entfernen. Dokumente und
@@ -4950,6 +4974,32 @@ export async function addMemoryEntry(userId: string, content: string, source = "
     }
   }
   return neu?.id ?? null;
+}
+
+/**
+ * Neues ersetzt Altes, ohne es zu loeschen: der alte Eintrag bekommt den Vermerk
+ * "[ersetzt am …]" (lib/engines/episodisch.ts) und gilt danach als ueberholt.
+ *
+ * Die Quellen-Bedingung steht in der Abfrage selbst, nicht nur beim Aufrufer: die ids
+ * stammen aus Modellausgabe, und was der Athlet von Hand, in der Einrichtung oder als
+ * aerztliche Vorgabe hinterlegt hat, ersetzt kein Modell. Liefert die ids, die wirklich
+ * einen Vermerk bekommen haben.
+ */
+export async function markiereErsetzt(userId: string, ids: string[], tagIso: string): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const rows = await db
+    .update(memoryEntries)
+    .set({ content: sql`${ersetztVermerk(tagIso)}::text || ${memoryEntries.content}` })
+    .where(
+      and(
+        eq(memoryEntries.userId, userId),
+        inArray(memoryEntries.id, ids),
+        inArray(memoryEntries.source, ERSETZBARE_QUELLEN),
+        sql`${memoryEntries.content} not like '[ersetzt am %'`,
+      ),
+    )
+    .returning({ id: memoryEntries.id });
+  return rows.map((r) => r.id);
 }
 
 export async function deleteMemoryEntry(userId: string, id: string) {
@@ -6366,6 +6416,69 @@ export async function getCoachMessageRows(userId: string, seit: Date) {
     .from(coachMessages)
     .where(and(eq(coachMessages.userId, userId), gte(coachMessages.createdAt, seit)))
     .orderBy(asc(coachMessages.createdAt));
+}
+
+/** Woerter, die in jeder zweiten Nachricht stehen und bei der Suche nur Rauschen bringen. */
+const SUCHE_OHNE = new Set("ich du er sie es wir ihr mein meine dein deine der die das den dem ein eine einen und oder mit von vom zu zum zur im in am an auf bei fuer für ist war hat habe hast wie was wann wo nicht noch auch".split(" "));
+
+/** Die Suchwoerter eines Textstuecks — ab zwei Zeichen ("MX"), hoechstens acht. */
+export function suchWoerter(text: string): string[] {
+  const alle = text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 2);
+  const ohne = alle.filter((w) => !SUCHE_OHNE.has(w));
+  return [...new Set(ohne.length > 0 ? ohne : alle)].slice(0, 8);
+}
+
+/**
+ * Aeltere Nachrichten zu einem Textstueck — fuer manage_memory 'search_chat'.
+ *
+ * Sortiert nach den getroffenen Woertern, die seltenen wiegen mehr, dann das Neueste zuerst:
+ * "MX Januar Wiederholungen" soll die Nachricht ueber den Januar finden, auch wenn seither
+ * hundertmal "MX" fiel. Ohne `text` alles im Zeitraum, in der Reihenfolge des Gespraechs.
+ */
+export async function sucheCoachMessages(
+  userId: string,
+  p: { text?: string; von: Date; bis?: Date; limit: number },
+): Promise<{ role: string; content: string; createdAt: Date }[]> {
+  const worte = suchWoerter(p.text ?? "");
+  const felder = { role: coachMessages.role, content: coachMessages.content, createdAt: coachMessages.createdAt };
+  const rahmen = and(
+    eq(coachMessages.userId, userId),
+    gte(coachMessages.createdAt, p.von),
+    p.bis ? lte(coachMessages.createdAt, p.bis) : undefined,
+  );
+  if (worte.length === 0) {
+    return db.select(felder).from(coachMessages).where(rahmen).orderBy(asc(coachMessages.createdAt)).limit(p.limit);
+  }
+  // Nur Buchstaben und Ziffern (suchWoerter): kein % und kein _ im Muster.
+  const trifft = worte.map((w) => sql`${coachMessages.content} ilike ${"%" + w + "%"}`);
+  const [zahl] = await db
+    .select(Object.fromEntries(trifft.map((t, i) => [`w${i}`, sql<number>`(count(*) filter (where ${t}))::int`])))
+    .from(coachMessages)
+    .where(rahmen);
+  const gewichtet = trifft.map((t, i) => sql`(case when ${t} then ${1 / Math.sqrt(Math.max(1, Number(zahl?.[`w${i}`] ?? 1)))}::float8 else 0 end)`);
+  const punkte = sql<number>`(${sql.join(gewichtet, sql` + `)})`;
+  return db
+    .select(felder)
+    .from(coachMessages)
+    .where(and(rahmen, or(...trifft)))
+    .orderBy(sql`${punkte} desc`, desc(coachMessages.createdAt))
+    .limit(p.limit);
+}
+
+/**
+ * Wann der Merk-Lauf (lib/merkLauf.ts) diesen Athleten zuletzt fertig gelesen hat.
+ *
+ * Aus derselben Zeile, die ihn auf einmal am Tag begrenzt (sent_notifications, wie
+ * "plan-netz"): eine eigene Spalte braeuchte eine Migration.
+ */
+export async function letzterMerkLauf(userId: string): Promise<Date | null> {
+  const [row] = await db
+    .select({ am: sentNotifications.createdAt })
+    .from(sentNotifications)
+    .where(and(eq(sentNotifications.userId, userId), eq(sentNotifications.kind, "merk-lauf"), isNotNull(sentNotifications.confirmedAt)))
+    .orderBy(desc(sentNotifications.createdAt))
+    .limit(1);
+  return row?.am ?? null;
 }
 
 /**

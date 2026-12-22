@@ -51,7 +51,10 @@ import { rennserieBefunde, type RennserieMarker } from "./rennserie";
 import { abstandsVerstoesse, reizPlaetze, type AbstandKontext } from "./harteTage";
 import { kraftVerstoesse, type KraftKontext, type KraftZeile } from "./kraftAbstand";
 import { zielwerteImTest } from "./testOhneZiel";
-import { grenzeFuer, umfangsVerstoesse, type UmfangKontext } from "./wochenumfang";
+import { kraftVerbotenAm, regelVerstoesse } from "./festeRegelnPruefung";
+import { makroBefunde, type MakroBefund } from "./makroplan";
+import { istFahrtagTitel } from "./rennserie";
+import { grenzeFuer, umfangsVerstoesse, wochenMinuten, type UmfangKontext } from "./wochenumfang";
 
 import type { Level, Sport } from "./framework";
 import { litVarianteAus, vo2maxVarianteAus } from "./sessionVarianten";
@@ -147,7 +150,7 @@ export type Befund = {
    * (lib/kraftAbstand.ts): der Tag der Kraft und der Tag, den die letzte Sicherung
    * leicht machen darf (`netzZiel: null` heisst, sie steht fest).
    */
-  kraftAbstand?: { art: "vorReiz" | "folgetag" | "zuOft"; datum: string; reizDatum: string | null; netzZiel: string | null };
+  kraftAbstand?: { art: "amFahrtag" | "vorReiz" | "folgetag" | "zuOft"; datum: string; reizDatum: string | null; netzZiel: string | null };
   /** Der Befund kommt aus einer vereinbarten Wochenzahl (Skelett, wochenregeln). */
   wochenregel?: "qualitaet" | "vo2max" | "sport" | "langerLauf";
   /** Nur bei wochenregel "sport": welche Sportart (SPORTS-Kennung) — /plan zeigt je Sportart einen Hinweis. */
@@ -409,6 +412,8 @@ export type PruefKontext = {
     /** Die Wettkampftage selbst: die Erholung danach gehoert nicht dem Netz. */
     renntage?: ReadonlySet<string>;
     gesperrteWochentage?: ReadonlySet<string>;
+    /** Tage mit Motocross ausserhalb des Plans (aufgezeichnet, Rennen): dort nie Kraft (lib/kraftAbstand.ts). */
+    fahrtage?: ReadonlySet<string>;
     /** Zeilen, die das Netz nicht anfassen darf (Anker des Skeletts). */
     geschuetzt?: (z: WochenZeile) => boolean;
     /** MX ausserhalb einer Rennserie: das Fenster der harten Einheiten je Zahl der Fahrtage (lib/planPruefKontext.ts mxFensterFuer). */
@@ -478,10 +483,10 @@ export type PruefKontext = {
   /**
    * Schwere Beinkraft und die harte Einheit (lib/kraftAbstand.ts): ob Kraft der Sport
    * selbst ist (dann gelten Folgetage und Wochenzahl nicht) und welche Tage einen festen
-   * Termin des Skeletts tragen. Der Rest kommt aus `abstand`. Ohne den Eintrag laeuft die
-   * Pruefung nicht.
+   * Termin des Skeletts tragen, dazu die Fahrtage, die nicht im Plan stehen (aufgezeichnet
+   * oder MX-Rennen). Der Rest kommt aus `abstand`. Ohne den Eintrag laeuft die Pruefung nicht.
    */
-  kraftAbstand?: Pick<KraftKontext, "ohneHaeufigkeit" | "fixTag"> | null;
+  kraftAbstand?: Pick<KraftKontext, "ohneHaeufigkeit" | "fixTag" | "fixTagOhneMx" | "fahrtage"> | null;
   /**
    * Der Wochenumfang aus dem Ist (lib/wochenumfang.ts): der reale Schnitt der letzten
    * vier Wochen, die Minuten der vergangenen Tage, Entlastungswochen und Ausnahmen.
@@ -529,6 +534,8 @@ export function pruefePlan(
   befunde.push(...pruefeRennserie(plan, ctx));
   befunde.push(...pruefeAbstand(plan, ctx));
   befunde.push(...pruefeKraftAbstand(plan, ctx));
+  befunde.push(...pruefeFesteRegeln(plan, ctx));
+  befunde.push(...pruefeMakroplan(plan, ctx));
   befunde.push(...pruefeUmfang(plan, ctx));
   befunde.push(...pruefeTestOhneZiel(plan, ctx));
   befunde.push(...pruefeZielwerte(plan, ctx));
@@ -918,6 +925,10 @@ export function wochenBilanzenFuer(plan: PruefbarerTag[], ctx: PruefKontext): Wo
     gesperrteTage: w.gesperrteTage,
     renntage: w.renntage,
     gesperrteWochentage: w.gesperrteWochentage,
+    fahrtage: w.fahrtage,
+    kraftVerboten: ctx.skelett?.festeRegeln?.length
+      ? (d) => kraftVerbotenAm(d, [...vergangen, ...plan], ctx.skelett?.festeRegeln, { heute: w.heute, fahrtage: w.fahrtage })
+      : undefined,
     geschuetzt: w.geschuetzt,
     // EINE MX-EINHEIT IST EIN QUALITAETSREIZ — unabhaengig davon, wie das Modell
     // sie getippt hat (siehe pruefeQualitaetsreize).
@@ -1077,6 +1088,51 @@ function pruefeKraftAbstand(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] 
     kraftAbstand: { art: v.art, datum: v.datum, reizDatum: v.reizDatum, netzZiel: v.netzZiel },
     ...(v.athletenText ? { athletenText: v.athletenText } : {}),
   }));
+}
+
+/**
+ * Die festen Regeln des Athleten (lib/festeRegeln.ts). Ein Befund ist ein FEHLER: er hat
+ * ausdruecklich gesagt, dass es das nie geben soll.
+ */
+function pruefeFesteRegeln(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  const regeln = ctx.skelett?.festeRegeln;
+  if (!regeln?.length || !ctx.wochen) return [];
+  return regelVerstoesse(abstandZeilen(plan, ctx), regeln, { heute: ctx.wochen.heute, fahrtage: ctx.wochen.fahrtage }).map((v) => ({
+    datum: v.datum,
+    art: "struktur" as const,
+    stufe: "fehler" as const,
+    text: v.text,
+    athletenText: v.athletenText,
+  }));
+}
+
+/** Weicht eine ausgeplante Woche vom abgemachten Makroplan ab (lib/makroplan.ts)? Auch fuer den Zweitversuch. */
+export function makroBefundeFuer(plan: PruefbarerTag[], ctx: PruefKontext): MakroBefund[] {
+  const makro = ctx.skelett?.makroplan;
+  const w = ctx.wochen;
+  if (!makro || !w) return [];
+  const umfang = umfangKontextAus(ctx);
+  return makroBefunde(
+    makro,
+    wochenBilanzenFuer(plan, ctx).map((b) => {
+      const drin = (d: string) => d >= b.montag && d <= b.sonntag;
+      const fahrten = new Set([...(w.fahrtage ?? [])].filter(drin));
+      for (const z of [...(ctx.vorwoche ?? []).map((v) => ({ ...v, title: v.title ?? "" })), ...plan]) {
+        if (drin(z.date) && z.outcome !== "ausgefallen" && z.sessionTyp !== "ruhe" && istFahrtagTitel(z.title)) fahrten.add(z.date);
+      }
+      return {
+        montag: b.montag,
+        vollstaendig: b.vollstaendig,
+        fahrtage: fahrten.size,
+        minuten: umfang ? wochenMinuten(plan, umfang, b.montag) : null,
+        grenzeMin: umfang ? (grenzeFuer(b.montag, umfang)?.grenze ?? null) : null,
+      };
+    }),
+  );
+}
+
+function pruefeMakroplan(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  return makroBefundeFuer(plan, ctx).map((b) => ({ datum: b.montag, art: "struktur" as const, stufe: "warnung" as const, text: b.text, athletenText: b.athletenText }));
 }
 
 /** Tage, die aus anderem Grund keinen Reiz aufnehmen: Ruhetag oder fester Termin des Skeletts, "keine harte Einheit", Wettkampf und der Tag davor, ein Termin mit anderen. */

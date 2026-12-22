@@ -48,7 +48,7 @@ import {
   type WochenSoll,
 } from "./wochenvertrag";
 import type { PruefKontext } from "./planSanity";
-import { serieDerWoche, wirksameRennserien, type RennserieMarker } from "./rennserie";
+import { istFahrtagTitel, serieDerWoche, wirksameRennserien, type RennserieMarker } from "./rennserie";
 import { familieDerHauptsportart, normalisiereBeschwerden, sperreAus } from "./beschwerden";
 import type { ErholungEintrag, FundamentEintrag, PerformanceSettings, TrainingSkeleton } from "@/db/schema";
 import { zielbaenderAus } from "./zielBaender";
@@ -389,6 +389,20 @@ function zusammengefuehrt(aktivitaeten: PruefKontextEingabe["aktivitaeten"], rei
   return mergeDuplicateActivities(aktivitaeten as unknown as LoggedActivity[], reihenfolge ?? undefined);
 }
 
+/** Fahrtage, die nicht im Plan stehen muessen: aufgezeichnetes Motocross der letzten sieben Tage und MX-Rennen. */
+export function fahrtageAusserPlan(
+  aktivitaeten: readonly { date: string; durationMin: number; type: string; title?: string | null }[],
+  races: readonly { date: string; sport?: string | null; kind?: string | null }[],
+  heute: string,
+): Set<string> {
+  return new Set([
+    ...aktivitaeten
+      .filter((e) => e.date <= heute && e.date >= shiftIsoDate(heute, -7) && e.durationMin >= KRAFT_MIN_DAUER && istMxAufzeichnung(e.type, e.title))
+      .map((e) => e.date),
+    ...races.filter((r) => (r.kind ?? "wettkampf") === "wettkampf" && r.sport === "mx").map((r) => r.date),
+  ]);
+}
+
 export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis {
   const { profile, races, heute } = a;
   // ── DIE FUNDAMENTPHASE (lib/fundament.ts, R-86) ─────────────────────────
@@ -587,6 +601,11 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   const kraftAbstand: PruefKontext["kraftAbstand"] = {
     ohneHaeufigkeit: sport === "fitness" || sport === "hyrox",
     fixTag: (d) => alleFix.some((e) => e.tag === weekdayShortZurich(d) && !faelltAus(skelett, d, e)),
+    // Der feste MX-Tag schuetzt eine Krafteinheit daneben nicht: er ist der Grund, warum sie weicht.
+    fixTagOhneMx: (d) =>
+      alleFix.some((e) => e.tag === weekdayShortZurich(d) && !faelltAus(skelett, d, e) && sportFamilie(e.sport, e.hinweis) !== "mx" && !istFahrtagTitel(e.hinweis ?? "")),
+    // Gefahren ist gefahren, auch wenn es nicht im Plan stand (auch heute) — und ein MX-Rennen ist ein Fahrtag.
+    fahrtage: fahrtageAusserPlan(a.aktivitaeten, races, heute),
   };
 
   // ── DER WOCHENUMFANG AUS DEM IST (lib/wochenumfang.ts) ──────────────────
@@ -761,6 +780,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
       gesperrteTage,
       renntage: new Set(renntage),
       gesperrteWochentage,
+      fahrtage: kraftAbstand.fahrtage,
       geschuetzt: (z) => ankerTage.has(weekdayShortZurich(z.date)),
       // MX ausserhalb einer Rennserie: das Fenster haengt an den Fahrtagen der Woche (mxFensterFuer).
       // In einer Serienwoche hebt die Ausnahme "rennserie" die Qualitaet ohnehin auf.

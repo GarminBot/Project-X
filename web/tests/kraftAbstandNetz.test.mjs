@@ -225,7 +225,7 @@ test("Edit-Werkzeug: legt der Coach schwere Kraft vor eine harte Einheit, erfaeh
   const antwort = await executePlanEditTool(id, {
     operations: [{ action: "set", date: shiftIsoDate(heute, 2), slot: "pm", title: SCHWER, detail: "Kniebeuge 4x4 @ 80-85 %.", sessionTyp: "kraft", durationMin: 45 }],
   });
-  assert.match(antwort, /ACHTUNG, schwere Beinkraft liegt jetzt falsch/);
+  assert.match(antwort, /ACHTUNG, die Kraft liegt jetzt falsch/);
   assert.match(antwort, /nie in den 24 h vor/);
   // Mit zwei Tagen dazwischen sagt das Werkzeug nichts.
   const ok = await konto();
@@ -233,7 +233,7 @@ test("Edit-Werkzeug: legt der Coach schwere Kraft vor eine harte Einheit, erfaeh
   const ruhig = await executePlanEditTool(ok, {
     operations: [{ action: "set", date: shiftIsoDate(heute, 2), slot: "pm", title: SCHWER, detail: "Kniebeuge 4x4 @ 80-85 %.", sessionTyp: "kraft", durationMin: 45 }],
   });
-  assert.doesNotMatch(ruhig, /schwere Beinkraft liegt jetzt falsch/);
+  assert.doesNotMatch(ruhig, /Kraft liegt jetzt falsch/);
 });
 
 test("Verdrahtet: Planlauf, Neuaufbau, Plan-Pruefung und Edit-Werkzeug rufen die Kraft-Regel", () => {
@@ -246,7 +246,7 @@ test("Verdrahtet: Planlauf, Neuaufbau, Plan-Pruefung und Edit-Werkzeug rufen die
   assert.ok(abstand > 0 && kraftNetz > abstand && kraftAbstand > kraftNetz, "Abstand, dann das Kraft-Netz, dann schwere Kraft");
   const plan = lies("../lib/plan.ts");
   assert.ok(plan.includes("...(wochenKontext ? kraftVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),"), "der Verstoss zaehlt fuer den zweiten Versuch");
-  assert.ok(plan.includes("if (kraftK) wochenAuftrag += kraftAbstandAuftrag(kraftK);"), "der Auftrag nennt die Regel");
+  assert.ok(plan.includes('if (kraftK) wochenAuftrag += kraftAbstandAuftrag(kraftK, { mx: profile.sport === "mx" });'), "der Auftrag nennt die Regel");
   assert.ok(plan.includes("if (netz.kraft.length > 0) console.warn("), "was der Code erzwingt, steht im Protokoll");
   // Am Sonntagabend plant die Wochenplanung ab Montag: die Zeilen bis vor das Fenster zaehlen.
   assert.ok(plan.includes("vergangen: oldWorkouts.filter((w) => w.date < fenster.von),"), "der Zweitversuch sieht die Zeilen des Sonntags");

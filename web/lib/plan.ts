@@ -61,7 +61,7 @@ import { beanspruchePlanAnstoss, ladeAnstossLage, PLAN_SPERRE_GILT_MS, vermerkeP
 import { ANSTOSS_TAKT_MS, ANSTOSS_WARTEN_MAX_MS, naechsterAnstossSchritt, nimmAnstossAuf, type OffenerAnstoss } from "./planAnstoss";
 import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
 import { baueWochenKontext } from "./planPruefKontext";
-import { abstandKontextAus, abstandZeilen, kraftKontextAus, umfangKontextAus, wochenBilanzenFuer, type PruefKontext } from "./planSanity";
+import { abstandKontextAus, abstandZeilen, kraftKontextAus, makroBefundeFuer, umfangKontextAus, wochenBilanzenFuer, type PruefKontext } from "./planSanity";
 import { nenntEntlastung, umfangAuftrag, umfangsVerstoesse } from "./wochenumfang";
 import { abstandAuftrag, abstandsVerstoesse } from "./harteTage";
 import { kraftAbstandAuftrag, kraftVerstoesse } from "./kraftAbstand";
@@ -74,6 +74,9 @@ import { pflichtterminAuftrag, pflichtterminBefunde } from "./pflichttermin";
 import { familienAuftrag } from "./einheitenFamilien";
 import { MX_PLAN_B_AUFTRAG } from "./fahrtagPlanB";
 import { fahrtagTrotzAbsage, verfuegbarkeitAuftrag, verfuegbarkeitGeaendertAm } from "./verfuegbarkeit";
+import { chatAuftragFuer } from "./chatAuftrag";
+import { festeRegelnAuftrag, regelVerstoesse } from "./festeRegelnPruefung";
+import { makroplanAuftrag } from "./makroplan";
 import { blockmodellAm, katalogAm, wirksameBlockOption, type BlockOption } from "./grundmodell";
 import { netzFuerNeuaufbau } from "./wochenvertragNetz";
 import { aktiveTerminTage, decktTerminAb, istAktiv } from "./partnerTermine";
@@ -479,6 +482,41 @@ export function kraftVerstoesseImVorschlag(
   return kraftVerstoesse(zeilen, k)
     .filter((v) => v.behebbar)
     .map((v) => v.text);
+}
+
+/**
+ * Was im Vorschlag gegen eine feste Regel des Athleten oder gegen den abgemachten Makroplan
+ * steht (lib/festeRegeln.ts, lib/makroplan.ts) — fuer den Zweitversuch, auf dem Endzustand
+ * gezaehlt. Was fest steht, kann ein zweiter Versuch nicht beheben und zaehlt nicht.
+ */
+export function regelVerstoesseImVorschlag(
+  vorschlag: VorschlagTag[],
+  vereinbart: VereinbarterTag[],
+  skelett: TrainingSkeleton | null | undefined,
+  level: Level,
+  norm: VorschlagNorm,
+  kontext: PruefKontext,
+): string[] {
+  if (!skelett?.festeRegeln?.length && !skelett?.makroplan) return [];
+  const heute = kontext.wochen?.heute;
+  if (!heute) return [];
+  const zeilen = normalisiereVorschlag(vorschlag, vereinbart, skelett, level, norm).map((w) => ({
+    date: w.date,
+    title: w.title,
+    detail: w.detail,
+    durationMin: w.durationMin,
+    arbeitMin: w.arbeitMin,
+    sessionTyp: w.sessionTyp,
+    slot: w.slot,
+    startTime: w.startTime,
+    pinned: w.id != null,
+  }));
+  return [
+    ...regelVerstoesse(abstandZeilen(zeilen, kontext), skelett.festeRegeln, { heute, fahrtage: kontext.wochen?.fahrtage })
+      .filter((v) => !v.fest)
+      .map((v) => v.text),
+    ...makroBefundeFuer(zeilen, { ...kontext, skelett }).map((b) => b.text),
+  ];
 }
 
 /**
@@ -2473,7 +2511,7 @@ async function neuplanungAusfuehren(
     }
     // Schwere Beinkraft nie in den 24 h vor einer harten Einheit (lib/kraftAbstand.ts).
     const kraftK = kraftKontextAus(wochenKontext.kontext);
-    if (kraftK) wochenAuftrag += kraftAbstandAuftrag(kraftK);
+    if (kraftK) wochenAuftrag += kraftAbstandAuftrag(kraftK, { mx: profile.sport === "mx" });
     // Der Wochenumfang aus dem Ist: Schnitt, Grenze je Woche, Entlastung (lib/wochenumfang.ts).
     const umfangK = umfangKontextAus(wochenKontext.kontext);
     if (umfangK) wochenAuftrag += umfangAuftrag(umfangK, fenster.von, fenster.bis, profile.weeklyGoalHours);
@@ -2499,6 +2537,13 @@ async function neuplanungAusfuehren(
     wochenKontext = null;
     wochenAuftrag = "";
   }
+  // Was die beiden in den letzten Tagen abgemacht haben, woertlich (lib/chatAuftrag.ts) — nach
+  // dem catch, damit es auch ohne rechenbaren Wochenvertrag dasteht.
+  wochenAuftrag += await chatAuftragFuer(userId, profile.timezone);
+  // Der Makroplan und die festen Regeln: ans Ende, wo ein Modell sie am ehesten haelt. Beide prueft
+  // der Code nach dem Vorschlag, und die Regeln setzt er vor dem Schreiben selbst durch.
+  wochenAuftrag += makroplanAuftrag(profile.trainingSkeleton?.makroplan, fenster.von, fenster.bis);
+  wochenAuftrag += festeRegelnAuftrag(profile.trainingSkeleton?.festeRegeln, fenster.von, fenster.bis);
   const context =
     basisKontext +
     // Ein Sportartwechsel der letzten 28 Tage (lib/sportwechsel.ts): der Grund des
@@ -2650,6 +2695,8 @@ async function neuplanungAusfuehren(
           ...(wochenKontext ? abstandsVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),
           // Schwere Beinkraft vor einer harten Einheit, an Folgetagen oder zu oft (lib/kraftAbstand.ts).
           ...(wochenKontext ? kraftVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),
+          // Feste Regeln des Athleten und der abgemachte Makroplan (lib/festeRegeln.ts, lib/makroplan.ts).
+          ...(wochenKontext ? regelVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),
           // Der Wochenumfang aus dem Ist und die Entlastung, auch die nur so genannte (lib/wochenumfang.ts).
           ...(wochenKontext ? umfangsVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext, r.currentPhase?.label) : []),
           // Eine harte Einheit des Modells ohne Arbeitszeit (Pflichtfeld, 6.4) — nur, was

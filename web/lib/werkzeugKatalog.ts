@@ -99,11 +99,11 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     gruppe: "Profil",
     name: "manage_memory",
     wofuer:
-      "Zwei getrennte Speicher: Gedächtnis (add = Fakt merken, delete = Überholtes entfernen, list = auflisten) und Chatverlauf (list_chat, delete_chat).",
+      "Zwei getrennte Speicher: Gedächtnis (add = Fakt merken und mit ersetzt ablösen, was dadurch nicht mehr gilt, delete = Überholtes entfernen, list = auflisten) und Chatverlauf (search_chat = ältere Nachrichten der letzten 180 Tage durchsuchen, list_chat, delete_chat).",
     wann:
-      "Ein dauerhaft gültiger Fakt (\"ich vertrage keine Gels\", \"ab September arbeite ich Schicht\"), eine Korrektur (\"das Knie ist wieder gut, vergiss das\"), die Frage was gemerkt ist — oder die ausdrückliche Bitte, Nachrichten zu löschen.",
+      "Ein dauerhaft gültiger Fakt (\"ich vertrage keine Gels\", \"ab September arbeite ich Schicht\"), eine Korrektur (\"das Knie ist wieder gut, vergiss das\"), die Frage was gemerkt ist, \"was haben wir im Oktober abgemacht?\" (search_chat) — oder die ausdrückliche Bitte, Nachrichten zu löschen.",
     achtung:
-      "action ist Pflicht. Einträge und Nachrichten lassen sich nur löschen, nie ändern. Beim Löschen reicht ein Textstück (match) oder die id; passt match auf mehrere, kommt eine Liste zurück — dann nachfragen, nicht raten. delete_chat braucht 'letzte' oder 'von'/'bis', gelöscht wird immer der ganze Wortwechsel, höchstens 50 pro Aufruf und nur aus den letzten 30 Tagen. Gedächtnis und Chatverlauf sind unabhängig.",
+      "action ist Pflicht. Einträge und Nachrichten lassen sich nur löschen, nie ändern. Beim Löschen reicht ein Textstück (match) oder die id; passt match auf mehrere, kommt eine Liste zurück — dann nachfragen, nicht raten. delete_chat braucht 'letzte' oder 'von'/'bis', gelöscht wird immer der ganze Wortwechsel, höchstens 50 pro Aufruf und nur aus den letzten 30 Tagen. Gedächtnis und Chatverlauf sind unabhängig. Eine Regel zwischen Einheiten (\"nach MX kein Kraft\"), ein Verbot (\"keine Unterarm-Übungen\") oder ein Makroplan gehört zusätzlich in update_athlete_settings (festeRegeln, makroplan): nur dort prüft sie der Code.",
   },
   {
     gruppe: "Erfassen",

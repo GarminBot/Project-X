@@ -20,6 +20,13 @@
 // 2 und 3 gelten nicht, wo Kraft der Sport selbst ist (Fitness, Hyrox): dort
 // ist die Verteilung der Hebetage die Struktur des Athleten.
 //
+//   4. AM FAHRTAG STEHT KEINE KRAFT (Entscheid Fynn, 22.12.2026), auch keine leichte und
+//      auch nicht nach dem Fahren — und schwere Beinkraft nie in den 24 Stunden davor. Bis
+//      dahin zaehlte ein Fahrtag hier nicht als Reiz: «am selben Tag danach ist richtig» galt
+//      auch nach dem Motocross, und genau dort stand sie. Reine Mobilitaet bleibt erlaubt.
+//      Die Regel gilt auch in der Rennserie (die Kraft liegt dort am Rad-Tag, lib/rennserie.ts)
+//      und auch fuer einen Fahrtag, der nur aufgezeichnet ist und nie im Plan stand.
+//
 // ── WAS "SCHWER" HEISST ─────────────────────────────────────────────────────
 // Die Planzeile hat einen Typ ("kraft"), aber keine Stufe. Entschieden wird am
 // Titel, den die Planung selbst schreibt — in dieser Reihenfolge:
@@ -40,6 +47,7 @@
 // Reine Rechnung, ohne Datenbank. Die harten Tage kommen aus lib/harteTage.ts.
 
 import { harteTage, type AbstandKontext, type HartZeile } from "./harteTage";
+import { KRAFT_FAHRTAG_REGEL, istFahrtagTitel } from "./rennserie";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
 import { istKraftZeile } from "./wochenvertrag";
 
@@ -74,6 +82,17 @@ export type KraftKontext = AbstandKontext & {
    * weicht nie von selbst, verschoben wird die harte Einheit daneben.
    */
   fixTag?: (datum: string) => boolean;
+  /**
+   * Dasselbe ohne den Fahrtag: steht an diesem Tag ein fester Termin, der KEIN Motocross ist?
+   * Der feste MX-Samstag schuetzt eine Krafteinheit daneben nicht — er ist der Grund, warum
+   * sie weicht. Fehlt die Angabe, gilt `fixTag`.
+   */
+  fixTagOhneMx?: (datum: string) => boolean;
+  /**
+   * Tage, an denen gefahren wurde (aufgezeichnet, auch heute) oder ein MX-Rennen steht —
+   * unabhaengig davon, was der Plan an diesem Tag nennt.
+   */
+  fahrtage?: ReadonlySet<string>;
 };
 
 // Wortgrenzen von Hand: \b gilt neben Umlauten nicht (lib/falte.ts, Gedaechtnis "Regex: Umlaut und Wortgrenze").
@@ -201,6 +220,32 @@ export function istSchwereBeinkraft(z: Pick<KraftZeile, "sessionTyp" | "title" |
   return schwerImText;
 }
 
+/** Reine Beweglichkeit: sie bleibt am Fahrtag stehen, auch wenn sie als "kraft" getippt ist. */
+const NUR_BEWEGLICHKEIT = WORT("mobilit|mobility|beweglichkeit|dehn|stretch|yoga|faszien|blackroll|aktivierung");
+/** Was eine Einheit trotz Beweglichkeit im Titel zur Krafteinheit macht. */
+const KRAFTANTEIL = WORT("kraft|gym(?![a-z])|athletik|rumpf|core(?![a-z])|stabi|strength|maximalkraft|krafttraining");
+/** Die Kraft in einer gekoppelten Zeile ("MX Motos + Krafttraining"), nicht verneint und nicht "Griffkraft". */
+const KRAFT_GEKOPPELT = WORT("kraft(?!ausdauer)|gym(?![a-z])|athletik|strength");
+const KRAFT_VERNEINT = /(?<![a-zäöüß])(?:kein\w*|ohne|statt|anstelle|nach|vor)\s[^,;:()+]{0,20}(?:kraft|gym|athletik|strength)/i;
+
+/**
+ * Ist diese Planzeile Kraft, die an einem Fahrtag nichts zu suchen hat? Jede Krafteinheit,
+ * auch die leichte; nur reine Beweglichkeit bleibt. In einer gekoppelten Zeile zaehlt das
+ * Kraft-Wort im Titel.
+ */
+export function istKraftFuerFahrtag(z: Pick<KraftZeile, "sessionTyp" | "title">): boolean {
+  if (!istKraftZeile(z)) return false;
+  if (z.sessionTyp === "kraft") return !NUR_BEWEGLICHKEIT.test(z.title) || KRAFTANTEIL.test(z.title);
+  return KRAFT_GEKOPPELT.test(z.title) && !KRAFT_VERNEINT.test(z.title);
+}
+
+/** Die Fahrtage: die aufgezeichneten und Rennen aus dem Kontext, dazu jede Planzeile, die Fahren ist. */
+export function fahrtageIn(zeilen: readonly Pick<KraftZeile, "date" | "title" | "sessionTyp" | "outcome">[], k: Pick<KraftKontext, "fahrtage">): Set<string> {
+  const out = new Set<string>(k.fahrtage ?? []);
+  for (const z of zeilen) if (z.outcome !== "ausgefallen" && z.sessionTyp !== "ruhe" && istFahrtagTitel(z.title)) out.add(z.date);
+  return out;
+}
+
 const tageZwischen = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 const kurz = (iso: string) => `${weekdayShortZurich(iso)} ${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
 
@@ -214,16 +259,17 @@ function stunde(z: Pick<KraftZeile, "slot" | "startTime">, unbekannt: number): n
 }
 
 export type KraftVerstoss = {
-  art: "vorReiz" | "folgetag" | "zuOft";
-  /** Der Tag der schweren Krafteinheit, um die es geht. */
+  art: "amFahrtag" | "vorReiz" | "folgetag" | "zuOft";
+  /** Der Tag der Krafteinheit, um die es geht. */
   datum: string;
-  /** Bei "vorReiz": der Tag der harten Einheit danach. */
+  /** Bei "vorReiz": der Tag der harten Einheit danach. Bei "amFahrtag" der Tag selbst. */
   reizDatum: string | null;
   /** Alle beteiligten Tage (beide eines Paars, alle schweren Tage einer Woche) — das Edit-Werkzeug meldet, wenn einer davon beruehrt ist. */
   tage: string[];
   /**
    * Der Tag, dessen schwere Krafteinheit die letzte Sicherung zu einer leichten
    * machen darf — null, wenn sie feststeht (vereinbart, gekoppelt, heute im Planlauf).
+   * Bei "amFahrtag" faellt die Einheit weg (streicheKraftAmFahrtag); hier steht dann null.
    */
   netzZiel: string | null;
   /** Kann ein zweiter Planungsversuch es beheben (die Kraft oder die harte Einheit ist aenderbar)? */
@@ -244,6 +290,15 @@ const aenderbareKraft = (z: KraftZeile, k: KraftKontext) =>
   z.outcome !== "ausgefallen" &&
   istSchwereBeinkraft(z);
 
+/** Darf der Code diese Krafteinheit an einem Fahrtag streichen? Vereinbartes, fremde Termine und Gekoppeltes nie. */
+const streichbareKraft = (z: KraftZeile, k: KraftKontext) =>
+  z.sessionTyp === "kraft" &&
+  z.date >= k.heute &&
+  z.pinned !== true &&
+  z.fest !== true &&
+  (k.fixTagOhneMx ?? k.fixTag)?.(z.date) !== true &&
+  z.outcome !== "ausgefallen";
+
 const LEICHT_STATT = "Mach sie zu einer leichten Einheit (Rumpf, Stabilitaet, Mobilitaet) und nenne sie im Titel so, oder verschiebe sie.";
 
 /**
@@ -253,13 +308,41 @@ const LEICHT_STATT = "Mach sie zu einer leichten Einheit (Rumpf, Stabilitaet, Mo
  */
 export function kraftVerstoesse(zeilen: readonly KraftZeile[], k: KraftKontext): KraftVerstoss[] {
   const aktiv = zeilen.filter((z) => z.outcome !== "ausgefallen" && z.sessionTyp !== "ruhe");
-  const schwer = aktiv.filter(istSchwereBeinkraft);
-  if (schwer.length === 0) return [];
   const out: KraftVerstoss[] = [];
+  const fahrtage = fahrtageIn(aktiv, k);
+
+  // ── 0. Kraft am Fahrtag ─────────────────────────────────────────────────
+  //
+  // Ohne Ausnahme fuer Rennserie und Lager. Vergangenes ist kein Befund mehr.
+  for (const s of aktiv) {
+    if (s.date < k.heute || !fahrtage.has(s.date) || !istKraftFuerFahrtag(s)) continue;
+    const gekoppelt = s.sessionTyp !== "kraft";
+    const frei = streichbareKraft(s, k);
+    out.push({
+      art: "amFahrtag",
+      datum: s.date,
+      reizDatum: s.date,
+      tage: [s.date],
+      netzZiel: null,
+      behebbar: frei || (gekoppelt && s.pinned !== true && s.fest !== true),
+      text:
+        `${kurz(s.date)} ("${s.title}") ist Kraft an einem Fahrtag — am Fahrtag steht keine Kraft, auch keine leichte und auch nicht nach dem Fahren. ` +
+        (gekoppelt
+          ? `Nimm den Kraftteil aus dieser Einheit und leg ihn auf einen Tag ohne Motorrad.`
+          : `Leg sie auf einen Tag ohne Motorrad, schwere Beinkraft mit mehr als ${KRAFT_VOR_REIZ_STUNDEN} h bis zum naechsten Fahren.`) +
+        (frei || gekoppelt ? "" : ` Sie ist vereinbart: frag ihn im selben Zug, auf welchen Tag sie soll.`),
+      athletenText: frei
+        ? null
+        : `Am ${kurz(s.date)} steht Kraft am selben Tag wie das Motocross. Sie gehört auf einen Tag ohne Motorrad: sag dem Coach im Chat, wohin er sie legen soll.`,
+    });
+  }
+
+  const schwer = aktiv.filter(istSchwereBeinkraft);
+  if (schwer.length === 0) return out;
   const ausgenommen = (d: string) => k.ausgenommenAm?.(d) === true;
 
   // ── 1. In den 24 Stunden vor einem Reiz ─────────────────────────────────
-  type Reiz = { datum: string; stunde: number; titel: string; aenderbar: boolean; zeile: KraftZeile | null };
+  type Reiz = { datum: string; stunde: number; titel: string; aenderbar: boolean; zeile: KraftZeile | null; fahrtag?: true };
   const reize: Reiz[] = [];
   for (const t of harteTage(zeilen, k).values()) {
     for (const r of t.reize) reize.push({ datum: t.datum, stunde: stunde(r as KraftZeile, STUNDE_REIZ_UNBEKANNT), titel: r.title, aenderbar: true, zeile: r as KraftZeile });
@@ -268,15 +351,23 @@ export function kraftVerstoesse(zeilen: readonly KraftZeile[], k: KraftKontext):
     // Namen des Matchs, ein Fahrtag): ein Wettkampftag bleibt ein Wettkampftag (Pruefer-Befund 16.11.2026).
     if (t.gegeben && (t.grund === "Wettkampf" || k.renntage?.has(t.datum) === true)) reize.push({ datum: t.datum, stunde: STUNDE_REIZ_UNBEKANNT, titel: "Wettkampf", aenderbar: false, zeile: null });
   }
+  // Der Fahrtag: gefahren wird auf frischen Beinen. Die frueheste Fahrt des Tages zaehlt.
+  for (const d of fahrtage) {
+    const fahrten = aktiv.filter((z) => z.date === d && istFahrtagTitel(z.title));
+    const beginn = fahrten.length > 0 ? Math.min(...fahrten.map((z) => stunde(z, STUNDE_REIZ_UNBEKANNT))) : STUNDE_REIZ_UNBEKANNT;
+    reize.push({ datum: d, stunde: beginn, titel: fahrten[0]?.title ?? "Motocross", aenderbar: false, zeile: null, fahrtag: true });
+  }
   for (const s of schwer) {
-    if (ausgenommen(s.date)) continue;
     const sStunde = stunde(s, STUNDE_KRAFT_UNBEKANNT);
     let naechster: { r: Reiz; h: number } | null = null;
     for (const r of reize) {
       // Ein vergangener Reiz ist kein Befund mehr; die gekoppelte Zeile ist ihr eigener Reiz.
-      if (r.datum < k.heute || r.zeile === s || ausgenommen(r.datum)) continue;
+      if (r.datum < k.heute || r.zeile === s) continue;
+      // Lager und Rennserie haben ihre eigene Dichte harter Einheiten — vor dem Fahren gilt
+      // die Regel auch dort. Am Fahrtag selbst steht schon der Befund "amFahrtag".
+      if (!r.fahrtag && (ausgenommen(s.date) || ausgenommen(r.datum) || fahrtage.has(r.datum))) continue;
       const tage = tageZwischen(s.date, r.datum);
-      if (tage < 0 || tage > 1) continue;
+      if (tage < 0 || tage > 1 || (r.fahrtag && tage === 0)) continue;
       const h = tage * 24 + (r.stunde - sStunde);
       // h <= 0: der Reiz liegt VOR der Kraft (so ist es richtig). Ueber 24: weit genug.
       if (h <= 0 || h > KRAFT_VOR_REIZ_STUNDEN) continue;
@@ -285,6 +376,28 @@ export function kraftVerstoesse(zeilen: readonly KraftZeile[], k: KraftKontext):
     if (!naechster) continue;
     const kraftAenderbar = aenderbareKraft(s, k);
     const stunden = Math.round(naechster.h);
+    if (naechster.r.fahrtag) {
+      out.push({
+        art: "vorReiz",
+        datum: s.date,
+        reizDatum: naechster.r.datum,
+        tage: [s.date, naechster.r.datum],
+        netzZiel: kraftAenderbar ? s.date : null,
+        behebbar: kraftAenderbar,
+        text:
+          `${kurz(s.date)} ("${s.title}") ist schwere Beinkraft rund ${stunden} h vor dem Fahrtag am ${kurz(naechster.r.datum)} ("${naechster.r.titel}") — ` +
+          `gefahren wird auf frischen Beinen, in den ${KRAFT_VOR_REIZ_STUNDEN} h davor steht keine schwere Beinkraft. ` +
+          (kraftAenderbar
+            ? `Leg sie auf einen Tag ohne Motorrad mit mehr als ${KRAFT_VOR_REIZ_STUNDEN} h bis zum naechsten Fahren — oder mach sie zu einer leichten Einheit (Oberkoerper, Rumpf, Stabilitaet) und nenne sie im Titel so.`
+            : `Die Krafteinheit steht fest — aendere sie nicht, sag es dem Athleten.`),
+        athletenText: kraftAenderbar
+          ? null
+          : `Am ${kurz(naechster.r.datum)} fährst du weniger als ${KRAFT_VOR_REIZ_STUNDEN} Stunden nach deiner schweren Krafteinheit vom ${kurz(s.date)}. ${
+              s.date < k.heute ? "Fahr entsprechend vorsichtig, wenn die Beine noch müde sind." : "Sag dem Coach im Chat, wenn er die Kraft verschieben oder leichter machen soll."
+            }`,
+      });
+      continue;
+    }
     out.push({
       art: "vorReiz",
       datum: s.date,
@@ -398,8 +511,29 @@ export function erzwingeKraftAbstand<T extends KraftZeile>(
   return { zeilen: aktuell, geaendert };
 }
 
+/**
+ * Die Krafteinheiten, die an einem Fahrtag stehen und frei sind, fallen weg — VOR dem
+ * Kraft-Netz (lib/wochenvertrag.ts): fehlt der Woche danach die Kraft, legt es sie auf einen
+ * Tag ohne Motorrad. Leichter machen genuegt hier nicht, die Regel meint jede Krafteinheit.
+ * Der Tag bleibt nicht leer: gefahren wird ja. Ist der Fahrtag nur aufgezeichnet und die Kraft
+ * die einzige Zeile des Tages, bleibt der Tag ohne Planzeile — er ist gemacht.
+ */
+export function streicheKraftAmFahrtag<T extends KraftZeile>(
+  zeilen: readonly T[],
+  k: KraftKontext,
+): { zeilen: T[]; gestrichen: { datum: string; vorher: string }[] } {
+  const fahrtage = fahrtageIn(zeilen, k);
+  const gestrichen: { datum: string; vorher: string }[] = [];
+  const bleiben = zeilen.filter((z) => {
+    if (!fahrtage.has(z.date) || !istKraftFuerFahrtag(z) || !streichbareKraft(z, k)) return true;
+    gestrichen.push({ datum: z.date, vorher: z.title });
+    return false;
+  });
+  return { zeilen: bleiben, gestrichen };
+}
+
 /** Der Auftrag fuer den Neuaufbau, ans Ende des Kontexts: die Regel in drei Saetzen. */
-export function kraftAbstandAuftrag(k: Pick<KraftKontext, "ohneHaeufigkeit">): string {
+export function kraftAbstandAuftrag(k: Pick<KraftKontext, "ohneHaeufigkeit" | "fahrtage">, opts: { mx?: boolean } = {}): string {
   return (
     `\n\n## Kraft und harte Einheiten (gerechnet)\n` +
     `Schwere oder explosive Beinkraft (Maximalkraft, Spruenge) liegt nie in den ${KRAFT_VOR_REIZ_STUNDEN} h vor einer Schwellen- oder VO2max-Einheit: ` +
@@ -407,6 +541,7 @@ export function kraftAbstandAuftrag(k: Pick<KraftKontext, "ohneHaeufigkeit">): s
     (k.ohneHaeufigkeit
       ? ""
       : `Nie an zwei Tagen in Folge und hoechstens an ${SCHWERE_KRAFT_TAGE_MAX} Tagen je Woche; jede weitere Krafteinheit ist Rumpf, Stabilitaet oder Mobilitaet. `) +
-    `Eine leichte Krafteinheit nennst du im Titel so (leicht, praeventiv, Rumpf, Stabilitaet) — der Code liest die Stufe am Titel. Erhalt heisst nicht leicht: In-Season-Erhalt mit schweren Saetzen ist schwere Beinkraft und haelt denselben Abstand.`
+    `Eine leichte Krafteinheit nennst du im Titel so (leicht, praeventiv, Rumpf, Stabilitaet) — der Code liest die Stufe am Titel. Erhalt heisst nicht leicht: In-Season-Erhalt mit schweren Saetzen ist schwere Beinkraft und haelt denselben Abstand.` +
+    (opts.mx || (k.fahrtage?.size ?? 0) > 0 ? `\n${KRAFT_FAHRTAG_REGEL}` : "")
   );
 }

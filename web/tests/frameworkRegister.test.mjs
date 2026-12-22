@@ -271,7 +271,7 @@ test("der Planer bekommt Abschnitt 19 ohne dessen Quellenliste — und sonst das
   assert.ok(weg > 8_000 && weg < 15_000, `entfernt: ${weg} Zeichen — mehr als die Liste oder fast nichts`);
   // Und der Planer liest genau diese Fassung.
   const phasePlan = readFileSync(new URL("../lib/phasePlan.ts", import.meta.url), "utf8");
-  assert.match(phasePlan, /<trainingswissenschaft>\n\$\{frameworkDocFuerPlanung\(\)\}\n<\/trainingswissenschaft>/);
+  assert.match(phasePlan, /<trainingswissenschaft>\n\$\{frameworkDocFuerPlanung\(auswahl\)\}\n<\/trainingswissenschaft>/);
 });
 
 test("die Struktur des Hauptdokuments bleibt vollstaendig", () => {

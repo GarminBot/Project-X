@@ -79,12 +79,14 @@ test("Schablone: rueckwaerts vom Rennen dieselbe Folge wie die Tabelle in 16.4.1
   assert.equal(renntage.length, 12);
   // Rennen am So 29.03.: die Tabelle nennt fuer ein Rennen am Samstag So Erholung, Mo
   // Haupt-Fahrtag, Di 2. Fahrtag + Kraft, Mi Rad, Do kurz und scharf, Fr Reise — relativ
-  // zum Renntag dieselbe Folge.
+  // zum Renntag dieselbe Folge, mit EINER Abweichung (Fynn, 22.12.2026: nie Kraft am Fahrtag):
+  // die Kraft-Erhaltungseinheit steht am Rad-Tag statt am 2. Fahrtag.
   assert.match(serienTag("2026-03-29", renntage), /^RENNEN/);
   assert.match(serienTag("2026-03-28", renntage), /^Reise, Ruhe/);
   assert.match(serienTag("2026-03-27", renntage), /^kurz und scharf/);
-  assert.match(serienTag("2026-03-26", renntage), /^Rad Z1\/Z2/);
-  assert.match(serienTag("2026-03-25", renntage), /^2\. Fahrtag.*Kraft-Erhaltungseinheit/);
+  assert.match(serienTag("2026-03-26", renntage), /^Rad Z1\/Z2.*Kraft-Erhaltungseinheit/);
+  assert.match(serienTag("2026-03-25", renntage), /^2\. Fahrtag.*keine Kraft/);
+  assert.doesNotMatch(serienTag("2026-03-25", renntage), /Kraft-Erhaltungseinheit/);
   assert.match(serienTag("2026-03-24", renntage), /^Haupt-Fahrtag/);
   assert.match(serienTag("2026-03-23", renntage), /^Reise oder komplette Erholung/);
   // Nach dem letzten Rennen: der Tag danach ist Erholung, dann keine Rolle mehr. Im Auftrag

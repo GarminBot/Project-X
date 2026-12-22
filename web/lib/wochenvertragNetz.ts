@@ -26,16 +26,18 @@
 // greift nicht, wenn die Woche eine Ausnahme hat (Krankheit, Lager) oder der
 // Athlet "keine Kraft" vereinbart hat (SkelettWochenregel mit min 0).
 
-import { getActivities, getAthleteProfile, getPlannedWorkouts, getPlannedWorkoutsByDate, getRaces, getRennserien, setPlannedWorkout } from "./repo";
+import { deletePlannedWorkoutByDate, getActivities, getAthleteProfile, getPlannedWorkouts, getPlannedWorkoutsByDate, getRaces, getRennserien, setPlannedWorkout } from "./repo";
 import { ladeGemeinsameTermine } from "./partnerRepo";
-import { aktiveTerminTage, type GemeinsamerTermin } from "./partnerTermine";
+import { aktiveTerminTage, istAktiv, type GemeinsamerTermin } from "./partnerTermine";
 import { ladeKrankheitsLage } from "./krankheitLaden";
 import { baueWochenKontext } from "./planPruefKontext";
 import { abstandKontextAus, kraftKontextAus, umfangKontextAus, wochenBilanzenFuer, type PruefbarerTag } from "./planSanity";
 import { umfangsVerstoesse } from "./wochenumfang";
 import { abstandsVerstoesse, erzwingeAbstand } from "./harteTage";
-import { erzwingeKraftAbstand, kraftVerstoesse, type KraftVerstoss } from "./kraftAbstand";
+import { erzwingeKraftAbstand, kraftVerstoesse, streicheKraftAmFahrtag, type KraftVerstoss } from "./kraftAbstand";
 import { testOhneZielwert, zielwerteImTest } from "./testOhneZiel";
+import { einheitPasst, setzeRegelnDurch } from "./festeRegelnPruefung";
+import { regelText } from "./festeRegeln";
 import { zielwertBefunde } from "./zielBaender";
 import { sportFamilie, watchSportHinweis } from "./sportFamilie";
 import { KURZAUFZEICHNUNG_MIN } from "./analyticsShaping";
@@ -104,6 +106,21 @@ function inhaltFuer(g: Geladen, phase: string | null | undefined, vorHart = fals
 
 
 
+/** Was an einem Tag steht, dessen einzige Zeile eine gestrichene Krafteinheit war: gefahren ist er schon. */
+const TAG_OHNE_KRAFT = { title: "Ruhetag", detail: "Kein weiteres Training an diesem Tag.", sessionTyp: "ruhe", durationMin: 0 } as const;
+
+/**
+ * Welche Krafteinheiten am Fahrtag der Code nicht streicht, ausser den vereinbarten: die Kraft
+ * einer Verabredung, und die von heute, wenn sie schon aufgezeichnet ist. Anders als beim
+ * Abstand harter Tage schuetzt eine Aufzeichnung von heute allein nicht — sie IST meist die
+ * Fahrt, nach der die Kraft nicht mehr stehen soll (der Fall vom 22.12.2026).
+ */
+function kraftStehtFest(g: Geladen, termine: readonly GemeinsamerTermin[], heute: string): (datum: string) => boolean {
+  const kraftTermine = new Set(termine.filter((t) => istAktiv(t) && t.typ === "kraft").map((t) => t.datum));
+  const heuteGehoben = g.activities.some((e) => e.date === heute && e.durationMin >= KURZAUFZEICHNUNG_MIN && sportFamilie(e.type, e.title) === "kraft");
+  return (d) => kraftTermine.has(d) || (d === heute && heuteGehoben);
+}
+
 /**
  * Neuaufbau: das Netz auf die fertige, normalisierte Zeilenliste anwenden, BEVOR
  * geschrieben wird. Zeilen mit `id` sind vereinbart (gepinnt) und bleiben stehen.
@@ -168,6 +185,51 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
     let basis: T[] = entschaerft ? entschaerft.zeilen.map(ohneFest) : [...normalisiert];
     const abstand = (entschaerft?.geaendert ?? []).map((x) => `${x.datum} ("${x.vorher}")`);
 
+    // ── KEINE KRAFT AM FAHRTAG (lib/kraftAbstand.ts) ──────────────────────
+    //
+    // VOR dem Kraft-Netz: was hier wegfaellt, fehlt der Woche, und das Netz legt es auf einen
+    // Tag ohne Motorrad. Danach gestrichen, bliebe die Woche ohne Kraft.
+    const kraftK = kraftKontextAus(pruef.kontext);
+    const kraftFest = kraftStehtFest(g, termine, heute);
+    const ohneFahrtagKraft = kraftK ? streicheKraftAmFahrtag(basis.map((w) => ({ ...w, fest: w.id != null || kraftFest(w.date) })), kraftK) : null;
+    const amFahrtag = ohneFahrtagKraft?.gestrichen ?? [];
+    if (ohneFahrtagKraft && amFahrtag.length > 0) {
+      basis = ohneFahrtagKraft.zeilen.map(ohneFest);
+      for (const d of new Set(amFahrtag.map((x) => x.datum))) {
+        if (basis.some((w) => w.date === d)) continue;
+        const neu: NormalisierbarerTag = { date: d, day: weekdayShortZurich(d), watchEligible: false, slot: "ganztags", ...TAG_OHNE_KRAFT };
+        basis.push(neu as T);
+      }
+    }
+
+
+    // ── DIE FESTEN REGELN DES ATHLETEN (lib/festeRegeln.ts) ───────────────
+    //
+    // An derselben Stelle und aus demselben Grund vor dem Kraft-Netz. Es fragt die Regeln selbst
+    // (wochenBilanzenFuer, kraftVerboten) und legt die Kraft auf einen Tag, an dem sie halten.
+    const regelStreichungen: string[] = [];
+    const eigeneRegeln = g.profile.trainingSkeleton?.festeRegeln;
+    if (eigeneRegeln?.length) {
+      const r = setzeRegelnDurch(
+        basis.map((w) => ({
+          ...w,
+          fest: w.id != null || terminTage.has(w.date) || (heuteGemacht && w.date === heute && !einheitPasst(w, "kraft")),
+        })),
+        eigeneRegeln,
+        { heute, fahrtage: pruef.kontext.wochen?.fahrtage },
+        { leichteKraft: (w) => leichteKraftStatt(w, { art: "folgetag" }), locker: (w) => lockerStattHart(w) },
+        davor,
+      );
+      if (r.geaendert.length > 0) {
+        basis = r.zeilen.map(ohneFest);
+        for (const x of r.geaendert) {
+          regelStreichungen.push(`${x.datum} ("${x.vorher}", ${x.was}: ${regelText(x.regel)})`);
+          if (x.was !== "gestrichen" || basis.some((w) => w.date === x.datum)) continue;
+          const neu: NormalisierbarerTag = { date: x.datum, day: weekdayShortZurich(x.datum), watchEligible: false, slot: "ganztags", ...TAG_OHNE_KRAFT, detail: "Kein Training an diesem Tag." };
+          basis.push(neu as T);
+        }
+      }
+    }
 
     // ── EIN LEISTUNGSTEST OHNE ZIELWERT (lib/testOhneZiel.ts) ─────────────
     //
@@ -207,7 +269,6 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
     // haelt dieselbe Regel (bis zum 16.11. lief die Sicherung davor und sah die Kraft des
     // Netzes nie). Die schwere Krafteinheit wird eine leichte mit moderater Beinarbeit
     // und bleibt eine Krafteinheit. Die harte Einheit fasst diese Sicherung nie an.
-    const kraftK = kraftKontextAus(pruef.kontext);
     const kraftEntschaerft = kraftK
       ? erzwingeKraftAbstand(
           zeilen.map((w) => ({ ...w, fest: w.id != null || terminTage.has(w.date) || (heuteGemacht && w.date === heute) })),
@@ -217,7 +278,11 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
         )
       : null;
     if (kraftEntschaerft) zeilen = kraftEntschaerft.zeilen.map(ohneFest);
-    const kraft = (kraftEntschaerft?.geaendert ?? []).map((x) => `${x.datum} ("${x.vorher}")`);
+    const kraft = [
+      ...amFahrtag.map((x) => `${x.datum} ("${x.vorher}", am Fahrtag gestrichen)`),
+      ...regelStreichungen,
+      ...(kraftEntschaerft?.geaendert ?? []).map((x) => `${x.datum} ("${x.vorher}")`),
+    ];
     // Der gerechnete Wiedereinstieg und die Fundamentphase gehen mit zurueck: der
     // Neuaufbau prueft damit das Phasen-Label, ohne die Aktivitaeten ein zweites Mal zu
     // laden — gegen dieselbe Steuerung, die er als Auftrag gelesen hat.
@@ -665,6 +730,54 @@ export async function kraftAbstandVerstoesseAn(userId: string, heute: string, da
   return kraftVerstoesse(zeilen, k)
     .filter((v) => v.tage.some((d) => beruehrt.has(d)))
     .map((v) => v.text);
+}
+
+/**
+ * Kraft, die in einem GESPEICHERTEN Plan an einem Fahrtag steht, faellt weg (Entscheid Fynn,
+ * 22.12.2026) — ohne Modell, im Planlauf vor dem Kraft-Netz und im Edit-Werkzeug fuer die Tage,
+ * die es beruehrt hat (`nurTage`). Anders als die Sicherungen daneben auch HEUTE: am haeufigsten
+ * steht die Kraft genau an dem Tag, an dem gerade gefahren wurde. Nie Vereinbartes, nie die Kraft
+ * einer Verabredung, nie eine heute schon aufgezeichnete, nie ein Platzhalter des Standardplans.
+ */
+export async function streicheKraftAmFahrtagImPlan(userId: string, heute: string, nurTage?: readonly string[]): Promise<string[]> {
+  const { g, rows, pruef, termine } = await ladeBilanzen(userId, heute);
+  const k = kraftKontextAus(pruef.kontext);
+  if (!k) return [];
+  const fest = kraftStehtFest(g, termine, heute);
+  const beruehrt = nurTage ? new Set(nurTage) : null;
+  const zeilen = rows
+    .filter((w) => w.herkunft !== "standard" && w.date >= heute && (!beruehrt || beruehrt.has(w.date)))
+    .map((w) => ({
+      id: w.id,
+      slot: w.slot,
+      date: w.date,
+      title: w.title,
+      detail: w.detail ?? "",
+      sessionTyp: w.sessionTyp,
+      arbeitMin: w.arbeitMin,
+      startTime: w.startTime,
+      pinned: w.pinned,
+      outcome: w.outcome,
+      fest: fest(w.date),
+    }));
+  const r = streicheKraftAmFahrtag(zeilen, k);
+  if (r.gestrichen.length === 0) return [];
+  const bleiben = new Set(r.zeilen.map((z) => z.id));
+  const hinweise: string[] = [];
+  const { bestEffortRemoveFromWatch } = await import("./planEditTool");
+  for (const weg of zeilen.filter((z) => !bleiben.has(z.id))) {
+    // Der Stand von eben kann ueberholt sein: gestrichen wird nur, was noch so dasteht.
+    const amTag = await getPlannedWorkoutsByDate(userId, weg.date);
+    const alt = amTag.find((w) => w.id === weg.id && !w.pinned && w.title === weg.title);
+    if (!alt) continue;
+    await bestEffortRemoveFromWatch(userId, alt);
+    await deletePlannedWorkoutByDate(userId, alt.date, alt.slot);
+    if ((await getPlannedWorkoutsByDate(userId, alt.date)).length === 0) {
+      await setPlannedWorkout(userId, alt.date, { day: weekdayShortZurich(alt.date), watchPlan: null, vereinbart: false, note: "Angepasst: keine Kraft am Fahrtag", ...TAG_OHNE_KRAFT });
+    }
+    hinweise.push(`${alt.date}: Krafteinheit "${alt.title}" gestrichen — am Fahrtag steht keine Kraft.`);
+  }
+  return hinweise;
 }
 
 export async function kraftLueckenInWochen(userId: string, heute: string, daten: readonly string[]): Promise<string[]> {
