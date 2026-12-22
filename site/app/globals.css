@@ -2012,6 +2012,11 @@
     color: #ffffff;
     mix-blend-mode: difference;
   }
+  @media (max-width: 1023px) {
+    .schluss .schleier-links::after {
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.86) 0%, rgba(0, 0, 0, 0.72) 20%, rgba(0, 0, 0, 0) 38%);
+    }
+  }
   .schluss-satz h2 {
     font-family: var(--font-plakat);
     font-size: 14.6vw;
