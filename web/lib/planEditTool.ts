@@ -39,13 +39,12 @@ import { ladeGemeinsameTermine } from "./partnerRepo";
 import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
 import { FRISCHER_STAND_KOPF, planZeileText } from "./planRender";
 import { listeAusEingabe } from "./werkzeugListe";
-import { krankheitAus } from "./krankheit";
+import { ladeKrankheitsLage } from "./krankheitLaden";
 import { normalisiereBeschwerden, sperreAus, sperrVerstoss, type Sperre } from "./beschwerden";
 import {
   deletePlannedWorkoutByDate,
   getAthleteProfile,
   getGarminAutoPush,
-  getHealthMetrics,
   getPlannedWorkoutByDate,
   getPlannedWorkoutsByDate,
   getRaces,
@@ -1039,7 +1038,7 @@ async function wochenvertragVerletzt(userId: string, operations: Operation[]): P
  * Wunsch Rad fuer den naechsten Tag ein, zwei Tage spaeter einen Longrun.
  * Verboten wird hier nichts, der Athlet entscheidet. Das Werkzeug sagt es nur
  * so deutlich, dass die Antwort es nicht uebergehen kann. Dieselbe Rechnung wie
- * Kontext und Sperre: krankheitAus ueber die zusammengefuehrten Tage.
+ * Kontext und Sperre (lib/krankheit.ts).
  */
 async function krankheitsWarnung(userId: string, operations: Operation[]): Promise<string> {
   const daten = [
@@ -1050,10 +1049,10 @@ async function krankheitsWarnung(userId: string, operations: Operation[]): Promi
   if (daten.length === 0) return "";
   try {
     const heute = todayIsoZurich();
-    const lage = krankheitAus(await getHealthMetrics(userId, 3), heute);
+    const lage = await ladeKrankheitsLage(userId, heute);
     if (lage.lage === "keine") return "";
-    // Unterhalb: bis zum Tag vor der Freigabe. Oberhalb zaehlt nur heute und
-    // gestern (krankheitAus) — also heute und morgen.
+    // Unterhalb: bis zum Tag vor der Freigabe. Oberhalb: heute und morgen — was
+    // spaeter ist, weiss niemand, und solange es offen ist, warnt jeder Tag neu.
     const bis = lage.lage === "unterhalb" && lage.freiAb ? shiftIsoDate(lage.freiAb, -1) : shiftIsoDate(heute, 1);
     const betroffen = daten.filter((d) => d >= heute && d <= bis);
     if (betroffen.length === 0) return "";
@@ -1065,16 +1064,20 @@ async function krankheitsWarnung(userId: string, operations: Operation[]): Promi
     });
     if (training.length === 0) return "";
     const liste = training.map((w) => `${w.date} "${w.title}"`).join(", ");
+    const nachfrage =
+      lage.offenSeit && !lage.heuteEingetragen
+        ? " Fuer heute ist nichts dazu eingetragen: frag, ob es noch da ist, und trag die Antwort mit log_health_metric ein (symptome oder symptomfrei)."
+        : "";
     if (lage.lage === "unterhalb") {
       return (
         `ACHTUNG, Krankheitszeichen unterhalb des Halses (${lage.symptome.join(", ")}): Trainingspause bis 48 h symptomfrei, ` +
         `fruehestens am ${lage.freiAb} wieder locker. Trotzdem steht Training an: ${liste}. Lass das nur stehen, wenn er es ausdruecklich so will, ` +
-        `und sag ihm in dieser Antwort klar, dass du davon abraetst — bei Brust-, Atem- oder Herzbeschwerden mit dem Rat, das aerztlich abklaeren zu lassen.`
+        `und sag ihm in dieser Antwort klar, dass du davon abraetst — bei Brust-, Atem- oder Herzbeschwerden mit dem Rat, das aerztlich abklaeren zu lassen.${nachfrage}`
       );
     }
     return (
       `ACHTUNG, Erkaeltungszeichen oberhalb des Halses (${lage.symptome.join(", ")}): leicht ja, Intensitaet nein. ` +
-      `Trotzdem steht eine harte Einheit an: ${liste}. Stuf sie herab oder sag ihm ausdruecklich, warum nicht.`
+      `Trotzdem steht eine harte Einheit an: ${liste}. Stuf sie herab oder sag ihm ausdruecklich, warum nicht.${nachfrage}`
     );
   } catch (err) {
     console.error(`edit_planned_workouts: Krankheits-Pruefung fuer ${userId} fehlgeschlagen:`, err);

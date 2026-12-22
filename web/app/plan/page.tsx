@@ -46,9 +46,9 @@ import {
 } from "@/lib/plan";
 import { BATCH_GEDULD_MS, laufenderBatch } from "@/lib/planBatch";
 import { dispatchProactiveCheck } from "@/lib/proactive";
-import { getActivities, getAthleteProfile, getConnections, getHealthMetrics, getPastPlannedWorkouts, getRaces, getRennserien } from "@/lib/repo";
+import { getActivities, getAthleteProfile, getConnections, getPastPlannedWorkouts, getRaces, getRennserien } from "@/lib/repo";
 import { BIKE_PAUSE_MIN_TAGE, rennserieLage, renntageDerSerie, wirksameRennserien } from "@/lib/rennserie";
-import { krankheitAus } from "@/lib/krankheit";
+import { ladeKrankheitsLage } from "@/lib/krankheitLaden";
 import { aktiveTerminTage } from "@/lib/partnerTermine";
 import { saisonLage } from "@/lib/saison";
 import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
@@ -233,7 +233,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // Dieselben Eingaben wie Neuaufbau und Netz: sonst zeigt die Seite "keine
   // Kraft in dieser Woche", waehrend das Netz wegen einer Krankheit bewusst nichts
   // eintraegt, oder nennt als Platz den Tag einer Verabredung.
-  const krank = krankheitAus(await getHealthMetrics(user.sub, 3, undefined, undefined, { bis: sicht.bis }).catch(() => []), today).lage !== "keine";
+  const krank = await ladeKrankheitsLage(user.sub, today, { bis: sicht.bis }).then((k) => k.lage !== "keine", () => false);
   const pruef = baueWochenKontext({
     profile,
     races,

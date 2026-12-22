@@ -26,10 +26,10 @@
 // greift nicht, wenn die Woche eine Ausnahme hat (Krankheit, Lager) oder der
 // Athlet "keine Kraft" vereinbart hat (SkelettWochenregel mit min 0).
 
-import { getActivities, getAthleteProfile, getHealthMetrics, getPlannedWorkouts, getPlannedWorkoutsByDate, getRaces, getRennserien, setPlannedWorkout } from "./repo";
+import { getActivities, getAthleteProfile, getPlannedWorkouts, getPlannedWorkoutsByDate, getRaces, getRennserien, setPlannedWorkout } from "./repo";
 import { ladeGemeinsameTermine } from "./partnerRepo";
 import { aktiveTerminTage, type GemeinsamerTermin } from "./partnerTermine";
-import { krankheitAus } from "./krankheit";
+import { ladeKrankheitsLage } from "./krankheitLaden";
 import { baueWochenKontext } from "./planPruefKontext";
 import { abstandKontextAus, kraftKontextAus, umfangKontextAus, wochenBilanzenFuer, type PruefbarerTag } from "./planSanity";
 import { umfangsVerstoesse } from "./wochenumfang";
@@ -51,15 +51,15 @@ type Geladen = Awaited<ReturnType<typeof ladeNetzKontext>>;
 
 /** Die Eingaben, die das Netz neben dem Plan braucht — eine Stelle fuer beide Wege. */
 async function ladeNetzKontext(userId: string, heute: string) {
-  const [profile, races, activities, gesundheit, rennserien] = await Promise.all([
+  const [profile, races, activities, krankheit, rennserien] = await Promise.all([
     getAthleteProfile(userId),
     getRaces(userId),
     getActivities(userId, LAST_ZEILEN),
-    getHealthMetrics(userId, 3),
+    ladeKrankheitsLage(userId, heute),
     // R-85: in der MX-Rennserie keine Entlastungswoche — dasselbe Soll wie die Planung.
     getRennserien(userId),
   ]);
-  return { profile, races, activities, rennserien, krank: krankheitAus(gesundheit, heute).lage !== "keine" };
+  return { profile, races, activities, rennserien, krank: krankheit.lage !== "keine" };
 }
 
 const alsPruefbar = (w: {

@@ -209,7 +209,8 @@ export function ersteMit<T extends GesundheitsZeile>(zeilen: T[], feld: HealthFe
  * Die Symptome werden VEREINIGT, je Name die höchste Stufe: sonst sähe die
  * Sperre (lib/krankheit.ts) entweder den gemeldeten Husten oder Apples
  * Fieber, nie beides. Fehlende Felder der Grundlage füllt die nächste Zeile
- * der Kette auf. Mit nur einer Quelle bleibt alles, wie es war.
+ * der Kette auf — so kommt auch die Entwarnung (symptomfrei, arztAbgeklaert) mit,
+ * die nur in der manuellen Zeile steht. Mit nur einer Quelle bleibt alles, wie es war.
  */
 export function tagesDetailAus<T extends GesundheitsZeile>(
   zeilen: T[],

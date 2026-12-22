@@ -2622,6 +2622,14 @@ export type TagesDetail = {
   stuerze?: number;
   /** Apples Symptom-Protokoll: Kurzname -> Stufe (0 nicht vorhanden … 4 stark). */
   symptome?: Record<string, number>;
+  /**
+   * Die Entwarnung: er hat gesagt, dass er an diesem Tag wieder gesund ist
+   * (log_health_metric, nur in der manuellen Zeile). Bis dahin bleibt ein
+   * Infektzeichen offen (lib/krankheit.ts).
+   */
+  symptomfrei?: true;
+  /** Er hat gesagt, dass seine Brust-, Atem- oder Herzbeschwerden aerztlich abgeklaert sind. */
+  arztAbgeklaert?: true;
   /** Herz- und Gesundheits-Ereignisse der Watch, als Klartext mit Uhrzeit. */
   ereignisse?: string[];
 };

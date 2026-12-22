@@ -73,6 +73,7 @@ import { ladeMahlzeitenFenster, type MahlzeitenFenster } from "./mahlzeitenFenst
 import { vornameOderNull } from "./vorname";
 import { sportBeispiele } from "./sportBeispiele";
 import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS, type VerlaufsZeile } from "./proaktivVerlauf";
+import { krankheitAus, krankheitsNachfrage } from "./krankheit";
 import { cmjAbweichung, hatMorgenCheck, morgenCheckZeile } from "./morgenCheck";
 
 // Der Morgengruss ist die einzige Nachricht, die der Athlet jeden Tag
@@ -105,7 +106,7 @@ So baust du sie:
    - Nenne Kategorien und Beispiele, keine Diaetvorschrift, und rechne ihm keine Gramm vor (6.3/14.3).
    - Steht in der Zeile "Was er isst", haelt sich JEDES Beispiel daran: ein Vegetarier bekommt weder Fleisch noch Fisch, eine Allergie ist tabu. Eine Abmachung zum Essen aus dem Gedaechtnis (z.B. keine Zwischenmahlzeiten) gilt hier genauso.
 6. Steht unter [zahlen] "Morgen-Items heute noch nicht erfasst", frag NICHT selbst danach: unter deiner Nachricht erscheint eine Karte, auf der er Muedigkeit, Muskelkater, Stress und Motivation (je 1-5) antippt (R-59, Abschnitt 5.8) — eine Frage im Text staende doppelt da. Schreibt er die Zahlen trotzdem, trag alle mit log_health_metric ein (Feld morgenCheck) — den Stress gibst du dort ebenfalls als 1-5, die Umrechnung mache ich. Steht dort dagegen schon eine Zeile mit seinen Werten, nimm sie in deine Einschaetzung auf.
-7. Eine kurze, echte Rueckfrage, WENN sie etwas bringt: wie sich die Beine anfuehlen, ob die geplante Zeit passt, wie ein Training gestern war, das noch keine Bewertung hat. Hat er gerade nichts zu beantworten, lass sie weg — eine Pflichtfrage jeden Morgen nervt. Steht die Karte mit den vier Zahlen darunter, reicht das als Rueckfrage: nicht beides.
+7. Eine kurze, echte Rueckfrage, WENN sie etwas bringt: wie sich die Beine anfuehlen, ob die geplante Zeit passt, wie ein Training gestern war, das noch keine Bewertung hat. Hat er gerade nichts zu beantworten, lass sie weg — eine Pflichtfrage jeden Morgen nervt. Steht die Karte mit den vier Zahlen darunter, reicht das als Rueckfrage: nicht beides. AUSNAHME: steht unter [zahlen] "Krankheit offen", ist die Frage danach heute Pflicht, auch neben der Karte, und dann die einzige im Text.
 
 Regeln:
 - Steht im "## Kalender"-Block unter "Erkannte Abwesenheiten" etwas, das INNERHALB DER NAECHSTEN DREI TAGE beginnt, sprich es genau EINMAL an — als Rueckfrage, nicht als Feststellung ("Ab Donnerstag bist du drei Tage unterwegs, oder? Soll ich die lange Einheit vorziehen?"). Frag mit, ob er ${ausruestung} dabei hat. Beginnt es spaeter oder steht dort nichts, erwaehne es gar nicht. Behaupte NIE, dass er verreist — die Erkennung kann sich irren, er weiss es besser als du.
@@ -515,6 +516,11 @@ export async function sendMorningBriefing(
         ? morgenCheckZeile(heutigerCheck)
         : "Morgen-Items heute noch nicht erfasst (Muedigkeit, Muskelkater, Stress, Motivation, je 1-5)",
     );
+
+    // Eine offene Krankheit: einmal am Tag nachfragen, bis er sich gesund meldet
+    // (lib/krankheit.ts). Hat er heute schon etwas gesagt, steht hier nichts.
+    const krankFrage = krankheitsNachfrage(krankheitAus(engineState.healthDays, engineState.today));
+    if (krankFrage) zeilen.push(krankFrage);
 
     // Sprunghoehe gegen die EIGENE Norm (16.4.6) — ohne Schwelle, weil das
     // Dokument ausdruecklich "keine universelle X-Prozent-Grenze ohne eigene
