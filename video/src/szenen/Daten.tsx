@@ -137,7 +137,7 @@ export const Heute: React.FC = () => (
 
 /* ───────────── NACHT FUER NACHT ───────────── */
 // Genau drei Naechte unter der Norm (60-71 ms) — so steht es auch im Etikett
-const HRV = [66, 64, 68, 63, 65, 70, 67, 62, 66, 64, 69, 65, 63, 67, 64, 66, 62, 61, 55, 53, 51];
+export const HRV = [66, 64, 68, 63, 65, 70, 67, 62, 66, 64, 69, 65, 63, 67, 64, 66, 62, 61, 55, 53, 51];
 
 export const Nacht: React.FC = () => (
   <Kapitel

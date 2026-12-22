@@ -36,8 +36,10 @@ const stil = process.argv.find((a) => a.startsWith("--stil="))?.slice(7);
 // Ein Video der Kampagne (KAMPAGNE.md): --kampagne=KINO-LA-1 -> public/ton/kampagne-kino-la-1.wav
 // Raster und Länge kommen aus den Drehbuch-Daten (kampagne/videos-*.mjs, Feld `takt`).
 const kampagne = process.argv.find((a) => a.startsWith("--kampagne="))?.slice(11);
+// Anzeige «Irgendwas ist immer» (IMMER.md): --immer=ja -> public/ton/immer.wav (Musik und Klänge, ohne Stimme)
+const immer = process.argv.find((a) => a.startsWith("--immer="))?.slice(8);
 // Die Reels auf -1.6 dBFS Spitze: so liegen sie bei -14 LUFS (REEL.md); nur Klaenge leiser (-4), der Song liegt darueber
-const spitze = Number(process.argv.find((a) => a.startsWith("--spitze="))?.slice(9) ?? (ohneMusik ? -4 : reel || folge || mx || sv || kampagne ? -1.6 : -1.0));
+const spitze = Number(process.argv.find((a) => a.startsWith("--spitze="))?.slice(9) ?? (ohneMusik ? -4 : reel || folge || mx || sv || kampagne || immer ? -1.6 : -1.0));
 
 let cues, sekunden, opt, name, ausgleich = 0;
 let skript = null;
@@ -55,6 +57,14 @@ if (kampagne) {
   const abschnitte = v.shots.map((sh) => ({ von: Number(sh[0]), bis: Number(sh[1]), art: art(sh[2]) }));
   opt = { bpm: v.takt.bpm, arrangement: ARRANGEMENT[v.id][1], drop: v.takt.drop, takt: v.takt, abschnitte };
   name = v.takt.ton;
+  ausgleich = 0.012; // Vorschau der zwei Kompressoren (synth.js speichere)
+} else if (immer) {
+  const d = await import(new URL("../src/immer/daten.ts", import.meta.url).href);
+  cues = d.cues();
+  sekunden = d.DAUER / d.FPS;
+  skript = "immer.js";
+  opt = { bpm: d.BPM, fps: d.FPS, arrangement: "immerArrangement", zeiten: d.T, ohneMusik };
+  name = "immer.wav";
   ausgleich = 0.012; // Vorschau der zwei Kompressoren (synth.js speichere)
 } else if (folge) {
   const daten = await import(new URL(`../src/gleiche-frage/folge${folge}.ts`, import.meta.url).href);
