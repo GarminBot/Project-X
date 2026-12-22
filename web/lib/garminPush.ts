@@ -374,8 +374,9 @@ async function holeBytes(zeile: EingangsZeile, e: Eintrag): Promise<Uint8Array |
   if (schonDa) return schonDa;
   if (typeof e.callbackURL !== "string") return null;
   const konten = typeof e.userId === "string" ? await getGarminOffizielleNutzer(e.userId) : [zeile.userId];
+  const token = await frischesToken(zeile.userId, "garmin");
   try {
-    const bytes = await ladeAufzeichnung(e.callbackURL);
+    const bytes = await ladeAufzeichnung(e.callbackURL, token);
     if (zeile.kennung) {
       const sichere = () => sichereDatei([...new Set([zeile.userId, ...konten])], zeile.kennung!, bytes);
       try {

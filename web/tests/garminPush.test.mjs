@@ -62,12 +62,13 @@ const datei = (g, id, mehr = {}) => ({
   userId: g, summaryId: `${id}-file`, fileType: "FIT", callbackURL: `https://apis.garmin.com/wellness-api/rest/activityFile?id=${id}&token=t`,
   activityType: "RUNNING", startTimeInSeconds: START, activityId: id, manual: false, ...mehr,
 });
-/** Garmin gibt jede Datei genau einmal heraus. */
+/** Garmin gibt jede Datei genau einmal heraus, und nur gegen das Token des Athleten. */
 function garminDateien(bytes) {
   const geholt = [];
-  globalThis.fetch = async (url) => {
+  globalThis.fetch = async (url, init) => {
     const u = String(url);
     if (!u.includes("/activityFile")) throw new Error(`Unerwarteter Abruf: ${u}`);
+    if (init?.headers?.Authorization !== "Bearer zugang") return Response.json({ errorMessage: "kein Token" }, { status: 400 });
     if (geholt.includes(u)) return new Response("", { status: 410 });
     geholt.push(u);
     return new Response(bytes, { status: 200 });
@@ -215,6 +216,22 @@ test("Dateien: weg heisst abgeschlossen, zu viele heisst warten, Ausfall heisst 
   const [a] = await einheiten(userId);
   assert.ok(a.garminDetailAt, "nachgesehen und abgeschlossen");
   assert.equal(a.garminDetail, null);
+});
+
+test("lehnt Garmin unsere Anfrage ab, ist die Datei nicht verloren: der naechste Versuch holt sie", async (t) => {
+  const g = `g-${eindeutig()}`;
+  const userId = await konto(t, g);
+  globalThis.fetch = async () => Response.json({ errorMessage: "so nicht" }, { status: 400 });
+  await nimmPushAn({ activities: [lauf(g, 508)], activityFiles: [datei(g, 508)] });
+  await verarbeiteEingang({ userId });
+  const [z] = await wartend(userId);
+  assert.match(z.fehler, /400: so nicht/);
+  assert.equal((await einheiten(userId))[0].garminDetailAt, null, "noch nicht abgeschlossen");
+  garminDateien(baueLauf());
+  await jetztFaellig(userId);
+  await verarbeiteEingang({ userId });
+  assert.ok((await einheiten(userId))[0].garminDetailAt);
+  assert.equal((await wartend(userId)).length, 0);
 });
 
 test("nach acht Fehlschlaegen bleibt die Zeile liegen, statt den Lauf zu blockieren", async (t) => {

@@ -44,7 +44,7 @@ async function konto(t, conn) {
   return u.id;
 }
 const TOKEN = { access_token: "a1", refresh_token: "r1", expires_in: 86_400 };
-const ALLE = ["ACTIVITY_EXPORT", "HEALTH_EXPORT", "WORKOUT_IMPORT"];
+const ALLE = ["ACTIVITY_EXPORT", "HEALTH_EXPORT", "WORKOUT_IMPORT", "HISTORICAL_DATA_EXPORT"];
 
 /** Garmin nachgestellt: jeder Aufruf wird mitgeschrieben. */
 function garmin(t, { id = "nutzer-1", rechte = ALLE, verlauf = () => 202, abmelden = 204 } = {}) {
@@ -161,7 +161,7 @@ test("Verlauf: eine Absage gilt, eine Pause nicht", async (t) => {
 
 test("eine spaeter erteilte Freigabe holt den Verlauf nach", async (t) => {
   const userId = await konto(t);
-  const aufrufe = garmin(t, { rechte: ["ACTIVITY_EXPORT"] });
+  const aufrufe = garmin(t, { rechte: ["ACTIVITY_EXPORT", "HISTORICAL_DATA_EXPORT"] });
   await g.verbindeOffiziell(userId, TOKEN);
   await g.starteVerlauf(userId);
   const gefragt = () => aufrufe.filter((a) => a.pfad.includes("/backfill/")).map((a) => a.pfad.split("/").pop());
@@ -169,6 +169,24 @@ test("eine spaeter erteilte Freigabe holt den Verlauf nach", async (t) => {
   await g.setzeGarminRechte(userId, ALLE);
   await g.starteVerlauf(userId);
   assert.equal(gefragt().length, 14);
+});
+
+test("gibt Garmin unserem Zugang keinen Verlauf, wird nicht gefragt — und sobald doch, kommt er", async (t) => {
+  const userId = await konto(t);
+  const ohne = ["ACTIVITY_EXPORT", "HEALTH_EXPORT", "WORKOUT_IMPORT"];
+  const aufrufe = garmin(t, { rechte: ohne });
+  await g.verbindeOffiziell(userId, TOKEN);
+  await g.starteVerlauf(userId);
+  const gefragt = () => aufrufe.filter((a) => a.pfad.includes("/backfill/")).length;
+  assert.equal(gefragt(), 0);
+  assert.deepEqual(g.fehlendeRechte(await getConnection(userId, "garmin")), [], "das kann der Athlet nicht einschalten");
+  // Ein Konto vom 22.12.2026: drei Teile hat Garmin damals schon abgelehnt.
+  const v = g.leseVerlauf((await getConnection(userId, "garmin")).meta);
+  for (const k of ["activities:1", "sleeps:1", "dailies:1"]) v.teile[k] = { stand: "abgelehnt", grund: "412" };
+  await setzeGarminMeta(userId, { garminVerlauf: v });
+  await g.setzeGarminRechte(userId, ALLE);
+  await g.starteVerlauf(userId);
+  assert.equal(gefragt(), 14);
 });
 
 test("der regelmaessige Lauf: fragt die Freigaben einmal am Tag, nennt was fehlt, ein Ausfall ist kein Fehler", async (t) => {

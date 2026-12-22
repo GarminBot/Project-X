@@ -17,7 +17,7 @@ import {
   holeGarminNutzerId,
   holeGarminRechte,
   meldeNutzerAb,
-  rechtFuerVerlauf,
+  darfVerlauf,
   VERLAUF_ARTEN,
   type GarminTokenAntwort,
   type VerlaufArt,
@@ -112,9 +112,9 @@ export async function holeVerlaufWeiter(userId: string, token: string, opts: { b
     if (verlauf.teile[k]?.stand !== "offen") continue;
     if (opts.bisMs != null && Date.now() > opts.bisMs) break;
     const [art, nr] = k.split(":") as [VerlaufArt, string];
-    // Ohne Freigabe gar nicht erst fragen — der Teil bleibt OFFEN: schaltet der
-    // Athlet sie spaeter ein, holt der naechste Lauf ihn nach.
-    if (rechte && !rechte.includes(rechtFuerVerlauf(art))) continue;
+    // Ohne Freigabe gar nicht erst fragen — der Teil bleibt OFFEN: kommt sie
+    // spaeter (vom Athleten oder von Garmin), holt der naechste Lauf ihn nach.
+    if (rechte && !darfVerlauf(rechte, art)) continue;
     const f = verlaufFenster(verlauf.bis, Number(nr));
     try {
       await fordereVerlaufAn(token, art, f.von, f.bis);
@@ -162,8 +162,8 @@ export async function setzeGarminRechte(userId: string, rechte: GarminRecht[]): 
   if (verlauf && vorher) {
     let offen = false;
     for (const [k, t] of Object.entries(verlauf.teile)) {
-      const recht = rechtFuerVerlauf(k.split(":")[0] as VerlaufArt);
-      if (t.stand === "abgelehnt" && rechte.includes(recht) && !vorher.includes(recht)) {
+      const art = k.split(":")[0] as VerlaufArt;
+      if (t.stand === "abgelehnt" && darfVerlauf(rechte, art) && !darfVerlauf(vorher, art)) {
         verlauf.teile[k] = { stand: "offen" };
         offen = true;
       }
