@@ -1,0 +1,53 @@
+[
+  {
+    "name": "unterfuehrung",
+    "job": "7832b5f1-61a0-4eb7-86de-3781be883b3e",
+    "breiten": [2000, 1400, 900],
+    "fokus": "68% 45%",
+    "alt": "Schwarzweiss: eine Läuferin sprintet nachts durch eine nasse Unterführung aus Beton, hinter ihr zieht ein roter Lichtstreifen durchs Bild."
+  },
+  {
+    "name": "unterfuehrung-hoch",
+    "job": "fe259766-a768-49fc-9e8b-2d7bcc0656ff",
+    "breiten": [1080, 720],
+    "fokus": "50% 0%",
+    "alt": "Schwarzweiss: eine Läuferin sprintet nachts durch eine nasse Unterführung aus Beton, hinter ihr zieht ein roter Lichtstreifen durchs Bild.",
+    "retusche": [{ "x": 751, "y": 872, "rx": 17, "ry": 11, "farbe": [9, 9, 9], "warum": "heller Haken auf den Shorts, der wie ein Markenzeichen aussah" }]
+  },
+  {
+    "name": "schnuersenkel",
+    "job": "3a4b3068-f1a1-4a0a-b793-5332b6425171",
+    "breiten": [2000, 1400, 900],
+    "fokus": "62% 40%",
+    "alt": "Schwarzweiss: ein Läufer sitzt vor Tagesanbruch auf der Bettkante und bindet sich den Laufschuh, im Hintergrund glimmt ein rotes Licht."
+  },
+  {
+    "name": "schnuersenkel-hoch",
+    "job": "d0b7a395-13ab-40d2-902a-698c8a14af19",
+    "breiten": [1080, 720],
+    "fokus": "60% 0%",
+    "alt": "Schwarzweiss: ein Läufer sitzt vor Tagesanbruch auf der Bettkante und bindet sich den Laufschuh, im Hintergrund glimmt ein rotes Licht."
+  },
+  {
+    "name": "handgelenk",
+    "job": "2168cfbe-b025-4c7c-9540-072c4e11aa39",
+    "breiten": [2000, 1400, 900],
+    "fokus": "62% 50%",
+    "alt": "Schwarzweiss: eine geballte Faust im Regen, am Handgelenk eine runde Sportuhr ohne Marke, um das Zifferblatt ein roter Ring.",
+    "retusche": [{ "x": 1428, "y": 936, "rx": 27, "ry": 17, "winkel": 38, "farbe": [7, 6, 6], "warum": "unlesbare Schrift auf der Lünette" }]
+  },
+  {
+    "name": "handgelenk-hoch",
+    "job": "4cc59a6c-622e-4bed-b2e9-61210772980e",
+    "breiten": [1080, 720],
+    "fokus": "60% 0%",
+    "alt": "Schwarzweiss: eine geballte Faust im Regen, am Handgelenk eine runde Sportuhr ohne Marke, um das Zifferblatt ein roter Ring."
+  },
+  {
+    "name": "crew",
+    "job": "3dc74168-f1a5-46b7-8b69-7aa4d116deaf",
+    "breiten": [2000, 1400, 900],
+    "fokus": "38% 40%",
+    "alt": "Schwarzweiss: vier Läuferinnen und Läufer kommen unter einem Viadukt aus dem Nebel, am Boden brennt eine rote Fackel."
+  }
+]
