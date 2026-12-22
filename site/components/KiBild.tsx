@@ -8,12 +8,15 @@ import { KI_BILDER, type KiBildName } from "@/lib/kiBilder";
  * und die Klasse .ki laesst den roten Akzent im Motiv stehen, den der
  * Schwarzweiss-Filter der Fotos schluckte.
  *
- * `hoch` ist die eigene Hochformat-Fassung fuer Handys (Art Direction),
- * `sofort` nur fuer das erste Bild des Heros — das groesste der Seite.
+ * `hoch` ist die eigene Hochformat-Fassung (Art Direction), `hochBei` die
+ * Bedingung dafuer — im Hero dieselbe wie in globals.css, sonst stuenden Bild
+ * und Text verschieden. `sofort` nur fuer das erste Bild des Heros, das
+ * groesste der Seite.
  */
 export default function KiBild({
   name,
   hoch,
+  hochBei = "(max-width: 767px)",
   sizes = "100vw",
   sofort = false,
   schleier,
@@ -22,6 +25,7 @@ export default function KiBild({
 }: {
   name: KiBildName;
   hoch?: KiBildName;
+  hochBei?: string;
   sizes?: string;
   sofort?: boolean;
   schleier?: "unten" | "links" | "stark";
@@ -35,8 +39,8 @@ export default function KiBild({
   return (
     <div className={["foto ki", schleierKlasse, className].filter(Boolean).join(" ")}>
       <picture>
-        {hoch && <source media="(max-width: 767px)" type="image/avif" srcSet={quellen(hoch, "avif")} sizes={sizes} />}
-        {hoch && <source media="(max-width: 767px)" type="image/webp" srcSet={quellen(hoch, "webp")} sizes={sizes} />}
+        {hoch && <source media={hochBei} type="image/avif" srcSet={quellen(hoch, "avif")} sizes={sizes} />}
+        {hoch && <source media={hochBei} type="image/webp" srcSet={quellen(hoch, "webp")} sizes={sizes} />}
         <source type="image/avif" srcSet={quellen(name, "avif")} sizes={sizes} />
         <img
           src={`/ki/${name}-${groesste}.webp`}

@@ -15,6 +15,12 @@
 // `name`: KI_ROH oder <temp>/sniixx-ki-roh/<name>.png. `job` ist die Kennung
 // bei Higgsfield, dort laesst sich jedes Original wieder laden.
 //
+// `aus` baut ein Bild aus dem Original eines anderen: fuer den Hero am Handy
+// steht die Person oben im Hochformat, darunter laeuft das Bild in den `grund`
+// aus (`leinwand`), damit der Titel auf einer ruhigen Flaeche steht. Beide
+// Haelften des Heros bekommen dieselben Masse, sonst passen sie am Schnitt
+// nicht aufeinander. `guete` senkt die AVIF-Qualitaet, wo Regen teuer ist.
+//
 // Aufruf: node werkzeug/ki/verarbeite.cjs
 const fs = require("fs");
 const path = require("path");
@@ -36,21 +42,50 @@ function flecken(retusche, breite, hoehe) {
   );
 }
 
+/** Die Person oben auf einer hohen Leinwand, nach unten in den Grund auslaufend. */
+async function aufLeinwand(bild, l) {
+  const { width, height } = await sharp(bild).metadata();
+  const b = Math.round(width * l.massstab);
+  const h = Math.round(height * l.massstab);
+  const links = Math.round((b - l.breite) / 2);
+  const ausschnitt = await sharp(bild)
+    .resize({ width: b, height: h, fit: "fill" })
+    .extract({ left: links, top: Math.max(0, -l.oben), width: l.breite, height: h - Math.max(0, -l.oben) })
+    .png()
+    .toBuffer();
+  const unten = h - Math.max(0, -l.oben);
+  const auslauf = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${l.breite}" height="${l.hoehe}"><defs><linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${l.grund}" stop-opacity="0"/><stop offset="1" stop-color="${l.grund}"/></linearGradient></defs><rect y="${unten - l.auslauf}" width="${l.breite}" height="${l.auslauf}" fill="url(#a)"/><rect y="${unten - 1}" width="${l.breite}" height="${l.hoehe - unten + 1}" fill="${l.grund}"/></svg>`,
+  );
+  return sharp({ create: { width: l.breite, height: l.hoehe, channels: 3, background: l.grund } })
+    .composite([{ input: ausschnitt, left: 0, top: Math.max(0, l.oben) }, { input: auslauf, left: 0, top: 0 }])
+    .png()
+    .toBuffer();
+}
+
 (async () => {
   fs.mkdirSync(ZIEL, { recursive: true });
   const zeilen = [];
-  for (const b of liste) {
-    const roh = path.join(ROH, `${b.name}.png`);
+  for (const eintrag of liste) {
+    const quelle = eintrag.aus ? liste.find((e) => e.name === eintrag.aus) : eintrag;
+    if (!quelle) throw new Error(`${eintrag.name}: ${eintrag.aus} steht nicht in ki.json`);
+    // Bildtext, Job und Retusche gehoeren zum Original.
+    const b = { ...eintrag, alt: quelle.alt, job: quelle.job, retusche: quelle.retusche };
+    const roh = path.join(ROH, `${quelle.name}.png`);
     if (!fs.existsSync(roh)) throw new Error(`${roh} fehlt — Original des Jobs ${b.job} bei Higgsfield laden`);
-    const { width, height } = await sharp(roh).metadata();
+    let { width, height } = await sharp(roh).metadata();
     // Erst retuschieren und festschreiben, dann verkleinern: sharp wendet
     // composite sonst nach resize an, und die Flecken saessen daneben.
-    const bild = b.retusche ? await sharp(roh).composite([{ input: flecken(b.retusche, width, height) }]).png().toBuffer() : fs.readFileSync(roh);
+    let bild = b.retusche ? await sharp(roh).composite([{ input: flecken(b.retusche, width, height) }]).png().toBuffer() : fs.readFileSync(roh);
+    if (b.leinwand) {
+      bild = await aufLeinwand(bild, b.leinwand);
+      ({ breite: width, hoehe: height } = b.leinwand);
+    }
     const kb = [];
     for (const w of b.breiten) {
       const klein = sharp(bild).resize({ width: w });
       const avif = path.join(ZIEL, `${b.name}-${w}.avif`);
-      await klein.clone().avif({ quality: 48, effort: 6 }).toFile(avif);
+      await klein.clone().avif({ quality: b.guete ?? 48, effort: 6 }).toFile(avif);
       await klein.clone().webp({ quality: 70 }).toFile(path.join(ZIEL, `${b.name}-${w}.webp`));
       kb.push(`${w}: ${Math.round(fs.statSync(avif).size / 1024)} KB`);
     }

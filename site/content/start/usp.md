@@ -1,10 +1,12 @@
 ---
 # Was Sniixx ausmacht, auf den ersten Blick (Wunsch des Inhabers, 18.10.2026:
-# „oben soll es auf den ersten Blick ersichtlich sein“). Die Abschnitte weiter
-# unten erzaehlen dasselbe ausfuehrlich — das hier ist die Kurzfassung.
+# „oben soll es auf den ersten Blick ersichtlich sein“). Direkt unter dem Hero
+# stehen die sechs TITEL gross als ein Satz (components/UspLeiste.tsx), jeder
+# ein Link. Der Satz darunter ist die Kurzfassung; „Training auf der Uhr“ steht
+# im Tag (components/start/Tag.tsx).
 #
-# Jede Zwischenueberschrift braucht ein Zeichen in components/UspLeiste.tsx
-# (USP_ZEICHEN); fehlt eins, bricht der Bau. Die Reihenfolge hier ist die auf
+# Jede Zwischenueberschrift braucht ein Ziel in components/UspLeiste.tsx
+# (USP_ZIELE); fehlt eins, bricht der Bau. Die Reihenfolge hier ist die auf
 # der Seite.
 kicker: Was Sniixx für dich tut
 ---

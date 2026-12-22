@@ -2,7 +2,7 @@
 // Auftrag in website-vorlage/ANLEITUNG.md: nur erfundene Erwachsene, keine
 // fremden Logos). Was ein Test nicht sieht — Logos, Anatomie —, wurde von Hand
 // geprueft; hier steht, was sich messen laesst: Dateien und Manifest passen
-// zusammen, das Gewicht bleibt klein, der Hero spielt ohne Ton, und die
+// zusammen, das Gewicht bleibt klein, der Clip spielt ohne Ton, und die
 // Bildnachweise sagen offen, dass die Menschen nicht echt sind.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -17,12 +17,15 @@ const OUT = path.join(SITE, "out");
 const ohneBau = existsSync(path.join(OUT, "index.html")) ? false : "out/ fehlt — erst `npm run build`";
 const lies = (...p) => readFileSync(path.join(SITE, ...p), "utf8");
 const NAMEN = Object.keys(KI_BILDER);
-const CLIPS = { "unterfuehrung.mp4": 900 * 1024, "unterfuehrung-hoch.mp4": 600 * 1024 };
+// Seit der neuen Startseite (22.12.2026) laeuft der Clip im Tag um 07:05, auf
+// jeder Breite derselbe: das Fenster ist auch am Handy quer. Den hochkanten
+// gibt es nicht mehr.
+const CLIPS = { "unterfuehrung.mp4": 900 * 1024 };
 
 test("Manifest und Dateien passen zusammen, und jedes Bild wird gebraucht", () => {
   const erwartet = NAMEN.flatMap((n) => KI_BILDER[n].breiten.flatMap((b) => [`${n}-${b}.avif`, `${n}-${b}.webp`])).concat(Object.keys(CLIPS));
   assert.deepEqual(readdirSync(KI).sort(), erwartet.sort());
-  const quellen = ["Held", "Schluss"].map((n) => lies("components", "start", `${n}.tsx`)).join("\n");
+  const quellen = [...["Held", "Tag", "Schluss"].map((n) => lies("components", "start", `${n}.tsx`)), lies("app", "page.tsx")].join("\n");
   for (const n of NAMEN) assert.ok(quellen.includes(`"${n}"`), `${n} liegt in public/ki, steht aber nirgends`);
   const liste = JSON.parse(lies("werkzeug", "ki", "ki.json"));
   assert.deepEqual(liste.map((e) => e.name).sort(), [...NAMEN].sort(), "werkzeug/ki/ki.json und lib/kiBilder.ts laufen auseinander");
@@ -56,13 +59,27 @@ test("die Bildnachweise sagen, dass Bilder mit KI erzeugt und die Menschen erfun
   assert.match(lies("app", "ueber", "page.tsx"), /mit KI erzeugt: die Menschen darauf gibt es nicht/);
 });
 
-test("im Export: das Hero-Video laeuft stumm, laedt nur ohne Bewegungssperre und laesst sich anhalten", { skip: ohneBau }, () => {
+test("die Bilder der Startseite bleiben zusammen leicht — gemessen am Export", { skip: ohneBau }, () => {
+  // Die Startseite zeigt seit dem 22.12.2026 vor allem erzeugte Bilder. Das
+  // Budget in fotos.test.mjs zaehlt nur public/fotos, sie gingen daran vorbei.
+  // Gerechnet wie dort: je Bild die groesste angebotene AVIF-Fassung. Hoch und
+  // quer sind zwei Fassungen desselben Bildes, geladen wird eine davon.
+  const html = readFileSync(path.join(OUT, "index.html"), "utf8");
+  const breite = new Map();
+  for (const t of html.matchAll(/\/ki\/([a-z0-9-]+?)-(\d+)\.avif/g)) breite.set(t[1], Math.max(breite.get(t[1]) ?? 0, Number(t[2])));
+  assert.ok(breite.size >= 10, `nur ${breite.size} erzeugte Bilder gefunden — misst der Test noch das HTML?`);
+  let kb = 0;
+  for (const [name, b] of breite) if (!name.endsWith("-hoch")) kb += statSync(path.join(KI, `${name}-${b}.avif`)).size / 1024;
+  assert.ok(kb < 1024, `die erzeugten Bilder der Startseite wiegen ${Math.round(kb)} KB — ueber 1 MB`);
+});
+
+test("im Export: das Video laeuft stumm, laedt nur ohne Bewegungssperre und laesst sich anhalten", { skip: ohneBau }, () => {
   const html = readFileSync(path.join(OUT, "index.html"), "utf8");
   const video = html.match(/<video[^>]*class="held-film"[^>]*>.*?<\/video>/s)?.[0];
-  assert.ok(video, "das Hero-Video fehlt");
-  for (const a of ["autoplay", "muted", "loop", "playsinline"]) assert.match(video.split(">")[0], new RegExp(`\\b${a}`, "i"), `dem Hero-Video fehlt ${a}`);
+  assert.ok(video, "das Video um 07:05 fehlt");
+  for (const a of ["autoplay", "muted", "loop", "playsinline"]) assert.match(video.split(">")[0], new RegExp(`\\b${a}`, "i"), `dem Video fehlt ${a}`);
   const quellen = [...video.matchAll(/<source[^>]*>/g)].map((m) => m[0]);
-  assert.equal(quellen.length, 2);
+  assert.equal(quellen.length, 1);
   for (const q of quellen) assert.match(q, /media="\(prefers-reduced-motion: no-preference\) and/, "eine Quelle laedt auch bei reduzierter Bewegung");
   // WCAG 2.2.2: was laenger als fuenf Sekunden laeuft, muss sich anhalten lassen.
   assert.match(html, /<button[^>]*class="held-halt"[^>]*aria-label="Video anhalten"/, "der Knopf zum Anhalten fehlt");

@@ -5442,3 +5442,15 @@ Fynn: „Hole den Zweig website-vorlage … Leg dafür einen eigenen Zweig an, p
 - **Geprüft:** 242 von 242 Website-Tests, `tsc` ohne Fehler, ESLint 0 Fehler. Im Browser bei 320, 390, 820, 1280 und 1440 px angesehen, gemessen bei 14 Breiten (nichts ragt hinaus, nichts überlappt), Tastatur in Hero und Reitern, reduzierte Bewegung in Edge (kein Video geladen, keine Animation).
 - **Nicht verifiziert:** echtes Handy und Safari; Ladezeit im Netz. Sechs App-Tests, die Dateien der Website oder diese Doku lesen (`aktionscodes`, `kiEinstieg`, `marketingArbeiterPaket`, `marketingPlattformen`, `marketingSaatNachfuehren`, `stravaPolicy`), starten ohne `web/.env.local` nicht; die Datei fehlt auf diesem Rechner seit dem Umzug des Ordners.
 - **Offen:** Austausch von sniixx.com erst, wenn Fynn es sagt. Auf dem Rennvelo-Foto (Unsplash, schon vorher auf der Seite) sind Sponsoren auf dem Trikot lesbar.
+
+## 22.12.2026 — Startseite der Testwebsite komplett neu (Zweig `testwebsite-monster`, nicht live)
+
+**Auftrag Fynn:** „das ist noch zusehr wie die alte. mach komplett neu, also nicht alles aber es soll deutlich anderst aussehen, vielleicht auch mit weissem hintergrund? … mach mal nur die startseite neu.“
+
+- **Idee:** Schwarz ist der Rebell, Weiss der Wissenschaftler. Der Hero zeigt dieselbe Läuferin nachts im Regen und im Labor, in 14 Grad durchgeschnitten; Claim, Kopfzeile und Uhrzeiten kehren sich an der Achse um. Beim Rollen übernimmt Weiss.
+- **Neu gebaut:** Hero, die sechs Punkte als ein grosser Satz, „Ein Tag. Zwei Seiten.“ mit sechs Uhrzeiten, Sportarten und Artikel als Zeilen mit schrägem Fotostreifen, die Woche mit schwarzen Balken von oben, vier Stufen von Schwarz nach Weiss, der Schnitt der Bewertungen gross mit einer Reihe zum Schieben, der Vergleich auf der Achse, der Schluss mit Preis. Am Handy eigene Anordnung. Das Menü der Startseite ist auf jeder Breite ein Aufklapper.
+- **Weg:** Bilderwechsel im Hero, Verben, Reiter, Umbau-Vergleich, Laufband, Etiketten und die alte Beispielwoche samt CSS, dazu das hochkante Video.
+- **Gleich geblieben:** Unterseiten (ausser dem Satz zu den KI-Bildern in den Bildnachweisen auf /ueber), Adressen, Preise, Suchmaschinen-Daten, Rechtstexte.
+- **Wächter angepasst, mit Grund im Test:** `kiBilder` (ein Clip statt zwei, neues Gewichtsbudget für erzeugte Bilder), `start` (USP ohne Zeichen), `fotos` (die Startseite zeigt echte Fotos nur noch zu den neun Sportarten; `hero-hoch` braucht nur noch die Marketing-Zentrale). `hero-1400.avif` war als Artikelkarte mit 104 KB zu schwer und ist jetzt 97 KB — aus der 2000er-WebP-Fassung, das Original lag nicht mehr vor.
+- **Gemessen:** Website-Tests 243/243, `tsc` und ESLint ohne Fehler. Kein seitliches Rollen auf 18 Breiten von 320 bis 2560, keine Konsolenfehler, alle Texte erscheinen beim Rollen, bei reduzierter Bewegung lädt kein Video und der Schnitt steht still (Edge). App-Tests, die Website-Dateien lesen: 156 von 167 grün, 4 übersprungen; 7 Dateien brechen ab, weil auf diesem Rechner `web/.env.local` fehlt.
+- **Nicht geprüft:** Safari und echte Handys. Higgsfield: rund 91 der erlaubten 200 Credits.

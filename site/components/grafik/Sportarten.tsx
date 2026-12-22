@@ -5,14 +5,15 @@ import { sportAdresse, sportSeiteFuer } from "@/lib/sportarten";
 import { ZAHLEN } from "@/lib/zahlen";
 
 /**
- * Die Sportarten als „Dosen“ (Vorlage vom 22.12.2026): jede Sportart aus
+ * Die Sportarten als Lamellen (seit dem 22.12.2026): jede Sportart aus
  * web/lib/framework.ts (gelesen in lib/zahlen.ts — dieselbe Liste wie der
- * Platzhalter {{sportarten}}) bekommt ein hohes, oben rundes Foto mit Namen
- * darüber. Neun in einer Reihe ab 1200 px, darunter läuft die Reihe seitlich
- * (globals.css, .dosen).
+ * Platzhalter {{sportarten}}) ist eine Zeile ueber die ganze Breite, links der
+ * Name gross, rechts ein Streifen ihres Fotos im Winkel der Seite. Unter der
+ * Maus und im Fokus wird die Zeile weiss und geht auf (globals.css,
+ * .lamellen); die Liste bleibt dabei gleich hoch.
  *
- * Jede Dose fuehrt auf die Seite ihrer Sportart (/trainingsplan/<adresse>,
- * lib/sportarten.ts). Der Name ist der Linktext, seine Flaeche die ganze Dose.
+ * Jede Zeile fuehrt auf die Seite ihrer Sportart (/trainingsplan/<adresse>,
+ * lib/sportarten.ts). Der Name ist der Linktext, seine Flaeche die ganze Zeile.
  *
  * Die Zuordnung ist ausgeschrieben, nicht aus dem Namen gebaut: so steht
  * jeder Fotoname woertlich im Quelltext, und tests/fotos.test.mjs kann
@@ -40,7 +41,7 @@ export function sportFoto(sportart: string): FotoName {
 }
 
 /**
- * Das rote Wort unter dem Namen, aus content/start/sportarten.md
+ * Das rote Wort neben dem Namen, aus content/start/sportarten.md
  * (zusatz_<adresse>). Steht ausserhalb des Links: der Linktext bleibt der Name
  * der Sportart, wie ihn die App nennt.
  */
@@ -50,16 +51,18 @@ function zusatz(kopf: Record<string, string>, adresse: string): string {
   return wort;
 }
 
-export default function Sportarten({ kopf, className = "" }: { kopf: Record<string, string>; className?: string }) {
+export default function Sportarten({ kopf }: { kopf: Record<string, string> }) {
   return (
-    <ul className={`staffel dosen ${className}`}>
+    <ul className="lamellen">
       {ZAHLEN.sportarten.map((sport) => {
         const seite = sportSeiteFuer(sport);
         return (
-          <li key={sport} className="hebe dose">
+          <li key={sport}>
             <Link href={sportAdresse(seite)}>{sport}</Link>
             <small>{zusatz(kopf, seite.slug)}</small>
-            <Foto name={sportFoto(sport)} bisBreite={800} sizes="(min-width: 1200px) 160px, 122px" />
+            <div className="lamelle">
+              <Foto name={sportFoto(sport)} bisBreite={800} sizes="(min-width: 768px) 56vw, 50vw" />
+            </div>
           </li>
         );
       })}

@@ -1,0 +1,36 @@
+---
+# Der Tag in zwei Hälften (components/start/Tag.tsx, seit dem 22.12.2026):
+# schwarz, was du tust, weiss, was der Coach daraus macht. Je Uhrzeit EINE
+# Zeile für dich. Die weisse Hälfte nimmt ihre Texte aus start/funktionen.md,
+# start/usp.md und start/umbau.md und ihre Zahlen aus lib/demoTag.ts. Eine
+# Uhrzeit ohne Eintrag in Tag.tsx bricht den Bau.
+titel: Ein Tag. Zwei Seiten.
+links: Schwarz bist du.
+rechts: Weiss ist dein Coach.
+mehr: Mehr dazu
+hinweis: Nachrichten und Zahlen stammen aus einem Demo-Konto, die Daten sind erfunden.
+---
+
+## 06:52
+
+Du bindest die Schuhe.
+
+## 07:05
+
+Du läufst los.
+
+## 12:10
+
+Am Samstag ist ein Fussballturnier dazugekommen, 14 Uhr. Passt das mit der Radtour?
+
+## 12:35
+
+Du fotografierst den Teller.
+
+## 19:00
+
+Du hängst dich an die Gruppe.
+
+## 21:30
+
+Die Beine sind schwer.

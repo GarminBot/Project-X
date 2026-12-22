@@ -1,13 +1,9 @@
 ---
-# Die Reiter „Das kann dein Coach“ der Startseite (components/start/Reiter.tsx).
-# Jede Zwischenueberschrift muss WOERTLICH als Abschnitt in
-# content/funktionen.md stehen — der Reiter verlinkt auf /funktionen#anker, und
-# ein Test haelt beides zusammen.
-#
-# Welche Abschnitte ein Reiter sind und in welcher REIHENFOLGE, steht in
-# Reiter.tsx (REITER). „Der Coach“ ist keiner: ihn zeigt der Chat direkt
-# darueber. titel_<anker> ist die grosse Zeile des Reiters.
-etikett: Das kann dein Coach
+# Was der Coach kann, auf der Startseite im Tag (components/start/Tag.tsx) und
+# in der Woche (components/start/Woche.tsx). Jede Zwischenueberschrift muss
+# WOERTLICH als Abschnitt in content/funktionen.md stehen: der Weg fuehrt auf
+# /funktionen#anker, und ein Test haelt beides zusammen. titel_<anker> ist die
+# grosse Zeile dazu.
 titel_trainingsplan: Bis zu zwei Wochen voraus.
 titel_morgennachricht: Deine Nacht, kurz eingeordnet.
 titel_analyse: Jede Zahl erklärt sich.

@@ -97,8 +97,17 @@ test("jedes Manifest-Foto wird auf einer Seite gebraucht", () => {
   // waehlen (ARTIKEL_FOTOS, dieselbe Liste wie die der Marketing-Zentrale).
   // So bleibt „ueber“ (Huegel bei Hirzel) im Manifest, seit /ueber am
   // 18.10.2026 die Menschen statt eines Stockfotos zeigt.
+  //
+  // „hero-hoch“ zeigte bis zum 22.12.2026 der alte Hero am Handy. Die Website
+  // braucht es nicht mehr, die Marketing-Zentrale schon: sie holt es aus
+  // demselben Ordner. Darum bleibt es, solange es dort genannt ist.
   const artikel = new Set(ARTIKEL_FOTOS);
+  const marketing = readFileSync(path.join(SITE, "..", "web", "lib", "marketing", "bilder.ts"), "utf8");
   for (const name of Object.keys(manifest())) {
+    if (name === "hero-hoch") {
+      assert.ok(marketing.includes("hero-hoch"), "hero-hoch braucht niemand mehr — aus dem Manifest nehmen");
+      continue;
+    }
     assert.ok(QUELLEN.includes(`"${name}"`) || artikel.has(name), `${name} steht im Manifest, aber keine Seite zeigt es und kein Artikel kann es waehlen`);
   }
 });
@@ -184,7 +193,10 @@ test("die Fotos der Startseite bleiben unter dem Budget — gemessen am Export, 
 
   const e = angeboten(erzaehlung);
   // Gegen einen hohlen Waechter: misst er nichts, ist er gruen.
-  assert.ok(e.size >= 10 && e.has("hero") && e.has("schluss"), `nur ${e.size} Fotos in der Startseite gefunden — misst der Test noch das HTML?`);
+  // Bis zum 22.12.2026 standen auch „hero“ und „schluss“ hier. Beide sind jetzt
+  // erzeugte Bilder und haben ihr eigenes Budget (kiBilder.test.mjs); echte
+  // Fotos zeigt die Erzaehlung nur noch zu den neun Sportarten.
+  assert.equal([...e.keys()].filter((n) => n.startsWith("sport-")).length, 9, `nur ${e.size} Fotos in der Startseite gefunden — misst der Test noch das HTML?`);
   let summe = 0;
   for (const [name, b] of e) summe += avifKb(name, b);
   assert.ok(summe < 1.4 * 1024, `groesste angebotene AVIF-Fassungen der Erzaehlung zusammen ${Math.round(summe)} KB — ueber 1.4 MB`);

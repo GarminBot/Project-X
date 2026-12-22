@@ -1,52 +1,224 @@
 [
   {
+    "name": "laeuferin-nacht",
+    "job": "cd947141-e6c9-4b27-9738-f17608280e58",
+    "breiten": [
+      2000,
+      1400,
+      900
+    ],
+    "fokus": "50% 0%",
+    "alt": "Schwarzweiss: eine Läuferin sprintet nachts im Regen frontal auf die Kamera zu, unter ihrem Fuss spritzt das Wasser vom Asphalt.",
+    "retusche": [
+      {
+        "x": 1437,
+        "y": 1165,
+        "rx": 17,
+        "ry": 9,
+        "farbe": [
+          16,
+          16,
+          16
+        ],
+        "warum": "Schriftzug auf der Schuhzunge, der wie eine Marke aussah"
+      },
+      {
+        "x": 1351,
+        "y": 1359,
+        "rx": 17,
+        "ry": 8,
+        "farbe": [
+          16,
+          16,
+          16
+        ],
+        "warum": "Schriftzug auf der Schuhzunge, der wie eine Marke aussah"
+      }
+    ]
+  },
+  {
+    "name": "laeuferin-labor",
+    "job": "3010c57e-85e4-4371-a7bf-251973474129",
+    "breiten": [
+      2000,
+      1400,
+      900
+    ],
+    "fokus": "50% 0%",
+    "alt": "Dieselbe Läuferin in derselben Haltung, jetzt in einem weissen Labor: an Schulter und Oberschenkel kleben Sensoren mit dünnen Kabeln.",
+    "retusche": [
+      {
+        "x": 1436,
+        "y": 1166,
+        "rx": 17,
+        "ry": 9,
+        "farbe": [
+          22,
+          22,
+          22
+        ],
+        "warum": "Schriftzug auf der Schuhzunge, der wie eine Marke aussah"
+      },
+      {
+        "x": 1350,
+        "y": 1361,
+        "rx": 19,
+        "ry": 9,
+        "farbe": [
+          22,
+          22,
+          22
+        ],
+        "warum": "Schriftzug auf der Schuhzunge, der wie eine Marke aussah"
+      }
+    ]
+  },
+  {
+    "name": "laeuferin-nacht-hoch",
+    "aus": "laeuferin-nacht",
+    "breiten": [
+      1080,
+      720
+    ],
+    "fokus": "50% 0%",
+    "leinwand": {
+      "breite": 1080,
+      "hoehe": 2160,
+      "massstab": 0.63,
+      "oben": -14,
+      "auslauf": 260,
+      "grund": "#050505"
+    }
+  },
+  {
+    "name": "laeuferin-labor-hoch",
+    "aus": "laeuferin-labor",
+    "breiten": [
+      1080,
+      720
+    ],
+    "fokus": "50% 0%",
+    "leinwand": {
+      "breite": 1080,
+      "hoehe": 2160,
+      "massstab": 0.63,
+      "oben": -14,
+      "auslauf": 260,
+      "grund": "#f3f3f3"
+    }
+  },
+  {
+    "name": "laeufer-nacht",
+    "job": "81cfc236-dc41-41a4-97d3-e35b7399e2ef",
+    "breiten": [
+      2000,
+      1400,
+      900
+    ],
+    "guete": 40,
+    "fokus": "50% 0%",
+    "alt": "Schwarzweiss: ein Läufer sprintet nachts im Regen frontal auf die Kamera zu, neben ihm brennt ein Flutlicht."
+  },
+  {
+    "name": "laeufer-labor",
+    "job": "da5dc012-7bfb-486e-9813-f8517f1d1c11",
+    "breiten": [
+      2000,
+      1400,
+      900
+    ],
+    "fokus": "50% 0%",
+    "alt": "Derselbe Läufer in derselben Haltung, jetzt in einem weissen Labor mit Sensoren an Brust, Schultern und Oberschenkeln."
+  },
+  {
+    "name": "fussballschuhe",
+    "job": "5b1b8e68-3260-45e7-b7d4-fb3629fe669f",
+    "breiten": [
+      2000,
+      1400,
+      900
+    ],
+    "fokus": "36% 60%",
+    "alt": "Schwarzweiss: ein Paar schmutzige Fussballschuhe hängt nachts an einem Maschendrahtzaun, hinten auf dem Platz leuchtet ein rotes Licht."
+  },
+  {
+    "name": "teller",
+    "job": "b47a1e53-2b73-4854-a485-ddf29e727ba8",
+    "breiten": [
+      2000,
+      1400,
+      900
+    ],
+    "fokus": "34% 42%",
+    "alt": "Schwarzweiss von oben: ein Teller mit Linsen-Curry und Reis auf einem schwarzen Tisch, daneben eine Hand mit Löffel und einer Sportuhr mit rotem Ring."
+  },
+  {
+    "name": "bordstein",
+    "job": "10df1344-e9fe-4aea-89ff-3c2941b926fe",
+    "breiten": [
+      2000,
+      1400,
+      900
+    ],
+    "fokus": "66% 45%",
+    "alt": "Schwarzweiss: ein erschöpfter Läufer sitzt nachts mit gesenktem Kopf auf dem Bordstein, Dampf steigt auf, hinten leuchten rote Rücklichter."
+  },
+  {
     "name": "unterfuehrung",
     "job": "7832b5f1-61a0-4eb7-86de-3781be883b3e",
-    "breiten": [2000, 1400, 900],
+    "breiten": [
+      2000,
+      1400,
+      900
+    ],
     "fokus": "68% 45%",
     "alt": "Schwarzweiss: eine Läuferin sprintet nachts durch eine nasse Unterführung aus Beton, hinter ihr zieht ein roter Lichtstreifen durchs Bild."
   },
   {
-    "name": "unterfuehrung-hoch",
-    "job": "fe259766-a768-49fc-9e8b-2d7bcc0656ff",
-    "breiten": [1080, 720],
-    "fokus": "50% 0%",
-    "alt": "Schwarzweiss: eine Läuferin sprintet nachts durch eine nasse Unterführung aus Beton, hinter ihr zieht ein roter Lichtstreifen durchs Bild.",
-    "retusche": [{ "x": 751, "y": 872, "rx": 17, "ry": 11, "farbe": [9, 9, 9], "warum": "heller Haken auf den Shorts, der wie ein Markenzeichen aussah" }]
-  },
-  {
     "name": "schnuersenkel",
     "job": "3a4b3068-f1a1-4a0a-b793-5332b6425171",
-    "breiten": [2000, 1400, 900],
+    "breiten": [
+      2000,
+      1400,
+      900
+    ],
     "fokus": "62% 40%",
-    "alt": "Schwarzweiss: ein Läufer sitzt vor Tagesanbruch auf der Bettkante und bindet sich den Laufschuh, im Hintergrund glimmt ein rotes Licht."
-  },
-  {
-    "name": "schnuersenkel-hoch",
-    "job": "d0b7a395-13ab-40d2-902a-698c8a14af19",
-    "breiten": [1080, 720],
-    "fokus": "60% 0%",
     "alt": "Schwarzweiss: ein Läufer sitzt vor Tagesanbruch auf der Bettkante und bindet sich den Laufschuh, im Hintergrund glimmt ein rotes Licht."
   },
   {
     "name": "handgelenk",
     "job": "2168cfbe-b025-4c7c-9540-072c4e11aa39",
-    "breiten": [2000, 1400, 900],
+    "breiten": [
+      2000,
+      1400,
+      900
+    ],
     "fokus": "62% 50%",
     "alt": "Schwarzweiss: eine geballte Faust im Regen, am Handgelenk eine runde Sportuhr ohne Marke, um das Zifferblatt ein roter Ring.",
-    "retusche": [{ "x": 1428, "y": 936, "rx": 27, "ry": 17, "winkel": 38, "farbe": [7, 6, 6], "warum": "unlesbare Schrift auf der Lünette" }]
-  },
-  {
-    "name": "handgelenk-hoch",
-    "job": "4cc59a6c-622e-4bed-b2e9-61210772980e",
-    "breiten": [1080, 720],
-    "fokus": "60% 0%",
-    "alt": "Schwarzweiss: eine geballte Faust im Regen, am Handgelenk eine runde Sportuhr ohne Marke, um das Zifferblatt ein roter Ring."
+    "retusche": [
+      {
+        "x": 1428,
+        "y": 936,
+        "rx": 27,
+        "ry": 17,
+        "winkel": 38,
+        "farbe": [
+          7,
+          6,
+          6
+        ],
+        "warum": "unlesbare Schrift auf der Lünette"
+      }
+    ]
   },
   {
     "name": "crew",
     "job": "3dc74168-f1a5-46b7-8b69-7aa4d116deaf",
-    "breiten": [2000, 1400, 900],
+    "breiten": [
+      2000,
+      1400,
+      900
+    ],
     "fokus": "38% 40%",
     "alt": "Schwarzweiss: vier Läuferinnen und Läufer kommen unter einem Viadukt aus dem Nebel, am Boden brennt eine rote Fackel."
   }

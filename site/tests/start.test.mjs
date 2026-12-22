@@ -1,5 +1,6 @@
-// Oben auf der Startseite (18.10.2026, Entwurf B): sechs USP-Kacheln direkt
-// unter dem Hero, der Vergleich „Persönlicher Coach oder KI-Coach?" und die
+// Oben auf der Startseite (18.10.2026, Entwurf B): sechs USP-Punkte direkt
+// unter dem Hero — bis zum 22.12.2026 als Kacheln mit Zeichen, seither als ein
+// grosser Satz aus sechs Links (components/UspLeiste.tsx) —, der Vergleich „Persönlicher Coach oder KI-Coach?" und die
 // kostenlose persoenliche Einrichtung. Geprueft wird, was der Inhaber verlangt
 // hat und was sonst still kaputtginge — nicht die Formulierung.
 import { test } from "node:test";
@@ -9,30 +10,29 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { abschnitte, trenneKopf } from "../lib/kopf.ts";
 import { parseMarkdown } from "../lib/markdownLeicht.ts";
-import { USP_ZEICHEN, uspPunkteAus } from "../lib/usp.ts";
+import { uspPunkteAus } from "../lib/usp.ts";
 import { vergleichAus } from "../lib/vergleich.ts";
 import { fuelle, ZAHLEN } from "../lib/zahlen.ts";
 
 const SITE = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const lies = (rel) => readFileSync(path.join(SITE, rel), "utf8");
 
-test("sechs USP-Kacheln, jede mit Zeichen und einem kurzen Satz", () => {
+test("sechs USP-Punkte, jeder mit einem kurzen Satz", () => {
   const punkte = uspPunkteAus(abschnitte(trenneKopf(lies("content/start/usp.md")).text).teile);
   assert.equal(punkte.length, 6);
   for (const p of punkte) {
-    assert.ok(Object.hasOwn(USP_ZEICHEN, p.titel), `${p.titel}: kein Zeichen`);
-    assert.ok(p.text.length >= 30 && p.text.length <= 140, `${p.titel}: Satz mit ${p.text.length} Zeichen — eine Kachel traegt einen Satz, keinen Absatz`);
+    assert.ok(p.text.length >= 30 && p.text.length <= 140, `${p.titel}: Satz mit ${p.text.length} Zeichen — ein Satz, kein Absatz`);
   }
   // Was der Inhaber ausdruecklich auf den ersten Blick sehen wollte.
   const titel = punkte.map((p) => p.titel);
-  for (const t of ["Alles per Chat", "Training auf der Uhr", "Analyse am Morgen", "Persönlich eingerichtet"]) assert.ok(titel.includes(t), `Kachel fehlt: ${t}`);
+  for (const t of ["Alles per Chat", "Training auf der Uhr", "Analyse am Morgen", "Persönlich eingerichtet"]) assert.ok(titel.includes(t), `Punkt fehlt: ${t}`);
   const chat = punkte.find((p) => p.titel === "Alles per Chat");
   assert.match(chat.text, /Telegram/);
   assert.match(chat.text, /WhatsApp/);
 });
 
-test("ein USP-Titel ohne Zeichen bricht den Bau, statt ohne Bild dazustehen", () => {
-  assert.throws(() => uspPunkteAus([{ titel: "Neue Kachel", text: "Ein Satz ohne Zeichen dazu." }]), /USP ohne Zeichen/);
+test("ein USP-Titel ohne Satz bricht den Bau", () => {
+  assert.throws(() => uspPunkteAus([{ titel: "Neuer Punkt", text: "" }]), /USP ohne Satz/);
 });
 
 test("der Vergleich: Kriterium, Coach, Sniixx — fair, mit Preis aus dem Code", () => {

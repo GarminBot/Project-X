@@ -13,8 +13,9 @@ import { datumText, type Artikel } from "@/lib/wissen";
  * einzelne Karte ueber die ganze Breite waere ein Foto so hoch wie der
  * Bildschirm. Ohne `reihe` (die Uebersicht) immer zwei je Zeile.
  *
- * `gross` ist die Startseite (seit dem 22.12.2026, nach der Vorlage): der
- * neuste Artikel gross mit dem Titel im Bild, die anderen als Liste daneben.
+ * `lamellen` ist die Startseite (seit dem 22.12.2026): je Artikel eine Zeile
+ * ueber die ganze Breite, das Foto als Streifen im Winkel der Seite — dieselbe
+ * Form wie die Sportarten (globals.css, .lamellen), hier links statt rechts.
  *
  * `ebene` ist die Ueberschrift der Karte: h2 auf /wissen, wo sie direkt unter
  * dem Seitentitel stehen, h3 unter einer Abschnittsueberschrift.
@@ -27,40 +28,29 @@ import { datumText, type Artikel } from "@/lib/wissen";
  */
 const KARTE_BIS_BREITE = 1400;
 
-export default function ArtikelKarten({ liste, reihe = false, ebene = 2, gross = false }: { liste: Artikel[]; reihe?: boolean; ebene?: 2 | 3; gross?: boolean }) {
+export default function ArtikelKarten({ liste, reihe = false, ebene = 2, lamellen = false }: { liste: Artikel[]; reihe?: boolean; ebene?: 2 | 3; lamellen?: boolean }) {
   if (liste.length === 0) return null;
-  if (gross) {
-    const Gross = ebene === 3 ? "h3" : "h2";
-    const [auf, ...rest] = liste;
+  const Titel = ebene === 3 ? "h3" : "h2";
+  if (lamellen) {
     return (
-      <div className="lesen">
-        <Link href={`/wissen/${auf.slug}`} className="lesen-auf hebe">
-          <Foto name={auf.foto} bisBreite={KARTE_BIS_BREITE} schleier="stark" sizes="(min-width: 768px) 54vw, 100vw" />
-          <div className="lesen-auf-text">
-            <p className="kicker">{datumText(auf.datum)}</p>
-            <Gross className="mt-2 max-w-[24ch] text-[25px] font-semibold leading-[1.2] text-tinte lg:text-[32px]">{auf.titel}</Gross>
-          </div>
-        </Link>
-        {rest.length > 0 && (
-          <ul className="lesen-liste staffel grid gap-[18px] lg:gap-8">
-            {rest.map((a) => (
-              <li key={a.slug} className="hebe">
-                <Link href={`/wissen/${a.slug}`} className="lesen-eintrag kachel group">
-                  <Foto name={a.foto} bisBreite={800} sizes="(min-width: 1100px) 240px, 120px" />
-                  <div>
-                    <p className="kicker">{datumText(a.datum)}</p>
-                    <Gross className="mt-1.5 text-[17px] font-semibold leading-[1.25] text-tinte group-hover:underline lg:text-[21px]">{a.titel}</Gross>
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <ul className="lamellen lamellen-artikel">
+        {liste.map((a) => (
+          <li key={a.slug}>
+            <div className="lamelle">
+              <Foto name={a.foto} bisBreite={KARTE_BIS_BREITE} sizes="(min-width: 768px) 46vw, 50vw" />
+            </div>
+            <div>
+              <Titel>
+                <Link href={`/wissen/${a.slug}`}>{a.titel}</Link>
+              </Titel>
+              <small>{datumText(a.datum)}</small>
+            </div>
+          </li>
+        ))}
+      </ul>
     );
   }
   const drei = reihe && liste.length >= 3;
-  const Titel = ebene === 3 ? "h3" : "h2";
   return (
     <ul className={["staffel grid gap-x-8 gap-y-14 md:grid-cols-2", drei ? "lg:grid-cols-3" : ""].join(" ")}>
       {liste.map((a) => (

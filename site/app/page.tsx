@@ -3,29 +3,25 @@ import Link from "next/link";
 import Abschnitt from "@/components/Abschnitt";
 import ArtikelKarten from "@/components/ArtikelKarten";
 import Einrichtung from "@/components/Einrichtung";
-import Etikett from "@/components/Etikett";
 import Faq from "@/components/Faq";
 import Film from "@/components/Film";
-import Knopf from "@/components/Knopf";
-import Beispielwoche from "@/components/grafik/Beispielwoche";
+import KiBild from "@/components/KiBild";
 import Sportarten from "@/components/grafik/Sportarten";
-import Markdown from "@/components/Markdown";
-import BewertungenAbschnitt from "@/components/Bewertungen";
 import BewertungsHinweis from "@/components/BewertungsHinweis";
 import { leseBewertungen, zeigeBewertungen } from "@/lib/bewertungen";
 import InstagramReihe from "@/components/InstagramReihe";
 import { leseInstagram, START_HOECHSTENS, zeigeInstagram } from "@/lib/instagram";
 import Held from "@/components/start/Held";
-import Laufband from "@/components/start/Laufband";
-import Reiter from "@/components/start/Reiter";
 import Schluss from "@/components/start/Schluss";
 import Schritte from "@/components/start/Schritte";
-import Umbau from "@/components/start/Umbau";
-import Verben from "@/components/start/Verben";
+import Stimmen from "@/components/start/Stimmen";
+import Tag from "@/components/start/Tag";
+import Woche from "@/components/start/Woche";
 import UspLeiste from "@/components/UspLeiste";
 import Vergleich from "@/components/Vergleich";
 import { kanonisch } from "@/lib/app";
 import { startFragen } from "@/lib/faq";
+import { FILM } from "@/lib/film";
 import { inhalt } from "@/lib/inhalte";
 import { abschnitte } from "@/lib/kopf";
 import { alsJsonLd, strukturdaten, vorschau } from "@/lib/metadaten";
@@ -34,15 +30,20 @@ import { neusteArtikel } from "@/lib/wissen";
 import { PLATZHALTER, ZAHLEN } from "@/lib/zahlen";
 
 /**
- * Die Startseite im Monster-Stil (Testwebsite, 22.12.2026; Vorlage
- * monster-erweitert.html im Zweig website-vorlage). Schwarz, weiss, wenig
- * Signalrot, ein Winkel. Laufen steht zuerst.
+ * Die Startseite der Testwebsite, zweite Fassung (22.12.2026; Fynn zur ersten:
+ * „das ist noch zusehr wie die alte. mach komplett neu“, „vielleicht auch mit
+ * weissem hintergrund? ich finde aber schwarz cool“). Der Gedanke: Schwarz ist
+ * der Rebell, also du. Weiss ist der Wissenschaftler, also der Coach. Die
+ * Seite ist in der Mitte zerschnitten, und an dieser Achse kehrt sich alles um.
  *
- * Reihenfolge: Hero mit drei Bildern und „Funktioniert mit“ — sechs Punkte —
- * Sportarten — drei Verben — Umplanen mit der Beispielwoche — was der Coach
- * kann — Film — vier Schritte — Bewertungen — Vergleich mit der persoenlichen
- * Einrichtung — warum du dem Plan trauen kannst — Fragen — Aus dem Wissen —
- * Schluss mit Preis.
+ * Reihenfolge: Hero mit dem Schnitt — sechs Punkte und „Funktioniert mit“ —
+ * ein Tag, zwei Seiten — Sportarten — die Woche — warum du dem Plan trauen
+ * kannst — Film — vier Schritte — Bewertungen — Vergleich mit der
+ * persoenlichen Einrichtung — Fragen — Aus dem Wissen — Schluss mit Preis.
+ *
+ * Die Klasse .start schaltet auch die Kopfzeile um: in der Mitte geschnitten,
+ * mit dem Menue als ganze Flaeche (globals.css). Die Unterseiten bleiben, wie
+ * sie waren, bis Fynn sie freigibt.
  *
  * KEIN TEAM: Fynn und Erich stehen nicht auf der Startseite, weder Name noch
  * Foto (Auftrag vom 22.12.2026, tests/team.test.mjs). Wer dahinter steht,
@@ -50,8 +51,8 @@ import { PLATZHALTER, ZAHLEN } from "@/lib/zahlen";
  *
  * Jeder Abschnitt ist eine Markdown-Datei unter content/start/ (Preise und
  * FAQ kommen aus den Dateien der Unterseiten — eine Quelle). Die Bausteine,
- * die es nur hier gibt, liegen in components/start/, die Groessen und
- * Schraegen in globals.css.
+ * die es nur hier gibt, liegen in components/start/, alles Aussehen in
+ * globals.css.
  */
 export function generateMetadata(): Metadata {
   const { kopf } = inhalt("start/hero.md");
@@ -67,7 +68,7 @@ export function generateMetadata(): Metadata {
 }
 
 /**
- * Die drei Karten „Warum du dem Plan trauen kannst“ (content/start/fakten.md)
+ * Die drei Punkte „Warum du dem Plan trauen kannst“ (content/start/fakten.md)
  * und wohin jede fuehrt. Ein Titel ohne Ziel bricht den Bau, statt ohne Weg
  * dazustehen.
  */
@@ -88,7 +89,6 @@ export default function StartSeite() {
   const vergleich = inhalt("start/vergleich.md").kopf;
   const hero = inhalt("start/hero.md").kopf;
   const fakten = inhalt("start/fakten.md");
-  const problem = inhalt("start/problem.md");
   const sportarten = inhalt("start/sportarten.md");
   const bewertungen = leseBewertungen();
   const bewertungenKopf = inhalt("start/bewertungen.md").kopf;
@@ -98,9 +98,12 @@ export default function StartSeite() {
   const neuste = neusteArtikel(3);
   const film = inhalt("start/film.md").kopf;
   const knopf = hero.knopf || `${ZAHLEN.probezeit_tage} Tage kostenlos testen`;
+  // „Sniixx in 68 Sekunden.": die Zahl steht so gross wie der Film daneben.
+  const [vorZahl, nachZahl] = film.titel.split(String(FILM.sekunden));
+  if (nachZahl === undefined) throw new Error(`content/start/film.md: der Titel nennt nicht ${FILM.sekunden} Sekunden (lib/film.ts).`);
 
   return (
-    <>
+    <div className="start">
       {/*
         Strukturierte Daten fuer die Suche (lib/metadaten.ts): Seitenname,
         Organisation, die App mit Preisen und Bewertungen. Kein ausfuehrbares Skript — scripts/ohne-js.mjs laesst
@@ -108,77 +111,92 @@ export default function StartSeite() {
       */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: alsJsonLd(strukturdaten()) }} />
 
-      {/* 1. Hero: drei Bilder, das erste mit dem Claim (components/start/Held.tsx). */}
+      {/* 1. Hero: eine Laeuferin, zwei Welten, ein Schnitt (components/start/Held.tsx). */}
       <Held />
 
-      {/*
-        1b. Funktioniert mit … — was sich heute verbinden laesst, aus der App
-        (web/lib/geraeteStand.ts ueber lib/zahlen.ts), nie getippt. Nur, was
-        verfuegbar ist (Entscheid 18.10.2026); was bald kommt, nennt /geraete.
-      */}
-      <section aria-label="Verbindungen">
-        {/* Rechts Luft fuer das Bewertungssiegel, das beim Laden auf dieser Hoehe steht. */}
-        <p className="breit py-5 text-[14px] lg:pr-[290px] leading-[1.5] text-grau">
-          <span className="font-semibold text-tinte">Funktioniert mit</span> {`${PLATZHALTER.geraete_verfuegbar}.`}{" "}
-          <Link href="/geraete" className="link -my-3 inline-block whitespace-nowrap py-3 font-semibold text-tinte">
-            Alle Geräte
-          </Link>
-        </p>
-      </section>
-
-      {/* 2. Was Sniixx fuer dich tut — sechs Punkte, jeder fuehrt auf seine Unterseite (components/UspLeiste.tsx). */}
-      <section className="breit pt-1">
+      {/* 2. Was Sniixx fuer dich tut — sechs Punkte als ein grosser Satz (components/UspLeiste.tsx). */}
+      <section className="hell punkte">
         <h2 className="sr-only">{usp.kicker || "Was Sniixx für dich tut"}</h2>
         <UspLeiste />
-      </section>
-
-      {/* 3. Die Sportarten als Dosen — jede fuehrt auf ihre Seite, der Verweis darunter auf die Uebersicht. */}
-      <section id="fuer-wen" className="mx-auto max-w-[1600px] pt-16 lg:pt-20">
-        <Etikett>{sportarten.kopf.etikett}</Etikett>
-        <Sportarten kopf={sportarten.kopf} className="mt-7 lg:mt-9" />
-        <div className="hebe mt-3 flex flex-wrap items-end justify-between gap-x-12 gap-y-3 px-[var(--rand)] lg:mt-6">
-          <div className="max-w-[78ch] text-[15px] leading-[1.5] text-grau [&_p]:text-[15px] [&_p]:text-grau">
-            <p>
-              <strong className="font-semibold text-tinte">{sportarten.kopf.titel}</strong> {sportarten.text}
-            </p>
+        {/*
+          Funktioniert mit … — was sich heute verbinden laesst, aus der App
+          (web/lib/geraeteStand.ts ueber lib/zahlen.ts), nie getippt. Nur, was
+          verfuegbar ist (Entscheid 18.10.2026); was bald kommt, nennt /geraete.
+        */}
+        <div className="verbunden">
+          <p>
+            <span className="font-semibold text-tinte">Funktioniert mit</span> {`${PLATZHALTER.geraete_verfuegbar}.`}{" "}
+            <Link href="/geraete" className="link inline-block whitespace-nowrap font-semibold text-tinte">
+              Alle Geräte
+            </Link>
+          </p>
+          <div className="lamelle">
+            <KiBild name="handgelenk" sizes="(min-width: 768px) 60vw, 100vw" />
           </div>
-          <Link href={SPORT_SEITE.pfad} className="weg">
-            {sportarten.kopf.link || "Alle Sportarten ansehen"}
-          </Link>
         </div>
       </section>
 
-      {/* 4. Trainieren, verbinden, nachrechnen — drei grosse Fotos. */}
-      <Verben />
+      {/* 3. Ein Tag in zwei Haelften: links du, rechts der Coach (components/start/Tag.tsx). */}
+      <Tag />
 
-      {/* 5. Das Leben kommt dazwischen: der Chat, darunter dieselbe Sache als Woche. */}
-      <Umbau />
-      <Abschnitt id="problem" kicker={problem.kopf.kicker} titel={problem.kopf.titel}>
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-20">
-          <div className="hebe [&_p]:text-[16px] lg:[&_p]:text-[17px]">
-            <Markdown text={problem.text} />
-          </div>
-          <Beispielwoche className="self-start" />
+      {/* 4. Die Sportarten als Lamellen — jede fuehrt auf ihre Seite, der Verweis im Kopf auf die Uebersicht. */}
+      <Abschnitt
+        id="fuer-wen"
+        titel={sportarten.kopf.titel}
+        einleitung={sportarten.text}
+        weg={{ href: SPORT_SEITE.pfad, text: sportarten.kopf.link || "Alle Sportarten ansehen" }}
+      >
+        <Sportarten kopf={sportarten.kopf} />
+      </Abschnitt>
+
+      {/* 5. Die Woche, in die das Leben hineinhaengt (components/start/Woche.tsx). */}
+      <Woche />
+
+      {/* 6. Warum du dem Plan trauen kannst — wie Fussnoten unter der Woche, je ein Weg zur Langfassung. */}
+      <section id="vertrauen" className="hell belegt">
+        <div className="breit">
+          <h2 className="titel-block">{fakten.kopf.titel}</h2>
+          <ul>
+            {abschnitte(fakten.text).teile.map((f) => {
+              const l = vertrauenLink(f.titel);
+              return (
+                <li key={f.titel}>
+                  <h3>{f.titel}</h3>
+                  <p>{f.text}</p>
+                  <Link href={l.href} className="link inline-block py-2 font-semibold text-tinte">
+                    {l.text}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          {fakten.kopf.hinweis && <p>{fakten.kopf.hinweis}</p>}
         </div>
-      </Abschnitt>
+      </section>
 
-      {/* 6. Was der Coach kann: fuenf Reiter mit den Ansichten aus der App. */}
-      <Reiter />
-      <Laufband />
+      {/* 7. Der Film — klein, wie Fynn ihn wollte (components/Film.tsx), daneben seine Laenge in voller Hoehe. */}
+      <section id="film" className="kino">
+        <div className="breit">
+          <div>
+            <h2 className="hebe">
+              {vorZahl}
+              <span>{FILM.sekunden}</span>
+              {nachZahl}
+            </h2>
+            <p className="hebe">{film.untertitel}</p>
+          </div>
+          <Film className="hebe" />
+        </div>
+      </section>
 
-      {/* 7. Der Film, 68 Sekunden — quer ab 768 px, hoch darunter (components/Film.tsx). */}
-      <Abschnitt id="film" kicker={film.kicker} titel={film.titel} einleitung={film.untertitel}>
-        <Film className="hebe" />
-      </Abschnitt>
-
-      {/* 8. Vier Schritte. */}
+      {/* 8. Vier Schritte, eine Treppe aus dem Schwarz ins Weiss. */}
       <Schritte />
 
       {/*
         9. Bewertungen — nach zwei Wochen gefragt, der Schnitt ueber alle,
-        einzeln nur mit Zustimmung und Freigabe (site/lib/bewertungen.ts).
-        Schnitt und Link in einer Zeile, darunter die neusten sechs. Unter drei
-        Bewertungen kein Abschnitt.
+        einzeln nur mit Zustimmung und Freigabe (site/lib/bewertungen.ts). Der
+        Schnitt gross, daneben die neusten sechs. Unter drei Bewertungen kein
+        Abschnitt.
 
         Darin die Instagram-Beitraege, in denen uns jemand markiert hat — die
         neusten vier, ab drei (site/lib/instagram.ts). Stehen die Bewertungen
@@ -186,80 +204,60 @@ export default function StartSeite() {
         „Nach zwei Wochen gefragt.“ ueber Instagram-Bildern waere falsch.
       */}
       {zeigeBewertungen(bewertungen) ? (
-        <Abschnitt id="bewertungen" kicker={bewertungenKopf.kicker} titel={bewertungenKopf.titel} einleitung={bewertungenKopf.untertitel}>
-          <BewertungenAbschnitt stand={bewertungen} hoechstens={6} alleLink kompakt />
-          {zeigeInstagram(instagram) && <InstagramReihe stand={instagram} hoechstens={START_HOECHSTENS} />}
+        <Abschnitt id="bewertungen" titel={bewertungenKopf.titel} einleitung={bewertungenKopf.untertitel} hell>
+          <Stimmen stand={bewertungen} hoechstens={6} />
+          {zeigeInstagram(instagram) && (
+            <div className="breit">
+              <InstagramReihe stand={instagram} hoechstens={START_HOECHSTENS} />
+            </div>
+          )}
         </Abschnitt>
       ) : (
         zeigeInstagram(instagram) && (
-          <Abschnitt id="instagram" kicker={instagramKopf.allein_kicker} titel={instagramKopf.allein_titel}>
-            <InstagramReihe stand={instagram} hoechstens={START_HOECHSTENS} allein />
+          <Abschnitt id="instagram" titel={instagramKopf.allein_titel} hell>
+            <div className="breit">
+              <InstagramReihe stand={instagram} hoechstens={START_HOECHSTENS} allein />
+            </div>
           </Abschnitt>
         )
       )}
 
-      {/* 10. Persoenlicher Coach oder KI-Coach — sechs Zeilen, darunter die persoenliche Einrichtung als eine Zeile. */}
-      <Abschnitt id="vergleich" kicker={vergleich.kicker} titel={vergleich.titel} einleitung={vergleich.untertitel} eng>
-        <div className="space-y-6">
-          <Vergleich />
-          <Einrichtung zeile />
-        </div>
+      {/* 10. Persoenlicher Coach oder KI-Coach — sechs Zeilen auf der Achse, darunter die persoenliche Einrichtung als eine Zeile. */}
+      <Abschnitt id="vergleich" titel={vergleich.titel} einleitung={vergleich.untertitel}>
+        <Vergleich />
+        <Einrichtung zeile />
       </Abschnitt>
 
-      {/* 11. Warum du dem Plan trauen kannst — drei kurze Tafeln mit je einem Weg zur Langfassung. */}
-      <Abschnitt id="vertrauen" titel={fakten.kopf.titel} eng>
-        <ul className="staffel grid gap-[14px] sm:grid-cols-3">
-          {abschnitte(fakten.text).teile.map((f) => {
-            const l = vertrauenLink(f.titel);
-            return (
-              <li key={f.titel} className="hebe flex flex-col bg-nacht p-6 lg:p-8">
-                <h3 className="titel-zeile text-tinte">{f.titel}</h3>
-                <p className="mt-2 flex-1 text-[15px] leading-[1.5] text-grau">{f.text}</p>
-                <Link href={l.href} className="link -mb-2 mt-3 self-start py-3 text-[14px] font-semibold text-tinte">
-                  {l.text}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-        {fakten.kopf.hinweis && <p className="hebe mt-5 max-w-[62ch] text-[15px] leading-[1.5] text-grau">{fakten.kopf.hinweis}</p>}
-      </Abschnitt>
-
-      {/* 12. FAQ, die acht haeufigsten */}
-      <section id="fragen" className="breit abschnitt-eng">
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,25rem)_minmax(0,1fr)] lg:gap-14">
-          <div className="hebe lg:sticky lg:top-28 lg:self-start">
-            <h2 className="titel-gross text-tinte">Noch Fragen?</h2>
-            <p className="mt-4 max-w-[34ch] text-[16px] leading-[1.5] text-grau">Die acht häufigsten. Alle weiteren, nach Gruppen geordnet, auf einer eigenen Seite.</p>
-            <div className="mt-6 pl-1.5">
-              <Knopf href="/faq" art="leise">
-                Alle Fragen
-              </Knopf>
-            </div>
-          </div>
+      {/* 11. FAQ, die acht haeufigsten */}
+      <section id="fragen" className="raum hell">
+        <header className="breit raum-kopf">
+          <h2 className="hebe titel-riese">Noch Fragen?</h2>
           <div className="hebe">
-            <Faq fragen={startFragen()} />
+            <p>Die acht häufigsten. Alle weiteren, nach Gruppen geordnet, auf einer eigenen Seite.</p>
+            <Link href="/faq" className="weg">
+              Alle Fragen
+            </Link>
           </div>
+        </header>
+        <div className="breit hebe">
+          <Faq fragen={startFragen()} />
         </div>
       </section>
 
-      {/*
-        13. Aus dem Wissen: die neusten drei Artikel mit ihrem Foto. Ohne
-        Artikel kein Abschnitt.
-      */}
+      {/* 12. Aus dem Wissen: die neusten drei Artikel mit ihrem Foto. Ohne Artikel kein Abschnitt. */}
       {neuste.length > 0 && (
-        <Abschnitt id="wissen" kicker={wissen.kicker} titel={wissen.titel} weg={{ href: "/wissen", text: wissen.link || "Alle Artikel" }}>
-          <ArtikelKarten liste={neuste} ebene={3} gross />
+        <Abschnitt id="wissen" titel={wissen.titel} vorweg={wissen.kicker} einleitung={wissen.untertitel} weg={{ href: "/wissen", text: wissen.link || "Alle Artikel" }}>
+          <ArtikelKarten liste={neuste} ebene={3} lamellen />
         </Abschnitt>
       )}
 
-      {/* 14. Schluss: das Panorama, der Preis, noch einmal der eine Knopf (components/start/Schluss.tsx). */}
+      {/* 13. Schluss: der Schnitt noch einmal, daneben der Preis und der eine Knopf (components/start/Schluss.tsx). */}
       <Schluss knopf={knopf} />
 
       {/* Das Siegel unten rechts (components/BewertungsHinweis.tsx), ab drei
           Bewertungen wie der Abschnitt. Am Ende der Seite: mit der Tastatur
           kommt es nach dem Inhalt, nicht vor dem Hero. */}
       {zeigeBewertungen(bewertungen) && <BewertungsHinweis stand={bewertungen} />}
-    </>
+    </div>
   );
 }

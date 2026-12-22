@@ -1,53 +1,54 @@
 import Link from "next/link";
 
 /**
- * Ein Abschnitt der Startseite: ein Kicker nur dort, wo er etwas ordnet
- * (nicht ueber jedem Titel — das ist der Rhythmus jeder generierten Seite),
- * die Ueberschrift links und gross, darunter der Inhalt. Der Kopf blendet
- * beim Erreichen ein (.hebe). Statt Haarlinien trennt das Schwarz.
+ * Ein Abschnitt der Startseite, schwarz oder weiss (`hell`). Die Ueberschrift
+ * laeuft gross ueber die ganze Breite, die Einleitung beginnt auf der Achse in
+ * der Mitte — derselben Linie, an der der Tag und der Vergleich geteilt sind
+ * (globals.css, .raum). Kein Kicker, kein Strich, kein Kasten.
  *
- * Groessen, Rand und Abstand kommen aus globals.css (.titel-gross, .breit,
- * .abschnitt). `weg` ist ein Verweis rechts neben der Ueberschrift.
+ * `vorweg` steht fett vor der Einleitung, wenn der Abschnitt seinen Namen
+ * nennen muss („Aus dem Wissen“). `weg` ist der Verweis darunter.
  */
 export default function Abschnitt({
   id,
-  kicker,
   titel,
+  vorweg,
   einleitung,
-  children,
   weg,
-  eng = false,
-  angebot = false,
+  hell = false,
+  children,
 }: {
   id?: string;
-  kicker?: string;
   titel?: string;
+  vorweg?: string;
   einleitung?: string;
-  children?: React.ReactNode;
   weg?: { href: string; text: string };
-  eng?: boolean;
-  /** Die Einleitung nennt die Probezeit als Angebot: /bewegung.js setzt dort die Tage eines Aktionscodes ein. */
-  angebot?: boolean;
+  hell?: boolean;
+  children?: React.ReactNode;
 }) {
   return (
-    <section id={id}>
-      <div className={`breit ${eng ? "abschnitt-eng" : "abschnitt"}`}>
-        {(kicker || titel) && (
-          <header className="hebe mb-8 sm:mb-10">
-            {kicker && <p className="kicker mb-4">{kicker}</p>}
-            <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-3">
-              {titel && <h2 className="titel-gross max-w-[22ch] text-tinte">{titel}</h2>}
+    <section id={id} className={hell ? "raum hell" : "raum"}>
+      {titel && (
+        <header className="breit raum-kopf">
+          <h2 className="hebe titel-riese">{titel}</h2>
+          {(einleitung || weg) && (
+            <div className="hebe">
+              {einleitung && (
+                <p>
+                  {vorweg && <strong>{vorweg}. </strong>}
+                  {einleitung}
+                </p>
+              )}
               {weg && (
-                <Link href={weg.href} className="weg text-tinte">
+                <Link href={weg.href} className="weg">
                   {weg.text}
                 </Link>
               )}
             </div>
-            {einleitung && <p data-angebot={angebot || undefined} className="mt-4 max-w-[60ch] text-[16px] leading-[1.5] text-grau sm:text-[17px]">{einleitung}</p>}
-          </header>
-        )}
-        {children}
-      </div>
+          )}
+        </header>
+      )}
+      {children}
     </section>
   );
 }

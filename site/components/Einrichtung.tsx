@@ -20,9 +20,9 @@ export default function Einrichtung({ className = "", zeile = false }: { classNa
   // Auf der Startseite EINE Zeile mit Knopf (01.12.2026), die Langfassung steht auf /ueber.
   if (zeile) {
     return (
-      <div id="einrichtung" className={`hebe flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-linie pt-5 ${className}`}>
-        <p className="min-w-0 flex-[1_1_22rem] text-[15px] leading-[1.5] text-grau">
-          <strong className="font-bold text-tinte">{kopf.titel}</strong> {kopf.kurz}
+      <div id="einrichtung" className={`breit hebe einrichtung ${className}`}>
+        <p>
+          <strong>{kopf.titel}</strong> {kopf.kurz}
         </p>
         <Knopf href={einrichtungAdresse()} art="leise">
           {kopf.knopf || "Gespräch anfragen"}

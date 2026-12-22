@@ -1,14 +1,12 @@
 ---
-# Der Hero hat drei Bilder (components/start/Held.tsx). Das erste trägt den
-# Claim (die Felder claim…, seit dem 22.12.2026), das zweite titel und
-# untertitel, das dritte die Kachel „Training auf der Uhr“ aus start/usp.md.
+# Der Hero (components/start/Held.tsx, seit dem 22.12.2026): dieselbe Läuferin
+# zweimal, links nachts im Regen, rechts im Labor, schräg durchgeschnitten.
+# claim steht links, claim_zweit rechts; beide haben vier Wörter, weil sie in
+# drei Zeilen gesetzt sind. titel und untertitel stehen darunter.
 claim: Run like a rebel.
 claim_zweit: Train like a scientist.
 claim_name: Sniixx Coach
 claim_text: Dein KI-Coach liest Schlaf, Puls und Training. Und plant jeden Tag neu.
-link: Was der Coach kann
-link_uhr: Alle Geräte
-kicker: Personal Coaching aus der Schweiz
 titel: Dein Coach denkt voraus. Du trainierst.
 untertitel: Sniixx Coach plant dein Training bis zu zwei Wochen voraus, schickt die Einheiten auf Wunsch auf deine Garmin-Uhr und meldet sich morgens mit der Analyse deiner Nacht. Gesteuert wird alles per Telegram oder WhatsApp.
 knopf: {{probezeit_tage}} Tage kostenlos testen

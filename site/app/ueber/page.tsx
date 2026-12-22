@@ -117,7 +117,7 @@ export default function UeberSeite() {
         <section id="bildnachweise" className={zeile}>
           <h2 className={zeilenTitel}>Bildnachweise</h2>
           <p className="mt-5 max-w-[62ch] text-[17px] leading-[1.55] text-grau md:mt-0">
-            Die Fotos von Fynn Zumstein und Erich Kohler stellen die beiden selbst zur Verfügung. Die Screenshots stammen aus einem Demo-Konto mit erfundenen Daten. Die Bilder und das Video zuoberst auf der Startseite und das Bild an ihrem Schluss sind mit KI erzeugt: die Menschen darauf gibt es nicht. Alle übrigen Fotos stammen von{" "}
+            Die Fotos von Fynn Zumstein und Erich Kohler stellen die beiden selbst zur Verfügung. Die Screenshots stammen aus einem Demo-Konto mit erfundenen Daten. Die Bilder und das Video auf der Startseite sind, ausser bei den Sportarten und den Artikeln, mit KI erzeugt: die Menschen darauf gibt es nicht. Alle übrigen Fotos stammen von{" "}
             <a href="https://unsplash.com" rel="noreferrer" className="link text-tinte">
               Unsplash
             </a>{" "}

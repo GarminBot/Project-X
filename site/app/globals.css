@@ -6,11 +6,13 @@
   Kanten, schwarzweisse Fotos, schmale Versalien. Ersetzt die Richtung A
   „Fahrplan" vom 15.09.2026.
 
-  1. IMMER DUNKEL. Es gibt keine helle Fassung mehr, auch nicht nach System:
-     die Tokens stehen einmal in :root. .nacht hebt einen Abschnitt eine Stufe
-     aus dem Schwarz (Tafel), .nacht-text setzt helle Schrift ueber Fotos.
-  2. EIN WINKEL. Alles Schraege steht in 14 Grad (--schraeg): Knopf, Etikett,
-     Logo-Reiter, rote Kante, die Balken im Hero. Es ist die Neigung der
+  1. SCHWARZ ODER WEISS, nie nach System. Die Tokens stehen einmal in :root,
+     dunkel. .nacht hebt einen Abschnitt eine Stufe aus dem Schwarz (Tafel),
+     .nacht-text setzt helle Schrift ueber Fotos, .hell kehrt alles um. Weiss
+     gibt es nur auf der Startseite: dort ist Schwarz, was du tust, und Weiss,
+     was der Coach daraus macht (Fynn, 22.12.2026). Die Unterseiten sind schwarz.
+  2. EIN WINKEL. Alles Schraege steht in 14 Grad (--schraeg): Knopf,
+     Logo-Reiter, der Schnitt im Hero, die Lamellen. Es ist die Neigung der
      beiden i im Logo.
   3. ROT IST SELTEN. Der eine Weg ins Konto, ein Kicker, eine Kante. Fotos
      sind schwarzweiss (.foto img); nur die eigens erzeugten Bilder (.ki)
@@ -36,7 +38,7 @@
   --akzent-text: #ffffff;
   --toenung: #1a1a1a;
 
-  /* Die Tafel: eine Stufe ueber dem Schwarz. Wirkt ueber .nacht und .tafel. */
+  /* Die Tafel: eine Stufe ueber dem Schwarz. Wirkt ueber .nacht. */
   --nacht: #111111;
   --nacht-tinte: #ffffff;
   --nacht-grau: #bdbdbd;
@@ -48,6 +50,10 @@
   /* Der eine Winkel der Seite und der Seitenrand der breiten Abschnitte. */
   --schraeg: -14deg;
   --rand: 20px;
+  /* Der Hero der Startseite. --halb ist, wie weit der Schnitt auf halber Hoehe
+     zur Seite laeuft (Hoehe / 2 mal tan 14 Grad); die Kopfzeile setzt ihn fort. */
+  --held-h: clamp(620px, calc(100svh - 64px), 1040px);
+  --halb: calc(var(--held-h) * 0.12465);
 
   /* Ein Schatten fuer das, was ueber der Flaeche schwebt. */
   --schatten: 0 30px 80px -10px rgba(0, 0, 0, 0.75);
@@ -63,6 +69,18 @@
   :root {
     --rand: 40px;
   }
+}
+
+/* Angemeldet, damit der Schnitt der Startseite wandert statt springt (.schnitt). */
+@property --mitte {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 50%;
+}
+@property --wisch {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
 }
 
 @theme inline {
@@ -141,7 +159,6 @@
      Klassen, statt eigene Pixelwerte zu tippen. Teko laeuft sehr schmal,
      104 px brauchen so viel Breite wie 60 px einer gewoehnlichen Grotesk.
      ---------------------------------------------------------------------- */
-  .titel-held,
   .titel-gross,
   .titel-seite,
   .titel-abschnitt,
@@ -155,17 +172,13 @@
     text-transform: uppercase;
     overflow-wrap: break-word;
   }
-  .titel-held {
-    font-size: clamp(76px, 22vw, 96px);
-    line-height: 0.84;
-  }
   /* Auf dem Handy so gross, wie das laengste Wort es zulaesst: „Nachrechnen“
      auf den Fotos, „dazwischenkommt“ in den Abschnitten. */
   .titel-gross {
     font-size: clamp(44px, 15vw, 60px);
     line-height: 0.88;
   }
-  :is(.abschnitt, .abschnitt-eng) .titel-gross {
+  .abschnitt .titel-gross {
     font-size: clamp(35px, 11.3vw, 60px);
   }
   .titel-seite {
@@ -197,9 +210,6 @@
   .abschnitt {
     padding-block: 52px;
   }
-  .abschnitt-eng {
-    padding-block: 40px;
-  }
   @media (min-width: 640px) {
     .titel-seite {
       font-size: 72px;
@@ -219,16 +229,10 @@
     .abschnitt {
       padding-block: 72px;
     }
-    .abschnitt-eng {
-      padding-block: 56px;
-    }
   }
   @media (min-width: 768px) {
-    .titel-held {
-      font-size: clamp(96px, 10.6vw, 156px);
-    }
     .titel-gross,
-    :is(.abschnitt, .abschnitt-eng) .titel-gross {
+    .abschnitt .titel-gross {
       font-size: clamp(72px, 7.2vw, 104px);
     }
   }
@@ -241,9 +245,6 @@
     }
     .abschnitt {
       padding-block: 96px;
-    }
-    .abschnitt-eng {
-      padding-block: 64px;
     }
   }
 
@@ -267,29 +268,6 @@
     height: 17px;
     margin-top: -4px;
     background: var(--akzent-flaeche);
-    transform: skewX(var(--schraeg));
-  }
-
-  /* Das Etikett der Vorlage: ein schraeges Schild mit roter Kante. */
-  .etikett {
-    position: relative;
-    isolation: isolate;
-    display: inline-block;
-    padding: 11px 28px 6px;
-    font-family: var(--font-plakat);
-    font-size: 26px;
-    font-weight: 500;
-    line-height: 1;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-  .etikett::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: var(--toenung);
-    border-left: 5px solid var(--akzent-flaeche);
     transform: skewX(var(--schraeg));
   }
 
@@ -319,7 +297,7 @@
   /* ----------------------------------------------------------------------
      Die Tafel (.nacht): derselbe Bausatz eine Stufe heller. Nur Tokens,
      keine zweiten Komponenten. .nacht-text setzt nur die Tokens, ohne
-     Grund - fuer Text ueber einem Foto.
+     Grund - fuer Text ueber einem Foto. .hell ist die Gegenseite.
      ---------------------------------------------------------------------- */
   .nacht-text,
   .nacht {
@@ -334,6 +312,19 @@
   }
   .nacht {
     background: var(--papier);
+  }
+  /* Die weisse Flaeche: derselbe Bausatz umgekehrt (nur Startseite). */
+  .hell {
+    --papier: #ffffff;
+    --tinte: #050505;
+    --grau: #565656;
+    --linie: #d2d2d2;
+    --akzent: #d92b20;
+    --akzent-text: #ffffff;
+    --toenung: #f0f0f0;
+    background: var(--papier);
+    color: var(--tinte);
+    color-scheme: light;
   }
 
   /* ----------------------------------------------------------------------
@@ -594,774 +585,6 @@
     overflow: hidden;
   }
 
-  /* ----------------------------------------------------------------------
-     Umschalten ohne Skript: Radiofelder stehen VOR dem, was sie schalten.
-     Das n-te Feld zeigt das n-te Kind von .folien. So laufen der Hero
-     (components/start/Held.tsx) und die Reiter (components/start/Reiter.tsx);
-     mit der Tastatur wechseln die Pfeiltasten, wie bei jeder Radiogruppe.
-     ---------------------------------------------------------------------- */
-  .wahl {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: 0;
-    opacity: 0;
-    pointer-events: none;
-  }
-  .folien > * {
-    display: none;
-  }
-  .wahl:nth-of-type(1):checked ~ .folien > :nth-child(1),
-  .wahl:nth-of-type(2):checked ~ .folien > :nth-child(2),
-  .wahl:nth-of-type(3):checked ~ .folien > :nth-child(3),
-  .wahl:nth-of-type(4):checked ~ .folien > :nth-child(4),
-  .wahl:nth-of-type(5):checked ~ .folien > :nth-child(5) {
-    display: block;
-  }
-  .wahl:nth-of-type(n + 2):checked ~ .folien > * {
-    animation: blende 420ms var(--ease-out) both;
-  }
-
-  /* ----------------------------------------------------------------------
-     Der Hero: drei Bilder, das erste mit einer stummen Schleife.
-     ---------------------------------------------------------------------- */
-  .held {
-    position: relative;
-    max-width: 1600px;
-    margin-inline: auto;
-    overflow: clip;
-    background: #000000;
-  }
-  .held .folien {
-    height: min(calc(100svh - 64px), 760px);
-    min-height: 580px;
-  }
-  /* Am Ort der Balken: ein Klick darauf legt den Fokus auf das Feld, und der
-     Browser rollt sonst zu ihm hin. */
-  .held > .wahl {
-    left: var(--rand);
-    bottom: 34px;
-  }
-  .held-folie {
-    position: relative;
-    height: 100%;
-  }
-  .held-film {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  .held-text {
-    position: absolute;
-    z-index: 2;
-    left: var(--rand);
-    right: var(--rand);
-    bottom: 76px;
-  }
-  .held-zeile {
-    display: block;
-  }
-  .held-zweit {
-    display: block;
-    margin-top: 0.12em;
-    font-size: 0.48em;
-    line-height: 0.95;
-    color: var(--akzent);
-  }
-  .held-unter {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 18px;
-    margin-top: 24px;
-  }
-  .held-handy {
-    display: none;
-  }
-  .held-pfeil {
-    display: none;
-  }
-  /* Drei schraege Balken: der aktive rot. Die Beruehrflaeche ist 44 px hoch. */
-  .held-balken {
-    position: absolute;
-    z-index: 3;
-    left: calc(var(--rand) + 4px);
-    bottom: 14px;
-    display: flex;
-  }
-  .held-balken label {
-    display: flex;
-    width: 54px;
-    height: 44px;
-    cursor: pointer;
-    align-items: center;
-    padding-right: 8px;
-  }
-  @media (max-width: 379px) {
-    .held-balken label {
-      width: 44px;
-    }
-  }
-  .held-balken label::before {
-    content: "";
-    width: 100%;
-    height: 6px;
-    background: rgba(255, 255, 255, 0.42);
-    transform: skewX(var(--schraeg));
-    transition: background-color var(--dauer) var(--ease-out);
-  }
-  .wahl:nth-of-type(1):checked ~ .held-balken label:nth-of-type(1)::before,
-  .wahl:nth-of-type(2):checked ~ .held-balken label:nth-of-type(2)::before,
-  .wahl:nth-of-type(3):checked ~ .held-balken label:nth-of-type(3)::before {
-    background: var(--akzent-flaeche);
-  }
-  .wahl:nth-of-type(1):focus-visible ~ .held-balken label:nth-of-type(1),
-  .wahl:nth-of-type(2):focus-visible ~ .held-balken label:nth-of-type(2),
-  .wahl:nth-of-type(3):focus-visible ~ .held-balken label:nth-of-type(3) {
-    outline: 2px solid var(--tinte);
-    outline-offset: -6px;
-  }
-  /* Auf dem Handy oben rechts: unten sitzt dort das Bewertungssiegel. */
-  .held-halt {
-    position: absolute;
-    z-index: 3;
-    right: calc(var(--rand) - 10px);
-    top: 10px;
-    display: grid;
-    width: 44px;
-    height: 44px;
-    cursor: pointer;
-    place-items: center;
-    color: rgba(255, 255, 255, 0.8);
-  }
-  .held-halt[hidden] {
-    display: none;
-  }
-  .held-halt:hover {
-    color: #ffffff;
-  }
-  .held-halt .weiter,
-  .held-halt[aria-pressed="true"] .halt {
-    display: none;
-  }
-  .held-halt[aria-pressed="true"] .weiter {
-    display: block;
-  }
-  /* Der Knopf haelt das Video des ersten Bildes an; auf den anderen gibt es keins. */
-  .wahl:nth-of-type(n + 2):checked ~ .held-halt {
-    display: none;
-  }
-  @media (min-width: 768px) {
-    .held {
-      margin-inline: var(--rand);
-    }
-    .held .folien {
-      height: min(calc(100svh - 150px), 720px);
-      min-height: 560px;
-    }
-    .held-text {
-      left: 72px;
-      right: 72px;
-      bottom: 84px;
-    }
-    .held-unter {
-      flex-direction: row;
-      align-items: center;
-      gap: 26px;
-      margin-top: 30px;
-    }
-    .held-balken {
-      left: 74px;
-      bottom: 24px;
-    }
-    .held-balken label {
-      width: 74px;
-    }
-    .held-halt {
-      right: 62px;
-      top: auto;
-      bottom: 24px;
-    }
-  }
-  @media (min-width: 1024px) {
-    .held-text {
-      left: 104px;
-    }
-    .held-balken {
-      left: 106px;
-    }
-    .held-pfeil {
-      position: absolute;
-      top: 50%;
-      z-index: 3;
-      display: grid;
-      width: 46px;
-      height: 46px;
-      margin-top: -23px;
-      cursor: pointer;
-      place-items: center;
-      border: 1.5px solid rgba(255, 255, 255, 0.5);
-      border-radius: 50%;
-      color: #ffffff;
-      transition:
-        border-color var(--dauer) var(--ease-out),
-        background-color var(--dauer) var(--ease-out);
-    }
-    .held-pfeil:hover {
-      border-color: var(--akzent-flaeche);
-      background: var(--akzent-flaeche);
-    }
-    .held-pfeil:first-of-type {
-      left: 24px;
-    }
-    .held-pfeil:last-of-type {
-      right: 24px;
-    }
-    .held-handy {
-      position: absolute;
-      z-index: 2;
-      right: 128px;
-      bottom: -48px;
-      display: block;
-      width: clamp(230px, 20vw, 290px);
-      transform: rotate(4deg);
-    }
-  }
-  /* Schmaler laege das Handy im zweiten Bild auf dem Titel. */
-  @media (max-width: 1099px) {
-    .held-handy {
-      display: none;
-    }
-  }
-  @media (min-width: 1680px) {
-    .held {
-      margin-inline: auto;
-    }
-  }
-
-  /* ----------------------------------------------------------------------
-     Die Sportarten als „Dosen": neun hohe, oben runde Fotos in einer Reihe.
-     Unter 1200 px laeuft die Reihe seitlich und rastet ein.
-     ---------------------------------------------------------------------- */
-  .dosen {
-    display: flex;
-    gap: 14px;
-    overflow-x: auto;
-    padding: 6px var(--rand) 22px;
-    scroll-padding-inline: var(--rand);
-    scroll-snap-type: x proximity;
-    scrollbar-width: none;
-  }
-  .dosen::-webkit-scrollbar {
-    display: none;
-  }
-  .dose {
-    position: relative;
-    display: flex;
-    width: 122px;
-    flex: none;
-    flex-direction: column;
-    justify-content: flex-end;
-    align-items: center;
-    scroll-snap-align: start;
-  }
-  .dose a {
-    max-width: 100%;
-    text-align: center;
-    font-family: var(--font-plakat);
-    font-size: 25px;
-    font-weight: 500;
-    line-height: 0.95;
-    letter-spacing: 0.01em;
-    text-transform: uppercase;
-  }
-  /* Der Name traegt den Link, die ganze Dose ist die Flaeche dazu. */
-  .dose a::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 2;
-  }
-  .dose a:focus-visible {
-    outline: none;
-  }
-  .dose a:focus-visible::after {
-    outline: 2px solid var(--tinte);
-    outline-offset: 4px;
-  }
-  .dose small {
-    margin: 2px 0 11px;
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--akzent);
-  }
-  .dose .foto {
-    width: 100%;
-    aspect-ratio: 136 / 250;
-    border-radius: 22px 22px 12px 12px;
-    transition: transform var(--dauer) var(--ease-out);
-  }
-  .dose .foto::before {
-    content: "";
-    position: absolute;
-    z-index: 1;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 5px;
-    background: var(--akzent-flaeche);
-    transform: scaleX(0);
-    transform-origin: left;
-    transition: transform var(--dauer) var(--ease-out);
-  }
-  @media (min-width: 1200px) {
-    .dosen {
-      gap: clamp(14px, 1.5vw, 24px);
-      overflow: visible;
-    }
-    .dose {
-      width: auto;
-      min-width: 0;
-      flex: 1 1 0;
-    }
-  }
-
-  /* Reihe, die auf dem Handy seitlich laeuft und ab 640 px ein Raster ist. */
-  .reihe-seitlich {
-    display: flex;
-    gap: 2px;
-    overflow-x: auto;
-    margin-inline: calc(var(--rand) * -1);
-    padding-inline: var(--rand);
-    scroll-padding-inline: var(--rand);
-    scroll-snap-type: x proximity;
-    scrollbar-width: none;
-  }
-  .reihe-seitlich::-webkit-scrollbar {
-    display: none;
-  }
-  .reihe-seitlich > * {
-    width: 268px;
-    flex: none;
-    scroll-snap-align: start;
-  }
-  @media (min-width: 640px) {
-    .reihe-seitlich {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      overflow: visible;
-      margin-inline: 0;
-      padding-inline: 0;
-    }
-    .reihe-seitlich > * {
-      width: auto;
-    }
-  }
-  @media (min-width: 1024px) {
-    .reihe-seitlich {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-  }
-
-  /* ----------------------------------------------------------------------
-     Drei Verben: ein grosses Foto, zwei daneben, jedes ein Weg.
-     ---------------------------------------------------------------------- */
-  .verben {
-    display: grid;
-    gap: 3px;
-    grid-template-rows: 400px 260px 260px;
-  }
-  .verb {
-    position: relative;
-    display: block;
-    overflow: clip;
-    background: #000000;
-  }
-  .verb .foto {
-    position: absolute;
-    inset: 0;
-  }
-  .verb .foto img {
-    opacity: 0.78;
-  }
-  .verb-text {
-    position: absolute;
-    z-index: 2;
-    left: var(--rand);
-    right: var(--rand);
-    bottom: 22px;
-  }
-  .verb h3 {
-    font-size: 66px;
-    line-height: 0.85;
-  }
-  .verb p {
-    max-width: 400px;
-    margin-top: 6px;
-    font-size: 15px;
-    line-height: 1.45;
-    color: #d4d4d4;
-  }
-  @media (min-width: 768px) {
-    .verben {
-      gap: 14px;
-      grid-template-columns: 1.3fr 1fr;
-      grid-template-rows: 300px 300px;
-      padding-inline: var(--rand);
-    }
-    .verb:first-child {
-      grid-row: span 2;
-    }
-    .verb-text {
-      left: 30px;
-      right: 30px;
-      bottom: 26px;
-    }
-    .verb h3 {
-      font-size: clamp(56px, 5vw, 72px);
-    }
-    .verb:first-child h3 {
-      font-size: clamp(72px, 6.7vw, 96px);
-    }
-  }
-
-  /* ----------------------------------------------------------------------
-     Die Tafel mit der roten Kante: Umplanen und Preis. Die Kante ist eine
-     Flaeche im Winkel der Seite und schiebt sich beim Hereinrollen ein.
-     ---------------------------------------------------------------------- */
-  .tafel {
-    position: relative;
-    isolation: isolate;
-    overflow: clip;
-    background: var(--nacht);
-  }
-  .tafel::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    top: 0;
-    bottom: 0;
-    background: var(--akzent-flaeche);
-    transform: skewX(var(--schraeg));
-  }
-  .umbau {
-    padding: 52px var(--rand) 48px;
-  }
-  .umbau::before {
-    top: auto;
-    right: -80px;
-    width: 210px;
-    height: 360px;
-  }
-  .umbau-chat {
-    margin-top: 40px;
-    border: 5px solid #1d1d1d;
-    border-radius: 18px;
-    background: #1c0f0e;
-    overflow: clip;
-    transform: rotate(-3deg);
-  }
-  @media (min-width: 768px) {
-    .tafel {
-      margin-inline: var(--rand);
-    }
-  }
-  @media (min-width: 1024px) {
-    .umbau {
-      display: grid;
-      min-height: 640px;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr);
-      align-items: center;
-      gap: 56px;
-      padding: 72px 56px 72px 80px;
-    }
-    .umbau::before {
-      top: 0;
-      right: 8%;
-      width: 23%;
-      height: auto;
-    }
-    .umbau-chat {
-      margin-top: 0;
-      border-width: 8px;
-      border-radius: 30px;
-    }
-  }
-
-  /* ----------------------------------------------------------------------
-     Reiter „Das kann dein Coach": die Zeile laeuft auf dem Handy seitlich.
-     ---------------------------------------------------------------------- */
-  .reiterzeile {
-    display: flex;
-    gap: 28px;
-    overflow-x: auto;
-    padding-inline: var(--rand);
-    scrollbar-width: none;
-    border-bottom: 1px solid var(--linie);
-  }
-  .reiterzeile::-webkit-scrollbar {
-    display: none;
-  }
-  .reiterzeile label {
-    position: relative;
-    flex: none;
-    cursor: pointer;
-    padding: 14px 0 10px;
-    font-family: var(--font-plakat);
-    font-size: 25px;
-    font-weight: 500;
-    line-height: 1;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: #9a9a9a;
-    transition: color var(--dauer) var(--ease-out);
-  }
-  .reiterzeile label::after {
-    content: "";
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 4px;
-    background: var(--akzent-flaeche);
-    transform: scaleX(0);
-    transform-origin: left;
-    transition: transform var(--dauer) var(--ease-out);
-  }
-  .reiterzeile label:hover,
-  .wahl:nth-of-type(1):checked ~ .reiterzeile label:nth-of-type(1),
-  .wahl:nth-of-type(2):checked ~ .reiterzeile label:nth-of-type(2),
-  .wahl:nth-of-type(3):checked ~ .reiterzeile label:nth-of-type(3),
-  .wahl:nth-of-type(4):checked ~ .reiterzeile label:nth-of-type(4),
-  .wahl:nth-of-type(5):checked ~ .reiterzeile label:nth-of-type(5) {
-    color: var(--tinte);
-  }
-  .wahl:nth-of-type(1):checked ~ .reiterzeile label:nth-of-type(1)::after,
-  .wahl:nth-of-type(2):checked ~ .reiterzeile label:nth-of-type(2)::after,
-  .wahl:nth-of-type(3):checked ~ .reiterzeile label:nth-of-type(3)::after,
-  .wahl:nth-of-type(4):checked ~ .reiterzeile label:nth-of-type(4)::after,
-  .wahl:nth-of-type(5):checked ~ .reiterzeile label:nth-of-type(5)::after {
-    transform: none;
-  }
-  .wahl:nth-of-type(1):focus-visible ~ .reiterzeile label:nth-of-type(1),
-  .wahl:nth-of-type(2):focus-visible ~ .reiterzeile label:nth-of-type(2),
-  .wahl:nth-of-type(3):focus-visible ~ .reiterzeile label:nth-of-type(3),
-  .wahl:nth-of-type(4):focus-visible ~ .reiterzeile label:nth-of-type(4),
-  .wahl:nth-of-type(5):focus-visible ~ .reiterzeile label:nth-of-type(5) {
-    outline: 2px solid var(--tinte);
-    outline-offset: -2px;
-  }
-  .blick {
-    display: grid;
-    gap: 28px;
-    padding-top: 32px;
-  }
-  .blick-text {
-    padding-inline: var(--rand);
-  }
-  .blick-text h3 {
-    font-size: 56px;
-    line-height: 0.88;
-  }
-  .schirm {
-    overflow: clip;
-    border-bottom: 5px solid var(--akzent-flaeche);
-    background: #1c0f0e;
-    padding: 16px 0 10px 16px;
-  }
-  /* Auf dem Handy waere ein ganzer Schirm unlesbar: gezeigt wird die linke Haelfte, dafuer lesbar. */
-  .schirm img {
-    width: 720px;
-    max-width: none;
-  }
-  .schirm-nachricht {
-    display: flex;
-    justify-content: center;
-    padding: 28px var(--rand);
-  }
-  @media (min-width: 768px) {
-    .reiterzeile {
-      justify-content: safe center;
-      gap: clamp(28px, 3.6vw, 52px);
-      margin-inline: var(--rand);
-      padding-inline: 0;
-    }
-    .reiterzeile label {
-      font-size: 27px;
-    }
-    .blick {
-      padding: 40px var(--rand) 0;
-    }
-    .blick-text {
-      max-width: 60ch;
-      padding: 0;
-    }
-    .schirm {
-      padding: 22px 26px 14px;
-    }
-    .schirm img {
-      width: 100%;
-    }
-    .schirm-nachricht {
-      align-items: center;
-    }
-  }
-  @media (min-width: 1100px) {
-    .blick {
-      grid-template-columns: minmax(0, 350px) minmax(0, 1fr);
-      align-items: center;
-      gap: 60px;
-      padding-top: 48px;
-    }
-    .blick-text h3 {
-      font-size: 76px;
-    }
-    .schirm {
-      min-height: 560px;
-    }
-  }
-
-  /* ----------------------------------------------------------------------
-     Vier Schritte: schraeg geschnittene Felder, die ineinandergreifen.
-     ---------------------------------------------------------------------- */
-  .schritte {
-    display: grid;
-  }
-  .schritt {
-    position: relative;
-    min-height: 230px;
-    margin-bottom: -24px;
-    padding: 58px var(--rand) 48px;
-    background: #171717;
-    clip-path: polygon(0 28px, 100% 0, 100% calc(100% - 28px), 0 100%);
-  }
-  .schritt:nth-child(2) {
-    background: #1f1f1f;
-  }
-  .schritt:nth-child(3) {
-    background: var(--akzent-flaeche);
-  }
-  .schritt:last-child {
-    margin-bottom: 0;
-  }
-  .schritt .foto {
-    position: absolute;
-    inset: 0;
-  }
-  .schritt .foto img {
-    opacity: 0.62;
-  }
-  .schritt-text {
-    position: relative;
-    z-index: 2;
-  }
-  .schritt h3 {
-    font-size: 42px;
-    line-height: 0.88;
-  }
-  .schritt p {
-    margin-top: 8px;
-    max-width: 46ch;
-    font-size: 15px;
-    line-height: 1.45;
-    color: #dedede;
-  }
-  .schritt:nth-child(3) p {
-    color: #ffffff;
-  }
-  @media (min-width: 1024px) {
-    .schritte {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      padding-inline: var(--rand);
-    }
-    .schritt {
-      display: flex;
-      height: 400px;
-      margin: 0 -44px 0 0;
-      align-items: flex-end;
-      padding: 0 84px 30px 40px;
-      clip-path: polygon(60px 0, 100% 0, calc(100% - 60px) 100%, 0 100%);
-    }
-    .schritt:first-child {
-      padding-left: 30px;
-      clip-path: polygon(0 0, 100% 0, calc(100% - 60px) 100%, 0 100%);
-    }
-    .schritt:last-child {
-      margin-right: 0;
-      padding-right: 30px;
-      clip-path: polygon(60px 0, 100% 0, 100% 100%, 0 100%);
-    }
-  }
-
-  /* Wissen: ein grosser Artikel, daneben die Liste (components/ArtikelKarten.tsx, gross). */
-  .lesen {
-    display: grid;
-    gap: 22px;
-  }
-  .lesen-auf {
-    position: relative;
-    display: block;
-    height: 380px;
-    margin-inline: calc(var(--rand) * -1);
-    overflow: clip;
-  }
-  .lesen-auf .foto {
-    position: absolute;
-    inset: 0;
-  }
-  .lesen-auf-text {
-    position: absolute;
-    z-index: 2;
-    left: var(--rand);
-    right: var(--rand);
-    bottom: 24px;
-  }
-  .lesen-eintrag {
-    display: grid;
-    grid-template-columns: 120px minmax(0, 1fr);
-    align-items: center;
-    gap: 16px;
-  }
-  .lesen-eintrag .foto {
-    height: 104px;
-  }
-  @media (min-width: 768px) {
-    .lesen {
-      grid-template-columns: 1.15fr 1fr;
-      gap: 40px;
-    }
-    .lesen-auf {
-      height: 100%;
-      min-height: 440px;
-      margin-inline: 0;
-    }
-    .lesen-auf-text {
-      left: 34px;
-      right: 34px;
-      bottom: 32px;
-    }
-    .lesen-liste {
-      grid-row: span 1;
-      align-content: center;
-    }
-  }
-  @media (min-width: 1100px) {
-    .lesen-auf {
-      min-height: 500px;
-    }
-    .lesen-eintrag {
-      grid-template-columns: 240px minmax(0, 1fr);
-      gap: 28px;
-    }
-    .lesen-eintrag .foto {
-      height: 200px;
-    }
-  }
-
   /* Fragen: je Frage ein Feld, offen mit roter Kante. */
   .frage {
     margin-bottom: 8px;
@@ -1406,49 +629,1477 @@
     }
   }
 
-  /* Der Schluss: das Panorama und darunter der Preis. */
-  .preisband {
+  /* ======================================================================
+     DIE STARTSEITE (app/page.tsx, .start). Schwarz ist, was du tust, weiss,
+     was der Coach daraus macht. Die Achse steht in der Mitte; was auf ihr
+     liegt, ist weiss mit mix-blend-mode: difference und kehrt sich dort um.
+     ====================================================================== */
+
+  /* Der grosse Titel eines Abschnitts: ueber die ganze Breite. */
+  .titel-riese {
+    font-family: var(--font-plakat);
+    font-size: clamp(42px, 14vw, 68px);
+    font-weight: 600;
+    line-height: 0.84;
+    letter-spacing: 0;
+    text-transform: uppercase;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+  @media (min-width: 768px) {
+    .titel-riese {
+      font-size: clamp(84px, 9.6vw, 176px);
+    }
+  }
+  .start h2,
+  .start h3 {
+    color: var(--tinte);
+  }
+
+  /* Der Kopf: an derselben Schraege geschnitten wie der Hero darunter. Das
+     Menue ist hier auf jeder Breite ein Aufklapper ueber die ganze Flaeche. */
+  body:has(.start) .kopf {
+    border-bottom: 0;
+  }
+  body:has(.start) .kopf::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: #ffffff;
+    clip-path: polygon(calc(50% + var(--halb) + 16px) 0, 100% 0, 100% 100%, calc(50% + var(--halb)) 100%);
+  }
+  body:has(.start) .kopf:has(.kopf-menue[open])::before {
+    display: none;
+  }
+  body:has(.start) .kopf-reiter {
+    background: none;
+    clip-path: none;
+  }
+  body:has(.start) .kopf-konto,
+  body:has(.start) .kopf-menue > summary {
+    color: #ffffff;
+    mix-blend-mode: difference;
+  }
+  body:has(.start) .kopf-konto::after {
+    background: currentColor;
+  }
+  body:has(.start) .kopf-links {
+    display: none;
+  }
+  body:has(.start) .kopf-menue {
+    display: block;
+  }
+  body:has(.start) .kopf-tafel {
+    height: calc(100svh - 64px);
+    border-bottom: 0;
+    padding-block: 12px 32px;
+  }
+  body:has(.start) .kopf-tafel > a:not(.knopf) {
+    border: 0;
+    padding: 0.12em 0 0;
+    font-size: clamp(44px, 8.6svh, 60px);
+    font-weight: 600;
+    line-height: 0.92;
+    letter-spacing: 0;
+    transition: color var(--dauer) var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    body:has(.start) .kopf-tafel:has(> a:hover) > a:not(:hover, .knopf) {
+      color: #5c5c5c;
+    }
+    body:has(.start) .kopf .knopf-voll:hover {
+      color: #ffffff;
+    }
+    body:has(.start) .kopf .knopf-voll:hover::before {
+      background: #050505;
+    }
+    body:has(.start) .kopf-tafel .knopf-voll:hover {
+      color: #050505;
+    }
+    body:has(.start) .kopf-tafel .knopf-voll:hover::before {
+      background: #ffffff;
+    }
+  }
+  @media (min-width: 768px) {
+    body:has(.start) .kopf-tafel > a:not(.knopf) {
+      width: max-content;
+      font-size: clamp(56px, 11svh, 128px);
+      line-height: 0.86;
+    }
+  }
+
+  /* ----------------------------------------------------------------------
+     Der Schnitt (components/start/Schnitt.tsx). Die Buehne hat das Format
+     des Bildes und deckt die Flaeche wie object-fit: cover; so bleiben die
+     Messlinien an den Sensoren. --mitte und --wisch sind als Prozent
+     angemeldet (@property, am Anfang der Datei), sonst spraengen sie.
+     ---------------------------------------------------------------------- */
+  .schnitt {
+    position: absolute;
+    inset: 0;
+    overflow: clip;
+    background: var(--papier);
+  }
+  .schnitt-hell {
+    position: absolute;
+    inset: 0;
+    background: #f3f3f3;
+    clip-path: polygon(calc(var(--mitte) - var(--wisch) + var(--halb)) 0, 100% 0, 100% 100%, calc(var(--mitte) - var(--wisch) - var(--halb)) 100%);
+  }
+  .schnitt-hell .foto {
+    background: #f3f3f3;
+  }
+  .schnitt-buehne {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: max(100%, calc(var(--held-h) * 1.771));
+    aspect-ratio: 1.771;
+    transform: translateX(-50%);
+  }
+
+  /* Nur die Textspalte wird dunkler, der Mensch in der Mitte bleibt hell. Am
+     Handy laeuft das Bild unten selbst ins Schwarz. */
+  .schnitt .schleier-links::after {
+    background: linear-gradient(to right, rgba(0, 0, 0, 0.8) 0%, rgba(0, 0, 0, 0.62) 24%, rgba(0, 0, 0, 0) 44%);
+  }
+  @media (max-width: 767px) {
+    .schnitt-hoch .schleier-links::after {
+      display: none;
+    }
+  }
+
+  .held {
+    position: relative;
+    isolation: isolate;
+    height: var(--held-h);
+    overflow: clip;
+    transition: --mitte 900ms var(--ease-out);
+    @starting-style {
+      --mitte: 120%;
+    }
+  }
+  .held-claim {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    font-family: var(--font-plakat);
+    font-size: min(18.4vw, calc(var(--held-h) * 0.112));
+    font-weight: 700;
+    line-height: 0.8;
+    letter-spacing: -0.005em;
+    text-transform: uppercase;
+    color: #ffffff;
+    mix-blend-mode: difference;
+  }
+  .held-claim > span {
+    position: absolute;
+    left: var(--rand);
+  }
+  .held-rebell {
+    bottom: calc(186px + 1.76em);
+  }
+  .held-forscher {
+    bottom: 186px;
+  }
+  .held-claim > span > :last-child {
+    display: block;
+  }
+  .held-unten {
+    position: absolute;
+    left: var(--rand);
+    right: var(--rand);
+    bottom: 26px;
+    display: grid;
+    justify-items: start;
+    gap: 16px;
+  }
+  /* Kein z-index auf dem Rahmen: der machte ihn zu einer eigenen Ebene, und
+     der Satz kehrte sich am Schnitt nicht mehr um. */
+  .held-unten p {
+    position: relative;
+    z-index: 2;
+    max-width: 21rem;
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: #ffffff;
+    mix-blend-mode: difference;
+  }
+  .held-unten .knopf {
+    z-index: 3;
+    margin-left: 6px;
+  }
+  .held-zone {
+    position: absolute;
+    inset: 0 50% 0 0;
+    z-index: 1;
+  }
+  .held-zone-rechts {
+    inset: 0 0 0 50%;
+  }
+  .messung {
+    display: none;
+  }
+  @media (max-width: 767px) {
+    :root {
+      --held-h: clamp(560px, calc(100svh - 64px), 900px);
+    }
+    .schnitt-hoch .schnitt-buehne {
+      width: max(100%, calc(var(--held-h) / 2));
+      aspect-ratio: 0.5;
+    }
+  }
+  @media (min-width: 768px) {
+    .held-claim {
+      font-size: min(9.2vw, calc(var(--held-h) * 0.19));
+      line-height: 0.78;
+    }
+    .held-claim > span > span {
+      display: block;
+    }
+    .held-rebell {
+      top: 0.3em;
+      bottom: auto;
+    }
+    .held-claim > .held-forscher {
+      left: auto;
+      right: var(--rand);
+      bottom: 112px;
+    }
+    .held-unten {
+      right: auto;
+      bottom: 44px;
+      gap: 22px;
+    }
+    .held-unten p {
+      font-size: 17px;
+    }
+  }
+  @media (min-width: 1024px) {
+    .messung {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      display: block;
+      color: #050505;
+    }
+    .messung svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      fill: none;
+      stroke: currentColor;
+    }
+    .messung polyline {
+      vector-effect: non-scaling-stroke;
+    }
+    .messung dl > div {
+      position: absolute;
+      left: 70.8%;
+      display: flex;
+      flex-direction: row-reverse;
+      align-items: center;
+      gap: 12px;
+      transform: translateY(-50%);
+    }
+    .messung dt {
+      font-size: 15px;
+      font-weight: 500;
+    }
+    .messung dd {
+      padding-top: 0.14em;
+      font-family: var(--font-plakat);
+      font-size: clamp(38px, 3.6vw, 60px);
+      font-weight: 600;
+      line-height: 0.8;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .held:has(.held-zone:hover) {
+      --mitte: 56%;
+    }
+    .held:has(.held-zone-rechts:hover) {
+      --mitte: 44%;
+    }
+  }
+
+  /* ----------------------------------------------------------------------
+     Die sechs Punkte als ein Satz, darunter die Geraete.
+     ---------------------------------------------------------------------- */
+  .punkte {
+    padding-top: 64px;
+    overflow: clip;
+  }
+  .saetze {
+    padding-inline: var(--rand);
+    font-family: var(--font-plakat);
+    font-size: clamp(39px, 12.2vw, 64px);
+    font-weight: 600;
+    line-height: 0.86;
+    text-transform: uppercase;
+  }
+  /* Fliesst wie ein Satz, damit der Strich beim Umbruch am Wort bleibt. */
+  .saetze li {
+    display: inline;
+  }
+  .saetze li:not(:last-child)::after {
+    content: "";
+    display: inline-block;
+    width: 0.09em;
+    height: 0.62em;
+    margin: 0 0.24em 0 0.28em;
+    background: var(--akzent-flaeche);
+    transform: skewX(var(--schraeg));
+  }
+  .saetze a {
+    transition: color var(--dauer) var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .saetze:has(a:hover) a:not(:hover) {
+      color: #c4c4c4;
+    }
+  }
+  .verbunden {
+    position: relative;
+    display: grid;
+    gap: 36px;
+    padding: 44px 0 0 var(--rand);
+  }
+  .verbunden p {
+    padding-right: var(--rand);
+    font-size: 18px;
+    line-height: 1.5;
+    color: var(--grau);
+  }
+  .verbunden .lamelle {
+    position: relative;
+    width: auto;
+    height: 58vw;
+    margin: 0 -60px 0 14vw;
+    inset: auto;
+  }
+  @media (min-width: 768px) {
+    .punkte {
+      padding-top: 104px;
+    }
+    .saetze {
+      font-size: clamp(64px, 8.3vw, 152px);
+    }
+    /* Breit genug: jeder Punkt bleibt in einer Zeile. */
+    .saetze li {
+      display: inline-block;
+    }
+    .verbunden {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+      align-items: end;
+      gap: 0;
+      padding-top: 72px;
+    }
+    .verbunden p {
+      max-width: 34ch;
+      padding-bottom: 72px;
+      font-size: 20px;
+    }
+    .verbunden .lamelle {
+      height: 34vw;
+      margin: 0 -160px 0 80px;
+    }
+  }
+
+  /* ----------------------------------------------------------------------
+     Eine Lamelle: ein Fotostreifen mit schraegen Kanten. Der Rahmen ist
+     schraeg, das Bild darin steht gerade. In .lamellen liegt er am rechten
+     Rand jeder Zeile (bei den Artikeln am linken) und ragt darueber hinaus.
+     ---------------------------------------------------------------------- */
+  .lamelle {
+    position: absolute;
+    inset: 0 -12% 0 auto;
+    width: 50%;
+    overflow: clip;
+    transform: skewX(var(--schraeg));
+  }
+  .lamelle > .foto {
+    position: absolute;
+    inset: 0 -90px;
+    transform: skewX(calc(var(--schraeg) * -1));
+  }
+  .lamellen {
+    display: flex;
+    flex-direction: column;
+    height: calc(var(--zeile) * 9);
+    --zeile: 86px;
+  }
+  .lamellen > li {
+    position: relative;
+    display: flex;
+    flex: 1 1 0;
+    min-height: 0;
+    align-items: center;
+    gap: 0.9em;
+    padding: 0 var(--rand);
+    overflow: clip;
+    background: var(--papier);
+    color: var(--tinte);
+    transition:
+      flex-grow 520ms var(--ease-out),
+      background-color var(--dauer) var(--ease-out),
+      color var(--dauer) var(--ease-out);
+  }
+  .lamellen a {
+    font-family: var(--font-plakat);
+    font-size: clamp(30px, 9.8vw, 48px);
+    font-weight: 600;
+    line-height: 0.82;
+    text-transform: uppercase;
+  }
+  .lamellen a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+  }
+  .lamellen a:focus-visible {
+    outline: none;
+  }
+  .lamellen li:has(a:focus-visible) {
+    outline: 3px solid var(--akzent-flaeche);
+    outline-offset: -3px;
+  }
+  .lamellen > li > a {
+    max-width: 58%;
+    padding-top: 0.12em;
+  }
+  .lamellen small {
+    font-size: 14px;
+    color: var(--akzent);
+  }
+  .lamellen > li > small {
+    display: none;
+  }
+  @media (min-width: 768px) {
+    .lamellen {
+      --zeile: clamp(84px, 7.6vw, 128px);
+    }
+    .lamelle {
+      width: 52%;
+    }
+    .lamellen a {
+      font-size: clamp(56px, 5.9vw, 104px);
+    }
+    .lamellen > li > a {
+      max-width: none;
+    }
+  }
+  @media (min-width: 1024px) {
+    .lamellen > li > small {
+      display: block;
+      font-size: 16px;
+      font-weight: 500;
+    }
+    /* „Fitness / Allgemein“ fuellt die Spalte, dort liefe das Wort ins Foto. */
+    .lamelle {
+      width: 57%;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .lamellen > li:hover {
+      flex-grow: 3.6;
+    }
+  }
+  .lamellen > li:is(:hover, :focus-within) {
+    --papier: #ffffff;
+    --tinte: #050505;
+    --akzent: #d92b20;
+  }
+
+  /* Die Artikel: dieselbe Form, das Foto links, drei hohe Zeilen. */
+  .lamellen-artikel {
+    height: auto;
+  }
+  .lamellen-artikel > li {
+    display: grid;
+    min-height: 200px;
+    align-items: center;
+    padding-left: 46%;
+  }
+  .lamellen-artikel .lamelle {
+    inset: 0 auto 0 -12%;
+    width: 50%;
+  }
+  .lamellen-artikel a {
+    font-size: clamp(27px, 7.4vw, 36px);
+    line-height: 0.92;
+  }
+  .lamellen-artikel small {
+    display: block;
+    margin-top: 10px;
+    color: var(--grau);
+  }
+  .lamellen-artikel > li:is(:hover, :focus-within) {
+    --grau: #565656;
+  }
+  @media (min-width: 768px) {
+    .lamellen-artikel > li {
+      min-height: clamp(260px, 23vw, 380px);
+      padding-left: 44%;
+      padding-right: 8vw;
+    }
+    .lamellen-artikel a {
+      font-size: clamp(44px, 4.7vw, 84px);
+      line-height: 0.88;
+    }
+    .lamellen-artikel small {
+      font-size: 16px;
+    }
+  }
+
+  /* ----------------------------------------------------------------------
+     Der Tag (components/start/Tag.tsx): Schwarz und Weiss nebeneinander, die
+     Uhrzeit auf der Achse. Am Handy untereinander, die Uhrzeit auf der Kante.
+     ---------------------------------------------------------------------- */
+  .tag-kopf {
+    position: relative;
+    isolation: isolate;
+    overflow: clip;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: end;
+    min-height: 74vw;
+    padding-bottom: 26px;
+    font-size: 16px;
+    font-weight: 500;
+  }
+  .tag-kopf::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 50%;
+    z-index: -1;
+    background: #ffffff;
+  }
+  .tag-kopf h2 {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    align-content: center;
+    font-family: var(--font-plakat);
+    font-size: 17.6vw;
+    font-weight: 700;
+    line-height: 0.78;
+    text-transform: uppercase;
+    color: #ffffff;
+    mix-blend-mode: difference;
+  }
+  /* Beide Zeilen haengen an der Achse: die erste endet dort, die zweite beginnt dort. */
+  .tag-kopf h2 span {
+    width: max-content;
+    margin-left: var(--rand);
+  }
+  .tag-kopf p {
+    padding-inline: var(--rand);
+  }
+  .tag-kopf p:last-child {
+    color: #050505;
+  }
+  .stunde {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+  }
+  .stunde-du {
+    position: relative;
+    display: flex;
+    height: 92vw;
+    align-items: flex-end;
+    padding: 0 var(--rand) calc(12.5vw + 14px);
+    overflow: clip;
+    background: #050505;
+  }
+  .stunde-uhr {
+    position: absolute;
+    top: 92vw;
+    left: calc(var(--rand) - 0.03em);
+    z-index: 3;
+    font-family: var(--font-plakat);
+    font-size: 35vw;
+    font-weight: 700;
+    line-height: 0.72;
+    color: #ffffff;
+    mix-blend-mode: difference;
+    pointer-events: none;
+    transform: translateY(-46%);
+  }
+  .stunde-tat {
+    position: relative;
+    z-index: 2;
+    max-width: 12em;
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.15;
+  }
+  .stunde-coach {
+    padding: calc(12.5vw + 26px) var(--rand) 60px;
+  }
+  .stunde-coach h3 {
+    font-family: var(--font-plakat);
+    font-size: clamp(38px, 11.6vw, 56px);
+    font-weight: 600;
+    line-height: 0.86;
+    text-transform: uppercase;
+  }
+  .stunde-text {
+    max-width: 34rem;
+    margin-top: 14px;
+    font-size: 17px;
+    line-height: 1.5;
+    color: var(--grau);
+  }
+  .stunde-coach .weg {
+    margin-top: 22px;
+  }
+  /* Eine Nachricht: eine Flaeche mit schraeg geschnittener Ecke. Vom Coach
+     schwarz auf Weiss, von dir weiss auf dem Foto. */
+  .spruch {
+    display: grid;
+    max-width: 34rem;
+    gap: 0.7em;
+    margin-top: 24px;
+    padding: 20px 34px 22px 22px;
+    background: #050505;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 64px), calc(100% - 16px) 100%, 0 100%);
+    font-size: 16px;
+    line-height: 1.5;
+    color: #ffffff;
+  }
+  .stunde-frage {
+    position: relative;
+    z-index: 2;
+    max-width: 21rem;
+    background: #ffffff;
+    font-size: 18px;
+    font-weight: 500;
+    line-height: 1.35;
+    color: #050505;
+  }
+  .werte {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 22px 34px;
+    margin-top: 28px;
+  }
+  .werte > div {
+    display: flex;
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+    max-width: 13rem;
+  }
+  .werte dt {
+    font-size: 14px;
+    line-height: 1.35;
+    color: var(--grau);
+  }
+  .werte dd {
+    font-family: var(--font-plakat);
+    font-size: 54px;
+    font-weight: 600;
+    line-height: 0.86;
+  }
+  .tag-hinweis {
+    padding: 0 var(--rand) 40px;
+    font-size: 14px;
+    color: var(--grau);
+  }
+  .held-film {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .held-halt {
+    position: absolute;
+    top: 12px;
+    right: calc(var(--rand) - 10px);
+    z-index: 3;
+    display: grid;
+    width: 44px;
+    height: 44px;
+    cursor: pointer;
+    place-items: center;
+    color: #ffffff;
+  }
+  .held-halt[hidden] {
+    display: none;
+  }
+  .held-halt .weiter,
+  .held-halt[aria-pressed="true"] .halt {
+    display: none;
+  }
+  .held-halt[aria-pressed="true"] .weiter {
+    display: block;
+  }
+  @media (min-width: 1024px) {
+    .tag-kopf {
+      min-height: 46vw;
+      padding-bottom: 44px;
+      font-size: 20px;
+    }
+    .tag-kopf h2 {
+      font-size: 18.4vw;
+      justify-content: center;
+    }
+    .tag-kopf h2 span {
+      margin-left: 0;
+    }
+    .tag-kopf h2 span:first-child {
+      transform: translateX(-0.62em);
+    }
+    .tag-kopf h2 span:last-child {
+      transform: translateX(0.1em);
+    }
+    .stunde {
+      grid-template-columns: 1fr 1fr;
+    }
+    .stunde-du {
+      height: auto;
+      padding-bottom: 48px;
+    }
+    .stunde-uhr {
+      top: 56px;
+      left: 50%;
+      font-size: 18.4vw;
+      transform: translateX(-50%);
+    }
+    .stunde-tat {
+      font-size: clamp(28px, 2.3vw, 40px);
+    }
+    .held-halt {
+      top: auto;
+      bottom: 40px;
+    }
+    .stunde-frage {
+      max-width: 26rem;
+      font-size: 21px;
+    }
+    .stunde-coach {
+      min-height: 50vw;
+      padding: calc(56px + 13.2vw + 52px) var(--rand) 76px 5vw;
+    }
+    .stunde-coach h3 {
+      max-width: 9em;
+      font-size: clamp(56px, 5.2vw, 96px);
+    }
+    .stunde-text {
+      font-size: 18px;
+    }
+    .werte dd {
+      font-size: 72px;
+    }
+    .tag-hinweis {
+      padding: 0 var(--rand) 44px 5vw;
+      margin-left: 50%;
+    }
+    /* Links laeuft das Schwarz bis ans Ende der Zeile durch. */
+    .tag {
+      background: var(--papier);
+    }
+  }
+
+  /* ----------------------------------------------------------------------
+     Ein Abschnitt (components/Abschnitt.tsx): der Titel gross ueber die
+     Breite, die Einleitung beginnt auf der Achse.
+     ---------------------------------------------------------------------- */
+  .raum {
+    padding-block: 80px;
+  }
+  .raum-kopf {
+    display: grid;
+    gap: 22px;
+    padding-bottom: 44px;
+  }
+  .raum-kopf > div > p,
+  .woche-text,
+  .woche-text p {
+    max-width: 36rem;
+    font-size: 17px;
+    line-height: 1.5;
+    color: var(--grau);
+  }
+  .raum-kopf strong {
+    font-weight: 600;
+    color: var(--tinte);
+  }
+  .raum .weg {
+    margin-top: 10px;
+  }
+  #fuer-wen,
+  #wissen {
+    padding-bottom: 0;
+  }
+  @media (min-width: 768px) {
+    .raum {
+      padding-block: 132px;
+    }
+    .raum-kopf {
+      gap: 40px;
+      padding-bottom: 72px;
+    }
+    .raum-kopf > div {
+      margin-left: 50%;
+    }
+    .raum-kopf > div > p,
+    .woche-text,
+    .woche-text p {
+      font-size: 18px;
+    }
+  }
+
+  /* ----------------------------------------------------------------------
+     Die Woche (components/start/Woche.tsx): was dazwischenkommt, haengt aus
+     dem Schwarz der Sportarten herab und drueckt den Plan nach unten.
+     Optisch steht die Woche deshalb VOR ihrer Ueberschrift.
+     ---------------------------------------------------------------------- */
+  .woche {
+    display: flex;
+    flex-direction: column-reverse;
+    overflow: clip;
+  }
+  .woche-kopf {
     display: grid;
     gap: 26px;
-    padding: 44px var(--rand) 40px;
+    padding-block: 64px;
   }
-  .preisband > * {
-    min-width: 0;
+  .woche-text > p + p {
+    margin-top: 0.9em;
   }
-  .preisband::before {
-    right: -120px;
-    width: 130px;
+  .woche-text h3 {
+    margin-bottom: 8px;
   }
-  .preisband-zahl {
-    font-size: clamp(76px, 25vw, 104px);
-    line-height: 0.8;
-    white-space: nowrap;
+  .woche-text .weg {
+    margin-top: 12px;
+    color: var(--tinte);
   }
-  .preisband-zahl small {
-    margin-left: 10px;
-    font-size: 0.32em;
+  .woche-tag {
+    display: grid;
+    grid-template-columns: 3.4rem minmax(0, 1fr);
+    align-items: baseline;
+    border-bottom: 1px solid var(--linie);
+    padding: 16px var(--rand) 12px;
+  }
+  .woche-name {
+    font-family: var(--font-plakat);
+    font-size: 34px;
+    font-weight: 600;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+  .woche-leben {
+    grid-column: 1 / -1;
+    justify-self: start;
+    margin: -16px 0 14px calc(var(--rand) * -1);
+    padding: 14px 46px 8px calc(var(--rand) + 3.4rem);
+    background: #050505;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 13px) 100%, 0 100%);
+    font-family: var(--font-plakat);
+    font-size: 31px;
+    font-weight: 600;
+    line-height: 1;
+    text-transform: uppercase;
+    color: #ffffff;
+  }
+  .woche-leben small {
+    font-size: 0.72em;
+    font-weight: 500;
+  }
+  .woche-plan {
+    font-size: 15px;
+    line-height: 1.3;
+  }
+  .woche-plan s {
+    color: var(--grau);
+  }
+  .woche-plan strong {
+    display: block;
+    font-size: 19px;
+    font-weight: 600;
+  }
+  .woche-plan .gleich {
     font-weight: 500;
     color: var(--grau);
   }
-  @media (min-width: 768px) {
-    .preisband {
-      padding: 66px 200px 60px 64px;
+  .woche figcaption {
+    padding-block: 18px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--grau);
+  }
+  @media (min-width: 1024px) {
+    .woche-tage {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      padding-inline: var(--rand);
     }
-    .preisband::before {
-      right: -90px;
-      width: 230px;
+    .woche-tag {
+      display: flex;
+      min-height: 640px;
+      flex-direction: column;
+      align-items: stretch;
+      border-bottom: 0;
+      padding: 36px 14px 0 0;
+      --lang: 0px;
     }
-    .preisband-zahl {
-      font-size: clamp(110px, 10.4vw, 150px);
+    .woche-mit-1 {
+      --lang: 210px;
+    }
+    .woche-mit-2 {
+      --lang: 300px;
+    }
+    .woche-mit-3 {
+      --lang: 420px;
+    }
+    .woche-leben {
+      display: flex;
+      height: var(--lang);
+      flex-direction: column;
+      justify-content: flex-end;
+      justify-self: auto;
+      margin: -36px 0 28px;
+      padding: 0 14px 44px 16px;
+      clip-path: polygon(0 0, 100% 0, 100% calc(100% - 44px), 0 100%);
+      font-size: clamp(30px, calc(3.9vw - 10px), 64px);
+      line-height: 0.84;
+    }
+    .woche-name {
+      font-size: clamp(60px, 6vw, 108px);
+      line-height: 0.8;
+    }
+    .woche-plan {
+      padding-left: 2px;
+      font-size: 16px;
+    }
+    .woche-plan strong {
+      margin-top: 4px;
+      font-size: 21px;
+      line-height: 1.2;
+    }
+    .woche-kopf {
+      grid-template-columns: 1fr 1fr;
+      gap: 56px 40px;
+      padding-block: 88px 96px;
+    }
+    .woche-kopf .titel-riese {
+      grid-column: 1 / -1;
     }
   }
-  /* Preis und Text nebeneinander erst, wenn der Preis daneben Platz hat. */
-  @media (min-width: 1240px) {
-    .preisband {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 25rem);
-      align-items: center;
-      padding-right: 230px;
+
+  /* Belegt: drei Punkte, klein wie Fussnoten. */
+  .belegt > div {
+    border-top: 0;
+    padding-bottom: 72px;
+  }
+  .belegt h2 {
+    padding-top: 20px;
+    border-top: 3px solid var(--tinte);
+  }
+  .belegt ul {
+    display: grid;
+    gap: 24px 40px;
+    margin-block: 26px;
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--grau);
+  }
+  .belegt h3 {
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .belegt ul + p {
+    font-size: 14px;
+    color: var(--grau);
+  }
+  @media (min-width: 768px) {
+    .belegt ul {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
     }
+    .belegt > div {
+      padding-bottom: 104px;
+    }
+  }
+
+  /* Der Film: seine Laenge so hoch wie er selbst. */
+  .kino > div {
+    display: grid;
+    gap: 34px;
+    padding-block: 72px;
+  }
+  .kino h2 {
+    font-family: var(--font-plakat);
+    font-size: 48px;
+    font-weight: 600;
+    line-height: 0.84;
+    text-transform: uppercase;
+  }
+  .kino h2 span {
+    display: block;
+    margin: 0.04em 0 -0.02em -0.03em;
+    font-size: min(74vw, 340px);
+    font-weight: 700;
+    line-height: 0.74;
+    letter-spacing: -0.02em;
+  }
+  .kino p {
+    max-width: 34rem;
+    margin-top: 18px;
+    font-size: 17px;
+    line-height: 1.5;
+    color: var(--grau);
+  }
+  @media (min-width: 1024px) {
+    .kino > div {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: center;
+      gap: 40px;
+      padding-block: 120px;
+    }
+    .kino h2 {
+      font-size: clamp(56px, 5.4vw, 96px);
+    }
+    .kino h2 span {
+      font-size: clamp(300px, 34vw, 600px);
+    }
+    .kino p {
+      font-size: 18px;
+    }
+  }
+
+  /* ----------------------------------------------------------------------
+     Die Treppe (components/start/Schritte.tsx): vom Schwarz ins Weiss.
+     ---------------------------------------------------------------------- */
+  .stufen > h2 {
+    padding-bottom: 44px;
+  }
+  .stufe {
+    padding-block: 34px 30px;
+    background: var(--stufe);
+    color: var(--auf);
+    --stufe: #1c1c1c;
+    --auf: #ffffff;
+    --ein: 0;
+  }
+  .stufe:nth-child(2) {
+    --stufe: #4a4a4a;
+    --ein: 1;
+  }
+  .stufe:nth-child(3) {
+    --stufe: #bdbdbd;
+    --auf: #050505;
+    --ein: 2;
+  }
+  .stufe:nth-child(4) {
+    --stufe: #ffffff;
+    --auf: #050505;
+    --ein: 3;
+  }
+  .stufen .stufe h3 {
+    font-family: var(--font-plakat);
+    font-size: clamp(36px, 11vw, 54px);
+    font-weight: 600;
+    line-height: 0.86;
+    text-transform: uppercase;
+    color: inherit;
+  }
+  .stufe p {
+    max-width: 34rem;
+    margin-top: 10px;
+    font-size: 17px;
+    line-height: 1.45;
+  }
+  @media (min-width: 1024px) {
+    .stufen > h2 {
+      padding-bottom: 72px;
+    }
+    /* Jede Stufe ist so hoch wie ihr Versatz mal vier: 14 Grad. */
+    .stufe {
+      display: grid;
+      min-height: clamp(180px, 15vw, 250px);
+      align-items: center;
+      padding-block: 24px;
+    }
+    .stufe > div {
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+      align-items: end;
+      gap: 40px;
+      padding-left: calc(var(--rand) + (3 - var(--ein)) * clamp(45px, 3.75vw, 62px));
+    }
+    .stufen .stufe h3 {
+      font-size: clamp(72px, 7vw, 128px);
+    }
+    .stufe p {
+      margin: 0 0 0.5em;
+      font-size: 18px;
+    }
+  }
+
+  /* ----------------------------------------------------------------------
+     Die Stimmen (components/start/Stimmen.tsx): der Schnitt riesig, die
+     Stimmen als Reihe zum Schieben. Darunter Instagram.
+     ---------------------------------------------------------------------- */
+  .stimmen-schnitt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 14px 28px;
+    padding-inline: var(--rand);
+  }
+  .stimmen-zahl {
+    margin-left: -0.03em;
+    font-family: var(--font-plakat);
+    font-size: min(62vw, 300px);
+    font-weight: 700;
+    line-height: 0.7;
+    letter-spacing: -0.02em;
+  }
+  .stimmen-schnitt > div {
+    font-size: 17px;
+    color: var(--grau);
+  }
+  .stimmen-schnitt .weg {
+    color: var(--tinte);
+  }
+  .stimmen-reihe {
+    display: flex;
+    gap: 44px;
+    margin-top: 56px;
+    padding: 4px var(--rand) 24px;
+    overflow-x: auto;
+    scroll-padding-inline: var(--rand);
+    scroll-snap-type: x proximity;
+    scrollbar-color: var(--tinte) var(--linie);
+    scrollbar-width: thin;
+  }
+  .stimmen-reihe:focus-visible {
+    outline-offset: -2px;
+  }
+  .stimmen-reihe > li {
+    position: relative;
+    display: flex;
+    width: min(80vw, 460px);
+    flex: none;
+    flex-direction: column;
+    scroll-snap-align: start;
+  }
+  .stimmen-reihe blockquote {
+    flex: 1;
+    margin-top: 12px;
+    font-size: 21px;
+    font-weight: 500;
+    line-height: 1.35;
+  }
+  .stimmen-wer {
+    margin-top: 18px;
+    font-size: 14px;
+    color: var(--grau);
+  }
+  @media (min-width: 1024px) {
+    .stimmen {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: end;
+    }
+    .stimmen-zahl {
+      font-size: clamp(300px, 34vw, 600px);
+    }
+    .stimmen-reihe {
+      margin-top: 0;
+      padding-left: 0;
+      scroll-padding-inline: 0;
+    }
+    .stimmen-reihe blockquote {
+      font-size: 25px;
+    }
+  }
+
+  /* ----------------------------------------------------------------------
+     Die Paarung (components/Vergleich.tsx): links schwarz, rechts weiss, das
+     Kriterium auf der Achse. Am Handy steht es ueber den zwei Antworten.
+     ---------------------------------------------------------------------- */
+  .paarung,
+  .paarung thead,
+  .paarung tbody {
+    display: block;
+    width: 100%;
+  }
+  .paarung {
+    position: relative;
+    isolation: isolate;
+    border-top: 1px solid var(--linie);
+    font-weight: 500;
+    text-align: left;
+  }
+  .paarung::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 50%;
+    z-index: -1;
+    background: #ffffff;
+  }
+  .paarung tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    padding-block: 20px 18px;
+  }
+  .paarung tbody th {
+    grid-area: 1 / 1 / 2 / -1;
+    justify-self: center;
+    margin-bottom: 10px;
+    font-family: var(--font-plakat);
+    font-size: 29px;
+    font-weight: 600;
+    line-height: 1;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: #ffffff;
+  }
+  .paarung tbody td {
+    grid-row: 2;
+    align-self: start;
+    padding-inline: var(--rand) 14px;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  .paarung thead th {
+    padding: 14px 14px 0 var(--rand);
+    font-family: var(--font-plakat);
+    font-size: 34px;
+    font-weight: 600;
+    line-height: 0.88;
+    text-transform: uppercase;
+  }
+  .paarung thead th:nth-child(2) {
+    display: none;
+  }
+  .paarung tr > :last-child {
+    padding-left: 14px;
+    color: #050505;
+  }
+  /* Nur was auf der Achse liegt, kehrt sich um. Auf der Zeile selbst, nicht
+     auf dem Kriterium: .hebe macht die Zeile zu einer eigenen Ebene. */
+  .paarung tbody tr {
+    color: #ffffff;
+    mix-blend-mode: difference;
+  }
+  .paarung tbody tr > :last-child {
+    color: #ffffff;
+  }
+  @media (min-width: 1024px) {
+    .paarung tr {
+      grid-template-columns: 1fr max-content 1fr;
+      gap: 40px;
+      padding-block: 34px 26px;
+    }
+    .paarung tbody th,
+    .paarung tbody td {
+      grid-area: auto;
+      margin: 0;
+      align-self: center;
+    }
+    .paarung tbody th {
+      font-size: clamp(52px, 5vw, 92px);
+      line-height: 0.8;
+      padding-top: 0.12em;
+    }
+    .paarung tbody td {
+      padding-inline: var(--rand) 0;
+      font-size: 19px;
+    }
+    .paarung tbody td:first-child {
+      max-width: 22rem;
+    }
+    .paarung tr > :last-child {
+      justify-self: end;
+      width: min(24rem, 27vw);
+      padding: 0 var(--rand) 0 0;
+    }
+    .paarung thead th {
+      padding: 26px 0 0 var(--rand);
+      font-size: clamp(40px, 3.4vw, 60px);
+    }
+    .paarung thead th:nth-child(2) {
+      display: block;
+    }
+    .paarung thead th:last-child {
+      padding-top: 26px;
+    }
+  }
+  .einrichtung {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px 40px;
+    padding-top: 48px;
+  }
+  .einrichtung p {
+    max-width: 38rem;
+    font-size: 17px;
+    line-height: 1.5;
+    color: var(--grau);
+  }
+  .einrichtung strong {
+    font-weight: 600;
+    color: var(--tinte);
+  }
+  .einrichtung .knopf {
+    margin-left: 6px;
+  }
+
+  /* Die Fragen auf der Startseite: keine Felder, nur grosse Zeilen. */
+  .start .frage {
+    margin: 0;
+    border-left: 0;
+    border-top: 3px solid var(--tinte);
+    background: none;
+  }
+  .start .frage > summary {
+    padding: 20px 0 13px;
+    font-size: clamp(29px, 8.4vw, 38px);
+    font-weight: 600;
+    line-height: 0.92;
+    letter-spacing: 0;
+  }
+  .start .frage > summary:hover {
+    background: none;
+    color: var(--akzent);
+  }
+  .start .frage > div {
+    padding: 0 0 28px;
+  }
+  @media (min-width: 768px) {
+    .start .frage > summary {
+      padding: 26px 0 16px;
+      font-size: clamp(44px, 4.4vw, 76px);
+    }
+    .start .frage > div {
+      padding: 6px 0 44px 50%;
+    }
+  }
+
+  /* ----------------------------------------------------------------------
+     Der Schluss (components/start/Schluss.tsx): links der letzte Satz auf der
+     Nacht, rechts auf Weiss der Preis.
+     ---------------------------------------------------------------------- */
+  .schluss {
+    position: relative;
+    isolation: isolate;
+    --held-h: 136vw;
+  }
+  .schluss .schnitt {
+    position: relative;
+    inset: auto;
+    height: var(--held-h);
+  }
+  /* Am Handy unten im Bild: oben laege der Satz auf dem Gesicht. */
+  .schluss-satz {
+    position: absolute;
+    top: calc(var(--held-h) - 2 * 0.8 * 14.6vw - 14px);
+    left: var(--rand);
+    right: var(--rand);
+    z-index: 2;
+    color: #ffffff;
+    mix-blend-mode: difference;
+  }
+  .schluss-satz h2 {
+    font-family: var(--font-plakat);
+    font-size: 14.6vw;
+    font-weight: 700;
+    line-height: 0.8;
+    text-transform: uppercase;
+    color: inherit;
+  }
+  .schluss-satz p {
+    display: none;
+  }
+  .schluss-preis {
+    padding: 40px var(--rand) 56px;
+  }
+  .schluss-zahl {
+    font-family: var(--font-plakat);
+    font-size: 47vw;
+    font-weight: 700;
+    line-height: 0.72;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+  .schluss-zahl small {
+    font-size: 0.17em;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: uppercase;
+  }
+  .schluss-angebot {
+    max-width: 32rem;
+    margin: 14px 0 24px;
+    font-size: 17px;
+    line-height: 1.5;
+  }
+  .schluss-preis .knopf {
+    margin-left: 6px;
+  }
+  .schluss-hinweis {
+    max-width: 32rem;
+    margin: 20px 0 4px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--grau);
+  }
+  @media (min-width: 1024px) {
+    .schluss {
+      min-height: var(--held-h);
+      --held-h: clamp(720px, 58vw, 1000px);
+      --halb: calc(var(--held-h) * 0.12465);
+    }
+    .schluss .schnitt {
+      position: absolute;
+      inset: 0;
+    }
+    .schluss-satz {
+      top: 60px;
+      right: auto;
+      width: 40%;
+    }
+    .schluss-satz h2 {
+      font-size: 8.4vw;
+    }
+    .schluss-satz p {
+      display: block;
+      max-width: 24rem;
+      margin-top: 24px;
+      font-size: 18px;
+      line-height: 1.5;
+    }
+    .schluss-preis {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      min-height: var(--held-h);
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      width: 35%;
+      margin-left: 62%;
+      padding: 0;
+      background: none;
+    }
+    .schluss-zahl {
+      font-size: 17vw;
+    }
+  }
+  body:has(.start) .seitenfuss {
+    margin-top: 0;
   }
 
   /* ----------------------------------------------------------------------
@@ -1511,17 +2162,11 @@
         animation-timeline: view();
         animation-range: entry 0% exit 100%;
       }
-      /* Die rote Kante schiebt sich herein, sobald die Tafel ins Bild kommt. */
-      .tafel::before {
-        animation: kante linear both;
-        animation-timeline: view();
-        animation-range: entry 10% cover 42%;
-      }
-      /* Das Schriftband laeuft so weit, wie man rollt - nie von selbst. */
-      .laufband > * {
-        animation: bandlauf linear both;
-        animation-timeline: view();
-        animation-range: cover 0% cover 100%;
+      /* Im Hero uebernimmt Weiss, waehrend man ihn verlaesst. */
+      .held .schnitt {
+        animation: wisch linear both;
+        animation-timeline: scroll(root);
+        animation-range: 40px var(--held-h);
       }
     }
   }
@@ -1533,28 +2178,20 @@
       transform: translateY(7%) scale(1.08);
     }
   }
+  @keyframes wisch {
+    from {
+      --wisch: 0%;
+    }
+    to {
+      --wisch: 96%;
+    }
+  }
   @keyframes zoomlangsam {
     from {
       transform: scale(1);
     }
     to {
       transform: scale(1.06);
-    }
-  }
-  @keyframes kante {
-    from {
-      transform: translateX(140%) skewX(var(--schraeg));
-    }
-    to {
-      transform: skewX(var(--schraeg));
-    }
-  }
-  @keyframes bandlauf {
-    from {
-      transform: translateX(0);
-    }
-    to {
-      transform: translateX(-34%);
     }
   }
   @keyframes blende {
@@ -1572,39 +2209,6 @@
       opacity: 0;
       transform: translateY(8px);
     }
-  }
-
-  /* Das Schriftband: der Claim in Umrissen, quer ueber die Seite. Schmuck
-     (aria-hidden), der Claim selbst steht im Hero. */
-  .laufband {
-    overflow: clip;
-    border-block: 1px solid var(--linie);
-    padding-block: 18px 8px;
-  }
-  .laufband > * {
-    display: flex;
-    width: max-content;
-    align-items: center;
-    gap: 0.32em;
-    font-family: var(--font-plakat);
-    font-size: clamp(64px, 9vw, 132px);
-    font-weight: 600;
-    line-height: 0.9;
-    text-transform: uppercase;
-    white-space: nowrap;
-    /* Gefuellt in der Farbe der Seite und die Kontur zuerst gemalt: sonst
-       scheinen die Naehte durch, wo sich die Teile eines Buchstabens decken. */
-    color: var(--papier);
-    -webkit-text-stroke: 3px #6a6a6a;
-    paint-order: stroke fill;
-  }
-  .laufband i {
-    flex: none;
-    width: 0.12em;
-    height: 0.58em;
-    margin-top: -0.16em;
-    background: var(--akzent-flaeche);
-    transform: skewX(var(--schraeg));
   }
 
   /* Aufklapper (FAQ, Menue): der Inhalt kommt herein, das Plus wird zum Kreuz. */
@@ -1671,6 +2275,9 @@
   .knopf-voll::before {
     background: var(--akzent-flaeche);
   }
+  .knopf-leise {
+    color: var(--tinte);
+  }
   .knopf-leise::before {
     border: 2px solid currentColor;
   }
@@ -1680,18 +2287,12 @@
     font-size: 21px;
   }
   @media (hover: hover) and (pointer: fine) {
-    .knopf-voll:hover {
-      color: #000000;
+    .knopf:hover {
+      color: var(--papier);
     }
-    .knopf-voll:hover::before {
-      background: #ffffff;
-    }
-    .knopf-leise:hover {
-      color: #000000;
-    }
-    .knopf-leise:hover::before {
-      border-color: #ffffff;
-      background: #ffffff;
+    .knopf:hover::before {
+      border-color: var(--tinte);
+      background: var(--tinte);
     }
     .hebt-sich {
       transition: transform var(--dauer) var(--ease-out);
@@ -1699,21 +2300,11 @@
     .hebt-sich:hover {
       transform: translateY(-3px);
     }
-    .kachel img,
-    .verb img,
-    .lesen-auf img {
+    .kachel img {
       transition: transform 900ms var(--ease-out);
     }
-    .kachel:hover img,
-    .verb:hover img,
-    .lesen-auf:hover img {
+    .kachel:hover img {
       transform: scale(1.04);
-    }
-    .dose:hover .foto {
-      transform: translateY(-8px);
-    }
-    .dose:hover .foto::before {
-      transform: none;
     }
   }
 
@@ -1743,7 +2334,7 @@
     transition: border-color var(--dauer) var(--ease-out);
   }
   .weg:hover {
-    border-color: #ffffff;
+    border-color: var(--tinte);
   }
 
   /* ----------------------------------------------------------------------
@@ -1802,7 +2393,7 @@
 
   /* ----------------------------------------------------------------------
      Weniger Bewegung: nur noch Ueberblenden, keine Wege, keine Parallaxe,
-     kein Video im Hero (es laedt dann auch nicht, components/start/Held.tsx).
+     keine Schleife im Tag (es laedt dann auch nicht, components/start/Tag.tsx).
      ---------------------------------------------------------------------- */
   @media (prefers-reduced-motion: reduce) {
     html.bewegt .hebe,
@@ -1820,10 +2411,14 @@
     .held-halt {
       display: none;
     }
+    .held {
+      transition: none;
+    }
+    .lamellen > li {
+      transition: none;
+    }
     .parallax,
     .zoom-langsam,
-    .tafel::before,
-    .laufband > *,
     .hinweis,
     .bewertung-schwebt,
     details > :not(summary),
@@ -1834,22 +2429,14 @@
     .knopf::before,
     .hebt-sich,
     .kachel img,
-    .verb img,
-    .lesen-auf img,
-    .dose .foto,
-    .dose .foto::before,
     .link-nav,
     .link-nav::after,
-    .reiterzeile label::after,
     .kopf-striche::before,
     .kopf-striche::after,
     details .plus {
       transition: none;
     }
-    .kachel:hover img,
-    .verb:hover img,
-    .lesen-auf:hover img,
-    .dose:hover .foto {
+    .kachel:hover img {
       transform: none;
     }
   }
@@ -1865,6 +2452,18 @@
         animation: siegel-auf linear both;
         animation-timeline: scroll(root);
         animation-range: 0 35vh;
+      }
+    }
+  }
+  /* Der neue Hero reicht auf jedem Handy bis unten, der Knopf liegt dort, wo
+     das Siegel schwebt (gemessen 22.12.2026 bei 412x915). Auf hohen Handys
+     darum dasselbe, bis der Hero fast vorbei ist. */
+  @media (max-width: 767px) and (min-height: 740px) {
+    @supports (animation-timeline: scroll()) {
+      .bewertung-schwebt {
+        animation: siegel-auf linear both;
+        animation-timeline: scroll(root);
+        animation-range: 45vh 80vh;
       }
     }
   }
