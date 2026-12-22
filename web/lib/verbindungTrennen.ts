@@ -208,6 +208,16 @@ export async function trenneVerbindung(
     await setzeUhrFelderZurueck(userId);
     await loescheGarminSnapshots(userId);
     await entferneGarminSchwellen(userId);
+    // Offiziell verbunden: bei Garmin abmelden. NACH dem Raeumen der Uhr (das
+    // braucht das Token noch) und VOR deleteConnection. Garmin verlangt es —
+    // sonst schickte es weiter Gesundheitsdaten eines Athleten, der getrennt
+    // hat. Tut beim alten Weg nichts und wirft nie.
+    const { meldeOffiziellAb } = await import("./garminOffiziell");
+    await meldeOffiziellAb(userId);
+    // Was Garmin schon geschickt hat und noch nicht verarbeitet ist, legte sonst
+    // nach dem Loeschen wieder Einheiten an.
+    const { leereEingang } = await import("./garminEingang");
+    await leereEingang(userId);
   }
 
   // ── FERN-ZIELE: dieselbe Reihenfolge wie oben ────────────────────────────

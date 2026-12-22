@@ -147,7 +147,7 @@ export async function beschaffeStruktur(userId: string, row: StrukturZeile): Pro
   if (!resolved.ok) return resolved;
   if (resolved.erzeugt) {
     try {
-      await saveWatchPlan(row.id, resolved.watchPlan);
+      await saveWatchPlan(row.id, resolved.watchPlan, { title: row.title, detail: row.detail });
     } catch (err) {
       console.error(`beschaffeStruktur: Speichern der Uhr-Struktur fehlgeschlagen für ${row.id}:`, err);
     }

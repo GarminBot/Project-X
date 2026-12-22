@@ -145,6 +145,7 @@ test("Wer den Plan ANZEIGT, nimmt die Aufloesung", async (t) => {
     "lib/garminWorkouts.ts": "pusht Zeilen auf die Uhr",
     "lib/watchPushTool.ts": "pusht eine einzelne Zeile auf die Uhr",
     "lib/verbindungTrennen.ts": "raeumt Uhr-Eintraege beim Trennen ab",
+    "lib/garminOffiziell.ts": "raeumt Uhr-Eintraege ab, wenn der Garmin-Weg oder das Garmin-Konto wechselt",
   };
   const roh = /\bgetPlannedWorkouts(ByDate)?\b/;
   const gefunden = [];

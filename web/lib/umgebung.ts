@@ -225,6 +225,7 @@ export const VARIABLEN = [
   eintrag("STRAVA_CLIENT_SECRET", "Anbieter", "kanal", "Zweite Hälfte des Strava-Zugangs — ohne sie schlägt der Tausch des Codes gegen ein Token fehl."),
   eintrag("GARMIN_CLIENT_ID", "Anbieter", "kanal", "Offizielle Garmin-Anbindung (Developer Program) — ohne sie bleibt nur der Weg über die Garmin-Zugangsdaten."),
   eintrag("GARMIN_CLIENT_SECRET", "Anbieter", "kanal", "Zweite Hälfte des offiziellen Garmin-Zugangs — ohne sie bricht der Rückweg ab."),
+  eintrag("GARMIN_PUSH_SECRET", "Anbieter", "kanal", "Letzter Teil der Adresse, an die Garmin neue Daten schickt (/api/webhooks/garmin/…) — ohne sie kommt über die offizielle Anbindung keine Aktivität und kein Schlaf an."),
   eintrag("GOOGLE_CLIENT_ID", "Anbieter", "kanal", "Ohne sie kein Google-Kalender."),
   eintrag("GOOGLE_CLIENT_SECRET", "Anbieter", "kanal", "Zweite Hälfte des Google-Zugangs — ohne sie bricht der Kalender-Anschluss beim Rückweg ab."),
   eintrag("MICROSOFT_CLIENT_ID", "Anbieter", "kanal", "Ohne sie kein Outlook-Kalender."),

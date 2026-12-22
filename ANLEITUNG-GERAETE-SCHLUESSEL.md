@@ -318,7 +318,7 @@ Selbstbedient (10 Nutzer, dann ein Review-Formular), aber kein Code. Achtung: We
 - **Wahoo:** Produktions-App auf [developers.wahooligan.com](https://developers.wahooligan.com) (die Sandbox ist auf 250 Aufrufe am Tag für alle gedrosselt — für einen Ansturm zu wenig).
 - **Suunto:** Partnerformular [suunto.com/welcome-partners](https://us.suunto.com/pages/welcome-partners), nur für Organisationen.
 - **COROS Partner-API:** seit 07.09. beantragt.
-- **Garmin offiziell (Starter):** [Formular](https://www.garmin.com/en-US/forms/StarterGarminConnectDeveloperAccess/) — erst annehmen, wenn der Push-Empfänger gebaut ist; mit der Annahme muss der Passwort-Login weg.
+- **Garmin offiziell (Starter):** [Formular](https://www.garmin.com/en-US/forms/StarterGarminConnectDeveloperAccess/) — angenommen im Dezember 2026, Anbindung gebaut am 22.12.2026. Was einzutragen ist: DEPLOYMENT.md, Abschnitt 8. Der Passwort-Login läuft weiter, bis Fynn ihn abschalten lässt.
 
 ---
 

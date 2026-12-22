@@ -48,6 +48,10 @@ async function verlaufDerZeile(userId: string, e: BildEinheit, serie: WorkoutVer
   // iOS-App (activities.workout_series, Reihen heartRate/power/speed/distance).
   if (e.source === "Apple Health" || e.source === "Health Connect") return verlaufAusApple(serie);
   if (e.source === "Garmin") {
+    // Offiziell verbunden liegt der Verlauf schon hier (lib/garminPush.ts).
+    // Aeltere Einheiten haben keinen; der Abruf unten lehnt ein offizielles
+    // Konto selbst ab (restoreGarminSession), eine zweite Abfrage braucht es nicht.
+    if (serie) return verlaufAusApple(serie);
     const { garminAktivitaetsId } = await import("./garminActivityDetail");
     const id = garminAktivitaetsId(e.externalId);
     if (!id) return null;
