@@ -43,7 +43,7 @@ import { todayIsoZurich } from "@/lib/time";
 import { garminOffiziellBereit } from "@/lib/garmin";
 import { getPendingGarminMfa } from "@/lib/garminConnect";
 import { fehlendeRechte, rechteText } from "@/lib/garminOffiziell";
-import { istOffiziell } from "@/lib/garminWeg";
+import { garminRechte, istOffiziell } from "@/lib/garminWeg";
 import {
   getActivities,
   getActivitySources,
@@ -1333,7 +1333,15 @@ export default async function VerbindungenPage({
               Sync-Funktion. Der alte Text ("erster Sync ist gelaufen") liess
               den Athleten die leere Anzeige fuer einen Defekt halten. */}
           {istOffiziell(byProvider.get("garmin")) ? (
-            <Hinweis>Garmin verbunden. Sniixx hat deine letzten 60 Tage bei Garmin angefragt, sie treffen nach und nach ein.</Hinweis>
+            // Den Verlauf nur versprechen, wenn Garmin ihn herausgibt (darfVerlauf).
+            garminRechte(byProvider.get("garmin"))?.includes("HISTORICAL_DATA_EXPORT") ? (
+              <Hinweis>Garmin verbunden. Sniixx hat deine letzten 60 Tage bei Garmin angefragt, sie treffen nach und nach ein.</Hinweis>
+            ) : (
+              <Hinweis>
+                Garmin verbunden. Neue Trainings und Werte kommen von selbst, sobald deine Uhr synchronisiert. Was davor war, schickt
+                Garmin nicht nach.
+              </Hinweis>
+            )
           ) : (
             <Hinweis>Garmin verbunden — die ersten Daten kommen mit dem nächsten Abruf, spätestens in ein paar Minuten.</Hinweis>
           )}

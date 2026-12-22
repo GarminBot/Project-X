@@ -116,10 +116,11 @@ test("geladen wird nur von Garmins API, ohne Weiterleitung", async (t) => {
   t.after(() => (globalThis.fetch = echt));
   let init = null;
   globalThis.fetch = async (_url, i) => ((init = i), new Response("weg", { status: 410 }));
-  await assert.rejects(() => ladeAufzeichnung("https://169.254.169.254/latest"), /nicht auf Garmin/);
+  await assert.rejects(() => ladeAufzeichnung("https://169.254.169.254/latest", "zugang"), /nicht auf Garmin/);
   assert.equal(init, null, "gar nicht erst angefragt");
-  await assert.rejects(() => ladeAufzeichnung("https://apis.garmin.com/f"), (e) => e.art === "weg");
+  await assert.rejects(() => ladeAufzeichnung("https://apis.garmin.com/f", "zugang"), (e) => e.art === "weg");
   assert.equal(init.redirect, "error");
+  assert.equal(init.headers.Authorization, "Bearer zugang", "das Token in der Adresse ersetzt das des Athleten nicht");
   // Stockt die Datei MITTEN im Inhalt, muss der Abruf enden: die Frist von
   // anbieterFetch gilt nur, bis die Antwort beginnt.
   const echteFrist = AbortSignal.timeout;
@@ -127,12 +128,17 @@ test("geladen wird nur von Garmins API, ohne Weiterleitung", async (t) => {
   AbortSignal.timeout = () => echteFrist.call(AbortSignal, 50);
   globalThis.fetch = async (_url, i) =>
     new Response(new ReadableStream({ start: (c) => i.signal.addEventListener("abort", () => c.error(i.signal.reason)) }), { status: 200 });
-  await assert.rejects(() => ladeAufzeichnung("https://apis.garmin.com/f"), (e) => e.name === "TimeoutError");
+  await assert.rejects(() => ladeAufzeichnung("https://apis.garmin.com/f", "zugang"), (e) => e.name === "TimeoutError");
   AbortSignal.timeout = echteFrist;
   globalThis.fetch = async () => new Response("", { status: 429 });
-  await assert.rejects(() => ladeAufzeichnung("https://apis.garmin.com/f"), (e) => e.art === "pause");
+  await assert.rejects(() => ladeAufzeichnung("https://apis.garmin.com/f", "zugang"), (e) => e.art === "pause");
   globalThis.fetch = async () => new Response("", { status: 502 });
-  await assert.rejects(() => ladeAufzeichnung("https://apis.garmin.com/f"), (e) => e.art === "fehler");
+  await assert.rejects(() => ladeAufzeichnung("https://apis.garmin.com/f", "zugang"), (e) => e.art === "fehler");
+  // Eine Absage an UNSERE Anfrage: die Datei liegt noch da, und der Grund steht dabei.
+  for (const status of [400, 401, 403]) {
+    globalThis.fetch = async () => Response.json({ errorMessage: "so nicht" }, { status });
+    await assert.rejects(() => ladeAufzeichnung("https://apis.garmin.com/f", "zugang"), (e) => e.art === "fehler" && e.message.includes(`${status}: so nicht`));
+  }
 });
 
 test("keine FIT-Datei ist null, kein Absturz", async () => {

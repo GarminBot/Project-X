@@ -300,8 +300,9 @@ Passwort. Die Reihenfolge zählt.
    - Health: `dailies`, `sleeps`, `hrv`, `stressDetails`, `userMetrics`, `bodyComps`.
    - Common: `deregistrations`, `userPermissionsChange`.
    Was sonst noch angeschaltet ist, wird angenommen und verworfen (`GENUTZTE_ARTEN`, `lib/garminPush.ts`).
-5. **Verlauf:** beim Verbinden werden die letzten 60 Tage angefordert. Lehnt Garmin das ab, bleibt die
-   Verbindung gültig und es kommt nur Neues; freischalten kann es nur Garmin, für genau diese Client ID.
+5. **Verlauf:** Daten von vor dem Verbinden gibt Garmin nur mit der Freigabe `HISTORICAL_DATA_EXPORT`, und die hat
+   unser Zugang nicht (Stand 22.12.2026). Die App fragt dann nicht danach. Schaltet Garmin sie frei, fordert der
+   nächste Lauf die letzten 60 Tage von selbst an.
 6. **Prüfen mit dem eigenen Konto:** verbinden → eine Einheit aufzeichnen und synchronisieren → sie steht nach
    ein, zwei Minuten da → eine geplante Einheit auf die Uhr schicken, synchronisieren, auf der Uhr nachsehen →
    die Einheit im Plan verschieben (sie darf auf der Uhr nur einmal liegen) → trennen.

@@ -11,6 +11,7 @@
 import type { GarminActivityDetail, GarminKraftSatz, GarminWetter, GarminZonenMinuten, PerformanceSettings, WorkoutVerlauf } from "@/db/schema";
 import { anbieterFetch } from "./anbieterFetch";
 import { detailAusFitNachrichten, FIT_MAX_BYTES } from "./corosFit";
+import { kurzerGrund } from "./garmin";
 import { leseSelbstEinschaetzung } from "./garminActivityDetail";
 import { baueRoute, leereRoute, type Route } from "./route";
 import { classifySport } from "./trainingLoad";
@@ -55,13 +56,28 @@ const DATEI_FRIST_MS = 25_000;
 /** Fuer Antwort UND Inhalt zusammen: ein Abruf, der mitten in der Datei stockt, hielte den Lauf sonst bis zum harten Abbruch. */
 const DATEI_GANZ_MS = 60_000;
 
-export async function ladeAufzeichnung(url: string): Promise<Buffer> {
+/**
+ * `token` ist das Zugangs-Token des Athleten. Es MUSS mit, obwohl die Adresse
+ * selbst schon ein `token` traegt: das ist ein anderes. Ohne kam am 22.12.2026
+ * bei der ersten echten Einheit eine 400 zurueck.
+ */
+export async function ladeAufzeichnung(url: string, token: string): Promise<Buffer> {
   if (!istGarminDateiAdresse(url)) throw new GarminDateiFehler("weg", "Die Dateiadresse zeigt nicht auf Garmin.");
-  // Keine Weiterleitung mitgehen — sie koennte aus der Schranke hinausfuehren.
-  const res = await anbieterFetch(url, { redirect: "error", signal: AbortSignal.timeout(DATEI_GANZ_MS) }, DATEI_FRIST_MS);
+  // Keine Weiterleitung mitgehen — sie koennte aus der Schranke hinausfuehren,
+  // und mit ihr das Token.
+  const res = await anbieterFetch(
+    url,
+    { headers: { Authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(DATEI_GANZ_MS) },
+    DATEI_FRIST_MS,
+  );
   if (res.status === 429) throw new GarminDateiFehler("pause", "Garmin bittet beim Dateiabruf um eine Pause.");
-  if ([400, 401, 403, 404, 410].includes(res.status)) throw new GarminDateiFehler("weg", `Garmin gibt die Datei nicht heraus (HTTP ${res.status}).`);
-  if (!res.ok) throw new GarminDateiFehler("fehler", `Datei nicht ladbar (HTTP ${res.status}).`);
+  if (!res.ok) {
+    const grund = await kurzerGrund(res);
+    const text = `Garmin gibt die Datei nicht heraus (HTTP ${res.status}${grund ? `: ${grund}` : ""}).`;
+    // Weg ist sie NUR bei 404 und 410. Eine andere Absage (400, 401, 403) gilt
+    // unserer Anfrage, die Datei liegt noch da: nochmal versuchen.
+    throw new GarminDateiFehler(res.status === 404 || res.status === 410 ? "weg" : "fehler", text);
+  }
   if (Number(res.headers.get("content-length") ?? 0) > FIT_MAX_BYTES) throw new GarminDateiFehler("weg", "Datei zu gross.");
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.byteLength > FIT_MAX_BYTES) throw new GarminDateiFehler("weg", "Datei zu gross.");

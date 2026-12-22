@@ -159,7 +159,7 @@ export async function garminApi(token: string, methode: string, pfad: string, ru
 }
 
 /** Garmins Begruendung auf eine Zeile gekuerzt — sie steht spaeter an der Einheit. */
-async function kurzerGrund(res: Response): Promise<string | null> {
+export async function kurzerGrund(res: Response): Promise<string | null> {
   const text = await res.text().catch(() => "");
   if (!text) return null;
   try {
@@ -209,9 +209,14 @@ export async function meldeNutzerAb(token: string): Promise<void> {
 export const VERLAUF_ARTEN = ["activities", "sleeps", "dailies", "hrv", "stressDetails", "userMetrics", "bodyComps"] as const;
 export type VerlaufArt = (typeof VERLAUF_ARTEN)[number];
 
-/** Welche Freigabe eine Art braucht. */
-export function rechtFuerVerlauf(art: VerlaufArt): GarminRecht {
-  return art === "activities" ? "ACTIVITY_EXPORT" : "HEALTH_EXPORT";
+/**
+ * Ist der Verlauf dieser Art freigegeben? Er braucht ZWEI Freigaben: die der Art
+ * und die fuer zurueckliegende Daten. Die zweite haengt an unserem Zugang bei
+ * Garmin, nicht am Athleten — am 22.12.2026 fehlte sie, und jede Anfrage kam
+ * mit 412 zurueck.
+ */
+export function darfVerlauf(rechte: readonly GarminRecht[], art: VerlaufArt): boolean {
+  return rechte.includes("HISTORICAL_DATA_EXPORT") && rechte.includes(art === "activities" ? "ACTIVITY_EXPORT" : "HEALTH_EXPORT");
 }
 
 /**

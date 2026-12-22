@@ -195,7 +195,7 @@ export async function liesOffiziell(userId: string, input: LiveGarminToolInput):
     case "history": {
       const start = Math.max(Math.floor(input.start ?? 0), 0);
       const liste = (await garminEinheiten(userId)).slice(start, start + 20);
-      if (liste.length === 0) return `Ab Position ${start} sind keine weiteren Einheiten gespeichert. Weiter zurück als 60 Tage vor dem Verbinden gibt Garmin nichts weiter.`;
+      if (liste.length === 0) return `Ab Position ${start} sind keine weiteren Einheiten gespeichert. Was vor dem Verbinden war, schickt Garmin nicht nach.`;
       return `Einheiten ${start + 1}–${start + liste.length} (neueste zuerst):\n${liste.map(einheitZeile).join("\n")}\nWeiter mit start=${start + 20}.`;
     }
     case "progress": {
