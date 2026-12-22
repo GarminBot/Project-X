@@ -24,7 +24,7 @@ export default function InstagramReihe({ stand, hoechstens, allein = false }: { 
         folgen && <div className="hebe mb-6">{folgen}</div>
       ) : (
         <div className="hebe mb-6 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-          <h3 className="text-[24px] font-extrabold leading-[1.1] tracking-[-0.02em] text-tinte sm:text-[28px]">{kopf.titel || "Und auf Instagram"}</h3>
+          <h3 className="titel-zeile text-tinte">{kopf.titel || "Und auf Instagram"}</h3>
           {folgen}
         </div>
       )}
@@ -45,7 +45,7 @@ function Kachel({ b }: { b: Beitrag }) {
   return (
     <li className="hebe">
       <a href={b.link} className="group block">
-        <div className="kachel relative aspect-square overflow-hidden rounded-[10px] bg-linie">
+        <div className="kachel relative aspect-square overflow-hidden rounded-[3px] bg-linie">
           {/* Leerer Alternativtext: der Link nennt den Beitrag darunter in Worten, ein Vorleser hoerte ihn sonst zweimal. */}
           <img
             src={bildPfad(b.id, BILD_BREITEN[0])}

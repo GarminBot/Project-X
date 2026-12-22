@@ -20,7 +20,7 @@ export default function Hinweis() {
     <section id="hinweis" aria-label="Hinweis zum Datenschutz" className="hinweis schwebt" hidden>
       <div className="min-w-0 flex-[1_1_18rem]">
         <p className="text-[15px] leading-[1.5] text-tinte">
-          <strong className="font-extrabold">Diese Seite setzt keine Cookies</strong> und keine Werbe-Tracker.
+          <strong className="font-semibold">Diese Seite setzt keine Cookies</strong> und keine Werbe-Tracker.
         </p>
         <p className="mt-1 text-[14px] leading-[1.5] text-grau">
           Kommst du über einen Link, merkt sie sich bis zum Schliessen des Tabs, woher — damit wir nur Werbung bezahlen, die etwas bringt.{" "}
@@ -33,7 +33,7 @@ export default function Hinweis() {
         <button type="button" data-hinweis="nein" className="link cursor-pointer py-3 text-[14px] text-tinte">
           Nicht merken
         </button>
-        <button type="button" data-hinweis="ok" className="knopf knopf-leise cursor-pointer px-5 text-[15px]">
+        <button type="button" data-hinweis="ok" className="knopf knopf-leise knopf-klein cursor-pointer">
           Verstanden
         </button>
       </div>

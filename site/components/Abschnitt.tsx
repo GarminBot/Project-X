@@ -1,14 +1,13 @@
+import Link from "next/link";
+
 /**
- * Ein Abschnitt der Startseite oder einer Unterseite: Haarlinie oben, ein
- * Kicker nur dort, wo er etwas ordnet (nicht ueber jedem Titel — das ist der
- * Rhythmus jeder generierten Seite), Ueberschrift links, darunter der
- * Inhalt. Der Kopf blendet beim Erreichen ein (.hebe).
+ * Ein Abschnitt der Startseite: ein Kicker nur dort, wo er etwas ordnet
+ * (nicht ueber jedem Titel — das ist der Rhythmus jeder generierten Seite),
+ * die Ueberschrift links und gross, darunter der Inhalt. Der Kopf blendet
+ * beim Erreichen ein (.hebe). Statt Haarlinien trennt das Schwarz.
  *
- * Groessen und Abstand kommen aus globals.css (.titel-abschnitt, .abschnitt),
- * seit dem 01.12.2026 eine Stufe kleiner und dichter.
- *
- * `nacht` stellt den Abschnitt auf den dunklen Grund (.nacht in globals.css):
- * dieselben Komponenten, andere Tokens.
+ * Groessen, Rand und Abstand kommen aus globals.css (.titel-gross, .breit,
+ * .abschnitt). `weg` ist ein Verweis rechts neben der Ueberschrift.
  */
 export default function Abschnitt({
   id,
@@ -16,8 +15,7 @@ export default function Abschnitt({
   titel,
   einleitung,
   children,
-  ohneLinie = false,
-  nacht = false,
+  weg,
   eng = false,
   angebot = false,
 }: {
@@ -26,20 +24,26 @@ export default function Abschnitt({
   titel?: string;
   einleitung?: string;
   children?: React.ReactNode;
-  ohneLinie?: boolean;
-  nacht?: boolean;
+  weg?: { href: string; text: string };
   eng?: boolean;
   /** Die Einleitung nennt die Probezeit als Angebot: /bewegung.js setzt dort die Tage eines Aktionscodes ein. */
   angebot?: boolean;
 }) {
   return (
-    <section id={id} className={[nacht ? "nacht" : "", ohneLinie || nacht ? "" : "border-t border-linie"].join(" ")}>
-      <div className={["mx-auto w-full max-w-[1280px] px-5 sm:px-8", eng ? "abschnitt-eng" : "abschnitt"].join(" ")}>
+    <section id={id}>
+      <div className={`breit ${eng ? "abschnitt-eng" : "abschnitt"}`}>
         {(kicker || titel) && (
-          <header className="hebe mb-7 max-w-[64ch] sm:mb-9">
-            {kicker && <p className="mb-2.5 text-[13px] font-semibold uppercase tracking-[0.06em] text-akzent">{kicker}</p>}
-            {titel && <h2 className="titel-abschnitt text-tinte">{titel}</h2>}
-            {einleitung && <p data-angebot={angebot || undefined} className="mt-3 max-w-[60ch] text-[16px] leading-[1.5] text-grau sm:text-[17px]">{einleitung}</p>}
+          <header className="hebe mb-8 sm:mb-10">
+            {kicker && <p className="kicker mb-4">{kicker}</p>}
+            <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-3">
+              {titel && <h2 className="titel-gross max-w-[22ch] text-tinte">{titel}</h2>}
+              {weg && (
+                <Link href={weg.href} className="weg text-tinte">
+                  {weg.text}
+                </Link>
+              )}
+            </div>
+            {einleitung && <p data-angebot={angebot || undefined} className="mt-4 max-w-[60ch] text-[16px] leading-[1.5] text-grau sm:text-[17px]">{einleitung}</p>}
           </header>
         )}
         {children}

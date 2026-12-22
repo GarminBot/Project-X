@@ -32,16 +32,16 @@ export default function TeamPortraet({ m, gespiegelt = false, zuerst = false }: 
             sizes="(min-width: 1280px) 528px, (min-width: 1024px) 42vw, (min-width: 640px) 576px, 100vw"
             alt={foto.alt}
             laden={zuerst ? "eager" : "lazy"}
-            className="aspect-[3/4] w-full max-w-[36rem] rounded-[16px]"
+            className="aspect-[3/4] w-full max-w-[36rem] rounded-[4px]"
           />
         ) : (
-          <div aria-hidden className="flex aspect-[3/4] w-full max-w-[36rem] items-center justify-center rounded-[16px] bg-toenung text-[96px] font-extrabold tracking-[-0.04em] text-tinte">
+          <div aria-hidden className="flex aspect-[3/4] w-full max-w-[36rem] items-center justify-center rounded-[4px] bg-toenung text-[96px] font-semibold text-tinte">
             {m.initialen}
           </div>
         )}
       </div>
       <div className={["hebe", gespiegelt ? "lg:order-1" : ""].join(" ")}>
-        <p className="text-[13px] font-semibold uppercase tracking-[0.06em] text-akzent">{m.rolle}</p>
+        <p className="kicker">{m.rolle}</p>
         <h2 id={`person-${slug(m.name)}`} className="mt-3 titel-seite text-tinte">
           {m.name}
         </h2>

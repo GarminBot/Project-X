@@ -41,7 +41,7 @@ export default function FaqSeite() {
       <div className="mx-auto w-full max-w-[1280px] px-5 pb-8 sm:px-8">
         {gruppen.map((g) => (
           <section key={g.datei} id={slug(g.titel)} className="hebe scroll-mt-24 border-t border-linie py-10 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,3fr)] md:gap-14">
-            <h2 className="mb-4 text-[26px] font-extrabold leading-[1.1] tracking-[-0.025em] text-tinte sm:text-[32px] md:sticky md:top-28 md:mb-0 md:self-start">{g.titel}</h2>
+            <h2 className="mb-4 titel-zeile text-tinte md:sticky md:top-28 md:mb-0 md:self-start">{g.titel}</h2>
             <Faq fragen={g.fragen} />
           </section>
         ))}

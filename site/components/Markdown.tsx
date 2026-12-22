@@ -125,13 +125,13 @@ function BlockAnsicht({ block }: { block: Block }) {
       );
     case "h2":
       return (
-        <h2 className="max-w-[28ch] pt-8 text-[23px] font-extrabold leading-[1.1] tracking-[-0.025em] text-tinte sm:text-[28px]">
+        <h2 className="max-w-[28ch] pt-8 titel-zeile text-tinte">
           <Text teile={block.inhalt} />
         </h2>
       );
     case "h3":
       return (
-        <h3 className="max-w-[40ch] pt-5 text-[18px] font-bold leading-snug tracking-[-0.01em] text-tinte">
+        <h3 className="max-w-[40ch] pt-5 text-[18px] font-bold leading-snug text-tinte">
           <Text teile={block.inhalt} />
         </h3>
       );

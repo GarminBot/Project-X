@@ -13,8 +13,8 @@ export default function Grundsaetze({ liste }: { liste: Grundsatz[] }) {
   return (
     <ul className="staffel grid gap-4 md:grid-cols-2 lg:gap-6">
       {liste.map((g) => (
-        <li key={g.titel} className="hebe flex flex-col rounded-[16px] border border-linie bg-papier p-5 min-[360px]:p-7">
-          <h3 className="text-[21px] font-extrabold leading-[1.15] tracking-[-0.02em] text-tinte sm:text-[23px]">{g.titel}</h3>
+        <li key={g.titel} className="hebe flex flex-col rounded-[4px] border border-linie bg-papier p-5 min-[360px]:p-7">
+          <h3 className="text-[21px] font-semibold leading-[1.15] text-tinte sm:text-[23px]">{g.titel}</h3>
           <div className="mt-3 [&_p]:text-[16px]">
             <Markdown text={g.text} />
           </div>

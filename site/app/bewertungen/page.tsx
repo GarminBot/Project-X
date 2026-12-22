@@ -44,7 +44,7 @@ export default function BewertungenSeite() {
       <div className="mx-auto w-full max-w-[1280px] px-5 pb-8 pt-8 sm:px-8">
         {teile.map((t) => (
           <section key={t.titel} id={slug(t.titel)} className="hebe scroll-mt-24 border-t border-linie py-12 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-14">
-            <h2 className="max-w-[20ch] text-[26px] font-extrabold leading-[1.1] tracking-[-0.025em] text-tinte sm:text-[32px]">{t.titel}</h2>
+            <h2 className="max-w-[20ch] titel-zeile text-tinte">{t.titel}</h2>
             <div className="mt-5 md:mt-0">
               <Markdown text={t.text} />
             </div>

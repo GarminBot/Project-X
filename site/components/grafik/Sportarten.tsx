@@ -5,17 +5,14 @@ import { sportAdresse, sportSeiteFuer } from "@/lib/sportarten";
 import { ZAHLEN } from "@/lib/zahlen";
 
 /**
- * Die Sportarten als Fotowand: jede Sportart aus web/lib/framework.ts
- * (gelesen in lib/zahlen.ts — dieselbe Liste wie der Platzhalter
- * {{sportarten}}) bekommt eine Kachel mit Foto und Namen. Seit dem
- * 01.12.2026 neun gleich kleine Kacheln: drei je Zeile am Handy, alle neun in
- * einer Zeile ab 1280 px, darunter drei je Zeile — bei 1024 px war «Mountainbike» in
- * neun Spalten breiter als seine Kachel (vorher eine grosse und acht kleine, ueber zwei
- * Bildschirmhoehen).
+ * Die Sportarten als „Dosen“ (Vorlage vom 22.12.2026): jede Sportart aus
+ * web/lib/framework.ts (gelesen in lib/zahlen.ts — dieselbe Liste wie der
+ * Platzhalter {{sportarten}}) bekommt ein hohes, oben rundes Foto mit Namen
+ * darüber. Neun in einer Reihe ab 1200 px, darunter läuft die Reihe seitlich
+ * (globals.css, .dosen).
  *
- * Seit dem 12.11.2026 fuehrt jede Kachel auf die Seite ihrer Sportart
- * (/trainingsplan/<adresse>, lib/sportarten.ts). Der Name auf der Kachel ist
- * der Linktext.
+ * Jede Dose fuehrt auf die Seite ihrer Sportart (/trainingsplan/<adresse>,
+ * lib/sportarten.ts). Der Name ist der Linktext, seine Flaeche die ganze Dose.
  *
  * Die Zuordnung ist ausgeschrieben, nicht aus dem Namen gebaut: so steht
  * jeder Fotoname woertlich im Quelltext, und tests/fotos.test.mjs kann
@@ -42,17 +39,30 @@ export function sportFoto(sportart: string): FotoName {
   return name;
 }
 
-export default function Sportarten({ className = "" }: { className?: string }) {
+/**
+ * Das rote Wort unter dem Namen, aus content/start/sportarten.md
+ * (zusatz_<adresse>). Steht ausserhalb des Links: der Linktext bleibt der Name
+ * der Sportart, wie ihn die App nennt.
+ */
+function zusatz(kopf: Record<string, string>, adresse: string): string {
+  const wort = kopf[`zusatz_${adresse.replace(/-/g, "_")}`];
+  if (!wort) throw new Error(`content/start/sportarten.md: zusatz_${adresse} fehlt`);
+  return wort;
+}
+
+export default function Sportarten({ kopf, className = "" }: { kopf: Record<string, string>; className?: string }) {
   return (
-    <ul className={`staffel grid grid-cols-3 gap-2 xl:grid-cols-9 ${className}`}>
-      {ZAHLEN.sportarten.map((sport) => (
-        <li key={sport} className="hebe kachel relative aspect-square overflow-hidden rounded-[10px] md:aspect-[16/10] xl:aspect-[3/4]">
-          <Link href={sportAdresse(sportSeiteFuer(sport))} className="group absolute inset-0 block">
-            <Foto name={sportFoto(sport)} schleier="unten" bisBreite={800} sizes="(min-width: 1280px) 140px, 33vw" className="absolute inset-0" />
-            <span className="nacht-text absolute bottom-0 left-0 z-[2] block p-2.5 hyphens-auto text-[13px] font-bold leading-tight text-tinte group-hover:underline sm:p-3 sm:text-[14px]">{sport}</span>
-          </Link>
-        </li>
-      ))}
+    <ul className={`staffel dosen ${className}`}>
+      {ZAHLEN.sportarten.map((sport) => {
+        const seite = sportSeiteFuer(sport);
+        return (
+          <li key={sport} className="hebe dose">
+            <Link href={sportAdresse(seite)}>{sport}</Link>
+            <small>{zusatz(kopf, seite.slug)}</small>
+            <Foto name={sportFoto(sport)} bisBreite={800} sizes="(min-width: 1200px) 160px, 122px" />
+          </li>
+        );
+      })}
     </ul>
   );
 }

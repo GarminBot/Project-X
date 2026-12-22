@@ -29,7 +29,7 @@ export default function Film({ className = "" }: { className?: string }) {
   const name = `Der Sniixx-Film, ${FILM.sekunden} Sekunden, mit Ton`;
   return (
     <figure className={["mx-auto w-full max-w-[min(100%,calc(52svh*9/16))] md:max-w-[min(100%,calc(62svh*16/9),720px)]", className].join(" ")}>
-      <div className="film relative w-full overflow-clip rounded-[16px] border border-linie bg-nacht">
+      <div className="film relative w-full overflow-clip rounded-[4px] border border-linie bg-nacht">
         <video
           className="block aspect-[9/16] w-full md:hidden"
           controls

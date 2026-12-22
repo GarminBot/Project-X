@@ -30,7 +30,7 @@ export default function Vergleich({ className = "" }: { className?: string }) {
             <th scope="col" className="px-1 pb-3 align-bottom text-[14px] font-semibold text-grau">
               {coach}
             </th>
-            <th scope="col" className="rounded-t-[16px] border-x border-t border-akzent bg-toenung px-5 pb-3 pt-4 align-bottom text-[16px] font-extrabold text-tinte">
+            <th scope="col" className="rounded-t-[4px] border-x border-t border-akzent bg-toenung px-5 pb-3 pt-4 align-bottom text-[16px] font-semibold text-tinte">
               {sniixx}
             </th>
           </tr>
@@ -45,7 +45,7 @@ export default function Vergleich({ className = "" }: { className?: string }) {
               <td
                 className={[
                   "border-x border-t border-x-akzent border-t-linie bg-toenung px-5 py-2.5 align-top text-[15px] font-semibold leading-[1.45] text-tinte",
-                  i === letzte ? "rounded-b-[16px] border-b border-b-akzent pb-4" : "",
+                  i === letzte ? "rounded-b-[4px] border-b border-b-akzent pb-4" : "",
                 ].join(" ")}
               >
                 {b}
@@ -64,7 +64,7 @@ export default function Vergleich({ className = "" }: { className?: string }) {
                 <span className="mb-0.5 block text-[12px] font-semibold">{coach}</span>
                 {a}
               </p>
-              <p className="rounded-[10px] bg-toenung px-3 py-1.5 text-[14px] font-semibold leading-[1.4] text-tinte">
+              <p className="rounded-[3px] bg-toenung px-3 py-1.5 text-[14px] font-semibold leading-[1.4] text-tinte">
                 <span className="mb-0.5 block text-[12px] font-bold">{sniixx}</span>
                 {b}
               </p>

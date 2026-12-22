@@ -45,12 +45,12 @@ export default function Preise({ kompakt = false }: { kompakt?: boolean }) {
   return (
     <div className="staffel grid gap-4 sm:grid-cols-2 lg:gap-6">
       {karten.map((k) => (
-        <div key={k.name} className={["hebe hebt-sich flex flex-col rounded-[16px] border p-5 sm:p-7", k.betont ? "border-akzent bg-toenung" : "border-linie bg-papier"].join(" ")}>
-          <p className="text-[13px] font-semibold uppercase tracking-[0.06em] text-grau">{k.name}</p>
-          {/* Ohne .ziffern: unter tabellarischen Ziffern setzt Schibsted auch den Punkt auf Ziffernbreite („33 . 25“). */}
-          <p className="mt-3 text-[44px] font-extrabold leading-none tracking-[-0.04em] text-tinte sm:text-[52px]">
+        <div key={k.name} className={["hebe hebt-sich flex flex-col rounded-[4px] border p-5 sm:p-7", k.betont ? "border-akzent bg-toenung" : "border-linie bg-papier"].join(" ")}>
+          <p className="titel-block text-grau">{k.name}</p>
+          {/* Ohne .ziffern: unter tabellarischen Ziffern stuende auch der Punkt auf Ziffernbreite („33 . 25“). */}
+          <p className="zahl-gross mt-5 text-tinte">
             {k.preis}
-            <span className="ml-2 text-[16px] font-medium tracking-normal text-grau">{k.einheit}</span>
+            <span className="ml-3 text-[0.32em] font-medium text-grau">{k.einheit}</span>
           </p>
           <ul className="mt-5 divide-y divide-linie border-y border-linie text-[15px] leading-[1.5] text-grau">
             {k.zeilen.map((z, i) => (

@@ -6,7 +6,7 @@ import path from "node:path";
 
 import { SITE } from "./pfade.mjs";
 const OUT = path.join(SITE, "out");
-const MIME = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".webp": "image/webp", ".avif": "image/avif", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain", ".xml": "application/xml", ".json": "application/json" };
+const MIME = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".webp": "image/webp", ".avif": "image/avif", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".txt": "text/plain", ".xml": "application/xml", ".json": "application/json", ".mp4": "video/mp4" };
 
 createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, "http://x").pathname);
@@ -27,6 +27,17 @@ createServer((req, res) => {
     res.end("404 " + p);
     return;
   }
-  res.writeHead(200, { "content-type": MIME[path.extname(datei)] ?? "application/octet-stream" });
-  res.end(readFileSync(datei));
+  const typ = MIME[path.extname(datei)] ?? "application/octet-stream";
+  const inhalt = readFileSync(datei);
+  // Videos fragt der Browser stueckweise ab (Safari spielt ohne 206 gar nicht); Vercel antwortet ebenso.
+  const m = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? "");
+  if (m && Number(m[1]) < inhalt.length) {
+    const von = Number(m[1]);
+    const bis = Math.min(m[2] ? Number(m[2]) : inhalt.length - 1, inhalt.length - 1);
+    res.writeHead(206, { "content-type": typ, "accept-ranges": "bytes", "content-range": `bytes ${von}-${bis}/${inhalt.length}`, "content-length": bis - von + 1 });
+    res.end(inhalt.subarray(von, bis + 1));
+    return;
+  }
+  res.writeHead(200, { "content-type": typ, "accept-ranges": "bytes" });
+  res.end(inhalt);
 }).listen(3079, () => console.log("statik: http://localhost:3079"));

@@ -31,9 +31,9 @@ export default function Einrichtung({ className = "", zeile = false }: { classNa
     );
   }
   return (
-    <div className={`hebe grid gap-6 rounded-[16px] border border-linie bg-papier p-6 sm:p-8 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-10 ${className}`}>
+    <div className={`hebe grid gap-6 rounded-[4px] border border-linie bg-papier p-6 sm:p-8 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-10 ${className}`}>
       <div>
-        <h3 className="text-[24px] font-extrabold leading-[1.1] tracking-[-0.02em] text-tinte sm:text-[28px]">{kopf.titel}</h3>
+        <h3 className="titel-zeile text-tinte">{kopf.titel}</h3>
         <div className="mt-3 max-w-[62ch] [&_p]:text-[16px]">
           <Markdown text={text} />
         </div>

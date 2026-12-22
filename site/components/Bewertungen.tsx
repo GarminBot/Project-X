@@ -49,7 +49,7 @@ export default function Bewertungen({
     return (
       <div className="space-y-5">
         <div className="hebe flex flex-wrap items-center gap-x-4 gap-y-2">
-          <p className="text-[40px] font-extrabold leading-none tracking-[-0.04em] text-tinte">{schnitt.toFixed(1)}</p>
+          <p className="zahl-gross text-tinte">{schnitt.toFixed(1)}</p>
           <div className="text-[14px] text-grau">
             <Sterne wert={schnitt} groesse={18} />
             <p className="mt-1">
@@ -65,7 +65,7 @@ export default function Bewertungen({
         {stimmen.length > 0 ? (
           <ul className="staffel grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {stimmen.map((s, i) => (
-              <li key={i} className="hebe flex flex-col rounded-[16px] border border-linie bg-papier p-4">
+              <li key={i} className="hebe flex flex-col rounded-[4px] border border-linie bg-papier p-4">
                 <p>
                   <Sterne wert={s.wert} groesse={15} />
                   <span className="sr-only">{`${s.wert} von 5 Sternen`}</span>
@@ -82,8 +82,8 @@ export default function Bewertungen({
   return (
     <div className="grid gap-10 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] lg:gap-16">
       <div className="hebe lg:sticky lg:top-28 lg:self-start">
-        {/* Ohne .ziffern: unter tabellarischen Ziffern setzt Schibsted auch den Punkt auf Ziffernbreite („4 . 6“). */}
-        <p className="text-[52px] font-extrabold leading-none tracking-[-0.045em] text-tinte sm:text-[64px]">{schnitt.toFixed(1)}</p>
+        {/* Ohne .ziffern: unter tabellarischen Ziffern stuende auch der Punkt auf Ziffernbreite („4 . 6“). */}
+        <p className="zahl-gross text-tinte">{schnitt.toFixed(1)}</p>
         <p className="mt-3">
           <Sterne wert={schnitt} groesse={24} />
         </p>
@@ -113,7 +113,7 @@ export default function Bewertungen({
       {stimmen.length > 0 ? (
         <ul className="staffel grid gap-4 sm:grid-cols-2">
           {stimmen.map((s, i) => (
-            <li key={i} className="hebe flex flex-col rounded-[16px] border border-linie bg-papier p-6">
+            <li key={i} className="hebe flex flex-col rounded-[4px] border border-linie bg-papier p-6">
               <p>
                 <Sterne wert={s.wert} />
                 <span className="sr-only">{`${s.wert} von 5 Sternen`}</span>

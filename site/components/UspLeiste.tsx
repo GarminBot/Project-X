@@ -58,21 +58,21 @@ export const USP_ZIELE: Record<string, string> = {
 };
 
 /**
- * Am Handy eine dichte Liste (Zeichen links, Titel und Satz rechts), ab sm
- * zwei, ab lg drei Spalten. Die ganze Kachel ist der Link (der Titel traegt
+ * Am Handy eine Reihe zum Schieben, ab sm zwei, ab lg drei Spalten
+ * (globals.css, .reihe-seitlich). Die ganze Kachel ist der Link (der Titel traegt
  * ihn, ein ::after deckt die Kachel).
  */
 export default function UspLeiste() {
   const punkte = uspPunkteAus(abschnitte(inhalt("start/usp.md").text).teile);
   return (
-    <ul className="staffel grid gap-px overflow-clip rounded-[16px] border border-linie bg-linie sm:grid-cols-2 lg:grid-cols-3">
+    <ul className="staffel reihe-seitlich">
       {punkte.map((p) => {
         const ziel = USP_ZIELE[p.titel];
         return (
-          <li key={p.titel} className="hebe relative grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3 bg-papier px-4 py-3.5 sm:px-5 sm:py-4">
-            <Zeichen name={p.zeichen} className="mt-0.5 h-6 w-6 text-akzent" />
+          <li key={p.titel} className="hebe relative grid grid-cols-[1.75rem_minmax(0,1fr)] content-start gap-x-4 bg-nacht px-5 py-5">
+            <Zeichen name={p.zeichen} className="mt-px h-7 w-7 text-akzent" />
             <div>
-              <h3 className="text-[16px] font-extrabold leading-[1.2] tracking-[-0.01em] text-tinte">
+              <h3 className="titel-block pt-1 text-tinte">
                 {ziel ? (
                   <a href={ziel} className="after:absolute after:inset-0 hover:underline">
                     {p.titel}
@@ -81,7 +81,7 @@ export default function UspLeiste() {
                   p.titel
                 )}
               </h3>
-              <p className="mt-1 max-w-[42ch] text-[14px] leading-[1.45] text-grau">{p.text}</p>
+              <p className="mt-1.5 max-w-[46ch] text-[14px] leading-[1.45] text-grau">{p.text}</p>
             </div>
           </li>
         );

@@ -50,14 +50,14 @@ export default function UeberSeite() {
   const belegeDatei = inhalt("belege.md");
   const belege = belegeAus(abschnitte(belegeDatei.text).teile);
   const zeile = "hebe scroll-mt-24 border-t border-linie py-12 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-14";
-  const zeilenTitel = "max-w-[20ch] text-[26px] font-extrabold leading-[1.1] tracking-[-0.025em] text-tinte sm:text-[32px]";
+  const zeilenTitel = "max-w-[20ch] titel-zeile text-tinte";
   return (
     <>
       <Brotkrumen pfad="/ueber" />
       <JsonLd daten={ueberSeitenDaten(kanonisch("/"), kanonisch("/ueber"), mitglieder)} />
       <header className="mx-auto w-full max-w-[1280px] px-5 pb-12 pt-14 sm:px-8 sm:pb-16 sm:pt-20">
         <div className="max-w-[62ch]">
-          {kopf.kicker && <p className="auftritt mb-4 text-[13px] font-semibold uppercase tracking-[0.06em] text-akzent">{kopf.kicker}</p>}
+          {kopf.kicker && <p className="auftritt mb-4 kicker">{kopf.kicker}</p>}
           <h1 className="auftritt titel-seite text-tinte">{kopf.titel}</h1>
           {kopf.untertitel && (
             <p className="auftritt mt-5 max-w-[56ch] text-[18px] leading-[1.5] text-grau sm:text-[21px]" style={VERZUG(100)}>

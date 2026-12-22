@@ -22,11 +22,11 @@ export default function Team({ mitglieder, kompakt = false }: { mitglieder: Mitg
   return (
     <ul className="staffel grid gap-3 sm:grid-cols-2 lg:gap-5">
       {mitglieder.map((m) => (
-        <li key={m.name} className="hebe flex items-start gap-4 rounded-[16px] border border-linie bg-papier p-4 sm:gap-5 sm:p-5">
+        <li key={m.name} className="hebe flex items-start gap-4 rounded-[4px] border border-linie bg-papier p-4 sm:gap-5 sm:p-5">
           {m.foto ? (
             <TeamFoto name={m.foto} variante="quadrat" sizes="80px" alt={`${m.name}, ${m.rolle}`} className="h-16 w-16 shrink-0 rounded-full sm:h-20 sm:w-20" />
           ) : (
-            <div aria-hidden className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-toenung text-[24px] font-extrabold tracking-[-0.03em] text-tinte sm:h-20 sm:w-20 sm:text-[28px]">
+            <div aria-hidden className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-toenung text-[24px] font-semibold text-tinte sm:h-20 sm:w-20 sm:text-[28px]">
               {m.initialen}
             </div>
           )}

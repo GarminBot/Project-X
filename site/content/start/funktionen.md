@@ -1,12 +1,19 @@
 ---
-# Sechs Zeilen eines Tagesfahrplans. Jede Zwischenueberschrift muss WOERTLICH
-# als Abschnitt in content/funktionen.md stehen — die Zeile verlinkt auf
-# /funktionen#anker, und ein Test haelt beides zusammen.
+# Die Reiter „Das kann dein Coach“ der Startseite (components/start/Reiter.tsx).
+# Jede Zwischenueberschrift muss WOERTLICH als Abschnitt in
+# content/funktionen.md stehen — der Reiter verlinkt auf /funktionen#anker, und
+# ein Test haelt beides zusammen.
 #
-# Die REIHENFOLGE auf der Startseite kommt NICHT aus dieser Datei, sondern aus
-# FAHRPLAN in app/page.tsx (Feld "reihe", nach Uhrzeit sortiert). Abschnitte
-# hier umzusortieren aendert die Startseite nicht; ein Titel ohne Eintrag in
-# FAHRPLAN bricht dagegen den Bau.
+# Welche Abschnitte ein Reiter sind und in welcher REIHENFOLGE, steht in
+# Reiter.tsx (REITER). „Der Coach“ ist keiner: ihn zeigt der Chat direkt
+# darueber. titel_<anker> ist die grosse Zeile des Reiters.
+etikett: Das kann dein Coach
+titel_trainingsplan: Bis zu zwei Wochen voraus.
+titel_morgennachricht: Deine Nacht, kurz eingeordnet.
+titel_analyse: Jede Zahl erklärt sich.
+titel_ernaehrung: Ein Foto vom Teller genügt.
+titel_ueberlastung: Bremst, bevor es zu viel wird.
+link: Mehr dazu
 kicker: Funktionen
 titel: Was Sniixx macht.
 untertitel: Ein Dienstag aus dem Demo-Konto, in der Reihenfolge, in der es passiert.

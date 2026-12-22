@@ -24,9 +24,9 @@ export default function SportKarten({ liste }: { liste: SportSeite[] }) {
             <Foto
               name={sportFoto(s.sportart)}
               sizes={i === 0 ? "(min-width: 1280px) 400px, (min-width: 1024px) 31vw, 100vw" : "(min-width: 1280px) 400px, (min-width: 1024px) 31vw, 48vw"}
-              className={["rounded-[16px]", i === 0 ? "aspect-[3/2] lg:aspect-[4/5]" : "aspect-[4/5]"].join(" ")}
+              className={["rounded-[4px]", i === 0 ? "aspect-[3/2] lg:aspect-[4/5]" : "aspect-[4/5]"].join(" ")}
             />
-            <h2 className="mt-4 text-[19px] font-extrabold leading-[1.15] tracking-[-0.02em] text-tinte group-hover:text-akzent sm:text-[24px]">{s.titel}</h2>
+            <h2 className="mt-4 text-[19px] font-semibold leading-[1.15] text-tinte group-hover:text-akzent sm:text-[24px]">{s.titel}</h2>
             <p className="mt-1.5 max-w-[36ch] text-[15px] leading-[1.5] text-grau sm:text-[16px]">{s.kachel}</p>
           </Link>
         </li>

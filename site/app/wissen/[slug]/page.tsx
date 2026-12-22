@@ -118,7 +118,7 @@ export default async function ArtikelSeite({ params }: { params: Promise<{ slug:
           <Markdown text={a.text} nachErstemAbsatz={abbildung} className="space-y-4 [&>ol]:max-w-none [&>p]:max-w-none [&>pre]:max-w-none [&>ul]:max-w-none" />
           <footer className="mt-14 space-y-6 border-t border-linie pt-8">
             <div className="space-y-3">
-              <p className="text-[20px] font-extrabold leading-tight tracking-[-0.02em] text-tinte">Ein Plan, der das jeden Tag für dich nachrechnet.</p>
+              <p className="text-[20px] font-semibold leading-tight text-tinte">Ein Plan, der das jeden Tag für dich nachrechnet.</p>
               <Knopf href={registrierenUrl()}>{ZAHLEN.probezeit_tage} Tage kostenlos testen</Knopf>
             </div>
           </footer>

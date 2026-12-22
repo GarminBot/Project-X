@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
-import { Schibsted_Grotesk } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Saira, Teko } from "next/font/google";
 import "./globals.css";
 import Fuss from "@/components/Fuss";
 import Aktionsband from "@/components/Aktionsband";
@@ -9,16 +9,17 @@ import { appUrl, indexieren, siteUrl } from "@/lib/app";
 import { vorschau } from "@/lib/metadaten";
 
 /**
- * Schibsted Grotesk, die eine Schrift der Website (Richtung A). next/font
- * laedt sie beim Bauen herunter und liefert sie von der eigenen Adresse aus —
- * kein Aufruf an Google beim Besuch, was zur Datenschutzerklaerung passt.
- * Variable Schrift, 400 bis 900, deshalb ohne Gewichtsliste.
+ * Zwei Schriften (Testwebsite im Monster-Stil, 22.12.2026): Teko fuer Titel,
+ * Knoepfe und Zahlen, Saira fuer Text. next/font laedt sie beim Bauen
+ * herunter und liefert sie von der eigenen Adresse aus — kein Aufruf an
+ * Google beim Besuch, was zur Datenschutzerklaerung passt. Beide sind
+ * variabel, deshalb ohne Gewichtsliste.
  */
-const schrift = Schibsted_Grotesk({
-  subsets: ["latin"],
-  variable: "--font-schibsted",
-  display: "swap",
-});
+const plakat = Teko({ subsets: ["latin"], variable: "--font-teko", display: "swap" });
+const text = Saira({ subsets: ["latin"], variable: "--font-saira", display: "swap" });
+
+/** Die Leiste des Handy-Browsers in der Farbe der Kopfzeile; die Seite ist immer dunkel. */
+export const viewport: Viewport = { themeColor: "#000000", colorScheme: "dark" };
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
@@ -67,7 +68,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // suppressHydrationWarning: /bewegung.js haengt `bewegt` an <html>, bevor
     // React im Entwicklungsserver hydriert — im Export gibt es keine
     // Hydrierung mehr (ohne-js.mjs), der Hinweis waere dort gegenstandslos.
-    <html lang="de-CH" className={schrift.variable} data-app={appUrl()} suppressHydrationWarning>
+    <html lang="de-CH" className={`${plakat.variable} ${text.variable}`} data-app={appUrl()} suppressHydrationWarning>
       <head>
         <meta name="x-bau" content={BAU} />
         {/*

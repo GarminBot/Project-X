@@ -1,19 +1,16 @@
 /*
   Das eine Skript der Website, ohne Framework, unter 7 KB (tests/design).
-  1. html.bewegt: erst dann versteckt globals.css die .hebe-Elemente.
-  2. Zeigt .hebe-Elemente, wenn sie ins Bild kommen (IntersectionObserver);
-     was beim Start schon im Bild steht, sofort.
-  3. Zaehlt data-zaehler hoch (nicht bei prefers-reduced-motion).
-  4. Kampagnen-Parameter, Flyer-Code (einladung) und Host der verweisenden
-     Seite an die Knoepfe in die App, fuer den Tab in sessionStorage. Liste
-     wie web/lib/marketing/herkunft.ts.
-  5. Der Hinweis (Hinweis.tsx): dauerhaft nur localStorage sx_hinweis.
-     Nach „Nicht merken" nichts aus 4.
-  6. Film (Film.tsx): Klick aufs Titelbild startet, Drehen wechselt Format.
+  1. html.bewegt: erst dann versteckt globals.css die .hebe.
+  2. Zeigt .hebe, sobald sie im Bild sind.
+  3. Zaehlt data-zaehler hoch (ausser bei prefers-reduced-motion).
+  4. Kampagne, Flyer-Code und verweisender Host an die Knoepfe in die App,
+     fuer den Tab in sessionStorage. Wie web/lib/marketing/herkunft.ts.
+  5. Hinweis.tsx: dauerhaft nur sx_hinweis. Nach „Nicht merken" nichts aus 4.
+  6. Film.tsx: Klick aufs Titelbild startet, Drehen wechselt das Format.
   7. Gueltiger Aktionscode in der Adresse (einladung, Folgeseiten aktion):
-     Band (Aktionsband.tsx), Tage auf Knoepfe und [data-angebot], als aktion
-     an Links der Website, als einladung an die App, falls dort noch nicht.
-     Nichts gespeichert; nach „Nicht merken" keine Links.
+     Aktionsband.tsx, Tage auf Knoepfe und [data-angebot], weiter an Links
+     der Website und an die App. Nach „Nicht merken" keine Links.
+  8. Held.tsx: Knopf haelt das Video an.
 */
 (function () {
   var d = document;
@@ -128,8 +125,19 @@
       if (lief) los(n);
     });
   });
-  if (!("IntersectionObserver" in window)) return;
   var ruhig = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var hk = d.querySelector(".held-halt");
+  if (hk && !ruhig) {
+    var hv = d.querySelector(".held-film");
+    hk.hidden = false;
+    hk.onclick = function () {
+      hv[hv.paused ? "play" : "pause"]();
+    };
+    (hv.onplay = hv.onpause = function () {
+      hk.setAttribute("aria-pressed", hv.paused);
+    })();
+  }
+  if (!("IntersectionObserver" in window)) return;
   var hoehe = window.innerHeight || d.documentElement.clientHeight;
 
   // Einmal beim Start: was im Bild steht, bekommt .da vor dem Verstecken.
@@ -142,19 +150,26 @@
   }
   d.documentElement.classList.add("bewegt");
 
-  var heben = new IntersectionObserver(
-    function (eintraege) {
+  // tun(el) einmal, sobald el im Bild ist.
+  function sobald(liste, tun, wann) {
+    var io = new IntersectionObserver(function (eintraege) {
       eintraege.forEach(function (e) {
         if (!e.isIntersecting) return;
-        e.target.classList.add("da");
-        heben.unobserve(e.target);
+        tun(e.target);
+        io.unobserve(e.target);
       });
+    }, wann);
+    liste.forEach(function (el) {
+      io.observe(el);
+    });
+  }
+  sobald(
+    offen,
+    function (el) {
+      el.classList.add("da");
     },
     { rootMargin: "0px 0px -8% 0px", threshold: 0.06 },
   );
-  offen.forEach(function (el) {
-    heben.observe(el);
-  });
 
   function zaehle(el) {
     var roh = el.getAttribute("data-zaehler");
@@ -174,17 +189,5 @@
     el.textContent = (0).toFixed(dezimalen);
     requestAnimationFrame(schritt);
   }
-  var zaehlen = new IntersectionObserver(
-    function (eintraege) {
-      eintraege.forEach(function (e) {
-        if (!e.isIntersecting) return;
-        zaehle(e.target);
-        zaehlen.unobserve(e.target);
-      });
-    },
-    { threshold: 0.5 },
-  );
-  d.querySelectorAll("[data-zaehler]").forEach(function (el) {
-    zaehlen.observe(el);
-  });
+  sobald(d.querySelectorAll("[data-zaehler]"), zaehle, { threshold: 0.5 });
 })();

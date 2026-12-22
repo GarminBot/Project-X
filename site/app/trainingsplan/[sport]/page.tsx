@@ -93,7 +93,7 @@ export default async function SportSeite({ params }: { params: Promise<{ sport: 
             <p className="text-[14px] text-grau">Ohne Karte. Die Probezeit beginnt nach der Einrichtung.</p>
           </div>
         </div>
-        <Foto name={sportFoto(s.sportart)} sizes="(min-width: 1280px) 440px, (min-width: 1024px) 35vw, 100vw" className="auftritt aspect-[3/2] rounded-[16px] lg:aspect-[4/5]" />
+        <Foto name={sportFoto(s.sportart)} sizes="(min-width: 1280px) 440px, (min-width: 1024px) 35vw, 100vw" className="auftritt aspect-[3/2] rounded-[4px] lg:aspect-[4/5]" />
       </header>
 
       {teile.map((t) => (

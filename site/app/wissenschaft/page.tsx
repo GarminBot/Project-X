@@ -59,7 +59,7 @@ export default function WissenschaftSeite() {
           <Fragment key={t.titel}>
             <section id={slug(t.titel)} className={["scroll-mt-24 py-12", i > 0 ? "border-t border-linie" : ""].join(" ")}>
               <div className="hebe md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-14">
-                <h2 className="max-w-[20ch] text-[26px] font-extrabold leading-[1.1] tracking-[-0.025em] text-tinte sm:text-[32px]">{t.titel}</h2>
+                <h2 className="max-w-[20ch] titel-zeile text-tinte">{t.titel}</h2>
                 <div className="mt-5 md:mt-0">
                   <Markdown text={t.text} />
                 </div>
@@ -71,7 +71,7 @@ export default function WissenschaftSeite() {
             {i === 0 && (
               <section id="grundsaetze" aria-labelledby="grundsaetze-titel" className="scroll-mt-24 border-t border-linie py-12">
                 <header className="hebe mb-10 max-w-[64ch]">
-                  <h2 id="grundsaetze-titel" className="max-w-[24ch] text-[26px] font-extrabold leading-[1.1] tracking-[-0.025em] text-tinte sm:text-[32px]">
+                  <h2 id="grundsaetze-titel" className="max-w-[24ch] titel-zeile text-tinte">
                     {grundsaetze.kopf.titel}
                   </h2>
                   {grundsaetze.kopf.untertitel && <p className="mt-4 max-w-[62ch] text-[17px] leading-[1.55] text-grau">{grundsaetze.kopf.untertitel}</p>}
@@ -94,7 +94,7 @@ export default function WissenschaftSeite() {
         */}
         {unterschiede.length > 0 && (
           <section id="was-ein-chatbot-nicht-kann" aria-labelledby="chatbot-titel" className="scroll-mt-24 border-t border-linie py-12">
-            <h2 id="chatbot-titel" className="hebe max-w-[28ch] text-[26px] font-extrabold leading-[1.1] tracking-[-0.025em] text-tinte sm:text-[32px]">
+            <h2 id="chatbot-titel" className="hebe max-w-[28ch] titel-zeile text-tinte">
               {unterschiedeKopf.titel}
             </h2>
             <div className="mt-10 space-y-14">
@@ -142,7 +142,7 @@ export default function WissenschaftSeite() {
         <section id="quellen" aria-labelledby="quellen-titel" className="scroll-mt-24 border-t border-linie py-12">
           <div className="hebe md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-14">
             <div>
-              <h2 id="quellen-titel" className="max-w-[20ch] text-[26px] font-extrabold leading-[1.1] tracking-[-0.025em] text-tinte sm:text-[32px]">
+              <h2 id="quellen-titel" className="max-w-[20ch] titel-zeile text-tinte">
                 {quellen.titel}
               </h2>
               {quellen.untertitel && <p className="mt-4 max-w-[46ch] text-[17px] leading-[1.55] text-grau">{quellen.untertitel}</p>}
@@ -156,7 +156,7 @@ export default function WissenschaftSeite() {
         {artikel.length > 0 && (
           <section id="artikel" aria-labelledby="artikel-titel" className="scroll-mt-24 border-t border-linie py-12">
             <div className="hebe md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-14">
-              <h2 id="artikel-titel" className="max-w-[20ch] text-[26px] font-extrabold leading-[1.1] tracking-[-0.025em] text-tinte sm:text-[32px]">
+              <h2 id="artikel-titel" className="max-w-[20ch] titel-zeile text-tinte">
                 Zum Weiterlesen
               </h2>
               <div className="mt-5 space-y-7 md:mt-0">

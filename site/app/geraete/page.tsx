@@ -44,7 +44,7 @@ export default function GeraeteSeite() {
           <div>
             {teile.map((t) => (
               <article key={t.titel} id={slug(t.titel)} className="hebe scroll-mt-24 border-b border-linie py-10 last:border-b-0">
-                <h2 className="max-w-[28ch] text-[26px] font-extrabold leading-[1.1] tracking-[-0.025em] text-tinte sm:text-[32px]">{t.titel}</h2>
+                <h2 className="max-w-[28ch] titel-zeile text-tinte">{t.titel}</h2>
                 <div className="mt-5">
                   <Markdown text={t.text} />
                 </div>

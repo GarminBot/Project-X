@@ -1,68 +1,56 @@
 @import "tailwindcss";
 
 /*
-  Richtung A, "Fahrplan" (entschieden am 15.09.2026), weiterentwickelt am
-  21.09.2026: dieselben sechs Farben, dieselbe eine Schrift, dazu drei Dinge,
-  die es vorher bewusst nicht gab und die jetzt ausdruecklich gewuenscht sind:
+  TESTWEBSITE (Zweig testwebsite-monster, 22.12.2026; Auftrag und Vorlage im
+  Zweig website-vorlage): Schwarz und Weiss mit wenig Signalrot, schraege
+  Kanten, schwarzweisse Fotos, schmale Versalien. Ersetzt die Richtung A
+  „Fahrplan" vom 15.09.2026.
 
-  1. FOTOS. Grosse Flaechen aus Unsplash (public/fotos, Quellen in QUELLEN.md),
-     ueber denen Text liegt. Dafuer braucht es einen Schleier (.schleier) -
-     der EINZIGE Verlauf der Seite, und er dient der Lesbarkeit, nicht der
-     Dekoration. tests/design.test.mjs haelt fest, dass er nirgends sonst
-     auftaucht.
-  2. NACHT. Abschnitte in tiefem Tannengruen (.nacht) als Kontrast zum Papier.
-     Kein zweites Thema: .nacht setzt nur die Tokens neu, jede Komponente
-     bleibt dieselbe. Damit gibt es keine "dunkle Fassung" einer Komponente,
-     die auseinanderlaufen koennte.
-  3. BEWEGUNG. Einblenden beim Scrollen (.hebe, gesetzt von /bewegung.js),
-     Parallaxe und eine gezogene Linie ueber CSS-Scroll-Animationen (ohne
-     Skript; Browser ohne Unterstuetzung zeigen den Endzustand), Seitenwechsel
-     ueber die View-Transition-API, Knoepfe mit Druckpunkt. Jede Bewegung hat
-     einen Grund (Reihenfolge zeigen, Tiefe geben, Rueckmeldung) und weicht
-     unter prefers-reduced-motion einem blossen Ueberblenden.
+  1. IMMER DUNKEL. Es gibt keine helle Fassung mehr, auch nicht nach System:
+     die Tokens stehen einmal in :root. .nacht hebt einen Abschnitt eine Stufe
+     aus dem Schwarz (Tafel), .nacht-text setzt helle Schrift ueber Fotos.
+  2. EIN WINKEL. Alles Schraege steht in 14 Grad (--schraeg): Knopf, Etikett,
+     Logo-Reiter, rote Kante, die Balken im Hero. Es ist die Neigung der
+     beiden i im Logo.
+  3. ROT IST SELTEN. Der eine Weg ins Konto, ein Kicker, eine Kante. Fotos
+     sind schwarzweiss (.foto img); nur die eigens erzeugten Bilder (.ki)
+     tragen einen roten Akzent im Motiv.
+  4. BEWEGUNG wie bisher ueber CSS und /bewegung.js, nichts laeuft endlos,
+     und prefers-reduced-motion laesst nur das Ueberblenden stehen.
 
-  Was bleibt: kein Violett, kein Glas auf Inhalten, kein Leuchten, nichts
-  zentriert ausser der Wortmarke. Der Dunkelmodus folgt dem System.
+  Zwei Rot-Tokens wie in der App, weil ein Rot nicht ueberall lesbar ist:
+    --akzent          Rot als Schrift und Linie auf Schwarz (6.4:1).
+    --akzent-flaeche  Die Flaeche eines Knopfs: IMMER Signalrot #d92b20 mit
+                      Weiss (4.86:1), dieselbe Marke wie web/app/globals.css.
 
   SCHICHTEN: die eigenen Klassen liegen in @layer components, damit eine
-  Tailwind-Utility daneben (absolute, rounded-…) sie ueberstimmt. Ohne die
-  Schicht gewinnt jede eigene Regel gegen jede Utility - .foto {position:
-  relative} haette dann "absolute inset-0" im Hero still ausgehebelt.
-*/
-/*
-  SIGNALROT (seit 25.09.2026, Vorlage „B2 · Signalrot", dieselbe Marke wie die
-  App — web/app/globals.css): Papier, Tinte, Signalrot hell; Russ und Hellrot
-  dunkel. Die Nacht ist Russ statt Tannengruen. Bis dahin stand hier das
-  Tannengruen der Richtung A.
-
-  Wie in der App ZWEI Rot-Tokens, weil ein Rot nicht ueberall lesbar ist:
-    --akzent          Rot als Schrift, Linie, Marke. Auf dunklem Grund
-                      Hellrot: Signalrot als Text auf Russ hat nur 3.86:1.
-    --akzent-flaeche  Die Flaeche eines Knopfs: IMMER Signalrot mit Weiss
-                      (4.86:1). Hellrot mit Weiss haette nur 3.1:1.
-  Auf der Toenung steht Tinte, nicht Rot (Signalrot darauf: 4.0:1).
+  Tailwind-Utility daneben (absolute, hidden, …) sie ueberstimmt.
 */
 :root {
-  --papier: #faf7f6;
-  --tinte: #1c1414;
-  --grau: #62585a;
-  --linie: #e8dedc;
-  --akzent: #d92b20;
+  --papier: #050505;
+  --tinte: #ffffff;
+  --grau: #b9b9b9;
+  --linie: #2a2a2a;
+  --akzent: #ff4a3d;
   --akzent-flaeche: #d92b20;
   --akzent-text: #ffffff;
-  --toenung: #fbe4e1;
+  --toenung: #1a1a1a;
 
-  /* Die Nacht: Russ als Grund. Wirkt nur ueber .nacht / .nacht-text. */
-  --nacht: #1a0f0e;
-  --nacht-tinte: #f7efee;
-  --nacht-grau: #bba9a6;
-  --nacht-linie: rgba(247, 239, 238, 0.16);
-  --nacht-toenung: rgba(247, 239, 238, 0.07);
-  --nacht-akzent: #ff5a4f;
+  /* Die Tafel: eine Stufe ueber dem Schwarz. Wirkt ueber .nacht und .tafel. */
+  --nacht: #111111;
+  --nacht-tinte: #ffffff;
+  --nacht-grau: #bdbdbd;
+  --nacht-linie: #303030;
+  --nacht-toenung: #1e1e1e;
+  --nacht-akzent: #ff4a3d;
   --nacht-akzent-text: #ffffff;
 
-  /* Ein Schatten, in der Tinte getoent, fuer das, was ueber dem Papier schwebt. */
-  --schatten: 0 32px 70px -28px rgba(28, 20, 20, 0.38), 0 2px 6px -2px rgba(28, 20, 20, 0.08);
+  /* Der eine Winkel der Seite und der Seitenrand der breiten Abschnitte. */
+  --schraeg: -14deg;
+  --rand: 20px;
+
+  /* Ein Schatten fuer das, was ueber der Flaeche schwebt. */
+  --schatten: 0 30px 80px -10px rgba(0, 0, 0, 0.75);
 
   /* Bewegung: zwei Kurven, drei Dauern. Keine weitere, sonst zerfaellt es. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -71,21 +59,9 @@
   --dauer: 260ms;
   --dauer-lang: 760ms;
 }
-
-@media (prefers-color-scheme: dark) {
+@media (min-width: 768px) {
   :root {
-    --papier: #1a0f0e;
-    --tinte: #f7efee;
-    --grau: #bba9a6;
-    --linie: #3a2a28;
-    --akzent: #ff5a4f;
-    --akzent-flaeche: #d92b20;
-    --akzent-text: #ffffff;
-    --toenung: #3f1c19;
-    /* Dunkel ist das Papier schon Russ — die Nacht eine Stufe tiefer. */
-    --nacht: #110807;
-    --nacht-linie: rgba(247, 239, 238, 0.14);
-    --schatten: 0 32px 70px -28px rgba(0, 0, 0, 0.75), 0 2px 6px -2px rgba(0, 0, 0, 0.4);
+    --rand: 40px;
   }
 }
 
@@ -99,14 +75,16 @@
   --color-akzent-text: var(--akzent-text);
   --color-toenung: var(--toenung);
   --color-nacht: var(--nacht);
-  --font-sans: var(--font-schibsted), "Schibsted Grotesk", system-ui, sans-serif;
+  /* Saira fuer Text, Teko fuer Titel, Knoepfe und Zahlen (app/layout.tsx). */
+  --font-sans: var(--font-saira), "Saira", system-ui, sans-serif;
+  --font-plakat: var(--font-teko), "Teko", Impact, sans-serif;
 }
 
 @layer base {
   html {
     background: var(--papier);
     color: var(--tinte);
-    color-scheme: light dark;
+    color-scheme: dark;
     scroll-behavior: smooth;
     /* Die Kopfzeile klebt oben; Sprungmarken landen darunter, nicht dahinter. */
     scroll-padding-top: 5.5rem;
@@ -124,10 +102,8 @@
     text-wrap: balance;
   }
 
-  /* Unter 360 px passen lange Zusammensetzungen in 34-px-Titeln nicht mehr
-     auf eine Zeile — gemessen am 25.09.2026: Startseite 334 px breit bei
-     320 px Fenster, die Seite rollte seitlich. Nur hier trennen, damit
-     breitere Titel nie ein Trennzeichen bekommen. */
+  /* Unter 360 px passen lange Zusammensetzungen nicht mehr auf eine Zeile.
+     Nur hier trennen, damit breitere Titel nie ein Trennzeichen bekommen. */
   @media (max-width: 359px) {
     h1,
     h2,
@@ -142,88 +118,180 @@
   }
 
   ::selection {
-    background: var(--toenung);
-    color: var(--tinte);
+    background: var(--akzent-flaeche);
+    color: #ffffff;
   }
 
-  /* Sichtbarer Fokus fuer Tastatur, ohne Rahmen bei Mausklick. */
+  /* Sichtbarer Fokus fuer Tastatur, ohne Rahmen bei Mausklick. Weiss: Rot
+     verschwaende auf dem roten Knopf. */
   :focus-visible {
-    outline: 2px solid var(--akzent);
-    outline-offset: 3px;
+    outline: 2px solid var(--tinte);
+    outline-offset: 4px;
   }
 }
 
 @layer components {
-  /*
-    Tabellarische Ziffern NUR dort, wo Zahlen untereinander stehen. Global
-    gesetzt macht Schibsted Grotesk auch Komma und Punkt zifferbreit - in der
-    Vorschau standen die Satzzeichen dann mit Luecke im Fliesstext.
-  */
+  /* Tabellarische Ziffern NUR dort, wo Zahlen untereinander stehen. */
   .ziffern {
     font-variant-numeric: tabular-nums;
   }
 
-  /*
-    Die Groessen der Website an EINER Stelle (01.12.2026, Fynn: „viel zu gross
-    und viel zu viel sachen drauf“). Seitentitel, Abschnittstitel, Blocktitel
-    und der Abstand eines Abschnitts: jede Seite nimmt diese Klassen, statt
-    eigene Pixelwerte zu tippen. Richtwerte: H1 34 px am Handy, 52 px am
-    Laptop; H2 26 und 34; Abstand 44 und 80. Fliesstext bleibt bei 16-17 px.
-  */
+  /* ----------------------------------------------------------------------
+     Die Groessen der Website an EINER Stelle: jede Seite nimmt diese
+     Klassen, statt eigene Pixelwerte zu tippen. Teko laeuft sehr schmal,
+     104 px brauchen so viel Breite wie 60 px einer gewoehnlichen Grotesk.
+     ---------------------------------------------------------------------- */
+  .titel-held,
+  .titel-gross,
+  .titel-seite,
+  .titel-abschnitt,
+  .titel-zeile,
+  .titel-block,
+  .zahl-gross,
+  .zahl-klein {
+    font-family: var(--font-plakat);
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+  }
+  .titel-held {
+    font-size: clamp(76px, 22vw, 96px);
+    line-height: 0.84;
+  }
+  .titel-gross {
+    font-size: 60px;
+    line-height: 0.88;
+  }
   .titel-seite {
-    font-size: 34px;
-    font-weight: 800;
-    line-height: 1.02;
-    letter-spacing: -0.03em;
+    font-size: 54px;
+    line-height: 0.9;
   }
   .titel-abschnitt {
-    font-size: 26px;
-    font-weight: 800;
-    line-height: 1.08;
-    letter-spacing: -0.025em;
+    font-size: 46px;
+    line-height: 0.92;
+  }
+  .titel-zeile {
+    font-size: 34px;
+    line-height: 0.96;
   }
   .titel-block {
-    font-size: 20px;
-    font-weight: 800;
-    line-height: 1.15;
-    letter-spacing: -0.015em;
+    font-size: 27px;
+    line-height: 1;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+  }
+  .zahl-gross {
+    font-size: 72px;
+    line-height: 0.8;
+  }
+  .zahl-klein {
+    font-size: 40px;
+    line-height: 0.8;
   }
   .abschnitt {
-    padding-block: 44px;
+    padding-block: 52px;
   }
   .abschnitt-eng {
-    padding-block: 36px;
+    padding-block: 40px;
   }
   @media (min-width: 640px) {
     .titel-seite {
-      font-size: 44px;
+      font-size: 72px;
     }
     .titel-abschnitt {
-      font-size: 30px;
+      font-size: 56px;
+    }
+    .titel-zeile {
+      font-size: 42px;
     }
     .titel-block {
-      font-size: 22px;
+      font-size: 29px;
+    }
+    .zahl-gross {
+      font-size: 88px;
     }
     .abschnitt {
-      padding-block: 64px;
-    }
-    .abschnitt-eng {
-      padding-block: 48px;
-    }
-  }
-  @media (min-width: 1024px) {
-    .titel-seite {
-      font-size: 52px;
-    }
-    .titel-abschnitt {
-      font-size: 34px;
-    }
-    .abschnitt {
-      padding-block: 80px;
+      padding-block: 72px;
     }
     .abschnitt-eng {
       padding-block: 56px;
     }
+  }
+  @media (min-width: 768px) {
+    .titel-held {
+      font-size: clamp(96px, 10.6vw, 156px);
+    }
+    .titel-gross {
+      font-size: clamp(72px, 7.2vw, 104px);
+    }
+  }
+  @media (min-width: 1024px) {
+    .titel-seite {
+      font-size: 88px;
+    }
+    .titel-abschnitt {
+      font-size: 68px;
+    }
+    .abschnitt {
+      padding-block: 96px;
+    }
+    .abschnitt-eng {
+      padding-block: 64px;
+    }
+  }
+
+  /* Der Kicker: eine schmale rote Zeile, davor ein Strich im Winkel der Seite. */
+  .kicker {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-family: var(--font-plakat);
+    font-size: 21px;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--akzent);
+  }
+  .kicker::before {
+    content: "";
+    flex: none;
+    width: 6px;
+    height: 17px;
+    margin-top: -4px;
+    background: var(--akzent-flaeche);
+    transform: skewX(var(--schraeg));
+  }
+
+  /* Das Etikett der Vorlage: ein schraeges Schild mit roter Kante. */
+  .etikett {
+    position: relative;
+    isolation: isolate;
+    display: inline-block;
+    padding: 11px 28px 6px;
+    font-family: var(--font-plakat);
+    font-size: 26px;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .etikett::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--toenung);
+    border-left: 5px solid var(--akzent-flaeche);
+    transform: skewX(var(--schraeg));
+  }
+
+  /* Der breite Rahmen: fast bis zum Rand, ab 1600 px nicht weiter. */
+  .breit {
+    width: 100%;
+    max-width: 1600px;
+    margin-inline: auto;
+    padding-inline: var(--rand);
   }
 
   /* Sprung zum Inhalt: unsichtbar, bis die Tastatur ihn erreicht. */
@@ -232,20 +300,19 @@
     left: -999px;
     top: 0.75rem;
     z-index: 60;
-    border-radius: 10px;
     background: var(--akzent-flaeche);
     color: var(--akzent-text);
     padding: 0.6rem 1rem;
-    font-weight: 700;
+    font-weight: 600;
   }
   .sprung:focus {
     left: 0.75rem;
   }
 
   /* ----------------------------------------------------------------------
-     Die Nacht: derselbe Bausatz auf dunklem Grund. Nur Tokens, keine
-     zweiten Komponenten. .nacht-text setzt nur die Tokens, ohne Grund -
-     fuer Text ueber einem Foto.
+     Die Tafel (.nacht): derselbe Bausatz eine Stufe heller. Nur Tokens,
+     keine zweiten Komponenten. .nacht-text setzt nur die Tokens, ohne
+     Grund - fuer Text ueber einem Foto.
      ---------------------------------------------------------------------- */
   .nacht-text,
   .nacht {
@@ -263,26 +330,158 @@
   }
 
   /* ----------------------------------------------------------------------
-     Kopfzeile: klebt oben, laesst das Papier durchscheinen. Das ist die eine
-     Stelle mit Glas - auf einem festen Element, nie auf rollendem Inhalt.
+     Kopfzeile: 64 px schwarz, klebt oben. Links das Logo auf einem schraeg
+     geschnittenen Reiter, rechts der Weg ins Konto (components/Kopf.tsx).
+     Unter 1240 px steht das Menue in einem Aufklapper in derselben Zeile;
+     seine Tafel haengt an der Kopfzeile, nicht am Aufklapper.
      ---------------------------------------------------------------------- */
   .kopf {
     position: sticky;
     top: 0;
     z-index: 40;
-    background: var(--papier);
+    background: #000000;
     border-bottom: 1px solid var(--linie);
     view-transition-name: kopf;
   }
-  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    .kopf {
-      background: color-mix(in srgb, var(--papier) 84%, transparent);
-      -webkit-backdrop-filter: blur(14px) saturate(1.3);
-      backdrop-filter: blur(14px) saturate(1.3);
+  .kopf-zeile {
+    position: relative;
+    display: flex;
+    height: 64px;
+    align-items: center;
+    gap: 14px;
+    padding-right: var(--rand);
+  }
+  .kopf-reiter {
+    display: flex;
+    height: 100%;
+    flex: none;
+    align-items: center;
+    padding: 0 46px 0 var(--rand);
+    background: #161616;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
+    transition: background-color var(--dauer) var(--ease-out);
+  }
+  .kopf-reiter:hover {
+    background: #232323;
+  }
+  /* Der Rahmen um das Logo laege ausserhalb des Schnitts und waere unsichtbar. */
+  .kopf-reiter:focus-visible {
+    outline-offset: -6px;
+  }
+  .kopf-links {
+    display: none;
+    font-family: var(--font-plakat);
+    font-size: 21px;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .kopf-konto {
+    padding: 14px 4px 8px;
+    font-family: var(--font-plakat);
+    font-size: 21px;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .kopf-menue > summary {
+    display: flex;
+    height: 44px;
+    cursor: pointer;
+    list-style: none;
+    align-items: center;
+    gap: 10px;
+    padding: 0 2px 0 6px;
+    font-family: var(--font-plakat);
+    font-size: 21px;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+  }
+  .kopf-menue > summary::-webkit-details-marker {
+    display: none;
+  }
+  .kopf-menue > summary > span:first-child {
+    padding-top: 4px;
+  }
+  /* Drei schraege Striche, offen ein Kreuz. */
+  .kopf-striche {
+    position: relative;
+    width: 24px;
+    height: 16px;
+  }
+  .kopf-striche::before,
+  .kopf-striche::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2.5px;
+    background: currentColor;
+    transition: transform var(--dauer) var(--ease-out);
+  }
+  .kopf-striche::before {
+    top: 3px;
+    transform: translateX(4px);
+  }
+  .kopf-striche::after {
+    bottom: 2px;
+    transform: translateX(-2px);
+  }
+  .kopf-menue[open] .kopf-striche::before {
+    transform: translateY(4px) rotate(45deg);
+  }
+  .kopf-menue[open] .kopf-striche::after {
+    transform: translateY(-4.5px) rotate(-45deg);
+  }
+  .kopf-tafel {
+    position: absolute;
+    top: 64px;
+    left: 0;
+    right: 0;
+    max-height: calc(100svh - 64px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 6px var(--rand) 28px;
+    background: #000000;
+    border-bottom: 5px solid var(--akzent-flaeche);
+  }
+  .kopf-tafel > a:not(.knopf) {
+    display: block;
+    border-bottom: 1px solid var(--linie);
+    padding: 15px 0 9px;
+    font-family: var(--font-plakat);
+    font-size: 34px;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+  @media (min-width: 1240px) {
+    .kopf-links {
+      display: flex;
+      flex: 1;
+      justify-content: center;
+      gap: 26px;
+      padding-top: 5px;
+    }
+    .kopf-menue {
+      display: none;
+    }
+  }
+  @media (min-width: 1400px) {
+    .kopf-links {
+      gap: 36px;
+      font-size: 22px;
     }
   }
 
-  /* Die Hauptnavigation: die Linie waechst von links, statt zu erscheinen. */
+  /* Die Navigation: eine rote Linie waechst von links, statt zu erscheinen. */
   .link-nav {
     position: relative;
     padding-block: 0.25rem;
@@ -294,49 +493,44 @@
     left: 0;
     right: 0;
     bottom: 0;
-    height: 1.5px;
-    background: currentColor;
-    transform: scaleX(0);
+    height: 3px;
+    background: var(--akzent-flaeche);
+    transform: skewX(var(--schraeg)) scaleX(0);
     transform-origin: left;
     transition: transform var(--dauer) var(--ease-out);
   }
-  .link-nav:hover {
-    color: var(--tinte);
-  }
   .link-nav:hover::after {
-    transform: scaleX(1);
+    transform: skewX(var(--schraeg)) scaleX(1);
   }
 
   /* ----------------------------------------------------------------------
-     Fotos. .foto ist der Rahmen (beschneidet), .schleier legt den Verlauf
-     fuer Text darueber. Im Dunkelmodus werden Fotos leicht abgedunkelt,
-     damit sie nicht als Leuchtkasten auf dunklem Papier stehen.
+     Fotos. .foto ist der Rahmen (beschneidet) und macht jedes Foto
+     schwarzweiss; .schleier legt den Verlauf fuer Text darueber - der
+     EINZIGE Verlauf der Seite. .ki sind die erzeugten Bilder
+     (components/KiBild.tsx): schon schwarzweiss, mit einem roten Akzent, den
+     der Filter schluckte.
+
+     overflow: clip, nicht hidden. hidden macht den Rahmen zum Scroll-
+     Container, und eine Scroll-Animation mit view() haengt sich an den
+     NAECHSTEN Scroll-Container, also an diesen Rahmen, der sich nie bewegt
+     (so stand die Parallaxe bis zum 26.09.2026 still). Dasselbe gilt fuer
+     jeden Vorfahren eines .parallax/.zoom-langsam.
      ---------------------------------------------------------------------- */
-  /*
-    overflow: clip, nicht hidden. hidden macht den Rahmen zum Scroll-Container,
-    und eine Scroll-Animation mit view() haengt sich an den NAECHSTEN
-    Scroll-Container — also an diesen Rahmen, der sich nie bewegt. So stand
-    die Parallaxe bis zum 26.09.2026 auf der Live-Seite still (gemessen: die
-    Transformation blieb bei 0, 300 und 600 px Scroll dieselbe). clip
-    beschneidet genauso, ist aber kein Scroll-Container. Dasselbe gilt fuer
-    jeden Vorfahren eines .parallax/.zoom-langsam/.aufziehen.
-  */
   .foto {
     position: relative;
     overflow: clip;
     isolation: isolate;
-    background: var(--toenung);
+    background: #0b0b0b;
   }
   .foto img {
     display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
+    filter: grayscale(1) contrast(1.08);
   }
-  @media (prefers-color-scheme: dark) {
-    .foto img {
-      filter: brightness(0.86) saturate(0.95);
-    }
+  .foto.ki img {
+    filter: none;
   }
   .schleier::after {
     content: "";
@@ -344,16 +538,16 @@
     inset: 0;
     z-index: 1;
     pointer-events: none;
-    background: linear-gradient(to top, rgba(26, 15, 14, 0.8) 0%, rgba(26, 15, 14, 0.44) 38%, rgba(26, 15, 14, 0.08) 72%, rgba(26, 15, 14, 0) 100%);
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.62) 30%, rgba(0, 0, 0, 0.12) 68%, rgba(0, 0, 0, 0) 100%);
   }
-  /* Fuer Titel ueber einem Foto: dunkler und bis oben, damit Weiss auch ueber Nebel liest. */
+  /* Fuer Titel ueber einem Foto: dunkler und bis oben. */
   .schleier-stark::after {
     content: "";
     position: absolute;
     inset: 0;
     z-index: 1;
     pointer-events: none;
-    background: linear-gradient(to top, rgba(26, 15, 14, 0.88) 0%, rgba(26, 15, 14, 0.56) 42%, rgba(26, 15, 14, 0.3) 78%, rgba(26, 15, 14, 0.22) 100%);
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.68) 44%, rgba(0, 0, 0, 0.38) 78%, rgba(0, 0, 0, 0.3) 100%);
   }
   .schleier-links::after {
     content: "";
@@ -361,40 +555,870 @@
     inset: 0;
     z-index: 1;
     pointer-events: none;
-    background: linear-gradient(to right, rgba(26, 15, 14, 0.76) 0%, rgba(26, 15, 14, 0.5) 34%, rgba(26, 15, 14, 0.12) 68%, rgba(26, 15, 14, 0) 100%);
+    background: linear-gradient(to right, rgba(0, 0, 0, 0.86) 0%, rgba(0, 0, 0, 0.58) 34%, rgba(0, 0, 0, 0.12) 66%, rgba(0, 0, 0, 0) 100%);
   }
   .ueber-foto {
     position: relative;
     z-index: 2;
   }
 
-
-  /* Was ueber dem Papier schwebt: das Handy im Hero, herausgehobene Bilder. */
+  /* Was ueber der Flaeche schwebt: das gekippte Handy, der Chat, das Siegel. */
   .schwebt {
     box-shadow: var(--schatten);
   }
 
-  /* Der Handy-Rahmen: doppelter Rand, konzentrische Rundung. */
+  /* Der Handy-Rahmen: ein dunkler Rand, konzentrische Rundung. */
   .geraet {
-    border-radius: 40px;
-    border: 1px solid var(--linie);
-    background: var(--papier);
-    padding: 10px;
+    border-radius: 30px;
+    border: 8px solid #1d1d1d;
+    background: #1d1d1d;
   }
   .geraet > * {
-    border-radius: 30px;
+    border-radius: 22px;
     overflow: hidden;
+  }
+
+  /* ----------------------------------------------------------------------
+     Umschalten ohne Skript: Radiofelder stehen VOR dem, was sie schalten.
+     Das n-te Feld zeigt das n-te Kind von .folien. So laufen der Hero
+     (components/start/Held.tsx) und die Reiter (components/start/Reiter.tsx);
+     mit der Tastatur wechseln die Pfeiltasten, wie bei jeder Radiogruppe.
+     ---------------------------------------------------------------------- */
+  .wahl {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .folien > * {
+    display: none;
+  }
+  .wahl:nth-of-type(1):checked ~ .folien > :nth-child(1),
+  .wahl:nth-of-type(2):checked ~ .folien > :nth-child(2),
+  .wahl:nth-of-type(3):checked ~ .folien > :nth-child(3),
+  .wahl:nth-of-type(4):checked ~ .folien > :nth-child(4),
+  .wahl:nth-of-type(5):checked ~ .folien > :nth-child(5) {
+    display: block;
+  }
+  .wahl:nth-of-type(n + 2):checked ~ .folien > * {
+    animation: blende 420ms var(--ease-out) both;
+  }
+
+  /* ----------------------------------------------------------------------
+     Der Hero: drei Bilder, das erste mit einer stummen Schleife.
+     ---------------------------------------------------------------------- */
+  .held {
+    position: relative;
+    max-width: 1600px;
+    margin-inline: auto;
+    overflow: clip;
+    background: #000000;
+  }
+  .held .folien {
+    height: min(calc(100svh - 64px), 760px);
+    min-height: 580px;
+  }
+  /* Am Ort der Balken: ein Klick darauf legt den Fokus auf das Feld, und der
+     Browser rollt sonst zu ihm hin. */
+  .held > .wahl {
+    left: var(--rand);
+    bottom: 34px;
+  }
+  .held-folie {
+    position: relative;
+    height: 100%;
+  }
+  .held-film {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .held-text {
+    position: absolute;
+    z-index: 2;
+    left: var(--rand);
+    right: var(--rand);
+    bottom: 76px;
+  }
+  .held-zeile {
+    display: block;
+  }
+  .held-zweit {
+    display: block;
+    margin-top: 0.12em;
+    font-size: 0.48em;
+    line-height: 0.95;
+    color: var(--akzent);
+  }
+  .held-unter {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 18px;
+    margin-top: 24px;
+  }
+  .held-handy {
+    display: none;
+  }
+  .held-pfeil {
+    display: none;
+  }
+  /* Drei schraege Balken: der aktive rot. Die Beruehrflaeche ist 44 px hoch. */
+  .held-balken {
+    position: absolute;
+    z-index: 3;
+    left: calc(var(--rand) + 4px);
+    bottom: 14px;
+    display: flex;
+  }
+  .held-balken label {
+    display: flex;
+    width: 54px;
+    height: 44px;
+    cursor: pointer;
+    align-items: center;
+    padding-right: 8px;
+  }
+  .held-balken label::before {
+    content: "";
+    width: 100%;
+    height: 6px;
+    background: rgba(255, 255, 255, 0.42);
+    transform: skewX(var(--schraeg));
+    transition: background-color var(--dauer) var(--ease-out);
+  }
+  .wahl:nth-of-type(1):checked ~ .held-balken label:nth-of-type(1)::before,
+  .wahl:nth-of-type(2):checked ~ .held-balken label:nth-of-type(2)::before,
+  .wahl:nth-of-type(3):checked ~ .held-balken label:nth-of-type(3)::before {
+    background: var(--akzent-flaeche);
+  }
+  .wahl:nth-of-type(1):focus-visible ~ .held-balken label:nth-of-type(1),
+  .wahl:nth-of-type(2):focus-visible ~ .held-balken label:nth-of-type(2),
+  .wahl:nth-of-type(3):focus-visible ~ .held-balken label:nth-of-type(3) {
+    outline: 2px solid var(--tinte);
+    outline-offset: -6px;
+  }
+  .held-halt {
+    position: absolute;
+    z-index: 3;
+    right: calc(var(--rand) - 10px);
+    bottom: 14px;
+    display: grid;
+    width: 44px;
+    height: 44px;
+    cursor: pointer;
+    place-items: center;
+    color: rgba(255, 255, 255, 0.8);
+  }
+  .held-halt[hidden] {
+    display: none;
+  }
+  .held-halt:hover {
+    color: #ffffff;
+  }
+  .held-halt .weiter,
+  .held-halt[aria-pressed="true"] .halt {
+    display: none;
+  }
+  .held-halt[aria-pressed="true"] .weiter {
+    display: block;
+  }
+  /* Der Knopf haelt das Video des ersten Bildes an; auf den anderen gibt es keins. */
+  .wahl:nth-of-type(n + 2):checked ~ .held-halt {
+    display: none;
+  }
+  @media (min-width: 768px) {
+    .held {
+      margin-inline: var(--rand);
+    }
+    .held .folien {
+      height: min(calc(100svh - 150px), 720px);
+      min-height: 560px;
+    }
+    .held-text {
+      left: 72px;
+      right: 72px;
+      bottom: 84px;
+    }
+    .held-unter {
+      flex-direction: row;
+      align-items: center;
+      gap: 26px;
+      margin-top: 30px;
+    }
+    .held-balken {
+      left: 74px;
+      bottom: 24px;
+    }
+    .held-balken label {
+      width: 74px;
+    }
+    .held-halt {
+      right: 62px;
+      bottom: 24px;
+    }
+  }
+  @media (min-width: 1024px) {
+    .held-text {
+      left: 104px;
+    }
+    .held-balken {
+      left: 106px;
+    }
+    .held-pfeil {
+      position: absolute;
+      top: 50%;
+      z-index: 3;
+      display: grid;
+      width: 46px;
+      height: 46px;
+      margin-top: -23px;
+      cursor: pointer;
+      place-items: center;
+      border: 1.5px solid rgba(255, 255, 255, 0.5);
+      border-radius: 50%;
+      color: #ffffff;
+      transition:
+        border-color var(--dauer) var(--ease-out),
+        background-color var(--dauer) var(--ease-out);
+    }
+    .held-pfeil:hover {
+      border-color: var(--akzent-flaeche);
+      background: var(--akzent-flaeche);
+    }
+    .held-pfeil:first-of-type {
+      left: 24px;
+    }
+    .held-pfeil:last-of-type {
+      right: 24px;
+    }
+    .held-handy {
+      position: absolute;
+      z-index: 2;
+      right: 128px;
+      bottom: -48px;
+      display: block;
+      width: clamp(230px, 20vw, 290px);
+      transform: rotate(4deg);
+    }
+  }
+  @media (min-width: 1680px) {
+    .held {
+      margin-inline: auto;
+    }
+  }
+
+  /* ----------------------------------------------------------------------
+     Die Sportarten als „Dosen": neun hohe, oben runde Fotos in einer Reihe.
+     Unter 1200 px laeuft die Reihe seitlich und rastet ein.
+     ---------------------------------------------------------------------- */
+  .dosen {
+    display: flex;
+    gap: 14px;
+    overflow-x: auto;
+    padding: 6px var(--rand) 22px;
+    scroll-padding-inline: var(--rand);
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+  .dosen::-webkit-scrollbar {
+    display: none;
+  }
+  .dose {
+    position: relative;
+    display: flex;
+    width: 122px;
+    flex: none;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    scroll-snap-align: start;
+  }
+  .dose a {
+    max-width: 100%;
+    text-align: center;
+    font-family: var(--font-plakat);
+    font-size: 25px;
+    font-weight: 500;
+    line-height: 0.95;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+  }
+  /* Der Name traegt den Link, die ganze Dose ist die Flaeche dazu. */
+  .dose a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+  }
+  .dose a:focus-visible {
+    outline: none;
+  }
+  .dose a:focus-visible::after {
+    outline: 2px solid var(--tinte);
+    outline-offset: 4px;
+  }
+  .dose small {
+    margin: 2px 0 11px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--akzent);
+  }
+  .dose .foto {
+    width: 100%;
+    aspect-ratio: 136 / 250;
+    border-radius: 22px 22px 12px 12px;
+    transition: transform var(--dauer) var(--ease-out);
+  }
+  .dose .foto::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 5px;
+    background: var(--akzent-flaeche);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform var(--dauer) var(--ease-out);
+  }
+  @media (min-width: 1200px) {
+    .dosen {
+      gap: clamp(14px, 1.5vw, 24px);
+      overflow: visible;
+    }
+    .dose {
+      width: auto;
+      min-width: 0;
+      flex: 1 1 0;
+    }
+  }
+
+  /* Reihe, die auf dem Handy seitlich laeuft und ab 640 px ein Raster ist. */
+  .reihe-seitlich {
+    display: flex;
+    gap: 2px;
+    overflow-x: auto;
+    margin-inline: calc(var(--rand) * -1);
+    padding-inline: var(--rand);
+    scroll-padding-inline: var(--rand);
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+  .reihe-seitlich::-webkit-scrollbar {
+    display: none;
+  }
+  .reihe-seitlich > * {
+    width: 268px;
+    flex: none;
+    scroll-snap-align: start;
+  }
+  @media (min-width: 640px) {
+    .reihe-seitlich {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      overflow: visible;
+      margin-inline: 0;
+      padding-inline: 0;
+    }
+    .reihe-seitlich > * {
+      width: auto;
+    }
+  }
+  @media (min-width: 1024px) {
+    .reihe-seitlich {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  /* ----------------------------------------------------------------------
+     Drei Verben: ein grosses Foto, zwei daneben, jedes ein Weg.
+     ---------------------------------------------------------------------- */
+  .verben {
+    display: grid;
+    gap: 3px;
+    grid-template-rows: 400px 260px 260px;
+  }
+  .verb {
+    position: relative;
+    display: block;
+    overflow: clip;
+    background: #000000;
+  }
+  .verb .foto {
+    position: absolute;
+    inset: 0;
+  }
+  .verb .foto img {
+    opacity: 0.78;
+  }
+  .verb-text {
+    position: absolute;
+    z-index: 2;
+    left: var(--rand);
+    right: var(--rand);
+    bottom: 22px;
+  }
+  .verb h3 {
+    font-size: 66px;
+    line-height: 0.85;
+  }
+  .verb p {
+    max-width: 400px;
+    margin-top: 6px;
+    font-size: 15px;
+    line-height: 1.45;
+    color: #d4d4d4;
+  }
+  @media (min-width: 768px) {
+    .verben {
+      gap: 14px;
+      grid-template-columns: 1.3fr 1fr;
+      grid-template-rows: 300px 300px;
+      padding-inline: var(--rand);
+    }
+    .verb:first-child {
+      grid-row: span 2;
+    }
+    .verb-text {
+      left: 30px;
+      right: 30px;
+      bottom: 26px;
+    }
+    .verb h3 {
+      font-size: clamp(56px, 5vw, 72px);
+    }
+    .verb:first-child h3 {
+      font-size: clamp(72px, 6.7vw, 96px);
+    }
+  }
+
+  /* ----------------------------------------------------------------------
+     Die Tafel mit der roten Kante: Umplanen und Preis. Die Kante ist eine
+     Flaeche im Winkel der Seite und schiebt sich beim Hereinrollen ein.
+     ---------------------------------------------------------------------- */
+  .tafel {
+    position: relative;
+    isolation: isolate;
+    overflow: clip;
+    background: var(--nacht);
+  }
+  .tafel::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    bottom: 0;
+    background: var(--akzent-flaeche);
+    transform: skewX(var(--schraeg));
+  }
+  .umbau {
+    padding: 52px var(--rand) 48px;
+  }
+  .umbau::before {
+    top: auto;
+    right: -80px;
+    width: 210px;
+    height: 360px;
+  }
+  .umbau-chat {
+    margin-top: 40px;
+    border: 5px solid #1d1d1d;
+    border-radius: 18px;
+    background: #1c0f0e;
+    overflow: clip;
+    transform: rotate(-3deg);
+  }
+  @media (min-width: 768px) {
+    .tafel {
+      margin-inline: var(--rand);
+    }
+  }
+  @media (min-width: 1024px) {
+    .umbau {
+      display: grid;
+      min-height: 640px;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr);
+      align-items: center;
+      gap: 56px;
+      padding: 72px 56px 72px 80px;
+    }
+    .umbau::before {
+      top: 0;
+      right: 8%;
+      width: 23%;
+      height: auto;
+    }
+    .umbau-chat {
+      margin-top: 0;
+      border-width: 8px;
+      border-radius: 30px;
+    }
+  }
+
+  /* ----------------------------------------------------------------------
+     Reiter „Das kann dein Coach": die Zeile laeuft auf dem Handy seitlich.
+     ---------------------------------------------------------------------- */
+  .reiterzeile {
+    display: flex;
+    gap: 28px;
+    overflow-x: auto;
+    padding-inline: var(--rand);
+    scrollbar-width: none;
+    border-bottom: 1px solid var(--linie);
+  }
+  .reiterzeile::-webkit-scrollbar {
+    display: none;
+  }
+  .reiterzeile label {
+    position: relative;
+    flex: none;
+    cursor: pointer;
+    padding: 14px 0 10px;
+    font-family: var(--font-plakat);
+    font-size: 25px;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #9a9a9a;
+    transition: color var(--dauer) var(--ease-out);
+  }
+  .reiterzeile label::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 4px;
+    background: var(--akzent-flaeche);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform var(--dauer) var(--ease-out);
+  }
+  .reiterzeile label:hover,
+  .wahl:nth-of-type(1):checked ~ .reiterzeile label:nth-of-type(1),
+  .wahl:nth-of-type(2):checked ~ .reiterzeile label:nth-of-type(2),
+  .wahl:nth-of-type(3):checked ~ .reiterzeile label:nth-of-type(3),
+  .wahl:nth-of-type(4):checked ~ .reiterzeile label:nth-of-type(4),
+  .wahl:nth-of-type(5):checked ~ .reiterzeile label:nth-of-type(5) {
+    color: var(--tinte);
+  }
+  .wahl:nth-of-type(1):checked ~ .reiterzeile label:nth-of-type(1)::after,
+  .wahl:nth-of-type(2):checked ~ .reiterzeile label:nth-of-type(2)::after,
+  .wahl:nth-of-type(3):checked ~ .reiterzeile label:nth-of-type(3)::after,
+  .wahl:nth-of-type(4):checked ~ .reiterzeile label:nth-of-type(4)::after,
+  .wahl:nth-of-type(5):checked ~ .reiterzeile label:nth-of-type(5)::after {
+    transform: none;
+  }
+  .wahl:nth-of-type(1):focus-visible ~ .reiterzeile label:nth-of-type(1),
+  .wahl:nth-of-type(2):focus-visible ~ .reiterzeile label:nth-of-type(2),
+  .wahl:nth-of-type(3):focus-visible ~ .reiterzeile label:nth-of-type(3),
+  .wahl:nth-of-type(4):focus-visible ~ .reiterzeile label:nth-of-type(4),
+  .wahl:nth-of-type(5):focus-visible ~ .reiterzeile label:nth-of-type(5) {
+    outline: 2px solid var(--tinte);
+    outline-offset: -2px;
+  }
+  .blick {
+    display: grid;
+    gap: 28px;
+    padding-top: 32px;
+  }
+  .blick-text {
+    padding-inline: var(--rand);
+  }
+  .blick-text h3 {
+    font-size: 56px;
+    line-height: 0.88;
+  }
+  .schirm {
+    overflow: clip;
+    border-bottom: 5px solid var(--akzent-flaeche);
+    background: #1c0f0e;
+    padding: 16px 0 10px 16px;
+  }
+  /* Auf dem Handy waere ein ganzer Schirm unlesbar: gezeigt wird die linke Haelfte, dafuer lesbar. */
+  .schirm img {
+    width: 720px;
+    max-width: none;
+  }
+  .schirm-nachricht {
+    display: flex;
+    justify-content: center;
+    padding: 28px var(--rand);
+  }
+  @media (min-width: 768px) {
+    .reiterzeile {
+      justify-content: safe center;
+      gap: clamp(28px, 3.6vw, 52px);
+      margin-inline: var(--rand);
+      padding-inline: 0;
+    }
+    .reiterzeile label {
+      font-size: 27px;
+    }
+    .blick {
+      grid-template-columns: minmax(0, 350px) minmax(0, 1fr);
+      align-items: center;
+      gap: 32px;
+      padding: 48px var(--rand) 0;
+    }
+    .blick-text {
+      padding: 0;
+    }
+    .schirm {
+      min-height: 420px;
+      padding: 22px 26px 14px;
+    }
+    .schirm img {
+      width: 100%;
+    }
+    .schirm-nachricht {
+      align-items: center;
+    }
+  }
+  @media (min-width: 1100px) {
+    .blick {
+      gap: 60px;
+    }
+    .blick-text h3 {
+      font-size: 76px;
+    }
+    .schirm {
+      min-height: 560px;
+    }
+  }
+
+  /* ----------------------------------------------------------------------
+     Vier Schritte: schraeg geschnittene Felder, die ineinandergreifen.
+     ---------------------------------------------------------------------- */
+  .schritte {
+    display: grid;
+  }
+  .schritt {
+    position: relative;
+    min-height: 230px;
+    margin-bottom: -24px;
+    padding: 58px var(--rand) 48px;
+    background: #171717;
+    clip-path: polygon(0 28px, 100% 0, 100% calc(100% - 28px), 0 100%);
+  }
+  .schritt:nth-child(2) {
+    background: #1f1f1f;
+  }
+  .schritt:nth-child(3) {
+    background: var(--akzent-flaeche);
+  }
+  .schritt:last-child {
+    margin-bottom: 0;
+  }
+  .schritt .foto {
+    position: absolute;
+    inset: 0;
+  }
+  .schritt .foto img {
+    opacity: 0.62;
+  }
+  .schritt-text {
+    position: relative;
+    z-index: 2;
+  }
+  .schritt h3 {
+    font-size: 42px;
+    line-height: 0.88;
+  }
+  .schritt p {
+    margin-top: 8px;
+    max-width: 46ch;
+    font-size: 15px;
+    line-height: 1.45;
+    color: #dedede;
+  }
+  .schritt:nth-child(3) p {
+    color: #ffffff;
+  }
+  @media (min-width: 1024px) {
+    .schritte {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      padding-inline: var(--rand);
+    }
+    .schritt {
+      display: flex;
+      height: 400px;
+      margin: 0 -44px 0 0;
+      align-items: flex-end;
+      padding: 0 84px 30px 40px;
+      clip-path: polygon(60px 0, 100% 0, calc(100% - 60px) 100%, 0 100%);
+    }
+    .schritt:first-child {
+      padding-left: 30px;
+      clip-path: polygon(0 0, 100% 0, calc(100% - 60px) 100%, 0 100%);
+    }
+    .schritt:last-child {
+      margin-right: 0;
+      padding-right: 30px;
+      clip-path: polygon(60px 0, 100% 0, 100% 100%, 0 100%);
+    }
+  }
+
+  /* Wissen: ein grosser Artikel, daneben die Liste (components/ArtikelKarten.tsx, gross). */
+  .lesen {
+    display: grid;
+    gap: 22px;
+  }
+  .lesen-auf {
+    position: relative;
+    display: block;
+    height: 380px;
+    margin-inline: calc(var(--rand) * -1);
+    overflow: clip;
+  }
+  .lesen-auf .foto {
+    position: absolute;
+    inset: 0;
+  }
+  .lesen-auf-text {
+    position: absolute;
+    z-index: 2;
+    left: var(--rand);
+    right: var(--rand);
+    bottom: 24px;
+  }
+  .lesen-eintrag {
+    display: grid;
+    grid-template-columns: 120px minmax(0, 1fr);
+    align-items: center;
+    gap: 16px;
+  }
+  .lesen-eintrag .foto {
+    height: 104px;
+  }
+  @media (min-width: 768px) {
+    .lesen {
+      grid-template-columns: 1.15fr 1fr;
+      gap: 40px;
+    }
+    .lesen-auf {
+      height: 100%;
+      min-height: 440px;
+      margin-inline: 0;
+    }
+    .lesen-auf-text {
+      left: 34px;
+      right: 34px;
+      bottom: 32px;
+    }
+    .lesen-liste {
+      grid-row: span 1;
+      align-content: center;
+    }
+  }
+  @media (min-width: 1100px) {
+    .lesen-auf {
+      min-height: 500px;
+    }
+    .lesen-eintrag {
+      grid-template-columns: 240px minmax(0, 1fr);
+      gap: 28px;
+    }
+    .lesen-eintrag .foto {
+      height: 200px;
+    }
+  }
+
+  /* Fragen: je Frage ein Feld, offen mit roter Kante. */
+  .frage {
+    margin-bottom: 8px;
+    border-left: 5px solid transparent;
+    background: var(--nacht);
+    transition: border-color var(--dauer) var(--ease-out);
+  }
+  .frage[open] {
+    border-left-color: var(--akzent-flaeche);
+  }
+  .frage > summary {
+    display: flex;
+    cursor: pointer;
+    list-style: none;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 19px 20px 14px 18px;
+    font-family: var(--font-plakat);
+    font-size: 25px;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+  .frage > summary::-webkit-details-marker {
+    display: none;
+  }
+  .frage > summary:hover {
+    background: var(--toenung);
+  }
+  .frage > div {
+    padding: 2px 20px 20px 18px;
+  }
+  @media (min-width: 768px) {
+    .frage > summary {
+      padding: 21px 28px 16px 23px;
+      font-size: 27px;
+    }
+    .frage > div {
+      padding: 2px 80px 24px 23px;
+    }
+  }
+
+  /* Der Schluss: das Panorama und darunter der Preis. */
+  .preisband {
+    display: grid;
+    gap: 26px;
+    padding: 44px var(--rand) 40px;
+  }
+  .preisband::before {
+    right: -120px;
+    width: 130px;
+  }
+  .preisband-zahl {
+    font-size: 104px;
+    line-height: 0.8;
+    white-space: nowrap;
+  }
+  .preisband-zahl small {
+    margin-left: 10px;
+    font-size: 0.32em;
+    font-weight: 500;
+    color: var(--grau);
+  }
+  @media (min-width: 768px) {
+    .preisband {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 25rem);
+      align-items: center;
+      padding: 66px 230px 60px 64px;
+    }
+    .preisband::before {
+      right: -90px;
+      width: 230px;
+    }
+    .preisband-zahl {
+      font-size: clamp(110px, 10.4vw, 150px);
+    }
   }
 
   /* ----------------------------------------------------------------------
      Bewegung.
 
      .hebe: wird von /bewegung.js beobachtet und bekommt .da, sobald es im
-     Bild ist. Ohne Skript (kein IntersectionObserver, Skript blockiert)
-     fehlt html.bewegt, und alles ist von Anfang an sichtbar - eine Seite,
-     die auf ihr Skript wartet, um Text zu zeigen, ist keine Option.
-     --verzug staffelt Geschwister (Zahlen, Nachrichten, Kacheln): 70 ms,
-     nicht mehr, sonst wartet man auf den Text.
+     Bild ist. Ohne Skript fehlt html.bewegt, und alles ist von Anfang an
+     sichtbar. --verzug staffelt Geschwister: 70 ms, nicht mehr.
      ---------------------------------------------------------------------- */
   html.bewegt .hebe {
     opacity: 0;
@@ -419,22 +1443,23 @@
   .staffel > :nth-child(8) { --verzug: 490ms; }
   .staffel > :nth-child(9) { --verzug: 560ms; }
 
-  /* Der Hero kommt beim Laden herein, ohne Skript: @starting-style. */
+  /* Der Hero kommt beim Laden herein, ohne Skript: @starting-style. Von
+     links, im Winkel der Seite. */
   .auftritt {
     transition:
-      opacity 900ms var(--ease-out),
-      transform 900ms var(--ease-out);
+      opacity 700ms var(--ease-out),
+      transform 700ms var(--ease-out);
     transition-delay: var(--verzug, 0ms);
     @starting-style {
       opacity: 0;
-      transform: translateY(16px);
+      transform: translateX(-28px) skewX(-6deg);
     }
   }
 
   /*
-    Scroll-gebunden, ohne Skript. Browser ohne animation-timeline (Firefox
-    ohne Schalter) zeigen einfach den Endzustand: das Foto steht, die Linie
-    ist gezogen. Nichts fehlt, es bewegt sich nur nicht.
+    Scroll-gebunden, ohne Skript. Browser ohne animation-timeline zeigen
+    einfach den Endzustand: das Foto steht, die rote Kante ist da, das Band
+    liegt still. Nichts fehlt, es bewegt sich nur nicht.
   */
   @supports (animation-timeline: view()) {
     @media (prefers-reduced-motion: no-preference) {
@@ -443,31 +1468,23 @@
         animation-timeline: view();
         animation-range: cover 0% cover 100%;
       }
-      .zieh-linie {
-        transform-origin: top;
-        animation: ziehen linear both;
-        animation-timeline: view();
-        animation-range: entry 20% cover 65%;
-      }
       .zoom-langsam {
         animation: zoomlangsam linear both;
         animation-timeline: view();
         animation-range: entry 0% exit 100%;
       }
-      /* Das Panorama zieht sich beim Hereinrollen vom gerahmten Bild zur vollen Breite auf. */
-      .aufziehen {
-        animation: aufziehen linear both;
+      /* Die rote Kante schiebt sich herein, sobald die Tafel ins Bild kommt. */
+      .tafel::before {
+        animation: kante linear both;
         animation-timeline: view();
-        animation-range: entry 0% cover 45%;
+        animation-range: entry 10% cover 42%;
       }
-    }
-  }
-  @keyframes aufziehen {
-    from {
-      clip-path: inset(0 5% round 18px);
-    }
-    to {
-      clip-path: inset(0 0 round 0);
+      /* Das Schriftband laeuft so weit, wie man rollt - nie von selbst. */
+      .laufband > * {
+        animation: bandlauf linear both;
+        animation-timeline: view();
+        animation-range: cover 0% cover 100%;
+      }
     }
   }
   @keyframes parallax {
@@ -478,20 +1495,33 @@
       transform: translateY(7%) scale(1.08);
     }
   }
-  @keyframes ziehen {
-    from {
-      transform: scaleY(0);
-    }
-    to {
-      transform: scaleY(1);
-    }
-  }
   @keyframes zoomlangsam {
     from {
       transform: scale(1);
     }
     to {
       transform: scale(1.06);
+    }
+  }
+  @keyframes kante {
+    from {
+      transform: translateX(140%) skewX(var(--schraeg));
+    }
+    to {
+      transform: skewX(var(--schraeg));
+    }
+  }
+  @keyframes bandlauf {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-34%);
+    }
+  }
+  @keyframes blende {
+    from {
+      opacity: 0;
     }
   }
   @keyframes weg {
@@ -504,6 +1534,39 @@
       opacity: 0;
       transform: translateY(8px);
     }
+  }
+
+  /* Das Schriftband: der Claim in Umrissen, quer ueber die Seite. Schmuck
+     (aria-hidden), der Claim selbst steht im Hero. */
+  .laufband {
+    overflow: clip;
+    border-block: 1px solid var(--linie);
+    padding-block: 18px 8px;
+  }
+  .laufband > * {
+    display: flex;
+    width: max-content;
+    align-items: center;
+    gap: 0.32em;
+    font-family: var(--font-plakat);
+    font-size: clamp(64px, 9vw, 132px);
+    font-weight: 600;
+    line-height: 0.9;
+    text-transform: uppercase;
+    white-space: nowrap;
+    /* Gefuellt in der Farbe der Seite und die Kontur zuerst gemalt: sonst
+       scheinen die Naehte durch, wo sich die Teile eines Buchstabens decken. */
+    color: var(--papier);
+    -webkit-text-stroke: 3px #6a6a6a;
+    paint-order: stroke fill;
+  }
+  .laufband i {
+    flex: none;
+    width: 0.12em;
+    height: 0.58em;
+    margin-top: -0.16em;
+    background: var(--akzent-flaeche);
+    transform: skewX(var(--schraeg));
   }
 
   /* Aufklapper (FAQ, Menue): der Inhalt kommt herein, das Plus wird zum Kreuz. */
@@ -520,75 +1583,72 @@
   /* Die Eintraege eines Menues kommen nacheinander, nicht als Block. */
   details[open] .staffel-auf > * {
     animation: her var(--dauer) var(--ease-out) both;
-    animation-delay: var(--verzug, 0ms);
+    animation-delay: calc(var(--verzug, 0ms) / 2);
   }
 
   /* ----------------------------------------------------------------------
-     Knoepfe wie in der Vorlage „B2 · Signalrot" und in der App: 48 px hoch,
-     Radius 10, Gewicht 600, der volle Knopf IMMER Signalrot mit Weiss (auch
-     in der Nacht und dunkel). Der Pfeil sitzt in einem eigenen Feld mit
-     Radius 6 — konzentrisch zum Knopf. Bis zum 25.09.2026 eine Pille mit
-     Pfeil im Kreis. Nur Farbe und transform werden animiert.
+     Knoepfe: ein Parallelogramm im Winkel der Seite. Schraeg ist nur die
+     Flaeche dahinter (::before), nicht der Text - so bleibt er scharf, und
+     der Fokusrahmen steht gerade. voll = Signalrot, der eine Weg ins Konto;
+     leise = weisser Umriss, alles andere.
      ---------------------------------------------------------------------- */
   .knopf {
+    position: relative;
+    isolation: isolate;
     display: inline-flex;
+    min-height: 48px;
     align-items: center;
-    gap: 0.75rem;
-    min-height: 3rem;
-    border-radius: 10px;
-    font-weight: 600;
+    justify-content: center;
+    padding: 5px 30px 0;
+    font-family: var(--font-plakat);
+    font-size: 24px;
+    font-weight: 500;
     line-height: 1;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
     white-space: nowrap;
+    color: #ffffff;
+    transition:
+      color var(--dauer) var(--ease-out),
+      transform var(--dauer-kurz) var(--ease-out);
+  }
+  .knopf::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    transform: skewX(var(--schraeg));
     transition:
       background-color var(--dauer) var(--ease-out),
-      color var(--dauer) var(--ease-out),
-      border-color var(--dauer) var(--ease-out),
-      transform var(--dauer-kurz) var(--ease-out);
+      border-color var(--dauer) var(--ease-out);
   }
   .knopf:active {
     transform: scale(0.98);
   }
-  .knopf-pfeil {
-    display: inline-flex;
-    width: 2.25rem;
-    height: 2.25rem;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    border-radius: 6px;
-    transition:
-      transform var(--dauer) var(--ease-out),
-      background-color var(--dauer) var(--ease-out);
-  }
-  .knopf-voll {
+  .knopf-voll::before {
     background: var(--akzent-flaeche);
-    color: #ffffff;
-    padding: 0.375rem 0.375rem 0.375rem 1.25rem;
   }
-  .knopf-voll .knopf-pfeil {
-    background: rgba(255, 255, 255, 0.18);
+  .knopf-leise::before {
+    border: 2px solid currentColor;
   }
-  /* Die Haarlinie zaehlt zur Hoehe: ohne den Pixel weniger Polster war der
-     leise Knopf 50 statt 48 px hoch und stand neben dem vollen 2 px hoeher
-     (Preis-Tafeln, 20.10.2026). Der Pfeil sitzt so gleich weit vom Rand. */
-  .knopf-leise {
-    border: 1px solid var(--linie);
-    color: var(--tinte);
-    padding: calc(0.375rem - 1px) calc(0.375rem - 1px) calc(0.375rem - 1px) calc(1.25rem - 1px);
-  }
-  .knopf-leise .knopf-pfeil {
-    background: var(--toenung);
+  .knopf-klein {
+    min-height: 40px;
+    padding: 4px 20px 0;
+    font-size: 21px;
   }
   @media (hover: hover) and (pointer: fine) {
-    /* Dunkler gemischt mit Schwarz, nicht mit der Tinte: die ist dunkel hell. */
     .knopf-voll:hover {
-      background: color-mix(in srgb, var(--akzent-flaeche) 88%, #000000);
+      color: #000000;
+    }
+    .knopf-voll:hover::before {
+      background: #ffffff;
     }
     .knopf-leise:hover {
-      border-color: var(--grau);
+      color: #000000;
     }
-    .knopf:hover .knopf-pfeil {
-      transform: translateX(3px);
+    .knopf-leise:hover::before {
+      border-color: #ffffff;
+      background: #ffffff;
     }
     .hebt-sich {
       transition: transform var(--dauer) var(--ease-out);
@@ -596,38 +1656,60 @@
     .hebt-sich:hover {
       transform: translateY(-3px);
     }
-    .kachel img {
+    .kachel img,
+    .verb img,
+    .lesen-auf img {
       transition: transform 900ms var(--ease-out);
     }
-    .kachel:hover img {
+    .kachel:hover img,
+    .verb:hover img,
+    .lesen-auf:hover img {
       transform: scale(1.04);
+    }
+    .dose:hover .foto {
+      transform: translateY(-8px);
+    }
+    .dose:hover .foto::before {
+      transform: none;
     }
   }
 
-  /* Textlinks: die Linie zieht nach, statt zu springen. */
+  /* Textlinks: im Fliesstext eine feine Linie, als eigener Weg (.weg) gross
+     mit roter Linie wie in der Vorlage. */
   .link {
     text-decoration: underline;
     text-decoration-thickness: 1px;
     text-underline-offset: 4px;
-    text-decoration-color: var(--linie);
+    text-decoration-color: #6e6e6e;
     transition: text-decoration-color var(--dauer) var(--ease-out);
   }
   .link:hover {
     text-decoration-color: currentColor;
   }
+  .weg {
+    display: inline-block;
+    padding: 12px 0 3px;
+    border-bottom: 3px solid var(--akzent-flaeche);
+    font-family: var(--font-plakat);
+    font-size: 23px;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    transition: border-color var(--dauer) var(--ease-out);
+  }
+  .weg:hover {
+    border-color: #ffffff;
+  }
 
   /* ----------------------------------------------------------------------
      Der Hinweis beim ersten Besuch (components/Hinweis.tsx): unten am Rand,
-     ohne die Seite abzudunkeln — er bittet um nichts, er sagt nur, was die
-     Seite tut. Bis 1023 px volle Breite im Seitenrand, ab 1024 px RECHTS
-     unten, hoechstens 34rem (nichts zentriert). Links unten verdeckte er auf
-     1440x900 den Knopf „30 Tage kostenlos testen“ im Hero (gemessen
-     18.10.2026); rechts liegt dort nur das Handy-Bild. Papier mit Linie und dem einen
-     Schatten (.schwebt) — so liest er sich auch ueber Nacht und Fotos.
-     `hidden` haelt ihn verborgen, bis /bewegung.js ihn zeigt (die Basis von
-     Tailwind setzt [hidden] mit !important, display: flex ueberstimmt das
-     nicht). Ebene 30, UNTER der Kopfzeile (40): das aufgeklappte Menue auf
-     dem Handy reicht bis nach unten und muss ueber dem Hinweis liegen.
+     ohne die Seite abzudunkeln. Bis 1023 px volle Breite im Seitenrand, ab
+     1024 px RECHTS unten, hoechstens 34rem. `hidden` haelt ihn verborgen,
+     bis /bewegung.js ihn zeigt (Tailwind setzt [hidden] mit !important).
+     Ebene 30, UNTER der Kopfzeile (40): das aufgeklappte Menue auf dem Handy
+     reicht bis nach unten und muss ueber dem Hinweis liegen.
      ---------------------------------------------------------------------- */
   .hinweis {
     position: fixed;
@@ -640,9 +1722,9 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem 1.5rem;
-    border: 1px solid var(--linie);
-    border-radius: 16px;
-    background: var(--papier);
+    border: 1px solid #3a3a3a;
+    border-left: 5px solid var(--akzent-flaeche);
+    background: #141414;
     padding: 1rem 1.25rem;
     animation: her var(--dauer) var(--ease-out) both;
   }
@@ -658,9 +1740,8 @@
 
   /* Der Hinweis auf die Bewertungen (components/BewertungsHinweis.tsx) sitzt
      ebenfalls unten rechts. Solange der Hinweis zum ersten Besuch offen ist,
-     wartet er — sonst laegen zwei Kaesten uebereinander. Ohne Skript bleibt
-     jener verborgen, dann steht dieser gleich da. !important: die Klassen
-     fuer display stehen im Layer utilities und gewaennen sonst. */
+     wartet er - sonst laegen zwei Kaesten uebereinander. !important: die
+     Klassen fuer display stehen im Layer utilities und gewaennen sonst. */
   .bewertung-schwebt {
     animation: her var(--dauer) var(--ease-out) both;
   }
@@ -668,10 +1749,8 @@
     display: none !important;
   }
   /* Ganz unten laege das Siegel auf dem Handy ueber den Zahlungsarten, der
-     letzten Zeile der Fusszeile (gemessen 20.10.2026: bei 390 px deckte es
-     American Express, Apple Pay und Google Pay). Wo es das Siegel gibt,
-     bekommt die Fusszeile unten so viel Luft, dass es darunter liegt. Ab
-     640 px steht es rechts neben den Logos. */
+     letzten Zeile der Fusszeile (gemessen 20.10.2026). Wo es das Siegel
+     gibt, bekommt die Fusszeile unten so viel Luft, dass es darunter liegt. */
   @media (max-width: 639px) {
     body:has(.bewertung-schwebt) .seitenfuss {
       padding-bottom: 3rem;
@@ -679,9 +1758,8 @@
   }
 
   /* ----------------------------------------------------------------------
-     Weniger Bewegung: nur noch Ueberblenden, keine Wege, keine Parallaxe.
-     Nicht "gar nichts" - ein Einblenden hilft der Orientierung, ein Weg
-     nicht jedem.
+     Weniger Bewegung: nur noch Ueberblenden, keine Wege, keine Parallaxe,
+     kein Video im Hero (es laedt dann auch nicht, components/start/Held.tsx).
      ---------------------------------------------------------------------- */
   @media (prefers-reduced-motion: reduce) {
     html.bewegt .hebe,
@@ -690,10 +1768,19 @@
       transition: opacity 200ms ease;
       transition-delay: 0ms;
     }
+    .auftritt {
+      @starting-style {
+        transform: none;
+      }
+    }
+    .held-film,
+    .held-halt {
+      display: none;
+    }
     .parallax,
-    .zieh-linie,
     .zoom-langsam,
-    .aufziehen,
+    .tafel::before,
+    .laufband > *,
     .hinweis,
     .bewertung-schwebt,
     details > :not(summary),
@@ -701,22 +1788,34 @@
       animation: none;
     }
     .knopf,
-    .knopf-pfeil,
+    .knopf::before,
     .hebt-sich,
     .kachel img,
+    .verb img,
+    .lesen-auf img,
+    .dose .foto,
+    .dose .foto::before,
     .link-nav,
     .link-nav::after,
+    .reiterzeile label::after,
+    .kopf-striche::before,
+    .kopf-striche::after,
     details .plus {
       transition: none;
+    }
+    .kachel:hover img,
+    .verb:hover img,
+    .lesen-auf:hover img,
+    .dose:hover .foto {
+      transform: none;
     }
   }
 
   /* Auf kurzen Handys laege das Siegel beim Laden ueber dem Knopf im Hero
      (gemessen 19.10.2026 bei 375x667). Dort erscheint es erst, wenn man ein
      Stueck gerollt hat: ueber die Scroll-Zeitleiste, ohne Skript. Nur
-     Deckkraft, keine Bewegung — darum hinter dem Block fuer weniger
-     Bewegung, der es sonst wieder abschaltete. Ein Browser ohne
-     Scroll-Zeitleiste zeigt es gleich. */
+     Deckkraft, keine Bewegung - darum hinter dem Block fuer weniger
+     Bewegung, der es sonst wieder abschaltete. */
   @media (max-width: 639px) and (max-height: 739px) {
     @supports (animation-timeline: scroll()) {
       .bewertung-schwebt {
@@ -759,16 +1858,7 @@
 }
 
 /*
-  KEIN content-visibility: auto mehr auf den Abschnitten.
-
-  Bis zum 21.09.2026 stand hier `main > section:not(:first-of-type) {
-  content-visibility: auto; contain-intrinsic-size: auto 1200px }` - es
-  sparte rund 500 ms Layout auf der langen Startseite (Lighthouse 91 -> 96).
-  Der Preis wurde erst mit den Sprungmarken sichtbar: solange ein Abschnitt
-  nicht gerendert ist, gilt seine geschaetzte Hoehe, und ein Sprung auf
-  #funktionen landete gemessen im Nacht-Abschnitt davor, weil sich die
-  Schaetzfehler aller Abschnitte darueber addierten. Auf /funktionen haengt
-  eine ganze Sprungleiste an solchen Ankern, und jede Zeile der Startseite
-  verlinkt auf /funktionen#… - eine Seite, die neben ihr Ziel springt, ist
-  schlechter als eine, die 500 ms laenger rechnet.
+  KEIN content-visibility: auto auf den Abschnitten: bis zum 21.09.2026 stand
+  es hier und sparte rund 500 ms Layout, aber jeder Sprung auf eine Marke
+  landete daneben, weil die geschaetzten Hoehen sich addierten.
 */

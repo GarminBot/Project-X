@@ -24,11 +24,11 @@ export default function Fuss() {
   const kontakt = inhalt("kontakt.md").kopf;
   const mail = kontakt.mail?.trim();
   return (
-    <footer className="seitenfuss mt-24 border-t border-linie sm:mt-32">
-      <div className="mx-auto w-full max-w-[1280px] px-5 py-14 sm:px-8 sm:py-16">
+    <footer className="seitenfuss mt-20 border-t border-linie sm:mt-28">
+      <div className="breit py-14 sm:py-16">
         <div className="grid gap-10 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
           <div className="space-y-5">
-            <Wortmarke groesse={34} />
+            <Wortmarke groesse={34} mitZeichen={false} />
             <p className="max-w-[38ch] text-[15px] leading-[1.55] text-grau">Persönliche Trainingspläne aus der Schweiz. Sniixx Intelligence, Einzelfirma.</p>
             {mail && (
               <p className="text-[15px] text-grau">
@@ -41,31 +41,31 @@ export default function Fuss() {
             )}
           </div>
           <nav aria-label="Seiten" className="space-y-2.5 text-[15px]">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-grau">Seiten</p>
+            <p className="titel-block mb-3 text-akzent">Seiten</p>
             {menueSeiten().map((s) => (
-              <Link key={s.pfad} href={s.pfad} className="block text-tinte hover:text-akzent">
+              <Link key={s.pfad} href={s.pfad} className="block text-tinte hover:underline">
                 {s.titel}
               </Link>
             ))}
             {/* Die Sportarten nur hier, nicht im Menü der Kopfzeile: dort passt kein weiterer Punkt (components/Kopf.tsx). */}
-            <Link href={SPORT_SEITE.pfad} className="block text-tinte hover:text-akzent">
+            <Link href={SPORT_SEITE.pfad} className="block text-tinte hover:underline">
               {SPORT_SEITE.titel}
             </Link>
-            <Link href={MCP_SEITE.pfad} className="block text-tinte hover:text-akzent">
+            <Link href={MCP_SEITE.pfad} className="block text-tinte hover:underline">
               {MCP_SEITE.titel}
             </Link>
-            <a href={anmeldenUrl()} className="block text-tinte hover:text-akzent">
+            <a href={anmeldenUrl()} className="block text-tinte hover:underline">
               Anmelden
             </a>
           </nav>
           <nav aria-label="Rechtliches" className="space-y-2.5 text-[15px]">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-grau">Rechtliches</p>
+            <p className="titel-block mb-3 text-akzent">Rechtliches</p>
             {RECHTS_SEITEN.map((s) => (
-              <Link key={s.pfad} href={s.pfad} className="block text-tinte hover:text-akzent">
+              <Link key={s.pfad} href={s.pfad} className="block text-tinte hover:underline">
                 {s.titel}
               </Link>
             ))}
-            <Link href="/ueber#bildnachweise" className="block text-tinte hover:text-akzent">
+            <Link href="/ueber#bildnachweise" className="block text-tinte hover:underline">
               Bildnachweise
             </Link>
           </nav>

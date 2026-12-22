@@ -28,23 +28,23 @@ export default function Geschichte() {
           </div>
         </div>
         {kopf.zitat && von && (
-          <figure className="hebe self-start rounded-[16px] border border-linie bg-papier p-6 sm:p-8">
-            <span aria-hidden="true" className="block text-[64px] font-extrabold leading-[0.6] text-akzent">
+          <figure className="hebe self-start rounded-[4px] border border-linie bg-papier p-6 sm:p-8">
+            <span aria-hidden="true" className="block text-[64px] font-semibold leading-[0.6] text-akzent">
               „
             </span>
-            <blockquote className="mt-4 text-[20px] font-semibold leading-[1.45] tracking-[-0.01em] text-tinte sm:text-[22px]">
+            <blockquote className="mt-4 text-[20px] font-semibold leading-[1.45] text-tinte sm:text-[22px]">
               <p>{kopf.zitat}</p>
             </blockquote>
             <figcaption className="mt-6 flex items-center gap-4">
               {von.foto ? (
                 <TeamFoto name={von.foto} variante="quadrat" sizes="56px" alt="" className="h-14 w-14 shrink-0 rounded-full" />
               ) : (
-                <span aria-hidden className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-toenung text-[18px] font-extrabold text-tinte">
+                <span aria-hidden className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-toenung text-[18px] font-semibold text-tinte">
                   {von.initialen}
                 </span>
               )}
               <span>
-                <span className="block text-[16px] font-extrabold text-tinte">{von.name}</span>
+                <span className="block text-[16px] font-semibold text-tinte">{von.name}</span>
                 <span className="block text-[14px] text-grau">{von.rolle}</span>
               </span>
             </figcaption>

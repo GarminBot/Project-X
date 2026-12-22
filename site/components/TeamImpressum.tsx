@@ -23,16 +23,16 @@ export default function TeamImpressum() {
     <section aria-label="Die Menschen hinter Sniixx" className="mt-8 max-w-[62ch]">
       <ul className="grid gap-3 sm:grid-cols-2">
         {mitglieder.map((m) => (
-          <li key={m.name} className="flex items-center gap-4 rounded-[16px] border border-linie bg-papier p-4">
+          <li key={m.name} className="flex items-center gap-4 rounded-[4px] border border-linie bg-papier p-4">
             {m.foto ? (
               <TeamFoto name={m.foto} variante="quadrat" sizes="72px" alt={`${m.name}, ${m.rechtlich ?? m.rolle}`} laden="eager" className="h-[72px] w-[72px] shrink-0 rounded-full" />
             ) : (
-              <div aria-hidden className="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-full bg-toenung text-[24px] font-extrabold text-tinte">
+              <div aria-hidden className="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-full bg-toenung text-[24px] font-semibold text-tinte">
                 {m.initialen}
               </div>
             )}
             <div>
-              <p className="text-[17px] font-extrabold leading-[1.2] text-tinte">{m.name}</p>
+              <p className="text-[17px] font-semibold leading-[1.2] text-tinte">{m.name}</p>
               <p className="mt-0.5 text-[14px] text-grau">{[m.rechtlich, m.rolle].filter(Boolean).join(", ")}</p>
             </div>
           </li>

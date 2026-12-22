@@ -1,26 +1,25 @@
 import { BILDER, type BildName } from "@/lib/bilder";
 
 /**
- * Ein Bild aus dem Demo-Konto, in beiden Themen: <picture> mit einer Quelle
- * fuer den Dunkelmodus und dem hellen Bild als Rueckfall. Die Dateien liegen
- * unter public/bilder/<name>-hell.webp und <name>-dunkel.webp, ihre Masse
- * stehen in lib/bilder.ts (erzeugt aus den Dateien), damit die Seite beim
- * Laden nicht springt und ein fehlendes Bild schon beim Typecheck auffaellt.
+ * Ein Bild aus dem Demo-Konto. Die Dateien liegen unter public/bilder als
+ * <name>-hell.webp und <name>-dunkel.webp, ihre Masse stehen in lib/bilder.ts
+ * (erzeugt aus den Dateien), damit die Seite beim Laden nicht springt und ein
+ * fehlendes Bild schon beim Typecheck auffaellt.
  *
- * `thema` erzwingt eine Fassung: in einem .nacht-Abschnitt gehoert der
- * dunkle Screenshot hin, egal was das System sagt — ein heller Screenshot
- * auf Tannengruen waere ein Leuchtkasten.
+ * Gezeigt wird die dunkle Fassung: die Website ist seit dem Monster-Stil
+ * (22.12.2026) immer schwarz, ein heller Screenshot waere darauf ein
+ * Leuchtkasten. Bis dahin folgte das Bild dem Systemthema. `thema="hell"`
+ * bleibt fuer den Fall, dass eine Stelle ausdruecklich die helle zeigt.
  *
- * Drei Rahmen: die Haarlinie fuer Ausschnitte, das Geraet (doppelter Rand,
- * konzentrische Rundung, Schatten) fuer das Handy, keiner fuer Bilder, die
- * schon einen Rand mitbringen. `schwebt` legt den einen Schatten der Seite
- * unter einen Ausschnitt, der aus der Flaeche heraustreten soll.
+ * Drei Rahmen: die Haarlinie fuer Ausschnitte, das Geraet (dunkler Rand,
+ * konzentrische Rundung) fuer das Handy, keiner fuer Bilder, die schon in
+ * einem Rahmen stehen. `schwebt` legt den einen Schatten der Seite darunter.
  */
 export default function Bild({
   name,
   alt,
   rahmen = "haarlinie",
-  thema,
+  thema = "dunkel",
   schwebt = false,
   sofort = false,
   className = "",
@@ -34,27 +33,17 @@ export default function Bild({
   className?: string;
 }) {
   const m = BILDER[name];
-  const hell = `/bilder/${name}-hell.webp`;
-  const dunkel = `/bilder/${name}-dunkel.webp`;
-  const img = (
+  const bild = (
     <img
-      src={thema === "dunkel" ? dunkel : hell}
+      src={`/bilder/${name}-${thema}.webp`}
       alt={alt}
       width={m.breite}
       height={m.hoehe}
       loading={sofort ? "eager" : "lazy"}
       fetchPriority={sofort ? "high" : undefined}
       decoding="async"
-      className={["block h-auto w-full", rahmen === "haarlinie" ? "rounded-[10px] border border-linie" : ""].join(" ")}
+      className={["block h-auto w-full", rahmen === "haarlinie" ? "rounded-[3px] border border-linie" : ""].join(" ")}
     />
-  );
-  const bild = thema ? (
-    img
-  ) : (
-    <picture className="block w-full">
-      <source srcSet={dunkel} media="(prefers-color-scheme: dark)" type="image/webp" />
-      {img}
-    </picture>
   );
   if (rahmen === "handy") {
     return (
@@ -63,5 +52,5 @@ export default function Bild({
       </div>
     );
   }
-  return <div className={`${schwebt ? "schwebt rounded-[10px]" : ""} ${className}`}>{bild}</div>;
+  return <div className={`${schwebt ? "schwebt rounded-[3px]" : ""} ${className}`}>{bild}</div>;
 }

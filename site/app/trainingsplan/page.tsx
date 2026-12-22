@@ -46,7 +46,7 @@ export default function SportartenSeite() {
       <section className="border-t border-linie">
         <div className="mx-auto w-full max-w-[1280px] px-5 sm:px-8 abschnitt">
           <div className="hebe max-w-[62ch] space-y-5">
-            <p className="text-[24px] font-extrabold leading-tight tracking-[-0.02em] text-tinte sm:text-[30px]">Probier es mit deiner Sportart aus.</p>
+            <p className="text-[24px] font-semibold leading-tight text-tinte sm:text-[30px]">Probier es mit deiner Sportart aus.</p>
             <p className="text-[17px] leading-[1.55] text-grau">Ohne Karte. Die Probezeit beginnt, wenn die Einrichtung fertig ist.</p>
             <Knopf href={registrierenUrl()}>{ZAHLEN.probezeit_tage} Tage kostenlos testen</Knopf>
           </div>
