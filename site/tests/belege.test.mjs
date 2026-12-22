@@ -72,7 +72,7 @@ test("jede Aussage steht dort, wohin ihr Link zeigt", () => {
   assert.match(PREISE, /\{\{probezeit_tage\}\} Tage kostenlos, ohne Karte/);
   assert.match(PREISE, /Kündbar jederzeit zum Ende der laufenden Periode/);
 
-  const cookie = nach["Kein Cookie, kein Tracker"];
+  const cookie = nach["Kein Cookie, kein Werbe-Tracker"];
   assert.equal(cookie?.ziel, "/datenschutz");
   assert.match(DATENSCHUTZ, /kein Pixel, kein Skript einer Werbeplattform/);
   assert.match(lies(SITE, "components", "Fuss.tsx"), /setzt kein Cookie/);

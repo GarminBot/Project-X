@@ -25,6 +25,17 @@ Die Texte liegen als Markdown unter `content/` (ein Abschnitt je Datei, editierb
 
 **Bewegung kommt aus CSS und einem Skript.** `public/bewegung.js` (unter 7 KB, ohne Framework) blendet `.hebe`-Elemente beim Erreichen ein, zählt Zahlen hoch und startet den Film; ohne Skript ist alles von Anfang an sichtbar. Parallaxe, die gezogene Linie und der Seitenwechsel sind reines CSS (`app/globals.css`). `scripts/ohne-js.mjs` nimmt dem Export weiterhin die gesamte Hydrierung von Next und lässt genau dieses eine Skript stehen. Im Entwicklungsserver setzt Fast Refresh die vergebenen Klassen nach einer Änderung zurück — dann neu laden; im Export gibt es das nicht.
 
+**Was `/bewegung.js` tut** (die Punkte stehen als Stichworte im Kopf der Datei; hier ausgeführt, damit die Erklärung nicht an jeden Besucher geht):
+
+1. `html.bewegt`: erst dann versteckt `globals.css` die `.hebe`-Elemente.
+2. Zeigt `.hebe`-Elemente, wenn sie ins Bild kommen (IntersectionObserver); was beim Start schon im Bild steht, sofort.
+3. Zählt `data-zaehler` hoch (nicht bei `prefers-reduced-motion`).
+4. Hängt Kampagnen-Parameter, Flyer-Code (`einladung`) und den Host der verweisenden Seite an die Knöpfe in die App, für den Tab in sessionStorage. Liste wie `web/lib/marketing/herkunft.ts`.
+5. Der Hinweis (`components/Hinweis.tsx`): dauerhaft gespeichert wird nur localStorage `sx_hinweis`. Nach «Nicht merken» geschieht nichts aus 4 und 8, auch bei späteren Besuchen.
+6. Film (`components/Film.tsx`): Klick aufs Titelbild startet, Drehen wechselt das Format.
+7. Gültiger Aktionscode in der Adresse (`einladung`, auf Folgeseiten `aktion`): das Band (`components/Aktionsband.tsx`), die Tage auf Knöpfen und `[data-angebot]`, als `aktion` an Links der Website, als `einladung` an die App, falls dort noch nicht. Nichts gespeichert; nach «Nicht merken» keine Links.
+8. Besuche zählen (Vercel Web Analytics, ohne Cookie, seit 22.12.2026): lädt `/_vercel/insights/script.js`, ausser nach «Nicht merken». Hinaus gehen nur Pfad und `utm_…`, nie Klick-Kennungen (`gclid`, `fbclid` …) oder Codes. Das Skript steht nicht als Tag im HTML, weil nur hier die Antwort auf den Hinweis bekannt ist. Lokal gibt es die Adresse nicht (404 in der Konsole, harmlos). Zahlen: Vercel → Projekt `marketing_sniixx` → Analytics. Wächter: `tests/messung.test.mjs`.
+
 Die FAQ liegt unter `content/faq/`, eine Datei je Gruppe, jede Frage als `## Frage`. Ein `[start]` am Ende der Frage nimmt sie auf die Startseite (acht insgesamt). Der Abschnitt „Wer dahinter steht“ erscheint, sobald `content/ueber.md` ihn enthält.
 
 ## Vercel-Projekt anlegen (einmalig, Betreiber)
