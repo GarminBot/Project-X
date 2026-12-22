@@ -133,6 +133,14 @@ test("im Export: der Tag kommt ohne Fachwoerter aus", { skip: ohneExport }, () =
   assert.equal(fach, null, `Fachwort im Tag: ${fach}. Wer gerade anfaengt, steigt hier aus.`);
 });
 
+// Am Handy hat die Kopfzeile keinen Testknopf. Bis zum 22.12.2026 lagen darum
+// zwischen dem Hero und dem Preis dreizehn Bildschirme ohne einen.
+test("im Export: der Testknopf steht auch mitten auf der Seite", { skip: ohneExport }, () => {
+  for (const [von, bis] of [["fuer-wen", "vertrauen"], ["film", "bewertungen"], ["vergleich", "fragen"]]) {
+    assert.match(gebaut(von, bis), /<a\b[^>]*href="[^"]*\/login\?neu=1[^"]*"/, `zwischen ${von} und ${bis} fehlt der Weg ins Konto`);
+  }
+});
+
 test("im Export: jede Stimme steht so in bewertungen.json, und keine traegt ein Bild", { skip: ohneExport }, () => {
   const teil = gebaut("bewertungen", "vergleich");
   const ausHtml = (s) => s.replace(/<[^>]+>/g, "").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, "&").trim();

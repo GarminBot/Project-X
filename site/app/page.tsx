@@ -7,6 +7,7 @@ import Faq from "@/components/Faq";
 import Film from "@/components/Film";
 import Bild from "@/components/Bild";
 import KiBild from "@/components/KiBild";
+import Knopf from "@/components/Knopf";
 import BewertungsHinweis from "@/components/BewertungsHinweis";
 import { leseBewertungen, zeigeBewertungen } from "@/lib/bewertungen";
 import InstagramReihe from "@/components/InstagramReihe";
@@ -20,13 +21,13 @@ import Tag from "@/components/start/Tag";
 import Woche from "@/components/start/Woche";
 import UspLeiste from "@/components/UspLeiste";
 import Vergleich from "@/components/Vergleich";
-import { kanonisch } from "@/lib/app";
+import { kanonisch, registrierenUrl } from "@/lib/app";
 import { startFragen } from "@/lib/faq";
 import { FILM } from "@/lib/film";
 import { inhalt } from "@/lib/inhalte";
 import { abschnitte } from "@/lib/kopf";
 import { alsJsonLd, strukturdaten, vorschau } from "@/lib/metadaten";
-import { neusteArtikel } from "@/lib/wissen";
+import { startArtikel } from "@/lib/wissen";
 import { PLATZHALTER, ZAHLEN } from "@/lib/zahlen";
 
 /**
@@ -74,8 +75,8 @@ export function generateMetadata(): Metadata {
  * dazustehen.
  */
 const VERTRAUEN_LINKS: Record<string, { href: string; text: string }> = {
-  "Regeln im Code": { href: "/wissenschaft", text: "Zur Wissenschaft" },
-  "Eine Zahl, eine Quelle": { href: "/wissenschaft#was-ein-chatbot-nicht-kann", text: "So hängt es zusammen" },
+  "Gerechnet, nicht geraten": { href: "/wissenschaft", text: "Zur Wissenschaft" },
+  "Chat und App sagen dasselbe": { href: "/wissenschaft#was-ein-chatbot-nicht-kann", text: "So hängt es zusammen" },
   "Daten in Zürich": { href: "/datenschutz", text: "Zur Datenschutzerklärung" },
 };
 
@@ -96,7 +97,7 @@ export default function StartSeite() {
   const instagram = leseInstagram();
   const instagramKopf = inhalt("instagram.md").kopf;
   const wissen = inhalt("start/wissen.md").kopf;
-  const neuste = neusteArtikel(3);
+  const artikel = startArtikel(wissen.zuerst);
   const film = inhalt("start/film.md").kopf;
   const knopf = hero.knopf || `${ZAHLEN.probezeit_tage} Tage kostenlos testen`;
   // „Sniixx in 68 Sekunden.": die Zahl steht so gross wie der Film daneben.
@@ -152,7 +153,7 @@ export default function StartSeite() {
       <Tag />
 
       {/* 5. Fuer wen: drei Stufen, dann die Sportarten als Lamellen — jede fuehrt auf ihre Seite (components/start/FuerWen.tsx). */}
-      <FuerWen />
+      <FuerWen knopf={knopf} />
 
       {/* 6. Warum du dem Plan trauen kannst — klein wie Fussnoten, je ein Weg zur Langfassung. */}
       <section id="vertrauen" className="hell belegt">
@@ -192,7 +193,7 @@ export default function StartSeite() {
       </section>
 
       {/* 8. Vier Schritte, eine Treppe aus dem Schwarz ins Weiss. */}
-      <Schritte />
+      <Schritte knopf={knopf} />
 
       {/*
         9. Bewertungen — nach zwei Wochen gefragt, der Schnitt ueber alle,
@@ -203,7 +204,7 @@ export default function StartSeite() {
         Darin die Instagram-Beitraege, in denen uns jemand markiert hat — die
         neusten vier, ab drei (site/lib/instagram.ts). Stehen die Bewertungen
         einmal nicht da, traegt die Reihe einen eigenen Abschnitt — ein Kopf
-        „Nach zwei Wochen gefragt.“ ueber Instagram-Bildern waere falsch.
+        „Das sagen die anderen.“ ueber Instagram-Bildern waere falsch.
       */}
       {zeigeBewertungen(bewertungen) ? (
         <Abschnitt id="bewertungen" titel={bewertungenKopf.titel} einleitung={bewertungenKopf.untertitel} hell>
@@ -232,6 +233,10 @@ export default function StartSeite() {
       */}
       <Abschnitt id="vergleich" titel={gratis.titel} einleitung={gratis.untertitel} weg={{ href: gratis.link_ziel, text: gratis.link }}>
         <Vergleich datei="start/gratis.md" />
+        <div className="breit hebe probe">
+          <p>{gratis.probe}</p>
+          <Knopf href={registrierenUrl()}>{knopf}</Knopf>
+        </div>
         <details className="frage gegen-coach">
           <summary>
             <span>{vergleich.titel}</span>
@@ -261,10 +266,10 @@ export default function StartSeite() {
         </div>
       </section>
 
-      {/* 12. Aus dem Wissen: die neusten drei Artikel mit ihrem Foto. Ohne Artikel kein Abschnitt. */}
-      {neuste.length > 0 && (
+      {/* 12. Aus dem Wissen: Joggen zuerst, dann die neusten zwei Artikel mit ihrem Foto. Ohne Artikel kein Abschnitt. */}
+      {artikel.length > 0 && (
         <Abschnitt id="wissen" titel={wissen.titel} vorweg={wissen.kicker} einleitung={wissen.untertitel} weg={{ href: "/wissen", text: wissen.link || "Alle Artikel" }}>
-          <ArtikelKarten liste={neuste} ebene={3} lamellen />
+          <ArtikelKarten liste={artikel} ebene={3} lamellen />
         </Abschnitt>
       )}
 

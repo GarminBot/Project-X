@@ -33,6 +33,13 @@ const FOTO: Record<string, FotoName> = {
   Langlauf: "sport-langlauf",
 };
 
+/**
+ * Der Streifen ist flach und zeigt nur ein Band des Fotos. Wo der Bildfokus aus
+ * lib/fotos.ts darin leeres Wasser oder ein schwarzes Shirt trifft, steht hier
+ * ein eigener.
+ */
+const STREIFEN: Record<string, string> = { Triathlon: "50% 78%", Hyrox: "60% 92%" };
+
 /** Das Foto einer Sportart der App. Ohne Zuordnung bricht der Bau. */
 export function sportFoto(sportart: string): FotoName {
   const name = FOTO[sportart];
@@ -57,7 +64,7 @@ export default function Sportarten({ kopf }: { kopf: Record<string, string> }) {
       {ZAHLEN.sportarten.map((sport) => {
         const seite = sportSeiteFuer(sport);
         return (
-          <li key={sport}>
+          <li key={sport} style={STREIFEN[sport] ? ({ "--streifen": STREIFEN[sport] } as React.CSSProperties) : undefined}>
             <Link href={sportAdresse(seite)}>{sport}</Link>
             <small>{zusatz(kopf, seite.slug)}</small>
             <div className="lamelle">

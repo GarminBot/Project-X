@@ -89,7 +89,21 @@ export function menueSeiten(): Seite[] {
   return menue(alleArtikel().length > 0);
 }
 
-/** Die neusten Artikel, neuste zuerst — fuer „Aus dem Wissen“ auf der Startseite. */
+/**
+ * „Aus dem Wissen“ auf der Startseite: vorne der Artikel aus `zuerst`
+ * (content/start/wissen.md), dahinter die neusten. Sonst stand dort zuoberst,
+ * was gerade erschienen war, im Dezember 2026 ein Artikel zur Radleistung.
+ * Eine Adresse, die es nicht gibt, bricht den Bau.
+ */
+export function startArtikel(zuerst: string, anzahl = 3): Artikel[] {
+  const liste = alleArtikel();
+  if (liste.length === 0) return [];
+  const vorne = liste.find((a) => a.slug === zuerst);
+  if (!vorne) throw new Error(`content/start/wissen.md: den Artikel „${zuerst}“ gibt es nicht.`);
+  return [vorne, ...weitere(liste, zuerst, anzahl - 1)];
+}
+
+/** Die neusten Artikel, neuste zuerst — fuer /wissenschaft. */
 export function neusteArtikel(anzahl = 3): Artikel[] {
   return neuste(alleArtikel(), anzahl);
 }

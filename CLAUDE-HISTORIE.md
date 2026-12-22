@@ -5477,3 +5477,15 @@ Fynn: „Hole den Zweig website-vorlage … Leg dafür einen eigenen Zweig an, p
 - **Wächter:** vier neue in `start.test.mjs` (Rebell zuerst, gratis ohne fremde Produkte, Tag ohne Fachwörter, Stimmen nur aus `bewertungen.json` und ohne Bild). `geraete.test` war kurz rot, weil ich die Gerätefrage von der Startseite genommen hatte; die Frage steht wieder dort, der Test ist unverändert.
 - **Gemessen:** Website-Tests 248/248, `tsc` ohne Fehler, ESLint 0 Fehler. Kein seitliches Rollen auf 18 Breiten von 320 bis 2560, keine Konsolenfehler, bei reduzierter Bewegung kein Video und keine Animation. Am Handy (390) 12928 Pixel, bei 1440 16977, also gleich lang wie vorher. App-Tests, die Website-Dateien lesen: 189 von 203 grün, 4 übersprungen; 10 Dateien starten ohne `web/.env.local` nicht.
 - **Nicht geprüft:** Safari und echte Handys.
+
+**Vierter Nachtrag am selben Tag, in Runden nachgebessert** (Fynn: „bist du jetzt zufrieden? wenn nicht, wiederhole es so lange, bis du zufrieden bist“). Drei Durchgänge in Lesegrösse bei 390 und 1440, dazu die heiklen Stellen auf 320 bis 1920.
+
+- **Weg ins Konto:** drei weitere Testknöpfe mitten auf der Seite; am Handy war zwischen Hero und Preis keiner.
+- **Woche am Laptop** passt bei 1440×900 auf einen Bildschirm. Am Dienstag weicht der lockere Lauf dem Match, nicht mehr der Lauftreff, der um 19:00 „bleibt“.
+- **Lesbarkeit am Handy:** der Satz im Hero steht rechts vom Schnitt, Claim und Schlusstitel haben auf beiden Hälften einen Verlauf. Die Hero-Höhe fürs Handy griff nie (`:root` ausserhalb der Layer), jetzt steht sie auf `body`.
+- **Texte:** „Fang heute an.“, „Das sagen die anderen.“, „In fünf Minuten einrichten“, die Vertrauenspunkte ohne Technik. „Joggen für Anfänger“ steht vorne statt „FTP steigern“; der Artikel hat dafür das Foto `sport-laufsport`, weil sein altes oben auf der Seite steht.
+- **Breite Bildschirme:** ab 1600 px standen Titel eingerückt über Flächen von Rand zu Rand, jetzt fluchten sie.
+- **Gebaut und zurückgenommen:** den Datenschutz-Hinweis als flache Leiste, die Claim und Testknopf frei lässt. Das widerspricht Fynns Entscheid vom 18.10. („Lass das Banner auf dem Handy so“); erst beim Nachführen der Regeln bemerkt. Der Hinweis ist unverändert.
+- **Wächter:** einer neu (Testknopf mitten auf der Seite). `wissenWege.test` angepasst: vorne der feste Laufartikel, dahinter die neusten zwei, vorher die neusten drei. Grund ist der Auftrag „Laufen zuerst“.
+- **Gemessen:** Website-Tests 249/249, `tsc` ohne Fehler, ESLint 0 Fehler. Kein seitliches Rollen auf 18 Breiten von 320 bis 2560, keine Konsolenfehler, bei reduzierter Bewegung kein Video und keine Animation. App-Tests, die Website-Dateien lesen: 189 von 203 grün, 4 übersprungen; dieselben 10 Dateien starten ohne `web/.env.local` nicht.
+- **Nicht geprüft:** Safari und echte Handys.

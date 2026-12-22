@@ -31,7 +31,7 @@ Fitness, Ermüdung und Form über Wochen, Zonen, Wochenumfang, Nacht für Nacht.
 
 ## Morgennachricht
 
-Nach dem Aufwachen, nicht zu einer fixen Uhrzeit: wie die Nacht war, was heute ansteht, worauf zu achten ist. Erst, wenn die Uhr die Nacht fertig ausgewertet hat.
+Die Nachricht kommt, wenn du wach bist: wie die Nacht war, was heute ansteht und worauf du achten kannst.
 
 ## Ernährung
 
@@ -39,4 +39,4 @@ Ein Foto vom Teller oder ein Satz im Chat. Wie viel du heute brauchst, hängt vo
 
 ## Überlastung
 
-Bist du mehrere Tage schlechter erholt als sonst, wird die harte Einheit leichter, bevor du sie machst. Gerechnet, nicht geraten.
+Bist du mehrere Tage schlechter erholt als sonst, wird die harte Einheit leichter, bevor du sie machst.

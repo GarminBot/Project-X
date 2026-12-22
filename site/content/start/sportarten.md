@@ -17,6 +17,7 @@ zusatz_fussball: Saison
 zusatz_motocross: Strecke
 zusatz_langlauf: Skating
 kicker: Für wen
+start: Starte da, wo du stehst.
 titel: {{sportarten_anzahl_wort}} Sportarten, drei Stufen, auch kombiniert.
 link: Alle Sportarten ansehen
 ---

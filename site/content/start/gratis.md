@@ -8,6 +8,7 @@ titel: Warum nicht gratis?
 untertitel: Manchmal reicht das. Ein Chatbot schreibt dir in Sekunden einen Plan. Spannend wird es, wenn die erste Woche anders läuft als gedacht.
 link: KI-Pläne im Vergleich
 link_ziel: /wissen/trainingsplan-mit-ki-erstellen
+probe: Probier es aus. Ohne Karte gibt es nichts zu kündigen.
 ---
 
 | | Gratis reicht, wenn | Sniixx lohnt sich, wenn |

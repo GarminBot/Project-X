@@ -1,6 +1,8 @@
 import Link from "next/link";
 import KiBild from "@/components/KiBild";
+import Knopf from "@/components/Knopf";
 import Sportarten from "@/components/grafik/Sportarten";
+import { registrierenUrl } from "@/lib/app";
 import { inhalt } from "@/lib/inhalte";
 import { abschnitte } from "@/lib/kopf";
 import { SPORT_SEITE } from "@/lib/navigation";
@@ -14,7 +16,7 @@ import { SPORT_SEITE } from "@/lib/navigation";
  * wieder. Es sind die drei der App (LEVELS in web/lib/framework.ts), in
  * derselben Reihenfolge: Einsteiger, Amateur, Elite.
  */
-export default function FuerWen() {
+export default function FuerWen({ knopf }: { knopf: string }) {
   const { kopf, text } = inhalt("start/sportarten.md");
   const { einleitung, teile } = abschnitte(text);
   return (
@@ -41,6 +43,10 @@ export default function FuerWen() {
               </li>
             ))}
           </ul>
+        </div>
+        <div className="breit wen-start">
+          <p>{kopf.start}</p>
+          <Knopf href={registrierenUrl()}>{knopf}</Knopf>
         </div>
       </div>
       <Sportarten kopf={kopf} />

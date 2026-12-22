@@ -8,6 +8,6 @@
 # was der Schnitt zaehlt und warum nicht jede Stimme einzeln erscheint. Ohne
 # diesen Satz waeren ausgewaehlte Stimmen eine Behauptung.
 kicker: Bewertungen
-titel: Nach zwei Wochen gefragt.
-untertitel: Wer mit Sniixx trainiert, wird nach zwei Wochen einmal im Chat gefragt. Der Schnitt zählt jede Antwort. Einzeln zeigen wir eine Stimme nur, wenn die Person zugestimmt hat und wir sie gelesen haben.
+titel: Das sagen die anderen.
+untertitel: Nach zwei Wochen fragen wir einmal im Chat. Der Schnitt zählt jede Antwort. Einzeln zeigen wir eine Stimme nur mit Zustimmung und nachdem wir sie gelesen haben.
 ---

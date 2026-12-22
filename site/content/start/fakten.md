@@ -9,13 +9,13 @@ titel: Warum du dem Plan trauen kannst.
 hinweis: Sniixx stellt keine Diagnosen und ersetzt keine Ärztin und keinen Arzt.
 ---
 
-## Regeln im Code
+## Gerechnet, nicht geraten
 
-Wie viel du getan hast und wann es zu viel wird, rechnen feste Regeln. Das Sprachmodell formuliert, es erfindet nicht.
+Wie viel du getan hast und wann es zu viel wird, rechnen feste Regeln. Die KI macht daraus Sätze, keine Zahlen.
 
-## Eine Zahl, eine Quelle
+## Chat und App sagen dasselbe
 
-App und Coach lesen dieselbe Zeile. Was du im Chat fragst, stimmt mit dem überein, was die App zeigt.
+Fragst du im Chat nach deiner Woche, bekommst du dieselben Zahlen, die in der App stehen.
 
 ## Daten in Zürich
 

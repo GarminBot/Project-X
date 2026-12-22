@@ -9,9 +9,9 @@ titel: Vier Schritte, dann läuft es von selbst.
 
 Uhr, Strava, Kalender, Messenger. Deine letzten Wochen kommen gleich mit.
 
-## In zehn Schritten einrichten
+## In fünf Minuten einrichten
 
-Sportart, Ziel, feste Termine: etwa fünf Minuten.
+Sportart, Ziel, feste Termine: zehn kurze Schritte.
 
 ## Der Coach plant
 

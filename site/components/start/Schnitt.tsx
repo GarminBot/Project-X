@@ -26,7 +26,7 @@ export default function Schnitt({
   dunkelHoch?: KiBildName;
   hellHoch?: KiBildName;
   sofort?: boolean;
-  /** Verlauf auf dem dunklen Bild: der Text darauf kehrt sich um und braucht einen ruhigen Grund (nasser Asphalt, Scheinwerfer). */
+  /** Verlauf unter dem Text, der sich am Schnitt umkehrt: auf dem dunklen Bild ins Schwarz (nasser Asphalt, Scheinwerfer), am Handy auf dem hellen ins Weiss (Bein und Schuh). */
   schleier?: "links";
   /** Liegt auf der hellen Haelfte und wird mit ihr beschnitten (die Messwerte im Hero). */
   children?: React.ReactNode;
@@ -43,7 +43,7 @@ export default function Schnitt({
       </div>
       <div className="schnitt-hell">
         <div className="schnitt-buehne">
-          <KiBild name={hell} hoch={hellHoch} sizes={sizes} className="absolute inset-0" />
+          <KiBild name={hell} hoch={hellHoch} schleier={schleier} sizes={sizes} className="absolute inset-0" />
           {children}
         </div>
       </div>

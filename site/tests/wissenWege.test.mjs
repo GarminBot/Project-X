@@ -137,7 +137,10 @@ test("im Export: Wissen steht im Menue (Desktop und Handy) und in der Fusszeile 
   assert.deepEqual(falsch, []);
 });
 
-test("im Export: die Startseite zeigt die neusten drei Artikel als Karten und verweist auf alle", { skip: ohneBau }, () => {
+// Seit dem 22.12.2026 steht vorne der Artikel aus content/start/wissen.md
+// („Laufen zuerst“, Auftrag Fynn), dahinter die neusten zwei. Bis dahin waren es
+// die neusten drei, und zuoberst stand „FTP steigern“.
+test("im Export: die Startseite zeigt Joggen zuerst, dann die neusten zwei Artikel, und verweist auf alle", { skip: ohneBau }, () => {
   const liste = artikel();
   const html = readFileSync(path.join(OUT, "index.html"), "utf8");
   const teil = abschnitt(html, "wissen");
@@ -147,8 +150,10 @@ test("im Export: die Startseite zeigt die neusten drei Artikel als Karten und ve
   }
   assert.ok(teil, "kein Abschnitt „Aus dem Wissen“ auf der Startseite");
   assert.ok(teil.includes("Aus dem Wissen"), "der Abschnitt nennt sich nicht „Aus dem Wissen“");
-  const erwartet = neuste(liste, 3);
-  assert.deepEqual(verlinkt(teil), erwartet.map((a) => a.slug), "nicht die neusten drei, neuste zuerst");
+  const zuerst = /^zuerst: (\S+)$/m.exec(lies("content/start/wissen.md"))?.[1];
+  const erwartet = [liste.find((a) => a.slug === zuerst), ...weitere(liste, zuerst, 2)];
+  assert.ok(erwartet[0], `den Artikel „${zuerst}“ gibt es nicht`);
+  assert.deepEqual(verlinkt(teil), erwartet.map((a) => a.slug), "nicht der feste Artikel und dahinter die neusten zwei");
   for (const a of erwartet) {
     const foto = artikelFoto({ bild: a.kopf.bild, suchbegriff: a.kopf.suchbegriff, titel: a.kopf.titel, slug: a.slug });
     assert.match(teil, new RegExp(`/fotos/${foto}-\\d+\\.webp`), `die Karte von ${a.slug} zeigt ihr Foto ${foto} nicht`);

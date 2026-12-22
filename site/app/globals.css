@@ -279,6 +279,13 @@
     padding-inline: var(--rand);
   }
 
+  /* Die Startseite kennt keine Hoechstbreite: Hero, Woche, Tag und Sportarten
+     gehen von Rand zu Rand, und ab 1600 px standen die Titel darueber eingerueckt. */
+  .start .breit,
+  body:has(.start) .seitenfuss .breit {
+    max-width: none;
+  }
+
   /* Sprung zum Inhalt: unsichtbar, bis die Tastatur ihn erreicht. */
   .sprung {
     position: absolute;
@@ -763,9 +770,29 @@
   .schnitt .schleier-links::after {
     background: linear-gradient(to right, rgba(0, 0, 0, 0.8) 0%, rgba(0, 0, 0, 0.62) 24%, rgba(0, 0, 0, 0) 44%);
   }
+  .schnitt .schnitt-hell .schleier-links::after {
+    display: none;
+  }
   @media (max-width: 767px) {
     .schnitt-hoch .schleier-links::after {
       display: none;
+    }
+  }
+
+  /* Auf kurzen und auf breiten Handys faellt der schwarze Auslauf des Bildes
+     unten weg, und der Claim stand auf grauem Asphalt. Der Verlauf misst darum
+     vom unteren Rand des Heros, so hoch wie Claim und Knopf. */
+  @media (max-width: 767px) {
+    .held {
+      --claim-oben: calc(178px + 3.4 * min(16.4vw, var(--held-h) * 0.1));
+    }
+    .held .schnitt-hoch .schleier-links::after {
+      display: block;
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.94) 0, rgba(0, 0, 0, 0.84) var(--claim-oben), rgba(0, 0, 0, 0) calc(var(--claim-oben) + 80px));
+    }
+    .held .schnitt-hoch .schnitt-hell .schleier-links::after {
+      display: block;
+      background: linear-gradient(to top, rgba(243, 243, 243, 0.96) 0, rgba(243, 243, 243, 0.86) var(--claim-oben), rgba(243, 243, 243, 0) calc(var(--claim-oben) + 80px));
     }
   }
 
@@ -779,7 +806,7 @@
       max-width: 15rem;
     }
     .held .held-claim {
-      font-size: min(9.4vw, calc(var(--held-h) * 0.17));
+      font-size: min(8.3vw, calc(var(--held-h) * 0.17));
     }
   }
 
@@ -857,12 +884,22 @@
     display: none;
   }
   @media (max-width: 767px) {
-    :root {
-      --held-h: clamp(560px, calc(100svh - 64px), 900px);
+    /* Auf body: gegen :root (ausserhalb der Layer) kam die Zeile nie an. */
+    body {
+      --held-h: clamp(520px, calc(100svh - 64px), 900px);
+      --halb: calc(var(--held-h) * 0.12465);
     }
     .schnitt-hoch .schnitt-buehne {
       width: max(100%, calc(var(--held-h) / 2));
-      aspect-ratio: 0.5;
+      height: 100%;
+      aspect-ratio: auto;
+    }
+    .schnitt-hoch .schnitt-buehne img {
+      object-position: 50% 0 !important;
+    }
+    /* Der kleine Satz steht rechts vom Schnitt: quer darueber zerschnitt er die Buchstaben. */
+    .held-unten p {
+      margin-left: calc(50vw - var(--halb) + 46px - var(--rand));
     }
   }
   @media (min-width: 768px) {
@@ -1053,6 +1090,10 @@
     position: absolute;
     inset: 0 -90px;
     transform: skewX(calc(var(--schraeg) * -1));
+  }
+  /* !important, weil der Bildfokus am Bild selbst steht (components/Foto.tsx). */
+  .lamellen li[style*="--streifen"] img {
+    object-position: var(--streifen) !important;
   }
   .lamellen {
     display: flex;
@@ -1479,9 +1520,9 @@
       padding: 0 var(--rand) 48px;
     }
     .stunde-uhr {
-      top: 56px;
+      top: 44px;
       left: 50%;
-      font-size: 11vw;
+      font-size: 9.6vw;
       transform: translateX(-50%);
     }
     .stunde-tat {
@@ -1496,8 +1537,8 @@
       font-size: 19px;
     }
     .stunde-coach {
-      min-height: 41vw;
-      padding: calc(56px + 7.9vw + 36px) var(--rand) 60px 5vw;
+      min-height: 36vw;
+      padding: calc(44px + 6.9vw + 32px) var(--rand) 48px 5vw;
     }
     .stunde-coach .weg {
       margin-top: 22px;
@@ -1657,7 +1698,7 @@
   .rebell-kopf {
     display: grid;
     gap: 18px;
-    padding-block: 52px 34px;
+    padding-block: 48px 34px;
   }
   .rebell-text p {
     max-width: 32rem;
@@ -1676,14 +1717,14 @@
     .rebell-kopf {
       grid-template: auto 1fr / 1fr 1fr;
       gap: 24px 40px;
-      padding-block: 88px 56px;
+      padding-block: 60px 40px;
     }
     .rebell-text p {
       font-size: 18px;
     }
     .rebell .lamelle {
       grid-area: 1 / 2 / 3 / 3;
-      height: 27vw;
+      height: 21vw;
       margin: 0 -160px 0 40px;
     }
   }
@@ -1749,21 +1790,21 @@
     }
     .woche-tag {
       display: flex;
-      min-height: 540px;
+      min-height: 396px;
       flex-direction: column;
       align-items: stretch;
       border-bottom: 0;
-      padding: 36px 14px 0 0;
+      padding: 32px 14px 0 0;
       --lang: 0px;
     }
     .woche-mit-1 {
-      --lang: 170px;
+      --lang: 128px;
     }
     .woche-mit-2 {
-      --lang: 245px;
+      --lang: 176px;
     }
     .woche-mit-3 {
-      --lang: 340px;
+      --lang: 232px;
     }
     .woche-leben {
       display: flex;
@@ -1771,7 +1812,7 @@
       flex-direction: column;
       justify-content: flex-end;
       justify-self: auto;
-      margin: -36px 0 28px;
+      margin: -32px 0 26px;
       padding: 0 14px 44px 16px;
       clip-path: polygon(0 0, 100% 0, 100% calc(100% - 44px), 0 100%);
       font-size: clamp(28px, 2.6vw, 48px);
@@ -1911,9 +1952,17 @@
     font-size: 16px;
     line-height: 1.45;
   }
+  .stufen-knopf {
+    padding-top: 14px;
+  }
+  .stufen-knopf .knopf,
+  .probe .knopf,
+  .wen-start .knopf {
+    margin-left: 6px;
+  }
   @media (min-width: 1024px) {
     .stufen > h2 {
-      padding-bottom: 72px;
+      padding-bottom: 56px;
     }
     /* Jede Stufe ist so hoch wie ihr Versatz mal vier: 14 Grad. */
     .stufe {
@@ -2139,6 +2188,37 @@
       padding-top: 26px;
     }
   }
+  .probe,
+  .wen-start {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px 40px;
+  }
+  .probe {
+    padding-top: 32px;
+  }
+  .wen-start {
+    padding-block: 4px 48px;
+  }
+  @media (min-width: 768px) {
+    .wen-start {
+      padding-top: 40px;
+    }
+  }
+  .probe p,
+  .wen-start p {
+    font-family: var(--font-plakat);
+    font-size: clamp(27px, 7.4vw, 40px);
+    font-weight: 600;
+    line-height: 0.88;
+    text-transform: uppercase;
+    text-wrap: balance;
+  }
+  .probe p {
+    max-width: 17em;
+  }
   .einrichtung {
     display: flex;
     flex-wrap: wrap;
@@ -2224,7 +2304,7 @@
   /* Am Handy unten im Bild: oben laege der Satz auf dem Gesicht. */
   .schluss-satz {
     position: absolute;
-    top: calc(var(--held-h) - 2 * 0.8 * min(12vw, 84px) - 14px);
+    top: calc(var(--held-h) - 0.8 * min(13.6vw, 110px) - 14px);
     left: var(--rand);
     right: var(--rand);
     z-index: 2;
@@ -2235,12 +2315,18 @@
     .schluss .schleier-links::after {
       background: linear-gradient(to top, rgba(0, 0, 0, 0.86) 0%, rgba(0, 0, 0, 0.72) 20%, rgba(0, 0, 0, 0) 38%);
     }
+    /* Auch rechts, ins Weiss: sonst steht „heute" auf Bein und Schuh. */
+    .schluss .schnitt-hell .schleier-links::after {
+      display: block;
+      background: linear-gradient(to top, rgba(243, 243, 243, 0.94) 0%, rgba(243, 243, 243, 0.88) 17%, rgba(243, 243, 243, 0) 34%);
+    }
   }
   .schluss-satz h2 {
     font-family: var(--font-plakat);
-    font-size: min(12vw, 84px);
+    font-size: min(13.6vw, 110px);
     font-weight: 700;
     line-height: 0.8;
+    white-space: nowrap;
     text-transform: uppercase;
     color: inherit;
   }

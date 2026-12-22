@@ -3,7 +3,7 @@ titel: "Joggen für Anfänger: wie oft, wie lange, welcher Puls"
 beschreibung: "Joggen für Anfänger: wie oft und wie lange du am Anfang läufst, wie schnell es sein darf, welcher Puls passt und wie du ohne Kondition oder ab 50 einsteigst."
 suchbegriff: "Joggen für Anfänger"
 datum: "2026-11-12"
-bild: "problem"
+bild: "sport-laufsport"
 appBild: "einrichten-zeit"
 ---
 

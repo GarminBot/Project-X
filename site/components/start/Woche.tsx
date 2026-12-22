@@ -24,7 +24,7 @@ type Tag = { tag: string; name: string; leben?: { was: string; wann?: string; la
 
 const WOCHE: Tag[] = [
   { tag: "Mo", name: "Montag", vorher: "Ruhetag", nachher: "Ruhetag" },
-  { tag: "Di", name: "Dienstag", leben: { was: "Match", wann: "20:00", lang: 2 }, vorher: "Lauftreff 19:00", nachher: "Match statt Lauftreff" },
+  { tag: "Di", name: "Dienstag", leben: { was: "Match", wann: "20:00", lang: 2 }, vorher: "Lockerer Lauf 45 Min", nachher: "Match statt Lauf" },
   { tag: "Mi", name: "Mittwoch", leben: { was: "4 h Schlaf", lang: 3 }, vorher: "Intervalle 6×800 m", nachher: "30 Min ruhig" },
   { tag: "Do", name: "Donnerstag", vorher: "Grundlage 60 Min", nachher: "Intervalle 6×800 m" },
   { tag: "Fr", name: "Freitag", leben: { was: "Sitzung", wann: "14–16", lang: 1 }, vorher: "Kraft 17:00", nachher: "Kraft 07:00" },
