@@ -157,6 +157,11 @@ export const OEFFENTLICH_PRAEFIX = [
   // Prüfung überhaupt läuft (genau so waren die Cron-Routen und der
   // Apple-Health-Ingest monatelang tot).
   "/api/internal/",
+  // Garmins Pushes (offizielle Anbindung). Garmin zeichnet sie nicht, deshalb
+  // steht das Geheimnis als letzter Teil in der Adresse — darum ein Praefix.
+  // Die Route vergleicht es in konstanter Zeit, bevor sie den Rumpf liest, und
+  // antwortet ohne gesetztes Geheimnis mit 503.
+  "/api/webhooks/garmin/",
   // OAuth des MCP (lib/mcp/oauthEndpunkte.ts): Registrierung, Token,
   // Widerruf — von KI-Apps ohne Sitzung gerufen, jede Route prueft selbst
   // (client_id, Geheimnis, PKCE). Dazu /autorisieren, das die Anfrage in ein

@@ -40,6 +40,7 @@ import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { internerAuthHeader } from "@/lib/internalAuth";
 import { getUserIdsForBackgroundWork, raeumeVerarbeiteteUpdates, type ConnectionProvider } from "@/lib/repo";
 import { raeumeRechercheCache } from "@/lib/rechercheCache";
+import { raeumeGarminEingang } from "@/lib/garminEingang";
 import { schuetteFaelligeAus } from "@/lib/empfehlungen";
 import { pruefeRegistrierungen } from "@/lib/registrierungen";
 import { pruefeProbezeitMails } from "@/lib/probezeitMail";
@@ -148,6 +149,9 @@ async function lauf(anfrageUrl: string) {
   // Ueberlegung: einmal am Tag genuegt, und der Speicher soll nicht endlos
   // wachsen.
   await raeumeRechercheCache();
+  // Garmin-Pushes, die sich in zwei Wochen nicht verarbeiten liessen: es sind
+  // Gesundheitsdaten, sie bleiben nicht laenger liegen als noetig.
+  await raeumeGarminEingang();
   // Zeigen die beim Anbieter registrierten Adressen (Telegram-Webhook,
   // Strava-Subscription) noch auf uns? Muss HIER stehen und nicht am
   // jeweiligen Webhook: alle anderen Selbstheilungs-Pfade starten bei einem

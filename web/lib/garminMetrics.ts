@@ -345,7 +345,7 @@ const WOCHENBLOCK_MIN_ABSTAND_MS = 12 * 60 * 60 * 1000;
  */
 const SNAPSHOT_FORCE_MIN_ALTER_MS = 5 * 60 * 1000;
 
-function leererSnapshot(date: string): GarminSnapshot {
+export function leererSnapshot(date: string): GarminSnapshot {
   return {
     date,
     vo2maxRunning: null,
@@ -1726,9 +1726,9 @@ function verschmelze(alt: GarminSnapshot, neu: GarminSnapshot): GarminSnapshot {
  * Werte bewusst selbst gepflegt oder vom Coach hat anpassen lassen, behaelt
  * sie (dieselbe Regel wie beim update_performance_settings-Werkzeug).
  */
-async function uebernehmeSchwellenwerte(
+export async function uebernehmeSchwellenwerte(
   userId: string,
-  snap: GarminSnapshot,
+  snap: Pick<GarminSnapshot, "ftpWatts" | "lactateThresholdHr" | "lactateThresholdPace">,
   aendereLeistungsschwellen: (userId: string, aendern: (alt: PerformanceSettings | null) => PerformanceSettings | null) => Promise<unknown>,
 ): Promise<void> {
   // ── UNTER DER SPERRE, AUS DEM STAND IM MOMENT DES SCHREIBENS ────────────

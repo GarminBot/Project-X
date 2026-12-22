@@ -21,6 +21,7 @@ import { garminRawGet, garminRawGetAny, restoreGarminSession } from "./garminCon
 import { beschreibeKalenderTag, holeKalenderTag } from "./garminKalender";
 import { fetchGarminSnapshot, formatBestleistung, formatDauer, rekordDisziplin, syncGarminSnapshot, vo2maxLaufHinweis } from "./garminMetrics";
 import { parseSchlafDetail, renderSchlafDetail } from "./garminSleep";
+import { istOffiziell } from "./garminWeg";
 import { shiftIsoDate, todayIsoZurich } from "./time";
 import { disziplinReihenfolge, hauptSportBucket, laufRadFolge, ordneNachDisziplin, type Disziplin } from "./sportreihe";
 
@@ -155,13 +156,26 @@ async function waehleAktivitaet(
   return { id: treffer.activityId, name: treffer.activityName ?? "", typ: treffer.activityType?.typeKey ?? "" };
 }
 
+/** Laeuft die Verbindung ueber Garmins offizielle Schnittstelle? Dann antwortet lib/garminLesen.ts. */
+async function offiziellVerbunden(userId: string): Promise<boolean> {
+  const { getConnectionOhneToken } = await import("./repo");
+  return istOffiziell(await getConnectionOhneToken(userId, "garmin"));
+}
+
 export async function executeLiveGarminTool(userId: string, input: LiveGarminToolInput): Promise<string> {
   // Die Garmin-eigenen Trainingskennzahlen laufen ueber lib/garminMetrics.ts
   // (eigene Endpunkte, nicht im SDK enthalten) — deshalb VOR dem
   // Session-Restore des SDK behandelt.
   const kennzahlKategorien = ["training_status", "readiness", "race_predictions", "thresholds", "records", "all"];
+  const offiziell = await offiziellVerbunden(userId);
+  if (offiziell) {
+    const lesen = await import("./garminLesen");
+    const ohne = lesen.nichtOffiziell(input.category);
+    if (ohne) return ohne;
+    if (!kennzahlKategorien.includes(input.category)) return lesen.liesOffiziell(userId, input);
+  }
   if (kennzahlKategorien.includes(input.category)) {
-    return kennzahlen(userId, input);
+    return kennzahlen(userId, input, offiziell);
   }
 
   const restored = await restoreGarminSession(userId);
@@ -751,11 +765,15 @@ async function profileSettings(userId: string): Promise<string> {
  * Werkzeug-Aufruf mit "all" den vollen Block von 17 Anfragen, beliebig oft im
  * selben Gespraech.
  */
-async function kennzahlen(userId: string, input: LiveGarminToolInput): Promise<string> {
+async function kennzahlen(userId: string, input: LiveGarminToolInput, offiziell = false): Promise<string> {
   const datum = input.date ?? todayIso();
-  const snap = input.date
-    ? await fetchGarminSnapshot(userId, datum)
-    : await syncGarminSnapshot(userId, { force: input.category === "all" });
+  const snap = offiziell
+    ? await (await import("./garminLesen")).gespeicherterSchnappschuss(userId, input.date)
+    : input.date
+      ? await fetchGarminSnapshot(userId, datum)
+      : await syncGarminSnapshot(userId, { force: input.category === "all" });
+  const nochNichts = "Dazu hat Garmin noch nichts geschickt. Neue Werte kommen von selbst, kurz nachdem die Uhr synchronisiert hat.";
+  if (!snap && offiziell) return nochNichts;
   if (!snap) return "Deine Uhr hat aktuell keine Kennzahlen geliefert (moeglicherweise noch nicht synchronisiert).";
 
   const teile: string[] = [];
@@ -856,6 +874,7 @@ async function kennzahlen(userId: string, input: LiveGarminToolInput): Promise<s
     );
   }
 
+  if (teile.length === 0 && offiziell) return nochNichts;
   if (teile.length === 0) {
     // Ehrlich benennen, WARUM nichts kam — nicht jedes Garmin-Geraet rechnet
     // jede Kennzahl (Hill Score und Endurance Score z.B. nur auf neueren
@@ -863,5 +882,8 @@ async function kennzahlen(userId: string, input: LiveGarminToolInput): Promise<s
     const grund = snap.fehlgeschlagen.length > 0 ? ` (${snap.fehlgeschlagen.slice(0, 2).join("; ")})` : "";
     return `Fuer ${datum} liefert Garmin dazu keinen Wert${grund}. Abgefragt wurden: ${snap.erfolgreich.join(", ") || "nichts"}.`;
   }
-  return `Garmin (${snap.date}): ${teile.join(" | ")}`;
+  // Offiziell gibt es Trainingsstatus, Readiness, Prognosen und Rekorde nicht —
+  // sonst haelt der Coach das Fehlen fuer eine Luecke von heute.
+  const ohne = offiziell && (alles || c === "training_status") ? " | Trainingsstatus, Readiness, Prognosen und Bestleistungen gibt Garmin über die offizielle Verbindung nicht weiter." : "";
+  return `Garmin (${snap.date}): ${teile.join(" | ")}${ohne}`;
 }

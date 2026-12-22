@@ -103,6 +103,8 @@ export type FitDetail = {
   watt: { avg: number | null; norm: number | null; max: number | null };
   /** Kadenz in Schritten bzw. Umdrehungen je Minute, wie die Uhr sie zeigt. */
   cadence: number | null;
+  /** Die Aufzeichnung selbst, je Sekunde ein Wert (lib/garminFit.ts speichert sie). */
+  verlauf: WorkoutVerlauf | null;
 };
 
 /**
@@ -233,6 +235,7 @@ export function detailAusFitNachrichten(
       max: maxW != null && maxW > 0 && maxW < 5000 ? Math.round(maxW) : null,
     },
     cadence,
+    verlauf,
   };
 }
 
