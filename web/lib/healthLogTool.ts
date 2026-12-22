@@ -221,7 +221,7 @@ export const HEALTH_LOG_TOOL: Anthropic.Tool = {
       symptome: {
         type: "array",
         description:
-          "Krankheitszeichen, die der Athlet nennt — auch beilaeufig ('hab Husten', 'Druck auf der Brust', 'hab erbrochen', 'Fieber 38.5'). Trag sie fuer den Tag ein, an dem er sie hat (seit gestern: auch gestern). Nur Namen aus der Liste; Fieber als Symptom, die Temperatur nennst du im Text. stufe: 1 = vorhanden, 2 = leicht, 3 = mittel, 4 = stark. Die Sperre rechnet daraus selbst: unterhalb des Halses heisst Trainingspause bis 48 h symptomfrei, oberhalb leichtes Training ohne Intensitaet. Sie bleibt, bis du symptomfrei eintraegst. Sagt er auf deine Nachfrage, es sei noch da, trag dieselben Symptome fuer heute ein.",
+          "Krankheitszeichen, die der Athlet nennt — auch beilaeufig ('hab Husten', 'Druck auf der Brust', 'hab erbrochen', 'Fieber 38.5'). Trag sie fuer den Tag ein, an dem er sie hat (seit gestern: auch gestern). Nur Namen aus der Liste; Fieber als Symptom, die Temperatur nennst du im Text. stufe: 1 = vorhanden, 2 = leicht, 3 = mittel, 4 = stark. Die Sperre rechnet daraus selbst: unterhalb des Halses heisst Trainingspause bis 48 h symptomfrei, oberhalb leichtes Training ohne Intensitaet. Sie bleibt, bis du symptomfrei eintraegst. Fuer heute nur, was er HEUTE selbst sagt: schreib nie einen frueheren Eintrag fort, auch nicht, wenn die Krankheit noch offen ist — frag zuerst. Bestaetigt er dann, dass es noch da ist, trag dieselben Symptome fuer heute ein.",
         items: {
           type: "object",
           properties: {

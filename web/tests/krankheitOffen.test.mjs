@@ -52,7 +52,20 @@ test("der Fall vom 22.12.: Husten am 19.12., seither nichts — offen, Trainings
   const k = krankheitAus(tage, "2026-12-22");
   assert.match(k.text, /Trainingsstopp/);
   assert.match(k.text, /Offen seit 2026-12-19, letzter Eintrag 2026-12-19/);
-  assert.match(k.text, /Fuer heute ist noch nichts eingetragen/);
+});
+
+// Modellprobe vom 22.12.: auf "Fuer heute ist noch nichts eingetragen." hin trug das Chat-Modell
+// den alten Husten ungefragt fuer heute ein. Der Satz verlangt die Frage, nicht den Eintrag.
+test("offen und heute nichts gesagt: der Kontext verlangt die Frage und verbietet das Fortschreiben", () => {
+  for (const name of ["Husten", "Halsschmerzen"]) {
+    const { text } = krankheitAus([krank("2026-12-19", name)], "2026-12-22");
+    assert.match(text, /im Chat fragst du ihn das kurz in dieser Antwort/, name);
+    assert.match(text, /nur eingetragen, was er heute selbst sagt, nie ein alter Eintrag fortgeschrieben/, name);
+    assert.doesNotMatch(text, /noch nichts eingetragen/, name);
+  }
+  const heute = krankheitAus([krank("2026-12-22", "Husten")], "2026-12-22").text;
+  assert.doesNotMatch(heute, /fragst du/, "heute gesagt: keine Frage");
+  assert.match(HEALTH_LOG_TOOL.input_schema.properties.symptome.description, /nur, was er HEUTE selbst sagt: schreib nie einen frueheren Eintrag fort/);
 });
 
 test("oberhalb des Halses bleibt ebenso offen, nur ohne Stopp", () => {

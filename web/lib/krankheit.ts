@@ -126,6 +126,16 @@ function shift(iso: string, tage: number): string {
   return new Date(Date.UTC(j, m - 1, t + tage)).toISOString().slice(0, 10);
 }
 
+/**
+ * Offen, aber fuer heute nichts gesagt. Ein Auftrag zu FRAGEN: auf "noch nichts
+ * eingetragen" hin schrieb das Chat-Modell den Husten vom 19.12. ungefragt fuer den
+ * 22.12. fort (Modellprobe, 22.12.2026). "Im Chat", weil derselbe Kontext auch in den
+ * Planlauf und in die Nachricht nach der Einheit geht.
+ */
+const HEUTE_OFFEN =
+  "Wie es heute ist, hat er noch nicht gesagt: im Chat fragst du ihn das kurz in dieser Antwort (ausser er sagt es gerade oder du hast heute schon gefragt). " +
+  "Fuer heute wird nur eingetragen, was er heute selbst sagt, nie ein alter Eintrag fortgeschrieben.";
+
 const spaeter = (a: string, b: string): string => (a > b ? a : b);
 
 type Zeichen = { tag: string; name: string; text: string; tempC: number | null; unterhalb: boolean; verfaellt: boolean };
@@ -197,7 +207,7 @@ export function krankheitAus(tage: { date: string; tagesDetail?: TagesDetail | n
 
   const offenSatz = offenSeit
     ? ` Offen seit ${offenSeit}, letzter Eintrag ${offen[0].tag}: das gilt, bis er sagt, dass er wieder gesund ist, auch ohne neuen Eintrag. ` +
-      (heuteEingetragen ? "Fuer heute ist es eingetragen." : "Fuer heute ist noch nichts eingetragen.")
+      (heuteEingetragen ? "Fuer heute ist es eingetragen." : HEUTE_OFFEN)
     : "";
   const arztSatz =
     arztOffen.length > 0
