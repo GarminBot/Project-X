@@ -157,6 +157,23 @@ test("Schwimmen: Pace als zweites Ziel, Pausen im Becken, keine Pause geht verlo
   assert.match(trainingVerluste(SCHWIMMEN)[0].text, /keine Puls-Vorgabe/);
 });
 
+test("Schwimmen: eine geschwommene Pause am Ende des Blocks steht nicht ein zweites Mal danach", () => {
+  const plan = (pause) => ({
+    sport: "swimming",
+    steps: [
+      { kind: "repeat", iterations: 4, steps: [{ kind: "single", stepType: "interval", distanceMeters: 100 }, { kind: "single", ...pause }] },
+      { kind: "single", stepType: "interval", distanceMeters: 200 },
+    ],
+  });
+  for (const stepType of ["recovery", "rest"]) {
+    const s = schritte(baueTraining("S", plan({ stepType, distanceMeters: 50, description: "locker" }), ID));
+    assert.deepEqual(s.map((x) => x.type), ["WorkoutRepeatStep", "WorkoutStep"], stepType);
+    assert.deepEqual([s[0].steps[1].durationType, s[0].steps[1].durationValue, s[0].steps[1].intensity], ["DISTANCE", 50, "RECOVERY"], "als Ruhe liesse die Uhr sie weg");
+  }
+  // Die Pause auf Zeit laesst die Uhr weg, also steht sie danach.
+  assert.equal(schritte(baueTraining("S", plan({ stepType: "rest", durationMinutes: 0.5 }), ID)).length, 3);
+});
+
 test("Arten, die Garmin nicht fuehrt, gehen unter der naechsten — und das steht dabei", () => {
   const plan = (sport) => ({ sport, steps: [{ kind: "single", stepType: "interval", durationMinutes: 60, target: { type: "heart_rate", min: 110, max: 130 } }] });
   for (const [sport, art, statt] of [["hiking", "RUNNING", "Laufen"], ["rowing", "CARDIO_TRAINING", "Cardio"], ["yoga", "YOGA", null], ["cycling", "CYCLING", null]]) {
@@ -325,6 +342,28 @@ test("laesst sich das alte nicht loeschen, obwohl es noch da ist, kommt kein zwe
   assert.equal(e.ok, false);
   assert.match(e.error, /kein zweiter angelegt/);
   assert.equal(g.trainings.size, 1);
+});
+
+test("lehnt Garmin gerade ALLES ab, gilt das alte Training nicht als geloescht", async (t) => {
+  const userId = await konto(t);
+  let gesperrt = true;
+  const g = garmin(t, { stoere: (name) => (gesperrt && !name.endsWith("/user/permissions") ? new Response("", { status: 403 }) : null) });
+  g.trainings.set("611", { workoutName: "alt" });
+  g.termine.set("612", { scheduleId: 612, workoutId: 611, date: heute });
+  const r = await zeile(userId, { watchStatus: "pushed", garminWorkoutId: "611", garminScheduleId: "612" });
+  assert.equal((await gw.pushWorkoutToWatch(userId, r)).ok, false);
+  const n = await lies(r.id);
+  assert.deepEqual([n.garminWorkoutId, n.garminScheduleId], ["611", "612"], "ohne die Kennungen laege es fuer immer auf der Uhr");
+  // Beim Entfernen und Aufraeumen ist es am schlimmsten: danach kennt sie niemand mehr.
+  assert.equal((await gw.removeWorkoutFromWatch(userId, n)).ok, false);
+  assert.equal((await lies(r.id)).garminWorkoutId, "611");
+  await gw.removeStaleWatchEntries(userId, [n]);
+  assert.equal(await gw.raeumeWatchWaisen(userId), 0);
+  const [p] = await db.select().from(athleteProfiles).where(eq(athleteProfiles.userId, userId));
+  assert.equal(p.watchOrphans.length, 1);
+  gesperrt = false;
+  assert.deepEqual(await gw.pushWorkoutToWatch(userId, n), { ok: true });
+  assert.deepEqual(aufDerUhr(g), [[heute, "Lauf"]]);
 });
 
 test("lehnt Garmin die Ziele ab, kommt die Einheit ohne sie — und der Athlet erfaehrt es", async (t) => {

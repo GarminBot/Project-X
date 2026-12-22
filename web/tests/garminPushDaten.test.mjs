@@ -34,6 +34,9 @@ test("Kraft ohne Distanz und Puls ergibt leere Werte, keine Nullen", () => {
   assert.equal("calories" in a, false, "nur aktive Kalorien — die ganzen stehen in der Aufzeichnung");
   assert.equal(aktivitaetAus({ activityId: 78, startTimeInSeconds: START, manual: true, activeKilocalories: 300 }).calories, 300);
   assert.equal(aktivitaetAus({ activityId: "abc", startTimeInSeconds: START }), null);
+  // Bei einer von Hand erfassten Einheit ist nur die summaryId zugesagt.
+  assert.equal(aktivitaetAus({ summaryId: "79", startTimeInSeconds: START, manual: true }).externalId, "garmin-79");
+  assert.equal(aktivitaetAus({ summaryId: "79-file", startTimeInSeconds: START }), null, "eine Aufzeichnung ist keine Einheit");
   assert.equal(aktivitaetAus({ activityId: 5 }), null, "ohne Startzeit keine Einheit");
 });
 

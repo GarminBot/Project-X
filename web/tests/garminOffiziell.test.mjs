@@ -220,6 +220,51 @@ test("trennen meldet bei Garmin ab — ausser ein zweites Konto haengt an dersel
   assert.equal(aufrufe.length, 0);
 });
 
+test("neu verbunden mit einem ANDEREN Garmin-Konto: das alte wird abgemeldet, sein Rest verfaellt", async (t) => {
+  const alt = `g-${eindeutig()}`;
+  const userId = await konto(t, { externalId: alt, meta: { weg: "offiziell", autoPushWorkouts: true } });
+  const { garminPushEingang } = await import("../db/schema.ts");
+  const wartet = () => db.select().from(garminPushEingang).where(eq(garminPushEingang.userId, userId));
+  await db.insert(garminPushEingang).values({ userId, art: "dailies", inhalt: [{ userId: alt }] });
+
+  // Dasselbe Konto noch einmal: nichts wird abgemeldet, nichts verworfen.
+  let aufrufe = garmin(t, { id: alt });
+  await g.verbindeOffiziell(userId, TOKEN);
+  assert.equal(aufrufe.some((a) => a.methode === "DELETE"), false);
+  assert.equal((await wartet()).length, 1);
+
+  const neu = `g-${eindeutig()}`;
+  aufrufe = garmin(t, { id: neu });
+  await g.verbindeOffiziell(userId, { ...TOKEN, access_token: "a2", refresh_token: "r2" });
+  const ab = aufrufe.filter((a) => a.methode === "DELETE");
+  assert.deepEqual(ab.map((a) => a.pfad), ["/partner-gateway/rest/user/registration"]);
+  assert.equal(ab[0].kopf.Authorization, "Bearer a1", "mit dem Token des ALTEN Kontos — mit dem neuen meldeten wir das neue ab");
+  assert.equal((await wartet()).length, 0);
+  const c = await getConnection(userId, "garmin");
+  assert.deepEqual([c.externalId, decrypt(c.accessTokenEnc), c.meta.autoPushWorkouts], [neu, "a2", true]);
+});
+
+test("Token-Erneuerung ueberholt: ein getrenntes Konto bleibt getrennt, ein neu verbundenes behaelt sein Token", async (t) => {
+  const abgelaufen = { externalId: `g-${eindeutig()}`, meta: { weg: "offiziell" }, expiresAt: new Date(Date.now() - 60_000) };
+  const waehrenddessen = (tu) => {
+    globalThis.fetch = async () => {
+      await tu();
+      return Response.json({ access_token: "spaet", refresh_token: "spaet-r", expires_in: 86_400 });
+    };
+  };
+  const a = await konto(t, abgelaufen);
+  waehrenddessen(() => db.delete(connections).where(eq(connections.userId, a)));
+  await assert.rejects(() => frischesToken(a, "garmin"), NichtVerbundenError);
+  assert.equal((await getConnection(a, "garmin")) ?? null, null, "die Erneuerung legt die Verbindung nicht wieder an");
+
+  const b = await konto(t, abgelaufen);
+  waehrenddessen(() =>
+    db.update(connections).set({ accessTokenEnc: encrypt("frisch"), refreshTokenEnc: encrypt("frisch-r"), expiresAt: new Date(Date.now() + 86_400_000) }).where(eq(connections.userId, b)),
+  );
+  assert.equal(await frischesToken(b, "garmin"), "frisch");
+  assert.equal(decrypt((await getConnection(b, "garmin")).refreshTokenEnc), "frisch-r");
+});
+
 test("trennen gelingt auch, wenn Garmin nicht antwortet", async (t) => {
   const userId = await konto(t, { externalId: `g-${eindeutig()}`, meta: { weg: "offiziell" } });
   garmin(t, { abmelden: 503 });

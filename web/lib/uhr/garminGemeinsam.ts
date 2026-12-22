@@ -119,7 +119,7 @@ export function pruefeBlock(step: Extract<WatchStep, { kind: "repeat" }>, positi
  */
 export type UhrZugang = {
   /** Die Nutzlast bauen. Wirft WatchPlanValidationError, bevor etwas an Garmin geht. */
-  baue(title: string, plan: WatchPlan, plannedWorkoutId: string, opts?: { einfach?: boolean }): Promise<unknown>;
+  baue(title: string, plan: WatchPlan, plannedWorkoutId: string, opts?: { katalog?: boolean; ziele?: boolean }): Promise<unknown>;
   /** Das Workout anlegen; gibt Garmins Kennung zurueck. */
   anlegen(nutzlast: unknown): Promise<string>;
   /** Auf einen Kalendertag legen; gibt die Termin-Kennung zurueck, soweit Garmin sie nennt. */

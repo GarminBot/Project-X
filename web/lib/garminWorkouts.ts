@@ -215,7 +215,7 @@ function watchErrorMessage(err: unknown): string {
 /** Der alte Weg: das SDK hinter derselben Schnittstelle wie die Training API. */
 function sdkZugang(sdk: GarminConnectSDK): UhrZugang {
   return {
-    baue: (title, plan, id, opts) => buildCreateWorkoutInput(sdk, title, plan, id, opts?.einfach ? { katalog: false } : undefined),
+    baue: (title, plan, id, opts) => buildCreateWorkoutInput(sdk, title, plan, id, opts),
     anlegen: async (nutzlast) => String((await sdk.workouts.create(nutzlast as WorkoutCreateRequest)).workoutId),
     einplanen: async (workoutId, datum) => {
       const termin = await sdk.workouts.schedule({ workoutId, date: datum });
@@ -413,6 +413,7 @@ async function pushWorkoutOhneSperre(uhr: UhrZugang, workout: PushZeile, reservi
   // denselben Text, im selben Moment wie vor dem Umbau.
   const abbildung = bildeAb(workout.watchPlan, GARMIN, workout.schwellen ?? null, { startTime: workout.startTime ?? null });
   const zusatz: Verlust[] = uhr.verluste(abbildung.plan);
+  const kraft = istKraftFamilie(abbildung.plan.sport);
   // BAUEN, BEVOR ETWAS GELOESCHT WIRD (22.12.2026). Vorher fiel eine
   // unbrauchbare Struktur erst nach dem Raeumen auf: das bisherige Training war
   // weg, das neue kam nie, und die Uhr war fuer den Tag leer.
@@ -464,10 +465,11 @@ async function pushWorkoutOhneSperre(uhr: UhrZugang, workout: PushZeile, reservi
       // auch die Zielbereiche. Lieber das auf der Uhr als gar nichts, und der
       // Athlet erfaehrt, was fehlt. Bei einer Ablehnung ist nichts angelegt
       // worden — kein Doppel moeglich.
-      const verlust = istAblehnung(err) ? uhr.einfacher(abbildung.plan) : null;
-      if (!verlust) throw err;
+      const ohne = kraft && istAblehnung(err) ? { katalog: false } : istAblehnung(err) ? { ziele: false } : null;
+      const verlust = ohne ? uhr.einfacher(abbildung.plan) : null;
+      if (!ohne || !verlust) throw err;
       console.warn(`pushWorkoutOhneSperre: Garmin lehnt "${workout.title}" ab (${err instanceof Error ? err.message : err}) — zweiter Versuch einfacher.`);
-      angelegt = await uhr.anlegen(await uhr.baue(workout.title, abbildung.plan, workout.id, { einfach: true }));
+      angelegt = await uhr.anlegen(await uhr.baue(workout.title, abbildung.plan, workout.id, ohne));
       zusatz.push(verlust);
     }
     // DIE KENNUNG SPEICHERN, BEVOR DAS TRAINING AUF DEN TAG KOMMT (22.12.2026).

@@ -120,6 +120,15 @@ test("geladen wird nur von Garmins API, ohne Weiterleitung", async (t) => {
   assert.equal(init, null, "gar nicht erst angefragt");
   await assert.rejects(() => ladeAufzeichnung("https://apis.garmin.com/f"), (e) => e.art === "weg");
   assert.equal(init.redirect, "error");
+  // Stockt die Datei MITTEN im Inhalt, muss der Abruf enden: die Frist von
+  // anbieterFetch gilt nur, bis die Antwort beginnt.
+  const echteFrist = AbortSignal.timeout;
+  t.after(() => (AbortSignal.timeout = echteFrist));
+  AbortSignal.timeout = () => echteFrist.call(AbortSignal, 50);
+  globalThis.fetch = async (_url, i) =>
+    new Response(new ReadableStream({ start: (c) => i.signal.addEventListener("abort", () => c.error(i.signal.reason)) }), { status: 200 });
+  await assert.rejects(() => ladeAufzeichnung("https://apis.garmin.com/f"), (e) => e.name === "TimeoutError");
+  AbortSignal.timeout = echteFrist;
   globalThis.fetch = async () => new Response("", { status: 429 });
   await assert.rejects(() => ladeAufzeichnung("https://apis.garmin.com/f"), (e) => e.art === "pause");
   globalThis.fetch = async () => new Response("", { status: 502 });

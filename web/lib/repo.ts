@@ -3941,9 +3941,9 @@ export async function verschiebePlannedWorkout(
 // (das Tool-Schema lässt den Coach die Uhr-Struktur direkt mitliefern,
 // siehe lib/watchStepSchema.ts) — ohne watchPlan ist die Einheit nicht
 // uhr-tauglich (z.B. Ruhetag, Vereinstraining). Die Garmin-IDs eines evtl.
-// vorher gepushten Eintrags werden immer zurückgesetzt (der alte Uhr-
-// Eintrag passt inhaltlich nicht mehr; die Entfernung von der Uhr selbst
-// übernimmt der Aufrufer VOR diesem Call, siehe lib/planEditTool.ts) —
+// vorher gepushten Eintrags bleiben stehen: der alte Uhr-Eintrag passt
+// inhaltlich nicht mehr, und über sie findet und ersetzt ihn der nächste
+// Push, falls der Aufrufer ihn nicht schon entfernt hat (lib/planEditTool.ts).
 // Status "pending_approval" heisst: bereit für die Uhr, Push erfolgt über
 // push_workout_to_watch oder den Button auf /plan.
 export async function setPlannedWorkout(

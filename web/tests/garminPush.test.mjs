@@ -269,6 +269,98 @@ test("Gesundheit: jede Meldung ergaenzt den Tag, keine loescht einen Wert der an
   assert.equal((await getLatestGarminSnapshot(userId)).payload.vo2maxRunning, 53);
 });
 
+test("eine wiederholte aeltere Lieferung ueberschreibt nichts Neueres", async (t) => {
+  const g = `g-${eindeutig()}`;
+  const userId = await konto(t, g);
+  const tag = (steps, stunden, puls) => ({ userId: g, calendarDate: "2026-12-20", steps, restingHeartRateInBeatsPerMinute: puls, durationInSeconds: stunden * 3600 });
+  const stand = async () => {
+    const [m] = await db.select().from(garminMetrics).where(eq(garminMetrics.userId, userId));
+    const [h] = await db.select().from(healthMetrics).where(eq(healthMetrics.userId, userId));
+    return [m.payload.steps, m.payload.restingHr, h.restingHr];
+  };
+  await nimmPushAn({ dailies: [tag(9000, 20, 47)] });
+  await verarbeiteEingang({ userId });
+  await nimmPushAn({ dailies: [tag(4000, 12, 52)] });
+  await verarbeiteEingang({ userId });
+  assert.deepEqual(await stand(), [9000, 47, 47], "der Mittag kommt nach dem Abend");
+  // Auch innerhalb EINER Lieferung zaehlt, wie weit der Tag reicht.
+  await nimmPushAn({ dailies: [tag(11_000, 24, 46), tag(9500, 21, 48)] });
+  await verarbeiteEingang({ userId });
+  assert.deepEqual(await stand(), [11_000, 46, 46]);
+  // Eine berichtigte Fassung desselben ganzen Tages gilt.
+  await nimmPushAn({ dailies: [tag(11_200, 24, 45)] });
+  await verarbeiteEingang({ userId });
+  assert.deepEqual(await stand(), [11_200, 45, 45]);
+});
+
+test("in Garmin Connect bearbeitet: die urspruengliche Fassung kommt nicht mehr dagegen an", async (t) => {
+  const g = `g-${eindeutig()}`;
+  const userId = await konto(t, g);
+  const titel = async () => (await einheiten(userId)).map((a) => a.title);
+  await nimmPushAn({ activities: [lauf(g, 530)] });
+  await verarbeiteEingang({ userId });
+  await nimmPushAn({ manuallyUpdatedActivities: [lauf(g, 530, { activityName: "Hausrunde" })] });
+  await verarbeiteEingang({ userId });
+  await nimmPushAn({ activities: [lauf(g, 530)] });
+  await verarbeiteEingang({ userId });
+  assert.deepEqual(await titel(), ["Hausrunde"]);
+  // Der Merker traegt keine Werte des Athleten mehr und haelt keinen Lauf auf.
+  const [m] = await wartend(userId);
+  assert.deepEqual([m.inhalt, m.versuche], [[], MAX_VERSUCHE]);
+  // Eine zweite Bearbeitung gilt wieder.
+  await nimmPushAn({ manuallyUpdatedActivities: [lauf(g, 530, { activityName: "Seerunde" })] });
+  await verarbeiteEingang({ userId });
+  assert.deepEqual(await titel(), ["Seerunde"]);
+});
+
+test("scheiterte die Bearbeitung endgueltig, fehlt die Einheit trotzdem nicht", async (t) => {
+  const g = `g-${eindeutig()}`;
+  const userId = await konto(t, g);
+  await db.insert(garminPushEingang).values({ userId, art: "manuallyUpdatedActivities", kennung: "531", inhalt: [lauf(g, 531)], versuche: MAX_VERSUCHE, fehler: "kaputt" });
+  await nimmPushAn({ activities: [lauf(g, 531)] });
+  await verarbeiteEingang({ userId });
+  assert.equal((await einheiten(userId)).length, 1);
+});
+
+test("von Hand erfasst und ohne activityId: die Einheit kommt an und wartet auf keine Datei", async (t) => {
+  const g = `g-${eindeutig()}`;
+  const userId = await konto(t, g);
+  await nimmPushAn({ manuallyUpdatedActivities: [lauf(g, undefined, { summaryId: "532", manual: true })] });
+  await verarbeiteEingang({ userId });
+  const [a] = await einheiten(userId);
+  assert.equal(a.externalId, "garmin-532");
+  assert.ok(a.garminDetailAt);
+});
+
+test("die Datenbank setzt beim Sichern der Aufzeichnung aus: ausgewertet wird sie trotzdem", async (t) => {
+  // Garmin gibt jede Datei genau einmal heraus; ein zweiter Abruf bekommt nichts.
+  const echt = db.update;
+  t.after(() => (db.update = echt));
+  for (const [ausfaelle, id] of [[1, 533], [99, 534]]) {
+    const g = `g-${eindeutig()}`;
+    const userId = await konto(t, g);
+    const geholt = garminDateien(baueLauf());
+    await nimmPushAn({ activities: [lauf(g, id)], activityFiles: [datei(g, id)] });
+    let nochmal = ausfaelle;
+    db.update = function (tabelle) {
+      const u = echt.call(db, tabelle);
+      if (tabelle !== garminPushEingang) return u;
+      const set = u.set.bind(u);
+      u.set = (werte) => {
+        if (werte.datei && nochmal-- > 0) throw new Error("connection terminated");
+        return set(werte);
+      };
+      return u;
+    };
+    await verarbeiteEingang({ userId });
+    db.update = echt;
+    assert.ok(nochmal < ausfaelle, "der Ausfall hat stattgefunden");
+    assert.equal(geholt.length, 1);
+    assert.equal((await einheiten(userId))[0].garminDetail?.trainingseffektAerob, 3.2, `${ausfaelle} Ausfaelle`);
+    assert.equal((await wartend(userId)).length, 0);
+  }
+});
+
 test("Abmeldung: geglaubt wird sie erst, wenn Garmin unser Token abweist, und geloescht wird nichts", async (t) => {
   const g = `g-${eindeutig()}`;
   const userId = await konto(t, g);

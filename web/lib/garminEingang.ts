@@ -4,7 +4,7 @@
 // der Reihe nach heraus, verarbeitet und loescht sie (lib/garminPush.ts). Bricht
 // er ab, verfaellt die Reservierung, und der naechste Takt macht weiter.
 
-import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { activities, deletedActivities, garminPushEingang, healthMetrics } from "@/db/schema";
 
@@ -78,11 +78,24 @@ export async function alsMerkerBehalten(id: string): Promise<void> {
   await db.update(garminPushEingang).set({ inhalt: [], versuche: MAX_VERSUCHE, beanspruchtAm: null, fehler: null }).where(eq(garminPushEingang.id, id));
 }
 
+/**
+ * Nur eine GESPEICHERTE Bearbeitung zaehlt. Wartet sie noch, darf die
+ * urspruengliche Fassung hinein und wird danach ueberschrieben; waere sie
+ * endgueltig gescheitert, fehlte die Einheit sonst ganz.
+ */
 export async function istBearbeitet(userId: string, kennung: string): Promise<boolean> {
   const [z] = await db
     .select({ id: garminPushEingang.id })
     .from(garminPushEingang)
-    .where(and(eq(garminPushEingang.userId, userId), eq(garminPushEingang.art, "manuallyUpdatedActivities"), eq(garminPushEingang.kennung, kennung)))
+    .where(
+      and(
+        eq(garminPushEingang.userId, userId),
+        eq(garminPushEingang.art, "manuallyUpdatedActivities"),
+        eq(garminPushEingang.kennung, kennung),
+        gte(garminPushEingang.versuche, MAX_VERSUCHE),
+        isNull(garminPushEingang.fehler),
+      ),
+    )
     .limit(1);
   return z != null;
 }

@@ -156,7 +156,7 @@ async function entferne(ruf: Aufruf, pfad: string): Promise<void> {
 
 function zugang(ruf: Aufruf): UhrZugang {
   return {
-    baue: async (title, plan, id, opts) => baueTraining(title, plan, id, opts),
+    baue: async (title, plan, id, opts) => baueTraining(title, plan, id, { einfach: opts?.katalog === false || opts?.ziele === false }),
     verluste: trainingVerluste,
     einfacher: einfacherVerlust,
     anlegen: async (nutzlast) => {
