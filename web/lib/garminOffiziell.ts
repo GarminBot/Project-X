@@ -35,6 +35,7 @@ import {
   merkeAnbieterSperre,
   merkeSyncSpur,
   setzeGarminMeta,
+  setzeUhrFehlschlaegeZurueck,
   setzeUhrFelderZurueck,
   updateAthleteProfile,
   upsertConnection,
@@ -169,6 +170,9 @@ export async function setzeGarminRechte(userId: string, rechte: GarminRecht[]): 
     if (offen) werte.garminVerlauf = verlauf;
   }
   await setzeGarminMeta(userId, werte);
+  // Trainings auf die Uhr sind jetzt erlaubt: was daran gescheitert ist,
+  // bekommt neue Versuche, statt nach fuenf Absagen liegenzubleiben.
+  if (vorher && !vorher.includes("WORKOUT_IMPORT") && rechte.includes("WORKOUT_IMPORT")) await setzeUhrFehlschlaegeZurueck(userId);
 }
 
 // ── VERBINDEN ───────────────────────────────────────────────────────────────

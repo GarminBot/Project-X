@@ -19,9 +19,14 @@
 // dazu gefuehrt, dass Schlaf und HRV an ALLEN Tagen scheiterten, weil Garmin
 // fuer einzelne Felder null statt undefined liefert. Beim Aufraeumen waere ein
 // Validierungsfehler besonders bitter: dann sieht der Athlet wieder nichts.
+//
+// Beim offiziellen Weg kommt derselbe Tag aus der Training API
+// (lib/garminTraining.ts leseUhrTag), in derselben Form.
 import { garminRawGetAny } from "./garminConnect";
-import { markerRef, WORKOUT_MARKER } from "./garminWorkouts";
-import { getPlannedWorkouts } from "./repo";
+import { leseUhrTag } from "./garminTraining";
+import { istOffiziell } from "./garminWeg";
+import { getConnectionOhneToken, getPlannedWorkouts } from "./repo";
+import { markerRef, WORKOUT_MARKER } from "./uhr/garminGemeinsam";
 
 export type KalenderEintrag = {
   datum: string;
@@ -90,7 +95,7 @@ export async function holeKalenderTag(userId: string, datum: string): Promise<Ka
   if (Number.isNaN(tag.getTime())) return [];
   // Monat NULLBASIERT (Januar = 0) — dieselbe Falle wie im Wochenblock.
   const pfad = `/calendar-service/year/${tag.getUTCFullYear()}/month/${tag.getUTCMonth()}/day/${tag.getUTCDate()}/start/1`;
-  const payload = await garminRawGetAny(userId, pfad);
+  const payload = istOffiziell(await getConnectionOhneToken(userId, "garmin")) ? await leseUhrTag(userId, datum) : await garminRawGetAny(userId, pfad);
 
   // Unsere eigenen IDs EINMAL laden statt pro Eintrag — und ueber ALLE Tage,
   // nicht nur den gefragten: ein Workout, das wir fuer Montag fuehren, aber
