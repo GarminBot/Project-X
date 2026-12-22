@@ -5045,3 +5045,39 @@ export const mcpKonten = pgTable(
   },
   (t) => [uniqueIndex("mcp_konten_subscription").on(t.aboSubscriptionId).where(sql`${t.aboSubscriptionId} IS NOT NULL`)],
 );
+
+/**
+ * Der Eingang fuer Garmins Pushes (lib/garminPush.ts, offizielle Anbindung).
+ *
+ * Garmin schickt jede Einheit und jede Nacht von selbst und erwartet sofort ein
+ * 200. Was hier liegt, ist also schon quittiert und kommt NICHT noch einmal —
+ * deshalb zuerst ablegen, dann antworten, dann verarbeiten. Verarbeitete Zeilen
+ * werden geloescht.
+ */
+export const garminPushEingang = pgTable(
+  "garmin_push_eingang",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Garmins Name der Art: activities, sleeps, activityFiles … */
+    art: text("art").notNull(),
+    /** Die Eintraege dieses Athleten aus einem Push, wie Garmin sie schickte. */
+    inhalt: jsonb("inhalt").$type<Record<string, unknown>[]>().notNull(),
+    /** Nur activityFiles: Garmins Kennung der Datei. */
+    kennung: text("kennung"),
+    /** Nur activityFiles: die geladene Aufzeichnung. Garmin gibt sie genau einmal heraus. */
+    datei: bytea("datei"),
+    empfangenAm: timestamp("empfangen_am", { withTimezone: true }).notNull().defaultNow(),
+    versuche: integer("versuche").notNull().default(0),
+    naechsterVersuchAm: timestamp("naechster_versuch_am", { withTimezone: true }).notNull().defaultNow(),
+    /** Ein Lauf arbeitet gerade daran; verfaellt von selbst. */
+    beanspruchtAm: timestamp("beansprucht_am", { withTimezone: true }),
+    fehler: text("fehler"),
+  },
+  (t) => [
+    index("garmin_push_eingang_offen").on(t.userId, t.naechsterVersuchAm),
+    index("garmin_push_eingang_alter").on(t.empfangenAm),
+  ],
+);

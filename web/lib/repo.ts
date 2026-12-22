@@ -6147,9 +6147,17 @@ export async function getGarminAutoPush(userId: string): Promise<boolean> {
 }
 
 export async function setGarminAutoPush(userId: string, enabled: boolean): Promise<void> {
-  const conn = await getConnectionOhneToken(userId, "garmin");
-  const meta = { ...((conn?.meta as Record<string, unknown> | null) ?? {}), autoPushWorkouts: enabled };
-  await upsertConnection(userId, "garmin", { meta });
+  // Atomar statt lesen-aendern-schreiben (22.12.2026): in meta steht auch,
+  // ueber welchen Weg das Konto verbunden ist (lib/garminWeg.ts). Ein
+  // gleichzeitiger Schreiber durfte diese Marke nie verlieren.
+  const neu = { autoPushWorkouts: enabled };
+  await db
+    .insert(connectionsTable)
+    .values({ userId, provider: "garmin", meta: neu })
+    .onConflictDoUpdate({
+      target: [connectionsTable.userId, connectionsTable.provider],
+      set: { meta: sql`coalesce(${connectionsTable.meta}, '{}'::jsonb) || ${JSON.stringify(neu)}::jsonb` },
+    });
 }
 
 // Wartezustand zwischen "erstes Essensfoto geschickt" und "Zeigefinger-Länge
@@ -6272,6 +6280,55 @@ export async function getUserIdByExternalId(provider: ConnectionProvider, extern
     .where(and(eq(connectionsTable.provider, provider), eq(connectionsTable.externalId, externalId)))
     .limit(1);
   return row?.userId;
+}
+
+/**
+ * Alle Konten, die OFFIZIELL mit diesem Garmin-Nutzer verbunden sind.
+ *
+ * Eine Liste statt einer Zeile: dieselbe Garmin-Uhr kann an zwei
+ * sniixx-Konten haengen (Testkonto, neues Konto nach einem Neuanfang). Ein
+ * Push traegt nur Garmins Nutzer-ID — mit `limit 1` bekaeme eines der beiden
+ * zufaellig nichts. Verbindungen ueber den alten Weg tragen in external_id
+ * eine E-Mail-Adresse und zaehlen hier nicht (lib/garminWeg.ts).
+ */
+export async function getGarminOffizielleNutzer(garminNutzerId: string): Promise<string[]> {
+  const rows = await db
+    .select({ userId: connectionsTable.userId })
+    .from(connectionsTable)
+    .where(
+      and(
+        eq(connectionsTable.provider, "garmin"),
+        eq(connectionsTable.externalId, garminNutzerId),
+        sql`${connectionsTable.meta} ->> 'weg' = 'offiziell'`,
+      ),
+    );
+  return rows.map((r) => r.userId);
+}
+
+/**
+ * Einzelne Schluessel in connections.meta der Garmin-Zeile setzen oder
+ * entfernen, atomar und nur bei einer offiziellen Verbindung. Der Rest von
+ * meta (Auto-Push, Sync-Spur, Sperren) bleibt, wie er im Moment des Schreibens
+ * ist. Gibt false zurueck, wenn es keine solche Verbindung (mehr) gibt.
+ */
+export async function setzeGarminMeta(userId: string, werte: Record<string, unknown>): Promise<boolean> {
+  // Als Postgres-Liste geschrieben ("{a,b}"): die Schluessel sind Konstanten aus dem Code.
+  const weg = `{${Object.entries(werte).filter(([, v]) => v === null).map(([k]) => k).join(",")}}`;
+  const neu = Object.fromEntries(Object.entries(werte).filter(([, v]) => v !== null && v !== undefined));
+  const rows = await db
+    .update(connectionsTable)
+    .set({
+      meta: sql`(coalesce(${connectionsTable.meta}, '{}'::jsonb) || ${JSON.stringify(neu)}::jsonb) - ${weg}::text[]`,
+    })
+    .where(
+      and(
+        eq(connectionsTable.userId, userId),
+        eq(connectionsTable.provider, "garmin"),
+        sql`${connectionsTable.meta} ->> 'weg' = 'offiziell'`,
+      ),
+    )
+    .returning({ id: connectionsTable.id });
+  return rows.length > 0;
 }
 
 // Zeit- statt zählbasiert: der Coach soll nicht den gesamten Chatverlauf

@@ -27,6 +27,7 @@
 // Vercel hat jede Invocation ihren eigenen.
 
 import { TOKEN_FRIST_MS } from "./anbieterFetch";
+import { istOffiziell } from "./garminWeg";
 import {
   beanspruecheTokenRefresh,
   getConnection,
@@ -35,10 +36,14 @@ import {
 } from "./repo";
 
 /** Anbieter mit OAuth-Token. Kalender und Messenger laufen anders. */
-export type ZugangProvider = "strava" | "whoop" | "oura" | "polar" | "suunto" | "wahoo" | "zwift" | "coros" | "google_health";
+export type ZugangProvider = "strava" | "whoop" | "oura" | "polar" | "suunto" | "wahoo" | "zwift" | "coros" | "google_health" | "garmin";
 
 /** Der Athlet hat den Anbieter nicht (mehr) verbunden. */
 export class NichtVerbundenError extends Error {}
+
+/** Der Anbieter hat den Zugang beendet — nur neu verbinden hilft. */
+export class ZugangBeendetError extends Error {}
+const GARMIN_BEENDET = "Garmin hat den Zugang beendet — bitte unter Verbindungen neu mit Garmin verbinden.";
 
 /**
  * Wie der Anbieter im Klartext heisst.
@@ -57,6 +62,7 @@ const NAME: Record<ZugangProvider, string> = {
   zwift: "Zwift",
   coros: "COROS",
   google_health: "Google Health",
+  garmin: "Garmin",
 };
 
 /** Zwischen zwei Pruefungen, waehrend ein anderer Lauf erneuert. */
@@ -70,7 +76,13 @@ const REFRESH_POLL_MS = 250;
  * ein bereits abgelaufenes noch verlaengert, ist nicht belegt. Zwei Tage
  * Vorlauf heisst: irgendein Lauf in den letzten 48 Stunden reicht.
  */
-const VORLAUF_MS: Partial<Record<ZugangProvider, number>> = { coros: 2 * 24 * 60 * 60 * 1000 };
+const VORLAUF_MS: Partial<Record<ZugangProvider, number>> = {
+  coros: 2 * 24 * 60 * 60 * 1000,
+  // Garmin empfiehlt mindestens zehn Minuten Abstand zum Ablauf. Eine
+  // Viertelstunde, weil ein Uhr-Push mehrere Aufrufe hintereinander macht und
+  // das Token bis zum letzten gelten soll.
+  garmin: 15 * 60 * 1000,
+};
 
 /**
  * `access` ist OPTIONAL: COROS gibt bei der Erneuerung KEIN neues Token aus,
@@ -149,6 +161,20 @@ const ERNEUERN: Partial<Record<ZugangProvider, (refreshToken: string, aktuellesT
     // alte bleibt gueltig. Kaeme wider Erwarten eines mit, wird es genommen.
     return { access: r.access_token, refresh: r.refresh_token, gueltigBis: new Date(Date.now() + r.expires_in * 1000) };
   },
+  garmin: async (rt) => {
+    const { GarminZugangBeendet, refreshGarminToken } = await import("./garmin");
+    try {
+      const r = await refreshGarminToken(rt);
+      // Das Erneuerungs-Token wechselt bei JEDER Erneuerung (lib/garmin.ts).
+      return { access: r.access_token, refresh: r.refresh_token, gueltigBis: new Date(Date.now() + r.expires_in * 1000) };
+    } catch (err) {
+      if (err instanceof GarminZugangBeendet) {
+        console.warn(`Garmin-Zugang beendet: ${err.message}`);
+        throw new ZugangBeendetError(GARMIN_BEENDET);
+      }
+      throw err;
+    }
+  },
   // POLAR HAT KEINE ERNEUERUNG. Die AccessLink-Tokens laufen laut
   // Spezifikation nicht ab, und ein refresh_token gibt es gar nicht. Ein
   // Eintrag hier waere eine Erfindung.
@@ -177,10 +203,24 @@ export async function frischesToken(userId: string, provider: ZugangProvider): P
   const { decrypt, encrypt } = await import("./vault");
   const conn = await getConnection(userId, provider);
   if (!conn?.accessTokenEnc) throw new NichtVerbundenError(`${NAME[provider]} ist nicht verbunden.`);
+  // Garmin hat zwei Wege in derselben Zeile (lib/garminWeg.ts). Beim alten
+  // liegt hier das JSON-Paket des SDK — als Bearer-Token wertlos, und ein
+  // Erneuern damit waere ein Aufruf mit fremden Zugangsdaten.
+  if (provider === "garmin" && !istOffiziell(conn)) {
+    throw new NichtVerbundenError("Garmin ist nicht über die offizielle Anbindung verbunden.");
+  }
+  // Garmin hat gemeldet, dass der Athlet uns dort getrennt hat, und es stimmte
+  // (lib/garminPush.ts). Ein neues Verbinden loescht die Marke.
+  if (provider === "garmin" && (conn.meta as { garminBeendetAm?: unknown } | null)?.garminBeendetAm) {
+    throw new ZugangBeendetError(GARMIN_BEENDET);
+  }
 
-  const gueltigBis = conn.expiresAt ? new Date(conn.expiresAt).getTime() : 0;
-  // Kein Ablauf hinterlegt (Polar) oder noch eine Minute Luft: so lassen.
-  if (gueltigBis === 0 || gueltigBis > Date.now() + (VORLAUF_MS[provider] ?? 60_000)) return decrypt(conn.accessTokenEnc);
+  /** Gilt dieses Token noch lange genug? Kein Ablauf hinterlegt (Polar) heisst ja. */
+  const nochGut = (bis: Date | string | null | undefined): boolean => {
+    const ms = bis ? new Date(bis).getTime() : 0;
+    return ms === 0 || ms > Date.now() + (VORLAUF_MS[provider] ?? 60_000);
+  };
+  if (nochGut(conn.expiresAt)) return decrypt(conn.accessTokenEnc);
 
   const erneuern = ERNEUERN[provider];
   // Abgelaufen, aber der Anbieter kennt keine Erneuerung: mehr als das alte
@@ -211,15 +251,35 @@ export async function frischesToken(userId: string, provider: ZugangProvider): P
   }
 
   try {
-    const aktuell = decrypt(conn.accessTokenEnc);
-    const r = await erneuern(decrypt(conn.refreshTokenEnc), aktuell);
+    // ── NOCHMAL LESEN, JETZT WO WIR DRIN SIND (22.12.2026) ─────────────────
+    //
+    // `conn` stammt von VOR der Sperre. Wurde ein anderer Lauf genau dazwischen
+    // fertig, war die Sperre frei, und wir haetten mit einem Token erneuert,
+    // das er gerade verbraucht hat. Bei einem Einweg-Token (WHOOP, Garmin)
+    // waere die Verbindung danach tot.
+    const jetzt = await getConnection(userId, provider);
+    if (!jetzt?.accessTokenEnc) throw new NichtVerbundenError(`${NAME[provider]} ist nicht verbunden.`);
+    const aktuell = decrypt(jetzt.accessTokenEnc);
+    if (jetzt.accessTokenEnc !== conn.accessTokenEnc && nochGut(jetzt.expiresAt)) return aktuell;
+
+    const r = await erneuern(decrypt(jetzt.refreshTokenEnc ?? conn.refreshTokenEnc), aktuell);
     // Kein neues Token (COROS): das alte bleibt, nur der Ablauf wandert.
     const access = r.access ?? aktuell;
-    await upsertConnection(userId, provider, {
+    const neu = {
       accessTokenEnc: encrypt(access),
       ...(r.refresh ? { refreshTokenEnc: encrypt(r.refresh) } : {}),
       expiresAt: r.gueltigBis,
-    });
+    };
+    try {
+      await upsertConnection(userId, provider, neu);
+    } catch (err) {
+      // Das alte Erneuerungs-Token ist beim Anbieter bereits verbraucht. Geht
+      // das Speichern an einem kurzen Datenbankfehler verloren, muss der
+      // Athlet neu verbinden. Deshalb ein zweiter Versuch, dann erst werfen.
+      console.warn(`frischesToken(${provider}): Speichern fehlgeschlagen, zweiter Versuch:`, err instanceof Error ? err.message : err);
+      await new Promise((ok) => setTimeout(ok, 1_000));
+      await upsertConnection(userId, provider, neu);
+    }
     return access;
   } finally {
     await gibTokenRefreshFrei(userId, provider);

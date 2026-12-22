@@ -445,6 +445,14 @@ export async function loescheKontoUeberall(userId: string): Promise<void> {
   } catch (err) {
     console.warn("Strava-Freigabe beim Kontoloeschen nicht zurueckgezogen:", err);
   }
+  // Garmin ebenso, wenn offiziell verbunden: ohne Abmeldung schickte Garmin
+  // einem geloeschten Konto weiter Schlaf und Puls. Wirft nie.
+  try {
+    const { meldeOffiziellAb } = await import("../garminOffiziell");
+    await meldeOffiziellAb(userId);
+  } catch (err) {
+    console.warn("Garmin-Abmeldung beim Kontoloeschen fehlgeschlagen:", err);
+  }
 
   if (supabaseAktiv()) {
     const admin = supabaseAdmin();

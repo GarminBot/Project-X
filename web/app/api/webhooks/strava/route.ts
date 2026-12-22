@@ -31,7 +31,8 @@
 
 import { after } from "next/server";
 import { syncGarminActivitiesForUser } from "@/lib/garminConnect";
-import { getUserIdByExternalId } from "@/lib/repo";
+import { istOffiziell } from "@/lib/garminWeg";
+import { getConnectionOhneToken, getUserIdByExternalId } from "@/lib/repo";
 import { stravaVerifyToken } from "@/lib/stravaWebhook";
 import { loescheBeiStravaGeloeschte, loescheStravaNachEntzug, stravaEntzugBestaetigt } from "@/lib/stravaLoeschung";
 import { schreibeStravaBeschreibungen } from "@/lib/stravaBeschreibungAblauf";
@@ -148,7 +149,12 @@ export async function POST(req: Request) {
         // das kein Grund, die Rückmeldung ausfallen zu lassen — dann steht
         // eben nur die Strava-Zeile zur Verfügung.
         try {
-          await mitSyncSperre(userId, "garmin", () => syncGarminActivitiesForUser(userId), { warten: true });
+          // Offiziell verbunden: Garmin schickt die Aufzeichnung selbst
+          // (/api/webhooks/garmin), hier gibt es nichts zu holen.
+          const garmin = await getConnectionOhneToken(userId, "garmin");
+          if (!istOffiziell(garmin)) {
+            await mitSyncSperre(userId, "garmin", () => syncGarminActivitiesForUser(userId), { warten: true });
+          }
         } catch (err) {
           console.warn("Strava-Webhook: Garmin-Aktivitäten konnten nicht ergänzt werden:", err);
         }

@@ -717,6 +717,8 @@ export function zuRaeumendeUhrZeilen<T extends { date: string; pinned?: boolean 
 export async function removeStaleWatchEntries(
   userId: string,
   oldWorkouts: { garminWorkoutId: string | null; garminScheduleId: string | null }[],
+  /** Nach diesem Zeitpunkt keinen weiteren Eintrag beginnen; der Rest gilt als offen. */
+  opts: { bisMs?: number } = {},
 ): Promise<void> {
   const withSchedule = oldWorkouts.filter((w) => w.garminWorkoutId || w.garminScheduleId);
   if (withSchedule.length === 0) return;
@@ -735,6 +737,10 @@ export async function removeStaleWatchEntries(
 
   const offen: typeof withSchedule = [];
   for (const [i, w] of withSchedule.entries()) {
+    if (opts.bisMs != null && Date.now() > opts.bisMs) {
+      offen.push(...withSchedule.slice(i));
+      break;
+    }
     try {
       if (w.garminScheduleId) await restored.sdk.workouts.unschedule(w.garminScheduleId);
       if (w.garminWorkoutId) await restored.sdk.workouts.delete(w.garminWorkoutId);

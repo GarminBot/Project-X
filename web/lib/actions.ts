@@ -45,6 +45,7 @@ import {
   type ConnectionProvider,
   type ProfilSchreibErgebnis,
   getAthleteProfile,
+  getConnectionOhneToken,
   getPlannedWorkoutById,
   getPlannedWorkouts,
   getSourceOrder,
@@ -63,10 +64,10 @@ import {
   connectGarminForUser,
   getPendingGarminMfa,
   setPendingGarminMfa,
-  syncGarminForUser,
 } from "./garminConnect";
+import { istOffiziell } from "./garminWeg";
 import { pushWorkoutToWatch, removeStaleWatchEntries, removeWorkoutFromWatch } from "./garminWorkouts";
-import { mitSyncSperre, sendPostWorkoutFeedback, syncAllProviders, syncOuraForUser, syncPolarForUser, syncStravaForUser, syncSuuntoForUser, syncWhoopForUser } from "./sync";
+import { mitSyncSperre, sendPostWorkoutFeedback, syncAllProviders, syncGarminJeWeg, syncOuraForUser, syncPolarForUser, syncStravaForUser, syncSuuntoForUser, syncWhoopForUser } from "./sync";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { DOKUMENT_REGEL, ERNAEHRUNG_REGEL, GARMIN_LOGIN_REGEL, SYNC_REGEL, limitZuruecksetzen, pruefeUndZaehle, sperrText } from "./rateLimit";
 import { istErlaubterRueckweg } from "./oauthReturn";
@@ -583,7 +584,10 @@ export async function syncGoogleHealthAction() {
 }
 
 export async function syncGarminAction() {
-  await syncEinzeln("garmin", syncGarminForUser);
+  // Offiziell verbunden schreibt der Lauf seine Spur selbst (lib/garminOffiziell.ts).
+  const user = await requireUser();
+  const offiziell = istOffiziell(await getConnectionOhneToken(user.sub, "garmin"));
+  await syncEinzeln("garmin", syncGarminJeWeg, offiziell);
 }
 
 export async function syncZwiftAction() {
