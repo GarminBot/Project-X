@@ -78,11 +78,13 @@ import { chatAuftragFuer } from "./chatAuftrag";
 import { festeRegelnAuftrag, regelVerstoesse } from "./festeRegelnPruefung";
 import { makroplanAuftrag } from "./makroplan";
 import { blockmodellAm, katalogAm, wirksameBlockOption, type BlockOption } from "./grundmodell";
-import { netzFuerNeuaufbau } from "./wochenvertragNetz";
+import { lockerStattHart, netzFuerNeuaufbau } from "./wochenvertragNetz";
 import { aktiveTerminTage, decktTerminAb, istAktiv } from "./partnerTermine";
 import { rennserieAuftrag, rennserieBefunde } from "./rennserie";
 import { phasenTextOhneWiedereinstieg } from "./engines/phasenBehauptung";
 import { krankheitAus } from "./krankheit";
+import { ladeKrankheitsLage } from "./krankheitLaden";
+import { krankheitsAuftrag, krankheitsVerstoesse, wendeKrankheitAn } from "./krankheitSperre";
 import { beschwerdenAuftrag, normalisiereBeschwerden, sperreAus, sperrVerstoesseImVorschlag, wendeSperreAn } from "./beschwerden";
 import { sportwechselAuftragFuer } from "./sportwechsel";
 import { setzeSperreDurch, sperrLageFuer } from "./beschwerdenAblauf";
@@ -2473,6 +2475,7 @@ async function neuplanungAusfuehren(
   // Abgefangen: der Wochenvertrag ist eine Zugabe zum Plan, kein Teil davon. Wirft
   // seine Rechnung, entsteht der Plan ohne ihn — das Netz in wendePlanAn faengt
   // seinen eigenen Fehler ohnehin ab.
+  const krankheit = krankheitAus(healthDays, today);
   let wochenKontext: ReturnType<typeof baueWochenKontext> | null = null;
   let wochenAuftrag = "";
   try {
@@ -2485,7 +2488,7 @@ async function neuplanungAusfuehren(
       heute: today,
       vergangen: oldWorkouts.filter((w) => w.date < fenster.von),
       aktivitaeten: activities,
-      krank: krankheitAus(healthDays, today).lage !== "keine",
+      krank: krankheit.lage !== "keine",
       terminTage: aktiveTerminTage(gemeinsameTermine),
       rennserien,
     });
@@ -2561,7 +2564,9 @@ async function neuplanungAusfuehren(
     wochenAuftrag +
     // Gemeldete Beschwerden (lib/beschwerden.ts) ganz zuletzt: was sie sperren, gilt fuer
     // jeden Tag dieses Plans — und der Code ersetzt, was der Vorschlag trotzdem bricht.
-    beschwerdenAuftrag(profile.beschwerden, today);
+    beschwerdenAuftrag(profile.beschwerden, today) +
+    // Eine offene Krankheit (lib/krankheitSperre.ts), ebenso: Auftrag, Zweitversuch, Netz.
+    krankheitsAuftrag(krankheit, today);
 
   // ── NOTBREMSE ────────────────────────────────────────────────────────────
   //
@@ -2715,6 +2720,8 @@ async function neuplanungAusfuehren(
           // ersetzte sie vor dem Schreiben ohnehin — der zweite Versuch gibt dem Coach die
           // Gelegenheit, die Woche selbst ohne die Sportart zu gestalten.
           ...sperrVerstoesseImVorschlag(verschmelzeMitPins(r.workouts, gepinnt), profile.beschwerden, { heute: today, hauptsport: profile.sport }),
+          // Training trotz offener Krankheit (lib/krankheitSperre.ts) — auch das ersetzt der Code sonst selbst.
+          ...krankheitsVerstoesse(verschmelzeMitPins(r.workouts, gepinnt), krankheit, { heute: today, heuteTrainiert: activities.some((a) => a.date === today) }),
           // R-85 (Frische-Hierarchie, Dirt-Bike-Pause), nur bei MX: gezaehlt wird, was ein
           // zweiter Versuch beheben kann. Vereinbarte Zeilen, feste Termine und die Einheit
           // einer Verabredung bleiben stehen — stehen beide Seiten fest, meldet es /plan.
@@ -3440,6 +3447,19 @@ export async function wendePlanAn(
       // Der bezahlte Plan geht nicht verloren: setzeSperreDurch prueft nach dem Schreiben.
       console.error(`Plan ${userId}: Beschwerden-Sperre vor dem Schreiben fehlgeschlagen:`, err);
     }
+  }
+  // Dieselbe Zusage fuer eine offene Krankheit (lib/krankheitSperre.ts), zuletzt: ein
+  // Trainingsstopp geht jeder Ersatzeinheit vor. Vereinbarte Zeilen (id) bleiben.
+  try {
+    const krankheit = await ladeKrankheitsLage(userId, today);
+    if (krankheit.lage !== "keine") {
+      const heuteTrainiert = (await getActivities(userId, 10)).some((a) => a.date === today);
+      const sperre = wendeKrankheitAn(normalisiert, krankheit, { heute: today, heuteTrainiert, locker: lockerStattHart });
+      normalisiert = sperre.zeilen;
+      if (sperre.geaendert.length > 0) console.warn(`Plan ${userId}: Krankheit offen — ${sperre.geaendert.join(" | ")}`);
+    }
+  } catch (err) {
+    console.error(`Plan ${userId}: Krankheits-Sperre vor dem Schreiben fehlgeschlagen:`, err);
   }
   if (netz.eingetragen.length > 0) console.log(`Plan ${userId}: Kraft-Netz — ${netz.eingetragen.join(", ")}.`);
   // Protokolliert, wie der Auftrag es verlangt: ein Verstoss gegen den Abstand harter

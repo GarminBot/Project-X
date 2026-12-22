@@ -136,7 +136,7 @@ const LAENGE_MEHR = /\d|\b(?:morgen\w*|mittag\w*|abend\w*|vor|nach|\w+tags?)\b/;
 
 /**
  * Handelt der Satz nur davon, wie lang der Coach schreibt? Das ist die Einstellung
- * `replyLength` (lib/laengenWunsch.ts setzt sie im Chat). Als Notiz bliebe der Wunsch stehen,
+ * der Antwortlaenge (lib/laengenWunsch.ts setzt sie im Chat). Als Notiz bliebe der Wunsch stehen,
  * wenn er sie laengst wieder umgestellt hat. Steht noch etwas anderes im Satz, bleibt er.
  */
 function nurAntwortlaenge(satz: string): boolean {
