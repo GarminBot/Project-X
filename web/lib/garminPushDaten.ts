@@ -54,11 +54,18 @@ export type AktivitaetsZeile = {
   source: "Garmin";
 };
 
-/** Garmins Aktivitaets-ID als Text — sie steht in jeder Meldung zu dieser Einheit. */
+/**
+ * Garmins Aktivitaets-ID als Text — sie steht in jeder Meldung zu dieser Einheit.
+ *
+ * Bei von Hand erfassten Einheiten ist nur die summaryId zugesagt. Besteht sie
+ * allein aus Ziffern, ist sie dieselbe Nummer; eine Aufzeichnung ("…-file")
+ * traegt eine andere und zaehlt hier nicht.
+ */
 export function aktivitaetsId(e: Eintrag): string | null {
-  const v = e.activityId;
-  if (typeof v === "number" && Number.isFinite(v) && v > 0) return String(Math.trunc(v));
-  if (typeof v === "string" && /^\d+$/.test(v.trim())) return v.trim();
+  for (const v of [e.activityId, e.summaryId]) {
+    if (typeof v === "number" && Number.isFinite(v) && v > 0) return String(Math.trunc(v));
+    if (typeof v === "string" && /^\d+$/.test(v.trim())) return v.trim();
+  }
   return null;
 }
 

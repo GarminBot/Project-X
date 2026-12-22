@@ -12,6 +12,7 @@
 // Die Zielwerte (Puls, Watt, Pace) kommen aus den Leistungsschwellen, die der
 // Coach bereits kennt (siehe lib/coach.ts "## Aktuelle Leistungsschwellen").
 
+import { isDeepStrictEqual } from "node:util";
 import {
   GarminRateLimitError,
   GarminRequestError,
@@ -39,10 +40,14 @@ import {
   getGepushteUhrZeilen,
   getPlannedWorkouts,
   gibPushFrei,
+  haltUhrStandFest,
   hatGarminVerbindung,
   saveWatchPlan,
   setzeUhrFehlschlaegeZurueck,
+  type UhrReservierung,
+  uhrWirdErsetzt,
   updateWatchPushResult,
+  vergissUhrTraining,
   WATCH_PUSH_MAX_VERSUCHE,
 } from "./repo";
 import { shiftIsoDate, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
@@ -246,7 +251,15 @@ async function oeffneUhr(userId: string): Promise<{ uhr: UhrZugang } | { error: 
  * unvollstaendige Struktur. Ohne Verlust bleibt das Ergebnis exakt
  * `{ ok: true }`, wie vor dem Umbau.
  */
-export type WatchPushResult = { ok: true; verluste?: Verlust[] } | { ok: false; error: string; rateLimited?: boolean };
+export type WatchPushResult =
+  | { ok: true; verluste?: Verlust[] }
+  | {
+      ok: false;
+      error: string;
+      rateLimited?: boolean;
+      /** Die Einheit wurde waehrend des Pushs geaendert: kein Fehlschlag, der naechste Lauf nimmt den neuen Stand. */
+      veraltet?: boolean;
+    };
 
 type PushZeile = {
   id: string;
@@ -259,7 +272,35 @@ type PushZeile = {
   startTime?: string | null;
   /** Fuer die Umrechnung von Zielen; bei Garmin nie noetig (nimmt alle drei). */
   schwellen?: Schwellen | null;
+  /** Der Text, aus dem die Schrittfolge entstand. */
+  detail?: string;
+  /** Die Schrittfolge, die dabei in der Zeile stand (nur der Sammel-Push kennt sie sicher). */
+  planInDerZeile?: WatchPlan | null;
 };
+
+const GEAENDERT = "Diese Einheit wurde gerade geändert. Sie kommt mit dem neuen Stand auf die Uhr, sobald du sie noch einmal schickst oder der nächste automatische Lauf dran ist.";
+const NICHT_MEHR_IM_PLAN = "Diese Einheit steht nicht mehr im Plan.";
+
+const gleicherPlan = (a: WatchPlan | null, b: WatchPlan | null): boolean =>
+  isDeepStrictEqual(JSON.parse(JSON.stringify(a ?? null)), JSON.parse(JSON.stringify(b ?? null)));
+
+/**
+ * Ist die Zeile noch die Einheit, die der Aufrufer gelesen hat?
+ *
+ * Der Sammel-Push liest den Plan EINMAL und arbeitet dann minutenlang. Legt der
+ * Athlet in dieser Zeit den Donnerstag auf den Freitag, ging die Einheit bis
+ * zum 22.12.2026 trotzdem auf den Donnerstag der Uhr, die Zeile wurde "pushed",
+ * und niemand fasste sie danach noch an.
+ */
+function istNochDieselbe(workout: PushZeile, jetzt: UhrReservierung): boolean {
+  return (
+    jetzt.watchEligible &&
+    jetzt.date === workout.date &&
+    jetzt.title === workout.title &&
+    (workout.detail === undefined || jetzt.detail === workout.detail) &&
+    (workout.planInDerZeile === undefined || gleicherPlan(jetzt.watchPlan, workout.planInDerZeile))
+  );
+}
 
 /**
  * Sieht ein Fehler danach aus, dass der Eintrag auf Garmins Seite ohnehin
@@ -325,12 +366,16 @@ async function pushWorkoutMitSperre(uhr: UhrZugang, workout: PushZeile): Promise
     return { ok: true };
   }
   try {
+    if (!istNochDieselbe(workout, reserviert)) {
+      console.log(`Uhr-Push: Einheit ${workout.id} wurde inzwischen geaendert, der naechste Lauf nimmt den neuen Stand.`);
+      return { ok: false, error: GEAENDERT, veraltet: true };
+    }
     // Die frisch gelesenen IDs schlagen den mitgereichten Stand.
     return await pushWorkoutOhneSperre(uhr, {
       ...workout,
       garminWorkoutId: reserviert.garminWorkoutId,
       garminScheduleId: reserviert.garminScheduleId,
-    });
+    }, reserviert);
   } finally {
     // Auch nach einem Wurf freigeben. Ein harter Vercel-Kill kommt hier nicht
     // durch — dagegen hilft nur der Verfall der Reservierung.
@@ -338,7 +383,29 @@ async function pushWorkoutMitSperre(uhr: UhrZugang, workout: PushZeile): Promise
   }
 }
 
-async function pushWorkoutOhneSperre(uhr: UhrZugang, workout: PushZeile): Promise<WatchPushResult> {
+/**
+ * Was gerade angelegt wurde, gehoert zu einer Fassung der Einheit, die nicht
+ * mehr gilt: wieder von der Uhr nehmen. Gelingt das nicht, bleibt die Kennung
+ * bekannt — an der Zeile (der naechste Push raeumt sie weg) oder, wenn es die
+ * Zeile nicht mehr gibt, in der Warteschlange der Waisen.
+ */
+async function nimmZurueck(
+  uhr: UhrZugang,
+  id: string,
+  userId: string,
+  was: "geaendert" | "weg",
+  bei: { garminWorkoutId: string; garminScheduleId: string | null },
+): Promise<WatchPushResult> {
+  const weg = await entferneVorherigen(uhr, bei);
+  if (was === "weg") {
+    if (!weg.ok) await merkeWatchWaisen(userId, [bei]);
+    return { ok: false, error: NICHT_MEHR_IM_PLAN, veraltet: true };
+  }
+  if (weg.ok) await vergissUhrTraining(id, bei.garminWorkoutId);
+  return { ok: false, error: GEAENDERT, veraltet: true };
+}
+
+async function pushWorkoutOhneSperre(uhr: UhrZugang, workout: PushZeile, reserviert: UhrReservierung): Promise<WatchPushResult> {
   // Abbildung auf Garmins Faehigkeiten. Fuer Garmin ist der Plan danach
   // deep-equal zum Eingang (Nullprobe, tests/uhrAbbildung.test.mjs) — die
   // Funktion liefert hier nur die Verlustmeldung (Startzeit). Ein offener
@@ -366,6 +433,10 @@ async function pushWorkoutOhneSperre(uhr: UhrZugang, workout: PushZeile): Promis
   // als "gibt es nicht mehr", wird bewusst NICHTS angelegt: eine ausgebliebene
   // Aktualisierung ist aergerlich, zwei Trainings am selben Tag auf der Uhr
   // sind schlimmer — der Athlet weiss dann nicht, welches gilt.
+  //
+  // Vor dem Raeumen faellt der Status: bricht der Lauf danach hart ab, ist die
+  // Uhr leer, und die Einheit darf nicht weiter "Auf der Uhr" heissen.
+  if (workout.garminWorkoutId || workout.garminScheduleId) await uhrWirdErsetzt(workout.id);
   const geraeumt = await entferneVorherigen(uhr, {
     garminWorkoutId: workout.garminWorkoutId ?? null,
     garminScheduleId: workout.garminScheduleId ?? null,
@@ -399,13 +470,19 @@ async function pushWorkoutOhneSperre(uhr: UhrZugang, workout: PushZeile): Promis
       angelegt = await uhr.anlegen(await uhr.baue(workout.title, abbildung.plan, workout.id, { einfach: true }));
       zusatz.push(verlust);
     }
+    // DIE KENNUNG SPEICHERN, BEVOR DAS TRAINING AUF DEN TAG KOMMT (22.12.2026).
+    // Bricht der Lauf zwischen Einplanen und Speichern hart ab, laege sonst ein
+    // Training auf der Uhr, dessen Kennung niemand kennt, und der naechste Lauf
+    // legte ein zweites daneben. So findet und ersetzt er es.
+    const vorher = await haltUhrStandFest(workout.id, reserviert.stand, { garminWorkoutId: angelegt, garminScheduleId: null, fertig: false });
+    if (vorher !== "gleich") {
+      return await nimmZurueck(uhr, workout.id, reserviert.userId, vorher, { garminWorkoutId: angelegt, garminScheduleId: null });
+    }
     const termin = await uhr.einplanen(angelegt, workout.date);
-    await updateWatchPushResult(workout.id, {
-      watchStatus: "pushed",
-      garminWorkoutId: angelegt,
-      garminScheduleId: termin,
-      watchPushError: null,
-    });
+    const danach = await haltUhrStandFest(workout.id, reserviert.stand, { garminWorkoutId: angelegt, garminScheduleId: termin, fertig: true });
+    if (danach !== "gleich") {
+      return await nimmZurueck(uhr, workout.id, reserviert.userId, danach, { garminWorkoutId: angelegt, garminScheduleId: termin });
+    }
     const verluste = [...abbildung.verluste, ...zusatz];
     return verluste.length > 0 ? { ok: true, verluste } : { ok: true };
   } catch (err) {
@@ -622,12 +699,7 @@ export async function removeWorkoutFromWatch(
   try {
     if (workout.garminScheduleId) await zugang.uhr.ausplanen(workout.garminScheduleId);
     if (workout.garminWorkoutId) await zugang.uhr.loeschen(workout.garminWorkoutId);
-    await updateWatchPushResult(workout.id, {
-      watchStatus: "pending_approval",
-      garminWorkoutId: null,
-      garminScheduleId: null,
-      watchPushError: null,
-    });
+    await vergissUhrTraining(workout.id, workout.garminWorkoutId);
     return { ok: true };
   } catch (err) {
     // "Gibt es nicht mehr" ist der gewuenschte Zustand, kein Fehler.
@@ -640,12 +712,7 @@ export async function removeWorkoutFromWatch(
     // gilt in entferneVorherigen und deleteGarminWorkoutById laengst; hier
     // fehlte sie.
     if (schonWeg(err)) {
-      await updateWatchPushResult(workout.id, {
-        watchStatus: "pending_approval",
-        garminWorkoutId: null,
-        garminScheduleId: null,
-        watchPushError: null,
-      });
+      await vergissUhrTraining(workout.id, workout.garminWorkoutId);
       return { ok: true };
     }
     const error = watchErrorMessage(err);
@@ -981,9 +1048,13 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
     // nur bereinigte Struktur (ohne die Rad-Watt). Sonst faende
     // uhrNachbesserungNoetig beim naechsten Lauf denselben Befund wieder, und
     // die Einheit ginge bei jedem Lauf neu auf die Uhr.
+    let planInDerZeile = w.watchPlan;
     if (resolved.erzeugt || nachbessern.has(w.id)) {
       try {
-        await saveWatchPlan(w.id, resolved.watchPlan);
+        // Waehrend der Erzeugung umgeschrieben: diese Schritte gehoeren zur
+        // alten Fassung. Der naechste Lauf baut die neue.
+        if (!(await saveWatchPlan(w.id, resolved.watchPlan, { title: w.title, detail: w.detail }))) continue;
+        planInDerZeile = resolved.watchPlan;
       } catch (err) {
         console.error(`pushEligibleWorkoutsToWatch: Speichern der Uhr-Struktur fehlgeschlagen für ${w.id}:`, err);
       }
@@ -991,8 +1062,10 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
     const result = await pushWorkoutMitSperre(zugang.uhr, {
       id: w.id,
       title: w.title,
+      detail: w.detail,
       date: w.date,
       watchPlan: resolved.watchPlan,
+      planInDerZeile,
       // DIE BEIDEN ZEILEN SIND DER UNTERSCHIED ZWISCHEN EINEM UND VIER
       // TRAININGS AM SELBEN TAG.
       //

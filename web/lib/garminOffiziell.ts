@@ -22,6 +22,7 @@ import {
   type GarminTokenAntwort,
   type VerlaufArt,
 } from "./garmin";
+import { leereEingang } from "./garminEingang";
 import { garminRechte, istOffiziell, type GarminRecht } from "./garminWeg";
 import {
   einmalJeTag,
@@ -232,7 +233,15 @@ export async function verbindeOffiziell(userId: string, token: GarminTokenAntwor
 
   const alt = await getConnection(userId, "garmin");
   const wechsel = Boolean(alt) && !istOffiziell(alt);
-  const uhrReste = wechsel ? await raeumeAlteUhr(userId) : 0;
+  // Offiziell verbunden, aber mit einem ANDEREN Garmin-Konto: dort liegen noch
+  // unsere Trainings, Garmin schickte weiter Daten eines fremden Kontos, und
+  // was im Eingang wartet, gehoert nicht zu dem neuen.
+  const anderesKonto = Boolean(alt?.externalId) && istOffiziell(alt) && alt!.externalId !== nutzerId;
+  const uhrReste = wechsel || anderesKonto ? await raeumeAlteUhr(userId) : 0;
+  if (anderesKonto) {
+    await meldeOffiziellAb(userId);
+    await leereEingang(userId);
+  }
 
   // Vom alten Stand bleibt nur, was der Athlet eingestellt hat, und wann
   // zuletzt etwas kam. Sperren und Fehlermeldungen gehoeren zum alten Zugang.

@@ -4024,7 +4024,7 @@ export async function setPlannedWorkout(
     // naechste Push legte ein zweites daneben — genau der gemeldete Fall
     // "Trainings sind doppelt zu sehen".
     //
-    // Jetzt werden die IDs uebernommen. Loeschen tut sie ausschliesslich
+    // Jetzt bleiben die IDs stehen. Loeschen tut sie ausschliesslich
     // removeWorkoutFromWatch nach bestaetigtem Erfolg; und der naechste Push
     // raeumt einen uebriggebliebenen Eintrag von sich aus weg
     // (lib/garminWorkouts.ts entferneVorherigen).
@@ -4067,8 +4067,9 @@ export async function setPlannedWorkout(
             // der Uhr: ehrlich "pushed" lassen, damit /plan den Knopf "Von der
             // Uhr entfernen" zeigt, statt so zu tun, als waere dort nichts.
             restIds ? "pushed" : "none",
-        garminWorkoutId: existing.garminWorkoutId,
-        garminScheduleId: existing.garminScheduleId,
+        // Die Garmin-IDs stehen hier absichtlich NICHT: aus `existing`
+        // zurueckgeschrieben, ueberschriebe ein alter Stand die Kennungen, die
+        // ein gleichzeitig laufender Uhr-Push gerade gespeichert hat.
         watchPushError: null,
         // Eine im Chat vereinbarte Aenderung ist ein neuer Sachverhalt und
         // verdient die vollen Versuche. Ohne diesen Reset blieb der Zaehler
@@ -4641,8 +4642,23 @@ export async function prunePlannedWorkoutsBefore(userId: string, beforeIso: stri
 // Schreibt eine erst beim Push erzeugte Uhr-Struktur zurueck in die Zeile
 // (lib/watchStepGen.ts) — ein zweiter Push derselben Einheit kostet dann
 // nichts mehr.
-export async function saveWatchPlan(id: string, watchPlan: WatchPlan) {
-  await db.update(plannedWorkouts).set({ watchPlan }).where(eq(plannedWorkouts.id, id));
+/**
+ * `nurWenn`: die Einheit, aus der die Schrittfolge entstand. Eine Erzeugung
+ * dauert bis zu einer Minute — hat der Athlet die Einheit inzwischen geaendert,
+ * gehoert die alte Schrittfolge nicht mehr dazu (false).
+ */
+export async function saveWatchPlan(id: string, watchPlan: WatchPlan, nurWenn?: { title: string; detail: string }): Promise<boolean> {
+  const rows = await db
+    .update(plannedWorkouts)
+    .set({ watchPlan })
+    .where(
+      and(
+        eq(plannedWorkouts.id, id),
+        ...(nurWenn ? [eq(plannedWorkouts.title, nurWenn.title), eq(plannedWorkouts.detail, nurWenn.detail)] : []),
+      ),
+    )
+    .returning({ id: plannedWorkouts.id });
+  return rows.length > 0;
 }
 
 /**
@@ -4751,9 +4767,25 @@ const WATCH_PUSH_CLAIM_TTL_MS = 10 * 60 * 1000;
  * gleichzeitige Laeufe treffen dieselbe Zeile, genau einer aendert sie, der
  * andere bekommt 0 betroffene Zeilen und laesst die Einheit in Ruhe.
  */
-export async function beanspruchePush(
-  id: string,
-): Promise<{ ok: false } | { ok: true; garminWorkoutId: string | null; garminScheduleId: string | null; watchStatus: string }> {
+export type UhrReservierung = {
+  ok: true;
+  userId: string;
+  date: string;
+  title: string;
+  detail: string;
+  watchEligible: boolean;
+  watchPlan: WatchPlan | null;
+  garminWorkoutId: string | null;
+  garminScheduleId: string | null;
+  watchStatus: string;
+  /** Fingerabdruck der Einheit, wie sie jetzt gilt (haltUhrStandFest). */
+  stand: string;
+};
+
+/** Alles, was auf der Uhr zu sehen ist. In der Datenbank gerechnet, damit derselbe Inhalt immer denselben Wert gibt. */
+const uhrStandSql = sql<string>`md5(concat_ws('|', ${plannedWorkouts.date}, ${plannedWorkouts.title}, ${plannedWorkouts.detail}, ${plannedWorkouts.watchEligible}::text, ${plannedWorkouts.watchPlan}::text))`;
+
+export async function beanspruchePush(id: string): Promise<{ ok: false } | UhrReservierung> {
   const verfallen = new Date(Date.now() - WATCH_PUSH_CLAIM_TTL_MS);
   const rows = await db
     .update(plannedWorkouts)
@@ -4773,12 +4805,84 @@ export async function beanspruchePush(
     // zweites Workout danebenlegen. Was hier zurueckkommt, ist per Definition
     // der Stand im Moment der Reservierung.
     .returning({
+      userId: plannedWorkouts.userId,
+      date: plannedWorkouts.date,
+      title: plannedWorkouts.title,
+      detail: plannedWorkouts.detail,
+      watchEligible: plannedWorkouts.watchEligible,
+      watchPlan: plannedWorkouts.watchPlan,
       garminWorkoutId: plannedWorkouts.garminWorkoutId,
       garminScheduleId: plannedWorkouts.garminScheduleId,
       watchStatus: plannedWorkouts.watchStatus,
+      stand: uhrStandSql,
     });
   const row = rows[0];
   return row ? { ok: true, ...row } : { ok: false };
+}
+
+/**
+ * Gleich wird das bisherige Training auf der Uhr ersetzt: ab jetzt gilt die
+ * Einheit nicht mehr als "auf der Uhr".
+ *
+ * Bricht der Lauf nach dem Loeschen hart ab, bliebe sie sonst fuer immer auf
+ * "pushed" stehen, waehrend dort nichts mehr liegt — und der Sammel-Push
+ * ueberspringt "pushed".
+ */
+export async function uhrWirdErsetzt(id: string): Promise<void> {
+  await db
+    .update(plannedWorkouts)
+    .set({ watchStatus: "pending_approval" })
+    .where(and(eq(plannedWorkouts.id, id), eq(plannedWorkouts.watchStatus, "pushed")));
+}
+
+/**
+ * Haelt fest, was jetzt bei Garmin liegt — und sagt, ob die Einheit noch die
+ * ist, aus der es entstand.
+ *
+ *   gleich     alles in Ordnung; mit `fertig` steht die Zeile auf "pushed".
+ *   geaendert  der Athlet hat sie waehrenddessen verschoben oder umgeschrieben.
+ *   weg        die Zeile gibt es nicht mehr.
+ *
+ * Pruefen und Schreiben in EINER Anweisung, sonst laege dazwischen wieder eine
+ * Luecke. Die Kennungen werden in jedem Fall gespeichert: was bei Garmin liegt
+ * und wessen Kennung niemand kennt, laesst sich nie mehr loeschen.
+ */
+export async function haltUhrStandFest(
+  id: string,
+  stand: string,
+  bei: { garminWorkoutId: string; garminScheduleId: string | null; fertig: boolean },
+): Promise<"gleich" | "geaendert" | "weg"> {
+  const [row] = await db
+    .update(plannedWorkouts)
+    .set({
+      garminWorkoutId: bei.garminWorkoutId,
+      garminScheduleId: bei.garminScheduleId,
+      watchStatus: sql`case
+        when ${uhrStandSql} = ${stand} then ${bei.fertig ? "pushed" : "pending_approval"}::text
+        when ${plannedWorkouts.watchEligible} then 'pending_approval'
+        else 'pushed' end`,
+      ...(bei.fertig ? { watchPushError: null, watchPushAttempts: 0 } : {}),
+    })
+    .where(eq(plannedWorkouts.id, id))
+    .returning({ stand: uhrStandSql });
+  return !row ? "weg" : row.stand === stand ? "gleich" : "geaendert";
+}
+
+/**
+ * Das Training mit dieser Kennung ist von der Uhr. Nur dann — hat inzwischen
+ * ein anderer Lauf ein neues angelegt, gehoeren die Kennungen dem.
+ */
+export async function vergissUhrTraining(id: string, garminWorkoutId: string | null): Promise<void> {
+  await db
+    .update(plannedWorkouts)
+    .set({
+      watchStatus: sql`case when ${plannedWorkouts.watchEligible} then 'pending_approval' else 'none' end`,
+      garminWorkoutId: null,
+      garminScheduleId: null,
+      watchPushError: null,
+      watchPushAttempts: 0,
+    })
+    .where(and(eq(plannedWorkouts.id, id), sql`${plannedWorkouts.garminWorkoutId} is not distinct from ${garminWorkoutId}`));
 }
 
 /**
@@ -5533,6 +5637,35 @@ export async function upsertConnection(
   }
   const set = Object.fromEntries(eintraege.map(([k]) => [k, sql`excluded.${sql.identifier(connectionsTable[k].name)}`]));
   await q.onConflictDoUpdate({ target: [connectionsTable.userId, connectionsTable.provider], set });
+}
+
+/**
+ * Erneuerte Token speichern — nur, wenn noch das Token dasteht, mit dem
+ * erneuert wurde.
+ *
+ * Trennt der Athlet, waehrend die Erneuerung laeuft, legte upsertConnection die
+ * geloeschte Zeile wieder an: eine Verbindung, die er gerade beendet hat. Und
+ * hat er in der Zwischenzeit neu verbunden, ueberschriebe das spaete Ergebnis
+ * das frische Token. false = es galt nicht mehr.
+ */
+export async function ersetzeToken(
+  userId: string,
+  provider: ConnectionProvider,
+  altesTokenEnc: string,
+  neu: { accessTokenEnc: string; refreshTokenEnc?: string; expiresAt: Date | null },
+): Promise<boolean> {
+  const rows = await db
+    .update(connectionsTable)
+    .set(neu)
+    .where(
+      and(
+        eq(connectionsTable.userId, userId),
+        eq(connectionsTable.provider, provider),
+        eq(connectionsTable.accessTokenEnc, altesTokenEnc),
+      ),
+    )
+    .returning({ provider: connectionsTable.provider });
+  return rows.length > 0;
 }
 
 // ── Kalender ────────────────────────────────────────────────────────────────

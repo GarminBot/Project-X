@@ -130,6 +130,10 @@ async function termineAm(ruf: Aufruf, datum: string): Promise<Termin[]> {
  * einen echten Fehler zu halten hiesse: fuer diesen Tag kaeme nie wieder etwas
  * auf die Uhr. Deshalb die Gegenprobe — was sich auch nicht mehr lesen laesst,
  * ist weg.
+ *
+ * Es sei denn, Garmin lehnt uns gerade bei ALLEM ab: dann hiesse "nicht lesbar"
+ * nichts, und wir vergaessen Trainings, die noch auf der Uhr liegen. Deshalb
+ * muss danach ein Abruf gelingen, der mit diesem Training nichts zu tun hat.
  */
 async function entferne(ruf: Aufruf, pfad: string): Promise<void> {
   try {
@@ -140,8 +144,11 @@ async function entferne(ruf: Aufruf, pfad: string): Promise<void> {
     try {
       await mitGeduld(() => ruf("GET", pfad));
     } catch (probe) {
-      if (probe instanceof GarminApiFehler && [400, 403, 404, 410].includes(probe.status)) return;
-      throw err;
+      if (!(probe instanceof GarminApiFehler) || ![400, 403, 404, 410].includes(probe.status)) throw err;
+      if (probe.status === 404 || probe.status === 410) return;
+      const heute = new Date().toISOString().slice(0, 10);
+      const zugangGeht = await mitGeduld(() => termineAm(ruf, heute)).then(() => true, () => false);
+      if (zugangGeht) return;
     }
     throw err;
   }

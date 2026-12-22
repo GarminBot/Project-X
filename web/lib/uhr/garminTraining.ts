@@ -155,7 +155,9 @@ function schwimmSchritt(step: WatchSingleStep, position: string, einfach: boolea
   const tempo = einfach ? null : schwimmTempo(step);
   return {
     ...basis,
-    intensity: INTENSITAET[step.stepType],
+    // Eine Pause in Metern wird geschwommen: als Ruhe liesse die Uhr sie am
+    // Ende eines Blocks weg.
+    intensity: step.stepType === "rest" ? "RECOVERY" : INTENSITAET[step.stepType],
     ...dauer,
     targetType: null,
     ...(tempo ? { secondaryTargetType: "PACE_ZONE", secondaryTargetValueLow: tempo } : {}),
@@ -231,8 +233,10 @@ export function baueTraining(title: string, plan: WatchPlan, plannedWorkoutId: s
       steps: s.steps.map((k, j) => einzeln(k, `${position}.${j + 1}`, true)),
     };
     // Im Becken laesst die Uhr die letzte Pause im Block immer weg. Trennt sie
-    // zwei Saetze, muss sie danach einzeln stehen.
-    return schwimmen && istPause(letzter) && !ohneLetzte ? [block, einzeln(letzter, `${position}.${s.steps.length}`)] : [block];
+    // zwei Saetze, muss sie danach einzeln stehen. Das gilt nur fuer eine Pause
+    // auf Zeit: 50 m locker schwimmt der Athlet in jeder Runde.
+    const letzteIstRuhe = schwimmen && (block.steps as Schritt[]).at(-1)?.durationType === "FIXED_REST";
+    return letzteIstRuhe && !ohneLetzte ? [block, einzeln(letzter, `${position}.${s.steps.length}`)] : [block];
   });
   if (steps.length === 0) throw new WatchPlanValidationError("Diese Einheit hat keine Schritte für die Uhr.");
   if (nr > MAX_SCHRITTE) {

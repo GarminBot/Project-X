@@ -52,11 +52,13 @@ export function istGarminDateiAdresse(url: string): boolean {
 }
 
 const DATEI_FRIST_MS = 25_000;
+/** Fuer Antwort UND Inhalt zusammen: ein Abruf, der mitten in der Datei stockt, hielte den Lauf sonst bis zum harten Abbruch. */
+const DATEI_GANZ_MS = 60_000;
 
 export async function ladeAufzeichnung(url: string): Promise<Buffer> {
   if (!istGarminDateiAdresse(url)) throw new GarminDateiFehler("weg", "Die Dateiadresse zeigt nicht auf Garmin.");
   // Keine Weiterleitung mitgehen — sie koennte aus der Schranke hinausfuehren.
-  const res = await anbieterFetch(url, { redirect: "error" }, DATEI_FRIST_MS);
+  const res = await anbieterFetch(url, { redirect: "error", signal: AbortSignal.timeout(DATEI_GANZ_MS) }, DATEI_FRIST_MS);
   if (res.status === 429) throw new GarminDateiFehler("pause", "Garmin bittet beim Dateiabruf um eine Pause.");
   if ([400, 401, 403, 404, 410].includes(res.status)) throw new GarminDateiFehler("weg", `Garmin gibt die Datei nicht heraus (HTTP ${res.status}).`);
   if (!res.ok) throw new GarminDateiFehler("fehler", `Datei nicht ladbar (HTTP ${res.status}).`);

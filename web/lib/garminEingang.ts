@@ -69,6 +69,24 @@ export async function ausEingangLoeschen(id: string): Promise<void> {
   await db.delete(garminPushEingang).where(eq(garminPushEingang.id, id));
 }
 
+/**
+ * Verarbeitet, aber die Zeile bleibt als Merker: "diese Einheit hat der Athlet
+ * bearbeitet". Ohne Inhalt, und sie verfaellt mit den uebrigen
+ * (AUFBEWAHRUNG_TAGE) — laenger, als Garmin eine Lieferung wiederholt.
+ */
+export async function alsMerkerBehalten(id: string): Promise<void> {
+  await db.update(garminPushEingang).set({ inhalt: [], versuche: MAX_VERSUCHE, beanspruchtAm: null, fehler: null }).where(eq(garminPushEingang.id, id));
+}
+
+export async function istBearbeitet(userId: string, kennung: string): Promise<boolean> {
+  const [z] = await db
+    .select({ id: garminPushEingang.id })
+    .from(garminPushEingang)
+    .where(and(eq(garminPushEingang.userId, userId), eq(garminPushEingang.art, "manuallyUpdatedActivities"), eq(garminPushEingang.kennung, kennung)))
+    .limit(1);
+  return z != null;
+}
+
 /** Spaeter nochmal. `zaehlt: false`, wenn nichts schiefging (Garmin bittet um eine Pause). */
 export async function vertageEingang(id: string, versuche: number, fehler: string, opts: { pauseMs?: number; zaehlt?: boolean } = {}): Promise<void> {
   const zaehlt = opts.zaehlt !== false;

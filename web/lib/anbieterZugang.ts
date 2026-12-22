@@ -32,7 +32,7 @@ import {
   beanspruecheTokenRefresh,
   getConnection,
   gibTokenRefreshFrei,
-  upsertConnection,
+  ersetzeToken,
 } from "./repo";
 
 /** Anbieter mit OAuth-Token. Kalender und Messenger laufen anders. */
@@ -270,17 +270,27 @@ export async function frischesToken(userId: string, provider: ZugangProvider): P
       ...(r.refresh ? { refreshTokenEnc: encrypt(r.refresh) } : {}),
       expiresAt: r.gueltigBis,
     };
+    let gespeichert: boolean;
     try {
-      await upsertConnection(userId, provider, neu);
+      gespeichert = await ersetzeToken(userId, provider, jetzt.accessTokenEnc, neu);
     } catch (err) {
       // Das alte Erneuerungs-Token ist beim Anbieter bereits verbraucht. Geht
       // das Speichern an einem kurzen Datenbankfehler verloren, muss der
       // Athlet neu verbinden. Deshalb ein zweiter Versuch, dann erst werfen.
       console.warn(`frischesToken(${provider}): Speichern fehlgeschlagen, zweiter Versuch:`, err instanceof Error ? err.message : err);
       await new Promise((ok) => setTimeout(ok, 1_000));
-      await upsertConnection(userId, provider, neu);
+      gespeichert = await ersetzeToken(userId, provider, jetzt.accessTokenEnc, neu);
     }
-    return access;
+    if (gespeichert) return access;
+    // Waehrend der Erneuerung hat sich die Verbindung geaendert. Entweder ist
+    // unser erster Versuch doch angekommen, oder der Athlet hat neu verbunden:
+    // beides steht jetzt in der Zeile. Oder er hat getrennt.
+    const nachher = await getConnection(userId, provider);
+    if (!nachher?.accessTokenEnc) throw new NichtVerbundenError(`${NAME[provider]} ist nicht verbunden.`);
+    if (provider === "garmin" && !istOffiziell(nachher)) {
+      throw new NichtVerbundenError("Garmin ist nicht über die offizielle Anbindung verbunden.");
+    }
+    return decrypt(nachher.accessTokenEnc);
   } finally {
     await gibTokenRefreshFrei(userId, provider);
   }

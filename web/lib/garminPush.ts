@@ -15,7 +15,9 @@
 import { frischesToken, ZugangBeendetError } from "./anbieterZugang";
 import { GarminApiFehler, holeGarminNutzerId, holeGarminRechte } from "./garmin";
 import {
+  alsMerkerBehalten,
   ausEingangLoeschen,
+  istBearbeitet,
   istGeloescht,
   legeInEingang,
   leereEingang,
@@ -117,6 +119,9 @@ export async function nimmPushAn(rumpf: unknown): Promise<string[]> {
         // unlesbare soll die anderen nicht aufhalten.
         if (art === "activityFiles") {
           for (const e of eintraege) zeilen.push({ userId, art, inhalt: [e], kennung: typeof e.summaryId === "string" ? e.summaryId : null });
+        } else if (art === "manuallyUpdatedActivities") {
+          // Einzeln, mit Kennung: die Zeile bleibt danach als Merker stehen (istBearbeitet).
+          for (const e of eintraege) zeilen.push({ userId, art, inhalt: [e], kennung: aktivitaetsId(e) });
         } else {
           zeilen.push({ userId, art, inhalt: eintraege });
         }
@@ -176,7 +181,8 @@ export async function verarbeiteEingang(p: { userId: string; fristMs?: number; w
     }
     try {
       const r = await verarbeite(zeile);
-      await ausEingangLoeschen(zeile.id);
+      if (zeile.art === "manuallyUpdatedActivities" && zeile.kennung) await alsMerkerBehalten(zeile.id);
+      else await ausEingangLoeschen(zeile.id);
       erg.gespeichert += r.gespeichert;
       erg.einheitFertig ||= r.einheitFertig;
     } catch (err) {
@@ -209,7 +215,7 @@ async function verarbeite(zeile: EingangsZeile): Promise<EingangErgebnis> {
   switch (zeile.art) {
     case "activities":
     case "manuallyUpdatedActivities":
-      return nur(await speichereAktivitaeten(zeile.userId, eintraege));
+      return nur(await speichereAktivitaeten(zeile.userId, eintraege, zeile.art === "manuallyUpdatedActivities"));
     case "activityFiles":
       return verarbeiteAufzeichnung(zeile, eintraege[0]);
     case "sleeps":
@@ -235,7 +241,7 @@ async function verarbeite(zeile: EingangsZeile): Promise<EingangErgebnis> {
 
 // ── Aktivitaeten ────────────────────────────────────────────────────────────
 
-async function speichereAktivitaeten(userId: string, eintraege: Eintrag[]): Promise<number> {
+async function speichereAktivitaeten(userId: string, eintraege: Eintrag[], bearbeitung: boolean): Promise<number> {
   const zeilen = new Map<string, NonNullable<ReturnType<typeof aktivitaetAus>>>();
   const ohneDatei: string[] = [];
   for (const e of eintraege) {
@@ -243,7 +249,14 @@ async function speichereAktivitaeten(userId: string, eintraege: Eintrag[]): Prom
     // Ganze dazu waere dieselbe Last ein zweites Mal.
     if (istSammelEintrag(e) || istWechselzone(typAus(e.activityType))) continue;
     const z = aktivitaetAus(e);
-    if (!z) continue;
+    if (!z) {
+      console.warn(`Garmin: Aktivitaet ohne Kennung oder Startzeit fuer ${userId} uebergangen (${bearbeitung ? "bearbeitet" : "neu"}).`);
+      continue;
+    }
+    // Hat der Athlet sie in Garmin Connect bearbeitet, gilt seine Fassung. Die
+    // urspruengliche kann danach noch einmal kommen: Garmin wiederholt, was wir
+    // beim ersten Mal nicht annehmen konnten.
+    if (!bearbeitung && (await istBearbeitet(userId, z.externalId.replace(/^garmin-/, "")))) continue;
     // Umgekehrt, wenn der alte Weg ihn schon als EINE Einheit angelegt hat:
     // dann bleibt es bei der, und die Teile kaemen doppelt dazu.
     const sammel = sammelIdVon(e);
@@ -363,7 +376,18 @@ async function holeBytes(zeile: EingangsZeile, e: Eintrag): Promise<Uint8Array |
   const konten = typeof e.userId === "string" ? await getGarminOffizielleNutzer(e.userId) : [zeile.userId];
   try {
     const bytes = await ladeAufzeichnung(e.callbackURL);
-    if (zeile.kennung) await sichereDatei([...new Set([zeile.userId, ...konten])], zeile.kennung, bytes);
+    if (zeile.kennung) {
+      const sichere = () => sichereDatei([...new Set([zeile.userId, ...konten])], zeile.kennung!, bytes);
+      try {
+        await sichere();
+      } catch (err) {
+        // Ein zweites Mal gibt Garmin die Datei nicht heraus. Ein kurzer
+        // Datenbankaussetzer darf sie deshalb nicht kosten.
+        console.warn("Garmin: Aufzeichnung nicht gesichert, zweiter Versuch:", err instanceof Error ? err.message : err);
+        await new Promise((r) => setTimeout(r, 1_000));
+        await sichere().catch((e2) => console.error("Garmin: Aufzeichnung bleibt ungesichert, wird direkt gelesen:", e2 instanceof Error ? e2.message : e2));
+      }
+    }
     return bytes;
   } catch (err) {
     if (!(err instanceof GarminDateiFehler) || err.art === "fehler") throw err;
@@ -385,7 +409,7 @@ async function uebernehmeUhrSchwellen(userId: string, ziel: GarminZeile, s: { lt
     ...(s.lthrLauf != null ? { lactateThresholdHr: s.lthrLauf } : {}),
     ...(s.ftpRad != null ? { ftpWatts: s.ftpRad } : {}),
   });
-  if (neu.length === 0) return;
+  if (!neu?.length) return;
   const { uebernehmeSchwellenwerte } = await import("./garminMetrics");
   await uebernehmeSchwellenwerte(
     userId,
@@ -423,15 +447,24 @@ async function speichereSchlaf(userId: string, eintraege: Eintrag[]): Promise<nu
 }
 
 async function speichereTage(userId: string, eintraege: Eintrag[]): Promise<number> {
-  await speichereGesundheit(userId, eintraege.map(ruhepulsAus));
-  // Derselbe Tag kommt mehrmals und waechst; je Tag zaehlt die letzte Fassung.
-  const tage = new Map<string, NonNullable<ReturnType<typeof tagesTeil>>>();
-  for (const e of eintraege) {
+  // Derselbe Tag kommt mehrmals und waechst. Wie weit er reicht, steht dabei —
+  // darauf ist mehr Verlass als auf die Reihenfolge des Eintreffens: eine
+  // wiederholte Lieferung vom Mittag kann nach der vom Abend kommen.
+  const reichtBis = (e: Eintrag) => zahl(e.durationInSeconds) ?? 0;
+  const nachLaenge = [...eintraege].sort((a, b) => reichtBis(a) - reichtBis(b));
+  const tage = new Map<string, { teil: NonNullable<ReturnType<typeof tagesTeil>>["teil"]; e: Eintrag }>();
+  const ohneTeil: Eintrag[] = [];
+  for (const e of nachLaenge) {
     const t = tagesTeil(e);
-    if (t) tage.set(t.date, t);
+    if (t) tage.set(t.date, { teil: t.teil, e });
+    else ohneTeil.push(e);
   }
-  for (const t of tage.values()) await ergaenzeSchnappschuss(userId, t.date, t.teil);
-  return tage.size;
+  const gueltig: Eintrag[] = [];
+  for (const [date, { teil, e }] of tage) {
+    if ((await ergaenzeSchnappschuss(userId, date, teil, { reichtBisSek: reichtBis(e) })) != null) gueltig.push(e);
+  }
+  await speichereGesundheit(userId, [...ohneTeil, ...gueltig].map(ruhepulsAus));
+  return gueltig.length;
 }
 
 async function speichereFitness(userId: string, eintraege: Eintrag[]): Promise<number> {

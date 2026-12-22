@@ -18,17 +18,24 @@ import type { SchnappschussTeil } from "./garminPushDaten";
 
 const LANGSAM = ["vo2maxRunning", "vo2maxCycling", "fitnessAge", "weightKg", "ftpWatts", "lactateThresholdHr"] as const;
 type Langsam = (typeof LANGSAM)[number];
-type Payload = Record<string, unknown> & { langsamSeit?: Partial<Record<Langsam, string>> };
+type Payload = Record<string, unknown> & {
+  langsamSeit?: Partial<Record<Langsam, string>>;
+  /** Wie viele Sekunden des Tages die gespeicherten Tageswerte abdecken. */
+  tagReichtBisSek?: number;
+};
 
 /**
  * @returns die langsamen Felder, deren neuer Wert jetzt der juengste ist — nur
  *          die darf der Aufrufer weiterreichen (Schwellen ins Profil).
+ *          null: `reichtBisSek` ist kuerzer als das Gespeicherte, also eine
+ *          aeltere Fassung desselben Tages. Dann wird nichts geaendert.
  */
 export async function ergaenzeSchnappschuss(
   userId: string,
   date: string,
   teil: SchnappschussTeil & { ftpWatts?: number; lactateThresholdHr?: number },
-): Promise<Langsam[]> {
+  opts: { reichtBisSek?: number } = {},
+): Promise<Langsam[] | null> {
   const werte = Object.entries(teil).filter(([, v]) => v != null);
   if (werte.length === 0) return [];
   const { leererSnapshot } = await import("./garminMetrics");
@@ -43,6 +50,10 @@ export async function ergaenzeSchnappschuss(
 
     const istNeuester = !neueste || neueste.date <= date;
     const payload: Payload = vorhanden ? { ...(vorhanden.payload as Payload) } : { ...(leererSnapshot(date) as unknown as Payload) };
+    if (opts.reichtBisSek) {
+      if ((payload.tagReichtBisSek ?? 0) > opts.reichtBisSek) return null;
+      payload.tagReichtBisSek = opts.reichtBisSek;
+    }
     const seit: Partial<Record<Langsam, string>> = { ...payload.langsamSeit };
     if (!vorhanden && istNeuester && neueste) {
       const alt = neueste.payload as Payload;
