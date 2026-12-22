@@ -1,19 +1,8 @@
 /*
-  Das eine Skript der Website, ohne Framework, unter 7 KB (tests/design).
-  1. html.bewegt: erst dann versteckt globals.css die .hebe-Elemente.
-  2. Zeigt .hebe-Elemente, wenn sie ins Bild kommen (IntersectionObserver);
-     was beim Start schon im Bild steht, sofort.
-  3. Zaehlt data-zaehler hoch (nicht bei prefers-reduced-motion).
-  4. Kampagnen-Parameter, Flyer-Code (einladung) und Host der verweisenden
-     Seite an die Knoepfe in die App, fuer den Tab in sessionStorage. Liste
-     wie web/lib/marketing/herkunft.ts.
-  5. Der Hinweis (Hinweis.tsx): dauerhaft nur localStorage sx_hinweis.
-     Nach „Nicht merken" nichts aus 4.
-  6. Film (Film.tsx): Klick aufs Titelbild startet, Drehen wechselt Format.
-  7. Gueltiger Aktionscode in der Adresse (einladung, Folgeseiten aktion):
-     Band (Aktionsband.tsx), Tage auf Knoepfe und [data-angebot], als aktion
-     an Links der Website, als einladung an die App, falls dort noch nicht.
-     Nichts gespeichert; nach „Nicht merken" keine Links.
+  Das eine Skript der Website, unter 7 KB (tests/design). Was jeder Punkt tut
+  und warum: README.md, „Was /bewegung.js tut".
+  1 html.bewegt · 2 .hebe · 3 data-zaehler · 4 Herkunft · 5 Hinweis · 6 Film
+  7 Aktionscode · 8 Besuche zaehlen
 */
 (function () {
   var d = document;
@@ -54,6 +43,20 @@
         weiter.push([a, a.href]);
         a.href += (a.href.indexOf("?") < 0 ? "?" : "&") + merk;
       });
+    }
+  } catch {}
+  // Vor dem Zaehlen faellt alles ausser Pfad und utm_ weg: Klick-Kennungen
+  // und Codes gehen nicht an Vercel (tests/messung).
+  try {
+    if (wahl !== "nein") {
+      var utm = teile.filter(function (t) { return !t.indexOf("utm_"); }).join("&");
+      window.vaq = [["beforeSend", function (e) {
+        e.url = location.origin + location.pathname + (utm && "?" + utm);
+        return e;
+      }]];
+      var z = d.createElement("script");
+      z.src = "/_vercel/insights/script.js";
+      d.head.appendChild(z);
     }
   } catch {}
   try {
