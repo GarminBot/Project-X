@@ -1,0 +1,111 @@
+<!DOCTYPE html><html lang="de-CH"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Sniixx im Monster-Stil</title>
+<link href="https://fonts.googleapis.com/css2?family=Teko:wght@400;500;600&family=Saira:wght@400;500;600&display=block" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}img{display:block}
+.sw{filter:grayscale(1) contrast(1.08)}
+.logo{display:inline-flex;align-items:center;gap:8px}
+.fit > span{display:block;white-space:nowrap;width:max-content}
+.nur-handy{display:none}
+@media (max-width:700px){.nur-desk{display:none!important}.nur-handy{display:block}}
+
+body{background:#050505;color:#fff;font-family:Saira,Arial,sans-serif}
+.teko{font-family:Teko,Impact,sans-serif;text-transform:uppercase;letter-spacing:.01em;line-height:.85}
+.kopf{position:relative;display:flex;align-items:center;justify-content:center;height:64px;background:#000}
+.reiter{position:absolute;left:0;top:0;height:64px;padding:0 64px 0 32px;background:#161616;clip-path:polygon(0 0,100% 0,calc(100% - 26px) 100%,0 100%);display:flex;align-items:center}
+.reiter .logo{color:#fff}
+.kopf nav{display:flex;gap:44px;font-family:Teko,sans-serif;font-size:22px;font-weight:500;text-transform:uppercase;letter-spacing:.03em;padding-top:4px}
+.kopf .r{position:absolute;right:32px;font-family:Teko,sans-serif;font-size:20px;text-transform:uppercase;padding-top:4px}
+.schief{display:inline-flex;align-items:center;justify-content:center;height:46px;padding:0 30px;background:#e0291f;color:#fff;transform:skewX(-14deg);font-family:Teko,sans-serif;font-size:24px;font-weight:500;text-transform:uppercase;letter-spacing:.03em;white-space:nowrap}
+.schief > span{transform:skewX(14deg);padding-top:3px}
+.held{position:relative;margin:0 40px;height:640px;overflow:hidden;background:#000}
+.held > img.bg{width:100%;height:100%;object-fit:cover;object-position:50% 40%;opacity:.55}
+.held::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.85) 0%,rgba(0,0,0,.3) 55%,rgba(0,0,0,.1))}
+.held .text{position:absolute;left:110px;bottom:72px;z-index:1}
+.held h1{font-size:150px;font-weight:600}
+.held h1 .z{display:block}
+.held h1 em{display:block;font-style:normal;color:#e0291f;font-size:.48em;margin-top:10px}
+.held .unter{display:flex;align-items:center;gap:26px;margin-top:30px}
+.held .unter b{display:block;font-size:15px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.held .unter span.k{font-size:14px;color:#bbb;max-width:300px;display:block;line-height:1.45}
+.produkt{position:absolute;right:150px;bottom:-40px;z-index:1;width:300px;border-radius:30px;border:8px solid #1d1d1d;box-shadow:0 30px 80px rgba(0,0,0,.7);transform:rotate(4deg)}
+.pf{position:absolute;top:50%;z-index:2;width:46px;height:46px;border-radius:50%;border:1.5px solid rgba(255,255,255,.5);display:grid;place-items:center;font-size:22px;transform:translateY(-50%)}
+.pf.l{left:22px}.pf.r{right:22px}
+.etikett{display:flex;justify-content:center;padding:84px 0 40px}
+.etikett span{display:inline-block;background:#161616;border-left:5px solid #e0291f;transform:skewX(-14deg);padding:10px 26px 6px}
+.etikett b{display:inline-block;transform:skewX(14deg);font-family:Teko,sans-serif;font-size:26px;font-weight:500;text-transform:uppercase;letter-spacing:.06em}
+.dosen{display:flex;gap:22px;justify-content:center;padding:0 40px}
+.dose{width:136px;text-align:center}
+.dose h3{font-family:Teko,sans-serif;font-size:24px;font-weight:500;text-transform:uppercase;line-height:1}
+.dose small{display:block;color:#e0291f;font-size:12px;font-weight:600;margin:2px 0 12px;text-transform:uppercase;letter-spacing:.04em}
+.dose img{width:136px;height:250px;object-fit:cover;border-radius:22px 22px 14px 14px;box-shadow:0 16px 30px rgba(0,0,0,.6)}
+.dose.aus{opacity:.35}
+.verben{display:grid;grid-template-columns:1.3fr 1fr;grid-template-rows:300px 300px;gap:14px;padding:110px 40px 0}
+.vk{position:relative;overflow:hidden;background:#000}
+.vk:first-child{grid-row:span 2}
+.vk img{width:100%;height:100%;object-fit:cover;opacity:.6}
+.vk .t{position:absolute;left:30px;bottom:26px;right:30px}
+.vk h3{font-size:96px;font-weight:600}
+.vk:not(:first-child) h3{font-size:72px}
+.vk p{font-size:15px;color:#ccc;margin-top:6px;max-width:380px;line-height:1.45}
+.preis{position:relative;margin:110px 40px 0;padding:70px 80px;background:#111;overflow:hidden;display:flex;justify-content:space-between;align-items:center}
+.preis::before{content:"";position:absolute;right:-90px;top:0;bottom:0;width:230px;background:#e0291f;transform:skewX(-14deg)}
+.preis h2{font-size:150px;font-weight:600;position:relative}
+.preis h2 small{font-size:.32em;color:#aaa;margin-left:12px}
+.preis .r{position:relative;z-index:1;text-align:right;max-width:340px;margin-right:170px}
+.preis .r p{font-size:15px;line-height:1.5;margin-bottom:22px}
+.fuss{padding:80px 40px 36px;display:grid;grid-template-columns:1fr 200px 200px;gap:40px}
+.fuss b{display:block;font-family:Teko,sans-serif;font-size:22px;font-weight:500;text-transform:uppercase;margin-bottom:12px;color:#e0291f}
+.fuss span{display:block;font-size:13px;color:#bbb;margin-bottom:8px}
+.fuss .recht{grid-column:1/-1;display:flex;gap:22px;font-size:11px;color:#777;border-top:1px solid #222;padding-top:18px}
+.fuss .recht span{font-size:11px;color:#777;margin:0}
+@media (max-width:700px){
+  .reiter{padding:0 44px 0 18px}.kopf nav{display:none}.kopf .r{right:18px}
+  .held{margin:0;height:760px}.held .text{left:20px;right:20px;bottom:34px}
+  .held h1{font-size:84px}.held .unter{flex-direction:column;align-items:flex-start;gap:16px}
+  .produkt{width:118px;right:18px;top:22px;bottom:auto;border-width:4px;border-radius:16px}
+  .pf{display:none}
+  .etikett{padding:60px 0 28px}
+  .dosen{justify-content:flex-start;overflow:hidden;padding:0 20px;gap:14px}.dose{flex:none;width:118px}.dose img{width:118px;height:210px}.dose.aus{opacity:1}
+  .verben{grid-template-columns:1fr;grid-template-rows:380px 240px 240px;padding:70px 0 0}.vk:first-child{grid-row:auto}
+  .vk h3{font-size:72px}.vk:not(:first-child) h3{font-size:56px}.vk .t{left:20px;right:20px}
+  .preis{margin:70px 0 0;padding:44px 20px 40px;flex-direction:column;align-items:flex-start;gap:24px}
+  .preis::before{width:120px;right:-70px}.preis .r{margin-right:0;max-width:260px}
+  .preis h2{font-size:96px}.preis .r{text-align:left}
+  .fuss{grid-template-columns:1fr 1fr;padding:56px 20px 30px}.fuss > div:first-child{grid-column:1/-1}.fuss .recht{flex-wrap:wrap;gap:10px 18px}
+}
+</style></head><body>
+<header class="kopf"><div class="reiter"><span class="logo"><svg viewBox="50 -1951 5974.1 1981" width="64" height="21" aria-hidden="true">
+<path fill="currentColor" d="M577 27Q453 27 339.5 -7Q226 -41 148 -115Q70 -189 50 -309L361 -371Q369 -294 417 -254Q465 -214 562 -214Q655 -214 696 -246Q737 -278 737 -320Q737 -357 703 -388.5Q669 -420 578 -433L492 -445Q433 -453 364 -468Q295 -483 233 -514.5Q171 -546 132 -603Q93 -660 93 -752Q93 -860 151 -939.5Q209 -1019 315 -1063Q421 -1107 563 -1107Q686 -1107 791.5 -1072Q897 -1037 969.5 -967.5Q1042 -898 1063 -794L756 -731Q749 -764 732 -796.5Q715 -829 678.5 -850.5Q642 -872 577 -872Q507 -872 470 -845.5Q433 -819 433 -778Q433 -743 460 -721.5Q487 -700 531 -687.5Q575 -675 626 -667L730 -652Q816 -640 896 -605Q976 -570 1027.5 -504Q1079 -438 1079 -331Q1079 -213 1013 -133Q947 -53 833 -13Q719 27 577 27ZM1199.3 0V-1080H1540.3V-890Q1591.3 -991 1673.3 -1047Q1761.3 -1107 1887.3 -1107Q2017.3 -1107 2096.8 -1047.5Q2176.3 -988 2212.3 -884.5Q2248.3 -781 2248.3 -649V0H1898.3V-628Q1898.3 -736 1866.8 -792Q1835.3 -848 1754.3 -848Q1653.3 -848 1601.8 -755.5Q1550.3 -663 1550.3 -467V0Z"/>
+<path fill="#ff4a3d" fill-rule="evenodd" d="M2422.6 0L2773.6 0L2983.6 -1080L2632.6 -1080ZM2658.8 -1215L3009.8 -1215L3078 -1566L2727 -1566ZM2955.3 0L3306.3 0L3563.5 -1323L3212.5 -1323ZM3238.7 -1458L3589.7 -1458L3657.9 -1809L3306.9 -1809Z"/>
+<path fill="currentColor" transform="translate(187.5 0)" d="M3370.3 0 3779.3 -559 3397.3 -1080H3787.3L4007.3 -743L4208.3 -1080H4601.3L4208.3 -529L4606.3 0H4211.3L3983.3 -353L3762.3 0ZM4600.6 0 5009.6 -559 4627.6 -1080H5017.6L5237.6 -743L5438.6 -1080H5831.6L5438.6 -529L5836.6 0H5441.6L5213.6 -353L4992.6 0Z"/>
+</svg></span></div>
+  <nav><span>Sportarten</span><span>Coach</span><span>Wissen</span><span>Preise</span></nav><span class="r">Anmelden</span></header>
+<section class="held"><img class="sw bg" src="../site/public/fotos/problem-1400.webp" alt="">
+  <span class="pf l">‹</span><span class="pf r">›</span>
+  <div class="text"><h1 class="teko"><span class="z">Run like</span><span class="z">a rebel.</span><em>Train like a scientist.</em></h1>
+  <div class="unter"><span class="schief"><span>Kostenlos testen</span></span><span><b>Sniixx Coach</b><span class="k">Dein KI-Coach liest Schlaf, Puls und Training. Und plant jeden Tag neu.</span></span></div></div>
+  <img class="produkt" src="../site/public/bilder/dashboard-handy-dunkel.webp" alt=""></section>
+<div class="etikett"><span><b>Alle Sportarten</b></span></div>
+<section class="dosen"><div class="dose"><h3>Laufen</h3><small>Strasse</small><img class="sw" src="../site/public/fotos/sport-laufsport-800.webp" alt=""></div><div class="dose"><h3>Velo</h3><small>Rennrad</small><img class="sw" src="../site/public/fotos/sport-radsport-800.webp" alt=""></div><div class="dose"><h3>Mountainbike</h3><small>Trail</small><img class="sw" src="../site/public/fotos/sport-mountainbike-800.webp" alt=""></div><div class="dose"><h3>Motocross</h3><small>Strecke</small><img class="sw" src="../site/public/fotos/sport-motocross-800.webp" alt=""></div><div class="dose"><h3>Triathlon</h3><small>Swim Bike Run</small><img class="sw" src="../site/public/fotos/sport-triathlon-800.webp" alt=""></div><div class="dose"><h3>Langlauf</h3><small>Skating</small><img class="sw" src="../site/public/fotos/sport-langlauf-800.webp" alt=""></div><div class="dose"><h3>Hyrox</h3><small>Fitness-Rennen</small><img class="sw" src="../site/public/fotos/sport-hyrox-800.webp" alt=""></div><div class="dose aus"><h3>Fitness</h3><small>Kraft</small><img class="sw" src="../site/public/fotos/sport-fitness-800.webp" alt=""></div><div class="dose aus"><h3>Fussball</h3><small>Saison</small><img class="sw" src="../site/public/fotos/sport-fussball-800.webp" alt=""></div></section>
+<section class="verben">
+  <div class="vk"><img class="sw" src="../site/public/fotos/hero-2000.webp" alt=""><div class="t"><h3 class="teko">Trainieren</h3><p>Jeden Morgen eine Ansage mit Zahlen. Der Plan geht mit deinem Alltag mit.</p></div></div>
+  <div class="vk"><img class="sw" src="../site/public/fotos/geraete-2000.webp" alt=""><div class="t"><h3 class="teko">Verbinden</h3><p>Garmin, Apple Health, Polar, Wahoo, Strava, Zwift und weitere.</p></div></div>
+  <div class="vk"><img class="sw" src="../site/public/fotos/wissenschaft-2000.webp" alt=""><div class="t"><h3 class="teko">Nachrechnen</h3><p>Frag nach Tempo, Puls oder Plan. Er rechnet mit deinen Daten.</p></div></div>
+</section>
+<section class="preis"><h2 class="teko">CHF 29<small>/ Monat</small></h2><div class="r"><p>Oder CHF 299 im Jahr. 14 Tage kostenlos, ohne Karte. Kündbar auf Ende jeder Periode.</p><span class="schief"><span>Kostenlos testen</span></span></div></section>
+<footer class="fuss"><div><span class="logo"><svg viewBox="50 -1951 5974.1 1981" width="76" height="25" aria-hidden="true">
+<path fill="currentColor" d="M577 27Q453 27 339.5 -7Q226 -41 148 -115Q70 -189 50 -309L361 -371Q369 -294 417 -254Q465 -214 562 -214Q655 -214 696 -246Q737 -278 737 -320Q737 -357 703 -388.5Q669 -420 578 -433L492 -445Q433 -453 364 -468Q295 -483 233 -514.5Q171 -546 132 -603Q93 -660 93 -752Q93 -860 151 -939.5Q209 -1019 315 -1063Q421 -1107 563 -1107Q686 -1107 791.5 -1072Q897 -1037 969.5 -967.5Q1042 -898 1063 -794L756 -731Q749 -764 732 -796.5Q715 -829 678.5 -850.5Q642 -872 577 -872Q507 -872 470 -845.5Q433 -819 433 -778Q433 -743 460 -721.5Q487 -700 531 -687.5Q575 -675 626 -667L730 -652Q816 -640 896 -605Q976 -570 1027.5 -504Q1079 -438 1079 -331Q1079 -213 1013 -133Q947 -53 833 -13Q719 27 577 27ZM1199.3 0V-1080H1540.3V-890Q1591.3 -991 1673.3 -1047Q1761.3 -1107 1887.3 -1107Q2017.3 -1107 2096.8 -1047.5Q2176.3 -988 2212.3 -884.5Q2248.3 -781 2248.3 -649V0H1898.3V-628Q1898.3 -736 1866.8 -792Q1835.3 -848 1754.3 -848Q1653.3 -848 1601.8 -755.5Q1550.3 -663 1550.3 -467V0Z"/>
+<path fill="#ff4a3d" fill-rule="evenodd" d="M2422.6 0L2773.6 0L2983.6 -1080L2632.6 -1080ZM2658.8 -1215L3009.8 -1215L3078 -1566L2727 -1566ZM2955.3 0L3306.3 0L3563.5 -1323L3212.5 -1323ZM3238.7 -1458L3589.7 -1458L3657.9 -1809L3306.9 -1809Z"/>
+<path fill="currentColor" transform="translate(187.5 0)" d="M3370.3 0 3779.3 -559 3397.3 -1080H3787.3L4007.3 -743L4208.3 -1080H4601.3L4208.3 -529L4606.3 0H4211.3L3983.3 -353L3762.3 0ZM4600.6 0 5009.6 -559 4627.6 -1080H5017.6L5237.6 -743L5438.6 -1080H5831.6L5438.6 -529L5836.6 0H5441.6L5213.6 -353L4992.6 0Z"/>
+</svg></span></div>
+  <div><b>Sniixx</b><span>So funktioniert’s</span><span>Über uns</span><span>Wissen</span></div>
+  <div><b>Support</b><span>FAQ</span><span>Kontakt</span><span>Geräte verbinden</span></div>
+  <div class="recht"><span>© 2026 sniixx</span><span>Impressum</span><span>Datenschutz</span><span>AGB</span></div></footer>
+<script>
+function passen(){document.querySelectorAll('.fit').forEach(function(h){
+  if(!h.offsetParent)return;h.style.fontSize='100px';var max=0;
+  h.querySelectorAll(':scope > span').forEach(function(s){max=Math.max(max,s.getBoundingClientRect().width)});
+  var ziel=h.clientWidth*(parseFloat(h.dataset.anteil||'1'));h.style.fontSize=Math.min(100*ziel/max,parseFloat(h.dataset.max||'999'))+'px';});}
+document.fonts.ready.then(function(){passen();document.body.dataset.fertig='1'});
+</script></body></html>
