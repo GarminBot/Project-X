@@ -30,7 +30,7 @@ test("jedes Muster trifft wirklich ein Kapitel und eine Regel, sonst bliebe stil
 
 test("die Bloecke, an denen die Auswahl haengt, heissen im Code wirklich so", () => {
   const q = (f) => readFileSync(new URL(`../lib/${f}`, import.meta.url), "utf8");
-  assert.match(q("coach.ts"), /return `## Athlet\n/);
+  assert.match(q("coach.ts"), /const kontextText = `## Athlet\n/);
   assert.match(q("coach.ts"), /`## Wettkämpfe\\n/);
   assert.match(q("coach.ts"), /`## Anweisungen des Athleten\\n/);
   assert.match(q("coach.ts"), /`Ziel: \$\{profile\.goal\}`/);
