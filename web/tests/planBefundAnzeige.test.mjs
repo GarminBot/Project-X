@@ -146,5 +146,5 @@ test("/plan zeigt die Befunde nur noch ueber athletenZeile", () => {
 test("Dashboard: ein offenes Wochenziel (0) steht nicht als 'von 0 Min' da", () => {
   const seite = lies("../app/page.tsx");
   assert.match(seite, /profile\.weeklyGoalHours != null && profile\.weeklyGoalHours > 0\s*\?\s*`von \$\{dauerText\(profile\.weeklyGoalHours \* 60\)\}/);
-  assert.match(seite, /: `Ziel bestimmt der Coach · /);
+  assert.match(seite, /: `Ziel bestimmt der Coach[`$]/);
 });
