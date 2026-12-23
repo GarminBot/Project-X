@@ -106,11 +106,11 @@ const seiteDatei = (pfad) => (pfad === "/" ? "app/page.tsx" : `app${pfad}/page.t
  * dieser Seite gar nicht erscheint.
  */
 const QUELLEN = {
-  "/": ["app/page.tsx", "components/ActivitiesPanel.tsx", "components/StravaBeschreibungBlock.tsx"],
+  "/": ["app/page.tsx", "components/ActivitiesPanel.tsx"],
   "/coach": ["app/coach/page.tsx", "components/coach/CoachEinstellungen.tsx", "components/profil/Schalter.tsx"],
   "/plan": ["app/plan/page.tsx", "components/plan/Wochenband.tsx", "components/CourseUpload.tsx"],
   "/freunde": ["app/freunde/page.tsx"],
-  "/analytics": ["app/analytics/page.tsx", "lib/analyseKapitel.ts"],
+  "/analytics": ["app/analytics/page.tsx", "lib/analyseKapitel.ts", "components/StravaEinheiten.tsx", "components/StravaBeschreibungBlock.tsx"],
   "/ernaehrung": ["app/ernaehrung/page.tsx"],
   "/verbindungen": ["app/verbindungen/page.tsx", "components/CalendarAccessPanel.tsx"],
   "/profil": ["app/profil/page.tsx", "components/KontoPanel.tsx", "components/MfaPanel.tsx"],

@@ -2,15 +2,18 @@
 // Strava. Was im Block steht und wie er in die Beschreibung kommt, regelt
 // lib/stravaBeschreibung.ts (rein, ohne Netz).
 //
-// ── DREI WEGE HINEIN ─────────────────────────────────────────────────────────
+// ── ZWEI WEGE HINEIN ─────────────────────────────────────────────────────────
 //
 //   automatisch   nach jedem Sync (Strava-Webhook und syncAllProviders):
 //                 schreibeStravaBeschreibungen — nur neue Einheiten, nur mit
 //                 Schalter an und erteiltem Schreibrecht
-//   Aktivitaet    die Karte auf dem Dashboard (app/api/activities/[id]/strava)
-//   Chat          das Werkzeug edit_strava_description (lib/stravaTextTool.ts)
+//   von Hand      die Liste «Deine Strava-Einheiten» auf /analytics
+//                 (app/api/activities/[id]/strava)
 //
-// Alle drei gehen durch fuehreAus: reservieren, frisch lesen, nur unseren
+// Das Coach-Werkzeug edit_strava_description stellt nur den Schalter
+// (lib/stravaTextTool.ts, seit dem 23.12.2026).
+//
+// Beide gehen durch fuehreAus: reservieren, frisch lesen, nur unseren
 // Block tauschen, vermerken. Zwei Laeufe fuer dieselbe Einheit (Webhook und
 // Cron werden von derselben neuen Aktivitaet ausgeloest) schreiben dadurch nie
 // zwei Bloecke.
@@ -23,7 +26,6 @@
 // holt es nach.
 
 import type { StravaBeschreibungStand } from "@/db/schema";
-import { groupLikelyDuplicateActivities } from "./analyticsShaping";
 import { frischesToken } from "./anbieterZugang";
 import { erfuellteEinheit } from "./plan";
 import {
@@ -31,7 +33,6 @@ import {
   getStravaBeschreibungLage,
   getStravaOhneBeschreibung,
   getStravaZeile,
-  getStravaZeilenAmTag,
   merkeStravaSchreibrechtFehlt,
   tauscheStravaBeschreibung,
   type StravaZeile,
@@ -109,7 +110,7 @@ async function blockFuer(userId: string, zeile: StravaZeile, zusatz: string | nu
 }
 
 /**
- * EIN Schreibvorgang an EINER Strava-Aktivitaet — fuer alle drei Wege.
+ * EIN Schreibvorgang an EINER Strava-Aktivitaet — fuer beide Wege.
  *
  * Reihenfolge: reservieren (atomar), bei Strava FRISCH lesen, unseren Block
  * tauschen, nur bei einer echten Aenderung schreiben, vermerken. Das Lesen
@@ -227,28 +228,20 @@ export async function schreibeStravaBeschreibungen(userId: string): Promise<numb
   }
 }
 
-// ── VON HAND: KARTE UND CHAT ──────────────────────────────────────────────────
+// ── VON HAND: DIE LISTE AUF /analytics ──────────────────────────────────────────────────
 
 /**
- * Die Strava-Aktivitaet zu einer Einheit.
+ * Die Strava-Aktivitaet zu einer Kennung — nur, wenn die Zeile selbst von Strava stammt.
  *
- * Auf dem Dashboard und im Kontext steht die zusammengefuehrte Einheit, bei
- * Garmin-Athleten also die Garmin-Zeile — die Strava-Kopie ist dort nur ein
- * Duplikat. Gefunden wird sie mit derselben Gruppierung, die die Duplikate
- * zusammenfuehrt (groupLikelyDuplicateActivities), sonst wuerde hier eine
- * andere Einheit beschrieben, als auf dem Dashboard zusammengefasst ist.
+ * Bis zum 23.12.2026 suchte sie zu einer Garmin-Einheit die Strava-Kopie (gleiche Gruppierung wie
+ * das Zusammenfuehren). Das fuehrte Strava-Daten mit anderen zusammen (Policy 5.4).
  */
 export async function findeStravaZeile(userId: string, activityId: string): Promise<StravaZeile | null> {
   const zeile = await getStravaZeile(userId, activityId);
-  if (!zeile) return null;
-  if (zeile.source === "Strava") return zeile.externalId ? zeile : null;
-  const amTag = await getStravaZeilenAmTag(userId, zeile.date);
-  const gruppe = groupLikelyDuplicateActivities(amTag).find((g) => g.activities.some((a) => a.id === activityId));
-  const strava = gruppe?.activities.find((a) => a.source === "Strava" && a.externalId);
-  return strava ?? null;
+  return zeile?.externalId ? zeile : null;
 }
 
-/** Was die Karte und der Coach ueber die Strava-Beschreibung einer Einheit wissen muessen. */
+/** Was die Liste auf /analytics ueber die Strava-Beschreibung einer Einheit wissen muessen. */
 export type StravaSicht =
   | { lage: "keine-strava" }
   | { lage: "nicht-verbunden" }
@@ -282,7 +275,7 @@ export async function stravaSicht(userId: string, activityId: string): Promise<S
 }
 
 /**
- * Von Hand schreiben, ergaenzen oder entfernen — fuer Karte und Chat.
+ * Von Hand schreiben, ergaenzen oder entfernen.
  *
  * Unabhaengig vom Schalter: der schaltet nur das AUTOMATISCHE Schreiben. Wer
  * eine Einheit ausdruecklich beschreiben will, darf das auch mit Schalter aus.

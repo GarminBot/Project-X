@@ -66,7 +66,7 @@ export const WEGWEISER: readonly WegweiserSeite[] = [
   {
     pfad: "/",
     kurz: "der Tag auf einen Blick",
-    lage: "eine Einheit antippen zeigt ihre Kennzahlen; dort lässt sich auch die Strava-Beschreibung ändern",
+    lage: "eine Einheit antippen zeigt ihre Kennzahlen",
     orte: [],
   },
   {

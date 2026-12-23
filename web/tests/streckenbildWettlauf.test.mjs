@@ -137,9 +137,9 @@ test("Welche Spur der Gruppe ins Bild kommt", async (t) => {
     const userId = await konto();
     try {
       const garmin = await einheit(userId, "Garmin", DUENN);
-      const strava = await einheit(userId, "Strava", DICHT);
-      const routen = await getRoutenFuerAktivitaeten(userId, [garmin, strava]);
-      const gewaehlt = waehleSpurFuerBild(garmin, [garmin, strava], routen);
+      const polar = await einheit(userId, "Polar", DICHT);
+      const routen = await getRoutenFuerAktivitaeten(userId, [garmin, polar]);
+      const gewaehlt = waehleSpurFuerBild(garmin, [garmin, polar], routen);
       assert.equal(gewaehlt.punkte, DUENN.punkte, "die primaere Zeile bestimmt die Spur");
     } finally {
       await weg(userId);
@@ -148,14 +148,14 @@ test("Welche Spur der Gruppe ins Bild kommt", async (t) => {
 
   await t.test("fehlt sie, kommt die dichteste der Gruppe", async () => {
     // Der live beobachtete Fall: Garmins Detail-Abruf war noch nicht durch,
-    // die Strava-Kopie kam eine Minute spaeter mit ihrer eigenen Spur.
+    // die zweite Aufzeichnung kam eine Minute spaeter mit ihrer eigenen Spur.
     const userId = await konto();
     try {
       const garmin = await einheit(userId, "Garmin", null);
-      const strava = await einheit(userId, "Strava", DICHT);
+      const polar = await einheit(userId, "Polar", DICHT);
       const dritte = await einheit(userId, "Apple Health", DUENN);
-      const routen = await getRoutenFuerAktivitaeten(userId, [garmin, strava, dritte]);
-      const gewaehlt = waehleSpurFuerBild(garmin, [garmin, strava, dritte], routen);
+      const routen = await getRoutenFuerAktivitaeten(userId, [garmin, polar, dritte]);
+      const gewaehlt = waehleSpurFuerBild(garmin, [garmin, polar, dritte], routen);
       assert.equal(gewaehlt.punkte, DICHT.punkte, "die dichteste der uebrigen");
     } finally {
       await weg(userId);

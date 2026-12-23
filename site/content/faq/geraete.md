@@ -10,7 +10,7 @@ Nein. Ohne Uhr fehlen Schlaf, Ruhepuls und HRV, und damit ein Teil der Überlast
 
 ## Welche Geräte funktionieren heute? [start]
 
-{{geraete_verfuegbar}} lassen sich heute verbinden — Apple Health über die Sync-App auf dem iPhone, Intervals.icu als Ziel für geplante Einheiten. Bei Strava sind die Plätze begrenzt und zurzeit alle vergeben. Bald kommen {{geraete_bald}} dazu. Was jeweils ankommt, steht unter [Geräte](/geraete).
+{{geraete_verfuegbar}} lassen sich heute verbinden — Apple Health über die Sync-App auf dem iPhone, Intervals.icu als Ziel für geplante Einheiten. Bei Strava sind die Plätze begrenzt und zurzeit alle vergeben; der Coach nutzt Strava-Daten nicht. Bald kommen {{geraete_bald}} dazu. Was jeweils ankommt, steht unter [Geräte](/geraete).
 
 ## Warum läuft Garmin ohne Partnerschaft mit Garmin? [start]
 

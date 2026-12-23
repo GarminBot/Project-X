@@ -64,16 +64,18 @@ Sniixx's use and transfer to any other app of information received from Google A
 
 ## Daten von Strava
 
-Verbindest du Strava, meldest du dich bei Strava an und erlaubst Sniixx dort ausdrücklich den Zugriff. Danach liest Sniixx über die Schnittstelle von Strava:
+Verbindest du Strava, meldest du dich bei Strava an und erlaubst Sniixx dort ausdrücklich den Zugriff. Danach liest Sniixx über die Schnittstelle von Strava deine Aktivitäten der letzten Tage, auch die privaten: Titel, Sportart, Zeit, Dauer, Distanz, Tempo und Puls. Neue Aktivitäten meldet Strava von selbst. Dazu fragt Sniixx höchstens alle sechs Stunden nach, ob etwas fehlt.
 
-- **deine Aktivitäten**, auch die privaten: Sportart, Zeit, Dauer, Distanz, Puls, Leistung, Höhenmeter, Kalorien, Strecke und Segmente;
-- **dein Profil** mit deiner Ausrüstung (samt Kilometerstand) und den Zonen, die du in Strava eingestellt hast.
+Sniixx verwendet diese Daten für **genau zwei Dinge**:
 
-Neue Aktivitäten meldet Strava von selbst. Dazu fragt Sniixx höchstens alle sechs Stunden nach, ob etwas fehlt. Hast du es erlaubt, schreibt Sniixx eine Zeile in die Beschreibung deiner Aktivität (siehe „Die Zeile in deiner Strava-Beschreibung“).
+- **Du siehst sie.** Deine Einheiten der letzten sieben Tage stehen auf deiner Seite Analyse, mit einem Link zurück zu Strava. Nur du siehst sie, auch kein Trainingspartner und kein Runclub.
+- **Eine Zeile in der Beschreibung deiner Aktivität,** wenn du Sniixx bei Strava erlaubt hast, Aktivitäten zu bearbeiten (siehe „Die Zeile in deiner Strava-Beschreibung“). Du kannst sie jederzeit abschalten.
 
-Sniixx verwendet diese Daten für dieselben Zwecke wie alle anderen: Trainingsplan, Tagesform, Rückmeldungen nach dem Training, und damit der Coach antworten kann. Dafür gehen Ausschnitte davon an die Sprachmodelle, die unter „Sprachmodelle“ stehen; die Anbieter dürfen sie nicht zum Training verwenden. **Andere Athleten sehen sie nie**, auch kein Trainingspartner und kein Runclub. Sniixx verkauft sie nicht, nutzt sie nicht für Werbung und gibt sie nicht an KI-Apps weiter, die du mit Sniixx verbindest.
+Mehr macht Sniixx damit nicht. **Daten von Strava gehen nie an ein Sprachmodell**, auch nichts, was daraus berechnet wäre. Der Coach sieht sie nicht, und in Trainingsplan, Tagesform und Auswertungen zählen sie nicht mit. Er arbeitet mit dem, was aus deinen anderen Quellen kommt, etwa von deiner Uhr, und mit dem, was du ihm sagst. Sniixx führt Strava-Daten nicht mit Daten aus anderen Quellen zusammen, gibt sie an keine KI-App und keinen anderen Dienst weiter, verkauft sie nicht, nutzt sie nicht für Werbung und trainiert damit keine Modelle.
 
-So wirst du sie wieder los:
+**Nach sieben Tagen löscht Sniixx sie von selbst.** Bei Strava bleibt alles, wie es ist.
+
+So wirst du sie früher los:
 
 - **Trennen** auf der Seite Verbindungen, oder Sniixx bei Strava den Zugriff entziehen (Einstellungen › Meine Apps): Sniixx löscht sofort alles, was von Strava stammt, und bestätigt dir das per Telegram, WhatsApp oder E-Mail und im Chat.
 - **Eine Aktivität bei Strava löschen:** Sie verschwindet auch bei Sniixx, in der Regel sofort, spätestens nach 48 Stunden.
@@ -137,15 +139,15 @@ Für Übungen ohne Video steht ein Link „Auf YouTube suchen" — auf dem Plan,
 
 ## Die Zeile in deiner Strava-Beschreibung
 
-Hast du Strava verbunden und Sniixx dabei erlaubt, deine Aktivitäten zu bearbeiten, schreibt Sniixx nach dem Training eine Zeile in die Beschreibung der Strava-Aktivität: den Namen der geplanten Einheit und „Trainingsplan von Sniixx Coach · sniixx.com" — ohne passende Einheit nur „Trainiert mit Sniixx Coach". Dazu kommt, was du selbst im Chat oder in der Karte einer Einheit ergänzt. **Messwerte und Gesundheitsdaten schreibt Sniixx dort nie hin**; ein Plan-Titel, der etwas über Krankheit oder Verletzung verrät, wird durch die allgemeine Zeile ersetzt.
+Hast du Strava verbunden und Sniixx dabei erlaubt, deine Aktivitäten zu bearbeiten, schreibt Sniixx nach dem Training eine Zeile in die Beschreibung der Strava-Aktivität: den Namen der geplanten Einheit und „Trainingsplan von Sniixx Coach · sniixx.com" — ohne passende Einheit nur „Trainiert mit Sniixx Coach". Dazu kommt, was du selbst bei der Einheit auf der Seite Analyse ergänzt. **Messwerte und Gesundheitsdaten schreibt Sniixx dort nie hin**; ein Plan-Titel, der etwas über Krankheit oder Verletzung verrät, wird durch die allgemeine Zeile ersetzt.
 
-Wer die Zeile sieht, bestimmst du bei Strava: sie ist so sichtbar wie die Aktivität selbst. Sniixx liest dafür die Beschreibung, die dort steht, und hängt seine Zeile an, ohne etwas anderes zu verändern; bei uns gespeichert wird nur der Text, den Sniixx selbst geschrieben hat. Abschalten kannst du das auf der Seite Verbindungen, eine einzelne Zeile entfernen in der Karte der Einheit oder im Chat.
+Wer die Zeile sieht, bestimmst du bei Strava: sie ist so sichtbar wie die Aktivität selbst. Sniixx liest dafür die Beschreibung, die dort steht, und hängt seine Zeile an, ohne etwas anderes zu verändern; bei uns gespeichert wird nur der Text, den Sniixx selbst geschrieben hat, und nur so lange wie die Einheit selbst. Welche geplante Einheit passt, vergleicht ein fester Ablauf im Code, kein Sprachmodell. Abschalten kannst du das auf der Seite Verbindungen, eine einzelne Zeile entfernen bei der Einheit auf der Seite Analyse.
 
 ## Sniixx in KI-Apps (Claude, ChatGPT und andere)
 
 Du kannst Sniixx mit einem KI-Assistenten verbinden, zum Beispiel mit Claude von **Anthropic** (Anthropic PBC, USA) oder ChatGPT von **OpenAI** (OpenAI, L.L.C., USA). Das geschieht nur, wenn du es selbst in der KI-App einrichtest und auf unserer Seite „Erlauben“ wählst. Dort steht, welche App zugreifen will, wohin sie zurückkehrt und was sie darf.
 
-- **Was die App abrufen kann:** dein Profil und deine Leistungswerte, den Trainingsplan, deine Trainings, Gesundheitswerte (Schlaf, Ruhepuls, Herzratenvariabilität, Gewicht und weitere), die Trainingsbelastung, Wettkämpfe, erfasste Mahlzeiten und was der Sniixx-Coach über dich festgehalten hat. Mit dem Recht zu ändern kann sie Einheiten im Plan setzen und verschieben, Trainings, Mahlzeiten und Messwerte eintragen, Wettkämpfe und Leistungswerte pflegen und eine Einheit auf die Garmin-Uhr legen. Das Recht zu ändern kannst du beim Verbinden abwählen. Daten, die nur von Strava stammen, gibt Sniixx nicht heraus.
+- **Was die App abrufen kann:** dein Profil und deine Leistungswerte, den Trainingsplan, deine Trainings, Gesundheitswerte (Schlaf, Ruhepuls, Herzratenvariabilität, Gewicht und weitere), die Trainingsbelastung, Wettkämpfe, erfasste Mahlzeiten und was der Sniixx-Coach über dich festgehalten hat. Mit dem Recht zu ändern kann sie Einheiten im Plan setzen und verschieben, Trainings, Mahlzeiten und Messwerte eintragen, Wettkämpfe und Leistungswerte pflegen und eine Einheit auf die Garmin-Uhr legen. Das Recht zu ändern kannst du beim Verbinden abwählen. Daten von Strava gibt Sniixx nicht heraus.
 - **Wer was verarbeitet:** Abgerufen wird nur, was die App für deine Frage braucht. Was sie abruft, geht an den Anbieter der App und wird dort nach dessen eigenen Regeln und in dessen eigener Verantwortung verarbeitet, auch in den USA. Darauf hat Sniixx keinen Einfluss. Lies deshalb die Datenschutzerklärung der App, die du verbindest. Grundlage der Übermittlung ist deine ausdrückliche Einwilligung beim Verbinden (Art. 6 Abs. 1 a und Art. 9 Abs. 2 a DSGVO; Art. 31 DSG). Widerrufen kannst du sie jederzeit, indem du die Verbindung unter „KI-Apps“ trennst.
 - **Was Sniixx dafür speichert:** den Namen der App und ihre Rückwege, deine Zustimmung (welche App, welche Rechte, wann), wann sie zuletzt zugegriffen hat und wie oft, sowie die Zugangsschlüssel der Verbindung, und zwar nur als nicht umkehrbaren Fingerabdruck (Hash). Ein Zugangsschlüssel gilt eine Stunde, der Schlüssel zum Erneuern 90 Tage. Im Protokoll unseres Hosting-Anbieters steht je Zugriff nur eine gekürzte Kennung deines Kontos, der Name der App, welches Werkzeug lief und wie lange es dauerte, keine Inhalte. Legst du dein Konto über eine KI-App oder über die Seite für KI-Apps an, merkt sich Sniixx das, damit dich die App danach zu den KI-Apps führt statt in die Einrichtung des Coachs.
 - **Wie lange:** bis du die Verbindung trennst oder dein Konto löschst. Abgelaufene Schlüssel und Codes löscht Sniixx täglich, Apps, die sich angemeldet, aber nie verbunden haben, nach sieben Tagen.
@@ -162,7 +164,7 @@ Alle Anbieter, die Daten in unserem Auftrag verarbeiten oder speichern, sind Auf
 - Hochfrequente Rohwerte aus Apple Health (Puls, Schritte, Energie, Distanz): **7 Tage**, danach bleiben nur Stundenwerte.
 - Gesprächsverlauf: bis zur Löschung des Kontos; der Coach sieht im Gespräch nur die letzten Tage, Älteres verdichtet er zu einer Kurzfassung.
 - Zugangsschlüssel verbundener Dienste: bis du die Verbindung trennst — dann werden sie zusammen mit den Daten dieser Quelle gelöscht.
-- Daten von Strava: bis du Strava trennst, Sniixx bei Strava den Zugriff entziehst oder dein Konto löschst. Eine Aktivität, die du bei Strava löschst, spätestens 48 Stunden danach.
+- Daten von Strava: höchstens **7 Tage**. Früher, wenn du Strava trennst, Sniixx bei Strava den Zugriff entziehst oder dein Konto löschst; eine Aktivität, die du bei Strava löschst, spätestens 48 Stunden danach.
 - Kopplungen mit Messengern: bis zum Trennen.
 - Verbindungen mit KI-Apps (Claude, ChatGPT und andere): bis du sie unter „KI-Apps“ trennst oder dein Konto löschst; abgelaufene Schlüssel löscht Sniixx täglich.
 - Abo-Zustand und Stripe-Kundennummer: bis zur Löschung des Kontos. Rechnungen und Zahlungsbelege bewahrt Stripe für uns während der gesetzlichen Frist von zehn Jahren auf (Buchführungspflicht) — auch nach der Löschung des Kontos.

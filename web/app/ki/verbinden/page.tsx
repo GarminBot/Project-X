@@ -131,7 +131,7 @@ export default async function McpVerbinden({ searchParams }: { searchParams: Pro
             </li>
           )}
           <li className="text-muted">
-            Einheiten, die nur von Strava kommen, gibt Sniixx nicht weiter — das erlauben Stravas Regeln nicht.
+            Was von Strava kommt, gibt Sniixx nicht weiter — das erlauben Stravas Regeln nicht.
           </li>
         </ul>
       </section>

@@ -58,7 +58,7 @@ async function testkonto() {
   await db.insert(athleteProfiles).values({ userId: id, sport: "laufsport", level: "amateur" });
   await db.insert(activities).values([
     { userId: id, date: "2026-09-01", title: "Lauf", type: "Lauf", distanceKm: 8, durationMin: 45, avgHr: 145, source: "Garmin", externalId: "g-1" },
-    { userId: id, date: "2026-09-01", title: "Lauf", type: "Lauf", distanceKm: 8, durationMin: 45, avgHr: 146, source: "Strava", externalId: "s-1" },
+    { userId: id, date: "2026-09-01", title: "Lauf", type: "Lauf", distanceKm: 8, durationMin: 45, avgHr: 146, source: "Polar", externalId: "p-1" },
   ]);
   return id;
 }

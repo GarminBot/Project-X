@@ -69,5 +69,6 @@ test("jeder Live-Werkzeug-Pfad ergibt den Host seines Anbieters", async () => {
       geprueft++;
     }
   }
-  assert.ok(geprueft >= 5, `zu wenige Pfade gefunden (${geprueft}) — greift der Regex noch?`);
+  // Vier seit dem 23.12.2026: die Pfade von Strava sind weggefallen (lib/stravaGrenze.ts).
+  assert.ok(geprueft >= 4, `zu wenige Pfade gefunden (${geprueft}) — greift der Regex noch?`);
 });

@@ -27,7 +27,7 @@ import { connections } from "@/db/schema";
 
 export const STRAVA_VOLL_TEXT =
   "Strava nimmt über Sniixx gerade keine weiteren Athleten an — Strava begrenzt neue Apps auf wenige Konten, bis es sie geprüft hat. " +
-  "Verbinde statt dessen deine Uhr direkt (Garmin, Polar) oder Apple Health; die meisten Uhren laden ihre Trainings ohnehin auch dorthin.";
+  "Verbinde statt dessen deine Uhr direkt (Garmin, Polar) oder Apple Health; damit kennt auch dein Coach deine Trainings — von Strava bekommt er keine.";
 
 /** Stravas Grenze fuer diese App — STRAVA_KAPAZITAET, sonst die zehn der Standardstufe; 0 oder unlesbar heisst: keine Grenze bekannt. */
 export function stravaKapazitaet(): number | null {

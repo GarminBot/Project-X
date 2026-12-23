@@ -78,7 +78,7 @@ Während der Pause **ruht der Coach**: keine Antworten, keine Planung, keine Nac
 
 ## 5c. Sniixx in KI-Apps
 
-Du kannst Sniixx mit einem KI-Assistenten verbinden, etwa mit Claude oder ChatGPT. Die App liest dann deine Sniixx-Daten. Erlaubst du es beim Verbinden, ändert sie auch Einträge in deinem Konto (Plan, Trainings, Messwerte, Mahlzeiten, Wettkämpfe, Leistungswerte) und legt geplante Einheiten auf deine Uhr. Daten, die nur von Strava stammen, gibt Sniixx dabei nicht heraus.
+Du kannst Sniixx mit einem KI-Assistenten verbinden, etwa mit Claude oder ChatGPT. Die App liest dann deine Sniixx-Daten. Erlaubst du es beim Verbinden, ändert sie auch Einträge in deinem Konto (Plan, Trainings, Messwerte, Mahlzeiten, Wettkämpfe, Leistungswerte) und legt geplante Einheiten auf deine Uhr. Daten von Strava gibt Sniixx dabei nicht heraus.
 
 **Im Coach inbegriffen.** Mit einem laufenden Abo nach „Abo und Preise“, während deiner Probezeit und solange Sniixx dein Konto von der Abo-Pflicht ausnimmt, ist die Verbindung mit KI-Apps ohne Aufpreis enthalten. Während einer Pause ist sie es nicht.
 

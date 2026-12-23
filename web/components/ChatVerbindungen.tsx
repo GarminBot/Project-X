@@ -59,7 +59,7 @@ export type VerbindungsStatus = Record<string, Status>;
 
 // Ein Klick, direkt aus dem Chat. `zurueck` bringt den Athleten hierher zurueck.
 const OAUTH = [
-  { id: "strava", name: "Strava", pfad: "strava", was: "Aktivitäten" },
+  { id: "strava", name: "Strava", pfad: "strava", was: "zum Ansehen in der Analyse, nicht für den Coach" },
   { id: "whoop", name: "WHOOP", pfad: "whoop", was: "Schlaf, Erholung, Trainings" },
   { id: "oura", name: "Oura Ring", pfad: "oura", was: "Schlaf, Ruhepuls, HRV" },
   { id: "polar", name: "Polar Flow", pfad: "polar", was: "Trainings, Schlaf" },
@@ -78,9 +78,9 @@ const MIT_UMWEG = [
   { id: "apple_calendar", name: "iCloud Kalender", was: "Termine" },
   // Indoor-Plattformen: Passwort-Login, deshalb hier und nicht bei den
   // OAuth-Anbietern. Der Zusatz sagt, was der Athlet wissen muss, BEVOR er
-  // klickt — beide Plattformen laden ohnehin zu Strava hoch.
-  { id: "zwift", name: "Zwift", was: "Indoor-Fahrten mit Watt (kommen meist schon über Strava)" },
-  { id: "mywhoosh", name: "MyWhoosh", was: "Indoor-Fahrten mit Watt (kommen meist schon über Strava)" },
+  // klickt — beide Plattformen laden ihre Fahrten auch zu Garmin hoch.
+  { id: "zwift", name: "Zwift", was: "Indoor-Fahrten mit Watt (kommen oft schon über Garmin)" },
+  { id: "mywhoosh", name: "MyWhoosh", was: "Indoor-Fahrten mit Watt (kommen oft schon über Garmin)" },
 ] as const;
 
 const MESSENGER = [

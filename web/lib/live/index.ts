@@ -22,7 +22,6 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { mitZugang, type LiveWerkzeug } from "./hilfe";
-import { STRAVA_LIVE } from "./strava";
 import { WHOOP_LIVE } from "./whoop";
 import { OURA_LIVE } from "./oura";
 import { POLAR_LIVE } from "./polar";
@@ -31,7 +30,6 @@ import { GOOGLE_HEALTH_LIVE } from "./googleHealth";
 import { KALENDER_LIVE } from "./kalender";
 
 const ALLE: LiveWerkzeug[] = [
-  ...STRAVA_LIVE,
   ...WHOOP_LIVE,
   ...OURA_LIVE,
   ...POLAR_LIVE,

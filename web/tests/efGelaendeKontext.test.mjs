@@ -63,7 +63,7 @@ const lauf = (i, huegelig) => ({
   avgHr: 150,
   avgPaceMinPerKm: huegelig ? 7.2 : 6.0,
   elevationGainM: huegelig ? 300 : 40,
-  source: "Strava",
+  source: "Garmin",
 });
 
 test("Kontext: der Trail-Aufbau meldet keinen Oekonomie-Abfall, sondern warum es keinen Trend gibt", async (t) => {
