@@ -16,6 +16,8 @@
 
 import type { WatchPlan, WatchSingleStep, WatchSport, WatchStep, WatchStepTarget } from "@/db/schema";
 import type { Faehigkeiten, ZielTyp } from "./faehigkeiten";
+import { gewichtAusText, repsAusText } from "./garminKraft";
+import { abschnitte, istKoppel, teilName } from "./koppel";
 import {
   hfZone,
   hfZonenBand,
@@ -251,8 +253,53 @@ export function schreibeWiederholungenAus(steps: WatchStep[]): WatchSingleStep[]
   return out;
 }
 
+/**
+ * Eine gekoppelte Einheit (lib/uhr/koppel.ts) fuer ein Geraet, das nur eine
+ * Sportart je Training kennt: alles laeuft unter der Sportart der Planzeile, und
+ * jeder Schritt der anderen traegt seine Disziplin im Namen. Wiederholungen und
+ * Gewicht zaehlt dort niemand, also stehen sie ebenfalls im Namen — auch wo er
+ * kurz sein muss (`maxZeichen`): dann faellt eher der Zusatz weg als die Zahl.
+ */
+export function alsEinSport(plan: WatchPlan, maxZeichen: number | null = null): WatchPlan {
+  // Im Krafttraining steuert die Uhr weder Puls noch Watt: dort gehoert auch das Ziel in den Namen.
+  const ohneZiel = plan.sport === "strength" || plan.sport === "other";
+  const einzeln = (s: WatchSingleStep): WatchSingleStep => {
+    const { sport, reps, gewichtKg, uebung, hinweis, target, ...rest } = s;
+    if (!sport || sport === plan.sport) return s;
+    const neu: WatchSingleStep = { ...rest, ...(target && !ohneZiel ? { target } : {}) };
+    // Eine Pause ist in jeder Sportart eine Pause.
+    if (s.stepType === "rest" || s.stepType === "recovery") return neu;
+    const name = s.description?.trim() || [uebung, hinweis].map((t) => t?.trim()).filter(Boolean).join(", ");
+    const dazu = [
+      reps && !repsAusText(name) ? `${reps} Wdh.` : null,
+      gewichtKg && !gewichtAusText(name) ? `${String(gewichtKg).replace(".", ",")} kg` : null,
+      target && ohneZiel ? zielText(target) : null,
+    ];
+    const mitZahlen = (n: string) => [n, ...dazu].filter(Boolean).join(", ");
+    const voll = [teilName(sport), mitZahlen(name)].filter(Boolean).join(": ");
+    const zuLang = maxZeichen != null && voll.length > maxZeichen;
+    return { ...neu, description: zuLang && uebung?.trim() ? mitZahlen(uebung.trim()) : voll };
+  };
+  return { ...plan, steps: plan.steps.map((st) => (st.kind === "repeat" ? { ...st, steps: st.steps.map(einzeln) } : einzeln(st))) };
+}
+
+/** Was dabei verlorengeht, in einem Satz: unter welcher Sportart die Einheit steht und was darin mitlaeuft. */
+function einSportVerlust(plan: WatchPlan, ziel: Faehigkeiten): Verlust {
+  const andere = [...new Set(abschnitte(plan).map((a) => a.sport))].filter((s) => s !== plan.sport);
+  const namen = andere.map((s) => `«${teilName(s) ?? s}»`).join(" und ");
+  const haupt = teilName(plan.sport);
+  const warum =
+    ziel.kennung === "garmin"
+      ? "Mit zwei Sportarten kommt diese Einheit nicht auf deine Garmin-Uhr."
+      : `${ziel.label} kennt kein Training mit zwei Sportarten.`;
+  return {
+    art: "struktur",
+    text: `${warum} ${haupt ? `Sie steht dort als «${haupt}», die Schritte für ${namen}` : `Die Schritte für ${namen}`} sind mit Namen dabei${andere.includes("strength") ? ", ohne Wiederholungszähler" : ""}.`,
+  };
+}
+
 export function bildeAb(
-  plan: WatchPlan,
+  eingang: WatchPlan,
   ziel: Faehigkeiten,
   schwellen: Schwellen | null | undefined,
   extras: { startTime?: string | null } = {},
@@ -263,6 +310,9 @@ export function bildeAb(
   if (!ziel.struktur) {
     verluste.push({ art: "struktur", text: `${ziel.label} bekommt nur Titel und Beschreibung — Schritte und Ziele kommen dort nicht an.` });
   }
+  const falten = !ziel.mehrsport && istKoppel(eingang);
+  if (falten && ziel.struktur) verluste.push(einSportVerlust(eingang, ziel));
+  const plan = falten ? alsEinSport(eingang, ziel.schrittname?.maxZeichen) : eingang;
 
   const einzeln = (step: WatchSingleStep, position: string): WatchSingleStep => {
     const hatMass = (step.durationMinutes != null && step.durationMinutes > 0) || (step.distanceMeters != null && step.distanceMeters > 0);
@@ -274,7 +324,7 @@ export function bildeAb(
     if (name) neu.description = name;
     else delete neu.description;
     if (step.target && !ziel.ziele.has(step.target.type)) {
-      const { target, verlust } = ersetzeZiel(step.target, ziel, plan.sport, schwellen, position);
+      const { target, verlust } = ersetzeZiel(step.target, ziel, step.sport ?? plan.sport, schwellen, position);
       verluste.push(verlust);
       if (target) neu.target = target;
       else delete neu.target;

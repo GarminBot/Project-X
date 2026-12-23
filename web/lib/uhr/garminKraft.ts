@@ -36,6 +36,7 @@
 
 import type { WatchPlan, WatchSingleStep, WatchSport, WatchStep } from "@/db/schema";
 import type { Verlust } from "./abbildung";
+import { laeuftNurMit } from "./koppel";
 
 /** Trainingsarten, bei denen Garmin Uebungen aus dem Katalog kennt. */
 export const KRAFT_FAMILIE: ReadonlySet<WatchSport> = new Set<WatchSport>(["strength", "hiit", "cardio"]);
@@ -371,7 +372,7 @@ export function kraftVerluste(plan: WatchPlan, finde: (text: string | null | und
   const pruefe = (s: WatchSingleStep) => {
     if (s.stepType !== "interval") return;
     const name = s.uebung?.trim() || s.description?.trim();
-    if (!name || finde(name) || finde(s.description)) return;
+    if (!name || laeuftNurMit(name) || finde(name) || finde(s.description)) return;
     const kurz = name.split(/[:,(–—-]/)[0].trim().slice(0, 30) || name.slice(0, 30);
     if (!ohne.includes(kurz)) ohne.push(kurz);
   };

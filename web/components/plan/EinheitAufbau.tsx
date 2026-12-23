@@ -28,7 +28,7 @@
  * lib/uebungVideoWahl.ts).
  */
 
-import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
+import { Fragment, useEffect, useState, useSyncExternalStore, useTransition } from "react";
 import type { BandEinheit } from "@/lib/planKlartext";
 import type { AufbauBlock, AufbauZeile } from "@/lib/uhr/aufbau";
 import { aufbauAction } from "@/lib/aufbauActions";
@@ -156,7 +156,10 @@ export default function EinheitAufbau({
         {aufbau ? (
           <ol className="space-y-3.5" aria-label="Aufbau der Einheit">
             {aufbau.bloecke.map((b) => (
-              <Block key={b.buchstabe} b={b} v={video} />
+              <Fragment key={b.buchstabe}>
+                {b.teil ? <li className="pt-2 text-[11.5px] uppercase tracking-[0.06em] text-faint first:pt-0">{b.teil}</li> : null}
+                <Block b={b} v={video} />
+              </Fragment>
             ))}
           </ol>
         ) : (

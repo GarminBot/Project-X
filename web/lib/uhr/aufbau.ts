@@ -24,6 +24,7 @@ import type { WatchPlan, WatchSingleStep, WatchSport, WatchStep } from "@/db/sch
 import { zielText } from "./abbildung";
 import { OHNE_STEUERGROESSE, pruefeZiel } from "./zielPlausibilitaet";
 import { gewichtFuer, repsFuer } from "./garminKraft";
+import { istKoppel, sportDesSchritts, teilName } from "./koppel";
 import { NAMENSPFLICHT } from "../uhrStrukturTreue";
 import { kuratiertesVideo, uebungsSchluessel, type UebungVideo } from "../uebungVideos";
 
@@ -63,12 +64,14 @@ export type AufbauBlock = {
   zeilen: AufbauZeile[];
   /** "3 Min Pause zwischen den Sätzen", "1:30 Min Pause nach jeder Runde". */
   pause: string | null;
+  /** Nur im Koppeltraining, am ersten Block eines Teils: "Rad", "Kraft". */
+  teil?: string;
 };
 
 export type Aufbau = {
   /** Ein Satz, worum es geht (WatchPlan.kurz) — fehlt bei aelteren Strukturen. */
   kurz: string | null;
-  /** Uebungsbasiert (Kraft, HIIT, Cardio, Yoga, Pilates) — Zeilen mit Namen und Videos. */
+  /** Uebungsbasiert (Kraft, HIIT, Cardio, Yoga, Pilates) — Zeilen mit Namen und Videos. Im Koppeltraining, sobald ein Teil es ist. */
   uebungen: boolean;
   bloecke: AufbauBlock[];
 };
@@ -320,17 +323,30 @@ type RohBlock = Omit<AufbauBlock, "buchstabe">;
  *   - Aufeinanderfolgende Einzelschritte derselben Uebung = ausgeschriebene
  *     Saetze, zusammengefasst.
  * Ausdauer: Einlaufen, Hauptteil oder Intervalle ("4 ×"), Auslaufen.
+ * Koppeltraining (lib/uhr/koppel.ts): jeder Teil nach seiner Sportart, und sein
+ * erster Block nennt sie.
  *
  * Gibt null zurueck, wenn es nichts zu zeigen gibt (keine Schrittfolge).
  */
 export function baueAufbau(plan: WatchPlan | null | undefined): Aufbau | null {
   if (!plan || !Array.isArray(plan.steps) || plan.steps.length === 0) return null;
-  const uebungen = NAMENSPFLICHT.has(plan.sport);
   const roh: RohBlock[] = [];
+  /** Wo ein Teil beginnt: Nummer seines ersten Blocks und die Sportart. */
+  const teile = new Map<number, WatchSport>();
+  let sport: WatchSport | null = null;
+  let anfang = 0;
 
-  const letzter = () => roh[roh.length - 1];
+  /** Der Block davor, soweit er zum selben Teil gehoert. */
+  const letzter = () => (roh.length > anfang ? roh[roh.length - 1] : undefined);
 
-  for (const step of plan.steps as WatchStep[]) {
+  for (const [nr, step] of (plan.steps as WatchStep[]).entries()) {
+    const art = sportDesSchritts(step, plan.sport);
+    if (art !== sport) {
+      sport = art;
+      anfang = roh.length;
+      teile.set(anfang, art);
+    }
+    const uebungen = NAMENSPFLICHT.has(art);
     if (step.kind === "repeat") {
       const kinder = (step.steps ?? []).filter(Boolean);
       const belastung = kinder.filter((k) => !istPause(k));
@@ -374,7 +390,7 @@ export function baueAufbau(plan: WatchPlan | null | undefined): Aufbau | null {
         runden: n > 1 ? `${n} ×` : null,
         vorgabe: null,
         text: null,
-        zeilen: kinder.map((k) => ausdauerZeile(k, plan.sport)),
+        zeilen: kinder.map((k) => ausdauerZeile(k, art)),
         pause: null,
       });
       continue;
@@ -383,9 +399,9 @@ export function baueAufbau(plan: WatchPlan | null | undefined): Aufbau | null {
     // ── Einzelschritt ──
     if (step.stepType === "warmup" || step.stepType === "cooldown") {
       roh.push({
-        titel: rahmenWort(plan.sport, step.stepType),
+        titel: rahmenWort(art, step.stepType),
         runden: null,
-        vorgabe: [mass(step), ziel(step, plan.sport)].filter(Boolean).join(" · ") || null,
+        vorgabe: [mass(step), ziel(step, art)].filter(Boolean).join(" · ") || null,
         text: kurzText(step.description),
         zeilen: [],
         pause: null,
@@ -393,10 +409,13 @@ export function baueAufbau(plan: WatchPlan | null | undefined): Aufbau | null {
       continue;
     }
     if (istPause(step)) {
-      // Eine Pause zwischen zwei Bloecken gehoert zum Block davor.
-      const vorher = letzter();
+      // Eine Pause zwischen zwei Bloecken gehoert zum Block davor. Vor dem
+      // naechsten Teil ist es die Zeit zum Umziehen, nicht die zwischen den Saetzen.
+      const vorher = roh[roh.length - 1];
+      const danach = plan.steps[nr + 1];
+      const wechsel = !letzter() || (danach != null && sportDesSchritts(danach, plan.sport) !== art);
       const text = pauseText(step.durationMinutes, "danach");
-      if (vorher && text && !vorher.pause) vorher.pause = vorher.runden?.endsWith("Sätze") ? pauseText(step.durationMinutes, "zwischen den Sätzen") : text;
+      if (vorher && text && !vorher.pause) vorher.pause = !wechsel && vorher.runden?.endsWith("Sätze") ? pauseText(step.durationMinutes, "zwischen den Sätzen") : text;
       continue;
     }
     // Belastung.
@@ -423,13 +442,17 @@ export function baueAufbau(plan: WatchPlan | null | undefined): Aufbau | null {
     roh.push({
       titel: "Hauptteil",
       runden: null,
-      vorgabe: [mass(step), ziel(step, plan.sport)].filter(Boolean).join(" · ") || null,
+      vorgabe: [mass(step), ziel(step, art)].filter(Boolean).join(" · ") || null,
       text: kurzText(step.description),
       zeilen: [],
       pause: null,
     });
   }
 
-  const bloecke = roh.map((b, i) => ({ ...b, buchstabe: String.fromCharCode(65 + Math.min(i, 25)) }));
-  return { kurz: plan.kurz?.trim() || null, uebungen, bloecke };
+  const gekoppelt = istKoppel(plan);
+  const bloecke = roh.map((b, i) => {
+    const teil = gekoppelt && teile.has(i) ? teilName(teile.get(i)!) : null;
+    return { ...b, buchstabe: String.fromCharCode(65 + Math.min(i, 25)), ...(teil ? { teil } : {}) };
+  });
+  return { kurz: plan.kurz?.trim() || null, uebungen: [...teile.values()].some((s) => NAMENSPFLICHT.has(s)), bloecke };
 }

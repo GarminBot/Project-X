@@ -11,6 +11,9 @@
 //    uebersetzt die kleine Tabelle KATALOG_ERSATZ.
 //  - Wandern, Gehen, Rudern, Crosstrainer und HIIT gehen unter der naechsten
 //    Art, die jede Uhr kennt.
+//  - Koppeltraining (lib/uhr/koppel.ts): je Teil ein eigener Abschnitt mit
+//    seiner Sportart. Dass die Uhr das annimmt, prueft vorher
+//    lib/uhr/garminGeraete.ts; sonst kommt der Plan hier schon gefaltet an.
 //
 // ── AUS DEM SCHRITTNAMEN GELESEN ───────────────────────────────────────────
 // Schwimmstil, Hilfsmittel, Abgangszeit, Trittfrequenz und Haltung haben im Plan
@@ -37,6 +40,7 @@ import {
   workoutMarker,
 } from "./garminGemeinsam";
 import { findeUebung, gewichtFuer, istKraftFamilie, kraftVerluste, letztePauseEntfaellt, normiere, repsFuer, type GarminUebung } from "./garminKraft";
+import { abschnitte, type Abschnitt } from "./koppel";
 import { kadenzBaender } from "./zielPlausibilitaet";
 
 type TrainingsArt = "RUNNING" | "CYCLING" | "LAP_SWIMMING" | "STRENGTH_TRAINING" | "CARDIO_TRAINING" | "YOGA" | "PILATES";
@@ -60,6 +64,9 @@ const ARTEN: Record<WatchSport, { art: TrainingsArt; statt?: string }> = {
 
 /** So viele Schritte schicken wir je Training hoechstens, ein Block zaehlt mit seinen Schritten. */
 export const MAX_SCHRITTE = 100;
+/** Dasselbe fuer ein Training aus mehreren Sportarten, und so viele Teile darf es haben. */
+export const MAX_SCHRITTE_KOPPEL = 250;
+const MAX_TEILE = 25;
 /** Was der Athlet auf der Uhr als Herkunft sieht. */
 const ANBIETER = "Sniixx Coach";
 
@@ -495,62 +502,85 @@ function einzelSchritt(step: WatchSingleStep, position: string, sport: WatchSpor
  */
 export function baueTraining(title: string, plan: WatchPlan, plannedWorkoutId: string, opts: { einfach?: boolean } = {}): Record<string, unknown> {
   const einfach = Boolean(opts.einfach);
-  const { art } = ARTEN[plan.sport] ?? ARTEN.other;
-  const schwimmen = art === "LAP_SWIMMING";
+  const teile = abschnitte(plan);
+  const gekoppelt = teile.length > 1;
+  // Die Nummern laufen ueber alle Teile weiter, ebenso die Position in einer Fehlermeldung.
   let nr = 0;
-  const einzeln = (s: WatchSingleStep, position: string, imBlock = false): Schritt => {
-    const stepOrder = ++nr;
-    return { type: "WorkoutStep", stepOrder, ...einzelSchritt(s, position, plan.sport, einfach, imBlock) };
-  };
-
-  const steps = (plan.steps ?? []).flatMap((s: WatchStep, i): Schritt[] => {
-    const position = `Schritt ${i + 1}`;
-    if (s.kind !== "repeat") return [einzeln(s, position)];
-    pruefeBlock(s, position);
-    // Ein "Block" mit einer Runde ist keiner.
-    if (s.iterations === 1) return s.steps.map((k, j) => einzeln(k, `${position}.${j + 1}`));
-    const letzter = s.steps[s.steps.length - 1];
-    const ohneLetzte = letztePauseEntfaellt(plan.steps, i);
-    const stepOrder = ++nr;
-    const block: Schritt = {
-      type: "WorkoutRepeatStep",
-      stepOrder,
-      description: text(s.description, 512),
-      repeatType: "REPEAT_UNTIL_STEPS_CMPLT",
-      repeatValue: s.iterations,
-      // Beim Laufen und Radfahren gehoert auch die letzte Trabpause zum Plan;
-      // bei Kraft entfaellt sie, wo sie nichts trennt (letztePauseEntfaellt).
-      skipLastRestStep: schwimmen || (istKraftFamilie(plan.sport) && istPause(letzter) && ohneLetzte),
-      steps: s.steps.map((k, j) => einzeln(k, `${position}.${j + 1}`, true)),
-    };
-    // Im Becken laesst die Uhr die letzte Pause im Block immer weg. Trennt sie
-    // zwei Saetze, muss sie danach einzeln stehen. Das gilt nur fuer eine Pause
-    // auf Zeit: 50 m locker schwimmt der Athlet in jeder Runde.
-    const letzteIstRuhe = schwimmen && (block.steps as Schritt[]).at(-1)?.durationType === "FIXED_REST";
-    // Danach, damit die einzelne Pause ihre geplante Laenge behaelt.
-    if (schwimmen && !einfach) mitAbgang(block.steps as Schritt[], [s.description, ...s.steps.map((k) => k.description)]);
-    return letzteIstRuhe && !ohneLetzte ? [block, einzeln(letzter, `${position}.${s.steps.length}`)] : [block];
+  let davor = 0;
+  const segmente = teile.map((teil) => {
+    const segment = { art: (ARTEN[teil.sport] ?? ARTEN.other).art, steps: baueSchritte(teil) };
+    davor += teil.steps.length;
+    return segment;
   });
-  if (steps.length === 0) throw new WatchPlanValidationError("Diese Einheit hat keine Schritte für die Uhr.");
-  if (nr > MAX_SCHRITTE) {
-    throw new WatchPlanValidationError(`Diese Einheit hat ${nr} Schritte. Auf eine Garmin-Uhr passen höchstens ${MAX_SCHRITTE}.`);
+
+  function baueSchritte(teil: Abschnitt): Schritt[] {
+    const schwimmen = teil.sport === "swimming";
+    const einzeln = (s: WatchSingleStep, position: string, imBlock = false): Schritt => {
+      const stepOrder = ++nr;
+      return { type: "WorkoutStep", stepOrder, ...einzelSchritt(s, position, teil.sport, einfach, imBlock) };
+    };
+
+    return teil.steps.flatMap((s: WatchStep, i): Schritt[] => {
+      const position = `Schritt ${davor + i + 1}`;
+      if (s.kind !== "repeat") return [einzeln(s, position)];
+      pruefeBlock(s, position);
+      // Ein "Block" mit einer Runde ist keiner.
+      if (s.iterations === 1) return s.steps.map((k, j) => einzeln(k, `${position}.${j + 1}`));
+      const letzter = s.steps[s.steps.length - 1];
+      const ohneLetzte = letztePauseEntfaellt(teil.steps, i);
+      const stepOrder = ++nr;
+      const block: Schritt = {
+        type: "WorkoutRepeatStep",
+        stepOrder,
+        description: text(s.description, 512),
+        repeatType: "REPEAT_UNTIL_STEPS_CMPLT",
+        repeatValue: s.iterations,
+        // Beim Laufen und Radfahren gehoert auch die letzte Trabpause zum Plan;
+        // bei Kraft entfaellt sie, wo sie nichts trennt (letztePauseEntfaellt).
+        skipLastRestStep: schwimmen || (istKraftFamilie(teil.sport) && istPause(letzter) && ohneLetzte),
+        steps: s.steps.map((k, j) => einzeln(k, `${position}.${j + 1}`, true)),
+      };
+      // Im Becken laesst die Uhr die letzte Pause im Block immer weg. Trennt sie
+      // zwei Saetze, muss sie danach einzeln stehen. Das gilt nur fuer eine Pause
+      // auf Zeit: 50 m locker schwimmt der Athlet in jeder Runde.
+      const letzteIstRuhe = schwimmen && (block.steps as Schritt[]).at(-1)?.durationType === "FIXED_REST";
+      // Danach, damit die einzelne Pause ihre geplante Laenge behaelt.
+      if (schwimmen && !einfach) mitAbgang(block.steps as Schritt[], [s.description, ...s.steps.map((k) => k.description)]);
+      return letzteIstRuhe && !ohneLetzte ? [block, einzeln(letzter, `${position}.${s.steps.length}`)] : [block];
+    });
+  }
+  if (nr === 0) throw new WatchPlanValidationError("Diese Einheit hat keine Schritte für die Uhr.");
+  const hoechstens = gekoppelt ? MAX_SCHRITTE_KOPPEL : MAX_SCHRITTE;
+  if (nr > hoechstens) {
+    throw new WatchPlanValidationError(`Diese Einheit hat ${nr} Schritte. Auf eine Garmin-Uhr passen höchstens ${hoechstens}.`);
+  }
+  if (teile.length > MAX_TEILE) {
+    throw new WatchPlanValidationError(`Diese Einheit wechselt ${teile.length - 1}-mal die Sportart. Auf eine Garmin-Uhr passen höchstens ${MAX_TEILE} Teile.`);
   }
 
-  const mitEinheit = /"(?:PACE_ZONE|FIXED_REPETITION)"/.test(JSON.stringify(steps));
+  const einheit = /"(?:PACE_ZONE|FIXED_REPETITION)"/.test(JSON.stringify(segmente)) ? "METER" : null;
   return {
     workoutName: text(title, 80) ?? "Training",
     // Der Rueckbezug auf die Planzeile (lib/uhr/garminGemeinsam.ts).
     description: workoutMarker(plannedWorkoutId),
-    sport: art,
+    sport: gekoppelt ? "MULTI_SPORT" : segmente[0].art,
     // Die Bahnlaenge kennen wir nicht: ohne Angabe passt das Training in jedes
     // Becken. Pace und Abgangszeit rechnen wir in Metern, dann steht die
     // Einheit dabei.
     poolLength: null,
-    poolLengthUnit: mitEinheit ? "METER" : null,
+    poolLengthUnit: einheit,
     workoutProvider: ANBIETER,
     workoutSourceId: ANBIETER,
-    isSessionTransitionEnabled: false,
-    segments: [{ segmentOrder: 1, sport: art, poolLength: null, poolLengthUnit: null, steps }],
+    // Zwischen zwei Teilen misst die Uhr den Wechsel, statt sofort weiterzulaufen.
+    isSessionTransitionEnabled: gekoppelt,
+    segments: segmente.map(({ art, steps }, i) => ({
+      segmentOrder: i + 1,
+      sport: art,
+      poolLength: null,
+      // Der Schwimmteil einer gekoppelten Einheit traegt dieselbe Einheit wie oben.
+      poolLengthUnit: gekoppelt && art === "LAP_SWIMMING" ? einheit : null,
+      steps,
+    })),
   };
 }
 
@@ -558,6 +588,11 @@ const einzelSchritte = (plan: WatchPlan): WatchSingleStep[] => plan.steps.flatMa
 
 /** Was der Athlet ueber die Uebersetzung wissen muss. */
 export function trainingVerluste(plan: WatchPlan): Verlust[] {
+  const teile = abschnitte(plan);
+  if (teile.length > 1) {
+    const alle = teile.flatMap(trainingVerluste);
+    return alle.filter((v, i) => alle.findIndex((w) => w.text === v.text) === i);
+  }
   const v: Verlust[] = [];
   const { art, statt } = ARTEN[plan.sport] ?? ARTEN.other;
   if (statt) v.push({ art: "struktur", text: `Garmin führt diese Trainingsart nicht. Auf der Uhr steht die Einheit unter «${statt}».` });

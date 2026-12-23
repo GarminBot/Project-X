@@ -133,4 +133,10 @@ export type UhrZugang = {
    * schicken, und was fehlt ihr dann? null heisst, es gibt nichts Einfacheres.
    */
   einfacher(plan: WatchPlan): Verlust | null;
+  /**
+   * Nehmen die Uhren dieses Athleten ein Training mit zwei Sportarten an
+   * (lib/uhr/garminGeraete.ts)? Fehlt die Funktion, dann nicht: der alte Weg
+   * kennt keines.
+   */
+  mehrsport?(plan: WatchPlan): Promise<boolean>;
 };
