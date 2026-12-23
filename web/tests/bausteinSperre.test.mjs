@@ -1,6 +1,7 @@
 // Einzelne Bausteine einer Einheit sperren (lib/bausteinSperre.ts, 23.12.2026).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { istBeinOrt } from "../lib/koerperRegion.ts";
 import { bausteineIn, bausteineDerRegion, mitGehenAufgefuellt, ohneBausteine } from "../lib/bausteinSperre.ts";
 
 const in_ = (title, detail = "", sessionTyp = "z1z2") => [...bausteineIn({ title, detail, sessionTyp })].sort();
@@ -56,6 +57,17 @@ test("die Sperrliste folgt aus der Region", () => {
   assert.ok(bausteineDerRegion("Knie links").has("sprung"));
   assert.ok(!bausteineDerRegion("Knie links").has("sprint"));
   assert.equal(bausteineDerRegion("Schulter").size, 0);
+});
+
+test("jede Stelle an den Beinen sperrt mindestens die Sprünge, auch in den Worten des Athleten", () => {
+  // Pruefung vom 23.12.2026: «Kreuzband» galt als Bein, die Sperrliste kannte es nicht, und zwei Tage
+  // nach dem Abschluss standen wieder Box Jumps im Plan.
+  for (const ort of ["Kreuzband links", "Soleus", "Unterschenkel", "Peroneus", "Tibialis", "Innenband Knie", "Quadrizeps", "IT-Band", "Hüftbeuger", "Psoas", "Gesäss", "Schambein", "linkes Bein"]) {
+    assert.equal(istBeinOrt(ort), true, ort);
+    assert.ok(bausteineDerRegion(ort).has("sprung"), ort);
+  }
+  for (const ort of ["Daumen, Innenband", "Ellbogen aussen", "Unterer Rücken", "Nacken", "Schlüsselbein"]) assert.equal(bausteineDerRegion(ort).size, 0, ort);
+  assert.deepEqual([...bausteineDerRegion("Soleus")], [...bausteineDerRegion("Wade")], "der Soleus ist die Wade");
 });
 
 test("mit Gehen aufgefuellt: nur das Auffuellen, nicht die Gehpause", () => {

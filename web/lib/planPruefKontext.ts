@@ -50,6 +50,7 @@ import {
 import type { PruefKontext } from "./planSanity";
 import { istFahrtagTitel, serieDerWoche, wirksameRennserien, type RennserieMarker } from "./rennserie";
 import { familieDerHauptsportart, normalisiereBeschwerden, sperreAus } from "./beschwerden";
+import { heuteGemachtAus } from "./heuteGemacht";
 import type { ErholungEintrag, FundamentEintrag, PerformanceSettings, TrainingSkeleton } from "@/db/schema";
 import { zielbaenderAus } from "./zielBaender";
 import { ohneZielwerteFuer, type MessEinheit } from "./messbar";
@@ -745,6 +746,8 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
             wochen,
           };
         })();
+  // Welche Einheiten von heute schon gemacht sind — nur ihre Planzeile ist kein Auftrag mehr.
+  const heuteGemacht = heuteGemachtAus(a.aktivitaeten, heute);
   const kontext: PruefKontext = {
     skelett,
     sport: sport ?? undefined,
@@ -788,8 +791,8 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
     wettkampfDaten: wettkampfDaten(races),
     pflichttermine,
     // Validator 21: nichts ueber der Stufe, die Krankheit oder Wiedereinstieg erlauben.
-    krankheit: a.krankheit ? { lage: a.krankheit, heuteTrainiert: a.aktivitaeten.some((e) => e.date === heute) } : null,
-    beschwerden: { sperre: sperreAus(normalisiereBeschwerden(profile.beschwerden), heute), hauptsport: sport ?? null, heuteTrainiert: a.aktivitaeten.some((e) => e.date === heute) },
+    krankheit: a.krankheit ? { lage: a.krankheit, hauptsport: sport ?? null, heuteGemacht } : null,
+    beschwerden: { sperre: sperreAus(normalisiereBeschwerden(profile.beschwerden), heute), hauptsport: sport ?? null, heuteGemacht },
     // Die Verfuegbarkeit je Fahrtag (lib/verfuegbarkeit.ts): an einem abgesagten Tag kein Fahrtag.
     verfuegbarkeit: profile.verfuegbarkeit ?? null,
     // Nur noch fuer die uebrigen Wochenvergleiche (Kontinuitaet, Hyrox, Masters,

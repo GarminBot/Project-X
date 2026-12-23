@@ -14,6 +14,7 @@
 // Rein, ohne Datenbank.
 
 import { ersatzArt } from "./ersatzTitel";
+import { istBeinOrt } from "./koerperRegion";
 import { istSchwereBeinkraft } from "./kraftAbstand";
 
 export type Baustein = "sprung" | "sprint" | "bergab" | "schwereKraft";
@@ -126,13 +127,17 @@ export function ohneBausteine<T extends BausteinZeile>(z: T, gesperrt: ReadonlyS
  * Bestaetigung durch Fynn (23.12.2026).
  */
 const JE_REGION: readonly { muster: RegExp; bausteine: readonly Baustein[] }[] = [
-  { muster: /wade|achill|fuss|fuß|ferse|sprunggelenk|knöchel|knoechel|schienbein|plantar|zeh|sohle/i, bausteine: ["sprung", "sprint", "bergab"] },
-  { muster: /knie|patella|meniskus|quadrizeps|oberschenkel\s*vorne|läuferknie|tractus/i, bausteine: ["sprung", "bergab"] },
-  { muster: /hamstring|oberschenkel|leiste|adduktor|hüfte|huefte|gesäss|gesaess|piriformis/i, bausteine: ["sprung", "sprint"] },
+  { muster: /wade|soleus|unterschenkel|perone|achill|fuss|fuß|ferse|sprunggelenk|knöchel|knoechel|schienbein|tibialis|plantar|zeh|sohle/i, bausteine: ["sprung", "sprint", "bergab"] },
+  { muster: /knie|patella|menisk|kreuzband|innenband|aussenband|außenband|quadri[cz]eps|oberschenkel\s*vorne|it-?band|tractus/i, bausteine: ["sprung", "bergab"] },
+  { muster: /hamstring|ischiocrur|oberschenkel|leiste|schambein|adduktor|hüft|hueft|psoas|gesäss|gesäß|gesaess|glute|sitzbein|piriformis/i, bausteine: ["sprung", "sprint"] },
 ];
 
+/** An den Beinen ohne eigene Zeile («linkes Bein»): mindestens keine Spruenge. */
+const BEIN_OHNE_ZEILE: readonly Baustein[] = ["sprung"];
+
 export function bausteineDerRegion(ort: string): ReadonlySet<Baustein> {
-  return new Set(JE_REGION.find((r) => r.muster.test(ort))?.bausteine ?? []);
+  if (!istBeinOrt(ort)) return new Set();
+  return new Set(JE_REGION.find((r) => r.muster.test(ort))?.bausteine ?? BEIN_OHNE_ZEILE);
 }
 
 // ── AUFGEFUELLT MIT GEHEN ───────────────────────────────────────────────────

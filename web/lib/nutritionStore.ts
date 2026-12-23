@@ -51,6 +51,7 @@ import {
   type TdeeNichtBerechenbar,
 } from "./tdee";
 import { lastDaysZurich, todayIsoZurich, zonenTeile, zurichDayKey } from "./time";
+import { ladeKrankheitsVorgeschichte } from "./krankheitLaden";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
 import { offenText, trainingFuerBedarf } from "./bedarfTraining";
@@ -509,7 +510,7 @@ export async function buildContext(userId: string, tiefe: Kontexttiefe): Promise
   // Funktionsvorgaben aus lib/engines/memory.ts.
   const cfg = await ladeEngineSettings();
   const profile = await getAthleteProfile(userId);
-  const [activities, healthDays, races, memory, zyklusTage, rennserien] = await Promise.all([
+  const [activities, healthDays, races, memory, zyklusTage, rennserien, krankheitsVorher] = await Promise.all([
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
@@ -517,6 +518,7 @@ export async function buildContext(userId: string, tiefe: Kontexttiefe): Promise
     getZyklusTage(userId),
     // R-85: die Marker der MX-Rennserien — getRaces liefert sie bewusst nicht.
     getRennserien(userId),
+    ladeKrankheitsVorgeschichte(userId),
   ]);
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase } = await ladePlanSicht(userId, profile);
   const { fenster: mahlzeitenFenster } = await ladeMahlzeitenFenster(userId);
@@ -529,6 +531,7 @@ export async function buildContext(userId: string, tiefe: Kontexttiefe): Promise
     memory,
     activities,
     healthDays,
+    krankheitsVorher,
     zyklusTage,
     races,
     rennserien,

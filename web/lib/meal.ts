@@ -15,6 +15,7 @@ import { routeFuerAthlet } from "./llm/modellWahl";
 import { schluesselVorhanden } from "./llm/aufruf";
 import { leseBudget } from "./budget";
 import { buildAthleteContext, HEALTH_CONTEXT_DAYS, merkeTokenSpur } from "./coach";
+import { ladeKrankheitsVorgeschichte } from "./krankheitLaden";
 import { strukturierterAufruf } from "./llm/strukturiert";
 import { leseVerbrauch } from "./pricing";
 import { berechneNaehrwerte, ZUTATEN_SCHEMA, type Zutat } from "./foodDb";
@@ -91,7 +92,7 @@ export async function analyzeMealPhoto(
   // ANTHROPIC_API_KEY-Check waere eine GLM-Wahl trotz vorhandenem
   // OPENROUTER_API_KEY im Demo-Modus gelandet.
 
-  const [profile, activities, healthDays, races, memory, garminRow, zyklusTage, rennserien] = await Promise.all([
+  const [profile, activities, healthDays, races, memory, garminRow, zyklusTage, rennserien, krankheitsVorher] = await Promise.all([
     getAthleteProfile(userId),
     // 200/14 statt Default 20/7 — dieselbe Grösse wie bei den anderen
     // planungsnahen Coach-Aufrufern (siehe lib/sync.ts sendPostWorkoutFeedback),
@@ -104,6 +105,7 @@ export async function analyzeMealPhoto(
     getZyklusTage(userId),
     // R-85: die Marker der MX-Rennserien — getRaces liefert sie bewusst nicht.
     getRennserien(userId),
+    ladeKrankheitsVorgeschichte(userId),
   ]);
   // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
   // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
@@ -195,7 +197,7 @@ export async function analyzeMealPhoto(
       {
         art: "text",
         text:
-          `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose: null /* bewusst weggelassen: Essensanalyse, Wettkampfzeiten spielen keine Rolle */, activities, healthDays, zyklusTage, races, plan, roughPlan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday, mahlzeitenFenster })}\n</athlete_context>`,
+          `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose: null /* bewusst weggelassen: Essensanalyse, Wettkampfzeiten spielen keine Rolle */, activities, healthDays, krankheitsVorher, zyklusTage, races, plan, roughPlan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday, mahlzeitenFenster })}\n</athlete_context>`,
       },
     ],
   });

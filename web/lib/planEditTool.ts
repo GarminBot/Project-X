@@ -344,7 +344,7 @@ async function fuehreAus(userId: string, operations: Operation[], athletenText?:
         ladeKrankheitsLage(userId, heute).catch(() => null),
       ]);
     }
-    const krank = krankheitStand ? krankheitsVerstoss(zeile, krankheitStand, { heute, heuteTrainiert: false }) : null;
+    const krank = krankheitStand ? krankheitsVerstoss(zeile, krankheitStand, { heute }) : null;
     if (krank) {
       const nachfrage = krankheitStand?.offenSeit && !krankheitStand.heuteEingetragen ? " Fuer heute ist nichts dazu eingetragen: frag, ob es noch da ist." : "";
       return `${kopf}${krank} Geht es ihm besser, trag es ZUERST ein (log_health_metric, symptomfrei).${nachfrage} Auch auf seinen Wunsch geht es nicht an der Pause vorbei — bei Brust-, Atem- oder Herzbeschwerden rätst du ihm, das ärztlich abklären zu lassen.`;

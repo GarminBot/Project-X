@@ -20,8 +20,9 @@
 // Feste Termine und Wettkaempfe fasst das nicht an: die sagt der Athlet ab. Rein.
 
 import { bausteineIn, ohneBausteine, type Baustein } from "./bausteinSperre";
-import { istTestZeile } from "./beschwerden";
+import { istHarteZeile, istTestZeile } from "./beschwerden";
 import { leichteKraftStatt, lockerStattHart } from "./ersatzEinheit";
+import { ersatzArt, kraftErsatzArt } from "./ersatzTitel";
 import { sessionTypAusText } from "./gating";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import type { KrankheitsLage } from "./krankheit";
@@ -109,23 +110,31 @@ export function imTrainingsstopp(k: Lage, datum: string, heute: string): boolean
   return !!f?.ruheVor && datum >= heute && datum < f.ruheVor;
 }
 
-type Zeile = { date: string; title: string; detail?: string | null; sessionTyp?: string | null; durationMin?: number | null; outcome?: string | null };
-/** `heuteTrainiert`: heute ist schon eine Einheit aufgezeichnet — die heutigen Zeilen bleiben dann, wie sie sind. */
-type Opts = { heute: string; heuteTrainiert?: boolean };
+type Zeile = { date: string; slot?: string | null; title: string; detail?: string | null; sessionTyp?: string | null; durationMin?: number | null; outcome?: string | null };
+/**
+ * `gemacht`: die Tagesabschnitte von heute, deren Einheit schon aufgezeichnet ist (gemachteSlots,
+ * lib/beschwerden.ts). Nur sie bleiben stehen: nach einem Spaziergang am Morgen ist das VO2max am
+ * Abend weiter ein Auftrag, und mit Fieber faellt es weg.
+ */
+type Opts = { heute: string; gemacht?: ReadonlySet<string> };
 type Folge = "ruhe" | "kurz" | "locker" | "baustein";
 
 /** Was mit der Zeile geschieht, oder null. */
 function folge(z: Zeile, f: KrankheitsFenster, o: Opts): Folge | null {
-  if (z.date < o.heute || z.outcome || (z.date === o.heute && o.heuteTrainiert)) return null;
+  if (z.date < o.heute || z.outcome || (z.date === o.heute && o.gemacht?.has(z.slot ?? "ganztags"))) return null;
   const typ = z.sessionTyp || sessionTypAusText(z.title, z.detail);
   if (typ === "fix" || typ === "wettkampf" || typ === "ruhe") return null;
   if (f.ruheVor && z.date < f.ruheVor) return "ruhe";
   if (z.date >= f.lockerVor) return null;
   const hart = QUALITAET_SESSION_TYPEN.has(typ) || istTestZeile(z);
   const kurz = f.kurzAb != null && z.date >= f.kurzAb && z.date < f.kurzVor!;
-  if (kurz && (hart || (z.durationMin ?? 0) > STARTWERTE.krankheit.kurzMaxMin)) return "kurz";
-  if (hart) return "locker";
-  return [...bausteineIn(z)].some((b) => GESPERRT.has(b)) ? "baustein" : null;
+  const baustein = [...bausteineIn(z)].some((b) => GESPERRT.has(b));
+  // Als locker getippt, aber der Titel sagt Tempo («Fahrtspiel», «Long Run mit Marathontempo»).
+  // Steigerungen und Antritte sind ein Baustein: sie fallen weg, der lockere Lauf bleibt.
+  const nurImTitelHart = !baustein && typ !== "kraft" && istHarteZeile(z);
+  if (kurz && (hart || nurImTitelHart || (z.durationMin ?? 0) > STARTWERTE.krankheit.kurzMaxMin)) return "kurz";
+  if (hart || nurImTitelHart) return "locker";
+  return baustein ? "baustein" : null;
 }
 
 const tag = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
@@ -173,11 +182,22 @@ export function krankheitsVerstoesse(zeilen: readonly Zeile[], k: Lage, o: Opts)
   return zeilen.flatMap((z) => krankheitsVerstoss(z, k, o) ?? []);
 }
 
+/** Dieselbe Einheit, nur kuerzer: die Beschreibung nennt ihre Dauer, also zieht sie mit. */
+function gekuerzt<T extends NormalisierbarerTag>(z: T, dauer: number): T {
+  const alt = z.durationMin;
+  const detail = typeof alt === "number" ? (z.detail ?? "").replace(new RegExp(`(?<!\\d)${alt}(?=\\s*Min)`, "g"), String(dauer)) : z.detail;
+  return { ...z, durationMin: dauer, detail };
+}
+
 /** Der Text der kurzen Einheit nennt ihre Dauer: der alte nannte die laengere. */
 function kurzStatt<T extends NormalisierbarerTag>(z: T): T {
   const max = STARTWERTE.krankheit.kurzMaxMin;
-  if (z.sessionTyp === "kraft") return leichteKraftStatt(z, { art: "vorReiz" });
   const dauer = typeof z.durationMin === "number" && z.durationMin > 0 ? Math.min(z.durationMin, max) : max;
+  // Was die Sperre einer Beschwerde geschrieben hat, bleibt, was es ist, nur kuerzer. Sonst wurde aus
+  // «Ersatz ohne Laufen — linke Wade» ein lockerer Dauerlauf (Pruefung vom 23.12.2026). Ebenso
+  // Kraft, die nichts Gesperrtes enthaelt: «Kraft Oberkörper» bekaeme sonst Beine dazu.
+  if (ersatzArt(z.title) || kraftErsatzArt(z.title)) return gekuerzt(z, dauer);
+  if (z.sessionTyp === "kraft") return [...bausteineIn(z)].some((b) => GESPERRT.has(b)) ? leichteKraftStatt(z, { art: "vorReiz" }) : gekuerzt(z, dauer);
   return { ...lockerStattHart(z), durationMin: dauer, detail: `${dauer} Minuten locker im Grundlagenbereich, gleichmässig und ohne Tempoanteile.` };
 }
 
@@ -189,7 +209,9 @@ export function krankheitsErsatz<T extends NormalisierbarerTag>(z: T, k: Lage, o
   if (was === "ruhe") return { was, neu: null };
   if (was === "kurz") return { was, neu: kurzStatt(z) };
   if (was === "locker") return { was, neu: lockerStattHart(z) };
-  return { was, neu: ohneBausteine(z, GESPERRT, (x) => (x.sessionTyp === "kraft" ? leichteKraftStatt(x, { art: "vorReiz" }) : lockerStattHart(x))) };
+  const ohne = ohneBausteine(z, GESPERRT, (x) => (x.sessionTyp === "kraft" ? leichteKraftStatt(x, { art: "vorReiz" }) : lockerStattHart(x)));
+  // «Fahrtspiel mit Antritten» ist auch ohne die Antritte nicht locker.
+  return { was, neu: ohne.sessionTyp !== "kraft" && istHarteZeile({ title: ohne.title, sessionTyp: ohne.sessionTyp ?? null }) ? lockerStattHart(ohne) : ohne };
 }
 
 /**
@@ -206,7 +228,8 @@ export function krankheitsHinweis(k: KrankheitsLage, heute: string): string | nu
   if (k.zustand === "wiedereinstieg") {
     return `Wiedereinstieg nach deiner Krankheit: ${f.kurzVor && f.kurzVor > heute ? `bis ${tag(shiftIsoDate(f.kurzVor, -1))} kurz und locker, danach locker` : "locker"} im normalen Umfang. ${danach}`;
   }
-  const jetzt = f.ruheVor ? "Du bist krank gemeldet, im Plan steht kein Training" : "Du bist krank gemeldet, im Plan steht nur Lockeres";
+  // Feste Termine und Rennen bleiben im Plan stehen, die sagt er selbst ab: der Satz darf nicht behaupten, es stehe nichts da.
+  const jetzt = f.ruheVor ? "Du bist krank gemeldet: kein Training, auch kein fester Termin und kein Rennen" : "Du bist krank gemeldet, im Plan steht nur Lockeres";
   const womit = k.freigabeFrage
     ? "Warst du 48 Stunden beschwerdefrei? Sag es deinem Coach, erst dann geht es weiter."
     : "Das endet, wenn du 48 Stunden beschwerdefrei warst und es deinem Coach sagst; er fragt dich jeden Tag kurz danach.";

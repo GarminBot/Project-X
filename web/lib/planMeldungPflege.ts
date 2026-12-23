@@ -1,7 +1,9 @@
-// Sendet die eine Nachricht zu Planaenderungen (Text: lib/planMeldung.ts), im Planlauf tagsueber.
+// Sendet die eine Nachricht zu Planaenderungen (Text: lib/planMeldung.ts), tagsueber: im Planlauf
+// dreimal am Tag, und im proaktiven Lauf jede halbe Stunde, sobald es um HEUTE geht. Nur im Planlauf
+// kam sie fuer eine am Nachmittag gestrichene Einheit nie: am naechsten Tag war sie vorbei.
 
 import { alsGemeldetMarkieren, raeumePlanProtokollAuf, ungemeldeteAenderungen } from "./planProtokoll";
-import { planMeldungText } from "./planMeldung";
+import { betrifftHeute, planMeldungText } from "./planMeldung";
 import { darfProaktiv } from "./budget";
 import { ladePlanSicht } from "./plan";
 import { getAthleteProfile } from "./repo";
@@ -10,11 +12,11 @@ import { zonenTeile } from "./time";
 export const PLAN_MELDUNG_KIND = "plan-aenderung";
 
 /** Ohne Modell, wirft nie. Gibt eine Zeile fuers Log zurueck, null = nichts offen. */
-export async function pflegePlanMeldung(userId: string, heute: string): Promise<string | null> {
+export async function pflegePlanMeldung(userId: string, heute: string, opts: { nurWennHeute?: boolean } = {}): Promise<string | null> {
   try {
-    await raeumePlanProtokollAuf(userId);
+    if (!opts.nurWennHeute) await raeumePlanProtokollAuf(userId);
     const offen = await ungemeldeteAenderungen(userId);
-    if (offen.length === 0) return null;
+    if (offen.length === 0 || (opts.nurWennHeute && !betrifftHeute(offen, heute))) return null;
     // Verglichen wird mit dem, was er auf /plan sieht: liegt ein Rennen oder eine Verabredung auf dem
     // Tag, ist die Einheit darunter keine Nachricht wert.
     const sicht = await ladePlanSicht(userId, await getAthleteProfile(userId));

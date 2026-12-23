@@ -44,6 +44,7 @@
 import type { Beschwerde, BeschwerdeMeldung, BeschwerdeStufe } from "@/db/schema";
 import { sportFamilie, watchSportHinweis, type SportFamilie } from "./sportFamilie";
 import { ersatzArt, KRAFT_ERSATZ_PRAEFIXE, kraftErsatzArt } from "./ersatzTitel";
+import { istBeinOrt } from "./koerperRegion";
 import { istSchwereBeinkraft } from "./kraftAbstand";
 import { BAUSTEIN_NAME, gesperrteIn, mitGehenAufgefuellt, ohneBausteine, type Baustein } from "./bausteinSperre";
 import {
@@ -267,29 +268,8 @@ export type Sperre = {
 export type KraftSperre = { stufe: "pause" | "ohneBeine" | "leicht"; grund: SperrGrund };
 const KRAFT_STRENGE: Record<KraftSperre["stufe"], number> = { leicht: 1, ohneBeine: 2, pause: 3 };
 
-/**
- * Eine Stelle an den Beinen, von der Hüfte bis zu den Zehen, mit Leiste und Gesäss:
- * sie arbeitet in fast jeder Ausdauersportart mit, auf dem Rad, dem Crosstrainer, beim
- * Rudern und im Langlauf. Schulter, Arm, Rücken und Rumpf zählen nicht: dort weiss nur
- * das Modell, ob die Ersatzsportart die Stelle braucht.
- * «Bein» nur am Wortanfang, und der steht auch hinter einem Umlaut nicht: Schlüssel-,
- * Brust- und Steissbein (auch «Steißbein») sind keine Beine. «Fussball» ist keine
- * Stelle, der Fussballen schon. Die Muskeln, Sehnen und Bänder stehen dabei, weil das
- * Modell den Ort in den Worten des Athleten schreibt («Quadrizeps», «Kreuzband»);
- * Prüfer vom 16.11.2026. «Ischias» (Rücken) und «Kahnbein» (Hand oder Fuss) nicht.
- */
-const BEIN_ORT =
-  /(fu(?:ss|ß)(?!ball(?!en))|ferse|zehe|(?<![a-zäöüß])zeh(?![a-zäöüß])|gro(?:ss|ß)zeh|sprunggelenk|(?<!finger|hand)kn(?:ö|oe)chel|achilles|wade|unterschenkel|schienbein|knie|patella|menisk|kreuzband|innenband|au(?:ss|ß)enband|oberschenkel|quadri[cz]eps|hamstring|ischiocrur|adduktor|psoas|leiste|h(?:ü|ue)ft|ges(?:ä|ae)(?:ss|ß)|gluteus|(?<![a-zäöüß])po(?![a-zäöüß])|piriformis|sitzbein|schambein|it-?band|tractus|tibialis|soleus|perone|plantar|(?<![a-zäöüß])bein)/i;
-
-/**
- * Eine Stelle am Arm (Ellbogen, Daumen, Hand, Schulter) ist keine am Bein, auch wenn ein
- * Wort wie «Innenband» oder «Aussenband» passt (Skidaumen, Tennisellbogen; Pruefer, 16.11.2026).
- */
-const ARM_ORT = /(ell(?:en)?bogen|daumen|finger|(?<![a-zäöüß])hand|schulter|(?<![a-zäöüß])(?:ober|unter)?arm(?![a-zäöüß]))/i;
-
-export function istBeinOrt(ort: string): boolean {
-  return BEIN_ORT.test(ort) && !ARM_ORT.test(ort);
-}
+// Welche Stelle ein Ort meint, steht fuer alle Leser in lib/koerperRegion.ts.
+export { istBeinOrt };
 
 /** Der zuletzt genannte Stand des Alltags: true heisst, Gehen oder Treppen schmerzen noch. */
 function alltagSchmerztNoch(b: Beschwerde): boolean {
@@ -620,10 +600,10 @@ export function istTestZeile(z: Pick<SperrZeile, "title">): boolean {
 // "Tag vor dem Tempolauf" ist eine lockere Einheit.
 // "Tempo" nur als Teil eines Einheitennamens: "Dauerlauf im ruhigen Tempo" ist locker.
 const INTENSITAET_IM_TITEL =
-  /(antritt|fahrtspiel|fartlek|\bstrides?\b|steigerung|sprint|intervall|\btempo[-\s]?(?:dauer|lauf|l(?:ä|ae)uf|wechsel|block|bl(?:ö|oe)ck|run)|schwelle|vo2|bergl(?:ä|ae)uf|hill ?repeat|wettkampftempo|race ?pace|\bz[345]\b|zone ?[345])/i;
+  /(antritt|fahrtspiel|fartlek|\bstrides?\b|steigerung|sprint|intervall|\btempo[-\s]?(?:dauer|lauf|l(?:ä|ae)uf|wechsel|block|bl(?:ö|oe)ck|run)|schwelle|vo2|bergl(?:ä|ae)uf|hill ?repeat|wettkampftempo|race ?pace|marathon-?(?:tempo|pace)|\brenntempo|\bz[345]\b|zone ?[345])/i;
 
 /** Hart: Schwelle, HIT, ein Test, oder Intensitaet im Kopf des Titels. Ein Ersatz der Sperre ist nie hart. */
-const istHart = (z: SperrZeile): boolean =>
+export const istHarteZeile = (z: Pick<SperrZeile, "title" | "sessionTyp">): boolean =>
   !ersatzArt(z.title) && (z.sessionTyp === "schwelle" || z.sessionTyp === "hit" || istTestZeile(z) || INTENSITAET_IM_TITEL.test(titelKopf(z.title)));
 
 // ── Die Sperre anwenden ──────────────────────────────────────────────────────
@@ -713,17 +693,17 @@ function sperrGrundFuer(z: SperrZeile, sperre: Sperre, opts: SperrOptionen): Spe
   // Ein Warnzeichen gilt fuer jede Ausdauersportart: gesperrt sind harte Einheiten und Tests.
   if (sperre.alle) {
     if (sperre.alle.stufe === "pause") return { grund: sperre.alle, familie: null };
-    if (istHart(z)) return { grund: sperre.alle, familie: null };
+    if (istHarteZeile(z)) return { grund: sperre.alle, familie: null };
   }
   const treffer = familienTreffer(z, sperre, opts);
   // Die Sperre der eigenen Sportart geht vor: der Lauf wird zur Radfahrt, und in «nur
   // locker» wird eine harte Einheit (oder in der ersten Woche eine zu lange) zum
   // gekuerzten lockeren Ersatz. Bis zum Pruefer vom 16.11.2026 nahm der Bein-Zweig sie
   // zuerst: die 45-Minuten-Grenze fiel weg, und der zweite Lauf aenderte noch einmal.
-  if (treffer && (treffer.grund.stufe === "pause" || istHart(z) || zuLangFuerLocker(z, treffer.grund) || aufgefuellt(z, treffer.grund))) return treffer;
+  if (treffer && (treffer.grund.stufe === "pause" || istHarteZeile(z) || zuLangFuerLocker(z, treffer.grund) || aufgefuellt(z, treffer.grund))) return treffer;
   // Schmerzt schon der Alltag an einer Stelle der Beine, ist auch in der Ersatzsportart
   // (und auf dem Crosstrainer oder beim Rudern) nur Lockeres erlaubt.
-  if (sperre.beine && typ !== "kraft" && istHart(z)) return { grund: sperre.beine, familie: treffer?.familie ?? eigeneFamilie(z, opts), beine: true };
+  if (sperre.beine && typ !== "kraft" && istHarteZeile(z)) return { grund: sperre.beine, familie: treffer?.familie ?? eigeneFamilie(z, opts), beine: true };
   return null;
 }
 
@@ -1027,6 +1007,11 @@ function heuteGemachteZeilen(zeilen: readonly SperrZeile[], opts: SperrOptionen)
   return idx;
 }
 
+/** Dieselben Zeilen als Tagesabschnitte, fuer Leser, die Zeile um Zeile pruefen (lib/krankheitSperre.ts). */
+export function gemachteSlots(zeilen: readonly SperrZeile[], opts: SperrOptionen): ReadonlySet<string> {
+  return new Set([...heuteGemachteZeilen(zeilen, opts)].map((i) => zeilen[i].slot ?? "ganztags"));
+}
+
 /**
  * Die Sperre auf eine Zeilenliste anwenden. Rein: der Aufrufer schreibt.
  *
@@ -1150,12 +1135,12 @@ export function sperrVerstoss(z: SperrZeile, sperre: Sperre, opts: SperrOptionen
         : `«${z.title}» am ${z.date}: wegen «${g.ort}» ist bis zur Abklärung keine harte Einheit und kein Test erlaubt (Beschwerde ${g.id}).`;
     }
     if (g.stufe === "pause") return `«${z.title}» am ${z.date}: ${sport} pausiert wegen «${g.ort}» (Beschwerde ${g.id}, seit ${g.seit}) — auch locker nicht.`;
-    if (!istHart(z) && g.aufbau) {
+    if (!istHarteZeile(z) && g.aufbau) {
       const max = hoechstensMin(g, z.date);
       const kopf = `«${z.title}» am ${z.date}: ${sport} ist nach «${g.ort}» im Wiederaufbau (Beschwerde ${g.id}), an diesem Tag höchstens ${max} Minuten durchgehend locker`;
       return zuLangFuerLocker(z, g) ? `${kopf}.` : `${kopf}, nie mit Gehen auf eine Zieldauer aufgefüllt.`;
     }
-    if (!istHart(z) && zuLangFuerLocker(z, g)) {
+    if (!istHarteZeile(z) && zuLangFuerLocker(z, g)) {
       return `«${z.title}» am ${z.date}: ${sport} ist wegen «${g.ort}» nur locker erlaubt, in der ersten Woche (bis ${shift(g.stufeSeit, LOCKER_MINDESTENS_TAGE - 1)}) höchstens ${LOCKER_ERSTE_WOCHE_MAX_MIN} Minuten je Einheit (Beschwerde ${g.id}).`;
     }
     const ab = intensitaetAb(g);

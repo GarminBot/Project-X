@@ -186,6 +186,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
               eigenePrognose: null /* bewusst weggelassen: Gesundheitsalarm, es geht um Krankheit und nicht um Wettkampfzeiten */,
               activities,
               healthDays,
+              krankheitsVorher: s.krankheitsVorher,
               zyklusTage,
               zyklusMarker,
               races,

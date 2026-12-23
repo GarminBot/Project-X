@@ -39,6 +39,11 @@ function zeile(vorher: ProtokollInhalt | null, nachher: ProtokollInhalt | null):
   return null;
 }
 
+/** Geht es um heute? Dann wartet die Nachricht nicht auf den naechsten Planlauf (lib/planMeldungPflege.ts). */
+export function betrifftHeute(eintraege: readonly MeldeEintrag[], heute: string): boolean {
+  return eintraege.some((e) => e.vorher?.date === heute || e.nachher?.date === heute);
+}
+
 /**
  * Mehrere Aenderungen derselben Einheit sind fuer ihn eine: vom ersten Vorher zum letzten Nachher.
  * Gemeldet wird nur, was heute noch so im Plan steht und die naechsten Tage betrifft. Eine Vorschau

@@ -40,6 +40,7 @@ import { eigenePrognoseKontext, type EigenePrognoseKontextDaten } from "./eigene
 import { vo2maxAusMetrics } from "./geraeteWerte";
 import { renderNaehrstoffe, renderTagesDetail } from "./tagesDetailText";
 import { krankheitAus, krankheitsTage, type KrankheitsLage } from "./krankheit";
+import type { KrankheitsTag } from "./krankheitLaden";
 import { beschwerdenBlock, normalisiereBeschwerden, plyoSperre, sperrtEinheiten, testSperreAmTag, testSperreDerHauptsportart } from "./beschwerden";
 import { ausnahmenFuerWaechter, keineHarteVereinbart, letzterLeistungstest, QUALITAETS_WAECHTER_FENSTER, qualitaetsWaechterAus } from "./qualitaetsWaechter";
 import { renderZyklusMarker, type ZyklusMarker } from "./zyklusMarker";
@@ -2050,6 +2051,12 @@ export function buildAthleteContext(params: {
    */
   zyklusTage: { date: string; fluss: string | null }[];
   /**
+   * Krankheitstage VOR dem Fenster von `healthDays` (ladeKrankheitsVorgeschichte, lib/krankheitLaden.ts).
+   * PFLICHT aus demselben Grund: ohne sie waere eine offene Krankheit nach 60 Tagen im Kontext
+   * vorbei, waehrend Plan und Werkzeug sie weiter kennen.
+   */
+  krankheitsVorher: KrankheitsTag[];
+  /**
    * Zyklus-Kategorien der Athletin (lib/zyklusMarker.ts) — optional: nur die
    * Pfade, die ueber den Tresor-Zustand oder den Chat laufen, laden sie.
    * Fehlt der Wert, urteilt das Zyklussignal wie bisher aus den Blutungstagen.
@@ -2939,9 +2946,9 @@ export function buildAthleteContext(params: {
   // Koerpertemperatur und — seit 31.10.2026 — aus dem Chat (log_health_metric
   // 'symptome', in healthDays schon mit Apples Detail vereinigt), als Regel
   // gerechnet (lib/krankheit.ts). Offen, bis er sich gesund meldet — dafuer braucht
-  // es die 60 Tage aus HEALTH_CONTEXT_DAYS. Ohne Eintraege "keine", und das Gate
+  // es die 60 Tage aus HEALTH_CONTEXT_DAYS und die Krankheitstage davor. Ohne Eintraege "keine", und das Gate
   // verhaelt sich wie bisher.
-  const krankheit = krankheitAus(healthDays, today);
+  const krankheit = krankheitAus([...healthDays, ...(params.krankheitsVorher ?? [])], today);
   // Gemeldeter Schmerz, Verletzung, Warnzeichen (lib/beschwerden.ts) — der Stand, dem
   // der Plan folgt. Leer, wenn nichts offen ist.
   const beschwerdenText = beschwerdenBlock(profile.beschwerden, today);

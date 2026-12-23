@@ -69,6 +69,7 @@ import { mastersRahmenAusProfil, vo2maxPflichtAus } from "@/lib/masters";
 import type { Level, Sport } from "@/lib/framework";
 import type { CoachTurnLog } from "@/db/schema";
 import { shiftIsoDate, todayIsoIn, todayIsoZurich, todayRangeZurich } from "@/lib/time";
+import { ladeKrankheitsVorgeschichte } from "@/lib/krankheitLaden";
 import { normalisiereBeschwerden } from "@/lib/beschwerden";
 import { wiedereinstiegAus } from "@/lib/wiedereinstieg";
 import { fundamentStandFuerPruefung } from "@/lib/fundament";
@@ -235,7 +236,7 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
   // «Fass dich kürzer» gilt schon fuer diese Antwort: gespeichert, bevor das Profil geladen wird.
   if (lastUserMessage) await merkeLaengenWunsch(user.sub, lastUserMessage.content);
 
-  const [profile, activities, healthDays, zyklusTage, races, zyklusMarker, rennserien] = await Promise.all([
+  const [profile, activities, healthDays, zyklusTage, races, zyklusMarker, rennserien, krankheitsVorher] = await Promise.all([
     getAthleteProfile(user.sub),
     getActivities(user.sub, LAST_ZEILEN),
     // 14 statt Default 7 — der Coach soll für die Planung mind. 14 Tage
@@ -252,6 +253,7 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
     getZyklusMarker(user.sub),
     // R-85: die Marker der MX-Rennserien — getRaces liefert sie bewusst nicht.
     getRennserien(user.sub),
+    ladeKrankheitsVorgeschichte(user.sub),
   ]);
 
   // PDFs sofort als Gedächtnis-Eintrag ablegen, BEVOR der Athletenkontext
@@ -529,7 +531,7 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
   const radBestwerteStand = await getLeistungskurven(user.sub, shiftIsoDate(todayIsoZurich(), -BESTWERTE_TAGE))
     .then((z) => radBestwerte(z, todayIsoZurich()))
     .catch(() => null);
-  const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut, essplan });
+  const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut, essplan });
 
   const newestMessage = contextMessages[contextMessages.length - 1];
   const newestTurn = newestMessage

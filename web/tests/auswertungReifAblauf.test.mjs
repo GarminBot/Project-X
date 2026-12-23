@@ -95,7 +95,7 @@ const nachrichten = async (uid) =>
   db.select().from(coachMessages).where(and(eq(coachMessages.userId, uid), eq(coachMessages.role, "assistant")));
 const notiz = async (aid) => (await db.select({ n: activities.coachNote }).from(activities).where(eq(activities.id, aid)))[0].n;
 
-test("fehlt die zweite Quelle, wartet die Auswertung; ist sie da, kommt EINE Nachricht", async () => {
+test("S-20 (Auswertung): fehlt die zweite Quelle, wartet die Auswertung; ist sie da, kommt EINE Nachricht", async () => {
   const uid = await konto(["apple_health", "health_connect"]);
   await verlaufAus(uid, ["Apple Health", "Health Connect"]);
   const erste = await lauf(uid, "Apple Health");

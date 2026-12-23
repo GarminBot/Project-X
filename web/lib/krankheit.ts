@@ -37,7 +37,8 @@
 //
 // Importfrei bis auf die Tabellen, ohne Datenbank pruefbar. Wer die Tage nicht
 // ohnehin ueber HEALTH_CONTEXT_DAYS geladen hat, nimmt ladeKrankheitsLage
-// (lib/krankheitLaden.ts) — mit drei Tagen gerechnet waere alles Offene weg.
+// (lib/krankheitLaden.ts) — mit drei Tagen gerechnet waere alles Offene weg. Wer sie geladen
+// hat, gibt die aelteren Krankheitstage dazu (ladeKrankheitsVorgeschichte, KRANKHEIT_FENSTER_TAGE).
 
 import type { TagesDetail } from "@/db/schema";
 import { SYMPTOM_NAMEN, SYMPTOME_OBERHALB_HALS, SYMPTOME_UNTERHALB_HALS } from "./healthkit/typen";
@@ -47,8 +48,13 @@ import { STARTWERTE } from "./startwerte";
 export const FIEBER_AB_C = 38.0;
 /** 11.2: "bis 48 h symptomfrei" — zwei volle Kalendertage ohne Symptom. */
 export const SYMPTOMFREI_TAGE = 2;
-/** So lange gilt ein Infektzeichen ohne Entwarnung als offen — so weit reicht der Kontext (HEALTH_CONTEXT_DAYS). */
-export const OFFEN_HOECHSTENS_TAGE = 60;
+/**
+ * So weit reichen die Gesundheitstage, die der Kontext ohnehin laedt (HEALTH_CONTEXT_DAYS). KEINE
+ * Frist: vergangene Zeit gibt nicht frei (R-122). Bis zum 23.12.2026 fiel eine Krankheit nach 60
+ * Tagen aus dem Fenster und galt als «frei», ohne dass er sich gemeldet haette. Seither kommen die
+ * Tage davor dazu, an denen etwas zur Krankheit steht (lib/krankheitLaden.ts).
+ */
+export const KRANKHEIT_FENSTER_TAGE = 60;
 /**
  * Erst Eintraege ab diesem Tag bleiben offen; aeltere verfallen nach der alten
  * Regel (unterhalb drei Tage, oberhalb heute und gestern).
@@ -184,45 +190,70 @@ const tageZwischen = (von: string, bis: string): number => Math.round((Date.pars
 const tagKurz = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
 
 /** Eine Krankheit: vom ersten bis zum letzten Zeichen, mit Entwarnung und Freigabe. */
-type Episode = { von: string; bis: string; entwarnt: string | null; fruehestens: string | null; freigabe: string | null };
+type Episode = {
+  von: string;
+  bis: string;
+  entwarnt: string | null;
+  fruehestens: string | null;
+  freigabe: string | null;
+  /** Der Tag, an dem er die 48 h bestaetigt hat; die Freigabe kann einen Tag spaeter liegen. */
+  bestaetigt: string | null;
+  /** Tage dazwischen, an denen er gesund gemeldet war: sie zaehlen nicht als krank. */
+  pause: number;
+};
 
 /**
- * Die Krankheiten im Fenster, aelteste zuerst. Ein Zeichen in den 48 h nach der Entwarnung
- * gehoert zur selben Krankheit, ein spaeteres ist eine neue.
+ * Die Krankheiten, aelteste zuerst. Ein Zeichen VOR der Freigabe gehoert zur selben Krankheit,
+ * eines danach ist eine neue. Bis zum 23.12.2026 zaehlten nur die 48 h nach der Entwarnung: wer
+ * zehn Tage hustete, sich gesund meldete und zwei Tage spaeter wieder hustete, hatte ploetzlich
+ * eine neue Krankheit von einem Tag, und der Einstieg dauerte drei statt zehn Tage.
  */
 function episodenAus(zeichenTage: readonly string[], entwarnungen: readonly string[], bestaetigungen: readonly string[]): Episode[] {
-  const bilde = (von: string, bis: string): Episode => {
+  const bilde = (von: string, bis: string, pause = 0): Episode => {
     const entwarnt = entwarnungen.find((d) => d >= bis) ?? null;
-    if (!entwarnt) return { von, bis, entwarnt: null, fruehestens: null, freigabe: null };
+    if (!entwarnt) return { von, bis, entwarnt: null, fruehestens: null, freigabe: null, bestaetigt: null, pause };
     // 11.2: zwei volle Tage symptomfrei, ab der ERSTEN Entwarnung (eine zweite "immer noch
     // gesund" verlaengert nichts), nie frueher als nach dem letzten Symptomtag gerechnet.
     const fruehestens = spaeter(shift(bis, SYMPTOMFREI_TAGE + 1), shift(entwarnt, SYMPTOMFREI_TAGE));
-    const ja = entwarnt < FREIGABE_AB ? fruehestens : bestaetigungen.find((d) => d >= shift(entwarnt, SYMPTOMFREI_TAGE));
-    return { von, bis, entwarnt, fruehestens, freigabe: ja ? spaeter(fruehestens, ja) : null };
+    const ja = entwarnt < FREIGABE_AB ? fruehestens : (bestaetigungen.find((d) => d >= shift(entwarnt, SYMPTOMFREI_TAGE)) ?? null);
+    return { von, bis, entwarnt, fruehestens, freigabe: ja ? spaeter(fruehestens, ja) : null, bestaetigt: ja, pause };
   };
   const out: Episode[] = [];
   for (const tag of zeichenTage) {
     const letzte = out.at(-1);
-    if (letzte && !(letzte.entwarnt && tag >= shift(letzte.entwarnt, SYMPTOMFREI_TAGE))) out[out.length - 1] = bilde(letzte.von, tag);
-    else out.push(bilde(tag, tag));
+    if (letzte && !(letzte.freigabe && tag >= letzte.freigabe)) {
+      // Erst ab zwei Tagen nach der Entwarnung war dazwischen wirklich Ruhe.
+      const frei = letzte.entwarnt ? tageZwischen(letzte.entwarnt, tag) : 0;
+      out[out.length - 1] = bilde(letzte.von, tag, letzte.pause + (frei >= SYMPTOMFREI_TAGE ? frei : 0));
+    } else out.push(bilde(tag, tag));
   }
   return out;
 }
 
 /** So lange war er krank: bis zur Entwarnung; ohne eine bis und mit heute. */
-const krankTageVon = (e: Episode, heute: string): number => Math.max(1, e.entwarnt ? tageZwischen(e.von, e.entwarnt) : tageZwischen(e.von, heute) + 1);
+const krankTageVon = (e: Episode, heute: string): number => Math.max(1, (e.entwarnt ? tageZwischen(e.von, e.entwarnt) : tageZwischen(e.von, heute) + 1) - e.pause);
 const einstiegsTage = (krankTage: number): number =>
   Math.min(STARTWERTE.krankheit.wiedereinstiegMaxTage, Math.max(STARTWERTE.krankheit.wiedereinstiegMinTage, krankTage));
 
 /** Warum Intensitaet auf eine Fachperson wartet, oder null. Offen zaehlen nur die Tage mit einem Zeichen. */
 function abklaerungsGrund(e: Episode, vorher: Episode | undefined, heute: string): "dauer" | "rueckkehr" | null {
-  const belegt = e.entwarnt ? tageZwischen(e.von, e.entwarnt) : tageZwischen(e.von, e.bis) + 1;
+  const belegt = (e.entwarnt ? tageZwischen(e.von, e.entwarnt) : tageZwischen(e.von, e.bis) + 1) - e.pause;
   if (belegt > STARTWERTE.krankheit.abklaerungNachTagen) return "dauer";
   if (vorher?.freigabe && vorher.freigabe <= e.von) {
     const ende = shift(vorher.freigabe, einstiegsTage(krankTageVon(vorher, heute)));
     if (e.von < shift(ende, STARTWERTE.krankheit.rueckfallTage)) return "rueckkehr";
   }
   return null;
+}
+
+/**
+ * Seit wann die Freigabe gilt, als Zeitstempel: der Moment, in dem er Ja sagte — oder der Beginn des
+ * Freigabetags, wenn er es am Tag davor sagte. Dann hatte sein Ja allein noch nichts geaendert, und
+ * die Planpflege muss an diesem Tag nachziehen (lib/plan.ts planRefreshNeed).
+ */
+function freigabeStempel(e: Episode, tage: readonly { date: string; tagesDetail?: TagesDetail | null }[]): string | null {
+  const gesagt = tage.find((t) => t.date === e.bestaetigt && t.tagesDetail?.gesundGemeldetAm)?.tagesDetail?.gesundGemeldetAm ?? null;
+  return gesagt && e.freigabe! > e.bestaetigt! ? `${e.freigabe}T00:00:00.000Z` : gesagt;
 }
 
 function einstiegAus(ab: string, krankTage: number, abklaerung: "dauer" | "rueckkehr" | null, abgeklaertAm: string | null): Einstiegsfenster {
@@ -261,16 +292,15 @@ function zeichenAus(tag: string, td: TagesDetail): Zeichen[] {
 
 /**
  * `tage`: Gesundheitszeilen mit tagesDetail, Reihenfolge beliebig, auch mehrere je
- * Tag. Geprueft werden heute und die letzten OFFEN_HOECHSTENS_TAGE.
+ * Tag. Aelteres als KRANKHEIT_FENSTER_TAGE gehoert dazu, sonst endete eine offene Krankheit von selbst.
  *
  * Eine Entwarnung schliesst alles bis und mit ihrem Tag; ein Symptom an einem
  * spaeteren Tag oeffnet wieder. Meldet er sich am selben Tag erst gesund und dann
  * doch wieder krank, nimmt log_health_metric die Entwarnung zurueck.
  */
 export function krankheitAus(tage: { date: string; tagesDetail?: TagesDetail | null }[], heute: string): KrankheitsLage {
-  const aeltester = shift(heute, -OFFEN_HOECHSTENS_TAGE);
   const relevant = tage
-    .filter((t) => t.tagesDetail != null && t.date >= aeltester && t.date <= heute)
+    .filter((t) => t.tagesDetail != null && t.date <= heute)
     .sort((a, b) => b.date.localeCompare(a.date));
   const zeichen = relevant.flatMap((t) => zeichenAus(t.date, t.tagesDetail!));
   // Neueste zuerst, wie die Tage.
@@ -285,7 +315,10 @@ export function krankheitAus(tage: { date: string; tagesDetail?: TagesDetail | n
   const episoden = episodenAus(aufsteigend(zeichen.filter((z) => !z.verfaellt).map((z) => z.tag)), aufsteigend(entwarnungen), aufsteigend(bestaetigungen));
   const jetzt = episoden.at(-1);
   const gesperrt = jetzt != null && !(jetzt.freigabe && jetzt.freigabe <= heute);
-  const betrifft = (z: Zeichen) => !z.verfaellt && gesperrt && z.tag >= jetzt!.von;
+  // Genannt wird, was seit der letzten Entwarnung davor kam: der Husten, von dem er sich gesund meldete,
+  // steht nicht neben dem Fieber von heute. Fuer die Dauer zaehlt er weiter mit (episodenAus).
+  const zuvorEntwarnt = jetzt ? (entwarnungen.find((d) => d >= jetzt.von && d < jetzt.bis) ?? "") : "";
+  const betrifft = (z: Zeichen) => !z.verfaellt && gesperrt && z.tag >= jetzt!.von && z.tag > zuvorEntwarnt;
 
   /** Fruehester Tag wieder im Training, gerechnet, als kaeme sein Ja so frueh wie moeglich. */
   const freiNach = (z: Zeichen): string => {
@@ -298,8 +331,11 @@ export function krankheitAus(tage: { date: string; tagesDetail?: TagesDetail | n
   // Oberhalb: was gesperrt ist, dazu Verfallendes von heute oder gestern.
   const oberhalb = zeichen.filter((z) => !z.unterhalb && (z.verfaellt ? !entwarnt(z.tag) && z.tag >= shift(heute, -1) : betrifft(z)));
 
-  const abgeklaertAm = jetzt ? (relevant.findLast((t) => t.tagesDetail!.arztAbgeklaert === true && t.date >= jetzt.von)?.date ?? null) : null;
   const abklaerung = jetzt ? abklaerungsGrund(jetzt, episoden.at(-2), heute) : null;
+  // Die Abklaerung gilt fuer das, was sie noetig machte: ein Arztbesuch am zweiten Tag sagt nichts
+  // ueber Symptome, die danach noch zwei Wochen dauerten. Die Tage stehen neueste zuerst.
+  const abklaerungAb = jetzt && (abklaerung === "dauer" ? shift(jetzt.von, STARTWERTE.krankheit.abklaerungNachTagen) : jetzt.von);
+  const abgeklaertAm = abklaerungAb ? (relevant.find((t) => t.tagesDetail!.arztAbgeklaert === true && t.date >= abklaerungAb)?.date ?? null) : null;
 
   // Der laufende Wiedereinstieg nach der juengsten freigegebenen Krankheit.
   const nach = jetzt?.freigabe && !gesperrt ? einstiegAus(jetzt.freigabe, krankTageVon(jetzt, heute), abklaerung, abgeklaertAm) : null;
@@ -318,7 +354,7 @@ export function krankheitAus(tage: { date: string; tagesDetail?: TagesDetail | n
       zustand: "wiedereinstieg",
       einstieg,
       abklaerung: wartet ? abklaerung : null,
-      freigegebenAm: relevant.find((t) => t.date === jetzt!.freigabe)?.tagesDetail?.gesundGemeldetAm ?? null,
+      freigegebenAm: freigabeStempel(jetzt!, relevant),
       text:
         `Wiedereinstieg nach der Krankheit (${einstieg.krankTage} ${einstieg.krankTage === 1 ? "Tag" : "Tage"} krank, freigegeben am ${jetzt!.freigabe}): ` +
         (heute < einstieg.kurzVor ? `bis und mit ${tagKurz(shift(einstieg.kurzVor, -1))} kurz und locker (hoechstens ${STARTWERTE.krankheit.kurzMaxMin} Minuten), ` : "") +
@@ -409,23 +445,43 @@ export function krankheitAus(tage: { date: string; tagesDetail?: TagesDetail | n
   };
 }
 
+/** Was heute zu fragen ist, oder null: nichts offen, oder er hat heute schon etwas gesagt. */
+function nachfrageArt(k: KrankheitsLage, heute?: string): "freigabe" | "abklaerung" | "offen" | null {
+  if (k.freigabeFrage) return "freigabe";
+  // Wartet die Intensitaet auf eine Fachperson: nach dem Wiedereinstieg einmal die Woche fragen.
+  if (k.zustand === "wiedereinstieg" && k.abklaerung && k.einstieg && heute && heute >= k.einstieg.ende && tageZwischen(k.einstieg.ende, heute) % 7 === 0) return "abklaerung";
+  return k.offenSeit && !k.heuteEingetragen ? "offen" : null;
+}
+
+/** Dieselbe Frage als fester Satz an ihn, wenn keine Morgennachricht kommt (lib/krankheitsFrage.ts). */
+export function krankheitsFrageText(k: KrankheitsLage, heute: string): string | null {
+  const art = nachfrageArt(k, heute);
+  if (art === "freigabe") return "Bist du seit 48 Stunden beschwerdefrei? Schreib es mir kurz. Bis dahin lasse ich deinen Plan gesperrt.";
+  if (art === "abklaerung") return "Harte Einheiten warten noch auf die Abklärung durch eine Fachperson. Warst du schon dort, und was hat sie gesagt?";
+  if (art === "offen") {
+    const was = k.symptome.map((s) => s.replace(/\s*\([^()]*\)$/, "")).join(", ") || "krank";
+    return `Du hast gemeldet: ${was}. Ist das noch da? Schreib es mir kurz. ${k.lage === "unterhalb" ? "Bis du 48 Stunden beschwerdefrei bist, plane ich kein Training." : "Bis du dich gesund meldest, plane ich nur Lockeres."}`;
+  }
+  return null;
+}
+
 /**
  * Die Zeile fuer die Morgennachricht, wenn eine Krankheit offen ist und er heute noch
  * nichts dazu gesagt hat — sonst null. Die Morgennachricht kommt einmal am Tag, damit
- * auch die Frage.
+ * auch die Frage. Kommt sie nicht, fragt lib/krankheitsFrage.ts.
  */
 export function krankheitsNachfrage(k: KrankheitsLage, heute?: string): string | null {
-  if (k.freigabeFrage) {
+  const art = nachfrageArt(k, heute);
+  if (art === "freigabe") {
     return (
       "Krankheit gesund gemeldet, die Freigabe fehlt noch: frag in EINEM kurzen Satz, ob er seit 48 Stunden beschwerdefrei ist. " +
       "Bis er das bestaetigt, bleibt der Plan gesperrt, auch nach einer Nacht mit guten Werten — kuendige kein Training an, als waere er frei."
     );
   }
-  // Wartet die Intensitaet auf eine Fachperson: nach dem Wiedereinstieg einmal die Woche fragen.
-  if (k.zustand === "wiedereinstieg" && k.abklaerung && k.einstieg && heute && heute >= k.einstieg.ende && tageZwischen(k.einstieg.ende, heute) % 7 === 0) {
+  if (art === "abklaerung") {
     return "Krankheit: Intensitaet wartet auf die Abklaerung durch eine Fachperson. Frag in EINEM kurzen Satz, ob sie erfolgt ist und was sie ergeben hat.";
   }
-  if (!k.offenSeit || k.heuteEingetragen) return null;
+  if (art == null) return null;
   return (
     `Krankheit offen seit ${k.offenSeit} (${k.symptome.join(", ")}), heute noch nichts dazu gehoert: frag in EINEM kurzen Satz, ob es noch da ist. ` +
     (k.lage === "unterhalb"

@@ -24,7 +24,7 @@ if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
 const { db } = await import("../db/index.ts");
 const { users, athleteProfiles, healthMetrics } = await import("../db/schema.ts");
 const { eq, and } = await import("drizzle-orm");
-const { krankheitAus, krankheitsNachfrage, ARZT_SYMPTOME, KRANKHEITS_SYMPTOME, OBERHALB_NAMEN, OFFEN_AB, OFFEN_HOECHSTENS_TAGE } = await import("../lib/krankheit.ts");
+const { krankheitAus, krankheitsNachfrage, ARZT_SYMPTOME, KRANKHEITS_SYMPTOME, OBERHALB_NAMEN, OFFEN_AB, KRANKHEIT_FENSTER_TAGE } = await import("../lib/krankheit.ts");
 const { ladeKrankheitsLage } = await import("../lib/krankheitLaden.ts");
 const { executeHealthLogTool, HEALTH_LOG_TOOL } = await import("../lib/healthLogTool.ts");
 const { tagesDetailAus } = await import("../lib/healthMerge.ts");
@@ -133,11 +133,11 @@ test("Stichtag: was davor eingetragen wurde, verfaellt nach der alten Regel, son
   assert.equal(krankheitAus([krank(OFFEN_AB, "Husten")], shiftIsoDate(OFFEN_AB, 3)).lage, "unterhalb");
 });
 
-test("nach 60 Tagen ohne ein Wort ist Schluss, und der Kontext laedt so weit, wie die Regel schaut", () => {
+test("verstrichene Zeit gibt nicht frei: auch nach 60 Tagen ohne ein Wort bleibt es offen (R-122)", () => {
+  // Bis zum 23.12.2026 endete eine Krankheit nach 60 Tagen von selbst; der Auftrag «Stabilisierung» schliesst das aus.
   const tage = [krank("2027-01-04", "Husten")];
-  assert.equal(krankheitAus(tage, shiftIsoDate("2027-01-04", OFFEN_HOECHSTENS_TAGE)).lage, "unterhalb");
-  assert.equal(krankheitAus(tage, shiftIsoDate("2027-01-04", OFFEN_HOECHSTENS_TAGE + 1)).lage, "keine");
-  assert.ok(HEALTH_CONTEXT_DAYS >= OFFEN_HOECHSTENS_TAGE);
+  for (const n of [KRANKHEIT_FENSTER_TAGE, KRANKHEIT_FENSTER_TAGE + 1, 120]) assert.equal(krankheitAus(tage, shiftIsoDate("2027-01-04", n)).lage, "unterhalb", String(n));
+  assert.ok(HEALTH_CONTEXT_DAYS >= KRANKHEIT_FENSTER_TAGE, "zwischen Kontext und Vorgeschichte darf kein Tag fehlen");
 });
 
 test("Brust, Atem, Herz: der Rat zum Arzt bleibt bis zur Abklaerung oder Entwarnung — und kommt bei einem neuen Zeichen wieder", () => {
@@ -167,7 +167,7 @@ test("die Nachfrage der Morgennachricht: nur wenn etwas offen ist und er heute n
   assert.equal(krankheitsNachfrage(krankheitAus([], "2027-01-06")), null);
   // Und sie steht im Zahlenblock, den die Anweisung unter genau diesem Namen erwartet.
   const briefing = readFileSync(new URL("../lib/briefing.ts", import.meta.url), "utf8");
-  assert.match(briefing, /krankheitsNachfrage\(krankheitAus\(engineState\.healthDays, engineState\.today\), engineState\.today\)/);
+  assert.match(briefing, /krankheitsNachfrage\(krankheitAus\(\[\.\.\.engineState\.healthDays, \.\.\.engineState\.krankheitsVorher\], engineState\.today\), engineState\.today\)/);
   assert.match(briefing, /AUSNAHME: steht unter \[zahlen\] "Krankheit offen"/);
 });
 
@@ -194,7 +194,9 @@ test("krankheitAus rechnet nur, wer weit genug laedt — alle anderen gehen uebe
   assert.deepEqual(treffer, []);
   const plan = readFileSync(new URL("../lib/plan.ts", import.meta.url), "utf8");
   assert.match(plan, /getHealthMetrics\(userId, HEALTH_CONTEXT_DAYS\)/);
-  assert.match(plan, /krankheitAus\(healthDays, today\)/);
+  // Und was VOR dem Fenster liegt, kommt dazu: sonst waere eine offene Krankheit nach 60 Tagen hier vorbei.
+  assert.match(plan, /krankheitAus\(\[\.\.\.healthDays, \.\.\.krankheitsVorher\], today\)/);
+  assert.match(readFileSync(new URL("../lib/coach.ts", import.meta.url), "utf8"), /krankheitAus\(\[\.\.\.healthDays, \.\.\.\(params\.krankheitsVorher \?\? \[\]\)\], today\)/);
 });
 
 // ── Werkzeug, Lader, Kontext gegen die lokale Datenbank ─────────────────────

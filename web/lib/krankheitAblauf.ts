@@ -9,7 +9,9 @@
 // (Auftrag «Stabilisierung», 22.12.2026, R-120). Feste Termine und Wettkaempfe
 // bleiben: die sagt der Athlet selbst ab.
 
-import { deletePlannedWorkoutByDate, getActivities, getPlannedWorkouts, loesePinDerZeile, setPlannedWorkout } from "./repo";
+import { deletePlannedWorkoutByDate, getActivities, getAthleteProfile, getPlannedWorkouts, loesePinDerZeile, setPlannedWorkout } from "./repo";
+import { gemachteSlots } from "./beschwerden";
+import { heuteGemachtAus } from "./heuteGemacht";
 import type { KrankheitsLage } from "./krankheit";
 import { ladeKrankheitsLage } from "./krankheitLaden";
 import { folgeText, krankheitsErsatz, krankheitsFenster } from "./krankheitSperre";
@@ -54,8 +56,10 @@ export async function setzeKrankheitDurch(
     if (!krankheitsFenster(lage, heute)) return [];
     const zeilen = (await getPlannedWorkouts(userId)).filter((w) => w.date >= heute);
     if (zeilen.length === 0) return [];
-    const heuteTrainiert = (await getActivities(userId, 10)).some((a) => a.date === heute);
-    const faelle = zeilen.map((w) => ({ w, e: krankheitsErsatz(alsTag(w), lage, { heute, heuteTrainiert }) }));
+    const tage = zeilen.map(alsTag);
+    const profil = await getAthleteProfile(userId);
+    const gemacht = gemachteSlots(tage, { heute, hauptsport: profil.sport, heuteGemacht: heuteGemachtAus(await getActivities(userId, 10), heute) });
+    const faelle = zeilen.map((w, i) => ({ w, e: krankheitsErsatz(tage[i], lage, { heute, gemacht }) }));
     // Ein Tag mit einer Einheit, die stehen bleibt (Vereinstraining), bekommt keinen Ruhetag daneben.
     const belegt = new Set(faelle.filter((f) => f.e?.was !== "ruhe").map((f) => f.w.date));
     const ersetzt: string[] = [];
@@ -110,7 +114,13 @@ export async function setzeKrankheitDurch(
       });
     }
     });
-    if (ersetzt.length > 0) console.log(`Krankheits-Sperre ${userId}: ${ersetzt.length} Planzeile(n) ersetzt — ${ersetzt.join(" | ")}`);
+    if (ersetzt.length > 0) {
+      console.log(`Krankheits-Sperre ${userId}: ${ersetzt.length} Planzeile(n) ersetzt — ${ersetzt.join(" | ")}`);
+      // Wer krank UND verletzt ist: die lockere Einheit von eben darf nicht auf die pausierte Stelle gehen.
+      // Dynamisch, weil beschwerdenAblauf an der Werkzeug-Kette haengt.
+      const { setzeSperreDurch } = await import("./beschwerdenAblauf");
+      await setzeSperreDurch(userId, { profil, heute, ohneUhr: opts.ohneUhr });
+    }
     return ersetzt;
   } catch (err) {
     console.error(`Krankheits-Sperre ${userId} fehlgeschlagen:`, err);

@@ -44,7 +44,8 @@ import { arbeitszeitBefunde, type ArbeitszeitStand } from "./arbeitszeit";
 import { pflichtterminBefunde, type PflichtTermin } from "./pflichttermin";
 import { krankheitsVerstoss } from "./krankheitSperre";
 import type { KrankheitsLage } from "./krankheit";
-import { sperrBefund, type Sperre } from "./beschwerden";
+import { gemachteSlots, sperrBefund, type Sperre } from "./beschwerden";
+import type { SportFamilie } from "./sportFamilie";
 import { formenDerZeile, monotonieBefunde, type Disziplin, type FamilienWoche, type FamilienZeile } from "./einheitenFamilien";
 import { fahrtageOhnePlanB } from "./fahrtagPlanB";
 import { fahrtagTrotzAbsage } from "./verfuegbarkeit";
@@ -436,9 +437,9 @@ export type PruefKontext = {
   /** Die Pflichttermine von Dritten (lib/pflichttermin.ts): die zwei Tage davor ohne harte Einheit. */
   pflichttermine?: readonly PflichtTermin[];
   /** Validator 21 (lib/krankheitSperre.ts): die Krankheitslage von heute. null = nicht bekannt. */
-  krankheit?: { lage: KrankheitsLage; heuteTrainiert: boolean } | null;
+  krankheit?: { lage: KrankheitsLage; hauptsport: string | null; heuteGemacht: ReadonlyMap<SportFamilie, number> } | null;
   /** Validator 22 und 23 (lib/beschwerden.ts, lib/beschwerdeRueckkehr.ts): was gemeldete Beschwerden heute sperren. */
-  beschwerden?: { sperre: Sperre; hauptsport: string | null; heuteTrainiert: boolean } | null;
+  beschwerden?: { sperre: Sperre; hauptsport: string | null; heuteGemacht: ReadonlyMap<SportFamilie, number> } | null;
   /** Die Verfuegbarkeit je Fahrtag (lib/verfuegbarkeit.ts): an einem abgesagten Tag kein Fahrtag. Fehlt = keine. */
   verfuegbarkeit?: unknown;
   /**
@@ -1073,8 +1074,9 @@ function pruefeKrankheit(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
   const k = ctx.krankheit;
   const heute = ctx.wochen?.heute;
   if (!k || !heute) return [];
+  const gemacht = gemachteSlots(plan, { heute, hauptsport: k.hauptsport, heuteGemacht: k.heuteGemacht });
   return plan.flatMap((z) => {
-    const text = krankheitsVerstoss(z, k.lage, { heute, heuteTrainiert: k.heuteTrainiert });
+    const text = krankheitsVerstoss(z, k.lage, { heute, gemacht });
     if (!text) return [];
     return [
       {
@@ -1098,9 +1100,10 @@ function pruefeBeschwerden(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
   const b = ctx.beschwerden;
   const heute = ctx.wochen?.heute;
   if (!b || !heute || b.sperre.leer) return [];
+  const gemacht = gemachteSlots(plan, { heute, hauptsport: b.hauptsport, heuteGemacht: b.heuteGemacht });
   return plan.flatMap((z) => {
-    // Was heute schon gemacht ist, ist kein Auftrag mehr.
-    if (z.date === heute && b.heuteTrainiert) return [];
+    // Was heute schon gemacht ist, ist kein Auftrag mehr — aber nur diese Einheit, nicht der ganze Tag.
+    if (z.date === heute && gemacht.has(z.slot ?? "ganztags")) return [];
     const befund = sperrBefund(z, b.sperre, { heute, hauptsport: b.hauptsport });
     return befund ? [{ datum: z.date, art: "gesundheit" as const, stufe: "warnung" as const, ...befund }] : [];
   });

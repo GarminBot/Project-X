@@ -60,6 +60,20 @@ test("dieselbe Region: gleiche Stelle, aber nicht die andere Seite", () => {
   assert.equal(gleicheRegion("linke Wade", "linkes Knie"), false);
 });
 
+test("dieselbe Region: gemeint ist die Stelle, nicht der Wortanfang", () => {
+  // Vier gemeinsame Buchstaben machten aus Ruecken und Schienbein einen Rueckfall (Pruefung vom 23.12.2026).
+  assert.equal(gleicheRegion("Unterer Rücken", "Unterschenkel"), false);
+  assert.equal(gleicheRegion("Oberschenkel hinten", "Oberarm"), false);
+  assert.equal(gleicheRegion("Oberschenkel hinten", "Oberschenkel vorne"), false);
+  // Und verschiedene Worte fuer dieselbe Stelle sind einer.
+  assert.equal(gleicheRegion("linke Wade", "Soleus links"), true);
+  assert.equal(gleicheRegion("Hamstring rechts", "Oberschenkelrückseite rechts"), true);
+  assert.equal(gleicheRegion("Kreuzband links", "linkes Knie"), true);
+  assert.equal(gleicheRegion("Unterschenkel", "Schienbein"), true);
+  // Kennt die Liste eine Stelle nicht, entscheidet wie bisher der Wortstamm.
+  assert.equal(gleicheRegion("Muskelansatz links", "linker Muskelansatz"), true);
+});
+
 test("der Zaehler: neu gemeldet nach dem Abschluss, oder aus «locker» wieder Pause", () => {
   const erster = melde(ERSTE().liste, { action: "report", ort: "Wade", sportarten: ["lauf"], alltagSchmerzfrei: false }, "2026-10-01");
   assert.deepEqual(rueckfallTage(erster.eintrag, erster.liste), ["2026-10-01"]);

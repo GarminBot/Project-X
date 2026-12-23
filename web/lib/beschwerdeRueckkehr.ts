@@ -30,6 +30,7 @@
 
 import type { Beschwerde } from "@/db/schema";
 import { bausteineDerRegion, type Baustein } from "./bausteinSperre";
+import { gleicheStelle } from "./koerperRegion";
 import type { SportFamilie } from "./sportFamilie";
 import { STARTWERTE } from "./startwerte";
 
@@ -72,7 +73,11 @@ export function gleicherOrt(a: string, b: string): boolean {
   const fa = falte(a);
   const fb = falte(b);
   if (!fa || !fb) return false;
-  if (fa === fb || fa.includes(fb) || fb.includes(fa)) return true;
+  if (fa === fb) return true;
+  // Kennen wir beide Stellen, entscheidet die Tabelle; der Wortstamm nur, wo sie nichts sagt.
+  const bekannt = gleicheStelle(a, b);
+  if (bekannt != null) return bekannt;
+  if (fa.includes(fb) || fb.includes(fa)) return true;
   const sb = ortStaemme(b);
   return [...ortStaemme(a)].some((s) => sb.has(s));
 }

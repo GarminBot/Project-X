@@ -20,7 +20,8 @@ import {
   wendeSperreAn,
   type SperrOptionen,
 } from "./beschwerden";
-import { sportFamilie, type SportFamilie } from "./sportFamilie";
+import { heuteGemachtAus } from "./heuteGemacht";
+import type { SportFamilie } from "./sportFamilie";
 import { mitPlanProtokoll } from "./planProtokoll";
 import { STARTWERTE } from "./startwerte";
 import { classifySport } from "./trainingLoad";
@@ -43,8 +44,6 @@ export async function ersatzFuerAthlet(userId: string, profil: Profil, heute: st
   return (await sperrLageFuer(userId, profil, heute)).ersatz;
 }
 
-const FAMILIE_AUS_KLASSE: Partial<Record<string, SportFamilie>> = { run: "lauf", ride: "rad", swim: "schwimmen" };
-
 /**
  * Was die Sperre ausser dem Profil wissen muss, aus EINER Abfrage: womit ersetzt wird,
  * und in welchen Sportarten heute schon eine Einheit aufgezeichnet ist (die heutige
@@ -56,22 +55,7 @@ export async function sperrLageFuer(userId: string, profil: Profil, heute: strin
   try {
     const ab = shiftIsoDate(heute, -RAD_FENSTER_TAGE);
     const einheiten = await getActivities(userId, 200);
-    // Je Sportart, wie viele Einheiten heute aufgezeichnet sind. Garmin und Strava
-    // liefern dieselbe Einheit oft zweimal; doppelt gezaehlt bliebe bei einem Doppeltag
-    // auch die zweite Zeile stehen. Deshalb je Sportart und Startminute nur einmal.
-    const gesehen = new Set<string>();
-    const heuteGemacht = new Map<SportFamilie, number>();
-    for (const a of einheiten) {
-      if (a.date !== heute) continue;
-      // Zuerst die Klasse, die jede Lastrechnung nimmt; der Titel nur, wo sie nichts sagt.
-      const f = FAMILIE_AUS_KLASSE[classifySport(a.type)] ?? sportFamilie(a.type, a.title);
-      if (!f || f === "sonst") continue;
-      const start = (a as { startedAt?: string | null }).startedAt?.slice(0, 16) ?? "";
-      const schluessel = start ? `${f}|${start}` : `${f}|${Math.round((a.durationMin ?? 0) / 10)}`;
-      if (gesehen.has(schluessel)) continue;
-      gesehen.add(schluessel);
-      heuteGemacht.set(f, (heuteGemacht.get(f) ?? 0) + 1);
-    }
+    const heuteGemacht = heuteGemachtAus(einheiten, heute);
     const rad = radImProfil || einheiten.some((a) => a.date >= ab && classifySport(a.type) === "ride");
     return { ersatz: rad ? "rad" : "offen", heuteGemacht };
   } catch {

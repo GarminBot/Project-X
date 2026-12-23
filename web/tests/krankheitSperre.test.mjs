@@ -79,7 +79,7 @@ test("Gespeichertes, Wettkampf, Vergangenes und heute schon Trainiertes fasst de
   const bleibt = [z("2026-12-21", "Lauf gestern", "hit"), z("2026-12-23", "Vereinbart", "hit", { id: "p1" }), z("2026-12-23", "Rennen", "wettkampf")];
   assert.deepEqual(wendeKrankheitAn(bleibt, husten, AN).zeilen, bleibt);
   const heutige = [z(HEUTE, "Longride", "z1z2")];
-  assert.deepEqual(wendeKrankheitAn(heutige, husten, { ...AN, heuteTrainiert: true }).zeilen, heutige);
+  assert.deepEqual(wendeKrankheitAn(heutige, husten, { ...AN, gemacht: new Set(heutige.map((x) => x.slot ?? "ganztags")) }).zeilen, heutige);
   assert.equal(wendeKrankheitAn(heutige, husten, AN).zeilen[0].title, "Ruhetag");
 });
 

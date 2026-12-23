@@ -84,10 +84,12 @@ import { aktiveTerminTage, decktTerminAb, istAktiv } from "./partnerTermine";
 import { rennserieAuftrag, rennserieBefunde } from "./rennserie";
 import { phasenTextOhneWiedereinstieg } from "./engines/phasenBehauptung";
 import { krankheitAus } from "./krankheit";
-import { ladeKrankheitsLage } from "./krankheitLaden";
+import { ladeKrankheitsLage, ladeKrankheitsVorgeschichte } from "./krankheitLaden";
+import { neuaufbauVorgang } from "./planAusloeser";
 import { imTrainingsstopp, krankheitsAuftrag, krankheitsFenster, krankheitsVerstoesse, wendeKrankheitAn } from "./krankheitSperre";
 import { setzeKrankheitDurch } from "./krankheitAblauf";
-import { beschwerdenAuftrag, normalisiereBeschwerden, sperreAus, sperrVerstoesseImVorschlag, wendeSperreAn } from "./beschwerden";
+import { heuteGemachtAus } from "./heuteGemacht";
+import { beschwerdenAuftrag, gemachteSlots, normalisiereBeschwerden, sperreAus, sperrVerstoesseImVorschlag, wendeSperreAn } from "./beschwerden";
 import { sportwechselAuftragFuer } from "./sportwechsel";
 import { setzeSperreDurch, sperrLageFuer } from "./beschwerdenAblauf";
 import {
@@ -1120,7 +1122,8 @@ export async function getActivePlan(
 // still aus und fiel unbemerkt auf den Formelplan zurueck. Genau das war
 // gemeint mit "der Plan soll nicht in Stein gemeisselt sein" - er muss sich
 // von selbst weiterentwickeln. Diese Funktion entscheidet, wann.
-export type PlanRefreshNeed = { needed: boolean; reason: string };
+/** `reason` fuers Log, `athlet` derselbe Grund in einem Satz fuer ihn (lib/planAusloeser.ts). */
+export type PlanRefreshNeed = { needed: boolean; reason: string; athlet?: string };
 
 /**
  * Ab wann ein Plan turnusmaessig komplett neu gebaut wird.
@@ -1273,7 +1276,7 @@ export function planRefreshNeed(
     (!profile.planLastRegeneratedAt ||
       Date.parse(profile.trainingSkeleton.gesetztAm) > profile.planLastRegeneratedAt.getTime())
   ) {
-    return { needed: true, reason: "Wochenskelett wurde geändert, der Plan folgt ihm noch nicht" };
+    return { needed: true, reason: "Wochenskelett wurde geändert, der Plan folgt ihm noch nicht", athlet: "Deine Wochenstruktur hat sich geändert, der Plan folgt ihr jetzt." };
   }
 
   // ── EREIGNISSE, DIE DEN GANZEN BLOCK ENTWERTEN ──────────────────────────
@@ -1296,7 +1299,7 @@ export function planRefreshNeed(
   // von `today` wie die Sperren unten: eine Pause, die um Mitternacht endet,
   // zaehlt im ersten Lauf danach, eine laufende nie.
   if (pauseEnde && pauseEnde.getTime() <= new Date(`${today}T12:00:00Z`).getTime() && seitLetzterPlanung(pauseEnde)) {
-    return { needed: true, reason: "Abo-Pause vorbei — der Coach plant neu, statt den Plan von vor der Pause weiterzuführen" };
+    return { needed: true, reason: "Abo-Pause vorbei — der Coach plant neu, statt den Plan von vor der Pause weiterzuführen", athlet: "Deine Pause ist vorbei, darum habe ich neu geplant." };
   }
 
   // 12.2 — NFOR. Sticht das Turnus-Intervall wie die Ueberlastung, mit
@@ -1314,7 +1317,7 @@ export function planRefreshNeed(
     ? (new Date(`${today}T12:00:00Z`).getTime() - letzterVersuch.getTime()) / 3_600_000
     : Infinity;
   if (nfor && stundenSeitLetzter >= 20) {
-    return { needed: true, reason: "NFOR-Verdacht (drei Wochen in Folge auffällig) — der Block braucht eine echte Entlastungswoche" };
+    return { needed: true, reason: "NFOR-Verdacht (drei Wochen in Folge auffällig) — der Block braucht eine echte Entlastungswoche", athlet: "Drei Wochen in Folge waren deine Werte auffällig, darum plane ich jetzt Entlastung ein." };
   }
 
   // Eine gemeldete Beschwerde ist neu oder hat ihre Stufe gewechselt (Pause, nur
@@ -1325,14 +1328,14 @@ export function planRefreshNeed(
   if (beschwerdenGeaendert && seitLetzterPlanung(beschwerdenGeaendert)) {
     const versuchtSeither = Boolean(profile.planLastAttemptAt && profile.planLastAttemptAt.getTime() > beschwerdenGeaendert.getTime());
     if (!versuchtSeither || stundenSeitLetzter >= PLAN_RETRY_STUNDEN) {
-      return { needed: true, reason: "Gemeldete Beschwerde ist neu oder hat sich geändert — der Plan muss ihr folgen" };
+      return { needed: true, reason: "Gemeldete Beschwerde ist neu oder hat sich geändert — der Plan muss ihr folgen", athlet: "Bei deiner gemeldeten Beschwerde hat sich etwas geändert, der Plan folgt ihr." };
     }
   }
 
   if (freigegebenAm && seitLetzterPlanung(freigegebenAm)) {
     const versuchtSeither = Boolean(profile.planLastAttemptAt && profile.planLastAttemptAt.getTime() > freigegebenAm.getTime());
     if (!versuchtSeither || stundenSeitLetzter >= PLAN_RETRY_STUNDEN) {
-      return { needed: true, reason: "Nach der Krankheit freigegeben — der Plan braucht den gestuften Wiedereinstieg" };
+      return { needed: true, reason: "Nach der Krankheit freigegeben — der Plan braucht den gestuften Wiedereinstieg", athlet: "Du bist wieder gesund, darum steht jetzt der gestufte Wiedereinstieg im Plan." };
     }
   }
 
@@ -1343,7 +1346,7 @@ export function planRefreshNeed(
   if (fahrtagAbgesagt && seitLetzterPlanung(fahrtagAbgesagt)) {
     const versuchtSeither = Boolean(profile.planLastAttemptAt && profile.planLastAttemptAt.getTime() > fahrtagAbgesagt.getTime());
     if (!versuchtSeither || stundenSeitLetzter >= PLAN_RETRY_STUNDEN) {
-      return { needed: true, reason: "Ein Fahrtag ist abgesagt — der Plan muss ihn umlegen" };
+      return { needed: true, reason: "Ein Fahrtag ist abgesagt — der Plan muss ihn umlegen", athlet: "Ein Fahrtag fällt aus, darum habe ich die Woche umgestellt." };
     }
   }
 
@@ -1358,13 +1361,13 @@ export function planRefreshNeed(
       ? profile.planLastRegeneratedAt.getTime() > Date.parse(`${letzte}T00:00:00Z`) + 7 * 86_400_000
       : false;
     if (pauseTage >= 7 && !geplantNachPause) {
-      return { needed: true, reason: `${pauseTage} Tage kein Training — Wiedereinstieg nach Abschnitt 11 statt Weiterlaufen des alten Umfangs` };
+      return { needed: true, reason: `${pauseTage} Tage kein Training — Wiedereinstieg nach Abschnitt 11 statt Weiterlaufen des alten Umfangs`, athlet: `Du hast ${pauseTage} Tage nicht trainiert, darum steigst du mit weniger Umfang wieder ein.` };
     }
   }
 
   // Sportart, Level, Zweitsportarten, Wochenbudget oder Saisonziel geaendert.
   if (seitLetzterPlanung(profile.settingsChangedAt)) {
-    return { needed: true, reason: "Grundeinstellungen geändert (Sportart, Level oder Ziel) — der Plan beruht noch auf den alten" };
+    return { needed: true, reason: "Grundeinstellungen geändert (Sportart, Level oder Ziel) — der Plan beruht noch auf den alten", athlet: "Du hast deine Einstellungen geändert, der Plan beruht jetzt darauf." };
   }
 
   // Ein neuer oder verschobener Wettkampf. Nur A und B sowie Trainingslager:
@@ -1376,11 +1379,11 @@ export function planRefreshNeed(
   const neuerTermin = relevant.find((r) => seitLetzterPlanung(r.updatedAt ?? r.createdAt));
   if (neuerTermin) {
     const was = neuerTermin.kind === "trainingslager" ? "Trainingslager" : `${neuerTermin.priority}-Wettkampf`;
-    return { needed: true, reason: `${was} am ${neuerTermin.date} ist neu oder wurde verschoben — Aufbau und Taper müssen darauf zeigen` };
+    return { needed: true, reason: `${was} am ${neuerTermin.date} ist neu oder wurde verschoben — Aufbau und Taper müssen darauf zeigen`, athlet: `Dein ${was} am ${datumKurz(neuerTermin.date)} ist neu oder verschoben, darum habe ich den Aufbau angepasst.` };
   }
   const neueSerie = (rennserien ?? []).find((s) => s.bis >= today && seitLetzterPlanung(s.geaendertAm ?? null));
   if (neueSerie) {
-    return { needed: true, reason: `Rennserie "${neueSerie.name}" ist neu oder wurde geändert — die Wochen der Serie folgen ihrem eigenen Rhythmus` };
+    return { needed: true, reason: `Rennserie "${neueSerie.name}" ist neu oder wurde geändert — die Wochen der Serie folgen ihrem eigenen Rhythmus`, athlet: `Die Rennserie «${neueSerie.name}» ist neu oder geändert, darum habe ich die Wochen angepasst.` };
   }
 
   // Eine neue oder geaenderte Verabredung im Planfenster (Trainingspartner).
@@ -1408,6 +1411,7 @@ export function planRefreshNeed(
       return {
         needed: true,
         reason: `Gemeinsame Einheit mit ${neueVerabredung.mit} am ${neueVerabredung.datum} ist neu oder geändert — die eigene Einheit muss darauf eingeplant werden`,
+        athlet: `Die gemeinsame Einheit mit ${neueVerabredung.mit} am ${datumKurz(neueVerabredung.datum)} ist neu oder geändert, darum habe ich deine Woche darauf abgestimmt.`,
       };
     }
   }
@@ -1418,7 +1422,7 @@ export function planRefreshNeed(
   // (kostenpflichtige) Neuplanung auslöst.
   const hoursSinceLast = stundenSeitLetzter;
   if (overloadLevel === "reduzieren" && hoursSinceLast >= 20) {
-    return { needed: true, reason: "Überlastungssignale — Volumen muss zurückgeschraubt werden" };
+    return { needed: true, reason: "Überlastungssignale — Volumen muss zurückgeschraubt werden", athlet: "Die Überlastungsprüfung schlägt an, darum nehme ich Umfang heraus." };
   }
 
   // 5.5 Punkt 6 — Rebalancing nach einem Ausfall. Bewusst NUR in der laufenden
@@ -1460,6 +1464,7 @@ export function planRefreshNeed(
       return {
         needed: true,
         reason: `Einheit ausgefallen (${wann}) — Rest der Woche neu verteilen statt ersatzlos verfallen lassen`,
+        athlet: `Eine Einheit ist ausgefallen oder kürzer geworden (${wann}), darum habe ich den Rest der Woche neu verteilt.`,
       };
     }
   }
@@ -1488,6 +1493,8 @@ export function planRefreshNeed(
 
   return { needed: false, reason: `Aktuell (vor ${ageDays} Tagen aktualisiert, reicht noch ${daysLeft} Tage)` };
 }
+
+const datumKurz = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
 
 function daysBetweenIso(fromIso: string, toIso: string): number {
   return Math.round(
@@ -2334,7 +2341,7 @@ async function neuplanungAusfuehren(
   // der 90-Sekunden-Sperre verworfen worden. Mit dem Stand vom Lesen holt die
   // Planpflege (planRefreshNeed) solche Aenderungen nach (Review 23.09.2026).
   const stand = new Date();
-  const [profile, activities, healthDays, races, memory, oldWorkouts, garminRow, zyklusTage, rennserien] = await Promise.all([
+  const [profile, activities, healthDays, races, memory, oldWorkouts, garminRow, zyklusTage, rennserien, krankheitsVorher] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, LAST_ZEILEN),
     // 14 statt Default 7 — mind. 14 Tage Gesundheitsdaten für die Planung.
@@ -2348,6 +2355,7 @@ async function neuplanungAusfuehren(
     getZyklusTage(userId),
     // R-85: die Marker der MX-Rennserien — getRaces liefert sie bewusst nicht.
     getRennserien(userId),
+    ladeKrankheitsVorgeschichte(userId),
   ]);
   // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
   // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
@@ -2414,6 +2422,7 @@ async function neuplanungAusfuehren(
     memory,
     activities,
     healthDays,
+    krankheitsVorher,
     zyklusTage,
     races,
     rennserien,
@@ -2490,7 +2499,7 @@ async function neuplanungAusfuehren(
   // Abgefangen: der Wochenvertrag ist eine Zugabe zum Plan, kein Teil davon. Wirft
   // seine Rechnung, entsteht der Plan ohne ihn — das Netz in wendePlanAn faengt
   // seinen eigenen Fehler ohnehin ab.
-  const krankheit = krankheitAus(healthDays, today);
+  const krankheit = krankheitAus([...healthDays, ...krankheitsVorher], today);
   let wochenKontext: ReturnType<typeof baueWochenKontext> | null = null;
   let wochenAuftrag = "";
   try {
@@ -2742,7 +2751,10 @@ async function neuplanungAusfuehren(
           // Gelegenheit, die Woche selbst ohne die Sportart zu gestalten.
           ...sperrVerstoesseImVorschlag(verschmelzeMitPins(r.workouts, gepinnt), profile.beschwerden, { heute: today, hauptsport: profile.sport }),
           // Training trotz offener Krankheit (lib/krankheitSperre.ts) — auch das ersetzt der Code sonst selbst.
-          ...krankheitsVerstoesse(verschmelzeMitPins(r.workouts, gepinnt), krankheit, { heute: today, heuteTrainiert: activities.some((a) => a.date === today) }),
+          ...krankheitsVerstoesse(verschmelzeMitPins(r.workouts, gepinnt), krankheit, {
+            heute: today,
+            gemacht: gemachteSlots(verschmelzeMitPins(r.workouts, gepinnt), { heute: today, hauptsport: profile.sport, heuteGemacht: heuteGemachtAus(activities, today) }),
+          }),
           // R-85 (Frische-Hierarchie, Dirt-Bike-Pause), nur bei MX: gezaehlt wird, was ein
           // zweiter Versuch beheben kann. Vereinbarte Zeilen, feste Termine und die Einheit
           // einer Verabredung bleiben stehen — stehen beide Seiten fest, meldet es /plan.
@@ -3275,10 +3287,9 @@ export async function wendePlanAn(
   ]
 ): Promise<PlanRegenerationResult> {
   const quelle = args[5] ?? "Neuplanung";
-  const vonSelbst = quelle === PLANPFLEGE;
   return mitPlanProtokoll(
     args[0],
-    { quelle: "planer", grund: vonSelbst ? "Ich habe deinen Plan neu berechnet." : `Plan neu berechnet (${quelle})`, melden: vonSelbst },
+    neuaufbauVorgang(quelle, quelle === PLANPFLEGE),
     () => {
       vermerkeKonflikt(args[7] ?? []);
       const [userId, result, forcePush, oldWorkouts, fenster, source, stand] = args;
@@ -3511,8 +3522,9 @@ async function schreibePlan(
     const krankheit = await ladeKrankheitsLage(userId, today);
     krankheitGilt = krankheitsFenster(krankheit, today) != null;
     if (krankheitGilt) {
-      const heuteTrainiert = (await getActivities(userId, 10)).some((a) => a.date === today);
-      const sperre = wendeKrankheitAn(normalisiert, krankheit, { heute: today, heuteTrainiert });
+      const [aufgezeichnet, profil] = await Promise.all([getActivities(userId, 10), getAthleteProfile(userId)]);
+      const gemacht = gemachteSlots(normalisiert, { heute: today, hauptsport: profil.sport, heuteGemacht: heuteGemachtAus(aufgezeichnet, today) });
+      const sperre = wendeKrankheitAn(normalisiert, krankheit, { heute: today, gemacht });
       normalisiert = sperre.zeilen;
       if (sperre.geaendert.length > 0) console.warn(`Plan ${userId}: Krankheit offen — ${sperre.geaendert.join(" | ")}`);
     }
