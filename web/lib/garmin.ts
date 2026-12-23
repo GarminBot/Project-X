@@ -203,10 +203,30 @@ export async function meldeNutzerAb(token: string): Promise<void> {
 }
 
 /**
- * Was sich fuer die Vergangenheit anfordern laesst. "activities" bringt BEIDES:
- * die Zusammenfassungen und die Aufzeichnungsdateien (activityFiles).
+ * Was sich fuer die Vergangenheit anfordern laesst, das Wichtigste zuerst.
+ * "activities" bringt BEIDES: die Zusammenfassungen und die Aufzeichnungsdateien
+ * (activityFiles). pulseOx und respiration heissen in den Pushes anders.
+ *
+ * Mit Absicht nicht dabei: die Viertelstunden (epochs). Die Summen des Tages
+ * stehen in dailies, und wann er im letzten Monat Treppen stieg, fragt niemand.
  */
-export const VERLAUF_ARTEN = ["activities", "sleeps", "dailies", "hrv", "stressDetails", "userMetrics", "bodyComps"] as const;
+export const VERLAUF_ARTEN = [
+  "activities",
+  "sleeps",
+  "dailies",
+  "hrv",
+  "stressDetails",
+  "userMetrics",
+  "bodyComps",
+  "bloodPressures",
+  "nutrition",
+  "skinTemp",
+  "pulseOx",
+  "respiration",
+  "breathingVariations",
+  "hydration",
+  "healthSnapshot",
+] as const;
 export type VerlaufArt = (typeof VERLAUF_ARTEN)[number];
 
 /**

@@ -18,6 +18,7 @@ import { SESSION_TYP_LABEL } from "@/lib/planRender";
 import { dauerText } from "@/lib/zeitformat";
 import { sportFamilie, watchSportHinweis } from "@/lib/sportFamilie";
 import { profilOhneStruktur, type ProfilAbschnitt } from "@/lib/intensitaetsProfil";
+import { ausGarminDaten, quellenDerEinheiten, type EinheitMitQuelle } from "@/lib/garminNennung";
 
 export const WOCHENTAG_KURZ = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] as const;
 export const WOCHENTAG_LANG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"] as const;
@@ -202,6 +203,12 @@ export type BandWoche = {
    * die Eingaben dafuer.
    */
   stand: { trainiertMin: number; geplantMin: number } | null;
+  /**
+   * Garmin als Quelle der Aufzeichnungen dieser Woche (lib/garminNennung.ts) —
+   * im Kopf der Woche, weil der Stand und die Karten der vergangenen Tage
+   * daraus kommen. Nur in der laufenden Woche.
+   */
+  nennung: string | null;
 };
 
 export type Wochenband = {
@@ -309,7 +316,7 @@ export function baueWochenband(input: {
    * (je reale Einheit eine Zeile, lib/analyticsShaping.ts) und die vergangenen
    * Planzeilen. Fehlt eines, steht kein Stand da.
    */
-  aufzeichnungen?: { date: string; durationMin: number }[];
+  aufzeichnungen?: ({ date: string; durationMin: number } & EinheitMitQuelle)[];
   vergangen?: { date: string; title: string; durationMin: number | null; sessionTyp?: string | null; watchSport?: string | null }[];
 }): Wochenband {
   const proTag = new Map<string, PlanSichtTag[]>();
@@ -425,6 +432,7 @@ export function baueWochenband(input: {
       });
     }
     const { kw } = kalenderwoche(mo);
+    const laufend = mo <= input.heute && input.heute <= shiftIsoDate(mo, 6);
     wochen.push({
       montag: mo,
       sonntag: shiftIsoDate(mo, 6),
@@ -437,7 +445,8 @@ export function baueWochenband(input: {
       geplanteTage,
       grob: irgendeine && alleGrob,
       standard: irgendeine && alleStandard,
-      stand: mo <= input.heute && input.heute <= shiftIsoDate(mo, 6) ? wochenStand(mo, input, minuten) : null,
+      stand: laufend ? wochenStand(mo, input, minuten) : null,
+      nennung: laufend ? ausGarminDaten(quellenDerEinheiten((input.aufzeichnungen ?? []).filter((a) => a.date >= mo && a.date <= input.heute))) : null,
     });
   }
   return { wochen, maxMin, planEnde, budgetMin };

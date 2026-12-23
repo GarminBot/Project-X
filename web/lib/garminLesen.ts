@@ -16,8 +16,9 @@
 import { formatTempo, mergeDuplicateActivities } from "./analyticsShaping";
 import { garminAktivitaetsId, renderRunden, renderZonenZeile } from "./garminActivityDetail";
 import { beschreibeKalenderTag, holeKalenderTag } from "./garminKalender";
-import type { GarminSnapshot } from "./garminMetrics";
+import { trinkmengeText, type GarminSnapshot } from "./garminMetrics";
 import { leseSchlafDetail, renderSchlafDetail } from "./garminSleep";
+import { batterieText, blutdruckText, essenText, nachtText, stressText, stundenText, tagTeile, type VerlaufReihe } from "./garminTag";
 import type { LiveGarminToolInput } from "./liveGarminTool";
 import { getActivities, getActivityById, getHealthMetrics, getLatestGarminSnapshot } from "./repo";
 import { shiftIsoDate, todayIsoZurich } from "./time";
@@ -31,8 +32,6 @@ const NICHT_OFFIZIELL: Partial<Record<LiveGarminToolInput["category"], string>> 
   readiness: "Training Readiness und Erholungszeit",
   race_predictions: "Wettkampfprognosen",
   records: "Bestleistungen",
-  nutrition_log: "das Ernährungsprotokoll",
-  blood_pressure: "Blutdruckwerte",
   profile_settings: "Profileinstellungen",
 };
 
@@ -96,10 +95,11 @@ function verlaufText(a: NonNullable<Awaited<ReturnType<typeof getActivityById>>>
     const puls = mittel("heartRate");
     const watt = mittel("power");
     // Tempo aus der zurueckgelegten Strecke des Abschnitts, nicht aus einem
-    // Mittel der Augenblickswerte: eine Pause zaehlt so mit.
+    // Mittel der Augenblickswerte: eine Pause zaehlt so mit. Die Reihe nennt
+    // die Meter JE Zeitscheibe (lib/corosFit.ts), also zusammenzaehlen.
     const strecke = (v.reihen.distance ?? []).slice(i, bis).filter((x): x is number => x != null);
-    const meter = strecke.length > 1 ? strecke[strecke.length - 1] - strecke[0] : 0;
-    const sek = (strecke.length - 1) * v.schrittSek;
+    const meter = strecke.reduce((s, x) => s + x, 0);
+    const sek = (bis - i) * v.schrittSek;
     const teile = [
       puls != null ? `${Math.round(puls)} bpm` : null,
       meter > 20 ? formatTempo((sek / 60) * (1000 / meter), a.type) : null,
@@ -124,17 +124,27 @@ export async function liesOffiziell(userId: string, input: LiveGarminToolInput):
   if (ohne) return ohne;
   const date = input.date ?? todayIsoZurich();
   const fehlt = (was: string) => `Für ${date} hat deine Uhr noch ${was} geschickt. Neue Werte kommen von selbst, kurz nachdem sie synchronisiert hat.`;
+  const schnappschuss = () => gespeicherterSchnappschuss(userId, date);
+  const stundenweise = (s: GarminSnapshot | null, reihen: VerlaufReihe[]) => {
+    const text = stundenText(s?.verlauf, reihen);
+    return text ? `\nStunde für Stunde:\n${text}` : "";
+  };
 
   switch (input.category) {
     case "sleep": {
       const h = await tag(userId, date);
       const detail = renderSchlafDetail(leseSchlafDetail(h?.sleepDetail));
-      if (h?.sleepHours == null && !detail) return fehlt("keinen Schlaf");
-      return `Schlaf ${date}: ${h?.sleepHours != null ? `${r1(h.sleepHours)} h` : "Dauer unbekannt"}${detail ? `. ${detail}` : ""}.`;
+      const nacht = nachtText((await schnappschuss())?.tag);
+      const dauer = h?.sleepHours != null ? `${r1(h.sleepHours)} h` : detail ? "Dauer unbekannt" : null;
+      const teile = [dauer, detail, nacht].filter(Boolean);
+      return teile.length ? `Schlaf ${date}: ${teile.join(". ")}.` : fehlt("keinen Schlaf");
     }
     case "hrv": {
       const v = (await tag(userId, date))?.hrv;
-      return v != null ? `HRV ${date}: ${Math.round(v)} ms.` : fehlt("keine HRV");
+      if (v == null) return fehlt("keine HRV");
+      const s = await schnappschuss();
+      const hoechst = s?.tag?.hrvHoechst;
+      return `HRV ${date}: ${Math.round(v)} ms${hoechst != null ? `, im besten 5-Minuten-Abschnitt ${hoechst} ms` : ""}.${stundenweise(s, ["hrv"])}`;
     }
     case "resting_heart_rate": {
       if (input.days == null) {
@@ -151,15 +161,43 @@ export async function liesOffiziell(userId: string, input: LiveGarminToolInput):
       return `Ruhepuls ${werte[0].date} bis ${date} (${werte.length} Tage): Ø ${Math.round(zahlen.reduce((s, v) => s + v, 0) / zahlen.length)} bpm, tiefster ${Math.min(...zahlen)}, höchster ${Math.max(...zahlen)}. Zuletzt: ${werte.slice(-7).map((h) => `${h.date.slice(5)} ${h.restingHr}`).join(", ")}.`;
     }
     case "stress": {
-      const v = (await tag(userId, date))?.stressScore ?? zahl((await gespeicherterSchnappschuss(userId, date))?.averageStress);
-      return v != null ? `Stress ${date}: Ø ${v}/100.` : fehlt("keinen Stresswert");
+      // Nur der Wert der Uhr. health_metrics.stressScore ist etwas anderes: was
+      // der Athlet selbst angibt, von 1 bis 10.
+      const s = await schnappschuss();
+      const v = zahl(s?.averageStress);
+      const teile = [v != null ? `Ø ${v}/100` : null, stressText(s?.tag)].filter(Boolean);
+      return teile.length ? `Stress ${date}: ${teile.join(", ")}.${stundenweise(s, ["stress"])}` : fehlt("keinen Stresswert");
     }
     case "body_battery": {
       const v = (await tag(userId, date))?.bodyBattery;
-      return v != null ? `Body Battery ${date} nach der Nacht: ${v}/100. Den Stand von jetzt gibt Garmin nicht weiter.` : fehlt("keine Body Battery");
+      const s = await schnappschuss();
+      const teile = [v != null ? `nach der Nacht: ${v}/100` : null, batterieText(s?.tag)].filter(Boolean);
+      return teile.length ? `Body Battery ${date} ${teile.join(", ")}.${stundenweise(s, ["bodyBattery"])}` : fehlt("keine Body Battery");
+    }
+    case "nutrition_log": {
+      const essen = essenText((await schnappschuss())?.tag?.essen);
+      return essen
+        ? `Ernährungsprotokoll in Garmin Connect ${date}: ${essen}. Diese Summe steckt schon in der Tagesbilanz, nicht dazuzählen.`
+        : `Für ${date} ist in Garmin Connect kein Essen eingetragen. Neue Einträge kommen von selbst.`;
+    }
+    case "blood_pressure": {
+      const tage = Math.min(Math.max(input.days ?? 28, 1), 365);
+      const von = shiftIsoDate(date, -tage);
+      const genau = blutdruckText((await schnappschuss())?.tag);
+      const zeilen = (await getHealthMetrics(userId, tage + 1, QUELLE, undefined, { bis: date }))
+        .filter((h) => h.date >= von)
+        .flatMap((h) => {
+          if (h.date === date && genau) return [`${date}: ${genau}`];
+          const b = h.tagesDetail?.blutdruck;
+          return b ? [`${h.date}: ${b.sys}/${b.dia} mmHg`] : [];
+        })
+        .slice(0, 10);
+      return zeilen.length
+        ? `Blutdruck, neueste zuerst (frühere Tage: die letzte Messung):\n${zeilen.join("\n")}`
+        : `Zwischen ${von} und ${date} ist kein Blutdruck gespeichert. Neue Messungen aus Garmin Connect kommen von selbst.`;
     }
     case "day_detail": {
-      const s = await gespeicherterSchnappschuss(userId, date);
+      const s = await schnappschuss();
       const h = await tag(userId, date);
       const teile = [
         h?.restingHr != null ? `Ruhepuls ${h.restingHr} bpm` : null,
@@ -168,8 +206,10 @@ export async function liesOffiziell(userId: string, input: LiveGarminToolInput):
         s?.averageStress != null ? `Stress ${s.averageStress}` : null,
         s?.respirationAvg != null ? `Atmung ${s.respirationAvg}/min` : null,
         s?.spo2Avg != null ? `SpO2 ${s.spo2Avg}%` : null,
+        s ? trinkmengeText(s) : null,
+        ...tagTeile(s?.tag),
       ].filter(Boolean);
-      return teile.length ? `Tageswerte ${date}: ${teile.join(", ")}.` : fehlt("keine Tageswerte");
+      return teile.length ? `Tageswerte ${date}: ${teile.join(", ")}.${stundenweise(s, ["puls", "schritte", "aktiveMin", "atmung", "spo2"])}` : fehlt("keine Tageswerte");
     }
     case "activity_splits":
     case "activity_zones":

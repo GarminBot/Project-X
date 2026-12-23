@@ -26,6 +26,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { COACH_TOOLS, dispatchCoachTool } from "../coachTools";
+import { GARMIN } from "../garminNennung";
 import { ohneDokumentVerweise } from "../internesWissen";
 import { LIVE_PROVIDER } from "../live";
 import { CALENDAR_PROVIDERS } from "../repo";
@@ -122,6 +123,12 @@ function ausDemCoach(
     idempotent: boolean;
     openWorld: boolean;
     brauchtApp?: readonly string[];
+    /**
+     * Steht als erste Zeile ueber der Antwort. Der Coach sagt bei Garmin "deine
+     * Uhr"; eine fremde KI braucht die Quelle beim Namen, denn die Werte
+     * verlassen hier die App (lib/garminNennung.ts).
+     */
+    quelle?: string;
   },
 ): McpWerkzeug {
   const def = COACH_TOOLS.find((t) => t.name === name);
@@ -141,10 +148,12 @@ function ausDemCoach(
       openWorldHint: opts.openWorld,
     },
     brauchtApp: opts.brauchtApp,
-    ausfuehren: (userId, args) =>
+    ausfuehren: async (userId, args) => {
       // Ohne Nachricht des Athleten (athletenText): die Sicherungen, die eine
       // ausdrueckliche Bitte verlangen (Mahlzeit loeschen), bleiben damit zu.
-      dispatchCoachTool(userId, { type: "tool_use", id: "mcp", name, input: args } as unknown as Anthropic.ToolUseBlock),
+      const text = await dispatchCoachTool(userId, { type: "tool_use", id: "mcp", name, input: args } as unknown as Anthropic.ToolUseBlock);
+      return opts.quelle ? `Quelle: ${opts.quelle}\n${text}` : text;
+    },
   };
 }
 
@@ -295,6 +304,7 @@ export function mcpWerkzeuge(): McpWerkzeug[] {
       idempotent: true,
       openWorld: true,
       brauchtApp: ["garmin"],
+      quelle: GARMIN,
     }),
     ausDemCoach("get_weather", {
       title: "Wetter",
@@ -355,7 +365,7 @@ export function mcpWerkzeuge(): McpWerkzeug[] {
     ausDemCoach("manage_races", {
       title: "Wettkämpfe verwalten",
       description:
-        "Wettkampf, Trainingslager oder MX-Rennserie eintragen, ändern, absagen (cancel: bleibt sichtbar, zählt nicht mehr), wieder aufnehmen (reinstate) oder löschen (nur, wenn er nie hätte dastehen sollen). Priorität A ist der Saisonhöhepunkt, B wichtig, C ein Trainingswettkampf; Sniixx richtet Aufbau und Tapering danach. Dazu Strecke (strecke_suchen, Eckdaten), Resultat mit Splits, Zeitbudget und Renntaktik.",
+        "Wettkampf, Trainingslager oder MX-Rennserie eintragen, ändern, absagen (cancel: bleibt sichtbar, zählt nicht mehr), wieder aufnehmen (reinstate) oder löschen (nur, wenn er nie hätte dastehen sollen). Priorität A ist der Saisonhöhepunkt, B wichtig, C ein Trainingswettkampf; Sniixx richtet Aufbau und Tapering danach. Dazu Strecke (strecke_suchen, strecke_auf_uhr für Garmin, Eckdaten), Resultat mit Splits, Zeitbudget und Renntaktik.",
       scope: SCHREIBEN,
       destructive: true,
       idempotent: false,

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Abschnitt, Kennzahlen } from "@/components/analytics/klartext/Rahmen";
 import { BASIS_ML_PRO_KG, HITZE_AB_GRAD, basisBedarf, hitzeZuschlag, nachholBedarf, trainingsZuschlag, type Hitzeexposition } from "@/lib/hydration";
 import { energie, metFuer, parseDezimal, parsePace, type EnergieArt } from "@/lib/werkzeuge";
-import { Feld, Fussnote, Hinweistext, eingabe } from "./Rechner";
+import { Feld, Fussnote, Hinweistext, eingabe, vorbelegtVon } from "./Rechner";
 
 /**
  * Koerper-Rechner, fuer alle Sportarten gleich: Fluessigkeit (14.2, dieselben
@@ -15,8 +15,9 @@ import { Feld, Fussnote, Hinweistext, eingabe } from "./Rechner";
 const ml = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1).replace(".", ",")} l` : `${v} ml`);
 const spanne = (a: number, b: number) => (a === b ? ml(a) : `${ml(a)}–${ml(b)}`);
 
-export function FluessigkeitRechner({ gewichtStart, hitze }: { gewichtStart: number | null; hitze: boolean }) {
-  const [gewicht, setGewicht] = useState(gewichtStart ? String(Math.round(gewichtStart)) : "");
+export function FluessigkeitRechner({ gewichtStart, gewichtQuelle, hitze }: { gewichtStart: number | null; gewichtQuelle: string | null; hitze: boolean }) {
+  const vorbelegt = gewichtStart ? String(Math.round(gewichtStart)) : "";
+  const [gewicht, setGewicht] = useState(vorbelegt);
   const [dauer, setDauer] = useState("60");
   const [temp, setTemp] = useState("22");
   const [feuchte, setFeuchte] = useState("");
@@ -38,6 +39,7 @@ export function FluessigkeitRechner({ gewichtStart, hitze }: { gewichtStart: num
     <Abschnitt
       id="fluessigkeit"
       titel="Flüssigkeit"
+      nennung={vorbelegtVon({ quelle: gewichtQuelle, unveraendert: gewicht === vorbelegt })}
       satz="Grundbedarf aus dem Gewicht, dazu der Zuschlag für die Einheit und was du danach nachtrinken solltest — nach 14.2, wie der Coach es rechnet."
     >
       <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
@@ -105,9 +107,10 @@ const ART_LABEL: Record<EnergieArt, string> = {
   allgemein: "Allgemein",
 };
 
-export function EnergieRechner({ gewichtStart, arten }: { gewichtStart: number | null; arten: EnergieArt[] }) {
+export function EnergieRechner({ gewichtStart, gewichtQuelle, arten }: { gewichtStart: number | null; gewichtQuelle: string | null; arten: EnergieArt[] }) {
+  const vorbelegt = gewichtStart ? String(Math.round(gewichtStart)) : "";
   const [art, setArt] = useState<EnergieArt>(arten[0] ?? "allgemein");
-  const [gewicht, setGewicht] = useState(gewichtStart ? String(Math.round(gewichtStart)) : "");
+  const [gewicht, setGewicht] = useState(vorbelegt);
   const [dauer, setDauer] = useState("60");
   const [pace, setPace] = useState("5:30");
   const [kmh, setKmh] = useState("25");
@@ -124,6 +127,7 @@ export function EnergieRechner({ gewichtStart, arten }: { gewichtStart: number |
     <Abschnitt
       id="energie"
       titel="Energieumsatz"
+      nennung={vorbelegtVon({ quelle: gewichtQuelle, unveraendert: gewicht === vorbelegt })}
       satz="Was eine Einheit kostet — mit derselben MET-Tabelle, aus der der Coach deinen Tagesbedarf rechnet."
     >
       <div className="grid gap-4 sm:grid-cols-4">

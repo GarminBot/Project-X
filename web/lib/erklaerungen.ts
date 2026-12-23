@@ -273,7 +273,7 @@ export const ERKLAERUNG = {
   ernaehrungSchnitt(p: { tage: number }): ErklaerungText {
     return {
       titel: "Ø Kalorien und Makros",
-      text: `Durchschnitt über die ${p.tage} Tage der letzten 7 mit mindestens einem Eintrag — Tage ohne Eintrag senken den Schnitt nicht. An Tagen mit einer Cronometer-Tagesbilanz ersetzt diese die Einzeleinträge, ausser sie liegt mehr als 20 % darunter (dann zählen die Einzeleinträge). Foto- und Chat-Einträge sind Schätzungen des Modells.`,
+      text: `Durchschnitt über die ${p.tage} Tage der letzten 7 mit mindestens einem Eintrag — Tage ohne Eintrag senken den Schnitt nicht. An Tagen mit einer Tagesbilanz aus einer Ernährungs-App (etwa Cronometer oder Garmin Connect) ersetzt diese die Einzeleinträge, ausser sie liegt mehr als 20 % darunter (dann zählen die Einzeleinträge). Foto- und Chat-Einträge sind Schätzungen des Modells.`,
       quelle: "components/analytics/klartext/Ernaehrung.tsx, lib/mahlzeitenBilanz.ts",
     };
   },
@@ -495,14 +495,14 @@ export const ERKLAERUNG = {
   kalorienHeute(): ErklaerungText {
     return {
       titel: "Gegessen heute",
-      text: "Summe der Einträge von heute (Ortszeit Zürich). Liegt eine Cronometer-Tagesbilanz vor, ersetzt sie die Einzeleinträge — ausser die Einzeleinträge liegen mehr als 20 % darüber, dann zählen sie und die Bilanz wird als unvollständig benannt. Foto- und Chat-Einträge sind Schätzungen.",
+      text: "Summe der Einträge von heute (Ortszeit Zürich). Liegt eine Tagesbilanz aus einer Ernährungs-App vor (etwa Cronometer oder Garmin Connect), ersetzt sie die Einzeleinträge — ausser die Einzeleinträge liegen mehr als 20 % darüber, dann zählen sie und die Bilanz wird als unvollständig benannt. Foto- und Chat-Einträge sind Schätzungen.",
       quelle: "lib/mahlzeitenBilanz.ts · wirksameTagesMahlzeiten",
     };
   },
   wocheKalorien(): ErklaerungText {
     return {
       titel: "Die letzten 7 Tage",
-      text: "Sieben Kalendertage (Zürich) inklusive heute, je Tag nach der Cronometer-Regel aufgelöst und dann summiert. Der Balken-Massstab ist der grösste Tag oder dein Basisbedarf — ein einzelner grosser Tag staucht die anderen; die dünne Marke ist der Basisbedarf.",
+      text: "Sieben Kalendertage (Zürich) inklusive heute, je Tag nach derselben Regel wie «Gegessen heute» aufgelöst und dann summiert. Der Balken-Massstab ist der grösste Tag oder dein Basisbedarf — ein einzelner grosser Tag staucht die anderen; die dünne Marke ist der Basisbedarf.",
       quelle: "lib/nutritionStore.ts · getNutritionSummary, app/ernaehrung/page.tsx",
     };
   },

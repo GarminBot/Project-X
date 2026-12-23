@@ -3,7 +3,8 @@
 // Der alte Weg fragt alles auf einmal ab und schreibt die Zeile ganz. Die Pushes
 // bringen dieselben Werte einzeln und zu verschiedenen Zeiten: Schritte und
 // Stress mehrmals am Tag, VO2max nur, wenn er sich aendert. Deshalb wird hier
-// ergaenzt statt ersetzt.
+// ergaenzt statt ersetzt. `tag` und `verlauf` setzen sich selbst aus vielen
+// Meldungen zusammen, ihre Regel steht in lib/garminTag.ts.
 //
 // ── WERTE, DIE LANGE GELTEN ────────────────────────────────────────────────
 // Coach und Engines lesen nur den NEUESTEN Tag. Ein VO2max vom Montag waere am
@@ -15,13 +16,26 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { garminMetrics } from "@/db/schema";
 import type { SchnappschussTeil } from "./garminPushDaten";
+import { legeTagZusammen, legeVerlaufZusammen, type GarminTag, type GarminTagVerlauf } from "./garminTag";
 
-const LANGSAM = ["vo2maxRunning", "vo2maxCycling", "fitnessAge", "weightKg", "ftpWatts", "lactateThresholdHr"] as const;
+const LANGSAM = [
+  "vo2maxRunning",
+  "vo2maxCycling",
+  "fitnessAge",
+  "weightKg",
+  "muskelKg",
+  "knochenKg",
+  "wasserPct",
+  "ftpWatts",
+  "lactateThresholdHr",
+] as const;
 type Langsam = (typeof LANGSAM)[number];
 type Payload = Record<string, unknown> & {
   langsamSeit?: Partial<Record<Langsam, string>>;
   /** Wie viele Sekunden des Tages die gespeicherten Tageswerte abdecken. */
   tagReichtBisSek?: number;
+  tag?: GarminTag;
+  verlauf?: GarminTagVerlauf;
 };
 
 /**
@@ -64,7 +78,9 @@ export async function ergaenzeSchnappschuss(
       }
     }
     for (const [k, v] of werte) {
-      payload[k] = v;
+      if (k === "tag") payload.tag = legeTagZusammen(payload.tag, v as GarminTag);
+      else if (k === "verlauf") payload.verlauf = legeVerlaufZusammen(payload.verlauf, v as GarminTagVerlauf);
+      else payload[k] = v;
       if ((LANGSAM as readonly string[]).includes(k)) seit[k as Langsam] = date;
     }
     if (Object.keys(seit).length > 0) payload.langsamSeit = seit;

@@ -33,7 +33,7 @@ export function baueProtokoll(achse: Achse, nachrichten: ProtokollNachricht[]): 
   const e: ProtokollEintrag[] = [];
 
   if (achse.nachtBis != null) {
-    e.push({ typ: "notiz", zeit: achse.nachtBis, text: `nacht bis ${uhrzeit(achse.nachtBis)}` });
+    e.push({ typ: "notiz", zeit: achse.nachtBis, text: `nacht bis ${uhrzeit(achse.nachtBis)}${achse.nachtNennung ? ` · ${achse.nachtNennung}` : ""}` });
   }
 
   for (const b of achse.bloecke) {
@@ -64,7 +64,7 @@ export function baueProtokoll(achse: Achse, nachrichten: ProtokollNachricht[]): 
           b.unscharf
           ? "Zeitpunkt noch offen."
           : `${dauerText((b.bis - b.von) * 60)}, geplant.`
-        : `${dauerText((b.bis - b.von) * 60)}, aufgezeichnet.`,
+        : `${dauerText((b.bis - b.von) * 60)}, aufgezeichnet${b.nennung ? ` mit ${b.nennung}` : ""}.`,
       offen,
     });
   }

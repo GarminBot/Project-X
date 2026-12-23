@@ -178,88 +178,79 @@ test("Schwimmen: eine geschwommene Pause am Ende des Blocks steht nicht ein zwei
 const bahn = (description, mehr = {}, opts = {}) =>
   schritte(baueTraining("S", { sport: "swimming", steps: [{ kind: "single", stepType: "interval", distanceMeters: 100, description, ...mehr }] }, ID, opts))[0];
 
-test("Schwimmen: Stil, Teiluebung und Hilfsmittel aus dem Schrittnamen — nur, was eindeutig dasteht", () => {
-  // [Name, Stil, Teiluebung, Hilfsmittel]
+test("Schwimmen: Stil und Hilfsmittel aus dem Schrittnamen — nur, was eindeutig dasteht", () => {
+  // [Name, Stil, Hilfsmittel]
   const faelle = [
-    ["50 m Kraulbeine mit Brett", "FREESTYLE", "KICK", "SWIM_KICKBOARD"],
-    ["50 m Beinschlag mit Brett, Arme gestreckt", null, "KICK", "SWIM_KICKBOARD"],
-    ["Technik: Beine, Brett vor dem Körper", null, "KICK", "SWIM_KICKBOARD"],
-    ["Rückenbeine mit Kurzflossen", "BACKSTROKE", "KICK", "SWIM_FINS"],
-    ["Kraul-Armzug mit Pull-Buoy", "FREESTYLE", "PULL", "SWIM_PULL_BUOY"],
-    ["nur Arme mit Paddles", null, "PULL", "SWIM_PADDLES"],
-    ["Delfin-Welle mit Flossen", "BUTTERFLY", "BUTTERFLY", "SWIM_FINS"],
-    ["Kraul mit Frontschnorchel", "FREESTYLE", undefined, "SWIM_SNORKEL"],
-    ["Kraul ohne Brett, mit Flossen", "FREESTYLE", undefined, "SWIM_FINS"],
-    ["Rücken statt Kraul", "BACKSTROKE", undefined, undefined],
-    ["Brustkraul", "FREESTYLE", undefined, undefined],
-    ["Rückenkraul", "BACKSTROKE", undefined, undefined],
-    ["100 m Lagen", "IM", undefined, undefined],
-    ["100 m IM", "IM", undefined, undefined],
-    ["Lagen gemischt", "MIXED", undefined, undefined],
-    ["Kraul und Rücken im Wechsel", "MIXED", undefined, undefined],
-    ["Stil nach Wahl", "CHOICE", undefined, undefined],
-    // Hinweise zur Ausfuehrung sind keine Teiluebung und kein Hilfsmittel.
-    ["Kraul, ruhiger 2er-Beinschlag", "FREESTYLE", undefined, undefined],
-    ["Kraul, Beine locker lassen", "FREESTYLE", undefined, undefined],
-    ["3 Delfinkicks", null, undefined, undefined],
-    ["Kraul, 3 Delfinkicks nach jeder Wende", "FREESTYLE", undefined, undefined],
-    ["Kraul, Delfinkicks ab der Wand", "FREESTYLE", undefined, undefined],
-    ["50 m Delfinkicks", "BUTTERFLY", "KICK", undefined],
-    ["Kraul, Körper lang wie ein Brett", "FREESTYLE", undefined, undefined],
-    ["Brett halten", null, undefined, undefined],
-    ["Paddeln", null, undefined, undefined],
-    ["Hundepaddeln", null, undefined, undefined],
-    ["Kraul", "FREESTYLE", undefined, undefined],
-    ["Kraul ohne Flossen", "FREESTYLE", undefined, undefined],
-    ["Kraul, wer mag mit Flossen", "FREESTYLE", undefined, undefined],
+    ["50 m Kraulbeine mit Brett", "FREESTYLE", "SWIM_KICKBOARD"],
+    ["50 m Beinschlag mit Brett, Arme gestreckt", null, "SWIM_KICKBOARD"],
+    ["Technik: Beine, Brett vor dem Körper", null],
+    ["Rückenbeine mit Kurzflossen", "BACKSTROKE", "SWIM_FINS"],
+    ["Kraul-Armzug mit Pull-Buoy", "FREESTYLE", "SWIM_PULL_BUOY"],
+    ["nur Arme mit Paddles", null, "SWIM_PADDLES"],
+    ["Delfin-Welle mit Flossen", "BUTTERFLY", "SWIM_FINS"],
+    ["Kraul mit Frontschnorchel", "FREESTYLE", "SWIM_SNORKEL"],
+    ["Kraul ohne Brett, mit Flossen", "FREESTYLE", "SWIM_FINS"],
+    ["Rücken statt Kraul", "BACKSTROKE"],
+    ["Brustkraul", "FREESTYLE"],
+    ["Rückenkraul", "BACKSTROKE"],
+    ["100 m Lagen", "IM"],
+    ["100 m IM", "IM"],
+    ["Lagen gemischt", "MIXED"],
+    ["Kraul und Rücken im Wechsel", "MIXED"],
+    ["Stil nach Wahl", null],
+    // Hinweise zur Ausfuehrung sind weder Stil noch Hilfsmittel.
+    ["Kraul, ruhiger 2er-Beinschlag", "FREESTYLE"],
+    ["Kraul, Beine locker lassen", "FREESTYLE"],
+    ["3 Delfinkicks", null],
+    ["Kraul, 3 Delfinkicks nach jeder Wende", "FREESTYLE"],
+    ["Kraul, Delfinkicks ab der Wand", "FREESTYLE"],
+    ["50 m Delfinkicks", "BUTTERFLY"],
+    ["Kraul, Körper lang wie ein Brett", "FREESTYLE"],
+    ["Brett halten", null],
+    ["Paddeln", null],
+    ["Hundepaddeln", null],
+    ["Kraul", "FREESTYLE"],
+    ["Kraul ohne Flossen", "FREESTYLE"],
+    ["Kraul, wer mag mit Flossen", "FREESTYLE"],
     // Zwei Geraete, zwei Stile, Arme und Beine: nichts davon ist DER Schritt.
-    ["Kraul mit Paddles und Pullbuoy", "FREESTYLE", undefined, undefined],
-    ["Kraul und Brust", null, undefined, undefined],
-    ["Arme und Beine im Wechsel", null, undefined, undefined],
-    ["50 m Kraulbeine mit Brett, 50 m Kraul", "FREESTYLE", undefined, undefined],
+    ["Kraul mit Paddles und Pullbuoy", "FREESTYLE"],
+    ["Kraul und Brust", null],
+    ["Arme und Beine im Wechsel", null],
+    ["50 m Kraulbeine mit Brett, 50 m Kraul", "FREESTYLE"],
     // "im" ist ein Wort, und "IM" kann der Ironman sein.
-    ["200 m im GA1-Bereich", null, undefined, undefined],
-    ["800 m IM-Tempo", null, undefined, undefined],
-    ["Hände vor der Brust schliessen", null, undefined, undefined],
-    ["Technik", null, undefined, undefined],
+    ["200 m im GA1-Bereich", null],
+    ["800 m IM-Tempo", null],
+    ["Hände vor der Brust schliessen", null],
+    ["Technik", null],
   ];
-  for (const [name, stil, uebung, geraet] of faelle) {
+  for (const [name, stil, geraet] of faelle) {
     const s = bahn(name);
-    assert.deepEqual([s.strokeType, s.drillType, s.equipmentType], [stil, uebung, geraet], name);
+    assert.deepEqual([s.strokeType, s.equipmentType], [stil, geraet], name);
     assert.equal(s.description, name, "der ganze Name bleibt in der Notiz");
   }
 });
 
-test("Schwimmen: die Anstrengung in Worten ist eine Vorgabe, wenn keine Pace dasteht", () => {
-  const stufe = (name, mehr) => {
-    const s = bahn(name, mehr);
-    return s.secondaryTargetType === "SWIM_INSTRUCTION" ? s.secondaryTargetValueLow : (s.secondaryTargetType ?? null);
-  };
-  const faelle = {
-    "regenerativ": 1, "Kraul sehr locker": 2, "Kraul locker": 3, "Kraul, ruhiges Tempo": 3, "Kraul zügig": 4, "moderat": 4, "Kraul hart": 5, "sehr hart": 6, "25 m all-out": 7, "Sprint maximal": 7, "Kraul schnell": 8, "Sprint": 8,
-    "zügig, aber nicht hart": 4,
-    "100 m Beine locker": 3, // die Beine SIND hier die Uebung
-    // Der Koerper nebenbei, ein Vergleich, eine Grenze, ein Teilstueck, zwei Stufen: keine Vorgabe.
-    "Kraul, lockere Schultern": null, "Kraul, Arme locker": null, "Kraul mit ruhigem Beinschlag": null, "Kraul, ruhig ausatmen": null, "Ellbogen leicht gebeugt": null,
-    "nicht zu schnell": null, "schneller als zuvor": null, "maximal 20 s Pause": null, "fast maximal": null, "Kraul, letzte 25 m schnell": null, "locker bis zügig": null, "25 m schnell, 75 m locker": null,
-    // Im Schwimmen heisst "descend" schneller werden: verkehrt herum waere schlimmer als nicht.
-    "ansteigend": null, "leicht ansteigend": null, "jede Wiederholung steigern": null, "abfallend": null,
-    "Kraul": null,
-  };
-  for (const [name, soll] of Object.entries(faelle)) assert.equal(stufe(name), soll, name);
-  assert.equal(stufe("Kraul locker", { target: { type: "pace", min: 18, max: 20 } }), "PACE_ZONE", "die Pace ist die genauere Vorgabe, «locker» steht in der Notiz");
-  assert.equal(stufe("Einschwimmen locker", { stepType: "warmup" }), 3);
+test("Schwimmen: was das Uhrenformat nicht kennt, steht nur in der Notiz", async () => {
+  // Sonst kommt das ganze Training auf manchen Uhren nicht an, und wir erfahren es nicht.
+  const { Profile } = await import("@garmin/fitsdk");
+  const kennt = (typ) => new Set(Object.values(Profile.types[typ]).map((w) => w.replace(/([A-Z])/g, "_$1").toUpperCase()));
+  const [stile, geraete, arten, zeiten] = ["swimStroke", "workoutEquipment", "intensity", "wktStepDuration"].map(kennt);
+  for (const name of ["Kraul sehr locker", "Kraul zügig", "Sprint maximal", "Hauptteil: Kraul hart", "Kraulbeine mit Brett", "nur Arme mit Paddles", "Delfin-Welle", "Technik: einarmig", "Stil nach Wahl", "Lagen gemischt", "100 m Lagen"]) {
+    for (const stepType of ["warmup", "interval", "recovery", "cooldown"]) {
+      const s = bahn(name, { stepType });
+      assert.ok(s.strokeType === null || stile.has(s.strokeType), `${name}: ${s.strokeType}`);
+      assert.ok(s.equipmentType === undefined || geraete.has(s.equipmentType), `${name}: ${s.equipmentType}`);
+      assert.ok(arten.has(s.intensity), `${name}: ${s.intensity}`);
+      assert.ok(zeiten.has(s.durationType), `${name}: ${s.durationType}`);
+      assert.equal(s.drillType, undefined, name);
+      assert.equal(s.secondaryTargetType, undefined, name);
+      assert.equal(s.description, name);
+    }
+  }
+  assert.equal(bahn("Kraul locker", { target: { type: "pace", min: 18, max: 20 } }).secondaryTargetType, "PACE_ZONE", "eine Pace aus dem Plan geht mit");
   // Eine Pause auf Zeit ist kein geschwommener Schritt.
   const pause = bahn("locker am Beckenrand", { stepType: "rest", distanceMeters: undefined, durationMinutes: 1 });
   assert.deepEqual([pause.durationType, pause.secondaryTargetType, pause.strokeType], ["FIXED_REST", undefined, undefined]);
-});
-
-test("Schwimmen: der Hauptteil ist als solcher zu erkennen, eine Technikuebung gehoert nicht dazu", () => {
-  for (const name of ["Kraul zügig", "Lagen", undefined]) assert.equal(bahn(name).intensity, "MAIN", name);
-  for (const name of ["Kraulbeine", "nur Arme", "Technik", "Kraul einarmig", "Abschlagschwimmen"]) assert.equal(bahn(name).intensity, "INTERVAL", name);
-  assert.equal(bahn("locker", { stepType: "warmup" }).intensity, "WARMUP");
-  assert.equal(bahn("locker", { stepType: "cooldown" }).intensity, "COOLDOWN");
-  assert.equal(bahn("locker", { stepType: "recovery" }).intensity, "RECOVERY");
 });
 
 test("Schwimmen: eine Abgangszeit ersetzt die Pause im Block, wenn sie zum Plan passt", () => {
@@ -315,7 +306,7 @@ test("Schwimmen: der zweite Versuch laesst alles weg, was nur aus dem Namen gele
   const plan = {
     sport: "swimming",
     steps: [
-      { kind: "single", stepType: "warmup", distanceMeters: 200, description: "locker, Stil nach Wahl" },
+      { kind: "single", stepType: "warmup", distanceMeters: 200, description: "Kraul locker" },
       { kind: "repeat", iterations: 8, description: "Abgang 1:30", steps: [
         { kind: "single", stepType: "interval", distanceMeters: 50, description: "Kraulbeine mit Brett, zügig" },
         { kind: "single", stepType: "rest", durationMinutes: 0.25 },
@@ -324,9 +315,9 @@ test("Schwimmen: der zweite Versuch laesst alles weg, was nur aus dem Namen gele
     ],
   };
   const voll = JSON.stringify(baueTraining("S", plan, ID));
-  for (const wort of ["CHOICE", "KICK", "SWIM_KICKBOARD", "SWIM_INSTRUCTION", "PACE_ZONE", "FIXED_REPETITION", "MAIN"]) assert.ok(voll.includes(`"${wort}"`), wort);
+  for (const wort of ["FREESTYLE", "SWIM_KICKBOARD", "PACE_ZONE", "FIXED_REPETITION"]) assert.ok(voll.includes(`"${wort}"`), wort);
   const t = baueTraining("S", plan, ID, { einfach: true });
-  assert.doesNotMatch(JSON.stringify(t), /secondaryTarget|strokeType|drillType|equipmentType|FIXED_REPETITION|"MAIN"/);
+  assert.doesNotMatch(JSON.stringify(t), /secondaryTarget|strokeType|equipmentType|FIXED_REPETITION/);
   assert.equal(t.poolLengthUnit, null);
   assert.deepEqual(schritte(t).map((s) => s.type), ["WorkoutStep", "WorkoutRepeatStep", "WorkoutStep", "WorkoutStep"], "dieselben Schritte");
   assert.match(JSON.stringify(t), /Kraulbeine mit Brett, zügig/, "die Notiz bleibt");

@@ -70,6 +70,20 @@ test("nur Bilanz, keine Einzeleintraege -> Bilanz gilt (Cronometer-only-Athlet)"
   assert.equal(a.einzelKcal, 0);
 });
 
+test("zwei Apps melden denselben Tag: die vollstaendigere zaehlt, nie die Summe", () => {
+  // Garmin Connect liest MyFitnessPal mit. Beides zusammengezaehlt waere jedes Essen doppelt.
+  const garmin = { source: "Garmin", calories: 2140, dish: "Tagesbilanz aus Garmin" };
+  for (const meals of [[cronometer(2050), garmin], [garmin, cronometer(2050)]]) {
+    const a = wirksameTagesMahlzeiten(meals);
+    assert.deepEqual(a.wirksam.map((m) => m.source), ["Garmin"]);
+    assert.equal(a.bilanzKcal, 2140);
+  }
+  const b = wirksameTagesMahlzeiten([foto(1500), foto(1400), garmin, cronometer(300)]);
+  assert.equal(b.bilanzGilt, false);
+  assert.deepEqual(b.wirksam.map((m) => m.source), ["Foto", "Foto"], "auch die zweite Bilanz zaehlt dann nicht mit");
+  assert.equal(b.verworfeneBilanzKcal, 2140);
+});
+
 test("leere Liste stuerzt nicht ab", () => {
   const a = wirksameTagesMahlzeiten([]);
   assert.deepEqual(a.wirksam, []);

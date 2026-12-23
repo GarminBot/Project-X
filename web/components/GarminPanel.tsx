@@ -25,6 +25,7 @@ import { spaltenAufteilung } from "@/lib/belegAuswahl";
 import type { GarminBestleistung, GarminSnapshot } from "@/lib/garminMetrics";
 import { formatDauer, garminVo2maxZellen, rekordDisziplin } from "@/lib/garminMetrics";
 import { SCHUH_WARNSCHWELLE_KM, istSchuh } from "@/lib/garminWeekly";
+import { nickerchenMinuten } from "@/lib/garminTag";
 import type { GeraeteWert, Vo2Aktuell } from "@/lib/geraeteWerte";
 import { statusText } from "@/lib/garminStatus";
 import { tonKlasse, type Ton } from "@/components/analytics/klartext/Rahmen";
@@ -319,13 +320,26 @@ export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhin
 
   // ── Heute bisher — Zwischenstaende eines laufenden Tages ─────────────────
   const tag: Dicht[] = [];
-  if (s.steps != null) tag.push({ label: "Schritte", wert: s.steps.toLocaleString("de-CH") });
+  const t = s.tag ?? {};
+  const kg = (v: number) => (Math.round(v * 10) / 10).toFixed(1);
+  if (s.steps != null) tag.push({ label: "Schritte", wert: s.steps.toLocaleString("de-CH"), notiz: t.schrittziel != null ? `Ziel ${t.schrittziel.toLocaleString("de-CH")}` : null });
   if (s.intensityMinutes != null) tag.push({ label: "Intensitätsminuten", wert: String(s.intensityMinutes), notiz: "kräftige zählen doppelt" });
-  if (s.averageStress != null) tag.push({ label: "Stress", wert: String(s.averageStress), einheit: "von 100", ton: s.averageStress >= 50 ? "warn" : null });
+  if (s.averageStress != null) tag.push({ label: "Stress", wert: String(s.averageStress), einheit: "von 100", ton: s.averageStress >= 50 ? "warn" : null, notiz: t.stressMax != null ? `höchster ${t.stressMax}` : null });
+  if (t.batterieJetzt) tag.push({ label: "Body Battery", wert: String(t.batterieJetzt.wert), einheit: "von 100", notiz: `um ${t.batterieJetzt.um}` });
+  const naps = nickerchenMinuten(t);
+  if (naps > 0) tag.push({ label: "Nickerchen", wert: String(naps), einheit: "Min", notiz: t.nickerchen?.map((n) => n.um).join(", ") });
+  if (t.hautAbweichungC != null) tag.push({ label: "Hauttemperatur", wert: `${t.hautAbweichungC > 0 ? "+" : ""}${t.hautAbweichungC}`, einheit: "°C", notiz: "Nacht, gegen deine Norm" });
+  const druck = t.blutdruck?.at(-1);
+  if (druck) tag.push({ label: "Blutdruck", wert: `${druck.sys}/${druck.dia}`, einheit: "mmHg", notiz: `um ${druck.um}` });
   // 0 heisst bei Garmin "nichts eingetragen", nicht "nichts getrunken" — dieselbe
   // Regel wie im Coach-Kontext (trinkmengeText in lib/garminMetrics.ts).
   if (s.hydrationMl != null && s.hydrationMl > 0) tag.push({ label: "Getrunken", wert: (Math.round(s.hydrationMl / 100) / 10).toFixed(1), einheit: "l", notiz: s.hydrationZielMl != null ? `Ziel ${(Math.round(s.hydrationZielMl / 100) / 10).toFixed(1)} l` : null });
-  if (s.weightKg != null && !ohneGewicht) tag.push({ label: "Gewicht", wert: String(s.weightKg), einheit: "kg", notiz: "Garmin-Waage" });
+  if (!ohneGewicht) {
+    if (s.weightKg != null) tag.push({ label: "Gewicht", wert: String(s.weightKg), einheit: "kg", notiz: "Garmin-Waage" });
+    if (s.muskelKg != null) tag.push({ label: "Muskelmasse", wert: kg(s.muskelKg), einheit: "kg", notiz: "Garmin-Waage" });
+    if (s.knochenKg != null) tag.push({ label: "Knochenmasse", wert: kg(s.knochenKg), einheit: "kg", notiz: "Garmin-Waage" });
+    if (s.wasserPct != null) tag.push({ label: "Körperwasser", wert: kg(s.wasserPct), einheit: "%", notiz: "Garmin-Waage" });
+  }
 
   // ── Bestleistungen, dicht, mit der Sportart als Vorsatz ──────────────────
   // `?? []` faengt Schnappschuesse von vor der Umstellung ab.

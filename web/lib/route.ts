@@ -39,6 +39,15 @@ export type Route = {
    * 24.09.2026 bekommen ihn ueber den Nachtrag (repo.ergaenzeStartZiel).
    */
   startZielM?: number;
+  /**
+   * Kennung der daraus bei Garmin angelegten Strecke (lib/garminStrecke.ts): ein
+   * zweites Senden ersetzt sie, statt eine zweite danebenzulegen.
+   *
+   * HIER und nicht in connections.meta: das baut jedes Neu-Verbinden neu auf, die
+   * Kennung waere weg, und die Liste wuechse mit jeder Einheit. Der Sync
+   * ueberschreibt eine vorhandene Spur nie (coalesce), sie ueberlebt ihn also.
+   */
+  garminCourseId?: string;
   quelle: "garmin" | "apple" | "coros" | "strava";
 };
 
@@ -154,6 +163,37 @@ export function dekodierePolyline(text: string): RoutePunkt[] {
   return punkte;
 }
 
+/** Hoehen in Metern, auf den Dezimeter genau, im selben Alphabet: ein bis zwei Zeichen je Punkt. */
+export function kodiereHoehen(meter: readonly number[]): string {
+  const aus: string[] = [];
+  let letzte = 0;
+  for (const m of meter) {
+    const dm = Math.round(m * 10);
+    schreibeZahl(dm - letzte, aus);
+    letzte = dm;
+  }
+  return aus.join("");
+}
+
+export function dekodiereHoehen(text: string): number[] {
+  const meter: number[] = [];
+  let i = 0;
+  let dm = 0;
+  while (i < text.length) {
+    let ergebnis = 0;
+    let verschiebung = 0;
+    let byte = 0;
+    do {
+      byte = text.charCodeAt(i++) - 63;
+      ergebnis |= (byte & 0x1f) << verschiebung;
+      verschiebung += 5;
+    } while (byte >= 0x20 && i < text.length);
+    dm += ergebnis & 1 ? ~(ergebnis >> 1) : ergebnis >> 1;
+    meter.push(dm / 10);
+  }
+  return meter;
+}
+
 /**
  * Aus rohen Punkten eine speicherbare Route bauen.
  *
@@ -224,6 +264,11 @@ export function leereRoute(quelle: Route["quelle"]): Route {
  */
 export function hatSpur(route: unknown): route is Route {
   return Boolean(route) && typeof route === "object" && (route as Route).punkte > 0;
+}
+
+/** Darf diese Spur als Strecke auf die Uhr? Was von Strava kommt, geben wir nicht weiter (REGELN.md, Strava). */
+export function darfAufUhr(route: unknown): route is Route {
+  return hatSpur(route) && route.quelle !== "strava";
 }
 
 // ── Web-Mercator: das Koordinatensystem jeder Karte ──────────────────────────

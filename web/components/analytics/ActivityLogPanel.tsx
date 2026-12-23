@@ -10,6 +10,7 @@
 import { useState } from "react";
 import { formatTempo, type ActivityLogGroup } from "@/lib/analyticsShaping";
 import { datumPunkt } from "@/lib/svgChart";
+import { quelleDerEinheit, quelleDerGruppe } from "@/lib/garminNennung";
 
 const WOCHENTAG = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 
@@ -23,7 +24,7 @@ function tempoText(type: string, pace: number | null): string | null {
   return formatTempo(pace, type);
 }
 
-export default function ActivityLogPanel({ groups }: { groups: ActivityLogGroup[] }) {
+export default function ActivityLogPanel({ groups, quelleImKopf = false }: { groups: ActivityLogGroup[]; /** Der Titel darueber nennt die Quelle schon fuer alle Zeilen (gemeinsameNennung). */ quelleImKopf?: boolean }) {
   const [getrennt, setGetrennt] = useState<Set<string>>(new Set());
   const [alle, setAlle] = useState(false);
   const sichtbar = alle ? groups : groups.slice(0, 20);
@@ -37,7 +38,9 @@ export default function ActivityLogPanel({ groups }: { groups: ActivityLogGroup[
           const key = group.activities.map((a) => a.id).join("-");
           const zusammen = group.sources.length > 1 && !getrennt.has(key);
           const zeilen = zusammen ? [group.activities[0]] : group.activities;
-          return zeilen.map((a, i) => (
+          return zeilen.map((a, i) => {
+            const quelle = quelleImKopf ? null : zusammen ? quelleDerGruppe(group.activities) : quelleDerEinheit(a);
+            return (
             <li key={`${key}-${a.id}`} className="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-baseline gap-x-3 border-t border-hairline py-2 first:border-t-0">
               <span className="tnum text-[11px] text-faint">{i === 0 ? tagText(a.date) : ""}</span>
               <span className="min-w-0">
@@ -47,10 +50,13 @@ export default function ActivityLogPanel({ groups }: { groups: ActivityLogGroup[
                   {a.distanceKm > 0 ? ` · ${a.distanceKm.toFixed(1)} km` : ""}
                   {a.avgHr ? ` · Ø ${a.avgHr} bpm` : ""}
                   {tempoText(a.type, a.avgPaceMinPerKm) ? ` · ${tempoText(a.type, a.avgPaceMinPerKm)}` : ""}
+                  {/* Auf dem Handy in der Zeile: rechts daneben liesse der
+                      Geraetename dem Titel keinen Platz. */}
+                  {quelle ? <span className="sm:hidden"> · {quelle}</span> : null}
                 </span>
               </span>
-              <span className="flex items-center gap-2 text-[11px] text-faint">
-                <span className="whitespace-nowrap">{zusammen ? group.sources.join(" + ") : a.source}</span>
+              <span className="flex items-center gap-2 text-[11px] text-muted">
+                {quelle ? <span className="hidden whitespace-nowrap sm:inline">{quelle}</span> : null}
                 {group.sources.length > 1 && i === 0 ? (
                   <button
                     type="button"
@@ -69,7 +75,8 @@ export default function ActivityLogPanel({ groups }: { groups: ActivityLogGroup[
                 ) : null}
               </span>
             </li>
-          ));
+            );
+          });
         })}
       </ol>
       {groups.length > 20 ? (

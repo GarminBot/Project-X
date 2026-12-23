@@ -4,24 +4,26 @@
 // Zeile fuehren) in lib/garminWorkouts.ts. REINE FUNKTIONEN: kein Netz, keine
 // Datenbank — alles hier ist mit einem Plan in der Hand pruefbar.
 //
-// ── WAS GARMIN VERLANGT, UND WAS WIR DARAUS MACHEN ─────────────────────────
-//  - Schritte sind ueber Bloecke hinweg durchnummeriert, hoechstens 100.
-//  - Schwimmen hat keinen Zielbereich wie das Laufen: die Pace geht als
-//    zweites Ziel mit, Puls und Watt entfallen. Die Pause heisst dort anders,
-//    und die letzte im Block laesst die Uhr immer weg.
-//  - Uebungen gibt es nur aus Garmins Liste. Sie ist enger als der Katalog der
-//    Garmin-Connect-Seite, deshalb die kleine Tabelle KATALOG_ERSATZ.
-//  - Wandern, Gehen, Rudern, Crosstrainer und HIIT gibt es als Trainingsart
-//    nicht. Die allgemeine Art nehmen nur einzelne Uhren an, deshalb gehen sie
-//    unter der naechsten, die jede Uhr kennt.
+// ── WIE EIN PLAN-TAG ZUM TRAINING WIRD ─────────────────────────────────────
+//  - Schwimmen: die Pace geht als zweites Ziel mit, Puls und Watt entfallen.
+//    Trennt die letzte Pause eines Blocks zwei Saetze, steht sie danach einzeln.
+//  - Uebungen: wo unser Katalog einen Namen hat, den dieser Weg nicht kennt,
+//    uebersetzt die kleine Tabelle KATALOG_ERSATZ.
+//  - Wandern, Gehen, Rudern, Crosstrainer und HIIT gehen unter der naechsten
+//    Art, die jede Uhr kennt.
 //
 // ── AUS DEM SCHRITTNAMEN GELESEN ───────────────────────────────────────────
-// Schwimmstil, Hilfsmittel, Anstrengung, Abgangszeit, Trittfrequenz und Haltung
-// haben im Plan kein eigenes Feld, das Modell schreibt sie in den Namen ("Beine
-// mit Brett", "85-95 U/min"). Als Angabe geht nur mit, was EINDEUTIG dasteht:
+// Schwimmstil, Hilfsmittel, Abgangszeit, Trittfrequenz und Haltung haben im Plan
+// kein eigenes Feld, das Modell schreibt sie in den Namen ("Beine mit Brett",
+// "85-95 U/min"). Als Angabe geht nur mit, was EINDEUTIG dasteht:
 // eine falsche Vorgabe waere schlimmer als keine. Der ganze Name steht ohnehin
 // in der Notiz, dort liest der Athlet auch den Rest (etwa die Schrittfrequenz
 // beim Laufen).
+//
+// Beim Schwimmen gehen eine Anstrengung in Worten, "nur Beine" und der Hauptteil
+// absichtlich NUR in der Notiz mit. Das Dateiformat der Uhren kennt sie nicht,
+// und laut Nutzerberichten (Fenix 6, 7 und 8) kommt mit ihnen das ganze Training
+// nicht auf jede Uhr — ohne dass wir davon erfahren.
 //
 // Garmins Dokumente sind vertraulich und gehoeren nicht ins Repo.
 import type { WatchPlan, WatchSingleStep, WatchSport, WatchStep } from "@/db/schema";
@@ -56,16 +58,15 @@ const ARTEN: Record<WatchSport, { art: TrainingsArt; statt?: string }> = {
   other: { art: "CARDIO_TRAINING", statt: "Cardio" },
 };
 
-/** So viele Schritte nimmt Garmin je Training. */
+/** So viele Schritte schicken wir je Training hoechstens, ein Block zaehlt mit seinen Schritten. */
 export const MAX_SCHRITTE = 100;
-/** Was der Athlet auf der Uhr als Herkunft sieht (hoechstens 20 Zeichen). */
+/** Was der Athlet auf der Uhr als Herkunft sieht. */
 const ANBIETER = "Sniixx Coach";
 
 /**
- * Uebungen aus lib/uhr/garminKraft.ts, die es in der Liste der Training API
- * nicht gibt: der gueltige Name daneben, oder null, wenn keiner dieselbe
- * Uebung meint — dann bleibt der Name in der Notiz. Alle uebrigen Eintraege
- * sind gegen die Liste geprueft (22.12.2026).
+ * Uebungen aus lib/uhr/garminKraft.ts, die auf diesem Weg anders heissen: der
+ * gueltige Name daneben, oder null, wenn keiner dieselbe Uebung meint — dann
+ * bleibt der Name in der Notiz.
  */
 const KATALOG_ERSATZ: Record<string, GarminUebung | null> = {
   "BATTLE_ROPE/BATTLE_ROPE": { category: "BATTLE_ROPE", exerciseName: "ALTERNATING_WAVE" },
@@ -322,8 +323,6 @@ const LAGEN = /\blagen(?:schwimmen)?\b/;
 const LAGEN_IM = /\d\s*(?:m|er)?\s*\bIM\b(?!\s*-?\s*(?:Tempo|Pace|Renn|Distanz|Bike|Marathon|\d))/;
 const GEMISCHT = /(?<!tempo )\bgemischt(?!\w* tempo)|\b(?:verschiedene|wechselnde)\w* (?:lagen|stile|schwimmarten)\b/;
 const IM_WECHSEL = /\bim wechsel\b|\babwechselnd\b/;
-const FREIE_WAHL =
-  /\b(?:schwimm)?(?:stil|art|lage) (?:nach (?:\w+ )?wahl|frei|egal|beliebig)\b|\bbeliebige\w* (?:schwimm)?(?:stil|art|lage)\b|\bfreie (?:stil)?wahl\b/;
 const ARME_UND_BEINE = /\barm(?:e|en|zug)? (?:und )?bein|\bbein(?:e|en|schlag)? (?:und )?arm/;
 
 /** Der Schwimmstil — nur, wenn einer eindeutig dasteht. */
@@ -332,7 +331,6 @@ function schlag(name: string, original: string): string | null {
   if (GEMISCHT.test(name)) return stile.length === 1 || ARME_UND_BEINE.test(name) ? null : "MIXED";
   if (stile.length > 1 && stile.length < 4 && IM_WECHSEL.test(name)) return "MIXED";
   if (LAGEN.test(name) || LAGEN_IM.test(original)) return stile.length === 0 || stile.length === 4 ? "IM" : null;
-  if (stile.length === 0 && FREIE_WAHL.test(name)) return "CHOICE";
   return stile.length === 1 ? stile[0] : null;
 }
 
@@ -341,34 +339,6 @@ function schlag(name: string, original: string): string | null {
  * einem Teil des Schritts. Als Vorgabe stuende sie ueber dem ganzen.
  */
 const istGeteilt = (name: string) => (name.match(/(?<!\d)\d{2,4} ?m\b/g) ?? []).length > 1 || /\b(?:letzte|erste|davon|dann|danach|anschliessend)/.test(name);
-
-/**
- * Nur Beine oder nur Arme: "Kraulbeine", "nur Armzug", "50 m Beinschlag",
- * "Beine mit Brett". Ein Hinweis zur Ausfuehrung ist keine Teiluebung:
- * "6er-Beinschlag", "Beine locker lassen", "3 Delfinkicks nach der Wende".
- */
-const nurMit = (glied: string, geraet: string) =>
-  new RegExp(
-    [
-      `(?<!\\b\\d )\\b(?:kraul|freistil|ruecken|brust|del(?:f|ph)in|schmetterling|lagen) ?(?:${glied})`,
-      `\\bnur (?:mit (?:den )?)?(?:${glied})`,
-      `^(?:[a-z ]+: ?)?(?:\\d+ ?x ?)?(?:\\d+ ?(?:m|meter)\\b,? ?)?(?:(?:technik|drill|uebung)\\w*[:,]? ?)?(?:${glied})`,
-      `\\b(?:${glied}) mit (?:\\w+ )?(?:${geraet})`,
-    ]
-      .map((m) => `${m}\\b(?!(?: \\w+)? (?:lassen|halten|haengen|nachziehen|ausschuetteln|hochlegen|strecken|geschlossen|schleifen|fixier\\w*)\\b| (?:nach|ab|an) (?:der|jeder) )`)
-      .join("|"),
-  );
-const BEINE = nurMit("beinen?|beinschlag|beinarbeit|kicks?", "brett|flossen");
-const ARME = nurMit("armen?|armzug|armarbeit|pull(?! ?(?:buoy|boy|bouy|boj))", "pull ?buoy|paddles?");
-const DELFIN = /\bdel(?:f|ph)in ?(?:uebung|welle|technik|drill|bewegung)/;
-
-/** Beinschlag, Armzug oder Delfin-Uebung. "Technik" allein bleibt in der Notiz: welche Uebung gemeint ist, sagt erst der ganze Satz. */
-function teiluebung(name: string): string | null {
-  if (ARME_UND_BEINE.test(name)) return null;
-  const beine = BEINE.test(name);
-  if (beine !== ARME.test(name)) return beine ? "KICK" : "PULL";
-  return !beine && DELFIN.test(name) ? "BUTTERFLY" : null;
-}
 
 const HILFSMITTEL: [RegExp, string][] = [
   [/\b(?:kurz|lang|schwimm)?flossen\b|\bfins\b/, "SWIM_FINS"],
@@ -383,76 +353,23 @@ const FREIGESTELLT =
   /\b(?:optional|evtl|eventuell|falls|wenn|oder|nach wunsch|bei bedarf|ggf|gegebenenfalls|wer|gerne?)\b|\b(?:flossen|brett|paddles|buoy|schnorchel) (?:aus|weg|ab)(?:ziehen|legen)?\b/;
 
 /** Das Hilfsmittel. Bei zweien oder "optional" bleibt es bei der Notiz: eines allein saehe aus, als brauche es nur dieses. */
-function hilfsmittel(name: string, uebung: string | null): string | null {
+function hilfsmittel(name: string): string | null {
   if (FREIGESTELLT.test(name)) return null;
-  const da = new Set(HILFSMITTEL.filter(([m]) => m.test(name)).map(([, geraet]) => geraet));
-  if (uebung === "KICK" && /(?<!wie (?:ein )?)\bbrett\b/.test(name)) da.add("SWIM_KICKBOARD");
-  return da.size === 1 ? [...da][0] : null;
+  const da = HILFSMITTEL.filter(([m]) => m.test(name));
+  return da.length === 1 ? da[0][1] : null;
 }
 
-/** Was der Koerper nebenbei tut, ist keine Anstrengung: "lockere Schultern", "Ellbogen leicht gebeugt". */
-const nebenbei = (koerper: string) => {
-  const wie = "(?:locker|leicht|ruhig|entspannt|schnell|hart|zuegig|maximal)(?:e[nrsm]?)?";
-  return new RegExp(`\\b${wie}(?: \\w+)? (?:${koerper})\\b|\\b(?:${koerper})(?: \\w+)? ${wie}\\b|\\bleicht (?:ge|an|ab|ver|er)\\w+`, "g");
-};
-const KOERPER = "schulter\\w*|nacken|haenden?|hand|kopf\\w*|huefte|ellbogen|knie|fuesse|\\w*gelenke?|\\w*atm\\w*|atem\\w*|zug|zuege|wende\\w*|start|rhythmus|frequenz|\\w*lage|gleit\\w*";
-const NEBENBEI = nebenbei(KOERPER);
-/** Sind Beine oder Arme selbst die Uebung, gilt die Angabe ihnen. */
-const NEBENBEI_GLIEDER = nebenbei(`${KOERPER}|armen?|armzug|beinen?|beinschlag`);
-
 /**
- * Erkannt, aber keine Stufe: dann geht gar keine mit. "Ansteigend" und
- * "abfallend" bleiben in der Notiz, weil die Schwimmsprache sie verdreht:
- * "descend" meint dort die ZEIT (jede Wiederholung schneller), also das
- * Gegenteil der Uebersetzung. Eine verkehrte Vorgabe waere schlimmer als keine.
- */
-const VERLAUF = /\b(?:an|ab)steigend|\bsteiger|\bgesteigert|\bprogressiv|\b(?:zu|ab)nehmend|\babfallend|\b(?:schneller|langsamer|haerter|lockerer|leichter|ruhiger)\b|\b(?:fast|nahezu|beinahe) (?:maximal|all ?out|vollgas)/;
-/** Anstrengung in Worten und die Stufe, die auf der Uhr stehen soll. Spezielles vor Allgemeinem. */
-const STUFEN: [RegExp, number][] = [
-  [/\bregenerativ/, 1],
-  [/\b(?:sehr|ganz|super) (?:locker|leicht|ruhig|entspannt)(?:e[ns]?)?\b/, 2],
-  [/\b(?:locker|leicht|ruhig|entspannt)(?:e[ns]?)?\b/, 3],
-  [/\b(?:moderat|zuegig)(?:e[ns]?)?\b|\bmittel\b|\bmittlere/, 4],
-  [/\bsehr (?:hart|intensiv)(?:e[ns]?)?\b/, 6],
-  [/\b(?:hart|intensiv)(?:e[ns]?)?\b/, 5],
-  [/\bsprints? (?:maximal|vollgas|all ?out)\b|\b(?:maximal(?:e[ns]?)?(?! ?\d)|vollgas|all ?out|voller? kraft|so schnell wie moeglich)\b(?: (?:sprints?|tempo)\b)?/, 7],
-  [/\bschnell(?:e[ns]?)?\b|\bsprints?\b/, 8],
-];
-
-/** "locker", "zügig", "hart" — nur, wenn genau eine Stufe dasteht. */
-function anstrengung(name: string, uebung: string | null): number | null {
-  let rest = name.replace(uebung ? NEBENBEI : NEBENBEI_GLIEDER, " ");
-  if (VERLAUF.test(rest)) return null;
-  const da: number[] = [];
-  for (const [muster, stufe] of STUFEN) {
-    if (!muster.test(rest)) continue;
-    da.push(stufe);
-    rest = rest.replace(new RegExp(muster, "g"), " ");
-  }
-  return da.length === 1 ? da[0] : null;
-}
-
-const TECHNIK = /technik|drill|uebung|abschlag|reissverschluss|seit(?:en)?lage|\bfaust|\beinarmig|\bcatch ?up\b|\bscull|\bhunde|\bwasserballkraul/;
-
-/**
- * Was der Name eines geschwommenen Schritts ueber Zeit und Strecke hinaus
- * hergibt. Steht eine Pace im Plan, bleibt "locker" in der Notiz: sie ist die
- * genauere Vorgabe, und zwei nebeneinander koennten sich widersprechen.
+ * Was ein geschwommener Schritt ueber Zeit und Strecke hinaus mitbekommt: die
+ * Pace aus dem Plan, Stil und Hilfsmittel aus dem Namen.
  */
 function schwimmAngaben(step: WatchSingleStep): Schritt {
   const name = lesbar(step.description);
-  const geteilt = istGeteilt(name);
-  const uebung = geteilt ? null : teiluebung(name);
-  const geraet = geteilt ? null : hilfsmittel(name, uebung);
+  const geraet = istGeteilt(name) ? null : hilfsmittel(name);
   const tempo = schwimmTempo(step);
-  const stufe = tempo || geteilt ? null : anstrengung(name, uebung);
   return {
-    // Der Athlet soll den Hauptteil als solchen erkennen; eine Technikuebung ist keiner.
-    ...(step.stepType === "interval" && !uebung && !TECHNIK.test(name) ? { intensity: "MAIN" } : {}),
     ...(tempo ? { secondaryTargetType: "PACE_ZONE", secondaryTargetValueLow: tempo } : {}),
-    ...(stufe ? { secondaryTargetType: "SWIM_INSTRUCTION", secondaryTargetValueLow: stufe } : {}),
     strokeType: schlag(name, step.description ?? ""),
-    ...(uebung ? { drillType: uebung } : {}),
     ...(geraet ? { equipmentType: geraet } : {}),
   };
 }
@@ -514,8 +431,7 @@ function schwimmSchritt(step: WatchSingleStep, position: string, einfach: boolea
   if (istPause(step) && "sekunden" in mass) {
     return { ...basis, intensity: "REST", durationType: "FIXED_REST", durationValue: mass.sekunden, targetType: null };
   }
-  // Ein Zeitschritt geht von 1 bis 59 Minuten. Darunter schwimmt man auf
-  // Tastendruck, die Dauer steht in der Notiz.
+  // Unter einer Minute schwimmt man auf Tastendruck, die Dauer steht in der Notiz.
   const dauer =
     "meter" in mass
       ? { durationType: "DISTANCE", durationValue: mass.meter, durationValueType: "METER" }

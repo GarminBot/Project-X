@@ -34,6 +34,7 @@ import { useEffect, useState } from "react";
 import { uhrzeit, dauerText, tageszeitWort } from "@/lib/zeitformat";
 import { loescheTagesblockAction } from "@/lib/tagesblockActions";
 import { useOrtszeitMinuten } from "@/components/useOrtszeit";
+import GarminNennung from "@/components/GarminNennung";
 
 export type AchsenBlock = {
   art: "gemacht" | "geplant" | "belegt";
@@ -67,6 +68,8 @@ export type AchsenBlock = {
   abgesagt?: boolean;
   /** Woher der Block stammt — entscheidet ueber Beschriftung und Loeschbarkeit. */
   quelle?: "aktivitaet" | "plan" | "kalender" | "eigen";
+  /** Womit aufgezeichnet wurde, wenn eine Garmin-Uhr dabei war (lib/garminNennung.ts) — steht dann statt "von deiner Uhr". */
+  nennung?: string | null;
   id?: string;
   /** Fertige Detailzeilen fuer die Karte. */
   info?: string[];
@@ -114,6 +117,7 @@ export default function TagesAchse({
   fenster,
   karte,
   zeitzone,
+  nennung,
 }: {
   von: number;
   bis: number;
@@ -134,6 +138,8 @@ export default function TagesAchse({
   karte?: { von: number; titel: string; marke?: string | null; zeile?: string | null } | null;
   /** Zeitzone des Athleten — die Jetzt-Linie tickt darin weiter. */
   zeitzone?: string | null;
+  /** Garmin als Quelle der Nacht und der aufgezeichneten Bloecke — im Kopf, nicht erst in der Karte. */
+  nennung?: string | null;
 }) {
   const spanne = Math.max(1, bis - von);
   const pct = (h: number) => ((h - von) / spanne) * 100;
@@ -239,9 +245,12 @@ export default function TagesAchse({
        ist, hebt sich die ganze Sektion an. */
     <section aria-labelledby="tagesachse-titel" className={offen != null ? "rise rise-2 relative z-30" : "rise rise-2"}>
       <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="tagesachse-titel" className="abschnitt-titel">
-          Dein Tag, {uhrzeit(von)} bis {uhrzeit(bis)}
-        </h2>
+        <div className="min-w-0">
+          <h2 id="tagesachse-titel" className="abschnitt-titel">
+            Dein Tag, {uhrzeit(von)} bis {uhrzeit(bis)}
+          </h2>
+          <GarminNennung text={nennung} className="mt-0.5" />
+        </div>
         <p className="text-[11px] text-faint">Nacht, belegt, ruhig und geplant: vier Arten von Zeit. Antippen für Details.</p>
       </div>
 
@@ -605,6 +614,7 @@ function BlockKarte({ b, inline, schliessen }: { b: AchsenBlock; inline?: boolea
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <p className="font-medium">{b.titel}</p>
+          <GarminNennung text={b.nennung ? `Aufgezeichnet mit ${b.nennung}` : null} />
           <p className="tnum text-muted">
             {b.abgesagt ? "abgesagt" : ART_WORT[b.art]}, {zeit}
           </p>
@@ -620,7 +630,7 @@ function BlockKarte({ b, inline, schliessen }: { b: AchsenBlock; inline?: boolea
           </button>
         )}
       </div>
-      {b.quelle && <p className="mt-1 text-[11.5px] text-faint">{QUELLE_WORT[b.quelle]}</p>}
+      {b.quelle && !b.nennung && <p className="mt-1 text-[11.5px] text-faint">{QUELLE_WORT[b.quelle]}</p>}
       {b.info && b.info.length > 0 && (
         <ul className="mt-1.5 space-y-0.5 border-t border-hairline pt-1.5 text-muted">
           {b.info.map((z, i) => (

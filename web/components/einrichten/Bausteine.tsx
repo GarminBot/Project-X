@@ -10,6 +10,7 @@
 // Fehler bleibt stehen, bis er behoben ist.
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
+import GarminNennung from "@/components/GarminNennung";
 import { feldSpeicher, sichereAlle, type SpeicherErgebnis, type SpeicherStand } from "@/lib/feldSpeicher";
 
 export type Option = { id: string; name: string; beschreibung?: string };
@@ -308,11 +309,14 @@ export function Pillen({
   );
 }
 
-/** Kleiner Hinweis auf eine Vorbelegung aus Geraetedaten — nie eine stille Vorauswahl. */
-export function Vorbelegung({ children }: { children: ReactNode }) {
+/** Kleiner Hinweis auf eine Vorbelegung aus Geraetedaten — nie eine stille Vorauswahl. Kommen sie von Garmin, steht es dabei. */
+export function Vorbelegung({ nennung, children }: { nennung: string | null; children: ReactNode }) {
   return (
-    <p className="rounded-[10px] border border-dashed border-hairline px-3 py-2 text-[12.5px] leading-snug text-muted">
-      <span className="font-medium text-ink">Laut deinen Daten:</span> {children}
-    </p>
+    <div className="rounded-[10px] border border-dashed border-hairline px-3 py-2 text-[12.5px] leading-snug text-muted">
+      <p>
+        <span className="font-medium text-ink">Laut deinen Daten:</span> {children}
+      </p>
+      <GarminNennung text={nennung} className="mt-1" />
+    </div>
   );
 }

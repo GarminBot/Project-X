@@ -173,7 +173,7 @@ const OFFENLEGUNG: Partial<Record<ConnectionProvider, string>> = {
  * Eintrags oben: er gilt nur, solange der Betreiber Garmins Schlüssel gesetzt
  * hat — ohne sie steht hier das Formular des alten Wegs mit seiner Warnung.
  */
-const GARMIN_OFFENLEGUNG = `Sniixx liest über Garmin deine Trainings mit Strecke, Puls und Leistung, dazu Schlaf, HRV, Ruhepuls, Stress, Body Battery, VO2max, Gewicht und Schritte, um deinen Trainingsplan zu steuern und dir nach dem Training eine Rückmeldung zu geben. Geplante Trainings gehen auf deine Uhr. Neue Daten meldet Garmin von selbst, dein Passwort gibst du allein bei Garmin ein. ${KI_HINWEIS} Widerrufen kannst du hier mit «Trennen» oder in Garmin Connect bei den verbundenen Apps.`;
+const GARMIN_OFFENLEGUNG = `Sniixx liest über Garmin deine Trainings mit Strecke, Puls und Leistung, dazu Schlaf, HRV, Ruhepuls, Stress, Body Battery, Atmung, Sauerstoffsättigung, Hauttemperatur, Blutdruck, VO2max, Gewicht, Schritte und was du in Garmin Connect isst und trinkst, um deinen Trainingsplan zu steuern und dir nach dem Training eine Rückmeldung zu geben. Zyklusdaten nur, wenn du sie in deinem Profil erlaubst. Geplante Trainings gehen auf deine Uhr, eine Strecke, wenn du sie schickst. Neue Daten meldet Garmin von selbst, dein Passwort gibst du allein bei Garmin ein. ${KI_HINWEIS} Widerrufen kannst du hier mit «Trennen» oder in Garmin Connect bei den verbundenen Apps.`;
 const GARMIN_ANMELDEN = "/api/connections/garmin/authorize";
 
 type Provider = {
@@ -216,7 +216,11 @@ const PROVIDERS: Provider[] = [
     id: "garmin",
     name: "Garmin Connect",
     description: "Trainings, Schlaf, HRV, Body Battery",
-    info: "Dazu Runden und Zonen, Trainingsstatus, VO2max und Bestleistungen. Und zurück: geplante Einheiten als strukturiertes Training auf deine Uhr.",
+    // Zwei Wege, zwei Listen: Trainingsstatus und Bestleistungen gibt Garmin
+    // offiziell nicht weiter (nichtOffiziell, lib/garminLesen.ts).
+    info: garminOffiziellBereit()
+      ? "Dazu Runden und Zonen, Stress, VO2max, Blutdruck und was du in Garmin Connect isst und trinkst. Und zurück: geplante Einheiten und Strecken auf deine Uhr."
+      : "Dazu Runden und Zonen, Trainingsstatus, VO2max und Bestleistungen. Und zurück: geplante Einheiten als strukturiertes Training auf deine Uhr.",
     kind: "garmin-credentials",
     envReady: true, // braucht keine eigenen API-Keys — Login läuft über Benutzername/Passwort, kein offizielles Developer-Program-OAuth
     setupNote:
@@ -904,6 +908,9 @@ export default async function VerbindungenPage({
                     ↗
                   </span>
                 </a>
+                {/* Offiziell kommt mehr an als ueber das Passwort: wer umsteigt,
+                    liest dasselbe wie jemand, der neu verbindet. */}
+                <p className="max-w-[80ch] text-[12px] leading-snug text-faint">{GARMIN_OFFENLEGUNG} Bei Garmin alle Freigaben eingeschaltet lassen.</p>
               </div>
             )}
 

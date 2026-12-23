@@ -16,7 +16,8 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import { SPORTS, type RacePriority, type Sport } from "./framework";
 import { istVorbereitungstyp, type Vorbereitungstyp } from "./mx";
-import { addRace, deleteRace, getAthleteProfile, getRaces, getRennserien, setRaceCancelled, setRaceCourse, setRaceDaten, setRaceEckdaten, updateRace } from "./repo";
+import { entferneRennstrecke, sendeRennstrecke } from "./garminStrecke";
+import { addRace, deleteRace, getAthleteProfile, getRaces, getRennserien, setRaceCancelled, setRaceDaten, setRaceEckdaten, updateRace } from "./repo";
 import { rennserieFehler, renntageDerSerie } from "./rennserie";
 import type { RennSegment, WettkampfDaten } from "@/db/schema";
 import { diagnose, fmtZeit, pruefeZeitbudget, segmentDiagnostikFuer } from "./rennDiagnostik";
@@ -28,7 +29,7 @@ import { todayIsoIn, zeitzoneOderZurich } from "./time";
 import { PFLICHTTERMIN_KIND } from "./pflichttermin";
 
 export type RaceToolInput = {
-  action: "add" | "update" | "delete" | "cancel" | "reinstate" | "clear_course" | "strecke_suchen" | "resultat" | "zeitbudget" | "taktik";
+  action: "add" | "update" | "delete" | "cancel" | "reinstate" | "clear_course" | "strecke_suchen" | "strecke_auf_uhr" | "resultat" | "zeitbudget" | "taktik";
   id?: string;
   /** strecke_suchen: die Seite, die der Athlet genannt hat. */
   url?: string;
@@ -66,6 +67,7 @@ export const RACE_TOOL: Anthropic.Tool = {
     "Die Einheit des Tages zu ersetzen reicht NICHT: Wettkampf und Einheit sind zwei getrennte Eintraege. reinstate nimmt die Absage zurueck. " +
     "clear_course entfernt ein hinterlegtes Streckenprofil (GPX). " +
     "strecke_suchen holt die offizielle Strecke des Veranstalters selbst: sucht die Veranstalterseite, laedt die GPX-Datei, prueft sie gegen die offiziellen Zahlen (Distanz, Hoehenmeter) und hinterlegt sie samt Eckdaten — mit url die Seite, die der Athlet nennt. Bei A- und B-Rennen laeuft das nach dem Eintragen von selbst; auf Zuruf auch fuer C-Rennen und erneut. Nie Drittseiten, nie ungeprueft. " +
+    "strecke_auf_uhr schickt die hinterlegte Strecke auf seine Garmin-Uhr, nur auf seinen Wunsch. " +
     "update mit eckdaten = Distanz/Hoehenmeter, die der Athlet nennt (\"das Rennen hat 31 km und 2200 Hm\"), statt sie in die Notiz zu schreiben. " +
     "resultat = Rennresultat mit Segmenten erfassen (Hyrox: 8 Laeufe, 8 Stationen, Roxzone; Triathlon: Swim/T1/Bike/T2/Run; Laufen: km-Splits; MX: Rundenzeiten), je mit Perzentil (Top-x % des Feldes, kleiner = besser) und Penalty — daraus rechnet die Engine Trainingsfokus und Erhaltungsdosis (R-60/R-65). " +
     "zeitbudget = Zielzeit als Summe von Komponenten-Zielen mit Massnahme, als Spanne (Ziel + Stretch); wird gegen das Resultat geprueft. " +
@@ -74,8 +76,8 @@ export const RACE_TOOL: Anthropic.Tool = {
   input_schema: {
     type: "object",
     properties: {
-      action: { type: "string", enum: ["add", "update", "delete", "cancel", "reinstate", "clear_course", "strecke_suchen", "resultat", "zeitbudget", "taktik"] },
-      id: { type: "string", description: "Bei update, delete, cancel, reinstate, clear_course und strecke_suchen: id aus dem Saisonkalender (steht im Wettkampf-Block)." },
+      action: { type: "string", enum: ["add", "update", "delete", "cancel", "reinstate", "clear_course", "strecke_suchen", "strecke_auf_uhr", "resultat", "zeitbudget", "taktik"] },
+      id: { type: "string", description: "Bei update, delete, cancel, reinstate, clear_course, strecke_suchen und strecke_auf_uhr: id aus dem Saisonkalender (steht im Wettkampf-Block)." },
       url: { type: "string", description: "Nur strecke_suchen: die Seite des Veranstalters, wenn der Athlet sie nennt." },
       eckdaten: {
         type: "object",
@@ -214,10 +216,10 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
   // (13.5/7.3) daran haengt.
   if (input.action === "clear_course") {
     if (!input.id) return "Zum Entfernen des Streckenprofils brauche ich die id des Wettkampfs aus dem Saisonkalender.";
-    const ok = await setRaceCourse(userId, input.id, null);
+    const { ok, hinweis } = await entferneRennstrecke(userId, input.id);
     if (!ok) return "Kein Wettkampf mit dieser id gefunden — nichts geändert.";
     revalidatePath("/plan");
-    return "Streckenprofil entfernt. Fueling-Punkte und Abschnitts-Paces dazu fallen damit weg — ein neues GPX kannst du unter «Plan» hochladen oder mit strecke_suchen holen.";
+    return `Streckenprofil entfernt. Fueling-Punkte und Abschnitts-Paces dazu fallen damit weg — ein neues GPX kannst du unter «Plan» hochladen oder mit strecke_suchen holen.${hinweis ? ` ${hinweis}` : ""}`;
   }
 
   // ── STRECKE SELBST HOLEN (AUFTRAG-STRECKE-UND-HOEHENMETER.md, Phase 2) ──
@@ -235,6 +237,12 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
     }
     const a = await sucheUndSpeichere(userId, input.id, { zuruf: true, url: input.url?.trim() || null });
     return a.text || "Die Streckensuche lieferte nichts.";
+  }
+
+  if (input.action === "strecke_auf_uhr") {
+    if (!input.id) return "Zum Senden der Strecke brauche ich die id des Wettkampfs aus dem Saisonkalender.";
+    const a = await sendeRennstrecke(userId, input.id);
+    return a.ok ? a.text : `Senden fehlgeschlagen: ${a.text}`;
   }
 
   // ── ABSAGEN, NICHT LOESCHEN ──────────────────────────────────────────────

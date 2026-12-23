@@ -42,6 +42,21 @@ const ALIAS: Record<string, string> = {
   "z1/z2": "", // Zonen sagen nichts ueber die Sportart
 };
 
+/**
+ * Kennungen der Uhr, in denen ein Wort etwas anderes heisst als im Plan. Gilt nur
+ * fuer den GANZEN Hinweis, nie fuer ein Wort in einem Titel: "skating" ist im Plan
+ * Langlauf, auf der Uhr Inline oder Eis; "football" ist dort American Football;
+ * "enduro_mtb" ist ein Mountainbike, kein Motorrad. null heisst: keine unserer
+ * Familien, wie bei jeder anderen Sportart, die wir nicht planen.
+ */
+const UHR_KENNUNG: Record<string, SportFamilie | null> = {
+  inline_skating: null,
+  skating_ws: null,
+  american_football: null,
+  enduro_mtb: "rad",
+  e_enduro_mtb: "rad",
+};
+
 function tokens(text: string): string[] {
   return text
     .toLowerCase()
@@ -62,6 +77,12 @@ export function sportFamilie(...hinweise: (string | null | undefined)[]): SportF
   const gefunden = new Set<SportFamilie>();
   for (const h of hinweise) {
     if (!h) continue;
+    const kennung = h.trim().toLowerCase();
+    if (Object.hasOwn(UHR_KENNUNG, kennung)) {
+      const familie = UHR_KENNUNG[kennung];
+      if (familie) gefunden.add(familie);
+      continue;
+    }
     for (const t of tokens(h)) {
       const treffer = FAMILIEN.find(([, re]) => re.test(t));
       if (treffer) gefunden.add(treffer[0]);

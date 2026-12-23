@@ -24,6 +24,7 @@
 
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
+import { GARMIN, quelleDerEinheit } from "@/lib/garminNennung";
 
 /**
  * Jede Tabelle mit einer user_id-Spalte.
@@ -122,6 +123,20 @@ const GEHEIM_JE_TABELLE: Record<string, readonly string[]> = {
 };
 const istGeheim = (tabelle: string, spalte: string): boolean => GEHEIM.has(spalte) || (GEHEIM_JE_TABELLE[tabelle] ?? []).includes(spalte);
 
+/**
+ * Die Quelle als eigenes Feld in jeder Zeile mit Messwerten, beim Geraet genannt
+ * (lib/garminNennung.ts).
+ *
+ * Der Export verlaesst die App: wer eine Zeile herauskopiert, soll die Quelle mit
+ * in der Hand haben. In activities laege das Geraet sonst tief in garmin_detail,
+ * und garmin_metrics sagt es nur im Tabellennamen.
+ */
+const QUELLE_JE_ZEILE: Record<string, (zeile: Record<string, unknown>) => string> = {
+  activities: (z) => quelleDerEinheit({ source: String(z.source), garminDetail: z.garmin_detail }),
+  health_metrics: (z) => String(z.source),
+  garmin_metrics: () => GARMIN,
+};
+
 export type KontoExport = {
   exportiertAm: string;
   hinweis: string;
@@ -199,7 +214,8 @@ export async function baueKontoExport(userId: string): Promise<KontoExport> {
     const rows = await db.execute(
       sql`select ${sql.raw(liste)} from ${sql.identifier(t)} where user_id = ${userId}`,
     );
-    tabellen[t] = rows.rows;
+    const quelle = QUELLE_JE_ZEILE[t];
+    tabellen[t] = quelle ? rows.rows.map((z) => ({ quelle: quelle(z), ...z })) : rows.rows;
     const versteckt = (await db.execute<{ column_name: string }>(sql`
       select column_name from information_schema.columns
       where table_schema = 'public' and table_name = ${t}`)).rows
@@ -272,7 +288,7 @@ export async function baueKontoExport(userId: string): Promise<KontoExport> {
   return {
     exportiertAm: new Date().toISOString(),
     hinweis:
-      "Alle Daten dieses Kontos. Zugangs-Tokens sind bewusst NICHT enthalten (einen Passwort-Hash gibt es seit Migration 0089 nicht mehr) — " +
+      "Alle Daten dieses Kontos. Woher Trainings und Gesundheitswerte stammen, steht in jeder Zeile unter «quelle», bei Garmin mit Gerät, wo es bekannt ist. Zugangs-Tokens sind bewusst NICHT enthalten (einen Passwort-Hash gibt es seit Migration 0089 nicht mehr) — " +
       "sie sind ohne den Server-Schlüssel wertlos und gehören nicht in eine Datei, die weitergereicht wird. " +
       "Beim Empfehlungsprogramm fehlt bewusst die jeweils andere Person: wer wen geworben hat, sieht nur der Betreiber. " +
       "Bei Trainingspartnern steht der Freund nur als laufende Nummer — seine Daten sind seine.",

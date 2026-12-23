@@ -33,6 +33,7 @@ import {
   getActivities,
   getAppleHealthSpur,
   getAthleteProfile,
+  getConnectionOhneToken,
   getHealthMetrics,
   getMealsForDay,
   getOffeneNachrichten,
@@ -41,6 +42,7 @@ import {
   getRennserien,
   getLatestGarminSnapshot,
   getZyklusTage,
+  leseLieferung,
 } from "./repo";
 import { currentTimeIn, todayRangeZurich } from "./time";
 import { LAST_ZEILEN } from "./trainingLoad";
@@ -179,17 +181,22 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
   // unbelegte Unterstellung — dieselbe Klasse wie die Nachricht an jemanden,
   // der das Foto-Feature schlicht nicht nutzt. Deshalb: nur urteilen, wenn der
   // Export nachweislich frisch ist.
+  const bilanzApp = aufloesung.bilanzQuelle ?? "Cronometer";
   if (hatTagesbilanz) {
-    const spur = await getAppleHealthSpur(userId).catch(() => null);
-    const zuletzt = spur?.letzterErfolg?.at ? new Date(spur.letzterErfolg.at).getTime() : null;
+    // Garmin schickt sein Protokoll selbst, alle anderen kommen ueber Apple Health.
+    const at =
+      bilanzApp === "Garmin"
+        ? leseLieferung((await getConnectionOhneToken(userId, "garmin").catch(() => null))?.meta)?.at
+        : (await getAppleHealthSpur(userId).catch(() => null))?.letzterErfolg?.at;
+    const zuletzt = at ? new Date(at).getTime() : null;
     const alterMin = zuletzt == null ? null : Math.round((Date.now() - zuletzt) / 60_000);
     if (alterMin == null || alterMin > EXPORT_FRISCH_MINUTEN) {
       return {
         gesendet: false,
         grund:
           alterMin == null
-            ? "Tagesbilanz aus Cronometer, aber kein belegter Apple-Health-Eingang — der Stand könnte vom Vormittag sein."
-            : `Tagesbilanz aus Cronometer, letzter Apple-Health-Eingang vor ${alterMin} Min — zu alt für ein Urteil über den heutigen Stand.`,
+            ? `Tagesbilanz aus ${bilanzApp}, aber kein belegter Eingang — der Stand könnte vom Vormittag sein.`
+            : `Tagesbilanz aus ${bilanzApp}, letzter Eingang vor ${alterMin} Min — zu alt für ein Urteil über den heutigen Stand.`,
         bezahlt: false,
       };
     }
@@ -320,7 +327,7 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
             art: "text",
             text:
               (hatTagesbilanz
-                ? `Heute bisher erfasst (Tagesbilanz aus Cronometer, laufend exportiert — der Stand ist so aktuell wie der letzte Export): insgesamt ~${totals.calories} kcal, ${totals.carbs} g Kohlenhydrate, ${totals.protein} g Protein, ${totals.fat} g Fett.\n`
+                ? `Heute bisher erfasst (Tagesbilanz aus ${bilanzApp}, laufend exportiert — der Stand ist so aktuell wie der letzte Export): insgesamt ~${totals.calories} kcal, ${totals.carbs} g Kohlenhydrate, ${totals.protein} g Protein, ${totals.fat} g Fett.\n`
                 : `Heute bisher erfasste Mahlzeiten (${gezaehlt.length}, Foto/Chat): insgesamt ~${totals.calories} kcal, ${totals.carbs} g Kohlenhydrate, ${totals.protein} g Protein, ${totals.fat} g Fett.\n`) +
               // Die verworfene Teilbilanz gehoert benannt: sonst sieht das
               // Modell in <athlete_context> denselben Hinweis und im

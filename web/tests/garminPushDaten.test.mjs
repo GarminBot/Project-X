@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  aktivitaetAus, bodyBatteryAus, fitnessTeil, hrvAus, koerperAus, legeTageZusammen, nachtTeil, ruhepulsAus, schlafAus, schlafStatus, tagesTeil,
+  aktivitaetAus, bodyBatteryAus, eckwerteAus, fitnessTeil, geraetAus, hrvAus, koerperAus, legeTageZusammen, nachtTeil, ruhepulsAus, schlafAus, schlafStatus, tagesTeil, waageTeil, zyklusAus,
 } from "../lib/garminPushDaten.ts";
 import { schlafGuete } from "../lib/engines/schlafGuete.ts";
 
@@ -16,8 +16,19 @@ test("eine Einheit bekommt dieselbe Kennung und Form wie beim alten Weg", () => 
   });
   assert.deepEqual(a, {
     externalId: "garmin-123", date: "2026-12-20", startedAt: "2026-12-20 08:00:00", title: "Morgenlauf", type: "trail_running",
-    distanceKm: 10, durationMin: 50, avgHr: 148, avgPaceMinPerKm: 5, elevationGainM: 210, elevationLossM: 205, source: "Garmin",
+    distanceKm: 10, durationMin: 50, avgHr: 148, avgPaceMinPerKm: 5, calories: 640, elevationGainM: 210, elevationLossM: 205, source: "Garmin",
   });
+});
+
+test("Geraet, Hoechstpuls und Frequenz stehen schon in der Meldung", () => {
+  const e = { deviceName: "Garmin Testuhr 1", maxHeartRateInBeatsPerMinute: 181, averageRunCadenceInStepsPerMinute: 171.6, activeKilocalories: 512 };
+  assert.deepEqual(eckwerteAus(e), { geraet: "Garmin Testuhr 1", maxHr: 181, trittfrequenz: 172, kalorien: 512, nurZusammenfassung: true });
+  assert.equal(eckwerteAus({ averageBikeCadenceInRoundsPerMinute: 88 }).trittfrequenz, 88);
+  assert.equal(eckwerteAus({ averageSwimCadenceInStrokesPerMinute: 27 }).trittfrequenz, 27);
+  assert.equal(eckwerteAus({ activityName: "Lauf" }), null, "nichts zu sagen heisst nichts zu speichern");
+  // Von Hand erfasst: es war kein Geraet dabei.
+  assert.equal(geraetAus({ deviceName: "unknown" }), null);
+  assert.equal(eckwerteAus({ deviceName: "unknown", maxHeartRateInBeatsPerMinute: 0 }), null);
 });
 
 test("der Tag ist der Tag des Athleten, nicht der in Weltzeit", () => {
@@ -31,7 +42,7 @@ test("Kraft ohne Distanz und Puls ergibt leere Werte, keine Nullen", () => {
   assert.equal(a.distanceKm, 0);
   assert.equal(a.avgPaceMinPerKm, null);
   assert.equal(a.avgHr, null);
-  assert.equal("calories" in a, false, "nur aktive Kalorien — die ganzen stehen in der Aufzeichnung");
+  assert.equal("calories" in a, false, "ohne Angabe kein Wert");
   assert.equal(aktivitaetAus({ activityId: 78, startTimeInSeconds: START, manual: true, activeKilocalories: 300 }).calories, 300);
   assert.equal(aktivitaetAus({ activityId: "abc", startTimeInSeconds: START }), null);
   // Bei einer von Hand erfassten Einheit ist nur die summaryId zugesagt.
@@ -61,7 +72,18 @@ test("eine Nacht: Dauer ohne Wachzeit, Phasen, Ende, Bewertung", () => {
 test("ohne Abschnitte rechnet sich das Ende aus den Dauern", () => {
   const { sleepLevelsMap, ...ohne } = nacht;
   assert.ok(sleepLevelsMap);
-  assert.equal(schlafAus(ohne).sleepEndAt.getTime(), (START - 8 * 3600 + 27_000 + 900) * 1000);
+  const ende = (START - 8 * 3600 + 27_000 + 900) * 1000;
+  assert.equal(schlafAus(ohne).sleepEndAt.getTime(), ende);
+  // Was nicht messbar war, gehoert zur Nacht, in beiden Schreibweisen.
+  assert.equal(schlafAus({ ...ohne, unmeasurableSleepInSeconds: 600 }).sleepEndAt.getTime(), ende + 600_000);
+  assert.equal(schlafAus({ ...ohne, unmeasurableSleepDurationInSeconds: 600 }).sleepEndAt.getTime(), ende + 600_000);
+});
+
+test("fehlt der Kalendertag, gehoert die Nacht zu dem Tag, an dem er aufwacht", () => {
+  const { calendarDate, ...ohne } = nacht;
+  assert.equal(schlafAus(ohne).date, calendarDate);
+  // 23:30 Uhr Ortszeit eingeschlafen, 00:30 Uhr UTC-Tag davor: es zaehlt die Uhr am Arm.
+  assert.equal(schlafAus({ startTimeInSeconds: START - 86_400, startTimeOffsetInSeconds: 0, durationInSeconds: 20 * 3600 }).date, "2026-12-20");
 });
 
 test("die Uhr lag daneben: nur die Dauer, keine erfundenen Phasen", () => {
@@ -106,5 +128,24 @@ test("HRV, VO2max und Waage", () => {
   assert.deepEqual(fitnessTeil({ calendarDate: "2026-12-20", vo2Max: 52.04, vo2MaxCycling: null, fitnessAge: 31 }), { date: "2026-12-20", teil: { vo2maxRunning: 52, fitnessAge: 31 } });
   assert.deepEqual(koerperAus({ measurementTimeInSeconds: START, measurementTimeOffsetInSeconds: 3600, weightInGrams: 71_460, bodyFatInPercent: 14.26 }), { date: "2026-12-20", weightKg: 71.5, bodyFatPct: 14.3 });
   assert.equal(koerperAus({ measurementTimeInSeconds: START }), null);
+  assert.deepEqual(waageTeil({ measurementTimeInSeconds: START, measurementTimeOffsetInSeconds: 3600, muscleMassInGrams: 33_480, boneMassInGrams: 3210, bodyWaterInPercent: 58.27 }), {
+    date: "2026-12-20", teil: { muskelKg: 33.5, knochenKg: 3.2, wasserPct: 58.3 },
+  });
+  assert.equal(waageTeil({ measurementTimeInSeconds: START, weightInGrams: 71_000 }), null, "das Gewicht steht in der eigenen Spalte");
   assert.deepEqual(legeTageZusammen([{ date: "a", hrv: 1 }, { date: "a", restingHr: 2 }, { date: "a", hrv: 3 }]), [{ date: "a", hrv: 3, restingHr: 2 }]);
+});
+
+test("Zyklus: nur ein eingetragener Beginn ist eine Blutung, eine Vorhersage nie", () => {
+  const e = { summaryId: "z", periodStartDate: "2026-12-03", dayInCycle: 18, currentPhaseType: "LUTEAL", isPredictedCycle: false, fertileWindowStart: 11 };
+  assert.deepEqual(zyklusAus(e), { beginn: "2026-12-03", stand: "2026-12-20", schwanger: null });
+  assert.deepEqual(zyklusAus({ ...e, isPredictedCycle: true }), { beginn: null, stand: "2026-12-20", schwanger: null });
+  assert.equal(zyklusAus({ ...e, pregnancySnapshot: {} }).schwanger, null, "ein leeres Feld heisst nicht schwanger");
+  assert.equal(zyklusAus({ dayInCycle: 3 }), null);
+});
+
+test("Schwangerschaft: vom ersten Tag bis zum Termin, keine Blutung", () => {
+  const e = { periodStartDate: "2026-09-01", dayInCycle: 111, currentPhaseType: "SECOND_TRIMESTER", pregnancySnapshot: { dueDate: "2027-06-08", originalDueDate: "2027-06-10", pregnancyCycleStartDate: "2026-09-01" } };
+  assert.deepEqual(zyklusAus(e), { beginn: null, stand: "2026-12-20", schwanger: { von: "2026-09-01", bis: "2027-06-08" } });
+  // Ohne Angaben zum Termin: 40 Wochen ab dem ersten Tag.
+  assert.deepEqual(zyklusAus({ ...e, pregnancySnapshot: {} }).schwanger, { von: "2026-09-01", bis: "2027-06-08" });
 });
