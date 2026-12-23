@@ -20,7 +20,7 @@ import { db } from "@/db";
 import { activities } from "@/db/schema";
 import { groupLikelyDuplicateActivities } from "./analyticsShaping";
 import { auswertungReif, EINHEITEN_ANBIETER, erwarteteAnbieter, hatGehalt, type FruehereEinheit } from "./auswertungReif";
-import { BELEG_ART, belegSchluessel, passendeBelege, type BelegEinheit } from "./einheitBeleg";
+import { BELEG_ART, belegSchluessel, passendeBelege, startBeleg, type BelegEinheit } from "./einheitBeleg";
 import { getConnectionsOhneToken, vermerkeVersand, versandBelege } from "./repo";
 import { MANUAL_SOURCE } from "./sourcePriority";
 import { sportFamilie } from "./sportFamilie";
@@ -82,6 +82,14 @@ export async function zurueckgestellteEinheiten(
 
   const pruefen = gruppen.filter((g) => g.offen && !g.activities.some((a) => a.coachNote != null));
   const belege = await versandBelege(userId, BELEG_ART, pruefen.flatMap((g) => g.activities.flatMap((a) => passendeBelege(userId, a))));
+  // Steht die damals ausgewertete Zeile noch da, kam nichts neu herein: dann ist das hier eine
+  // andere Einheit mit fast gleichem Start (Fehlstart nach zwei Minuten beendet, neu gestartet).
+  // Eine Kopie derselben Einheit steht schon in der Gruppe der ausgewerteten Zeile. Das gilt nur
+  // mit Startzeit: ohne sie muessen alle Werte uebereinstimmen, und dann ist es dieselbe Einheit.
+  for (const a of zeilen) {
+    const schluessel = a.coachNote != null ? startBeleg(userId, a) : null;
+    if (schluessel) belege.delete(schluessel);
+  }
 
   for (const g of pruefen) {
     const stelleZurueck = (grund: string) => {

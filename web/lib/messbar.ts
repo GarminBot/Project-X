@@ -109,7 +109,7 @@ export function vorgabeSchwellen<T extends { ftpWatts?: number; thresholdPaceMin
 
 // ── GERAETE MIT VERSATZ ─────────────────────────────────────────────────────
 
-const DRINNEN = /(?<![a-zäöüß])(drinnen|indoor|rolle|rollentrainer|heimtrainer|hometrainer|ergometer|spinning|laufband|zwift|mywhoosh)(?![a-zäöüß])/i;
+const DRINNEN = /(?<![a-zäöüß])(drinnen|indoor|rolle|rolle?n?(?:trainer|training|fahrt|einheit|intervalle?)|heimtrainer|hometrainer|ergometer|spinning|laufband|zwift|mywhoosh)(?![a-zäöüß])/i;
 const DRAUSSEN = /(?<![a-zäöüß])(draussen|outdoor|strasse|gravel|trail)(?![a-zäöüß])/i;
 
 const flach = (t: string) => t.toLowerCase().normalize("NFKC").trim();

@@ -181,7 +181,8 @@ const RE_FELD_WERT = new RegExp(String.raw`${FELD_IN_CODE}(\s*[:=]\s*${WERT})?`,
 /** Satzgrenze: nicht nach einer Abkuerzung und nicht vor einem kleinen Buchstaben. */
 const SATZGRENZE = /(?<=[.!?]["»“)*]{0,3})(?<!(?:z\.\s?B|d\.\s?h|ca|bzw|inkl|evtl|Nr|Std|usw|vgl|\d)\.)[ \t]+(?=[\p{Lu}"„«*(\uE010])|(?<=\n)/u;
 
-function ohneFeldNamen(text: string): string {
+/** `anfang`: der Text laeuft noch (ausgabeStrom). Dann nur, was am Schluss sicher so dasteht. */
+function ohneFeldNamen(text: string, anfang = false): string {
   if (!RE_FELD.test(text)) return text;
   let t = text
     .replace(RE_FELD_ARTIKEL, (artikel: string, _a: string, name: string) => {
@@ -221,9 +222,11 @@ function ohneFeldNamen(text: string): string {
     const ohne = s.replace(RE_FELD_WERT, "");
     return !/\d|(?:Mon|Diens|Donners|Frei|Sams|Sonn)tag|Mittwoch|heute|morgen|\?/i.test(ohne);
   };
-  const bleiben = saetze.filter((s) => !streichbar(s));
-  const basis = bleiben.join(" ").replace(/\n /g, "\n");
-  t = /\p{L}{3,}[\s\S]*\p{L}{3,}/u.test(basis.replace(RE_FELD_WERT, "")) ? basis : t;
+  const fuege = (liste: string[]) => liste.join(" ").replace(/\n /g, "\n");
+  const basis = fuege(saetze.filter((s) => !streichbar(s)));
+  if (/\p{L}{3,}[\s\S]*\p{L}{3,}/u.test(basis.replace(RE_FELD_WERT, ""))) t = basis;
+  // Ob ein gestrichener Satz doch stehen muss, zeigt erst der Rest: bis dahin nur, was davor steht.
+  else if (anfang) t = fuege(saetze.slice(0, saetze.findIndex(streichbar)));
   return t.replace(new RegExp(String.raw`[ \t]*${FELD_IN_CODE}(?:\s*[:=]\s*${WERT})?`, "gu"), "").replace(/[ \t]+([.,;!?])/g, "$1");
 }
 
@@ -286,25 +289,26 @@ function ohneInnenleben(text: string): string {
       .join("");
   }
   if (/[Kk]ontext/.test(t)) for (const [muster, ersatz] of KONTEXT) t = t.replace(muster, ersatz);
-  return t.replace(/([:=]\s*)(?:null|undefined|NaN)(?!\w)/g, "$1kein Wert");
+  // «null» nach einem Doppelpunkt nur, wo der Wert allein steht: «Heute: null Intensität» ist Deutsch.
+  return t.replace(/([:=]\s*)(?:undefined|NaN)(?!\w)|(=\s*)null(?!\w)|(:\s*)null(?=\s*(?:[.,;:!?)\]|*]|\n|$)|\s+[–—-]\s)/g, (_g, a = "", b = "", c = "") => `${a}${b}${c}kein Wert`);
 }
 
 // ── STUFE 1: STILL BEREINIGEN ───────────────────────────────────────────────
 
-function bereinige(roh: string): { text: string; bereinigt: StillGrund[] } {
+function bereinige(roh: string, anfang = false): { text: string; bereinigt: StillGrund[] } {
   const bereinigt: StillGrund[] = [];
   let text = roh;
   const schritt = (grund: StillGrund, neu: string) => {
     if (neu === text) return;
-    // Lieber der Text von vorher als eine leere Nachricht.
-    if (!/[\p{L}\d]/u.test(neu.replace(GESCHUETZT, ""))) return;
+    // Lieber der Text von vorher als eine leere Nachricht. Im laufenden Text heisst leer: noch nichts zeigen.
+    if (!anfang && !/[\p{L}\d]/u.test(neu.replace(GESCHUETZT, ""))) return;
     text = neu;
     bereinigt.push(grund);
   };
   schritt("dokumentverweis", ohneDokumentVerweise(text));
   schritt("werkzeug-reste", ohneWerkzeugReste(text).text);
   schritt("werkzeugname", mitSchutz(text, ohneWerkzeugNamen));
-  schritt("feldname", mitSchutz(text, ohneFeldNamen));
+  schritt("feldname", mitSchutz(text, (t) => ohneFeldNamen(t, anfang)));
   schritt("innenleben", mitSchutz(text, ohneInnenleben));
   return { text, bereinigt };
 }
@@ -408,5 +412,5 @@ function satzSchnitt(roh: string): number {
 
 /** Derselbe Filter fuer einen Strom (Web-Chat): was hinausgeht, ist schon bereinigt. */
 export function ausgabeStrom(): ReturnType<typeof verweisFilter> {
-  return verweisFilter({ filter: fuerAthleten, schnitt: satzSchnitt });
+  return verweisFilter({ filter: fuerAthleten, teilFilter: (roh) => bereinige(roh, true).text, schnitt: satzSchnitt });
 }

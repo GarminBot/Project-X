@@ -122,5 +122,7 @@ export const STARTWERTE = {
       [-13, 20],
       [-18, 16],
     ],
+    /** Von Dezember bis Februar ist eine so hohe Zahl in einer alten Zeile nicht mehr zu deuten (°C oder °F). */
+    temperaturZweifelAb: 12,
   },
 } as const;

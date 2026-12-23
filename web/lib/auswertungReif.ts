@@ -102,10 +102,16 @@ export type Reife = {
  * der Stummel aus der einen Quelle zaehlt, sobald die andere ihn fuellt.
  */
 export function hatGehalt(gruppe: readonly { durationMin: number; distanceKm: number; avgHr: number | null }[]): boolean {
-  return (
-    gruppe.some((a) => a.durationMin >= STARTWERTE.auswertung.mindestMin) &&
-    gruppe.some((a) => a.distanceKm > 0 || (a.avgHr ?? 0) > 0)
-  );
+  return istTraining(gruppe) && gruppe.some((a) => a.distanceKm > 0 || (a.avgHr ?? 0) > 0);
+}
+
+/**
+ * Fand hier ueberhaupt ein Training statt? Dafuer reicht die Dauer: eine von Hand eingetragene
+ * Krafteinheit hat weder Weg noch Puls und ist trotzdem die geplante Kraft. Mit `hatGehalt`
+ * stand sie bis zum 23.12.2026 in der Tageszuordnung als «Noch ohne Aufzeichnung».
+ */
+export function istTraining(gruppe: readonly { durationMin: number }[]): boolean {
+  return gruppe.some((a) => a.durationMin >= STARTWERTE.auswertung.mindestMin);
 }
 
 /** Der Hintergrund-Lauf kommt alle 10 Minuten; so viel muss bis zum Fensterrand bleiben. */

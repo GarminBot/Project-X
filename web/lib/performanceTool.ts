@@ -433,6 +433,7 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
       }
       // Was er nach der Rueckfrage bestaetigt hat. Vor seiner Antwort gilt nichts als bestaetigt.
       let testProtokoll: string | null = protokoll;
+      const uebernommen: SchwellenFeld[] = [];
       for (const { feld, offen: o } of offeneSchwellen(bisher)) {
         if (!(neuBestaetigt as readonly string[]).includes(feld) || patch[feld] != null) continue;
         if (geschrieben <= Date.parse(o.seit)) {
@@ -440,6 +441,7 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
           continue;
         }
         patch[feld] = o.wert;
+        uebernommen.push(feld);
         changed.push(`${AENDERUNG_TEXT[feld](o.wert)} (von ihm bestaetigt)`);
         const p = o.protokoll as TestProtokoll | undefined;
         if (p && feld === "ftpWatts") patch.ftpProtokoll = { protokoll: p, wert: o.wert };
@@ -474,7 +476,9 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
         };
       }
       // Der bestaetigte Wert ist der, der nach diesem Aufruf gilt (lib/schwellenWiderspruch.ts).
-      for (const feld of bestaetigt) {
+      // Auch der neue Wert, den er nach der Rueckfrage bestaetigt hat: er widerspricht den
+      // Aufzeichnungen ja gerade, sonst haette niemand gefragt. Ohne die Marke kaeme die Frage wieder.
+      for (const feld of [...bestaetigt, ...uebernommen]) {
         const wert = merged[feld];
         if (wert != null) merged.__bestaetigt = { ...(merged.__bestaetigt ?? {}), [feld]: wert };
       }

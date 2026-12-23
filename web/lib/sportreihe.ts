@@ -248,3 +248,61 @@ function shiftIso(iso: string, tage: number): string {
   d.setUTCDate(d.getUTCDate() + tage);
   return d.toISOString().slice(0, 10);
 }
+
+/** Sportarten, deren Summe in Kilometern etwas sagt; die uebrigen stehen in Minuten. */
+const STRECKEN_DISZIPLINEN: ReadonlySet<Disziplin> = new Set<Disziplin>(["lauf", "rad", "schwimmen", "ski"]);
+
+type Umfang = { type: string; title?: string | null; distanceKm?: number | null; durationMin?: number | null };
+
+/**
+ * Der Umfang je Sportart: "Laufen 3× 24 km, Rad 2× 61 km, Athletik 1× 45 Min".
+ *
+ * Kilometer werden NIE ueber Sportarten addiert (R-128, 23.12.2026): eine Radausfahrt von 60 km
+ * neben zwei Laeufen ergab «76 km diese Woche», und daraus wurde ein Urteil ueber den Laufumfang.
+ * Ueber alles zusammen sagt nur die Zeit etwas.
+ */
+export function umfangJeSportart(
+  einheiten: readonly Umfang[],
+  reihenfolge: readonly Disziplin[] = disziplinReihenfolge(null),
+  namen: Record<Disziplin, string> = DISZIPLIN_NAME,
+): string {
+  const je = summeJeSportart(einheiten);
+  return [...reihenfolge, null]
+    .filter((d) => je.has(d))
+    .map((d) => {
+      const s = je.get(d)!;
+      return `${d ? namen[d] : "Sonstiges"} ${s.n}× ${hatWeg(d, s.km) ? kmText(s.km) : `${Math.round(s.min)} Min`}`;
+    })
+    .join(", ");
+}
+
+/** Nur die Kilometer, fuer enge Stellen: "Laufen 24 km · Rad 61 km". Leer, wenn keine Sportart Weg hat. */
+export function kilometerJeSportart(
+  einheiten: readonly Umfang[],
+  reihenfolge: readonly Disziplin[],
+  namen: Record<Disziplin, string>,
+  hoechstens = 2,
+): string {
+  const je = summeJeSportart(einheiten);
+  return reihenfolge
+    .filter((d) => hatWeg(d, je.get(d)?.km ?? 0))
+    .slice(0, hoechstens)
+    .map((d) => `${namen[d]} ${kmText(je.get(d)!.km)}`)
+    .join(" · ");
+}
+
+const kmText = (km: number) => `${km < 10 ? km.toFixed(1) : km.toFixed(0)} km`;
+const hatWeg = (d: Disziplin | null, km: number) => d != null && STRECKEN_DISZIPLINEN.has(d) && km >= 0.5;
+
+function summeJeSportart(einheiten: readonly Umfang[]): Map<Disziplin | null, { n: number; km: number; min: number }> {
+  const je = new Map<Disziplin | null, { n: number; km: number; min: number }>();
+  for (const a of einheiten) {
+    const d = disziplinDerEinheit(a);
+    const s = je.get(d) ?? { n: 0, km: 0, min: 0 };
+    s.n++;
+    s.km += a.distanceKm ?? 0;
+    s.min += a.durationMin ?? 0;
+    je.set(d, s);
+  }
+  return je;
+}

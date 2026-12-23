@@ -101,7 +101,7 @@ import { berechneTrainingsRealitaet, renderTrainingsRealitaet } from "./training
 import { pruefeChecklist, renderChecklist } from "./planChecklist";
 import { activityLoad, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate, lastZeilenWarnung } from "./trainingLoad";
 import { ACWR_NICHT_TRAGFAEHIG, acwrTragfaehigAus } from "./injuryKriterien";
-import { DISZIPLIN_NAME, disziplinDerEinheit, disziplinNamen, disziplinReihenfolge, hauptSportBucket, laufRadFolge, type Disziplin } from "./sportreihe";
+import { DISZIPLIN_NAME, disziplinNamen, disziplinReihenfolge, hauptSportBucket, laufRadFolge, umfangJeSportart, type Disziplin } from "./sportreihe";
 import {
   computeTrainability,
   gateFuerEinheit,
@@ -826,7 +826,6 @@ export function kalenderwochenSummenText(
 ): string {
   const montag = wochenMontag(heute);
   const kurz = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
-  const kmText = (km: number) => `${km < 10 ? km.toFixed(1) : km.toFixed(0)} km`;
   const teile: string[] = [];
   for (let w = 0; w < anzahl; w++) {
     const von = shiftIsoDate(montag, -7 * w);
@@ -834,30 +833,11 @@ export function kalenderwochenSummenText(
     const drin = activities.filter((a) => a.date >= von && a.date <= bis);
     if (drin.length === 0) continue;
     const min = drin.reduce((s, a) => s + (a.durationMin ?? 0), 0);
-    const je = new Map<Disziplin | null, { n: number; km: number; min: number }>();
-    for (const a of drin) {
-      const d = disziplinDerEinheit(a);
-      const s = je.get(d) ?? { n: 0, km: 0, min: 0 };
-      s.n++;
-      s.km += a.distanceKm ?? 0;
-      s.min += a.durationMin ?? 0;
-      je.set(d, s);
-    }
-    const aufteilung = [...reihenfolge, null]
-      .filter((d) => je.has(d))
-      .map((d) => {
-        const s = je.get(d)!;
-        const menge = d && STRECKEN_DISZIPLINEN.has(d) && s.km >= 0.5 ? kmText(s.km) : `${Math.round(s.min)} Min`;
-        return `${d ? namen[d] : "Sonstiges"} ${s.n}× ${menge}`;
-      });
     const name = w === 0 ? `diese Woche (Mo ${kurz(von)} bis heute, laeuft noch)` : w === 1 ? `Vorwoche (ab Mo ${kurz(von)})` : `Woche ab Mo ${kurz(von)}`;
-    teile.push(`${name}: ${drin.length}× ${Math.round(min)} Min (${aufteilung.join(", ")})`);
+    teile.push(`${name}: ${drin.length}× ${Math.round(min)} Min (${umfangJeSportart(drin, reihenfolge, namen)})`);
   }
   return teile.join(" | ");
 }
-
-/** Sportarten, deren Wochensumme in Kilometern etwas sagt; die uebrigen stehen in Minuten. */
-const STRECKEN_DISZIPLINEN: ReadonlySet<Disziplin> = new Set<Disziplin>(["lauf", "rad", "schwimmen", "ski"]);
 
 /**
  * Die Zonen-Aufteilung der zuletzt aufgezeichneten Einheit — EINE Zeile.

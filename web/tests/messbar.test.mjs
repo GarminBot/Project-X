@@ -20,6 +20,7 @@ const { berechneTrainingsRealitaet, renderTrainingsRealitaet } = await import(".
 const { executePerformanceTool } = await import("../lib/performanceTool.ts");
 const { schwellenLage } = await import("../lib/uhr/struktur.ts");
 const { getAthleteProfile } = await import("../lib/repo.ts");
+const { mergeDuplicateActivities } = await import("../lib/analyticsShaping.ts");
 const { shiftIsoDate, zurichDayKey } = await import("../lib/time.ts");
 const { db } = await import("../db/index.ts");
 const { users, athleteProfiles, activities } = await import("../db/schema.ts");
@@ -37,6 +38,41 @@ test("S-17: mehrere Fahrten ohne eine einzige gemessene Leistung heisst kein Lei
   assert.equal(m.messLage({}, [...fahrten(5), fahrt(20, { avgWatts: 180, deviceWatts: true })], HEUTE).radWatt, true, "eine Messung genuegt");
   assert.equal(m.messLage({}, [...fahrten(5), fahrt(20, { avgWatts: 180, deviceWatts: null })], HEUTE).radWatt, null, "eine Leistung ohne Herkunft zaehlt weder noch");
   assert.equal(m.messLage({}, fahrten(6).map((f) => ({ ...f, date: "2026-08-01" })), HEUTE).radWatt, null, "aelter als das Fenster zaehlt nicht");
+});
+
+test("die Uhr fuehrt, der Leistungsmesser steht in der Zweitquelle: die Fahrt hat gemessene Watt", () => {
+  const paar = (i, uhr, rad) => {
+    const basis = { ...fahrt(i * 3 + 1), title: "Ausfahrt" };
+    return [
+      { ...basis, id: `u${i}`, source: "Garmin", ...uhr },
+      { ...basis, id: `r${i}`, source: "Wahoo", ...rad },
+    ];
+  };
+  const gemessen = { avgWatts: 182, normalizedWatts: 195, maxWatts: 410, deviceWatts: true };
+  const geschaetzt = { avgWatts: 140, normalizedWatts: null, maxWatts: null, deviceWatts: false };
+  const leer = { avgWatts: null, normalizedWatts: null, maxWatts: null, deviceWatts: null };
+  const fuenf = (uhr, rad) => mergeDuplicateActivities([0, 1, 2, 3, 4].flatMap((i) => paar(i, uhr, rad)));
+  const watt = ({ avgWatts, normalizedWatts, maxWatts, deviceWatts }) => ({ avgWatts, normalizedWatts, maxWatts, deviceWatts });
+
+  for (const [uhr, rad, soll, radWatt] of [
+    [leer, gemessen, gemessen, true],
+    [geschaetzt, gemessen, gemessen, true],
+    [gemessen, geschaetzt, gemessen, true],
+    [geschaetzt, leer, geschaetzt, false],
+    [leer, geschaetzt, geschaetzt, false],
+  ]) {
+    const zusammen = fuenf(uhr, rad);
+    assert.equal(zusammen.length, 5, "Vorbedingung: je Paar eine Einheit");
+    assert.equal(zusammen[0].source, "Garmin", "Vorbedingung: die Uhr fuehrt");
+    assert.deepEqual(watt(zusammen[0]), soll, "die Leistung kommt als Ganzes von einer Quelle");
+    assert.equal(m.messLage({ ftpWatts: 250 }, zusammen, HEUTE).radWatt, radWatt);
+  }
+});
+
+test("Rolle in jeder Schreibweise ist drinnen, Rollerski nicht", () => {
+  const geraete = [{ name: "KICKR", sport: "rad", ort: "drinnen", versatzProzent: -8 }];
+  for (const t of ["Rolle 45 Min", "Rollentraining 60 Min", "Rollenfahrt locker", "Rolleneinheit"]) assert.equal(m.geraetImText(t, "rad", geraete)?.name, "KICKR", t);
+  for (const t of ["Rollerski", "Kontrollfahrt", "Ausfahrt"]) assert.equal(m.geraetImText(t, "rad", geraete), null, t);
 });
 
 test("seine eigene Angabe geht den Aufzeichnungen vor", () => {

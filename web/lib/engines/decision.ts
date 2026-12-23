@@ -23,6 +23,7 @@ import { DECOUPLING_SCHWELLE_PCT, VI_AUFFAELLIG, VI_NORMAL_MAX, type ExecutionKe
 import { einheitenAmTag, einheitenText } from "../planner";
 import type { AthleteState } from "./state";
 import { wochenMontag } from "../time";
+import { disziplinNamen, disziplinReihenfolge, umfangJeSportart } from "../sportreihe";
 
 export type DecisionKind =
   | "gesundheits-alarm"
@@ -126,10 +127,10 @@ export function entscheideNachTraining(
   const wochenStart = wochenMontag(activity.date);
   const woche = state.activities.filter((a) => a.date >= wochenStart && a.date <= activity.date);
   if (woche.length > 0) {
-    const km = woche.reduce((sum, a) => sum + a.distanceKm, 0);
     const min = woche.reduce((sum, a) => sum + a.durationMin, 0);
+    const profil = state.profile;
     fakten.push(
-      `Diese Woche bisher (seit Mo ${wochenStart.slice(8, 10)}.${wochenStart.slice(5, 7)}.): ${woche.length} Einheiten, ${km.toFixed(1)} km, ${Math.round(min / 6) / 10} Std`,
+      `Diese Woche bisher (seit Mo ${wochenStart.slice(8, 10)}.${wochenStart.slice(5, 7)}.): ${woche.length} Einheiten, ${Math.round(min / 6) / 10} Std (${umfangJeSportart(woche, disziplinReihenfolge(profil?.sport, { zweitsportarten: profil?.secondarySports }), disziplinNamen(profil?.sport, profil?.secondarySports))})`,
     );
   }
 

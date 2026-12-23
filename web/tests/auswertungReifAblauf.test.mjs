@@ -220,6 +220,33 @@ test("Quelle getrennt und neu verbunden: dieselbe Einheit wird nicht noch einmal
   }
 });
 
+test("Fehlstart nach zwei Minuten beendet und neu gestartet: die richtige Einheit bekommt ihre Rueckmeldung", async () => {
+  const uid = await konto(["apple_health"]);
+  await lauf(uid, "Apple Health", { startedAt: `${HEUTE} 07:00:00`, distanceKm: 0.4, durationMin: 2, avgHr: 118 });
+  await sendPostWorkoutFeedback(uid);
+  assert.equal((await nachrichten(uid)).length, 1, "Vorbedingung: der Fehlstart hat eine Nachricht");
+  const richtig = await lauf(uid, "Apple Health", { startedAt: `${HEUTE} 07:02:40` });
+  await sendPostWorkoutFeedback(uid);
+  assert.equal((await nachrichten(uid)).length, 2, "die neu gestartete Einheit blieb stumm");
+  assert.ok(await notiz(richtig));
+});
+
+test("von Hand eingetragene Kraft ohne Weg und Puls ist die geplante Kraft, nicht «ohne Aufzeichnung»", async () => {
+  const uid = await konto(["apple_health"]);
+  const zeile = { userId: uid, date: HEUTE, day: "X", status: "geplant", detail: "Ruhig.", durationMin: 45 };
+  await db.insert(plannedWorkouts).values([
+    { ...zeile, title: "Krafttraining", slot: "am", sessionTyp: "kraft" },
+    { ...zeile, title: "Lockerer Lauf", slot: "pm", sessionTyp: "z1z2" },
+  ]);
+  await lauf(uid, "Manuell", { type: "Kraft", title: "Krafttraining", startedAt: null, distanceKm: 0, durationMin: 45, avgHr: null, coachNote: "notiert" });
+  await lauf(uid, "Apple Health", { startedAt: `${HEUTE} 18:00:00` });
+  modellAnfragen.length = 0;
+  await sendPostWorkoutFeedback(uid);
+  const anfrage = modellAnfragen.join("\n");
+  assert.match(anfrage, /ist das hier «Lockerer Lauf»/);
+  assert.doesNotMatch(anfrage, /Noch ohne Aufzeichnung: «Krafttraining»/);
+});
+
 test("dieselbe Einheit unter neuer Kennung, alte Zeile noch da: eine Nachricht", async () => {
   const uid = await konto(["whoop"]);
   await lauf(uid, "Whoop", { startedAt: null, distanceKm: 0 });

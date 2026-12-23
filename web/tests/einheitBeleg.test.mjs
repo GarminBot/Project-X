@@ -3,8 +3,8 @@
 // auswertungReifAblauf.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { belegSchluessel, passendeBelege } from "../lib/einheitBeleg.ts";
-import { hatGehalt } from "../lib/auswertungReif.ts";
+import { belegSchluessel, passendeBelege, startBeleg } from "../lib/einheitBeleg.ts";
+import { hatGehalt, istTraining } from "../lib/auswertungReif.ts";
 import { STARTWERTE } from "../lib/startwerte.ts";
 
 const UID = "00000000-0000-0000-0000-000000000001";
@@ -41,6 +41,17 @@ test("im Beleg steht nichts Lesbares, und er gilt nur fuer dieses Konto", () => 
   const schluessel = belegSchluessel(UID, einheit);
   assert.match(schluessel, /^[A-Za-z0-9_-]{24}$/);
   assert.notEqual(schluessel, belegSchluessel("00000000-0000-0000-0000-000000000002", einheit));
+});
+
+test("der Beleg ueber den Start gibt es nur mit Startzeit", () => {
+  assert.equal(startBeleg(UID, einheit), belegSchluessel(UID, einheit));
+  assert.equal(startBeleg(UID, { ...einheit, startedAt: null }), null);
+});
+
+test("ein Training ist es ab zwei Minuten, auch ohne Weg und Puls", () => {
+  const { mindestMin } = STARTWERTE.auswertung;
+  assert.equal(istTraining([{ durationMin: mindestMin }]), true);
+  assert.equal(istTraining([{ durationMin: mindestMin - 1 }]), false);
 });
 
 test("Gehalt: mindestens zwei Minuten, dazu Distanz oder Puls", () => {

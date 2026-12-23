@@ -72,6 +72,16 @@ test("eine alte Sommerzeile war schon umgerechnet und bleibt", () => {
   assert.equal(temperaturDerEinheit(alt("2026-12-05", 8)), 8, "ein milder Dezembertag");
 });
 
+test("eine alte Winterzeile, die °C oder °F sein kann, bekommt keinen Wert", () => {
+  // 14 im Dezember: ein sehr milder Tag oder −10 °C (14 °F).
+  for (const [tag, wert] of [["2026-12-05", 12], ["2026-12-05", 14], ["2026-01-10", 16], ["2026-02-10", 18]]) {
+    assert.equal(temperaturDerEinheit(alt(tag, wert)), null, `${wert} am ${tag}`);
+  }
+  assert.equal(temperaturDerEinheit(alt("2026-12-05", 11)), 11, "darunter ist der milde Tag viel wahrscheinlicher");
+  assert.equal(temperaturDerEinheit(alt("2026-11-10", 14)), 14, "im November kein Zweifel");
+  assert.equal(temperaturDerEinheit(offiziell("2027-01-05", 14)), 14, "der offizielle Weg gilt");
+});
+
 test("die zwei Zeilen vom 19.09.: 45 sind 7 °C", () => {
   assert.equal(temperaturDerEinheit(alt("2026-09-19", 45)), 7);
 });
@@ -110,7 +120,7 @@ test("altes Wetter neben einer offiziellen Startzeit: kein Wert, und beim Schrei
 // ── Unter Dach ──────────────────────────────────────────────────────────────
 
 test("unter Dach gibt es kein Wetter", () => {
-  for (const [type, title] of [["indoor_cycling", "Rad"], ["virtual_ride", "Zwift - Watopia"], ["treadmill_running", "Lauf"], ["Rad", "Rolle 60 Min"], ["Lauf", "Hallentraining"]]) {
+  for (const [type, title] of [["indoor_cycling", "Rad"], ["virtual_ride", "Zwift - Watopia"], ["treadmill_running", "Lauf"], ["Rad", "Rolle 60 Min"], ["Rad", "Rollentraining 60 Min"], ["Rad", "Rollenfahrt"], ["Rad", "Lockere Rolleneinheit"], ["Rad", "Rolleinheit"], ["Lauf", "Hallentraining"]]) {
     assert.equal(istDrinnen(type, title), true, `${type} / ${title}`);
     assert.equal(wetterDerEinheit({ ...offiziell("2026-12-22", 3), type, title }), null);
   }

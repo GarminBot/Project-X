@@ -43,6 +43,7 @@ const FAELLE = [
   ["Aus dem Kontext sehe ich, dass du gestern Rad gefahren bist.", "Aus deinen Daten sehe ich, dass du gestern Rad gefahren bist."],
   ["Die 48 ms HRV stehen im Kontext.", "Die 48 ms HRV stehen in deinen Daten."],
   ["Dein Ruhepuls: null, also keine Messung.", "Dein Ruhepuls: kein Wert, also keine Messung."],
+  ["Ruhepuls: null – Schlaf 7 h.\nHRV: NaN ms", "Ruhepuls: kein Wert – Schlaf 7 h.\nHRV: kein Wert ms"],
   // Wie bisher: Verweise auf die internen Grundlagen und angeklebte Werkzeug-Reste
   ["Der Reiz rotiert (R-52).", "Der Reiz rotiert."],
 ];
@@ -95,6 +96,7 @@ test("normale Saetze bleiben byte-gleich", () => {
     "Wie anstrengend war es?\n\n[[rpe: 3f2504e0-4f89-11d3-9a0c-0305e82c3301]]",
     "Passt das?\n[[antworten: Ja | Lieber avg_hr]]",
     "Heute 8.4 km bei 5:10/km, Ø 144 bpm, HRV (50.2) — sauber.",
+    "Heute: null Intensität, null Stress. Morgen: null bis zwei Einheiten.",
     "",
   ];
   for (const t of texte) {
@@ -164,6 +166,25 @@ test("der Strom liefert stueckweise dasselbe wie am Stueck und zeigt nie einen N
         raus += f.schreib(text.slice(i, i + groesse));
         assert.doesNotMatch(raus, /[a-z]_[a-z]|durationMin|watchE|Werkzeug|Kontext|R-5/, `Zwischenstand (${groesse}): ${raus}`);
       }
+      raus += f.ende();
+      assert.equal(raus, fuerAthleten(text), `Stueckgroesse ${groesse}`);
+    }
+  }
+});
+
+test("ein Satz mit unbekanntem Feldnamen: der Strom zeigt nichts, was am Schluss nicht dasteht", () => {
+  const texte = [
+    "Die interne_session_score ist auffällig. Morgen läufst du 8 km locker, übermorgen ist Ruhe.",
+    "Die foo_bar_score. Die baz_qux_count ist hoch. Alles gut soweit, weiter so!",
+    "Ok. Die foo_bar_score ist hoch. Morgen locker laufen!",
+    "Die foo_bar_score ist hoch. Ok.",
+    "Die foo_bar_score ist hoch.",
+  ];
+  for (const text of texte) {
+    for (const groesse of [1, 3, 7, 20, 200]) {
+      const f = ausgabeStrom();
+      let raus = "";
+      for (let i = 0; i < text.length; i += groesse) raus += f.schreib(text.slice(i, i + groesse));
       raus += f.ende();
       assert.equal(raus, fuerAthleten(text), `Stueckgroesse ${groesse}`);
     }

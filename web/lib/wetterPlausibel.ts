@@ -61,7 +61,7 @@ export function fahrenheitZuCelsius(f: number): number {
  */
 export function istDrinnen(...hinweise: (string | null | undefined)[]): boolean {
   const text = hinweise.filter(Boolean).join(" ");
-  return /indoor|virtual|zwift|whoosh|laufband|treadmill|rollentrainer|(?<!c)halle|(?<![a-zäöüß])rolle(?![a-zäöüß])/i.test(text);
+  return /indoor|virtual|zwift|whoosh|laufband|treadmill|(?<!c)halle|(?<![a-zäöüß])(?:rolle|rolle?n?(?:trainer|training|fahrt|einheit|intervalle?))(?![a-zäöüß])/i.test(text);
 }
 
 function imMonat(tempC: number, datum: string): boolean {
@@ -70,6 +70,8 @@ function imMonat(tempC: number, datum: string): boolean {
   // Ohne lesbares Datum laesst sich nichts beurteilen: dann gilt die Zahl.
   return !band || (tempC >= band[0] && tempC <= band[1]);
 }
+
+const WINTER = [12, 1, 2];
 
 /**
  * Eine gespeicherte Temperatur in °C, oder null.
@@ -85,6 +87,10 @@ export function deuteTemperatur(
   if (typeof wert !== "number" || !Number.isFinite(wert)) return null;
   if (herkunft === "sicher") return wert;
   const istCelsiusMoeglich = imMonat(wert, datum) && (herkunft === "unbekannt" || wert >= KLEINSTER_UMGERECHNET);
+  // Eine alte Zeile mit «14» aus dem Dezember ist ein sehr milder Tag oder −10 °C (14 °F). Beides
+  // ist selten und nicht zu trennen, also kein Wert. Darunter ist der milde Tag viel wahrscheinlicher.
+  const imWinter = WINTER.includes(Number(datum.slice(5, 7)));
+  if (herkunft === "alt" && istCelsiusMoeglich && imWinter && wert >= STARTWERTE.auswertung.temperaturZweifelAb) return null;
   if (istCelsiusMoeglich) return wert;
   if (herkunft === "unbekannt") return null;
   const umgerechnet = fahrenheitZuCelsius(wert);

@@ -47,10 +47,16 @@ function startMinute(startedAt: string | null): number | null {
   return m ? Date.parse(`${m[1]}T${m[2]}:${m[3]}:00Z`) / 60_000 : null;
 }
 
+/** Der Beleg ueber den Start. null: die Aufzeichnung traegt keine Startzeit. */
+export function startBeleg(userId: string, a: Pick<BelegEinheit, "startedAt">): string | null {
+  const start = startMinute(a.startedAt);
+  return start == null ? null : hash(userId, `start|${start}`);
+}
+
 /** Der Beleg, der beim Auswerten geschrieben wird. null: diese Zeile ist nicht wiedererkennbar. */
 export function belegSchluessel(userId: string, a: BelegEinheit): string | null {
-  const start = startMinute(a.startedAt);
-  if (start != null) return hash(userId, `start|${start}`);
+  const ueberStart = startBeleg(userId, a);
+  if (ueberStart) return ueberStart;
   if (!(a.distanceKm > 0) && !(a.avgHr != null && a.avgHr > 0)) return null;
   return hash(userId, `werte|${a.date}|${Math.round(a.durationMin)}|${a.distanceKm.toFixed(2)}|${a.avgHr ?? "-"}`);
 }

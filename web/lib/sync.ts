@@ -77,7 +77,7 @@ import { renderEinheitUrteil, renderRunden } from "./garminActivityDetail";
 import { autonomBefundNachEinheit, berechneExecution } from "./execution";
 import { bedingungFuerSession, renderRehydration } from "./hydration";
 import { istDrinnen } from "./wetterPlausibel";
-import { hatGehalt } from "./auswertungReif";
+import { istTraining } from "./auswertungReif";
 import { merkeAusgewertet, wartetEineEinheit, zurueckgestellteEinheiten } from "./auswertungReifAblauf";
 import { ordneTagZu, zuordnungsFakt } from "./doppeltagZuordnung";
 import { essenImText, ernaehrungNachEinheit, ohneEssen } from "./essensvorschlag";
@@ -1579,7 +1579,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     const zuordnung = ordneTagZu(
       geplantAmTag,
       alleEinheiten
-        .filter((g) => g.activities[0].date === primary.date && hatGehalt(g.activities))
+        .filter((g) => g.activities[0].date === primary.date && istTraining(g.activities))
         .map((g) => (g === group ? primary : mergeGroupForCoaching(g.activities, quellenReihenfolge))),
     );
 

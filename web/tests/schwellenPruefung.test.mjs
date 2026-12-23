@@ -147,6 +147,7 @@ test("S-18: 20-Minuten-Lauftest — Tempo durch 0.95 gilt, der Puls gegen die Ri
     s = await stand(id);
     assert.equal(s.lthrRun, 165);
     assert.equal(s.__offen, undefined, "die Frage ist erledigt");
+    assert.equal(s.__bestaetigt?.lthrRun, 165, "sonst fragt der Hinweis zum Widerspruch dasselbe noch einmal");
   } finally {
     await weg(id);
   }
