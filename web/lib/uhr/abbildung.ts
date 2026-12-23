@@ -379,13 +379,17 @@ export function bildeAb(
  * kennen. Fuer /plan, wo die Schrittfolge meist noch gar nicht existiert (sie
  * entsteht erst beim Push): der Athlet soll vorher wissen, was die Datei oder
  * die Uhr nicht traegt, nicht erst hinterher.
+ *
+ * `gekoppelt`: die Einheit hat zwei Sportarten (lib/uhr/koppel.ts). Bei Garmin
+ * haengt es an der Uhr, ob beide ankommen; das sagt erst das Ergebnis.
  */
-export function zielHinweise(ziel: Faehigkeiten, startTime: string | null | undefined): string[] {
+export function zielHinweise(ziel: Faehigkeiten, startTime: string | null | undefined, gekoppelt = false): string[] {
   const hinweise: string[] = [];
   if (!ziel.struktur) {
     hinweise.push(`${ziel.label}: nur Titel und Beschreibung — Schritte und Ziele kommen dort nicht an.`);
   } else {
     const teile: string[] = [];
+    if (gekoppelt && !ziel.mehrsport && ziel.kennung !== "garmin") teile.push("alles läuft unter einer Sportart");
     if (!ziel.wiederholungen) teile.push("Wiederholungen werden ausgeschrieben");
     if (!ziel.blockname) teile.push("Blocknamen entfallen");
     if (!ziel.terminieren) teile.push("den Tag legst du selbst fest");

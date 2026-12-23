@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const { abschnitte, istKoppel, koppelSportarten, mitSportarten } = await import("../lib/uhr/koppel.ts");
-const { bildeAb } = await import("../lib/uhr/abbildung.ts");
+const { bildeAb, zielHinweise } = await import("../lib/uhr/abbildung.ts");
 const { FIT, GARMIN, KALENDER } = await import("../lib/uhr/faehigkeiten.ts");
 const { normalisiereSchritte, geschaetzteMinuten, strukturBefunde, uhrNachbesserungNoetig } = await import("../lib/uhr/strukturPruefung.ts");
 const { bereinigeZiele, zielePlausibel } = await import("../lib/uhr/zielPlausibilitaet.ts");
@@ -270,6 +270,13 @@ test("Geraete mit einer Sportart: alles unter der Sportart der Planzeile, die an
   }
   // Wo ohnehin nur Titel und Beschreibung ankommen, gibt es dazu nichts zu sagen.
   assert.equal(bildeAb(RAD_KRAFT, KALENDER, null).verluste.filter((v) => /Sportarten/.test(v.text)).length, 0);
+});
+
+test("wer die .fit-Datei laedt, weiss es vorher; bei Garmin haengt es an der Uhr", () => {
+  assert.match(zielHinweise(FIT, null, true)[0], /^\.fit-Datei: alles läuft unter einer Sportart, /);
+  assert.doesNotMatch(zielHinweise(FIT, null).join(" "), /Sportart/);
+  assert.deepEqual(zielHinweise(GARMIN, "07:00", true), zielHinweise(GARMIN, "07:00"));
+  assert.match(lies("lib/planKlartext.ts"), /zielHinweise\(FIT, p\.startTime \?\? null, koppelSportarten\(p\.title, p\.detail\) != null\)/);
 });
 
 test("kennt das Ziel zwei Sportarten, bleibt der Plan unveraendert", () => {
