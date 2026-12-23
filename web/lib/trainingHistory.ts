@@ -179,7 +179,7 @@ function lesbarerFehler(err: unknown): string {
   const roh = err instanceof Error ? err.message : String(err);
   console.error("PDF-Auswertung fehlgeschlagen:", roh.slice(0, 400));
   if (/401|authentication_error|invalid x-api-key|api key/i.test(roh)) {
-    return "Bei mir klemmt gerade der Zugang zum Modell — das liegt an mir, nicht an deiner Datei. Schick sie gleich nochmal.";
+    return "Bei mir klemmt gerade etwas — das liegt an mir, nicht an deiner Datei. Schick sie gleich nochmal.";
   }
   if (/(429|529)|overloaded|rate.?limit/i.test(roh)) {
     return "Gerade ist zu viel los. Schick die Datei in ein paar Minuten nochmal.";
@@ -270,7 +270,7 @@ export async function extractTrainingHistoryFromDokument(
     : route("dokument", undefined, { fremdErlaubt: true });
   if (!schluesselVorhanden(routing.model)) {
     console.error(`PDF-Auswertung: Schluessel fuer ${routing.model} fehlt.`);
-    return { ok: false, error: "Bei mir fehlt gerade der Zugang zum Modell — das liegt an mir, nicht an deiner Datei." };
+    return { ok: false, error: "Ich kann gerade keine Dateien lesen — das liegt an mir, nicht an deiner Datei. Versuch es später nochmal." };
   }
 
   const lesestoff = await lesestoffFuer(teil, routing.model);

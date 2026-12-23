@@ -58,6 +58,8 @@ const STATUS = { laeuft: 0, beantwortet: 1, gescheitert: 2 } as const;
  */
 const FEHLER_SAETZE = [
   "Das hat gerade zu lange gedauert. Schick die Frage nochmal",
+  "Ich kann dir gerade nicht antworten. Versuch es in ein paar Minuten nochmal",
+  // Bis zum 23.12.2026 — steht noch in gespeicherten Antworten.
   "Ich komme im Moment nicht an mein Modell ran",
   "Da ist bei mir gerade etwas schiefgelaufen",
 ];

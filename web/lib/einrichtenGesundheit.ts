@@ -127,6 +127,9 @@ export function pruefeZerlegung(roh: unknown): Zerlegung | null {
   return { eintraege, anweisungen: textOderNull(r.anweisungen), einschraenkungen: textOderNull(r.einschraenkungen) };
 }
 
+/** Was unter dem Feld steht, wenn das Zerlegen scheitert — der Grund steht im Log (R-141, 23.12.2026). */
+const NICHT_AUFGETEILT = "Das Aufteilen hat gerade nicht geklappt — der Text bleibt so gespeichert.";
+
 /** Der Modellaufruf. Gibt IMMER ein Ergebnis zurueck, wirft nie. */
 export async function zerlegeFreitext(userId: string, text: string, opts: { signal?: AbortSignal } = {}): Promise<ZerlegungErgebnis> {
   // "profile_update": die interne Umform-Aufgabe (/admin-Feld "intern") —
@@ -134,7 +137,8 @@ export async function zerlegeFreitext(userId: string, text: string, opts: { sign
   // uebersetzt fuer OpenRouter.
   const routing = await routeFuerAthlet(userId, "profile_update", undefined, { fremdErlaubt: true });
   if (!schluesselVorhanden(routing.model)) {
-    return { ok: false, error: `Kein Zugang zum Modell ${routing.model} — der Text bleibt so gespeichert.` };
+    console.error(`Zerlegung ${userId}: Schluessel fuer ${routing.model} fehlt.`);
+    return { ok: false, error: NICHT_AUFGETEILT };
   }
 
   const eigener = new AbortController();
@@ -166,13 +170,14 @@ export async function zerlegeFreitext(userId: string, text: string, opts: { sign
       geparst = null;
     }
     const sauber = pruefeZerlegung(geparst);
-    if (!sauber) return { ok: false, error: "Die Antwort des Modells war nicht verwertbar — der Text bleibt so gespeichert." };
+    if (!sauber) return { ok: false, error: NICHT_AUFGETEILT };
     return { ok: true, ...sauber };
   } catch (err) {
     if (eigener.signal.aborted) {
       return { ok: false, error: `Das hat laenger als ${ZERLEGUNG_FRIST_MS / 1000} Sekunden gedauert — der Text bleibt so gespeichert.` };
     }
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    console.error(`Zerlegung ${userId} fehlgeschlagen:`, err);
+    return { ok: false, error: NICHT_AUFGETEILT };
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -226,7 +231,8 @@ export async function verarbeiteGesundheit(text: string, deps: GesundheitDeps): 
   try {
     z = await deps.zerlege(roh);
   } catch (err) {
-    z = { ok: false, error: err instanceof Error ? err.message : String(err) };
+    console.error("Zerlegung fehlgeschlagen:", err);
+    z = { ok: false, error: NICHT_AUFGETEILT };
   }
   if (!z.ok) return { ...leer, eintraege: rohEintrag, hinweis: z.error };
 
