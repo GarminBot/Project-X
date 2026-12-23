@@ -27,7 +27,7 @@ const { db } = await import("../db/index.ts");
 const { athleteProfiles, connections, plannedWorkouts, users } = await import("../db/schema.ts");
 const { encrypt } = await import("../lib/vault.ts");
 const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
-const { baueTraining, einfacherVerlust, findeUebungOffiziell, MAX_SCHRITTE, trainingVerluste } = await import("../lib/uhr/garminTraining.ts");
+const { baueTraining, einfacherVerlust, findeHaltung, findeUebungOffiziell, MAX_SCHRITTE, trainingVerluste } = await import("../lib/uhr/garminTraining.ts");
 const { holeKalenderTag } = await import("../lib/garminKalender.ts");
 const gw = await import("../lib/garminWorkouts.ts");
 after(() => db.$client.end?.());
@@ -174,6 +174,211 @@ test("Schwimmen: eine geschwommene Pause am Ende des Blocks steht nicht ein zwei
   assert.equal(schritte(baueTraining("S", plan({ stepType: "rest", durationMinutes: 0.5 }), ID)).length, 3);
 });
 
+/** Ein einzelner Schritt im Becken, wie er bei Garmin ankommt. */
+const bahn = (description, mehr = {}, opts = {}) =>
+  schritte(baueTraining("S", { sport: "swimming", steps: [{ kind: "single", stepType: "interval", distanceMeters: 100, description, ...mehr }] }, ID, opts))[0];
+
+test("Schwimmen: Stil, Teiluebung und Hilfsmittel aus dem Schrittnamen — nur, was eindeutig dasteht", () => {
+  // [Name, Stil, Teiluebung, Hilfsmittel]
+  const faelle = [
+    ["50 m Kraulbeine mit Brett", "FREESTYLE", "KICK", "SWIM_KICKBOARD"],
+    ["50 m Beinschlag mit Brett, Arme gestreckt", null, "KICK", "SWIM_KICKBOARD"],
+    ["Technik: Beine, Brett vor dem Körper", null, "KICK", "SWIM_KICKBOARD"],
+    ["Rückenbeine mit Kurzflossen", "BACKSTROKE", "KICK", "SWIM_FINS"],
+    ["Kraul-Armzug mit Pull-Buoy", "FREESTYLE", "PULL", "SWIM_PULL_BUOY"],
+    ["nur Arme mit Paddles", null, "PULL", "SWIM_PADDLES"],
+    ["Delfin-Welle mit Flossen", "BUTTERFLY", "BUTTERFLY", "SWIM_FINS"],
+    ["Kraul mit Frontschnorchel", "FREESTYLE", undefined, "SWIM_SNORKEL"],
+    ["Kraul ohne Brett, mit Flossen", "FREESTYLE", undefined, "SWIM_FINS"],
+    ["Rücken statt Kraul", "BACKSTROKE", undefined, undefined],
+    ["Brustkraul", "FREESTYLE", undefined, undefined],
+    ["Rückenkraul", "BACKSTROKE", undefined, undefined],
+    ["100 m Lagen", "IM", undefined, undefined],
+    ["100 m IM", "IM", undefined, undefined],
+    ["Lagen gemischt", "MIXED", undefined, undefined],
+    ["Kraul und Rücken im Wechsel", "MIXED", undefined, undefined],
+    ["Stil nach Wahl", "CHOICE", undefined, undefined],
+    // Hinweise zur Ausfuehrung sind keine Teiluebung und kein Hilfsmittel.
+    ["Kraul, ruhiger 2er-Beinschlag", "FREESTYLE", undefined, undefined],
+    ["Kraul, Beine locker lassen", "FREESTYLE", undefined, undefined],
+    ["3 Delfinkicks", null, undefined, undefined],
+    ["Kraul, 3 Delfinkicks nach jeder Wende", "FREESTYLE", undefined, undefined],
+    ["Kraul, Delfinkicks ab der Wand", "FREESTYLE", undefined, undefined],
+    ["50 m Delfinkicks", "BUTTERFLY", "KICK", undefined],
+    ["Kraul, Körper lang wie ein Brett", "FREESTYLE", undefined, undefined],
+    ["Brett halten", null, undefined, undefined],
+    ["Paddeln", null, undefined, undefined],
+    ["Hundepaddeln", null, undefined, undefined],
+    ["Kraul", "FREESTYLE", undefined, undefined],
+    ["Kraul ohne Flossen", "FREESTYLE", undefined, undefined],
+    ["Kraul, wer mag mit Flossen", "FREESTYLE", undefined, undefined],
+    // Zwei Geraete, zwei Stile, Arme und Beine: nichts davon ist DER Schritt.
+    ["Kraul mit Paddles und Pullbuoy", "FREESTYLE", undefined, undefined],
+    ["Kraul und Brust", null, undefined, undefined],
+    ["Arme und Beine im Wechsel", null, undefined, undefined],
+    ["50 m Kraulbeine mit Brett, 50 m Kraul", "FREESTYLE", undefined, undefined],
+    // "im" ist ein Wort, und "IM" kann der Ironman sein.
+    ["200 m im GA1-Bereich", null, undefined, undefined],
+    ["800 m IM-Tempo", null, undefined, undefined],
+    ["Hände vor der Brust schliessen", null, undefined, undefined],
+    ["Technik", null, undefined, undefined],
+  ];
+  for (const [name, stil, uebung, geraet] of faelle) {
+    const s = bahn(name);
+    assert.deepEqual([s.strokeType, s.drillType, s.equipmentType], [stil, uebung, geraet], name);
+    assert.equal(s.description, name, "der ganze Name bleibt in der Notiz");
+  }
+});
+
+test("Schwimmen: die Anstrengung in Worten ist eine Vorgabe, wenn keine Pace dasteht", () => {
+  const stufe = (name, mehr) => {
+    const s = bahn(name, mehr);
+    return s.secondaryTargetType === "SWIM_INSTRUCTION" ? s.secondaryTargetValueLow : (s.secondaryTargetType ?? null);
+  };
+  const faelle = {
+    "regenerativ": 1, "Kraul sehr locker": 2, "Kraul locker": 3, "Kraul, ruhiges Tempo": 3, "Kraul zügig": 4, "moderat": 4, "Kraul hart": 5, "sehr hart": 6, "25 m all-out": 7, "Sprint maximal": 7, "Kraul schnell": 8, "Sprint": 8,
+    "zügig, aber nicht hart": 4,
+    "100 m Beine locker": 3, // die Beine SIND hier die Uebung
+    // Der Koerper nebenbei, ein Vergleich, eine Grenze, ein Teilstueck, zwei Stufen: keine Vorgabe.
+    "Kraul, lockere Schultern": null, "Kraul, Arme locker": null, "Kraul mit ruhigem Beinschlag": null, "Kraul, ruhig ausatmen": null, "Ellbogen leicht gebeugt": null,
+    "nicht zu schnell": null, "schneller als zuvor": null, "maximal 20 s Pause": null, "fast maximal": null, "Kraul, letzte 25 m schnell": null, "locker bis zügig": null, "25 m schnell, 75 m locker": null,
+    // Im Schwimmen heisst "descend" schneller werden: verkehrt herum waere schlimmer als nicht.
+    "ansteigend": null, "leicht ansteigend": null, "jede Wiederholung steigern": null, "abfallend": null,
+    "Kraul": null,
+  };
+  for (const [name, soll] of Object.entries(faelle)) assert.equal(stufe(name), soll, name);
+  assert.equal(stufe("Kraul locker", { target: { type: "pace", min: 18, max: 20 } }), "PACE_ZONE", "die Pace ist die genauere Vorgabe, «locker» steht in der Notiz");
+  assert.equal(stufe("Einschwimmen locker", { stepType: "warmup" }), 3);
+  // Eine Pause auf Zeit ist kein geschwommener Schritt.
+  const pause = bahn("locker am Beckenrand", { stepType: "rest", distanceMeters: undefined, durationMinutes: 1 });
+  assert.deepEqual([pause.durationType, pause.secondaryTargetType, pause.strokeType], ["FIXED_REST", undefined, undefined]);
+});
+
+test("Schwimmen: der Hauptteil ist als solcher zu erkennen, eine Technikuebung gehoert nicht dazu", () => {
+  for (const name of ["Kraul zügig", "Lagen", undefined]) assert.equal(bahn(name).intensity, "MAIN", name);
+  for (const name of ["Kraulbeine", "nur Arme", "Technik", "Kraul einarmig", "Abschlagschwimmen"]) assert.equal(bahn(name).intensity, "INTERVAL", name);
+  assert.equal(bahn("locker", { stepType: "warmup" }).intensity, "WARMUP");
+  assert.equal(bahn("locker", { stepType: "cooldown" }).intensity, "COOLDOWN");
+  assert.equal(bahn("locker", { stepType: "recovery" }).intensity, "RECOVERY");
+});
+
+test("Schwimmen: eine Abgangszeit ersetzt die Pause im Block, wenn sie zum Plan passt", () => {
+  const plan = ({ block, name = "Kraul", pauseName, meter = 100, pause = 15 / 60, ziel, mehr = [] } = {}) => ({
+    sport: "swimming",
+    steps: [
+      { kind: "repeat", iterations: 8, ...(block ? { description: block } : {}), steps: [
+        { kind: "single", stepType: "interval", distanceMeters: meter, description: name, ...(ziel ? { target: ziel } : {}) },
+        ...mehr,
+        { kind: "single", stepType: "rest", durationMinutes: pause, ...(pauseName ? { description: pauseName } : {}) },
+      ] },
+      { kind: "single", stepType: "interval", distanceMeters: 200 },
+    ],
+  });
+  const ruhe = (p, opts) => {
+    const t = baueTraining("S", p, ID, opts);
+    const r = schritte(t)[0].steps.at(-1);
+    return [r.durationType, r.durationValue, t.poolLengthUnit];
+  };
+  for (const [name, p, sek] of [
+    ["im Blocknamen", { block: "8x100 m, Abgang 2:00" }, 120],
+    ["im Schritt", { name: "100 m Kraul, Abgangszeit 1:50 min" }, 110],
+    ["an der Pause", { pauseName: "Abgang alle 2 min" }, 120],
+    ["in Sekunden", { meter: 50, name: "50 m, Start alle 60 s" }, 60],
+    ["zweimal dieselbe", { block: "8x100 m Abgang 2:00", pauseName: "Abgang 2:00" }, 120],
+    ["mit passender Pace", { block: "Abgang 2:00", ziel: { type: "pace", min: 17, max: 18 } }, 120],
+  ]) assert.deepEqual(ruhe(plan(p)), ["FIXED_REPETITION", sek, "METER"], name);
+
+  const geplant = ["FIXED_REST", 15, null];
+  for (const [name, p] of [
+    ["keine Abgangszeit", {}],
+    ["eine Dauer ohne das Wort", { block: "8x100 m in 2:00" }],
+    ["zwei verschiedene", { block: "Abgang 2:00", name: "Kraul, Abgang 1:50" }],
+    ["eine Spanne", { block: "Abgang 2:00-2:10" }],
+    ["kuerzer als irgendwer schwimmt", { block: "Abgang 0:45" }],
+    ["laenger, als der Plan meint", { block: "Abgang 10:00" }],
+  ]) assert.deepEqual(ruhe(plan(p)), geplant, name);
+  assert.equal(ruhe(plan({ block: "Abgang 2:00", ziel: { type: "pace", min: 21, max: 22 } }))[0], "FIXED_REST", "2:09 je 100 m geht nicht in zwei Minuten");
+  const dazu = { kind: "single", stepType: "recovery", distanceMeters: 50, description: "locker" };
+  const zwischen = { kind: "single", stepType: "rest", durationMinutes: 0.25 };
+  for (const mehr of [[dazu], [zwischen, dazu]]) {
+    const p = plan({ block: "Abgang 2:00", mehr });
+    assert.doesNotMatch(JSON.stringify(baueTraining("S", p, ID)), /FIXED_REPETITION/, "bei zwei Strecken ist offen, wofuer sie gilt");
+  }
+  assert.deepEqual(ruhe(plan({ block: "Abgang 2:00" }), { einfach: true }), geplant);
+
+  // Die Pause nach dem Block ist wieder eine Pause: dort wartet niemand auf den naechsten Start.
+  const [, danach] = schritte(baueTraining("S", plan({ block: "Abgang 2:00" }), ID));
+  assert.deepEqual([danach.durationType, danach.durationValue, danach.stepOrder], ["FIXED_REST", 15, 4]);
+});
+
+test("Schwimmen: der zweite Versuch laesst alles weg, was nur aus dem Namen gelesen ist", () => {
+  const plan = {
+    sport: "swimming",
+    steps: [
+      { kind: "single", stepType: "warmup", distanceMeters: 200, description: "locker, Stil nach Wahl" },
+      { kind: "repeat", iterations: 8, description: "Abgang 1:30", steps: [
+        { kind: "single", stepType: "interval", distanceMeters: 50, description: "Kraulbeine mit Brett, zügig" },
+        { kind: "single", stepType: "rest", durationMinutes: 0.25 },
+      ] },
+      { kind: "single", stepType: "interval", distanceMeters: 400, description: "Kraul", target: { type: "pace", min: 18, max: 20 } },
+    ],
+  };
+  const voll = JSON.stringify(baueTraining("S", plan, ID));
+  for (const wort of ["CHOICE", "KICK", "SWIM_KICKBOARD", "SWIM_INSTRUCTION", "PACE_ZONE", "FIXED_REPETITION", "MAIN"]) assert.ok(voll.includes(`"${wort}"`), wort);
+  const t = baueTraining("S", plan, ID, { einfach: true });
+  assert.doesNotMatch(JSON.stringify(t), /secondaryTarget|strokeType|drillType|equipmentType|FIXED_REPETITION|"MAIN"/);
+  assert.equal(t.poolLengthUnit, null);
+  assert.deepEqual(schritte(t).map((s) => s.type), ["WorkoutStep", "WorkoutRepeatStep", "WorkoutStep", "WorkoutStep"], "dieselben Schritte");
+  assert.match(JSON.stringify(t), /Kraulbeine mit Brett, zügig/, "die Notiz bleibt");
+  assert.match(einfacherVerlust(plan).text, /Schwimmstil und Hilfsmittel/);
+});
+
+test("Rad: die Trittfrequenz geht neben Watt oder Puls mit — sonst bleibt sie in der Notiz", () => {
+  const watt = { type: "power", min: 180, max: 200 };
+  const eins = (description, target = watt, sport = "cycling", opts = {}) => {
+    const s = schritte(baueTraining("R", { sport, steps: [{ kind: "single", stepType: "interval", durationMinutes: 10, description, ...(target ? { target } : {}) }] }, ID, opts))[0];
+    return s.secondaryTargetType ? [s.targetType, s.secondaryTargetType, s.secondaryTargetValueLow, s.secondaryTargetValueHigh] : null;
+  };
+  assert.deepEqual(eins("Locker rollen, 85-95 U/min"), ["POWER", "CADENCE", 85, 95]);
+  assert.deepEqual(eins("90–95 rpm", { type: "heart_rate", min: 120, max: 140 }), ["HEART_RATE", "CADENCE", 90, 95]);
+  assert.deepEqual(eins("Trittfrequenz: 50 bis 60"), ["POWER", "CADENCE", 50, 60]);
+  assert.equal(eins("85-95 U/min", null), null, "allein bleibt sie in der Notiz");
+  assert.equal(eins("85-95 U/min", { type: "power", min: 0, max: 0 }), null);
+  assert.equal(eins("85-95 U/min, dann 100-110 U/min"), null, "zwei Baender");
+  for (const name of ["um 90 U/min", "85-95", "10-20 U/min", "170-180 Schritte/min", "hohe Trittfrequenz"]) assert.equal(eins(name), null, name);
+  for (const name of ["170-180 Schritte/min", "85-95 U/min"]) assert.equal(eins(name, { type: "heart_rate", min: 130, max: 145 }, "running"), null, "beim Laufen bleibt sie in der Notiz");
+  assert.equal(eins("85-95 U/min", watt, "cycling", { einfach: true }), null);
+});
+
+test("Yoga und Pilates: die Uhr zeigt die Haltung und laesst die Zeit laufen", () => {
+  const plan = (description, mehr = {}, sport = "yoga") => ({ sport, steps: [{ kind: "single", stepType: "interval", durationMinutes: 1, description, ...mehr }] });
+  const eins = (...p) => schritte(baueTraining("Y", plan(...p), ID))[0];
+  assert.deepEqual(eins("Krieger 2 rechts"), {
+    type: "WorkoutStep", stepOrder: 1, intensity: "ACTIVE", description: "Krieger 2 rechts", durationType: "TIME", durationValue: 60, targetType: "OPEN",
+    exerciseCategory: "POSE", exerciseName: "WARRIOR_TWO",
+  });
+  const hundert = eins("The Hundred, 10 Wdh.", { reps: 10 }, "pilates");
+  assert.deepEqual([hundert.exerciseName, hundert.durationType, hundert.durationValue], ["THE_HUNDRED", "TIME", 60], "gezaehlt wird hier nichts");
+  assert.equal(eins("Baum", { stepType: "rest" }).exerciseName, undefined, "eine Pause ist keine Haltung");
+  assert.equal(eins("Brücke", {}, "running").exerciseName, undefined);
+
+  const name = (t) => findeHaltung(t)?.exerciseName ?? null;
+  for (const [t, soll] of [
+    ["Herabschauender Hund", "DOWNWARD_FACING_DOG"], ["Dreibeiniger Hund links", "DOWN_DOG_SPLIT"], ["Katze-Kuh im Vierfüsslerstand", "CAT_COW"], ["Kindeshaltung", "CHILDS"],
+    ["Babykobra", "BABY_COBRA"], ["Kobra", "COBRA"], ["Krieger I", "WARRIOR_ONE"], ["Krieger 3, 1 Min je Seite", "WARRIOR_THREE"], ["Seitliches Brett", "SIDE_PLANK"], ["Brett", "PLANK"],
+    ["Schulterbrücke, Wirbel für Wirbel abrollen", "BRIDGE"], ["Taube, Piriformis dehnen", "ONE_LEGGED_PIGEON"], ["Vorbeuge im Sitzen", "SEATED_LONG_LEG_FORWARD_BEND"], ["Vorbeuge im Stehen", "STANDING_FORWARD_BEND"],
+    ["Drehung im Liegen", "SUPINE_SPINAL_TWIST"], ["Shavasana", "CORPSE"], ["Schneidersitz, Bauchatmung", "BELLY_BREATHING"], ["Schneidersitz", "EASY_SEATED"], ["Hüftbeuger dehnen", "PSOAS_LUNGE_STRETCH"],
+    // Was unsere Tabelle nicht fuehrt, was keine Nummer traegt, was nur ein Bild ist, was eine Folge ist.
+    ["Krähe", null], ["Kopfstand", null], ["Krieger", null], ["Krieger 1 Min halten", null], ["Krieger 1 und 2", null], ["Stehen wie ein Baum", null], ["Liegender Schmetterling", null],
+    ["Radfahren locker", null], ["Kobra und herabschauender Hund im Wechsel", null], ["Sonnengruss", null], ["", null], [undefined, null],
+  ]) assert.equal(name(t), soll, String(t));
+
+  // Abgelehnt: dieselbe Zeit ohne Haltung, und der Athlet erfaehrt es.
+  assert.doesNotMatch(JSON.stringify(baueTraining("Y", plan("Baum"), ID, { einfach: true })), /exercise/);
+  assert.equal(einfacherVerlust(plan("Baum")).art, "uebung");
+  assert.equal(einfacherVerlust(plan("Ankommen")), null, "ohne Haltung gibt es nichts wegzulassen");
+});
+
 test("Arten, die Garmin nicht fuehrt, gehen unter der naechsten — und das steht dabei", () => {
   const plan = (sport) => ({ sport, steps: [{ kind: "single", stepType: "interval", durationMinutes: 60, target: { type: "heart_rate", min: 110, max: 130 } }] });
   for (const [sport, art, statt] of [["hiking", "RUNNING", "Laufen"], ["rowing", "CARDIO_TRAINING", "Cardio"], ["yoga", "YOGA", null], ["cycling", "CYCLING", null]]) {
@@ -197,6 +402,15 @@ test("Grenzfaelle: ein Block mit einer Runde, zu viele Schritte, keine Schritte,
   assert.equal(schritte(lang)[0].description.length, 512);
   assert.equal(schritte(lang)[0].targetType, "OPEN", "ein Ziel mit 0 laesst den Schritt nicht scheitern");
   assert.equal(einfacherVerlust({ sport: "running", steps: [s()] }), null, "ohne Ziele gibt es nichts wegzulassen");
+  // Ein Emoji genau auf der Grenze faellt ganz weg, nicht halb.
+  const emoji = baueTraining("t".repeat(79) + "🏊", { sport: "running", steps: [s({ description: "d".repeat(511) + "🏊" })] }, ID);
+  assert.equal(emoji.workoutName, "t".repeat(79));
+  assert.equal(schritte(emoji)[0].description, "d".repeat(511));
+  // Die Pause, die nach einem Block im Becken einzeln steht, zaehlt mit: 25 Bloecke zu drei, 24 Pausen, einmal Ausschwimmen.
+  const block = { kind: "repeat", iterations: 2, steps: [{ kind: "single", stepType: "interval", distanceMeters: 50 }, { kind: "single", stepType: "rest", durationMinutes: 0.25 }] };
+  const becken = (n) => baueTraining("X", { sport: "swimming", steps: [...Array(n).fill(block), { kind: "single", stepType: "cooldown", distanceMeters: 100 }] }, ID);
+  assert.equal(schritte(becken(25)).at(-1).stepOrder, MAX_SCHRITTE);
+  assert.throws(() => becken(26), /104 Schritte/);
 });
 
 // ── Der ganze Weg ───────────────────────────────────────────────────────────
