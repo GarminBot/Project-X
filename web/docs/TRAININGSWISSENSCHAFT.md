@@ -211,7 +211,7 @@ Diese Regeln setzt der Code durch (Entscheid, Sperre, Prüfung); das Modell frag
 | R-150 | Vorgabe oder Urteil zu einer Grösse | **Nur Prüfbares:** nur Grössen, die beim Athleten ankommen; sonst ein Gefühlshinweis ohne Wertung | 9.2 |
 | R-151 | Frage oder Hinweis wiederholt sich | **Bremse:** dieselbe Frage höchstens einmal am Tag, nach zwei Tagen ohne Antwort ruht sie; derselbe Hinweis höchstens einmal pro Woche | 0.4 |
 | R-152 | Gefühl und Messwert widersprechen sich | **Ton:** eine Frage statt eines Vorwurfs; eine Frage des Athleten ist keine Forderung | 0.4 |
-| R-153 | Zahlen in Nachrichten | **Datenhygiene:** Kilometer nie über Sportarten addieren, Temperatur nur vom Wetterdienst, leere Aufzeichnungen und ein erneuter Import lösen keine Nachricht aus | 0.8 |
+| R-153 | Zahlen in Nachrichten | **Datenhygiene:** Kilometer nie über Sportarten addieren, Temperatur nur vom Wetterdienst, Zählungen («Tage in Folge») und Angaben zu vergangenen Einheiten nur aus dem Datensatz, leere Aufzeichnungen und ein erneuter Import lösen keine Nachricht aus | 0.8 |
 | R-154 | Gespeicherte Nachrichten und Ausfälle | **Sauberer Verlauf:** interne Hinweise nie in der Nachricht des Athleten, Ausfalltext ohne Technik, verdorbener Text wird neu erzeugt | 0.8 |
 
 ---

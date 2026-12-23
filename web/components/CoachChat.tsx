@@ -128,7 +128,7 @@ export default function CoachChat({
    * von /coach geladen (lib/repo.ts getRpeStand). Fehlt eine Einheit, faellt
    * ihre Skala weg (geloescht oder nicht die eigene).
    */
-  rpeStand?: Record<string, { rpe: number | null; titel: string }>;
+  rpeStand?: Record<string, { rpe: number | null; titel: string; offen?: boolean }>;
   /**
    * Das Einstellungs-Panel (Telegram, Auftreten, Morgennachricht) — als
    * fertiger Knoten von der Server-Seite, weil es Server Actions und
@@ -590,7 +590,7 @@ export default function CoachChat({
                           ))}
                         </div>
                       )}
-                      {marker.rpe && stand && <RpeSkala activityId={marker.rpe} anfang={stand.rpe} />}
+                      {marker.rpe && stand && <RpeSkala activityId={marker.rpe} anfang={stand.rpe} offen={stand.offen} />}
                       {marker.morgenCheck && morgenKarten?.[marker.morgenCheck] && (
                         <MorgenKarte
                           datum={marker.morgenCheck}

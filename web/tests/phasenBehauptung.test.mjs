@@ -122,10 +122,10 @@ test("beide Chat-Schleifen pruefen die Behauptung — gegen dieselben Einheiten,
       datei,
     );
     // Seit dem 15.11.2026 mit dem siebten Anlass (lib/engines/beschwerdeBehauptung.ts),
-    // seit dem 23.12.2026 mit dem achten (lib/ausgabeFilter.ts).
-    assert.match(s, /\(planOffen \|\| essOffen \|\| skelett \|\| speicher \|\| phase \|\| beschwerde \|\| ausgabe\)/, datei);
-    assert.match(s, /nachfassGrund\(\{ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe \}\)/, datei);
-    assert.match(s, /nachfassNotiz\(\{ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe \}\)/, datei);
+    // seit dem 23.12.2026 mit dem achten (lib/ausgabeFilter.ts) und dem neunten (lib/aussagenPruefung.ts).
+    assert.match(s, /\(planOffen \|\| essOffen \|\| skelett \|\| speicher \|\| phase \|\| beschwerde \|\| ausgabe \|\| aussagen\)/, datei);
+    assert.match(s, /nachfassGrund\(\{ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen \}\)/, datei);
+    assert.match(s, /nachfassNotiz\(\{ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen \}\)/, datei);
   }
 });
 

@@ -132,7 +132,10 @@ export function mergeDuplicateActivities<T extends LoggedActivity>(activities: T
       // nach dem Training schreibt es an die Zeile, nach der gefragt wurde
       // (lib/sync.ts), die Uhr an ihre eigene. Fuehrt eine andere Kopie,
       // fehlte es sonst in Belastungsrechnung und Kontext (25.09.2026).
-      if (base.rpe == null && other.rpe != null) base.rpe = other.rpe;
+      if (base.rpe == null && other.rpe != null) {
+        base.rpe = other.rpe;
+        base.rpeSource = other.rpeSource ?? null;
+      }
       if (base.feeling == null && other.feeling != null) base.feeling = other.feeling;
     }
     if (base.avgPaceMinPerKm == null && base.distanceKm > 0 && base.durationMin > 0) {
@@ -416,6 +419,8 @@ export type LoggedActivity = {
   source: string;
   /** Empfinden 1–10 und Gefuehl — wie der Puls aus der Zweitquelle ergaenzt (siehe unten). */
   rpe?: number | null;
+  /** Woher das RPE stammt (lib/rpePruefung.ts) — gehoert immer zur Zahl daneben. */
+  rpeSource?: string | null;
   feeling?: string | null;
   /**
    * Optional, damit reine Anzeige-Aufrufer unberuehrt bleiben.

@@ -216,7 +216,7 @@ export const HEALTH_LOG_TOOL: Anthropic.Tool = {
       stressScore: {
         type: "integer",
         description:
-          "Subjektiver Stress heute, 1-10 (1 = entspannt, 10 = extrem). Trage ihn ein, sobald der Athlet von Druck, schlechtem Schlaf durch Sorgen, Pruefungen oder einer harten Arbeitswoche erzaehlt — schaetze dabei selbst und nenne die Zahl, die du eintraegst. Er ist ein EIGENES Steuersignal neben HRV und Ruhepuls: mentaler Stress schlaegt nicht immer sofort auf die Messwerte durch, senkt aber die Vertraeglichkeit harter Einheiten.",
+          "Subjektiver Stress heute, 1-10 (1 = entspannt, 10 = extrem). Nur die Zahl, die der Athlet nennt: erzaehlt er von Druck, schlechtem Schlaf durch Sorgen, Pruefungen oder einer harten Arbeitswoche, frag ihn einmal nach der Zahl, statt selbst zu schaetzen. Er ist ein EIGENES Steuersignal neben HRV und Ruhepuls: mentaler Stress schlaegt nicht immer sofort auf die Messwerte durch, senkt aber die Vertraeglichkeit harter Einheiten.",
       },
       symptome: {
         type: "array",

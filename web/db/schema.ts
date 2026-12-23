@@ -1258,6 +1258,12 @@ export type BeschwerdeMeldung = {
   stufe: BeschwerdeStufe | "frei";
   /** Schmerz bei Belastung, 0–10. */
   schmerzBelastung?: number;
+  /**
+   * Hat der Athlet die Zahl selbst genannt? (R-146, lib/wertBeleg.ts) Fehlt es, ist die Herkunft
+   * unbekannt: bis zum 23.12.2026 trug der Coach auch geschaetzte Werte ein. Dann zitiert er sie
+   * nie als Angabe des Athleten.
+   */
+  urheber?: "athlet";
   /** Am Morgen nach der Belastung gegenueber dem Vortag. */
   morgenDanach?: "besser" | "gleich" | "schlechter";
   /** Ist der Alltag (Gehen, Treppen) schmerzfrei? */
@@ -1973,6 +1979,12 @@ export const activities = pgTable(
     // damit argumentiert (RPE-Trend als drittes Injury-Risk-Kriterium, 5.4).
     // Kommt vom Athleten selbst, über den Coach (log_training).
     rpe: integer("rpe"),
+    /**
+     * Woher das RPE stammt (R-146, Migration 0130, lib/rpePruefung.ts RpeQuelle): 'chat', 'knopf',
+     * 'uhr', 'app' oder 'bestaetigt'. Null = unbekannt (alles von vor dem 23.12.2026). Nur ein Wert,
+     * den der Athlet selbst genannt hat, darf der Coach als seine Angabe zitieren.
+     */
+    rpeSource: text("rpe_source"),
     // Wie es sich angefühlt hat, in seinen eigenen Worten — oft aussagekräftiger
     // als jede Zahl ("Beine schwer ab km 15").
     feeling: text("feeling"),

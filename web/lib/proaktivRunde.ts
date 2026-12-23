@@ -28,6 +28,8 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { chatAufruf, type ChatAnfrage, type ChatAntwort } from "./llm/chatAufruf";
 import { appendUserNote, dispatchCoachTool, withClosingRequest } from "./coachTools";
 import { neuErzeugen, neuErzeugenHinweis, notfassung } from "./ausgabeFilter";
+import { pruefeAussagen } from "./aussagenPruefung";
+import { aussagenHinweis, ohneAussagen, type Falschaussage } from "./engines/aussagen";
 import { ohneWerkzeugReste } from "./textFormat";
 import { PLAN_EDIT_TOOL } from "./planEditTool";
 import { SCHEDULE_TOOL } from "./scheduleTool";
@@ -85,6 +87,8 @@ export async function proaktiveWerkzeugRunde(p: {
   /** Test-Naehte: echte Vorgaben sind chatAufruf/dispatchCoachTool. */
   aufruf?: (a: ChatAnfrage) => Promise<ChatAntwort>;
   dispatch?: typeof dispatchCoachTool;
+  /** Test-Naht: sonst liest pruefeAussagen aus der Datenbank. */
+  aussagen?: (text: string) => Promise<Falschaussage[] | null>;
 }): Promise<ProaktivErgebnis> {
   const rufe = p.aufruf ?? chatAufruf;
   const fuehreAus = p.dispatch ?? dispatchCoachTool;
@@ -225,15 +229,21 @@ export async function proaktiveWerkzeugRunde(p: {
   // Nachricht fuer gesagt. Ohne Werkzeuge, damit nichts doppelt laeuft. Reicht
   // die Zeit nicht oder bleibt es dabei, gilt der lesbare Rest — oder leer, und
   // jeder Aufrufer tut, was er bei einer leeren Antwort immer tat.
+  //
+  // Ebenso eine Behauptung ueber den Athleten, die nicht stimmt ("du hast 3/10
+  // gemeldet", "12 Tage in Folge", lib/aussagenPruefung.ts). Bleibt sie auch in der
+  // zweiten Fassung, faellt der Satz weg.
   const befund = neuErzeugen(rohText(response));
-  if (befund) {
-    console.warn(`Proaktive Runde (${p.label}): ${befund.grund} — die Nachricht wird neu erzeugt.`);
+  const pruefe = p.aussagen ?? ((t: string) => pruefeAussagen(p.userId, t, ""));
+  const falsch = befund ? null : await pruefe(rohText(response));
+  if (befund || falsch) {
+    console.warn(`Proaktive Runde (${p.label}): ${befund?.grund ?? falsch!.map((f) => f.art).join(", ")} — die Nachricht wird neu erzeugt.`);
     try {
       const bisher = toolUses.length > 0 ? withClosingRequest(messages, true) : messages;
       const zweite = await rufe({
         ...basis,
         ...(tools.length > 0 ? { tools, toolChoice: { type: "none" as const } } : {}),
-        messages: appendUserNote(bisher, neuErzeugenHinweis(befund, false)),
+        messages: appendUserNote(bisher, befund ? neuErzeugenHinweis(befund, false) : aussagenHinweis(falsch!)),
       });
       aufrufe.push({ usage: zweite.usage, model: zweite.model });
       if (textAus(zweite)) response = zweite;
@@ -242,11 +252,13 @@ export async function proaktiveWerkzeugRunde(p: {
     }
   }
 
+  const text = textAus(response);
+  const uebrig = befund || falsch ? await pruefe(text) : null;
   return {
     // Der Text des LETZTEN Aufrufs ist die Nachricht — nie an den Entwurf
     // geklebt (das waere die Zusammenkleb-Klasse aus dem Chat, "...oder
     // laeufts so?Erledigt.") und nie durch ihn ersetzt (siehe oben).
-    text: textAus(response),
+    text: uebrig ? ohneAussagen(text, uebrig) : text,
     stopReason: response.stop_reason ?? null,
     benutzteWerkzeuge,
     aufrufe,

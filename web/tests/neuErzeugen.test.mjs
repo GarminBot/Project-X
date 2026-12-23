@@ -160,6 +160,26 @@ test("ungefragt: eine saubere Nachricht kostet keinen zweiten Aufruf", async () 
   assert.equal(rufe.length, 1);
 });
 
+// Eine Behauptung ueber den Athleten, die nicht stimmt (R-146, R-153): derselbe eine zweite Versuch.
+const zaehltVier = async (t) => (/zwölf/.test(t) ? [{ art: "serie", satz: "Nach zwölf Tagen ohne Ruhetag ist frei.", hinweis: "Gezaehlt sind es vier.", ersatz: "Vier Trainingstage in Folge." }] : null);
+
+test("ungefragt: eine falsche Zählung wird einmal neu geschrieben, mit der gezählten Zahl im Auftrag", async () => {
+  const { r, rufe } = await runde([text("Guten Morgen! Nach zwölf Tagen ohne Ruhetag ist frei."), text("Guten Morgen! Heute ist frei.")], { aussagen: zaehltVier });
+  assert.equal(r.text, "Guten Morgen! Heute ist frei.");
+  assert.equal(r.aufrufe.length, 2);
+  assert.match(JSON.stringify(rufe[1].messages), /Gezaehlt sind es vier/);
+  assert.deepEqual(rufe[1].toolChoice, { type: "none" });
+});
+
+test("ungefragt: bleibt sie auch im zweiten Versuch oder scheitert er, fällt nur dieser Satz weg", async () => {
+  const falsch = text("Guten Morgen! Nach zwölf Tagen ohne Ruhetag ist frei. Iss normal.");
+  for (const zweite of [falsch, new Error("Zeitbudget")]) {
+    const { r, rufe } = await runde([falsch, zweite], { aussagen: zaehltVier });
+    assert.equal(r.text, "Guten Morgen! Iss normal.");
+    assert.equal(rufe.length, 2, "kein dritter Aufruf");
+  }
+});
+
 // ── Was gespeichert wird ────────────────────────────────────────────────────
 
 test("gespeichert wird bereinigt, die Nachricht des Athleten bleibt Wort fuer Wort", async () => {

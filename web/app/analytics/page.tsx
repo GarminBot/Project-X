@@ -219,7 +219,16 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   // Dieselbe Ueberlastungs-Rechnung und derselbe Status wie auf dem
   // Dashboard — zwei Seiten, ein Urteil.
   const ueberlastung = urteileUeberlastung({
-    activities: activities.map((a) => ({ date: a.date, type: a.type, durationMin: a.durationMin, avgHr: a.avgHr ?? null, rpe: a.rpe ?? null, title: a.title })),
+    activities: activities.map((a) => ({
+      date: a.date,
+      type: a.type,
+      durationMin: a.durationMin,
+      avgHr: a.avgHr ?? null,
+      rpe: a.rpe ?? null,
+      rpeSource: a.rpeSource ?? null,
+      garminDetail: { maxHr: a.garminDetail?.maxHr },
+      title: a.title,
+    })),
     healthDays,
     performanceSettings: profile.performanceSettings,
     today: todayIso,

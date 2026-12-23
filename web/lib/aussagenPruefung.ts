@@ -1,0 +1,79 @@
+// Stimmt, was die Antwort ueber den Athleten behauptet? EINE Stelle fuer beide Chat-Schleifen und die
+// ungefragten Nachrichten (23.12.2026):
+//   - eine Zahl, die ihm zugeschrieben wird, stammt von ihm (R-146, lib/engines/zitatPruefung.ts)
+//   - "12 Tage in Folge" und "93 Min Longrun am Sonntag" stehen in den Aufzeichnungen
+//     (R-153, lib/engines/einheitAussage.ts)
+//
+// Gelesen wird aus der Datenbank nur, wenn der Text so etwas behauptet. Der Ablauf ist ueberall
+// derselbe: einmal neu schreiben lassen (aussagenHinweis), und bleibt es stehen, faellt der Satz weg
+// (ohneAussagen).
+
+import { mergeDuplicateActivities } from "./analyticsShaping";
+import { normalisiereBeschwerden } from "./beschwerden";
+import type { Falschaussage } from "./engines/aussagen";
+import { pruefeEinheitAussagen, type EinheitenStand } from "./engines/einheitAussage";
+import { pruefeZitate, type ZitatStand } from "./engines/zitatPruefung";
+import { ladePlanSicht } from "./plan";
+import { getActivities, getAthleteProfile, getCoachMessages, getHealthMetrics, getRpeWerte, getSourceOrder } from "./repo";
+import { todayIsoIn, zeitzoneOderZurich } from "./time";
+
+/** Wie weit ein Zitat zurueckreichen darf. Eine Beschwerde begleitet einen Athleten ueber Wochen. */
+const ZITAT_TAGE = 30;
+/** Einheiten fuer die Zaehlung: bei zwei Quellen und Doppeltagen reichen sie ueber mehr als einen Monat. */
+const EINHEITEN_ZEILEN = 200;
+
+export async function zitatStandFuer(userId: string): Promise<ZitatStand> {
+  const [nachrichten, einheiten, tage, profil] = await Promise.all([
+    getCoachMessages(userId, ZITAT_TAGE, 400),
+    getRpeWerte(userId, ZITAT_TAGE),
+    getHealthMetrics(userId, ZITAT_TAGE),
+    getAthleteProfile(userId),
+  ]);
+  const werte: { feld: ZitatStand["werte"][number]["feld"]; wert: number }[] = [];
+  // Ein RPE ohne Herkunft ist aelter als der 23.12.2026. Fast alle kamen ueber den Knopf oder die Uhr,
+  // darum gilt es als seines. Nur, was eine KI-App eingetragen hat, gilt nicht.
+  for (const e of einheiten) if (e.rpeSource !== "app") werte.push({ feld: "rpe", wert: e.rpe });
+  // Eine Schmerzzahl ohne Urheber kann geschaetzt sein: sie belegt nichts.
+  for (const b of normalisiereBeschwerden(profil.beschwerden)) {
+    for (const m of b.verlauf) if (m.schmerzBelastung != null && m.urheber === "athlet") werte.push({ feld: "schmerz", wert: m.schmerzBelastung });
+  }
+  // Die Morgenkarte fuellt er selbst aus, auch den Stress (auf 1-10 gestreckt). Ein Stress-Wert ohne
+  // Karte am selben Tag kann geschaetzt sein: das durfte der Coach bis zum 23.12.2026. Er zaehlt nur,
+  // wenn die Zahl im Verlauf steht.
+  for (const t of tage) {
+    const c = t.morgenCheck;
+    if (typeof c?.muedigkeit === "number") werte.push({ feld: "muedigkeit", wert: c.muedigkeit });
+    if (typeof c?.muskelkater === "number") werte.push({ feld: "muskelkater", wert: c.muskelkater });
+    if (typeof c?.motivation === "number") werte.push({ feld: "motivation", wert: c.motivation });
+    if (c && typeof t.stressScore === "number") werte.push({ feld: "stress", wert: t.stressScore });
+  }
+  return { verlauf: nachrichten.map((m) => ({ role: m.role, content: m.content })), werte };
+}
+
+export async function einheitenStandFuer(userId: string): Promise<EinheitenStand> {
+  const [roh, reihenfolge, nachrichten, profil] = await Promise.all([
+    getActivities(userId, EINHEITEN_ZEILEN),
+    getSourceOrder(userId),
+    getCoachMessages(userId, 3, 120),
+    getAthleteProfile(userId),
+  ]);
+  // Ohne lesbaren Plan bleibt die Pruefung, nur der kommende Wochentag laesst sich dann nicht ausschliessen.
+  const plan = await ladePlanSicht(userId, profil).catch(() => null);
+  return {
+    // Sein Tag, nicht der von Zuerich: sonst ist "gestern" fuer einen Athleten in Uebersee der falsche.
+    heute: todayIsoIn(zeitzoneOderZurich(profil.timezone)),
+    // Zusammengefuehrt wie im Kontext: zwei Quellen derselben Fahrt sind eine Fahrt.
+    einheiten: mergeDuplicateActivities(roh, reihenfolge),
+    worte: nachrichten.filter((m) => m.role === "user").map((m) => m.content),
+    geplant: plan?.tage ?? [],
+  };
+}
+
+export async function pruefeAussagen(userId: string, text: string, athletenText: string): Promise<Falschaussage[] | null> {
+  const [zitate, einheiten] = await Promise.all([
+    pruefeZitate(text, athletenText, () => zitatStandFuer(userId)),
+    pruefeEinheitAussagen(text, athletenText, () => einheitenStandFuer(userId)),
+  ]);
+  const alle = [...(zitate ?? []), ...(einheiten ?? [])];
+  return alle.length > 0 ? alle : null;
+}

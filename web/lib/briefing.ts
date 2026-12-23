@@ -79,6 +79,7 @@ import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS, type Ve
 import { krankheitAus, krankheitsNachfrage } from "./krankheit";
 import { ladeKrankheitsVorgeschichte } from "./krankheitLaden";
 import { cmjAbweichung, hatMorgenCheck, morgenCheckZeile } from "./morgenCheck";
+import { rpeImKontext } from "./rpePruefung";
 
 // Der Morgengruss ist die einzige Nachricht, die der Athlet jeden Tag
 // ungefragt bekommt — sie entscheidet, ob sich das Ganze nach einem Coach
@@ -116,7 +117,7 @@ const TAGESSTATUS_REGELN = `- Unter [zahlen] steht der "Tagesstatus" (GRUEN/GELB
 - Pflichtblick in "## Ueberlastungs-Pruefung" und "## Trainingslast", BEVOR du die heutige Einheit empfiehlst. Faellt die Form seit mehreren Tagen bei GLEICHZEITIG abweichenden HRV-/Ruhepuls-Werten, empfiehlst du eine geplante HARTE Einheit nicht stur, sondern sprichst die Ermuedung an und bietest an, sie zu kuerzen oder zu verschieben.
 - ${PROAKTIV_WERKZEUG_HINWEIS}`;
 
-const OHNE_NACHT_ZEILE =
+export const OHNE_NACHT_ZEILE =
   "Die Nacht von heute fehlt: nenne KEINE Werte zu Schlaf, Ruhepuls oder HRV, auch nicht die der Vortage aus dem Kontext, " +
   "und urteile nicht ueber seine Erholung. Sag in einem Satz, dass die Nacht fehlt (Punkt 2).";
 
@@ -528,7 +529,7 @@ export async function sendMorningBriefing(
       zeilen.push(
         `Zuletzt: ${zuletzt.title} am ${zuletzt.date} (${zuletzt.distanceKm} km, ${zuletzt.durationMin} Min` +
           (zuletzt.avgHr ? `, Ø Puls ${zuletzt.avgHr}` : "") +
-          (zuletzt.rpe ? `, RPE ${zuletzt.rpe}` : "") +
+          (zuletzt.rpe ? `, ${rpeImKontext(zuletzt, engineState.profile.performanceSettings)}` : "") +
           ")",
       );
     }
@@ -780,7 +781,7 @@ export async function sendMorningBriefing(
         // Werte der Vortage. Bis zum Pruefer vom 16.11.2026 verlangte dieser Satz alle vier
         // trotzdem, und das Modell fand sie nur als die von gestern.
         ohneNacht
-          ? "\n\nWICHTIG: Hoechstens 5 kurze Saetze. Der eine Satz, dass die Nacht fehlt, gehoert hinein; Werte der Nacht und ein Urteil ueber die Erholung nicht."
+          ? "\n\nWICHTIG: Hoechstens 5 kurze Saetze. Der eine Satz, dass die Nacht fehlt, gehoert hinein, dazu die Morgenzahlen, die ohne Nacht dastehen; Werte der Nacht und ein Urteil ueber die Erholung nicht."
           : "\n\nWICHTIG: Hoechstens 5 kurze Saetze — die Morgenzahlen von heute (Schlaf, Score, Ruhepuls, HRV), soweit sie vorliegen, " +
               "gehoeren trotzdem vollstaendig hinein. Einen Wert, der fuer heute fehlt, nennst du nicht, auch nicht den eines Vortags.",
         antwort.benutzteWerkzeuge.length > 0 ? [] : undefined,

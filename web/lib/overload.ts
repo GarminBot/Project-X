@@ -35,6 +35,7 @@ import {
 } from "./trainingLoad";
 import { beschreibeSpitze, einheitenSpitzen } from "./gelaendeRegeln";
 import { mergeDuplicateActivities } from "./analyticsShaping";
+import { wirksamesRpe } from "./rpePruefung";
 import { morgenCheckSignal, type MorgenCheckTag } from "./morgenCheck";
 import { ACWR_NICHT_TRAGFAEHIG, ACWR_THRESHOLD, acwrTragfaehigAus, FLAG_RUHT, injuryKriterien, TSB_NEGATIVE_DAYS, VOLUME_JUMP_PCT } from "./injuryKriterien";
 
@@ -512,9 +513,11 @@ export type UeberlastEinheit = LoadActivity & {
   distanceKm?: number | null;
   elevationGainM?: number | null;
   elevationLossM?: number | null;
-  garminDetail?: { hoehenmeter?: number; hoehenmeterAb?: number } | null;
+  garminDetail?: { hoehenmeter?: number; hoehenmeterAb?: number; maxHr?: number } | null;
   routeStartZielM?: number | null;
   hatSpur?: boolean | null;
+  /** Mit dem Maximalpuls oben: zaehlt das RPE schon, oder fehlt seine Bestaetigung? (lib/rpePruefung.ts) */
+  rpeSource?: string | null;
 };
 
 /** 5.4.1: die juengste Einheiten-Spitze der 7 Tage bis `bis`, als Satz — oder null. */
@@ -690,11 +693,12 @@ export function urteileUeberlastung(p: {
 
   // getActivities liefert neueste zuerst — fuer den Trend brauchen wir sie
   // chronologisch, und nur die bewerteten Einheiten.
+  // Eine Zahl, die nicht zum Puls passt, zaehlt erst nach seiner Bestaetigung (R-130).
   const recentRpe = activities
-    .filter((a) => a.rpe != null)
+    .map((a) => wirksamesRpe(a, performanceSettings))
+    .filter((r): r is number => r != null)
     .slice(0, RPE_TREND_SESSIONS)
-    .reverse()
-    .map((a) => a.rpe as number);
+    .reverse();
 
   const overloadTage = healthDays.map((h) => ({
     date: h.date,

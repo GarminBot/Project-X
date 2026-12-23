@@ -38,11 +38,14 @@ import { DAY_BLOCK_TOOL, executeDayBlockTool, type DayBlockToolInput } from "./t
 import { HEALTH_SAMPLES_TOOL, executeHealthSamplesTool, type HealthSamplesToolInput } from "./healthSamplesTool";
 import { STRAVA_TEXT_TOOL, executeStravaTextTool, type StravaTextToolInput } from "./stravaTextTool";
 import { LIVE_PROVIDER, LIVE_TOOLS, fuehreLiveWerkzeugAus } from "./live";
-import { CALENDAR_PROVIDERS, getAthleteProfile, getCoachMessages } from "./repo";
+import { CALENDAR_PROVIDERS, getActivityByDateAndTitle, getActivityById, getAthleteProfile, getCoachMessages } from "./repo";
 import { trennenAbgelehnt, trennenVerlangt } from "./engines/trennAbsicht";
 import { anweisungAbgelehnt, anweisungZugestimmt, pruefeAnweisungsAenderung } from "./anweisungAenderung";
 import { levelAbgelehnt, levelZugestimmt } from "./levelRueckfrage";
 import { LEVELS, type Level } from "./framework";
+import { todayIsoZurich } from "./time";
+import { belegAus } from "./wertBeleg";
+import { nurBelegteWerte } from "./wertBelegWerkzeuge";
 import { ablehnungsHinweis, type WerkzeugErgebnis } from "./engines/speicherBehauptung";
 
 const ALLE_WERKZEUGE: Anthropic.Tool[] = [
@@ -373,8 +376,10 @@ export async function dispatchMitBeilagen(
   toolUse: Anthropic.ToolUseBlock,
   athletenText: string | undefined,
   beilagen: string[],
+  /** Kam in diesem Zug ein Foto oder Dokument mit? Messwerte koennen daraus stammen (lib/wertBeleg.ts). */
+  anhang = false,
 ): Promise<string> {
-  const { text, beilagen: neu } = trenneBeilagen(await dispatchCoachTool(userId, toolUse, athletenText));
+  const { text, beilagen: neu } = trenneBeilagen(await dispatchCoachTool(userId, toolUse, athletenText, anhang));
   beilagen.push(...neu);
   return text;
 }
@@ -398,15 +403,44 @@ export async function dispatchCoachTool(
   userId: string,
   toolUse: Anthropic.ToolUseBlock,
   athletenText?: string,
+  anhang = false,
 ): Promise<string> {
   // Was ein Werkzeug am Plan aendert, sagt der Coach in dieser Antwort selbst (lib/planProtokoll.ts).
-  return imGespraech(() => fuehreWerkzeugAus(userId, toolUse, athletenText));
+  return imGespraech(() => fuehreWerkzeugAus(userId, toolUse, athletenText, anhang));
+}
+
+/**
+ * Fuehrt ein Werkzeug aus, das Werte des Athleten eintraegt: vorher faellt jede Zahl weg, die er
+ * nicht genannt hat (R-146, lib/wertBelegWerkzeuge.ts). Ohne Nachricht des Athleten kommt der Aufruf
+ * aus einer KI-App, und ist der Verlauf nicht lesbar, wird nichts abgelehnt.
+ */
+async function mitBeleg(
+  userId: string,
+  toolUse: Anthropic.ToolUseBlock,
+  athletenText: string | undefined,
+  anhang: boolean,
+  ausfuehren: (input: unknown) => Promise<string>,
+): Promise<string> {
+  if (athletenText === undefined) return ausfuehren(toolUse.input);
+  const verlauf = await getCoachMessages(userId, 3, 24).catch(() => null);
+  if (!verlauf) return ausfuehren(toolUse.input);
+  const beleg = belegAus(athletenText, verlauf, anhang);
+  // Steht die Zahl schon an der Einheit (von der Uhr), braucht es weder Eintrag noch Rueckfrage.
+  const { action, activityId, date, title, rpe } = (toolUse.input ?? {}) as TrainingLogToolInput;
+  if (toolUse.name === TRAINING_LOG_TOOL.name && action === "rate" && rpe != null) {
+    const einheit = activityId ? getActivityById(userId, activityId) : getActivityByDateAndTitle(userId, date ?? todayIsoZurich(), title);
+    beleg.eingetragenesRpe = (await einheit.catch(() => null))?.rpe ?? null;
+  }
+  const { input, abgelehnt, leer } = nurBelegteWerte(toolUse.name, toolUse.input, beleg);
+  const sonst = leer ? "" : await ausfuehren(input);
+  return [sonst, ...abgelehnt].filter(Boolean).join("\n");
 }
 
 async function fuehreWerkzeugAus(
   userId: string,
   toolUse: Anthropic.ToolUseBlock,
   athletenText?: string,
+  anhang = false,
 ): Promise<string> {
   try {
     if (toolUse.name === PLAN_EDIT_TOOL.name) {
@@ -495,16 +529,16 @@ async function fuehreWerkzeugAus(
     if (toolUse.name === TRAINING_LOG_TOOL.name) {
       // Die Nachricht des Athleten: "super gefühlt, 10 von 10" ist kein RPE
       // (lib/trainingLogTool.ts, empfindenStattAnstrengung).
-      return await executeTrainingLogTool(userId, toolUse.input as TrainingLogToolInput, athletenText);
+      return await mitBeleg(userId, toolUse, athletenText, anhang, (input) => executeTrainingLogTool(userId, input as TrainingLogToolInput, athletenText));
     }
     if (toolUse.name === MEMORY_TOOL.name) {
       return await executeMemoryTool(userId, toolUse.input as MemoryToolInput);
     }
     if (toolUse.name === HEALTH_LOG_TOOL.name) {
-      return await executeHealthLogTool(userId, toolUse.input as HealthLogToolInput);
+      return await mitBeleg(userId, toolUse, athletenText, anhang, (input) => executeHealthLogTool(userId, input as HealthLogToolInput));
     }
     if (toolUse.name === INJURY_TOOL.name) {
-      return await executeInjuryTool(userId, toolUse.input as InjuryToolInput);
+      return await mitBeleg(userId, toolUse, athletenText, anhang, (input) => executeInjuryTool(userId, input as InjuryToolInput));
     }
     if (toolUse.name === NUTRITION_TOOL.name) {
       return await executeNutritionTool(userId, toolUse.input as NutritionToolInput);

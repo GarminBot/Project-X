@@ -58,6 +58,7 @@ import { garminOhneNacht, mitFertigerNacht, type NachtStand } from "../nachtLage
 import type { EngineSettings } from "@/db/schema";
 import type { GarminSnapshot } from "../garminMetrics";
 import { istAthletin } from "../geschlecht";
+import { wirksamesRpe } from "../rpePruefung";
 import { bewerteEnergieverfuegbarkeit } from "../redsLage";
 import type { RedsVerdict } from "../reds";
 import { ladeMahlzeitenFenster } from "../mahlzeitenFenster";
@@ -295,11 +296,12 @@ export async function loadAthleteState(
     // vorsichtige Richtung. Sobald die Baseline steht, kommt hier eine
     // zweite Bedingung dazu.
     zweitsignalPflicht: istAthletin(profile.sex),
+    // Eine Zahl, die nicht zum Puls passt, zaehlt erst nach seiner Bestaetigung (R-130).
     recentRpe: activities
-      .filter((a) => a.rpe != null)
+      .map((a) => wirksamesRpe(a, profile.performanceSettings))
+      .filter((r): r is number => r != null)
       .slice(0, 3)
-      .reverse()
-      .map((a) => a.rpe as number),
+      .reverse(),
     tsbSeries: series.map((d) => d.tsb),
     // Montag bis heute gegen die Vorwoche (lib/trainingLoad.ts, 07.11.2026).
     wochenSprung: wochenSprung(activities, today),

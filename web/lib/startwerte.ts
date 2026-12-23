@@ -93,6 +93,17 @@ export const STARTWERTE = {
     /** Bis zu dieser Stunde (Ortszeit) werden Nachtwerte nachgereicht, danach nicht mehr. */
     nachreichenBisStunde: 21,
   },
+  /** Passt die eingegebene Anstrengung zum Puls? (lib/rpePruefung.ts, R-130) */
+  rpePruefung: {
+    /** Ab dieser Zahl («hart» bis «am Limit») passt ein Ø-Puls im Grundlagenbereich nicht dazu. */
+    hochAb: 9,
+    /** Bis zu dieser Zahl («sehr locker») passt ein Ø-Puls nahe der Schwelle nicht dazu. */
+    tiefBis: 2,
+    /** Nach einer so langen Einheit ist eine hohe Zahl trotz tiefem Puls normal (Ermuedung). */
+    hoechstensMin: 150,
+    /** Kuerzer als das sagt der Schnitt nichts: der Puls ist noch am Steigen. */
+    mindestMin: 15,
+  },
   /** Eine Auswertung pro Einheit (lib/auswertungReif.ts). */
   auswertung: {
     /** Sind mehrere Quellen verbunden, wartet die Auswertung, bis so lange nichts mehr kam. */

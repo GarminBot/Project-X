@@ -40,6 +40,7 @@ const { users, athleteProfiles, healthMetrics, connections, coachMessages, activ
 const { and, eq } = await import("drizzle-orm");
 const { runDueProactiveWork } = await import("../lib/proactive.ts");
 const { loadAthleteState } = await import("../lib/engines/state.ts");
+const { checkHealthAlerts } = await import("../lib/healthAlert.ts");
 const { getHealthMetricForDate, getHealthMetrics } = await import("../lib/repo.ts");
 const { currentTimeIn, shiftIsoDate, todayIsoIn } = await import("../lib/time.ts");
 
@@ -75,6 +76,8 @@ beforeEach(() => {
 });
 
 const konten = [];
+/** Zufaellig, damit zwei gleichzeitige Laeufe auf derselben Datenbank nicht denselben Chat benutzen. */
+const CHAT_BASIS = 8_000_000_000 + Math.floor(Math.random() * 900_000_000);
 after(async () => {
   globalThis.fetch = echtesFetch;
   for (const id of konten) await db.delete(users).where(eq(users.id, id));
@@ -106,7 +109,7 @@ async function konto({ spaetestens = null, heuteNacht = null, wakeState = null }
     lastBackgroundCheckAt: new Date(),
     wakeState,
   });
-  await db.insert(connections).values({ userId: id, provider: "telegram", externalId: String(5_300_000 + konten.length) });
+  await db.insert(connections).values({ userId: id, provider: "telegram", externalId: String(CHAT_BASIS + konten.length) });
   await db.insert(healthMetrics).values(
     Array.from({ length: 20 }, (_, i) => ({
       userId: id,
@@ -317,7 +320,9 @@ test("F-07: «Uhr nachts nicht getragen» -> kein Leser sieht heute noch Werte d
 
   const { buildAthleteContext } = await import("../lib/coach.ts");
   const text = buildAthleteContext({ ...state, plan: state.plan ?? [], compact: true });
-  const zeile = text.split("\n").find((z) => z.startsWith(`- ${heute}:`)) ?? "";
+  // Die Zeile beginnt mit dem Wochentag («- Mi 2026-12-23: …»).
+  const zeile = text.split("\n").find((z) => z.includes(` ${heute}: Schlaf`));
+  assert.ok(zeile, "die Zeile von heute steht im Kontext");
   assert.doesNotMatch(zeile, /6\.9|66|38/, zeile);
   assert.match(text, /Uhr in der Nacht auf heute nicht getragen/);
 
@@ -332,6 +337,8 @@ test("F-10: Teilnacht mit hohem Ruhepuls -> kein Bericht, kein Alarm, keine Bere
   assert.equal(state.nacht, "unvollstaendig");
   assert.equal(state.healthDays.find((h) => h.date === heute).restingHr, null);
   assert.deepEqual(state.alerts, []);
+  // Ohne mitgegebenen Zustand laedt der Alarm die Tage selbst, mit derselben Regel.
+  assert.deepEqual(await checkHealthAlerts(id), { sent: false, grund: "kein-alarm" });
   const out = await runDueProactiveWork(id);
   assert.equal(out.briefing, "wartet", out.briefingGrund);
   assert.deepEqual(telegram, []);
@@ -391,4 +398,15 @@ test("Eine Aktivitaet am Morgen loest den Bericht aus, auch ohne Nacht", async (
   const out = await runDueProactiveWork(id);
   assert.equal(out.briefing, "gesendet", out.briefingGrund);
   assert.ok(telegram.some((t) => t.includes(nachtFehltSatz(null))), telegram.join("|"));
+});
+
+test("Wächter: beide Chat-Wege hören die Meldung vor dem Laden der Nacht, und das Dashboard rechnet ohne die Teilnacht", () => {
+  const lies = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+  for (const [datei, ruf] of [["lib/chatbot.ts", "await merkeNachtMeldung(userId, userText)"], ["app/api/coach/route.ts", "await merkeNachtMeldung(user.sub, lastUserMessage.content)"]]) {
+    const q = lies(datei);
+    const hoert = q.indexOf(ruf);
+    assert.ok(hoert > 0, `${datei}: hört «Uhr nicht getragen»`);
+    assert.ok(hoert < q.indexOf("HEALTH_CONTEXT_DAYS)", hoert) && !q.slice(0, hoert).includes("HEALTH_CONTEXT_DAYS)"), `${datei}: bevor die Gesundheitstage geladen sind`);
+  }
+  assert.match(lies("app/page.tsx"), /computeReadiness\(\s*mitFertigerNacht\(healthDays, todayIsoZurich\(\)\)\.tage/);
 });

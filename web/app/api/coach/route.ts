@@ -44,6 +44,8 @@ import {
 import { mitBeilagen } from "@/lib/chatMarker";
 import { meldeAnUndWarte, meldeErgebnis, zaehltAlsGleich, type GleichMarke } from "@/lib/gleicheNachricht";
 import { ausgabeStrom, fuerAthleten, neuErzeugen, notfassung } from "@/lib/ausgabeFilter";
+import { pruefeAussagen } from "@/lib/aussagenPruefung";
+import { ohneAussagen, richtigstellung } from "@/lib/engines/aussagen";
 import { begrenzeVerlauf, toAlternatingMessages } from "@/lib/conversation";
 import {
   addCoachMessage,
@@ -846,17 +848,19 @@ ${ernaehrungOut.text}</jetzt>` },
                 }));
             // Und ein VERDORBENER Text (R-154, 23.12.2026) — siehe lib/chatbot.ts.
             const ausgabe = nachgefasst ? null : neuErzeugen(rundenText, athletenText);
-            if (!nachgefasst && (planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe)) {
+            // Und was der Coach ueber den Athleten BEHAUPTET (R-146, R-153) — siehe lib/chatbot.ts.
+            const aussagen = nachgefasst ? null : await pruefeAussagen(user.sub, rundenText, athletenText);
+            if (!nachgefasst && (planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe || aussagen)) {
               nachgefasst = true;
               // += statt =: siehe lib/chatbot.ts.
               extraRunden += 1;
               turnLog.nachgefasst = true;
-              turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe });
+              turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen });
               vorNachfassen = notfassung(rundenText, athletenText);
               werkzeugeBeimHinweis = turnLog.tools.length;
               currentMessages = appendUserNote(
                 [...currentMessages, { role: "assistant", content: final.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
-                nachfassNotiz({ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe }),
+                nachfassNotiz({ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen }),
               );
               continue;
             }
@@ -869,6 +873,9 @@ ${ernaehrungOut.text}</jetzt>` },
             }
             // Auch die zweite Fassung verdorben: der lesbare Rest, oder der Abschluss-Aufruf unten.
             rundenText = notfassung(rundenText, athletenText);
+            // Steht die falsche Behauptung immer noch da, faellt der Satz weg.
+            const falsch = nachgefasst ? await pruefeAussagen(user.sub, rundenText, athletenText) : null;
+            if (falsch) rundenText = ohneAussagen(rundenText, falsch);
             uebernehmen(controller);
             toolsPending = false;
             break;
@@ -889,7 +896,7 @@ ${ernaehrungOut.text}</jetzt>` },
             toolUses.map(async (toolUse) => ({
               type: "tool_result" as const,
               tool_use_id: toolUse.id,
-              content: await dispatchMitBeilagen(user.sub, toolUse, lastUserMessage?.content ?? "", beilagen),
+              content: await dispatchMitBeilagen(user.sub, toolUse, lastUserMessage?.content ?? "", beilagen, attachments.length > 0),
             })),
           );
           werkzeugErgebnisse.push(...toolResults.map((r, k) => ({ name: toolUses[k].name, text: r.content })));
@@ -931,6 +938,7 @@ ${ernaehrungOut.text}</jetzt>` },
         // der Abschluss-Aufruf unten die bessere Wahl — er sieht die
         // tool_results, dieser Rueckfall setzt bewusst auf dem urspruenglichen
         // Kontext auf und wuesste von den Aenderungen nichts.
+        const direktGestreamt = toolsPending || !fullReply.trim();
         if (toolLoopFailed && !toolsPending && !fullReply.trim()) {
           zaehleAufruf(turnLog);
           // Gestreamt wird Satz fuer Satz — der Filter haelt den laufenden
@@ -1065,6 +1073,14 @@ ${ernaehrungOut.text}</jetzt>` },
         // Rueckfall und Abschluss sind gestreamt und lassen sich nicht zuruecknehmen;
         // gespeichert wird trotzdem nur, was lesbar ist (R-154).
         fullReply = notfassung(fullReply, athletenText);
+        // Behauptet einer dieser zwei Aufrufe etwas Falsches ueber den Athleten (R-146, R-153), steht der Satz
+        // schon auf dem Bildschirm. Statt ihn still aus dem Verlauf zu nehmen, folgt die Richtigstellung.
+        const falschGestreamt = direktGestreamt ? await pruefeAussagen(user.sub, fullReply, athletenText) : null;
+        if (falschGestreamt) {
+          const korrektur = richtigstellung(falschGestreamt);
+          fullReply += korrektur;
+          controller.enqueue(encoder.encode(korrektur));
+        }
         if (!fullReply.trim()) {
           fullReply =
             "Da ist bei mir gerade etwas schiefgelaufen — ich konnte deine Nachricht nicht zu Ende verarbeiten. Sie ist angekommen: schick sie mir bitte nochmal.";

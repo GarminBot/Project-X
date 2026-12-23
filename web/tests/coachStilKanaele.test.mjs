@@ -47,6 +47,8 @@ test("der Gesundheitsalarm bleibt BEWUSST ohne Stil", () => {
   // dann gehoert das begruendet, nicht nebenbei.
   const q = readFileSync(new URL("../lib/healthAlert.ts", import.meta.url), "utf8");
   assert.ok(!q.includes("stilSuffix"), "der Gesundheitsalarm hat einen Stil bekommen — war das Absicht?");
+  // Den Namen kennt er (R-154): derselbe Coach schreibt, nur ohne Ton.
+  assert.match(aufrufText("lib/healthAlert.ts"), /namensSatz\(stilFuer\(profile\)\)/);
 });
 
 test("REGRESSION: der Naehrstoff-Block bleibt fuer alle Athleten byte-identisch", () => {

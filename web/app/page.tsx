@@ -639,6 +639,8 @@ export default async function Dashboard({
       durationMin: a.durationMin,
       avgHr: a.avgHr ?? null,
       rpe: a.rpe ?? null,
+      rpeSource: a.rpeSource ?? null,
+      garminDetail: { maxHr: a.garminDetail?.maxHr },
       title: a.title,
     })),
     healthDays,

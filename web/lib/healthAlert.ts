@@ -9,19 +9,17 @@
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { schluesselVorhanden } from "./llm/aufruf";
 import { darfProaktiv } from "./budget";
-import { detectHealthAlerts, hatAlarm, type HealthAlert } from "./alerts";
-import { ladeEngineSettings } from "./engines/settings";
+import { hatAlarm, type HealthAlert } from "./alerts";
 import { loadAthleteState, type AthleteState } from "./engines/state";
-import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, buildAthleteContext, coachSystemBlocks, HEALTH_CONTEXT_DAYS, merkeTokens } from "./coach";
+import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, buildAthleteContext, coachSystemBlocks, merkeTokens } from "./coach";
+import { namensSatz, stilFuer } from "./coachStil";
 import { proaktiveWerkzeugRunde, PROAKTIV_WERKZEUG_HINWEIS } from "./proaktivRunde";
 import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS } from "./proaktivVerlauf";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { getWeather, weatherToText } from "./weather";
-import { addCoachMessage, claimNotification, confirmNotification, getHealthMetrics, releaseNotification } from "./repo";
+import { addCoachMessage, claimNotification, confirmNotification, releaseNotification } from "./repo";
 import { zustellen, zustellwege } from "./deliver";
 import { FORMAT_KURZ } from "./textFormat";
-import { mitFertigerNacht } from "./nachtLage";
-import { todayIsoZurich } from "./time";
 
 export type AlertResult =
   | { sent: false; grund: "kein-alarm" | "kein-messenger" | "schon-gesendet" | "kein-key" | "ausgesetzt" }
@@ -36,24 +34,10 @@ export type AlertResult =
  * Mal erzeugt — mit dem Risiko, dass beide Seiten unterschiedlich urteilen.
  */
 export async function checkHealthAlerts(userId: string, state?: AthleteState): Promise<AlertResult> {
-  const alerts =
-    state?.alerts ??
-    (await (async () => {
-      const [healthDays, cfg] = await Promise.all([getHealthMetrics(userId, HEALTH_CONTEXT_DAYS), ladeEngineSettings()]);
-      return detectHealthAlerts(
-        mitFertigerNacht(healthDays, todayIsoZurich()).tage.map((h) => ({
-          date: h.date,
-          restingHr: h.restingHr,
-          restingHrMethod: h.restingHrMethod,
-          hrv: h.hrv,
-          sleepHours: h.sleepHours,
-          sleepStatus: h.sleepStatus,
-          tagesDetail: h.tagesDetail ?? null,
-          handgelenkTempC: (h.sleepDetail as { handgelenkTempC?: number | null } | null)?.handgelenkTempC ?? null,
-        })),
-        cfg,
-      );
-    })());
+  // Ohne mitgegebenen Zustand wird er hier geladen, statt die Alarme ein zweites Mal zu rechnen: er kennt
+  // den Tag des Athleten in seiner Zone und die Regel zur unvollstaendigen Nacht (R-143).
+  const s = state ?? (await loadAthleteState(userId));
+  const { alerts } = s;
 
   // DER Punkt der ganzen Datei: ohne Alarm endet es hier — kein Modellaufruf.
   if (!hatAlarm(alerts)) return { sent: false, grund: "kein-alarm" };
@@ -109,8 +93,6 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
   }
 
   try {
-    // Ist der Zustand schon geladen, wird er benutzt — sonst nachgeladen.
-    const s = state ?? (await loadAthleteState(userId));
     const { profile, activities, races, memory, healthDays, zyklusTage } = s;
     const zyklusMarker = s.zyklusMarker;
     const ext = {
@@ -171,7 +153,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
       // Bloecke, nicht String: der Breakpoint auf dem gemeinsamen Teil ist
       // der Grund, warum sich alle proaktiven Pfade einen Cache-Eintrag teilen.
       system: coachSystemBlocks(
-        `\n- Dies ist eine kurze Warnmeldung im Messenger. ${FORMAT_KURZ}`,
+        `\n- ${namensSatz(stilFuer(profile))}\n- Dies ist eine kurze Warnmeldung im Messenger. ${FORMAT_KURZ}`,
       ),
       // Kein eigener Breakpoint auf dem Athletenkontext — siehe lib/briefing.ts:
       // ein Aufruf pro Lauf, der naechste fruehestens am naechsten Tag, also

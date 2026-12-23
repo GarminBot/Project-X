@@ -149,8 +149,12 @@ Aus dem zweiten Auftrag («Gespräch und Glaubwürdigkeit») ist damit schon ein
 
 | Fynn | Repo | Regel | Durchsetzung | Auslöser | Beleg | Noch offen |
 |---|---|---|---|---|---|---|
-| R-140 | R-153 | Datenhygiene | Code | Sync, Nachrichten | lib/sportreihe.ts; lib/wetterPlausibel.ts; lib/einheitBeleg.ts | Zählungen («Tage in Folge») rechnet noch das Modell |
-| R-141 | R-154 | Fehler ohne Technik | Code | jeder Text | lib/ausgabeFilter.ts; lib/fotoHinweis.ts | – |
+| R-117 | R-130 | Eingabe passt nicht zur Messung | Code | Sync, Chat, Knöpfe | lib/rpePruefung.ts; lib/rpeAblauf.ts | Nur Anstrengung gegen Puls; andere Eingaben prüft niemand gegen die Messung |
+| R-130 | R-143 | Morgenbericht erst mit ganzer Nacht | Code | Morgenbericht, Kontext, Dashboard, Alarm | lib/nachtLage.ts; lib/nachtImText.ts; lib/nachtNachreichen.ts; lib/engines/wake.ts | Die Schlaf-Korrektur (lib/schlafKorrektur.ts) urteilt noch selbst über die Erholung |
+| R-133 | R-146 | Nur genannte Werte, mit Quelle und Urheber | Code | Chat, Knöpfe, Sync | lib/wertBeleg.ts; lib/wertBelegWerkzeuge.ts; lib/engines/zitatPruefung.ts | «Du hast gesagt» wird für Skalenwerte geprüft, nicht für andere Angaben; Werte von vor dem 23.12.2026 haben keine Herkunft |
+| R-134 | R-147 | Anstrengung vom Gerät | Code | Sync | lib/garminActivityDetail.ts (leseSelbstEinschaetzung); lib/rpePruefung.ts | – |
+| R-140 | R-153 | Datenhygiene | Code | Sync, Nachrichten | lib/sportreihe.ts; lib/wetterPlausibel.ts; lib/einheitBeleg.ts; lib/inFolge.ts; lib/engines/einheitAussage.ts | Nächte in Folge stehen gezählt im Kontext, die Antwort dazu prüft niemand |
+| R-141 | R-154 | Fehler ohne Technik | Code | jeder Text | lib/ausgabeFilter.ts; lib/fotoHinweis.ts; lib/coachStil.ts (namensSatz) | – |
 
 Dadurch ändern sich auch Zeilen oben: R-07 setzt der Code jetzt in jedem Weg durch, auch zwischen
 zwei Neuaufbauten. R-35, R-46, R-85, R-87 und R-92 prüft der Chat **vor** dem Speichern statt danach. R-94
