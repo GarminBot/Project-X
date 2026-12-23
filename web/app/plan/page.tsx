@@ -1013,13 +1013,13 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                 ))}
                 {festeRegeln.map((r) => (
                   <li key={`regel-${r.id}`} className="flex items-baseline justify-between gap-3 border-b border-hairline py-2 text-[13.5px] sm:col-span-2">
-                    <span className="text-ink">Feste Regel</span>
+                    <span className="shrink-0 text-ink">Feste Regel</span>
                     <span className="text-right text-muted">{regelText(r).replace(/\d{4}-\d{2}-\d{2}/g, kurzDatum)}</span>
                   </li>
                 ))}
                 {makroWochen.map((w) => (
                   <li key={`makro-${w.montag}`} className="flex items-baseline justify-between gap-3 border-b border-hairline py-2 text-[13.5px]">
-                    <span className="text-ink">Woche ab {kurzDatum(w.montag)}</span>
+                    <span className="shrink-0 text-ink">Woche ab {kurzDatum(w.montag)}</span>
                     <span className="text-right text-muted">{makroInhalt(w)}</span>
                   </li>
                 ))}

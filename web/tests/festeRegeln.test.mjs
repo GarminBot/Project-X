@@ -39,7 +39,7 @@ test("Regeln: Unlesbares faellt weg, zu kurze Woerter auch, und ueber der Grenze
 test("Regeln: der Satz liest sich fuer den Athleten, die Zeile traegt Wortlaut und Kennung", () => {
   assert.equal(regelText(KRAFT_MX[0]), "Kraft nie am selben Tag wie Motocross");
   assert.equal(regelText(eine(paar("beinkraft", "tagDavor", "hart"))[0]), "Schwere Beinkraft nie am Tag vor einer harten Einheit");
-  assert.equal(regelText(eine({ art: "ohne", begriffe: ["Unterarm", "Griffkraft"], in: "kraft" })[0]), "Nie im Plan: unterarm, griffkraft (gilt für Kraft)");
+  assert.equal(regelText(eine({ art: "ohne", begriffe: ["Unterarm", "Griffkraft"], in: "kraft" })[0]), "Nie im Plan: Unterarm, Griffkraft (gilt für Kraft)");
   assert.match(regelZeilen(KRAFT_MX)[0], /«kraft nie am mx tag».*\[kraft-selberTag-mx\]/);
 });
 

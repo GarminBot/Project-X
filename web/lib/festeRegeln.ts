@@ -128,7 +128,7 @@ export function regelText(r: SkelettRegel): string {
     return `${gross(EINHEIT_NAME[r.einheit])} ${LAGE_TEXT[r.lage](bezug)}${zeit}`;
   }
   const wo = r.in ? ` (gilt für ${EINHEIT_NAME[r.in]})` : "";
-  return `Nie im Plan: ${r.begriffe.join(", ")}${wo}${zeit}`;
+  return `Nie im Plan: ${r.begriffe.map(gross).join(", ")}${wo}${zeit}`;
 }
 
 /** Womit eine aeltere Vorgabe dasselbe Thema nennt — fuer aeltereVorgaben. */
