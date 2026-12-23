@@ -226,6 +226,7 @@ const ANDERER_TITEL = {
   "components/einrichten/SchrittKoerper.tsx": /^<input\s+id="e-gewicht"/,
   // Der Kopf des Gespraechs ist ein Absatz. Unter einer Nachricht steht sie als Erstes, vor Videos und Knoepfen.
   "components/CoachChat.tsx": /· dein Coach|^$/,
+  "components/dashboard/Protokoll.tsx": /Dein Coach/,
 };
 
 function falschGesetzt(text, andererTitel) {
@@ -264,12 +265,13 @@ test("Gegenprobe: Fussnote, zugeklappt, abgeschnitten, im i", () => {
 // ── 5. Bausteine: bekommen und zeichnen ─────────────────────────────────────
 
 /** Bausteine, die an jeder Stelle eine `nennung` bekommen (wer keine Garmin-Werte hat, uebergibt null aus der Rechnung). */
-const BEKOMMT = ["BelegZeile", "TagesAchse", "TrainingsBogen", "WochenvergleichZeile", "ModalShell", "Vorbelegung"];
+const BEKOMMT = ["BelegZeile", "Protokoll", "TagesAchse", "TrainingsBogen", "WochenvergleichZeile", "ModalShell", "Vorbelegung"];
 
 /** Wo sie gezeichnet wird: Datei, Funktion. */
 const ZEICHNET = [
   ["components/analytics/klartext/Rahmen.tsx", "Abschnitt"],
   ["components/dashboard/Bausteine.tsx", "BelegZeile"],
+  ["components/dashboard/Protokoll.tsx", "Protokoll"],
   ["components/dashboard/TagesAchse.tsx", "TagesAchse"],
   ["components/dashboard/TagesAchse.tsx", "BlockKarte"],
   ["components/dashboard/TrainingsBogen.tsx", "TrainingsBogen"],
@@ -307,6 +309,10 @@ test("fertiges HTML: mit Garmin unter dem Titel, ohne Garmin kein Wort davon", a
       assert.equal(html.mit[name].match(NACH_TITEL)?.[1], "Garmin Forerunner 965");
       assert.doesNotMatch(html.ohne[name], /Garmin/i);
     });
+  await t.test("Tagesachse: die Nacht steht nicht ueber dem Namen des Morgenlaufs", () => {
+    const mal = (h) => h.match(/Nacht bis 06:30/g)?.length;
+    assert.deepEqual([mal(html.nacht.frueh), mal(html.nacht.spaet)], [1, 2], "einmal in der Liste, am Band nur mit Platz");
+  });
   await t.test("die laufende Woche auf /plan, und nur sie", () => {
     assert.equal(html.mit.wochenband.match(NACH_TITEL)?.[1], "Aus Daten von Garmin Forerunner 965");
     assert.equal(html.mit.wochenband.match(/data-nennung/g).length, 1, "kommende Wochen haben keine Aufzeichnungen");

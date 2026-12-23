@@ -123,4 +123,6 @@ for (const [fall, einheiten] of Object.entries(LISTEN)) {
   html.liste[fall] = zeichne(ActivitiesPanel, { activities: einheiten, last7Dates: [], nurListe: true });
   html.log[fall] = zeichne(ActivityLogPanel, { groups: groupLikelyDuplicateActivities(einheiten), quelleImKopf: gemeinsameNennung(einheiten) != null });
 }
+// Die Nacht im Band: neben einer Einheit gleich nach dem Aufstehen ist kein Platz fuer ihre Beschriftung.
+html.nacht = { frueh: zeichne(TagesAchse, achse), spaet: zeichne(TagesAchse, { ...achse, bloecke: [{ ...achse.bloecke[0], von: 12, bis: 13 }] }) };
 process.stdout.write(JSON.stringify(html));

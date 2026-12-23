@@ -70,8 +70,10 @@ import GarminNennung from "@/components/GarminNennung";
 import {
   GARMIN,
   KEINE_QUELLEN,
+  OHNE_MODELL,
   ausGarminDaten,
   garminDerEinheit,
+  mitGarminDaten,
   quelleDerEinheit,
   quellenAusNamen,
   quellenDerEinheiten,
@@ -1241,6 +1243,7 @@ export default async function Dashboard({
             coachName={coachName}
             zeitzone={profile.timezone}
             stand={new Date().toISOString()}
+            nennung={nennungSeite || connections.some((c) => c.provider === "garmin") ? mitGarminDaten(OHNE_MODELL) : null}
           />
         </div>
       </div>

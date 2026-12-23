@@ -12,6 +12,7 @@
  * hier nicht.
  */
 
+import { leseMarker } from "@/lib/chatMarker";
 import type { Achse } from "@/lib/tagesachse";
 import { dauerText, uhrzeit } from "@/lib/zeitformat";
 
@@ -74,12 +75,11 @@ export function baueProtokoll(achse: Achse, nachrichten: ProtokollNachricht[]): 
   }
 
   for (const n of nachrichten) {
-    e.push({
-      typ: "nachricht",
-      zeit: n.std,
-      von: n.rolle === "user" ? "du" : "coach",
-      text: n.text,
-    });
+    const von = n.rolle === "user" ? "du" : "coach";
+    // Skala, Knoepfe und Quelle haengen als Marker am gespeicherten Text. Bis
+    // zum 23.12.2026 standen sie hier roh da ("[[rpe: 3f2a…]]").
+    const text = von === "coach" ? leseMarker(n.text).text : n.text;
+    if (text) e.push({ typ: "nachricht", zeit: n.std, von, text });
   }
 
   if (achse.jetzt != null) e.push({ typ: "jetzt", zeit: achse.jetzt });

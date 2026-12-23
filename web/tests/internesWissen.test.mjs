@@ -217,6 +217,8 @@ const SICHTBARE_VERWEISE = [
   /\/framework\b/,
   /(?<!Data Privacy |@\/lib\/|\.\/|components\/)\bFramework\b/,
   /\(\d{1,2}\.[1-9]\d?(\.[1-9]\d?)?\)/,
+  // "ein Richtwert aus 15.4", "Maximalkraft nach 8.1" (Rechner, bis 23.12.2026) — ohne Masse und Daten ("nach 2.5 Stunden", "nach 01.03.").
+  /\b(aus|nach|laut|gemäss) \d{1,2}\.[1-9]\d?(\.[1-9]\d?)?(?![\d.]| ?(km|m|kg|g|l|ml|h|%|Std|Stunden?|Min|Minuten|Uhr|Punkte?)\b)/,
   // "Regeln, die du nachlesen kannst" stand bis zum 13.10. in Beschreibung, AGB und Impressum.
   /nachles|nachzules|zum Nachlesen/i,
   /(als|einem) Dokument (im Produkt|stehen)|das Dokument vorsieht/i,

@@ -438,7 +438,7 @@ export default function TagesAchse({
               damit er sich von belegt (schraffiert) und ruhig (Linien)
               unterscheidet. Die Beschriftung steht IM Block auf einem kleinen
               Untergrund; ist er zu schmal dafuer, steht sie wie frueher
-              darueber. Vorher stand hier nur der Text, und das Band darunter
+              darueber, ausser dort beginnt gleich der Name einer Einheit. Vorher stand hier nur der Text, und das Band darunter
               war leer, als haette der Tag um 06:00 begonnen. */}
           {nacht && (
             <>
@@ -450,7 +450,7 @@ export default function TagesAchse({
                   <span className="whitespace-nowrap rounded-[2px] bg-surface px-1 text-[11px] leading-tight text-muted">{nachtText}</span>
                 )}
               </span>
-              {breite(nacht.von, nacht.bis) < 14 && (
+              {breite(nacht.von, nacht.bis) < 14 && (beschriftungen[0]?.left ?? 100) >= 16 && (
                 <span className="absolute left-0 top-[4.5rem] whitespace-nowrap text-[11px] leading-tight text-faint">{nachtText}</span>
               )}
             </>

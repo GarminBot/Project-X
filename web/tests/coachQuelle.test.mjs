@@ -28,6 +28,7 @@ const { leseMarker, ohneCodeMarker, strippeMarker } = await import("../lib/chatM
 const { coachQuelle, mitQuelle, tagesQuelle } = await import("../lib/coachQuelle.ts");
 const { telegramFassung } = await import("../lib/telegramTasten.ts");
 const { whatsappFassung } = await import("../lib/whatsappFassung.ts");
+const { baueProtokoll } = await import("../lib/protokoll.ts");
 const { sendPostWorkoutFeedback } = await import("../lib/sync.ts");
 const { sendMorningBriefing } = await import("../lib/briefing.ts");
 const { checkHealthAlerts } = await import("../lib/healthAlert.ts");
@@ -45,6 +46,17 @@ test("die Quelle steht unter dem Text, und das Modell bekommt sie nie zu sehen",
   assert.equal(leseMarker(roh).quelle, "Garmin Forerunner 965");
   assert.equal(strippeMarker(roh), "Starker Lauf.\n\nMit Daten von Garmin Forerunner 965");
   assert.equal(ohneCodeMarker(roh), "Starker Lauf.");
+});
+
+test("Startseite: vom gespeicherten Text bleibt, was der Coach geschrieben hat", () => {
+  const achse = { bloecke: [], stille: [], nachtBis: null, jetzt: null };
+  const zeigt = (rolle, text) => baueProtokoll(achse, [{ rolle, text, std: 8 }]).map((e) => [e.von, e.text]);
+  assert.deepEqual(
+    zeigt("assistant", "Sauber gelaufen.\n\n[[rpe: 0c5e1a2b-7d44-4f0e-8a31-5b9d3e6f7a01]]\n[[antworten: Gut | Schwer]]\n\n[[quelle: Garmin Forerunner 965]]"),
+    [["coach", "Sauber gelaufen."]],
+  );
+  assert.deepEqual(zeigt("assistant", "[[morgencheck: 2026-12-23]]"), [], "nur Marker: keine leere Blase");
+  assert.deepEqual(zeigt("user", "[[quelle: Garmin]] stimmt das?"), [["du", "[[quelle: Garmin]] stimmt das?"]], "was der Athlet schreibt, bleibt stehen");
 });
 
 test("Telegram und WhatsApp: genau einmal, vor der Skala und nicht nochmals im Rueckfall", () => {

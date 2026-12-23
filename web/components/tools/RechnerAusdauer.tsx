@@ -357,7 +357,7 @@ export function BrickRechner() {
           <Hinweistext>Minuten für Laufen und Rad eingeben.</Hinweistext>
         )}
         <Fussnote>
-          Laufen ist Stossbelastung mit exzentrischem Anteil, Rad nicht — der Faktor ist ein Richtwert aus 15.4, keine validierte Konstante. Für den Wochenvolumen-Sprung zählt die Beinlast, nicht die Gesamtstunden.
+          Laufen ist Stossbelastung mit exzentrischem Anteil, Rad nicht — der Faktor ist ein Richtwert, keine validierte Konstante. Für den Wochenvolumen-Sprung zählt die Beinlast, nicht die Gesamtstunden.
         </Fussnote>
       </div>
     </Abschnitt>
