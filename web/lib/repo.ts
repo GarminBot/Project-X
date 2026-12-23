@@ -3753,6 +3753,26 @@ export async function getPlannedWorkouts(userId: string) {
     .orderBy(plannedWorkouts.date, slotSortSql);
 }
 
+/** Der Stand ab einem Tag, nur was das Aenderungsprotokoll vergleicht (lib/planProtokoll.ts). Kein Anzeige-Pfad. */
+export async function getPlanStandAb(userId: string, ab: string) {
+  return db
+    .select({
+      id: plannedWorkouts.id,
+      date: plannedWorkouts.date,
+      slot: plannedWorkouts.slot,
+      title: plannedWorkouts.title,
+      detail: plannedWorkouts.detail,
+      sessionTyp: plannedWorkouts.sessionTyp,
+      durationMin: plannedWorkouts.durationMin,
+      arbeitMin: plannedWorkouts.arbeitMin,
+      startTime: plannedWorkouts.startTime,
+      herkunft: plannedWorkouts.herkunft,
+    })
+    .from(plannedWorkouts)
+    .where(and(eq(plannedWorkouts.userId, userId), gte(plannedWorkouts.date, ab)))
+    .orderBy(plannedWorkouts.date, slotSortSql);
+}
+
 /** Mehrere geplante Einheiten auf einmal — fuer den Push auf ein Ziel. */
 export async function getPlannedWorkoutsByIds(userId: string, ids: string[]) {
   if (ids.length === 0) return [];

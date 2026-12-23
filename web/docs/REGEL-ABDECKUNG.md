@@ -128,3 +128,26 @@ nur in der Anweisung. **Rang:** Stufe 1 bis 5 nach R-107.
 | R-96 | R-109 | MX-Reize nach Zahl der Fahrtage | Validator | 3 | Wochenplan | lib/plan.ts:427; lib/wochenvertrag.ts:872 | mxLuecke meldet nur fehlende Reize; Tagesziel, MX-Bausteine und Strukturwiederholung sind Prompt-Text (lib/mx.ts:447). |
 | R-97 | R-110 | Limiter-Gespräch nach Test, ein Fokus im Gedächtnis | gerechneter Kontext | 5 | keiner | lib/limiter.ts:58; lib/coach.ts:4238 | Ob Gespräch und Gedächtniseintrag stattfinden, prüft niemand. |
 | R-98 | R-111 | MX Plan B je Fahrtag, Nachfrage, Absage baut um | Code | 2 | Wochenplan, Fortschreibung, Chat | lib/fahrtagAntwort.ts:68; lib/plan.ts:2741 | Fehlender Plan B ist nur Hinweis (lib/planSanity.ts:1841); Technik zuerst beim nächsten Fahrtag nicht geprüft. |
+
+## Nachtrag: Stand nach Phase 1 der Stabilisierung (23.12.2026)
+
+Die Tabelle oben ist der Stand davor. Phase 1 hat diese Regeln gebaut:
+
+| Fynn | Repo | Regel | Durchsetzung | Auslöser | Beleg | Noch offen |
+|---|---|---|---|---|---|---|
+| R-107 | R-120 | Rangfolge der Regeln | Code | Wochenplan, Fortschreibung, Chat | lib/planAenderung.ts; lib/aenderungsQuelle.ts | Ein Trainer ist nirgends als Feld hinterlegt (kommt mit R-114); die Quelle «trainer» ist nur vorgesehen |
+| R-108 | R-121 | Ein Weg für jede Planänderung | Code | alle | lib/planAenderungNetz.ts; lib/planProtokoll.ts; lib/planMeldung.ts | Der Neuaufbau speichert einen Verstoss, der auch den zweiten Versuch überlebt, und hält ihn als Konflikt fest |
+| R-109 | R-122 | Krankheit als Zustand | Code | alle | lib/krankheit.ts; lib/krankheitSperre.ts; lib/krankheitAblauf.ts | Ob ein Symptom aus dem Gespräch erfasst wird, hängt am Modell; der tägliche Merk-Lauf fängt einen Teil auf |
+| R-110 | R-123 | Rückfall und Sperrliste | Code | alle | lib/beschwerdeRueckkehr.ts; lib/bausteinSperre.ts | – |
+| R-111 | R-124 | Wiederaufbau | Code | alle | lib/beschwerdeRueckkehr.ts | – |
+| R-112 | R-125 | Messbare Zielgrössen und Geräte | Validator, gerechneter Kontext | Wochenplan, Chat | lib/messbar.ts; lib/planSanity.ts | Ohne Aufzeichnung und ohne Angabe bleibt unbekannt, was er sieht |
+| R-113 | R-126 | Umrechnung und Plausibilität der Schwelle | Code | Chat, Sync | lib/schwellenPruefung.ts; lib/startwerte.ts | Alte Werte aus dem früheren Faktor rechnet niemand von selbst um |
+| R-119 | R-132 | Eine Auswertung pro Einheit | Code | Sync | lib/auswertungReif.ts; lib/einheitBeleg.ts; lib/doppeltagZuordnung.ts | – |
+| R-123 | R-136 | Ausgabefilter | Code | jeder Text | lib/ausgabeFilter.ts | Nur der Filter; Vorlieben, Zähler und die 6-Stunden-Regel gehören zu Phase 2 |
+
+Dadurch ändern sich auch Zeilen oben: R-07 setzt der Code jetzt in jedem Weg durch, auch zwischen
+zwei Neuaufbauten. R-35, R-46, R-85, R-87 und R-92 prüft der Chat **vor** dem Speichern statt danach. R-94
+sperrt zusätzlich bis zur bestätigten Abklärung.
+
+**Validator:** Die Punkte 21 bis 26 sind gebaut (Gesundheitszustand, Sperrliste, Wiederaufbau, messbare
+Vorgaben, Bänder, Schwellenstatus). 27 bis 32 gehören zu Phase 2 und 3.

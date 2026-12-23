@@ -20,9 +20,9 @@
 // selten (der Neuaufbau hat eine Sperre) und kostet nur die Zuordnung, keinen Inhalt.
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { and, asc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt } from "drizzle-orm";
 import { db } from "@/db";
-import { planAenderungen, plannedWorkouts } from "@/db/schema";
+import { planAenderungen } from "@/db/schema";
 import { STUFE_DER_QUELLE, type AenderungsQuelle } from "./aenderungsQuelle";
 import { STARTWERTE } from "./startwerte";
 import { shiftIsoDate, todayIsoZurich } from "./time";
@@ -107,22 +107,9 @@ export const imGespraech = <T>(fn: () => Promise<T>): Promise<T> => gespraech.ru
 
 async function liesStand(userId: string): Promise<ProtokollZeile[] | null> {
   try {
-    return await db
-      .select({
-        id: plannedWorkouts.id,
-        date: plannedWorkouts.date,
-        slot: plannedWorkouts.slot,
-        title: plannedWorkouts.title,
-        detail: plannedWorkouts.detail,
-        sessionTyp: plannedWorkouts.sessionTyp,
-        durationMin: plannedWorkouts.durationMin,
-        arbeitMin: plannedWorkouts.arbeitMin,
-        startTime: plannedWorkouts.startTime,
-        herkunft: plannedWorkouts.herkunft,
-      })
-      .from(plannedWorkouts)
-      .where(and(eq(plannedWorkouts.userId, userId), gte(plannedWorkouts.date, shiftIsoDate(todayIsoZurich(), -1))))
-      .orderBy(asc(plannedWorkouts.date), asc(plannedWorkouts.slot));
+    // Die Plan-Tabelle liest nur lib/repo.ts; dynamisch, weil repo.ts dieses Modul laedt.
+    const { getPlanStandAb } = await import("./repo");
+    return await getPlanStandAb(userId, shiftIsoDate(todayIsoZurich(), -1));
   } catch (err) {
     console.error(`Planprotokoll ${userId}: Stand nicht lesbar:`, err);
     return null;

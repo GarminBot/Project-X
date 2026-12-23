@@ -3,7 +3,8 @@
 import { alsGemeldetMarkieren, raeumePlanProtokollAuf, ungemeldeteAenderungen } from "./planProtokoll";
 import { planMeldungText } from "./planMeldung";
 import { darfProaktiv } from "./budget";
-import { getPlannedWorkouts } from "./repo";
+import { ladePlanSicht } from "./plan";
+import { getAthleteProfile } from "./repo";
 import { zonenTeile } from "./time";
 
 export const PLAN_MELDUNG_KIND = "plan-aenderung";
@@ -14,7 +15,10 @@ export async function pflegePlanMeldung(userId: string, heute: string): Promise<
     await raeumePlanProtokollAuf(userId);
     const offen = await ungemeldeteAenderungen(userId);
     if (offen.length === 0) return null;
-    const text = planMeldungText(offen, await getPlannedWorkouts(userId), heute);
+    // Verglichen wird mit dem, was er auf /plan sieht: liegt ein Rennen oder eine Verabredung auf dem
+    // Tag, ist die Einheit darunter keine Nachricht wert.
+    const sicht = await ladePlanSicht(userId, await getAthleteProfile(userId));
+    const text = planMeldungText(offen, sicht.tage, heute);
     const ids = offen.map((e) => e.id);
     if (!text) {
       await alsGemeldetMarkieren(userId, ids);
