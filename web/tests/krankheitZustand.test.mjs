@@ -48,7 +48,10 @@ test("S-14: keine Antwort, drei Tage und eine sehr gute Nacht spaeter ist der Pl
     assert.match(krankheitsNachfrage(k, heute), /in EINEM kurzen Satz/, heute);
     const plan = wendeKrankheitAn(WOCHE(heute), k, { heute }).zeilen;
     assert.deepEqual(plan.filter((x) => x.date < k.freiAb).map((x) => x.sessionTyp), ["ruhe", "ruhe"], heute);
-    assert.ok(plan.every((x) => x.date >= k.einstieg.intensitaetAb || (x.sessionTyp !== "schwelle" && !/Steigerung/.test(x.detail))), heute);
+    // Im GANZEN Plan, nicht nur bis zum fruehesten Tag: ohne sein Ja rueckt eine harte Einheit sonst naeher.
+    const spaeter = { ...WOCHE(heute).find((x) => x.sessionTyp === "schwelle"), date: "2027-01-30" };
+    const alles = [...plan, ...wendeKrankheitAn([spaeter], k, { heute }).zeilen];
+    assert.ok(alles.every((x) => x.sessionTyp !== "schwelle" && !/Steigerung/.test(x.detail)), heute);
   }
   assert.equal(krankheitAus([...HUSTEN, nacht], "2027-01-09").zustand, "freigabeOffen", "seit zwei Tagen kein Symptom gemeldet, aber auch kein Ja");
 });
@@ -221,12 +224,13 @@ test("im gespeicherten Plan weicht auch Abgemachtes, feste Termine bleiben, und 
   await setze(20, "Schwelle 4×8", "schwelle", { vereinbart: true });
   await db.insert(healthMetrics).values({ userId: id, date: heute, source: "Apple Health", tagesDetail: { symptome: { Fieber: 3 } } });
   const ersetzt = await setzeKrankheitDurch(id, { heute, ohneUhr: true });
-  assert.equal(ersetzt.length, 3, ersetzt.join(" | "));
+  assert.equal(ersetzt.length, 4, ersetzt.join(" | "));
   const zeilen = async () => (await repo.getPlannedWorkouts(id)).filter((w) => w.date >= heute).map((w) => [w.date, w.title, w.slot, w.pinned]);
   assert.deepEqual(await zeilen(), [
     [heute, "Ruhetag", "ganztags", false],
     [tag(1), "Ruhetag", "ganztags", false],
-    [tag(20), "Schwelle 4×8", "ganztags", true],
+    // Ohne sein Ja steht im ganzen Plan nichts ueber locker, auch in drei Wochen nicht. Er erfaehrt es (lib/planMeldung.ts).
+    [tag(20), "Lockere Einheit", "ganztags", false],
   ]);
   assert.deepEqual(await setzeKrankheitDurch(id, { heute, ohneUhr: true }), []);
   assert.deepEqual(krankheitsFenster(krankheitAus([krank(heute, "Fieber")], heute), heute).ruheVor, tag(3));

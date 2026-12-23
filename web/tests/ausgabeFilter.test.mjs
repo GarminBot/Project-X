@@ -1,4 +1,4 @@
-// Der letzte Blick auf einen Coach-Text (lib/ausgabeFilter.ts, R-123 und R-141,
+// Der letzte Blick auf einen Coach-Text (lib/ausgabeFilter.ts, R-136 und R-154,
 // 23.12.2026): Werkzeug- und Feldnamen heraus, das Innenleben umgeformt, und ein
 // verdorbener Text als Befund, der eine neue Antwort verlangt.
 //

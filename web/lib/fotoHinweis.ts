@@ -1,6 +1,6 @@
 // Was zu einem Foto aus dem Messenger gehoert — getrennt nach WER es liest.
 //
-// ── WARUM (F-24, R-141, 23.12.2026) ────────────────────────────────────────
+// ── WARUM (F-24, R-154, 23.12.2026) ────────────────────────────────────────
 //
 // Das Referenzmass fuer Portionsgroessen hing bis dahin als «(Hinweis für
 // dich: …)» an der Nachricht des Athleten. Damit stand eine Anweisung an den

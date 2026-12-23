@@ -161,7 +161,7 @@ test("die Trinkmenge rechnet mit der umgerechneten Temperatur, ohne Abruf", asyn
   assert.deepEqual(b, { tempC: 1, feuchtePct: null, quelle: "session", indoor: false });
 });
 
-// ── Nur der Wetterdienst, nie der Sensor (R-140, 23.12.2026) ────────────────
+// ── Nur der Wetterdienst, nie der Sensor (R-153, 23.12.2026) ────────────────
 //
 // Der Sensor der Uhr misst Handgelenk, Jackenaermel und Sonne: im Winter 25 °C.
 // Garmins Wetter-Endpunkt und die Wettermeldung in der FIT-Datei kommen von einem

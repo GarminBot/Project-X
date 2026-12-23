@@ -1,6 +1,6 @@
 /**
  * Der letzte Blick auf einen Coach-Text, bevor ein Athlet ihn liest.
- * (R-123 und R-141, 23.12.2026)
+ * (R-136 und R-154, 23.12.2026)
  *
  * ── DER ANLASS ──────────────────────────────────────────────────────────────
  * In 60 Tagen Produktion standen vereinzelt Namen aus dem Maschinenraum in

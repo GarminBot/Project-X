@@ -1,4 +1,4 @@
-// Der Hinweis zu Portionsgroessen (F-24, R-141, 23.12.2026).
+// Der Hinweis zu Portionsgroessen (F-24, R-154, 23.12.2026).
 //
 // Bis dahin hing er an der Nachricht des Athleten und stand so im Verlauf: 15 Mal in der
 // Produktion, auch unter dem Screenshot eines Trainingsplans. Er ist eine Anweisung an den

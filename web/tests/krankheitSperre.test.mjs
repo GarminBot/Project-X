@@ -41,7 +41,8 @@ const AN = { heute: HEUTE };
 // Bis zum 23.12.2026 galt nach dem Stopp eine feste Woche ohne Intensitaet.
 test("der Fall: Husten offen, also Ruhe bis 23.12. und ein Wiedereinstieg so lang wie die Krankheit", () => {
   assert.equal(husten.lage, "unterhalb");
-  assert.deepEqual(krankheitsFenster(husten, HEUTE), { ruheVor: "2026-12-24", kurzAb: "2026-12-24", kurzVor: "2026-12-26", lockerVor: "2026-12-28", bisAbklaerung: false });
+  // Freigegeben hat er nicht: im ganzen Plan nichts ueber locker, der 28. ist nur das frueheste Datum fuer den Satz an ihn.
+  assert.deepEqual(krankheitsFenster(husten, HEUTE), { ruheVor: "2026-12-24", kurzAb: "2026-12-24", kurzVor: "2026-12-26", lockerVor: "9999-12-31", bisAbklaerung: false, bisFreigabe: true, fruehestens: "2026-12-28" });
   const plan = [
     z("2026-12-23", "Lockere Ausfahrt — Antritte am Ende", "z1z2"),
     z("2026-12-24", "Schwelle — Sweet-Spot-Intervalle", "schwelle"),
@@ -49,16 +50,18 @@ test("der Fall: Husten offen, also Ruhe bis 23.12. und ein Wiedereinstieg so lan
     z("2026-12-31", "Schwelle — Bakken-Kurzintervalle", "schwelle"),
   ];
   const v = krankheitsVerstoesse(plan, husten, { heute: HEUTE });
-  assert.equal(v.length, 2, v.join("\n"));
+  assert.equal(v.length, 3, v.join("\n"));
   assert.match(v[0], /23\.12\..*Ruhetag/);
   assert.match(v[1], /24\.12\..*bis und mit 25\.12\. nur kurz und locker/);
+  assert.match(v[2], /31\.12\..*keine Intensität bevor er bestätigt, dass er 48 Stunden beschwerdefrei ist/);
   const r = wendeKrankheitAn(plan, husten, AN);
   assert.deepEqual(r.zeilen.map((x) => [x.date, x.title, x.sessionTyp]), [
     ["2026-12-23", "Ruhetag", "ruhe"],
     ["2026-12-24", "Lockere Ausfahrt", "z1z2"],
     ["2026-12-26", "Kraft leicht", "kraft"],
-    ["2026-12-31", "Schwelle — Bakken-Kurzintervalle", "schwelle"],
+    ["2026-12-31", r.zeilen[3].title, "z1z2"],
   ]);
+  assert.doesNotMatch(r.zeilen[3].title, /^Schwelle/);
   assert.deepEqual([r.zeilen[0].durationMin, r.zeilen[0].startTime, r.zeilen[0].watchEligible, r.zeilen[0].watchSport], [0, null, false, undefined]);
   assert.deepEqual(krankheitsVerstoesse(r.zeilen, husten, { heute: HEUTE }), [], "nach der Sperre bleibt kein Verstoss");
 });
@@ -83,9 +86,13 @@ test("Gespeichertes, Wettkampf, Vergangenes und heute schon Trainiertes fasst de
 test("oberhalb des Halses: locker geht, Intensitaet nicht; gesund gemeldet: nichts", () => {
   assert.equal(schnupfen.lage, "oberhalb");
   // Einen Tag Schnupfen: fruehestens ab dem 24. frei, dann drei Tage Einstieg (einer davon kurz).
-  assert.deepEqual(krankheitsFenster(schnupfen, HEUTE), { ruheVor: null, kurzAb: "2026-12-25", kurzVor: "2026-12-26", lockerVor: "2026-12-28", bisAbklaerung: false });
+  assert.deepEqual(krankheitsFenster(schnupfen, HEUTE), { ruheVor: null, kurzAb: "2026-12-25", kurzVor: "2026-12-26", lockerVor: "9999-12-31", bisAbklaerung: false, bisFreigabe: true, fruehestens: "2026-12-28" });
   const plan = [z(HEUTE, "Lockerer Lauf", "z1z2"), z("2026-12-23", "VO2max", "hit", { watchSport: "running" }), z("2026-12-28", "VO2max", "hit")];
-  assert.deepEqual(wendeKrankheitAn(plan, schnupfen, AN).zeilen.map((x) => x.sessionTyp), ["z1z2", "z1z2", "hit"]);
+  assert.deepEqual(wendeKrankheitAn(plan, schnupfen, AN).zeilen.map((x) => x.sessionTyp), ["z1z2", "z1z2", "z1z2"]);
+  // Kopfweh allein verfaellt nach einem Tag: das sperrt nur die naechsten zwei Tage, nicht den ganzen Plan.
+  const kopfweh = krankheitAus([{ date: HEUTE, tagesDetail: { symptome: { Kopfschmerzen: 2 } } }], HEUTE);
+  assert.deepEqual([kopfweh.lage, krankheitsFenster(kopfweh, HEUTE).bisFreigabe], ["oberhalb", false]);
+  assert.deepEqual(wendeKrankheitAn(plan, kopfweh, AN).zeilen.map((x) => x.sessionTyp), ["z1z2", "z1z2", "hit"]);
   assert.doesNotMatch(krankheitsAuftrag(schnupfen, HEUTE), /KEIN Training/);
   const gesund = krankheitAus([{ date: "2026-12-10", tagesDetail: { symptome: { Husten: 2 } } }], HEUTE);
   assert.equal(gesund.lage, "keine");
@@ -107,7 +114,7 @@ test("der Auftrag nennt die Tage und keine Regelnummer", () => {
   assert.match(t, /Bis und mit 23\.12\.: KEIN Training/);
   assert.match(t, /Ab 24\.12\. nur locker/);
   assert.match(t, /Vom 24\.12\. bis und mit 25\.12\.: kurz und locker/);
-  assert.match(t, /bis und mit 27\.12\. keine Schwelle/);
+  assert.match(t, /im ganzen Plan keine Schwelle.*erst er selbst frei, wenn er 48 Stunden beschwerdefrei war/);
   assert.match(t, /geht vor vereinbarten Ruhetagen, Wochenzahlen und Makroplan/);
   assert.doesNotMatch(t, /R-\d|Abschnitt|docs/);
 });

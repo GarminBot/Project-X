@@ -839,7 +839,7 @@ ${ernaehrungOut.text}</jetzt>` },
                   liste: normalisiereBeschwerden((await getAthleteProfile(user.sub)).beschwerden),
                   heute: todayIsoZurich(),
                 }));
-            // Und ein VERDORBENER Text (R-141, 23.12.2026) — siehe lib/chatbot.ts.
+            // Und ein VERDORBENER Text (R-154, 23.12.2026) — siehe lib/chatbot.ts.
             const ausgabe = nachgefasst ? null : neuErzeugen(rundenText, athletenText);
             if (!nachgefasst && (planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe)) {
               nachgefasst = true;
@@ -1058,7 +1058,7 @@ ${ernaehrungOut.text}</jetzt>` },
         // dauerhaft kaputt (siehe lib/conversation.ts). Der Ersatztext sagt
         // ehrlich, dass es schiefging, statt Erfolg vorzutäuschen.
         // Rueckfall und Abschluss sind gestreamt und lassen sich nicht zuruecknehmen;
-        // gespeichert wird trotzdem nur, was lesbar ist (R-141).
+        // gespeichert wird trotzdem nur, was lesbar ist (R-154).
         fullReply = notfassung(fullReply, athletenText);
         if (!fullReply.trim()) {
           fullReply =

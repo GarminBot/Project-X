@@ -1,4 +1,4 @@
-// Ein verdorbener Coach-Text wird neu erzeugt statt verschickt (R-141, 23.12.2026)
+// Ein verdorbener Coach-Text wird neu erzeugt statt verschickt (R-154, 23.12.2026)
 // — ueber die echten Wege: Messenger-Chat (askCoach) und die ungefragten Nachrichten
 // (proaktiveWerkzeugRunde), mit einem Ersatz fuer das Modell. Die Regeln selbst:
 // ausgabeFilter.test.mjs. Dazu: was gespeichert wird, ist bereinigt.

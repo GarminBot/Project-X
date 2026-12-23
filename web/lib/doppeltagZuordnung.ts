@@ -1,5 +1,5 @@
 /**
- * Welche geplante Einheit gehoert zu welcher Aufzeichnung? (R-119, 23.12.2026)
+ * Welche geplante Einheit gehoert zu welcher Aufzeichnung? (R-132, 23.12.2026)
  *
  * ── DER ANLASS ──────────────────────────────────────────────────────────────
  * Die Rueckmeldung nach dem Training nahm immer die ERSTE Einheit des Tages. Am

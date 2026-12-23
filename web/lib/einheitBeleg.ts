@@ -1,6 +1,6 @@
 /**
  * Woran wir eine schon ausgewertete Einheit wiedererkennen, wenn ihre Zeile weg
- * ist (R-140, 23.12.2026).
+ * ist (R-153, 23.12.2026).
  *
  * ── DER ANLASS ──────────────────────────────────────────────────────────────
  * Ob es zu einer Einheit schon eine Rueckmeldung gab, stand bisher nur an ihrer

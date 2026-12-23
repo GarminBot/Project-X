@@ -31,7 +31,7 @@ import { shiftIsoDate } from "./time";
 
 /** Oberhalb des Halses, ohne dass etwas offen bleibt (Kopfweh): so weit voraus wie die 48 h unterhalb. */
 const OBERHALB_TAGE = 2;
-/** «Erst nach der Abklaerung»: kein Datum, also jeder Tag, der im Plan steht. */
+/** «Erst nach seiner Freigabe» oder «nach der Abklaerung»: kein Datum, also jeder Tag, der im Plan steht. */
 const OHNE_ENDE = "9999-12-31";
 const GESPERRT: ReadonlySet<Baustein> = new Set<Baustein>(["sprint", "sprung", "schwereKraft"]);
 
@@ -45,25 +45,42 @@ export type KrankheitsFenster = {
   lockerVor: string;
   /** Die Sperre endet nicht mit einem Tag, sondern mit der bestaetigten Abklaerung. */
   bisAbklaerung: boolean;
+  /**
+   * Er hat noch nicht freigegeben: im GANZEN Plan steht nichts ueber locker, nicht nur bis zum
+   * fruehesten Tag (R-122). In der Probe mit echten Plaenen vom 23.12.2026 blieben sonst eine
+   * Schwelle und ein VO2max stehen, die mit seinem Schweigen von Tag zu Tag naeher rueckten.
+   * Seine Freigabe loest den Neuaufbau aus (lib/krankheitAblauf.ts freigegeben).
+   */
+  bisFreigabe: boolean;
+  /** Fuer den Satz an ihn: so frueh kann Intensitaet zurueckkommen, wenn er heute freigibt; null = kein Datum. */
+  fruehestens: string | null;
 };
 
-type Lage = Pick<KrankheitsLage, "lage" | "freiAb" | "einstieg">;
+type Lage = Pick<KrankheitsLage, "lage" | "freiAb" | "einstieg" | "offenSeit" | "zustand">;
+
+/** Offen oder ohne seine Freigabe. Kopfweh von heute verfaellt von selbst und zaehlt nicht. */
+const ohneFreigabe = (k: Lage): boolean => k.offenSeit != null || k.zustand === "freigabeOffen";
 
 export function krankheitsFenster(k: Lage, heute: string): KrankheitsFenster | null {
   const ruheVor = k.lage === "unterhalb" ? k.freiAb : null;
   if (k.einstieg) {
     const ab = k.einstieg.intensitaetAb;
     const mindestens = k.lage === "oberhalb" ? shiftIsoDate(heute, OBERHALB_TAGE) : "";
+    const fruehestens = ab == null ? null : ab > mindestens ? ab : mindestens;
+    const bisFreigabe = ab != null && ohneFreigabe(k);
     return {
       ruheVor,
       kurzAb: k.einstieg.ab,
       kurzVor: k.einstieg.kurzVor,
-      lockerVor: ab == null ? OHNE_ENDE : ab > mindestens ? ab : mindestens,
+      lockerVor: bisFreigabe ? OHNE_ENDE : (fruehestens ?? OHNE_ENDE),
       bisAbklaerung: ab == null,
+      bisFreigabe,
+      fruehestens,
     };
   }
-  if (ruheVor) return { ruheVor, kurzAb: null, kurzVor: null, lockerVor: shiftIsoDate(ruheVor, STARTWERTE.krankheit.wiedereinstiegMinTage), bisAbklaerung: false };
-  if (k.lage === "oberhalb") return { ruheVor: null, kurzAb: null, kurzVor: null, lockerVor: shiftIsoDate(heute, OBERHALB_TAGE), bisAbklaerung: false };
+  const ohneEinstieg = (lockerVor: string): KrankheitsFenster => ({ ruheVor, kurzAb: null, kurzVor: null, lockerVor, bisAbklaerung: false, bisFreigabe: false, fruehestens: lockerVor });
+  if (ruheVor) return ohneEinstieg(shiftIsoDate(ruheVor, STARTWERTE.krankheit.wiedereinstiegMinTage));
+  if (k.lage === "oberhalb") return ohneEinstieg(shiftIsoDate(heute, OBERHALB_TAGE));
   return null;
 }
 
@@ -79,7 +96,7 @@ export function krankOderEinstieg(k: Pick<KrankheitsLage, "zustand">): boolean {
 export function ausnahmeBis(k: Lage, heute: string): string | null | undefined {
   const f = krankheitsFenster(k, heute);
   if (!f) return undefined;
-  return f.bisAbklaerung ? null : shiftIsoDate(f.lockerVor, -1);
+  return f.lockerVor === OHNE_ENDE ? null : shiftIsoDate(f.lockerVor, -1);
 }
 
 /**
@@ -125,6 +142,8 @@ export function krankheitsAuftrag(k: Lage, heute: string): string {
     (kurz ? `- Vom ${tag(f.kurzAb!)} bis und mit ${tag(shiftIsoDate(f.kurzVor!, -1))}: kurz und locker, höchstens ${STARTWERTE.krankheit.kurzMaxMin} Minuten je Einheit.\n` : "") +
     (f.bisAbklaerung
       ? `- ${f.ruheVor ? `Ab ${tag(f.ruheVor)} nur locker` : "Nur locker"}, im ganzen Plan ${OHNE_WAS}: das gibt erst eine Abklärung durch eine Fachperson frei, und die fehlt noch.\n`
+      : f.bisFreigabe
+        ? `- ${f.ruheVor ? `Ab ${tag(f.ruheVor)} nur locker` : "Nur locker"}, im ganzen Plan ${OHNE_WAS}: das gibt erst er selbst frei, wenn er 48 Stunden beschwerdefrei war. Danach entsteht der Plan neu. Nach dem kurzen Teil ist der lockere Umfang wieder normal.\n`
       : `- ${f.ruheVor ? `Ab ${tag(f.ruheVor)} nur locker; bis` : "Bis"} und mit ${tag(shiftIsoDate(f.lockerVor, -1))} ${OHNE_WAS}. Nach dem kurzen Teil ist der lockere Umfang wieder normal.\n`) +
     "- Das geht vor vereinbarten Ruhetagen, Wochenzahlen und Makroplan: weniger ist in diesen Tagen richtig.\n" +
     "- Der Code setzt es durch. Feste Termine bleiben stehen."
@@ -141,7 +160,11 @@ export function krankheitsVerstoss(z: Zeile, k: Lage, o: Opts): string | null {
   if (was === "ruhe") return `${kopf}${warum}, kein Training vor dem ${tag(f.ruheVor!)} Plane einen Ruhetag.`;
   if (was === "kurz") return `${kopf}${warum}, bis und mit ${tag(shiftIsoDate(f.kurzVor!, -1))} nur kurz und locker, höchstens ${STARTWERTE.krankheit.kurzMaxMin} Minuten.`;
   // Das Datum endet selbst mit einem Punkt.
-  const bis = f.bisAbklaerung ? "bevor eine Fachperson es abgeklärt hat." : `vor dem ${tag(f.lockerVor)}`;
+  const bis = f.bisAbklaerung
+    ? "bevor eine Fachperson es abgeklärt hat."
+    : f.bisFreigabe
+      ? "bevor er bestätigt, dass er 48 Stunden beschwerdefrei ist."
+      : `vor dem ${tag(f.lockerVor)}`;
   return was === "locker" ? `${kopf}${warum}, keine Intensität ${bis} Plane locker.` : `${kopf}${warum}, keine Sprints oder Antritte, keine Sprünge und keine schwere Kraft ${bis}`;
 }
 
@@ -179,7 +202,7 @@ export function krankheitsHinweis(k: KrankheitsLage, heute: string): string | nu
   const hart = "Harte Einheiten, Sprints und schwere Kraft";
   const danach = f.bisAbklaerung
     ? `${hart} kommen erst zurück, wenn eine Fachperson es abgeklärt hat. Sag deinem Coach, was sie gesagt hat.`
-    : `${hart} kommen frühestens ab ${tag(f.lockerVor)} zurück.`;
+    : `${hart} kommen frühestens ab ${tag(f.fruehestens ?? f.lockerVor)} zurück.`;
   if (k.zustand === "wiedereinstieg") {
     return `Wiedereinstieg nach deiner Krankheit: ${f.kurzVor && f.kurzVor > heute ? `bis ${tag(shiftIsoDate(f.kurzVor, -1))} kurz und locker, danach locker` : "locker"} im normalen Umfang. ${danach}`;
   }

@@ -171,7 +171,7 @@ export class AnbieterNichtErreichbar extends Error {
  * etwas anfangen kann. Die technische Meldung steht weiterhin im Log und in
  * der Turn-Spur.
  *
- * Seit dem 23.12.2026 ohne das Wort «Modell» (R-141): der Athlet schreibt mit
+ * Seit dem 23.12.2026 ohne das Wort «Modell» (R-154): der Athlet schreibt mit
  * seinem Coach, nicht mit einem Modell (tests/ausfalltexte.test.mjs). Wer hier
  * einen Satz aendert, traegt ihn in FEHLER_SAETZE nach (lib/gleicheNachricht.ts).
  */

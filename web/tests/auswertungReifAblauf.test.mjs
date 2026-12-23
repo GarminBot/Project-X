@@ -1,4 +1,4 @@
-// Die Rueckmeldung nach dem Training wartet auf die zweite Quelle (R-119,
+// Die Rueckmeldung nach dem Training wartet auf die zweite Quelle (R-132,
 // 23.12.2026) — der Ablauf gegen die lokale Datenbank, mit einem Ersatz fuer das
 // Modell. Die Regeln selbst: auswertungReif.test.mjs.
 //
@@ -175,7 +175,7 @@ test("mit Runden verweist der Faktenblock auf die Runden, ohne nicht", () => {
   assert.doesNotMatch(describeCompletedWorkout(einheit, ["Garmin"], [], []), /Soll-Ist/);
 });
 
-// ── R-140: nichts drin, oder schon ausgewertet ──────────────────────────────
+// ── R-153: nichts drin, oder schon ausgewertet ──────────────────────────────
 
 test("eine leere Aufzeichnung loest keine Nachricht aus, die volle danach schon", async () => {
   for (const leer of [

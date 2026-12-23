@@ -219,7 +219,7 @@ export async function proaktiveWerkzeugRunde(p: {
 
   // ── VERDORBEN HEISST: EINMAL NEU ────────────────────────────────────────
   //
-  // Fremde Schriftzeichen oder ein hingeschriebener Werkzeug-Aufruf (R-141,
+  // Fremde Schriftzeichen oder ein hingeschriebener Werkzeug-Aufruf (R-154,
   // 23.12.2026, lib/ausgabeFilter.ts). Der Entwurf geht nicht zurueck, aus
   // demselben Grund wie oben: stuende er im Verlauf, hielte das Modell die
   // Nachricht fuer gesagt. Ohne Werkzeuge, damit nichts doppelt laeuft. Reicht

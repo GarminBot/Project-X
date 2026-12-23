@@ -127,7 +127,7 @@ export function pruefeZerlegung(roh: unknown): Zerlegung | null {
   return { eintraege, anweisungen: textOderNull(r.anweisungen), einschraenkungen: textOderNull(r.einschraenkungen) };
 }
 
-/** Was unter dem Feld steht, wenn das Zerlegen scheitert — der Grund steht im Log (R-141, 23.12.2026). */
+/** Was unter dem Feld steht, wenn das Zerlegen scheitert — der Grund steht im Log (R-154, 23.12.2026). */
 const NICHT_AUFGETEILT = "Das Aufteilen hat gerade nicht geklappt — der Text bleibt so gespeichert.";
 
 /** Der Modellaufruf. Gibt IMMER ein Ergebnis zurueck, wirft nie. */

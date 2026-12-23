@@ -1,5 +1,5 @@
 // Wann eine Einheit ausgewertet wird und zu welcher Planeinheit sie gehoert
-// (R-119, 23.12.2026) — die beiden reinen Module lib/auswertungReif.ts und
+// (R-132, 23.12.2026) — die beiden reinen Module lib/auswertungReif.ts und
 // lib/doppeltagZuordnung.ts. Der Ablauf mit Datenbank: auswertungReifAblauf.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";

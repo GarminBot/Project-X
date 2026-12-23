@@ -1,9 +1,9 @@
 /**
  * Welche offenen Einheiten dieser Lauf NICHT auswertet — der Teil mit
  * Datenbank. Die Regeln stehen in lib/auswertungReif.ts und lib/einheitBeleg.ts:
- *   - es fehlt noch eine Quelle (R-119)
- *   - es steckt nichts zum Auswerten drin (R-140)
- *   - sie ist schon ausgewertet, ihre Zeile kam nur neu herein (R-140)
+ *   - es fehlt noch eine Quelle (R-132)
+ *   - es steckt nichts zum Auswerten drin (R-153)
+ *   - sie ist schon ausgewertet, ihre Zeile kam nur neu herein (R-153)
  *
  * Keiner der drei Faelle setzt eine Notiz an die Zeile: kommt zum Stummel spaeter
  * die volle Aufzeichnung, wuerde sie die Notiz sonst erben und bliebe ohne

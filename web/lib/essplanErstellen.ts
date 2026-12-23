@@ -112,7 +112,7 @@ export async function erstelleEssplan(
 
   const routing = await routeFuerAthlet(userId, "essplan", entscheid.budget, { fremdErlaubt: true });
   if (!schluesselVorhanden(routing.model)) {
-    // Der Grund steht auf /ernaehrung und im Kontext des Coachs: ohne Technik (R-141, 23.12.2026).
+    // Der Grund steht auf /ernaehrung und im Kontext des Coachs: ohne Technik (R-154, 23.12.2026).
     console.error(`Essplan ${userId}: Schluessel fuer ${routing.model} fehlt.`);
     return fehlschlag("Die Erstellung ist gerade nicht verfügbar.", false);
   }

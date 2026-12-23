@@ -1,5 +1,5 @@
 /**
- * Ist eine Einheit vollstaendig genug, um sie auszuwerten? (R-119, 23.12.2026)
+ * Ist eine Einheit vollstaendig genug, um sie auszuwerten? (R-132, 23.12.2026)
  *
  * ── DER ANLASS ──────────────────────────────────────────────────────────────
  * Dieselbe Einheit kommt oft aus zwei Quellen, Minuten auseinander. Der Coach
@@ -94,7 +94,7 @@ export type Reife = {
 };
 
 /**
- * Steckt in der Aufzeichnung ueberhaupt etwas zum Auswerten? (R-140, 23.12.2026)
+ * Steckt in der Aufzeichnung ueberhaupt etwas zum Auswerten? (R-153, 23.12.2026)
  *
  * Der Anlass: zu einer Aufzeichnung mit 0 km und 0 Minuten schrieb der Coach eine
  * Rueckmeldung, als waere trainiert worden. Unter `mindestMin` Minuten, oder ohne

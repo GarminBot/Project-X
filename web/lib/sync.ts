@@ -864,7 +864,7 @@ export async function syncAllProviders(
   // unkommentierte Aktivitäten gibt — ein Aufruf ohne solche ist billig
   // (ein leerer Query) und schadet nicht.
   //
-  // Auch OHNE Abruf in diesem Takt, wenn eine Einheit noch wartet (R-119): sie
+  // Auch OHNE Abruf in diesem Takt, wenn eine Einheit noch wartet (R-132): sie
   // kam per Webhook oder Sync-App, und der naechste Abruf laege Stunden weg.
   try {
     if (attemptedAny || (await wartetEineEinheit(userId))) await sendPostWorkoutFeedback(userId);
@@ -1097,7 +1097,7 @@ export function describeCompletedWorkout(
   const runden = renderRunden(activity.garminDetail, activity.type);
   if (runden) {
     lines.push(runden);
-    // R-119 (23.12.2026): bei 6 x 1000 m sagt der Schnitt der ganzen Einheit
+    // R-132 (23.12.2026): bei 6 x 1000 m sagt der Schnitt der ganzen Einheit
     // nichts ueber die Vorgabe — Einlaufen und Pausen stecken darin.
     lines.push("- Soll-Ist: Vorgaben fuer Tempo, Puls oder Watt an den Runden der Belastung pruefen, nicht am Ø der ganzen Einheit.");
   }
@@ -1399,8 +1399,8 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   if (uncoached.length === 0) return;
   if (await wartetAufAufzeichnung(userId, uncoached)) return;
   // Fehlt noch eine Quelle, die solche Einheiten ueblicherweise liefert, wartet
-  // die Auswertung auf den naechsten Lauf (R-119). Eine leere Aufzeichnung und
-  // eine, die nur neu hereinkam, bekommen keine (R-140). Vor allem Teuren, und je
+  // die Auswertung auf den naechsten Lauf (R-132). Eine leere Aufzeichnung und
+  // eine, die nur neu hereinkam, bekommen keine (R-153). Vor allem Teuren, und je
   // Einheit: die andere des Tages geht trotzdem durch (lib/auswertungReifAblauf.ts).
   const zurueckgestellt = await zurueckgestellteEinheiten(userId, uncoached, 2);
   if (uncoached.every((a) => zurueckgestellt.has(a.id))) return;
@@ -1574,7 +1574,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
 
     const primary = mergeGroupForCoaching(group.activities, quellenReihenfolge);
     // Welche Planeinheit das war — ueber ALLE Aufzeichnungen des Tages verteilt,
-    // nicht einfach die erste des Tages (R-119, lib/doppeltagZuordnung.ts).
+    // nicht einfach die erste des Tages (R-132, lib/doppeltagZuordnung.ts).
     const geplantAmTag = einheitenAmTag(plan, primary.date);
     const zuordnung = ordneTagZu(
       geplantAmTag,

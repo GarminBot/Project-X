@@ -1,4 +1,4 @@
-// Was der Athlet liest, wenn etwas ausfaellt, nennt kein «Modell» (R-141, 23.12.2026).
+// Was der Athlet liest, wenn etwas ausfaellt, nennt kein «Modell» (R-154, 23.12.2026).
 //
 // Er schreibt mit seinem Coach. «Ich komme im Moment nicht an mein Modell ran» und
 // «Kein Zugang zum Modell deepseek/…» erklaeren ihm nichts. Die Technik steht im Log.

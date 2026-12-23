@@ -30,7 +30,7 @@
 // lib/engines/speicherBehauptung.ts, geprueft gegen den gespeicherten Stand
 // (pruefeSpeicherBehauptung unten).
 //
-// Seit dem 23.12.2026 auch ein VERDORBENER Text (R-141, lib/ausgabeFilter.ts):
+// Seit dem 23.12.2026 auch ein VERDORBENER Text (R-154, lib/ausgabeFilter.ts):
 // fremde Schriftzeichen oder ein hingeschriebener Werkzeug-Aufruf. Dann gibt es
 // kein UNVERAENDERT — die vorige Antwort geht auf keinen Fall hinaus.
 

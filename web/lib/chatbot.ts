@@ -207,7 +207,7 @@ async function beantworteOhneModell(userId: string, userText: string): Promise<s
 //
 // bildHinweis: was der Coach zum Bild wissen muss, der Athlet aber nicht
 // geschrieben hat (lib/fotoHinweis.ts). Geht nur in diese eine Anfrage, nie in
-// den Verlauf und nie in die Pruefungen, die seinen Text lesen (R-141).
+// den Verlauf und nie in die Pruefungen, die seinen Text lesen (R-154).
 export async function askCoach(userId: string, userText: string, images: CoachImage[] = [], bildHinweis = ""): Promise<string> {
   // EINE Spur pro eingehender Nachricht. Alles, was daraus an Modell-Aufrufen
   // entsteht — Werkzeug-Runden, Rueckfall, Abschluss-Aufruf — traegt dieselbe
@@ -784,7 +784,7 @@ ${ernaehrungOut.text}</jetzt>` },
             liste: normalisiereBeschwerden((await getAthleteProfile(userId)).beschwerden),
             heute: todayIsoZurich(),
           }));
-      // Und ein VERDORBENER Text (R-141, 23.12.2026): fremde Schriftzeichen oder ein
+      // Und ein VERDORBENER Text (R-154, 23.12.2026): fremde Schriftzeichen oder ein
       // hingeschriebener Werkzeug-Aufruf. Er geht nie hinaus, das Modell schreibt neu.
       const ausgabe = nachgefasst ? null : neuErzeugen(rundenText, userText);
       if (!nachgefasst && (planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe)) {
