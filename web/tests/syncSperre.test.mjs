@@ -170,10 +170,11 @@ test("alle vier Einstiegspunkte gehen ueber die Sperre", async (t) => {
     assert.ok(/mitSyncSperre\(user\.sub, provider,[\s\S]*?warten: true/.test(code), "der Knopf laeuft ohne Sperre");
   });
 
-  await t.test("beide Webhooks warten ebenfalls", () => {
+  await t.test("beide Webhooks warten ebenfalls — und Strava stoesst Garmin nicht mehr an", () => {
     const strava = ohne("../app/api/webhooks/strava/route.ts");
     assert.ok(/mitSyncSperre\(userId, "strava"/.test(strava), "Strava laeuft ohne Sperre");
-    assert.ok(/mitSyncSperre\(userId, "garmin"/.test(strava), "der Garmin-Nachzug laeuft ohne Sperre");
+    // Bis zum 23.12.2026 zog das Strava-Ereignis Garmin nach und loeste die Rueckmeldung aus (lib/stravaGrenze.ts).
+    assert.ok(!/garmin|sendPostWorkoutFeedback/i.test(strava), "das Strava-Ereignis loest wieder mehr aus als seinen eigenen Abruf");
     const whoop = ohne("../app/api/webhooks/whoop/route.ts");
     assert.ok(/mitSyncSperre\(userId, "whoop"/.test(whoop), "WHOOP laeuft ohne Sperre");
   });

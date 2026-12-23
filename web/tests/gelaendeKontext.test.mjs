@@ -63,7 +63,7 @@ async function mitSpur(uid, externalId, route) {
   await db.update(activities).set({ route }).where(and(eq(activities.userId, uid), eq(activities.externalId, externalId)));
 }
 
-test("Spur → Rundlauf → Abstieg: der Kontext rechnet mit, was Strava nie liefert", async (t) => {
+test("Spur → Rundlauf → Abstieg: der Kontext rechnet mit, was keine Quelle als Zahl liefert", async (t) => {
   const uid = await konto();
   t.after(() => db.delete(users).where(eq(users.id, uid)));
   const e = (n, id, extra = {}) => ({
@@ -75,7 +75,7 @@ test("Spur → Rundlauf → Abstieg: der Kontext rechnet mit, was Strava nie lie
     durationMin: 80,
     avgHr: 145,
     avgPaceMinPerKm: 6.7,
-    source: "Strava",
+    source: "Garmin",
     ...extra,
   });
   await repo.upsertActivities(uid, [
@@ -86,10 +86,10 @@ test("Spur → Rundlauf → Abstieg: der Kontext rechnet mit, was Strava nie lie
     e(3, "e", { elevationGainM: 600, distanceKm: 14 }),
   ]);
   // b, c und e sind Rundlaeufe, d ein Punkt-zu-Punkt; a hat keine Spur.
-  await mitSpur(uid, "b", baueRoute(spur(3, true), "strava"));
-  await mitSpur(uid, "c", baueRoute(spur(3, true), "strava"));
-  await mitSpur(uid, "d", baueRoute(spur(6, false), "strava"));
-  await mitSpur(uid, "e", baueRoute(spur(4, true), "strava"));
+  await mitSpur(uid, "b", baueRoute(spur(3, true), "garmin"));
+  await mitSpur(uid, "c", baueRoute(spur(3, true), "garmin"));
+  await mitSpur(uid, "d", baueRoute(spur(6, false), "garmin"));
+  await mitSpur(uid, "e", baueRoute(spur(4, true), "garmin"));
 
   const geladen = await repo.getActivities(uid, 50);
   const nachId = new Map(geladen.map((a) => [a.externalId, a]));
@@ -138,7 +138,7 @@ test("Radfahrer mit einem Lauf: kein Gelaende-Block — flacher Laeufer: nur die
     durationMin: 60,
     avgHr: 140,
     avgPaceMinPerKm: 6,
-    source: "Strava",
+    source: "Garmin",
     elevationGainM: 40,
     ...extra,
   });
@@ -183,9 +183,9 @@ test("Nachtrag: alte Spuren bekommen den Start-Ziel-Abstand, danach findet die A
   const uid = await konto();
   t.after(() => db.delete(users).where(eq(users.id, uid)));
   await repo.upsertActivities(uid, [
-    { externalId: "alt", date: inTagen(-5), title: "Alt", type: "Lauf", distanceKm: 6, durationMin: 40, avgHr: 140, avgPaceMinPerKm: 6.6, source: "Strava", elevationGainM: 150 },
+    { externalId: "alt", date: inTagen(-5), title: "Alt", type: "Lauf", distanceKm: 6, durationMin: 40, avgHr: 140, avgPaceMinPerKm: 6.6, source: "Garmin", elevationGainM: 150 },
   ]);
-  const route = baueRoute(spur(3, true), "strava");
+  const route = baueRoute(spur(3, true), "garmin");
   delete route.startZielM; // eine Spur von vor dem 24.09.2026
   await mitSpur(uid, "alt", route);
   assert.equal((await repo.getActivities(uid, 5))[0].routeStartZielM, null);

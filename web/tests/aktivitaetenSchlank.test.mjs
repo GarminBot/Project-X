@@ -177,8 +177,9 @@ test("der Quellenfilter wirkt unveraendert auf die schlanke Liste", async () => 
     const nurGarmin = await getActivities(id, 500, "Garmin");
     assert.equal(nurGarmin.filter((r) => r.source === "Strava").length, 0, "Strava bleibt gefiltert");
     assert.equal(nurGarmin.length, 3);
+    // Auch OHNE Filter nie eine Strava-Zeile: die sieht nur der Athlet (lib/stravaGrenze.ts, 23.12.2026).
     const alle = await getActivities(id, 500);
-    assert.equal(alle.length, 4);
+    assert.equal(alle.length, 3);
   } finally {
     await weg(id);
   }

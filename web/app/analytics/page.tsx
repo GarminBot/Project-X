@@ -27,6 +27,8 @@ import {
   getActivitySources,
   getAthleteProfile,
   getConnectionOhneToken,
+  getConnections,
+  getStravaEinheitenFuerAnzeige,
   getGarminPrognosen,
   getGarminSnapshots,
   getHealthMetricSources,
@@ -74,6 +76,8 @@ import { datumPunkt, formatWert, glaetten, trend } from "@/lib/svgChart";
 import GarminPanel from "@/components/GarminPanel";
 import PerformanceThresholdsForm from "@/components/analytics/PerformanceThresholdsForm";
 import ActivityLogPanel from "@/components/analytics/ActivityLogPanel";
+import StravaEinheiten from "@/components/StravaEinheiten";
+import { hatDatenquelle } from "@/lib/datenquelle";
 import { Abschnitt, Kennzahlen, Legende, type Farbe, type Kennzahl } from "@/components/analytics/klartext/Rahmen";
 import Erklaerung from "@/components/Erklaerung";
 import KapitelReiter from "@/components/analytics/klartext/KapitelReiter";
@@ -90,7 +94,7 @@ import Leistungsprofil, { LeistungsZonen } from "@/components/analytics/klartext
 import Ernaehrung from "@/components/analytics/klartext/Ernaehrung";
 import PrognoseVerlauf from "@/components/analytics/klartext/PrognoseVerlauf";
 import { ladeEigenePrognose } from "@/lib/eigenePrognoseLaden";
-import { ladeSicht } from "@/lib/sichtgrenze";
+import { imSichtfenster, ladeSicht } from "@/lib/sichtgrenze";
 import { SichtHinweis } from "@/components/SichtHinweis";
 import { eigenePrognoseGrundlage } from "@/lib/eigenePrognose";
 
@@ -129,7 +133,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     getPrimaryActivitySource(user.sub, profile.sourcePriority),
     getPrimaryHealthSource(user.sub, profile.sourcePriority),
   ]);
-  const [healthDays, allActivities, nutrition, garminRow, garminVerlauf, prognoseZeilen, garminVerbindung, eigene] = await Promise.all([
+  const [healthDays, allActivities, nutrition, garminRow, garminVerlauf, prognoseZeilen, garminVerbindung, eigene, verbindungen, stravaAlle] = await Promise.all([
     // Ohne feste Quelle: dieselbe feldweise Ergaenzung wie auf dem Dashboard.
     // Mindestens 120 Tage, damit die Normen (60 Tage) auch am Fensteranfang
     // eine Grundlage haben.
@@ -148,6 +152,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     // Die eigene Prognose samt Verlauf — derselbe Lader wie im Coach-Kontext
     // (lib/eigenePrognoseLaden.ts), damit beide fuer heute dieselbe Zahl sehen.
     ladeEigenePrognose(user.sub, { heute: todayIso, geburtsjahr: profile.birthYear ?? null, verlaufTage: PROGNOSE_MAX_TAGE, sicht: bisSicht }),
+    // Strava steht GETRENNT am Ende der Seite und geht in keine Rechnung ein (lib/stravaGrenze.ts).
+    getConnections(user.sub),
+    getStravaEinheitenFuerAnzeige(user.sub, todayIso),
   ]);
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
   // RF-12: Gewicht ausblenden, solange ein Energie-Verdacht nicht aerztlich
@@ -990,6 +997,26 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     </Abschnitt>
   );
 
+  const stravaEinheiten = stravaAlle.filter((a) => imSichtfenster(a.date, sicht));
+  const stravaAbschnitt =
+    stravaEinheiten.length > 0 || (!sicht.bis && verbindungen.some((v) => v.provider === "strava")) ? (
+      <StravaEinheiten
+        uhrVerbunden={hatDatenquelle(verbindungen)}
+        einheiten={stravaEinheiten.map((a) => ({
+          id: a.id,
+          date: a.date,
+          title: a.title,
+          type: a.type,
+          distanceKm: a.distanceKm,
+          durationMin: a.durationMin,
+          avgHr: a.avgHr,
+          avgPaceMinPerKm: a.avgPaceMinPerKm,
+          source: a.source,
+          externalId: a.externalId,
+        }))}
+      />
+    ) : null;
+
   const leer = (
     <p className="rounded-[10px] border border-dashed border-hairline px-4 py-6 text-[13.5px] text-muted">
       Noch keine Trainings- oder Gesundheitsdaten.{" "}
@@ -1057,6 +1084,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           />
         </>
       )}
+      {stravaAbschnitt}
     </div>
   );
 }

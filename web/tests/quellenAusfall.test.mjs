@@ -79,8 +79,14 @@ test("der Text nennt Quelle, Dauer, Grund und den Weg — und sagt, dass der Coa
   const t = ausfallText(a, "https://sniixx.com/verbindungen");
   assert.match(t, /^⚠️ Seit 2 Tagen kommt von \*\*Strava\*\* nichts mehr an/);
   assert.match(t, /401 Unauthorized/);
-  assert.match(t, /ohne deine neuen Trainings/);
   assert.match(t, /https:\/\/sniixx\.com\/verbindungen/);
+  // Strava liefert dem Coach nichts (lib/stravaGrenze.ts): er plant also nicht «ohne» etwas.
+  assert.doesNotMatch(t, /plane/);
+  const garmin = ausfallText(
+    quellenAusfall("garmin", { fehlerSeit: iso(T0 - 2 * 24 * H), letzterSync: { at: iso(T0), teile: [{ name: "Abruf", ergebnis: "401", fehler: true }] } }, T0),
+    "https://sniixx.com/verbindungen",
+  );
+  assert.match(garmin, /plane derweil ohne deine neuen Trainings/);
   const apple = ausfallText(quellenAusfall("apple_health", { syncApp: { letzterLauf: { at: iso(T0 - 3 * 24 * H) } } }, T0), "https://x/verbindungen");
   assert.match(apple, /Sync-App/);
   // „Beta-Build“ bis zum 29.10.2026: Apple Health ist kein Beta (Fynn), der
@@ -104,10 +110,10 @@ test("nach der Probezeit: ohne «ich plane derweil», solange der Sync laeuft; r
   assert.equal(art(probezeitLage({ ...ANKER, heute: "2026-12-10" }), {}), "voll", "ohne den Schalter ruht nichts");
   assert.equal(ausfallMeldungFuer(null, { syncRuht: false, modellRuht: false }), "voll", "Anker nicht lesbar: wie bisher");
 
-  const strava = quellenAusfall("strava", { fehlerSeit: iso(T0 - 2 * 24 * H), letzterSync: { at: iso(T0), teile: [{ name: "Abruf", ergebnis: "401", fehler: true }] } }, T0);
+  const garmin = quellenAusfall("garmin", { fehlerSeit: iso(T0 - 2 * 24 * H), letzterSync: { at: iso(T0), teile: [{ name: "Abruf", ergebnis: "401", fehler: true }] } }, T0);
   const apple = quellenAusfall("apple_health", { syncApp: { letzterLauf: { at: iso(T0 - 3 * 24 * H) } } }, T0);
   const hc = quellenAusfall("health_connect", { syncApp: { letzterLauf: { at: iso(T0 - 3 * 24 * H) } } }, T0);
-  for (const a of [strava, apple, hc]) {
+  for (const a of [garmin, apple, hc]) {
     const mit = ausfallText(a, "https://x/verbindungen");
     const ohne = ausfallText(a, "https://x/verbindungen", { coachPlant: false });
     assert.match(mit, /plane derweil/, a.provider);

@@ -113,16 +113,12 @@ test("die Aufrufstellen warten auf das Schreiben", async (t) => {
   // schwebende Zusage: auf Vercel endet die Invocation nach der Antwort, und
   // der Schreibvorgang kaeme nie an — ohne dass irgendwo ein Fehler steht.
   const strava = readFileSync(new URL("../lib/strava.ts", import.meta.url), "utf8");
-  const segmente = readFileSync(new URL("../lib/stravaSegments.ts", import.meta.url), "utf8");
 
   await t.test("in strava.ts", () => {
     assert.match(strava, /await protokolliereLimit\(res, "Aktivit/);
   });
-  await t.test("in stravaSegments.ts", () => {
-    assert.match(segmente, /await protokolliereLimit\(res, "Segmente"\)/);
-  });
   await t.test("und es gibt keine Stelle ohne await", () => {
-    for (const [name, quelle] of [["strava.ts", strava], ["stravaSegments.ts", segmente]]) {
+    for (const [name, quelle] of [["strava.ts", strava]]) {
       for (const zeile of quelle.split(String.fromCharCode(10))) {
         if (!zeile.includes("protokolliereLimit(res")) continue;
         // Die Deklaration selbst passt auf dasselbe Muster und ist kein Aufruf.

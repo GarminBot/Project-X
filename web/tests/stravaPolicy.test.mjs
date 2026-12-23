@@ -45,6 +45,9 @@ const { encrypt } = await import("../lib/vault.ts");
 const L = await import("../lib/stravaLoeschung.ts");
 const { stravaFreigabeLebt, stravaAktivitaetBesteht, STRAVA_LISTE_GRENZE } = await import("../lib/strava.ts");
 const { autoSyncAbstandMs, STRAVA_NETZ_ABSTAND_MS } = await import("../lib/sync.ts");
+const { shiftIsoDate, todayIsoZurich } = await import("../lib/time.ts");
+// Relativ statt fest: aelter als sieben Tage loescht der Takt (und tests/stravaGrenze.test.mjs) sie weg.
+const vor = (n) => shiftIsoDate(todayIsoZurich(), -n);
 
 const echtesFetch = globalThis.fetch;
 const angelegt = [];
@@ -129,7 +132,7 @@ test("Webhook statt Polling: Strava hoechstens alle sechs Stunden aus dem Hinter
   // Der Abgleich steht direkt nach dem Speichern, mit demselben Fenster.
   const s = sync.slice(sync.indexOf("export async function syncStravaForUser"));
   assert.ok(
-    vorher(s, "await upsertActivities(userId, items);", "await gleicheStravaLoeschungenAb(userId, items.map((i) => i.externalId), afterUnix);"),
+    vorher(s, "await upsertActivities(userId, items);", "await gleicheStravaLoeschungenAb(userId, geholt.map((i) => i.externalId), afterUnix);"),
     "der Abgleich nach dem Abruf fehlt",
   );
 });
@@ -156,8 +159,11 @@ test("Datenschutzerklaerung: ein Abschnitt zu Strava mit allem, was Policy 2.1 u
   for (const s of [
     "auch die privaten",
     "meldet Strava von selbst",
-    "Sprachmodelle",
-    "Andere Athleten sehen sie nie",
+    // Seit dem 23.12.2026 (lib/stravaGrenze.ts): zwei Zwecke, kein Modell, sieben Tage.
+    "genau zwei Dinge",
+    "Daten von Strava gehen nie an ein Sprachmodell",
+    "Nur du siehst sie",
+    "Nach sieben Tagen löscht Sniixx sie von selbst",
     "Einstellungen › Meine Apps",
     "bestätigt dir das",
     "spätestens nach 48 Stunden",
@@ -183,8 +189,8 @@ test("Bestaetigungstexte: sagen, dass geloescht ist, und bleiben fest", () => {
 
 test("Entzug: ein gefaelschtes Ereignis loescht nichts, ein echtes alles von Strava — und bestaetigt", async () => {
   const id = await athlet();
-  await einheit(id, "Strava", 7001, "2026-12-01");
-  await einheit(id, "Garmin", "garmin-7001", "2026-12-01");
+  await einheit(id, "Strava", 7001, vor(1));
+  await einheit(id, "Garmin", "garmin-7001", vor(1));
 
   strava({ "/athlete": 200 });
   assert.equal(await L.stravaEntzugBestaetigt(id), false, "die Freigabe lebt — das Ereignis war gefaelscht");
@@ -215,8 +221,8 @@ test("eine Bestaetigung je Verbindung: Trennen bei uns und das Echo von Strava s
 
 test("eine bei Strava geloeschte Aktivitaet: weg nach Rueckfrage, bleibt, wenn Strava sie noch hat", async () => {
   const id = await athlet();
-  await einheit(id, "Strava", 111, "2026-12-01");
-  await einheit(id, "Strava", 222, "2026-12-02");
+  await einheit(id, "Strava", 111, vor(2));
+  await einheit(id, "Strava", 222, vor(1));
 
   const aufrufe = strava({ "/activities/222": 200 });
   assert.equal(await L.loescheBeiStravaGeloeschte(id, "111"), true);
@@ -228,10 +234,11 @@ test("eine bei Strava geloeschte Aktivitaet: weg nach Rueckfrage, bleibt, wenn S
 
 test("Abgleich nach dem Abruf: was im Fenster fehlt, ist weg; davor und bei leerer Antwort bleibt alles", async () => {
   const id = await athlet();
-  await einheit(id, "Strava", 411, "2026-12-08");
-  await einheit(id, "Strava", 422, "2026-12-09");
-  await einheit(id, "Strava", 499, "2026-11-20");
-  const afterUnix = Date.UTC(2026, 11, 1) / 1000;
+  await einheit(id, "Strava", 411, vor(1));
+  await einheit(id, "Strava", 422, vor(0));
+  await einheit(id, "Strava", 499, vor(5));
+  // Das Fenster beginnt vor fuenf Tagen, verglichen wird ab vor drei (zwei Tage Rand).
+  const afterUnix = Date.parse(`${vor(5)}T00:00:00Z`) / 1000;
 
   assert.equal(await L.gleicheStravaLoeschungenAb(id, [], afterUnix), 0);
   assert.deepEqual(await kennungen(id, "Strava"), ["411", "422", "499"], "eine leere Antwort hat etwas geloescht");

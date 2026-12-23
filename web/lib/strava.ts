@@ -10,7 +10,7 @@ function appUrl(): string {
 }
 
 /** Die Rechte, um die wir Strava beim Verbinden bitten. */
-export const STRAVA_SCOPE = "read,activity:read_all,activity:write,profile:read_all";
+export const STRAVA_SCOPE = "read,activity:read_all,activity:write";
 
 export function stravaAuthorizeUrl(state: string): string {
   const params = new URLSearchParams({
@@ -18,16 +18,8 @@ export function stravaAuthorizeUrl(state: string): string {
     redirect_uri: `${appUrl()}/api/connections/strava/callback`,
     response_type: "code",
     approval_prompt: "auto",
-    // profile:read_all ist Pflicht fuer /athlete/zones ("Requires profile:read_all",
-    // Strava-Doku) und fuer die DETAILLIERTE Athletenansicht, in der ueberhaupt
-    // erst "shoes"/"bikes" stehen ("Tokens with profile:read_all scope will
-    // receive a detailed athlete representation; all others will receive a
-    // summary representation"). Ohne ihn konnten get_strava_zones und
-    // get_strava_gear nie etwas liefern — get_strava_gear meldete sogar "keine
-    // Ausruestung hinterlegt", was wie ein legitimer Leerzustand aussah.
-    //
-    // ACHTUNG: Strava schreibt den Scope beim Verbinden fest. Wer bereits
-    // verbunden ist, behaelt den alten und muss EINMAL neu verbinden.
+    // profile:read_all (Zonen, Ausruestung) seit dem 23.12.2026 nicht mehr: die Live-Abrufe dafuer
+    // gibt es nicht mehr, und Strava verlangt, nur um das Noetige zu bitten (Policy 2.3).
     //
     // activity:write seit dem 28.09.2026: die Beschreibung nach dem Training
     // (lib/stravaBeschreibung.ts). Strava laesst den Athleten diesen Haken
@@ -116,34 +108,8 @@ type StravaActivity = {
   start_date_local: string; // ISO
   distance: number; // Meter
   moving_time: number; // Sekunden
-  /** Gesamtzeit samt Stopps, Sekunden — steht in derselben Antwort (activities.gesamt_min). */
-  elapsed_time?: number;
   average_heartrate?: number;
-  // ── Leistung ──────────────────────────────────────────────────────────────
-  // Diese Felder stehen in DERSELBEN Antwort (Stravas SummaryActivity), die wir
-  // schon immer abrufen — sie fehlten nur in dieser Typdeklaration und wurden
-  // deshalb nie gelesen. Kein zusätzlicher Aufruf, kein zusätzliches Scope.
-  average_watts?: number;
-  weighted_average_watts?: number; // Normalized Power
-  max_watts?: number;
-  /** true = echter Leistungsmesser. false/fehlend = Strava hat GESCHÄTZT. */
-  device_watts?: boolean;
-  /**
-   * Hoehenmeter bergauf, in Metern. Steht in derselben Antwort wie alles oben
-   * und fehlte bis zum 23.09.2026 in dieser Typdeklaration — genau wie vorher
-   * die Watt. Einen Abstieg liefert Strava nicht.
-   */
-  total_elevation_gain?: number;
 };
-
-/**
- * Hoehenmeter aus der Strava-Liste. 0 ist ein echter Wert (Laufband, Bahn),
- * anders als bei den Watt; unplausibles faellt weg — dieselbe Grenze wie in
- * Migration 0106 und ELE_MAX in lib/gpx.ts.
- */
-export function stravaHoehenmeter(v: unknown): number | null {
-  return typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 9000 ? Math.round(v) : null;
-}
 
 // Stravas interne Typbezeichnungen auf unsere deutschen Labels.
 //
@@ -349,10 +315,6 @@ export async function fetchStravaActivities(accessToken: string, afterUnix: numb
     console.warn(`Strava: unbekannte Aktivitätstypen -> "Sonstiges": ${unbekannt.join(", ")}`);
   }
 
-  // Watt nur übernehmen, wenn sie plausibel sind. 0 heisst bei Strava "kein
-  // Wert" und darf nicht als "0 Watt getreten" in der Datenbank landen.
-  const watt = (v: number | undefined) => (typeof v === "number" && v > 0 && v < 2500 ? Math.round(v) : null);
-
   return raw.map((a) => {
     const distanceKm = a.distance / 1000;
     const durationMin = a.moving_time / 60;
@@ -368,18 +330,11 @@ export async function fetchStravaActivities(accessToken: string, afterUnix: numb
       type: TYPE_MAP[a.type] ?? "Sonstiges",
       distanceKm: Math.round(distanceKm * 100) / 100,
       durationMin: Math.round(durationMin),
-      // Die Gesamtzeit samt Stopps, nur fuer den Wochenumfang (lib/wochenumfang.ts
-      // umfangsMinuten). duration_min bleibt die Bewegungszeit.
-      gesamtMin: typeof a.elapsed_time === "number" && a.elapsed_time > 0 ? Math.round(a.elapsed_time / 60) : null,
       avgHr: a.average_heartrate ? Math.round(a.average_heartrate) : null,
       avgPaceMinPerKm: distanceKm > 0 ? Math.round((durationMin / distanceKm) * 100) / 100 : null,
-      avgWatts: watt(a.average_watts),
-      normalizedWatts: watt(a.weighted_average_watts),
-      maxWatts: watt(a.max_watts),
-      // Nur setzen, wenn Watt vorliegen — sonst stünde bei einer Laufeinheit
-      // "geschätzt: nein" für einen Wert, den es gar nicht gibt.
-      deviceWatts: watt(a.average_watts) != null ? a.device_watts === true : null,
-      elevationGainM: stravaHoehenmeter(a.total_elevation_gain),
+      // Watt, Hoehenmeter, Kalorien, Strecke und Segmente holen wir seit dem 23.12.2026 nicht mehr:
+      // die Liste auf /analytics zeigt sie nicht, und gespeichert wird nur, was sie zeigt
+      // (lib/stravaGrenze.ts).
       source: "Strava" as const,
     };
   });
@@ -506,24 +461,4 @@ export function stravaFreigabeLebt(accessToken: string): Promise<boolean> {
 export function stravaAktivitaetBesteht(accessToken: string, stravaId: string): Promise<boolean> {
   if (!STRAVA_ID.test(stravaId)) return Promise.resolve(false);
   return stravaBestaetigt(`/activities/${stravaId}`, accessToken, "Aktivität prüfen");
-}
-
-export async function stravaRawGet<T>(pfad: string, accessToken: string, wo: string): Promise<T | null> {
-  const res = await anbieterFetch(`https://www.strava.com/api/v3${pfad}`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-  await protokolliereLimit(res, wo);
-  pruefeLimit(res, wo);
-  if (res.status === 404) return null;
-  // 401/403 heisst hier fast immer: das Token wurde vor der Scope-Erweiterung
-  // erteilt. Die rohe Statuszahl half dem Coach nicht weiter — er soll dem
-  // Athleten sagen koennen, was zu tun ist.
-  if (res.status === 401 || res.status === 403) {
-    throw new StravaScopeError(
-      `Fuer "${wo}" fehlt die Profil-Freigabe in Strava. Der Athlet muss Strava auf /verbindungen einmal neu ` +
-        "verbinden — eine bestehende Freigabe laesst sich nicht nachtraeglich erweitern.",
-    );
-  }
-  if (!res.ok) throw new Error(`Strava-Abruf "${wo}" fehlgeschlagen: ${res.status}`);
-  return (await res.json()) as T;
 }

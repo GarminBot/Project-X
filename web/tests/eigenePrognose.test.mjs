@@ -434,16 +434,17 @@ test("die schlanke Abfrage: nur Laeufe, Detailwerte nur als Zahlen, und eine kap
       // Ein Maximalpuls als TEXT im JSON: ein Cast auf float8 wuerde die ganze Abfrage scheitern lassen.
       zeile(userId, lauf({ date: tag(-5), km: 6, sek: 2200, hr: 150, title: "Kaputt" }), { maxHr: "hoch", hoehenmeter: 30, runden: "keine Liste" }),
       zeile(userId, lauf({ date: tag(-400), km: 6, sek: 2200, hr: 150, title: "Zu alt" })),
-      // Strava traegt Hoehenmeter seit dem 23.09.2026 in der Spalte, nie im Detail.
-      { ...zeile(userId, lauf({ date: tag(-6), km: 10, sek: 3000, title: "Strava-Trail", source: "Strava", type: "Lauf" }), null), elevationGainM: 420 },
+      // Polar traegt Hoehenmeter in der Spalte, nie im Detail. Strava steht daneben und faellt weg (lib/stravaGrenze.ts).
+      { ...zeile(userId, lauf({ date: tag(-6), km: 10, sek: 3000, title: "Polar-Trail", source: "Polar", type: "Lauf" }), null), elevationGainM: 420 },
+      zeile(userId, lauf({ date: tag(-4), km: 10, sek: 3000, title: "Nur auf Strava", source: "Strava", type: "Lauf" }), null),
     ]);
     const rows = await getLaeufeFuerPrognose(userId, tag(-365));
-    assert.deepEqual(rows.map((r) => r.title).sort(), ["FTP-Test Lauf", "Kaputt", "Laufrad", "Strava-Trail"], "die SQL-Vorauswahl ist eine OBERMENGE — ueber das Laufrad entscheidet classifySport");
+    assert.deepEqual(rows.map((r) => r.title).sort(), ["FTP-Test Lauf", "Kaputt", "Laufrad", "Polar-Trail"], "die SQL-Vorauswahl ist eine OBERMENGE — ueber das Laufrad entscheidet classifySport");
     const kaputt = rows.find((r) => r.title === "Kaputt");
     assert.equal(kaputt.maxHr, null);
     assert.equal(kaputt.hoehenmeter, 30);
     assert.equal(kaputt.runden, null);
-    assert.equal(rows.find((r) => r.title === "Strava-Trail").hoehenmeter, 420, "die Spalte zaehlt, sonst waere ein Strava-Trail flach");
+    assert.equal(rows.find((r) => r.title === "Polar-Trail").hoehenmeter, 420, "die Spalte zaehlt, sonst waere ein Trail ohne Garmin-Detail flach");
     assert.equal(rows.find((r) => r.title === "FTP-Test Lauf").hoehenmeter, 38, "ohne Spalte das Detail");
     const t = rows.find((r) => r.title === "FTP-Test Lauf");
     assert.equal(t.maxHr, 200);

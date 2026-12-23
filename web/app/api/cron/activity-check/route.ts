@@ -38,9 +38,10 @@
 import { runDueProactiveWork } from "@/lib/proactive";
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { internerAuthHeader } from "@/lib/internalAuth";
-import { getUserIdsForBackgroundWork, raeumeVerarbeiteteUpdates, type ConnectionProvider } from "@/lib/repo";
+import { getUserIdsForBackgroundWork, loescheAlteStravaEinheiten, raeumeVerarbeiteteUpdates, type ConnectionProvider } from "@/lib/repo";
 import { raeumeRechercheCache } from "@/lib/rechercheCache";
 import { raeumeGarminEingang } from "@/lib/garminEingang";
+import { todayIsoZurich } from "@/lib/time";
 import { schuetteFaelligeAus } from "@/lib/empfehlungen";
 import { pruefeRegistrierungen } from "@/lib/registrierungen";
 import { pruefeProbezeitMails } from "@/lib/probezeitMail";
@@ -152,6 +153,14 @@ async function lauf(anfrageUrl: string) {
   // Garmin-Pushes, die sich in zwei Wochen nicht verarbeiten liessen: es sind
   // Gesundheitsdaten, sie bleiben nicht laenger liegen als noetig.
   await raeumeGarminEingang();
+  // Strava-Einheiten höchstens sieben Tage behalten (Policy 6.2, lib/stravaGrenze.ts). Hier und
+  // nicht im Strava-Sync: der ruht bei abgelaufenen Konten, und dort blieben sie sonst liegen.
+  try {
+    const weg = await loescheAlteStravaEinheiten(todayIsoZurich());
+    if (weg > 0) console.info(`Strava-Frist: ${weg} Einheit(en) älter als sieben Tage gelöscht.`);
+  } catch (err) {
+    console.error("Strava-Frist: alte Einheiten nicht gelöscht:", err);
+  }
   // Zeigen die beim Anbieter registrierten Adressen (Telegram-Webhook,
   // Strava-Subscription) noch auf uns? Muss HIER stehen und nicht am
   // jeweiligen Webhook: alle anderen Selbstheilungs-Pfade starten bei einem

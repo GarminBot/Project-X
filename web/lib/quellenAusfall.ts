@@ -148,7 +148,7 @@ export function ausfallMeldungFuer(lage: ProbezeitLage | null, ruht: { syncRuht:
 
 /** Der Text fuer Telegram und den Chat — in der Stimme des Coachs. */
 export function ausfallText(a: Ausfall, verbindungenUrl: string, opts: { coachPlant?: boolean } = {}): string {
-  const plant = opts.coachPlant ?? true;
+  let plant = opts.coachPlant ?? true;
   if (a.art === "sync-app" && a.provider === "health_connect") {
     return (
       `⚠️ ${seitSatz(a)} hat mir die Sync-App keine Werte von Health Connect mehr geschickt.` +
@@ -167,6 +167,8 @@ export function ausfallText(a: Ausfall, verbindungenUrl: string, opts: { coachPl
       `Stand: ${verbindungenUrl}`
     );
   }
+  // Strava liefert dem Coach nichts (lib/stravaGrenze.ts): er plant also nicht «ohne» etwas.
+  if (a.provider === "strava") plant = false;
   const grund = a.fehler ? `\n\nWoran es liegt: „${a.fehler}"` : "";
   return (
     `⚠️ ${seitSatz(a)} kommt von **${a.name}** nichts mehr an — jeder Abruf ist gescheitert.${grund}\n\n` +

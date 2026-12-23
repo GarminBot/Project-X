@@ -1,13 +1,11 @@
 "use client";
 
-// Die Strava-Beschreibung EINER Einheit in ihrer Karte auf dem Dashboard:
-// was Sniixx dort hingeschrieben hat, und die Knoepfe, es zu aendern oder zu
-// entfernen (entschieden am 28.09.2026 — anpassen im Chat UND hier).
+// Die Strava-Beschreibung EINER Einheit in der Liste «Deine Strava-Einheiten»
+// (components/StravaEinheiten.tsx): was Sniixx dort hingeschrieben hat, und
+// die Knoepfe, es zu aendern oder zu entfernen (entschieden am 28.09.2026).
 //
-// Laedt seinen Stand selbst (app/api/activities/[id]/strava). Die Karte davor
-// kennt die Strava-Kopie gar nicht: bei Garmin-Athleten zeigt sie die
-// Garmin-Zeile, und welche Strava-Aktivitaet dazugehoert, entscheidet der
-// Server mit derselben Gruppierung wie das Zusammenfuehren.
+// Laedt seinen Stand selbst (app/api/activities/[id]/strava), sobald man ihn
+// aufklappt. Den Link "View on Strava" traegt die Zeile darueber.
 //
 // Nichts zu zeigen (keine Strava-Aktivitaet, Strava nicht verbunden) heisst:
 // der Block rendert gar nichts — kein leerer Rahmen.
@@ -15,18 +13,10 @@
 import { useEffect, useState } from "react";
 import type { StravaSicht } from "@/lib/stravaBeschreibungAblauf";
 import { MAX_ZUSATZ } from "@/lib/stravaBeschreibung";
-import { STRAVA_ORANGE, VIEW_ON_STRAVA } from "@/lib/stravaMarke";
 
 type Antwort = { ok: boolean; meldung: string; sicht?: StravaSicht };
 
-export default function StravaBeschreibungBlock({
-  activityId,
-  zeigeLink,
-}: {
-  activityId: string;
-  /** "View on Strava" hier zeigen — nur, wenn die Karte ihn nicht schon selbst traegt. */
-  zeigeLink: boolean;
-}) {
+export default function StravaBeschreibungBlock({ activityId }: { activityId: string }) {
   const [sicht, setSicht] = useState<StravaSicht | null>(null);
   const [bearbeiten, setBearbeiten] = useState(false);
   const [zusatz, setZusatz] = useState("");
@@ -68,21 +58,9 @@ export default function StravaBeschreibungBlock({
     }
   }
 
-  const link =
-    zeigeLink && sicht.stravaUrl ? (
-      // Stravas Markenrichtlinien: genau dieser Text, als Link erkennbar
-      // (fett, unterstrichen, Strava-Orange) — lib/stravaMarke.ts.
-      <a href={sicht.stravaUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline" style={{ color: STRAVA_ORANGE }}>
-        {VIEW_ON_STRAVA}
-      </a>
-    ) : null;
-
   const rahmen = (inhalt: React.ReactNode) => (
     <section className="mt-4 border-t border-surface-border pt-3" aria-label="Strava-Beschreibung">
-      <div className="mb-2 flex items-baseline justify-between gap-3">
-        <h4 className="text-[11px] font-medium uppercase tracking-[0.06em] text-faint">Auf Strava</h4>
-        {link && <span className="text-xs">{link}</span>}
-      </div>
+      <h4 className="mb-2 text-[11px] font-medium uppercase tracking-[0.06em] text-faint">Auf Strava</h4>
       {inhalt}
       {meldung && (
         <p role="status" className={`mt-2 text-xs ${meldung.ok ? "text-muted" : "text-amber-700 dark:text-amber-400"}`}>
