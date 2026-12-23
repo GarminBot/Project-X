@@ -1,12 +1,13 @@
 // Daten-Zugriffsschicht — löst lib/mockdata.ts vollständig ab. Jede Funktion
 // ist nach userId gescoped (Row-Level-Trennung, siehe KONZEPT.md §3.2).
 
-import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, notLike, or, sql } from "drizzle-orm";
 import type { InferSelectModel, SQL } from "drizzle-orm";
 import { cache } from "react";
 import { schlafGuete } from "./engines/schlafGuete";
 import { istZyklusMemo } from "./zyklusMemo";
 import { istHarterEintrag } from "./engines/memory";
+import { GARMIN_TRESOR_PRAEFIX } from "./garminWeg";
 import { ERSETZBARE_QUELLEN, ersetztVermerk, istGemerkt } from "./engines/episodisch";
 import { BETREIBER_ROLLE, hatAdminZugang } from "./rollen";
 import { db } from "@/db";
@@ -75,7 +76,7 @@ import type {
 } from "@/db/schema";
 import { PLANRELEVANTE_RENNFELDER, SPORTS, rennAenderungBetrifftPlan, type Level, type Race, type RacePriority, type Sport } from "./framework";
 import { rennserienAusZeilen, serieDesRennens, type RennserieMarker } from "./rennserie";
-import type { Streckenprofil } from "./gpx";
+import type { Streckenprofil, Streckenspur } from "./gpx";
 import { hatSpur, startZielAusRoute, type Route } from "./route";
 import { istVorbereitungstyp } from "./mx";
 import { naechsterRedsMarker } from "./koerperkomposition";
@@ -84,6 +85,7 @@ import { naechsterRedsMarker } from "./koerperkomposition";
 import { wettkampfSchluessel } from "./engines/wettkampf";
 import {
   ersteMit,
+  genauererFluss,
   fuehreGesundheitsTageZusammen,
   ohneGemeldeteNacht,
   type HealthTag as MergeHealthTag,
@@ -1118,7 +1120,8 @@ export const DETAIL_ZEILEN = 20;
 /**
  * Die skalaren Felder aus garmin_detail plus die Zonen — alles, was ueber
  * ALLE Zeilen gelesen wird (EF-Trend, Hitze, Zonen-Verteilung auf /analytics,
- * Startzeit fuer das Soll-Ist). Was fehlt, sind die Listen, die nur die
+ * Startzeit fuer das Soll-Ist, Geraet und fremde Quelle fuer die Nennung,
+ * lib/garminNennung.ts). Was fehlt, sind die Listen, die nur die
  * neueste Einheit und die Detailkarte brauchen: runden (51 % des Details),
  * kraftSaetze, leistungsZonenMinuten, versuche. NULL bleibt NULL — der
  * Kontext prueft `garminDetail != null`, ein leeres Objekt waere dort ein
@@ -1133,7 +1136,10 @@ const GARMIN_SKALAR = sql<GarminActivityDetail | null>`case when ${activitiesTab
   'trainingseffektAnaerob', ${activitiesTable.garminDetail}->'trainingseffektAnaerob',
   'startZeit', ${activitiesTable.garminDetail}->'startZeit',
   'wetter', ${activitiesTable.garminDetail}->'wetter',
-  'zonenMinuten', ${activitiesTable.garminDetail}->'zonenMinuten'
+  'zonenMinuten', ${activitiesTable.garminDetail}->'zonenMinuten',
+  'geraet', ${activitiesTable.garminDetail}->'geraet',
+  'quelle', ${activitiesTable.garminDetail}->'quelle',
+  'nurZusammenfassung', ${activitiesTable.garminDetail}->'nurZusammenfassung'
 ) end`;
 
 /**
@@ -2020,6 +2026,14 @@ export async function setActivityRoute(userId: string, externalId: string, route
   return res.length > 0;
 }
 
+/** Garmins Kennung der aus dieser Spur angelegten Strecke merken (Route.garminCourseId). */
+export async function setEinheitGarminCourseId(userId: string, activityId: string, courseId: string): Promise<void> {
+  await db
+    .update(activitiesTable)
+    .set({ route: sql`jsonb_set(${activitiesTable.route}, '{garminCourseId}', to_jsonb(${courseId}::text))` })
+    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.id, activityId), sql`jsonb_typeof(${activitiesTable.route}) = 'object'`));
+}
+
 /**
  * Einheiten, die ihr Detail schon haben, aber noch keine Streckenspur.
  *
@@ -2346,6 +2360,9 @@ export async function setzeZyklusEinwilligung(userId: string, erteilt: boolean):
   // traegt (der importiert lib/repo nicht, aber die Richtung soll klar bleiben).
   const { loescheZyklusSamples } = await import("./healthkit/tresor");
   await loescheZyklusSamples(userId);
+  // Was Garmin geschickt hat und noch auf die Verarbeitung wartet.
+  const { leereEingang } = await import("./garminEingang");
+  await leereEingang(userId, "mct");
   // 1c. Was der Coach nach dem Check-in ins Gedaechtnis geschrieben hat.
   // "Periode bleibt seit sechs Wochen aus" ist dieselbe Kategorie wie der
   // Messwert, nur als Satz — und stand bis zum 07.09.2026 nach dem Widerruf
@@ -2371,9 +2388,9 @@ export async function hatZyklusEinwilligung(userId: string): Promise<boolean> {
 export async function getLatestWeight(
   userId: string,
   sicht: SichtOpts = {},
-): Promise<{ weightKg: number; date: string; tageAlt: number } | null> {
+): Promise<{ weightKg: number; date: string; tageAlt: number; quelle: string } | null> {
   const [row] = await db
-    .select({ weightKg: healthMetrics.weightKg, date: healthMetrics.date })
+    .select({ weightKg: healthMetrics.weightKg, date: healthMetrics.date, quelle: healthMetrics.source })
     .from(healthMetrics)
     .where(and(eq(healthMetrics.userId, userId), isNotNull(healthMetrics.weightKg), sicht.bis ? lte(healthMetrics.date, sicht.bis) : undefined))
     .orderBy(desc(healthMetrics.date))
@@ -2383,7 +2400,7 @@ export async function getLatestWeight(
     0,
     Math.round((Date.parse(`${todayIsoZurich()}T00:00:00Z`) - Date.parse(`${row.date}T00:00:00Z`)) / 86_400_000),
   );
-  return { weightKg: row.weightKg, date: row.date, tageAlt };
+  return { weightKg: row.weightKg, date: row.date, tageAlt, quelle: row.quelle };
 }
 
 /**
@@ -2427,17 +2444,10 @@ export async function getZyklusTage(
       ),
     )
     .orderBy(desc(healthMetrics.date));
-  // Mehrere Quellen koennen denselben Tag tragen. Der erste Treffer gewinnt —
-  // die Reihenfolge ist ueber das Datum stabil, und der FLUSS ist derselbe
-  // Wert, egal welche App ihn geliefert hat.
-  const gesehen = new Set<string>();
-  const out: { date: string; fluss: string | null }[] = [];
-  for (const r of rows) {
-    if (gesehen.has(r.date)) continue;
-    gesehen.add(r.date);
-    out.push({ date: r.date, fluss: r.fluss });
-  }
-  return out;
+  // Mehrere Quellen koennen denselben Tag tragen (genauererFluss, lib/healthMerge.ts).
+  const jeTag = new Map<string, string | null>();
+  for (const r of rows) jeTag.set(r.date, genauererFluss(jeTag.get(r.date), r.fluss));
+  return [...jeTag].map(([date, fluss]) => ({ date, fluss }));
 }
 
 /**
@@ -2450,7 +2460,7 @@ export async function getZyklusTage(
 export async function getZyklusMarker(userId: string): Promise<ZyklusMarker | null> {
   const ab = new Date(Date.now() - MARKER_FENSTER_TAGE * 86_400_000);
   const rows = await db
-    .select({ type: healthkitSamples.type, startAt: healthkitSamples.startAt, endAt: healthkitSamples.endAt, categoryValue: healthkitSamples.categoryValue })
+    .select({ type: healthkitSamples.type, startAt: healthkitSamples.startAt, endAt: healthkitSamples.endAt, categoryValue: healthkitSamples.categoryValue, hkUuid: healthkitSamples.hkUuid })
     .from(healthkitSamples)
     .innerJoin(athleteProfiles, and(eq(athleteProfiles.userId, healthkitSamples.userId), isNotNull(athleteProfiles.cycleConsentAt)))
     .where(
@@ -2462,7 +2472,10 @@ export async function getZyklusMarker(userId: string): Promise<ZyklusMarker | nu
       ),
     )
     .limit(200);
-  return zyklusMarkerAus(rows, todayIsoZurich());
+  return zyklusMarkerAus(
+    rows.map(({ hkUuid, ...r }) => ({ ...r, quelle: hkUuid.startsWith(GARMIN_TRESOR_PRAEFIX) ? ("Garmin" as const) : ("Apple Health" as const) })),
+    todayIsoZurich(),
+  );
 }
 
 export async function getHealthMetrics(
@@ -2979,15 +2992,21 @@ export async function deleteHealthMetricsBySource(userId: string, source: string
  * betroffen — dort greift die FK-Kaskade.
  */
 export async function deleteHealthkitTresor(userId: string) {
-  await db.delete(healthkitSamples).where(eq(healthkitSamples.userId, userId));
+  // Was Garmin dort abgelegt hat, bleibt: getrennt wird Apple Health.
+  await db.delete(healthkitSamples).where(and(eq(healthkitSamples.userId, userId), notLike(healthkitSamples.hkUuid, `${GARMIN_TRESOR_PRAEFIX}%`)));
   await db.delete(healthkitSeries).where(eq(healthkitSeries.userId, userId));
   await db.delete(healthkitSyncState).where(eq(healthkitSyncState.userId, userId));
 }
 
+/** Garmins Eintraege im Tresor — beim Trennen von Garmin. */
+export async function deleteGarminTresor(userId: string) {
+  await db.delete(healthkitSamples).where(and(eq(healthkitSamples.userId, userId), like(healthkitSamples.hkUuid, `${GARMIN_TRESOR_PRAEFIX}%`)));
+}
+
 /**
- * Tagesbilanzen einer externen Quelle — heute nur Cronometer, das ueber Apple
- * Health hereinkommt. Beim Trennen von Apple Health blieben sie stehen, weil
- * der Loeschpfad nur activities und health_metrics kannte.
+ * Tagesbilanzen einer externen Quelle: Cronometer, das ueber Apple Health
+ * hereinkommt, und Garmins eigenes Ernaehrungsprotokoll. Beim Trennen blieben
+ * sie stehen, weil der Loeschpfad nur activities und health_metrics kannte.
  */
 export async function deleteMealsBySource(userId: string, source: string) {
   await db.delete(mealsTable).where(and(eq(mealsTable.userId, userId), eq(mealsTable.source, source)));
@@ -3210,6 +3229,17 @@ export async function deleteActivity(userId: string, id: string): Promise<boolea
 export type RaceMitZeit = Race & { createdAt: Date; updatedAt: Date };
 
 /**
+ * Die Wettkampfzeile OHNE die Linie der Strecke (`course.spur`, bis 40 KB):
+ * die braucht nur der Weg auf die Uhr, und der liest sie ueber getRennstrecke.
+ * Weggelassen in der Abfrage, nicht danach — so geht sie gar nicht erst ueber
+ * die Leitung.
+ */
+const RENN_SPALTEN = {
+  ...getTableColumns(racesTable),
+  course: sql<Streckenprofil | null>`case when jsonb_typeof(${racesTable.course}) = 'object' then ${racesTable.course} - 'spur'::text end`,
+};
+
+/**
  * Die Wettkaempfe eines Athleten — ABGESAGTE STANDARDMAESSIG NICHT.
  *
  * 21 Stellen lesen Wettkaempfe: Taper, Makrozyklus, Planung, Tagesachse,
@@ -3232,7 +3262,7 @@ export type RaceMitZeit = Race & { createdAt: Date; updatedAt: Date };
  */
 export async function getRaces(userId: string, opts?: { mitAbgesagten?: boolean }): Promise<RaceMitZeit[]> {
   const [rows, profil] = await Promise.all([
-    db.select().from(racesTable).where(eq(racesTable.userId, userId)),
+    db.select(RENN_SPALTEN).from(racesTable).where(eq(racesTable.userId, userId)),
     db.select({ sport: athleteProfiles.sport }).from(athleteProfiles).where(eq(athleteProfiles.userId, userId)).limit(1),
   ]);
   const serien = profil[0]?.sport === "mx" ? rennserienAusZeilen(rows) : [];
@@ -3426,14 +3456,64 @@ export async function getAbgesagteRaces(
  * aus einem anderen Weg (Datei-Upload) als Name/Datum/Prioritaet, und es soll
  * nicht versehentlich von einer gewoehnlichen Wettkampf-Aenderung ueberschrieben
  * werden koennen.
+ *
+ * Zwei Dinge bleiben stehen, auch wenn der Aufrufer sie nicht mitbringt: Garmins
+ * Kennung (die naechste Datei soll die Strecke auf der Uhr ersetzen) und die
+ * Linie, solange es DIESELBE Datei ist — getRaces liefert das Profil ohne sie,
+ * und wer es zurueckschreibt, wuerde sie sonst loeschen.
  */
 export async function setRaceCourse(userId: string, id: string, course: Streckenprofil | null): Promise<boolean> {
+  const alt = racesTable.course;
   const result = await db
     .update(racesTable)
-    .set({ course })
+    .set({
+      course: course
+        ? sql`jsonb_strip_nulls(jsonb_build_object(
+            'garminCourseId', ${alt}->'garminCourseId',
+            'spur', case when ${alt}->>'erstelltAm' = ${course.erstelltAm ?? null} then ${alt}->'spur' end
+          )) || ${JSON.stringify(course)}::jsonb`
+        : null,
+    })
     .where(and(eq(racesTable.userId, userId), eq(racesTable.id, id)))
     .returning({ id: racesTable.id });
   return result.length > 0;
+}
+
+/** Ein Wettkampf samt der Linie seiner Strecke — nur fuer die Uhr (lib/garminStrecke.ts). */
+export async function getRennstrecke(userId: string, id: string) {
+  const [row] = await db
+    .select({
+      id: racesTable.id,
+      name: racesTable.name,
+      date: racesTable.date,
+      sport: racesTable.sport,
+      eckdaten: racesTable.eckdaten,
+      course: racesTable.course,
+    })
+    .from(racesTable)
+    .where(and(eq(racesTable.userId, userId), eq(racesTable.id, id)))
+    .limit(1);
+  return row ?? null;
+}
+
+/**
+ * Die Linie an einem Profil von vor dem 23.12.2026 nachtragen. Nur, solange noch
+ * dieselbe Datei hinterlegt ist — sonst haengte die alte Linie an der neuen
+ * Strecke.
+ */
+export async function setRennSpur(userId: string, id: string, erstelltAm: string, spur: Streckenspur): Promise<void> {
+  await db
+    .update(racesTable)
+    .set({ course: sql`jsonb_set(${racesTable.course}, '{spur}', ${JSON.stringify(spur)}::jsonb)` })
+    .where(and(eq(racesTable.userId, userId), eq(racesTable.id, id), sql`${racesTable.course}->>'erstelltAm' = ${erstelltAm}`));
+}
+
+/** Garmins Kennung der angelegten Strecke am Wettkampf merken (lib/garminStrecke.ts). */
+export async function setRennGarminCourseId(userId: string, id: string, courseId: string): Promise<void> {
+  await db
+    .update(racesTable)
+    .set({ course: sql`jsonb_set(${racesTable.course}, '{garminCourseId}', to_jsonb(${courseId}::text))` })
+    .where(and(eq(racesTable.userId, userId), eq(racesTable.id, id), sql`jsonb_typeof(${racesTable.course}) = 'object'`));
 }
 
 export async function addRace(userId: string, race: Omit<Race, "id">): Promise<string> {
@@ -3511,7 +3591,7 @@ export async function uebernehmeKalenderWettkaempfe(
 }> {
   const kuenftig = termine.filter((t) => t.date >= fenster.von && t.date <= fenster.bis);
   const vorhanden = await db
-    .select()
+    .select(RENN_SPALTEN)
     .from(racesTable)
     .where(and(eq(racesTable.userId, userId), eq(racesTable.sourceCalendarId, calendarId)));
   const nachId = new Map(vorhanden.filter((r) => r.sourceEventId).map((r) => [r.sourceEventId!, r]));
@@ -3524,7 +3604,7 @@ export async function uebernehmeKalenderWettkaempfe(
   //    Termin, und darf nicht in einen Match umgedeutet werden.
   //  - im Fenster: Regel 1, Vergangenes wird nie angefasst.
   const adoptierbar = await db
-    .select()
+    .select(RENN_SPALTEN)
     .from(racesTable)
     .where(
       and(
@@ -3682,7 +3762,8 @@ export async function uebernehmeKalenderWettkaempfe(
   return { neu, aktualisiert, entfernt, uebernommen, abgekoppelt, planWirksam, loeschenAusgesetzt };
 }
 
-export async function updateRace(userId: string, id: string, patch: Partial<Omit<Race, "id">>): Promise<boolean> {
+/** Ohne `course`: die Strecke schreibt nur setRaceCourse, sonst ginge ihre Linie verloren. */
+export async function updateRace(userId: string, id: string, patch: Partial<Omit<Race, "id" | "course">>): Promise<boolean> {
   // ── UND HAT SICH DER WERT AUCH GEAENDERT? ────────────────────────────────
   //
   // `rennAenderungBetrifftPlan` prueft nur, ob ein Feld ANGEGEBEN wurde. Ein
@@ -7029,6 +7110,13 @@ export async function upsertDailyNutrition(
   return "neu";
 }
 
+/** Die Tagessumme EINER Quelle entfernen: in der App dort steht an diesem Tag nichts mehr. */
+export async function loescheTagesbilanz(userId: string, source: string, dayStart: Date, dayEnd: Date): Promise<void> {
+  await db
+    .delete(mealsTable)
+    .where(and(eq(mealsTable.userId, userId), eq(mealsTable.source, source), gte(mealsTable.createdAt, dayStart), lt(mealsTable.createdAt, dayEnd)));
+}
+
 export async function getMealsForRange(userId: string, from: Date, to: Date) {
   return db
     .select()
@@ -7088,11 +7176,14 @@ export async function getLatestGarminSnapshot(userId: string, sicht: SichtOpts =
  *
  * `heute` gibt der Aufrufer in der Zeitzone des Athleten mit; ohne Angabe
  * gilt Zurich wie bei den uebrigen Tagesgrenzen dieser Datei.
+ *
+ * Ohne den Tag in Viertelstunden (lib/garminTag.ts): kein Trend liest ihn, und
+ * ueber 60 Tage waere er der groesste Teil der Antwort.
  */
 export async function getGarminSnapshots(userId: string, tage = 60, heute?: string, sicht: SichtOpts = {}) {
   const von = shiftIsoDate(heute ?? todayIsoZurich(), -(Math.max(1, tage) - 1));
   return db
-    .select()
+    .select({ ...getTableColumns(garminMetrics), payload: sql<Record<string, unknown>>`${garminMetrics.payload} - 'verlauf'` })
     .from(garminMetrics)
     .where(and(eq(garminMetrics.userId, userId), gte(garminMetrics.date, von), sicht.bis ? lte(garminMetrics.date, sicht.bis) : undefined))
     .orderBy(desc(garminMetrics.date));

@@ -62,7 +62,7 @@ export type TagesAufloesung<T extends MahlzeitMin> = {
   bilanzGilt: boolean;
   /** Summe der Einzeleintraege (Foto/Chat), unabhaengig davon, wer gewinnt. */
   einzelKcal: number;
-  /** Summe der externen Bilanz-Zeilen; null, wenn keine vorliegt. */
+  /** Die externe Tagesbilanz (bei mehreren Apps die groesste); null, wenn keine vorliegt. */
   bilanzKcal: number | null;
   /** Nur gesetzt, wenn eine Bilanz vorliegt, aber als unvollstaendig verworfen wurde. */
   verworfeneBilanzKcal?: number;
@@ -71,7 +71,9 @@ export type TagesAufloesung<T extends MahlzeitMin> = {
 };
 
 export function wirksameTagesMahlzeiten<T extends MahlzeitMin>(meals: T[]): TagesAufloesung<T> {
-  const bilanz = meals.filter(istTagesbilanz);
+  // Zwei Apps, die beide den Tag melden, kennen dasselbe Essen: Garmin Connect
+  // etwa liest MyFitnessPal mit. Es zaehlt die vollstaendigere, nie die Summe.
+  const bilanz = meals.filter(istTagesbilanz).sort((a, b) => (b.calories || 0) - (a.calories || 0)).slice(0, 1);
   const einzel = meals.filter((m) => !istTagesbilanz(m));
   const einzelKcal = einzel.reduce((s, m) => s + (m.calories || 0), 0);
   if (bilanz.length === 0) return { wirksam: meals, bilanzGilt: false, einzelKcal, bilanzKcal: null };

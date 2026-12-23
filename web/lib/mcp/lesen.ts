@@ -18,6 +18,13 @@
 // (lib/stravaGrenze.ts); auch die Zahl der Einheiten, die nur Strava hat,
 // steht nicht mehr da, weil sie selbst aus Strava-Daten kommt.
 //
+// ── GARMIN HEISST BEIM NAMEN ────────────────────────────────────────────────
+//
+// Werte aus Garmin-Geraeten tragen ihre Quelle auch hier, mit Geraet, wo es
+// bekannt ist (lib/garminNennung.ts) — direkt bei den Werten, denn was die
+// KI-App daraus macht, sehen wir nicht. ANLEITUNG (./protokoll.ts) bittet sie,
+// die Angabe mitzunehmen.
+//
 // ── NICHTS INTERNES ─────────────────────────────────────────────────────────
 //
 // Keine Trainingsgrundlagen, keine Regelnummern, keine Zyklus-Begriffe aus der
@@ -27,8 +34,10 @@
 import { mergeDuplicateActivities, tempoMitLabel } from "../analyticsShaping";
 import { kalenderwochenSummenText, streckeZeile } from "../coach";
 import { disziplinNamen, disziplinReihenfolge } from "../sportreihe";
+import { frequenzName } from "../einheitDetail";
 import { levelLabel, sportLabel, type Level, type Sport } from "../framework";
 import { renderRunden, renderZonenZeile } from "../garminActivityDetail";
+import { ausGarminDaten, GARMIN, quelleDerEinheit, quellenDerEinheiten, quellenDerTage, vonGarminGemessen } from "../garminNennung";
 import { acwrTragfaehigAus } from "../injuryKriterien";
 import { wirksameTagesMahlzeiten } from "../mahlzeitenBilanz";
 import { ladePlanSicht } from "../plan";
@@ -45,7 +54,7 @@ import {
   getPastPlannedWorkouts,
   getRaces,
 } from "../repo";
-import { sichtbareSchwellen } from "../thresholds";
+import { schwellenHerkunft, sichtbareSchwellen } from "../thresholds";
 import { wetterDerEinheit } from "../wetterPlausibel";
 import { dayRangeZurich, shiftIsoDate, todayIsoZurich, zurichDayKey } from "../time";
 import {
@@ -109,18 +118,20 @@ export async function profilText(userId: string): Promise<string> {
   if (p.birthYear) koerper.push(`Jahrgang ${p.birthYear}`);
   if (p.sex) koerper.push(p.sex === "w" || p.sex === "female" ? "weiblich" : p.sex === "m" || p.sex === "male" ? "männlich" : p.sex);
   if (p.heightCm) koerper.push(`${p.heightCm} cm`);
-  if (gewicht) koerper.push(`${r1(gewicht.weightKg)} kg (gemessen ${gewicht.date})`);
+  if (gewicht) koerper.push(`${r1(gewicht.weightKg)} kg (gemessen ${gewicht.date}${gewicht.quelle === GARMIN ? `, ${GARMIN}` : ""})`);
   if (koerper.length) zeilen.push(`- Körper: ${koerper.join(", ")}`);
   if (p.city) zeilen.push(`- Wohnort: ${p.city} (Zeitzone ${p.timezone || "Europe/Zurich"})`);
   if (p.experience) zeilen.push(`- Erfahrung (eigene Worte): ${p.experience}`);
   if (p.constraints) zeilen.push(`- Einschränkungen (eigene Worte): ${p.constraints}`);
   if (p.preferences) zeilen.push(`- Vorlieben (eigene Worte): ${p.preferences}`);
   const s = sichtbareSchwellen(p.performanceSettings);
+  const garmin = (feld: Parameters<typeof schwellenHerkunft>[1]) => (schwellenHerkunft(p.performanceSettings, feld) === "von Garmin" ? ` (${GARMIN})` : "");
   const schwellen: string[] = [];
-  if (s?.ftpWatts) schwellen.push(`FTP ${s.ftpWatts} W`);
-  if (s?.lthrRide) schwellen.push(`Schwellenpuls Rad ${s.lthrRide} bpm`);
-  if (s?.lthrRun) schwellen.push(`Schwellenpuls Laufen ${s.lthrRun} bpm`);
-  if (s?.thresholdPaceMinPerKm) schwellen.push(`Schwellenpace ${tempoMitLabel(s.thresholdPaceMinPerKm, "Lauf", "")}`.replace(/\s+/g, " ").trim());
+  if (s?.ftpWatts) schwellen.push(`FTP ${s.ftpWatts} W${garmin("ftpWatts")}`);
+  if (s?.lthrRide) schwellen.push(`Schwellenpuls Rad ${s.lthrRide} bpm${garmin("lthrRide")}`);
+  if (s?.lthrRun) schwellen.push(`Schwellenpuls Laufen ${s.lthrRun} bpm${garmin("lthrRun")}`);
+  if (s?.thresholdPaceMinPerKm)
+    schwellen.push(`Schwellenpace ${tempoMitLabel(s.thresholdPaceMinPerKm, "Lauf", "")}`.replace(/\s+/g, " ").trim() + garmin("thresholdPaceMinPerKm"));
   if (s?.strydCpWatts) schwellen.push(`Lauf-CP (Stryd) ${s.strydCpWatts} W`);
   zeilen.push(`- Leistungswerte: ${schwellen.length ? schwellen.join(", ") : "noch keine hinterlegt"}`);
   const quellen = verbindungen
@@ -194,7 +205,7 @@ export function einheitZeile(a: Einheit): string {
   if (a.elevationGainM != null && a.elevationGainM >= 50) teile.push(`${a.elevationGainM} Hm`);
   if (a.rpe != null) teile.push(`RPE ${a.rpe}`);
   if (a.feeling) teile.push(`Empfinden: ${a.feeling}`);
-  return `- ${a.date}${startzeit(a)}: ${a.title} [${a.type}] (${teile.join(", ") || "ohne Messwerte"}) · Quelle ${a.source} [id ${a.id}]`;
+  return `- ${a.date}${startzeit(a)}: ${a.title} [${a.type}] (${teile.join(", ") || "ohne Messwerte"}) · Quelle ${quelleDerEinheit(a)} [id ${a.id}]`;
 }
 
 export async function einheitenText(userId: string, args: Record<string, unknown>): Promise<string> {
@@ -222,7 +233,7 @@ export async function einheitDetailText(userId: string, args: Record<string, unk
   const mehr: string[] = [];
   if (d?.maxHr) mehr.push(`max. Puls ${d.maxHr}`);
   if (a.maxWatts) mehr.push(`max. ${a.maxWatts} W`);
-  if (d?.trittfrequenz) mehr.push(`Kadenz ${Math.round(d.trittfrequenz)}`);
+  if (d?.trittfrequenz) mehr.push(`${frequenzName(a.type)} ${Math.round(d.trittfrequenz)}/min`);
   const kcal = a.calories ?? d?.kalorien;
   if (kcal) mehr.push(`${kcal} kcal`);
   if (a.elevationGainM != null) mehr.push(`+${a.elevationGainM}/-${a.elevationLossM ?? "?"} Hm`);
@@ -252,7 +263,12 @@ export async function gesundheitText(userId: string, args: Record<string, unknow
   const tage = await getHealthMetrics(userId, Math.max(1, tageZurueck), undefined, profile.sourcePriority ?? undefined);
   const imFenster = tage.filter((h) => h.date >= von && h.date <= bis).sort((x, y) => x.date.localeCompare(y.date));
   if (!imFenster.length) return `Keine Gesundheitswerte zwischen ${von} und ${bis}.`;
-  const zeilen = [`Gesundheitswerte ${von} bis ${bis}${gekuerzt ? " (auf ein Jahr gekürzt)" : ""}, je Feld aus der bevorzugten Quelle:`];
+  const garmin = vonGarminGemessen(
+    quellenDerTage(imFenster, ["sleepHours", "restingHr", "hrv", "bodyBattery", "stressScore", "weightKg", "bodyFatPct", "vo2max", "steps"]),
+  );
+  const zeilen = [
+    `Gesundheitswerte ${von} bis ${bis}${gekuerzt ? " (auf ein Jahr gekürzt)" : ""}, je Feld aus der bevorzugten Quelle${garmin ? ` (${garmin})` : ""}:`,
+  ];
   for (const h of imFenster) {
     const t: string[] = [];
     if (h.sleepHours != null) t.push(`Schlaf ${r1(h.sleepHours)} h${h.sleepStatus ? ` (${h.sleepStatus})` : ""}`);
@@ -294,8 +310,10 @@ export async function belastungText(userId: string, args: Record<string, unknown
     einheiten.map((a) => ({ date: a.date, type: a.type, durationMin: a.durationMin, avgHr: a.avgHr ?? null, title: a.title })),
     heute,
   );
+  // Auch die sechs Wochen vor dem Fenster: aus ihnen kommt die Fitness am ersten Tag.
+  const garmin = ausGarminDaten(quellenDerEinheiten(einheiten.filter((a) => a.date >= shiftIsoDate(start, -42))));
   const zeilen = [
-    "Trainingsbelastung (Tageslast aus Dauer und Puls, Fitness = 42-Tage-Schnitt, Ermüdung = 7-Tage-Schnitt, Form = Differenz):",
+    `Trainingsbelastung${garmin ? ` ${garmin}` : ""} (Tageslast aus Dauer und Puls, Fitness = 42-Tage-Schnitt, Ermüdung = 7-Tage-Schnitt, Form = Differenz):`,
     jetzt ? `- Heute: Fitness ${r1(jetzt.ctl)}, Ermüdung ${r1(jetzt.atl)}, Form ${r1(jetzt.tsb)}` : "- Heute: keine Daten",
     `- Load Ratio (7 zu 28 Tage): ${r1(acwr)}${tragfaehig ? "" : " — noch nicht aussagekräftig (zu wenig Daten oder tiefe Grundlast)"}`,
     `- Veränderung der Fitness pro Woche: ${r1(ramp)}`,

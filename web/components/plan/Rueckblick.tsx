@@ -35,12 +35,15 @@
 import { useState } from "react";
 import type { Route } from "@/lib/route";
 import { RouteBild } from "@/components/RouteBild";
+import GarminNennung from "@/components/GarminNennung";
 
 export type RueckblickEinheit = {
   /** Titel der Aufzeichnung, wie sie im Gerät heisst. */
   titel: string;
   /** Fertige Detailzeilen — Distanz, Dauer, Tempo, Puls, Quelle. */
   zeilen: string[];
+  /** Garmin mit Geraet, unter dem Titel (lib/garminNennung.ts) — dann ohne "Quelle:" in den Zeilen. */
+  nennung?: string | null;
   /** Die Einordnung des Coachs, ungekürzt. */
   note?: string | null;
   /** Name des Coachs, wie ihn der Athlet gewählt hat. */
@@ -194,6 +197,7 @@ function Karte({ e }: { e: RueckblickEinheit }) {
   return (
     <div className="rounded-[10px] border border-hairline bg-surface px-4 py-3">
       <h4 className="font-[family-name:var(--font-display)] text-[16px] font-semibold leading-tight text-ink">{e.titel}</h4>
+      <GarminNennung text={e.nennung} className="mt-0.5" />
       {e.route ? (
         <div className="mt-2 overflow-hidden rounded-[10px] bg-surface-2 p-2">
           <RouteBild route={e.route} aktivitaetId={e.aktivitaetId} hoehe={220} />

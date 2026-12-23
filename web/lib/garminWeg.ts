@@ -58,3 +58,15 @@ export function garminRechtFehlt(conn: MitMeta, recht: GarminRecht): boolean {
   const r = garminRechte(conn);
   return r != null && !r.includes(recht);
 }
+
+/**
+ * Kennung der Eintraege, die Garmin in den Tresor der Sync-App legt
+ * (healthkit_samples, heute nur eine Schwangerschaft). Am Praefix trennt sich,
+ * was beim Trennen von Garmin und was beim Trennen von Apple Health geht.
+ */
+export const GARMIN_TRESOR_PRAEFIX = "garmin-";
+
+/** Bietet die App «Strecke auf die Uhr» an (lib/garminStrecke.ts)? Der Passwort-Weg kann es nicht. */
+export function streckenMoeglich(conn: MitMeta): boolean {
+  return istOffiziell(conn) && !garminRechtFehlt(conn, "COURSE_IMPORT");
+}

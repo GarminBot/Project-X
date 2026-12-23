@@ -39,7 +39,7 @@ import {
   getRaces,
 } from "@/lib/repo";
 import { zielOhneEinrichtung } from "@/lib/mcp/einstieg";
-import { sichtbareSchwellen } from "@/lib/thresholds";
+import { FELD_SPORT, schwellenHerkunft, sichtbareSchwellen, type SchwellenFeld } from "@/lib/thresholds";
 import {
   activityLoad,
   classifySport,
@@ -97,6 +97,19 @@ import { ladeEigenePrognose } from "@/lib/eigenePrognoseLaden";
 import { imSichtfenster, ladeSicht } from "@/lib/sichtgrenze";
 import { SichtHinweis } from "@/components/SichtHinweis";
 import { eigenePrognoseGrundlage } from "@/lib/eigenePrognose";
+import GarminNennung from "@/components/GarminNennung";
+import {
+  EIGENE_ANGABEN,
+  GARMIN,
+  KEINE_QUELLEN,
+  ausGarminDaten,
+  gemeinsameNennung,
+  quellenAusNamen,
+  quellenDerEinheiten,
+  quellenDerTage,
+  vereineQuellen,
+  vonGarminGemessen,
+} from "@/lib/garminNennung";
 
 export const metadata = { title: "Analyse" };
 
@@ -474,7 +487,10 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const feldQuellen = (feld: "hrv" | "sleepHours" | "restingHr") => [
     ...new Set(gesundheit.map((h) => h.herkunft?.[feld]).filter((q) => q != null && !q.unterdrueckt).map((q) => q!.quelle)),
   ];
+  const quellenNacht = quellenDerTage(gesundheit, ["hrv", "sleepHours", "restingHr"]);
   const quellenText = (feld: "hrv" | "sleepHours" | "restingHr") => {
+    // Kommt alles von Garmin, steht es schon im Kopf des Abschnitts.
+    if (vonGarminGemessen(quellenNacht) === GARMIN) return "";
     const q = feldQuellen(feld);
     return q.length ? `von ${q.join(" und ")}` : "";
   };
@@ -540,6 +556,45 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     return { ...g, activities: [z, ...g.activities.filter((a) => a.id !== z.id)] };
   });
 
+  // ── Die Quelle der Werte ─────────────────────────────────────────────────
+  //
+  // Jeder Abschnitt nennt Garmin unter seinem Titel, wenn Werte von Garmin-
+  // Geraeten darin stehen oder hineingerechnet sind — und nur dann
+  // (lib/garminNennung.ts). Ein eigener Titel je Reiter: jedes Kapitel ist fuer
+  // sich zu sehen, die Angabe im Seitenkopf reicht dafuer nicht.
+  // Nur ob eine Fahrt Watt traegt, keine zweite Reihe: die baut allein der
+  // Abschnitt "Leistung auf dem Rad", hinter nurSportart (tests/sportreihe.test.mjs).
+  const mitWatt = (a: (typeof imFenster)[number]) => a.normalizedWatts != null || a.avgWatts != null;
+  const mitTempoImFenster = imFenster.filter((a) => tempoArten.some((d) => mitTempo(a, d)));
+  const gewichtQuelle = koerperAus || !gewichtZeile ? null : (gewichtZeile.herkunft?.weightKg?.quelle ?? gewichtZeile.source);
+  const eigeneUhr = quellenAusNamen([garmin ? GARMIN : null]);
+  const quellenJe = {
+    // Fitness ist die Last von 42 Tagen.
+    kennzahlen: vereineQuellen(quellenDerEinheiten(activities.filter((a) => a.date > shiftIsoDate(todayIso, -42))), quellenAusNamen([garmin?.trainingStatus ? GARMIN : null, gewichtQuelle])),
+    // Die Norm steht auf 60 Tagen, die Load Ratio auf 28.
+    heute: vereineQuellen(
+      quellenDerTage(healthDays.slice(0, 60), ["hrv", "restingHr", "sleepHours"]),
+      quellenDerEinheiten(activities.filter((a) => a.date > shiftIsoDate(todayIso, -28))),
+      quellenAusNamen([garminReadiness ? GARMIN : null]),
+    ),
+    einheiten: quellenDerEinheiten(imFenster),
+    schwellen: quellenAusNamen((Object.keys(FELD_SPORT) as SchwellenFeld[]).map((f) => schwellenHerkunft(profile.performanceSettings, f)?.replace(/^von /, ""))),
+    tempo: quellenDerEinheiten(mitTempoImFenster),
+    oekonomie: vereineQuellen(quellenDerEinheiten(mitTempoImFenster.filter((a) => a.avgHr != null)), quellenAusNamen([vo2Pruefhinweis ? GARMIN : null])),
+    leistung: vereineQuellen(quellenDerEinheiten(nurSportart(imFenster, "ride").filter(mitWatt)), quellenAusNamen([garmin?.ftpWatts != null ? GARMIN : null, gewichtQuelle])),
+    prognose: vereineQuellen(quellenDerEinheiten(activities.filter((a) => classifySport(a.type) === "run")), quellenAusNamen([prognose.hatWerte ? GARMIN : null])),
+    nacht: quellenNacht,
+    bereitschaft: vereineQuellen(quellenNacht, quellenAusNamen([hatUhrBereitschaft ? GARMIN : null])),
+    // Der Bedarf steckt in den Balken, sobald es ein Ziel gibt (lib/nutritionStore.ts, tdeeFuerHeute).
+    ernaehrung: vereineQuellen(
+      EIGENE_ANGABEN,
+      nutrition.todayTarget ? nutrition.quellenHeute : KEINE_QUELLEN,
+      quellenAusNamen(nutrition.days.flatMap((d) => d.eintraege.map((e) => e.quelle))),
+      quellenAusNamen([gewichtQuelle, ziel ? schritteHeute(garminRow ? { date: garminRow.date, steps: garmin?.steps ?? null } : null, todayIso, healthDays)?.quelle : null]),
+    ),
+  };
+  const einheitenImKopf = gemeinsameNennung(duplicateGroups.flatMap((g) => g.activities));
+
   const standText = garminRow?.fetchedAt ? `Uhr-Daten ${relativSeit(garminRow.fetchedAt)}` : activities[0] ? `letztes Training ${relativTag(activities[0].date, todayIso)}` : "noch nicht synchronisiert";
   const quellenZeile = [...new Set([...activitySources, ...healthSources])];
   const zeitraumText = wochen === 52 ? "im letzten Jahr" : wochen === 26 ? "in den letzten 6 Monaten" : `in den letzten ${wochen} Wochen`;
@@ -552,6 +607,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       id="prognose-titel"
       titel="Wettkampfprognose im Verlauf"
       info={ERKLAERUNG.wettkampfprognose()}
+      nennung={ausGarminDaten(quellenJe.prognose)}
       meta={prognose.hatWerte ? "unsere Rechnung oder Garmin · Zeitraum wählbar" : "aus deinen Läufen · Zeitraum wählbar"}
     >
       {(() => {
@@ -612,7 +668,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     </Abschnitt>
   );
   const radLeistungAbschnitt = (
-    <Abschnitt id="leistung-titel" titel="Leistung auf dem Rad" meta={zeitraumText} info={ERKLAERUNG.radLeistung()}>
+    <Abschnitt id="leistung-titel" titel="Leistung auf dem Rad" meta={zeitraumText} info={ERKLAERUNG.radLeistung()} nennung={ausGarminDaten(quellenJe.leistung)}>
       <Leistungsprofil
         ftpWatts={garmin?.ftpWatts ?? schwellen?.ftpWatts ?? null}
         vonGarmin={garmin?.ftpWatts != null}
@@ -647,6 +703,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         {sportLabel(profile.sport)} · {standText}
       </p>
       <h1 className="font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:text-[40px]">Analyse</h1>
+      <GarminNennung text={ausGarminDaten(vereineQuellen(eigeneUhr, ...Object.values(quellenJe)))} className="mt-1.5" />
       <p className="mt-2 max-w-[70ch] text-[14px] text-muted">
         Dein heutiger Stand und wie sich dein Training entwickelt.
         <Erklaerung zu="Die Analyse" {...ERKLAERUNG.analyseSeite({ quellen: quellenZeile })} />
@@ -665,13 +722,13 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
   // ── Die Abschnitte, je einmal ────────────────────────────────────────────
   const kennzahlenAbschnitt = (
-    <Abschnitt id="kennzahlen-titel" titel="Wo du heute stehst" meta={`Stand ${datumPunkt(todayIso)}`}>
+    <Abschnitt id="kennzahlen-titel" titel="Wo du heute stehst" meta={`Stand ${datumPunkt(todayIso)}`} nennung={ausGarminDaten(quellenJe.kennzahlen)}>
       <Kennzahlen zellen={kennzahlen} />
     </Abschnitt>
   );
 
   const heuteAbschnitt = (
-    <Abschnitt id="heute-titel" titel="Heute" info={ERKLAERUNG.analyseHeute()}>
+    <Abschnitt id="heute-titel" titel="Heute" info={ERKLAERUNG.analyseHeute()} nennung={ausGarminDaten(quellenJe.heute)}>
       <Heute readiness={readiness} garminReadiness={garminReadiness} acwr={acwr} acwrTragfaehig={acwrOk} injuryRisk={injuryRisk} rampRate={rampRate} monotony={monotony} strain={strain} sportSplit={sportSplit} schwellen={schwellen} radZuerst={radZuerst} />
     </Abschnitt>
   );
@@ -682,7 +739,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   // Einstellungen, damit ein unplausibler Wert sichtbar bleibt und korrigiert
   // werden kann; die Zonen darunter rechnen mit den geprueften.
   const schwellenAbschnitt = (
-    <Abschnitt id="zonen-titel" titel="Schwellen und Zonen" info={ERKLAERUNG.schwellenZonen()}>
+    <Abschnitt id="zonen-titel" titel="Schwellen und Zonen" info={ERKLAERUNG.schwellenZonen()} nennung={ausGarminDaten(quellenJe.schwellen)}>
       <PerformanceThresholdsForm settings={profile.performanceSettings} radZuerst={radZuerst} />
       <div className="mt-6 border-t border-hairline pt-5">
         <ZonenHeute settings={schwellen} reihenfolge={reihenfolge} />
@@ -691,7 +748,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   );
 
   const lastAbschnitt = (
-    <Abschnitt id="last-titel" titel="Trainingslast" meta={`${lastTage.length} Tage`} info={ERKLAERUNG.trainingslast({ schwellen, radZuerst })}>
+    <Abschnitt id="last-titel" titel="Trainingslast" meta={`${lastTage.length} Tage`} info={ERKLAERUNG.trainingslast({ schwellen, radZuerst })} nennung={ausGarminDaten(quellenJe.einheiten)}>
       {/* Der Zeitraum-Schalter stand bis zum 06.11.2026 hier; seither steht er
           ueber den Reitern (KapitelReiter.tsx), weil er fuer alle Kapitel gilt. */}
       {/* Die Tageslast als Hintergrund mit eigenem Massstab (untere
@@ -725,7 +782,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   );
 
   const wochenAbschnitt = (
-    <Abschnitt id="wochen-titel" titel={proMonat ? "Monat für Monat" : "Woche für Woche"} meta={`${balkenMeta} · ${trainingsTage} von ${fensterTage} Tagen mit Training`} info={ERKLAERUNG.wochenVolumen({ proMonat })}>
+    <Abschnitt id="wochen-titel" titel={proMonat ? "Monat für Monat" : "Woche für Woche"} meta={`${balkenMeta} · ${trainingsTage} von ${fensterTage} Tagen mit Training`} info={ERKLAERUNG.wochenVolumen({ proMonat })} nennung={ausGarminDaten(quellenJe.einheiten)}>
       <Wochenbalken
         ansichten={[
           { name: "Zeit", einheit: "h", gruppen: gruppen("stunden") },
@@ -738,7 +795,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   );
 
   const zonenVerteilungAbschnitt = (
-    <Abschnitt id="zonenverteilung-titel" titel="Zeit in den Zonen" meta={zeitraumText} info={ERKLAERUNG.zonenAbschnitt({ mitLeistung: mitLeistungsReiter, radZuerst })}>
+    <Abschnitt id="zonenverteilung-titel" titel="Zeit in den Zonen" meta={zeitraumText} info={ERKLAERUNG.zonenAbschnitt({ mitLeistung: mitLeistungsReiter, radZuerst })} nennung={ausGarminDaten(quellenJe.einheiten)}>
       <Zonenverteilung
         gruppen={zonenGruppen}
         radZuerst={radZuerst}
@@ -769,7 +826,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   );
 
   const tempoAbschnitt = (
-    <Abschnitt id="tempo-titel" titel="Tempo-Trend" meta={zeitraumText} info={ERKLAERUNG.tempoTrend()}>
+    <Abschnitt id="tempo-titel" titel="Tempo-Trend" meta={zeitraumText} info={ERKLAERUNG.tempoTrend()} nennung={vonGarminGemessen(quellenJe.tempo)}>
       <Reiter
         label="Sportart"
         reiter={tempoArten.map((d) => {
@@ -799,7 +856,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   );
 
   const oekonomieAbschnitt = (
-    <Abschnitt id="oekonomie-titel" titel="Aerobe Ökonomie" meta={zeitraumText} info={ERKLAERUNG.oekonomie()}>
+    <Abschnitt id="oekonomie-titel" titel="Aerobe Ökonomie" meta={zeitraumText} info={ERKLAERUNG.oekonomie()} nennung={ausGarminDaten(quellenJe.oekonomie)}>
       <Reiter
         label="Sportart"
         reiter={tempoArten.map((d) => ({
@@ -837,7 +894,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   );
 
   const nachtAbschnitt = (
-    <Abschnitt id="wellness-titel" titel="Nacht für Nacht" meta={zeitraumText} info={ERKLAERUNG.nachtFuerNacht()}>
+    <Abschnitt id="wellness-titel" titel="Nacht für Nacht" meta={zeitraumText} info={ERKLAERUNG.nachtFuerNacht()} nennung={vonGarminGemessen(quellenJe.nacht)}>
       <Reiter
         label="Messwert"
         reiter={[
@@ -917,7 +974,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   );
 
   const bereitschaftAbschnitt = (
-    <Abschnitt id="bereitschaft-titel" titel="Bereitschaft im Verlauf" meta={zeitraumText} info={ERKLAERUNG.bereitschaftVerlauf({ mitUhr: hatUhrBereitschaft })}>
+    <Abschnitt id="bereitschaft-titel" titel="Bereitschaft im Verlauf" meta={zeitraumText} info={ERKLAERUNG.bereitschaftVerlauf({ mitUhr: hatUhrBereitschaft })} nennung={ausGarminDaten(quellenJe.bereitschaft)}>
       <Zeitreihe
         tage={bereitschaftTage}
         serien={[
@@ -942,7 +999,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       />
       <Legende
         eintraege={[
-          ...(hatUhrBereitschaft ? [{ farbe: "brand" as const, label: "Training Readiness deiner Uhr" }] : []),
+          ...(hatUhrBereitschaft ? [{ farbe: "brand" as const, label: "Training Readiness von Garmin" }] : []),
           { farbe: "ink", label: "Abweichung von deiner Norm (unsere Rechnung)", art: "gestrichelt" },
         ]}
       />
@@ -981,7 +1038,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   );
 
   const ernaehrungAbschnitt = (
-    <Abschnitt id="ernaehrung-titel" titel="Ernährung" meta="letzte 7 Tage · aus deinen Einträgen">
+    <Abschnitt id="ernaehrung-titel" titel="Ernährung" meta="letzte 7 Tage · aus deinen Einträgen" nennung={ausGarminDaten(quellenJe.ernaehrung)}>
       <Ernaehrung tage={nutritionTage} ziel={ziel} gewichtKg={gewichtZeile?.weightKg ?? null} />
     </Abschnitt>
   );
@@ -1001,8 +1058,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   );
 
   const einheitenAbschnitt = (
-    <Abschnitt id="einheiten-titel" titel="Die Einheiten" meta={`${imFenster.length} ${zeitraumText}`} info={ERKLAERUNG.einheitenListe()}>
-      <ActivityLogPanel groups={duplicateGroups} />
+    <Abschnitt id="einheiten-titel" titel="Die Einheiten" meta={`${imFenster.length} ${zeitraumText}`} info={ERKLAERUNG.einheitenListe()} nennung={einheitenImKopf}>
+      <ActivityLogPanel groups={duplicateGroups} quelleImKopf={einheitenImKopf != null} />
     </Abschnitt>
   );
 

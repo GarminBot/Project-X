@@ -323,6 +323,7 @@ export async function loadAthleteState(
   // nach den Code-Vorgaben, während die tatsächlich verschickte Alarm-Nachricht
   // nach den eingestellten Werten entscheidet. Zwei Urteile aus denselben
   // Daten — beim Testen der Admin-Seite genau so aufgefallen.
+  const garmin = garminOhneNacht((garminRow?.payload ?? null) as GarminSnapshot | null, nachtTag, nacht);
   const alerts = detectHealthAlerts(
     healthDays.map((h) => ({
           date: h.date,
@@ -333,6 +334,7 @@ export async function loadAthleteState(
           sleepStatus: h.sleepStatus,
           tagesDetail: h.tagesDetail ?? null,
           handgelenkTempC: (h.sleepDetail as { handgelenkTempC?: number | null } | null)?.handgelenkTempC ?? null,
+          hautAbweichungC: garminRow?.date === h.date ? (garmin?.tag?.hautAbweichungC ?? null) : null,
         })),
     cfg,
   );
@@ -359,7 +361,7 @@ export async function loadAthleteState(
     memory,
     rawActivities,
     quellenReihenfolge,
-    garmin: garminOhneNacht((garminRow?.payload ?? null) as GarminSnapshot | null, nachtTag, nacht),
+    garmin,
     eigenePrognose,
     sicht: ext,
     mealsToday: mahlzeiten.heute,

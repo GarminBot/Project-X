@@ -25,6 +25,15 @@
  * glauben.
  */
 
+import {
+  dekodiereHoehen,
+  dekodierePolyline,
+  kodiereHoehen,
+  kodierePolyline,
+  MAX_PUNKTE as SPUR_PUNKTE,
+  MIN_ABSTAND_M,
+} from "./route";
+
 /** Roher Streckenpunkt aus der Datei. */
 export type GpxPunkt = {
   lat: number;
@@ -471,6 +480,15 @@ export type SteilheitKm = { laufbar: number; steil: number; sehrSteil: number };
 /** Ein Anstieg oder eine Abfahrt am Stueck; hm und steigungProzent als Betrag. */
 export type AmStueck = { vonM: number; bisM: number; laengeM: number; hm: number; steigungProzent: number };
 
+/** Die Linie der Strecke samt Hoehen, ausgeduennt wie die Spur einer Einheit (lib/route.ts). */
+export type Streckenspur = {
+  /** Google Encoded Polyline, Genauigkeit 5. */
+  polyline: string;
+  punkte: number;
+  /** kodiereHoehen, Punkt fuer Punkt zur Polyline. Fehlt, wenn die Datei nicht jedem Punkt eine gibt. */
+  hoehen?: string;
+};
+
 export type Streckenprofil = {
   version: 1;
   dateiname: string;
@@ -534,6 +552,18 @@ export type Streckenprofil = {
     /** "Schlechtwetter" o.ae., wenn es eine Ersatzstrecke ist. */
     variante: string | null;
   };
+  /**
+   * Die Linie selbst, fuer die Uhr (lib/garminStrecke.ts). Bis zu 40 KB:
+   * getRaces laesst sie weg, gelesen wird sie nur ueber getRennstrecke.
+   * Fehlt bei Profilen von vor dem 23.12.2026.
+   */
+  spur?: Streckenspur;
+  /**
+   * Kennung der daraus bei Garmin angelegten Strecke, wie Route.garminCourseId.
+   * Eine neue Datei uebernimmt sie (setRaceCourse): dann ersetzt das naechste
+   * Senden die alte Strecke auf der Uhr.
+   */
+  garminCourseId?: string;
 };
 
 /** Median dreier Werte — entfernt Einzelspitzen, statt sie wie ein Mittelwert zu verteilen. */
@@ -758,6 +788,24 @@ function baueSegmente(klassen: Streckenklasse[], ele: number[], rasterM: number,
   });
 }
 
+function baueStreckenspur(punkte: GpxPunkt[], distanzM: number): Streckenspur {
+  const duenn = verdichte(punkte, Math.max(MIN_ABSTAND_M, distanzM / SPUR_PUNKTE));
+  const hoehen = duenn.flatMap((p) => (p.ele === null ? [] : [p.ele]));
+  return {
+    polyline: kodierePolyline(duenn),
+    punkte: duenn.length,
+    // Ganz oder gar nicht: ein Profil mit Luecken haette Stufen, die es im
+    // Gelaende nicht gibt. Ueberall dieselbe Hoehe ist ein Platzhalter des
+    // Programms, das die Datei schrieb.
+    ...(hoehen.length === duenn.length && new Set(hoehen).size > 1 ? { hoehen: kodiereHoehen(hoehen) } : {}),
+  };
+}
+
+export function leseStreckenspur(spur: Streckenspur): GpxPunkt[] {
+  const hoehen = spur.hoehen ? dekodiereHoehen(spur.hoehen) : [];
+  return dekodierePolyline(spur.polyline).map((p, i) => ({ ...p, ele: hoehen[i] ?? null }));
+}
+
 /**
  * Baut aus Rohpunkten das Streckenprofil.
  *
@@ -784,6 +832,7 @@ export function baueStreckenprofil(
     glaettungM: GLAETTUNG_M,
     distanzM,
     erstelltAm: new Date().toISOString(),
+    spur: baueStreckenspur(punkte, distanzM),
   };
 
   const mitHoehe = raster.filter((p) => p.ele !== null).length;

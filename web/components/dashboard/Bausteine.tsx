@@ -12,6 +12,7 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import { MitErklaerung, type ErklaerungText } from "@/components/Erklaerung";
+import GarminNennung from "@/components/GarminNennung";
 import { lgSpalten } from "@/lib/belegAuswahl";
 
 /**
@@ -198,14 +199,17 @@ export type BelegZelle = {
  * Bewusst KEINE Karten mit Raendern. Haarlinien zwischen den Zellen tragen
  * dieselbe Gruppierung und lassen den Zahlen die Buehne.
  */
-export function BelegZeile({ titel, zellen }: { titel: string; zellen: BelegZelle[] }) {
+export function BelegZeile({ titel, zellen, nennung }: { titel: string; zellen: BelegZelle[]; /** Garmin als Quelle der Zahlen (lib/garminNennung.ts). */ nennung?: string | null }) {
   const spalten = Math.max(1, zellen.length);
   const spaltenLg = lgSpalten(zellen.length);
   return (
     <section aria-labelledby="belege-titel" className="rise rise-3 abschnitt">
-      <h2 id="belege-titel" className="abschnitt-titel mb-3">
-        {titel}
-      </h2>
+      <div className="mb-3">
+        <h2 id="belege-titel" className="abschnitt-titel">
+          {titel}
+        </h2>
+        <GarminNennung text={nennung} className="mt-0.5" />
+      </div>
       {/* DIE SPALTENZAHL FOLGT DER ZELLENZAHL, nicht der Fensterbreite.
           Vorher stand hier auto-fit mit einer Mindestbreite von 9rem: wie
           viele Spalten daraus wurden, entschied das Fenster — und bei neun

@@ -68,6 +68,7 @@ import {
   setPendingGarminMfa,
 } from "./garminConnect";
 import { istOffiziell } from "./garminWeg";
+import { entferneRennstrecke, sendeEinheitStrecke, sendeRennstrecke } from "./garminStrecke";
 import { pushWorkoutToWatch, removeStaleWatchEntries, removeWorkoutFromWatch } from "./garminWorkouts";
 import { mitSyncSperre, sendPostWorkoutFeedback, syncAllProviders, syncGarminJeWeg, syncOuraForUser, syncPolarForUser, syncStravaForUser, syncSuuntoForUser, syncWhoopForUser } from "./sync";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
@@ -1235,10 +1236,24 @@ export async function uploadRaceCourseAction(
   };
 }
 
-export async function deleteRaceCourseAction(raceId: string) {
+/** Nimmt die Strecke vom Wettkampf und aus Garmin Connect. Gibt einen Hinweis zurueck, wenn sie dort liegen blieb. */
+export async function deleteRaceCourseAction(raceId: string): Promise<string> {
   const user = await requireUser();
-  await setRaceCourse(user.sub, raceId, null);
+  const { hinweis } = await entferneRennstrecke(user.sub, raceId);
   revalidatePath("/plan");
+  return hinweis;
+}
+
+// «Strecke auf die Uhr» (lib/garminStrecke.ts). Die Antwort steht unter dem
+// Knopf (components/StreckeAufUhr.tsx); an der Seite aendert sich nichts.
+export async function sendeRennstreckeAction(raceId: string): Promise<{ ok: boolean; text: string }> {
+  const user = await requireUser();
+  return sendeRennstrecke(user.sub, raceId);
+}
+
+export async function sendeEinheitStreckeAction(activityId: string): Promise<{ ok: boolean; text: string }> {
+  const user = await requireUser();
+  return sendeEinheitStrecke(user.sub, activityId);
 }
 
 // Manueller Einzel-Push/-Entfernen einer Tageseinheit auf /plan (siehe

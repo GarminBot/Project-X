@@ -12,6 +12,7 @@
  * hier nicht.
  */
 
+import { leseMarker } from "@/lib/chatMarker";
 import type { Achse } from "@/lib/tagesachse";
 import { dauerText, uhrzeit } from "@/lib/zeitformat";
 
@@ -33,7 +34,7 @@ export function baueProtokoll(achse: Achse, nachrichten: ProtokollNachricht[]): 
   const e: ProtokollEintrag[] = [];
 
   if (achse.nachtBis != null) {
-    e.push({ typ: "notiz", zeit: achse.nachtBis, text: `nacht bis ${uhrzeit(achse.nachtBis)}` });
+    e.push({ typ: "notiz", zeit: achse.nachtBis, text: `nacht bis ${uhrzeit(achse.nachtBis)}${achse.nachtNennung ? ` · ${achse.nachtNennung}` : ""}` });
   }
 
   for (const b of achse.bloecke) {
@@ -64,7 +65,7 @@ export function baueProtokoll(achse: Achse, nachrichten: ProtokollNachricht[]): 
           b.unscharf
           ? "Zeitpunkt noch offen."
           : `${dauerText((b.bis - b.von) * 60)}, geplant.`
-        : `${dauerText((b.bis - b.von) * 60)}, aufgezeichnet.`,
+        : `${dauerText((b.bis - b.von) * 60)}, aufgezeichnet${b.nennung ? ` mit ${b.nennung}` : ""}.`,
       offen,
     });
   }
@@ -74,12 +75,11 @@ export function baueProtokoll(achse: Achse, nachrichten: ProtokollNachricht[]): 
   }
 
   for (const n of nachrichten) {
-    e.push({
-      typ: "nachricht",
-      zeit: n.std,
-      von: n.rolle === "user" ? "du" : "coach",
-      text: n.text,
-    });
+    const von = n.rolle === "user" ? "du" : "coach";
+    // Skala, Knoepfe und Quelle haengen als Marker am gespeicherten Text. Bis
+    // zum 23.12.2026 standen sie hier roh da ("[[rpe: 3f2a…]]").
+    const text = von === "coach" ? leseMarker(n.text).text : n.text;
+    if (text) e.push({ typ: "nachricht", zeit: n.std, von, text });
   }
 
   if (achse.jetzt != null) e.push({ typ: "jetzt", zeit: achse.jetzt });

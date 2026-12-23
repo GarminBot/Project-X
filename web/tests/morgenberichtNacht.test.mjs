@@ -36,7 +36,7 @@ const { leseNachtMeldung, merkeNachtMeldung } = await import("../lib/nachtMeldun
 const { berichtOhneNacht, nachtFehltSatz, nachtUrteilImText, sagtNachtFehlt } = await import("../lib/nachtImText.ts");
 const { nachreichenFaellig, nachreichText } = await import("../lib/nachtNachreichen.ts");
 const { db } = await import("../db/index.ts");
-const { users, athleteProfiles, healthMetrics, connections, coachMessages, activities } = await import("../db/schema.ts");
+const { users, athleteProfiles, healthMetrics, garminMetrics, connections, coachMessages, activities } = await import("../db/schema.ts");
 const { and, eq } = await import("drizzle-orm");
 const { runDueProactiveWork } = await import("../lib/proactive.ts");
 const { loadAthleteState } = await import("../lib/engines/state.ts");
@@ -171,6 +171,14 @@ test("Auch die Bereitschaft der Uhr von heute faellt weg, die Trainingslast nich
   const snap = { date: HEUTE, readinessScore: 22, readinessLevel: "LOW", readinessFeedback: "wenig Schlaf", acuteLoad: 400 };
   assert.deepEqual(garminOhneNacht(snap, HEUTE, "unvollstaendig"), { ...snap, readinessScore: null, readinessLevel: null, readinessFeedback: null, respirationAvg: null, spo2Avg: null });
   assert.equal(garminOhneNacht(snap, HEUTE, "fertig"), snap);
+  // Was die Uhr im Tagesstand ueber die Nacht mitschickt (lib/garminTag.ts), ebenso. Der Tag selbst bleibt.
+  const tagsueber = { batterieJetzt: { um: "07:10", wert: 40 }, nickerchen: [{ um: "13:00", minuten: 25 }], stressMax: 60 };
+  const nachts = { nacht: { von: "23:10", bis: "01:20", wach: [] }, hrvHoechst: 90, schlafUrteile: { dauer: "poor" }, hautAbweichungC: 1.4, atemVariation: "occasional" };
+  const mitTag = { ...snap, tag: { ...tagsueber, ...nachts } };
+  assert.deepEqual(garminOhneNacht(mitTag, HEUTE, "fehlt").tag, tagsueber);
+  assert.equal(mitTag.tag.hautAbweichungC, 1.4, "der gespeicherte Stand bleibt unberuehrt");
+  assert.equal(garminOhneNacht(mitTag, HEUTE, "fertig"), mitTag);
+  assert.equal(garminOhneNacht({ ...mitTag, date: "2026-09-30" }, HEUTE, "fehlt").tag.hrvHoechst, 90, "der Stand von gestern gehoert zur Nacht davor");
 });
 
 test("Eine Aktivitaet am Morgen heisst: er ist wach — eine um 01:30 nicht", () => {
@@ -350,6 +358,19 @@ test("F-10: Teilnacht mit hohem Ruhepuls -> kein Bericht, kein Alarm, keine Bere
   assert.ok(fertig.alerts.length > 0, "Gegenprobe: Ruhepuls 66 bei 48 ist ein Hinweis");
 });
 
+test("F-10: die Hauttemperatur einer halben Nacht warnt nicht, die einer ganzen schon", async () => {
+  // Die offizielle Garmin-Verbindung schickt die Abweichung im Tagesstand mit (tag.hautAbweichungC).
+  const { id, heute } = await konto({ heuteNacht: { sleepHours: 2.1, sleepStatus: "AUTO_TENTATIVE", sleepEndAt: vorStunden(4) } });
+  await db.insert(garminMetrics).values({ userId: id, date: heute, payload: { date: heute, tag: { hautAbweichungC: 1.4, batterieJetzt: { um: "07:10", wert: 40 } } } });
+  const halb = await loadAthleteState(id);
+  assert.deepEqual(halb.alerts, []);
+  assert.deepEqual(halb.garmin.tag, { batterieJetzt: { um: "07:10", wert: 40 } });
+
+  await nacht(id, heute, { sleepHours: 7.6, sleepStatus: "enhanced_confirmed_final", sleepEndAt: vorStunden(2) });
+  const ganz = await loadAthleteState(id);
+  assert.deepEqual(ganz.alerts.map((a) => a.key), [`handgelenk-${heute}`]);
+});
+
 test("F-10/F-11: zum spaetesten Zeitpunkt ohne Urteil, spaeter die Werte genau einmal", async () => {
   entwuerfe = [
     "Guten Morgen Lea. Dein Ruhepuls ist deutlich erhöht, du bist noch nicht erholt. Heute steht ein lockerer Lauf über 45 Min an.",
@@ -359,7 +380,7 @@ test("F-10/F-11: zum spaetesten Zeitpunkt ohne Urteil, spaeter die Werte genau e
   const erst = await runDueProactiveWork(id);
   assert.equal(erst.briefing, "gesendet", erst.briefingGrund);
   const bericht = telegram.find((t) => t.includes("Guten Morgen"));
-  assert.equal(morgenItems(bericht).trim(), `Guten Morgen Lea. ${nachtFehltSatz(null)} Heute steht ein lockerer Lauf über 45 Min an.`);
+  assert.equal(morgenItems(bericht).trim(), `Guten Morgen Lea. ${nachtFehltSatz(null)} Heute steht ein lockerer Lauf über 45 Min an.\n\nMit Daten von Garmin-Geräten`);
   const [anfrage] = anfragen;
   const prompt = JSON.stringify(anfrage.messages);
   assert.doesNotMatch(prompt, /Ruhepuls 66|HRV 38|Tagesstatus: /, "die Teilwerte erreichen das Modell nicht");
@@ -374,7 +395,7 @@ test("F-10/F-11: zum spaetesten Zeitpunkt ohne Urteil, spaeter die Werte genau e
   await nacht(id, heute, FERTIG());
   const zweit = await runDueProactiveWork(id);
   assert.equal(zweit.nachgereicht, "gesendet");
-  assert.deepEqual(telegram, ["Deine Nacht ist jetzt da: 7.6 h Schlaf (dein Schnitt 8), Ruhepuls 49 (dein Schnitt 48) und HRV 68 ms (dein Schnitt 70). Dein Training für heute bleibt, wie es ist."]);
+  assert.deepEqual(telegram, ["Deine Nacht ist jetzt da: 7.6 h Schlaf (dein Schnitt 8), Ruhepuls 49 (dein Schnitt 48) und HRV 68 ms (dein Schnitt 70). Dein Training für heute bleibt, wie es ist.\n\nMit Daten von Garmin-Geräten"]);
   const verlauf = await db.select({ c: coachMessages.content }).from(coachMessages).where(and(eq(coachMessages.userId, id), eq(coachMessages.role, "assistant")));
   assert.ok(verlauf.some((m) => m.c.startsWith("Deine Nacht ist jetzt da")), "steht im Verlauf");
 

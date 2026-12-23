@@ -16,7 +16,7 @@ if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
   throw new Error("Dieser Test legt Zeilen an — er laeuft nur gegen eine lokale Datenbank.");
 }
 
-const { eq } = await import("drizzle-orm");
+const { and, eq } = await import("drizzle-orm");
 const { db } = await import("../db/index.ts");
 const { activities, athleteProfiles, connections, garminMetrics, healthMetrics, users } = await import("../db/schema.ts");
 const { encrypt } = await import("../lib/vault.ts");
@@ -31,6 +31,16 @@ const heute = todayIsoZurich();
 const gestern = shiftIsoDate(heute, -1);
 const echtesFetch = globalThis.fetch;
 let nr = 0;
+
+const TAG = {
+  batterieJetzt: { um: "15:00", wert: 44 }, stressMax: 88, stressMinuten: { ruhe: 360, hoch: 45 }, hrvHoechst: 92, hautAbweichungC: 0.4, schrittziel: 9000,
+  nacht: { von: "22:41", bis: "06:12", wach: [{ um: "03:10", minuten: 8 }] }, nickerchen: [{ um: "13:00", minuten: 25 }],
+  blutdruck: [{ um: "07:10", sys: 118, dia: 76, puls: 52 }, { um: "20:30", sys: 121, dia: 78 }],
+  essen: { kcal: 2140, kh: 260, eiweiss: 118, fett: 61, mahlzeiten: [{ um: "07:00", kcal: 620, eiweiss: 31 }] },
+};
+// Ein Tag in Viertelstunden: von 14 bis 15 Uhr Stress, davor nichts.
+const stunde14 = (werte) => Object.assign(new Array(96).fill(null), { 56: werte[0], 57: werte[1], 58: werte[2], 59: werte[3] });
+const VERLAUF = { stress: stunde14([60, 70, 80, 90]), puls: stunde14([70, 72, 74, 76]), bodyBattery: stunde14([50, 48, 46, 44]), schritte: stunde14([100, 200, 0, 50]) };
 
 async function konto(t, { leer = false } = {}) {
   const [u] = await db.insert(users).values({ email: `gle-${Date.now()}-${process.pid}-${++nr}@example.invalid`, name: "L" }).returning({ id: users.id });
@@ -49,17 +59,17 @@ async function konto(t, { leer = false } = {}) {
     await db.delete(users).where(eq(users.id, u.id));
   });
   if (leer) return u.id;
-  await db.insert(garminMetrics).values({ userId: u.id, date: heute, payload: { ...leererSnapshot(heute), vo2maxRunning: 52, ftpWatts: 260, lactateThresholdHr: 171, steps: 8123, averageStress: 31, spo2Avg: 96 } });
+  await db.insert(garminMetrics).values({ userId: u.id, date: heute, payload: { ...leererSnapshot(heute), vo2maxRunning: 52, ftpWatts: 260, lactateThresholdHr: 171, steps: 8123, averageStress: 31, spo2Avg: 96, tag: TAG, verlauf: VERLAUF } });
   await db.insert(healthMetrics).values([
-    { userId: u.id, date: heute, source: "Garmin", sleepHours: 7.4, sleepDetail: { tiefMin: 80, leichtMin: 240, remMin: 95, wachMin: 12, score: 82 }, hrv: 61, restingHr: 47, bodyBattery: 78, stressScore: 31 },
-    { userId: u.id, date: gestern, source: "Garmin", restingHr: 49 },
+    { userId: u.id, date: heute, source: "Garmin", sleepHours: 7.4, sleepDetail: { tiefMin: 80, leichtMin: 240, remMin: 95, wachMin: 12, score: 82 }, hrv: 61, restingHr: 47, bodyBattery: 78, stressScore: 4, tagesDetail: { blutdruck: { sys: 121, dia: 78 } } },
+    { userId: u.id, date: gestern, source: "Garmin", restingHr: 49, tagesDetail: { blutdruck: { sys: 124, dia: 79 } } },
   ]);
   await db.insert(activities).values([
     {
       userId: u.id, date: heute, title: "Intervalle", type: "Lauf", source: "Garmin", externalId: "garmin-7001", distanceKm: 10, durationMin: 50, avgHr: 158, avgPaceMinPerKm: 5, garminDetailAt: new Date(),
       garminDetail: { zonenMinuten: [{ zone: 2, minuten: 20 }, { zone: 4, minuten: 25 }], runden: [{ distanzM: 1000, sekunden: 240, paceMinProKm: 4, puls: 170 }, { distanzM: 500, sekunden: 200, paceMinProKm: 6.67, puls: 140 }] },
       // 100 Punkte zu 30 s, 100 m je Punkt: durchgehend 5:00/km.
-      workoutSeries: { schrittSek: 30, startAt: new Date().toISOString(), reihen: { heartRate: Array.from({ length: 100 }, (_, i) => 140 + Math.floor(i / 10)), distance: Array.from({ length: 100 }, (_, i) => i * 100) } },
+      workoutSeries: { schrittSek: 30, startAt: new Date().toISOString(), reihen: { heartRate: Array.from({ length: 100 }, (_, i) => 140 + Math.floor(i / 10)), distance: Array.from({ length: 100 }, () => 100) } },
     },
     { userId: u.id, date: gestern, title: "Dauerlauf", type: "Lauf", source: "Garmin", externalId: "garmin-7000", distanceKm: 8, durationMin: 45 },
     { userId: u.id, date: gestern, title: "Von Strava", type: "Rad", source: "Strava", externalId: "99", distanceKm: 40, durationMin: 90 },
@@ -77,15 +87,15 @@ test("jede Kategorie antwortet ohne Abruf und ohne den alten Weg", async (t) => 
     readiness: [/Training Readiness .* nicht weiter/, /kein Fehler/],
     race_predictions: [/Wettkampfprognosen .* nicht weiter/],
     records: [/Bestleistungen .* nicht weiter/],
-    nutrition_log: [/nicht weiter/],
-    blood_pressure: [/nicht weiter/],
+    nutrition_log: [/2.140 kcal, 260 g Kohlenhydrate, 118 g Protein, 61 g Fett/, /07:00 620 kcal \(31 g Protein\)/, /nicht dazuzählen/],
+    blood_pressure: [new RegExp(`${heute}: 07:10 118/76 mmHg \\(Puls 52\\), 20:30 121/78 mmHg\\n${gestern}: 124/79 mmHg`)],
     profile_settings: [/nicht weiter/],
-    sleep: [/Schlaf .*: 7\.4 h/, /80/],
-    hrv: [/61 ms/],
+    sleep: [/Schlaf .*: 7\.4 h/, /80/, /Von 22:41 bis 06:12, wach um 03:10 \(8 Min\)/, /Hauttemperatur \+0\.4 °C/],
+    hrv: [/61 ms, im besten 5-Minuten-Abschnitt 92 ms/],
     resting_heart_rate: [/47 bpm/],
-    stress: [/31\/100/],
-    body_battery: [/nach der Nacht: 78\/100/],
-    day_detail: [/8123 Schritte/, /SpO2 96%/],
+    stress: [/Ø 31\/100/, /höchster 88/, /Ruhe 6 h 0 Min, hoch 45 Min/, /14.*Stress 75/],
+    body_battery: [/nach der Nacht: 78\/100, zuletzt 44\/100 um 15:00/, /14.*Body Battery 44/],
+    day_detail: [/8123 Schritte/, /SpO2 96%/, /Schrittziel 9.000/, /Nickerchen: 13:00 25 Min/, /14.*Puls 73, 350 Schritte/],
     activity_splits: [/"Intervalle"/, /4:00/],
     activity_extra: [/"Intervalle"/],
     activity_zones: [/Z2 20, Z4 25/],
@@ -107,9 +117,20 @@ test("jede Kategorie antwortet ohne Abruf und ohne den alten Weg", async (t) => 
   assert.match(await frage("activity_splits", { activityId: 1 }), /Keine passende/);
 });
 
+test("R-143: ist die Nacht noch nicht ganz da, steht das neben jedem ihrer Werte", async (t) => {
+  const userId = await konto(t);
+  const frage = (category, mehr = {}) => executeLiveGarminTool(userId, { category, ...mehr });
+  const vorbehalt = /noch nicht vollständig übertragen.*Zwischenstand/;
+  for (const kategorie of ["sleep", "hrv", "resting_heart_rate"]) assert.doesNotMatch(await frage(kategorie), vorbehalt, `fertige Nacht: ${kategorie}`);
+  await db.update(healthMetrics).set({ sleepHours: 2.4, sleepStatus: "AUTO_TENTATIVE" }).where(and(eq(healthMetrics.userId, userId), eq(healthMetrics.date, heute)));
+  for (const kategorie of ["sleep", "hrv", "resting_heart_rate"]) assert.match(await frage(kategorie), vorbehalt, kategorie);
+  assert.doesNotMatch(await frage("stress"), vorbehalt, "Stress gehoert zum Tag");
+  assert.doesNotMatch(await frage("resting_heart_rate", { date: gestern }), vorbehalt, "gestern ist abgeschlossen");
+});
+
 test("ohne Daten: es kommt von selbst, kein Rat zur Fehlersuche", async (t) => {
   const userId = await konto(t, { leer: true });
-  for (const category of ["all", "sleep", "hrv", "stress", "body_battery", "day_detail"]) {
+  for (const category of ["all", "sleep", "hrv", "stress", "body_battery", "day_detail", "nutrition_log", "blood_pressure"]) {
     assert.match(await executeLiveGarminTool(userId, { category }), /kommen von selbst/, category);
   }
   assert.match(await executeLiveGarminTool(userId, { category: "thresholds", date: gestern }), /kommen von selbst/);

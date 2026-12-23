@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Abschnitt, Kennzahlen } from "@/components/analytics/klartext/Rahmen";
 import { PCT_LTHR } from "@/components/analytics/klartext/ZonenHeute";
+import { ausGarminDaten, EIGENE_ANGABEN, quellenAusNamen, vereineQuellen } from "@/lib/garminNennung";
 import { fmtZeit, parseDezimal, parseZeit } from "@/lib/werkzeuge";
 
 /**
@@ -38,6 +39,15 @@ export function Hinweistext({ children }: { children: React.ReactNode }) {
 /** Die Fussnote unter einem Rechner: Grenze der Rechnung, Herkunft der Regel. */
 export function Fussnote({ children }: { children: React.ReactNode }) {
   return <p className="mt-3 max-w-[72ch] text-[12.5px] text-faint">{children}</p>;
+}
+
+/**
+ * Garmin als Quelle eines Rechners, solange ein vorbelegter Wert von dort im
+ * Feld steht. Wer die Zahl aendert, rechnet mit seiner eigenen — dann faellt die
+ * Angabe weg. "Teilweise", weil Dauer, Steigung und Co. immer von ihm kommen.
+ */
+export function vorbelegtVon(...felder: { quelle: string | null; unveraendert: boolean }[]): string | null {
+  return ausGarminDaten(vereineQuellen(EIGENE_ANGABEN, quellenAusNamen(felder.filter((f) => f.unveraendert).map((f) => f.quelle))));
 }
 
 export function PaceRechner() {

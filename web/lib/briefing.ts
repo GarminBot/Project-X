@@ -67,6 +67,7 @@ import { schlafScoreAus } from "./garminSleep";
 import { gleicheRhrMethode } from "./restingHrMethod";
 import { FORMAT_KURZ } from "./textFormat";
 import { stilFuer, stilSuffix, satzzahlFuer, type ReplyLength } from "./coachStil";
+import { coachQuelle, mitQuelle } from "./coachQuelle";
 import { essenImText, essensvorschlagHeute, ohneEssen } from "./essensvorschlag";
 import { nachtStandAus, nachtTraegt, type NachtStand } from "./nachtLage";
 import { berichtOhneNacht, nachtUrteilImText } from "./nachtImText";
@@ -885,6 +886,9 @@ export async function sendMorningBriefing(
     await releaseMorningBriefing(userId);
     return { ok: false, error: "Leere Antwort vom Modell." };
   }
+
+  // Woher die Nachtwerte stammen (lib/coachQuelle.ts) — schreibt der Code, der Coach nennt keine Marke.
+  text = mitQuelle(text, coachQuelle({ einheiten: activities.slice(0, 5), tage: healthDays.slice(0, 7) }));
 
   // Die Karte fuer die vier Morgen-Items (26.09.2026, R-59): in Telegram eine
   // eigene kurze Nachricht mit Knoepfen, im Web-Chat eine Karte unter der

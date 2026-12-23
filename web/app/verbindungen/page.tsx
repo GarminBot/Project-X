@@ -68,7 +68,7 @@ import { Abschnitt, Leer, tonKlasse } from "@/components/analytics/klartext/Rahm
 import { Hinweis } from "@/components/dashboard/Bausteine";
 import { SichtHinweis } from "@/components/SichtHinweis";
 import { ladeSicht } from "@/lib/sichtgrenze";
-import { aufzaehlung, kalenderAufgeklappt, verbindungenSchlagzeile, verbundenListe } from "@/lib/verbindungenKlartext";
+import { aufzaehlung, kalenderAufgeklappt, lieferweg, verbindungenSchlagzeile, verbundenListe } from "@/lib/verbindungenKlartext";
 import { geraetZu, teileAnbieter } from "@/lib/geraeteStand";
 import { verbindungsLage } from "@/lib/verbindungsLage";
 import { istErlaubterRueckweg } from "@/lib/oauthReturn";
@@ -173,7 +173,7 @@ const OFFENLEGUNG: Partial<Record<ConnectionProvider, string>> = {
  * Eintrags oben: er gilt nur, solange der Betreiber Garmins Schlüssel gesetzt
  * hat — ohne sie steht hier das Formular des alten Wegs mit seiner Warnung.
  */
-const GARMIN_OFFENLEGUNG = `Sniixx liest über Garmin deine Trainings mit Strecke, Puls und Leistung, dazu Schlaf, HRV, Ruhepuls, Stress, Body Battery, VO2max, Gewicht und Schritte, um deinen Trainingsplan zu steuern und dir nach dem Training eine Rückmeldung zu geben. Geplante Trainings gehen auf deine Uhr. Neue Daten meldet Garmin von selbst, dein Passwort gibst du allein bei Garmin ein. ${KI_HINWEIS} Widerrufen kannst du hier mit «Trennen» oder in Garmin Connect bei den verbundenen Apps.`;
+const GARMIN_OFFENLEGUNG = `Sniixx liest über Garmin deine Trainings mit Strecke, Puls und Leistung, dazu Schlaf, HRV, Ruhepuls, Stress, Body Battery, Atmung, Sauerstoffsättigung, Hauttemperatur, Blutdruck, VO2max, Gewicht, Schritte und was du in Garmin Connect isst und trinkst, um deinen Trainingsplan zu steuern und dir nach dem Training eine Rückmeldung zu geben. Zyklusdaten nur, wenn du sie in deinem Profil erlaubst. Geplante Trainings gehen auf deine Uhr, eine Strecke, wenn du sie schickst. Neue Daten meldet Garmin von selbst, dein Passwort gibst du allein bei Garmin ein. ${KI_HINWEIS} Widerrufen kannst du hier mit «Trennen» oder in Garmin Connect bei den verbundenen Apps.`;
 const GARMIN_ANMELDEN = "/api/connections/garmin/authorize";
 
 type Provider = {
@@ -216,7 +216,11 @@ const PROVIDERS: Provider[] = [
     id: "garmin",
     name: "Garmin Connect",
     description: "Trainings, Schlaf, HRV, Body Battery",
-    info: "Dazu Runden und Zonen, Trainingsstatus, VO2max und Bestleistungen. Und zurück: geplante Einheiten als strukturiertes Training auf deine Uhr.",
+    // Zwei Wege, zwei Listen: Trainingsstatus und Bestleistungen gibt Garmin
+    // offiziell nicht weiter (nichtOffiziell, lib/garminLesen.ts).
+    info: garminOffiziellBereit()
+      ? "Dazu Runden und Zonen, Stress, VO2max, Blutdruck und was du in Garmin Connect isst und trinkst. Und zurück: geplante Einheiten und Strecken auf deine Uhr."
+      : "Dazu Runden und Zonen, Trainingsstatus, VO2max und Bestleistungen. Und zurück: geplante Einheiten als strukturiertes Training auf deine Uhr.",
     kind: "garmin-credentials",
     envReady: true, // braucht keine eigenen API-Keys — Login läuft über Benutzername/Passwort, kein offizielles Developer-Program-OAuth
     setupNote:
@@ -652,6 +656,7 @@ export default async function VerbindungenPage({
   const vermerk = markenVermerk([...verbundene, ...offene, ...bald].map((p) => p.id).filter((id) => logoFuer(id) != null));
 
   // Das Urteil rechnet lib/verbindungenKlartext.ts — ohne Datenbank pruefbar.
+  const quellenArt = (id: ConnectionProvider) => ({ nurAnzeige: id === "strava", schicktSelbst: id === "garmin" && istOffiziell(byProvider.get(id)) });
   const kopf = verbindungenSchlagzeile(
     geraete.map((p) => {
       const meta = (byProvider.get(p.id)?.meta as Record<string, unknown> | null) ?? null;
@@ -659,7 +664,7 @@ export default async function VerbindungenPage({
       const roh = leseLieferung(meta);
       return {
         name: p.name,
-        nurAnzeige: p.id === "strava",
+        ...quellenArt(p.id),
         pauseBis: anbieterPause(meta)?.uhrzeit ?? null,
         abrufFehler: Boolean(syncSpur(meta)?.teile.some((t) => t.fehler)),
         lieferung: lief && roh ? { wann: lief.wann, still: lief.still, tage: lief.tage, at: roh.at } : null,
@@ -749,7 +754,7 @@ export default async function VerbindungenPage({
     } else if (spur) {
       stand = { ton: "warn", text: "noch nie Daten geliefert" };
     } else {
-      stand = { ton: undefined, text: "die ersten Daten kommen mit dem nächsten Abruf" };
+      stand = { ton: undefined, text: quellenArt(p.id).schicktSelbst ? "die ersten Daten kommen, sobald deine Uhr synchronisiert" : "die ersten Daten kommen mit dem nächsten Abruf" };
     }
 
     return (
@@ -916,6 +921,9 @@ export default async function VerbindungenPage({
                     ↗
                   </span>
                 </a>
+                {/* Offiziell kommt mehr an als ueber das Passwort: wer umsteigt,
+                    liest dasselbe wie jemand, der neu verbindet. */}
+                <p className="max-w-[80ch] text-[12px] leading-snug text-faint">{GARMIN_OFFENLEGUNG} Bei Garmin alle Freigaben eingeschaltet lassen.</p>
               </div>
             )}
 
@@ -1368,7 +1376,7 @@ export default async function VerbindungenPage({
         <Abschnitt
           id="verbunden"
           titel="Verbunden"
-          meta={verbundene.length > 0 ? `${verbundene.length} ${verbundene.length === 1 ? "Quelle" : "Quellen"} · ${verbundene.every((p) => p.id === "strava") ? "neue Einheiten meldet Strava" : "Abruf alle paar Minuten"}` : undefined}
+          meta={verbundene.length > 0 ? `${verbundene.length} ${verbundene.length === 1 ? "Quelle" : "Quellen"} · ${lieferweg(verbundene.map((p) => quellenArt(p.id)))}` : undefined}
           satz={mitPfeilen ? "Liefern zwei Geräte dasselbe, gilt das obere. Fehlt dort ein Wert, ergänzt ihn das nächste." : undefined}
         >
           {verbundene.length === 0 && <Leer text="Noch keine Verbindung. Deine Uhr ist der beste Anfang." />}

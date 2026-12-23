@@ -50,6 +50,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import Erklaerung from "@/components/Erklaerung";
+import GarminNennung from "@/components/GarminNennung";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
 import { pushWorkoutToWatchAction, removeWorkoutFromWatchAction } from "@/lib/actions";
 import type { BandEinheit, BandTag, BandWoche, RueckblickEinheit, SportSymbol, Wochenband as WochenbandDaten } from "@/lib/planKlartext";
@@ -721,6 +722,7 @@ function WochenKopf({ w, budgetMin }: { w: BandWoche; budgetMin: number | null }
         {w.label}
         {w.label.startsWith("KW") ? null : <span className="ml-1.5 text-[12.5px] font-normal tracking-normal text-faint">KW {w.kw}</span>}
       </h3>
+      <GarminNennung text={w.nennung} className="mt-0.5" />
       <p className="tnum mt-0.5 text-[13px] text-muted">
         {s && s.geplantMin > 0 ? (
           <>

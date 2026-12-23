@@ -20,6 +20,7 @@
 // irgendwann auseinander.
 
 import { leseMarker } from "./chatMarker";
+import { OHNE_MODELL } from "./garminNennung";
 import { entferneFormat } from "./textFormat";
 
 export const VORLAGE_SPRACHE = "de";
@@ -86,13 +87,22 @@ const SATZ_MIN = 40;
  * Leerraum dahinter, damit "8.4 km" nicht als Satzende zaehlt.
  *
  * Leer heisst: nichts Lesbares da — dann nimmt der Versand die kurze Vorlage.
+ *
+ * Stehen Messwerte einer Garmin-Uhr in der Nachricht (lib/coachQuelle.ts), nennt
+ * auch die Vorschau sie; zwei lange Geraetenamen naehmen dem Satz den Platz.
  */
 export function anriss(roh: string, max = ANRISS_MAX): string {
-  const text = entferneFormat(leseMarker(roh).text)
+  const { text: gelesen, quelle } = leseMarker(roh);
+  const text = entferneFormat(gelesen)
     .replace(/[\r\n\t]+/g, " ")
     .replace(/\s{2,}/g, " ")
     .trim();
   if (!text) return "";
+  const dazu = quelle ? ` (Daten von ${quelle.length > 30 ? OHNE_MODELL : quelle})` : "";
+  return kuerze(text, max - dazu.length) + dazu;
+}
+
+function kuerze(text: string, max: number): string {
   if (text.length <= max) return text;
   let satzEnde = 0;
   for (const m of text.matchAll(/[.!?](?=\s|$)/g)) {

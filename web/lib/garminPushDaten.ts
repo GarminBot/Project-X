@@ -7,8 +7,10 @@
 // beim alten Weg (lib/garminConnect.ts): ein Konto, das wechselt, behaelt seine
 // Reihe ohne Bruch und ohne doppelte Einheiten.
 
+import type { GarminActivityDetail, TagesDetail } from "@/db/schema";
 import { MORGEN_BIS_STUNDE } from "./garminBodyBattery";
 import type { SchlafDetail } from "./garminSleep";
+import type { GarminTag, GarminTagVerlauf } from "./garminTag";
 import { RHR_DEVICE } from "./restingHrMethod";
 
 export type Eintrag = Record<string, unknown>;
@@ -19,11 +21,11 @@ export const istObj = (v: unknown): v is Eintrag => Boolean(v) && typeof v === "
 export function zahl(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
-const positiv = (v: unknown): number | null => {
+export const positiv = (v: unknown): number | null => {
   const n = zahl(v);
   return n != null && n > 0 ? n : null;
 };
-const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+export const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 const TAG = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
@@ -102,6 +104,7 @@ export function aktivitaetAus(e: Eintrag): AktivitaetsZeile | null {
   const hf = positiv(e.averageHeartRateInBeatsPerMinute);
   const rauf = zahl(e.totalElevationGainInMeters);
   const runter = zahl(e.totalElevationLossInMeters);
+  const kcal = positiv(e.activeKilocalories);
   return {
     externalId: externeId(id),
     date: start.slice(0, 10),
@@ -112,14 +115,39 @@ export function aktivitaetAus(e: Eintrag): AktivitaetsZeile | null {
     durationMin: sek ? Math.round(sek / 60) : 0,
     avgHr: hf != null && hf > 30 && hf < 260 ? Math.round(hf) : null,
     avgPaceMinPerKm: paceAus(meter, sek),
-    // Von Hand erfasst gibt es keine Aufzeichnung, aus der die Kalorien
-    // spaeter kaemen. Sonst nicht setzen: hier stehen nur die AKTIVEN, die
-    // Aufzeichnung nennt die ganzen, und die beiden gehoeren nicht gemischt.
-    ...(e.manual === true && positiv(e.activeKilocalories) != null ? { calories: Math.round(e.activeKilocalories as number) } : {}),
+    // Dieselbe Zahl, die spaeter in der Aufzeichnung steht und die der alte Weg
+    // ablegte: die ganzen Kalorien der Einheit (lib/tdee.ts kcalOhneGrundumsatz).
+    ...(kcal != null ? { calories: Math.round(kcal) } : {}),
     ...(rauf != null && rauf >= 0 && rauf <= 9000 ? { elevationGainM: Math.round(rauf) } : {}),
     ...(runter != null && runter >= 0 && runter <= 9000 ? { elevationLossM: Math.round(runter) } : {}),
     source: "Garmin",
   };
+}
+
+/** Garmins Name fuer "kein Geraet bekannt" ist keiner. */
+export function geraetAus(e: Eintrag): string | null {
+  const g = text(e.deviceName);
+  return g && !/^unknown\b/i.test(g) ? g.slice(0, 80) : null;
+}
+
+/**
+ * Was die Meldung ueber die Einheit sagt und keine eigene Spalte hat. Es steht
+ * sofort da, lange bevor (oder ohne dass je) die Aufzeichnung kommt. Null, wenn
+ * die Meldung nichts davon nennt.
+ */
+export function eckwerteAus(e: Eintrag): GarminActivityDetail | null {
+  const hoechst = positiv(e.maxHeartRateInBeatsPerMinute);
+  const frequenz =
+    positiv(e.averageRunCadenceInStepsPerMinute) ?? positiv(e.averageBikeCadenceInRoundsPerMinute) ?? positiv(e.averageSwimCadenceInStrokesPerMinute);
+  const kcal = positiv(e.activeKilocalories);
+  const geraet = geraetAus(e);
+  const d: GarminActivityDetail = {
+    ...(geraet ? { geraet } : {}),
+    ...(hoechst != null && hoechst > 30 && hoechst < 260 ? { maxHr: Math.round(hoechst) } : {}),
+    ...(frequenz != null && frequenz < 300 ? { trittfrequenz: Math.round(frequenz) } : {}),
+    ...(kcal != null ? { kalorien: Math.round(kcal) } : {}),
+  };
+  return Object.keys(d).length > 0 ? { ...d, nurZusammenfassung: true } : null;
 }
 
 // ── Gesundheit ──────────────────────────────────────────────────────────────
@@ -136,9 +164,13 @@ export type GesundheitsZeile = {
   bodyBattery?: number | null;
   weightKg?: number | null;
   bodyFatPct?: number | null;
+  steps?: number | null;
+  activeKcal?: number | null;
+  tagesDetail?: TagesDetail | null;
+  menstrualFlow?: string | null;
 };
 
-const kalendertag = (e: Eintrag): string | null => {
+export const kalendertag = (e: Eintrag): string | null => {
   const t = text(e.calendarDate);
   return t && TAG.test(t) ? t : null;
 };
@@ -154,8 +186,14 @@ function mittelwert(karte: unknown, min: number, max: number): number | null {
   return werte.length === 0 ? null : Math.round((werte.reduce((a, b) => a + b, 0) / werte.length) * 10) / 10;
 }
 
+/** Der Tag, zu dem eine Nacht gehoert: der, an dem er aufwacht. Fehlt er in der Meldung, sagt ihn das Nachtende. */
+export function nachtTag(e: Eintrag): string | null {
+  const ende = kalendertag(e) ? null : nachtEnde(e);
+  return kalendertag(e) ?? (ende ? (ortszeit(ende.getTime() / 1000, e.startTimeOffsetInSeconds)?.slice(0, 10) ?? null) : null);
+}
+
 /** Das Nachtende: der letzte Abschnitt der Nacht, sonst aus den Dauern gerechnet. */
-function nachtEnde(e: Eintrag): Date | null {
+export function nachtEnde(e: Eintrag): Date | null {
   let ende = 0;
   if (istObj(e.sleepLevelsMap)) {
     for (const liste of Object.values(e.sleepLevelsMap)) {
@@ -167,7 +205,7 @@ function nachtEnde(e: Eintrag): Date | null {
     const start = positiv(e.startTimeInSeconds);
     const dauer = positiv(e.durationInSeconds);
     if (start == null || dauer == null) return null;
-    ende = start + dauer + (positiv(e.awakeDurationInSeconds) ?? 0) + (positiv(e.unmeasurableSleepInSeconds) ?? 0);
+    ende = start + dauer + (positiv(e.awakeDurationInSeconds) ?? 0) + (positiv(e.unmeasurableSleepInSeconds) ?? positiv(e.unmeasurableSleepDurationInSeconds) ?? 0);
   }
   return new Date(ende * 1000);
 }
@@ -194,7 +232,7 @@ export function schlafStatus(validation: unknown): string | null {
 }
 
 export function schlafAus(e: Eintrag): GesundheitsZeile | null {
-  const date = kalendertag(e);
+  const date = nachtTag(e);
   const dauer = positiv(e.durationInSeconds);
   if (!date || dauer == null) return null;
   // Ohne genug Puls (Uhr locker oder abgelegt) nennt Garmin nur Anfang und
@@ -269,9 +307,48 @@ export function koerperAus(e: Eintrag): GesundheitsZeile | null {
   };
 }
 
+// ── Zyklus (nur mit eigener Einwilligung, siehe lib/garminPush.ts) ──────────
+
+export type ZyklusMeldung = {
+  /** Eingetragener Beginn der letzten Periode. Null, wenn er nur vorhergesagt ist: das ist keine Blutung. */
+  beginn: string | null;
+  /** Der Tag, von dem die Meldung spricht. */
+  stand: string;
+  schwanger: { von: string; bis: string } | null;
+};
+
+const plusTage = (datum: string, tage: number): string => new Date(Date.parse(`${datum}T00:00:00Z`) + tage * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * Aus dem Zyklus-Tagebuch in Garmin Connect nur, was der Coach fuer die
+ * Energieverfuegbarkeit braucht: wann die letzte Periode begann, und ob eine
+ * Schwangerschaft das Ausbleiben erklaert. Alles Weitere (fruchtbare Tage,
+ * Vorhersagen, Blutzucker, Gewichtsziel) wird hier verworfen, bevor es
+ * irgendwo gespeichert ist.
+ */
+export function zyklusAus(e: Eintrag): ZyklusMeldung | null {
+  const datum = (v: unknown): string | null => {
+    const t = text(v);
+    return t && TAG.test(t) ? t : null;
+  };
+  const beginn = datum(e.periodStartDate);
+  if (!beginn) return null;
+  const stand = plusTage(beginn, Math.max(1, Math.min(400, Math.round(positiv(e.dayInCycle) ?? 1))) - 1);
+  const s = istObj(e.pregnancySnapshot) ? e.pregnancySnapshot : {};
+  if (Object.keys(s).length > 0 || /trimester/i.test(text(e.currentPhaseType) ?? "")) {
+    const von = datum(s.pregnancyCycleStartDate) ?? beginn;
+    return { beginn: null, stand, schwanger: { von, bis: datum(s.dueDate) ?? datum(s.originalDueDate) ?? plusTage(von, 280) } };
+  }
+  return { beginn: e.isPredictedCycle === true ? null : beginn, stand, schwanger: null };
+}
+
 // ── Tages-Schnappschuss (garmin_metrics) ────────────────────────────────────
 
-/** Die Felder von GarminSnapshot, die der offizielle Weg kennt. Alle anderen bleiben leer. */
+/**
+ * Die Felder von GarminSnapshot, die der offizielle Weg kennt. Alle anderen
+ * bleiben leer. `tag` und `verlauf` werden zusammengelegt statt ersetzt
+ * (lib/garminTag.ts, gelesen aus den Meldungen in lib/garminTagDaten.ts).
+ */
 export type SchnappschussTeil = Partial<{
   steps: number;
   intensityMinutes: number;
@@ -284,6 +361,12 @@ export type SchnappschussTeil = Partial<{
   weightKg: number;
   respirationAvg: number;
   spo2Avg: number;
+  hydrationMl: number;
+  muskelKg: number;
+  knochenKg: number;
+  wasserPct: number;
+  tag: GarminTag;
+  verlauf: GarminTagVerlauf;
 }>;
 
 export function tagesTeil(e: Eintrag): { date: string; teil: SchnappschussTeil } | null {
@@ -320,6 +403,24 @@ export function fitnessTeil(e: Eintrag): { date: string; teil: SchnappschussTeil
   const alter = positiv(e.fitnessAge);
   if (alter != null) teil.fitnessAge = Math.round(alter);
   return Object.keys(teil).length > 0 ? { date, teil } : null;
+}
+
+/** Was eine Waage ausser Gewicht und Koerperfett misst. */
+export function waageTeil(e: Eintrag): { date: string; teil: SchnappschussTeil } | null {
+  const zeit = ortszeit(e.measurementTimeInSeconds, e.measurementTimeOffsetInSeconds);
+  if (!zeit) return null;
+  const kg = (v: unknown, max: number) => {
+    const g = positiv(v);
+    return g != null && g / 1000 <= max ? Math.round(g / 100) / 10 : null;
+  };
+  const [muskel, knochen] = [kg(e.muscleMassInGrams, 150), kg(e.boneMassInGrams, 15)];
+  const wasser = positiv(e.bodyWaterInPercent);
+  const teil: SchnappschussTeil = {
+    ...(muskel != null ? { muskelKg: muskel } : {}),
+    ...(knochen != null ? { knochenKg: knochen } : {}),
+    ...(wasser != null && wasser <= 100 ? { wasserPct: Math.round(wasser * 10) / 10 } : {}),
+  };
+  return Object.keys(teil).length > 0 ? { date: zeit.slice(0, 10), teil } : null;
 }
 
 /** Atmung und Sauerstoff der Nacht gehoeren auch in den Schnappschuss. */

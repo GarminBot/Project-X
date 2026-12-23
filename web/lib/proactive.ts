@@ -36,6 +36,7 @@ import { MANUAL_SOURCE } from "./sourcePriority";
 import { APPLE_HEALTH_QUELLE } from "./syncAnstoss";
 import { pruefeSyncAnstoss } from "./syncAnstossLauf";
 import { pruefeKorrektur, nachKorrektur } from "./schlafKorrektur";
+import { coachQuelle, mitQuelle } from "./coachQuelle";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState, type AthleteState } from "./engines/state";
 import {
@@ -568,13 +569,14 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     if (await claimNotification(userId, "schlaf-korrektur", key)) {
       try {
         const wege = await zustellwege(userId);
-        const r = await zustellen(wege, korrektur.text, "Schlaf-Korrektur");
+        const text = mitQuelle(korrektur.text, coachQuelle({ tage: [{ source: heutigerWert?.quellen.sleepHours ?? "", sleepHours: heutigerWert?.sleepHours }] }));
+        const r = await zustellen(wege, text, "Schlaf-Korrektur");
         if (r.ok) {
           await confirmNotification(userId, "schlaf-korrektur", key);
           const basis = wake.neuerZustand ?? profile.wakeState;
           if (basis) await updateAthleteProfile(userId, { wakeState: nachKorrektur(basis) });
           const { addCoachMessage } = await import("./repo");
-          await addCoachMessage(userId, "assistant", korrektur.text).catch(() => {});
+          await addCoachMessage(userId, "assistant", text).catch(() => {});
           out.korrektur = "gesendet";
         } else {
           await releaseNotification(userId, "schlaf-korrektur", key);
@@ -607,12 +609,24 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
       stunde: aktuelleStunde,
     })
   ) {
-    const text = nachreichText(
+    const werte = nachreichText(
       heutigerWert ?? {},
       (state?.healthDays ?? []).filter((h) => h.date < todayIso).slice(0, 30),
     );
     const key = `nacht-nachreichen-${todayIso}`;
-    if (text && (await claimNotification(userId, "nacht-nachreichen", key))) {
+    if (werte && (await claimNotification(userId, "nacht-nachreichen", key))) {
+      // Je Wert die Quelle, aus der er stammt: Schlaf und Ruhepuls koennen von zwei Geraeten kommen.
+      const q = heutigerWert?.quellen;
+      const text = mitQuelle(
+        werte,
+        coachQuelle({
+          tage: [
+            { source: q?.sleepHours ?? "", sleepHours: heutigerWert?.sleepHours },
+            { source: q?.restingHr ?? "", restingHr: heutigerWert?.restingHr },
+            { source: q?.hrv ?? "", hrv: heutigerWert?.hrv },
+          ],
+        }),
+      );
       try {
         const r = await zustellen(await zustellwege(userId), text, "Nacht nachgereicht");
         if (r.ok) {

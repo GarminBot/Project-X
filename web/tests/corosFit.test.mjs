@@ -110,6 +110,59 @@ test("Verlauf ohne Session: Werte kommen aus der Aufzeichnung, unplausible Sessi
   assert.equal(d.detail.maxHr, 150, "Session-Maximum 999 verworfen, Verlauf-Maximum genommen");
 });
 
+// Viele Uhren schreiben nur, wenn sich etwas aendert: alle paar Sekunden einen Punkt.
+const sparsam = (von, bis, alle, mehr = {}) => {
+  const punkte = [];
+  for (let i = von; i <= bis; i += alle) punkte.push({ timestamp: s(i), heartRate: 135, ...mehr });
+  return punkte;
+};
+const zonenSumme = (d) => (d.detail.zonenMinuten ?? []).reduce((a, z) => a + z.minuten, 0);
+const lauf = { type: "Lauf", settings: { lthrRun: 170 } };
+
+test("ein Punkt alle vier Sekunden ist trotzdem eine ganze Stunde", () => {
+  const records = sparsam(0, 3600, 4, { cadence: 85 }).map((r, k) => ({ ...r, distance: k * 12 }));
+  const d = detailAusFitNachrichten({ recordMesgs: records }, lauf);
+  assert.equal(zonenSumme(d), 60, "gezaehlt wird die Zeit, nicht die Messpunkte");
+  assert.equal(d.verlauf.reihen.heartRate.filter((x) => x == null).length, 0);
+  // Der Weg verteilt sich: 3 m je Sekunde statt 12 m auf einmal.
+  assert.deepEqual(d.verlauf.reihen.distance.slice(1, 6), [3, 3, 3, 3, 3]);
+  assert.equal(Math.round(d.verlauf.reihen.distance.reduce((a, b) => a + b, 0)), 900 * 12);
+  assert.equal(d.cadence, 170);
+});
+
+test("was nicht gemessen wurde, wird nicht erfunden", () => {
+  // Der Gurt setzt aus: die Punkte gehen weiter, der Puls fehlt.
+  const ohnePuls = sparsam(604, 1200, 4).map(({ timestamp }) => ({ timestamp }));
+  const d = detailAusFitNachrichten({ recordMesgs: [...sparsam(0, 600, 4), ...ohnePuls] }, lauf);
+  assert.equal(zonenSumme(d), 10);
+  // Und ueber eine lange Luecke ohne jeden Punkt gilt der letzte Wert auch nicht.
+  const luecke = detailAusFitNachrichten({ recordMesgs: [...sparsam(0, 600, 4), ...sparsam(1500, 2100, 4)] }, lauf);
+  assert.equal(zonenSumme(luecke), 20);
+  // Nennt die Datei weder Start noch Stopp, ist eine Minute ohne Punkt in einer dichten Aufzeichnung eine Pause.
+  const dicht = [];
+  for (let k = 0; k < 10; k++) dicht.push(...sparsam(k * 120, k * 120 + 60, 1));
+  assert.equal(zonenSumme(detailAusFitNachrichten({ recordMesgs: dicht }, lauf)), 10);
+  const mitStart = [{ timestamp: s(0), event: "timer", eventType: "start" }];
+  assert.equal(zonenSumme(detailAusFitNachrichten({ recordMesgs: dicht, eventMesgs: mitStart }, lauf)), 19, "mit Start und ohne Stopp lief die Uhr durch");
+});
+
+test("steht die Uhr, zaehlt die Zeit nicht: auch eine kurze Pause", () => {
+  // Zehnmal eine Minute laufen, eine Minute stehen.
+  const records = [];
+  const events = [{ timestamp: s(0), event: "timer", eventType: "start" }];
+  for (let k = 0; k < 10; k++) {
+    records.push(...sparsam(k * 120, k * 120 + 60, 4));
+    events.push({ timestamp: s(k * 120 + 60), event: "timer", eventType: "stopAll" }, { timestamp: s(k * 120 + 120), event: "timer", eventType: "start" });
+  }
+  assert.equal(zonenSumme(detailAusFitNachrichten({ recordMesgs: records, eventMesgs: events }, lauf)), 10);
+  // Manche Uhr schreibt nach dem Stopp noch einen Punkt: dann verraet der Start die Pause.
+  const nachher = events.map((e) => (e.eventType === "stopAll" ? { ...e, timestamp: new Date(e.timestamp.getTime() - 3000) } : e));
+  assert.equal(zonenSumme(detailAusFitNachrichten({ recordMesgs: records, eventMesgs: nachher }, lauf)), 10);
+  // Ein anderes Ereignis haelt die Uhr nicht an.
+  const anderes = [{ timestamp: s(30), event: "lap", eventType: "stop" }];
+  assert.equal(zonenSumme(detailAusFitNachrichten({ recordMesgs: sparsam(0, 600, 20), eventMesgs: anderes }, lauf)), 10);
+});
+
 test("nur COROS' eigene Ablage wird geladen", () => {
   assert.equal(istErlaubteFitAdresse("https://ossmedia.coros.com/fit/a.fit"), true);
   assert.equal(istErlaubteFitAdresse("https://coros.com/a.fit"), true);

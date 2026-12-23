@@ -74,6 +74,7 @@ import { syncCalendarForUser } from "./calendar/sync";
 import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWhoopWorkouts } from "./whoop";
 import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, merkeTokens } from "./coach";
 import { stilFuer, stilSuffix, satzzahlFuer } from "./coachStil";
+import { coachQuelle, mitQuelle } from "./coachQuelle";
 import { proaktiveWerkzeugRunde, PROAKTIV_WERKZEUG_HINWEIS } from "./proaktivRunde";
 import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS } from "./proaktivVerlauf";
 import { mitSpur, spurAbschluss } from "./llm/kontext";
@@ -1752,14 +1753,17 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     //
     // Traegt sie eines, das nicht zum Puls passt (R-130), steht die eine neutrale
     // Rueckfrage darunter, mit derselben Skala: ein Tipp bestaetigt oder korrigiert.
+    //
+    // Die Quelle der Werte ebenso (lib/coachQuelle.ts): das Geraet dieser Einheit.
+    const mitGeraet = mitQuelle(feedback, coachQuelle({ einheiten: group.activities }));
     const unpassend = group.activities
       .map((a) => ({ id: a.id, offen: rpeOffen(a, profile.performanceSettings) }))
       .find((x) => x.offen);
     const nachricht = unpassend?.offen
-      ? `${feedback}\n\n${rueckfrageMitSkala(rpeRueckfrage(unpassend.offen), unpassend.id)}`
+      ? `${mitGeraet}\n\n${rueckfrageMitSkala(rpeRueckfrage(unpassend.offen), unpassend.id)}`
       : group.activities.some((a) => a.rpe != null)
-        ? feedback
-        : `${feedback}\n\n[[rpe: ${primary.id}]]`;
+        ? mitGeraet
+        : `${mitGeraet}\n\n[[rpe: ${primary.id}]]`;
 
     try {
       await repo.addCoachMessage(userId, "assistant", nachricht);

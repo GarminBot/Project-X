@@ -18,9 +18,9 @@
 //
 // 1. `distance` im record ist KUMULIERT (Meter seit Start). Unser Verlauf
 //    will Meter je Sekunde — also die Differenz zum Vorgaenger.
-// 2. `cadence` ist beim Laufen HALB: FIT zaehlt Umdrehungen je Minute (ein
+// 2. `cadence` ist zu Fuss HALB: FIT zaehlt Umdrehungen je Minute (ein
 //    Bein), die Uhr zeigt Schritte je Minute. 85 in der Datei sind 170 auf
-//    dem Display. Beim Rad stimmt die Zahl so, wie sie ist.
+//    dem Display, beim Wandern 55 sind 110. Beim Rad stimmt die Zahl so.
 //
 // ── SSRF ───────────────────────────────────────────────────────────────────
 //
@@ -35,8 +35,10 @@ import { anbieterFetch } from "./anbieterFetch";
 import { COROS_SOURCE, CorosApiError, fetchCorosFitUrl, type CorosActivity, type CorosZugang } from "./coros";
 // detailAusVerlauf ist rein (keine Datenbank) — dieselbe Rechnung wie fuer Apple Health.
 import { detailAusVerlauf } from "./healthkit/workoutDetail";
-import { classifySport } from "./trainingLoad";
+import { hmBereich } from "./hoehenmeter";
 
+/** So lange gilt ein Messwert hoechstens, bis der naechste kommt. */
+const MAX_LUECKE_SEK = 120;
 /** Groesser wird keine Trainingsdatei — darueber ist etwas anderes im Spiel. */
 export const FIT_MAX_BYTES = 25 * 1024 * 1024;
 /** Wie viele Runden hoechstens — dieselbe Grenze wie lib/healthkit/workoutDetail.ts. */
@@ -112,16 +114,21 @@ export type FitDetail = {
  * Nachrichten kommen vom Decoder (tests bauen sie mit Garmins Encoder).
  */
 export function detailAusFitNachrichten(
-  messages: { sessionMesgs?: Mesg[]; lapMesgs?: Mesg[]; recordMesgs?: Mesg[] },
+  messages: { sessionMesgs?: Mesg[]; lapMesgs?: Mesg[]; recordMesgs?: Mesg[]; eventMesgs?: Mesg[] },
   p: { type: string; settings: PerformanceSettings | null | undefined },
 ): FitDetail {
   const session = messages.sessionMesgs?.[0];
   const records = messages.recordMesgs ?? [];
   const laps = messages.lapMesgs ?? [];
-  const sport = classifySport(p.type);
-  const laeuft = sport === "run";
+  const zuFuss = hmBereich(p.type) === "fuss";
 
   // ── Verlauf auf ein 1-Sekunden-Raster ─────────────────────────────────────
+  //
+  // Viele Uhren schreiben nur, wenn sich etwas aendert, also alle paar Sekunden
+  // einen Punkt. Alles dahinter zaehlt aber Sekunden MIT Wert: aus einer Stunde
+  // in Zone 2 wurde so eine Viertelstunde. Ein Wert gilt deshalb, bis der
+  // naechste kommt, und der Weg verteilt sich auf die Sekunden dazwischen —
+  // nur nicht ueber eine Pause hinweg, und die steht in der Datei.
   let verlauf: WorkoutVerlauf | null = null;
   const start = records.length ? datum(records[0], "timestamp") : null;
   if (start && records.length > 1) {
@@ -137,6 +144,15 @@ export function detailAusFitNachrichten(
       const power: (number | null)[] = new Array(len).fill(null);
       const cad: (number | null)[] = new Array(len).fill(null);
       const dist: (number | null)[] = new Array(len).fill(null);
+      // Wo die Uhr stand. Ein Start verraet die Pause auch, wenn nach dem Stopp noch ein Punkt kam.
+      const halte = (messages.eventMesgs ?? []).flatMap((e) => {
+        if (e.event !== "timer" || typeof e.eventType !== "string") return [];
+        return e.eventType.startsWith("stop") ? [idx(e)] : e.eventType === "start" ? [idx(e) - 1] : [];
+      });
+      // Nennt die Datei weder Start noch Stopp, verraet nur die Laenge der Luecke eine Pause.
+      const abstaende = records.slice(1).map((r, k) => idx(r) - idx(records[k])).sort((a, b) => a - b);
+      const maxLuecke = halte.length > 0 ? MAX_LUECKE_SEK : Math.min(MAX_LUECKE_SEK, Math.max(10, 3 * abstaende[abstaende.length >> 1]));
+      let vorher: number | null = null;
       let vorherDist: number | null = null;
       let hatHr = false;
       let hatPower = false;
@@ -145,6 +161,9 @@ export function detailAusFitNachrichten(
       for (const r of records) {
         const i = idx(r);
         if (i < 0 || i >= len) continue;
+        const von: number = vorher ?? i;
+        const verbunden = i - von > 1 && i - von <= maxLuecke && !halte.some((h) => h >= von && h < i);
+        if (verbunden) for (const reihe of [hr, power, cad]) reihe.fill(reihe[von], von + 1, i);
         const h = n(r, "heartRate");
         if (h != null && h > 0) {
           hr[i] = h;
@@ -157,16 +176,20 @@ export function detailAusFitNachrichten(
         }
         const c = n(r, "cadence");
         if (c != null && c > 0) {
-          cad[i] = laeuft ? c * 2 + (n(r, "fractionalCadence") ?? 0) * 2 : c;
+          cad[i] = zuFuss ? c * 2 + (n(r, "fractionalCadence") ?? 0) * 2 : c;
           hatCad = true;
         }
         const d = n(r, "distance");
         if (d != null && d >= 0) {
-          if (vorherDist != null && d >= vorherDist) dist[i] = (dist[i] ?? 0) + (d - vorherDist);
-          else if (vorherDist == null) dist[i] = 0;
+          if (vorherDist == null) dist[i] = 0;
+          else if (d >= vorherDist) {
+            const ab = verbunden ? von + 1 : i;
+            for (let j = ab; j <= i; j++) dist[j] = runde((dist[j] ?? 0) + (d - vorherDist) / (i - ab + 1), 2);
+          }
           vorherDist = d;
           hatDist = true;
         }
+        vorher = Math.max(von, i);
       }
       const reihen: Record<string, (number | null)[]> = {};
       if (hatHr) reihen.heartRate = hr;
@@ -217,7 +240,7 @@ export function detailAusFitNachrichten(
   const avgCad = n(session, "avgCadence");
   const cadence =
     avgCad != null && avgCad > 0
-      ? Math.round(laeuft ? avgCad * 2 + (n(session, "avgFractionalCadence") ?? 0) * 2 : avgCad)
+      ? Math.round(zuFuss ? avgCad * 2 + (n(session, "avgFractionalCadence") ?? 0) * 2 : avgCad)
       : (ausVerlauf.detail.trittfrequenz ?? null);
   if (cadence != null && cadence > 0 && cadence < 300) detail.trittfrequenz = cadence;
 

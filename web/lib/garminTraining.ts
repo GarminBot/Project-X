@@ -4,7 +4,7 @@
 // Die Nutzlast baut lib/uhr/garminTraining.ts, den Ablauf fuehrt
 // lib/garminWorkouts.ts. Hier steht nur das Netz — und was es braucht, damit
 // ein Aussetzer bei Garmin nicht als gescheitertes Training beim Athleten
-// ankommt.
+// ankommt. Token, Geduld und Freigabe teilt sich lib/garminStrecke.ts.
 //
 // ── WANN WIEDERHOLT WIRD, UND WARUM ES KEIN DOPPEL GIBT ────────────────────
 //  - Loeschen und Ausplanen: beliebig oft, das Ergebnis ist dasselbe.
@@ -17,7 +17,7 @@ import { AnbieterTimeoutError } from "./anbieterFetch";
 import { frischesToken, NichtVerbundenError, ZugangBeendetError } from "./anbieterZugang";
 import { garminApi, GarminApiFehler, holeGarminRechte } from "./garmin";
 import { setzeGarminRechte } from "./garminOffiziell";
-import { garminRechtFehlt } from "./garminWeg";
+import { garminRechtFehlt, type GarminRecht } from "./garminWeg";
 import { getConnectionOhneToken } from "./repo";
 import { baueTraining, einfacherVerlust, trainingVerluste } from "./uhr/garminTraining";
 import type { UhrZugang } from "./uhr/garminGemeinsam";
@@ -63,7 +63,7 @@ function pauseVor(err: unknown, versuch: number): number | null {
 }
 
 /** Ein Aufruf mit dem jeweils gueltigen Token. */
-function aufrufer(userId: string) {
+export function aufrufer(userId: string) {
   return async (methode: string, pfad: string, rumpf?: unknown): Promise<Response> => {
     const token = await frischesToken(userId, "garmin");
     try {
@@ -78,14 +78,16 @@ function aufrufer(userId: string) {
     }
   };
 }
-type Aufruf = ReturnType<typeof aufrufer>;
+export type Aufruf = ReturnType<typeof aufrufer>;
 
-async function mitGeduld<T>(tu: (versuch: number) => Promise<T>): Promise<T> {
+/** `nurNachLimit`: wiederholt wird nur, was Garmin sicher nicht angenommen hat (429). */
+export async function mitGeduld<T>(tu: (versuch: number) => Promise<T>, nurNachLimit = false): Promise<T> {
   for (let versuch = 0; ; versuch++) {
     try {
       return await tu(versuch);
     } catch (err) {
-      const pause = pauseVor(err, versuch);
+      const limit = err instanceof GarminApiFehler && err.status === 429;
+      const pause = nurNachLimit && !limit ? null : pauseVor(err, versuch);
       if (pause == null) throw err;
       console.warn(`Garmin Training API: Versuch ${versuch + 1} gescheitert (${err instanceof Error ? err.message : err}), weiter in ${pause} ms.`);
       await warte(pause);
@@ -93,14 +95,14 @@ async function mitGeduld<T>(tu: (versuch: number) => Promise<T>): Promise<T> {
   }
 }
 
-const istObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
-const kennung = (v: unknown): string | null =>
+export const istObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+export const kennung = (v: unknown): string | null =>
   (typeof v === "number" && Number.isFinite(v) && v > 0) || (typeof v === "string" && /^[1-9]\d*$/.test(v.trim())) ? String(v).trim() : null;
 
 /** Kennungen gehen als Zahl an Garmin, solange JavaScript sie genau darstellt. */
-const alsZahl = (id: string): number | string => (Number.isSafeInteger(Number(id)) ? Number(id) : id);
+export const alsZahl = (id: string): number | string => (Number.isSafeInteger(Number(id)) ? Number(id) : id);
 
-async function lies(res: Response): Promise<unknown> {
+export async function lies(res: Response): Promise<unknown> {
   const t = await res.text();
   try {
     return t ? JSON.parse(t) : null;
@@ -186,12 +188,12 @@ function zugang(ruf: Aufruf): UhrZugang {
 }
 
 /** Fehlt die Freigabe wirklich? Gemerkt ist der Stand von heute frueh, deshalb nachfragen. */
-async function freigabeFehlt(userId: string): Promise<boolean> {
-  if (!garminRechtFehlt(await getConnectionOhneToken(userId, "garmin"), "WORKOUT_IMPORT")) return false;
+export async function freigabeFehlt(userId: string, recht: GarminRecht): Promise<boolean> {
+  if (!garminRechtFehlt(await getConnectionOhneToken(userId, "garmin"), recht)) return false;
   try {
     const rechte = await holeGarminRechte(await frischesToken(userId, "garmin"));
     await setzeGarminRechte(userId, rechte);
-    return !rechte.includes("WORKOUT_IMPORT");
+    return !rechte.includes(recht);
   } catch {
     // Garmin sagt es gerade nicht: versuchen und Garmins Antwort nehmen.
     return false;
@@ -202,7 +204,7 @@ async function freigabeFehlt(userId: string): Promise<boolean> {
 export async function oeffneTrainingApi(userId: string): Promise<{ uhr: UhrZugang } | { error: string }> {
   try {
     await frischesToken(userId, "garmin");
-    if (await freigabeFehlt(userId)) return { error: KEINE_FREIGABE };
+    if (await freigabeFehlt(userId, "WORKOUT_IMPORT")) return { error: KEINE_FREIGABE };
     return { uhr: zugang(aufrufer(userId)) };
   } catch (err) {
     if (err instanceof GarminApiFehler) return { error: garminFehlerText(err) };

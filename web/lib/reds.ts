@@ -665,6 +665,12 @@ function signalZyklus(e: RedsEingabe): RedsSignal {
 
   // Neuester Tag zuerst (wie ueberall in dieser Datei).
   const letzte = blutungen.map((t) => t.date).sort().at(-1) as string;
+  // Die letzte Blutung liegt vor dem Ende einer Schwangerschaft: die Pause
+  // erklaert sich durch sie, auch wenn sie frueh endete. Geurteilt wird wieder,
+  // sobald danach eine Blutung erfasst ist.
+  if (m?.schwangerBis && letzte <= m.schwangerBis) {
+    return { ...basis, beurteilbar: false, active: false, wiederholt: false, detail: "Seit einer eingetragenen Schwangerschaft ist noch keine Blutung erfasst — die Menstruation ist in dieser Zeit kein Energie-Signal." };
+  }
   const abstand = Math.floor((Date.parse(`${e.today}T00:00:00Z`) - Date.parse(`${letzte}T00:00:00Z`)) / 86_400_000);
   const active = abstand > ZYKLUS_AUSBLEIBEND_TAGE;
   return {

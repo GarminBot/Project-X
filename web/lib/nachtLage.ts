@@ -20,6 +20,7 @@ import { MANUAL_SOURCE } from "./sourcePriority";
 import { schlafGuete, schlafNorm, teilscanVerdacht } from "./engines/schlafGuete";
 import { shiftIsoDate } from "./time";
 import type { NachtMeldung } from "@/db/schema";
+import type { GarminTag } from "./garminTag";
 
 export type NachtStand =
   /** Aufgezeichnet, uebertragen, plausibel — oder vom Athleten selbst genannt. */
@@ -101,6 +102,9 @@ export function mitFertigerNacht<T extends NachtTag>(tage: readonly T[], heute: 
   return { tage: tage.map((t) => (t.date === heute ? ohneNachtwerte(t) : t)), stand: s };
 }
 
+/** Was die Uhr im Tagesstand ueber die Nacht mitschickt (lib/garminTag.ts). */
+const NACHT_IM_TAG = ["nacht", "hrvHoechst", "schlafUrteile", "hautAbweichungC", "atemVariation"] as const satisfies readonly (keyof GarminTag)[];
+
 /**
  * Garmins eigene Tageswerte, die an der Nacht haengen — ohne sie, solange die Nacht nicht fertig
  * ist. Trainingswerte (akute Last, Erholungszeit nach dem Training, Schritte) bleiben.
@@ -113,10 +117,13 @@ export function garminOhneNacht<
     readinessFeedback?: string | null;
     respirationAvg?: number | null;
     spo2Avg?: number | null;
+    tag?: GarminTag | null;
   },
 >(snap: T | null, heute: string, stand: NachtStand): T | null {
   if (!snap || nachtTraegt(stand) || snap.date !== heute) return snap;
-  return { ...snap, readinessScore: null, readinessLevel: null, readinessFeedback: null, respirationAvg: null, spo2Avg: null };
+  const tag = snap.tag ? { ...snap.tag } : snap.tag;
+  if (tag) for (const feld of NACHT_IM_TAG) delete tag[feld];
+  return { ...snap, readinessScore: null, readinessLevel: null, readinessFeedback: null, respirationAvg: null, spo2Avg: null, ...(tag ? { tag } : {}) };
 }
 
 /**

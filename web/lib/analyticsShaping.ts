@@ -9,6 +9,8 @@ import { disziplinDerEinheit, type Disziplin } from "./sportreihe";
 import { DEFAULT_SOURCE_PRIORITY, MANUAL_SOURCE, mitManuell, quellenRang } from "./sourcePriority";
 import { hatSpur } from "./route";
 import { paceMinSek } from "./zeitformat";
+import { reicheresDetail } from "./einheitDetail";
+import { GARMIN, garminDabeiAus } from "./garminNennung";
 
 export type ShapingActivity = {
   date: string;
@@ -108,7 +110,10 @@ export function mergeDuplicateActivities<T extends LoggedActivity>(activities: T
       // Dieselbe Begruendung wie beim Puls eine Zeile darueber: Garmins
       // Listen-Endpunkt liefert das Detail nicht, der Detail-Abruf schon —
       // liegt es an der Zweitquelle derselben Einheit, gehoert es hierher.
-      if (base.garminDetail == null && other.garminDetail != null) base.garminDetail = other.garminDetail;
+      // Und solange unsere Uhr nur die Eckwerte gemeldet hat, geht eine
+      // ausgewertete Aufzeichnung der anderen Quelle vor.
+      const detail = reicheresDetail(base.garminDetail, other.garminDetail);
+      if (detail !== base.garminDetail) base.garminDetail = detail;
       // Hoehenmeter wie der Puls — Begruendung am Typ.
       if (base.elevationGainM == null && other.elevationGainM != null) base.elevationGainM = other.elevationGainM;
       if (base.elevationLossM == null && other.elevationLossM != null) base.elevationLossM = other.elevationLossM;
@@ -138,6 +143,14 @@ export function mergeDuplicateActivities<T extends LoggedActivity>(activities: T
       }
       if (base.feeling == null && other.feeling != null) base.feeling = other.feeling;
     }
+    // Hat die Uhr zu dieser Einheit etwas beigetragen, ohne sie zu fuehren, geht
+    // ihre Nennung mit: die ergaenzten Werte oben sind dann ihre
+    // (lib/garminNennung.ts). Zwei Garmin-Zeilen einer Einheit ebenso — Uhr und
+    // Radcomputer zugleich.
+    // Wurde das eigene Detail gegen eine Aufzeichnung getauscht, stuende sonst
+    // das eigene Geraet nirgends mehr.
+    const garmin = garminDabeiAus(base.garminDetail === sorted[0].garminDetail ? sorted.slice(1) : sorted);
+    if (garmin && !(base.source === GARMIN && garmin.every((n) => n === GARMIN))) base.garminDabei = garmin;
     if (base.avgPaceMinPerKm == null && base.distanceKm > 0 && base.durationMin > 0) {
       base.avgPaceMinPerKm = Math.round((base.durationMin / base.distanceKm) * 100) / 100;
     }
@@ -471,6 +484,12 @@ export type LoggedActivity = {
    * (gleicherStart unten).
    */
   startedAt?: string | null;
+  /**
+   * Garmin-Nennungen der Zeilen, die in dieser aufgegangen sind — nur nach
+   * mergeDuplicateActivities gesetzt. Gelesen wird es ueber quelleDerEinheit
+   * (lib/garminNennung.ts).
+   */
+  garminDabei?: string[] | null;
 };
 
 export type ActivityLogGroup = { activities: LoggedActivity[]; sources: string[] };

@@ -70,10 +70,13 @@ import { Hinweis } from "@/components/dashboard/Bausteine";
 import { SichtHinweis } from "@/components/SichtHinweis";
 import { ladeSicht } from "@/lib/sichtgrenze";
 import { fundamentHinweise } from "@/lib/fundament";
+import { streckenMoeglich } from "@/lib/garminWeg";
 import { beschwerdenHinweise } from "@/lib/beschwerden";
 import { waechterGemeldet } from "@/lib/fundamentWaechterStand";
 import Rueckblick, { type RueckblickZeile } from "@/components/plan/Rueckblick";
 import { tempoMitLabel } from "@/lib/analyticsShaping";
+import GarminNennung from "@/components/GarminNennung";
+import { EIGENE_ANGABEN, ausGarminDaten, garminDerEinheit, quelleDerEinheit, quellenDerEinheiten, vereineQuellen, vonGarminGemessen } from "@/lib/garminNennung";
 import { nameFuerStil } from "@/lib/coachStil";
 import Wochenband from "@/components/plan/Wochenband";
 import { mitVideoWahl, schluesselIm } from "@/lib/uebungVideoWahl";
@@ -355,7 +358,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     heuteErledigt,
     zielStand,
     // Der Stand der laufenden Woche: trainiert gegen geplant (Kopf der Woche).
-    aufzeichnungen: zusammengefuehrt.map((a) => ({ date: a.date, durationMin: a.durationMin })),
+    aufzeichnungen: zusammengefuehrt,
     vergangen: vergangen.map((v) => ({ date: v.date, title: v.title, durationMin: v.durationMin ?? null, sessionTyp: v.sessionTyp ?? null, watchSport: v.watchPlan?.sport ?? null })),
   });
   const band = mitVideoWahl(bandRoh, await ladeVideoLageSicher(schluesselIm(bandRoh)), Boolean(process.env.YOUTUBE_API_KEY));
@@ -526,6 +529,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         .filter((x) => x.date === a.date)
         .map((x) => ({
           titel: x.title,
+          nennung: garminDerEinheit(x).length > 0 ? quelleDerEinheit(x) : null,
           zeilen: [
             x.distanceKm > 0 ? `${x.distanceKm.toFixed(1)} km` : null,
             x.durationMin > 0 ? `${x.durationMin} Min` : null,
@@ -533,7 +537,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             x.avgHr ? `Ø Puls ${x.avgHr} bpm` : null,
             x.rpe ? `RPE ${x.rpe}` : null,
             x.feeling ? `Empfinden: ${x.feeling}` : null,
-            `Quelle: ${x.source}`,
+            garminDerEinheit(x).length > 0 ? null : `Quelle: ${x.source}`,
           ].filter((z): z is string => Boolean(z)),
           note: x.coachNote ?? null,
           coachName: nameFuerStil(profile.coachStyle),
@@ -587,6 +591,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
       ) : null}
     </>
   );
+  const nennungPlan = ausGarminDaten(vereineQuellen(EIGENE_ANGABEN, quellenDerEinheiten(zusammengefuehrt.filter((a) => a.date >= shiftIsoDate(today, -27)))));
   const fokusSatz = `${anzeigePhase.focus.replace(/[.;,]?\s*$/, "")}.${profile.goal ? ` Dein Ziel: ${profile.goal.replace(/[.;,]?\s*$/, "")}.` : ""}`;
 
   return (
@@ -605,6 +610,13 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               {isCustom
                 ? `vom Coach geplant${customCoverageUntil ? ` bis ${kurzDatum(customCoverageUntil)}` : ""}${source && !/coach/i.test(source) ? ` · aus ${source}` : ""}`
                 : "Standardplan, noch nicht vom Coach angepasst"}
+              {/* Der Coach plant aus den Aufzeichnungen der letzten vier Wochen; der Standardplan kennt sie nicht. */}
+              {isCustom && nennungPlan ? (
+                <>
+                  {" · "}
+                  <GarminNennung inline text={nennungPlan} />
+                </>
+              ) : null}
             </p>
             {/* Nur fuer Vorleser: die Leiste sagt dasselbe kuerzer, und der
                 Plan soll ohne Scrollen beginnen. */}
@@ -787,6 +799,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                 id="rueckblick"
                 titel="Geplant gegen gemacht"
                 meta={`Bilanz über ${adherence.length} Tage`}
+                nennung={vonGarminGemessen(quellenDerEinheiten(zusammengefuehrt.filter((x) => adherence.some((a) => a.date === x.date))))}
                 satz="Dieselbe Zuordnung, die der Coach im Gespräch sieht — ein Ruhetag mit Training zählt als „trotzdem trainiert“, nicht als gemacht."
               >
                 <Kennzahlen
@@ -846,7 +859,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             {kuenftige.length > 0 ? (
               <ol className="divide-y divide-hairline border-t border-hairline">
                 {kuenftige.map((t) => (
-                  <Termin key={t.r.id} t={t} />
+                  <Termin key={t.r.id} t={t} aufUhr={streckenMoeglich(garmin)} />
                 ))}
               </ol>
             ) : null}
@@ -1169,6 +1182,7 @@ function LegendeFelder({ feld }: { feld: string }) {
 /** Ein Termin im Kalender — mit allem, was man daran aendern kann. */
 function Termin({
   t,
+  aufUhr,
 }: {
   t: {
     r: Awaited<ReturnType<typeof getRaces>>[number];
@@ -1176,6 +1190,7 @@ function Termin({
     taperNote: string | null;
     vorbereitungText: string | null;
   };
+  aufUhr: boolean;
 }) {
   const { r, days } = t;
   const lager = r.kind === "trainingslager";
@@ -1228,7 +1243,7 @@ function Termin({
         {t.vorbereitungText ? <p className="mt-1 text-[12.5px] text-sky-700 dark:text-sky-400">{t.vorbereitungText}</p> : null}
         {!lager && (r.priority !== "C" || r.course || r.eckdaten) ? (
           <div className="mt-1.5">
-            <CourseUpload raceId={r.id} profil={r.course} eckdaten={r.eckdaten} />
+            <CourseUpload raceId={r.id} profil={r.course} eckdaten={r.eckdaten} aufUhr={aufUhr} />
           </div>
         ) : null}
       </div>

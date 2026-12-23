@@ -20,7 +20,8 @@ export default function SchrittSport({
   sport: string | null;
   zweit: string[];
   optionen: Option[];
-  vorschlag: { sport: string; label: string; anzahl: number } | null;
+  /** `nennung`: Garmin als Quelle der gezaehlten Einheiten (lib/garminNennung.ts), sonst null. */
+  vorschlag: { sport: string; label: string; anzahl: number; nennung: string | null } | null;
 }) {
   // Die Wahl gilt erst, wenn sie gespeichert ist: scheitert patchProfil
   // (Funkloch), bleibt "Weiter" gesperrt — sonst ginge es mit der
@@ -41,7 +42,7 @@ export default function SchrittSport({
   return (
     <div className="space-y-6">
       {vorschlag && !gewaehlt ? (
-        <Vorbelegung>
+        <Vorbelegung nennung={vorschlag.nennung}>
           meist {vorschlag.label} ({vorschlag.anzahl} Einheiten in den letzten 90 Tagen).{" "}
           <button type="button" onClick={() => waehle(vorschlag.sport)} className="underline decoration-hairline underline-offset-2 hover:text-ink">
             Übernehmen

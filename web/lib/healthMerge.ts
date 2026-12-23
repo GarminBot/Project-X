@@ -200,6 +200,16 @@ export function ersteMit<T extends GesundheitsZeile>(zeilen: T[], feld: HealthFe
 }
 
 /**
+ * Traegt mehr als eine Quelle den Tag, gilt die genaueste Angabe: eine Staerke
+ * vor "unbekannt" vor "keine". Garmin nennt nur den Tag, an dem die Periode
+ * begann, und stuende sonst vor der Staerke, die sie anderswo eingetragen hat.
+ */
+export function genauererFluss(a: string | null | undefined, b: string | null | undefined): string | null {
+  const rang = (f: string | null | undefined) => (f == null ? 0 : f === "keine" ? 1 : f === "unbekannt" ? 2 : 3);
+  return (rang(b) > rang(a) ? b : a) ?? null;
+}
+
+/**
  * Das Tagesdetail eines Tages aus allen Quellen.
  *
  * Grundlage ist das Detail des führenden GERÄTS, nicht der ersten Zeile der
@@ -336,7 +346,7 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
     const exRow = ersteMit(zeilen, "exerciseMin");
     const fettRow = ersteMit(zeilen, "bodyFatPct");
     const { zeile: detailRow, detail: tagesDetail } = tagesDetailAus(zeilen);
-    const flussRow = ersteMit(zeilen, "menstrualFlow");
+    const fluss = zeilen.reduce<string | null>((bisher, z) => genauererFluss(bisher, z.menstrualFlow), null);
     const morgenRow = ersteMit(zeilen, "morgenCheck");
     // Die Phasen kommen aus der MESSUNG — auch dann, wenn für die DAUER eine
     // von Hand getippte Angabe gewonnen hat.
@@ -388,7 +398,7 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
       exerciseMin: exRow?.exerciseMin ?? null,
       bodyFatPct: fettRow?.bodyFatPct ?? null,
       tagesDetail,
-      menstrualFlow: flussRow?.menstrualFlow ?? null,
+      menstrualFlow: fluss,
       morgenCheck: morgenRow?.morgenCheck ?? null,
       herkunft: {
         sleepHours: herkunftVon(sleepRow, primaerquelle),
