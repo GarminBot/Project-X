@@ -46,7 +46,7 @@ const L = await import("../lib/stravaLoeschung.ts");
 const { stravaFreigabeLebt, stravaAktivitaetBesteht, STRAVA_LISTE_GRENZE } = await import("../lib/strava.ts");
 const { autoSyncAbstandMs, STRAVA_NETZ_ABSTAND_MS } = await import("../lib/sync.ts");
 const { shiftIsoDate, todayIsoZurich } = await import("../lib/time.ts");
-// Relativ statt fest: aelter als sieben Tage loescht der Takt (und tests/stravaGrenze.test.mjs) sie weg.
+// Relativ statt fest: aelter als sieben Tage loescht der Takt sie weg.
 const vor = (n) => shiftIsoDate(todayIsoZurich(), -n);
 
 const echtesFetch = globalThis.fetch;

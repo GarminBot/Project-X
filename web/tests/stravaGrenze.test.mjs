@@ -15,10 +15,6 @@
 //   4. Geholt wird nur, was die Anzeige braucht.
 //   5. Der Coach weiss, dass er nichts sieht, und nennt den Ausweg.
 // Dass beim Trennen alles mitgeht, prueft tests/stravaPolicy.test.mjs.
-//
-// Achtung bei anderen Tests: Punkt 3 loescht in der lokalen Datenbank die alten
-// Strava-Einheiten ALLER Konten, wie in Produktion. Wer eine Strava-Zeile anlegt
-// und wieder liest, gibt ihr ein Datum innerhalb der letzten sieben Tage.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -249,7 +245,9 @@ test("die Anzeige: nur eigene, nur Strava, nur sieben Tage — und nach der Fris
   const anzeige = await repo.getStravaEinheitenFuerAnzeige(id, HEUTE);
   assert.deepEqual(anzeige.map((a) => a.id), [heute.id, rand.id]);
 
-  assert.ok((await repo.loescheAlteStravaEinheiten(HEUTE)) >= 3);
+  // Auf die eigenen Konten begrenzt: die lokale Datenbank gehoert auch anderen
+  // Arbeitsordnern, deren Tests gerade laufen koennen (Vorfall 23.12.2026).
+  assert.equal(await repo.loescheAlteStravaEinheiten(HEUTE, [id, fremd]), 3);
   const da = async (z) => (await db.select({ id: activities.id }).from(activities).where(eq(activities.id, z.id))).length === 1;
   assert.deepEqual(
     [await da(heute), await da(rand), await da(garminAlt)],
@@ -261,6 +259,7 @@ test("die Anzeige: nur eigene, nur Strava, nur sieben Tage — und nach der Fris
 
 test("die Frist laeuft im Takt fuer alle Konten, nicht im Sync eines einzelnen", () => {
   // Der Sync ruht bei abgelaufenen Konten — dort blieben die Einheiten sonst liegen.
+  // Ohne Kontenliste, sonst gaelte die Frist nur fuer einen Teil.
   assert.match(lies("app/api/cron/activity-check/route.ts"), /await loescheAlteStravaEinheiten\(todayIsoZurich\(\)\)/);
 });
 

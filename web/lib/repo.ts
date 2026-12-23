@@ -7300,13 +7300,15 @@ export async function getStravaEinheitenFuerAnzeige(userId: string, heuteIso: st
  * dessen Sync ruht, behielte seine Einheiten sonst fuer immer. Zwei Bedingungen: der Tag der
  * Einheit, und wann wir sie geholt haben (eine Einheit mit einem Datum in der Zukunft).
  */
-export async function loescheAlteStravaEinheiten(heuteIso: string): Promise<number> {
+export async function loescheAlteStravaEinheiten(heuteIso: string, nurKonten?: string[]): Promise<number> {
   const weg = await db
     .delete(activitiesTable)
     .where(
       and(
         eq(activitiesTable.source, STRAVA_QUELLE),
         or(lt(activitiesTable.date, stravaAb(heuteIso)), lt(activitiesTable.createdAt, sql`now() - interval '7 days'`)),
+        // Nur fuer Tests: die lokale Datenbank teilen sich mehrere Arbeitsordner.
+        nurKonten ? inArray(activitiesTable.userId, nurKonten) : undefined,
       ),
     )
     .returning({ id: activitiesTable.id });
