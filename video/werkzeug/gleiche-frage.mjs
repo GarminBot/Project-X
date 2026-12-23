@@ -15,7 +15,8 @@ const require = createRequire(import.meta.url);
 const sharp = require("C:/Users/fynnz/OneDrive/Dokumente/AI-Coach/web/node_modules/sharp");
 const HIER = path.dirname(fileURLToPath(import.meta.url));
 const WURZEL = path.join(HIER, "..");
-const SHELL = "C:/Users/fynnz/AppData/Local/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-win64/chrome-headless-shell.exe";
+// Fehlt diese Playwright-Fassung, nimmt Remotion seinen eigenen Browser
+const SHELL = ["C:/Users/fynnz/AppData/Local/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-win64/chrome-headless-shell.exe"].find((p) => existsSync(p));
 const args = process.argv.slice(2);
 // "1" = langer Schnitt, "1kurz" = Kurzschnitt (folge1kurz.ts)
 const nr = args.find((a) => /^\d+(kurz)?$/.test(a)) ?? "5";

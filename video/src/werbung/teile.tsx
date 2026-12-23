@@ -49,7 +49,8 @@ export const Grund: React.FC<{ hell?: boolean; stark?: number; von?: number; bis
 /** Breite einer Zeile in Teko 600, Versalien (an gerenderten Zeilen gemessen, eher zu gross als zu klein). */
 const zeilenBreite = (t: string, gr: number) => gr * [...t.toUpperCase()].reduce((s, c) => s + (" .,:".includes(c) ? 0.2 : c === "I" ? 0.22 : c === "M" || c === "W" ? 0.6 : 0.46), 0);
 
-export type Zeile = { t: string; ab: number; gr: number; farbe?: string };
+/** luft: Abstand nach oben, wenn die Zeile einen Umlaut traegt (die Punkte ragen sonst in die Zeile darueber) */
+export type Zeile = { t: string; ab: number; gr: number; farbe?: string; luft?: number };
 /** Titelzeilen, die auf den Schlag einschlagen. unten = Unterkante des Blocks. */
 export const Titel: React.FC<{ zeilen: Zeile[]; bis: number; unten?: number; farbe?: string; links?: number }> = ({ zeilen, bis, unten = 1250, farbe = WEISS, links = RAND }) => {
   const f = useCurrentFrame();
@@ -63,7 +64,7 @@ export const Titel: React.FC<{ zeilen: Zeile[]; bis: number; unten?: number; far
         const s = z.ab === 0 ? 1 : Math.max(1, Math.min(1 + 0.13 * Math.exp(-Math.max(0, d) / 1.4), 955 / zeilenBreite(z.t, z.gr)));
         const wackel = z.ab > 0 && d >= 0 && d < 5 ? (random(`w${i}-${d}`) - 0.5) * 10 * (1 - d / 5) : 0;
         return (
-          <div key={i} style={{ ...PLAKAT, fontSize: z.gr, color: z.farbe ?? farbe, whiteSpace: "pre", opacity: d < 0 ? 0 : 1, transform: `translate(${wackel}px, ${-wackel * 0.6}px) scale(${s})`, transformOrigin: "0% 60%", height: z.gr * 0.78, paddingTop: z.gr * 0.06 }}>
+          <div key={i} style={{ ...PLAKAT, fontSize: z.gr, color: z.farbe ?? farbe, whiteSpace: "pre", opacity: d < 0 ? 0 : 1, transform: `translate(${wackel}px, ${-wackel * 0.6}px) scale(${s})`, transformOrigin: "0% 60%", height: z.gr * 0.78, marginTop: z.luft, paddingTop: z.gr * 0.06 }}>
             {z.t}
           </div>
         );
@@ -130,6 +131,32 @@ export const Absender: React.FC<{ bis: number; farbe?: string }> = ({ bis, farbe
   const f = useCurrentFrame();
   if (f >= bis) return null;
   return <div style={{ position: "absolute", left: RAND, top: 282, opacity: 0.95 }}><Logo groesse={46} farbe={farbe} /></div>;
+};
+
+/** Pflicht, solange eine erzeugte Szene laeuft (AI Act Art. 50, wie in IMMER.md): von Anfang an, nicht erst auf der Schlusskarte. */
+export const KiHinweis: React.FC<{ spannen: [number, number, "dunkel"?][]; oben?: number; links?: number }> = ({ spannen, oben = 1296, links = RAND }) => {
+  const f = useCurrentFrame(), s = spannen.find(([a, b]) => f >= a && f < b);
+  if (!s) return null;
+  const dunkel = s[2] === "dunkel";
+  return <div style={{ position: "absolute", left: links, top: oben, ...TEXT, fontSize: 28, fontWeight: 500, color: dunkel ? SCHWARZ : "#fff", opacity: 0.86, textShadow: dunkel ? undefined : "0 1px 10px rgba(0,0,0,.9), 0 0 3px rgba(0,0,0,.8)" }}>Filmszenen: KI-generiert</div>;
+};
+
+/** Ein Vorsatz: steht gross da und wird auf den Schlag durchgestrichen. */
+export const Gestrichen: React.FC<{ zeilen: { t: string; gr: number }[]; ab: number; strich: number; bis: number; unten?: number }> = ({ zeilen, ab, strich, bis, unten = 1250 }) => {
+  const f = useCurrentFrame();
+  if (f < ab || f >= bis) return null;
+  const hoehe = zeilen.reduce((s, z) => s + z.gr * 0.84, 0);
+  let y = unten - hoehe;
+  return (
+    <>
+      <Titel zeilen={zeilen.map((z) => ({ ...z, ab }))} bis={bis} unten={unten} farbe={f >= strich ? "rgba(244,244,242,.62)" : WEISS} />
+      {zeilen.map((z, i) => {
+        const oben = y + z.gr * 0.4, e = aus((f - strich - i * 2) / 4);
+        y += z.gr * 0.84;
+        return <div key={i} style={{ position: "absolute", left: RAND - 14, top: oben, width: (zeilenBreite(z.t, z.gr) + 34) * e, height: Math.max(16, z.gr * 0.1), background: ROT, transform: "rotate(-1.6deg) skewX(-14deg)", transformOrigin: "0 50%" }} />;
+      })}
+    </>
+  );
 };
 
 export const Ende: React.FC<{ ab: number; erst: string; klein?: number }> = ({ ab, erst, klein = 148 }) => {

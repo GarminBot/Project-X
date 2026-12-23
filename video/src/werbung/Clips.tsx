@@ -1,7 +1,7 @@
 import React from "react";
 import { AbsoluteFill, Html5Audio, interpolate, staticFile, useCurrentFrame } from "remotion";
-import { B, H, HEUTE, NEUN, PLAN, KURZ, WELTEN, schlag } from "./schnitt";
-import { Absender, Blitz, Ende, Grund, Handy, Kante, Korn, Labor, Marke, PLAKAT, RAND, SCHWARZ, Szene, TEXT, Titel, Umbau, WEISS, aus, rechtsVon } from "./teile";
+import { B, FONDUE, H, HEUTE, JANUAR, JANUAR_KURZ, KURZ, NEUN, PLAN, VORSATZ, WELTEN, schlag } from "./schnitt";
+import { Absender, Blitz, Ende, Gestrichen, Grund, Handy, Kante, KiHinweis, Korn, Labor, Marke, PLAKAT, RAND, SCHWARZ, Szene, TEXT, Titel, Umbau, WEISS, aus, rechtsVon } from "./teile";
 import { Logo } from "./logo";
 
 const Ton: React.FC<{ id: string; ton: boolean }> = ({ id, ton }) => (ton ? <Html5Audio src={staticFile(`werbung/ton/${id}.wav`)} /> : null);
@@ -78,6 +78,7 @@ export const ZweiWelten: React.FC<P> = ({ ton = true }) => {
       )}
       <Ende ab={W.ende} erst="Run like a rebel." />
       <Absender bis={W.labor} />
+      <KiHinweis spannen={[[0, W.labor + 3], [W.labor + 3, W.app, "dunkel"], [W.finale, W.kante, "dunkel"], [W.kante, W.ende]]} />
       <Korn />
       <Ton id="ZweiWelten" ton={ton} />
     </AbsoluteFill>
@@ -123,6 +124,7 @@ export const ZweiWeltenKurz: React.FC<P> = ({ ton = true }) => {
       )}
       <Ende ab={K.ende} erst="Run like a rebel." />
       <Absender bis={K.labor} />
+      <KiHinweis spannen={[[0, K.labor + 2], [K.labor + 2, K.kante, "dunkel"], [K.kante, K.app]]} />
       <Korn />
       <Ton id="ZweiWeltenKurz" ton={ton} />
     </AbsoluteFill>
@@ -159,6 +161,7 @@ export const BrichDenPlan: React.FC<P> = ({ ton = true }) => {
       <Ende ab={PL.ende} erst="Run like a rebel." />
       <Absender bis={PL.schlaf} />
       <Blitz bei={PL.app} />
+      <KiHinweis spannen={[[0, PL.app]]} oben={1322} />
       <Korn />
       <Ton id="BrichDenPlan" ton={ton} />
     </AbsoluteFill>
@@ -167,17 +170,17 @@ export const BrichDenPlan: React.FC<P> = ({ ton = true }) => {
 
 /* 3 ───────────────────────────── Heute nicht: die Heldenwerbung, die der Coach abbricht */
 const HT = HEUTE.t;
-const Nachricht: React.FC<{ ab: number; bis: number }> = ({ ab, bis }) => {
+const Nachricht: React.FC<{ ab: number; bis: number; zeit?: string; oben?: number; children: React.ReactNode }> = ({ ab, bis, zeit = "05:58", oben = 945, children }) => {
   const f = useCurrentFrame() - ab;
   if (f < 0 || f + ab >= bis) return null;
   const e = aus(f / 7);
   return (
-    <div style={{ position: "absolute", left: RAND, top: 945, width: 800, background: WEISS, borderRadius: 34, padding: "30px 36px 36px", boxSizing: "border-box", transform: `translateY(${(1 - e) * 60}px) scale(${0.94 + 0.06 * e})`, opacity: aus(f / 4), boxShadow: "0 30px 80px rgba(0,0,0,.5)" }}>
+    <div style={{ position: "absolute", left: RAND, top: oben, width: 800, background: "#fff", borderRadius: 34, padding: "30px 36px 36px", boxSizing: "border-box", transform: `translateY(${(1 - e) * 60}px) scale(${0.94 + 0.06 * e})`, opacity: aus(f / 4), boxShadow: "0 30px 80px rgba(0,0,0,.5)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
         <Logo groesse={40} farbe={SCHWARZ} />
-        <span style={{ ...TEXT, fontSize: 30, color: "rgba(10,10,10,.55)" }}>05:58</span>
+        <span style={{ ...TEXT, fontSize: 30, color: "rgba(10,10,10,.55)" }}>{zeit}</span>
       </div>
-      <div style={{ ...TEXT, fontSize: 51, fontWeight: 600, color: SCHWARZ }}>Nur 4{"\u00a0"}h Schlaf. Die Intervalle sind verschoben. Heute 30{"\u00a0"}Min ruhig, am Abend.</div>
+      <div style={{ ...TEXT, fontSize: 51, fontWeight: 600, color: SCHWARZ }}>{children}</div>
     </div>
   );
 };
@@ -197,7 +200,7 @@ export const HeuteNicht: React.FC<P> = ({ ton = true }) => {
       <Titel zeilen={[{ t: "Nichts", ab: HT.tuer, gr: 262 }, { t: "hält dich", ab: HT.tuer + 12, gr: 262 }, { t: "auf.", ab: HT.tuer + 24, gr: 262 }]} bis={HT.ping} />
       <Blitz bei={HT.tuer + 20} dauer={3} />
       <Szene id="h-handy" ab={HT.ping} bis={HT.bett} zoom={[1, 1.03]} mitte="55% 35%" />
-      <Nachricht ab={HT.ping + 3} bis={HT.bett} />
+      <Nachricht ab={HT.ping + 3} bis={HT.bett}>Nur 4{"\u00a0"}h Schlaf. Die Intervalle sind verschoben. Heute 30{"\u00a0"}Min ruhig, am Abend.</Nachricht>
       <Szene id="h-bett" ab={HT.bett} bis={HT.spaeter} zoom={[1.04, 1.06]} mitte="45% 60%" />
       {f >= HT.bett && f < HT.spaeter && <Grund stark={0.55} />}
       <Titel zeilen={[{ t: "Heute nicht.", ab: HT.bett + 14, gr: 206 }]} bis={HT.spaeter} unten={600} />
@@ -207,6 +210,7 @@ export const HeuteNicht: React.FC<P> = ({ ton = true }) => {
       <Titel zeilen={[{ t: "30 Min ruhig", ab: HT.spaeter + 4, gr: 200 }, { t: "reicht.", ab: HT.spaeter + 14, gr: 200 }]} bis={HT.ende} />
       <Ende ab={HT.ende} erst="Run like a rebel." />
       <Absender bis={HT.ping} />
+      <KiHinweis spannen={[[0, HT.ende]]} />
       <Korn />
       <Ton id="HeuteNicht" ton={ton} />
     </AbsoluteFill>
@@ -241,16 +245,174 @@ export const NeunSportarten: React.FC<P> = ({ ton = true }) => {
       )}
       <Ende ab={N.ende} erst="Ride like a rebel." />
       <Absender bis={NEUN.sport[5].ab} />
+      <KiHinweis spannen={[[0, N.app]]} />
       <Korn />
       <Ton id="NeunSportarten" ton={ton} />
     </AbsoluteFill>
   );
 };
+
+/* 5 ───────────────────────────── Erster Januar: dasselbe Bild dreimal, und jedes Mal sind weniger da */
+const J = JANUAR.t;
+const Decke = () => <AbsoluteFill style={{ background: "linear-gradient(to bottom, rgba(6,6,6,.72) 0%, rgba(6,6,6,.7) 27%, rgba(6,6,6,.34) 34%, rgba(6,6,6,0) 42%)" }} />;
+export const ErsterJanuar: React.FC<P> = ({ ton = true }) => {
+  const f = useCurrentFrame();
+  return (
+    <AbsoluteFill style={{ background: SCHWARZ }}>
+      {/* Kein Zoom: die Kamera steht, sonst merkt man nicht, dass nur die Leute fehlen */}
+      <Szene id="j-alle" ab={0} bis={J.paar} zoom={[1, 1]} />
+      <Szene id="j-paar" ab={J.paar} bis={J.du} zoom={[1, 1]} />
+      <Szene id="j-du" ab={J.du} bis={J.app} zoom={[1, 1]} puls={[J.wucht]} mitte="80% 40%" />
+      {/* Datum und Wort stehen an der Decke: die Leute auf den Baendern sind der Witz und bleiben frei */}
+      {f < J.satz && <Decke />}
+      {f >= J.satz && f < J.app && <Grund stark={0.86} von={34} oben />}
+      <Marke t="1. Januar" ab={0} bis={J.paar} oben={366} gr={96} />
+      <Titel zeilen={[{ t: "Alle.", ab: 0, gr: 258 }]} bis={J.paar} unten={676} />
+      <Marke t="15. Januar" ab={J.paar} bis={J.du} oben={366} gr={96} />
+      <Titel zeilen={[{ t: "Ein paar.", ab: J.paar + 5, gr: 205 }]} bis={J.du} unten={640} />
+      <Marke t="2. Februar" ab={J.du} bis={J.satz} oben={366} gr={96} />
+      <Titel zeilen={[{ t: "Du.", ab: J.du + 14, gr: 258 }]} bis={J.satz} unten={676} />
+      <Titel zeilen={[{ t: "Nicht motivierter.", ab: J.satz, gr: 127 }, { t: "Besser", ab: J.wucht, gr: 262 }, { t: "geplant.", ab: J.wucht + 9, gr: 262 }]} bis={J.app} />
+      {f >= J.app && f < J.ende && (
+        <AbsoluteFill>
+          <Labor ab={J.app} />
+          <Handy schirm="plan-handy.png" y={interpolate(aus((f - J.app) / 16), [0, 1], [2800, 2880]) + (f - J.app) * 1.5} breite={940} links={70} oben={790 + 260 * (1 - aus((f - J.app + 2) / 9))} hoehe={1660} />
+          <Titel zeilen={[{ t: "Dein Coach plant", ab: J.app, gr: 136 }, { t: "jeden Tag neu.", ab: J.app + 9, gr: 166 }]} bis={J.ende} unten={570} farbe={SCHWARZ} />
+          <div style={{ position: "absolute", left: RAND, top: 610, ...TEXT, fontSize: 52, fontWeight: 600, color: SCHWARZ, opacity: aus((f - J.app - 18) / 6) }}>Auch im Februar.</div>
+        </AbsoluteFill>
+      )}
+      <Blitz bei={J.app} />
+      <Ende ab={J.ende} erst="Run like a rebel." />
+      <Absender bis={J.du} />
+      <KiHinweis spannen={[[0, J.app]]} />
+      <Korn />
+      <Ton id="ErsterJanuar" ton={ton} />
+    </AbsoluteFill>
+  );
+};
+
+/* 5b ─────────────────────────── Erster Januar in sechs Sekunden */
+const JK = JANUAR_KURZ.t;
+export const ErsterJanuarKurz: React.FC<P> = ({ ton = true }) => {
+  const f = useCurrentFrame();
+  return (
+    <AbsoluteFill style={{ background: SCHWARZ }}>
+      <Szene id="j-alle" ab={0} bis={JK.du} zoom={[1, 1]} />
+      <Szene id="j-du" ab={JK.du} bis={JK.app} zoom={[1, 1]} />
+      {f < JK.app && <Decke />}
+      <Marke t="1. Januar" ab={0} bis={JK.du} oben={366} gr={96} />
+      <Titel zeilen={[{ t: "Alle.", ab: 0, gr: 258 }]} bis={JK.du} unten={676} />
+      <Marke t="2. Februar" ab={JK.du} bis={JK.app} oben={366} gr={96} />
+      <Titel zeilen={[{ t: "Du.", ab: JK.du + 6, gr: 258 }]} bis={JK.app} unten={676} />
+      {f >= JK.app && f < JK.ende && (
+        <AbsoluteFill>
+          <Labor ab={JK.app} />
+          <Handy schirm="plan-handy.png" y={interpolate(aus((f - JK.app) / 12), [0, 1], [2800, 2880]) + (f - JK.app) * 2} breite={880} links={100} oben={760 + 200 * (1 - aus((f - JK.app + 3) / 8))} hoehe={1740} />
+          <Titel zeilen={[{ t: "Dein KI-Coach plant", ab: JK.app, gr: 114 }, { t: "jeden Tag neu.", ab: JK.app + 5, gr: 166 }]} bis={JK.ende} unten={630} farbe={SCHWARZ} />
+        </AbsoluteFill>
+      )}
+      <Ende ab={JK.ende} erst="Run like a rebel." />
+      <Absender bis={JK.app} />
+      <KiHinweis spannen={[[0, JK.app]]} />
+      <Korn />
+      <Ton id="ErsterJanuarKurz" ton={ton} />
+    </AbsoluteFill>
+  );
+};
+
+/* 6 ───────────────────────────── Fondue chinoise: drei Festtage, ein Stuhl. Kein Wochentag in der Nachricht: im App-Bild daneben steht ein anderer. */
+const F = FONDUE.t;
+export const FondueChinoise: React.FC<P> = ({ ton = true }) => {
+  const f = useCurrentFrame();
+  return (
+    <AbsoluteFill style={{ background: SCHWARZ }}>
+      <Szene id="f-24" ab={0} bis={F.zwei} zoom={[1, 1.03]} mitte="45% 45%" />
+      <Szene id="f-25" ab={F.zwei} bis={F.drei} zoom={[1, 1.03]} mitte="45% 45%" />
+      <Szene id="f-26" ab={F.drei} bis={F.coach} zoom={[1, 1.1]} mitte="38% 45%" />
+      {/* Oma, Serviette und Topf sind der Witz: der Text steht auf dem Schrank darueber */}
+      {f < F.coach && <Decke />}
+      <Marke t="24.12." ab={0} bis={F.zwei} oben={372} gr={104} />
+      <Titel zeilen={[{ t: "Fondue chinoise.", ab: 0, gr: 140 }]} bis={F.zwei} unten={622} />
+      <Marke t="25.12." ab={F.zwei} bis={F.drei} oben={372} gr={104} />
+      <Titel zeilen={[{ t: "Fondue chinoise.", ab: F.zwei + 12, gr: 140 }]} bis={F.drei} unten={622} />
+      <Marke t="26.12." ab={F.drei} bis={F.coach} oben={372} gr={104} />
+      <Titel zeilen={[{ t: "Rate mal.", ab: F.drei + 24, gr: 196 }]} bis={F.coach} unten={654} />
+      {f >= F.coach && f < F.schnee && (
+        <AbsoluteFill>
+          <Labor ab={F.coach} />
+          <Titel zeilen={[{ t: "Passt", ab: F.coach + 2, gr: 330 }, { t: "schon.", ab: F.coach + 2, gr: 330 }]} bis={F.schnee} unten={880} farbe={SCHWARZ} />
+          <Nachricht ab={F.coach + 14} bis={F.schnee} zeit="21:40" oben={925}>Morgen 30{"\u00a0"}Min locker. Die Intervalle können warten.</Nachricht>
+        </AbsoluteFill>
+      )}
+      <Szene id="f-schnee" ab={F.schnee} bis={F.app} zoom={[1, 1.03]} mitte="50% 45%" />
+      {f >= F.schnee && f < F.app && <Decke />}
+      <Marke t="27.12." ab={F.schnee} bis={F.app} oben={372} gr={104} />
+      <Titel zeilen={[{ t: "30 Min locker.", ab: F.schnee + 4, gr: 160 }]} bis={F.schnee + 36} unten={634} />
+      <Titel zeilen={[{ t: "Mit Oma.", ab: F.schnee + 36, gr: 228 }]} bis={F.app} unten={672} />
+      {f >= F.app && f < F.ende && (
+        <AbsoluteFill>
+          <Labor ab={F.app} />
+          <Handy schirm="plan-handy.png" y={interpolate(aus((f - F.app) / 14), [0, 1], [2800, 2880]) + (f - F.app) * 1.5} breite={940} links={70} oben={760 + 260 * (1 - aus((f - F.app + 2) / 9))} hoehe={1690} />
+          <Titel zeilen={[{ t: "Dein Plan", ab: F.app, gr: 236 }, { t: "feiert mit.", ab: F.app + 12, gr: 236 }]} bis={F.ende} unten={650} farbe={SCHWARZ} />
+        </AbsoluteFill>
+      )}
+      <Ende ab={F.ende} erst="Eat like a rebel." />
+      <Absender bis={F.drei} />
+      {/* Unten liegt das weisse Tischtuch, darum steht der Hinweis oben neben dem Logo */}
+      <KiHinweis spannen={[[0, F.coach], [F.schnee, F.app]]} oben={294} links={f < F.drei ? 296 : 74} />
+      <Korn />
+      <Ton id="FondueChinoise" ton={ton} />
+    </AbsoluteFill>
+  );
+};
+
+/* 7 ───────────────────────────── Vergiss deine Vorsaetze: Mitternacht auf dem Dach */
+const V = VORSATZ.t, s7 = schlag(150);
+export const VergissVorsaetze: React.FC<P> = ({ ton = true }) => {
+  const f = useCurrentFrame();
+  return (
+    <AbsoluteFill style={{ background: SCHWARZ }}>
+      <Szene id="v-dach" ab={0} bis={V.taeglich} puls={[0, s7(2), s7(4)]} zoom={[1, 1.06]} mitte="45% 40%" stoss={0.02} />
+      <Szene id="v-taeglich" ab={V.taeglich} bis={V.frueh} puls={[V.taeglich, V.taeglich + s7(2)]} zoom={[1.02, 1.08]} mitte="55% 45%" />
+      <Szene id="v-frueh" ab={V.frueh} bis={V.kebab} zoom={[1.04, 1.06]} mitte="45% 60%" />
+      <Szene id="v-kebab" ab={V.kebab} bis={V.app} puls={[V.kebab, V.kebab + s7(2)]} mitte="45% 40%" />
+      {f < V.app && <Grund stark={0.92} von={34} oben />}
+      <Titel zeilen={[{ t: "Vergiss deine", ab: 0, gr: 164 }, { t: "Vorsätze.", ab: s7(4), gr: 218, luft: 34 }]} bis={V.taeglich} />
+      <Gestrichen zeilen={[{ t: "Jeden Tag", gr: 230 }, { t: "laufen.", gr: 230 }]} ab={V.taeglich} strich={V.taeglich + s7(2)} bis={V.frueh} />
+      <Gestrichen zeilen={[{ t: "Um 5 Uhr", gr: 230 }, { t: "aufstehen.", gr: 216 }]} ab={V.frueh} strich={V.frueh + s7(2)} bis={V.kebab} />
+      <Gestrichen zeilen={[{ t: "Nie mehr", gr: 230 }, { t: "Kebab.", gr: 230 }]} ab={V.kebab} strich={V.kebab + s7(2)} bis={V.app} />
+      {f >= V.app && f < V.laeuft && (
+        <AbsoluteFill>
+          <Labor ab={V.app} />
+          <Handy schirm="plan-handy.png" y={interpolate(aus((f - V.app) / 16), [0, 1], [2800, 2880]) + (f - V.app) * 1.5} breite={960} links={60} oben={740 + 260 * (1 - aus((f - V.app + 2) / 9))} hoehe={1710} />
+          <Titel zeilen={[{ t: "Du brauchst", ab: V.app, gr: 188 }, { t: "einen Plan.", ab: V.app + s7(2), gr: 200 }]} bis={V.laeuft} unten={600} farbe={SCHWARZ} />
+          <div style={{ position: "absolute", left: RAND, top: 636, ...TEXT, fontSize: 48, fontWeight: 600, color: SCHWARZ, opacity: aus((f - V.app - s7(3)) / 6) }}>Einen, der jeden Tag mitdenkt.</div>
+        </AbsoluteFill>
+      )}
+      <Szene id="v-laeuft" ab={V.laeuft} bis={V.nah} zoom={[1, 1.03]} mitte="50% 45%" />
+      <Szene id="v-laeuft-nah" ab={V.nah} bis={V.ende} zoom={[1.2, 1.24]} mitte="50% 24%" stoss={0.02} puls={[V.nah]} />
+      {f >= V.laeuft && f < V.ende && <Grund stark={0.7} von={36} oben />}
+      <Marke t="1. Januar, 11:00" ab={V.laeuft} bis={V.ende} oben={790} gr={112} />
+      <Titel zeilen={[{ t: "Läuft.", ab: V.laeuft + s7(3), gr: 340 }]} bis={V.ende} />
+      <Blitz bei={V.app} />
+      <Ende ab={V.ende} erst="Run like a rebel." />
+      <Absender bis={V.kebab} />
+      <KiHinweis spannen={[[0, V.app], [V.laeuft, V.ende]]} />
+      <Korn />
+      <Ton id="VergissVorsaetze" ton={ton} />
+    </AbsoluteFill>
+  );
+};
+
 export const WERBUNG = [
   { id: WELTEN.id, clip: ZweiWelten, dauer: W.schluss },
   { id: KURZ.id, clip: ZweiWeltenKurz, dauer: K.schluss },
   { id: PLAN.id, clip: BrichDenPlan, dauer: PL.schluss },
   { id: HEUTE.id, clip: HeuteNicht, dauer: HT.schluss },
   { id: NEUN.id, clip: NeunSportarten, dauer: N.schluss },
+  { id: JANUAR.id, clip: ErsterJanuar, dauer: J.schluss },
+  { id: JANUAR_KURZ.id, clip: ErsterJanuarKurz, dauer: JK.schluss },
+  { id: FONDUE.id, clip: FondueChinoise, dauer: F.schluss },
+  { id: VORSATZ.id, clip: VergissVorsaetze, dauer: V.schluss },
 ];
 

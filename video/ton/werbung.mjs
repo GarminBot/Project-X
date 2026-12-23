@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const HIER = path.dirname(fileURLToPath(import.meta.url)), ROH = path.join(HIER, "..", "werbung-roh"), ZIEL = path.join(HIER, "..", "public", "werbung", "ton");
 const FF = path.join(HIER, "..", "node_modules", "@remotion", "compositor-win32-x64-msvc", "ffmpeg.exe");
-const { FPS, KURZ, WELTEN, PLAN, HEUTE, NEUN, STUECKE, schlag } = await import(new URL("../src/werbung/schnitt.ts", import.meta.url).href);
+const { FPS, KURZ, WELTEN, PLAN, HEUTE, NEUN, JANUAR, JANUAR_KURZ, FONDUE, VORSATZ, STUECKE, schlag } = await import(new URL("../src/werbung/schnitt.ts", import.meta.url).href);
 const SR = 48000, TAU = Math.PI * 2, s = (f) => f / FPS, dB = (x) => Math.pow(10, x / 20);
 const klemme = (x, a, b) => Math.min(b, Math.max(a, x));
 
@@ -168,6 +168,48 @@ const BAU = {
     NEUN.sport.forEach((q, i) => { x.original(q.stueck, q.ab, [8, 4, 6, 3, 5, 8, 3, 3, 5][i]).schlag(q.ab, -9, 44); });
     x.wisch(t.app, 0.22, -12).schlag(t.app, -4, 34).tick(t.app + 3, -14).wisch(t.ende, 0.4, -11).schlag(t.ende, -3, 36).tick(t.ende + 15, -16);
     for (let k = 1; b(k) < t.app; k += 2) x.klatsch(b(k), -17);
+    return x;
+  },
+  ErsterJanuar() {
+    const t = JANUAR.t, b = schlag(140), x = new Spur(t.schluss);
+    // Je weniger Leute, desto weniger Musik. Am 2. Februar bleiben nur ihre Schritte, dann schlaegt m1 ein.
+    x.datei("musik/m8.mp3", V, 0, t.du, (f) => (f < t.paar ? 0 : -7), { aus: 0.02, tief: (f) => (f < t.paar ? null : 900) });
+    x.datei("musik/m1.mp3", V, t.wucht, t.schluss, (f) => (f >= t.app && f < t.ende ? -6 : -3), { aus: 0.5 });
+    x.original("j-alle", 0, 2).original("j-paar", t.paar, 8).original("j-du", t.du, (f) => (f < t.wucht ? 12 : 2));
+    for (let k = 1; k < 6; k += 2) x.klatsch(b(k), -17);
+    x.schlag(0, -8).schlag(t.paar, -9, 40).schlag(t.du, -9, 34).schlag(t.du + 14, -12, 34).wisch(t.wucht, 0.35, -14).schlag(t.wucht, -4, 38).schlag(t.wucht + 9, -8).schlag(t.app, -7);
+    for (let k = 1; t.wucht + 9 * k < t.ende; k += 2) x.klatsch(t.wucht + 9 * k, -17);
+    x.schlag(t.ende, -3, 36).tick(t.ende + 15, -16);
+    return x;
+  },
+  ErsterJanuarKurz() {
+    const t = JANUAR_KURZ.t, b = schlag(140), x = new Spur(t.schluss);
+    x.datei("musik/m8.mp3", V, 0, t.du, 0, { aus: 0.02 }).datei("musik/m1.mp3", V, t.app, t.schluss, -3, { aus: 0.5 });
+    x.original("j-alle", 0, 2, { bilder: t.du }).original("j-du", t.du, 12, { bilder: t.app - t.du });
+    x.klatsch(b(1), -17).schlag(0, -8).schlag(t.du, -8, 34).schlag(t.du + 6, -11, 34).wisch(t.app, 0.3, -14).schlag(t.app, -4, 38).schlag(t.ende, -3, 36).tick(t.ende + 15, -16);
+    return x;
+  },
+  FondueChinoise() {
+    const t = FONDUE.t, b = schlag(120), x = new Spur(t.schluss);
+    // Jeden Tag wird die Kapelle dumpfer, am 26. hoert sie auf. Im Schnee kommt sie mit Schlagzeug zurueck (m9 ab Schlag 16).
+    x.datei("musik/m9.mp3", V, 0, t.drei, (f) => (f < t.zwei ? 0 : -4), { aus: 0.05, tief: (f) => (f < t.zwei ? null : 1500) });
+    x.datei("musik/m9.mp3", V, t.drei, t.drei + b(2), -10, { aus: 0.4, tief: 420 });
+    x.datei("musik/m9.mp3", V + 8, t.schnee, t.schluss, (f) => (f >= t.app && f < t.ende ? -4 : 0), { aus: 0.5 });
+    x.original("f-24", 0, 6).original("f-25", t.zwei, 7).original("f-26", t.drei, 11).original("f-schnee", t.schnee, 4);
+    x.schlag(0, -12).schlag(t.zwei, -11).schlag(t.zwei + 12, -11).schlag(t.drei, -9, 36).schlag(t.drei + 24, -10, 34);
+    for (let k = 0; t.drei + b(k) < t.coach; k++) x.tick(t.drei + b(k), -19, k % 2 ? 1500 : 1900);
+    x.schlag(t.coach + 2, -9, 36).ping(t.coach + 14, -7).wisch(t.schnee, 0.3, -13).schlag(t.schnee, -6, 38).schlag(t.schnee + 36, -8).schlag(t.app, -8).schlag(t.app + 12, -10);
+    x.schlag(t.ende, -4, 36).tick(t.ende + 15, -16);
+    return x;
+  },
+  VergissVorsaetze() {
+    const t = VORSATZ.t, b = schlag(150), x = new Spur(t.schluss), d = (f) => (f < t.taeglich ? -3 : f >= t.app && f < t.laeuft ? -6 : -3);
+    // m10 ist nach 34 Schlaegen fertig: auf der Schlusskarte beginnt es von vorn
+    x.datei("musik/m10.mp3", V, 0, t.ende, d, { aus: 0.01 }).datei("musik/m10.mp3", V, t.ende, t.schluss, -3, { aus: 0.6 });
+    x.original("v-dach", 0, 4).original("v-taeglich", t.taeglich, 2).original("v-frueh", t.frueh, 7).original("v-kebab", t.kebab, 2).original("v-laeuft", t.laeuft, 5);
+    x.schlag(0, -7).schlag(b(2), -8).schlag(b(4), -7);
+    for (const f of [t.taeglich, t.frueh, t.kebab]) x.schlag(f, -10).wisch(f + b(2) + 2, 0.14, -8).schlag(f + b(2), -7, 42);
+    x.schlag(t.app, -6, 38).schlag(t.app + b(2), -8).wisch(t.laeuft, 0.3, -14).schlag(t.laeuft, -8).schlag(t.laeuft + b(3), -5, 38).schlag(t.ende, -3, 36).tick(t.ende + 15, -16);
     return x;
   },
 };

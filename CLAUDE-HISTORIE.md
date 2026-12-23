@@ -5442,6 +5442,19 @@ Fynn: «mach heute im stil von der neuen testwebsite mehreere video ad clips, we
 - **Ausnahme von der Regel «keine KI-Menschen»** (`web/lib/marketing/wissen.ts`, AUFTRAG-MARKETING-AGENTUR.md): Fynn hat KI-Clips ausdrücklich bestellt. Die Regel gilt für die Marketing-Rollen unverändert weiter. Auf der Schlusskarte steht «Szenen mit KI erzeugt.», die App-Ansichten sind echt.
 - **Nicht verifiziert:** wie der Ton klingt (nur gemessen: −14 LUFS, Spitze unter −1 dBTP, Takt), und wie die Clips als Anzeige laufen. Nichts veröffentlicht.
 
+### Nachtrag am selben Tag: Festtage, Neujahr und das Zip
+
+- **Fynn:** «Kannst du noch paar machen für jetzt pber die festtage/neujahr. Mit diesen vorsätzen etc...» und «mach mir ein zip ordner, mit allen bisherigen videos, auch aus anderen chats, welche wir als werbung benutzen können dann.»
+- **Gebaut:** «Fondue Chinoise», «Vergiss deine Vorsätze», «Erster Januar» (14 s und 6 s). Neun Aufnahmen, 100 Credits, am Tag zusammen 454 von 500.
+- **KI-Hinweis nachgezogen:** «Filmszenen: KI-generiert» steht jetzt auch in den ersten fünf Clips, solange eine erzeugte Szene läuft. Vorher stand er nur auf der Schlusskarte.
+- **Beim Sammeln gefunden:** Das 30-Sekunden-Reel und «Gleiche Frage 5» versprachen in den fertigen Dateien noch «30 Tage kostenlos». Der Code war längst auf 14, die Dateien waren nie neu gerendert. Beide sind neu gerendert. Merksatz: Nach einer Änderung am Angebot die fertigen Videos mitprüfen, nicht nur den Code.
+- **«Irgendwas ist immer»** lag nirgends auf diesem Rechner (gebaut in einer Cloud-Sitzung). Aus den Aufnahmen in Higgsfield nach `video/IMMER.md` neu gebaut. Die Tonmischung ist dort in Node nachgerechnet, weil Remotions ffmpeg die Filter nicht hat (Tabellen und Zeiten aus `immer-mischen.mjs` gelesen, −14 LUFS, Stimme 4 bis 8 dB über der Musik).
+- **Nicht im Zip:** ältere Fassungen mit 30 Tagen, die private Story vom Regenlauf, Rohaufnahmen, Fassungen ohne Ton.
+
+- **Zip:** `Downloads/Sniixx-Werbevideos-2026-12-23.zip`, 20 Videos in vier Ordnern mit Anleitung. Jede Datei auf Länge, Ton und Lautheit geprüft, nach dem Auspacken identisch.
+- **Falle:** Ein Lauf im Hintergrund meldet «completed», auch wenn jeder Film darin abgebrochen ist (hier: Speicher voll durch Testläufe eines anderen Chats, dazu ein Browser-Pfad, den es nicht mehr gab). Danach immer Zeitstempel und Bild der Dateien ansehen. `rendern.mjs` und `gleiche-frage.mjs` weichen jetzt auf Remotions eigenen Browser aus.
+- **Nicht verifiziert:** wie die Clips klingen (nur gemessen) und wie sie als Anzeige laufen.
+
 ## 22.12.2026 — Anzeige «Irgendwas ist immer», 15 Sekunden, mit Higgsfield
 
 - **Auftrag Fynn:** «ich möchte dass du ein 15 sek video ad clip erstellst für sniixx.com … du darfst max 200tokens von higgsfield verwenden», zuerst das Konzept, dann «Passt, Clip bauen». Zum Logo: nur seine Originale (Regel in REGELN.md, Dateien in `marke/logo/`).

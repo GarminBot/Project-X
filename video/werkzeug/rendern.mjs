@@ -10,7 +10,7 @@
 import { bundle } from "@remotion/bundler";
 import { renderMedia, renderStill, selectComposition } from "@remotion/renderer";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18,7 +18,8 @@ const HIER = path.dirname(fileURLToPath(import.meta.url));
 const WURZEL = path.join(HIER, "..");
 const OUT = path.join(WURZEL, "out");
 mkdirSync(OUT, { recursive: true });
-const SHELL = "C:/Users/fynnz/AppData/Local/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-win64/chrome-headless-shell.exe";
+// Fehlt diese Playwright-Fassung, nimmt Remotion seinen eigenen Browser
+const SHELL = ["C:/Users/fynnz/AppData/Local/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-win64/chrome-headless-shell.exe"].find((p) => existsSync(p));
 const args = process.argv.slice(2);
 const nur = args.find((a) => a === "Quer" || a === "Hoch" || a === "Reel");
 const bis = args.find((a) => a.startsWith("--bis="));

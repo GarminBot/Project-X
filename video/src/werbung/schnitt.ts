@@ -80,7 +80,34 @@ export const NEUN = {
   ],
 } as const;
 
+/* ------------------------------------------------------------------ 5 */
+/** Erster Januar: dreimal dasselbe Bild, die Leute verschwinden. Bis «Du.» laufen die Schlaege mit 140 (Fitnesscenter-Musik),
+ *  dann ist die Musik weg, ab `satz` + 18 schlaegt m1 ein (160 = genau 9 Bilder je Schlag). */
+const s140 = schlag(140);
+export const JANUAR = {
+  id: "ErsterJanuar",
+  t: { paar: s140(6), du: s140(11), satz: 155, wucht: 173, app: 209, ende: 281, schluss: 344 },
+} as const;
+/** Sechs Sekunden: alle, dann nur noch sie. */
+export const JANUAR_KURZ = {
+  id: "ErsterJanuarKurz",
+  t: { du: s140(3), app: s140(6), ende: s140(9), schluss: s140(14) },
+} as const;
+
+/* ------------------------------------------------------------------ 6 */
+export const FONDUE = {
+  id: "FondueChinoise",
+  t: { zwei: s120(5), drei: s120(9), coach: s120(15), schnee: s120(20), app: s120(26), ende: s120(30), schluss: s120(35) },
+} as const;
+
+/* ------------------------------------------------------------------ 7 */
+export const VORSATZ = {
+  id: "VergissVorsaetze",
+  t: { taeglich: s150(8), frueh: s150(12), kebab: s150(16), app: s150(20), laeuft: s150(26), nah: s150(30), ende: s150(34), schluss: s150(41) },
+} as const;
+
 const L = (a: number, b: number) => b - a;
+const j = JANUAR.t, jk = JANUAR_KURZ.t, fo = FONDUE.t, vo = VORSATZ.t;
 const w = WELTEN.t, p = PLAN.t, h = HEUTE.t, n = NEUN.sport;
 const nd = (i: number) => (i + 1 < n.length ? n[i + 1].ab : NEUN.t.app) - n[i].ab;
 /** Die Socken der Laeuferin; darueber ist nichts rot. */
@@ -127,6 +154,23 @@ export const STUECKE: Stueck[] = [
   { id: "n-schwimm", roh: "schwimm", von: 0.04, bilder: nd(6) },
   { id: "n-match", roh: "match", von: 0.4, bilder: nd(7), hell: 1.12 },
   { id: "n-lauf", roh: "nacht", von: 3.15, bilder: nd(8), rot: SOCKEN, hell: 1.35 },
+  // 5 Erster Januar (feste Kamera, damit die drei Bilder aufeinander passen)
+  { id: "j-alle", roh: "gym1", von: 0, bilder: j.paar, rot: SOCKEN, hell: 1.25 },
+  { id: "j-paar", roh: "gym2", von: 0.2, bilder: L(j.paar, j.du), rot: SOCKEN, hell: 1.25 },
+  { id: "j-du", roh: "gym3", von: 0, bilder: L(j.du, j.app), rot: SOCKEN, hell: 1.35 },
+  // 6 Fondue chinoise
+  { id: "f-24", roh: "tisch24", von: 0.1, bilder: fo.zwei },
+  { id: "f-25", roh: "tisch25", von: 0.2, bilder: L(fo.zwei, fo.drei) },
+  { id: "f-26", roh: "tisch26", von: 0, bilder: L(fo.drei, fo.coach) },
+  { id: "f-schnee", roh: "schnee", von: 0.3, bilder: L(fo.schnee, fo.app), rot: [0, 0.4, 1, 1] },
+  // 7 Vergiss deine Vorsaetze
+  { id: "v-dach", roh: "dach", von: 0.1, bilder: vo.taeglich, rot: [0, 0.6, 1, 1], hell: 1.25 },
+  { id: "v-taeglich", roh: "tuer", von: 0.4, bilder: L(vo.taeglich, vo.frueh), rot: [0, 0.5, 1, 1], hell: 1.25 },
+  { id: "v-frueh", roh: "fall", von: 0.7, bilder: L(vo.frueh, vo.kebab), rot: [0, 0.6, 1, 1] },
+  { id: "v-kebab", roh: "kebab", von: 0.2, bilder: L(vo.kebab, vo.app), rot: [0.1, 0.72, 0.57, 0.9], weg: [[0.84, 0.94, 0.36, 0.145, 0.09, 9]], hell: 1.05 },
+  // Zwischen 1.7 und 2.3 s verwischt der Atem sein Gesicht: darum zwei Einstellungen, der Schnitt liegt auf dem Schlag
+  { id: "v-laeuft", roh: "strasse", von: 0, bilder: L(vo.laeuft, vo.nah), rot: [0, 0.55, 1, 1], hell: 1.3 },
+  { id: "v-laeuft-nah", roh: "strasse", von: 2.42, bilder: L(vo.nah, vo.ende), rot: [0, 0.55, 1, 1], hell: 1.3 },
   // Alle: die leere Strasse, nachdem sie durch ist, halb so schnell
   { id: "ende", roh: "fuesse", von: 1.62, bilder: 72, tempo: 0.46, rot: null },
 ];

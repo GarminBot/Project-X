@@ -43,6 +43,7 @@ cd video
 python werkzeug/immer-szenen.py <Ordner mit den neun Originalen>   # nur, wenn public/immer/*.mp4 fehlen; braucht opencv-python-headless
 node werkzeug/immer.mjs ImmerTurnier                               # Bild, stumm (rund 80 s)
 node ton/baue-ton.mjs --immer=ja && node ton/immer-mischen.mjs     # out/immer/sniixx-immer-turnier.mp4, mit und ohne Stimme
+                                                                   # braucht ein vollständiges ffmpeg im Pfad (afade, acompressor, alimiter, ebur128); das von Remotion reicht nicht
 ```
 
 `node werkzeug/immer.mjs ImmerTurnier --bilder=0,75,240` macht Standbilder. Zeiten, Sätze und Schnittliste stehen nur in
