@@ -139,6 +139,32 @@ test("GEGENPROBE: die Pruefung faengt ein Geraet, das als verfuegbar dasteht", (
   assert.deepEqual(baldOhneBald("Wahoo, Fitbit, Zwift und MyWhoosh verbindest du heute."), []);
 });
 
+// Seit dem 23.12.2026: Strava hat zehn Plaetze fuer die ganze App, alle sind
+// vergeben, und mehr hat Strava zweimal abgelehnt. „Laedt deine Uhr zu Strava
+// hoch, reicht das“ schickte neue Athleten an einen Knopf, den es nicht gibt.
+const STRAVA_ALS_WEG = /(?<![a-zäöü])(über|zu|bleibt|bliebe|kommen über [^.]*)\s+Strava(?![a-zäöü])|Uhr, Strava|[a-zäöü], Strava(,| oder )/i;
+
+test("kein Text der Website nennt Strava als Weg fuer neue Athleten, und /geraete nennt die begrenzten Plaetze", () => {
+  const treffer = alleTexte().flatMap((datei) =>
+    readFileSync(datei, "utf8")
+      .split(/(?<=[.!?])\s+|\r?\n/)
+      .filter((satz) => STRAVA_ALS_WEG.test(satz))
+      .map((satz) => `${path.relative(SITE, datei)}: ${satz.slice(0, 100)}`),
+  );
+  assert.deepEqual(treffer, [], treffer.join("\n"));
+  assert.match(roh("geraete.md"), /^\| Strava \|.*begrenzte Plätze/m, "die Tabelle nennt die begrenzten Plaetze nicht");
+  assert.match(roh(path.join("faq", "geraete.md")), /Bei Strava sind die Plätze begrenzt/);
+  assert.match(readFileSync(path.join(SITE, "app", "page.tsx"), "utf8"), /Strava: begrenzte Plätze\./, "die Zeile unter dem Hero");
+  // Gegenprobe an den Saetzen, die bis dahin auf der Website standen.
+  for (const alt of [
+    "Lädt deine Uhr automatisch zu Strava hoch, reicht das als Weg für deine Trainings.",
+    "Dann bliebe Strava als Weg für deine Trainings.",
+    "Trainings kommen dann über Strava, Apple Health oder von Hand im Chat.",
+    "Uhr, Strava, Kalender, Telegram oder WhatsApp",
+    "Deine Fahrten kommen über Garmin, Strava, Wahoo oder Zwift.",
+  ]) assert.match(alt, STRAVA_ALS_WEG);
+});
+
 test("die FAQ nennt heute und bald aus der Liste", () => {
   const t = roh(path.join("faq", "geraete.md"));
   assert.match(t, /\{\{geraete_verfuegbar\}\} lassen sich heute verbinden/);

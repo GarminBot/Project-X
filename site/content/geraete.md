@@ -1,6 +1,6 @@
 ---
 titel: Geräte
-seitentitel: Garmin, Strava, Apple Health und Polar verbinden
+seitentitel: Garmin, Apple Health, Polar und Wahoo verbinden
 untertitel: Was sich heute verbinden lässt, was dabei ankommt — und was bald dazukommt.
 beschreibung: Welche Uhren, Dienste und Kalender Sniixx heute liest, was dabei ankommt, welche bald dazukommen — und wie geplante Trainings auf die Uhr kommen.
 ---
@@ -8,25 +8,25 @@ beschreibung: Welche Uhren, Dienste und Kalender Sniixx heute liest, was dabei a
 | Quelle | Was ankommt |
 | --- | --- |
 | Garmin | Trainings mit Runden und Zonen, Schlaf mit Phasen, Ruhepuls, HRV, Trainingsstatus, VO2max, Bestleistungen — und geplante Einheiten hin auf die Uhr |
-| Strava | Aktivitäten, neue kommen per Benachrichtigung; die Segmente jeder Einheit |
 | Apple Health | Schlaf mit Phasen, Ruhepuls, HRV, Trainings, Schritte, Gewicht, Ernährung aus Cronometer — über die Sync-App auf dem iPhone |
 | Polar | Trainings, Schlaf mit Nightly Recharge, Schritte, VO2max — Trainings ab dem Tag, an dem du verbindest |
 | Wahoo | Trainings von ELEMNT und KICKR, auf dem Rad mit Normalized Power — und geplante Einheiten hin auf ELEMNT und RIVAL |
 | Google Health (Fitbit, Pixel Watch) | Trainings, Schlaf mit Phasen, Ruhepuls, HRV, SpO2, Gewicht, Schritte |
 | Zwift | Indoor-Fahrten mit Watt vom Rollentrainer, mit deinem Zwift-Login |
 | MyWhoosh | Indoor-Fahrten mit Watt vom Rollentrainer, mit deinem MyWhoosh-Login |
+| Strava | Aktivitäten mit den Segmenten jeder Einheit — begrenzte Plätze, zurzeit alle vergeben |
 | Kalender | Apple (CalDAV), Google, Outlook und jedes ICS-Abo |
 | Telegram | Text, Sprachnachricht, Foto — in beide Richtungen |
 | WhatsApp | Text, Sprachnachricht, Foto — in beide Richtungen |
 | Intervals.icu | geplante Einheiten hin, an die Geräte, die dein Intervals-Konto beliefert |
 
-**Bald dazu:** {{geraete_bald}}. Lädt dein Gerät seine Trainings zu Strava oder Apple Health hoch, kommen sie bis dahin auf diesem Weg an.
+**Bald dazu:** {{geraete_bald}}. Schreibt dein Gerät seine Trainings in Apple Health, kommen sie bis dahin auf diesem Weg an.
 
 ## Garmin — ehrlich gesagt
 
 Garmin vergibt seinen Entwicklerzugang nur an Partnerfirmen; die Bewerbung von Sniixx ist seit Monaten offen. Deshalb meldet sich Sniixx mit deinem Benutzernamen und Passwort bei Garmin an — so, wie es die Garmin-App tut. Das Passwort wird nie gespeichert, nur die Sitzung, verschlüsselt; die Anmeldung in zwei Schritten wird unterstützt. Was das bedeutet, steht beim Verbinden noch einmal, vor der Eingabe.
 
-Das Risiko, offen benannt: Garmin könnte diesen Zugang jederzeit sperren. Sniixx hält die Zahl der Abfragen bewusst klein und pausiert von selbst, wenn Garmin bremst. Fällt der Zugang weg, bleibt Strava als Weg für deine Trainings; Schlaf und Ruhepuls kämen dann nur noch über Apple Health.
+Das Risiko, offen benannt: Garmin könnte diesen Zugang jederzeit sperren. Sniixx hält die Zahl der Abfragen bewusst klein und pausiert von selbst, wenn Garmin bremst. Fällt der Zugang weg, bleibt auf dem iPhone der Weg über Apple Health, für Trainings, Schlaf und Ruhepuls.
 
 Was ankommt: Trainings mit Runden, Zonen und Garmins eigenem Urteil zur Einheit, Schlaf mit Phasen, Ruhepuls, HRV, Trainingsstatus, VO2max, Bestleistungen, Schuh- und Rad-Kilometer. Und zurück: geplante Einheiten als strukturiertes Training in deinen Garmin-Kalender.
 
@@ -36,21 +36,23 @@ Apple Health hat keine Schnittstelle nach aussen; Daten verlassen das iPhone nur
 
 Zwei Grenzen, die Apple setzt: Bei gesperrtem iPhone liest keine App Gesundheitsdaten — die Nacht kommt beim ersten Entsperren am Morgen an, nicht während du schläfst. Und geplante Trainings auf die Apple Watch übertragen geht heute nicht.
 
-## Strava
-
-Verbinden mit einem Klick. Neue Aktivitäten meldet Strava von selbst, meist innerhalb einer Minute; die Segmente jeder Einheit kommen mit. Lädt deine Uhr automatisch zu Strava hoch, reicht das als Weg für deine Trainings — auch ohne direkte Verbindung zur Uhr.
-
 ## Kalender
 
 Apple-Kalender über CalDAV (mit einem app-spezifischen Passwort), Google, Outlook und jedes Abo als ICS-Adresse. Pro Kalender entscheidest du, ob der Coach ihn sieht, ob er die Titel sieht, und ob er ein Wettkampfkalender ist. In einen Apple-Kalender kann Sniixx deine Trainings auch schreiben.
 
 ## Polar
 
-Verbinden mit einem Klick über dein Polar-Konto. Es kommen Trainings, Schlaf mit Nightly Recharge, Schritte und VO2max. Eine Grenze, die Polar setzt: Trainings liefert Polar erst ab dem Tag, an dem du verbindest — ältere Einheiten holst du am einfachsten über Strava.
+Verbinden mit einem Klick über dein Polar-Konto. Es kommen Trainings, Schlaf mit Nightly Recharge, Schritte und VO2max. Eine Grenze, die Polar setzt: Trainings liefert Polar erst ab dem Tag, an dem du verbindest — ältere Einheiten kommen nicht mit.
 
 ## Zwift und MyWhoosh — ehrlich gesagt
 
-Beide haben keine offizielle Schnittstelle. Sniixx meldet sich mit deinem Login an, so wie es die App des Anbieters tut; das Passwort wird nie gespeichert, nur der Zugang, verschlüsselt. Eine Sperre durch den Anbieter träfe dein Konto. Meist brauchst du die Verbindung gar nicht: beide laden jede Fahrt ohnehin zu Strava hoch. Bei MyWhoosh läuft der Zugang nach einer Weile ab — dann verbindest du einmal neu.
+Beide haben keine offizielle Schnittstelle. Sniixx meldet sich mit deinem Login an, so wie es die App des Anbieters tut; das Passwort wird nie gespeichert, nur der Zugang, verschlüsselt. Eine Sperre durch den Anbieter träfe dein Konto. Lädt Zwift deine Fahrten schon zu Garmin Connect hoch und Garmin ist verbunden, brauchst du die Verbindung nicht. Bei MyWhoosh läuft der Zugang nach einer Weile ab — dann verbindest du einmal neu.
+
+## Strava — begrenzte Plätze
+
+Strava legt fest, wie viele Konten sich über eine App wie Sniixx verbinden dürfen. Es sind wenige, und zurzeit sind alle vergeben. Wird ein Platz frei, erscheint der Knopf zum Verbinden wieder in der App.
+
+Verbinde darum deine Uhr direkt oder nimm Apple Health. Geht beides nicht, sagst du dem Coach deine Trainings im Chat. Wer mit Strava verbunden ist, bekommt neue Aktivitäten von selbst, meist innerhalb einer Minute, samt den Segmenten jeder Einheit.
 
 ## Telegram und WhatsApp
 
@@ -64,4 +66,4 @@ Bei jedem Weg zeigt die Planseite, was am Ziel ankommt und was verloren geht —
 
 ## Ohne Uhr
 
-Geht auch. Trainings kommen dann über Strava, Apple Health oder von Hand im Chat; die Belastung wird über dein Empfinden nach dem Training gerechnet — Sniixx ist für Athleten ohne Wearable ausdrücklich darauf ausgelegt. Was fehlt, sind Schlaf, Ruhepuls und HRV, und damit ein Teil der Überlastungs-Erkennung.
+Geht auch. Trainings kommen dann über Apple Health oder von Hand im Chat; die Belastung wird über dein Empfinden nach dem Training gerechnet — Sniixx ist für Athleten ohne Wearable ausdrücklich darauf ausgelegt. Was fehlt, sind Schlaf, Ruhepuls und HRV, und damit ein Teil der Überlastungs-Erkennung.

@@ -162,7 +162,7 @@ export default function StartSeite() {
       */}
       <section aria-label="Verbindungen" className="border-b border-linie">
         <p className="mx-auto w-full max-w-[1280px] px-5 py-3.5 text-[14px] leading-[1.5] text-grau sm:px-8">
-          <span className="font-semibold text-tinte">Funktioniert mit</span> {`${PLATZHALTER.geraete_verfuegbar}.`}{" "}
+          <span className="font-semibold text-tinte">Funktioniert mit</span> {`${PLATZHALTER.geraete_verfuegbar}.`} Strava: begrenzte Plätze.{" "}
           <Link href="/geraete" className="link -my-3 inline-block whitespace-nowrap py-3 font-semibold text-tinte">
             Alle Geräte
           </Link>

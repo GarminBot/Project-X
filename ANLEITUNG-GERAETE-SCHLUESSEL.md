@@ -85,6 +85,12 @@ Das ist sehr wahrscheinlich der eigentliche Grund der Absage, und kein Text im A
 ihn. Die Datenschutzerklärung und die Offenlegung vor dem Verbinden sagen ehrlich, dass
 Ausschnitte an ein Sprachmodell gehen. Das müssen sie auch, und Strava sieht es dort.
 
+**Zweite Absage am 23.12.2026**, derselbe Standardtext, 10 von 10 Plätzen belegt. Im Strava-Forum
+berichtet eine Trainings-App ohne KI-Planung, mit 7-Tage-Löschung und Webhooks, von vier gleichen
+Absagen ([Thread](https://communityhub.strava.com/developers-api-7/four-athlete-capacity-requests-four-template-declines-training-app-for-trail-ultra-runners-what-am-i-missing-13845));
+eine 2026 bewilligte Coaching-App fand sich dort nicht. Antworten von Strava selbst gibt es in den
+gelesenen Threads keine. Auch „abschotten“ (unten) ist darum kein verlässlicher Weg zu mehr Plätzen.
+
 **Bevor du neu einreichst, entscheide eine Frage:** Soll der Coach Strava weiter sehen?
 - **Ja (Stand heute):** Neu einreichen lohnt sich kaum. Strava schreibt selbst, eine neue
   Einreichung bekomme nicht unbedingt eine andere Antwort, und jeder Antrag zeigt Strava die

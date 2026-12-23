@@ -83,13 +83,6 @@ export const GERAETE: readonly Geraet[] = [
     beleg: "29.10.2026: liefert bei echten Athleten jeden Tag (Produktion, nur lesend gezählt).",
   },
   {
-    name: "Strava",
-    stand: "verfuegbar",
-    anbieter: ["strava"],
-    geliefert: "29.10.2026",
-    beleg: "29.10.2026: liefert bei echten Athleten jeden Tag, neue Aktivitäten per Push.",
-  },
-  {
     name: "Apple Health",
     stand: "verfuegbar",
     anbieter: ["apple_health"],
@@ -134,6 +127,18 @@ export const GERAETE: readonly Geraet[] = [
     geliefert: null,
     beleg:
       "03.11.2026: braucht keine Schlüssel, der Athlet meldet sich an. Ohne Zugangsdaten geprobt: die Einheiten liegen unter /v2/rider/profile/activities (401 ohne Token); der alte Pfad /v2/rider/activities gab 404 und ist ersetzt. Nie mit einem echten Konto gelaufen.",
+  },
+  // Strava steht seit dem 23.12.2026 hinter den Uhren, nicht mehr an zweiter
+  // Stelle: ohne Stravas Review gibt es zehn Plaetze fuer die ganze App
+  // (lib/stravaKapazitaet.ts), und sie sind vergeben. Die Website nennt es
+  // „begrenzte Plaetze“ (site/content/geraete.md); werden es mehr, dort nachziehen.
+  {
+    name: "Strava",
+    stand: "verfuegbar",
+    anbieter: ["strava"],
+    geliefert: "23.12.2026",
+    beleg:
+      "23.12.2026: liefert bei echten Athleten jeden Tag, neue Aktivitäten per Push. Alle zehn Plätze sind belegt, Strava hat mehr am 10.12. und am 23.12. abgelehnt: neu verbinden geht nur, wenn einer frei wird.",
   },
   {
     name: "Kalender",

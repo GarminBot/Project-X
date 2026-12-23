@@ -5481,3 +5481,11 @@ Fynn: «ich denke, unser model […] ist zu dum, nicht das modell selber sondern
 - **Geprüft:** volle Suite lokal (vier Gruppen gleichzeitig, 70 Minuten auf dem ausgelasteten Rechner): 7'986 Tests, 33 rot, alle geklärt (29 ohne lokale Migration 0127, ein Wächter am Kontextende, einer über Mitternacht, zwei Zeitgrenzen). Danach `main` zusammengeführt und 112 Dateien wiederholt. `probezeitNachricht` reisst auf einem überlasteten Rechner die Frist von 10 Sekunden je Takt (`TAKT_FRIST_MS`), mit längerer Frist grün. `npx tsc --noEmit` ohne Fehler, /plan bei 320, 390 und 1440 px angesehen.
 - **Für das nächste Mal:** Marketing-Tests warten alle auf dieselbe Sperre in der Datenbank. In einer eigenen Gruppe mit `--test-concurrency=1` blockieren sie die übrigen nicht. Nach einem Merge zuerst `npm install` und `npm run db:migrate` im Arbeitsordner.
 - **Bewusste Grenze:** zwischen zwei Neuaufbauten streicht der Code bei einer Krankheit nichts von selbst. Ob eine Abmachung überhaupt gespeichert wird, hängt weiter am Modell; der tägliche Merk-Lauf fängt nur einen Teil auf.
+
+## 23.12.2026 — Strava lehnt zum zweiten Mal ab, die Website verspricht Strava nicht mehr als Weg (Zweig `strava-plaetze`)
+
+- **Anlass:** zweite Absage auf mehr Plätze (Standardtext), 10 von 10 belegt. Vorgeschlagen waren zwei Schritte (Plätze abgelaufener Konten freigeben, Website richtigstellen); Fynn: „Nur die Website“. An Konten und Verbindungen wurde nichts geändert.
+- **Befund:** Die Website schickte neue Athleten zu Strava („reicht das als Weg für deine Trainings“, als Ausweg bei einer Garmin-Sperre, für ältere Polar-Einheiten, ohne Uhr), obwohl in der App kein Knopf mehr da ist.
+- **Geändert:** `site/content/geraete.md` (Tabelle, eigener Abschnitt „Strava — begrenzte Plätze“, Seitentitel), FAQ, Schritt 1 und die Zeile „Funktioniert mit“ auf der Startseite, drei Wissensartikel, die Grafik „Datenfluss“. Die Folge kommt aus `web/lib/geraeteStand.ts`: Strava steht dort jetzt hinter MyWhoosh, darum auch die Tabelle in `web/content/landing.md`.
+- **Nebenbei richtiggestellt:** der FTP-Artikel nannte Intervals.icu als Quelle für Fahrten; Sniixx schickt dorthin nur geplante Einheiten.
+- **Bewusst so gelassen:** der Launch-Film und ein Bildschirmfoto zeigen Strava weiter (für Verbundene stimmt es, eingebrannt).
