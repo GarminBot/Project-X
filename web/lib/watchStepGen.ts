@@ -34,7 +34,7 @@ import { pruefeKraftStruktur, pruefeStrukturTreue } from "./uhrStrukturTreue";
 import { bereinigeZiele, zielePlausibel } from "./uhr/zielPlausibilitaet";
 import { ohnePaceBergauf } from "./uhr/bergaufZiel";
 import { uhrTestOhneZiel } from "./uhr/testZiel";
-import { istKoppel, KOPPEL_SPORTARTEN, koppelSportarten, mitSportarten, TEIL_NAME, type KoppelSportart } from "./uhr/koppel";
+import { istKoppel, KOPPEL_SPORTARTEN, koppelSportarten, leereRueckkehr, mitAusklang, mitSportarten, TEIL_NAME, teilName, type KoppelSportart } from "./uhr/koppel";
 import {
   normalisiereSchritte,
   schwereBefunde,
@@ -154,13 +154,16 @@ const KOPPEL_SCHEMA = (() => {
 
 const undListe = (namen: string[]) => (namen.length > 1 ? `${namen.slice(0, -1).join(", ")} und ${namen[namen.length - 1]}` : (namen[0] ?? ""));
 
+const AUSKLANG_WORT: Partial<Record<KoppelSportart, string>> = { swimming: "ausschwimmen", cycling: "ausrollen", running: "austraben" };
+
 export function koppelRegel(arten: readonly KoppelSportart[]): string {
+  const ausklang = arten.filter((a) => AUSKLANG_WORT[a]).map((a) => `${AUSKLANG_WORT[a]} = ${a}`);
   return (
     `GEKOPPELTE EINHEIT aus ${undListe(arten.map((a) => TEIL_NAME[a]))}. Hier gilt zusätzlich:\n` +
     `- Jeder Schritt trägt sport, auch die Pausen: ${arten.map((a) => `${a} = ${TEIL_NAME[a]}`).join(", ")}.\n` +
     "- Die Teile stehen in der Reihenfolge, in der trainiert wird. Sagt die Beschreibung 'erst Rad, dann Kraft', kommt das Rad zuerst, auch wenn der Titel mit Kraft beginnt. Jeder Teil steht am Stück, ausser die Beschreibung wechselt ausdrücklich ab.\n" +
     "- Ein repeat-Block enthält nur EINE Sportart. Wechseln die Sportarten in Runden ab, schreibst du jede Runde einzeln aus.\n" +
-    "- Aufwärmen darf am Anfang und Ausklang am Ende JEDES Teils stehen, wenn die Beschreibung es so nennt.\n" +
+    `- Aufwärmen darf am Anfang und Ausklang am Ende JEDES Teils stehen, wenn die Beschreibung es so nennt. Beides trägt die Sportart dieses Teils (${ausklang.join(", ")}).\n` +
     "- Die Regeln für Kraft (jeder Satz ein Schritt, reps, uebung, kein target) gelten nur im Kraftteil, Zielwerte und Kadenz nur in den anderen Teilen.\n" +
     "- Die geplante Gesamtdauer gilt für alle Teile zusammen.\n\n"
   );
@@ -355,6 +358,13 @@ export function bewerteEntwurf(
   if (gekoppelt && !istKoppel(n)) {
     vermutungen.push(`Die Einheit besteht aus ${undListe(gekoppelt.map((a) => TEIL_NAME[a]))}, alle Schritte tragen aber dieselbe Sportart. Jeder Teil braucht eigene Schritte mit seinem sport.`);
   }
+  const zurueck = gekoppelt ? leereRueckkehr(n, params.detail) : null;
+  if (zurueck) {
+    const [alt, neu] = [teilName(zurueck.davor.sport), teilName(zurueck.teil.sport)];
+    vermutungen.push(
+      `Nach dem Teil ${alt} steht noch einmal ein Schritt als ${neu}, ohne dass dort trainiert wird. Gehört er zu ${alt}, trägt er sport = ${zurueck.davor.sport} und kein Ziel von ${neu}. Er bleibt nur, wenn die Beschreibung wirklich dorthin zurück wechselt.`,
+    );
+  }
   if (!zielePlausibel(params.sport, n.steps, params.schwellen)) {
     vermutungen.push(
       "Mindestens ein Zielwert ist kein plausibles Band in bpm, Watt oder min/km (Zonennummer, Prozent, Kadenz oder Rad-Watt beim Laufen?) — dann lieber kein target.",
@@ -475,7 +485,7 @@ async function generateWatchStepsMitModell(
     if (!raw) return { ok: false, error: `Leere Antwort (stop_reason=${response.stopReason}).` };
 
     const parsed = JSON.parse(raw) as { steps?: WatchStep[]; kurz?: unknown };
-    const steps = gekoppelt ? mitSportarten(parsed.steps ?? [], params.sport) : (parsed.steps ?? []);
+    const steps = gekoppelt ? mitAusklang(mitSportarten(parsed.steps ?? [], params.sport), params.sport, params.detail) : (parsed.steps ?? []);
     if (steps.length === 0) return { ok: false, error: "Es konnte keine Uhr-Struktur abgeleitet werden." };
     // Der Einzeiler ist eine Zugabe fuer die Anzeige — fehlt er oder ist er
     // uebermaessig lang, wird die Struktur deshalb nicht verworfen.

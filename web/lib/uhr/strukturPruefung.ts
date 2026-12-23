@@ -61,6 +61,9 @@ export const AUSDAUER: ReadonlySet<WatchSport> = new Set<WatchSport>([
 
 // ── NORMALISIEREN ───────────────────────────────────────────────────────────
 
+/** Ab hier ist ein Schritt der Hauptteil seines Teils, wenn der sonst keinen hat (gekoppelte Einheit). */
+const HAUPTTEIL_AB_MIN = 20;
+
 /**
  * Was ohne Abwaegung zu beheben ist, behebt der Code — bevor geprueft wird und
  * bevor etwas auf ein Geraet geht.
@@ -85,6 +88,10 @@ export const AUSDAUER: ReadonlySet<WatchSport> = new Set<WatchSport>([
  *   - Ein Wiederholungsblock mit ZWEI Sportarten ("3x 5 Min Rad, 5 Min Lauf")
  *     wird ausgeschrieben: auf der Uhr ist jeder Teil ein eigener Abschnitt,
  *     und den kann ein Block nicht ueberspannen (lib/uhr/koppel.ts).
+ *   - In einer gekoppelten Einheit ist der laengste Schritt eines Ausdauerteils
+ *     ohne Belastung ab zwanzig Minuten dessen Hauptteil: „45 Min locker laufen,
+ *     danach Griffkraft“ kam als 40 Min Einlaufen und 5 Min Auslaufen (Probe
+ *     23.12.2026). Zehn Minuten Einrollen vor dem Krafttraining bleiben es.
  *
  * In einer gekoppelten Einheit gilt jede dieser Regeln fuer die Sportart des
  * Schritts: der Kraftteil behaelt seine Wiederholungen, und das Einfahren nach
@@ -157,6 +164,18 @@ export function normalisiereSchritte(plan: WatchPlan): WatchPlan {
     }
     return st;
   });
+
+  const teile = abschnitte({ sport: plan.sport, steps });
+  if (teile.length > 1) {
+    for (const t of teile) {
+      if (!AUSDAUER.has(t.sport) || t.steps.some((st) => (st.kind === "repeat" ? (st.steps ?? []) : [st]).some((s) => s.stepType === "interval"))) continue;
+      const dauer = (st: WatchStep) => (st.kind === "single" ? geschaetzteMinuten({ sport: t.sport, steps: [st] }) : 0);
+      const laengster = t.steps.reduce((a, b) => (dauer(b) > dauer(a) ? b : a));
+      if (laengster.kind !== "single" || dauer(laengster) < HAUPTTEIL_AB_MIN) continue;
+      steps = steps.map((st) => (st === laengster ? { ...laengster, stepType: "interval" } : st));
+      geaendert = true;
+    }
+  }
 
   return geaendert ? { ...plan, steps } : plan;
 }

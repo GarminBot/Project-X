@@ -158,15 +158,24 @@ export function abschnitte(plan: MitSport): Abschnitt[] {
  * Raeumt die Sportarten auf, die das Modell je Schritt geliefert hat: fehlt eine,
  * gilt die des Schritts davor; was der Planzeile entspricht, faellt weg. Steht
  * ueberall dieselbe, ist es keine gekoppelte Schrittfolge, und keine bleibt.
+ *
+ * Eine Pause hat keine eigene Sportart: sie gehoert zu dem, was davor steht (im
+ * Block zu den anderen Schritten). Sonst schaltete die Uhr fuer eine Satzpause um.
  */
 export function mitSportarten(steps: WatchStep[], planSport: WatchSport): WatchStep[] {
   const gueltig = new Set<string>(KOPPEL_SPORTARTEN);
   let bisher: WatchSport = planSport;
+  const genannt = (s: WatchSingleStep | undefined) => (s && s.stepType !== "rest" && s.sport && gueltig.has(s.sport) ? s.sport : null);
   const einzeln = (s: WatchSingleStep): WatchSingleStep => {
-    if (s.sport && gueltig.has(s.sport)) bisher = s.sport;
+    bisher = genannt(s) ?? bisher;
     return { ...s, sport: bisher };
   };
-  const voll = steps.map((st): WatchStep => (st.kind === "repeat" ? { ...st, steps: (st.steps ?? []).map(einzeln) } : einzeln(st)));
+  const voll = steps.map((st): WatchStep => {
+    if (st.kind !== "repeat") return einzeln(st);
+    const kinder = st.steps ?? [];
+    if (kinder[0]?.stepType === "rest") bisher = genannt(kinder.find((k) => genannt(k))) ?? bisher;
+    return { ...st, steps: kinder.map(einzeln) };
+  });
   const behalte = istKoppel({ sport: planSport, steps: voll });
   const knapp = (s: WatchSingleStep): WatchSingleStep => {
     if (behalte && s.sport !== planSport) return s;
@@ -175,4 +184,65 @@ export function mitSportarten(steps: WatchStep[], planSport: WatchSport): WatchS
     return kopie;
   };
   return voll.map((st) => (st.kind === "repeat" ? { ...st, steps: st.steps.map(knapp) } : knapp(st)));
+}
+
+// ── DER AUSKLANG ────────────────────────────────────────────────────────────
+// GEMESSEN (23.12.2026, erste Probe mit dem echten Modell): bei „direkt danach
+// 15 Min Koppellauf und 5 Min austraben“ trug das Austraben wieder Rad, mit
+// 80-130 Watt. Die Uhr haette fuer die letzten fuenf Minuten zurueckgeschaltet.
+
+const AUSKLANG: Record<string, KoppelSportart> = {
+  traben: "running",
+  laufen: "running",
+  joggen: "running",
+  rollen: "cycling",
+  fahren: "cycling",
+  radeln: "cycling",
+  schwimmen: "swimming",
+};
+/** Die Sportart des letzten Ausklangs in einem Text: „austraben“ ist der Lauf, „ausrollen“ das Rad. */
+function ausklangIn(text: string | null | undefined): KoppelSportart | null {
+  const treffer = [...(text ?? "").toLowerCase().matchAll(/(?<![a-zäöüß])aus(traben|laufen|joggen|rollen|fahren|radeln|schwimmen)(?![a-zäöüß])/g)];
+  return treffer.length > 0 ? AUSKLANG[treffer[treffer.length - 1][1]] : null;
+}
+const schritteVon = (st: WatchStep): WatchSingleStep[] => (st.kind === "repeat" ? (st.steps ?? []) : [st]);
+
+/**
+ * Ein Teil, der zu einer schon beendeten Sportart zurueckkehrt, ohne dass dort
+ * noch trainiert wird, samt dem Teil davor — oder null. Nennt der Text den
+ * Ausklang selbst („Kraft, danach 10 Min ausrollen“), stimmt die Rueckkehr am
+ * Schluss. Dehnen nach dem Lauf gehoert zur Kraft und ist auch keine.
+ */
+export function leereRueckkehr(plan: MitSport, text: string | null | undefined): { teil: Abschnitt; davor: Abschnitt; amSchluss: boolean } | null {
+  const teile = abschnitte(plan);
+  for (let i = 2; i < teile.length; i++) {
+    const teil = teile[i];
+    const amSchluss = i === teile.length - 1;
+    if (teil.sport === "strength" || !teile.slice(0, i - 1).some((t) => t.sport === teil.sport)) continue;
+    if (teil.steps.flatMap(schritteVon).some((s) => s.stepType === "interval")) continue;
+    if (amSchluss && ausklangIn(text) === teil.sport) continue;
+    return { teil, davor: teile[i - 1], amSchluss };
+  }
+  return null;
+}
+
+/**
+ * Legt den Ausklang zu dem Teil, nach dem er steht, wenn der Text ihn so nennt.
+ * Ein Watt- oder Tempoziel der anderen Sportart faellt dabei weg, der Puls
+ * bleibt. Laesst der Text es offen, bleibt die Schrittfolge, und die Pruefung
+ * fragt das Modell noch einmal (bewerteEntwurf, lib/watchStepGen.ts).
+ */
+export function mitAusklang(steps: WatchStep[], planSport: WatchSport, text: string | null | undefined): WatchStep[] {
+  const r = leereRueckkehr({ sport: planSport, steps }, text);
+  if (!r?.amSchluss || ausklangIn(text) !== r.davor.sport) return steps;
+  // Sagt der Schritt selbst etwas anderes („Ausrollen“), ist der Widerspruch groesser als die Sportart.
+  if (r.teil.steps.flatMap(schritteVon).some((s) => (ausklangIn(s.description) ?? r.davor.sport) !== r.davor.sport)) return steps;
+  const betroffen = new Set(r.teil.steps);
+  const um = (s: WatchSingleStep): WatchSingleStep => {
+    const neu: WatchSingleStep = { ...s, sport: r.davor.sport };
+    if (r.davor.sport === planSport) delete neu.sport;
+    if (neu.target && neu.target.type !== "heart_rate") delete neu.target;
+    return neu;
+  };
+  return steps.map((st) => (!betroffen.has(st) ? st : st.kind === "repeat" ? { ...st, steps: st.steps.map(um) } : um(st)));
 }

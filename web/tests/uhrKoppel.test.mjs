@@ -10,7 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const { abschnitte, istKoppel, koppelSportarten, mitSportarten } = await import("../lib/uhr/koppel.ts");
+const { abschnitte, istKoppel, koppelSportarten, leereRueckkehr, mitAusklang, mitSportarten } = await import("../lib/uhr/koppel.ts");
 const { bildeAb, zielHinweise } = await import("../lib/uhr/abbildung.ts");
 const { FIT, GARMIN, KALENDER } = await import("../lib/uhr/faehigkeiten.ts");
 const { normalisiereSchritte, geschaetzteMinuten, strukturBefunde, uhrNachbesserungNoetig } = await import("../lib/uhr/strukturPruefung.ts");
@@ -127,6 +127,66 @@ test("die Teile folgen der Reihenfolge der Schritte; eine fehlende Angabe uebern
   assert.deepEqual(mitSportarten(roh, "cycling").map((s) => s.sport), ["strength", "strength", undefined, undefined]);
 });
 
+test("eine Pause traegt nie eine eigene Sportart", () => {
+  const S = { sport: "strength" };
+  const R = { sport: "cycling" };
+  // Satzpausen, die das Modell unter der Sportart der Planzeile liess.
+  const satz = { kind: "repeat", iterations: 4, steps: [einzeln("interval", 0.5, { ...S, uebung: "Kniebeuge", reps: 4 }), einzeln("rest", 2, R)] };
+  const pauseZuerst = { kind: "repeat", iterations: 3, steps: [einzeln("rest", 1, R), einzeln("interval", 1, { ...S, uebung: "Plank" })] };
+  const steps = mitSportarten([einzeln("interval", 30, R), einzeln("rest", 5, S), satz, pauseZuerst], "cycling");
+  assert.deepEqual(abschnitte({ sport: "cycling", steps }).map((a) => [a.sport, a.steps.length]), [["cycling", 2], ["strength", 2]]);
+  assert.deepEqual(steps.slice(2).map((b) => b.steps.map((s) => s.sport)), [["strength", "strength"], ["strength", "strength"]]);
+  // Beginnt der Block nach dem Rad mit der Pause, gehoert auch die zur Kraft — sonst waere er gemischt.
+  assert.deepEqual(mitSportarten([einzeln("interval", 30, R), pauseZuerst], "cycling")[1].steps.map((s) => s.sport), ["strength", "strength"]);
+  // Eine lockere Fahrt ist keine Pause: sie behaelt ihre Sportart.
+  assert.equal(mitSportarten([einzeln("interval", 1, S), einzeln("recovery", 10, R)], "strength")[1].sport, "cycling");
+});
+
+// So kam es am 23.12.2026 vom Modell: das Austraben als Rad mit Watt.
+const LAUF = { sport: "running" };
+const WATT = { target: { type: "power", min: 80, max: 130 } };
+const BRICK_TEXT = "10 Min einrollen, 45 Min zügig bei 170-190 W, direkt danach 15 Min Koppellauf im Wettkampftempo und 5 Min austraben.";
+const brick = (...schluss) => [einzeln("warmup", 10), einzeln("interval", 45, { target: { type: "power", min: 170, max: 190 } }), einzeln("interval", 15, { ...LAUF, target: { type: "pace", min: 4.75, max: 5 } }), ...schluss];
+
+test("der Ausklang gehoert zum Teil, nach dem er steht: austraben ist kein Rad", () => {
+  const steps = mitAusklang(brick(einzeln("cooldown", 5, WATT)), "cycling", BRICK_TEXT);
+  assert.deepEqual(steps[3], einzeln("cooldown", 5, LAUF), "Lauf, und die Watt vom Rad sind weg");
+  assert.deepEqual(steps.slice(0, 3), brick());
+  assert.equal(leereRueckkehr({ sport: "cycling", steps }, BRICK_TEXT), null);
+  // Der Puls gilt in beiden Sportarten. Und auf einer Planzeile mit Lauf faellt das Feld weg, statt „running“ zu heissen.
+  assert.deepEqual(mitAusklang(brick(einzeln("cooldown", 5, { target: PULS })), "cycling", BRICK_TEXT)[3].target, PULS);
+  const vomLauf = mitAusklang([einzeln("interval", 45, { sport: "cycling" }), einzeln("interval", 15), einzeln("cooldown", 5, { sport: "cycling" })], "running", BRICK_TEXT);
+  assert.deepEqual(vomLauf[2], einzeln("cooldown", 5));
+});
+
+test("wo der Text zurueckwechselt oder es offen laesst, wird nichts umgeschrieben", () => {
+  const unveraendert = (steps, text, planSport = "cycling") => assert.equal(mitAusklang(steps, planSport, text), steps, text);
+  const kraftDazwischen = [einzeln("warmup", 10), kraft("interval", 20), einzeln("cooldown", 10)];
+  unveraendert(kraftDazwischen, "10 Min einrollen, 20 Min Kraft, danach 10 Min ausrollen.");
+  assert.equal(leereRueckkehr({ sport: "cycling", steps: kraftDazwischen }, "10 Min einrollen, 20 Min Kraft, danach 10 Min ausrollen."), null);
+  // Zwei Ausklaenge im Text: der letzte steht am Schluss.
+  assert.equal(mitAusklang(brick(einzeln("cooldown", 5)), "cycling", "45 Min zügig, 5 Min ausrollen, 15 Min Lauf, 5 Min auslaufen.")[3].sport, "running");
+  unveraendert(brick(einzeln("cooldown", 5)), "45 Min Rad, 15 Min Koppellauf, 5 Min locker.");
+  unveraendert(brick(einzeln("cooldown", 5, { description: "Ausrollen" })), BRICK_TEXT);
+  unveraendert(brick(einzeln("interval", 20)), BRICK_TEXT);
+  unveraendert(brick(einzeln("cooldown", 5, LAUF)), BRICK_TEXT);
+  // Dehnen nach dem Lauf gehoert zur Kraft, auch wenn sie laengst vorbei war.
+  unveraendert([einzeln("interval", 20, { sport: "strength" }), einzeln("interval", 30), einzeln("cooldown", 5, { sport: "strength" })], "20 Min Kraft, 30 Min Lauf, 5 Min auslaufen und dehnen.", "running");
+});
+
+test("laesst der Text es offen, fragt die Pruefung noch einmal nach, auch mitten in der Einheit", () => {
+  const urteil = (steps, detail, title = "Rad mit Koppellauf") => bewerteEntwurf({ title, detail, sport: "cycling" }, steps).vermutungen.filter((v) => /noch einmal ein Schritt/.test(v));
+  const offen = "45 Min Rad, 15 Min Koppellauf, 5 Min locker.";
+  assert.deepEqual(urteil(brick(einzeln("cooldown", 5)), offen), [
+    "Nach dem Teil Lauf steht noch einmal ein Schritt als Rad, ohne dass dort trainiert wird. Gehört er zu Lauf, trägt er sport = running und kein Ziel von Rad. Er bleibt nur, wenn die Beschreibung wirklich dorthin zurück wechselt.",
+  ]);
+  assert.equal(urteil(brick(einzeln("recovery", 2), einzeln("interval", 10, LAUF)), BRICK_TEXT).length, 1);
+  assert.equal(urteil(brick(einzeln("cooldown", 5, LAUF)), offen).length, 0);
+  // Ein echter Wechsel hin und zurueck wird dort trainiert, und eine Einheit mit einer Sportart hat keine Teile.
+  assert.equal(urteil([...brick(), ...brick()], offen).length, 0);
+  assert.equal(urteil(brick(einzeln("cooldown", 5)), "45 Min zügig.", "Rad zügig").length, 0);
+});
+
 // ── Pruefen und Aufraeumen ──────────────────────────────────────────────────
 
 test("jeder Teil behaelt seine Regeln: Wiederholungen im Kraftteil, Aufwaermen am Anfang jedes Teils", () => {
@@ -144,6 +204,26 @@ test("jeder Teil behaelt seine Regeln: Wiederholungen im Kraftteil, Aufwaermen a
   assert.equal(n.steps[2].reps, undefined, "auf dem Rad zaehlt niemand Wiederholungen");
   const radLauf = { sport: "cycling", steps: [einzeln("interval", 60), einzeln("warmup", 5, { sport: "running" }), einzeln("interval", 15, { sport: "running" })] };
   assert.equal(normalisiereSchritte(radLauf), radLauf, "das Einlaufen nach dem Rad ebenso wenig");
+});
+
+test("ein Teil ohne Belastung: ab zwanzig Minuten ist der laengste Schritt sein Hauptteil", () => {
+  const arten = (plan) => normalisiereSchritte(plan).steps.map((s) => s.stepType);
+  const griff = kraft("interval", 1, { description: "Farmers Walk", uebung: "Farmers Walk" });
+  // „45 Min locker laufen, 5 Min auslaufen, danach Griffkraft“ — so kam es vom Modell.
+  const lauf = { sport: "running", steps: [einzeln("warmup", 40), einzeln("cooldown", 5), griff] };
+  assert.deepEqual(arten(lauf), ["interval", "cooldown", "interval"]);
+  assert.equal(normalisiereSchritte(lauf).steps[2], griff);
+  const fertig = normalisiereSchritte(lauf);
+  assert.equal(normalisiereSchritte(fertig), fertig, "ein zweiter Lauf aendert nichts mehr");
+  assert.deepEqual(arten({ sport: "running", steps: [einzeln("warmup", undefined, { distanceMeters: 8000 }), griff] }), ["interval", "interval"], "8 km sind laenger als zwanzig Minuten");
+  // Das Einrollen vor dem Krafttraining bleibt es, und wer schon einen Hauptteil hat, behaelt sein langes Einfahren.
+  for (const steps of [[einzeln("warmup", 10), griff, einzeln("cooldown", 10)], [einzeln("warmup", 25), einzeln("interval", 10), griff]]) {
+    const plan = { sport: "cycling", steps };
+    assert.equal(normalisiereSchritte(plan), plan);
+  }
+  // Eine Einheit mit einer Sportart bleibt, wie sie ist: dort meldet die Pruefung den fehlenden Hauptteil.
+  const allein = { sport: "running", steps: [einzeln("warmup", 40), einzeln("cooldown", 5)] };
+  assert.equal(normalisiereSchritte(allein), allein);
 });
 
 test("ein Block ueber zwei Sportarten wird ausgeschrieben", () => {
@@ -333,9 +413,12 @@ test("Regel und Schema gehen nur bei einer gekoppelten Einheit mit, im Nutzertei
   const regel = koppelRegel(["cycling", "strength"]);
   assert.match(regel, /^GEKOPPELTE EINHEIT aus Rad und Kraft\./);
   assert.match(regel, /cycling = Rad, strength = Kraft/);
+  assert.match(regel, /Beides trägt die Sportart dieses Teils \(ausrollen = cycling\)\./);
+  assert.match(koppelRegel(["cycling", "running"]), /\(ausrollen = cycling, austraben = running\)/);
   const quelle = lies("lib/watchStepGen.ts");
   assert.match(quelle, /schema: gekoppelt \? KOPPEL_SCHEMA : STEPS_SCHEMA/);
   assert.match(quelle, /\(gekoppelt \? koppelRegel\(gekoppelt\) : ""\)/);
+  assert.match(quelle, /gekoppelt \? mitAusklang\(mitSportarten\(parsed\.steps \?\? \[\], params\.sport\), params\.sport, params\.detail\) : \(parsed\.steps \?\? \[\]\)/);
   assert.doesNotMatch(quelle.slice(quelle.indexOf("export const WATCH_STRUCTURE_RULES"), quelle.indexOf("const STEPS_SCHEMA")), /KOPPEL|gekoppelt/i, "der Systemteil ist fuer alle derselbe");
   assert.doesNotMatch(lies("lib/watchStepSchema.ts"), /koppel/i, "das Schema des Chats geht mit jeder Nachricht mit");
 });
