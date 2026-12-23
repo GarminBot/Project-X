@@ -7,8 +7,8 @@
 // app/api/coach/route.ts und lib/chatbot.ts gemeinsam genutzt.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import type { PerformanceSettings, ZoneCeilings } from "@/db/schema";
-import { addMemoryEntry, aendereLeistungsschwellen, getAthleteProfile, hatLaufMitLeistung } from "./repo";
+import type { Geraet, PerformanceSettings, SchwelleOffen, ZoneCeilings } from "@/db/schema";
+import { addMemoryEntry, aendereLeistungsschwellen, getActivities, getAthleteProfile, getCoachMessages, hatLaufMitLeistung } from "./repo";
 import {
   SCHWELLEN_GRENZEN,
   schwelleIstPlausibel,
@@ -25,6 +25,8 @@ import {
 // erzeugt hat.
 import { formatPace } from "./analyticsShaping";
 import { testVerlaufNeu } from "./fortschrittspfad";
+import { geraetText, MESSGROESSEN, mitGeraet, VERSATZ_MAX_PROZENT } from "./messbar";
+import { FELD_NAME, ohneOffene, offeneSchwellen, pruefeNeueSchwelle, schwellenText } from "./schwellenPruefung";
 import { zurichDayKey } from "./time";
 
 /** Sportarten, in denen ein Laufleistungsmesser (Stryd) ohne Beleg plausibel ist — Riegel unten. */
@@ -41,7 +43,7 @@ export const PERFORMANCE_TOOL: Anthropic.Tool = {
         type: "string",
         enum: ["rampentest", "rampentest_letzte_minute", "laktat_stufentest", "30min_lauf_letzte20", "20min_rad", "20min_lauf", "unbekannt"],
         description:
-          "Wie der Wert zustande kam. Melde den ROHWERT aus dem Test und das Protokoll — die Umrechnung auf die Schwelle passiert hier (Framework 3.2: 20-min-Test Rad 95 %, Lauf 98 %; Laktattest und 30-min-Test mit Auswertung der letzten 20 Minuten brauchen keinen Faktor). Rechne NICHT selbst um, sonst wird der Faktor zweimal angewandt. Weisst du das Protokoll nicht, frag danach, bevor du speicherst. " +
+          "Wie der Wert zustande kam. Melde den ROHWERT aus dem Test und das Protokoll — die Umrechnung auf die Schwelle passiert hier (Framework 3.2: 20-min-Test Rad 95 %, Lauf Tempo durch 0.95 und Puls 98 %; Laktattest und 30-min-Test mit Auswertung der letzten 20 Minuten brauchen keinen Faktor). Rechne NICHT selbst um, sonst wird der Faktor zweimal angewandt. Weisst du das Protokoll nicht, frag danach, bevor du speicherst. " +
           "Rampentest: meldet der Athlet die Leistung der letzten ganz gefahrenen Minute (1-Min-Stufen), nimm rampentest_letzte_minute — gespeichert werden 75 % davon. Nennt er die FTP, die die Plattform (Zwift o. ae.) schon ausgerechnet hat, nimm rampentest. " +
           "Pro Athlet dasselbe Protokoll wie beim letzten Test (steht bei den Leistungsschwellen); ein Wechsel wird gekennzeichnet.",
       },
@@ -106,9 +108,38 @@ export const PERFORMANCE_TOOL: Anthropic.Tool = {
       // kaeme sonst immer wieder, auch nachdem der Athlet «stehen lassen» gesagt hat.
       schwelleBestaetigt: {
         type: "array",
-        items: { type: "string", enum: ["thresholdPaceMinPerKm", "lthrRun", "lthrRide"] },
+        items: { type: "string", enum: ["thresholdPaceMinPerKm", "lthrRun", "lthrRide", "ftpWatts", "strydCpWatts"] },
         description:
-          "Nur auf seine Aussage: Felder, deren Wert der Athlet nach dem Hinweis «Schwellen pruefen» ausdruecklich behalten will. Dann kommt der Hinweis nicht wieder, bis sich der Wert aendert.",
+          "Nur auf seine Aussage: Felder, deren Wert der Athlet nach dem Hinweis «Schwellen pruefen» oder «Schwellen offen» ausdruecklich behalten will. Dann kommt der Hinweis nicht wieder, bis sich der Wert aendert.",
+      },
+      // R-113 (Repo R-126), 23.12.2026: ein neuer Wert, der nicht zum Vorwert passt, wartet auf seine Antwort.
+      neuerWertBestaetigt: {
+        type: "array",
+        items: { type: "string", enum: ["ftpWatts", "lthrRide", "lthrRun", "strydCpWatts", "thresholdPaceMinPerKm"] },
+        description:
+          "Nur nach deiner Rueckfrage und seiner Antwort: Felder aus «Schwellen offen», deren NEUEN Wert der Athlet bestaetigt hat. Den Wert nicht noch einmal mitschicken, er ist gemerkt.",
+      },
+      // R-112 (Repo R-125), 23.12.2026: «die Rolle zeigt weniger» ist ein Versatz dieses Geraets, keine neue FTP.
+      geraet: {
+        type: "object",
+        description:
+          "Auf seine Aussage: was ein Geraet zeigt. Sagt er, ein Geraet zeige weniger oder mehr als sein Leistungsmesser ('auf der Rolle 20 Watt weniger'), gehoert das HIERHIN als versatzProzent, NIE als neue ftpWatts. Sagt er, er sehe keine Watt oder kein Tempo ('ich habe keinen Leistungsmesser'), setz misst ohne diese Groesse.",
+        properties: {
+          sport: { type: "string", enum: ["rad", "lauf"] },
+          name: { type: "string", description: "Wie er das Geraet nennt, kurz (z.B. 'Rolle', 'Spinningbike')." },
+          ort: { type: "string", enum: ["drinnen", "draussen"] },
+          misst: {
+            type: "array",
+            items: { type: "string", enum: ["watt", "tempo", "puls_brustgurt", "puls_handgelenk", "nichts"] },
+            description: "ALLES, was er an diesem Geraet sieht.",
+          },
+          versatzProzent: {
+            type: "number",
+            description: "Wie viel Prozent das Geraet weniger (negativ) oder mehr (positiv) zeigt als sein Leistungsmesser. Zeigt es bei gleicher Anstrengung 230 statt 250 W, sind das -8. 0 loescht den Versatz.",
+          },
+        },
+        required: ["sport"],
+        additionalProperties: false,
       },
       reasoning: {
         type: "string",
@@ -131,10 +162,48 @@ export type PerformanceToolInput = {
   hyroxDivision?: "open" | "pro";
   customZones?: { ride?: ZoneCeilings; run?: ZoneCeilings };
   schwelleBestaetigt?: string[];
+  neuerWertBestaetigt?: string[];
+  geraet?: { sport?: string; name?: string; ort?: string; misst?: string[]; versatzProzent?: number };
   reasoning?: string;
 };
 
-const BESTAETIGBAR = ["thresholdPaceMinPerKm", "lthrRun", "lthrRide"] as const;
+/** Die Angabe zum Geraet, geprueft: nur bekannte Werte, sonst ein Grund fuer den Coach. */
+function leseGeraet(g: NonNullable<PerformanceToolInput["geraet"]>): { geraet: Geraet } | { fehler: string } {
+  if (g.sport !== "rad" && g.sport !== "lauf") return { fehler: "geraet braucht sport 'rad' oder 'lauf'" };
+  const name = typeof g.name === "string" ? g.name.replace(/\s+/g, " ").trim().slice(0, 40) : "";
+  const misst = Array.isArray(g.misst) ? MESSGROESSEN.filter((m) => g.misst!.includes(m)) : [];
+  const v = g.versatzProzent;
+  if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || Math.abs(v) > VERSATZ_MAX_PROZENT)) {
+    return { fehler: `versatzProzent ${v} ist kein Versatz (hoechstens ±${VERSATZ_MAX_PROZENT} %) — frag nach beiden Zahlen bei gleicher Anstrengung` };
+  }
+  if (misst.length === 0 && v === undefined) return { fehler: "geraet braucht misst oder versatzProzent" };
+  return {
+    geraet: {
+      sport: g.sport,
+      ...(name ? { name } : {}),
+      ...(g.ort === "drinnen" || g.ort === "draussen" ? { ort: g.ort } : {}),
+      ...(misst.length > 0 ? { misst } : {}),
+      ...(v !== undefined ? { versatzProzent: Math.round(v * 10) / 10 } : {}),
+      seit: zurichDayKey(new Date()),
+    },
+  };
+}
+
+const BESTAETIGBAR = ["thresholdPaceMinPerKm", "lthrRun", "lthrRide", "ftpWatts", "strydCpWatts"] as const;
+const SCHWELLEN_FELDER = ["ftpWatts", "lthrRide", "lthrRun", "strydCpWatts", "thresholdPaceMinPerKm"] as const satisfies readonly SchwellenFeld[];
+const AENDERUNG_TEXT: Record<SchwellenFeld, (v: number) => string> = {
+  ftpWatts: (v) => `FTP → ${v}W`,
+  lthrRide: (v) => `LTHR Rad → ${v}bpm`,
+  lthrRun: (v) => `LTHR Lauf → ${v}bpm`,
+  strydCpWatts: (v) => `Stryd CP → ${v}W`,
+  thresholdPaceMinPerKm: (v) => `Schwellenpace → ${formatPace(v)}`,
+};
+
+/** Wann der Athlet zuletzt geschrieben hat — eine Rueckfrage kann er nur danach beantworten. */
+async function letzteAthletenNachricht(userId: string): Promise<number> {
+  const verlauf = await getCoachMessages(userId, 14, 200).catch(() => []);
+  return verlauf.reduce((m, n) => (n.role === "user" ? Math.max(m, new Date(n.createdAt).getTime()) : m), 0);
+}
 
 // Merged nur die mitgegebenen Felder in die bestehenden Einstellungen — kein
 // Tool-Aufruf überschreibt versehentlich Felder, die er gar nicht meinte.
@@ -175,8 +244,8 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
   //
   // Die Umrechnung steht VOR der Pruefung: geprueft gehoert der Wert, der
   // tatsaechlich gespeichert wird.
-  const umgerechnet: string[] = [];
-  const setzeZahl = (feld: SchwellenFeld, roh: number | undefined, text: (v: number) => string) => {
+  const umgerechnet: Partial<Record<SchwellenFeld, string>> = {};
+  const setzeZahl = (feld: SchwellenFeld, roh: number | undefined) => {
     if (roh == null) return;
     // ZUERST: misst das Protokoll ueberhaupt diese Sportart? Ein Rad-Test im
     // Lauf-Feld (Vorfall 15.10.2026) wird gar nicht erst umgerechnet.
@@ -194,11 +263,13 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
       return;
     }
     patch[feld] = k.wert;
-    changed.push(text(k.wert));
     // Eine STILLE Korrektur waere schlimmer als gar keine: der Athlet meldet
     // 260 und sieht 247, ohne zu wissen warum. Der Coach bekommt den
     // Rechenweg zurueck und kann ihn nennen.
-    if (k.faktor !== 1) umgerechnet.push(`${feld}: ${roh} roh × ${k.faktor} (${k.label}) → ${k.wert}`);
+    if (k.faktor !== 1) {
+      const rohText = feld === "thresholdPaceMinPerKm" ? `${formatPace(roh)} roh ÷` : `${roh} roh ×`;
+      umgerechnet[feld] = `${feld}: ${rohText} ${k.faktor} (${k.label}) → ${feld === "thresholdPaceMinPerKm" ? formatPace(k.wert) : k.wert}`;
+    }
   };
 
   // ── STRYD-CP OHNE LAUF-PROTOKOLL: NUR, WENN DER ATHLET LAEUFT ────────────
@@ -230,26 +301,28 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
     }
   }
 
-  setzeZahl("ftpWatts", input.ftpWatts, (v) => `FTP → ${v}W`);
-  setzeZahl("lthrRide", input.lthrRide, (v) => `LTHR Rad → ${v}bpm`);
-  setzeZahl("lthrRun", input.lthrRun, (v) => `LTHR Lauf → ${v}bpm`);
-  setzeZahl("strydCpWatts", strydCpWatts, (v) => `Stryd CP → ${v}W`);
+  setzeZahl("ftpWatts", input.ftpWatts);
+  setzeZahl("lthrRide", input.lthrRide);
+  setzeZahl("lthrRun", input.lthrRun);
+  setzeZahl("strydCpWatts", strydCpWatts);
   if (input.thresholdPaceMinPerKm != null) {
     const gelesen = paceAusText(input.thresholdPaceMinPerKm);
     if (!gelesen.ok) {
       abgelehnt.push(`thresholdPaceMinPerKm: ${gelesen.grund}`);
       nichtUebernommen.push("thresholdPaceMinPerKm");
     }
-    // Der Testfaktor (20-min-Lauf 98 %) greift danach wie bei jedem anderen
+    // Der Testfaktor (20-min-Lauf: Tempo durch 0.95) greift danach wie bei jedem anderen
     // Feld — gemeldet wird der ROHWERT aus dem Test, gespeichert die Schwelle.
-    else setzeZahl("thresholdPaceMinPerKm", gelesen.minProKm, (v) => `Schwellenpace → ${formatPace(v)}`);
+    else setzeZahl("thresholdPaceMinPerKm", gelesen.minProKm);
   }
   // Das Protokoll gehoert zum Wert, den es ergab (Fynns Delta vom 14.11.2026: pro Athlet dasselbe
   // Protokoll beibehalten, einen Wechsel kennzeichnen). Ohne Protokoll bleibt kein Eintrag: der
   // alte traegt den alten Wert und gilt damit nicht mehr (protokollDerSchwelle).
   const protokoll = input.testProtokoll && input.testProtokoll !== "unbekannt" ? input.testProtokoll : null;
   if (protokoll && typeof patch.ftpWatts === "number") patch.ftpProtokoll = { protokoll, wert: patch.ftpWatts };
-  if (protokoll && typeof patch.thresholdPaceMinPerKm === "number") patch.paceProtokoll = { protokoll, wert: patch.thresholdPaceMinPerKm };
+  if (protokoll && typeof patch.thresholdPaceMinPerKm === "number") {
+    patch.paceProtokoll = { protokoll, wert: patch.thresholdPaceMinPerKm, faktor: TEST_PROTOKOLLE[protokoll].faktor };
+  }
   const protokollWechsel: string[] = [];
   if (input.customZones) {
     const zonenText = (sport: string, z: Record<string, number | undefined>) =>
@@ -275,13 +348,29 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
   );
   if (bestaetigt.length > 0) changed.push(`Bestaetigt, der Hinweis «Schwellen pruefen» kommt nicht wieder, bis sich der Wert aendert: ${bestaetigt.join(", ")}`);
 
+  // Das Geraet zeigt weniger: sein Versatz aendert sich, seine Schwelle bleibt. Kommt im selben Aufruf
+  // eine neue Rad-FTP ohne Testprotokoll mit, ist sie genau diese Verwechslung und gilt nicht.
+  let geraet: Geraet | null = null;
+  const geraetAbgelehnt: string[] = [];
+  if (input.geraet && typeof input.geraet === "object") {
+    const g = leseGeraet(input.geraet);
+    if ("fehler" in g) geraetAbgelehnt.push(g.fehler);
+    else {
+      geraet = g.geraet;
+      changed.push(`Gerät: ${geraetText(geraet)}`);
+      if (geraet.sport === "rad" && geraet.versatzProzent !== undefined && patch.ftpWatts != null && !patch.ftpProtokoll) {
+        geraetAbgelehnt.push(`ftpWatts=${patch.ftpWatts} — der Versatz des Geraets aendert die FTP des Athleten nicht`);
+        delete patch.ftpWatts;
+      }
+    }
+  }
   // Wird IMMER angehaengt, wenn etwas abgelehnt wurde — auch wenn daneben
   // etwas gespeichert werden konnte. Der Coach soll den Athleten fragen statt
   // die Zahl zu raten; genau eine geratene Zahl hat den Fehler erzeugt.
   const ablehnung =
-    abgelehnt.length > 0
+    (abgelehnt.length > 0
       ? ` NICHT uebernommen, weil ausserhalb des physiologisch Moeglichen: ${abgelehnt.join("; ")}. Sag dem Athleten, welcher Wert nicht gespeichert wurde, und frag nach dem richtigen — nicht schaetzen.`
-      : "";
+      : "") + (geraetAbgelehnt.length > 0 ? ` NICHT uebernommen: ${geraetAbgelehnt.join("; ")}.` : "");
   // Ein Widerspruch zwischen Protokoll und Feld ist KEIN Tippfehler, sondern
   // meist die falsche Sportart — der Coach soll klaeren, was es fuer ein Test
   // war, und nicht einfach ein anderes Feld ausprobieren.
@@ -298,22 +387,77 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
     ? " NICHT uebernommen: strydCpWatts — kein Laufleistungsmesser belegt (der Athlet laeuft laut Profil nicht, und kein Lauf mit Watt ist aufgezeichnet). Eine Rad-FTP gehoert in ftpWatts. Frag, ob er wirklich einen Stryd o. ae. hat; wenn ja, traegt er die CP auf /analytics selbst ein. Ruf das Werkzeug NICHT mit einem anderen Protokoll erneut auf."
     : "";
 
-  if (changed.length === 0) {
-    return abgelehnt.length > 0 || widersprueche.length > 0 || strydOhneBeleg
+  const neueFelder = SCHWELLEN_FELDER.filter((f) => patch[f] != null);
+  const neuBestaetigt = SCHWELLEN_FELDER.filter((f) => Array.isArray(input.neuerWertBestaetigt) && input.neuerWertBestaetigt.includes(f));
+  if (changed.length === 0 && neueFelder.length === 0 && neuBestaetigt.length === 0) {
+    return ablehnung || widersprueche.length > 0 || strydOhneBeleg
       ? `Nichts geaendert.${ablehnung}${widerspruchText}${strydText}`
       : "Keine konkreten Werte angegeben — nichts geändert.";
   }
 
   try {
+    const heute = zurichDayKey(new Date());
+    // Ausserhalb der Sperre geladen: die Aufzeichnungen fuer den Vergleich und seine letzte Nachricht.
+    // Scheitert der Abruf, bleiben Vorwert und Richtung als Pruefung.
+    const einheiten = neueFelder.length > 0 ? await getActivities(userId, 200).catch(() => []) : [];
+    const geschrieben = neuBestaetigt.length > 0 ? await letzteAthletenNachricht(userId) : 0;
+    /** Neue Werte, die nicht uebernommen sind, weil zuerst eine Rueckfrage dran ist. */
+    const rueckfragen: string[] = [];
+    const zuFrueh: string[] = [];
     // Lesen und Schreiben unter einer Zeilensperre (aendereLeistungsschwellen):
     // zwei Aufrufe in derselben Antwort laufen parallel, und ohne Sperre
     // schrieb der zweite den ersten wieder weg.
     const gespeichert = await aendereLeistungsschwellen(userId, (bisher) => {
+      // ── ERST PRUEFEN, DANN UEBERNEHMEN (lib/schwellenPruefung.ts, 23.12.2026) ──
+      //
+      // Ein Wert, der zu weit vom Vorwert liegt, gegen die Richtung der Leistung geht oder den
+      // Aufzeichnungen widerspricht, wartet auf die Antwort des Athleten. Der bisherige gilt weiter.
+      const gleichzeitig = Object.fromEntries(neueFelder.map((f) => [f, patch[f]])) as Partial<Record<SchwellenFeld, number>>;
+      const offen: Record<string, SchwelleOffen> = {};
+      for (const feld of neueFelder) {
+        const neu = patch[feld]!;
+        const grund = pruefeNeueSchwelle({ feld, neu, bisher, gleichzeitig, einheiten, heute });
+        if (!grund) {
+          changed.push(AENDERUNG_TEXT[feld](neu));
+          continue;
+        }
+        const schon = bisher?.__offen?.[feld];
+        // Dieselbe Frage noch einmal: der Zeitpunkt bleibt, sonst koennte er sie nie beantworten.
+        offen[feld] = { wert: neu, vorwert: bisher?.[feld] ?? null, seit: schon?.wert === neu ? schon.seit : new Date().toISOString(), quelle: "test", ...(protokoll ? { protokoll } : {}), grund };
+        rueckfragen.push(`${FELD_NAME[feld]} ${schwellenText(feld, neu)}: ${grund}`);
+        nichtUebernommen.push(feld);
+        delete patch[feld];
+        delete umgerechnet[feld];
+        if (feld === "ftpWatts") delete patch.ftpProtokoll;
+        if (feld === "thresholdPaceMinPerKm") delete patch.paceProtokoll;
+      }
+      // Was er nach der Rueckfrage bestaetigt hat. Vor seiner Antwort gilt nichts als bestaetigt.
+      let testProtokoll: string | null = protokoll;
+      for (const { feld, offen: o } of offeneSchwellen(bisher)) {
+        if (!(neuBestaetigt as readonly string[]).includes(feld) || patch[feld] != null) continue;
+        if (geschrieben <= Date.parse(o.seit)) {
+          zuFrueh.push(FELD_NAME[feld]);
+          continue;
+        }
+        patch[feld] = o.wert;
+        changed.push(`${AENDERUNG_TEXT[feld](o.wert)} (von ihm bestaetigt)`);
+        const p = o.protokoll as TestProtokoll | undefined;
+        if (p && feld === "ftpWatts") patch.ftpProtokoll = { protokoll: p, wert: o.wert };
+        if (p && feld === "thresholdPaceMinPerKm") patch.paceProtokoll = { protokoll: p, wert: o.wert, faktor: TEST_PROTOKOLLE[p]?.faktor };
+        if (p) testProtokoll = p;
+        // Von Garmin oder Apple und bestaetigt: die Marke zieht mit, sonst gaelte der Wert als von
+        // Hand gesetzt, und die Quelle duerfte ihn nie wieder nachziehen.
+        if (o.quelle === "garmin") patch.__garmin = { ...(bisher?.__garmin ?? {}), ...(patch.__garmin ?? {}), [feld]: o.wert };
+        if (o.quelle === "apple") patch.__apple = { ...(bisher?.__apple ?? {}), ...(patch.__apple ?? {}), [feld]: o.wert };
+      }
       // Ein Wechsel des Protokolls gegenueber dem, das den bisherigen Wert ergab (lib/thresholds.ts).
       protokollWechsel.push(...protokollWechselAus(bisher, patch));
-      const merged: PerformanceSettings = { ...bisher, ...patch };
+      let merged: PerformanceSettings = { ...bisher, ...patch, ...(geraet ? { geraete: mitGeraet(bisher?.geraete, geraet) } : {}) };
+      // Geklaert ist, was jetzt gilt oder was er behalten will; der Rest wartet weiter.
+      merged = ohneOffene(merged, [...SCHWELLEN_FELDER.filter((f) => patch[f] != null), ...bestaetigt]);
+      if (Object.keys(offen).length > 0) merged.__offen = { ...(merged.__offen ?? {}), ...offen };
       // Der Verlauf der Tests (lib/fortschrittspfad.ts): ein Wert aus einem Test mit Protokoll kommt dazu.
-      const verlauf = testVerlaufNeu(bisher?.testVerlauf, patch, protokoll, zurichDayKey(new Date()));
+      const verlauf = testVerlaufNeu(bisher?.testVerlauf, patch, testProtokoll, heute);
       if (verlauf) merged.testVerlauf = verlauf;
       // ── ZONEN VERSCHACHTELT MERGEN, NICHT ERSETZEN ──────────────────────
       //
@@ -337,6 +481,17 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
       return merged;
     });
     if (!gespeichert) return "Leistungsschwellen konnten nicht gespeichert werden: kein Athletenprofil gefunden.";
+    // «Sperrt nichts still»: der Coach bekommt den Grund mit den Zahlen und den Auftrag zu fragen.
+    const rueckfrageText =
+      rueckfragen.length > 0
+        ? ` NICHT uebernommen, zuerst nachfragen: ${rueckfragen.join("; ")}. Der bisherige Wert gilt weiter. Sag dem Athleten beide Zahlen und frag EINMAL, was dahinter steckt (voll gelaufen oder gefahren, Brustgurt oder Handgelenk, Strecke, Hitze, Krankheit). Bestaetigt er den neuen Wert, ruf das Werkzeug mit neuerWertBestaetigt auf; will er den alten behalten, mit schwelleBestaetigt. Bis dahin Vorgaben nach Anstrengung (RPE).`
+        : "";
+    const zuFruehText =
+      zuFrueh.length > 0 ? ` NICHT uebernommen: ${zuFrueh.join(", ")} — der Athlet hat seit deiner Rueckfrage noch nicht geantwortet. Frag ihn und warte seine Antwort ab.` : "";
+    if (changed.length === 0) {
+      const grund = `${rueckfrageText}${zuFruehText}${ablehnung}${widerspruchText}${strydText}`;
+      return `Nichts geaendert.${grund || " Zu diesen Feldern ist keine Frage offen."}`;
+    }
     if (reasoning) {
       // Was abgelehnt wurde, steht dabei — sonst behauptet der Eintrag, den das
       // Modell vor der Pruefung formuliert hat, einen Wert, der nicht gilt.
@@ -353,16 +508,17 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
     }
     // Der Rechenweg geht MIT zurueck, wenn ein Faktor gegriffen hat. Ohne das
     // meldet der Coach dem Athleten eine Zahl, die er nie genannt hat.
+    const rechenwege = Object.values(umgerechnet);
     const umrechnung =
-      umgerechnet.length > 0
-        ? ` Umgerechnet nach Testprotokoll (Framework 3.2): ${umgerechnet.join("; ")}. Sag dem Athleten, dass du seinen Rohwert auf die Schwelle umgerechnet hast, und nenn beide Zahlen.`
+      rechenwege.length > 0
+        ? ` Umgerechnet nach Testprotokoll (Framework 3.2): ${rechenwege.join("; ")}. Sag dem Athleten, dass du seinen Rohwert auf die Schwelle umgerechnet hast, und nenn beide Zahlen.`
         : "";
     // Ein Protokollwechsel macht zwei Tests nur bedingt vergleichbar — der Athlet soll es wissen.
     const wechselText =
       protokollWechsel.length > 0
         ? ` PROTOKOLLWECHSEL: ${protokollWechsel.join("; ")}. Die beiden Werte sind nur bedingt vergleichbar — sag es dem Athleten, und plane den naechsten Test wieder mit dem jetzigen Protokoll.`
         : "";
-    return `Leistungsschwellen aktualisiert: ${changed.join(", ")}. Wirkt sich sofort auf Zonen und Trainingslast (/analytics) aus.${umrechnung}${wechselText}${ablehnung}${widerspruchText}${strydText}`;
+    return `Leistungsschwellen aktualisiert: ${changed.join(", ")}. Wirkt sich sofort auf Zonen und Trainingslast (/analytics) aus.${umrechnung}${wechselText}${rueckfrageText}${zuFruehText}${ablehnung}${widerspruchText}${strydText}`;
   } catch (err) {
     console.error(`executePerformanceTool: fehlgeschlagen für User ${userId}:`, err);
     return `Leistungsschwellen konnten nicht gespeichert werden: ${err instanceof Error ? err.message : "unbekannter Fehler"}`;

@@ -35,6 +35,23 @@ export const STARTWERTE = {
     /** Wiederaufbau in einer Sportart mit Stossbelastung: die laengste Einheit je Woche, in Minuten. */
     wiederaufbauStufenMin: [30, 40, 50, 60],
   },
+  /**
+   * Umrechnung eines Tests auf die Schwelle (lib/thresholds.ts TEST_PROTOKOLLE, lib/werkzeuge.ts).
+   * Der reine 20-Minuten-Lauftest: Tempo durch 0.95, Puls mal 0.98 — bis zum 23.12.2026 galt 0.98
+   * fuer beides, und die Schwelle war rund 8 bis 10 s/km zu schnell.
+   */
+  testfaktoren: {
+    lauf20MinTempo: 0.95,
+    lauf20MinPuls: 0.98,
+    rad20MinLeistung: 0.95,
+    radRampeLetzteMinute: 0.75,
+  },
+  /** Was der Athlet an seinem Geraet sieht, aus den Aufzeichnungen (lib/messbar.ts). */
+  messen: {
+    fensterTage: 90,
+    /** So viele Einheiten ohne eine einzige Messung heissen: er sieht die Groesse nicht. */
+    mindestEinheiten: 5,
+  },
   /** Plausibilitaet einer neuen Schwelle (lib/schwellenPruefung.ts). */
   schwelle: {
     /** Tempo und Leistung: mehr Abweichung gegenueber dem Vorwert heisst nachfragen. */

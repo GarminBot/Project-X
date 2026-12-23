@@ -31,6 +31,7 @@
 import { aendereLeistungsschwellen, getAthleteProfile, updateAthleteProfile } from "@/lib/repo";
 import type { PerformanceSettings } from "@/db/schema";
 import type { SyncSample } from "./batch";
+import { springtZuWeit } from "@/lib/schwellenPruefung";
 
 const Q = "HKQuantityTypeIdentifier";
 const X = "HKCharacteristicTypeIdentifier";
@@ -140,6 +141,13 @@ export function ftpAusApple(ftpWatts: number, bisher: PerformanceSettings | null
   // Ein selbst getippter Wert (oder einer aus Garmin) bleibt.
   const darf = ps.ftpWatts == null || ps.ftpWatts === zuletztVonApple;
   if (!darf || ps.ftpWatts === ftpWatts) return null;
+  // Ein Sprung wartet auf seine Antwort, wie bei Garmin (lib/schwellenPruefung.ts, 23.12.2026).
+  const jetzt = ps.ftpWatts;
+  if (jetzt != null && springtZuWeit("ftpWatts", jetzt, ftpWatts)) {
+    if (ps.__offen?.ftpWatts || ps.__bestaetigt?.ftpWatts === jetzt) return null;
+    const grund = `Apple Health meldet ${ftpWatts} W statt ${jetzt} W`;
+    return { ...ps, __offen: { ...(ps.__offen ?? {}), ftpWatts: { wert: ftpWatts, vorwert: jetzt, seit: new Date().toISOString(), quelle: "apple", grund } } };
+  }
   ps.ftpWatts = ftpWatts;
   ps.__apple = { ...(ps.__apple ?? {}), ftpWatts };
   return ps;
@@ -170,7 +178,7 @@ export async function ergaenzeStammdaten(userId: string, samples: SyncSample[]):
       let uebernommen = false;
       await aendereLeistungsschwellen(userId, (bisher) => {
         const neu = ftpAusApple(ftp, bisher);
-        uebernommen = neu != null;
+        uebernommen = neu?.ftpWatts === ftp;
         return neu;
       });
       if (uebernommen) gesetzt.push(`FTP ${ftp} W`);

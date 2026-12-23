@@ -24,6 +24,7 @@
 
 import { classifySport, type SportBucket } from "./trainingLoad";
 import { formatTempo } from "./analyticsShaping";
+import { messLage } from "./messbar";
 import type { PerformanceSettings } from "@/db/schema";
 
 /** Wie weit zurueck geschaut wird. Abschnitt 1: "letzte 4-8 Wochen". */
@@ -87,6 +88,9 @@ export type RealitaetsAktivitaet = {
   distanceKm: number;
   avgHr: number | null;
   avgPaceMinPerKm: number | null;
+  /** Fuer die Frage, ob er Watt sieht (lib/messbar.ts). */
+  avgWatts?: number | null;
+  deviceWatts?: boolean | null;
 };
 
 const median = (werte: number[]): number | null => {
@@ -184,13 +188,12 @@ export function berechneTrainingsRealitaet(
     minutenProWoche: Math.round((minuten / REALITAET_TAGE) * 7),
     laengsteEinheitMin: relevant.length ? Math.max(...relevant.map((a) => a.durationMin)) : 0,
     gruppen,
-    // Abschnitt 2 verlangt "verfuegbare Hardware (Powermeter ja/nein)". Statt
-    // eines neuen Feldes, das jemand pflegen muesste, wird es ABGELEITET: ein
-    // gesetzter FTP-Wert IST der Beleg fuer einen Radleistungsmesser, ein
-    // Stryd-CP der fuer einen Laufleistungsmesser. Ein Feld, das dasselbe noch
-    // einmal behauptet, koennte der Wahrheit widersprechen.
+    // Abschnitt 2 verlangt "verfuegbare Hardware (Powermeter ja/nein)". Bis zum
+    // 23.12.2026 galt eine gesetzte FTP als Beleg — Garmin und Apple schaetzen sie
+    // aber auch ohne Leistungsmesser. Jetzt entscheiden seine Angabe und die
+    // Aufzeichnungen (lib/messbar.ts); nur wo beides schweigt, zaehlt die FTP.
     hardware: {
-      radPowermeter: Boolean(ps?.ftpWatts && ps.ftpWatts > 0),
+      radPowermeter: messLage(ps, aktivitaeten, heuteIso).radWatt ?? Boolean(ps?.ftpWatts && ps.ftpWatts > 0),
       laufLeistung: Boolean(ps?.strydCpWatts && ps.strydCpWatts > 0),
     },
   };

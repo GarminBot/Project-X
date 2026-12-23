@@ -12,7 +12,9 @@
 // Diese Funktion fasst den Zeilen-Status NICHT an — ein Download ist kein Push.
 
 import type { WatchPlan, WatchSport } from "@/db/schema";
-import { getAthleteProfile, saveWatchPlan } from "../repo";
+import { getActivities, getAthleteProfile, saveWatchPlan } from "../repo";
+import { ohneZielwerteFuer, vorgabeSchwellen } from "../messbar";
+import { zurichDayKey } from "../time";
 import { WATCHSTEP_REGEL, pruefeUndZaehle, sperrText } from "../rateLimit";
 import { formatPace } from "../analyticsShaping";
 import { sichtbareSchwellen } from "../thresholds";
@@ -94,9 +96,16 @@ export function schwellenKurzfassung(s: Schwellen | null, preferPowerTargets = f
   return zeilen.length > 0 ? zeilen.join("\n") : "Keine Leistungsschwellen hinterlegt — setze keine Zielbereiche.";
 }
 
-/** Schwellen und Kurzfassung in EINEM Profilabruf — fuer Aufrufer, die beides brauchen. */
+/**
+ * Schwellen und Kurzfassung in EINEM Profilabruf — fuer Aufrufer, die beides brauchen.
+ *
+ * Seit dem 23.12.2026 ohne die Schwelle, aus der keine Vorgabe entstehen darf (lib/messbar.ts):
+ * kein Leistungsmesser, oder der Wert ist nach einem Test noch in Klaerung. Die Uhr zeigt dann Puls.
+ */
 export async function schwellenLage(userId: string): Promise<{ schwellen: Schwellen | null; text: string }> {
-  const roh = sichtbareSchwellen((await getAthleteProfile(userId)).performanceSettings);
+  const [profil, einheiten] = await Promise.all([getAthleteProfile(userId), getActivities(userId, 200).catch(() => [])]);
+  const sichtbar = sichtbareSchwellen(profil.performanceSettings);
+  const roh = sichtbar ? vorgabeSchwellen(sichtbar, ohneZielwerteFuer(sichtbar, einheiten, zurichDayKey(new Date()))) : sichtbar;
   const schwellen: Schwellen | null = roh
     ? { ftpWatts: roh.ftpWatts, strydCpWatts: roh.strydCpWatts, lthrRun: roh.lthrRun, lthrRide: roh.lthrRide, thresholdPaceMinPerKm: roh.thresholdPaceMinPerKm }
     : null;

@@ -1580,6 +1580,29 @@ export type WatchPlan = {
 };
 
 export type ZoneCeilings = { z1Max?: number; z2Max?: number; z3Max?: number; z4Max?: number };
+/**
+ * Ein Geraet und was es zeigt (lib/messbar.ts, R-112 / Repo R-125, seit dem 23.12.2026). `versatzProzent`:
+ * so viel weniger (−) oder mehr (+) zeigt es als der Leistungsmesser, an dem die Schwelle bestimmt ist.
+ */
+export type Geraet = {
+  sport: "rad" | "lauf";
+  name?: string;
+  ort?: "drinnen" | "draussen";
+  misst?: ("watt" | "tempo" | "puls_brustgurt" | "puls_handgelenk" | "nichts")[];
+  versatzProzent?: number;
+  seit: string;
+};
+/** Ein neuer Schwellenwert, der auf eine Rueckfrage wartet (lib/schwellenPruefung.ts, seit dem 23.12.2026). */
+export type SchwelleOffen = {
+  wert: number;
+  /** Der Wert, der bis zur Klaerung gilt. Aendert er sich, ist die Frage erledigt. */
+  vorwert: number | null;
+  /** Wann die Frage entstand (ISO-Zeit): bestaetigen kann er erst mit einer Nachricht danach. */
+  seit: string;
+  quelle: "test" | "garmin" | "apple";
+  protokoll?: string;
+  grund: string;
+};
 export type PerformanceSettings = {
   ftpWatts?: number;
   lthrRide?: number;
@@ -1621,7 +1644,12 @@ export type PerformanceSettings = {
    * dass jeder Weg es loeschen muss. Fynns Delta vom 14.11.2026: pro Athlet dasselbe Protokoll.
    */
   ftpProtokoll?: { protokoll: string; wert: number };
-  paceProtokoll?: { protokoll: string; wert: number };
+  /** `faktor` seit dem 23.12.2026: womit gerechnet wurde. Ohne ihn galt beim 20-min-Lauftest noch 0.98. */
+  paceProtokoll?: { protokoll: string; wert: number; faktor?: number };
+  /** Neue Werte, die auf eine Rueckfrage warten, je Feld (lib/schwellenPruefung.ts). */
+  __offen?: Record<string, SchwelleOffen>;
+  /** Was seine Geraete zeigen, samt Versatz (lib/messbar.ts). Gesetzt vom Coach auf seine Aussage. */
+  geraete?: Geraet[];
   /**
    * Die Tests mit Protokoll, aelteste zuerst, hoechstens zwoelf (lib/fortschrittspfad.ts): daran misst
    * der Fortschrittspfad eines Ziels ohne Wettkampfdatum, ob der Athlet im Pfad liegt. Geschrieben
@@ -2673,6 +2701,12 @@ export type TagesDetail = {
    * Infektzeichen offen (lib/krankheit.ts).
    */
   symptomfrei?: true;
+  /**
+   * Wann er sich gesund gemeldet hat (Zeitstempel ISO), auf dem Tag, an dem er es SAGTE. Die
+   * Entwarnung kann einen frueheren Tag nennen ("seit Montag beschwerdefrei"); die Freigabe
+   * nach 48 h rechnet mit dem Tag der Aussage.
+   */
+  gesundGemeldetAm?: string;
   /** Er hat gesagt, dass seine Brust-, Atem- oder Herzbeschwerden aerztlich abgeklaert sind. */
   arztAbgeklaert?: true;
   /** Herz- und Gesundheits-Ereignisse der Watch, als Klartext mit Uhrzeit. */

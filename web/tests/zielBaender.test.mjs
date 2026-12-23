@@ -148,12 +148,13 @@ test("/plan, Chat und Neuaufbau pruefen gegen dieselben Baender aus dem Pruef-Ko
 });
 
 test("Verdrahtung: Pruef-Kontext, Pruefung, Neuaufbau, Kontext und Edit-Werkzeug", () => {
-  assert.match(lies("../lib/planPruefKontext.ts"), /zielbaender: zielbaenderAus\(sichtbareSchwellen\(profile\.performanceSettings\)\),/);
+  // Seit dem 23.12.2026 mit derselben Sperre wie der Kontext (lib/messbar.ts ohneZielwerteFuer).
+  assert.match(lies("../lib/planPruefKontext.ts"), /const s = sichtbareSchwellen\(profile\.performanceSettings\);[\s\S]{0,260}return zielbaenderAus\(s, ohneZielwerteFuer\(s, einheiten, heute\)\);/);
   assert.match(lies("../lib/planSanity.ts"), /befunde\.push\(\.\.\.pruefeZielwerte\(plan, ctx\)\);/);
   const plan = lies("../lib/plan.ts");
   assert.match(plan, /if \(wochenKontext\.kontext\.zielbaender\) wochenAuftrag \+= zielwertAuftrag\(wochenKontext\.kontext\.zielbaender\);/);
   assert.match(plan, /zielwertBefunde\(r\.workouts, wochenKontext\.kontext\.zielbaender, \{ ab: fenster\.von, hauptFamilie: sportFamilie\(profile\.sport \?\? undefined\) \}\)\.map\(\(b\) => b\.text\)/, "der Zweitversuch zaehlt sie");
-  assert.match(lies("../lib/coach.ts"), /const block = zielbaenderBlock\(zielbaenderAus\(schwellen\)\);/);
+  assert.match(lies("../lib/coach.ts"), /const block = zielbaenderBlock\(zielbaenderAus\(schwellen, ohneZielwerteFuer\(schwellen, einheiten, todayIsoZurich\(\)\)\)\);/);
   assert.match(lies("../lib/coach.ts"), /performanceSettings: schwellen \?\? null,/, "der Chat prueft gegen dieselben Schwellen wie der Block");
   const edit = lies("../lib/planEditTool.ts");
   assert.match(edit, /const zielwert = planGeaendert \? await zielwertVerletzt\(userId, operations\) : "";/);

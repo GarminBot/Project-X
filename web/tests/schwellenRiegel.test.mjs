@@ -137,8 +137,8 @@ test("Werkzeug: ein echter Lauftest fuer die Laufleistung geht durch (Gegenstuec
   const id = await konto({});
   try {
     const antwort = await executePerformanceTool(id, { strydCpWatts: 300, testProtokoll: "20min_lauf", reasoning: "Stryd 20-min-Test, 300 W." });
-    assert.match(antwort, /Stryd CP → 294W/);
-    assert.equal((await stand(id))?.strydCpWatts, 294);
+    assert.match(antwort, /Stryd CP → 285W/);
+    assert.equal((await stand(id))?.strydCpWatts, 285);
   } finally {
     await weg(id);
   }
@@ -211,7 +211,7 @@ test("Werkzeug: Stryd-CP per Rampentest oder ohne Protokoll — beim Radfahrer a
 });
 
 test("Werkzeug: zwei Aufrufe in derselben Antwort (parallel) — beide Werte bleiben", async () => {
-  const id = await konto({ ftpWatts: 219, lthrRide: 163 });
+  const id = await konto({ ftpWatts: 230, lthrRide: 163 });
   try {
     // So ruft der Coach einen Rad- UND einen Lauftest seit dem Riegel auf:
     // zwei Werkzeugaufrufe, die die Chat-Schleife mit Promise.all ausfuehrt.

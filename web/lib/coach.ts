@@ -77,6 +77,8 @@ import { dauerText } from "./zeitformat";
 import { protokollDerSchwelle, sichtbareSchwellen, TEST_PROTOKOLLE } from "./thresholds";
 import { schwellenWiderspruchBlock, schwellenWidersprueche } from "./schwellenWiderspruch";
 import { zielbaenderAus, zielbaenderBlock } from "./zielBaender";
+import { ohneZielwerteFuer } from "./messbar";
+import { ersterReizBlock, ersterReizZuHart, offeneSchwellenBlock, schwellenReizeAus } from "./schwellenPruefung";
 import { istPflichttermin, PFLICHTTERMIN_REGEL } from "./pflichttermin";
 import { faelligeZustandstexte, renderZustandstexte, testHeuteAnkuendigen } from "./zustandstexte";
 import { tagesGateRegeln } from "./frameworkDoc";
@@ -2394,7 +2396,15 @@ export function buildAthleteContext(params: {
   // Dieselbe Liste liest der Fortschrittspfad (lib/fortschrittspfad.ts): aus einer widersprochenen
   // Schwelle rechnet er keinen Abstand.
   const schwellenWiderspruchListe = schwellenWidersprueche(schwellen, einheiten.filter((e) => e.date >= shiftIsoDate(todayIsoZurich(), -60)));
-  const schwellenPruefen = schwellenWiderspruchBlock(schwellenWiderspruchListe);
+  // Dazu die neuen Werte, die auf seine Antwort warten, und der erste Schwellenreiz nach einem Test
+  // (lib/schwellenPruefung.ts, 23.12.2026).
+  const schwellenPruefen = [
+    schwellenWiderspruchBlock(schwellenWiderspruchListe),
+    offeneSchwellenBlock(profile.performanceSettings),
+    ersterReizBlock(ersterReizZuHart(schwellen, schwellenReizeAus(einheiten, params.vergangenePlanzeilen ?? []))),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 
   // RF-12: Gewicht nur zeigen, wenn kein ungeklaerter Energie-Verdacht offen
   // ist (lib/koerperkomposition.ts). Der Marker kommt aus dem proaktiven Lauf,
@@ -4055,7 +4065,9 @@ ${
   // Einheiten schreiben darf — im Chat (edit_planned_workouts) wie in der Planung. Gerechnet,
   // nicht vom Modell: vorher stand fuer Bossi-Intervalle eine Grundlast ueber dem VO2max-Band.
   (() => {
-    const block = zielbaenderBlock(zielbaenderAus(schwellen));
+    // Was er nicht sieht (kein Leistungsmesser) oder was gerade in Klaerung ist, bekommt keine
+    // Zahl (lib/messbar.ts, lib/schwellenPruefung.ts, 23.12.2026).
+    const block = zielbaenderBlock(zielbaenderAus(schwellen, ohneZielwerteFuer(schwellen, einheiten, todayIsoZurich())));
     return block ? `${block}\n` : "";
   })()
 }${

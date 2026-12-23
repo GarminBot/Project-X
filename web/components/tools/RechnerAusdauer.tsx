@@ -5,7 +5,8 @@ import { Abschnitt, Kennzahlen } from "@/components/analytics/klartext/Rahmen";
 import { PCT_FTP } from "@/lib/uhr/zielUmrechnung";
 import { gapGiltFuer, zielpaceBand, pacingFaktor, paceText } from "@/lib/gap";
 import {
-  LAUF_20MIN_FAKTOR,
+  LAUF_20MIN_FAKTOR_PULS,
+  LAUF_20MIN_FAKTOR_TEMPO,
   RAD_20MIN_FAKTOR,
   RAD_MSK_FAKTOR,
   WATT_ZONEN,
@@ -83,7 +84,7 @@ export function FeldtestRechner({
 
         {disz === "lauf" ? (
           <>
-            <Feld label="Test" hilfe={variante === "30" ? "30 Minuten, gewertet werden nur die letzten 20." : "20 Minuten ganz gewertet, mal 0.98."}>
+            <Feld label="Test" hilfe={variante === "30" ? "30 Minuten, gewertet werden nur die letzten 20." : `20 Minuten ganz gewertet: Tempo mal ${LAUF_20MIN_FAKTOR_TEMPO}, Puls mal ${LAUF_20MIN_FAKTOR_PULS}.`}>
               <select value={variante} onChange={(e) => setVariante(e.target.value as "30" | "20")} className={eingabe}>
                 <option value="30">30 Minuten (letzte 20 gewertet)</option>
                 <option value="20">20 Minuten (ganz gewertet)</option>
@@ -117,8 +118,8 @@ export function FeldtestRechner({
           lauf ? (
             <Kennzahlen
               zellen={[
-                { label: "Schwellenpace", wert: fmtZeit(lauf.schwellenpaceSek), einheit: "min/km", notiz: variante === "20" ? `Tempo × ${LAUF_20MIN_FAKTOR}` : "letzte 20 Minuten" },
-                { label: "Schwellenpuls", wert: lauf.lthr != null ? String(lauf.lthr) : null, einheit: "bpm", leerGrund: "kein Puls eingegeben", notiz: variante === "20" ? `× ${LAUF_20MIN_FAKTOR}` : "letzte 20 Minuten" },
+                { label: "Schwellenpace", wert: fmtZeit(lauf.schwellenpaceSek), einheit: "min/km", notiz: variante === "20" ? `Tempo × ${LAUF_20MIN_FAKTOR_TEMPO}` : "letzte 20 Minuten" },
+                { label: "Schwellenpuls", wert: lauf.lthr != null ? String(lauf.lthr) : null, einheit: "bpm", leerGrund: "kein Puls eingegeben", notiz: variante === "20" ? `× ${LAUF_20MIN_FAKTOR_PULS}` : "letzte 20 Minuten" },
               ]}
             />
           ) : (

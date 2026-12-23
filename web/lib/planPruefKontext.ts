@@ -52,6 +52,8 @@ import { istFahrtagTitel, serieDerWoche, wirksameRennserien, type RennserieMarke
 import { familieDerHauptsportart, normalisiereBeschwerden, sperreAus } from "./beschwerden";
 import type { ErholungEintrag, FundamentEintrag, PerformanceSettings, TrainingSkeleton } from "@/db/schema";
 import { zielbaenderAus } from "./zielBaender";
+import { ohneZielwerteFuer, type MessEinheit } from "./messbar";
+import type { WiderspruchEinheit } from "./schwellenWiderspruch";
 import { istPflichttermin } from "./pflichttermin";
 import { durabilityFuer, familienDisziplinen, phaseAm, zweiterReizDerWoche, type FamilienWoche } from "./einheitenFamilien";
 import { saisonLage } from "./saison";
@@ -730,7 +732,12 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
     blockOption,
     familien,
     // Die Zielbaender aus dem letzten Test (lib/zielBaender.ts) — nur sichtbare, plausible Schwellen.
-    zielbaender: zielbaenderAus(sichtbareSchwellen(profile.performanceSettings)),
+    // Ohne Zahl bleibt, was er nicht sieht oder was in Klaerung ist (lib/messbar.ts).
+    zielbaender: (() => {
+      const s = sichtbareSchwellen(profile.performanceSettings);
+      const einheiten = zusammengefuehrt(a.aktivitaeten, profile.sourcePriority) as unknown as (WiderspruchEinheit & MessEinheit)[];
+      return zielbaenderAus(s, ohneZielwerteFuer(s, einheiten, heute));
+    })(),
     arbeitszeit,
     kraftphase: lage.phase,
     plyo: plyoRahmen({ level: profile.level, alter }),

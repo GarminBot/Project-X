@@ -417,7 +417,7 @@ test("Garmin-Abgleich und Werkzeug in derselben Antwort: der Wert des Coachs ble
   const { executePerformanceTool } = await import("../lib/performanceTool.ts");
   const id = randomUUID();
   await db.insert(users).values({ id, email: `abgleich-${id}@test.invalid`, name: "Abgleich-Test" });
-  await db.insert(athleteProfiles).values({ userId: id, sport: "radsport", level: "amateur", performanceSettings: { ftpWatts: 230, __garmin: { ftpWatts: 230 } } });
+  await db.insert(athleteProfiles).values({ userId: id, sport: "radsport", level: "amateur", performanceSettings: { ftpWatts: 240, __garmin: { ftpWatts: 240 } } });
   try {
     // Die Reihenfolge wird ERZWUNGEN, nicht dem Zufall ueberlassen: der Sync
     // hat das Profil schon gelesen, waehrend Garmin noch antwortet, schreibt
