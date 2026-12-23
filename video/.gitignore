@@ -12,3 +12,6 @@ public/gleiche-frage/
 public/mx/
 # Reel «Selbstversuch» (SELBSTVERSUCH.md): echte Chats und ein Video von Fynn, bleiben lokal
 public/selbstversuch/
+# Werbeclips (WERBUNG.md): Rohaufnahmen und Musik aus Higgsfield (gross), daraus gerechnete Stuecke
+werbung-roh/
+public/werbung/
