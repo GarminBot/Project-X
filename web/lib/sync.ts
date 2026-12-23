@@ -64,6 +64,10 @@ import { syncRuhtFuer } from "./probezeit";
 import { renderEinheitUrteil, renderRunden } from "./garminActivityDetail";
 import { autonomBefundNachEinheit, berechneExecution } from "./execution";
 import { bedingungFuerSession, renderRehydration } from "./hydration";
+import { istDrinnen } from "./wetterPlausibel";
+import { istTraining } from "./auswertungReif";
+import { merkeAusgewertet, wartetEineEinheit, zurueckgestellteEinheiten } from "./auswertungReifAblauf";
+import { ordneTagZu, zuordnungsFakt } from "./doppeltagZuordnung";
 import { essenImText, ernaehrungNachEinheit, ohneEssen } from "./essensvorschlag";
 import { belastungDerEinheit, LAST_ZEILEN } from "./trainingLoad";
 import { syncCalendarForUser } from "./calendar/sync";
@@ -744,17 +748,20 @@ export async function syncAllProviders(
     if (connections.some((c) => c.provider === "strava")) {
       await schreibeStravaBeschreibungen(userId);
     }
+  }
 
-    // Fehler hier dürfen den Sync selbst nicht als fehlgeschlagen markieren
-    // — frische Aktivitäten sind wichtiger als die proaktive Rückmeldung.
-    // sendPostWorkoutFeedback prüft selbst, ob es überhaupt neue,
-    // unkommentierte Aktivitäten gibt — ein Aufruf ohne solche ist billig
-    // (ein leerer Query) und schadet nicht.
-    try {
-      await sendPostWorkoutFeedback(userId);
-    } catch (err) {
-      console.error("Post-Workout-Feedback fehlgeschlagen:", err);
-    }
+  // Fehler hier dürfen den Sync selbst nicht als fehlgeschlagen markieren
+  // — frische Aktivitäten sind wichtiger als die proaktive Rückmeldung.
+  // sendPostWorkoutFeedback prüft selbst, ob es überhaupt neue,
+  // unkommentierte Aktivitäten gibt — ein Aufruf ohne solche ist billig
+  // (ein leerer Query) und schadet nicht.
+  //
+  // Auch OHNE Abruf in diesem Takt, wenn eine Einheit noch wartet (R-132): sie
+  // kam per Webhook oder Sync-App, und der naechste Abruf laege Stunden weg.
+  try {
+    if (attemptedAny || (await wartetEineEinheit(userId))) await sendPostWorkoutFeedback(userId);
+  } catch (err) {
+    console.error("Post-Workout-Feedback fehlgeschlagen:", err);
   }
 
   return { synced, errors };
@@ -959,12 +966,17 @@ export function describeCompletedWorkout(
   // Garmins eigenes Urteil zur Einheit (Trainingseffekt, Max-Puls, Hoehenmeter,
   // Hitze): warum eine Einheit schneller oder langsamer war, als Distanz und
   // Dauer vermuten lassen.
-  const urteil = renderEinheitUrteil(activity.garminDetail);
+  const urteil = renderEinheitUrteil(activity.garminDetail, activity);
   if (urteil) lines.push(urteil);
   // Die Runden DIESER Einheit — der Soll-Ist-Abgleich eines Intervalltrainings
   // gehoert in die Bewertung, nicht nur in die Datenbank (siehe renderRunden).
   const runden = renderRunden(activity.garminDetail, activity.type);
-  if (runden) lines.push(runden);
+  if (runden) {
+    lines.push(runden);
+    // R-132 (23.12.2026): bei 6 x 1000 m sagt der Schnitt der ganzen Einheit
+    // nichts ueber die Vorgabe — Einlaufen und Pausen stecken darin.
+    lines.push("- Soll-Ist: Vorgaben fuer Tempo, Puls oder Watt an den Runden der Belastung pruefen, nicht am Ø der ganzen Einheit.");
+  }
 
   // ── MX: Runden-Kennzahlen, Griffkraft und Muster (R-56/R-57) ─────────────
   //
@@ -1131,12 +1143,11 @@ async function postWorkoutZusatz(p: {
       detail,
       datum: primary.date,
       city: profile.city,
-      // "zwift" und "whoosh" ergaenzt: die Plattformnamen stehen im Titel
-      // ("Zwift - 34_26-4"), die bisherigen Woerter aber nicht. Eine
-      // Rollentrainer-Fahrt waere sonst als Aussenfahrt behandelt worden — und
-      // beim Fluessigkeitsbedarf ist das genau der falsche Weg herum: drinnen
-      // fehlt der Fahrtwind, der Schweissverlust ist HOEHER.
-      indoor: /indoor|rolle|laufband|treadmill|halle|virtual|zwift|whoosh/i.test(primary.type + " " + primary.title),
+      // Auch die Plattformnamen im Titel ("Zwift - 34_26-4") zaehlen: eine
+      // Rollentrainer-Fahrt als Aussenfahrt waere beim Fluessigkeitsbedarf genau
+      // der falsche Weg herum — drinnen fehlt der Fahrtwind, der Schweissverlust
+      // ist HOEHER. Seit dem 23.12.2026 EIN Muster fuer alle (lib/wetterPlausibel.ts).
+      indoor: istDrinnen(primary.type, primary.title),
     });
     const reh = renderRehydration(primary.durationMin, bedingung);
     if (reh) zusatz.push(reh);
@@ -1263,6 +1274,12 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   const uncoached = await getUncoachedRecentActivities(userId, 2, { nichtVor: profilVorab.setupCompletedAt });
   if (uncoached.length === 0) return;
   if (await wartetAufAufzeichnung(userId, uncoached)) return;
+  // Fehlt noch eine Quelle, die solche Einheiten ueblicherweise liefert, wartet
+  // die Auswertung auf den naechsten Lauf (R-132). Eine leere Aufzeichnung und
+  // eine, die nur neu hereinkam, bekommen keine (R-153). Vor allem Teuren, und je
+  // Einheit: die andere des Tages geht trotzdem durch (lib/auswertungReifAblauf.ts).
+  const zurueckgestellt = await zurueckgestellteEinheiten(userId, uncoached, 2);
+  if (uncoached.every((a) => zurueckgestellt.has(a.id))) return;
 
   // Vor dem Modellaufruf klaeren, ob die Rueckmeldung ueberhaupt jemanden
   // erreichen kann. Hier waere das besonders teuer: der Cron kommt alle 10
@@ -1317,7 +1334,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   // Liste kommt aus engineState.rawActivities (buildAthleteContext gruppiert
   // selbst, und das Soll-Ist wird wie bisher aus der rohen Liste gerechnet).
   const engineState = await loadAthleteState(userId);
-  const { rennserien, profile, rawActivities: activities, healthDays, zyklusTage, races, memory, garmin, quellenReihenfolge } = engineState;
+  const { rennserien, profile, rawActivities: activities, healthDays, krankheitsVorher, zyklusTage, races, memory, garmin, quellenReihenfolge } = engineState;
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil, gemeinsameTermine } = engineState.sicht;
   const adherence = await getPlanAdherence(userId, activities);
   const weather = weatherToText(await getWeather(profile.city));
@@ -1351,13 +1368,16 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   // kommentierte Einheiten nachträglich Nachrichten auslösen.
   const recentAll = await repo.getRecentActivitiesForDedup(userId, 3);
   const triggerIds = new Set(uncoached.map((a) => a.id));
-  const groups = groupLikelyDuplicateActivities(recentAll).filter((g) => g.activities.some((a) => triggerIds.has(a.id)));
+  const alleEinheiten = groupLikelyDuplicateActivities(recentAll);
+  const groups = alleEinheiten.filter(
+    (g) => g.activities.some((a) => triggerIds.has(a.id)) && !g.activities.some((a) => zurueckgestellt.has(a.id)),
+  );
   // Ohne mealsToday behauptet der Kontext-Block "Heute noch nichts erfasst",
   // obwohl Mahlzeiten vorliegen — in genau den proaktiven Kanaelen, die ueber
   // Essen und Erholung reden.
   const { mahlzeitenFenster, mealsToday } = engineState;
   const engineCfg = engineState.settings;
-  const contextBlock = buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose: engineState.eigenePrognose, activities, healthDays, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: engineCfg, mealsToday, geplant: engineState.geplant, mahlzeitenFenster, kalender });
+  const contextBlock = buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose: engineState.eigenePrognose, activities, healthDays, krankheitsVorher, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: engineCfg, mealsToday, geplant: engineState.geplant, mahlzeitenFenster, kalender });
 
   // Was zuletzt besprochen wurde — gehoert NICHT in den gecachten
   // Kontextblock darueber: der Verlauf aendert sich, und dieser Pfad laeuft
@@ -1378,6 +1398,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     // KEINE zweite Nachricht.
     if (alreadyCommented) {
       for (const a of pending) await markActivityCoached(a.id, alreadyCommented.coachNote!);
+      await merkeAusgewertet(userId, group.activities);
       continue;
     }
 
@@ -1428,6 +1449,15 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     }
 
     const primary = mergeGroupForCoaching(group.activities, quellenReihenfolge);
+    // Welche Planeinheit das war — ueber ALLE Aufzeichnungen des Tages verteilt,
+    // nicht einfach die erste des Tages (R-132, lib/doppeltagZuordnung.ts).
+    const geplantAmTag = einheitenAmTag(plan, primary.date);
+    const zuordnung = ordneTagZu(
+      geplantAmTag,
+      alleEinheiten
+        .filter((g) => g.activities[0].date === primary.date && istTraining(g.activities))
+        .map((g) => (g === group ? primary : mergeGroupForCoaching(g.activities, quellenReihenfolge))),
+    );
 
     // ── DECISION ENGINE ENTSCHEIDET, OB DAS MODELL ÜBERHAUPT RANMUSS ───────
     //
@@ -1471,7 +1501,8 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
         },
         profile.performanceSettings ?? null,
       ),
-      sessionTyp: einheitenAmTag(plan, primary.date)[0]?.sessionTyp ?? null,
+      sessionTyp: zuordnung.get(primary.id)?.sessionTyp ?? null,
+      zuordnung: zuordnungsFakt(geplantAmTag, zuordnung, primary.id),
       // Spalte vor Detail — sonst gilt die 5.7.1-Ausnahme am Berg nur fuer
       // Athleten mit Garmin-Detail, nicht fuer ein reines Strava-Konto.
       hoehenmeter: primary.elevationGainM ?? (primary.garminDetail as GarminActivityDetail | null)?.hoehenmeter ?? null,
@@ -1527,6 +1558,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     if (engineCfg.postWorkoutNurBeiAuffaelligkeit === 1 && !entscheidung.needsLlm) {
       const vermerk = "Unauffällige Einheit — keine Nachricht nötig (5.12).";
       for (const a of pending) await markActivityCoached(a.id, vermerk);
+      await merkeAusgewertet(userId, group.activities);
       continue;
     }
 
@@ -1688,6 +1720,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     for (const a of group.activities) {
       await markActivityCoached(a.id, feedback);
     }
+    await merkeAusgewertet(userId, group.activities);
 
     // ── DIE SKALA 1–10 DARUNTER (25.09.2026) ────────────────────────────────
     //

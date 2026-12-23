@@ -14,6 +14,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { leseVerbrauch } from "./pricing";
 import { PLAN_TOOL, executePlanTool } from "./planTool";
+import { imGespraech } from "./planProtokoll";
 import { PLAN_EDIT_TOOL, executePlanEditTool, type PlanEditToolInput } from "./planEditTool";
 import { PERFORMANCE_TOOL, executePerformanceTool, type PerformanceToolInput } from "./performanceTool";
 import { WATCH_PUSH_TOOL, executeWatchPushTool, type WatchPushToolInput } from "./watchPushTool";
@@ -394,6 +395,15 @@ async function vorigeCoachNachricht(userId: string): Promise<string> {
 }
 
 export async function dispatchCoachTool(
+  userId: string,
+  toolUse: Anthropic.ToolUseBlock,
+  athletenText?: string,
+): Promise<string> {
+  // Was ein Werkzeug am Plan aendert, sagt der Coach in dieser Antwort selbst (lib/planProtokoll.ts).
+  return imGespraech(() => fuehreWerkzeugAus(userId, toolUse, athletenText));
+}
+
+async function fuehreWerkzeugAus(
   userId: string,
   toolUse: Anthropic.ToolUseBlock,
   athletenText?: string,

@@ -77,6 +77,8 @@ export const EXPORT_TABELLEN = [
   // partnerschaft_id zeigt auf die Freundschafts-Zeile, nicht auf eine Person.
   "partner_verfuegbarkeit",
   "password_reset_tokens",
+  // Was sich am Plan geaendert hat, von wem und warum (lib/planProtokoll.ts).
+  "plan_aenderungen",
   "planned_workouts",
   "races",
   // Runclubs: Mitgliedschaft, Teilnahme, eigene Absagen — alles seine Angaben.

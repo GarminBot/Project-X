@@ -57,7 +57,7 @@ import LiveAktualisierung from "@/components/LiveAktualisierung";
 import { getCalendarEvents, getCoachMessages, getTagesbloeckeAufgeloest } from "@/lib/repo";
 import { zonenTeile } from "@/lib/time";
 import { garminVo2maxRaenge, vo2maxLaufHinweis, type GarminSnapshot } from "@/lib/garminMetrics";
-import { disziplinNamen, disziplinReihenfolge, laufRadFolge } from "@/lib/sportreihe";
+import { disziplinNamen, disziplinReihenfolge, kilometerJeSportart, laufRadFolge } from "@/lib/sportreihe";
 import { schritteHeute, vo2maxAusMetrics } from "@/lib/geraeteWerte";
 import { nameFuerStil } from "@/lib/coachStil";
 import { tempoMitLabel } from "@/lib/analyticsShaping";
@@ -280,11 +280,12 @@ export default async function Dashboard({
   // mit dem überein, was der Athlet auf /analytics sieht.
   const sevenDaysAgoIso = shiftIsoDate(todayIso, -6);
   const weekActivities = activities.filter((a) => a.date >= sevenDaysAgoIso);
-  const weekKm = weekActivities.reduce((s, a) => s + a.distanceKm, 0);
   // Wochenumfang in STUNDEN — auf Nutzerwunsch die Leitgrösse statt km
   // (km passt nicht über Sportarten hinweg: 2 h Rad sind mehr km als 2 h
-  // Lauf, sagen aber übers Pensum dasselbe).
+  // Lauf, sagen aber übers Pensum dasselbe). Kilometer stehen deshalb je Sportart
+  // daneben, nie als eine Summe (R-128, 23.12.2026).
   const weekHours = weekActivities.reduce((s, a) => s + a.durationMin, 0) / 60;
+  const weekKm = kilometerJeSportart(weekActivities, reihenfolge, disziplinNamen(profile.sport, profile.secondarySports));
 
   // taperAnkerRennen statt nextRace: ein Testrennen drei Tage vor dem Marathon
   // verdeckte sonst den A-Taper, und das Dashboard haette "kein Taper"
@@ -999,8 +1000,8 @@ export default async function Dashboard({
       // "null Stunden": bis zum 14.11.2026 stand dann die Wochenzeit "von 0 Min" da.
       notiz:
         profile.weeklyGoalHours != null && profile.weeklyGoalHours > 0
-          ? `von ${dauerText(profile.weeklyGoalHours * 60)} · ${weekKm.toFixed(1)} km`
-          : `Ziel bestimmt der Coach · ${weekKm.toFixed(1)} km`,
+          ? `von ${dauerText(profile.weeklyGoalHours * 60)}${weekKm ? ` · ${weekKm}` : ""}`
+          : `Ziel bestimmt der Coach${weekKm ? ` · ${weekKm}` : ""}`,
     },
   ];
   // EINE Reihe: was ueber dem Budget liegt, weicht nach Rang (siehe

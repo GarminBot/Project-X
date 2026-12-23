@@ -152,7 +152,7 @@ export function waehleOffizielleSeite(
   const url = urlAusModell(modell);
   if (!url) return { url: null, grund: "In den Suchergebnissen stand keine offizielle Seite." };
   const host = hostVon(url);
-  if (!host) return { url: null, grund: "Das Modell nannte keine gültige Adresse." };
+  if (!host) return { url: null, grund: "Die gefundene Adresse war ungültig." };
   const genau = fundadressen.find((f) => normalisiert(f.url) === normalisiert(url));
   const gleicherHost = fundadressen.find((f) => hostVon(f.url) === host);
   const treffer = genau ?? gleicherHost;
@@ -614,11 +614,11 @@ function jsonAus(text: string): Record<string, unknown> | null {
 /** Schritt 1: die Veranstalterseite ueber die Websuche. */
 export async function findeOffizielleSeite(userId: string, rennen: SuchRennen, aufruf: Aufruf = strukturierterAufruf): Promise<SeitenFund> {
   const wahl = await modellWahl(userId);
-  if (!wahl) return { url: null, fundadressen: [], grund: "Für das eingestellte Modell fehlt der Schlüssel.", fehler: true };
+  if (!wahl) return { url: null, fundadressen: [], grund: "Die Websuche ist gerade nicht eingerichtet.", fehler: true };
   // Die Websuche ist eine OpenRouter-Eigenschaft — auf dem Anthropic-Not-
   // schalter gibt es sie nicht, und ein Aufruf ohne Suche saehe nur so aus.
   if (anbieterVon(wahl.model) !== "openrouter") {
-    return { url: null, fundadressen: [], grund: "Die Websuche steht mit dem eingestellten Modell nicht zur Verfügung.", fehler: true };
+    return { url: null, fundadressen: [], grund: "Die Websuche steht gerade nicht zur Verfügung.", fehler: true };
   }
   const jahr = rennen.date.slice(0, 4);
   try {

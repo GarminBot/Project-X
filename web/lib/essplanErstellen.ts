@@ -111,7 +111,11 @@ export async function erstelleEssplan(
   if (!entscheid.erlaubt) return fehlschlag(entscheid.nachricht ?? "Budget erreicht.", false);
 
   const routing = await routeFuerAthlet(userId, "essplan", entscheid.budget, { fremdErlaubt: true });
-  if (!schluesselVorhanden(routing.model)) return fehlschlag(`Kein Zugang zum Modell (${routing.model}).`, false);
+  if (!schluesselVorhanden(routing.model)) {
+    // Der Grund steht auf /ernaehrung und im Kontext des Coachs: ohne Technik (R-154, 23.12.2026).
+    console.error(`Essplan ${userId}: Schluessel fuer ${routing.model} fehlt.`);
+    return fehlschlag("Die Erstellung ist gerade nicht verfügbar.", false);
+  }
 
   const [grundlage, kontext, vorwochen] = await Promise.all([
     ladeEssplanGrundlage(userId, profile, opts.start),
@@ -151,8 +155,8 @@ export async function erstelleEssplan(
       bezahlt = true;
       roh = JSON.parse(antwort.text || "null");
     } catch (err) {
-      grund = `Das Modell hat nicht geantwortet (${err instanceof Error ? err.message.slice(0, 160) : String(err)}).`;
-      console.warn(`Essplan ${userId} mit ${model}: ${grund}`);
+      grund = "Es kam keine Antwort zurück.";
+      console.warn(`Essplan ${userId} mit ${model}: keine Antwort (${err instanceof Error ? err.message.slice(0, 160) : String(err)}).`);
       continue;
     }
 

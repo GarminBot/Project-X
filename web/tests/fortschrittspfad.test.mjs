@@ -154,5 +154,5 @@ test("Verdrahtung: nur ohne A-Wettkampf im vollen Kontext; das Werkzeug schreibt
   assert.match(coach, /if \(compact \|\| saison\) return "";\n\s*const block = fortschrittspfadBlock\(\n\s*fortschrittspfadAus\(\{/);
   assert.match(coach, /performanceSettings: schwellen \? \{ \.\.\.schwellen, testVerlauf: profile\.performanceSettings\?\.testVerlauf \} : null,/);
   assert.match(coach, /widersprocheneFelder: schwellenWiderspruchListe\.map\(\(w\) => w\.feld\),/);
-  assert.match(lies("../lib/performanceTool.ts"), /const verlauf = testVerlaufNeu\(bisher\?\.testVerlauf, patch, protokoll, zurichDayKey\(new Date\(\)\)\);\n\s*if \(verlauf\) merged\.testVerlauf = verlauf;/);
+  assert.match(lies("../lib/performanceTool.ts"), /const verlauf = testVerlaufNeu\(bisher\?\.testVerlauf, patch, testProtokoll, heute\);\n\s*if \(verlauf\) merged\.testVerlauf = verlauf;/);
 });

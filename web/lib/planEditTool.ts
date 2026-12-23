@@ -28,8 +28,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import type { SkelettEintrag, TrainingSkeleton, WatchSport, WatchStep, Wochentag } from "@/db/schema";
-import { WOCHENTAGE } from "@/db/schema";
-import { mergeSkelett, mitAusfall, pruefeVereinbarungen, rolleAusSessionTyp, wettkampfDaten } from "./skeleton";
+import { mergeSkelett, mitAusfall, pruefeVereinbarungen, wettkampfDaten } from "./skeleton";
 import type { Level } from "./framework";
 import { merkeWatchWaisen, removeWorkoutFromWatch } from "./garminWorkouts";
 import { dispatchWatchSync } from "./plan";
@@ -40,7 +39,10 @@ import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
 import { FRISCHER_STAND_KOPF, planZeileText } from "./planRender";
 import { listeAusEingabe } from "./werkzeugListe";
 import { ladeKrankheitsLage } from "./krankheitLaden";
-import { normalisiereBeschwerden, sperreAus, sperrVerstoss, type Sperre } from "./beschwerden";
+import { bausteinVerstoss, normalisiereBeschwerden, sperreAus, sperrVerstoss, type Sperre } from "./beschwerden";
+import { krankheitsVerstoss } from "./krankheitSperre";
+import { abmachungenImWeg, genanntText, quelleDerOperation, quelleDerVerschiebung, wiederholungsEintraege } from "./planAenderung";
+import { mitPlanProtokoll, vermerkeKonflikt } from "./planProtokoll";
 import {
   deletePlannedWorkoutByDate,
   getAthleteProfile,
@@ -89,6 +91,7 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
     "'set' NUR, wenn an dem Tag inhaltlich etwas anderes stehen soll (andere Einheit, anderer Umfang) — es ueberschreibt alles " +
     "und braucht deshalb title und detail; bei 'set' watchEligible+watchSport mitgeben, sonst faellt die Einheit von der Uhr. " +
     "FESTE REGELN des Athleten (Wochenskelett) und bei Motocross 'keine Kraft am Fahrtag, auch nicht nach dem Fahren' prueft der Code: eine Einheit, die sie bricht, wird NICHT gesetzt. " +
+    "Der Code prueft jede Aenderung VOR dem Speichern an der ganzen Woche. Bricht sie eine Grenze, ist NICHTS gespeichert: nenn ihm den Konflikt mit den Werten aus dem Ergebnis und hoechstens zwei Varianten, und warte auf seine Wahl. " +
     "'mark' nur fuer vergangene Tage (erledigt/ausgefallen/teilweise mit Grund) — sonst zaehlt jede Bewegung an dem Tag als erledigt. 'set'/'clear'/'move' sind fuer die Vergangenheit gesperrt. " +
     "REGELN (Referenzdokument): harte Einheiten nie an aufeinanderfolgenden Tagen; nach einer harten Einheit 48h bis zur naechsten harten; " +
     "zwei Einheiten am selben Tag nur mit slot am/pm und mind. 6h Abstand, Prioritaets-Einheit zuerst, nie fuer Einsteiger; " +
@@ -139,7 +142,7 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
             aufWunsch: {
               type: "string",
               description:
-                "Nur bei set und move, und NUR nachdem das Werkzeug die Einheit wegen einer festen Regel abgelehnt hat und der Athlet sie danach ausdruecklich trotzdem will: seine Worte dazu, woertlich aus dem Chat kopiert. Der Code vergleicht sie mit seinen Nachrichten. Nie selbst formulieren, nie vorsorglich mitgeben.",
+                "Bei set, move und clear, und NUR nachdem das Werkzeug die Aenderung abgelehnt hat und der Athlet sie danach ausdruecklich trotzdem will: seine Worte dazu, woertlich aus dem Chat kopiert. Der Code vergleicht sie mit seinen Nachrichten. Nie selbst formulieren, nie vorsorglich mitgeben. Eine Sperre wegen Krankheit oder Beschwerde hebt auch sein Wunsch nicht auf.",
             },
             jedeWoche: {
               type: "boolean",
@@ -225,6 +228,20 @@ function isValidIsoDate(value: string): boolean {
 export async function executePlanEditTool(userId: string, input: PlanEditToolInput, athletenText?: string): Promise<string> {
   const operations = listeAusEingabe<Operation>(input.operations);
   if (operations.length === 0) return "Keine Operationen angegeben — nichts unternommen.";
+  // Ein Vorgang im Protokoll (lib/planProtokoll.ts), auch wenn er mehrere Tage aendert. Der Grund
+  // sind seine Worte, nicht eine Zusammenfassung des Modells.
+  const vomCoach = operations.every((op) => quelleDerOperation(op) === "coach");
+  const worte = athletenText?.replace(/\s+/g, " ").trim();
+  return mitPlanProtokoll(
+    userId,
+    vomCoach
+      ? { quelle: "coach", grund: "Vorschlag des Coachs in einer Nachricht" }
+      : { quelle: "athlet", grund: worte ? `Im Chat: «${worte.length > 200 ? `${worte.slice(0, 200)}…` : worte}»` : "Im Chat besprochen" },
+    () => fuehreAus(userId, operations, athletenText),
+  );
+}
+
+async function fuehreAus(userId: string, operations: Operation[], athletenText?: string): Promise<string> {
 
   const results: string[] = [];
   // Wird nach der Schleife ausgewertet: mindestens eine uhr-taugliche
@@ -294,16 +311,50 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   // steht — genau der Widerspruch, den die Struktur beenden soll. Der Weg zurueck
   // fuehrt ueber den Stand der Beschwerde (manage_injury), nicht ueber eine Planzeile.
   // Lazy geladen wie das Skelett: die meisten Aufrufe setzen nichts Gesperrtes.
+  //
+  // Seit dem 23.12.2026 gilt dasselbe fuer eine offene Krankheit und fuer eine VERSCHOBENE
+  // Einheit: beides warnte nur, nachdem es geschrieben war. Sicherheit steht in der Rangfolge
+  // zuoberst (lib/planAenderung.ts) — kein Wunsch hebt sie auf, nur der nachgefuehrte Stand.
   let sperreGeladen = false;
   let sperreStand: { sperre: Sperre; hauptsport: string } | null = null;
-  const holeSperre = async () => {
+  let krankheitStand: Awaited<ReturnType<typeof ladeKrankheitsLage>> | null = null;
+  const gesundheitsSperre = async (op: Operation): Promise<string | null> => {
+    const heute = todayIsoZurich();
+    const date = op.date?.trim();
+    const ziel = op.action === "move" ? op.toDate?.trim() || date : date;
+    if (!date || !ziel || !isValidIsoDate(date) || !isValidIsoDate(ziel) || ziel < heute) return null;
+    let zeile: { date: string; title: string; detail: string; sessionTyp: SessionTyp; durationMin: number | null; watchSport: string | null };
+    if (op.action === "set" && op.title?.trim() && op.detail?.trim()) {
+      const [title, detail] = [op.title.trim(), op.detail.trim()];
+      zeile = { date, title, detail, sessionTyp: istSessionTyp(op.sessionTyp) ? op.sessionTyp : sessionTypAusText(title, detail), durationMin: op.durationMin ?? null, watchSport: op.watchSport ?? null };
+    } else if (op.action === "move" && ziel !== date) {
+      const q = quelleDerVerschiebung((await getPlannedWorkoutsByDate(userId, date)).map((w) => ({ ...w, detail: w.detail ?? "", watchSport: w.watchPlan?.sport ?? null })), op);
+      if (!q) return null;
+      zeile = { date: ziel, title: q.title, detail: q.detail, sessionTyp: istSessionTyp(q.sessionTyp) ? q.sessionTyp : sessionTypAusText(q.title, q.detail), durationMin: q.durationMin, watchSport: q.watchSport };
+    } else {
+      return null;
+    }
+    const kopf = op.action === "move" ? `Nichts verschoben ("${zeile.title}" vom ${date}): ` : `Nichts geändert für ${date}: `;
     if (!sperreGeladen) {
       sperreGeladen = true;
-      sperreStand = await getAthleteProfile(userId)
-        .then((p) => ({ sperre: sperreAus(normalisiereBeschwerden(p.beschwerden), todayIsoZurich()), hauptsport: p.sport as string }))
-        .catch(() => null);
+      [sperreStand, krankheitStand] = await Promise.all([
+        getAthleteProfile(userId)
+          .then((p) => ({ sperre: sperreAus(normalisiereBeschwerden(p.beschwerden), heute), hauptsport: p.sport as string }))
+          .catch(() => null),
+        ladeKrankheitsLage(userId, heute).catch(() => null),
+      ]);
     }
-    return sperreStand;
+    const krank = krankheitStand ? krankheitsVerstoss(zeile, krankheitStand, { heute }) : null;
+    if (krank) {
+      const nachfrage = krankheitStand?.offenSeit && !krankheitStand.heuteEingetragen ? " Fuer heute ist nichts dazu eingetragen: frag, ob es noch da ist." : "";
+      return `${kopf}${krank} Geht es ihm besser, trag es ZUERST ein (log_health_metric, symptomfrei).${nachfrage} Auch auf seinen Wunsch geht es nicht an der Pause vorbei — bei Brust-, Atem- oder Herzbeschwerden rätst du ihm, das ärztlich abklären zu lassen.`;
+    }
+    if (!sperreStand || sperreStand.sperre.leer) return null;
+    const opts = { heute, hauptsport: sperreStand.hauptsport };
+    const verstoss = sperrVerstoss(zeile, sperreStand.sperre, opts);
+    if (verstoss) return `${kopf}${verstoss} Geht es ihm besser, führ ZUERST den Stand nach (manage_injury update oder close) — oder plan etwas, das die Stelle nicht belastet.`;
+    const baustein = bausteinVerstoss(zeile, sperreStand.sperre, opts);
+    return baustein ? `${kopf}${baustein} Setz sie noch einmal ohne diesen Teil und sag ihm, was du weggelassen hast und warum.` : null;
   };
 
   // ── DIE FESTEN REGELN (lib/festeRegeln.ts) ─────────────────────────────────
@@ -337,7 +388,23 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   // Eine Operation, die an einer Regel scheitert, kommt nach den uebrigen noch einmal dran: "Kraft
   // auf Mittwoch, das Motocross vom Mittwoch auf Donnerstag" ist als Ganzes in Ordnung, nur die
   // Reihenfolge im Aufruf war es nicht.
-  const schlange = operations.map((op) => ({ op, nochmal: false }));
+  //
+  // ── ZUERST DURCHSPIELEN, DANN SCHREIBEN (lib/planAenderung.ts, 23.12.2026) ──
+  //
+  // Die ganze betroffene Woche geht durch den Validator, BEVOR etwas gespeichert ist. Bricht sie
+  // neu etwas, wird von diesem Aufruf nichts geschrieben: der Coach nennt den Konflikt und
+  // hoechstens zwei Varianten. Rueckmeldungen zu vergangenen Tagen ('mark') laufen immer.
+  // Was die Gesundheit sperrt, faellt vorher heraus und nennt seinen eigenen Weg (Stand nachfuehren).
+  const erlaubt: Operation[] = [];
+  for (const op of operations) {
+    const gesperrt = await gesundheitsSperre(op);
+    if (gesperrt) results.push(gesperrt);
+    else erlaubt.push(op);
+  }
+  const { pruefeAenderung } = await import("./planAenderungNetz");
+  const { ablehnung, genannt } = await pruefeAenderung(userId, erlaubt, todayIsoZurich(), athletenText);
+  vermerkeKonflikt(genannt.map((b) => b.text));
+  const schlange = erlaubt.filter((op) => !ablehnung || op.action === "mark").map((op) => ({ op, nochmal: false }));
   for (let i = 0; i < schlange.length; i++) {
     const { op, nochmal } = schlange[i];
     const date = op.date?.trim();
@@ -388,6 +455,15 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
     if (date < todayIsoZurich()) {
       results.push(
         `${date} liegt in der Vergangenheit — das Soll wird nicht mehr umgeschrieben. Nutze 'mark', um festzuhalten, was wirklich war.`,
+      );
+      continue;
+    }
+
+    // Eine Abmachung (Stufe 2) aendert der Coach nie von sich aus (Stufe 5): er fragt.
+    const abgemacht = abmachungenImWeg(await getPlannedWorkoutsByDate(userId, date).then((zs) => zs.map((z) => ({ ...z, detail: z.detail ?? "" }))), op);
+    if (abgemacht.length > 0) {
+      results.push(
+        `Nichts geändert für ${date}: ${abgemacht.map((z) => `"${z.title}"`).join(" und ")} ist mit ihm abgemacht. Von dir aus änderst du das nicht — nenn ihm den Grund mit den Werten und frag ihn.`,
       );
       continue;
     }
@@ -482,6 +558,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
         continue;
       }
       if (zielDatum !== date) {
+
         const bruch = await regelSperre(
           op,
           { date: zielDatum, title: quelle.title, detail: quelle.detail ?? "", sessionTyp: quelle.sessionTyp, durationMin: quelle.durationMin, arbeitMin: quelle.arbeitMin, watchSport: quelle.watchPlan?.sport ?? null },
@@ -638,20 +715,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
         );
         continue;
       }
-      const stand = await holeSperre();
-      if (stand && !stand.sperre.leer) {
-        const verstoss = sperrVerstoss(
-          { date, title: op.title.trim(), detail: op.detail.trim(), sessionTyp: setTyp, durationMin: op.durationMin ?? null, watchSport: op.watchSport ?? null },
-          stand.sperre,
-          { heute: todayIsoZurich(), hauptsport: stand.hauptsport },
-        );
-        if (verstoss) {
-          results.push(
-            `Nichts geändert für ${date}: ${verstoss} Geht es ihm besser, führ ZUERST den Stand nach (manage_injury update oder close) — oder plan etwas, das die Stelle nicht belastet.`,
-          );
-          continue;
-        }
-      }
+
       const setSlot = op.slot ?? "ganztags";
       const bruch = await regelSperre(
         op,
@@ -773,39 +837,22 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   // Abschnitt 4 des Anforderungsdokuments verlangt genau das: "Wiederkehrende
   // Muster werden wie das Trainingsskelett (R-35) als bestaetigte Struktur
   // gespeichert und respektiert."
-  const wiederholungen = operations.filter(
-    (o) => o.jedeWoche && (o.action === "set" || o.action === "clear") && o.date && isValidIsoDate(o.date),
-  );
-  if (wiederholungen.length > 0) {
+  const eintraege: SkelettEintrag[] = ablehnung ? [] : wiederholungsEintraege(operations.filter((o) => o.date && isValidIsoDate(o.date)));
+  if (eintraege.length > 0) {
     try {
-      const eintraege: SkelettEintrag[] = [];
-      for (const op of wiederholungen) {
-        const tag = wochentagKurz(op.date!);
-        if (!tag) continue;
-        eintraege.push({
-          tag,
-          ...(op.slot ? { slot: op.slot } : {}),
-          // 'clear' heisst "an diesem Wochentag ist frei" — die Rolle ist
-          // damit eindeutig, unabhaengig davon, was vorher dort stand.
-          rolle: op.action === "clear" ? "ruhe" : rolleAusSessionTyp(op.sessionTyp, op.title),
-          ...(op.title && op.action === "set" ? { hinweis: op.title.slice(0, 80) } : {}),
-        });
-      }
-      if (eintraege.length > 0) {
-        const vorher = await holeSkelett();
-        const neu = mergeSkelett(vorher, eintraege, [], { quelle: "chat" });
-        await updateAthleteProfile(userId, { trainingSkeleton: neu });
-        // Gemeldet wird, was im Skelett STEHT, nicht was gewuenscht war: eine
-        // Haelfte neben einem Ganztags-Tag wird zum Paar (mergeSkelett), und
-        // ohne diesen Abgleich meldete das Werkzeug auch dann "gespeichert",
-        // wenn die Normalisierung den Eintrag verwarf.
-        const tage = new Set(eintraege.map((x) => x.tag));
-        const liste = (neu?.eintraege ?? [])
-          .filter((x) => tage.has(x.tag))
-          .map((x) => `${x.tag}${x.slot ? " " + x.slot : ""} = ${x.rolle}`)
-          .join(", ");
-        results.push(`Als feste Wochenstruktur gespeichert (${liste}) — gilt ab jetzt in JEDER Woche, nicht nur an diesem Datum.`);
-      }
+      const vorher = await holeSkelett();
+      const neu = mergeSkelett(vorher, eintraege, [], { quelle: "chat" });
+      await updateAthleteProfile(userId, { trainingSkeleton: neu });
+      // Gemeldet wird, was im Skelett STEHT, nicht was gewuenscht war: eine
+      // Haelfte neben einem Ganztags-Tag wird zum Paar (mergeSkelett), und
+      // ohne diesen Abgleich meldete das Werkzeug auch dann "gespeichert",
+      // wenn die Normalisierung den Eintrag verwarf.
+      const tage = new Set(eintraege.map((x) => x.tag));
+      const liste = (neu?.eintraege ?? [])
+        .filter((x) => tage.has(x.tag))
+        .map((x) => `${x.tag}${x.slot ? " " + x.slot : ""} = ${x.rolle}`)
+        .join(", ");
+      results.push(`Als feste Wochenstruktur gespeichert (${liste}) — gilt ab jetzt in JEDER Woche, nicht nur an diesem Datum.`);
     } catch (err) {
       // Der Einzeltag ist bereits geschrieben — eine gescheiterte Struktur
       // darf das nicht mitreissen. Aber EHRLICH sagen, dass die Wiederholung
@@ -910,6 +957,12 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   const umfang = planGeaendert ? await umfangVerletzt(userId, operations) : "";
   const testZiel = planGeaendert ? await testZielVerletzt(userId, operations) : "";
   const zielwert = planGeaendert ? await zielwertVerletzt(userId, operations) : "";
+  const trotzdem = planGeaendert
+    ? genanntText(genannt, {
+        abmachung: !!verstoesse, kraft: !!wochen, sport: !!sportarten, langerLauf: !!langerLauf, rennserie: !!fahrtage,
+        abstand: !!abstand, kraftAbstand: !!kraftAbstand, umfang: !!umfang, test: !!testZiel, zielwert: !!zielwert,
+      })
+    : "";
   for (const s of schutzZuletzt) {
     await schuetzePlannedWorkout(userId, s).catch((err) =>
       console.error(`edit_planned_workouts: "${s.title}" fuer ${userId} nicht geschuetzt:`, err),
@@ -918,7 +971,11 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   return (
     (planGeaendert || markiert
       ? `Direkt im Trainingsplan geändert, ab sofort sichtbar unter «Plan»: ${results.join(" ")}`
-      : `Nichts geändert — keine Operation hat gegriffen: ${results.join(" ")}`) +
+      : ablehnung
+        ? [ablehnung, ...results].join("\n")
+        : `Nichts geändert — keine Operation hat gegriffen: ${results.join(" ")}`) +
+    (markiert && ablehnung ? `\n\n${ablehnung}` : "") +
+    (trotzdem ? `\n\n${trotzdem}` : "") +
     (verstoesse ? `\n\nACHTUNG, gegen eine feste Vereinbarung aus dem Wochenskelett:\n${verstoesse}\nKorrigier das in dieser Antwort, oder sag ihm ausdruecklich, dass es gegen die Abmachung geht und warum.` : "") +
     (regeln ? `\n\nACHTUNG, gegen eine feste Regel des Athleten:\n${regeln}\nKorrigier das in DIESER Antwort (move oder set). Hat er es ausdruecklich so gewollt, sag es ihm.` : "") +
     (krank ? `\n\n${krank}` : "") +
@@ -1392,18 +1449,5 @@ export async function bestEffortRemoveFromWatch(
     console.error(`executePlanEditTool: Watch-Entfernung fehlgeschlagen für Workout ${workout.id} (User ${userId}):`, err);
     await merkeWatchWaisen(userId, [workout]).catch(() => {});
   }
-}
-
-/**
- * Wochentag-Kuerzel aus einem ISO-Datum — nie vom Modell uebernehmen.
- *
- * Bewusst ueber weekdayShortZurich statt ueber `WOCHENTAGE[getUTCDay()]`:
- * getUTCDay() zaehlt ab SONNTAG (0), WOCHENTAGE beginnt aber mit Montag. Der
- * naheliegende Einzeiler haette also jeden Tag um einen verschoben — aus
- * "jeden Mittwoch" waere "jeden Dienstag" geworden, und zwar lautlos.
- */
-function wochentagKurz(iso: string): Wochentag | null {
-  const t = weekdayShortZurich(iso);
-  return (WOCHENTAGE as readonly string[]).includes(t) ? (t as Wochentag) : null;
 }
 

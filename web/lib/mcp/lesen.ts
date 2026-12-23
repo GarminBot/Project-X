@@ -55,6 +55,7 @@ import {
   getRaces,
 } from "../repo";
 import { schwellenHerkunft, sichtbareSchwellen } from "../thresholds";
+import { wetterDerEinheit } from "../wetterPlausibel";
 import { dayRangeZurich, shiftIsoDate, todayIsoZurich, zurichDayKey } from "../time";
 import {
   LAST_ZEILEN,
@@ -246,7 +247,8 @@ export async function einheitDetailText(userId: string, args: Record<string, unk
   if (d?.kraftSaetze?.length) {
     zeilen.push(`- Kraftsätze: ${d.kraftSaetze.slice(0, 30).map((s) => JSON.stringify(s)).join("; ")}`);
   }
-  if (d?.wetter) zeilen.push(`- Wetter: ${JSON.stringify(d.wetter)}`);
+  const wetter = wetterDerEinheit(a);
+  if (wetter) zeilen.push(`- Wetter: ${JSON.stringify(wetter)}`);
   if (a.coachNote) zeilen.push(`- Einordnung des Sniixx-Coachs: ${a.coachNote}`);
   return zeilen.join("\n");
 }

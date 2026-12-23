@@ -46,6 +46,13 @@ function tabellenZeile(abschnitt, kennung) {
   return zeilenVon(abschnitt).some((z) => z.startsWith("| " + kennung + " |"));
 }
 
+/**
+ * Reserviert, nicht verloren: Fynns R-99 bis R-106 (Multisport-Delta vom 06.12.2026) heissen hier
+ * R-112 bis R-119, und das Dokument lag im Repo noch nicht vor (Stand 23.12.2026). Kommt es, faellt
+ * die Nummer hier weg — nie bekommt eine andere Regel eine davon.
+ */
+const RESERVIERT = [112, 113, 114, 115, 116, 117, 118, 119];
+
 test("das Regel-Register ist lueckenlos ab R-01", () => {
   const regeln = registerRegeln();
   assert.ok(regeln.length >= 52, `nur ${regeln.length} Regeln gefunden — Register kaputt?`);
@@ -55,8 +62,11 @@ test("das Regel-Register ist lueckenlos ab R-01", () => {
 
   const fehlend = [];
   for (let i = 1; i <= hoechste; i++) {
+    if (RESERVIERT.includes(i)) continue;
     if (!nummern.has(i)) fehlend.push("R-" + String(i).padStart(2, "0"));
   }
+  assert.deepEqual(RESERVIERT.filter((n) => nummern.has(n)), [], "die Nummer ist vergeben: aus RESERVIERT nehmen");
+  assert.ok(fullFrameworkDoc().includes("**R-112 bis R-119 sind reserviert**"), "die Reservierung steht nicht im Dokument");
   assert.deepEqual(fehlend, [], `Luecke im Register bis R-${hoechste}`);
 
   // Keine Regel doppelt: zwei Zeilen mit derselben ID waeren zwei Aussagen
@@ -93,6 +103,24 @@ test("jede im Code genannte Regel steht auch im Register", () => {
     [],
     "Regel im Code, aber nicht im Register",
   );
+});
+
+test("die Regeln vom 22./23.12.2026 stehen im Register, aber nicht im Auftrag der Planung", () => {
+  const zeile = (id) => zeilenVon(frameworkSection(0)?.inhalt ?? "").find((z) => z.startsWith(`| ${id} |`)) ?? "";
+  assert.match(zeile("R-107"), /Warnsymptome/, "R-107 behaelt ihre Bedeutung (seine neue R-107 ist hier R-120)");
+  for (const [id, wort] of [
+    ["R-120", /Rangfolge/], ["R-121", /Ein Weg/], ["R-122", /Krankheit als Zustand/], ["R-123", /Sperrliste/],
+    ["R-124", /Wiederaufbau/], ["R-125", /Messbare Zielgrössen/], ["R-126", /Plausibilität/], ["R-132", /Eine Auswertung pro Einheit/],
+    ["R-136", /Ausgabe/], ["R-138", /Gesprächsfaden/], ["R-154", /Sauberer Verlauf/],
+  ]) assert.match(zeile(id), wort, id);
+
+  const planung = frameworkDocFuerPlanung();
+  assert.ok(!planung.includes("### 0.8 "), "0.8 gehoert nicht in den Auftrag der Planung");
+  assert.ok(planung.includes("### 0.7 ") && planung.includes("## 1. Kern-Periodisierungsmodell"), "der Schnitt nimmt zu viel mit");
+  assert.ok(planung.includes("| R-81 |"), "die Zeile vor dem Schnitt fehlt");
+  // Was der Planer zum Test und zur Rueckkehr braucht, steht im Abschnitt selbst.
+  assert.ok(planung.includes("**Schwellentempo = Testtempo ÷ 0,95**"), "3.2 ohne die Korrektur vom 22.12.2026");
+  assert.ok(planung.includes("**Krankheit als Zustand (R-122, 22.12.2026):**"), "11.2 ohne den Zustand");
 });
 
 test("die neuen MX-Abschnitte 16.4.5 bis 16.4.9 stehen im Dokument", () => {
@@ -267,7 +295,11 @@ test("der Planer bekommt Abschnitt 19 ohne dessen Quellenliste — und sonst das
   assert.ok(planung.includes("(Frandsen et al. 2025)"), "der Kurzbeleg im Regeltext fehlt");
   assert.ok(planung.includes("**Athletik/Krafttraining (stützt 8.5–8.7):**"), "die uebrige Quellenbasis fehlt");
   assert.ok(planung.includes("**Hinweis für App-Content:**"), "der Hinweis nach der Liste fehlt");
-  const weg = voll.length - planung.length;
+  // Seit dem 23.12.2026 fehlt ausserdem das Register 0.8 (setzt der Code durch) — genau dieser Block.
+  const von = voll.indexOf("\n### 0.8 ");
+  const register08 = voll.slice(von, voll.indexOf("\n---\n", von));
+  assert.ok(register08.split("\n").filter((z) => z.startsWith("| R-")).length >= 35, "0.8 nicht gefunden");
+  const weg = voll.length - planung.length - register08.length;
   assert.ok(weg > 8_000 && weg < 15_000, `entfernt: ${weg} Zeichen — mehr als die Liste oder fast nichts`);
   // Und der Planer liest genau diese Fassung.
   const phasePlan = readFileSync(new URL("../lib/phasePlan.ts", import.meta.url), "utf8");

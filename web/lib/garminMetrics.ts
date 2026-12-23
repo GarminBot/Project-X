@@ -19,8 +19,9 @@
 // Feldnamen-Kandidaten statt ueber ein starres Schema; genau daran sind Schlaf
 // und HRV monatelang gescheitert (Session 16).
 
-import { paceIstPlausibel } from "./thresholds";
-import type { PerformanceSettings } from "@/db/schema";
+import { paceIstPlausibel, type SchwellenFeld } from "./thresholds";
+import { schwellenText, springtZuWeit } from "./schwellenPruefung";
+import type { PerformanceSettings, SchwelleOffen } from "@/db/schema";
 import { GarminRateLimitError } from "garmin-connect-sdk";
 import { garminRawGetAny } from "./garminConnect";
 import { fetchGarminWeekly, gewichtKgAusGarmin, renderSchuhWarnung, type GarminWochenblock } from "./garminWeekly";
@@ -1764,7 +1765,8 @@ export async function uebernehmeSchwellenwerte(
     const zuletztVonGarmin = (aktuell.__garmin as Record<string, number> | undefined) ?? {};
     const garminNeu: Record<string, number> = { ...zuletztVonGarmin };
 
-    const setze = (feld: string, wert: number | null) => {
+    let merkeOffen = false;
+    const setze = (feld: SchwellenFeld, wert: number | null) => {
       if (wert == null || !Number.isFinite(wert) || wert <= 0) return;
       const jetzt = neu[feld];
       // Belegt UND nicht von uns aus Garmin uebernommen = der Athlet (oder der
@@ -1773,7 +1775,27 @@ export async function uebernehmeSchwellenwerte(
         garminNeu[feld] = wert; // trotzdem mitschreiben, sonst waere der naechste Vergleich blind
         return;
       }
+      // Ein Sprung wird nicht still uebernommen (lib/schwellenPruefung.ts, 23.12.2026): der bisherige
+      // Wert gilt weiter, und der Coach fragt einmal nach. `garminNeu` bleibt dabei auf dem alten
+      // Stand — sonst gaelte der gespeicherte Wert beim naechsten Mal als von Hand gesetzt.
+      const offen = { ...((neu.__offen as Record<string, SchwelleOffen> | undefined) ?? {}) };
+      if (jetzt != null && springtZuWeit(feld, jetzt as number, wert)) {
+        const schon = offen[feld];
+        // Hat er den alten Wert bestaetigt oder ist die Frage schon gestellt, nicht noch einmal.
+        if (schon || (aktuell.__bestaetigt as Record<string, number> | undefined)?.[feld] === jetzt) return;
+        offen[feld] = { wert, vorwert: jetzt as number, seit: new Date().toISOString(), quelle: "garmin", grund: `Garmin meldet ${schwellenText(feld, wert)} statt ${schwellenText(feld, jetzt as number)}` };
+        neu.__offen = offen;
+        merkeOffen = true;
+        return;
+      }
       garminNeu[feld] = wert;
+      // Garmin liegt wieder nahe am geltenden Wert: seine eigene Frage hat sich erledigt.
+      if (offen[feld]?.quelle === "garmin") {
+        delete offen[feld];
+        if (Object.keys(offen).length > 0) neu.__offen = offen;
+        else delete neu.__offen;
+        merkeOffen = true;
+      }
       if (jetzt === wert) return;
       neu[feld] = wert;
       geaendert = true;
@@ -1782,7 +1804,7 @@ export async function uebernehmeSchwellenwerte(
     setze("lthrRun", snap.lactateThresholdHr);
     setze("thresholdPaceMinPerKm", snap.lactateThresholdPace);
     const merkeGeaendert = JSON.stringify(garminNeu) !== JSON.stringify(zuletztVonGarmin);
-    if (!geaendert && !merkeGeaendert) return null; // nichts zu schreiben
+    if (!geaendert && !merkeGeaendert && !merkeOffen) return null; // nichts zu schreiben
     neu.__garmin = garminNeu;
     return neu as PerformanceSettings;
   });

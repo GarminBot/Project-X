@@ -39,9 +39,11 @@ import {
   type WettkampfEckdaten,
 } from "@/db/schema";
 import { istWorkoutSlot } from "@/db/schema";
+import { fuerAthleten, pruefeAusgabe } from "./ausgabeFilter";
 import { ohneDokumentVerweise } from "./internesWissen";
 import { STRAVA_QUELLE, stravaAb } from "./stravaGrenze";
 import { nurAusfuehrung } from "./nurAusfuehrung";
+import { imPlanProtokoll } from "./planProtokoll";
 import type { Beschwerde, ErholungEintrag, FundamentEintrag, GarminRunde, GarminZonenMinuten, Leistungskurve, MorgenCheck, MxMessung, SportwechselEreignis, VerfuegbarkeitEintrag } from "@/db/schema";
 import type { ReizDatenZeile } from "./reiz";
 import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
@@ -897,6 +899,32 @@ export async function releaseNotification(userId: string, kind: string, dedupKey
     );
 }
 
+/** Schreibt fertige Versandbelege, ohne Reservierung davor. Was schon da ist, bleibt, wie es ist. */
+export async function vermerkeVersand(userId: string, kind: string, dedupKeys: readonly string[]): Promise<void> {
+  if (dedupKeys.length === 0) return;
+  await db
+    .insert(sentNotifications)
+    .values([...new Set(dedupKeys)].map((dedupKey) => ({ userId, kind, dedupKey, confirmedAt: new Date() })))
+    .onConflictDoNothing();
+}
+
+/** Welche dieser Schluessel schon einen bestaetigten Versand haben. */
+export async function versandBelege(userId: string, kind: string, dedupKeys: readonly string[]): Promise<Set<string>> {
+  if (dedupKeys.length === 0) return new Set();
+  const zeilen = await db
+    .select({ key: sentNotifications.dedupKey })
+    .from(sentNotifications)
+    .where(
+      and(
+        eq(sentNotifications.userId, userId),
+        eq(sentNotifications.kind, kind),
+        inArray(sentNotifications.dedupKey, [...dedupKeys]),
+        isNotNull(sentNotifications.confirmedAt),
+      ),
+    );
+  return new Set(zeilen.map((z) => z.key));
+}
+
 /** Fuer die Admin-Ansicht: was wurde zuletzt ungefragt verschickt? */
 export async function getRecentNotifications(userId: string, limit = 20) {
   return db
@@ -1337,6 +1365,52 @@ export async function getUncoachedRecentActivities(userId: string, days: number,
     .orderBy(activitiesTable.date);
 }
 
+/**
+ * Die Einheiten seit einem Tag, schlank: ohne Detail, Verlauf und Strecke, die je Zeile
+ * mehrere Kilobyte wiegen. Fuer die Frage, ob eine Einheit reif zum Auswerten ist
+ * (lib/auswertungReifAblauf.ts).
+ */
+export async function getEinheitenFuerReife(userId: string, seitIso: string) {
+  return db
+    .select({
+      id: activitiesTable.id,
+      date: activitiesTable.date,
+      title: activitiesTable.title,
+      type: activitiesTable.type,
+      distanceKm: activitiesTable.distanceKm,
+      durationMin: activitiesTable.durationMin,
+      avgHr: activitiesTable.avgHr,
+      avgPaceMinPerKm: activitiesTable.avgPaceMinPerKm,
+      source: activitiesTable.source,
+      startedAt: activitiesTable.startedAt,
+      createdAt: activitiesTable.createdAt,
+      garminDetailAt: activitiesTable.garminDetailAt,
+      coachNote: activitiesTable.coachNote,
+    })
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, gte(activitiesTable.date, seitIso)))
+    .orderBy(desc(activitiesTable.date), desc(activitiesTable.createdAt));
+}
+
+/** Kam seit diesem Zeitpunkt eine Einheit herein, die noch niemand auszuwerten versucht hat? */
+export async function hatFrischeOffeneEinheit(userId: string, seit: Date): Promise<boolean> {
+  const [zeile] = await db
+    .select({ id: activitiesTable.id })
+    .from(activitiesTable)
+    .where(
+      and(
+        eq(activitiesTable.userId, userId),
+        OHNE_STRAVA,
+        isNull(activitiesTable.coachNote),
+        isNull(activitiesTable.coachNoteClaimedAt),
+        ne(activitiesTable.source, MANUAL_SOURCE),
+        gte(activitiesTable.createdAt, seit),
+      ),
+    )
+    .limit(1);
+  return zeile != null;
+}
+
 // (getActivityHrByExternalId ist entfallen: der Garmin-Sync lud damit gezielt
 // Einheiten ohne Ø-Puls nach — genau dieser zweite Abruf desselben Endpunkts
 // ist weggefallen, der Ø-Puls kommt jetzt aus dem Detailabruf.)
@@ -1384,7 +1458,7 @@ export async function getCoachTurn(userId: string): Promise<CoachTurnLog | null>
 }
 
 export async function markActivityCoached(activityId: string, note: string) {
-  await db.update(activitiesTable).set({ coachNote: ohneDokumentVerweise(note) }).where(eq(activitiesTable.id, activityId));
+  await db.update(activitiesTable).set({ coachNote: fuerAthleten(note) }).where(eq(activitiesTable.id, activityId));
 }
 
 // Aktivitäten der letzten `days` Tage inklusive der bereits kommentierten —
@@ -3762,6 +3836,26 @@ export async function getPlannedWorkouts(userId: string) {
     .orderBy(plannedWorkouts.date, slotSortSql);
 }
 
+/** Der Stand ab einem Tag, nur was das Aenderungsprotokoll vergleicht (lib/planProtokoll.ts). Kein Anzeige-Pfad. */
+export async function getPlanStandAb(userId: string, ab: string) {
+  return db
+    .select({
+      id: plannedWorkouts.id,
+      date: plannedWorkouts.date,
+      slot: plannedWorkouts.slot,
+      title: plannedWorkouts.title,
+      detail: plannedWorkouts.detail,
+      sessionTyp: plannedWorkouts.sessionTyp,
+      durationMin: plannedWorkouts.durationMin,
+      arbeitMin: plannedWorkouts.arbeitMin,
+      startTime: plannedWorkouts.startTime,
+      herkunft: plannedWorkouts.herkunft,
+    })
+    .from(plannedWorkouts)
+    .where(and(eq(plannedWorkouts.userId, userId), gte(plannedWorkouts.date, ab)))
+    .orderBy(plannedWorkouts.date, slotSortSql);
+}
+
 /** Mehrere geplante Einheiten auf einmal — fuer den Push auf ein Ziel. */
 export async function getPlannedWorkoutsByIds(userId: string, ids: string[]) {
   if (ids.length === 0) return [];
@@ -3841,16 +3935,24 @@ export async function getPlannedWorkoutsByDate(userId: string, date: string) {
 // Ohne Slot wird der GANZE Tag geleert (beide Einheiten) — das ist die
 // Bedeutung von "clear" im Edit-Werkzeug. Mit Slot nur die eine.
 export async function deletePlannedWorkoutByDate(userId: string, date: string, slot?: string) {
-  await db
-    .delete(plannedWorkouts)
-    .where(
-      and(
-        eq(plannedWorkouts.userId, userId),
-        eq(plannedWorkouts.date, date),
-        ...(slot ? [eq(plannedWorkouts.slot, slot)] : []),
+  await imPlanProtokoll(userId, OHNE_VORGANG("Einheit gestrichen"), () =>
+    db
+      .delete(plannedWorkouts)
+      .where(
+        and(
+          eq(plannedWorkouts.userId, userId),
+          eq(plannedWorkouts.date, date),
+          ...(slot ? [eq(plannedWorkouts.slot, slot)] : []),
+        ),
       ),
-    );
+  );
 }
+
+/**
+ * Wer den Plan schreibt, ohne einen Vorgang zu oeffnen (lib/planProtokoll.ts mitPlanProtokoll),
+ * steht trotzdem im Protokoll — und der Athlet erfaehrt davon.
+ */
+const OHNE_VORGANG = (grund: string) => ({ quelle: "planer" as const, grund, melden: true });
 
 // Ausdrückliche Rückmeldung zu einem geplanten Tag ("den Longrun hab ich
 // nicht gemacht, war krank"). Überstimmt die Ableitung aus den Aktivitäten
@@ -3913,7 +4015,7 @@ export async function verschiebePlannedWorkout(
   const neuesDatum = ziel.date ?? vonDate;
   const neuerSlot = istWorkoutSlot(ziel.slot) ? ziel.slot : vonSlot;
   const datumWechsel = neuesDatum !== vonDate;
-  const rows = await db
+  const rows = await imPlanProtokoll(userId, OHNE_VORGANG("Einheit verschoben"), () => db
     .update(plannedWorkouts)
     .set({
       date: neuesDatum,
@@ -3935,7 +4037,7 @@ export async function verschiebePlannedWorkout(
         eq(plannedWorkouts.slot, vonSlot),
       ),
     )
-    .returning({ id: plannedWorkouts.id });
+    .returning({ id: plannedWorkouts.id }));
   // Anders als Garmin kennen die Fern-Ziele die Uhrzeit (Intervals traegt sie
   // in `start_date_local`) — dort ist also auch eine neue Startzeit am selben
   // Tag eine Aenderung.
@@ -3957,10 +4059,11 @@ export async function verschiebePlannedWorkout(
 // Push, falls der Aufrufer ihn nicht schon entfernt hat (lib/planEditTool.ts).
 // Status "pending_approval" heisst: bereit für die Uhr, Push erfolgt über
 // push_workout_to_watch oder den Button auf /plan.
-export async function setPlannedWorkout(
-  userId: string,
-  date: string,
-  values: {
+export async function setPlannedWorkout(userId: string, date: string, values: PlanWerte): Promise<void> {
+  await imPlanProtokoll(userId, OHNE_VORGANG(values.note ?? "Einheit angepasst"), () => schreibeEinheit(userId, date, values));
+}
+
+type PlanWerte = {
     day: string;
     title: string;
     detail: string;
@@ -3998,8 +4101,9 @@ export async function setPlannedWorkout(
      * unterscheiden, weder im Vergleich noch im Betrieb.
      */
     note?: string | null;
-  },
-) {
+};
+
+async function schreibeEinheit(userId: string, date: string, values: PlanWerte): Promise<void> {
   values = planTexteIntern(values);
   const pinned = values.vereinbart === true;
   const slot = istWorkoutSlot(values.slot) ? values.slot : "ganztags";
@@ -4168,9 +4272,11 @@ function planTexteIntern<T extends { title: string; detail: string; note?: strin
   };
 }
 
-export async function replacePlannedWorkouts(
-  userId: string,
-  workouts: {
+export async function replacePlannedWorkouts(userId: string, workouts: NeueZeile[], fromDate: string): Promise<void> {
+  await imPlanProtokoll(userId, OHNE_VORGANG("Plan neu berechnet"), () => ersetzeZeilen(userId, workouts, fromDate));
+}
+
+type NeueZeile = {
     date: string;
     day: string;
     title: string;
@@ -4190,9 +4296,9 @@ export async function replacePlannedWorkouts(
     arbeitMin?: number | null;
     /** Startzeit "HH:MM", null wenn nur der Tagesabschnitt feststeht. */
     startTime?: string | null;
-  }[],
-  fromDate: string,
-) {
+};
+
+async function ersetzeZeilen(userId: string, workouts: NeueZeile[], fromDate: string) {
   // ── VEREINBARTE TAGE UEBERLEBEN ──────────────────────────────────────────
   //
   // Vorher loeschte diese Funktion ALLES ab fromDate (= heute) und schrieb den
@@ -4300,7 +4406,8 @@ export async function saeeStandardZeilen(
   const einzufuegen = workouts.filter((w) => !belegteTage.has(w.date));
   if (einzufuegen.length === 0) return 0;
 
-  await db.insert(plannedWorkouts).values(
+  // Der Standardrhythmus auf leeren Tagen: im Protokoll, aber keine Nachricht wert.
+  await imPlanProtokoll(userId, { quelle: "planer", grund: "Standardrhythmus auf freien Tagen" }, () => db.insert(plannedWorkouts).values(
     einzufuegen.map(planTexteIntern).map((w) => ({
       userId,
       date: w.date,
@@ -4319,7 +4426,7 @@ export async function saeeStandardZeilen(
       watchPlan: w.watchPlan ?? null,
       watchStatus: w.watchPlan != null ? "pending_approval" : "none",
     })),
-  );
+  ));
   return einzufuegen.length;
 }
 
@@ -4336,7 +4443,7 @@ export async function saeeStandardZeilen(
  * aus der Sportart abgeleitet.
  */
 export async function verwerfeStandardZeilen(userId: string, fromDate: string): Promise<number> {
-  const weg = await db
+  const weg = await imPlanProtokoll(userId, { quelle: "einstellung", grund: "Sportart, Level oder Wochenrhythmus geändert" }, () => db
     .delete(plannedWorkouts)
     .where(
       and(
@@ -4345,7 +4452,7 @@ export async function verwerfeStandardZeilen(userId: string, fromDate: string): 
         eq(plannedWorkouts.herkunft, "standard"),
       ),
     )
-    .returning({ id: plannedWorkouts.id });
+    .returning({ id: plannedWorkouts.id }));
   return weg.length;
 }
 
@@ -4362,16 +4469,18 @@ export async function korrigierePlanStruktur(
   userId: string,
   zeilen: { id: string; day: string; slot: string }[],
 ): Promise<number> {
-  let geaendert = 0;
-  for (const z of zeilen) {
-    const r = await db
-      .update(plannedWorkouts)
-      .set({ day: z.day, slot: z.slot })
-      .where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.id, z.id)))
-      .returning({ id: plannedWorkouts.id });
-    geaendert += r.length;
-  }
-  return geaendert;
+  return imPlanProtokoll(userId, OHNE_VORGANG("Tagesabschnitt richtiggestellt"), async () => {
+    let geaendert = 0;
+    for (const z of zeilen) {
+      const r = await db
+        .update(plannedWorkouts)
+        .set({ day: z.day, slot: z.slot })
+        .where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.id, z.id)))
+        .returning({ id: plannedWorkouts.id });
+      geaendert += r.length;
+    }
+    return geaendert;
+  });
 }
 
 /** Im Gespraech vereinbarte Tage ab heute — Grundlage fuer den Plan-Prompt. */
@@ -6592,9 +6701,15 @@ export async function updateUserName(userId: string, name: string): Promise<void
 }
 
 export async function addCoachMessage(userId: string, role: "user" | "assistant", content: string) {
-  // Was der Coach schreibt, ohne Verweis auf die internen Grundlagen
-  // (lib/internesWissen.ts). Was der Athlet schreibt, bleibt Wort fuer Wort.
-  const text = role === "assistant" ? ohneDokumentVerweise(content) : content;
+  // Was der Coach schreibt, ohne Verweis auf die internen Grundlagen und ohne
+  // Namen aus dem Code (lib/ausgabeFilter.ts). Was der Athlet schreibt, bleibt
+  // Wort fuer Wort.
+  if (role === "user") {
+    await db.insert(coachMessages).values({ userId, role, content });
+    return;
+  }
+  const { text, bereinigt } = pruefeAusgabe(content);
+  if (bereinigt.length > 0) console.warn(`[ausgabefilter] ${userId}: ${bereinigt.join(", ")}`);
   await db.insert(coachMessages).values({ userId, role, content: text });
 }
 

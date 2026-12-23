@@ -21,7 +21,8 @@
 // Reine Rechnung (Satzteile lesen wie lib/testOhneZiel.ts, aber eigenstaendig: dort geht es um den
 // Test, hier um die Zahl im Training).
 
-import type { PerformanceSettings } from "@/db/schema";
+import type { Geraet, PerformanceSettings } from "@/db/schema";
+import { geraetImText, geraetText, schwelleAmGeraet } from "./messbar";
 import { PACE_FAKTOR } from "./uhr/zielUmrechnung";
 import { familieDerPlanzeile } from "./wochenvertrag";
 import { istLeistungstest } from "./testOhneZiel";
@@ -59,10 +60,20 @@ export const TOLERANZ = 0.01;
 
 export type Band = { von: number; bis: number };
 
+export type RadBaender = { ftp: number; baender: Record<ReizBand, Band>; bossi: { grundlast: Band; surges: Band } };
+
 export type Zielbaender = {
-  rad: { ftp: number; baender: Record<ReizBand, Band>; bossi: { grundlast: Band; surges: Band } } | null;
+  rad: RadBaender | null;
+  /** Geraete, die mehr oder weniger zeigen als sein Leistungsmesser (lib/messbar.ts): eigene Baender. */
+  radGeraete?: { geraet: Geraet; baender: RadBaender }[];
   /** Sekunden je km, `von` die schnellere Grenze. */
   lauf: { schwelleSek: number; baender: Partial<Record<ReizBand, Band>> } | null;
+  /**
+   * Warum es in einer Sportart KEINE Zahlen gibt, obwohl eine Schwelle da ist (23.12.2026): die
+   * Schwelle ist in Klaerung (lib/schwellenPruefung.ts), oder der Athlet sieht die Groesse gar nicht
+   * (kein Leistungsmesser, lib/messbar.ts). Dann ist jede Watt- oder Pace-Vorgabe ein Verstoss.
+   */
+  ohne?: { rad?: string; lauf?: string };
 };
 
 const NAME: Record<ReizBand, string> = {
@@ -74,25 +85,14 @@ const NAME: Record<ReizBand, string> = {
   kurzintervall: "Kurzintervalle 30/15, 40/20 (Arbeitsphase)",
 };
 
-/** Die Baender aus den Schwellen — oder null je Sportart, wenn ihr Testwert fehlt. */
-export function zielbaenderAus(s: PerformanceSettings | null | undefined): Zielbaender {
-  const ftp = typeof s?.ftpWatts === "number" && s.ftpWatts > 0 ? s.ftpWatts : null;
-  const pace = typeof s?.thresholdPaceMinPerKm === "number" && s.thresholdPaceMinPerKm > 0 ? s.thresholdPaceMinPerKm : null;
-  let rad: Zielbaender["rad"] = null;
-  if (ftp) {
-    const baender = {} as Record<ReizBand, Band>;
-    let vorher: Band | null = null;
-    for (const art of REIHE) {
-      const [lo, hi] = RAD_ANTEILE[art];
-      let von = Math.round(ftp * lo);
-      const bis = Math.round(ftp * hi);
-      if (vorher && von <= vorher.bis) von = vorher.bis + 1;
-      baender[art] = { von, bis };
-      vorher = baender[art];
-    }
-    const b = (a: readonly [number, number]): Band => ({ von: Math.round(ftp * a[0]), bis: Math.round(ftp * a[1]) });
-    rad = { ftp, baender, bossi: { grundlast: b(BOSSI_ANTEILE.grundlast), surges: b(BOSSI_ANTEILE.surges) } };
-  }
+/** Die Baender aus den Schwellen — oder null je Sportart, wenn ihr Testwert fehlt oder sie gesperrt ist (`ohne`). */
+export function zielbaenderAus(s: PerformanceSettings | null | undefined, ohne: { rad?: string; lauf?: string } = {}): Zielbaender {
+  const ftp = !ohne.rad && typeof s?.ftpWatts === "number" && s.ftpWatts > 0 ? s.ftpWatts : null;
+  const pace = !ohne.lauf && typeof s?.thresholdPaceMinPerKm === "number" && s.thresholdPaceMinPerKm > 0 ? s.thresholdPaceMinPerKm : null;
+  const rad = ftp ? radBaender(ftp) : null;
+  const radGeraete = ftp
+    ? (s?.geraete ?? []).filter((g) => g.sport === "rad" && g.versatzProzent).map((g) => ({ geraet: g, baender: radBaender(schwelleAmGeraet(ftp, g)) }))
+    : [];
   let lauf: Zielbaender["lauf"] = null;
   if (pace) {
     const schwelleSek = Math.round(pace * 60);
@@ -103,7 +103,22 @@ export function zielbaenderAus(s: PerformanceSettings | null | undefined): Zielb
     }
     lauf = { schwelleSek, baender };
   }
-  return { rad, lauf };
+  return { rad, lauf, ...(radGeraete.length > 0 ? { radGeraete } : {}), ...(ohne.rad || ohne.lauf ? { ohne } : {}) };
+}
+
+function radBaender(ftp: number): RadBaender {
+  const baender = {} as Record<ReizBand, Band>;
+  let vorher: Band | null = null;
+  for (const art of REIHE) {
+    const [lo, hi] = RAD_ANTEILE[art];
+    let von = Math.round(ftp * lo);
+    const bis = Math.round(ftp * hi);
+    if (vorher && von <= vorher.bis) von = vorher.bis + 1;
+    baender[art] = { von, bis };
+    vorher = baender[art];
+  }
+  const b = (a: readonly [number, number]): Band => ({ von: Math.round(ftp * a[0]), bis: Math.round(ftp * a[1]) });
+  return { ftp, baender, bossi: { grundlast: b(BOSSI_ANTEILE.grundlast), surges: b(BOSSI_ANTEILE.surges) } };
 }
 
 export function paceText(sek: number): string {
@@ -127,6 +142,13 @@ export function zielbaenderBlock(b: Zielbaender): string {
         ` · Bossi: Grundlast ${wattBand(r.bossi.grundlast)}, Surges ${wattBand(r.bossi.surges)} (das Mittel im VO2max-Band).`,
     );
   }
+  for (const { geraet, baender } of b.radGeraete ?? []) {
+    zeilen.push(
+      `${geraetText(geraet)} → dort gilt ${baender.ftp} W als Schwelle: ` +
+        REIHE.map((art) => `${NAME[art]} ${wattBand(baender.baender[art])}`).join(" · ") +
+        `. Nenn das Gerät im Titel oder am Anfang der Beschreibung, wenn du diese Zahlen nimmst. Seine FTP bleibt ${b.rad?.ftp} W.`,
+    );
+  }
   if (b.lauf) {
     const l = b.lauf;
     zeilen.push(
@@ -135,7 +157,9 @@ export function zielbaenderBlock(b: Zielbaender): string {
         ".",
     );
   }
-  if (zeilen.length === 0) return "";
+  const gesperrt = ohneZeilen(b);
+  if (zeilen.length === 0) return gesperrt.length > 0 ? `## Zielbänder\n${gesperrt.join("\n")}` : "";
+  zeilen.push(...gesperrt);
   return (
     `## Zielbänder (gerechnet aus dem letzten Test)\n${zeilen.join("\n")}\n` +
     `Zielwerte in Einheiten (Watt beim Rad, Pace beim Laufen) NUR aus diesen Bändern, je Reizart ihr Band — rechne keine eigenen. ` +
@@ -143,10 +167,20 @@ export function zielbaenderBlock(b: Zielbaender): string {
   );
 }
 
+/** Je gesperrter Sportart eine Zeile: keine Zahl, und wonach die Vorgabe stattdessen geht. */
+function ohneZeilen(b: Zielbaender): string[] {
+  const out: string[] = [];
+  if (b.ohne?.rad) out.push(`Rad: KEINE Watt und keine % FTP (${b.ohne.rad}). Vorgaben als Puls, sonst als Anstrengung (RPE).`);
+  if (b.ohne?.lauf) out.push(`Laufen: KEINE Pace (${b.ohne.lauf}). Vorgaben als Puls, sonst als Anstrengung (RPE).`);
+  return out;
+}
+
 /** Der Auftrag am Kontextende des Neuaufbaus — kurz, die Zahlen stehen im Block. */
 export function zielwertAuftrag(b: Zielbaender): string {
-  if (!b.rad && !b.lauf) return "";
+  const gesperrt = ohneZeilen(b);
+  if (!b.rad && !b.lauf) return gesperrt.length > 0 ? `\n\nZIELWERTE (gerechnet): ${gesperrt.join(" ")} Eine Zahl daraus zählt als Verstoss.` : "";
   return (
+    (gesperrt.length > 0 ? `\n\nOHNE ZAHL: ${gesperrt.join(" ")}` : "") +
     `\n\nZIELWERTE (gerechnet): Watt- und Pace-Vorgaben harter Einheiten und der Grundlage stammen aus «## Zielbänder», je Reizart ihr Band. ` +
     `Bossi: Grundlast und Surges aus ihren Bändern, das Mittel im VO2max-Band. Eine Zahl ausserhalb ihres Bands zählt als Verstoss.`
   );
@@ -279,7 +313,7 @@ export function zielwertBefunde(
   b: Zielbaender,
   opts: { ab: string; hauptFamilie?: SportFamilie | null },
 ): ZielwertBefund[] {
-  if (!b.rad && !b.lauf) return [];
+  if (!b.rad && !b.lauf && !b.ohne) return [];
   const out: ZielwertBefund[] = [];
   for (const z of zeilen) {
     if (z.date < opts.ab) continue;
@@ -291,10 +325,28 @@ export function zielwertBefunde(
       sportFamilie(watchSportHinweis(z.watchSport ?? undefined)) ??
       opts.hauptFamilie ??
       null;
-    const rad = familie === "rad" ? b.rad : null;
-    const lauf = familie === "lauf" ? b.lauf : null;
-    if (!rad && !lauf) continue;
     const text = `${z.title}. ${z.detail ?? ""}`;
+    // Steht das Geraet im Text, gelten SEINE Baender: 250 W am Rad sind auf einer Rolle, die
+    // 8 % weniger zeigt, 230 W.
+    const amGeraet = familie === "rad" && b.radGeraete ? geraetImText(text, "rad", b.radGeraete.map((g) => g.geraet)) : null;
+    const rad = familie === "rad" ? (b.radGeraete?.find((g) => g.geraet === amGeraet)?.baender ?? b.rad) : null;
+    const lauf = familie === "lauf" ? b.lauf : null;
+    // Gesperrt: hier zaehlt JEDE Zahl, auch im Einfahren — er kann sie nicht sehen, oder sie
+    // kommt aus einer Schwelle, die gerade niemand bestaetigt hat.
+    const grund = familie === "rad" ? b.ohne?.rad : familie === "lauf" ? b.ohne?.lauf : undefined;
+    if (grund) {
+      const zahl = (familie === "rad" ? wattWerte(text, 100) : paceWerte(text))[0];
+      if (zahl) {
+        const groesse = familie === "rad" ? "Watt" : "Pace";
+        out.push({
+          datum: z.date,
+          text: `${kurzDatum(z.date)} "${z.title}": Vorgabe ${zahl.roh}, obwohl es dafür keine ${groesse} geben darf (${grund}). Schreib die Vorgabe als Puls, sonst als Anstrengung (RPE).`,
+          athletenText: `Am ${kurzDatum(z.date)} steht «${zahl.roh}» als Vorgabe. Nimm dafür dein Gefühl: Der Coach stellt die Einheit noch auf Anstrengung um.`,
+        });
+      }
+      continue;
+    }
+    if (!rad && !lauf) continue;
     const bossi = /bossi/i.test(text);
     // Eine lockere Einheit wird nur auf ihrer harten Seite geprueft, egal welches Wort sonst darin
     // steht: «deutlich unter der Schwelle» in einem langsamen Longrun ist kein Schwellenreiz

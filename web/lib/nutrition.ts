@@ -21,6 +21,7 @@ import type { GarminSnapshot } from "./garminMetrics";
 import { entscheideErnaehrung } from "./engines/decision";
 import { ladeEngineSettings } from "./engines/settings";
 import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, HEALTH_CONTEXT_DAYS, merkeTokenSpur } from "./coach";
+import { ladeKrankheitsVorgeschichte } from "./krankheitLaden";
 import { strukturierterAufruf } from "./llm/strukturiert";
 import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS } from "./proaktivVerlauf";
 import { leseVerbrauch } from "./pricing";
@@ -155,6 +156,7 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
   // Dieselbe Quelle wie ueberall: aus dem Zustand, sonst getZyklusTage — nie
   // aus healthDays (60 Tage, RF-08a-Schwelle unerreichbar).
   const zyklusTage = s ? s.zyklusTage : await getZyklusTage(userId);
+  const krankheitsVorher = s ? s.krankheitsVorher : await ladeKrankheitsVorgeschichte(userId);
 
   // An einem Tag mit externer Tagesbilanz (Cronometer ueber Apple Health)
   // duerfen die per Foto/Chat GESCHAETZTEN Einzelmahlzeiten nicht zusaetzlich
@@ -269,7 +271,7 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
     profile.timezone,
   );
 
-  const contextBlock = buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose: null /* bewusst weggelassen: Naehrstoff-Check, Wettkampfzeiten spielen keine Rolle */, activities, healthDays, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, kalender, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday: meals, geplant, mahlzeitenFenster });
+  const contextBlock = buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose: null /* bewusst weggelassen: Naehrstoff-Check, Wettkampfzeiten spielen keine Rolle */, activities, healthDays, krankheitsVorher, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, kalender, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday: meals, geplant, mahlzeitenFenster });
   const response = await strukturierterAufruf({
     userId,
     label: "ernaehrung",

@@ -41,10 +41,12 @@ import { darfProaktiv } from "@/lib/budget";
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { meldeLaufLage } from "@/lib/opsAlarm";
 import { loadOverloadVerdict } from "@/lib/overload";
-import { ladePlanSicht, getPlanAdherence, planRefreshNeed, regeneratePlanFromFullContext } from "@/lib/plan";
+import { PLANPFLEGE, ladePlanSicht, getPlanAdherence, planRefreshNeed, regeneratePlanFromFullContext } from "@/lib/plan";
 import { mitSpur } from "@/lib/llm/kontext";
 import { pflegeFundament } from "@/lib/fundamentPflege";
 import { pflegeBeschwerden } from "@/lib/beschwerdenAblauf";
+import { setzeKrankheitDurch } from "@/lib/krankheitAblauf";
+import { ladeKrankheitsLage } from "@/lib/krankheitLaden";
 import { pflegeQualitaetsWaechter } from "@/lib/qualitaetsWaechterPflege";
 import { pflegeLevelFrage } from "@/lib/levelRueckfragePflege";
 import { pflegeFahrtagFrage } from "@/lib/fahrtagFragePflege";
@@ -55,6 +57,8 @@ import { beschwerdenGeaendertAm } from "@/lib/beschwerden";
 import { planLaufAktion, wochenplanungFaellig } from "@/lib/planFenster";
 import { wochenplanungAnstossen } from "@/lib/wochenplanung";
 import { setzeRegelnImPlanDurch } from "@/lib/festeRegelnNetz";
+import { mitAusloeser } from "@/lib/planAusloeser";
+import { pflegePlanMeldung } from "@/lib/planMeldungPflege";
 import { ergaenzeKraftNetz, erzwingeAbstandImPlan, erzwingeKraftAbstandImPlan, erzwingeTestOhneZielImPlan, streicheKraftAmFahrtagImPlan } from "@/lib/wochenvertragNetz";
 import {
   claimNotification,
@@ -210,6 +214,12 @@ async function lauf() {
       })) {
         console.log(`[plan-review] ${userId}: ${zeile}`);
       }
+      // Dasselbe Netz fuer eine offene Krankheit und den Wiedereinstieg danach (lib/krankheitAblauf.ts):
+      // der Stopp wandert mit jedem Tag ohne Freigabe weiter, ohne dass jemand etwas eintraegt.
+      const krankheit = await ladeKrankheitsLage(userId, heute).catch(() => null);
+      if (krankheit) {
+        for (const zeile of await setzeKrankheitDurch(userId, { heute, lage: krankheit })) console.log(`[plan-review] ${userId}: Krankheit — ${zeile}`);
+      }
       // ── DER QUALITAETS-WAECHTER (lib/qualitaetsWaechter.ts, Fynns Delta vom 14.11.2026) ──
       //
       // Mehr als zehn Tage ohne Reiz ab der Schwelle bei unauffaelligen Signalen: einmal ein
@@ -272,6 +282,8 @@ async function lauf() {
         rennserien,
         // Eine neue oder geaenderte Beschwerde (lib/beschwerden.ts): der Plan folgt ihr.
         beschwerdenGeaendertAm(planProfil.beschwerden),
+        // Die Freigabe nach einer Krankheit (lib/krankheit.ts).
+        krankheit?.freigegebenAm ? new Date(krankheit.freigegebenAm) : null,
       );
 
       // ── DARF DER NEUAUFBAU UEBERHAUPT LAUFEN? ──────────────────────────
@@ -308,7 +320,7 @@ async function lauf() {
         // forcePush bewusst FALSE: hier steht kein Athlet davor, der gerade um
         // etwas gebeten hat. Ob die neuen Einheiten automatisch auf die Uhr
         // wandern, entscheidet allein die Einstellung auf /verbindungen.
-        const result = await regeneratePlanFromFullContext(userId, "automatische Planpflege", false, startedAt + maxDuration * 1000);
+        const result = await mitAusloeser(need.athlet, () => regeneratePlanFromFullContext(userId, PLANPFLEGE, false, startedAt + maxDuration * 1000));
         if (result.ok) {
           regenerated.push(`${userId}: ${need.reason}`);
         } else if ("batchLaeuft" in result && result.batchLaeuft) {
@@ -403,6 +415,12 @@ async function lauf() {
     } catch (err) {
       errors.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);
       gescheitert++;
+    } finally {
+      // ── EINE NACHRICHT ZU ALLEM, WAS OHNE IHN GESCHAH (lib/planMeldung.ts) ──
+      // Am Schluss, auf jedem Weg durch diesen Lauf: was hier und seit dem letzten Lauf am Plan
+      // geaendert wurde. Fester Text aus dem Protokoll, tagsueber, ohne Modell, wirft nie.
+      const meldung = await pflegePlanMeldung(userId, todayIsoZurich());
+      if (meldung) console.log(`[plan-review] ${userId}: ${meldung}`);
     }
       },
     );

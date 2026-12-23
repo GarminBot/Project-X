@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { zielbaenderAus, zielbaenderBlock, zielwertAuftrag, zielwertBefunde, RAD_ANTEILE, LAUF_ANTEILE } from "../lib/zielBaender.ts";
+import { zielbaenderAus, zielbaenderBlock, zielwertAuftrag, zielwertBefunde, BOSSI_ANTEILE, RAD_ANTEILE, LAUF_ANTEILE } from "../lib/zielBaender.ts";
 import { baueWochenKontext } from "../lib/planPruefKontext.ts";
 import { pruefePlan } from "../lib/planSanity.ts";
 import { shiftIsoDate } from "../lib/time.ts";
@@ -148,15 +148,26 @@ test("/plan, Chat und Neuaufbau pruefen gegen dieselben Baender aus dem Pruef-Ko
 });
 
 test("Verdrahtung: Pruef-Kontext, Pruefung, Neuaufbau, Kontext und Edit-Werkzeug", () => {
-  assert.match(lies("../lib/planPruefKontext.ts"), /zielbaender: zielbaenderAus\(sichtbareSchwellen\(profile\.performanceSettings\)\),/);
+  // Seit dem 23.12.2026 mit derselben Sperre wie der Kontext (lib/messbar.ts ohneZielwerteFuer).
+  assert.match(lies("../lib/planPruefKontext.ts"), /const s = sichtbareSchwellen\(profile\.performanceSettings\);[\s\S]{0,260}return zielbaenderAus\(s, ohneZielwerteFuer\(s, einheiten, heute\)\);/);
   assert.match(lies("../lib/planSanity.ts"), /befunde\.push\(\.\.\.pruefeZielwerte\(plan, ctx\)\);/);
   const plan = lies("../lib/plan.ts");
   assert.match(plan, /if \(wochenKontext\.kontext\.zielbaender\) wochenAuftrag \+= zielwertAuftrag\(wochenKontext\.kontext\.zielbaender\);/);
   assert.match(plan, /zielwertBefunde\(r\.workouts, wochenKontext\.kontext\.zielbaender, \{ ab: fenster\.von, hauptFamilie: sportFamilie\(profile\.sport \?\? undefined\) \}\)\.map\(\(b\) => b\.text\)/, "der Zweitversuch zaehlt sie");
-  assert.match(lies("../lib/coach.ts"), /const block = zielbaenderBlock\(zielbaenderAus\(schwellen\)\);/);
+  assert.match(lies("../lib/coach.ts"), /const block = zielbaenderBlock\(zielbaenderAus\(schwellen, ohneZielwerteFuer\(schwellen, einheiten, todayIsoZurich\(\)\)\)\);/);
   assert.match(lies("../lib/coach.ts"), /performanceSettings: schwellen \?\? null,/, "der Chat prueft gegen dieselben Schwellen wie der Block");
   const edit = lies("../lib/planEditTool.ts");
   assert.match(edit, /const zielwert = planGeaendert \? await zielwertVerletzt\(userId, operations\) : "";/);
   assert.match(edit, /ACHTUNG, eine Watt- oder Pace-Vorgabe passt nicht zum letzten Test/);
   assert.match(lies("../lib/wochenvertragNetz.ts"), /export async function zielwertVerstoesseAn\(/);
+});
+
+test("Validator 25: bei Grundlast mit Spitzen liegt das Mittel im Zielband und die Grundlast darunter", () => {
+  // 5-Minuten-Intervall mit drei Spitzen zu 30 s (lib/sessionVarianten.ts): 210 s Grundlast, 90 s Spitze.
+  const mittel = (g, s) => (210 * g + 90 * s) / 300;
+  const [gVon, gBis] = BOSSI_ANTEILE.grundlast;
+  const [sVon, sBis] = BOSSI_ANTEILE.surges;
+  const [von, bis] = RAD_ANTEILE.vo2max;
+  for (const m of [mittel(gVon, sVon), mittel(gBis, sBis)]) assert.ok(m >= von && m <= bis, `Mittel ${m.toFixed(3)} liegt nicht in ${von}–${bis}`);
+  assert.ok(gBis < mittel(gVon, sVon), "auch die hoechste Grundlast liegt unter dem tiefsten Mittel");
 });

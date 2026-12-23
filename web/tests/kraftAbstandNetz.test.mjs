@@ -216,15 +216,18 @@ test("Edit-Werkzeug: bei zwei schweren Tagen in Folge meldet es auch den Tag, de
   assert.equal((await kraftAbstandVerstoesseAn(id, HEUTE, [FR])).length, 0);
 });
 
-test("Edit-Werkzeug: legt der Coach schwere Kraft vor eine harte Einheit, erfaehrt er es in derselben Antwort", { skip: !LOKAL }, async () => {
+// Seit dem 23.12.2026 (lib/planAenderung.ts): zuerst die Rueckfrage, gespeichert erst auf seinen belegten Wunsch.
+test("Edit-Werkzeug: schwere Kraft vor einer harten Einheit wird erst auf seinen Wunsch gespeichert", { skip: !LOKAL }, async () => {
   const { executePlanEditTool } = await import("../lib/planEditTool.ts");
   const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
   const heute = todayIsoZurich();
   const id = await konto();
   await zeile(id, shiftIsoDate(heute, 3), "hit", "VO2max-Intervalle", { slot: "am" });
-  const antwort = await executePlanEditTool(id, {
-    operations: [{ action: "set", date: shiftIsoDate(heute, 2), slot: "pm", title: SCHWER, detail: "Kniebeuge 4x4 @ 80-85 %.", sessionTyp: "kraft", durationMin: 45 }],
-  });
+  const op = { action: "set", date: shiftIsoDate(heute, 2), slot: "pm", title: SCHWER, detail: "Kniebeuge 4x4 @ 80-85 %.", sessionTyp: "kraft", durationMin: 45 };
+  const abgelehnt = await executePlanEditTool(id, { operations: [op] });
+  assert.match(abgelehnt, /^Nichts geändert/);
+  assert.match(abgelehnt, /nie in den 24 h vor/);
+  const antwort = await executePlanEditTool(id, { operations: [{ ...op, aufWunsch: "ich will die Kraft trotzdem dort" }] }, "Nein, ich will die Kraft trotzdem dort.");
   assert.match(antwort, /ACHTUNG, die Kraft liegt jetzt falsch/);
   assert.match(antwort, /nie in den 24 h vor/);
   // Mit zwei Tagen dazwischen sagt das Werkzeug nichts.
@@ -233,6 +236,7 @@ test("Edit-Werkzeug: legt der Coach schwere Kraft vor eine harte Einheit, erfaeh
   const ruhig = await executePlanEditTool(ok, {
     operations: [{ action: "set", date: shiftIsoDate(heute, 2), slot: "pm", title: SCHWER, detail: "Kniebeuge 4x4 @ 80-85 %.", sessionTyp: "kraft", durationMin: 45 }],
   });
+  assert.match(ruhig, /^Direkt im Trainingsplan geändert/);
   assert.doesNotMatch(ruhig, /Kraft liegt jetzt falsch/);
 });
 

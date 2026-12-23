@@ -37,6 +37,7 @@ import {
   type MemoryEntry,
 } from "../repo";
 import { todayIsoZurich, todayRangeZurich } from "../time";
+import { ladeKrankheitsVorgeschichte } from "../krankheitLaden";
 import {
   activityLoad,
   computeAcwr,
@@ -103,6 +104,8 @@ export type AthleteState = {
    * (RF-08a) strukturell unerreichbar. Ohne Einwilligung leer.
    */
   zyklusTage: Awaited<ReturnType<typeof getZyklusTage>>;
+  /** Krankheitstage vor dem Fenster von `healthDays` — eine offene Krankheit endet nicht mit dem Fenster. */
+  krankheitsVorher: Awaited<ReturnType<typeof ladeKrankheitsVorgeschichte>>;
   /** Zyklus-Kategorien der Athletin (lib/zyklusMarker.ts), nur mit Einwilligung. */
   zyklusMarker: Awaited<ReturnType<typeof getZyklusMarker>>;
   races: Awaited<ReturnType<typeof getRaces>>;
@@ -189,7 +192,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
   // kommen, sonst urteilt der Zustand nach einer anderen Reihenfolge als die
   // Anzeige.
   const quellenReihenfolge = await getSourceOrder(userId);
-  const [rawActivities, healthDays, races, memory, mahlzeiten, cfg, garminRow, zyklusTage, zyklusMarker, geplant, verlauf, eigenePrognose, rennserien] = await Promise.all([
+  const [rawActivities, healthDays, races, memory, mahlzeiten, cfg, garminRow, zyklusTage, zyklusMarker, geplant, verlauf, eigenePrognose, rennserien, krankheitsVorher] = await Promise.all([
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS, undefined, quellenReihenfolge),
     getRaces(userId),
@@ -215,6 +218,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     getCoachMessages(userId, 1, 40),
     ladeEigenePrognoseKontext(userId, { heute: today, geburtsjahr: profile.birthYear ?? null }),
     getRennserien(userId),
+    ladeKrankheitsVorgeschichte(userId),
   ]);
   const activities = mergeDuplicateActivities(rawActivities, quellenReihenfolge);
 
@@ -330,6 +334,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     profile,
     activities,
     healthDays,
+    krankheitsVorher,
     zyklusTage,
     zyklusMarker,
     races,

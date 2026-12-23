@@ -39,15 +39,20 @@ import { testOhneZielwert, zielwerteImTest } from "./testOhneZiel";
 import { einheitPasst, setzeRegelnDurch } from "./festeRegelnPruefung";
 import { regelText } from "./festeRegeln";
 import { zielwertBefunde } from "./zielBaender";
-import { sportFamilie, watchSportHinweis } from "./sportFamilie";
+import { sportFamilie } from "./sportFamilie";
 import { KURZAUFZEICHNUNG_MIN } from "./analyticsShaping";
 import { istSprintPivotSport } from "./kraftphase";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
 import { kraftBefund, kraftNetzInhalt, kraftNetzTag, langerLaufBefund, sportBefunde, type NetzKandidat } from "./wochenvertrag";
+import type { PlanOperation } from "./planAenderung";
 import type { NormalisierbarerTag } from "./planNormalize";
+import { mitPlanProtokoll } from "./planProtokoll";
+import { LEICHTE_KRAFT_TITEL, leichteKraftStatt, lockerStattHart } from "./ersatzEinheit";
 import type { Wiedereinstieg } from "./wiedereinstieg";
 import type { FundamentSteuerung } from "./fundament";
+
+export { LEICHTE_KRAFT_MAX_MIN, LEICHTE_KRAFT_TITEL, leichteKraftStatt, lockerStattHart } from "./ersatzEinheit";
 
 type Geladen = Awaited<ReturnType<typeof ladeNetzKontext>>;
 
@@ -61,7 +66,7 @@ async function ladeNetzKontext(userId: string, heute: string) {
     // R-85: in der MX-Rennserie keine Entlastungswoche — dasselbe Soll wie die Planung.
     getRennserien(userId),
   ]);
-  return { profile, races, activities, rennserien, krank: krankheit.lage !== "keine" };
+  return { profile, races, activities, rennserien, krankheit };
 }
 
 const alsPruefbar = (w: {
@@ -152,7 +157,7 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
       heute,
       vergangen: davor.map((w) => ({ ...w, detail: w.detail ?? "" })),
       aktivitaeten: g.activities,
-      krank: g.krank,
+      krankheit: g.krankheit,
       terminTage: aktiveTerminTage(termine),
       rennserien: g.rennserien,
     });
@@ -296,65 +301,6 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
   }
 }
 
-/**
- * Die lockere Einheit an Stelle einer harten, die zu dicht an einem harten Tag lag.
- *
- * Der Text steht im Plan des Athleten: seine Worte, Umlaute, keine Regelnummer. Die
- * Dauer bleibt (eine lange Einheit mit Tempoblöcken bleibt die lange Einheit der
- * Woche, nur ohne die Blöcke), Slot und Startzeit ebenso.
- */
-export function lockerStattHart<T extends NormalisierbarerTag>(z: T): T {
-  const familie = sportFamilie(z.title, watchSportHinweis(z.watchSport));
-  const titel =
-    familie === "lauf" ? "Lockerer Dauerlauf" : familie === "rad" ? "Lockere Ausfahrt" : familie === "schwimmen" ? "Lockeres Schwimmen" : familie === "ski" ? "Lockere Langlauf-Einheit" : "Lockere Einheit";
-  return {
-    ...z,
-    title: titel,
-    // Nur die Ausfuehrung (lib/nurAusfuehrung.ts): warum die harte Einheit weicht, steht
-    // nicht in der Beschreibung — sie wuerde nach der naechsten Verschiebung nicht mehr stimmen.
-    detail: `Locker im Grundlagenbereich, gleichmässig und ohne Tempoanteile.`,
-    sessionTyp: "z1z2",
-    arbeitMin: null,
-  };
-}
-
-/** Der Titel der leichten Krafteinheit — "leicht" darin sagt dem Code die Stufe. */
-export const LEICHTE_KRAFT_TITEL = "Kraft leicht: Beine moderat, Rumpf und Stabilität";
-
-/** So lange dauert die leichte Krafteinheit hoechstens, die an Stelle einer schweren tritt. */
-export const LEICHTE_KRAFT_MAX_MIN = 40;
-
-/**
- * Die leichte Krafteinheit an Stelle einer schweren, die zu dicht vor einer harten
- * Einheit, am Folgetag einer schweren oder zu oft in der Woche lag.
- *
- * Sie bleibt eine Krafteinheit (Typ "kraft") MIT Beinarbeit, nur moderat: sonst haette
- * eine Woche mit ihrer einzigen schweren Einheit danach Rumpf und Mobilitaet, und der
- * Wochenvertrag zaehlte sie trotzdem als Kraft (Pruefer-Befund 16.11.2026). Die Regel
- * meint schwere Lasten ab 80 %; zehn bis zwoelf Wiederholungen mit Reserve gehoeren
- * nicht dazu. Ihr Titel nennt sie leicht: daran liest der Code die Stufe
- * (lib/kraftAbstand.ts). Der Text steht im Plan des Athleten: seine Worte, Umlaute,
- * keine Regelnummer.
- */
-export function leichteKraftStatt<T extends NormalisierbarerTag>(z: T, v: Pick<KraftVerstoss, "art">): T {
-  // Die Nordic Hamstring Curls (Verletzungsschutz der Sprint- und Pivot-Sportarten) sind keine schwere
-  // Beinkraft und bleiben, wo sie standen — ausser am Tag vor einer harten Einheit: dort braeuchte der
-  // Muskelkater der Oberschenkelrueckseite die frischen Beine (Entscheid 16.11.2026). /plan sagt dann,
-  // dass sie in der Woche fehlen.
-  const nordic = v.art !== "vorReiz" && /nordic|hamstring/i.test(`${z.title} ${z.detail ?? ""}`);
-  return {
-    ...z,
-    title: LEICHTE_KRAFT_TITEL,
-    detail:
-      `Moderate Kraft statt schwerer Lasten, ohne Sprünge: Kniebeuge oder Beinpresse und Ausfallschritte, 2–3 Sätze zu 10–12 Wiederholungen mit mittlerem Gewicht (drei Wiederholungen bleiben übrig), ` +
-      `dazu Rumpf (Unterarmstütz, Seitstütz, Dead Bug) und Mobilität für Hüfte und Sprunggelenk.` +
-      (nordic ? ` Dazu die Nordic Hamstring Curls wie geplant.` : ""),
-    sessionTyp: "kraft",
-    durationMin: typeof z.durationMin === "number" ? Math.min(z.durationMin, LEICHTE_KRAFT_MAX_MIN) : z.durationMin,
-    arbeitMin: null,
-  };
-}
-
 function ersetzeZeile<T extends NormalisierbarerTag>(
   zeilen: T[],
   kand: NetzKandidat,
@@ -376,8 +322,8 @@ function ersetzeZeile<T extends NormalisierbarerTag>(
   return [...rest, neu as T];
 }
 
-/** Der Stand in der Datenbank als Wochenbilanz — eine Stelle fuer das naechtliche Netz und das Edit-Werkzeug. */
-async function ladeBilanzen(userId: string, heute: string) {
+/** Der Stand in der Datenbank als Wochenbilanz — eine Stelle fuer das naechtliche Netz, das Edit-Werkzeug und die Vorpruefung (lib/planAenderungNetz.ts). */
+export async function ladeBilanzen(userId: string, heute: string) {
   const g = await ladeNetzKontext(userId, heute);
   const [rows, termine] = await Promise.all([
     getPlannedWorkouts(userId),
@@ -391,7 +337,7 @@ async function ladeBilanzen(userId: string, heute: string) {
     heute,
     vergangen: rows.filter((w) => w.date < heute).map((w) => ({ ...w, detail: w.detail ?? "" })),
     aktivitaeten: g.activities,
-    krank: g.krank,
+    krankheit: g.krankheit,
     terminTage: aktiveTerminTage(termine),
     rennserien: g.rennserien,
   });
@@ -403,6 +349,16 @@ async function ladeBilanzen(userId: string, heute: string) {
   const geplant = rows.filter((w) => w.date >= heute && w.herkunft !== "standard");
   const bilanzen = wochenBilanzenFuer(geplant.map(alsPruefbar), pruef.kontext);
   return { g, rows, pruef, bilanzen, termine };
+}
+
+const alsLastpruefung = (userId: string, grund: string, fn: () => Promise<void>) => mitPlanProtokoll(userId, { quelle: "lastpruefung", grund, melden: true }, fn);
+
+/**
+ * Bricht die Aenderung eines Netzes eine Abmachung oder die Sicherheit, setzt es aus
+ * (lib/planAenderungNetz.ts). Dynamisch geladen: jene Datei rechnet mit ladeBilanzen von hier.
+ */
+async function brichtVorgabe(userId: string, op: PlanOperation, heute: string): Promise<string | null> {
+  return (await import("./planAenderungNetz")).brichtVorgabe(userId, op, heute);
 }
 
 /**
@@ -470,11 +426,16 @@ export async function erzwingeAbstandImPlan(userId: string, heute: string): Prom
           arbeitMin: alt.arbeitMin ?? null,
         },
       );
+      const konflikt = await brichtVorgabe(userId, { action: "set", date: alt.date, slot: alt.slot ?? "ganztags", title: neu.title, detail: neu.detail, sessionTyp: "z1z2", durationMin: alt.durationMin ?? undefined }, heute);
+      if (konflikt) {
+        hinweise.push(`${g.datum}: Abstand harter Tage ausgesetzt — das braeche eine Vorgabe: ${konflikt}`);
+        continue;
+      }
       // Liegt die harte Einheit schon auf der Uhr, wird sie dort vorher entfernt
       // (dieselbe Reihenfolge wie im Edit-Werkzeug und im Kraft-Netz).
       const { bestEffortRemoveFromWatch } = await import("./planEditTool");
       await bestEffortRemoveFromWatch(userId, alt);
-      await setPlannedWorkout(userId, alt.date, {
+      await alsLastpruefung(userId, "Zwei harte Einheiten lagen zu nah beieinander.", () => setPlannedWorkout(userId, alt.date, {
         day: weekdayShortZurich(alt.date),
         title: neu.title,
         detail: neu.detail,
@@ -488,7 +449,7 @@ export async function erzwingeAbstandImPlan(userId: string, heute: string): Prom
         // Nicht vereinbart: das setzt eine Regel durch, nicht der Athlet.
         vereinbart: false,
         note: "Angepasst: Abstand harter Tage",
-      });
+      }));
       hinweise.push(`${g.datum}: harte Einheit "${g.vorher}" wird locker — sie lag zu dicht an einem harten Tag.`);
     }
   }
@@ -586,9 +547,20 @@ export async function erzwingeKraftAbstandImPlan(userId: string, heute: string):
         },
         { art: g.art },
       );
+      const konflikt = await brichtVorgabe(userId, { action: "set", date: alt.date, slot: alt.slot ?? "ganztags", title: neu.title, detail: neu.detail, sessionTyp: "kraft", durationMin: neu.durationMin }, heute);
+      if (konflikt) {
+        hinweise.push(`${g.datum}: Kraft-Abstand ausgesetzt — das braeche eine Vorgabe: ${konflikt}`);
+        continue;
+      }
       const { bestEffortRemoveFromWatch } = await import("./planEditTool");
       await bestEffortRemoveFromWatch(userId, alt);
-      await setPlannedWorkout(userId, alt.date, {
+      const warum =
+        g.art === "vorReiz"
+          ? "Schwere Kraft lag zu nah vor einer harten Einheit."
+          : g.art === "folgetag"
+            ? "Schwere Kraft lag an zwei Tagen in Folge."
+            : "In der Woche lagen zu viele schwere Krafttage.";
+      await alsLastpruefung(userId, warum, () => setPlannedWorkout(userId, alt.date, {
         day: weekdayShortZurich(alt.date),
         title: neu.title,
         detail: neu.detail,
@@ -606,7 +578,7 @@ export async function erzwingeKraftAbstandImPlan(userId: string, heute: string):
             : g.art === "folgetag"
               ? "Angepasst: schwere Kraft an zwei Tagen in Folge"
               : "Angepasst: zu viele schwere Krafttage in der Woche",
-      });
+      }));
       hinweise.push(`${g.datum}: schwere Krafteinheit "${g.vorher}" wird leicht (${g.art}).`);
     }
   }
@@ -649,7 +621,7 @@ export async function erzwingeTestOhneZielImPlan(userId: string, heute: string):
     // Die Schritte auf der Uhr koennen den Zielwert tragen: vorher entfernen, sie entstehen beim naechsten Push neu.
     const { bestEffortRemoveFromWatch } = await import("./planEditTool");
     await bestEffortRemoveFromWatch(userId, alt);
-    await setPlannedWorkout(userId, alt.date, {
+    await mitPlanProtokoll(userId, { quelle: "planer", grund: "Ein Leistungstest braucht keine Zielvorgabe, sonst deckelt sie das Ergebnis.", melden: true }, () => setPlannedWorkout(userId, alt.date, {
       day: weekdayShortZurich(alt.date),
       title: alt.title,
       detail: neu,
@@ -660,7 +632,7 @@ export async function erzwingeTestOhneZielImPlan(userId: string, heute: string):
       arbeitMin: alt.arbeitMin ?? null,
       vereinbart: false,
       note: "Angepasst: Test ohne Zielwert",
-    });
+    }));
     hinweise.push(`${alt.date}: Zielwert aus dem Test "${alt.title}" gestrichen.`);
   }
   return hinweise;
@@ -771,10 +743,12 @@ export async function streicheKraftAmFahrtagImPlan(userId: string, heute: string
     const alt = amTag.find((w) => w.id === weg.id && !w.pinned && w.title === weg.title);
     if (!alt) continue;
     await bestEffortRemoveFromWatch(userId, alt);
-    await deletePlannedWorkoutByDate(userId, alt.date, alt.slot);
-    if ((await getPlannedWorkoutsByDate(userId, alt.date)).length === 0) {
-      await setPlannedWorkout(userId, alt.date, { day: weekdayShortZurich(alt.date), watchPlan: null, vereinbart: false, note: "Angepasst: keine Kraft am Fahrtag", ...TAG_OHNE_KRAFT });
-    }
+    await alsLastpruefung(userId, "Am Fahrtag steht keine Kraft.", async () => {
+      await deletePlannedWorkoutByDate(userId, alt.date, alt.slot);
+      if ((await getPlannedWorkoutsByDate(userId, alt.date)).length === 0) {
+        await setPlannedWorkout(userId, alt.date, { day: weekdayShortZurich(alt.date), watchPlan: null, vereinbart: false, note: "Angepasst: keine Kraft am Fahrtag", ...TAG_OHNE_KRAFT });
+      }
+    });
     hinweise.push(`${alt.date}: Krafteinheit "${alt.title}" gestrichen — am Fahrtag steht keine Kraft.`);
   }
   return hinweise;
@@ -848,6 +822,11 @@ export async function ergaenzeKraftNetz(userId: string, heute: string): Promise<
       hinweise.push(`${kand.datum}: Kraft-Netz ausgesetzt — der Tag hat sich waehrend des Laufs geaendert.`);
       continue;
     }
+    const konflikt = await brichtVorgabe(userId, { action: "set", date: kand.datum, title: inhalt.title, detail: inhalt.detail, sessionTyp: inhalt.sessionTyp, durationMin: inhalt.durationMin }, heute);
+    if (konflikt) {
+      hinweise.push(`${kand.datum}: Kraft-Netz ausgesetzt — das braeche eine Vorgabe: ${konflikt}`);
+      continue;
+    }
     if (kand.modus === "ersetzt") {
       const alt = jetzt[0];
       // Eine lockere Einheit, die schon auf der Uhr liegt, wird dort vorher entfernt —
@@ -858,7 +837,7 @@ export async function ergaenzeKraftNetz(userId: string, heute: string): Promise<
         await bestEffortRemoveFromWatch(userId, alt);
       }
     }
-    await setPlannedWorkout(userId, kand.datum, {
+    await mitPlanProtokoll(userId, { quelle: "planer", grund: "Der Woche fehlte eine Krafteinheit.", melden: true }, () => setPlannedWorkout(userId, kand.datum, {
       day: weekdayShortZurich(kand.datum),
       title: inhalt.title,
       detail: inhalt.detail,
@@ -872,7 +851,7 @@ export async function ergaenzeKraftNetz(userId: string, heute: string): Promise<
       // Die Herkunft fuer den Coach-Kontext ("Individuell (aus …)"). Bis zum 12.11.2026
       // "Rollend ergaenzt" — gerollt wird seither nicht mehr.
       note: "Ergaenzt: Kraft-Untergrenze der Woche",
-    });
+    }));
     hinweise.push(`${kand.datum}: Kraft ergaenzt (${kand.modus === "ersetzt" ? "an Stelle einer lockeren Einheit" : kand.modus === "ruhetag" ? "an einem zweiten Ruhetag" : "freier Tag"}).`);
   }
   return hinweise;

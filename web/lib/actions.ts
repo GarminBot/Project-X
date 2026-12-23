@@ -20,6 +20,7 @@ import { istVorbereitungstyp } from "./mx";
 import { baueStreckenprofil } from "./gpx";
 import { deriveNutritionTargets, refreshDailyNutritionTarget } from "./nutritionStore";
 import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
+import { mitPlanProtokoll } from "./planProtokoll";
 import { nurRegelnUndMakroplan } from "./skeleton";
 import { sportwechselGrund } from "./sportwechsel";
 import { planeNachStreckeNeu, stosseStreckensucheAn } from "./streckenSucheAblauf";
@@ -1039,7 +1040,9 @@ export async function clearCustomPlanAction() {
   await clearPins(user.sub);
   // Ab heute leeren; die vergangenen Tage bleiben als Aufzeichnung stehen
   // (Soll-Ist-Vergleich, siehe lib/plan.ts getPlanAdherence).
-  await replacePlannedWorkouts(user.sub, [], todayIsoZurich());
+  await mitPlanProtokoll(user.sub, { quelle: "einstellung", grund: "Auf /plan zum Standardplan zurückgesetzt" }, () =>
+    replacePlannedWorkouts(user.sub, [], todayIsoZurich()),
+  );
   // Auch die vom Coach zuletzt bestimmte Phase zurücksetzen — sonst bliebe
   // nach der Rückkehr zum Standardplan ein veralteter AI-Phasen-Titel stehen,
   // der nicht mehr zum jetzt wieder generischen Plan passt (siehe

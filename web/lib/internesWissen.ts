@@ -296,8 +296,15 @@ export function ohneEszett(text: string): string {
  * Ende zurueck, bis klar ist, ob dort ein Verweis beginnt — die letzten
  * Woerter und eine offene Klammer. Ein Verweis ueber eine Lieferung hinweg
  * ("R-" | "52") kommt so nie halb beim Athleten an.
+ *
+ * Seit dem 23.12.2026 mit waehlbarem Filter und Schnitt: der Web-Chat schickt
+ * denselben Weg entlang auch Werkzeug- und Feldnamen durch (lib/ausgabeFilter.ts).
+ * `teilFilter` gilt fuer den laufenden Text: haengt ein Satz davon ab, was noch kommt, haelt er
+ * ihn zurueck, statt etwas zu zeigen, das am Schluss anders dasteht.
  */
-export function verweisFilter(): { schreib(delta: string): string; ende(): string; neustart(): void } {
+export function verweisFilter(
+  { filter = ohneDokumentVerweise, teilFilter = filter, schnitt: schnittStelle = sichererSchnitt }: { filter?: (text: string) => string; teilFilter?: (text: string) => string; schnitt?: (roh: string) => number } = {},
+): { schreib(delta: string): string; ende(): string; neustart(): void } {
   let roh = "";
   let raus = "";
   const ausgeben = (fertig: string): string => {
@@ -316,10 +323,10 @@ export function verweisFilter(): { schreib(delta: string): string; ende(): strin
       // gefilterten Ganzen uebereinstimmt: "Das" darf nicht hinaus, solange
       // dahinter "Framework" steht — der Ersatz aendert den Artikel ("Die
       // Trainingslehre"). Sonst ein Wort weiter vorn versuchen.
-      const ganz = ohneDokumentVerweise(roh);
-      let schnitt = sichererSchnitt(roh);
+      const ganz = filter(roh);
+      let schnitt = schnittStelle(roh);
       for (let versuch = 0; versuch < 6 && schnitt > 0; versuch++) {
-        const teil = ohneDokumentVerweise(roh.slice(0, schnitt));
+        const teil = teilFilter(roh.slice(0, schnitt));
         if (ganz.startsWith(teil)) return ausgeben(teil);
         schnitt = roh.lastIndexOf(" ", schnitt - 1);
         while (schnitt > 0 && /\s/.test(roh[schnitt - 1])) schnitt--;
@@ -327,7 +334,7 @@ export function verweisFilter(): { schreib(delta: string): string; ende(): strin
       return "";
     },
     ende(): string {
-      const fertig = ohneDokumentVerweise(roh);
+      const fertig = filter(roh);
       if (fertig.startsWith(raus)) return ausgeben(fertig);
       // Selten: ab der ersten Abweichung der Rest des sauberen Texts.
       let i = 0;

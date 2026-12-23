@@ -1304,6 +1304,15 @@ export type Beschwerde = {
   testAb?: string;
   /** An diesem Tag ging die Empfehlung zur Abklaerung hinaus (einmal je Beschwerde). */
   abklaerungEmpfohlenAm?: string;
+  /** Wie oft die Stelle bis zu diesem Eintrag zurueckkam (lib/beschwerdeRueckkehr.ts rechnet es aus dem Verlauf). */
+  rueckfaelle?: number;
+  /** Seit diesem Tag wartet die Intensitaet auf eine Abklaerung (zweiter Rueckfall innert 8 Wochen). */
+  abklaerungOffenSeit?: string;
+  /** An diesem Tag hat der Athlet die Abklaerung durch eine Fachperson bestaetigt, mit dem Ergebnis in seinen Worten. */
+  abgeklaertAm?: string;
+  abgeklaertText?: string;
+  /** Der laengste Lauf in den Wochen vor der Verletzung, in Minuten — bis dorthin fuehrt der Wiederaufbau. */
+  laengsteVorherMin?: number;
 };
 
 /** Worueber eine feste Regel spricht (lib/festeRegeln.ts). */
@@ -1586,6 +1595,29 @@ export type WatchPlan = {
 };
 
 export type ZoneCeilings = { z1Max?: number; z2Max?: number; z3Max?: number; z4Max?: number };
+/**
+ * Ein Geraet und was es zeigt (lib/messbar.ts, R-125, seit dem 23.12.2026). `versatzProzent`:
+ * so viel weniger (−) oder mehr (+) zeigt es als der Leistungsmesser, an dem die Schwelle bestimmt ist.
+ */
+export type Geraet = {
+  sport: "rad" | "lauf";
+  name?: string;
+  ort?: "drinnen" | "draussen";
+  misst?: ("watt" | "tempo" | "puls_brustgurt" | "puls_handgelenk" | "nichts")[];
+  versatzProzent?: number;
+  seit: string;
+};
+/** Ein neuer Schwellenwert, der auf eine Rueckfrage wartet (lib/schwellenPruefung.ts, seit dem 23.12.2026). */
+export type SchwelleOffen = {
+  wert: number;
+  /** Der Wert, der bis zur Klaerung gilt. Aendert er sich, ist die Frage erledigt. */
+  vorwert: number | null;
+  /** Wann die Frage entstand (ISO-Zeit): bestaetigen kann er erst mit einer Nachricht danach. */
+  seit: string;
+  quelle: "test" | "garmin" | "apple";
+  protokoll?: string;
+  grund: string;
+};
 export type PerformanceSettings = {
   ftpWatts?: number;
   lthrRide?: number;
@@ -1627,7 +1659,12 @@ export type PerformanceSettings = {
    * dass jeder Weg es loeschen muss. Fynns Delta vom 14.11.2026: pro Athlet dasselbe Protokoll.
    */
   ftpProtokoll?: { protokoll: string; wert: number };
-  paceProtokoll?: { protokoll: string; wert: number };
+  /** `faktor` seit dem 23.12.2026: womit gerechnet wurde. Ohne ihn galt beim 20-min-Lauftest noch 0.98. */
+  paceProtokoll?: { protokoll: string; wert: number; faktor?: number };
+  /** Neue Werte, die auf eine Rueckfrage warten, je Feld (lib/schwellenPruefung.ts). */
+  __offen?: Record<string, SchwelleOffen>;
+  /** Was seine Geraete zeigen, samt Versatz (lib/messbar.ts). Gesetzt vom Coach auf seine Aussage. */
+  geraete?: Geraet[];
   /**
    * Die Tests mit Protokoll, aelteste zuerst, hoechstens zwoelf (lib/fortschrittspfad.ts): daran misst
    * der Fortschrittspfad eines Ziels ohne Wettkampfdatum, ob der Athlet im Pfad liegt. Geschrieben
@@ -2674,6 +2711,12 @@ export type TagesDetail = {
    * Infektzeichen offen (lib/krankheit.ts).
    */
   symptomfrei?: true;
+  /**
+   * Wann er sich gesund gemeldet hat (Zeitstempel ISO), auf dem Tag, an dem er es SAGTE. Die
+   * Entwarnung kann einen frueheren Tag nennen ("seit Montag beschwerdefrei"); die Freigabe
+   * nach 48 h rechnet mit dem Tag der Aussage.
+   */
+  gesundGemeldetAm?: string;
   /** Er hat gesagt, dass seine Brust-, Atem- oder Herzbeschwerden aerztlich abgeklaert sind. */
   arztAbgeklaert?: true;
   /** Herz- und Gesundheits-Ereignisse der Watch, als Klartext mit Uhrzeit. */
@@ -5135,5 +5178,39 @@ export const garminPushEingang = pgTable(
   (t) => [
     index("garmin_push_eingang_offen").on(t.userId, t.naechsterVersuchAm),
     index("garmin_push_eingang_alter").on(t.empfangenAm),
+  ],
+);
+
+/**
+ * Das Aenderungsprotokoll des Plans (23.12.2026): was sich an einer geplanten Einheit geaendert
+ * hat, von wem und warum. Geschrieben ausschliesslich von lib/planProtokoll.ts. Der Grund steht
+ * als Satz da, wie man ihn dem Athleten sagt; `konflikt` nennt, was dabei in Kauf genommen wurde.
+ */
+export const planAenderungen = pgTable(
+  "plan_aenderungen",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** athlet, trainer, krankheit, beschwerde, coach, lastpruefung, planer, einstellung (lib/aenderungsQuelle.ts). */
+    quelle: text("quelle").notNull(),
+    /** Stufe der Rangfolge, 1 (Sicherheit) bis 5 (Optimierung). */
+    stufe: integer("stufe").notNull(),
+    grund: text("grund").notNull(),
+    konflikt: text("konflikt"),
+    /** neu, geaendert, verschoben, entfernt. */
+    art: text("art").notNull(),
+    datum: text("datum").notNull(),
+    slot: text("slot").notNull(),
+    vorher: jsonb("vorher").$type<import("@/lib/planProtokoll").ProtokollInhalt | null>(),
+    nachher: jsonb("nachher").$type<import("@/lib/planProtokoll").ProtokollInhalt | null>(),
+    /** Leer, solange der Athlet von einer Aenderung ohne ihn noch nichts weiss (lib/planMeldung.ts). */
+    gemeldetAm: timestamp("gemeldet_am", { withTimezone: true }),
+  },
+  (t) => [
+    index("plan_aenderungen_datum").on(t.userId, t.datum),
+    index("plan_aenderungen_offen").on(t.userId).where(sql`${t.gemeldetAm} is null`),
   ],
 );

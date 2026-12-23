@@ -17,6 +17,7 @@ const LOKAL = /@(localhost|127\.0\.0\.1)/.test(process.env.DATABASE_URL ?? "");
 process.env.ENCRYPTION_KEY ??= "0".repeat(64);
 
 const { schwellenWidersprueche, schwellenWiderspruchBlock, MIN_MINUTEN } = await import("../lib/schwellenWiderspruch.ts");
+const { schwelleAusTest } = await import("../lib/thresholds.ts");
 
 const lauf = (date, durationMin, pace, hr) => ({ date, type: "running", durationMin, avgPaceMinPerKm: pace, avgHr: hr });
 const rad = (date, durationMin, hr) => ({ date, type: "cycling", durationMin, avgPaceMinPerKm: null, avgHr: hr });
@@ -36,6 +37,18 @@ test("Schwellenpace zu langsam: so schnell gelaufen und dabei locker", () => {
   assert.equal(schwellenWidersprueche({ thresholdPaceMinPerKm: 6.0 }, [lauf("2026-11-12", 30, 5.6, null)]).length, 1, "7 % schneller ohne Puls");
   // Kuerzer als MIN_MINUTEN zaehlt nicht.
   assert.deepEqual(schwellenWidersprueche({ thresholdPaceMinPerKm: 7.01, lthrRun: 179 }, [lauf("2026-11-14", MIN_MINUTEN - 1, 5.0, 140)]), []);
+});
+
+test("ein 20-Minuten-Test ohne Puls widerspricht nie der Schwelle, die aus ihm stammt", () => {
+  for (let sek = 180; sek <= 420; sek++) {
+    const roh = Math.round((sek / 60) * 100) / 100;
+    const { wert } = schwelleAusTest("thresholdPaceMinPerKm", roh, "20min_lauf");
+    assert.ok(wert > roh, "Vorbedingung: der Test ist schneller als die Schwelle");
+    const einheit = { date: "2026-12-22", type: "Laufen", title: "Test", durationMin: 20, avgHr: null, avgPaceMinPerKm: roh };
+    assert.deepEqual(schwellenWidersprueche({ thresholdPaceMinPerKm: wert }, [einheit]), [], `${roh} → ${wert}`);
+  }
+  // Klar schneller bleibt ein Widerspruch.
+  assert.equal(schwellenWidersprueche({ thresholdPaceMinPerKm: 5 }, [{ date: "2026-12-22", type: "Laufen", durationMin: 20, avgHr: null, avgPaceMinPerKm: 4.6 }]).length, 1);
 });
 
 test("Schwellenpuls zu tief: so lange darueber haelt niemand", () => {

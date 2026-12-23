@@ -37,6 +37,7 @@ import {
   type AthleteProfile,
 } from "./repo";
 import { shiftIsoDate, todayIsoZurich, todayRangeZurich } from "./time";
+import { ladeKrankheitsVorgeschichte } from "./krankheitLaden";
 import { LAST_ZEILEN } from "./trainingLoad";
 import type { GarminSnapshot } from "./garminMetrics";
 import { ladeEigenePrognoseKontext } from "./eigenePrognoseLaden";
@@ -64,6 +65,8 @@ export type KontextBausteine = {
    * Ohne Einwilligung ist die Liste leer.
    */
   zyklusTage: Awaited<ReturnType<typeof getZyklusTage>>;
+  /** Krankheitstage vor dem Fenster von `healthDays` (lib/krankheitLaden.ts). */
+  krankheitsVorher: Awaited<ReturnType<typeof ladeKrankheitsVorgeschichte>>;
 };
 
 export type BausteinOptionen = {
@@ -92,7 +95,7 @@ export async function ladeKontextBausteine(
   const profile = opts.profile ?? (await getAthleteProfile(userId));
   const mahlzeitFenster = todayRangeZurich();
 
-  const [activities, healthDays, races, abgesagteRaces, memory, garminRow, mealsToday, planZeilen, zyklusTage, eigenePrognose] = await Promise.all([
+  const [activities, healthDays, races, abgesagteRaces, memory, garminRow, mealsToday, planZeilen, zyklusTage, eigenePrognose, krankheitsVorher] = await Promise.all([
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
@@ -107,6 +110,7 @@ export async function ladeKontextBausteine(
     getPlannedWorkouts(userId),
     getZyklusTage(userId),
     ladeEigenePrognoseKontext(userId, { heute: todayIsoZurich(), geburtsjahr: profile.birthYear ?? null }),
+    ladeKrankheitsVorgeschichte(userId),
   ]);
 
   // NACH den Wettkaempfen: die Auflösung braucht sie, und sie hier
@@ -127,6 +131,7 @@ export async function ladeKontextBausteine(
     kalender,
     sicht,
     zyklusTage,
+    krankheitsVorher,
   };
 }
 

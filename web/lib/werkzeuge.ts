@@ -15,6 +15,7 @@
  */
 
 import type { Sport } from "./framework";
+import { STARTWERTE } from "./startwerte";
 import { computeMonotonyStrain } from "./trainingLoad";
 import { metLaufen, metRad, metPauschal } from "./tdee";
 
@@ -52,28 +53,29 @@ export function parseDezimal(input: string): number | null {
 
 /**
  * 3.2, Laufen ohne Laktatgeraet: "Primaer: 30-min-Zeitfahren, Auswertung nur
- * letzte 20 Minuten. Alternative: reiner 20-min-Test, dann Korrekturfaktor
- * ~98 % der Durchschnittswerte, da All-out-20min sonst leicht zu hoch
- * ausfaellt." Der Faktor gilt fuer Pace UND Puls ("der Durchschnittswerte").
+ * letzte 20 Minuten. Alternative: reiner 20-min-Test", dann Tempo durch 0.95 und
+ * Puls mal 0.98 (Fynns Korrektur vom 22.12.2026; vorher 0.98 fuer beides, rund
+ * 8 bis 10 s/km zu schnell). Dieselben Zahlen wie im Coach: lib/startwerte.ts.
  */
-export const LAUF_20MIN_FAKTOR = 0.98;
+export const LAUF_20MIN_FAKTOR_TEMPO = STARTWERTE.testfaktoren.lauf20MinTempo;
+export const LAUF_20MIN_FAKTOR_PULS = STARTWERTE.testfaktoren.lauf20MinPuls;
 
 /** 3.2, Radsport: "Falls ein 20-min-Test gefahren wird: 95 % der Durchschnittsleistung als FTP." */
-export const RAD_20MIN_FAKTOR = 0.95;
+export const RAD_20MIN_FAKTOR = STARTWERTE.testfaktoren.rad20MinLeistung;
 
 export type LaufFeldtest = { schwellenpaceSek: number; lthr: number | null; variante: "30" | "20" };
 
 /**
  * Schwellenpace und Schwellenpuls aus dem Laufen-Feldtest.
  * 30-min-Variante: die Werte der LETZTEN 20 Minuten sind die Schwelle.
- * 20-min-Variante: Tempo (nicht Pace!) und Puls mal 0.98 — eine langsamere
+ * 20-min-Variante: Tempo (nicht Pace!) mal 0.95, Puls mal 0.98 — eine langsamere
  * Pace ist eine hoehere Sekundenzahl, deshalb wird die Pace GETEILT.
  */
 export function laufFeldtest(variante: "30" | "20", paceSek: number, hf: number | null): LaufFeldtest {
-  const f = variante === "20" ? LAUF_20MIN_FAKTOR : 1;
+  const ganz = variante === "20";
   return {
-    schwellenpaceSek: Math.round(paceSek / f),
-    lthr: hf == null ? null : Math.round(hf * f),
+    schwellenpaceSek: Math.round(paceSek / (ganz ? LAUF_20MIN_FAKTOR_TEMPO : 1)),
+    lthr: hf == null ? null : Math.round(hf * (ganz ? LAUF_20MIN_FAKTOR_PULS : 1)),
     variante,
   };
 }

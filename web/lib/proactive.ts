@@ -318,6 +318,15 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
   } catch (err) {
     console.error(`Beschwerden-Sperre fuer ${userId} fehlgeschlagen:`, err);
   }
+  // Ebenso eine Krankheit und der Wiedereinstieg danach (lib/krankheitAblauf.ts): Symptome aus
+  // Apple Health kommen ohne Werkzeug, und der Stopp wandert mit jedem Tag ohne Freigabe. Wirft nie.
+  const { setzeKrankheitDurch } = await import("./krankheitAblauf");
+  await setzeKrankheitDurch(userId);
+  // Was sich an HEUTE geaendert hat, erfaehrt er heute (lib/planMeldungPflege.ts). Den Rest meldet der
+  // Planlauf dreimal am Tag. Wirft nie, ohne offene Aenderung eine kleine Abfrage.
+  const { pflegePlanMeldung } = await import("./planMeldungPflege");
+  const planMeldung = await pflegePlanMeldung(userId, todayIsoZurich(), { nurWennHeute: true });
+  if (planMeldung) console.log(`Proaktiv ${userId}: ${planMeldung}`);
 
   // ── Aufhol-Netz fuer die Uhr ─────────────────────────────────────────────
   // Bereitstehende Einheiten ("pending_approval") koennen liegenbleiben, wenn
@@ -645,6 +654,13 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
       out.briefing = "fehler";
       console.error(`Morgengruss für ${userId} fehlgeschlagen:`, err);
     }
+  }
+
+  // ── Die Frage nach der Krankheit, wenn keine Morgennachricht sie stellt (lib/krankheitsFrage.ts) ──
+  const { frageAnStelleDerMorgennachricht, pflegeKrankheitsFrage } = await import("./krankheitsFrage");
+  if (frageAnStelleDerMorgennachricht(out.briefing, aktuelleStunde)) {
+    const gefragt = await pflegeKrankheitsFrage(userId, todayIso);
+    if (gefragt) console.log(`Krankheits-Nachfrage ${userId}: ${gefragt}`);
   }
 
   // ── Sync-Anstoss (lib/syncAnstoss.ts) ────────────────────────────────────

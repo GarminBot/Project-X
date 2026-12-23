@@ -11,7 +11,7 @@ import { mergeDuplicateActivities } from "./analyticsShaping";
 import { darfProaktiv } from "./budget";
 import { datumLang } from "./freischaltung";
 import { fundamentSteuerungAus } from "./fundament";
-import { normalisiereBeschwerden, sperreAus } from "./beschwerden";
+import { normalisiereBeschwerden, sperrtEinheiten } from "./beschwerden";
 import type { Level, Race } from "./framework";
 import { ladeKrankheitsLage } from "./krankheitLaden";
 import { getFundamentEinhaltung } from "./plan";
@@ -85,9 +85,9 @@ export async function pflegeQualitaetsWaechter(
         heute,
         beschwerden: normalisiereBeschwerden(profile.beschwerden),
       }),
-      krank: krankheit != null && krankheit.lage !== "keine",
+      krank: krankheit != null && krankheit.zustand !== "frei",
       pause: wiedereinstiegAus(einheiten.map((e) => e.date), heute).lage !== "keiner",
-      beschwerde: !sperreAus(normalisiereBeschwerden(profile.beschwerden), heute).leer,
+      beschwerde: sperrtEinheiten(profile.beschwerden, heute),
       belastungsWarnung: a.belastungsWarnung,
       fundament: fundament.laeuft,
       level: profile.level,

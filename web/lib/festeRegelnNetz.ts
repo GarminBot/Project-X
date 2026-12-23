@@ -19,6 +19,7 @@ import { fahrtageAusserPlan } from "./planPruefKontext";
 import { ladeGemeinsameTermine } from "./partnerRepo";
 import { aktiveTerminTage } from "./partnerTermine";
 import type { NormalisierbarerTag } from "./planNormalize";
+import { mitPlanProtokoll } from "./planProtokoll";
 import { deletePlannedWorkoutByDate, getActivities, getAthleteProfile, getPlannedWorkouts, getPlannedWorkoutsByDate, getRaces, setPlannedWorkout } from "./repo";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
 import { LAST_ZEILEN } from "./trainingLoad";
@@ -131,11 +132,14 @@ export async function setzeRegelnImPlanDurch(userId: string, heute: string, nurT
     const grund = regel ? regelText(regel) : "feste Regel";
     await bestEffortRemoveFromWatch(userId, alt);
     const basis = { day: weekdayShortZurich(alt.date), slot: alt.slot ?? "ganztags", vereinbart: false, note: `Angepasst: ${grund}`.slice(0, 120) };
+    const vorgang = { quelle: "athlet" as const, grund: `Deine feste Regel: ${grund}`, melden: true };
     if (!nachher) {
-      await deletePlannedWorkoutByDate(userId, alt.date, alt.slot);
-      if ((await getPlannedWorkoutsByDate(userId, alt.date)).length === 0) {
-        await setPlannedWorkout(userId, alt.date, { ...basis, slot: "ganztags", title: "Ruhetag", detail: "Kein Training an diesem Tag.", watchPlan: null, sessionTyp: "ruhe", durationMin: 0 });
-      }
+      await mitPlanProtokoll(userId, vorgang, async () => {
+        await deletePlannedWorkoutByDate(userId, alt.date, alt.slot);
+        if ((await getPlannedWorkoutsByDate(userId, alt.date)).length === 0) {
+          await setPlannedWorkout(userId, alt.date, { ...basis, slot: "ganztags", title: "Ruhetag", detail: "Kein Training an diesem Tag.", watchPlan: null, sessionTyp: "ruhe", durationMin: 0 });
+        }
+      });
       hinweise.push(`${alt.date}: "${alt.title}" gestrichen — feste Regel des Athleten: ${grund}.`);
       continue;
     }
@@ -145,7 +149,7 @@ export async function setzeRegelnImPlanDurch(userId: string, heute: string, nurT
         : nachher.sessionTyp === "z1z2" && vorher.sessionTyp !== "z1z2"
           ? lockerStattHart(alsTag(alt))
           : leichteKraftStatt(alsTag(alt), { art: "folgetag" });
-    await setPlannedWorkout(userId, alt.date, {
+    await mitPlanProtokoll(userId, vorgang, () => setPlannedWorkout(userId, alt.date, {
       ...basis,
       title: neu.title,
       detail: neu.detail,
@@ -153,7 +157,7 @@ export async function setzeRegelnImPlanDurch(userId: string, heute: string, nurT
       sessionTyp: neu.sessionTyp ?? alt.sessionTyp,
       durationMin: neu.durationMin ?? null,
       arbeitMin: neu.arbeitMin ?? null,
-    });
+    }));
     hinweise.push(`${alt.date}: "${alt.title}" angepasst — feste Regel des Athleten: ${grund}.`);
   }
   return hinweise;

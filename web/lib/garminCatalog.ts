@@ -327,7 +327,7 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     verwendetIn:
       "lib/garminActivityDetail.ts fetchGarminActivityDetail (einmalig pro Einheit) -> activities.garminDetail (Feld \"Wetter\") -> activities.garminDetail.wetter",
     luecke:
-      "Gespeichert, aber bewusst nicht im Chat-Kontext gerendert — Temperatur und Wind erklaeren einen hohen Puls nur im Einzelfall. Der Coach kommt ueber die Datenbank daran, wenn eine Einheit auffaellig war. Einheiten-Falle abgefangen: Garmin liefert die Temperatur in der Kontoeinheit, Werte ueber 45 werden als Fahrenheit umgerechnet.",
+      "Gespeichert, aber bewusst nicht im Chat-Kontext gerendert — Temperatur und Wind erklaeren einen hohen Puls nur im Einzelfall. Der Coach kommt ueber die Datenbank daran, wenn eine Einheit auffaellig war. Einheiten-Falle: dieser Endpunkt liefert IMMER Fahrenheit, auch metrischen Konten — celsius() rechnet deshalb jeden Wert um (seit 23.12.2026), aeltere Zeilen deutet lib/wetterPlausibel.ts beim Lesen.",
   },
   {
     id: "get_activity_gear",

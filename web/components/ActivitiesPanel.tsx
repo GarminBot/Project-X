@@ -8,6 +8,7 @@ import { classifySport } from "@/lib/trainingLoad";
 import { frequenzName } from "@/lib/einheitDetail";
 import { berechneExecution } from "@/lib/execution";
 import { ortszeitAusStempel } from "@/lib/time";
+import { wetterDerEinheit } from "@/lib/wetterPlausibel";
 import { darfAufUhr, hatSpur, type Route } from "@/lib/route";
 import FormatierterText from "@/components/FormatierterText";
 import { RouteBild } from "@/components/RouteBild";
@@ -439,7 +440,8 @@ function ActivityDetailModal({
   // Die Spalte zuerst (quellen-agnostisch, seit Migration 0091), das jsonb als
   // Rueckfall fuer aeltere Garmin-Zeilen.
   const kcal = activity.calories ?? d?.kalorien ?? null;
-  const wetter = d?.wetter;
+  // Umgerechnet, wo der alte Garmin-Weg Fahrenheit abgelegt hat, und ohne Wetter bei Einheiten unter Dach.
+  const wetter = wetterDerEinheit(activity);
   const wetterText = wetter
     ? [
         wetter.tempC != null ? `${Math.round(wetter.tempC)} °C` : null,

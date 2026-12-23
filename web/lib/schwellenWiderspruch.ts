@@ -35,8 +35,14 @@ export const MIN_MINUTEN = 20;
 export const LANG_MINUTEN = 60;
 /** Unter diesem Anteil des Schwellenpulses ist eine Einheit locker. */
 export const PULS_LOCKER_ANTEIL = 0.9;
-/** Ohne Puls: so viel schneller als die Schwellenpace (Anteil der Pace). */
-export const PACE_SPIELRAUM = 0.05;
+/**
+ * Ohne Puls: so viel schneller als die Schwellenpace (Anteil der Pace).
+ *
+ * Muss ueber dem Abzug der Testprotokolle liegen: seit dem 23.12.2026 ergibt ein 20-Minuten-Test
+ * eine Schwellenpace, die 5 % langsamer ist als der Test selbst (lib/thresholds.ts, Faktor 0.95).
+ * Mit 5 % Spielraum widersprach damit je nach Rundung der Test dem Wert, der aus ihm stammt.
+ */
+export const PACE_SPIELRAUM = 0.06;
 /** Ein Ø-Puls von 20 bis 60 Minuten darf so weit ueber der Schwelle liegen (Anteil). */
 export const PULS_SPIELRAUM = 0.03;
 

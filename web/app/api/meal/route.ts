@@ -61,8 +61,10 @@ export async function POST(req: Request) {
     });
     return Response.json(analysis);
   } catch (err) {
+    // Nie die rohe Meldung: sie nennt das Modell und Statuscodes (R-154, 23.12.2026).
+    console.error("Mahlzeit-Analyse fehlgeschlagen:", err);
     return Response.json(
-      { error: err instanceof Error ? err.message : "Analyse fehlgeschlagen" },
+      { error: "Das Foto konnte ich gerade nicht auswerten. Versuch es nochmal." },
       { status: 500 },
     );
   }

@@ -12,6 +12,7 @@
 // wichtiger ist die Echtheit (app/api/webhooks/garmin). Abmeldung und Freigaben
 // lassen sich nachfragen, und das passiert auch.
 
+import type { GarminActivityDetail } from "@/db/schema";
 import { frischesToken, ZugangBeendetError } from "./anbieterZugang";
 import { GarminApiFehler, holeGarminNutzerId, holeGarminRechte } from "./garmin";
 import {
@@ -101,6 +102,7 @@ import {
 } from "./repo";
 import { dayRangeZurich } from "./time";
 import { classifySport } from "./trainingLoad";
+import { uebernommenesWetter } from "./wetterPlausibel";
 
 /** Der Zyklus. Liegt ohne die eigene Einwilligung nirgends, auch nicht im Eingang. */
 const ZYKLUS = "mct";
@@ -399,10 +401,15 @@ async function verarbeiteAufzeichnung(zeile: EingangsZeile, e: Eintrag | undefin
     if (!teil) continue;
     const a = await werteAus(teil.nachrichten, { type: ziel.type, settings, startZeit: ziel.startedAt });
     // Was schon da war und die Datei nicht traegt, bleibt stehen: das Geraet aus
-    // der Meldung, oder das Wetter vom alten Weg.
-    const altesDetail = istObj(ziel.garminDetail) ? { ...ziel.garminDetail } : {};
+    // der Meldung, oder das Wetter vom alten Weg. Das Wetter in °C: der alte Weg
+    // hat Fahrenheit abgelegt, und erkennbar ist das nur an der Startzeit, die hier
+    // gleich ueberschrieben wird (23.12.2026, lib/wetterPlausibel.ts).
+    const altesDetail: GarminActivityDetail = istObj(ziel.garminDetail)
+      ? { ...ziel.garminDetail, wetter: uebernommenesWetter({ date: ziel.startedAt?.slice(0, 10), garminDetail: ziel.garminDetail as GarminActivityDetail }) }
+      : {};
     delete altesDetail.versuche;
     delete altesDetail.nurZusammenfassung;
+    if (!altesDetail.wetter) delete altesDetail.wetter;
     const geraet = geraetAus(e);
     const da = await setActivityGarminDetail(userId, ziel.externalId, { ...(geraet ? { geraet } : {}), ...altesDetail, ...a.detail }, {
       erledigt: true,

@@ -151,9 +151,12 @@ test("Edit-Werkzeug: macht der Coach eine Woche zu voll, erfaehrt er es in derse
   for (let i = 0; i < 7; i++) {
     await setPlannedWorkout(id, shiftIsoDate(naechste, i), { day: "x", title: "Lockerer Dauerlauf", detail: "Locker.", sessionTyp: "z1z2", durationMin: 30, note: "Test" });
   }
-  const antwort = await executePlanEditTool(id, {
-    operations: [{ action: "set", date: shiftIsoDate(naechste, 6), title: "Langer Lauf", detail: "180 Min ruhig.", sessionTyp: "z1z2", durationMin: 180 }],
-  });
+  // Seit dem 23.12.2026 (lib/planAenderung.ts): zuerst die Rueckfrage mit den Werten, gespeichert erst auf seinen Wunsch.
+  const op = { action: "set", date: shiftIsoDate(naechste, 6), title: "Langer Lauf", detail: "180 Min ruhig.", sessionTyp: "z1z2", durationMin: 180 };
+  const abgelehnt = await executePlanEditTool(id, { operations: [op] });
+  assert.match(abgelehnt, /^Nichts geändert/);
+  assert.match(abgelehnt, /hoechstens \d+ Min \(realer Schnitt der letzten vier Wochen 200 Min, \+30 Min je Woche\)/);
+  const antwort = await executePlanEditTool(id, { operations: [{ ...op, aufWunsch: "drei Stunden, das passt schon" }] }, "drei Stunden, das passt schon");
   assert.match(antwort, /ACHTUNG, der Wochenumfang passt jetzt nicht zu dem, was der Athlet zuletzt trainiert hat/);
   assert.match(antwort, /hoechstens \d+ Min \(realer Schnitt der letzten vier Wochen 200 Min, \+30 Min je Woche\)/);
 });

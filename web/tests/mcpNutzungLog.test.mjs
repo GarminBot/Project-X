@@ -22,9 +22,12 @@ test("merkeNutzung: die Logzeile nennt die Ursache, nicht nur «Failed query»",
   } finally {
     console.error = alt;
   }
-  assert.equal(zeilen.length, 1, "wirft nie, loggt einmal");
+  // Node schreibt seine Warnungen («(node:123) …») auch ueber console.error. Unter Last fiel die zum
+  // Modultyp in dieses Fenster, und der Test zaehlte zwei Zeilen (23.12.2026).
+  const eigene = zeilen.filter((z) => !/^\(node:\d+\)/.test(z));
+  assert.equal(eigene.length, 1, `wirft nie, loggt einmal: ${zeilen.join(" || ")}`);
   // Die Ursache (Text der Datenbank) steht vor dem aeusseren "Failed query".
-  assert.ok(!zeilen[0].startsWith("[MCP] Nutzung nicht vermerkt: Failed query"), `die Ursache fehlt: ${zeilen[0]}`);
-  assert.ok(zeilen[0].indexOf(" — Failed query") > "[MCP] Nutzung nicht vermerkt: ".length, zeilen[0]);
-  assert.match(zeilen[0], /Failed query/, "der aeussere Text bleibt dabei");
+  assert.ok(!eigene[0].startsWith("[MCP] Nutzung nicht vermerkt: Failed query"), `die Ursache fehlt: ${eigene[0]}`);
+  assert.ok(eigene[0].indexOf(" — Failed query") > "[MCP] Nutzung nicht vermerkt: ".length, eigene[0]);
+  assert.match(eigene[0], /Failed query/, "der aeussere Text bleibt dabei");
 });

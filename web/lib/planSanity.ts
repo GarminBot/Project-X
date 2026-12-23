@@ -42,6 +42,10 @@ import { zielwertBefunde, type Zielbaender } from "./zielBaender";
 import { sportFamilie } from "./sportFamilie";
 import { arbeitszeitBefunde, type ArbeitszeitStand } from "./arbeitszeit";
 import { pflichtterminBefunde, type PflichtTermin } from "./pflichttermin";
+import { krankheitsVerstoss } from "./krankheitSperre";
+import type { KrankheitsLage } from "./krankheit";
+import { gemachteSlots, sperrBefund, type Sperre } from "./beschwerden";
+import type { SportFamilie } from "./sportFamilie";
 import { formenDerZeile, monotonieBefunde, type Disziplin, type FamilienWoche, type FamilienZeile } from "./einheitenFamilien";
 import { fahrtageOhnePlanB } from "./fahrtagPlanB";
 import { fahrtagTrotzAbsage } from "./verfuegbarkeit";
@@ -112,7 +116,7 @@ export function athletenZeile(b: Pick<Befund, "art" | "stufe" | "text" | "athlet
 export type Befund = {
   /** Womit der Athlet den Befund verknuepfen kann. */
   datum?: string;
-  art: "tempo" | "puls" | "volumen" | "dauer" | "struktur" | "kontinuitaet" | "tonalitaet" | "intensitaet" | "kraft" | "umfang" | "test" | "zielwert" | "arbeitszeit" | "pflichttermin";
+  art: "tempo" | "puls" | "volumen" | "dauer" | "struktur" | "kontinuitaet" | "tonalitaet" | "intensitaet" | "kraft" | "umfang" | "test" | "zielwert" | "arbeitszeit" | "pflichttermin" | "gesundheit";
   /** Eine Zeile im Klartext, ohne Fachjargon. */
   text: string;
   /**
@@ -151,6 +155,8 @@ export type Befund = {
    * leicht machen darf (`netzZiel: null` heisst, sie steht fest).
    */
   kraftAbstand?: { art: "amFahrtag" | "vorReiz" | "folgetag" | "zuOft"; datum: string; reizDatum: string | null; netzZiel: string | null };
+  /** Bricht eine feste Regel des Athleten (lib/festeRegeln.ts) — das Chat-Werkzeug prueft sie je Operation selbst. */
+  festeRegel?: true;
   /** Der Befund kommt aus einer vereinbarten Wochenzahl (Skelett, wochenregeln). */
   wochenregel?: "qualitaet" | "vo2max" | "sport" | "langerLauf";
   /** Nur bei wochenregel "sport": welche Sportart (SPORTS-Kennung) — /plan zeigt je Sportart einen Hinweis. */
@@ -430,6 +436,10 @@ export type PruefKontext = {
   zielbaender?: Zielbaender | null;
   /** Die Pflichttermine von Dritten (lib/pflichttermin.ts): die zwei Tage davor ohne harte Einheit. */
   pflichttermine?: readonly PflichtTermin[];
+  /** Validator 21 (lib/krankheitSperre.ts): die Krankheitslage von heute. null = nicht bekannt. */
+  krankheit?: { lage: KrankheitsLage; hauptsport: string | null; heuteGemacht: ReadonlyMap<SportFamilie, number> } | null;
+  /** Validator 22 und 23 (lib/beschwerden.ts, lib/beschwerdeRueckkehr.ts): was gemeldete Beschwerden heute sperren. */
+  beschwerden?: { sperre: Sperre; hauptsport: string | null; heuteGemacht: ReadonlyMap<SportFamilie, number> } | null;
   /** Die Verfuegbarkeit je Fahrtag (lib/verfuegbarkeit.ts): an einem abgesagten Tag kein Fahrtag. Fehlt = keine. */
   verfuegbarkeit?: unknown;
   /**
@@ -541,6 +551,8 @@ export function pruefePlan(
   befunde.push(...pruefeZielwerte(plan, ctx));
   befunde.push(...pruefeArbeitszeit(plan, ctx));
   befunde.push(...pruefePflichttermine(plan, ctx));
+  befunde.push(...pruefeKrankheit(plan, ctx));
+  befunde.push(...pruefeBeschwerden(plan, ctx));
 
   if (realitaet.einheiten === 0) return befunde;
 
@@ -1053,6 +1065,50 @@ function pruefeArbeitszeit(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
  * Eine harte Einheit in den zwei Tagen vor einem Pflichttermin (lib/pflichttermin.ts). Eine
  * Warnung: der Termin ist nicht verschiebbar, also weicht die Einheit.
  */
+/**
+ * Validator 21 (R-122): solange eine Krankheit offen ist oder der Wiedereinstieg laeuft, steht keine
+ * Einheit ueber der erlaubten Stufe im Plan. Der Code ersetzt sie auf jedem Schreibweg
+ * (lib/krankheitAblauf.ts); ein Befund hier heisst, dass ein Weg daran vorbeiging.
+ */
+function pruefeKrankheit(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  const k = ctx.krankheit;
+  const heute = ctx.wochen?.heute;
+  if (!k || !heute) return [];
+  const gemacht = gemachteSlots(plan, { heute, hauptsport: k.hauptsport, heuteGemacht: k.heuteGemacht });
+  return plan.flatMap((z) => {
+    const text = krankheitsVerstoss(z, k.lage, { heute, gemacht });
+    if (!text) return [];
+    return [
+      {
+        datum: z.date,
+        art: "gesundheit" as const,
+        stufe: "warnung" as const,
+        text,
+        athletenText: `«${z.title}» ist mehr, als ${k.lage.lage === "keine" ? "im Wiedereinstieg nach deiner Krankheit" : "vor deiner Freigabe"} vorgesehen ist.`,
+      },
+    ];
+  });
+}
+
+/**
+ * Validator 22 (Sperrliste) und 23 (Wiederaufbau), dazu jede andere Sperre einer Beschwerde: der
+ * Code ersetzt die Zeile auf jedem Schreibweg (lib/beschwerdenAblauf.ts), ein Befund hier heisst,
+ * dass ein Weg daran vorbeiging. Die Uebungen, die der Athlet ausgeschlossen hat, prueft
+ * lib/festeRegelnPruefung.ts.
+ */
+function pruefeBeschwerden(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  const b = ctx.beschwerden;
+  const heute = ctx.wochen?.heute;
+  if (!b || !heute || b.sperre.leer) return [];
+  const gemacht = gemachteSlots(plan, { heute, hauptsport: b.hauptsport, heuteGemacht: b.heuteGemacht });
+  return plan.flatMap((z) => {
+    // Was heute schon gemacht ist, ist kein Auftrag mehr — aber nur diese Einheit, nicht der ganze Tag.
+    if (z.date === heute && gemacht.has(z.slot ?? "ganztags")) return [];
+    const befund = sperrBefund(z, b.sperre, { heute, hauptsport: b.hauptsport });
+    return befund ? [{ datum: z.date, art: "gesundheit" as const, stufe: "warnung" as const, ...befund }] : [];
+  });
+}
+
 function pruefePflichttermine(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
   if (!ctx.pflichttermine?.length || plan.length === 0) return [];
   const ab = ctx.wochen?.heute ?? plan.map((t) => t.date).sort()[0];
@@ -1099,6 +1155,7 @@ function pruefeFesteRegeln(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
   if (!regeln?.length || !ctx.wochen) return [];
   return regelVerstoesse(abstandZeilen(plan, ctx), regeln, { heute: ctx.wochen.heute, fahrtage: ctx.wochen.fahrtage }).map((v) => ({
     datum: v.datum,
+    festeRegel: true as const,
     art: "struktur" as const,
     stufe: "fehler" as const,
     text: v.text,

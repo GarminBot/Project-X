@@ -41,13 +41,15 @@ test("die Hauptsportart ist vorausgewaehlt, die anderen stehen im Menue", () => 
 });
 
 test("Feldtest: die Faktoren aus 3.2", () => {
-  assert.equal(w.LAUF_20MIN_FAKTOR, 0.98);
+  // Seit dem 23.12.2026 getrennt: Tempo 0.95, Puls 0.98 (vorher 0.98 fuer beides).
+  assert.equal(w.LAUF_20MIN_FAKTOR_TEMPO, 0.95);
+  assert.equal(w.LAUF_20MIN_FAKTOR_PULS, 0.98);
   assert.equal(w.RAD_20MIN_FAKTOR, 0.95);
   // 30-Minuten-Variante: die letzten 20 Minuten SIND die Schwelle.
   assert.deepEqual(w.laufFeldtest("30", 285, 172), { schwellenpaceSek: 285, lthr: 172, variante: "30" });
-  // 20-Minuten-Variante: Tempo mal 0.98 — die Pace wird LANGSAMER (geteilt), der Puls kleiner.
+  // 20-Minuten-Variante: Tempo mal 0.95 — die Pace wird LANGSAMER (geteilt), der Puls kleiner.
   const t = w.laufFeldtest("20", 285, 172);
-  assert.equal(t.schwellenpaceSek, Math.round(285 / 0.98));
+  assert.equal(t.schwellenpaceSek, Math.round(285 / 0.95));
   assert.ok(t.schwellenpaceSek > 285, "die 20-Minuten-Pace muss langsamer werden, nicht schneller");
   assert.equal(t.lthr, Math.round(172 * 0.98));
   assert.equal(w.laufFeldtest("20", 285, null).lthr, null);

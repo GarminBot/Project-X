@@ -52,7 +52,7 @@ Ohne Laktatmessgerät ist fürs Laufen ein Feldtest der Weg. Er braucht keine Zu
 2. **Test:** 30 Minuten Zeitfahren, gleichmässig eingeteilt.
 3. **Auswertung:** Durchschnittspace und Durchschnittspuls nur aus den letzten 20 Minuten. Die ersten 10 Minuten fallen weg, weil sich der Körper in dieser Anfangsphase noch nicht eingependelt hat.
 
-**Die 20-Minuten-Variante:** Wenn die Zeit knapp ist, geht auch ein reiner 20-Minuten-Test, bei dem die ganze Dauer zählt. Weil ein voller 20-Minuten-Test leicht zu hoch ausfällt, rechnest du mit etwa 98 % der Durchschnittswerte. Die 30-Minuten-Variante ist methodisch sauberer, die 20-Minuten-Variante spart Zeit.
+**Die 20-Minuten-Variante:** Wenn die Zeit knapp ist, geht auch ein reiner 20-Minuten-Test, bei dem die ganze Dauer zählt. Weil du 20 Minuten schneller laufen kannst als eine Stunde, rechnest du um: Dein Schwellentempo ist rund 5 % langsamer als das Testtempo, dein Schwellenpuls liegt bei etwa 98 % des Durchschnittspulses. Die 30-Minuten-Variante ist methodisch sauberer, die 20-Minuten-Variante spart Zeit.
 
 **Mit Laktatmessgerät:** Hier ist ein submaximaler Stufentest der bessere Weg, mit 4 bis 5 Stufen bei steigender Pace, je 4 bis 5 Minuten. Er liefert beide Schwellen direkt statt nur einen einzelnen Wert und ermüdet weniger als ein Test bis zur Erschöpfung. Im Leistungssport kommt er nach einer leichteren Woche, damit die Werte nicht von Ermüdung verfälscht sind.
 

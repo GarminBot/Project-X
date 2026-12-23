@@ -75,6 +75,7 @@ import { vornameOderNull } from "./vorname";
 import { sportBeispiele } from "./sportBeispiele";
 import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS, type VerlaufsZeile } from "./proaktivVerlauf";
 import { krankheitAus, krankheitsNachfrage } from "./krankheit";
+import { ladeKrankheitsVorgeschichte } from "./krankheitLaden";
 import { cmjAbweichung, hatMorgenCheck, morgenCheckZeile } from "./morgenCheck";
 
 // Der Morgengruss ist die einzige Nachricht, die der Athlet jeden Tag
@@ -315,6 +316,7 @@ export async function sendMorningBriefing(
   let daten: {
     activities: Awaited<ReturnType<typeof getActivities>>;
     healthDays: Awaited<ReturnType<typeof getHealthMetrics>>;
+    krankheitsVorher: Awaited<ReturnType<typeof ladeKrankheitsVorgeschichte>>;
     zyklusTage: Awaited<ReturnType<typeof getZyklusTage>>;
     zyklusMarker: Awaited<ReturnType<typeof getZyklusMarker>>;
     races: Awaited<ReturnType<typeof getRaces>>;
@@ -344,6 +346,7 @@ export async function sendMorningBriefing(
     const s = vorhandenerState;
     // Laengeres Fenster fuer das RED-S-Zyklussignal (siehe getZyklusTage).
     const zyklusTage = await getZyklusTage(userId);
+    const krankheitsVorher = s?.krankheitsVorher ?? (await ladeKrankheitsVorgeschichte(userId));
     const zyklusMarker = s?.zyklusMarker ?? (await getZyklusMarker(userId));
     const [activities, healthDays, races, memory, garmin] = s
       ? ([s.rawActivities, s.healthDays, s.races, s.memory, s.garmin] as const)
@@ -403,6 +406,7 @@ export async function sendMorningBriefing(
     daten = {
       activities,
       healthDays,
+      krankheitsVorher,
       zyklusTage,
       zyklusMarker,
       races,
@@ -437,7 +441,7 @@ export async function sendMorningBriefing(
     };
   }
 
-  const { activities, healthDays, zyklusTage, zyklusMarker, races, rennserien, memory, garmin, eigenePrognose, adherence, mealsToday, geplant, mahlzeitenFenster, weather, kalender, verlauf } = daten;
+  const { activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, rennserien, memory, garmin, eigenePrognose, adherence, mealsToday, geplant, mahlzeitenFenster, weather, kalender, verlauf } = daten;
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil, gemeinsameTermine } =
     daten.erweiterterPlan;
 
@@ -520,7 +524,7 @@ export async function sendMorningBriefing(
 
     // Eine offene Krankheit: einmal am Tag nachfragen, bis er sich gesund meldet
     // (lib/krankheit.ts). Hat er heute schon etwas gesagt, steht hier nichts.
-    const krankFrage = krankheitsNachfrage(krankheitAus(engineState.healthDays, engineState.today));
+    const krankFrage = krankheitsNachfrage(krankheitAus([...engineState.healthDays, ...engineState.krankheitsVorher], engineState.today), engineState.today);
     if (krankFrage) zeilen.push(krankFrage);
 
     // Sprunghoehe gegen die EIGENE Norm (16.4.6) — ohne Schwelle, weil das
@@ -644,7 +648,7 @@ export async function sendMorningBriefing(
     // gelesen. Ein Breakpoint lohnt nur, wo derselbe Präfix innerhalb der Frist
     // ein zweites Mal vorkommt (siehe lib/sync.ts: dort läuft eine Schleife).
     const frage = (zusatz: string) =>
-      `<athlete_context>\n${buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday, geplant, mahlzeitenFenster, kalender })}\n</athlete_context>\n\n` +
+      `<athlete_context>\n${buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday, geplant, mahlzeitenFenster, kalender })}\n</athlete_context>\n\n` +
       // Uhrzeit explizit: der Kontext nennt nur das Datum. Beim ersten
       // scharfen Lauf ging die Nachricht um 19:21 raus (Nachholeffekt,
       // weil die Einstellung vorher aus war) — ohne die Uhrzeit hätte

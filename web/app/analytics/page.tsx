@@ -777,7 +777,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       <Wochenbalken
         ansichten={[
           { name: "Zeit", einheit: "h", gruppen: gruppen("stunden") },
-          { name: "Distanz", einheit: "km", gruppen: gruppen("km") },
+          { name: "Distanz", einheit: "km", gruppen: gruppen("km"), jeSportart: true },
           { name: "Einheiten", einheit: "Einheiten", nachkomma: 0, gruppen: gruppen("einheiten") },
         ]}
         beschreibung={proMonat ? "Monatsvolumen je Sportart" : "Wochenvolumen je Sportart"}

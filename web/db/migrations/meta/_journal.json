@@ -890,6 +890,13 @@
       "when": 1797963310101,
       "tag": "0127_garmin_push_eingang",
       "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1798038172810,
+      "tag": "0128_plan_aenderungen",
+      "breakpoints": true
     }
   ]
 }

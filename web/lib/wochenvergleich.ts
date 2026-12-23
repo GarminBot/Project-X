@@ -98,15 +98,14 @@ function paceText(minProKm: number): string {
   return s === 60 ? `${m + 1}:00` : `${m}:${String(s).padStart(2, "0")}`;
 }
 
-type Summe = { einheiten: number; minuten: number; km: number; tempoMin: number; tempoKm: number; pulsGewichtet: number; pulsMinuten: number };
+type Summe = { einheiten: number; minuten: number; tempoMin: number; tempoKm: number; pulsGewichtet: number; pulsMinuten: number };
 
 function summiere(liste: VergleichAktivitaet[], tempoArt: TempoArt = "lauf"): Summe {
-  const s: Summe = { einheiten: 0, minuten: 0, km: 0, tempoMin: 0, tempoKm: 0, pulsGewichtet: 0, pulsMinuten: 0 };
+  const s: Summe = { einheiten: 0, minuten: 0, tempoMin: 0, tempoKm: 0, pulsGewichtet: 0, pulsMinuten: 0 };
   for (const a of liste) {
     if (a.durationMin <= 0) continue;
     s.einheiten += 1;
     s.minuten += a.durationMin;
-    s.km += a.distanceKm;
     if (disziplinDerEinheit({ type: a.type ?? "", title: a.title }) === tempoArt && a.distanceKm > 0) {
       s.tempoMin += a.durationMin;
       s.tempoKm += a.distanceKm;
@@ -200,11 +199,13 @@ export function baueWochenvergleich(
       deltaTon: "neutral",
     },
     {
-      label: "Distanz",
-      wert: jetzt.km.toFixed(1),
+      // Nur die Sportart der Tempo-Kachel: Lauf- und Radkilometer zusammen sagen nichts
+      // (R-153, lib/sportreihe.ts). Ueber alles steht die Zeit eine Kachel weiter vorn.
+      label: `Distanz ${namen[tempoArt]}`,
+      wert: jetzt.tempoKm.toFixed(1),
       einheit: "km",
-      vorher: `war ${vorher.km.toFixed(1)} km`,
-      delta: prozent(jetzt.km, vorher.km),
+      vorher: `war ${vorher.tempoKm.toFixed(1)} km`,
+      delta: prozent(jetzt.tempoKm, vorher.tempoKm),
       deltaTon: "neutral",
     },
     tempoKennzahl(tempoArt, namen[tempoArt], jetzt, vorher),

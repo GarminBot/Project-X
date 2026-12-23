@@ -111,7 +111,8 @@ test("Rueckmeldung nach dem Training: 'Diese Woche bisher' zaehlt ab Montag", ()
   const woche = d.fakten.find((f) => f.startsWith("Diese Woche bisher"));
   assert.ok(woche, d.fakten.join("\n"));
   // 7 Einheiten seit Mo 02.11. — nicht 9 mit dem Long Run vom So 01.11.
-  assert.match(woche, /^Diese Woche bisher \(seit Mo 02\.11\.\): 7 Einheiten, 53\.\d km, 6\.8 Std$/);
+  // Je Sportart, nie eine Kilometersumme ueber alle (R-128, 23.12.2026).
+  assert.equal(woche, "Diese Woche bisher (seit Mo 02.11.): 7 Einheiten, 6.8 Std (Laufen 4× 54 km, Rad 2× 61 Min, Athletik 1× 39 Min)");
 });
 
 test("Ueberlastungs-Block: ein echter Sprung kommt aus den Einheiten, mit seinen Wochen", () => {

@@ -20,7 +20,10 @@ import {
   wendeSperreAn,
   type SperrOptionen,
 } from "./beschwerden";
-import { sportFamilie, type SportFamilie } from "./sportFamilie";
+import { heuteGemachtAus } from "./heuteGemacht";
+import type { SportFamilie } from "./sportFamilie";
+import { mitPlanProtokoll } from "./planProtokoll";
+import { STARTWERTE } from "./startwerte";
 import { classifySport } from "./trainingLoad";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich, zonenTeile } from "./time";
 import type { WatchPlan } from "@/db/schema";
@@ -41,35 +44,18 @@ export async function ersatzFuerAthlet(userId: string, profil: Profil, heute: st
   return (await sperrLageFuer(userId, profil, heute)).ersatz;
 }
 
-const FAMILIE_AUS_KLASSE: Partial<Record<string, SportFamilie>> = { run: "lauf", ride: "rad", swim: "schwimmen" };
-
 /**
  * Was die Sperre ausser dem Profil wissen muss, aus EINER Abfrage: womit ersetzt wird,
  * und in welchen Sportarten heute schon eine Einheit aufgezeichnet ist (die heutige
  * Zeile bleibt dann stehen, SperrOptionen.heuteGemacht). Scheitert die Abfrage, gilt
  * die vorsichtige Antwort: heute nichts gemacht, Ersatz nur nach dem Profil.
  */
-export async function sperrLageFuer(userId: string, profil: Profil, heute: string): Promise<{ ersatz: "rad" | "offen"; heuteGemacht: Map<SportFamilie, number> }> {
+export async function sperrLageFuer(userId: string, profil: Pick<Profil, "sport" | "secondarySports">, heute: string): Promise<{ ersatz: "rad" | "offen"; heuteGemacht: Map<SportFamilie, number> }> {
   const radImProfil = RAD_SPORTARTEN.has(profil.sport) || (profil.secondarySports ?? []).some((s) => RAD_SPORTARTEN.has(s));
   try {
     const ab = shiftIsoDate(heute, -RAD_FENSTER_TAGE);
     const einheiten = await getActivities(userId, 200);
-    // Je Sportart, wie viele Einheiten heute aufgezeichnet sind. Garmin und Strava
-    // liefern dieselbe Einheit oft zweimal; doppelt gezaehlt bliebe bei einem Doppeltag
-    // auch die zweite Zeile stehen. Deshalb je Sportart und Startminute nur einmal.
-    const gesehen = new Set<string>();
-    const heuteGemacht = new Map<SportFamilie, number>();
-    for (const a of einheiten) {
-      if (a.date !== heute) continue;
-      // Zuerst die Klasse, die jede Lastrechnung nimmt; der Titel nur, wo sie nichts sagt.
-      const f = FAMILIE_AUS_KLASSE[classifySport(a.type)] ?? sportFamilie(a.type, a.title);
-      if (!f || f === "sonst") continue;
-      const start = (a as { startedAt?: string | null }).startedAt?.slice(0, 16) ?? "";
-      const schluessel = start ? `${f}|${start}` : `${f}|${Math.round((a.durationMin ?? 0) / 10)}`;
-      if (gesehen.has(schluessel)) continue;
-      gesehen.add(schluessel);
-      heuteGemacht.set(f, (heuteGemacht.get(f) ?? 0) + 1);
-    }
+    const heuteGemacht = heuteGemachtAus(einheiten, heute);
     const rad = radImProfil || einheiten.some((a) => a.date >= ab && classifySport(a.type) === "ride");
     return { ersatz: rad ? "rad" : "offen", heuteGemacht };
   } catch {
@@ -124,6 +110,7 @@ export async function setzeSperreDurch(userId: string, opts: { profil?: Profil; 
       sperrOpts,
     );
     const ersetzt: string[] = [];
+    if (ergebnis.geaendert.length > 0) await mitPlanProtokoll(userId, { quelle: "beschwerde", grund: "Du hast eine Beschwerde gemeldet. Was sie belastet, fällt vorerst weg.", melden: true }, async () => {
     for (const a of ergebnis.geaendert) {
       const alt = a.zeile;
       try {
@@ -141,26 +128,45 @@ export async function setzeSperreDurch(userId: string, opts: { profil?: Profil; 
           slot: alt.slot,
           sessionTyp: a.ersatz.sessionTyp,
           durationMin: a.ersatz.durationMin,
-          arbeitMin: null,
+          arbeitMin: a.ersatz.arbeitMin,
           // Eine lockere Ersatzfahrt braucht keine Struktur auf der Uhr; die alte
           // Einheit ist oben entfernt.
           watchPlan: a.ersatz.watchEligible ? watchPlan : null,
           // Der Ersatz ist keine Abmachung: endet die Beschwerde, plant der Coach
-          // den Tag wieder frei.
-          vereinbart: false,
+          // den Tag wieder frei. Fiel nur ein gesperrter Baustein weg, bleibt es seine Einheit.
+          vereinbart: a.nurBaustein === true && alt.pinned,
           note: "Ersatz wegen gemeldeter Beschwerde",
         });
-        if (alt.pinned) await loesePinDerZeile(userId, alt.id);
+        if (alt.pinned && !a.nurBaustein) await loesePinDerZeile(userId, alt.id);
         ersetzt.push(a.text);
       } catch (err) {
         console.error(`Beschwerden-Sperre ${userId}: Zeile ${alt.date} (${alt.slot}) nicht ersetzbar:`, err);
       }
     }
+    });
     if (ersetzt.length > 0) console.log(`Beschwerden-Sperre ${userId}: ${ersetzt.length} Planzeile(n) ersetzt — ${ersetzt.join(" | ")}`);
     return { ersetzt, fest: ergebnis.fest, heuteGemacht: ergebnis.heuteGemacht };
   } catch (err) {
     console.error(`Beschwerden-Sperre ${userId} fehlgeschlagen:`, err);
     return leer;
+  }
+}
+
+/**
+ * Der laengste Lauf in den Wochen vor einem Tag, in Minuten — der Stand vor der Verletzung, bis zu
+ * dem der Wiederaufbau fuehrt (lib/beschwerdeRueckkehr.ts). Einmal geladen, fuer jeden Tag fragbar.
+ * Scheitert die Abfrage, ist der Stand unbekannt, und es gelten die Grundstufen.
+ */
+export async function laengsterLaufVor(userId: string): Promise<(tag: string) => number | null> {
+  try {
+    const laeufe = (await getActivities(userId, 400)).filter((a) => classifySport(a.type) === "run" && (a.durationMin ?? 0) > 0);
+    return (tag) => {
+      const ab = shiftIsoDate(tag, -STARTWERTE.beschwerde.standVorTage);
+      const min = laeufe.filter((a) => a.date >= ab && a.date < tag).map((a) => a.durationMin ?? 0);
+      return min.length > 0 ? Math.max(...min) : null;
+    };
+  } catch {
+    return () => null;
   }
 }
 
@@ -182,10 +188,11 @@ export async function pflegeBeschwerden(userId: string, opts: { profil?: Profil;
   try {
     const profil = opts.profil ?? (await getAthleteProfile(userId));
     const heute = opts.heute ?? todayIsoZurich();
-    if (offeneBeschwerden(normalisiereBeschwerden(profil.beschwerden)).length === 0 && !hatSperre(profil, heute)) return protokoll;
+    const liste = normalisiereBeschwerden(profil.beschwerden);
+    if (offeneBeschwerden(liste).length === 0 && !hatSperre(profil, heute)) return protokoll;
     const lauf = await setzeSperreDurch(userId, { profil, heute });
     if (lauf.ersetzt.length > 0) protokoll.push(`Beschwerde: ${lauf.ersetzt.length} Planzeile(n) ersetzt`);
-    const faellig = abklaerungFaellig(profil.beschwerden, heute);
+    const faellig = abklaerungFaellig(liste, heute);
     if (faellig.length === 0) return protokoll;
     // Ein fester Text von sich aus: nur tagsueber. Der Planlauf kommt um 04:30, 12:30
     // und 20:30 (Winterzeit) — die Empfehlung kommt damit am Mittag.
@@ -202,7 +209,7 @@ export async function pflegeBeschwerden(userId: string, opts: { profil?: Profil;
     for (const b of faellig) {
       // Dynamisch: athletenMeldung zieht telegram und chatbot nach (Importkreis).
       const { meldeAthleten } = await import("./athletenMeldung");
-      const r = await meldeAthleten(userId, { kind: "beschwerde-abklaerung", dedupKey: b.id, text: abklaerungText(b) });
+      const r = await meldeAthleten(userId, { kind: "beschwerde-abklaerung", dedupKey: b.id, text: abklaerungText(b, liste) });
       // "nur-chat": kein Messenger und keine Mail, aber die Meldung steht im Chat.
       if (r.status === "gesendet" || r.status === "schon-gesendet" || r.status === "nur-chat") {
         await aendereBeschwerden(userId, (alt) => {
