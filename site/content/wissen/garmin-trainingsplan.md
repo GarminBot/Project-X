@@ -71,7 +71,7 @@ Woher die Einheit kommt, ist der Uhr egal. Sie kann aus einem Garmin-Plan stamme
 
 Sniixx schreibt jede geplante Einheit als strukturiertes Training mit Schritten und Zielen in deinen Kalender bei Garmin. Du gibst jede Einheit einzeln frei oder schaltest die Übertragung ein.
 
-Zur Ehrlichkeit gehört, wie das technisch läuft. Garmin vergibt seinen Entwicklerzugang nur an Partnerfirmen, und die Bewerbung von Sniixx ist offen. Deshalb meldet sich Sniixx mit deinem Benutzernamen und Passwort bei Garmin an, so wie es die Garmin-App tut. Das Passwort wird nie gespeichert, nur die Sitzung, verschlüsselt; die Anmeldung in zwei Schritten wird unterstützt. Garmin könnte diesen Zugang jederzeit sperren. Dann bliebe auf dem iPhone der Weg über Apple Health. Was genau ankommt und was das Risiko bedeutet, steht unter [Geräte](/geraete).
+Verbunden wird mit deinem Garmin-Konto: Du meldest dich direkt bei Garmin an und bestimmst dort, was Sniixx bekommt. Dein Passwort sieht Sniixx nie. Was genau ankommt, steht unter [Geräte](/geraete).
 
 Den Plan selbst schreibt Sniixx aus deinen Daten: Trainings, Schlaf, Ruhepuls und HRV von der Uhr, dazu deine festen Termine und, wenn du ihn verbindest, dein Kalender. Laufen, Velo und Kraft stehen im selben Plan, und die harten Einheiten aller Sportarten zählen zusammen. Mehr unter [Funktionen](/funktionen).
 

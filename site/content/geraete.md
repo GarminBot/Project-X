@@ -7,7 +7,7 @@ beschreibung: Welche Uhren, Dienste und Kalender Sniixx heute liest, was dabei a
 
 | Quelle | Was ankommt |
 | --- | --- |
-| Garmin | Trainings mit Runden und Zonen, Schlaf mit Phasen, Ruhepuls, HRV, Trainingsstatus, VO2max, Bestleistungen — und geplante Einheiten hin auf die Uhr |
+| Garmin | Trainings mit Runden, Zonen und Strecke, Schlaf mit Phasen, Ruhepuls, HRV, Stress, Body Battery, VO2max, Blutdruck, Essen und Trinken — und geplante Einheiten und Strecken hin auf die Uhr |
 | Apple Health | Schlaf mit Phasen, Ruhepuls, HRV, Trainings, Schritte, Gewicht, Ernährung aus Cronometer — über die Sync-App auf dem iPhone |
 | Polar | Trainings, Schlaf mit Nightly Recharge, Schritte, VO2max — Trainings ab dem Tag, an dem du verbindest |
 | Wahoo | Trainings von ELEMNT und KICKR, auf dem Rad mit Normalized Power — und geplante Einheiten hin auf ELEMNT und RIVAL |
@@ -22,13 +22,13 @@ beschreibung: Welche Uhren, Dienste und Kalender Sniixx heute liest, was dabei a
 
 **Bald dazu:** {{geraete_bald}}. Schreibt dein Gerät seine Trainings in Apple Health, kommen sie bis dahin auf diesem Weg an.
 
-## Garmin — ehrlich gesagt
+## Garmin
 
-Garmin vergibt seinen Entwicklerzugang nur an Partnerfirmen; die Bewerbung von Sniixx ist seit Monaten offen. Deshalb meldet sich Sniixx mit deinem Benutzernamen und Passwort bei Garmin an — so, wie es die Garmin-App tut. Das Passwort wird nie gespeichert, nur die Sitzung, verschlüsselt; die Anmeldung in zwei Schritten wird unterstützt. Was das bedeutet, steht beim Verbinden noch einmal, vor der Eingabe.
+Du verbindest Sniixx mit deinem Garmin-Konto: Du meldest dich direkt bei Garmin an und bestimmst dort, was Sniixx bekommt. Dein Passwort sieht Sniixx nie. Danach kommen neue Trainings und deine Nacht von selbst, sobald deine Uhr synchronisiert hat.
 
-Das Risiko, offen benannt: Garmin könnte diesen Zugang jederzeit sperren. Sniixx hält die Zahl der Abfragen bewusst klein und pausiert von selbst, wenn Garmin bremst. Fällt der Zugang weg, bleibt auf dem iPhone der Weg über Apple Health, für Trainings, Schlaf und Ruhepuls.
+Was ankommt: Trainings mit Runden, Zonen, Strecke und Kraftsätzen, Schlaf mit Phasen, Ruhepuls, HRV, Stress, Body Battery, Atmung, Sauerstoffsättigung, Hauttemperatur, VO2max, Schritte, Gewicht, Blutdruck und was du in Garmin Connect isst und trinkst. Zyklusdaten nur, wenn du sie in deinem Profil eigens erlaubst. Und zurück: geplante Einheiten als strukturiertes Training in deinen Garmin-Kalender, und Strecken auf die Uhr.
 
-Was ankommt: Trainings mit Runden, Zonen und Garmins eigenem Urteil zur Einheit, Schlaf mit Phasen, Ruhepuls, HRV, Trainingsstatus, VO2max, Bestleistungen, Schuh- und Rad-Kilometer. Und zurück: geplante Einheiten als strukturiertes Training in deinen Garmin-Kalender.
+Zwei Grenzen: Daten kommen ab dem Tag, an dem du verbindest, ältere Einheiten kommen nicht mit. Und Trainingsstatus, Training Readiness, Erholungszeit und Bestleistungen deiner Uhr übernimmt Sniixx nicht; wie bereit du heute bist, rechnet Sniixx selbst aus deinen Werten.
 
 ## Apple Health — die Sync-App
 
