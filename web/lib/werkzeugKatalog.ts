@@ -99,11 +99,11 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     gruppe: "Profil",
     name: "manage_memory",
     wofuer:
-      "Zwei getrennte Speicher: Gedächtnis (add = Fakt merken, delete = Überholtes entfernen, list = auflisten) und Chatverlauf (list_chat, delete_chat).",
+      "Zwei getrennte Speicher: Gedächtnis (add = Fakt merken und mit ersetzt ablösen, was dadurch nicht mehr gilt, delete = Überholtes entfernen, list = auflisten) und Chatverlauf (search_chat = ältere Nachrichten der letzten 180 Tage durchsuchen, list_chat, delete_chat).",
     wann:
-      "Ein dauerhaft gültiger Fakt (\"ich vertrage keine Gels\", \"ab September arbeite ich Schicht\"), eine Korrektur (\"das Knie ist wieder gut, vergiss das\"), die Frage was gemerkt ist — oder die ausdrückliche Bitte, Nachrichten zu löschen.",
+      "Ein dauerhaft gültiger Fakt (\"ich vertrage keine Gels\", \"ab September arbeite ich Schicht\"), eine Korrektur (\"das Knie ist wieder gut, vergiss das\"), die Frage was gemerkt ist, \"was haben wir im Oktober abgemacht?\" (search_chat) — oder die ausdrückliche Bitte, Nachrichten zu löschen.",
     achtung:
-      "action ist Pflicht. Einträge und Nachrichten lassen sich nur löschen, nie ändern. Beim Löschen reicht ein Textstück (match) oder die id; passt match auf mehrere, kommt eine Liste zurück — dann nachfragen, nicht raten. delete_chat braucht 'letzte' oder 'von'/'bis', gelöscht wird immer der ganze Wortwechsel, höchstens 50 pro Aufruf und nur aus den letzten 30 Tagen. Gedächtnis und Chatverlauf sind unabhängig.",
+      "action ist Pflicht. Einträge und Nachrichten lassen sich nur löschen, nie ändern. Beim Löschen reicht ein Textstück (match) oder die id; passt match auf mehrere, kommt eine Liste zurück — dann nachfragen, nicht raten. delete_chat braucht 'letzte' oder 'von'/'bis', gelöscht wird immer der ganze Wortwechsel, höchstens 50 pro Aufruf und nur aus den letzten 30 Tagen. Gedächtnis und Chatverlauf sind unabhängig. Eine Regel zwischen Einheiten (\"nach MX kein Kraft\"), ein Verbot (\"keine Unterarm-Übungen\") oder ein Makroplan gehört zusätzlich in update_athlete_settings (festeRegeln, makroplan): nur dort prüft sie der Code.",
   },
   {
     gruppe: "Erfassen",
@@ -129,11 +129,11 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     gruppe: "Erfassen",
     name: "log_health_metric",
     wofuer:
-      "Trägt für einen Tag Schlafdauer, Ruhepuls, HRV, Körpergewicht, subjektiven Stress (1-10), die vier Morgen-Items (Müdigkeit, Muskelkater, Stress, Motivation, je 1-5) oder Krankheitszeichen (symptome) von Hand nach (add) oder entfernt die selbst eingetragenen Werte eines Tages (delete).",
+      "Trägt für einen Tag Schlafdauer, Ruhepuls, HRV, Körpergewicht, subjektiven Stress (1-10), die vier Morgen-Items (Müdigkeit, Muskelkater, Stress, Motivation, je 1-5) oder Krankheitszeichen (symptome) samt Entwarnung (symptomfrei) von Hand nach (add) oder entfernt die selbst eingetragenen Werte eines Tages (delete).",
     wann:
-      "\"Hab miserabel geschlafen, vielleicht fünf Stunden\", \"ich wiege jetzt 72 kg\", der Athlet erzählt von Prüfungsdruck und einer harten Arbeitswoche — oder er beantwortet die vier Zahlen aus dem Morgengruss (\"3, 2, 4, 5\"). Symptome: \"hab seit gestern Husten und Druck auf der Brust\", \"mir war schlecht, hab erbrochen\".",
+      "\"Hab miserabel geschlafen, vielleicht fünf Stunden\", \"ich wiege jetzt 72 kg\", der Athlet erzählt von Prüfungsdruck und einer harten Arbeitswoche — oder er beantwortet die vier Zahlen aus dem Morgengruss (\"3, 2, 4, 5\"). Symptome: \"hab seit gestern Husten und Druck auf der Brust\", \"mir war schlecht, hab erbrochen\". Entwarnung: \"bin wieder gesund\", \"der Husten ist weg\".",
     achtung:
-      "Ergänzt die Gerätequelle feldweise statt sie zu ersetzen — gemessene Werte desselben Tages bleiben. 'delete' entfernt ausschliesslich selbst Eingetragenes, Gerätewerte sind nicht löschbar. Unplausible Werte werden abgelehnt und zurückgemeldet, dann nachfragen. Schlaf gehört auf den Tag des Aufwachens. Bei den Morgen-Items läuft die Skala bei Müdigkeit und Muskelkater von gut nach schlecht, bei der Motivation umgekehrt — den Stress gibst du dort als 1-5, die Umrechnung auf 1-10 macht das Werkzeug. Symptome landen im selben Tagesprotokoll wie Apples Symptom-Erfassung, und die Sperre rechnet selbst damit (unterhalb des Halses: Pause bis 48 h symptomfrei); Fieber als Symptom, nicht als Temperatur. Die Rückmeldung sagt, was das fürs Training heisst — das gibst du weiter.",
+      "Ergänzt die Gerätequelle feldweise statt sie zu ersetzen — gemessene Werte desselben Tages bleiben. 'delete' entfernt ausschliesslich selbst Eingetragenes, Gerätewerte sind nicht löschbar. Unplausible Werte werden abgelehnt und zurückgemeldet, dann nachfragen. Schlaf gehört auf den Tag des Aufwachens. Bei den Morgen-Items läuft die Skala bei Müdigkeit und Muskelkater von gut nach schlecht, bei der Motivation umgekehrt — den Stress gibst du dort als 1-5, die Umrechnung auf 1-10 macht das Werkzeug. Symptome landen im selben Tagesprotokoll wie Apples Symptom-Erfassung, und die Sperre rechnet selbst damit (unterhalb des Halses: Pause bis 48 h symptomfrei) und bleibt, bis symptomfrei eingetragen ist; Fieber als Symptom, nicht als Temperatur. Die Rückmeldung sagt, was das fürs Training heisst — das gibst du weiter.",
   },
   {
     gruppe: "Erfassen",

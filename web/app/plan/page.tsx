@@ -46,9 +46,9 @@ import {
 } from "@/lib/plan";
 import { BATCH_GEDULD_MS, laufenderBatch } from "@/lib/planBatch";
 import { dispatchProactiveCheck } from "@/lib/proactive";
-import { getActivities, getAthleteProfile, getConnections, getHealthMetrics, getPastPlannedWorkouts, getRaces, getRennserien } from "@/lib/repo";
+import { getActivities, getAthleteProfile, getConnections, getPastPlannedWorkouts, getRaces, getRennserien } from "@/lib/repo";
 import { BIKE_PAUSE_MIN_TAGE, rennserieLage, renntageDerSerie, wirksameRennserien } from "@/lib/rennserie";
-import { krankheitAus } from "@/lib/krankheit";
+import { ladeKrankheitsLage } from "@/lib/krankheitLaden";
 import { aktiveTerminTage } from "@/lib/partnerTermine";
 import { saisonLage } from "@/lib/saison";
 import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
@@ -57,10 +57,12 @@ import { athletenZeile, befundeZeile, planUnvollstaendig, pruefePlan } from "@/l
 import { ohneDokumentVerweise } from "@/lib/internesWissen";
 import { baueWochenKontext } from "@/lib/planPruefKontext";
 import { ausschlussLabel, normalisiereSkelett, wochenregelLabel } from "@/lib/skeleton";
+import { regelText } from "@/lib/festeRegeln";
+import { makroInhalt } from "@/lib/makroplan";
 import SubmitButton from "@/components/SubmitButton";
 import { CourseUpload } from "@/components/CourseUpload";
 import { vorbereitungsLage, type Vorbereitungstyp } from "@/lib/mx";
-import { shiftIsoDate, todayIsoZurich } from "@/lib/time";
+import { shiftIsoDate, todayIsoZurich, wochenMontag } from "@/lib/time";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import { Abschnitt, Kennzahlen, type Kennzahl } from "@/components/analytics/klartext/Rahmen";
 import { Hinweis } from "@/components/dashboard/Bausteine";
@@ -221,6 +223,11 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // Vereinbarte Wochenzahlen, die noch gelten — der Wochenvertrag wendet sie je Woche an
   // (lib/wochenvertrag.ts), hier stehen sie nur sichtbar bei der festen Struktur.
   const wochenzahlen = (skelett?.wochenregeln ?? []).filter((r) => r.bis == null || r.bis >= today);
+  // Was nie im Plan stehen soll, und die abgemachten Wochen (22.12.2026): sichtbar, damit der
+  // Athlet eine falsch verstandene Regel findet, bevor sie ihm Einheiten wegnimmt.
+  const festeRegeln = (skelett?.festeRegeln ?? []).filter((r) => r.bis == null || r.bis >= today);
+  const makroWochen = (skelett?.makroplan?.wochen ?? []).filter((w) => w.montag >= wochenMontag(today));
+  const hatGeruest = !!skelett && (skelett.eintraege.length > 0 || (skelett.ausschluesse ?? []).length > 0 || wochenzahlen.length > 0);
   // So weit zurueck, wie Planzeilen stehen bleiben (PLAN_RUECKBLICK_TAGE): dieselben
   // Zeilen wie Neuaufbau und Netz. Der Wochenumfang (lib/wochenumfang.ts) zaehlt feste
   // Termine der letzten vier Wochen daraus — mit 21 Tagen haette die Seite einen anderen
@@ -233,7 +240,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // Dieselben Eingaben wie Neuaufbau und Netz: sonst zeigt die Seite "keine
   // Kraft in dieser Woche", waehrend das Netz wegen einer Krankheit bewusst nichts
   // eintraegt, oder nennt als Platz den Tag einer Verabredung.
-  const krank = krankheitAus(await getHealthMetrics(user.sub, 3, undefined, undefined, { bis: sicht.bis }).catch(() => []), today).lage !== "keine";
+  const krank = await ladeKrankheitsLage(user.sub, today, { bis: sicht.bis }).then((k) => k.lage !== "keine", () => false);
   const pruef = baueWochenKontext({
     profile,
     races,
@@ -942,7 +949,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           </Abschnitt>
 
           {/* ── FESTE STRUKTUR ───────────────────────────────────────────── */}
-          {skelett && (skelett.eintraege.length > 0 || (skelett.ausschluesse ?? []).length > 0 || wochenzahlen.length > 0) ? (
+          {skelett && (hatGeruest || festeRegeln.length > 0 || makroWochen.length > 0) ? (
             <Abschnitt
               id="struktur"
               titel="Deine feste Struktur"
@@ -1004,19 +1011,37 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                     </span>
                   </li>
                 ))}
+                {festeRegeln.map((r) => (
+                  <li key={`regel-${r.id}`} className="flex items-baseline justify-between gap-3 border-b border-hairline py-2 text-[13.5px] sm:col-span-2">
+                    <span className="shrink-0 text-ink">Feste Regel</span>
+                    <span className="text-right text-muted">{regelText(r).replace(/\d{4}-\d{2}-\d{2}/g, kurzDatum)}</span>
+                  </li>
+                ))}
+                {makroWochen.map((w) => (
+                  <li key={`makro-${w.montag}`} className="flex items-baseline justify-between gap-3 border-b border-hairline py-2 text-[13.5px]">
+                    <span className="shrink-0 text-ink">Woche ab {kurzDatum(w.montag)}</span>
+                    <span className="text-right text-muted">{makroInhalt(w)}</span>
+                  </li>
+                ))}
               </ol>
               {/* Der Knopf stand bis hierher auf /profil — also nicht dort, wo
                   die Struktur steht. Geaendert wird sie weiterhin im Chat
                   ("Do ist ab jetzt frei"); aufheben ist die eine Handlung, die
                   kein Aushandeln braucht. */}
-              <form action={clearTrainingSkeleton} className="mt-3">
-                <SubmitButton
-                  className="text-[12.5px] text-muted underline decoration-hairline underline-offset-2 hover:text-ink disabled:opacity-60"
-                  pendingText="Wird aufgehoben…"
-                >
-                  Struktur aufheben
-                </SubmitButton>
-              </form>
+              {/* Feste Regeln und abgemachte Wochen bleiben dabei stehen (nurRegelnUndMakroplan). */}
+              {hatGeruest ? (
+                <form action={clearTrainingSkeleton} className="mt-3">
+                  <SubmitButton
+                    className="text-[12.5px] text-muted underline decoration-hairline underline-offset-2 hover:text-ink disabled:opacity-60"
+                    pendingText="Wird aufgehoben…"
+                  >
+                    Struktur aufheben
+                  </SubmitButton>
+                </form>
+              ) : null}
+              {festeRegeln.length > 0 || makroWochen.length > 0 ? (
+                <p className="mt-2 text-[12.5px] text-muted">Feste Regeln und abgemachte Wochen änderst du im Chat, zum Beispiel «Die Regel mit Kraft und Motocross gilt nicht mehr».</p>
+              ) : null}
             </Abschnitt>
           ) : null}
         </div>

@@ -1,0 +1,226 @@
+// Das Live-Werkzeug des Coachs (get_live_garmin_data) fuer Athleten, die ueber
+// Garmins offizielle Schnittstelle verbunden sind.
+//
+// ── WARUM HIER NICHTS LIVE IST ─────────────────────────────────────────────
+// Offiziell fragen wir Garmin nicht ab: Garmin schickt neue Werte von selbst,
+// kurz nachdem die Uhr synchronisiert hat (lib/garminPush.ts). Was gespeichert
+// ist, IST der neueste Stand. Dasselbe Werkzeug antwortet deshalb aus der
+// Datenbank — nur der Kalender der Uhr wird wirklich nachgesehen.
+//
+// Was Garmin offiziell nicht weitergibt, wird beim Namen genannt. Sonst liest
+// der Coach aus einer leeren Antwort "heute nicht gemessen" und fragt morgen
+// wieder, oder er schickt den Athleten auf Fehlersuche.
+//
+// Laden nur per `await import()` (lib/liveGarminTool.ts): das Repo darf nicht in
+// den Importkreis der Werkzeuge (tests/werkzeugImportKreis.test.mjs).
+import { formatTempo, mergeDuplicateActivities } from "./analyticsShaping";
+import { garminAktivitaetsId, renderRunden, renderZonenZeile } from "./garminActivityDetail";
+import { beschreibeKalenderTag, holeKalenderTag } from "./garminKalender";
+import type { GarminSnapshot } from "./garminMetrics";
+import { leseSchlafDetail, renderSchlafDetail } from "./garminSleep";
+import type { LiveGarminToolInput } from "./liveGarminTool";
+import { getActivities, getActivityById, getHealthMetrics, getLatestGarminSnapshot } from "./repo";
+import { shiftIsoDate, todayIsoZurich } from "./time";
+import { LAST_ZEILEN } from "./trainingLoad";
+
+const QUELLE = "Garmin";
+const zahl = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const r1 = (v: number) => Math.round(v * 10) / 10;
+
+const NICHT_OFFIZIELL: Partial<Record<LiveGarminToolInput["category"], string>> = {
+  readiness: "Training Readiness und Erholungszeit",
+  race_predictions: "Wettkampfprognosen",
+  records: "Bestleistungen",
+  nutrition_log: "das Ernährungsprotokoll",
+  blood_pressure: "Blutdruckwerte",
+  profile_settings: "Profileinstellungen",
+};
+
+/** Eine Kategorie, die es offiziell nicht gibt, mit dem Rat, was stattdessen gilt. */
+export function nichtOffiziell(category: LiveGarminToolInput["category"]): string | null {
+  const was = NICHT_OFFIZIELL[category];
+  if (!was) return null;
+  return `Garmin gibt ${was} über die offizielle Verbindung nicht weiter. Das ist kein Fehler und kommt auch später nicht. Nimm, was im Kontext steht (eigene Tagesform, Belastung, Schwellen, Einheiten), und schick den Athleten nicht auf Fehlersuche.`;
+}
+
+/**
+ * Der gespeicherte Schnappschuss: der neueste, oder der eines Tages. Fuer die
+ * Kennzahlen (VO2max, Schwellen, Tageswerte) in lib/liveGarminTool.ts.
+ */
+export async function gespeicherterSchnappschuss(userId: string, date?: string): Promise<GarminSnapshot | null> {
+  const zeile = await getLatestGarminSnapshot(userId, date ? { bis: date } : {});
+  if (!zeile || (date && zeile.date !== date)) return null;
+  return zeile.payload as unknown as GarminSnapshot;
+}
+
+type Zeile = Awaited<ReturnType<typeof getActivities>>[number];
+const garminEinheiten = async (userId: string): Promise<Zeile[]> => (await getActivities(userId, LAST_ZEILEN, QUELLE)).filter((a) => a.source === QUELLE);
+
+/** Die gemeinte Einheit: nach Garmins ID, nach Tag, sonst die letzte. */
+async function waehle(userId: string, input: LiveGarminToolInput) {
+  const alle = await garminEinheiten(userId);
+  const treffer =
+    input.activityId != null
+      ? alle.find((a) => garminAktivitaetsId(a.externalId) === String(input.activityId))
+      : input.date
+        ? alle.find((a) => a.date === input.date)
+        : alle[0];
+  return treffer ? await getActivityById(userId, treffer.id) : null;
+}
+
+function einheitZeile(a: Zeile): string {
+  const teile = [
+    a.type,
+    a.distanceKm ? `${r1(a.distanceKm)} km` : null,
+    a.durationMin ? `${a.durationMin} Min` : null,
+    a.avgHr ? `Ø Puls ${a.avgHr}` : null,
+    a.avgPaceMinPerKm ? formatTempo(a.avgPaceMinPerKm, a.type) : null,
+  ].filter(Boolean);
+  const id = garminAktivitaetsId(a.externalId);
+  return `- ${a.date}: ${a.title} (${teile.join(", ")})${id ? ` [activityId ${id}]` : ""}`;
+}
+
+/** Der Verlauf innerhalb einer Einheit, auf zehn Abschnitte verdichtet. */
+function verlaufText(a: NonNullable<Awaited<ReturnType<typeof getActivityById>>>): string {
+  const v = a.workoutSeries;
+  const n = v ? Math.max(0, ...Object.values(v.reihen).map((r) => r.length)) : 0;
+  if (!v || n < 10) return `Für "${a.title}" (${a.date}) ist kein Verlauf gespeichert.`;
+  const teil = Math.ceil(n / 10);
+  const zeilen: string[] = [];
+  for (let i = 0; i < n; i += teil) {
+    const bis = Math.min(i + teil, n);
+    const mittel = (name: string) => {
+      const w = (v.reihen[name] ?? []).slice(i, bis).filter((x): x is number => x != null);
+      return w.length ? w.reduce((s, x) => s + x, 0) / w.length : null;
+    };
+    const puls = mittel("heartRate");
+    const watt = mittel("power");
+    // Tempo aus der zurueckgelegten Strecke des Abschnitts, nicht aus einem
+    // Mittel der Augenblickswerte: eine Pause zaehlt so mit.
+    const strecke = (v.reihen.distance ?? []).slice(i, bis).filter((x): x is number => x != null);
+    const meter = strecke.length > 1 ? strecke[strecke.length - 1] - strecke[0] : 0;
+    const sek = (strecke.length - 1) * v.schrittSek;
+    const teile = [
+      puls != null ? `${Math.round(puls)} bpm` : null,
+      meter > 20 ? formatTempo((sek / 60) * (1000 / meter), a.type) : null,
+      watt != null ? `${Math.round(watt)} W` : null,
+    ].filter(Boolean);
+    zeilen.push(`${Math.round((i / n) * 100)}-${Math.round((bis / n) * 100)}%: ${teile.join(", ") || "keine Werte"}`);
+  }
+  return `Verlauf für "${a.title}" (${a.date}) in ${zeilen.length} Abschnitten:\n${zeilen.join("\n")}`;
+}
+
+/** Ein Tageswert aus den gespeicherten Gesundheitswerten von Garmin. */
+async function tag(userId: string, date: string) {
+  return (await getHealthMetrics(userId, 1, QUELLE, undefined, { bis: date })).find((h) => h.date === date) ?? null;
+}
+
+/**
+ * Alles ausser den Kennzahlen (die rendert lib/liveGarminTool.ts aus dem
+ * Schnappschuss, fuer beide Wege gleich).
+ */
+export async function liesOffiziell(userId: string, input: LiveGarminToolInput): Promise<string> {
+  const ohne = nichtOffiziell(input.category);
+  if (ohne) return ohne;
+  const date = input.date ?? todayIsoZurich();
+  const fehlt = (was: string) => `Für ${date} hat deine Uhr noch ${was} geschickt. Neue Werte kommen von selbst, kurz nachdem sie synchronisiert hat.`;
+
+  switch (input.category) {
+    case "sleep": {
+      const h = await tag(userId, date);
+      const detail = renderSchlafDetail(leseSchlafDetail(h?.sleepDetail));
+      if (h?.sleepHours == null && !detail) return fehlt("keinen Schlaf");
+      return `Schlaf ${date}: ${h?.sleepHours != null ? `${r1(h.sleepHours)} h` : "Dauer unbekannt"}${detail ? `. ${detail}` : ""}.`;
+    }
+    case "hrv": {
+      const v = (await tag(userId, date))?.hrv;
+      return v != null ? `HRV ${date}: ${Math.round(v)} ms.` : fehlt("keine HRV");
+    }
+    case "resting_heart_rate": {
+      if (input.days == null) {
+        const v = (await tag(userId, date))?.restingHr;
+        return v != null ? `Ruhepuls ${date}: ${v} bpm.` : fehlt("keinen Ruhepuls");
+      }
+      const tage = Math.min(Math.max(input.days, 2), 180);
+      const von = shiftIsoDate(date, -tage);
+      const werte = (await getHealthMetrics(userId, tage + 1, QUELLE, undefined, { bis: date }))
+        .filter((h) => h.date >= von && h.restingHr != null)
+        .sort((a, b) => a.date.localeCompare(b.date));
+      if (werte.length === 0) return `Zwischen ${von} und ${date} ist kein Ruhepuls gespeichert.`;
+      const zahlen = werte.map((h) => h.restingHr as number);
+      return `Ruhepuls ${werte[0].date} bis ${date} (${werte.length} Tage): Ø ${Math.round(zahlen.reduce((s, v) => s + v, 0) / zahlen.length)} bpm, tiefster ${Math.min(...zahlen)}, höchster ${Math.max(...zahlen)}. Zuletzt: ${werte.slice(-7).map((h) => `${h.date.slice(5)} ${h.restingHr}`).join(", ")}.`;
+    }
+    case "stress": {
+      const v = (await tag(userId, date))?.stressScore ?? zahl((await gespeicherterSchnappschuss(userId, date))?.averageStress);
+      return v != null ? `Stress ${date}: Ø ${v}/100.` : fehlt("keinen Stresswert");
+    }
+    case "body_battery": {
+      const v = (await tag(userId, date))?.bodyBattery;
+      return v != null ? `Body Battery ${date} nach der Nacht: ${v}/100. Den Stand von jetzt gibt Garmin nicht weiter.` : fehlt("keine Body Battery");
+    }
+    case "day_detail": {
+      const s = await gespeicherterSchnappschuss(userId, date);
+      const h = await tag(userId, date);
+      const teile = [
+        h?.restingHr != null ? `Ruhepuls ${h.restingHr} bpm` : null,
+        s?.steps != null ? `${s.steps} Schritte` : null,
+        s?.intensityMinutes != null ? `${s.intensityMinutes} Intensitätsminuten` : null,
+        s?.averageStress != null ? `Stress ${s.averageStress}` : null,
+        s?.respirationAvg != null ? `Atmung ${s.respirationAvg}/min` : null,
+        s?.spo2Avg != null ? `SpO2 ${s.spo2Avg}%` : null,
+      ].filter(Boolean);
+      return teile.length ? `Tageswerte ${date}: ${teile.join(", ")}.` : fehlt("keine Tageswerte");
+    }
+    case "activity_splits":
+    case "activity_zones":
+    case "activity_stream":
+    case "activity_extra": {
+      const a = await waehle(userId, input);
+      if (!a) return `Keine passende Garmin-Einheit gespeichert${input.date ? ` (${input.date})` : ""}.`;
+      if (input.category === "activity_stream") return verlaufText(a);
+      const text =
+        input.category === "activity_zones" ? renderZonenZeile(a.garminDetail, a.title, a.date) : renderRunden(a.garminDetail, a.type);
+      if (text) return `"${a.title}" (${a.date})\n${text}`;
+      // Die Aufzeichnung kommt als eigene Datei, meist Sekunden nach der Einheit.
+      if (!a.garminDetailAt) return `"${a.title}" (${a.date}) ist da, die Aufzeichnung dazu noch nicht. Sie kommt von selbst, meist innert Minuten.`;
+      return `Für "${a.title}" (${a.date}) sind keine ${input.category === "activity_zones" ? "Pulszonen" : "Runden"} aufgezeichnet.`;
+    }
+    case "recent_activities": {
+      const tage = Math.min(Math.max(input.days ?? 3, 1), 14);
+      const von = shiftIsoDate(todayIsoZurich(), -tage);
+      const liste = (await garminEinheiten(userId)).filter((a) => a.date >= von);
+      if (liste.length === 0) return `In den letzten ${tage} Tagen hat deine Uhr keine Einheit geschickt. Ist sie schon synchronisiert?`;
+      return `Einheiten der letzten ${tage} Tage von Garmin:\n${liste.slice(0, 10).map(einheitZeile).join("\n")}`;
+    }
+    case "history": {
+      const start = Math.max(Math.floor(input.start ?? 0), 0);
+      const liste = (await garminEinheiten(userId)).slice(start, start + 20);
+      if (liste.length === 0) return `Ab Position ${start} sind keine weiteren Einheiten gespeichert. Was vor dem Verbinden war, schickt Garmin nicht nach.`;
+      return `Einheiten ${start + 1}–${start + liste.length} (neueste zuerst):\n${liste.map(einheitZeile).join("\n")}\nWeiter mit start=${start + 20}.`;
+    }
+    case "progress": {
+      const tage = Math.min(Math.max(input.days ?? 28, 7), 365);
+      const von = shiftIsoDate(date, -tage);
+      const liste = mergeDuplicateActivities(await garminEinheiten(userId)).filter((a) => a.date >= von && a.date <= date);
+      if (liste.length === 0) return `Zwischen ${von} und ${date} sind keine Einheiten gespeichert.`;
+      const jeArt = new Map<string, { n: number; min: number; km: number }>();
+      for (const a of liste) {
+        const s = jeArt.get(a.type) ?? { n: 0, min: 0, km: 0 };
+        jeArt.set(a.type, { n: s.n + 1, min: s.min + a.durationMin, km: s.km + a.distanceKm });
+      }
+      const zeilen = [...jeArt].sort((x, y) => y[1].min - x[1].min).map(([art, s]) => `${art}: ${s.n} Einheiten, ${r1(s.min / 60)} h${s.km > 0 ? `, ${Math.round(s.km)} km` : ""}`);
+      return `Umfang ${von} bis ${date}:\n${zeilen.join("\n")}`;
+    }
+    case "garmin_plan": {
+      if (!input.date) return "Die Vorlagen-Bibliothek gibt Garmin nicht weiter. Was an einem Tag auf der Uhr liegt, siehst du mit garmin_plan und date.";
+      try {
+        return beschreibeKalenderTag(input.date, await holeKalenderTag(userId, input.date));
+      } catch (err) {
+        console.error(`liesOffiziell: Kalender ${input.date} nicht lesbar:`, err instanceof Error ? err.message : err);
+        return `Garmins Kalender für ${input.date} ist gerade nicht abrufbar.`;
+      }
+    }
+    default:
+      return `Unbekannte Kategorie "${input.category}".`;
+  }
+}

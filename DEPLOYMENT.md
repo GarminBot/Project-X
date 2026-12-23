@@ -280,11 +280,38 @@ Kurz, was die App erwartet:
 
 Webhook: `<APP_URL>/api/whatsapp/webhook`, Feld `messages`.
 
-## 8. Garmin verbinden (sobald genehmigt)
+## 8. Garmin offiziell verbinden (Garmin Connect Developer Program)
 
-1. Bewerbung stellen: [developer.garmin.com/gc-developer-program](https://developer.garmin.com/gc-developer-program/) — kostenlos, aber Prüfung durch Garmin (Vorlauf einplanen, siehe KONZEPT.md §6).
-2. Nach Freigabe: `Client ID`/`Client Secret` als `GARMIN_CLIENT_ID`/`GARMIN_CLIENT_SECRET` eintragen.
-3. **Wichtig:** Die Endpunkt-URLs in `web/lib/garmin.ts` sind nach bestem Wissen vorbereitet, aber ungetestet (kein eigener Zugang vorhanden) — bei der Freigabe unbedingt gegen die dann im Garmin-Entwicklerportal angezeigte aktuelle Dokumentation prüfen. Der eigentliche Gesundheitsdaten-Sync (Schlaf/HRV) ist zusätzlich noch nicht gebaut, da Garmins Health API push-/webhook-basiert ist (keine simple Abruf-API wie bei Strava/Whoop/Oura).
+Gebaut am 22.12.2026, gegen ein simuliertes Garmin geprüft, **noch nie gegen das echte**. Ohne die
+Schlüssel unten ändert sich an der App nichts: dann gibt es nur den alten Weg mit Benutzername und
+Passwort. Die Reihenfolge zählt.
+
+1. **Migration `0127_garmin_push_eingang` in Produktion**, vorher `scripts/db-sicherung.ts`. Erst danach der Code.
+2. **App im Garmin-Portal anlegen.** Rückadresse (Redirect URI): `<APP_URL>/api/connections/garmin/callback`.
+3. **Drei Werte in Vercel** (Production), jeder als „Sensitive“:
+   - `GARMIN_CLIENT_ID` und `GARMIN_CLIENT_SECRET` aus dem Portal.
+   - `GARMIN_PUSH_SECRET`: selbst gewürfelt, 64 Zeichen, nur Ziffern und a–f (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`).
+     Es ist der letzte Teil der Adresse unten und der einzige Beweis, dass eine Lieferung von Garmin kommt.
+   Danach neu deployen: erst ab dann erscheint „Weiter zu Garmin“ auf `/verbindungen`.
+4. **Endpunkte in Garmins Endpunkt-Werkzeug** (im Portal verlinkt), überall dieselbe Adresse
+   `<APP_URL>/api/webhooks/garmin/<GARMIN_PUSH_SECRET>` und überall **Push**, nicht Ping:
+   - Activity: `activities`, `activityFiles`, `manuallyUpdatedActivities`. **Nicht** `activityDetails` — Runden,
+     Zonen, Strecke und Verlauf liest `lib/garminFit.ts` aus der Originaldatei der Uhr (`activityFiles`).
+   - Health: `dailies`, `sleeps`, `hrv`, `stressDetails`, `userMetrics`, `bodyComps`.
+   - Common: `deregistrations`, `userPermissionsChange`.
+   Was sonst noch angeschaltet ist, wird angenommen und verworfen (`GENUTZTE_ARTEN`, `lib/garminPush.ts`).
+5. **Verlauf:** Daten von vor dem Verbinden gibt Garmin nur mit der Freigabe `HISTORICAL_DATA_EXPORT`, und die hat
+   unser Zugang nicht (Stand 22.12.2026). Die App fragt dann nicht danach. Schaltet Garmin sie frei, fordert der
+   nächste Lauf die letzten 60 Tage von selbst an.
+6. **Prüfen mit dem eigenen Konto:** verbinden → eine Einheit aufzeichnen und synchronisieren → sie steht nach
+   ein, zwei Minuten da → eine geplante Einheit auf die Uhr schicken, synchronisieren, auf der Uhr nachsehen →
+   die Einheit im Plan verschieben (sie darf auf der Uhr nur einmal liegen) → trennen.
+   Ob die App schon für alle freigegeben ist, zeigt das Garmin-Portal.
+
+**`GARMIN_PUSH_SECRET` wechseln:** neuen Wert in Vercel, deployen, sofort die Adressen im Endpunkt-Werkzeug
+ändern. Dazwischen antwortet die App mit einem Fehler, und Garmin schickt die Lieferungen später nochmals.
+
+**Garmins Unterlagen sind vertraulich** und gehören nicht ins Repo, auch nicht in Auszügen.
 
 ## 9. Whoop verbinden
 
@@ -1141,7 +1168,9 @@ alarmiert der Dienst auch den toten Takt, falls Telegram einmal nicht ankommt.
 `@vercel/analytics` ist eingebaut (`web/app/layout.tsx`, `<Analytics />`): Seitenaufrufe und
 Besucher, cookielos, IP nur gehasht — steht so in `web/content/datenschutz.md`. Daten kommen erst,
 wenn im Vercel-Dashboard **Project → Analytics → Enable** geklickt ist; ohne diesen Klick schickt
-das Skript nichts und meldet auch nichts. Kontingent und Preis stehen dort unter Usage (im
+das Skript nichts und meldet auch nichts. In beiden Projekten ist er geklickt (Stand 22.12.2026).
+**Auf der Website** (`marketing_sniixx`) lädt `site/public/bewegung.js` das Skript, ausser nach
+«Nicht merken» im Hinweis; bis zum 22.12.2026 fehlte es dort, davor gibt es keine Zahlen. Kontingent und Preis stehen dort unter Usage (im
 Pro-Tarif ist ein Grundkontingent inbegriffen). Kein weiterer Code nötig, keine Umgebungsvariable.
 
 ## 13f. Installierbar als App (PWA) — nichts einzustellen

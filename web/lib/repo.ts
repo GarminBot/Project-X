@@ -7,6 +7,7 @@ import { cache } from "react";
 import { schlafGuete } from "./engines/schlafGuete";
 import { istZyklusMemo } from "./zyklusMemo";
 import { istHarterEintrag } from "./engines/memory";
+import { ERSETZBARE_QUELLEN, ersetztVermerk, istGemerkt } from "./engines/episodisch";
 import { BETREIBER_ROLLE, hatAdminZugang } from "./rollen";
 import { db } from "@/db";
 import {
@@ -3941,9 +3942,9 @@ export async function verschiebePlannedWorkout(
 // (das Tool-Schema lässt den Coach die Uhr-Struktur direkt mitliefern,
 // siehe lib/watchStepSchema.ts) — ohne watchPlan ist die Einheit nicht
 // uhr-tauglich (z.B. Ruhetag, Vereinstraining). Die Garmin-IDs eines evtl.
-// vorher gepushten Eintrags werden immer zurückgesetzt (der alte Uhr-
-// Eintrag passt inhaltlich nicht mehr; die Entfernung von der Uhr selbst
-// übernimmt der Aufrufer VOR diesem Call, siehe lib/planEditTool.ts) —
+// vorher gepushten Eintrags bleiben stehen: der alte Uhr-Eintrag passt
+// inhaltlich nicht mehr, und über sie findet und ersetzt ihn der nächste
+// Push, falls der Aufrufer ihn nicht schon entfernt hat (lib/planEditTool.ts).
 // Status "pending_approval" heisst: bereit für die Uhr, Push erfolgt über
 // push_workout_to_watch oder den Button auf /plan.
 export async function setPlannedWorkout(
@@ -3976,7 +3977,9 @@ export async function setPlannedWorkout(
      * Neuplanung rechnete korrekt und ihr Ergebnis wurde verworfen.
      *
      * Ein Pin heisst "das hat der Athlet so gewollt", nicht "der Coach hat
-     * diesen Tag angefasst".
+     * diesen Tag angefasst". Seit dem 22.12.2026 gilt im CHAT ein gesetzter Tag der
+     * naechsten 14 Tage als abgemacht (lib/planEditTool.ts ABGEMACHT_TAGE); alles, was der
+     * Code oder eine ungefragte Nachricht schreibt, bleibt ungeschuetzt.
      */
     vereinbart?: boolean;
     /**
@@ -4024,7 +4027,7 @@ export async function setPlannedWorkout(
     // naechste Push legte ein zweites daneben — genau der gemeldete Fall
     // "Trainings sind doppelt zu sehen".
     //
-    // Jetzt werden die IDs uebernommen. Loeschen tut sie ausschliesslich
+    // Jetzt bleiben die IDs stehen. Loeschen tut sie ausschliesslich
     // removeWorkoutFromWatch nach bestaetigtem Erfolg; und der naechste Push
     // raeumt einen uebriggebliebenen Eintrag von sich aus weg
     // (lib/garminWorkouts.ts entferneVorherigen).
@@ -4067,8 +4070,9 @@ export async function setPlannedWorkout(
             // der Uhr: ehrlich "pushed" lassen, damit /plan den Knopf "Von der
             // Uhr entfernen" zeigt, statt so zu tun, als waere dort nichts.
             restIds ? "pushed" : "none",
-        garminWorkoutId: existing.garminWorkoutId,
-        garminScheduleId: existing.garminScheduleId,
+        // Die Garmin-IDs stehen hier absichtlich NICHT: aus `existing`
+        // zurueckgeschrieben, ueberschriebe ein alter Stand die Kennungen, die
+        // ein gleichzeitig laufender Uhr-Push gerade gespeichert hat.
         watchPushError: null,
         // Eine im Chat vereinbarte Aenderung ist ein neuer Sachverhalt und
         // verdient die vollen Versuche. Ohne diesen Reset blieb der Zaehler
@@ -4389,6 +4393,18 @@ export async function pinPlannedWorkoutsForDate(userId: string, date: string) {
 }
 
 /**
+ * Schuetzt GENAU DIE Einheit, die der Coach eben im Gespraech gesetzt hat — nachdem die
+ * Pruefungen des Edit-Werkzeugs sie gesehen haben (lib/planEditTool.ts). Steht dort inzwischen
+ * etwas anderes, passiert nichts.
+ */
+export async function schuetzePlannedWorkout(userId: string, zeile: { id: string; title: string }): Promise<void> {
+  await db
+    .update(plannedWorkouts)
+    .set({ pinned: true })
+    .where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.id, zeile.id), eq(plannedWorkouts.title, zeile.title)));
+}
+
+/**
  * Gibt einen vereinbarten Tag wieder frei — die Neuplanung darf ihn erneut
  * belegen. Der einzige Rueckweg war bisher "Zurueck zum Standard-Plan", also
  * alles oder nichts.
@@ -4641,8 +4657,23 @@ export async function prunePlannedWorkoutsBefore(userId: string, beforeIso: stri
 // Schreibt eine erst beim Push erzeugte Uhr-Struktur zurueck in die Zeile
 // (lib/watchStepGen.ts) — ein zweiter Push derselben Einheit kostet dann
 // nichts mehr.
-export async function saveWatchPlan(id: string, watchPlan: WatchPlan) {
-  await db.update(plannedWorkouts).set({ watchPlan }).where(eq(plannedWorkouts.id, id));
+/**
+ * `nurWenn`: die Einheit, aus der die Schrittfolge entstand. Eine Erzeugung
+ * dauert bis zu einer Minute — hat der Athlet die Einheit inzwischen geaendert,
+ * gehoert die alte Schrittfolge nicht mehr dazu (false).
+ */
+export async function saveWatchPlan(id: string, watchPlan: WatchPlan, nurWenn?: { title: string; detail: string }): Promise<boolean> {
+  const rows = await db
+    .update(plannedWorkouts)
+    .set({ watchPlan })
+    .where(
+      and(
+        eq(plannedWorkouts.id, id),
+        ...(nurWenn ? [eq(plannedWorkouts.title, nurWenn.title), eq(plannedWorkouts.detail, nurWenn.detail)] : []),
+      ),
+    )
+    .returning({ id: plannedWorkouts.id });
+  return rows.length > 0;
 }
 
 /**
@@ -4751,9 +4782,25 @@ const WATCH_PUSH_CLAIM_TTL_MS = 10 * 60 * 1000;
  * gleichzeitige Laeufe treffen dieselbe Zeile, genau einer aendert sie, der
  * andere bekommt 0 betroffene Zeilen und laesst die Einheit in Ruhe.
  */
-export async function beanspruchePush(
-  id: string,
-): Promise<{ ok: false } | { ok: true; garminWorkoutId: string | null; garminScheduleId: string | null; watchStatus: string }> {
+export type UhrReservierung = {
+  ok: true;
+  userId: string;
+  date: string;
+  title: string;
+  detail: string;
+  watchEligible: boolean;
+  watchPlan: WatchPlan | null;
+  garminWorkoutId: string | null;
+  garminScheduleId: string | null;
+  watchStatus: string;
+  /** Fingerabdruck der Einheit, wie sie jetzt gilt (haltUhrStandFest). */
+  stand: string;
+};
+
+/** Alles, was auf der Uhr zu sehen ist. In der Datenbank gerechnet, damit derselbe Inhalt immer denselben Wert gibt. */
+const uhrStandSql = sql<string>`md5(concat_ws('|', ${plannedWorkouts.date}, ${plannedWorkouts.title}, ${plannedWorkouts.detail}, ${plannedWorkouts.watchEligible}::text, ${plannedWorkouts.watchPlan}::text))`;
+
+export async function beanspruchePush(id: string): Promise<{ ok: false } | UhrReservierung> {
   const verfallen = new Date(Date.now() - WATCH_PUSH_CLAIM_TTL_MS);
   const rows = await db
     .update(plannedWorkouts)
@@ -4773,12 +4820,84 @@ export async function beanspruchePush(
     // zweites Workout danebenlegen. Was hier zurueckkommt, ist per Definition
     // der Stand im Moment der Reservierung.
     .returning({
+      userId: plannedWorkouts.userId,
+      date: plannedWorkouts.date,
+      title: plannedWorkouts.title,
+      detail: plannedWorkouts.detail,
+      watchEligible: plannedWorkouts.watchEligible,
+      watchPlan: plannedWorkouts.watchPlan,
       garminWorkoutId: plannedWorkouts.garminWorkoutId,
       garminScheduleId: plannedWorkouts.garminScheduleId,
       watchStatus: plannedWorkouts.watchStatus,
+      stand: uhrStandSql,
     });
   const row = rows[0];
   return row ? { ok: true, ...row } : { ok: false };
+}
+
+/**
+ * Gleich wird das bisherige Training auf der Uhr ersetzt: ab jetzt gilt die
+ * Einheit nicht mehr als "auf der Uhr".
+ *
+ * Bricht der Lauf nach dem Loeschen hart ab, bliebe sie sonst fuer immer auf
+ * "pushed" stehen, waehrend dort nichts mehr liegt — und der Sammel-Push
+ * ueberspringt "pushed".
+ */
+export async function uhrWirdErsetzt(id: string): Promise<void> {
+  await db
+    .update(plannedWorkouts)
+    .set({ watchStatus: "pending_approval" })
+    .where(and(eq(plannedWorkouts.id, id), eq(plannedWorkouts.watchStatus, "pushed")));
+}
+
+/**
+ * Haelt fest, was jetzt bei Garmin liegt — und sagt, ob die Einheit noch die
+ * ist, aus der es entstand.
+ *
+ *   gleich     alles in Ordnung; mit `fertig` steht die Zeile auf "pushed".
+ *   geaendert  der Athlet hat sie waehrenddessen verschoben oder umgeschrieben.
+ *   weg        die Zeile gibt es nicht mehr.
+ *
+ * Pruefen und Schreiben in EINER Anweisung, sonst laege dazwischen wieder eine
+ * Luecke. Die Kennungen werden in jedem Fall gespeichert: was bei Garmin liegt
+ * und wessen Kennung niemand kennt, laesst sich nie mehr loeschen.
+ */
+export async function haltUhrStandFest(
+  id: string,
+  stand: string,
+  bei: { garminWorkoutId: string; garminScheduleId: string | null; fertig: boolean },
+): Promise<"gleich" | "geaendert" | "weg"> {
+  const [row] = await db
+    .update(plannedWorkouts)
+    .set({
+      garminWorkoutId: bei.garminWorkoutId,
+      garminScheduleId: bei.garminScheduleId,
+      watchStatus: sql`case
+        when ${uhrStandSql} = ${stand} then ${bei.fertig ? "pushed" : "pending_approval"}::text
+        when ${plannedWorkouts.watchEligible} then 'pending_approval'
+        else 'pushed' end`,
+      ...(bei.fertig ? { watchPushError: null, watchPushAttempts: 0 } : {}),
+    })
+    .where(eq(plannedWorkouts.id, id))
+    .returning({ stand: uhrStandSql });
+  return !row ? "weg" : row.stand === stand ? "gleich" : "geaendert";
+}
+
+/**
+ * Das Training mit dieser Kennung ist von der Uhr. Nur dann — hat inzwischen
+ * ein anderer Lauf ein neues angelegt, gehoeren die Kennungen dem.
+ */
+export async function vergissUhrTraining(id: string, garminWorkoutId: string | null): Promise<void> {
+  await db
+    .update(plannedWorkouts)
+    .set({
+      watchStatus: sql`case when ${plannedWorkouts.watchEligible} then 'pending_approval' else 'none' end`,
+      garminWorkoutId: null,
+      garminScheduleId: null,
+      watchPushError: null,
+      watchPushAttempts: 0,
+    })
+    .where(and(eq(plannedWorkouts.id, id), sql`${plannedWorkouts.garminWorkoutId} is not distinct from ${garminWorkoutId}`));
 }
 
 /**
@@ -4893,7 +5012,13 @@ export const MEMO_SOURCE = "coach-memo";
  * der Zerlegung wieder zu entfernen (lib/einrichtenGesundheit.ts). Alle
  * anderen Aufrufer ignorieren den Rueckgabewert wie bisher.
  */
-export async function addMemoryEntry(userId: string, content: string, source = "manual"): Promise<string | null> {
+export async function addMemoryEntry(
+  userId: string,
+  content: string,
+  source = "manual",
+  /** Wann es gesagt wurde, falls nicht jetzt: der Merk-Lauf schreibt am Morgen, was am Vorabend abgemacht wurde. */
+  gesagtAm?: Date,
+): Promise<string | null> {
   let trimmed = content.trim();
   if (!trimmed) return null;
 
@@ -4903,7 +5028,7 @@ export async function addMemoryEntry(userId: string, content: string, source = "
     trimmed = trimmed.slice(0, MAX_CHAT_ENTRY_CHARS).replace(/\s+\S*$/, "") + " […]";
   }
 
-  if (isChat || source === MEMO_SOURCE) {
+  if (isChat || istGemerkt(source)) {
     // Beinahe-Dubletten ersetzen statt anhängen: sagt der Athlet dieselbe
     // Sache im Gespräch zweimal (oder ruft der Coach dasselbe Tool erneut
     // auf), soll daraus EIN aktueller Eintrag werden, keine wachsende Kette.
@@ -4918,13 +5043,16 @@ export async function addMemoryEntry(userId: string, content: string, source = "
     if (duplicate) {
       await db
         .update(memoryEntries)
-        .set({ content: trimmed, createdAt: new Date() })
+        .set({ content: trimmed, createdAt: gesagtAm ?? new Date() })
         .where(eq(memoryEntries.id, duplicate.id));
       return duplicate.id;
     }
   }
 
-  const [neu] = await db.insert(memoryEntries).values({ userId, content: trimmed, source }).returning({ id: memoryEntries.id });
+  const [neu] = await db
+    .insert(memoryEntries)
+    .values({ userId, content: trimmed, source, ...(gesagtAm ? { createdAt: gesagtAm } : {}) })
+    .returning({ id: memoryEntries.id });
 
   if (isChat) {
     // Älteste Chat-Einträge über der Obergrenze entfernen. Dokumente und
@@ -4950,6 +5078,32 @@ export async function addMemoryEntry(userId: string, content: string, source = "
     }
   }
   return neu?.id ?? null;
+}
+
+/**
+ * Neues ersetzt Altes, ohne es zu loeschen: der alte Eintrag bekommt den Vermerk
+ * "[ersetzt am …]" (lib/engines/episodisch.ts) und gilt danach als ueberholt.
+ *
+ * Die Quellen-Bedingung steht in der Abfrage selbst, nicht nur beim Aufrufer: die ids
+ * stammen aus Modellausgabe, und was der Athlet von Hand, in der Einrichtung oder als
+ * aerztliche Vorgabe hinterlegt hat, ersetzt kein Modell. Liefert die ids, die wirklich
+ * einen Vermerk bekommen haben.
+ */
+export async function markiereErsetzt(userId: string, ids: string[], tagIso: string): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const rows = await db
+    .update(memoryEntries)
+    .set({ content: sql`${ersetztVermerk(tagIso)}::text || ${memoryEntries.content}` })
+    .where(
+      and(
+        eq(memoryEntries.userId, userId),
+        inArray(memoryEntries.id, ids),
+        inArray(memoryEntries.source, ERSETZBARE_QUELLEN),
+        sql`${memoryEntries.content} not like '[ersetzt am %'`,
+      ),
+    )
+    .returning({ id: memoryEntries.id });
+  return rows.map((r) => r.id);
 }
 
 export async function deleteMemoryEntry(userId: string, id: string) {
@@ -5533,6 +5687,35 @@ export async function upsertConnection(
   }
   const set = Object.fromEntries(eintraege.map(([k]) => [k, sql`excluded.${sql.identifier(connectionsTable[k].name)}`]));
   await q.onConflictDoUpdate({ target: [connectionsTable.userId, connectionsTable.provider], set });
+}
+
+/**
+ * Erneuerte Token speichern — nur, wenn noch das Token dasteht, mit dem
+ * erneuert wurde.
+ *
+ * Trennt der Athlet, waehrend die Erneuerung laeuft, legte upsertConnection die
+ * geloeschte Zeile wieder an: eine Verbindung, die er gerade beendet hat. Und
+ * hat er in der Zwischenzeit neu verbunden, ueberschriebe das spaete Ergebnis
+ * das frische Token. false = es galt nicht mehr.
+ */
+export async function ersetzeToken(
+  userId: string,
+  provider: ConnectionProvider,
+  altesTokenEnc: string,
+  neu: { accessTokenEnc: string; refreshTokenEnc?: string; expiresAt: Date | null },
+): Promise<boolean> {
+  const rows = await db
+    .update(connectionsTable)
+    .set(neu)
+    .where(
+      and(
+        eq(connectionsTable.userId, userId),
+        eq(connectionsTable.provider, provider),
+        eq(connectionsTable.accessTokenEnc, altesTokenEnc),
+      ),
+    )
+    .returning({ provider: connectionsTable.provider });
+  return rows.length > 0;
 }
 
 // ── Kalender ────────────────────────────────────────────────────────────────
@@ -6147,9 +6330,17 @@ export async function getGarminAutoPush(userId: string): Promise<boolean> {
 }
 
 export async function setGarminAutoPush(userId: string, enabled: boolean): Promise<void> {
-  const conn = await getConnectionOhneToken(userId, "garmin");
-  const meta = { ...((conn?.meta as Record<string, unknown> | null) ?? {}), autoPushWorkouts: enabled };
-  await upsertConnection(userId, "garmin", { meta });
+  // Atomar statt lesen-aendern-schreiben (22.12.2026): in meta steht auch,
+  // ueber welchen Weg das Konto verbunden ist (lib/garminWeg.ts). Ein
+  // gleichzeitiger Schreiber durfte diese Marke nie verlieren.
+  const neu = { autoPushWorkouts: enabled };
+  await db
+    .insert(connectionsTable)
+    .values({ userId, provider: "garmin", meta: neu })
+    .onConflictDoUpdate({
+      target: [connectionsTable.userId, connectionsTable.provider],
+      set: { meta: sql`coalesce(${connectionsTable.meta}, '{}'::jsonb) || ${JSON.stringify(neu)}::jsonb` },
+    });
 }
 
 // Wartezustand zwischen "erstes Essensfoto geschickt" und "Zeigefinger-Länge
@@ -6274,6 +6465,55 @@ export async function getUserIdByExternalId(provider: ConnectionProvider, extern
   return row?.userId;
 }
 
+/**
+ * Alle Konten, die OFFIZIELL mit diesem Garmin-Nutzer verbunden sind.
+ *
+ * Eine Liste statt einer Zeile: dieselbe Garmin-Uhr kann an zwei
+ * sniixx-Konten haengen (Testkonto, neues Konto nach einem Neuanfang). Ein
+ * Push traegt nur Garmins Nutzer-ID — mit `limit 1` bekaeme eines der beiden
+ * zufaellig nichts. Verbindungen ueber den alten Weg tragen in external_id
+ * eine E-Mail-Adresse und zaehlen hier nicht (lib/garminWeg.ts).
+ */
+export async function getGarminOffizielleNutzer(garminNutzerId: string): Promise<string[]> {
+  const rows = await db
+    .select({ userId: connectionsTable.userId })
+    .from(connectionsTable)
+    .where(
+      and(
+        eq(connectionsTable.provider, "garmin"),
+        eq(connectionsTable.externalId, garminNutzerId),
+        sql`${connectionsTable.meta} ->> 'weg' = 'offiziell'`,
+      ),
+    );
+  return rows.map((r) => r.userId);
+}
+
+/**
+ * Einzelne Schluessel in connections.meta der Garmin-Zeile setzen oder
+ * entfernen, atomar und nur bei einer offiziellen Verbindung. Der Rest von
+ * meta (Auto-Push, Sync-Spur, Sperren) bleibt, wie er im Moment des Schreibens
+ * ist. Gibt false zurueck, wenn es keine solche Verbindung (mehr) gibt.
+ */
+export async function setzeGarminMeta(userId: string, werte: Record<string, unknown>): Promise<boolean> {
+  // Als Postgres-Liste geschrieben ("{a,b}"): die Schluessel sind Konstanten aus dem Code.
+  const weg = `{${Object.entries(werte).filter(([, v]) => v === null).map(([k]) => k).join(",")}}`;
+  const neu = Object.fromEntries(Object.entries(werte).filter(([, v]) => v !== null && v !== undefined));
+  const rows = await db
+    .update(connectionsTable)
+    .set({
+      meta: sql`(coalesce(${connectionsTable.meta}, '{}'::jsonb) || ${JSON.stringify(neu)}::jsonb) - ${weg}::text[]`,
+    })
+    .where(
+      and(
+        eq(connectionsTable.userId, userId),
+        eq(connectionsTable.provider, "garmin"),
+        sql`${connectionsTable.meta} ->> 'weg' = 'offiziell'`,
+      ),
+    )
+    .returning({ id: connectionsTable.id });
+  return rows.length > 0;
+}
+
 // Zeit- statt zählbasiert: der Coach soll nicht den gesamten Chatverlauf
 // zurücklesen, nur die letzten paar Tage — alles Wichtige darüber hinaus
 // liegt ohnehin dauerhaft im strukturierten Gedächtnis (memory_entries),
@@ -6366,6 +6606,69 @@ export async function getCoachMessageRows(userId: string, seit: Date) {
     .from(coachMessages)
     .where(and(eq(coachMessages.userId, userId), gte(coachMessages.createdAt, seit)))
     .orderBy(asc(coachMessages.createdAt));
+}
+
+/** Woerter, die in jeder zweiten Nachricht stehen und bei der Suche nur Rauschen bringen. */
+const SUCHE_OHNE = new Set("ich du er sie es wir ihr mein meine dein deine der die das den dem ein eine einen und oder mit von vom zu zum zur im in am an auf bei fuer für ist war hat habe hast wie was wann wo nicht noch auch".split(" "));
+
+/** Die Suchwoerter eines Textstuecks — ab zwei Zeichen ("MX"), hoechstens acht. */
+export function suchWoerter(text: string): string[] {
+  const alle = text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 2);
+  const ohne = alle.filter((w) => !SUCHE_OHNE.has(w));
+  return [...new Set(ohne.length > 0 ? ohne : alle)].slice(0, 8);
+}
+
+/**
+ * Aeltere Nachrichten zu einem Textstueck — fuer manage_memory 'search_chat'.
+ *
+ * Sortiert nach den getroffenen Woertern, die seltenen wiegen mehr, dann das Neueste zuerst:
+ * "MX Januar Wiederholungen" soll die Nachricht ueber den Januar finden, auch wenn seither
+ * hundertmal "MX" fiel. Ohne `text` alles im Zeitraum, in der Reihenfolge des Gespraechs.
+ */
+export async function sucheCoachMessages(
+  userId: string,
+  p: { text?: string; von: Date; bis?: Date; limit: number },
+): Promise<{ role: string; content: string; createdAt: Date }[]> {
+  const worte = suchWoerter(p.text ?? "");
+  const felder = { role: coachMessages.role, content: coachMessages.content, createdAt: coachMessages.createdAt };
+  const rahmen = and(
+    eq(coachMessages.userId, userId),
+    gte(coachMessages.createdAt, p.von),
+    p.bis ? lte(coachMessages.createdAt, p.bis) : undefined,
+  );
+  if (worte.length === 0) {
+    return db.select(felder).from(coachMessages).where(rahmen).orderBy(asc(coachMessages.createdAt)).limit(p.limit);
+  }
+  // Nur Buchstaben und Ziffern (suchWoerter): kein % und kein _ im Muster.
+  const trifft = worte.map((w) => sql`${coachMessages.content} ilike ${"%" + w + "%"}`);
+  const [zahl] = await db
+    .select(Object.fromEntries(trifft.map((t, i) => [`w${i}`, sql<number>`(count(*) filter (where ${t}))::int`])))
+    .from(coachMessages)
+    .where(rahmen);
+  const gewichtet = trifft.map((t, i) => sql`(case when ${t} then ${1 / Math.sqrt(Math.max(1, Number(zahl?.[`w${i}`] ?? 1)))}::float8 else 0 end)`);
+  const punkte = sql<number>`(${sql.join(gewichtet, sql` + `)})`;
+  return db
+    .select(felder)
+    .from(coachMessages)
+    .where(and(rahmen, or(...trifft)))
+    .orderBy(sql`${punkte} desc`, desc(coachMessages.createdAt))
+    .limit(p.limit);
+}
+
+/**
+ * Wann der Merk-Lauf (lib/merkLauf.ts) diesen Athleten zuletzt fertig gelesen hat.
+ *
+ * Aus derselben Zeile, die ihn auf einmal am Tag begrenzt (sent_notifications, wie
+ * "plan-netz"): eine eigene Spalte braeuchte eine Migration.
+ */
+export async function letzterMerkLauf(userId: string): Promise<Date | null> {
+  const [row] = await db
+    .select({ am: sentNotifications.createdAt })
+    .from(sentNotifications)
+    .where(and(eq(sentNotifications.userId, userId), eq(sentNotifications.kind, "merk-lauf"), isNotNull(sentNotifications.confirmedAt)))
+    .orderBy(desc(sentNotifications.createdAt))
+    .limit(1);
+  return row?.am ?? null;
 }
 
 /**

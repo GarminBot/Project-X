@@ -50,10 +50,12 @@ import { pflegeLevelFrage } from "@/lib/levelRueckfragePflege";
 import { pflegeFahrtagFrage } from "@/lib/fahrtagFragePflege";
 import { pflegeErholung } from "@/lib/erholungsPflege";
 import { pflegeLeistungskurven } from "@/lib/leistungskurvePflege";
+import { pflegeGedaechtnis } from "@/lib/merkLauf";
 import { beschwerdenGeaendertAm } from "@/lib/beschwerden";
 import { planLaufAktion, wochenplanungFaellig } from "@/lib/planFenster";
 import { wochenplanungAnstossen } from "@/lib/wochenplanung";
-import { ergaenzeKraftNetz, erzwingeAbstandImPlan, erzwingeKraftAbstandImPlan, erzwingeTestOhneZielImPlan } from "@/lib/wochenvertragNetz";
+import { setzeRegelnImPlanDurch } from "@/lib/festeRegelnNetz";
+import { ergaenzeKraftNetz, erzwingeAbstandImPlan, erzwingeKraftAbstandImPlan, erzwingeTestOhneZielImPlan, streicheKraftAmFahrtagImPlan } from "@/lib/wochenvertragNetz";
 import {
   claimNotification,
   confirmNotification,
@@ -88,6 +90,8 @@ const MAX_REGENERATIONS_PER_RUN = 2;
 // den letzten Athleten samt einem Neuaufbau. Wer nicht mehr drankommt, ist beim
 // naechsten Tick vorn.
 const LAUF_BUDGET_MS = 480_000;
+// Der Merk-Lauf wartet je Athlet 5 bis 20 s auf ein Modell. Danach gehoert die Zeit den Plaenen.
+const MERK_BIS_MS = 300_000;
 
 export async function GET(req: Request) {
   if (!isAuthorizedCronCall(req)) {
@@ -132,15 +136,15 @@ async function lauf() {
     // Die Frist eines Modellaufrufs kommt aus fristMs(), und fristMs liest sie
     // aus der Spur — ohne Spur galt die feste Frist von 35 s.
     //
-    // budget: 2 — nachgezaehlt: der Neuaufbau macht hoechstens zwei Modellaufrufe
+    // budget: 3 — nachgezaehlt: der Neuaufbau macht hoechstens zwei Modellaufrufe
     // (Vorschlag und, bei einem Verstoss gegen Vereinbarung oder Wochenvertrag,
-    // ein Zweitversuch). Die Wochenplanung laeuft in einer eigenen Invocation,
+    // ein Zweitversuch), dazu einmal am Tag der Merk-Lauf (lib/merkLauf.ts). Die Wochenplanung laeuft in einer eigenen Invocation,
     // die Fundamentpflege und das Kraft-Netz rufen kein Modell.
     //
     // Der Schleifenkoerper steht in einem Callback — dort gibt es kein
     // "continue", deshalb sind die Abbrueche unten Rueckgaben.
     await mitSpur(
-      { quelle: "cron", userId, budget: 2, budgetMs: startedAt + maxDuration * 1000 - Date.now() },
+      { quelle: "cron", userId, budget: 3, budgetMs: startedAt + maxDuration * 1000 - Date.now() },
       async () => {
     try {
       // ZUERST zaehlen, nicht erst nach den teuren Abfragen: checked ist der
@@ -241,6 +245,15 @@ async function lauf() {
       // Anbieter, kein Modell. Fuer das Limiter-Gespraech (FTP gegen die besten 5 Minuten).
       const kurven = await pflegeLeistungskurven(userId, { bisMs: startedAt + LAUF_BUDGET_MS - 120_000 });
       if (kurven) console.log(`[plan-review] ${userId}: ${kurven}`);
+      // ── DER MERK-LAUF (lib/merkLauf.ts) ──
+      // Einmal am Tag liest ein guenstiges Modell die neuen Nachrichten des Athleten nach und
+      // merkt sich, was der Coach im Gespraech nicht eingetragen hat. VOR der Planung, damit ein
+      // Neuaufbau dieses Laufs es schon kennt. Nur solange der Lauf jung ist: sonst der naechste
+      // Tick, die Nachrichten bleiben neu. Schreibt dem Athleten nichts, wirft nie.
+      if (Date.now() - startedAt < MERK_BIS_MS) {
+        const merk = await pflegeGedaechtnis(userId, { profil: planProfil, heute });
+        if (merk) console.log(`[plan-review] ${userId}: ${merk}`);
+      }
       const need = planRefreshNeed(
         planProfil,
         customCoverageUntil,
@@ -337,6 +350,24 @@ async function lauf() {
       // ist dieselbe wie bei den ungefragten Nachrichten.
       if (!planProfil.planPhaseLabel) return;
       if (!(await darfProaktiv(userId, "plan")).erlaubt) return;
+      // Kraft am Fahrtag (lib/kraftAbstand.ts), in JEDEM Lauf und nicht nur einmal am Tag: faehrt
+      // jemand am Nachmittag ungeplant, stuende die Kraft vom Abend sonst bis morgen im Plan. Vor
+      // dem Kraft-Netz, damit die Woche ihre Kraft an einem Tag ohne Motorrad zurueckbekommt.
+      if (planProfil.sport === "mx") {
+        const fahrtagHinweise = await streicheKraftAmFahrtagImPlan(userId, heute).catch((err) => {
+          console.error(`[plan-review] Kraft am Fahrtag fuer ${userId} gescheitert:`, err);
+          return [] as string[];
+        });
+        for (const h of fahrtagHinweise) netz.push(`${userId}: ${h}`);
+      }
+      // Die festen Regeln des Athleten (lib/festeRegeln.ts), ebenfalls in jedem Lauf und vor dem Netz.
+      if (planProfil.trainingSkeleton?.festeRegeln?.length) {
+        const regelHinweise = await setzeRegelnImPlanDurch(userId, heute).catch((err) => {
+          console.error(`[plan-review] feste Regeln fuer ${userId} gescheitert:`, err);
+          return [] as string[];
+        });
+        for (const h of regelHinweise) netz.push(`${userId}: ${h}`);
+      }
       if (!(await claimNotification(userId, "plan-netz", heute))) return;
       try {
         // ZUERST der Abstand harter Tage, dann das Kraft-Netz, dann die schwere Kraft —

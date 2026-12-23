@@ -29,6 +29,7 @@ import {
   type SkelettAusfall,
   type SkelettAusschluss,
   type SkelettEintrag,
+  type SkelettRegel,
   type SkelettRolle,
   type SkelettSportwechsel,
   type SkelettWochenregel,
@@ -43,6 +44,8 @@ import { BLOCK_OPTION_SPORTARTEN } from "./grundmodell";
 import { falte } from "./falte";
 import { passtZurEinheit, sportFamilie, type SportFamilie } from "./sportFamilie";
 import { SPORTWECHSEL_FOLGE_MS } from "./sportwahl";
+import { normalisiereRegeln, regelZeilen } from "./festeRegeln";
+import { makroplanBlock, normalisiereMakroplan } from "./makroplan";
 
 const MAX_HINWEIS = 60;
 /** Dauer-Grenzen eines Tages ("laenger"/"kuerzer"): darunter und darueber ist es keine Abmachung, sondern ein Tippfehler. */
@@ -463,15 +466,21 @@ export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
   ausfaelle.splice(MAX_AUSFAELLE);
 
   const wochenregeln = wochenregelnAus(o.wochenregeln);
+  // Feste Regeln («Kraft nie am MX-Tag») und der abgemachte Makroplan (22.12.2026).
+  const festeRegeln = normalisiereRegeln(o.festeRegeln);
+  const makroplan = normalisiereMakroplan(o.makroplan);
   // Ein Skelett aus NUR einer Wochenzahl ist ebenso gueltig ("mindestens zwei
-  // Qualitaetsreize pro Woche" sagt nichts ueber einen Wochentag).
-  if (eintraege.length === 0 && ausschluesse.length === 0 && wochenregeln.length === 0) return null;
+  // Qualitaetsreize pro Woche" sagt nichts ueber einen Wochentag) — und eines aus nur einer
+  // festen Regel oder nur dem Makroplan auch.
+  if (eintraege.length === 0 && ausschluesse.length === 0 && wochenregeln.length === 0 && festeRegeln.length === 0 && !makroplan) return null;
   const sportwechsel = sportwechselAus(o.sportwechsel, eintraege, wochenregeln);
   return {
     eintraege,
     ...(sportwechsel ? { sportwechsel } : {}),
     ...(ausschluesse.length > 0 ? { ausschluesse } : {}),
     ...(wochenregeln.length > 0 ? { wochenregeln } : {}),
+    ...(festeRegeln.length > 0 ? { festeRegeln } : {}),
+    ...(makroplan ? { makroplan } : {}),
     ...(ausfaelle.length > 0 ? { ausfaelle } : {}),
     ...(streichreihenfolge.length > 0 ? { streichreihenfolge } : {}),
     gesetztAm: typeof o.gesetztAm === "string" && o.gesetztAm ? o.gesetztAm : new Date().toISOString(),
@@ -480,6 +489,16 @@ export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
       ? { wortlaut: o.wortlaut.trim().slice(0, 300) }
       : {}),
   };
+}
+
+/**
+ * «Struktur aufheben» meint das Wochengeruest: Tage, Ausschluesse, Wochenzahlen. Eine feste Regel
+ * («Kraft nie am MX-Tag») und der abgemachte Makroplan haengen nicht daran und bleiben — aufgehoben
+ * werden sie nur einzeln (festeRegelnAufheben, makroplanEntfernen). Null, wenn beides fehlt.
+ */
+export function nurRegelnUndMakroplan(s: TrainingSkeleton | null | undefined): TrainingSkeleton | null {
+  if (!s) return null;
+  return normalisiereSkelett({ eintraege: [], festeRegeln: s.festeRegeln, makroplan: s.makroplan, gesetztAm: s.gesetztAm, quelle: s.quelle });
 }
 
 /**
@@ -518,6 +537,12 @@ export function mergeSkelett(
     wochenregeln?: SkelettWochenregel[];
     /** Wochenzahlen aufheben: dieser Art wird die vereinbarte Zahl genommen, es gelten wieder die Standardwerte. */
     wochenregelnAufheben?: SkelettWochenregel["typ"][];
+    /** Feste Regeln ergaenzen; dieselbe Regel ersetzt sich selbst (lib/festeRegeln.ts). */
+    festeRegeln?: SkelettRegel[];
+    /** Feste Regeln aufheben, an ihrer Kennung. */
+    festeRegelnAufheben?: string[];
+    /** Der neue Makroplan als Ganzes (mergeMakroplan hat die Wochen schon zusammengefuehrt); null hebt ihn auf. */
+    makroplan?: TrainingSkeleton["makroplan"] | null;
   } = {},
 ): TrainingSkeleton | null {
   const schluessel = (t: string, s?: string) => `${t}|${s ?? "-"}`;
@@ -590,6 +615,8 @@ export function mergeSkelett(
     streichreihenfolge: meta.streichreihenfolgeAufheben ? [] : (meta.streichreihenfolge ?? alt?.streichreihenfolge ?? []),
     // Die neuen nach den alten: die Normalisierung behaelt je Art die juengste.
     wochenregeln: [...(alt?.wochenregeln ?? []).filter((r) => !(meta.wochenregelnAufheben ?? []).includes(r.typ)), ...(meta.wochenregeln ?? [])],
+    festeRegeln: [...(alt?.festeRegeln ?? []).filter((r) => !(meta.festeRegelnAufheben ?? []).includes(r.id)), ...(meta.festeRegeln ?? [])],
+    makroplan: meta.makroplan === undefined ? alt?.makroplan : meta.makroplan,
     gesetztAm: new Date().toISOString(),
     quelle: meta.quelle ?? alt?.quelle ?? "chat",
     ...(meta.wortlaut ?? alt?.wortlaut ? { wortlaut: meta.wortlaut ?? alt?.wortlaut } : {}),
@@ -1362,6 +1389,9 @@ export function skelettFingerabdruck(s: TrainingSkeleton | null | undefined): st
     ausschluesse: s.ausschluesse ?? [],
     streichreihenfolge: s.streichreihenfolge ?? [],
     wochenregeln: s.wochenregeln ?? [],
+    // Nur, wenn es sie gibt: der Abdruck eines Bestands ohne sie bleibt derselbe wie vorher.
+    ...(s.festeRegeln?.length ? { festeRegeln: s.festeRegeln } : {}),
+    ...(s.makroplan ? { makroplan: s.makroplan } : {}),
     gesetztAm: s.gesetztAm,
     quelle: s.quelle,
     wortlaut: s.wortlaut ?? null,
@@ -1525,6 +1555,14 @@ export function renderSkelett(
       `Wochenzahlen (vereinbart, je Kalenderwoche Montag bis Sonntag — sie gehen den Standardwerten vor und stehen im Wochenvertrag): ${wochenzahlen.map(wochenregelText).join("; ")}.`,
     );
   }
+  const regeln = regelZeilen(s.festeRegeln, heute);
+  if (regeln.length > 0) {
+    teile.push(
+      `Feste Regeln (vom Athleten, der Code prueft sie bei jeder Aenderung; in [] die Kennung fuer festeRegelnAufheben):\n${regeln.join("\n")}`,
+    );
+  }
+  const makro = makroplanBlock(s.makroplan, heute);
+  if (makro) teile.push(makro);
   const kommendeAusfaelle = (s.ausfaelle ?? []).filter((a) => !heute || a.datum >= heute).sort((x, y) => (x.datum < y.datum ? -1 : 1));
   if (kommendeAusfaelle.length > 0) {
     teile.push(

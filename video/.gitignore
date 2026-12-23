@@ -15,3 +15,6 @@ public/selbstversuch/
 # Werbeclips (WERBUNG.md): Rohaufnahmen und Musik aus Higgsfield (gross), daraus gerechnete Stuecke
 werbung-roh/
 public/werbung/
+
+# Die Filmszenen der Anzeige «Irgendwas ist immer» (IMMER.md): rund 320 MB, neu mit werkzeug/immer-szenen.py. Stimme und Geräusche sind versioniert
+public/immer/*.mp4

@@ -10,7 +10,8 @@
 // Abruf mehr. Scheitert der Abruf, bleibt sie offen fuer den naechsten Lauf. Ohne Modell, wirft nie.
 
 import type { Leistungskurve, WorkoutVerlauf } from "@/db/schema";
-import { getBildDetails, getEinheitenMitLeistung, setzeLeistungskurve } from "./repo";
+import { istOffiziell } from "./garminWeg";
+import { getBildDetails, getConnectionOhneToken, getEinheitenMitLeistung, setzeLeistungskurve } from "./repo";
 import { classifySport } from "./trainingLoad";
 import { BESTWERTE_TAGE, leistungskurveAus } from "./leistungskurve";
 import { verlaufAusApple, verlaufAusGarmin, verlaufAusStrava, type Verlauf } from "./einheitVerlauf";
@@ -72,6 +73,9 @@ async function holeVerlauf(userId: string, e: Einheit): Promise<Verlauf | null |
       return verlaufAusApple(serie);
     }
     if (e.source === "Garmin") {
+      const serie: WorkoutVerlauf | null = (await getBildDetails(userId, [e.id])).get(e.id)?.workoutSeries ?? null;
+      if (serie) return verlaufAusApple(serie);
+      if (istOffiziell(await getConnectionOhneToken(userId, "garmin"))) return null;
       const { garminAktivitaetsId } = await import("./garminActivityDetail");
       const id = garminAktivitaetsId(e.externalId);
       if (!id) return null;

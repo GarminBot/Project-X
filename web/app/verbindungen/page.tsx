@@ -40,7 +40,10 @@ import {
 import { requireExistingUser } from "@/lib/auth";
 import { istBetreiber } from "@/lib/rollen";
 import { todayIsoZurich } from "@/lib/time";
+import { garminOffiziellBereit } from "@/lib/garmin";
 import { getPendingGarminMfa } from "@/lib/garminConnect";
+import { fehlendeRechte, rechteText } from "@/lib/garminOffiziell";
+import { garminRechte, istOffiziell } from "@/lib/garminWeg";
 import {
   getActivities,
   getActivitySources,
@@ -164,6 +167,14 @@ const OFFENLEGUNG: Partial<Record<ConnectionProvider, string>> = {
   google_health: `Sniixx liest über Google Health deine Trainings, Schlaf, Ruhepuls, HRV, SpO2, Gewicht, Schritte und die Liste deiner Geräte, um deinen Trainingsplan zu steuern, deine Erholung einzuschätzen und dir nach dem Training eine Rückmeldung zu geben. ${KI_HINWEIS} Beim Trennen werden diese Daten gelöscht.`,
   google_calendar: `Sniixx liest über Google Kalender deine Termine, ohne etwas zu ändern, um Trainings in freie Fenster zu legen. Titel und Ort nur, wenn du sie pro Kalender freigibst. ${KI_HINWEIS} Beim Trennen werden diese Daten gelöscht.`,
 };
+
+/**
+ * Garmin, offizieller Weg (lib/garminOffiziell.ts). Eigener Text statt eines
+ * Eintrags oben: er gilt nur, solange der Betreiber Garmins Schlüssel gesetzt
+ * hat — ohne sie steht hier das Formular des alten Wegs mit seiner Warnung.
+ */
+const GARMIN_OFFENLEGUNG = `Sniixx liest über Garmin deine Trainings mit Strecke, Puls und Leistung, dazu Schlaf, HRV, Ruhepuls, Stress, Body Battery, VO2max, Gewicht und Schritte, um deinen Trainingsplan zu steuern und dir nach dem Training eine Rückmeldung zu geben. Geplante Trainings gehen auf deine Uhr. Neue Daten meldet Garmin von selbst, dein Passwort gibst du allein bei Garmin ein. ${KI_HINWEIS} Widerrufen kannst du hier mit «Trennen» oder in Garmin Connect bei den verbundenen Apps.`;
+const GARMIN_ANMELDEN = "/api/connections/garmin/authorize";
 
 type Provider = {
   id: ConnectionProvider;
@@ -492,6 +503,20 @@ function Chevron({ mitte = false }: { mitte?: boolean }) {
   );
 }
 
+/** Hat Garmin den offiziellen Zugang beendet (lib/garminPush.ts)? */
+const garminBeendet = (meta: Record<string, unknown> | null) => Boolean(meta?.garminBeendetAm);
+
+/** Das Passwort-Formular: offen, oder zugeklappt unter dem offiziellen Weg. */
+function PasswortWeg({ zu, link, children }: { zu: boolean; link: string; children: ReactNode }) {
+  if (!zu) return <>{children}</>;
+  return (
+    <details className="pt-1">
+      <summary className={`cursor-pointer list-none [&::-webkit-details-marker]:hidden ${link}`}>Stattdessen mit Benutzername und Passwort</summary>
+      <div className="mt-3 space-y-3">{children}</div>
+    </details>
+  );
+}
+
 export default async function VerbindungenPage({
   searchParams,
 }: {
@@ -519,6 +544,7 @@ export default async function VerbindungenPage({
     stravaPlaetzeFrei().catch(() => null),
   ]);
   const stravaVoll = stravaFrei === 0;
+  const garminOffiziell = garminOffiziellBereit();
   const stravaBeschreibungAn = stravaLage?.an ?? true;
   // Beispiel und Hinweise in der eigenen Sportart (lib/sportBeispiele.ts,
   // lib/sportreihe.ts) — vorher fuer alle ein Longrun und die Schwellenpace.
@@ -846,6 +872,41 @@ export default async function VerbindungenPage({
               </form>
             </div>
 
+            {/* Garmin: was der Athlet selbst tun muss. Eine ausgeschaltete
+                Freigabe und ein beendeter Zugang lassen sich nur bei Garmin
+                beheben; der alte Weg bekommt den Umstieg angeboten. */}
+            {p.id === "garmin" && istOffiziell(connection) && (garminBeendet(meta) || fehlendeRechte(connection).length > 0) && (
+              <p className={`max-w-[80ch] text-[12.5px] leading-snug ${tonKlasse("warn")}`}>
+                {garminBeendet(meta) ? (
+                  <>
+                    Garmin hat die Verbindung beendet.{" "}
+                    <a href={GARMIN_ANMELDEN} className="font-medium underline underline-offset-2">
+                      Neu mit Garmin verbinden
+                    </a>
+                  </>
+                ) : (
+                  <>
+                    Bei Garmin ausgeschaltet: {rechteText(fehlendeRechte(connection))}. Schalte es in Garmin Connect bei den
+                    verbundenen Apps unter Sniixx Coach ein.
+                  </>
+                )}
+              </p>
+            )}
+            {p.id === "garmin" && garminOffiziell && !istOffiziell(connection) && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-hairline pt-3">
+                <p className="max-w-[60ch] text-[13px] leading-snug text-muted">
+                  Garmin verbindet Sniixx jetzt offiziell: Anmeldung direkt bei Garmin, und neue Trainings kommen von selbst.
+                  Deine bisherigen Daten bleiben.
+                </p>
+                <a href={GARMIN_ANMELDEN} className={knopfLeise}>
+                  Offiziell verbinden
+                  <span aria-hidden="true" className="ml-2 text-[11px]">
+                    ↗
+                  </span>
+                </a>
+              </div>
+            )}
+
             {p.id === "garmin" && (
               <form action={updateGarminAutoPushAction} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-hairline pt-3">
                 <label className="flex items-center gap-2 text-[13px] text-ink">
@@ -1004,7 +1065,7 @@ export default async function VerbindungenPage({
                     Chevron dreht sich beim Aufklappen. Bei Google
                     "Anmelden": es oeffnet sich die Offenlegung, darunter der
                     Weg zu Google. */}
-                {offenlegung ? "Anmelden" : "Einrichten"}
+                {offenlegung || (p.id === "garmin" && garminOffiziell) ? "Anmelden" : "Einrichten"}
                 <span aria-hidden="true" className="ml-2 text-[11px] transition-transform group-open:rotate-90">
                   ›
                 </span>
@@ -1089,6 +1150,22 @@ export default async function VerbindungenPage({
                 </>
               ) : (
                 <>
+              {/* GARMIN OFFIZIELL ZUERST, das Passwort-Formular zugeklappt
+                  darunter. Es bleibt, bis Fynn es abschaltet (22.12.2026:
+                  „Noch nicht“). */}
+              {p.id === "garmin" && garminOffiziell && (
+                <>
+                  <p className="max-w-[80ch] text-[13px] leading-snug text-muted">{GARMIN_OFFENLEGUNG}</p>
+                  <p className="max-w-[80ch] text-[12px] leading-snug text-faint">Bei Garmin alle Freigaben eingeschaltet lassen.</p>
+                  <a href={GARMIN_ANMELDEN} className={knopfPrimaer}>
+                    Weiter zu Garmin
+                    <span aria-hidden="true" className="ml-2 text-[11px]">
+                      ↗
+                    </span>
+                  </a>
+                </>
+              )}
+              <PasswortWeg zu={p.id === "garmin" && garminOffiziell} link={textlink}>
               {/* AUFKLAERUNG VOR DEM PASSWORTFELD: hier wird ein ECHTES Passwort
                   fuer eine inoffizielle Anbindung abgefragt. Zwei Saetze, der
                   wichtigste zuerst — die Warnung bleibt, nur kuerzer. */}
@@ -1101,8 +1178,10 @@ export default async function VerbindungenPage({
                   </>
                 ) : (
                   <>
-                    Dein Passwort wird nicht gespeichert, nur das Sitzungs-Token (verschlüsselt). Garmin hat dafür keine
-                    offizielle Schnittstelle — bei mehreren Fehlversuchen kann Garmin dein Konto zeitweise sperren, also lieber
+                    Dein Passwort wird nicht gespeichert, nur das Sitzungs-Token (verschlüsselt). {garminOffiziell
+                      ? "Dieser Weg ist nicht der offizielle"
+                      : "Garmin hat dafür keine offizielle Schnittstelle"}{" "}
+                    — bei mehreren Fehlversuchen kann Garmin dein Konto zeitweise sperren, also lieber
                     einmal richtig tippen. Hat dein Konto Zwei-Faktor, fragen wir den Code direkt danach ab.
                   </>
                 )}
@@ -1140,10 +1219,11 @@ export default async function VerbindungenPage({
                     className={eingabe}
                   />
                 </div>
-                <SubmitButton pendingText="Verbinde…" className={knopfPrimaer}>
+                <SubmitButton pendingText="Verbinde…" className={p.id === "garmin" && garminOffiziell ? knopfLeise : knopfPrimaer}>
                   Verbinden
                 </SubmitButton>
               </form>
+              </PasswortWeg>
                 </>
               )}
             </div>
@@ -1252,7 +1332,19 @@ export default async function VerbindungenPage({
           {/* connectGarminAction speichert NUR die Verbindung — es ruft keine
               Sync-Funktion. Der alte Text ("erster Sync ist gelaufen") liess
               den Athleten die leere Anzeige fuer einen Defekt halten. */}
-          <Hinweis>Garmin verbunden — die ersten Daten kommen mit dem nächsten Abruf, spätestens in ein paar Minuten.</Hinweis>
+          {istOffiziell(byProvider.get("garmin")) ? (
+            // Den Verlauf nur versprechen, wenn Garmin ihn herausgibt (darfVerlauf).
+            garminRechte(byProvider.get("garmin"))?.includes("HISTORICAL_DATA_EXPORT") ? (
+              <Hinweis>Garmin verbunden. Sniixx hat deine letzten 60 Tage bei Garmin angefragt, sie treffen nach und nach ein.</Hinweis>
+            ) : (
+              <Hinweis>
+                Garmin verbunden. Neue Trainings und Werte kommen von selbst, sobald deine Uhr synchronisiert. Was davor war, schickt
+                Garmin nicht nach.
+              </Hinweis>
+            )
+          ) : (
+            <Hinweis>Garmin verbunden — die ersten Daten kommen mit dem nächsten Abruf, spätestens in ein paar Minuten.</Hinweis>
+          )}
         </div>
       )}
 

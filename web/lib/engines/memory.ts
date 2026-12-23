@@ -35,7 +35,8 @@
 // teurer als ein paar hundert Tokens.
 
 import type { MemoryEntry } from "../repo";
-import { istDaueraussage, pruefeEpisodisch, VERFALL_TAGE } from "./episodisch";
+import { istDaueraussage, istGemerkt, MERK_SOURCE, pruefeEpisodisch, VERFALL_TAGE } from "./episodisch";
+import { regelArt } from "./regelErkennung";
 
 export type MemoryKategorie =
   | "gesundheit"
@@ -160,10 +161,13 @@ function woerter(text: string): string[] {
  * der verworfene sagte etwas anderes als der behaltene. Als Suchwort fuer die
  * Frage bleiben die Kuerzel draussen: "so" und "do" waeren dort Rauschen.
  */
-function unterscheidendeWoerter(text: string): Set<string> {
+export function unterscheidendeWoerter(text: string): Set<string> {
+  // Zahlen und "nie" seit dem 22.12.2026: "Am 26. und 27.12. findet kein Motocross statt"
+  // ging sonst in "Kein MX unter der Woche, Motocross findet nur am Wochenende statt" auf,
+  // und die Ausnahme verschwand hinter der Regel, von der sie abweicht.
   const kuerzel = normalisiere(text)
     .split(/[^a-z0-9]+/)
-    .filter((w) => /^(mo|di|mi|do|fr|sa|so)$/.test(w));
+    .filter((w) => /^(mo|di|mi|do|fr|sa|so|mx|nie|\d{1,3})$/.test(w));
   return new Set([...woerter(text), ...kuerzel]);
 }
 
@@ -234,7 +238,7 @@ function trifft(text: string, wort: string): boolean {
  * Konstruktion keinen eigenständigen Begriff verlieren: sie wirft nur weg, was
  * vollständig im neueren Eintrag aufgeht.
  */
-function gehtVollstaendigAufIn(aelter: Set<string>, neuer: Set<string>): boolean {
+export function gehtVollstaendigAufIn(aelter: Set<string>, neuer: Set<string>): boolean {
   if (aelter.size === 0) return true;
   for (const w of aelter) if (!neuer.has(w)) return false;
   return true;
@@ -369,7 +373,7 @@ export function selectRelevantMemory(
     if (HARTE_KATEGORIEN.includes(k.kategorie)) punkte += 40;
     // Vom Athleten selbst hinterlegt bzw. bewusst gemerkt wiegt schwerer als
     // das, was nebenbei aus einem Gespräch mitgeschrieben wurde.
-    if (k.e.source === "manual" || k.e.source === "coach-memo") punkte += 15;
+    if (k.e.source === "manual" || istGemerkt(k.e.source)) punkte += 15;
     // Eine bindende aerztliche Einschraenkung schlaegt jede andere Quelle.
     // Sie steht ausserdem als eigener Block im Kontext (lib/coach.ts) — der
     // Bonus hier sorgt nur dafuer, dass sie zusaetzlich in der Auswahl
@@ -419,6 +423,17 @@ export function selectRelevantMemory(
   const marke = new Map(
     bewertet.filter((b) => b.episodisch.abgelaufen).map((b) => [b.e.id, ` [UEBERHOLT, gilt nicht mehr als Stand: ${b.episodisch.grund ?? "Zeit abgelaufen"}]`]),
   );
+  // Was der MERK-LAUF aus dem Chat geholt hat und der Code pruefen koennte: im Gespraech
+  // verweist die Zeile auf die feste Regel, setzen kann sie nur der Coach (lib/engines/
+  // regelErkennung.ts). Bei manage_memory sagt es die Antwort des Werkzeugs, einmal genuegt.
+  if (!planung) {
+    for (const b of bewertet) {
+      if (marke.has(b.e.id) || !(b.e.source === MERK_SOURCE || b.e.source.startsWith("plan:Chat"))) continue;
+      const art = regelArt(b.e.content);
+      if (art === "festeRegeln") marke.set(b.e.id, " [eine Regel: steht sie nicht unter «Feste Regeln», setz sie mit update_athlete_settings festeRegeln]");
+      else if (art === "makroplan") marke.set(b.e.id, " [ein Makroplan: stehen die Wochen nicht im Wochenskelett, setz sie mit update_athlete_settings makroplan]");
+    }
+  }
   const zeile = (e: MemoryEntry) => `- [${planung ? e.source : kategorisiere(e.content)}, ${isoTag(e.createdAt)}] ${kuerze(e)}${marke.get(e.id) ?? ""}`;
   const laengeVon = (e: MemoryEntry) => zeile(e).length + 1;
 
@@ -439,7 +454,7 @@ export function selectRelevantMemory(
               ? 3
               : b.kategorie === "ziel"
                 ? 4
-                : b.e.source === "coach-memo" || b.e.source === "manual"
+                : istGemerkt(b.e.source) || b.e.source === "manual"
                   ? 5
                   : 9;
     let pflichtZeichen = 0;
@@ -508,7 +523,9 @@ export function selectRelevantMemory(
 
   // ── 4c. Restbudget mit Ueberholtem fuellen (nur auf Wunsch, Planung) ─────
   if (opts.abgelaufeneAuffuellen) {
-    for (const b of bewertet.filter((x) => x.episodisch.abgelaufen && !gewaehlt.has(x.e.id)).sort((x, y) => x.index - y.index)) {
+    // Ohne die ERSETZTEN: aufgefuellt wird, weil in "Seit dem 26.07. Knieschmerzen" trotz
+    // vergangenem Datum ein Fakt stecken kann. Ein ersetzter Eintrag hat einen Nachfolger.
+    for (const b of bewertet.filter((x) => x.episodisch.abgelaufen && !x.episodisch.ersetzt && !gewaehlt.has(x.e.id)).sort((x, y) => x.index - y.index)) {
       if (gewaehlt.size >= grenze) break;
       const laenge = laengeVon(b.e);
       if (zeichen + laenge > BUDGET_ZEICHEN) continue;

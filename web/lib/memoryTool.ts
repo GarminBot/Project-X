@@ -28,6 +28,10 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
+import { ohneCodeMarker } from "./chatMarker";
+import { ERSETZBARE_QUELLEN, ersetztAm } from "./engines/episodisch";
+import { aehnlicheEintraege } from "./engines/merkPruefung";
+import { regelArt, schonAlsRegel } from "./engines/regelErkennung";
 import {
   MEMO_SOURCE,
   addMemoryEntry,
@@ -36,13 +40,19 @@ import {
   getAthleteProfile,
   getCoachMessageRows,
   getMemoryEntries,
+  markiereErsetzt,
+  sucheCoachMessages,
+  suchWoerter,
+  type MemoryEntry,
 } from "./repo";
 import { ortszeitZuDate } from "./scheduleTool";
-import { zeitzoneOderZurich } from "./time";
+import { todayIsoZurich, zeitzoneOderZurich } from "./time";
 
 export type MemoryToolInput = {
-  action: "add" | "delete" | "list" | "list_chat" | "delete_chat";
+  action: "add" | "delete" | "list" | "list_chat" | "search_chat" | "delete_chat";
   content?: string;
+  /** Bei 'add': welche aelteren Eintraege mit dem neuen nicht mehr gelten (id oder Textstueck). */
+  ersetzt?: string[];
   id?: string;
   match?: string;
   letzte?: number;
@@ -59,28 +69,43 @@ export type MemoryToolInput = {
  */
 const VERLAUF_TAGE = 30;
 
+/**
+ * Wie weit zurück gesucht wird. Der Coach liest vier Tage Verlauf, die Nachrichten bleiben
+ * aber gespeichert: "ich weiss nicht, was wir im Oktober abgemacht haben" war eine Auskunft
+ * über sein Fenster, nicht über das Gespräch.
+ */
+const SUCHE_TAGE = 180;
+const SUCHE_TREFFER = 10;
+const SUCHE_ZEICHEN = 6_000;
+
 /** Obergrenze pro Aufruf. Wer wirklich alles will, hat den Knopf auf /profil. */
 const MAX_WORTWECHSEL = 50;
 
 export const MEMORY_TOOL: Anthropic.Tool = {
   name: "manage_memory",
   description:
-    "Gedaechtnis und Chatverlauf: etwas dauerhaft merken, Ueberholtes vergessen, Eintraege auflisten — " +
-    "und auf ausdrueckliche Bitte Nachrichten/Unterhaltung/Gespraech aus dem Chatverlauf loeschen.",
+    "Gedaechtnis und Chatverlauf: etwas dauerhaft merken, Ueberholtes ersetzen oder vergessen, Eintraege auflisten, " +
+    "in aelteren Nachrichten suchen — und auf ausdrueckliche Bitte Nachrichten/Unterhaltung/Gespraech aus dem Chatverlauf loeschen.",
   input_schema: {
     type: "object",
     properties: {
       action: {
         type: "string",
-        enum: ["add", "delete", "list", "list_chat", "delete_chat"],
+        enum: ["add", "delete", "list", "list_chat", "search_chat", "delete_chat"],
         description:
-          "add/delete/list betreffen das GEDAECHTNIS (dauerhafte Fakten). list_chat/delete_chat betreffen den CHATVERLAUF (was gesagt wurde).",
+          "add/delete/list betreffen das GEDAECHTNIS (dauerhafte Fakten). list_chat/search_chat/delete_chat betreffen den CHATVERLAUF (was gesagt wurde).",
       },
-      content: { type: "string", description: "Bei 'add': der Merksatz, kurz und für sich verständlich." },
+      content: { type: "string", description: "Bei 'add': der Merksatz, kurz und für sich verständlich. Hat er ein Ende, mit 'Gilt bis TT.MM.JJJJ.' am Schluss." },
+      ersetzt: {
+        type: "array",
+        items: { type: "string" },
+        description:
+          "Bei 'add': ältere Einträge, die damit NICHT MEHR gelten — je die id oder ein charakteristisches Stück Text. Sie bleiben stehen, gelten aber als überholt.",
+      },
       match: {
         type: "string",
         description:
-          "Bei 'delete': ein charakteristisches Stück Text aus dem Eintrag, z.B. 'Knieschmerzen'. Passt es auf mehrere, bekommst du sie aufgelistet und fragst nach. Bei 'list' optional als Filter.",
+          "Bei 'delete': ein charakteristisches Stück Text aus dem Eintrag, z.B. 'Knieschmerzen'. Passt es auf mehrere, bekommst du sie aufgelistet und fragst nach. Bei 'list' optional als Filter. Bei 'search_chat': die Suchwörter, z.B. 'Januar Wiederholungen'.",
       },
       id: { type: "string", description: "Bei 'delete': alternativ die id, z.B. aus einem vorherigen 'list'." },
       letzte: {
@@ -88,8 +113,8 @@ export const MEMORY_TOOL: Anthropic.Tool = {
         description:
           "Bei 'delete_chat'/'list_chat': die letzten N Wortwechsel. Ein Wortwechsel ist eine Nachricht des Athleten samt allem, was du darauf geantwortet hast — gelöscht wird immer der ganze, nie eine halbe Unterhaltung.",
       },
-      von: { type: "string", description: "Bei 'delete_chat'/'list_chat': erster Tag (YYYY-MM-DD, Ortszeit des Athleten)." },
-      bis: { type: "string", description: "Bei 'delete_chat'/'list_chat': letzter Tag (YYYY-MM-DD, einschliesslich)." },
+      von: { type: "string", description: "Bei 'delete_chat'/'list_chat'/'search_chat': erster Tag (YYYY-MM-DD, Ortszeit des Athleten)." },
+      bis: { type: "string", description: "Bei 'delete_chat'/'list_chat'/'search_chat': letzter Tag (YYYY-MM-DD, einschliesslich)." },
     },
     required: ["action"],
     additionalProperties: false,
@@ -180,7 +205,68 @@ function waehle(
   };
 }
 
+/** Ältere Nachrichten zu einem Stichwort oder Zeitraum, wörtlich und mit Datum. */
+async function sucheVerlauf(userId: string, input: MemoryToolInput): Promise<string> {
+  const zone = zeitzoneOderZurich((await getAthleteProfile(userId)).timezone);
+  const vonD = input.von ? ortszeitZuDate(`${input.von}T00:00`, zone) : null;
+  const bisD = input.bis ? ortszeitZuDate(`${input.bis}T23:59`, zone) : null;
+  if ((input.von && !vonD) || (input.bis && !bisD)) return "Das Datum konnte ich nicht lesen (Format YYYY-MM-DD).";
+  const text = (input.match ?? input.content ?? "").trim();
+  if (suchWoerter(text).length === 0 && !vonD && !bisD) return "Zum Suchen brauche ich Suchwörter (match) oder einen Zeitraum (von/bis).";
+  const grenze = new Date(Date.now() - SUCHE_TAGE * 86_400_000);
+  const treffer = await sucheCoachMessages(userId, {
+    text,
+    von: vonD && vonD > grenze ? vonD : grenze,
+    ...(bisD ? { bis: bisD } : {}),
+    limit: SUCHE_TREFFER,
+  });
+  if (treffer.length === 0) {
+    return `Dazu steht in den letzten ${SUCHE_TAGE} Tagen nichts im Verlauf. Versuch es mit einem anderen Wort, sonst frag ihn.`;
+  }
+  // Wenige Treffer dürfen lang sein (ein eingefügter Plan), viele nur kurz.
+  const max = Math.max(400, Math.min(4_000, Math.floor(SUCHE_ZEICHEN / treffer.length)));
+  const datum = new Intl.DateTimeFormat("de-CH", { timeZone: zone, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const erstes = suchWoerter(text)[0];
+  const zeilen = treffer
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+    .map((m) => {
+      // Auch ohne [[antworten: …]]: alte Knoepfe sind heute kein Angebot mehr.
+      const t = ohneCodeMarker(m.content).replace(/\[\[[^\]]*\]\]/g, "").replace(/\s+/g, " ").trim();
+      // Der Ausschnitt um das erste Suchwort, nicht der Anfang einer langen Nachricht.
+      const stelle = erstes ? t.toLowerCase().indexOf(erstes) : 0;
+      const ab = t.length > max && stelle > max / 2 ? Math.floor(stelle - max / 4) : 0;
+      return `- ${datum.format(m.createdAt)} ${m.role === "user" ? "ER" : "DU"}: ${ab > 0 ? "… " : ""}${t.slice(ab, ab + max)}${t.length > ab + max ? " …" : ""}`;
+    });
+  return (
+    `${treffer.length} Nachricht${treffer.length === 1 ? "" : "en"} aus dem Verlauf, wörtlich, das Älteste zuerst. Es ist der Stand von damals; gilt davon etwas weiter und steht nicht im Gedächtnis, merk es dir mit 'add':\n` +
+    zeilen.join("\n")
+  );
+}
+
+/** Welche Einträge das Modell mit 'ersetzt' meint — und was davon der Code stehen lässt. */
+function loeseErsetzt(angaben: string[], eintraege: MemoryEntry[]): { ids: string[]; hinweise: string[] } {
+  const ids: string[] = [];
+  const hinweise: string[] = [];
+  const gueltig = eintraege.filter((e) => !ersetztAm(e.content));
+  for (const angabe of angaben.map((a) => String(a).trim()).filter(Boolean)) {
+    const treffer = gueltig.filter((e) => e.id === angabe || (angabe.length >= 4 && e.content.toLowerCase().includes(angabe.toLowerCase())));
+    if (treffer.length === 0) {
+      hinweise.push(`Zu "${angabe.slice(0, 60)}" gibt es keinen gültigen älteren Eintrag.`);
+    } else if (treffer.length > 1) {
+      hinweise.push(`Auf "${angabe.slice(0, 60)}" passen ${treffer.length} Einträge — nimm die id:\n${treffer.map(renderEntry).join("\n")}`);
+    } else if (!ERSETZBARE_QUELLEN.includes(treffer[0].source)) {
+      // Von Hand, aus der Einrichtung oder vom Arzt: das ändert nur er selbst.
+      hinweise.push(`Dieser Eintrag stammt von ihm selbst oder vom Arzt und gilt weiter. Sag ihm, dass er dem Neuen widerspricht und auf /profil steht:\n${renderEntry(treffer[0])}`);
+    } else if (!ids.includes(treffer[0].id)) {
+      ids.push(treffer[0].id);
+    }
+  }
+  return { ids, hinweise };
+}
+
 export async function executeMemoryTool(userId: string, input: MemoryToolInput): Promise<string> {
+  if (input.action === "search_chat") return sucheVerlauf(userId, input);
+
   if (input.action === "list_chat" || input.action === "delete_chat") {
     const profile = await getAthleteProfile(userId);
     const zone = zeitzoneOderZurich(profile.timezone);
@@ -264,7 +350,33 @@ export async function executeMemoryTool(userId: string, input: MemoryToolInput):
   // MEMO_SOURCE statt "chat": ein ausdrücklich gemerkter Fakt darf nicht in
   // derselben 25er-Quote landen wie jede Routine-Planinstruktion und dort
   // still verdrängt werden (siehe lib/repo.ts addMemoryEntry).
-  await addMemoryEntry(userId, content, MEMO_SOURCE);
+  const bestand = await getMemoryEntries(userId);
+  // Zuerst das Neue, dann der Vermerk am Alten: bricht es dazwischen ab, stehen zwei
+  // Einträge da statt keiner.
+  const neueId = await addMemoryEntry(userId, content, MEMO_SOURCE);
+  const uebrige = bestand.filter((e) => e.id !== neueId);
+  const { ids, hinweise } = loeseErsetzt(Array.isArray(input.ersetzt) ? input.ersetzt : [], uebrige);
+  const ersetzt = await markiereErsetzt(userId, ids, todayIsoZurich());
   revalidatePath("/profil");
-  return `Gemerkt: "${content.slice(0, 80)}${content.length > 80 ? "…" : ""}"`;
+
+  const teile = [`Gemerkt: "${content.slice(0, 80)}${content.length > 80 ? "…" : ""}"`];
+  if (ersetzt.length > 0) teile.push(`${ersetzt.length === 1 ? "Ein älterer Eintrag gilt" : `${ersetzt.length} ältere Einträge gelten`} damit als überholt.`);
+  teile.push(...hinweise);
+  if (!input.ersetzt?.length) {
+    const aehnlich = aehnlicheEintraege(content, uebrige);
+    if (aehnlich.length > 0) {
+      teile.push(
+        "Ältere Einträge zum selben Thema:\n" +
+          aehnlich.map(renderEntry).join("\n") +
+          "\nGilt einer davon mit dem Neuen nicht mehr, ruf 'add' jetzt nochmals auf, mit demselben content und seiner id in 'ersetzt'. Gelten sie daneben weiter, lass sie stehen.",
+      );
+    }
+  }
+  const art = regelArt(content);
+  if (art === "festeRegeln" && !schonAlsRegel(content, (await getAthleteProfile(userId)).trainingSkeleton?.festeRegeln)) {
+    teile.push("Das ist eine Regel, die der Code prüfen kann: setz sie zusätzlich mit update_athlete_settings (festeRegeln). Als Notiz allein hält sie den Plan nicht auf.");
+  } else if (art === "makroplan") {
+    teile.push("Wochen mit Stunden oder Fahrtagen gehören in den Makroplan: update_athlete_settings (makroplan). Als Notiz allein bindet er die Planung nicht.");
+  }
+  return teile.join("\n");
 }

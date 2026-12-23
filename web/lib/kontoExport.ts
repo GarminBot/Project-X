@@ -47,6 +47,9 @@ export const EXPORT_TABELLEN = [
   // gerechneter Grundlage.
   "ernaehrungsplaene",
   "garmin_metrics",
+  // Was Garmin geschickt hat und noch nicht verarbeitet ist — meist leer, der
+  // Inhalt steht Minuten spaeter in activities und health_metrics.
+  "garmin_push_eingang",
   "health_metrics",
   // Der HealthKit-Tresor der iOS-Sync-App (AUFTRAG-IOS-SYNC-APP.md): Rohwerte,
   // Stundenwerte, Sync-Zustand — alles je Athlet, alles gehoert ihm.
@@ -111,6 +114,14 @@ const GEHEIM = new Set([
   "code_hash",
 ]);
 
+/** Dasselbe, aber nur in dieser einen Tabelle. */
+const GEHEIM_JE_TABELLE: Record<string, readonly string[]> = {
+  // Der Inhalt traegt den Abrufschluessel fuer Garmins Datei, die Datei selbst
+  // ist binaer. Beides steht nach der Verarbeitung lesbar in activities.
+  garmin_push_eingang: ["inhalt", "datei"],
+};
+const istGeheim = (tabelle: string, spalte: string): boolean => GEHEIM.has(spalte) || (GEHEIM_JE_TABELLE[tabelle] ?? []).includes(spalte);
+
 export type KontoExport = {
   exportiertAm: string;
   hinweis: string;
@@ -167,7 +178,7 @@ async function sichtbareSpalten(tabelle: string): Promise<string[]> {
     select column_name from information_schema.columns
     where table_schema = 'public' and table_name = ${tabelle}
     order by ordinal_position`);
-  return rows.rows.map((r) => r.column_name).filter((c) => !GEHEIM.has(c));
+  return rows.rows.map((r) => r.column_name).filter((c) => !istGeheim(tabelle, c));
 }
 
 export async function baueKontoExport(userId: string): Promise<KontoExport> {
@@ -193,7 +204,7 @@ export async function baueKontoExport(userId: string): Promise<KontoExport> {
       select column_name from information_schema.columns
       where table_schema = 'public' and table_name = ${t}`)).rows
       .map((r) => r.column_name)
-      .filter((c) => GEHEIM.has(c));
+      .filter((c) => istGeheim(t, c));
     for (const v of versteckt) ausgelassen.push(`${t}.${v}`);
   }
 

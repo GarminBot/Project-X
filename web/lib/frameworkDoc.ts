@@ -22,6 +22,7 @@
 //   3. Die Planerstellung (lib/phasePlan.ts) bekommt das VOLLE Dokument —
 //      sie läuft selten, dort zählt Vollständigkeit mehr als der Preis.
 
+import { dokumentAuswahl, type PlanAuswahl } from "./planAuswahl";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -177,13 +178,17 @@ export function fullFrameworkDoc(): string {
  *
  * Die uebrige Quellenbasis bleibt: einzelne Eintraege dort tragen Aussagen
  * ("eine Erhaltungseinheit pro Woche haelt die Kraftgewinne"). Passt das
- * Muster nicht mehr, bekommt der Planer das ganze Dokument — nie weniger.
+ * Muster nicht mehr, bekommt der Planer das ganze Dokument.
+ *
+ * Seit dem 22.12.2026 faellt zusaetzlich weg, was nur fuer andere Sportarten, Stufen oder
+ * Altersgruppen gilt (lib/planAuswahl.ts, `auswahl`): ein Fussballer liest keine Rennserie.
+ * Ohne Auswahl kommt wie bisher alles.
  */
 const GELAENDE_QUELLEN = /\n\*\*Gelände: Höhenmeter, Bergab, Bergauf \(stützt Abschnitt 19[\s\S]*?(?=\n\*\*Hinweis für App-Content:\*\*)/;
 const DOC_PLANUNG = DOC.replace(GELAENDE_QUELLEN, "\n");
 
-export function frameworkDocFuerPlanung(): string {
-  return DOC_PLANUNG;
+export function frameworkDocFuerPlanung(auswahl?: PlanAuswahl | null): string {
+  return auswahl ? dokumentAuswahl(DOC_PLANUNG, auswahl) : DOC_PLANUNG;
 }
 
 // ── Athletinnen-Begleitdokument ────────────────────────────────────────────

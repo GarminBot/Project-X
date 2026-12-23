@@ -118,6 +118,8 @@ export function begrenzeProaktivePlanAenderung(
     const rest: Operation = { ...op };
     delete rest.jedeWoche;
     delete rest.fixFaelltAus;
+    // Trotz fester Regel nur auf seinen Wunsch — und hier hat er nichts gesagt.
+    delete rest.aufWunsch;
     // Ausdruecklich false statt "weggelassen": fuer set bedeutet beides dasselbe, aber move und
     // clear pinnen ohne Angabe (der Athlet hat sie gewollt) — hier hat er nichts gesagt.
     rest.vereinbart = false;

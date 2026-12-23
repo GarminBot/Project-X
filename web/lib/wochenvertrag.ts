@@ -398,6 +398,10 @@ export function wochenBilanzen(a: {
   renntage?: ReadonlySet<string>;
   /** Wochentage (Mo..So), die das Skelett fuer Ruhe oder feste Termine vorsieht. */
   gesperrteWochentage?: ReadonlySet<string>;
+  /** Tage mit Motocross, die nicht im Plan stehen (aufgezeichnet, Rennen) — dort nie Kraft (lib/kraftAbstand.ts). */
+  fahrtage?: ReadonlySet<string>;
+  /** Tage, an denen eine feste Regel des Athleten Kraft verbietet (lib/festeRegelnPruefung.ts). */
+  kraftVerboten?: (datum: string) => boolean;
   /** Zeilen, die das Netz nicht anfassen darf (Anker, gemeinsame Termine). */
   geschuetzt?: (z: WochenZeile) => boolean;
   /** Wo in dieser Woche noch ein Reiz mit Abstand Platz hat (lib/harteTage.ts) — fuer `qualitaet.platz`. */
@@ -462,6 +466,8 @@ export function wochenBilanzen(a: {
           gesperrteTage: a.gesperrteTage,
           renntage: a.renntage,
           gesperrteWochentage: a.gesperrteWochentage,
+          fahrtage: a.fahrtage,
+          kraftVerboten: a.kraftVerboten,
           geschuetzt: a.geschuetzt,
           istQualitaet: istQ,
         });
@@ -631,6 +637,10 @@ export function kraftNetzKandidaten(
     /** Die Wettkampftage (aus `races`): danach ist Erholung, kein Platz fuer das Netz. */
     renntage?: ReadonlySet<string>;
     gesperrteWochentage?: ReadonlySet<string>;
+    /** Tage mit Motocross ausserhalb des Plans: dort nie Kraft. */
+    fahrtage?: ReadonlySet<string>;
+    /** Eine feste Regel des Athleten verbietet Kraft an diesem Tag. */
+    kraftVerboten?: (datum: string) => boolean;
     /** Was der Aufrufer zusaetzlich schuetzt (Anker des Skeletts, gemeinsame Termine). */
     geschuetzt?: (z: WochenZeile) => boolean;
     /**
@@ -672,12 +682,18 @@ export function kraftNetzKandidaten(
     return false;
   };
 
+  // KEINE KRAFT AM FAHRTAG (Entscheid Fynn, 22.12.2026, lib/kraftAbstand.ts). Am Tag DAVOR
+  // schon: Oberkoerper, Rumpf und leichte Beine. Ohne diesen Platz faende das Netz in der
+  // Rennserie keinen mehr, seit die Kraft vom 2. Fahrtag auf den Rad-Tag gewandert ist.
+  const istFahrt = (z: WochenZeile) => !istAusgefallen(z) && !istRuheZeile(z) && istFahrtagTitel(z.title);
+  const fahrtag = (d: string) => opts.fahrtage?.has(d) === true || zeilenAm(d).some(istFahrt);
+
   const kandidaten: NetzKandidat[] = [];
   for (const d of tage) {
     if (d <= heute || opts.gesperrteTage?.has(d) || opts.gesperrteWochentage?.has(weekdayShortZurich(d))) continue;
-    if (nachRennen(d)) continue;
-    // Der Tag vor HIT oder Wettkampf bleibt kraftfrei.
-    if (zeilenAm(shiftIsoDate(d, 1)).some((z) => !istAusgefallen(z) && hart(z))) continue;
+    if (nachRennen(d) || fahrtag(d) || opts.kraftVerboten?.(d) === true) continue;
+    // Der Tag vor HIT oder Wettkampf bleibt kraftfrei — vor einem Fahrtag nur die leichte Fassung.
+    if (zeilenAm(shiftIsoDate(d, 1)).some((z) => !istAusgefallen(z) && !istFahrt(z) && hart(z))) continue;
     const z = zeilenAm(d);
     if (z.length === 0) {
       kandidaten.push({ datum: d, modus: "leer", ersetzt: null });
@@ -704,9 +720,14 @@ export function kraftNetzKandidaten(
   );
   return kandidaten
     .filter((k) => k.modus !== "ersetzt" || k === kuerzeste)
-    .map((k) => ({ k, strafe: zeilenAm(shiftIsoDate(k.datum, 1)).some(istSchwelle) ? 1 : 0 }))
-    .sort((x, y) => MODUS_RANG[x.k.modus] - MODUS_RANG[y.k.modus] || x.strafe - y.strafe || x.k.datum.localeCompare(y.k.datum))
-    .map((x) => ({ ...x.k, vorSchwelle: x.strafe === 1 }));
+    // Der Tag vor einem Fahrtag kommt ZULETZT, vor dem Rang der Art: ein lockerer Tag mit
+    // Abstand zum Fahren ist der bessere Platz als ein freier Tag am Vorabend.
+    .map((k) => {
+      const morgen = shiftIsoDate(k.datum, 1);
+      return { k, vorFahrt: fahrtag(morgen) ? 1 : 0, strafe: zeilenAm(morgen).some(istSchwelle) ? 1 : 0 };
+    })
+    .sort((x, y) => x.vorFahrt - y.vorFahrt || MODUS_RANG[x.k.modus] - MODUS_RANG[y.k.modus] || x.strafe - y.strafe || x.k.datum.localeCompare(y.k.datum))
+    .map((x) => ({ ...x.k, vorSchwelle: x.strafe === 1 || x.vorFahrt === 1 }));
 }
 
 /** Der beste Platz fuer die Erhaltungseinheit — oder null, wenn nichts fehlt oder nichts passt. */

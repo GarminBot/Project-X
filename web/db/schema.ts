@@ -1300,8 +1300,53 @@ export type Beschwerde = {
   abklaerungEmpfohlenAm?: string;
 };
 
+/** Worueber eine feste Regel spricht (lib/festeRegeln.ts). */
+export type RegelEinheit = "kraft" | "beinkraft" | "hart" | "lang" | "lauf" | "rad" | "schwimmen" | "mx" | "fussball" | "training";
+/** Wo die Einheit gegenueber dem Bezug nie steht. */
+export type RegelLage = "selberTag" | "tagDavor" | "tagDanach";
+
+type SkelettRegelBasis = {
+  /** Kennung aus dem Inhalt ("kraft-selberTag-mx") — daran hebt der Coach sie auf. */
+  id: string;
+  /** Was der Athlet gesagt hat. */
+  wortlaut?: string;
+  /** Wann er es gesagt hat (YYYY-MM-DD). */
+  am?: string;
+  ab?: string;
+  bis?: string;
+};
+/**
+ * Eine feste Regel des Athleten, die der CODE bei jeder Planaenderung prueft (22.12.2026,
+ * lib/festeRegeln.ts): eine Beziehung zwischen zwei Einheiten, oder Woerter, die in keiner
+ * Einheit vorkommen.
+ */
+export type SkelettRegel =
+  | (SkelettRegelBasis & { art: "paar"; einheit: RegelEinheit; bezug: RegelEinheit; lage: RegelLage })
+  | (SkelettRegelBasis & { art: "ohne"; begriffe: string[]; in?: RegelEinheit });
+
+/**
+ * Eine Woche des abgemachten Makroplans (lib/makroplan.ts): "KW 1: 8 h, 2 Fahrtage, Grundlage".
+ * Bis zum 22.12.2026 stand so ein Plan nur als Chatnachricht da und fiel nach vier Tagen aus
+ * dem Blick des Modells.
+ */
+export type SkelettMakroWoche = {
+  /** Montag der Woche (YYYY-MM-DD). */
+  montag: string;
+  /** Trainingsstunden der Woche. */
+  stunden?: number;
+  /** Fahrtage (Motocross) der Woche. */
+  fahrtage?: number;
+  /** "Grundlage", "Belastung", "Entlastung", "Taper" … in den Worten der Abmachung. */
+  schwerpunkt?: string;
+  notiz?: string;
+};
+
 export type TrainingSkeleton = {
   eintraege: SkelettEintrag[];
+  /** Feste Regeln des Athleten, siehe SkelettRegel. Optional lesen. */
+  festeRegeln?: SkelettRegel[];
+  /** Der abgemachte Makroplan, Woche fuer Woche. Optional lesen. */
+  makroplan?: { am: string; wochen: SkelettMakroWoche[] };
   /** Einmalige Ausfaelle fester Termine (siehe SkelettAusfall). Optional lesen. */
   ausfaelle?: SkelettAusfall[];
   /** Ausschlussregeln. Fehlt bei allen Bestandsdaten — immer optional lesen. */
@@ -2622,6 +2667,14 @@ export type TagesDetail = {
   stuerze?: number;
   /** Apples Symptom-Protokoll: Kurzname -> Stufe (0 nicht vorhanden … 4 stark). */
   symptome?: Record<string, number>;
+  /**
+   * Die Entwarnung: er hat gesagt, dass er an diesem Tag wieder gesund ist
+   * (log_health_metric, nur in der manuellen Zeile). Bis dahin bleibt ein
+   * Infektzeichen offen (lib/krankheit.ts).
+   */
+  symptomfrei?: true;
+  /** Er hat gesagt, dass seine Brust-, Atem- oder Herzbeschwerden aerztlich abgeklaert sind. */
+  arztAbgeklaert?: true;
   /** Herz- und Gesundheits-Ereignisse der Watch, als Klartext mit Uhrzeit. */
   ereignisse?: string[];
 };
@@ -5044,4 +5097,40 @@ export const mcpKonten = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("mcp_konten_subscription").on(t.aboSubscriptionId).where(sql`${t.aboSubscriptionId} IS NOT NULL`)],
+);
+
+/**
+ * Der Eingang fuer Garmins Pushes (lib/garminPush.ts, offizielle Anbindung).
+ *
+ * Garmin schickt jede Einheit und jede Nacht von selbst und erwartet sofort ein
+ * 200. Was hier liegt, ist also schon quittiert und kommt NICHT noch einmal —
+ * deshalb zuerst ablegen, dann antworten, dann verarbeiten. Verarbeitete Zeilen
+ * werden geloescht.
+ */
+export const garminPushEingang = pgTable(
+  "garmin_push_eingang",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Garmins Name der Art: activities, sleeps, activityFiles … */
+    art: text("art").notNull(),
+    /** Die Eintraege dieses Athleten aus einem Push, wie Garmin sie schickte. */
+    inhalt: jsonb("inhalt").$type<Record<string, unknown>[]>().notNull(),
+    /** Nur activityFiles: Garmins Kennung der Datei. */
+    kennung: text("kennung"),
+    /** Nur activityFiles: die geladene Aufzeichnung. Garmin gibt sie genau einmal heraus. */
+    datei: bytea("datei"),
+    empfangenAm: timestamp("empfangen_am", { withTimezone: true }).notNull().defaultNow(),
+    versuche: integer("versuche").notNull().default(0),
+    naechsterVersuchAm: timestamp("naechster_versuch_am", { withTimezone: true }).notNull().defaultNow(),
+    /** Ein Lauf arbeitet gerade daran; verfaellt von selbst. */
+    beanspruchtAm: timestamp("beansprucht_am", { withTimezone: true }),
+    fehler: text("fehler"),
+  },
+  (t) => [
+    index("garmin_push_eingang_offen").on(t.userId, t.naechsterVersuchAm),
+    index("garmin_push_eingang_alter").on(t.empfangenAm),
+  ],
 );

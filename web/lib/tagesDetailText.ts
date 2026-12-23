@@ -44,6 +44,8 @@ export function renderTagesDetail(td: TagesDetail | null | undefined): string {
         .join(", ")}`,
     );
   }
+  if (td.symptomfrei) t.push("gesund gemeldet");
+  if (td.arztAbgeklaert) t.push("Beschwerden aerztlich abgeklaert");
   if (td.ereignisse && td.ereignisse.length > 0) t.push(`Ereignisse: ${td.ereignisse.join(", ")}`);
   return t.join(", ");
 }

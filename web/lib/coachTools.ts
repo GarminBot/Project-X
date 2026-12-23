@@ -401,7 +401,7 @@ export async function dispatchCoachTool(
 ): Promise<string> {
   try {
     if (toolUse.name === PLAN_EDIT_TOOL.name) {
-      return await executePlanEditTool(userId, toolUse.input as PlanEditToolInput);
+      return await executePlanEditTool(userId, toolUse.input as PlanEditToolInput, athletenText);
     }
     if (toolUse.name === PLAN_TOOL.name) {
       const input = toolUse.input as { instruction?: string };

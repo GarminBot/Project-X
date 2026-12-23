@@ -337,7 +337,7 @@ export function mcpWerkzeuge(): McpWerkzeug[] {
     ausDemCoach("log_health_metric", {
       title: "Messwert erfassen",
       description:
-        "Schlaf, Ruhepuls, HRV, Gewicht, Stress, die vier Morgen-Items (Müdigkeit, Muskelkater, Stress, Motivation) oder Krankheitszeichen (symptome) von Hand eintragen — einzeln oder als Messreihe über viele Tage (reihe). Krankheitszeichen wirken in Sniixx auf die Planung.",
+        "Schlaf, Ruhepuls, HRV, Gewicht, Stress, die vier Morgen-Items (Müdigkeit, Muskelkater, Stress, Motivation) oder Krankheitszeichen (symptome) von Hand eintragen — einzeln oder als Messreihe über viele Tage (reihe). Krankheitszeichen wirken in Sniixx auf die Planung und bleiben offen, bis symptomfrei gesetzt wird.",
       scope: SCHREIBEN,
       destructive: true,
       idempotent: false,

@@ -227,6 +227,10 @@ export async function probeGarminAction(_prev: GarminProbeState, formData: FormD
   if (!conn?.accessTokenEnc) {
     return { id, ok: false, text: "Dieser Athlet hat keine aktive Garmin-Verbindung — es gibt keine Sitzung, mit der abgefragt werden könnte." };
   }
+  const { istOffiziell } = await import("./garminWeg");
+  if (istOffiziell(conn)) {
+    return { id, ok: false, text: "Dieser Athlet ist offiziell mit Garmin verbunden. Dort schickt Garmin die Daten von selbst, einzelne Abfragen gibt es nicht." };
+  }
 
   // Platzhalter füllen, soweit wir sie kennen. Was übrig bleibt, wird ehrlich
   // gemeldet, statt einen halb ausgefüllten Pfad an Garmin zu schicken.

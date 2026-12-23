@@ -82,6 +82,7 @@ import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import { istZeitueberschreitung } from "@/lib/llm/rueckfall";
 import { ladeMahlzeitenFenster } from "@/lib/mahlzeitenFenster";
 import { beantworteBewertung } from "@/lib/bewertungAntwort";
+import { merkeLaengenWunsch } from "@/lib/laengenWunsch";
 import { beantworteFahrtagFrage } from "@/lib/fahrtagAntwort";
 import { beantworteEssplanFrage } from "@/lib/essplanFrageAntwort";
 import { BESTWERTE_TAGE, radBestwerte } from "@/lib/leistungskurve";
@@ -230,6 +231,9 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
     }
     if (lage?.art === "laeuft-jetzt") gleich.marke = lage.marke;
   }
+
+  // «Fass dich kürzer» gilt schon fuer diese Antwort: gespeichert, bevor das Profil geladen wird.
+  if (lastUserMessage) await merkeLaengenWunsch(user.sub, lastUserMessage.content);
 
   const [profile, activities, healthDays, zyklusTage, races, zyklusMarker, rennserien] = await Promise.all([
     getAthleteProfile(user.sub),
