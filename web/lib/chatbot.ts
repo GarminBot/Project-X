@@ -204,7 +204,11 @@ async function beantworteOhneModell(userId: string, userText: string): Promise<s
 // Coach SIEHT sie und entscheidet selbst, worum es geht — vorher galt in
 // Telegram jedes Foto pauschal als Essensfoto, weshalb ein fotografierter
 // Trainingsplan mit "das ist dein erstes Essensfoto" beantwortet wurde.
-export async function askCoach(userId: string, userText: string, images: CoachImage[] = []): Promise<string> {
+//
+// bildHinweis: was der Coach zum Bild wissen muss, der Athlet aber nicht
+// geschrieben hat (lib/fotoHinweis.ts). Geht nur in diese eine Anfrage, nie in
+// den Verlauf und nie in die Pruefungen, die seinen Text lesen (R-141).
+export async function askCoach(userId: string, userText: string, images: CoachImage[] = [], bildHinweis = ""): Promise<string> {
   // EINE Spur pro eingehender Nachricht. Alles, was daraus an Modell-Aufrufen
   // entsteht — Werkzeug-Runden, Rueckfall, Abschluss-Aufruf — traegt dieselbe
   // Kennung im Log und zaehlt gegen dasselbe Budget.
@@ -229,7 +233,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
         // Ein Zug nach dem anderen (lib/chatZug.ts). INNERHALB der Spur: die
         // Wartezeit geht vom Zeitbudget der Invocation ab, sonst reichten die
         // Fristen der Modellaufrufe ueber den Zeitdeckel von Vercel hinaus.
-        antwort = await mitChatZug(userId, () => beantworteNachricht(userId, userText, images));
+        antwort = await mitChatZug(userId, () => beantworteNachricht(userId, userText, images, bildHinweis));
         return antwort;
       } finally {
         await meldeErgebnis(marke, antwort);
@@ -240,7 +244,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   });
 }
 
-async function beantworteNachricht(userId: string, userText: string, images: CoachImage[]): Promise<string> {
+async function beantworteNachricht(userId: string, userText: string, images: CoachImage[], bildHinweis: string): Promise<string> {
   // ── ANTWORT AUF DIE BEWERTUNGSFRAGE (lib/bewertungAntwort.ts) ─────────────
   // Vor allem anderen: eine „4“ direkt nach der Frage ist die Bewertung, nicht
   // das Empfinden nach dem Training. Ohne Modell; greift nur, solange bei
@@ -534,6 +538,7 @@ ${ernaehrungOut.text}</jetzt>` },
           type: "image" as const,
           source: { type: "base64" as const, media_type: img.mediaType, data: img.data },
         })),
+        ...(images.length > 0 && bildHinweis ? [{ type: "text" as const, text: bildHinweis }] : []),
         { type: "text" as const, text: newestUserText || "(ohne Text)" },
         // Laenge und "nichts anhaengen" zuletzt — siehe schlussErinnerung.
         { type: "text" as const, text: schlussErinnerung(stilFuer(profile).length) },
