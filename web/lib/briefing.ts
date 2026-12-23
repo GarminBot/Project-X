@@ -519,7 +519,7 @@ export async function sendMorningBriefing(
 
     // Eine offene Krankheit: einmal am Tag nachfragen, bis er sich gesund meldet
     // (lib/krankheit.ts). Hat er heute schon etwas gesagt, steht hier nichts.
-    const krankFrage = krankheitsNachfrage(krankheitAus(engineState.healthDays, engineState.today));
+    const krankFrage = krankheitsNachfrage(krankheitAus(engineState.healthDays, engineState.today), engineState.today);
     if (krankFrage) zeilen.push(krankFrage);
 
     // Sprunghoehe gegen die EIGENE Norm (16.4.6) — ohne Schwelle, weil das

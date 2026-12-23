@@ -1298,6 +1298,15 @@ export type Beschwerde = {
   testAb?: string;
   /** An diesem Tag ging die Empfehlung zur Abklaerung hinaus (einmal je Beschwerde). */
   abklaerungEmpfohlenAm?: string;
+  /** Wie oft die Stelle bis zu diesem Eintrag zurueckkam (lib/beschwerdeRueckkehr.ts rechnet es aus dem Verlauf). */
+  rueckfaelle?: number;
+  /** Seit diesem Tag wartet die Intensitaet auf eine Abklaerung (zweiter Rueckfall innert 8 Wochen). */
+  abklaerungOffenSeit?: string;
+  /** An diesem Tag hat der Athlet die Abklaerung durch eine Fachperson bestaetigt, mit dem Ergebnis in seinen Worten. */
+  abgeklaertAm?: string;
+  abgeklaertText?: string;
+  /** Der laengste Lauf in den Wochen vor der Verletzung, in Minuten — bis dorthin fuehrt der Wiederaufbau. */
+  laengsteVorherMin?: number;
 };
 
 /** Worueber eine feste Regel spricht (lib/festeRegeln.ts). */

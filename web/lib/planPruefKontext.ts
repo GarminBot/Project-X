@@ -61,12 +61,15 @@ import { doubleThresholdAus, steuerungAus } from "./steuergroessen";
 import { erholtLangsam } from "./erholungsfaehigkeit";
 import { arbeitszeitStand, STUFEN_SPORTARTEN } from "./arbeitszeit";
 import { sichtbareSchwellen } from "./thresholds";
+import { ausnahmeBis } from "./krankheitSperre";
+import type { KrankheitsLage } from "./krankheit";
 
 /** Wieviele Wochen ab dem Montag der laufenden Woche mit Ausnahmen belegt werden (Planfenster + Reserve). */
 const AUSNAHME_WOCHEN = 4;
 
 /** Was eine gemeldete Beschwerde am Wochenvertrag aufhebt — und warum (fuer den Auftrag an die Planung). */
-export type BeschwerdeAusnahme = { gilt: ReadonlyArray<"kraft" | "qualitaet">; grund: string };
+/** `bis`: der letzte Tag der Ausnahme, wo er feststeht (Wiederaufbau nach einer Beschwerde). */
+export type BeschwerdeAusnahme = { gilt: ReadonlyArray<"kraft" | "qualitaet">; grund: string; bis?: string };
 
 /**
  * Eine gemeldete Beschwerde (lib/beschwerden.ts) hebt Teile des Wochenvertrags auf.
@@ -83,7 +86,8 @@ export type BeschwerdeAusnahme = { gilt: ReadonlyArray<"kraft" | "qualitaet">; g
  *
  * Eine Hauptsportart mit mehreren Ausdauersportarten (Triathlon, Fitness, MX) hat keine
  * Familie: dort hebt eine gesperrte Disziplin nichts auf, die Reize wandern in die anderen.
- * Ein blosser Test-Aufschub nach einem Abschluss (`testAb`) hebt nichts auf.
+ * Ein blosser Test-Aufschub nach einem Abschluss (`testAb`) hebt nichts auf, und die Liste der
+ * gesperrten Bausteine auch nicht: Kraft geht ohne Spruenge.
  */
 export function beschwerdeAusnahme(roh: unknown, heute: string, hauptsport: string | null | undefined): BeschwerdeAusnahme | null {
   const sperre = sperreAus(normalisiereBeschwerden(roh), heute);
@@ -102,10 +106,13 @@ export function beschwerdeAusnahme(roh: unknown, heute: string, hauptsport: stri
   if (hauptGrund) {
     gilt.add("qualitaet");
     // Dieselbe Beschwerde nennt der Grund nur einmal.
-    if (hauptGrund.id !== sperre.beine?.id) gruende.push(`${hauptGrund.ort}: Hauptsportart ${hauptGrund.stufe === "pause" ? "pausiert" : "nur locker"}`);
+    if (hauptGrund.id !== sperre.beine?.id) {
+      gruende.push(`${hauptGrund.ort}: Hauptsportart ${hauptGrund.stufe === "pause" ? "pausiert" : hauptGrund.danach ? (hauptGrund.abklaerung ? "ohne Intensität bis zur Abklärung" : "im Wiederaufbau") : "nur locker"}`);
+    }
   }
   if (gilt.size === 0) return null;
-  return { gilt: (["kraft", "qualitaet"] as const).filter((x) => gilt.has(x)), grund: `Beschwerde — ${gruende.join("; ")}` };
+  const bis = !sperre.alle && !sperre.beine && hauptGrund?.bis ? shiftIsoDate(hauptGrund.bis, -1) : undefined;
+  return { gilt: (["kraft", "qualitaet"] as const).filter((x) => gilt.has(x)), grund: `Beschwerde — ${gruende.join("; ")}`, ...(bis ? { bis } : {}) };
 }
 
 /** Dauer der Erhaltungseinheit des Netzes (lib/wochenvertrag.ts kraftNetzInhalt) — fuer Tage mit vereinbarter Mindestdauer. */
@@ -178,8 +185,10 @@ export function ausnahmenAus(a: {
   taperLevel?: Level;
   races: readonly Race[];
   heute: string;
-  /** Liegen heute Krankheitszeichen vor? (lib/krankheit.ts krankheitAus) */
+  /** Ist er krank oder im Wiedereinstieg danach? (lib/krankheit.ts krankheitAus) */
   krank?: boolean;
+  /** Letzter Tag ohne Intensitaet (lib/krankheitSperre.ts ausnahmeBis); null = kein Ende absehbar, fehlt = die 48 h. */
+  krankBis?: string | null;
   /** Was eine gemeldete Beschwerde heute aufhebt (beschwerdeAusnahme unten). */
   beschwerde?: BeschwerdeAusnahme | null;
   /**
@@ -241,14 +250,19 @@ export function ausnahmenAus(a: {
     // letzten Symptomtag, 11.2). Vorher endete die Ausnahme am Sonntag der LAUFENDEN
     // Woche: wer am Freitag krank wurde, bekam fuer den Montag wieder eine Kraft
     // verlangt — und vom Netz eingetragen (Pruefer-Befund 11.11.2026).
-    const fruehestens = shiftIsoDate(a.heute, 2);
-    out.push({ art: "krank", von: a.heute, bis: shiftIsoDate(wochenMontag(fruehestens), 6), grund: "Krankheitszeichen", gilt: ["kraft", "qualitaet"] });
+    // Seit dem 23.12.2026 zaehlt der Wiedereinstieg mit (R-122): seine Wochen verlangen weder
+    // Kraft noch Reize, sonst traegt das Netz ein, was die Sperre gerade herausnimmt.
+    const letzter = a.krankBis === undefined ? shiftIsoDate(a.heute, 2) : (a.krankBis ?? shiftIsoDate(ersterMontag, AUSNAHME_WOCHEN * 7 - 1));
+    out.push({ art: "krank", von: a.heute, bis: shiftIsoDate(wochenMontag(letzter), 6), grund: "Krankheit oder Wiedereinstieg danach", gilt: ["kraft", "qualitaet"] });
   }
   if (a.beschwerde && a.beschwerde.gilt.length > 0) {
     // So lange, wie der Vertrag vorausschaut: ob die Beschwerde dann noch gilt, weiss heute
     // niemand. Aendert sie sich, plant der Neuaufbau neu (lib/beschwerdenAblauf.ts), und der
-    // Kontext rechnet die Ausnahme aus dem neuen Stand.
-    out.push({ art: "beschwerde", von: a.heute, bis: shiftIsoDate(ersterMontag, AUSNAHME_WOCHEN * 7 - 1), grund: a.beschwerde.grund, gilt: a.beschwerde.gilt });
+    // Kontext rechnet die Ausnahme aus dem neuen Stand. Der Wiederaufbau hat ein Ende: seine
+    // letzte Woche zaehlt noch ganz.
+    const horizont = shiftIsoDate(ersterMontag, AUSNAHME_WOCHEN * 7 - 1);
+    const ende = a.beschwerde.bis ? shiftIsoDate(wochenMontag(a.beschwerde.bis), 6) : horizont;
+    out.push({ art: "beschwerde", von: a.heute, bis: ende < horizont ? ende : horizont, grund: a.beschwerde.grund, gilt: a.beschwerde.gilt });
   }
   if (a.wiedereinstiegBis && a.wiedereinstiegBis >= a.heute) {
     out.push({ art: "wiedereinstieg", von: a.heute, bis: a.wiedereinstiegBis, grund: "Wiedereinstieg nach der Trainingspause", gilt: ["qualitaet"] });
@@ -338,12 +352,15 @@ export type PruefKontextEingabe = {
   /** Die aufgezeichneten Einheiten — aus ihnen kommen die erledigten Krafttage. */
   aktivitaeten: { date: string; type: string; title?: string | null; durationMin: number; gesamtMin?: number | null }[];
   /**
-   * Liegen heute Krankheitszeichen vor? PFLICHT im Typ, wie terminTage: /plan liess
+   * Die Krankheitslage von heute (lib/krankheit.ts, samt Wiedereinstieg), null = nicht ladbar.
+   * PFLICHT im Typ, wie terminTage: /plan liess
    * beides weg, Neuaufbau und der damalige Nachtlauf gaben es mit — die Seite zeigte "keine Kraft
    * in dieser Woche", waehrend das Netz wegen der Krankheit bewusst nichts eintrug.
    * Ein Soll, das an einer Stelle gerechnet wird, braucht ueberall dieselben Eingaben.
    */
-  krank: boolean;
+  krankheit: KrankheitsLage | null;
+  /** Nur fuer Tests: krank ohne gerechnete Lage. Im Betrieb entscheidet `krankheit`. */
+  krank?: boolean;
   /**
    * Nur fuer Tests: der letzte Tag ohne Intensitaet. Im Betrieb rechnet ihn der
    * Kontext selbst aus den Aktivitaeten (lib/wiedereinstieg.ts) — damit /plan,
@@ -462,13 +479,15 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   // VO2max-Erhalt und Entwicklungsblock: Masters ueber ihren Rahmen, alle anderen mit Ausdauerkern
   // seit dem 16.11.2026 (lib/masters.ts vo2maxPflichtAus). Nie in der Fundamentphase.
   const vo2maxPflicht = (rahmen ? rahmen.vo2maxPflicht : vo2maxPflichtAus({ sport, level })) && !fundament.ohneUeberSchwelle;
+  const krankBis = a.krankheit ? ausnahmeBis(a.krankheit, heute) : undefined;
   const ausnahmen = ausnahmenAus({
     memberSince: profile.memberSince,
     level,
     taperLevel: profile.level,
     races,
     heute,
-    krank: a.krank === true,
+    krank: a.krankheit ? krankBis !== undefined : a.krank === true,
+    krankBis,
     beschwerde: beschwerdeAusnahme(profile.beschwerden, heute, sport),
     // Der kurze und der lange Wiedereinstieg: es gilt das Strengere, also der spaetere Tag.
     wiedereinstiegBis:
@@ -768,6 +787,9 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
       : null,
     wettkampfDaten: wettkampfDaten(races),
     pflichttermine,
+    // Validator 21: nichts ueber der Stufe, die Krankheit oder Wiedereinstieg erlauben.
+    krankheit: a.krankheit ? { lage: a.krankheit, heuteTrainiert: a.aktivitaeten.some((e) => e.date === heute) } : null,
+    beschwerden: { sperre: sperreAus(normalisiereBeschwerden(profile.beschwerden), heute), hauptsport: sport ?? null, heuteTrainiert: a.aktivitaeten.some((e) => e.date === heute) },
     // Die Verfuegbarkeit je Fahrtag (lib/verfuegbarkeit.ts): an einem abgesagten Tag kein Fahrtag.
     verfuegbarkeit: profile.verfuegbarkeit ?? null,
     // Nur noch fuer die uebrigen Wochenvergleiche (Kontinuitaet, Hyrox, Masters,

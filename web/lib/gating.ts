@@ -262,7 +262,7 @@ export type GateEingabe = {
    * "oberhalb" heisst leicht, ohne Intensitaet. Optional, Vorgabe "keine" —
    * ein Aufrufer ohne Symptomdaten verhaelt sich wie bisher.
    */
-  krankheit?: "keine" | "oberhalb" | "unterhalb";
+  krankheit?: "keine" | "oberhalb" | "unterhalb" | "wiedereinstieg";
   /**
    * R-68: Injury-Risk-Flag (5.4) aktiv UND das Muster ist muskuloskelettal
    * (15.4: der muskuloskelettal gewichtete Volumensprung ist eines der
@@ -331,6 +331,10 @@ export function gateFuerEinheit(e: GateEingabe): GateWirkung {
   }
   if (e.krankheit === "oberhalb" && (e.typ === "hit" || e.typ === "schwelle")) {
     return { art: "eine-stufe-runter", grund: "Erkaeltungszeichen oberhalb des Halses (Abschnitt 11.2) — leicht ja, Intensitaet nein", regel: "R-07" };
+  }
+  // Freigegeben, aber der gestufte Einstieg laeuft noch (R-122): gute Nachtwerte kuerzen ihn nicht.
+  if (e.krankheit === "wiedereinstieg" && (e.typ === "hit" || e.typ === "schwelle")) {
+    return { art: "eine-stufe-runter", grund: "Wiedereinstieg nach der Krankheit — locker, Intensitaet erst nach Ablauf", regel: "R-07" };
   }
 
   // 2b. R-68 / 8.7: Kraft unter muskuloskelettalem Injury-Flag.

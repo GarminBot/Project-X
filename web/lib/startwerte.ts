@@ -34,6 +34,12 @@ export const STARTWERTE = {
     sperrlisteTage: 6 * 7,
     /** Wiederaufbau in einer Sportart mit Stossbelastung: die laengste Einheit je Woche, in Minuten. */
     wiederaufbauStufenMin: [30, 40, 50, 60],
+    /** Auch wer vor der Verletzung nur kurz lief, darf im Wiederaufbau so lang laufen. */
+    kuerzesteStufeMin: 20,
+    /** So weit vor den Beginn zaehlt der laengste Lauf als «Stand vor der Verletzung». */
+    standVorTage: 6 * 7,
+    /** So lange nach dem Wiederaufbau darf der lange Lauf schneller als 10 % zu diesem Stand zurueck. */
+    laengeNachholenTage: 8 * 7,
   },
   /**
    * Umrechnung eines Tests auf die Schwelle (lib/thresholds.ts TEST_PROTOKOLLE, lib/werkzeuge.ts).

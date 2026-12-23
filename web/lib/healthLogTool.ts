@@ -20,7 +20,7 @@ import { hatZyklusEinwilligung } from "./repo";
 import { revalidatePath } from "next/cache";
 import { grenzeText, istPlausibel } from "./healthLimits";
 import { STUFE_TEXT } from "./healthkit/typen";
-import { ARZT_SYMPTOME, KRANKHEITS_SYMPTOME } from "./krankheit";
+import { ARZT_SYMPTOME, KRANKHEITS_SYMPTOME, type KrankheitsLage } from "./krankheit";
 import { ladeKrankheitsLage } from "./krankheitLaden";
 import { pruefeMorgenCheck, type MorgenCheckEingabe } from "./morgenCheck";
 import {
@@ -221,7 +221,7 @@ export const HEALTH_LOG_TOOL: Anthropic.Tool = {
       symptome: {
         type: "array",
         description:
-          "Krankheitszeichen, die der Athlet nennt — auch beilaeufig ('hab Husten', 'Druck auf der Brust', 'hab erbrochen', 'Fieber 38.5'). Trag sie fuer den Tag ein, an dem er sie hat (seit gestern: auch gestern). Nur Namen aus der Liste; Fieber als Symptom, die Temperatur nennst du im Text. stufe: 1 = vorhanden, 2 = leicht, 3 = mittel, 4 = stark. Die Sperre rechnet daraus selbst: unterhalb des Halses heisst Trainingspause bis 48 h symptomfrei, oberhalb leichtes Training ohne Intensitaet. Sie bleibt, bis du symptomfrei eintraegst. Fuer heute nur, was er HEUTE selbst sagt: schreib nie einen frueheren Eintrag fort, auch nicht, wenn die Krankheit noch offen ist — frag zuerst. Bestaetigt er dann, dass es noch da ist, trag dieselben Symptome fuer heute ein.",
+          "Krankheitszeichen, die der Athlet nennt — auch beilaeufig ('hab Husten', 'Druck auf der Brust', 'hab erbrochen', 'Fieber 38.5'). Trag sie fuer den Tag ein, an dem er sie hat (seit gestern: auch gestern). Nur Namen aus der Liste; Fieber als Symptom, die Temperatur nennst du im Text. stufe: 1 = vorhanden, 2 = leicht, 3 = mittel, 4 = stark. Der Plan folgt sofort und von selbst: unterhalb des Halses Trainingspause, oberhalb nur locker, beides bis er sich gesund meldet und 48 Stunden spaeter bestaetigt, dass er beschwerdefrei ist; danach ein gestufter Wiedereinstieg. Fuer heute nur, was er HEUTE selbst sagt: schreib nie einen frueheren Eintrag fort, auch nicht, wenn die Krankheit noch offen ist — frag zuerst. Bestaetigt er dann, dass es noch da ist, trag dieselben Symptome fuer heute ein.",
         items: {
           type: "object",
           properties: {
@@ -235,12 +235,12 @@ export const HEALTH_LOG_TOOL: Anthropic.Tool = {
       symptomfrei: {
         type: "boolean",
         description:
-          "true, wenn er SAGT, dass er wieder gesund oder symptomfrei ist ('bin wieder gesund', 'der Husten ist weg') — nur dann, nie weil laenger nichts mehr kam oder er trainiert hat. date ist der erste Tag ohne Symptome, ohne Angabe heute; ab dann laufen die 48 h. Ist erst ein Teil weg ('nur noch etwas Schnupfen'), ist er nicht symptomfrei: trag unter symptome ein, was noch da ist.",
+          "true, wenn er SAGT, dass er wieder gesund oder symptomfrei ist ('bin wieder gesund', 'der Husten ist weg') — nur dann, nie weil laenger nichts mehr kam oder er trainiert hat. date ist der erste Tag ohne Symptome, ohne Angabe heute; ab dann laufen die 48 h. Damit ist er noch nicht freigegeben: nach zwei Tagen fragst du, ob er 48 Stunden beschwerdefrei war, und traegst sein Ja nochmals mit symptomfrei ein (date heute). Gute Nachtwerte ersetzen dieses Ja nicht. Ist erst ein Teil weg ('nur noch etwas Schnupfen'), ist er nicht symptomfrei: trag unter symptome ein, was noch da ist.",
       },
       arztAbgeklaert: {
         type: "boolean",
         description:
-          "true, wenn er SAGT, dass Atemnot, Brust- oder Herzbeschwerden aerztlich abgeklaert sind. Ein Termin, der erst kommt, zaehlt nicht. Der Rat zur Abklaerung faellt damit weg; die Symptome bleiben, bis er symptomfrei ist.",
+          "true, wenn er SAGT, dass Atemnot, Brust- oder Herzbeschwerden aerztlich abgeklaert sind, oder dass eine Fachperson eine lange oder zurueckgekehrte Krankheit abgeklaert hat und Intensitaet wieder erlaubt. Ein Termin, der erst kommt, zaehlt nicht. Der Rat zur Abklaerung faellt damit weg; die Symptome bleiben, bis er symptomfrei ist.",
       },
       reihe: {
         type: "array",
@@ -452,11 +452,16 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
       tagesDetail.symptome = symptome;
       // Morgens gesund gemeldet, abends doch wieder Husten: das Spaetere gilt.
       delete tagesDetail.symptomfrei;
+      delete tagesDetail.gesundGemeldetAm;
     }
     if (symptomfrei) tagesDetail.symptomfrei = true;
+    // Wann er es GESAGT hat, steht beim heutigen Tag, auch wenn er seit drei Tagen gesund ist:
+    // daran haengt die Freigabe nach 48 Stunden (lib/krankheit.ts).
+    if (symptomfrei && date === todayIsoZurich()) tagesDetail.gesundGemeldetAm = new Date().toISOString();
     if (arztAbgeklaert) tagesDetail.arztAbgeklaert = true;
   }
 
+  const vorher = symptomfrei || arztAbgeklaert ? await ladeKrankheitsLage(userId, todayIsoZurich()) : null;
   await addManualHealthMetric(userId, {
     date,
     ...fields,
@@ -464,6 +469,14 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
     ...(morgenCheck ? { morgenCheck } : {}),
     ...(tagesDetail ? { tagesDetail } : {}),
   });
+  if (symptomfrei && date < todayIsoZurich()) {
+    const heute = todayIsoZurich();
+    const heutiges = (await leseManuellesTagesDetail(userId, heute)) ?? {};
+    // Steht fuer heute noch ein Symptom da, hat er sich nicht gesund gemeldet.
+    if (Object.keys(heutiges.symptome ?? {}).length === 0) {
+      await addManualHealthMetric(userId, { date: heute, tagesDetail: { ...heutiges, gesundGemeldetAm: new Date().toISOString() } });
+    }
+  }
   revalidatePath("/");
   revalidatePath("/analytics");
 
@@ -502,7 +515,7 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
   if (symptomfrei) teile.push("wieder gesund (symptomfrei)");
   if (arztAbgeklaert) teile.push("Beschwerden ärztlich abgeklärt");
   const krankheitsHinweis =
-    hatSymptome || symptomfrei || arztAbgeklaert ? ` ${await krankheitsFolge(userId, { namen: Object.keys(symptomeNeu), symptomfrei, arztAbgeklaert })}` : "";
+    hatSymptome || symptomfrei || arztAbgeklaert ? ` ${await krankheitsFolge(userId, { namen: Object.keys(symptomeNeu), symptomfrei, arztAbgeklaert, vorher })}` : "";
   const unbekannt = unbekanntHinweis ? ` ${unbekanntHinweis}` : "";
   return `Für ${date} eingetragen: ${teile.join(", ")}.${zaehltMit}${krankheitsHinweis}${hinweis}${schlafHinweis}${unbekannt}`;
 }
@@ -511,8 +524,12 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
  * Was der Eintrag fuer das Training heisst — aus derselben Rechnung wie Kontext
  * und Sperre (lib/krankheit.ts), nicht aus einer zweiten Fassung hier.
  */
-async function krankheitsFolge(userId: string, e: { namen: string[]; symptomfrei: boolean; arztAbgeklaert: boolean }): Promise<string> {
-  const lage = await ladeKrankheitsLage(userId, todayIsoZurich());
+async function krankheitsFolge(
+  userId: string,
+  e: { namen: string[]; symptomfrei: boolean; arztAbgeklaert: boolean; vorher: KrankheitsLage | null },
+): Promise<string> {
+  const heute = todayIsoZurich();
+  const lage = await ladeKrankheitsLage(userId, heute);
   const saetze: string[] = [];
   if (e.arztAbgeklaert) {
     saetze.push('Der Rat zur Abklaerung faellt weg. Steht dazu ein Warnzeichen unter "## Beschwerden", schliess es mit manage_injury.');
@@ -522,20 +539,21 @@ async function krankheitsFolge(userId: string, e: { namen: string[]; symptomfrei
       `ACHTUNG, die Krankheit bleibt offen: nach diesem Tag steht noch ${lage.symptome.join(", ")}. ` +
         `Frag, seit wann er wirklich keine Symptome mehr hat, und trag symptomfrei mit diesem Datum ein.`,
     );
-  } else if (e.symptomfrei) {
+  } else if (e.symptomfrei && lage.zustand === "freigabeOffen") {
     saetze.push(
-      lage.lage === "unterhalb"
-        ? `Damit ist die Krankheit abgeschlossen, die 48 h laufen noch: fruehestens am ${lage.freiAb} wieder locker einsteigen, Intensitaet erst danach. Sag ihm das und biete an, den Plan anzupassen.`
-        : "Damit ist nichts mehr offen, die Sperre ist weg. Der Wiedereinstieg bleibt locker, Intensitaet kommt zuletzt zurueck.",
+      `Gesund gemeldet, aber noch NICHT freigegeben: der Plan bleibt gesperrt, bis er nach 48 beschwerdefreien Stunden Ja sagt. Frag ihn am ${lage.einstieg?.ab ?? "uebernaechsten Tag"} danach und trag sein Ja nochmals mit symptomfrei ein. ` +
+        "Sag ihm das in einem Satz mit dem Tag; danach steigt er gestuft wieder ein.",
     );
+  } else if (e.symptomfrei) {
+    saetze.push(lage.text ? `Freigegeben. ${lage.text}` : "Damit ist nichts mehr offen, die Sperre ist weg.");
   } else if (lage.lage === "unterhalb") {
     saetze.push(
-      `Krankheitszeichen unterhalb des Halses: die Sperre bietet fuer jede Einheit einen Ruhetag an, bis 48 h symptomfrei — ` +
-        `fruehestens am ${lage.freiAb} wieder locker einsteigen, wenn er bis dahin keine Symptome mehr hat. Sag ihm das und biete an, die naechsten Tage im Plan anzupassen.`,
+      `Krankheitszeichen unterhalb des Halses: kein Training, bis er 48 Stunden beschwerdefrei ist und das bestaetigt — ` +
+        `fruehestens am ${lage.freiAb} wieder locker einsteigen, wenn er bis dahin keine Symptome mehr hat. Sag ihm das.`,
     );
   } else if (lage.lage === "oberhalb") {
     saetze.push(
-      `Erkaeltungszeichen oberhalb des Halses: leichtes Training ja, harte Einheiten stuft die Sperre herab${lage.offenSeit ? "" : ", heute und morgen"}.`,
+      `Erkaeltungszeichen oberhalb des Halses: leichtes Training ja, nichts Hartes${lage.offenSeit ? ", bis er 48 Stunden beschwerdefrei ist und das bestaetigt" : ", heute und morgen"}.`,
     );
   }
   if (lage.offenSeit && !e.symptomfrei) {
@@ -544,6 +562,21 @@ async function krankheitsFolge(userId: string, e: { namen: string[]; symptomfrei
   // Aus der Lage; ein nachgetragenes Zeichen ohne offene Krankheit behaelt den Rat trotzdem.
   if (lage.arztOffen.length > 0 || (!lage.offenSeit && e.namen.some((n) => ARZT_SYMPTOME.has(n)))) {
     saetze.push("Brust-, Atem- oder Herzbeschwerden: rate ihm ausdruecklich zur aerztlichen Abklaerung, bevor er wieder trainiert.");
+  }
+  // Der Plan folgt sofort (lib/krankheitAblauf.ts): nicht das Modell stellt ihn um. Dynamisch,
+  // weil das Plan-Netz ueber den Neuaufbau an der Werkzeug-Kette haengt.
+  try {
+    const { setzeKrankheitDurch, freigegeben } = await import("./krankheitAblauf");
+    const ersetzt = await setzeKrankheitDurch(userId, { heute, lage });
+    if (ersetzt.length > 0) saetze.push(`Im Plan schon umgestellt: ${ersetzt.join("; ")}. Sag ihm das in einem Satz; mit edit_planned_workouts ist dafuer nichts mehr zu tun.`);
+    if (e.vorher && freigegeben(e.vorher, lage)) {
+      const { deferPlanRegeneration } = await import("./plan");
+      deferPlanRegeneration(userId, "Krankheit: freigegeben");
+      saetze.push("Der Plan wird jetzt mit dem Wiedereinstieg neu aufgebaut; das dauert ein paar Minuten.");
+    }
+  } catch (err) {
+    // Die Planpflege holt beides nach (setzeKrankheitDurch, planRefreshNeed).
+    console.error(`log_health_metric ${userId}: Plan folgt der Krankheit nicht sofort:`, err);
   }
   return saetze.join(" ");
 }

@@ -84,7 +84,8 @@ import { rennserieAuftrag, rennserieBefunde } from "./rennserie";
 import { phasenTextOhneWiedereinstieg } from "./engines/phasenBehauptung";
 import { krankheitAus } from "./krankheit";
 import { ladeKrankheitsLage } from "./krankheitLaden";
-import { imTrainingsstopp, krankheitsAuftrag, krankheitsVerstoesse, wendeKrankheitAn } from "./krankheitSperre";
+import { imTrainingsstopp, krankheitsAuftrag, krankheitsFenster, krankheitsVerstoesse, wendeKrankheitAn } from "./krankheitSperre";
+import { setzeKrankheitDurch } from "./krankheitAblauf";
 import { beschwerdenAuftrag, normalisiereBeschwerden, sperreAus, sperrVerstoesseImVorschlag, wendeSperreAn } from "./beschwerden";
 import { sportwechselAuftragFuer } from "./sportwechsel";
 import { setzeSperreDurch, sperrLageFuer } from "./beschwerdenAblauf";
@@ -1248,6 +1249,12 @@ export function planRefreshNeed(
    * nach — und den Fall, dass die Beschwerde ausserhalb einer Anfrage gesetzt wurde.
    */
   beschwerdenGeaendert?: Date | null,
+  /**
+   * Wann er sich nach einer Krankheit selbst freigegeben hat (lib/krankheit.ts freigegebenAm).
+   * Ab dann laeuft der gestufte Wiedereinstieg, und der alte Plan passt nicht dazu. Auch hier
+   * nur das Netz: log_health_metric stoesst den Neuaufbau selbst an.
+   */
+  freigegebenAm?: Date | null,
 ): PlanRefreshNeed {
   if (!profile.coachIntroCompleted) return { needed: false, reason: "Kennenlernphase noch nicht abgeschlossen" };
 
@@ -1318,6 +1325,13 @@ export function planRefreshNeed(
     const versuchtSeither = Boolean(profile.planLastAttemptAt && profile.planLastAttemptAt.getTime() > beschwerdenGeaendert.getTime());
     if (!versuchtSeither || stundenSeitLetzter >= PLAN_RETRY_STUNDEN) {
       return { needed: true, reason: "Gemeldete Beschwerde ist neu oder hat sich geändert — der Plan muss ihr folgen" };
+    }
+  }
+
+  if (freigegebenAm && seitLetzterPlanung(freigegebenAm)) {
+    const versuchtSeither = Boolean(profile.planLastAttemptAt && profile.planLastAttemptAt.getTime() > freigegebenAm.getTime());
+    if (!versuchtSeither || stundenSeitLetzter >= PLAN_RETRY_STUNDEN) {
+      return { needed: true, reason: "Nach der Krankheit freigegeben — der Plan braucht den gestuften Wiedereinstieg" };
     }
   }
 
@@ -2488,7 +2502,7 @@ async function neuplanungAusfuehren(
       heute: today,
       vergangen: oldWorkouts.filter((w) => w.date < fenster.von),
       aktivitaeten: activities,
-      krank: krankheit.lage !== "keine",
+      krankheit,
       terminTage: aktiveTerminTage(gemeinsameTermine),
       rennserien,
     });
@@ -3451,12 +3465,15 @@ export async function wendePlanAn(
     }
   }
   // Dieselbe Zusage fuer eine offene Krankheit (lib/krankheitSperre.ts), zuletzt: ein
-  // Trainingsstopp geht jeder Ersatzeinheit vor. Vereinbarte Zeilen (id) bleiben.
+  // Trainingsstopp geht jeder Ersatzeinheit vor. Vereinbarte Zeilen (id) kommen nach dem
+  // Schreiben dran (setzeKrankheitDurch unten): Gesundheit steht ueber jeder Abmachung.
+  let krankheitGilt = false;
   try {
     const krankheit = await ladeKrankheitsLage(userId, today);
-    if (krankheit.lage !== "keine") {
+    krankheitGilt = krankheitsFenster(krankheit, today) != null;
+    if (krankheitGilt) {
       const heuteTrainiert = (await getActivities(userId, 10)).some((a) => a.date === today);
-      const sperre = wendeKrankheitAn(normalisiert, krankheit, { heute: today, heuteTrainiert, locker: lockerStattHart });
+      const sperre = wendeKrankheitAn(normalisiert, krankheit, { heute: today, heuteTrainiert });
       normalisiert = sperre.zeilen;
       if (sperre.geaendert.length > 0) console.warn(`Plan ${userId}: Krankheit offen — ${sperre.geaendert.join(" | ")}`);
     }
@@ -3562,6 +3579,7 @@ export async function wendePlanAn(
   // Die vereinbarten Zeilen (und alles, was oben nicht griff) gegen die gemeldeten
   // Beschwerden: geschrieben ist geschrieben, aber eine gesperrte Einheit bleibt nicht stehen.
   if (!beschwerdenSperre.leer) await setzeSperreDurch(userId, { heute: today });
+  if (krankheitGilt) await setzeKrankheitDurch(userId, { heute: today });
   // Das Label meint die erste GANZE Woche des Fensters — dieselbe Regel wie im Zweitversuch
   // (umfangsVerstoesseImVorschlag). Beginnt das Fenster mitten in der Woche, meint es keine.
   await recordRegenerationOutcome(userId, null, phase, ausblick, stand, wochenMontag(von) === von ? von : null);

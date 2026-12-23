@@ -177,7 +177,7 @@ export async function pflegeFundament(
             ersteEinheit: reizDaten.ersteEinheit,
           })
         : null,
-      krank: krankheit != null && krankheit.lage !== "keine",
+      krank: krankheit != null && krankheit.zustand !== "frei",
       pause: wiedereinstiegAus(einheiten.map((e) => e.date), heute).lage !== "keiner",
       belastungsWarnung: a.belastungsWarnung,
       verlaengert: lage.verlaengertBis != null,

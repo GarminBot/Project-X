@@ -21,6 +21,7 @@ import {
   type SperrOptionen,
 } from "./beschwerden";
 import { sportFamilie, type SportFamilie } from "./sportFamilie";
+import { STARTWERTE } from "./startwerte";
 import { classifySport } from "./trainingLoad";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich, zonenTeile } from "./time";
 import type { WatchPlan } from "@/db/schema";
@@ -141,16 +142,16 @@ export async function setzeSperreDurch(userId: string, opts: { profil?: Profil; 
           slot: alt.slot,
           sessionTyp: a.ersatz.sessionTyp,
           durationMin: a.ersatz.durationMin,
-          arbeitMin: null,
+          arbeitMin: a.ersatz.arbeitMin,
           // Eine lockere Ersatzfahrt braucht keine Struktur auf der Uhr; die alte
           // Einheit ist oben entfernt.
           watchPlan: a.ersatz.watchEligible ? watchPlan : null,
           // Der Ersatz ist keine Abmachung: endet die Beschwerde, plant der Coach
-          // den Tag wieder frei.
-          vereinbart: false,
+          // den Tag wieder frei. Fiel nur ein gesperrter Baustein weg, bleibt es seine Einheit.
+          vereinbart: a.nurBaustein === true && alt.pinned,
           note: "Ersatz wegen gemeldeter Beschwerde",
         });
-        if (alt.pinned) await loesePinDerZeile(userId, alt.id);
+        if (alt.pinned && !a.nurBaustein) await loesePinDerZeile(userId, alt.id);
         ersetzt.push(a.text);
       } catch (err) {
         console.error(`Beschwerden-Sperre ${userId}: Zeile ${alt.date} (${alt.slot}) nicht ersetzbar:`, err);
@@ -161,6 +162,24 @@ export async function setzeSperreDurch(userId: string, opts: { profil?: Profil; 
   } catch (err) {
     console.error(`Beschwerden-Sperre ${userId} fehlgeschlagen:`, err);
     return leer;
+  }
+}
+
+/**
+ * Der laengste Lauf in den Wochen vor einem Tag, in Minuten — der Stand vor der Verletzung, bis zu
+ * dem der Wiederaufbau fuehrt (lib/beschwerdeRueckkehr.ts). Einmal geladen, fuer jeden Tag fragbar.
+ * Scheitert die Abfrage, ist der Stand unbekannt, und es gelten die Grundstufen.
+ */
+export async function laengsterLaufVor(userId: string): Promise<(tag: string) => number | null> {
+  try {
+    const laeufe = (await getActivities(userId, 400)).filter((a) => classifySport(a.type) === "run" && (a.durationMin ?? 0) > 0);
+    return (tag) => {
+      const ab = shiftIsoDate(tag, -STARTWERTE.beschwerde.standVorTage);
+      const min = laeufe.filter((a) => a.date >= ab && a.date < tag).map((a) => a.durationMin ?? 0);
+      return min.length > 0 ? Math.max(...min) : null;
+    };
+  } catch {
+    return () => null;
   }
 }
 
@@ -182,10 +201,11 @@ export async function pflegeBeschwerden(userId: string, opts: { profil?: Profil;
   try {
     const profil = opts.profil ?? (await getAthleteProfile(userId));
     const heute = opts.heute ?? todayIsoZurich();
-    if (offeneBeschwerden(normalisiereBeschwerden(profil.beschwerden)).length === 0 && !hatSperre(profil, heute)) return protokoll;
+    const liste = normalisiereBeschwerden(profil.beschwerden);
+    if (offeneBeschwerden(liste).length === 0 && !hatSperre(profil, heute)) return protokoll;
     const lauf = await setzeSperreDurch(userId, { profil, heute });
     if (lauf.ersetzt.length > 0) protokoll.push(`Beschwerde: ${lauf.ersetzt.length} Planzeile(n) ersetzt`);
-    const faellig = abklaerungFaellig(profil.beschwerden, heute);
+    const faellig = abklaerungFaellig(liste, heute);
     if (faellig.length === 0) return protokoll;
     // Ein fester Text von sich aus: nur tagsueber. Der Planlauf kommt um 04:30, 12:30
     // und 20:30 (Winterzeit) — die Empfehlung kommt damit am Mittag.
@@ -202,7 +222,7 @@ export async function pflegeBeschwerden(userId: string, opts: { profil?: Profil;
     for (const b of faellig) {
       // Dynamisch: athletenMeldung zieht telegram und chatbot nach (Importkreis).
       const { meldeAthleten } = await import("./athletenMeldung");
-      const r = await meldeAthleten(userId, { kind: "beschwerde-abklaerung", dedupKey: b.id, text: abklaerungText(b) });
+      const r = await meldeAthleten(userId, { kind: "beschwerde-abklaerung", dedupKey: b.id, text: abklaerungText(b, liste) });
       // "nur-chat": kein Messenger und keine Mail, aber die Meldung steht im Chat.
       if (r.status === "gesendet" || r.status === "schon-gesendet" || r.status === "nur-chat") {
         await aendereBeschwerden(userId, (alt) => {

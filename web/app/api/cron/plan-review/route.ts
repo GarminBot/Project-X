@@ -45,6 +45,8 @@ import { ladePlanSicht, getPlanAdherence, planRefreshNeed, regeneratePlanFromFul
 import { mitSpur } from "@/lib/llm/kontext";
 import { pflegeFundament } from "@/lib/fundamentPflege";
 import { pflegeBeschwerden } from "@/lib/beschwerdenAblauf";
+import { setzeKrankheitDurch } from "@/lib/krankheitAblauf";
+import { ladeKrankheitsLage } from "@/lib/krankheitLaden";
 import { pflegeQualitaetsWaechter } from "@/lib/qualitaetsWaechterPflege";
 import { pflegeLevelFrage } from "@/lib/levelRueckfragePflege";
 import { pflegeFahrtagFrage } from "@/lib/fahrtagFragePflege";
@@ -210,6 +212,12 @@ async function lauf() {
       })) {
         console.log(`[plan-review] ${userId}: ${zeile}`);
       }
+      // Dasselbe Netz fuer eine offene Krankheit und den Wiedereinstieg danach (lib/krankheitAblauf.ts):
+      // der Stopp wandert mit jedem Tag ohne Freigabe weiter, ohne dass jemand etwas eintraegt.
+      const krankheit = await ladeKrankheitsLage(userId, heute).catch(() => null);
+      if (krankheit) {
+        for (const zeile of await setzeKrankheitDurch(userId, { heute, lage: krankheit })) console.log(`[plan-review] ${userId}: Krankheit — ${zeile}`);
+      }
       // ── DER QUALITAETS-WAECHTER (lib/qualitaetsWaechter.ts, Fynns Delta vom 14.11.2026) ──
       //
       // Mehr als zehn Tage ohne Reiz ab der Schwelle bei unauffaelligen Signalen: einmal ein
@@ -272,6 +280,8 @@ async function lauf() {
         rennserien,
         // Eine neue oder geaenderte Beschwerde (lib/beschwerden.ts): der Plan folgt ihr.
         beschwerdenGeaendertAm(planProfil.beschwerden),
+        // Die Freigabe nach einer Krankheit (lib/krankheit.ts).
+        krankheit?.freigegebenAm ? new Date(krankheit.freigegebenAm) : null,
       );
 
       // ── DARF DER NEUAUFBAU UEBERHAUPT LAUFEN? ──────────────────────────

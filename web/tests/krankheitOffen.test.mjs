@@ -77,7 +77,9 @@ test("oberhalb des Halses bleibt ebenso offen, nur ohne Stopp", () => {
   assert.match(k.text, /Offen seit 2026-12-28/);
 });
 
-test("die Entwarnung schliesst: unterhalb laufen 48 h ab ihr, oberhalb ist sofort frei", () => {
+// Seit dem 23.12.2026 (R-122) gibt eine Entwarnung ab dem 24.12. allein nicht mehr frei: nach 48 h
+// braucht es sein Ja. Die Entwarnungen davor laufen wie frueher von selbst ab.
+test("die Entwarnung startet die 48 h, ober- wie unterhalb des Halses; frei wird er erst mit seinem Ja", () => {
   const tage = [krank("2026-12-21", "Husten"), gesund("2026-12-28")];
   const am = (h) => krankheitAus(tage, h);
   assert.equal(am("2026-12-27").offenSeit, "2026-12-21", "vor der Entwarnung ist sie offen");
@@ -87,8 +89,11 @@ test("die Entwarnung schliesst: unterhalb laufen 48 h ab ihr, oberhalb ist sofor
     assert.equal(am(h).offenSeit, null, "abgeschlossen: niemand fragt mehr nach");
     assert.match(am(h).text, /Gesund gemeldet am 2026-12-28/);
   }
-  assert.equal(am("2026-12-30").lage, "keine");
-  assert.equal(krankheitAus([krank("2026-12-27", "Halsschmerzen"), gesund("2026-12-28")], "2026-12-28").lage, "keine");
+  assert.equal(am("2026-12-30").lage, "unterhalb", "die 48 h allein geben nicht frei");
+  assert.equal(krankheitAus([...tage, gesund("2026-12-30")], "2026-12-30").lage, "keine", "sein Ja gibt frei");
+  assert.equal(krankheitAus([krank("2026-12-27", "Halsschmerzen"), gesund("2026-12-28")], "2026-12-28").lage, "oberhalb");
+  const alt = [krank("2026-12-20", "Husten"), gesund("2026-12-22")];
+  assert.equal(krankheitAus(alt, "2026-12-24").lage, "keine", "vor dem Stichtag gesund gemeldet: nie danach gefragt, also frei");
 });
 
 test("die 48 h: nie frueher als nach dem letzten Symptomtag, und ein zweites «immer noch gesund» verlaengert nichts", () => {
@@ -96,7 +101,8 @@ test("die 48 h: nie frueher als nach dem letzten Symptomtag, und ein zweites «i
   const selberTag = [tag("2026-12-28", { symptome: { Husten: 2 }, symptomfrei: true })];
   assert.equal(krankheitAus(selberTag, "2026-12-28").freiAb, "2026-12-31");
   assert.equal(krankheitAus(selberTag, "2026-12-28").offenSeit, null);
-  assert.equal(krankheitAus(selberTag, "2026-12-31").lage, "keine");
+  assert.equal(krankheitAus([...selberTag, gesund("2026-12-30")], "2026-12-30").lage, "unterhalb", "das Ja kam einen Tag zu frueh fuer die zwei vollen Tage");
+  assert.equal(krankheitAus([...selberTag, gesund("2026-12-30")], "2026-12-31").lage, "keine");
   const zweimal = [krank("2026-12-21", "Husten"), gesund("2026-12-28"), gesund("2026-12-30")];
   assert.equal(krankheitAus(zweimal, "2026-12-30").lage, "keine");
 });
@@ -161,7 +167,7 @@ test("die Nachfrage der Morgennachricht: nur wenn etwas offen ist und er heute n
   assert.equal(krankheitsNachfrage(krankheitAus([], "2027-01-06")), null);
   // Und sie steht im Zahlenblock, den die Anweisung unter genau diesem Namen erwartet.
   const briefing = readFileSync(new URL("../lib/briefing.ts", import.meta.url), "utf8");
-  assert.match(briefing, /krankheitsNachfrage\(krankheitAus\(engineState\.healthDays, engineState\.today\)\)/);
+  assert.match(briefing, /krankheitsNachfrage\(krankheitAus\(engineState\.healthDays, engineState\.today\), engineState\.today\)/);
   assert.match(briefing, /AUSNAHME: steht unter \[zahlen\] "Krankheit offen"/);
 });
 
@@ -237,10 +243,11 @@ test("vor drei Tagen Husten: Lader, Kontext und Plan-Werkzeug halten ihn offen; 
   // Gesund seit vorgestern: die 48 h sind um.
   const zu = await executeHealthLogTool(id, { action: "add", date: shiftIsoDate(HEUTE, -2), symptomfrei: true });
   assert.match(zu, /wieder gesund/, zu);
-  assert.match(zu, /nichts mehr offen/, zu);
+  assert.match(zu, /Freigegeben\. Wiedereinstieg nach der Krankheit/, zu);
   assert.doesNotMatch(zu, /Readiness/, "eine Entwarnung ist kein Messwert");
-  assert.equal((await ladeKrankheitsLage(id, HEUTE)).lage, "keine");
-  assert.doesNotMatch(await kontext(), /## Krankheitszeichen/);
+  const danach = await ladeKrankheitsLage(id, HEUTE);
+  assert.deepEqual([danach.lage, danach.zustand], ["keine", "wiedereinstieg"]);
+  assert.match(await kontext(), /## Krankheitszeichen[^\n]*\nWiedereinstieg nach der Krankheit/, "der Coach kennt die Tage des Einstiegs");
   assert.doesNotMatch(await executePlanEditTool(id, { operations: [{ ...lauf, title: "Lockerer Dauerlauf" }] }), /Krankheitszeichen/);
 });
 
@@ -248,8 +255,10 @@ test("log_health_metric: Entwarnung heute nennt die Freigabe; ein Symptom danach
   const id = await konto();
   await executeHealthLogTool(id, { action: "add", date: VOR3, symptome: [{ name: "Husten" }] });
   const zu = await executeHealthLogTool(id, { action: "add", symptomfrei: "true" });
-  assert.ok(zu.includes(`fruehestens am ${shiftIsoDate(HEUTE, 2)}`), zu);
-  assert.deepEqual(await detailAm(id, HEUTE), { symptomfrei: true });
+  assert.ok(zu.includes(`noch NICHT freigegeben`) && zu.includes(`Frag ihn am ${shiftIsoDate(HEUTE, 2)}`), zu);
+  const { gesundGemeldetAm, ...rest } = await detailAm(id, HEUTE);
+  assert.deepEqual(rest, { symptomfrei: true });
+  assert.ok(Math.abs(Date.parse(gesundGemeldetAm) - Date.now()) < 60_000, "wann er es gesagt hat");
 
   const wieder = await executeHealthLogTool(id, { action: "add", symptome: [{ name: "Husten" }] });
   assert.match(wieder, /bleibt offen, bis er sagt/, wieder);

@@ -39,15 +39,18 @@ import { testOhneZielwert, zielwerteImTest } from "./testOhneZiel";
 import { einheitPasst, setzeRegelnDurch } from "./festeRegelnPruefung";
 import { regelText } from "./festeRegeln";
 import { zielwertBefunde } from "./zielBaender";
-import { sportFamilie, watchSportHinweis } from "./sportFamilie";
+import { sportFamilie } from "./sportFamilie";
 import { KURZAUFZEICHNUNG_MIN } from "./analyticsShaping";
 import { istSprintPivotSport } from "./kraftphase";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
 import { kraftBefund, kraftNetzInhalt, kraftNetzTag, langerLaufBefund, sportBefunde, type NetzKandidat } from "./wochenvertrag";
 import type { NormalisierbarerTag } from "./planNormalize";
+import { LEICHTE_KRAFT_TITEL, leichteKraftStatt, lockerStattHart } from "./ersatzEinheit";
 import type { Wiedereinstieg } from "./wiedereinstieg";
 import type { FundamentSteuerung } from "./fundament";
+
+export { LEICHTE_KRAFT_MAX_MIN, LEICHTE_KRAFT_TITEL, leichteKraftStatt, lockerStattHart } from "./ersatzEinheit";
 
 type Geladen = Awaited<ReturnType<typeof ladeNetzKontext>>;
 
@@ -61,7 +64,7 @@ async function ladeNetzKontext(userId: string, heute: string) {
     // R-85: in der MX-Rennserie keine Entlastungswoche — dasselbe Soll wie die Planung.
     getRennserien(userId),
   ]);
-  return { profile, races, activities, rennserien, krank: krankheit.lage !== "keine" };
+  return { profile, races, activities, rennserien, krankheit };
 }
 
 const alsPruefbar = (w: {
@@ -152,7 +155,7 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
       heute,
       vergangen: davor.map((w) => ({ ...w, detail: w.detail ?? "" })),
       aktivitaeten: g.activities,
-      krank: g.krank,
+      krankheit: g.krankheit,
       terminTage: aktiveTerminTage(termine),
       rennserien: g.rennserien,
     });
@@ -296,65 +299,6 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
   }
 }
 
-/**
- * Die lockere Einheit an Stelle einer harten, die zu dicht an einem harten Tag lag.
- *
- * Der Text steht im Plan des Athleten: seine Worte, Umlaute, keine Regelnummer. Die
- * Dauer bleibt (eine lange Einheit mit Tempoblöcken bleibt die lange Einheit der
- * Woche, nur ohne die Blöcke), Slot und Startzeit ebenso.
- */
-export function lockerStattHart<T extends NormalisierbarerTag>(z: T): T {
-  const familie = sportFamilie(z.title, watchSportHinweis(z.watchSport));
-  const titel =
-    familie === "lauf" ? "Lockerer Dauerlauf" : familie === "rad" ? "Lockere Ausfahrt" : familie === "schwimmen" ? "Lockeres Schwimmen" : familie === "ski" ? "Lockere Langlauf-Einheit" : "Lockere Einheit";
-  return {
-    ...z,
-    title: titel,
-    // Nur die Ausfuehrung (lib/nurAusfuehrung.ts): warum die harte Einheit weicht, steht
-    // nicht in der Beschreibung — sie wuerde nach der naechsten Verschiebung nicht mehr stimmen.
-    detail: `Locker im Grundlagenbereich, gleichmässig und ohne Tempoanteile.`,
-    sessionTyp: "z1z2",
-    arbeitMin: null,
-  };
-}
-
-/** Der Titel der leichten Krafteinheit — "leicht" darin sagt dem Code die Stufe. */
-export const LEICHTE_KRAFT_TITEL = "Kraft leicht: Beine moderat, Rumpf und Stabilität";
-
-/** So lange dauert die leichte Krafteinheit hoechstens, die an Stelle einer schweren tritt. */
-export const LEICHTE_KRAFT_MAX_MIN = 40;
-
-/**
- * Die leichte Krafteinheit an Stelle einer schweren, die zu dicht vor einer harten
- * Einheit, am Folgetag einer schweren oder zu oft in der Woche lag.
- *
- * Sie bleibt eine Krafteinheit (Typ "kraft") MIT Beinarbeit, nur moderat: sonst haette
- * eine Woche mit ihrer einzigen schweren Einheit danach Rumpf und Mobilitaet, und der
- * Wochenvertrag zaehlte sie trotzdem als Kraft (Pruefer-Befund 16.11.2026). Die Regel
- * meint schwere Lasten ab 80 %; zehn bis zwoelf Wiederholungen mit Reserve gehoeren
- * nicht dazu. Ihr Titel nennt sie leicht: daran liest der Code die Stufe
- * (lib/kraftAbstand.ts). Der Text steht im Plan des Athleten: seine Worte, Umlaute,
- * keine Regelnummer.
- */
-export function leichteKraftStatt<T extends NormalisierbarerTag>(z: T, v: Pick<KraftVerstoss, "art">): T {
-  // Die Nordic Hamstring Curls (Verletzungsschutz der Sprint- und Pivot-Sportarten) sind keine schwere
-  // Beinkraft und bleiben, wo sie standen — ausser am Tag vor einer harten Einheit: dort braeuchte der
-  // Muskelkater der Oberschenkelrueckseite die frischen Beine (Entscheid 16.11.2026). /plan sagt dann,
-  // dass sie in der Woche fehlen.
-  const nordic = v.art !== "vorReiz" && /nordic|hamstring/i.test(`${z.title} ${z.detail ?? ""}`);
-  return {
-    ...z,
-    title: LEICHTE_KRAFT_TITEL,
-    detail:
-      `Moderate Kraft statt schwerer Lasten, ohne Sprünge: Kniebeuge oder Beinpresse und Ausfallschritte, 2–3 Sätze zu 10–12 Wiederholungen mit mittlerem Gewicht (drei Wiederholungen bleiben übrig), ` +
-      `dazu Rumpf (Unterarmstütz, Seitstütz, Dead Bug) und Mobilität für Hüfte und Sprunggelenk.` +
-      (nordic ? ` Dazu die Nordic Hamstring Curls wie geplant.` : ""),
-    sessionTyp: "kraft",
-    durationMin: typeof z.durationMin === "number" ? Math.min(z.durationMin, LEICHTE_KRAFT_MAX_MIN) : z.durationMin,
-    arbeitMin: null,
-  };
-}
-
 function ersetzeZeile<T extends NormalisierbarerTag>(
   zeilen: T[],
   kand: NetzKandidat,
@@ -391,7 +335,7 @@ async function ladeBilanzen(userId: string, heute: string) {
     heute,
     vergangen: rows.filter((w) => w.date < heute).map((w) => ({ ...w, detail: w.detail ?? "" })),
     aktivitaeten: g.activities,
-    krank: g.krank,
+    krankheit: g.krankheit,
     terminTage: aktiveTerminTage(termine),
     rennserien: g.rennserien,
   });

@@ -49,6 +49,7 @@ import { dispatchProactiveCheck } from "@/lib/proactive";
 import { getActivities, getAthleteProfile, getConnections, getPastPlannedWorkouts, getRaces, getRennserien } from "@/lib/repo";
 import { BIKE_PAUSE_MIN_TAGE, rennserieLage, renntageDerSerie, wirksameRennserien } from "@/lib/rennserie";
 import { ladeKrankheitsLage } from "@/lib/krankheitLaden";
+import { krankheitsHinweis } from "@/lib/krankheitSperre";
 import { aktiveTerminTage } from "@/lib/partnerTermine";
 import { saisonLage } from "@/lib/saison";
 import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
@@ -240,14 +241,14 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // Dieselben Eingaben wie Neuaufbau und Netz: sonst zeigt die Seite "keine
   // Kraft in dieser Woche", waehrend das Netz wegen einer Krankheit bewusst nichts
   // eintraegt, oder nennt als Platz den Tag einer Verabredung.
-  const krank = await ladeKrankheitsLage(user.sub, today, { bis: sicht.bis }).then((k) => k.lage !== "keine", () => false);
+  const krankheit = await ladeKrankheitsLage(user.sub, today, { bis: sicht.bis }).catch(() => null);
   const pruef = baueWochenKontext({
     profile,
     races,
     heute: today,
     vergangen,
     aktivitaeten: einheiten,
-    krank,
+    krankheit,
     terminTage: aktiveTerminTage(gemeinsameTermine),
     rennserien,
   });
@@ -263,7 +264,9 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const fundamentInfo = fundamentZeilen.filter((h) => !h.dringend);
   // Gemeldete Beschwerden (lib/beschwerden.ts): warum aus dem Lauf eine Radfahrt wurde
   // und wann es weitergeht — in den Worten des Athleten, offen wie die Fundamentphase.
-  const beschwerdeZeilen = beschwerdenHinweise(profile.beschwerden, today);
+  // Eine offene Krankheit und der Wiedereinstieg danach (lib/krankheitSperre.ts) stehen zuoberst.
+  const krankheitZeile = krankheit ? krankheitsHinweis(krankheit, today) : null;
+  const beschwerdeZeilen = [...(krankheitZeile ? [krankheitZeile] : []), ...beschwerdenHinweise(profile.beschwerden, today)];
   const befunde = pruefePlan(
     [...plan, ...roughPlan].map((p) => ({
       date: p.date,

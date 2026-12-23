@@ -317,6 +317,10 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
   } catch (err) {
     console.error(`Beschwerden-Sperre fuer ${userId} fehlgeschlagen:`, err);
   }
+  // Ebenso eine Krankheit und der Wiedereinstieg danach (lib/krankheitAblauf.ts): Symptome aus
+  // Apple Health kommen ohne Werkzeug, und der Stopp wandert mit jedem Tag ohne Freigabe. Wirft nie.
+  const { setzeKrankheitDurch } = await import("./krankheitAblauf");
+  await setzeKrankheitDurch(userId);
 
   // ── Aufhol-Netz fuer die Uhr ─────────────────────────────────────────────
   // Bereitstehende Einheiten ("pending_approval") koennen liegenbleiben, wenn

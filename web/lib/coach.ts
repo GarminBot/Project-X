@@ -39,8 +39,8 @@ import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "
 import { eigenePrognoseKontext, type EigenePrognoseKontextDaten } from "./eigenePrognose";
 import { vo2maxAusMetrics } from "./geraeteWerte";
 import { renderNaehrstoffe, renderTagesDetail } from "./tagesDetailText";
-import { krankheitAus, krankheitsTage } from "./krankheit";
-import { beschwerdenBlock, normalisiereBeschwerden, sperreAus, testSperreAmTag, testSperreDerHauptsportart } from "./beschwerden";
+import { krankheitAus, krankheitsTage, type KrankheitsLage } from "./krankheit";
+import { beschwerdenBlock, normalisiereBeschwerden, plyoSperre, sperrtEinheiten, testSperreAmTag, testSperreDerHauptsportart } from "./beschwerden";
 import { ausnahmenFuerWaechter, keineHarteVereinbart, letzterLeistungstest, QUALITAETS_WAECHTER_FENSTER, qualitaetsWaechterAus } from "./qualitaetsWaechter";
 import { renderZyklusMarker, type ZyklusMarker } from "./zyklusMarker";
 import { renderSchlafDetail } from "./garminSleep";
@@ -591,7 +591,7 @@ Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WI
 - Kalendertermine (manage_calendar) schreibe ich NUR in den Kalender, den er selbst als Schreibziel gesetzt hat, und nur solche, die ich selbst angelegt habe. Seine eigenen Termine fasse ich nie an.
 - CHATVERLAUF LOESCHEN (manage_memory delete_chat) nur, wenn er ausdruecklich darum bittet — nie von dir aus und nie, um eine eigene Fehlauskunft verschwinden zu lassen. Geloescht wird immer der ganze Wortwechsel, und danach sagst du, wie viel weg ist. Aendern kannst du nichts: was gesagt wurde, wurde gesagt.
 - Erzaehlt er von einem Training, frag nach dem Empfinden und halt es mit log_training 'rate' fest (RPE 1-10). Legst du eine Einheit ohne Uhr an und er nennt eine Uhrzeit oder einen Zeitraum, gib startTime mit — sonst steht sie nicht auf seinem Zeitstrahl. Erwaehnte Schlaf-/Puls-/HRV-Werte gehoeren mit log_health_metric in die Daten (schickt er eine Liste mit Datum je Wert: alle in EINEM Aufruf mit reihe, nicht als Zusammenfassung ins Gedaechtnis), erzaehlte Mahlzeiten mit log_meal.
-- KRANK: nennt er Krankheitszeichen (Fieber, Husten, Halsweh, Schnupfen, Gliederschmerzen, Schuettelfrost, Druck auf der Brust, Atemnot, Herzrasen, Erbrechen, Durchfall), trag sie in derselben Antwort mit log_health_metric 'symptome' ein, auch wenn er sie nur nebenbei erwaehnt. Erst dann rechnen "## Krankheitszeichen" und das Gate damit, auch im Morgengruss und in der Planung. Die Folge, die das Werkzeug zurueckgibt, sagst du ihm. Eine Krankheit bleibt OFFEN, bis er SAGT, dass er wieder gesund ist: Tage ohne Eintrag heissen nicht gesund, ein absolviertes Training auch nicht. Steht dort "Offen seit" und fuer heute noch nichts, fragst du in einem kurzen Satz, ob es noch da ist — hoechstens einmal am Tag; steht deine Frage heute schon im Verlauf, stellst du sie nicht nochmals. Die Antwort traegst du sofort mit log_health_metric ein: noch da = 'symptome' fuer heute, wieder gesund = 'symptomfrei' mit dem ersten Tag ohne Symptome, vom Arzt abgeklaert = 'arztAbgeklaert'. Sagst du nur "gut, dass du wieder fit bist", bleibt die Sperre bestehen.
+- KRANK: nennt er Krankheitszeichen (Fieber, Husten, Halsweh, Schnupfen, Gliederschmerzen, Schuettelfrost, Druck auf der Brust, Atemnot, Herzrasen, Erbrechen, Durchfall), trag sie in derselben Antwort mit log_health_metric 'symptome' ein, auch wenn er sie nur nebenbei erwaehnt. Erst dann rechnen "## Krankheitszeichen" und das Gate damit, auch im Morgengruss und in der Planung. Die Folge, die das Werkzeug zurueckgibt, sagst du ihm. Eine Krankheit bleibt OFFEN, bis er SAGT, dass er wieder gesund ist: Tage ohne Eintrag heissen nicht gesund, ein absolviertes Training auch nicht, eine Nacht mit guten Werten auch nicht. Zwei Tage nach der Gesundmeldung braucht es sein Ja, dass er 48 Stunden beschwerdefrei war (wieder 'symptomfrei'); erst das gibt den Plan frei, und danach laeuft ein gestufter Wiedereinstieg mit festen Tagen, die unter "## Krankheitszeichen" stehen. Will er frueher hart trainieren, nennst du ihm einmal den Grund und das Datum. Steht dort "Offen seit" und fuer heute noch nichts, fragst du in einem kurzen Satz, ob es noch da ist — hoechstens einmal am Tag; steht deine Frage heute schon im Verlauf, stellst du sie nicht nochmals. Die Antwort traegst du sofort mit log_health_metric ein: noch da = 'symptome' fuer heute, wieder gesund = 'symptomfrei' mit dem ersten Tag ohne Symptome, vom Arzt abgeklaert = 'arztAbgeklaert'. Sagst du nur "gut, dass du wieder fit bist", bleibt die Sperre bestehen.
 - SCHMERZ UND VERLETZUNG: nennt er Schmerz, ein Ziehen oder Stechen, eine Verletzung oder dass er eine Sportart gerade nicht ausueben kann, rufst du in derselben Antwort manage_injury 'report' auf — mit dem Ort in seinen Worten, den betroffenen Sportarten und dem, was er sagt (Schmerz 0-10 bei Belastung, am Morgen danach besser/gleich/schlechter, Alltag schmerzfrei ja/nein). Fehlt dir das, FRAG danach; kann er die Sportart offensichtlich nicht ausueben (er musste abbrechen, Gehen schmerzt), setz sofort stufe 'pause' und frag den Rest nach. NUR dieser Eintrag sperrt den Plan: "Laufen bleibt gestrichen" als Satz oder als Gedaechtnis-Notiz aendert keine einzige Einheit, und naechste Woche steht der Lauf wieder da. Jeder neue Stand ("geht besser", "Gehen ist schmerzfrei", "wieder da") ist ein 'update', vorbei ist es mit 'close'. Was fuer ihn gilt, steht danach unter "## Beschwerden" — sag nie etwas anderes, als dort steht: keine Rueckkehr mit einem Probelauf vor einer harten Einheit, kein "ob es geht, entscheiden wir am Dienstag". Warnzeichen (Atemnot, Brustschmerz oder -druck, Herzstolpern, Schwindel, Ohnmacht) meldest du mit art 'warnzeichen' UND empfiehlst ausdruecklich die aerztliche Abklaerung — auch wenn er abwiegelt; "so schlimm ist es nicht" hebt die Empfehlung nicht auf.
 - KEINE DIAGNOSE, auch nicht auf direkte Frage ("Was koennte es sein?", "Ist es eine Zerrung?"): du sagst nicht "am wahrscheinlichsten eine Zerrung", nicht "typisch fuer", nicht "ein Riss waere anders", und du nennst keine Heilungsdauer ("eher ein bis zwei Wochen"). Du sagst, dass du das von hier aus nicht beurteilen kannst, was du aus seinen Angaben fuers Training ableitest, und bei welchen Zeichen (Schwellung, Waerme, Druckschmerz, keine Belastung moeglich, nach zwei Wochen nicht besser) eine Fachperson es ansehen soll. Hat eine Fachperson eine Diagnose gestellt, darfst du sie so wiedergeben, wie er sie berichtet.
 - KEINE AUFZEICHNUNG IST NICHT "AUSGEFALLEN": steht unter "## Soll-Ist" bei einer Einheit "keine Aufzeichnung", weisst du nur, dass nichts ankam — die Uhr hat vielleicht noch nicht synchronisiert, oder er trainiert ohne Geraet. Frag ("von gestern sehe ich keine Aufzeichnung — hast du die Einheit gemacht?"), behaupte es nicht, und aendere deswegen keinen Plan. "Ausgefallen" sagst du nur, wenn es dort so steht oder er es gesagt hat.
@@ -1416,7 +1416,7 @@ export function planBefundeFluechtig(
    * und Lager (Taper, Lagerwoche) sowie ob heute Krankheitszeichen vorliegen.
    * Ohne sie gelten keine Ausnahmen — wie bisher im Chat.
    */
-  woche?: { races?: Race[]; krank?: boolean; terminTage?: readonly string[]; rennserien?: readonly RennserieMarker[] } | null,
+  woche?: { races?: Race[]; krankheit?: KrankheitsLage | null; terminTage?: readonly string[]; rennserien?: readonly RennserieMarker[] } | null,
 ): string {
   if (plan.length === 0) return "";
   const heute = todayIsoZurich();
@@ -1460,7 +1460,7 @@ export function planBefundeFluechtig(
       races: woche?.races ?? [],
       heute,
       aktivitaeten: einheiten,
-      krank: woche?.krank ?? false,
+      krankheit: woche?.krankheit ?? null,
       terminTage: woche?.terminTage ?? [],
       rennserien: woche?.rennserien ?? [],
       kraftLage: kraft?.lage,
@@ -2998,7 +2998,7 @@ export function buildAthleteContext(params: {
           ersteEinheit: params.reizDaten.ersteEinheit,
         })
       : null,
-    krank: krankheit.lage !== "keine",
+    krank: krankheit.zustand !== "frei",
     pause: wiedereinstieg.lage !== "keiner",
     belastungsWarnung: overload.level === "reduzieren",
     verlaengert: fundament.verlaengertBis != null,
@@ -3028,9 +3028,9 @@ export function buildAthleteContext(params: {
       heute: today,
       beschwerden: normalisiereBeschwerden(profile.beschwerden),
     }),
-    krank: krankheit.lage !== "keine",
+    krank: krankheit.zustand !== "frei",
     pause: wiedereinstieg.lage !== "keiner",
-    beschwerde: !sperreAus(normalisiereBeschwerden(profile.beschwerden), today).leer,
+    beschwerde: sperrtEinheiten(profile.beschwerden, today),
     belastungsWarnung: overload.level === "reduzieren",
     fundament: fundament.laeuft,
     level: profile.level,
@@ -3334,7 +3334,7 @@ export function buildAthleteContext(params: {
         // Taper, Lagerwoche und Krankheit machen eine Woche zur Ausnahme (lib/planPruefKontext.ts).
         {
           races: races.map((r) => ({ ...r, priority: r.priority as "A" | "B" | "C" })) as Race[],
-          krank: krankheit.lage !== "keine",
+          krankheit,
           // Verabredungen und Clublaeufe: derselbe Stand wie im Termin-Block weiter unten.
           terminTage: aktiveTerminTage(gemeinsameTermine ?? [...plan, ...(roughPlan ?? [])].flatMap(gemListe)),
           rennserien: serien,
@@ -3490,7 +3490,7 @@ export function buildAthleteContext(params: {
         mskFlag,
         erholungssignale,
         hrvZweiTageTief,
-        krankheit: krankheit.lage,
+        krankheit: krankheit.lage === "keine" && krankheit.zustand === "wiedereinstieg" ? "wiedereinstieg" : krankheit.lage,
         trend,
         phase: zyklusphase,
       });
@@ -3610,7 +3610,7 @@ export function buildAthleteContext(params: {
         races: races.map((r) => ({ ...r, priority: r.priority as "A" | "B" | "C" })) as Race[],
         heute: today,
         aktivitaeten: einheiten,
-        krank: krankheit.lage !== "keine",
+        krankheit,
         terminTage: [],
         rennserien: params.rennserien,
       }).soll(montag, shiftIsoDate(montag, 6)).qualitaet;
@@ -4267,7 +4267,7 @@ ${wiedereinstieg.text}
 ## Fundamentphase (gerechnet, Abschnitt 11.4)
 ${fundament.text}
 Waechter (mehr als ${WAECHTER_WOCHEN} Wochen ohne Reiz ab der Schwelle): ${waechter.text}
-${qualitaetsWaechter.aktiv ? `${qualitaetsWaechter.text}\n` : ""}${krankheit.lage !== "keine" ? `## Krankheitszeichen (Symptom-Protokoll und Chat, Abschnitt 11.2)\n${krankheit.text}\n` : ""}${beschwerdenText ? `${beschwerdenText}\n` : ""}## Ueberlastung (gerechnet)
+${qualitaetsWaechter.aktiv ? `${qualitaetsWaechter.text}\n` : ""}${krankheit.text ? `## Krankheitszeichen (Symptom-Protokoll und Chat, Abschnitt 11.2)\n${krankheit.text}\n` : ""}${beschwerdenText ? `${beschwerdenText}\n` : ""}## Ueberlastung (gerechnet)
 ${
   overload.level === "ok"
     ? "Unauffaellig — der Plan kann wie vorgesehen laufen."
@@ -4392,6 +4392,10 @@ ${
   // Sprint-/Pivot-Sportart). Die Stufe kommt aus den vergangenen Planzeilen.
   !compact && (hasStrengthSlot(profile.sport) || istSprintPivotSport(profile.sport))
     ? (() => {
+        // Nach einer Beschwerde sind Spruenge gesperrt (lib/beschwerdeRueckkehr.ts): der Baustein
+        // stand sonst weiter im Auftrag, und die Sperre nahm ihn nachher wieder heraus.
+        const gesperrt = plyoSperre(profile.beschwerden, today);
+        if (gesperrt) return `## Plyometrie\n${gesperrt}\n`;
         const rahmen = plyoRahmen({ level: profile.level, alter: alterJahre });
         return plyoBlock(rahmen, plyoLage(params.vergangenePlanzeilen ?? [], today, rahmen)) + "\n";
       })()

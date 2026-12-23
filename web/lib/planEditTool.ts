@@ -40,7 +40,7 @@ import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
 import { FRISCHER_STAND_KOPF, planZeileText } from "./planRender";
 import { listeAusEingabe } from "./werkzeugListe";
 import { ladeKrankheitsLage } from "./krankheitLaden";
-import { normalisiereBeschwerden, sperreAus, sperrVerstoss, type Sperre } from "./beschwerden";
+import { bausteinVerstoss, normalisiereBeschwerden, sperreAus, sperrVerstoss, type Sperre } from "./beschwerden";
 import {
   deletePlannedWorkoutByDate,
   getAthleteProfile,
@@ -640,11 +640,14 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       }
       const stand = await holeSperre();
       if (stand && !stand.sperre.leer) {
-        const verstoss = sperrVerstoss(
-          { date, title: op.title.trim(), detail: op.detail.trim(), sessionTyp: setTyp, durationMin: op.durationMin ?? null, watchSport: op.watchSport ?? null },
-          stand.sperre,
-          { heute: todayIsoZurich(), hauptsport: stand.hauptsport },
-        );
+        const zeile = { date, title: op.title.trim(), detail: op.detail.trim(), sessionTyp: setTyp, durationMin: op.durationMin ?? null, watchSport: op.watchSport ?? null };
+        const sperrOpts = { heute: todayIsoZurich(), hauptsport: stand.hauptsport };
+        const verstoss = sperrVerstoss(zeile, stand.sperre, sperrOpts);
+        const baustein = verstoss ? null : bausteinVerstoss(zeile, stand.sperre, sperrOpts);
+        if (baustein) {
+          results.push(`Nichts geändert für ${date}: ${baustein} Setz sie noch einmal ohne diesen Teil und sag ihm, was du weggelassen hast und warum.`);
+          continue;
+        }
         if (verstoss) {
           results.push(
             `Nichts geändert für ${date}: ${verstoss} Geht es ihm besser, führ ZUERST den Stand nach (manage_injury update oder close) — oder plan etwas, das die Stelle nicht belastet.`,
