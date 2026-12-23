@@ -168,7 +168,9 @@ type PhaseProfileFields = Pick<
   // Makro-Ausblick. Optional, damit kein Aufrufer neu bauen muss — fehlen die
   // Felder, bleibt es bei der Blockwoche aus Abschnitt 1.
   // R-86: die Fundamentphase (zyklusLevelFuer). Fehlen die Felder, gilt das Level.
-  Partial<Pick<AthleteProfile, "birthYear" | "weeklyGoalHours" | "fundament" | "setupCompletedAt">>;
+  // Beschwerden und Zweitsportarten: die Gesundheits-Sperren des Standardplans
+  // (mitGesundheitsSperren). Fehlen sie, laedt die Funktion das Profil selbst.
+  Partial<Pick<AthleteProfile, "birthYear" | "weeklyGoalHours" | "fundament" | "setupCompletedAt" | "beschwerden" | "secondarySports">>;
 
 /**
  * Das Level, nach dem Zyklus, Phase und Standardplan gerechnet werden: waehrend der
@@ -826,7 +828,7 @@ async function saeeStandardplan(
   try {
     // Ganze Kalenderwochen ab dem Montag dieser Woche mit dem Abstand harter Tage — dieselbe
     // Rechnung wie die Rueckfaelle ohne Zeile (standardplanBis).
-    const zuSaeen = (await mitGesundheitsSperren(userId, standardplanBis(profile, today, zielEnde, harteDatenAus(vorhandene), belegt), today))
+    const zuSaeen = (await mitGesundheitsSperren(userId, profile, standardplanBis(profile, today, zielEnde, harteDatenAus(vorhandene), belegt), today))
       .map((t) => ({
         date: t.date,
         day: t.day,
@@ -873,8 +875,10 @@ async function saeeStandardplan(
  * eines krank gemeldeten Athleten, bis das Netz (Planpflege, proaktiver Lauf) ihn holte, und der
  * Athlet bekam eine Meldung ueber eine Aenderung an Einheiten, die er nie gesehen hatte. In der
  * Sichtpruefung vom 23.12.2026 gefunden. Scheitert eine Abfrage, bleibt das Netz dahinter.
+ *
+ * Das Profil kommt vom Aufrufer: jede Ansicht hat es schon geladen (tests/einmalLaden).
  */
-async function mitGesundheitsSperren(userId: string, tage: readonly PlanDay[], today: string) {
+async function mitGesundheitsSperren(userId: string, profile: PhaseProfileFields, tage: readonly PlanDay[], today: string) {
   type SaatTag = Omit<PlanDay, "watchSport" | "durationMin" | "slot"> & NormalisierbarerTag;
   let zeilen: SaatTag[] = tage.map(({ watchSport: _uhr, durationMin, slot, ...t }) => ({
     ...t,
@@ -884,7 +888,12 @@ async function mitGesundheitsSperren(userId: string, tage: readonly PlanDay[], t
   }));
   if (zeilen.length === 0) return zeilen;
   try {
-    const [profil, krankheit] = await Promise.all([getAthleteProfile(userId), ladeKrankheitsLage(userId, today)]);
+    const [profil, krankheit] = await Promise.all([
+      profile.beschwerden === undefined || profile.secondarySports === undefined
+        ? getAthleteProfile(userId)
+        : { sport: profile.sport, beschwerden: profile.beschwerden, secondarySports: profile.secondarySports },
+      ladeKrankheitsLage(userId, today),
+    ]);
     const sperre = sperreAus(normalisiereBeschwerden(profil.beschwerden), today);
     const krank = krankheitsFenster(krankheit, today) != null;
     if (sperre.leer && !krank) return zeilen;
@@ -1140,7 +1149,7 @@ export async function getActivePlan(
     // Bis zum Sonntag: was danach kommt, rechnet getExtendedPlan als Vorschau-Woche.
     // Dieselbe Rechnung wie die Saat (standardplanBis): Kalenderwochen ab Montag, Abstand
     // harter Tage auch zu den gespeicherten Zeilen.
-    plan: (await mitGesundheitsSperren(userId, standardplanBis(profile, today, genauBis, harteDatenAus(custom)), today)) as PlanDay[],
+    plan: (await mitGesundheitsSperren(userId, profile, standardplanBis(profile, today, genauBis, harteDatenAus(custom)), today)) as PlanDay[],
     genauBis,
     isCustom: false,
     source: null,
@@ -2182,6 +2191,7 @@ export async function getExtendedPlan(
       // derselbe ist; Tage mit Zeile fallen weg, ihre harten Zeilen zaehlen fuer den Abstand.
       : ((await mitGesundheitsSperren(
           userId,
+          profile,
           standardplanBis(profile, today, shiftDateStr(roughStart, 6), harteDatenAus(custom), new Set(custom.map((w) => w.date))).filter(
             (t) => t.date >= roughStart,
           ),

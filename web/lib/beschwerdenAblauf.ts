@@ -50,7 +50,7 @@ export async function ersatzFuerAthlet(userId: string, profil: Profil, heute: st
  * Zeile bleibt dann stehen, SperrOptionen.heuteGemacht). Scheitert die Abfrage, gilt
  * die vorsichtige Antwort: heute nichts gemacht, Ersatz nur nach dem Profil.
  */
-export async function sperrLageFuer(userId: string, profil: Profil, heute: string): Promise<{ ersatz: "rad" | "offen"; heuteGemacht: Map<SportFamilie, number> }> {
+export async function sperrLageFuer(userId: string, profil: Pick<Profil, "sport" | "secondarySports">, heute: string): Promise<{ ersatz: "rad" | "offen"; heuteGemacht: Map<SportFamilie, number> }> {
   const radImProfil = RAD_SPORTARTEN.has(profil.sport) || (profil.secondarySports ?? []).some((s) => RAD_SPORTARTEN.has(s));
   try {
     const ab = shiftIsoDate(heute, -RAD_FENSTER_TAGE);
