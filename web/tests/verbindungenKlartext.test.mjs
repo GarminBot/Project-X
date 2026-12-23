@@ -7,7 +7,7 @@
 // darf nichts versprechen, was die Zeile darunter widerlegt.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { verbindungenSchlagzeile, aufzaehlung } from "../lib/verbindungenKlartext.ts";
+import { verbindungenSchlagzeile, aufzaehlung, lieferweg } from "../lib/verbindungenKlartext.ts";
 
 const frisch = { wann: "vor 4 Min", still: false, tage: 0, at: "2026-09-05T15:00:00Z" };
 const alt = { wann: "vor 12 Tagen", still: true, tage: 12, at: "2026-08-24T15:00:00Z" };
@@ -47,6 +47,19 @@ test("Rangfolge: Pause vor Fehler vor Stille vor Frische", () => {
 
 test("frisch verbunden, noch kein Abruf: das Versprechen ist hier richtig", () => {
   assert.equal(verbindungenSchlagzeile([{ name: "Whoop", lieferung: null }], []).rest, "liefert deine Daten — die ersten kommen mit dem nächsten Abruf.");
+  // Garmins offizieller Weg: Garmin schickt, hier ruft niemand ab.
+  const garmin = { name: "Garmin Connect", lieferung: null, schicktSelbst: true };
+  assert.equal(verbindungenSchlagzeile([garmin], []).rest, "liefert deine Daten — die ersten kommen, sobald deine Uhr synchronisiert.");
+  assert.match(verbindungenSchlagzeile([garmin, { name: "Whoop", lieferung: null }], []).rest, /mit dem nächsten Abruf\.$/);
+});
+
+test("neben „Verbunden“ steht, wie die Daten kommen", () => {
+  const strava = { nurAnzeige: true };
+  const garmin = { schicktSelbst: true };
+  assert.equal(lieferweg([strava]), "neue Einheiten meldet Strava");
+  assert.equal(lieferweg([garmin]), "neue Daten kommen von selbst");
+  assert.equal(lieferweg([garmin, strava]), "neue Daten kommen von selbst");
+  assert.equal(lieferweg([garmin, {}]), "Abruf alle paar Minuten");
 });
 
 test("nur Strava: kein Versprechen, dass der Coach Daten hat — ein Defekt geht vor", () => {

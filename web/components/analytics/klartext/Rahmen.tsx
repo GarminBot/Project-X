@@ -10,6 +10,7 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import { MitErklaerung, type ErklaerungText } from "@/components/Erklaerung";
+import GarminNennung from "@/components/GarminNennung";
 import { spaltenAufteilung } from "@/lib/belegAuswahl";
 
 export function Abschnitt({
@@ -18,11 +19,18 @@ export function Abschnitt({
   meta,
   satz,
   info,
+  nennung,
   kopfNurVorleser,
   children,
 }: {
   id: string;
   titel: string;
+  /**
+   * Garmin als Quelle der Werte in diesem Abschnitt, direkt unter dem Titel
+   * (lib/garminNennung.ts). Nicht ins `info` und nicht in `meta` stecken: sie
+   * muss offen beim Titel stehen. Mit `kopfNurVorleser` nennt sie der Inhalt.
+   */
+  nennung?: string | null;
   /**
    * Titel und Meta nur fuer Vorleser, ohne Satz und ohne die Linie darueber.
    * Fuer den Plan auf /plan, der direkt unter der Saison-Leiste beginnt und
@@ -53,11 +61,14 @@ export function Abschnitt({
         {/* scroll-mt: ein Sprung auf den Titel (#prognose-titel in der
             Adresse) landet unter der klebenden Kopfzeile und den Reitern der
             Analyse statt dahinter. */}
-        <h2 id={id} className="abschnitt-titel scroll-mt-28">
-          <MitErklaerung info={info} zu={titel}>
-            {titel}
-          </MitErklaerung>
-        </h2>
+        <div className="min-w-0">
+          <h2 id={id} className="abschnitt-titel scroll-mt-28">
+            <MitErklaerung info={info} zu={titel}>
+              {titel}
+            </MitErklaerung>
+          </h2>
+          <GarminNennung text={nennung} className="mt-0.5" />
+        </div>
         {meta ? <p className="text-[11px] text-faint">{meta}</p> : null}
       </div>
       {satz ? <p className="mb-3 max-w-[80ch] text-[13px] leading-snug text-muted">{satz}</p> : null}

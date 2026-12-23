@@ -14,6 +14,7 @@
 import { requireExistingUser } from "@/lib/auth";
 import { getAthleteProfile, getLatestWeight } from "@/lib/repo";
 import { SPORTS, sportLabel, type Sport } from "@/lib/framework";
+import { GARMIN } from "@/lib/garminNennung";
 import { leseGeschlecht } from "@/lib/geschlecht";
 import { WERKZEUGE_JE_SPORT, type EnergieArt, type WerkzeugId } from "@/lib/werkzeuge";
 import SportMenu from "@/components/tools/SportMenu";
@@ -80,10 +81,12 @@ export default async function ToolsPage() {
   const ftp = ps?.ftpWatts ?? null;
   const geschlecht = leseGeschlecht(profile.sex);
   const gewichtKg = gewicht?.weightKg ?? null;
+  const gewichtQuelle = gewicht?.quelle ?? null;
 
   const zonenLauf: ZonenDisziplin = { label: "Laufen", lthr: lthrRun, herkunft: herkunft(lthrRun, ps?.__garmin?.lthrRun) };
   const zonenRad: ZonenDisziplin = { label: "Rad", lthr: lthrRide, herkunft: herkunft(lthrRide, ps?.__garmin?.lthrRide) };
   const ftpHerkunft = herkunft(ftp, ps?.__garmin?.ftpWatts);
+  const ftpQuelle = ftp != null && ps?.__garmin?.ftpWatts === ftp ? GARMIN : null;
 
   function rechner(sport: Sport, id: WerkzeugId) {
     const radSport = sport === "radsport" || sport === "mtb" || sport === "mx";
@@ -103,7 +106,7 @@ export default async function ToolsPage() {
       case "wattZonen":
         return <WattZonenRechner key={id} ftpStart={ftp} herkunft={ftpHerkunft} />;
       case "anstieg":
-        return <AnstiegRechner key={id} ftpStart={ftp} gewichtStart={gewichtKg} untergrund={sport === "mtb" ? "mtb" : "strasse"} />;
+        return <AnstiegRechner key={id} ftpStart={ftp} ftpQuelle={ftpQuelle} gewichtStart={gewichtKg} gewichtQuelle={gewichtQuelle} untergrund={sport === "mtb" ? "mtb" : "strasse"} />;
       case "segment":
         return <SegmentTrendRechner key={id} />;
       case "brick":
@@ -121,9 +124,9 @@ export default async function ToolsPage() {
       case "hyroxGewichte":
         return <HyroxGewichteRechner key={id} geschlecht={geschlecht === "m" || geschlecht === "w" ? geschlecht : null} divisionStart={ps?.hyroxDivision ?? null} />;
       case "fluessigkeit":
-        return <FluessigkeitRechner key={id} gewichtStart={gewichtKg} hitze={sport === "mx"} />;
+        return <FluessigkeitRechner key={id} gewichtStart={gewichtKg} gewichtQuelle={gewichtQuelle} hitze={sport === "mx"} />;
       case "energie":
-        return <EnergieRechner key={id} gewichtStart={gewichtKg} arten={energieArten(sport)} />;
+        return <EnergieRechner key={id} gewichtStart={gewichtKg} gewichtQuelle={gewichtQuelle} arten={energieArten(sport)} />;
       default: {
         const unbehandelt: never = id;
         return unbehandelt;

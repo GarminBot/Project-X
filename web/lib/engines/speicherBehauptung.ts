@@ -602,6 +602,8 @@ export function abgelehnteWerkzeuge(ergebnisse: readonly WerkzeugErgebnis[]): { 
 const ERLEDIGT = [
   /^(?:erledigt|umgesetzt|gespeichert|eingetragen|hinterlegt|aktualisiert|angepasst|korrigiert|gesetzt|fixiert|steht|ist drin|drin)\b/,
   /\b(?:ist|sind|habe ich|hab ich|ich habe|ich hab)\b[^.!?]{0,60}\b(?:gespeichert|eingetragen|hinterlegt|aktualisiert|angepasst|korrigiert|geaendert|gesetzt|umgestellt|fixiert|erfasst|uebernommen|angelegt|eingeplant)\b/,
+  // manage_races strecke_auf_uhr: "Die Strecke liegt jetzt auf deiner Uhr", "Ich habe dir die Strecke geschickt"
+  /\bstrecke\b(?:(?!\bnicht\b)[^.!?]){0,60}\b(?:(?:ist|liegt)\b(?:(?!\bnicht\b)[^.!?]){0,30}\b(?:auf (?:der|deiner) uhr|in garmin connect)|geschickt|gesendet)\b/,
 ];
 /** Die Antwort sagt selbst, dass etwas nicht ging — dann stimmt sie. */
 const SAGT_FEHLSCHLAG =
@@ -629,7 +631,7 @@ export function behauptetErledigt(antwort: string): string | null {
 const THEMA: Record<string, RegExp> = {
   edit_planned_workouts: /\b(?:plan|trainingsplan|einheit|training|lauf|longrun|intervall|schwelle|kraft|ruhetag|verschoben|gestrichen|tausch|session|ausfahrt|uhr)/,
   update_training_plan: /\b(?:plan|trainingsplan|neuplanung|neu geplant|woche)/,
-  manage_races: /\b(?:wettkampf|rennen|race|zeitbudget|zielzeit|taktik|resultat|marathon|turnier|match|spiel)/,
+  manage_races: /\b(?:wettkampf|rennen|race|strecke|zeitbudget|zielzeit|taktik|resultat|marathon|turnier|match|spiel)/,
   update_athlete_settings: /\b(?:einstellung|level|saisonziel|ziel|sportart|antwortlaenge|auftreten|morgengruss|skelett|zeitzone|geburt|koerpergroesse|trainingsansatz|wohnort|vorliebe|rahmen)/,
   update_performance_settings: /\b(?:ftp|schwelle|lthr|zone|watt|pace|leistung|cp\b|stryd)/,
   log_training: /\b(?:einheit|training|rpe|lauf|empfinden|dauer|minuten|fussball|kraft|match|spiel)/,

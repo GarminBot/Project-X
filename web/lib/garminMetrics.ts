@@ -24,6 +24,7 @@ import type { PerformanceSettings } from "@/db/schema";
 import { GarminRateLimitError } from "garmin-connect-sdk";
 import { garminRawGetAny } from "./garminConnect";
 import { fetchGarminWeekly, gewichtKgAusGarmin, renderSchuhWarnung, type GarminWochenblock } from "./garminWeekly";
+import { uhrTagKurz, type GarminTag, type GarminTagVerlauf } from "./garminTag";
 import { RHR_DEVICE } from "./restingHrMethod";
 import { shiftIsoDate } from "./time";
 import { disziplinReihenfolge, laufRadFolge, ordneNachDisziplin, type Disziplin } from "./sportreihe";
@@ -235,6 +236,16 @@ export type GarminSnapshot = {
    */
   hydrationMl: number | null;
   hydrationZielMl: number | null;
+  /** Aus der Waage neben dem Gewicht. Ausgeblendet wie das Gewicht (RF-12). */
+  muskelKg?: number | null;
+  knochenKg?: number | null;
+  wasserPct?: number | null;
+  /**
+   * Was die Uhr ueber den Tag sonst noch schickt, und der Tag in
+   * Viertelstunden (lib/garminTag.ts). Nur ueber die offizielle Verbindung.
+   */
+  tag?: GarminTag | null;
+  verlauf?: GarminTagVerlauf | null;
   /**
    * Der Wochenblock (lib/garminWeekly.ts): Schuh-Kilometer, Gewichtstrend,
    * Schritte, Stress-Wochen, Garmins Kalender, Ziele, Plaene, Geraete.
@@ -1841,6 +1852,7 @@ export function renderGarminAktuell(snap: GarminSnapshot | null, opts: { heute?:
   if (snap.averageStress != null && vonHeute) zaehler.push(`Stress ${snap.averageStress}`);
   const trinken = trinkmengeText(snap);
   if (trinken && vonHeute) zaehler.push(trinken);
+  if (vonHeute) zaehler.push(...uhrTagKurz(snap.tag));
   // ZWISCHENSTAND ausdruecklich benannt: ohne das liest ein Modell "80
   // Schritte" als abgeschlossenen Tag und schliesst auf einen Ruhetag,
   // obwohl es 09:00 Uhr ist.

@@ -21,6 +21,8 @@ export type FitNachrichten = {
   sessionMesgs?: Mesg[];
   lapMesgs?: Mesg[];
   recordMesgs?: Mesg[];
+  /** Start und Stopp der Uhr. */
+  eventMesgs?: Mesg[];
   setMesgs?: Mesg[];
   timeInZoneMesgs?: Mesg[];
   weatherConditionsMesgs?: Mesg[];
@@ -143,6 +145,7 @@ export function teileDatei(m: FitNachrichten): FitTeil[] {
       nachrichten: {
         sessionMesgs: [s],
         recordMesgs: drin(m.recordMesgs, "timestamp"),
+        eventMesgs: drin(m.eventMesgs, "timestamp"),
         lapMesgs: drin(m.lapMesgs, "startTime"),
         setMesgs: drin(m.setMesgs, "startTime"),
         timeInZoneMesgs: (m.timeInZoneMesgs ?? []).filter((z) => z.referenceMesg === "session" && z.referenceIndex === s.messageIndex),

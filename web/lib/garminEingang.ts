@@ -4,9 +4,13 @@
 // der Reihe nach heraus, verarbeitet und loescht sie (lib/garminPush.ts). Bricht
 // er ab, verfaellt die Reservierung, und der naechste Takt macht weiter.
 
-import { and, asc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, deletedActivities, garminPushEingang, healthMetrics } from "@/db/schema";
+import { activities, deletedActivities, garminPushEingang, healthkitSamples, healthMetrics, type GarminActivityDetail } from "@/db/schema";
+import { mitMeldung } from "./einheitDetail";
+import type { ZyklusMeldung } from "./garminPushDaten";
+import { GARMIN_TRESOR_PRAEFIX } from "./garminWeg";
+import { shiftIsoDate } from "./time";
 
 /** Danach gilt ein abgebrochener Lauf als tot. Laenger als jede Function laeuft. */
 const RESERVIERT_MS = 6 * 60 * 1000;
@@ -25,9 +29,11 @@ export async function legeInEingang(zeilen: { userId: string; art: string; inhal
 /**
  * Die naechste faellige Zeile dieses Athleten, fuer DIESEN Lauf reserviert.
  *
- * Aufzeichnungen zuletzt: sie ergaenzen eine Einheit, die ihre eigene Meldung
- * erst anlegt. Sonst in der Reihenfolge des Eintreffens, denn bei Garmin gilt
- * die spaetere Fassung.
+ * Aufzeichnungen nach den Meldungen: sie ergaenzen eine Einheit, die ihre
+ * eigene Meldung erst anlegt. Der Verlauf je Viertelstunde ganz am Schluss: er
+ * kommt in vielen Stuecken, und auf ihn wartet niemand, auf die Rueckmeldung
+ * zum Training schon. Sonst in der Reihenfolge des Eintreffens, denn bei Garmin
+ * gilt die spaetere Fassung.
  */
 export async function nimmNaechste(userId: string): Promise<EingangsZeile | null> {
   const verfallen = new Date(Date.now() - RESERVIERT_MS);
@@ -43,7 +49,10 @@ export async function nimmNaechste(userId: string): Promise<EingangsZeile | null
         frei,
       ),
     )
-    .orderBy(sql`(${garminPushEingang.art} = 'activityFiles')`, asc(garminPushEingang.empfangenAm))
+    .orderBy(
+      sql`case when ${garminPushEingang.art} = 'activityFiles' then 1 when ${garminPushEingang.art} in ('epochs', 'allDayRespiration', 'pulseox') then 2 else 0 end`,
+      asc(garminPushEingang.empfangenAm),
+    )
     .limit(1)
     .for("update", { skipLocked: true });
   // "=" und nicht "in": bei "in" fuehrt Postgres die Auswahl je nach Plan fuer
@@ -138,9 +147,12 @@ export async function leseDatei(id: string): Promise<Buffer | null> {
   return z?.datei ?? null;
 }
 
-/** Beim Trennen: was noch wartet, gehoert zu einer Verbindung, die es nicht mehr gibt. */
-export async function leereEingang(userId: string): Promise<void> {
-  await db.delete(garminPushEingang).where(eq(garminPushEingang.userId, userId));
+/**
+ * Beim Trennen: was noch wartet, gehoert zu einer Verbindung, die es nicht mehr
+ * gibt. Mit `art` nur diese — fuer eine Einwilligung, die widerrufen wurde.
+ */
+export async function leereEingang(userId: string, art?: string): Promise<void> {
+  await db.delete(garminPushEingang).where(and(eq(garminPushEingang.userId, userId), art ? eq(garminPushEingang.art, art) : undefined));
 }
 
 /** Im Hintergrund-Takt. Wirft nie. */
@@ -204,12 +216,87 @@ export async function leseSchlafStatus(userId: string, tage: string[]): Promise<
   return new Map(zeilen.map((z) => [z.date, z.status]));
 }
 
+/**
+ * Geraet, hoechster Puls und Frequenz aus der Meldung zur Einheit ablegen. Sie
+ * kommt auch nach der Aufzeichnung noch einmal (umbenannt, bearbeitet): was
+ * dann schon ausgewertet ist, bleibt stehen (mitMeldung, lib/einheitDetail.ts).
+ */
+export async function merkeMeldung(userId: string, externalId: string, eckwerte: GarminActivityDetail): Promise<void> {
+  const diese = and(eq(activities.userId, userId), eq(activities.externalId, externalId), eq(activities.source, "Garmin"));
+  await db.transaction(async (tx) => {
+    const [z] = await tx.select({ detail: activities.garminDetail }).from(activities).where(diese).limit(1).for("update");
+    const neu = z ? mitMeldung(z.detail, eckwerte) : null;
+    if (neu) await tx.update(activities).set({ garminDetail: neu }).where(diese);
+  });
+}
+
 /** "Nachgesehen, es gibt keine Aufzeichnung" — ohne ein vorhandenes Detail anzufassen. */
 export async function schliesseOhneDetail(userId: string, externalId: string): Promise<void> {
   await db
     .update(activities)
     .set({ garminDetailAt: new Date() })
     .where(and(eq(activities.userId, userId), eq(activities.externalId, externalId), eq(activities.source, "Garmin"), isNull(activities.garminDetailAt)));
+}
+
+// ── Zyklus ──────────────────────────────────────────────────────────────────
+
+/** Naeher beieinander beginnen keine zwei Perioden: dann hat sie den Beginn verschoben. */
+const KORREKTUR_TAGE = 10;
+/** So lange nach dem Termin gilt eine eingetragene Schwangerschaft noch. */
+const NACH_TERMIN_TAGE = 21;
+
+/**
+ * Den Zyklus-Stand aus Garmin ablegen. Der Aufrufer hat die Einwilligung
+ * geprueft (hatZyklusEinwilligung).
+ *
+ * Der Beginn steht als erfasste Blutung in health_metrics, genau EIN Tag: wie
+ * lange sie dauerte, gibt Garmin nicht weiter. Die Schwangerschaft liegt bei
+ * denselben Eintraegen aus Apple Health (lib/zyklusMarker.ts), damit der
+ * Widerruf beide mit einem Griff loescht.
+ */
+export async function merkeZyklus(userId: string, z: ZyklusMeldung): Promise<void> {
+  const kennung = `${GARMIN_TRESOR_PRAEFIX}schwangerschaft`;
+  const mitternacht = (tag: string) => new Date(`${tag}T00:00:00Z`);
+  if (z.schwanger) {
+    const werte = {
+      family: "category",
+      type: "HKCategoryTypeIdentifierPregnancy",
+      startAt: mitternacht(z.schwanger.von),
+      endAt: mitternacht(shiftIsoDate(z.schwanger.bis, NACH_TERMIN_TAGE)),
+      sourceName: "Garmin",
+    };
+    await db
+      .insert(healthkitSamples)
+      .values({ userId, hkUuid: kennung, ...werte })
+      .onConflictDoUpdate({ target: [healthkitSamples.userId, healthkitSamples.hkUuid], set: werte });
+    return;
+  }
+  // Nicht (mehr) schwanger: der Eintrag endet, statt zu verschwinden. Bis der
+  // Zyklus wieder laeuft, ist sein Ausbleiben kein Warnzeichen (schwangerBis,
+  // lib/reds.ts). Gestern statt jetzt: heute gilt er schon nicht mehr.
+  await db
+    .update(healthkitSamples)
+    .set({ endAt: sql`least(${healthkitSamples.endAt}, now() - interval '1 day')` })
+    .where(and(eq(healthkitSamples.userId, userId), eq(healthkitSamples.hkUuid, kennung)));
+  if (!z.beginn) return;
+  await db
+    .update(healthMetrics)
+    .set({ menstrualFlow: null })
+    .where(
+      and(
+        eq(healthMetrics.userId, userId),
+        eq(healthMetrics.source, "Garmin"),
+        isNotNull(healthMetrics.menstrualFlow),
+        ne(healthMetrics.date, z.beginn),
+        gte(healthMetrics.date, shiftIsoDate(z.beginn, -KORREKTUR_TAGE)),
+        lte(healthMetrics.date, z.stand),
+      ),
+    );
+  // "unbekannt" heisst: Blutung erfasst, Staerke offen (lib/reds.ts).
+  await db
+    .insert(healthMetrics)
+    .values({ userId, source: "Garmin", date: z.beginn, menstrualFlow: "unbekannt" })
+    .onConflictDoUpdate({ target: [healthMetrics.userId, healthMetrics.date, healthMetrics.source], set: { menstrualFlow: "unbekannt" } });
 }
 
 /** Der Sekundenverlauf der Einheit, in derselben Form wie bei der Sync-App (activities.workout_series). */

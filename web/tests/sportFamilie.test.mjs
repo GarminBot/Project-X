@@ -33,6 +33,14 @@ test("Aktivitaetstypen beider Quellen landen in der richtigen Familie", () => {
   assert.equal(sportFamilie("other"), null, "other ist unbekannt, nicht sonst");
 });
 
+test("Kennungen der Uhr, in denen ein Wort etwas anderes heisst als im Plan", () => {
+  for (const k of ["inline_skating", "skating_ws", "american_football"]) assert.equal(sportFamilie(k), null, k);
+  for (const k of ["enduro_mtb", "e_enduro_mtb", "ENDURO_MTB"]) assert.equal(sportFamilie(k), "rad", k);
+  // Nur die ganze Kennung: im Plan bleibt Skating Langlauf und Football Fussball.
+  assert.equal(sportFamilie("Skating locker"), "ski");
+  assert.equal(sportFamilie("mountaineering"), sportFamilie("hiking"));
+});
+
 test("Plan-Titel: Krafttraining ist kraft, Longrun ist lauf, Vereinstraining ist fussball", () => {
   assert.equal(sportFamilie("Krafttraining"), "kraft");
   assert.equal(sportFamilie("Krafttraining Maximalkraft", "strength"), "kraft");

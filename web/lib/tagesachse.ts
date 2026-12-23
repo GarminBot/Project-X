@@ -59,6 +59,8 @@ export type BlockInfo = {
   zeilen?: string[];
   /** Ein Link ins Detail (Aktivitaet, Plan). */
   link?: { href: string; text: string } | null;
+  /** Womit eine Garmin-Einheit aufgezeichnet wurde (lib/garminNennung.ts) — die Karte und das Protokoll nennen es. */
+  nennung?: string | null;
   /** Vom Athleten selbst eingetragen — darf hier geloescht werden. */
   loeschbar?: boolean;
   /**
@@ -131,6 +133,8 @@ export type AchsenEingabe = {
   nachtBisStd?: number | null;
   /** Schlafdauer der Nacht in Stunden (health_metrics.sleep_hours) — fuer die Beschriftung des Nachtblocks. */
   nachtDauerStd?: number | null;
+  /** Wer die Nacht gemessen hat, wenn es Garmin war — das Protokoll nennt es in der Zeile. */
+  nachtNennung?: string | null;
 };
 
 export type Achse = {
@@ -148,6 +152,8 @@ export type Achse = {
   nachtBis: number | null;
   /** Schlafdauer in Stunden, nur wenn nachtBis gesetzt ist. */
   nachtDauerStd: number | null;
+  /** Garmin als Quelle der Nacht, nur wenn nachtBis gesetzt ist. */
+  nachtNennung?: string | null;
   /** Ein Satz, der den Tag zusammenfasst — fuer Vorleser und als Fallback. */
   zusammenfassung: string;
 };
@@ -171,6 +177,7 @@ export function baueAchse(e: AchsenEingabe): Achse {
       detail: a.type ?? null,
       id: a.id,
       quelle: "aktivitaet",
+      nennung: a.nennung ?? null,
       info: a.zeilen,
       link: a.link ?? null,
     });
@@ -423,6 +430,7 @@ export function baueAchse(e: AchsenEingabe): Achse {
     stille,
     nachtBis,
     nachtDauerStd,
+    nachtNennung: nachtBis != null ? (e.nachtNennung ?? null) : null,
     zusammenfassung: fasseZusammen(bloecke, stille, nachtBis, nachtDauerStd),
   };
 }

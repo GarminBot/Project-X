@@ -161,9 +161,11 @@ export async function setzeGarminRechte(userId: string, rechte: GarminRecht[]): 
   const verlauf = leseVerlauf(conn.meta);
   if (verlauf && vorher) {
     let offen = false;
-    for (const [k, t] of Object.entries(verlauf.teile)) {
+    // Ueber alle Teile, nicht nur die gespeicherten: wer frueher verbunden hat,
+    // kennt Arten nicht, die seither dazukamen.
+    for (const k of TEILE) {
       const art = k.split(":")[0] as VerlaufArt;
-      if (t.stand === "abgelehnt" && darfVerlauf(rechte, art) && !darfVerlauf(vorher, art)) {
+      if (verlauf.teile[k]?.stand !== "angefordert" && darfVerlauf(rechte, art) && !darfVerlauf(vorher, art)) {
         verlauf.teile[k] = { stand: "offen" };
         offen = true;
       }

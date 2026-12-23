@@ -28,6 +28,7 @@ import {
   vo2Trend,
 } from "./execution";
 import { pruefeEisen } from "./eisen";
+import { hatAufzeichnung } from "./einheitDetail";
 import { renderEinheitUrteil, renderRunden, renderZonenZeile } from "./garminActivityDetail";
 import { istBlockwoche, lagerLage, rampUrteil, testLage, wochenSeit, zyklusLage } from "./zyklus";
 import { istSprintPivotSport, kraftphase, type KraftLage } from "./kraftphase";
@@ -896,7 +897,7 @@ function zonenZeile(activities: Activity[], settings?: PerformanceSettings | nul
   const zeile = treffer ? renderZonenZeile(treffer.garminDetail, treffer.title, treffer.date) : "";
   // Garmins eigenes Urteil zur neuesten Einheit mit Detail — auch dann, wenn
   // keine Zonen vorliegen (Trainingseffekt gibt es auch ohne Zonenverteilung).
-  const mitDetail = activities.find((a) => a.garminDetail);
+  const mitDetail = activities.find((a) => hatAufzeichnung(a.garminDetail));
   const urteil = mitDetail ? renderEinheitUrteil(mitDetail.garminDetail) : "";
   // Die Runden der neuesten Einheit, die welche hat — siehe Kopfkommentar.
   // Mit Datum und Titel davor: ohne sie ordnet der Coach Runden vom Vortag

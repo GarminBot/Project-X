@@ -152,7 +152,7 @@ export default function Heute({
             <p className="mt-1 text-[12.5px] text-muted">
               {/* Warum getrennt (andere Skala, last-getrieben), steht seit dem
                   06.11.2026 im "i" des Abschnitts (ERKLAERUNG.analyseHeute). */}
-              <span className="text-ink">Deine Uhr: {garminReadiness.score} von 100</span>
+              <span className="text-ink">Garmin: {garminReadiness.score} von 100</span>
               {garminReadiness.level ? ` (${garminReadiness.level})` : ""}
               {garminReadiness.recoveryTimeHours != null ? ` · noch ${Math.round(garminReadiness.recoveryTimeHours)} h Erholung empfohlen` : ""}
             </p>

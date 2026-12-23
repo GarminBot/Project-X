@@ -34,6 +34,7 @@ import { MANUAL_SOURCE } from "./sourcePriority";
 import { APPLE_HEALTH_QUELLE } from "./syncAnstoss";
 import { pruefeSyncAnstoss } from "./syncAnstossLauf";
 import { pruefeKorrektur, nachKorrektur } from "./schlafKorrektur";
+import { coachQuelle, mitQuelle } from "./coachQuelle";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState, type AthleteState } from "./engines/state";
 import {
@@ -540,13 +541,14 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     if (await claimNotification(userId, "schlaf-korrektur", key)) {
       try {
         const wege = await zustellwege(userId);
-        const r = await zustellen(wege, korrektur.text, "Schlaf-Korrektur");
+        const text = mitQuelle(korrektur.text, coachQuelle({ tage: [{ source: heutigerWert?.quellen.sleepHours ?? "", sleepHours: heutigerWert?.sleepHours }] }));
+        const r = await zustellen(wege, text, "Schlaf-Korrektur");
         if (r.ok) {
           await confirmNotification(userId, "schlaf-korrektur", key);
           const basis = wake.neuerZustand ?? profile.wakeState;
           if (basis) await updateAthleteProfile(userId, { wakeState: nachKorrektur(basis) });
           const { addCoachMessage } = await import("./repo");
-          await addCoachMessage(userId, "assistant", korrektur.text).catch(() => {});
+          await addCoachMessage(userId, "assistant", text).catch(() => {});
           out.korrektur = "gesendet";
         } else {
           await releaseNotification(userId, "schlaf-korrektur", key);

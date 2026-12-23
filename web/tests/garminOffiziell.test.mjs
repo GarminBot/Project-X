@@ -24,7 +24,7 @@ const { eq } = await import("drizzle-orm");
 const { db } = await import("../db/index.ts");
 const { athleteProfiles, connections, users } = await import("../db/schema.ts");
 const { decrypt, encrypt } = await import("../lib/vault.ts");
-const { exchangeGarminCode, garminAuthorizeUrl, generatePkcePair } = await import("../lib/garmin.ts");
+const { exchangeGarminCode, garminAuthorizeUrl, generatePkcePair, VERLAUF_ARTEN } = await import("../lib/garmin.ts");
 const { frischesToken, NichtVerbundenError } = await import("../lib/anbieterZugang.ts");
 const { getConnection, merkeSyncSpur, setGarminAutoPush, setzeGarminMeta } = await import("../lib/repo.ts");
 const g = await import("../lib/garminOffiziell.ts");
@@ -96,7 +96,7 @@ test("verbinden: Token verschluesselt, Weg, Nutzer und Freigaben stehen fest, de
   assert.equal(decrypt(c.refreshTokenEnc), "r1");
   assert.equal(c.externalId, "nutzer-1");
   assert.equal(c.meta.weg, "offiziell");
-  assert.equal(Object.keys(c.meta.garminVerlauf.teile).length, 14);
+  assert.equal(Object.keys(c.meta.garminVerlauf.teile).length, 2 * VERLAUF_ARTEN.length);
   assert.equal(await frischesToken(userId, "garmin"), "a1");
 });
 
@@ -125,21 +125,22 @@ test("60 Tage Verlauf: zwei Fenster je Art, lueckenlos, keines laenger als ein M
   await g.verbindeOffiziell(userId, TOKEN);
   await g.starteVerlauf(userId);
   const f = aufrufe.filter((a) => a.pfad.includes("/backfill/"));
-  assert.equal(f.length, 14);
+  assert.equal(f.length, 2 * VERLAUF_ARTEN.length);
   const akt = f.filter((a) => a.pfad.endsWith("/activities")).map((a) => [Number(a.suche.get("summaryStartTimeInSeconds")), Number(a.suche.get("summaryEndTimeInSeconds"))]);
   assert.equal(akt.length, 2);
   assert.equal(f[0].pfad.split("/").pop(), "activities", "die Trainings zuerst");
-  assert.deepEqual(f.slice(0, 7).map((a) => a.suche.get("summaryEndTimeInSeconds")), new Array(7).fill(String(akt[0][1])), "die juengsten 30 Tage zuerst");
+  const jeFenster = VERLAUF_ARTEN.length;
+  assert.deepEqual(f.slice(0, jeFenster).map((a) => a.suche.get("summaryEndTimeInSeconds")), new Array(jeFenster).fill(String(akt[0][1])), "die juengsten 30 Tage zuerst");
   for (const [von, bis] of akt) assert.ok(bis - von <= 30 * 86_400);
   assert.equal(akt[1][1] + 1, akt[0][0], "ohne Luecke und ohne Ueberlappung");
   assert.ok(Math.abs(akt[0][1] - akt[1][0] - 60 * 86_400) < 5);
   // Ein zweiter Lauf fragt nichts mehr an.
   await g.starteVerlauf(userId);
-  assert.equal(aufrufe.filter((a) => a.pfad.includes("/backfill/")).length, 14);
+  assert.equal(aufrufe.filter((a) => a.pfad.includes("/backfill/")).length, 2 * VERLAUF_ARTEN.length);
   // Und wer mit demselben Garmin-Konto neu verbindet, fordert ihn nicht nochmal an.
   await g.verbindeOffiziell(userId, TOKEN);
   await g.starteVerlauf(userId);
-  assert.equal(aufrufe.filter((a) => a.pfad.includes("/backfill/")).length, 14);
+  assert.equal(aufrufe.filter((a) => a.pfad.includes("/backfill/")).length, 2 * VERLAUF_ARTEN.length);
 });
 
 test("Verlauf: eine Absage gilt, eine Pause nicht", async (t) => {
@@ -168,7 +169,7 @@ test("eine spaeter erteilte Freigabe holt den Verlauf nach", async (t) => {
   assert.deepEqual([...new Set(gefragt())], ["activities"], "ohne Freigabe gar nicht erst fragen");
   await g.setzeGarminRechte(userId, ALLE);
   await g.starteVerlauf(userId);
-  assert.equal(gefragt().length, 14);
+  assert.equal(gefragt().length, 2 * VERLAUF_ARTEN.length);
 });
 
 test("gibt Garmin unserem Zugang keinen Verlauf, wird nicht gefragt — und sobald doch, kommt er", async (t) => {
@@ -180,13 +181,15 @@ test("gibt Garmin unserem Zugang keinen Verlauf, wird nicht gefragt — und soba
   const gefragt = () => aufrufe.filter((a) => a.pfad.includes("/backfill/")).length;
   assert.equal(gefragt(), 0);
   assert.deepEqual(g.fehlendeRechte(await getConnection(userId, "garmin")), [], "das kann der Athlet nicht einschalten");
-  // Ein Konto vom 22.12.2026: drei Teile hat Garmin damals schon abgelehnt.
+  // Ein Konto vom 22.12.2026: drei Teile hat Garmin damals schon abgelehnt, und
+  // die Arten, die seither dazukamen, stehen dort gar nicht.
   const v = g.leseVerlauf((await getConnection(userId, "garmin")).meta);
   for (const k of ["activities:1", "sleeps:1", "dailies:1"]) v.teile[k] = { stand: "abgelehnt", grund: "412" };
+  for (const k of ["nutrition:1", "nutrition:2", "skinTemp:1"]) delete v.teile[k];
   await setzeGarminMeta(userId, { garminVerlauf: v });
   await g.setzeGarminRechte(userId, ALLE);
   await g.starteVerlauf(userId);
-  assert.equal(gefragt(), 14);
+  assert.equal(gefragt(), 2 * VERLAUF_ARTEN.length);
 });
 
 test("der regelmaessige Lauf: fragt die Freigaben einmal am Tag, nennt was fehlt, ein Ausfall ist kein Fehler", async (t) => {

@@ -5,11 +5,16 @@ import { useState } from "react";
 import type { GarminActivityDetail, PerformanceSettings } from "@/db/schema";
 import { formatTempo } from "@/lib/analyticsShaping";
 import { classifySport } from "@/lib/trainingLoad";
+import { frequenzName } from "@/lib/einheitDetail";
 import { berechneExecution } from "@/lib/execution";
 import { ortszeitAusStempel } from "@/lib/time";
-import { hatSpur, type Route } from "@/lib/route";
+import { darfAufUhr, hatSpur, type Route } from "@/lib/route";
 import FormatierterText from "@/components/FormatierterText";
 import { RouteBild } from "@/components/RouteBild";
+import { StreckeAufUhr } from "@/components/StreckeAufUhr";
+import { sendeEinheitStreckeAction } from "@/lib/actions";
+import GarminNennung from "@/components/GarminNennung";
+import { ausGarminDaten, garminDerEinheit, gemeinsameNennung, quelleDerEinheit, quellenDerEinheiten } from "@/lib/garminNennung";
 
 /**
  * Was zu EINER Einheit gespeichert ist — und ab jetzt auch angezeigt wird.
@@ -36,6 +41,8 @@ type Activity = {
   avgHr: number | null;
   avgPaceMinPerKm: number | null;
   source: string;
+  /** Garmin-Aufzeichnungen derselben Einheit, die eine andere Zeile fuehrt (mergeDuplicateActivities). */
+  garminDabei?: string[] | null;
   coachNote?: string | null;
   startedAt?: string | null;
   avgWatts?: number | null;
@@ -84,6 +91,7 @@ export default function ActivitiesPanel({
   last7Dates,
   performanceSettings = null,
   nurListe = false,
+  streckeAufUhr = false,
 }: {
   activities: Activity[];
   last7Dates: string[];
@@ -94,6 +102,8 @@ export default function ActivitiesPanel({
    * waeren dieselbe Groesse ein zweites Mal.
    */
   nurListe?: boolean;
+  /** «Strecke auf die Uhr» anbieten (streckenMoeglich, lib/garminWeg.ts). */
+  streckeAufUhr?: boolean;
 }) {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [detailActivity, setDetailActivity] = useState<Activity | null>(null);
@@ -136,6 +146,9 @@ export default function ActivitiesPanel({
 
   const visibleActivities = showAll ? activities : activities.slice(0, 3);
   const activitiesForSelectedDate = selectedDate ? activities.filter((a) => a.date === selectedDate) : [];
+  // Kommt alles vom selben Garmin-Geraet, steht es einmal im Kopf; sonst nennt
+  // jede Zeile ihre Quelle (lib/garminNennung.ts).
+  const imKopf = gemeinsameNennung(visibleActivities);
 
   return (
     <>
@@ -177,7 +190,10 @@ export default function ActivitiesPanel({
 
       <section className={nurListe ? "" : "md:col-span-2"}>
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="abschnitt-titel">Letzte Aktivitäten</h2>
+          <div className="min-w-0">
+            <h2 className="abschnitt-titel">Letzte Aktivitäten</h2>
+            <GarminNennung text={imKopf} className="mt-0.5" />
+          </div>
           {activities.length > 3 && (
             <button type="button" onClick={() => setShowAll((s) => !s)} className="text-xs text-brand hover:underline">
               {showAll ? "Weniger anzeigen" : `Alle anzeigen (${activities.length})`}
@@ -189,9 +205,9 @@ export default function ActivitiesPanel({
             {visibleActivities.map((a) => (
               <li key={a.id} className="border-b border-surface-border pb-3 last:border-0 last:pb-0">
                 <button type="button" onClick={() => openDetail(a)} className="w-full text-left">
-                  <div className="flex items-baseline justify-between">
-                    <span className="font-medium hover:text-brand">{a.title}</span>
-                    <span className="text-xs text-faint">{a.source}</span>
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 font-medium hover:text-brand">{a.title}</span>
+                    {imKopf ? null : <span className="max-w-[60%] shrink-0 text-right text-xs text-muted">{quelleDerEinheit(a)}</span>}
                   </div>
                   <div className="text-sm text-muted">
                     {a.date} · {a.distanceKm} km · {a.durationMin} Min{a.avgHr ? ` · Ø ${a.avgHr} bpm` : ""}
@@ -217,6 +233,7 @@ export default function ActivitiesPanel({
         <ActivityDetailModal
           activity={detailActivity}
           settings={performanceSettings}
+          streckeAufUhr={streckeAufUhr}
           onClose={() => {
             setDetailActivity(null);
             setSelectedDate(null);
@@ -227,7 +244,7 @@ export default function ActivitiesPanel({
   );
 }
 
-function ModalShell({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+function ModalShell({ title, nennung, onClose, children }: { title: string; /** Garmin als Quelle, direkt unter dem Titel (lib/garminNennung.ts). */ nennung?: string | null; onClose: () => void; children: React.ReactNode }) {
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
@@ -249,8 +266,11 @@ function ModalShell({ title, onClose, children }: { title: string; onClose: () =
         onClick={(e) => e.stopPropagation()}
       >
         <div className="min-h-0 overflow-y-auto p-5">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="font-[family-name:var(--font-display)] text-lg font-semibold">{title}</h3>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="font-[family-name:var(--font-display)] text-lg font-semibold">{title}</h3>
+              <GarminNennung text={nennung} />
+            </div>
             <button type="button" onClick={onClose} className="text-faint hover:text-ink" aria-label="Schliessen">
               ✕
             </button>
@@ -273,8 +293,9 @@ function DayModal({
   onClose: () => void;
   onSelectActivity: (a: Activity) => void;
 }) {
+  const imKopf = gemeinsameNennung(activities);
   return (
-    <ModalShell title={date} onClose={onClose}>
+    <ModalShell title={date} nennung={imKopf} onClose={onClose}>
       <ul className="space-y-2">
         {activities.map((a) => (
           <li key={a.id}>
@@ -283,9 +304,9 @@ function DayModal({
               onClick={() => onSelectActivity(a)}
               className="w-full rounded-2xl bg-surface border border-surface-border p-3 text-left text-sm hover:border-brand"
             >
-              <div className="flex items-baseline justify-between">
-                <span className="font-medium">{a.title}</span>
-                <span className="text-xs text-faint">{a.source}</span>
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0 font-medium">{a.title}</span>
+                {imKopf ? null : <span className="max-w-[60%] shrink-0 text-right text-xs text-muted">{quelleDerEinheit(a)}</span>}
               </div>
               <div className="text-muted">
                 {a.distanceKm} km · {a.durationMin} Min{a.avgHr ? ` · Ø ${a.avgHr} bpm` : ""}
@@ -323,10 +344,11 @@ function Zeile({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-function Block({ titel, children }: { titel: string; children: React.ReactNode }) {
+function Block({ titel, nennung, children }: { titel: string; nennung?: string | null; children: React.ReactNode }) {
   return (
     <section className="mt-4 border-t border-surface-border pt-3">
       <h4 className="mb-2 text-[11px] font-medium uppercase tracking-[0.06em] text-faint">{titel}</h4>
+      <GarminNennung text={nennung} className="-mt-1.5 mb-2" />
       {children}
     </section>
   );
@@ -369,10 +391,12 @@ function Zonen({ zonen, einheitLabel }: { zonen: NonNullable<GarminActivityDetai
 function ActivityDetailModal({
   activity,
   settings,
+  streckeAufUhr,
   onClose,
 }: {
   activity: Activity;
   settings: PerformanceSettings | null;
+  streckeAufUhr: boolean;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -429,8 +453,13 @@ function ActivityDetailModal({
         .join(" · ")
     : null;
 
+  // Die Quelle steht beim Titel, nicht als letzte Zeile der Tabelle: dort
+  // sieht sie nur, wer nach unten rollt.
+  const quelle = quelleDerEinheit(activity);
+  const mitGarmin = garminDerEinheit(activity).length > 0;
+
   return (
-    <ModalShell title={activity.title} onClose={onClose}>
+    <ModalShell title={activity.title} nennung={mitGarmin ? quelle : null} onClose={onClose}>
       {/* Die Strecke ganz oben: sie beantwortet "welche Runde war das" auf
           einen Blick, wofuer man sonst Titel und Distanz zusammenreimen muss.
           `undefined` heisst "noch nicht nachgeladen" — dann steht hier nichts,
@@ -444,6 +473,11 @@ function ActivityDetailModal({
       {hatSpur(activity.route) ? (
         <div className="mb-4 overflow-hidden rounded-[10px] bg-surface-2 p-2">
           <RouteBild route={activity.route} aktivitaetId={activity.id} />
+        </div>
+      ) : null}
+      {streckeAufUhr && darfAufUhr(activity.route) ? (
+        <div className="-mt-2 mb-4">
+          <StreckeAufUhr key={activity.id} senden={() => sendeEinheitStreckeAction(activity.id)} />
         </div>
       ) : null}
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
@@ -485,7 +519,7 @@ function ActivityDetailModal({
         {activity.normalizedWatts != null && <Zeile label="Normalisiert">{activity.normalizedWatts} W</Zeile>}
         {activity.maxWatts != null && <Zeile label="Max. Leistung">{activity.maxWatts} W</Zeile>}
         {d?.hoehenmeter != null && <Zeile label="Höhenmeter">{Math.round(d.hoehenmeter)} m</Zeile>}
-        {d?.trittfrequenz != null && <Zeile label="Ø Trittfrequenz">{Math.round(d.trittfrequenz)} /min</Zeile>}
+        {d?.trittfrequenz != null && <Zeile label={`Ø ${frequenzName(activity.type)}`}>{Math.round(d.trittfrequenz)} /min</Zeile>}
         {kcal != null && <Zeile label="Kalorien">{Math.round(kcal)} kcal</Zeile>}
         {(d?.trainingseffektAerob != null || d?.trainingseffektAnaerob != null) && (
           <Zeile label="Trainingseffekt">
@@ -498,7 +532,7 @@ function ActivityDetailModal({
           </Zeile>
         )}
         {wetterText && <Zeile label="Wetter">{wetterText}</Zeile>}
-        <Zeile label="Quelle">{activity.source}</Zeile>
+        {mitGarmin ? null : <Zeile label="Quelle">{quelle}</Zeile>}
       </dl>
       {(activity.rpe != null || activity.feeling) && (
         <Block titel="Deine Einschätzung">
@@ -515,7 +549,8 @@ function ActivityDetailModal({
       )}
 
       {hatAusfuehrung && (
-        <Block titel="Ausführung">
+        // Diese Zahlen rechnen wir (lib/execution.ts) — aus Garmins Daten, nicht von Garmin.
+        <Block titel="Ausführung" nennung={ausGarminDaten(quellenDerEinheiten([activity]))}>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
             {exec.intensityFactor != null && <Zeile label="Intensität (IF)">{exec.intensityFactor.toFixed(2)}</Zeile>}
             {exec.variabilityIndex != null && <Zeile label="Gleichmässigkeit (VI)">{exec.variabilityIndex.toFixed(2)}</Zeile>}

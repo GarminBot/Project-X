@@ -228,7 +228,7 @@ test("Waechter: jede Aktion des Werkzeugs wird in der Beschreibung auch ERKLAERT
   // brauchen ihren englischen Namen nicht; cancel, reinstate und clear_course
   // muss die Beschreibung benennen, sonst sieht das Modell einen enum-Wert
   // ohne Bedeutung.
-  for (const a of ["cancel", "reinstate", "clear_course", "strecke_suchen"]) {
+  for (const a of ["cancel", "reinstate", "clear_course", "strecke_suchen", "strecke_auf_uhr"]) {
     assert.ok(RACE_TOOL.input_schema.properties.action.enum.includes(a), `Aktion "${a}" fehlt im Schema`);
     assert.ok(text.includes(a), `Aktion "${a}" kommt in der Beschreibung nicht vor`);
   }

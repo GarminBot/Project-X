@@ -29,7 +29,7 @@ test("laufende Zustaende (Schwangerschaft, Verhuetung) gelten, beendete nicht; M
   assert.equal(m.hormonell, false);
   assert.equal(m.unregelmaessig, true);
   assert.equal(m.stand, "2026-08-20");
-  assert.match(renderZyklusMarker(m), /Schwangerschaft eingetragen, unregelmaessige Zyklen/);
+  assert.match(renderZyklusMarker(m), /\(Apple Health, Stand 2026-08-20\): Schwangerschaft eingetragen, unregelmaessige Zyklen/);
 });
 
 test("Verhuetung mit Klartext; alte Eintraege ausserhalb von 180 Tagen ergeben null", () => {
@@ -80,4 +80,14 @@ test("RED-S: seltene Perioden als Eintrag der Athletin sind das Signal selbst â€
   assert.equal(mit.beurteilbar, true);
   assert.equal(mit.active, true);
   assert.match(mit.detail, /Oligomenorrhoe/);
+});
+
+test("nach einer Schwangerschaft, auch einer frueh beendeten, ist das Ausbleiben kein Warnzeichen", () => {
+  const vorbei = zyklusMarkerAus([{ ...s(C + "Pregnancy", "2026-05-20T00:00:00Z", "2026-08-10T00:00:00Z"), quelle: "Garmin" }], H);
+  assert.deepEqual([vorbei.schwanger, vorbei.schwangerBis, vorbei.quellen], [false, "2026-08-10", ["Garmin"]]);
+  assert.equal(renderZyklusMarker(vorbei), "", "im Kontext steht sie nicht mehr");
+  assert.equal(signal(screenEnergieverfuegbarkeit(eingabe(vorbei, alteBlutungen))).beurteilbar, false);
+  // Danach wieder eine Blutung erfasst: ab da gilt das Signal wie immer.
+  const wieder = [{ date: "2026-08-25", fluss: "unbekannt" }, ...alteBlutungen];
+  assert.deepEqual([signal(screenEnergieverfuegbarkeit(eingabe(vorbei, wieder))).beurteilbar, signal(screenEnergieverfuegbarkeit(eingabe(vorbei, wieder))).active], [true, false]);
 });

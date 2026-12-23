@@ -53,6 +53,8 @@ const RIDE_WORDS = ["bik", "cycl", "ride", "rad", "velo", "mtb", "mountain", "sp
 export const RUN_WORDS = ["run", "lauf", "jog", "trail"];
 const SWIM_WORDS = ["swim", "schwimm", "pool", "open_water"];
 const SKI_WORDS = ["langlauf", "ski"];
+// Garmins "mountaineering" ist Bergsteigen: "mountain" oben meint das Mountainbike.
+const BERGSTEIGEN = "mountaineer";
 
 export function classifySport(type: string): SportBucket {
   const t = type.toLowerCase();
@@ -60,6 +62,7 @@ export function classifySport(type: string): SportBucket {
   // aber die Reihenfolge macht die Absicht sichtbar und schuetzt vor
   // kuenftigen Ergaenzungen, die sich ueberschneiden koennten.
   if (SWIM_WORDS.some((w) => t.includes(w))) return "swim";
+  if (t.includes(BERGSTEIGEN)) return "other";
   if (RIDE_WORDS.some((w) => t.includes(w))) return "ride";
   // Langlauf VOR den Lauf-Woertern: "Skilanglauf" (COROS) und "Langlauf"
   // enthalten "lauf" und waren deshalb Laeufe — mit min/km-Tempo, Lauf-Zonen

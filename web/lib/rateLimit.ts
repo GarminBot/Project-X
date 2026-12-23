@@ -156,6 +156,12 @@ export const PDF_REGEL: LimitRegel = { maxVersuche: 20, fensterMinuten: 10, sper
 export const STRAVA_TEXT_REGEL: LimitRegel = { maxVersuche: 20, fensterMinuten: 10, sperreMinuten: 10 };
 
 /**
+ * Strecken auf die Garmin-Uhr (lib/garminStrecke.ts), vom Knopf und vom Coach.
+ * Gebremst wird je Athlet, damit einer, der haemmert, nicht alle blockiert.
+ */
+export const GARMIN_STRECKE_REGEL: LimitRegel = { maxVersuche: 10, fensterMinuten: 10, sperreMinuten: 10 };
+
+/**
  * Die YouTube-Suche des Coachs im Chat (find_exercise_video, 23.11.2026). Das
  * Kontingent gilt fuer die GANZE App: rund 100 Suchen am Tag, geteilt mit der
  * Suche auf /plan (DEPLOYMENT.md 10i). Zwanzig je Athlet und Tag reichen, um

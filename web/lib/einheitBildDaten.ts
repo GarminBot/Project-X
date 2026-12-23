@@ -13,6 +13,7 @@ import type { GarminActivityDetail } from "@/db/schema";
 import { formatTempo } from "./analyticsShaping";
 import type { EinheitBildDaten, Kennzahl, Runde } from "./einheitBild";
 import type { Kurve } from "./einheitVerlauf";
+import { alsZeile } from "./garminNennung";
 import type { Route } from "./route";
 import { datumKurz, formatWert } from "./svgChart";
 import { classifySport } from "./trainingLoad";
@@ -158,6 +159,8 @@ function mittelText(k: Kurve, e: BildEinheit, tempo: Kennzahl | null): string | 
 
 export function bildDaten(p: {
   einheit: BildEinheit;
+  /** Garmin als Quelle (lib/garminNennung.ts), sonst null. */
+  nennung: string | null;
   detail: GarminActivityDetail | null;
   route: Route | null;
   kurven: Kurve[];
@@ -200,6 +203,7 @@ export function bildDaten(p: {
   return {
     titel: nurSchrift(e.title) || sportName(e.type),
     zeile: zeileText(e),
+    nennung: p.nennung ? nurSchrift(alsZeile(p.nennung)) : null,
     hauptzahlen: haupt,
     kennzahlen,
     route: p.route,

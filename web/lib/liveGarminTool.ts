@@ -21,6 +21,7 @@ import { garminRawGet, garminRawGetAny, restoreGarminSession } from "./garminCon
 import { beschreibeKalenderTag, holeKalenderTag } from "./garminKalender";
 import { fetchGarminSnapshot, formatBestleistung, formatDauer, rekordDisziplin, syncGarminSnapshot, vo2maxLaufHinweis } from "./garminMetrics";
 import { parseSchlafDetail, renderSchlafDetail } from "./garminSleep";
+import { uhrTagKurz } from "./garminTag";
 import { istOffiziell } from "./garminWeg";
 import { shiftIsoDate, todayIsoZurich } from "./time";
 import { disziplinReihenfolge, hauptSportBucket, laufRadFolge, ordneNachDisziplin, type Disziplin } from "./sportreihe";
@@ -868,6 +869,7 @@ async function kennzahlen(userId: string, input: LiveGarminToolInput, offiziell 
         snap.averageStress != null && `Stress ${snap.averageStress}`,
         snap.respirationAvg != null && `Atmung ${snap.respirationAvg}/min`,
         snap.spo2Avg != null && `SpO2 ${snap.spo2Avg}%`,
+        ...uhrTagKurz(snap.tag),
       ]
         .filter(Boolean)
         .join(", ") || null,

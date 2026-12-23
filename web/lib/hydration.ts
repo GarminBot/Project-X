@@ -43,7 +43,7 @@ export type Hitzeexposition = "keine" | "teilweise" | "voll" | "unbekannt";
 
 /** Baustein 2, gestaffelt nach Expositionsdauer (14.2.1). */
 const HITZE_STUFEN: Record<Exclude<Hitzeexposition, "keine">, { min: number; max: number; label: string }> = {
-  voll: { min: 500, max: 1000, label: "ueber 4 h in der Hitze" },
+  voll: { min: 500, max: 1000, label: "über 4 h in der Hitze" },
   teilweise: { min: 150, max: 350, label: "1-2 h in der Hitze" },
   unbekannt: { min: 150, max: 350, label: "1-2 h angenommen" },
 };
@@ -57,7 +57,7 @@ const HITZE_STUFEN: Record<Exclude<Hitzeexposition, "keine">, { min: number; max
  * der Effekt, den eine weitere Multiplikation vortaeuschen wuerde.
  */
 const TRAINING_STUFEN = [
-  { bisGrad: 25, min: 500, max: 750, label: "kuehl bis moderat" },
+  { bisGrad: 25, min: 500, max: 750, label: "kühl bis moderat" },
   { bisGrad: 32, min: 750, max: 1250, label: "warm" },
   { bisGrad: Infinity, min: 1500, max: 2500, label: "heiss" },
 ] as const;
@@ -130,7 +130,7 @@ export function trainingsZuschlag(
   return {
     minMl: runde50(stufe.min * stunden * faktor),
     maxMl: runde50(stufe.max * stunden * faktor),
-    label: schwuel ? `${stufe.label}, schwuel` : stufe.label,
+    label: schwuel ? `${stufe.label}, schwül` : stufe.label,
     stunden,
   };
 }
