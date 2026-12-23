@@ -71,7 +71,11 @@ function mitSchutz(text: string, arbeit: (t: string) => string): string {
 
 /** Ein Werkzeug: englisches Verb, Unterstrich. So heisst jedes Werkzeug des Coachs (Waechter: tests/ausgabeFilter.test.mjs). */
 const WERKZEUG = String.raw`(?<![\w-])(?:get|set|edit|update|create|delete|manage|log|push|schedule|find|consult|search|fetch|list)_[a-z0-9_]+(?!\w)`;
-const WERKZEUG_IN_CODE = "\x60?" + WERKZEUG + String.raw`(?:\(\))?` + "\x60?";
+// Der Backtick steht als Regex-Escape da, nie als Zeichen: der Verkleinerer von Next setzt Konstanten
+// in die Vorlagen unten ein, und ein echter Backtick beendete sie mitten im Muster. Der Build
+// scheiterte daran, die Tests nicht (Waechter: tests/verkleinert.test.mjs).
+const CODE_ZEICHEN = String.raw`\x60?`;
+const WERKZEUG_IN_CODE = CODE_ZEICHEN + WERKZEUG + String.raw`(?:\(\))?` + CODE_ZEICHEN;
 
 /**
  * Ein Feld aus Datenbank oder Werkzeug-Antwort. Bewusst an Vor- und Endungen
@@ -81,7 +85,7 @@ const WERKZEUG_IN_CODE = "\x60?" + WERKZEUG + String.raw`(?:\(\))?` + "\x60?";
 const FELD_SCHLANGE = String.raw`(?:(?:avg|user|athlete|activity|planned|session|watch|gesamt|distance|duration|niederschlag)_[a-z0-9_]+|[a-z][a-z0-9]*(?:_[a-z0-9]+)*_(?:id|hr|km|min|sec|sek|at|type|typ|pace|watts|kg|pct|count|score|status|distance|duration|cadence|wahrscheinlichkeit))`;
 const FELD_KAMEL = String.raw`(?:(?:avg|user|athlete|activity|planned|session|watch|gesamt|distance|duration|started|niederschlag|resting)(?:[A-Z][a-z0-9]+)+|[a-z]{3,}(?:[A-Z][a-z0-9]+)*(?:Min|Km|Hr|Id|Typ|Type|Watts|Pct|Sek|Sec|Eligible))`;
 const FELD = String.raw`(?<![\w-])(?:${FELD_SCHLANGE}|${FELD_KAMEL})(?!\w)`;
-const FELD_IN_CODE = "\x60?" + `(${FELD})` + "\x60?";
+const FELD_IN_CODE = CODE_ZEICHEN + `(${FELD})` + CODE_ZEICHEN;
 
 /** Das deutsche Wort zum Feld, ohne Unterstriche und klein geschrieben nachgeschlagen. */
 const FELD_WORT: Record<string, { wort: string; einheit?: string }> = {
