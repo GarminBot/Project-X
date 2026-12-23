@@ -21,7 +21,7 @@ export type MeldeEintrag = {
   vorher: ProtokollInhalt | null;
   nachher: ProtokollInhalt | null;
 };
-type PlanStand = { date: string; slot: string; title: string; durationMin: number | null };
+type PlanStand = { date: string; title: string; durationMin?: number | null };
 
 const tag = (iso: string) => `${weekdayShortZurich(iso)} ${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
 const istRuhe = (z: ProtokollInhalt | null) => z == null || z.sessionTyp === "ruhe";
