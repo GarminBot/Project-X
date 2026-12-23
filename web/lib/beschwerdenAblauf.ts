@@ -21,6 +21,7 @@ import {
   type SperrOptionen,
 } from "./beschwerden";
 import { sportFamilie, type SportFamilie } from "./sportFamilie";
+import { mitPlanProtokoll } from "./planProtokoll";
 import { STARTWERTE } from "./startwerte";
 import { classifySport } from "./trainingLoad";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich, zonenTeile } from "./time";
@@ -125,6 +126,7 @@ export async function setzeSperreDurch(userId: string, opts: { profil?: Profil; 
       sperrOpts,
     );
     const ersetzt: string[] = [];
+    if (ergebnis.geaendert.length > 0) await mitPlanProtokoll(userId, { quelle: "beschwerde", grund: "Du hast eine Beschwerde gemeldet. Was sie belastet, fällt vorerst weg.", melden: true }, async () => {
     for (const a of ergebnis.geaendert) {
       const alt = a.zeile;
       try {
@@ -157,6 +159,7 @@ export async function setzeSperreDurch(userId: string, opts: { profil?: Profil; 
         console.error(`Beschwerden-Sperre ${userId}: Zeile ${alt.date} (${alt.slot}) nicht ersetzbar:`, err);
       }
     }
+    });
     if (ersetzt.length > 0) console.log(`Beschwerden-Sperre ${userId}: ${ersetzt.length} Planzeile(n) ersetzt — ${ersetzt.join(" | ")}`);
     return { ersetzt, fest: ergebnis.fest, heuteGemacht: ergebnis.heuteGemacht };
   } catch (err) {

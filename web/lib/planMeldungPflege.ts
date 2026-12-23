@@ -1,0 +1,37 @@
+// Sendet die eine Nachricht zu Planaenderungen (Text: lib/planMeldung.ts), im Planlauf tagsueber.
+
+import { alsGemeldetMarkieren, raeumePlanProtokollAuf, ungemeldeteAenderungen } from "./planProtokoll";
+import { planMeldungText } from "./planMeldung";
+import { darfProaktiv } from "./budget";
+import { getPlannedWorkouts } from "./repo";
+import { zonenTeile } from "./time";
+
+export const PLAN_MELDUNG_KIND = "plan-aenderung";
+
+/** Ohne Modell, wirft nie. Gibt eine Zeile fuers Log zurueck, null = nichts offen. */
+export async function pflegePlanMeldung(userId: string, heute: string): Promise<string | null> {
+  try {
+    await raeumePlanProtokollAuf(userId);
+    const offen = await ungemeldeteAenderungen(userId);
+    if (offen.length === 0) return null;
+    const text = planMeldungText(offen, await getPlannedWorkouts(userId), heute);
+    const ids = offen.map((e) => e.id);
+    if (!text) {
+      await alsGemeldetMarkieren(userId, ids);
+      return `${offen.length} Planaenderung(en) ohne sichtbaren Unterschied`;
+    }
+    // Ein fester Text von sich aus: nur tagsueber (wie lib/qualitaetsWaechterPflege.ts).
+    const minute = zonenTeile(Date.now(), "Europe/Zurich").minuten;
+    if (minute < 8 * 60 || minute >= 20 * 60) return `${offen.length} Planaenderung(en) warten aufs Tagesfenster (8–20 Uhr)`;
+    const darf = await darfProaktiv(userId, PLAN_MELDUNG_KIND);
+    if (!darf.erlaubt) return `Planaenderung nicht gemeldet (${darf.nachricht ?? "nicht erlaubt"})`;
+    // Dynamisch: athletenMeldung zieht telegram und chatbot nach (Importkreis).
+    const { meldeAthleten } = await import("./athletenMeldung");
+    const r = await meldeAthleten(userId, { kind: PLAN_MELDUNG_KIND, dedupKey: ids[ids.length - 1], text });
+    if (r.status !== "fehler") await alsGemeldetMarkieren(userId, ids);
+    return `${offen.length} Planaenderung(en) gemeldet (${r.status})`;
+  } catch (err) {
+    console.error(`Planmeldung ${userId}:`, err);
+    return null;
+  }
+}

@@ -52,6 +52,14 @@ export const STARTWERTE = {
     rad20MinLeistung: 0.95,
     radRampeLetzteMinute: 0.75,
   },
+  /** Das Aenderungsprotokoll des Plans (lib/planProtokoll.ts) und die Nachricht dazu (lib/planMeldung.ts). */
+  planProtokoll: {
+    aufbewahrenTage: 180,
+    /** Gemeldet wird, was die naechsten Tage betrifft — so weit voraus schaut, wer trainiert. */
+    meldenTage: 7,
+    /** Hoechstens so viele Aenderungen einzeln; der Rest als Zahl. */
+    meldenZeilen: 5,
+  },
   /** Der Entscheid vor dem Speichern (lib/planAenderung.ts). */
   planAenderung: {
     /** Lag die Woche schon ueber der Umfangsgrenze, haelt erst so viel MEHR eine Aenderung auf. */

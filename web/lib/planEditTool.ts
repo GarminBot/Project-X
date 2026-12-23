@@ -41,7 +41,8 @@ import { listeAusEingabe } from "./werkzeugListe";
 import { ladeKrankheitsLage } from "./krankheitLaden";
 import { bausteinVerstoss, normalisiereBeschwerden, sperreAus, sperrVerstoss, type Sperre } from "./beschwerden";
 import { krankheitsVerstoss } from "./krankheitSperre";
-import { abmachungenImWeg, genanntText, quelleDerVerschiebung, wiederholungsEintraege } from "./planAenderung";
+import { abmachungenImWeg, genanntText, quelleDerOperation, quelleDerVerschiebung, wiederholungsEintraege } from "./planAenderung";
+import { mitPlanProtokoll, vermerkeKonflikt } from "./planProtokoll";
 import {
   deletePlannedWorkoutByDate,
   getAthleteProfile,
@@ -227,6 +228,20 @@ function isValidIsoDate(value: string): boolean {
 export async function executePlanEditTool(userId: string, input: PlanEditToolInput, athletenText?: string): Promise<string> {
   const operations = listeAusEingabe<Operation>(input.operations);
   if (operations.length === 0) return "Keine Operationen angegeben — nichts unternommen.";
+  // Ein Vorgang im Protokoll (lib/planProtokoll.ts), auch wenn er mehrere Tage aendert. Der Grund
+  // sind seine Worte, nicht eine Zusammenfassung des Modells.
+  const vomCoach = operations.every((op) => quelleDerOperation(op) === "coach");
+  const worte = athletenText?.replace(/\s+/g, " ").trim();
+  return mitPlanProtokoll(
+    userId,
+    vomCoach
+      ? { quelle: "coach", grund: "Vorschlag des Coachs in einer Nachricht" }
+      : { quelle: "athlet", grund: worte ? `Im Chat: «${worte.length > 200 ? `${worte.slice(0, 200)}…` : worte}»` : "Im Chat besprochen" },
+    () => fuehreAus(userId, operations, athletenText),
+  );
+}
+
+async function fuehreAus(userId: string, operations: Operation[], athletenText?: string): Promise<string> {
 
   const results: string[] = [];
   // Wird nach der Schleife ausgewertet: mindestens eine uhr-taugliche
@@ -388,6 +403,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   }
   const { pruefeAenderung } = await import("./planAenderungNetz");
   const { ablehnung, genannt } = await pruefeAenderung(userId, erlaubt, todayIsoZurich(), athletenText);
+  vermerkeKonflikt(genannt.map((b) => b.text));
   const schlange = erlaubt.filter((op) => !ablehnung || op.action === "mark").map((op) => ({ op, nochmal: false }));
   for (let i = 0; i < schlange.length; i++) {
     const { op, nochmal } = schlange[i];

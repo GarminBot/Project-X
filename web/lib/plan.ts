@@ -60,6 +60,7 @@ import {
 import { beanspruchePlanAnstoss, ladeAnstossLage, PLAN_SPERRE_GILT_MS, vermerkePlanAnstoss } from "./repo";
 import { ANSTOSS_TAKT_MS, ANSTOSS_WARTEN_MAX_MS, naechsterAnstossSchritt, nimmAnstossAuf, type OffenerAnstoss } from "./planAnstoss";
 import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
+import { mitPlanProtokoll, vermerkeKonflikt } from "./planProtokoll";
 import { baueWochenKontext } from "./planPruefKontext";
 import { abstandKontextAus, abstandZeilen, kraftKontextAus, makroBefundeFuer, umfangKontextAus, wochenBilanzenFuer, type PruefKontext } from "./planSanity";
 import { nenntEntlastung, umfangAuftrag, umfangsVerstoesse } from "./wochenumfang";
@@ -2656,6 +2657,10 @@ async function neuplanungAusfuehren(
   // lieferte weiter Sonnet.
   const planRouting = await routeFuerAthlet(userId, "plan", budgetEntscheid.budget, { fremdErlaubt: true });
   let result = await generatePlanFromKnowledge(context, fenster, budgetEndetUm, userId, planRouting.model, planRouting.reasoning || undefined, planRouting.maxTokens);
+  // Was auch nach dem zweiten Versuch gegen eine Vorgabe steht: es kommt ins Protokoll. Ohne Plan
+  // stehen zu lassen waere fuer den Athleten schlimmer; was die Sicherheit betrifft, ersetzt der
+  // Code beim Schreiben ohnehin (lib/beschwerdenAblauf.ts, lib/krankheitAblauf.ts).
+  let uebrig: string[] = [];
 
   // ── FESTE VEREINBARUNGEN: GENAU EIN ZWEITER VERSUCH ──────────────────────
   //
@@ -2758,6 +2763,7 @@ async function neuplanungAusfuehren(
       }
     };
     const erste = zaehlend(result);
+    uebrig = erste;
     const restMs = budgetEndetUm ? budgetEndetUm - Date.now() : Number.POSITIVE_INFINITY;
     if (erste.length > 0 && restMs > ZWEITVERSUCH_MIN_MS + SCHREIBRESERVE_MS) {
       console.warn(`Plan ${userId}: Vorschlag verletzt ${erste.length} feste Vorgabe(n), zweiter Versuch. ${erste.join(" | ")}`);
@@ -2778,7 +2784,10 @@ async function neuplanungAusfuehren(
         const danach = zaehlend(zweite);
         const nehmen = nimmZweitenVorschlag(result.workouts, erste.length, zweite.workouts, danach.length);
         console.log(`Plan ${userId}: zweiter Versuch ${danach.length} statt ${erste.length} Verstoesse — ${nehmen ? "genommen" : "verworfen"}.`);
-        if (nehmen) result = zweite;
+        if (nehmen) {
+          result = zweite;
+          uebrig = danach;
+        }
       }
     }
   }
@@ -2806,7 +2815,7 @@ async function neuplanungAusfuehren(
     return result;
   }
 
-  return wendePlanAn(userId, result, forcePush, oldWorkouts, fenster, source, stand);
+  return wendePlanAn(userId, result, forcePush, oldWorkouts, fenster, source, stand, uebrig);
 }
 
 // Die Garmin-Phase als eigener Schritt — aufgerufen aus der internen Route im
@@ -3248,7 +3257,37 @@ async function recordRegenerationOutcome(
  * Uhr/Kalender anstossen) ein zweites Mal existieren — und zwei Kopien
  * waeren zwei Wege, auf denen ein Plan halb angewendet werden kann.
  */
+/** Der Neuaufbau der Nacht: ohne Zutun des Athleten — was er aendert, sagt ihm die Nachricht (lib/planMeldung.ts). */
+export const PLANPFLEGE = "automatische Planpflege";
+
+/** Ein Vorgang im Protokoll (lib/planProtokoll.ts); was darin sperrt oder ersetzt, steht mit eigenem Grund. */
 export async function wendePlanAn(
+  ...args: [
+    userId: string,
+    result: Extract<PhasePlanResult, { ok: true }>,
+    forcePush: boolean,
+    oldWorkouts?: Awaited<ReturnType<typeof getPlannedWorkouts>>,
+    fenster?: PlanFenster,
+    source?: string,
+    stand?: Date,
+    /** Vorgaben, die der Vorschlag bricht und die kein zweiter Versuch behob. */
+    uebrig?: readonly string[],
+  ]
+): Promise<PlanRegenerationResult> {
+  const quelle = args[5] ?? "Neuplanung";
+  const vonSelbst = quelle === PLANPFLEGE;
+  return mitPlanProtokoll(
+    args[0],
+    { quelle: "planer", grund: vonSelbst ? "Ich habe deinen Plan neu berechnet." : `Plan neu berechnet (${quelle})`, melden: vonSelbst },
+    () => {
+      vermerkeKonflikt(args[7] ?? []);
+      const [userId, result, forcePush, oldWorkouts, fenster, source, stand] = args;
+      return schreibePlan(userId, result, forcePush, oldWorkouts, fenster, source, stand);
+    },
+  );
+}
+
+async function schreibePlan(
   userId: string,
   result: Extract<PhasePlanResult, { ok: true }>,
   forcePush: boolean,

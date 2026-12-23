@@ -5177,3 +5177,37 @@ export const garminPushEingang = pgTable(
     index("garmin_push_eingang_alter").on(t.empfangenAm),
   ],
 );
+
+/**
+ * Das Aenderungsprotokoll des Plans (23.12.2026): was sich an einer geplanten Einheit geaendert
+ * hat, von wem und warum. Geschrieben ausschliesslich von lib/planProtokoll.ts. Der Grund steht
+ * als Satz da, wie man ihn dem Athleten sagt; `konflikt` nennt, was dabei in Kauf genommen wurde.
+ */
+export const planAenderungen = pgTable(
+  "plan_aenderungen",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** athlet, trainer, krankheit, beschwerde, coach, lastpruefung, planer, einstellung (lib/aenderungsQuelle.ts). */
+    quelle: text("quelle").notNull(),
+    /** Stufe der Rangfolge, 1 (Sicherheit) bis 5 (Optimierung). */
+    stufe: integer("stufe").notNull(),
+    grund: text("grund").notNull(),
+    konflikt: text("konflikt"),
+    /** neu, geaendert, verschoben, entfernt. */
+    art: text("art").notNull(),
+    datum: text("datum").notNull(),
+    slot: text("slot").notNull(),
+    vorher: jsonb("vorher").$type<import("@/lib/planProtokoll").ProtokollInhalt | null>(),
+    nachher: jsonb("nachher").$type<import("@/lib/planProtokoll").ProtokollInhalt | null>(),
+    /** Leer, solange der Athlet von einer Aenderung ohne ihn noch nichts weiss (lib/planMeldung.ts). */
+    gemeldetAm: timestamp("gemeldet_am", { withTimezone: true }),
+  },
+  (t) => [
+    index("plan_aenderungen_datum").on(t.userId, t.datum),
+    index("plan_aenderungen_offen").on(t.userId).where(sql`${t.gemeldetAm} is null`),
+  ],
+);

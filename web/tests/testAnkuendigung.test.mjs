@@ -71,8 +71,11 @@ test("nur eine Sperre des Tests der Hauptsportart zaehlt", () => {
   const p = melde(null, { action: "report", ort: "rechtes Knie", sportarten: ["lauf"], alltagSchmerzfrei: false, seit: "2026-11-01" }, "2026-11-01");
   const l = melde(p, { action: "update", alltagSchmerzfrei: true, belastungstestSchmerzfrei: true }, "2026-11-03");
   const zu = melde(l, { action: "close" }, "2026-11-10");
-  assert.match(testSperreDerHauptsportart(zu, "2026-11-16", "laufsport"), /erst ab 17\.11\./);
-  assert.equal(testSperreDerHauptsportart(zu, "2026-11-17", "laufsport"), null);
+  // Seit dem 23.12.2026 (lib/beschwerdeRueckkehr.ts) kommt nach einer Laufpause zuerst der
+  // Wiederaufbau; die Woche bis zum Test zaehlt ab seinem Ende, nicht mehr ab dem Abschluss.
+  assert.match(testSperreDerHauptsportart(zu, "2026-11-17", "laufsport"), /bis 30\.11\. im Wiederaufbau/);
+  assert.match(testSperreDerHauptsportart(zu, "2026-12-07", "laufsport"), /erst ab 08\.12\./);
+  assert.equal(testSperreDerHauptsportart(zu, "2026-12-08", "laufsport"), null);
 });
 
 test("gestern gesperrt liest den Stand von gestern: geschlossenes Warnzeichen, wieder schmerzfreies Gehen", () => {

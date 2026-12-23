@@ -1,0 +1,223 @@
+// Das Aenderungsprotokoll (lib/planProtokoll.ts) und die eine Nachricht dazu (lib/planMeldung.ts).
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { planMeldungText } from "../lib/planMeldung.ts";
+
+const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
+for (const zeile of ENV.split(String.fromCharCode(10))) {
+  if (zeile.startsWith("DATABASE_URL=")) process.env.DATABASE_URL = zeile.slice("DATABASE_URL=".length).trim().replace(/^"|"$/g, "");
+}
+const LOKAL = /@(localhost|127\.0\.0\.1)/.test(process.env.DATABASE_URL ?? "");
+const { planUnterschied, mitPlanProtokoll, imGespraech, ungemeldeteAenderungen } = await import("../lib/planProtokoll.ts");
+const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
+
+const HEUTE = "2026-11-02"; // Montag
+const z = (i, title, mehr = {}) => ({ id: randomUUID(), date: shiftIsoDate(HEUTE, i), slot: "ganztags", title, detail: "x", sessionTyp: "z1z2", durationMin: 45, arbeitMin: null, startTime: null, herkunft: "coach", ...mehr });
+const kurz = (us) => us.map((u) => `${u.art}:${u.vorher?.title ?? "-"}>${u.nachher?.title ?? "-"}`);
+
+// ── DER UNTERSCHIED ─────────────────────────────────────────────────────────
+
+test("Unterschied: verschoben, geaendert, entfernt, neu — und nichts, wo nichts anders ist", () => {
+  const [a, b, c, d] = [z(0, "Lauf"), z(1, "Schwelle"), z(2, "Kraft"), z(3, "Lang")];
+  const nachher = [a, { ...b, date: shiftIsoDate(HEUTE, 4) }, { ...d, durationMin: 90 }, z(6, "Neu")];
+  assert.deepEqual(kurz(planUnterschied([a, b, c, d], nachher)), ["entfernt:Kraft>-", "geaendert:Lang>Lang", "verschoben:Schwelle>Schwelle", "neu:->Neu"]);
+});
+
+test("Unterschied: ein Neuaufbau mit neuen ids und gleichem Inhalt aendert nichts", () => {
+  const vorher = [z(0, "Lauf"), z(1, "Kraft", { slot: "am" }), z(1, "Rad", { slot: "pm" })];
+  const neu = vorher.map((x) => ({ ...x, id: randomUUID() }));
+  assert.deepEqual(planUnterschied(vorher, neu), []);
+  const anders = neu.map((x) => (x.title === "Rad" ? { ...x, detail: "anderer Text" } : x));
+  assert.deepEqual(kurz(planUnterschied(vorher, anders)), ["geaendert:Rad>Rad"], "auch ein neuer Text ist eine Aenderung");
+});
+
+// ── DIE NACHRICHT ───────────────────────────────────────────────────────────
+
+const eintrag = (vorher, nachher, grund = "Der Woche fehlte eine Krafteinheit.") => ({ id: randomUUID(), grund, art: "geaendert", datum: (nachher ?? vorher).date, slot: (nachher ?? vorher).slot, vorher, nachher });
+const steht = (...zs) => zs;
+
+test("Nachricht: was, statt was, und warum — ein Grund steht einmal", () => {
+  const [lauf, kraft] = [z(1, "Lockerer Lauf"), z(1, "Kraft", { sessionTyp: "kraft", durationMin: 40 })];
+  const text = planMeldungText([eintrag(lauf, kraft)], steht(kraft), HEUTE);
+  assert.match(text, /^\*\*Dein Plan hat sich geändert\.\*\* Der Woche fehlte eine Krafteinheit\./);
+  assert.match(text, /- Di 03\.11\.: «Kraft» \(40 Min\) statt «Lockerer Lauf» \(45 Min\)/);
+  assert.match(text, /Passt dir etwas davon nicht, schreib mir\./);
+  assert.doesNotMatch(text, /R-\d|ae|oe|ue(?!r)/, "Umlaute und keine Regelnummer");
+});
+
+test("Nachricht: hin und zurueck ist keine Aenderung, zwei Schritte sind eine", () => {
+  const [a, b, c] = [z(1, "Schwelle"), z(1, "Lockerer Lauf"), z(1, "Ruhetag", { sessionTyp: "ruhe", durationMin: 0 })];
+  assert.equal(planMeldungText([eintrag(a, b), eintrag(b, a)], steht(a), HEUTE), null);
+  const text = planMeldungText([eintrag(a, b, "Grund eins."), eintrag(b, c, "Grund zwei.")], steht(c), HEUTE);
+  assert.match(text, /- Di 03\.11\.: «Schwelle» fällt weg\. Grund eins\. Grund zwei\./);
+});
+
+test("Nachricht: nur, was noch so im Plan steht, die naechsten Tage betrifft und kein Platzhalter war", () => {
+  const [a, b] = [z(1, "Schwelle"), z(1, "Lockerer Lauf")];
+  assert.equal(planMeldungText([eintrag(a, b)], steht(z(1, "Im Chat geaendert")), HEUTE), null, "inzwischen anders besprochen");
+  const spaet = [z(12, "Schwelle"), z(12, "Lauf")];
+  assert.equal(planMeldungText([eintrag(...spaet)], steht(spaet[1]), HEUTE), null, "die uebernaechste Woche ist noch Vorschau");
+  assert.equal(planMeldungText([eintrag({ ...a, herkunft: "standard" }, b)], steht(b), HEUTE), null);
+  assert.equal(planMeldungText([eintrag(z(1, "Ruhetag", { sessionTyp: "ruhe" }), null)], [], HEUTE), null, "ein leerer Ruhetag bleibt ein Ruhetag");
+});
+
+test("Nachricht: hoechstens fuenf Zeilen, der Rest als Zahl", () => {
+  const paare = [0, 1, 2, 3, 4, 5, 6].map((i) => [z(i, `Alt ${i}`), z(i, `Neu ${i}`)]);
+  const text = planMeldungText(paare.map(([a, b]) => eintrag(a, b)), paare.map(([, b]) => b), HEUTE);
+  assert.equal(text.split("\n").filter((l) => l.startsWith("- «") || /^- \w\w /.test(l)).length, 5);
+  assert.match(text, /- und 2 weitere Änderungen unter «Plan»/);
+});
+
+// ── GEGEN DIE DATENBANK ─────────────────────────────────────────────────────
+
+const konten = [];
+after(async () => {
+  if (konten.length === 0) return;
+  const { db } = await import("../db/index.ts");
+  const { users } = await import("../db/schema.ts");
+  const { inArray } = await import("drizzle-orm");
+  await db.delete(users).where(inArray(users.id, konten));
+});
+async function konto() {
+  const { db } = await import("../db/index.ts");
+  const { users, athleteProfiles } = await import("../db/schema.ts");
+  const id = randomUUID();
+  konten.push(id);
+  await db.insert(users).values({ id, email: `protokoll-${id}@test.invalid`, name: "Protokoll" });
+  await db.insert(athleteProfiles).values({ userId: id, sport: "laufsport", level: "einsteiger", birthYear: 1995, coachIntroCompleted: true });
+  return id;
+}
+async function protokoll(id) {
+  const { db } = await import("../db/index.ts");
+  const { planAenderungen } = await import("../db/schema.ts");
+  const { eq, asc } = await import("drizzle-orm");
+  return db.select().from(planAenderungen).where(eq(planAenderungen.userId, id)).orderBy(asc(planAenderungen.createdAt), asc(planAenderungen.datum));
+}
+const lauf = (title, mehr = {}) => ({ day: "x", title, detail: "30 Min locker.", sessionTyp: "z1z2", durationMin: 30, ...mehr });
+
+test("Jeder Schreibweg steht im Protokoll, auch wenn niemand einen Vorgang oeffnet", { skip: !LOKAL }, async () => {
+  const { setPlannedWorkout, verschiebePlannedWorkout, deletePlannedWorkoutByDate, replacePlannedWorkouts } = await import("../lib/repo.ts");
+  const id = await konto();
+  const T = (i) => shiftIsoDate(todayIsoZurich(), i);
+  await setPlannedWorkout(id, T(1), lauf("A", { note: "Angepasst: Probe" }));
+  await setPlannedWorkout(id, T(1), lauf("B"));
+  await verschiebePlannedWorkout(id, T(1), "ganztags", { date: T(3) });
+  await replacePlannedWorkouts(id, [{ date: T(3), ...lauf("B") }, { date: T(4), ...lauf("C") }], T(0));
+  await deletePlannedWorkoutByDate(id, T(4));
+  const p = await protokoll(id);
+  assert.deepEqual(p.map((e) => `${e.art} ${e.vorher?.title ?? "-"}>${e.nachher?.title ?? "-"}`), ["neu ->A", "geaendert A>B", "verschoben B>B", "neu ->C", "entfernt C>-"]);
+  assert.equal(p[0].grund, "Angepasst: Probe");
+  assert.deepEqual(p.map((e) => e.gemeldetAm == null), [false, true, true, false, true], "wer den Plan ohne Vorgang aendert, bleibt nicht still");
+});
+
+test("Ein Vorgang im Vorgang: jede Aenderung steht beim richtigen Grund", { skip: !LOKAL }, async () => {
+  const { setPlannedWorkout } = await import("../lib/repo.ts");
+  const id = await konto();
+  const T = (i) => shiftIsoDate(todayIsoZurich(), i);
+  for (const i of [1, 2, 3]) await setPlannedWorkout(id, T(i), lauf(`Alt ${i}`));
+  await mitPlanProtokoll(id, { quelle: "planer", grund: "aussen", melden: true }, async () => {
+    await setPlannedWorkout(id, T(1), lauf("Neu 1"));
+    await mitPlanProtokoll(id, { quelle: "krankheit", grund: "innen", melden: true }, () => setPlannedWorkout(id, T(2), lauf("Neu 2")));
+    await setPlannedWorkout(id, T(3), lauf("Neu 3"));
+  });
+  const p = (await protokoll(id)).filter((e) => e.art === "geaendert");
+  assert.deepEqual(p.map((e) => `${e.nachher.title}:${e.grund}:${e.quelle}:${e.stufe}`), ["Neu 1:aussen:planer:5", "Neu 2:innen:krankheit:1", "Neu 3:aussen:planer:5"]);
+  assert.equal((await ungemeldeteAenderungen(id)).length, 3);
+});
+
+test("Im Gespraech meldet niemand ein zweites Mal; ein Fehler darin laesst das Geschriebene im Protokoll", { skip: !LOKAL }, async () => {
+  const { setPlannedWorkout } = await import("../lib/repo.ts");
+  const id = await konto();
+  const d = shiftIsoDate(todayIsoZurich(), 1);
+  await setPlannedWorkout(id, d, lauf("Alt"));
+  await assert.rejects(
+    imGespraech(() =>
+      mitPlanProtokoll(id, { quelle: "beschwerde", grund: "x", melden: true }, async () => {
+        await setPlannedWorkout(id, d, lauf("Neu"));
+        throw new Error("Abbruch");
+      }),
+    ),
+    /Abbruch/,
+  );
+  assert.equal((await protokoll(id)).filter((e) => e.art === "geaendert").length, 1);
+  assert.equal((await ungemeldeteAenderungen(id)).length, 0);
+});
+
+test("Der Chat schreibt seine Worte als Grund und den in Kauf genommenen Konflikt dazu", { skip: !LOKAL }, async () => {
+  const { setPlannedWorkout } = await import("../lib/repo.ts");
+  const { executePlanEditTool } = await import("../lib/planEditTool.ts");
+  const id = await konto();
+  const T = (i) => shiftIsoDate(todayIsoZurich(), i);
+  await setPlannedWorkout(id, T(2), { day: "x", title: "VO2max-Intervalle", detail: "x", sessionTyp: "hit", durationMin: 60, arbeitMin: 16 });
+  const op = { action: "set", date: T(3), title: "Schwellenlauf", detail: "3x8 Min an der Schwelle.", sessionTyp: "schwelle", durationMin: 60, arbeitMin: 24 };
+  await executePlanEditTool(id, { operations: [op] }, "setz mir am Tag danach eine Schwelle");
+  assert.equal((await protokoll(id)).length, 1, "abgelehnt ist nichts geschehen");
+  await executePlanEditTool(id, { operations: [{ ...op, aufWunsch: "ich will das trotzdem so" }] }, "Nein, ich will das trotzdem so.");
+  const e = (await protokoll(id)).at(-1);
+  assert.equal(e.quelle, "athlet");
+  assert.equal(e.grund, "Im Chat: «Nein, ich will das trotzdem so.»");
+  assert.match(e.konflikt, /mindestens 48 h/);
+  assert.notEqual(e.gemeldetAm, null);
+});
+
+test("Die Pflege meldet einmal und haekt alles ab", { skip: !LOKAL }, async () => {
+  const { setPlannedWorkout } = await import("../lib/repo.ts");
+  const { pflegePlanMeldung } = await import("../lib/planMeldungPflege.ts");
+  const id = await konto();
+  const d = shiftIsoDate(todayIsoZurich(), 1);
+  await setPlannedWorkout(id, d, lauf("Alt"));
+  assert.equal(await pflegePlanMeldung(id, todayIsoZurich()), null, "eine neue Einheit ist keine Aenderung");
+  await mitPlanProtokoll(id, { quelle: "planer", grund: "Hin und zurück.", melden: true }, async () => {
+    await setPlannedWorkout(id, d, lauf("Neu"));
+  });
+  await mitPlanProtokoll(id, { quelle: "planer", grund: "Hin und zurück.", melden: true }, async () => {
+    await setPlannedWorkout(id, d, lauf("Alt"));
+  });
+  assert.match(await pflegePlanMeldung(id, todayIsoZurich()), /ohne sichtbaren Unterschied/);
+  assert.equal((await ungemeldeteAenderungen(id)).length, 0);
+});
+
+test("Ein Netz der Nacht bricht keine Abmachung: gegen sie setzt es aus, daneben arbeitet es", { skip: !LOKAL }, async () => {
+  const { setPlannedWorkout, updateAthleteProfile } = await import("../lib/repo.ts");
+  const { brichtVorgabe } = await import("../lib/planAenderungNetz.ts");
+  const { weekdayShortZurich } = await import("../lib/time.ts");
+  const id = await konto();
+  const heute = todayIsoZurich();
+  const d = shiftIsoDate(heute, 2);
+  await updateAthleteProfile(id, { trainingSkeleton: { eintraege: [], ausschluesse: [{ tag: weekdayShortZurich(d), was: "laenger", minuten: 45 }] } });
+  await setPlannedWorkout(id, d, lauf("Lockerer Lauf"));
+  const kraft = (durationMin) => ({ action: "set", date: d, title: "Kraft", detail: "Kniebeugen 3x8.", sessionTyp: "kraft", durationMin });
+  assert.match((await brichtVorgabe(id, kraft(70), heute)) ?? "", /hoechstens 45 Min vereinbart/);
+  assert.equal(await brichtVorgabe(id, kraft(40), heute), null);
+});
+
+// ── VERDRAHTUNG ─────────────────────────────────────────────────────────────
+
+test("Kein Schreibzugriff auf planned_workouts am Protokoll vorbei", () => {
+  const repo = readFileSync(new URL("../lib/repo.ts", import.meta.url), "utf8");
+  for (const [name, bis] of [["deletePlannedWorkoutByDate", 700], ["verschiebePlannedWorkout", 900], ["setPlannedWorkout", 400], ["replacePlannedWorkouts", 400], ["saeeStandardZeilen", 3500], ["verwerfeStandardZeilen", 500], ["korrigierePlanStruktur", 500]]) {
+    const i = repo.indexOf(`export async function ${name}(`);
+    assert.ok(i > 0 && repo.slice(i, i + bis).includes("imPlanProtokoll("), name);
+  }
+  const wurzel = new URL("../", import.meta.url);
+  const dateien = ["lib", "app"].flatMap((d) => readdirSync(new URL(`${d}/`, wurzel), { recursive: true }).map((f) => `${d}/${String(f).replaceAll("\\", "/")}`)).filter((f) => /\.tsx?$/.test(f) && f !== "lib/repo.ts");
+  const fremd = dateien.filter((f) => /\.(?:insert|delete)\(plannedWorkouts\)/.test(readFileSync(new URL(f, wurzel), "utf8")));
+  assert.deepEqual(fremd, [], "Planzeilen schreibt nur lib/repo.ts");
+});
+
+test("Verdrahtet: die Netze nennen ihren Grund, der Planlauf meldet auf jedem Weg", () => {
+  const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+  for (const f of ["beschwerdenAblauf", "krankheitAblauf", "festeRegelnNetz", "wochenvertragNetz"]) assert.match(lies(`../lib/${f}.ts`), /mitPlanProtokoll\(/, f);
+  const netze = lies("../lib/wochenvertragNetz.ts");
+  for (const [von, was] of [["erzwingeAbstandImPlan", "Abstand"], ["erzwingeKraftAbstandImPlan", "Kraft-Abstand"], ["ergaenzeKraftNetz", "Kraft-Netz"]]) {
+    const i = netze.indexOf(`export async function ${von}(`);
+    assert.ok(i > 0, von);
+    const stueck = netze.slice(i, netze.indexOf("\nexport ", i + 10) > 0 ? netze.indexOf("\nexport ", i + 10) : undefined);
+    const frage = stueck.indexOf("await brichtVorgabe(");
+    assert.ok(frage > 0 && frage < stueck.indexOf("setPlannedWorkout("), `${was}: fragt vor dem Schreiben`);
+  }
+  assert.match(lies("../app/api/cron/plan-review/route.ts"), /\} finally \{[\s\S]{0,500}await pflegePlanMeldung\(userId/);
+  assert.match(lies("../lib/coachTools.ts"), /return imGespraech\(\(\) => fuehreWerkzeugAus\(/);
+});

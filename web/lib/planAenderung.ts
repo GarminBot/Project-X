@@ -24,28 +24,13 @@
 import type { SkelettEintrag, TrainingSkeleton, Wochentag } from "@/db/schema";
 import { arbeitMinFuer, reizArtDesTyps } from "./reiz";
 import { istSessionTyp, sessionTypAusText, type SessionTyp } from "./gating";
+import type { AenderungsQuelle, Stufe } from "./aenderungsQuelle";
 import type { Befund, PruefbarerTag } from "./planSanity";
 import { mergeSkelett, mitAusfall, rolleAusSessionTyp } from "./skeleton";
 import { STARTWERTE } from "./startwerte";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
 
-/** Woher eine Aenderung kommt. «trainer» ist vorgesehen; ein hinterlegter Trainer steht noch nirgends in den Daten. */
-export type AenderungsQuelle = "athlet" | "trainer" | "krankheit" | "beschwerde" | "coach" | "lastpruefung" | "planer" | "einstellung";
-
-export type Stufe = 1 | 2 | 3 | 4 | 5;
-
-/** Auf welcher Stufe der Rangfolge eine Quelle steht. */
-export const STUFE_DER_QUELLE: Record<AenderungsQuelle, Stufe> = {
-  krankheit: 1,
-  beschwerde: 1,
-  trainer: 2,
-  athlet: 2,
-  einstellung: 2,
-  lastpruefung: 4,
-  planer: 5,
-  coach: 5,
-};
 
 export const STUFEN_NAME: Record<Stufe, string> = {
   1: "Sicherheit",

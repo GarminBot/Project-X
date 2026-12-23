@@ -40,6 +40,7 @@ import {
 import { istWorkoutSlot } from "@/db/schema";
 import { ohneDokumentVerweise } from "./internesWissen";
 import { nurAusfuehrung } from "./nurAusfuehrung";
+import { imPlanProtokoll } from "./planProtokoll";
 import type { Beschwerde, ErholungEintrag, FundamentEintrag, GarminRunde, GarminZonenMinuten, Leistungskurve, MorgenCheck, MxMessung, SportwechselEreignis, VerfuegbarkeitEintrag } from "@/db/schema";
 import type { ReizDatenZeile } from "./reiz";
 import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
@@ -3831,16 +3832,24 @@ export async function getPlannedWorkoutsByDate(userId: string, date: string) {
 // Ohne Slot wird der GANZE Tag geleert (beide Einheiten) — das ist die
 // Bedeutung von "clear" im Edit-Werkzeug. Mit Slot nur die eine.
 export async function deletePlannedWorkoutByDate(userId: string, date: string, slot?: string) {
-  await db
-    .delete(plannedWorkouts)
-    .where(
-      and(
-        eq(plannedWorkouts.userId, userId),
-        eq(plannedWorkouts.date, date),
-        ...(slot ? [eq(plannedWorkouts.slot, slot)] : []),
+  await imPlanProtokoll(userId, OHNE_VORGANG("Einheit gestrichen"), () =>
+    db
+      .delete(plannedWorkouts)
+      .where(
+        and(
+          eq(plannedWorkouts.userId, userId),
+          eq(plannedWorkouts.date, date),
+          ...(slot ? [eq(plannedWorkouts.slot, slot)] : []),
+        ),
       ),
-    );
+  );
 }
+
+/**
+ * Wer den Plan schreibt, ohne einen Vorgang zu oeffnen (lib/planProtokoll.ts mitPlanProtokoll),
+ * steht trotzdem im Protokoll — und der Athlet erfaehrt davon.
+ */
+const OHNE_VORGANG = (grund: string) => ({ quelle: "planer" as const, grund, melden: true });
 
 // Ausdrückliche Rückmeldung zu einem geplanten Tag ("den Longrun hab ich
 // nicht gemacht, war krank"). Überstimmt die Ableitung aus den Aktivitäten
@@ -3903,7 +3912,7 @@ export async function verschiebePlannedWorkout(
   const neuesDatum = ziel.date ?? vonDate;
   const neuerSlot = istWorkoutSlot(ziel.slot) ? ziel.slot : vonSlot;
   const datumWechsel = neuesDatum !== vonDate;
-  const rows = await db
+  const rows = await imPlanProtokoll(userId, OHNE_VORGANG("Einheit verschoben"), () => db
     .update(plannedWorkouts)
     .set({
       date: neuesDatum,
@@ -3925,7 +3934,7 @@ export async function verschiebePlannedWorkout(
         eq(plannedWorkouts.slot, vonSlot),
       ),
     )
-    .returning({ id: plannedWorkouts.id });
+    .returning({ id: plannedWorkouts.id }));
   // Anders als Garmin kennen die Fern-Ziele die Uhrzeit (Intervals traegt sie
   // in `start_date_local`) — dort ist also auch eine neue Startzeit am selben
   // Tag eine Aenderung.
@@ -3947,10 +3956,11 @@ export async function verschiebePlannedWorkout(
 // Push, falls der Aufrufer ihn nicht schon entfernt hat (lib/planEditTool.ts).
 // Status "pending_approval" heisst: bereit für die Uhr, Push erfolgt über
 // push_workout_to_watch oder den Button auf /plan.
-export async function setPlannedWorkout(
-  userId: string,
-  date: string,
-  values: {
+export async function setPlannedWorkout(userId: string, date: string, values: PlanWerte): Promise<void> {
+  await imPlanProtokoll(userId, OHNE_VORGANG(values.note ?? "Einheit angepasst"), () => schreibeEinheit(userId, date, values));
+}
+
+type PlanWerte = {
     day: string;
     title: string;
     detail: string;
@@ -3988,8 +3998,9 @@ export async function setPlannedWorkout(
      * unterscheiden, weder im Vergleich noch im Betrieb.
      */
     note?: string | null;
-  },
-) {
+};
+
+async function schreibeEinheit(userId: string, date: string, values: PlanWerte): Promise<void> {
   values = planTexteIntern(values);
   const pinned = values.vereinbart === true;
   const slot = istWorkoutSlot(values.slot) ? values.slot : "ganztags";
@@ -4158,9 +4169,11 @@ function planTexteIntern<T extends { title: string; detail: string; note?: strin
   };
 }
 
-export async function replacePlannedWorkouts(
-  userId: string,
-  workouts: {
+export async function replacePlannedWorkouts(userId: string, workouts: NeueZeile[], fromDate: string): Promise<void> {
+  await imPlanProtokoll(userId, OHNE_VORGANG("Plan neu berechnet"), () => ersetzeZeilen(userId, workouts, fromDate));
+}
+
+type NeueZeile = {
     date: string;
     day: string;
     title: string;
@@ -4180,9 +4193,9 @@ export async function replacePlannedWorkouts(
     arbeitMin?: number | null;
     /** Startzeit "HH:MM", null wenn nur der Tagesabschnitt feststeht. */
     startTime?: string | null;
-  }[],
-  fromDate: string,
-) {
+};
+
+async function ersetzeZeilen(userId: string, workouts: NeueZeile[], fromDate: string) {
   // ── VEREINBARTE TAGE UEBERLEBEN ──────────────────────────────────────────
   //
   // Vorher loeschte diese Funktion ALLES ab fromDate (= heute) und schrieb den
@@ -4290,7 +4303,8 @@ export async function saeeStandardZeilen(
   const einzufuegen = workouts.filter((w) => !belegteTage.has(w.date));
   if (einzufuegen.length === 0) return 0;
 
-  await db.insert(plannedWorkouts).values(
+  // Der Standardrhythmus auf leeren Tagen: im Protokoll, aber keine Nachricht wert.
+  await imPlanProtokoll(userId, { quelle: "planer", grund: "Standardrhythmus auf freien Tagen" }, () => db.insert(plannedWorkouts).values(
     einzufuegen.map(planTexteIntern).map((w) => ({
       userId,
       date: w.date,
@@ -4309,7 +4323,7 @@ export async function saeeStandardZeilen(
       watchPlan: w.watchPlan ?? null,
       watchStatus: w.watchPlan != null ? "pending_approval" : "none",
     })),
-  );
+  ));
   return einzufuegen.length;
 }
 
@@ -4326,7 +4340,7 @@ export async function saeeStandardZeilen(
  * aus der Sportart abgeleitet.
  */
 export async function verwerfeStandardZeilen(userId: string, fromDate: string): Promise<number> {
-  const weg = await db
+  const weg = await imPlanProtokoll(userId, { quelle: "einstellung", grund: "Sportart, Level oder Wochenrhythmus geändert" }, () => db
     .delete(plannedWorkouts)
     .where(
       and(
@@ -4335,7 +4349,7 @@ export async function verwerfeStandardZeilen(userId: string, fromDate: string): 
         eq(plannedWorkouts.herkunft, "standard"),
       ),
     )
-    .returning({ id: plannedWorkouts.id });
+    .returning({ id: plannedWorkouts.id }));
   return weg.length;
 }
 
@@ -4352,16 +4366,18 @@ export async function korrigierePlanStruktur(
   userId: string,
   zeilen: { id: string; day: string; slot: string }[],
 ): Promise<number> {
-  let geaendert = 0;
-  for (const z of zeilen) {
-    const r = await db
-      .update(plannedWorkouts)
-      .set({ day: z.day, slot: z.slot })
-      .where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.id, z.id)))
-      .returning({ id: plannedWorkouts.id });
-    geaendert += r.length;
-  }
-  return geaendert;
+  return imPlanProtokoll(userId, OHNE_VORGANG("Tagesabschnitt richtiggestellt"), async () => {
+    let geaendert = 0;
+    for (const z of zeilen) {
+      const r = await db
+        .update(plannedWorkouts)
+        .set({ day: z.day, slot: z.slot })
+        .where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.id, z.id)))
+        .returning({ id: plannedWorkouts.id });
+      geaendert += r.length;
+    }
+    return geaendert;
+  });
 }
 
 /** Im Gespraech vereinbarte Tage ab heute — Grundlage fuer den Plan-Prompt. */

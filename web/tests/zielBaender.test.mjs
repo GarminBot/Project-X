@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { zielbaenderAus, zielbaenderBlock, zielwertAuftrag, zielwertBefunde, RAD_ANTEILE, LAUF_ANTEILE } from "../lib/zielBaender.ts";
+import { zielbaenderAus, zielbaenderBlock, zielwertAuftrag, zielwertBefunde, BOSSI_ANTEILE, RAD_ANTEILE, LAUF_ANTEILE } from "../lib/zielBaender.ts";
 import { baueWochenKontext } from "../lib/planPruefKontext.ts";
 import { pruefePlan } from "../lib/planSanity.ts";
 import { shiftIsoDate } from "../lib/time.ts";
@@ -160,4 +160,14 @@ test("Verdrahtung: Pruef-Kontext, Pruefung, Neuaufbau, Kontext und Edit-Werkzeug
   assert.match(edit, /const zielwert = planGeaendert \? await zielwertVerletzt\(userId, operations\) : "";/);
   assert.match(edit, /ACHTUNG, eine Watt- oder Pace-Vorgabe passt nicht zum letzten Test/);
   assert.match(lies("../lib/wochenvertragNetz.ts"), /export async function zielwertVerstoesseAn\(/);
+});
+
+test("Validator 25: bei Grundlast mit Spitzen liegt das Mittel im Zielband und die Grundlast darunter", () => {
+  // 5-Minuten-Intervall mit drei Spitzen zu 30 s (lib/sessionVarianten.ts): 210 s Grundlast, 90 s Spitze.
+  const mittel = (g, s) => (210 * g + 90 * s) / 300;
+  const [gVon, gBis] = BOSSI_ANTEILE.grundlast;
+  const [sVon, sBis] = BOSSI_ANTEILE.surges;
+  const [von, bis] = RAD_ANTEILE.vo2max;
+  for (const m of [mittel(gVon, sVon), mittel(gBis, sBis)]) assert.ok(m >= von && m <= bis, `Mittel ${m.toFixed(3)} liegt nicht in ${von}–${bis}`);
+  assert.ok(gBis < mittel(gVon, sVon), "auch die hoechste Grundlast liegt unter dem tiefsten Mittel");
 });

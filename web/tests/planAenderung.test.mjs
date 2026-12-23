@@ -7,8 +7,8 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { STUFE_DER_QUELLE } from "../lib/aenderungsQuelle.ts";
 import {
-  STUFE_DER_QUELLE,
   abmachungenImWeg,
   ablehnungsText,
   entscheide,

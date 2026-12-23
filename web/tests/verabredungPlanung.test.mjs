@@ -283,7 +283,7 @@ test("Verdrahtung: jede Planung bekommt die ganze Terminliste, jede Aenderung st
   await t.test("der Anker des Neuaufbaus ist der Stand beim Lesen, nicht das Ende", () => {
     const s = ohneKommentare(lies("../lib/plan.ts"));
     assert.match(s, /const stand = new Date\(\);\s*const \[profile, activities, healthDays, races, memory, oldWorkouts, garminRow, zyklusTage, rennserien\]/);
-    assert.match(s, /return wendePlanAn\(userId, result, forcePush, oldWorkouts, fenster, source, stand\);/);
+    assert.match(s, /return wendePlanAn\(userId, result, forcePush, oldWorkouts, fenster, source, stand, uebrig\);/);
     // Phase und Ausblick gehen seit dem 11.11.2026 vorher durch phasenTextOhneWiedereinstieg — der Anker bleibt "stand".
     // Seit dem 17.11.2026 mit dem Montag der Woche, die das Label meint (plan_phase_woche).
     assert.match(s, /await recordRegenerationOutcome\(userId, null, phase, ausblick, stand, wochenMontag\(von\) === von \? von : null\);/);
@@ -300,7 +300,7 @@ test("Verdrahtung: jede Planung bekommt die ganze Terminliste, jede Aenderung st
     // der gemeldeten Beschwerden — die Termine bleiben an ihrer Stelle.
     assert.match(
       ohneKommentare(lies("../app/api/cron/plan-review/route.ts")),
-      /einheitenProWoche,\s*sicht\.gemeinsameTermine,\s*pauseBis == null \? null : new Date\(pauseBis\),\s*rennserien,\s*beschwerdenGeaendertAm\(planProfil\.beschwerden\),\s*\);/,
+      /einheitenProWoche,\s*sicht\.gemeinsameTermine,\s*pauseBis == null \? null : new Date\(pauseBis\),\s*rennserien,\s*beschwerdenGeaendertAm\(planProfil\.beschwerden\),\s*krankheit\?\.freigegebenAm \? new Date\(krankheit\.freigegebenAm\) : null,\s*\);/,
     );
   });
   await t.test("Anlegen, Loeschen und Status stossen beide Plaene an; Clublaeufe den eigenen", () => {

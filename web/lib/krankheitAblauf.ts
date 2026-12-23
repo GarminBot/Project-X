@@ -14,6 +14,7 @@ import type { KrankheitsLage } from "./krankheit";
 import { ladeKrankheitsLage } from "./krankheitLaden";
 import { folgeText, krankheitsErsatz, krankheitsFenster } from "./krankheitSperre";
 import type { NormalisierbarerTag } from "./planNormalize";
+import { mitPlanProtokoll } from "./planProtokoll";
 import { todayIsoZurich, weekdayShortZurich } from "./time";
 
 type Zeile = Awaited<ReturnType<typeof getPlannedWorkouts>>[number];
@@ -33,6 +34,8 @@ const alsTag = (w: Zeile): NormalisierbarerTag & { outcome: string | null } => (
 });
 
 const NOTIZ = "Angepasst: krank gemeldet oder Wiedereinstieg danach";
+/** Fuers Protokoll und die Nachricht (lib/planMeldung.ts). */
+const VORGANG_GRUND = "Du bist krank gemeldet oder steigst nach der Krankheit gerade wieder ein.";
 
 /** Hat er mit diesem Eintrag freigegeben (oder die Abklaerung bestaetigt)? Dann plant der Coach neu. */
 export function freigegeben(vorher: KrankheitsLage, nachher: KrankheitsLage): boolean {
@@ -57,6 +60,8 @@ export async function setzeKrankheitDurch(
     const belegt = new Set(faelle.filter((f) => f.e?.was !== "ruhe").map((f) => f.w.date));
     const ersetzt: string[] = [];
     const ruhetage = new Set<string>();
+    if (!faelle.some((f) => f.e)) return [];
+    await mitPlanProtokoll(userId, { quelle: "krankheit", grund: VORGANG_GRUND, melden: true }, async () => {
     for (const { w, e } of faelle) {
       if (!e) continue;
       try {
@@ -104,6 +109,7 @@ export async function setzeKrankheitDurch(
         watchPlan: null,
       });
     }
+    });
     if (ersetzt.length > 0) console.log(`Krankheits-Sperre ${userId}: ${ersetzt.length} Planzeile(n) ersetzt — ${ersetzt.join(" | ")}`);
     return ersetzt;
   } catch (err) {

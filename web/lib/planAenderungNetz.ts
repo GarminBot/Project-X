@@ -23,6 +23,7 @@ import {
   quelleDerOperation,
   skelettNach,
   spieleDurch,
+  stufeDesBefunds,
   varianten,
   type PlanOperation,
   type PlanZeile,
@@ -48,6 +49,47 @@ export async function pruefeAenderung(userId: string, ops: readonly PlanOperatio
   const plan = ops.filter((o) => o.action === "set" || o.action === "move" || o.action === "clear");
   if (plan.length === 0) return FREI;
   try {
+    const { zeilen, rechne } = await ladeRechnung(userId, heute);
+    const { neu } = rechne(plan);
+    if (neu.length === 0) return FREI;
+
+    // Seine Worte nur laden, wenn ein Zitat zu pruefen ist.
+    const seine = plan.some((o) => o.aufWunsch)
+      ? [...(await getCoachMessages(userId, 2, 60).catch(() => [])).filter((m) => m.role === "user").map((m) => m.content), athletenText ?? ""]
+      : [];
+    const entscheid = entscheide(neu, plan, (o) => o.aufWunsch != null && zitatBelegt(o.aufWunsch, seine));
+    if (entscheid.sperrt.length === 0) return { ablehnung: null, genannt: entscheid.genannt };
+
+    const ungefragt = plan.every((o) => quelleDerOperation(o) === "coach");
+    const vorschlaege = ungefragt ? [] : varianten({ ops: plan, zeilen, heute, sperrt: entscheid.sperrt, gehtDurch: (o) => rechne(o).neu.length === 0 });
+    const falschesZitat = plan.some((o) => o.aufWunsch && !zitatBelegt(o.aufWunsch, seine))
+      ? "\nDas Zitat in aufWunsch steht so nicht in seinen Nachrichten — frag ihn, ob er es trotzdem will."
+      : "";
+    return { ablehnung: ablehnungsText(entscheid, vorschlaege, ungefragt) + falschesZitat, genannt: [] };
+  } catch (err) {
+    console.error(`Planaenderung: Vorpruefung fuer ${userId} fehlgeschlagen:`, err);
+    return FREI;
+  }
+}
+
+/**
+ * Dieselbe Rechnung fuer die Netze der Nacht (lib/wochenvertragNetz.ts): bricht ihre Aenderung eine
+ * Abmachung oder die Sicherheit, die vorher hielt? Dann setzt das Netz aus — eine tiefere Stufe
+ * aendert nie still, was eine hoehere gesetzt hat. Gibt den Konflikt zurueck, null = frei. Eine
+ * gescheiterte Pruefung haelt das Netz nicht auf: es rechnet mit demselben Kontext schon selbst.
+ */
+export async function brichtVorgabe(userId: string, op: PlanOperation, heute: string): Promise<string | null> {
+  try {
+    const { rechne } = await ladeRechnung(userId, heute);
+    return rechne([op]).neu.find((b) => stufeDesBefunds(b) <= 2)?.text ?? null;
+  } catch (err) {
+    console.error(`Planaenderung: Pruefung eines Netzes fuer ${userId} fehlgeschlagen:`, err);
+    return null;
+  }
+}
+
+/** Die Zeilen ab heute und die Rechnung «was bricht diese Aenderung neu?» darauf. */
+async function ladeRechnung(userId: string, heute: string) {
     const { g, rows, termine } = await ladeBilanzen(userId, heute);
     // Ein Platzhalter aus dem Standardplan ist keine Planung — wie im Netz.
     const zeilen: PlanZeile[] = rows
@@ -107,24 +149,5 @@ export async function pruefeAenderung(userId: string, ops: readonly PlanOperatio
       return { zeilen: nachher, neu: neueVerstoesse({ vorher, nachher: befunde, zeilenVorher: zeilen, zeilenNachher: nachher, beruehrt: beruehrteTage(o), heute }) };
     };
 
-    const { neu } = rechne(plan);
-    if (neu.length === 0) return FREI;
-
-    // Seine Worte nur laden, wenn ein Zitat zu pruefen ist.
-    const seine = plan.some((o) => o.aufWunsch)
-      ? [...(await getCoachMessages(userId, 2, 60).catch(() => [])).filter((m) => m.role === "user").map((m) => m.content), athletenText ?? ""]
-      : [];
-    const entscheid = entscheide(neu, plan, (o) => o.aufWunsch != null && zitatBelegt(o.aufWunsch, seine));
-    if (entscheid.sperrt.length === 0) return { ablehnung: null, genannt: entscheid.genannt };
-
-    const ungefragt = plan.every((o) => quelleDerOperation(o) === "coach");
-    const vorschlaege = ungefragt ? [] : varianten({ ops: plan, zeilen, heute, sperrt: entscheid.sperrt, gehtDurch: (o) => rechne(o).neu.length === 0 });
-    const falschesZitat = plan.some((o) => o.aufWunsch && !zitatBelegt(o.aufWunsch, seine))
-      ? "\nDas Zitat in aufWunsch steht so nicht in seinen Nachrichten — frag ihn, ob er es trotzdem will."
-      : "";
-    return { ablehnung: ablehnungsText(entscheid, vorschlaege, ungefragt) + falschesZitat, genannt: [] };
-  } catch (err) {
-    console.error(`Planaenderung: Vorpruefung fuer ${userId} fehlgeschlagen:`, err);
-    return FREI;
-  }
+    return { zeilen, rechne };
 }
