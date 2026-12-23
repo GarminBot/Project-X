@@ -5,9 +5,11 @@
 // «°C» bei −3 bis +4 °C. Neue Zeilen sind richtig und tragen eine Marke; die alten
 // werden beim Lesen gedeutet. Gefaehrlich sind beide Richtungen: eine alte Zeile
 // stehen lassen — und einen richtigen Wert umrechnen.
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { werteAus } from "../lib/garminFit.ts";
 import {
   istDrinnen,
   letzteTemperatur,
@@ -157,4 +159,37 @@ test("die Trinkmenge rechnet mit der umgerechneten Temperatur, ohne Abruf", asyn
   globalThis.fetch = async () => { throw new Error("haette nicht abrufen duerfen"); };
   const b = await bedingungFuerSession({ detail: alt("2026-12-05", 33).garminDetail, datum: "2026-12-05", city: "Zuerich" });
   assert.deepEqual(b, { tempC: 1, feuchtePct: null, quelle: "session", indoor: false });
+});
+
+// ── Nur der Wetterdienst, nie der Sensor (R-140, 23.12.2026) ────────────────
+//
+// Der Sensor der Uhr misst Handgelenk, Jackenaermel und Sonne: im Winter 25 °C.
+// Garmins Wetter-Endpunkt und die Wettermeldung in der FIT-Datei kommen von einem
+// Wetterdienst. Etwas anderes liest heute niemand; das soll so bleiben.
+
+test("die Temperatur des Sensors wird nie zum Wetter der Einheit", async () => {
+  const start = new Date("2026-12-05T07:28:54Z");
+  const werte = (mehr) =>
+    werteAus(
+      {
+        sessionMesgs: [{ startTime: start, sport: "running", totalTimerTime: 1800, avgTemperature: 27, maxTemperature: 31 }],
+        recordMesgs: Array.from({ length: 30 }, (_, i) => ({ timestamp: new Date(start.getTime() + i * 60_000), heartRate: 140, temperature: 28 })),
+        ...mehr,
+      },
+      { type: "running", settings: null, startZeit: null },
+    );
+  const nurSensor = await werte({});
+  assert.equal(nurSensor.detail?.wetter, undefined);
+  assert.doesNotMatch(JSON.stringify(nurSensor), /"temperature"|:(27|28|31)[,}]/);
+  // Gegenrichtung: die Wettermeldung daneben kommt an, und zwar mit ihrem Wert.
+  const mitMeldung = await werte({ weatherConditionsMesgs: [{ weatherReport: "current", temperature: 2 }] });
+  assert.equal(mitMeldung.detail?.wetter?.tempC, 2);
+});
+
+test("kein Code liest ein Temperaturfeld des Sensors", () => {
+  const SENSOR = /average_temp|(?:average|avg|min|max)Temperature|directAirTemperature/;
+  const quellen = readdirSync(new URL("../lib", import.meta.url), { recursive: true }).filter((d) => /\.tsx?$/.test(d));
+  assert.ok(quellen.length > 200, "die Quellen wurden nicht gefunden");
+  const treffer = quellen.filter((d) => SENSOR.test(readFileSync(new URL(`../lib/${d.replaceAll("\\", "/")}`, import.meta.url), "utf8")));
+  assert.deepEqual(treffer, []);
 });
