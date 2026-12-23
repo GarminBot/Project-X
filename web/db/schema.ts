@@ -1590,7 +1590,7 @@ export type WatchPlan = {
 
 export type ZoneCeilings = { z1Max?: number; z2Max?: number; z3Max?: number; z4Max?: number };
 /**
- * Ein Geraet und was es zeigt (lib/messbar.ts, R-112 / Repo R-125, seit dem 23.12.2026). `versatzProzent`:
+ * Ein Geraet und was es zeigt (lib/messbar.ts, R-125, seit dem 23.12.2026). `versatzProzent`:
  * so viel weniger (−) oder mehr (+) zeigt es als der Leistungsmesser, an dem die Schwelle bestimmt ist.
  */
 export type Geraet = {

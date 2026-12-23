@@ -6,7 +6,7 @@
 // Planpflege und vom proaktiven Lauf. Auch Symptome aus Apple Health kommen nur so in den Plan.
 //
 // ABGEMACHTE ZEILEN WEICHEN HIER AUCH. Gesundheit steht in der Rangfolge ueber jeder Abmachung
-// (Auftrag «Stabilisierung», 22.12.2026, R-107 / Repo R-120). Feste Termine und Wettkaempfe
+// (Auftrag «Stabilisierung», 22.12.2026, R-120). Feste Termine und Wettkaempfe
 // bleiben: die sagt der Athlet selbst ab.
 
 import { deletePlannedWorkoutByDate, getActivities, getPlannedWorkouts, loesePinDerZeile, setPlannedWorkout } from "./repo";

@@ -1,7 +1,7 @@
 // Was nach einer Beschwerde noch gilt: Rueckfall und Abklaerung, die Sperrliste der Region, der
 // Wiederaufbau in Stufen.
 //
-// ── DER ANLASS (Auftrag «Stabilisierung nach Audit», 22.12.2026, R-110 und R-111 / Repo R-123, R-124) ─
+// ── DER ANLASS (Auftrag «Stabilisierung nach Audit», 22.12.2026, R-123 und R-124) ─
 // Bis zum 23.12.2026 endete eine Beschwerde mit dem Abschluss: danach war alles wieder erlaubt, und
 // der Code wusste nichts mehr von ihr. Kam dieselbe Stelle innert weniger Wochen zum zweiten Mal
 // zurueck, zaehlte das niemand, und im Kraftblock standen weiter Spruenge. Der Wiedereinstieg ins

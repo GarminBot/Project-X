@@ -1,4 +1,4 @@
-// Vorgaben nur in einer Groesse, die der Athlet sieht (lib/messbar.ts, R-112 / Repo R-125, 23.12.2026).
+// Vorgaben nur in einer Groesse, die der Athlet sieht (lib/messbar.ts, R-125, 23.12.2026).
 //
 // Abnahme S-16: das Geraet drinnen zeigt weniger — Versatz fuer dieses Geraet, die FTP bleibt.
 // Abnahme S-17: kein Leistungsmesser — nie Watt, auch wenn eine FTP eingetragen ist.

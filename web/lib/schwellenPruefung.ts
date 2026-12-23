@@ -1,6 +1,6 @@
 // Eine neue Schwelle gegen den Vorwert und die eigenen Leistungen pruefen, BEVOR sie gilt.
 //
-// ── DER ANLASS (Auftrag «Stabilisierung nach Audit», 22.12.2026, R-113 / Repo R-126) ─
+// ── DER ANLASS (Auftrag «Stabilisierung nach Audit», 22.12.2026, R-126) ─
 // Ein voll gelaufener 20-Minuten-Test ergab einen Schwellenpuls deutlich unter dem alten, obwohl
 // der Athlet schneller lief als vorher. Gespeichert wurde beides, und jede Zone verschob sich.
 // SCHWELLEN_GRENZEN (lib/thresholds.ts) faengt nur Unsinn ab: beide Werte sind plausible Pulse.

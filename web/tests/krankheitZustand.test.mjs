@@ -1,5 +1,5 @@
 // Krankheit als Zustand: krank → Freigabe offen → Wiedereinstieg → frei (R-122, Auftrag
-// «Stabilisierung» vom 22.12.2026, dort R-109 und Szenario S-14).
+// «Stabilisierung» vom 22.12.2026, dort Szenario S-14).
 //
 // Der Anlass: der Plan gab sich nach zwei Tagen von selbst wieder frei, auch wenn der Athlet nicht
 // geantwortet hatte, und nach einer guten Nacht stand die harte Einheit wieder da.

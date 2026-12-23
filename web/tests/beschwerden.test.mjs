@@ -255,7 +255,7 @@ test("ohne Rad im Profil bleibt der Ersatz offen, statt eine Radfahrt zu behaupt
 test("«nur locker»: harte Einheiten, Antritte, Fahrtspiel, der Test und in der ersten Woche zu Langes werden locker", () => {
   // Seit dem Pruefer vom 15.11.2026: Antritte und Fahrtspiel im Titel zaehlen als hart,
   // und in der ersten Woche ist keine Einheit der Sportart laenger als 45 Minuten. Im Laufen
-  // gelten seit dem 23.12.2026 die Stufen des Wiederaufbaus (R-111): 30, 40, 50, 60 Minuten.
+  // gelten seit dem 23.12.2026 die Stufen des Wiederaufbaus (R-124): 30, 40, 50, 60 Minuten.
   const b = ok(melde(PAUSE().liste, { action: "update", alltagSchmerzfrei: true, belastungstestSchmerzfrei: true }, HEUTE));
   const r = wendeSperreAn(WOCHE(), sperreAus(b.liste, HEUTE), OPTS);
   assert.deepEqual(r.geaendert.map((g) => g.zeile.date).sort(), ["2026-11-17", "2026-11-18", "2026-11-19", "2026-11-21", "2026-11-24"]);
@@ -376,7 +376,7 @@ test("nach dem Abschluss wartet ohne Stossbelastung nur noch der Test", () => {
 });
 
 test("im Laufen laeuft der Wiederaufbau nach dem Abschluss weiter, und der Test wartet eine Woche laenger", () => {
-  // Auftrag vom 22.12.2026 (R-111): der Abschluss beendet die Beschwerde, nicht den Aufbau.
+  // Auftrag vom 22.12.2026 (R-124): der Abschluss beendet die Beschwerde, nicht den Aufbau.
   const b = ok(melde(PAUSE().liste, { action: "update", alltagSchmerzfrei: true, belastungstestSchmerzfrei: true }, "2026-11-10"));
   const c = ok(melde(b.liste, { action: "close" }, "2026-11-18"));
   const sperre = sperreAus(c.liste, "2026-11-18");

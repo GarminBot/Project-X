@@ -24,7 +24,7 @@
 // Entwarnung dasteht (tagesDetail.symptomfrei, log_health_metric), und solange
 // fragt der Coach nach. Die 48 h zaehlen ab der Entwarnung.
 //
-// EIN ZUSTAND MIT VIER STUFEN (Auftrag «Stabilisierung», 22.12.2026, R-109 / Repo R-122):
+// EIN ZUSTAND MIT VIER STUFEN (Auftrag «Stabilisierung», 22.12.2026, R-122):
 // krank → Freigabe offen → Wiedereinstieg → frei. Bis dahin lief die Sperre 48 h nach der
 // Entwarnung von selbst ab, und danach stand sofort wieder alles im Plan. Seither:
 //   - Frei gibt nur er: am zweiten Tag nach der Entwarnung fragt der Coach, ob er 48 Stunden

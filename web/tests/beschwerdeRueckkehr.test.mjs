@@ -1,7 +1,7 @@
 // Was nach einer Beschwerde noch gilt: Rueckfall und Abklaerung, die Sperrliste der Region, der
 // Wiederaufbau in Stufen (lib/beschwerdeRueckkehr.ts, lib/beschwerden.ts).
 //
-// Anlass: Auftrag «Stabilisierung nach Audit» vom 22.12.2026, R-110 und R-111 (Repo R-123, R-124),
+// Anlass: Auftrag «Stabilisierung nach Audit» vom 22.12.2026, R-123 und R-124,
 // Validator 22 und 23, Abnahme S-15. Bis dahin endete eine Beschwerde mit dem Abschluss: ein
 // zweiter Rueckfall zaehlte nirgends, und im Kraftblock standen weiter Spruenge.
 import { test } from "node:test";
@@ -51,7 +51,7 @@ const ZWEITER_RUECKFALL = (ort = "Wade links") => {
   return melde(c.liste, { action: "report", ort, sportarten: ["lauf"], alltagSchmerzfrei: false }, "2026-10-25");
 };
 
-// ── Rueckfall und Abklaerung (R-110) ────────────────────────────────────────
+// ── Rueckfall und Abklaerung (R-123) ────────────────────────────────────────
 
 test("dieselbe Region: gleiche Stelle, aber nicht die andere Seite", () => {
   assert.equal(gleicheRegion("linke Wade", "Wade"), true);
@@ -150,7 +150,7 @@ test("die Empfehlung zur Abklaerung geht beim zweiten Rueckfall hinaus, einmal, 
   assert.deepEqual(abklaerungFaellig(schon, "2026-10-26"), []);
 });
 
-// ── Wiederaufbau (R-111) ────────────────────────────────────────────────────
+// ── Wiederaufbau (R-124) ────────────────────────────────────────────────────
 
 test("die Stufen wachsen im Wochenschritt und hoeren beim Stand vor der Verletzung auf", () => {
   const mitStand = (laengsteVorherMin) => aufbauAus({ ...ERSTE().eintrag, laengsteVorherMin });
@@ -196,7 +196,7 @@ test("nach dem Aufbau darf der lange Lauf schneller zum alten Stand zurueck als 
   assert.doesNotMatch(beschwerdenAuftrag(ERSTE().liste, "2026-10-05"), /der längste Lauf/, "ohne bekannten Stand kein Satz");
 });
 
-// ── Sperrliste (R-110) ──────────────────────────────────────────────────────
+// ── Sperrliste (R-123) ──────────────────────────────────────────────────────
 
 const KRAFT = (date, mehr = {}) => zeile(date, "kraft", 40, "Kraft und Stabilität", "Goblet Squat 3x12, Box Jumps 3x5, Unterarmstütz 3x40 s. Pause 90 s.", mehr);
 

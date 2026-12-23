@@ -11,6 +11,8 @@
 
 **Übernahme des Deltas vom 14.11.2026 (Repo, 17.11.2026):** Sein Delta bringt 25 neue Regeln. Sie heissen hier **R-87 bis R-111**, mit demselben Versatz wie die früheren Updates (seine R-74 ist hier R-87, seine R-98 hier R-111); seine nächsten neuen Regeln bekommen hier R-112 ff. Nachgeführt sind schon das **Grundmodell nach Sportart** (Kasten am Anfang von Abschnitt 1), der **Reiz-Mindestkatalog nach Wochenstunden** (1.1, ersetzt die Level-Tabellen der Ausdauersportarten in Abschnitt 4 und den Begriff «Fundament-Schwelle»), der **VO2max-Erhalt für alle mit Ausdauerkern** (1.3) und die Registerzeilen R-01, R-51, R-52 und R-83. Wo der Text weiter unten noch vom Blockmodell für alle spricht, gilt dieser Stand.
 
+**Nummern im Repo (Aufträge vom 22. und 23.12.2026, Repo 23.12.2026):** Der Auftrag «Stabilisierung nach Audit» bringt seine R-107 bis R-124, der Auftrag «Gespräch und Glaubwürdigkeit» seine R-125 bis R-141. Mit demselben Versatz heissen sie hier **R-120 bis R-137** und **R-138 bis R-154**. **R-112 bis R-119 sind reserviert** für seine R-99 bis R-106 (Multisport-Delta vom 06.12.2026): dieses Dokument lag im Repo noch nicht vor. Korrigiert ist ausserdem der Faktor des reinen 20-Minuten-Lauftests in 3.2.
+
 **Begleitdokument für Athletinnen:** `TRAININGSWISSENSCHAFT-ATHLETINNEN.md` erweitert dieses Framework um zyklus-, verhütungs- und menopausenspezifische Evidenz (Regeln RF-01 bis RF-16). Es ersetzt nichts – alle Regeln hier gelten für Athletinnen unverändert, sofern dort kein Delta definiert ist. Wichtigstes Delta: phasenadjustierte HRV-/RHR-Baseline für 5.2 (RF-01), ohne die die Downgrade-Logik bei Athletinnen systematisch Fehlalarme erzeugt.
 
 **Architektur-Grundsatz – Produktvision:** Dieses Framework treibt einen Coach an, der Trainings, Hinweise, Berichte und Rückmeldungen **proaktiv** liefert – gesteuert von Claude selbst zur Laufzeit, nicht nur einmalig zur Entwicklungszeit hart programmiert. Daraus folgt eine wichtige Arbeitsteilung für die Umsetzung:
@@ -169,6 +171,48 @@
 | R-79 | Uhr-Schritt bergauf | nie ein Pace-Ziel im Gelände; Leistung, wenn Laufleistungsmesser und ≤ 10 %; Puls ab 2–3 min, gewertet ab der zweiten Hälfte; RPE im Schrittnamen; eine feste Nachprüfung im Code nimmt Anstiegen das Pace-Ziel | 19.11, 17.2 |
 | R-80 | Ökonomie-Trend (EF auf Tempo-Basis), aerobe Drift, Puls-Abgleich nach der Einheit (R-40) | nur Einheiten unter 10 Hm/km; der Watt-Trend bleibt; 1–3 Tage nach einer muskulär belastenden Abfahrt (R-74) raus; leert das Gelände die Reihe, sagt der Kontext "kein Trend" statt einer Zahl | 19.12, 5.7 |
 | R-81 | Jede Laufplanung, jeder Läufer | Einheiten-Spitze Distanz: kein Lauf über 1.10 × dem längsten der letzten 30 Tage (zusätzlich zu R-03/R-07); im Verletzungsflag (5.4) zählt eine Spitze der letzten 7 Tage (Distanz R-81, Aufstieg R-69, Abstieg R-72) als Kriterium 1 wie der Wochensprung | 5.4.1 |
+
+### 0.8 Verlässlichkeit und Gespräch (Aufträge vom 22. und 23.12.2026)
+
+Diese Regeln setzt der Code durch (Entscheid, Sperre, Prüfung); das Modell fragt, erklärt und formuliert. Sie stehen darum nicht im Auftrag der Planung. Zahlen sind Startwerte (`lib/startwerte.ts`). Was schon gebaut ist, steht in `REGEL-ABDECKUNG.md`.
+
+| ID | Trigger | Aktion | Referenz |
+|---|---|---|---|
+| R-120 | Zwei Regeln widersprechen sich | **Rangfolge:** 1 Sicherheit · 2 ausdrückliche Vorgabe (Trainer, Wochenskelett, Verfügbarkeit, Abmachungen) · 3 Mindestreiz (Qualität wird verschoben oder verkleinert, nicht gestrichen) · 4 Lastbegrenzung · 5 Optimierung. Eine tiefere Stufe ändert nie still, was eine höhere gesetzt hat, sondern fragt mit den verwendeten Werten | 0.8 |
+| R-121 | Jede Planänderung | **Ein Weg:** Quelle und Stufe erfassen, Rangfolge anwenden, die ganze betroffene Woche prüfen, ins Änderungsprotokoll schreiben, genau eine Nachricht. Bricht die Änderung eine Vorgabe, wird sie nicht gespeichert; der Coach nennt den Konflikt und höchstens zwei Varianten | 0.8 |
+| R-122 | Krankheitssymptome gemeldet | **Krankheit als Zustand:** krank → Freigabe offen → Wiedereinstieg → frei; bis zur Freigabe nichts über locker, unterhalb des Halses kein Training; die Freigabe gibt nur der Athlet («48 Stunden beschwerdefrei»); Wiedereinstieg so lang wie die Krankheit (3 bis 14 Tage), das erste Drittel kurz; Symptome über 10 Tage oder Rückkehr → Intensität erst nach Abklärung | 11.2, 11.3 |
+| R-123 | Beschwerde in derselben Region kehrt zurück | **Rückfall und Sperrliste:** zweiter Rückfall innert 8 Wochen → Intensität in der Sportart erst nach Abklärung; je Region gesperrte Bausteine für 6 Wochen nach «frei»; vom Athleten ausgeschlossene Übungen dauerhaft | 11.2 |
+| R-124 | Beschwerde in einer Sportart mit Stossbelastung wird «frei» | **Wiederaufbau:** durchgehend locker, je Woche länger (30 → 40 → 50 → 60 Min), Obergrenze ist der Stand vor der Verletzung; nie mit Gehen auf eine Zieldauer aufgefüllt | 11.3 |
+| R-125 | Zielwerte werden ausgegeben | **Messbare Zielgrössen:** nur in einer Grösse, die der Athlet an diesem Gerät sieht (Watt oder Tempo → Puls → Anstrengung); «das Gerät zeigt weniger» ändert nur den Versatz dieses Geräts, nie die Schwelle | 9.2 |
+| R-126 | Ein Schwellenwert wird gesetzt oder geändert | **Umrechnung und Plausibilität:** Faktor je Testprotokoll (3.2); mehr als 5 % bei Tempo oder Leistung, mehr als 5 Schläge oder gegen die Richtung der Leistung → nachfragen; ein unplausibler Wert sperrt die Bänder daraus | 3.2 |
+| R-127 | Trainer oder Athlet gibt einen Plan über mehrere Wochen vor | **Vorgegebener Plan als Objekt:** Wochenstunden, Ankereinheit, Anzahl je Art, Regeln; jede Planänderung wird dagegen geprüft, Eingelesenes zuerst bestätigt | 0.8 |
+| R-128 | Lastprüfung läuft | **Last je Sportart:** Steigerungsgrenze je Sportart, Distanzen nie über Sportarten addiert; zuerst Umfang kürzen, dann Dichte, zuletzt Intensität; ein geplanter grosser Tag bei guter Erholung ist ein Hinweis, keine Kürzung | 5.4 |
+| R-129 | Morgenwerte werden beurteilt | **Langzeit-Basis:** bester 4-Wochen-Schnitt der letzten 6 Monate als zweiter Bezug; 4 Schläge Ruhepuls darüber oder 10 % HRV darunter → einmal melden und nachfragen | 5.2 |
+| R-130 | Eingabe passt nicht zu den Messwerten | **Eingaben prüfen:** zuerst bestätigen lassen, bis dahin ohne Wirkung auf die Lastprüfung; Kennzahlen aus dem Puls nur bei geprüfter Messung | 5.3 |
+| R-131 | Etwas soll dauerhaft gemerkt werden | **Gedächtnis:** Art, Urheber, «ersetzt», «gültig bis»; je Thema ein gültiger Stand; was der Plan beachten muss, ist ein Feld und kein Text | 0.8 |
+| R-132 | Eine erledigte Einheit trifft ein | **Eine Auswertung pro Einheit:** erst, wenn alle Quellen gemeldet haben oder eine Weile nichts mehr kam; Soll-Ist auf Runden; an Doppeltagen Zuordnung über Sportart und Tageszeit | 5.12 |
+| R-133 | Aussage über den Athleten | **Aussagen-Schutz:** Zahlen nur aus dem gerechneten Datensatz; «das hast du festgelegt» nur mit dem Athleten als Urheber; ein Ziel wird aus dem Test mit Spanne beurteilt, nie aus einer Einheit | 10.3.2 |
+| R-134 | Ziel angelegt oder Test ausgewertet | **Zielleiter:** Standort, Abstand, Zwischenstufen, erwartete Spanne je Testzyklus | 3.2, 10.3 |
+| R-135 | Einheit geht auf die Uhr | **Uhr-Export:** Schritte aus der Planstruktur, nach dem Senden zurücklesen, erst bei Übereinstimmung bestätigen, alte Einträge entfernen | 0.6 |
+| R-136 | Jeder Text an den Athleten | **Ausgabe:** Filter für Werkzeug-Befehle und Feldnamen, gespeicherte Vorlieben, wiederkehrende Hinweise höchstens einmal pro Woche | 0.4 |
+| R-137 | Jeder Modellaufruf | **Budget:** Eingabe je Aufruf-Art begrenzt, Kostengrenze je Athlet und Monat | 0.8 |
+| R-138 | Jeder Aufruf im Gespräch | **Gesprächsfaden:** direkt vor der Nachricht des Athleten stehen die letzte Nachricht des Coachs im Wortlaut, die offene Frage mit ihrem Feld, das offene Angebot mit seiner Aktion, die Fragen der letzten 48 Stunden und offene Zusagen; kurze Antworten beziehen sich darauf, bei unklarem Bezug fragt der Coach nach | 0.8 |
+| R-139 | Kurze Antwort ohne Modell («👍») | **Sofort-Antwort:** nur, wenn weder Frage noch Angebot offen ist; ein «Ja» auf ein Angebot führt die hinterlegte Aktion aus | 0.8 |
+| R-140 | Automatische Nachricht ist fällig | **Keine Kollision, eine Frage:** zuerst die Antwort auf den Athleten, dann die automatische Nachricht; eine Nachricht, deren Antwort in einen Zustand geschrieben wird, stellt genau eine Frage | 0.4 |
+| R-141 | Mehrere Schreiber an denselben Athleten | **Ein Coach:** alle Schreiber lesen denselben Zustand und denselben Verlauf; ein Modell je Gespräch und Tag | 0.4 |
+| R-142 | Urteil über die Erholung | **Ein Erholungsstand:** nur der eigene, gerechnete Stand zählt; Werte der Uhr nur auf Frage und gekennzeichnet | 5.2 |
+| R-143 | Morgenbericht | **Nur mit vollständiger Nacht:** sonst kein Urteil über die Erholung und keine Planänderung; kommt die Nacht später, einmal nachliefern | 5.8 |
+| R-144 | Der Coach sagt etwas zu | **Zusage als Datensatz:** Art, Inhalt, Auslöser, gültig bis, Urheber; eine Planregel daraus ist eine Vorgabe nach R-120 | 0.8 |
+| R-145 | Aussage über Plan oder Uhr | **Gelesener Zustand:** «steht im Plan», «ist auf der Uhr» nur nach einem Lesen im selben Schritt; warum etwas früher so war, nur aus dem Änderungsprotokoll | 0.8 |
+| R-146 | Ein Zustandswert wird geschrieben | **Nur Genanntes:** Zahl oder Antwortknopf des Athleten für genau dieses Feld, mit Quelle und Urheber; sonst nachfragen | 5.3 |
+| R-147 | Anstrengung kommt vom Gerät | **Skala prüfen:** Zehnerschritte umrechnen (10 = Stufe 1); höchste Anstrengung bei ruhigem Puls zuerst bestätigen | 5.3 |
+| R-148 | Der Athlet bittet um eine Änderung | **Umfang:** nur die genannten Einheiten und Felder; Folgeänderungen an anderen Tagen nur nach einem Ja | 0.8 |
+| R-149 | Jede Einheit mit Zielwert | **Eine führende Vorgabe:** weitere Angaben sind Kontrolle; gemessen wird an der führenden | 9.2 |
+| R-150 | Vorgabe oder Urteil zu einer Grösse | **Nur Prüfbares:** nur Grössen, die beim Athleten ankommen; sonst ein Gefühlshinweis ohne Wertung | 9.2 |
+| R-151 | Frage oder Hinweis wiederholt sich | **Bremse:** dieselbe Frage höchstens einmal am Tag, nach zwei Tagen ohne Antwort ruht sie; derselbe Hinweis höchstens einmal pro Woche | 0.4 |
+| R-152 | Gefühl und Messwert widersprechen sich | **Ton:** eine Frage statt eines Vorwurfs; eine Frage des Athleten ist keine Forderung | 0.4 |
+| R-153 | Zahlen in Nachrichten | **Datenhygiene:** Kilometer nie über Sportarten addieren, Temperatur nur vom Wetterdienst, leere Aufzeichnungen und ein erneuter Import lösen keine Nachricht aus | 0.8 |
+| R-154 | Gespeicherte Nachrichten und Ausfälle | **Sauberer Verlauf:** interne Hinweise nie in der Nachricht des Athleten, Ausfalltext ohne Technik, verdorbener Text wird neu erzeugt | 0.8 |
 
 ---
 
@@ -339,7 +383,7 @@ Jeder Fortschritt muss an mind. einer KPI sichtbar sein, bevor die nächste Prog
 | Sportart | Moderner Testansatz | Warum |
 |---|---|---|
 | Laufen (Elite/Amateur mit Laktatmessgerät) | **Submaximaler 4–5-Stufen-Laktat-Stufentest** (steigende Pace, je 4–5min pro Stufe, Kapillarblut) statt einem einzigen Erschöpfungstest | Liefert direkt LT1/LT2 statt nur einen einzelnen Schwellenwert, geringere Ermüdung als All-out-Test, direkt kompatibel mit unserem lactatgesteuerten Double-Threshold-Format (Abschnitt 1). Portable Laktatmessgeräte sind mittlerweile erschwinglich genug für den Alltagseinsatz außerhalb des Labors. |
-| Laufen (ohne Laktatgerät) | **Primär: 30-min-Zeitfahren, Auswertung nur letzte 20 Minuten** (Durchschnittspace/-HF) – schließt die "nicht eingeschwungene" Anfangsphase aus. **Alternative: reiner 20-min-Test** (gesamte Dauer gewertet), dann Korrekturfaktor **~98 % der Durchschnittswerte** ansetzen, da All-out-20min sonst leicht zu hoch ausfällt. Beide Varianten: **10min Einlaufen + 3–4× 20–30 Sek. Steigerungsläufe** unmittelbar davor, um Nervensystem/Kreislauf vollständig zu aktivieren, bevor der Test beginnt | Zugänglich ohne Zusatzequipment, ausreichend präzise für Trainingssteuerung; 30min-Variante methodisch sauberer, 20min-Variante zeitsparender bei vertretbarem Genauigkeitsverlust |
+| Laufen (ohne Laktatgerät) | **Primär: 30-min-Zeitfahren, Auswertung nur letzte 20 Minuten** (Durchschnittspace/-HF) – schließt die "nicht eingeschwungene" Anfangsphase aus. **Alternative: reiner 20-min-Test** (gesamte Dauer gewertet), dann **Schwellentempo = Testtempo ÷ 0,95** (rund 5 % langsamer; Kontrolle nach Daniels: 5-km-Renntempo + 15–19 s/km) und **Schwellenpuls ≈ 98 % des Durchschnittspulses**. Ein voll gelaufener 20-min-Test entspricht etwa dem 5-km-Renntempo; die frühere Regel (~98 % auch auf das Tempo) setzte die Schwelle rund 8–10 s/km zu schnell *(Korrektur 22.12.2026)*. Nach jeder Neuberechnung prüfen: Der erste Schwellenlauf muss mit RPE 6–7 durchlaufbar sein, sonst Schwelle um 2–3 % zurücknehmen (R-126). Beide Varianten: **10min Einlaufen + 3–4× 20–30 Sek. Steigerungsläufe** unmittelbar davor, um Nervensystem/Kreislauf vollständig zu aktivieren, bevor der Test beginnt | Zugänglich ohne Zusatzequipment, ausreichend präzise für Trainingssteuerung; 30min-Variante methodisch sauberer, 20min-Variante zeitsparender bei vertretbarem Genauigkeitsverlust |
 | Radsport | **Rampentest** (stufenweise Steigerung bis Abbruch, z. B. Zwift-/Ramp-Test-Format), 10min Einlaufen davor – bei Elite ergänzt um Laktat-Stufentest analog Laufen. Falls stattdessen ein 20-min-Test gefahren wird: **95 % der Durchschnittsleistung** als FTP ansetzen (etablierter Korrekturfaktor), nicht den Rohwert | Zeiteffizienter, psychologisch leichter durchzuhalten als Dauerbelastungstest, weniger pacing-abhängig |
 | MTB | Wie Radsport, zusätzlich Segment-Trend (3.1) zwischen den Tests | Reiner Rampentest bildet Renn-Gelände nicht ab, daher Segment-Ergänzung sinnvoller als bei der Straße |
 | Triathlon | Alle drei Disziplinen getrennt testen, nicht kombiniert – Schwimmen via CSS-Test (Critical Swim Speed, 2×400m oder 2×200m Zeitfahren) | Disziplinen haben unabhängige limitierende Faktoren, ein kombinierter Test verwässert die Aussagekraft |
@@ -1013,11 +1057,16 @@ VO2max und Trainingsanpassungen beginnen bereits ab ca. 2 Wochen Pause messbar a
 | Verletzung | Ärztliche/physiotherapeutische Freigabe | Belastungssteuerung nach Fachperson, App pausiert automatische Progression |
 | Geplante Pause (Urlaub, Lebensumstände) | – | Volumenbasierter Wiedereinstieg wie unten |
 
+**Krankheit als Zustand (R-122, 22.12.2026):** krank → Freigabe offen → Wiedereinstieg → frei. Die Freigabe gibt nur der Athlet («48 Stunden beschwerdefrei»), nie gute Nachtwerte oder verstrichene Zeit. Solange der Zustand «krank» oder «Freigabe offen» ist, steht nichts über locker im Plan. Dauern die Symptome länger als 10 Tage oder kommen sie nach dem Einstieg zurück, kommt Intensität erst nach einer bestätigten Abklärung durch eine Fachperson zurück.
+
+**Rückfall (R-123, 22.12.2026):** Kehrt eine Beschwerde in derselben Region innert 8 Wochen zum zweiten Mal zurück, reicht ein bestandener Belastungstest nicht mehr: Intensität in dieser Sportart erst nach einer bestätigten Abklärung. Sechs Wochen nach «frei» bleiben die Bausteine gesperrt, die diese Region am meisten belasten (Wade, Achillessehne, Fuss: Sprünge, Sprints, schnelles Bergablaufen).
+
 ### 11.3 Graduierter Wiedereinstieg (Engine-Regel)
 
 - Start bei **~50–70 % des Vor-Pause-Volumens**, nicht bei 100 %.
 - Steigerung um max. 10 %/Woche zurück zum Ausgangsniveau (gleiche Regel wie Abschnitt 3, aber vom reduzierten Startpunkt aus).
-- **Intensität (HIT/Schwelle) erst nach 1–2 Wochen** wieder einführen, Volumen zuerst stabilisieren.
+- **Intensität (HIT/Schwelle) erst nach 1–2 Wochen** wieder einführen, Volumen zuerst stabilisieren. Nach einer Krankheit dauert der Einstieg so lange wie die Krankheit, mindestens 3 und höchstens 14 Tage; das erste Drittel ist kurz und locker (R-122).
+- **Nach einer Beschwerde in einer Sportart mit Stossbelastung (R-124):** durchgehend locker, die längste Einheit wächst je Woche von 30 über 40 und 50 auf 60 Minuten. Obergrenze ist der Stand vor der Verletzung. Eine Einheit wird nie mit Gehen auf eine Zieldauer aufgefüllt.
 - 3:1-Zyklus pausiert während des Wiedereinstiegs, genau wie beim Taper (Abschnitt 7) überschreibt eine aktive "Return"-Phase den regulären Zyklus-Plan.
 
 ### 11.4 Langer Wiedereinstieg & Einsteiger: Fundamentphase mit definiertem Ende (Graduierungs-Logik – schließt bestätigte Lücke)

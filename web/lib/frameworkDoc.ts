@@ -185,7 +185,14 @@ export function fullFrameworkDoc(): string {
  * Ohne Auswahl kommt wie bisher alles.
  */
 const GELAENDE_QUELLEN = /\n\*\*Gelände: Höhenmeter, Bergab, Bergauf \(stützt Abschnitt 19[\s\S]*?(?=\n\*\*Hinweis für App-Content:\*\*)/;
-const DOC_PLANUNG = DOC.replace(GELAENDE_QUELLEN, "\n");
+/**
+ * Register 0.8 (seit dem 23.12.2026): Rangfolge, Zustaende, Gespraech. Das setzt der Code durch —
+ * die Planung bekommt das ERGEBNIS als Auftrag (Sperren, Wiederaufbau, messbare Groessen), nicht die
+ * Regel. 35 Zeilen mehr im Dokument hiessen rund 2'500 Tokens je Planlauf, und die Eingabe liegt an
+ * ihrer Grenze.
+ */
+const REGISTER_VOM_CODE = /\n### 0\.8 [\s\S]*?(?=\n---\n)/;
+const DOC_PLANUNG = DOC.replace(GELAENDE_QUELLEN, "\n").replace(REGISTER_VOM_CODE, "\n");
 
 export function frameworkDocFuerPlanung(auswahl?: PlanAuswahl | null): string {
   return auswahl ? dokumentAuswahl(DOC_PLANUNG, auswahl) : DOC_PLANUNG;

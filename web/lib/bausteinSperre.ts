@@ -1,6 +1,6 @@
 // Einzelne Bausteine einer Einheit sperren: Sprünge, Sprints und Antritte, Bergab-Tempo, schwere Kraft.
 //
-// ── DER ANLASS (Auftrag «Stabilisierung nach Audit», 22.12.2026, R-109 und R-110 / Repo R-122, R-123) ─
+// ── DER ANLASS (Auftrag «Stabilisierung nach Audit», 22.12.2026, R-122 und R-123) ─
 // Eine Beschwerde sperrte bisher ganze Sportarten und Stufen. War sie abgeschlossen, war alles wieder
 // erlaubt: im Kraftblock standen Sprünge, obwohl dieselbe Wade innert weniger Wochen zum zweiten Mal
 // zurueckgekommen war. Und eine lockere Einheit mit Antritten am Ende galt als locker, auch am
@@ -138,8 +138,8 @@ export function bausteineDerRegion(ort: string): ReadonlySet<Baustein> {
 // ── AUFGEFUELLT MIT GEHEN ───────────────────────────────────────────────────
 
 /**
- * «30 Min laufen, den Rest auf 60 Min gehen»: im Wiederaufbau zaehlt nur, was er laeuft (R-111 / Repo
- * R-124). Gehpausen zwischen Wiederholungen sind gemeint, wenn sie als Auffuellen dastehen.
+ * «30 Min laufen, den Rest auf 60 Min gehen»: im Wiederaufbau zaehlt nur, was er laeuft (R-124).
+ * Gehpausen zwischen Wiederholungen sind gemeint, wenn sie als Auffuellen dastehen.
  */
 const MIT_GEHEN_AUFGEFUELLT =
   /(?:rest(?:liche\s+zeit)?|danach|anschliessend|dazu|dann|plus|\+)[^.;]{0,30}(?:gehen|spazier[a-zäöüß]*|walken|marschieren)|(?:gehen|spazier[a-zäöüß]*|walken)[^.;]{0,20}(?:bis\s+(?:auf\s+)?(?:insgesamt\s+)?\d+\s*min|auffüllen|auffuellen)|(?:mit\s+gehen|gehend)[^.;]{0,15}(?:auf|er)?(?:füll|fuell|gänz|gaenz)[a-zäöüß]*/i;

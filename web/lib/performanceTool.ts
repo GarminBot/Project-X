@@ -112,14 +112,14 @@ export const PERFORMANCE_TOOL: Anthropic.Tool = {
         description:
           "Nur auf seine Aussage: Felder, deren Wert der Athlet nach dem Hinweis «Schwellen pruefen» oder «Schwellen offen» ausdruecklich behalten will. Dann kommt der Hinweis nicht wieder, bis sich der Wert aendert.",
       },
-      // R-113 (Repo R-126), 23.12.2026: ein neuer Wert, der nicht zum Vorwert passt, wartet auf seine Antwort.
+      // R-126, 23.12.2026: ein neuer Wert, der nicht zum Vorwert passt, wartet auf seine Antwort.
       neuerWertBestaetigt: {
         type: "array",
         items: { type: "string", enum: ["ftpWatts", "lthrRide", "lthrRun", "strydCpWatts", "thresholdPaceMinPerKm"] },
         description:
           "Nur nach deiner Rueckfrage und seiner Antwort: Felder aus «Schwellen offen», deren NEUEN Wert der Athlet bestaetigt hat. Den Wert nicht noch einmal mitschicken, er ist gemerkt.",
       },
-      // R-112 (Repo R-125), 23.12.2026: «die Rolle zeigt weniger» ist ein Versatz dieses Geraets, keine neue FTP.
+      // R-125, 23.12.2026: «die Rolle zeigt weniger» ist ein Versatz dieses Geraets, keine neue FTP.
       geraet: {
         type: "object",
         description:

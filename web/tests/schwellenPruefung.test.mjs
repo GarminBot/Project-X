@@ -1,4 +1,4 @@
-// Eine neue Schwelle wird geprueft, bevor sie gilt (lib/schwellenPruefung.ts, R-113 / Repo R-126, 23.12.2026).
+// Eine neue Schwelle wird geprueft, bevor sie gilt (lib/schwellenPruefung.ts, R-126, 23.12.2026).
 //
 // Abnahme S-18: 20-Minuten-Lauftest, das Tempo wird durch 0.95 geteilt; steigt die Leistung und
 // faellt der Schwellenpuls dabei deutlich, wird der Puls nicht uebernommen, sondern erfragt.

@@ -1,6 +1,6 @@
 // Was der Athlet an seinem Geraet ueberhaupt SIEHT — und was deshalb als Vorgabe taugt.
 //
-// ── DER ANLASS (Auftrag «Stabilisierung nach Audit», 22.12.2026, R-112 / Repo R-125) ─
+// ── DER ANLASS (Auftrag «Stabilisierung nach Audit», 22.12.2026, R-125) ─
 // Bis zum 23.12.2026 galt eine eingetragene FTP als Beleg fuer einen Leistungsmesser. Garmin und
 // Apple schaetzen eine FTP aber auch ohne, und getippt ist sie schnell: bei einem Konto stand in
 // jeder Radeinheit eine Wattzahl, und keine einzige seiner Fahrten hatte je Leistung gemessen.
