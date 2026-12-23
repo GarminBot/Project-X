@@ -110,8 +110,7 @@ const BRAUCHT_APP: Record<string, readonly string[]> = {
   // Export-App schreiben nur die abgebildeten Spalten) — ohne apple_health
   // gaebe es nichts zu lesen.
   get_health_samples: ["apple_health"],
-  // Schreibt in die Beschreibung einer Strava-Aktivitaet — ohne Strava gibt
-  // es keine.
+  // Der Schalter fuer die Zeile in der Strava-Beschreibung.
   edit_strava_description: ["strava"],
 };
 

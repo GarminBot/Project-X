@@ -1092,7 +1092,7 @@ export default async function Dashboard({
           Aktivitäten» (Chlauslauf-Audit, 01.12.2026). Ein Hinweis, keine
           Sperre: wer ohne Uhr trainiert, liest eine Zeile und scrollt weiter.
           Sie verschwindet, sobald eine Datenquelle verbunden ist
-          (lib/datenquelle.ts — Telegram, Kalender und Intervals zaehlen nicht). */}
+          (lib/datenquelle.ts — Telegram, Kalender, Intervals und Strava zaehlen nicht). */}
       {!quelleVerbunden ? (
         <section aria-label="Uhr verbinden" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border border-hairline bg-surface px-4 py-3">
           <p className="text-[13.5px] text-ink">
@@ -1289,11 +1289,22 @@ export default async function Dashboard({
 
       {activities.length === 0 && quelleVerbunden && (
         <p className="text-[13.5px] text-muted">
-          Noch keine Trainings.{" "}
+          Noch keine Trainings. Sie erscheinen hier, sobald{" "}
           <Link href="/verbindungen" className="text-brand underline underline-offset-2">
-            Strava oder Garmin verbinden
+            deine verbundene Quelle
+          </Link>{" "}
+          die erste Einheit liefert.
+        </p>
+      )}
+
+      {/* Strava-Einheiten stehen getrennt und nur dort (lib/stravaGrenze.ts). */}
+      {connections.some((c) => c.provider === "strava") && (
+        <p className="mx-auto w-full max-w-[112rem] text-[13px] text-muted">
+          Was von Strava kommt, siehst du{" "}
+          <Link href="/analytics#strava-titel" className="text-brand underline underline-offset-2">
+            in der Analyse
           </Link>
-          , damit deine Einheiten automatisch hier landen.
+          .
         </p>
       )}
     </div>

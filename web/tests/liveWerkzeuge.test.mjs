@@ -114,9 +114,6 @@ test("Jedes Live-Werkzeug ist mit Athletenworten auffindbar", async (t) => {
   };
 
   const FRAGEN = {
-    get_strava_gear: ["schuhe", "kilometerstand", "ausruestung"],
-    get_strava_zones: ["pulszonen", "wattzonen"],
-    get_strava_segment: ["segment", "bestzeit"],
     get_whoop_recovery: ["recovery", "hauttemperatur", "spo2"],
     get_whoop_strain: ["strain", "tagesbelastung"],
     get_oura_readiness: ["readiness", "koerpertemperatur"],
@@ -189,7 +186,7 @@ test("Nicht verbunden ist eine Auskunft, keine Stoerung", async (t) => {
   });
 
   await t.test("und der Dispatch reicht die Live-Werkzeuge durch", async () => {
-    const antwort = await dispatchCoachTool(u.id, { name: "get_strava_gear", input: {} });
+    const antwort = await dispatchCoachTool(u.id, { name: "get_whoop_recovery", input: {} });
     assert.match(antwort, /nicht verbunden/i);
   });
 });
@@ -203,7 +200,7 @@ test("Ein Anbieter-Fehler kippt die Antwort nicht", async (t) => {
   // Verbunden, aber der Anbieter antwortet gleich mit einem Fehler.
   await db.insert(connections).values({
     userId: u.id,
-    provider: "strava",
+    provider: "whoop",
     accessTokenEnc: encrypt("kaputt"),
     refreshTokenEnc: encrypt("auch-kaputt"),
     expiresAt: new Date(Date.now() + 3600_000),
@@ -215,7 +212,7 @@ test("Ein Anbieter-Fehler kippt die Antwort nicht", async (t) => {
     await db.delete(users).where(eq(users.id, u.id));
   });
 
-  const antwort = await fuehreLiveWerkzeugAus(u.id, "get_strava_gear", {});
+  const antwort = await fuehreLiveWerkzeugAus(u.id, "get_whoop_recovery", {});
   assert.ok(typeof antwort === "string");
   assert.match(antwort, /abgelehnt|fehlgeschlagen/i);
   assert.equal(antwort.includes("[object"), false, "da steht ein rohes Objekt statt eines Satzes");

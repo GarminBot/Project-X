@@ -4,7 +4,7 @@
 // die drei Aussagen, die eine Anbindung erst nuetzlich machen und die man nur
 // an echten Zeilen belegen kann:
 //
-//   1. Die Einheit ist SICHTBAR — auch neben Garmin und Strava.
+//   1. Die Einheit ist SICHTBAR — auch neben Garmin und Polar.
 //   2. Sie wird NIE die geltende Quelle, sonst verschwaenden alle Laeufe.
 //   3. Trennen loescht sie wirklich. Sonst ueberlebt sie ihre Verbindung, und
 //      das ist ein Bruch eines Datenschutz-Versprechens, kein Schoenheitsfehler.
@@ -46,7 +46,7 @@ async function weg(id) {
   await db.delete(users).where(eq(users.id, id));
 }
 
-/** Eine Zwift-Fahrt und ihre Strava-Kopie — so, wie die Syncer sie schreiben. */
+/** Eine Zwift-Fahrt und ihre Polar-Kopie — so, wie die Syncer sie schreiben. */
 function fahrt(datum) {
   return [
     {
@@ -65,7 +65,7 @@ function fahrt(datum) {
       source: "Zwift",
     },
     {
-      externalId: `strava-${randomUUID()}`,
+      externalId: `polar-${randomUUID()}`,
       date: datum,
       title: "Zwift - Watopia Figure 8",
       type: "Rad",
@@ -77,12 +77,12 @@ function fahrt(datum) {
       normalizedWatts: 124,
       maxWatts: 185,
       deviceWatts: true,
-      source: "Strava",
+      source: "Polar",
     },
   ];
 }
 
-test("eine Zwift-Fahrt ist neben Garmin und Strava sichtbar", async () => {
+test("eine Zwift-Fahrt ist neben Garmin und Polar sichtbar", async () => {
   const userId = await konto();
   try {
     await repo.upsertActivities(userId, [
@@ -104,7 +104,7 @@ test("eine Zwift-Fahrt ist neben Garmin und Strava sichtbar", async () => {
     const quellen = new Set(alle.map((a) => a.source));
     assert.ok(quellen.has("Zwift"), "die Zwift-Zeile fehlt");
     assert.ok(quellen.has("Garmin"));
-    assert.ok(quellen.has("Strava"));
+    assert.ok(quellen.has("Polar"));
 
     // Und mit ausdruecklich gewaehlter Geraetequelle ebenfalls: Zusatzquellen
     // werden IMMER mitgelesen (IMMER_MITLESEN). Ohne das waere die Anbindung
@@ -113,7 +113,7 @@ test("eine Zwift-Fahrt ist neben Garmin und Strava sichtbar", async () => {
     const q2 = new Set(nurGarmin.map((a) => a.source));
     assert.ok(q2.has("Zwift"), "Zusatzquelle faellt bei gewaehlter Geraetequelle raus");
     assert.ok(q2.has("Garmin"));
-    assert.ok(!q2.has("Strava"), "Strava ist eine gewoehnliche Quelle und bleibt gefiltert");
+    assert.ok(!q2.has("Polar"), "Polar ist eine gewoehnliche Quelle und bleibt gefiltert");
   } finally {
     await weg(userId);
   }
@@ -143,7 +143,7 @@ test("Zwift wird nie die geltende Quelle — sonst verschwaenden alle Laeufe", a
   }
 });
 
-test("Zwift und Strava zaehlen zusammen als EINE Einheit, nicht als zwei", async () => {
+test("Zwift und Polar zaehlen zusammen als EINE Einheit, nicht als zwei", async () => {
   const { groupLikelyDuplicateActivities } = await import("../lib/analyticsShaping.ts");
   const userId = await konto();
   try {
@@ -152,7 +152,7 @@ test("Zwift und Strava zaehlen zusammen als EINE Einheit, nicht als zwei", async
     assert.equal(alle.length, 2, "zwei Rohzeilen erwartet");
     const gruppen = groupLikelyDuplicateActivities(alle);
     assert.equal(gruppen.length, 1, "sie muessen zu einer Gruppe verschmelzen");
-    assert.deepEqual(gruppen[0].sources.sort(), ["Strava", "Zwift"]);
+    assert.deepEqual(gruppen[0].sources.sort(), ["Polar", "Zwift"]);
   } finally {
     await weg(userId);
   }
@@ -168,7 +168,7 @@ test("Trennen loescht die Zwift-Zeilen und laesst die anderen Quellen stehen", a
 
     const alle = await repo.getActivities(userId, 50);
     assert.equal(alle.filter((a) => a.source === "Zwift").length, 0, "Zwift-Zeilen ueberleben das Trennen");
-    assert.equal(alle.filter((a) => a.source === "Strava").length, 1, "Strava wurde faelschlich mitgeloescht");
+    assert.equal(alle.filter((a) => a.source === "Polar").length, 1, "Polar wurde faelschlich mitgeloescht");
     assert.equal(await repo.getConnection(userId, "zwift"), undefined);
   } finally {
     await weg(userId);

@@ -52,7 +52,7 @@ Nach einem Training kommt eine Einordnung dazu. Und wenn deine Erholungswerte ü
 | Google Health (Fitbit, Pixel Watch) | Trainings, Schlaf mit Phasen, Ruhepuls, HRV, SpO2, Gewicht, Schritte |
 | Zwift | Indoor-Fahrten mit Watt vom Rollentrainer |
 | MyWhoosh | Indoor-Fahrten mit Watt vom Rollentrainer |
-| Strava | Aktivitäten, neue kommen per Benachrichtigung an — begrenzte Plätze, zurzeit alle vergeben |
+| Strava | deine Einheiten der letzten sieben Tage, nur zum Ansehen; der Coach nutzt sie nicht — begrenzte Plätze, zurzeit alle vergeben |
 | Kalender | Apple, Google, Outlook und jedes ICS-Abo |
 | Telegram | Text, Sprachnachricht, Foto |
 | WhatsApp | Text, Sprachnachricht, Foto |

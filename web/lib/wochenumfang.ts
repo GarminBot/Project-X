@@ -90,14 +90,14 @@ export type UmfangEinheit = {
   type: string;
   title?: string | null;
   durationMin: number;
-  /** Gesamtzeit samt Stopps, wo die Quelle sie liefert (Strava elapsed_time, activities.gesamt_min). */
+  /** Gesamtzeit samt Stopps, wo die Quelle sie liefert (activities.gesamt_min). */
   gesamtMin?: number | null;
 };
 
 /**
- * Wie viel der Stopps zaehlt: hoechstens ein Viertel der Bewegungszeit (kalibrierbar). Strava
- * liefert als Dauer die Bewegungszeit, die Planzeile meint die ganze Dauer — eine Stadtfahrt
- * von 90 Minuten zeichnet Strava mit rund 78 auf. Ohne Ausgleich sank die Grenze (Schnitt +10 %)
+ * Wie viel der Stopps zaehlt: hoechstens ein Viertel der Bewegungszeit (kalibrierbar). Manche
+ * Quellen liefern als Dauer die Bewegungszeit, die Planzeile meint die ganze Dauer — eine
+ * Stadtfahrt von 90 Minuten steht dort mit rund 78. Ohne Ausgleich sank die Grenze (Schnitt +10 %)
  * Woche fuer Woche, obwohl der Athlet genau den Plan fuhr (Pruefer-Befund zu Etappe 2). Der
  * Deckel haelt eine Kaffeepause von einer Stunde draussen.
  */
@@ -105,8 +105,8 @@ export const STOPP_ANTEIL_MAX = 0.25;
 
 /**
  * Die Minuten einer Aufzeichnung fuer den Wochenumfang: die Gesamtzeit, wenn die Quelle sie
- * kennt, aber hoechstens die Bewegungszeit plus STOPP_ANTEIL_MAX. Ohne Gesamtzeit (Garmin,
- * Apple, aeltere Strava-Zeilen) die Dauer wie bisher.
+ * kennt, aber hoechstens die Bewegungszeit plus STOPP_ANTEIL_MAX. Ohne Gesamtzeit
+ * (heute alle Quellen, siehe activities.gesamt_min) die Dauer wie bisher.
  */
 export function umfangsMinuten(e: { durationMin: number; gesamtMin?: number | null }): number {
   const bewegt = Math.max(0, e.durationMin || 0);

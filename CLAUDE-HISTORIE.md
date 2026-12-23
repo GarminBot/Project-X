@@ -5490,6 +5490,18 @@ Fynn: «ich denke, unser model […] ist zu dum, nicht das modell selber sondern
 - **Nebenbei richtiggestellt:** der FTP-Artikel nannte Intervals.icu als Quelle für Fahrten; Sniixx schickt dorthin nur geplante Einheiten.
 - **Bewusst so gelassen:** der Launch-Film und ein Bildschirmfoto zeigen Strava weiter (für Verbundene stimmt es, eingebrannt).
 
+## 23.12.2026 — Strava hart getrennt: nur Anzeige und eine Zeile, gelöscht nach sieben Tagen (Zweig `strava-trennen`)
+
+Fynn, auf den Text von athletedata zu Strava: «wir machen es genau so», dazu «auch soll die ki sagen können, wenn zwar eine einheit gekommen ist über strava sie aber logischerweise nichts sieht, dass man etwas anderes einstellen muss», und auf die Frage nach dem Löschen: «Ja, nach 7 Tagen löschen». Ersetzt sein «Behalten» vom 10.12.
+
+- **Gebaut:** jede lesende Abfrage auf `activities` lässt Strava weg (`OHNE_STRAVA`), ein einziger Leseweg für die Anzeige auf /analytics, einer für die Zeile in der Beschreibung. Der Abruf holt nur noch zehn Felder, `loescheAlteStravaEinheiten` löscht im Takt für alle Konten. Weg sind Segmente, Ausrüstung, Zonen und Strecken von Strava, die Live-Werkzeuge (`get_strava_…`) und die Rückmeldung über den Strava-Webhook. `stravaKontextZeile` sagt dem Coach, dass er Strava nicht sieht und welche Wege bleiben. Datenschutzerklärung, Offenlegung, AGB, Website und Anleitungen nachgezogen. Keine Migration; `strava_segments` und `gesamt_min` bleiben als leere Spalten bis zu einem späteren Drop.
+- **Gemessen in Produktion (nur gelesen, vorher):** 901 Strava-Einheiten, 857 älter als sieben Tage, 144 an Tagen, an denen nur Strava lieferte, 11 mit Belastung oder Gefühl. Drei Konten haben nur Strava, keines davon zahlt.
+- **Bei der Sichtprüfung gefunden:** /verbindungen sagte bei einem Konto mit nur Strava «liefert deine Daten» und «Abruf alle paar Minuten». Beides stimmte nicht mehr. Der Aufklapper «Zeile in der Beschreibung» blieb beim Laden und bei einem Fehler stumm.
+- **Modellprobe (lokal, drei Wegwerfkonten, je echte Strava-Zeile mit auffälligem Titel):** bei nur Strava, Strava neben Garmin und ohne Strava sagt der Coach, dass er Strava nicht sieht, nennt den passenden Weg (Chat, Uhr, Peloton über Garmin Connect) und trägt den erzählten Lauf mit `log_training` ein. Kein Titel und kein Wert aus Strava kam in einer Antwort vor.
+- **Eigener Fehler:** die erste Fassung von `tests/stravaGrenze.test.mjs` löschte in der gemeinsamen lokalen Datenbank die alten Strava-Zeilen aller Konten, während eine andere Session ihre Suite laufen liess. Dort wurde kein Strava-Test rot, der Test ist jetzt auf seine Konten begrenzt. Lehre: ein Test, der eine Funktion «für alle Konten» ruft, braucht eine Begrenzung.
+- **Bewusst so:** alte Chat-Nachrichten, die auf Strava beruhen, bleiben im Verlauf. Der Launch-Film zeigt Strava weiter.
+- **Nicht verifiziert:** der Umweg Peloton → Garmin Connect → Sniixx mit einem echten Konto, und ob Strava den neuen Antrag bewilligt.
+
 ## 23.12.2026 — Stabilisierung nach dem Audit, Phase 1 (Zweig `stabil`)
 
 Fynn: Auftrag «Stabilisierung nach Audit 22.12.2026» («Der Coach verhält sich bei jedem Athleten gleich verlässlich») und ein zweiter, «Gespräch und Glaubwürdigkeit», der darauf aufbaut. Gebaut ist Phase 1 des ersten: seine R-107 bis R-113, R-119, R-123 (nur der Filter) und Validator 21 bis 26. Im Repo heissen seine Nummern ab R-69 um 13 höher (Zuordnung: REGELN.md und Abschnitt 0.8 im Trainingsdokument).

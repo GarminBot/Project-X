@@ -30,7 +30,7 @@ export type MessEinheit = {
   date: string;
   type: string;
   avgWatts?: number | null;
-  /** true = gemessen, false = von Strava geschaetzt, null = keine Angabe. */
+  /** true = gemessen, false = vom Anbieter geschaetzt, null = keine Angabe. */
   deviceWatts?: boolean | null;
   distanceKm?: number | null;
 };

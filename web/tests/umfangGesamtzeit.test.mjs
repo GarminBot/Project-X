@@ -14,7 +14,6 @@ import { readFileSync } from "node:fs";
 const { umfangsMinuten, STOPP_ANTEIL_MAX, umfangsVerstoesse } = await import("../lib/wochenumfang.ts");
 const { baueWochenKontext } = await import("../lib/planPruefKontext.ts");
 const { pruefePlan, umfangKontextAus } = await import("../lib/planSanity.ts");
-const { fetchStravaActivities } = await import("../lib/strava.ts");
 const { shiftIsoDate } = await import("../lib/time.ts");
 
 const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
@@ -59,26 +58,8 @@ test("Gesamtzeit: Stopps zaehlen bis zu einem Viertel der Bewegungszeit", () => 
   assert.equal(umfangsMinuten({ durationMin: 0, gesamtMin: 30 }), 0);
 });
 
-test("Strava: elapsed_time landet als Gesamtzeit, die Dauer bleibt die Bewegungszeit", async () => {
-  const echt = globalThis.fetch;
-  globalThis.fetch = async () =>
-    new Response(
-      JSON.stringify([
-        { id: 1, name: "Stadtfahrt", type: "Ride", start_date_local: "2026-11-10T07:00:00Z", distance: 30000, moving_time: 4680, elapsed_time: 5400 },
-        { id: 2, name: "Lauf", type: "Run", start_date_local: "2026-11-11T07:00:00Z", distance: 10000, moving_time: 3600 },
-      ]),
-      { status: 200, headers: { "content-type": "application/json" } },
-    );
-  try {
-    const zeilen = await fetchStravaActivities("tok", 0);
-    assert.deepEqual(zeilen.map((z) => [z.durationMin, z.gesamtMin]), [[78, 90], [60, null]]);
-  } finally {
-    globalThis.fetch = echt;
-  }
-});
-
 test("Der Schnitt rechnet die Gesamtzeit mit — wer den Plan faehrt, verliert nichts an der Grenze", () => {
-  const fahrt = (date) => ({ id: `s${++nr}`, source: "Strava", date, title: "Stadtfahrt", type: "Rad", distanceKm: 30, durationMin: 78, gesamtMin: 90, avgHr: 130, avgPaceMinPerKm: null, startedAt: `${date}T07:00:00Z` });
+  const fahrt = (date) => ({ id: `s${++nr}`, source: "Polar", date, title: "Stadtfahrt", type: "Rad", distanceKm: 30, durationMin: 78, gesamtMin: 90, avgHr: 130, avgPaceMinPerKm: null, startedAt: `${date}T07:00:00Z` });
   const fahrten = VORWOCHEN.flatMap((m) => [0, 2, 4].map((d) => fahrt(shiftIsoDate(m, d))));
   assert.equal(baue({ aktivitaeten: fahrten }).kontext.umfang.schnitt.minuten, 270, "3 × 90, nicht 3 × 78");
   const ohne = fahrten.map((f) => ({ ...f, gesamtMin: null }));

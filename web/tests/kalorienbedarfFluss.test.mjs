@@ -93,7 +93,7 @@ async function konto(extra = {}) {
   };
   await db.insert(activities).values([
     { ...lauf, source: "Garmin", externalId: `g-${id}`, startedAt: `${heute} 10:38:28`, garminDetail: { kalorien: 869, startZeit: `${heute}T10:38:28.0` } },
-    { ...lauf, source: "Strava", externalId: `s-${id}`, title: "Morning Run", type: "Lauf", avgHr: null, startedAt: `${heute}T10:38:28Z` },
+    { ...lauf, source: "Polar", externalId: `p-${id}`, title: "Morning Run", type: "Lauf", avgHr: null, startedAt: `${heute}T10:38:28Z` },
   ]);
   await db.insert(plannedWorkouts).values([
     { userId: id, date: heute, day: "X", slot: "am", title: "Longrun Z1-2", detail: "75 Min locker", sessionTyp: "z1z2", durationMin: 75 },
@@ -102,7 +102,7 @@ async function konto(extra = {}) {
   return id;
 }
 
-test("Longrun von Garmin und Strava, Abendtraining im Plan: der Bedarf zaehlt jede Einheit genau einmal", async (t) => {
+test("Longrun von Garmin und Polar, Abendtraining im Plan: der Bedarf zaehlt jede Einheit genau einmal", async (t) => {
   const id = await konto();
 
   await t.test("tdeeFuerHeute: Lauf einmal gemessen, Training geplant, Alltag ohne Laufschritte", async () => {

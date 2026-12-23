@@ -79,9 +79,9 @@ async function erichMitZweiQuellen() {
   const lauf = { userId: id, type: "Lauf", title: "Bakken", date: HEUTE, distanceKm: 12.4, durationMin: 64, avgHr: 141, startedAt: `${HEUTE} 11:36:46` };
   // Lauf A haelt die Garmin-Zeile: reserviert, die Notiz steht noch nicht.
   const [g] = await db.insert(activities).values({ ...lauf, source: "Garmin", externalId: `g-${randomUUID()}`, coachNoteClaimedAt: new Date() }).returning({ id: activities.id });
-  // Die Strava-Kopie kommt gerade herein.
-  const [s] = await db.insert(activities).values({ ...lauf, type: "Lauf", source: "Strava", externalId: `s-${randomUUID()}`, startedAt: `${HEUTE}T11:36:46Z` }).returning({ id: activities.id });
-  return { id, garmin: g.id, strava: s.id };
+  // Die Kopie aus Apple Health kommt gerade herein.
+  const [s] = await db.insert(activities).values({ ...lauf, type: "Lauf", source: "Apple Health", externalId: `a-${randomUUID()}`, startedAt: `${HEUTE}T11:36:46Z` }).returning({ id: activities.id });
+  return { id, garmin: g.id, kopie: s.id };
 }
 
 const zeile = async (aid) => (await db.select().from(activities).where(eq(activities.id, aid)))[0];
@@ -89,24 +89,24 @@ const coachNachrichten = async (uid) =>
   db.select().from(coachMessages).where(and(eq(coachMessages.userId, uid), eq(coachMessages.role, "assistant")));
 
 test("Zweitquelle waehrend der ersten Rueckmeldung: keine zweite Rueckmeldung, die Reservierung wird freigegeben", async () => {
-  const { id, garmin, strava } = await erichMitZweiQuellen();
+  const { id, garmin, kopie } = await erichMitZweiQuellen();
   modellAufrufe = 0;
   telegram = 0;
   await sendPostWorkoutFeedback(id);
   assert.equal(modellAufrufe, 0, "es entstand eine zweite Rueckmeldung zur selben Einheit");
   assert.equal(telegram, 0);
   assert.equal((await coachNachrichten(id)).length, 0);
-  assert.equal((await zeile(strava)).coachNoteClaimedAt, null, "die Strava-Zeile bleibt nicht reserviert liegen");
+  assert.equal((await zeile(kopie)).coachNoteClaimedAt, null, "die Kopie bleibt nicht reserviert liegen");
   assert.ok((await zeile(garmin)).coachNoteClaimedAt, "die Reservierung von Lauf A bleibt unberuehrt");
 });
 
-test("ist Lauf A fertig, erbt die Strava-Zeile seine Notiz — ohne Modell und ohne Nachricht", async () => {
-  const { id, garmin, strava } = await erichMitZweiQuellen();
+test("ist Lauf A fertig, erbt die Kopie seine Notiz — ohne Modell und ohne Nachricht", async () => {
+  const { id, garmin, kopie } = await erichMitZweiQuellen();
   await db.update(activities).set({ coachNote: "Die fuenf Bloecke sitzen sauber." }).where(eq(activities.id, garmin));
   modellAufrufe = 0;
   telegram = 0;
   await sendPostWorkoutFeedback(id);
   assert.equal(modellAufrufe, 0);
   assert.equal(telegram, 0);
-  assert.equal((await zeile(strava)).coachNote, "Die fuenf Bloecke sitzen sauber.");
+  assert.equal((await zeile(kopie)).coachNote, "Die fuenf Bloecke sitzen sauber.");
 });

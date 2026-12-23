@@ -176,15 +176,18 @@ test("Strava (10.12.2026): vor dem Knopf steht, was Stravas Policy 2.1 verlangt 
   const s = lies("app/verbindungen/page.tsx");
   const start = s.indexOf("const OFFENLEGUNG");
   const tabelle = s.slice(start, s.indexOf("\n};", start));
-  const satz = tabelle.match(/strava: `([^`]+)`/)?.[1] ?? "";
-  assert.match(satz, /^Sniixx liest über Strava .+, um /, "nicht im Format „Sniixx liest … um …“");
+  // Seit dem 23.12.2026 ohne KI_HINWEIS: Strava-Daten gehen an kein Sprachmodell (lib/stravaGrenze.ts).
+  const satz = tabelle.match(/strava: "([^"]+)"/)?.[1] ?? "";
+  assert.match(satz, /^Sniixx holt über Strava deine Aktivitäten, auch private, und braucht sie für genau zwei Dinge: /);
   const pflicht = [
     [/deine Aktivitäten, auch private/, "welche Daten"],
     [/meldet Strava von selbst/, "wie sie kommen"],
-    [/Andere Athleten sehen sie nie/, "wer sie sieht (Policy 2.3)"],
-    [/\$\{KI_HINWEIS\}/, "der Satz zum Sprachmodell"],
+    [/Du siehst deine Einheiten der letzten sieben Tage in der Analyse/, "erster Zweck"],
+    [/steht eine Zeile in der Beschreibung deiner Aktivität, jederzeit abschaltbar/, "zweiter Zweck"],
+    [/Sonst sieht sie niemand\. Auch der Coach und seine KI bekommen sie nie, ebenso wenig KI-Apps oder andere Dienste\./, "wer sie nicht bekommt (Policy 2.3, 5.3)"],
+    [/nach sieben Tagen löscht Sniixx sie wieder/, "wie lange (Policy 6.2)"],
     [/Widerrufen kannst du hier mit «Trennen» oder bei Strava/, "wie er widerruft"],
-    [/Dann werden diese Daten gelöscht, und Sniixx bestätigt es dir\./, "Loeschen und Bestaetigung"],
+    [/Dann werden alle Strava-Daten gelöscht, und Sniixx bestätigt es dir\./, "Loeschen und Bestaetigung"],
     [/Was du bei Strava löschst, verschwindet auch hier\./, "Loeschungen bei Strava (Policy 6.3)"],
   ];
   for (const [muster, was] of pflicht) assert.match(satz, muster, `Strava-Offenlegung ohne: ${was}`);

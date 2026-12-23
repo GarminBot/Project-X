@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { anbieterDerQuelle, auswertungReif, erwarteteAnbieter } from "../lib/auswertungReif.ts";
+import { anbieterDerQuelle, auswertungReif, EINHEITEN_ANBIETER, erwarteteAnbieter } from "../lib/auswertungReif.ts";
 import { ordneTagZu, zuordnungsFakt } from "../lib/doppeltagZuordnung.ts";
 import { STARTWERTE } from "../lib/startwerte.ts";
 import { SOURCE_BY_PROVIDER } from "../lib/verbindungTrennen.ts";
@@ -17,7 +17,7 @@ const einheiten = (n, quellen, mehr = {}) => Array.from({ length: n }, () => ({ 
 const erwartet = (verbunden, verlauf, mehr = {}) => erwarteteAnbieter({ verbunden, familie: "lauf", drinnen: false, verlauf, ...mehr }).sort();
 
 test("erwartet wird, wer solche Einheiten bisher geliefert hat", () => {
-  assert.deepEqual(erwartet(["garmin", "strava"], einheiten(6, ["Garmin", "Strava"])), ["garmin", "strava"]);
+  assert.deepEqual(erwartet(["garmin", "polar"], einheiten(6, ["Garmin", "Polar"])), ["garmin", "polar"]);
   assert.deepEqual(erwartet(["apple_health", "google_health"], einheiten(3, ["Apple Health", "Google Health"])), ["apple_health", "google_health"]);
 });
 
@@ -27,24 +27,28 @@ test("eine Quelle, die nie Einheiten liefert, wird nie erwartet", () => {
   assert.deepEqual(erwartet(["garmin", "whoop"], [...einheiten(1, ["Garmin", "Whoop"]), ...einheiten(7, ["Garmin"])]), ["garmin"]);
 });
 
+test("auf Strava wartet niemand: der Coach sieht dessen Einheiten nicht", () => {
+  assert.ok(!EINHEITEN_ANBIETER.includes("strava"));
+});
+
 test("eine getrennte Quelle wird nicht erwartet, auch wenn sie frueher lieferte", () => {
-  assert.deepEqual(erwartet(["garmin"], einheiten(6, ["Garmin", "Strava"])), ["garmin"]);
+  assert.deepEqual(erwartet(["garmin"], einheiten(6, ["Garmin", "Polar"])), ["garmin"]);
 });
 
 test("ohne Verlauf wird nichts erwartet — auch nicht aus von Hand Eingetragenem", () => {
-  assert.deepEqual(erwartet(["garmin", "strava"], []), []);
-  assert.deepEqual(erwartet(["garmin", "strava"], einheiten(1, ["Garmin", "Strava"])), []);
-  assert.deepEqual(erwartet(["garmin", "strava"], einheiten(5, ["Manuell"])), []);
+  assert.deepEqual(erwartet(["garmin", "polar"], []), []);
+  assert.deepEqual(erwartet(["garmin", "polar"], einheiten(1, ["Garmin", "Polar"])), []);
+  assert.deepEqual(erwartet(["garmin", "polar"], einheiten(5, ["Manuell"])), []);
 });
 
 test("die Rolle erwartet Zwift, die Ausfahrt nicht", () => {
   const verlauf = [
     ...einheiten(5, ["Garmin", "Zwift"], { familie: "rad", drinnen: true }),
-    ...einheiten(3, ["Garmin", "Strava"], { familie: "rad" }),
+    ...einheiten(3, ["Garmin", "Polar"], { familie: "rad" }),
   ];
-  const verbunden = ["garmin", "strava", "zwift"];
+  const verbunden = ["garmin", "polar", "zwift"];
   assert.deepEqual(erwartet(verbunden, verlauf, { familie: "rad", drinnen: true }), ["garmin", "zwift"]);
-  assert.deepEqual(erwartet(verbunden, verlauf, { familie: "rad" }), ["garmin", "strava"]);
+  assert.deepEqual(erwartet(verbunden, verlauf, { familie: "rad" }), ["garmin", "polar"]);
   // Zum ersten Mal Schwimmen: alle Einheiten zaehlen, die Indoor-Plattform nicht.
   assert.deepEqual(erwartet(verbunden, verlauf, { familie: "schwimmen" }), ["garmin"]);
 });
@@ -61,10 +65,10 @@ test("Quellenname und Anbieter treffen sich", () => {
 const JETZT = new Date("2026-12-23T18:00:00Z");
 const vor = (min) => new Date(JETZT.getTime() - min * 60_000);
 const reif = (gruppe, mehr = {}) =>
-  auswertungReif({ gruppe, erwartet: ["garmin", "strava"], datum: "2026-12-23", fensterTage: 2, jetzt: JETZT, ...mehr });
+  auswertungReif({ gruppe, erwartet: ["garmin", "polar"], datum: "2026-12-23", fensterTage: 2, jetzt: JETZT, ...mehr });
 
 test("alle da: sofort, ohne eine Minute Verzoegerung", () => {
-  const r = reif([{ quelle: "Garmin", eingetroffen: vor(1) }, { quelle: "Strava", eingetroffen: vor(0) }]);
+  const r = reif([{ quelle: "Garmin", eingetroffen: vor(1) }, { quelle: "Polar", eingetroffen: vor(0) }]);
   assert.deepEqual(r, { reif: true, grund: "vollstaendig", fehlt: [] });
   assert.equal(reif([{ quelle: "Garmin", eingetroffen: vor(0) }], { erwartet: ["garmin"] }).reif, true, "nur eine Quelle");
   assert.equal(reif([{ quelle: "Garmin", eingetroffen: vor(0) }], { erwartet: [] }).reif, true, "keine Erwartung");
@@ -72,7 +76,7 @@ test("alle da: sofort, ohne eine Minute Verzoegerung", () => {
 
 test("eine fehlt: warten, bis es ruhig ist", () => {
   const frisch = reif([{ quelle: "Garmin", eingetroffen: vor(ruheMin - 1) }]);
-  assert.deepEqual(frisch, { reif: false, grund: "wartet", fehlt: ["strava"] });
+  assert.deepEqual(frisch, { reif: false, grund: "wartet", fehlt: ["polar"] });
   assert.equal(reif([{ quelle: "Garmin", eingetroffen: vor(ruheMin) }]).grund, "ruhe");
 });
 

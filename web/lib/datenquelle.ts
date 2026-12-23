@@ -3,6 +3,8 @@
 //
 // Keine Datenquelle sind die Messenger (Telegram, WhatsApp), die Kalender und
 // Intervals.icu (bei uns ein Schreib-Ziel, lib/repo.ts ConnectionProvider).
+// Strava auch nicht mehr (23.12.2026): seine Einheiten sieht nur der Athlet
+// selbst, der Coach bekommt nichts davon (lib/stravaGrenze.ts).
 // Gebraucht fuer den Hinweis «Verbinde deine Uhr» auf dem Dashboard
 // (Chlauslauf-Audit, 01.12.2026): wer nur Telegram verbunden hat, hat noch
 // keine Quelle.
@@ -11,6 +13,7 @@ const KEINE_DATENQUELLE = new Set([
   "telegram",
   "whatsapp",
   "intervals",
+  "strava",
   "google_calendar",
   "microsoft_calendar",
   "apple_calendar",

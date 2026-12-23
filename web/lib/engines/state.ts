@@ -80,8 +80,8 @@ export type AthleteState = {
    *
    * Die Kontext-Bauer (Post-Workout, Morgengruss, Naehrstoff-Check) geben
    * bewusst die rohe Liste an buildAthleteContext — dort wird selbst
-   * gruppiert, und eine gemergte Zeile traegt z.B. die Strava-Segmente der
-   * Zweitquelle nicht. Wer den Zustand als einzige Ladung je Phase benutzt,
+   * gruppiert, und eine gemergte Zeile traegt nicht jedes Feld der
+   * Zweitquelle. Wer den Zustand als einzige Ladung je Phase benutzt,
    * nimmt hier exakt die Liste, die er vorher selbst geladen hat.
    */
   rawActivities: Awaited<ReturnType<typeof getActivities>>;

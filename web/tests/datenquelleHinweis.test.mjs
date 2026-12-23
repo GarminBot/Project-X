@@ -11,7 +11,10 @@ const lies = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 test("nur Uhr, Ring, Plattform oder Sync-App zaehlen als Datenquelle", () => {
   assert.equal(hatDatenquelle([]), false);
   assert.equal(hatDatenquelle([{ provider: "telegram" }, { provider: "google_calendar" }, { provider: "intervals" }]), false, "Messenger, Kalender und Schreib-Ziel sind keine Quelle");
-  for (const p of ["garmin", "strava", "apple_health", "health_connect", "polar", "coros", "wahoo", "zwift", "google_health"]) {
+  // Seit dem 23.12.2026 liefert Strava dem Coach nichts (lib/stravaGrenze.ts): wer nur Strava
+  // verbunden hat, soll den Hinweis «Verbinde deine Uhr» sehen.
+  assert.equal(hatDatenquelle([{ provider: "strava" }]), false, "Strava ist keine Quelle fuer den Coach");
+  for (const p of ["garmin", "apple_health", "health_connect", "polar", "coros", "wahoo", "zwift", "google_health"]) {
     assert.equal(istDatenquelle(p), true, p);
     assert.equal(hatDatenquelle([{ provider: "whatsapp" }, { provider: p }]), true, p);
   }

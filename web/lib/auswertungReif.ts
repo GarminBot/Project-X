@@ -16,8 +16,9 @@
  *                 Rueckmeldung
  *
  * "Ueblicherweise" sagt der Verlauf, nicht die Verbindung: ein WHOOP, das nur
- * den Schlaf liefert, oder ein Strava-Konto, das niemand mehr fuettert, haelt
- * nichts auf. Wer nur eine Quelle hat, wartet nie.
+ * den Schlaf liefert, oder ein Konto, das niemand mehr fuettert, haelt nichts
+ * auf. Wer nur eine Quelle hat, wartet nie. Auf Strava wartet nie jemand: der
+ * Coach sieht dessen Einheiten nicht (lib/stravaGrenze.ts).
  *
  * Rein, ohne Datenbank. Der Ablauf dazu: lib/auswertungReifAblauf.ts.
  */
@@ -28,7 +29,6 @@ import { STARTWERTE } from "./startwerte";
 /** Anbieter (connections.provider), von denen Einheiten kommen koennen. Oura liefert nur Gesundheitswerte. */
 export const EINHEITEN_ANBIETER: readonly string[] = [
   "garmin",
-  "strava",
   "whoop",
   "polar",
   "suunto",

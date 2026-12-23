@@ -12,37 +12,19 @@
  * Warten heisst: dieser Lauf laesst die Einheit liegen, ohne etwas zu
  * vermerken, und der naechste prueft neu. Damit es einen naechsten GIBT, fragt
  * syncAllProviders bei jedem Takt `wartetEineEinheit` — vorher lief die
- * Rueckmeldung nur nach einem tatsaechlichen Abruf, und der kommt bei Strava
- * alle sechs Stunden und bei Apple Health gar nicht.
+ * Rueckmeldung nur nach einem tatsaechlichen Abruf, und der kommt bei Apple
+ * Health gar nicht.
+ *
+ * Strava-Einheiten sieht dieser Ablauf nicht: die Abfragen stehen in lib/repo.ts
+ * hinter der Grenze (lib/stravaGrenze.ts).
  */
-import { and, desc, eq, gte, isNull, ne } from "drizzle-orm";
-import { db } from "@/db";
-import { activities } from "@/db/schema";
 import { groupLikelyDuplicateActivities } from "./analyticsShaping";
 import { auswertungReif, EINHEITEN_ANBIETER, erwarteteAnbieter, hatGehalt, type FruehereEinheit } from "./auswertungReif";
 import { BELEG_ART, belegSchluessel, passendeBelege, startBeleg, type BelegEinheit } from "./einheitBeleg";
-import { getConnectionsOhneToken, vermerkeVersand, versandBelege } from "./repo";
-import { MANUAL_SOURCE } from "./sourcePriority";
+import { getConnectionsOhneToken, getEinheitenFuerReife, hatFrischeOffeneEinheit, vermerkeVersand, versandBelege } from "./repo";
 import { sportFamilie } from "./sportFamilie";
 import { STARTWERTE } from "./startwerte";
 import { istDrinnen } from "./wetterPlausibel";
-
-/** Schlank: ohne Detail, Verlauf und Strecke, die je Zeile mehrere Kilobyte wiegen. */
-const SPALTEN = {
-  id: activities.id,
-  date: activities.date,
-  title: activities.title,
-  type: activities.type,
-  distanceKm: activities.distanceKm,
-  durationMin: activities.durationMin,
-  avgHr: activities.avgHr,
-  avgPaceMinPerKm: activities.avgPaceMinPerKm,
-  source: activities.source,
-  startedAt: activities.startedAt,
-  createdAt: activities.createdAt,
-  garminDetailAt: activities.garminDetailAt,
-  coachNote: activities.coachNote,
-};
 
 /**
  * Die Ids der offenen Einheiten, die dieser Lauf liegen laesst.
@@ -63,11 +45,7 @@ export async function zurueckgestellteEinheiten(
   const wartet = verbunden.length >= 2;
   const tage = wartet ? STARTWERTE.auswertung.gewohnheitTage : fensterTage + 1;
   const seit = new Date(jetzt.getTime() - tage * 86_400_000).toISOString().slice(0, 10);
-  const zeilen = await db
-    .select(SPALTEN)
-    .from(activities)
-    .where(and(eq(activities.userId, userId), gte(activities.date, seit)))
-    .orderBy(desc(activities.date), desc(activities.createdAt));
+  const zeilen = await getEinheitenFuerReife(userId, seit);
 
   const offen = new Set(offene.map((a) => a.id));
   const gruppen = groupLikelyDuplicateActivities(zeilen).map((g) => ({
@@ -135,18 +113,5 @@ export async function merkeAusgewertet(userId: string, gruppe: readonly BelegEin
  * eine Pruefung ausloesen — das holt wie bisher der naechste Abruf nach.
  */
 export async function wartetEineEinheit(userId: string, jetzt = new Date()): Promise<boolean> {
-  const [zeile] = await db
-    .select({ id: activities.id })
-    .from(activities)
-    .where(
-      and(
-        eq(activities.userId, userId),
-        isNull(activities.coachNote),
-        isNull(activities.coachNoteClaimedAt),
-        ne(activities.source, MANUAL_SOURCE),
-        gte(activities.createdAt, new Date(jetzt.getTime() - STARTWERTE.auswertung.nachlaufMin * 60_000)),
-      ),
-    )
-    .limit(1);
-  return zeile != null;
+  return hatFrischeOffeneEinheit(userId, new Date(jetzt.getTime() - STARTWERTE.auswertung.nachlaufMin * 60_000));
 }

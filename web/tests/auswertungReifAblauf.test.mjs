@@ -255,3 +255,25 @@ test("dieselbe Einheit unter neuer Kennung, alte Zeile noch da: eine Nachricht",
   await sendPostWorkoutFeedback(uid);
   assert.equal((await nachrichten(uid)).length, 1);
 });
+
+test("Strava: keine Auswertung, kein Warten, kein Anstoss (lib/stravaGrenze.ts)", async () => {
+  const { wartetEineEinheit } = await import("../lib/auswertungReifAblauf.ts");
+  const { getEinheitenFuerReife } = await import("../lib/repo.ts");
+  const uid = await konto(["garmin", "strava"]);
+  // Der Verlauf kennt beide Quellen: vor der Trennung haette der Lauf auf Strava gewartet.
+  await verlaufAus(uid, ["Garmin", "Strava"]);
+  const nurStrava = await lauf(uid, "Strava", { title: "Streng geheime Stravarunde" });
+  modellAnfragen.length = 0;
+  assert.equal(await wartetEineEinheit(uid), false, "eine Strava-Einheit stoesst die Pruefung an");
+  await sendPostWorkoutFeedback(uid);
+  assert.equal(modellAnfragen.length, 0, "eine Strava-Einheit wurde ausgewertet");
+  assert.equal(await notiz(nurStrava), null);
+  assert.ok((await getEinheitenFuerReife(uid, shiftIsoDate(HEUTE, -60))).every((z) => z.source !== "Strava"));
+
+  const garmin = await lauf(uid, "Garmin");
+  assert.equal(await wartetEineEinheit(uid), true);
+  await sendPostWorkoutFeedback(uid);
+  assert.equal((await nachrichten(uid)).length, 1, "die Garmin-Einheit wartet auf Strava");
+  assert.ok(await notiz(garmin));
+  assert.ok(modellAnfragen.every((a) => !a.includes("Streng geheime")), "der Strava-Titel steht im Prompt");
+});

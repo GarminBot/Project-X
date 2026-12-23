@@ -35,7 +35,7 @@ Gebaut war mit Vorschlägen, weil die Antworten beim Neustart der Sitzung verlor
 | Preis des eigenen Abos | 9 CHF im Monat, 69 CHF im Jahr (athletedata: 9 $ und 69 $) | `MCP_PREISE` in `web/lib/mcp/zugang.ts`, dazu die Preise in Stripe (Schritt 3) |
 | Probezeit | 7 Tage ohne Karte, ab der ersten Zustimmung, einmal je Konto | `MCP_PROBE_TAGE` in `web/lib/mcp/zugang.ts` |
 | Im Coach inbegriffen | ja: Coach-Abo, laufende Coach-Probezeit, Freischaltung; nicht in der Pause | `coachSchliesstEin` in `web/lib/mcp/zugang.ts` |
-| Strava | Daten, die nur von Strava kommen, gehen nicht an KI-Apps | `istStravaZeile` in `web/lib/mcp/lesen.ts` |
+| Strava | Daten von Strava gehen nicht an KI-Apps, so wenig wie an den Coach | `OHNE_STRAVA` in `web/lib/repo.ts`, dazu `istStravaZeile` in `web/lib/mcp/lesen.ts` |
 
 **Entschieden am 16.11.2026** („mit dem mcp soll lediglich die verbindung gehen, sonst nichts, also kein analyse etc. pp“): Das Abo für KI-Apps schaltet in der App nichts frei. Ohne Coach zeigt die App den Stand bis zum Ende des Syncs, neue Daten gehen nur an die KI-App. Das gilt für alle ohne Coach, auch ohne jedes Abo (`sichtBis` in `web/lib/probezeit.ts`, `web/lib/sichtgrenze.ts`).
 
