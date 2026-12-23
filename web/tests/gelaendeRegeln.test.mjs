@@ -312,11 +312,12 @@ test("Verdrahtung: Kontext und Neuaufbau rechnen dieselbe Lage", () => {
   );
   // Seit dem 15.11.2026 folgt dem Wochenvertrag genau ein Block: der Auftrag der gemeldeten
   // Beschwerden (lib/beschwerden.ts). Er ist fast immer leer und steht zuletzt, weil er fuer
-  // jeden Tag des Plans gilt.
+  // jeden Tag des Plans gilt. Seit dem 22.12.2026 steht dahinter noch der Auftrag einer offenen
+  // Krankheit (lib/krankheitSperre.ts), aus demselben Grund: fast immer leer, und eine Sperre.
   assert.match(
     plan,
-    /vereinbarungenAuftrag\([^;]*?\)\s*\+\s*wochenAuftrag\s*\+\s*beschwerdenAuftrag\(profile\.beschwerden, today\);/,
-    "der Wochenvertrag steht nicht am Ende (nach ihm folgt nur der Auftrag der gemeldeten Beschwerden)",
+    /vereinbarungenAuftrag\([^;]*?\)\s*\+\s*wochenAuftrag\s*\+\s*beschwerdenAuftrag\(profile\.beschwerden, today\)\s*\+\s*krankheitsAuftrag\(krankheit, today\);/,
+    "der Wochenvertrag steht nicht am Ende (nach ihm folgen nur die Sperren: Beschwerden und Krankheit)",
   );
 });
 

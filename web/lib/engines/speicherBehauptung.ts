@@ -849,7 +849,8 @@ export function speicherNachfassHinweis(w: SpeicherWiderspruch): string {
     teile.push(
       `[System] Deine Antwort sagt, du habest etwas festgehalten («${w.festgehalten.satz}») — in diesem Zug hat aber kein Werkzeug etwas gespeichert. ` +
         "Festgehalten ist nur, was ein Werkzeug schreibt: ins Gedaechtnis manage_memory, Empfinden und Einheiten log_training, " +
-        "Messwerte log_health_metric, Mahlzeiten log_meal, der Plan edit_planned_workouts. Soll es gelten, rufe das passende jetzt auf. " +
+        "Messwerte log_health_metric, Mahlzeiten log_meal, der Plan edit_planned_workouts, " +
+        "was nie im Plan stehen soll und abgemachte Wochen (Stunden, Fahrtage) update_athlete_settings (festeRegeln, makroplan). Soll es gelten, rufe das passende jetzt auf. " +
         "Meinte die Antwort etwas, das schon frueher gespeichert war, stimmt sie so.",
     );
   }

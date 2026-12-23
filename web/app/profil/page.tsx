@@ -52,6 +52,7 @@ export const metadata = { title: "Profil" };
 const sourceLabel = (source: string) => {
   if (source === "manual") return "selbst notiert";
   if (source === "coach-memo") return "vom Coach gemerkt";
+  if (source === "aus-chat") return "aus dem Chat gemerkt";
   if (source === "chat") return "aus dem Gespräch";
   if (source.startsWith("pdf:")) return source.slice(4);
   if (source.startsWith("phaseplan:")) return source.slice(10);

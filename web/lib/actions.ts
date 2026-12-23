@@ -20,6 +20,7 @@ import { istVorbereitungstyp } from "./mx";
 import { baueStreckenprofil } from "./gpx";
 import { deriveNutritionTargets, refreshDailyNutritionTarget } from "./nutritionStore";
 import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
+import { nurRegelnUndMakroplan } from "./skeleton";
 import { sportwechselGrund } from "./sportwechsel";
 import { planeNachStreckeNeu, stosseStreckensucheAn } from "./streckenSucheAblauf";
 import { verschiebeQuelle } from "./sourcePriority";
@@ -1525,7 +1526,8 @@ export async function refreshDailyNutritionTargetAction() {
  */
 export async function clearTrainingSkeleton() {
   const user = await requireUser();
-  await updateAthleteProfile(user.sub, { trainingSkeleton: null });
+  // Feste Regeln und Makroplan bleiben (lib/skeleton.ts nurRegelnUndMakroplan).
+  await updateAthleteProfile(user.sub, { trainingSkeleton: nurRegelnUndMakroplan((await getAthleteProfile(user.sub)).trainingSkeleton) });
   // Das Skelett geht in den Standardrhythmus ein (R-35) — die alte Saat traegt
   // also noch die aufgehobene Struktur.
   await verwerfeVeralteteSaat(user.sub);

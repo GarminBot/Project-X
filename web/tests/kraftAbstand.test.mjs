@@ -8,7 +8,7 @@
 // Alle Daten erfunden. Mo 05.10.2026 bis So 11.10.2026.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { KRAFT_VOR_REIZ_STUNDEN, SCHWERE_KRAFT_TAGE_MAX, erzwingeKraftAbstand, istSchwereBeinkraft, kraftAbstandAuftrag, kraftVerstoesse } from "../lib/kraftAbstand.ts";
+import { KRAFT_VOR_REIZ_STUNDEN, SCHWERE_KRAFT_TAGE_MAX, erzwingeKraftAbstand, istSchwereBeinkraft, kraftAbstandAuftrag, kraftVerstoesse, streicheKraftAmFahrtag } from "../lib/kraftAbstand.ts";
 
 const SO0 = "2026-10-04";
 const MO = "2026-10-05";
@@ -364,4 +364,55 @@ test("Der Standardplan legt am Tag vor einer harten Einheit nur leichte Kraft (P
     }
   }
   assert.ok(leichtGesetzt > 0, "das Muster legt die Kraft vor eine harte Einheit — sonst prueft der Test nichts");
+});
+
+// ── AM FAHRTAG KEINE KRAFT (Entscheid Fynn, 22.12.2026) ─────────────────────
+//
+// Ein MX-Athlet fuhr am Nachmittag Motocross, und am Abend stand Kraft im Plan. Die Pruefung sagte
+// nichts dazu: ein Fahrtag zaehlte nicht als Reiz, und «am selben Tag danach» galt als richtig.
+const mx = (date, extra = {}) => z(date, "hit", "MX Fahrtag: Motos", { arbeitMin: 60, ...extra });
+
+test("Fahrtag: jede Krafteinheit am selben Tag ist ein Verstoss, auch leicht und auch nach dem Fahren", () => {
+  for (const kraft of [schwer(MI, { slot: "pm" }), leicht(MI, { slot: "pm" }), z(MI, "kraft", "Oberkörper und Rumpf", { slot: "am" })]) {
+    const v = kraftVerstoesse([mx(MI, { slot: "am" }), kraft], k());
+    assert.deepEqual(v.map((x) => [x.art, x.datum]), [["amFahrtag", MI]], kraft.title);
+    assert.equal(v[0].behebbar, true);
+  }
+  // Reine Beweglichkeit bleibt, und ohne Fahrt ist dieselbe Kraft in Ordnung.
+  assert.deepEqual(kraftVerstoesse([mx(MI), z(MI, "kraft", "Mobilität und Dehnen")], k()), []);
+  assert.deepEqual(kraftVerstoesse([locker(MI), leicht(MI)], k()), []);
+});
+
+test("Fahrtag: gefahren ist gefahren, auch wenn es nie im Plan stand; abgesagt ist kein Fahrtag", () => {
+  assert.deepEqual(kraftVerstoesse([leicht(MO)], k({ fahrtage: new Set([MO]) })).map((x) => x.art), ["amFahrtag"]);
+  assert.deepEqual(kraftVerstoesse([mx(MI, { outcome: "ausgefallen" }), leicht(MI)], k()), []);
+});
+
+test("Fahrtag: schwere Beinkraft in den 24 h davor ist ein Verstoss, leichte nicht, 48 h davor auch nicht", () => {
+  assert.deepEqual(kraftVerstoesse([schwer(DI), mx(MI, { slot: "am" })], k()).map((x) => [x.art, x.datum, x.reizDatum]), [["vorReiz", DI, MI]]);
+  assert.deepEqual(kraftVerstoesse([leicht(DI), mx(MI)], k()), []);
+  assert.deepEqual(kraftVerstoesse([schwer(MO), mx(MI)], k()), []);
+});
+
+test("Fahrtag: gestrichen wird nur freie Kraft, Vereinbartes geht als Frage an den Athleten", () => {
+  const frei = streicheKraftAmFahrtag([mx(MI, { slot: "am" }), schwer(MI, { slot: "pm" }), leicht(DO)], k());
+  assert.deepEqual(frei.zeilen.map((x) => x.date), [MI, DO]);
+  assert.deepEqual(frei.gestrichen, [{ datum: MI, vorher: "Krafttraining: Maximalkraft" }]);
+  const zeilen = [mx(MI, { slot: "am" }), leicht(MI, { slot: "pm", pinned: true })];
+  assert.equal(streicheKraftAmFahrtag(zeilen, k()).zeilen.length, 2);
+  const [v] = kraftVerstoesse(zeilen, k());
+  assert.equal(v.behebbar, false);
+  assert.match(v.athletenText, /Tag ohne Motorrad/);
+});
+
+test("Fahrtag: ein Kraftteil in der Fahreinheit zaehlt, Griffkraft und «statt Kraft» nicht", () => {
+  const arten = (title) => kraftVerstoesse([z(MI, "hit", title, { arbeitMin: 40 })], k()).map((x) => x.art);
+  assert.deepEqual(arten("MX Motos + Krafttraining"), ["amFahrtag"]);
+  assert.deepEqual(arten("MX Motos, Fokus Griffkraft"), []);
+  assert.deepEqual(arten("MX Motos statt Kraft"), []);
+});
+
+test("Fahrtag: der Auftrag an die Planung sagt es, aber nur, wer faehrt, liest es", () => {
+  assert.match(kraftAbstandAuftrag(k(), { mx: true }), /Fahrtag/);
+  assert.doesNotMatch(kraftAbstandAuftrag(k()), /Fahrtag/);
 });

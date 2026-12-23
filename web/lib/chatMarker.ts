@@ -291,8 +291,7 @@ export function leseMarker(inhalt: string, imFluss = false): MarkerErgebnis {
   //
   // Der Marker steht laut Anleitung am Ende der Nachricht — also genau dort,
   // wo max_tokens schneidet. Abgeschnittene Antworten sind in diesem Projekt
-  // keine Theorie (Session 37 drehte sich vollstaendig darum), und die
-  // Budget-Drossel senkt max_tokens ab 60 % zusaetzlich. Ein unterminiertes
+  // keine Theorie (Session 37 drehte sich vollstaendig darum). Ein unterminiertes
   // "[[" am Ende eines FERTIGEN Textes ist per Definition ein kaputter Marker
   // und niemals gewollter Inhalt.
   text = text.replace(RE_ANGEFANGEN, "");

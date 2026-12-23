@@ -194,10 +194,12 @@ export const STIL_TEXTE: Record<CoachStyle, string> = {
  * dass WEDER Text NOCH eine Aenderung ankam.
  */
 export const LAENGEN_TEXTE: Record<ReplyLength, string> = {
-  // Seit dem 30.10. mit "hoechstens" und ohne Zusatzthemen: gemessen seit dem
-  // Modellwechsel am 25.10. bekamen Konten auf "kurz" im Chat im Median 500 bis
-  // 700 Zeichen — sechs bis acht Saetze, ein Viertel weniger als "mittel".
-  kurz: `Fass dich knapp: hoechstens vier Saetze, ohne Vorrede, keine Aufzaehlungen. Nur was er gefragt hat — kein Beiwerk und keine Zusatzthemen.`,
+  // EINE MITTEILUNG, KEINE GRENZE (Fynn, 22.12.2026: "auch wenn jemand gesagt hat, fass dich
+  // kürzer, soll kein token limit herschen, sondern einfach eine mitteilung an den bot"). Vom
+  // 30.10. bis dahin stand hier "hoechstens vier Saetze ... Nur was er gefragt hat": wer zwei
+  // Tage umgeplant und eine Abmachung gespeichert hat, bringt das darin nicht unter, und das
+  // Weggelassene merkt niemand. Kuerzer heisst weniger Worte, nicht weniger Inhalt.
+  kurz: `Er will kuerzere Antworten: das Wesentliche, ohne Vorrede, ohne Aufzaehlungen, kein Beiwerk, keine Zusatzthemen. Eine feste Zahl an Saetzen gibt es nicht — Geaendertes, Gespeichertes, Abmachungen, Warnungen und noetige Rueckfragen laesst du nie weg.`,
   mittel: `Laenge nach Frage, kein Limit und kein Aufblasen.`,
   lang: `Nimm dir Raum. Erklaer das Warum hinter deiner Empfehlung, ordne ein, und geh auf das ein, was er zwischen den Zeilen fragt — aber kein Fuellmaterial: jeder Satz muss etwas sagen.`,
 };
@@ -455,16 +457,16 @@ export function satzzahlFuer(
   if (art === "kurznachricht") {
     // Nach dem Training: eine Push-Nachricht, die auf den Sperrbildschirm
     // passen soll. Die Spanne ist deshalb enger als beim Morgengruss.
-    if (length === "kurz") return "zwei bis vier Saetze";
+    if (length === "kurz") return "kurz, nur das Wesentliche, in wenigen Saetzen";
     if (length === "lang") return "sechs bis neun Saetze";
     return "drei bis sechs Saetze";
   }
   if (!mitEssen) {
-    if (length === "kurz") return "Drei bis fuenf Saetze — die Morgenzahlen gehoeren trotzdem vollstaendig hinein";
+    if (length === "kurz") return "Kurz und ohne Beiwerk, er will knappe Nachrichten — die Morgenzahlen gehoeren trotzdem vollstaendig hinein";
     if (length === "lang") return "Acht bis zwoelf Saetze";
     return "Vier bis acht Saetze";
   }
-  if (length === "kurz") return "Vier bis sechs Saetze — die Morgenzahlen gehoeren trotzdem vollstaendig hinein";
+  if (length === "kurz") return "Kurz, er will knappe Nachrichten — die Morgenzahlen gehoeren trotzdem vollstaendig hinein";
   if (length === "lang") return "Zehn bis vierzehn Saetze";
   return "Sechs bis zehn Saetze";
 }
@@ -493,7 +495,7 @@ export function satzzahlFuer(
 export function schlussErinnerung(length: ReplyLength): string {
   const laenge =
     length === "kurz"
-      ? "Laenge: kurz — hoechstens vier Saetze, ohne Vorrede und ohne Aufzaehlung."
+      ? "Laenge: eingestellt ist kurz, weil er das frueher so wollte. Das Wesentliche, ohne Vorrede und ohne Aufzaehlung — aber was du geaendert oder gespeichert hast, eine Abmachung und eine Warnung stehen immer drin."
       : length === "lang"
         ? "Laenge: ausfuehrlich ist erlaubt, aber jeder Satz traegt etwas."
         : "Laenge: so lang, wie die Frage es verlangt — eine einfache Frage bekommt eine kurze Antwort.";

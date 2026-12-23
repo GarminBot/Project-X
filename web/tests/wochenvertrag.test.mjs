@@ -319,8 +319,10 @@ test("der Auftrag des Neuaufbaus nennt je Woche die Zahl — und sagt, dass Kraf
 
 test("das Netz gibt nie eine Qualitaetseinheit her — auch nicht, wenn sie als z1z2 getippt ist (MX) —, und nie eine ohne Dauer oder eine ausgefallene", () => {
   // Die Bilanz zaehlt eine MX-Einheit als Qualitaet, egal wie das Modell sie getippt hat. Das Netz fragte das nicht.
-  const istQualitaet = (r) => r.sessionTyp === "hit" || r.sessionTyp === "schwelle" || /moto/i.test(r.title);
-  const mx = OHNE_KRAFT.map((r) => (r.date === TAGE[6] ? z(TAGE[6], "z1z2", { title: "Moto Balm", durationMin: 40 }) : r));
+  // Der Titel nennt das Motorrad absichtlich nicht: an einem Fahrtag traegt das Netz seit dem 22.12.2026
+  // ohnehin nie Kraft ein (eigener Test unten), hier geht es um die Frage istQualitaet allein.
+  const istQualitaet = (r) => r.sessionTyp === "hit" || r.sessionTyp === "schwelle" || /kiesgrube/i.test(r.title);
+  const mx = OHNE_KRAFT.map((r) => (r.date === TAGE[6] ? z(TAGE[6], "z1z2", { title: "Kiesgrube Balm", durationMin: 40 }) : r));
   assert.equal(kraftNetzTag(bilanz(mx)[0]).datum, TAGE[6], "ohne die Frage waere der Moto-Tag (40 Min) die kuerzeste lockere Einheit");
   const [b] = bilanz(mx, { istQualitaet });
   assert.ok(!b.netz.some((x) => x.datum === TAGE[6]), "der Moto-Tag wird nicht hergegeben");
@@ -328,7 +330,7 @@ test("das Netz gibt nie eine Qualitaetseinheit her — auch nicht, wenn sie als 
 
   // Der Tag davor bleibt kraftfrei: Moto am Donnerstag, alle anderen kurzen Einheiten sind lang gemacht.
   const moDo = OHNE_KRAFT.map((r) =>
-    r.date === TAGE[3] ? z(TAGE[3], "z1z2", { title: "Moto Balm", durationMin: 55 }) : r.date === TAGE[0] || r.date === TAGE[6] ? { ...r, durationMin: 90 } : r,
+    r.date === TAGE[3] ? z(TAGE[3], "z1z2", { title: "Kiesgrube Balm", durationMin: 55 }) : r.date === TAGE[0] || r.date === TAGE[6] ? { ...r, durationMin: 90 } : r,
   );
   assert.deepEqual(bilanz(moDo, { istQualitaet })[0].netz, [], "Mi (50 Min) laege direkt vor dem Moto-Tag");
   assert.equal(kraftNetzTag(bilanz(moDo)[0]).datum, TAGE[2], "ohne die Frage waere es der Mittwoch");
@@ -339,6 +341,25 @@ test("das Netz gibt nie eine Qualitaetseinheit her — auch nicht, wenn sie als 
   // Eine als ausgefallen gemeldete Einheit ist kein Platz, an dem etwas "ersetzt" wird.
   const ausgefallen = OHNE_KRAFT.map((r) => (r.date === TAGE[6] ? { ...r, outcome: "ausgefallen" } : r));
   assert.ok(!bilanz(ausgefallen)[0].netz.some((x) => x.datum === TAGE[6]));
+});
+
+test("das Netz traegt nie Kraft an einem Fahrtag ein, am Vorabend nur die leichte Fassung und zuletzt (Fynn, 22.12.2026)", () => {
+  // Der Moto-Tag waere mit 40 Minuten die kuerzeste lockere Einheit der Woche.
+  const mx = OHNE_KRAFT.map((r) => (r.date === TAGE[6] ? z(TAGE[6], "z1z2", { title: "Moto Balm", durationMin: 40 }) : r));
+  const netz = bilanz(mx)[0].netz;
+  assert.ok(netz.length > 0, "es gibt einen anderen Platz");
+  assert.ok(!netz.some((x) => x.datum === TAGE[6]), "nie am Fahrtag");
+  // Gefahren, ohne dass es im Plan stand (aufgezeichnet oder Rennen): derselbe Schutz.
+  const ohneMoto = OHNE_KRAFT.map((r) => (r.date === TAGE[6] ? { ...r, durationMin: 40 } : r));
+  assert.ok(bilanz(ohneMoto)[0].netz.some((x) => x.datum === TAGE[6]), "Gegenprobe: ohne Fahrt ist der Tag ein Platz");
+  assert.ok(!bilanz(ohneMoto, { fahrtage: new Set([TAGE[6]]) })[0].netz.some((x) => x.datum === TAGE[6]));
+  // Bleibt nur der Tag davor, ist es die leichte Fassung.
+  const nurDavor = OHNE_KRAFT.map((r) =>
+    r.date === TAGE[3] ? z(TAGE[3], "z1z2", { title: "Moto Balm", durationMin: 55 }) : r.date === TAGE[0] || r.date === TAGE[6] ? { ...r, durationMin: 90 } : r,
+  );
+  const letzter = kraftNetzTag(bilanz(nurDavor)[0]);
+  assert.equal(letzter.datum, TAGE[2]);
+  assert.equal(letzter.vorSchwelle, true, "vor dem Fahren nur leicht");
 });
 
 test("eine VEREINBARTE Qualitaetszahl bindet auch nach unten — der Standardwert bleibt ein Hinweis", () => {

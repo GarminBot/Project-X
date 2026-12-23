@@ -34,7 +34,8 @@ import { meldeAthleten } from "./athletenMeldung";
 import { getFundamentEinhaltung } from "./plan";
 import { reizVerlauf } from "./reiz";
 import { ladeReizDaten } from "./reizDatenLaden";
-import { krankheitAus, krankheitsTage } from "./krankheit";
+import { krankheitsTage } from "./krankheit";
+import { ladeKrankheitsLage } from "./krankheitLaden";
 import { sichtbareSchwellen } from "./thresholds";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { shiftIsoDate, zurichDayKey } from "./time";
@@ -79,12 +80,14 @@ export async function pflegeFundament(
 
     const aktivitaeten = a.aktivitaeten ?? (await getActivities(userId, LAST_ZEILEN));
     const einheiten = mergeDuplicateActivities(aktivitaeten, profile.sourcePriority ?? undefined);
-    const [einhaltung, reizDaten, gesundheit] = await Promise.all([
+    const [einhaltung, reizDaten, gesundheit, krankheit] = await Promise.all([
       getFundamentEinhaltung(userId, aktivitaeten, heute),
       ladeReizDaten(userId, profile.performanceSettings, heute, profile.sourcePriority),
       // Ueber das Fenster der Kriterien und drei Tage danach (Kriterium 3: "ohne
-      // Krankheitswarnung danach"); der Waechter liest daraus nur die letzten Tage.
+      // Krankheitswarnung danach").
       getHealthMetrics(userId, GESUNDHEIT_TAGE).catch(() => []),
+      // Fuer den Waechter: ist heute noch etwas offen?
+      ladeKrankheitsLage(userId, heute).catch(() => null),
     ]);
     const lage: FundamentLage = fundamentLage({
       eintrag: profile.fundament ?? null,
@@ -174,7 +177,7 @@ export async function pflegeFundament(
             ersteEinheit: reizDaten.ersteEinheit,
           })
         : null,
-      krank: krankheitAus(gesundheit, heute).lage !== "keine",
+      krank: krankheit != null && krankheit.lage !== "keine",
       pause: wiedereinstiegAus(einheiten.map((e) => e.date), heute).lage !== "keiner",
       belastungsWarnung: a.belastungsWarnung,
       verlaengert: lage.verlaengertBis != null,

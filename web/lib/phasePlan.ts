@@ -13,6 +13,7 @@ import { schluesselVorhanden, type SystemBlock } from "./llm/aufruf";
 import { strukturierterAufruf } from "./llm/strukturiert";
 import type { WatchSport } from "@/db/schema";
 import { frameworkDocFuerPlanung } from "./frameworkDoc";
+import { planAuswahlAus, regelnAuswahl, type PlanAuswahl } from "./planAuswahl";
 import { INTERNE_GRUNDLAGEN_KURZ } from "./internesWissen";
 import { DETAIL_REGEL } from "./nurAusfuehrung";
 import { leseVerbrauch } from "./pricing";
@@ -275,12 +276,12 @@ const MIN_FRIST_MS = 15_000;
  * vergleicht Bytes. Heute ruft ihn nur noch bauePlanRequest; der Block ist
  * gemessen 77 % des Plan-Inputs.
  */
-export function planSystemRahmen(): string {
-  return `Du bist ein erfahrener Trainingscoach und erstellst datierte Trainingsplaene.
+export function planSystemRahmen(auswahl?: PlanAuswahl | null): string {
+  return regelnAuswahl(`Du bist ein erfahrener Trainingscoach und erstellst datierte Trainingsplaene.
 
 Verbindliche fachliche Grundlage — halte dich daran, das ist das Trainingskonzept dieses Athleten:
 <trainingswissenschaft>
-${frameworkDocFuerPlanung()}
+${frameworkDocFuerPlanung(auswahl)}
 </trainingswissenschaft>
 
 Regeln:
@@ -325,7 +326,7 @@ Regeln:
 - ZWEI EINHEITEN AM SELBEN TAG (Abschnitt 8.4): zwei Eintraege mit demselben date, einer mit slot "am" und einer mit slot "pm". PLANE SIE, wenn einer dieser Faelle vorliegt — dann sind sie kein Sonderfall, sondern die richtige Loesung: der Athlet hat sie ausdruecklich gewuenscht (steht dann in den Anweisungen oder im Gedaechtnis); an dem Tag liegt ein fester Abendtermin (Vereinstraining) und morgens ist Platz fuer eine eigene Einheit; das Wochenbudget passt sonst nicht in die verfuegbaren Tage; Trainingslager. Ohne einen dieser Gruende bleibt es bei einer Einheit pro Tag. NIE zwei Einheiten an einem Tag, fuer den das Wochenskelett "hoechstens EINE Einheit" sagt — auch dann nicht, wenn das Wochenbudget sonst nicht aufgeht; dann bleibt die Woche darunter, und eine gekoppelte Einheit ("Kraft, danach Ride") steht in EINEM Eintrag. Und NIE etwas vormittags (slot "am", startTime vor 12:00) an einem Tag mit "nie vormittags". Steht im Skelett fuer einen Wochentag ein am/pm-Paar, sind es an diesem Wochentag in JEDER Woche zwei Eintraege. Regeln, die dabei gelten: mind. 6-8 h Abstand (ein AM/PM-Split erfuellt das von selbst); ist eine der beiden die Prioritaets-Einheit der Woche (Schwelle oder HIT), gehoert sie ZUERST am Tag — vorermuedete Beine durch vorheriges Krafttraining verschlechtern die Qualitaet der intensiven Einheit nachweislich; Standardmuster sonst Ausdauer morgens, Athletik abends; im detail der Abendeinheit steht "Davor eine vollstaendige Mahlzeit mit Kohlenhydraten und Protein" (ohne Verweis auf die andere Einheit). Fuer EINSTEIGER planst du NIE zwei Einheiten an einem Tag.
 - sessionTyp: setze ihn fuer JEDE Einheit ehrlich — er entscheidet spaeter, wie stark sie bei schlechten Erholungswerten zurueckgenommen werden darf. Eine als z1z2 deklarierte Einheit bleibt fast immer unangetastet; deklarierst du eine harte Einheit faelschlich als z1z2, faellt der Schutz weg. Ein fest verankerter externer Termin ist "fix", nicht "z1z2".
 - MX (Motocross): ein Trainingstag ist eine MOTO-SERIE, kein Zeitblock — 3-4 Motos a 15-30 Min mit Pausen dazwischen (R-48). Grund ist die Praxis: lange Anfahrt, Motorrad-Vorbereitung, Betreuer-Logistik — wer einmal an der Strecke ist, faehrt nicht 30 Minuten. Fuer die Streckenzeit gibst du KEINE Zone und keinen Pulsbereich vor (16.4.1: es gibt kein Z1/Z2 auf der Strecke), sondern Anzahl und Dauer der Motos. Fuer die Rad-/Lauf-Grundlage desselben Athleten planst du dagegen ganz normal mit Zonen.
-- watchEligible: Regelfall true fuer JEDE selbst geplante Einheit, unabhaengig von der Trainingsart — waehle watchSport passend (running, cycling, swimming, walking, hiking, strength, cardio, hiit, yoga, pilates, rowing, elliptical, other). Nur Ruhetage und fest verankerte externe Termine (Vereins-/Mannschaftstraining) sind false. Die Schrittfolge fuer die Uhr erzeugst du hier NICHT — sie entsteht spaeter aus deinem 'detail'-Text. Schreib 'detail' deshalb so, dass die Struktur daraus eindeutig hervorgeht (Aufwaermen, Hauptteil mit Wiederholungen und Pausen, Auslaufen — mit Dauern oder Distanzen).`;
+- watchEligible: Regelfall true fuer JEDE selbst geplante Einheit, unabhaengig von der Trainingsart — waehle watchSport passend (running, cycling, swimming, walking, hiking, strength, cardio, hiit, yoga, pilates, rowing, elliptical, other). Nur Ruhetage und fest verankerte externe Termine (Vereins-/Mannschaftstraining) sind false. Die Schrittfolge fuer die Uhr erzeugst du hier NICHT — sie entsteht spaeter aus deinem 'detail'-Text. Schreib 'detail' deshalb so, dass die Struktur daraus eindeutig hervorgeht (Aufwaermen, Hauptteil mit Wiederholungen und Pausen, Auslaufen — mit Dauern oder Distanzen).`, auswahl);
 }
 export function bauePlanRequest(
   athleteContext: string,
@@ -425,7 +426,8 @@ export function bauePlanRequest(
         // als der Preis. Vorher plante das Modell aus einer ~15-zeiligen
         // Zusammenfassung plus eigenem Weltwissen — genau deshalb passte
         // der Plan nicht zum Dokument des Athleten.
-        text: planSystemRahmen(),
+        // Seit dem 22.12.2026 nur die Kapitel, die diesen Athleten betreffen (lib/planAuswahl.ts).
+        text: planSystemRahmen(planAuswahlAus(athleteContext)),
         // KEIN cache_control mehr — dieselbe Begruendung wie in lib/briefing.ts:
         // ein Breakpoint lohnt nur, wo derselbe Praefix innerhalb der Frist ein
         // zweites Mal vorkommt.

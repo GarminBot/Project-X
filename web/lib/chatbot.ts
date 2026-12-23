@@ -42,6 +42,7 @@ import {
 import type { WerkzeugErgebnis } from "./engines/speicherBehauptung";
 import { speicherStandFuer } from "./speicherStand";
 import { FORMAT_KURZ } from "./textFormat";
+import { merkeLaengenWunsch } from "./laengenWunsch";
 import {
   appendUserNote,
   coachTools,
@@ -336,6 +337,9 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   // Vorgezogen: das Routing braucht die Engine-Einstellung (Werkzeug-Nachladen).
   // ladeEngineSettings cached 60 Sekunden, der fruehere Aufruf kostet nichts.
   const cfgEngines = await ladeEngineSettings();
+
+  // «Fass dich kürzer» gilt schon fuer diese Antwort: gespeichert, bevor das Profil geladen wird.
+  await merkeLaengenWunsch(userId, userText);
 
   const [profile, activities, healthDays, zyklusTage, races, rawHistory, memory, garminRow, verbundeneApps, zyklusMarker, rennserien] = await Promise.all([
     getAthleteProfile(userId),

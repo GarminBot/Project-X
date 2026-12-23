@@ -186,13 +186,17 @@ export function renntageDerSerie(
  * So Erholung, Mo Haupt-Fahrtag, Di 2. Fahrtag + Kraft, Mi Rad, Do kurz und scharf,
  * Fr Reise/Ruhe, Sa Rennen. Relativ zum Renntag gilt dieselbe Folge auch fuer ein
  * Rennen am Sonntag — in der Schweiz der Regelfall.
+ *
+ * ABWEICHUNG VOM DOKUMENT (Entscheid Fynn, 22.12.2026): dort steht die Kraft-Erhaltung am
+ * 2. Fahrtag. Seit «keine Kraft am Fahrtag» fuer alle MX-Athleten gilt (KRAFT_FAHRTAG_REGEL),
+ * liegt sie am Rad-Tag danach. Die Auslegung steht auch im Trainingsdokument unter 16.4.11.
  */
 const SCHABLONE: readonly string[] = [
   "RENNEN — der Spitzenreiz der Woche (Belastung mit dem Rennaufschlag, R-49)",
   "Reise, Ruhe oder kurze Aktivierung",
   "kurz und scharf: Sprints und Starts, wenige Runden — eingestellt, aber nicht ermuedet",
-  "Rad Z1/Z2 zur Absorption, kein Qualitaetsreiz",
-  "2. Fahrtag: Motos und Technik, Qualitaet vor Umfang — dazu die EINE Kraft-Erhaltungseinheit der Woche",
+  "Rad Z1/Z2 zur Absorption, kein Qualitaetsreiz — dazu die EINE Kraft-Erhaltungseinheit der Woche: Oberkoerper und Rumpf, Beine nur leicht, weil am Tag danach gefahren wird",
+  "2. Fahrtag: Motos und Technik, Qualitaet vor Umfang — keine Kraft an diesem Tag",
   "Haupt-Fahrtag: laengere Motos und Streckenarbeit, solange die Erholung frisch ist",
   "Reise oder komplette Erholung nach dem Rennen",
 ];
@@ -232,6 +236,16 @@ export function serieDerWoche(serien: readonly RennserieMarker[], montag: string
   return serien.find((s) => serienTageInWoche(s, montag, sonntag) >= 4) ?? null;
 }
 
+/**
+ * Kraft und Fahrtag in Worten (Entscheid Fynn, 22.12.2026) — EINE Fassung fuer den Chat, den
+ * Neuaufbau und das Edit-Werkzeug. Gerechnet wird sie in lib/kraftAbstand.ts; hier steht sie,
+ * weil jenes Modul dieses laedt und nicht umgekehrt.
+ */
+export const KRAFT_FAHRTAG_REGEL =
+  "Am Fahrtag (Motocross, Training wie Rennen) steht KEINE Kraft, auch keine leichte und auch nicht nach dem Fahren; reine Mobilitaet ist erlaubt. " +
+  "Schwere Beinkraft steht nie in den 24 h vor einem Fahrtag. Die Kraft der Woche liegt auf einem Tag ohne Motorrad: " +
+  "Oberkoerper und Rumpf duerfen am Tag davor stehen, die Beine dann nur leicht.";
+
 const FRISCHE =
   "FRISCHE-HIERARCHIE (verbindlich): intensives Fahren nie in ermuedetem Zustand — das ist ein Sturzrisiko, nicht nur ein Qualitaetsproblem. " +
   "Support-Training absorbiert Resterschoepfung, nie umgekehrt: nach harter Kraft ist lockeres Rad vertretbar, aber kein Fahrtag direkt nach einer harten " +
@@ -266,8 +280,8 @@ export function rennserieBlock(
       `AKTIV: Rennserie ${mitId(s)}, Woche ${lage.woche} von ${lage.wochen} (erstes Rennen ${kurz(s.von)}, letztes ${kurz(s.bis)}). ` +
       (naechstes ? `Naechstes Serienrennen: ${kurz(naechstes)}. ` : `Kein weiteres Serienrennen eingetragen — frag nach den Renndaten, die Schablone haengt an ihnen. `) +
       `Der 3:1-Zyklus ist AUSGESETZT: keine Blockwoche, keine Deload- oder Testwoche, kein Taper und kein Sharpening je Rennen, kein CTL-Aufbau — Ziel ist Erhalt und Frische. ` +
-      `Wochenschablone, gezaehlt vom Rennen aus: Rennen; Tag danach Reise/Erholung; dann Haupt-Fahrtag (laengere Motos); 2. Fahrtag (Motos/Technik) mit der einen Kraft-Erhaltungseinheit; ` +
-      `Rad Z1/Z2; kurz und scharf (Sprints, Starts); Vortag Reise/Ruhe/Aktivierung. Kraft nur Erhalt. ` +
+      `Wochenschablone, gezaehlt vom Rennen aus: Rennen; Tag danach Reise/Erholung; dann Haupt-Fahrtag (laengere Motos); 2. Fahrtag (Motos/Technik); ` +
+      `Rad Z1/Z2 mit der einen Kraft-Erhaltungseinheit (Oberkoerper, Rumpf, Beine leicht); kurz und scharf (Sprints, Starts); Vortag Reise/Ruhe/Aktivierung. Kraft nur Erhalt. ` +
       `Liegen mehr als sieben Tage zwischen zwei Rennen: nach dem Erholungstag Erhalt und Frische ohne feste Rolle, die Schablone gilt fuer die fuenf Tage vor dem naechsten Rennen.\n${FRISCHE}` +
       (kommendZeile ? `\n${kommendZeile}` : "")
     );

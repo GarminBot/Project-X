@@ -61,7 +61,7 @@ import { beanspruchePlanAnstoss, ladeAnstossLage, PLAN_SPERRE_GILT_MS, vermerkeP
 import { ANSTOSS_TAKT_MS, ANSTOSS_WARTEN_MAX_MS, naechsterAnstossSchritt, nimmAnstossAuf, type OffenerAnstoss } from "./planAnstoss";
 import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
 import { baueWochenKontext } from "./planPruefKontext";
-import { abstandKontextAus, abstandZeilen, kraftKontextAus, umfangKontextAus, wochenBilanzenFuer, type PruefKontext } from "./planSanity";
+import { abstandKontextAus, abstandZeilen, kraftKontextAus, makroBefundeFuer, umfangKontextAus, wochenBilanzenFuer, type PruefKontext } from "./planSanity";
 import { nenntEntlastung, umfangAuftrag, umfangsVerstoesse } from "./wochenumfang";
 import { abstandAuftrag, abstandsVerstoesse } from "./harteTage";
 import { kraftAbstandAuftrag, kraftVerstoesse } from "./kraftAbstand";
@@ -74,12 +74,17 @@ import { pflichtterminAuftrag, pflichtterminBefunde } from "./pflichttermin";
 import { familienAuftrag } from "./einheitenFamilien";
 import { MX_PLAN_B_AUFTRAG } from "./fahrtagPlanB";
 import { fahrtagTrotzAbsage, verfuegbarkeitAuftrag, verfuegbarkeitGeaendertAm } from "./verfuegbarkeit";
+import { chatAuftragFuer } from "./chatAuftrag";
+import { festeRegelnAuftrag, regelVerstoesse } from "./festeRegelnPruefung";
+import { makroplanAuftrag } from "./makroplan";
 import { blockmodellAm, katalogAm, wirksameBlockOption, type BlockOption } from "./grundmodell";
-import { netzFuerNeuaufbau } from "./wochenvertragNetz";
+import { lockerStattHart, netzFuerNeuaufbau } from "./wochenvertragNetz";
 import { aktiveTerminTage, decktTerminAb, istAktiv } from "./partnerTermine";
 import { rennserieAuftrag, rennserieBefunde } from "./rennserie";
 import { phasenTextOhneWiedereinstieg } from "./engines/phasenBehauptung";
 import { krankheitAus } from "./krankheit";
+import { ladeKrankheitsLage } from "./krankheitLaden";
+import { imTrainingsstopp, krankheitsAuftrag, krankheitsVerstoesse, wendeKrankheitAn } from "./krankheitSperre";
 import { beschwerdenAuftrag, normalisiereBeschwerden, sperreAus, sperrVerstoesseImVorschlag, wendeSperreAn } from "./beschwerden";
 import { sportwechselAuftragFuer } from "./sportwechsel";
 import { setzeSperreDurch, sperrLageFuer } from "./beschwerdenAblauf";
@@ -479,6 +484,41 @@ export function kraftVerstoesseImVorschlag(
   return kraftVerstoesse(zeilen, k)
     .filter((v) => v.behebbar)
     .map((v) => v.text);
+}
+
+/**
+ * Was im Vorschlag gegen eine feste Regel des Athleten oder gegen den abgemachten Makroplan
+ * steht (lib/festeRegeln.ts, lib/makroplan.ts) — fuer den Zweitversuch, auf dem Endzustand
+ * gezaehlt. Was fest steht, kann ein zweiter Versuch nicht beheben und zaehlt nicht.
+ */
+export function regelVerstoesseImVorschlag(
+  vorschlag: VorschlagTag[],
+  vereinbart: VereinbarterTag[],
+  skelett: TrainingSkeleton | null | undefined,
+  level: Level,
+  norm: VorschlagNorm,
+  kontext: PruefKontext,
+): string[] {
+  if (!skelett?.festeRegeln?.length && !skelett?.makroplan) return [];
+  const heute = kontext.wochen?.heute;
+  if (!heute) return [];
+  const zeilen = normalisiereVorschlag(vorschlag, vereinbart, skelett, level, norm).map((w) => ({
+    date: w.date,
+    title: w.title,
+    detail: w.detail,
+    durationMin: w.durationMin,
+    arbeitMin: w.arbeitMin,
+    sessionTyp: w.sessionTyp,
+    slot: w.slot,
+    startTime: w.startTime,
+    pinned: w.id != null,
+  }));
+  return [
+    ...regelVerstoesse(abstandZeilen(zeilen, kontext), skelett.festeRegeln, { heute, fahrtage: kontext.wochen?.fahrtage })
+      .filter((v) => !v.fest)
+      .map((v) => v.text),
+    ...makroBefundeFuer(zeilen, { ...kontext, skelett }).map((b) => b.text),
+  ];
 }
 
 /**
@@ -2435,6 +2475,7 @@ async function neuplanungAusfuehren(
   // Abgefangen: der Wochenvertrag ist eine Zugabe zum Plan, kein Teil davon. Wirft
   // seine Rechnung, entsteht der Plan ohne ihn — das Netz in wendePlanAn faengt
   // seinen eigenen Fehler ohnehin ab.
+  const krankheit = krankheitAus(healthDays, today);
   let wochenKontext: ReturnType<typeof baueWochenKontext> | null = null;
   let wochenAuftrag = "";
   try {
@@ -2447,7 +2488,7 @@ async function neuplanungAusfuehren(
       heute: today,
       vergangen: oldWorkouts.filter((w) => w.date < fenster.von),
       aktivitaeten: activities,
-      krank: krankheitAus(healthDays, today).lage !== "keine",
+      krank: krankheit.lage !== "keine",
       terminTage: aktiveTerminTage(gemeinsameTermine),
       rennserien,
     });
@@ -2473,7 +2514,7 @@ async function neuplanungAusfuehren(
     }
     // Schwere Beinkraft nie in den 24 h vor einer harten Einheit (lib/kraftAbstand.ts).
     const kraftK = kraftKontextAus(wochenKontext.kontext);
-    if (kraftK) wochenAuftrag += kraftAbstandAuftrag(kraftK);
+    if (kraftK) wochenAuftrag += kraftAbstandAuftrag(kraftK, { mx: profile.sport === "mx" });
     // Der Wochenumfang aus dem Ist: Schnitt, Grenze je Woche, Entlastung (lib/wochenumfang.ts).
     const umfangK = umfangKontextAus(wochenKontext.kontext);
     if (umfangK) wochenAuftrag += umfangAuftrag(umfangK, fenster.von, fenster.bis, profile.weeklyGoalHours);
@@ -2499,6 +2540,13 @@ async function neuplanungAusfuehren(
     wochenKontext = null;
     wochenAuftrag = "";
   }
+  // Was die beiden in den letzten Tagen abgemacht haben, woertlich (lib/chatAuftrag.ts) — nach
+  // dem catch, damit es auch ohne rechenbaren Wochenvertrag dasteht.
+  wochenAuftrag += await chatAuftragFuer(userId, profile.timezone);
+  // Der Makroplan und die festen Regeln: ans Ende, wo ein Modell sie am ehesten haelt. Beide prueft
+  // der Code nach dem Vorschlag, und die Regeln setzt er vor dem Schreiben selbst durch.
+  wochenAuftrag += makroplanAuftrag(profile.trainingSkeleton?.makroplan, fenster.von, fenster.bis);
+  wochenAuftrag += festeRegelnAuftrag(profile.trainingSkeleton?.festeRegeln, fenster.von, fenster.bis);
   const context =
     basisKontext +
     // Ein Sportartwechsel der letzten 28 Tage (lib/sportwechsel.ts): der Grund des
@@ -2516,7 +2564,9 @@ async function neuplanungAusfuehren(
     wochenAuftrag +
     // Gemeldete Beschwerden (lib/beschwerden.ts) ganz zuletzt: was sie sperren, gilt fuer
     // jeden Tag dieses Plans — und der Code ersetzt, was der Vorschlag trotzdem bricht.
-    beschwerdenAuftrag(profile.beschwerden, today);
+    beschwerdenAuftrag(profile.beschwerden, today) +
+    // Eine offene Krankheit (lib/krankheitSperre.ts), ebenso: Auftrag, Zweitversuch, Netz.
+    krankheitsAuftrag(krankheit, today);
 
   // ── NOTBREMSE ────────────────────────────────────────────────────────────
   //
@@ -2643,6 +2693,8 @@ async function neuplanungAusfuehren(
         return [
           ...vereinbarungsVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm)
             .filter((v) => !istWeicherVerstoss(v.art) || !(wochenKontext?.wenigerBegruendetAm(v.datum) ?? false))
+            // Ruhe im Trainingsstopp ist richtig, auch an einem Tag ohne vereinbarten Ruhetag.
+            .filter((v) => v.art !== "ruhetag" || !imTrainingsstopp(krankheit, v.datum, today))
             .map((v) => v.text),
           ...(wochenKontext ? wochenLueckenImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),
           // Abstand geht vor Anzahl: zwei harte Tage zu dicht beieinander, soweit die
@@ -2650,6 +2702,8 @@ async function neuplanungAusfuehren(
           ...(wochenKontext ? abstandsVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),
           // Schwere Beinkraft vor einer harten Einheit, an Folgetagen oder zu oft (lib/kraftAbstand.ts).
           ...(wochenKontext ? kraftVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),
+          // Feste Regeln des Athleten und der abgemachte Makroplan (lib/festeRegeln.ts, lib/makroplan.ts).
+          ...(wochenKontext ? regelVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),
           // Der Wochenumfang aus dem Ist und die Entlastung, auch die nur so genannte (lib/wochenumfang.ts).
           ...(wochenKontext ? umfangsVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext, r.currentPhase?.label) : []),
           // Eine harte Einheit des Modells ohne Arbeitszeit (Pflichtfeld, 6.4) — nur, was
@@ -2668,6 +2722,8 @@ async function neuplanungAusfuehren(
           // ersetzte sie vor dem Schreiben ohnehin — der zweite Versuch gibt dem Coach die
           // Gelegenheit, die Woche selbst ohne die Sportart zu gestalten.
           ...sperrVerstoesseImVorschlag(verschmelzeMitPins(r.workouts, gepinnt), profile.beschwerden, { heute: today, hauptsport: profile.sport }),
+          // Training trotz offener Krankheit (lib/krankheitSperre.ts) — auch das ersetzt der Code sonst selbst.
+          ...krankheitsVerstoesse(verschmelzeMitPins(r.workouts, gepinnt), krankheit, { heute: today, heuteTrainiert: activities.some((a) => a.date === today) }),
           // R-85 (Frische-Hierarchie, Dirt-Bike-Pause), nur bei MX: gezaehlt wird, was ein
           // zweiter Versuch beheben kann. Vereinbarte Zeilen, feste Termine und die Einheit
           // einer Verabredung bleiben stehen — stehen beide Seiten fest, meldet es /plan.
@@ -3393,6 +3449,19 @@ export async function wendePlanAn(
       // Der bezahlte Plan geht nicht verloren: setzeSperreDurch prueft nach dem Schreiben.
       console.error(`Plan ${userId}: Beschwerden-Sperre vor dem Schreiben fehlgeschlagen:`, err);
     }
+  }
+  // Dieselbe Zusage fuer eine offene Krankheit (lib/krankheitSperre.ts), zuletzt: ein
+  // Trainingsstopp geht jeder Ersatzeinheit vor. Vereinbarte Zeilen (id) bleiben.
+  try {
+    const krankheit = await ladeKrankheitsLage(userId, today);
+    if (krankheit.lage !== "keine") {
+      const heuteTrainiert = (await getActivities(userId, 10)).some((a) => a.date === today);
+      const sperre = wendeKrankheitAn(normalisiert, krankheit, { heute: today, heuteTrainiert, locker: lockerStattHart });
+      normalisiert = sperre.zeilen;
+      if (sperre.geaendert.length > 0) console.warn(`Plan ${userId}: Krankheit offen — ${sperre.geaendert.join(" | ")}`);
+    }
+  } catch (err) {
+    console.error(`Plan ${userId}: Krankheits-Sperre vor dem Schreiben fehlgeschlagen:`, err);
   }
   if (netz.eingetragen.length > 0) console.log(`Plan ${userId}: Kraft-Netz — ${netz.eingetragen.join(", ")}.`);
   // Protokolliert, wie der Auftrag es verlangt: ein Verstoss gegen den Abstand harter
