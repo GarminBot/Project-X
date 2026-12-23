@@ -27,9 +27,38 @@ test("Volumen, Distanz und Prozent", () => {
   // Std/Min statt Dezimalstunde: "1.5" war die Angabe, die niemand im Kopf umrechnet.
   assert.equal(vol.wert, "1 Std 30 Min");
   assert.equal(vol.delta, "+50 %");
-  const dist = v.kennzahlen.find((k) => k.label === "Distanz");
+  const dist = v.kennzahlen.find((k) => k.label === "Distanz Laufen");
   assert.equal(dist.wert, "15.0");
   assert.equal(dist.vorher, "war 10.0 km");
+});
+
+test("Distanz zaehlt nur eine Sportart: Rad- und Laufkilometer werden nie addiert (R-153)", () => {
+  const woche = [
+    a("2026-09-01", { distanceKm: 12 }),
+    a("2026-08-31", { type: "cycling", title: "Ausfahrt", distanceKm: 64 }),
+    a("2026-08-25", { distanceKm: 10 }),
+    a("2026-08-24", { type: "cycling", title: "Ausfahrt", distanceKm: 50 }),
+  ];
+  const kacheln = (o) => baueWochenvergleich(woche, heute, o).kennzahlen.filter((k) => k.einheit === "km");
+  assert.deepEqual(kacheln().map((k) => [k.label, k.wert, k.vorher]), [["Distanz Laufen", "12.0", "war 10.0 km"]]);
+  assert.deepEqual(kacheln({ reihenfolge: ["rad", "lauf"] }).map((k) => [k.label, k.wert, k.vorher]), [["Distanz Rad", "64.0", "war 50.0 km"]]);
+});
+
+test("Analyse: ueber mehreren Sportarten steht keine Kilometersumme, bei Zeit schon", async () => {
+  const { readFileSync } = await import("node:fs");
+  const quelle = readFileSync(new URL("../components/analytics/klartext/Wochenbalken.tsx", import.meta.url), "utf8");
+  // Die Regel ist eine reine Funktion in einer Client-Datei mit JSX: hier nur sie ausfuehren.
+  const rumpf = quelle.match(/export const mitSumme = \([^)]*\): boolean =>([\s\S]*?);\n/)[1];
+  const mitSumme = new Function("a", "g", `return (${rumpf})`);
+  const zwei = { segmente: [{ wert: 21 }, { wert: 64 }] };
+  const eine = { segmente: [{ wert: 21 }, { wert: 0 }] };
+  assert.equal(mitSumme({ jeSportart: true }, zwei), false);
+  assert.equal(mitSumme({ jeSportart: true }, eine), true);
+  assert.equal(mitSumme({}, zwei), true);
+  // Beide Stellen mit einer Summe fragen sie: der Satz (auch fuer den Screenreader) und die Zahl ueber dem Balken.
+  assert.equal(quelle.match(/mitSumme\(a, g\)/g).length, 2);
+  const seite = readFileSync(new URL("../app/analytics/page.tsx", import.meta.url), "utf8");
+  assert.match(seite, /name: "Distanz", einheit: "km"[^}]*jeSportart: true/);
 });
 
 test("Ø Tempo nur aus Laeufen, Radfahrten zaehlen dort nicht mit", () => {

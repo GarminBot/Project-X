@@ -261,7 +261,7 @@ test("Dashboard, letzte 7 Tage: die Tempo-Kachel der eigenen Sportart, Farben na
   const l = baueWochenvergleich(akt, heute, { reihenfolge: disziplinReihenfolge("laufsport") });
   assert.equal(l.kennzahlen.find((k) => /Tempo|Geschwindigkeit/.test(k.label)).label, "Ø Tempo Laufen");
   // Ohne Fahrt im Fenster sagt die Rad-Kachel "keine Fahrt", nicht "kein Lauf".
-  assert.equal(baueWochenvergleich([], heute, { reihenfolge: disziplinReihenfolge("radsport") }).kennzahlen.find((k) => k.label.includes("Rad")).leer, "keine Fahrt");
+  assert.equal(baueWochenvergleich([], heute, { reihenfolge: disziplinReihenfolge("radsport") }).kennzahlen.find((k) => k.label === "Ø Geschwindigkeit Rad").leer, "keine Fahrt");
   // Kraft heisst Athletik, wie ueberall.
   const k = baueWochenvergleich([{ date: "2026-10-24", durationMin: 45, distanceKm: 0, type: "strength_training", title: "Kraft" }], heute);
   assert.equal(k.sportAnteile[0].label, "Athletik");

@@ -16,7 +16,7 @@ import { mesocyclePhase, type Level, type MesocycleWeek } from "./framework";
 import { mastersRahmenAusProfil } from "./masters";
 import { KURZAUFZEICHNUNG_MIN, mergeDuplicateActivities } from "./analyticsShaping";
 import { gelaendeAuftrag, gelaendeFuerFuss, gelaendeLageFuer } from "./gelaendeRegeln";
-import { istSessionTyp, sessionTypAusText } from "./gating";
+import { istSessionTyp, sessionTypAusText, type SessionTyp } from "./gating";
 import { arbeitMinFuer, ohneArbeitszeit } from "./reiz";
 import { fundamentAuftrag, fundamentSteuerungAus, KRITERIEN_WOCHEN, type EinhaltungsTag } from "./fundament";
 import { blockZyklusWoche, derivedMesocycleWeek, istBlockwoche, zyklusLage } from "./zyklus";
@@ -826,7 +826,7 @@ async function saeeStandardplan(
   try {
     // Ganze Kalenderwochen ab dem Montag dieser Woche mit dem Abstand harter Tage — dieselbe
     // Rechnung wie die Rueckfaelle ohne Zeile (standardplanBis).
-    const zuSaeen = standardplanBis(profile, today, zielEnde, harteDatenAus(vorhandene), belegt)
+    const zuSaeen = (await mitGesundheitsSperren(userId, standardplanBis(profile, today, zielEnde, harteDatenAus(vorhandene), belegt), today))
       .map((t) => ({
         date: t.date,
         day: t.day,
@@ -844,7 +844,8 @@ async function saeeStandardplan(
         // Ohne das waere eine gesaete Einheit dauerhaft unpushbar gewesen,
         // waehrend jede vom Coach geplante es ist.
         watchPlan: (() => {
-          const uhrSport = uhrSportFuerStandardplan(profile.sport, t.sessionTyp);
+          // Eine Ersatzeinheit (aufs Rad statt Laufen) traegt ihre eigene Sportart.
+          const uhrSport = t.watchSport ?? uhrSportFuerStandardplan(profile.sport, t.sessionTyp as SessionTyp | undefined);
           return uhrSport ? { sport: uhrSport, steps: [] } : null;
         })(),
       }));
@@ -864,6 +865,39 @@ async function saeeStandardplan(
   } finally {
     await gibPlanNeuplanungFrei(userId);
   }
+}
+
+/**
+ * Der Standardplan durch dieselben Sperren wie ein Plan des Coachs (wendePlanAn): gemeldete
+ * Beschwerden, zuletzt eine offene Krankheit. Ohne das stand nach dem Saeen ein VO2max im Plan
+ * eines krank gemeldeten Athleten, bis das Netz (Planpflege, proaktiver Lauf) ihn holte, und der
+ * Athlet bekam eine Meldung ueber eine Aenderung an Einheiten, die er nie gesehen hatte. In der
+ * Sichtpruefung vom 23.12.2026 gefunden. Scheitert eine Abfrage, bleibt das Netz dahinter.
+ */
+async function mitGesundheitsSperren(userId: string, tage: readonly PlanDay[], today: string) {
+  type SaatTag = Omit<PlanDay, "watchSport" | "durationMin" | "slot"> & NormalisierbarerTag;
+  let zeilen: SaatTag[] = tage.map(({ watchSport: _uhr, durationMin, slot, ...t }) => ({
+    ...t,
+    slot: slot === "am" || slot === "pm" ? slot : "ganztags",
+    watchEligible: t.watchEligible ?? false,
+    durationMin: durationMin ?? dauerAusText(t.detail, t.title) ?? undefined,
+  }));
+  if (zeilen.length === 0) return zeilen;
+  try {
+    const [profil, krankheit] = await Promise.all([getAthleteProfile(userId), ladeKrankheitsLage(userId, today)]);
+    const sperre = sperreAus(normalisiereBeschwerden(profil.beschwerden), today);
+    const krank = krankheitsFenster(krankheit, today) != null;
+    if (sperre.leer && !krank) return zeilen;
+    const lage = await sperrLageFuer(userId, profil, today);
+    if (!sperre.leer) zeilen = wendeSperreAn(zeilen, sperre, { heute: today, hauptsport: profil.sport, ...lage }).zeilen;
+    if (krank) {
+      const gemacht = gemachteSlots(zeilen, { heute: today, hauptsport: profil.sport, heuteGemacht: lage.heuteGemacht });
+      zeilen = wendeKrankheitAn(zeilen, krankheit, { heute: today, gemacht }).zeilen;
+    }
+  } catch (err) {
+    console.error(`Standardplan ${userId}: Gesundheits-Sperren nicht angewendet:`, err);
+  }
+  return zeilen;
 }
 
 /** Die Tage mit einer harten Zeile (Schwelle, HIT) — fuer den Abstand des Standardplans. */
@@ -1106,7 +1140,7 @@ export async function getActivePlan(
     // Bis zum Sonntag: was danach kommt, rechnet getExtendedPlan als Vorschau-Woche.
     // Dieselbe Rechnung wie die Saat (standardplanBis): Kalenderwochen ab Montag, Abstand
     // harter Tage auch zu den gespeicherten Zeilen.
-    plan: standardplanBis(profile, today, genauBis, harteDatenAus(custom)),
+    plan: (await mitGesundheitsSperren(userId, standardplanBis(profile, today, genauBis, harteDatenAus(custom)), today)) as PlanDay[],
     genauBis,
     isCustom: false,
     source: null,
@@ -2146,9 +2180,13 @@ export async function getExtendedPlan(
       // Ab roughStart, nicht ab heute: die Aussage gilt fuer die ZWEITE Woche. Gerechnet wird
       // ab heute wie in der Saat (standardplanBis), damit der Abstand ueber die Wochengrenze
       // derselbe ist; Tage mit Zeile fallen weg, ihre harten Zeilen zaehlen fuer den Abstand.
-      : standardplanBis(profile, today, shiftDateStr(roughStart, 6), harteDatenAus(custom), new Set(custom.map((w) => w.date))).filter(
-          (t) => t.date >= roughStart,
-        );
+      : ((await mitGesundheitsSperren(
+          userId,
+          standardplanBis(profile, today, shiftDateStr(roughStart, 6), harteDatenAus(custom), new Set(custom.map((w) => w.date))).filter(
+            (t) => t.date >= roughStart,
+          ),
+          today,
+        )) as PlanDay[]);
 
   const macroOutlook = buildMacroOutlook(profile, precise.currentPhase, today);
 
