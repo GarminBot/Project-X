@@ -895,6 +895,32 @@ export async function releaseNotification(userId: string, kind: string, dedupKey
     );
 }
 
+/** Schreibt fertige Versandbelege, ohne Reservierung davor. Was schon da ist, bleibt, wie es ist. */
+export async function vermerkeVersand(userId: string, kind: string, dedupKeys: readonly string[]): Promise<void> {
+  if (dedupKeys.length === 0) return;
+  await db
+    .insert(sentNotifications)
+    .values([...new Set(dedupKeys)].map((dedupKey) => ({ userId, kind, dedupKey, confirmedAt: new Date() })))
+    .onConflictDoNothing();
+}
+
+/** Welche dieser Schluessel schon einen bestaetigten Versand haben. */
+export async function versandBelege(userId: string, kind: string, dedupKeys: readonly string[]): Promise<Set<string>> {
+  if (dedupKeys.length === 0) return new Set();
+  const zeilen = await db
+    .select({ key: sentNotifications.dedupKey })
+    .from(sentNotifications)
+    .where(
+      and(
+        eq(sentNotifications.userId, userId),
+        eq(sentNotifications.kind, kind),
+        inArray(sentNotifications.dedupKey, [...dedupKeys]),
+        isNotNull(sentNotifications.confirmedAt),
+      ),
+    );
+  return new Set(zeilen.map((z) => z.key));
+}
+
 /** Fuer die Admin-Ansicht: was wurde zuletzt ungefragt verschickt? */
 export async function getRecentNotifications(userId: string, limit = 20) {
   return db

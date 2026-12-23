@@ -80,8 +80,10 @@ export function entscheideNachTraining(
     langeEinheitMin?: number;
     /** Gerechnete Ausfuehrungsqualitaet (5.7) — Ausloeser nach 5.12. */
     execution?: ExecutionKennzahlen | null;
-    /** Session-Typ aus dem Plan; ersatzweise wird er aus dem Titel gelesen. */
+    /** Session-Typ der Planeinheit, die zu DIESER Aufzeichnung gehoert (lib/doppeltagZuordnung.ts); ersatzweise aus dem Titel. */
     sessionTyp?: SessionTyp | null;
+    /** Am Tag mit mehreren Einheiten: welche davon das war (zuordnungsFakt). */
+    zuordnung?: string | null;
     /** Hoehenmeter der Einheit — entscheidet ueber die 5.7.1-Ausnahme. */
     hoehenmeter?: number | null;
   } = {},
@@ -116,6 +118,7 @@ export function entscheideNachTraining(
   // 8.4: alle Einheiten des Tages, nicht nur die erste.
   const geplantText = einheitenText(state.plan, activity.date);
   fakten.push(geplantText ? `Laut Plan war heute: ${geplantText}` : "Für heute stand nichts im Plan.");
+  if (opts.zuordnung) fakten.push(opts.zuordnung);
 
   // "Diese Woche" heisst Montag bis heute (Entscheid vom 07.11.2026, siehe
   // wochenMontag in lib/time.ts). Bis dahin standen hier die letzten sieben

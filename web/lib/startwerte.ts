@@ -61,6 +61,10 @@ export const STARTWERTE = {
     gewohnheitMinEinheiten: 2,
     gewohnheitTage: 42,
     gewohnheitAnteil: 0.5,
+    /** Kuerzere Aufzeichnungen (Fehlstart, 0 Minuten) loesen keine Nachricht aus. */
+    mindestMin: 2,
+    /** So lange nach dem Eintreffen prueft jeder Takt eine liegengebliebene Einheit neu, auch ohne neuen Abruf. */
+    nachlaufMin: 180,
     /** So lange gilt die Temperatur der letzten Einheit als Anhaltspunkt fuer die naechste. */
     temperaturTage: 14,
     /**
