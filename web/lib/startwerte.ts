@@ -52,6 +52,11 @@ export const STARTWERTE = {
     rad20MinLeistung: 0.95,
     radRampeLetzteMinute: 0.75,
   },
+  /** Der Entscheid vor dem Speichern (lib/planAenderung.ts). */
+  planAenderung: {
+    /** Lag die Woche schon ueber der Umfangsgrenze, haelt erst so viel MEHR eine Aenderung auf. */
+    mehrMinutenAb: 15,
+  },
   /** Was der Athlet an seinem Geraet sieht, aus den Aufzeichnungen (lib/messbar.ts). */
   messen: {
     fensterTage: 90,

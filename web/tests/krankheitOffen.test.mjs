@@ -236,9 +236,11 @@ test("vor drei Tagen Husten: Lader, Kontext und Plan-Werkzeug halten ihn offen; 
   assert.match(await kontext(), new RegExp(`## Krankheitszeichen[\\s\\S]{0,600}Offen seit ${VOR3}`));
 
   const lauf = { action: "set", date: HEUTE, title: "Lockerer Lauf", detail: "40 Min locker", durationMin: 40, sessionTyp: "z1z2" };
-  const warnung = await executePlanEditTool(id, { operations: [lauf] });
-  assert.match(warnung, /ACHTUNG, Krankheitszeichen unterhalb des Halses/, warnung);
-  assert.match(warnung, /frag, ob es noch da ist/, warnung);
+  // Seit dem 23.12.2026 eine Sperre statt einer Warnung: Sicherheit hebt auch sein Wunsch nicht auf.
+  const sperre = await executePlanEditTool(id, { operations: [{ ...lauf, aufWunsch: "ich will aber laufen gehen" }] }, "ich will aber laufen gehen");
+  assert.match(sperre, /^Nichts geändert/, sperre);
+  assert.match(sperre, /er ist krank gemeldet, kein Training vor dem/, sperre);
+  assert.match(sperre, /frag, ob es noch da ist/, sperre);
 
   // Gesund seit vorgestern: die 48 h sind um.
   const zu = await executeHealthLogTool(id, { action: "add", date: shiftIsoDate(HEUTE, -2), symptomfrei: true });

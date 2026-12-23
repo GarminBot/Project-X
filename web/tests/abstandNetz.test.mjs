@@ -332,7 +332,9 @@ test("Kontext: in der Blockwoche und im Trainingslager stehen harte Tage absicht
   assert.match(imLager[0], /2026-11-18/, "im Lager bleibt das Paar, in der Woche danach gilt der Abstand");
 });
 
-test("Edit-Werkzeug: legt der Coach eine harte Einheit neben einen harten Tag, erfaehrt er es in derselben Antwort", { skip: !LOKAL }, async () => {
+// Seit dem 23.12.2026 (lib/planAenderung.ts) wird eine solche Aenderung nicht mehr gespeichert und danach
+// gemeldet: zuerst die Rueckfrage mit den Werten, gespeichert erst auf seinen belegten Wunsch.
+test("Edit-Werkzeug: eine harte Einheit neben einem harten Tag wird erst auf seinen Wunsch gespeichert", { skip: !LOKAL }, async () => {
   // Das Werkzeug rechnet mit der echten Uhr — deshalb Tage ab heute, und ein Einsteiger
   // (nie eine Blockwoche): so haengt der Test an keinem Wochentag und keiner Zykluswoche.
   const { executePlanEditTool } = await import("../lib/planEditTool.ts");
@@ -340,17 +342,23 @@ test("Edit-Werkzeug: legt der Coach eine harte Einheit neben einen harten Tag, e
   const heute = todayIsoZurich();
   const id = await konto();
   await zeile(id, shiftIsoDate(heute, 2), "hit", "VO2max-Intervalle");
-  const antwort = await executePlanEditTool(id, {
-    operations: [{ action: "set", date: shiftIsoDate(heute, 3), title: "Schwellenlauf", detail: "3×8 Min an der Schwelle.", sessionTyp: "schwelle", durationMin: 60, arbeitMin: 24 }],
-  });
+  const op = { action: "set", date: shiftIsoDate(heute, 3), title: "Schwellenlauf", detail: "3×8 Min an der Schwelle.", sessionTyp: "schwelle", durationMin: 60, arbeitMin: 24 };
+  const abgelehnt = await executePlanEditTool(id, { operations: [op] });
+  assert.match(abgelehnt, /^Nichts geändert/);
+  assert.match(abgelehnt, /mindestens 48 h/);
+  assert.equal((await getPlannedWorkoutsByDate(id, op.date)).length, 0, "nichts gespeichert");
+  const antwort = await executePlanEditTool(id, { operations: [{ ...op, aufWunsch: "mach es trotzdem am gleichen Tag" }] }, "Ja, mach es trotzdem am gleichen Tag!");
   assert.match(antwort, /ACHTUNG, zwei harte Tage liegen jetzt zu dicht beieinander/);
   assert.match(antwort, /mindestens 48 h/);
-  // Mit einem Tag dazwischen sagt das Werkzeug nichts.
+  assert.equal((await getPlannedWorkoutsByDate(id, op.date)).length, 1);
+  // Mit Abstand sagt das Werkzeug nichts. Eine Woche spaeter: in derselben Woche waere es fuer den
+  // Einsteiger die zweite harte Einheit, und auch das fragt zuerst.
   const ok = await konto();
   await zeile(ok, shiftIsoDate(heute, 2), "hit", "VO2max-Intervalle");
   const ruhig = await executePlanEditTool(ok, {
-    operations: [{ action: "set", date: shiftIsoDate(heute, 4), title: "Schwellenlauf", detail: "3×8 Min an der Schwelle.", sessionTyp: "schwelle", durationMin: 60, arbeitMin: 24 }],
+    operations: [{ action: "set", date: shiftIsoDate(heute, 9), title: "Schwellenlauf", detail: "3×8 Min an der Schwelle.", sessionTyp: "schwelle", durationMin: 60, arbeitMin: 24 }],
   });
+  assert.match(ruhig, /^Direkt im Trainingsplan geändert/);
   assert.doesNotMatch(ruhig, /zu dicht beieinander/);
 });
 

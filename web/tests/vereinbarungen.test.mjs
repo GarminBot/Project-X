@@ -227,7 +227,8 @@ test("Werkzeug: 'keine Doppeleinheit' und 'nie vormittags' landen im Skelett und
   }
 });
 
-test("Werkzeug: setzt der Coach zwei Einheiten auf einen 'hoechstens eine'-Tag, sagt ihm das Ergebnis es sofort", async (t) => {
+// Seit dem 23.12.2026 (lib/planAenderung.ts): zuerst die Rueckfrage, gespeichert erst auf seinen belegten Wunsch.
+test("Werkzeug: zwei Einheiten auf einem 'hoechstens eine'-Tag speichert es erst auf seinen Wunsch", async (t) => {
   if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
   const { db } = await import("../db/index.ts");
   const { users, athleteProfiles } = await import("../db/schema.ts");
@@ -240,13 +241,16 @@ test("Werkzeug: setzt der Coach zwei Einheiten auf einen 'hoechstens eine'-Tag, 
   await db.insert(users).values({ id, email: `doppel-${id}@test.invalid`, name: "Doppel" });
   await db.insert(athleteProfiles).values({ userId: id, sport: "radsport", level: "amateur", coachIntroCompleted: true, trainingSkeleton: NOE });
   try {
-    const antwort = await executePlanEditTool(id, {
-      operations: [
-        { action: "set", date: tag, slot: "am", title: "Lockere Ausfahrt", detail: "60 Min locker", durationMin: 60, sessionTyp: "z1z2" },
-        { action: "set", date: tag, slot: "pm", title: "Kraft", detail: "45 Min", durationMin: 45, sessionTyp: "kraft" },
-      ],
-    });
-    assert.match(antwort, /ACHTUNG, gegen eine feste Vereinbarung/);
+    const operations = [
+      { action: "set", date: tag, slot: "am", title: "Lockere Ausfahrt", detail: "60 Min locker", durationMin: 60, sessionTyp: "z1z2" },
+      { action: "set", date: tag, slot: "pm", title: "Kraft", detail: "45 Min", durationMin: 45, sessionTyp: "kraft" },
+    ];
+    const abgelehnt = await executePlanEditTool(id, { operations });
+    assert.match(abgelehnt, /^Nichts geändert/);
+    assert.match(abgelehnt, /hoechstens EINE Einheit/);
+    const antwort = await executePlanEditTool(id, { operations: operations.map((o) => ({ ...o, aufWunsch: "diese Woche mach ich beides" })) }, "Doch, diese Woche mach ich beides.");
+    assert.match(antwort, /^Direkt im Trainingsplan geändert/);
+    assert.match(antwort, /Gespeichert, weil er es so will\. Nenn ihm in dieser Antwort einmal, was es kostet/);
     assert.match(antwort, /hoechstens EINE Einheit/);
     assert.match(antwort, /vormittags/);
   } finally {

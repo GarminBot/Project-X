@@ -320,8 +320,8 @@ function ersetzeZeile<T extends NormalisierbarerTag>(
   return [...rest, neu as T];
 }
 
-/** Der Stand in der Datenbank als Wochenbilanz — eine Stelle fuer das naechtliche Netz und das Edit-Werkzeug. */
-async function ladeBilanzen(userId: string, heute: string) {
+/** Der Stand in der Datenbank als Wochenbilanz — eine Stelle fuer das naechtliche Netz, das Edit-Werkzeug und die Vorpruefung (lib/planAenderungNetz.ts). */
+export async function ladeBilanzen(userId: string, heute: string) {
   const g = await ladeNetzKontext(userId, heute);
   const [rows, termine] = await Promise.all([
     getPlannedWorkouts(userId),

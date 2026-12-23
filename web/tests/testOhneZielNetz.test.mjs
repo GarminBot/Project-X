@@ -142,7 +142,8 @@ test("Neuaufbau: vor dem Schreiben faellt der Zielwert, vereinbarte Zeilen bleib
   assert.equal(v.zeilen[0].detail, MIT_ZIEL);
 });
 
-test("Edit-Werkzeug: schreibt der Coach einen Test mit Zielwert, erfaehrt er es in derselben Antwort", { skip: !LOKAL }, async () => {
+// Seit dem 23.12.2026 (lib/planAenderung.ts) wird ein solcher Test gar nicht erst gespeichert.
+test("Edit-Werkzeug: einen Test mit Zielwert speichert es nicht, der Coach schreibt ihn in derselben Antwort neu", { skip: !LOKAL }, async () => {
   const { executePlanEditTool } = await import("../lib/planEditTool.ts");
   const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
   const id = await konto();
@@ -150,11 +151,14 @@ test("Edit-Werkzeug: schreibt der Coach einen Test mit Zielwert, erfaehrt er es 
     // Mit Zielwert ohne Bezug: "orientier dich an deinem Wert vom 21.10." streicht schon der Schreibfilter.
     operations: [{ action: "set", date: shiftIsoDate(todayIsoZurich(), 2), title: "Feldtest 20 Min", detail: MIT_ZIEL_GESPEICHERT, sessionTyp: "schwelle", durationMin: 60, arbeitMin: 20 }],
   });
-  assert.match(antwort, /ACHTUNG, ein Leistungstest nennt jetzt einen Zielwert/);
+  assert.match(antwort, /^Nichts geändert/);
+  assert.match(antwort, /Das ist deine Formulierung, nicht sein Wunsch: schreib die Einheit in DIESER Antwort richtig/);
+  assert.doesNotMatch(antwort, /aufWunsch/, "den Athleten fragt niemand nach einem Schreibfehler des Coachs");
   const ok = await konto();
   const ruhig = await executePlanEditTool(ok, {
     operations: [{ action: "set", date: shiftIsoDate(todayIsoZurich(), 2), title: "Feldtest 20 Min", detail: OHNE_ZIEL, sessionTyp: "schwelle", durationMin: 60, arbeitMin: 20 }],
   });
+  assert.match(ruhig, /^Direkt im Trainingsplan geändert/);
   assert.doesNotMatch(ruhig, /Leistungstest nennt jetzt einen Zielwert/);
 });
 

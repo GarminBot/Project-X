@@ -27,7 +27,7 @@ if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
 }
 
 const { db } = await import("../db/index.ts");
-const { users, athleteProfiles, healthMetrics } = await import("../db/schema.ts");
+const { users, athleteProfiles, healthMetrics, plannedWorkouts } = await import("../db/schema.ts");
 const { eq, and } = await import("drizzle-orm");
 const { executeHealthLogTool, symptomeAusEingabe } = await import("../lib/healthLogTool.ts");
 const { tagesDetailAus } = await import("../lib/healthMerge.ts");
@@ -157,7 +157,8 @@ test("Kontext: nach dem Eintrag steht der Block Krankheitszeichen drin", async (
   assert.match(text, /Trainingsstopp/);
 });
 
-test("Plan-Werkzeug: an einem Sperrtag steht eine Warnung, nicht beim Ruhetag und nicht ohne Symptome", async () => {
+// Seit dem 23.12.2026 eine Sperre statt einer Warnung: Sicherheit steht in der Rangfolge zuoberst (lib/planAenderung.ts).
+test("Plan-Werkzeug: an einem Sperrtag speichert es kein Training, den Ruhetag schon", async () => {
   const gesund = await konto();
   const ohne = await executePlanEditTool(gesund, {
     operations: [{ action: "set", date: MORGEN, title: "Lockerer Lauf", detail: "40 Min locker", durationMin: 40, sessionTyp: "z1z2" }],
@@ -169,24 +170,26 @@ test("Plan-Werkzeug: an einem Sperrtag steht eine Warnung, nicht beim Ruhetag un
   const lauf = await executePlanEditTool(krank, {
     operations: [{ action: "set", date: MORGEN, title: "Lockerer Lauf", detail: "40 Min locker", durationMin: 40, sessionTyp: "z1z2" }],
   });
-  assert.match(lauf, /ACHTUNG, Krankheitszeichen unterhalb des Halses/, lauf);
-  assert.ok(lauf.includes(`${MORGEN} "Lockerer Lauf"`), lauf);
+  assert.match(lauf, /^Nichts geändert/, lauf);
+  assert.match(lauf, /«Lockerer Lauf»: er ist krank gemeldet, kein Training vor dem/, lauf);
+  assert.equal((await db.select().from(plannedWorkouts).where(eq(plannedWorkouts.userId, krank))).length, 0, "nichts gespeichert");
   const ruhe = await executePlanEditTool(krank, {
     operations: [{ action: "set", date: UEBERMORGEN, title: "Ruhetag", detail: "Erholen.", durationMin: 0, sessionTyp: "ruhe" }],
   });
-  assert.doesNotMatch(ruhe, /Krankheitszeichen/, "ein Ruhetag ist genau das Richtige");
+  assert.match(ruhe, /^Direkt im Trainingsplan geändert/, "ein Ruhetag ist genau das Richtige");
 });
 
-test("Plan-Werkzeug: oberhalb des Halses warnt nur bei harten Einheiten", async () => {
+test("Plan-Werkzeug: oberhalb des Halses sperrt es nur harte Einheiten", async () => {
   const id = await konto();
   await executeHealthLogTool(id, { action: "add", symptome: [{ name: "Halsschmerzen" }] });
   const hart = await executePlanEditTool(id, {
     // arbeitMin: seit dem 11.11.2026 Pflicht fuer eine harte Einheit (6x3 Min = 18).
     operations: [{ action: "set", date: MORGEN, title: "Intervalle 6x3 Min", detail: "6x3 Min hart", durationMin: 50, arbeitMin: 18, sessionTyp: "hit" }],
   });
-  assert.match(hart, /ACHTUNG, Erkaeltungszeichen oberhalb des Halses/, hart);
+  assert.match(hart, /^Nichts geändert/, hart);
+  assert.match(hart, /keine Intensität/, hart);
   const locker = await executePlanEditTool(id, {
     operations: [{ action: "set", date: MORGEN, title: "Lockerer Lauf", detail: "40 Min locker", durationMin: 40, sessionTyp: "z1z2" }],
   });
-  assert.doesNotMatch(locker, /Erkaeltungszeichen/, locker);
+  assert.match(locker, /^Direkt im Trainingsplan geändert/, locker);
 });

@@ -138,10 +138,11 @@ export function krankheitsVerstoss(z: Zeile, k: Lage, o: Opts): string | null {
   if (!f || !was) return null;
   const kopf = `${tag(z.date)} «${z.title}»: `;
   const warum = k.lage === "keine" ? "er steigt nach der Krankheit gerade wieder ein" : "er ist krank gemeldet";
-  if (was === "ruhe") return `${kopf}${warum}, kein Training vor dem ${tag(f.ruheVor!)}. Plane einen Ruhetag.`;
+  if (was === "ruhe") return `${kopf}${warum}, kein Training vor dem ${tag(f.ruheVor!)} Plane einen Ruhetag.`;
   if (was === "kurz") return `${kopf}${warum}, bis und mit ${tag(shiftIsoDate(f.kurzVor!, -1))} nur kurz und locker, höchstens ${STARTWERTE.krankheit.kurzMaxMin} Minuten.`;
-  const bis = f.bisAbklaerung ? "bevor eine Fachperson es abgeklärt hat" : `vor dem ${tag(f.lockerVor)}`;
-  return was === "locker" ? `${kopf}${warum}, keine Intensität ${bis}. Plane locker.` : `${kopf}${warum}, keine Sprints oder Antritte, keine Sprünge und keine schwere Kraft ${bis}.`;
+  // Das Datum endet selbst mit einem Punkt.
+  const bis = f.bisAbklaerung ? "bevor eine Fachperson es abgeklärt hat." : `vor dem ${tag(f.lockerVor)}`;
+  return was === "locker" ? `${kopf}${warum}, keine Intensität ${bis} Plane locker.` : `${kopf}${warum}, keine Sprints oder Antritte, keine Sprünge und keine schwere Kraft ${bis}`;
 }
 
 /** Zeilen des Vorschlags gegen die offene Krankheit — fuer den Zweitversuch und den Validator (Punkt 21). */

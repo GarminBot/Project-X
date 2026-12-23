@@ -4395,7 +4395,7 @@ ${
         // Nach einer Beschwerde sind Spruenge gesperrt (lib/beschwerdeRueckkehr.ts): der Baustein
         // stand sonst weiter im Auftrag, und die Sperre nahm ihn nachher wieder heraus.
         const gesperrt = plyoSperre(profile.beschwerden, today);
-        if (gesperrt) return `## Plyometrie\n${gesperrt}\n`;
+        if (gesperrt) return "## Plyometrie\n" + gesperrt + "\n";
         const rahmen = plyoRahmen({ level: profile.level, alter: alterJahre });
         return plyoBlock(rahmen, plyoLage(params.vergangenePlanzeilen ?? [], today, rahmen)) + "\n";
       })()

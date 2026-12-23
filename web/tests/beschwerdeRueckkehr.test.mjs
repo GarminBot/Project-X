@@ -310,7 +310,7 @@ test("der Coach sieht Aufbau, Abklaerung und Sperrliste auch nach dem Abschluss"
 
 test("Verdrahtung: jeder Weg kennt Aufbau, Abklaerung und Sperrliste", () => {
   const lies = (p) => readFileSync(new URL(`../lib/${p}`, import.meta.url), "utf8");
-  assert.match(lies("planEditTool.ts"), /bausteinVerstoss\(zeile, stand\.sperre, sperrOpts\)/);
+  assert.match(lies("planEditTool.ts"), /bausteinVerstoss\(zeile, sperreStand\.sperre, opts\)/);
   assert.match(lies("injuryTool.ts"), /laengsterLaufVor: laengster/);
   assert.match(lies("coach.ts"), /plyoSperre\(profile\.beschwerden, today\)/);
   assert.match(lies("coach.ts"), /beschwerde: sperrtEinheiten\(profile\.beschwerden, today\)/);

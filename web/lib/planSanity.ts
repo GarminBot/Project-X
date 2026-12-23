@@ -154,6 +154,8 @@ export type Befund = {
    * leicht machen darf (`netzZiel: null` heisst, sie steht fest).
    */
   kraftAbstand?: { art: "amFahrtag" | "vorReiz" | "folgetag" | "zuOft"; datum: string; reizDatum: string | null; netzZiel: string | null };
+  /** Bricht eine feste Regel des Athleten (lib/festeRegeln.ts) — das Chat-Werkzeug prueft sie je Operation selbst. */
+  festeRegel?: true;
   /** Der Befund kommt aus einer vereinbarten Wochenzahl (Skelett, wochenregeln). */
   wochenregel?: "qualitaet" | "vo2max" | "sport" | "langerLauf";
   /** Nur bei wochenregel "sport": welche Sportart (SPORTS-Kennung) — /plan zeigt je Sportart einen Hinweis. */
@@ -1150,6 +1152,7 @@ function pruefeFesteRegeln(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
   if (!regeln?.length || !ctx.wochen) return [];
   return regelVerstoesse(abstandZeilen(plan, ctx), regeln, { heute: ctx.wochen.heute, fahrtage: ctx.wochen.fahrtage }).map((v) => ({
     datum: v.datum,
+    festeRegel: true as const,
     art: "struktur" as const,
     stufe: "fehler" as const,
     text: v.text,
