@@ -71,6 +71,7 @@ import { aktiveTerminTage, decktTerminAb, istAktiv, renderGemeinsameTermine, ter
 import { kategorieAus } from "./partnerMatch";
 import { eigenCheckText, pruefeVerabredung } from "./partnerCheck";
 import { jetztText, todayIsoIn, todayIsoZurich, wochenMontag, zeitzoneOderZurich, zurichDayKey } from "./time";
+import { letzteTemperatur } from "./wetterPlausibel";
 import { beschreibeWiederholung, ortsUhrzeit, terminAm } from "./wiederholung";
 import { kontextBlock as essplanKontextBlock, type GespeicherterPlan } from "./essplan";
 import { dauerText } from "./zeitformat";
@@ -3284,9 +3285,10 @@ export function buildAthleteContext(params: {
       naechsterWettkampf && tageBisWettkampf != null
         ? { name: naechsterWettkampf.name, tageHin: tageBisWettkampf, priority: naechsterWettkampf.priority }
         : null,
-    // Die zuletzt gemessene Temperatur einer Einheit — die Uhr liefert sie mit,
-    // sie war bisher nur nirgends ausgewertet.
-    letzteHitzeC: activities.find((a) => a.garminDetail?.wetter?.tempC != null)?.garminDetail?.wetter?.tempC ?? null,
+    // Die zuletzt gemessene Temperatur einer Einheit draussen, hoechstens zwei Wochen alt.
+    // Bis zum 23.12.2026 ohne Grenze und mit dem Rohwert — im Winter war das Fahrenheit
+    // (lib/wetterPlausibel.ts).
+    letzteHitzeC: letzteTemperatur(activities, today),
   });
 
   // Der fluechtige Ernaehrungs-Teil. Im Chat (ohneJetzt) steht er NICHT in

@@ -52,5 +52,35 @@ export const STARTWERTE = {
     ruheMin: 12,
     /** Laenger als das haelt eine fehlende Quelle die Auswertung nie auf (ab der ersten Aufzeichnung). */
     hoechstensMin: 40,
+    /**
+     * Ob eine Quelle eine Einheit ueblicherweise liefert, sagen die letzten Einheiten derselben
+     * Sportart: so viele hoechstens, so viele mindestens, aus so vielen Tagen, und in diesem Anteil
+     * davon war sie dabei.
+     */
+    gewohnheitEinheiten: 8,
+    gewohnheitMinEinheiten: 2,
+    gewohnheitTage: 42,
+    gewohnheitAnteil: 0.5,
+    /** So lange gilt die Temperatur der letzten Einheit als Anhaltspunkt fuer die naechste. */
+    temperaturTage: 14,
+    /**
+     * So kalt und so warm ist es beim Training in Mitteleuropa je Monat ueblicherweise hoechstens
+     * (°C, Januar zuerst). Nur um alte Fahrenheit-Zeilen zu erkennen (lib/wetterPlausibel.ts), nie
+     * als Urteil ueber einen Wert, der sicher in °C geschrieben wurde.
+     */
+    temperaturMonat: [
+      [-20, 16],
+      [-20, 18],
+      [-14, 23],
+      [-8, 27],
+      [-3, 31],
+      [1, 35],
+      [3, 38],
+      [3, 37],
+      [-2, 33],
+      [-7, 27],
+      [-13, 20],
+      [-18, 16],
+    ],
   },
 } as const;

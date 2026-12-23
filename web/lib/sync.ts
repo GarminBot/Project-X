@@ -76,6 +76,7 @@ import { syncRuhtFuer } from "./probezeit";
 import { renderEinheitUrteil, renderRunden } from "./garminActivityDetail";
 import { autonomBefundNachEinheit, berechneExecution } from "./execution";
 import { bedingungFuerSession, renderRehydration } from "./hydration";
+import { istDrinnen } from "./wetterPlausibel";
 import { essenImText, ernaehrungNachEinheit, ohneEssen } from "./essensvorschlag";
 import { belastungDerEinheit, LAST_ZEILEN } from "./trainingLoad";
 import { syncCalendarForUser } from "./calendar/sync";
@@ -1081,7 +1082,7 @@ export function describeCompletedWorkout(
   // Garmins eigenes Urteil zur Einheit (Trainingseffekt, Max-Puls, Hoehenmeter,
   // Hitze) und die Strava-Segmente. Beides erklaert, warum eine Einheit
   // schneller oder langsamer war, als Distanz und Dauer vermuten lassen.
-  const urteil = renderEinheitUrteil(activity.garminDetail);
+  const urteil = renderEinheitUrteil(activity.garminDetail, activity);
   if (urteil) lines.push(urteil);
   const segmente = renderSegmente(activity.stravaSegments);
   if (segmente) lines.push(segmente);
@@ -1255,12 +1256,11 @@ async function postWorkoutZusatz(p: {
       detail,
       datum: primary.date,
       city: profile.city,
-      // "zwift" und "whoosh" ergaenzt: die Plattformnamen stehen im Titel
-      // ("Zwift - 34_26-4"), die bisherigen Woerter aber nicht. Eine
-      // Rollentrainer-Fahrt waere sonst als Aussenfahrt behandelt worden — und
-      // beim Fluessigkeitsbedarf ist das genau der falsche Weg herum: drinnen
-      // fehlt der Fahrtwind, der Schweissverlust ist HOEHER.
-      indoor: /indoor|rolle|laufband|treadmill|halle|virtual|zwift|whoosh/i.test(primary.type + " " + primary.title),
+      // Auch die Plattformnamen im Titel ("Zwift - 34_26-4") zaehlen: eine
+      // Rollentrainer-Fahrt als Aussenfahrt waere beim Fluessigkeitsbedarf genau
+      // der falsche Weg herum — drinnen fehlt der Fahrtwind, der Schweissverlust
+      // ist HOEHER. Seit dem 23.12.2026 EIN Muster fuer alle (lib/wetterPlausibel.ts).
+      indoor: istDrinnen(primary.type, primary.title),
     });
     const reh = renderRehydration(primary.durationMin, bedingung);
     if (reh) zusatz.push(reh);

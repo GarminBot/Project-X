@@ -44,6 +44,7 @@ import { formatTempo } from "./analyticsShaping";
 import { baueRoute, leereRoute, type Route } from "./route";
 import { garminRawGetAny, restoreGarminSession } from "./garminConnect";
 import { getActivitiesOhneDetail, getActivitiesOhneRoute, setActivityGarminDetail, setActivityRoute } from "./repo";
+import { fahrenheitZuCelsius, temperaturDerEinheit, type GespeichertesWetter } from "./wetterPlausibel";
 
 // Wie viele noch unbearbeitete Einheiten ein Durchlauf hoechstens abarbeitet.
 // Bei 4-6 Anfragen pro Einheit sind das im schlimmsten Fall 18 Anfragen — das
@@ -144,39 +145,27 @@ export function istRadEinheit(typ: string | null | undefined): boolean {
 }
 
 /**
- * Temperatur plausibel in Celsius bringen.
+ * Die Temperatur aus Garmins alter Wetter-Antwort, von Fahrenheit in °C.
  *
- * Garmins Wetter-Antwort liefert die Temperatur in der EINHEIT DES KONTOS —
- * bei einem auf imperiale Einheiten gestellten Konto also Fahrenheit, ohne
- * dass die Antwort das kenntlich macht. Ein Wert ueber der Grenze ist als
- * Aussentemperatur praktisch ausgeschlossen und damit sicher Fahrenheit;
- * darunter wird nichts angefasst.
+ * IMMER UMRECHNEN (23.12.2026). Bis dahin galt die Annahme, die Antwort komme in
+ * der Einheit des Kontos, und umgerechnet wurde nur ueber einer Grenze (45, seit
+ * dem 19.09.2026 40). Beides war falsch: dieser Endpunkt liefert auch
+ * metrischen Konten Fahrenheit. Im Dezember liegen die Rohwerte unter der Grenze,
+ * und in Produktion standen Einheiten bei −3 bis +4 °C mit «26 bis 39 °C».
  *
- * DIE GRENZE LAG BEI 45 UND HAT AM 19.09.2026 ZUGESCHLAGEN: Garmin meldete
- * fuer einen Lauf um 8:23 Uhr in Schruns exakt 45 — nicht groesser als 45,
- * also durchgelassen und als 45 °C gespeichert. Der Wetterdienst nannte fuer
- * denselben Morgen 9 °C, und 45 °F sind 7 °C. Der Wert ist nicht kosmetisch:
- * er speist den Fluessigkeitsbedarf (lib/hydration.ts), der daraufhin in die
- * oberste Stufe sprang und dem Athleten 3.9-5.5 Liter empfahl statt 2.7-3.4.
+ * WARUM DER BELEG VOM 19.09. DAS NICHT WIDERLEGTE: damals schien ein genereller
+ * Fehler ausgeschlossen, weil 38 von 40 gespeicherten Werten zwischen 9 und 31
+ * lagen. Gespeichert war aber der Wert NACH dieser Funktion: ein Septembertag
+ * mit 48 bis 88 °F lag ueber der Grenze und stand deshalb richtig umgerechnet da.
+ * Falsch waren genau die zwei Zeilen, die nicht umgerechnet wurden (beide 45).
  *
- * 40 STATT 45, weil die Aussage bei 40 staerker ist: ueber 40 °C Lufttempe-
- * ratur trainiert praktisch niemand, waehrend 40-45 °F (4-7 °C) ein voellig
- * normaler Morgen ist. Die Heuristik bleibt eine Heuristik — im Bereich
- * darunter kann sie Fahrenheit prinzipiell nicht erkennen. Deshalb zusaetz-
- * lich das Log: wird umgerechnet, steht der Rohwert in den Server-Logs, und
- * der naechste Zweifelsfall ist nachpruefbar statt eine Vermutung.
+ * Die alten Zeilen deutet lib/wetterPlausibel.ts beim Lesen. Der offizielle Weg
+ * (lib/garminFit.ts) liest °C aus der Datei und geht nicht hier durch.
  */
-const FAHRENHEIT_AB = 40;
-
-export function celsius(wert: number | null): number | null {
-  if (wert == null) return null;
-  if (wert > FAHRENHEIT_AB) {
-    const umgerechnet = Math.round(((wert - 32) * 5) / 9);
-    console.warn(`Garmin-Wetter: ${wert} als Fahrenheit gelesen -> ${umgerechnet} °C`);
-    return umgerechnet;
-  }
-  if (wert < -60) return null;
-  return Math.round(wert);
+export function celsius(fahrenheit: number | null): number | null {
+  if (fahrenheit == null) return null;
+  const c = fahrenheitZuCelsius(fahrenheit);
+  return c < -60 || c > 60 ? null : c;
 }
 
 /**
@@ -571,14 +560,21 @@ function leseRunden(daten: unknown): GarminRunde[] {
   return ergebnis;
 }
 
-/** Wetter-Antwort lesen. Gibt null zurueck, wenn nichts Verwertbares dabei ist. */
-function leseWetter(daten: unknown): GarminWetter | null {
+/**
+ * Wetter-Antwort lesen. Gibt null zurueck, wenn nichts Verwertbares dabei ist.
+ *
+ * Die Marke `einheit: "C"` sagt den Lesern (lib/wetterPlausibel.ts), dass diese
+ * Zeile sicher umgerechnet ist. Ohne sie saehe eine echte Hitze im Dezember
+ * (Trainingslager) aus wie eine alte Fahrenheit-Zeile.
+ */
+export function leseWetter(daten: unknown): GarminWetter | null {
   if (!istObj(daten)) return null;
-  const wetter: GarminWetter = {};
+  const wetter: GespeichertesWetter = {};
   const temp = celsius(zahl(daten, ["temp", "temperature"], 2));
   if (temp != null) wetter.tempC = temp;
   const gefuehlt = celsius(zahl(daten, ["apparentTemp", "feelsLikeTemperature"], 2));
   if (gefuehlt != null) wetter.gefuehltC = gefuehlt;
+  if (temp != null || gefuehlt != null) wetter.einheit = "C";
   const feuchte = zahl(daten, ["relativeHumidity", "humidity"], 2);
   if (feuchte != null && feuchte >= 0 && feuchte <= 100) wetter.feuchte = Math.round(feuchte);
   // Wind als LESBARER TEXT statt zwei Zahlen: Garmin liefert Geschwindigkeit
@@ -850,7 +846,11 @@ export function renderZonenZeile(
  * bei jeder Nachricht bezahlt. Runden, Kalorien und Kraftsaetze bleiben
  * draussen — die holt das Live-Werkzeug auf Nachfrage.
  */
-export function renderEinheitUrteil(detail: GarminActivityDetail | null | undefined): string {
+export function renderEinheitUrteil(
+  detail: GarminActivityDetail | null | undefined,
+  /** Datum, Typ und Titel, wo sie da sind: das Wetter gilt nicht unter Dach (lib/wetterPlausibel.ts). */
+  einheit: { date?: string | null; type?: string | null; title?: string | null } = {},
+): string {
   if (!detail) return "";
   const teile: string[] = [];
   const te = detail.trainingseffektAerob;
@@ -863,7 +863,7 @@ export function renderEinheitUrteil(detail: GarminActivityDetail | null | undefi
   if (detail.maxHr != null) teile.push(`Max-Puls ${detail.maxHr} bpm`);
   if (detail.hoehenmeter != null && detail.hoehenmeter >= 50) teile.push(`${detail.hoehenmeter} Hm`);
   // Wetter nur, wenn es die Einheit wirklich beeinflusst hat.
-  const t = detail.wetter?.tempC;
+  const t = temperaturDerEinheit({ ...einheit, garminDetail: detail });
   if (t != null && (t >= 25 || t <= 2)) teile.push(`${t}°C`);
   return teile.length ? `- Urteil der Uhr zur letzten Einheit: ${teile.join(", ")}` : "";
 }

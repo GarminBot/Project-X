@@ -24,6 +24,7 @@
 
 import type { GarminActivityDetail } from "@/db/schema";
 import { anbieterFetch } from "./anbieterFetch";
+import { wetterDerEinheit } from "./wetterPlausibel";
 
 /** Baustein 1, EFSA-Richtwert fuer sedentaere Erwachsene. */
 export const BASIS_ML_PRO_KG = { min: 30, max: 35 } as const;
@@ -312,11 +313,14 @@ export async function bedingungFuerSession(p: {
 }): Promise<Trainingsbedingung> {
   const indoor = p.indoor ?? false;
 
-  const w = p.detail?.wetter;
-  if (!indoor && w && typeof w.tempC === "number" && Number.isFinite(w.tempC)) {
+  // Ueber lib/wetterPlausibel.ts: alte Zeilen des inoffiziellen Garmin-Wegs tragen
+  // Fahrenheit (23.12.2026). Bleibt nichts Glaubhaftes, fragt der Weg darunter
+  // den Wetterdienst.
+  const w = indoor ? null : wetterDerEinheit({ date: p.datum, garminDetail: p.detail });
+  if (w && typeof w.tempC === "number") {
     return {
       tempC: Math.round(w.tempC),
-      feuchtePct: typeof w.feuchte === "number" && Number.isFinite(w.feuchte) ? Math.round(w.feuchte) : null,
+      feuchtePct: w.feuchte != null ? Math.round(w.feuchte) : null,
       quelle: "session",
       indoor: false,
     };
