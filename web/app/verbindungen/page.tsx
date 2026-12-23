@@ -659,6 +659,7 @@ export default async function VerbindungenPage({
       const roh = leseLieferung(meta);
       return {
         name: p.name,
+        nurAnzeige: p.id === "strava",
         pauseBis: anbieterPause(meta)?.uhrzeit ?? null,
         abrufFehler: Boolean(syncSpur(meta)?.teile.some((t) => t.fehler)),
         lieferung: lief && roh ? { wann: lief.wann, still: lief.still, tage: lief.tage, at: roh.at } : null,
@@ -1367,7 +1368,7 @@ export default async function VerbindungenPage({
         <Abschnitt
           id="verbunden"
           titel="Verbunden"
-          meta={verbundene.length > 0 ? `${verbundene.length} ${verbundene.length === 1 ? "Quelle" : "Quellen"} · Abruf alle paar Minuten` : undefined}
+          meta={verbundene.length > 0 ? `${verbundene.length} ${verbundene.length === 1 ? "Quelle" : "Quellen"} · ${verbundene.every((p) => p.id === "strava") ? "neue Einheiten meldet Strava" : "Abruf alle paar Minuten"}` : undefined}
           satz={mitPfeilen ? "Liefern zwei Geräte dasselbe, gilt das obere. Fehlt dort ein Wert, ergänzt ihn das nächste." : undefined}
         >
           {verbundene.length === 0 && <Leer text="Noch keine Verbindung. Deine Uhr ist der beste Anfang." />}

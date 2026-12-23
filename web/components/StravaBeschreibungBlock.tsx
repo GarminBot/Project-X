@@ -8,7 +8,8 @@
 // aufklappt. Den Link "View on Strava" traegt die Zeile darueber.
 //
 // Nichts zu zeigen (keine Strava-Aktivitaet, Strava nicht verbunden) heisst:
-// der Block rendert gar nichts — kein leerer Rahmen.
+// der Block rendert gar nichts — kein leerer Rahmen. Laden und Scheitern sagt
+// er dagegen: der Athlet hat gerade geklickt.
 
 import { useEffect, useState } from "react";
 import type { StravaSicht } from "@/lib/stravaBeschreibungAblauf";
@@ -18,6 +19,7 @@ type Antwort = { ok: boolean; meldung: string; sicht?: StravaSicht };
 
 export default function StravaBeschreibungBlock({ activityId }: { activityId: string }) {
   const [sicht, setSicht] = useState<StravaSicht | null>(null);
+  const [ladefehler, setLadefehler] = useState(false);
   const [bearbeiten, setBearbeiten] = useState(false);
   const [zusatz, setZusatz] = useState("");
   const [laeuft, setLaeuft] = useState(false);
@@ -28,15 +30,26 @@ export default function StravaBeschreibungBlock({ activityId }: { activityId: st
     fetch(`/api/activities/${activityId}/strava`)
       .then((r) => (r.ok ? (r.json() as Promise<StravaSicht>) : null))
       .then((s) => {
-        if (aktiv && s) setSicht(s);
+        if (!aktiv) return;
+        if (s) setSicht(s);
+        else setLadefehler(true);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (aktiv) setLadefehler(true);
+      });
     return () => {
       aktiv = false;
     };
   }, [activityId]);
 
-  if (!sicht || sicht.lage === "keine-strava" || sicht.lage === "nicht-verbunden") return null;
+  if (!sicht) {
+    return (
+      <p role="status" className="mt-2 text-[12px] text-faint">
+        {ladefehler ? "Konnte nicht geladen werden. Klapp es zu und wieder auf." : "Lädt …"}
+      </p>
+    );
+  }
+  if (sicht.lage === "keine-strava" || sicht.lage === "nicht-verbunden") return null;
 
   async function ausfuehren(aktion: "schreiben" | "entfernen", text?: string) {
     setLaeuft(true);

@@ -26,6 +26,8 @@ export type QuellenLage = {
   abrufFehler?: boolean;
   /** Letzte Lieferung, falls je eine kam. */
   lieferung?: { wann: string; still: boolean; tage: number; at: string } | null;
+  /** Der Coach sieht nichts davon (Strava, lib/stravaGrenze.ts). */
+  nurAnzeige?: boolean;
 };
 
 export type Schlagzeile = { kopf: string; rest: string };
@@ -63,6 +65,9 @@ export function verbindungenSchlagzeile(geraete: QuellenLage[], kanaele: string[
 
   const still = geraete.find((g) => g.lieferung?.still);
   if (still) return { kopf, rest: `${verb} deine Daten — ${still.name} hat seit ${still.lieferung!.tage} Tagen nichts geliefert.` };
+
+  // Nur Strava verbunden: "liefert deine Daten" klaenge, als haette der Coach sie.
+  if (geraete.every((g) => g.nurAnzeige)) return { kopf, rest: `${geraete.length === 1 ? "ist" : "sind"} verbunden — für deinen Coach fehlt noch deine Uhr.` };
 
   const frischeste = geraete
     .filter((g) => g.lieferung)
