@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import type { GarminActivityDetail, PerformanceSettings, StravaSegmentErgebnis } from "@/db/schema";
+import type { GarminActivityDetail, PerformanceSettings } from "@/db/schema";
 import { formatTempo } from "@/lib/analyticsShaping";
 import { classifySport } from "@/lib/trainingLoad";
 import { frequenzName } from "@/lib/einheitDetail";
@@ -15,8 +15,6 @@ import { StreckeAufUhr } from "@/components/StreckeAufUhr";
 import { sendeEinheitStreckeAction } from "@/lib/actions";
 import GarminNennung from "@/components/GarminNennung";
 import { ausGarminDaten, garminDerEinheit, gemeinsameNennung, quelleDerEinheit, quellenDerEinheiten } from "@/lib/garminNennung";
-import { STRAVA_ORANGE, VIEW_ON_STRAVA, stravaAktivitaetUrl } from "@/lib/stravaMarke";
-import StravaBeschreibungBlock from "@/components/StravaBeschreibungBlock";
 
 /**
  * Was zu EINER Einheit gespeichert ist — und ab jetzt auch angezeigt wird.
@@ -24,8 +22,10 @@ import StravaBeschreibungBlock from "@/components/StravaBeschreibungBlock";
  * Die zweite Haelfte dieser Felder lag seit Monaten in der Datenbank und war
  * auf keiner Seite sichtbar: Startzeit (445 von 808 Zeilen), Leistung samt
  * Normalized Power (396), Garmins Detailansicht mit Zonenminuten und Runden
- * (411), Strava-Segmente (246), RPE und Empfinden (11, und die nur auf
- * /admin). Der Coach hat sie im Kontext, der Athlet sah sechs Felder.
+ * (411), RPE und Empfinden (11, und die nur auf /admin). Der Coach hat sie im Kontext, der Athlet sah sechs Felder.
+ *
+ * Strava-Einheiten stehen seit dem 23.12.2026 nicht mehr hier, sondern allein
+ * auf /analytics (components/StravaEinheiten.tsx).
  *
  * Alles davon ist optional, und das ist keine Nachlaessigkeit: was vorliegt,
  * haengt an Quelle, Geraet und Sportart. Fehlt ein Wert, faellt genau seine
@@ -43,8 +43,6 @@ type Activity = {
   source: string;
   /** Garmin-Aufzeichnungen derselben Einheit, die eine andere Zeile fuehrt (mergeDuplicateActivities). */
   garminDabei?: string[] | null;
-  /** Kennung beim Anbieter; bei Strava die Aktivitaets-ID fuer "View on Strava". */
-  externalId?: string | null;
   coachNote?: string | null;
   startedAt?: string | null;
   avgWatts?: number | null;
@@ -56,7 +54,6 @@ type Activity = {
   feeling?: string | null;
   manualFields?: string[] | null;
   garminDetail?: GarminActivityDetail | null;
-  stravaSegments?: StravaSegmentErgebnis[] | null;
   route?: Route | null;
 };
 
@@ -413,7 +410,6 @@ function ActivityDetailModal({
   }
 
   const d = activity.garminDetail ?? null;
-  const segmente = activity.stravaSegments ?? [];
   const runden = d?.runden ?? [];
   const kraft = d?.kraftSaetze ?? [];
   const zonen = d?.zonenMinuten?.filter((z) => z.minuten > 0) ?? [];
@@ -443,7 +439,6 @@ function ActivityDetailModal({
   // Die Spalte zuerst (quellen-agnostisch, seit Migration 0091), das jsonb als
   // Rueckfall fuer aeltere Garmin-Zeilen.
   const kcal = activity.calories ?? d?.kalorien ?? null;
-  const stravaLink = stravaAktivitaetUrl(activity);
   const wetter = d?.wetter;
   const wetterText = wetter
     ? [
@@ -539,16 +534,6 @@ function ActivityDetailModal({
         {wetterText && <Zeile label="Wetter">{wetterText}</Zeile>}
         {mitGarmin ? null : <Zeile label="Quelle">{quelle}</Zeile>}
       </dl>
-      {stravaLink && (
-        // Stravas Markenrichtlinien: genau dieser Text, als Link erkennbar
-        // (fett, unterstrichen, Strava-Orange) — lib/stravaMarke.ts.
-        <p className="text-sm">
-          <a href={stravaLink} target="_blank" rel="noopener noreferrer" className="font-semibold underline" style={{ color: STRAVA_ORANGE }}>
-            {VIEW_ON_STRAVA}
-          </a>
-        </p>
-      )}
-
       {(activity.rpe != null || activity.feeling) && (
         <Block titel="Deine Einschätzung">
           {activity.rpe != null && (
@@ -630,38 +615,6 @@ function ActivityDetailModal({
         </Block>
       )}
 
-      {segmente.length > 0 && (
-        <Block titel={`Strava-Segmente (${segmente.length})`}>
-          <details>
-            <summary className="cursor-pointer text-xs text-brand hover:underline">Segmente anzeigen</summary>
-            <ul className="mt-2 space-y-2 text-xs">
-              {segmente.map((s, i) => (
-                <li key={`${s.name}-${i}`} className="border-t border-surface-border pt-2 first:border-0 first:pt-0">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-medium">{s.name}</span>
-                    {s.prRang != null && s.prRang <= 3 && (
-                      <span className="shrink-0 rounded-full bg-brand-tint px-2 py-0.5 text-[10px] font-semibold text-ink">
-                        {s.prRang === 1 ? "Bestzeit" : `${s.prRang}. beste`}
-                      </span>
-                    )}
-                  </div>
-                  <div className="tnum text-muted">
-                    {(s.distanzM / 1000).toFixed(2)} km · {dauerText(s.sekunden)}
-                    {s.steigungProzent != null ? ` · ${s.steigungProzent.toFixed(1)} %` : ""}
-                    {s.puls != null ? ` · ${s.puls} bpm` : ""}
-                    {s.watt != null ? ` · ${s.watt} W` : ""}
-                  </div>
-                </li>
-              ))}
-            </ul>
-            {/* Der Rang ist eine Momentaufnahme vom Upload, kein Live-Rang —
-                Strava schreibt ihn beim Hochladen fest. Das gehoert dazu, sonst
-                liest der Athlet "Bestzeit" als "ist es heute noch". */}
-            <p className="mt-2 text-[11px] text-faint">Rang von Strava beim Hochladen berechnet.</p>
-          </details>
-        </Block>
-      )}
-
       {kraft.length > 0 && (
         <Block titel={`Sätze (${kraft.length})`}>
           <details>
@@ -694,12 +647,6 @@ function ActivityDetailModal({
           </p>
         </div>
       )}
-
-      {/* Was Sniixx in die Strava-Beschreibung geschrieben hat — laedt sich
-          selbst und zeigt nichts, wenn die Einheit nicht auf Strava liegt.
-          Den Link "View on Strava" nur, wenn die Karte ihn oben nicht schon
-          traegt (dort nur fuer Zeilen, die selbst von Strava stammen). */}
-      <StravaBeschreibungBlock key={activity.id} activityId={activity.id} zeigeLink={!stravaLink} />
 
       <div className="mt-4 border-t border-surface-border pt-4">
         <label className="mb-1 block text-xs text-faint">Frage zu dieser Einheit an den Coach</label>

@@ -21,6 +21,7 @@ import { einheitNachricht, tagKurzText, type PlanNachrichtEingabe } from "../pla
 import { shiftIsoDate, weekdayShortZurich } from "../time";
 import { essplanHeuteText, type GespeicherterPlan } from "../essplan";
 import { leseMarker } from "../chatMarker";
+import { coachQuelle, mitQuelle } from "../coachQuelle";
 import { rpeWort } from "../rpeSkala";
 
 export type QuickReply = {
@@ -227,7 +228,7 @@ function befehlsAntwort(befehl: Kurzbefehl, state: AthleteState, zusatz: Schnell
     case "plan":
       return { art: "plan", text: ["**Das steht an**", ...tageZeilen(state, 2)].join("\n") };
     case "status":
-      return { art: "status", text: statusText(state) };
+      return { art: "status", text: mitQuelle(statusText(state), coachQuelle({ einheiten: state.activities.slice(0, 10), tage: state.healthDays.slice(0, 7) })) };
     case "essplan": {
       const r = essplanHeuteText({
         plan: zusatz.essplan ?? null,

@@ -11,12 +11,12 @@
 // da Garmins Developer-Program-Freigabe weiterhin aussteht.
 
 import { zustellen, zustellwege } from "./deliver";
-import { hatSpur, leereRoute, type Route } from "./route";
+import { hatSpur, type Route } from "./route";
 import { sendPhoto } from "./telegram";
 import { sendeWhatsAppBild } from "./whatsappVersand";
 import type AnthropicTypes from "@anthropic-ai/sdk";
 import type { InferSelectModel } from "drizzle-orm";
-import type { GarminActivityDetail, healthMetrics, StravaSegmentErgebnis } from "@/db/schema";
+import type { GarminActivityDetail, healthMetrics } from "@/db/schema";
 import { groupLikelyDuplicateActivities, mergeDuplicateActivities, ordneEinheit, tempoMitLabel, wegFehlt } from "./analyticsShaping";
 import { einheitenAmTag, einheitenText, type PlanDay } from "./planner";
 import { getPlanAdherence } from "./plan";
@@ -33,10 +33,6 @@ import {
   getConnection,
   getConnections,
   getMealsForDay,
-  getActivitiesOhneSegmente,
-  getActivitiesOhneRouteStrava,
-  setActivityStravaSegments,
-  setActivityRoute,
   getUncoachedRecentActivities,
   markActivityCoached,
   markConnectionSynced,
@@ -51,7 +47,6 @@ import {
   beanspruecheSync,
   gibSyncFrei,
   getConnectionOhneToken,
-  merkeStravaHoehenmeterNachtrag,
 } from "./repo";
 import { frischesToken } from "./anbieterZugang";
 import { DEFAULT_SOURCE_PRIORITY, MANUAL_SOURCE, mitManuell } from "./sourcePriority";
@@ -64,14 +59,7 @@ import { gleicheStravaLoeschungenAb } from "./stravaLoeschung";
 import { syncGoogleHealthForUser } from "./googleHealth";
 import { merkePuls } from "./heartbeat";
 import { fehlerText } from "./fehlerText";
-import {
-  fetchStravaDetail,
-  MAX_ROUTEN_NACHLAUF_PRO_LAUF,
-  MAX_SEGMENT_ABRUFE_PRO_LAUF,
-  renderSegmente,
-  ROUTEN_NACHLAUF_TAGE,
-  StravaSegmentError,
-} from "./stravaSegments";
+import { STRAVA_TAGE, stravaAb } from "./stravaGrenze";
 import { syncRuhtFuer } from "./probezeit";
 import { renderEinheitUrteil, renderRunden } from "./garminActivityDetail";
 import { autonomBefundNachEinheit, berechneExecution } from "./execution";
@@ -82,6 +70,7 @@ import { syncCalendarForUser } from "./calendar/sync";
 import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWhoopWorkouts } from "./whoop";
 import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, merkeTokens } from "./coach";
 import { stilFuer, stilSuffix, satzzahlFuer } from "./coachStil";
+import { coachQuelle, mitQuelle } from "./coachQuelle";
 import { proaktiveWerkzeugRunde, PROAKTIV_WERKZEUG_HINWEIS } from "./proaktivRunde";
 import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS } from "./proaktivVerlauf";
 import { mitSpur, spurAbschluss } from "./llm/kontext";
@@ -93,7 +82,8 @@ import type { MxMessung } from "@/db/schema";
 type HealthMetric = InferSelectModel<typeof healthMetrics>;
 
 const HEALTH_SYNC_LOOKBACK_DAYS = 25;
-const STRAVA_SYNC_LOOKBACK_DAYS = 90;
+/** Wie weit der erste Abruf einer Quelle zurueckreicht (die Trainingslast rechnet ueber 42 Tage). Nicht fuer Strava, siehe syncStravaForUser. */
+const ERST_SYNC_TAGE = 90;
 // Erst nach dieser Zeit wird ERNEUT automatisch synchronisiert — sonst würde
 // jeder Seitenaufruf einen neuen API-Call an Strava/Whoop/Oura/Garmin
 // auslösen (unnötig teuer, riskiert Rate-Limits).
@@ -155,127 +145,29 @@ export function autoSyncAbstandMs(provider: ConnectionProvider): number {
 // gleichzeitige Erneuerungen. Sie war fuenfmal fast wortgleich in dieser
 // Datei, einmal je Anbieter, und ein sechstes Mal fuer die Live-Werkzeuge.
 
+/**
+ * Strava-Einheiten holen — fuer die Anzeige beim Athleten und die Zeile in der Beschreibung,
+ * sonst fuer nichts (lib/stravaGrenze.ts).
+ *
+ * GESPEICHERT werden nur die letzten sieben Tage (Policy 6.2, stravaAb), auch beim ersten Mal.
+ * ABGERUFEN werden zwei Tage mehr: der Abgleich der Loeschungen laesst am Rand des Fensters
+ * zwei Tage aus (abgleichAb), und ohne den Zuschlag pruefte er die aeltesten Einheiten nie.
+ * Segmente, Strecken und Verlaeufe holt Sniixx seit dem 23.12.2026 nicht mehr.
+ */
 export async function syncStravaForUser(userId: string): Promise<number> {
   const accessToken = await frischesToken(userId, "strava");
-
-  // ── TIEF NUR BEIM ERSTEN MAL ────────────────────────────────────────────
-  //
-  // Dasselbe Muster wie bei WHOOP und Suunto, und aus demselben Grund: die
-  // Trainingslast braucht beim Verbinden Historie (CTL rechnet ueber 42 Tage),
-  // danach reicht ein schmales Fenster — der Webhook meldet jede neue Einheit
-  // sofort, der Cron laeuft alle 10 Minuten.
-  //
-  // Strava deckelt eine Seite auf 50 Eintraege. Bei sechs Einheiten pro Woche
-  // sind 90 Tage rund 77 Aktivitaeten, also ZWEI Seitenabrufe bei jedem Tick —
-  // und das Kontingent gilt fuer die ganze Anwendung, nicht pro Athlet (siehe
-  // StravaLimitError in lib/strava.ts). 14 Tage passen in eine Seite.
-  const erstSync = !(await hasActivitiesFromSource(userId, "Strava"));
-  // ── EINMAL TIEF FUER DIE HOEHENMETER ────────────────────────────────────
-  //
-  // `total_elevation_gain` wurde bis zum 23.09.2026 verworfen. Das schmale
-  // Fenster traegt ihn nur fuer 14 Tage nach — der Wochenschnitt im Kontext
-  // rechnet aber ueber 8 Wochen und laege sechs Wochen lang zu tief. Deshalb
-  // EINMAL das volle Fenster; der Vermerk in connections.meta haelt fest,
-  // dass es geschehen ist. Ohne ihn ginge JEDER Tick tief (zwei Seiten statt
-  // einer, gegen ein Kontingent, das die ganze Anwendung teilt).
-  const meta = erstSync ? null : (await getConnectionOhneToken(userId, "strava"))?.meta;
-  const hoehenmeterNachtrag = !erstSync && !meta?.hoehenmeterNachtrag;
-  // Dasselbe fuer die Gesamtzeit (activities.gesamt_min, 17.11.2026): der Wochenumfang
-  // rechnet ueber vier Wochen, das schmale Fenster truege sie erst nach einem Monat nach.
-  const gesamtzeitNachtrag = !erstSync && !meta?.gesamtzeitNachtrag;
-  const rueckblickTage = erstSync || hoehenmeterNachtrag || gesamtzeitNachtrag ? STRAVA_SYNC_LOOKBACK_DAYS : 14;
-  const afterUnix = Math.floor(Date.now() / 1000) - rueckblickTage * 86_400;
-  const items = await fetchStravaActivities(accessToken, afterUnix);
+  const afterUnix = Math.floor(Date.now() / 1000) - (STRAVA_TAGE + 2) * 86_400;
+  const geholt = await fetchStravaActivities(accessToken, afterUnix);
+  const ab = stravaAb(todayIsoZurich());
+  const items = geholt.filter((i) => i.date >= ab);
   await upsertActivities(userId, items);
   // Was im Fenster bei uns steht, aber nicht mehr kam, hat der Athlet bei
   // Strava geloescht — Policy 6.3 verlangt, dass es hier innert 48 Stunden
   // verschwindet. Das Netz unter dem Loesch-Ereignis des Webhooks, ohne
   // zusaetzlichen Aufruf (lib/stravaLoeschung.ts). Wirft nie.
-  await gleicheStravaLoeschungenAb(userId, items.map((i) => i.externalId), afterUnix);
-  // Erst NACH dem gelungenen Schreiben vermerken: scheitert der Abruf, kommt
-  // der Nachtrag beim naechsten Tick wieder. Auch der Erst-Sync zaehlt — er
-  // hat die Hoehenmeter schon mitgebracht.
-  if (rueckblickTage === STRAVA_SYNC_LOOKBACK_DAYS) await merkeStravaHoehenmeterNachtrag(userId);
+  await gleicheStravaLoeschungenAb(userId, geholt.map((i) => i.externalId), afterUnix);
   await markConnectionSynced(userId, "strava");
-
-  // Segmente der neuen Einheiten nachladen — best effort. Ein Fehler hier darf
-  // den Aktivitaets-Sync NICHT mitreissen: die Einheiten sind bereits
-  // gespeichert, und ohne Segmente fehlt nur eine Zusatzinformation.
-  try {
-    await holeOffeneStravaSegmente(userId, accessToken);
-  } catch (err) {
-    console.warn(`Strava-Segmente für ${userId} nicht abrufbar:`, err);
-  }
   return items.length;
-}
-
-/**
- * Segmente fuer Einheiten nachladen, die noch keine haben.
- *
- * SEQUENZIELL und mit hartem Deckel: Stravas Leselimit ist deutlich enger als
- * das Schreiblimit, und dieser Abruf kommt zusaetzlich zum normalen Sync. Ein
- * Rate-Limit bricht sofort ab, statt das Kontingent fuer alle anderen
- * Athleten leerzuraeumen.
- */
-async function holeOffeneStravaSegmente(userId: string, accessToken: string): Promise<void> {
-  const offen = await getActivitiesOhneSegmente(userId, MAX_SEGMENT_ABRUFE_PRO_LAUF);
-  for (const a of offen) {
-    if (!a.externalId) continue;
-    try {
-      // Segmente, Kalorien UND Strecke aus derselben Antwort — die Kalorien
-      // gehen in die Spalte activities.calories, die Spur in activities.route
-      // (beide quellen-agnostisch, siehe db/schema.ts).
-      const { segmente, kalorien, route } = await fetchStravaDetail(accessToken, a.externalId);
-      await setActivityStravaSegments(a.id, segmente.length ? segmente : null, kalorien, route);
-    } catch (err) {
-      if (err instanceof StravaSegmentError && err.message.includes("Limit")) {
-        console.warn(`Strava-Segmente: Limit erreicht, Abbruch für ${userId}.`);
-        return;
-      }
-      // Einzelne Einheit abschliessen statt sie in jeden Durchlauf zu
-      // schleifen — dieselbe Regel wie beim Garmin-Detail.
-      console.warn(`Strava-Segmente für Einheit ${a.id} fehlgeschlagen:`, err);
-      await setActivityStravaSegments(a.id, null);
-    }
-  }
-
-  await holeStravaStreckenNach(userId, accessToken);
-}
-
-/**
- * Strecken fuer Einheiten nachholen, deren Detail schon abgerufen wurde.
- *
- * WARUM ES DEN BLOCK BRAUCHT: die Spur wird seit dem 17.09.2026 aus der
- * Detailantwort gelesen. Fuer den Bestand war diese Antwort laengst geholt
- * und verworfen — getActivitiesOhneSegmente sieht diese Zeilen nie wieder,
- * weil ihr stravaSegmentsAt gesetzt ist. Ohne den Nachlauf bekaeme also KEINE
- * bestehende Einheit je eine Karte, und das Feature waere fuer den gesamten
- * Bestand unsichtbar. Dieselbe Ueberlegung wie beim Garmin-Nachlauf.
- *
- * SEHR KLEIN GEDECKELT: siehe MAX_ROUTEN_NACHLAUF_PRO_LAUF — Stravas
- * Leselimit gehoert der ganzen Anwendung, nicht diesem Athleten.
- */
-async function holeStravaStreckenNach(userId: string, accessToken: string): Promise<void> {
-  const ohneRoute = await getActivitiesOhneRouteStrava(userId, MAX_ROUTEN_NACHLAUF_PRO_LAUF, ROUTEN_NACHLAUF_TAGE);
-  for (const a of ohneRoute) {
-    if (!a.externalId) continue;
-    try {
-      const { route } = await fetchStravaDetail(accessToken, a.externalId);
-      // Keine Spur (manuell eingetragen, Aufzeichnung ohne GPS): den leeren
-      // Befund vermerken, sonst steht die Zeile in JEDEM Durchlauf wieder
-      // vorne und verbraucht dauerhaft Anfragen.
-      await setActivityRoute(userId, a.externalId, route ?? leereRoute("strava"));
-    } catch (err) {
-      if (err instanceof StravaSegmentError && err.message.includes("Limit")) {
-        console.warn(`Strava-Strecken: Limit erreicht, Abbruch für ${userId}.`);
-        return;
-      }
-      // KEIN Vermerk: anders als bei den Segmenten ist hier nichts
-      // abzuschliessen — ein Netzaussetzer soll die Einheit nicht dauerhaft
-      // von der Karte ausschliessen. Sie kommt beim naechsten Lauf wieder.
-      console.warn(`Strava-Strecke für Einheit ${a.id} fehlgeschlagen:`, err);
-    }
-  }
 }
 
 export async function syncWhoopForUser(userId: string): Promise<number> {
@@ -308,7 +200,7 @@ export async function syncWhoopForUser(userId: string): Promise<number> {
   // auf 25, ein tiefes Fenster wäre also bei jedem Tick mehrere Abrufe.
   const erstSync = !(await hasActivitiesFromSource(userId, "Whoop"));
   const workoutSince = new Date();
-  workoutSince.setDate(workoutSince.getDate() - (erstSync ? STRAVA_SYNC_LOOKBACK_DAYS : 14));
+  workoutSince.setDate(workoutSince.getDate() - (erstSync ? ERST_SYNC_TAGE : 14));
   const workouts = await fetchWhoopWorkouts(accessToken, workoutSince.toISOString().slice(0, 10));
   await upsertActivities(userId, workouts);
 
@@ -531,7 +423,7 @@ export async function syncSuuntoForUser(userId: string): Promise<number> {
   // ausdruecklich kleiner als das der Produktions-API.
   const erstSync = !(await hasActivitiesFromSource(userId, SUUNTO_SOURCE));
   const seit = new Date();
-  seit.setDate(seit.getDate() - (erstSync ? STRAVA_SYNC_LOOKBACK_DAYS : 14));
+  seit.setDate(seit.getDate() - (erstSync ? ERST_SYNC_TAGE : 14));
 
   const fehler: string[] = [];
 
@@ -544,7 +436,7 @@ export async function syncSuuntoForUser(userId: string): Promise<number> {
       ergebnis:
         workouts.length > 0
           ? `${workouts.length} übernommen`
-          : `keine im Zeitraum (${erstSync ? STRAVA_SYNC_LOOKBACK_DAYS : 14} Tage)`,
+          : `keine im Zeitraum (${erstSync ? ERST_SYNC_TAGE : 14} Tage)`,
     });
   } catch (err) {
     const text = fehlerText(err);
@@ -952,8 +844,6 @@ type CoachableActivity = {
   elevationGainM?: number | null;
   /** Die aufgezeichnete Strecke — Begruendung fuers Ergaenzen im Merge unten. */
   route?: unknown;
-  /** Stravas Segment-Auswertung — dito. */
-  stravaSegments?: unknown;
   source: string;
 };
 
@@ -993,17 +883,6 @@ export function mergeGroupForCoaching<T extends CoachableActivity>(activities: T
     // Hoehenmeter ebenso: bei Garmin vorn liegen sie oft nur auf der
     // Strava-Zeile (Garmin traegt sie erst nach dem Detailabruf).
     if (base.elevationGainM == null && other.elevationGainM != null) base.elevationGainM = other.elevationGainM;
-    // DIE SEGMENTE WAREN DER GRAVIERENDSTE FALL DERSELBEN LUECKE.
-    //
-    // Sie koennen per Konstruktion nur auf der Strava-Zeile liegen — der
-    // Abruf filtert auf `source = 'Strava'` (getActivitiesOhneSegmente). Die
-    // Basis ist bei jedem Athleten mit Garmin aber die Garmin-Zeile, und
-    // describeCompletedWorkout liest `stravaSegments` von genau dieser Basis.
-    // Ergebnis bis zum 17.09.2026: die Auswertung erreichte niemanden.
-    // Gemessen in Produktion: 253 von 276 Strava-Zeilen mit Segmenten haben
-    // ein Garmin-Pendant — ein Abruf je Einheit gegen Stravas knappes
-    // Leselimit, dessen Ergebnis anschliessend verworfen wurde.
-    if (base.stravaSegments == null && other.stravaSegments != null) base.stravaSegments = other.stravaSegments;
     // Die Strecke ebenso: sie liegt je Quelle getrennt vor, und das
     // Telegram-Bild unten liest sie von der Basis. Eine LEERE Route zaehlt
     // nicht als Wert — sonst verdeckt ein Indoor-Befund der einen Quelle die
@@ -1032,7 +911,6 @@ export function describeCompletedWorkout(
     rpe?: number | null;
     feeling?: string | null;
     calories?: number | null;
-    stravaSegments?: StravaSegmentErgebnis[] | null;
     garminDetail?: GarminActivityDetail | null;
     /** MX-Messwerte (R-55/R-56) — Griffkraft, RPE-Subscores, Baustein. */
     mxMessung?: MxMessung | null;
@@ -1079,12 +957,10 @@ export function describeCompletedWorkout(
   }
 
   // Garmins eigenes Urteil zur Einheit (Trainingseffekt, Max-Puls, Hoehenmeter,
-  // Hitze) und die Strava-Segmente. Beides erklaert, warum eine Einheit
-  // schneller oder langsamer war, als Distanz und Dauer vermuten lassen.
+  // Hitze): warum eine Einheit schneller oder langsamer war, als Distanz und
+  // Dauer vermuten lassen.
   const urteil = renderEinheitUrteil(activity.garminDetail);
   if (urteil) lines.push(urteil);
-  const segmente = renderSegmente(activity.stravaSegments);
-  if (segmente) lines.push(segmente);
   // Die Runden DIESER Einheit — der Soll-Ist-Abgleich eines Intervalltrainings
   // gehoert in die Bewertung, nicht nur in die Datenbank (siehe renderRunden).
   const runden = renderRunden(activity.garminDetail, activity.type);
@@ -1822,7 +1698,9 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     // eines traegt (die Uhr liefert es oft schon, und dann fragt auch der
     // Coach nicht). NICHT in coachNote: die steht im Aktivitaets-Popup, und
     // der Marker gehoert nur in die Nachricht.
-    const nachricht = group.activities.some((a) => a.rpe != null) ? feedback : `${feedback}\n\n[[rpe: ${primary.id}]]`;
+    // Die Quelle der Werte ebenso (lib/coachQuelle.ts): das Geraet dieser Einheit.
+    const mitGeraet = mitQuelle(feedback, coachQuelle({ einheiten: group.activities }));
+    const nachricht = group.activities.some((a) => a.rpe != null) ? mitGeraet : `${mitGeraet}\n\n[[rpe: ${primary.id}]]`;
 
     try {
       await repo.addCoachMessage(userId, "assistant", nachricht);

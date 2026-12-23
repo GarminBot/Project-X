@@ -19,6 +19,7 @@ import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { getWeather, weatherToText } from "./weather";
 import { addCoachMessage, claimNotification, confirmNotification, getHealthMetrics, releaseNotification } from "./repo";
 import { zustellen, zustellwege } from "./deliver";
+import { coachQuelle, mitQuelle } from "./coachQuelle";
 import { FORMAT_KURZ } from "./textFormat";
 
 export type AlertResult =
@@ -245,6 +246,8 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
       console.error(`Alarm-Nachricht ${userId}: leere Antwort (stop_reason ${antwort.stopReason}) — Reservierung bleibt, kein zweiter Versuch heute.`);
       return { sent: false, grund: "fehler", error: "Leere Antwort vom Modell." };
     }
+
+    text = mitQuelle(text, coachQuelle({ tage: healthDays.slice(0, 7) }));
 
     try {
       await addCoachMessage(userId, "assistant", text);

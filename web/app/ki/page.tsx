@@ -306,7 +306,7 @@ export default async function KiSeite({ searchParams }: { searchParams: Promise<
         <h2 className="abschnitt-titel">Deine Daten</h2>
         <p>
           Was eine KI-App bei Sniixx abruft, verarbeitet danach ihr Anbieter nach seinen eigenen Regeln (bei Claude Anthropic, bei
-          ChatGPT OpenAI). Sniixx gibt nur heraus, was du erlaubt hast, und nichts, was nur von Strava kommt. Mehr in der{" "}
+          ChatGPT OpenAI). Sniixx gibt nur heraus, was du erlaubt hast, und nichts, was von Strava kommt. Mehr in der{" "}
           <Link href="/datenschutz" className={LINK}>
             Datenschutzerklärung
           </Link>

@@ -163,7 +163,7 @@ const KI_HINWEIS =
  * Ist Strava voll, gibt es keinen Aufklapper, sondern STRAVA_VOLL_TEXT.
  */
 const OFFENLEGUNG: Partial<Record<ConnectionProvider, string>> = {
-  strava: `Sniixx liest über Strava deine Aktivitäten, auch private, mit Puls, Leistung, Strecke und Segmenten, dazu Profil, Ausrüstung und Zonen, um deinen Trainingsplan zu steuern und dir nach dem Training eine Rückmeldung zu geben. Neue Aktivitäten meldet Strava von selbst. Andere Athleten sehen sie nie. ${KI_HINWEIS} Widerrufen kannst du hier mit «Trennen» oder bei Strava unter Einstellungen › Meine Apps. Dann werden diese Daten gelöscht, und Sniixx bestätigt es dir. Was du bei Strava löschst, verschwindet auch hier.`,
+  strava: "Sniixx holt über Strava deine Aktivitäten, auch private, und braucht sie für genau zwei Dinge: Du siehst deine Einheiten der letzten sieben Tage in der Analyse, und nach dem Training steht eine Zeile in der Beschreibung deiner Aktivität, jederzeit abschaltbar. Sonst sieht sie niemand. Auch der Coach und seine KI bekommen sie nie, ebenso wenig KI-Apps oder andere Dienste. Damit er deine Trainings kennt, verbinde deine Uhr. Neue Aktivitäten meldet Strava von selbst, nach sieben Tagen löscht Sniixx sie wieder. Widerrufen kannst du hier mit «Trennen» oder bei Strava unter Einstellungen › Meine Apps. Dann werden alle Strava-Daten gelöscht, und Sniixx bestätigt es dir. Was du bei Strava löschst, verschwindet auch hier.",
   google_health: `Sniixx liest über Google Health deine Trainings, Schlaf, Ruhepuls, HRV, SpO2, Gewicht, Schritte und die Liste deiner Geräte, um deinen Trainingsplan zu steuern, deine Erholung einzuschätzen und dir nach dem Training eine Rückmeldung zu geben. ${KI_HINWEIS} Beim Trennen werden diese Daten gelöscht.`,
   google_calendar: `Sniixx liest über Google Kalender deine Termine, ohne etwas zu ändern, um Trainings in freie Fenster zu legen. Titel und Ort nur, wenn du sie pro Kalender freigibst. ${KI_HINWEIS} Beim Trennen werden diese Daten gelöscht.`,
 };
@@ -202,11 +202,11 @@ const PROVIDERS: Provider[] = [
   {
     id: "strava",
     name: "Strava",
-    description: "Alle Trainings, automatisch",
+    description: "Deine Strava-Einheiten in der Analyse",
     // Die Beschreibung nach dem Training steht schon VOR dem Verbinden im «i»:
     // Strava fragt beim Verbinden nach dem Schreibrecht, und der Athlet soll
     // wissen, wofuer (lib/stravaBeschreibung.ts).
-    info: "Neue Aktivitäten kommen von selbst, samt Segmenten. Nach dem Training nennt Sniixx die Einheit in der Strava-Beschreibung, abschaltbar — dafür fragt Strava beim Verbinden nach dem Recht, Aktivitäten zu bearbeiten.",
+    info: "Deine Einheiten der letzten sieben Tage stehen in der Analyse, neue kommen von selbst. Nach dem Training nennt Sniixx die Einheit in der Strava-Beschreibung, abschaltbar — dafür fragt Strava beim Verbinden nach dem Recht, Aktivitäten zu bearbeiten.",
     kind: "oauth",
     envReady: Boolean(process.env.STRAVA_CLIENT_ID && process.env.STRAVA_CLIENT_SECRET),
     authorizeHref: "/api/connections/strava/authorize",
@@ -328,7 +328,7 @@ const PROVIDERS: Provider[] = [
     kind: "indoor-credentials",
     envReady: true, // kein API-Schluessel noetig — Login ueber E-Mail/Passwort
     setupNote:
-      "Login mit deinen normalen Zwift-Zugangsdaten. Zwift lädt jede Fahrt ohnehin zu Strava und Garmin Connect hoch — diese Verbindung lohnt vor allem, wenn du keines von beiden nutzt.",
+      "Login mit deinen normalen Zwift-Zugangsdaten. Zwift lädt jede Fahrt auch zu Garmin Connect hoch — diese Verbindung lohnt vor allem, wenn du Garmin nicht verbunden hast.",
   },
   {
     id: "mywhoosh",
@@ -663,6 +663,7 @@ export default async function VerbindungenPage({
       const roh = leseLieferung(meta);
       return {
         name: p.name,
+        nurAnzeige: p.id === "strava",
         pauseBis: anbieterPause(meta)?.uhrzeit ?? null,
         abrufFehler: Boolean(syncSpur(meta)?.teile.some((t) => t.fehler)),
         lieferung: lief && roh ? { wann: lief.wann, still: lief.still, tage: lief.tage, at: roh.at } : null,
@@ -811,6 +812,17 @@ export default async function VerbindungenPage({
                 </a>
               </p>
             )}
+            {p.id === "strava" && (
+              // Was Strava hier ist und was nicht (lib/stravaGrenze.ts): wer nur
+              // Strava verbunden hat, wartet sonst vergeblich auf den Coach.
+              <p className="max-w-[80ch] text-[13px] leading-snug text-muted">
+                Deine Einheiten der letzten sieben Tage siehst nur du,{" "}
+                <a href="/analytics#strava-titel" className="font-medium text-ink underline underline-offset-2">
+                  in der Analyse
+                </a>
+                . Deinen Coach versorgt deine Uhr: Verbinde sie direkt, dann kennt er deine Trainings.
+              </p>
+            )}
 
             {!istApple && !istHc && (pause || lief?.still || spur) && (
               <div className="space-y-0.5 text-[12px]">
@@ -948,7 +960,7 @@ export default async function VerbindungenPage({
                   <p className="whitespace-pre-line border-l-2 border-hairline pl-2 text-muted">{baueBlock(beispiele.einheit)}</p>
                   <p>
                     Nur der Name der Einheit, nie Puls oder andere Messwerte. Was du selbst dazuschreibst, bleibt stehen;
-                    ändern oder entfernen kannst du es in der Karte einer Einheit unter «Heute» oder im Chat.
+                    ändern oder entfernen kannst du es bei der Einheit in der Analyse.
                   </p>
                 </div>
                 {!hatSchreibrecht(meta) && (
@@ -1180,8 +1192,8 @@ export default async function VerbindungenPage({
                 {p.kind === "indoor-credentials" ? (
                   <>
                     Dein Passwort wird nicht gespeichert, nur das Token, das zurückkommt (verschlüsselt). {p.name} hat dafür
-                    keine offizielle Schnittstelle — eine Sperre träfe dein Konto. Meist unnötig: {p.name} lädt jede Fahrt
-                    ohnehin zu Strava hoch.
+                    keine offizielle Schnittstelle — eine Sperre träfe dein Konto. Kommen deine Fahrten schon über
+                    Garmin, brauchst du sie nicht.
                   </>
                 ) : (
                   <>
@@ -1363,7 +1375,7 @@ export default async function VerbindungenPage({
         <Abschnitt
           id="verbunden"
           titel="Verbunden"
-          meta={verbundene.length > 0 ? `${verbundene.length} ${verbundene.length === 1 ? "Quelle" : "Quellen"} · Abruf alle paar Minuten` : undefined}
+          meta={verbundene.length > 0 ? `${verbundene.length} ${verbundene.length === 1 ? "Quelle" : "Quellen"} · ${verbundene.every((p) => p.id === "strava") ? "neue Einheiten meldet Strava" : "Abruf alle paar Minuten"}` : undefined}
           satz={mitPfeilen ? "Liefern zwei Geräte dasselbe, gilt das obere. Fehlt dort ein Wert, ergänzt ihn das nächste." : undefined}
         >
           {verbundene.length === 0 && <Leer text="Noch keine Verbindung. Deine Uhr ist der beste Anfang." />}

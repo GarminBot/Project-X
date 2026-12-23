@@ -117,15 +117,16 @@ Diese Datei bleibt die Übersicht: was fehlte, was erledigt ist und warum.
 
 ## 5. Strava
 
-Das KI-Verbot der API-Policy (5.3) ist am 17.09.2026 bewusst als Risiko getragen (AUFTRAG-STRECKEN-UND-ROUTEN.md, H.1). Für den Start kommt dazu:
+Seit dem 23.12.2026 ist Strava vom Coach getrennt und wird nach sieben Tagen gelöscht (REGELN.md, „Strava ist hart getrennt“). Die Punkte:
 - [ ] **Betreiber (WECHSEL-CHECKLISTE Schritt 11):** die Athleten-Kapazität unter strava.com/settings/api nachsehen.
   - Das Standard-Tier ist ohne Review auf **10 registrierte Strava-Nutzer** begrenzt (Policy 3.3, seit 01.06.2026); am 24.09. waren 7 verbunden.
-  - Mehr gibt es nur über Stravas Review (7–10 Arbeitstage), und das legt die KI-Nutzung offen.
+  - Mehr gibt es nur über Stravas Review.
 - [ ] **Betreiber (WECHSEL-CHECKLISTE Schritt 11):** das Strava-Abo des Betreiberkontos aktiv halten. Das Standard-Tier verlangt ein Abo beim Entwickler oder bei den Endnutzern.
-- [x] **Code (10.12.2026, nach Stravas Absage):** Entzug bei Strava löscht alle Strava-Daten und wird bestätigt, bei Strava Gelöschtes verschwindet innert 48 Stunden, Strava nur noch über den Webhook plus höchstens alle sechs Stunden, Offenlegung vor dem Knopf, Abschnitt „Daten von Strava“ in der Datenschutzerklärung, Löschen nur nach Rückfrage bei Strava. Offen, solange der Coach Strava sieht: 5.3, 5.10, 6.2, 5.4 (ANLEITUNG-GERAETE-SCHLUESSEL.md, A1.1).
-- [ ] **Betreiber:** vor einem neuen Antrag die Frage in A1.1 entscheiden (Coach sieht Strava, ja oder nein).
+- [x] **Code (10.12.2026, nach Stravas Absage):** Entzug bei Strava löscht alle Strava-Daten und wird bestätigt, bei Strava Gelöschtes verschwindet innert 48 Stunden, Strava nur noch über den Webhook plus höchstens alle sechs Stunden, Offenlegung vor dem Knopf, Abschnitt „Daten von Strava“ in der Datenschutzerklärung, Löschen nur nach Rückfrage bei Strava.
+- [x] **Code (23.12.2026, nach der zweiten Absage):** 5.3, 5.10, 5.4 und 6.2. Coach, Plan, Auswertung und KI-Apps sehen nichts von Strava, gelöscht wird nach sieben Tagen (`web/tests/stravaGrenze.test.mjs`).
+- [ ] **Betreiber:** den neuen Antrag einreichen (ANLEITUNG-GERAETE-SCHLUESSEL.md, A1.1).
 - [x] **Code:** „Powered by Strava" auch auf dem Handy. Bis zum 24.09. war es unter 640 px ausgeblendet.
-- [x] **Code:** Links zurück zu Strava bei Einheiten, die von Strava stammen (Brand Guidelines; Policy 2.4 verlangt „clear links" zum Strava-Konto). „View on Strava" steht in der Detailansicht jeder Strava-Einheit und in der Strava-Karte auf `/verbindungen` (`lib/stravaMarke.ts`).
+- [x] **Code:** Links zurück zu Strava bei Einheiten, die von Strava stammen (Brand Guidelines; Policy 2.4 verlangt „clear links" zum Strava-Konto). „View on Strava" steht bei jeder Strava-Einheit auf `/analytics` und in der Strava-Karte auf `/verbindungen` (`lib/stravaMarke.ts`).
 - [x] **Code:** KONZEPT.md §6 sagte noch „KI-Nutzung nicht geregelt". Nachgetragen, dazu der Nachtrag in AUFTRAG-STRECKEN-UND-ROUTEN.md H.1.
 - [x] **Code (24.09., nach dem Ja des Betreibers):** die offiziellen Grafiken aus Stravas Paketen (developers.strava.com/downloads, 1.1 und 1.2) liegen byte-gleich in `web/public/strava/`.
   - Der Knopf „Connect with Strava" (orange, 48 px) ersetzt auf `/verbindungen` einen Nachbau aus Text in Stravas altem Orange #FC4C02.

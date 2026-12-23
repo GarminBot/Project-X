@@ -40,6 +40,7 @@ import {
 } from "@/db/schema";
 import { istWorkoutSlot } from "@/db/schema";
 import { ohneDokumentVerweise } from "./internesWissen";
+import { STRAVA_QUELLE, stravaAb } from "./stravaGrenze";
 import { nurAusfuehrung } from "./nurAusfuehrung";
 import type { Beschwerde, ErholungEintrag, FundamentEintrag, GarminRunde, GarminZonenMinuten, Leistungskurve, MorgenCheck, MxMessung, SportwechselEreignis, VerfuegbarkeitEintrag } from "@/db/schema";
 import type { ReizDatenZeile } from "./reiz";
@@ -56,7 +57,6 @@ import type {
   ProactiveRunLog,
   GarminActivityDetail,
   WorkoutVerlauf,
-  StravaSegmentErgebnis,
   NutritionTargets,
   PerformanceSettings,
   WakeState,
@@ -1107,6 +1107,17 @@ const GARMIN_SKALAR = sql<GarminActivityDetail | null>`case when ${activitiesTab
   'nurZusammenfassung', ${activitiesTable.garminDetail}->'nurZusammenfassung'
 ) end`;
 
+/**
+ * STRAVA BLEIBT DRAUSSEN (23.12.2026, Entscheid Fynn).
+ *
+ * Strava-Daten sieht nur der Athlet selbst (getStravaEinheitenFuerAnzeige). Coach,
+ * Plan, Auswertung, Bilder, Karten und KI-Apps bekommen nichts davon, auch nichts
+ * Abgeleitetes (Stravas API-Policy 5.3, 5.4). Darum steht die Bedingung in JEDER
+ * lesenden Abfrage dieser Datei und nicht beim Aufrufer: vergisst sie eine neue
+ * Abfrage, faellt tests/stravaGrenze.test.mjs um.
+ */
+const OHNE_STRAVA = ne(activitiesTable.source, STRAVA_QUELLE);
+
 /** Die schlanke Zeile: alles, was Trainingslast, Trend und Anzeige-Listen brauchen. */
 const KONTEXT_SPALTEN = {
   id: activitiesTable.id,
@@ -1117,7 +1128,7 @@ const KONTEXT_SPALTEN = {
   type: activitiesTable.type,
   distanceKm: activitiesTable.distanceKm,
   durationMin: activitiesTable.durationMin,
-  // Fuer den Wochenumfang (lib/wochenumfang.ts umfangsMinuten): Stravas Gesamtzeit.
+  // Fuer den Wochenumfang (lib/wochenumfang.ts umfangsMinuten): Gesamtzeit samt Stopps.
   gesamtMin: activitiesTable.gesamtMin,
   avgHr: activitiesTable.avgHr,
   avgPaceMinPerKm: activitiesTable.avgPaceMinPerKm,
@@ -1213,6 +1224,7 @@ export async function getActivities(userId: string, limit = 20, source?: string,
     .where(
       and(
         eq(activitiesTable.userId, userId),
+        OHNE_STRAVA,
         source ? inArray(activitiesTable.source, mit) : undefined,
         // Die Sichtgrenze IN der Abfrage, vor dem limit: danach gefiltert,
         // blieben bei jemandem, der seit Monaten trainiert, null Zeilen uebrig
@@ -1260,6 +1272,7 @@ export async function ergaenzeStartZiel(userId: string, tage = 60, grenze = 200)
       .where(
         and(
           eq(activitiesTable.userId, userId),
+          OHNE_STRAVA,
           gte(activitiesTable.date, shiftIsoDate(todayIsoZurich(), -tage)),
           isNotNull(activitiesTable.route),
           sql`coalesce((${activitiesTable.route}->>'punkte')::int, 0) > 0`,
@@ -1314,6 +1327,7 @@ export async function getUncoachedRecentActivities(userId: string, days: number,
     .where(
       and(
         eq(activitiesTable.userId, userId),
+        OHNE_STRAVA,
         isNull(activitiesTable.coachNote),
         gte(activitiesTable.date, sinceIso),
         ne(activitiesTable.source, MANUAL_SOURCE),
@@ -1384,7 +1398,7 @@ export async function getRecentActivitiesForDedup(userId: string, days: number) 
   return db
     .select()
     .from(activitiesTable)
-    .where(and(eq(activitiesTable.userId, userId), gte(activitiesTable.date, sinceIso)))
+    .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, gte(activitiesTable.date, sinceIso)))
     .orderBy(activitiesTable.date);
 }
 
@@ -1429,14 +1443,14 @@ export async function getActivityById(userId: string, activityId: string) {
   const [row] = await db
     .select()
     .from(activitiesTable)
-    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.id, activityId)))
+    .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, eq(activitiesTable.id, activityId)))
     .limit(1);
   return row;
 }
 
 /**
- * Nur die Streckenspuren zu einer Handvoll Einheiten — ohne `garminDetail` und
- * `stravaSegments`, die je mehrere Kilobyte wiegen.
+ * Nur die Streckenspuren zu einer Handvoll Einheiten — ohne `garminDetail`, das
+ * mehrere Kilobyte wiegt.
  *
  * Eigene Abfrage, weil die Spur SPAETER entsteht als die Zeile: sie kommt aus
  * dem Detail-Abruf, der nach dem Anlegen laeuft. Wer die Zeile einmal geladen
@@ -1460,7 +1474,7 @@ export async function getRoutenFuerAktivitaeten(
   const rows = await db
     .select({ id: activitiesTable.id, route: activitiesTable.route })
     .from(activitiesTable)
-    .where(and(eq(activitiesTable.userId, userId), inArray(activitiesTable.id, activityIds)));
+    .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, inArray(activitiesTable.id, activityIds)));
   for (const r of rows) if (hatSpur(r.route)) treffer.set(r.id, r.route);
   return treffer;
 }
@@ -1483,7 +1497,7 @@ export async function getBildDetails(
   const rows = await db
     .select({ id: activitiesTable.id, garminDetail: activitiesTable.garminDetail, workoutSeries: activitiesTable.workoutSeries })
     .from(activitiesTable)
-    .where(and(eq(activitiesTable.userId, userId), inArray(activitiesTable.id, activityIds)));
+    .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, inArray(activitiesTable.id, activityIds)));
   for (const r of rows) treffer.set(r.id, { garminDetail: r.garminDetail ?? null, workoutSeries: r.workoutSeries ?? null });
   return treffer;
 }
@@ -1494,7 +1508,7 @@ export async function getActivitySources(userId: string): Promise<string[]> {
   const rows = await db
     .selectDistinct({ source: activitiesTable.source })
     .from(activitiesTable)
-    .where(eq(activitiesTable.userId, userId));
+    .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA));
   return rows.map((r) => r.source).sort();
 }
 
@@ -1562,19 +1576,18 @@ export async function upsertActivities(
     avgPaceMinPerKm: number | null;
     /**
      * Gemessene Kalorien — optional. Heute liefert sie kein Anbieter im
-     * Listen-Sync (Strava und Garmin fuellen sie ueber den Detailabruf); das
+     * Listen-Sync (Garmin fuellt sie ueber den Detailabruf); das
      * Feld steht hier, damit ein Anbieter, der sie in der Liste traegt, sie
      * ohne Umbau mitgeben kann. Wie bei avgHr: coalesce, nie ueberschreiben.
      */
     calories?: number | null;
     /**
-     * Hoehenmeter bergauf/bergab — optional, heute liefert sie Strava in der
-     * Liste (nur bergauf). Wie calories: coalesce, ein fehlender Wert loescht
-     * nichts.
+     * Hoehenmeter bergauf/bergab — optional. Wie calories: coalesce, ein
+     * fehlender Wert loescht nichts.
      */
     elevationGainM?: number | null;
     elevationLossM?: number | null;
-    /** Gesamtzeit samt Stopps, wo die Quelle sie neben der Bewegungszeit liefert (Strava). Wie calories: coalesce. */
+    /** Gesamtzeit samt Stopps, wo die Quelle sie neben der Bewegungszeit liefert. Wie calories: coalesce. */
     gesamtMin?: number | null;
     /** Ortszeit-Zeichenkette; nur Garmin und Strava liefern eine (siehe db/schema.ts). */
     startedAt?: string | null;
@@ -2008,91 +2021,7 @@ export async function getEinheitenDerTage(userId: string, dates: string[]) {
   return db
     .select({ date: activitiesTable.date, title: activitiesTable.title, rpe: activitiesTable.rpe })
     .from(activitiesTable)
-    .where(and(eq(activitiesTable.userId, userId), inArray(activitiesTable.date, [...new Set(dates)])));
-}
-
-// ── Strava-Segmente pro Einheit (activities.stravaSegments) ────────────────
-//
-// Gleiches Muster wie beim Garmin-Detail: einmal holen, dann nie wieder. Die
-// Segmentzeiten einer vergangenen Einheit aendern sich nicht mehr.
-
-/** Strava-Einheiten, deren Segmente noch nie abgerufen wurden. */
-export async function getActivitiesOhneSegmente(userId: string, limit = 3) {
-  return db
-    .select()
-    .from(activitiesTable)
-    .where(
-      and(
-        eq(activitiesTable.userId, userId),
-        eq(activitiesTable.source, "Strava"),
-        isNotNull(activitiesTable.externalId),
-        isNull(activitiesTable.stravaSegmentsAt),
-        gte(activitiesTable.date, shiftIsoDate(todayIsoZurich(), -DETAIL_LOOKBACK_DAYS)),
-      ),
-    )
-    .orderBy(desc(activitiesTable.date), desc(activitiesTable.createdAt), asc(activitiesTable.id))
-    .limit(limit);
-}
-
-/**
- * Strava-Einheiten mit Strecke, deren Detail schon geholt wurde, die aber noch
- * keine Route tragen.
- *
- * DER NACHLAUF, wie bei Garmin (getActivitiesOhneRoute): als die Spur dazukam,
- * war die Detailantwort fuer den Bestand laengst abgerufen und verworfen —
- * getActivitiesOhneSegmente sieht diese Zeilen nie wieder, weil ihr
- * stravaSegmentsAt gesetzt ist. Ohne diesen Block bekaeme der gesamte Bestand
- * nie eine Karte.
- *
- * NUR MIT DISTANZ: eine Indoor-Einheit hat keine Spur, der Abruf waere eine
- * Anfrage ins Nichts gegen ein knappes Leselimit.
- */
-export async function getActivitiesOhneRouteStrava(userId: string, limit: number, tageZurueck: number) {
-  return db
-    .select()
-    .from(activitiesTable)
-    .where(
-      and(
-        eq(activitiesTable.userId, userId),
-        eq(activitiesTable.source, "Strava"),
-        isNotNull(activitiesTable.externalId),
-        // Schon bearbeitet — sonst holt getActivitiesOhneSegmente sie ohnehin.
-        isNotNull(activitiesTable.stravaSegmentsAt),
-        isNull(activitiesTable.route),
-        gt(activitiesTable.distanceKm, 0.3),
-        gte(activitiesTable.date, shiftIsoDate(todayIsoZurich(), -tageZurueck)),
-      ),
-    )
-    .orderBy(desc(activitiesTable.date), desc(activitiesTable.createdAt), asc(activitiesTable.id))
-    .limit(limit);
-}
-
-/**
- * Segmente ablegen. Der Zeitstempel wird IMMER gesetzt — auch bei leerer
- * Liste: "diese Einheit kreuzt keine Segmente" ist ein endgueltiges Ergebnis
- * und darf nicht in jeden weiteren Durchlauf laufen.
- */
-export async function setActivityStravaSegments(
-  id: string,
-  segmente: StravaSegmentErgebnis[] | null,
-  /**
-   * Gemessene Kalorien aus derselben Detailantwort — landen in
-   * activities.calories. COALESCE mit der Spalte zuerst: ein bereits
-   * gespeicherter Wert wird nie ueberschrieben (dieselbe Regel wie avgHr in
-   * setActivityGarminDetail), und null aendert nichts.
-   */
-  kalorien: number | null = null,
-  /**
-   * Die Spur aus derselben Antwort — landet in activities.route, derselben
-   * Spalte wie die Garmin-Strecke. Ebenfalls COALESCE: was schon da ist,
-   * bleibt.
-   */
-  route: Route | null = null,
-) {
-  const patch: Record<string, unknown> = { stravaSegments: segmente, stravaSegmentsAt: new Date() };
-  if (kalorien != null && kalorien > 0) patch.calories = sql`coalesce(${activitiesTable.calories}, ${Math.round(kalorien)})`;
-  if (route) patch.route = sql`coalesce(${activitiesTable.route}, ${JSON.stringify(route)}::jsonb)`;
-  await db.update(activitiesTable).set(patch).where(eq(activitiesTable.id, id));
+    .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, inArray(activitiesTable.date, [...new Set(dates)])));
 }
 
 // Speichert die Detailansicht einer Einheit.
@@ -3035,7 +2964,7 @@ export async function getAktivitaetenAmTag(userId: string, date: string) {
   return db
     .select()
     .from(activitiesTable)
-    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.date, date)));
+    .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, eq(activitiesTable.date, date)));
 }
 
 // Im Gespraech nennt der Athlet "der Longrun gestern", keine UUID — deshalb
@@ -3044,7 +2973,7 @@ export async function getActivityByDateAndTitle(userId: string, date: string, ti
   const rows = await db
     .select()
     .from(activitiesTable)
-    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.date, date)));
+    .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, eq(activitiesTable.date, date)));
   if (rows.length === 0) return undefined;
   // Ohne Titel die datenreichste Zeile (meist die Gerätequelle mit Puls) statt
   // blind der ersten — sonst landete ein RPE bei einem Garmin/Strava-Duplikat
@@ -4526,7 +4455,7 @@ export async function getErholungsAufzeichnungen(userId: string, seitIso: string
       teAerob: sql<string | null>`(${activitiesTable.garminDetail} ->> 'trainingseffektAerob')`,
     })
     .from(activitiesTable)
-    .where(and(eq(activitiesTable.userId, userId), gte(activitiesTable.date, seitIso)));
+    .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, gte(activitiesTable.date, seitIso)));
   const zahl = (x: string | null) => (x == null || x === "" || !Number.isFinite(Number(x)) ? null : Number(x));
   return zeilen.map((z) => ({ date: z.date, durationMin: z.durationMin ?? null, teAnaerob: zahl(z.teAnaerob), teAerob: zahl(z.teAerob) }));
 }
@@ -4536,7 +4465,7 @@ export async function getLeistungskurven(userId: string, seitIso: string): Promi
   return db
     .select({ date: activitiesTable.date, leistungskurve: activitiesTable.leistungskurve })
     .from(activitiesTable)
-    .where(and(eq(activitiesTable.userId, userId), gte(activitiesTable.date, seitIso), sql`${activitiesTable.leistungskurve} is not null`));
+    .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, gte(activitiesTable.date, seitIso), sql`${activitiesTable.leistungskurve} is not null`));
 }
 
 /**
@@ -4558,7 +4487,7 @@ export async function getEinheitenMitLeistung(userId: string, seitIso: string) {
       hatKurve: sql<boolean>`(${activitiesTable.leistungskurve} is not null)`,
     })
     .from(activitiesTable)
-    .where(and(eq(activitiesTable.userId, userId), gte(activitiesTable.date, seitIso), gt(activitiesTable.avgWatts, 0)))
+    .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, gte(activitiesTable.date, seitIso), gt(activitiesTable.avgWatts, 0)))
     .orderBy(desc(activitiesTable.date));
 }
 
@@ -4611,7 +4540,7 @@ export async function getErsteEinheitDatum(userId: string): Promise<string | nul
   const [z] = await db
     .select({ erste: sql<string | null>`min(${activitiesTable.date})` })
     .from(activitiesTable)
-    .where(and(eq(activitiesTable.userId, userId), gt(activitiesTable.durationMin, 0)));
+    .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, gt(activitiesTable.durationMin, 0)));
   return z?.erste ?? null;
 }
 
@@ -4668,7 +4597,7 @@ export async function getReizDatenSeit(
         where jsonb_typeof(e->'sekunden') = 'number' and (e->>'sekunden')::float8 > 0
       ) r
     ) x on true
-    where a.user_id = ${userId} and a.date >= ${abIso}
+    where a.user_id = ${userId} and a.source <> ${STRAVA_QUELLE} and a.date >= ${abIso}
     order by a.date
   `);
   const zahl = (v: unknown): number | null => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -6647,7 +6576,7 @@ export async function getRpeStand(userId: string, ids: string[]): Promise<Record
   const rows = await db
     .select({ id: activitiesTable.id, rpe: activitiesTable.rpe, titel: activitiesTable.title })
     .from(activitiesTable)
-    .where(and(eq(activitiesTable.userId, userId), inArray(activitiesTable.id, ids)));
+    .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, inArray(activitiesTable.id, ids)));
   return Object.fromEntries(rows.map((r) => [r.id, { rpe: r.rpe, titel: r.titel }]));
 }
 
@@ -7205,7 +7134,7 @@ export async function getLetzterLauf(userId: string): Promise<string | null> {
   const rows = await db
     .select({ date: activitiesTable.date, type: activitiesTable.type })
     .from(activitiesTable)
-    .where(and(eq(activitiesTable.userId, userId), sql`${activitiesTable.type} ~* ${RUN_WORDS.join("|")}`))
+    .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, sql`${activitiesTable.type} ~* ${RUN_WORDS.join("|")}`))
     .orderBy(desc(activitiesTable.date))
     .limit(50);
   return rows.find((r) => classifySport(r.type) === "run")?.date ?? null;
@@ -7223,7 +7152,7 @@ export async function hatLaufMitLeistung(userId: string): Promise<boolean> {
   const rows = await db
     .select({ type: activitiesTable.type })
     .from(activitiesTable)
-    .where(and(eq(activitiesTable.userId, userId), isNotNull(activitiesTable.avgWatts), sql`${activitiesTable.type} ~* ${RUN_WORDS.join("|")}`))
+    .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, isNotNull(activitiesTable.avgWatts), sql`${activitiesTable.type} ~* ${RUN_WORDS.join("|")}`))
     .limit(50);
   return rows.some((r) => classifySport(r.type) === "run");
 }
@@ -7252,6 +7181,7 @@ export async function getLaeufeFuerPrognose(userId: string, vonIso: string, sich
     .where(
       and(
         eq(activitiesTable.userId, userId),
+        OHNE_STRAVA,
         gte(activitiesTable.date, vonIso),
         sicht.bis ? lte(activitiesTable.date, sicht.bis) : undefined,
         sql`${activitiesTable.type} ~* ${RUN_WORDS.join("|")}`,
@@ -7319,27 +7249,6 @@ export async function ergaenzeGarminPrognosen(userId: string, tage: GarminProgno
     n += rows.length;
   }
   return n;
-}
-
-/**
- * Stand des einmaligen Nachladens in connections.meta.prognoseVerlauf —
- * atomar per `||` wie merkeSyncSpur, damit der Rest von `meta`
- * (autoPushWorkouts, letzterSync, gesperrtBis) unberuehrt bleibt.
- */
-/**
- * Vermerk, dass Stravas volles Fenster einmal nachgeladen wurde — mit Hoehenmetern
- * (Migration 0106) und mit der Gesamtzeit (Migration 0124, activities.gesamt_min). Ein
- * voller Abruf bringt beides, also beide Vermerke (lib/sync.ts syncStravaForUser).
- * Atomar per `||` wie merkePrognoseVerlaufStand — der Rest von `meta` bleibt unberuehrt.
- */
-export async function merkeStravaHoehenmeterNachtrag(userId: string): Promise<void> {
-  const jetzt = new Date().toISOString();
-  await db
-    .update(connectionsTable)
-    .set({
-      meta: sql`coalesce(${connectionsTable.meta}, '{}'::jsonb) || ${JSON.stringify({ hoehenmeterNachtrag: jetzt, gesamtzeitNachtrag: jetzt })}::jsonb`,
-    })
-    .where(and(eq(connectionsTable.userId, userId), eq(connectionsTable.provider, "strava")));
 }
 
 // ── Strava-Beschreibung nach dem Training (lib/stravaBeschreibungAblauf.ts) ──
@@ -7435,7 +7344,7 @@ export async function getStravaOhneBeschreibung(
     .where(
       and(
         eq(t.userId, userId),
-        eq(t.source, "Strava"),
+        eq(t.source, STRAVA_QUELLE),
         isNotNull(t.externalId),
         gte(t.date, seitIso),
         ...(nichtVor ? [gte(t.createdAt, nichtVor)] : []),
@@ -7450,23 +7359,51 @@ export async function getStravaOhneBeschreibung(
   return rows as StravaZeile[];
 }
 
-/** Eine Aktivitaet des Athleten mit den Feldern fuer die Strava-Beschreibung. */
+/** Eine Strava-Aktivitaet des Athleten mit den Feldern fuer die Beschreibung. */
 export async function getStravaZeile(userId: string, activityId: string): Promise<StravaZeile | null> {
   const [row] = await db
     .select(STRAVA_ZEILE)
     .from(activitiesTable)
-    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.id, activityId)))
+    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.source, STRAVA_QUELLE), eq(activitiesTable.id, activityId)))
     .limit(1);
   return (row as StravaZeile | undefined) ?? null;
 }
 
-/** Alle Aktivitaeten eines Tages — um die Strava-Kopie einer Garmin-Einheit zu finden. */
-export async function getStravaZeilenAmTag(userId: string, datum: string): Promise<StravaZeile[]> {
+/**
+ * Die Strava-Einheiten der letzten Tage — NUR fuer den Athleten selbst auf /analytics.
+ *
+ * Der einzige Leseweg fuer Strava neben der Zeile in der Beschreibung (lib/stravaGrenze.ts).
+ * Das Ergebnis geht an keinen Coach, keinen Plan und keine Auswertung.
+ */
+export async function getStravaEinheitenFuerAnzeige(userId: string, heuteIso: string): Promise<StravaZeile[]> {
   const rows = await db
     .select(STRAVA_ZEILE)
     .from(activitiesTable)
-    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.date, datum)));
+    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.source, STRAVA_QUELLE), gte(activitiesTable.date, stravaAb(heuteIso))))
+    .orderBy(desc(activitiesTable.date), desc(activitiesTable.startedAt));
   return rows as StravaZeile[];
+}
+
+/**
+ * Strava-Einheiten loeschen, die aelter als sieben Tage sind — fuer ALLE Konten (Policy 6.2).
+ *
+ * Laeuft bei jedem Hintergrund-Takt (app/api/cron/activity-check) und nicht im Sync: ein Konto,
+ * dessen Sync ruht, behielte seine Einheiten sonst fuer immer. Zwei Bedingungen: der Tag der
+ * Einheit, und wann wir sie geholt haben (eine Einheit mit einem Datum in der Zukunft).
+ */
+export async function loescheAlteStravaEinheiten(heuteIso: string, nurKonten?: string[]): Promise<number> {
+  const weg = await db
+    .delete(activitiesTable)
+    .where(
+      and(
+        eq(activitiesTable.source, STRAVA_QUELLE),
+        or(lt(activitiesTable.date, stravaAb(heuteIso)), lt(activitiesTable.createdAt, sql`now() - interval '7 days'`)),
+        // Nur fuer Tests: die lokale Datenbank teilen sich mehrere Arbeitsordner.
+        nurKonten ? inArray(activitiesTable.userId, nurKonten) : undefined,
+      ),
+    )
+    .returning({ id: activitiesTable.id });
+  return weg.length;
 }
 
 /**
@@ -7493,6 +7430,11 @@ export async function tauscheStravaBeschreibung(
   return rows.length === 1;
 }
 
+/**
+ * Stand des einmaligen Nachladens in connections.meta.prognoseVerlauf —
+ * atomar per `||` wie merkeSyncSpur, damit der Rest von `meta`
+ * (autoPushWorkouts, letzterSync, gesperrtBis) unberuehrt bleibt.
+ */
 export async function merkePrognoseVerlaufStand(userId: string, stand: PrognoseVerlaufStand): Promise<void> {
   await db
     .update(connectionsTable)
@@ -7947,7 +7889,7 @@ export async function getEinheitenFuerNachfrage(userId: string, dates: string[])
       rpe: activitiesTable.rpe,
     })
     .from(activitiesTable)
-    .where(and(eq(activitiesTable.userId, userId), inArray(activitiesTable.date, dates)));
+    .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, inArray(activitiesTable.date, dates)));
 }
 
 /** Wann der Coach seit `seit` geschrieben hat — nur die Zeitpunkte, fuer lib/einheitNachfrage.ts. */

@@ -279,7 +279,7 @@ test("Gegen die Datenbank: die Pflege lernt aus HRV, Trainingseffekt und Plan, e
     const geplant = r.harteTage.filter((_, i) => i % 2 === 1);
     await db.insert(activities).values([
       ...garmin.map((d) => ({ userId: u.id, date: d, title: "Intervalle", type: "Lauf", durationMin: 55, source: "Garmin", garminDetail: { trainingseffektAnaerob: 2.6, trainingseffektAerob: 3.4 } })),
-      ...geplant.map((d) => ({ userId: u.id, date: d, title: "Lauf", type: "Lauf", durationMin: 60, source: "Strava" })),
+      ...geplant.map((d) => ({ userId: u.id, date: d, title: "Lauf", type: "Lauf", durationMin: 60, source: "Polar" })),
     ]);
     await db.insert(plannedWorkouts).values(geplant.map((d) => ({ userId: u.id, date: d, day: "Mo", title: "Schwellenlauf 3x10 Min", sessionTyp: "schwelle", arbeitMin: 30 })));
 

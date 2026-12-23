@@ -70,80 +70,6 @@ async function konto(provider) {
   return u.id;
 }
 
-test("Strava liefert Werte, die nirgends bei uns stehen", async (t) => {
-  stubbe();
-  const userId = await konto("strava");
-  t.after(async () => {
-    globalThis.fetch = echtesFetch;
-    await db.delete(users).where(eq(users.id, userId));
-  });
-
-  await t.test("Schuhkilometer samt Warnung ueber dem Richtwert", async () => {
-    antworten = {
-      "/athlete": {
-        id: 4711,
-        shoes: [
-          { id: "g1", name: "Nimbus 26", distance: 712_000, primary: true },
-          { id: "g2", name: "Vaporfly", distance: 84_000 },
-        ],
-        bikes: [{ id: "b1", name: "Gravel", distance: 3_400_000 }],
-      },
-    };
-    const a = await fuehreLiveWerkzeugAus(userId, "get_strava_gear", {});
-    assert.match(a, /Nimbus 26/);
-    assert.match(a, /712 km/);
-    assert.match(a, /ueber dem Richtwert/, "der abgelaufene Schuh wird nicht markiert");
-    assert.equal(/Vaporfly.*ueber dem Richtwert/.test(a), false, "der neue Schuh wird faelschlich markiert");
-    assert.match(a, /3400 km/, "das Rad fehlt");
-  });
-
-  await t.test("Zonen aus Strava, offene Obergrenze als max", async () => {
-    antworten = {
-      "/athlete/zones": {
-        heart_rate: { custom_zones: true, zones: [{ min: 0, max: 130 }, { min: 130, max: -1 }] },
-        power: { zones: [{ min: 0, max: 180 }] },
-      },
-    };
-    const a = await fuehreLiveWerkzeugAus(userId, "get_strava_zones", {});
-    assert.match(a, /Z1: 0-130 bpm/);
-    assert.match(a, /Z2: 130-max bpm/, "die offene Obergrenze wird als -1 ausgegeben");
-    assert.match(a, /selbst gesetzt/);
-    assert.match(a, /Z1: 0-180 W/);
-  });
-
-  await t.test("Segment mit eigener Bestzeit", async () => {
-    antworten = {
-      "/segments/123": {
-        name: "Hausberg",
-        distance: 2400,
-        average_grade: 6.4,
-        total_elevation_gain: 154,
-        athlete_segment_stats: { pr_elapsed_time: 611, effort_count: 12, pr_date: "2026-06-02" },
-      },
-    };
-    const a = await fuehreLiveWerkzeugAus(userId, "get_strava_segment", { id: "123" });
-    assert.match(a, /Hausberg/);
-    assert.match(a, /10:11/, "611 Sekunden sind 10:11");
-    assert.match(a, /Versuche: 12/);
-  });
-
-  await t.test("eine unbrauchbare id geht gar nicht erst ans Netz", async () => {
-    angefragt = [];
-    const a = await fuehreLiveWerkzeugAus(userId, "get_strava_segment", { id: "nicht-numerisch" });
-    assert.match(a, /keine Segment-id/);
-    assert.equal(angefragt.length, 0);
-  });
-
-  await t.test("ein Rate-Limit bricht sauber ab", async () => {
-    antworten = { "/athlete": 429 };
-    const a = await fuehreLiveWerkzeugAus(userId, "get_strava_gear", {});
-    assert.ok(typeof a === "string" && a.length > 10);
-    assert.equal(a.includes("[object"), false);
-    // Keine Ausnahme, kein englischer Rohtext — der Athlet bekommt einen Satz.
-    assert.match(a, /abgelehnt|Limit|limit|fehlgeschlagen/);
-  });
-});
-
 test("WHOOP liefert die Bestandteile, nicht nur den Score", async (t) => {
   stubbe();
   const userId = await konto("whoop");
@@ -183,6 +109,15 @@ test("WHOOP liefert die Bestandteile, nicht nur den Score", async (t) => {
     assert.match(a, /Strain 14.7/);
     // 12552 kJ / 4.184 = 3000 kcal
     assert.match(a, /3000 kcal/);
+  });
+
+  await t.test("ein Rate-Limit bricht sauber ab", async () => {
+    antworten = { "/v2/recovery": 429 };
+    const a = await fuehreLiveWerkzeugAus(userId, "get_whoop_recovery", {});
+    assert.ok(typeof a === "string" && a.length > 10);
+    assert.equal(a.includes("[object"), false);
+    // Keine Ausnahme, kein englischer Rohtext — der Athlet bekommt einen Satz.
+    assert.match(a, /abgelehnt|Limit|limit|fehlgeschlagen/);
   });
 });
 

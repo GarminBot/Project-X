@@ -486,31 +486,35 @@ test("Einheit: die Spur geht hinaus, ein zweites Mal ersetzt sie", async (t) => 
   assert.equal(dekodierePolyline(nachher.polyline).length, nachher.punkte, "die Spur selbst bleibt, wie sie war");
 });
 
-test("Einheit: was nur von Strava kommt, geht nicht weiter; die Spur der anderen Quelle schon", async (t) => {
+test("Einheit: was von Strava kommt, geht nie weiter; die Spur der anderen Quelle schon", async (t) => {
   const userId = await konto(t);
   const g = garmin(t);
   const strava = await einheit(userId, baueRoute(linie(8, 5), "strava"), { source: "Strava" });
-  assert.match((await sendeEinheitStrecke(userId, strava)).text, /keine Strecke, die wir schicken können/);
+  // Dieselbe Einheit ohne eigene Spur: von der Strava-Kopie leiht sie sich nichts.
+  const ohne = await einheit(userId, leereRoute("garmin"));
+  for (const id of [strava, ohne]) assert.match((await sendeEinheitStrecke(userId, id)).text, /keine Strecke, die wir schicken können/);
   assert.deepEqual(g.log, []);
-  // Dieselbe Einheit, von der Uhr aufgezeichnet: die Kennung steht an DEREN Zeile.
+  // Von einer anderen Uhr aufgezeichnet: dann geht sie, und die Kennung steht an DEREN Zeile.
   const uhr = await einheit(userId, baueRoute(linie(8, 5), "coros"), { source: "COROS" });
-  assert.equal((await sendeEinheitStrecke(userId, strava)).ok, true);
+  assert.equal((await sendeEinheitStrecke(userId, ohne)).ok, true);
   assert.equal((await spurVon(uhr)).garminCourseId, "1001");
-  assert.equal((await spurVon(strava)).garminCourseId, undefined);
-  assert.equal((await sendeEinheitStrecke(userId, strava)).ok, true);
+  for (const id of [strava, ohne]) assert.equal((await spurVon(id)).garminCourseId, undefined);
+  assert.equal((await sendeEinheitStrecke(userId, ohne)).ok, true);
   assert.deepEqual(g.log, [ANLEGEN, ERSETZEN]);
+  // Ueber die Strava-Zeile geht es auch jetzt nicht.
+  assert.equal((await sendeEinheitStrecke(userId, strava)).ok, false);
 });
 
 test("Einheit: haben zwei Quellen eine Spur, gilt die schon geschickte", async (t) => {
   for (const wieviel of [0, 1]) {
     const userId = await konto(t);
     const g = garmin(t);
-    const strava = await einheit(userId, baueRoute(linie(8, 5), "strava"), { source: "Strava" });
+    const ohne = await einheit(userId, leereRoute("garmin"));
     const andere = [];
     for (const [quelle, source] of [["coros", "COROS"], ["apple", "Apple Health"]]) andere.push(await einheit(userId, baueRoute(linie(8, 5), quelle), { source }));
     g.strecken.set("77", {});
     await db.update(activities).set({ route: { ...(await spurVon(andere[wieviel])), garminCourseId: "77" } }).where(eq(activities.id, andere[wieviel]));
-    assert.equal((await sendeEinheitStrecke(userId, strava)).ok, true);
+    assert.equal((await sendeEinheitStrecke(userId, ohne)).ok, true);
     assert.deepEqual(g.log, [ERSETZEN], `die ${wieviel + 1}. Quelle war schon dort`);
   }
 });

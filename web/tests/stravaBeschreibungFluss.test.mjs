@@ -399,7 +399,7 @@ test("Serverfehler: drei Versuche mit Abstand, dann aufgegeben", async () => {
 
 // ── Von Hand: Karte und Chat ────────────────────────────────────────────────
 
-test("die Garmin-Einheit auf dem Dashboard findet ihre Strava-Kopie", async () => {
+test("von Hand ueber die Strava-Einheit — die Garmin-Einheit desselben Laufs fuehrt nicht zu ihr", async () => {
   const id = await konto();
   await geplant(id, { title: "Longrun Zone 1-2" });
   const s = await stravaEinheit(id, { beschreibung: "Eigene Notiz." });
@@ -407,19 +407,23 @@ test("die Garmin-Einheit auf dem Dashboard findet ihre Strava-Kopie", async () =
     .insert(activities)
     .values({ userId: id, date: heute, startedAt: `${heute}T08:30:28`, title: "Künten - Longrun Zone 1-2", type: "running", distanceKm: 10.88, durationMin: 74, avgHr: 161, source: "Garmin", externalId: `garmin-${naechsteKennung++}` })
     .returning({ id: activities.id });
-  const sicht = await stravaSicht(id, g.id);
+  // Bis zum 23.12.2026 suchte die Garmin-Einheit ihre Strava-Kopie. Strava-Daten werden nicht mehr
+  // mit anderen zusammengefuehrt (Policy 5.4, lib/stravaGrenze.ts).
+  assert.equal((await stravaSicht(id, g.id)).lage, "keine-strava");
+  assert.equal((await beschreibeVonHand(id, g.id, { art: "setzen", zusatz: null })).ok, false);
+  const sicht = await stravaSicht(id, s.id);
   assert.equal(sicht.lage, "bereit");
   assert.equal(sicht.stravaAktivitaetId, s.id);
   assert.equal(sicht.stravaUrl, `https://www.strava.com/activities/${s.externalId}`);
 
-  const r = await beschreibeVonHand(id, g.id, { art: "setzen", zusatz: "Mit Robin am Stausee." });
+  const r = await beschreibeVonHand(id, s.id, { art: "setzen", zusatz: "Mit Robin am Stausee." });
   assert.equal(r.ok, true, r.meldung);
   assert.equal(strava.beschreibung.get(s.externalId), `Eigene Notiz.\n\nMit Robin am Stausee.\n\n${BLOCK("Longrun Zone 1-2")}`);
   // Nochmal ergaenzen ersetzt den Zusatz, statt einen zweiten Block anzuhaengen.
-  await beschreibeVonHand(id, g.id, { art: "setzen", zusatz: "Mit Robin, Gegenwind." });
+  await beschreibeVonHand(id, s.id, { art: "setzen", zusatz: "Mit Robin, Gegenwind." });
   assert.equal(strava.beschreibung.get(s.externalId), `Eigene Notiz.\n\nMit Robin, Gegenwind.\n\n${BLOCK("Longrun Zone 1-2")}`);
   // Nur die Signatur.
-  await beschreibeVonHand(id, g.id, { art: "setzen", zusatz: null });
+  await beschreibeVonHand(id, s.id, { art: "setzen", zusatz: null });
   assert.equal(strava.beschreibung.get(s.externalId), `Eigene Notiz.\n\n${BLOCK("Longrun Zone 1-2")}`);
 });
 
@@ -467,24 +471,24 @@ test("von Hand mit Schalter aus erlaubt, ohne Schreibrecht mit Anleitung, zu lan
   assert.equal(strava.beschreibung.get(e.externalId), ALLGEMEIN, "nichts geschrieben");
 });
 
-test("Werkzeug im Chat: per Datum, Rueckfrage bei zweien, Automatik abschalten", async () => {
+test("Werkzeug im Chat: nur der Schalter, nichts ueber einzelne Einheiten", async () => {
+  // Bis zum 23.12.2026 las das Werkzeug die Strava-Einheiten eines Tages und gab Titel und
+  // Beschreibung ans Modell (lib/stravaGrenze.ts).
   const id = await konto();
   await geplant(id, { title: "Longrun Zone 1-2" });
-  const e = await stravaEinheit(id);
-  const antwort = await executeStravaTextTool(id, { action: "ergaenzen", text: "Mit Robin gelaufen." });
-  assert.match(antwort, /Steht jetzt auf Strava/);
-  assert.equal(strava.beschreibung.get(e.externalId), `Mit Robin gelaufen.\n\n${BLOCK("Longrun Zone 1-2")}`);
-  assert.match(await executeStravaTextTool(id, { action: "anzeigen" }), /Mit Robin gelaufen\./);
+  const e = await stravaEinheit(id, { title: "Geheimer Lauf", beschreibung: "Private Notiz." });
+  const vorher = alle(e.externalId);
+  const an = async () => (await db.select({ an: athleteProfiles.stravaBeschreibungAn }).from(athleteProfiles).where(eq(athleteProfiles.userId, id)))[0].an;
 
-  const zweite = await stravaEinheit(id, { uhr: "18:00", title: "Evening Ride", type: "Rad", distanceKm: 20, durationMin: 50 });
-  const frage = await executeStravaTextTool(id, { action: "standard" });
-  assert.match(frage, /2 Strava-Aktivitäten/);
-  assert.ok(frage.includes(e.id) && frage.includes(zweite.id), frage);
-
-  assert.match(await executeStravaTextTool(id, { action: "automatik", an: false }), /nichts mehr/);
-  const [p] = await db.select({ an: athleteProfiles.stravaBeschreibungAn }).from(athleteProfiles).where(eq(athleteProfiles.userId, id));
-  assert.equal(p.an, false);
-  assert.match(await executeStravaTextTool(id, { action: "ergaenzen" }), /fehlt der Text/);
+  assert.match(await executeStravaTextTool(id, { an: false }), /nichts mehr/);
+  assert.equal(await an(), false);
+  assert.match(await executeStravaTextTool(id, { an: true }), /Ab jetzt/);
+  assert.equal(await an(), true);
+  // Ein alter Aufruf aus dem Verlauf verraet nichts und schreibt nichts.
+  const alt = await executeStravaTextTool(id, { action: "anzeigen", date: heute });
+  assert.match(alt, /fehlt 'an'/);
+  assert.doesNotMatch(alt, /Geheimer Lauf|Private Notiz/);
+  assert.equal(alle(e.externalId), vorher, "das Werkzeug hat Strava gefragt");
 });
 
 // ── Von vorn: der Sync loest es aus ─────────────────────────────────────────

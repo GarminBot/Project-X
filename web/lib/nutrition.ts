@@ -48,6 +48,7 @@ import { currentTimeIn, todayRangeZurich } from "./time";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { FORMAT_KURZ } from "./textFormat";
 import { stilFuer, stilSuffix } from "./coachStil";
+import { mitQuelle, tagesQuelle } from "./coachQuelle";
 import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
 import { abendHinweisErlaubt, essenHinweiseText } from "./essensvorschlag";
 
@@ -359,9 +360,11 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
     // weitere Tick bis Mitternacht dasselbe noch einmal.
     return { gesendet: false, grund: "Antwort des Modells nicht lesbar", bezahlt: true };
   }
-  const message = result.message?.trim();
-  if (result.sufficient || !message)
+  const text1 = result.message?.trim();
+  if (result.sufficient || !text1)
     return { gesendet: false, grund: "Ernaehrung reicht heute — kein Hinweis noetig", bezahlt: true };
+  // Der Bedarf haengt an Einheiten und Gewicht von der Uhr (lib/coachQuelle.ts).
+  const message = mitQuelle(text1, tagesQuelle({ einheiten: activities.slice(0, 10), tage: healthDays.slice(0, 7) }, state?.verlauf ?? []));
 
   // Der teure Claude-Aufruf ist bereits erfolgt und bezahlt — Zustellung ist
   // best-effort und darf bei einem Fehler die Funktion NICHT werfen lassen,

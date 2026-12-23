@@ -14,7 +14,7 @@ beschreibung: Welche Uhren, Dienste und Kalender Sniixx heute liest, was dabei a
 | Google Health (Fitbit, Pixel Watch) | Trainings, Schlaf mit Phasen, Ruhepuls, HRV, SpO2, Gewicht, Schritte |
 | Zwift | Indoor-Fahrten mit Watt vom Rollentrainer, mit deinem Zwift-Login |
 | MyWhoosh | Indoor-Fahrten mit Watt vom Rollentrainer, mit deinem MyWhoosh-Login |
-| Strava | Aktivitäten mit den Segmenten jeder Einheit — begrenzte Plätze, zurzeit alle vergeben |
+| Strava | deine Einheiten der letzten sieben Tage, nur zum Ansehen — begrenzte Plätze, zurzeit alle vergeben |
 | Kalender | Apple (CalDAV), Google, Outlook und jedes ICS-Abo |
 | Telegram | Text, Sprachnachricht, Foto — in beide Richtungen |
 | WhatsApp | Text, Sprachnachricht, Foto — in beide Richtungen |
@@ -52,7 +52,9 @@ Beide haben keine offizielle Schnittstelle. Sniixx meldet sich mit deinem Login 
 
 Strava legt fest, wie viele Konten sich über eine App wie Sniixx verbinden dürfen. Es sind wenige, und zurzeit sind alle vergeben. Wird ein Platz frei, erscheint der Knopf zum Verbinden wieder in der App.
 
-Verbinde darum deine Uhr direkt oder nimm Apple Health. Geht beides nicht, sagst du dem Coach deine Trainings im Chat. Wer mit Strava verbunden ist, bekommt neue Aktivitäten von selbst, meist innerhalb einer Minute, samt den Segmenten jeder Einheit.
+Wer mit Strava verbunden ist, sieht seine Einheiten der letzten sieben Tage in der App, und nach dem Training steht der Name der geplanten Einheit in der Strava-Beschreibung, wenn man das möchte. Mehr macht Sniixx mit Strava nicht: Der Coach bekommt diese Daten nicht, sie gehen an keine KI, und nach sieben Tagen löscht Sniixx sie wieder.
+
+Für den Coach verbindest du deine Uhr direkt oder nimmst Apple Health. Geht beides nicht, sagst du ihm deine Trainings im Chat.
 
 ## Telegram und WhatsApp
 

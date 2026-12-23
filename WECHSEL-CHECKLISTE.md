@@ -237,7 +237,7 @@ Claude „prüf den Wechsel“ schreiben. Gemessen werden:
 
 - [ ] Abmelden und mit **Google** neu anmelden (prüft Schritt 6).
 - [ ] `/verbindungen`: bei einem Anbieter, mit dem du **nicht** verbunden bist (z.B. Google Kalender oder WHOOP), auf „Verbinden“ tippen. Erscheint die Zustimmungsseite des Anbieters und kein „redirect_uri mismatch“, stimmt die Rückadresse. Dort abbrechen.
-  **Eine bestehende Verbindung nicht trennen:** Trennen löscht alle Trainings dieser Quelle, und Strava holt danach nur 90 Tage zurück.
+  **Eine bestehende Verbindung nicht trennen:** Trennen löscht alle Trainings dieser Quelle, und Strava holt danach nur sieben Tage zurück.
 - [ ] In Telegram dem Bot schreiben und eine Antwort bekommen.
 - [ ] Stripe → **Webhooks** → Endpunkt `app.sniixx.com`: gab es in den letzten Tagen ein Live-Ereignis, dieses **Erneut senden** und eine 200 erwarten. Doppelt schadet nicht, jede Ereignis-ID zählt einmal. Eine 400 heisst falsches Secret.
 - [ ] iPhone: die Sync-App öffnen. Unter „Server“ steht noch `sniixx.com`, genau das prüft die Durchreichung.

@@ -27,10 +27,10 @@ import { baueStreckenprofil, MAX_ZEICHEN, parseGpxPunkte, type Streckenprofil, t
 import { GARMIN_STRECKE_REGEL, pruefeUndZaehle } from "./rateLimit";
 import {
   getActivityById,
+  getAktivitaetenAmTag,
   getConnectionOhneToken,
   getRennstrecke,
   getRoutenFuerAktivitaeten,
-  getStravaZeilenAmTag,
   setEinheitGarminCourseId,
   setRaceCourse,
   setRennGarminCourseId,
@@ -183,7 +183,7 @@ export async function entferneRennstrecke(userId: string, raceId: string): Promi
  */
 async function spurDerEinheit(userId: string, einheit: { id: string; date: string; route: unknown }): Promise<{ id: string; route: Route } | null> {
   if (darfAufUhr(einheit.route)) return { id: einheit.id, route: einheit.route };
-  const amTag = await getStravaZeilenAmTag(userId, einheit.date);
+  const amTag = await getAktivitaetenAmTag(userId, einheit.date);
   const gruppe = groupLikelyDuplicateActivities(amTag).find((g) => g.activities.some((a) => a.id === einheit.id));
   const routen = await getRoutenFuerAktivitaeten(userId, gruppe?.activities.map((a) => a.id) ?? []);
   const spuren = [...routen].map(([id, route]) => ({ id, route })).filter((s) => darfAufUhr(s.route));

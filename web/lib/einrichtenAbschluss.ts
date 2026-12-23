@@ -81,7 +81,9 @@ export type Fakten = {
 };
 
 const ANBIETER: Record<string, string> = {
-  strava: "Strava",
+  // Der Coach bekommt von Strava nichts (lib/stravaGrenze.ts) — ohne den Zusatz
+  // verspraeche die erste Nachricht, dass er die Einheiten liest.
+  strava: "Strava (nur zum Ansehen fuer ihn, du bekommst davon keine Daten)",
   garmin: "Garmin",
   whoop: "WHOOP",
   oura: "Oura",

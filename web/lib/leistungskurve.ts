@@ -1,6 +1,6 @@
 // Die Rad-Bestwerte ueber feste Dauern (Fynns Delta vom 14.11.2026, Limiter-Profil, Register
 // R-110): die beste Durchschnittsleistung ueber 5, 20 und 60 Minuten je Fahrt mit Leistungsmesser,
-// gerechnet aus dem Watt-Verlauf (Garmin, Strava, Apple Health), gespeichert in
+// gerechnet aus dem Watt-Verlauf (Garmin, Apple Health), gespeichert in
 // activities.leistungskurve. Nachgefuellt von der Planpflege (lib/leistungskurvePflege.ts).
 //
 // Wozu: das Limiter-Gespraech nach einem Test braucht beim Rad den Wert ueber 5 Minuten neben der

@@ -211,7 +211,7 @@ test("der ganze Weg: registrieren, zustimmen, Token, initialize, Werkzeuge, ohne
   await db.insert(activities).values([
     { userId, date: heute, title: "Lauf Garmin", type: "Lauf", source: "Garmin", distanceKm: 10, durationMin: 50, avgHr: 150, startedAt: `${heute}T07:00:00` },
     { userId, date: heute, title: "Nur auf Strava", type: "Rad", source: "Strava", distanceKm: 40, durationMin: 80, startedAt: `${heute}T17:00:00` },
-    // Derselbe Lauf, von Garmin zu Strava hochgeladen: steht ueber Garmin da, zaehlt nicht als "nur Strava".
+    // Derselbe Lauf, von Garmin zu Strava hochgeladen: steht ueber Garmin da.
     { userId, date: heute, title: "Morning Run", type: "Run", source: "Strava", distanceKm: 10.02, durationMin: 50, avgHr: 151, startedAt: `${heute}T07:00:00Z` },
     // Nur Strava, aber vor einem Jahr: ausserhalb der 28 Tage von get_activities.
     { userId, date: shiftIsoDate(heute, -400), title: "Alte Strava-Fahrt", type: "Rad", source: "Strava", distanceKm: 30, durationMin: 60, startedAt: `${shiftIsoDate(heute, -400)}T09:00:00Z` },
@@ -265,8 +265,9 @@ test("der ganze Weg: registrieren, zustimmen, Token, initialize, Werkzeuge, ohne
   const text = einheiten.result.content[0].text;
   assert.match(text, /Lauf Garmin/);
   assert.doesNotMatch(text, /Nur auf Strava/, "Strava bleibt draussen");
-  assert.match(text, /Hinweis: 1 Einheit\(en\) in diesem Zeitraum kommen nur von Strava/, "nur die Fahrt, nicht der hochgeladene Lauf und nicht die alte Fahrt");
-  assert.doesNotMatch(text, /Morning Run|Alte Strava-Fahrt/);
+  // Bis zum 23.12.2026 stand hier, wie viele Einheiten nur auf Strava liegen. Auch diese Zahl
+  // kommt aus Strava-Daten und geht an keine KI-App (lib/stravaGrenze.ts).
+  assert.doesNotMatch(text, /Strava|Morning Run/);
 
   for (const name of ["get_training_plan", "get_health_metrics", "get_training_load", "get_races", "get_nutrition", "get_coach_memory"]) {
     const r = await (await rpc(v.access_token, "tools/call", { name, arguments: {} })).json();

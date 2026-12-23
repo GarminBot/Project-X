@@ -31,7 +31,7 @@
 //                      aktivieren, n = abbrechen. Kein Zustand im Knopf — was
 //                      gilt, rechnet der Tipp aus dem Abo des Chats.
 //   x                  schon gewaehlt — tut nichts
-import { leseMarker, markerAlsText, videoZeilen, type ChatPdf, type MarkerErgebnis } from "./chatMarker";
+import { leseMarker, markerAlsText, quellenZeilen, videoZeilen, type ChatPdf, type MarkerErgebnis } from "./chatMarker";
 import { sucheAdresse, videoAdresse } from "./uebungVideos";
 import { ohneDokumentVerweise } from "./internesWissen";
 import { istIsoTag, istPdfArt, pdfKnopfText, type PdfArt } from "./essplanDatei";
@@ -152,11 +152,12 @@ export function telegramFassung(roh: string, appUrl: string): TelegramFassung {
   // Die Videos stehen als Link IM Text, mit oder ohne Knoepfe: Telegram zeigt
   // zum Link eine Vorschau, in der das Video spielt. Deshalb fehlen sie in `m`
   // — sonst stuenden sie im Rueckfall ohne Knoepfe ein zweites Mal da. Die
-  // YouTube-Suche bleibt in `m`: sie wird ein Knopf (baueTastatur).
-  const videos = videoZeilen({ videos: gelesen.videos, videoSuchen: [] });
+  // YouTube-Suche bleibt in `m`: sie wird ein Knopf (baueTastatur). Ebenso die
+  // Quelle der Messwerte: sie gehoert zum Text, nicht zu den Antworten.
+  const imText = [...videoZeilen({ videos: gelesen.videos, videoSuchen: [] }), ...quellenZeilen(gelesen)];
   const vorschau = gelesen.videos[0] ? videoAdresse(gelesen.videos[0].id) : null;
-  const m = { ...gelesen, morgenCheck: null, pdfs: gelesen.pdfs.filter((p) => p.knopf), videos: [] };
-  const text = mitZusatz(m.text, videos);
+  const m = { ...gelesen, morgenCheck: null, pdfs: gelesen.pdfs.filter((p) => p.knopf), videos: [], quelle: null };
+  const text = mitZusatz(m.text, imText);
   const morgenDatum = gelesen.morgenCheck;
   const ausgeschrieben = markerAlsText(m, appUrl);
   const tastatur = baueTastatur(m, appUrl);

@@ -132,6 +132,7 @@ export const GERAETE: readonly Geraet[] = [
   // Stelle: ohne Stravas Review gibt es zehn Plaetze fuer die ganze App
   // (lib/stravaKapazitaet.ts), und sie sind vergeben. Die Website nennt es
   // „begrenzte Plaetze“ (site/content/geraete.md); werden es mehr, dort nachziehen.
+  // Strava dient nur der Anzeige beim Athleten, der Coach sieht nichts (lib/stravaGrenze.ts).
   {
     name: "Strava",
     stand: "verfuegbar",

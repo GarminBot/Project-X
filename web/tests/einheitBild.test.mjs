@@ -19,7 +19,7 @@ import { readFileSync, existsSync } from "node:fs";
 
 const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
-const { verlaufAusGarmin, verlaufAusStrava, verlaufAusApple, kurvenAusVerlauf, RASTER } = await import("../lib/einheitVerlauf.ts");
+const { verlaufAusGarmin, verlaufAusApple, kurvenAusVerlauf, RASTER } = await import("../lib/einheitVerlauf.ts");
 const { bildDaten, hatBildInhalt, zeileText, nurSchrift, sportName, MAX_RUNDEN } = await import("../lib/einheitBildDaten.ts");
 const { belastungDerEinheit, activityLoad } = await import("../lib/trainingLoad.ts");
 const { baueRoute } = await import("../lib/route.ts");
@@ -163,26 +163,6 @@ test("die Geschwindigkeit wird gegen den Schnitt der Zeile geprueft", async () =
   assert.equal(stimmeTempoAb(unsinn, soll).tempo, null, "eine Reihe, die zu keiner Einheit passt, faellt weg");
   assert.equal(stimmeTempoAb(v, null), v, "ohne Distanz nichts zu pruefen");
   assert.match(lies("../lib/einheitBildAblauf.ts"), /stimmeTempoAb\(await holeVerlauf\(/, "der Ablauf prueft den Verlauf nicht mehr");
-});
-
-test("Stravas Streams werden in beiden Formen gelesen", () => {
-  const zeit = Array.from({ length: 300 }, (_, i) => i * 10);
-  const objekt = {
-    time: { data: zeit },
-    heartrate: { data: zeit.map(() => 140) },
-    velocity_smooth: { data: zeit.map(() => 3) },
-    altitude: { data: zeit.map((s) => 400 + s / 100) },
-  };
-  const liste = Object.entries(objekt).map(([type, s]) => ({ type, data: s.data }));
-  for (const antwort of [objekt, liste]) {
-    const v = verlaufAusStrava(antwort);
-    assert.ok(v);
-    assert.equal(v.sek.length, 300);
-    assert.equal(v.puls[10], 140);
-    assert.equal(v.tempo[10], 3);
-    assert.equal(v.watt, null, "keine Wattreihe darf keine erfundene Kurve werden");
-  }
-  assert.equal(verlaufAusStrava({ heartrate: { data: [1, 2] } }), null, "ohne Zeit keine Zeitachse");
 });
 
 test("Apples gespeicherter Verlauf: Strecke je Scheibe wird zur Geschwindigkeit", () => {

@@ -39,10 +39,9 @@ Intervals.icu, Google Health (gesetzt), COROS über MCP (braucht keinen Schlüss
 voll, verbinde deine Uhr direkt“, und der Knopf verschwindet, sobald unsere Zählung
 0 freie Plätze sieht. Mehr Plätze gibt es nur über Stravas Review.
 
-**Die Abwägung, die nur du treffen kannst:** Strava-Policy 5.3 verbietet, Strava-Daten
-in eine KI-Anwendung zu geben, ausdrücklich auch „ingestion into a context window“.
-Genau das tut der Coach (am 17.09. bewusst als Risiko getragen). Der Review legt das
-offen; Ablehnung oder Entzug des Zugangs sind realistisch. Ohne Review bleibt es bei 10.
+**Die KI-Frage ist seit dem 23.12.2026 beantwortet:** Strava-Policy 5.3 verbietet, Strava-Daten
+in eine KI-Anwendung zu geben. Bis dahin tat der Coach genau das. Seither sieht er nichts von
+Strava, und die Einheiten werden nach sieben Tagen gelöscht (A1.1).
 
 **Wo:**
 1. [strava.com/settings/api](https://www.strava.com/settings/api) → dort steht **Athlete Capacity** (wie viele Athleten die App haben darf) und wie viele schon verbunden sind. Strava zählt auch Konten, die bei uns nie sauber getrennt wurden — deshalb kann dort mehr stehen als unsere 6.
@@ -52,7 +51,7 @@ offen; Ablehnung oder Entzug des Zugangs sind realistisch. Ohne Review bleibt es
 **Was nicht anfassen:** die Callback-Domain und den Client-Secret.
 **Prüfen:** „prüf mal Strava“ — ich zähle die Verbindungen in der Produktion (nur lesend).
 
-#### A1.1 Abgelehnt am 10.12.2026 — was seither behoben ist und was nicht
+#### A1.1 Zweimal abgelehnt (10.12. und 23.12.2026) — was seither behoben ist
 
 Strava hat den Antrag ohne Begründung abgelehnt und nennt vier häufige Gründe: keine
 Ergänzung für Strava-Nutzer, ineffiziente API-Nutzung, Sicherheit/Datenschutz, Verstoss
@@ -71,51 +70,39 @@ gegen Agreement oder Policy. Am Wortlaut der Policy (Fassung 01.06.2026) nachgep
 - Ein gefälschtes Webhook-Ereignis kann nichts mehr löschen. Strava signiert seine Ereignisse
   nicht; vorher genügte die Athleten-ID, um eine Strava-Verbindung zu entfernen.
 
-**Nicht behoben, weil der Coach Strava weiter sieht (dein Entscheid „Behalten“, 10.12.2026):**
-- **5.3:** keine Strava-Daten in einer KI-Anwendung, auch keine daraus abgeleiteten Werte,
-  ausdrücklich auch nicht im Kontextfenster eines Modells.
-- **5.10:** keine Weitergabe an KI-Anbieter (bei uns OpenRouter und die Rechenanbieter
-  dahinter), auch nicht mit Zustimmung des Athleten.
-- **6.2 / 5.7:** Strava-Daten höchstens sieben Tage zwischenspeichern, Strecken nicht dauerhaft.
-  Wir speichern unbefristet.
-- **5.4:** Strava-Daten nicht mit anderen Kundendaten zusammenführen. Wir führen sie mit Garmin
-  und Apple zusammen.
+**Behoben im Code (23.12.2026, dein Entscheid „wir machen es genau so“):**
+- **5.3 / 5.10:** Coach, Plan, Auswertung und KI-Apps sehen nichts von Strava, auch nichts
+  Abgeleitetes. Das prüft `web/tests/stravaGrenze.test.mjs`.
+- **6.2 / 5.7:** Strava-Einheiten werden nach sieben Tagen gelöscht, für alle Konten. Strecken,
+  Segmente, Watt und Höhenmeter holt Sniixx gar nicht mehr.
+- **5.4:** Strava-Einheiten werden nicht mit Garmin oder Apple zusammengeführt. Sie stehen in
+  einer eigenen Liste auf `/analytics`, nur für den Athleten selbst.
+- Es bleiben genau zwei Zwecke: diese Liste und die Zeile in der Strava-Beschreibung.
 
-Das ist sehr wahrscheinlich der eigentliche Grund der Absage, und kein Text im Antrag ändert
-ihn. Die Datenschutzerklärung und die Offenlegung vor dem Verbinden sagen ehrlich, dass
-Ausschnitte an ein Sprachmodell gehen. Das müssen sie auch, und Strava sieht es dort.
+**Was das für Athleten heisst, die nur Strava verbunden haben:** der Coach bekommt von ihnen
+keine Trainings mehr. Er sagt das und nennt die Wege: im Chat erzählen, die Uhr direkt
+verbinden, Apple Health oder Health Connect, bei Peloton über Garmin Connect (dieser Umweg ist
+nicht mit einem echten Konto geprobt).
 
 **Zweite Absage am 23.12.2026**, derselbe Standardtext, 10 von 10 Plätzen belegt. Im Strava-Forum
 berichtet eine Trainings-App ohne KI-Planung, mit 7-Tage-Löschung und Webhooks, von vier gleichen
 Absagen ([Thread](https://communityhub.strava.com/developers-api-7/four-athlete-capacity-requests-four-template-declines-training-app-for-trail-ultra-runners-what-am-i-missing-13845));
 eine 2026 bewilligte Coaching-App fand sich dort nicht. Antworten von Strava selbst gibt es in den
-gelesenen Threads keine. Auch „abschotten“ (unten) ist darum kein verlässlicher Weg zu mehr Plätzen.
-
-**Bevor du neu einreichst, entscheide eine Frage:** Soll der Coach Strava weiter sehen?
-- **Ja (Stand heute):** Neu einreichen lohnt sich kaum. Strava schreibt selbst, eine neue
-  Einreichung bekomme nicht unbedingt eine andere Antwort, und jeder Antrag zeigt Strava die
-  KI-Nutzung noch einmal. Dann besser bei 10 Plätzen bleiben und Athleten ihre Uhr direkt
-  verbinden lassen (Garmin, COROS, Wahoo, Polar, Suunto, Apple Health, Health Connect).
-- **Nein:** Strava abschotten. Der Coach, der Plan und die Analyse sehen Strava nicht mehr,
-  Strava-Einheiten werden höchstens sieben Tage gehalten und nicht zusammengeführt. Es bleiben
-  die Zeile in der Strava-Beschreibung und eine Liste der eigenen letzten Tage mit
-  „View on Strava“. Sag dafür „Strava abschotten“. Erst danach
-  hat ein Antrag eine echte Chance, sicher ist sie nicht.
+gelesenen Threads keine. Auch getrennt ist ein Ja darum nicht sicher.
 
 **Wenn du einreichst — die Liste für das Formular** (developers.strava.com/docs/rate-limits →
 „Developer Program form“):
 1. Auf [strava.com/settings/api](https://www.strava.com/settings/api) prüfen: App-Name ohne
    „Strava“, Symbol ohne Strava-Logo, Website `https://sniixx.com`, Callback-Domain `app.sniixx.com`.
    Dein Strava-Abo muss aktiv sein (Policy 3.3, Standardstufe).
-2. Screenshots von **jeder** Stelle, an der Strava-Daten erscheinen: Dashboard (Liste der
-   Einheiten), Detail einer Strava-Einheit mit „View on Strava“, `/analytics`, `/plan`
-   (Rückblick), der Coach-Chat mit einer Rückmeldung nach dem Training, das Bild nach der
-   Einheit in Telegram, die Zeile in einer Strava-Beschreibung auf strava.com.
+2. Screenshots von **jeder** Stelle, an der Strava-Daten erscheinen. Es sind noch zwei: die Liste
+   „Deine Strava-Einheiten“ auf `/analytics` mit „View on Strava“, und die Zeile in einer
+   Beschreibung auf strava.com.
 3. Screenshot von `/verbindungen` mit aufgeklapptem Strava-Eintrag: die Offenlegung und darunter
    der „Connect with Strava“-Knopf; dazu die verbundene Karte mit „Powered by Strava“.
-4. Die Beschreibung ehrlich: Sniixx ist ein KI-Trainingscoach, der Strava liest und in die
-   Beschreibung schreibt. Nichts weglassen, was Strava in den Screenshots ohnehin sieht. Ein
-   Antrag, der die KI verschweigt, riskiert den Entzug des Zugangs, nicht nur eine Absage.
+4. Die Beschreibung ehrlich: Sniixx hat einen KI-Coach, und der bekommt keine Strava-Daten.
+   Beides gehört in den Text. Ein Antrag, der die KI verschweigt, riskiert den Entzug des
+   Zugangs, nicht nur eine Absage.
 5. Zahlen nennen: verbundene Athleten (ich zähle sie: „prüf mal Strava“) und Abrufe pro Tag.
    Strava erhöht nur, wenn eine App ans Limit kommt.
 

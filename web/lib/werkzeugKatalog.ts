@@ -111,7 +111,7 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     wofuer:
       "Vier Aktionen: add (Training anlegen, das keine Uhr aufgezeichnet hat), rate (RPE 1-10 und Empfinden an eine bestehende Einheit hängen, mit clearFeedback auch wieder leeren), update (falsch aufgezeichnete Distanz, Dauer oder Puls korrigieren), delete (Einheit endgültig löschen).",
     wann:
-      "\"Ich hatte gestern Fussballmatch\", \"war brutal hart, RPE 8\", \"Strava zeigt 12 km, es waren 14\", \"diese Aktivität ist Quatsch, lösch sie\".",
+      "\"Ich hatte gestern Fussballmatch\", \"war brutal hart, RPE 8\", \"die Uhr zeigt 12 km, es waren 14\", \"diese Aktivität ist Quatsch, lösch sie\".",
     achtung:
       "'add' verlangt title und durationMin über 0; ein gleichnamiger Eintrag am selben Tag wird nicht doppelt angelegt. Nennt der Athlet eine Uhrzeit (\"von 19:30 bis 21:00\"), IMMER startTime mitgeben — ohne sie steht die Einheit nicht auf dem Zeitstrahl unter «Heute»; nachtragbar mit update. 'rate' braucht eine aufgezeichnete Einheit — für Fussball, Kraft oder Yoga ohne Uhr gibt es keine, dort 'add' mit rpe und feeling in EINEM Aufruf. 'delete' braucht die activityId und ist unwiderruflich; ein Grabstein verhindert, dass der Sync die Einheit zurückbringt. Der korrigierte Wert aus 'update' überlebt den nächsten Sync. Bei Motocross nimmt 'rate' zusaetzlich MX-Messwerte (Feld mx): Griffkraft je Hand vor und nach der Moto, RPE-Subscores, gefahrener Baustein MX01-MX12.",
   },
@@ -119,11 +119,11 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     gruppe: "Erfassen",
     name: "edit_strava_description",
     wofuer:
-      "Die Zeile, die Sniixx nach jedem Training in die Strava-Beschreibung schreibt ('Longrun Zone 1-2 · Trainingsplan von Sniixx Coach' und 'sniixx.com'): anzeigen, ergaenzen (eigener Text des Athleten über der Signatur), standard (nur die Signatur, auch zum ersten Schreiben), entfernen, und mit automatik das Schreiben nach jedem Training an- oder abschalten.",
+      "Schaltet die Zeile an oder ab, die Sniixx nach jedem Training in die Strava-Beschreibung schreibt ('Longrun Zone 1-2 · Trainingsplan von Sniixx Coach' und 'sniixx.com').",
     wann:
-      "\"Schreib auf Strava noch dazu, dass ich mit Robin gelaufen bin\", \"nimm das bei der Radfahrt wieder raus\", \"was steht da auf Strava?\", \"schreib gar nichts mehr auf Strava\".",
+      "\"Schreib gar nichts mehr auf Strava\", \"schreib wieder in die Beschreibung\".",
     achtung:
-      "Nur unser eigener Block wird angefasst, nie was der Athlet oder andere Apps geschrieben haben. Die Beschreibung ist öffentlich, soweit seine Aktivität es ist: bei ergaenzen nur seinen Text in seinen Worten, nie Puls, Gewicht, Schlaf oder Krankheit von dir aus. Ohne activityId nimmt es die eine Strava-Aktivität am Datum; sind es mehrere, kommt eine Liste zurück — dann nachfragen. Fehlt das Schreibrecht, muss er Strava auf /verbindungen einmal neu verbinden.",
+      "Gilt nur für künftige Einheiten. Einzelne Strava-Einheiten siehst du nicht: anpassen oder entfernen kann er den Text selbst auf /analytics unter «Deine Strava-Einheiten».",
   },
   {
     gruppe: "Erfassen",
@@ -264,36 +264,6 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
       "Eine Frage nach etwas Aktuellem oder Detailliertem von der Uhr, das nicht im Kontext steht: \"wie war mein Schlaf heute Nacht\", \"was sagt Garmin zu meiner Readiness\", \"hab ich die 6x800m getroffen\", \"was liegt am Freitag auf meiner Uhr\", \"wie lief mein Aufbau letztes Jahr\".",
     achtung:
       "Rein lesend — schreibt bei Garmin nichts, dafür ist push_workout_to_watch da. Braucht eine verbundene Garmin-Uhr. Nicht routinemässig aufrufen, jeder Abruf geht gegen Garmins Rate-Limit. Die Kennzahl-Kategorien lesen einen Schnappschuss, 'all' holt frisch. Bei den activity_*-Kategorien wird ohne activityId die letzte Einheit genommen. 'history' blättert in Zwanzigerschritten über start. garmin_plan braucht date für \"was steht am Freitag\" — ohne date kommt nur die Workout-Bibliothek ohne Termine. Fehlt ein Wert, liegt das oft am Gerät und nicht an einem Fehler.",
-  },
-  {
-    gruppe: "Live-Abruf",
-    name: "get_strava_gear",
-    wofuer:
-      "Die in Strava hinterlegte Ausrüstung mit Kilometerstand — Laufschuhe und Räder; Schuhe ab 600 km werden markiert.",
-    wann:
-      "\"Wann muss ich meine Laufschuhe wechseln?\", \"wie viele Kilometer sind auf dem Rad?\"",
-    achtung:
-      "Braucht eine Strava-Verbindung. Keine Parameter, es kommt immer die ganze Liste. Die 600 km sind ein Richtwert, kein Messwert.",
-  },
-  {
-    gruppe: "Live-Abruf",
-    name: "get_strava_zones",
-    wofuer:
-      "Die Puls- und Wattzonen, die der Athlet IN STRAVA eingestellt hat.",
-    wann:
-      "Der Athlet sagt, seine Strava-Auswertung zeige andere Zonen oder eine andere Intensität als der Coach.",
-    achtung:
-      "Reine Auskunft zum Abgleich — es wird nichts übernommen. Keine Parameter.",
-  },
-  {
-    gruppe: "Live-Abruf",
-    name: "get_strava_segment",
-    wofuer:
-      "Ohne id die markierten Segmente (höchstens 30). Mit id ein einzelnes Segment samt eigener Bestzeit, Versuchszahl, Länge, Steigung und Höhenmetern.",
-    wann:
-      "Frage nach der Bestzeit auf einem Anstieg oder einer bestimmten Strecke, oder welche Segmente markiert sind.",
-    achtung:
-      "Die id muss rein numerisch sein und stammt aus dem vorherigen Listenaufruf. Keine freie Suche nach Namen.",
   },
   {
     gruppe: "Live-Abruf",

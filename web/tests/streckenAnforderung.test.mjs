@@ -314,11 +314,11 @@ test("Kontext: der Block ab 16 Wochen vor A/B — und die Doppeleinheit zaehlt e
     ...extra,
   });
   await repo.upsertActivities(uid, [
-    // Dieselbe Einheit zweimal: Garmin zeichnet auf, Strava bekommt sie weitergereicht.
+    // Dieselbe Einheit zweimal: Uhr und Polar haben sie beide aufgezeichnet.
     lauf("g-1", "Garmin", inTagen(-3), "trail_running", { elevationGainM: 805, elevationLossM: 790 }),
-    lauf("s-1", "Strava", inTagen(-3), "Lauf", { elevationGainM: 812 }),
-    lauf("s-2", "Strava", inTagen(-20), "Lauf", { elevationGainM: 400 }),
-    lauf("s-3", "Strava", inTagen(-60), "Lauf", { elevationGainM: 100 }),
+    lauf("p-1", "Polar", inTagen(-3), "Lauf", { elevationGainM: 812 }),
+    lauf("p-2", "Polar", inTagen(-20), "Lauf", { elevationGainM: 400 }),
+    lauf("p-3", "Polar", inTagen(-60), "Lauf", { elevationGainM: 100 }),
   ]);
 
   const text = await kontextFuer(uid, [rennen({ id: undefined })]);

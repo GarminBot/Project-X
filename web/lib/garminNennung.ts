@@ -44,7 +44,7 @@ export type EinheitMitQuelle = {
   /**
    * Nennungen weiterer Garmin-Aufzeichnungen DERSELBEN Einheit, wenn eine andere
    * Zeile sie fuehrt (mergeDuplicateActivities): Puls, Strecke oder Runden
-   * koennen dann von der Uhr stammen, obwohl "Strava" oder "Manuell" vorn steht.
+   * koennen dann von der Uhr stammen, obwohl "Apple Health" oder "Manuell" vorn steht.
    */
   garminDabei?: string[] | null;
 };
@@ -67,7 +67,7 @@ export function garminDerEinheit(a: EinheitMitQuelle): string[] {
   return eindeutig([...(eigene ? [eigene] : []), ...(a.garminDabei ?? [])]);
 }
 
-/** Die Quellenangabe EINER Einheit, die fuehrende zuerst: "Garmin Forerunner 965", "Strava + Garmin Edge 1040", "Polar". */
+/** Die Quellenangabe EINER Einheit, die fuehrende zuerst: "Garmin Forerunner 965", "Polar + Garmin Edge 1040", "Polar". */
 export function quelleDerEinheit(a: EinheitMitQuelle): string {
   return eindeutig([eigeneNennung(a) ?? a.source, ...(a.garminDabei ?? [])]).join(" + ");
 }
@@ -149,11 +149,25 @@ export function vereineQuellen(...alle: readonly Quellen[]): Quellen {
  * `ohneModell` fuer das, was kein Geraet misst: das Ernaehrungsprotokoll kommt
  * aus der App "Garmin Connect".
  */
-export function ausGarminDaten(q: Quellen, ohneModell = "Garmin-Geräten"): string | null {
-  if (q.garmin.length === 0) return null;
-  const mitModell = q.garmin.length <= 2 && !q.garmin.includes(GARMIN);
-  return `${q.andere ? "teilweise " : ""}aus Daten von ${mitModell ? q.garmin.join(" und ") : ohneModell}`;
+export function ausGarminDaten(q: Quellen, ohneModell = OHNE_MODELL): string | null {
+  const geraete = garminGeraete(q, ohneModell);
+  return geraete && `${q.andere ? "teilweise " : ""}aus Daten von ${geraete}`;
 }
+
+/** So heissen sie, wenn nicht jedes Modell bekannt ist oder es zu viele sind. */
+export const OHNE_MODELL = "Garmin-Geräten";
+
+/** Nur die Geraete daraus: "Garmin Edge 1040 und Garmin Forerunner 965", "Garmin-Geräten"; ohne Garmin null. */
+export function garminGeraete(q: Quellen, ohneModell = OHNE_MODELL): string | null {
+  if (q.garmin.length === 0) return null;
+  return q.garmin.length <= 2 && !q.garmin.includes(GARMIN) ? q.garmin.join(" und ") : ohneModell;
+}
+
+/**
+ * Die Zeile unter einer Nachricht des Coachs. "Mit" stimmt auch dann, wenn noch
+ * andere Quellen darin stecken — in einem Text des Coachs ist das der Normalfall.
+ */
+export const mitGarminDaten = (geraete: string): string => `Mit Daten von ${geraete}`;
 
 /** Fuer Werte, die wir zeigen, wie sie gemessen wurden: ein Geraet beim Namen, sonst wie ausGarminDaten. */
 export function vonGarminGemessen(q: Quellen): string | null {
@@ -162,7 +176,7 @@ export function vonGarminGemessen(q: Quellen): string | null {
 
 /**
  * Die Nennung fuer ein Bild zu EINER Einheit: das Geraet, wenn Garmins Zeile die
- * Zahlen traegt — auch mit einer Strava-Kopie daneben —, sonst Garmin als
+ * Zahlen traegt — auch mit einer Kopie daneben —, sonst Garmin als
  * Mit-Quelle ("teilweise aus Daten von …"). null ohne Garmin.
  */
 export function nennungDerEinheit(fuehrend: EinheitMitQuelle, weitere: readonly EinheitMitQuelle[]): string | null {

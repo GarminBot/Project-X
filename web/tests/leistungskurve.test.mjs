@@ -106,28 +106,20 @@ test("Die Limiter-Hypothese beim Rad: FTP gegen die besten 5 Minuten", () => {
   assert.equal(rad(null, 300).art, "fehlt");
 });
 
-test("Welche Einheiten die Pflege holt: Fahrten mit Leistungsmesser ohne Kurve, Garmin und Apple vor Strava, keine Strava-Kopie", () => {
+test("Welche Einheiten die Pflege holt: Fahrten ohne Kurve von Garmin und Apple, nie von Strava", () => {
   const e = (id, type, source, deviceWatts = null, date = "2026-11-10", o = {}) => ({ id, date, type, title: "", source, externalId: "1", durationMin: 60, deviceWatts, hatKurve: false, ...o });
   const k = kandidatenFuerKurve([
     e("s1", "Ride", "Strava", true, "2026-11-12"),
-    e("s2", "Ride", "Strava", false),
     e("g1", "cycling", "Garmin", null, "2026-11-11"),
     e("l1", "running", "Garmin"),
     e("a1", "Radfahren", "Apple Health", null, "2026-11-09"),
     e("w1", "Ride", "Wahoo"),
     e("g2", "cycling", "Garmin", null, "2026-11-08", { hatKurve: true }),
   ]);
-  assert.deepEqual(k.map((x) => x.id), ["g1", "a1", "s1"]);
-  // Die Strava-Kopie einer Garmin-Fahrt (gleicher Tag, Bewegungszeit etwas kuerzer) holt sie nicht,
-  // auch wenn die Garmin-Fahrt ihre Kurve schon hat. Eine zweite, deutlich laengere Fahrt am selben Tag schon.
-  const kopien = kandidatenFuerKurve([
-    e("g3", "cycling", "Garmin", null, "2026-11-07", { hatKurve: true, durationMin: 120 }),
-    e("s3", "Ride", "Strava", true, "2026-11-07", { durationMin: 104 }),
-    e("s4", "Ride", "Strava", true, "2026-11-07", { durationMin: 45 }),
-    e("s5", "Ride", "Strava", true, "2026-11-06", { durationMin: 104 }),
-  ]);
-  assert.deepEqual(kopien.map((x) => x.id), ["s4", "s5"], "s3 ist eine Kopie");
+  // Bis zum 23.12.2026 kam auch s1 mit: aus Strava-Daten wird nichts mehr gerechnet (lib/stravaGrenze.ts).
+  assert.deepEqual(k.map((x) => x.id), ["g1", "a1"]);
   assert.equal(quelleDerKurve("Health Connect"), "apple");
+  assert.equal(quelleDerKurve("Strava"), null);
   assert.equal(quelleDerKurve("Wahoo"), null);
 });
 
@@ -145,7 +137,7 @@ test("Verdrahtung: Planlauf, beide Chat-Wege, Kontext", () => {
   assert.match(coach, /radBestwerteZeile\(params\.radBestwerte\)/);
 });
 
-test("Gegen die Datenbank: die Pflege rechnet die Kurve einer Apple-Fahrt, Laeufe und Strava ohne Leistungsmesser bleiben", async (t) => {
+test("Gegen die Datenbank: die Pflege rechnet die Kurve einer Apple-Fahrt, Laeufe und Strava bleiben", async (t) => {
   if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
   const { db } = await import("../db/index.ts");
   const { users, activities } = await import("../db/schema.ts");
@@ -164,7 +156,7 @@ test("Gegen die Datenbank: die Pflege rechnet die Kurve einer Apple-Fahrt, Laeuf
       .returning();
     const [ohneVerlauf] = await db.insert(activities).values({ userId: u.id, date: "2026-11-14", title: "Rolle", type: "Radfahren", durationMin: 45, source: "Apple Health", avgWatts: 180 }).returning();
     const [lauf] = await db.insert(activities).values({ userId: u.id, date: "2026-11-13", title: "Lauf", type: "running", durationMin: 50, source: "Apple Health", avgWatts: 260 }).returning();
-    const [strava] = await db.insert(activities).values({ userId: u.id, date: "2026-11-16", title: "Ride", type: "Ride", durationMin: 60, source: "Strava", externalId: "123", avgWatts: 190, deviceWatts: false }).returning();
+    const [strava] = await db.insert(activities).values({ userId: u.id, date: new Date().toISOString().slice(0, 10), title: "Ride", type: "Ride", durationMin: 60, source: "Strava", externalId: "123", avgWatts: 190, deviceWatts: true }).returning();
 
     // Ohne Luft im Zeitbudget holt die Pflege nichts.
     assert.equal(await pflegeLeistungskurven(u.id, { heute, bisMs: Date.now() - 1 }), "Leistungskurven: 0 gerechnet, 0 ohne brauchbaren Verlauf, 2 offen");
@@ -174,7 +166,7 @@ test("Gegen die Datenbank: die Pflege rechnet die Kurve einer Apple-Fahrt, Laeuf
     assert.deepEqual((await zeile(fahrtA.id)).leistungskurve, { bestwerte: { 300: 320, 1200: 230, 3600: 210 }, quelle: "apple" });
     assert.deepEqual((await zeile(ohneVerlauf.id)).leistungskurve, { bestwerte: {}, quelle: "apple" }, "geholt, kein Verlauf: nicht nochmal");
     assert.equal((await zeile(lauf.id)).leistungskurve, null, "ein Lauf mit Laufwatt ist keine Fahrt");
-    assert.equal((await zeile(strava.id)).leistungskurve, null, "Strava ohne Leistungsmesser");
+    assert.equal((await zeile(strava.id)).leistungskurve, null, "aus Strava-Daten wird nichts gerechnet, auch nicht mit Leistungsmesser");
     assert.equal(await pflegeLeistungskurven(u.id, { heute }), null, "nichts mehr offen");
     const b = radBestwerte(await getLeistungskurven(u.id, "2026-08-19"), heute);
     assert.equal(b.p5?.watt, 320);

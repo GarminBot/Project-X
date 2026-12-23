@@ -1910,8 +1910,9 @@ export const activities = pgTable(
     distanceKm: real("distance_km").notNull().default(0),
     durationMin: integer("duration_min").notNull().default(0),
     /**
-     * Gesamtzeit in Minuten, wo die Quelle sie neben der Bewegungszeit liefert (Strava
-     * elapsed_time; duration_min ist dort moving_time). Nur fuer den Wochenumfang
+     * Gesamtzeit in Minuten, wo die Quelle sie neben der Bewegungszeit liefert. Bis zum
+     * 23.12.2026 fuellte sie nur Strava (elapsed_time); seither schreibt sie niemand
+     * (lib/stravaGrenze.ts), die Rechnung bleibt fuer eine Quelle, die sie kennt. Nur fuer den Wochenumfang
      * (lib/wochenumfang.ts umfangsMinuten): Stopps zaehlen bis zu einem Viertel der
      * Bewegungszeit mit, sonst sank der Plan eines Stadtfahrers Woche fuer Woche, weil die
      * Planzeile die ganze Dauer meint (Migration 0124, 17.11.2026). null = unbekannt.
@@ -2004,17 +2005,14 @@ export const activities = pgTable(
      * EINE Spalte fuer alle Quellen, aus demselben Grund wie die Watt-Spalten:
      * der einzige Leser ist berechneTdee (ueber lib/redsZufuhr.ts und
      * lib/nutritionStore.ts), und der ist quellen-agnostisch — "gemessen
-     * schlaegt geschaetzt" gilt fuer Strava genauso wie fuer Garmin.
-     *
-     * Strava liefert den Wert in DERSELBEN Detailantwort, aus der die Segmente
-     * kommen (lib/stravaSegments.ts); bis zum 07.09.2026 wurde er dort
-     * weggeworfen — jeder Athlet ohne Garmin rechnete deshalb mit der
-     * MET-Schaetzung, die an 25 echten Einheiten im Mittel 34 % daneben lag.
+     * schlaegt geschaetzt" gilt fuer Polar genauso wie fuer Garmin. Ohne Wert
+     * rechnet der Bedarf mit der MET-Schaetzung, die an 25 echten Einheiten im
+     * Mittel 34 % daneben lag. Von Strava holen wir ihn nicht (lib/stravaGrenze.ts).
      * Garmins Wert steht zusaetzlich im jsonb (garminDetail.kalorien) und wird
      * beim Detailabruf hierher gespiegelt; der Altbestand kam per Migration
      * 0091.
      *
-     * NICHT verwechseln mit Stravas `kilojoules` (mechanische Arbeit bei
+     * NICHT verwechseln mit `kilojoules` (mechanische Arbeit bei
      * Radfahrten mit Leistungsmesser) — das ist eine andere Groesse.
      */
     calories: integer("calories"),
@@ -2076,11 +2074,6 @@ export const activities = pgTable(
     //     Einheit in jeden Durchlauf und würde das Rate-Limit für alle
     //     anderen mit aufbrauchen.
     garminDetailAt: timestamp("garmin_detail_at", { withTimezone: true }),
-    // Strava-Segmente dieser Einheit. Nach demselben Muster wie garminDetail:
-    // die Werte aendern sich nach dem Training nicht mehr, also genau EINMAL
-    // holen und ablegen statt bei jeder Frage neu. Zwei Spalten aus demselben
-    // Grund wie oben — "noch nie versucht" und "versucht, nichts bekommen"
-    // sind verschiedene Zustaende.
     /**
      * MX-spezifische Messwerte dieser Einheit (R-55/R-56, 16.4.6/16.4.8):
      * Griffkraft je Hand, RPE-Subscores, gefahrener Baustein.
@@ -2089,6 +2082,8 @@ export const activities = pgTable(
      * eine eigene Spalte statt garmin_detail. Typ: MxMessung.
      */
     mxMessung: jsonb("mx_messung").$type<MxMessung>(),
+    // Seit dem 23.12.2026 schreibt und liest das niemand mehr (lib/stravaGrenze.ts).
+    // Die Spalten fallen mit einer spaeteren Migration: erst der Code, dann der Drop.
     stravaSegments: jsonb("strava_segments").$type<StravaSegmentErgebnis[]>(),
     stravaSegmentsAt: timestamp("strava_segments_at", { withTimezone: true }),
     /**
@@ -2161,17 +2156,6 @@ export type WorkoutVerlauf = {
   reihen: Record<string, (number | null)[]>;
 };
 
-// ── Strava-Segmente einer Einheit (activities.stravaSegments) ───────────────
-//
-// Ein Segment ist ein von der Strava-Gemeinschaft definierter Streckenabschnitt
-// (ein Anstieg, eine Runde, ein Sprintstueck). Nach jedem Lauf oder jeder
-// Ausfahrt vergleicht Strava automatisch, wie schnell der Athlet DIESE
-// Abschnitte im Vergleich zu seinen eigenen frueheren Versuchen war.
-//
-// Genau das ist der Wert fuer den Coach: eine Bestzeit auf einem bekannten
-// Anstieg ist ein Formsignal, das aus Gesamtdistanz und Ø-Puls nicht
-// hervorgeht — der Athlet vergleicht sich hier mit SICH SELBST auf identischer
-// Strecke, unter Ausschluss von Streckenprofil und Laenge.
 /**
  * Stand der Strava-Beschreibung einer Aktivitaet (activities.strava_beschreibung).
  *

@@ -25,7 +25,7 @@ Ob dein Assistent Einträge ändern darf oder nur lesen, entscheidest du beim Ve
 
 ## Welche Daten
 
-Alles, was Sniixx von deiner Uhr und deinen Apps hat, zusammengeführt wie in der App: eine Einheit, die zwei Geräte liefern, steht einmal da. Dazu die Trainingsbelastung, gerechnet wie auf der Analyse-Seite der App. Aufzeichnungen, die nur von Strava kommen, gibt Sniixx nicht an KI-Apps weiter — das erlauben Stravas Regeln nicht.
+Alles, was Sniixx von deiner Uhr und deinen Apps hat, zusammengeführt wie in der App: eine Einheit, die zwei Geräte liefern, steht einmal da. Dazu die Trainingsbelastung, gerechnet wie auf der Analyse-Seite der App. Was von Strava kommt, gibt Sniixx nicht an KI-Apps weiter — das erlauben Stravas Regeln nicht.
 
 ## So verbindest du
 

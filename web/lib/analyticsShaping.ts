@@ -104,7 +104,6 @@ export function mergeDuplicateActivities<T extends LoggedActivity>(activities: T
       // die Suche NICHT beenden, sonst verdeckt ein Indoor-Befund der einen
       // Quelle die echte Spur der anderen.
       if (!hatSpur(base.route) && hatSpur(other.route)) base.route = other.route;
-      if (base.stravaSegments == null && other.stravaSegments != null) base.stravaSegments = other.stravaSegments;
       // Das Empfinden gilt der realen Einheit, nicht einer Quelle: die Skala
       // nach dem Training schreibt es an die Zeile, nach der gefragt wurde
       // (lib/sync.ts), die Uhr an ihre eigene. Fuehrt eine andere Kopie,
@@ -517,17 +516,6 @@ export type LoggedActivity = {
    * Ohne die Ergaenzung bliebe die Karte dort leer, obwohl die Daten daliegen.
    */
   route?: unknown;
-  /**
-   * Stravas Segment-Auswertung (activities.stravaSegments).
-   *
-   * Sie kann per Konstruktion NUR auf der Strava-Zeile liegen — der Abruf
-   * filtert auf `source = 'Strava'`. Bei jedem Athleten mit Garmin fuehrt aber
-   * die Garmin-Zeile, und ohne diese Ergaenzung erreichte die Auswertung
-   * niemanden: gemessen 253 von 276 Zeilen mit Segmenten haben ein
-   * Garmin-Pendant. Ein Abruf pro Einheit gegen Stravas knappes Leselimit,
-   * dessen Ergebnis danach verworfen wurde.
-   */
-  stravaSegments?: unknown;
   /**
    * Hoehenmeter bergauf/bergab (activities.elevation_gain_m/_loss_m).
    *

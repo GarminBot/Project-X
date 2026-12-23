@@ -49,6 +49,14 @@ test("frisch verbunden, noch kein Abruf: das Versprechen ist hier richtig", () =
   assert.equal(verbindungenSchlagzeile([{ name: "Whoop", lieferung: null }], []).rest, "liefert deine Daten — die ersten kommen mit dem nächsten Abruf.");
 });
 
+test("nur Strava: kein Versprechen, dass der Coach Daten hat — ein Defekt geht vor", () => {
+  const strava = { name: "Strava", lieferung: frisch, nurAnzeige: true };
+  assert.equal(verbindungenSchlagzeile([strava], []).rest, "ist verbunden — für deinen Coach fehlt noch deine Uhr.");
+  assert.equal(verbindungenSchlagzeile([{ ...strava, lieferung: null }], []).rest, "ist verbunden — für deinen Coach fehlt noch deine Uhr.");
+  assert.match(verbindungenSchlagzeile([{ ...strava, abrufFehler: true, lieferung: null }], []).rest, /fehlgeschlagen/);
+  assert.match(verbindungenSchlagzeile([{ name: "Garmin Connect", lieferung: frisch }, strava], []).rest, /^liefern deine Daten/);
+});
+
 test("Kopf: bis drei Namen ausgeschrieben, darueber gezaehlt; Verb im Plural", () => {
   const drei = ["Garmin Connect", "Strava", "Whoop"].map((name) => ({ name, lieferung: frisch }));
   assert.equal(verbindungenSchlagzeile(drei, []).kopf, "Garmin Connect, Strava und Whoop");

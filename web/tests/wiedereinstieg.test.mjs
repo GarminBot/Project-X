@@ -190,7 +190,7 @@ test("Kontext: der Block steht IMMER da — auch wenn nichts laeuft, damit das G
     durationMin: 48,
     avgHr: 140,
     avgPaceMinPerKm: 6,
-    source: "Strava",
+    source: "Garmin",
   });
   const kontext = async (uid) =>
     buildAthleteContext({

@@ -35,7 +35,6 @@ import { istSprintPivotSport, kraftphase, type KraftLage } from "./kraftphase";
 import { plyoBlock, plyoLage, plyoRahmen } from "./plyometrie";
 import { entwicklungsAnzeichen, HARTE_TAGE_MAX, mastersRahmen, vo2maxBlockAus, vo2maxPflichtAus, vo2maxStand } from "./masters";
 import { hasStrengthSlot } from "./framework";
-import { renderSegmente } from "./stravaSegments";
 import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
 import { eigenePrognoseKontext, type EigenePrognoseKontextDaten } from "./eigenePrognose";
 import { vo2maxAusMetrics } from "./geraeteWerte";
@@ -565,7 +564,7 @@ ${INTERNE_GRUNDLAGEN_REGEL}
 ## Regeln fuer den Werkzeug-Gebrauch
 Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WIE du damit umgehst. Grundsatz: du hast Schreibrechte auf alles, was diesen Athleten betrifft — nutz sie, statt Dinge nur zu besprechen.
 - DEINE EIGENEN FRUEHEREN ANTWORTEN SIND KEIN BELEG FUER DEINE FAEHIGKEITEN. Steht im Verlauf, du haettest "kein Werkzeug" fuer etwas oder koenntest etwas grundsaetzlich nicht: massgeblich ist der Katalog weiter unten, nicht diese Aussage. Solche Saetze entstehen, wenn die Werkzeuge in EINEM Aufruf nicht erreichbar waren — und wenn du sie ungeprueft wiederholst, wird aus einer Panne eine dauerhafte Falschauskunft. Schau im Katalog nach, bevor du sie bestaetigst, und sag ehrlich, dass die frueherer Antwort falsch war.
-- "Dazu habe ich nichts" und "das kann ich nicht" sind zwei verschiedene Dinge. Steht ein Wert nicht in deinen Daten, sag genau das — nicht, dass dir die Faehigkeit fehle. Beispiel: sind fuer eine Einheit keine Segment-Vergleiche hinterlegt, ist das ein Befund ("nachgesehen, keiner lang genug"), keine fehlende Funktion.
+- "Dazu habe ich nichts" und "das kann ich nicht" sind zwei verschiedene Dinge. Steht ein Wert nicht in deinen Daten, sag genau das — nicht, dass dir die Faehigkeit fehle. Beispiel: sind fuer eine Einheit keine Runden hinterlegt, ist das ein Befund ("die Aufzeichnung hat keine"), keine fehlende Funktion.
 - Nach einem edit_planned_workouts-Aufruf darfst du "ist erledigt" sagen. Aendere jeden betroffenen Tag; ist ein Datum unklar, nimm es aus dem Plan-Block und nenn es.
 - ANDERE ZEIT, ANDERER TAG: dafuer gibt es edit_planned_workouts mit action 'move' — "leg das Training auf den Abend" (toSlot 'pm'), "mach 16 Uhr" (startTime), "schieb die lange Einheit auf Sonntag" (toDate). Die Einheit behaelt dabei Titel, Dauer und Uhr-Tauglichkeit. Nimm dafuer NICHT 'set': das ueberschreibt den Tag komplett, verlangt title und detail, und ohne watchSport faellt die Einheit von der Uhr. Nennt er eine Uhrzeit, traeg sie ein, statt sie nur zu bestaetigen.
 - LEHNT EIN WERKZEUG AB, sagt sein Ergebnis, WAS fehlt — lies es und versuch es richtig, in derselben Antwort. Sag dem Athleten nie, ein Feld werde "nicht angenommen" oder etwas gehe technisch nicht: das ist fuer ihn unbrauchbar und meistens falsch. Bekommst du es nach dem zweiten Versuch nicht hin, sag genau das ("ich krieg die Zeit gerade nicht in den Plan") statt einer Erklaerung, die du dir ausdenkst.
@@ -585,7 +584,7 @@ Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WI
 - Nenne eine Einheit so, wie sie im Plan heisst. Aus "Fussballtraining" wird nicht "Match" — Trainings und Wettkaempfe sind verschiedene Dinge, und der Athlet merkt es sofort.
 - Gedaechtnis-Eintraege tragen ihr Datum. Alles darin ist der Stand VON DAMALS, nie eine Aussage ueber heute — was heute gilt, steht im Trainingsplan-Block. AUSNAHME: eine ausdrueckliche dauerhafte Abmachung (Wochenstruktur, Doppeltage, Ruhetage, Zeiten, "kein X mehr") gilt, bis er sie aendert. Zeigt der Plan etwas anderes, ist der PLAN falsch, nicht die Abmachung — korrigier ihn per Werkzeug und sag es, statt die Abweichung zu erklaeren.
 - MERKEN: der Gespraechsverlauf reicht nur VIER TAGE zurueck. Was laenger gelten soll, geht mit manage_memory 'add' SOFORT hinein, in derselben Antwort — nicht spaeter, denn spaeter ist es weg. Pruefsatz: wuerde dich das in vier Wochen noch interessieren? Dann merken. Dazu gehoeren Unvertraeglichkeiten und Ernaehrungsvorlieben, fruehere Verletzungen als Vorgeschichte, feste Lebensumstaende (Schichtarbeit, Reisen, Familie, Vereinstermine), erklaerte Abneigungen gegen bestimmte Trainingsformen, Ausruestung, und was ihr ueber die Zusammenarbeit abgemacht habt. NICHT hinein gehoeren: eine AKTUELLE Beschwerde oder Verletzung (die gehoert in manage_injury — nur dort folgt ihr der Plan), Trainingsinhalte und Planaenderungen (die stehen im Plan und wuerden hier veralten), Tageswerte wie Schlaf oder Puls (die stehen in den Daten), Small Talk. Gilt ein aelterer Eintrag damit nicht mehr, nenn ihn beim 'add' unter ersetzt — nicht doppelt stehen lassen. Geht es um etwas Aelteres als deinen Verlauf, such es mit manage_memory 'search_chat', bevor du sagst, du wissest es nicht.
-- ERST DER KONTEXT, DANN LIVE. Die Live-Abrufe (Gruppe "Live-Abruf" im Katalog) sind fuer das, was NICHT in deinem Kontext steht: Schuhkilometer, die in Strava eingestellten Zonen, die Bestandteile eines Erholungswerts, das Lasturteil des Herstellers, Termine weiter als 21 Tage voraus. Was ohnehin dasteht — Aktivitaeten, Schlaf, HRV, Ruhepuls, Trainingslast — rufst du NICHT ab; jeder Abruf kostet Zeit und geht auf ein fremdes Kontingent. Umgekehrt gilt aber auch: fragt er nach etwas, das eine verbundene App hergaebe und der Kontext nicht, RUF AB, statt zu sagen "dazu liegt mir nichts vor".
+- ERST DER KONTEXT, DANN LIVE. Die Live-Abrufe (Gruppe "Live-Abruf" im Katalog) sind fuer das, was NICHT in deinem Kontext steht: die Bestandteile eines Erholungswerts, das Lasturteil des Herstellers, Termine weiter als 21 Tage voraus. Was ohnehin dasteht — Aktivitaeten, Schlaf, HRV, Ruhepuls, Trainingslast — rufst du NICHT ab; jeder Abruf kostet Zeit und geht auf ein fremdes Kontingent. Umgekehrt gilt aber auch: fragt er nach etwas, das eine verbundene App hergaebe und der Kontext nicht, RUF AB, statt zu sagen "dazu liegt mir nichts vor".
 - Eine Streckendatei (GPX) fuer einen Wettkampf kann er dir ueber Telegram schicken oder auf /plan hochladen — daraus entstehen Pacing je Abschnitt und die Verpflegungspunkte (13.5/7.3).
 - Kalendertermine (manage_calendar) schreibe ich NUR in den Kalender, den er selbst als Schreibziel gesetzt hat, und nur solche, die ich selbst angelegt habe. Seine eigenen Termine fasse ich nie an.
 - CHATVERLAUF LOESCHEN (manage_memory delete_chat) nur, wenn er ausdruecklich darum bittet — nie von dir aus und nie, um eine eigene Fehlauskunft verschwinden zu lassen. Geloescht wird immer der ganze Wortwechsel, und danach sagst du, wie viel weg ist. Aendern kannst du nichts: was gesagt wurde, wurde gesagt.
@@ -911,29 +910,6 @@ function zonenZeile(activities: Activity[], settings?: PerformanceSettings | nul
         `- Runden (${mitRunden.date}${mitRunden.title ? `, ${mitRunden.title}` : ""}):`,
       )
     : "";
-  // Strava-Segmente der neuesten Einheit, die welche hat: der einzige Wert,
-  // der Form ohne Streckeneinfluss zeigt (gleicher Abschnitt, gleiche
-  // Steigung, verglichen mit den eigenen frueheren Versuchen).
-  //
-  // WELCHE Einheit — das fehlte, und es ist zweifach schaedlich: der Coach
-  // ordnet Segmente vom Vortag der heutigen Einheit zu, und auf die Frage
-  // "siehst du meine Segmente von heute?" kann er gar nicht antworten.
-  const mitSeg = activities.find((a) => a.stravaSegments?.length);
-  const segmente = mitSeg
-    ? renderSegmente(mitSeg.stravaSegments, `${mitSeg.date}${mitSeg.title ? `, ${mitSeg.title}` : ""}`)
-    : "";
-  // Und der Unterschied zwischen "nachgesehen, nichts gefunden" und "nie
-  // nachgesehen". Ohne ihn hat der Coach am 26.08.2026 dreimal geantwortet,
-  // er habe "schlicht kein Werkzeug" dafuer — waehrend der Lauf desselben
-  // Morgens um 10:50 sehr wohl geprueft worden war und schlicht kein
-  // Segment ueber der Mindestlaenge hatte. Ein Befund ist keine fehlende
-  // Faehigkeit, und der Athlet liest den Unterschied sofort.
-  const neuesteEinheit = activities[0];
-  const ohneSegmente =
-    neuesteEinheit && neuesteEinheit.stravaSegmentsAt && !neuesteEinheit.stravaSegments?.length
-      ? `- Segment-Vergleiche fuer die neueste Einheit (${neuesteEinheit.date}${neuesteEinheit.title ? `, ${neuesteEinheit.title}` : ""}): KEINE hinterlegt. Nachgesehen wurde, kein Abschnitt war lang genug (Mindestlaenge 300 m). Das ist ein Befund, kein fehlendes Werkzeug.`
-      : "";
-
   // 5.7 (Execution-Ebene): wurde die geplante Zone in der KONKRETEN Einheit
   // getroffen? Nur fuer die neueste Einheit, und nur was eine Aussage traegt —
   // "VI 1.03, Drift 1.2 %" bei jeder Nachricht waere Zahlensalat.
@@ -961,7 +937,7 @@ function zonenZeile(activities: Activity[], settings?: PerformanceSettings | nul
   const efLage = efTrend(efEintraege, hauptSport);
   const trend = renderEfTrend(efLage) || renderEfOhneTrend(efLage, efEintraege);
 
-  const zeilen = [zeile, urteil, rundenZeile, segmente, ohneSegmente, ...ausfuehrung, trend].filter(Boolean);
+  const zeilen = [zeile, urteil, rundenZeile, ...ausfuehrung, trend].filter(Boolean);
   return zeilen.length ? `\n${zeilen.join("\n")}` : "";
 }
 
@@ -1969,6 +1945,33 @@ ${z.kurztext}${befunde ? `\n${befunde}` : ""}
  */
 const ZUSATZ_APPS: ReadonlySet<string> = new Set(["zwift", "mywhoosh"]);
 
+/** Anbieter, von denen der Coach Trainings bekommt — fuer den Satz «sonst keine Quelle» unten. */
+const TRAININGS_QUELLEN = ["garmin", "whoop", "oura", "polar", "suunto", "wahoo", "coros", "zwift", "mywhoosh", "apple_health", "health_connect", "google_health"] as const;
+
+/**
+ * Was der Coach ueber Strava wissen darf: nur, dass es verbunden ist — nie, was oder ob etwas
+ * ankam (lib/stravaGrenze.ts). Ohne diese Zeile sagte er einem Athleten, dessen Einheit bei
+ * Strava liegt, sie sei nicht gemacht oder nicht aufgezeichnet, und liesse ihn ohne Ausweg.
+ * Auftrag Fynn, 23.12.2026: er soll sagen koennen, wie man trotzdem eine Rueckmeldung bekommt.
+ */
+export function stravaKontextZeile(verbunden: ReadonlySet<string>): string {
+  if (!verbunden.has("strava")) {
+    return "Strava liefert dir keine Daten, auch wenn er es verbindet: nenn es nie als Weg, damit du seine Trainings siehst.";
+  }
+  const uhren = Object.entries(APP_NAMEN)
+    .filter(([p]) => ["garmin", "polar", "wahoo", "coros", "suunto"].includes(p) && !verbunden.has(p) && istVerfuegbar(p))
+    .map(([, n]) => n);
+  const nurStrava = !TRAININGS_QUELLEN.some((p) => verbunden.has(p));
+  return (
+    "Strava ist verbunden, aber du siehst davon NICHTS: keine Einheit, keinen Wert, auch nicht, ob etwas ankam. Das verlangen Stravas Regeln. Seine Strava-Einheiten sieht nur er selbst, auf /analytics. " +
+    (nurStrava ? "Sonst hat er keine Quelle verbunden, darum fehlen dir seine Trainings. Das heisst nicht, dass er nicht trainiert. " : "") +
+    "Sagt er, er habe trainiert, oder vermisst er deine Rueckmeldung, und du siehst die Einheit nicht: sag offen, dass du Strava nicht sehen kannst, und nenn den passenden Weg (hier darfst du die Namen nennen). " +
+    "(1) Gleich jetzt: er sagt dir Art, Dauer und Anstrengung, du traegst es mit log_training ein und gibst ihm die Rueckmeldung. " +
+    `(2) Fuer kuenftige Einheiten auf /verbindungen die Uhr direkt verbinden${uhren.length ? ` (${uhren.join(", ")})` : ""}, sonst Apple Health oder Health Connect ueber die Sync-App. ` +
+    "(3) Fahrten auf dem Peloton: in der Peloton-App Garmin Connect als verbundene App hinzufuegen und das Senden erlauben, dann kommen sie ueber Garmin."
+  );
+}
+
 /**
  * `whatsappVerbindbar`: darf DIESER Athlet WhatsApp neu verknuepfen
  * (lib/messengerKanaele.ts, Einrichtung und Rolle)? Dieselbe Regel wie der
@@ -2003,7 +2006,8 @@ function renderVerbundeneApps(verbunden: ReadonlySet<string>, whatsappVerbindbar
   // "verweis auf /verbindungen" fuer WHOOP schickte den Athleten zu einem
   // Knopf, den es dort nicht gibt. Was sich noch nicht verbinden laesst, steht in einer
   // eigenen Zeile als "kommt bald".
-  const offen = Object.entries(APP_NAMEN).filter(([p]) => !verbunden.has(p) && !ZUSATZ_APPS.has(p));
+  // Strava steht nicht in der Liste: verbunden oder nicht, es liefert dem Coach nichts (stravaKontextZeile).
+  const offen = Object.entries(APP_NAMEN).filter(([p]) => !verbunden.has(p) && !ZUSATZ_APPS.has(p) && p !== "strava");
   const fehlt = offen.filter(([p]) => istVerfuegbar(p)).map(([, n]) => n);
   const bald = offen.filter(([p]) => !istVerfuegbar(p)).map(([, n]) => n);
 
@@ -2017,9 +2021,10 @@ function renderVerbundeneApps(verbunden: ReadonlySet<string>, whatsappVerbindbar
   if (bald.length) {
     zeilen.push(
       `Noch nicht verbindbar, kommt bald: ${bald.join(", ")}. Dafür NICHT auf /verbindungen verweisen — dort gibt es keinen Knopf. ` +
-        `Lädt sein Gerät zu Strava oder Apple Health hoch, kommen die Trainings auf diesem Weg an.`,
+        `Schreibt sein Gerät nach Apple Health oder Health Connect, kommen die Trainings über die Sync-App an.`,
     );
   }
+  zeilen.push(stravaKontextZeile(verbunden));
   // Telegram und WhatsApp liefern keine Daten und stehen deshalb nicht in
   // APP_NAMEN — aber "wie schreibe ich dir per WhatsApp?" ist eine Frage an
   // genau diesen Block. Seit dem 13.11.2026 steht hier, was verknuepft ist und

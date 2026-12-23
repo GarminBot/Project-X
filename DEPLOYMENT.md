@@ -217,28 +217,18 @@ noch, wenn die Einstellung jemand zurückdreht.
 2. **Authorization Callback Domain**: nur die Domain ohne `https://`, z.B. `mein-coach.vercel.app`.
 3. `Client ID` und `Client Secret` als `STRAVA_CLIENT_ID` / `STRAVA_CLIENT_SECRET` in Vercel eintragen, neu deployen.
 4. Auf `/verbindungen` funktioniert "Verbinden" jetzt für jeden registrierten Nutzer — bis zur Kapazität.
-5. **Kapazität (Strava-API-Policy 3.3, seit 01.06.2026):** ohne Review nimmt Strava **10 Athleten für die ganze App**. `STRAVA_KAPAZITAET` (Vorgabe 10) ist die Zahl, die unter strava.com/settings/api als „Athlete Capacity“ steht. Sind alle Plätze vergeben, zeigt `/verbindungen` statt des Knopfs den Satz aus `STRAVA_VOLL_TEXT` (`lib/stravaKapazitaet.ts`, „Verbinde statt dessen deine Uhr direkt …“); ein 403 beim Token-Tausch heisst dasselbe (Strava zählt auch Konten, die bei uns nie sauber getrennt wurden). Trennen und Konto-Löschen geben den Platz bei Strava frei (`/oauth/deauthorize`, `deauthorizeStrava`). Mehr Plätze gibt es nur über Stravas Review — und der legt offen, dass der Coach Strava-Daten einem Sprachmodell gibt, was Policy 5.3 untersagt (am 17.09.2026 bewusst als Risiko getragen; Abwägung in ANLEITUNG-GERAETE-SCHLUESSEL.md, A1).
+5. **Kapazität (Strava-API-Policy 3.3, seit 01.06.2026):** ohne Review nimmt Strava **10 Athleten für die ganze App**. `STRAVA_KAPAZITAET` (Vorgabe 10) ist die Zahl, die unter strava.com/settings/api als „Athlete Capacity“ steht. Sind alle Plätze vergeben, zeigt `/verbindungen` statt des Knopfs den Satz aus `STRAVA_VOLL_TEXT` (`lib/stravaKapazitaet.ts`, „Verbinde statt dessen deine Uhr direkt …“); ein 403 beim Token-Tausch heisst dasselbe (Strava zählt auch Konten, die bei uns nie sauber getrennt wurden). Trennen und Konto-Löschen geben den Platz bei Strava frei (`/oauth/deauthorize`, `deauthorizeStrava`). Mehr Plätze gibt es nur über Stravas Review (ANLEITUNG-GERAETE-SCHLUESSEL.md, A1).
 
-### Bestehende Verbindungen einmal erneuern (seit 28.08.2026)
+### Was die App von Strava braucht (seit 23.12.2026)
 
-Die App fragt Strava seit dem 28.08. zusätzlich um `profile:read_all`. Ohne
-diesen Scope können zwei Coach-Werkzeuge nichts liefern:
+Nur zwei Dinge: die eigenen Einheiten der letzten sieben Tage dem Athleten zeigen und nach dem
+Training eine Zeile in die Beschreibung schreiben. Dafür fragt sie `read`, `activity:read_all`
+(auch private Einheiten) und `activity:write` an. Der Coach, der Plan und die Auswertung sehen
+nichts davon (REGELN.md, „Strava ist hart getrennt“).
 
-- **`get_strava_gear`** (Schuhkilometer, Materialverschleiss) — `bikes`/`shoes`
-  stehen nur in der *detaillierten* Athletenansicht, und die gibt es laut
-  Strava-Doku nur mit diesem Scope.
-- **`get_strava_zones`** (die in Strava eingestellten Puls- und Wattzonen) —
-  `/athlete/zones` verlangt ihn ausdrücklich („Requires `profile:read_all`").
-
-**Strava schreibt den Scope beim Verbinden fest.** Eine bestehende Freigabe
-lässt sich nicht nachträglich erweitern — wer schon verbunden ist, muss auf
-`/verbindungen` **einmal auf „Verbinden" klicken** (Trennen ist nicht nötig,
-die neue Freigabe ersetzt die alte). Bis dahin melden die beiden Werkzeuge
-jetzt im Klartext, dass die Profil-Freigabe fehlt — vorher sah das aus wie
-„keine Ausrüstung hinterlegt", also wie ein normaler Leerzustand.
-
-Alles andere (Aktivitäts-Sync, Segmente, Webhook) läuft unverändert weiter,
-auch ohne Erneuerung.
+Wer vorher verbunden hat, behält die alte, weitere Freigabe (`profile:read_all`), bis er neu
+verbindet. Die App nutzt sie nicht mehr. Der Takt `activity-check` löscht Strava-Einheiten nach
+sieben Tagen; läuft er nicht, bleiben sie liegen.
 
 ## 6. Telegram verbinden
 
@@ -282,9 +272,11 @@ Webhook: `<APP_URL>/api/whatsapp/webhook`, Feld `messages`.
 
 ## 8. Garmin offiziell verbinden (Garmin Connect Developer Program)
 
-Gebaut am 22.12.2026, gegen ein simuliertes Garmin geprüft, **noch nie gegen das echte**. Ohne die
-Schlüssel unten ändert sich an der App nichts: dann gibt es nur den alten Weg mit Benutzername und
-Passwort. Die Reihenfolge zählt.
+Gebaut am 22.12.2026, live seit dem 22.12.2026. **Am echten Garmin bestätigt** (Fynns Konto): verbinden, die
+Nacht, die Tageswerte, Trainings nach Garmin Connect. **Noch nicht bestätigt**, nur an nachgebauten Lieferungen
+geprüft: Runden, Zonen, Strecke und Sätze aus der Originaldatei, die Arten vom 23.12.2026 (unten «neu») und
+Strecken auf die Uhr. Ohne die Schlüssel unten gibt es nur den alten Weg mit Benutzername und Passwort. Die
+Reihenfolge zählt.
 
 1. **Migration `0127_garmin_push_eingang` in Produktion**, vorher `scripts/db-sicherung.ts`. Erst danach der Code.
 2. **App im Garmin-Portal anlegen.** Rückadresse (Redirect URI): `<APP_URL>/api/connections/garmin/callback`.
@@ -295,11 +287,20 @@ Passwort. Die Reihenfolge zählt.
    Danach neu deployen: erst ab dann erscheint „Weiter zu Garmin“ auf `/verbindungen`.
 4. **Endpunkte in Garmins Endpunkt-Werkzeug** (im Portal verlinkt), überall dieselbe Adresse
    `<APP_URL>/api/webhooks/garmin/<GARMIN_PUSH_SECRET>` und überall **Push**, nicht Ping:
-   - Activity: `activities`, `activityFiles`, `manuallyUpdatedActivities`. **Nicht** `activityDetails` — Runden,
-     Zonen, Strecke und Verlauf liest `lib/garminFit.ts` aus der Originaldatei der Uhr (`activityFiles`).
-   - Health: `dailies`, `sleeps`, `hrv`, `stressDetails`, `userMetrics`, `bodyComps`.
+   - Activity: `activities`, `activityFiles`, `manuallyUpdatedActivities`, neu `moveIQActivities`. **Nicht**
+     `activityDetails`: Runden, Zonen, Strecke und Verlauf liest `lib/garminFit.ts` aus der Originaldatei der Uhr
+     (`activityFiles`). Als Text wäre derselbe Verlauf bei einer langen Einheit grösser, als Vercel annimmt (4.5 MB),
+     und Garmin schickte die ganze Lieferung wieder und wieder.
+   - Health: `dailies`, `sleeps`, `hrv`, `stressDetails`, `userMetrics`, `bodyComps`, neu `epochs`, `pulseox`,
+     `allDayRespiration`, `healthSnapshot`, `bloodPressures`, `skinTemp`, `nutrition`, `hydration`,
+     `breathingVariations`.
+   - Women's Health: neu `mct`. Ohne die eigene Einwilligung der Athletin (Profil) wird jede Lieferung verworfen,
+     bevor etwas gespeichert ist.
    - Common: `deregistrations`, `userPermissionsChange`.
-   Was sonst noch angeschaltet ist, wird angenommen und verworfen (`GENUTZTE_ARTEN`, `lib/garminPush.ts`).
+   **Die neuen Arten erst einschalten, wenn der Code dazu live ist und die Datenschutzerklärung sie nennt.** Vorher
+   nimmt die App sie an und verwirft sie (`GENUTZTE_ARTEN`, `lib/garminPush.ts`), und Garmin schickt sie nicht nochmals.
+   - Strecken und Trainings brauchen keinen Endpunkt, nur die Freigabe des Athleten beim Verbinden. Wer vor dem
+     23.12.2026 verbunden hat und «Strecken» nicht erlaubt hat, verbindet einmal neu.
 5. **Verlauf:** Daten von vor dem Verbinden gibt Garmin nur mit der Freigabe `HISTORICAL_DATA_EXPORT`, und die hat
    unser Zugang nicht (Stand 22.12.2026). Die App fragt dann nicht danach. Schaltet Garmin sie frei, fordert der
    nächste Lauf die letzten 60 Tage von selbst an.
@@ -373,11 +374,10 @@ selbst ein; das Passwort wird **nicht gespeichert**, nur das zurückkommende Tok
 
 **Bevor du das anbietest, drei Dinge, die belegt sind:**
 
-1. **Die meisten Athleten brauchen es nicht.** Beide Plattformen laden jede Fahrt
-   automatisch zu Strava hoch — mit Watt, normalisierter Leistung, Maximalwatt und
-   Ø-Puls. An echten Produktionsdaten gemessen wurden **42 von 42** Indoor-Paaren
-   korrekt zusammengeführt. Wer Strava oder Garmin verbunden hat, sieht seine
-   Zwift-Fahrten längst.
+1. **Wer mit der Garmin-Uhr aufzeichnet, braucht es nicht.** Zwift und MyWhoosh laden
+   zwar jede Fahrt zu Strava hoch, aber von Strava bekommt der Coach seit dem 23.12.2026
+   nichts mehr. Wer die Fahrt nur dort hat, verbindet Zwift oder MyWhoosh direkt oder
+   erzählt sie im Chat.
 2. **Zwifts Nutzungsbedingungen verlangen eine vorherige schriftliche Genehmigung**
    für Anwendungen, die mit der Plattform sprechen. Es gibt dafür eine dokumentierte
    Adresse: `five-o@zwift.com`, laut Zwifts eigener ToS-FAQ fallweise erteilt. Für
@@ -394,7 +394,7 @@ selbst ein; das Passwort wird **nicht gespeichert**, nur das zurückkommende Tok
 `lib/sourcePriority.ts`). Sie decken nur Rollentrainer-Fahrten ab und werden deshalb
 **nie** die geltende Quelle — sonst verschwänden alle Läufe und Aussenfahrten. Sie
 zählen statt dessen immer zusätzlich mit, und die Duplikat-Erkennung führt sie mit der
-Strava-Kopie zusammen. Im Quellen-Umschalter erscheinen sie bewusst nicht.
+Aufzeichnung der Uhr zusammen. Im Quellen-Umschalter erscheinen sie bewusst nicht.
 
 **Wenn nach dem Verbinden nichts ankommt:** auf `/verbindungen` steht unter der Karte
 die Sync-Spur mit dem Grund im Klartext. Ändert ein Anbieter seine Feldnamen, meldet
@@ -410,7 +410,7 @@ das Log die **tatsächlichen** Schlüssel der Antwort (`kein Feld lesbar. Schlue
 2. Redirect-URI eintragen: `<APP_URL>/api/connections/wahoo/callback`.
 3. `WAHOO_CLIENT_ID` und `WAHOO_CLIENT_SECRET` setzen. Fehlt einer der beiden, blockiert die App das Verbinden vorher, statt eine tote Verbindung anzulegen.
 4. **Wahoo ist ein Trainings-, kein Gesundheitsanbieter.** Die Cloud API liefert abgeschlossene Einheiten mit ihrer Zusammenfassung — kein Schlaf, keine HRV, keinen Ruhepuls, keine Rundenliste. Deshalb schreibt der Sync nur in `activities` und nichts in `health_metrics`.
-5. **Der eigentliche Gewinn ist Normalized Power.** Wahoo liefert sie bei Rad-Einheiten direkt mit (`power_bike_np_last`); über den Umweg Strava fehlt sie ohne Premium-Konto. Wer sein ELEMNT ohnehin zu Strava oder Garmin hochlädt, bekommt sonst keine neuen Felder — dieselbe Einheit kommt dann über zwei Wege, und die Duplikat-Zusammenführung räumt das auf.
+5. **Der eigentliche Gewinn ist Normalized Power.** Wahoo liefert sie bei Rad-Einheiten direkt mit (`power_bike_np_last`). Wer sein ELEMNT ohnehin zu Garmin hochlädt, bekommt sonst keine neuen Felder — dieselbe Einheit kommt dann über zwei Wege, und die Duplikat-Zusammenführung räumt das auf.
 6. **Der Zugriff läuft nach zwei Stunden ab.** Die Erneuerung ist deshalb Pflicht und passiert automatisch; sie hängt am Scope `offline_data`. Stellt Wahoo beim Verbinden kein Erneuerungs-Token aus, legt die App die Verbindung **gar nicht erst an** und sagt warum — sonst hörte sie am selben Nachmittag auf zu liefern, ohne dass jemand etwas falsch gemacht hätte.
 7. **Webhook (optional, empfohlen):** im Portal `<APP_URL>/api/webhooks/wahoo` eintragen und denselben Token wie in `WAHOO_WEBHOOK_TOKEN` hinterlegen. Dann kommt die Einordnung sofort nach dem Training statt im 10-Minuten-Takt. **Sicherheitlich schwächer als bei WHOOP, und das gehört gesagt:** Wahoo signiert seine Events nicht, der Token im Rumpf ist der einzige Schutz. Deshalb liest die Route die Nutzlast ausschliesslich als Auslöser — was gespeichert wird, holt der anschliessende Sync mit dem eigenen Athleten-Token. Selbst mit geleaktem Token lässt sich damit kein erfundenes Training einschleusen.
 8. **Was ohne Zugang trotzdem gemessen wurde** (alle Aufrufe unauthentifiziert bzw. mit erfundenen Zugangsdaten, also ohne Wirkung): `GET /v1/workouts` und `GET /v1/user` antworten mit **401 `Invalid access token`** — die Adressen existieren; ein frei erfundener Pfad antwortet dagegen mit 404, die Gegenprobe trägt also. Und der Token-Endpunkt liest die Zugangsdaten nachweislich aus dem **Rumpf**, obwohl Wahoos Beispiele sie als Query zeigen: ohne `redirect_uri` kommt `400 invalid_request "Missing required parameter: redirect_uri."`, mit ihm `401 invalid_client`, und der Erneuerungs-Rumpf ergibt `400 invalid_grant` statt einer Parameter-Beschwerde. Beide Grant-Typen sind damit vollständig. Genau diese Messung hätte bei Suunto einen toten Host (`cloudapi.suunto.comv3`) sofort aufgedeckt.
@@ -599,7 +599,7 @@ Anbieter gerade drosselt), macht den Empfänger dafür vorhersehbar.
 
 ### 11b. Android — Health Connect über die Sync-App (seit 31.10.2026)
 
-**Zuerst: die meisten Android-Athleten brauchen sie nicht.** Garmin, Strava, Polar
+**Zuerst: die meisten Android-Athleten brauchen sie nicht.** Garmin, Polar
 und die Kalender sind **serverseitige Abrufe** (`SYNCERS` in `web/lib/sync.ts`) — sie
 laufen über OAuth bzw. Login und wissen gar nicht, welches Telefon der Athlet hat. Ein
 Garmin-Nutzer auf Android bekommt Schlaf, Ruhepuls und HRV exakt wie auf dem iPhone.
@@ -1029,7 +1029,7 @@ Was der Code **nicht** tut: eine Kündigung selbst ausführen, Preise ändern, R
 Das war einmal optional, weil GitHub Actions die Workflows im Repo ausführte. Die sind entfernt:
 GitHub führt Zeitpläne nur **best effort** aus (live belegt: 46 Minuten Lücke bei 10-Minuten-Takt,
 einmal sogar vier Stunden), und das Freikontingent ist endlich. Was bleibt, sind drei Wege — der
-Strava-/WHOOP-Webhook bei einem neuen Training, jeder App- und Telegram-Kontakt, und Vercels
+WHOOP-Webhook bei einem neuen Training, jeder App- und Telegram-Kontakt, und Vercels
 Tages-Crons. Für Zeiten ganz ohne Besuche ist ein externer Cron-Dienst die einzige harte Garantie
 und damit **kein Extra mehr, sondern Teil der Einrichtung**:
 

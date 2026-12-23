@@ -33,7 +33,7 @@ function tageslastSatz(s: { lthrRun?: number; lthrRide?: number } | null | undef
   return (
     `Jede Einheit bekommt eine Last: Stunden × (Ø Puls ÷ Schwellenpuls)² × 100. ${puls} ` +
     "Fehlt der Puls, zählt dein RPE (RPE 7 = Schwelle); fehlt beides, 70 % pauschal. Watt fliessen nie ein. " +
-    "Zwei Aufzeichnungen derselben Einheit (Garmin und Strava) zählen einmal."
+    "Zwei Aufzeichnungen derselben Einheit (Uhr und Radcomputer) zählen einmal."
   );
 }
 
@@ -233,7 +233,7 @@ export const ERKLAERUNG = {
   radSchnitt(): ErklaerungText {
     return {
       titel: "Schnitt",
-      text: "Arithmetisches Mittel der normalisierten Leistung (sonst Ø-Watt) über alle Radfahrten mit echtem Leistungsmesser im Zeitraum — jede Fahrt zählt gleich, unabhängig von ihrer Dauer. Von Strava geschätzte Watt und Läufe mit Laufleistung zählen nicht.",
+      text: "Arithmetisches Mittel der normalisierten Leistung (sonst Ø-Watt) über alle Radfahrten mit echtem Leistungsmesser im Zeitraum — jede Fahrt zählt gleich, unabhängig von ihrer Dauer. Geschätzte Watt und Läufe mit Laufleistung zählen nicht.",
       quelle: "components/analytics/klartext/Leistungsprofil.tsx",
     };
   },
@@ -264,7 +264,7 @@ export const ERKLAERUNG = {
       text:
         `Geschätzte Zeiten für 5 km bis Marathon auf flacher Strecke, Tag für Tag. Die Frage ist nicht der heutige Wert, sondern die Richtung. Zwei Rechnungen, nie in einem Bild — umschaltbar, sobald deine Uhr auch eine liefert.\n\n` +
         `Unsere Rechnung, aus deinen Läufen: (1) Tempo — deine beste Leistung der letzten ${ANKER_TAGE / 7} Wochen, ganze Läufe und zusammenhängende Runden ab 1.5 km auf flacher Strecke, umgerechnet in einen Leistungswert (VDOT nach Daniels/Gilbert). Ältere Leistungen zählen etwas weniger. War keine davon hart gelaufen (Puls ab ${Math.round(HART_AB * 100)} % des Maximalpulses), schätzt der Puls aus dem Verhältnis von Tempo zu Puls der letzten ${PULS_TAGE} Tage. (2) Ausdauer — die Marathonform nach Runalyze: Wochenkilometer der letzten ${WOCHEN_KM_TAGE} Tage und lange Läufe (über 13 km) der letzten ${LANG_TAGE} Tage, gemessen an Zielen, die mit dem Leistungswert wachsen. Fehlt Form, werden Halbmarathon und Marathon langsamer. (3) Was du tatsächlich gelaufen bist, unterbietet die Prognose nicht (mit demselben Altersabzug). (4) Vom Halbmarathon zum Marathon (und zwischen den anderen Distanzen) rechnen wir höchstens mit dem Riegel-Exponenten ${FADE_MAX.toFixed(1)}. Es braucht mindestens ${MIN_LAEUFE} Läufe in ${ANKER_TAGE / 7} Wochen.\n\n` +
-        `Garmin: Garmins eigene Prognose, so wie Garmin Connect sie je Tag ausweist — aus VO2max und Trainingshistorie. Der Verlauf kommt einmalig aus Garmins Tagesreihe (bis ${NACHLADEN_TAGE} Tage zurück), seither aus jedem Garmin-Sync. Ältere Uhren rechnen sie nur auf der Uhr, Strava gibt seine nicht über die Schnittstelle heraus. Springt Garmins Wert zwischen zwei Ständen, melden meist zwei Geräte verschiedene Zahlen.\n\n` +
+        `Garmin: Garmins eigene Prognose, so wie Garmin Connect sie je Tag ausweist — aus VO2max und Trainingshistorie. Der Verlauf kommt einmalig aus Garmins Tagesreihe (bis ${NACHLADEN_TAGE} Tage zurück), seither aus jedem Garmin-Sync. Ältere Uhren rechnen sie nur auf der Uhr. Springt Garmins Wert zwischen zwei Ständen, melden meist zwei Geräte verschiedene Zahlen.\n\n` +
         `Die Zahl oben vergleicht den neuesten Wert mit dem letzten von vor mindestens ${VERGLEICH_TAGE} Tagen; unter 5 Sekunden Unterschied gilt als unverändert. Ein Tag ohne Prognose ist eine Lücke im Bild, keine Linie. Alle Zeiten gelten für eine flache Strecke.`,
       quelle:
         "lib/eigenePrognose.ts · berechneEigenePrognose, ausdauerFaktor, vdotAusLeistung, lib/prognoseVerlauf.ts · bauePrognoseVerlauf, prognoseKennzahlen, lib/garminMetrics.ts · ladePrognoseVerlaufNach",
@@ -391,7 +391,7 @@ export const ERKLAERUNG = {
     return {
       titel: "Leistung auf dem Rad",
       text:
-        "NP ist die normalisierte Leistung der ganzen Fahrt, IF ihr Anteil an der FTP, Last die daraus gerechnete Trainingslast (h × IF² × 100). Gezählt werden nur Radfahrten mit echtem Leistungsmesser — von Strava geschätzte Watt und Läufe mit Laufleistung nicht.\n\n" +
+        "NP ist die normalisierte Leistung der ganzen Fahrt, IF ihr Anteil an der FTP, Last die daraus gerechnete Trainingslast (h × IF² × 100). Gezählt werden nur Radfahrten mit echtem Leistungsmesser — geschätzte Watt und Läufe mit Laufleistung nicht.\n\n" +
         "Keine Bestwertkurve über 5 s bis 20 min — die bräuchte die Watt-Zeitreihe jeder Fahrt. Die Zeit in den Leistungszonen erscheint, sobald die Uhr Watt-Zonen je Fahrt liefert.",
       quelle: "components/analytics/klartext/Leistungsprofil.tsx · LeistungsZonen",
     };

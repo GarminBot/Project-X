@@ -1,13 +1,12 @@
-// Die Strava-Beschreibung EINER Einheit — fuer die Karte auf dem Dashboard.
+// Die Strava-Beschreibung EINER Einheit — fuer die Liste auf /analytics.
 //
 // GET  was von uns auf Strava steht (und ob wir schreiben duerfen)
 // POST { aktion: "schreiben" | "entfernen", zusatz?: string }
 //
-// Die Einheit darf die Garmin-Zeile sein: auf dem Dashboard steht die
-// zusammengefuehrte Einheit, die Strava-Kopie sucht findeStravaZeile selbst.
-// Alles Weitere (reservieren, frisch lesen, nur unseren Block tauschen) steht
-// in lib/stravaBeschreibungAblauf.ts — dieselbe Stelle, die auch der Chat und
-// der automatische Lauf benutzen.
+// Nur Zeilen, die selbst von Strava stammen; fuer jede andere Kennung ist die
+// Antwort "keine-strava" (findeStravaZeile). Alles Weitere (reservieren,
+// frisch lesen, nur unseren Block tauschen) steht in
+// lib/stravaBeschreibungAblauf.ts — dieselbe Stelle wie der automatische Lauf.
 //
 // Kein Eintrag in proxy.ts PUBLIC_PREFIXES: die Route haengt am Session-Cookie.
 import { requireExistingUser } from "@/lib/auth";

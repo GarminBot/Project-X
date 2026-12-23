@@ -40,7 +40,7 @@ export function FluessigkeitRechner({ gewichtStart, gewichtQuelle, hitze }: { ge
       id="fluessigkeit"
       titel="Flüssigkeit"
       nennung={vorbelegtVon({ quelle: gewichtQuelle, unveraendert: gewicht === vorbelegt })}
-      satz="Grundbedarf aus dem Gewicht, dazu der Zuschlag für die Einheit und was du danach nachtrinken solltest — nach 14.2, wie der Coach es rechnet."
+      satz="Grundbedarf aus dem Gewicht, dazu der Zuschlag für die Einheit und was du danach nachtrinken solltest — so, wie der Coach es rechnet."
     >
       <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
         <Feld label="Gewicht in kg" hilfe={gewichtStart ? "aus deinen Daten" : undefined}>

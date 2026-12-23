@@ -11,10 +11,10 @@
 // Diese Tests halten fest:
 //   1. Die Zuordnung zu Fuss/Rad (E-Bike zaehlt nicht, Bergsteigen ist kein Rad).
 //   2. Der Wochenschnitt: Fenster, fehlende Historie, fehlende Werte.
-//   3. Die Zusammenfuehrung: eine an Strava weitergeleitete Garmin-Einheit zaehlt
+//   3. Die Zusammenfuehrung: eine von zwei Geraeten aufgezeichnete Einheit zaehlt
 //      einmal, und ein Wert, der nur auf der Zweitquelle liegt, kommt mit.
-//   4. Strava: der Wert aus der Liste landet in der Spalte, und das volle
-//      Fenster wird genau EINMAL nachgeladen.
+//   4. (Entfallen am 23.12.2026: von Strava holen wir keine Hoehenmeter mehr,
+//      lib/stravaGrenze.ts. Was geholt wird, prueft tests/stravaGrenze.test.mjs.)
 //   5. Die Spalte: Sync (setWhere + coalesce), Garmin-Spiegel, Nachtrag aus 0106.
 //   6. Der Kontext: Zeile je Einheit, Wochenschnitt nur fuer Strecken-Sportarten.
 //   7. Die 5.7.1-Ausnahme am Berg liest die Spalte, nicht nur das Detail.
@@ -35,15 +35,13 @@ if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
 process.env.ENCRYPTION_KEY ??= "0".repeat(64);
 
 const { db } = await import("../db/index.ts");
-const { users, athleteProfiles, activities, connections } = await import("../db/schema.ts");
+const { users, athleteProfiles, activities } = await import("../db/schema.ts");
 const { eq, and, sql } = await import("drizzle-orm");
-const { upsertActivities, setActivityGarminDetail, getActivities, getAthleteProfile, upsertConnection, updateAthleteProfile } =
+const { upsertActivities, setActivityGarminDetail, getActivities, getAthleteProfile, updateAthleteProfile } =
   await import("../lib/repo.ts");
 const { hmBereich, hoehenmeterAuf, hoehenmeterLage, renderHoehenmeter } = await import("../lib/hoehenmeter.ts");
 const { mergeDuplicateActivities } = await import("../lib/analyticsShaping.ts");
-const { mergeGroupForCoaching, syncStravaForUser } = await import("../lib/sync.ts");
-const { fetchStravaActivities } = await import("../lib/strava.ts");
-const { encrypt } = await import("../lib/vault.ts");
+const { mergeGroupForCoaching } = await import("../lib/sync.ts");
 const { buildAthleteContext } = await import("../lib/coach.ts");
 const { berechneExecution } = await import("../lib/execution.ts");
 const { shiftIsoDate, todayIsoZurich } = await import("../lib/time.ts");
@@ -161,84 +159,18 @@ test("hoehenmeterLage: ein Bereich nur mit fehlenden Werten sagt nichts — auch
 
 test("Zusammenfuehrung: der Wert der Zweitquelle kommt mit, die Einheit zaehlt einmal", () => {
   // Garmin fuehrt (Werkseinstellung), hat die Hoehenmeter aber noch nicht —
-  // der Detailabruf kommt erst spaeter. Die Strava-Kopie traegt sie.
+  // der Detailabruf kommt erst spaeter. Die Polar-Kopie traegt sie.
   const garmin = einheit({ date: vor(1), type: "trail_running", source: "Garmin", elevationGainM: null, elevationLossM: null });
-  const strava = einheit({ date: vor(1), type: "Lauf", source: "Strava", elevationGainM: 812, elevationLossM: null });
-  const zusammen = mergeDuplicateActivities([garmin, strava]);
+  const polar = einheit({ date: vor(1), type: "Lauf", source: "Polar", elevationGainM: 812, elevationLossM: null });
+  const zusammen = mergeDuplicateActivities([garmin, polar]);
   assert.equal(zusammen.length, 1, "dieselbe reale Einheit");
   assert.equal(zusammen[0].source, "Garmin");
   assert.equal(zusammen[0].elevationGainM, 812);
   assert.equal(hoehenmeterLage([...zusammen, einheit({ date: vor(60), type: "Kraft" })], HEUTE)[0].schnitt4, 203);
 
-  const fuerCoaching = mergeGroupForCoaching([garmin, strava]);
+  const fuerCoaching = mergeGroupForCoaching([garmin, polar]);
   assert.equal(fuerCoaching.source, "Garmin");
   assert.equal(fuerCoaching.elevationGainM, 812, "auch die Rueckmeldung nach dem Training sieht den Wert");
-});
-
-// ── 4. Strava ───────────────────────────────────────────────────────────────
-
-/** Ein Strava-Listeneintrag, so wie die API ihn liefert (Auszug). */
-const stravaLauf = (id, hm, datum = vor(1)) => ({
-  id,
-  name: "Lauf",
-  type: "Run",
-  start_date_local: `${datum}T07:00:00Z`,
-  distance: 10000,
-  moving_time: 3600,
-  ...(hm === undefined ? {} : { total_elevation_gain: hm }),
-});
-
-async function mitFetch(antwort, fn) {
-  const echt = globalThis.fetch;
-  const urls = [];
-  globalThis.fetch = async (url) => {
-    urls.push(String(url));
-    const r = antwort(String(url));
-    return new Response(r === null ? "" : JSON.stringify(r), { status: r === null ? 404 : 200, headers: { "content-type": "application/json" } });
-  };
-  try {
-    return { wert: await fn(), urls };
-  } finally {
-    globalThis.fetch = echt;
-  }
-}
-
-test("Strava: total_elevation_gain aus der Liste landet als Hoehenmeter in der Zeile", async () => {
-  const { wert } = await mitFetch(
-    () => [stravaLauf(1, 812.4), stravaLauf(2, 0), stravaLauf(3, undefined), stravaLauf(4, 12000), stravaLauf(5, -3)],
-    () => fetchStravaActivities("tok", 0),
-  );
-  assert.deepEqual(
-    wert.map((a) => a.elevationGainM),
-    [812, 0, null, null, null],
-    "gerundet; 0 bleibt 0; fehlend, ueber 9000 m und negativ werden null",
-  );
-});
-
-test("Strava: das volle Fenster wird genau EINMAL nachgeladen, danach wieder 14 Tage", async (t) => {
-  const uid = await konto();
-  t.after(() => weg(uid));
-  await upsertConnection(uid, "strava", { accessTokenEnc: encrypt("tok"), externalId: "1" });
-  // Eine Strava-Einheit liegt schon da: es ist KEIN Erst-Sync.
-  await upsertActivities(uid, [
-    { externalId: "900", date: vor(40), title: "Alt", type: "Lauf", distanceKm: 8, durationMin: 45, avgHr: null, avgPaceMinPerKm: null, source: "Strava" },
-  ]);
-
-  const antwort = (url) => (url.includes("/athlete/activities") ? [stravaLauf(900, 350, vor(40)), stravaLauf(901, 523.6)] : null);
-  const tageZurueck = (urls) => {
-    const after = Number(new URL(urls.find((u) => u.includes("/athlete/activities"))).searchParams.get("after"));
-    return Math.round((Date.now() / 1000 - after) / 86_400);
-  };
-
-  const erster = await mitFetch(antwort, () => syncStravaForUser(uid));
-  assert.equal(tageZurueck(erster.urls), 90, "der erste Lauf nach dem Umbau holt das volle Fenster");
-  assert.equal((await zeile(uid, "900")).elevationGainM, 350, "die 40 Tage alte Einheit bekommt ihren Wert nach");
-  assert.equal((await zeile(uid, "901")).elevationGainM, 524);
-  const [conn] = await db.select().from(connections).where(and(eq(connections.userId, uid), eq(connections.provider, "strava")));
-  assert.ok(conn.meta?.hoehenmeterNachtrag, "der Nachtrag ist vermerkt");
-
-  const zweiter = await mitFetch(antwort, () => syncStravaForUser(uid));
-  assert.equal(tageZurueck(zweiter.urls), 14, "danach wieder das schmale Fenster — sonst ginge jeder Tick tief");
 });
 
 // ── 5. Die Spalte ───────────────────────────────────────────────────────────
@@ -249,16 +181,16 @@ test("activities.elevation_gain_m — Sync, Garmin-Spiegel, Nachtrag", async (t)
   const basis = { date: vor(3), title: "Lauf", type: "Lauf", distanceKm: 12, durationMin: 70, avgHr: 150, avgPaceMinPerKm: 5.8, startedAt: null };
 
   await t.test("ein Wert fuer eine bestehende Zeile wird nachgetragen (setWhere zaehlt ihn als Aenderung)", async () => {
-    assert.equal(await upsertActivities(uid, [{ ...basis, externalId: "s-1", source: "Strava" }]), 1);
-    assert.equal((await zeile(uid, "s-1")).elevationGainM, null);
-    const geschrieben = await upsertActivities(uid, [{ ...basis, externalId: "s-1", source: "Strava", elevationGainM: 640 }]);
+    assert.equal(await upsertActivities(uid, [{ ...basis, externalId: "p-1", source: "Polar" }]), 1);
+    assert.equal((await zeile(uid, "p-1")).elevationGainM, null);
+    const geschrieben = await upsertActivities(uid, [{ ...basis, externalId: "p-1", source: "Polar", elevationGainM: 640 }]);
     assert.equal(geschrieben, 1, "ohne die Spalte in setWhere gaelte die Zeile als unveraendert — der Nachtrag fiele aus");
-    assert.equal((await zeile(uid, "s-1")).elevationGainM, 640);
+    assert.equal((await zeile(uid, "p-1")).elevationGainM, 640);
   });
 
   await t.test("ein fehlender Wert loescht nichts und zaehlt nicht als Aenderung", async () => {
-    assert.equal(await upsertActivities(uid, [{ ...basis, externalId: "s-1", source: "Strava", elevationGainM: null }]), 0);
-    assert.equal((await zeile(uid, "s-1")).elevationGainM, 640);
+    assert.equal(await upsertActivities(uid, [{ ...basis, externalId: "p-1", source: "Polar", elevationGainM: null }]), 0);
+    assert.equal((await zeile(uid, "p-1")).elevationGainM, 640);
   });
 
   await t.test("Garmins Detailabruf spiegelt Auf- und Abstieg in die Spalten", async () => {
@@ -303,7 +235,7 @@ test("activities.elevation_gain_m — Sync, Garmin-Spiegel, Nachtrag", async (t)
     const liste = await getActivities(uid, 20);
     assert.equal(liste.find((a) => a.externalId === "g-1")?.elevationGainM, 655);
     assert.equal(liste.find((a) => a.externalId === "g-1")?.elevationLossM, 648);
-    assert.equal(liste.find((a) => a.externalId === "s-1")?.elevationGainM, 640);
+    assert.equal(liste.find((a) => a.externalId === "p-1")?.elevationGainM, 640);
   });
 });
 
@@ -341,12 +273,12 @@ test("Kontext: Hoehenmeter je Einheit und pro Woche, aus den ZUSAMMENGEFUEHRTEN 
     ...extra,
   });
   await upsertActivities(uid, [
-    // Dieselbe reale Einheit zweimal: Garmin zeichnet auf, Strava bekommt sie weitergereicht.
+    // Dieselbe reale Einheit zweimal: Uhr und Polar haben sie beide aufgezeichnet.
     lauf("g-1", "Garmin", vor(3), "trail_running"),
-    lauf("s-1", "Strava", vor(3), "Lauf", { elevationGainM: 812 }),
-    lauf("s-2", "Strava", vor(20), "Lauf", { elevationGainM: 400 }),
+    lauf("p-1", "Polar", vor(3), "Lauf", { elevationGainM: 812 }),
+    lauf("p-2", "Polar", vor(20), "Lauf", { elevationGainM: 400 }),
     // Nur fuer die Historie: 60 Tage zurueck, ausserhalb beider Fenster.
-    lauf("s-3", "Strava", vor(60), "Lauf", { elevationGainM: 100 }),
+    lauf("p-3", "Polar", vor(60), "Lauf", { elevationGainM: 100 }),
   ]);
   // Garmins Detailabruf bringt seinen eigenen, leicht anderen Wert.
   await setActivityGarminDetail(uid, "g-1", { hoehenmeter: 805 });

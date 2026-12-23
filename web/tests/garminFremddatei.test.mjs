@@ -95,6 +95,9 @@ test("eine Pause zaehlt nicht als Training, eine neue Runde ist keine Pause", as
   // Eine Minute an der Ampel ist auch eine Pause.
   const ampel = lies(tcx(["Running", runde(0, 600, stueck(0, 300) + stueck(360, 660))]), "TCX");
   assert.deepEqual([(await gezaehlt(ampel)).sekunden, (await gezaehlt(ampel)).minuten], [600, 10]);
+  // Acht Sekunden sind zu kurz, um an der Luecke aufzufallen: die Datei sagt, dass die Uhr stand.
+  const kurz = lies(tcx(["Running", runde(0, 592, stueck(0, 300) + stueck(308, 600))]), "TCX");
+  assert.equal((await gezaehlt(kurz)).sekunden, 592);
 });
 
 test("nur alle paar Sekunden ein Punkt: die Zonenminuten stimmen trotzdem", async () => {
