@@ -145,6 +145,13 @@ Die Tabelle oben ist der Stand davor. Phase 1 hat diese Regeln gebaut:
 | R-119 | R-132 | Eine Auswertung pro Einheit | Code | Sync | lib/auswertungReif.ts; lib/einheitBeleg.ts; lib/doppeltagZuordnung.ts | – |
 | R-123 | R-136 | Ausgabefilter | Code | jeder Text | lib/ausgabeFilter.ts | Nur der Filter; Vorlieben, Zähler und die 6-Stunden-Regel gehören zu Phase 2 |
 
+Aus dem zweiten Auftrag («Gespräch und Glaubwürdigkeit») ist damit schon ein Teil gebaut:
+
+| Fynn | Repo | Regel | Durchsetzung | Auslöser | Beleg | Noch offen |
+|---|---|---|---|---|---|---|
+| R-140 | R-153 | Datenhygiene | Code | Sync, Nachrichten | lib/sportreihe.ts; lib/wetterPlausibel.ts; lib/einheitBeleg.ts | Zählungen («Tage in Folge») rechnet noch das Modell |
+| R-141 | R-154 | Fehler ohne Technik | Code | jeder Text | lib/ausgabeFilter.ts; lib/fotoHinweis.ts | – |
+
 Dadurch ändern sich auch Zeilen oben: R-07 setzt der Code jetzt in jedem Weg durch, auch zwischen
 zwei Neuaufbauten. R-35, R-46, R-85, R-87 und R-92 prüft der Chat **vor** dem Speichern statt danach. R-94
 sperrt zusätzlich bis zur bestätigten Abklärung.

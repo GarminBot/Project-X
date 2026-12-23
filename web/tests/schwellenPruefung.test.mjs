@@ -55,6 +55,8 @@ test("ein Vorwert aus dem alten 20-Minuten-Faktor wird umgerechnet, bevor vergli
   assert.equal(p.vergleichbarerVorwert(alt, "thresholdPaceMinPerKm"), 5.11);
   assert.equal(pruefe("thresholdPaceMinPerKm", 5.11, alt), null);
   assert.equal(pruefe("thresholdPaceMinPerKm", 5.3, alt), null, "3.7 % langsamer als der umgerechnete Vorwert");
+  // Wird doch gefragt, steht der Wert da, den er aus der App kennt, und der umgerechnete daneben.
+  assert.match(pruefe("thresholdPaceMinPerKm", 4.7, alt), /^Schwellenpace von 4:57\/km \(mit der heutigen Umrechnung des Tests 5:07\/km\) auf 4:42\/km: /);
   assert.match(pruefe("thresholdPaceMinPerKm", 5.3, { thresholdPaceMinPerKm: 4.95 }), /Unterschied/, "ohne das alte Protokoll gilt der Wert, wie er ist");
   const neu = { thresholdPaceMinPerKm: 5.11, paceProtokoll: { protokoll: "20min_lauf", wert: 5.11, faktor: 0.95 } };
   assert.equal(p.vergleichbarerVorwert(neu, "thresholdPaceMinPerKm"), 5.11, "mit dem neuen Faktor nicht noch einmal");

@@ -84,7 +84,11 @@ export function pruefeNeueSchwelle(a: {
   const g = STARTWERTE.schwelle;
   const alt = vergleichbarerVorwert(a.bisher, a.feld);
   const name = FELD_NAME[a.feld];
-  const vonAuf = alt == null ? "" : `von ${schwellenText(a.feld, alt)} auf ${schwellenText(a.feld, a.neu)}`;
+  // Er kennt den gespeicherten Wert aus der App. Vergleicht die Pruefung mit einem umgerechneten,
+  // stehen beide da — sonst nennt der Coach ihm eine Schwelle, die er nie hatte.
+  const stand = a.bisher?.[a.feld];
+  const vorher = alt == null ? "" : stand === alt || stand == null ? schwellenText(a.feld, alt) : `${schwellenText(a.feld, stand)} (mit der heutigen Umrechnung des Tests ${schwellenText(a.feld, alt)})`;
+  const vonAuf = alt == null ? "" : `von ${vorher} auf ${schwellenText(a.feld, a.neu)}`;
 
   // ── 1. Gegen die Richtung der Leistung ───────────────────────────────────
   const leistung = LEISTUNG_ZU_PULS[a.feld];
