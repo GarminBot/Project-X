@@ -46,13 +46,13 @@ Nach einem Training kommt eine Einordnung dazu. Und wenn deine Erholungswerte ü
 | Quelle | Was ankommt |
 | --- | --- |
 | Garmin | Trainings, Schlaf, Ruhepuls, Kennzahlen der Uhr |
-| Strava | Aktivitäten, neue kommen per Benachrichtigung an |
 | Apple Health | Schlaf, Ruhepuls, HRV, Trainings — über die Sniixx-Sync-App auf dem iPhone |
 | Polar | Trainings, Schlaf mit Nightly Recharge, Schritte, VO2max |
 | Wahoo | Trainings von ELEMNT und KICKR — und geplante Einheiten hin auf ELEMNT und RIVAL |
 | Google Health (Fitbit, Pixel Watch) | Trainings, Schlaf mit Phasen, Ruhepuls, HRV, SpO2, Gewicht, Schritte |
 | Zwift | Indoor-Fahrten mit Watt vom Rollentrainer |
 | MyWhoosh | Indoor-Fahrten mit Watt vom Rollentrainer |
+| Strava | Aktivitäten, neue kommen per Benachrichtigung an — begrenzte Plätze, zurzeit alle vergeben |
 | Kalender | Apple, Google, Outlook und jedes ICS-Abo |
 | Telegram | Text, Sprachnachricht, Foto |
 | WhatsApp | Text, Sprachnachricht, Foto |

@@ -3,6 +3,7 @@ titel: "FTP steigern: Trainingsplan für Rennrad und Mountainbike"
 beschreibung: "FTP steigern auf Rennrad und Mountainbike: richtig testen, in welchen Wattbereichen trainieren, wie Intervalle wachsen und was realistisch ist."
 suchbegriff: "FTP steigern"
 datum: "2026-11-26"
+geaendert: "2026-12-23"
 bild: "sport-radsport"
 ---
 
@@ -111,6 +112,6 @@ Ein FTP-Test und harte Intervalle sind anstrengend, aber sie sollen nicht wehtun
 
 Sniixx Coach schreibt deinen Trainingsplan bis zu zwei Wochen voraus, Tag für Tag mit Dauer, Typ und Ziel, und schickt die Einheiten auf Wunsch als strukturiertes Training auf deine Garmin-Uhr. Dahinter steckt Sportwissenschaft – Zonen, Periodisierung, Erholung – in Code gerechnet. Das Sprachmodell formuliert, es erfindet nicht.
 
-Deine Fahrten kommen über Garmin, Strava, Wahoo, Zwift, MyWhoosh oder Intervals.icu. Nach dem Aufwachen meldet sich der Coach mit der Analyse deiner Nacht, und deine Erholungswerte stehen gegen deine eigene Norm, über mehrere Tage. Kippt etwas, wird die harte Einheit zurückgestuft, bevor du sie fährst. Kommt am Samstag eine Gruppenausfahrt dazu, sagst du es dem Coach auf Telegram, WhatsApp oder im Browser: Er trägt sie ein und passt die Woche an. Sniixx stellt keine Diagnosen und ersetzt keine Ärztin und keinen Arzt.
+Deine Fahrten kommen über Garmin, Wahoo, Zwift, MyWhoosh oder Apple Health. Nach dem Aufwachen meldet sich der Coach mit der Analyse deiner Nacht, und deine Erholungswerte stehen gegen deine eigene Norm, über mehrere Tage. Kippt etwas, wird die harte Einheit zurückgestuft, bevor du sie fährst. Kommt am Samstag eine Gruppenausfahrt dazu, sagst du es dem Coach auf Telegram, WhatsApp oder im Browser: Er trägt sie ein und passt die Woche an. Sniixx stellt keine Diagnosen und ersetzt keine Ärztin und keinen Arzt.
 
 Du kannst es {{probezeit_tage}} Tage kostenlos ausprobieren, ohne Karte. Die Probezeit beginnt nach der Einrichtung.

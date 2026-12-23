@@ -7,7 +7,7 @@ titel: Vier Schritte, dann läuft es von selbst.
 
 ## Geräte verbinden
 
-Uhr, Strava, Kalender, Telegram oder WhatsApp — der erste Abgleich holt die letzten Wochen.
+Uhr, Apple Health, Kalender, Telegram oder WhatsApp — der erste Abgleich holt die letzten Wochen.
 
 ## In zehn Schritten einrichten
 
