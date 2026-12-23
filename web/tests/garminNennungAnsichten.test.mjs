@@ -224,6 +224,8 @@ const ANDERER_TITEL = {
   "components/einrichten/Bausteine.tsx": /^<p>[\s\S]*Laut deinen Daten:/,
   // Unter dem Gewichtsfeld, das sie vorbelegt.
   "components/einrichten/SchrittKoerper.tsx": /^<input\s+id="e-gewicht"/,
+  // Der Kopf des Gespraechs ist ein Absatz. Unter einer Nachricht steht sie als Erstes, vor Videos und Knoepfen.
+  "components/CoachChat.tsx": /· dein Coach|^$/,
 };
 
 function falschGesetzt(text, andererTitel) {
