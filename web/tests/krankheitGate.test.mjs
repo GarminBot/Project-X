@@ -108,3 +108,13 @@ test("Alarme: Handgelenktemperatur nur gegen die eigene Norm, nur als Hinweis, n
   // Ohne die neuen Felder: unveraendert kein Alarm.
   assert.equal(detectHealthAlerts([day(H), ...historie]).length, 0);
 });
+
+test("Alarme: die fertige Abweichung der Uhr zaehlt genauso, aber nur ohne eigene Rechnung", () => {
+  const schluessel = `handgelenk-${H}`;
+  const mit = (over, tage = historie) => detectHealthAlerts([day(H, over), ...tage]).find((a) => a.key === schluessel);
+  assert.match(mit({ hautAbweichungC: 0.8 }).detail, /\+0\.8 °C/);
+  assert.equal(mit({ hautAbweichungC: 0.2 }), undefined);
+  assert.equal(mit({ hautAbweichungC: -0.9 }), undefined, "kaelter ist kein Zeichen eines Infekts");
+  assert.equal(mit({ handgelenkTempC: 35.7, hautAbweichungC: 0.8 }), undefined, "die eigene Rechnung geht vor");
+  assert.match(mit({ handgelenkTempC: 36.3, hautAbweichungC: 0.8 }, historie.slice(0, 3)).detail, /\+0\.8 °C/, "zu wenig Naechte fuer die eigene");
+});

@@ -272,9 +272,11 @@ Webhook: `<APP_URL>/api/whatsapp/webhook`, Feld `messages`.
 
 ## 8. Garmin offiziell verbinden (Garmin Connect Developer Program)
 
-Gebaut am 22.12.2026, gegen ein simuliertes Garmin geprüft, **noch nie gegen das echte**. Ohne die
-Schlüssel unten ändert sich an der App nichts: dann gibt es nur den alten Weg mit Benutzername und
-Passwort. Die Reihenfolge zählt.
+Gebaut am 22.12.2026, live seit dem 22.12.2026. **Am echten Garmin bestätigt** (Fynns Konto): verbinden, die
+Nacht, die Tageswerte, Trainings nach Garmin Connect. **Noch nicht bestätigt**, nur an nachgebauten Lieferungen
+geprüft: Runden, Zonen, Strecke und Sätze aus der Originaldatei, die Arten vom 23.12.2026 (unten «neu») und
+Strecken auf die Uhr. Ohne die Schlüssel unten gibt es nur den alten Weg mit Benutzername und Passwort. Die
+Reihenfolge zählt.
 
 1. **Migration `0127_garmin_push_eingang` in Produktion**, vorher `scripts/db-sicherung.ts`. Erst danach der Code.
 2. **App im Garmin-Portal anlegen.** Rückadresse (Redirect URI): `<APP_URL>/api/connections/garmin/callback`.
@@ -285,11 +287,20 @@ Passwort. Die Reihenfolge zählt.
    Danach neu deployen: erst ab dann erscheint „Weiter zu Garmin“ auf `/verbindungen`.
 4. **Endpunkte in Garmins Endpunkt-Werkzeug** (im Portal verlinkt), überall dieselbe Adresse
    `<APP_URL>/api/webhooks/garmin/<GARMIN_PUSH_SECRET>` und überall **Push**, nicht Ping:
-   - Activity: `activities`, `activityFiles`, `manuallyUpdatedActivities`. **Nicht** `activityDetails` — Runden,
-     Zonen, Strecke und Verlauf liest `lib/garminFit.ts` aus der Originaldatei der Uhr (`activityFiles`).
-   - Health: `dailies`, `sleeps`, `hrv`, `stressDetails`, `userMetrics`, `bodyComps`.
+   - Activity: `activities`, `activityFiles`, `manuallyUpdatedActivities`, neu `moveIQActivities`. **Nicht**
+     `activityDetails`: Runden, Zonen, Strecke und Verlauf liest `lib/garminFit.ts` aus der Originaldatei der Uhr
+     (`activityFiles`). Als Text wäre derselbe Verlauf bei einer langen Einheit grösser, als Vercel annimmt (4.5 MB),
+     und Garmin schickte die ganze Lieferung wieder und wieder.
+   - Health: `dailies`, `sleeps`, `hrv`, `stressDetails`, `userMetrics`, `bodyComps`, neu `epochs`, `pulseox`,
+     `allDayRespiration`, `healthSnapshot`, `bloodPressures`, `skinTemp`, `nutrition`, `hydration`,
+     `breathingVariations`.
+   - Women's Health: neu `mct`. Ohne die eigene Einwilligung der Athletin (Profil) wird jede Lieferung verworfen,
+     bevor etwas gespeichert ist.
    - Common: `deregistrations`, `userPermissionsChange`.
-   Was sonst noch angeschaltet ist, wird angenommen und verworfen (`GENUTZTE_ARTEN`, `lib/garminPush.ts`).
+   **Die neuen Arten erst einschalten, wenn der Code dazu live ist und die Datenschutzerklärung sie nennt.** Vorher
+   nimmt die App sie an und verwirft sie (`GENUTZTE_ARTEN`, `lib/garminPush.ts`), und Garmin schickt sie nicht nochmals.
+   - Strecken und Trainings brauchen keinen Endpunkt, nur die Freigabe des Athleten beim Verbinden. Wer vor dem
+     23.12.2026 verbunden hat und «Strecken» nicht erlaubt hat, verbindet einmal neu.
 5. **Verlauf:** Daten von vor dem Verbinden gibt Garmin nur mit der Freigabe `HISTORICAL_DATA_EXPORT`, und die hat
    unser Zugang nicht (Stand 22.12.2026). Die App fragt dann nicht danach. Schaltet Garmin sie frei, fordert der
    nächste Lauf die letzten 60 Tage von selbst an.

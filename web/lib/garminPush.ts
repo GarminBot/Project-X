@@ -26,6 +26,8 @@ import {
   leseGarminEinheit,
   leseGarminEinheitenAm,
   leseSchlafStatus,
+  merkeMeldung,
+  merkeZyklus,
   naechsteIn,
   nimmNaechste,
   schliesseOhneDetail,
@@ -36,12 +38,15 @@ import {
   type GarminZeile,
 } from "./garminEingang";
 import { GarminDateiFehler, ladeAufzeichnung, leseFit, teileDatei, werteAus, type FitTeil } from "./garminFit";
+import { leseFremddatei } from "./garminFremddatei";
 import {
   aktivitaetAus,
   aktivitaetsId,
   bodyBatteryAus,
+  eckwerteAus,
   externeId,
   fitnessTeil,
+  geraetAus,
   hrvAus,
   istObj,
   istSammelEintrag,
@@ -54,36 +59,85 @@ import {
   schlafAus,
   tagesTeil,
   typAus,
+  waageTeil,
   zahl,
+  zyklusAus,
   type Eintrag,
   type GesundheitsZeile,
+  type SchnappschussTeil,
 } from "./garminPushDaten";
 import { ergaenzeSchnappschuss } from "./garminSchnappschuss";
+import {
+  aktiveKalorienAus,
+  essenAus,
+  jeTag,
+  tagAusAtemvariation,
+  tagAusAtmung,
+  tagAusBlutdruck,
+  tagAusErkannt,
+  tagAusHaut,
+  tagAusHrv,
+  tagAusMomentaufnahme,
+  tagAusSauerstoff,
+  tagAusSchlaf,
+  tagAusStress,
+  tagAusTageswerten,
+  tagAusViertelstunden,
+  trinkenAus,
+  type TagesStueck,
+} from "./garminTagDaten";
 import { istOffiziell, type GarminRecht } from "./garminWeg";
 import {
   aendereLeistungsschwellen,
   getAthleteProfile,
   getConnectionOhneToken,
   getGarminOffizielleNutzer,
+  hatZyklusEinwilligung,
+  loescheTagesbilanz,
   setActivityGarminDetail,
   setzeGarminMeta,
   upsertActivities,
+  upsertDailyNutrition,
   upsertHealthMetrics,
 } from "./repo";
+import { dayRangeZurich } from "./time";
 import { classifySport } from "./trainingLoad";
 import { uebernommenesWetter } from "./wetterPlausibel";
 
-/** Was wir verarbeiten. Alles andere wird bestaetigt und nicht gespeichert. */
+/** Der Zyklus. Liegt ohne die eigene Einwilligung nirgends, auch nicht im Eingang. */
+const ZYKLUS = "mct";
+
+/**
+ * Was wir verarbeiten. Alles andere wird bestaetigt und nicht gespeichert.
+ *
+ * Mit Absicht nicht dabei: activityDetails. Es ist derselbe Verlauf wie in der
+ * Aufzeichnung, als Text aber bei einer langen Einheit groesser, als eine
+ * Anfrage an uns sein darf. Garmin bekaeme einen Fehler und schickte sie wieder.
+ */
 export const GENUTZTE_ARTEN = new Set([
+  // Einheiten
   "activities",
   "manuallyUpdatedActivities",
   "activityFiles",
+  "moveIQActivities",
+  // Gesundheit
   "sleeps",
   "dailies",
   "hrv",
   "stressDetails",
   "userMetrics",
   "bodyComps",
+  "epochs",
+  "pulseox",
+  "allDayRespiration",
+  "healthSnapshot",
+  "skinTemp",
+  "breathingVariations",
+  "bloodPressures",
+  "hydration",
+  "nutrition",
+  ZYKLUS,
+  // Konto
   "deregistrations",
   "userPermissionsChange",
 ]);
@@ -115,8 +169,9 @@ export async function nimmPushAn(rumpf: unknown): Promise<string[]> {
   for (const [nutzer, teile] of jeNutzer) {
     // Dieselbe Uhr kann an zwei Konten haengen; unbekannt heisst getrennt.
     for (const userId of await getGarminOffizielleNutzer(nutzer)) {
-      konten.add(userId);
       for (const { art, eintraege } of teile) {
+        if (art === ZYKLUS && !(await hatZyklusEinwilligung(userId))) continue;
+        konten.add(userId);
         // Aufzeichnungen einzeln: jede ist ein eigener Abruf, und eine
         // unlesbare soll die anderen nicht aufhalten.
         if (art === "activityFiles") {
@@ -220,18 +275,42 @@ async function verarbeite(zeile: EingangsZeile): Promise<EingangErgebnis> {
       return nur(await speichereAktivitaeten(zeile.userId, eintraege, zeile.art === "manuallyUpdatedActivities"));
     case "activityFiles":
       return verarbeiteAufzeichnung(zeile, eintraege[0]);
+    case "moveIQActivities":
+      return nur(await speichereStuecke(zeile.userId, eintraege.map(tagAusErkannt)));
     case "sleeps":
       return nur(await speichereSchlaf(zeile.userId, eintraege));
     case "hrv":
+      await speichereStuecke(zeile.userId, eintraege.flatMap(tagAusHrv));
       return nur(await speichereGesundheit(zeile.userId, eintraege.map(hrvAus)));
     case "stressDetails":
-      return nur(await speichereGesundheit(zeile.userId, eintraege.map(bodyBatteryAus)));
+      await speichereGesundheit(zeile.userId, eintraege.map(bodyBatteryAus));
+      return nur(await speichereStuecke(zeile.userId, eintraege.map(tagAusStress)));
     case "dailies":
       return nur(await speichereTage(zeile.userId, eintraege));
     case "userMetrics":
       return nur(await speichereFitness(zeile.userId, eintraege));
     case "bodyComps":
       return nur(await speichereKoerper(zeile.userId, eintraege));
+    case "epochs":
+      return nur(await speichereStuecke(zeile.userId, tagAusViertelstunden(eintraege)));
+    case "pulseox":
+      return nur(await speichereStuecke(zeile.userId, eintraege.flatMap(tagAusSauerstoff)));
+    case "allDayRespiration":
+      return nur(await speichereStuecke(zeile.userId, eintraege.flatMap(tagAusAtmung)));
+    case "healthSnapshot":
+      return nur(await speichereStuecke(zeile.userId, eintraege.map(tagAusMomentaufnahme)));
+    case "skinTemp":
+      return nur(await speichereStuecke(zeile.userId, eintraege.map(tagAusHaut)));
+    case "breathingVariations":
+      return nur(await speichereStuecke(zeile.userId, eintraege.map(tagAusAtemvariation)));
+    case "bloodPressures":
+      return nur(await speichereBlutdruck(zeile.userId, eintraege));
+    case "hydration":
+      return nur(await speichereTrinken(zeile.userId, eintraege));
+    case "nutrition":
+      return nur(await speichereEssen(zeile.userId, eintraege));
+    case ZYKLUS:
+      return nur(await speichereZyklus(zeile.userId, eintraege));
     case "deregistrations":
       return nur(await pruefeAbmeldung(zeile.userId));
     case "userPermissionsChange":
@@ -245,6 +324,7 @@ async function verarbeite(zeile: EingangsZeile): Promise<EingangErgebnis> {
 
 async function speichereAktivitaeten(userId: string, eintraege: Eintrag[], bearbeitung: boolean): Promise<number> {
   const zeilen = new Map<string, NonNullable<ReturnType<typeof aktivitaetAus>>>();
+  const eckwerte = new Map<string, NonNullable<ReturnType<typeof eckwerteAus>>>();
   const ohneDatei: string[] = [];
   for (const e of eintraege) {
     // Ein Triathlon: seine Teile kommen einzeln und sind die Einheiten. Das
@@ -264,10 +344,13 @@ async function speichereAktivitaeten(userId: string, eintraege: Eintrag[], bearb
     const sammel = sammelIdVon(e);
     if (sammel && (await leseGarminEinheit(userId, externeId(sammel)))) continue;
     zeilen.set(z.externalId, z);
+    const werte = eckwerteAus(e);
+    if (werte) eckwerte.set(z.externalId, werte);
     if (e.manual === true) ohneDatei.push(z.externalId);
   }
   if (zeilen.size === 0) return 0;
   await upsertActivities(userId, [...zeilen.values()]);
+  for (const [id, werte] of eckwerte) await merkeMeldung(userId, id, werte);
   // Von Hand erfasst: es gibt keine Aufzeichnung, auf die jemand warten muss.
   for (const id of ohneDatei) await schliesseOhneDetail(userId, id);
   return zeilen.size;
@@ -298,14 +381,12 @@ async function verarbeiteAufzeichnung(zeile: EingangsZeile, e: Eintrag | undefin
   // pruefen: Garmin gibt sie nur ein einziges Mal heraus.
   if (ziele.length === 0) throw nochKeineEinheit(zeile, externalId);
 
-  if (e.fileType !== "FIT") {
-    await schliesseOhneDetail(userId, externalId);
-    return nichts;
-  }
-  const bytes = await holeBytes(zeile, e);
-  const nachrichten = bytes ? await leseFit(bytes) : null;
+  // FIT schreibt die Uhr; TCX und GPX kommen, wenn er die Einheit von Hand hochlaedt.
+  const format = String(e.fileType ?? "").trim().toUpperCase();
+  const bytes = ["FIT", "TCX", "GPX"].includes(format) ? await holeBytes(zeile, e) : null;
+  const nachrichten = !bytes ? null : format === "FIT" ? await leseFit(bytes) : leseFremddatei(bytes, format);
   if (!nachrichten) {
-    if (bytes) console.warn(`Garmin: Aufzeichnung ${externalId} ist nicht lesbar.`);
+    if (bytes) console.warn(`Garmin: Aufzeichnung ${externalId} (${format}) ist nicht lesbar.`);
     await schliesseOhneDetail(userId, externalId);
     return nichts;
   }
@@ -319,16 +400,18 @@ async function verarbeiteAufzeichnung(zeile: EingangsZeile, e: Eintrag | undefin
   for (const { ziel, teil } of paare) {
     if (!teil) continue;
     const a = await werteAus(teil.nachrichten, { type: ziel.type, settings, startZeit: ziel.startedAt });
-    // Was der alte Weg schon wusste und die Datei nicht traegt (etwa das
-    // Wetter), bleibt stehen. Das Wetter in °C: der alte Weg hat Fahrenheit
-    // abgelegt, und erkennbar ist das nur an der Startzeit, die hier gleich
-    // ueberschrieben wird (23.12.2026, lib/wetterPlausibel.ts).
+    // Was schon da war und die Datei nicht traegt, bleibt stehen: das Geraet aus
+    // der Meldung, oder das Wetter vom alten Weg. Das Wetter in °C: der alte Weg
+    // hat Fahrenheit abgelegt, und erkennbar ist das nur an der Startzeit, die hier
+    // gleich ueberschrieben wird (23.12.2026, lib/wetterPlausibel.ts).
     const altesDetail: GarminActivityDetail = istObj(ziel.garminDetail)
       ? { ...ziel.garminDetail, wetter: uebernommenesWetter({ date: ziel.startedAt?.slice(0, 10), garminDetail: ziel.garminDetail as GarminActivityDetail }) }
       : {};
     delete altesDetail.versuche;
+    delete altesDetail.nurZusammenfassung;
     if (!altesDetail.wetter) delete altesDetail.wetter;
-    const da = await setActivityGarminDetail(userId, ziel.externalId, { ...altesDetail, ...a.detail }, {
+    const geraet = geraetAus(e);
+    const da = await setActivityGarminDetail(userId, ziel.externalId, { ...(geraet ? { geraet } : {}), ...altesDetail, ...a.detail }, {
       erledigt: true,
       avgHr: a.avgHr,
       watt: a.watt,
@@ -451,7 +534,20 @@ async function speichereSchlaf(userId: string, eintraege: Eintrag[]): Promise<nu
     const t = nachtTeil(z);
     if (t) await ergaenzeSchnappschuss(userId, t.date, t.teil);
   }
-  return n;
+  // Ein Nickerchen gilt immer, die Zeiten und Urteile der Nacht nur mit ihr.
+  const naechte = new Set(gueltig.map((z) => z.date));
+  const stuecke = eintraege.map(tagAusSchlaf).map((s) => {
+    if (!s || naechte.has(s.date)) return s;
+    return s.tag?.nickerchen ? { date: s.date, tag: { nickerchen: s.tag.nickerchen } } : null;
+  });
+  return Math.max(n, await speichereStuecke(userId, stuecke));
+}
+
+/** Was in keiner Spalte steht, je Tag in den Schnappschuss (lib/garminTag.ts). */
+async function speichereStuecke(userId: string, stuecke: (TagesStueck | null)[]): Promise<number> {
+  const tage = jeTag(stuecke);
+  for (const { date, ...teil } of tage) await ergaenzeSchnappschuss(userId, date, teil);
+  return tage.length;
 }
 
 async function speichereTage(userId: string, eintraege: Eintrag[]): Promise<number> {
@@ -460,18 +556,20 @@ async function speichereTage(userId: string, eintraege: Eintrag[]): Promise<numb
   // wiederholte Lieferung vom Mittag kann nach der vom Abend kommen.
   const reichtBis = (e: Eintrag) => zahl(e.durationInSeconds) ?? 0;
   const nachLaenge = [...eintraege].sort((a, b) => reichtBis(a) - reichtBis(b));
-  const tage = new Map<string, { teil: NonNullable<ReturnType<typeof tagesTeil>>["teil"]; e: Eintrag }>();
+  const tage = new Map<string, { teil: SchnappschussTeil; e: Eintrag }>();
   const ohneTeil: Eintrag[] = [];
   for (const e of nachLaenge) {
     const t = tagesTeil(e);
-    if (t) tage.set(t.date, { teil: t.teil, e });
+    const s = tagAusTageswerten(e);
+    const date = t?.date ?? s?.date;
+    if (date) tage.set(date, { teil: { ...t?.teil, ...(s?.tag ? { tag: s.tag } : {}), ...(s?.verlauf ? { verlauf: s.verlauf } : {}) }, e });
     else ohneTeil.push(e);
   }
   const gueltig: Eintrag[] = [];
   for (const [date, { teil, e }] of tage) {
     if ((await ergaenzeSchnappschuss(userId, date, teil, { reichtBisSek: reichtBis(e) })) != null) gueltig.push(e);
   }
-  await speichereGesundheit(userId, [...ohneTeil, ...gueltig].map(ruhepulsAus));
+  await speichereGesundheit(userId, [...ohneTeil, ...gueltig].flatMap((e) => [ruhepulsAus(e), aktiveKalorienAus(e)]));
   return gueltig.length;
 }
 
@@ -490,8 +588,54 @@ async function speichereKoerper(userId: string, eintraege: Eintrag[]): Promise<n
   // Mehrere Messungen am Tag: die spaeteste gilt, egal in welcher Reihenfolge sie stehen.
   const sortiert = [...eintraege].sort((a, b) => (zahl(a.measurementTimeInSeconds) ?? 0) - (zahl(b.measurementTimeInSeconds) ?? 0));
   const zeilen = legeTageZusammen(sortiert.map(koerperAus).filter((z): z is GesundheitsZeile => z != null));
-  for (const z of zeilen) if (z.weightKg != null) await ergaenzeSchnappschuss(userId, z.date, { weightKg: z.weightKg });
+  const teile = new Map<string, SchnappschussTeil>();
+  for (const z of zeilen) if (z.weightKg != null) teile.set(z.date, { weightKg: z.weightKg });
+  for (const w of sortiert.map(waageTeil)) if (w) teile.set(w.date, { ...teile.get(w.date), ...w.teil });
+  for (const [date, teil] of teile) await ergaenzeSchnappschuss(userId, date, teil);
   return speichereGesundheit(userId, zeilen);
+}
+
+/** Jede Messung in den Schnappschuss, die letzte des Tages dorthin, wo auch Apple Health sie ablegt. */
+async function speichereBlutdruck(userId: string, eintraege: Eintrag[]): Promise<number> {
+  const tage = jeTag(eintraege.map(tagAusBlutdruck));
+  await speichereGesundheit(
+    userId,
+    tage.map((t) => {
+      const letzte = t.tag?.blutdruck?.at(-1);
+      return letzte ? { date: t.date, tagesDetail: { blutdruck: { sys: letzte.sys, dia: letzte.dia } } } : null;
+    }),
+  );
+  return speichereStuecke(userId, tage);
+}
+
+async function speichereTrinken(userId: string, eintraege: Eintrag[]): Promise<number> {
+  const tage = new Map(eintraege.flatMap((e) => trinkenAus(e) ?? []).map((t) => [t.date, t.ml]));
+  for (const [date, hydrationMl] of tage) await ergaenzeSchnappschuss(userId, date, { hydrationMl });
+  return tage.size;
+}
+
+/**
+ * Das Ernaehrungsprotokoll aus Garmin Connect: die Tagessumme wie bei jeder
+ * anderen Ernaehrungs-App (lib/mahlzeitenBilanz.ts), die Mahlzeiten mit Uhrzeit
+ * in den Schnappschuss. Loescht er seine Eintraege, geht auch die Summe.
+ */
+async function speichereEssen(userId: string, eintraege: Eintrag[]): Promise<number> {
+  const tage = new Map(eintraege.flatMap((e) => essenAus(e) ?? []).map((t) => [t.date, t.essen]));
+  for (const [date, essen] of tage) {
+    const { start, end } = dayRangeZurich(date);
+    if (essen) await upsertDailyNutrition(userId, "Garmin", start, end, { calories: essen.kcal, carbs: essen.kh, protein: essen.eiweiss, fat: essen.fett });
+    else await loescheTagesbilanz(userId, "Garmin", start, end);
+    await ergaenzeSchnappschuss(userId, date, { tag: { essen: essen ?? undefined } });
+  }
+  return tage.size;
+}
+
+async function speichereZyklus(userId: string, eintraege: Eintrag[]): Promise<number> {
+  // Nochmals fragen: zwischen Ablegen und Verarbeiten kann sie widerrufen haben.
+  if (!(await hatZyklusEinwilligung(userId))) return 0;
+  const meldungen = eintraege.flatMap((e) => zyklusAus(e) ?? []).sort((a, b) => a.stand.localeCompare(b.stand));
+  for (const z of meldungen) await merkeZyklus(userId, z);
+  return meldungen.length;
 }
 
 // ── Abmeldung und Freigaben ─────────────────────────────────────────────────

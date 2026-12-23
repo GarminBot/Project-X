@@ -55,6 +55,7 @@ import {
 } from "./coachTools";
 import { mitBeilagen } from "./chatMarker";
 import { neuErzeugen, notfassung } from "./ausgabeFilter";
+import { mitQuelle, tagesQuelle } from "./coachQuelle";
 import { begrenzeVerlauf, toAlternatingMessages } from "./conversation";
 import { WERKZEUG_AUSFALL_HINWEIS } from "./coach";
 import { schlussErinnerung, stilFuer, stilSuffix } from "./coachStil";
@@ -961,7 +962,9 @@ ${ernaehrungOut.text}</jetzt>` },
       "Da ist bei mir gerade etwas schiefgelaufen — ich konnte deine Nachricht nicht zu Ende verarbeiten. Sie ist aber angekommen: schick sie mir bitte nochmal, am besten in einem Satz pro Änderung.";
   }
 
-  reply = mitBeilagen(reply, beilagen);
+  // Einmal am Tag, woher die Messwerte stammen (lib/coachQuelle.ts); im Web-Chat steht es im Kopf.
+  const quelle = tagesQuelle({ einheiten: activities.slice(0, 10), tage: healthDays.slice(0, 7) }, rawHistory);
+  reply = mitQuelle(mitBeilagen(reply, beilagen), quelle);
   await addCoachMessage(userId, "assistant", reply);
   turnLog.replyChars = reply.length;
   await recordCoachTurn(userId, turnLog);

@@ -18,6 +18,7 @@ import {
   deleteConnection,
   deleteHealthMetricsBySource,
   deleteHealthkitTresor,
+  deleteGarminTresor,
   deleteMealsBySource,
   getConnection,
   type ConnectionProvider,
@@ -331,5 +332,9 @@ export async function loescheVerbindungUndDaten(userId: string, provider: Connec
   if (provider === "apple_health") {
     await deleteHealthkitTresor(userId);
     await deleteMealsBySource(userId, "Cronometer");
+  }
+  if (provider === "garmin") {
+    await deleteGarminTresor(userId);
+    await deleteMealsBySource(userId, "Garmin");
   }
 }

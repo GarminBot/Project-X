@@ -42,6 +42,7 @@ const { users, athleteProfiles, plannedWorkouts, activities, rateLimits, connect
 const { and, eq, inArray } = await import("drizzle-orm");
 const repo = await import("../lib/repo.ts");
 const { buildAthleteContext } = await import("../lib/coach.ts");
+const { ohneCodeMarker } = await import("../lib/chatMarker.ts");
 const { sendMorningBriefing } = await import("../lib/briefing.ts");
 const { sendPostWorkoutFeedback } = await import("../lib/sync.ts");
 const { checkNutritionSufficiency } = await import("../lib/nutrition.ts");
@@ -228,8 +229,9 @@ function letzteNutzerTexte(anfrage) {
   return n.content.filter((b) => b.type === "text").map((b) => b.text);
 }
 
+/** Was der Coach geschrieben hat. Skala und Quelle haengt der Code darunter, sie sagen hier nichts. */
 const gesendet = async (uid) =>
-  (await db.select().from(coachMessages).where(and(eq(coachMessages.userId, uid), eq(coachMessages.role, "assistant")))).map((m) => m.content);
+  (await db.select().from(coachMessages).where(and(eq(coachMessages.userId, uid), eq(coachMessages.role, "assistant")))).map((m) => ohneCodeMarker(m.content));
 
 const HEUTE = todayIsoIn("Europe/Zurich");
 const ZIEL_HEUTE = { day: { date: HEUTE, calories: 2900, carbs: 400, protein: 140, fat: 80, trainingSummary: "", rationale: "" } };

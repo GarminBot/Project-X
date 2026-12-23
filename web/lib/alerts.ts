@@ -65,6 +65,8 @@ export type AlertDay = {
   tagesDetail?: TagesDetail | null;
   /** Handgelenktemperatur der Nacht (sleep_detail.handgelenkTempC) — Abweichung von der eigenen Norm. */
   handgelenkTempC?: number | null;
+  /** Dieselbe Abweichung, fertig gerechnet von der Uhr (Garmin). Zaehlt nur ohne eigene Rechnung. */
+  hautAbweichungC?: number | null;
 };
 
 // Mindestens so viele Vergleichstage, sonst ist eine "Abweichung" bedeutungslos.
@@ -281,22 +283,18 @@ export function detectHealthAlerts(days: AlertDay[], opts: Partial<Schwellen> = 
   // liegt geraeteabhaengig ein bis zwei Grad unter der Kerntemperatur. Und nur
   // ein Hinweis — bei Athletinnen ist ein Anstieg um 0.3-0.5 °C in der
   // Lutealphase erwartbar (RF-01), die Formulierung sagt das dazu.
-  if (heute.handgelenkTempC != null) {
-    const werte = basis
-      .slice(0, 14)
-      .map((d) => d.handgelenkTempC)
-      .filter((v): v is number => v != null);
-    if (werte.length >= MIN_BASELINE_DAYS) {
-      const delta = heute.handgelenkTempC - mittel(werte);
-      if (delta >= S.handgelenkHinweisC) {
-        alerts.push({
-          level: "hinweis",
-          key: `handgelenk-${heute.date}`,
-          titel: "Handgelenktemperatur erhoeht",
-          detail: `+${delta.toFixed(1)} °C ueber deiner Norm der letzten Naechte — oft ein fruehes Zeichen eines Infekts, bei Athletinnen auch der zweiten Zyklushaelfte.`,
-        });
-      }
-    }
+  const naechte = basis
+    .slice(0, 14)
+    .map((d) => d.handgelenkTempC)
+    .filter((v): v is number => v != null);
+  const abweichung = heute.handgelenkTempC != null && naechte.length >= MIN_BASELINE_DAYS ? heute.handgelenkTempC - mittel(naechte) : heute.hautAbweichungC;
+  if (abweichung != null && abweichung >= S.handgelenkHinweisC) {
+    alerts.push({
+      level: "hinweis",
+      key: `handgelenk-${heute.date}`,
+      titel: "Handgelenktemperatur erhoeht",
+      detail: `+${abweichung.toFixed(1)} °C ueber deiner Norm der letzten Naechte — oft ein fruehes Zeichen eines Infekts, bei Athletinnen auch der zweiten Zyklushaelfte.`,
+    });
   }
 
   return alerts;

@@ -41,6 +41,7 @@ export default function SchrittErfahrung({
   jahre,
   level,
   historie,
+  nennung,
   distanzOptionen,
   pauseWochen,
 }: {
@@ -51,6 +52,8 @@ export default function SchrittErfahrung({
   /** Das gespeicherte Level, falls dieser Schritt schon erledigt war — sonst null. */
   level: Level | null;
   historie: Historie;
+  /** Garmin als Quelle der Historie (lib/garminNennung.ts), sonst null. */
+  nennung: string | null;
   distanzOptionen: { id: string; label: string; km: number }[];
 }) {
   const [jahreId, setJahreId] = useState<string | null>(naechsteOption(ERFAHRUNG_JAHRE, jahre, (o) => o.jahre));
@@ -142,7 +145,7 @@ export default function SchrittErfahrung({
   return (
     <div className="space-y-6">
       {hatHistorie ? (
-        <Vorbelegung>
+        <Vorbelegung nennung={nennung}>
           der letzten 8 Wochen{historie.einheitenProWoche != null ? ` rund ${historie.einheitenProWoche} Einheiten pro Woche` : ""}
           {historie.longestKm != null ? `, längste Einheit ${historie.longestKm} km` : ""}. Die Vorauswahl unten stammt daraus — prüf
           sie kurz.

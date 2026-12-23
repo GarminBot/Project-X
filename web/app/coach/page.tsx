@@ -5,7 +5,8 @@ import { requireExistingUser } from "@/lib/auth";
 import { zielOhneEinrichtung } from "@/lib/mcp/einstieg";
 import { hatAdminZugang } from "@/lib/rollen";
 import { dispatchProactiveCheck } from "@/lib/proactive";
-import { getAthleteProfile, getCoachMessages, getConnections, getRpeStand } from "@/lib/repo";
+import { getAthleteProfile, getCoachMessages, getConnections, getRpeStand, hasActivitiesFromSource } from "@/lib/repo";
+import { GARMIN, mitGarminDaten, OHNE_MODELL } from "@/lib/garminNennung";
 import { leseMarker } from "@/lib/chatMarker";
 import { morgenKarteOffen } from "@/lib/morgenCheck";
 import { ladeMorgenStand } from "@/lib/morgenKarteSpeichern";
@@ -39,12 +40,13 @@ export default async function CoachPage({
   // Wie auf dem Dashboard: jeder Besuch holt einen liegengebliebenen
   // Hintergrund-Sync nach (eigene Invocation, blockiert das Rendern nicht).
   dispatchProactiveCheck(user.sub);
-  const [profile, history, status, connections, { prefill, linked, code, error, connected, verbunden: verbundenParam }] =
+  const [profile, history, status, connections, garminEinheiten, { prefill, linked, code, error, connected, verbunden: verbundenParam }] =
     await Promise.all([
       getAthleteProfile(user.sub),
       getCoachMessages(user.sub),
       verbindungsStatusFuer(user.sub),
       getConnections(user.sub),
+      hasActivitiesFromSource(user.sub, GARMIN),
       searchParams,
     ]);
 
@@ -187,6 +189,7 @@ export default async function CoachPage({
       coachName={nameFuerStil(profile.coachStyle)}
       rpeStand={rpeStand}
       morgenKarten={morgenKarten}
+      quelle={garminEinheiten || connections.some((c) => c.provider === "garmin") ? mitGarminDaten(OHNE_MODELL) : null}
     />
     </>
   );

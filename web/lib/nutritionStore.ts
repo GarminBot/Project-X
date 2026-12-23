@@ -40,6 +40,7 @@ import {
   updateAthleteProfile,
   type SichtOpts,
 } from "./repo";
+import { quellenAusNamen, quellenDerEinheiten, type Quellen } from "./garminNennung";
 import { schritteHeute } from "./geraeteWerte";
 import {
   berechneTdee,
@@ -107,6 +108,8 @@ export type NutritionSummary = {
    * fuer kaputt (genau der gemeldete Fall vom 29.08.).
    */
   bilanzHinweisHeute: string | null;
+  /** Woher die heutigen Einheiten stammen, die im Bedarf stecken (lib/garminNennung.ts). Gewicht und Schritte: bedarfKoerperQuellen. */
+  quellenHeute: Quellen;
 };
 
 const EMPTY: NutritionTotals = { calories: 0, carbs: 0, protein: 0, fat: 0, entries: 0 };
@@ -206,7 +209,10 @@ export async function getNutritionSummary(userId: string, opts: { sicht?: SichtO
   const [profile, meals, training] = await Promise.all([
     getAthleteProfile(userId),
     getMealsForRange(userId, start, end),
-    ladeTrainingHeute(userId, opts.sicht).then((stand) => describeTrainingToday(userId, stand)),
+    ladeTrainingHeute(userId, opts.sicht).then(async (stand) => ({
+      ...(await describeTrainingToday(userId, stand)),
+      quellen: quellenDerEinheiten(stand.training.erledigt),
+    })),
   ]);
 
   // DOPPELZAEHLUNG VERHINDERN — pro Tag aufgeloest ueber die EINE Regel in
@@ -282,6 +288,7 @@ export async function getNutritionSummary(userId: string, opts: { sicht?: SichtO
         }
       : null,
     bilanzHinweisHeute,
+    quellenHeute: training.quellen,
   };
 }
 
@@ -433,6 +440,28 @@ export async function tdeeFuerHeute(userId: string, stand?: TrainingHeute): Prom
   }
   if (ergebnis.kcal != null) ergebnis.gewichtKg = gewicht;
   return ergebnis;
+}
+
+/**
+ * Woher Gewicht, Koerperfett und Schritte im Bedarf stammen — dieselben
+ * Eingaben wie in tdeeFuerHeute, damit /ernaehrung die Geraete nennt, die in
+ * der Zahl stecken (lib/garminNennung.ts).
+ */
+export async function bedarfKoerperQuellen(userId: string, sicht: SichtOpts = {}): Promise<Quellen> {
+  const heute = todayIsoZurich();
+  const [healthDays, snapRow, letztesGewicht] = await Promise.all([
+    getHealthMetrics(userId, 30, undefined, undefined, sicht),
+    getLatestGarminSnapshot(userId, sicht),
+    getLatestWeight(userId, sicht),
+  ]);
+  const gewicht = healthDays.find((h) => h.weightKg != null);
+  const koerperfett = healthDays.find((h) => h.bodyFatPct != null);
+  const snap = (snapRow?.payload ?? null) as { steps?: number | null } | null;
+  return quellenAusNamen([
+    gewicht ? (gewicht.herkunft?.weightKg?.quelle ?? gewicht.source) : letztesGewicht?.quelle,
+    koerperfett ? (koerperfett.herkunft?.bodyFatPct?.quelle ?? koerperfett.source) : null,
+    schritteHeute(snapRow ? { date: snapRow.date, steps: snap?.steps ?? null } : null, heute, healthDays)?.quelle,
+  ]);
 }
 
 /**

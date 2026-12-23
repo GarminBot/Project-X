@@ -737,6 +737,12 @@ export type EssplanGrundlage = {
    * vor dem 28.09.2026).
    */
   personen?: number;
+  /**
+   * Woher die Messwerte stammen, aus denen er entstand: Gewicht, Naechte und
+   * Einheiten (Typ Quellen in lib/garminNennung.ts). Seite und PDF nennen Garmin
+   * daraus. Fehlt bei Plaenen vor dem 23.12.2026.
+   */
+  quellen?: { garmin: string[]; andere: boolean };
 };
 
 export type WakeState = {
@@ -2303,6 +2309,17 @@ export type GarminActivityDetail = {
   maxHr?: number;
   kalorien?: number;
   hoehenmeter?: number;
+  /**
+   * Das Geraet, das die Einheit aufgezeichnet hat ("Forerunner 965"). Steht als
+   * Quelle neben den Werten (lib/garminNennung.ts). Fehlt bei von Hand erfassten.
+   */
+  geraet?: string;
+  /**
+   * Nur die Eckwerte aus der Meldung zur Einheit, die Aufzeichnung (Runden, Zonen,
+   * Strecke) fehlt noch oder kommt nie. Wer an `garminDetail != null` abliest, ob
+   * eine Einheit ausgewertet ist, fragt hatAufzeichnung (lib/einheitDetail.ts).
+   */
+  nurZusammenfassung?: true;
   /** Hoehenmeter bergab — Garmin (elevationLoss) und COROS (totalDescent), sonst fehlt er. */
   hoehenmeterAb?: number;
   trittfrequenz?: number;
@@ -3097,7 +3114,9 @@ export const races = pgTable(
    * Trackpoints und 3-4 MB. Gespeichert wird, was die beiden Abschnitte
    * tatsaechlich brauchen — Distanz, Hoehenmeter und die Einteilung in
    * Anstiege/flache Stuecke/Abfahrten. Das sind ein paar Kilobyte und
-   * ueberlebt jede Neuberechnung der Empfehlungen.
+   * ueberlebt jede Neuberechnung der Empfehlungen. Dazu seit 23.12.2026 die
+   * ausgeduennte Linie fuer die Uhr (`spur`, bis 40 KB): getRaces laesst sie
+   * weg, neue Leser sollen es auch.
    *
    * null heisst: keine Strecke hinterlegt. Dann bleibt es beim rein
    * zeitbasierten Verpflegungsschema aus 13.4 — 13.5 ist ausdruecklich eine

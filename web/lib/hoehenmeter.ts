@@ -42,8 +42,8 @@ const MOTOR = /e-?bike|e_bike|e-?mtb|e_mountain/;
 /**
  * Zu Fuss unterwegs, ohne dass classifySport es als Lauf erkennt.
  *
- * VOR der Rad-Pruefung: classifySport kennt "mountain" fuer Mountainbike, und
- * Garmins "mountaineering" (Bergsteigen) landete dort beim Rad.
+ * Fuer classifySport ist Wandern, Gehen und Bergsteigen "other". Fuer die
+ * Hoehenmeter zaehlen die Beine mit.
  */
 const ZU_FUSS = /wander|hik|walk|trek|bergsteig|mountaineer|spazier|gehen/;
 

@@ -43,6 +43,7 @@ import { LAST_ZEILEN, activityLoad, computeAcwr, computeLoadSeries } from "@/lib
 import { acwrTragfaehigAus } from "@/lib/injuryKriterien";
 import ActivitiesPanel from "@/components/ActivitiesPanel";
 import { statusText } from "@/lib/garminStatus";
+import { streckenMoeglich } from "@/lib/garminWeg";
 import { bestimmeTrainingsstatus } from "@/lib/trainingsstatus";
 import TagesAchse from "@/components/dashboard/TagesAchse";
 import { BelegZeile, Hinweis, Skala, type BelegZelle } from "@/components/dashboard/Bausteine";
@@ -65,6 +66,21 @@ import { baueWochenvergleich } from "@/lib/wochenvergleich";
 import TrainingsBogen from "@/components/dashboard/TrainingsBogen";
 import WochenvergleichZeile from "@/components/dashboard/Wochenvergleich";
 import { vorname } from "@/lib/vorname";
+import GarminNennung from "@/components/GarminNennung";
+import {
+  GARMIN,
+  KEINE_QUELLEN,
+  OHNE_MODELL,
+  ausGarminDaten,
+  garminDerEinheit,
+  mitGarminDaten,
+  quelleDerEinheit,
+  quellenAusNamen,
+  quellenDerEinheiten,
+  quellenDerTage,
+  vereineQuellen,
+  vonGarminGemessen,
+} from "@/lib/garminNennung";
 
 export default async function Dashboard({
   searchParams,
@@ -475,6 +491,8 @@ export default async function Dashboard({
   const wettkampfZuTermin = (t: { calendarId: string; externalId: string; title: string | null }) =>
     wettkampfZuKalendertermin(alleRaces, t, todayIso);
 
+  const quellenNacht = !healthStale && today ? quellenDerTage([today], ["sleepEndAt", "sleepHours"]) : KEINE_QUELLEN;
+
   // Jeder Block traegt fertige Detailzeilen fuer die Karte beim Antippen —
   // formuliert HIER, wo die Quelle bekannt ist. Die Achse rechnet nichts nach.
   const achse = baueAchse({
@@ -486,12 +504,14 @@ export default async function Dashboard({
         durationMin: a.durationMin,
         type: a.type,
         id: a.id,
+        nennung: garminDerEinheit(a).length > 0 ? quelleDerEinheit(a) : null,
         zeilen: [
           a.distanceKm > 0 ? `${a.distanceKm.toFixed(1)} km` : null,
           `${a.durationMin} Min`,
           a.distanceKm > 0 && a.durationMin > 0 ? tempoMitLabel(a.durationMin / a.distanceKm, a.type) || null : null,
           a.avgHr ? `Ø Puls ${a.avgHr} bpm` : null,
-          `Quelle: ${a.source}`,
+          // Eine Garmin-Einheit nennt ihr Geraet schon im Kopf der Karte (nennung).
+          garminDerEinheit(a).length > 0 ? null : `Quelle: ${a.source}`,
           a.coachNote ? `${nameFuerStil(profile.coachStyle)}: ${kurz(a.coachNote, 160)}` : null,
         ].filter((z): z is string => Boolean(z)),
         link: { href: `/coach?prefill=${encodeURIComponent(`Wie war mein ${a.title} heute?`)}`, text: "Den Coach dazu fragen" },
@@ -572,6 +592,7 @@ export default async function Dashboard({
     // Achse behauptete eine Nacht, die so nicht stattgefunden hat.
     nachtBisStd: !healthStale && today?.sleepEndAt ? zonenTeile(today.sleepEndAt, profile.timezone).minuten / 60 : null,
     nachtDauerStd: !healthStale ? (today?.sleepHours ?? null) : null,
+    nachtNennung: vonGarminGemessen(quellenNacht),
   });
 
   // ── DER TRAININGSBOGEN UND DIE LETZTEN SIEBEN TAGE ──────────────────────
@@ -988,6 +1009,32 @@ export default async function Dashboard({
   // zweiten Reihe.
   const belegAuswahl = waehleBelege(belege);
 
+  // ── DIE QUELLE DER WERTE ────────────────────────────────────────────────
+  //
+  // Jeder Block, der Werte von Garmin-Geraeten zeigt oder aus ihnen rechnet,
+  // nennt Garmin in seinem Kopf, und die Seite einmal unter der Schlagzeile
+  // (lib/garminNennung.ts). Je Block nur, was DORT einfliesst: schlaeft jemand
+  // mit einem Ring und laeuft mit der Uhr, steht Garmin nicht bei der Nacht.
+  const quellenSeit = (von: string) => quellenDerEinheiten(activities.filter((a) => a.date >= von));
+  const quellenAchse = vereineQuellen(
+    achse.nachtBis != null ? quellenNacht : KEINE_QUELLEN,
+    quellenDerEinheiten(activities.filter((a) => gemachtHeute.some((b) => b.id === a.id))),
+  );
+  const quellenForm = today ? quellenDerTage([today], ["restingHr", "hrv", "sleepHours", "bodyBattery"]) : KEINE_QUELLEN;
+  const nennungForm = ausGarminDaten(quellenForm);
+  const quellenBelege = vereineQuellen(
+    today ? quellenDerTage([today], ["restingHr", "hrv", "sleepHours"]) : KEINE_QUELLEN,
+    // Load Ratio: sieben gegen 28 Tage.
+    quellenSeit(shiftIsoDate(todayIso, -27)),
+    // Stress, VO2max, Schritte und Garmins Trainingsstatus sagen es in ihrer
+    // Notiz selbst — gezaehlt wird nur, was die Auswahl wirklich zeigt.
+    quellenAusNamen(belegAuswahl.map((z) => (z.notiz?.includes(GARMIN) ? GARMIN : null))),
+  );
+  const quellenBogen = bogen ? quellenSeit(bogen.von) : KEINE_QUELLEN;
+  const nennungSeite = ausGarminDaten(
+    vereineQuellen(quellenAchse, garminReadiness ? quellenAusNamen([GARMIN]) : quellenForm, quellenBelege, quellenBogen, quellenDerEinheiten(activities.slice(0, 3))),
+  );
+
   const coachName = nameFuerStil(profile.coachStyle);
   const jetztText = `${String(jetztOrt.hour).padStart(2, "0")}:${String(jetztOrt.minute).padStart(2, "0")}`;
 
@@ -1041,6 +1088,7 @@ export default async function Dashboard({
           </span>
           {urteil.rest ? <> {urteil.rest}</> : null}
         </h1>
+        <GarminNennung text={nennungSeite} className="mt-2" />
 
         {/* Zwei Einheiten am selben Tag (8.4) bekommen ihren Tagesabschnitt
             dazu — sonst stuende die zweite nur als Randnotiz da, obwohl die
@@ -1064,7 +1112,7 @@ export default async function Dashboard({
             ? `${heuteSollIst[0]?.outcome === "gemacht" ? "Geplant war: " : ""}${todayWorkout.detail.replace(/[.;,]?\s*$/, "")}. `
             : ""}
           {gemachtHeute.length > 0
-            ? `Aufgezeichnet: ${gemachtHeute.map((b) => `${b.titel} (${Math.round((b.bis - b.von) * 60)} Min)`).join(", ")}.`
+            ? `Aufgezeichnet: ${gemachtHeute.map((b) => `${b.titel} (${Math.round((b.bis - b.von) * 60)} Min${b.nennung ? `, ${b.nennung}` : ""})`).join(", ")}.`
             : latestActivity
               ? // Ohne Aufzeichnung von heute ist die letzte Einheit der
                 // naechstbeste Anhaltspunkt. Distanz nur, wenn es eine gibt:
@@ -1073,7 +1121,7 @@ export default async function Dashboard({
                   latestActivity.distanceKm > 0
                     ? `${latestActivity.distanceKm} km`
                     : `${latestActivity.durationMin} Min`
-                }).`
+                }${garminDerEinheit(latestActivity).length > 0 ? `, ${quelleDerEinheit(latestActivity)}` : ""}).`
               : "Noch keine Trainings erfasst."}{" "}
           {/* "Eher auf den Abend legen" gilt nur, solange es etwas zu legen
               gibt — nach dem Lauf, oder wenn abends das Vereinstraining
@@ -1121,7 +1169,8 @@ export default async function Dashboard({
             rechtsLabel="100"
             hinweis={
               <>
-                {garminReadiness.level ? `${garminReadiness.level}, ` : ""}von deiner Uhr gemessen
+                {garminReadiness.level ? `${garminReadiness.level}, ` : ""}
+                <GarminNennung inline text="gemessen von Garmin" />
                 {garminReadiness.recoveryTimeHours != null
                   ? ` · noch ${Math.round(garminReadiness.recoveryTimeHours)} h Erholung empfohlen`
                   : ""}
@@ -1141,7 +1190,17 @@ export default async function Dashboard({
             hinweis={
               readiness.hasData
                 ? getragenVon.length > 0
-                  ? `${aufzaehlung(getragenVon)} tragen diesen Wert.`
+                  ? (
+                      <>
+                        {aufzaehlung(getragenVon)} tragen diesen Wert
+                        {nennungForm ? (
+                          <>
+                            , <GarminNennung inline text={nennungForm} />
+                          </>
+                        ) : null}
+                        .
+                      </>
+                    )
                   : readiness.label
                 : readinessQuelle === "veraltet"
                   ? `Deine Uhr hat heute noch keinen Wert geliefert — letzter Stand ${garminStand}.`
@@ -1170,6 +1229,7 @@ export default async function Dashboard({
         fenster={urteil.fenster}
         karte={karte}
         zeitzone={profile.timezone}
+        nennung={vonGarminGemessen(quellenAchse)}
       />
         </div>
 
@@ -1184,6 +1244,7 @@ export default async function Dashboard({
             coachName={coachName}
             zeitzone={profile.timezone}
             stand={new Date().toISOString()}
+            nennung={nennungSeite || connections.some((c) => c.provider === "garmin") ? mitGarminDaten(OHNE_MODELL) : null}
           />
         </div>
       </div>
@@ -1191,7 +1252,7 @@ export default async function Dashboard({
       {/* ── WORAUS DAS ENTSTEHT ─────────────────────────────────────────── */}
       {/* Die Zahlen ueber die volle Breite, unter beiden Spalten. */}
       <div className="mx-auto w-full max-w-[112rem] space-y-3">
-        <BelegZeile titel="Woraus dieses Urteil entsteht" zellen={belegAuswahl} />
+        <BelegZeile titel="Woraus dieses Urteil entsteht" zellen={belegAuswahl} nennung={ausGarminDaten(quellenBelege)} />
 
         {/* Die Leitplanke, unter der die Zahlen darueber zu lesen sind —
             jedes Glied sagt, was es ist: Sportart, Zyklus, Phase, Herkunft
@@ -1275,15 +1336,22 @@ export default async function Dashboard({
           steht in der Tiefe auf /analytics. */}
       {bogen && (
         <div className="mx-auto w-full max-w-[112rem]">
-          <TrainingsBogen bogen={bogen} />
+          <TrainingsBogen bogen={bogen} nennung={ausGarminDaten(quellenBogen)} />
         </div>
       )}
 
       {/* ── LETZTE 7 TAGE UND LETZTE AKTIVITAETEN ───────────────────────── */}
       <div className="mx-auto grid w-full max-w-[112rem] gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10">
-        <WochenvergleichZeile vergleich={vergleich} />
+        {/* 14 Tage: die Balken und der Umriss der Woche davor. */}
+        <WochenvergleichZeile vergleich={vergleich} nennung={ausGarminDaten(quellenSeit(shiftIsoDate(todayIso, -13)))} />
         <div className="border-t border-hairline pt-4">
-          <ActivitiesPanel activities={activities} last7Dates={[]} performanceSettings={profile.performanceSettings} nurListe />
+          <ActivitiesPanel
+            activities={activities}
+            last7Dates={[]}
+            performanceSettings={profile.performanceSettings}
+            nurListe
+            streckeAufUhr={streckenMoeglich(connections.find((c) => c.provider === "garmin"))}
+          />
         </div>
       </div>
 

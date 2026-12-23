@@ -21,6 +21,7 @@
 
 import type { GarminActivityDetail, PerformanceSettings } from "@/db/schema";
 import type { ZyklusMarker } from "./zyklusMarker";
+import { hatAufzeichnung } from "./einheitDetail";
 import { efReihe, efTrend } from "./execution";
 import { hauptSportBucket } from "./sportreihe";
 import { computeTaper, taperAnkerRennen, type Level, type TaperPhase } from "./framework";
@@ -167,7 +168,7 @@ export function bewerteEnergieverfuegbarkeit(p: RedsLageEingabe): RedsLage {
   // Trainingsmix ab statt der Oekonomie, und das Signal darf nicht urteilen.
   const efKandidaten = einheiten.filter((a) => a.avgHr != null && a.durationMin > 0 && a.distanceKm > 0);
   const efDetailAnteil =
-    efKandidaten.length > 0 ? efKandidaten.filter((a) => a.garminDetail != null).length / efKandidaten.length : 0;
+    efKandidaten.length > 0 ? efKandidaten.filter((a) => hatAufzeichnung(a.garminDetail)).length / efKandidaten.length : 0;
 
   // Welche Stammdaten fuer den gerechneten Bedarf (6.5) fehlen. Das ist der
   // heute wertvollste Rueckgabewert des ganzen Moduls: ohne Geburtsjahr und

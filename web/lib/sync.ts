@@ -74,6 +74,7 @@ import { syncCalendarForUser } from "./calendar/sync";
 import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWhoopWorkouts } from "./whoop";
 import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, merkeTokens } from "./coach";
 import { stilFuer, stilSuffix, satzzahlFuer } from "./coachStil";
+import { coachQuelle, mitQuelle } from "./coachQuelle";
 import { proaktiveWerkzeugRunde, PROAKTIV_WERKZEUG_HINWEIS } from "./proaktivRunde";
 import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS } from "./proaktivVerlauf";
 import { mitSpur, spurAbschluss } from "./llm/kontext";
@@ -1730,7 +1731,9 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     // eines traegt (die Uhr liefert es oft schon, und dann fragt auch der
     // Coach nicht). NICHT in coachNote: die steht im Aktivitaets-Popup, und
     // der Marker gehoert nur in die Nachricht.
-    const nachricht = group.activities.some((a) => a.rpe != null) ? feedback : `${feedback}\n\n[[rpe: ${primary.id}]]`;
+    // Die Quelle der Werte ebenso (lib/coachQuelle.ts): das Geraet dieser Einheit.
+    const mitGeraet = mitQuelle(feedback, coachQuelle({ einheiten: group.activities }));
+    const nachricht = group.activities.some((a) => a.rpe != null) ? mitGeraet : `${mitGeraet}\n\n[[rpe: ${primary.id}]]`;
 
     try {
       await repo.addCoachMessage(userId, "assistant", nachricht);

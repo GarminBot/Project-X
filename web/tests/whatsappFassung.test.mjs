@@ -109,6 +109,17 @@ test("Anriss fuer die Vorlage: eine Zeile, ohne Marker und Format, ganze Saetze 
   assert.ok(!/\s…$/.test(b), "kein Leerzeichen vor dem Auslassungszeichen");
   // Nichts Lesbares: leer — dann nimmt der Versand die kurze Vorlage.
   assert.equal(V.anriss("[[antworten: Ja | Nein]]"), "");
+  assert.equal(V.anriss("[[quelle: Garmin Forerunner 965]]"), "");
+});
+
+test("Anriss mit Messwerten einer Garmin-Uhr nennt sie, auch gekuerzt und mit zwei Geraeten", () => {
+  assert.equal(V.anriss("8.4 km in 45 Minuten, Puls 141.\n\n[[quelle: Garmin Forerunner 965]]"), "8.4 km in 45 Minuten, Puls 141. (Daten von Garmin Forerunner 965)");
+  const lang = "Gut geschlafen, die HRV liegt im Normalbereich. Heute passt der lockere Dauerlauf über 45 Minuten, ruhig im Grundlagenbereich.";
+  const a = V.anriss(`${lang}\n\n[[quelle: Garmin Forerunner 965]]`);
+  assert.equal(a, "Gut geschlafen, die HRV liegt im Normalbereich. (Daten von Garmin Forerunner 965)");
+  const b = V.anriss(`${lang}\n\n[[quelle: Garmin Forerunner 965 und Garmin Edge 1040]]`);
+  assert.match(b, /\(Daten von Garmin-Geräten\)$/);
+  for (const x of [a, b]) assert.ok(x.length <= V.ANRISS_MAX, `${x.length}`);
 });
 
 test("die Vorlagen: Parameter weder am Anfang noch am Ende, der Knopf heisst wie im Eingang erwartet", () => {

@@ -21,7 +21,7 @@ import {
   radFeldtest,
   segmentTrend,
 } from "@/lib/werkzeuge";
-import { Feld, Fussnote, Hinweistext, eingabe } from "./Rechner";
+import { Feld, Fussnote, Hinweistext, eingabe, vorbelegtVon } from "./Rechner";
 
 /**
  * Ausdauer-Rechner: Feldtest (3.2), Watt-Zonen, Anstieg, Steigungs-Pace
@@ -206,15 +206,22 @@ export function WattZonenRechner({ ftpStart, herkunft }: { ftpStart: number | nu
 /** Anstieg aus Watt, Gewicht und Gefaelle — Physik, windstill, Standardwerte. */
 export function AnstiegRechner({
   ftpStart,
+  ftpQuelle,
   gewichtStart,
+  gewichtQuelle,
   untergrund,
 }: {
   ftpStart: number | null;
+  /** Quellenname der vorbelegten FTP; null, wenn er sie selbst eingetragen hat. */
+  ftpQuelle: string | null;
   gewichtStart: number | null;
+  gewichtQuelle: string | null;
   untergrund: "strasse" | "mtb";
 }) {
-  const [watt, setWatt] = useState(ftpStart ? String(Math.round(ftpStart * 0.9)) : "220");
-  const [fahrer, setFahrer] = useState(gewichtStart ? String(Math.round(gewichtStart)) : "75");
+  const wattStart = ftpStart ? String(Math.round(ftpStart * 0.9)) : "220";
+  const fahrerStart = gewichtStart ? String(Math.round(gewichtStart)) : "75";
+  const [watt, setWatt] = useState(wattStart);
+  const [fahrer, setFahrer] = useState(fahrerStart);
   const [rad, setRad] = useState(untergrund === "mtb" ? "12" : "8");
   const [steigung, setSteigung] = useState("8");
   const [laenge, setLaenge] = useState("5");
@@ -231,6 +238,7 @@ export function AnstiegRechner({
     <Abschnitt
       id="anstieg"
       titel="Anstieg und Watt je Kilo"
+      nennung={vorbelegtVon({ quelle: ftpQuelle, unveraendert: watt === wattStart }, { quelle: gewichtQuelle, unveraendert: fahrer === fahrerStart })}
       satz="Wie lange du für einen Anstieg brauchst, wenn du eine Leistung hältst — und was sie je Kilo bedeutet."
     >
       <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
@@ -350,7 +358,7 @@ export function BrickRechner() {
           <Hinweistext>Minuten für Laufen und Rad eingeben.</Hinweistext>
         )}
         <Fussnote>
-          Laufen ist Stossbelastung mit exzentrischem Anteil, Rad nicht — der Faktor ist ein Richtwert aus 15.4, keine validierte Konstante. Für den Wochenvolumen-Sprung zählt die Beinlast, nicht die Gesamtstunden.
+          Laufen ist Stossbelastung mit exzentrischem Anteil, Rad nicht — der Faktor ist ein Richtwert, keine validierte Konstante. Für den Wochenvolumen-Sprung zählt die Beinlast, nicht die Gesamtstunden.
         </Fussnote>
       </div>
     </Abschnitt>

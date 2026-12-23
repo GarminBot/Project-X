@@ -336,6 +336,30 @@ test("Ablehnung: die Vollzugsmeldung muss zum abgelehnten Werkzeug passen (Pruef
   assert.deepEqual(werkzeuge("Erledigt, der Lauf ist auf Donnerstag verschoben.", plan), ["edit_planned_workouts"]);
 });
 
+test("Ablehnung: nach einem gescheiterten Senden liegt keine Strecke auf der Uhr", () => {
+  const nein = { name: "manage_races", text: "Senden fehlgeschlagen: Garmin antwortet gerade nicht. Versuch es später nochmals." };
+  const ja = { name: "manage_races", text: "Liegt in Garmin Connect. Sie kommt beim nächsten Abgleich auf die Uhr." };
+  const nachfassen = (antwort, ...e) => S.ablehnungWiderspruch(antwort, e).length > 0;
+  for (const a of [
+    "Die Strecke liegt jetzt auf deiner Uhr.",
+    "Deine Strecke für Sonntag ist in Garmin Connect, synchronisier kurz.",
+    "Ich habe dir die Strecke auf die Uhr geschickt.",
+    "Erledigt, die Strecke kommt beim nächsten Abgleich.",
+  ]) {
+    assert.equal(nachfassen(a, nein), true, a);
+    assert.equal(nachfassen(a, ja), false, a);
+  }
+  for (const a of [
+    "Das Senden hat nicht geklappt, Garmin antwortet gerade nicht. Ich schicke dir die Strecke später.",
+    "Die Strecke ist nicht auf deiner Uhr: Garmin antwortet nicht.",
+    "Die Strecke konnte nicht geschickt werden.",
+    "Damit die Strecke auf die Uhr kommt, verbinde Garmin unter «Verbindungen» neu.",
+    "Soll ich dir sagen, wenn die Strecke auf deiner Uhr ist?",
+  ]) {
+    assert.equal(nachfassen(a, nein), false, a);
+  }
+});
+
 test("Nachsatz: ist der Morgengruss aus, sagt der Satz das richtig", () => {
   const aus = S.vonSichAusText({ an: false, zeit: null });
   assert.equal(aus, "Ohne Einplanen kommt von dir nur eine Rueckmeldung, wenn eine aufgezeichnete Einheit hereinkommt (der Morgengruss ist bei ihm ausgeschaltet).");

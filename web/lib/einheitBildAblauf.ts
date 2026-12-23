@@ -13,9 +13,11 @@
 import type { GarminActivityDetail, PerformanceSettings, WorkoutVerlauf } from "@/db/schema";
 import { einheitAlsBild } from "./einheitBild";
 import { bildDaten, hatBildInhalt, type BildEinheit } from "./einheitBildDaten";
+import { hatAufzeichnung } from "./einheitDetail";
 import { kurvenAusVerlauf, stimmeTempoAb, verlaufAusApple, verlaufAusGarmin, type Verlauf } from "./einheitVerlauf";
+import { nennungDerEinheit } from "./garminNennung";
 import type { Route } from "./route";
-import { routeAlsPng } from "./routeBild";
+import { mitQuellenzeile, routeAlsPng } from "./routeBild";
 import { belastungDerEinheit, classifySport } from "./trainingLoad";
 
 export type Bild = { bild: Buffer; art: "einheit" | "strecke" };
@@ -101,14 +103,24 @@ export async function bildNachEinheit(p: {
   route: Route | null;
   einstellungen: PerformanceSettings | null | undefined;
 }): Promise<Bild | null> {
+  // Garmin als Quelle steht auf JEDEM dieser Bilder, auch auf dem Rueckfall: sie
+  // werden weitergeleitet und tragen dann nichts ausser sich selbst. Das Geraet
+  // kennt erst das frisch gelesene Detail; bis dahin steht hier "Garmin".
+  const nennungMit = (detail: (id: string) => unknown) => {
+    const [fuehrend, ...weitere] = [p.einheit, ...p.gruppe].map((z) => ({ source: z.source, garminDetail: detail(z.id) }));
+    return nennungDerEinheit(fuehrend, weitere);
+  };
+  let nennung = nennungMit(() => null);
   try {
     const ids = [p.einheit.id, ...p.gruppe.map((g) => g.id).filter((id) => id !== p.einheit.id)];
     const { getBildDetails } = await import("./repo");
     const frisch = await getBildDetails(p.userId, ids);
+    nennung = nennungMit((id) => frisch.get(id)?.garminDetail);
     // Das Detail der Zeile, deren Zahlen oben stehen; fehlt es,
     // das ihres Zwillings — Runden und Zonen sind dieselben.
-    const detail: GarminActivityDetail | null =
-      frisch.get(p.einheit.id)?.garminDetail ?? ids.map((id) => frisch.get(id)?.garminDetail ?? null).find((d) => d != null) ?? null;
+    // Steht an der Zeile erst die Meldung der Uhr, geht eine Aufzeichnung vor.
+    const details = ids.map((id) => frisch.get(id)?.garminDetail ?? null);
+    const detail: GarminActivityDetail | null = details.find(hatAufzeichnung) ?? details.find((d) => d != null) ?? null;
     const serien = new Map(ids.map((id) => [id, frisch.get(id)?.workoutSeries ?? null]));
 
     const e = p.einheit;
@@ -117,6 +129,7 @@ export async function bildNachEinheit(p: {
     const { kurven, dauerSek } = kurvenAusVerlauf(verlauf, classifySport(e.type));
     const daten = bildDaten({
       einheit: e,
+      nennung,
       detail,
       route: p.route,
       kurven,
@@ -131,5 +144,6 @@ export async function bildNachEinheit(p: {
   }
   // Rueckfall: das Streckenbild wie bis zum 24.10.2026.
   const strecke = p.route ? await routeAlsPng(p.route) : null;
-  return strecke ? { bild: strecke, art: "strecke" } : null;
+  const bild = strecke && nennung ? await mitQuellenzeile(strecke, nennung) : strecke;
+  return bild ? { bild, art: "strecke" } : null;
 }

@@ -12,6 +12,7 @@
 import { useState } from "react";
 import { speichereKoerper } from "@/lib/einrichtenActions";
 import { ZyklusSchalter } from "@/components/profil/Schalter";
+import GarminNennung from "@/components/GarminNennung";
 import EssplanAngaben from "@/components/ernaehrung/EssplanAngaben";
 import type { ErnaehrungVorlieben } from "@/db/schema";
 import Navigation from "./Navigation";
@@ -25,6 +26,7 @@ export default function SchrittKoerper({
   heightCm,
   sex,
   weightKg,
+  gewichtVonGarmin,
   zyklusErteiltAm,
   essplanVersandtag,
   ernaehrungVorlieben,
@@ -34,6 +36,8 @@ export default function SchrittKoerper({
   heightCm: number | null;
   sex: string | null;
   weightKg: number | null;
+  /** Das vorbelegte Gewicht kam von Garmin — dann steht die Quelle am Feld, solange er es nicht aendert. */
+  gewichtVonGarmin: boolean;
   zyklusErteiltAm: Date | string | null;
   essplanVersandtag: string | null;
   ernaehrungVorlieben: ErnaehrungVorlieben | null;
@@ -113,6 +117,7 @@ export default function SchrittKoerper({
             onBlur={() => void gewichtF.sichere()}
             className={FELD}
           />
+          <GarminNennung text={gewichtVonGarmin && weightKg != null && koerperZahl(gewicht) === weightKg ? "von Garmin" : null} className="mt-1" />
         </div>
         <div>
           <div className="mb-1 flex items-baseline justify-between gap-3">

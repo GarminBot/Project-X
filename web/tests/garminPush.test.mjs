@@ -81,7 +81,7 @@ test("Einheit und Aufzeichnung: gespeichert, ausgewertet, der Eingang ist danach
   const userId = await konto(t, g);
   const geholt = garminDateien(baueLauf());
   // Die Datei steht VOR der Einheit — Garmin verspricht keine Reihenfolge.
-  assert.deepEqual(await nimmPushAn({ activityFiles: [datei(g, 501)], activities: [lauf(g, 501)], moveIQActivities: [{ userId: g }] }), [userId]);
+  assert.deepEqual(await nimmPushAn({ activityFiles: [datei(g, 501)], activities: [lauf(g, 501)], activityDetails: [{ userId: g }] }), [userId]);
   assert.equal((await wartend(userId)).length, 2, "nicht genutzte Arten werden nicht gespeichert");
 
   const erg = await verarbeiteEingang({ userId });
@@ -457,4 +457,200 @@ test("die Adresse nimmt nur an, was von Garmin kommt, und antwortet vor dem Rech
   delete process.env.GARMIN_PUSH_SECRET;
   assert.equal((await push(rumpf)).status, 503);
   process.env.GARMIN_PUSH_SECRET = vorher;
+});
+
+// ── Alles, was Garmin sonst noch schickt ────────────────────────────────────
+
+/** Mitternacht am 20.12. in Zuerich, in Weltzeit. */
+const MITTERNACHT = Date.parse("2026-12-19T23:00:00Z") / 1000;
+const schnappschuss = async (userId, date = "2026-12-20") =>
+  (await db.select().from(garminMetrics).where(and(eq(garminMetrics.userId, userId), eq(garminMetrics.date, date))))[0]?.payload;
+const senden = async (userId, push) => {
+  await nimmPushAn(push);
+  return verarbeiteEingang({ userId, fristMs: 30_000 });
+};
+
+test("Geraet, Hoechstpuls und Kalorien stehen vor der Aufzeichnung da, und die behaelt danach recht", async (t) => {
+  const g = `g-${eindeutig()}`;
+  const userId = await konto(t, g);
+  const mehr = { deviceName: "Garmin Testuhr 1", maxHeartRateInBeatsPerMinute: 169, averageRunCadenceInStepsPerMinute: 168, activeKilocalories: 150 };
+  await senden(userId, { activities: [lauf(g, 540, mehr)] });
+  let [a] = await einheiten(userId);
+  assert.deepEqual(a.garminDetail, { geraet: "Garmin Testuhr 1", maxHr: 169, trittfrequenz: 168, kalorien: 150, nurZusammenfassung: true });
+  assert.deepEqual([a.calories, a.garminDetailAt], [150, null], "die Aufzeichnung steht noch aus");
+
+  garminDateien(baueLauf());
+  await senden(userId, { activityFiles: [datei(g, 540)] });
+  const werte = (d) => [d.geraet, d.maxHr, d.nurZusammenfassung, d.trainingseffektAerob, d.runden.length];
+  [a] = await einheiten(userId);
+  assert.deepEqual(werte(a.garminDetail), ["Garmin Testuhr 1", 171, undefined, 3.2, 2]);
+  // Dieselbe Meldung kommt noch einmal, etwa weil er die Einheit umbenannt hat.
+  await senden(userId, { manuallyUpdatedActivities: [lauf(g, 540, { ...mehr, maxHeartRateInBeatsPerMinute: 200, activityName: "Neu" })] });
+  [a] = await einheiten(userId);
+  assert.equal(a.title, "Neu");
+  assert.deepEqual(werte(a.garminDetail), ["Garmin Testuhr 1", 171, undefined, 3.2, 2]);
+});
+
+test("TCX und GPX werden gelesen wie die Datei der Uhr, ein fremdes Format wird gar nicht erst geholt", async (t) => {
+  const punkte = Array.from({ length: 601 }, (_, i) => ({ zeit: new Date(T0.getTime() + i * 1000).toISOString(), lat: 47.37 + i * 0.00003, m: i * 3, puls: 130 + Math.round((40 * i) / 600) }));
+  const tcx = `<?xml version="1.0"?><TrainingCenterDatabase><Activities><Activity Sport="Running"><Lap StartTime="${T0.toISOString()}"><TotalTimeSeconds>600</TotalTimeSeconds><DistanceMeters>1800</DistanceMeters><Track>${punkte
+    .map((p) => `<Trackpoint><Time>${p.zeit}</Time><Position><LatitudeDegrees>${p.lat}</LatitudeDegrees><LongitudeDegrees>8.54</LongitudeDegrees></Position><DistanceMeters>${p.m}</DistanceMeters><HeartRateBpm><Value>${p.puls}</Value></HeartRateBpm></Trackpoint>`)
+    .join("")}</Track></Lap></Activity></Activities></TrainingCenterDatabase>`;
+  const gpx = `<?xml version="1.0"?><gpx><trk><type>running</type><trkseg>${punkte
+    .map((p) => `<trkpt lat="${p.lat}" lon="8.54"><ele>400</ele><time>${p.zeit}</time><extensions><TrackPointExtension><hr>${p.puls}</hr></TrackPointExtension></extensions></trkpt>`)
+    .join("")}</trkseg></trk></gpx>`;
+  for (const [id, fileType, inhalt] of [[541, "TCX", tcx], [542, "GPX", gpx]]) {
+    const g = `g-${eindeutig()}`;
+    const userId = await konto(t, g, { profil: { performanceSettings: { lthrRun: 168 } } });
+    garminDateien(new TextEncoder().encode(inhalt));
+    await senden(userId, { activities: [lauf(g, id)], activityFiles: [datei(g, id, { fileType })] });
+    const [a] = await einheiten(userId);
+    assert.ok(a.garminDetailAt && a.route.punkte > 10, `${fileType}: Strecke`);
+    assert.ok(a.garminDetail.zonenMinuten.reduce((s, z) => s + z.minuten, 0) >= 9, `${fileType}: Zonen`);
+    assert.ok(a.workoutSeries.reihen.heartRate.length >= 600, `${fileType}: Verlauf`);
+    assert.equal(a.garminDetail.maxHr, 170, fileType);
+  }
+  const g = `g-${eindeutig()}`;
+  const userId = await konto(t, g);
+  const geholt = garminDateien(new Uint8Array([1]));
+  await senden(userId, { activities: [lauf(g, 543)], activityFiles: [datei(g, 543, { fileType: "XYZ" })] });
+  assert.equal(geholt.length, 0);
+  assert.ok((await einheiten(userId))[0].garminDetailAt, "es kommt nichts mehr, auf das jemand wartet");
+});
+
+test("jede Gesundheitsart kommt an und verdraengt keine andere", async (t) => {
+  const g = `g-${eindeutig()}`;
+  const userId = await konto(t, g);
+  const ort = { userId: g, startTimeInSeconds: MITTERNACHT, startTimeOffsetInSeconds: 3600 };
+  const tag = { ...ort, calendarDate: "2026-12-20" };
+  const gemessen = { userId: g, measurementTimeInSeconds: MITTERNACHT + 8 * 3600, measurementTimeOffsetInSeconds: 3600 };
+  const viertel = (wert) => Object.fromEntries(Array.from({ length: 96 }, (_, i) => [i * 900, wert]));
+  const jeArt = {
+    sleeps: [{ ...tag, durationInSeconds: 27_000, deepSleepDurationInSeconds: 5000, validation: "ENHANCED_FINAL", naps: [{ napStartTimeInSeconds: MITTERNACHT + 13 * 3600, napOffsetInSeconds: 3600, napDurationInSeconds: 1500 }] }],
+    dailies: [{ ...tag, durationInSeconds: 86_400, steps: 9000, stepsGoal: 8000, activeKilocalories: 800, timeOffsetHeartRateSamples: viertel(60) }],
+    hrv: [{ ...tag, lastNightAvg: 61, lastNight5MinHigh: 90, hrvValues: { 0: 60 } }],
+    stressDetails: [{ ...tag, timeOffsetStressLevelValues: viertel(30), timeOffsetBodyBatteryValues: { 0: 50, 25_200: 88, 54_000: 44 } }],
+    userMetrics: [{ ...tag, vo2Max: 52 }],
+    bodyComps: [{ ...gemessen, weightInGrams: 71_500, muscleMassInGrams: 33_000 }],
+    epochs: [{ ...ort, startTimeInSeconds: MITTERNACHT + 8 * 3600, activityType: "WALKING", steps: 900, activeTimeInSeconds: 600 }],
+    pulseox: [{ ...tag, onDemand: true, timeOffsetSpo2Values: { 36_000: 97 } }],
+    allDayRespiration: [{ ...ort, timeOffsetEpochToBreaths: viertel(14) }],
+    healthSnapshot: [{ ...tag, summaries: [{ summaryType: "heart_rate", avgValue: 58 }] }],
+    skinTemp: [{ ...tag, avgDeviationCelsius: 0.4 }],
+    breathingVariations: [{ ...tag, variation: "FEW" }],
+    bloodPressures: [{ ...gemessen, systolic: 128, diastolic: 79, pulse: 60 }, { ...gemessen, measurementTimeInSeconds: MITTERNACHT + 20 * 3600, systolic: 124, diastolic: 76 }],
+    hydration: [{ ...tag, fluidIntakeInML: 1500 }],
+    nutrition: [{ ...tag, dailyNutritionIntake: { kiloCalories: 2100, proteinInGrams: 120, carbsInGrams: 260, fatInGrams: 60 } }],
+    moveIQActivities: [{ ...tag, startTimeInSeconds: MITTERNACHT + 12 * 3600, offsetInSeconds: 3600, durationInSeconds: 1200, activityType: "Walking" }],
+  };
+  const { GENUTZTE_ARTEN } = await import("../lib/garminPush.ts");
+  const andere = ["activities", "manuallyUpdatedActivities", "activityFiles", "mct", "deregistrations", "userPermissionsChange"];
+  assert.deepEqual(Object.keys(jeArt).sort(), [...GENUTZTE_ARTEN].filter((a) => !andere.includes(a)).sort(), "eine genutzte Art hat hier kein Beispiel");
+  // Einzeln und in dieser Reihenfolge, wie Garmin sie schickt: nie alles auf einmal.
+  for (const [art, liste] of Object.entries(jeArt)) assert.equal((await senden(userId, { [art]: liste })).gespeichert, 1, art);
+  assert.equal((await wartend(userId)).length, 0);
+  assert.equal((await einheiten(userId)).length, 0, "nichts davon ist ein Training");
+
+  const p = await schnappschuss(userId);
+  assert.deepEqual([p.steps, p.vo2maxRunning, p.weightKg, p.muskelKg, p.hydrationMl], [9000, 52, 71.5, 33, 1500]);
+  assert.deepEqual(
+    { ...p.tag, momentaufnahmen: p.tag.momentaufnahmen.length, blutdruck: p.tag.blutdruck.length },
+    {
+      schrittziel: 8000, aktivKcal: 800, hrvHoechst: 90, batterieJetzt: { um: "15:00", wert: 44 }, spo2Einzeln: [{ um: "10:00", wert: 97 }], hautAbweichungC: 0.4, atemVariation: "few",
+      nickerchen: [{ um: "13:00", minuten: 25 }], nacht: p.tag.nacht, erkannt: [{ um: "12:00", minuten: 20, art: "Walking" }], essen: { kcal: 2100, kh: 260, eiweiss: 120, fett: 60, mahlzeiten: [] }, momentaufnahmen: 1, blutdruck: 2,
+    },
+  );
+  assert.deepEqual(Object.keys(p.verlauf).sort(), ["aktiveMin", "atmung", "bodyBattery", "hrv", "puls", "schritte", "stress"]);
+
+  const [h] = await db.select().from(healthMetrics).where(and(eq(healthMetrics.userId, userId), eq(healthMetrics.source, "Garmin")));
+  assert.deepEqual([h.sleepHours, h.hrv, h.bodyBattery, h.weightKg, h.activeKcal], [7.5, 61, 88, 71.5, 800]);
+  assert.deepEqual(h.tagesDetail.blutdruck, { sys: 124, dia: 76 }, "die letzte Messung des Tages");
+  assert.equal(h.stressScore, null, "Garmins Stress ist nicht die Antwort auf „wie gestresst fuehlst du dich“");
+
+  // Der Verlauf ist gross und wird nur gelesen, wenn jemand nach dem Tag fragt.
+  const { getGarminSnapshots } = await import("../lib/repo.ts");
+  const [zeile] = await getGarminSnapshots(userId, 30, "2026-12-21");
+  assert.equal(zeile.payload.verlauf, undefined);
+  assert.equal(zeile.payload.tag.schrittziel, 8000);
+});
+
+test("Essen und Trinken aus Garmin Connect: eine Bilanz je Tag, und geloescht ist geloescht", async (t) => {
+  const g = `g-${eindeutig()}`;
+  const userId = await konto(t, g);
+  const { meals: mealsTable } = await import("../db/schema.ts");
+  const mahlzeiten = () => db.select().from(mealsTable).where(eq(mealsTable.userId, userId));
+  const essen = (kiloCalories) => ({ userId: g, calendarDate: "2026-12-20", dailyNutritionIntake: { kiloCalories, proteinInGrams: kiloCalories / 20 } });
+  await senden(userId, { nutrition: [essen(600)] });
+  await senden(userId, { nutrition: [essen(1900)] });
+  assert.deepEqual((await mahlzeiten()).map((m) => [m.source, m.calories]), [["Garmin", 1900]]);
+  await senden(userId, { nutrition: [essen(0)], hydration: [{ userId: g, calendarDate: "2026-12-20", fluidIntakeInML: 0 }] });
+  assert.equal((await mahlzeiten()).length, 0);
+  const p = await schnappschuss(userId);
+  assert.deepEqual([p.tag.essen, p.hydrationMl], [undefined, 0]);
+});
+
+test("Zyklus: ohne Einwilligung liegt er nirgends, auch nicht im Eingang", async (t) => {
+  const { getZyklusMarker, getZyklusTage, setzeZyklusEinwilligung, upsertHealthMetrics } = await import("../lib/repo.ts");
+  const { shiftIsoDate, todayIsoZurich } = await import("../lib/time.ts");
+  const g = `g-${eindeutig()}`;
+  const userId = await konto(t, g);
+  const beginn = shiftIsoDate(todayIsoZurich(), -6);
+  const z = (mehr = {}) => ({ userId: g, summaryId: "z", periodStartDate: beginn, dayInCycle: 7, currentPhaseType: "FOLLICULAR", isPredictedCycle: false, fertileWindowStart: 11, pregnancySnapshot: {}, ...mehr });
+  assert.deepEqual(await nimmPushAn({ mct: [z()] }), []);
+  assert.equal((await wartend(userId)).length, 0);
+
+  // Widerrufen, waehrend noch etwas wartet.
+  await setzeZyklusEinwilligung(userId, true);
+  await nimmPushAn({ mct: [z()] });
+  assert.equal((await wartend(userId)).length, 1);
+  await setzeZyklusEinwilligung(userId, false);
+  assert.equal((await wartend(userId)).length, 0);
+
+  await setzeZyklusEinwilligung(userId, true);
+  await senden(userId, { mct: [z()] });
+  assert.deepEqual(await getZyklusTage(userId), [{ date: beginn, fluss: "unbekannt" }]);
+  // Sie verschiebt den Beginn um einen Tag: es bleibt EINE Periode.
+  const frueher = shiftIsoDate(beginn, -1);
+  await senden(userId, { mct: [z({ periodStartDate: frueher, dayInCycle: 8 })] });
+  assert.deepEqual(await getZyklusTage(userId), [{ date: frueher, fluss: "unbekannt" }]);
+  // Eine Vorhersage ist keine Blutung.
+  await senden(userId, { mct: [z({ periodStartDate: beginn, isPredictedCycle: true })] });
+  assert.deepEqual(await getZyklusTage(userId), [{ date: frueher, fluss: "unbekannt" }]);
+  // Wer die Staerke anderswo eintraegt, behaelt sie.
+  await upsertHealthMetrics(userId, "Apple Health", [{ date: frueher, menstrualFlow: "stark" }]);
+  assert.deepEqual(await getZyklusTage(userId), [{ date: frueher, fluss: "stark" }]);
+
+  await senden(userId, { mct: [z({ currentPhaseType: "FIRST_TRIMESTER", pregnancySnapshot: { dueDate: shiftIsoDate(beginn, 270), bloodGlucoseList: [{ wert: 5 }] } })] });
+  const marker = await getZyklusMarker(userId);
+  assert.deepEqual([marker.schwanger, marker.quellen], [true, ["Garmin"]]);
+  await senden(userId, { mct: [z({ periodStartDate: beginn, isPredictedCycle: true })] });
+  const danach = await getZyklusMarker(userId);
+  assert.deepEqual([danach.schwanger, danach.schwangerBis < todayIsoZurich()], [false, true], "vorbei, und der Coach weiss noch davon");
+
+  await setzeZyklusEinwilligung(userId, false);
+  const { healthkitSamples } = await import("../db/schema.ts");
+  assert.equal((await db.select().from(healthkitSamples).where(eq(healthkitSamples.userId, userId))).length, 0);
+  assert.deepEqual(await getZyklusTage(userId), []);
+});
+
+test("Trennen nimmt mit, was von Garmin ausserhalb der Einheiten und Tageswerte liegt, und nur das", async (t) => {
+  const { setzeZyklusEinwilligung } = await import("../lib/repo.ts");
+  const { trenneVerbindung } = await import("../lib/verbindungTrennen.ts");
+  const { healthkitSamples, meals: mealsTable } = await import("../db/schema.ts");
+  const g = `g-${eindeutig()}`;
+  const userId = await konto(t, g);
+  await setzeZyklusEinwilligung(userId, true);
+  await senden(userId, {
+    nutrition: [{ userId: g, calendarDate: "2026-12-20", dailyNutritionIntake: { kiloCalories: 1900 } }],
+    mct: [{ userId: g, periodStartDate: "2026-11-01", dayInCycle: 50, currentPhaseType: "FIRST_TRIMESTER", pregnancySnapshot: { dueDate: "2027-08-08" } }],
+  });
+  await db.insert(healthkitSamples).values({ userId, hkUuid: `apple-${eindeutig()}`, family: "category", type: "HKCategoryTypeIdentifierLactation", startAt: new Date(), endAt: new Date(), sourceName: "Health" });
+  await db.insert(mealsTable).values({ userId, dish: "Znacht", calories: 700, protein: 30, carbs: 80, fat: 20, source: "Telegram", verdict: "passt", tip: "" });
+  const abgemeldet = [];
+  globalThis.fetch = async (url, init) => (abgemeldet.push(`${init?.method ?? "GET"} ${new URL(String(url)).pathname}`), new Response(null, { status: 204 }));
+  await trenneVerbindung(userId, "garmin");
+  assert.ok(abgemeldet.includes("DELETE /partner-gateway/rest/user/registration"));
+  assert.deepEqual((await db.select().from(healthkitSamples).where(eq(healthkitSamples.userId, userId))).map((s) => s.sourceName), ["Health"]);
+  assert.deepEqual((await db.select().from(mealsTable).where(eq(mealsTable.userId, userId))).map((m) => m.source), ["Telegram"]);
+  assert.equal((await db.select().from(garminMetrics).where(eq(garminMetrics.userId, userId))).length, 0);
 });

@@ -37,6 +37,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type RGB }
 import type { EssplanInhalt, EssplanTag } from "@/db/schema";
 import { datumKurz, literText, MAHLZEIT_NAMEN, planPersonen, zubereitungHinweis, type GespeicherterPlan } from "./essplan";
 import { PDF_NAMEN, zeitraumKurz, type PdfArt } from "./essplanDatei";
+import { EIGENE_ANGABEN, GARMIN, KEINE_QUELLEN, ausGarminDaten, vereineQuellen, type Quellen } from "./garminNennung";
 
 // ── ZEICHEN ─────────────────────────────────────────────────────────────────
 
@@ -459,11 +460,14 @@ export function planTitel(start: string, personen: number): string {
   return personen > 1 ? `Essensplan für ${personen} Personen · ${zeitraumKurz(start)}` : `Essensplan ${zeitraumKurz(start)}`;
 }
 
-export function planUntertitel(proteinZielG: number | null, personen: number): string {
+/** `quellen` aus der Grundlage: Energie und Mengen sind auch aus Garmins Messwerten gerechnet, und jede Seite sagt das (lib/garminNennung.ts). */
+export function planUntertitel(proteinZielG: number | null, personen: number, quellen?: Quellen): string {
+  const garmin = ausGarminDaten(vereineQuellen(EIGENE_ANGABEN, quellen ?? KEINE_QUELLEN));
   return [
     "Abgestimmt auf dein Training.",
     personen > 1 ? `Mengen für ${personen} Personen.` : null,
     proteinZielG != null ? `Proteinziel ${proteinZielG} g pro Tag${personen > 1 ? " (für dich)" : ""}.` : null,
+    garmin ? `Gerechnet ${druckbar(garmin)}.` : null,
   ]
     .filter(Boolean)
     .join(" ");
@@ -600,7 +604,11 @@ function zeichneEssensplan(doc: PDFDocument, f: Schriften, plan: GespeicherterPl
   };
   const a = ordneKarten(baue, W, inhaltHoehe);
   const titel = planTitel(plan.start, personen);
-  const untertitel = planUntertitel(plan.grundlage.proteinZielG, personen);
+  // Zwei lange Geraetenamen koennen breiter sein als die Seite: dann ohne
+  // Modell, statt am Rand abgeschnitten.
+  const mitQuellen = (q?: Quellen) => planUntertitel(plan.grundlage.proteinZielG, personen, q);
+  const mitModell = mitQuellen(plan.grundlage.quellen);
+  const untertitel = miss(mitModell, 8, "normal") <= W - 2 * PLAN.rand ? mitModell : mitQuellen({ garmin: [GARMIN], andere: true });
 
   const farbeVon: Record<KartenStil, RGB> = {
     kopf: F.rotDunkel,

@@ -29,6 +29,7 @@ import { dispatchProactiveCheck } from "@/lib/proactive";
 import { baldFuerKarte, verbindungsStatusFuer, verbundeneQuellen } from "@/lib/verbindungsStatus";
 import { classifySport } from "@/lib/trainingLoad";
 import { eingabenAusHistorie } from "@/lib/levelRule";
+import { ausGarminDaten, GARMIN, quellenDerEinheiten } from "@/lib/garminNennung";
 import { berechneTrainingsRealitaet } from "@/lib/trainingsRealitaet";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import { SPORTS } from "@/lib/framework";
@@ -212,6 +213,7 @@ async function Inhalt({
           heightCm={profile.heightCm}
           sex={profile.sex}
           weightKg={gewicht?.weightKg ?? null}
+          gewichtVonGarmin={gewicht?.quelle === GARMIN}
           zyklusErteiltAm={profile.cycleConsentAt}
           essplanVersandtag={profile.essplanVersandtag}
           ernaehrungVorlieben={profile.ernaehrungVorlieben}
@@ -221,13 +223,18 @@ async function Inhalt({
 
     case "sport": {
       const gewaehlt = schrittErledigt(gespeichert, "sport") || profile.sport !== "laufsport" ? profile.sport : null;
-      let vorschlag: { sport: string; label: string; anzahl: number } | null = null;
+      let vorschlag: { sport: string; label: string; anzahl: number; nennung: string | null } | null = null;
       if (!gewaehlt) {
-        const activities = await getActivities(userId, 200);
         const grenze = shiftIsoDate(heute, -90);
-        const buckets = activities.filter((a) => a.date >= grenze).map((a) => classifySport(a.type));
-        const v = sportVorschlag(buckets);
-        if (v) vorschlag = { sport: v.sport, label: SPORTS.find((s) => s.id === v.sport)?.label ?? v.sport, anzahl: v.anzahl };
+        const activities = (await getActivities(userId, 200)).filter((a) => a.date >= grenze);
+        const v = sportVorschlag(activities.map((a) => classifySport(a.type)));
+        if (v)
+          vorschlag = {
+            sport: v.sport,
+            label: SPORTS.find((s) => s.id === v.sport)?.label ?? v.sport,
+            anzahl: v.anzahl,
+            nennung: ausGarminDaten(quellenDerEinheiten(activities)),
+          };
       }
       return (
         <SchrittSport
@@ -259,6 +266,8 @@ async function Inhalt({
             einheitenProWoche: historie.einheitenProWoche != null ? Math.round(historie.einheitenProWoche * 2) / 2 : null,
             wochenStunden: historie.wochenStunden ?? null,
           }}
+          // Dieselben acht Wochen, aus denen eingabenAusHistorie rechnet.
+          nennung={ausGarminDaten(quellenDerEinheiten(activities.filter((a) => a.date >= shiftIsoDate(heute, -56))))}
           distanzOptionen={distanzOptionenFuer(profile.sport)}
           pauseWochen={
             profile.fundament?.quelle === "einrichtung" && profile.fundament.art === "wiedereinstieg" ? (profile.fundament.pauseWochen ?? null) : null
@@ -348,7 +357,7 @@ async function Inhalt({
       const koerper = [
         profile.birthYear ? `Jahrgang ${profile.birthYear}` : null,
         profile.heightCm ? `${profile.heightCm} cm` : null,
-        gewicht?.weightKg != null ? `${gewicht.weightKg} kg` : null,
+        gewicht?.weightKg != null ? `${gewicht.weightKg} kg${gewicht.quelle === GARMIN ? " von Garmin" : ""}` : null,
         profile.sex === "m" ? "männlich" : profile.sex === "w" ? "weiblich" : null,
       ].filter(Boolean);
       const zeilen: Zeile[] = [
