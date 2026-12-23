@@ -46,10 +46,13 @@ export async function nimmNaechste(userId: string): Promise<EingangsZeile | null
     .orderBy(sql`(${garminPushEingang.art} = 'activityFiles')`, asc(garminPushEingang.empfangenAm))
     .limit(1)
     .for("update", { skipLocked: true });
+  // "=" und nicht "in": bei "in" fuehrt Postgres die Auswahl je nach Plan fuer
+  // jede Zeile neu aus. Dann reserviert EIN Griff alle wartenden Zeilen, heraus
+  // kommt nur die erste, und die uebrigen stehen sechs Minuten still.
   const [zeile] = await db
     .update(garminPushEingang)
     .set({ beanspruchtAm: sql`now()` })
-    .where(inArray(garminPushEingang.id, kandidat))
+    .where(sql`${garminPushEingang.id} = ${kandidat}`)
     .returning();
   return zeile ?? null;
 }
