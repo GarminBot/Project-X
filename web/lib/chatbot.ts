@@ -54,6 +54,7 @@ import {
   zaehleAufruf,
 } from "./coachTools";
 import { mitBeilagen } from "./chatMarker";
+import { neuErzeugen, notfassung } from "./ausgabeFilter";
 import { begrenzeVerlauf, toAlternatingMessages } from "./conversation";
 import { WERKZEUG_AUSFALL_HINWEIS } from "./coach";
 import { schlussErinnerung, stilFuer, stilSuffix } from "./coachStil";
@@ -778,18 +779,21 @@ ${ernaehrungOut.text}</jetzt>` },
             liste: normalisiereBeschwerden((await getAthleteProfile(userId)).beschwerden),
             heute: todayIsoZurich(),
           }));
-      if (!nachgefasst && (planOffen || essOffen || skelett || speicher || phase || beschwerde)) {
+      // Und ein VERDORBENER Text (R-141, 23.12.2026): fremde Schriftzeichen oder ein
+      // hingeschriebener Werkzeug-Aufruf. Er geht nie hinaus, das Modell schreibt neu.
+      const ausgabe = nachgefasst ? null : neuErzeugen(rundenText, userText);
+      if (!nachgefasst && (planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe)) {
         nachgefasst = true;
         // += statt =: eine Runde, die eine gerissene Frist schon dazugab,
         // darf das Nachfassen nicht wieder wegnehmen.
         extraRunden += 1;
         turnLog.nachgefasst = true;
-        turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett, speicher, phase, beschwerde });
-        vorNachfassen = rundenText;
+        turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe });
+        vorNachfassen = notfassung(rundenText, userText);
         werkzeugeBeimHinweis = turnLog.tools.length;
         currentMessages = appendUserNote(
           [...currentMessages, { role: "assistant", content: msg.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
-          nachfassNotiz({ planOffen, essGrund, skelett, speicher, phase, beschwerde }),
+          nachfassNotiz({ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe }),
         );
         continue;
       }
@@ -800,7 +804,8 @@ ${ernaehrungOut.text}</jetzt>` },
         if (nach.unveraendert) turnLog.nachfassUnveraendert = true;
         rundenText = nach.text;
       }
-      reply += rundenText;
+      // Auch die zweite Fassung verdorben: der lesbare Rest, oder der Abschluss-Aufruf unten.
+      reply += notfassung(rundenText, userText);
       toolsPending = false;
       break;
     }
@@ -940,6 +945,7 @@ ${ernaehrungOut.text}</jetzt>` },
   // sie als leerer Text-Block Teil des Kontexts jeder weiteren Anfrage
   // wird — genau das ist einmal live passiert und mit einer DB-Bereinigung
   // behoben worden.
+  reply = notfassung(reply, userText);
   // Auch hier NIE leer bleiben — aber ehrlich statt beschwichtigend: das
   // frühere "Alles klar." liess den Athleten glauben, seine Anweisung sei
   // ausgeführt worden, obwohl gar nichts passiert war.

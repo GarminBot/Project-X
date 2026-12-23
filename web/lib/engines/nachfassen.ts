@@ -29,12 +29,17 @@
 // abgelehnt hat ("Erledigt — 1:15 ist hinterlegt"). Erkannt in
 // lib/engines/speicherBehauptung.ts, geprueft gegen den gespeicherten Stand
 // (pruefeSpeicherBehauptung unten).
+//
+// Seit dem 23.12.2026 auch ein VERDORBENER Text (R-141, lib/ausgabeFilter.ts):
+// fremde Schriftzeichen oder ein hingeschriebener Werkzeug-Aufruf. Dann gibt es
+// kein UNVERAENDERT — die vorige Antwort geht auf keinen Fall hinaus.
 
 import { phasenNachfassHinweis, phasenWiderspruch, type FundamentStand, type PhasenWiderspruch } from "./phasenBehauptung";
 import { behauptetSportpause, beschwerdeGrund, beschwerdeNachfassHinweis, beschwerdeWiderspruch, nenntDiagnose, type BeschwerdeWiderspruch } from "./beschwerdeBehauptung";
 import type { Beschwerde } from "@/db/schema";
 import type { Wiedereinstieg } from "../wiedereinstieg";
 import type { TrainingSkeleton } from "@/db/schema";
+import { neuErzeugenHinweis, type NeuBefund } from "../ausgabeFilter";
 import { ESS_BEHAUPTUNG_NACHFASSEN, ESS_NACHFASSEN, type EssNachfassGrund } from "./essAbsicht";
 import { PLAN_BEHAUPTUNG_NACHFASSEN, PLAN_NACHFASSEN, type PlanNachfassGrund } from "./planAbsicht";
 import { skelettNachfassHinweis, skelettWiderspruch, type SkelettWiderspruch } from "./skelettBehauptung";
@@ -94,6 +99,8 @@ type NachfassAnlass = {
   speicher?: SpeicherWiderspruch | null;
   /** Die Antwort erklaert eine Sportart ohne Eintrag fuer pausiert oder nennt eine Diagnose (pruefeBeschwerdeBehauptung). */
   beschwerde?: BeschwerdeWiderspruch | null;
+  /** Die Antwort ist verdorben und muss neu geschrieben werden (neuErzeugen in lib/ausgabeFilter.ts). */
+  ausgabe?: NeuBefund | null;
 };
 
 /** Der ganze Nachsatz fuer die Runde. */
@@ -105,7 +112,7 @@ export function nachfassNotiz(p: NachfassAnlass): string {
     p.speicher ? speicherNachfassHinweis(p.speicher) : "",
     p.phase ? phasenNachfassHinweis(p.phase) : "",
     p.beschwerde ? beschwerdeNachfassHinweis(p.beschwerde) : "",
-    NACHFASS_SCHLUSS,
+    p.ausgabe ? `${neuErzeugenHinweis(p.ausgabe)} Schreib dem Athleten nie ueber diesen Hinweis.` : NACHFASS_SCHLUSS,
   ]
     .filter(Boolean)
     .join("\n");
@@ -120,6 +127,7 @@ export function nachfassGrund(p: NachfassAnlass): string {
     p.speicher ? speicherGrund(p.speicher) : "",
     p.phase ? "phase" : "",
     p.beschwerde ? beschwerdeGrund(p.beschwerde) : "",
+    p.ausgabe ? `ausgabe-${p.ausgabe.grund}` : "",
   ]
     .filter(Boolean)
     .join("+");
