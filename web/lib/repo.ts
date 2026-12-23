@@ -66,6 +66,7 @@ import type {
   WatchPlan,
   Tagesblock,
   TagesDetail,
+  NachtMeldung,
   Naehrstoffe,
   ErnaehrungVorlieben,
   EssplanSpur,
@@ -84,6 +85,7 @@ import { wettkampfSchluessel } from "./engines/wettkampf";
 import {
   ersteMit,
   fuehreGesundheitsTageZusammen,
+  ohneGemeldeteNacht,
   type HealthTag as MergeHealthTag,
 } from "./healthMerge";
 import { filtereUnplausible, type VerworfenerWert } from "./healthLimits";
@@ -197,6 +199,8 @@ export type AthleteProfile = {
   essenHinweise: EssenHinweise;
   morningBriefingEnabled: boolean;
   morningBriefingTime: string;
+  /** Spaetester Zeitpunkt des Morgenberichts (HH:MM), null = Vorgabe (lib/engines/wake.ts). */
+  morningBriefingLatest: string | null;
   morningBriefingLastSentDate: string | null;
   // Nur lesend, fuer die Zustandszeile auf /profil und /admin
   // (lib/briefingLage.ts). Die Spalten kommen ohnehin aus dem select() —
@@ -336,6 +340,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     probezeitFreiBis: profile.probezeitFreiBis ?? null,
     morningBriefingEnabled: profile.morningBriefingEnabled,
     morningBriefingTime: profile.morningBriefingTime,
+    morningBriefingLatest: profile.morningBriefingLatest ?? null,
     morningBriefingLastSentDate: profile.morningBriefingLastSentDate,
     morningBriefingClaimedAt: profile.morningBriefingClaimedAt ?? null,
     proactiveLastRun: profile.proactiveLastRun ?? null,
@@ -435,6 +440,7 @@ export async function updateAthleteProfile(
     essenHinweise: EssenHinweise;
     morningBriefingEnabled: boolean;
     morningBriefingTime: string;
+    morningBriefingLatest: string | null;
     // performanceSettings fehlt hier ABSICHTLICH (seit 17.10.2026): wer die
     // Leistungsschwellen schreibt, nimmt aendereLeistungsschwellen. Ueber
     // diesen Weg las jeder Aufrufer vorher das Profil und schrieb das ganze
@@ -2610,7 +2616,12 @@ export async function deleteManualHealthMetric(userId: string, dateIso: string):
  * Fuer die Aufwach-Pruefung: dort zaehlt der WERT, nicht nur ob es einen gibt
  * — ein waehrend der Nacht wachsender Schlafwert ist noch nicht endgueltig.
  */
-export async function getHealthMetricForDate(userId: string, dateIso: string) {
+export async function getHealthMetricForDate(
+  userId: string,
+  dateIso: string,
+  /** `roh`: auch wenn er gesagt hat, die Nacht fehle (nur lib/nachtMeldung.ts, fuer den Stand bei der Meldung). */
+  opts: { roh?: boolean } = {},
+) {
   // Über die ganze Quellenkette, nicht nur die führende: liefert die Uhr an
   // diesem Tag keinen Schlaf, ein zweites Gerät aber schon, ist der Athlet
   // trotzdem wach — vorher wartete die Morgennachricht in genau diesem Fall
@@ -2624,7 +2635,8 @@ export async function getHealthMetricForDate(userId: string, dateIso: string) {
   // Feldweise die erste Quelle der Kette mit einem Wert, manuell zuerst —
   // dasselbe Prinzip wie getHealthMetrics. Kein Vergleichsschutz nötig: das
   // ist ein einzelner Tag, keine Reihe.
-  const zeilen = sortiereNachQuelle(rows, (r) => r.source, kette);
+  const sortiert = sortiereNachQuelle(rows, (r) => r.source, kette);
+  const zeilen = opts.roh ? sortiert : ohneGemeldeteNacht(sortiert);
   const sleepRow = ersteMit(zeilen, "sleepHours");
   // Nur ein Gerätewert trägt Status und Phasen — ein von Hand nachgetragener
   // Schlafwert ist per Definition endgültig.
@@ -2647,6 +2659,8 @@ export async function getHealthMetricForDate(userId: string, dateIso: string) {
     // unsere Näherung liegt 4-6 bpm daneben. Ein Wert ohne diese Angabe ist
     // genau die Zutat des 8/100-Fehlers.
     restingHrMethod: rhrRow?.restingHrMethod ?? null,
+    /** «Uhr nicht getragen», «noch nicht die ganze Nacht» — nur gesetzt, solange es gilt. */
+    nachtMeldung: (zeilen.find((r) => r.source === MANUAL_SOURCE)?.tagesDetail?.nachtMeldung as NachtMeldung | undefined) ?? null,
     /**
      * Aus welcher Quelle jeder einzelne Wert stammt — dieselbe Form wie bei
      * getHealthMetrics, damit ein Aufrufer sie nicht zweimal lernen muss.

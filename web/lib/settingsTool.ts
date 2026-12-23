@@ -21,6 +21,8 @@ import { WOCHENTAGE, type FundamentEintrag, type SkelettAusschluss, type Skelett
 import { anweisungsRueckmeldung } from "./anweisungAenderung";
 import { mergeSkelett, mitAusfall, normalisiereSkelett, nurRegelnUndMakroplan, offeneSportBezuege, offeneWochenzahlen, skelettEintragAus, wochenregelSportName, wochenregelText } from "./skeleton";
 import { WOCHENREGEL_MAX } from "./wochenvertrag";
+import { STARTWERTE } from "./startwerte";
+import { istUhrzeit, normalisiereUhrzeit } from "./tagesbloecke";
 import { aeltereVorgaben, normalisiereRegeln, regelText, REGEL_EINHEITEN, REGEL_LAGEN } from "./festeRegeln";
 import { makroWocheText, mergeMakroplan, normalisiereMakroplan } from "./makroplan";
 import { listeAusEingabe } from "./werkzeugListe";
@@ -609,6 +611,7 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       },
       morningBriefingEnabled: { type: "boolean" },
       morningBriefingTime: { type: "string", description: "Fruehester Versand, HH:MM." },
+      morningBriefingLatest: { type: "string", description: "Spaetester Versand, HH:MM — dann auch ohne die Nacht. Leer = Vorgabe." },
       garminAutoPush: { type: "boolean", description: "Neue Einheiten automatisch auf die Uhr, ohne Freigabe auf /plan." },
       indexFingerCm: { type: "number", description: "Zeigefingerlaenge — Referenzmass fuer Portionen auf Essensfotos." },
       // ── TRENNEN, ABER NIE VERBINDEN ──────────────────────────────────────
@@ -676,6 +679,7 @@ export type SettingsToolInput = {
   trainingApproach?: string;
   morningBriefingEnabled?: boolean;
   morningBriefingTime?: string;
+  morningBriefingLatest?: string;
   trainingSkeleton?: unknown[];
   trainingSkeletonEntfernen?: string[];
   trainingSkeletonAufheben?: boolean;
@@ -803,6 +807,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     trainingApproach: TrainingApproach;
     morningBriefingEnabled: boolean;
     morningBriefingTime: string;
+    morningBriefingLatest: string | null;
     indexFingerCm: number | null;
     sourcePriority: string[] | null;
     trainingSkeleton: TrainingSkeleton | null;
@@ -1065,6 +1070,15 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   if (input.morningBriefingTime != null) {
     patch.morningBriefingTime = input.morningBriefingTime;
     changed.push(`Morgen-Briefing-Zeit → ${input.morningBriefingTime}`);
+  }
+  if (input.morningBriefingLatest != null) {
+    const zeit = input.morningBriefingLatest.trim();
+    if (zeit && !istUhrzeit(zeit)) {
+      abgelehnt.push(`"${zeit}" ist keine Uhrzeit (HH:MM) — der spaeteste Zeitpunkt der Morgennachricht ist NICHT gespeichert.`);
+    } else {
+      patch.morningBriefingLatest = zeit ? normalisiereUhrzeit(zeit) : null;
+      changed.push(`Morgen-Briefing spätestens → ${zeit || `Vorgabe (${STARTWERTE.morgenbericht.spaetestens})`}`);
+    }
   }
   // Plausibilitätsgrenze wie beim früheren Telegram-Dialog: ein Zeigefinger
   // ausserhalb dieser Spanne ist ein Tipp- oder Einheitenfehler.

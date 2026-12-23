@@ -20,6 +20,8 @@ import { getWeather, weatherToText } from "./weather";
 import { addCoachMessage, claimNotification, confirmNotification, getHealthMetrics, releaseNotification } from "./repo";
 import { zustellen, zustellwege } from "./deliver";
 import { FORMAT_KURZ } from "./textFormat";
+import { mitFertigerNacht } from "./nachtLage";
+import { todayIsoZurich } from "./time";
 
 export type AlertResult =
   | { sent: false; grund: "kein-alarm" | "kein-messenger" | "schon-gesendet" | "kein-key" | "ausgesetzt" }
@@ -39,7 +41,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
     (await (async () => {
       const [healthDays, cfg] = await Promise.all([getHealthMetrics(userId, HEALTH_CONTEXT_DAYS), ladeEngineSettings()]);
       return detectHealthAlerts(
-        healthDays.map((h) => ({
+        mitFertigerNacht(healthDays, todayIsoZurich()).tage.map((h) => ({
           date: h.date,
           restingHr: h.restingHr,
           restingHrMethod: h.restingHrMethod,

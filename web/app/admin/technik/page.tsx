@@ -76,6 +76,7 @@ import {
   getBackendUeberblick,
   getCoachTurn,
   getConnectionOhneToken,
+  getHealthMetricForDate,
   getLatestGarminSnapshot,
   getProactiveRun,
   getRecentNotifications,
@@ -87,6 +88,11 @@ import { lesePrognoseVerlaufStand } from "@/lib/prognoseVerlauf";
 import { currentTimeIn, shiftIsoDate, todayIsoIn, todayIsoZurich, zonenTeile } from "@/lib/time";
 import { ladeKraftJeWoche, wochenOhneKraft } from "@/lib/wochenvertragKpi";
 import { SCHLAF_TRACKING_TAGE } from "@/lib/geburtstag";
+import { aktivitaetAmMorgen, type NachtStand } from "@/lib/nachtLage";
+import { schlafNorm } from "@/lib/engines/schlafGuete";
+import { MANUAL_SOURCE } from "@/lib/sourcePriority";
+import { APPLE_HEALTH_QUELLE } from "@/lib/syncAnstoss";
+import { STARTWERTE } from "@/lib/startwerte";
 import { leseNutzungsReport } from "@/lib/usage";
 import { bewerte, BUDGET_USD, NOTBREMSE_FAKTOR, NOTBREMSE_USD } from "@/lib/budget";
 import { probezeitAktiv, probezeitLage, probezeitText } from "@/lib/probezeit";
@@ -158,6 +164,13 @@ function quellenLage(a: BackendUeberblick): Lage {
  * sichtbar, NACHDEM zwei Athleten nichts bekommen hatten. Diese Vorschau hätte
  * ihn vorher gezeigt — für jede eingestellte Schwelle, sofort.
  */
+const NACHT_TEXT: Record<NachtStand, string> = {
+  fertig: "fertig",
+  fehlt: "fehlt (Bericht ohne Nachtwerte)",
+  unvollstaendig: "unvollständig (Bericht ohne Nachtwerte)",
+  "ohne-tracking": "kein Schlaf-Tracking",
+};
+
 function morgenVorschau(
   eingabe: {
     sleepHours: number | null;
@@ -168,6 +181,7 @@ function morgenVorschau(
     schlafSignalMoeglich: boolean;
     zeitzone: string | null;
     todayIso: string;
+    spaetestensMin: number | null;
   },
   cfg: Required<EngineSettings>,
 ): { ankunft: string; spanne: string; vollstaendig: boolean }[] {
@@ -214,6 +228,7 @@ function morgenVorschau(
         morgenEndeStunde: cfg.wakeMorgenEndeStunde,
         letzteChanceMinuten: cfg.wakeLetzteChanceMinuten,
         zeitzone: eingabe.zeitzone,
+        spaetestensMin: eingabe.spaetestensMin,
       });
       if (r.neuerZustand) vorher = r.neuerZustand;
       if (r.bereit) {
@@ -539,7 +554,8 @@ export default async function AdminTechnikPage({
   // Morgennachricht kam — und sie rechnete anders als lib/proactive.ts. Sie
   // konnte also "Darf jetzt senden? ja" anzeigen, waehrend der Sender
   // blockierte, und schickte die Fehlersuche in die falsche Richtung.
-  const heutigerTag = state.healthDays.find((h) => h.date === state.today);
+  // Aus derselben Quelle wie der Sender: im Zustand fehlen die Werte einer unfertigen Nacht (R-143).
+  const heutigerTag = await getHealthMetricForDate(gewaehlt.userId, todayIsoIn(state.profile.timezone));
   const wunsch = state.profile.morningBriefingTime?.trim()
     ? {
         stunde: Number(state.profile.morningBriefingTime.split(":")[0]),
@@ -556,10 +572,18 @@ export default async function AdminTechnikPage({
   // letzten SCHLAF_TRACKING_TAGE zaehlt. Mit allen 60 Tagen zeigte die Seite
   // "wartet auf die Nacht", waehrend zur festen Uhrzeit gesendet wurde.
   const schlafSignal = state.healthDays.some((h) => h.sleepHours != null && h.date >= shiftIsoDate(heuteLokal, -SCHLAF_TRACKING_TAGE));
+  const spaetestensZeit = /^(\d{1,2}):(\d{2})$/.exec(state.profile.morningBriefingLatest ?? "");
+  const spaetestensMin = spaetestensZeit ? Number(spaetestensZeit[1]) * 60 + Number(spaetestensZeit[2]) : null;
   const wake = pruefeAufwachen({
     sleepHours: heutigerTag?.sleepHours ?? null,
     sleepStatus: heutigerTag?.sleepStatus ?? null,
     sleepEndAt: heutigerTag?.sleepEndAt ?? null,
+    schlafVonHand: heutigerTag?.quellen.sleepHours === MANUAL_SOURCE,
+    nachtAmStueck: heutigerTag?.quellen.sleepHours === APPLE_HEALTH_QUELLE,
+    schlafNormStunden: schlafNorm(state.healthDays.filter((h) => h.date !== heuteLokal).map((h) => h.sleepHours)),
+    spaetestensMin,
+    aktivitaetHeute: aktivitaetAmMorgen(state.activities, heuteLokal, cfg.wakeNachtSchutzStunde),
+    ohneUhr: heutigerTag?.nachtMeldung?.art === "ohne_uhr",
     vorher: state.profile.wakeState,
     todayIso: heuteLokal,
     aktuelleStunde: jetztLokal.hour,
@@ -589,6 +613,7 @@ export default async function AdminTechnikPage({
       schlafSignalMoeglich: schlafSignal,
       zeitzone: athletenZone,
       todayIso: heuteLokal,
+      spaetestensMin,
     },
     cfg,
   );
@@ -1079,13 +1104,15 @@ export default async function AdminTechnikPage({
         <Zeile k="Darf jetzt senden?" v={wake.bereit ? "ja" : "nein"} ton={wake.bereit ? "gut" : "warn"} />
         <Zeile k="Begründung" v={wake.grund} />
         <Zeile k="Wunschzeit" v={state.profile.morningBriefingTime || "keine"} />
+        <Zeile k="Spätestens" v={state.profile.morningBriefingLatest ?? `Vorgabe (${STARTWERTE.morgenbericht.spaetestens})`} />
+        <Zeile k="Stand der Nacht" v={NACHT_TEXT[wake.nacht]} />
         <Zeile k="Beobachteter Schlafwert" v={state.profile.wakeState ? `${state.profile.wakeState.sleepHours ?? "—"} h (${state.profile.wakeState.date})` : "noch keiner"} />
         {/* Welches Gerät den Schlaf von heute geliefert hat: bei mehreren
             verbundenen Quellen kann das ein anderes sein als das führende,
             und genau daran hängt, ob der Athlet als "wach" gilt. */}
         <Zeile
           k="Schlaf von heute aus"
-          v={state.healthDays.find((h) => h.date === state.today)?.herkunft?.sleepHours?.quelle ?? "keine Zeile"}
+          v={heutigerTag?.quellen.sleepHours ?? "keine Zeile"}
         />
       </Karte>
 

@@ -11,6 +11,7 @@ import { speichereSchwellenFormular } from "./schwellenFormular";
 import { istAdmin, requireExistingUser, requireUser } from "./auth";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach, laengeFuerStil } from "./coachStil";
 import { istEssenHinweise } from "./essensvorschlag";
+import { istUhrzeit, normalisiereUhrzeit } from "./tagesbloecke";
 import { zeitzoneOderZurich } from "./time";
 import { fehlerText } from "./fehlerText";
 import { db } from "@/db";
@@ -1379,7 +1380,13 @@ export async function updateMorningBriefingAction(formData: FormData) {
   // natives <input type="time"> je nach Browser/Handy kaum leeren lässt.
   const time =
     formData.get("clearMorningTime") != null ? "" : (formData.get("morningBriefingTime")?.toString().trim() ?? "");
-  await updateAthleteProfile(user.sub, { morningBriefingEnabled: enabled, morningBriefingTime: time });
+  // «spätestens um» schickt nur die Seite mit, die das Feld zeigt (/coach); ohne das Feld bleibt es, wie es ist.
+  const spaetestens = formData.get("morningBriefingLatest")?.toString().trim();
+  await updateAthleteProfile(user.sub, {
+    morningBriefingEnabled: enabled,
+    morningBriefingTime: time,
+    ...(spaetestens != null && (spaetestens === "" || istUhrzeit(spaetestens)) ? { morningBriefingLatest: spaetestens ? normalisiereUhrzeit(spaetestens) : null } : {}),
+  });
   revalidatePath("/profil");
   revalidatePath("/verbindungen");
   // Der Schalter steht seit dem 15.09.2026 im Coach-Chat.

@@ -55,6 +55,7 @@ import LiveUhr from "@/components/LiveUhr";
 import LiveAktualisierung from "@/components/LiveAktualisierung";
 import { getCalendarEvents, getCoachMessages, getTagesbloeckeAufgeloest } from "@/lib/repo";
 import { zonenTeile } from "@/lib/time";
+import { mitFertigerNacht } from "@/lib/nachtLage";
 import { garminVo2maxRaenge, vo2maxLaufHinweis, type GarminSnapshot } from "@/lib/garminMetrics";
 import { disziplinNamen, disziplinReihenfolge, kilometerJeSportart, laufRadFolge } from "@/lib/sportreihe";
 import { schritteHeute, vo2maxAusMetrics } from "@/lib/geraeteWerte";
@@ -236,8 +237,10 @@ export default async function Dashboard({
   // dann steht im Hinweis nicht "der Sync ruht", sondern wohin die neuen Daten
   // gehen. ladeSicht hat es oben schon gefragt, nur fuer genau diesen Fall.
   const syncFuerKiApps = sicht.kiApp;
+  // Ohne fertige Nacht keine Bereitschaft von heute (R-143, lib/nachtLage.ts). Die Kacheln zeigen
+  // weiterhin, was die Uhr geliefert hat.
   const readiness = computeReadiness(
-    healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, bodyBattery: h.bodyBattery })),
+    mitFertigerNacht(healthDays, todayIsoZurich()).tage.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, bodyBattery: h.bodyBattery })),
     activities.map((a) => ({ date: a.date, durationMin: a.durationMin })),
   );
   const { plan, tage: planTage, isCustom: hasCustomPlan, source: customPlanSource, currentPhase: phase } = await ladePlanSicht(user.sub, profile);

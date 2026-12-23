@@ -152,6 +152,7 @@ export default async function CoachPage({
       methodologyPreference={profile.methodologyPreference ?? ""}
       morgenAktiv={profile.morningBriefingEnabled}
       morgenZeit={profile.morningBriefingTime ?? ""}
+      morgenSpaetestens={profile.morningBriefingLatest ?? ""}
       morgenLage={morgenLage}
       anweisungBeispiel={beispiele.anweisung}
     />

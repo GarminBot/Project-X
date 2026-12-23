@@ -219,6 +219,8 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // finden. Abschalten geht dort weiterhin mit einem Klick.
   morningBriefingEnabled: boolean("morning_briefing_enabled").notNull().default(true),
   morningBriefingTime: text("morning_briefing_time").notNull().default("07:00"),
+  /** Spaetester Zeitpunkt (HH:MM, seine Zone): dann geht der Bericht auch ohne die Nacht (R-143). null = Vorgabe. */
+  morningBriefingLatest: text("morning_briefing_latest"),
   morningBriefingLastSentDate: text("morning_briefing_last_sent_date"),
   // Zeitstempel des letzten AUTOMATISCHEN Hintergrund-Durchlaufs
   // (app/api/cron/activity-check). Bewusst getrennt von
@@ -760,6 +762,8 @@ export type WakeState = {
   gemeldetStunden?: number | null;
   /** Wann diese Meldung rausging (ISO) — nur fuer die Diagnose. */
   gemeldetAm?: string | null;
+  /** true = der Bericht ging ohne die Nacht raus; kommt sie noch, wird sie einmal nachgereicht (lib/nachtNachreichen.ts). */
+  ohneNacht?: boolean;
   /** true = die Korrektur fuer diesen Tag ist bereits raus. */
   korrekturGesendet?: boolean;
 };
@@ -2704,6 +2708,22 @@ export type TagesDetail = {
   arztAbgeklaert?: true;
   /** Herz- und Gesundheits-Ereignisse der Watch, als Klartext mit Uhrzeit. */
   ereignisse?: string[];
+  /** Nur in der manuellen Zeile: er sagt, die Nacht auf diesen Tag sei nicht (ganz) aufgezeichnet. */
+  nachtMeldung?: NachtMeldung;
+};
+
+/**
+ * «Uhr nicht getragen» oder «das ist noch nicht die ganze Nacht» (lib/nachtMeldung.ts, R-143). Die
+ * Nacht gilt als fehlend, bis ein anderer Schlafwert oder ein anderes Nachtende da ist als bei der
+ * Meldung (nachtMeldungGilt, lib/nachtLage.ts).
+ */
+export type NachtMeldung = {
+  art: "ohne_uhr" | "unvollstaendig";
+  /** Wann er es gesagt hat (ISO). */
+  am: string;
+  /** Schlafwert und Nachtende des Geraets zu diesem Zeitpunkt. */
+  schlafH: number | null;
+  endeAm: string | null;
 };
 
 /**

@@ -29,7 +29,9 @@ import { darfScreeningRaus, pruefeScreeningAngebote, waehleAngebot } from "./scr
 import { RUHE_AB_STUNDE, RUHE_BIS_STUNDE } from "./scheduleTool";
 import { leseGeschlecht } from "./geschlecht";
 import { pruefeAufwachen } from "./engines/wake";
-import { schlafNorm } from "./engines/schlafGuete";
+import { istBestaetigt, schlafNorm } from "./engines/schlafGuete";
+import { aktivitaetAmMorgen, nachtTraegt } from "./nachtLage";
+import { nachreichenFaellig, nachreichText } from "./nachtNachreichen";
 import { MANUAL_SOURCE } from "./sourcePriority";
 import { APPLE_HEALTH_QUELLE } from "./syncAnstoss";
 import { pruefeSyncAnstoss } from "./syncAnstossLauf";
@@ -171,6 +173,8 @@ export type ProactiveOutcome = {
   korrektur?: "gesendet" | "schon-gesendet" | "fehler";
   /** Warum keine Korrektur kam — im Klartext, sichtbar auf /admin. */
   korrekturGrund?: string;
+  /** Die Nacht traf nach einem Bericht ohne sie ein und wurde nachgereicht (R-143). */
+  nachgereicht?: "gesendet" | "fehler";
   /** KI-Zweitmeinung zur Belastung (lib/zweitmeinung.ts): Status dieses Laufs. */
   zweitmeinung?: string;
   /** Screening-Angebot (RF-09 LEAF-Q, RF-10 Eisen): was dieser Lauf getan hat. */
@@ -483,6 +487,8 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
   ]);
   const cfg = state?.settings ?? (await ladeEngineSettings());
   const wunschZeit = zeitAus(profile.morningBriefingTime);
+  const spaetestens = zeitAus(profile.morningBriefingLatest);
+  const aktivitaetHeute = aktivitaetAmMorgen(state?.activities ?? [], todayIso, cfg.wakeNachtSchutzStunde);
   // Norm aus der eigenen Historie — nur fuer die Teil-Scan-Erkennung. Der
   // heutige Tag bleibt aussen vor: er ist ja der zu pruefende Wert.
   const norm = schlafNorm((state?.healthDays ?? []).filter((h) => h.date !== todayIso).map((h) => h.sleepHours));
@@ -514,7 +520,20 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     letzteChanceMinuten: cfg.wakeLetzteChanceMinuten,
     zeitzone: profile.timezone,
     schlafNormStunden: norm,
+    spaetestensMin: spaetestens ? spaetestens.stunde * 60 + spaetestens.minute : null,
+    aktivitaetHeute,
+    ohneUhr: heutigerWert?.nachtMeldung?.art === "ohne_uhr",
   });
+  // Die Aufwach-Pruefung sieht mehr als die Tageszeilen (waechst der Wert noch?). Haelt sie die
+  // Nacht fuer unfertig, rechnet auch der Zustand ohne sie — sonst entstuende aus einem Teilwert
+  // ein Warnhinweis (R-143). Nur laden, wenn in diesem Lauf etwas rausgehen kann.
+  if (state && nachtTraegt(state.nacht) && !nachtTraegt(wake.nacht) && (wake.bereit || wake.fensterZu === true)) {
+    try {
+      state = await loadAthleteState(userId, { profile, nacht: wake.nacht });
+    } catch (err) {
+      console.error(`Tresor-Zustand ohne die Nacht für ${userId} nicht ladbar:`, err);
+    }
+  }
   if (wake.neuerZustand) {
     try {
       await updateAthleteProfile(userId, { wakeState: wake.neuerZustand });
@@ -572,6 +591,49 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     }
   }
 
+  // ── Die Nacht nachreichen (R-143, lib/nachtNachreichen.ts) ───────────────
+  //
+  // Ging der Bericht heute ohne die Nacht raus und ist sie jetzt da, bekommt er die Werte: einmal,
+  // ohne Modellaufruf, ohne Urteil. Danach gibt es heute keine Schlaf-Korrektur mehr.
+  if (
+    nachreichenFaellig({
+      zustand: profile.wakeState,
+      heute: todayIso,
+      berichtHeuteGesendet: profile.morningBriefingLastSentDate === todayIso,
+      nacht: wake.nacht,
+      sleepHours: heutigerWert?.sleepHours ?? null,
+      vonHand: heutigerWert?.quellen.sleepHours === MANUAL_SOURCE,
+      ruhig: istBestaetigt(heutigerWert?.sleepStatus) || heutigerWert?.quellen.sleepHours === APPLE_HEALTH_QUELLE || wake.neuerZustand == null,
+      stunde: aktuelleStunde,
+    })
+  ) {
+    const text = nachreichText(
+      heutigerWert ?? {},
+      (state?.healthDays ?? []).filter((h) => h.date < todayIso).slice(0, 30),
+    );
+    const key = `nacht-nachreichen-${todayIso}`;
+    if (text && (await claimNotification(userId, "nacht-nachreichen", key))) {
+      try {
+        const r = await zustellen(await zustellwege(userId), text, "Nacht nachgereicht");
+        if (r.ok) {
+          await confirmNotification(userId, "nacht-nachreichen", key);
+          const basis = wake.neuerZustand ?? profile.wakeState;
+          if (basis) await updateAthleteProfile(userId, { wakeState: { ...nachKorrektur(basis), ohneNacht: false } });
+          const { addCoachMessage } = await import("./repo");
+          await addCoachMessage(userId, "assistant", text).catch(() => {});
+          out.nachgereicht = "gesendet";
+        } else {
+          await releaseNotification(userId, "nacht-nachreichen", key);
+          out.nachgereicht = "fehler";
+        }
+      } catch (err) {
+        await releaseNotification(userId, "nacht-nachreichen", key).catch(() => {});
+        out.nachgereicht = "fehler";
+        console.error(`Nachreichen der Nacht für ${userId} fehlgeschlagen:`, err);
+      }
+    }
+  }
+
   // ── KI-Zweitmeinung zur Belastung ────────────────────────────────────────
   // NACH der Aufwach-Pruefung: eine Analyse ueber eine halb geschriebene Nacht
   // waere dieselbe Fehlerklasse wie der 05:04-Alarm (AUTO_TENTATIVE). Und VOR
@@ -611,7 +673,7 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     out.briefingGrund = "Zu wenig Zeit in diesem Lauf — der nächste übernimmt den Morgengruss.";
   } else {
     try {
-      const result = await sendMorningBriefing(userId, todayIso, state, wake.vorbehalt);
+      const result = await sendMorningBriefing(userId, todayIso, state, wake.vorbehalt, wake.nacht);
       out.briefing = briefingStatusAus(result);
       // Den Stand EINFRIEREN, mit dem die Nachricht rausging. Ohne das laesst
       // sich spaeter nicht feststellen, dass sich der Wert geaendert hat —
@@ -623,7 +685,10 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
             await updateAthleteProfile(userId, {
               wakeState: {
                 ...basis,
-                gemeldetStunden: heutigerWert?.sleepHours ?? null,
+                // Ohne die Nacht wurde kein Wert gemeldet: dann gibt es nichts zu korrigieren,
+                // sondern etwas nachzureichen.
+                gemeldetStunden: nachtTraegt(wake.nacht) ? (heutigerWert?.sleepHours ?? null) : null,
+                ohneNacht: !nachtTraegt(wake.nacht),
                 gemeldetAm: new Date().toISOString(),
                 korrekturGesendet: false,
               },
@@ -677,7 +742,7 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
       schlafHeute: heutigerWert?.sleepHours ?? null,
       morgennachrichtBereit: wake.bereit,
       fensterZu: wake.fensterZu === true,
-      schonEineNachricht: out.briefing === "gesendet" || out.korrektur === "gesendet",
+      schonEineNachricht: out.briefing === "gesendet" || out.korrektur === "gesendet" || out.nachgereicht === "gesendet",
     });
     if (anstoss) out.syncAnstoss = `${anstoss.status} (${anstoss.grund})`;
   } catch (err) {

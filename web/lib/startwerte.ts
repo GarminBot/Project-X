@@ -82,6 +82,17 @@ export const STARTWERTE = {
     /** So weit zurueck zaehlen die besten Leistungen. */
     vergleichTage: 8 * 7,
   },
+  /** Der Morgenbericht (lib/engines/wake.ts, lib/nachtNachreichen.ts). */
+  morgenbericht: {
+    /**
+     * Spaetester Zeitpunkt, wenn der Athlet keinen gewaehlt hat. Gerechnet wird er in wake.ts
+     * (drei Stunden Geduld, eine Stunde vor Fensterende): bei einer Wunschzeit bis 08:00 ist das
+     * 11:00. Diese Zahl zeigt die Einstellung an.
+     */
+    spaetestens: "11:00",
+    /** Bis zu dieser Stunde (Ortszeit) werden Nachtwerte nachgereicht, danach nicht mehr. */
+    nachreichenBisStunde: 21,
+  },
   /** Eine Auswertung pro Einheit (lib/auswertungReif.ts). */
   auswertung: {
     /** Sind mehrere Quellen verbunden, wartet die Auswertung, bis so lange nichts mehr kam. */

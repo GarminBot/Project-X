@@ -43,6 +43,7 @@ import type { WerkzeugErgebnis } from "./engines/speicherBehauptung";
 import { speicherStandFuer } from "./speicherStand";
 import { FORMAT_KURZ } from "./textFormat";
 import { merkeLaengenWunsch } from "./laengenWunsch";
+import { merkeNachtMeldung } from "./nachtMeldung";
 import {
   appendUserNote,
   coachTools,
@@ -346,6 +347,8 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
 
   // «Fass dich kürzer» gilt schon fuer diese Antwort: gespeichert, bevor das Profil geladen wird.
   await merkeLaengenWunsch(userId, userText);
+  // «Uhr nicht getragen»: ab dieser Antwort nennt niemand mehr Werte der letzten Nacht (R-143).
+  await merkeNachtMeldung(userId, userText);
 
   const [profile, activities, healthDays, zyklusTage, races, rawHistory, memory, garminRow, verbundeneApps, zyklusMarker, rennserien, krankheitsVorher] = await Promise.all([
     getAthleteProfile(userId),

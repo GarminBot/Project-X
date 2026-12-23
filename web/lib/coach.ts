@@ -44,6 +44,7 @@ import { beschwerdenBlock, normalisiereBeschwerden, plyoSperre, sperrtEinheiten,
 import { ausnahmenFuerWaechter, keineHarteVereinbart, letzterLeistungstest, QUALITAETS_WAECHTER_FENSTER, qualitaetsWaechterAus } from "./qualitaetsWaechter";
 import { renderZyklusMarker, type ZyklusMarker } from "./zyklusMarker";
 import { renderSchlafDetail } from "./garminSleep";
+import { garminOhneNacht, mitFertigerNacht, nachtStandAus, nachtZeile } from "./nachtLage";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
 import { detectOverload, flagWochenRueckblick, type OverloadVerdict } from "./overload";
 import { massnahmeReichweite } from "./massnahmeHorizont";
@@ -1660,7 +1661,11 @@ export function jetztBlock(
   // Mit dem heutigen Datum: ein Schnappschuss von gestern soll nicht als
   // "gerade" ausgegeben werden, und seine Tageszaehler gar nicht erst.
   const heuteIso = todayIsoIn(zeitzoneOderZurich(profile.timezone));
-  const garminJetzt = renderGarminAktuell(garmin ?? null, { heute: heuteIso });
+  // Ohne fertige Nacht auch keine Bereitschaft der Uhr von heute (R-143): sie rechnet mit derselben Nacht.
+  const garminJetzt = renderGarminAktuell(
+    healthDays ? garminOhneNacht(garmin ?? null, heuteIso, nachtStandAus(healthDays, heuteIso)) : (garmin ?? null),
+    { heute: heuteIso },
+  );
   // Ohne Garmin-Schnappschuss von heute: Schritte aus health_metrics (Apple
   // Health). Sie stehen bewusst NICHT im gecachten Prefix (sie wachsen ueber
   // den Tag) — hier im fluechtigen Block kosten sie nichts. Genau die Frage
@@ -2296,7 +2301,7 @@ export function buildAthleteContext(params: {
     profile,
     memory,
     activities,
-    healthDays,
+    healthDays: gesundheitsTage,
     races,
     abgesagteRaces,
     plan,
@@ -2315,7 +2320,7 @@ export function buildAthleteContext(params: {
     geplant,
     mahlzeitenFenster,
     frage,
-    garmin,
+    garmin: garminRoh,
     eigenePrognose,
     kalender,
     ohneJetzt,
@@ -2324,6 +2329,11 @@ export function buildAthleteContext(params: {
     gemeinsameTermine,
     essplan,
   } = params;
+  // Solange die Nacht auf heute nicht fertig ist, hat heute keine Nachtwerte: weder in den Zeilen
+  // unten noch in Bereitschaft und Ueberlastungs-Pruefung (R-143, lib/nachtLage.ts).
+  const nachtTag = todayIsoIn(zeitzoneOderZurich(profile.timezone));
+  const { tage: healthDays, stand: nachtStand } = mitFertigerNacht(gesundheitsTage, nachtTag);
+  const garmin = garminOhneNacht(garminRoh ?? null, nachtTag, nachtStand);
   // Leer fuer Athleten ohne einen einzigen Lauf im Fenster (lib/eigenePrognose.ts) —
   // ein Radfahrer bekommt keinen Absatz darueber, dass er nicht laeuft.
   const eigenePrognoseText = eigenePrognose ? eigenePrognoseKontext(eigenePrognose.lage, eigenePrognose.vorVierWochen) : "";
@@ -2513,6 +2523,7 @@ export function buildAthleteContext(params: {
   const frische = frischeHinweis(healthDays[0]?.date, heuteIso);
   const health =
     frische +
+    nachtZeile(nachtStand, gesundheitsTage.find((h) => h.date === heuteIso)?.tagesDetail?.nachtMeldung ?? null) +
     (compact
       ? compactHealth(healthDays, tiefe, koerperAus, heuteAus)
       : healthDays.length > 0

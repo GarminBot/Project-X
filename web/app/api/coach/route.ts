@@ -84,6 +84,7 @@ import { istZeitueberschreitung } from "@/lib/llm/rueckfall";
 import { ladeMahlzeitenFenster } from "@/lib/mahlzeitenFenster";
 import { beantworteBewertung } from "@/lib/bewertungAntwort";
 import { merkeLaengenWunsch } from "@/lib/laengenWunsch";
+import { merkeNachtMeldung } from "@/lib/nachtMeldung";
 import { beantworteFahrtagFrage } from "@/lib/fahrtagAntwort";
 import { beantworteEssplanFrage } from "@/lib/essplanFrageAntwort";
 import { BESTWERTE_TAGE, radBestwerte } from "@/lib/leistungskurve";
@@ -235,6 +236,8 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
 
   // «Fass dich kürzer» gilt schon fuer diese Antwort: gespeichert, bevor das Profil geladen wird.
   if (lastUserMessage) await merkeLaengenWunsch(user.sub, lastUserMessage.content);
+  // «Uhr nicht getragen»: ab dieser Antwort nennt niemand mehr Werte der letzten Nacht (R-143).
+  if (lastUserMessage) await merkeNachtMeldung(user.sub, lastUserMessage.content);
 
   const [profile, activities, healthDays, zyklusTage, races, zyklusMarker, rennserien, krankheitsVorher] = await Promise.all([
     getAthleteProfile(user.sub),
