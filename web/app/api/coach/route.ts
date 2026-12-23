@@ -43,7 +43,7 @@ import {
 } from "@/lib/coachTools";
 import { mitBeilagen } from "@/lib/chatMarker";
 import { meldeAnUndWarte, meldeErgebnis, zaehltAlsGleich, type GleichMarke } from "@/lib/gleicheNachricht";
-import { ohneDokumentVerweise, verweisFilter } from "@/lib/internesWissen";
+import { ausgabeStrom, fuerAthleten, neuErzeugen, notfassung } from "@/lib/ausgabeFilter";
 import { begrenzeVerlauf, toAlternatingMessages } from "@/lib/conversation";
 import {
   addCoachMessage,
@@ -629,14 +629,15 @@ ${ernaehrungOut.text}</jetzt>` },
   // echten Endantwort verlassen wird. Jede Werkzeug-Runde und jedes continue
   // verwerfen ihn.
   let rundenText = "";
+  const athletenText = lastUserMessage?.content ?? "";
   /** Uebernimmt den gepufferten Rundentext als Antwort und gibt ihn aus. */
   const uebernehmen = (controller: ReadableStreamDefaultController<Uint8Array>) => {
     if (!rundenText) return;
     fullReply += rundenText;
-    // Ohne Verweis auf die internen Grundlagen (lib/internesWissen.ts).
-    // fullReply bleibt roh: gespeichert wird ueber addCoachMessage, und das
-    // filtert dieselbe Fassung noch einmal.
-    controller.enqueue(encoder.encode(ohneDokumentVerweise(rundenText)));
+    // Ohne Verweis auf die internen Grundlagen und ohne Namen aus dem Code
+    // (lib/ausgabeFilter.ts). fullReply bleibt roh: gespeichert wird ueber
+    // addCoachMessage, und das filtert dieselbe Fassung noch einmal.
+    controller.enqueue(encoder.encode(fuerAthleten(rundenText)));
     rundenText = "";
   };
 
@@ -838,17 +839,19 @@ ${ernaehrungOut.text}</jetzt>` },
                   liste: normalisiereBeschwerden((await getAthleteProfile(user.sub)).beschwerden),
                   heute: todayIsoZurich(),
                 }));
-            if (!nachgefasst && (planOffen || essOffen || skelett || speicher || phase || beschwerde)) {
+            // Und ein VERDORBENER Text (R-141, 23.12.2026) — siehe lib/chatbot.ts.
+            const ausgabe = nachgefasst ? null : neuErzeugen(rundenText, athletenText);
+            if (!nachgefasst && (planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe)) {
               nachgefasst = true;
               // += statt =: siehe lib/chatbot.ts.
               extraRunden += 1;
               turnLog.nachgefasst = true;
-              turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett, speicher, phase, beschwerde });
-              vorNachfassen = rundenText;
+              turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe });
+              vorNachfassen = notfassung(rundenText, athletenText);
               werkzeugeBeimHinweis = turnLog.tools.length;
               currentMessages = appendUserNote(
                 [...currentMessages, { role: "assistant", content: final.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
-                nachfassNotiz({ planOffen, essGrund, skelett, speicher, phase, beschwerde }),
+                nachfassNotiz({ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe }),
               );
               continue;
             }
@@ -859,6 +862,8 @@ ${ernaehrungOut.text}</jetzt>` },
               if (nach.unveraendert) turnLog.nachfassUnveraendert = true;
               rundenText = nach.text;
             }
+            // Auch die zweite Fassung verdorben: der lesbare Rest, oder der Abschluss-Aufruf unten.
+            rundenText = notfassung(rundenText, athletenText);
             uebernehmen(controller);
             toolsPending = false;
             break;
@@ -923,10 +928,10 @@ ${ernaehrungOut.text}</jetzt>` },
         // Kontext auf und wuesste von den Aenderungen nichts.
         if (toolLoopFailed && !toolsPending && !fullReply.trim()) {
           zaehleAufruf(turnLog);
-          // Gestreamt wird Stueck fuer Stueck — der Filter haelt das Ende
-          // zurueck, bis klar ist, ob dort ein Verweis auf die internen
-          // Grundlagen beginnt (lib/internesWissen.ts).
-          const strom = verweisFilter();
+          // Gestreamt wird Satz fuer Satz — der Filter haelt den laufenden
+          // zurueck, bis klar ist, ob darin ein Verweis auf die internen
+          // Grundlagen oder ein Name aus dem Code steht (lib/ausgabeFilter.ts).
+          const strom = ausgabeStrom();
           const fallbackFinal = await chatAufruf({
             model: routing.model,
         herkunft: routing.entscheidung.herkunft,
@@ -970,8 +975,8 @@ ${ernaehrungOut.text}</jetzt>` },
           await protokolliereNutzung({ userId: user.sub, model: fallbackFinal.model, label: "chat", usage: fallbackFinal.usage, fallbackFrom: fallbackFinal.rueckfall ? routing.model : null, fallbackGrund: fallbackFinal.rueckfallGrund ?? null, provider: fallbackFinal.provider, durationMs: fallbackFinal.dauerMs, ...(fallbackFinal.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}) });
         } else if (toolsPending || !fullReply.trim()) {
           turnLog.closingUsed = true;
-          // Wie beim Rueckfall oben: Stueck fuer Stueck, mit Rueckhalt am Ende.
-          const strom = verweisFilter();
+          // Wie beim Rueckfall oben: Satz fuer Satz, mit Rueckhalt am Ende.
+          const strom = ausgabeStrom();
           let abschlussNachHinweis = "";
           // ABSCHLUSS OHNE TOOLS: nutzte das Modell in JEDER erlaubten Runde
           // ein Werkzeug, endete die Schleife, ohne je nach der Antwort an den
@@ -1052,6 +1057,9 @@ ${ernaehrungOut.text}</jetzt>` },
         // Abfolge beim nächsten Mal noch schiefer, und der Chat bleibt
         // dauerhaft kaputt (siehe lib/conversation.ts). Der Ersatztext sagt
         // ehrlich, dass es schiefging, statt Erfolg vorzutäuschen.
+        // Rueckfall und Abschluss sind gestreamt und lassen sich nicht zuruecknehmen;
+        // gespeichert wird trotzdem nur, was lesbar ist (R-141).
+        fullReply = notfassung(fullReply, athletenText);
         if (!fullReply.trim()) {
           fullReply =
             "Da ist bei mir gerade etwas schiefgelaufen — ich konnte deine Nachricht nicht zu Ende verarbeiten. Sie ist angekommen: schick sie mir bitte nochmal.";

@@ -24,7 +24,7 @@ const COACH_ENDE = 80;
 
 type Nachricht = { role: string; content: string; createdAt: Date };
 
-/** Ohne Marker, ohne den Hinweis, den der Code an ein Foto haengt (lib/telegram.ts). */
+/** Ohne Marker, ohne den Hinweis, den der Code bis zum 23.12.2026 an ein Foto haengte (seither lib/fotoHinweis.ts). */
 function rein(text: string): string {
   return ohneCodeMarker(text)
     .replace(/\[\[[^\]]*\]\]/g, "")

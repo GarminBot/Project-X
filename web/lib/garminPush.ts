@@ -12,6 +12,7 @@
 // wichtiger ist die Echtheit (app/api/webhooks/garmin). Abmeldung und Freigaben
 // lassen sich nachfragen, und das passiert auch.
 
+import type { GarminActivityDetail } from "@/db/schema";
 import { frischesToken, ZugangBeendetError } from "./anbieterZugang";
 import { GarminApiFehler, holeGarminNutzerId, holeGarminRechte } from "./garmin";
 import {
@@ -70,6 +71,7 @@ import {
   upsertHealthMetrics,
 } from "./repo";
 import { classifySport } from "./trainingLoad";
+import { uebernommenesWetter } from "./wetterPlausibel";
 
 /** Was wir verarbeiten. Alles andere wird bestaetigt und nicht gespeichert. */
 export const GENUTZTE_ARTEN = new Set([
@@ -318,9 +320,14 @@ async function verarbeiteAufzeichnung(zeile: EingangsZeile, e: Eintrag | undefin
     if (!teil) continue;
     const a = await werteAus(teil.nachrichten, { type: ziel.type, settings, startZeit: ziel.startedAt });
     // Was der alte Weg schon wusste und die Datei nicht traegt (etwa das
-    // Wetter), bleibt stehen.
-    const altesDetail = istObj(ziel.garminDetail) ? { ...ziel.garminDetail } : {};
+    // Wetter), bleibt stehen. Das Wetter in °C: der alte Weg hat Fahrenheit
+    // abgelegt, und erkennbar ist das nur an der Startzeit, die hier gleich
+    // ueberschrieben wird (23.12.2026, lib/wetterPlausibel.ts).
+    const altesDetail: GarminActivityDetail = istObj(ziel.garminDetail)
+      ? { ...ziel.garminDetail, wetter: uebernommenesWetter({ date: ziel.startedAt?.slice(0, 10), garminDetail: ziel.garminDetail as GarminActivityDetail }) }
+      : {};
     delete altesDetail.versuche;
+    if (!altesDetail.wetter) delete altesDetail.wetter;
     const da = await setActivityGarminDetail(userId, ziel.externalId, { ...altesDetail, ...a.detail }, {
       erledigt: true,
       avgHr: a.avgHr,

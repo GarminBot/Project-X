@@ -54,6 +54,7 @@ import {
   zaehleAufruf,
 } from "./coachTools";
 import { mitBeilagen } from "./chatMarker";
+import { neuErzeugen, notfassung } from "./ausgabeFilter";
 import { begrenzeVerlauf, toAlternatingMessages } from "./conversation";
 import { WERKZEUG_AUSFALL_HINWEIS } from "./coach";
 import { schlussErinnerung, stilFuer, stilSuffix } from "./coachStil";
@@ -203,7 +204,11 @@ async function beantworteOhneModell(userId: string, userText: string): Promise<s
 // Coach SIEHT sie und entscheidet selbst, worum es geht — vorher galt in
 // Telegram jedes Foto pauschal als Essensfoto, weshalb ein fotografierter
 // Trainingsplan mit "das ist dein erstes Essensfoto" beantwortet wurde.
-export async function askCoach(userId: string, userText: string, images: CoachImage[] = []): Promise<string> {
+//
+// bildHinweis: was der Coach zum Bild wissen muss, der Athlet aber nicht
+// geschrieben hat (lib/fotoHinweis.ts). Geht nur in diese eine Anfrage, nie in
+// den Verlauf und nie in die Pruefungen, die seinen Text lesen (R-141).
+export async function askCoach(userId: string, userText: string, images: CoachImage[] = [], bildHinweis = ""): Promise<string> {
   // EINE Spur pro eingehender Nachricht. Alles, was daraus an Modell-Aufrufen
   // entsteht — Werkzeug-Runden, Rueckfall, Abschluss-Aufruf — traegt dieselbe
   // Kennung im Log und zaehlt gegen dasselbe Budget.
@@ -228,7 +233,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
         // Ein Zug nach dem anderen (lib/chatZug.ts). INNERHALB der Spur: die
         // Wartezeit geht vom Zeitbudget der Invocation ab, sonst reichten die
         // Fristen der Modellaufrufe ueber den Zeitdeckel von Vercel hinaus.
-        antwort = await mitChatZug(userId, () => beantworteNachricht(userId, userText, images));
+        antwort = await mitChatZug(userId, () => beantworteNachricht(userId, userText, images, bildHinweis));
         return antwort;
       } finally {
         await meldeErgebnis(marke, antwort);
@@ -239,7 +244,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   });
 }
 
-async function beantworteNachricht(userId: string, userText: string, images: CoachImage[]): Promise<string> {
+async function beantworteNachricht(userId: string, userText: string, images: CoachImage[], bildHinweis: string): Promise<string> {
   // ── ANTWORT AUF DIE BEWERTUNGSFRAGE (lib/bewertungAntwort.ts) ─────────────
   // Vor allem anderen: eine „4“ direkt nach der Frage ist die Bewertung, nicht
   // das Empfinden nach dem Training. Ohne Modell; greift nur, solange bei
@@ -533,6 +538,7 @@ ${ernaehrungOut.text}</jetzt>` },
           type: "image" as const,
           source: { type: "base64" as const, media_type: img.mediaType, data: img.data },
         })),
+        ...(images.length > 0 && bildHinweis ? [{ type: "text" as const, text: bildHinweis }] : []),
         { type: "text" as const, text: newestUserText || "(ohne Text)" },
         // Laenge und "nichts anhaengen" zuletzt — siehe schlussErinnerung.
         { type: "text" as const, text: schlussErinnerung(stilFuer(profile).length) },
@@ -778,18 +784,21 @@ ${ernaehrungOut.text}</jetzt>` },
             liste: normalisiereBeschwerden((await getAthleteProfile(userId)).beschwerden),
             heute: todayIsoZurich(),
           }));
-      if (!nachgefasst && (planOffen || essOffen || skelett || speicher || phase || beschwerde)) {
+      // Und ein VERDORBENER Text (R-141, 23.12.2026): fremde Schriftzeichen oder ein
+      // hingeschriebener Werkzeug-Aufruf. Er geht nie hinaus, das Modell schreibt neu.
+      const ausgabe = nachgefasst ? null : neuErzeugen(rundenText, userText);
+      if (!nachgefasst && (planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe)) {
         nachgefasst = true;
         // += statt =: eine Runde, die eine gerissene Frist schon dazugab,
         // darf das Nachfassen nicht wieder wegnehmen.
         extraRunden += 1;
         turnLog.nachgefasst = true;
-        turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett, speicher, phase, beschwerde });
-        vorNachfassen = rundenText;
+        turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe });
+        vorNachfassen = notfassung(rundenText, userText);
         werkzeugeBeimHinweis = turnLog.tools.length;
         currentMessages = appendUserNote(
           [...currentMessages, { role: "assistant", content: msg.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
-          nachfassNotiz({ planOffen, essGrund, skelett, speicher, phase, beschwerde }),
+          nachfassNotiz({ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe }),
         );
         continue;
       }
@@ -800,7 +809,8 @@ ${ernaehrungOut.text}</jetzt>` },
         if (nach.unveraendert) turnLog.nachfassUnveraendert = true;
         rundenText = nach.text;
       }
-      reply += rundenText;
+      // Auch die zweite Fassung verdorben: der lesbare Rest, oder der Abschluss-Aufruf unten.
+      reply += notfassung(rundenText, userText);
       toolsPending = false;
       break;
     }
@@ -940,6 +950,7 @@ ${ernaehrungOut.text}</jetzt>` },
   // sie als leerer Text-Block Teil des Kontexts jeder weiteren Anfrage
   // wird — genau das ist einmal live passiert und mit einer DB-Bereinigung
   // behoben worden.
+  reply = notfassung(reply, userText);
   // Auch hier NIE leer bleiben — aber ehrlich statt beschwichtigend: das
   // frühere "Alles klar." liess den Athleten glauben, seine Anweisung sei
   // ausgeführt worden, obwohl gar nichts passiert war.

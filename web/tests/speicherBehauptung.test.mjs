@@ -677,9 +677,9 @@ test("beide Chat-Wege pruefen die Speicher-Behauptung (der Web-Chat hat keinen e
     const quelle = readFileSync(new URL(datei, import.meta.url), "utf8");
     assert.match(quelle, /await pruefeSpeicherBehauptung\(\s*rundenText,\s*\{ athletenText: [^,]+, werkzeuge: werkzeugErgebnisse, beginn: new Date\(turnLog\.at\) \},\s*speicherStandFuer\(/, datei);
     assert.match(quelle, /werkzeugErgebnisse\.push\(\.\.\.toolResults\.map\(\(r, k\) => \(\{ name: toolUses\[k\]\.name, text: r\.content \}\)\)\)/, datei);
-    assert.match(quelle, /\(planOffen \|\| essOffen \|\| skelett \|\| speicher \|\| phase \|\| beschwerde\)/, datei);
-    assert.match(quelle, /nachfassGrund\(\{ planOffen, essGrund, skelett, speicher, phase, beschwerde \}\)/, datei);
-    assert.match(quelle, /nachfassNotiz\(\{ planOffen, essGrund, skelett, speicher, phase, beschwerde \}\)/, datei);
+    assert.match(quelle, /\(planOffen \|\| essOffen \|\| skelett \|\| speicher \|\| phase \|\| beschwerde \|\| ausgabe\)/, datei);
+    assert.match(quelle, /nachfassGrund\(\{ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe \}\)/, datei);
+    assert.match(quelle, /nachfassNotiz\(\{ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe \}\)/, datei);
     assert.match(quelle, /messages: mitAblehnungsHinweis\(withClosingRequest\(currentMessages\), werkzeugErgebnisse\)/, datei);
   }
 });

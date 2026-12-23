@@ -183,7 +183,9 @@ test("Schritt 8 — der Ablauf in allen Ausgaengen", async (t) => {
     });
     const r = await verarbeiteGesundheit("Knie-OP 2024", a.deps);
     assert.equal(r.zerlegt, false);
-    assert.equal(r.hinweis, "500 vom Anbieter");
+    // Seit dem 23.12.2026 ohne die rohe Meldung (R-141) — sie steht im Log.
+    assert.match(r.hinweis, /bleibt so gespeichert/);
+    assert.doesNotMatch(r.hinweis, /500|Anbieter/);
     assert.equal(r.eintraege.length, 1);
   });
 

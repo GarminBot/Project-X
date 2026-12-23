@@ -33,7 +33,8 @@ import {
 import { aboPauseAntwort } from "./budget";
 import { CHAT_REGEL, DOKUMENT_REGEL, pruefeUndZaehle, sperrText } from "./rateLimit";
 import { dispatchProactiveCheck } from "./proactive";
-import { einrichtungHinweis, fotoNachrichtFuerCoach, MAX_DOKUMENT_BYTES } from "./telegram";
+import { fotoNachricht, portionsHinweis } from "./fotoHinweis";
+import { einrichtungHinweis, MAX_DOKUMENT_BYTES } from "./telegram";
 import { audioFormatAus, bildTypFuer, dokumentArt, SPRACH_MARKER } from "./telegramDatei";
 import { MAX_AUDIO_BYTES, sprachFehlerText, transkribiere } from "./transkription";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
@@ -256,7 +257,7 @@ async function handleBild(userId: string, from: string, messageId: string, bild:
     const { daten } = await ladeMedium(bild.id, MAX_DOKUMENT_BYTES);
     const typ = bildTypFuer(bild.mime_type);
     const reply = await mitSchreibanzeige(messageId, () =>
-      askCoach(userId, fotoNachrichtFuerCoach(bild.caption ?? "", indexFingerCm), [{ data: daten.toString("base64"), mediaType: typ }]),
+      askCoach(userId, fotoNachricht(bild.caption), [{ data: daten.toString("base64"), mediaType: typ }], portionsHinweis(indexFingerCm)),
     );
     await sendWhatsAppMessage(from, reply);
   } catch (err) {

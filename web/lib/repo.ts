@@ -38,6 +38,7 @@ import {
   type WettkampfEckdaten,
 } from "@/db/schema";
 import { istWorkoutSlot } from "@/db/schema";
+import { fuerAthleten, pruefeAusgabe } from "./ausgabeFilter";
 import { ohneDokumentVerweise } from "./internesWissen";
 import { nurAusfuehrung } from "./nurAusfuehrung";
 import { imPlanProtokoll } from "./planProtokoll";
@@ -896,6 +897,32 @@ export async function releaseNotification(userId: string, kind: string, dedupKey
     );
 }
 
+/** Schreibt fertige Versandbelege, ohne Reservierung davor. Was schon da ist, bleibt, wie es ist. */
+export async function vermerkeVersand(userId: string, kind: string, dedupKeys: readonly string[]): Promise<void> {
+  if (dedupKeys.length === 0) return;
+  await db
+    .insert(sentNotifications)
+    .values([...new Set(dedupKeys)].map((dedupKey) => ({ userId, kind, dedupKey, confirmedAt: new Date() })))
+    .onConflictDoNothing();
+}
+
+/** Welche dieser Schluessel schon einen bestaetigten Versand haben. */
+export async function versandBelege(userId: string, kind: string, dedupKeys: readonly string[]): Promise<Set<string>> {
+  if (dedupKeys.length === 0) return new Set();
+  const zeilen = await db
+    .select({ key: sentNotifications.dedupKey })
+    .from(sentNotifications)
+    .where(
+      and(
+        eq(sentNotifications.userId, userId),
+        eq(sentNotifications.kind, kind),
+        inArray(sentNotifications.dedupKey, [...dedupKeys]),
+        isNotNull(sentNotifications.confirmedAt),
+      ),
+    );
+  return new Set(zeilen.map((z) => z.key));
+}
+
 /** Fuer die Admin-Ansicht: was wurde zuletzt ungefragt verschickt? */
 export async function getRecentNotifications(userId: string, limit = 20) {
   return db
@@ -1365,7 +1392,7 @@ export async function getCoachTurn(userId: string): Promise<CoachTurnLog | null>
 }
 
 export async function markActivityCoached(activityId: string, note: string) {
-  await db.update(activitiesTable).set({ coachNote: ohneDokumentVerweise(note) }).where(eq(activitiesTable.id, activityId));
+  await db.update(activitiesTable).set({ coachNote: fuerAthleten(note) }).where(eq(activitiesTable.id, activityId));
 }
 
 // Aktivitäten der letzten `days` Tage inklusive der bereits kommentierten —
@@ -6618,9 +6645,15 @@ export async function updateUserName(userId: string, name: string): Promise<void
 }
 
 export async function addCoachMessage(userId: string, role: "user" | "assistant", content: string) {
-  // Was der Coach schreibt, ohne Verweis auf die internen Grundlagen
-  // (lib/internesWissen.ts). Was der Athlet schreibt, bleibt Wort fuer Wort.
-  const text = role === "assistant" ? ohneDokumentVerweise(content) : content;
+  // Was der Coach schreibt, ohne Verweis auf die internen Grundlagen und ohne
+  // Namen aus dem Code (lib/ausgabeFilter.ts). Was der Athlet schreibt, bleibt
+  // Wort fuer Wort.
+  if (role === "user") {
+    await db.insert(coachMessages).values({ userId, role, content });
+    return;
+  }
+  const { text, bereinigt } = pruefeAusgabe(content);
+  if (bereinigt.length > 0) console.warn(`[ausgabefilter] ${userId}: ${bereinigt.join(", ")}`);
   await db.insert(coachMessages).values({ userId, role, content: text });
 }
 

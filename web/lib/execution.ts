@@ -23,6 +23,7 @@ import type { GarminActivityDetail, PerformanceSettings } from "@/db/schema";
 import { schwellenleistungFuer } from "./sportreihe";
 import { classifySport, type SportBucket } from "./trainingLoad";
 import { tageNachBelastenderAbfahrt } from "./gelaendeRegeln";
+import { temperaturDerEinheit } from "./wetterPlausibel";
 
 /** VI-Bereich, der auf huegeligem Gelaende laut 5.7.1 NORMAL ist. */
 export const VI_NORMAL_MAX = 1.15;
@@ -252,7 +253,9 @@ export function berechneExecution(
     }
   }
   if (decouplingPct != null && decouplingPct > DECOUPLING_SCHWELLE_PCT) {
-    const wetter = a.garminDetail?.wetter?.tempC;
+    // Nie den Rohwert: im Dezember 2026 stand hier «bei 33 Grad die wahrscheinlichste
+    // Ursache» fuer einen Lauf bei 1 °C (lib/wetterPlausibel.ts).
+    const wetter = temperaturDerEinheit(a);
     hinweise.push(
       `Aerobe Drift ${decouplingPct.toFixed(1)} % (zweite Haelfte langsamer bei gleichem Puls)` +
         (wetter != null && wetter >= 24 ? ` — bei ${wetter} Grad die wahrscheinlichste Ursache.` : " — meist Hitze, Fluessigkeit oder Ermuedung."),
