@@ -8,7 +8,7 @@
 //   Was der Athlet liest und was im Verlauf steht, ist dasselbe, und beides ist geprueft:
 //   R-142  ein Wert der Uhr nur auf seine Frage, und gekennzeichnet
 //   R-144  «steht auf der Uhr» nur, wenn es jemand nachgesehen hat
-//   R-151  eine schon beantwortete Frage haengt er nicht noch einmal an
+//   R-151  eine schon beantwortete Frage haengt er nicht noch einmal an, denselben Hinweis auch nicht
 import { after, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -34,7 +34,7 @@ process.env.NEXT_PUBLIC_SUPABASE_URL = "https://supabase.invalid";
 process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "attrappe";
 
 const { db } = await import("../db/index.ts");
-const { athleteProfiles, coachMessages, garminMetrics, healthMetrics, users } = await import("../db/schema.ts");
+const { athleteProfiles, coachMessages, garminMetrics, healthMetrics, plannedWorkouts, users } = await import("../db/schema.ts");
 const { and, asc, eq } = await import("drizzle-orm");
 const { POST } = await import("../app/api/coach/route.ts");
 const { shiftIsoDate, todayIsoIn } = await import("../lib/time.ts");
@@ -121,6 +121,31 @@ test("R-151: die beantwortete Frage haengt er nicht noch einmal an", async () =>
   const a = await frag(id, "Was habe ich morgen?");
   assert.equal(a.gelesen, "Morgen ist Ruhetag, geniess ihn.");
   assert.equal(a.gespeichert, a.gelesen);
+});
+
+test("R-151: der Hinweis der letzten Woche faellt weg, ausser er schreibt davon", async () => {
+  const id = await konto();
+  const BETT = "Heute früh ins Bett, das ist dein grösster Hebel.";
+  await schrieb(id, [2880, "du", BETT]);
+  modell = [`Morgen steht nichts an, geniess den freien Tag. ${BETT}`];
+  const a = await frag(id, "Was habe ich morgen?");
+  assert.equal(a.gelesen, "Morgen steht nichts an, geniess den freien Tag.");
+  assert.equal(a.gespeichert, a.gelesen);
+  assert.match(anfragen[0], /Diese Hinweise hatte er in den letzten Tagen schon/);
+  assert.match((await frag(id, "Ich habe schlecht geschlafen")).gelesen, /früh ins Bett/);
+});
+
+test("R-151: «ich verschärfe nichts» steht nur da, wenn er in dieser Antwort am Plan etwas geaendert hat", async () => {
+  const id = await konto();
+  const morgen = shiftIsoDate(HEUTE, 1);
+  await db.insert(plannedWorkouts).values({ userId: id, date: morgen, day: "Mo", title: "Lockerer Lauf", detail: "45 Min ruhig.", herkunft: "coach", sessionTyp: "z1z2", durationMin: 45, startTime: "07:00" });
+  const text = "Der Lauf liegt morgen am Abend. Ich verschärfe diese Woche nichts.";
+  modell = ["Alles klar, viel Spass morgen beim Lauf mit deinen Kollegen. Ich verschärfe diese Woche nichts."];
+  assert.equal((await frag(id, "Wir laufen morgen zu dritt, das wird lustig")).gelesen, "Alles klar, viel Spass morgen beim Lauf mit deinen Kollegen.");
+  modell = [{ name: "edit_planned_workouts", input: { operations: [{ action: "edit", date: morgen, startTime: "18:00" }] } }, text];
+  assert.match((await frag(id, "Leg den Lauf von morgen bitte auf 18 Uhr")).gelesen, /Ich verschärfe diese Woche nichts\.$/);
+  const zeilen = await db.select({ titel: plannedWorkouts.title, um: plannedWorkouts.startTime }).from(plannedWorkouts).where(and(eq(plannedWorkouts.userId, id), eq(plannedWorkouts.date, morgen)));
+  assert.deepEqual(zeilen, [{ titel: "Lockerer Lauf", um: "18:00" }], anfragen.at(-1).slice(-900));
 });
 
 test("R-142: ein Wert der Uhr kommt nur auf seine Frage, und dann gekennzeichnet", async () => {

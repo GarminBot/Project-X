@@ -6,6 +6,7 @@
 //   - was er zusagt, ist gespeichert (R-144, lib/engines/zusagePruefung.ts)
 //   - was er ueber Plan und Uhr sagt, steht dort (R-145, lib/engines/planAussage.ts)
 //   - ein Urteil stuetzt sich auf seine Erholung, nicht auf einen Wert der Uhr (R-142, lib/engines/geraeteUrteil.ts)
+//   - und kein Satz zweifelt an, wie es sich fuer ihn angefuehlt hat (R-152, lib/engines/ton.ts)
 //
 // Gelesen wird aus der Datenbank nur, wenn der Text so etwas behauptet. Der Ablauf ist ueberall
 // derselbe: einmal neu schreiben lassen (aussagenHinweis), und bleibt es stehen, faellt der Satz weg
@@ -17,6 +18,7 @@ import type { Falschaussage } from "./engines/aussagen";
 import { kennzeichnungFehlt, mitKennzeichnung, pruefeGeraeteUrteile, type GeraeteStand } from "./engines/geraeteUrteil";
 import { pruefeEinheitAussagen, type EinheitenStand } from "./engines/einheitAussage";
 import { pruefePlanAussagen, type PlanStand } from "./engines/planAussage";
+import { pruefeTon } from "./engines/ton";
 import type { WerkzeugErgebnis } from "./engines/speicherBehauptung";
 import { pruefeZitate, type ZitatStand } from "./engines/zitatPruefung";
 import { pruefeTestErwaehnung, pruefeZusagen, type ZusageStand } from "./engines/zusagePruefung";
@@ -151,6 +153,6 @@ export async function pruefeAussagen(
       }),
     ),
   ]);
-  const alle = [...(zitate ?? []), ...(einheiten ?? []), ...(zusagen ?? []), ...(plan ?? []), ...(geraet ?? []), ...(tests ?? [])];
+  const alle = [...(zitate ?? []), ...(einheiten ?? []), ...(zusagen ?? []), ...(plan ?? []), ...(geraet ?? []), ...(tests ?? []), ...(pruefeTon(text) ?? [])];
   return alle.length > 0 ? alle : null;
 }

@@ -1704,7 +1704,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
                 // Trainingsfeedback sind falsch gewichtet."
                 "GEWICHTUNG: die Trainingsdaten und deine Einordnung dazu sind der Hauptteil, Ernährung und Trinken eine kurze Ergänzung von einem Satz — nie umgekehrt und nie gleich lang. " +
                 schluss.auftrag +
-                `Sieh dir zwingend die Überlastungs-Prüfung im Kontext an. ${PROAKTIV_VERLAUF_HINWEIS} ${PROAKTIV_WERKZEUG_HINWEIS} ` +
+                `Sieh dir zwingend die Überlastungs-Prüfung im Kontext an, aber schreib nur davon, wenn du deshalb etwas am Plan änderst: bleibt er, wie er ist, braucht das keinen Satz. ${PROAKTIV_VERLAUF_HINWEIS} ${PROAKTIV_WERKZEUG_HINWEIS} ` +
                 `Schreib wie ein Mensch, der sich freut oder Sorgen macht — nicht wie eine Auswertung. ${FORMAT_KURZ} Zahlen immer als Ziffern (8.4 km, 152 bpm), nie ausgeschrieben. Korrekte Gross- und Kleinschreibung, Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur ss statt ß.`,
             },
           ],

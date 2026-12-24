@@ -283,6 +283,21 @@ test("«Ändere noch nichts»: das Werkzeug schreibt nichts, eine Rückmeldung z
   assert.match(await fuehre(id, [{ action: "mark", date: T(-1), outcome: "erledigt" }], text), /als "erledigt" festgehalten/);
 });
 
+test("«Warum habe ich keine langen Läufe?» ist eine Frage: zuerst die Antwort, eingetragen wird erst auf sein Ja (R-152)", { skip: !LOKAL }, async () => {
+  const id = await konto();
+  await sae(id, -1, "Lockerer Lauf");
+  const lang = { action: "set", date: T(3), title: "Langer Lauf", detail: "80 Min ruhig.", sessionTyp: "z1z2", durationMin: 80 };
+  const frage = "Warum habe ich keine langen Läufe?";
+  const antwort = await fuehre(id, [lang], frage);
+  assert.match(antwort, /^Nichts geändert.*Er hat gefragt, nicht verlangt\. Beantworte zuerst seine Frage/);
+  assert.deepEqual(await amTag(id, 3), []);
+  assert.match(await fuehre(id, [{ action: "mark", date: T(-1), outcome: "erledigt" }], frage), /als "erledigt" festgehalten/, "eine Rückmeldung ist keine Planänderung");
+  await repo.addCoachMessage(id, "user", frage);
+  await repo.addCoachMessage(id, "assistant", `Bisher fehlte die Grundlage dafür. Ich könnte ${amTagText(3)} einen langen Lauf eintragen. Soll ich?`);
+  assert.match(await fuehre(id, [lang], "Ja gerne"), /^Direkt im Trainingsplan geändert/);
+  assert.deepEqual((await amTag(id, 3)).map((w) => w.title), ["Langer Lauf"]);
+});
+
 test("Der eigene Umbau im Gespräch: der Coach nennt ihn und wartet, von sich aus schreibt er ihn nicht", { skip: !LOKAL }, async () => {
   const id = await konto();
   await sae(id, 2, "Schwelle 3x8", SCHWELLE);
@@ -301,6 +316,7 @@ test("Ein Neuaufbau des ganzen Plans ist nicht die Antwort auf eine Bitte zu ein
   const ruf = (text) => dispatchCoachTool(id, { type: "tool_use", id: "t1", name: "update_training_plan", input: { instruction: "Der Athlet will die Schwelle nach Tempo." } }, text);
   assert.match(await ruf("Mach mir die Schwelle am Donnerstag nach Tempo"), /^Abgelehnt, es wurde nichts geändert: er spricht von einzelnen Tagen oder Einheiten.*edit_planned_workouts/);
   assert.match(await ruf("Den Plan noch nicht ändern bitte"), /^Abgelehnt, es wurde nichts geändert\. Er hat gesagt, dass du noch nichts änderst/);
+  assert.match(await ruf("Warum habe ich so viele harte Einheiten?"), /^Abgelehnt, es wurde nichts geändert\. Er hat gefragt, nicht verlangt/);
   assert.deepEqual(await repo.getMemoryEntries(id), [], "auch das Gedaechtnis merkt sich den abgelehnten Auftrag nicht");
   for (const text of ["Bau mir den Plan bitte ganz neu", "Ich bin zwei Wochen in den Ferien ohne Rad", "Aktualisiere den Plan", undefined]) {
     assert.equal(await neuaufbauZuViel(id, text), null, String(text));

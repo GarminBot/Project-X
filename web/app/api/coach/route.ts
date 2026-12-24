@@ -48,7 +48,8 @@ import { geraeteNachsatz, mitGeraeteHinweis, pruefeAussagen } from "@/lib/aussag
 import { planWarumText } from "@/lib/planWarum";
 import { angebotUnerledigt, fadenStandAus, gespraechsFaden, renderFaden } from "@/lib/engines/gespraechsFaden";
 import { gesperrteThemen } from "@/lib/engines/frageTor";
-import { durchsFrageTor } from "@/lib/gespraechsStand";
+import { schonGegeben } from "@/lib/engines/hinweise";
+import { durchsFrageTor, durchsHinweisTor } from "@/lib/gespraechsStand";
 import { ohneAussagen, richtigstellung } from "@/lib/engines/aussagen";
 import { begrenzeVerlauf, toAlternatingMessages } from "@/lib/conversation";
 import {
@@ -548,7 +549,7 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
   const jetztIst = new Date();
   const faden = gespraechsFaden(rawHistory, jetztIst, fadenStandAus(activities, healthDays));
   const schonGefragt = gesperrteThemen({ zeilen: rawHistory, einheiten: activities, beschwerden: profile.beschwerden, zone: zeitzoneOderZurich(profile.timezone) }, jetztIst, { aktuell: lastUserMessage?.content ?? "" });
-  const fadenText = renderFaden(faden, jetztIst, profile.timezone, offeneZusagen({ regeln: profile.trainingSkeleton?.festeRegeln, nachrichten: geplant, einheiten: plan }, profile.timezone, jetztIst), schonGefragt);
+  const fadenText = renderFaden(faden, jetztIst, profile.timezone, offeneZusagen({ regeln: profile.trainingSkeleton?.festeRegeln, nachrichten: geplant, einheiten: plan }, profile.timezone, jetztIst), schonGefragt, schonGegeben(rawHistory, jetztIst));
   const warumText = await planWarumText(user.sub, lastUserMessage?.content ?? "");
 
   const newestMessage = contextMessages[contextMessages.length - 1];
@@ -899,6 +900,8 @@ ${ernaehrungOut.text}</jetzt>` },
             rundenText = await mitGeraeteHinweis(user.sub, rundenText);
             // Und die angehaengte Frage, die er heute schon hatte oder die ruht (R-151) — siehe lib/chatbot.ts.
             rundenText = (await durchsFrageTor(user.sub, rundenText, { aktuell: lastUserMessage?.content ?? "" })).text;
+            // Und der Hinweis, den er diese Woche schon hatte, ohne dass er davon schreibt (R-151) — siehe lib/chatbot.ts.
+            rundenText = (await durchsHinweisTor(user.sub, rundenText, { aktuell: lastUserMessage?.content ?? "", werkzeuge: turnLog.tools })).text;
             uebernehmen(controller);
             toolsPending = false;
             break;

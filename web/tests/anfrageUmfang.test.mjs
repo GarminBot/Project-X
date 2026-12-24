@@ -2,7 +2,7 @@
 // Ueber das echte Werkzeug: tests/planUmfang.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { anfrageUmfang, ausserhalb, genannteTage, willNichts } from "../lib/engines/anfrageUmfang.ts";
+import { anfrageUmfang, ausserhalb, genannteTage, nurFrage, willNichts } from "../lib/engines/anfrageUmfang.ts";
 import { erkennePlanAbsicht } from "../lib/engines/planAbsicht.ts";
 
 // Ein Donnerstag.
@@ -49,6 +49,40 @@ test("«Ändere noch nichts»: erkannt in seinen Worten, nicht bei einer Bitte d
     "Warum hast du nichts geändert?",
     "Den Dienstag nicht kürzen",
   ]) assert.equal(willNichts(t), false, t);
+});
+
+test("Eine Frage ist kein Auftrag (R-152): erkannt nur, wenn die ganze Nachricht eine Auskunft will", () => {
+  for (const t of [
+    "Warum habe ich keine langen Läufe?",
+    "Wieso steht am Dienstag Kraft?",
+    "Was bringt mir diese Einheit?",
+    "Hallo! Warum ist der Lauf morgen so kurz? Danke",
+    "Ist das eine gute Idee? Sag ehrlich.",
+    "Welche Strecke ist am Sonntag geplant?",
+    "Macht es Sinn, zweimal am Tag zu trainieren?",
+  ]) assert.deepEqual([nurFrage(t), umfang(t).frage], [true, true], t);
+  for (const t of [
+    "Kannst du am Dienstag etwas anderes planen?",
+    "Warum steht da immer noch der alte Lauf?",
+    "Warum ist die Kraft noch im Plan?",
+    "Warum hast du das nicht eingetragen?",
+    "Warum so viel? Mach es bitte kürzer.",
+    "Warum ist der Lauf so lang? Ich laufe am Freitag mit Lea.",
+    "Warum steht am Dienstag Kraft, tausch sie mit dem Lauf?",
+    "Wie lange soll ich mit der Erkältung pausieren?",
+    "Warum habe ich Schmerzen im Knie?",
+    "Wie wäre es mit Freitag?",
+    "Der Lauf war gut",
+    "Ja",
+  ]) assert.equal(nurFrage(t), false, t);
+});
+
+test("Hat er eben um etwas gebeten, ist die Frage danach die Erinnerung daran", () => {
+  const frage = "Wann ist das Training mit Lea?";
+  assert.equal(umfang(frage).frage, true);
+  assert.equal(umfang(frage, { davor: ["Trag bitte ein Training mit Lea ein"] }).frage, false);
+  assert.equal(umfang(frage, { davor: ["Kannst du am Freitag etwas mit Lea planen?"] }).frage, false);
+  assert.equal(umfang(frage, { davor: [frage, "Der Lauf war gut"] }).frage, true, "die Frage selbst und ein Bericht sind keine Bitte");
 });
 
 test("Der ganze Plan: Woche, Zeitspanne, Dauerhaftes, Gesundheit", () => {

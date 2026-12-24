@@ -1,4 +1,4 @@
-// Geht eine Planaenderung ueber das hinaus, was er verlangt hat (R-148)? Die Regel steht in
+// Geht eine Planaenderung ueber das hinaus, was er verlangt hat (R-148, R-152)? Die Regel steht in
 // lib/engines/anfrageUmfang.ts, hier wird geladen, was er eben geschrieben hat, und geantwortet.
 //
 // Nur im Gespraech: automatische Runden haben ihre eigene Grenze (lib/massnahmeHorizont.ts), und in
@@ -27,6 +27,7 @@ async function ladeUmfang(userId: string, athletenText: string | undefined): Pro
 }
 
 const NICHTS = "Er hat gesagt, dass du noch nichts änderst. Sag ihm, was du ändern würdest, und warte auf sein Ja.";
+const FRAGE = "Er hat gefragt, nicht verlangt. Beantworte zuerst seine Frage. Passt am Plan etwas nicht, nenn ihm die Änderung und frag, ob du sie eintragen sollst.";
 
 /** Was die Pruefung von einer Operation braucht. `einheiten`: was dort steht und was neu käme. */
 export type GeplanteAenderung = { date: string; toDate?: string | null; einheiten: readonly Betroffen[]; vomCoach: boolean; aufWunsch?: string | null };
@@ -37,7 +38,7 @@ export async function umfangsWaechter(userId: string, athletenText: string | und
   if (!gefragt) return () => null;
   const { umfang, seine } = gefragt;
   return (a) => {
-    if (umfang.nichts) return `Nichts geändert für ${a.date}. ${NICHTS}`;
+    if (umfang.nichts || umfang.frage) return `Nichts geändert für ${a.date}. ${umfang.nichts ? NICHTS : FRAGE}`;
     if (a.aufWunsch && zitatBelegt(a.aufWunsch, seine)) return null;
     const titel = a.einheiten[0]?.title ? ` ("${a.einheiten[0].title}")` : "";
     if (ausserhalb(umfang, [a.date, ...(a.toDate ? [a.toDate] : [])], a.einheiten)) {
@@ -54,7 +55,7 @@ export async function umfangsWaechter(userId: string, athletenText: string | und
 /** Ein Neuaufbau schreibt jeden Tag neu: nicht, wenn er von einzelnen Einheiten spricht. */
 export async function neuaufbauZuViel(userId: string, athletenText: string | undefined): Promise<string | null> {
   const umfang = (await ladeUmfang(userId, athletenText))?.umfang;
-  if (umfang?.nichts) return `Abgelehnt, es wurde nichts geändert. ${NICHTS}`;
+  if (umfang?.nichts || umfang?.frage) return `Abgelehnt, es wurde nichts geändert. ${umfang.nichts ? NICHTS : FRAGE}`;
   return umfang?.nur
     ? "Abgelehnt, es wurde nichts geändert: er spricht von einzelnen Tagen oder Einheiten, ein Neuaufbau schreibt jeden Tag neu. Nimm edit_planned_workouts und ändere nur, was er verlangt hat. Will er den ganzen Plan neu, frag ihn."
     : null;

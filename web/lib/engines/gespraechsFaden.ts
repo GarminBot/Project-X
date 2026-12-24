@@ -381,13 +381,16 @@ function gefragtZeilen(gefragt: readonly GestellteFrage[], jetzt: Date, tz: stri
     return `- ${wannText(g.am, jetzt, tz)}: «${g.satz}» — ${stand}`;
   });
 }
+/** R-151: derselbe Hinweis hoechstens einmal pro Woche. Was trotzdem kommt, streicht das Hinweis-Tor. */
+const hinweisZeilen = (hinweise: readonly string[], ausser: string): string[] =>
+  hinweise.length > 0 ? [`Diese Hinweise hatte er in den letzten Tagen schon. Gib sie nicht noch einmal, auch nicht anders formuliert oder weil im Kontext eine Massnahme dazu steht${ausser}: ${hinweise.join("; ")}.`] : [];
 const zusagenZeilen = (zusagen: readonly string[]): string[] => (zusagen.length > 0 ? ["Das hast du ihm zugesagt, es gilt noch:", ...zusagen.map((z) => `- ${z}`)] : []);
 
 /**
  * Der Abschnitt fuer den Aufruf, direkt vor der Nachricht des Athleten. Er steht hinter allen
  * Cache-Grenzen: er aendert sich mit jeder Nachricht. `gesperrt`: wonach er jetzt nicht fragt (frageTor.ts).
  */
-export function renderFaden(f: Gespraechsfaden | null, jetzt: Date, tz: string | null | undefined, zusagen: readonly string[] = [], gesperrt: readonly string[] = []): string {
+export function renderFaden(f: Gespraechsfaden | null, jetzt: Date, tz: string | null | undefined, zusagen: readonly string[] = [], gesperrt: readonly string[] = [], hinweise: readonly string[] = []): string {
   if (!f) return "";
   const zeilen = ["<gespraechsfaden>", `Deine letzte Nachricht (${wannText(f.letzte.am, jetzt, tz)}, ${f.letzte.art}):`, `«${f.letzte.text}»`];
   if (f.frage) zeilen.push(`Offene Frage von dir: «${f.frage.satz}»${f.frage.feld ? ` Die Antwort gehoert in: ${f.frage.feld}.` : ""}`);
@@ -400,6 +403,7 @@ export function renderFaden(f: Gespraechsfaden | null, jetzt: Date, tz: string |
   if (f.gefragt.length > 0) zeilen.push(`In den letzten ${FRAGEN_STUNDEN} Stunden schon gefragt:`, ...gefragtZeilen(f.gefragt, jetzt, tz));
   zeilen.push(...zusagenZeilen(zusagen));
   if (gesperrt.length > 0) zeilen.push("Haeng keine Frage an nach (ausser seine Nachricht unten handelt davon):", ...gesperrt.map((g) => `- ${g}`));
+  zeilen.push(...hinweisZeilen(hinweise, " (ausser seine Nachricht unten handelt davon)"));
   zeilen.push(FADEN_ANWEISUNG, "</gespraechsfaden>");
   return zeilen.join("\n");
 }
@@ -409,7 +413,7 @@ export function renderFadenVonSichAus(
   f: Pick<Gespraechsfaden, "gefragt" | "angebot">,
   jetzt: Date,
   tz: string | null | undefined,
-  mehr: { zusagen?: readonly string[]; gesperrt?: readonly string[]; genannt?: string | null } = {},
+  mehr: { zusagen?: readonly string[]; gesperrt?: readonly string[]; hinweise?: readonly string[]; genannt?: string | null } = {},
 ): string {
   const zeilen: string[] = [];
   if (f.gefragt.length > 0) zeilen.push(`In den letzten ${FRAGEN_STUNDEN} Stunden hast du ihn gefragt:`, ...gefragtZeilen(f.gefragt, jetzt, tz));
@@ -417,5 +421,6 @@ export function renderFadenVonSichAus(
   zeilen.push(...zusagenZeilen(mehr.zusagen ?? []));
   if (mehr.genannt) zeilen.push(mehr.genannt);
   if (mehr.gesperrt?.length) zeilen.push("Danach fragst du jetzt NICHT:", ...mehr.gesperrt.map((g) => `- ${g}`));
+  zeilen.push(...hinweisZeilen(mehr.hinweise ?? [], ""));
   return zeilen.length > 0 ? ["<gespraechsfaden>", ...zeilen, "</gespraechsfaden>"].join("\n") : "";
 }

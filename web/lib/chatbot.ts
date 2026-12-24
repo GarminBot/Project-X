@@ -11,7 +11,8 @@ import { linkCodes } from "@/db/schema";
 import { istSchnellKandidat, leseKurzbefehl, nachBeschwerdeGefragt, schnellAntwort, wartetAufAntwort, type SchnellZusatz } from "./engines/quickReply";
 import { angebotUnerledigt, fadenStandAus, gespraechsFaden, renderFaden } from "./engines/gespraechsFaden";
 import { gesperrteThemen } from "./engines/frageTor";
-import { durchsFrageTor } from "./gespraechsStand";
+import { schonGegeben } from "./engines/hinweise";
+import { durchsFrageTor, durchsHinweisTor } from "./gespraechsStand";
 import { beantworteBewertung } from "./bewertungAntwort";
 import { beantworteFahrtagFrage } from "./fahrtagAntwort";
 import { beantworteEssplanFrage } from "./essplanFrageAntwort";
@@ -509,7 +510,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   const faden = gespraechsFaden(rawHistory, jetztIst, fadenStandAus(activities, healthDays));
   // Und wonach er nicht noch einmal fragt (R-151): das Wichtigste steht hier, geprueft wird die Antwort unten.
   const schonGefragt = gesperrteThemen({ zeilen: rawHistory, einheiten: activities, beschwerden: profile.beschwerden, zone: zeitzoneOderZurich(profile.timezone) }, jetztIst, { aktuell: userText });
-  const fadenText = renderFaden(faden, jetztIst, profile.timezone, offeneZusagen({ regeln: profile.trainingSkeleton?.festeRegeln, nachrichten: geplant, einheiten: plan }, profile.timezone, jetztIst), schonGefragt);
+  const fadenText = renderFaden(faden, jetztIst, profile.timezone, offeneZusagen({ regeln: profile.trainingSkeleton?.festeRegeln, nachrichten: geplant, einheiten: plan }, profile.timezone, jetztIst), schonGefragt, schonGegeben(rawHistory, jetztIst));
   // «Warum ist der Donnerstag anders?»: die Antwort kommt aus dem Aenderungsprotokoll (R-145).
   const warumText = await planWarumText(userId, userText);
   const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster, fluechtigOut: ernaehrungOut, essplan });
@@ -997,6 +998,8 @@ ${ernaehrungOut.text}</jetzt>` },
   reply = await mitGeraeteHinweis(userId, reply);
   // Und die angehaengte Frage, die er heute schon hatte oder die ruht (R-151).
   reply = (await durchsFrageTor(userId, reply, { aktuell: userText })).text;
+  // Und der Hinweis, den er diese Woche schon hatte, ohne dass er davon schreibt (R-151).
+  reply = (await durchsHinweisTor(userId, reply, { aktuell: userText, werkzeuge: turnLog.tools })).text;
   // Auch hier NIE leer bleiben — aber ehrlich statt beschwichtigend: das
   // frühere "Alles klar." liess den Athleten glauben, seine Anweisung sei
   // ausgeführt worden, obwohl gar nichts passiert war.

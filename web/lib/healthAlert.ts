@@ -155,7 +155,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
     // auffaelligen Wert als raetselhaft, obwohl der Athlet die Ursache
     // Minuten vorher selbst genannt hatte (lib/proaktivVerlauf.ts).
     const verlaufBlock = renderProaktivVerlauf(jungerVerlauf(s.verlauf), profile.timezone);
-    const fadenBlock = fadenFuerSchreiber({ verlauf: s.verlauf, einheiten: activities, tage: healthDays, profil: profile, geplant: s.geplant, plan: s.plan });
+    const fadenBlock = fadenFuerSchreiber({ verlauf: s.verlauf, einheiten: activities, tage: healthDays, profil: profile, geplant: s.geplant, plan: s.plan }, { hinweise: false });
 
     // Seit dem 30.08. mit der EINEN Werkzeug-Runde (lib/proaktivRunde.ts):
     // ausgerechnet der Kanal, der wegen auffaelliger Erholungswerte feuert,
@@ -164,6 +164,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
     const ergebnis = await proaktiveWerkzeugRunde({
       userId,
       label: "alarm",
+      alleHinweise: true,
       model: routing.model,
       // Geroutetes Budget mit erprobter Untergrenze (Muster lib/meal.ts) —
       // GLMs Pflicht-Reasoning zaehlt gegen dieselbe Grenze.

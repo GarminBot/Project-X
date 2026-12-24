@@ -26,7 +26,7 @@ import { ohneAussagen } from "./engines/aussagen";
 import { nurEineFrage } from "./engines/fragen";
 import { pruefeAussagen } from "./aussagenPruefung";
 import { fadenFuerSchreiber } from "./gespraechFuerSchreiber";
-import { durchsFrageTor } from "./gespraechsStand";
+import { durchsFrageTor, durchsHinweisTor } from "./gespraechsStand";
 import { ladeKrankheitsVorgeschichte } from "./krankheitLaden";
 import { strukturierterAufruf } from "./llm/strukturiert";
 import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS, PROAKTIV_VERLAUF_LADEN } from "./proaktivVerlauf";
@@ -378,7 +378,8 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
     return { gesendet: false, grund: "Ernaehrung reicht heute — kein Hinweis noetig", bezahlt: true };
   // Dieselbe letzte Pruefung wie am Ende der Werkzeug-Runde (lib/proaktivRunde.ts), die dieser Pfad nicht nutzt.
   const falsch = await pruefeAussagen(userId, text1, "");
-  const { text: geprueft } = await durchsFrageTor(userId, nurEineFrage(falsch ? ohneAussagen(text1, falsch) : text1));
+  const { text: gefragt } = await durchsFrageTor(userId, nurEineFrage(falsch ? ohneAussagen(text1, falsch) : text1));
+  const { text: geprueft } = await durchsHinweisTor(userId, gefragt);
   if (!geprueft) return { gesendet: false, grund: "Nach der Pruefung blieb nichts zu sagen", bezahlt: true };
   // Der Bedarf haengt an Einheiten und Gewicht von der Uhr (lib/coachQuelle.ts).
   const message = mitQuelle(geprueft, tagesQuelle({ einheiten: activities.slice(0, 10), tage: healthDays.slice(0, 7) }, verlauf));

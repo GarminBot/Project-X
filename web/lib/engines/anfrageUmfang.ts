@@ -5,6 +5,7 @@
 //    Regel es verlangte. Gefragt hat ihn niemand.
 // 2. «Ändere noch nichts, sag mir zuerst, was du anpassen würdest»: der Plan war danach umgebaut.
 // 3. Eine Bitte zu einem Tag liess den ganzen Plan neu schreiben (update_training_plan).
+// 4. «Warum habe ich keine Longruns?»: statt einer Antwort stand ein Longrun im Plan (R-152).
 //
 // ── LIEBER ZU WENIG ALS FALSCH AUFHALTEN ───────────────────────────────────
 // Aufgehalten wird nur, was sicher ist: er nennt einen Tag oder eine Einheit, und die Aenderung
@@ -20,6 +21,8 @@ import { normalisiere } from "./aussagen";
 export type Umfang = {
   /** Er will ausdruecklich (noch) keine Aenderung: dieser Aufruf schreibt nichts. */
   nichts: boolean;
+  /** Er will nur etwas wissen: zuerst die Antwort, dann das Angebot (R-152). */
+  frage: boolean;
   /** Er spricht vom ganzen Plan, einer Zeitspanne oder seiner Gesundheit. */
   ganz: boolean;
   /** Nur diese Tage und Einheiten. null, wenn er nichts Bestimmtes nennt oder `ganz` gilt. */
@@ -110,6 +113,27 @@ export const willNichts = (text: string): boolean => {
   return teile.some((t) => NICHTS_AENDERN.test(t)) && !teile.some((t) => !NICHTS_AENDERN.test(t) && AUFTRAG.test(t));
 };
 
+/** So beginnt eine Frage, die nur eine Auskunft will. */
+const AUSKUNFT =
+  /^\W*(?:(?:und|aber|also|oder|ah+|hm+|ok(?:ay)?|hey|hallo|hoi|hi|sag mal|noch eine|eine|kurze|frage)\b\W*)*(?:\w+ ){0,3}?(?:warum|wieso|weshalb|was (?:heisst|bedeutet|ist|sind|bringt|genau|meinst|denkst|haeltst|sagst)|wie (?:meinst|kommst|rechnest|ist|sind|war|hoch|viel\w*|lang\w*|weit|schnell|sieht|steht)|wann|welche\w*|wozu|wofuer|stimmt|stimmen|ist (?:das|es|der|die|dies\w*|mein\w*)|sind (?:das|die|meine)|macht (?:das|es) sinn|lohnt|passt das|reicht das)\b/;
+/** Eine Bitte, ein Wunsch, eine Einschraenkung oder seine Gesundheit: dann darf der Coach handeln. */
+const MEHR_ALS_FRAGE = [
+  /\b(?:kannst|koennt\w*|kann|koennen|darf|duerf\w*|soll\w*|geht|ginge|gehts|moechte\w*|will|wollen|wuerde\w*|haette\w*|waere\w*|muss|bitte|lieber|besser|statt|stattdessen|gern\w*)\b/,
+  /\b(?:nicht|kein\w*|nie)\b[^?]*\b(?:geaendert|angepasst|verschoben|eingetragen|gestrichen|drin|raus|uebernommen|auf der uhr|auf meiner uhr|synch\w*)\b|\b(?:immer ?noch|schon wieder|noch immer|trotzdem|abgemacht|besprochen|gesagt|vergessen)\b|\b(?:warum|wieso|weshalb) (?:nicht\b|[^?]*\bnoch\b)/,
+  /krank|erkaelt|fieber|grippe|infekt|verletz|schmerz|\bweh\b|\btut\b|\bhals|huste|schnupf|atemnot|schwindel|muede|erschoepf|kaputt|\bzieh/,
+];
+/** «Sag ehrlich», «danke»: aendert nichts daran, dass es eine Frage ist. */
+const BEIWERK = /^\W*(?:sag (?:mir )?(?:bitte )?(?:ehrlich|mal)|ehrlich|danke\w*|merci|gruss|hallo|hey|hoi|hi)\b[^.!?]{0,20}$/;
+
+/** «Warum habe ich am Dienstag Kraft?», «Ist das eine gute Idee? Sag ehrlich.» Im Zweifel nein. */
+export const nurFrage = (text: string): boolean => {
+  const saetze = [...normalisiere(text).matchAll(/([^.!?\n]+)([.!?\n]*)/g)].map(([, s, z]) => ({ s: s.trim(), frage: z.includes("?") })).filter((x) => /[a-z]/.test(x.s));
+  const fragen = saetze.filter((x) => AUSKUNFT.test(x.s) && (x.frage || /^\W*(?:warum|wieso|weshalb)\b/.test(x.s)));
+  return fragen.length > 0 && saetze.every((x) => fragen.includes(x) || BEIWERK.test(x.s)) && !MEHR_ALS_FRAGE.some((r) => saetze.some((x) => r.test(x.s))) && !AUFTRAG.test(normalisiere(text));
+};
+/** Hat er eben davor um etwas gebeten? Dann ist «Warum steht da noch …?» die Erinnerung daran. */
+const batEben = (davor: readonly string[]): boolean => davor.some((t) => !nurFrage(t) && (MEHR_ALS_FRAGE.some((r) => r.test(normalisiere(t))) || AUFTRAG.test(normalisiere(t))));
+
 /** «Ja», «ok, aber Kraft lieber am Freitag»: er antwortet auf den Vorschlag des Coachs. */
 const ZUSTIMMUNG = /^\W*(?:ja+|jo+|jep|jap|yes|yep|ok(?:ay|ey|ei|i)?|passt|gut|genau|klar|sicher|gern\w*|einverstanden|abgemacht|mach\w*|super|perfekt|top|voll|stimmt|bitte|option|variante)\b|^[^\p{L}\p{N}]*[👍👌✅🙏]/u;
 
@@ -130,12 +154,13 @@ export function anfrageUmfang(p: { text: string; davor?: readonly string[]; coac
   };
   const leer = (u: NonNullable<Umfang["nur"]>) => u.tage.size + u.familien.size + u.worte.size === 0;
   const nichts = willNichts(text);
+  const frage = nurFrage(text) && !batEben((p.davor ?? []).filter((t) => t.trim() !== text));
   // Nennt er selbst nichts und antwortet kurz, spricht er von dem, was der Coach eben schrieb.
   const zumCoach = p.coach && (ZUSTIMMUNG.test(normalisiere(text)) || (text.length <= 60 && leer(seins([text]))));
   const worte = zumCoach && p.coach ? [...eigene, p.coach] : eigene;
-  if (worte.some((t) => GANZER_PLAN.some((r) => r.test(normalisiere(t))))) return { nichts, ganz: true, nur: null };
+  if (worte.some((t) => GANZER_PLAN.some((r) => r.test(normalisiere(t))))) return { nichts, frage, ganz: true, nur: null };
   const nur = seins(worte);
-  return { nichts, ganz: false, nur: leer(nur) ? null : nur };
+  return { nichts, frage, ganz: false, nur: leer(nur) ? null : nur };
 }
 
 /** Eine Einheit, die von der Aenderung betroffen ist: die bestehende oder die neue. */

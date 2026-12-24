@@ -127,7 +127,7 @@ const ohneNachtPunkt = (o: OhneNacht) =>
       : "sie ist noch nicht uebertragen. Sag das in genau EINEM Satz, und dass du ihm die Werte nachreichst, sobald sie heute da sind."
   } Nenne keinen Wert zu Schlaf, Ruhepuls oder HRV, auch keinen von gestern, und urteile nicht ueber seine Erholung — weder gut noch schlecht, auch nicht vorsichtig.`;
 
-const TAGESSTATUS_REGELN = `- Unter [zahlen] steht der "Tagesstatus" (GRUEN/GELB/ROT), im Kontext darunter der Block "Gate fuer die naechsten Einheiten" mit der Empfehlung fuer heute. Beides ist bereits fertig gerechnet. Uebernimm die Aussage, aber in Alltagssprache: sag nicht "Status GELB", sondern was es fuer ihn heisst. Steht dort ein Downgrade, sprich es an und biete es an, statt es zu verordnen.
+const TAGESSTATUS_REGELN = `- Unter [zahlen] steht der "Tagesstatus" (GRUEN/GELB/ROT), im Kontext darunter der Block "Gate fuer die naechsten Einheiten" mit der Empfehlung fuer heute. Beides ist bereits fertig gerechnet. Aendert sich dadurch heute etwas, sag es in Alltagssprache (nie "Status GELB"): steht dort ein Downgrade, sprich es an und biete es an, statt es zu verordnen. Aendert sich nichts, schreibst du nichts davon: dass die Einheit bleibt, wie sie ist, braucht keine Begruendung.
 - Pflichtblick in "## Ueberlastungs-Pruefung" und "## Trainingslast", BEVOR du die heutige Einheit empfiehlst. Faellt die Form seit mehreren Tagen bei GLEICHZEITIG abweichenden HRV-/Ruhepuls-Werten, empfiehlst du eine geplante HARTE Einheit nicht stur, sondern sprichst die Ermuedung an und bietest an, sie zu kuerzen oder zu verschieben.
 - ${PROAKTIV_WERKZEUG_HINWEIS}`;
 

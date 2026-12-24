@@ -31,7 +31,7 @@ import { neuErzeugen, neuErzeugenHinweis, notfassung } from "./ausgabeFilter";
 import { pruefeAussagen } from "./aussagenPruefung";
 import { aussagenHinweis, ohneAussagen, type Falschaussage } from "./engines/aussagen";
 import { nurEineFrage, zuVieleFragen, zuVieleFragenHinweis } from "./engines/fragen";
-import { durchsFrageTor } from "./gespraechsStand";
+import { durchsFrageTor, durchsHinweisTor } from "./gespraechsStand";
 import { ohneWerkzeugReste } from "./textFormat";
 import { PLAN_EDIT_TOOL } from "./planEditTool";
 import { SCHEDULE_TOOL } from "./scheduleTool";
@@ -101,6 +101,10 @@ export async function proaktiveWerkzeugRunde(p: {
   aussagen?: (text: string) => Promise<Falschaussage[] | null>;
   /** Test-Naht: sonst laedt durchsFrageTor den Verlauf. */
   frageTor?: (text: string) => Promise<{ text: string; gestrichen: readonly { frage: string }[] }>;
+  /** Test-Naht: sonst laedt durchsHinweisTor die letzten sieben Tage. */
+  hinweisTor?: (text: string, werkzeuge: readonly string[]) => Promise<{ text: string }>;
+  /** Der Gesundheits-Alarm: «früh ins Bett» und die Lastpruefung sind dort der Inhalt, keine Floskel. */
+  alleHinweise?: true;
 }): Promise<ProaktivErgebnis> {
   const rufe = p.aufruf ?? chatAufruf;
   const fuehreAus = p.dispatch ?? dispatchCoachTool;
@@ -280,11 +284,13 @@ export async function proaktiveWerkzeugRunde(p: {
   const uebrig = befund || falsch || fragen ? await pruefe(text) : null;
   // Zuletzt das Frage-Tor (R-141, R-151): was heute schon gefragt oder beantwortet ist, fragt auch dieser Schreiber nicht.
   const tor = await (p.frageTor ?? ((t: string) => durchsFrageTor(p.userId, t, { einheit: p.einheit })))(nurEineFrage(uebrig ? ohneAussagen(text, uebrig) : text));
+  // Und derselbe Hinweis hoechstens einmal pro Woche, die Lastpruefung nur zu einer Aenderung (R-151).
+  const fertig = p.alleHinweise ? tor : await (p.hinweisTor ?? ((t: string, w: readonly string[]) => durchsHinweisTor(p.userId, t, { werkzeuge: w })))(tor.text, benutzteWerkzeuge);
   return {
     // Der Text des LETZTEN Aufrufs ist die Nachricht — nie an den Entwurf
     // geklebt (das waere die Zusammenkleb-Klasse aus dem Chat, "...oder
     // laeufts so?Erledigt.") und nie durch ihn ersetzt (siehe oben).
-    text: tor.text,
+    text: fertig.text,
     stopReason: response.stop_reason ?? null,
     benutzteWerkzeuge,
     aufrufe,

@@ -70,6 +70,8 @@ export const STARTWERTE = {
     antwortGiltTage: 3,
     /** So weit zurueck sucht das Frage-Tor nach schon gestellten Fragen. */
     fragenTage: 30,
+    /** Derselbe Hinweis («früher ins Bett») kommt in so vielen Tagen hoechstens einmal (lib/engines/hinweise.ts, R-151). */
+    hinweisTage: 7,
   },
   /** Offene Zusagen im Gespraechsfaden (lib/zusagen.ts): so lange zaehlt eine Regel ohne Ablauf als frisch, so viele Zeilen hoechstens. */
   zusagen: { frischTage: 14, zeilen: 8 },

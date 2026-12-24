@@ -6912,6 +6912,20 @@ export async function ladeFrageVerlauf(userId: string, tage: number) {
 }
 const FRAGE_VERLAUF_ZEILEN = 500;
 
+/** Was der Coach seit `seit` geschrieben hat, nur die Absaetze mit einem dieser Woerter (Hinweis-Tor, lib/gespraechsStand.ts). */
+export async function ladeCoachAbsaetze(userId: string, seit: Date, woerter: string): Promise<string[]> {
+  const zeilen = await db
+    .select({
+      content: sql<string>`(select string_agg(a.t, chr(10) order by a.n) from unnest(string_to_array(${coachMessages.content}, chr(10))) with ordinality as a(t, n) where a.t ~* ${woerter})`,
+    })
+    .from(coachMessages)
+    .where(and(eq(coachMessages.userId, userId), eq(coachMessages.role, "assistant"), gte(coachMessages.createdAt, seit), sql`${coachMessages.content} ~* ${woerter}`))
+    .orderBy(desc(coachMessages.createdAt))
+    .limit(COACH_ABSAETZE_NACHRICHTEN);
+  return zeilen.map((z) => z.content);
+}
+const COACH_ABSAETZE_NACHRICHTEN = 100;
+
 /**
  * Kam nach diesem Zeitpunkt noch eine Nachricht — vom Coach ODER vom Athleten?
  *

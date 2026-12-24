@@ -1,14 +1,18 @@
-// Laedt, was das Frage-Tor braucht, und schickt einen fertigen Text hindurch (R-141, R-151, 24.12.2026).
+// Die zwei Tore am Schluss jedes Schreibers (R-141, R-151, 24.12.2026): welche Frage jetzt keiner stellt
+// (lib/engines/frageTor.ts), und welchen Hinweis er diese Woche schon hatte (lib/engines/hinweise.ts).
 //
-// Am SCHLUSS jedes Schreibers und frisch aus der Datenbank: waehrend das Modell schreibt, kann er
-// geantwortet haben. Geladen wird nur, wenn der Text ueberhaupt fragt, und vom Verlauf nur, was zaehlt:
-// seine Nachrichten und die Absaetze des Coachs mit einer Frage. Das sind 4 bis 40 kB statt 130.
+// Am SCHLUSS und frisch aus der Datenbank: waehrend das Modell schreibt, kann er geantwortet haben.
+// Geladen wird nur, wenn der Text ueberhaupt fragt oder einen Hinweis gibt, und vom Verlauf nur, was
+// zaehlt: seine Nachrichten und die Absaetze des Coachs mit einer Frage, bzw. mit einem Wort des
+// Hinweises. Das sind 4 bis 40 kB statt 130.
 //
 // Eine Pruefung darf nie die Nachricht kosten: scheitert das Laden, bleibt der Text, wie er ist.
 
 import { groupLikelyDuplicateActivities, mergeDuplicateActivities } from "./analyticsShaping";
 import { fragtNichts, ohneGesperrte, type FrageStand, type GestricheneFrage, type TorEinheit, type TorOptionen } from "./engines/frageTor";
-import { ladeFrageVerlauf } from "./repo";
+import { gesperrteHinweise, hatWochenhinweis, hinweiseIm, HINWEIS_WOERTER, ohneHinweise, type HinweisThema } from "./engines/hinweise";
+import { PLAN_WERKZEUGE } from "./engines/planAbsicht";
+import { ladeCoachAbsaetze, ladeFrageVerlauf } from "./repo";
 import { resolveSourceOrder } from "./sourcePriority";
 import { STARTWERTE } from "./startwerte";
 import { zeitzoneOderZurich } from "./time";
@@ -50,6 +54,30 @@ export async function durchsFrageTor(
     return r;
   } catch (err) {
     console.error(`Frage-Tor fuer ${userId} gescheitert, der Text bleibt:`, err);
+    return { text, gestrichen: [] };
+  }
+}
+
+/**
+ * Dieselbe Nachricht ohne die Hinweise, die er diese Woche schon hatte, und ohne die Saetze der
+ * Lastpruefung, wenn sich am Plan nichts aendert. `aktuell`: im Chat die Nachricht, auf die er antwortet;
+ * `werkzeuge`: was in dieser Antwort lief. Wirft nie.
+ */
+export async function durchsHinweisTor(
+  userId: string,
+  text: string,
+  opt: { aktuell?: string; werkzeuge?: readonly string[]; letzte?: readonly string[]; jetzt?: Date } = {},
+): Promise<{ text: string; gestrichen: { thema: HinweisThema; satz: string }[] }> {
+  if (hinweiseIm(text).length === 0) return { text, gestrichen: [] };
+  try {
+    const seit = new Date((opt.jetzt ?? new Date()).getTime() - STARTWERTE.gespraech.hinweisTage * 86_400_000);
+    const letzte = opt.letzte ?? (hatWochenhinweis(text) ? await ladeCoachAbsaetze(userId, seit, HINWEIS_WOERTER) : []);
+    const geaendert = opt.werkzeuge?.some((w) => PLAN_WERKZEUGE.includes(w)) ?? false;
+    const r = ohneHinweise(text, gesperrteHinweise(text, { letzte, aktuell: opt.aktuell, geaendert }));
+    for (const g of r.gestrichen) console.log(`Hinweis gestrichen (${g.thema}): ${g.satz.slice(0, 80)}`);
+    return r;
+  } catch (err) {
+    console.error(`Hinweis-Tor fuer ${userId} gescheitert, der Text bleibt:`, err);
     return { text, gestrichen: [] };
   }
 }

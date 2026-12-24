@@ -1,6 +1,6 @@
 // Ein Coach in allen Nachrichten (R-141, R-151, Auftrag «Gespraech und Glaubwuerdigkeit», 24.12.2026).
 //
-// Die Regeln selbst stehen in tests/frageTor.test.mjs und tests/besprochen.test.mjs. Hier laeuft jeder
+// Die Regeln selbst stehen in tests/frageTor, tests/besprochen, tests/hinweise und tests/ton. Hier laeuft jeder
 // Schreiber ueber seinen echten Weg gegen die lokale Datenbank, mit abgefangenem Modell und Telegram:
 // Morgengruss, Nachricht nach dem Training, Gesundheits-Alarm, geplante Nachricht, Naehrstoff-Hinweis,
 // Krankheitsfrage und Chat.
@@ -8,6 +8,8 @@
 //   F-07  «Uhr nachts nicht getragen» -> kein Schreiber nennt an diesem Tag Werte der Nacht
 //   F-08  Thema vor zwei Stunden im Chat geklaert -> die automatische Nachfrage dazu entfaellt
 //   F-22  Zustandsfrage zwei Tage unbeantwortet -> ruht bis zum naechsten Ausloeser
+//   R-151 derselbe Hinweis hoechstens einmal pro Woche, die Lastpruefung nur zu einer Aenderung
+//   R-152 kein Satz, der ihm misstraut
 import { after, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -39,7 +41,9 @@ const { checkHealthAlerts } = await import("../lib/healthAlert.ts");
 const { checkNutritionSufficiency } = await import("../lib/nutrition.ts");
 const { pflegeKrankheitsFrage } = await import("../lib/krankheitsFrage.ts");
 const { askCoach } = await import("../lib/chatbot.ts");
-const { durchsFrageTor, ladeFrageStand } = await import("../lib/gespraechsStand.ts");
+const { durchsFrageTor, durchsHinweisTor, ladeFrageStand } = await import("../lib/gespraechsStand.ts");
+const { ladeCoachAbsaetze } = await import("../lib/repo.ts");
+const { HINWEIS_WOERTER } = await import("../lib/engines/hinweise.ts");
 const { proaktiveWerkzeugRunde } = await import("../lib/proaktivRunde.ts");
 const { executeHealthLogTool } = await import("../lib/healthLogTool.ts");
 const { FLASH } = await import("../lib/llm/modelle.ts");
@@ -372,6 +376,102 @@ test("im Chat faellt die angehaengte Wiederholung weg, und das Modell kennt die 
   assert.doesNotMatch(antwort, /Wade/);
   assert.match(anfragen[0], /Haeng keine Frage an nach .*der Stelle Wade \(heute [^)]*schon gefragt\)/);
   assert.match(anfragen[0], /Datenstand: alles hier ist eben gerechnet worden/);
+});
+
+// ── Derselbe Hinweis hoechstens einmal pro Woche (R-151) ───────────────────
+
+const TAG_MIN = 1440;
+const BETT = "Heute früh ins Bett, das ist dein grösster Hebel.";
+const LAST = "Die Überlastungsprüfung ist unauffällig, ich verschärfe nichts.";
+
+test("das Hinweis-Tor liest sieben Tage zurueck, nur den Coach, und nur die Absaetze mit einem Hinweis", async () => {
+  const { id } = await konto();
+  const text = `Stark gelaufen, dein Puls blieb bis zum Schluss ruhig. ${BETT}`;
+  await schrieb(id, [8 * TAG_MIN, "du", BETT], [3 * TAG_MIN, "er", "Ich gehe jetzt früh ins Bett"]);
+  assert.equal((await durchsHinweisTor(id, text)).text, text, "acht Tage her, und seine eigenen Worte zaehlen nicht");
+  await schrieb(id, [6 * TAG_MIN, "du", "Der Lauf war gut.\n\nMehr Schlaf hilft dir jetzt am meisten.\n\nÜbermorgen ist Ruhetag."]);
+  assert.deepEqual(await ladeCoachAbsaetze(id, vorMin(7 * TAG_MIN), HINWEIS_WOERTER), ["Mehr Schlaf hilft dir jetzt am meisten."]);
+  const r = await durchsHinweisTor(id, text);
+  assert.equal(r.text, "Stark gelaufen, dein Puls blieb bis zum Schluss ruhig.");
+  assert.deepEqual(r.gestrichen, [{ thema: "schlaf", satz: BETT }]);
+  // Das Laden scheitert: der Text bleibt.
+  assert.deepEqual(await durchsHinweisTor("keine-kennung", text), { text, gestrichen: [] });
+});
+
+test("nach dem Training und am Morgen: der Hinweis der letzten Woche faellt weg, die Lastpruefung ohne Aenderung auch", async () => {
+  const { id, heute } = await konto();
+  await schrieb(id, [2 * TAG_MIN, "du", BETT]);
+  await lauf(id, heute, { startedAt: `${heute}T10:00:00` });
+  modell = [`Starker Lauf, 8 km locker und sauber im Puls. ${LAST} ${BETT}`];
+  await sendPostWorkoutFeedback(id);
+  const nachher = (await gesagt(id)).slice(1).join(" ");
+  assert.match(nachher, /^Starker Lauf, 8 km locker und sauber im Puls\./);
+  assert.doesNotMatch(nachher, /Bett|Hebel|Überlastung|verschärfe/, nachher);
+  assert.match(anfragen[0], /Diese Hinweise hatte er in den letzten Tagen schon[^:]*: frueher ins Bett/, "das Modell weiss es vorher");
+  assert.match(anfragen[0], /schreib nur davon, wenn du deshalb etwas am Plan änderst/);
+
+  const zwei = await konto({ stunde: 9, profil: MORGEN });
+  await naechte(zwei.id, zwei.heute);
+  await schrieb(zwei.id, [2 * TAG_MIN, "du", BETT]);
+  modell = [`Guten Morgen Lea. Heute ist frei, geniess den ruhigen Tag und geh eine Runde an die Luft. ${LAST} ${BETT}`];
+  assert.equal((await runDueProactiveWork(zwei.id)).briefing, "gesendet");
+  const bericht = telegram.find((t) => t.includes("Guten Morgen Lea"));
+  assert.match(bericht, /Heute ist frei/);
+  assert.doesNotMatch(bericht, /Bett|Hebel|Überlastung|verschärfe/, bericht);
+});
+
+test("das erste Mal in der Woche steht der Hinweis da", async () => {
+  const { id, heute } = await konto();
+  await lauf(id, heute, { startedAt: `${heute}T10:00:00` });
+  modell = [`Starker Lauf, 8 km locker und sauber im Puls. ${BETT}`];
+  await sendPostWorkoutFeedback(id);
+  assert.match((await gesagt(id)).join(" "), /Heute früh ins Bett/);
+  assert.doesNotMatch(anfragen[0], /Diese Hinweise hatte er/);
+});
+
+test("im Gesundheits-Alarm ist der Hinweis der Inhalt: er bleibt, auch wenn er schon einmal kam", async () => {
+  const { id, heute } = await konto({ stunde: 9 });
+  await naechte(id, heute, { restingHr: 66, hrv: 38, sleepHours: 5 });
+  await schrieb(id, [2 * TAG_MIN, "du", BETT]);
+  modell = [`Dein Ruhepuls ist heute deutlich erhöht. ${BETT} Ich verschärfe diese Woche nichts.`];
+  assert.equal((await checkHealthAlerts(id)).sent, true);
+  assert.match(telegram.at(-1), /früh ins Bett.*verschärfe diese Woche nichts/s);
+  assert.doesNotMatch(anfragen[0], /Diese Hinweise hatte er/);
+});
+
+test("auch der Naehrstoff-Hinweis wiederholt keinen Rat", async () => {
+  const { id, heute } = await konto({ stunde: 18, profil: { nutritionTargets: { calories: 2600, protein: 120, carbs: 330, fat: 80, rationale: "", setAt: "2026-12-01" } } });
+  await db.insert(meals).values({ userId: id, dish: "Salat", calories: 250, protein: 8, carbs: 20, fat: 10, verdict: "", tip: "", createdAt: vorMin(90) });
+  await lauf(id, heute, { distanceKm: 18, durationMin: 100, startedAt: `${heute}T14:00:00` });
+  await schrieb(id, [2 * TAG_MIN, "du", "Heute genug trinken."]);
+  modell = [JSON.stringify({ calories: 3300, carbs: 450, protein: 125, fat: 85, rationale: "Langer Lauf." }), JSON.stringify({ sufficient: false, message: "Nach dem langen Lauf fehlt dir noch eine Portion Kohlenhydrate, iss zum Znacht Reis oder Teigwaren. Und heute genug trinken." })];
+  assert.equal((await checkNutritionSufficiency(id)).gesendet, true);
+  assert.match(telegram[0], /fehlt dir noch eine Portion Kohlenhydrate/);
+  assert.doesNotMatch(telegram[0], /trinken/, telegram[0]);
+});
+
+test("im Chat: ungefragt faellt der Hinweis weg, auf seine Nachricht zum Schlaf bleibt er", async () => {
+  const { id } = await konto();
+  await schrieb(id, [2 * TAG_MIN, "du", BETT]);
+  modell = [`Morgen steht nichts an, geniess den freien Tag. ${BETT}`];
+  const ohne = await askCoach(id, "Was habe ich morgen?");
+  assert.match(ohne, /^Morgen steht nichts an, geniess den freien Tag\./);
+  assert.doesNotMatch(ohne, /Bett/);
+  assert.match(anfragen[0], /Diese Hinweise hatte er in den letzten Tagen schon.*ausser seine Nachricht unten handelt davon/);
+  assert.match(await askCoach(id, "Ich habe wieder schlecht geschlafen"), /früh ins Bett/);
+});
+
+test("R-152: ein Satz, der ihm misstraut, geht nicht raus, weder im Chat noch nach dem Training", async () => {
+  const { id, heute } = await konto();
+  const MISSTRAUT = "RPE 2 zu diesem Puls nehme ich dir nicht ab.";
+  modell = [`${MISSTRAUT} Morgen steht nichts an, geniess den freien Tag.`];
+  const antwort = await askCoach(id, "Der Lauf war ganz locker");
+  assert.match(antwort, /^Morgen steht nichts an/, "zweimal geschrieben, dann streicht der Code den Satz");
+  assert.match(anfragen.at(-1), /weiss nur er: urteile nicht darüber/, "davor bekommt das Modell einen zweiten Anlauf");
+  await lauf(id, heute, { startedAt: `${heute}T10:00:00` });
+  modell = [`Starker Lauf, 8 km locker und sauber im Puls. ${MISSTRAUT}`];
+  await sendPostWorkoutFeedback(id);
+  assert.doesNotMatch((await gesagt(id)).join(" "), /nehme ich dir nicht ab/);
 });
 
 test("ein Ausweichmodell steht im Protokoll, auch bei Nachrichten von sich aus", async () => {
