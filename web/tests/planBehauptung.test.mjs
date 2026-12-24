@@ -205,6 +205,10 @@ test("meinte die Behauptung eine fruehere Aenderung, antwortet das Modell [unver
 
 test("eine gewoehnliche Antwort ohne Behauptung bleibt bei einem Aufruf", async () => {
   const uid = await athlet();
+  // Was er sagt, muss im Plan stehen (R-145), sonst fasst die Plan-Pruefung nach. Ohne eigene Zeilen gilt die Vorlage.
+  await db.insert(plannedWorkouts).values({
+    userId: uid, date: shiftIsoDate(todayIsoIn("Europe/Zurich"), 1), day: "Mo", title: "Schwellenlauf", detail: "3×8 Min bei 4:05/km", sessionTyp: "schwelle", durationMin: 50, herkunft: "coach",
+  });
   modellAnfragen = [];
   modellAntworten = [{ content: "Morgen steht der Schwellenlauf, 3×8 Min bei 4:05/km. Gut schlafen heute." }];
   const antwort = await askCoach(uid, "Was steht morgen an?");

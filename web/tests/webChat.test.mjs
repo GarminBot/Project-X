@@ -117,6 +117,8 @@ test("ohne Sitzung 401, mit Sitzung die Antwort, und im Verlauf steht dieselbe",
 test("R-151: die beantwortete Frage haengt er nicht noch einmal an", async () => {
   const id = await konto({ beschwerden: [WADE] });
   await schrieb(id, [130, "du", "Wie geht es der Wade?"], [120, "er", "Ist wieder ruhig"], [119, "du", "Schön, dann laufen wir locker weiter."]);
+  // Der Ruhetag muss wirklich im Plan stehen (R-145), sonst fasst die Plan-Pruefung nach.
+  await db.insert(plannedWorkouts).values({ userId: id, date: shiftIsoDate(HEUTE, 1), day: "Mo", title: "Ruhetag", detail: "", herkunft: "coach", sessionTyp: "ruhe", durationMin: 0 });
   modell = ["Morgen ist Ruhetag, geniess ihn. Wie geht es der Wade?"];
   const a = await frag(id, "Was habe ich morgen?");
   assert.equal(a.gelesen, "Morgen ist Ruhetag, geniess ihn.");
