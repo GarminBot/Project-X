@@ -44,7 +44,7 @@ import {
 import { mitBeilagen } from "@/lib/chatMarker";
 import { meldeAnUndWarte, meldeErgebnis, zaehltAlsGleich, type GleichMarke } from "@/lib/gleicheNachricht";
 import { ausgabeStrom, fuerAthleten, neuErzeugen, notfassung } from "@/lib/ausgabeFilter";
-import { pruefeAussagen } from "@/lib/aussagenPruefung";
+import { geraeteNachsatz, mitGeraeteHinweis, pruefeAussagen } from "@/lib/aussagenPruefung";
 import { planWarumText } from "@/lib/planWarum";
 import { angebotUnerledigt, fadenStandAus, gespraechsFaden, renderFaden } from "@/lib/engines/gespraechsFaden";
 import { gesperrteThemen } from "@/lib/engines/frageTor";
@@ -561,7 +561,7 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
             // vor dem letzten Breakpoint muss byte-stabil bleiben, sonst wird
             // der ganze Kontext bei jeder neuen Minute neu geschrieben.
             { type: "text" as const, text: `<jetzt>
-${jetztBlock(profile, weather, { memory, frage: lastUserMessage?.content ?? "", engineSettings: cfgEngines }, garmin, kalenderKontext, profile.raceCandidates, races, activities, healthDays)}
+${jetztBlock(profile, weather, { memory, frage: lastUserMessage?.content ?? "", vorher: rawHistory.findLast((m) => m.role === "assistant")?.content, engineSettings: cfgEngines }, garmin, kalenderKontext, profile.raceCandidates, races, activities, healthDays)}
 ${ernaehrungOut.text}</jetzt>` },
             ...imageAttachments.map((a) => ({
               type: "image" as const,
@@ -864,7 +864,7 @@ ${ernaehrungOut.text}</jetzt>` },
             // Und ein VERDORBENER Text (R-154, 23.12.2026) — siehe lib/chatbot.ts.
             const ausgabe = nachgefasst ? null : neuErzeugen(rundenText, athletenText);
             // Und was der Coach ueber den Athleten BEHAUPTET (R-146, R-153) — siehe lib/chatbot.ts.
-            const aussagen = nachgefasst ? null : await pruefeAussagen(user.sub, rundenText, athletenText, werkzeugErgebnisse);
+            const aussagen = nachgefasst ? null : await pruefeAussagen(user.sub, rundenText, athletenText, werkzeugErgebnisse, { bild: imageAttachments.length > 0 });
             // Und ein ANGENOMMENES ANGEBOT, fuer das nichts lief (R-139) — siehe lib/chatbot.ts.
             const angebot = nachgefasst
               ? null
@@ -893,8 +893,10 @@ ${ernaehrungOut.text}</jetzt>` },
             // Auch die zweite Fassung verdorben: der lesbare Rest, oder der Abschluss-Aufruf unten.
             rundenText = notfassung(rundenText, athletenText);
             // Steht die falsche Behauptung immer noch da, faellt der Satz weg.
-            const falsch = nachgefasst ? await pruefeAussagen(user.sub, rundenText, athletenText, werkzeugErgebnisse) : null;
+            const falsch = nachgefasst ? await pruefeAussagen(user.sub, rundenText, athletenText, werkzeugErgebnisse, { bild: imageAttachments.length > 0 }) : null;
             if (falsch) rundenText = ohneAussagen(rundenText, falsch);
+            // Nennt sie auf seine Frage einen Wert seiner Uhr, steht dabei, was er ist (R-142).
+            rundenText = await mitGeraeteHinweis(user.sub, rundenText);
             // Und die angehaengte Frage, die er heute schon hatte oder die ruht (R-151) — siehe lib/chatbot.ts.
             rundenText = (await durchsFrageTor(user.sub, rundenText, { aktuell: lastUserMessage?.content ?? "" })).text;
             uebernehmen(controller);
@@ -1096,11 +1098,14 @@ ${ernaehrungOut.text}</jetzt>` },
         fullReply = notfassung(fullReply, athletenText);
         // Behauptet einer dieser zwei Aufrufe etwas Falsches ueber den Athleten (R-146, R-153), steht der Satz
         // schon auf dem Bildschirm. Statt ihn still aus dem Verlauf zu nehmen, folgt die Richtigstellung.
-        const falschGestreamt = direktGestreamt ? await pruefeAussagen(user.sub, fullReply, athletenText, werkzeugErgebnisse) : null;
-        if (falschGestreamt) {
-          const korrektur = richtigstellung(falschGestreamt);
-          fullReply += korrektur;
-          controller.enqueue(encoder.encode(korrektur));
+        // Steht ein Wert seiner Uhr darin, sagt derselbe Nachsatz wie sonst, was er ist und dass fuer den Plan
+        // seine Erholung zaehlt (R-142): das ist die Richtigstellung dazu.
+        const nachsatz = direktGestreamt ? await geraeteNachsatz(user.sub, fullReply) : null;
+        const falschGestreamt = (direktGestreamt ? await pruefeAussagen(user.sub, fullReply, athletenText, werkzeugErgebnisse, { bild: imageAttachments.length > 0 }) : null)?.filter((f) => !nachsatz || f.art !== "geraet");
+        const berichtigt = (nachsatz ? `\n\n${nachsatz}` : "") + (falschGestreamt?.length ? richtigstellung(falschGestreamt) : "");
+        if (berichtigt) {
+          fullReply += berichtigt;
+          controller.enqueue(encoder.encode(berichtigt));
         }
         if (!fullReply.trim()) {
           fullReply =

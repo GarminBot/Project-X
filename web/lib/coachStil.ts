@@ -217,7 +217,7 @@ export const LAENGEN_TEXTE: Record<ReplyLength, string> = {
  *     Tonfall, und zwar bei einem Sicherheitsbefund.
  *  2. "kurz" sagte "was er nicht gefragt hat, laesst du weg" und schuetzte
  *     ausdruecklich nur die Werkzeug-Aufrufe. Die Pflichtansagen, die der
- *     Basisblock UNAUFGEFORDERT verlangt (Trainingsstatus, Flaschenhals,
+ *     Basisblock UNAUFGEFORDERT verlangt (Ueberlastung, Flaschenhals,
  *     Schlafdefizit), fielen unter dieselbe Kuerzungsregel.
  *
  * Deshalb steht der Vorbehalt in JEDEM Suffix, nicht nur bei "kurz".

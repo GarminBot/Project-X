@@ -8,6 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { uhrwerteListe } from "../lib/uhrwerte.ts";
 
 const { bodyBatteryTageswerte, bodyBatteryBerichtTage, MORGEN_BIS_STUNDE } = await import("../lib/garminBodyBattery.ts");
 
@@ -146,9 +147,8 @@ test("verdrahtet: der Sync nimmt die Tageswerte, das Live-Werkzeug findet den Ta
   const live = readFileSync(new URL("../lib/liveGarminTool.ts", import.meta.url), "utf8");
   assert.match(live, /\(p\.calendarDate \?\? \(p as \{ date\?: unknown \}\)\.date\) === dateIso/);
   // Der Hoechstwert des Morgens ist der Stand nach der Nacht — so heisst er fuer das Modell,
-  // sonst nennt der Coach am Abend 72, waehrend die Uhr 30 zeigt.
-  const coach = readFileSync(new URL("../lib/coach.ts", import.meta.url), "utf8");
-  assert.match(coach, /feld\("Body Battery nach der Nacht", h\.bodyBattery, "bodyBattery"\)/);
-  const nachTraining = readFileSync(new URL("../lib/sync.ts", import.meta.url), "utf8");
-  assert.match(nachTraining, /Body Battery nach der Nacht \$\{dayHealth\.bodyBattery/);
+  // sonst nennt der Coach am Abend 72, waehrend die Uhr 30 zeigt. Seit R-142 (24.12.2026) steht er nur
+  // noch im Block auf seine Frage, weder im Kontext noch in der Nachricht nach dem Training.
+  assert.deepEqual(uhrwerteListe(null, [{ date: "2026-12-24", source: "Garmin", bodyBattery: 72 }], "2026-12-24"), ["Körper-Akku nach der Nacht 72/100"]);
+  for (const datei of ["../lib/coach.ts", "../lib/sync.ts"]) assert.doesNotMatch(readFileSync(new URL(datei, import.meta.url), "utf8"), /Body Battery nach der Nacht/, datei);
 });

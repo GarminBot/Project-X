@@ -40,7 +40,7 @@ const NICHT_OFFIZIELL: Partial<Record<LiveGarminToolInput["category"], string>> 
 export function nichtOffiziell(category: LiveGarminToolInput["category"]): string | null {
   const was = NICHT_OFFIZIELL[category];
   if (!was) return null;
-  return `Garmin gibt ${was} über die offizielle Verbindung nicht weiter. Das ist kein Fehler und kommt auch später nicht. Nimm, was im Kontext steht (eigene Tagesform, Belastung, Schwellen, Einheiten), und schick den Athleten nicht auf Fehlersuche.`;
+  return `Garmin gibt ${was} über die offizielle Verbindung nicht weiter. Das ist kein Fehler und kommt auch später nicht. Nimm, was im Kontext steht (seine Erholung, Belastung, Schwellen, Einheiten), und schick den Athleten nicht auf Fehlersuche.`;
 }
 
 /**
@@ -132,7 +132,7 @@ async function vorbehalt(userId: string, date: string): Promise<string> {
  * Alles ausser den Kennzahlen (die rendert lib/liveGarminTool.ts aus dem
  * Schnappschuss, fuer beide Wege gleich).
  */
-export async function liesOffiziell(userId: string, input: LiveGarminToolInput): Promise<string> {
+export async function liesOffiziell(userId: string, input: LiveGarminToolInput, urteil = true): Promise<string> {
   const ohne = nichtOffiziell(input.category);
   if (ohne) return ohne;
   const date = input.date ?? todayIsoZurich();
@@ -220,7 +220,8 @@ export async function liesOffiziell(userId: string, input: LiveGarminToolInput):
         s?.respirationAvg != null ? `Atmung ${s.respirationAvg}/min` : null,
         s?.spo2Avg != null ? `SpO2 ${s.spo2Avg}%` : null,
         s ? trinkmengeText(s) : null,
-        ...tagTeile(s?.tag),
+        // Die Body Battery nur, wenn er danach fragt (R-142).
+        ...tagTeile(s?.tag).filter((t) => urteil || !t.startsWith("Body Battery")),
       ].filter(Boolean);
       return teile.length ? `Tageswerte ${date}: ${teile.join(", ")}.${stundenweise(s, ["puls", "schritte", "aktiveMin", "atmung", "spo2"])}` : fehlt("keine Tageswerte");
     }

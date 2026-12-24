@@ -16,7 +16,7 @@ import { MCP_AUFTRAG_COOKIE } from "@/lib/mcp/auftragCookie";
 import { zyklusAnzeige, ladePlanSicht, phasenAnzeige, comparePlanToActual, REST_TITLE } from "@/lib/plan";
 import { urteileUeberlastung } from "@/lib/overload";
 import { lagerLage } from "@/lib/zyklus";
-import { computeReadiness } from "@/lib/readiness";
+import { ladeErholung } from "@/lib/erholungLaden";
 import {
   getActivities,
   getActivitySources,
@@ -57,7 +57,7 @@ import LiveAktualisierung from "@/components/LiveAktualisierung";
 import { getCalendarEvents, getCoachMessages, getTagesbloeckeAufgeloest } from "@/lib/repo";
 import { zonenTeile } from "@/lib/time";
 import { uhrMarke } from "@/lib/uhr/zuruecklesen";
-import { mitFertigerNacht } from "@/lib/nachtLage";
+import { uhrBereitschaft } from "@/lib/uhrwerte";
 import { garminVo2maxRaenge, vo2maxLaufHinweis, type GarminSnapshot } from "@/lib/garminMetrics";
 import { disziplinNamen, disziplinReihenfolge, kilometerJeSportart, laufRadFolge } from "@/lib/sportreihe";
 import { schritteHeute, vo2maxAusMetrics } from "@/lib/geraeteWerte";
@@ -223,7 +223,12 @@ export default async function Dashboard({
   );
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
 
-  const weather = await getWeather(profile.city);
+  const [weather, { erholung, heute: erholungHeuteIso, geraet: erholungsGeraet, tag: erholungsTag }] = await Promise.all([
+    getWeather(profile.city),
+    // Seine Erholung, dieselbe Zahl wie im Chat, in /status und im Morgenbericht (R-142). Der Umschalter der
+    // Quelle gilt hier nicht: er waehlt, was die Kacheln zeigen, und nicht, wie erholt er ist.
+    ladeErholung(user.sub, { zone: profile.timezone, reihenfolge: resolveSourceOrder(profile.sourcePriority), einheiten: rohAktivitaeten, sicht: { bis: sicht.bis } }),
+  ]);
   // D4a: Restlaufzeit 3 Tage vor dem Ende (Bestand: 7), D3a: Sperre nach dem letzten Probetag — beides nur mit
   // COACH_PROBEZEIT_AKTIV (lib/probezeit.ts); ohne den Schalter bleibt der
   // Hinweis weg, sonst laesen die Bestandskonten heute schon "abgelaufen".
@@ -254,12 +259,6 @@ export default async function Dashboard({
   // dann steht im Hinweis nicht "der Sync ruht", sondern wohin die neuen Daten
   // gehen. ladeSicht hat es oben schon gefragt, nur fuer genau diesen Fall.
   const syncFuerKiApps = sicht.kiApp;
-  // Ohne fertige Nacht keine Bereitschaft von heute (R-143, lib/nachtLage.ts). Die Kacheln zeigen
-  // weiterhin, was die Uhr geliefert hat.
-  const readiness = computeReadiness(
-    mitFertigerNacht(healthDays, todayIsoZurich()).tage.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, bodyBattery: h.bodyBattery })),
-    activities.map((a) => ({ date: a.date, durationMin: a.durationMin })),
-  );
   const { plan, tage: planTage, isCustom: hasCustomPlan, source: customPlanSource, currentPhase: phase } = await ladePlanSicht(user.sub, profile);
   // Anzeige-Phase: in der Deloadwoche gilt dieselbe Regel wie im Prompt,
   // sonst stuende "Deloadwoche" direkt ueber "70-80 % Volumen".
@@ -297,34 +296,9 @@ export default async function Dashboard({
   const upcoming = taperAnkerRennen(races, profile.level, todayIso);
   const upcomingTaper = upcoming ? raceStatus(upcoming, profile.level, todayIso) : undefined;
   const today = healthDays[0];
-  // UHR ZUERST: Garmins EIGENE Training Readiness gilt, wenn sie fuer HEUTE
-  // vorliegt — sie ist gemessen, unsere ist gerechnet. Bewusst an das Datum
-  // gebunden: der Schnappschuss haelt pro Tag einen Stand, und ohne getragene
-  // Uhr ist der neueste Stand aelter als heute. Einen zwei Tage alten Score
-  // unter "Readiness" zu zeigen waere derselbe Fehler wie eine ungepruefte
-  // Schlaf-Kachel.
-  const garminReadiness =
-    garmin && garmin.date === todayIso && garmin.readinessScore != null
-      ? { score: garmin.readinessScore, level: garmin.readinessLevel, recoveryTimeHours: garmin.recoveryTimeHours }
-      : null;
-  // WARUM hier keine gemessene Readiness steht — und zwar unterschieden,
-  // statt in einen Satz gepresst:
-  //
-  //   "veraltet"  Es GIBT einen Garmin-Stand, er ist nur nicht von heute.
-  //               Das ist der Regelfall beim ersten Seitenaufruf des Tages,
-  //               weil der Sync ueber after() erst nach dem Rendern laeuft.
-  //               Frueher stand hier "dein Geraet liefert keinen" — eine
-  //               Aussage ueber die Hardware, die nur die Aktualitaet gemessen
-  //               hat und fuer eine Uhr MIT Readiness schlicht falsch war.
-  //   "nie"       Es gibt einen Stand von heute, aber nie einen Score.
-  //   "keine"     Gar kein Garmin.
-  //
-  // Die Geraetenamen sind bewusst NICHT mehr im Text: der Endpunkt
-  // (/device-service/deviceregistration/devices) liefert ALLE je registrierten
-  // Geraete, auch laengst verkaufte — "X liefert keinen" waere damit eine
-  // Behauptung ueber ein Geraet, das gar nicht mehr im Spiel ist.
-  const readinessQuelle: "veraltet" | "nie" | "keine" =
-    garmin == null ? "keine" : garmin.date !== todayIso ? "veraltet" : "nie";
+  // Was seine Uhr selbst sagt, steht darunter und heisst auch so. Bis zum 24.12.2026 ersetzte es den
+  // eigenen Wert, sobald es da war: dann standen auf der Startseite 10 und im Morgenbericht «gut erholt».
+  const uhrWert = uhrBereitschaft(garmin, todayIso);
   const garminStand = garmin ? relativerTag(garmin.date, todayIso) : null;
   // Uhrzeit des letzten Garmin-Abrufs: die Schritte sind ein ZWISCHENSTAND
   // des laufenden Tages, und ohne die Uhrzeit daneben laese sich "80
@@ -375,9 +349,6 @@ export default async function Dashboard({
     return h?.unterdrueckt && h.wert != null ? `${h.wert} von ${h.quelle} — andere Messung` : null;
   };
   const zusatz = (...teile: (string | null | false)[]) => teile.filter(Boolean).join(" · ");
-  // Body Battery (Garmin) und Recovery (WHOOP) liegen in derselben Spalte —
-  // das Label muss der Quelle des WERTES folgen, nicht der Zeile.
-  const bodyBatteryQuelle = today?.herkunft?.bodyBattery?.quelle ?? resolvedHealthSource;
   const latestActivity = activities[0];
   // AUSSCHLUSSLISTE UMGEDREHT: vorher galt alles ausser Telegram und WhatsApp
   // als "Geraet". Damit stand unter "Verbunden" auch "ics" — ein Kalender ist
@@ -742,15 +713,11 @@ export default async function Dashboard({
     .filter((m) => m.iso === todayIso);
   const protokoll = baueProtokoll(achse, nachrichtenHeute);
 
-  // Signale, aus denen die Tagesform entstanden ist — nur die, die es
-  // wirklich gibt. "Ruhepuls, HRV und Schlaf tragen das" waere sonst eine
-  // Behauptung ueber Messungen, die fehlen.
-  const getragenVon = [
-    today?.restingHr != null && "Ruhepuls",
-    today?.hrv != null && "HRV",
-    today?.sleepHours != null && "Schlaf",
-    today?.bodyBattery != null && (bodyBatteryQuelle === "Whoop" ? "Recovery" : "Body Battery"),
-  ].filter(Boolean) as string[];
+  // Was wirklich in die Erholung eingegangen ist, kommt aus der Rechnung: ein
+  // Ruhepuls ohne Vortage zum Vergleichen ist da und zaehlt trotzdem nicht.
+  // Body Battery, Recovery und Readiness liegen in derselben Spalte: der Name
+  // folgt dem Geraet, von dem der Wert stammt.
+  const getragenVon = erholung.signalNamen.map((n) => (n === "Body Battery" ? { uhr: n, ring: "Readiness", band: "Recovery" }[erholungsGeraet] : n));
 
   // Load Ratio wie auf /analytics: die letzten 7 Tage gegen die letzten 28.
   // Dieselbe Lastrechnung (activityLoad) und dieselbe zusammengefuehrte
@@ -870,7 +837,7 @@ export default async function Dashboard({
     // Load Ratio statt Body Battery (05.09.2026): die Belastung der Woche
     // gegen den Monat, mit derselben Einordnung und denselben Schwellen wie
     // auf /analytics (0.8 bis 1.3 gilt als sicher, Gabbett 2016). Body
-    // Battery traegt die Tagesform weiterhin (getragenVon), steht hier nur
+    // Battery traegt die Erholung weiterhin (getragenVon), steht hier nur
     // nicht mehr als Zelle.
     {
       label: "Load Ratio",
@@ -1013,7 +980,7 @@ export default async function Dashboard({
     achse.nachtBis != null ? quellenNacht : KEINE_QUELLEN,
     quellenDerEinheiten(activities.filter((a) => gemachtHeute.some((b) => b.id === a.id))),
   );
-  const quellenForm = today ? quellenDerTage([today], ["restingHr", "hrv", "sleepHours", "bodyBattery"]) : KEINE_QUELLEN;
+  const quellenForm = erholungsTag ? quellenDerTage([erholungsTag], ["restingHr", "hrv", "sleepHours", "bodyBattery"]) : KEINE_QUELLEN;
   const nennungForm = ausGarminDaten(quellenForm);
   const quellenBelege = vereineQuellen(
     today ? quellenDerTage([today], ["restingHr", "hrv", "sleepHours"]) : KEINE_QUELLEN,
@@ -1025,7 +992,7 @@ export default async function Dashboard({
   );
   const quellenBogen = bogen ? quellenSeit(bogen.von) : KEINE_QUELLEN;
   const nennungSeite = ausGarminDaten(
-    vereineQuellen(quellenAchse, garminReadiness ? quellenAusNamen([GARMIN]) : quellenForm, quellenBelege, quellenBogen, quellenDerEinheiten(activities.slice(0, 3))),
+    vereineQuellen(quellenAchse, quellenForm, quellenAusNamen([uhrWert ? GARMIN : null]), quellenBelege, quellenBogen, quellenDerEinheiten(activities.slice(0, 3))),
   );
 
   const coachName = nameFuerStil(profile.coachStyle);
@@ -1147,65 +1114,50 @@ export default async function Dashboard({
         </section>
       ) : null}
 
-      {/* ── TAGESFORM ───────────────────────────────────────────────────── */}
-      {/* Die Ueberschrift ist der Titel der Skala selbst — eine zusaetzliche
-          sr-only-Zeile haette Vorlesern "Tagesform" zweimal hintereinander
-          gesagt. */}
-      <section aria-label="Tagesform" className="rise rise-1">
-        {garminReadiness ? (
-          <Skala
-            titel="Bereitschaft"
-            wert={garminReadiness.score}
-            min={0}
-            max={100}
-            linksLabel="0"
-            rechtsLabel="100"
-            hinweis={
+      {/* ── ERHOLUNG ────────────────────────────────────────────────────── */}
+      {/* Ein Name, eine Skala, eine Stufe, wie im Chat (R-142). Die Ueberschrift
+          ist der Titel der Skala selbst — eine zusaetzliche sr-only-Zeile haette
+          Vorlesern "Erholung" zweimal hintereinander gesagt. */}
+      <section aria-label="Erholung" className="rise rise-1">
+        <Skala
+          titel="Erholung"
+          info={erholung.hasData ? ERKLAERUNG.erholung({ signale: erholung.signale }) : null}
+          wert={erholung.hasData ? erholung.score : null}
+          min={0}
+          max={100}
+          linksLabel="0"
+          rechtsLabel="100"
+          hinweis={
+            erholung.hasData ? (
               <>
-                {garminReadiness.level ? `${garminReadiness.level}, ` : ""}
-                <GarminNennung inline text="gemessen von Garmin" />
-                {garminReadiness.recoveryTimeHours != null
-                  ? ` · noch ${Math.round(garminReadiness.recoveryTimeHours)} h Erholung empfohlen`
-                  : ""}
-                {readiness.hasData ? ` · unsere Rechnung: ${readiness.score}` : ""}
+                {erholung.label}
+                {erholung.datum && erholung.datum !== erholungHeuteIso ? `, Stand ${relativerTag(erholung.datum, erholungHeuteIso)}` : ""}
+                {" · "}
+                {getragenVon.length === 1 ? `${getragenVon[0]} trägt` : `${aufzaehlung(getragenVon)} tragen`} diesen Wert
+                {nennungForm ? (
+                  <>
+                    , <GarminNennung inline text={nennungForm} />
+                  </>
+                ) : null}
+                .
               </>
-            }
-          />
-        ) : (
-          <Skala
-            titel="Bereitschaft"
-            info={readiness.hasData ? ERKLAERUNG.tagesform({ signale: readiness.signale }) : null}
-            wert={readiness.hasData ? readiness.score : null}
-            min={0}
-            max={100}
-            linksLabel="0"
-            rechtsLabel="100"
-            hinweis={
-              readiness.hasData
-                ? getragenVon.length > 0
-                  ? (
-                      <>
-                        {aufzaehlung(getragenVon)} tragen diesen Wert
-                        {nennungForm ? (
-                          <>
-                            , <GarminNennung inline text={nennungForm} />
-                          </>
-                        ) : null}
-                        .
-                      </>
-                    )
-                  : readiness.label
-                : readinessQuelle === "veraltet"
-                  ? `Deine Uhr hat heute noch keinen Wert geliefert — letzter Stand ${garminStand}.`
-                  : readinessQuelle === "nie"
-                    ? "Deine Uhr misst selbst keine Readiness."
-                    : "Noch kein Gerät verbunden."
-            }
-          />
-        )}
-        {!garminReadiness && readiness.hasData && readiness.signale < 3 && (
+            ) : erholung.wartet ? (
+              "Die Messwerte der Nacht auf heute fehlen noch."
+            ) : quelleVerbunden ? (
+              "Noch keine Werte zu Schlaf, Ruhepuls oder HRV."
+            ) : (
+              "Noch kein Gerät verbunden."
+            )
+          }
+        />
+        {erholung.hasData && erholung.signale < 3 && (
           <p className="mt-1 text-[12.5px] text-faint">
-            Gerechnet aus {readiness.signale} von 4 Signalen — das ist eine Tendenz, keine Messung.
+            Gerechnet aus {erholung.signale} von 4 Signalen — das ist eine Tendenz, keine Messung.
+          </p>
+        )}
+        {uhrWert && (
+          <p className="mt-1 text-[12.5px] text-faint">
+            Wert deiner Uhr: {uhrWert}, <GarminNennung inline text="gemessen von Garmin" />. Sie rechnet nach einer eigenen Formel, darum kann er abweichen.
           </p>
         )}
       </section>

@@ -362,7 +362,7 @@ test("Seiten, Coach und Werkzeug holen die Reihenfolge aus lib/sportreihe.ts", (
   const coach = quelle("lib/coach.ts");
   // Am Zuercher Datum wie die Seiten (Pruefbefund 25.10.).
   assert.match(coach, /disziplinReihenfolge\(profile\.sport, \{ zweitsportarten: profile\.secondarySports, einheiten, heute: todayIsoZurich\(\) \}\)/);
-  assert.match(coach, /renderGarminSnapshot\(garmin, \{ ohneTageszaehler: ohneJetzt, nurStabil: ohneJetzt, reihenfolge \}\)/);
+  assert.match(coach, /renderGarminSnapshot\(garmin, \{ ohneTageszaehler: ohneJetzt, reihenfolge \}\)/);
   assert.match(coach, /sessionVariantenBlock\(\{[^}]*radZuerst \}\)/);
 
   const live = quelle("lib/liveGarminTool.ts");

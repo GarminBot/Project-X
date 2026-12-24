@@ -118,7 +118,7 @@ test("Wächter: beide Chat-Schleifen und die proaktive Runde prüfen und streich
   }
   assert.match(lies("lib/proaktivRunde.ts"), /ohneAussagen\(text, uebrig\)/);
   // Im Web sind Rueckfall und Abschluss schon gestreamt: dort folgt eine Richtigstellung, auch im Verlauf.
-  assert.match(lies("app/api/coach/route.ts"), /fullReply \+= korrektur;\s+controller\.enqueue\(encoder\.encode\(korrektur\)\);/);
+  assert.match(lies("app/api/coach/route.ts"), /fullReply \+= berichtigt;\s+controller\.enqueue\(encoder\.encode\(berichtigt\)\);/);
 });
 
 test("was der Athlet schon gelesen hat, bekommt eine Richtigstellung mit der wahren Angabe", () => {

@@ -222,8 +222,9 @@ test("fehlt die Nacht von heute, sagt eine Zeile, dass keine Vortagswerte als di
   assert.equal(fehlendeNachtwerteZeile({ sleepHours: 7.2, restingHr: 50, hrv: 60 }), null, "alles da: keine Zeile");
   // Verdrahtet: die Zeile steht unter den Morgenzahlen des Grusses.
   const quelle = readFileSync(new URL("../lib/briefing.ts", import.meta.url), "utf8");
-  // Seit R-143 (23.12.2026) hat die ganz fehlende Nacht ihre eigene Zeile, mit derselben Zusage.
-  assert.match(quelle, /const fehlt = (?:ohneNacht \? OHNE_NACHT_ZEILE : )?fehlendeNachtwerteZeile\(heute\);\s*if \(fehlt\) zeilen\.push\(fehlt\);/);
+  // Seit R-143 (23.12.2026) hat die ganz fehlende Nacht ihre eigene Zeile, mit derselben Zusage. Seit R-141
+  // (24.12.2026) steht keine da, wenn er heute schon mit ihm ueber die Nacht gesprochen hat.
+  assert.match(quelle, /const fehlt = (?:ohneNacht \? OHNE_NACHT_ZEILE : )?(?:nachtGesagt \? null : )?fehlendeNachtwerteZeile\(heute\);\s*if \(fehlt\) zeilen\.push\(fehlt\);/);
   assert.match(OHNE_NACHT_ZEILE, /Vortag/, "auch sie verbietet die Werte der Vortage");
   // Pruefer 16.11.2026: der zweite Versuch (nach max_tokens oder leerer Antwort) verlangte
   // alle vier Werte «vollstaendig» und hob die Zeile damit wieder auf.

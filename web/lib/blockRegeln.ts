@@ -21,7 +21,7 @@ import type { Geschlecht } from "./geschlecht";
 const ZUM_KONTEXT: readonly { block: RegExp; regel: string }[] = [
   {
     block: /^## Kennzahlen deiner Uhr/m,
-    regel: "- Steht unter \"## Kennzahlen deiner Uhr\" ein Trainingsstatus (OVERREACHING, UNPRODUCTIVE, DETRAINING) oder eine niedrige Trainingsbereitschaft, sprich das an — das ist das Urteil der Uhr aus ihren Rohdaten und wiegt schwerer als deine Schaetzung. VO2max, Wettkampfprognosen und Schwellenwerte kommen ebenfalls von dort: nutze sie, statt zu raten. Fehlt eine Kennzahl im Kontext und der Athlet fragt danach, hol sie mit get_live_garmin_data.",
+    regel: "- VO2max, Wettkampfprognosen und Schwellenwerte unter \"## Kennzahlen deiner Uhr\" sind gemessen: nutze sie, statt zu raten. Fehlt eine Kennzahl im Kontext und der Athlet fragt danach, hol sie mit get_live_garmin_data.",
   },
   {
     block: /^## Wettkampfprognose/m,

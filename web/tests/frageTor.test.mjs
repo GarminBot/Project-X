@@ -45,7 +45,9 @@ test("besprochen heisst: ueber diese Stelle, von ihm, und nicht nur dem Namen na
   const nach = (zeile) => gruende(WADE, stand([zeile]), um(10, "16:00"));
   assert.deepEqual(nach(er(10, "14:00", "Ich spüre die Wade nicht mehr.")), ["besprochen"], "auch ohne das Wort Schmerz");
   assert.deepEqual(nach(er(10, "14:00", "Die Schulter zwickt etwas.")), [], "eine andere Stelle");
-  assert.deepEqual(nach(er(10, "14:00", "Heute Wadenheben und Schulterdrücken im Gym.")), [], "der Name einer Übung");
+  // Je Stelle ein Satz: steht «Schulter» daneben, gilt «Wade» schon deshalb nicht als Bein.
+  assert.deepEqual(nach(er(10, "14:00", "Heute Waden-Heben 3x15 im Gym.")), [], "der Name einer Übung");
+  assert.deepEqual(nach(er(10, "14:00", "Waden-Training mit dem Band gemacht.")), [], "auch als Training");
   assert.deepEqual(nach(coach(10, "14:00", "Die Wade hat dich gestern nicht gebremst.")), [], "der Coach selbst zählt nicht");
 });
 
@@ -77,6 +79,12 @@ test("beantwortet gilt drei Tage, ausser die Stelle wurde wieder belastet, und a
 });
 
 // ── F-22 ───────────────────────────────────────────────────────────────────
+
+test("eine Quittung ist keine Antwort: am naechsten Tag darf er noch einmal fragen", () => {
+  for (const danke of ["Danke dir 👍", "Ok", "Mach ich"])
+    assert.deepEqual(gruende(WADE, stand([coach(10, "07:00", WADE), er(10, "07:05", danke)]), um(11, "09:00")), [], danke);
+  assert.deepEqual(gruende(WADE, stand([coach(10, "07:00", WADE), er(10, "07:05", "Alles gut")]), um(11, "09:00")), ["beantwortet"], "Gegenprobe");
+});
 
 test("F-22: zwei Tage ohne Antwort, die Frage ruht bis zum naechsten Ausloeser", () => {
   const verlauf = [coach(8, "07:00", WADE), er(8, "12:00", "Kannst du mir den Samstag freihalten?"), coach(9, "07:00", "Und die Wade, spürst du sie?")];

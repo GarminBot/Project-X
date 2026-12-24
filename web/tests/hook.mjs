@@ -11,6 +11,9 @@ import { dirname, resolve as pfad } from "node:path";
 
 const WURZEL = pfad(dirname(fileURLToPath(import.meta.url)), "..");
 const ERSATZ = {
+  // Wer angemeldet ist, liest lib/auth.ts aus der Supabase-Sitzung, und die braucht Cookies einer echten
+  // Anfrage. Setzt ein Test globalThis.__angemeldet auf {sub, email}, gilt dieses Konto als angemeldet, und
+  // eine Route laeuft wie im Betrieb (tests/webChat.test.mjs). Ohne: niemand, wie bisher.
   // usage.ts spricht die Datenbank an. Der Ersatz liefert genau das, was
   // lib/budget.ts daraus importiert — damit laedt budget.ts selbst ECHT.
   // protokolliereFestbetrag (WhatsApp-Kosten, lib/whatsappKosten.ts) legt
@@ -48,6 +51,8 @@ const ERSATZ = {
   // Verhalten aller uebrigen Tests. garminRawGet ebenso
   // (globalThis.__garminRoh) — das Live-Werkzeug liest Garmins
   // Profileinstellungen darueber (tests/garminVo2max.test.mjs).
+  "/lib/supabase/server.ts":
+    "export async function supabaseServer(){return {auth:{getClaims:async()=>({data:{claims:globalThis.__angemeldet??null}})}}}",
   "/lib/garminConnect.ts":
     "export async function garminRawGetAny(userId,pfad,query){const f=globalThis.__garminRohAny;return f?f(userId,pfad,query):null} export async function garminRawGet(userId,pfad,query){const f=globalThis.__garminRoh;return f?f(userId,pfad,query):null} export async function restoreGarminSession(userId){const f=globalThis.__garminSitzung;return f?f(userId):{error:'stub'}} export async function syncGarminForUser(){}" +
     // Die MFA- und Verbindungs-Funktionen kamen dazu, weil lib/actions.ts sie

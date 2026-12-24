@@ -76,6 +76,11 @@ test("wiederholt der fertige Text zwei genannte Werte, faellt der Satz weg", () 
   assert.equal(nach(einer), einer, "ein einzelner Wert mit anderem Inhalt darf stehen");
   const neu = "Guten Morgen. Nachgereicht: Ruhepuls 49 und HRV 64. Heute stehen 45 Minuten locker im Plan.";
   assert.equal(nach(neu), neu, "andere Werte sind neu");
+  // Auch mit genug Text daneben: ein einzelner Wert, und ein bekannter neben einem neuen.
+  const lang = " Am Abend wird es kühl, nimm eine Jacke mit und geh früh los. Der Weg am Fluss ist wieder offen.";
+  for (const satz of ["Mit Ruhepuls 52 passt der lockere Lauf heute.", "Ruhepuls 52 und HRV 64, die HRV ist nachgereicht."])
+    assert.equal(nach(satz + lang), satz + lang, satz);
+  assert.equal(nach("Ruhepuls 52 und HRV 61, wie gesagt." + lang), lang.trim(), "Gegenprobe: zwei bekannte fallen");
   const nur = "7.4 h Schlaf und Ruhepuls 52.";
   assert.equal(nach(nur), nur, "ganz leer wird keine Nachricht");
 });

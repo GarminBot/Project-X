@@ -1237,7 +1237,6 @@ export function renderGarminSnapshot(
   snap: GarminSnapshot | null,
   opts: {
     ohneTageszaehler?: boolean;
-    nurStabil?: boolean;
     /**
      * Die Folge der Sportarten des Athleten (lib/sportreihe.ts). Kommt Rad vor
      * Laufen, stehen VO2max Rad, die FTP und die Rad-Rekorde vorn und die
@@ -1271,29 +1270,9 @@ export function renderGarminSnapshot(
   if (snap.hillScore != null) leistung.push(`Hill ${snap.hillScore}`);
   if (leistung.length) zeilen.push(`- ${leistung.join(", ")}`);
 
-  const status: string[] = [];
-  if (snap.trainingStatus) status.push(`Trainingsstatus laut Garmin: ${snap.trainingStatus}`);
-  if (!opts.nurStabil) {
-    if (snap.acuteLoad != null) status.push(`akute Last ${Math.round(snap.acuteLoad)}`);
-    if (snap.loadRatio != null) status.push(`Last-Verhaeltnis ${snap.loadRatio.toFixed(2)}`);
-  }
-  if (status.length) zeilen.push(`- ${status.join(", ")}`);
-
-  // Readiness und Erholungszeit sind die einzigen Garmin-Werte, die sich im
-  // LAUF DES TAGES aendern — die Erholungszeit zaehlt sogar minuetlich herunter.
-  // Im gecachten Prefix waeren sie deshalb ein stiller Cache-Killer: der
-  // Schnappschuss wird alle 20 Minuten neu geholt, und schon "14.6 h" -> "14.3 h"
-  // entwertet den gesamten Prefix davor. Deshalb rendert der Chat sie nicht
-  // hier, sondern im fluechtigen <jetzt>-Block hinter allen Breakpoints
-  // (lib/coach.ts jetztBlock) — derselbe Grund, aus dem dort die Uhrzeit steht.
-  if (!opts.nurStabil) {
-    const readiness: string[] = [];
-    if (snap.readinessScore != null) {
-      readiness.push(`Training Readiness ${snap.readinessScore}/100${snap.readinessLevel ? ` (${snap.readinessLevel})` : ""}`);
-    }
-    if (snap.recoveryTimeHours != null) readiness.push(`Erholung noch ${snap.recoveryTimeHours} h`);
-    if (readiness.length) zeilen.push(`- ${readiness.join(", ")}`);
-  }
+  // Trainingsstatus, Readiness, Erholungszeit und Garmins Last stehen hier NICHT (R-142): das sind
+  // Urteile der Uhr ueber seine Erholung, und fuer Urteile zaehlt nur seine eigene, gerechnete
+  // (lib/readiness.ts). Der Coach bekommt sie, wenn der Athlet danach fragt (lib/uhrwerte.ts).
 
   const prognose = [
     ["5 km", snap.race5kSec],
@@ -1812,46 +1791,18 @@ export async function uebernehmeSchwellenwerte(
 }
 
 /**
- * Die Garmin-Werte, die sich im Lauf des Tages aendern — fuer den fluechtigen
- * <jetzt>-Block hinter allen Cache-Breakpoints. Bewusst einzeilig: er wird bei
- * JEDER Nachricht ungecacht abgerechnet.
+ * Die Zaehler des Tages — fuer den fluechtigen <jetzt>-Block hinter allen
+ * Cache-Breakpoints. Bewusst einzeilig: er wird bei JEDER Nachricht ungecacht
+ * abgerechnet. Was die Uhr ueber seine Erholung urteilt, steht nicht dabei:
+ * das gibt es nur auf seine Frage (lib/uhrwerte.ts, R-142).
  */
 export function renderGarminAktuell(snap: GarminSnapshot | null, opts: { heute?: string } = {}): string {
   if (!snap) return "";
-  // ── IST DER STAND UEBERHAUPT VON HEUTE? ──────────────────────────────────
-  //
-  // Diese Funktion schrieb bedingungslos "Laut Garmin gerade:" — ohne jede
-  // Altersangabe. Die Schwesterfunktion renderGarminSnapshot hat die
-  // Datumsklammer seit jeher, die Oberflaeche auch; nur der Coach-Pfad hatte
-  // beides nicht. Und `getLatestGarminSnapshot` hat KEINE Untergrenze: bricht
-  // die Garmin-Sitzung oder greift ein Rate-Limit, bleibt die letzte Zeile
-  // stehen und wird weiterhin als "gerade" ausgegeben — der Fehler ist dann
-  // unbegrenzt gross UND unsichtbar.
-  //
-  // Ohne `opts.heute` verhaelt sich die Funktion wie bisher, damit kein
-  // Aufrufer still kippt.
+  // `getLatestGarminSnapshot` hat KEINE Untergrenze: bricht die Garmin-Sitzung
+  // oder greift ein Rate-Limit, bleibt die letzte Zeile stehen. Ohne
+  // `opts.heute` verhaelt sich die Funktion wie bisher, damit kein Aufrufer
+  // still kippt.
   const vonHeute = !opts.heute || snap.date === opts.heute;
-
-  const teile: string[] = [];
-  if (snap.readinessScore != null) {
-    teile.push(`Training Readiness ${snap.readinessScore}/100${snap.readinessLevel ? ` (${snap.readinessLevel})` : ""}`);
-  }
-  // Ein Countdown von gestern ist abgelaufen — weglassen ist hier besser als
-  // datieren, ein datierter Countdown verfuehrt trotzdem zum Rechnen.
-  if (vonHeute && snap.recoveryTimeHours != null) teile.push(`Erholung noch ${snap.recoveryTimeHours} h`);
-  if (snap.acuteLoad != null) teile.push(`akute Last ${Math.round(snap.acuteLoad)}`);
-  if (snap.loadRatio != null) teile.push(`Last-Verhaeltnis ${snap.loadRatio.toFixed(2)}`);
-  // Garmins EIGENE Begruendung zur Trainingsbereitschaft ("Dein Schlaf war
-  // kuerzer als ueblich..."). Sie stand bisher nur im Live-Werkzeug und auf
-  // /analytics — im Gespraech konnte der Coach den Readiness-Wert also nennen,
-  // aber nicht sagen, WORAN er liegt. Gehoert in den fluechtigen Teil: sie
-  // wechselt mit dem Score, also mehrmals taeglich. Gedeckelt, weil Garmin
-  // gelegentlich mehrere Saetze zurueckgibt und diese Zeile bei JEDER
-  // Nachricht ungecacht abgerechnet wird.
-  if (snap.readinessFeedback) {
-    const kurz = snap.readinessFeedback.trim().slice(0, 160);
-    teile.push(`Garmin dazu: ${kurz}`);
-  }
 
   // TAGESZAEHLER — gehoeren hierher und nicht in den gecachten Block.
   //
@@ -1878,12 +1829,6 @@ export function renderGarminAktuell(snap: GarminSnapshot | null, opts: { heute?:
   // ZWISCHENSTAND ausdruecklich benannt: ohne das liest ein Modell "80
   // Schritte" als abgeschlossenen Tag und schliesst auf einen Ruhetag,
   // obwohl es 09:00 Uhr ist.
-  if (zaehler.length) teile.push(`bisher heute (Zwischenstand) ${zaehler.join(", ")}`);
-
-  if (!teile.length) return "";
-  // Die Beschriftung sagt die Wahrheit, statt "gerade" zu behaupten.
-  return vonHeute
-    ? `Laut Garmin gerade: ${teile.join(", ")}`
-    : `Letzter Stand deiner Uhr (${snap.date}, NICHT von heute): ${teile.join(", ")}`;
+  return zaehler.length ? `Laut Garmin gerade: bisher heute (Zwischenstand) ${zaehler.join(", ")}` : "";
 }
 

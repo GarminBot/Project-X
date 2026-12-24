@@ -133,14 +133,13 @@ const tausend = (v: number) => Math.round(v).toLocaleString("de-CH");
 const stunden = (min: number) => (min >= 60 ? `${Math.floor(min / 60)} h ${Math.round(min % 60)} Min` : `${Math.round(min)} Min`);
 const mitVorzeichen = (v: number) => (v > 0 ? `+${v}` : String(v));
 
-/** Fuer den Block, der bei jeder Nachricht mitgeht: nur, was heute etwas aendert. */
+/**
+ * Fuer den Block, der bei jeder Nachricht mitgeht: nur, was heute etwas aendert. Die Body Battery gehoert
+ * nicht dazu: sie gibt es nur auf seine Frage (lib/uhrwerte.ts, R-142).
+ */
 export function uhrTagKurz(t: GarminTag | null | undefined): string[] {
-  if (!t) return [];
   const naps = nickerchenMinuten(t);
-  return [
-    t.batterieJetzt ? `Body Battery ${t.batterieJetzt.wert} (Stand ${t.batterieJetzt.um})` : null,
-    naps > 0 ? `Nickerchen ${naps} Min` : null,
-  ].filter((x): x is string => x != null);
+  return naps > 0 ? [`Nickerchen ${naps} Min`] : [];
 }
 
 export const nickerchenMinuten = (t: GarminTag | null | undefined): number => (t?.nickerchen ?? []).reduce((s, n) => s + n.minuten, 0);

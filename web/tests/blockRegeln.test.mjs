@@ -9,7 +9,7 @@ const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
 test("jede Regel steht genau dann da, wenn ihr Block da ist", () => {
   const faelle = [
-    ["## Kennzahlen deiner Uhr (2026-12-22)", /OVERREACHING, UNPRODUCTIVE/],
+    ["## Kennzahlen deiner Uhr (2026-12-22)", /sind gemessen: nutze sie, statt zu raten/],
     ["## Wettkampfprognose (unsere Rechnung aus den Läufen)", /Das sind ZWEI Rechnungen/],
     ["## Flaschenhals (Abschnitt 6.4)", /WICHTIGSTE Aussage des Tages/],
   ];

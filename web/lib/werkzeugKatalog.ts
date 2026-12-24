@@ -259,21 +259,21 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     gruppe: "Live-Abruf",
     name: "get_live_garmin_data",
     wofuer:
-      "Liest rein lesend direkt bei Garmin, gesteuert über genau eine category: training_status (Garmins Urteil, VO2max, akute Last), readiness, race_predictions, thresholds, records, sleep (Dauer und Phasen), hrv, resting_heart_rate (mit days der Verlauf statt eines Tageswerts), stress, body_battery, activity_zones (Minuten je Pulszone), activity_splits (Runden mit Pace und Puls), activity_stream (verdichteter Verlauf innerhalb einer Einheit), activity_extra (Runden nach Typ, benutzte Ausrüstung), recent_activities, day_detail, progress, history (blätternd, reicht hinter das 90-Tage-Sync-Fenster), nutrition_log, blood_pressure, garmin_plan, profile_settings, all (Status, Readiness, Prognosen, Schwellen, Rekorde zusammen). Weitere Felder: date, days, activityId, start, objectId.",
+      "Liest rein lesend direkt bei Garmin, gesteuert über genau eine category: training_status (VO2max, auf seine Frage Garmins Urteil und akute Last), readiness und body_battery (nur auf seine Frage), race_predictions, thresholds, records, sleep (Dauer und Phasen), hrv, resting_heart_rate (mit days der Verlauf statt eines Tageswerts), stress, activity_zones (Minuten je Pulszone), activity_splits (Runden mit Pace und Puls), activity_stream (verdichteter Verlauf innerhalb einer Einheit), activity_extra (Runden nach Typ, benutzte Ausrüstung), recent_activities, day_detail, progress, history (blätternd, reicht hinter das 90-Tage-Sync-Fenster), nutrition_log, blood_pressure, garmin_plan, profile_settings, all (Kennzahlen, Prognosen, Schwellen, Rekorde zusammen). Weitere Felder: date, days, activityId, start, objectId.",
     wann:
       "Eine Frage nach etwas Aktuellem oder Detailliertem von der Uhr, das nicht im Kontext steht: \"wie war mein Schlaf heute Nacht\", \"was sagt Garmin zu meiner Readiness\", \"hab ich die 6x800m getroffen\", \"was liegt am Freitag auf meiner Uhr\", \"wie lief mein Aufbau letztes Jahr\".",
     achtung:
-      "Rein lesend — schreibt bei Garmin nichts, dafür ist push_workout_to_watch da. Braucht eine verbundene Garmin-Uhr. Nicht routinemässig aufrufen, jeder Abruf geht gegen Garmins Rate-Limit. Die Kennzahl-Kategorien lesen einen Schnappschuss, 'all' holt frisch. Bei den activity_*-Kategorien wird ohne activityId die letzte Einheit genommen. 'history' blättert in Zwanzigerschritten über start. garmin_plan braucht date für \"was steht am Freitag\" — ohne date kommt nur die Workout-Bibliothek ohne Termine. Fehlt ein Wert, liegt das oft am Gerät und nicht an einem Fehler.",
+      "Rein lesend — schreibt bei Garmin nichts, dafür ist push_workout_to_watch da. Braucht eine verbundene Garmin-Uhr. Nicht routinemässig aufrufen, jeder Abruf geht gegen Garmins Rate-Limit. Die Kennzahl-Kategorien lesen einen Schnappschuss, 'all' holt frisch. Bei den activity_*-Kategorien wird ohne activityId die letzte Einheit genommen. 'history' blättert in Zwanzigerschritten über start. garmin_plan braucht date für \"was steht am Freitag\" — ohne date kommt nur die Workout-Bibliothek ohne Termine. Fehlt ein Wert, liegt das oft am Gerät und nicht an einem Fehler. Was Garmin selbst über seine Erholung urteilt (Readiness, Erholungszeit, Body Battery, Trainingsstatus), gibt das Werkzeug nur heraus, wenn er danach fragt: sonst zählt seine Erholung aus dem Kontext.",
   },
   {
     gruppe: "Live-Abruf",
     name: "get_whoop_recovery",
     wofuer:
-      "WHOOP-Erholung der letzten Tage mit ihren Bestandteilen: Recovery-Score, HRV, Ruhepuls, Sauerstoffsättigung, Hauttemperatur.",
+      "Messwerte der letzten Nächte von WHOOP: HRV, Ruhepuls, Sauerstoffsättigung, Hauttemperatur, auf seine Frage auch der Recovery-Score.",
     wann:
-      "Der Athlet fühlt sich krank oder angeschlagen, oder fragt, warum sein Erholungswert niedrig ist.",
+      "Der Athlet fühlt sich krank oder angeschlagen, oder fragt nach seinem Recovery-Wert bei WHOOP.",
     achtung:
-      "Score und HRV stehen schon im Kontext — der Mehrwert sind SpO2 und Hauttemperatur. Nur gewertete Tage der letzten 7, höchstens 5 Einträge. Keine Parameter.",
+      "HRV und Ruhepuls stehen schon im Kontext — der Mehrwert sind SpO2 und Hauttemperatur. Den Recovery-Score gibt es nur auf seine Frage, und er begründet keine Planänderung. Nur gewertete Tage der letzten 7, höchstens 5 Einträge. Keine Parameter.",
   },
   {
     gruppe: "Live-Abruf",
@@ -289,11 +289,11 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     gruppe: "Live-Abruf",
     name: "get_oura_readiness",
     wofuer:
-      "Ouras Readiness der letzten Tage samt Temperaturabweichung und den vier schwächsten Bestandteilen (Körpertemperatur, HRV-Balance, Erholungsindex, Vortagsbelastung).",
+      "Die Abweichung der Körpertemperatur von Oura, auf seine Frage auch Ouras Readiness mit den vier schwächsten Bestandteilen (HRV-Balance, Erholungsindex, Vortagsbelastung).",
     wann:
-      "Der Athlet fragt, WARUM seine Readiness niedrig ist, nicht nur wie hoch sie ist.",
+      "Verdacht auf einen Infekt, oder der Athlet fragt nach seiner Readiness bei Oura oder warum sie niedrig ist.",
     achtung:
-      "Der blosse Score steht bereits im Kontext, der Abruf lohnt nur für die Begründung. Höchstens 5 Tage aus den letzten 7. Keine Parameter.",
+      "Die Readiness gibt es nur auf seine Frage, und sie begründet keine Planänderung. Höchstens 5 Tage aus den letzten 7. Keine Parameter.",
   },
   {
     gruppe: "Live-Abruf",
@@ -319,11 +319,11 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     gruppe: "Live-Abruf",
     name: "get_polar_recharge",
     wofuer:
-      "Polars Nightly Recharge im Detail: Status 1-6 im Klartext, ANS-Ladung, nächtlicher Puls, HRV, Atemfrequenz.",
+      "Nächtlicher Puls, HRV und Atemfrequenz von Polar, auf seine Frage auch Nightly Recharge (Status 1-6 im Klartext, ANS-Ladung).",
     wann:
-      "Frage nach der nächtlichen Erholung oder dem Nervensystem-Zustand laut Polar.",
+      "Verdacht auf einen Infekt, oder der Athlet fragt nach Nightly Recharge oder der ANS-Ladung.",
     achtung:
-      "Schlaf und HRV stehen schon im Kontext — der Mehrwert sind ANS-Ladung und Atemfrequenz. Höchstens 5 Nächte. Keine Parameter.",
+      "Schlaf und HRV stehen schon im Kontext — der Mehrwert ist die Atemfrequenz. Nightly Recharge gibt es nur auf seine Frage, und es begründet keine Planänderung. Höchstens 5 Nächte. Keine Parameter.",
   },
   {
     gruppe: "Live-Abruf",

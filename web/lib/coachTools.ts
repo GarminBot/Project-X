@@ -44,6 +44,7 @@ import { anweisungAbgelehnt, anweisungZugestimmt, pruefeAnweisungsAenderung } fr
 import { levelAbgelehnt, levelZugestimmt } from "./levelRueckfrage";
 import { LEVELS, type Level } from "./framework";
 import { todayIsoZurich } from "./time";
+import { fragtNachUhrwert, uhrwertIm } from "./uhrwerte";
 import { belegAus } from "./wertBeleg";
 import { nurBelegteWerte } from "./wertBelegWerkzeuge";
 import { ablehnungsHinweis, type WerkzeugErgebnis } from "./engines/speicherBehauptung";
@@ -401,6 +402,14 @@ async function vorigeCoachNachricht(userId: string): Promise<string> {
   }
 }
 
+/**
+ * Darf ein Werkzeug zeigen, was sein Geraet selbst ueber seine Erholung urteilt (R-142)? Nur, wenn er danach
+ * fragt. Ohne Nachricht von ihm (KI-App) sieht er seine Daten selbst an: dann ohne Einschraenkung.
+ */
+async function uhrurteilErlaubt(userId: string, athletenText: string | undefined, bild: boolean): Promise<boolean> {
+  return athletenText === undefined || fragtNachUhrwert(athletenText, "", bild) || fragtNachUhrwert(athletenText, await vorigeCoachNachricht(userId));
+}
+
 export async function dispatchCoachTool(
   userId: string,
   toolUse: Anthropic.ToolUseBlock,
@@ -467,8 +476,13 @@ async function fuehreWerkzeugAus(
       return await executePlanEditTool(userId, toolUse.input as PlanEditToolInput, athletenText);
     }
     if (toolUse.name === PLAN_TOOL.name) {
-      const input = toolUse.input as { instruction?: string };
-      return await executePlanTool(userId, input.instruction ?? "");
+      const { instruction = "" } = toolUse.input as { instruction?: string };
+      // Ein Wert der Uhr begruendet keinen neuen Plan (R-142). Nennt er ihn selbst, ist es sein Wunsch.
+      const uhrwert = uhrwertIm(instruction);
+      if (uhrwert && !(await uhrurteilErlaubt(userId, athletenText, anhang))) {
+        return `Abgelehnt, es wurde nichts geändert: «${uhrwert}» ist ein Wert seines Geräts und begründet keine Planänderung. Es zählt seine Erholung aus "## Gesundheitsdaten". Spricht sie auch dafür, ruf das Werkzeug mit ihr als Grund noch einmal auf.`;
+      }
+      return await executePlanTool(userId, instruction);
     }
     if (toolUse.name === PERFORMANCE_TOOL.name) {
       return await executePerformanceTool(userId, toolUse.input as PerformanceToolInput);
@@ -527,7 +541,7 @@ async function fuehreWerkzeugAus(
       return [sonst, ...abgelehnt].filter(Boolean).join("\n");
     }
     if (toolUse.name === LIVE_GARMIN_TOOL.name) {
-      return await executeLiveGarminTool(userId, toolUse.input as LiveGarminToolInput);
+      return await executeLiveGarminTool(userId, toolUse.input as LiveGarminToolInput, await uhrurteilErlaubt(userId, athletenText, anhang));
     }
     if (toolUse.name === MEAL_LOG_TOOL.name) {
       return await executeMealTool(userId, toolUse.input as MealToolInput, athletenText);
@@ -578,7 +592,7 @@ async function fuehreWerkzeugAus(
     if (toolUse.name === STRAVA_TEXT_TOOL.name) {
       return await executeStravaTextTool(userId, toolUse.input as StravaTextToolInput);
     }
-    const live = await fuehreLiveWerkzeugAus(userId, toolUse.name, toolUse.input);
+    const live = LIVE_PROVIDER[toolUse.name] === undefined ? null : await fuehreLiveWerkzeugAus(userId, toolUse.name, toolUse.input, await uhrurteilErlaubt(userId, athletenText, anhang));
     if (live !== null) return live;
     return `Unbekanntes Tool "${toolUse.name}" — nichts unternommen.`;
   } catch (err) {

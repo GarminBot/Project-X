@@ -24,6 +24,7 @@ import { parseSchlafDetail, renderSchlafDetail } from "./garminSleep";
 import { uhrTagKurz } from "./garminTag";
 import { istOffiziell } from "./garminWeg";
 import { shiftIsoDate, todayIsoZurich } from "./time";
+import { NUR_AUF_FRAGE } from "./uhrwerte";
 import { disziplinReihenfolge, hauptSportBucket, laufRadFolge, ordneNachDisziplin, type Disziplin } from "./sportreihe";
 
 export const LIVE_GARMIN_TOOL: Anthropic.Tool = {
@@ -35,7 +36,7 @@ export const LIVE_GARMIN_TOOL: Anthropic.Tool = {
   // steht im enum-Feld darunter, und wann man sie nimmt, im Katalog
   // (lib/werkzeugKatalog.ts).
   description:
-    "Live von Garmin lesen (nichts schreiben): Trainingsstatus, VO2max, Readiness, Prognosen, Schwellen, Schlaf, HRV, Ruhepuls, Stress, Body Battery, Zonen und Runden einer Einheit, aeltere Historie, Ausruestung, Garmins eigene Plaene.",
+    "Live von Garmin lesen (nichts schreiben): VO2max, Prognosen, Schwellen, Schlaf, HRV, Ruhepuls, Stress, Zonen und Runden einer Einheit, aeltere Historie, Ausruestung, Garmins eigene Plaene. Garmins Urteile (Readiness, Erholungszeit, Body Battery, Trainingsstatus) nur, wenn er danach fragt.",
   input_schema: {
     type: "object",
     properties: {
@@ -163,7 +164,12 @@ async function offiziellVerbunden(userId: string): Promise<boolean> {
   return istOffiziell(await getConnectionOhneToken(userId, "garmin"));
 }
 
-export async function executeLiveGarminTool(userId: string, input: LiveGarminToolInput): Promise<string> {
+/**
+ * `urteil`: darf die Antwort enthalten, was Garmin selbst ueber seine Erholung und Form urteilt? Nur, wenn er
+ * danach gefragt hat (R-142). Sonst zaehlt seine eigene Erholung, und die steht im Kontext.
+ */
+export async function executeLiveGarminTool(userId: string, input: LiveGarminToolInput, urteil = true): Promise<string> {
+  if (!urteil && (input.category === "readiness" || input.category === "body_battery")) return NUR_AUF_FRAGE;
   // Die Garmin-eigenen Trainingskennzahlen laufen ueber lib/garminMetrics.ts
   // (eigene Endpunkte, nicht im SDK enthalten) — deshalb VOR dem
   // Session-Restore des SDK behandelt.
@@ -173,10 +179,10 @@ export async function executeLiveGarminTool(userId: string, input: LiveGarminToo
     const lesen = await import("./garminLesen");
     const ohne = lesen.nichtOffiziell(input.category);
     if (ohne) return ohne;
-    if (!kennzahlKategorien.includes(input.category)) return lesen.liesOffiziell(userId, input);
+    if (!kennzahlKategorien.includes(input.category)) return lesen.liesOffiziell(userId, input, urteil);
   }
   if (kennzahlKategorien.includes(input.category)) {
-    return kennzahlen(userId, input, offiziell);
+    return kennzahlen(userId, input, offiziell, urteil);
   }
 
   const restored = await restoreGarminSession(userId);
@@ -344,7 +350,7 @@ export async function executeLiveGarminTool(userId: string, input: LiveGarminToo
       case "activity_extra":
         return activityExtra(userId, sdk, input, dateIso);
       case "day_detail":
-        return dayDetail(userId, sdk, dateIso);
+        return dayDetail(userId, sdk, dateIso, urteil);
       case "progress":
         return progress(userId, input, dateIso);
       case "history":
@@ -502,7 +508,7 @@ async function activityExtra(
 }
 
 /** Herzfrequenz-Tagesverlauf, Body-Battery-Ereignisse und Tagesereignisse. */
-async function dayDetail(userId: string, sdk: SdkFuerAuswahl & { user: { getDisplayName: () => Promise<string> } }, dateIso: string): Promise<string> {
+async function dayDetail(userId: string, sdk: SdkFuerAuswahl & { user: { getDisplayName: () => Promise<string> } }, dateIso: string, urteil: boolean): Promise<string> {
   const teile: string[] = [];
 
   const displayName = await sdk.user.getDisplayName();
@@ -519,7 +525,7 @@ async function dayDetail(userId: string, sdk: SdkFuerAuswahl & { user: { getDisp
     if (werte.length) teile.push(`Puls: ${werte.join(", ")} bpm`);
   }
 
-  const bb = await garminRawGetAny(userId, `/wellness-service/wellness/bodyBattery/events/${dateIso}`).catch(() => null);
+  const bb = urteil ? await garminRawGetAny(userId, `/wellness-service/wellness/bodyBattery/events/${dateIso}`).catch(() => null) : null;
   if (Array.isArray(bb) && bb.length) {
     const zeilen = (bb as Record<string, unknown>[]).slice(0, 8).map((e) => {
       const art = String(feld(e, ["eventType", "event"]) ?? "Ereignis");
@@ -766,7 +772,7 @@ async function profileSettings(userId: string): Promise<string> {
  * Werkzeug-Aufruf mit "all" den vollen Block von 17 Anfragen, beliebig oft im
  * selben Gespraech.
  */
-async function kennzahlen(userId: string, input: LiveGarminToolInput, offiziell = false): Promise<string> {
+async function kennzahlen(userId: string, input: LiveGarminToolInput, offiziell: boolean, urteil: boolean): Promise<string> {
   const datum = input.date ?? todayIso();
   const snap = offiziell
     ? await (await import("./garminLesen")).gespeicherterSchnappschuss(userId, input.date)
@@ -794,11 +800,11 @@ async function kennzahlen(userId: string, input: LiveGarminToolInput, offiziell 
   nimm(
     alles || c === "training_status",
     [
-      snap.trainingStatus && `Trainingsstatus: ${snap.trainingStatus}`,
+      urteil && snap.trainingStatus && `Trainingsstatus: ${snap.trainingStatus}`,
       ...(radZuerst ? vo2.reverse() : vo2),
       snap.fitnessAge != null && `Fitnessalter ${snap.fitnessAge}`,
-      snap.acuteLoad != null && `akute Last ${Math.round(snap.acuteLoad)}`,
-      snap.loadRatio != null && `Last-Verhaeltnis ${snap.loadRatio.toFixed(2)}`,
+      urteil && snap.acuteLoad != null && `akute Last ${Math.round(snap.acuteLoad)}`,
+      urteil && snap.loadRatio != null && `Last-Verhaeltnis ${snap.loadRatio.toFixed(2)}`,
       snap.enduranceScore != null && `Endurance Score ${snap.enduranceScore}`,
       snap.hillScore != null && `Hill Score ${snap.hillScore}`,
     ]
@@ -807,7 +813,7 @@ async function kennzahlen(userId: string, input: LiveGarminToolInput, offiziell 
   );
 
   nimm(
-    alles || c === "readiness",
+    urteil && (alles || c === "readiness"),
     [
       snap.readinessScore != null && `Training Readiness ${snap.readinessScore}/100`,
       snap.readinessLevel && `Stufe ${snap.readinessLevel}`,

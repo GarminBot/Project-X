@@ -44,10 +44,10 @@ const ERHOLUNG: LiveWerkzeug = {
   definition: {
     name: "get_whoop_recovery",
     description:
-      "WHOOP-Erholung der letzten Tage mit ihren Bestandteilen: HRV, Ruhepuls, Sauerstoffsaettigung, Hauttemperatur. Score und HRV stehen bereits in deinem Kontext — hol das hier fuer SpO2 und Temperatur oder wenn es um einen moeglichen Infekt geht.",
+      "Messwerte der letzten Naechte von WHOOP: HRV, Ruhepuls, Sauerstoffsaettigung, Hauttemperatur. HRV und Ruhepuls stehen bereits in deinem Kontext — hol das hier fuer SpO2 und Temperatur oder wenn es um einen moeglichen Infekt geht. WHOOPs Recovery-Score kommt nur mit, wenn er danach fragt.",
     input_schema: { type: "object", properties: {}, additionalProperties: false },
   },
-  async ausfuehren(_userId, token) {
+  async ausfuehren(_userId, token, _input, urteil) {
     const antwort = await whoopRawGet<{ records?: Recovery[] }>(
       `/recovery?limit=10&start=${vorTagen(TAGE)}T00:00:00.000Z`,
       token,
@@ -55,11 +55,12 @@ const ERHOLUNG: LiveWerkzeug = {
     const records = (antwort.records ?? []).filter((r) => r.score_state === "SCORED");
     if (records.length === 0) return `WHOOP hat fuer die letzten ${TAGE} Tage keine gewertete Erholung.`;
     return block(
-      "WHOOP-Erholung",
+      urteil ? "WHOOP-Erholung" : "Messwerte von WHOOP",
       records.slice(0, 5).map((r) => {
         const s = r.score ?? {};
         const kalibriert = s.user_calibrating ? " (WHOOP kalibriert noch)" : "";
-        return `- ${r.created_at.slice(0, 10)}: ${z(s.recovery_score, 0, " %")}${kalibriert}, HRV ${z(s.hrv_rmssd_milli, 0, " ms")}, Ruhepuls ${z(s.resting_heart_rate, 0, " bpm")}, SpO2 ${z(s.spo2_percentage, 1, " %")}, Haut ${z(s.skin_temp_celsius, 1, " °C")}`;
+        const score = urteil ? `${z(s.recovery_score, 0, " %")}${kalibriert}, ` : "";
+        return `- ${r.created_at.slice(0, 10)}: ${score}HRV ${z(s.hrv_rmssd_milli, 0, " ms")}, Ruhepuls ${z(s.resting_heart_rate, 0, " bpm")}, SpO2 ${z(s.spo2_percentage, 1, " %")}, Haut ${z(s.skin_temp_celsius, 1, " °C")}`;
       }),
     );
   },

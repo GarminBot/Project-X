@@ -2478,18 +2478,12 @@ export async function getZyklusMarker(userId: string): Promise<ZyklusMarker | nu
   );
 }
 
-export async function getHealthMetrics(
-  userId: string,
-  days = 7,
-  source?: string,
-  order?: string[],
-  sicht: SichtOpts = {},
-): Promise<HealthTag[]> {
+/** Die Quellen seiner Gesundheitstage, die beste zuerst. Eine gewaehlte Quelle gilt allein (plus Handeintraege). */
+async function gesundheitsKette(userId: string, source?: string, order?: string[]): Promise<string[]> {
   const [vorhandene, reihenfolge] = await Promise.all([
     getHealthMetricSources(userId),
     order ? Promise.resolve(order) : getSourceOrder(userId),
   ]);
-
   const geraete =
     source != null
       ? source === MANUAL_SOURCE
@@ -2500,7 +2494,50 @@ export async function getHealthMetrics(
           (q) => q,
           reihenfolge,
         );
-  const kette = mitManuell(geraete);
+  return mitManuell(geraete);
+}
+
+/** Was `getErholungsTage` nicht laedt. */
+const OHNE_REST = { sleepDetail: null, weightKg: null, stressScore: null, steps: null, vo2max: null, menstrualFlow: null, morgenCheck: null } as const;
+
+/**
+ * Die Tage, aus denen seine Erholung gerechnet wird (lib/erholungLaden.ts): dieselbe Kette und dieselbe
+ * Zusammenfuehrung wie `getHealthMetrics`, aber nur die Spalten, die zaehlen. Eine Seite, die den Kontext
+ * nicht laedt, braucht trotzdem gleich viele Tage wie der Chat: aus einer Woche laesst sich seine gewohnte
+ * Nacht nicht ablesen, und dann steht dort eine andere Zahl (R-142).
+ */
+export async function getErholungsTage(userId: string, days: number, order?: string[], sicht: SichtOpts = {}) {
+  const kette = await gesundheitsKette(userId, undefined, order);
+  const h = healthMetrics;
+  const rows = await db
+    .select({
+      date: h.date,
+      source: h.source,
+      sleepHours: h.sleepHours,
+      sleepStatus: h.sleepStatus,
+      sleepEndAt: h.sleepEndAt,
+      restingHr: h.restingHr,
+      restingHrMethod: h.restingHrMethod,
+      hrv: h.hrv,
+      bodyBattery: h.bodyBattery,
+      // Traegt seine Meldung, dass die Uhr daneben lag (lib/nachtLage.ts).
+      tagesDetail: h.tagesDetail,
+    })
+    .from(h)
+    .where(and(eq(h.userId, userId), inArray(h.source, kette), sicht.bis ? lte(h.date, sicht.bis) : undefined))
+    .orderBy(desc(h.date), asc(h.source))
+    .limit(days * kette.length);
+  return fuehreGesundheitsTageZusammen(rows.map((r) => ({ ...OHNE_REST, ...r })), kette, days);
+}
+
+export async function getHealthMetrics(
+  userId: string,
+  days = 7,
+  source?: string,
+  order?: string[],
+  sicht: SichtOpts = {},
+): Promise<HealthTag[]> {
+  const kette = await gesundheitsKette(userId, source, order);
 
   // EINE Abfrage statt einer pro Quelle. Die Obergrenze ist exakt: pro Datum
   // kann es höchstens eine Zeile je Quelle geben (Unique-Key), also decken
@@ -8324,9 +8361,8 @@ export async function getAeltesterHintergrundCheck(): Promise<Date | null> {
  *
  * Gebraucht beim Trennen der Garmin-Verbindung: `getLatestGarminSnapshot` hat
  * KEINEN Datumsfilter, der letzte Stand bliebe also fuer immer stehen — und er
- * fliesst nicht nur in die Anzeige, sondern in den Coach-Kontext und in die
- * Plan-Erstellung ein, wo die Prompt-Regel Garmins Urteil sogar SCHWERER
- * gewichtet als die eigene Rechnung.
+ * fliesst nicht nur in die Anzeige, sondern mit VO2max, Prognosen und Schwellen
+ * auch in den Coach-Kontext und in die Plan-Erstellung ein.
  */
 export async function loescheGarminSnapshots(userId: string): Promise<void> {
   await db.delete(garminMetrics).where(eq(garminMetrics.userId, userId));

@@ -1007,7 +1007,7 @@ export default async function AdminTechnikPage({
         <Zeile k="Fitness / Ermüdung / Form" v={state.load ? `${state.load.ctl} / ${state.load.atl} / ${state.load.tsb}` : "—"} />
         <Zeile k="Load Ratio (ACWR)" v={state.acwr != null ? String(state.acwr) : "—"} />
         <Zeile
-          k="Readiness"
+          k="Erholung (eigener Wert)"
           v={
             state.readiness.hasData
               ? `${state.readiness.score}/100 (${state.readiness.label}) aus ${state.readiness.signale} von 4 Signalen`

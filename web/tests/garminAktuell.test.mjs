@@ -7,6 +7,9 @@
 // oder greift ein Rate-Limit, bleibt die letzte Zeile stehen und wird
 // weiterhin als "gerade" ausgegeben — der Fehler ist dann unbegrenzt gross UND
 // unsichtbar.
+//
+// Seit R-142 (24.12.2026) stehen Readiness, Erholungszeit und Garmins Last hier gar nicht mehr: das
+// sind Urteile der Uhr, und er hoert sie nur auf seine Frage (lib/uhrwerte.ts, tests/geraeteUrteil.test.mjs).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { renderGarminAktuell } from "../lib/garminMetrics.ts";
@@ -31,19 +34,11 @@ const snap = (date) => ({
 });
 
 test("Garmin-Momentwerte", async (t) => {
-  await t.test("ein Stand von HEUTE bleibt unveraendert", () => {
+  await t.test("ein Stand von HEUTE: was die Uhr zaehlt, ohne ihr Urteil", () => {
     const text = renderGarminAktuell(snap(HEUTE), { heute: HEUTE });
-    assert.match(text, /^Laut Garmin gerade:/);
-    assert.match(text, /20613 Schritte/);
-    assert.match(text, /Erholung noch 14 h/);
-    assert.match(text, /Training Readiness 77/);
-  });
-
-  await t.test("ein Stand von GESTERN sagt das — und nennt das Datum", () => {
-    const text = renderGarminAktuell(snap(GESTERN), { heute: HEUTE });
-    assert.equal(/gerade/.test(text), false, "darf nicht mehr 'gerade' behaupten");
-    assert.match(text, /NICHT von heute/);
-    assert.match(text, new RegExp(GESTERN));
+    assert.match(text, /^Laut Garmin gerade: bisher heute \(Zwischenstand\)/);
+    for (const da of ["20613 Schritte", "98 Intensitaetsminuten", "Stress 31"]) assert.ok(text.includes(da), da);
+    assert.doesNotMatch(text, /Readiness|Erholung|Last|812|1\.18|Schlaf war/);
   });
 
   await t.test("von GESTERN fallen die Tageszaehler ganz weg", () => {
@@ -55,18 +50,8 @@ test("Garmin-Momentwerte", async (t) => {
     }
   });
 
-  await t.test("von GESTERN faellt auch die Erholungszeit weg", () => {
-    // Ein Countdown von gestern ist abgelaufen.
-    const text = renderGarminAktuell(snap(GESTERN), { heute: HEUTE });
-    assert.equal(/Erholung noch/.test(text), false, text);
-  });
-
-  await t.test("die stabilen Werte bleiben auch von gestern erhalten", () => {
-    // Sie altern langsam — sie wegzulassen waere teurer als sie zu datieren.
-    const text = renderGarminAktuell(snap(GESTERN), { heute: HEUTE });
-    assert.match(text, /Training Readiness 77/);
-    assert.match(text, /akute Last 812/);
-    assert.match(text, /Last-Verhaeltnis 1\.18/);
+  await t.test("von GESTERN bleibt nichts: kein Kopf, kein 'gerade'", () => {
+    assert.equal(renderGarminAktuell(snap(GESTERN), { heute: HEUTE }), "");
   });
 
   await t.test("OHNE heute-Angabe verhaelt es sich wie bisher (Regression)", () => {

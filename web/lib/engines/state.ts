@@ -51,7 +51,7 @@ import {
 } from "../trainingLoad";
 import { acwrTragfaehigAus } from "../injuryKriterien";
 import { detectOverload, flagWochenRueckblick, type OverloadVerdict } from "../overload";
-import { computeReadiness, type Readiness } from "../readiness";
+import { erholungHeute, type Readiness } from "../readiness";
 import { detectHealthAlerts, type HealthAlert } from "../alerts";
 import { ladeEngineSettings } from "./settings";
 import { garminOhneNacht, mitFertigerNacht, type NachtStand } from "../nachtLage";
@@ -277,10 +277,7 @@ export async function loadAthleteState(
     rennserien,
   });
 
-  const readiness = computeReadiness(
-    healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, bodyBattery: h.bodyBattery })),
-    activities.map((a) => ({ date: a.date, durationMin: a.durationMin })),
-  );
+  const readiness = erholungHeute({ tage: healthDays, stand: nacht }, activities, nachtTag);
 
   const overload = detectOverload({
     days: healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, sleepHours: h.sleepHours, sleepStatus: h.sleepStatus })),

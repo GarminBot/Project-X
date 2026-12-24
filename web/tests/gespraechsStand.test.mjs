@@ -31,7 +31,7 @@ process.env.LLM_BACKOFF_MS = "10";
 process.env.TELEGRAM_BOT_TOKEN = "123:gespraech";
 
 const { db } = await import("../db/index.ts");
-const { activities, athleteProfiles, coachMessages, connections, healthMetrics, meals, scheduledMessages, users } = await import("../db/schema.ts");
+const { activities, athleteProfiles, coachMessages, connections, healthMetrics, meals, plannedWorkouts, scheduledMessages, users } = await import("../db/schema.ts");
 const { and, asc, eq } = await import("drizzle-orm");
 const { runDueProactiveWork, darfAlarmRaus } = await import("../lib/proactive.ts");
 const { sendPostWorkoutFeedback } = await import("../lib/sync.ts");
@@ -177,6 +177,20 @@ test("die Anstrengung schon im Chat gesagt: eingetragen, nicht noch einmal gefra
   assert.doesNotMatch(neu[0], /angefühlt|\[\[rpe/);
 });
 
+test("nach dem Training kein Essens-Hinweis, wenn es eben ums Essen ging", async () => {
+  const nachher = async (...zeilen) => {
+    const { id, heute } = await konto();
+    if (zeilen.length) await schrieb(id, ...zeilen);
+    await lauf(id, heute, { startedAt: `${heute}T11:50:00`, durationMin: 110, distanceKm: 19 });
+    modell = ["Starker langer Lauf, der Puls blieb bis zum Schluss ruhig."];
+    anfragen = [];
+    await sendPostWorkoutFeedback(id);
+    return anfragen.join(" ");
+  };
+  assert.match(await nachher(), /Essen\/Trinken jetzt: ansprechen \(lange Einheit/, "sonst gehoert er nach so einem Lauf dazu");
+  assert.match(await nachher([50, "er", "Was esse ich nach dem Lauf?"], [49, "du", "Reis mit Poulet und viel Wasser, das füllt die Speicher."]), /Essen\/Trinken jetzt: weglassen \(ueber Essen habt ihr/);
+});
+
 test("F-22: seit Tagen ohne Antwort, die Frage nach der Wade ruht; nach dem Lauf kommt sie einmal", async () => {
   const { id, heute } = await konto({ profil: { beschwerden: [WADE] } });
   const TAG = 1440;
@@ -220,6 +234,26 @@ test("Gegenprobe: war die Nacht noch kein Thema, nennt er sie vollstaendig", asy
   const auftrag = morgengruss();
   assert.doesNotMatch(auftrag, /darueber habt ihr heute schon geschrieben/);
   assert.match(auftrag.slice(auftrag.indexOf("[zahlen]")), /Ruhepuls/);
+});
+
+const LANG_HEUTE = { day: "Mo", detail: "Ruhig.", herkunft: "coach", title: "Langer Lauf", sessionTyp: "z1z2", durationMin: 120 };
+/** Koerperdaten, aus denen der Tagesbedarf gerechnet wird. */
+const KOERPER = { heightCm: 170, birthYear: 1996, sex: "w" };
+
+test("ging es heute schon ums Essen, laesst der Morgengruss den Vorschlag weg", async () => {
+  const morgen = async (...zeilen) => {
+    const { id, heute } = await konto({ stunde: 9, profil: { ...MORGEN, ...KOERPER } });
+    await naechte(id, heute, { weightKg: 62 });
+    await db.insert(plannedWorkouts).values({ userId: id, date: heute, ...LANG_HEUTE });
+    if (zeilen.length) await schrieb(id, ...zeilen);
+    modell = ["Guten Morgen Lea. Heute steht der lange Lauf an, zwei Stunden ganz ruhig."];
+    anfragen = [];
+    const out = await runDueProactiveWork(id);
+    assert.equal(out.briefing, "gesendet", out.briefingGrund);
+    return morgengruss();
+  };
+  assert.match(await morgen(), /- Ernaehrung heute \(lange Einheit heute/, "sonst gehoert er an diesem Tag dazu");
+  assert.doesNotMatch(await morgen([70, "er", "Was soll ich vor dem Lauf essen?"], [69, "du", "Iss zwei Stunden vorher Haferflocken und eine Banane."]), /- Ernaehrung heute/);
 });
 
 test("kommt der Morgengruss noch, wartet der Alarm, und ueber genannte Werte warnt er nicht", async () => {
@@ -281,6 +315,14 @@ test("ohne neue Antwort geht die geplante Nachfrage raus, und eine Serie immer",
   await schrieb(id, [241, "er", "Die Wade zwickt etwas"], [240, "du", "Ich frage dich später noch einmal."]);
   await geplant(id, "Wie geht es der Wade jetzt?");
   await runDueProactiveWork(id);
+  assert.deepEqual(telegram, ["Wie geht es der Wade jetzt?"]);
+
+  // Die taegliche Nachfrage hat er so bestellt: sie kommt auch, wenn er heute schon davon schrieb.
+  telegram.length = 0;
+  const zwei = await konto({ profil: { beschwerden: [WADE] } });
+  await schrieb(zwei.id, [30, "er", "Die Wade ist wieder ruhig"], [29, "du", "Schön."]);
+  await geplant(zwei.id, "Wie geht es der Wade jetzt?", { wiederholung: { tage: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"], kette: randomUUID() } });
+  await runDueProactiveWork(zwei.id);
   assert.deepEqual(telegram, ["Wie geht es der Wade jetzt?"]);
 });
 

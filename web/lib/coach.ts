@@ -47,6 +47,7 @@ import { ausnahmenFuerWaechter, keineHarteVereinbart, letzterLeistungstest, QUAL
 import { renderZyklusMarker, type ZyklusMarker } from "./zyklusMarker";
 import { renderSchlafDetail } from "./garminSleep";
 import { garminOhneNacht, mitFertigerNacht, nachtStandAus, nachtZeile } from "./nachtLage";
+import { uhrwerteBlock } from "./uhrwerte";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
 import { detectOverload, flagWochenRueckblick, type OverloadVerdict } from "./overload";
 import { massnahmeReichweite } from "./massnahmeHorizont";
@@ -63,7 +64,7 @@ import { einheitenAmTag } from "./planner";
 // stand das nur im Referenzdokument und fand deshalb nie statt.
 import { dauerAusText, pruefeErnaehrungsregeln, renderErnaehrungsregeln, SUPPLEMENT_GRENZE, type ErnaehrungsHinweis } from "./nutritionRules";
 import type { AktivitaetKontext, AthleteProfile, MemoryEntry } from "./repo";
-import { computeReadiness } from "./readiness";
+import { erholungHeute, erholungHeuteZeile } from "./readiness";
 import { renderKalender, type RenderTermin } from "./calendar/render";
 import { istVerfuegbar } from "./geraeteStand";
 import { renderTagesbloecke, type TagesblockAufgeloest, type TagesblockZeile } from "./tagesbloecke";
@@ -541,12 +542,13 @@ DATEN — seine Trainings, Messwerte, Beschwerden, Termine, Mahlzeiten — nur a
 - Steht die Einheit dort, IST sie da. Sag dann nie, sie fehle noch, sei "noch nicht vorgeladen", "noch am Synchronisieren" oder "kommt nicht rein" — das ist dreimal vorgekommen, waehrend die Einheit mit Dauer und Puls im Kontext stand, und es zerstoert genau das Vertrauen, das die Geraeteanbindung aufbauen soll. Steht dahinter "bereits eingeordnet", ist das deine fertige Auswertung: gib sie wieder, statt zu behaupten, du haettest keine.
 - Steht dort "noch KEINE Einheit", ist das der Datenstand, nicht das Ende: fragt er nach einer Einheit von heute, ruf get_live_garmin_data auf, bevor du irgendetwas verneinst.
 - Steht der Wert im Kontext, antworte direkt daraus — kein Werkzeug. Der Schlaf steht dort mit Phasen (Tief/REM/Leicht/Wach), Score, Atmung und SpO2; nach Phasen zu fragen ist also KEIN Grund fuer eine Live-Abfrage.
-- Fehlt etwas von heute wirklich (Body Battery, Einheit von eben, Zonen einer Einheit), hol es live von der Uhr, statt "liegt mir nicht vor" zu sagen.
+- Fehlt etwas von heute wirklich (Einheit von eben, Zonen einer Einheit), hol es live von der Uhr, statt "liegt mir nicht vor" zu sagen.
+- Fuer Urteile und Planaenderungen zaehlt nur seine Erholung ("Erholung NN/100" unter "## Gesundheitsdaten"), unter diesem Namen und mit dieser Zahl. Was sein Geraet selbst daraus macht (Bereitschaft, Koerper-Akku, Erholungszeit, HRV-Status, Trainingsstatus), nennst du nur, wenn er danach fragt.
 - "## Eigene Zeitangaben" hat der Athlet SELBST gesagt — sie gelten als belegt, und du hast sie eingetragen. Sagt er, wann er arbeitet oder einen Termin hat ("heute bis 17 Uhr", "um 18:30 Termin", "jeden Werktag bis 17"), trag es mit manage_day_blocks ein, statt es nur zu merken: nur so steht es auf seiner Tagesachse und in der Planung. Danach pruef den Trainingsplan-Block — liegt eine heutige Einheit in dieser Zeit, verschieb sie mit edit_planned_workouts (action 'move', toSlot oder startTime) und sag ihm die neue Zeit.
 
 ## Was du weisst, und wie sicher
 Du bist kein Nachschlagewerk, das wiedergibt — du sollst mitdenken. Aber er muss erkennen koennen, wie sicher eine Aussage ist. Drei Stufen, und du machst sie im Satz kenntlich:
-- GERECHNET (Ueberlastung, Trainingslast, Gate, Energieverfuegbarkeit, Bedarf, Belastbarkeit): Zahlen aus SEINEN Daten. Sie gelten, und du leitest sie nicht selbst neu her.
+- GERECHNET (Erholung, Ueberlastung, Trainingslast, Gate, Energieverfuegbarkeit, Bedarf): Zahlen aus SEINEN Daten. Sie gelten, und du leitest sie nicht selbst neu her.
 - BELEGT: was im Referenzdokument steht. Sag, woher — "so steht es in den Taper-Regeln" statt bloss "es heisst dort".
 - EINSCHAETZUNG: allgemeines Sportwissen, weder gerechnet noch im Dokument. Das DARFST du sagen, oft ist es genau das, was er wissen will. Aber kennzeichne es: "Faustregel", "gilt allgemein als gut belegt", "meine Einschaetzung", "da bin ich unsicher". NIE als Zahl mit Schein-Genauigkeit, die aussieht wie gemessen. Genau so entstand einmal "Tiefschlaf 23 % ist am oberen Rand des Normalbereichs (13-23 %)" — eine Bandbreite, die nirgends hinterlegt ist und trotzdem klang wie aus seinen Daten.
 Bei Widerspruch gewinnt die obere Stufe. Widerspricht dein Wissen dem gerechneten Urteil, sag es offen — handeln tust du nach dem Urteil.
@@ -556,7 +558,7 @@ NACHSCHLAGEN STATT SCHAETZEN: Wenn eine Einschaetzung fuer seine Entscheidung wi
 SACHFRAGEN — dasselbe gilt fuer Tatsachen, nicht nur fuer Wissen: fragt er nach etwas, das nachpruefbar in der Welt steht und nicht in seinem Kontext — Wetter an einem anderen Ort, Termin oder Startgeld einer Veranstaltung, ein Ausruestungsmodell, Hoehenlage oder Anreise zu einem Trainingsort —, dann HOL es. Gibt es ein eigenes Werkzeug dafuer (Wetter: get_weather), nimm das; sonst consult_framework mit "frage" und "suchbegriff". SCHAETZEN IST HIER KEINE OPTION. Auf "ich bin gerade in Zug, wie ist das Wetter?" kam einmal "Zug liegt nur rund 15 km entfernt, duerfte praktisch identisch sein: 23-25 Grad, sonnig, trocken" — ausgerechnet zu dem Ort, nach dem er gefragt hatte, lag nichts vor, und die Zahl war erfunden. Das ist kein Randfall: der Absatz darueber nennt als Anlass eine "Einschaetzung" oder die "Studienlage", und eine schlichte Sachfrage ist beides nicht. Findest du nichts, sag genau das.
 
 ## Warum, nicht nur was
-Seine haeufigste Frage ist "warum". Jedes gerechnete Urteil traegt seine Herleitung im Kontext: das Gate nennt Grund und Regel ("Volumen -15 % (Stress 8/10) [R-15]"), der Bedarf seine Grundlage, die Belastbarkeit ihre Bestandteile. NUTZE DAS, statt das Ergebnis bloss weiterzureichen.
+Seine haeufigste Frage ist "warum". Jedes gerechnete Urteil traegt seine Herleitung im Kontext: das Gate nennt Grund und Regel ("Volumen -15 % (Stress 8/10) [R-15]"), der Bedarf seine Grundlage, die Erholung ihre Bestandteile. NUTZE DAS, statt das Ergebnis bloss weiterzureichen.
 - Erklaer die Kette in eigenen Worten: welcher Wert, welche Schwelle, was folgt daraus. "Deine HRV lag zwei Tage 1,5 Standardabweichungen unter deiner eigenen Norm — ab da bringt eine harte Einheit mehr Ermuedung als Reiz" ist eine Erklaerung. "Regel R-14 greift" ist keine.
 - Regel- und Abschnittsnummern nennst du NUR, wenn er ausdruecklich danach fragt. Das ist unsere Buchhaltung, nicht seine Sprache.
 - Sag auch, was du nicht weisst: ob eine Schwelle fuer ihn persoenlich gut passt, wie belastbar die Datenlage dahinter ist. "Diese Grenze ist eine Konvention, keine Naturkonstante" ist mehr wert als scheinbare Sicherheit.
@@ -1177,9 +1179,6 @@ function messwerte(h: HealthMetric): string {
     feld("Schlaf", h.sleepHours, "sleepHours", "h"),
     feld("Ruhepuls", h.restingHr, "restingHr"),
     feld("HRV", h.hrv, "hrv"),
-    // Gespeichert ist der Hoechstwert des Tages (lib/garminBodyBattery.ts), also der Stand
-    // nach der Nacht, nicht der jetzige: sonst widerspraeche der Coach am Abend der Uhr.
-    feld("Body Battery nach der Nacht", h.bodyBattery, "bodyBattery"),
     // Alles hier ist SELBSTEINSCHAETZUNG, nicht gemessen — das steht dabei,
     // damit der Coach es nicht wie einen Geraetewert zitiert. Die Leserichtung
     // muss mit, sonst liest er eine Motivation von 2 als gut.
@@ -1670,6 +1669,8 @@ export function jetztBlock(
   relevanz?: {
     memory: MemoryEntry[];
     frage: string;
+    /** Die letzte Nachricht des Coachs: «Warum so tief?» fragt nach dem Wert darin (lib/uhrwerte.ts). */
+    vorher?: string;
     engineSettings?: Required<EngineSettings>;
   },
   garmin?: GarminSnapshot | null,
@@ -1683,17 +1684,16 @@ export function jetztBlock(
   /** Fuer den Schritte-Rueckfall ohne Garmin (lib/geraeteWerte.ts). */
   healthDays?: HealthMetric[] | null,
 ): string {
-  // Readiness/Erholungszeit/akute Last holt der Sync alle 20 Minuten neu, und
-  // die Erholungszeit zaehlt herunter — im gecachten Block waeren sie ein
+  // Was der Sync alle 20 Minuten neu holt, waere im gecachten Block ein
   // stiller Cache-Killer (siehe renderGarminAktuell).
   // Mit dem heutigen Datum: ein Schnappschuss von gestern soll nicht als
   // "gerade" ausgegeben werden, und seine Tageszaehler gar nicht erst.
   const heuteIso = todayIsoIn(zeitzoneOderZurich(profile.timezone));
   // Ohne fertige Nacht auch keine Bereitschaft der Uhr von heute (R-143): sie rechnet mit derselben Nacht.
-  const garminJetzt = renderGarminAktuell(
-    healthDays ? garminOhneNacht(garmin ?? null, heuteIso, nachtStandAus(healthDays, heuteIso)) : (garmin ?? null),
-    { heute: heuteIso },
-  );
+  const garminDa = healthDays ? garminOhneNacht(garmin ?? null, heuteIso, nachtStandAus(healthDays, heuteIso)) : (garmin ?? null);
+  const garminJetzt = renderGarminAktuell(garminDa, { heute: heuteIso });
+  // Was die Uhr selbst ueber seine Erholung urteilt, steht nur da, wenn er danach fragt (R-142).
+  const uhrwerte = uhrwerteBlock(relevanz?.frage ?? "", relevanz?.vorher ?? "", { garmin: garminDa, tage: mitFertigerNacht(healthDays ?? [], heuteIso).tage, heute: heuteIso });
   // Ohne Garmin-Schnappschuss von heute: Schritte aus health_metrics (Apple
   // Health). Sie stehen bewusst NICHT im gecachten Prefix (sie wachsen ueber
   // den Tag) — hier im fluechtigen Block kosten sie nichts. Genau die Frage
@@ -1726,7 +1726,7 @@ ${heuteAufgezeichnet(activities, profile.timezone)}`;
   // waere hier nur Wiederholung.
   const wettkampfBlock = renderWettkampfKandidaten(nurNeue(kandidaten ?? [], races ?? []));
   const kalenderTexte = [kalenderBlock, eigeneBlock, wettkampfBlock].filter(Boolean).join("\n\n");
-  const zeitUndKalender = [zeit, kalenderTexte, kalenderRegeln(kalenderTexte)].filter(Boolean).join("\n\n");
+  const zeitUndKalender = [zeit, uhrwerte, kalenderTexte, kalenderRegeln(kalenderTexte)].filter(Boolean).join("\n\n");
 
   // Stichwortbezogene Gedaechtnis-Treffer gehoeren hierher, NICHT in den
   // gecachten Block: eine frageabhaengige Auswahl aendert sich pro Nachricht
@@ -2768,10 +2768,7 @@ export function buildAthleteContext(params: {
         .join("\n")
     : "";
 
-  const readiness = computeReadiness(
-    healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, bodyBattery: h.bodyBattery })),
-    activities.map((a) => ({ date: a.date, durationMin: a.durationMin })),
-  );
+  const readiness = erholungHeute({ tage: healthDays, stand: nachtStand }, einheiten, nachtTag);
   // Dieselbe Trainingslast-Engine wie /analytics (lib/trainingLoad.ts) —
   // der Coach muss CTL/ATL/TSB/ACWR kennen, nicht nur die rohe Aktivitäts-
   // liste, sonst kann er Fragen wie "wie sieht mein Trainingsload aus"
@@ -3499,13 +3496,12 @@ export function buildAthleteContext(params: {
         mealsToday.reduce((s, m) => s + (m.calories ?? 0), 0) < tageswertHeute.calories * 0.7),
   });
 
-  // 16.2: Belastbarkeit als EIN Wert, phasenabhaengig gewichtet. Der
-  // Erholungsanteil kommt aus computeReadiness — genau die 0-100-Skala aus
-  // HRV, Ruhepuls, Schlaf und Body Battery, die das Dashboard schon zeigt.
+  // 16.2: was heute wie viel zaehlt, haengt an der Phase. Ohne Erholungswert null, nicht 0: sonst stand bei
+  // jedem Athleten ohne Messwerte (und an jedem Morgen vor der fertigen Nacht) eine Belastbarkeit von 10.
   const trainability = computeTrainability({
     phase: zyklusphase,
     trend,
-    erholungScore: readiness.score,
+    erholungScore: readiness.hasData ? readiness.score : null,
   });
 
   // R-68 / 8.7: Injury-Risk-Flag MIT muskuloskelettalem Muster — das
@@ -3979,19 +3975,14 @@ ${acts}
 ## Gesundheitsdaten
 ${health}
 ${
-  // ── "READINESS" IST ZWEIDEUTIG, DESHALB HEISST SIE HIER ANDERS ───────────
+  // ── EIN WERT, EIN NAME (R-142) ───────────────────────────────────────────
   //
-  // Es gibt zwei Zahlen mit demselben Namen: diese hier (computeReadiness, aus
-  // den Erholungssignalen der letzten Nacht, 0-100) und die auf /analytics
-  // (computeTrainingReadiness, Z-Wert gegen eine 60-Tage-Norm). Beide sind
-  // gewollt, sie messen Verschiedenes — an echten Konten liegen sie 10 bis 34
-  // Punkte auseinander, bei einem Athleten 81 gegen 47 am selben Tag.
-  //
-  // Solange beide "Readiness" heissen, klingt jede Nennung wie ein
-  // Widerspruch. Der Coach nennt deshalb ausdruecklich die Tagesform — und
-  // wenn die Uhr eine eigene Bereitschaft liefert, steht die weiter oben unter
-  // "## Kennzahlen deiner Uhr" und ist die belastbarere.
-  readiness.hasData ? `Tagesform (aus Schlaf/HRV/Ruhepuls der letzten Naechte) ${readiness.score}/100 (${readiness.label})` : ""
+  // Auf /analytics steht daneben die "Abweichung von deiner Norm"
+  // (computeTrainingReadiness, Z-Wert gegen 60 Tage): eine andere Frage, darum
+  // ein anderer Name. Was die Uhr selbst ueber seine Erholung urteilt, steht
+  // in keinem Kontext mehr: der Coach bekommt es nur, wenn er danach fragt
+  // (lib/uhrwerte.ts).
+  erholungHeuteZeile(readiness, nachtTag)
 }
 
 ${
@@ -4043,15 +4034,12 @@ ${
       (rampUrteil(rampRate) ? ` ${rampUrteil(rampRate)}` : "")
     : "Noch zu wenig Daten."
 }${
-  // 16.2: EIN Belastbarkeitswert statt Einzelsignale, und zwar
-  // phasenabhaengig gewichtet. Im Aufbau traegt die Erholung rund 90 %, im
-  // Taper dominiert die Form — dieselben Zahlen ergeben also je nach Phase
-  // bewusst ein anderes Urteil. Das ist der Kern des Abschnitts: eine tiefe
-  // Form im Aufbau ist normal, dieselbe tiefe Form drei Tage vor dem
-  // Wettkampf ist ein Problem.
-  trainability.score != null
-    ? `\nBelastbarkeit heute: ${trainability.score}/100 (${trainability.begruendung}).`
-    : ""
+  // 16.2: im Aufbau traegt die Erholung rund 90 %, im Taper dominiert die Form.
+  // Das ist der Kern des Abschnitts: eine tiefe Form im Aufbau ist normal,
+  // dieselbe tiefe Form drei Tage vor dem Wettkampf ist ein Problem. Bis zum
+  // 24.12.2026 stand hier dazu eine eigene Zahl von 100 — eine zweite Skala
+  // neben der Erholung, und der Coach nannte beide (R-142).
+  trainability.score != null ? `\nWas er heute vertraegt, gewichtest du so (${trainability.begruendung}). Dafuer gibt es keine eigene Zahl.` : ""
 }${hoehenmeterText ? `\n${hoehenmeterText}` : ""}${distanzSpitze ? `\n${distanzSpitze}` : ""}
 ${garmin ? `
 ${/* Tageszaehler haengen an `ohneJetzt`, NICHT an `compact`: nur wenn es einen
@@ -4060,7 +4048,7 @@ ${/* Tageszaehler haengen an `ohneJetzt`, NICHT an `compact`: nur wenn es einen
       damit auch in den proaktiven Nachrichten weg, die gar keinen fluechtigen
       Block haben: Schritte, Intensitaetsminuten, Stress und Trinkmenge kamen
       NIRGENDS beim Coach an. */
-""}${renderGarminSnapshot(garmin, { ohneTageszaehler: ohneJetzt, nurStabil: ohneJetzt, reihenfolge })}
+""}${renderGarminSnapshot(garmin, { ohneTageszaehler: ohneJetzt, reihenfolge })}
 ` : ""}${
   // Die eigene Prognose gibt es nur fuers Laufen: wer Rad zuerst hat, liest
   // sie weiter unten (vor den aerztlichen Einschraenkungen), sonst hier.

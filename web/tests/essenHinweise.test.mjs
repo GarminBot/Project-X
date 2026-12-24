@@ -332,13 +332,15 @@ async function nachTraining(teil, durationMin, antwort) {
   return { uid, prompt: letzteNutzerTexte(anfragen[0]).join("\n"), notiz: notiz.n, text: (await gesendet(uid))[0] };
 }
 
-const NACH_90 = "Starke 90 Minuten, sauber im Grundlagenbereich. Trink jetzt einen halben Liter mit etwas Salz. Wie hat es sich angefühlt?";
+// Nicht «Wie hat es sich angefühlt?»: die Einheit unten traegt schon ein RPE, und danach fragt der Coach
+// seit R-151 nicht mehr (lib/engines/frageTor.ts).
+const NACH_90 = "Starke 90 Minuten, sauber im Grundlagenbereich. Trink jetzt einen halben Liter mit etwas Salz. Wie war die Strecke?";
 
 test("Nach 90 Minuten bei 'Nur am Morgen': 'weglassen', keine Trinkmenge — und der Essens-Satz des Modells faellt weg", async () => {
   const r = await nachTraining({ essenHinweise: "morgens" }, 90, NACH_90);
   assert.match(r.prompt, /Essen\/Trinken jetzt: weglassen \(er will Essen nur in der Morgennachricht \(Einstellung\)\)/);
   assert.doesNotMatch(r.prompt, /Rehydration fuer diese Einheit/);
-  assert.equal(r.text, "Starke 90 Minuten, sauber im Grundlagenbereich. Wie hat es sich angefühlt?");
+  assert.equal(r.text, "Starke 90 Minuten, sauber im Grundlagenbereich. Wie war die Strecke?");
   assert.equal(r.notiz, r.text, "dieselbe Fassung steht an der Einheit");
 });
 

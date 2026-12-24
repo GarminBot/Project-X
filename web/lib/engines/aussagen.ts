@@ -5,7 +5,7 @@
 // Zusammengefuehrt in lib/aussagenPruefung.ts. Rein, ohne Datenbank.
 
 export type Falschaussage = {
-  art: "zitat" | "serie" | "einheit" | "zusage" | "plan";
+  art: "zitat" | "serie" | "einheit" | "zusage" | "plan" | "geraet";
   /** Der Satz, wie er in der Antwort steht. */
   satz: string;
   /** Fuer das Modell: was daran nicht stimmt und was stattdessen gilt. */

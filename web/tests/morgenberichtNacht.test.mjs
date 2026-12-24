@@ -407,19 +407,22 @@ test("F-10/F-11: zum spaetesten Zeitpunkt ohne Urteil, spaeter die Werte genau e
   assert.deepEqual(telegram, []);
 });
 
-test("Auch im Kontext des Coachs steht keine Bereitschaft der Uhr aus einer halben Nacht, aus einer ganzen schon", async () => {
-  const { buildAthleteContext } = await import("../lib/coach.ts");
+test("Im Kontext des Coachs steht nie die Bereitschaft der Uhr; auf seine Frage ja, aus einer halben Nacht auch dann nicht", async () => {
+  const { buildAthleteContext, jetztBlock } = await import("../lib/coach.ts");
   const { id, heute } = await konto({ heuteNacht: TEILNACHT() });
   const state = await loadAthleteState(id);
   const garmin = { date: heute, readinessScore: 23, readinessLevel: "LOW", recoveryTimeHours: 11, tag: { hrvHoechst: 61 } };
   // Roh hinein, so wie es die beiden Chat-Wege tun: aussortiert wird im Kontext selbst.
   const text = async () => buildAthleteContext({ ...state, plan: state.plan ?? [], garmin, healthDays: await getHealthMetrics(id, 30), compact: true });
-  const halb = await text();
-  assert.doesNotMatch(halb, /Training Readiness 23|5-Minuten-Abschnitt 61/, "halbe Nacht");
-  assert.match(halb, /Erholung noch 11 h/, "Trainingswerte bleiben");
+  const jetzt = async (frage) => jetztBlock(state.profile, null, { memory: [], frage }, garmin, null, null, null, null, await getHealthMetrics(id, 30));
+  const nie = /Readiness|Bereitschaft 23|5-Minuten-Abschnitt 61|11 h Erholungszeit/;
+  assert.doesNotMatch(await text(), nie, "halbe Nacht");
+  assert.doesNotMatch(await jetzt("Wie ist meine Bereitschaft?"), /Bereitschaft 23/, "halbe Nacht, auch auf Frage");
 
   await nacht(id, heute, FERTIG());
-  assert.match(await text(), /Training Readiness 23\/100/, "ganze Nacht");
+  assert.doesNotMatch(await text(), nie, "ganze Nacht: im Kontext nur seine eigene Erholung (R-142)");
+  assert.doesNotMatch(await jetzt("Was steht heute an?"), nie, "ungefragt nicht");
+  assert.match(await jetzt("Wie ist meine Bereitschaft?"), /Bereitschaft 23\/100, Stufe niedrig, noch 11 h Erholungszeit/, "auf seine Frage");
 });
 
 test("Nachgereicht wird mit der Quelle jedes Werts: Schlaf aus Apple Health, Ruhepuls von der Garmin-Uhr", async () => {
@@ -456,5 +459,6 @@ test("Wächter: beide Chat-Wege hören die Meldung vor dem Laden der Nacht, und 
     assert.ok(hoert > 0, `${datei}: hört «Uhr nicht getragen»`);
     assert.ok(hoert < q.indexOf("HEALTH_CONTEXT_DAYS)", hoert) && !q.slice(0, hoert).includes("HEALTH_CONTEXT_DAYS)"), `${datei}: bevor die Gesundheitstage geladen sind`);
   }
-  assert.match(lies("app/page.tsx"), /computeReadiness\(\s*mitFertigerNacht\(healthDays, todayIsoZurich\(\)\)\.tage/);
+  assert.match(lies("app/page.tsx"), /ladeErholung\(user\.sub, \{/, "die Startseite nimmt denselben Wert wie der Coach");
+  assert.match(lies("lib/erholungLaden.ts"), /mitFertigerNacht\(/, "und der rechnet ohne die Teilnacht");
 });

@@ -59,7 +59,7 @@ import {
 } from "./coachTools";
 import { mitBeilagen } from "./chatMarker";
 import { neuErzeugen, notfassung } from "./ausgabeFilter";
-import { pruefeAussagen } from "./aussagenPruefung";
+import { mitGeraeteHinweis, pruefeAussagen } from "./aussagenPruefung";
 import { planWarumText } from "./planWarum";
 import { mitQuelle, tagesQuelle } from "./coachQuelle";
 import { ohneAussagen } from "./engines/aussagen";
@@ -562,7 +562,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
         // Fluechtiger Teil des Kontexts hinter allen Breakpoints — sonst
         // entwertet die minutengenaue Uhrzeit den gesamten Kontext-Cache.
         { type: "text" as const, text: `<jetzt>
-${jetztBlock(profile, weather, { memory, frage: userText, engineSettings: cfgEngines }, garmin, kalenderKontext, profile.raceCandidates, races, activities, healthDays)}
+${jetztBlock(profile, weather, { memory, frage: userText, vorher: rawHistory.findLast((m) => m.role === "assistant")?.content, engineSettings: cfgEngines }, garmin, kalenderKontext, profile.raceCandidates, races, activities, healthDays)}
 ${ernaehrungOut.text}</jetzt>` },
         ...images.map((img) => ({
           type: "image" as const,
@@ -822,7 +822,7 @@ ${ernaehrungOut.text}</jetzt>` },
       // Und was der Coach ueber den Athleten BEHAUPTET (23.12.2026, lib/aussagenPruefung.ts): "du hast
       // 3/10 gemeldet" nur mit einer Zahl von ihm (R-146), "12 Tage in Folge" und "93 Min Longrun am
       // Sonntag" nur aus den Aufzeichnungen (R-153).
-      const aussagen = nachgefasst ? null : await pruefeAussagen(userId, rundenText, userText, werkzeugErgebnisse);
+      const aussagen = nachgefasst ? null : await pruefeAussagen(userId, rundenText, userText, werkzeugErgebnisse, { bild: images.length > 0 });
       // Und ein ANGENOMMENES ANGEBOT (R-139): "Soll ich sie auf die Uhr senden?" — "Ja" — "Mach ich."
       // ohne Werkzeug. Das Modell fuehrt aus, der Code prueft, ob dafuer etwas lief.
       const angebot = nachgefasst ? null : angebotUnerledigt({ faden, athletenText: userText, antwortText: rundenText, gelaufeneWerkzeuge: turnLog.tools });
@@ -991,8 +991,10 @@ ${ernaehrungOut.text}</jetzt>` },
   // behoben worden.
   reply = notfassung(reply, userText);
   // Steht die falsche Behauptung auch jetzt noch da (zweite Fassung, Rueckfall, Abschluss), faellt der Satz weg.
-  const falsch = await pruefeAussagen(userId, reply, userText, werkzeugErgebnisse);
+  const falsch = await pruefeAussagen(userId, reply, userText, werkzeugErgebnisse, { bild: images.length > 0 });
   if (falsch) reply = ohneAussagen(reply, falsch);
+  // Nennt sie auf seine Frage einen Wert seiner Uhr, steht dabei, was er ist (R-142).
+  reply = await mitGeraeteHinweis(userId, reply);
   // Und die angehaengte Frage, die er heute schon hatte oder die ruht (R-151).
   reply = (await durchsFrageTor(userId, reply, { aktuell: userText })).text;
   // Auch hier NIE leer bleiben — aber ehrlich statt beschwichtigend: das

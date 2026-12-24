@@ -32,6 +32,7 @@ const { db } = await import("../db/index.ts");
 const { athleteProfiles, users, connections } = await import("../db/schema.ts");
 const { encrypt } = await import("../lib/vault.ts");
 const { fuehreLiveWerkzeugAus } = await import("../lib/live/index.ts");
+const { NUR_AUF_FRAGE } = await import("../lib/uhrwerte.ts");
 
 const echtesFetch = globalThis.fetch;
 let antworten = {};
@@ -104,6 +105,13 @@ test("WHOOP liefert die Bestandteile, nicht nur den Score", async (t) => {
     assert.equal(a.includes("2026-08-24"), false, "eine ungewertete Nacht wird trotzdem gezeigt");
   });
 
+  await t.test("ungefragt ohne WHOOPs eigenes Urteil, die Messwerte bleiben (R-142)", async () => {
+    assert.match(await fuehreLiveWerkzeugAus(userId, "get_whoop_recovery", {}, true), /41 %/);
+    const a = await fuehreLiveWerkzeugAus(userId, "get_whoop_recovery", {}, false);
+    assert.doesNotMatch(a, /41 %|Erholung/);
+    assert.match(a, /HRV 38 ms, Ruhepuls 52 bpm, SpO2 95\.4 %, Haut 34\.8 °C/);
+  });
+
   await t.test("Strain wird in kcal umgerechnet", async () => {
     const a = await fuehreLiveWerkzeugAus(userId, "get_whoop_strain", {});
     assert.match(a, /Strain 14.7/);
@@ -154,6 +162,12 @@ test("Oura erklaert, WARUM der Wert niedrig ist", async (t) => {
     assert.match(a, /\+0.42 °C/);
   });
 
+  await t.test("ungefragt nur die Koerpertemperatur, ohne Readiness und Bestandteile (R-142)", async () => {
+    const a = await fuehreLiveWerkzeugAus(userId, "get_oura_readiness", {}, false);
+    assert.match(a, /2026-08-25: Temperatur \+0\.42 °C/);
+    assert.doesNotMatch(a, /61|HRV-Balance|Readiness|Koerpertemperatur 40/);
+  });
+
   await t.test("Schritte und Sitzzeit", async () => {
     const a = await fuehreLiveWerkzeugAus(userId, "get_oura_activity", {});
     assert.match(a, /9843 Schritte/);
@@ -186,6 +200,13 @@ test("Polar: eigenes Lasturteil, ausdruecklich als seins", async (t) => {
     const a = await fuehreLiveWerkzeugAus(userId, "get_polar_recharge", {});
     assert.match(a, /schlecht \(2\/6\)/);
     assert.match(a, /Atmung 14.2/);
+  });
+
+  await t.test("ungefragt ohne Status, ANS-Ladung und Lasturteil (R-142)", async () => {
+    const a = await fuehreLiveWerkzeugAus(userId, "get_polar_recharge", {}, false);
+    assert.match(a, /Puls 54 bpm, HRV 41 ms, Atmung 14\.2/);
+    assert.doesNotMatch(a, /schlecht|ANS|Recharge/);
+    assert.equal(await fuehreLiveWerkzeugAus(userId, "get_polar_cardio_load", {}, false), NUR_AUF_FRAGE);
   });
 
   await t.test("Schwellen kommen als Auskunft, nicht als Uebernahme", async () => {
