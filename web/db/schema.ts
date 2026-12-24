@@ -2219,6 +2219,12 @@ export type WorkoutVerlauf = {
   schrittSek: number;
   startAt: string;
   reihen: Record<string, (number | null)[]>;
+  /**
+   * Was die Uhr sonst noch laufend misst (Bodenkontakt, Schrittlaenge, Atmung ...,
+   * Kennungen in lib/fitWerte.ts), in einem groeberen Raster. Getrennt, damit die
+   * Leser von `reihen` nichts davon merken.
+   */
+  zusatz?: { schrittSek: number; reihen: Record<string, (number | null)[]> };
 };
 
 /**
@@ -2312,6 +2318,46 @@ export type GarminRunde = {
   puls?: number;
   /** Ø-Leistung der Runde. Gezeigt nur beim Rad: Laufwatt ist keine Radleistung. */
   watt?: number;
+  /** Ø Schritte, Umdrehungen oder Armzuege je Minute, wie `trittfrequenz` der ganzen Einheit. */
+  frequenz?: number;
+  /** Was die Runde im Training auf der Uhr war. Fehlt, wenn die Uhr keine Arten unterschied. */
+  art?: "aufwaermen" | "belastung" | "pause" | "cooldown";
+};
+
+/**
+ * Was die Uhr je Runde sonst noch misst, in derselben Reihenfolge wie `runden`.
+ *
+ * Ein eigenes Feld, weil es nur jemand liest, der danach fragt: getActivities
+ * laesst es weg (lib/repo.ts), getActivityById bringt es mit.
+ */
+export type GarminRundeMehr = {
+  maxPuls?: number;
+  normWatt?: number;
+  maxWatt?: number;
+  bestesTempoMinProKm?: number;
+  hmAuf?: number;
+  hmAb?: number;
+  schrittlaengeM?: number;
+  bodenkontaktMs?: number;
+  bodenkontaktLinksPct?: number;
+  vertikaleBewegungCm?: number;
+  vertikalesVerhaeltnisPct?: number;
+  atmung?: number;
+  balanceLinksPct?: number;
+  bahnen?: number;
+  zuegeJeBahn?: number;
+  swolf?: number;
+};
+
+/** Die Zeit einer Einheit nach dem, was der Athlet tat: Belastung und Pause, Laufen und Gehen, Abfahrt und Lift. */
+export type GarminPhase = {
+  art: string;
+  anzahl?: number;
+  sekunden?: number;
+  distanzM?: number;
+  puls?: number;
+  hmAuf?: number;
+  hmAb?: number;
 };
 
 /**
@@ -2333,6 +2379,8 @@ export type GarminKraftSatz = {
   wiederholungen?: number;
   gewichtKg?: number;
   dauerSek?: number;
+  /** Pause bis zum naechsten Satz. */
+  pauseSek?: number;
 };
 
 export type GarminActivityDetail = {
@@ -2384,12 +2432,72 @@ export type GarminActivityDetail = {
    * mit denselben Feldern, die niemand parallel pflegt.
    */
   quelle?: string;
-  /** Laufdynamik aus Apple Health (Watch ab Series 6 / watchOS 9): Bodenkontakt in ms. */
+  // ── Alles Weitere, was die Uhr misst (24.12.2026, Fynn: "der coach soll alles sehen") ──
+  // Gelesen in lib/fitWerte.ts, gezeigt in lib/einheitWerte.ts. Die Laufdynamik
+  // kommt auch aus Apple Health (Watch ab Series 6 / watchOS 9).
+  /** Bodenkontakt in ms. */
   bodenkontaktMs?: number;
+  /** Anteil des linken Fusses am Bodenkontakt, rechts ist der Rest. */
+  bodenkontaktLinksPct?: number;
   /** Vertikale Bewegung in cm. */
   vertikaleBewegungCm?: number;
+  /** Vertikale Bewegung im Verhaeltnis zur Schrittlaenge. */
+  vertikalesVerhaeltnisPct?: number;
   /** Schrittlaenge in m. */
   schrittlaengeM?: number;
+  /** Hoechste Frequenz, wie `trittfrequenz`. */
+  frequenzMax?: number;
+  schritte?: number;
+  /** Schnellstes Tempo in min/km. */
+  bestesTempoMinProKm?: number;
+  /** Zeit in Bewegung, und die ganze Zeit samt Stopps. */
+  bewegtSek?: number;
+  gesamtSek?: number;
+  minHr?: number;
+  hoeheMinM?: number;
+  hoeheMaxM?: number;
+  /** Atemzuege je Minute. */
+  atmungAvg?: number;
+  atmungMin?: number;
+  atmungMax?: number;
+  /** Trainingslast der Einheit, wie die Uhr sie rechnet. NICHT unsere (lib/trainingLoad.ts). */
+  trainingslastUhr?: number;
+  /** VO2max, die die Uhr aus dieser Einheit schaetzt. */
+  vo2max?: number;
+  phasen?: GarminPhase[];
+  /** Angeschlossene Sensoren: ein Pulsgurt misst anders als das Handgelenk. */
+  sensoren?: string[];
+  // Rad und Leistung. TSS und IF nach der Schwelle auf der UHR, nicht nach unserer.
+  arbeitKj?: number;
+  tssUhr?: number;
+  intensitaetUhr?: number;
+  /** Anteil des linken Beins an der Leistung, rechts ist der Rest. */
+  balanceLinksPct?: number;
+  drehmomentLinksPct?: number;
+  drehmomentRechtsPct?: number;
+  trittruheLinksPct?: number;
+  trittruheRechtsPct?: number;
+  /** Zeit im Stehen auf dem Rad. */
+  stehendSek?: number;
+  stehendAnzahl?: number;
+  grit?: number;
+  flow?: number;
+  spruenge?: number;
+  // Schwimmen und Rudern
+  zuege?: number;
+  beckenM?: number;
+  bahnen?: number;
+  zuegeJeBahn?: number;
+  swolf?: number;
+  schwimmstil?: string;
+  // Ruhige Einheiten (Yoga, Atmung)
+  stressAvg?: number;
+  spo2Avg?: number;
+  hrvMs?: number;
+  /** Koerperkerntemperatur, nur mit eigenem Sensor. */
+  kerntemperaturC?: number;
+  /** Je Runde, was nur auf Nachfrage gebraucht wird (siehe GarminRundeMehr). */
+  rundenMehr?: GarminRundeMehr[];
   /**
    * Apples GESCHAETZTE Anstrengung 1-10 (HKQuantityTypeIdentifierEstimated-
    * WorkoutEffortScore, iOS 18). Bewusst NICHT in activities.rpe: das Feld ist

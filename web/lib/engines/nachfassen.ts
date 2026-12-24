@@ -38,6 +38,9 @@
 //
 // Und ein ANGENOMMENES ANGEBOT, fuer das nichts lief (R-139, lib/engines/gespraechsFaden.ts):
 // "Soll ich sie auf die Uhr senden?" — "Ja" — "Mach ich." ohne Werkzeug.
+//
+// Und ein Messwert, den es angeblich nicht gibt (24.12.2026, lib/engines/nachsehen.ts): "die
+// Kadenz liefert mir deine Uhr nicht mit", ohne dass er nachgesehen haette.
 
 import { phasenNachfassHinweis, phasenWiderspruch, type FundamentStand, type PhasenWiderspruch } from "./phasenBehauptung";
 import { behauptetSportpause, beschwerdeGrund, beschwerdeNachfassHinweis, beschwerdeWiderspruch, nenntDiagnose, type BeschwerdeWiderspruch } from "./beschwerdeBehauptung";
@@ -48,6 +51,7 @@ import { neuErzeugenHinweis, type NeuBefund } from "../ausgabeFilter";
 import { aussagenHinweis, type Falschaussage } from "./aussagen";
 import { ESS_BEHAUPTUNG_NACHFASSEN, ESS_NACHFASSEN, type EssNachfassGrund } from "./essAbsicht";
 import { angebotNachfassHinweis, type Angebot } from "./gespraechsFaden";
+import { nachsehenHinweis, type NichtNachgesehen } from "./nachsehen";
 import { PLAN_BEHAUPTUNG_NACHFASSEN, PLAN_NACHFASSEN, type PlanNachfassGrund } from "./planAbsicht";
 import { skelettNachfassHinweis, skelettWiderspruch, type SkelettWiderspruch } from "./skelettBehauptung";
 import {
@@ -100,6 +104,8 @@ type NachfassAnlass = {
   essGrund: EssNachfassGrund | null;
   /** Er hat ein Angebot angenommen, und in diesem Zug lief dafuer kein Werkzeug (angebotUnerledigt). */
   angebot?: Angebot | null;
+  /** Die Antwort erklaert einen Messwert fuer nicht vorhanden, nachgesehen hat er nicht (nichtNachgesehen). */
+  nachsehen?: NichtNachgesehen | null;
   /** Die Antwort behauptet einen Wiedereinstieg oder eine Fundamentphase, die gerechnet nicht laeuft (pruefePhasenBehauptung). */
   phase?: PhasenWiderspruch | null;
   /** Die Antwort widerspricht dem gespeicherten Wochenskelett (pruefeSkelettBehauptung). */
@@ -118,6 +124,7 @@ type NachfassAnlass = {
 export function nachfassNotiz(p: NachfassAnlass): string {
   return [
     p.angebot ? angebotNachfassHinweis(p.angebot) : "",
+    p.nachsehen ? nachsehenHinweis(p.nachsehen) : "",
     // Das angenommene Angebot sagt schon, was zu tun ist: zweimal dasselbe verlangt niemand.
     p.planOffen === "behauptet" ? PLAN_BEHAUPTUNG_NACHFASSEN : p.planOffen && !p.angebot ? PLAN_NACHFASSEN : "",
     p.essGrund === "erzaehlt" ? ESS_NACHFASSEN : p.essGrund === "behauptet" ? ESS_BEHAUPTUNG_NACHFASSEN : "",
@@ -137,6 +144,7 @@ export function nachfassNotiz(p: NachfassAnlass): string {
 export function nachfassGrund(p: NachfassAnlass): string {
   return [
     p.angebot ? "angebot" : "",
+    p.nachsehen ? "nachsehen" : "",
     p.planOffen === "behauptet" ? "plan-behauptet" : p.planOffen ? "plan" : "",
     p.essGrund ? `essen-${p.essGrund}` : "",
     p.skelett ? "skelett" : "",

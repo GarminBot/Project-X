@@ -82,11 +82,11 @@ async function lauf(userId, source, mehr = {}) {
 }
 
 /** Vier fruehere Laeufe, jeder aus beiden Quellen und laengst kommentiert. */
-async function verlaufAus(userId, quellen) {
+async function verlaufAus(userId, quellen, mehr = {}) {
   for (let i = 1; i <= 4; i++) {
     const tag = shiftIsoDate(HEUTE, -5 * i);
     for (const source of quellen) {
-      await lauf(userId, source, { date: tag, startedAt: `${tag} 07:00:00`, coachNote: "gut", createdAt: new Date(Date.now() - 5 * i * 86_400_000) });
+      await lauf(userId, source, { date: tag, startedAt: `${tag} 07:00:00`, coachNote: "gut", createdAt: new Date(Date.now() - 5 * i * 86_400_000), ...mehr });
     }
   }
 }
@@ -173,6 +173,36 @@ test("mit Runden verweist der Faktenblock auf die Runden, ohne nicht", () => {
   const runden = [{ distanzM: 1000, sekunden: 230 }, { distanzM: 400, sekunden: 150 }];
   assert.match(describeCompletedWorkout({ ...einheit, garminDetail: { runden } }, ["Garmin"], [], []), /Runden der Belastung pruefen, nicht am Ø der ganzen Einheit/);
   assert.doesNotMatch(describeCompletedWorkout(einheit, ["Garmin"], [], []), /Soll-Ist/);
+});
+
+test("der Coach sieht nach dem Training alles, was gemessen wurde (Fynn, 24.12.2026)", async () => {
+  const uid = await konto(["garmin", "apple_health"]);
+  // Vier fruehere Laeufe aus je zwei Quellen: im Vergleich zaehlt jeder einmal.
+  await verlaufAus(uid, ["Garmin", "Apple Health"], { garminDetail: { trittfrequenz: 166, bodenkontaktMs: 251 } });
+  // Garmin fuehrt, und die Aufzeichnung liegt nur bei der zweiten Quelle.
+  await lauf(uid, "Garmin");
+  await lauf(uid, "Apple Health", {
+    avgWatts: 281,
+    garminDetail: { trittfrequenz: 171, frequenzMax: 184, bodenkontaktMs: 240, schrittlaengeM: 1.03, atmungAvg: 34, bewegtSek: 3480, gesamtSek: 3720 },
+    workoutSeries: { schrittSek: 60, startAt: new Date().toISOString(), reihen: { heartRate: Array.from({ length: 60 }, (_, i) => 130 + Math.floor(i / 6) * 3), cadence: new Array(60).fill(171) } },
+  });
+  modellAnfragen.length = 0;
+  await sendPostWorkoutFeedback(uid);
+  const anfrage = JSON.stringify(JSON.parse(modellAnfragen[0]).messages);
+  for (const muster of [
+    /Zeit: 58:00 in Bewegung, mit Stopps 1:02:00/,
+    /Schrittfrequenz: Ø 171 Schritte\/min, höchste 184/,
+    /Laufdynamik: Bodenkontakt 240 ms, Schrittlänge 1\.03 m/,
+    /Laufleistung [^:]*: Ø 281 W/,
+    /Atmung: Ø 34\/min/,
+    /Seine letzten 4 ähnlich schnellen Einheiten im Schnitt: 5:41\/km, Ø Puls 144, 166 Schritte\/min, Bodenkontakt 251 ms/,
+    /gibt es kein Soll/,
+    // Ohne Runden zeigt der Verlauf, was hinten hinaus geschah.
+    /Verlauf in 10 Abschnitten: 0-10%: 130 bpm, 171 Schritte\/min \| .*90-100%: 157 bpm/,
+  ]) {
+    assert.match(anfrage, muster);
+  }
+  assert.match((await nachrichten(uid))[0].content, /Sauber durchgezogen/);
 });
 
 // ── R-153: nichts drin, oder schon ausgewertet ──────────────────────────────

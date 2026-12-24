@@ -24,6 +24,10 @@ test("Geraet, Hoechstpuls und Frequenz stehen schon in der Meldung", () => {
   const e = { deviceName: "Garmin Testuhr 1", maxHeartRateInBeatsPerMinute: 181, averageRunCadenceInStepsPerMinute: 171.6, activeKilocalories: 512 };
   assert.deepEqual(eckwerteAus(e), { geraet: "Garmin Testuhr 1", maxHr: 181, trittfrequenz: 172, kalorien: 512, nurZusammenfassung: true });
   assert.equal(eckwerteAus({ averageBikeCadenceInRoundsPerMinute: 88 }).trittfrequenz, 88);
+  assert.deepEqual(eckwerteAus({ maxRunCadenceInStepsPerMinute: 191, maxSpeedInMetersPerSecond: 5, steps: 6400 }), {
+    frequenzMax: 191, bestesTempoMinProKm: 3.333, schritte: 6400, nurZusammenfassung: true,
+  });
+  assert.equal(eckwerteAus({ numberOfActiveLengths: 60 }).bahnen, 60);
   assert.equal(eckwerteAus({ averageSwimCadenceInStrokesPerMinute: 27 }).trittfrequenz, 27);
   assert.equal(eckwerteAus({ activityName: "Lauf" }), null, "nichts zu sagen heisst nichts zu speichern");
   // Von Hand erfasst: es war kein Geraet dabei.

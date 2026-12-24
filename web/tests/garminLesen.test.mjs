@@ -67,7 +67,10 @@ async function konto(t, { leer = false } = {}) {
   await db.insert(activities).values([
     {
       userId: u.id, date: heute, title: "Intervalle", type: "Lauf", source: "Garmin", externalId: "garmin-7001", distanceKm: 10, durationMin: 50, avgHr: 158, avgPaceMinPerKm: 5, garminDetailAt: new Date(),
-      garminDetail: { zonenMinuten: [{ zone: 2, minuten: 20 }, { zone: 4, minuten: 25 }], runden: [{ distanzM: 1000, sekunden: 240, paceMinProKm: 4, puls: 170 }, { distanzM: 500, sekunden: 200, paceMinProKm: 6.67, puls: 140 }] },
+      garminDetail: {
+        zonenMinuten: [{ zone: 2, minuten: 20 }, { zone: 4, minuten: 25 }], runden: [{ distanzM: 1000, sekunden: 240, paceMinProKm: 4, puls: 170, frequenz: 184 }, { distanzM: 500, sekunden: 200, paceMinProKm: 6.67, puls: 140 }],
+        rundenMehr: [{ maxPuls: 176, bodenkontaktMs: 221 }, {}], trittfrequenz: 174, bodenkontaktMs: 236, atmungAvg: 35, maxHr: 181, trainingseffektAerob: 3.4,
+      },
       // 100 Punkte zu 30 s, 100 m je Punkt: durchgehend 5:00/km.
       workoutSeries: { schrittSek: 30, startAt: new Date().toISOString(), reihen: { heartRate: Array.from({ length: 100 }, (_, i) => 140 + Math.floor(i / 10)), distance: Array.from({ length: 100 }, () => 100), altitude: Array.from({ length: 100 }, (_, i) => 400 + Math.floor(i / 10) * 5) } },
     },
@@ -96,13 +99,13 @@ test("jede Kategorie antwortet ohne Abruf und ohne den alten Weg", async (t) => 
     stress: [/Ø 31\/100/, /höchster 88/, /Ruhe 6 h 0 Min, hoch 45 Min/, /14.*Stress 75/],
     body_battery: [/nach der Nacht: 78\/100, zuletzt 44\/100 um 15:00/, /14.*Body Battery 44/],
     day_detail: [/8123 Schritte/, /SpO2 96%/, /Schrittziel 9.000/, /Nickerchen: 13:00 25 Min/, /14.*Puls 73, 350 Schritte/],
-    activity_splits: [/"Intervalle"/, /4:00/],
-    activity_extra: [/"Intervalle"/],
+    activity_splits: [/"Intervalle" \(.*\): Lauf, 10 km, 50 Min, Ø Puls 158, 5:00\/km/, /1\. 1\.00 km, 4:00, 4:00\/km, 170 bpm, 184 Schritte\/min \(max\. 176 bpm, Bodenkontakt 221 ms\) \| 2\./],
+    activity_extra: [/"Intervalle"/, /Schrittfrequenz: Ø 174 Schritte\/min/, /Laufdynamik: Bodenkontakt 236 ms/, /Atmung: Ø 35\/min/, /höchster 181 bpm/, /Trainingseffekt aerob 3\.4\/5/, /Z2 20, Z4 25/, /Bodenkontakt 221 ms/, /gibt es kein Soll/, /Was hier fehlt/],
     activity_zones: [/Z2 20, Z4 25/],
     activity_stream: [/in 10 Abschnitten/, /0-10%: 140 bpm, 5:00.*400 m ü\. M\./, /90-100%: 149 bpm.*445 m ü\. M\./],
     recent_activities: [/Intervalle .*\[activityId 7001\]/, /Dauerlauf/],
     history: [/Einheiten 1–2/, /start=20/],
-    progress: [/Lauf: 2 Einheiten, 1\.6 h, 18 km/],
+    progress: [/Lauf: 2 Einheiten, 1\.6 h, 18 km/, /Messwerte je Einheit, neueste zuerst:\n.* Lauf: 10 km, 5:00\/km, Ø Puls 158, Schrittfrequenz Ø 174 Schritte\/min, Bodenkontakt 236 ms, Atmung Ø 35\/min\n/],
     garmin_plan: [/garmin_plan und date/],
   };
   const alle = LIVE_GARMIN_TOOL.input_schema.properties.category.enum;
@@ -113,7 +116,7 @@ test("jede Kategorie antwortet ohne Abruf und ohne den alten Weg", async (t) => 
     assert.doesNotMatch(text, /Strava|Live-Abfrage|undefined|NaN|null/, kategorie);
   }
   assert.match(await frage("resting_heart_rate", { days: 7 }), /\(2 Tage\): Ø 48 bpm, tiefster 47, höchster 49/);
-  assert.match(await frage("activity_splits", { activityId: 7000 }), /"Dauerlauf".*Aufzeichnung dazu noch nicht/);
+  assert.match(await frage("activity_splits", { activityId: 7000 }), /"Dauerlauf"[^]*Aufzeichnung dazu ist noch nicht da/);
   assert.match(await frage("activity_splits", { activityId: 1 }), /Keine passende/);
 });
 
@@ -122,6 +125,26 @@ test("die Frage nach den Runden bekommt jede, auch bei 60", async (t) => {
   const runden = Array.from({ length: 60 }, (_, i) => ({ sekunden: i % 2 ? 15 : 30, puls: 170 }));
   await db.insert(activities).values({ userId, date: heute, title: "Kurz", type: "Lauf", source: "Garmin", externalId: "garmin-7002", distanceKm: 9, durationMin: 49, garminDetailAt: new Date(), garminDetail: { runden } });
   assert.match(await executeLiveGarminTool(userId, { category: "activity_splits", activityId: 7002 }), /"Kurz".*\n- Runden: 1\. 0:30, 170 bpm.*\| 60\. 0:15, 170 bpm$/);
+});
+
+test("jede Einheit laesst sich nachsehen: nach Tag, mit der zweiten des Tages, und ehrlich, was fehlt", async (t) => {
+  const userId = await konto(t, { leer: true });
+  const einheit = (id, date, garminDetail, mehr = {}) => ({ userId, date, title: `Lauf ${id}`, type: "Lauf", source: "Garmin", externalId: `garmin-${id}`, distanceKm: 10, durationMin: 50, garminDetailAt: new Date(), garminDetail, ...mehr });
+  await db.insert(activities).values([
+    einheit(1, "2026-12-20", { trittfrequenz: 160 }),
+    einheit(2, "2026-12-26", { trittfrequenz: 170, bodenkontaktMs: 240 }, { startedAt: "2026-12-26 07:00:00" }),
+    einheit(3, "2026-12-26", null, { type: "Kraft", distanceKm: 0, startedAt: "2026-12-26 18:00:00", createdAt: new Date(Date.now() - 60_000) }),
+    // Das Tempo der App, nicht 50 gerundete Minuten durch 10 km.
+    einheit(4, "2026-12-27", { trittfrequenz: 172 }, { avgPaceMinPerKm: 5.05 }),
+  ]);
+  const frage = (category, mehr) => executeLiveGarminTool(userId, { category, ...mehr });
+  const alt = await frage("activity_extra", { date: "2026-12-20" });
+  assert.match(alt, /"Lauf 1"[^]*Ø 160 Schritte\/min[^]*frühere Einheiten lassen sich nicht nachholen/);
+  const neu = await frage("activity_extra", { date: "2026-12-26" });
+  assert.match(neu, /"Lauf 2"[^]*Ø 170 Schritte\/min[^]*hat die Uhr für diese Einheit nicht geschickt[^]*Am selben Tag auch:\n- 2026-12-26: Lauf 3 \(Kraft, 50 Min\) \[activityId 3\]$/);
+  assert.match(await frage("activity_extra", { activityId: 3 }), /"Lauf 3"[^]*keine Messwerte aufgezeichnet\.$/, "eine genannte Einheit bringt die andere nicht mit");
+  const verlauf = await frage("progress", { date: "2026-12-27", days: 30 });
+  assert.match(verlauf, /neueste zuerst:\n2026-12-27 [^\n]*5:03\/km[^\n]*172 [^\n]*\n2026-12-26 [^\n]*Bodenkontakt 240 ms\n2026-12-20 [^\n]*160 /);
 });
 
 test("R-143: ist die Nacht noch nicht ganz da, steht das neben jedem ihrer Werte", async (t) => {

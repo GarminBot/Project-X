@@ -14,6 +14,7 @@
 // Laden nur per `await import()` (lib/liveGarminTool.ts): das Repo darf nicht in
 // den Importkreis der Werkzeuge (tests/werkzeugImportKreis.test.mjs).
 import { formatTempo, mergeDuplicateActivities } from "./analyticsShaping";
+import { brauchtOhneSoll, entwicklungText, OHNE_SOLL, vergleichText, verlaufZeilen, werteZeilen } from "./einheitWerte";
 import { garminAktivitaetsId, renderRunden, renderZonenZeile, RUNDEN_AUF_ANFRAGE } from "./garminActivityDetail";
 import { beschreibeKalenderTag, holeKalenderTag } from "./garminKalender";
 import { trinkmengeText, type GarminSnapshot } from "./garminMetrics";
@@ -21,7 +22,7 @@ import { leseSchlafDetail, renderSchlafDetail } from "./garminSleep";
 import { batterieText, blutdruckText, essenText, nachtText, stressText, stundenText, tagTeile, type VerlaufReihe } from "./garminTag";
 import type { LiveGarminToolInput } from "./liveGarminTool";
 import { nachtStandAus } from "./nachtLage";
-import { getActivities, getActivityById, getHealthMetrics, getLatestGarminSnapshot } from "./repo";
+import { getActivities, getActivityById, getEinheitenMitWerten, getHealthMetrics, getLatestGarminSnapshot } from "./repo";
 import { shiftIsoDate, todayIsoZurich } from "./time";
 import { LAST_ZEILEN } from "./trainingLoad";
 
@@ -56,7 +57,7 @@ export async function gespeicherterSchnappschuss(userId: string, date?: string):
 type Zeile = Awaited<ReturnType<typeof getActivities>>[number];
 const garminEinheiten = async (userId: string): Promise<Zeile[]> => (await getActivities(userId, LAST_ZEILEN, QUELLE)).filter((a) => a.source === QUELLE);
 
-/** Die gemeinte Einheit: nach Garmins ID, nach Tag, sonst die letzte. */
+/** Die gemeinte Einheit: nach Garmins ID, nach Tag, sonst die letzte. `auch`: was am selben Tag sonst noch da ist. */
 async function waehle(userId: string, input: LiveGarminToolInput) {
   const alle = await garminEinheiten(userId);
   const treffer =
@@ -65,52 +66,46 @@ async function waehle(userId: string, input: LiveGarminToolInput) {
       : input.date
         ? alle.find((a) => a.date === input.date)
         : alle[0];
-  return treffer ? await getActivityById(userId, treffer.id) : null;
+  const a = treffer ? await getActivityById(userId, treffer.id) : null;
+  if (!treffer || !a) return null;
+  return { a, alle, auch: input.activityId == null ? alle.filter((x) => x.date === a.date && x.id !== a.id) : [] };
 }
+type Einheit = NonNullable<Awaited<ReturnType<typeof waehle>>>["a"];
 
-function einheitZeile(a: Zeile): string {
-  const teile = [
+const eckwerte = (a: Zeile | Einheit): string =>
+  [
     a.type,
     a.distanceKm ? `${r1(a.distanceKm)} km` : null,
     a.durationMin ? `${a.durationMin} Min` : null,
     a.avgHr ? `Ø Puls ${a.avgHr}` : null,
     a.avgPaceMinPerKm ? formatTempo(a.avgPaceMinPerKm, a.type) : null,
-  ].filter(Boolean);
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+function einheitZeile(a: Zeile): string {
   const id = garminAktivitaetsId(a.externalId);
-  return `- ${a.date}: ${a.title} (${teile.join(", ")})${id ? ` [activityId ${id}]` : ""}`;
+  return `- ${a.date}: ${a.title} (${eckwerte(a)})${id ? ` [activityId ${id}]` : ""}`;
 }
 
-/** Der Verlauf innerhalb einer Einheit, auf zehn Abschnitte verdichtet. */
-function verlaufText(a: NonNullable<Awaited<ReturnType<typeof getActivityById>>>): string {
-  const v = a.workoutSeries;
-  const n = v ? Math.max(0, ...Object.values(v.reihen).map((r) => r.length)) : 0;
-  if (!v || n < 10) return `Für "${a.title}" (${a.date}) ist kein Verlauf gespeichert.`;
-  const teil = Math.ceil(n / 10);
-  const zeilen: string[] = [];
-  for (let i = 0; i < n; i += teil) {
-    const bis = Math.min(i + teil, n);
-    const mittel = (name: string) => {
-      const w = (v.reihen[name] ?? []).slice(i, bis).filter((x): x is number => x != null);
-      return w.length ? w.reduce((s, x) => s + x, 0) / w.length : null;
-    };
-    const puls = mittel("heartRate");
-    const watt = mittel("power");
-    const hoehe = mittel("altitude");
-    // Tempo aus der zurueckgelegten Strecke des Abschnitts, nicht aus einem
-    // Mittel der Augenblickswerte: eine Pause zaehlt so mit. Die Reihe nennt
-    // die Meter JE Zeitscheibe (lib/corosFit.ts), also zusammenzaehlen.
-    const strecke = (v.reihen.distance ?? []).slice(i, bis).filter((x): x is number => x != null);
-    const meter = strecke.reduce((s, x) => s + x, 0);
-    const sek = (bis - i) * v.schrittSek;
-    const teile = [
-      puls != null ? `${Math.round(puls)} bpm` : null,
-      meter > 20 ? formatTempo((sek / 60) * (1000 / meter), a.type) : null,
-      watt != null ? `${Math.round(watt)} W` : null,
-      hoehe != null ? `${Math.round(hoehe)} m ü. M.` : null,
-    ].filter(Boolean);
-    zeilen.push(`${Math.round((i / n) * 100)}-${Math.round((bis / n) * 100)}%: ${teile.join(", ") || "keine Werte"}`);
-  }
-  return `Verlauf für "${a.title}" (${a.date}) in ${zeilen.length} Abschnitten:\n${zeilen.join("\n")}`;
+/** Seit diesem Tag liest die App alles aus der Datei der Uhr. Garmin gibt sie nur einmal heraus. */
+const ALLES_AB = "2026-12-25";
+
+/** Alles, was zu einer Einheit da ist. Nur der Verlauf hat seine eigene Kategorie. */
+function allesText(a: Einheit, alle: Zeile[]): string {
+  const vergleich = vergleichText(a, alle);
+  return [
+    ...werteZeilen(a, { anfrage: true }).map((z) => `- ${z}`),
+    renderZonenZeile(a.garminDetail, a.title, a.date),
+    renderRunden(a.garminDetail, a.type, undefined, true),
+    vergleich && `- ${vergleich}`,
+    brauchtOhneSoll(a.garminDetail) && `- ${OHNE_SOLL}`,
+    a.date < ALLES_AB
+      ? "Was hier fehlt, ist für diese Einheit nicht gespeichert. Alle Werte liest die App erst seit dem 25.12.2026, frühere Einheiten lassen sich nicht nachholen."
+      : "Was hier fehlt, hat die Uhr für diese Einheit nicht geschickt.",
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 /** Ein Tageswert aus den gespeicherten Gesundheitswerten von Garmin. */
@@ -229,15 +224,20 @@ export async function liesOffiziell(userId: string, input: LiveGarminToolInput, 
     case "activity_zones":
     case "activity_stream":
     case "activity_extra": {
-      const a = await waehle(userId, input);
-      if (!a) return `Keine passende Garmin-Einheit gespeichert${input.date ? ` (${input.date})` : ""}.`;
-      if (input.category === "activity_stream") return verlaufText(a);
-      const text =
-        input.category === "activity_zones" ? renderZonenZeile(a.garminDetail, a.title, a.date) : renderRunden(a.garminDetail, a.type, RUNDEN_AUF_ANFRAGE);
-      if (text) return `"${a.title}" (${a.date})\n${text}`;
+      const gemeint = await waehle(userId, input);
+      if (!gemeint) return `Keine passende Garmin-Einheit gespeichert${input.date ? ` (${input.date})` : ""}.`;
+      const { a, alle, auch } = gemeint;
+      const mehr = auch.length > 0 ? `\nAm selben Tag auch:\n${auch.map(einheitZeile).join("\n")}` : "";
+      const verlauf = input.category === "activity_stream" ? verlaufZeilen(a) : [];
+      const [was, text] = {
+        activity_zones: ["Pulszonen", renderZonenZeile(a.garminDetail, a.title, a.date)],
+        activity_splits: ["Runden", renderRunden(a.garminDetail, a.type, RUNDEN_AUF_ANFRAGE, true)],
+        activity_stream: ["Messreihen", verlauf.length > 0 ? `Verlauf in ${verlauf.length} Abschnitten:\n${verlauf.join("\n")}` : ""],
+        activity_extra: ["Messwerte", a.garminDetail ? allesText(a, alle) : ""],
+      }[input.category];
       // Die Aufzeichnung kommt als eigene Datei, meist Sekunden nach der Einheit.
-      if (!a.garminDetailAt) return `"${a.title}" (${a.date}) ist da, die Aufzeichnung dazu noch nicht. Sie kommt von selbst, meist innert Minuten.`;
-      return `Für "${a.title}" (${a.date}) sind keine ${input.category === "activity_zones" ? "Pulszonen" : "Runden"} aufgezeichnet.`;
+      const wartet = a.garminDetailAt ? "" : "Die Aufzeichnung dazu ist noch nicht da. Sie kommt von selbst, meist innert Minuten.";
+      return `"${a.title}" (${a.date}): ${eckwerte(a)}\n${[text, wartet].filter(Boolean).join("\n") || `Für diese Einheit sind keine ${was} aufgezeichnet.`}${mehr}`;
     }
     case "recent_activities": {
       const tage = Math.min(Math.max(input.days ?? 3, 1), 14);
@@ -263,7 +263,8 @@ export async function liesOffiziell(userId: string, input: LiveGarminToolInput, 
         jeArt.set(a.type, { n: s.n + 1, min: s.min + a.durationMin, km: s.km + a.distanceKm });
       }
       const zeilen = [...jeArt].sort((x, y) => y[1].min - x[1].min).map(([art, s]) => `${art}: ${s.n} Einheiten, ${r1(s.min / 60)} h${s.km > 0 ? `, ${Math.round(s.km)} km` : ""}`);
-      return `Umfang ${von} bis ${date}:\n${zeilen.join("\n")}`;
+      const entwicklung = entwicklungText(await getEinheitenMitWerten(userId, von, date, QUELLE));
+      return `Umfang ${von} bis ${date}:\n${zeilen.join("\n")}${entwicklung && `\n\n${entwicklung}`}`;
     }
     case "garmin_plan": {
       if (!input.date) return "Die Vorlagen-Bibliothek gibt Garmin nicht weiter. Was an einem Tag auf der Uhr liegt, siehst du mit garmin_plan und date.";

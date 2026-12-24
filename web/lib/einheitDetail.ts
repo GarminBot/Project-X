@@ -45,7 +45,27 @@ export function reicheresDetail<T>(eigenes: T, anderes: T): T {
  * Wie die mittlere Frequenz (`trittfrequenz`) bei dieser Sportart heisst. Das
  * Feld ist fuer alle dasselbe: Schritte, Umdrehungen oder Armzuege je Minute.
  */
-export function frequenzName(typ: string): "Schrittfrequenz" | "Trittfrequenz" | "Zugfrequenz" {
-  if (hmBereich(typ) === "fuss") return "Schrittfrequenz";
-  return classifySport(typ) === "swim" ? "Zugfrequenz" : "Trittfrequenz";
+export function frequenzName(typ: string): "Schrittfrequenz" | "Trittfrequenz" | "Zugfrequenz" | "Schlagfrequenz" | "Frequenz" {
+  return FREQUENZ[frequenzArt(typ)][0];
+}
+
+/** Eine Frequenz mit ihrer Einheit: "178 Schritte/min", "88 U/min". */
+export function frequenzText(wert: number, typ: string): string {
+  return `${Math.round(wert)}${FREQUENZ[frequenzArt(typ)][1]}`;
+}
+
+const FREQUENZ = {
+  fuss: ["Schrittfrequenz", " Schritte/min"],
+  rad: ["Trittfrequenz", " U/min"],
+  wasser: ["Zugfrequenz", " Züge/min"],
+  rudern: ["Schlagfrequenz", " Schläge/min"],
+  andere: ["Frequenz", "/min"],
+} as const;
+
+function frequenzArt(typ: string): keyof typeof FREQUENZ {
+  if (hmBereich(typ) === "fuss") return "fuss";
+  const sport = classifySport(typ);
+  if (sport === "swim") return "wasser";
+  if (sport === "ride") return "rad";
+  return /rowing|ruder/i.test(typ) ? "rudern" : "andere";
 }

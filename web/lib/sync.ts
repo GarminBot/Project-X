@@ -16,8 +16,10 @@ import { sendPhoto } from "./telegram";
 import { sendeWhatsAppBild } from "./whatsappVersand";
 import type AnthropicTypes from "@anthropic-ai/sdk";
 import type { InferSelectModel } from "drizzle-orm";
-import type { GarminActivityDetail, healthMetrics } from "@/db/schema";
-import { groupLikelyDuplicateActivities, mergeDuplicateActivities, ordneEinheit, tempoMitLabel, wegFehlt } from "./analyticsShaping";
+import type { GarminActivityDetail, healthMetrics, WorkoutVerlauf } from "@/db/schema";
+import { ergaenzeLeistung, groupLikelyDuplicateActivities, mergeDuplicateActivities, ordneEinheit, tempoMitLabel, wegFehlt } from "./analyticsShaping";
+import { reicheresDetail } from "./einheitDetail";
+import { brauchtOhneSoll, OHNE_SOLL, vergleichText, verlaufZeilen, werteZeilen, type VergleichsEinheit, type WerteEinheit } from "./einheitWerte";
 import { einheitenAmTag, einheitenText, type PlanDay } from "./planner";
 import { getPlanAdherence } from "./plan";
 import { syncGarminForUser } from "./garminConnect";
@@ -862,6 +864,12 @@ type CoachableActivity = {
   elevationGainM?: number | null;
   /** Die aufgezeichnete Strecke — Begruendung fuers Ergaenzen im Merge unten. */
   route?: unknown;
+  garminDetail?: GarminActivityDetail | null;
+  workoutSeries?: WorkoutVerlauf | null;
+  avgWatts?: number | null;
+  normalizedWatts?: number | null;
+  maxWatts?: number | null;
+  deviceWatts?: boolean | null;
   source: string;
 };
 
@@ -901,6 +909,12 @@ export function mergeGroupForCoaching<T extends CoachableActivity>(activities: T
     // Hoehenmeter ebenso: bei Garmin vorn liegen sie oft nur auf der
     // Strava-Zeile (Garmin traegt sie erst nach dem Detailabruf).
     if (base.elevationGainM == null && other.elevationGainM != null) base.elevationGainM = other.elevationGainM;
+    // Aufzeichnung und Leistung wie in der App (mergeDuplicateActivities): fuehrt
+    // eine Zeile ohne Runden und Watt, sah der Coach die der anderen Quelle nicht.
+    const detail = reicheresDetail(base.garminDetail, other.garminDetail);
+    if (detail !== base.garminDetail) base.garminDetail = detail;
+    if (!base.workoutSeries && other.workoutSeries) base.workoutSeries = other.workoutSeries;
+    ergaenzeLeistung(base, other);
     // Die Strecke ebenso: sie liegt je Quelle getrennt vor, und das
     // Telegram-Bild unten liest sie von der Basis. Eine LEERE Route zaehlt
     // nicht als Wert — sonst verdeckt ein Indoor-Befund der einen Quelle die
@@ -936,11 +950,14 @@ export function describeCompletedWorkout(
     mxMessung?: MxMessung | null;
     /** Ortszeit in den Ziffern (activities.startedAt), textlich gelesen. */
     startedAt?: string | null;
-  },
+    workoutSeries?: WorkoutVerlauf | null;
+  } & WerteEinheit,
   sources: string[],
   healthDays: HealthMetric[],
   plan: PlanDay[],
   settings: PerformanceSettings | null = null,
+  /** Seine bisherigen Einheiten, je Einheit EINE Zeile, die neuesten zuerst: daran misst sich die Laufdynamik. */
+  bisher: readonly VergleichsEinheit[] = [],
 ): string {
   // Ohne "gerade" seit dem 20.12.2026: die Rueckmeldung kommt auch fuer eine
   // Einheit, die Stunden spaeter ankommt. Ob sie gerade vorbei ist, sagt der
@@ -996,9 +1013,23 @@ export function describeCompletedWorkout(
   // Dauer vermuten lassen.
   const urteil = renderEinheitUrteil(activity.garminDetail, activity);
   if (urteil) lines.push(urteil);
+  // ALLE Messwerte der Aufzeichnung (lib/einheitWerte.ts): hier hat er kein
+  // Werkzeug zum Nachsehen. Bis zum 24.12.2026 fehlten Schrittfrequenz,
+  // Laufdynamik und sogar die Watt.
+  const werte = werteZeilen(activity);
+  if (werte.length > 0) {
+    const vergleich = vergleichText(activity, bisher);
+    lines.push(
+      "- Alles, was sonst noch gemessen wurde. Es erklaert die Einheit, zaehl es nicht auf:",
+      ...[...werte, vergleich, brauchtOhneSoll(activity.garminDetail) ? OHNE_SOLL : ""].filter(Boolean).map((z) => `  - ${z}`),
+    );
+  }
   // Die Runden DIESER Einheit — der Soll-Ist-Abgleich eines Intervalltrainings
   // gehoert in die Bewertung, nicht nur in die Datenbank (siehe renderRunden).
-  const runden = renderRunden(activity.garminDetail, activity.type);
+  const runden = renderRunden(activity.garminDetail, activity.type, undefined, true);
+  // Ohne Runden zeigt nur der Verlauf, ob es hinten hinaus schwer wurde.
+  const verlauf = runden ? [] : verlaufZeilen(activity);
+  if (verlauf.length > 0) lines.push(`- Verlauf in ${verlauf.length} Abschnitten: ${verlauf.join(" | ")}`);
   if (runden) {
     lines.push(runden);
     // R-132 (23.12.2026): bei 6 x 1000 m sagt der Schnitt der ganzen Einheit
@@ -1682,7 +1713,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
               text:
                 (verlaufBlock ? `${verlaufBlock}\n\n` : "") +
                 (fadenBlock ? `${fadenBlock}\n\n` : "") +
-                `${describeCompletedWorkout(primary, group.sources, healthDays, planMitVortagen, profile.performanceSettings)}\n\n` +
+                `${describeCompletedWorkout(primary, group.sources, healthDays, planMitVortagen, profile.performanceSettings, engineState.activities)}\n\n` +
                 // Von der Decision Engine gerechnet: Vergleich zum eigenen
                 // Schnitt, Plan-Soll, Wochenstand, Form, Überlastung. Ohne das
                 // schreibt das Modell allgemein ("schöne Einheit") — mit dem

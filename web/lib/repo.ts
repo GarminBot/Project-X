@@ -1199,6 +1199,17 @@ const KONTEXT_SPALTEN = {
   mxMessung: activitiesTable.mxMessung,
 };
 
+/**
+ * Die volle Zeile einer Liste. Zwei Dinge fehlen, weil sie nur jemand liest, der
+ * nach DIESER Einheit fragt (getActivityById): die Messreihen und die weiteren
+ * Rundenwerte. Seit die Uhr ihre Datei schickt, wiegen die Reihen rund 90 KB je
+ * Stunde. Bei 20 Zeilen je Aufruf waeren das fast 2 MB, die niemand anschaut.
+ */
+const LISTEN_SPALTEN = {
+  ...ohneSpalten(getTableColumns(activitiesTable), ["workoutSeries", "garminDetail"] as const),
+  garminDetail: sql<GarminActivityDetail | null>`${activitiesTable.garminDetail} - 'rundenMehr'`,
+};
+
 type AktivitaetVoll = InferSelectModel<typeof activitiesTable>;
 type AktivitaetSchlank = {
   [K in keyof typeof KONTEXT_SPALTEN]: K extends keyof AktivitaetVoll
@@ -1233,7 +1244,6 @@ export type AktivitaetKontext = AktivitaetSchlank &
       | "stravaSegmentsAt"
       | "garminDetailAt"
       | "manualFields"
-      | "workoutSeries"
       // Die Streckenspur ist mit rund 10 KB je Einheit die groesste einzelne
       // Spalte — sie gehoert deshalb NICHT in die schlanke Auswahl. Gebraucht
       // wird sie nur dort, wo sie auch gezeichnet wird.
@@ -1283,7 +1293,7 @@ export async function getActivities(userId: string, limit = 20, source?: string,
 
   const detailIds = schlank.slice(0, DETAIL_ZEILEN).map((r) => r.id);
   if (detailIds.length === 0) return schlank;
-  const voll = await db.select().from(activitiesTable).where(inArray(activitiesTable.id, detailIds));
+  const voll = await db.select(LISTEN_SPALTEN).from(activitiesTable).where(inArray(activitiesTable.id, detailIds));
   const vollNachId = new Map(voll.map((r) => [r.id, r]));
   // Reihenfolge und Zeilenmenge bleiben die der schlanken Abfrage — die
   // zweite liefert nur mehr Spalten fuer dieselben ids. Zusammengelegt statt
@@ -1293,6 +1303,31 @@ export async function getActivities(userId: string, limit = 20, source?: string,
     const v = vollNachId.get(r.id);
     return v ? { ...r, ...v } : r;
   });
+}
+
+/**
+ * Die Einheiten eines Zeitraums mit ihren Messwerten, die neuesten zuerst: fuer Fragen
+ * wie "wie entwickelt sich meine Schrittfrequenz" (lib/einheitWerte.ts). Ohne die Listen
+ * im Detail, die je Zeile mehrere Kilobyte wiegen; getActivities traegt die Messwerte nur
+ * bei den neuesten.
+ */
+export async function getEinheitenMitWerten(userId: string, von: string, bis: string, source: string) {
+  const t = activitiesTable;
+  return db
+    .select({
+      date: t.date,
+      title: t.title,
+      type: t.type,
+      distanceKm: t.distanceKm,
+      durationMin: t.durationMin,
+      avgHr: t.avgHr,
+      avgPaceMinPerKm: t.avgPaceMinPerKm,
+      avgWatts: t.avgWatts,
+      garminDetail: sql<GarminActivityDetail | null>`${t.garminDetail} - '{runden,rundenMehr,phasen,kraftSaetze,zonenMinuten,leistungsZonenMinuten}'::text[]`,
+    })
+    .from(t)
+    .where(and(eq(t.userId, userId), OHNE_STRAVA, eq(t.source, source), gte(t.date, von), lte(t.date, bis)))
+    .orderBy(desc(t.date), desc(t.createdAt), asc(t.id));
 }
 
 /**
@@ -1529,6 +1564,16 @@ export async function releaseActivityClaims(activityIds: string[]) {
 export async function getActivityById(userId: string, activityId: string) {
   const [row] = await db
     .select()
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, eq(activitiesTable.id, activityId)))
+    .limit(1);
+  return row;
+}
+
+/** Eine Einheit fuer die Detailkarte im Browser: dieselben Spalten wie die neuesten Zeilen der Liste. */
+export async function getEinheitFuerKarte(userId: string, activityId: string) {
+  const [row] = await db
+    .select(LISTEN_SPALTEN)
     .from(activitiesTable)
     .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, eq(activitiesTable.id, activityId)))
     .limit(1);
