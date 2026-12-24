@@ -169,6 +169,21 @@ test("Google: die Offenlegung steht im Weg zu Google — nicht in der Liste und 
   assert.equal(zeile.split("{aktion}").length - 1, 1);
 });
 
+test("Garmin offiziell: wer neu verbindet, bekommt kein Passwortfeld mehr", () => {
+  const s = lies("app/verbindungen/page.tsx");
+  const beginn = s.indexOf('p.id === "garmin" && garminOffiziell ? (');
+  assert.ok(beginn > 0, "der offizielle Weg ist kein eigener Zweig mehr");
+  const zweig = s.slice(beginn, s.indexOf(") : (", beginn));
+  assert.match(zweig, /href=\{GARMIN_ANMELDEN\}[\s\S]*Weiter zu Garmin/);
+  assert.doesNotMatch(zweig, /<form|type="password"|connectGarminAction/);
+  assert.doesNotMatch(s, /Stattdessen mit Benutzername/);
+  // Wer die Seite noch offen hatte und das alte Formular abschickt, landet nicht bei Garmins Login.
+  const a = lies("lib/actions.ts");
+  const fn = a.slice(a.indexOf("export async function connectGarminAction"), a.indexOf("export async function confirmGarminMfaAction"));
+  const riegel = fn.indexOf("if (garminOffiziellBereit()) redirect(");
+  assert.ok(riegel > 0 && riegel < fn.indexOf('formData.get("garminPassword")'), "das Passwort darf dann nicht einmal gelesen werden");
+});
+
 test("Strava (10.12.2026): vor dem Knopf steht, was Stravas Policy 2.1 verlangt — und der Knopf steht nur dort", () => {
   // Strava lehnte am 10.12.2026 den Antrag auf mehr Plaetze ab. Policy 2.1/7.2:
   // vor dem Zugriff erfaehrt der Athlet, welche Daten, wie sie kommen, wie er

@@ -510,17 +510,6 @@ function Chevron({ mitte = false }: { mitte?: boolean }) {
 /** Hat Garmin den offiziellen Zugang beendet (lib/garminPush.ts)? */
 const garminBeendet = (meta: Record<string, unknown> | null) => Boolean(meta?.garminBeendetAm);
 
-/** Das Passwort-Formular: offen, oder zugeklappt unter dem offiziellen Weg. */
-function PasswortWeg({ zu, link, children }: { zu: boolean; link: string; children: ReactNode }) {
-  if (!zu) return <>{children}</>;
-  return (
-    <details className="pt-1">
-      <summary className={`cursor-pointer list-none [&::-webkit-details-marker]:hidden ${link}`}>Stattdessen mit Benutzername und Passwort</summary>
-      <div className="mt-3 space-y-3">{children}</div>
-    </details>
-  );
-}
-
 export default async function VerbindungenPage({
   searchParams,
 }: {
@@ -1168,12 +1157,10 @@ export default async function VerbindungenPage({
                     Geräte bekommen von Intervals immer nur die nächsten sieben Tage — der Rest rutscht automatisch nach.
                   </p>
                 </>
-              ) : (
-                <>
-              {/* GARMIN OFFIZIELL ZUERST, das Passwort-Formular zugeklappt
-                  darunter. Es bleibt, bis Fynn es abschaltet (22.12.2026:
-                  „Noch nicht“). */}
-              {p.id === "garmin" && garminOffiziell && (
+              ) : p.id === "garmin" && garminOffiziell ? (
+                // Garmin nur noch offiziell: wer neu verbindet, bekommt kein
+                // Passwortfeld mehr. Bestehende Verbindungen mit Passwort laufen
+                // weiter, bis der alte Weg ganz wegfaellt (Knopf «Offiziell verbinden» oben).
                 <>
                   <p className="max-w-[80ch] text-[13px] leading-snug text-muted">{GARMIN_OFFENLEGUNG}</p>
                   <p className="max-w-[80ch] text-[12px] leading-snug text-faint">Bei Garmin alle Freigaben eingeschaltet lassen.</p>
@@ -1184,8 +1171,8 @@ export default async function VerbindungenPage({
                     </span>
                   </a>
                 </>
-              )}
-              <PasswortWeg zu={p.id === "garmin" && garminOffiziell} link={textlink}>
+              ) : (
+                <>
               {/* AUFKLAERUNG VOR DEM PASSWORTFELD: hier wird ein ECHTES Passwort
                   fuer eine inoffizielle Anbindung abgefragt. Zwei Saetze, der
                   wichtigste zuerst — die Warnung bleibt, nur kuerzer. */}
@@ -1198,10 +1185,8 @@ export default async function VerbindungenPage({
                   </>
                 ) : (
                   <>
-                    Dein Passwort wird nicht gespeichert, nur das Sitzungs-Token (verschlüsselt). {garminOffiziell
-                      ? "Dieser Weg ist nicht der offizielle"
-                      : "Garmin hat dafür keine offizielle Schnittstelle"}{" "}
-                    — bei mehreren Fehlversuchen kann Garmin dein Konto zeitweise sperren, also lieber
+                    Dein Passwort wird nicht gespeichert, nur das Sitzungs-Token (verschlüsselt). Garmin hat dafür keine
+                    offizielle Schnittstelle — bei mehreren Fehlversuchen kann Garmin dein Konto zeitweise sperren, also lieber
                     einmal richtig tippen. Hat dein Konto Zwei-Faktor, fragen wir den Code direkt danach ab.
                   </>
                 )}
@@ -1239,11 +1224,10 @@ export default async function VerbindungenPage({
                     className={eingabe}
                   />
                 </div>
-                <SubmitButton pendingText="Verbinde…" className={p.id === "garmin" && garminOffiziell ? knopfLeise : knopfPrimaer}>
+                <SubmitButton pendingText="Verbinde…" className={knopfPrimaer}>
                   Verbinden
                 </SubmitButton>
               </form>
-              </PasswortWeg>
                 </>
               )}
             </div>

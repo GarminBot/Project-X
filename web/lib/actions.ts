@@ -67,6 +67,7 @@ import {
   getPendingGarminMfa,
   setPendingGarminMfa,
 } from "./garminConnect";
+import { garminOffiziellBereit } from "./garmin";
 import { istOffiziell } from "./garminWeg";
 import { entferneRennstrecke, sendeEinheitStrecke, sendeRennstrecke } from "./garminStrecke";
 import { pushWorkoutToWatch, removeStaleWatchEntries, removeWorkoutFromWatch } from "./garminWorkouts";
@@ -683,9 +684,14 @@ function garminZiel(formData: FormData): { bleib: (params: string) => string; fe
   };
 }
 
+const GARMIN_OHNE_PASSWORT = "Garmin verbindest du jetzt direkt bei Garmin, ohne dein Passwort bei Sniixx. Tippe auf «Weiter zu Garmin».";
+
 export async function connectGarminAction(formData: FormData) {
   const user = await requireUser();
   const ziel = garminZiel(formData);
+  // Mit offiziellem Zugang beginnt keine Verbindung mehr mit einem Passwort. Das
+  // Formular gibt es dann nicht; hier landet nur, wer die Seite noch offen hatte.
+  if (garminOffiziellBereit()) redirect(ziel.bleib(`fokus=garmin&error=${encodeURIComponent(GARMIN_OHNE_PASSWORT)}`));
   const email = formData.get("garminEmail")?.toString().trim() ?? "";
   const password = formData.get("garminPassword")?.toString() ?? "";
   if (!email || !password) {

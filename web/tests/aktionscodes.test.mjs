@@ -363,12 +363,14 @@ test("wendeAktionscodeAn: scheitert das Schreiben, einmal wiederholen, dann Alar
   assert.equal(await wendeAktionscodeAn("konto-c", CHLAUS, NACH_STICHTAG, { schreibe: immerWeg, alarm: kaputt }), 0);
 });
 
-test("Datenschutzerklärung nennt beide Namen des Codes in der Adresse — ohne neue Fassung", async () => {
+test("Datenschutzerklärung nennt beide Namen des Codes in der Adresse; der Stand wechselt nur mit neuen Daten", async () => {
   const ds = readFileSync(new URL("../content/datenschutz.md", import.meta.url), "utf8");
   // Die Website reicht den Code auf Folgeseiten als `aktion` weiter (Website-Bauer, 01.12.2026).
   assert.match(ds, /Aktions- oder Einladungscode \(`einladung`, auf weiteren Seiten der Website `aktion`, etwa im QR-Code eines Flyers\)/);
-  // Eine Praezisierung, keine neue Verarbeitung: der Stand (daran haengt die gespeicherte
-  // Fassung, lib/einwilligung.ts) bleibt, und niemand muss neu einwilligen.
+  // Der Code in der Adresse war eine Praezisierung und keine neue Verarbeitung: der Stand (daran
+  // haengt die gespeicherte Fassung, lib/einwilligung.ts) blieb. Neu gesetzt wurde er am 24.12.2026,
+  // weil Garmin seither weitere Gesundheitsdaten schickt (Abschnitt „Daten von Garmin“).
   const { standAus } = await import("../lib/einwilligung.ts");
-  assert.equal(standAus(ds), "2026-11-23");
+  assert.equal(standAus(ds), "2026-12-24");
+  assert.match(ds, /^## Daten von Garmin$/m);
 });

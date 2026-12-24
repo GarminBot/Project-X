@@ -42,6 +42,7 @@ const REFRESH_POLL_MS = 250;
 import { completeGarminMfa, startGarminLogin, type GarminMfaPending } from "./garminAuth";
 import { bodyBatteryBerichtTage, bodyBatteryTageswerte } from "./garminBodyBattery";
 import { syncGarminSnapshot } from "./garminMetrics";
+import { garminOffiziellBereit } from "./garmin";
 import { istOffiziell } from "./garminWeg";
 import { parseSchlafDetail } from "./garminSleep";
 import { RHR_DEVICE, RHR_ESTIMATED } from "./restingHrMethod";
@@ -187,6 +188,9 @@ function mapGarminLoginError(err: unknown, context: "login" | "mfa"): string {
   }
   return err instanceof Error ? err.message : "Login fehlgeschlagen.";
 }
+
+/** Neu verbunden wird offiziell, sobald es den Zugang gibt: ein Passwortfeld hat /verbindungen dann nicht mehr. */
+const neuVerbinden = () => (garminOffiziellBereit() ? "neu mit Garmin verbinden" : "neu mit Benutzername/Passwort verbinden");
 
 /** Der alte Login auf einem Konto, das schon offiziell verbunden ist. */
 const SCHON_OFFIZIELL =
@@ -473,11 +477,11 @@ export async function restoreGarminSession(userId: string): Promise<{ sdk: Garmi
     const grund = err instanceof Error ? err.message.slice(0, 120) : String(err);
     console.warn(`restoreGarminSession(${userId}): ${grund}`);
     return {
-      error: `Garmin-Sitzung liess sich nicht wiederherstellen (${grund}) — bitte auf /verbindungen neu mit Benutzername/Passwort verbinden.`,
+      error: `Garmin-Sitzung liess sich nicht wiederherstellen (${grund}) — bitte auf /verbindungen ${neuVerbinden()}.`,
     };
   }
   if (!restored) {
-    return { error: "Garmin-Sitzung abgelaufen — bitte auf /verbindungen neu mit Benutzername/Passwort verbinden." };
+    return { error: `Garmin-Sitzung abgelaufen — bitte auf /verbindungen ${neuVerbinden()}.` };
   }
   return { sdk };
 }
