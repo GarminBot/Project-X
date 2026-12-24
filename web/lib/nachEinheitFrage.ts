@@ -20,7 +20,7 @@ export type SchlussFrage = {
 const UHR = "Oben steht schon eine Selbsteinschätzung von der Uhr: greif sie höchstens in einem Halbsatz auf ('7 von 10, das passt zum Bild') und frag nicht danach. Steht dort UNBESTAETIGT, erwähnst du sie gar nicht. ";
 
 /** Kann diese Einheit die Stelle belastet haben? Kraft, Gemischtes und Unbekanntes zaehlen mit, ein Eintrag ohne Sportart auch. */
-function belastetStelle(familie: SportFamilie | null, sportarten: readonly SportFamilie[]): boolean {
+export function belastetStelle(familie: SportFamilie | null, sportarten: readonly SportFamilie[]): boolean {
   return familie === null || familie === "kraft" || familie === "sonst" || sportarten.length === 0 || sportarten.includes(familie);
 }
 

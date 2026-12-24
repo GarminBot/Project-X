@@ -58,6 +58,18 @@ export const STARTWERTE = {
     fragenStunden: 48,
     /** So lange nach seiner Nachricht wartet eine automatische, solange die Antwort aussteht. */
     antwortZuerstSekunden: 120,
+    /** So viele Beitraege sieht jeder Schreiber, der sich von selbst meldet (lib/proaktivVerlauf.ts, R-141)… */
+    beitraege: 10,
+    /** …aber keinen, der aelter ist: davor steht, was zaehlt, im Gedaechtnis. */
+    beitraegeTage: 4,
+    /** Was so kurz davor besprochen wurde, schreibt keiner nochmals (lib/engines/frageTor.ts, R-141). */
+    themaStunden: 6,
+    /** So lange ohne Antwort, dann ruht eine Frage (R-151). */
+    frageRuhtNachStunden: 48,
+    /** Seine Antwort zu einer Beschwerde gilt so lange, ausser die Stelle wurde wieder belastet. */
+    antwortGiltTage: 3,
+    /** So weit zurueck sucht das Frage-Tor nach schon gestellten Fragen. */
+    fragenTage: 30,
   },
   /** Offene Zusagen im Gespraechsfaden (lib/zusagen.ts): so lange zaehlt eine Regel ohne Ablauf als frisch, so viele Zeilen hoechstens. */
   zusagen: { frischTage: 14, zeilen: 8 },

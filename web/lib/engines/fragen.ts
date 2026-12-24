@@ -18,17 +18,19 @@ import { kurzZitat, normalisiere, saetzeMitStelle } from "./aussagen";
 export const RPE_FELD = "Empfinden (RPE 1–10) dieser Einheit, log_training";
 export const BESCHWERDE_FELD = "Beschwerde, manage_injury";
 export const MORGEN_FELD = "Morgenwerte (je 1–5), log_health_metric";
+export const KRANK_FELD = "Krankheitszeichen, log_health_metric";
+export const SCHLAF_FELD = "Schlaf, log_health_metric";
 
 /** Woran man erkennt, in welches Feld die Antwort gehoert. Die Reihenfolge entscheidet. */
 export const FELDER: readonly { feld: string; re: RegExp }[] = [
-  { feld: "Krankheitszeichen, log_health_metric", re: /husten|fieb(?:er|rig)|schnupfen|erkaelt|halsweh|halsschmerz|gliederschmerz|\bkrank\b/ },
+  { feld: KRANK_FELD, re: /husten|fieb(?:er|rig)|schnupfen|erkaelt|halsweh|halsschmerz|gliederschmerz|\bkrank\b/ },
   {
     feld: BESCHWERDE_FELD,
     re: /schmerz|luftnot|atemnot|brustdruck|schwindel|\bweh\b|zwick|\bzieht\b|\bsticht\b|beschwerde|schwellung|\b(?:wade|knie|huefte|achilles\w*|schienbein|ruecken|fuss|leiste|schulter|knoechel|unterarm|finger|oberschenkel|sehne)\b/,
   },
   { feld: RPE_FELD, re: /\brpe\b|anstreng|angefuehlt|fuehlten? sich|1 bis 10|1-10|1–10|wie hart|wie streng|belastend|belastung insgesamt/ },
   { feld: MORGEN_FELD, re: /1 bis 5|1-5|1–5|muedigkeit|muskelkater/ },
-  { feld: "Schlaf, log_health_metric", re: /schlaf|geschlafen/ },
+  { feld: SCHLAF_FELD, re: /schlaf|geschlafen/ },
   { feld: "Gewicht, log_health_metric", re: /gewicht|waage|wiegst/ },
   { feld: "Mahlzeit, log_meal", re: /gegessen|fruehstueck|mittagessen|abendessen|portion|mahlzeit/ },
   { feld: "Wettkampf, manage_races", re: /wettkampf|\brennen\b|zielzeit/ },
@@ -47,7 +49,7 @@ export function feldDer(satz: string): string | null {
 
 // ── TEILFRAGEN ──────────────────────────────────────────────────────────────
 
-type Teilfrage = { text: string; feld: string | null };
+export type Teilfrage = { text: string; feld: string | null };
 
 /** Fragt der Satz wirklich? «Schlaf und HRV stehen auf "?", sobald du synchronisierst …» tut es nicht. */
 const FRAGT = /\?["»”“*_)\]\s]*$/;
@@ -67,6 +69,12 @@ function fragesaetze(text: string): Fragesatz[] {
 
 /** Stellt diese Nachricht ueberhaupt eine Frage? */
 export const stelltFrage = (text: string): boolean => fragesaetze(text).length > 0;
+
+/** «Warum zieht es danach? Weil …»: der Coach beantwortet sie selbst. */
+const RHETORISCH = /^\W*(?:und |also |aber )?(?:warum|wieso|weshalb|was (?:heisst|bedeutet|bringt)|heisst das)\b/;
+
+/** Was die Nachricht ihn fragt, mit dem Feld der Antwort, in der Reihenfolge des Texts. */
+export const teilfragen = (text: string): Teilfrage[] => fragesaetze(text).flatMap((f) => f.teile.filter((t) => !RHETORISCH.test(klar(t.text))));
 
 /** Fragt diese Nachricht nach etwas, das in dieses Feld gehoert? */
 export const fragtNachFeld = (text: string, feld: string): boolean => fragesaetze(text).some((f) => f.teile.some((t) => t.feld === feld));
@@ -99,6 +107,27 @@ const alsSatz = (t: string): string => {
   return s.charAt(0).toUpperCase() + s.slice(1) + (s.endsWith("?") ? "" : "?");
 };
 
+const ohneSatz = (text: string, f: { von: number; bis: number }): string => {
+  const danach = /^[ \t]+/.exec(text.slice(f.bis))?.[0].length ?? 0;
+  return text.slice(0, f.von) + text.slice(f.bis + danach);
+};
+const aufgeraeumt = (text: string): string => text.replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
+
+/**
+ * Dieselbe Nachricht ohne diese Fragen (lib/engines/frageTor.ts). Steht im selben Satz noch eine andere,
+ * bleibt die stehen. Ist danach nichts mehr gefragt, gehen die Knoepfe fuer die Antwort mit.
+ */
+export function ohneFragen(text: string, weg: (t: Teilfrage) => boolean): string {
+  let aus = text;
+  for (const f of fragesaetze(text).reverse()) {
+    const bleibt = f.teile.filter((t) => RHETORISCH.test(klar(t.text)) || !weg(t));
+    if (bleibt.length === f.teile.length) continue;
+    aus = bleibt.length > 0 ? aus.slice(0, f.von) + alsSatz(bleibt.map((t) => t.text).join(" und ")) + aus.slice(f.bis) : ohneSatz(aus, f);
+  }
+  if (aus === text) return text;
+  return aufgeraeumt(stelltFrage(aus) ? aus : aus.replace(/\[\[\s*antworten\s*:[^\]]*\]\]/gi, ""));
+}
+
 /**
  * Bleibt es auch in der zweiten Fassung bei zwei Fragen: die zur Beschwerde bleibt stehen, sonst die
  * letzte, deren Antwort in einen Zustand gehoert. Eine Frage, auf die gleich eine Aussage folgt,
@@ -123,10 +152,9 @@ export function nurEineFrage(text: string): string {
     const naechster = saetze[saetze.findIndex((s) => s.von === f.von) + 1];
     const imAbsatz = naechster && !text.slice(f.bis, naechster.von).includes("\n");
     if (imAbsatz && !fragen.some((x) => x.von === naechster.von)) continue;
-    const danach = /^[ \t]+/.exec(aus.slice(f.bis))?.[0].length ?? 0;
-    aus = aus.slice(0, f.von) + aus.slice(f.bis + danach);
+    aus = ohneSatz(aus, f);
   }
-  return aus.replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
+  return aufgeraeumt(aus);
 }
 
 // ── DIE SKALA NACH DEM TRAINING ─────────────────────────────────────────────
