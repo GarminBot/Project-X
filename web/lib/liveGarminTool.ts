@@ -35,7 +35,7 @@ export const LIVE_GARMIN_TOOL: Anthropic.Tool = {
   // steht im enum-Feld darunter, und wann man sie nimmt, im Katalog
   // (lib/werkzeugKatalog.ts).
   description:
-    "Live von Garmin lesen (nichts schreiben): Trainingsstatus, VO2max, Readiness, Prognosen, Schwellen, Schlaf, HRV, Ruhepuls, Stress, Body Battery, Zonen und Runden einer Einheit, aeltere Historie, Ausruestung, Garmins eigene Plaene.",
+    "Live von Garmin lesen (nichts schreiben): Trainingsstatus, VO2max, Readiness, Prognosen, Schwellen, Schlaf, HRV, Ruhepuls, Stress, Body Battery, alle Messwerte einer Einheit (Schrittfrequenz, Bodenkontakt, Atmung, Leistung, Runden, Zonen, Verlauf), aeltere Historie, Garmins eigene Plaene.",
   input_schema: {
     type: "object",
     properties: {
@@ -70,10 +70,10 @@ export const LIVE_GARMIN_TOOL: Anthropic.Tool = {
         // Rest (sleep, hrv, stress, records, ...) ist selbsterklaerend, und
         // jede Zeile hier geht bei jeder Nachricht mit.
         description:
-          "training_status: Garmins Urteil, VO2max, akute Last. all: Status, Readiness, Prognosen, Schwellen und Rekorde zusammen. activity_zones: Minuten je Pulszone. activity_splits: Runden mit Pace und Puls — Intervall-Soll-Ist. activity_stream: verdichteter Verlauf innerhalb einer Einheit. activity_extra: Runden nach Typ und benutzte Ausruestung. day_detail: Puls-Tagesverlauf und Tagesereignisse. history: aeltere Einheiten, blaetternd — reicht hinter das 90-Tage-Sync-Fenster zurueck. garmin_plan MIT date: was an dem Tag auf der Uhr steht, je Eintrag mit id und der Angabe, ob er zum Plan gehoert oder eine Altlast ist — das ist die Kategorie fuer 'was liegt am Freitag' und fuers Aufraeumen. Ohne date: die Workout-Bibliothek ohne Termine.",
+          "training_status: Garmins Urteil, VO2max, akute Last. all: Status, Readiness, Prognosen, Schwellen und Rekorde zusammen. activity_zones: Minuten je Pulszone. activity_extra: ALLE Messwerte einer Einheit samt Vergleich mit aehnlich schnellen. activity_splits: jede Runde mit Tempo, Puls, Frequenz und Laufdynamik — Intervall-Soll-Ist. activity_stream: dieselben Werte im Verlauf der Einheit. progress: Umfang und Entwicklung dieser Werte ueber Wochen. day_detail: Puls-Tagesverlauf und Tagesereignisse. history: aeltere Einheiten, blaetternd — reicht hinter das 90-Tage-Sync-Fenster zurueck. garmin_plan MIT date: was an dem Tag auf der Uhr steht, je Eintrag mit id und der Angabe, ob er zum Plan gehoert oder eine Altlast ist — das ist die Kategorie fuer 'was liegt am Freitag' und fuers Aufraeumen. Ohne date: die Workout-Bibliothek ohne Termine.",
       },
-      date: { type: "string", description: "YYYY-MM-DD. Tageswert-Kategorien (Default heute) und garmin_plan (dort: welcher Tag im Uhr-Kalender)." },
-      days: { type: "number", description: "Zeitraum: recent_activities (3, max 14), progress/blood_pressure (28). Bei resting_heart_rate den Verlauf statt eines Tageswerts." },
+      date: { type: "string", description: "YYYY-MM-DD. Tageswert-Kategorien (Default heute), activity_* (die Einheit dieses Tages) und garmin_plan (dort: welcher Tag im Uhr-Kalender)." },
+      days: { type: "number", description: "Zeitraum: recent_activities (3, max 14), progress/blood_pressure (28, max 365). Bei resting_heart_rate den Verlauf statt eines Tageswerts." },
       activityId: { type: "number", description: "Aktivitäts-ID für activity_*. Ohne Angabe die letzte." },
       start: { type: "number", description: "Nur history: Blätter-Position, Schritte von 20 (Default 0 = neueste)." },
       objectId: { type: "string", description: "Nur garmin_plan: ID eines Workouts oder Plans." },

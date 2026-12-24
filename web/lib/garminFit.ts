@@ -3,7 +3,8 @@
 // Trainingseffekt, Anstrengung, Laufdynamik und der Verlauf je Sekunde.
 //
 // Puls, Tempo, Leistung und Runden rechnet lib/corosFit.ts schon aus demselben
-// Dateiformat. Hier kommt dazu, was nur Garmins eigene Uhren hineinschreiben.
+// Dateiformat, die uebrigen Messwerte (Laufdynamik, Atmung, Pedale, Bahnen) liest
+// lib/fitWerte.ts. Hier kommt dazu, was nur Garmins eigene Uhren hineinschreiben.
 //
 // Rein bis auf ladeAufzeichnung; geprueft gegen Dateien aus Garmins eigenem
 // Encoder (tests/garminFit.test.mjs).
@@ -11,22 +12,14 @@
 import type { GarminActivityDetail, GarminKraftSatz, GarminWetter, GarminZonenMinuten, PerformanceSettings, WorkoutVerlauf } from "@/db/schema";
 import { anbieterFetch } from "./anbieterFetch";
 import { detailAusFitNachrichten, FIT_MAX_BYTES } from "./corosFit";
+import type { FitNachrichten } from "./fitWerte";
 import { kurzerGrund } from "./garmin";
 import { leseSelbstEinschaetzung } from "./garminActivityDetail";
 import { baueRoute, leereRoute, type Route } from "./route";
 import { classifySport } from "./trainingLoad";
 
 type Mesg = Record<string, unknown>;
-export type FitNachrichten = {
-  sessionMesgs?: Mesg[];
-  lapMesgs?: Mesg[];
-  recordMesgs?: Mesg[];
-  /** Start und Stopp der Uhr. */
-  eventMesgs?: Mesg[];
-  setMesgs?: Mesg[];
-  timeInZoneMesgs?: Mesg[];
-  weatherConditionsMesgs?: Mesg[];
-};
+export type { FitNachrichten } from "./fitWerte";
 
 // ── LADEN ───────────────────────────────────────────────────────────────────
 
@@ -150,6 +143,11 @@ export function teileDatei(m: FitNachrichten): FitTeil[] {
         setMesgs: drin(m.setMesgs, "startTime"),
         timeInZoneMesgs: (m.timeInZoneMesgs ?? []).filter((z) => z.referenceMesg === "session" && z.referenceIndex === s.messageIndex),
         weatherConditionsMesgs: m.weatherConditionsMesgs,
+        lengthMesgs: drin(m.lengthMesgs, "startTime"),
+        maxMetDataMesgs: (m.maxMetDataMesgs ?? []).filter((x) => x.sport === s.sport),
+        deviceInfoMesgs: m.deviceInfoMesgs,
+        // Die Phasen (splitSummary) nennen weder Zeit noch Sportart: bei mehreren
+        // Teilen weiss niemand, zu welchem sie gehoeren.
       },
     });
   }
@@ -190,7 +188,11 @@ type Uebungsnamen = Record<string, Record<string, string> | undefined>;
 function kraftSaetze(m: FitNachrichten, namen: Uebungsnamen): GarminKraftSatz[] {
   const erg: GarminKraftSatz[] = [];
   for (const s of m.setMesgs ?? []) {
-    if (s.setType === "rest") continue;
+    if (s.setType === "rest") {
+      const pause = zahl(s, "duration");
+      if (pause != null && pause >= 1 && erg.length > 0) erg[erg.length - 1].pauseSek = Math.round(pause);
+      continue;
+    }
     const satz: GarminKraftSatz = {};
     const kat = Array.isArray(s.category) ? s.category[0] : s.category;
     const unter = Array.isArray(s.categorySubtype) ? s.categorySubtype[0] : s.categorySubtype;
@@ -264,7 +266,7 @@ export function verdichte(v: WorkoutVerlauf): WorkoutVerlauf {
     }
     reihen[name] = neu;
   }
-  return { schrittSek: v.schrittSek * k, startAt: v.startAt, reihen };
+  return { ...v, schrittSek: v.schrittSek * k, reihen };
 }
 
 /** Schwellen, wie sie auf der Uhr stehen — Laufpuls nur aus einem Lauf, FTP nur vom Rad. */
@@ -314,15 +316,6 @@ export async function werteAus(
   if (aerob != null) detail.trainingseffektAerob = aerob;
   const anaerob = effekt("totalAnaerobicTrainingEffect");
   if (anaerob != null) detail.trainingseffektAnaerob = anaerob;
-
-  if (sport === "run") {
-    const kontakt = imBand(zahl(s, "avgStanceTime"), 100, 500);
-    if (kontakt != null) detail.bodenkontaktMs = Math.round(kontakt);
-    const hub = imBand(zahl(s, "avgVerticalOscillation"), 20, 250);
-    if (hub != null) detail.vertikaleBewegungCm = Math.round(hub) / 10;
-    const schritt = imBand(zahl(s, "avgStepLength"), 200, 3000);
-    if (schritt != null) detail.schrittlaengeM = Math.round(schritt / 10) / 100;
-  }
 
   const saetze = kraftSaetze(m, Profile.types as unknown as Uebungsnamen);
   if (saetze.length) detail.kraftSaetze = saetze;

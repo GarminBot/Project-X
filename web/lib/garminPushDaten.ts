@@ -139,12 +139,20 @@ export function eckwerteAus(e: Eintrag): GarminActivityDetail | null {
   const hoechst = positiv(e.maxHeartRateInBeatsPerMinute);
   const frequenz =
     positiv(e.averageRunCadenceInStepsPerMinute) ?? positiv(e.averageBikeCadenceInRoundsPerMinute) ?? positiv(e.averageSwimCadenceInStrokesPerMinute);
+  const frequenzMax = positiv(e.maxRunCadenceInStepsPerMinute) ?? positiv(e.maxBikeCadenceInRoundsPerMinute);
+  const mps = positiv(e.maxSpeedInMetersPerSecond);
+  const schritte = positiv(e.steps);
+  const bahnen = positiv(e.numberOfActiveLengths);
   const kcal = positiv(e.activeKilocalories);
   const geraet = geraetAus(e);
   const d: GarminActivityDetail = {
     ...(geraet ? { geraet } : {}),
     ...(hoechst != null && hoechst > 30 && hoechst < 260 ? { maxHr: Math.round(hoechst) } : {}),
     ...(frequenz != null && frequenz < 300 ? { trittfrequenz: Math.round(frequenz) } : {}),
+    ...(frequenzMax != null && frequenzMax <= 300 ? { frequenzMax: Math.round(frequenzMax) } : {}),
+    ...(mps != null && mps > 0.3 && mps < 70 ? { bestesTempoMinProKm: Math.round((1_000_000 / 60) / mps) / 1000 } : {}),
+    ...(schritte != null ? { schritte: Math.round(schritte) } : {}),
+    ...(bahnen != null ? { bahnen: Math.round(bahnen) } : {}),
     ...(kcal != null ? { kalorien: Math.round(kcal) } : {}),
   };
   return Object.keys(d).length > 0 ? { ...d, nurZusammenfassung: true } : null;

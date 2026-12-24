@@ -10,6 +10,7 @@ import { db } from "@/db";
 import { linkCodes } from "@/db/schema";
 import { istSchnellKandidat, leseKurzbefehl, nachBeschwerdeGefragt, schnellAntwort, wartetAufAntwort, type SchnellZusatz } from "./engines/quickReply";
 import { angebotUnerledigt, fadenStandAus, gespraechsFaden, renderFaden } from "./engines/gespraechsFaden";
+import { nichtNachgesehen } from "./engines/nachsehen";
 import { beantworteBewertung } from "./bewertungAntwort";
 import { beantworteFahrtagFrage } from "./fahrtagAntwort";
 import { beantworteEssplanFrage } from "./essplanFrageAntwort";
@@ -822,18 +823,23 @@ ${ernaehrungOut.text}</jetzt>` },
       // Und ein ANGENOMMENES ANGEBOT (R-139): "Soll ich sie auf die Uhr senden?" — "Ja" — "Mach ich."
       // ohne Werkzeug. Das Modell fuehrt aus, der Code prueft, ob dafuer etwas lief.
       const angebot = nachgefasst ? null : angebotUnerledigt({ faden, athletenText: userText, antwortText: rundenText, gelaufeneWerkzeuge: turnLog.tools });
-      if (!nachgefasst && (angebot || planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe || aussagen)) {
+      // Und ein Messwert, den es angeblich nicht gibt (24.12.2026): "die Kadenz liefert mir deine
+      // Uhr nicht mit", ohne nachgesehen zu haben (lib/engines/nachsehen.ts).
+      const nachsehen = nachgefasst
+        ? null
+        : nichtNachgesehen({ athletenText: userText, antwortText: rundenText, werkzeuge: coachTools(verbundeneApps), gelaufeneWerkzeuge: turnLog.tools });
+      if (!nachgefasst && (angebot || nachsehen || planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe || aussagen)) {
         nachgefasst = true;
         // += statt =: eine Runde, die eine gerissene Frist schon dazugab,
         // darf das Nachfassen nicht wieder wegnehmen.
         extraRunden += 1;
         turnLog.nachgefasst = true;
-        turnLog.nachfassGrund = nachfassGrund({ angebot, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen });
+        turnLog.nachfassGrund = nachfassGrund({ angebot, nachsehen, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen });
         vorNachfassen = notfassung(rundenText, userText);
         werkzeugeBeimHinweis = turnLog.tools.length;
         currentMessages = appendUserNote(
           [...currentMessages, { role: "assistant", content: msg.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
-          nachfassNotiz({ angebot, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen }),
+          nachfassNotiz({ angebot, nachsehen, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen }),
         );
         continue;
       }

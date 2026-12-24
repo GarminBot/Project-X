@@ -88,6 +88,18 @@ test("die Strecke wird ueber die Duplikat-Gruppe hinweg ergaenzt", async (t) => 
     assert.ok(hatSpur(b.route), "ohne die Spur geht kein Streckenbild per Telegram raus");
   });
 
+  await t.test("Post-Workout: auch Runden, Messreihe und Watt kommen von der zweiten Quelle", () => {
+    const garminDetail = { trittfrequenz: 171, runden: [{ sekunden: 300 }, { sekunden: 290 }] };
+    const workoutSeries = { schrittSek: 60, startAt: "2026-09-13T08:00:00Z", reihen: { heartRate: [120, 130] } };
+    const mehr = { garminDetail, workoutSeries, avgWatts: 280, normalizedWatts: 291 };
+    const b = mergeGroupForCoaching([zeile("Polar", mehr), zeile("Garmin", { garminDetail: { kalorien: 600, nurZusammenfassung: true } })], ["Garmin", "Polar"]);
+    assert.equal(b.source, "Garmin");
+    assert.deepEqual([b.garminDetail, b.workoutSeries, b.avgWatts, b.normalizedWatts], [garminDetail, workoutSeries, 280, 291]);
+    // Hat die fuehrende Zeile die Aufzeichnung selbst, bleibt sie.
+    const eigene = mergeGroupForCoaching([zeile("Polar", mehr), zeile("Garmin", { garminDetail: { ...garminDetail, trittfrequenz: 168 }, avgWatts: 275 })], ["Garmin", "Polar"]);
+    assert.deepEqual([eigene.garminDetail.trittfrequenz, eigene.avgWatts], [168, 275]);
+  });
+
   await t.test("Regression: eine einzelne Quelle bleibt unveraendert", () => {
     const nur = [zeile("Polar", { route: ECHT })];
     const [b] = mergeDuplicateActivities(nur, ["Garmin", "Polar"]);

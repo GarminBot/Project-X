@@ -48,7 +48,7 @@ type Leistung = Pick<LoggedActivity, "avgWatts" | "normalizedWatts" | "maxWatts"
  * Als GANZES, weil die Herkunft (deviceWatts) zu genau dieser Zahl gehoert: eine geschaetzte
  * Leistung neben dem «gemessen» der anderen Zeile waere eine falsche Aussage.
  */
-function ergaenzeLeistung(base: Leistung, other: Leistung): void {
+export function ergaenzeLeistung(base: Leistung, other: Leistung): void {
   if (!hatLeistung(other)) return;
   const gemessen = (a: Leistung) => a.deviceWatts === true && hatLeistung(a);
   if (hatLeistung(base) && (gemessen(base) || !gemessen(other))) return;
