@@ -1009,7 +1009,7 @@ export async function sendeGeplanteNachrichten(
     nurEntfallen?: boolean;
   } = {},
 ): Promise<{ gesendet: number; entfallen: number }> {
-  const { reserviereFaelligeNachrichten, bestaetigeNachricht, gibNachrichtFrei, addCoachMessage, entfalleNachricht } = await import("./repo");
+  const { reserviereFaelligeNachrichten, bestaetigeNachricht, gibNachrichtFrei, addCoachMessage, entfalleNachricht, stehtImVerlauf } = await import("./repo");
   const faellig = await reserviereFaelligeNachrichten(userId);
   if (faellig.length === 0) return { gesendet: 0, entfallen: 0 };
   if (opts.nurEntfallen) {
@@ -1035,7 +1035,7 @@ export async function sendeGeplanteNachrichten(
   // die Zeile bleibt als Spur stehen (canceledAt). Die Regel steht in
   // lib/einheitNachfrage.ts, damit sie ausfuehrbar geprueft ist.
   const { nachfrageErsetzbar, nachfrageErledigt } = await import("./einheitNachfrage");
-  const { istVerpasst } = await import("./wiederholung");
+  const { istUnzustellbar, istVerpasst } = await import("./wiederholung");
   const nachfragen = faellig.filter(nachfrageErsetzbar);
   let zone = "Europe/Zurich";
   let einheiten: (Awaited<ReturnType<typeof import("./repo").getEinheitenFuerNachfrage>>[number] & { besprochen: boolean })[] = [];
@@ -1063,11 +1063,17 @@ export async function sendeGeplanteNachrichten(
   let entfallen = 0;
   for (const n of faellig) {
     try {
+      // Steht der Text schon im Chat, ist das ein weiterer Versuch: Der vorige
+      // kam bei keinem Messenger an und gab die Nachricht wieder frei. Er
+      // schreibt nichts mehr in den Verlauf — wer den Bot blockiert hat, haette
+      // dort sonst alle zehn Minuten denselben Text (24.12.2026).
+      const stehtImChat = await stehtImVerlauf(userId, n.text, n.sendAt).catch(() => false);
       // Entfaellt nur DIESER Termin: eine Serie (lib/wiederholung.ts) geht mit
       // dem naechsten weiter. Ein Termin einer Serie, der mehr als zwei Stunden
       // zu spaet waere (Probezeit vorbei, Messenger blockiert), kommt nicht mehr
-      // — "Zeit fuers Mittagessen" um halb drei hilft niemandem.
-      if (nachfrageErledigt(n, einheiten, zone) || istVerpasst(n)) {
+      // — "Zeit fuers Mittagessen" um halb drei hilft niemandem. Und was einen
+      // Tag lang niemand annahm, wird nicht weiter versucht (istUnzustellbar).
+      if (nachfrageErledigt(n, einheiten, zone) || istVerpasst(n) || istUnzustellbar(n, stehtImChat)) {
         await entfalleNachricht(userId, n.id);
         entfallen++;
         continue;
@@ -1076,9 +1082,11 @@ export async function sendeGeplanteNachrichten(
       // Messenger-Versand, und `zustellen` setzt voraus, dass der Text dann
       // schon im Chat steht. Ein Fehler hier darf den Versand nicht
       // verhindern — die Nachricht ist wichtiger als ihr Protokoll.
-      await addCoachMessage(userId, "assistant", n.text).catch((err) =>
-        console.warn(`Geplante Nachricht ${n.id} nicht im Verlauf gespeichert:`, err),
-      );
+      if (!stehtImChat) {
+        await addCoachMessage(userId, "assistant", n.text).catch((err) =>
+          console.warn(`Geplante Nachricht ${n.id} nicht im Verlauf gespeichert:`, err),
+        );
+      }
       const r = await zustellen(wege, n.text, "geplant");
       if (!r.ok) {
         await gibNachrichtFrei(n.id);

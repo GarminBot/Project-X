@@ -6780,6 +6780,26 @@ export async function addCoachMessage(userId: string, role: "user" | "assistant"
 }
 
 /**
+ * Steht genau dieser Text des Coachs seit `seit` schon im Verlauf? Verglichen
+ * wird die Fassung, die addCoachMessage speichert (nach pruefeAusgabe).
+ */
+export async function stehtImVerlauf(userId: string, content: string, seit: Date): Promise<boolean> {
+  const [zeile] = await db
+    .select({ id: coachMessages.id })
+    .from(coachMessages)
+    .where(
+      and(
+        eq(coachMessages.userId, userId),
+        gte(coachMessages.createdAt, seit),
+        eq(coachMessages.role, "assistant"),
+        eq(coachMessages.content, pruefeAusgabe(content).text),
+      ),
+    )
+    .limit(1);
+  return Boolean(zeile);
+}
+
+/**
  * Nachrichten eines Zeitraums — mit id, damit sie einzeln loeschbar sind.
  *
  * Bewusst getrennt von getCoachMessages: das liefert den Verlauf FUER DAS
