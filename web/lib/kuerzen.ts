@@ -21,7 +21,7 @@ const ZEIT = /(?<!\d|\d[.,:])(\d{1,3})(?:\s*(?:–|-|bis)\s*(\d{1,3}))?(\s*min(?
 const ANDERE_ZEIT = /\d\s?[×x*]\s?\d+(?:\s*[–-]\s*\d+)?[\s-]*(?:min|m\b|km)|\bminute\s*\d|\d(?:[.,:]\d+)?\s*(?:h|std\.?|stunden?)(?![a-zäöü])|\d\s?['′](?!\d)|h(?:ä|ae)lfte|drittel/i;
 /** Jede Minutenangabe, auch eine, die ZEIT nicht liest («7.5 Min»). */
 const JEDE_ZEIT = /\d\s*min(?:uten?)?(?![a-zäöü])(?!\s*\/)/gi;
-const STRECKE = /(\d{1,2}(?:[.,]\d)?)(?:(\s*[–-]\s*)(\d{1,2}(?:[.,]\d)?))?(\s?km)(?![\/a-z])/gi;
+const STRECKE = /(?<![\d.,])(\d{1,2}(?:[.,]\d{1,2})?)(?:(\s*[–-]\s*)(\d{1,2}(?:[.,]\d{1,2})?))?(\s?km)(?![\/a-z])/gi;
 const OBERGRENZE = /(?:h(?:ö|oe)chstens|maximal|max\.?|unter|bis|grenze(?:\s+von)?|nicht\s+(?:ü|ue)ber|l(?:ä|ae)ngster[^.;]*)\s*(?:zu|der|rund|ca\.?|~)?\s*$/i;
 const SCHUTZ = /\bgeh(?:en|pause|minute|-)|\bwalk|schmerz|\bzieh(?:t|en)\b|abbrech|wade|knie|achill|schienbein|h(?:ü|ue)ft|ferse|r(?:ü|ue)cken/i;
 const STEIGERUNG = /steigerung|strides?\b|antritt|\bsprint/i;

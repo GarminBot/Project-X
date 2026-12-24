@@ -174,6 +174,8 @@ test("Kuerzen: nennt der Text nur die ganze Dauer, geht sie samt geschaetzter St
   // Eine Obergrenze stimmt weiter, die Steigerungen (Sekunden) auch.
   assert.equal(kurz("Longrun locker", "Ca. 85 Min locker, höchstens 15,3 km. Am Ende 6×20 s Steigerungsläufe.", 85, 65)?.[1], "Ca. 65 Min locker, höchstens 15,3 km. Am Ende 6×20 s Steigerungsläufe.");
   assert.equal(kurz("Longrun locker", "Ca. 78–80 Min locker, höchstens 13,8 km.", 80, 60)?.[1], "Ca. 60 Min locker, höchstens 13,8 km.");
+  // Zwei Stellen nach dem Komma: die ganze Zahl wird kleiner, nicht ihr Rest.
+  assert.equal(kurz("Lockerer Lauf", "60 Min locker, rund 10.89 km.", 60, 40)?.[1], "40 Min locker, rund 7.5 km.");
 });
 
 test("Kuerzen: Abschnitte werden zur gleichmaessigen lockeren Einheit, ihre Form verliert auch der Titel", () => {
