@@ -49,6 +49,7 @@
 //
 // Reine Rechnung, ohne Datenbank. Alle Zahlen sind Startwerte (kalibrierbar).
 
+import type { LastJeSportart } from "./lastJeSportart";
 import { istLastfreiTitel, istLastfrei } from "./lastfrei";
 import { sportFamilie } from "./sportFamilie";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
@@ -191,12 +192,13 @@ const wochenZwischen = (von: string, bis: string) => Math.round((Date.parse(`${b
  * Der reale Schnitt der vier ganzen Kalenderwochen vor der Woche von `bezug`.
  * `ausserhalb`: Wochen, die nicht zaehlen, obwohl trainiert wurde (Trainingslager,
  * Entlastungswoche). `aufgezeichnet`: die Tage mit einer Aufzeichnung — fehlt sie, zaehlt
- * jede Woche mit Minuten.
+ * jede Woche mit Minuten. `auchOhneMinuten`: fuer die Minuten EINER Sportart
+ * (lib/lastJeSportart.ts) — wer in einer Woche nur Rad fuhr, lief in ihr null Minuten.
  */
 export function wochenSchnitt(
   proTag: ReadonlyMap<string, number>,
   bezug: string,
-  opts: { ausserhalb?: (montag: string) => boolean; aufgezeichnet?: ReadonlySet<string> } = {},
+  opts: { ausserhalb?: (montag: string) => boolean; aufgezeichnet?: ReadonlySet<string>; auchOhneMinuten?: boolean } = {},
 ): WochenSchnitt {
   const vor = wochenMontag(bezug);
   const wochen: WochenSchnitt["wochen"] = [];
@@ -209,7 +211,7 @@ export function wochenSchnitt(
       minuten += proTag.get(d) ?? 0;
       if (opts.aufgezeichnet?.has(d)) mitAufzeichnung = true;
     }
-    wochen.push({ montag, minuten: Math.round(minuten), zaehlt: minuten > 0 && mitAufzeichnung && opts.ausserhalb?.(montag) !== true });
+    wochen.push({ montag, minuten: Math.round(minuten), zaehlt: (minuten > 0 || opts.auchOhneMinuten === true) && mitAufzeichnung && opts.ausserhalb?.(montag) !== true });
   }
   const mit = wochen.filter((w) => w.zaehlt);
   return {
@@ -259,6 +261,8 @@ export type UmfangKontext = {
    * Label ausdruecklich mitgibt (umfangsVerstoesse, dritter Parameter).
    */
   benanntEntlastung?: string | null;
+  /** Dieselbe Frage fuer jede Sportart mit Stossbelastung einzeln (lib/lastJeSportart.ts, R-128). */
+  jeSportart?: LastJeSportart | null;
 };
 
 export type WochenGrenze = {

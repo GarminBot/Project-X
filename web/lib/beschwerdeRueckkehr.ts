@@ -201,6 +201,17 @@ export function aufbauMin(a: Aufbau, tag: string): number | null {
   return a.stufenMin[woche] ?? null;
 }
 
+/**
+ * Die Zeiten, in denen der Stufenplan sagt, wie schnell eine Sportart waechst: der Wiederaufbau selbst
+ * und die Wochen danach, in denen die lange Einheit nachgeholt wird. `bis` zaehlt nicht mehr dazu.
+ */
+export function wiederaufbauZeiten(liste: readonly Beschwerde[]): { sportarten: SportFamilie[]; von: string; bis: string }[] {
+  return liste.flatMap((b) => {
+    const a = aufbauAus(b);
+    return a ? [{ sportarten: betroffeneSportarten(b, liste), von: a.ab, bis: shift(a.bis, S.laengeNachholenTage) }] : [];
+  });
+}
+
 // ── SPERRLISTE ──────────────────────────────────────────────────────────────
 
 export type BausteinSperre = {

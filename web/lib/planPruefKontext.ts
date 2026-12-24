@@ -50,6 +50,8 @@ import {
 import type { PruefKontext } from "./planSanity";
 import { istFahrtagTitel, serieDerWoche, wirksameRennserien, type RennserieMarker } from "./rennserie";
 import { familieDerHauptsportart, normalisiereBeschwerden, sperreAus } from "./beschwerden";
+import { wiederaufbauZeiten } from "./beschwerdeRueckkehr";
+import { lastJeSportart } from "./lastJeSportart";
 import { heuteGemachtAus } from "./heuteGemacht";
 import type { ErholungEintrag, FundamentEintrag, PerformanceSettings, TrainingSkeleton } from "@/db/schema";
 import { zielbaenderAus } from "./zielBaender";
@@ -650,15 +652,29 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
           // laege jede dritte Aufbauwoche des 3:1 ueber der Grenze (Pruefer-Befund 16.11.2026).
           const zyklusEntlastung = (montag: string) =>
             profile.memberSince != null && serieDerWoche(serien, montag, shiftIsoDate(montag, 6)) == null && zyklusLage(profile.memberSince, montag, level).testwoche;
-          const schnittVor = (montag: string) => wochenSchnitt(proTag, montag, { ausserhalb: (m) => lagerWoche(m) || zyklusEntlastung(m), aufgezeichnet });
+          const ausserhalb = (montag: string) => lagerWoche(montag) || zyklusEntlastung(montag);
+          const schnittVor = (montag: string) => wochenSchnitt(proTag, montag, { ausserhalb, aufgezeichnet });
           const bezug = bezugsMontag(heute);
+          const ausgenommenAm = (montag: string) =>
+            lagerWoche(montag) || ausnahmen.some((x) => (x.art === "rennserie" || x.art === "krank") && x.von <= shiftIsoDate(montag, 6) && x.bis >= montag);
+          const wiederaufbau = wiederaufbauZeiten(normalisiereBeschwerden(profile.beschwerden));
           return {
             schnitt: schnittVor(bezug),
             schnittVor,
             vergangenProTag: proTag,
             entlastungAm: (montag: string) => ausnahmen.some((x) => x.art === "deload" && x.von <= montag && x.bis >= montag),
-            ausgenommenAm: (montag: string) =>
-              lagerWoche(montag) || ausnahmen.some((x) => (x.art === "rennserie" || x.art === "krank") && x.von <= shiftIsoDate(montag, 6) && x.bis >= montag),
+            ausgenommenAm,
+            // Laufen und Fussball je fuer sich: nie mit Radstunden verrechnet (lib/lastJeSportart.ts).
+            // Nach einer Verletzung gilt der Stufenplan mit eigenen, schnelleren Schritten.
+            jeSportart: lastJeSportart({
+              einheiten,
+              vergangen: a.vergangen ?? [],
+              heute,
+              hauptsport: sport ?? null,
+              ausserhalb,
+              ausgenommenAm: (montag, familie) =>
+                ausgenommenAm(montag) || wiederaufbau.some((w) => w.sportarten.includes(familie) && w.von <= shiftIsoDate(montag, 6) && w.bis > montag),
+            }),
             // Das Wochenziel ist die Zielgroesse: die Rampe endet dort.
             wochenzielMin: profile.weeklyGoalHours != null && profile.weeklyGoalHours > 0 ? Math.round(profile.weeklyGoalHours * 60) : null,
             wiedereinstieg: umfangImWiedereinstieg(wieder, bezug, (m) => schnittVor(m).minuten),

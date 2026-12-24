@@ -59,7 +59,8 @@ import { zielwerteImTest } from "./testOhneZiel";
 import { kraftVerbotenAm, regelVerstoesse } from "./festeRegelnPruefung";
 import { makroBefunde, type MakroBefund } from "./makroplan";
 import { istFahrtagTitel } from "./rennserie";
-import { grenzeFuer, umfangsVerstoesse, wochenMinuten, type UmfangKontext } from "./wochenumfang";
+import { alleUmfangsVerstoesse } from "./lastJeSportart";
+import { grenzeFuer, wochenMinuten, type UmfangKontext } from "./wochenumfang";
 
 import type { Level, Sport } from "./framework";
 import { litVarianteAus, vo2maxVarianteAus } from "./sessionVarianten";
@@ -160,8 +161,13 @@ export type Befund = {
   festeRegel?: true;
   /** Der Befund kommt aus einer vereinbarten Wochenzahl (Skelett, wochenregeln). */
   wochenregel?: "qualitaet" | "vo2max" | "sport" | "langerLauf";
-  /** Nur bei wochenregel "sport": welche Sportart (SPORTS-Kennung) — /plan zeigt je Sportart einen Hinweis. */
+  /**
+   * Bei wochenregel "sport": welche Sportart (SPORTS-Kennung) — /plan zeigt je Sportart einen Hinweis.
+   * Bei art "umfang": die Sportart mit Stossbelastung, die allein zu viel traegt (lib/lastJeSportart.ts).
+   */
   sport?: string;
+  /** Nur bei art "umfang": so viele Minuten traegt die Woche (bei `sport`: in dieser Sportart). */
+  minuten?: number;
   /**
    * Nur bei R-85 (lib/rennserie.ts): Frische-Hierarchie oder Dirt-Bike-Pause, bei der
    * Frische dazu der Tag davor mit der harten Off-Bike-Einheit. Der Neuaufbau wertet diese
@@ -988,16 +994,19 @@ export function umfangKontextAus(ctx: PruefKontext): UmfangKontext | null {
 }
 
 /**
- * Der Wochenumfang gegen den realen Schnitt (lib/wochenumfang.ts): ein Befund fuer den
- * Coach, nie fuer den Athleten — zu viel fuehrt zur Neuplanung, nicht zu einem Hinweis.
+ * Der Wochenumfang gegen den realen Schnitt, zusammen (lib/wochenumfang.ts) und je Sportart mit
+ * Stossbelastung (lib/lastJeSportart.ts, Validator 29): ein Befund fuer den Coach, nie fuer den
+ * Athleten — zu viel fuehrt zur Neuplanung, nicht zu einem Hinweis.
  */
 function pruefeUmfang(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
   const k = umfangKontextAus(ctx);
   if (!k || plan.length === 0) return [];
-  return umfangsVerstoesse(plan, k).map((v) => ({
+  return alleUmfangsVerstoesse(plan, k).map((v) => ({
     datum: v.montag,
     art: "umfang" as const,
     stufe: v.hart ? ("warnung" as const) : ("hinweis" as const),
+    minuten: v.geplant,
+    ...(v.sport ? { sport: v.sport } : {}),
     text: v.text,
   }));
 }

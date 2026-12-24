@@ -120,6 +120,23 @@ export const STARTWERTE = {
     /** Lag die Woche schon ueber der Umfangsgrenze, haelt erst so viel MEHR eine Aenderung auf. */
     mehrMinutenAb: 15,
   },
+  /** Die Last je Sportart mit Stossbelastung (lib/lastJeSportart.ts, R-128). */
+  lastJeSportart: {
+    /** Hoechstens so viel mehr Minuten dieser Sportart als im Schnitt der letzten vier Wochen. */
+    steigerungAnteil: 0.1,
+    /** Bei wenig Umfang waeren 10 % nur ein paar Minuten: so viel mehr je Woche geht immer. */
+    mindestSchrittMin: 15,
+    /** Bis hierhin (Minuten je Woche, dreimal eine lockere halbe Stunde) braucht es keine Grenze. */
+    sockelMin: 90,
+    /** Rueckkehr in die Sportart: dieser Anteil am besten Vier-Wochen-Schnitt davor geht immer (wie R-07) … */
+    rueckkehrAnteil: 0.6,
+    /** … und so viele Wochen weit zaehlt «davor». */
+    rueckkehrWochen: 12,
+    /** Kuerzt der Code selbst: eine lockere Einheit nie unter so viele Minuten … */
+    kuerzesteLockereMin: 30,
+    /** … und die lange nie unter diesen Anteil ihrer geplanten Dauer. */
+    langeMindestAnteil: 0.75,
+  },
   /** Was der Athlet an seinem Geraet sieht, aus den Aufzeichnungen (lib/messbar.ts). */
   messen: {
     fensterTage: 90,

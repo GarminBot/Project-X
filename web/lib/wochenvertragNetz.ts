@@ -32,7 +32,7 @@ import { aktiveTerminTage, istAktiv, type GemeinsamerTermin } from "./partnerTer
 import { ladeKrankheitsLage } from "./krankheitLaden";
 import { baueWochenKontext } from "./planPruefKontext";
 import { abstandKontextAus, kraftKontextAus, umfangKontextAus, wochenBilanzenFuer, type PruefbarerTag } from "./planSanity";
-import { umfangsVerstoesse } from "./wochenumfang";
+import { alleUmfangsVerstoesse, kuerzeAufGrenze } from "./lastJeSportart";
 import { abstandsVerstoesse, erzwingeAbstand } from "./harteTage";
 import { erzwingeKraftAbstand, kraftVerstoesse, streicheKraftAmFahrtag, type KraftVerstoss } from "./kraftAbstand";
 import { testOhneZielwert, zielwerteImTest } from "./testOhneZiel";
@@ -144,7 +144,7 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
   vergangen: Parameters<typeof alsPruefbar>[0][],
   /** Die gemeinsamen Termine im Fenster, wie der Neuaufbau sie fuer die Normalisierung geladen hat. */
   termine: readonly GemeinsamerTermin[] = [],
-): Promise<{ zeilen: T[]; eingetragen: string[]; abstand: string[]; kraft: string[]; umfang: string[]; test: string[]; kontrolle: string[]; wiedereinstieg: Wiedereinstieg | null; fundament: FundamentSteuerung | null }> {
+): Promise<{ zeilen: T[]; eingetragen: string[]; abstand: string[]; kraft: string[]; gekuerzt: string[]; umfang: string[]; test: string[]; kontrolle: string[]; wiedereinstieg: Wiedereinstieg | null; fundament: FundamentSteuerung | null }> {
   try {
     const g = await ladeNetzKontext(userId, heute);
     // DIE ZEILEN VOR DEM FENSTER. Die Wochenplanung am Sonntagabend plant ab Montag: der
@@ -312,13 +312,28 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
     // Der gerechnete Wiedereinstieg und die Fundamentphase gehen mit zurueck: der
     // Neuaufbau prueft damit das Phasen-Label, ohne die Aktivitaeten ein zweites Mal zu
     // laden — gegen dieselbe Steuerung, die er als Auftrag gelesen hat.
-    // Der Wochenumfang wird hier nur NACHGEZAEHLT, nicht gekuerzt — fuer das Protokoll.
+    // ── ZU VIEL IN EINER SPORTART MIT STOSSBELASTUNG (lib/lastJeSportart.ts, R-128) ──
+    //
+    // Nach Auftrag und Zweitversuch: der Umfang weicht zuerst, und zwar in Minuten lockerer Einheiten.
+    // Ganz am Schluss, damit auch zaehlt, was die Netze darueber locker gemacht haben.
     const umfangK = umfangKontextAus(pruef.kontext);
-    const umfang = umfangK ? umfangsVerstoesse(zeilen.map((w) => ({ ...w, pinned: w.id != null })), umfangK).filter((v) => v.hart).map((v) => v.text) : [];
-    return { zeilen, eingetragen, abstand, kraft, umfang, test, kontrolle, wiedereinstieg: pruef.wiedereinstieg, fundament: pruef.fundament };
+    const gekuerzt: string[] = [];
+    if (umfangK?.jeSportart) {
+      const k = kuerzeAufGrenze(
+        zeilen.map((w) => ({ ...w, detail: w.detail ?? "" })),
+        umfangK.jeSportart,
+        heute,
+        (w) => w.id != null || terminTage.has(w.date) || (heuteGemacht && w.date === heute),
+      );
+      zeilen = k.zeilen;
+      gekuerzt.push(...k.gekuerzt.map((x) => `${x.datum} ("${x.titel}") ${x.von} → ${x.auf} Min`));
+    }
+    // Der Wochenumfang ueber alle Sportarten wird hier nur NACHGEZAEHLT — fuer das Protokoll.
+    const umfang = umfangK ? alleUmfangsVerstoesse(zeilen.map((w) => ({ ...w, pinned: w.id != null })), umfangK).filter((v) => v.hart).map((v) => v.text) : [];
+    return { zeilen, eingetragen, abstand, kraft, gekuerzt, umfang, test, kontrolle, wiedereinstieg: pruef.wiedereinstieg, fundament: pruef.fundament };
   } catch (err) {
     console.error(`Wochenvertrag-Netz (Neuaufbau) ${userId}:`, err);
-    return { zeilen: normalisiert, eingetragen: [], abstand: [], kraft: [], umfang: [], test: [], kontrolle: [], wiedereinstieg: null, fundament: null };
+    return { zeilen: normalisiert, eingetragen: [], abstand: [], kraft: [], gekuerzt: [], umfang: [], test: [], kontrolle: [], wiedereinstieg: null, fundament: null };
   }
 }
 
@@ -701,8 +716,8 @@ export async function umfangVerstoesseAn(userId: string, heute: string, daten: r
   if (!k) return [];
   const zeilen = rows
     .filter((w) => w.herkunft !== "standard" && w.date >= heute)
-    .map((w) => ({ date: w.date, title: w.title, sessionTyp: w.sessionTyp, durationMin: w.durationMin, outcome: w.outcome, pinned: w.pinned }));
-  return umfangsVerstoesse(zeilen, k)
+    .map((w) => ({ date: w.date, title: w.title, detail: w.detail, watchSport: w.watchPlan?.sport ?? null, sessionTyp: w.sessionTyp, durationMin: w.durationMin, outcome: w.outcome, pinned: w.pinned }));
+  return alleUmfangsVerstoesse(zeilen, k)
     .filter((v) => v.hart && montage.has(v.montag))
     .map((v) => v.text);
 }

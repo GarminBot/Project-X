@@ -314,7 +314,7 @@ export function neueVerstoesse(a: {
   beruehrt: ReadonlySet<string>;
   heute: string;
 }): Befund[] {
-  const bekannt = new Set(a.vorher.map(kennung));
+  const bekannt = new Map(a.vorher.map((b) => [kennung(b), b]));
   const wochen = new Set([...a.beruehrt].map(wochenMontag));
   const tageVorher = new Set(a.zeilenVorher.map((z) => z.date));
   const ausgeplant = (montag: string) => [0, 1, 2, 3, 4, 5, 6].map((i) => shiftIsoDate(montag, i)).every((d) => d < a.heute || tageVorher.has(d));
@@ -336,7 +336,11 @@ export function neueVerstoesse(a: {
     if (!bekannt.has(kennung(b))) return true;
     if (montag == null) return false;
     // Eine Woche, die schon ueber der Grenze lag: ein paar Minuten mehr sind keine neue Entscheidung.
-    if (b.art === "umfang") return minutenIn(a.zeilenNachher, montag) - minutenIn(a.zeilenVorher, montag) >= STARTWERTE.planAenderung.mehrMinutenAb;
+    // Bei EINER Sportart (lib/lastJeSportart.ts) zaehlen nur ihre Minuten, die der Befund mitbringt.
+    if (b.art === "umfang") {
+      const mehr = b.sport ? (b.minuten ?? 0) - (bekannt.get(kennung(b))?.minuten ?? 0) : minutenIn(a.zeilenNachher, montag) - minutenIn(a.zeilenVorher, montag);
+      return mehr >= STARTWERTE.planAenderung.mehrMinutenAb;
+    }
     return b.art === "intensitaet" && !b.abstand && harteIn(a.zeilenNachher, montag) > harteIn(a.zeilenVorher, montag);
   });
 }

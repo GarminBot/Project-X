@@ -64,7 +64,8 @@ import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag 
 import { mitPlanProtokoll, vermerkeKonflikt } from "./planProtokoll";
 import { baueWochenKontext } from "./planPruefKontext";
 import { abstandKontextAus, abstandZeilen, kraftKontextAus, makroBefundeFuer, umfangKontextAus, wochenBilanzenFuer, type PruefKontext } from "./planSanity";
-import { nenntEntlastung, umfangAuftrag, umfangsVerstoesse } from "./wochenumfang";
+import { alleUmfangsVerstoesse, lastJeSportartAuftrag } from "./lastJeSportart";
+import { nenntEntlastung, umfangAuftrag } from "./wochenumfang";
 import { abstandAuftrag, abstandsVerstoesse } from "./harteTage";
 import { kraftAbstandAuftrag, kraftVerstoesse } from "./kraftAbstand";
 import { TEST_AUFTRAG, testsMitZielwert } from "./testOhneZiel";
@@ -530,8 +531,9 @@ export function regelVerstoesseImVorschlag(
 }
 
 /**
- * Wochen des Vorschlags, die mehr tragen als der reale Schnitt plus Rampe, oder eine
- * Entlastungswoche, die keine ist (lib/wochenumfang.ts) — als Zeilen fuer den
+ * Wochen des Vorschlags, die mehr tragen als der reale Schnitt plus Rampe, zusammen oder in
+ * einer Sportart mit Stossbelastung (lib/lastJeSportart.ts), oder eine Entlastungswoche, die
+ * keine ist (lib/wochenumfang.ts) — als Zeilen fuer den
  * Zweitversuch. Nennt der Vorschlag die erste Woche seines Fensters Entlastung oder
  * Regeneration, wird sie geprueft wie eine: Name und Zahlen passen zusammen, oder es
  * ist ein Verstoss. Zu viel weggenommen zaehlt nicht (eine Abwaegung).
@@ -552,9 +554,9 @@ export function umfangsVerstoesseImVorschlag(
   // Woche (Neuaufbau aus einem Ereignis), ist unklar, welche Woche es meint: dann zaehlt
   // nur die Entlastungswoche des Zyklus (Pruefer-Befund 16.11.2026).
   const benannt = nenntEntlastung(phase) && wochenMontag(norm.von) === norm.von ? norm.von : null;
-  return umfangsVerstoesse(
+  return alleUmfangsVerstoesse(
     // Vereinbarte Zeilen kann ein zweiter Versuch nicht kuerzen.
-    workouts.map((w) => ({ date: w.date, title: w.title, sessionTyp: w.sessionTyp, durationMin: w.durationMin, pinned: w.id != null })),
+    workouts.map((w) => ({ date: w.date, title: w.title, detail: w.detail, watchSport: w.watchSport, sessionTyp: w.sessionTyp, durationMin: w.durationMin, pinned: w.id != null })),
     k,
     benannt,
   )
@@ -2607,6 +2609,8 @@ async function neuplanungAusfuehren(
     // Der Wochenumfang aus dem Ist: Schnitt, Grenze je Woche, Entlastung (lib/wochenumfang.ts).
     const umfangK = umfangKontextAus(wochenKontext.kontext);
     if (umfangK) wochenAuftrag += umfangAuftrag(umfangK, fenster.von, fenster.bis, profile.weeklyGoalHours);
+    // Dazu Laufen und Fussball je fuer sich: Radstunden verrechnet er nicht (lib/lastJeSportart.ts).
+    if (umfangK?.jeSportart) wochenAuftrag += lastJeSportartAuftrag(umfangK.jeSportart, today, fenster.von, fenster.bis);
     // Ein Leistungstest nennt keinen Zielwert und keinen Bezug auf den letzten Wert (lib/testOhneZiel.ts).
     wochenAuftrag += TEST_AUFTRAG;
     // Watt und Pace der Einheiten aus den gerechneten Zielbaendern (lib/zielBaender.ts).
@@ -3607,9 +3611,9 @@ async function schreibePlan(
   if (netz.kraft.length > 0) console.warn(`Plan ${userId}: schwere Kraft erzwungen leicht — vor einer harten Einheit, an Folgetagen oder zu oft: ${netz.kraft.join(", ")}.`);
   if (netz.test.length > 0) console.warn(`Plan ${userId}: Zielwert aus dem Leistungstest gestrichen: ${netz.test.join(", ")}.`);
   if (netz.kontrolle.length > 0) console.warn(`Plan ${userId}: Tempo und Pulsgrenze passten nicht zusammen, eine Zahl gestrichen: ${netz.kontrolle.join(", ")}.`);
-  // Der Wochenumfang wird nicht vom Code gekuerzt (die Texte der Einheiten nennen ihre
-  // Dauer, eine gekuerzte Zeile widerspraeche ihnen): was nach dem zweiten Versuch
-  // noch zu viel ist, steht im Protokoll und auf /plan beim Coach.
+  if (netz.gekuerzt.length > 0) console.warn(`Plan ${userId}: Last einer Sportart ueber der Grenze, lockere Einheiten gekuerzt: ${netz.gekuerzt.join(", ")}.`);
+  // Der Umfang ueber alle Sportarten wird nicht vom Code gekuerzt: was nach dem zweiten
+  // Versuch noch zu viel ist, steht im Protokoll und auf /plan beim Coach.
   if (netz.umfang.length > 0) console.warn(`Plan ${userId}: Wochenumfang nach dem zweiten Versuch weiter ueber der Grenze — ${netz.umfang.join(" | ")}`);
 
   // Vereinbarte Zeilen bekommen nur die Struktur-Korrektur, keinen neuen Inhalt.
