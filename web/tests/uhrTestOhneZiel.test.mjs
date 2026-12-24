@@ -128,6 +128,16 @@ test("ein Zielwert im Schrittnamen faellt wie im Text — der Rest des Namens bl
   assert.equal(ohneZielteile("Testblock 20 Min", "Feldtest Lauf"), null, "ohne Wert nichts zu streichen");
 });
 
+test("auch das Feld «uebung» traegt im Test keinen Zielwert, und es zaehlt als Name des Schritts", () => {
+  // Seit dem 24.12.2026 steht `uebung` in der Notiz auf der Uhr (lib/uhr/schrittText.ts).
+  const schritt = (mehr) => uhrTestOhneZiel({ sport: "cycling", steps: [{ kind: "single", stepType: "interval", durationMinutes: 20, target: { type: "power", min: 250, max: 260 }, ...mehr }] }, "FTP-Test Rad").plan.steps[0];
+  const block = schritt({ uebung: "Zeitfahren, 250-260 W", description: "locker bleiben im Oberkörper" });
+  assert.equal(block.target, undefined, "das Zeitfahren ist der Hauptteil, auch wenn die Ausführung «locker» sagt");
+  assert.equal(block.uebung, "Zeitfahren");
+  assert.equal(schritt({ uebung: "250-260 W" }).uebung, undefined);
+  assert.ok(schritt({ uebung: "Antritt", description: "zügig hochziehen" }).target, "ein Antritt gehoert drumherum");
+});
+
 test("im Rampen- und Stufentest sind die Stufen das Protokoll — ihre Ziele bleiben", () => {
   const plan = {
     sport: "cycling",

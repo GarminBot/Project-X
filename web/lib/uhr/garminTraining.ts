@@ -36,11 +36,12 @@ import {
   paceMinPerKmToMps,
   pruefeBlock,
   schrittMass,
+  trainingsBeschreibung,
   WatchPlanValidationError,
-  workoutMarker,
 } from "./garminGemeinsam";
 import { findeUebung, gewichtFuer, istKraftFamilie, kraftVerluste, letztePauseEntfaellt, normiere, repsFuer, type GarminUebung } from "./garminKraft";
 import { abschnitte, type Abschnitt } from "./koppel";
+import { blockNotiz, schrittNotiz } from "./schrittText";
 import { kadenzBaender } from "./zielPlausibilitaet";
 
 type TrainingsArt = "RUNNING" | "CYCLING" | "LAP_SWIMMING" | "STRENGTH_TRAINING" | "CARDIO_TRAINING" | "YOGA" | "PILATES";
@@ -432,9 +433,9 @@ function schwimmTempo(step: WatchSingleStep): number | null {
   return rund(paceMinPerKmToMps(mitte < 6 ? mitte * 10 : mitte), 4);
 }
 
-function schwimmSchritt(step: WatchSingleStep, position: string, einfach: boolean): Schritt {
+function schwimmSchritt(step: WatchSingleStep, position: string, einfach: boolean, notiz: string | null): Schritt {
   const mass = schrittMass(step, position);
-  const basis = { description: text(step.description, 512) };
+  const basis = { description: notiz };
   if (istPause(step) && "sekunden" in mass) {
     return { ...basis, intensity: "REST", durationType: "FIXED_REST", durationValue: mass.sekunden, targetType: null };
   }
@@ -443,7 +444,7 @@ function schwimmSchritt(step: WatchSingleStep, position: string, einfach: boolea
     "meter" in mass
       ? { durationType: "DISTANCE", durationValue: mass.meter, durationValueType: "METER" }
       : mass.sekunden < 60
-        ? { durationType: "OPEN", description: text(`${mass.sekunden} s ${step.description ?? ""}`, 512) }
+        ? { durationType: "OPEN", description: `${mass.sekunden} s ${notiz ?? ""}`.trim() }
         : { durationType: "TIME", durationValue: Math.min(mass.sekunden, 59 * 60) };
   return {
     ...basis,
@@ -456,18 +457,18 @@ function schwimmSchritt(step: WatchSingleStep, position: string, einfach: boolea
   };
 }
 
-function kraftSchritt(step: WatchSingleStep, position: string, sport: WatchSport): Schritt {
+function kraftSchritt(step: WatchSingleStep, position: string, sport: WatchSport, notiz: string | null): Schritt {
   const mass = schrittMass(step, position);
   const zeit = "sekunden" in mass ? { durationType: "TIME", durationValue: mass.sekunden } : { durationType: "DISTANCE", durationValue: mass.meter, durationValueType: "METER" };
   // Die Satzpause heisst "rest"; "recovery" ist der Lauf-Begriff.
-  if (istPause(step)) return { intensity: "REST", description: text(step.description, 512), ...zeit, targetType: "OPEN" };
+  if (istPause(step)) return { intensity: "REST", description: notiz, ...zeit, targetType: "OPEN" };
   const uebung = findeUebungOffiziell(step.uebung) ?? findeUebungOffiziell(step.description);
   const satz = step.stepType === "interval";
   const reps = satz ? repsFuer(step) : null;
   const kg = satz && sport === "strength" ? gewichtFuer(step) : null;
   return {
     intensity: satz ? "ACTIVE" : INTENSITAET[step.stepType],
-    description: text(step.description, 512),
+    description: notiz,
     ...(reps ? { durationType: "REPS", durationValue: reps, targetType: "OPEN" } : { ...zeit, ...ziel(step, ARTEN[sport].art) }),
     ...(uebung ? { exerciseCategory: uebung.category, exerciseName: uebung.exerciseName } : {}),
     ...(kg ? { weightValue: kg, weightDisplayUnit: "KILOGRAM" } : {}),
@@ -475,8 +476,9 @@ function kraftSchritt(step: WatchSingleStep, position: string, sport: WatchSport
 }
 
 function einzelSchritt(step: WatchSingleStep, position: string, sport: WatchSport, einfach: boolean, imBlock: boolean): Schritt {
-  if (sport === "swimming") return schwimmSchritt(step, position, einfach);
-  if (istKraftFamilie(sport) && !einfach) return kraftSchritt(step, position, sport);
+  const notiz = schrittNotiz(step, sport, imBlock);
+  if (sport === "swimming") return schwimmSchritt(step, position, einfach, notiz);
+  if (istKraftFamilie(sport) && !einfach) return kraftSchritt(step, position, sport, notiz);
   const mass = schrittMass(step, position);
   const { art } = ARTEN[sport] ?? ARTEN.other;
   const erstes = einfach ? { targetType: "OPEN" } : ziel(step, art);
@@ -484,7 +486,7 @@ function einzelSchritt(step: WatchSingleStep, position: string, sport: WatchSpor
   return {
     // Ein Dauerlauf ist kein Intervall: so heisst eine Belastung nur im Block.
     intensity: step.stepType === "interval" && !imBlock ? "ACTIVE" : INTENSITAET[step.stepType],
-    description: text(step.description, 512),
+    description: notiz,
     ...("sekunden" in mass
       ? { durationType: "TIME", durationValue: mass.sekunden }
       : { durationType: "DISTANCE", durationValue: mass.meter, durationValueType: "METER" }),
@@ -497,8 +499,8 @@ function einzelSchritt(step: WatchSingleStep, position: string, sport: WatchSpor
 
 /**
  * Die fertige Nutzlast. `einfach` ist der zweite Versuch nach einer Ablehnung:
- * dieselben Schritte ohne Zielbereiche und Uebungen und ohne alles, was nur aus
- * dem Schrittnamen gelesen ist.
+ * dieselben Schritte ohne Zielbereiche und Uebungen, ohne alles, was nur aus dem
+ * Schrittnamen gelesen ist, und ohne den Ablauf in der Beschreibung.
  */
 export function baueTraining(title: string, plan: WatchPlan, plannedWorkoutId: string, opts: { einfach?: boolean } = {}): Record<string, unknown> {
   const einfach = Boolean(opts.einfach);
@@ -532,7 +534,7 @@ export function baueTraining(title: string, plan: WatchPlan, plannedWorkoutId: s
       const block: Schritt = {
         type: "WorkoutRepeatStep",
         stepOrder,
-        description: text(s.description, 512),
+        description: blockNotiz(s.description),
         repeatType: "REPEAT_UNTIL_STEPS_CMPLT",
         repeatValue: s.iterations,
         // Beim Laufen und Radfahren gehoert auch die letzte Trabpause zum Plan;
@@ -561,8 +563,7 @@ export function baueTraining(title: string, plan: WatchPlan, plannedWorkoutId: s
   const einheit = /"(?:PACE_ZONE|FIXED_REPETITION)"/.test(JSON.stringify(segmente)) ? "METER" : null;
   return {
     workoutName: text(title, 80) ?? "Training",
-    // Der Rueckbezug auf die Planzeile (lib/uhr/garminGemeinsam.ts).
-    description: workoutMarker(plannedWorkoutId),
+    description: trainingsBeschreibung(plan, plannedWorkoutId, { ohneAblauf: einfach }),
     sport: gekoppelt ? "MULTI_SPORT" : segmente[0].art,
     // Die Bahnlaenge kennen wir nicht: ohne Angabe passt das Training in jedes
     // Becken. Pace und Abgangszeit rechnen wir in Metern, dann steht die
@@ -609,7 +610,7 @@ export function trainingVerluste(plan: WatchPlan): Verlust[] {
   return v;
 }
 
-/** Was fehlt, wenn dieselbe Einheit einfacher geht; null, wenn sie schon die einfachste ist. */
+/** Was dem Athleten im zweiten Versuch fehlt; null, wenn die Einheit weder Ziele noch Uebungen hat. */
 export function einfacherVerlust(plan: WatchPlan): Verlust | null {
   if (istKraftFamilie(plan.sport)) {
     return {

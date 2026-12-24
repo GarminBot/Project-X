@@ -87,12 +87,18 @@ const SCHWIMMEN = {
 
 // ── Die Nutzlast ────────────────────────────────────────────────────────────
 
-test("Laufen: Schritte durchnummeriert, Ziele in Garmins Einheiten, Marker auf die Planzeile", () => {
+const ABLAUF = `A  Einlaufen — 10 Min · Puls 120-140
+B  Hauptsatz — 4 ×
+     · Belastung: 800 m · Pace 4:00-4:30
+     · Erholung: 2 Min
+C  Auslaufen — 30 Sek · Watt 200-250`;
+
+test("Laufen: Schritte durchnummeriert, Ziele in Garmins Einheiten, Ablauf und Marker in der Beschreibung", () => {
   const t = baueTraining("Intervalle 4x800", LAUF, ID);
   assert.deepEqual(
     { ...t, segments: undefined },
     {
-      workoutName: "Intervalle 4x800", description: `Von deinem AI-Coach geplant. [ref:${ID}]`, sport: "RUNNING", poolLength: null, poolLengthUnit: null,
+      workoutName: "Intervalle 4x800", description: `${ABLAUF}\n\nVon deinem AI-Coach geplant. [ref:${ID}]`, sport: "RUNNING", poolLength: null, poolLengthUnit: null,
       workoutProvider: "Sniixx Coach", workoutSourceId: "Sniixx Coach", isSessionTransitionEnabled: false, segments: undefined,
     },
   );
@@ -104,7 +110,7 @@ test("Laufen: Schritte durchnummeriert, Ziele in Garmins Einheiten, Marker auf d
   assert.deepEqual({ ...block, steps: undefined }, { type: "WorkoutRepeatStep", stepOrder: 2, description: "Hauptsatz", repeatType: "REPEAT_UNTIL_STEPS_CMPLT", repeatValue: 4, skipLastRestStep: false, steps: undefined });
   assert.deepEqual(block.steps, [
     // 4:30/km ist die langsamere Pace und damit der UNTERE Wert in m/s.
-    { type: "WorkoutStep", stepOrder: 3, intensity: "INTERVAL", description: null, durationType: "DISTANCE", durationValue: 800, durationValueType: "METER", targetType: "PACE", targetValueLow: 3.7037, targetValueHigh: 4.1667 },
+    { type: "WorkoutStep", stepOrder: 3, intensity: "INTERVAL", description: "Belastung", durationType: "DISTANCE", durationValue: 800, durationValueType: "METER", targetType: "PACE", targetValueLow: 3.7037, targetValueHigh: 4.1667 },
     { type: "WorkoutStep", stepOrder: 4, intensity: "RECOVERY", description: null, durationType: "TIME", durationValue: 120, targetType: "OPEN" },
   ]);
   assert.equal(aus.stepOrder, 5);
@@ -129,6 +135,17 @@ test("Kraft: Uebung, Wiederholungen und Gewicht; die Pause zwischen zwei Uebunge
   assert.doesNotMatch(einfach, /exercise|weight|REPS/);
   assert.match(einfach, /Bankdrücken 8 Wdh\./);
   assert.equal(einfacherVerlust(KRAFT).art, "uebung");
+});
+
+test("der Abschnitt traegt Name und Ausfuehrung, aber aus dem Hinweis wird nie eine Vorgabe", () => {
+  const kraft = (mehr) => schritte(baueTraining("K", { sport: "strength", steps: [{ kind: "single", stepType: "interval", durationMinutes: 1, ...mehr }] }, ID))[0];
+  const satz = kraft({ description: "Kniebeuge 55 kg", uebung: "Kniebeuge", hinweis: "2 Wdh. in Reserve" });
+  assert.equal(satz.description, "Kniebeuge 55 kg - 2 Wdh. in Reserve");
+  assert.deepEqual([satz.durationType, satz.durationValue, satz.weightValue], ["TIME", 60, 55]);
+  const rad = (mehr) => schritte(baueTraining("R", { sport: "cycling", steps: [{ kind: "single", stepType: "interval", durationMinutes: 5, target: { type: "power", min: 200, max: 220 }, ...mehr }] }, ID))[0];
+  assert.equal(rad({ uebung: "Antritt 30-95 U/min" }).description, "Antritt 30-95 U/min");
+  assert.equal(rad({ uebung: "Antritt 30-95 U/min" }).secondaryTargetType, undefined, "30-95 waere als Vorgabe ein Dauerpiepton");
+  assert.equal(schritte(baueTraining("S", { sport: "swimming", steps: [{ kind: "single", stepType: "interval", durationMinutes: 0.5, uebung: "Sprint" }] }, ID))[0].description, "30 s Sprint");
 });
 
 test("die Uebungsnamen, die Garmins Liste nicht kennt, sind ersetzt", () => {
@@ -390,13 +407,13 @@ test("Grenzfaelle: ein Block mit einer Runde, zu viele Schritte, keine Schritte,
   assert.throws(() => baueTraining("X", { sport: "running", steps: [{ kind: "single", stepType: "interval" }] }, ID), /Schritt 1/);
   const lang = baueTraining("t".repeat(200), { sport: "running", steps: [s({ description: "d".repeat(900), target: { type: "power", min: 0, max: 200 } })] }, ID);
   assert.equal(lang.workoutName.length, 80);
-  assert.equal(schritte(lang)[0].description.length, 512);
+  assert.equal(schritte(lang)[0].description, `${"d".repeat(196)} ...`);
   assert.equal(schritte(lang)[0].targetType, "OPEN", "ein Ziel mit 0 laesst den Schritt nicht scheitern");
   assert.equal(einfacherVerlust({ sport: "running", steps: [s()] }), null, "ohne Ziele gibt es nichts wegzulassen");
   // Ein Emoji genau auf der Grenze faellt ganz weg, nicht halb.
-  const emoji = baueTraining("t".repeat(79) + "🏊", { sport: "running", steps: [s({ description: "d".repeat(511) + "🏊" })] }, ID);
+  const emoji = baueTraining("t".repeat(79) + "🏊", { sport: "running", steps: [s({ description: "d".repeat(195) + "🏊".repeat(5) })] }, ID);
   assert.equal(emoji.workoutName, "t".repeat(79));
-  assert.equal(schritte(emoji)[0].description, "d".repeat(511));
+  assert.equal(schritte(emoji)[0].description, `${"d".repeat(195)} ...`);
   // Die Pause, die nach einem Block im Becken einzeln steht, zaehlt mit: 25 Bloecke zu drei, 24 Pausen, einmal Ausschwimmen.
   const block = { kind: "repeat", iterations: 2, steps: [{ kind: "single", stepType: "interval", distanceMeters: 50 }, { kind: "single", stepType: "rest", durationMinutes: 0.25 }] };
   const becken = (n) => baueTraining("X", { sport: "swimming", steps: [...Array(n).fill(block), { kind: "single", stepType: "cooldown", distanceMeters: 100 }] }, ID);
@@ -569,6 +586,22 @@ test("lehnt Garmin gerade ALLES ab, gilt das alte Training nicht als geloescht",
   gesperrt = false;
   assert.deepEqual(await gw.pushWorkoutToWatch(userId, n), { ok: true });
   assert.deepEqual(aufDerUhr(g), [[heute, "Lauf"]]);
+});
+
+test("am Ablauf in der Beschreibung scheitert kein Training: lehnt Garmin ihn ab, geht die Einheit ohne ihn", async (t) => {
+  const userId = await konto(t);
+  const g = garmin(t, {
+    stoere: (name, _mal, _tu, rumpf) =>
+      name === "POST /workoutportal/workout/v2" && rumpf.description.includes("\n") ? Response.json({ errorMessage: "invalid description" }, { status: 400 }) : null,
+  });
+  // Ohne Ziele gibt es sonst nichts wegzulassen: frueher blieb es hier bei einem Versuch.
+  const r = await zeile(userId, { watchPlan: { sport: "running", steps: [{ kind: "single", stepType: "interval", durationMinutes: 30, uebung: "Dauerlauf" }] } });
+  assert.deepEqual(await gw.pushWorkoutToWatch(userId, r), { ok: true });
+  assert.deepEqual(aufDerUhr(g), [[heute, "Lauf"]]);
+  const [w] = g.trainings.values();
+  assert.equal(w.description, gw.workoutMarker(r.id));
+  assert.equal(w.segments[0].steps[0].description, "Dauerlauf", "der Text im Abschnitt bleibt");
+  assert.equal(g.log.filter((x) => x === "POST /workoutportal/workout/v2").length, 2);
 });
 
 test("lehnt Garmin die Ziele ab, kommt die Einheit ohne sie — und der Athlet erfaehrt es", async (t) => {

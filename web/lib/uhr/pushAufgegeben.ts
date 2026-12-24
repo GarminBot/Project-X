@@ -24,6 +24,7 @@
 import type { WatchPlan, WatchSingleStep, WatchStep } from "@/db/schema";
 import { getPlannedWorkoutNurNachId, updateWatchPushResult, WATCH_PUSH_MAX_VERSUCHE } from "../repo";
 import { abschnitte, teilName } from "./koppel";
+import { blockNotiz, schrittTeile } from "./schrittText";
 import { uhrTestOhneZiel } from "./testZiel";
 
 /** Die Schritte, wie sie auf die Uhr gehen: ein Test ohne Zielwert (lib/uhr/testZiel.ts). */
@@ -74,10 +75,12 @@ const SCHRITT_NAME: Record<WatchSingleStep["stepType"], string> = {
 
 function schrittZeile(s: WatchStep): string[] {
   if (s.kind === "repeat") {
-    return [`${s.iterations}× ${s.description?.trim() ? `${s.description.trim()} ` : ""}{`, ...s.steps.map((e) => `   ${schrittZeile(e)[0]}`), "}"];
+    const name = blockNotiz(s.description);
+    return [`${s.iterations}× ${name ? `${name} ` : ""}{`, ...s.steps.map((e) => `   ${schrittZeile(e)[0]}`), "}"];
   }
   const e = s as WatchSingleStep;
-  return [`${e.description?.trim() || SCHRITT_NAME[e.stepType] || e.stepType}: ${schrittMass(e)}${zielText(e)}`];
+  const text = schrittTeile(e);
+  return [`${text?.name ?? SCHRITT_NAME[e.stepType] ?? e.stepType}: ${schrittMass(e)}${zielText(e)}${text?.hinweis ? ` — ${text.hinweis}` : ""}`];
 }
 
 /** Die Schrittfolge als Liste — rein, fuer den Test. */

@@ -276,6 +276,21 @@ function aufbauWorte(a: Aufbau): string[] {
 }
 
 /**
+ * Derselbe Aufbau als reiner Text, fuer die Beschreibung des Trainings auf der Uhr
+ * (lib/uhr/garminGemeinsam.ts). Ist er laenger als `max`, fallen zuerst die
+ * Hinweise weg — sie stehen am einzelnen Schritt —, dann ganze Zeilen am Ende.
+ */
+export function ablaufText(a: Aufbau, max: number): string {
+  const text = (x: Aufbau) => aufbauWorte(x).join("\n").replaceAll("**", "");
+  const voll = text(a);
+  if (voll.length <= max) return voll;
+  const knapp = text({ ...a, bloecke: a.bloecke.map((b) => ({ ...b, text: null, zeilen: b.zeilen.map((z) => ({ ...z, hinweis: null })) })) });
+  if (knapp.length <= max) return knapp;
+  const schnitt = knapp.slice(0, max - 4);
+  return `${schnitt.slice(0, schnitt.lastIndexOf("\n"))}\n...`;
+}
+
+/**
  * Eine Einheit in ihren Teilen — fuer eine Anzeige mit eigenem Layout, das
  * Widget der Sync-App (lib/widgetDaten.ts). Dieselben Fakten wie die kurze
  * Zeile von einheitNachricht, nur nicht zu einer Zeile zusammengesetzt:

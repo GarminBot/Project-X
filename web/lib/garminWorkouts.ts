@@ -24,7 +24,7 @@ import {
   type WorkoutStepTarget,
 } from "garmin-connect-sdk";
 import type { GarminConnectSDK } from "garmin-connect-sdk";
-import type { WatchPlan, WatchSingleStep, WatchStep, WatchStepTarget } from "@/db/schema";
+import type { WatchPlan, WatchSingleStep, WatchSport, WatchStep, WatchStepTarget } from "@/db/schema";
 import { isSdkNativeSport, resolveGarminSportType } from "./garminSportTypes";
 import { bereichereKraftPayload, istKraftFamilie, kraftVerluste } from "./uhr/garminKraft";
 import { GarminApiFehler } from "./garmin";
@@ -60,10 +60,10 @@ import {
   paceMinPerKmToMps,
   pruefeBlock,
   schrittMass,
-  WORKOUT_MARKER,
-  workoutMarker,
+  trainingsBeschreibung,
   type UhrZugang,
 } from "./uhr/garminGemeinsam";
+import { blockNotiz, schrittNotiz } from "./uhr/schrittText";
 import { beschaffeStruktur, schwellenLage } from "./uhr/struktur";
 import { uhrNachbesserungNoetig } from "./uhr/strukturPruefung";
 import { merkeUhrFehlschlag } from "./uhr/pushAufgegeben";
@@ -84,30 +84,32 @@ function buildWorkoutTarget(roh: WatchStepTarget | undefined): WorkoutStepTarget
   };
 }
 
-function buildExecutableStep(step: WatchSingleStep, position: string): WorkoutExecutableStepInput {
+function buildExecutableStep(step: WatchSingleStep, position: string, sport: WatchSport, imBlock: boolean): WorkoutExecutableStepInput {
   const mass = schrittMass(step, position);
+  const notiz = schrittNotiz(step, sport, imBlock);
   return {
     type: step.stepType,
     // Auf der Uhr sichtbarer Schritt-Name — bei Kraft-Schritten die Übung
     // ("Plank"), bei Laufschritten optionale Anweisung. Nativ vom SDK
     // unterstützt (WorkoutExecutableStepInput.description).
-    ...(step.description?.trim() ? { description: step.description.trim() } : {}),
+    ...(notiz ? { description: notiz } : {}),
     ...("sekunden" in mass ? { durationSeconds: mass.sekunden } : { distanceMeters: mass.meter }),
     target: buildWorkoutTarget(step.target),
   };
 }
 
-function buildWorkoutStep(step: WatchStep, position: string): WorkoutStepInput {
+function buildWorkoutStep(step: WatchStep, position: string, sport: WatchSport): WorkoutStepInput {
   if (step.kind === "repeat") {
     pruefeBlock(step, position);
+    const notiz = blockNotiz(step.description);
     return {
       type: "repeat",
-      ...(step.description?.trim() ? { description: step.description.trim() } : {}),
+      ...(notiz ? { description: notiz } : {}),
       iterations: step.iterations,
-      steps: step.steps.map((child, i) => buildExecutableStep(child, `${position}.${i + 1}`)),
+      steps: step.steps.map((child, i) => buildExecutableStep(child, `${position}.${i + 1}`, sport, true)),
     };
   }
-  return buildExecutableStep(step, position);
+  return buildExecutableStep(step, position, sport, false);
 }
 
 // Best-effort Gesamtdauer für estimatedDurationSeconds — nur zeitbasierte
@@ -153,6 +155,8 @@ export async function buildCreateWorkoutInput(
      * Zeitschritte mit Notiz.
      */
     katalog?: boolean;
+    /** Ebenfalls nur im zweiten Versuch false. Die Ziele bleiben auf diesem Weg, der Ablauf in der Beschreibung faellt weg. */
+    ziele?: boolean;
   },
 ): Promise<WorkoutCreateRequest> {
   const estimatedDurationSeconds = estimateDurationSeconds(plan.steps);
@@ -165,12 +169,13 @@ export async function buildCreateWorkoutInput(
     // nur der Abgleich ueber die IDs, und der versagt genau bei den Leichen,
     // deren ID wir verloren haben. Die Beschreibung kommt bei jeder
     // Kalender-Abfrage kostenlos mit (SDK: workoutSummarySchema.description).
-    description: plannedWorkoutId ? workoutMarker(plannedWorkoutId) : WORKOUT_MARKER,
+    // Davor steht der Ablauf zum Lesen.
+    description: trainingsBeschreibung(plan, plannedWorkoutId, { ohneAblauf: opts?.katalog === false || opts?.ziele === false }),
     // Für Nicht-SDK-Sportarten ist "running" nur ein Platzhalter, damit
     // buildWorkoutPayload die Schritt-Struktur baut — der sportType wird
     // direkt danach ersetzt, bevor irgendetwas an Garmin geht.
     sport: isSdkNativeSport(plan.sport) ? plan.sport : "running",
-    steps: plan.steps.map((step, i) => buildWorkoutStep(step, `Schritt ${i + 1}`)),
+    steps: plan.steps.map((step, i) => buildWorkoutStep(step, `Schritt ${i + 1}`, plan.sport)),
     ...(estimatedDurationSeconds > 0 ? { estimatedDurationSeconds } : {}),
   };
   if (isSdkNativeSport(plan.sport)) return typedInput;
@@ -480,15 +485,16 @@ async function pushWorkoutOhneSperre(
       // ZWEITER VERSUCH, EINFACHER. Lehnt Garmin die Nutzlast ab, geht dieselbe
       // Einheit einmal ohne das, woran es am ehesten liegt: beim alten Weg der
       // Uebungskatalog (dessen Form ist inoffiziell belegt), beim offiziellen
-      // auch die Zielbereiche. Lieber das auf der Uhr als gar nichts, und der
-      // Athlet erfaehrt, was fehlt. Bei einer Ablehnung ist nichts angelegt
-      // worden — kein Doppel moeglich.
+      // auch die Zielbereiche, auf beiden der Ablauf in der Beschreibung.
+      // Lieber das auf der Uhr als gar nichts, und der Athlet erfaehrt, was
+      // fehlt. Bei einer Ablehnung ist nichts angelegt worden — kein Doppel
+      // moeglich.
       const ohne = kraft && istAblehnung(err) ? { katalog: false } : istAblehnung(err) ? { ziele: false } : null;
-      const verlust = ohne ? uhr.einfacher(abbildung.plan) : null;
-      if (!ohne || !verlust) throw err;
+      if (!ohne) throw err;
       console.warn(`pushWorkoutOhneSperre: Garmin lehnt "${workout.title}" ab (${err instanceof Error ? err.message : err}) — zweiter Versuch einfacher.`);
       angelegt = await uhr.anlegen(await uhr.baue(workout.title, abbildung.plan, workout.id, ohne));
-      zusatz.push(verlust);
+      const verlust = uhr.einfacher(abbildung.plan);
+      if (verlust) zusatz.push(verlust);
     }
     // DIE KENNUNG SPEICHERN, BEVOR DAS TRAINING AUF DEN TAG KOMMT (22.12.2026).
     // Bricht der Lauf zwischen Einplanen und Speichern hart ab, laege sonst ein
