@@ -830,7 +830,7 @@ export function renderZonenZeile(
   const kennung = [datum, titel].filter(Boolean).join(", ");
   // KEIN abgeleiteter Locker-Anteil mehr — siehe der Kommentar oben.
   const zusatz = einheit ? ` ${einheit} (Garmins Geraeteeinteilung)` : " Min (Garmins Geraeteeinteilung, nicht LIT/HIT nach Abschnitt 2)";
-  return `- Garmin-Zonen letzte Einheit${kennung ? ` (${kennung})` : ""}: ${teile.join(", ")}${zusatz}`;
+  return `- Garmin-Zonen${kennung ? ` (${kennung})` : ""}: ${teile.join(", ")}${zusatz}`;
 }
 
 /**

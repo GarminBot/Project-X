@@ -134,7 +134,8 @@ test("jede Einheit laesst sich nachsehen: nach Tag, mit der zweiten des Tages, u
     einheit(1, "2026-12-20", { trittfrequenz: 160 }),
     einheit(2, "2026-12-26", { trittfrequenz: 170, bodenkontaktMs: 240 }, { startedAt: "2026-12-26 07:00:00" }),
     einheit(3, "2026-12-26", null, { type: "Kraft", distanceKm: 0, startedAt: "2026-12-26 18:00:00", createdAt: new Date(Date.now() - 60_000) }),
-    einheit(4, "2026-12-27", { trittfrequenz: 172 }),
+    // Das Tempo der App, nicht 50 gerundete Minuten durch 10 km.
+    einheit(4, "2026-12-27", { trittfrequenz: 172 }, { avgPaceMinPerKm: 5.05 }),
   ]);
   const frage = (category, mehr) => executeLiveGarminTool(userId, { category, ...mehr });
   const alt = await frage("activity_extra", { date: "2026-12-20" });
@@ -143,7 +144,7 @@ test("jede Einheit laesst sich nachsehen: nach Tag, mit der zweiten des Tages, u
   assert.match(neu, /"Lauf 2"[^]*Ø 170 Schritte\/min[^]*hat die Uhr für diese Einheit nicht geschickt[^]*Am selben Tag auch:\n- 2026-12-26: Lauf 3 \(Kraft, 50 Min\) \[activityId 3\]$/);
   assert.match(await frage("activity_extra", { activityId: 3 }), /"Lauf 3"[^]*keine Messwerte aufgezeichnet\.$/, "eine genannte Einheit bringt die andere nicht mit");
   const verlauf = await frage("progress", { date: "2026-12-27", days: 30 });
-  assert.match(verlauf, /neueste zuerst:\n2026-12-27 [^\n]*172 [^\n]*\n2026-12-26 [^\n]*Bodenkontakt 240 ms\n2026-12-20 [^\n]*160 /);
+  assert.match(verlauf, /neueste zuerst:\n2026-12-27 [^\n]*5:03\/km[^\n]*172 [^\n]*\n2026-12-26 [^\n]*Bodenkontakt 240 ms\n2026-12-20 [^\n]*160 /);
 });
 
 test("R-143: ist die Nacht noch nicht ganz da, steht das neben jedem ihrer Werte", async (t) => {

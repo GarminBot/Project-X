@@ -1316,6 +1316,7 @@ export async function getEinheitenMitWerten(userId: string, von: string, bis: st
       distanceKm: t.distanceKm,
       durationMin: t.durationMin,
       avgHr: t.avgHr,
+      avgPaceMinPerKm: t.avgPaceMinPerKm,
       avgWatts: t.avgWatts,
       garminDetail: sql<GarminActivityDetail | null>`${t.garminDetail} - '{runden,rundenMehr,phasen,kraftSaetze,zonenMinuten,leistungsZonenMinuten}'::text[]`,
     })

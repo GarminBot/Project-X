@@ -5616,5 +5616,5 @@ Fynn: «der coach soll alles sehen, auch zum beispiel die strittfrequenz etc... 
 - **Nebenbei behoben:** Die Liste der Einheiten lud für die neusten 20 die Messreihen je Sekunde mit, rund 92 KB je Einheit über den offiziellen Weg. Niemand las sie dort. Und beim Laufen hiess die Schrittfrequenz «Trittfrequenz».
 - **Mit Absicht nicht gebaut:** keine neue Ansicht in der App, verlangt war nur der Coach. Der alte Passwort-Weg bekommt nichts mehr dazu, er fällt im Januar weg. Die Temperatur des Uhrsensors fehlt weiter (R-153).
 - **Gibt Garmin nicht her:** Stamina, Performance Condition, Schweissverlust und der Ausführungswert stehen nicht in der Datei; Training Readiness, Trainingsstatus, Prognosen und Rekorde nicht in der Schnittstelle. Der Coach sagt das, statt zu raten.
-- **Geprüft:** 17 Gegenproben, alle rot. Volle Suite, `tsc` und ESLint siehe Squash-Nachricht.
+- **Geprüft:** 18 Gegenproben, alle rot. Volle Suite, `tsc` und ESLint siehe Squash-Nachricht.
 - **Nicht verifiziert:** Welche der neuen Werte Fynns Uhr wirklich schreibt, zeigt erst die nächste Einheit. Frühere lassen sich nicht nachfüllen, die Datei gibt es nur einmal. Und kein Lauf mit einem echten Modell.

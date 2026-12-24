@@ -42,7 +42,7 @@ export type WerteEinheit = {
 };
 
 /** Eine Einheit, die sich mit anderen vergleichen laesst. */
-export type VergleichsEinheit = WerteEinheit & { date: string; distanceKm: number; durationMin: number; avgHr?: number | null };
+export type VergleichsEinheit = WerteEinheit & { date: string; distanceKm: number; durationMin: number; avgHr?: number | null; avgPaceMinPerKm?: number | null };
 
 export const OHNE_SOLL =
   "Für Bodenkontakt, Schrittlänge, vertikale Bewegung, Links-rechts-Verteilung und Atmung gibt es kein Soll: nenn sie, wenn sie etwas erklären, und vergleich sie nur mit seinen eigenen, ähnlich schnellen Einheiten.";
@@ -322,7 +322,9 @@ export function verlaufZeilen(a: { type: string; workoutSeries?: WorkoutVerlauf 
 
 // ── GEGEN SEINE EIGENEN EINHEITEN ───────────────────────────────────────────
 
-const tempoVon = (a: VergleichsEinheit): number | null => (a.distanceKm > 0 && a.durationMin > 0 ? a.durationMin / a.distanceKm : null);
+/** Das Tempo, das auch die App zeigt. Selbst gerechnet nur ohne eines: die Dauer ist auf Minuten gerundet. */
+const tempoVon = (a: VergleichsEinheit): number | null =>
+  a.distanceKm > 0 ? a.avgPaceMinPerKm || (a.durationMin > 0 ? a.durationMin / a.distanceKm : null) : null;
 
 /** Mehrere Einheiten im Schnitt: "5:21/km, Ø Puls 148, 168 Schritte/min, Bodenkontakt 251 ms, ...". */
 function mittelText(liste: VergleichsEinheit[]): string {
@@ -332,7 +334,7 @@ function mittelText(liste: VergleichsEinheit[]): string {
   const frequenz = schnitt(liste.map((x) => x.garminDetail?.trittfrequenz));
   const links = schnitt(liste.map((x) => x.garminDetail?.balanceLinksPct), 1);
   return [
-    mitWeg.length > 0 ? formatTempo(summe(mitWeg.map((x) => x.durationMin)) / summe(mitWeg.map((x) => x.distanceKm)), typ) : "",
+    mitWeg.length > 0 ? formatTempo(summe(mitWeg.map((x) => (tempoVon(x) ?? 0) * x.distanceKm)) / summe(mitWeg.map((x) => x.distanceKm)), typ) : "",
     puls != null ? `Ø Puls ${puls}` : "",
     frequenz != null ? frequenzText(frequenz, typ) : "",
     schrittText(schrittMittel(liste.map((x) => x.garminDetail))),
