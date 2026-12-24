@@ -5618,3 +5618,58 @@ Fynn: «der coach soll alles sehen, auch zum beispiel die strittfrequenz etc... 
 - **Gibt Garmin nicht her:** Stamina, Performance Condition, Schweissverlust und der Ausführungswert stehen nicht in der Datei; Training Readiness, Trainingsstatus, Prognosen und Rekorde nicht in der Schnittstelle. Der Coach sagt das, statt zu raten.
 - **Geprüft:** 18 Gegenproben, alle rot. Volle Suite, `tsc` und ESLint siehe Squash-Nachricht.
 - **Nicht verifiziert:** Welche der neuen Werte Fynns Uhr wirklich schreibt, zeigt erst die nächste Einheit. Frühere lassen sich nicht nachfüllen, die Datei gibt es nur einmal. Und kein Lauf mit einem echten Modell.
+
+
+## 24.12.2026 — Gespräch und Glaubwürdigkeit, Pakete 2, 3, 7 und 8, Messgrössen (Zweig `faden`, live über `gespraech-2-8`)
+
+Fynn: «mach über nacht alles fertig», danach «weiter». Damit sind alle neun Pakete des Auftrags gebaut, F-01 bis F-24 laufen als Tests, und die Messgrössen stehen auf /admin/technik. Regelnummern hier wie im Repo (Fynns Nummern ab R-69 plus 13).
+
+- **Paket 2, ein Coach in allen Nachrichten (R-141, R-151):** Chat, Morgengruss, Nachricht nach dem Training, Alarm, Geburtstag und Willkommen teilen den Kern-Prompt, die letzten zehn Beiträge und den Faden. Was in den letzten sechs Stunden besprochen wurde, wiederholt keine automatische Nachricht. Dieselbe Frage kommt höchstens einmal am Tag und ruht nach zwei Tagen (`lib/engines/frageTor.ts`).
+- **Paket 3, ein Zahlensystem für die Erholung (R-142):** Startseite, Chat, /status, Morgengruss und Zweitmeinung rechnen denselben Wert über dasselbe Fenster. Werte der Uhr (Bereitschaft, Body Battery, Erholungszeit, Status) nennt der Coach nur auf Frage und gekennzeichnet. Das kehrt Fynns Wunsch vom 03.08.2026 um, die Zahlen direkt von der Uhr zu zeigen.
+- **Paket 7, eine Bitte ändert nur, worum er gebeten hat (R-148 bis R-150):** Tauschen, Tageszeit wechseln und ein einzelnes Feld ändern sind eigene Aktionen. Muss eine Einheit weichen, von der er nicht sprach, fragt der Coach zuerst. Eine Grösse führt, jede weitere Zahl heisst «zur Kontrolle», und eine Kadenz-Zahl steht nur da, wenn die Kadenz bei uns ankommt.
+- **Paket 8, Hinweise und Ton (R-151, R-152):** derselbe Hinweis höchstens einmal pro Woche, die Lastprüfung nur neben einer Planänderung, kein Zweifel an seinem Gefühl. Eine reine Frage ändert nichts am Plan.
+- **Messgrössen:** neun je Kalenderwoche, gezählt an den gesendeten Nachrichten und mit denselben Regeln, die vor dem Senden prüfen (`lib/messgroessen.ts`). An Fynns Ausgangswert geeicht: «Athlet muss nachfassen» ergibt für November und Dezember genau die sieben aus dem Auftrag. Eine Woche am Ziel zeigt sich frühestens eine Woche nach dem Livegang.
+
+**Was schon live war und jetzt behoben ist**
+
+- «Schieb X auf Samstag» löschte dort still, was schon stand, auch ein Vereinstraining. Eine neue Abendeinheit ersetzte still die ganztägige des Tages.
+- Fehlende Erholung zählte in der Belastbarkeit als 0.
+- Startseite und Chat rechneten die Erholung mit 7 und mit 60 Tagen: an 49 von 232 echten Tagen eine andere Stufe.
+- Lag eine Einheit aus zwei Quellen vor, zählten ihre Minuten im Kontext doppelt.
+- Antwortete der Wetterdienst nicht, standen erfundene 20 Grad im Kontext, für einen unbekannten Ort das Wetter von Zürich. In drei Monaten kam das bei niemandem an.
+- «Trainingshintergrund» galt als Schienbein und «Brustgurt» als Brust.
+- Die Schlaf-Korrektur riet nach einer Stunde mehr Schlaf, das Training «eine Stufe ambitionierter» anzugehen: ein fest geschriebener Text ohne Blick auf die Erholung, in drei Monaten zweimal gesendet. Jetzt steht dort die gerechnete Erholung mit dem neuen Wert, oder nichts.
+- Der Essensplan kannte das Gespräch nicht und prüfte seinen Text nicht. In einem von 62 Plänen stand «今天» mitten im Satz, sechs Tagesfokusse rieten zum Schlafen. Jetzt bekommt er die letzten Nachrichten, und fremde Schriftzeichen heissen neuer Entwurf.
+
+Die letzten beiden fand kein Test und keine Probe, sondern der zweite Durchgang durch den Auftrag, Satz für Satz gegen das Gebaute: Beide Stellen schreiben an den Athleten, laufen aber nicht über die gemeinsamen Schreiber.
+
+**Probe mit dem echten Modell** (erfundene Athletin, 49 Chat-Antworten, 13 automatische Nachrichten und 2 Essenspläne, alle gelesen). Nach rund 8000 grünen Tests zeigte sie zwölf Dinge, die kein Test gesehen hatte:
+
+- Der Coach tauschte zwei Einheiten, ohne zu fragen: über einen zweiten Werkzeugaufruf an der Regel vorbei. Verglichen wird jetzt der Plan vor und nach dem ganzen Aufruf (`verdraengt`, `lib/planTausch.ts`), nicht mehr die einzelne Aktion.
+- Zum Wochenumfang standen zwei verschiedene Zahlen im selben Kontext.
+- Die Kennzeichnung eines Uhrwerts stand doppelt da, wenn der Coach sie mit eigenen Worten schon gesagt hatte.
+- Auf die Frage nach dem Modell antwortete er schnippisch. Er sagt jetzt freundlich, dass er eine KI ist, und nennt keinen Anbieter.
+- Das erfundene Wetter (oben).
+- Späte Morgenberichte entschuldigten sich, oft mit einem erfundenen Grund, in echten Nachrichten rund 40-mal seit Ende Oktober. Im Prompt stand das Verbot direkt neben der Aufforderung, notfalls kurz darauf einzugehen. Gestrichen ist die Aufforderung.
+- «Form -8, steigend, heute wird nichts gekürzt» ist auch eine Begründung für «bleibt wie geplant».
+- Bei einer Beschwerde stellte er bis zu drei Fragen auf einmal, gegen R-140. Unsere eigenen Texte zählten sie ihm auf (`lib/beschwerden.ts`, `lib/injuryTool.ts`, `lib/coach.ts`). Jetzt nennt ihm der Code genau die nächste, und stehen doch zwei da, schreibt er einmal neu (`mehrereZustandsfragen`). In echten Chat-Antworten betraf es 20 von 2120.
+- «Rund 10 Laufkilometer pro Woche» bei jemandem, der 32 läuft: Der Schnitt der Wettkampfprognose geht über 70 Tage, aufgezeichnet waren erst drei Wochen. Das galt für jede neue Athletin in den ersten zehn Wochen. Die Rechnung ist unverändert, der Satz nennt jetzt den Beginn der Aufzeichnung statt des Schnitts.
+- Der Essensplan erfuhr die Uhrzeit der Einheit nie und gab einer Schwelle um 17:30 das Frühstück «1–2 h vor dem Lauf».
+- «Morgen Schwelle: …» stand am Tag der Schwelle, auch in 5 von 62 echten Plänen (`fokusAmRichtigenTag`).
+- Das Wort «Nussallergie» zählte als Nuss und verwarf den Entwurf.
+
+**Zahlen aus echten Nachrichten** (3553 vom Coach, 2184 von Athleten, nur gelesen, ohne Strava)
+
+- «Früh ins Bett» 167-mal, davon 134-mal keine sieben Tage nach dem letzten Mal.
+- Gerätewerte ohne Frage: 85 Nachrichten.
+- 453 geplante Einheiten: 173 nannten eine Kadenz, angekommen war sie seit Ende Oktober in einer Aufzeichnung. 50 hatten zwei Zielgrössen ohne Kennzeichnung.
+- Ein Tausch ist selten: 41 Wünsche, etwas zu verschieben, 3 sprechen von einem Tausch.
+
+**Fund, nicht geändert:** Der Ruhepuls am Morgen ist vorläufig. Bei 41 von 216 Morgenberichten lag er mindestens drei Schläge über dem Endwert des Tages, und von 70 Berichten mit «Ruhepuls über der Norm» war es bei 25 am Abend weg. Sauber wäre, Morgenwert mit Morgenwert zu vergleichen. Das braucht eine Spalte und Fynns Ja.
+
+- **Geänderte bestehende Tests:** R-142 `garminBodyBattery`, `garminAktuell`, `garminTag`, `planGleichheit`, `sportReihenfolge`, `blockRegeln`, `morgenberichtNacht`, `datenquelleHinweis`; R-143 `essenUndLaenge` (eine späte Nachricht erwähnt er nicht mehr); R-148 `planSchreibwege`, `planAenderung`, `standardplanSaat`; R-149 `zielBaender`; R-150 `sessionVarianten`; dazu Ergänzungen in `liveAbruf`, `planProtokoll`, `planBefundeKontext`, `weatherTool`. Jeder prüfte die alte Regel oder ihren Wortlaut. Bei den Paketen 1 und 5 fehlten in der Liste: `uhrTraining` (bestätigt wird erst nach dem Zurücklesen), `massnahmeHorizont` (eine Aktion mehr), `merkPruefung` und `testOhneZiel` (je ein Beispiel mehr), `essAbsicht` und `phasenBehauptung` (Muster nicht mehr an der Reihenfolge der Gründe, jetzt auch `ausgabeFilter`).
+- **Geprüft:** volle Suite auf dem Endstand (697 Dateien, 8846 Tests; einer war rot, weil sein Muster an der Reihenfolge der Nachfass-Gründe hing, berichtigt und einzeln nachgeprüft), Website gebaut und alle 242 Tests grün, `tsc` und ESLint ohne Fehler. 337 absichtlich eingebaute Fehler, alle von einem Test bemerkt. Zufallsprobe: 420-mal dieselbe Änderung einmal durchgerechnet und einmal vom Werkzeug ausgeführt, jedes Mal gleich. Karte der Messgrössen im Browser angesehen (Laptop hell, Handy dunkel).
+- **Nicht verifiziert:** Das Zurücklesen des Trainings von der Uhr ist nur gegen Garmins Dokumentation gebaut. Und ob der Coach im Alltag so antwortet wie in der Probe, zeigen erst die Messgrössen.
+- **Bewusst so:** Die Nachricht nach dem Training bleibt auf MiniMax (#56), Fotos auf dem Bildmodell; «ein Modell je Gespräch» (R-141) gilt dort nicht. Bei Krankheit und Warnzeichen ruht die tägliche Frage nie, weil R-122 sie verlangt. Automatische Runden und KI-Apps fragen beim Tausch nicht nach.
+- **Widerspruch im Trainingsdokument:** Abschnitt 2.1 verlangt die Kadenz in jeder Einheit, R-150 schränkt das ein. Das Dokument ist nicht geändert.
+- **Offen:** Umschreibungen wie «gleichmaessig» in 58 von 685 geplanten Einheiten seit Oktober; Fynns Entscheid, ob die Rückfall-Regel (R-123) auch für Stellen gilt, die der Coach vor dem 24.12. freigegeben hat.
