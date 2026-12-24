@@ -254,6 +254,29 @@ test("Laufen: Einlaufen mit Puls, Intervalle als '6 ×' mit Erholungszeile, Haup
   assert.ok(a.bloecke.every((b) => b.zeilen.every((z) => z.video === null && z.suche === null)), "Laufen bekommt keine Uebungsvideos");
 });
 
+test("Ausdauer: der Name aus dem Feld uebung steht da, nicht «Belastung» — und nichts doppelt", () => {
+  // Rad, 18. bis 24.12.2026: das Modell schrieb den Namen in `uebung`, /plan zeigte "Belastung".
+  const a = baueAufbau({
+    sport: "cycling",
+    steps: [
+      { kind: "single", stepType: "warmup", durationMinutes: 10, uebung: "Einfahren", description: "locker treten" },
+      rep(4, [
+        iv("95-105 U/min, gleichmässig treten", 5, { uebung: "Kadenz-Block", hinweis: "gleichmässig treten" }),
+        { kind: "single", stepType: "recovery", durationMinutes: 3, uebung: "Frei rollen" },
+        iv(null, 1),
+      ]),
+      iv(null, 0.5, { uebung: "Sprint (maximal)" }),
+      { kind: "single", stepType: "cooldown", durationMinutes: 10, description: "Ausfahren" },
+    ],
+  });
+  assert.deepEqual(a.bloecke.map((b) => b.text), ["locker treten", null, "Sprint (maximal)", null], "der Titel steht schon darueber");
+  assert.deepEqual(knapp(a)[1].zeilen, [
+    ["Kadenz-Block", "5 Min", "95-105 U/min, gleichmässig treten"],
+    ["Frei rollen", "3 Min", null],
+    ["Belastung", "1 Min", null],
+  ]);
+});
+
 test("ein unplausibles Pulsziel steht nicht in der Anzeige, wenn es auch nicht auf die Uhr geht", () => {
   const a = baueAufbau({ sport: "running", steps: [iv(null, 40, { target: { type: "heart_rate", min: 3, max: 4 } })] });
   assert.equal(a.bloecke[0].vorgabe, "40 Min");
