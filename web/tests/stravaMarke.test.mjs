@@ -88,7 +88,7 @@ test("der Knopf ist Stravas Grafik in 48 px und fuehrt zu Stravas Anmeldung — 
   const i = seite.indexOf("src={STRAVA_GRAFIK.verbinden.src}");
   assert.ok(i > 0, "der offizielle Knopf fehlt auf /verbindungen");
   const anker = seite.slice(seite.lastIndexOf("<a ", i), i);
-  assert.match(anker, /href=\{p\.authorizeHref\}/, "der Knopf fuehrt nicht zur Anmeldung");
+  assert.match(anker, /href=\{anmelden\(p\.authorizeHref\)\}/, "der Knopf fuehrt nicht zur Anmeldung");
   assert.match(seite.slice(i, seite.indexOf("/>", i)), /className="block h-12 w-auto"/, "der Knopf ist nicht 48 px hoch");
   assert.doesNotMatch(seite, /#FC4C02/i, "der Nachbau im alten Orange steht noch da");
   assert.match(seite, /authorizeHref: "\/api\/connections\/strava\/authorize"/);

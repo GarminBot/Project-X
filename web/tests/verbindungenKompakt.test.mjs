@@ -163,7 +163,7 @@ test("Google: die Offenlegung steht im Weg zu Google — nicht in der Liste und 
   // Im Aufklapper zuerst die Offenlegung, dann der Knopf.
   const schritt = zeile.slice(zeile.indexOf("{offenlegung ? ("), zeile.indexOf(') : p.kind === "api-key" ? ('));
   const satzStelle = schritt.indexOf("{offenlegung}");
-  assert.ok(satzStelle > 0 && satzStelle < schritt.indexOf("href={p.authorizeHref}"), "der Knopf zu Google steht nicht hinter der Offenlegung");
+  assert.ok(satzStelle > 0 && satzStelle < schritt.indexOf("href={anmelden(p.authorizeHref)}"), "der Knopf zu Google steht nicht hinter der Offenlegung");
   // Der direkte Knopf (aktion) steht nur in Zeilen OHNE Aufklapper.
   assert.match(zeile, /\) : \(\s*<div className="[^"]*">\s*\{kopfZeile\}\s*\{aktion\}/);
   assert.equal(zeile.split("{aktion}").length - 1, 1);
@@ -174,7 +174,7 @@ test("Garmin offiziell: wer neu verbindet, bekommt kein Passwortfeld mehr", () =
   const beginn = s.indexOf('p.id === "garmin" && garminOffiziell ? (');
   assert.ok(beginn > 0, "der offizielle Weg ist kein eigener Zweig mehr");
   const zweig = s.slice(beginn, s.indexOf(") : (", beginn));
-  assert.match(zweig, /href=\{GARMIN_ANMELDEN\}[\s\S]*Weiter zu Garmin/);
+  assert.match(zweig, /href=\{anmelden\(GARMIN_ANMELDEN\)\}[\s\S]*Weiter zu Garmin/);
   assert.doesNotMatch(zweig, /<form|type="password"|connectGarminAction/);
   assert.doesNotMatch(s, /Stattdessen mit Benutzername/);
   // Wer die Seite noch offen hatte und das alte Formular abschickt, landet nicht bei Garmins Login.
