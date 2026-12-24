@@ -225,6 +225,14 @@ export const LAENGEN_TEXTE: Record<ReplyLength, string> = {
 export const PFLICHT_UNBERUEHRT = `Das aendert nur das WIE. Was du entscheidest, was du per Werkzeug ausfuehrst und was du ungefragt ansprechen musst, bleibt in jedem Auftreten gleich — eine Sicherheitsansage wird nie weggelassen, weil sie nicht ins Auftreten passt oder die Antwort sonst laenger wird.`;
 
 /**
+ * Sein Name, in jedem Aufruf, dessen Text beim Athleten landet (R-154). Die Gesundheitswarnung nimmt nur
+ * diesen Satz: dort soll der Ton gerade nicht wirken (tests/coachStilKanaele.test.mjs).
+ */
+export function namensSatz(stil: CoachStil): string {
+  return `Du heisst ${nameFuerStil(stil.style)} — sag das, wenn er dich fragt oder du dich vorstellst; sonst spielt der Name keine Rolle.`;
+}
+
+/**
  * Der Suffix-Block fuer den System-Prompt.
  *
  * Er gehoert in den SUFFIX und nicht in den Basisblock, weil auf dem
@@ -256,7 +264,7 @@ export function stilSuffix(stil: CoachStil): string {
   return `
 
 ## Wie du auftrittst
-Du heisst ${nameFuerStil(stil.style)} — sag das, wenn er dich fragt oder du dich vorstellst; sonst spielt der Name keine Rolle.
+${namensSatz(stil)}
 ${STIL_TEXTE[stil.style]}
 ${LAENGEN_TEXTE[stil.length]}
 ${PFLICHT_UNBERUEHRT}`;

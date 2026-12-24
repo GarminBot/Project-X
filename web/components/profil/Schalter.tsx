@@ -71,12 +71,24 @@ function Kaestchen({
   );
 }
 
-export function MorgenSchalter({ aktiv, zeit }: { aktiv: boolean; zeit: string }) {
+export function MorgenSchalter({
+  aktiv,
+  zeit,
+  spaetestens,
+  vorgabe,
+}: {
+  aktiv: boolean;
+  zeit: string;
+  /** Spätester Zeitpunkt, "" = Vorgabe. Ohne Angabe erscheint das Feld nicht (Einrichtung). */
+  spaetestens?: string;
+  vorgabe?: string;
+}) {
   const { zustand, fuehreAus } = useQuittung();
   const [an, setAn] = useState(aktiv);
   const [uhrzeit, setUhrzeit] = useState(zeit);
+  const [bis, setBis] = useState(spaetestens ?? "");
 
-  const sende = (neuAn: boolean, neuZeit: string) => {
+  const sende = (neuAn: boolean, neuZeit: string, neuBis = bis) => {
     const fd = new FormData();
     if (neuAn) fd.set("morningBriefingEnabled", "on");
     // Ein leeres Feld heisst hier "keine Untergrenze" und muss als solches
@@ -84,6 +96,7 @@ export function MorgenSchalter({ aktiv, zeit }: { aktiv: boolean; zeit: string }
     // <input type="time"> auf dem Handy kaum leeren lässt.
     if (neuZeit) fd.set("morningBriefingTime", neuZeit);
     else fd.set("clearMorningTime", "1");
+    if (spaetestens != null) fd.set("morningBriefingLatest", neuBis);
     fuehreAus(() => updateMorningBriefingAction(fd));
   };
 
@@ -125,7 +138,29 @@ export function MorgenSchalter({ aktiv, zeit }: { aktiv: boolean; zeit: string }
         </button>
       ) : null}
 
+      {spaetestens != null ? (
+        <label className="flex items-center gap-2 text-[13px] text-muted">
+          spätestens um
+          <input
+            type="time"
+            value={bis || vorgabe || ""}
+            onChange={(e) => {
+              setBis(e.target.value);
+              sende(an, uhrzeit, e.target.value);
+            }}
+            className="feld-klein w-auto"
+          />
+        </label>
+      ) : null}
+
       <Quittung zustand={zustand} />
+
+      {spaetestens != null ? (
+        <p className="w-full text-[12.5px] text-muted">
+          Die Nachricht wartet auf deine Nacht. Ist sie bis zu dieser Zeit nicht übertragen, kommt der Bericht ohne Schlafwerte, und
+          dein Coach reicht sie nach.
+        </p>
+      ) : null}
     </div>
   );
 }

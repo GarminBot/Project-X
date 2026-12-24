@@ -36,12 +36,20 @@
 // nicht final abgeschlossen, die Schlafdauer ist zu kurz, und vor
 // `nachtSchutzStunde` geht ohnehin nie etwas raus.
 //
+// VOLLSTAENDIGE NACHT ODER KEIN URTEIL (R-143, 23.12.2026). Der Bericht geht erst raus, wenn die
+// Nacht fertig ist, heute schon eine Aktivitaet eingetroffen ist (dann ist er wach) oder er
+// gesagt hat, dass die Uhr in der Nacht daneben lag. Spaetestens geht er zu `spaetestensMin`
+// (je Athlet, ohne Angabe wie bisher kurz vor Fensterende, also 11:00). `nacht` im Ergebnis sagt
+// dem Aufrufer, womit gesendet wird: bei "fehlt" und "unvollstaendig" steht kein Wert der Nacht im
+// Bericht, kein Urteil ueber die Erholung, und der Plan bleibt unveraendert (lib/briefing.ts).
+//
 // Beobachtet wird in athlete_profiles.wake_state (JSONB). Das kostet nichts:
 // der Hintergrund-Lauf kommt ohnehin regelmässig vorbei.
 
 import type { WakeState } from "@/db/schema";
 import { zonenTeile } from "@/lib/time";
 import { schlafGuete, teilscanVerdacht } from "./schlafGuete";
+import type { NachtStand } from "@/lib/nachtLage";
 
 export type WakeCheck = {
   /** Darf jetzt eine schlafbezogene Nachricht raus? */
@@ -50,6 +58,8 @@ export type WakeCheck = {
   grund: string;
   /** Neuer Zustand, den der Aufrufer speichern soll (null = unverändert). */
   neuerZustand: WakeState | null;
+  /** Was von der Nacht auf heute zu halten ist — auch, wenn gesendet werden darf (R-143). */
+  nacht: NachtStand;
   /**
    * Warnhinweis fuer die Nachricht, wenn der Wert NICHT bestaetigt final ist.
    *
@@ -67,7 +77,7 @@ export type WakeCheck = {
   fensterZu?: boolean;
 };
 
-export function pruefeAufwachen(params: {
+type WakeParameter = {
   /** Aktueller Schlafwert für heute, oder null wenn noch keiner da ist. */
   sleepHours: number | null;
   /**
@@ -154,7 +164,41 @@ export function pruefeAufwachen(params: {
    * "der Wert bewegt sich nicht mehr" ebenfalls nichts aus.
    */
   syncAlterMinuten?: number | null;
-}): WakeCheck {
+  /** Spaetester Zeitpunkt des Athleten in Minuten seit Mitternacht (null = Vorgabe, kurz vor Fensterende). */
+  spaetestensMin?: number | null;
+  /** Heute ist schon eine Aktivitaet eingetroffen: er ist wach, auf die Nacht wird nicht gewartet. */
+  aktivitaetHeute?: boolean;
+  /** Er hat gesagt, die Uhr lag in der Nacht daneben (lib/nachtMeldung.ts): es kommt keine Nacht mehr. */
+  ohneUhr?: boolean;
+};
+
+export function pruefeAufwachen(params: WakeParameter): WakeCheck {
+  const nacht = nachtFuerBericht(params);
+  return { ...pruefeZeitpunkt(params, nacht), nacht };
+}
+
+/**
+ * Der Stand der Nacht fuer den Bericht. Strenger als nachtStandAus (lib/nachtLage.ts), das nur die
+ * Tageszeilen kennt: hier zaehlt auch, ob das Nachtende zu heute gehoert und ob der Wert noch waechst.
+ */
+function nachtFuerBericht(p: WakeParameter): NachtStand {
+  const { sleepHours } = p;
+  if (sleepHours == null) return p.schlafSignalMoeglich || p.ohneUhr ? "fehlt" : "ohne-tracking";
+  if (p.schlafVonHand) return "fertig";
+  const guete = schlafGuete(p.sleepStatus);
+  if (guete === "vorlaeufig") return "unvollstaendig";
+  if (teilscanVerdacht({ stunden: sleepHours, status: p.sleepStatus, norm: p.schlafNormStunden ?? null }).verdacht) return "unvollstaendig";
+  const jetzt = p.jetzt ?? new Date();
+  const ende = p.sleepEndAt == null ? NaN : new Date(p.sleepEndAt).getTime();
+  // Ein Nachtende von einem anderen Tag gehoert nicht zu dieser Nacht.
+  if (Number.isFinite(ende)) return zonenTeile(ende, p.zeitzone).iso === p.todayIso && ende <= jetzt.getTime() ? "fertig" : "unvollstaendig";
+  if (guete === "final") return "fertig";
+  // Ohne Nachtende und ohne Bestaetigung bleibt die Naeherung: der Wert bewegt sich nicht mehr.
+  const seit = p.vorher?.date === p.todayIso && p.vorher.sleepHours === sleepHours ? (jetzt.getTime() - Date.parse(p.vorher.seenAt)) / 60_000 : 0;
+  return seit >= (p.stabilMinuten ?? 12) ? "fertig" : "unvollstaendig";
+}
+
+function pruefeZeitpunkt(params: WakeParameter, nacht: NachtStand): Omit<WakeCheck, "nacht"> {
   const { sleepHours, sleepStatus, vorher, todayIso, aktuelleStunde, wunschStunde, schlafSignalMoeglich } = params;
   const GEDULD_STUNDEN = params.geduldStunden ?? 3;
   const STABIL_AB_MINUTEN = params.stabilMinuten ?? 12;
@@ -203,8 +247,9 @@ export function pruefeAufwachen(params: {
         ? Date.parse(params.sleepEndAt)
         : params.sleepEndAt.getTime()
       : NaN;
-  const wachSeitMin =
-    Number.isFinite(endeMs) && sleepHours != null ? Math.max(0, (jetzt.getTime() - endeMs) / 60_000) : null;
+  // Das Nachtende muss zu HEUTE gehoeren: eines von gestern ist die Nacht davor (R-143, «Vortagswerte»).
+  const endeVonHeute = Number.isFinite(endeMs) && zonenTeile(endeMs, params.zeitzone).iso === todayIso;
+  const wachSeitMin = endeVonHeute && sleepHours != null ? Math.max(0, (jetzt.getTime() - endeMs) / 60_000) : null;
 
   // Von Hand genannt: fertig und wach (siehe Parameter). Nur mit Wert — ein
   // Morgen-Check ohne Schlafzahl sagt nichts ueber die Nacht.
@@ -212,11 +257,7 @@ export function pruefeAufwachen(params: {
   // Am Stueck geschrieben und das Nachtende ist HEUTE und lange genug her: die
   // Nacht ist fertig. Ein Nachtende von gestern zaehlt nicht — dann gehoert der
   // Wert nicht zu dieser Nacht.
-  const amStueckFertig =
-    params.nachtAmStueck === true &&
-    wachSeitMin != null &&
-    wachSeitMin >= WACH_MINUTEN &&
-    zonenTeile(endeMs, params.zeitzone).iso === todayIso;
+  const amStueckFertig = params.nachtAmStueck === true && wachSeitMin != null && wachSeitMin >= WACH_MINUTEN;
 
   const guete = schlafGuete(sleepStatus);
   const geraetSagtVorlaeufig = guete === "vorlaeufig";
@@ -345,7 +386,14 @@ export function pruefeAufwachen(params: {
   const endeZone = Number.isFinite(endeMs) ? zonenTeile(endeMs, params.zeitzone) : null;
   const endeMinHeute = endeZone && endeZone.iso === todayIso ? endeZone.minuten : null;
   const fensterStart = Math.max(untergrenzeMin, endeMinHeute ?? 0);
-  const fensterEnde = Math.max(MORGEN_ENDE_STUNDE * 60, fensterStart + FENSTER_STUNDEN * 60);
+  // Hat er selbst einen spaetesten Zeitpunkt gewaehlt, bleibt das Fenster danach noch offen: der
+  // Takt kommt alle zehn Minuten, und ein Fenster, das genau dann schliesst, verpasst den Bericht.
+  const spaetestensMin = params.spaetestensMin ?? null;
+  const fensterEnde = Math.max(
+    MORGEN_ENDE_STUNDE * 60,
+    fensterStart + FENSTER_STUNDEN * 60,
+    spaetestensMin != null ? spaetestensMin + LETZTE_CHANCE_MIN : 0,
+  );
   if (jetztMin > fensterEnde) {
     const hh = String(Math.floor(fensterEnde / 60) % 24).padStart(2, "0");
     const mm = String(fensterEnde % 60).padStart(2, "0");
@@ -384,8 +432,24 @@ export function pruefeAufwachen(params: {
   // waehrend er noch schlief, und ohne Schlaf. Fynn: "später die nachricht
   // bekommen dafür mit allen infos. So wie es vorher war." Nicht wieder kuerzen
   // ohne seinen Entscheid (REGELN.md, "Morgengruss: vollstaendig vor puenktlich").
+  //
+  // SEIN SPAETESTER ZEITPUNKT GEHT VOR (R-143): hat er einen gewaehlt, gilt genau der, nie vor
+  // seiner Wunschzeit. Ohne Angabe bleibt die Rechnung darueber, das ist 11:00.
   const geduldAbgelaufen =
-    jetztMin >= untergrenzeMin + GEDULD_STUNDEN * 60 && jetztMin >= fensterEnde - LETZTE_CHANCE_MIN;
+    spaetestensMin != null
+      ? jetztMin >= Math.max(untergrenzeMin, spaetestensMin)
+      : jetztMin >= untergrenzeMin + GEDULD_STUNDEN * 60 && jetztMin >= fensterEnde - LETZTE_CHANCE_MIN;
+
+  // ── Er ist nachweislich wach, und auf die Nacht zu warten bringt nichts ──
+  //
+  // Eine Aktivitaet von heute ist eingetroffen, oder er hat gesagt, dass die Uhr daneben lag. Mit
+  // fertiger Nacht ist das ein normaler Bericht, sonst einer ohne Nachtwerte (siehe `nacht`).
+  if (params.aktivitaetHeute) {
+    return { bereit: true, grund: `Heute ist schon eine Aktivitaet da — ${nacht === "fertig" ? "die Nacht ist fertig" : "Bericht ohne die Nacht"}.`, neuerZustand };
+  }
+  if (params.ohneUhr && sleepHours == null) {
+    return { bereit: true, grund: "Er hat gesagt, dass die Uhr in der Nacht daneben lag — Bericht ohne die Nacht.", neuerZustand };
+  }
 
   // ── Regel 2: Schlafwert muss da und fertig sein ──────────────────────────
   if (sleepHours == null) {

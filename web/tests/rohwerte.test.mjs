@@ -17,7 +17,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { rohwerteZeilen, fehlendeNachtwerteZeile } from "../lib/briefing.ts";
+import { rohwerteZeilen, fehlendeNachtwerteZeile, OHNE_NACHT_ZEILE } from "../lib/briefing.ts";
 
 /** Fuenf Vergleichstage sind das Minimum fuer eine "Norm" — darunter gibt es keine. */
 const basis = (werte) => werte.map((w) => ({ sleepHours: w.s, restingHr: w.r, hrv: w.h }));
@@ -222,7 +222,9 @@ test("fehlt die Nacht von heute, sagt eine Zeile, dass keine Vortagswerte als di
   assert.equal(fehlendeNachtwerteZeile({ sleepHours: 7.2, restingHr: 50, hrv: 60 }), null, "alles da: keine Zeile");
   // Verdrahtet: die Zeile steht unter den Morgenzahlen des Grusses.
   const quelle = readFileSync(new URL("../lib/briefing.ts", import.meta.url), "utf8");
-  assert.match(quelle, /const fehlt = fehlendeNachtwerteZeile\(heute\);\s*if \(fehlt\) zeilen\.push\(fehlt\);/);
+  // Seit R-143 (23.12.2026) hat die ganz fehlende Nacht ihre eigene Zeile, mit derselben Zusage.
+  assert.match(quelle, /const fehlt = (?:ohneNacht \? OHNE_NACHT_ZEILE : )?fehlendeNachtwerteZeile\(heute\);\s*if \(fehlt\) zeilen\.push\(fehlt\);/);
+  assert.match(OHNE_NACHT_ZEILE, /Vortag/, "auch sie verbietet die Werte der Vortage");
   // Pruefer 16.11.2026: der zweite Versuch (nach max_tokens oder leerer Antwort) verlangte
   // alle vier Werte «vollstaendig» und hob die Zeile damit wieder auf.
   assert.match(quelle, /Morgenzahlen von heute \(Schlaf, Score, Ruhepuls, HRV\), soweit sie vorliegen/);

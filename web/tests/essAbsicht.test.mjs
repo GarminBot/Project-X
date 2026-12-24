@@ -322,9 +322,9 @@ test("die Athleten-Nachricht erreicht das Mahlzeiten-Werkzeug", () => {
   // Seit dem 28.09.2026 rufen beide Chat-Schleifen ueber dispatchMitBeilagen
   // (Dateien an die Antwort, lib/chatMarker.ts) — die Nachricht muss auch
   // durch diese Stufe hindurch.
-  assert.match(dispatch, /trenneBeilagen\(await dispatchCoachTool\(userId, toolUse, athletenText\)\)/, "dispatchMitBeilagen reicht die Nachricht weiter");
+  assert.match(dispatch, /trenneBeilagen\(await dispatchCoachTool\(userId, toolUse, athletenText(?:, anhang)?\)\)/, "dispatchMitBeilagen reicht die Nachricht weiter");
   for (const datei of ["../lib/chatbot.ts", "../app/api/coach/route.ts"]) {
     const quelle = readFileSync(new URL(datei, import.meta.url), "utf8");
-    assert.match(quelle, /dispatchMitBeilagen\([^,)]+,\s*toolUse,\s*[^,)]+(?:\?\?\s*"")?,\s*beilagen\)/, `${datei}: reicht die Nachricht nicht durch`);
+    assert.match(quelle, /dispatchMitBeilagen\([^,)]+,\s*toolUse,\s*[^,)]+(?:\?\?\s*"")?,\s*beilagen(?:, [\w.]+ > 0)?\)/, `${datei}: reicht die Nachricht nicht durch`);
   }
 });

@@ -36,7 +36,7 @@ import {
   type AthleteProfile,
   type MemoryEntry,
 } from "../repo";
-import { todayIsoZurich, todayRangeZurich } from "../time";
+import { todayIsoIn, todayIsoZurich, todayRangeZurich, zeitzoneOderZurich } from "../time";
 import { ladeKrankheitsVorgeschichte } from "../krankheitLaden";
 import {
   activityLoad,
@@ -54,9 +54,11 @@ import { detectOverload, flagWochenRueckblick, type OverloadVerdict } from "../o
 import { computeReadiness, type Readiness } from "../readiness";
 import { detectHealthAlerts, type HealthAlert } from "../alerts";
 import { ladeEngineSettings } from "./settings";
+import { garminOhneNacht, mitFertigerNacht, type NachtStand } from "../nachtLage";
 import type { EngineSettings } from "@/db/schema";
 import type { GarminSnapshot } from "../garminMetrics";
 import { istAthletin } from "../geschlecht";
+import { wirksamesRpe } from "../rpePruefung";
 import { bewerteEnergieverfuegbarkeit } from "../redsLage";
 import type { RedsVerdict } from "../reds";
 import { ladeMahlzeitenFenster } from "../mahlzeitenFenster";
@@ -93,7 +95,10 @@ export type AthleteState = {
   eigenePrognose: EigenePrognoseKontextDaten | null;
   /** Das ganze Ergebnis von ladePlanSicht — die Plan-Felder unten sind daraus abgeleitet. */
   sicht: Awaited<ReturnType<typeof ladePlanSicht>>;
+  /** Heute ohne Nachtwerte, solange `nacht` nicht traegt (lib/nachtLage.ts). */
   healthDays: Awaited<ReturnType<typeof getHealthMetrics>>;
+  /** Der Stand der Nacht auf heute (R-143). */
+  nacht: NachtStand;
   /**
    * Zyklus-Eintraege ueber das LAENGERE Fenster (getZyklusTage, 150 Tage).
    *
@@ -182,7 +187,14 @@ export type AthleteState = {
  * opts.profile: ein bereits geladenes Profil weiterreichen (der proaktive
  * Lauf hat es Sekunden vorher fuer die Faelligkeitspruefung geholt).
  */
-export async function loadAthleteState(userId: string, opts: { profile?: AthleteProfile } = {}): Promise<AthleteState> {
+export async function loadAthleteState(
+  userId: string,
+  opts: {
+    profile?: AthleteProfile;
+    /** Der Stand der Nacht, wenn der Aufrufer es besser weiss als die Tageszeilen (lib/proactive.ts nach der Aufwach-Pruefung). */
+    nacht?: NachtStand;
+  } = {},
+): Promise<AthleteState> {
   const today = todayIsoZurich();
   const profile = opts.profile ?? (await getAthleteProfile(userId));
 
@@ -192,7 +204,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
   // kommen, sonst urteilt der Zustand nach einer anderen Reihenfolge als die
   // Anzeige.
   const quellenReihenfolge = await getSourceOrder(userId);
-  const [rawActivities, healthDays, races, memory, mahlzeiten, cfg, garminRow, zyklusTage, zyklusMarker, geplant, verlauf, eigenePrognose, rennserien, krankheitsVorher] = await Promise.all([
+  const [rawActivities, gesundheitsTage, races, memory, mahlzeiten, cfg, garminRow, zyklusTage, zyklusMarker, geplant, verlauf, eigenePrognose, rennserien, krankheitsVorher] = await Promise.all([
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS, undefined, quellenReihenfolge),
     getRaces(userId),
@@ -221,6 +233,11 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     ladeKrankheitsVorgeschichte(userId),
   ]);
   const activities = mergeDuplicateActivities(rawActivities, quellenReihenfolge);
+  // Der Tag SEINER Nacht, in seiner Zone — wie in lib/proactive.ts und lib/coach.ts.
+  const nachtTag = todayIsoIn(zeitzoneOderZurich(profile.timezone));
+  // Solange die Nacht auf heute nicht fertig ist, rechnet und schreibt niemand mit ihren Werten
+  // (R-143, lib/nachtLage.ts): Bereitschaft, Ueberlastung und Alarme haben heute dann keine.
+  const { tage: healthDays, stand: nacht } = mitFertigerNacht(gesundheitsTage, nachtTag, opts.nacht);
 
   const ext = await ladePlanSicht(userId, profile);
   const adherence = await getPlanAdherence(userId, activities, today);
@@ -279,11 +296,12 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     // vorsichtige Richtung. Sobald die Baseline steht, kommt hier eine
     // zweite Bedingung dazu.
     zweitsignalPflicht: istAthletin(profile.sex),
+    // Eine Zahl, die nicht zum Puls passt, zaehlt erst nach seiner Bestaetigung (R-130).
     recentRpe: activities
-      .filter((a) => a.rpe != null)
+      .map((a) => wirksamesRpe(a, profile.performanceSettings))
+      .filter((r): r is number => r != null)
       .slice(0, 3)
-      .reverse()
-      .map((a) => a.rpe as number),
+      .reverse(),
     tsbSeries: series.map((d) => d.tsb),
     // Montag bis heute gegen die Vorwoche (lib/trainingLoad.ts, 07.11.2026).
     wochenSprung: wochenSprung(activities, today),
@@ -305,7 +323,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
   // nach den Code-Vorgaben, während die tatsächlich verschickte Alarm-Nachricht
   // nach den eingestellten Werten entscheidet. Zwei Urteile aus denselben
   // Daten — beim Testen der Admin-Seite genau so aufgefallen.
-  const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
+  const garmin = garminOhneNacht((garminRow?.payload ?? null) as GarminSnapshot | null, nachtTag, nacht);
   const alerts = detectHealthAlerts(
     healthDays.map((h) => ({
           date: h.date,
@@ -334,6 +352,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     profile,
     activities,
     healthDays,
+    nacht,
     krankheitsVorher,
     zyklusTage,
     zyklusMarker,

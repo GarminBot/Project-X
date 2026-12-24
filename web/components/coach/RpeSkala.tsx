@@ -15,13 +15,15 @@ import { RPE_HINWEIS, RPE_MAX, RPE_MIN, rpeBestaetigung } from "@/lib/rpeSkala";
 
 const WERTE = Array.from({ length: RPE_MAX - RPE_MIN + 1 }, (_, i) => RPE_MIN + i);
 
-export default function RpeSkala({ activityId, anfang }: { activityId: string; anfang: number | null }) {
+export default function RpeSkala({ activityId, anfang, offen = false }: { activityId: string; anfang: number | null; offen?: boolean }) {
   // Der Stand aus der Datenbank — auch, wenn per Telegram oder von der Uhr gewaehlt.
   const [wert, setWert] = useState<number | null>(anfang);
+  // Passt die Zahl nicht zum Puls, bleibt die Skala einmal stehen und fragt nach (lib/rpePruefung.ts).
+  const [frage, setFrage] = useState<string | null>(offen && anfang != null ? `Eingetragen ist ${anfang} von 10. Stimmt die Zahl?` : null);
   const [fehler, setFehler] = useState<string | null>(null);
   const [laeuft, starte] = useTransition();
 
-  if (wert != null) {
+  if (wert != null && !frage) {
     return <p className="pt-1 text-[12px] text-muted">✓ {rpeBestaetigung(wert)}</p>;
   }
 
@@ -29,15 +31,17 @@ export default function RpeSkala({ activityId, anfang }: { activityId: string; a
     starte(async () => {
       setFehler(null);
       const r = await bewerteEinheitAction(activityId, n);
-      if (r.ok) setWert(n);
-      else setFehler(r.text);
+      if (r.ok) {
+        setWert(n);
+        setFrage(r.rueckfrage ?? null);
+      } else setFehler(r.text);
     });
   }
 
   return (
     <div className="w-full max-w-[20rem] pt-1.5" role="group" aria-label="Wie anstrengend war es?">
-      <p className="mb-1.5 text-[12px] text-muted">
-        Wie anstrengend war es? <span className="text-faint">{RPE_HINWEIS}</span>
+      <p className="mb-1.5 text-[12px] text-muted" aria-live="polite">
+        {frage ?? "Wie anstrengend war es?"} <span className="text-faint">{RPE_HINWEIS}</span>
       </p>
       <div className="grid grid-cols-10 gap-1">
         {WERTE.map((n) => (
@@ -47,7 +51,10 @@ export default function RpeSkala({ activityId, anfang }: { activityId: string; a
             disabled={laeuft}
             onClick={() => waehle(n)}
             aria-label={`${n} von 10`}
-            className="tnum h-8 rounded-full border border-hairline text-[12.5px] text-muted transition-colors hover:border-rule hover:text-ink disabled:opacity-40"
+            aria-pressed={n === wert}
+            className={`tnum h-8 rounded-full border text-[12.5px] transition-colors hover:border-rule hover:text-ink disabled:opacity-40 ${
+              n === wert ? "border-rule text-ink" : "border-hairline text-muted"
+            }`}
           >
             {n}
           </button>

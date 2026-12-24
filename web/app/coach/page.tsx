@@ -87,7 +87,7 @@ export default async function CoachPage({
   const rpeIds = [
     ...new Set(filteredHistory.flatMap((m) => (m.role === "assistant" ? [leseMarker(m.content).rpe].filter((x): x is string => Boolean(x)) : []))),
   ];
-  const rpeStand = await getRpeStand(user.sub, rpeIds);
+  const rpeStand = await getRpeStand(user.sub, rpeIds, profile.performanceSettings);
 
   // Zeit und Tag je Nachricht in der Zeitzone des Athleten — der Client zieht
   // daraus die Tages-Trenner ("Heute", "Gestern", "Mi 03.09.") und die Uhrzeit
@@ -154,6 +154,7 @@ export default async function CoachPage({
       methodologyPreference={profile.methodologyPreference ?? ""}
       morgenAktiv={profile.morningBriefingEnabled}
       morgenZeit={profile.morningBriefingTime ?? ""}
+      morgenSpaetestens={profile.morningBriefingLatest ?? ""}
       morgenLage={morgenLage}
       anweisungBeispiel={beispiele.anweisung}
     />

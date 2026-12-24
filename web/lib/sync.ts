@@ -81,7 +81,9 @@ import { mitSpur, spurAbschluss } from "./llm/kontext";
 import { FORMAT_KURZ } from "./textFormat";
 import { MX_GUARDRAILS, erkenneMuster, pulsDrift, rundenKennzahlen, werteGripAus } from "./mxMessung";
 import { istMxEinheit } from "./mx";
-import type { MxMessung } from "@/db/schema";
+import type { MxMessung, PerformanceSettings } from "@/db/schema";
+import { rueckfrageMitSkala } from "./rpeAblauf";
+import { rpeOffen, rpeRueckfrage, rpeUnpassendText, vonIhmGenannt } from "./rpePruefung";
 
 type HealthMetric = InferSelectModel<typeof healthMetrics>;
 
@@ -916,6 +918,8 @@ export function describeCompletedWorkout(
     avgHr: number | null;
     avgPaceMinPerKm: number | null;
     rpe?: number | null;
+    /** Woher das RPE stammt (lib/rpePruefung.ts). */
+    rpeSource?: string | null;
     feeling?: string | null;
     calories?: number | null;
     garminDetail?: GarminActivityDetail | null;
@@ -927,6 +931,7 @@ export function describeCompletedWorkout(
   sources: string[],
   healthDays: HealthMetric[],
   plan: PlanDay[],
+  settings: PerformanceSettings | null = null,
 ): string {
   // Ohne "gerade" seit dem 20.12.2026: die Rueckmeldung kommt auch fuer eine
   // Einheit, die Stunden spaeter ankommt. Ob sie gerade vorbei ist, sagt der
@@ -947,8 +952,22 @@ export function describeCompletedWorkout(
   // Selbsteinschaetzung von der Uhr (seit 30.08. aus der Vollansicht gelesen):
   // steht sie hier, ist die RPE-Frage am Ende der Nachricht schon beantwortet
   // — der Prompt sagt dem Modell dann, sie aufzugreifen statt erneut zu fragen.
-  if (activity.rpe != null)
-    lines.push(`- Selbsteinschaetzung auf der Uhr: RPE ${activity.rpe}/10${activity.feeling ? `, Gefuehl "${activity.feeling}"` : ""}`);
+  if (activity.rpe != null) {
+    const wo =
+      activity.rpeSource === "app"
+        ? "Anstrengung, ueber eine KI-App eingetragen"
+        : vonIhmGenannt(activity.rpeSource) && activity.rpeSource !== "uhr"
+          ? "Selbsteinschaetzung, schon genannt"
+          : "Selbsteinschaetzung auf der Uhr";
+    // Passt die Zahl nicht zum Puls (R-130), fragt der CODE unter der Nachricht einmal nach. Sonst
+    // wird aus einem Fehlgriff auf der Uhr «hoechste Anstrengung» nach einem lockeren Lauf (F-17).
+    const offen = rpeOffen(activity, settings);
+    lines.push(
+      offen
+        ? `- ${wo}: RPE ${activity.rpe}/10, UNBESTAETIGT: sie ${rpeUnpassendText(offen)}. Nicht aufgreifen, nichts daraus ableiten und nicht selbst danach fragen: die Rueckfrage mit der Skala steht automatisch unter deiner Nachricht.`
+        : `- ${wo}: RPE ${activity.rpe}/10${activity.feeling ? `, Gefuehl "${activity.feeling}"` : ""}`,
+    );
+  }
 
   // Pace notfalls selbst ausrechnen: Garmin-Aktivitäten liefern sie beim
   // Sync bewusst nicht mit (siehe garminConnect.ts), sie ist aber genau die
@@ -1606,7 +1625,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
               type: "text",
               text:
                 (verlaufBlock ? `${verlaufBlock}\n\n` : "") +
-                `${describeCompletedWorkout(primary, group.sources, healthDays, plan)}\n\n` +
+                `${describeCompletedWorkout(primary, group.sources, healthDays, plan, profile.performanceSettings)}\n\n` +
                 // Von der Decision Engine gerechnet: Vergleich zum eigenen
                 // Schnitt, Plan-Soll, Wochenstand, Form, Überlastung. Ohne das
                 // schreibt das Modell allgemein ("schöne Einheit") — mit dem
@@ -1627,7 +1646,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
                 // "Berichte mit ca. 2/3 Ernährungsinhalt und nur 1/3
                 // Trainingsfeedback sind falsch gewichtet."
                 "GEWICHTUNG: die Trainingsdaten und deine Einordnung dazu sind der Hauptteil, Ernährung und Trinken eine kurze Ergänzung von einem Satz — nie umgekehrt und nie gleich lang. " +
-                "(4) zum Schluss die Frage, wie es sich angefühlt hat. Diese Frage ist erwünscht: seine Antwort ist das einzige Überlastungssignal, das auch ohne Uhr trägt (RPE), und du hältst sie danach mit log_training 'rate' fest. AUSNAHME: steht oben schon eine Selbsteinschätzung von der Uhr, oder hat er unter <letzte_wortwechsel> gerade erzählt, wie es war, frag NICHT erneut — greif sie in einem Halbsatz auf ('7 von 10, das passt zum Bild'). " +
+                "(4) zum Schluss die Frage, wie es sich angefühlt hat. Diese Frage ist erwünscht: seine Antwort ist das einzige Überlastungssignal, das auch ohne Uhr trägt (RPE), und du hältst sie danach mit log_training 'rate' fest. AUSNAHME: steht oben schon eine Selbsteinschätzung von der Uhr, oder hat er unter <letzte_wortwechsel> gerade erzählt, wie es war, frag NICHT erneut — greif sie in einem Halbsatz auf ('7 von 10, das passt zum Bild'). Steht dort UNBESTAETIGT, erwaehnst du sie gar nicht. " +
                 `Sieh dir zwingend die Überlastungs-Prüfung im Kontext an. ${PROAKTIV_VERLAUF_HINWEIS} ${PROAKTIV_WERKZEUG_HINWEIS} ` +
                 `Schreib wie ein Mensch, der sich freut oder Sorgen macht — nicht wie eine Auswertung. ${FORMAT_KURZ} Zahlen immer als Ziffern (8.4 km, 152 bpm), nie ausgeschrieben. Korrekte Gross- und Kleinschreibung, Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur ss statt ß.`,
             },
@@ -1731,9 +1750,20 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     // eines traegt (die Uhr liefert es oft schon, und dann fragt auch der
     // Coach nicht). NICHT in coachNote: die steht im Aktivitaets-Popup, und
     // der Marker gehoert nur in die Nachricht.
+    //
+    // Traegt sie eines, das nicht zum Puls passt (R-130), steht die eine neutrale
+    // Rueckfrage darunter, mit derselben Skala: ein Tipp bestaetigt oder korrigiert.
+    //
     // Die Quelle der Werte ebenso (lib/coachQuelle.ts): das Geraet dieser Einheit.
     const mitGeraet = mitQuelle(feedback, coachQuelle({ einheiten: group.activities }));
-    const nachricht = group.activities.some((a) => a.rpe != null) ? mitGeraet : `${mitGeraet}\n\n[[rpe: ${primary.id}]]`;
+    const unpassend = group.activities
+      .map((a) => ({ id: a.id, offen: rpeOffen(a, profile.performanceSettings) }))
+      .find((x) => x.offen);
+    const nachricht = unpassend?.offen
+      ? `${mitGeraet}\n\n${rueckfrageMitSkala(rpeRueckfrage(unpassend.offen), unpassend.id)}`
+      : group.activities.some((a) => a.rpe != null)
+        ? mitGeraet
+        : `${mitGeraet}\n\n[[rpe: ${primary.id}]]`;
 
     try {
       await repo.addCoachMessage(userId, "assistant", nachricht);

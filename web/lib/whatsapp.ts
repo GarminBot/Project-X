@@ -22,14 +22,15 @@ import { askCoach, coachNameFuer, linkCodeEinloesen } from "./chatbot";
 import { bewertungsKnopf } from "./bewertungAntwort";
 import { bewertungsSchritt } from "./bewertung";
 import {
+  addCoachMessage,
   addMemoryEntry,
   beanspruecheUpdate,
   getAthleteProfile,
   getUserIdByExternalId,
   gibUpdateFrei,
   hatNachrichtNach,
-  updateActivityFeedback,
 } from "./repo";
+import { bewerteEinheit, rueckfrageMitSkala } from "./rpeAblauf";
 import { aboPauseAntwort } from "./budget";
 import { CHAT_REGEL, DOKUMENT_REGEL, pruefeUndZaehle, sperrText } from "./rateLimit";
 import { dispatchProactiveCheck } from "./proactive";
@@ -163,10 +164,18 @@ async function handleTipp(userId: string, from: string, msg: WhatsAppEingang, ze
   }
 
   if (daten.art === "rpe") {
-    // Derselbe Tipp zweimal (die Liste bleibt tippbar): nur einmal bestaetigen.
-    if (!(await beanspruecheUpdate("whatsapp-rpe", `${from}:${tipp!.id}`))) return;
+    // Derselbe Tipp zweimal (die Liste bleibt tippbar): nur einmal bestaetigen. Die Nachricht
+    // gehoert zum Schluessel: auf die Rueckfrage darf er dieselbe Zahl nochmals antippen.
+    if (!(await beanspruecheUpdate("whatsapp-rpe", `${from}:${tipp!.id}:${msg.context?.id ?? ""}`))) return;
     // Ueber userId gefiltert: bewerten laesst sich nur eine EIGENE Einheit.
-    const ok = await updateActivityFeedback(userId, daten.activityId, { rpe: daten.wert });
+    const { ok, rueckfrage } = await bewerteEinheit(userId, daten.activityId, daten.wert, "knopf");
+    if (ok && rueckfrage) {
+      // Passt die Zahl nicht zum Puls, fragt EINE Nachricht nach, mit derselben Skala (R-130).
+      const frage = rueckfrageMitSkala(rueckfrage, daten.activityId);
+      await addCoachMessage(userId, "assistant", frage);
+      await sendWhatsAppMessage(from, frage);
+      return;
+    }
     await sendWhatsAppMessage(from, ok ? `✓ ${rpeBestaetigung(daten.wert)}` : "Diese Einheit gibt es nicht mehr.");
     return;
   }

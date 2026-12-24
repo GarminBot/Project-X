@@ -20,6 +20,7 @@ import { trinkmengeText, type GarminSnapshot } from "./garminMetrics";
 import { leseSchlafDetail, renderSchlafDetail } from "./garminSleep";
 import { batterieText, blutdruckText, essenText, nachtText, stressText, stundenText, tagTeile, type VerlaufReihe } from "./garminTag";
 import type { LiveGarminToolInput } from "./liveGarminTool";
+import { nachtStandAus } from "./nachtLage";
 import { getActivities, getActivityById, getHealthMetrics, getLatestGarminSnapshot } from "./repo";
 import { shiftIsoDate, todayIsoZurich } from "./time";
 import { LAST_ZEILEN } from "./trainingLoad";
@@ -116,6 +117,16 @@ async function tag(userId: string, date: string) {
 }
 
 /**
+ * Neben einem Wert der letzten Nacht, solange sie nicht ganz da ist (R-143): was hier steht, ist
+ * dann ein Zwischenstand. Auf eine Frage darf der Coach ihn nennen, aber nichts daraus schliessen.
+ */
+async function vorbehalt(userId: string, date: string): Promise<string> {
+  if (date !== todayIsoZurich()) return "";
+  const stand = nachtStandAus(await getHealthMetrics(userId, 15, QUELLE, undefined, { bis: date }), date);
+  return stand === "unvollstaendig" ? " ACHTUNG: Die Nacht ist noch nicht vollständig übertragen. Das ist ein Zwischenstand: sag das dazu und schliess nichts daraus." : "";
+}
+
+/**
  * Alles ausser den Kennzahlen (die rendert lib/liveGarminTool.ts aus dem
  * Schnappschuss, fuer beide Wege gleich).
  */
@@ -137,19 +148,19 @@ export async function liesOffiziell(userId: string, input: LiveGarminToolInput):
       const nacht = nachtText((await schnappschuss())?.tag);
       const dauer = h?.sleepHours != null ? `${r1(h.sleepHours)} h` : detail ? "Dauer unbekannt" : null;
       const teile = [dauer, detail, nacht].filter(Boolean);
-      return teile.length ? `Schlaf ${date}: ${teile.join(". ")}.` : fehlt("keinen Schlaf");
+      return teile.length ? `Schlaf ${date}: ${teile.join(". ")}.${await vorbehalt(userId, date)}` : fehlt("keinen Schlaf");
     }
     case "hrv": {
       const v = (await tag(userId, date))?.hrv;
       if (v == null) return fehlt("keine HRV");
       const s = await schnappschuss();
       const hoechst = s?.tag?.hrvHoechst;
-      return `HRV ${date}: ${Math.round(v)} ms${hoechst != null ? `, im besten 5-Minuten-Abschnitt ${hoechst} ms` : ""}.${stundenweise(s, ["hrv"])}`;
+      return `HRV ${date}: ${Math.round(v)} ms${hoechst != null ? `, im besten 5-Minuten-Abschnitt ${hoechst} ms` : ""}.${await vorbehalt(userId, date)}${stundenweise(s, ["hrv"])}`;
     }
     case "resting_heart_rate": {
       if (input.days == null) {
         const v = (await tag(userId, date))?.restingHr;
-        return v != null ? `Ruhepuls ${date}: ${v} bpm.` : fehlt("keinen Ruhepuls");
+        return v != null ? `Ruhepuls ${date}: ${v} bpm.${await vorbehalt(userId, date)}` : fehlt("keinen Ruhepuls");
       }
       const tage = Math.min(Math.max(input.days, 2), 180);
       const von = shiftIsoDate(date, -tage);

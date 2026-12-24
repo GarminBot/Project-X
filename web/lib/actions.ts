@@ -11,6 +11,7 @@ import { speichereSchwellenFormular } from "./schwellenFormular";
 import { istAdmin, requireExistingUser, requireUser } from "./auth";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach, laengeFuerStil } from "./coachStil";
 import { istEssenHinweise } from "./essensvorschlag";
+import { istUhrzeit, normalisiereUhrzeit } from "./tagesbloecke";
 import { zeitzoneOderZurich } from "./time";
 import { fehlerText } from "./fehlerText";
 import { db } from "@/db";
@@ -41,7 +42,6 @@ import {
   setRaceCancelled,
   getRaces,
   getRennserien,
-  updateActivityFeedback,
   setRaceCourse,
   merkeSyncSpur,
   type ConnectionProvider,
@@ -1394,7 +1394,13 @@ export async function updateMorningBriefingAction(formData: FormData) {
   // natives <input type="time"> je nach Browser/Handy kaum leeren lässt.
   const time =
     formData.get("clearMorningTime") != null ? "" : (formData.get("morningBriefingTime")?.toString().trim() ?? "");
-  await updateAthleteProfile(user.sub, { morningBriefingEnabled: enabled, morningBriefingTime: time });
+  // «spätestens um» schickt nur die Seite mit, die das Feld zeigt (/coach); ohne das Feld bleibt es, wie es ist.
+  const spaetestens = formData.get("morningBriefingLatest")?.toString().trim();
+  await updateAthleteProfile(user.sub, {
+    morningBriefingEnabled: enabled,
+    morningBriefingTime: time,
+    ...(spaetestens != null && (spaetestens === "" || istUhrzeit(spaetestens)) ? { morningBriefingLatest: spaetestens ? normalisiereUhrzeit(spaetestens) : null } : {}),
+  });
   revalidatePath("/profil");
   revalidatePath("/verbindungen");
   // Der Schalter steht seit dem 15.09.2026 im Coach-Chat.
@@ -1725,20 +1731,20 @@ export async function connectIntervalsAction(formData: FormData) {
  * Ueber userId gefiltert (updateActivityFeedback): eine fremde oder geloeschte
  * Einheit laesst sich nicht bewerten, und der Athlet erfaehrt es.
  */
-export async function bewerteEinheitAction(activityId: string, wert: number): Promise<{ ok: boolean; text: string }> {
+export async function bewerteEinheitAction(activityId: string, wert: number): Promise<{ ok: boolean; text: string; rueckfrage?: string }> {
   const user = await requireUser();
   const { istRpe, rpeBestaetigung } = await import("./rpeSkala");
   if (!istRpe(wert)) return { ok: false, text: "Bitte eine Zahl von 1 bis 10." };
   if (typeof activityId !== "string" || !/^[0-9a-f-]{36}$/i.test(activityId)) {
     return { ok: false, text: "Diese Einheit gibt es nicht." };
   }
-  if (!(await updateActivityFeedback(user.sub, activityId, { rpe: wert }))) {
-    return { ok: false, text: "Diese Einheit gibt es nicht mehr." };
-  }
+  const { bewerteEinheit } = await import("./rpeAblauf");
+  const { ok, rueckfrage } = await bewerteEinheit(user.sub, activityId, wert, "knopf");
+  if (!ok) return { ok: false, text: "Diese Einheit gibt es nicht mehr." };
   // Das Empfinden fliesst in Belastung und Ueberlastungspruefung ein.
   revalidatePath("/");
   revalidatePath("/analytics");
-  return { ok: true, text: rpeBestaetigung(wert) };
+  return { ok: true, text: rpeBestaetigung(wert), ...(rueckfrage ? { rueckfrage } : {}) };
 }
 
 /**

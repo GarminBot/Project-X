@@ -43,6 +43,7 @@ import type { WerkzeugErgebnis } from "./engines/speicherBehauptung";
 import { speicherStandFuer } from "./speicherStand";
 import { FORMAT_KURZ } from "./textFormat";
 import { merkeLaengenWunsch } from "./laengenWunsch";
+import { merkeNachtMeldung } from "./nachtMeldung";
 import {
   appendUserNote,
   coachTools,
@@ -55,10 +56,13 @@ import {
 } from "./coachTools";
 import { mitBeilagen } from "./chatMarker";
 import { neuErzeugen, notfassung } from "./ausgabeFilter";
+import { pruefeAussagen } from "./aussagenPruefung";
 import { mitQuelle, tagesQuelle } from "./coachQuelle";
+import { ohneAussagen } from "./engines/aussagen";
 import { begrenzeVerlauf, toAlternatingMessages } from "./conversation";
 import { WERKZEUG_AUSFALL_HINWEIS } from "./coach";
 import { schlussErinnerung, stilFuer, stilSuffix } from "./coachStil";
+import { bewerteEinheit, rueckfrageMitSkala } from "./rpeAblauf";
 import {
   addCoachMessage,
   getActivities,
@@ -73,7 +77,6 @@ import {
   getRaces,
   getRennserien,
   recordCoachTurn,
-  updateActivityFeedback,
   updateAthleteProfile,
   clearPendingMealCalibration,
   type ConnectionProvider,
@@ -173,7 +176,9 @@ async function beantworteOhneModell(userId: string, userText: string): Promise<s
     if (!antwort) return null;
 
     if (antwort.rpe) {
-      await updateActivityFeedback(userId, antwort.rpe.activityId, { rpe: antwort.rpe.wert });
+      const { rueckfrage } = await bewerteEinheit(userId, antwort.rpe.activityId, antwort.rpe.wert, "chat");
+      // Passt die Zahl nicht zum Puls, fragt die Quittung einmal nach (R-130).
+      if (rueckfrage) antwort.text = `Notiert: ${antwort.rpe.wert}/10. ${rueckfrageMitSkala(rueckfrage, antwort.rpe.activityId)}`;
     }
     if (antwort.referenzmassZuruecksetzen) {
       await updateAthleteProfile(userId, { indexFingerCm: null });
@@ -347,6 +352,8 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
 
   // «Fass dich kürzer» gilt schon fuer diese Antwort: gespeichert, bevor das Profil geladen wird.
   await merkeLaengenWunsch(userId, userText);
+  // «Uhr nicht getragen»: ab dieser Antwort nennt niemand mehr Werte der letzten Nacht (R-143).
+  await merkeNachtMeldung(userId, userText);
 
   const [profile, activities, healthDays, zyklusTage, races, rawHistory, memory, garminRow, verbundeneApps, zyklusMarker, rennserien, krankheitsVorher] = await Promise.all([
     getAthleteProfile(userId),
@@ -790,18 +797,22 @@ ${ernaehrungOut.text}</jetzt>` },
       // Und ein VERDORBENER Text (R-154, 23.12.2026): fremde Schriftzeichen oder ein
       // hingeschriebener Werkzeug-Aufruf. Er geht nie hinaus, das Modell schreibt neu.
       const ausgabe = nachgefasst ? null : neuErzeugen(rundenText, userText);
-      if (!nachgefasst && (planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe)) {
+      // Und was der Coach ueber den Athleten BEHAUPTET (23.12.2026, lib/aussagenPruefung.ts): "du hast
+      // 3/10 gemeldet" nur mit einer Zahl von ihm (R-146), "12 Tage in Folge" und "93 Min Longrun am
+      // Sonntag" nur aus den Aufzeichnungen (R-153).
+      const aussagen = nachgefasst ? null : await pruefeAussagen(userId, rundenText, userText);
+      if (!nachgefasst && (planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe || aussagen)) {
         nachgefasst = true;
         // += statt =: eine Runde, die eine gerissene Frist schon dazugab,
         // darf das Nachfassen nicht wieder wegnehmen.
         extraRunden += 1;
         turnLog.nachgefasst = true;
-        turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe });
+        turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen });
         vorNachfassen = notfassung(rundenText, userText);
         werkzeugeBeimHinweis = turnLog.tools.length;
         currentMessages = appendUserNote(
           [...currentMessages, { role: "assistant", content: msg.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
-          nachfassNotiz({ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe }),
+          nachfassNotiz({ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen }),
         );
         continue;
       }
@@ -827,7 +838,7 @@ ${ernaehrungOut.text}</jetzt>` },
       toolUses.map(async (toolUse) => ({
         type: "tool_result" as const,
         tool_use_id: toolUse.id,
-        content: await dispatchMitBeilagen(userId, toolUse, userText, beilagen),
+        content: await dispatchMitBeilagen(userId, toolUse, userText, beilagen, images.length > 0),
       })),
     );
     werkzeugErgebnisse.push(...toolResults.map((r, k) => ({ name: toolUses[k].name, text: r.content })));
@@ -954,6 +965,9 @@ ${ernaehrungOut.text}</jetzt>` },
   // wird — genau das ist einmal live passiert und mit einer DB-Bereinigung
   // behoben worden.
   reply = notfassung(reply, userText);
+  // Steht die falsche Behauptung auch jetzt noch da (zweite Fassung, Rueckfall, Abschluss), faellt der Satz weg.
+  const falsch = await pruefeAussagen(userId, reply, userText);
+  if (falsch) reply = ohneAussagen(reply, falsch);
   // Auch hier NIE leer bleiben — aber ehrlich statt beschwichtigend: das
   // frühere "Alles klar." liess den Athleten glauben, seine Anweisung sei
   // ausgeführt worden, obwohl gar nichts passiert war.

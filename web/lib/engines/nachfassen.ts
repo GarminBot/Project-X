@@ -32,7 +32,9 @@
 //
 // Seit dem 23.12.2026 auch ein VERDORBENER Text (R-154, lib/ausgabeFilter.ts):
 // fremde Schriftzeichen oder ein hingeschriebener Werkzeug-Aufruf. Dann gibt es
-// kein UNVERAENDERT — die vorige Antwort geht auf keinen Fall hinaus.
+// kein UNVERAENDERT — die vorige Antwort geht auf keinen Fall hinaus. Ebenso eine
+// Behauptung ueber den Athleten, die nicht stimmt (lib/aussagenPruefung.ts): "du hast
+// 3/10 gemeldet" ohne eine Zahl von ihm (R-146), "12 Tage in Folge" bei vier (R-153).
 
 import { phasenNachfassHinweis, phasenWiderspruch, type FundamentStand, type PhasenWiderspruch } from "./phasenBehauptung";
 import { behauptetSportpause, beschwerdeGrund, beschwerdeNachfassHinweis, beschwerdeWiderspruch, nenntDiagnose, type BeschwerdeWiderspruch } from "./beschwerdeBehauptung";
@@ -40,6 +42,7 @@ import type { Beschwerde } from "@/db/schema";
 import type { Wiedereinstieg } from "../wiedereinstieg";
 import type { TrainingSkeleton } from "@/db/schema";
 import { neuErzeugenHinweis, type NeuBefund } from "../ausgabeFilter";
+import { aussagenHinweis, type Falschaussage } from "./aussagen";
 import { ESS_BEHAUPTUNG_NACHFASSEN, ESS_NACHFASSEN, type EssNachfassGrund } from "./essAbsicht";
 import { PLAN_BEHAUPTUNG_NACHFASSEN, PLAN_NACHFASSEN, type PlanNachfassGrund } from "./planAbsicht";
 import { skelettNachfassHinweis, skelettWiderspruch, type SkelettWiderspruch } from "./skelettBehauptung";
@@ -101,6 +104,8 @@ type NachfassAnlass = {
   beschwerde?: BeschwerdeWiderspruch | null;
   /** Die Antwort ist verdorben und muss neu geschrieben werden (neuErzeugen in lib/ausgabeFilter.ts). */
   ausgabe?: NeuBefund | null;
+  /** Die Antwort behauptet etwas ueber den Athleten, das nicht stimmt (pruefeAussagen). */
+  aussagen?: readonly Falschaussage[] | null;
 };
 
 /** Der ganze Nachsatz fuer die Runde. */
@@ -112,7 +117,9 @@ export function nachfassNotiz(p: NachfassAnlass): string {
     p.speicher ? speicherNachfassHinweis(p.speicher) : "",
     p.phase ? phasenNachfassHinweis(p.phase) : "",
     p.beschwerde ? beschwerdeNachfassHinweis(p.beschwerde) : "",
-    p.ausgabe ? `${neuErzeugenHinweis(p.ausgabe)} Schreib dem Athleten nie ueber diesen Hinweis.` : NACHFASS_SCHLUSS,
+    p.aussagen ? aussagenHinweis(p.aussagen) : "",
+    p.ausgabe ? neuErzeugenHinweis(p.ausgabe) : "",
+    p.ausgabe || p.aussagen ? "Schreib dem Athleten nie ueber diesen Hinweis." : NACHFASS_SCHLUSS,
   ]
     .filter(Boolean)
     .join("\n");
@@ -128,6 +135,7 @@ export function nachfassGrund(p: NachfassAnlass): string {
     p.phase ? "phase" : "",
     p.beschwerde ? beschwerdeGrund(p.beschwerde) : "",
     p.ausgabe ? `ausgabe-${p.ausgabe.grund}` : "",
+    ...new Set((p.aussagen ?? []).map((a) => `aussage-${a.art}`)),
   ]
     .filter(Boolean)
     .join("+");

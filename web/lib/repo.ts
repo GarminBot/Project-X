@@ -67,6 +67,7 @@ import type {
   WatchPlan,
   Tagesblock,
   TagesDetail,
+  NachtMeldung,
   Naehrstoffe,
   ErnaehrungVorlieben,
   EssplanSpur,
@@ -86,6 +87,7 @@ import {
   ersteMit,
   genauererFluss,
   fuehreGesundheitsTageZusammen,
+  ohneGemeldeteNacht,
   type HealthTag as MergeHealthTag,
 } from "./healthMerge";
 import { filtereUnplausible, type VerworfenerWert } from "./healthLimits";
@@ -94,6 +96,7 @@ import { filtereUnplausible, type VerworfenerWert } from "./healthLimits";
 // mitziehen. zielSpeicher importiert nur die Datenbank — kein Kreis.
 import { markiereZieleVeraltet, verwaiseZiele, ZIEL_CLAIM_TTL_MS } from "./uhr/zielSpeicher";
 import { RHR_DEVICE, RHR_ESTIMATED, RHR_MANUAL } from "./restingHrMethod";
+import { rpeOffen } from "./rpePruefung";
 import {
   IMMER_MITLESEN,
   MANUAL_SOURCE,
@@ -199,6 +202,8 @@ export type AthleteProfile = {
   essenHinweise: EssenHinweise;
   morningBriefingEnabled: boolean;
   morningBriefingTime: string;
+  /** Spaetester Zeitpunkt des Morgenberichts (HH:MM), null = Vorgabe (lib/engines/wake.ts). */
+  morningBriefingLatest: string | null;
   morningBriefingLastSentDate: string | null;
   // Nur lesend, fuer die Zustandszeile auf /profil und /admin
   // (lib/briefingLage.ts). Die Spalten kommen ohnehin aus dem select() —
@@ -338,6 +343,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     probezeitFreiBis: profile.probezeitFreiBis ?? null,
     morningBriefingEnabled: profile.morningBriefingEnabled,
     morningBriefingTime: profile.morningBriefingTime,
+    morningBriefingLatest: profile.morningBriefingLatest ?? null,
     morningBriefingLastSentDate: profile.morningBriefingLastSentDate,
     morningBriefingClaimedAt: profile.morningBriefingClaimedAt ?? null,
     proactiveLastRun: profile.proactiveLastRun ?? null,
@@ -437,6 +443,7 @@ export async function updateAthleteProfile(
     essenHinweise: EssenHinweise;
     morningBriefingEnabled: boolean;
     morningBriefingTime: string;
+    morningBriefingLatest: string | null;
     // performanceSettings fehlt hier ABSICHTLICH (seit 17.10.2026): wer die
     // Leistungsschwellen schreibt, nimmt aendereLeistungsschwellen. Ueber
     // diesen Weg las jeder Aufrufer vorher das Profil und schrieb das ganze
@@ -1163,6 +1170,7 @@ const KONTEXT_SPALTEN = {
   source: activitiesTable.source,
   externalId: activitiesTable.externalId,
   rpe: activitiesTable.rpe,
+  rpeSource: activitiesTable.rpeSource,
   feeling: activitiesTable.feeling,
   avgWatts: activitiesTable.avgWatts,
   maxWatts: activitiesTable.maxWatts,
@@ -2098,6 +2106,17 @@ export async function getEinheitenDerTage(userId: string, dates: string[]) {
     .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, inArray(activitiesTable.date, [...new Set(dates)])));
 }
 
+/** Die bewerteten Einheiten der letzten Tage, nur Zahl und Herkunft (lib/aussagenPruefung.ts). */
+export async function getRpeWerte(userId: string, tage: number): Promise<{ rpe: number; rpeSource: string | null }[]> {
+  const seit = new Date();
+  seit.setDate(seit.getDate() - tage);
+  const rows = await db
+    .select({ rpe: activitiesTable.rpe, rpeSource: activitiesTable.rpeSource })
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, gte(activitiesTable.date, seit.toISOString().slice(0, 10)), isNotNull(activitiesTable.rpe)));
+  return rows.flatMap((r) => (r.rpe == null ? [] : [{ rpe: r.rpe, rpeSource: r.rpeSource }]));
+}
+
 // Speichert die Detailansicht einer Einheit.
 //
 // `erledigt` (Standard true) setzt den Zeitstempel und schliesst die Einheit
@@ -2164,7 +2183,11 @@ export async function setActivityGarminDetail(
   // RPE schon im Chat genannt (log_training 'rate'), ueberschreibt die Uhr es
   // nicht — eine bewusste Antwort schlaegt die beilaeufige Eingabe. Umgekehrt
   // kann 'rate' den Uhr-Wert weiterhin jederzeit korrigieren (echtes UPDATE).
-  if (opts.selbst?.rpe != null) patch.rpe = sql`coalesce(${activitiesTable.rpe}, ${opts.selbst.rpe})`;
+  if (opts.selbst?.rpe != null) {
+    patch.rpe = sql`coalesce(${activitiesTable.rpe}, ${opts.selbst.rpe})`;
+    // Beide Zuweisungen lesen die Zeile VOR dem Update: die Herkunft wechselt nur, wenn auch der Wert neu ist.
+    patch.rpeSource = sql`case when ${activitiesTable.rpe} is null then 'uhr' else ${activitiesTable.rpeSource} end`;
+  }
   if (opts.selbst?.gefuehl) patch.feeling = sql`coalesce(${activitiesTable.feeling}, ${opts.selbst.gefuehl})`;
   if (opts.route) patch.route = sql`coalesce(${activitiesTable.route}, ${JSON.stringify(opts.route)}::jsonb)`;
   if (opts.watt) {
@@ -2623,7 +2646,12 @@ export async function deleteManualHealthMetric(userId: string, dateIso: string):
  * Fuer die Aufwach-Pruefung: dort zaehlt der WERT, nicht nur ob es einen gibt
  * — ein waehrend der Nacht wachsender Schlafwert ist noch nicht endgueltig.
  */
-export async function getHealthMetricForDate(userId: string, dateIso: string) {
+export async function getHealthMetricForDate(
+  userId: string,
+  dateIso: string,
+  /** `roh`: auch wenn er gesagt hat, die Nacht fehle (nur lib/nachtMeldung.ts, fuer den Stand bei der Meldung). */
+  opts: { roh?: boolean } = {},
+) {
   // Über die ganze Quellenkette, nicht nur die führende: liefert die Uhr an
   // diesem Tag keinen Schlaf, ein zweites Gerät aber schon, ist der Athlet
   // trotzdem wach — vorher wartete die Morgennachricht in genau diesem Fall
@@ -2637,7 +2665,8 @@ export async function getHealthMetricForDate(userId: string, dateIso: string) {
   // Feldweise die erste Quelle der Kette mit einem Wert, manuell zuerst —
   // dasselbe Prinzip wie getHealthMetrics. Kein Vergleichsschutz nötig: das
   // ist ein einzelner Tag, keine Reihe.
-  const zeilen = sortiereNachQuelle(rows, (r) => r.source, kette);
+  const sortiert = sortiereNachQuelle(rows, (r) => r.source, kette);
+  const zeilen = opts.roh ? sortiert : ohneGemeldeteNacht(sortiert);
   const sleepRow = ersteMit(zeilen, "sleepHours");
   // Nur ein Gerätewert trägt Status und Phasen — ein von Hand nachgetragener
   // Schlafwert ist per Definition endgültig.
@@ -2660,6 +2689,8 @@ export async function getHealthMetricForDate(userId: string, dateIso: string) {
     // unsere Näherung liegt 4-6 bpm daneben. Ein Wert ohne diese Angabe ist
     // genau die Zutat des 8/100-Fehlers.
     restingHrMethod: rhrRow?.restingHrMethod ?? null,
+    /** «Uhr nicht getragen», «noch nicht die ganze Nacht» — nur gesetzt, solange es gilt. */
+    nachtMeldung: (zeilen.find((r) => r.source === MANUAL_SOURCE)?.tagesDetail?.nachtMeldung as NachtMeldung | undefined) ?? null,
     /**
      * Aus welcher Quelle jeder einzelne Wert stammt — dieselbe Form wie bei
      * getHealthMetrics, damit ein Aufrufer sie nicht zweimal lernen muss.
@@ -2994,6 +3025,8 @@ export async function addManualActivity(
     distanceKm: number;
     avgHr: number | null;
     rpe: number | null;
+    /** Woher das RPE stammt (lib/rpePruefung.ts). Ohne Angabe unbekannt. */
+    rpeSource?: string | null;
     feeling: string | null;
     /**
      * Ortszeit des Starts als "YYYY-MM-DD HH:MM:SS" (dieselbe Form wie Garmins
@@ -3018,6 +3051,7 @@ export async function addManualActivity(
     avgPaceMinPerKm: a.distanceKm > 0 ? dauer / a.distanceKm : null,
     source: "Manuell",
     rpe: ganzeZahl(a.rpe) ?? null,
+    rpeSource: a.rpe != null ? (a.rpeSource ?? null) : null,
     feeling: a.feeling,
     startedAt: a.startedAt ?? null,
   });
@@ -3112,14 +3146,18 @@ export async function korrigiereAktivitaet(
 export async function updateActivityFeedback(
   userId: string,
   id: string,
-  patch: { rpe?: number | null; feeling?: string | null },
+  patch: { rpe?: number | null; rpeSource?: string | null; feeling?: string | null },
 ): Promise<boolean> {
   // undefined = nicht anfassen, null = ausdrücklich löschen. Vorher galt
   // beides als "nicht anfassen" — ein versehentlich zu hoch gesetztes RPE
   // liess sich dadurch nie mehr entfernen, nur überschreiben, und blieb
   // dauerhaft in Trainingslast und Kontext stehen.
-  const set: Partial<{ rpe: number | null; feeling: string | null }> = {};
-  if (patch.rpe !== undefined) set.rpe = patch.rpe;
+  const set: Partial<{ rpe: number | null; rpeSource: string | null; feeling: string | null }> = {};
+  if (patch.rpe !== undefined) {
+    set.rpe = patch.rpe;
+    // Ein neuer Wert ohne Herkunft ist "unbekannt", nie die des alten Werts (R-146).
+    set.rpeSource = patch.rpe === null ? null : (patch.rpeSource ?? null);
+  }
   if (patch.feeling !== undefined) set.feeling = patch.feeling;
   if (Object.keys(set).length === 0) return false;
   const result = await db
@@ -6680,13 +6718,32 @@ export async function hatNachrichtNach(userId: string, seit: Date): Promise<bool
  * per Telegram oder von der Uhr kam. Nur EIGENE Einheiten; eine geloeschte
  * fehlt im Ergebnis, und die Skala faellt dann weg.
  */
-export async function getRpeStand(userId: string, ids: string[]): Promise<Record<string, { rpe: number | null; titel: string }>> {
+export async function getRpeStand(
+  userId: string,
+  ids: string[],
+  settings: PerformanceSettings | null = null,
+): Promise<Record<string, { rpe: number | null; titel: string; offen?: boolean }>> {
   if (ids.length === 0) return {};
   const rows = await db
-    .select({ id: activitiesTable.id, rpe: activitiesTable.rpe, titel: activitiesTable.title })
+    .select({
+      id: activitiesTable.id,
+      rpe: activitiesTable.rpe,
+      titel: activitiesTable.title,
+      type: activitiesTable.type,
+      durationMin: activitiesTable.durationMin,
+      avgHr: activitiesTable.avgHr,
+      rpeSource: activitiesTable.rpeSource,
+      maxHr: sql<number | null>`(${activitiesTable.garminDetail}->>'maxHr')::float`,
+    })
     .from(activitiesTable)
     .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, inArray(activitiesTable.id, ids)));
-  return Object.fromEntries(rows.map((r) => [r.id, { rpe: r.rpe, titel: r.titel }]));
+  // offen: die Zahl passt nicht zum Puls und wartet auf seine Bestaetigung (R-130) — dann bleibt die Skala stehen.
+  return Object.fromEntries(
+    rows.map((r) => [
+      r.id,
+      { rpe: r.rpe, titel: r.titel, ...(rpeOffen({ ...r, title: r.titel, garminDetail: { maxHr: r.maxHr } }, settings) ? { offen: true } : {}) },
+    ]),
+  );
 }
 
 /**

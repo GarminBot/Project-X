@@ -24,6 +24,7 @@ import { ESSEN_HINWEISE_ANZEIGE } from "@/lib/essensvorschlag";
 import { tonKlasse, type Lage } from "@/lib/briefingLage";
 import { AutoText, AutoWahl } from "@/components/profil/Auto";
 import { MorgenSchalter } from "@/components/profil/Schalter";
+import { STARTWERTE } from "@/lib/startwerte";
 
 export type MessengerZeile = {
   /** Verknuepft — dann steht "seit" und der Trennen-Knopf. */
@@ -58,6 +59,7 @@ export default function CoachEinstellungen({
   methodologyPreference,
   morgenAktiv,
   morgenZeit,
+  morgenSpaetestens,
   morgenLage,
   anweisungBeispiel,
 }: {
@@ -79,6 +81,8 @@ export default function CoachEinstellungen({
   methodologyPreference: string;
   morgenAktiv: boolean;
   morgenZeit: string;
+  /** Spätester Zeitpunkt, "" = Vorgabe. */
+  morgenSpaetestens: string;
   morgenLage: Lage;
 }) {
   // Der WhatsApp-Eintrag erscheint, sobald man sich verknuepfen darf — und
@@ -242,7 +246,12 @@ export default function CoachEinstellungen({
           {!telegram.seit && !whatsapp.seit ? " Ohne Telegram steht sie nur hier im Coach-Chat." : null}
         </p>
         <div className="mt-3">
-          <MorgenSchalter aktiv={morgenAktiv} zeit={morgenZeit} />
+          <MorgenSchalter
+            aktiv={morgenAktiv}
+            zeit={morgenZeit}
+            spaetestens={morgenSpaetestens}
+            vorgabe={STARTWERTE.morgenbericht.spaetestens}
+          />
         </div>
         <p className="mt-3 border-t border-hairline pt-3 text-[13px]">
           <span className="text-muted">Heute: </span>

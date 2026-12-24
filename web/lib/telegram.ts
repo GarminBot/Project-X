@@ -34,13 +34,13 @@ export function einrichtungHinweis(): string {
   return "Bevor wir loslegen, richte dich kurz in der App ein — das dauert etwa fünf Minuten.\n\nDanach schreibe ich dir hier.\n\n[[link: Einrichtung öffnen | /einrichten]]";
 }
 import {
+  addCoachMessage,
   addMemoryEntry,
   beanspruecheUpdate,
   getAthleteProfile,
   getUserIdByExternalId,
   gibUpdateFrei,
   hatNachrichtNach,
-  updateActivityFeedback,
 } from "./repo";
 import { aboPauseAntwort } from "./budget";
 import { chatBefehleNachVerknuepfen } from "./telegramProfil";
@@ -49,6 +49,7 @@ import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { strippeMarker } from "./chatMarker";
 import { bildTyp } from "./bildTyp";
 import { fotoNachricht, portionsHinweis } from "./fotoHinweis";
+import { bewerteEinheit, rueckfrageMitSkala } from "./rpeAblauf";
 import {
   aboBestaetigungsTasten,
   leseTastenDaten,
@@ -893,12 +894,19 @@ async function handleKnopf(k: NonNullable<TgUpdate["callback_query"]>) {
 
   if (daten.art === "rpe") {
     // Ueber userId gefiltert: bewerten laesst sich nur eine EIGENE Einheit.
-    if (!(await updateActivityFeedback(userId, daten.activityId, { rpe: daten.wert }))) {
+    const { ok, rueckfrage } = await bewerteEinheit(userId, daten.activityId, daten.wert, "knopf");
+    if (!ok) {
       await quittiere("Diese Einheit gibt es nicht mehr.");
       return;
     }
     await quittiere(`Notiert: ${daten.wert}/10`);
     await knoepfeNeu(nachWahl(nachricht.reply_markup, "rpe", rpeBestaetigung(daten.wert)));
+    // Passt die Zahl nicht zum Puls, fragt EINE Nachricht nach, mit derselben Skala (R-130).
+    if (rueckfrage) {
+      const frage = rueckfrageMitSkala(rueckfrage, daten.activityId);
+      await addCoachMessage(userId, "assistant", frage);
+      await sendMessage(chatId, frage);
+    }
     return;
   }
 

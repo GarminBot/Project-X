@@ -29,6 +29,8 @@ import {
   updateActivityFeedback,
   setActivityMxMessung,
 } from "./repo";
+import { pruefeNeuesRpe } from "./rpeAblauf";
+import { rpeNachfragen } from "./rpePruefung";
 import { startedAtAusUhrzeit, todayIsoZurich } from "./time";
 import { hatGrip, pruefeMxMessung, type MxEingabe } from "./mxEingabe";
 
@@ -261,7 +263,10 @@ export async function executeTrainingLogTool(userId: string, input: TrainingLogT
       mxMessung = pruefung.messung;
     }
 
-    const patch = input.clearFeedback ? { rpe: null, feeling: null } : { rpe: input.rpe, feeling: input.feeling };
+    // Woher die Zahl stammt (R-146) und ob sie zum Puls passt (R-130). Ohne Nachricht des Athleten
+    // kommt der Aufruf aus einer KI-App (lib/mcp/werkzeuge.ts).
+    const rpe = !input.clearFeedback && input.rpe != null ? await pruefeNeuesRpe(userId, id, input.rpe, athletenText === undefined ? "app" : "chat") : null;
+    const patch = input.clearFeedback ? { rpe: null, feeling: null } : { rpe: input.rpe, rpeSource: rpe?.quelle ?? null, feeling: input.feeling };
     if (!input.clearFeedback && input.rpe == null && input.feeling == null && !mxMessung) {
       return "Ohne RPE, Empfinden oder MX-Messwerte gibt es nichts festzuhalten.";
     }
@@ -280,9 +285,8 @@ export async function executeTrainingLogTool(userId: string, input: TrainingLogT
     if (input.rpe != null) teile.push(`RPE ${input.rpe}/10`);
     if (hatGrip(mxMessung)) teile.push("Griffkraft");
     if (mxMessung?.baustein) teile.push(`Baustein ${mxMessung.baustein}`);
-    return teile.length > 0
-      ? `Festgehalten: ${teile.join(", ")}.`
-      : "Belastungsempfinden festgehalten.";
+    const fertig = teile.length > 0 ? `Festgehalten: ${teile.join(", ")}.` : "Belastungsempfinden festgehalten.";
+    return rpe?.unpassend && rpe.quelle === "chat" ? `${fertig} ${rpeNachfragen(rpe.unpassend)}` : fertig;
   }
 
   // add
@@ -339,6 +343,7 @@ export async function executeTrainingLogTool(userId: string, input: TrainingLogT
     distanceKm: input.distanceKm ?? 0,
     avgHr: input.avgHr ?? null,
     rpe: input.rpe ?? null,
+    rpeSource: input.rpe == null ? null : athletenText === undefined ? "app" : "chat",
     feeling: input.feeling ?? null,
     startedAt,
   });

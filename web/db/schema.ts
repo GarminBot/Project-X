@@ -219,6 +219,8 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // finden. Abschalten geht dort weiterhin mit einem Klick.
   morningBriefingEnabled: boolean("morning_briefing_enabled").notNull().default(true),
   morningBriefingTime: text("morning_briefing_time").notNull().default("07:00"),
+  /** Spaetester Zeitpunkt (HH:MM, seine Zone): dann geht der Bericht auch ohne die Nacht (R-143). null = Vorgabe. */
+  morningBriefingLatest: text("morning_briefing_latest"),
   morningBriefingLastSentDate: text("morning_briefing_last_sent_date"),
   // Zeitstempel des letzten AUTOMATISCHEN Hintergrund-Durchlaufs
   // (app/api/cron/activity-check). Bewusst getrennt von
@@ -766,6 +768,8 @@ export type WakeState = {
   gemeldetStunden?: number | null;
   /** Wann diese Meldung rausging (ISO) — nur fuer die Diagnose. */
   gemeldetAm?: string | null;
+  /** true = der Bericht ging ohne die Nacht raus; kommt sie noch, wird sie einmal nachgereicht (lib/nachtNachreichen.ts). */
+  ohneNacht?: boolean;
   /** true = die Korrektur fuer diesen Tag ist bereits raus. */
   korrekturGesendet?: boolean;
 };
@@ -1260,6 +1264,12 @@ export type BeschwerdeMeldung = {
   stufe: BeschwerdeStufe | "frei";
   /** Schmerz bei Belastung, 0–10. */
   schmerzBelastung?: number;
+  /**
+   * Hat der Athlet die Zahl selbst genannt? (R-146, lib/wertBeleg.ts) Fehlt es, ist die Herkunft
+   * unbekannt: bis zum 23.12.2026 trug der Coach auch geschaetzte Werte ein. Dann zitiert er sie
+   * nie als Angabe des Athleten.
+   */
+  urheber?: "athlet";
   /** Am Morgen nach der Belastung gegenueber dem Vortag. */
   morgenDanach?: "besser" | "gleich" | "schlechter";
   /** Ist der Alltag (Gehen, Treppen) schmerzfrei? */
@@ -1975,6 +1985,12 @@ export const activities = pgTable(
     // damit argumentiert (RPE-Trend als drittes Injury-Risk-Kriterium, 5.4).
     // Kommt vom Athleten selbst, über den Coach (log_training).
     rpe: integer("rpe"),
+    /**
+     * Woher das RPE stammt (R-146, Migration 0130, lib/rpePruefung.ts RpeQuelle): 'chat', 'knopf',
+     * 'uhr', 'app' oder 'bestaetigt'. Null = unbekannt (alles von vor dem 23.12.2026). Nur ein Wert,
+     * den der Athlet selbst genannt hat, darf der Coach als seine Angabe zitieren.
+     */
+    rpeSource: text("rpe_source"),
     // Wie es sich angefühlt hat, in seinen eigenen Worten — oft aussagekräftiger
     // als jede Zahl ("Beine schwer ab km 15").
     feeling: text("feeling"),
@@ -2721,6 +2737,22 @@ export type TagesDetail = {
   arztAbgeklaert?: true;
   /** Herz- und Gesundheits-Ereignisse der Watch, als Klartext mit Uhrzeit. */
   ereignisse?: string[];
+  /** Nur in der manuellen Zeile: er sagt, die Nacht auf diesen Tag sei nicht (ganz) aufgezeichnet. */
+  nachtMeldung?: NachtMeldung;
+};
+
+/**
+ * «Uhr nicht getragen» oder «das ist noch nicht die ganze Nacht» (lib/nachtMeldung.ts, R-143). Die
+ * Nacht gilt als fehlend, bis ein anderer Schlafwert oder ein anderes Nachtende da ist als bei der
+ * Meldung (nachtMeldungGilt, lib/nachtLage.ts).
+ */
+export type NachtMeldung = {
+  art: "ohne_uhr" | "unvollstaendig";
+  /** Wann er es gesagt hat (ISO). */
+  am: string;
+  /** Schlafwert und Nachtende des Geraets zu diesem Zeitpunkt. */
+  schlafH: number | null;
+  endeAm: string | null;
 };
 
 /**

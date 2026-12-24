@@ -16,7 +16,7 @@ if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
   throw new Error("Dieser Test legt Zeilen an — er laeuft nur gegen eine lokale Datenbank.");
 }
 
-const { eq } = await import("drizzle-orm");
+const { and, eq } = await import("drizzle-orm");
 const { db } = await import("../db/index.ts");
 const { activities, athleteProfiles, connections, garminMetrics, healthMetrics, users } = await import("../db/schema.ts");
 const { encrypt } = await import("../lib/vault.ts");
@@ -115,6 +115,17 @@ test("jede Kategorie antwortet ohne Abruf und ohne den alten Weg", async (t) => 
   assert.match(await frage("resting_heart_rate", { days: 7 }), /\(2 Tage\): Ø 48 bpm, tiefster 47, höchster 49/);
   assert.match(await frage("activity_splits", { activityId: 7000 }), /"Dauerlauf".*Aufzeichnung dazu noch nicht/);
   assert.match(await frage("activity_splits", { activityId: 1 }), /Keine passende/);
+});
+
+test("R-143: ist die Nacht noch nicht ganz da, steht das neben jedem ihrer Werte", async (t) => {
+  const userId = await konto(t);
+  const frage = (category, mehr = {}) => executeLiveGarminTool(userId, { category, ...mehr });
+  const vorbehalt = /noch nicht vollständig übertragen.*Zwischenstand/;
+  for (const kategorie of ["sleep", "hrv", "resting_heart_rate"]) assert.doesNotMatch(await frage(kategorie), vorbehalt, `fertige Nacht: ${kategorie}`);
+  await db.update(healthMetrics).set({ sleepHours: 2.4, sleepStatus: "AUTO_TENTATIVE" }).where(and(eq(healthMetrics.userId, userId), eq(healthMetrics.date, heute)));
+  for (const kategorie of ["sleep", "hrv", "resting_heart_rate"]) assert.match(await frage(kategorie), vorbehalt, kategorie);
+  assert.doesNotMatch(await frage("stress"), vorbehalt, "Stress gehoert zum Tag");
+  assert.doesNotMatch(await frage("resting_heart_rate", { date: gestern }), vorbehalt, "gestern ist abgeschlossen");
 });
 
 test("ohne Daten: es kommt von selbst, kein Rat zur Fehlersuche", async (t) => {

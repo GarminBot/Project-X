@@ -45,6 +45,7 @@ import { beschwerdenBlock, normalisiereBeschwerden, plyoSperre, sperrtEinheiten,
 import { ausnahmenFuerWaechter, keineHarteVereinbart, letzterLeistungstest, QUALITAETS_WAECHTER_FENSTER, qualitaetsWaechterAus } from "./qualitaetsWaechter";
 import { renderZyklusMarker, type ZyklusMarker } from "./zyklusMarker";
 import { renderSchlafDetail } from "./garminSleep";
+import { garminOhneNacht, mitFertigerNacht, nachtStandAus, nachtZeile } from "./nachtLage";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
 import { detectOverload, flagWochenRueckblick, type OverloadVerdict } from "./overload";
 import { massnahmeReichweite } from "./massnahmeHorizont";
@@ -71,7 +72,8 @@ import { FRISCHER_STAND_KOPF, planZeileText } from "./planRender";
 import { aktiveTerminTage, decktTerminAb, istAktiv, renderGemeinsameTermine, terminTitel, type GemeinsamerTermin } from "./partnerTermine";
 import { kategorieAus } from "./partnerMatch";
 import { eigenCheckText, pruefeVerabredung } from "./partnerCheck";
-import { jetztText, todayIsoIn, todayIsoZurich, wochenMontag, zeitzoneOderZurich, zurichDayKey } from "./time";
+import { jetztText, todayIsoIn, todayIsoZurich, weekdayShortZurich, wochenMontag, zeitzoneOderZurich, zurichDayKey } from "./time";
+import { naechteInFolgeZeile, trainingsserieZeile } from "./inFolge";
 import { letzteTemperatur } from "./wetterPlausibel";
 import { beschreibeWiederholung, ortsUhrzeit, terminAm } from "./wiederholung";
 import { kontextBlock as essplanKontextBlock, type GespeicherterPlan } from "./essplan";
@@ -81,6 +83,7 @@ import { schwellenWiderspruchBlock, schwellenWidersprueche } from "./schwellenWi
 import { zielbaenderAus, zielbaenderBlock } from "./zielBaender";
 import { ohneZielwerteFuer } from "./messbar";
 import { ersterReizBlock, ersterReizZuHart, offeneSchwellenBlock, schwellenReizeAus } from "./schwellenPruefung";
+import { rpeImKontext, wirksamesRpe, type RpeEinheit } from "./rpePruefung";
 import { istPflichttermin, PFLICHTTERMIN_REGEL } from "./pflichttermin";
 import { faelligeZustandstexte, renderZustandstexte, testHeuteAnkuendigen } from "./zustandstexte";
 import { tagesGateRegeln } from "./frameworkDoc";
@@ -652,7 +655,7 @@ export function streckeZeile(r: { course?: Streckenprofil | null; eckdaten?: Wet
   return teile.length ? ` · Strecke: ${teile.join("; ")}` : "";
 }
 
-function aktivitaetsZeile(a: Activity, mitQuelle = false): string {
+function aktivitaetsZeile(a: Activity, settings: PerformanceSettings | null | undefined, mitQuelle = false): string {
   const teile = [`${a.distanceKm} km`, `${a.durationMin} Min Dauer`];
   if (a.avgHr) teile.push(`Ø Puls ${a.avgHr} bpm`);
   const tempo = a.avgPaceMinPerKm ? tempoMitLabel(a.avgPaceMinPerKm, a.type) : "";
@@ -663,7 +666,9 @@ function aktivitaetsZeile(a: Activity, mitQuelle = false): string {
   const hm = hoehenmeterAuf(a);
   if (hm != null && hm >= 50) teile.push(`${hm} Hm`);
   if (mitQuelle) teile.push(`Quelle: ${a.source}`);
-  return `- ${a.date}: ${a.title} [${a.type}] (${teile.join(", ")}${describeEffort(a)}) [id ${a.id}]`;
+  // Der Wochentag steht dabei (R-153): am 22.12.2026 schrieb der Coach "93 Min Longrun am Sonntag" und
+  // meinte die Einheit vom Sonntag davor. Aus einem Datum allein muss das Modell den Tag ausrechnen.
+  return `- ${weekdayShortZurich(a.date)} ${a.date}: ${a.title} [${a.type}] (${teile.join(", ")}${describeEffort(a, settings)}) [id ${a.id}]`;
 }
 
 /**
@@ -770,6 +775,8 @@ function compactActivities(
   hauptSport?: "run" | "ride",
   reihenfolge?: readonly Disziplin[],
   namen?: Record<Disziplin, string>,
+  /** Der Tag des Athleten in seiner Zone: danach endet die gezaehlte Serie. */
+  heute = todayIsoZurich(),
 ): string {
   if (activities.length === 0) return "Noch keine Trainings erfasst — Uhr oder Trainings-App verbinden oder manuell eintragen.";
   // Bei voller Tiefe nicht "die letzten N", sondern "die letzten N TAGE": eine
@@ -782,14 +789,15 @@ function compactActivities(
   // da, waehrend die knappe Fassung drei Zeilen liefert — die Sparfassung
   // waere dann besser als die volle.
   const recent = tiefe === "voll" && imFenster.length > 0 ? imFenster : activities.slice(0, 3);
-  const detail = recent.map((a) => aktivitaetsZeile(a)).join("\n");
+  const detail = recent.map((a) => aktivitaetsZeile(a, settings)).join("\n");
 
   // Tagesgrenze wie im ganzen restlichen Kontext (Zurich), nicht UTC: sonst
   // drehen die Wochen zwischen 00:00 und 02:00 Sommerzeit schon, waehrend
   // "heute" zwei Zeilen weiter noch der Vortag ist.
   const weekly = kalenderwochenSummenText(activities, todayIsoZurich(), tiefe === "voll" ? VOLL_WOCHEN : 3, reihenfolge, namen);
 
-  return `${detail}${zonenZeile(activities, settings, hauptSport)}\n(Wochen Mo–So: ${weekly || "keine Daten"}; ${activities.length} erfasst)`;
+  const serie = trainingsserieZeile(activities, heute);
+  return `${detail}${zonenZeile(activities, settings, hauptSport)}${serie ? `\n${serie}` : ""}\n(Wochen Mo–So: ${weekly || "keine Daten"}; ${activities.length} erfasst)`;
 }
 
 /**
@@ -934,13 +942,15 @@ function zonenZeile(activities: Activity[], settings?: PerformanceSettings | nul
 // validierte Belastungsmetrik ohne Wearable und drittes Kriterium des
 // Injury-Risk-Flags. Fehlt es, sagt der leere Platz dem Coach, dass er
 // danach fragen kann.
-function describeEffort(a: {
-  rpe: number | null;
-  feeling: string | null;
-  avgWatts?: number | null;
-  normalizedWatts?: number | null;
-  deviceWatts?: boolean | null;
-}): string {
+function describeEffort(
+  a: RpeEinheit & {
+    feeling: string | null;
+    avgWatts?: number | null;
+    normalizedWatts?: number | null;
+    deviceWatts?: boolean | null;
+  },
+  settings: PerformanceSettings | null | undefined,
+): string {
   const parts: string[] = [];
   // Leistung, wenn vorhanden. Normalized Power gewinnt: sie beschreibt bei
   // wechselnder Leistung die tatsaechliche Belastung besser als der Schnitt.
@@ -953,7 +963,9 @@ function describeEffort(a: {
     const art = a.deviceWatts === false ? " geschaetzt" : "";
     parts.push(`${w} W${a.normalizedWatts != null ? " NP" : ""}${art}`);
   }
-  if (a.rpe != null) parts.push(`RPE ${a.rpe}/10`);
+  // Mit Herkunft (R-146) und mit dem Zusatz, wenn die Zahl nicht zum Puls passt (R-130).
+  const rpe = rpeImKontext(a, settings);
+  if (rpe) parts.push(rpe);
   if (a.feeling) parts.push(`"${a.feeling}"`);
   return parts.length > 0 ? `, ${parts.join(", ")}` : "";
 }
@@ -1198,10 +1210,10 @@ export function frischeHinweis(neuesterTag: string | undefined, heute: string | 
   );
 }
 
-function compactHealth(healthDays: HealthMetric[], tiefe: Kontexttiefe = "knapp", koerperAus = false, heuteAus: string | null = null): string {
+function compactHealth(healthDays: HealthMetric[], tiefe: Kontexttiefe = "knapp", koerperAus = false, heuteAus: string | null = null, heute = todayIsoZurich()): string {
   if (healthDays.length === 0) return "Noch keine Gesundheitsdaten — dafuer eine Uhr oder ein Armband verbinden.";
   const recent = healthDays.slice(0, tiefe === "voll" ? VOLL_GESUNDHEIT_TAGE : 3);
-  const detail = recent.map((h) => `- ${h.date}: ${messwerte(h)}` + schlafZeile(h) + tagesZusatz(h, heuteAus)).join("\n");
+  const detail = recent.map((h) => `- ${weekdayShortZurich(h.date)} ${h.date}: ${messwerte(h)}` + schlafZeile(h) + tagesZusatz(h, heuteAus)).join("\n");
   // Jede Kennzahl mit IHRER eigenen Tageszahl statt pauschal healthDays.length.
   // Sonst stand hier "Schnitt über 60 Tage: HRV 110.0", wenn 59 dieser Tage
   // gar keine HRV tragen — etwa weil das Gerät sie nicht misst oder weil die
@@ -1221,7 +1233,9 @@ function compactHealth(healthDays: HealthMetric[], tiefe: Kontexttiefe = "knapp"
     avg("HRV", "", (h) => h.hrv),
   ].filter(Boolean);
   const schnittZeile = schnitte.length > 0 ? `\n(Schnitt: ${schnitte.join(", ")})` : "";
-  return `${detail}${schnittZeile}${gewichtsZeile(healthDays, koerperAus)}${vo2maxZeile(healthDays)}`;
+  // "Drei Naechte in Folge unter deiner Norm": gezaehlt, nicht vom Modell abgelesen (R-153).
+  const folge = naechteInFolgeZeile(healthDays, heute);
+  return `${detail}${schnittZeile}${folge ? `\n${folge}` : ""}${gewichtsZeile(healthDays, koerperAus)}${vo2maxZeile(healthDays)}`;
 }
 
 // Der Chat sah bisher NUR den Tagesbedarf (`day`) — und den ohne jede
@@ -1661,7 +1675,11 @@ export function jetztBlock(
   // Mit dem heutigen Datum: ein Schnappschuss von gestern soll nicht als
   // "gerade" ausgegeben werden, und seine Tageszaehler gar nicht erst.
   const heuteIso = todayIsoIn(zeitzoneOderZurich(profile.timezone));
-  const garminJetzt = renderGarminAktuell(garmin ?? null, { heute: heuteIso });
+  // Ohne fertige Nacht auch keine Bereitschaft der Uhr von heute (R-143): sie rechnet mit derselben Nacht.
+  const garminJetzt = renderGarminAktuell(
+    healthDays ? garminOhneNacht(garmin ?? null, heuteIso, nachtStandAus(healthDays, heuteIso)) : (garmin ?? null),
+    { heute: heuteIso },
+  );
   // Ohne Garmin-Schnappschuss von heute: Schritte aus health_metrics (Apple
   // Health). Sie stehen bewusst NICHT im gecachten Prefix (sie wachsen ueber
   // den Tag) — hier im fluechtigen Block kosten sie nichts. Genau die Frage
@@ -2297,7 +2315,7 @@ export function buildAthleteContext(params: {
     profile,
     memory,
     activities,
-    healthDays,
+    healthDays: gesundheitsTage,
     races,
     abgesagteRaces,
     plan,
@@ -2316,7 +2334,7 @@ export function buildAthleteContext(params: {
     geplant,
     mahlzeitenFenster,
     frage,
-    garmin,
+    garmin: garminRoh,
     eigenePrognose,
     kalender,
     ohneJetzt,
@@ -2325,6 +2343,11 @@ export function buildAthleteContext(params: {
     gemeinsameTermine,
     essplan,
   } = params;
+  // Solange die Nacht auf heute nicht fertig ist, hat heute keine Nachtwerte: weder in den Zeilen
+  // unten noch in Bereitschaft und Ueberlastungs-Pruefung (R-143, lib/nachtLage.ts).
+  const nachtTag = todayIsoIn(zeitzoneOderZurich(profile.timezone));
+  const { tage: healthDays, stand: nachtStand } = mitFertigerNacht(gesundheitsTage, nachtTag);
+  const garmin = garminOhneNacht(garminRoh ?? null, nachtTag, nachtStand);
   // Leer fuer Athleten ohne einen einzigen Lauf im Fenster (lib/eigenePrognose.ts) —
   // ein Radfahrer bekommt keinen Absatz darueber, dass er nicht laeuft.
   const eigenePrognoseText = eigenePrognose ? eigenePrognoseKontext(eigenePrognose.lage, eigenePrognose.vorVierWochen) : "";
@@ -2395,7 +2418,7 @@ export function buildAthleteContext(params: {
   const schwellenPruefen = [
     schwellenWiderspruchBlock(schwellenWiderspruchListe),
     offeneSchwellenBlock(profile.performanceSettings),
-    ersterReizBlock(ersterReizZuHart(schwellen, schwellenReizeAus(einheiten, params.vergangenePlanzeilen ?? []))),
+    ersterReizBlock(ersterReizZuHart(schwellen, schwellenReizeAus(einheiten.map((e) => ({ ...e, rpe: wirksamesRpe(e, schwellen) })), params.vergangenePlanzeilen ?? []))),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -2493,9 +2516,10 @@ export function buildAthleteContext(params: {
         hauptSportBucket(profile.sport, profile.secondarySports),
         reihenfolge,
         disziplinNamen(profile.sport, profile.secondarySports),
+        nachtTag,
       )
     : einheiten.length > 0
-      ? einheiten.map((a) => aktivitaetsZeile(a, true)).join("\n")
+      ? einheiten.map((a) => aktivitaetsZeile(a, schwellen, true)).join("\n")
       : "Noch keine Trainings erfasst — Uhr oder Trainings-App verbinden oder manuell eintragen.";
 
   // Gerendert werden hoechstens 21 Tage. Die Liste selbst reicht bewusst
@@ -2514,12 +2538,13 @@ export function buildAthleteContext(params: {
   const frische = frischeHinweis(healthDays[0]?.date, heuteIso);
   const health =
     frische +
+    nachtZeile(nachtStand, gesundheitsTage.find((h) => h.date === heuteIso)?.tagesDetail?.nachtMeldung ?? null) +
     (compact
-      ? compactHealth(healthDays, tiefe, koerperAus, heuteAus)
+      ? compactHealth(healthDays, tiefe, koerperAus, heuteAus, heuteIso)
       : healthDays.length > 0
         ? healthDays
             .slice(0, HEALTH_RENDER_DAYS)
-            .map((h) => `- ${h.date}: ${messwerte(h)}` + schlafZeile(h) + tagesZusatz(h, heuteAus))
+            .map((h) => `- ${weekdayShortZurich(h.date)} ${h.date}: ${messwerte(h)}` + schlafZeile(h) + tagesZusatz(h, heuteAus))
             .join("\n") + gewichtsZeile(healthDays, koerperAus) + vo2maxZeile(healthDays)
         : "Noch keine Gesundheitsdaten — dafuer eine Uhr oder ein Armband verbinden.");
 
@@ -2863,12 +2888,13 @@ export function buildAthleteContext(params: {
     // zweite Bedingung dazu.
     zweitsignalPflicht: istAthletin(profile.sex),
     // Chronologisch (neueste zuletzt) und nur bewertete Einheiten — siehe
-    // detectOverload. Ohne RPE-Angaben bleibt das Signal schlicht inaktiv.
+    // detectOverload. Ohne RPE-Angaben bleibt das Signal schlicht inaktiv. Eine
+    // Zahl, die nicht zum Puls passt, zaehlt erst nach seiner Bestaetigung (R-130).
     recentRpe: activities
-      .filter((a) => a.rpe != null)
+      .map((a) => wirksamesRpe(a, profile.performanceSettings))
+      .filter((r): r is number => r != null)
       .slice(0, 3)
-      .reverse()
-      .map((a) => a.rpe as number),
+      .reverse(),
     tsbSeries: loadSeries.map((d) => d.tsb),
     // Montag bis heute gegen die Vorwoche, nie weniger als der Schnitt der 4
     // Wochen (lib/trainingLoad.ts, Entscheid vom 07.11.2026).

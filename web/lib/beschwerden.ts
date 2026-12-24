@@ -1200,6 +1200,8 @@ export type BeschwerdeEingabe = {
   sportartenFrei?: unknown;
   stufe?: string;
   schmerzBelastung?: number;
+  /** Setzt nur der Code (lib/wertBelegWerkzeuge.ts): die Zahl stammt aus seiner Nachricht. */
+  urheber?: string;
   morgenDanach?: string;
   alltagSchmerzfrei?: boolean;
   belastungstestSchmerzfrei?: boolean;
@@ -1297,7 +1299,10 @@ function kuerzeVerlauf(verlauf: BeschwerdeMeldung[]): BeschwerdeMeldung[] {
 
 function meldungAus(e: BeschwerdeEingabe, am: string, stufe: BeschwerdeStufe | "frei"): BeschwerdeMeldung {
   const m: BeschwerdeMeldung = { am, stufe };
-  if (typeof e.schmerzBelastung === "number") m.schmerzBelastung = e.schmerzBelastung;
+  if (typeof e.schmerzBelastung === "number") {
+    m.schmerzBelastung = e.schmerzBelastung;
+    if (e.urheber === "athlet") m.urheber = "athlet";
+  }
   if (e.morgenDanach === "besser" || e.morgenDanach === "gleich" || e.morgenDanach === "schlechter") m.morgenDanach = e.morgenDanach;
   if (typeof e.alltagSchmerzfrei === "boolean") m.alltagSchmerzfrei = e.alltagSchmerzfrei;
   if (typeof e.belastungstestSchmerzfrei === "boolean") m.belastungstestSchmerzfrei = e.belastungstestSchmerzfrei;
@@ -1729,7 +1734,8 @@ function letzteMeldung(b: Beschwerde): BeschwerdeMeldung | null {
 
 function meldungText(m: BeschwerdeMeldung): string {
   const teile: string[] = [];
-  if (m.schmerzBelastung != null) teile.push(`Schmerz bei Belastung ${m.schmerzBelastung}/10`);
+  // Ohne Urheber kann die Zahl geschaetzt sein (bis 23.12.2026): dann nie als seine Angabe zitieren (R-146).
+  if (m.schmerzBelastung != null) teile.push(`Schmerz bei Belastung ${m.schmerzBelastung}/10${m.urheber === "athlet" ? " laut ihm" : " (Herkunft unbekannt, nicht als seine Angabe zitieren)"}`);
   if (m.morgenDanach) teile.push(`am Morgen danach ${m.morgenDanach}`);
   if (m.alltagSchmerzfrei != null) teile.push(m.alltagSchmerzfrei ? "Alltag schmerzfrei" : "Alltag NICHT schmerzfrei");
   if (m.belastungstestSchmerzfrei != null) teile.push(m.belastungstestSchmerzfrei ? "Belastungstest schmerzfrei" : "Belastungstest NICHT schmerzfrei");

@@ -20,7 +20,7 @@
 // rund einen Rappen — auf Sonnet waere derselbe Aufruf ein Mehrfaches des
 // gesamten Tagesbudgets gewesen.
 import { ACWR_NICHT_TRAGFAEHIG } from "./injuryKriterien";
-import type { KiZweitmeinung } from "@/db/schema";
+import type { KiZweitmeinung, PerformanceSettings } from "@/db/schema";
 import { darfProaktiv } from "./budget";
 import { kappeAmSatzende, merkeTokenSpur } from "./coach";
 import type { AthleteState } from "./engines/state";
@@ -29,6 +29,7 @@ import { BudgetUeberschritten } from "./llm/kontext";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { strukturierterAufruf } from "./llm/strukturiert";
 import { leseVerbrauch } from "./pricing";
+import { rpeImKontext, rpeOffen } from "./rpePruefung";
 import {
   claimNotification,
   confirmNotification,
@@ -110,6 +111,12 @@ function z(v: number | null | undefined, einheit = ""): string {
   return v == null ? "-" : `${Math.round(v * 10) / 10}${einheit}`;
 }
 
+/** Ein RPE, das nicht zum Puls passt (R-130), steht als unbestaetigt da: sonst wird daraus ein Befund. */
+function rpeText(a: { type: string | null; rpe?: number | null }, s: PerformanceSettings | null | undefined): string {
+  const e = { ...a, type: a.type ?? "" };
+  return rpeOffen(e, s) ? rpeImKontext(e, s) : `RPE ${a.rpe}`;
+}
+
 /**
  * Der Datenblock, den das Modell bekommt — als eigene Funktion, damit die
  * Tests ihn ohne Modell pruefen koennen. Bewusst kompakt (eine Zeile pro Tag),
@@ -118,6 +125,8 @@ function z(v: number | null | undefined, einheit = ""): string {
  */
 export function baueDatenpaket(state: {
   today: string;
+  /** Fuer die Schwelle, an der ein RPE gegen den Puls geprueft wird (R-130). Fehlt sie, gilt der Wert. */
+  profile?: { performanceSettings?: PerformanceSettings | null };
   healthDays: {
     date: string;
     sleepHours: number | null;
@@ -170,7 +179,7 @@ export function baueDatenpaket(state: {
         `${a.date}: ${a.title || a.type || "Einheit"} [${a.type ?? "?"}] ${Math.round(a.durationMin)} Min` +
         (a.distanceKm != null ? `, ${z(a.distanceKm)} km` : "") +
         (a.avgHr != null ? `, Puls ${Math.round(a.avgHr)}` : "") +
-        (a.rpe != null ? `, RPE ${a.rpe}` : "") +
+        (a.rpe != null ? `, ${rpeText(a, state.profile?.performanceSettings)}` : "") +
         (a.feeling ? `, Empfinden: ${a.feeling}` : ""),
     )
     .join("\n");
