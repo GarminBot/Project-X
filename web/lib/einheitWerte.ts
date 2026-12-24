@@ -18,10 +18,11 @@
 //
 // Rein.
 
-import type { GarminActivityDetail, GarminKraftSatz, GarminRundeMehr, WorkoutVerlauf } from "@/db/schema";
+import type { GarminActivityDetail, GarminKraftSatz, GarminRunde, GarminRundeMehr, WorkoutVerlauf } from "@/db/schema";
 import { formatTempo } from "./analyticsShaping";
 import { frequenzName, frequenzText } from "./einheitDetail";
 import { hmBereich } from "./hoehenmeter";
+import { STARTWERTE } from "./startwerte";
 import { classifySport } from "./trainingLoad";
 import { wetterDerEinheit } from "./wetterPlausibel";
 
@@ -186,7 +187,8 @@ export function werteZeilen(a: WerteEinheit, { anfrage = false }: { anfrage?: bo
       wert(d.frequenzMax, (v) => `höchste ${v}`),
       wert(d.schritte, (v) => `zusammen ${v} Schritte`),
     ]),
-    ...zeile(classifySport(typ) === "run" ? "Laufdynamik" : "Schritt", [schrittText(d)]),
+    // Mit «Ø»: am 24.12.2026 gab der Coach diese Werte als die der schnellen Runden aus.
+    ...zeile(`${classifySport(typ) === "run" ? "Laufdynamik" : "Schritt"} (Ø der ganzen Einheit)`, [schrittText(d)]),
     ...zeile(rad ? "Leistung" : "Laufleistung (nicht mit Radwatt vergleichbar)", [
       (rad || zuFuss) && wert(a.avgWatts || null, (v) => `Ø ${Math.round(v)} W`),
       (rad || zuFuss) && wert(a.normalizedWatts || null, (v) => `normalisiert ${Math.round(v)} W`),
@@ -271,14 +273,62 @@ export function werteKurz(a: WerteEinheit): string {
 
 // ── DER VERLAUF INNERHALB EINER EINHEIT ─────────────────────────────────────
 
+type MitVerlauf = { type: string; workoutSeries?: WorkoutVerlauf | null; garminDetail?: GarminActivityDetail | null };
+
+/** Wie viele Messpunkte die Reihe hat und wie viele davon ein Abschnitt fasst. null ohne Messreihe. */
+function abschnitte(v: WorkoutVerlauf | null | undefined): { n: number; teil: number } | null {
+  const n = v ? Math.max(0, ...Object.values(v.reihen).map((r) => r.length)) : 0;
+  return n < 10 ? null : { n, teil: Math.ceil(n / 10) };
+}
+
+/** Wie schnell eine Runde war: beim Rad mit Leistungsmesser die Watt, sonst das Tempo. 0 = stand oder ungemessen. */
+export function rundenMass(runden: readonly GarminRunde[], typ: string): (r: GarminRunde) => number {
+  const nachWatt = classifySport(typ) === "ride" && runden.every((r) => r.watt != null);
+  return (r) => (nachWatt ? (r.watt ?? 0) : r.paceMinProKm ? 1 / r.paceMinProKm : 0);
+}
+
+/** Wechseln innert eines Abschnitts schnelle Runden und Pausen? Dann ist sein Schnitt weder das eine noch das andere. */
+function mischtRunden(a: MitVerlauf, abschnittSek: number): boolean {
+  const runden = (a.garminDetail?.runden ?? []).filter((r) => (r.sekunden ?? 0) >= 5);
+  if (runden.length < 4 || runden.filter((r) => r.sekunden! < abschnittSek).length * 2 < runden.length) return false;
+  const mass = rundenMass(runden, a.type);
+  const wechsel = runden.slice(1).filter((r, i) => {
+    const [tief, hoch] = [mass(runden[i]), mass(r)].sort((x, y) => x - y);
+    return hoch > 0 && hoch >= tief * STARTWERTE.messen.wechselFaktor;
+  });
+  return wechsel.length * 2 >= runden.length - 1;
+}
+
+/**
+ * Der Verlauf mit seiner Ueberschrift, "" ohne Messreihe. Die Ueberschrift sagt, wie lang ein
+ * Abschnitt ist und dass er mittelt.
+ *
+ * Bei kurzen Intervallen stehen Tempo, Leistung, Frequenz und Technik gar nicht erst da: in jedem
+ * Zehntel stecken schnelle Runden UND Pausen, und der Coach gab den Schnitt zweier Zehntel als die
+ * Schrittfrequenz der schnellen Runden aus (24.12.2026). In der Probe danach tat er es auch mit
+ * dem Hinweis in der Ueberschrift.
+ */
+export function verlaufText(a: MitVerlauf, trenner: "\n" | " | "): string {
+  const mass = abschnitte(a.workoutSeries);
+  if (!mass) return "";
+  const sek = mass.teil * a.workoutSeries!.schrittSek;
+  const mischt = mischtRunden(a, sek);
+  const zeilen = verlaufZeilen(a, mischt);
+  const kopf = mischt
+    ? "nur mit Puls, Höhe und Atmung. Tempo, Leistung, Frequenz und Technik stehen hier absichtlich nicht: jeder Abschnitt mischt schnelle Runden und Pausen, sein Schnitt wäre keins von beidem. Was je Runde gemessen ist, steht bei den Runden"
+    : "je ein Mittelwert (was kürzer war als ein Abschnitt, ist darin gemischt)";
+  return `Verlauf in ${zeilen.length} Abschnitten zu ${dauerText(sek)}, ${kopf}:${trenner === "\n" ? "\n" : " "}${zeilen.join(trenner)}`;
+}
+
 /**
  * Auf zehn Abschnitte verdichtet: "0-10%: 140 bpm, 5:00/km, ...". [] ohne Messreihe.
+ * `gemischt`: ohne alles, was zwischen schnellen Runden und Pausen springt.
  */
-export function verlaufZeilen(a: { type: string; workoutSeries?: WorkoutVerlauf | null }): string[] {
+export function verlaufZeilen(a: MitVerlauf, gemischt = false): string[] {
   const v = a.workoutSeries;
-  const n = v ? Math.max(0, ...Object.values(v.reihen).map((r) => r.length)) : 0;
-  if (!v || n < 10) return [];
-  const teil = Math.ceil(n / 10);
+  const mass = abschnitte(v);
+  if (!v || !mass) return [];
+  const { n, teil } = mass;
   const zeilen: string[] = [];
   for (let i = 0; i < n; i += teil) {
     const bis = Math.min(i + teil, n);
@@ -299,18 +349,18 @@ export function verlaufZeilen(a: { type: string; workoutSeries?: WorkoutVerlauf 
     const [atmung, links, stress, kern, schrittCm] = [zusatz("atmung"), zusatz("balanceLinksPct", 1), zusatz("stress"), zusatz("kerntemperaturC", 1), zusatz("schrittlaengeCm")];
     const teile = [
       puls != null && `${puls} bpm`,
-      meter > 20 && formatTempo((sek / 60) * (1000 / meter), a.type),
-      watt != null && `${watt} W`,
+      !gemischt && meter > 20 && formatTempo((sek / 60) * (1000 / meter), a.type),
+      !gemischt && watt != null && `${watt} W`,
       hoehe != null && `${hoehe} m ü. M.`,
-      frequenz && frequenzText(frequenz, a.type),
-      schrittText({
+      !gemischt && frequenz && frequenzText(frequenz, a.type),
+      !gemischt && schrittText({
         bodenkontaktMs: zusatz("bodenkontaktMs"),
         bodenkontaktLinksPct: zusatz("bodenkontaktLinksPct", 1),
         schrittlaengeM: schrittCm != null ? schrittCm / 100 : undefined,
         vertikaleBewegungCm: zusatz("vertikaleBewegungCm", 1),
         vertikalesVerhaeltnisPct: zusatz("vertikalesVerhaeltnisPct", 1),
       }),
-      links != null && `Leistung ${seiten(links)}`,
+      !gemischt && links != null && `Leistung ${seiten(links)}`,
       atmung != null && `Atmung ${atmung}/min`,
       stress != null && `Stress ${stress}/100`,
       kern != null && `Körperkern ${kern} °C`,

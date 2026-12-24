@@ -162,7 +162,7 @@ export function schwelleAmGeraet(ftpWatts: number, g: Geraet): number {
 }
 
 /** Mehr als das ist kein Versatz mehr, sondern ein Geraet, dem man nicht folgen kann. */
-export const VERSATZ_MAX_PROZENT = 40;
+export const VERSATZ_MAX_PROZENT = STARTWERTE.messen.versatzMaxProzent;
 
 /** Dasselbe Geraet wird ersetzt, ein neues kommt dazu; hoechstens acht. */
 export function mitGeraet(bisher: readonly Geraet[] | undefined, neu: Geraet): Geraet[] {

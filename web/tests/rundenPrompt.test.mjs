@@ -65,8 +65,8 @@ const kurzintervalle = [{ distanzM: 1940, sekunden: 720, paceMinProKm: 6.19, pul
 
 test("3x 13x 30/15: alle drei Serien zaehlen, nicht nur die erste", () => {
   const zeile = renderRunden({ runden: kurzintervalle }, "running");
-  assert.match(zeile, /^- Runden: 82, gleich lange zusammengefasst: 39x 0:30: Ø 3:51\/km, 184 bpm \(3:42\/km bis 4:06\/km\)/);
-  assert.match(zeile, /erstes bis letztes Drittel 3:42\/km, 184 bpm → 3:45\/km, 184 bpm → 4:06\/km, 184 bpm \| 39x 0:15: Ø 6:15\/km, 180 bpm,/);
+  assert.match(zeile, /^- Runden: 82, gleich lange zusammengefasst: 39x 0:30 \(die schnellen\): Ø 3:51\/km, 184 bpm \(3:42\/km bis 4:06\/km\)/);
+  assert.match(zeile, /erstes bis letztes Drittel 3:42\/km, 184 bpm → 3:45\/km, 184 bpm → 4:06\/km, 184 bpm \| 39x 0:15 \(die langsamen dazwischen\): Ø 6:15\/km, 180 bpm,/);
   assert.match(zeile, /einzeln: Nr\. 1 1\.94 km, 12:00, 6:11\/km, 151 bpm; Nr\. 28 350 m, 3:00, 8:34\/km, 142 bpm; Nr\. 56 350 m/);
   assert.ok(!zeile.includes("0:01"), "ein doppelter Druck auf die Rundentaste ist keine Runde");
   assert.ok(zeile.length < 600, `${zeile.length} Zeichen: das liest der Coach bei jeder Nachricht mit`);
@@ -90,7 +90,7 @@ test("Rad: die Leistung steht dabei. Laufwatt ist keine Radleistung", () => {
   assert.equal(renderRunden({ runden }, "indoor_cycling"), "- Runden: 1. 0:40, 310 W, 165 bpm | 2. 0:20, 120 W, 160 bpm");
   assert.equal(renderRunden({ runden }, "running"), "- Runden: 1. 0:40, 165 bpm | 2. 0:20, 160 bpm");
   const viele = Array.from({ length: 48 }, (_, i) => (i % 2 ? { sekunden: 20, watt: 120 } : { sekunden: 40, watt: i < 32 ? 310 : 280 }));
-  assert.match(renderRunden({ runden: viele }, "indoor_cycling"), /24x 0:40: Ø 300 W \(280 W bis 310 W\), erstes bis letztes Drittel 310 W → 310 W → 280 W/);
+  assert.match(renderRunden({ runden: viele }, "indoor_cycling"), /24x 0:40 \(die schnellen\): Ø 300 W \(280 W bis 310 W\), erstes bis letztes Drittel 310 W → 310 W → 280 W/);
 });
 
 test("fehlende Felder werden toleriert, Stundenformat ab 60 Minuten", () => {

@@ -47,7 +47,7 @@ import { STARTWERTE } from "./startwerte";
 /** Ab hier gilt die Koerpertemperatur als Fieber (11.2: Fieber = unterhalb). */
 export const FIEBER_AB_C = 38.0;
 /** 11.2: "bis 48 h symptomfrei" — zwei volle Kalendertage ohne Symptom. */
-export const SYMPTOMFREI_TAGE = 2;
+export const SYMPTOMFREI_TAGE = STARTWERTE.krankheit.symptomfreiTage;
 /**
  * So weit reichen die Gesundheitstage, die der Kontext ohnehin laedt (HEALTH_CONTEXT_DAYS). KEINE
  * Frist: vergangene Zeit gibt nicht frei (R-122). Bis zum 23.12.2026 fiel eine Krankheit nach 60

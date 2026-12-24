@@ -505,8 +505,8 @@ test("ein Ausweichmodell steht im Protokoll, auch bei Nachrichten von sich aus",
 test("die gemeinsame Runde schickt den fertigen Text durchs Tor und meldet, was wegfiel", async () => {
   const { id } = await konto({ profil: { beschwerden: [WADE] } });
   await schrieb(id, [200, "du", "Was macht die Wade?"]);
-  modell = ["Heute ist Ruhetag, geniess ihn und geh früh schlafen. Was macht die Wade?"];
+  modell = ["Geniess den ruhigen Abend und geh früh schlafen. Was macht die Wade?"];
   const r = await proaktiveWerkzeugRunde({ userId: id, label: "briefing", model: FLASH, maxTokens: 400, system: [{ type: "text", text: "x" }], messages: [{ role: "user", content: "Schreib." }], tools: [] });
-  assert.equal(r.text, "Heute ist Ruhetag, geniess ihn und geh früh schlafen.");
+  assert.equal(r.text, "Geniess den ruhigen Abend und geh früh schlafen.");
   assert.deepEqual(r.gestrichen, ["Was macht die Wade?"]);
 });

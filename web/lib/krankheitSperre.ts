@@ -31,7 +31,7 @@ import { STARTWERTE } from "./startwerte";
 import { shiftIsoDate } from "./time";
 
 /** Oberhalb des Halses, ohne dass etwas offen bleibt (Kopfweh): so weit voraus wie die 48 h unterhalb. */
-const OBERHALB_TAGE = 2;
+const OBERHALB_TAGE = STARTWERTE.krankheit.oberhalbTage;
 /** «Erst nach seiner Freigabe» oder «nach der Abklaerung»: kein Datum, also jeder Tag, der im Plan steht. */
 const OHNE_ENDE = "9999-12-31";
 const GESPERRT: ReadonlySet<Baustein> = new Set<Baustein>(["sprint", "sprung", "schwereKraft"]);

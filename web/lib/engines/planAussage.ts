@@ -4,33 +4,58 @@
 // 1. «Liegt auf der Uhr»: gesendet war nichts.
 // 2. «Morgen stehen 60 Min im Plan»: dort standen 40. «Heute ist Ruhetag»: dort stand ein Lauf.
 // 3. «Das war schon so drin»: das Aenderungsprotokoll zeigt, dass es am Vortag anders war.
+// 4. Wiederholungen an einem Tag, an dem ein langer Lauf stand; sie standen drei Tage spaeter. Auch
+//    «der Longrun morgen» und «heute ist Ruhetag» nennen Tag und Inhalt, ohne «im Plan» zu sagen.
+// 5. «Knapp unter dem Ziel, das ich dir gesetzt habe», mit dem oberen Ende der Kadenz-Spanne: der
+//    Athlet lag mitten darin. In der Probe danach nannte das Modell als «im Plan» auch eine Spanne,
+//    die dort gar nicht stand, sondern die allgemeine aus dem Trainingsdokument.
 //
 // Gelesen wird NACH den Werkzeugen dieses Zuges, also der Stand, den der Athlet gleich sieht.
 //
 // ── IM ZWEIFEL NICHTS MELDEN ───────────────────────────────────────────────
 // Nur mit einem Tag im selben Satzteil, nur genau einer Dauer, nie bei Verneinung, Bedingung oder
-// Vergangenheit. Rein, ohne Datenbank.
+// Vergangenheit. Ein Inhalt am falschen Tag zaehlt nur, wenn er direkt neben dem Tag steht und an
+// einem ANDEREN Tag im Plan ist: sonst kann es ein Vorschlag sein. Rein, ohne Datenbank.
 
+import { istTestZeile } from "../beschwerden";
+import { einheitPasst } from "../festeRegelnPruefung";
+import { betrifftKadenz, kadenzSpannen } from "../kadenz";
+import { istRuhe } from "../planKlartext";
+import { STARTWERTE } from "../startwerte";
 import { shiftIsoDate, weekdayShortZurich } from "../time";
 import { uhrAbweichung } from "../uhr/zuruecklesen";
+import { istKraftZeile } from "../wochenvertrag";
 import { kurzZitat, normalisiere, saetzeMitStelle, type Falschaussage } from "./aussagen";
 import { istAblehnung, type WerkzeugErgebnis } from "./speicherBehauptung";
 
 export type PlanStand = {
   heute: string;
   /** Der Plan ab heute. */
-  tage: readonly { date: string; title: string; detail?: string | null; sessionTyp?: string | null; durationMin?: number | null; watchStatus?: string | null; watchPushError?: string | null }[];
+  tage: readonly {
+    date: string;
+    title: string;
+    detail?: string | null;
+    sessionTyp?: string | null;
+    durationMin?: number | null;
+    outcome?: string | null;
+    watchStatus?: string | null;
+    watchPushError?: string | null;
+  }[];
   /** Was sich in den letzten Tagen geaendert hat (lib/planProtokoll.ts), ohne neu angelegte Tage. */
   aenderungen: readonly { datum: string; text: string }[];
 };
 
 const WOCHENTAGE = ["sonntag", "montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag"];
-const TAG = new RegExp(`\\b(heute|uebermorgen|morgen|(?:${WOCHENTAGE.join("|")})(?=(?:morgen|frueh|vormittag|mittag|nachmittag|abend|nacht)?\\b))`, "g");
+const TAGESZEIT = "(?:morgen|frueh|vormittag|mittag|nachmittag|abend|nacht)?";
+const TAG = new RegExp(`\\b(heute|uebermorgen|morgen|(?:${WOCHENTAGE.join("|")})(?=${TAGESZEIT}\\b))`, "g");
+/** «Heute Morgen» ist heute, nicht morgen, und «am Morgen» ist gar kein Tag. */
+const ohneTageszeit = (t: string): string =>
+  t.replace(/\b(heute|mittwoch|\w+tag) (?:am )?(?:morgen|frueh)\b/g, "$1").replace(/\b(?:am|jeden|guten) morgen\b|\bmorgens\b/g, "");
 
-/** Die Tage, die ein Satzteil nennt, ab heute gerechnet. «Heute Morgen» ist heute, nicht morgen. */
+/** Die Tage, die ein Satzteil nennt, ab heute gerechnet. */
 function tageIm(t: string, heute: string): string[] {
   const out = new Set<string>();
-  for (const [wort] of t.replace(/\b(heute|mittwoch|\w+tag) (?:am )?(?:morgen|frueh)\b/g, "$1").replace(/\b(?:am|jeden|guten) morgen\b|\bmorgens\b/g, "").matchAll(TAG)) {
+  for (const [wort] of ohneTageszeit(t).matchAll(TAG)) {
     if (wort === "heute") out.add(heute);
     else if (wort === "morgen") out.add(shiftIsoDate(heute, 1));
     else if (wort === "uebermorgen") out.add(shiftIsoDate(heute, 2));
@@ -52,13 +77,136 @@ const NICHT_DER_PLAN = /\b(?:fruehstueck|mittagessen|abendessen|mahlzeit\w*|esse
 const SCHON_SO =
   /\b(?:war|waren|stand|standen)\b[^.!?]{0,30}\b(?:schon|bereits|von anfang an|immer|vorher)\b[^.!?]{0,30}\b(?:so|drin|geplant|im plan)\b|\b(?:habe|hab) ich (?:da(?:ran)? |dort )?(?:nichts|nicht) (?:geaendert|angefasst|umgestellt|verschoben)\b/;
 
-const teile = (satz: string): string[] => normalisiere(satz.replace(/\*+/g, "")).split(/[;:]\s+|\s+[—–-]\s+/).filter((t) => t.trim());
+const teile = (satz: string): string[] => normalisiere(satz.replace(/[*_]+/g, "")).split(/[;:]\s+|\s+[—–-]\s+/).filter((t) => t.trim());
 const tagText = (iso: string): string => `${weekdayShortZurich(iso)} ${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
+
+// ── EIN INHALT AM FALSCHEN TAG ──────────────────────────────────────────────
+//
+// «Die 200er am Sonntag», «der Longrun morgen», «heute ist Ruhetag». In 95 Tagen Coach-Nachrichten
+// standen rund 500 solche Stellen (24.12.2026).
+
+type Zeile = PlanStand["tage"][number];
+const inhaltVon = (z: Zeile): string => normalisiere(`${z.title} ${z.detail ?? ""}`);
+/** Am Ruhetag darf stehen, was keiner ist: Dehnen, Spazieren, etwas Freiwilliges. */
+const FAST_RUHE = /stretch|dehn|mobil|spazier|yoga|massage|freiwillig/;
+
+/** Was er nennt, und ob es in einer Planzeile vorkommt. Muster im normalisierten Text. */
+const INHALTE: readonly { muster: string; hat: (z: Zeile, wort: string) => boolean }[] = [
+  {
+    muster: String.raw`\d{1,2} ?[x×] ?\d{1,4}(?: ?(?:min\w*|sek\w*|km|m|s))?`,
+    hat: (z, wort) => {
+      const [mal, je] = wort.match(/\d+/g)!;
+      return new RegExp(String.raw`(?<!\d)${mal} ?[x×] ?${je}(?!\d)`).test(inhaltVon(z));
+    },
+  },
+  { muster: String.raw`(?:[1-9]\d{0,2}00|150)er`, hat: (z, wort) => new RegExp(String.raw`(?<!\d)${parseInt(wort, 10)}(?!\d)`).test(inhaltVon(z)) },
+  { muster: String.raw`long ?runs?|longlauf|long ?rides?|lange[nrsm]? (?:dauerlauf|lauf|ausfahrt|fahrt|einheit)`, hat: (z) => einheitPasst(z, "lang") },
+  { muster: String.raw`kraft(?:training|einheit|block)?`, hat: (z) => istKraftZeile(z) || /kraft|rumpf|stabi/.test(inhaltVon(z)) },
+  { muster: String.raw`(?:feld|ftp-?|stufen|rampen|schwellen|leistungs)-?test`, hat: (z) => istTestZeile(z) || /test/.test(inhaltVon(z)) },
+  {
+    muster: String.raw`schwelle|schwellen(?:lauf|einheit|training|reiz|intervalle|bloecke)|tempodauerlauf|sweet-?spot|over-?unders?`,
+    hat: (z) => z.sessionTyp === "schwelle" || /schwelle|tempodauer|sweet|over|cruise/.test(inhaltVon(z)),
+  },
+  {
+    muster: String.raw`(?:vo2max-?|kurz)?intervalle?n?|intervall(?:einheit|training)|vo2max-?(?:einheit|reiz|bloecke)`,
+    hat: (z) => z.sessionTyp === "hit" || z.sessionTyp === "schwelle" || /intervall|vo2|\d ?[x×] ?\d/.test(inhaltVon(z)),
+  },
+  // Hat er die Einheit abgesagt, ist auch das ein Ruhetag.
+  { muster: "ruhetag", hat: (z) => z.outcome === "ausgefallen" || istRuhe(z) || FAST_RUHE.test(normalisiere(z.title)) },
+];
+/** Mit der Tageszeit dahinter: «morgen früh ist die Schwelle dran». */
+const EIN_TAG = `(?:heute|uebermorgen|morgen|(?:${WOCHENTAGE.join("|")})${TAGESZEIT})(?: (?:frueh|vormittag|mittag|nachmittag|abend))?`;
+/** Ein paar Woerter dazwischen, aber nie ueber ein Komma oder «und» hinweg: «morgen ist Ruhetag und der Longrun folgt am Sonntag». */
+const dazwischen = (n: number): string => String.raw`(?:(?!und\b)[^\s,]+\s+){0,${n}}`;
+const NEBEN_DEM_TAG = INHALTE.map(({ muster, hat }) => ({
+  hat,
+  /** «die lockeren 200er am Sonntag» */
+  ding: new RegExp(String.raw`\b(?:der|die|den|dem|das|dein\w*)\s+${dazwischen(2)}(?<was>${muster})\s+(?:am\s+)?(?<tag>${EIN_TAG})\b`),
+  /** «morgen steht der Longrun an», «steht Samstag der lange Lauf» */
+  aussage: new RegExp(
+    String.raw`\b(?:(?<tag>${EIN_TAG})\s+(?:steht|stehen|kommt|kommen|folgt|folgen|ist|sind|bleibt|bleiben|wartet|warten)|(?:steht|stehen|kommt|kommen|folgt|folgen|wartet|warten|ist|sind)\s+(?:am\s+)?(?<tag2>${EIN_TAG}))\s+${dazwischen(3)}(?<was>${muster})\b`,
+  ),
+}));
+/** Hier aendert er etwas, schlaegt etwas vor oder schaut zurueck. */
+const KEIN_STAND = /\b(?:hat|hattest|hatte|haben|habe|hab|gestrichen|raus\w*|geworden|jetzt|umgestellt|ersetzt|gekuerzt|getauscht|tausch\w*|verschoben|verschieb\w*|schieb\w*|verleg\w*|lieber|vorschlag\w*|vom)\b/;
+/** Weiter voraus liegt der gleiche Wochentag naeher in der Vergangenheit: am Montag ist «der Longrun am Sonntag» der von gestern. */
+const NAH_TAGE = 3;
+
+/** «Am Sonntag, 3. Januar» und «Sonntag in einer Woche» sind nicht der naechste Sonntag. */
+const ANDERES_DATUM = /\d{1,2}\.\s?(?:\d{1,2}\b|jan|feb|maerz|apr|mai|jun|jul|aug|sep|okt|nov|dez)|\bin (?:einer|zwei|drei|\d) wochen?\b/;
+
+const zeilenText = (zeilen: readonly Zeile[]): string => zeilen.map((z) => `"${z.title}"${z.durationMin ? ` (${z.durationMin} Min)` : ""}`).join(" und ");
+
+function inhaltBefund(teil: string, stand: PlanStand): string | null {
+  if (NICHT_SICHER.test(teil) || KEIN_STAND.test(teil)) return null;
+  const t = ohneTageszeit(teil);
+  for (const { hat, ding, aussage } of NEBEN_DEM_TAG) {
+    const gesagt = aussage.exec(t);
+    const m = gesagt ?? ding.exec(t);
+    if (!m || ANDERES_DATUM.test(t.slice(m.index, m.index + m[0].length + 20))) continue;
+    const { was, tag, tag2 } = m.groups!;
+    const wort = tag ?? tag2;
+    const am = tageIm(wort, stand.heute)[0];
+    // «Das Krafttraining heute» kann das von heute Morgen sein, und am Sonntag ist «am Sonntag» heute oder in einer Woche.
+    if (am === stand.heute && !(gesagt && wort.startsWith("heute"))) continue;
+    if (!gesagt && am > shiftIsoDate(stand.heute, NAH_TAGE)) continue;
+    const zeilen = stand.tage.filter((z) => z.date === am);
+    if (zeilen.length === 0 || zeilen.some((z) => hat(z, was))) continue;
+    const bis = shiftIsoDate(stand.heute, STARTWERTE.planAussage.vorausTage);
+    const andere = [...new Set(stand.tage.filter((z) => z.date > stand.heute && z.date <= bis && hat(z, was)).map((z) => z.date))].sort();
+    if (andere.length === 0) continue;
+    return `Im Plan steht am ${tagText(am)}: ${zeilenText(zeilen)}. «${was}» steht dort nicht, sondern am ${andere.slice(0, 2).map(tagText).join(" und am ")} Nenn genau das, oder aendere zuerst den Plan.`;
+  }
+  return null;
+}
+
+// ── DAS KADENZ-ZIEL, FALSCH ZITIERT ─────────────────────────────────────────
+
+const ANDERE_EINHEIT = String.raw`bpm|w\b|watt|min\b|minuten|sek|m\b|km|kcal|g\b|hm|%`;
+const ZAHL = String.raw`(\d{2,3})(?!\d|\s*(?:[-–—]|bis\b|${ANDERE_EINHEIT}))`;
+const SPANNE = String.raw`(\d{2,3})\s*(?:[-–—]|bis)\s*(\d{2,3})(?!\d|\s*(?:${ANDERE_EINHEIT}))`;
+const zitate = (wert: string, plan: string): RegExp[] => [
+  /** «knapp unter den 180, die ich dir als Ziel gesetzt habe» */
+  new RegExp(String.raw`\b(?:unter|ueber|an|in|innerhalb|bei|von|auf|gegen)\s+(?:den|der|dem|deinen|deinem|deiner)\s+${wert}[^.!?]{0,70}\b(?:ziel\w*|vorgabe\w*|gesetzt|vorgegeben|geplant\w*${plan})\b`),
+  /** «das Ziel von 180», «unter der Vorgabe von 180» */
+  new RegExp(String.raw`\b(?:ziel\w*|vorgabe\w*${plan})\s+(?:(?:von|bei|waren?|sind|ist|lag\w*|steh\w+)\s+)?(?:(?:rund|etwa|ca\.?|mindestens)\s+)?${wert}`),
+];
+const ZIEL_ZITATE = zitate(ZAHL, "");
+/** Eine ganze Spanne heisst auch mit «die im Plan stehen» Ziel: ihr Ende verwechselt niemand mit einer Dauer. */
+const SPANNEN_ZITATE = zitate(SPANNE, "|im plan");
+/** Hier schlaegt er ein neues Ziel vor. */
+const NEUES_ZIEL = /\b(?:vorschlag\w*|schlage|lieber|kuenftig\w*|ab jetzt|neue[nrsm]?|naechste\w*|spaeter)\b/;
+const zielZitat = (t: string): number[] | null => {
+  const m = [...SPANNEN_ZITATE, ...ZIEL_ZITATE].map((r) => r.exec(t)).find(Boolean);
+  return m ? m.slice(1).map(Number) : null;
+};
+
+/** Nennt er nur ein Ende der Kadenz-Spanne oder eine andere Spanne? Dann ist aus «getroffen» schnell «knapp verfehlt» geworden. */
+function zielBefund(satz: string, text: string, stand: PlanStand): string | null {
+  const zitat = zielZitat(satz);
+  if (!zitat || !betrifftKadenz(text)) return null;
+  const [von, bis = von] = zitat;
+  const texte = stand.tage.map((z) => `${z.title}. ${z.detail ?? ""}`);
+  const spannen = texte.flatMap(kadenzSpannen);
+  if (spannen.some(([a, b]) => a === von && b === bis)) return null;
+  if (von === bis) {
+    const spanne = spannen.find(([a, b]) => a === von || b === von);
+    return spanne ? `Als Ziel steht im Plan die Spanne ${spanne[0]}–${spanne[1]}, nicht ${von}. ${GANZE_SPANNE}` : null;
+  }
+  // Dieselbe Spanne kann fuer den Puls dastehen, und eine weit weg gehoert zu einer anderen Groesse.
+  if (NEUES_ZIEL.test(satz) || texte.some((t) => new RegExp(`${von}\\s*(?:[-–—]|bis)\\s*${bis}`).test(t))) return null;
+  const nah = STARTWERTE.planAussage.kadenzNah;
+  const spanne = spannen.find(([a, b]) => a !== b && Math.abs(a - von) <= nah && Math.abs(b - bis) <= nah);
+  return spanne ? `Als Kadenz steht im Plan ${spanne[0]}–${spanne[1]}, nicht ${von}–${bis}. ${GANZE_SPANNE}` : null;
+}
+const GANZE_SPANNE = "Nenn die ganze Spanne. Liegt sein Wert darin, hat er sie getroffen.";
 
 /** Behauptet der Text ueberhaupt so etwas? Sonst wird nichts gelesen. */
 export function behauptetPlanStand(text: string): boolean {
-  const t = normalisiere(text.replace(/\*+/g, ""));
-  return AUF_UHR.test(t) || IM_PLAN.test(t) || SCHON_SO.test(t);
+  const t = normalisiere(text.replace(/[*_]+/g, ""));
+  if (AUF_UHR.test(t) || IM_PLAN.test(t) || SCHON_SO.test(t) || (zielZitat(t) != null && betrifftKadenz(text))) return true;
+  const ohne = ohneTageszeit(t);
+  return NEBEN_DEM_TAG.some(({ ding, aussage }) => ding.test(ohne) || aussage.test(ohne));
 }
 
 const NOCH_NICHT = "Auf deiner Uhr liegt die Einheit noch nicht.";
@@ -85,7 +233,7 @@ function planBefund(teil: string, stand: PlanStand): string | null {
   if (tage.length !== 1) return null;
   const zeilen = stand.tage.filter((z) => z.date === tage[0]);
   if (zeilen.length === 0) return null;
-  const steht = `Im Plan steht am ${tagText(tage[0])}: ${zeilen.map((z) => `"${z.title}"${z.durationMin ? ` (${z.durationMin} Min)` : ""}`).join(" und ")}. Nenn genau das, oder aendere zuerst den Plan.`;
+  const steht = `Im Plan steht am ${tagText(tage[0])}: ${zeilenText(zeilen)}. Nenn genau das, oder aendere zuerst den Plan.`;
   if (/\bruhetag\b/.test(teil)) return zeilen.some((z) => z.sessionTyp === "ruhe" || /ruhetag/i.test(z.title)) ? null : steht;
   const dauern = [...teil.matchAll(/(?<![\d.,x×–-])(\d{1,3}) ?min(?:uten)?\b/g)].map((m) => Number(m[1]));
   if (dauern.length !== 1) return null;
@@ -115,7 +263,13 @@ export async function pruefePlanAussagen(text: string, werkzeuge: readonly Werkz
     if (/\?[\s»"“”)*_]*$/.test(satz) || satz.trimStart().startsWith("[[")) continue;
     const t = teile(satz);
     const uhr = t.map((x) => uhrBefund(x, stand)).find((b) => b && !(gesendet && b.ersatz === NOCH_NICHT));
-    const befund = uhr?.befund ?? t.map((x) => planBefund(x, stand)).find(Boolean) ?? schonBefund(normalisiere(satz), stand);
+    const flach = normalisiere(satz.replace(/[*_]+/g, ""));
+    const befund =
+      uhr?.befund ??
+      t.map((x) => planBefund(x, stand)).find(Boolean) ??
+      t.map((x) => inhaltBefund(x, stand)).find(Boolean) ??
+      zielBefund(flach, text, stand) ??
+      schonBefund(normalisiere(satz), stand);
     if (!befund) continue;
     out.push({
       art: "plan",

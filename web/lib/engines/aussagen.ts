@@ -5,7 +5,7 @@
 // Zusammengefuehrt in lib/aussagenPruefung.ts. Rein, ohne Datenbank.
 
 export type Falschaussage = {
-  art: "zitat" | "serie" | "einheit" | "zusage" | "plan" | "geraet" | "tadel" | "ton";
+  art: "zitat" | "serie" | "einheit" | "zusage" | "plan" | "geraet" | "tadel" | "ton" | "norm";
   /** Der Satz, wie er in der Antwort steht. */
   satz: string;
   /** Fuer das Modell: was daran nicht stimmt und was stattdessen gilt. */
@@ -25,6 +25,9 @@ const PUNKT_IM_SATZ = [
   /(?:^|[\s(])(?:ca|z\.\s?b|d\.\s?h|u\.\s?a|bzw|inkl|evtl|ggf|max|vgl|nr)\.$/i,
 ];
 
+/** «Am Samstag, 20. März»: der Monat wird gross geschrieben und beginnt trotzdem keinen Satz. */
+const MONAT = /^(?:januar|februar|m(?:ä|ae)rz|april|mai|juni|juli|august|september|oktober|november|dezember|jan|feb|apr|jun|jul|aug|sept?|okt|nov|dez)(?![a-zäöü])/i;
+
 /** Die Saetze eines Texts mit ihrer Stelle — damit sich einer davon wieder herausnehmen laesst. */
 export function saetzeMitStelle(text: string): { satz: string; von: number; bis: number }[] {
   const out: { satz: string; von: number; bis: number }[] = [];
@@ -36,8 +39,9 @@ export function saetzeMitStelle(text: string): { satz: string; von: number; bis:
   for (const m of text.matchAll(/(?<=[.!?…][»"“”)*_]*)[ \t]+(?=\S)|\n+/g)) {
     if (!m[0].includes("\n")) {
       const davor = text.slice(Math.max(von, m.index - 24), m.index);
+      const danach = text.slice(m.index + m[0].length, m.index + m[0].length + 12);
       // Klein weiter geht kein neuer Satz an.
-      if (davor.endsWith(".") && (/[a-zäöü]/.test(text[m.index + m[0].length]) || PUNKT_IM_SATZ.some((r) => r.test(davor)))) continue;
+      if (davor.endsWith(".") && (/^[a-zäöü]/.test(danach) || (/\d\.$/.test(davor) && MONAT.test(danach)) || PUNKT_IM_SATZ.some((r) => r.test(davor)))) continue;
     }
     nimm(m.index);
     von = m.index + m[0].length;

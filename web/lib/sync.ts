@@ -19,7 +19,7 @@ import type { InferSelectModel } from "drizzle-orm";
 import type { GarminActivityDetail, healthMetrics, WorkoutVerlauf } from "@/db/schema";
 import { ergaenzeLeistung, groupLikelyDuplicateActivities, mergeDuplicateActivities, ordneEinheit, tempoMitLabel, wegFehlt } from "./analyticsShaping";
 import { reicheresDetail } from "./einheitDetail";
-import { brauchtOhneSoll, OHNE_SOLL, vergleichText, verlaufZeilen, werteZeilen, type VergleichsEinheit, type WerteEinheit } from "./einheitWerte";
+import { brauchtOhneSoll, OHNE_SOLL, vergleichText, verlaufText, werteZeilen, type VergleichsEinheit, type WerteEinheit } from "./einheitWerte";
 import { einheitenAmTag, einheitenText, type PlanDay } from "./planner";
 import { getPlanAdherence } from "./plan";
 import { syncGarminForUser } from "./garminConnect";
@@ -1028,8 +1028,8 @@ export function describeCompletedWorkout(
   // gehoert in die Bewertung, nicht nur in die Datenbank (siehe renderRunden).
   const runden = renderRunden(activity.garminDetail, activity.type, undefined, true);
   // Ohne Runden zeigt nur der Verlauf, ob es hinten hinaus schwer wurde.
-  const verlauf = runden ? [] : verlaufZeilen(activity);
-  if (verlauf.length > 0) lines.push(`- Verlauf in ${verlauf.length} Abschnitten: ${verlauf.join(" | ")}`);
+  const verlauf = runden ? "" : verlaufText(activity, " | ");
+  if (verlauf) lines.push(`- ${verlauf}`);
   if (runden) {
     lines.push(runden);
     // R-132 (23.12.2026): bei 6 x 1000 m sagt der Schnitt der ganzen Einheit

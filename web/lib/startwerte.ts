@@ -24,6 +24,13 @@ export const STARTWERTE = {
     abklaerungNachTagen: 10,
     /** Kommen Symptome so bald nach dem Ende des Wiedereinstiegs wieder, ist es ein Rueckfall. */
     rueckfallTage: 7,
+    /** «Bis 48 h symptomfrei»: so viele volle Kalendertage ohne Symptom, bevor es wieder losgeht. */
+    symptomfreiTage: 2,
+    /** Oberhalb des Halses: so weit voraus bleibt die Intensitaet gesperrt. */
+    oberhalbTage: 2,
+    /** Die Frage «bist du wieder gesund», wenn keine Morgennachricht kommt: ab und bis zu dieser Stunde. */
+    frageAbStunde: 10,
+    frageBisStunde: 20,
   },
   /** Rueckfall, Sperrliste und Wiederaufbau (lib/beschwerden.ts, lib/bausteinSperre.ts). */
   beschwerde: {
@@ -102,6 +109,12 @@ export const STARTWERTE = {
     erklaerenTage: 14,
     erklaerenZeilen: 10,
   },
+  /** Nennt er einen Inhalt am falschen Tag, sucht die Pruefung ihn so weit voraus im Plan (lib/engines/planAussage.ts). */
+  planAussage: {
+    vorausTage: 14,
+    /** So weit darf eine genannte Kadenz-Spanne neben der im Plan liegen, um dieselbe zu meinen. */
+    kadenzNah: 10,
+  },
   /** Der Entscheid vor dem Speichern (lib/planAenderung.ts). */
   planAenderung: {
     /** Lag die Woche schon ueber der Umfangsgrenze, haelt erst so viel MEHR eine Aenderung auf. */
@@ -112,6 +125,10 @@ export const STARTWERTE = {
     fensterTage: 90,
     /** So viele Einheiten ohne eine einzige Messung heissen: er sieht die Groesse nicht. */
     mindestEinheiten: 5,
+    /** Zeigt ein Geraet mehr daneben als das, ist es kein Versatz mehr. */
+    versatzMaxProzent: 40,
+    /** Um diesen Faktor unterscheiden sich schnelle Runden und Pausen in Tempo oder Leistung. */
+    wechselFaktor: 1.25,
   },
   /** Plausibilitaet einer neuen Schwelle (lib/schwellenPruefung.ts). */
   schwelle: {
@@ -123,6 +140,10 @@ export const STARTWERTE = {
     pulsRauschen: 2,
     /** So weit zurueck zaehlen die besten Leistungen. */
     vergleichTage: 8 * 7,
+    /** So hart darf der erste Schwellenreiz nach einem Test hoechstens sein, sonst geht die Schwelle zurueck. */
+    ersterReizRpeMax: 7,
+    /** Um diesen Anteil (Mitte von 2 bis 3 %). */
+    zurueckAnteil: 0.025,
   },
   /** Der Morgenbericht (lib/engines/wake.ts, lib/nachtNachreichen.ts). */
   morgenbericht: {

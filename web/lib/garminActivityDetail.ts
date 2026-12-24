@@ -43,11 +43,12 @@ import type {
 } from "@/db/schema";
 import { formatTempo } from "./analyticsShaping";
 import { frequenzText } from "./einheitDetail";
-import { dauerText, rundeWerteText, schrittMittel, schrittText } from "./einheitWerte";
+import { dauerText, rundenMass, rundeWerteText, schrittMittel, schrittText } from "./einheitWerte";
 import { classifySport } from "./trainingLoad";
 import { baueRoute, leereRoute, type Route } from "./route";
 import { garminRawGetAny, restoreGarminSession } from "./garminConnect";
 import { getActivitiesOhneDetail, getActivitiesOhneRoute, setActivityGarminDetail, setActivityRoute } from "./repo";
+import { STARTWERTE } from "./startwerte";
 import { fahrenheitZuCelsius, temperaturDerEinheit, type GespeichertesWetter } from "./wetterPlausibel";
 
 // Wie viele noch unbearbeitete Einheiten ein Durchlauf hoechstens abarbeitet.
@@ -956,9 +957,10 @@ function rundenGerafft(alle: GarminRunde[], typ: string, mehr: GarminRundeMehr[]
     gemessen(a) && gemessen(b) && Math.abs(a - b) <= Math.max(spiel, a * 0.02);
   // Unter fuenf Sekunden war es ein doppelter Druck auf die Rundentaste.
   let offen = alle.map((r, i) => ({ r, nr: i + 1 })).filter(({ r }) => !gemessen(r.sekunden) || r.sekunden >= 5);
-  const teile: string[] = [];
+  const gruppen: { mass: number | null; text: (name: string) => string }[] = [];
+  const mass = rundenMass(alle, typ);
   let zusammen = 0;
-  while (teile.length < 4) {
+  while (gruppen.length < 4) {
     let beste: typeof offen = [];
     let feld: "sekunden" | "distanzM" = "sekunden";
     for (const { r } of offen) {
@@ -977,16 +979,21 @@ function rundenGerafft(alle: GarminRunde[], typ: string, mehr: GarminRundeMehr[]
     const verlauf = [beste.slice(0, drittel), beste.slice(drittel, -drittel), beste.slice(-drittel)].map((g) =>
       [schnittText(g.map((x) => x.r), typ), technik(g)].filter(Boolean).join(", "),
     );
-    teile.push(
-      `${gruppe.length}x ${rundeText({ art, [feld]: laenge }, typ)}` +
-        (schnitt ? `: Ø ${schnitt}${spanne(gruppe, typ)}` : "") +
-        (technik(beste) ? `, ${technik(beste)}` : "") +
-        (schnitt && gruppe.length >= 6 ? `, erstes bis letztes Drittel ${verlauf.join(" → ")}` : ""),
-    );
+    const kopf = `${gruppe.length}x ${rundeText({ art, [feld]: laenge }, typ)}`;
+    const rest =
+      (schnitt ? `: Ø ${schnitt}${spanne(gruppe, typ)}` : "") +
+      (technik(beste) ? `, ${technik(beste)}` : "") +
+      (schnitt && gruppe.length >= 6 ? `, erstes bis letztes Drittel ${verlauf.join(" → ")}` : "");
+    gruppen.push({ mass: art ? null : gruppe.reduce((s, r) => s + mass(r), 0) / gruppe.length, text: (name) => kopf + name + rest });
     zusammen += gruppe.length;
     offen = offen.filter((x) => !beste.includes(x));
   }
   if (zusammen * 2 < alle.length) return null;
+  // Ohne Kennzeichnung der Uhr zaehlte das Modell die Pausen zu den schnellen Runden (Probe vom 24.12.2026).
+  const schnellste = Math.max(0, ...gruppen.map((x) => x.mass ?? 0));
+  const schnell = (m: number) => m * STARTWERTE.messen.wechselFaktor > schnellste;
+  const beides = schnellste > 0 && gruppen.some((x) => x.mass != null && !schnell(x.mass));
+  const teile = gruppen.map((x) => x.text(!beides || x.mass == null ? "" : schnell(x.mass) ? " (die schnellen)" : " (die langsamen dazwischen)"));
   const lange = new Set([...offen].sort((a, b) => (b.r.sekunden ?? 0) - (a.r.sekunden ?? 0)).slice(0, 6));
   if (offen.length) {
     const rest = offen.length > lange.size ? `; dazu ${offen.length - lange.size} kürzere` : "";

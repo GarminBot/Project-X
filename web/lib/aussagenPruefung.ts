@@ -18,6 +18,7 @@ import type { Falschaussage } from "./engines/aussagen";
 import { kennzeichnungFehlt, mitKennzeichnung, pruefeGeraeteUrteile, type GeraeteStand } from "./engines/geraeteUrteil";
 import { pruefeEinheitAussagen, type EinheitenStand } from "./engines/einheitAussage";
 import { pruefePlanAussagen, type PlanStand } from "./engines/planAussage";
+import { pruefeOhneSoll } from "./engines/ohneSoll";
 import { pruefeTon } from "./engines/ton";
 import type { WerkzeugErgebnis } from "./engines/speicherBehauptung";
 import { pruefeZitate, type ZitatStand } from "./engines/zitatPruefung";
@@ -156,7 +157,7 @@ export async function pruefeAussagen(
       }),
     ),
   ]);
-  const alle = [...(zitate ?? []), ...(einheiten ?? []), ...(zusagen ?? []), ...(plan ?? []), ...(geraet ?? []), ...(tests ?? []), ...(pruefeTon(text) ?? [])];
+  const alle = [...(zitate ?? []), ...(einheiten ?? []), ...(zusagen ?? []), ...(plan ?? []), ...(geraet ?? []), ...(tests ?? []), ...(pruefeTon(text) ?? []), ...(pruefeOhneSoll(text) ?? [])];
   for (const art of ["zusage", "plan"] as const) {
     const n = alle.filter((x) => x.art === art).length;
     if (n > 0) zahlen[art] = n;

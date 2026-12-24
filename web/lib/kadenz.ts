@@ -49,34 +49,38 @@ const GRENZE = new RegExp(String.raw`(?:(?:nie|nicht)\s+unter|<)\s*(\d{2,3})\s*(
 const GRENZE_ROLLE_BIS = 60;
 
 type Familie = "rad" | "lauf";
-type Treffer = { von: number; bis: number; familie: Familie; mitte: number; prae: string; art: string; kopf: string; wo: string; grenze: boolean };
+type Treffer = { von: number; bis: number; familie: Familie; band: [number, number]; mitte: number; prae: string; art: string; kopf: string; wo: string; grenze: boolean };
 
 /** Jede Kadenz-Zahl im Text. `sport`: die Sportart der Einheit, falls die Zahl allein es offen laesst. */
 function nennungen(text: string, sport: Familie | null = null): Treffer[] {
   const grenzen = [...text.matchAll(GRENZE)].map((m) => ({ von: m.index, bis: m.index + m[0].length, wert: Number(m[1]), lauf: /schritt|spm/i.test(m.groups!.einheit) }));
   const out: Treffer[] = grenzen
     .filter((g) => g.wert > GRENZE_ROLLE_BIS)
-    .map((g) => ({ von: g.von, bis: g.bis, familie: g.lauf ? "lauf" : "rad", mitte: g.wert, prae: "", art: "", kopf: "", wo: "", grenze: true }));
+    .map((g) => ({ von: g.von, bis: g.bis, familie: g.lauf ? "lauf" : "rad", band: [g.wert, g.wert], mitte: g.wert, prae: "", art: "", kopf: "", wo: "", grenze: true }));
   for (const m of text.matchAll(NENNUNG)) {
     const von = m.index;
     let bis = von + m[0].length;
     if (grenzen.some((g) => von < g.bis && bis > g.von)) continue;
     const g = m.groups!;
     const zahlen = (g.band1 ?? g.band2).match(/\d+/g)!.map(Number);
-    const mitte = (zahlen[0] + zahlen[zahlen.length - 1]) / 2;
+    const band: [number, number] = [zahlen[0], zahlen[zahlen.length - 1]];
+    const mitte = (band[0] + band[1]) / 2;
     // «Tritt 30»: keine Frequenz.
     if (mitte < 40 || mitte > 230) continue;
     const einheit = g.einheit1 ?? g.einheit2 ?? "";
     const familie: Familie = einheit ? (/schritt|spm/i.test(einheit) ? "lauf" : "rad") : mitte >= 140 ? "lauf" : (sport ?? (/schritt|lauf/i.test(g.kopf ?? "") ? "lauf" : "rad"));
     // «Kadenz (170–180)»: die Klammer der Nennung geht mit, die einer Aufzaehlung nicht.
     if (m[0].includes("(")) bis += /^\s*\)/.exec(text.slice(bis))?.[0].length ?? 0;
-    out.push({ von, bis, familie, mitte, prae: g.prae ?? "", art: g.art ?? "", kopf: g.kopf ?? "", wo: g.wo ?? "", grenze: false });
+    out.push({ von, bis, familie, band, mitte, prae: g.prae ?? "", art: g.art ?? "", kopf: g.kopf ?? "", wo: g.wo ?? "", grenze: false });
   }
   return out.sort((a, b) => a.von - b.von);
 }
 
 /** Nennt der Text eine Kadenz als Zahl? */
 export const nenntKadenz = (text: string | null | undefined): boolean => nennungen(text ?? "").length > 0;
+
+/** Jede Kadenz-Vorgabe im Text als Spanne: «170–180» ist [170, 180], «180» ist [180, 180]. */
+export const kadenzSpannen = (text: string): [number, number][] => nennungen(text).filter((t) => !t.grenze).map((t) => t.band);
 
 const BETRIFFT = /(?<!\p{L})(?:(?:ziel|gesamt|schritt|tritt|tret|lauf)-?)?(?:kadenz|(?<=schritt|tritt|tret|lauf)frequenz)|(?:schritte?n?|u)\s*(?:\/|pro)\s*min|(?<!\p{L})rpm(?!\p{L})|(?:kurze|schnelle)n?,?\s+(?:(?:und\s+)?(?:schnelle|leichte|flotte)n?\s+)?(?:schritte|beine)n?|schnell als schwer|langsam und kr(?:ä|ae)ftig/iu;
 /** Geht es im Text um die Kadenz, als Zahl, als Wort oder als Gefuehl? */

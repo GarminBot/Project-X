@@ -14,7 +14,8 @@
 // Laden nur per `await import()` (lib/liveGarminTool.ts): das Repo darf nicht in
 // den Importkreis der Werkzeuge (tests/werkzeugImportKreis.test.mjs).
 import { formatTempo, mergeDuplicateActivities } from "./analyticsShaping";
-import { brauchtOhneSoll, entwicklungText, OHNE_SOLL, vergleichText, verlaufZeilen, werteZeilen } from "./einheitWerte";
+import { frequenzName } from "./einheitDetail";
+import { brauchtOhneSoll, entwicklungText, OHNE_SOLL, vergleichText, verlaufText, werteZeilen } from "./einheitWerte";
 import { garminAktivitaetsId, renderRunden, renderZonenZeile, RUNDEN_AUF_ANFRAGE } from "./garminActivityDetail";
 import { beschreibeKalenderTag, holeKalenderTag } from "./garminKalender";
 import { trinkmengeText, type GarminSnapshot } from "./garminMetrics";
@@ -90,6 +91,18 @@ function einheitZeile(a: Zeile): string {
 
 /** Seit diesem Tag liest die App alles aus der Datei der Uhr. Garmin gibt sie nur einmal heraus. */
 const ALLES_AB = "2026-12-25";
+/** Warum etwas fehlt. Ohne diesen Satz erfand der Coach einen Grund («die Uhr liefert das nicht je Runde», 24.12.2026). */
+const warumFehlt = (a: Einheit): string =>
+  a.date < ALLES_AB
+    ? "Was hier fehlt, ist für diese Einheit nicht gespeichert. Alle Werte liest die App erst seit dem 25.12.2026, frühere Einheiten lassen sich nicht nachholen."
+    : "Was hier fehlt, hat die Uhr für diese Einheit nicht geschickt.";
+
+/** Die Runden, und ob ihnen die Schritt- oder Trittfrequenz fehlt, die es zur ganzen Einheit gibt. */
+function rundenText(a: Einheit): string {
+  const text = renderRunden(a.garminDetail, a.type, RUNDEN_AUF_ANFRAGE, true);
+  const ohneFrequenz = a.garminDetail?.trittfrequenz != null && !a.garminDetail.runden?.some((r) => r.frequenz);
+  return text && ohneFrequenz ? `${text}\n${frequenzName(a.type)} je Runde: fehlt. ${warumFehlt(a)}` : text;
+}
 
 /** Alles, was zu einer Einheit da ist. Nur der Verlauf hat seine eigene Kategorie. */
 function allesText(a: Einheit, alle: Zeile[]): string {
@@ -100,9 +113,7 @@ function allesText(a: Einheit, alle: Zeile[]): string {
     renderRunden(a.garminDetail, a.type, undefined, true),
     vergleich && `- ${vergleich}`,
     brauchtOhneSoll(a.garminDetail) && `- ${OHNE_SOLL}`,
-    a.date < ALLES_AB
-      ? "Was hier fehlt, ist für diese Einheit nicht gespeichert. Alle Werte liest die App erst seit dem 25.12.2026, frühere Einheiten lassen sich nicht nachholen."
-      : "Was hier fehlt, hat die Uhr für diese Einheit nicht geschickt.",
+    warumFehlt(a),
   ]
     .filter(Boolean)
     .join("\n");
@@ -228,11 +239,10 @@ export async function liesOffiziell(userId: string, input: LiveGarminToolInput, 
       if (!gemeint) return `Keine passende Garmin-Einheit gespeichert${input.date ? ` (${input.date})` : ""}.`;
       const { a, alle, auch } = gemeint;
       const mehr = auch.length > 0 ? `\nAm selben Tag auch:\n${auch.map(einheitZeile).join("\n")}` : "";
-      const verlauf = input.category === "activity_stream" ? verlaufZeilen(a) : [];
       const [was, text] = {
         activity_zones: ["Pulszonen", renderZonenZeile(a.garminDetail, a.title, a.date)],
-        activity_splits: ["Runden", renderRunden(a.garminDetail, a.type, RUNDEN_AUF_ANFRAGE, true)],
-        activity_stream: ["Messreihen", verlauf.length > 0 ? `Verlauf in ${verlauf.length} Abschnitten:\n${verlauf.join("\n")}` : ""],
+        activity_splits: ["Runden", rundenText(a)],
+        activity_stream: ["Messreihen", verlaufText(a, "\n")],
         activity_extra: ["Messwerte", a.garminDetail ? allesText(a, alle) : ""],
       }[input.category];
       // Die Aufzeichnung kommt als eigene Datei, meist Sekunden nach der Einheit.
