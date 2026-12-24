@@ -173,7 +173,12 @@ const zitate = (wert: string, plan: string): RegExp[] => [
 ];
 const ZIEL_ZITATE = zitate(ZAHL, "");
 /** Eine ganze Spanne heisst auch mit «die im Plan stehen» Ziel: ihr Ende verwechselt niemand mit einer Dauer. */
-const SPANNEN_ZITATE = zitate(SPANNE, "|im plan");
+const PLAN_WORT = "(?:im|aus dem|laut) plan";
+const SPANNEN_ZITATE = [
+  ...zitate(SPANNE, `|${PLAN_WORT}`),
+  /** «Die 170–180 aus dem Plan gelten fuer die lockeren Laeufe» */
+  new RegExp(String.raw`\b(?:die|diese)\s+${SPANNE}[^.!?]{0,40}\b${PLAN_WORT}\b`),
+];
 /** Hier schlaegt er ein neues Ziel vor. */
 const NEUES_ZIEL = /\b(?:vorschlag\w*|schlage|lieber|kuenftig\w*|ab jetzt|neue[nrsm]?|naechste\w*|spaeter)\b/;
 const zielZitat = (t: string): number[] | null => {

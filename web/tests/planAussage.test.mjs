@@ -60,7 +60,8 @@ test("was stimmt, bleibt stehen", async () => {
     // Etwas Freiwilliges am Ruhetag macht keinen Trainingstag daraus.
     "Sonntag ist Ruhetag.",
   ]);
-  await ohneBefund(["Dann ist heute Ruhetag."], PLAN.map((z) => (z.date === HEUTE ? { ...z, outcome: "ausgefallen" } : z)));
+  // Derselbe Satz ist oben falsch. Hat er die Einheit abgesagt, stimmt er.
+  await ohneBefund(["Heute ist Ruhetag, lass es ruhig angehen."], PLAN.map((z) => (z.date === HEUTE ? { ...z, outcome: "ausgefallen" } : z)));
 });
 
 test("kein Befund, wo er nichts ueber den Stand behauptet", async () => {
@@ -123,6 +124,8 @@ test("eine Kadenz-Spanne, die so nicht im Plan steht, wird gefunden", async () =
     "Deine Kadenz lag mitten in den 170 bis 180, die ich dir vorgegeben habe.",
     "Für die Kadenz stehen im Plan 170–180 Schritte/min.",
     "Bei der Kadenz ist das Ziel 170-180 Schritte/min.",
+    "Die 170–180 Schritte/min aus dem Plan gelten für deine lockeren Läufe.",
+    "Laut Plan 170–180 Schritte/min, du warst bei 168.",
   ];
   for (const text of falsch) {
     assert.equal(behauptetPlanStand(text), true, `der Plan wird nicht gelesen: ${text}`);
@@ -130,6 +133,8 @@ test("eine Kadenz-Spanne, die so nicht im Plan steht, wird gefunden", async () =
   }
   await ohneBefund([
     "Die Schrittfrequenz war 168, also unter den 172–182, die im Plan stehen.",
+    "Die 172–182 Schritte/min aus dem Plan gelten für deine lockeren Läufe.",
+    "Die 170–180 Schritte/min sind ein guter Anhaltspunkt, einen Plan dafür brauchst du nicht.",
     // Ein Vorschlag, ein Puls und eine Spanne weit weg.
     "Mein Vorschlag für die Kadenz: als Ziel 174–184 Schritte/min.",
     "Deine Kadenz war gut, und der Puls lag in den 165–175 bpm, die im Plan stehen.",
