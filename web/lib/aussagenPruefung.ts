@@ -21,7 +21,7 @@ import { pruefeTestErwaehnung, pruefeZusagen, type ZusageStand } from "./engines
 import { testSperreAusRegel } from "./festeRegeln";
 import { ladePlanSicht } from "./plan";
 import { ladeAenderungen } from "./planWarum";
-import { getActivities, getAthleteProfile, getCoachMessages, getHealthMetrics, getMemoryEntries, getPlannedWorkouts, getRpeWerte, getOffeneNachrichten, getSourceOrder } from "./repo";
+import { getActivities, getAthleteProfile, getCoachMessages, getHealthMetrics, getMemoryEntries, getRpeWerte, getOffeneNachrichten, getSourceOrder } from "./repo";
 import { renderSkelett } from "./skeleton";
 import { todayIsoIn, zeitzoneOderZurich } from "./time";
 
@@ -78,13 +78,14 @@ export async function einheitenStandFuer(userId: string): Promise<EinheitenStand
 }
 
 export async function zusageStandFuer(userId: string): Promise<ZusageStand> {
-  const [profil, gedaechtnis, geplant, zeilen] = await Promise.all([getAthleteProfile(userId), getMemoryEntries(userId), getOffeneNachrichten(userId), getPlannedWorkouts(userId)]);
+  const [profil, gedaechtnis, geplant] = await Promise.all([getAthleteProfile(userId), getMemoryEntries(userId), getOffeneNachrichten(userId)]);
+  const plan = await ladePlanSicht(userId, profil);
   const heute = todayIsoIn(zeitzoneOderZurich(profil.timezone));
   return {
     // Das Skelett traegt auch die festen Regeln (lib/skeleton.ts).
     notizen: [...renderSkelett(profil.trainingSkeleton, [], heute).split("\n"), ...gedaechtnis.map((g) => g.content), ...geplant.map((n) => `${n.anlass ?? ""} ${n.text}`)].filter((z) => z.trim()),
     testGesperrt: testSperreAusRegel(profil.trainingSkeleton?.festeRegeln, heute) != null || testSperreDerHauptsportart(profil.beschwerden, heute, profil.sport) != null,
-    einheiten: zeilen.filter((z) => z.date >= heute).map((z) => ({ date: z.date, title: z.title, pinned: z.pinned })),
+    einheiten: plan.tage.filter((z) => z.date >= heute).map((z) => ({ date: z.date, title: z.title, pinned: z.pinned === true })),
   };
 }
 
