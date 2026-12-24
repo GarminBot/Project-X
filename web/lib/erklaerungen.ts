@@ -411,7 +411,7 @@ export const ERKLAERUNG = {
       text:
         (p.mitUhr
           ? "Zwei Skalen nebeneinander: die Training Readiness deiner Uhr rechnet last-getrieben und fällt nach einer harten Einheit; unsere Rechnung misst die Abweichung von deiner Norm (HRV, Ruhepuls und Schlaf gegen deine letzten 60 Tage). Deshalb nebeneinander, nicht übereinander."
-          : "Deine Uhr liefert keine eigene Training Readiness; die Kurve ist unsere Rechnung aus HRV, Ruhepuls und Schlaf gegen deine Norm der letzten 60 Tage.") +
+          : "Eine Training Readiness deiner Uhr bekommen wir nicht; die Kurve ist unsere Rechnung aus HRV, Ruhepuls und Schlaf gegen deine Norm der letzten 60 Tage.") +
         "\n\nDie Bänder im Hintergrund: ab 70 bereit, 40 bis 70 mittel, darunter erholen.",
       quelle: "lib/analyticsReadiness.ts · computeTrainingReadiness",
     };
@@ -420,7 +420,7 @@ export const ERKLAERUNG = {
     return {
       titel: "Was deine Uhr selbst rechnet",
       text:
-        "Die Kennzahlen, die deine Uhr selbst rechnet, unverändert so, wie sie sie meldet — mit Garmin der ganze Block (Status, Readiness, VO2max, Bestleistungen, Ausrüstung), sonst VO2max und Schritte von deinem Gerät. Sie sind anders skaliert als unsere, deshalb ein eigener Block. Fitness, Ermüdung und Form weiter oben rechnen wir selbst aus deinen Einheiten.\n\n" +
+        "Die Kennzahlen, die deine Uhr selbst rechnet, unverändert so, wie sie sie meldet: VO2max und Schritte, mit Garmin dazu Fitnessalter, Stress, Body Battery und weitere Tageswerte. Sie sind anders skaliert als unsere, deshalb ein eigener Block. Fitness, Ermüdung und Form weiter oben rechnen wir selbst aus deinen Einheiten.\n\n" +
         "„Heute bisher“ ist ein Zwischenstand: Schritte und Intensitätsminuten wachsen über den Tag, die Uhrzeit dazu steht rechts.",
       quelle: "components/GarminPanel.tsx, lib/geraeteWerte.ts · vo2maxAusMetrics, schritteHeute",
     };

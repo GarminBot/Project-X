@@ -71,7 +71,7 @@ import { ladeSicht } from "@/lib/sichtgrenze";
 import { aufzaehlung, kalenderAufgeklappt, lieferweg, verbindungenSchlagzeile, verbundenListe } from "@/lib/verbindungenKlartext";
 import { geraetZu, teileAnbieter } from "@/lib/geraeteStand";
 import { verbindungsLage } from "@/lib/verbindungsLage";
-import { istErlaubterRueckweg } from "@/lib/oauthReturn";
+import { anmeldeWeg, istErlaubterRueckweg } from "@/lib/oauthReturn";
 import { STRAVA_GRAFIK, STRAVA_ORANGE, VIEW_ON_STRAVA, stravaAthletUrl } from "@/lib/stravaMarke";
 import { baueBlock, hatSchreibrecht } from "@/lib/stravaBeschreibung";
 import { syncAppAblauf, syncAppLage, syncAppStand, zeitspanne } from "@/lib/syncAppStand";
@@ -520,6 +520,8 @@ export default async function VerbindungenPage({
   // Aus dem Chat oder der Einrichtung hierher gesprungen? Dann fuehrt ein
   // sichtbarer Weg zurueck, und die betroffene Zeile steht offen.
   const rueckweg = istErlaubterRueckweg(zurueck) ? zurueck : null;
+  // Auch wer sich beim Anbieter anmeldet, landet danach wieder dort, wo er herkam.
+  const anmelden = (pfad: string | undefined) => pfad && anmeldeWeg(pfad, rueckweg);
   // Der Kalender-Abschnitt ist zugeklappt, ausser der Athlet kommt genau
   // dorthin (lib/verbindungenKlartext.ts) — dann steht er offen, und die
   // Seite springt hin.
@@ -886,7 +888,7 @@ export default async function VerbindungenPage({
                 {garminBeendet(meta) ? (
                   <>
                     Garmin hat die Verbindung beendet.{" "}
-                    <a href={GARMIN_ANMELDEN} className="font-medium underline underline-offset-2">
+                    <a href={anmelden(GARMIN_ANMELDEN)} className="font-medium underline underline-offset-2">
                       Neu mit Garmin verbinden
                     </a>
                   </>
@@ -904,7 +906,7 @@ export default async function VerbindungenPage({
                   Garmin verbindet Sniixx jetzt offiziell: Anmeldung direkt bei Garmin, und neue Trainings kommen von selbst.
                   Deine bisherigen Daten bleiben.
                 </p>
-                <a href={GARMIN_ANMELDEN} className={knopfLeise}>
+                <a href={anmelden(GARMIN_ANMELDEN)} className={knopfLeise}>
                   Offiziell verbinden
                   <span aria-hidden="true" className="ml-2 text-[11px]">
                     ↗
@@ -956,7 +958,7 @@ export default async function VerbindungenPage({
                 {!hatSchreibrecht(meta) && (
                   <p className={`max-w-[80ch] text-[12px] leading-snug ${tonKlasse("warn")}`}>
                     Dafür braucht Sniixx bei Strava das Recht, deine Aktivitäten zu bearbeiten — das fehlt noch.{" "}
-                    <a href={p.authorizeHref} className="font-medium underline underline-offset-2">
+                    <a href={anmelden(p.authorizeHref)} className="font-medium underline underline-offset-2">
                       Strava neu verbinden
                     </a>{" "}
                     und dabei alle Haken setzen. Nicht vorher trennen: Trennen löscht deine Strava-Trainings bei Sniixx.
@@ -1054,7 +1056,7 @@ export default async function VerbindungenPage({
         // In der Liste steht bei jedem Anbieter ein Knopf. Als Umriss, nicht
         // als Signalrot-Flaeche: fuenf rote Flaechen untereinander waren eine
         // Wand, und Rot bleibt der EINEN Hauptaktion (im Formular darunter).
-        <a href={p.authorizeHref} className={knopfLeise}>
+        <a href={anmelden(p.authorizeHref)} className={knopfLeise}>
           Anmelden
           <span aria-hidden="true" className="ml-2 text-[11px]">
             ↗
@@ -1098,7 +1100,7 @@ export default async function VerbindungenPage({
                     // Route zu Stravas oauth/authorize. Bis zum 24.09.2026 stand
                     // hier ein Nachbau aus Text in Stravas altem Orange, bis zum
                     // 10.12.2026 direkt in der Zeile, ohne Offenlegung davor.
-                    <a href={p.authorizeHref} className="inline-flex shrink-0 rounded-[10px] hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
+                    <a href={anmelden(p.authorizeHref)} className="inline-flex shrink-0 rounded-[10px] hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
                       {/* eslint-disable-next-line @next/next/no-img-element -- Stravas SVG unveraendert aus public/strava, ohne Bildoptimierung */}
                       <img
                         src={STRAVA_GRAFIK.verbinden.src}
@@ -1109,7 +1111,7 @@ export default async function VerbindungenPage({
                       />
                     </a>
                   ) : (
-                    <a href={p.authorizeHref} className={knopfPrimaer}>
+                    <a href={anmelden(p.authorizeHref)} className={knopfPrimaer}>
                       Weiter zu Google
                       <span aria-hidden="true" className="ml-2 text-[11px]">
                         ↗
@@ -1164,7 +1166,7 @@ export default async function VerbindungenPage({
                 <>
                   <p className="max-w-[80ch] text-[13px] leading-snug text-muted">{GARMIN_OFFENLEGUNG}</p>
                   <p className="max-w-[80ch] text-[12px] leading-snug text-faint">Bei Garmin alle Freigaben eingeschaltet lassen.</p>
-                  <a href={GARMIN_ANMELDEN} className={knopfPrimaer}>
+                  <a href={anmelden(GARMIN_ANMELDEN)} className={knopfPrimaer}>
                     Weiter zu Garmin
                     <span aria-hidden="true" className="ml-2 text-[11px]">
                       ↗

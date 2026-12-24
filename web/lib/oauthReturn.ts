@@ -46,6 +46,11 @@ export function istErlaubterRueckweg(pfad: string | null | undefined): pfad is s
   }
 }
 
+/** Der Link zur Anmeldung beim Anbieter; er nimmt den Rueckweg mit, den merkeRueckweg liest. */
+export function anmeldeWeg(pfad: string, zurueck: string | null): string {
+  return zurueck ? `${pfad}?zurueck=${encodeURIComponent(zurueck)}` : pfad;
+}
+
 /** In der authorize-Route aufrufen: merkt sich `?zurueck=` fuer den Callback. */
 export async function merkeRueckweg(req: Request): Promise<void> {
   const zurueck = new URL(req.url).searchParams.get("zurueck");

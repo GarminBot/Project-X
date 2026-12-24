@@ -172,6 +172,15 @@ test("Apples gespeicherter Verlauf: Strecke je Scheibe wird zur Geschwindigkeit"
   assert.equal(v.puls[2], null);
   assert.equal(v.hoehe, null);
   assert.equal(verlaufAusApple(null), null);
+  // Aus der Datei der Uhr (Garmin, COROS) kommt auch die Hoehe — und damit die Kurve im Bild.
+  const n = 600;
+  const mitHoehe = verlaufAusApple({
+    schrittSek: 1,
+    startAt: "x",
+    reihen: { heartRate: Array(n).fill(140), distance: Array(n).fill(3), altitude: Array.from({ length: n }, (_, i) => 440 + i / 10) },
+  });
+  assert.equal(mitHoehe.hoehe[599], 499.9);
+  assert.deepEqual(kurvenAusVerlauf(mitHoehe, "run").kurven.map((k) => k.art), ["pace", "puls", "hoehe"]);
   assert.equal(verlaufAusApple({ schrittSek: 0, startAt: "x", reihen: { heartRate: [1, 2] } }), null);
 });
 

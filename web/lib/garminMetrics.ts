@@ -130,9 +130,9 @@ export type GarminSnapshot = {
   vo2maxCycling: number | null;
   /**
    * NICHT von Garmin: das Datum des juengsten Laufs in UNSEREN Aktivitaeten
-   * (repo.getLetzterLauf), beim Sync dazugeschrieben. Nur fuer den Hinweis
-   * neben der Lauf-VO2max (vo2maxLaufHinweis). undefined = nicht ermittelt
-   * (aeltere Zeile oder Abruf ohne Sync), null = es gibt keinen Lauf.
+   * (repo.getLetzterLauf), beim Lesen dazugeschrieben (getLatestGarminSnapshot,
+   * lib/repo.ts). Nur fuer den Hinweis neben der Lauf-VO2max (vo2maxLaufHinweis).
+   * undefined = nicht ermittelt, null = es gibt keinen Lauf.
    */
   letzterLauf?: string | null;
   fitnessAge: number | null;
@@ -600,7 +600,7 @@ function tagKurz(iso: string, bezugIso: string): string {
  * Rad-Zahl gleicht, und wann der letzte Lauf war. Gilt auf /analytics, dem
  * Dashboard und im Coach-Kontext; alle lesen ihn hier.
  *
- * `letzterLauf` kommt aus dem Schnappschuss (beim Sync gesetzt): undefined =
+ * `letzterLauf` setzt getLatestGarminSnapshot (lib/repo.ts) beim Lesen: undefined =
  * nicht ermittelt, dann nur der erste Teil; null = es gibt keinen Lauf.
  */
 export function vo2maxLaufHinweis(s: Pick<GarminSnapshot, "vo2maxRunning" | "vo2maxCycling" | "date" | "letzterLauf"> | null | undefined): string | null {

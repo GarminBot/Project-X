@@ -7160,7 +7160,14 @@ export async function upsertGarminSnapshot(
     });
 }
 
-/** Neuester Schnappschuss — das ist der Stand, den der Coach zu sehen bekommt. */
+/**
+ * Neuester Schnappschuss — das ist der Stand, den der Coach zu sehen bekommt.
+ *
+ * Der letzte Lauf wird hier dazugeschrieben, nicht beim Ablegen: Garmin schickt die
+ * VO2max und die Einheiten getrennt, gespeichert waere er am naechsten Lauf veraltet.
+ * Gebraucht wird er nur, wenn Lauf- und Rad-Zahl gleich sind (vo2maxLaufHinweis,
+ * lib/garminMetrics.ts).
+ */
 export async function getLatestGarminSnapshot(userId: string, sicht: SichtOpts = {}) {
   const [row] = await db
     .select()
@@ -7168,7 +7175,10 @@ export async function getLatestGarminSnapshot(userId: string, sicht: SichtOpts =
     .where(and(eq(garminMetrics.userId, userId), sicht.bis ? lte(garminMetrics.date, sicht.bis) : undefined))
     .orderBy(desc(garminMetrics.date))
     .limit(1);
-  return row ?? null;
+  if (!row) return null;
+  const { vo2maxRunning, vo2maxCycling } = row.payload;
+  if (typeof vo2maxRunning !== "number" || vo2maxRunning !== vo2maxCycling) return row;
+  return { ...row, payload: { ...row.payload, letzterLauf: await getLetzterLauf(userId, sicht) } };
 }
 
 /** Verlauf fuer Trendanzeigen (VO2max, Readiness) auf /analytics. */
@@ -7311,11 +7321,18 @@ export async function getGarminPrognosen(userId: string, vonIso: string, sicht: 
  * Vorausgewaehlt per RUN_WORDS, entschieden per classifySport, wie in
  * getLaeufeFuerPrognose darunter.
  */
-export async function getLetzterLauf(userId: string): Promise<string | null> {
+export async function getLetzterLauf(userId: string, sicht: SichtOpts = {}): Promise<string | null> {
   const rows = await db
     .select({ date: activitiesTable.date, type: activitiesTable.type })
     .from(activitiesTable)
-    .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, sql`${activitiesTable.type} ~* ${RUN_WORDS.join("|")}`))
+    .where(
+      and(
+        eq(activitiesTable.userId, userId),
+        OHNE_STRAVA,
+        sicht.bis ? lte(activitiesTable.date, sicht.bis) : undefined,
+        sql`${activitiesTable.type} ~* ${RUN_WORDS.join("|")}`,
+      ),
+    )
     .orderBy(desc(activitiesTable.date))
     .limit(50);
   return rows.find((r) => classifySport(r.type) === "run")?.date ?? null;

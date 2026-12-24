@@ -7,7 +7,7 @@ beschreibung: Welche Uhren, Dienste und Kalender Sniixx heute liest, was dabei a
 
 | Quelle | Was ankommt |
 | --- | --- |
-| Garmin | Trainings mit Runden, Zonen und Strecke, Schlaf mit Phasen, Ruhepuls, HRV, Stress, Body Battery, VO2max, Blutdruck, Essen und Trinken — und geplante Einheiten und Strecken hin auf die Uhr |
+| Garmin | Trainings mit Runden, Zonen und Strecke, Schlaf mit Phasen, Ruhepuls, HRV, Stress, Body Battery, VO2max, Schritte, Gewicht — und geplante Einheiten und Strecken hin auf die Uhr |
 | Apple Health | Schlaf mit Phasen, Ruhepuls, HRV, Trainings, Schritte, Gewicht, Ernährung aus Cronometer — über die Sync-App auf dem iPhone |
 | Polar | Trainings, Schlaf mit Nightly Recharge, Schritte, VO2max — Trainings ab dem Tag, an dem du verbindest |
 | Wahoo | Trainings von ELEMNT und KICKR, auf dem Rad mit Normalized Power — und geplante Einheiten hin auf ELEMNT und RIVAL |
@@ -26,7 +26,7 @@ beschreibung: Welche Uhren, Dienste und Kalender Sniixx heute liest, was dabei a
 
 Du verbindest Sniixx mit deinem Garmin-Konto: Du meldest dich direkt bei Garmin an und bestimmst dort, was Sniixx bekommt. Dein Passwort sieht Sniixx nie. Danach kommen neue Trainings und deine Nacht von selbst, sobald deine Uhr synchronisiert hat.
 
-Was ankommt: Trainings mit Runden, Zonen, Strecke und Kraftsätzen, Schlaf mit Phasen, Ruhepuls, HRV, Stress, Body Battery, Atmung, Sauerstoffsättigung, Hauttemperatur, VO2max, Schritte, Gewicht, Blutdruck und was du in Garmin Connect isst und trinkst. Zyklusdaten nur, wenn du sie in deinem Profil eigens erlaubst. Und zurück: geplante Einheiten als strukturiertes Training in deinen Garmin-Kalender, und Strecken auf die Uhr.
+Was ankommt: Trainings mit Runden, Zonen, Strecke und Kraftsätzen, Schlaf mit Phasen, Ruhepuls, HRV, Stress, Body Battery, VO2max, Schritte und Gewicht. Und zurück: geplante Einheiten als strukturiertes Training in deinen Garmin-Kalender, und Strecken auf die Uhr.
 
 Zwei Grenzen: Daten kommen ab dem Tag, an dem du verbindest, ältere Einheiten kommen nicht mit. Und Trainingsstatus, Training Readiness, Erholungszeit und Bestleistungen deiner Uhr übernimmt Sniixx nicht; wie bereit du heute bist, rechnet Sniixx selbst aus deinen Werten.
 
