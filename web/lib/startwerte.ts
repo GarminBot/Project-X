@@ -52,6 +52,13 @@ export const STARTWERTE = {
     rad20MinLeistung: 0.95,
     radRampeLetzteMinute: 0.75,
   },
+  /** Der Gespraechsfaden (lib/engines/gespraechsFaden.ts) und «Antwort zuerst» (lib/antwortZuerst.ts). */
+  gespraech: {
+    /** So weit zurueck stehen die schon gestellten Fragen im Faden. */
+    fragenStunden: 48,
+    /** So lange nach seiner Nachricht wartet eine automatische, solange die Antwort aussteht. */
+    antwortZuerstSekunden: 120,
+  },
   /** Das Aenderungsprotokoll des Plans (lib/planProtokoll.ts) und die Nachricht dazu (lib/planMeldung.ts). */
   planProtokoll: {
     aufbewahrenTage: 180,

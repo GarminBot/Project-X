@@ -200,6 +200,25 @@ test("Foto oder Dokument: Messwerte dürfen daraus stammen, ein Empfinden nicht"
   assert.equal(istBelegt("schmerz", 3, sagt("Knie zwickt", [], true)), false);
 });
 
+test("nach zwei Dingen zugleich gefragt: eine einzelne Zahl ohne Bezug belegt keines, mit Bezug das richtige", () => {
+  const verlauf = [coach("Wie anstrengend war es, 1 bis 10? Und was macht das Knie?")];
+  const b = (aktuell) => ({ aktuell, verlauf, doppelfrage: true });
+  for (const t of ["3", "3/10 vor allem bei den Planks", "So eine 3", "3, morgen dann locker", "3 und morgen locker laufen?", "3, bin müde", "3, Wade ok"]) {
+    assert.equal(istBelegt("schmerz", 3, b(t)), false, t);
+    assert.equal(istBelegt("rpe", 3, b(t)), false, t);
+  }
+  assert.equal(istBelegt("schmerz", 3, b("Knie 3/10")), true);
+  assert.equal(istBelegt("schmerz", 3, b("Das Knie zog etwas, würde sagen eine 3")), true, "das Wort davor sagt es");
+  assert.equal(istBelegt("rpe", 3, b("3 RPE")), true, "das Wort direkt danach auch");
+  assert.equal(istBelegt("schmerz", 0, b("Keine Schmerzen, morgen dann 1 Ruhetag")), true, "«keine Schmerzen» braucht keine Zahl");
+  assert.equal(istBelegt("rpe", 3, b("Knie 3/10")), false);
+  assert.equal(istBelegt("rpe", 6, b("Anstrengung 6, 2 beim Hinuntergehen")), true);
+  assert.equal(istBelegt("schmerz", 2, b("Anstrengung 6, 2 beim Hinuntergehen")), true, "die andere ist vergeben");
+  assert.equal(istBelegt("rpe", 6, b("6 und 2")), true, "zwei Fragen, zwei Zahlen");
+  assert.equal(istBelegt("schmerz", 3, { ...b("3"), doppelfrage: false }), true, "nur eine Frage: wie bisher");
+  assert.equal(istBelegt("gewicht", 72, b("72")), true, "andere Felder betrifft es nicht");
+});
+
 test("belegAus: die Nachricht dieses Zugs zählt einmal, ein Foto davor zählt als Beleg", () => {
   const verlauf = [coach("Wie war der Lauf?"), er("war eine 6\n\n📎 waage.jpg")];
   const b = belegAus("war eine 6", verlauf);

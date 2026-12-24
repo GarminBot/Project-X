@@ -27,6 +27,7 @@ import { anrede, baueMail } from "./mailLayout";
 import { zeitzoneOderZurich, zonenTeile } from "./time";
 import { MAIL_FRUEHESTENS_STUNDE, MAIL_SPAETESTENS_STUNDE } from "./probezeitMail";
 import { gemischt, taktGrenze, type TaktGrenze } from "./taktGrenze";
+import { antwortZuerst } from "./antwortZuerst";
 
 export const ERINNERUNG_ART = "abo-pause-ende";
 
@@ -90,6 +91,7 @@ async function erinnere(p: {
     const { zustellwege, zustellen } = await import("./deliver");
     const wege = await zustellwege(p.userId);
     const messenger = wege.telegramChatId != null || wege.whatsappTo != null;
+    await antwortZuerst(p.userId);
     // Zuerst in den Verlauf: dort liest sie auch, wer nur die App benutzt.
     await addCoachMessage(p.userId, "assistant", text).catch((err) => console.warn("[Pause-Erinnerung] nicht im Verlauf:", err));
     if (messenger) {

@@ -17,6 +17,7 @@ import { addCoachMessage } from "./repo";
 import { frageLage, frageText, istInsider } from "./bewertung";
 import { bewertungVon, istVorgemerkt, legeAnfrageAn, streicheVorgemerkt } from "./bewertungRepo";
 import { zustellen, zustellwege } from "./deliver";
+import { antwortZuerst } from "./antwortZuerst";
 
 export type FrageErgebnis = { status: "gesendet" | "wartet" | "ausgesetzt" | "schon-gefragt" | "fehler"; grund: string };
 
@@ -81,6 +82,7 @@ export async function pruefeBewertungsfrage(p: {
     // Erst in den Verlauf, dann zustellen: bei „nur Web-Chat“ laeuft kein
     // Messenger, und die Antwort braucht die Frage im Verlauf (ihr Marker
     // sagt, worauf eine blanke „4“ antwortet).
+    await antwortZuerst(p.userId);
     try {
       await addCoachMessage(p.userId, "assistant", text);
     } catch (err) {

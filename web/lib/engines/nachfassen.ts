@@ -35,6 +35,9 @@
 // kein UNVERAENDERT — die vorige Antwort geht auf keinen Fall hinaus. Ebenso eine
 // Behauptung ueber den Athleten, die nicht stimmt (lib/aussagenPruefung.ts): "du hast
 // 3/10 gemeldet" ohne eine Zahl von ihm (R-146), "12 Tage in Folge" bei vier (R-153).
+//
+// Und ein ANGENOMMENES ANGEBOT, fuer das nichts lief (R-139, lib/engines/gespraechsFaden.ts):
+// "Soll ich sie auf die Uhr senden?" — "Ja" — "Mach ich." ohne Werkzeug.
 
 import { phasenNachfassHinweis, phasenWiderspruch, type FundamentStand, type PhasenWiderspruch } from "./phasenBehauptung";
 import { behauptetSportpause, beschwerdeGrund, beschwerdeNachfassHinweis, beschwerdeWiderspruch, nenntDiagnose, type BeschwerdeWiderspruch } from "./beschwerdeBehauptung";
@@ -44,6 +47,7 @@ import type { TrainingSkeleton } from "@/db/schema";
 import { neuErzeugenHinweis, type NeuBefund } from "../ausgabeFilter";
 import { aussagenHinweis, type Falschaussage } from "./aussagen";
 import { ESS_BEHAUPTUNG_NACHFASSEN, ESS_NACHFASSEN, type EssNachfassGrund } from "./essAbsicht";
+import { angebotNachfassHinweis, type Angebot } from "./gespraechsFaden";
 import { PLAN_BEHAUPTUNG_NACHFASSEN, PLAN_NACHFASSEN, type PlanNachfassGrund } from "./planAbsicht";
 import { skelettNachfassHinweis, skelettWiderspruch, type SkelettWiderspruch } from "./skelettBehauptung";
 import {
@@ -94,6 +98,8 @@ export const NACHFASS_SCHLUSS =
 type NachfassAnlass = {
   planOffen: PlanOffen;
   essGrund: EssNachfassGrund | null;
+  /** Er hat ein Angebot angenommen, und in diesem Zug lief dafuer kein Werkzeug (angebotUnerledigt). */
+  angebot?: Angebot | null;
   /** Die Antwort behauptet einen Wiedereinstieg oder eine Fundamentphase, die gerechnet nicht laeuft (pruefePhasenBehauptung). */
   phase?: PhasenWiderspruch | null;
   /** Die Antwort widerspricht dem gespeicherten Wochenskelett (pruefeSkelettBehauptung). */
@@ -111,7 +117,9 @@ type NachfassAnlass = {
 /** Der ganze Nachsatz fuer die Runde. */
 export function nachfassNotiz(p: NachfassAnlass): string {
   return [
-    p.planOffen === "behauptet" ? PLAN_BEHAUPTUNG_NACHFASSEN : p.planOffen ? PLAN_NACHFASSEN : "",
+    p.angebot ? angebotNachfassHinweis(p.angebot) : "",
+    // Das angenommene Angebot sagt schon, was zu tun ist: zweimal dasselbe verlangt niemand.
+    p.planOffen === "behauptet" ? PLAN_BEHAUPTUNG_NACHFASSEN : p.planOffen && !p.angebot ? PLAN_NACHFASSEN : "",
     p.essGrund === "erzaehlt" ? ESS_NACHFASSEN : p.essGrund === "behauptet" ? ESS_BEHAUPTUNG_NACHFASSEN : "",
     p.skelett ? skelettNachfassHinweis(p.skelett) : "",
     p.speicher ? speicherNachfassHinweis(p.speicher) : "",
@@ -128,6 +136,7 @@ export function nachfassNotiz(p: NachfassAnlass): string {
 /** Fuer die Diagnose-Spur (coach_last_turn): warum nachgefasst wurde. */
 export function nachfassGrund(p: NachfassAnlass): string {
   return [
+    p.angebot ? "angebot" : "",
     p.planOffen === "behauptet" ? "plan-behauptet" : p.planOffen ? "plan" : "",
     p.essGrund ? `essen-${p.essGrund}` : "",
     p.skelett ? "skelett" : "",

@@ -24,6 +24,7 @@ import {
   schlafNurVomIphone,
   wachBeleg,
 } from "./syncAnstoss";
+import { antwortZuerst } from "./antwortZuerst";
 
 export type SyncAnstossErgebnis = {
   status: "gesendet" | "wartet" | "schon-gesendet" | "entfaellt" | "fehler";
@@ -86,6 +87,7 @@ export async function pruefeSyncAnstoss(p: {
   }
   const text = anstossText(vornameOderNull(p.profile.name));
   try {
+    await antwortZuerst(p.userId);
     const r = await zustellen(wege, text, "Sync-Anstoss");
     if (!r.ok) {
       await releaseNotification(p.userId, SYNC_ANSTOSS_ART, p.heuteIso);

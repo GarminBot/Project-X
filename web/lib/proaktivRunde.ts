@@ -30,6 +30,7 @@ import { appendUserNote, dispatchCoachTool, withClosingRequest } from "./coachTo
 import { neuErzeugen, neuErzeugenHinweis, notfassung } from "./ausgabeFilter";
 import { pruefeAussagen } from "./aussagenPruefung";
 import { aussagenHinweis, ohneAussagen, type Falschaussage } from "./engines/aussagen";
+import { nurEineFrage, zuVieleFragen, zuVieleFragenHinweis } from "./engines/fragen";
 import { ohneWerkzeugReste } from "./textFormat";
 import { PLAN_EDIT_TOOL } from "./planEditTool";
 import { SCHEDULE_TOOL } from "./scheduleTool";
@@ -232,18 +233,24 @@ export async function proaktiveWerkzeugRunde(p: {
   //
   // Ebenso eine Behauptung ueber den Athleten, die nicht stimmt ("du hast 3/10
   // gemeldet", "12 Tage in Folge", lib/aussagenPruefung.ts). Bleibt sie auch in der
-  // zweiten Fassung, faellt der Satz weg.
+  // zweiten Fassung, faellt der Satz weg. Und mehr als EINE Frage, wenn eine der Antworten in einen
+  // Zustand gehoert (R-140, lib/engines/fragen.ts): dann bleibt am Ende nur eine stehen.
   const befund = neuErzeugen(rohText(response));
   const pruefe = p.aussagen ?? ((t: string) => pruefeAussagen(p.userId, t, ""));
   const falsch = befund ? null : await pruefe(rohText(response));
-  if (befund || falsch) {
-    console.warn(`Proaktive Runde (${p.label}): ${befund?.grund ?? falsch!.map((f) => f.art).join(", ")} — die Nachricht wird neu erzeugt.`);
+  const fragen = befund ? null : zuVieleFragen(rohText(response));
+  if (befund || falsch || fragen) {
+    const grund = befund?.grund ?? [...(falsch ?? []).map((f) => f.art), ...(fragen ? [`${fragen.length} Fragen`] : [])].join(", ");
+    console.warn(`Proaktive Runde (${p.label}): ${grund} — die Nachricht wird neu erzeugt.`);
     try {
       const bisher = toolUses.length > 0 ? withClosingRequest(messages, true) : messages;
       const zweite = await rufe({
         ...basis,
         ...(tools.length > 0 ? { tools, toolChoice: { type: "none" as const } } : {}),
-        messages: appendUserNote(bisher, befund ? neuErzeugenHinweis(befund, false) : aussagenHinweis(falsch!)),
+        messages: appendUserNote(
+          bisher,
+          befund ? neuErzeugenHinweis(befund, false) : [falsch && aussagenHinweis(falsch), fragen && zuVieleFragenHinweis(fragen)].filter(Boolean).join("\n"),
+        ),
       });
       aufrufe.push({ usage: zweite.usage, model: zweite.model });
       if (textAus(zweite)) response = zweite;
@@ -253,12 +260,12 @@ export async function proaktiveWerkzeugRunde(p: {
   }
 
   const text = textAus(response);
-  const uebrig = befund || falsch ? await pruefe(text) : null;
+  const uebrig = befund || falsch || fragen ? await pruefe(text) : null;
   return {
     // Der Text des LETZTEN Aufrufs ist die Nachricht — nie an den Entwurf
     // geklebt (das waere die Zusammenkleb-Klasse aus dem Chat, "...oder
     // laeufts so?Erledigt.") und nie durch ihn ersetzt (siehe oben).
-    text: uebrig ? ohneAussagen(text, uebrig) : text,
+    text: nurEineFrage(uebrig ? ohneAussagen(text, uebrig) : text),
     stopReason: response.stop_reason ?? null,
     benutzteWerkzeuge,
     aufrufe,

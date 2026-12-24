@@ -82,8 +82,10 @@ import { FORMAT_KURZ } from "./textFormat";
 import { MX_GUARDRAILS, erkenneMuster, pulsDrift, rundenKennzahlen, werteGripAus } from "./mxMessung";
 import { istMxEinheit } from "./mx";
 import type { MxMessung, PerformanceSettings } from "@/db/schema";
-import { rueckfrageMitSkala } from "./rpeAblauf";
+import { mitSkala } from "./engines/fragen";
+import { schlussFrage } from "./nachEinheitFrage";
 import { rpeOffen, rpeRueckfrage, rpeUnpassendText, vonIhmGenannt } from "./rpePruefung";
+import { antwortStehtAusMs, antwortZuerst } from "./antwortZuerst";
 
 type HealthMetric = InferSelectModel<typeof healthMetrics>;
 
@@ -1292,6 +1294,10 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   // Keine Nachtruhe: siehe "KEINE NACHTRUHE" ueber POSTWORKOUT_MAX_PRO_LAUF.
   const uncoached = await getUncoachedRecentActivities(userId, 2, { nichtVor: profilVorab.setupCompletedAt });
   if (uncoached.length === 0) return;
+  // Er hat eben geschrieben und noch keine Antwort: die Einheit bleibt offen, der naechste Takt
+  // (hoechstens zehn Minuten) wertet sie aus. Warten geht hier schlecht: die Webhooks haben 60 s,
+  // und der Modellaufruf kommt erst noch (R-140).
+  if ((await antwortStehtAusMs(userId).catch(() => 0)) > 0) return;
   if (await wartetAufAufzeichnung(userId, uncoached)) return;
   // Fehlt noch eine Quelle, die solche Einheiten ueblicherweise liefert, wartet
   // die Auswertung auf den naechsten Lauf (R-132). Eine leere Aufzeichnung und
@@ -1603,6 +1609,13 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       (n) => nachfrageErsetzbar(n) && group.activities.some((a) => nachfrageGehoertZu(n, a, zoneNachfrage)),
     );
 
+    // EINE Frage je Nachricht (R-140): der Code waehlt sie, das Modell stellt sie.
+    const schluss = schlussFrage({
+      einheit: primary,
+      beschwerden: profile.beschwerden,
+      empfindenDa: group.activities.some((a) => a.rpe != null || a.feeling),
+    });
+
     let feedback = "";
     try {
       // Der Kanal darf HANDELN, nicht nur kommentieren. Bisher hatte die
@@ -1646,7 +1659,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
                 // "Berichte mit ca. 2/3 Ernährungsinhalt und nur 1/3
                 // Trainingsfeedback sind falsch gewichtet."
                 "GEWICHTUNG: die Trainingsdaten und deine Einordnung dazu sind der Hauptteil, Ernährung und Trinken eine kurze Ergänzung von einem Satz — nie umgekehrt und nie gleich lang. " +
-                "(4) zum Schluss die Frage, wie es sich angefühlt hat. Diese Frage ist erwünscht: seine Antwort ist das einzige Überlastungssignal, das auch ohne Uhr trägt (RPE), und du hältst sie danach mit log_training 'rate' fest. AUSNAHME: steht oben schon eine Selbsteinschätzung von der Uhr, oder hat er unter <letzte_wortwechsel> gerade erzählt, wie es war, frag NICHT erneut — greif sie in einem Halbsatz auf ('7 von 10, das passt zum Bild'). Steht dort UNBESTAETIGT, erwaehnst du sie gar nicht. " +
+                schluss.auftrag +
                 `Sieh dir zwingend die Überlastungs-Prüfung im Kontext an. ${PROAKTIV_VERLAUF_HINWEIS} ${PROAKTIV_WERKZEUG_HINWEIS} ` +
                 `Schreib wie ein Mensch, der sich freut oder Sorgen macht — nicht wie eine Auswertung. ${FORMAT_KURZ} Zahlen immer als Ziffern (8.4 km, 152 bpm), nie ausgeschrieben. Korrekte Gross- und Kleinschreibung, Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur ss statt ß.`,
             },
@@ -1759,19 +1772,29 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     const unpassend = group.activities
       .map((a) => ({ id: a.id, offen: rpeOffen(a, profile.performanceSettings) }))
       .find((x) => x.offen);
-    const nachricht = unpassend?.offen
-      ? `${mitGeraet}\n\n${rueckfrageMitSkala(rpeRueckfrage(unpassend.offen), unpassend.id)}`
-      : group.activities.some((a) => a.rpe != null)
-        ? mitGeraet
-        : `${mitGeraet}\n\n[[rpe: ${primary.id}]]`;
+    // Fragt der Text nach etwas anderem (der Wade), kommt die Skala als EIGENE Nachricht (R-140):
+    // darunter waere ein Tipp auf die 2 fuer ihn die Antwort zur Wade.
+    const [nachricht, ...danach] = mitSkala(
+      mitGeraet,
+      unpassend?.offen
+        ? { activityId: unpassend.id, rueckfrage: rpeRueckfrage(unpassend.offen) }
+        : group.activities.some((a) => a.rpe != null)
+          ? null
+          : { activityId: primary.id },
+    );
 
+    await antwortZuerst(userId);
     try {
-      await repo.addCoachMessage(userId, "assistant", nachricht);
+      for (const teil of [nachricht, ...danach]) await repo.addCoachMessage(userId, "assistant", teil);
     } catch (err) {
       console.error(`Post-Workout-Feedback: Speichern im Chatverlauf fehlgeschlagen für ${primary.id}:`, err);
     }
 
     const zustellung = await zustellen(wege, nachricht, `Post-Workout ${userId}`);
+    for (const teil of zustellung.ok ? danach : []) {
+      const skala = await zustellen(wege, teil, `Skala nach der Einheit ${userId}`);
+      if (!skala.ok) console.error(`Post-Workout ${primary.id}: Skala nicht zugestellt — ${skala.fehler}`);
+    }
     // Erst NACH der Zustellung zuruecknehmen: kam diese Nachricht nicht an,
     // bleibt die Nachfrage der einzige Weg, auf dem er noch gefragt wird.
     if (zustellung.ok) {

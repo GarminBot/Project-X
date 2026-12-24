@@ -45,6 +45,7 @@ import { mitBeilagen } from "@/lib/chatMarker";
 import { meldeAnUndWarte, meldeErgebnis, zaehltAlsGleich, type GleichMarke } from "@/lib/gleicheNachricht";
 import { ausgabeStrom, fuerAthleten, neuErzeugen, notfassung } from "@/lib/ausgabeFilter";
 import { pruefeAussagen } from "@/lib/aussagenPruefung";
+import { angebotUnerledigt, fadenStandAus, gespraechsFaden, renderFaden } from "@/lib/engines/gespraechsFaden";
 import { ohneAussagen, richtigstellung } from "@/lib/engines/aussagen";
 import { begrenzeVerlauf, toAlternatingMessages } from "@/lib/conversation";
 import {
@@ -538,6 +539,12 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
     .catch(() => null);
   const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut, essplan });
 
+  // Worauf sich eine kurze Nachricht bezieht (R-138) — siehe lib/chatbot.ts. Seine neue Nachricht
+  // steht hier schon im Verlauf; der Faden laesst sie weg.
+  const jetztIst = new Date();
+  const faden = gespraechsFaden(rawHistory, jetztIst, fadenStandAus(activities, healthDays));
+  const fadenText = renderFaden(faden, jetztIst, profile.timezone);
+
   const newestMessage = contextMessages[contextMessages.length - 1];
   const newestTurn = newestMessage
     ? [
@@ -554,6 +561,7 @@ ${ernaehrungOut.text}</jetzt>` },
               type: "image" as const,
               source: { type: "base64" as const, media_type: "image/jpeg" as const, data: a.dataBase64 },
             })),
+            ...(fadenText ? [{ type: "text" as const, text: fadenText }] : []),
             { type: "text" as const, text: newestMessage.content || "(siehe Foto)" },
             // Laenge und "nichts anhaengen" zuletzt — siehe schlussErinnerung.
             { type: "text" as const, text: schlussErinnerung(stilFuer(profile).length) },
@@ -850,17 +858,21 @@ ${ernaehrungOut.text}</jetzt>` },
             const ausgabe = nachgefasst ? null : neuErzeugen(rundenText, athletenText);
             // Und was der Coach ueber den Athleten BEHAUPTET (R-146, R-153) — siehe lib/chatbot.ts.
             const aussagen = nachgefasst ? null : await pruefeAussagen(user.sub, rundenText, athletenText);
-            if (!nachgefasst && (planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe || aussagen)) {
+            // Und ein ANGENOMMENES ANGEBOT, fuer das nichts lief (R-139) — siehe lib/chatbot.ts.
+            const angebot = nachgefasst
+              ? null
+              : angebotUnerledigt({ faden, athletenText: lastUserMessage?.content ?? "", antwortText: rundenText, gelaufeneWerkzeuge: turnLog.tools });
+            if (!nachgefasst && (angebot || planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe || aussagen)) {
               nachgefasst = true;
               // += statt =: siehe lib/chatbot.ts.
               extraRunden += 1;
               turnLog.nachgefasst = true;
-              turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen });
+              turnLog.nachfassGrund = nachfassGrund({ angebot, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen });
               vorNachfassen = notfassung(rundenText, athletenText);
               werkzeugeBeimHinweis = turnLog.tools.length;
               currentMessages = appendUserNote(
                 [...currentMessages, { role: "assistant", content: final.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
-                nachfassNotiz({ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen }),
+                nachfassNotiz({ angebot, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen }),
               );
               continue;
             }

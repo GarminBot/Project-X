@@ -52,6 +52,7 @@ import { stilFuer, stilSuffix } from "./coachStil";
 import { mitQuelle, tagesQuelle } from "./coachQuelle";
 import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
 import { abendHinweisErlaubt, essenHinweiseText } from "./essensvorschlag";
+import { antwortZuerst } from "./antwortZuerst";
 
 /**
  * Wie frisch ein Apple-Health-Eingang sein muss, damit eine externe
@@ -374,6 +375,7 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
   // markNutritionCheckSent und derselbe Check wird noch stündlich bis
   // Tagesende erneut abgerechnet (dieselbe Fehlerklasse wie in
   // lib/sync.ts sendPostWorkoutFeedback, dort mit deutlich grösserem Schaden).
+  await antwortZuerst(userId);
   const zustellung = await zustellen(wege, message, `Nährstoff-Check ${userId}`);
   try {
     await addCoachMessage(userId, "assistant", message);

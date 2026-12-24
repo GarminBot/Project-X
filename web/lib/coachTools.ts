@@ -47,6 +47,8 @@ import { todayIsoZurich } from "./time";
 import { belegAus } from "./wertBeleg";
 import { nurBelegteWerte } from "./wertBelegWerkzeuge";
 import { ablehnungsHinweis, type WerkzeugErgebnis } from "./engines/speicherBehauptung";
+import { fragtNachZweiZahlen, offeneStrecke } from "./engines/gespraechsFaden";
+import { leseMarker } from "./chatMarker";
 
 const ALLE_WERKZEUGE: Anthropic.Tool[] = [
   PLAN_EDIT_TOOL,
@@ -414,6 +416,23 @@ export async function dispatchCoachTool(
  * nicht genannt hat (R-146, lib/wertBelegWerkzeuge.ts). Ohne Nachricht des Athleten kommt der Aufruf
  * aus einer KI-App, und ist der Verlauf nicht lesbar, wird nichts abgelehnt.
  */
+/**
+ * Steht seit seiner letzten Nachricht eine Frage nach der Anstrengung UND eine nach einer Beschwerde
+ * offen (R-138, R-146)? Die Skala, die er schon angetippt hat, zaehlt nicht mehr: davon steht nichts
+ * im Verlauf, nur an der Einheit.
+ */
+async function zweiZahlenOffen(userId: string, verlauf: readonly { role: string; content: string }[]): Promise<boolean> {
+  const { von, bis } = offeneStrecke(verlauf);
+  const texte = verlauf.slice(von, bis).map((m) => m.content);
+  if (!fragtNachZweiZahlen(texte)) return false;
+  const rpe = new Map<string, number>();
+  for (const id of texte.map((t) => leseMarker(t).rpe)) {
+    const wert = id ? (await getActivityById(userId, id).catch(() => null))?.rpe : null;
+    if (id && wert != null) rpe.set(id, wert);
+  }
+  return fragtNachZweiZahlen(texte, { rpe }) != null;
+}
+
 async function mitBeleg(
   userId: string,
   toolUse: Anthropic.ToolUseBlock,
@@ -425,6 +444,7 @@ async function mitBeleg(
   const verlauf = await getCoachMessages(userId, 3, 24).catch(() => null);
   if (!verlauf) return ausfuehren(toolUse.input);
   const beleg = belegAus(athletenText, verlauf, anhang);
+  beleg.doppelfrage = await zweiZahlenOffen(userId, beleg.verlauf);
   // Steht die Zahl schon an der Einheit (von der Uhr), braucht es weder Eintrag noch Rueckfrage.
   const { action, activityId, date, title, rpe } = (toolUse.input ?? {}) as TrainingLogToolInput;
   if (toolUse.name === TRAINING_LOG_TOOL.name && action === "rate" && rpe != null) {

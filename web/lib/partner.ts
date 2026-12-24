@@ -12,6 +12,7 @@
 // eigene Handlung ausloest (neue Verabredung, Status nach E5 Fall B). Und es
 // legt keine Verabredung fuer den Coach an (E9: lesen ja, schreiben nein).
 
+import { after } from "next/server";
 import { publicAppUrl } from "./appUrl";
 import { addCoachMessage, claimNotification, confirmNotification, getAthleteProfile, getUserName } from "./repo";
 import { zustellen, zustellwege } from "./deliver";
@@ -61,6 +62,7 @@ import {
   type VerabredungStatus,
 } from "./partnerTermine";
 import { WOCHENTAGE, wochentageText, wochentagIso } from "./tagesbloecke";
+import { antwortZuerst } from "./antwortZuerst";
 
 /**
  * Wie viele Tage der Vergleich voraus schaut. Vier Wochen, nicht zwei: wer nur
@@ -133,14 +135,26 @@ export async function nimmEinladungAn(userId: string, code: string): Promise<Ann
  * Kurze Coach-Nachricht — im Chatverlauf UND per Messenger, falls verbunden.
  * Kein Modellaufruf: der Text steht fest, es gibt nichts zu formulieren.
  * Wirft nie; eine Zustellung, die scheitert, darf die Handlung nicht kippen.
+ *
+ * Wartet der Empfaenger gerade auf eine Antwort des Coachs, kommt die zuerst (R-140). Geklickt hat
+ * aber jemand anderes: gewartet wird erst, wenn dessen Seite schon steht (after). Ausserhalb einer
+ * Anfrage gibt es kein after, dann laeuft es direkt.
  */
 async function benachrichtige(userId: string, text: string): Promise<void> {
+  const senden = async (): Promise<void> => {
+    try {
+      await antwortZuerst(userId);
+      await addCoachMessage(userId, "assistant", text);
+      const wege = await zustellwege(userId);
+      if (wege.moeglich) await zustellen(wege, text, "Trainingspartner");
+    } catch (err) {
+      console.error(`Trainingspartner: Nachricht an ${userId} nicht zugestellt:`, err);
+    }
+  };
   try {
-    await addCoachMessage(userId, "assistant", text);
-    const wege = await zustellwege(userId);
-    if (wege.moeglich) await zustellen(wege, text, "Trainingspartner");
-  } catch (err) {
-    console.error(`Trainingspartner: Nachricht an ${userId} nicht zugestellt:`, err);
+    after(senden);
+  } catch {
+    await senden();
   }
 }
 

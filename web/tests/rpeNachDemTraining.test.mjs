@@ -47,16 +47,20 @@ const MODELL_TEXT = "Starker Lauf, 8 km locker und sauber im Puls. Morgen ist lo
 const echtesFetch = globalThis.fetch;
 let telegram = [];
 let modellAufrufe = 0;
+/** Was das Modell sagt, und was es zuletzt bekam. */
+let modellText = MODELL_TEXT;
+let anfragen = [];
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
 globalThis.fetch = async (url, init) => {
   const u = String(url);
   if (u.includes("openrouter.ai")) {
     modellAufrufe++;
     const body = JSON.parse(init?.body ?? "{}");
+    anfragen.push(init?.body ?? "");
     return json({
       model: body.model,
       provider: "TestProvider",
-      choices: [{ message: { content: MODELL_TEXT }, finish_reason: "stop" }],
+      choices: [{ message: { content: modellText }, finish_reason: "stop" }],
       usage: { prompt_tokens: 100, completion_tokens: 50 },
     });
   }
@@ -85,7 +89,7 @@ function zoneAmTag() {
   return z;
 }
 
-async function athletMitTelegram(chatId) {
+async function athletMitTelegram(chatId, profil = {}) {
   const id = randomUUID();
   konten.push(id);
   await db.insert(users).values({ id, email: `skala-${id}@test.invalid`, name: "Skala" });
@@ -95,6 +99,7 @@ async function athletMitTelegram(chatId) {
     level: "amateur",
     coachIntroCompleted: true,
     timezone: zoneAmTag(),
+    ...profil,
   });
   await db.insert(connections).values({ userId: id, provider: "telegram", externalId: String(chatId) });
   return id;
@@ -155,6 +160,60 @@ test("mit Empfinden (z.B. von der Uhr): keine Skala, der Coach fragt ja auch nic
   const gesendet = telegram.filter((x) => x.methode === "sendMessage");
   assert.equal(gesendet.length, 1);
   assert.equal(gesendet[0].rumpf.reply_markup, undefined);
+});
+
+// ── Eine Nachricht, eine Frage (R-140) ─────────────────────────────────────
+
+const wade = { id: "wade", art: "schmerz", ort: "linke Wade", sportarten: ["lauf"], stufe: "beobachten", seit: new Date().toISOString().slice(0, 10), verlauf: [] };
+const coachNachrichten = async (uid) =>
+  (await db.select().from(coachMessages).where(and(eq(coachMessages.userId, uid), eq(coachMessages.role, "assistant"))).orderBy(coachMessages.createdAt)).map((m) => m.content);
+
+test("offene Beschwerde: die Nachricht fragt nur nach ihr, die Skala kommt als eigene Nachricht", async () => {
+  telegram = [];
+  anfragen = [];
+  modellText = "Starker Lauf, 8 km locker und sauber im Puls. Hast du dabei von der Wade etwas gemerkt?";
+  try {
+    const uid = await athletMitTelegram(990205, { beschwerden: [wade] });
+    const aid = await einheit(uid);
+    await sendPostWorkoutFeedback(uid);
+
+    // Der Code hat die Frage gewaehlt, das Modell stellt sie nur.
+    assert.equal(anfragen.length, 1, "eine Frage: keine zweite Fassung");
+    assert.match(anfragen[0], /genau EINE Frage, und zwar nach der offenen Beschwerde \(«linke Wade»\)/);
+    assert.doesNotMatch(anfragen[0], /wie es sich angefühlt hat\. Sie ist erwünscht/);
+
+    const chat = await coachNachrichten(uid);
+    assert.equal(chat.length, 2);
+    assert.ok(chat[0].startsWith(modellText), chat[0]);
+    assert.doesNotMatch(chat[0], /\[\[rpe/, "unter der Frage zur Wade steht keine Skala");
+    assert.equal(chat[1], `Und wie anstrengend war die Einheit insgesamt?\n\n[[rpe: ${aid}]]`);
+
+    const gesendet = telegram.filter((x) => x.methode === "sendMessage");
+    assert.equal(gesendet.length, 2);
+    assert.equal(gesendet[0].rumpf.reply_markup, undefined);
+    assert.equal(gesendet[1].rumpf.text, "Und wie anstrengend war die Einheit insgesamt?\n\n1 = sehr locker · 10 = am Limit");
+    assert.equal(gesendet[1].rumpf.reply_markup.inline_keyboard.flat().length, 10);
+  } finally {
+    modellText = MODELL_TEXT;
+  }
+});
+
+test("F-05: das Modell fragt nach zwei Dingen zugleich — einmal neu, und bleibt es dabei, steht nur eine Frage da", async () => {
+  telegram = [];
+  anfragen = [];
+  modellText = "Sauber gelaufen. Wie hart war es von 1 bis 10, und hat die Wade gezwickt?";
+  try {
+    const uid = await athletMitTelegram(990206, { beschwerden: [wade] });
+    await einheit(uid);
+    await sendPostWorkoutFeedback(uid);
+    assert.equal(anfragen.length, 2, "genau eine zweite Fassung");
+    assert.match(anfragen[1], /mit genau EINER Frage, ganz am Schluss: der nach der Beschwerde/);
+    const chat = await coachNachrichten(uid);
+    assert.equal(chat.length, 2);
+    assert.ok(chat[0].startsWith("Sauber gelaufen. Hat die Wade gezwickt?"), chat[0]);
+  } finally {
+    modellText = MODELL_TEXT;
+  }
 });
 
 // ── Die getippte Zahl nach einer Skala ─────────────────────────────────────
