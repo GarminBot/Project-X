@@ -95,6 +95,7 @@ function verlaufText(a: NonNullable<Awaited<ReturnType<typeof getActivityById>>>
     };
     const puls = mittel("heartRate");
     const watt = mittel("power");
+    const hoehe = mittel("altitude");
     // Tempo aus der zurueckgelegten Strecke des Abschnitts, nicht aus einem
     // Mittel der Augenblickswerte: eine Pause zaehlt so mit. Die Reihe nennt
     // die Meter JE Zeitscheibe (lib/corosFit.ts), also zusammenzaehlen.
@@ -105,6 +106,7 @@ function verlaufText(a: NonNullable<Awaited<ReturnType<typeof getActivityById>>>
       puls != null ? `${Math.round(puls)} bpm` : null,
       meter > 20 ? formatTempo((sek / 60) * (1000 / meter), a.type) : null,
       watt != null ? `${Math.round(watt)} W` : null,
+      hoehe != null ? `${Math.round(hoehe)} m ü. M.` : null,
     ].filter(Boolean);
     zeilen.push(`${Math.round((i / n) * 100)}-${Math.round((bis / n) * 100)}%: ${teile.join(", ") || "keine Werte"}`);
   }

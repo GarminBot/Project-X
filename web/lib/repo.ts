@@ -6576,6 +6576,15 @@ export async function hatAktivitaetMitKennung(userId: string, source: string, ex
   return Boolean(zeile);
 }
 
+/** Mit welchen Garmin-Geraeten der Athlet seit einem Tag aufgezeichnet hat (lib/uhr/garminGeraete.ts). */
+export async function getGarminGeraeteSeit(userId: string, abDatum: string): Promise<string[]> {
+  const zeilen = await db
+    .selectDistinct({ geraet: sql<string | null>`${activitiesTable.garminDetail} ->> 'geraet'` })
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.source, GARMIN_SOURCE), gte(activitiesTable.date, abDatum)));
+  return zeilen.map((z) => z.geraet).filter((g): g is string => Boolean(g));
+}
+
 // Die Kennungen beim Anbieter aller Aktivitaeten einer Quelle ab einem Tag
 // (Datum der Einheit, ISO). Der Abgleich nach dem Strava-Abruf vergleicht sie
 // mit dem, was Strava fuer dasselbe Fenster geliefert hat.
@@ -6768,6 +6777,26 @@ export async function addCoachMessage(userId: string, role: "user" | "assistant"
   const { text, bereinigt } = pruefeAusgabe(content);
   if (bereinigt.length > 0) console.warn(`[ausgabefilter] ${userId}: ${bereinigt.join(", ")}`);
   await db.insert(coachMessages).values({ userId, role, content: text });
+}
+
+/**
+ * Steht genau dieser Text des Coachs seit `seit` schon im Verlauf? Verglichen
+ * wird die Fassung, die addCoachMessage speichert (nach pruefeAusgabe).
+ */
+export async function stehtImVerlauf(userId: string, content: string, seit: Date): Promise<boolean> {
+  const [zeile] = await db
+    .select({ id: coachMessages.id })
+    .from(coachMessages)
+    .where(
+      and(
+        eq(coachMessages.userId, userId),
+        gte(coachMessages.createdAt, seit),
+        eq(coachMessages.role, "assistant"),
+        eq(coachMessages.content, pruefeAusgabe(content).text),
+      ),
+    )
+    .limit(1);
+  return Boolean(zeile);
 }
 
 /**
@@ -7151,7 +7180,14 @@ export async function upsertGarminSnapshot(
     });
 }
 
-/** Neuester Schnappschuss — das ist der Stand, den der Coach zu sehen bekommt. */
+/**
+ * Neuester Schnappschuss — das ist der Stand, den der Coach zu sehen bekommt.
+ *
+ * Der letzte Lauf wird hier dazugeschrieben, nicht beim Ablegen: Garmin schickt die
+ * VO2max und die Einheiten getrennt, gespeichert waere er am naechsten Lauf veraltet.
+ * Gebraucht wird er nur, wenn Lauf- und Rad-Zahl gleich sind (vo2maxLaufHinweis,
+ * lib/garminMetrics.ts).
+ */
 export async function getLatestGarminSnapshot(userId: string, sicht: SichtOpts = {}) {
   const [row] = await db
     .select()
@@ -7159,7 +7195,10 @@ export async function getLatestGarminSnapshot(userId: string, sicht: SichtOpts =
     .where(and(eq(garminMetrics.userId, userId), sicht.bis ? lte(garminMetrics.date, sicht.bis) : undefined))
     .orderBy(desc(garminMetrics.date))
     .limit(1);
-  return row ?? null;
+  if (!row) return null;
+  const { vo2maxRunning, vo2maxCycling } = row.payload;
+  if (typeof vo2maxRunning !== "number" || vo2maxRunning !== vo2maxCycling) return row;
+  return { ...row, payload: { ...row.payload, letzterLauf: await getLetzterLauf(userId, sicht) } };
 }
 
 /** Verlauf fuer Trendanzeigen (VO2max, Readiness) auf /analytics. */
@@ -7302,11 +7341,18 @@ export async function getGarminPrognosen(userId: string, vonIso: string, sicht: 
  * Vorausgewaehlt per RUN_WORDS, entschieden per classifySport, wie in
  * getLaeufeFuerPrognose darunter.
  */
-export async function getLetzterLauf(userId: string): Promise<string | null> {
+export async function getLetzterLauf(userId: string, sicht: SichtOpts = {}): Promise<string | null> {
   const rows = await db
     .select({ date: activitiesTable.date, type: activitiesTable.type })
     .from(activitiesTable)
-    .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, sql`${activitiesTable.type} ~* ${RUN_WORDS.join("|")}`))
+    .where(
+      and(
+        eq(activitiesTable.userId, userId),
+        OHNE_STRAVA,
+        sicht.bis ? lte(activitiesTable.date, sicht.bis) : undefined,
+        sql`${activitiesTable.type} ~* ${RUN_WORDS.join("|")}`,
+      ),
+    )
     .orderBy(desc(activitiesTable.date))
     .limit(50);
   return rows.find((r) => classifySport(r.type) === "run")?.date ?? null;

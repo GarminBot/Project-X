@@ -53,6 +53,7 @@ export function tagMitDatum(iso: string): string {
 export { dauerText as dauerKurz };
 
 import { zielHinweise } from "./uhr/abbildung";
+import { koppelSportarten } from "./uhr/koppel";
 import { FIT, GARMIN } from "./uhr/faehigkeiten";
 
 // ── DAS WOCHENBAND ─────────────────────────────────────────────────────────
@@ -261,7 +262,7 @@ function bandEinheit(
     watchStatus: p.watchStatus ?? null,
     watchPushError: p.watchPushError ?? null,
     uhrHinweisGarmin: p.watchEligible ? zielHinweise(GARMIN, p.startTime ?? null).join(" ") || null : null,
-    uhrHinweisDatei: p.watchEligible ? zielHinweise(FIT, p.startTime ?? null).join(" ") || null : null,
+    uhrHinweisDatei: p.watchEligible ? zielHinweise(FIT, p.startTime ?? null, koppelSportarten(p.title, p.detail) != null).join(" ") || null : null,
     uhrStrukturHinweis: p.uhrStrukturHinweis ?? null,
     aufbau: p.aufbau ?? null,
     ziele,

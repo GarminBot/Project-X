@@ -69,7 +69,7 @@ async function konto(t, { leer = false } = {}) {
       userId: u.id, date: heute, title: "Intervalle", type: "Lauf", source: "Garmin", externalId: "garmin-7001", distanceKm: 10, durationMin: 50, avgHr: 158, avgPaceMinPerKm: 5, garminDetailAt: new Date(),
       garminDetail: { zonenMinuten: [{ zone: 2, minuten: 20 }, { zone: 4, minuten: 25 }], runden: [{ distanzM: 1000, sekunden: 240, paceMinProKm: 4, puls: 170 }, { distanzM: 500, sekunden: 200, paceMinProKm: 6.67, puls: 140 }] },
       // 100 Punkte zu 30 s, 100 m je Punkt: durchgehend 5:00/km.
-      workoutSeries: { schrittSek: 30, startAt: new Date().toISOString(), reihen: { heartRate: Array.from({ length: 100 }, (_, i) => 140 + Math.floor(i / 10)), distance: Array.from({ length: 100 }, () => 100) } },
+      workoutSeries: { schrittSek: 30, startAt: new Date().toISOString(), reihen: { heartRate: Array.from({ length: 100 }, (_, i) => 140 + Math.floor(i / 10)), distance: Array.from({ length: 100 }, () => 100), altitude: Array.from({ length: 100 }, (_, i) => 400 + Math.floor(i / 10) * 5) } },
     },
     { userId: u.id, date: gestern, title: "Dauerlauf", type: "Lauf", source: "Garmin", externalId: "garmin-7000", distanceKm: 8, durationMin: 45 },
     { userId: u.id, date: gestern, title: "Von Strava", type: "Rad", source: "Strava", externalId: "99", distanceKm: 40, durationMin: 90 },
@@ -99,7 +99,7 @@ test("jede Kategorie antwortet ohne Abruf und ohne den alten Weg", async (t) => 
     activity_splits: [/"Intervalle"/, /4:00/],
     activity_extra: [/"Intervalle"/],
     activity_zones: [/Z2 20, Z4 25/],
-    activity_stream: [/in 10 Abschnitten/, /0-10%: 140 bpm, 5:00/, /90-100%: 149 bpm/],
+    activity_stream: [/in 10 Abschnitten/, /0-10%: 140 bpm, 5:00.*400 m ü\. M\./, /90-100%: 149 bpm.*445 m ü\. M\./],
     recent_activities: [/Intervalle .*\[activityId 7001\]/, /Dauerlauf/],
     history: [/Einheiten 1–2/, /start=20/],
     progress: [/Lauf: 2 Einheiten, 1\.6 h, 18 km/],

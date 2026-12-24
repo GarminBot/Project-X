@@ -131,6 +131,19 @@ export function istVerpasst(n: { sendAt: Date; wiederholung?: { tage: readonly W
   return !!n.wiederholung && jetzt.getTime() - n.sendAt.getTime() > VERPASST_NACH_MS;
 }
 
+/**
+ * Ab wann eine Nachricht als unzustellbar gilt: Sie steht seit dem ersten
+ * Versuch im Chat, und einen Tag lang nahm sie kein Messenger an (Bot
+ * blockiert). Das trifft auch eine einmalige. "Geht auch verspaetet raus"
+ * (istVerpasst) meint die, die noch nie versucht wurde, etwa weil der
+ * Hintergrundlauf stand.
+ */
+export const UNZUSTELLBAR_NACH_MS = 24 * 3_600_000;
+
+export function istUnzustellbar(n: { sendAt: Date }, stehtImChat: boolean, jetzt: Date = new Date()): boolean {
+  return stehtImChat && jetzt.getTime() - n.sendAt.getTime() > UNZUSTELLBAR_NACH_MS;
+}
+
 /** "HH:MM" in der Zone. */
 export function ortsUhrzeit(d: Date, zone: string): string {
   const t = zonenTeile(d, zone);

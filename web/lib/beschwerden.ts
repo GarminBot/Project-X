@@ -50,6 +50,7 @@ import { BAUSTEIN_NAME, gesperrteIn, mitGehenAufgefuellt, ohneBausteine, type Ba
 import {
   STOSS_FAMILIEN,
   abklaerungOffenSeit,
+  abklaerungTage,
   aufbauAus,
   aufbauMin,
   bausteinSperreAus,
@@ -227,6 +228,8 @@ export type SperrGrund = {
   aufbau?: Aufbau;
   /** Die Intensitaet wartet auf eine Abklaerung durch eine Fachperson, kein Datum hebt das auf. */
   abklaerung?: true;
+  /** Die Tage, an denen die Stelle zurueckkam (nur mit `abklaerung`). */
+  rueckfaelle?: string[];
   /** Die Beschwerde selbst sperrt nicht (mehr): es gelten nur noch Wiederaufbau oder Abklaerung. */
   danach?: true;
   /** Die Sperre gilt nur fuer Tage davor (Ende des Wiederaufbaus). */
@@ -327,7 +330,7 @@ export function sperreAus(liste: readonly Beschwerde[], heute: string): Sperre {
         const g: SperrGrund = {
           stufe: "locker", ort: b.ort, id: b.id, seit: b.seit, stufeSeit: b.stufeSeit, art: b.art, danach: true,
           ...(stoss ? { aufbau: stoss } : {}),
-          ...(wartet ? { abklaerung: true as const } : { bis: stoss!.bis }),
+          ...(wartet ? { abklaerung: true as const, rueckfaelle: abklaerungTage(b, liste) } : { bis: stoss!.bis }),
         };
         if (strenger(familien.get(f), g)) familien.set(f, g);
       }
@@ -348,7 +351,7 @@ export function sperreAus(liste: readonly Beschwerde[], heute: string): Sperre {
     if (b.stufe === "beobachten") continue;
     const grund: SperrGrund = {
       stufe: b.stufe, ort: b.ort, id: b.id, seit: b.seit, stufeSeit: b.stufeSeit, art: b.art,
-      ...(wartet ? { abklaerung: true as const } : {}),
+      ...(wartet ? { abklaerung: true as const, rueckfaelle: abklaerungTage(b, liste) } : {}),
     };
     if (b.art === "warnzeichen") {
       if (strenger(alle, grund)) alle = grund;
@@ -623,6 +626,8 @@ export type SperrAenderung<T> = {
   ersatz: SperrErsatz;
   /** Kurz fuer Protokoll und Werkzeug-Rueckmeldung: "17.11. «VO2max …» → locker aufs Rad". */
   text: string;
+  /** Warum, in einem Satz fuer IHN (`anlassFuer`): fuer Aenderungsprotokoll und Nachricht. */
+  anlass: string;
   /** Nur ein gesperrter Baustein fiel weg: es ist weiter dieselbe Einheit, und eine Abmachung bleibt eine. */
   nurBaustein?: true;
 };
@@ -978,6 +983,42 @@ function ersatzFuer(z: SperrZeile, g: SperrGrund, familie: SportFamilie | null, 
   };
 }
 
+/** " (am 01.10. und am 25.10., danach wieder am 20.11.)" — oder "", wenn die Tage nicht mehr bekannt sind. */
+export function rueckfallText(tage: readonly string[] | undefined): string {
+  if (!tage?.length) return "";
+  const am = tage.map((t) => `am ${tagKurz(t)}`);
+  const n = STARTWERTE.beschwerde.rueckfaelleBisAbklaerung;
+  return ` (${undListe(am.slice(0, n))}${am.length > n ? `, danach wieder ${undListe(am.slice(n))}` : ""})`;
+}
+
+/**
+ * Warum die Sperre diese Zeile aendert, in einem Satz FUER IHN — er steht im Aenderungsprotokoll und
+ * in der Nachricht zum geaenderten Plan (lib/planMeldung.ts).
+ *
+ * Bis zum 24.12.2026 stand ueber jeder Aenderung «Du hast eine Beschwerde gemeldet». An dem Morgen
+ * las das ein Athlet, der nichts gemeldet hatte: seine Stelle war seit zwei Tagen abgeschlossen, die
+ * Sperre folgte aus zwei frueheren Rueckfaellen. «Gemeldet» steht deshalb nur bei einer offenen
+ * Beschwerde, sonst das, was wirklich gilt.
+ */
+function anlassFuer(z: SperrZeile, treffer: SperrTreffer | null, test: { ab: string; ort: string } | null): string {
+  if (!treffer) return `Nach «${test!.ort}» kommt ein Test frühestens am ${tagKurz(test!.ab)} infrage.`;
+  const g = treffer.grund;
+  const sport = treffer.familie ? SPORT_NAME[treffer.familie] : "Training";
+  const gemeldet = `Du hast «${g.ort}» gemeldet.`;
+  if (g.art === "warnzeichen") return `${gemeldet} Bis das abgeklärt ist, ${g.stufe === "pause" ? "ist Pause" : "gibt es keine harten Einheiten"}.`;
+  if (g.stufe === "pause" || treffer.kraft || treffer.beine || (!g.danach && !g.abklaerung)) return `${gemeldet} Was das belastet, fällt vorerst weg.`;
+  if (g.aufbau && !istHarteZeile(z)) {
+    return `Nach «${g.ort}» werden die Einheiten im ${sport} Woche für Woche länger, an diesem Tag sind es höchstens ${hoechstensMin(g, z.date)} Minuten, durchgehend locker.`;
+  }
+  if (g.abklaerung) {
+    return (
+      `«${g.ort}» kam innert acht Wochen zum zweiten Mal zurück${rueckfallText(g.rueckfaelle)}. ` +
+      `Harte Einheiten im ${sport} gibt es darum erst wieder, wenn eine Fachperson die Stelle angesehen hat${g.danach ? ", auch wenn sie jetzt ruhig ist" : ""}.`
+    );
+  }
+  return `Nach «${g.ort}» bist du im ${sport} noch im Aufbau, ${g.bis ? `bis und mit ${tagKurz(shift(g.bis, -1))}` : "so lange"} bleibt alles locker.`;
+}
+
 const SLOT_RANG: Record<string, number> = { am: 0, ganztags: 1, pm: 2 };
 
 /**
@@ -1049,6 +1090,7 @@ export function wendeSperreAn<T extends SperrZeile>(zeilen: readonly T[], sperre
         zeile: z,
         ersatz,
         text: `${tagKurz(z.date)} «${kurzTitel(z.title)}» → ${nurBaustein ? `ohne ${bausteinNamen(baustein.was)}` : ersatz.title}`,
+        anlass: `Wegen «${baustein.ort}» gibt es ${baustein.bis ? `bis und mit ${tagKurz(shift(baustein.bis, -1))}` : "vorerst"} keine ${bausteinNamen(baustein.was)}.`,
         ...(nurBaustein ? { nurBaustein: true as const } : {}),
       });
       continue;
@@ -1091,7 +1133,7 @@ export function wendeSperreAn<T extends SperrZeile>(zeilen: readonly T[], sperre
     }
     const neu = { ...z, ...ersatz } as T;
     out.push(neu);
-    geaendert.push({ zeile: z, ersatz, text: `${tagKurz(z.date)} «${kurzTitel(z.title)}» → ${ersatz.title}` });
+    geaendert.push({ zeile: z, ersatz, text: `${tagKurz(z.date)} «${kurzTitel(z.title)}» → ${ersatz.title}`, anlass: anlassFuer(z, treffer, testZuFrueh) });
   }
   return { zeilen: out, geaendert, fest, heuteGemacht };
 }
@@ -1146,7 +1188,7 @@ export function sperrVerstoss(z: SperrZeile, sperre: Sperre, opts: SperrOptionen
     const ab = intensitaetAb(g);
     if (ab == null) {
       return (
-        `«${z.title}» am ${z.date}: «${g.ort}» kam innert acht Wochen zum zweiten Mal zurück (Beschwerde ${g.id}). In ${sport} gibt es keine harte Einheit, keine Antritte und keinen Test, ` +
+        `«${z.title}» am ${z.date}: «${g.ort}» kam innert acht Wochen zum zweiten Mal zurück${rueckfallText(g.rueckfaelle)} (Beschwerde ${g.id}). In ${sport} gibt es keine harte Einheit, keine Antritte und keinen Test, ` +
         `bis eine Fachperson die Stelle angesehen hat und er das bestätigt (manage_injury action 'update' mit abgeklaert und grund). Ein schmerzfreier Belastungstest reicht dafür nicht.`
       );
     }
@@ -1812,10 +1854,13 @@ function rueckkehrZeilen(liste: readonly Beschwerde[], heute: string): string[] 
       );
     }
     if (wartet) {
+      // «Nichts Neues» stimmt immer: kommt die Stelle noch einmal, traegt der juengste Eintrag die Bedingung.
+      const zu = b.ende ? `. Seit dem ${tagKurz(b.ende)} ist sie abgeschlossen, seither hat er dort nichts Neues gemeldet. Trotzdem gilt` : "";
       z.push(
-        `- [${b.id}] «${b.ort}» kam innert acht Wochen zum zweiten Mal zurück: KEINE INTENSITÄT im ${sportNamen(betroffeneSportarten(b, liste))}, bis eine Fachperson die Stelle angesehen hat. ` +
+        `- [${b.id}] «${b.ort}» kam innert acht Wochen zum zweiten Mal zurück${rueckfallText(abklaerungTage(b, liste))}${zu}: KEINE INTENSITÄT im ${sportNamen(betroffeneSportarten(b, liste))}, bis eine Fachperson die Stelle angesehen hat. ` +
           "Der schmerzfreie Belastungstest reicht dafür nicht mehr, und verstrichene Zeit hebt es nicht auf. Frag, ob er dort war. " +
-          "Bestätigt er es: manage_injury action 'update' mit dieser id, abgeklaert: true und grund (bei wem, was kam heraus).",
+          "Bestätigt er es: manage_injury action 'update' mit dieser id, abgeklaert: true und grund (bei wem, was kam heraus). " +
+          "Fragt er nach dem Grund, nenn genau das und die Tage, und behaupte keine weitere Meldung. Hast du ihm harte Einheiten schon wieder zugesagt, sag offen, dass das zu früh war.",
       );
     }
     const s = bausteinSperreAus(b, liste, heute);
@@ -2041,7 +2086,7 @@ export function sperrVerstoesseImVorschlag(zeilen: readonly SperrZeile[], roh: u
 export function abklaerungText(b: Beschwerde, liste: readonly Beschwerde[] = [b]): string {
   if (abklaerungOffenSeit(b, liste) != null) {
     return (
-      `Deine Beschwerde («${b.ort}») ist innert acht Wochen zum zweiten Mal zurückgekommen. ` +
+      `Deine Beschwerde («${b.ort}») ist innert acht Wochen zum zweiten Mal zurückgekommen${rueckfallText(abklaerungTage(b, liste))}. ` +
       "Lass sie bitte von einer Fachperson ansehen (Ärztin, Arzt oder Physiotherapie), auch wenn sie gerade nicht schmerzt. Ich kann von hier aus nicht beurteilen, was dahintersteckt. " +
       `Bis dahin stehen im ${sportNamen(betroffeneSportarten(b, liste))} keine harten Einheiten in deinem Plan, lockeres Training geht weiter. Sag mir, was dabei herauskommt, dann plane ich sie wieder ein.`
     );
@@ -2094,7 +2139,7 @@ function rueckkehrHinweise(b: Beschwerde, liste: readonly Beschwerde[], heute: s
   }
   if (wartet) {
     out.push(
-      `«${b.ort}» ist innert acht Wochen zum zweiten Mal zurückgekommen. Bis eine Fachperson die Stelle angesehen hat, stehen im ${sportNamen(betroffeneSportarten(b, liste))} keine harten Einheiten im Plan. ` +
+      `«${b.ort}» ist innert acht Wochen zum zweiten Mal zurückgekommen${rueckfallText(abklaerungTage(b, liste))}. Bis eine Fachperson die Stelle angesehen hat, stehen im ${sportNamen(betroffeneSportarten(b, liste))} keine harten Einheiten im Plan. ` +
         "Sag deinem Coach, was dabei herauskam.",
     );
   }

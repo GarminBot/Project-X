@@ -8,6 +8,7 @@
 // Fester Text ohne Modell: jede Zeile steht so im Protokoll. Rein; gesendet wird in
 // lib/planMeldungPflege.ts.
 
+import { ersatzArt } from "./ersatzTitel";
 import type { ProtokollInhalt } from "./planProtokoll";
 import { STARTWERTE } from "./startwerte";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
@@ -25,7 +26,8 @@ type PlanStand = { date: string; title: string; durationMin?: number | null };
 
 const tag = (iso: string) => `${weekdayShortZurich(iso)} ${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
 const istRuhe = (z: ProtokollInhalt | null) => z == null || z.sessionTyp === "ruhe";
-const name = (z: ProtokollInhalt, mitDauer: boolean) => `«${z.title}»${mitDauer && z.durationMin ? ` (${z.durationMin} Min)` : ""}`;
+/** Steht im Titel schon ein Zitat («Locker statt «X»»), wird es zum inneren. */
+const name = (z: ProtokollInhalt, mitDauer: boolean) => `«${z.title.replace(/«/g, "‹").replace(/»/g, "›")}»${mitDauer && z.durationMin ? ` (${z.durationMin} Min)` : ""}`;
 
 /** Der Satz zu einem Tag; null, wenn der Athlet keinen Unterschied sieht. */
 export function aenderungInWorten(vorher: ProtokollInhalt | null, nachher: ProtokollInhalt | null): string | null {
@@ -33,6 +35,11 @@ export function aenderungInWorten(vorher: ProtokollInhalt | null, nachher: Proto
   if (nachher && nachher.date !== vorher.date) return `${tag(nachher.date)}: ${name(vorher, false)} vom ${tag(vorher.date)} hierhin verschoben`;
   if (istRuhe(nachher)) return `${tag(vorher.date)}: ${name(vorher, false)} fällt weg`;
   if (istRuhe(vorher)) return `${tag(vorher.date)}: ${name(nachher!, true)} statt Ruhetag`;
+  // Der Ersatz der Beschwerden-Sperre nennt die alte Einheit schon im Titel: einmal reicht.
+  if (ersatzArt(nachher!.title) === "locker" && ersatzArt(vorher.title) == null) {
+    const [neu, alt] = [nachher!.durationMin, vorher.durationMin];
+    return `${tag(vorher.date)}: locker statt ${name(vorher, false)}${neu ? ` (${neu}${alt && alt !== neu ? ` statt ${alt}` : ""} Min)` : ""}`;
+  }
   if (nachher!.title !== vorher.title) return `${tag(vorher.date)}: ${name(nachher!, true)} statt ${name(vorher, true)}`;
   if (nachher!.durationMin !== vorher.durationMin && nachher!.durationMin && vorher.durationMin) return `${tag(vorher.date)}: ${name(vorher, false)} dauert neu ${nachher!.durationMin} statt ${vorher.durationMin} Minuten`;
   if (nachher!.slot !== vorher.slot && nachher!.slot !== "ganztags") return `${tag(vorher.date)}: ${name(vorher, false)} neu ${nachher!.slot === "am" ? "am Morgen" : "am Abend"}`;
@@ -76,12 +83,21 @@ export function planMeldungText(eintraege: readonly MeldeEintrag[], plan: readon
   const zeigen = zeilen.slice(0, STARTWERTE.planProtokoll.meldenZeilen);
   const rest = zeilen.length - zeigen.length;
   const gruende = [...new Set(zeigen.flatMap((z) => z.gruende))];
-  // Ein Grund fuer alles steht einmal oben, sonst hinter jeder Zeile.
+  // Ein Grund fuer alles steht einmal oben, sonst hinter der ersten Zeile, die er betrifft.
   const einer = gruende.length === 1;
+  const schon = new Map<string, string>();
+  const warum = (z: (typeof zeigen)[number]): string => {
+    if (einer) return "";
+    const grund = z.gruende.join(" ");
+    const wann = schon.get(grund);
+    if (wann) return wann === z.am ? ", aus demselben Grund" : `, aus demselben Grund wie am ${tag(wann)}`;
+    schon.set(grund, z.am);
+    return `. ${grund}`;
+  };
   return [
     `**Dein Plan hat sich geändert.**${einer ? ` ${gruende[0]}` : ""}`,
     "",
-    ...zeigen.map((z) => `- ${z.text}${einer ? "" : `. ${z.gruende.join(" ")}`}`),
+    ...zeigen.map((z) => `- ${z.text}${warum(z)}`),
     ...(rest > 0 ? [`- und ${rest} weitere ${rest === 1 ? "Änderung" : "Änderungen"} unter «Plan»`] : []),
     "",
     "Passt dir etwas davon nicht, schreib mir.",

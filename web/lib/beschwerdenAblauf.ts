@@ -110,8 +110,11 @@ export async function setzeSperreDurch(userId: string, opts: { profil?: Profil; 
       sperrOpts,
     );
     const ersetzt: string[] = [];
-    if (ergebnis.geaendert.length > 0) await mitPlanProtokoll(userId, { quelle: "beschwerde", grund: "Du hast eine Beschwerde gemeldet. Was sie belastet, fällt vorerst weg.", melden: true }, async () => {
-    for (const a of ergebnis.geaendert) {
+    // Je Anlass ein Vorgang: ein Rueckfall und der Aufbau danach sind zwei verschiedene Gruende.
+    const jeAnlass = new Map<string, typeof ergebnis.geaendert>();
+    for (const a of ergebnis.geaendert) jeAnlass.set(a.anlass, [...(jeAnlass.get(a.anlass) ?? []), a]);
+    for (const [grund, gruppe] of jeAnlass) await mitPlanProtokoll(userId, { quelle: "beschwerde", grund, melden: true }, async () => {
+    for (const a of gruppe) {
       const alt = a.zeile;
       try {
         if (!opts.ohneUhr && (alt.garminWorkoutId || alt.garminScheduleId)) {

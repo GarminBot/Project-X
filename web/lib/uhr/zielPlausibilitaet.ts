@@ -155,7 +155,8 @@ function steuerBaender(text: string | null | undefined, art: "heart_rate" | "pow
  * Bei Trainingsarten ohne Steuergroesse (Kraft, Yoga, Pilates, Sonstiges)
  * entfaellt jedes Ziel — als EINE Meldung, nicht eine je Schritt: zwoelf
  * Zeilen "Puls 80-90 entfaellt" wuerden den echten Hinweis darunter (etwa zur
- * Struktur) begraben.
+ * Struktur) begraben. In einer gekoppelten Einheit (lib/uhr/koppel.ts) gilt das
+ * nur fuer den Kraftteil.
  *
  * `kadenzText` ist der Plantext: ein Puls- oder Watt-Ziel, das genau ein
  * Kadenz-Band daraus ist, ist die Kadenz und kein Ziel. Gemessen am Testkonto
@@ -165,8 +166,7 @@ function steuerBaender(text: string | null | undefined, art: "heart_rate" | "pow
  */
 export function bereinigeZiele(plan: WatchPlan, s?: Schwellen | null, opts?: { kadenzText?: string | null }): ZielBereinigung {
   const verluste: Verlust[] = [];
-  const ohneSteuergroesse = OHNE_STEUERGROESSE.has(plan.sport);
-  let entfernt = 0;
+  const entfernt = new Map<WatchSport, number>();
   let geaendert = false;
 
   const ohneZiel = (step: WatchSingleStep): WatchSingleStep => {
@@ -177,8 +177,9 @@ export function bereinigeZiele(plan: WatchPlan, s?: Schwellen | null, opts?: { k
   const kadenzImText = kadenzBaender(opts?.kadenzText);
   const einzeln = (step: WatchSingleStep, position: string): WatchSingleStep => {
     if (!step.target) return step;
-    if (ohneSteuergroesse) {
-      entfernt += 1;
+    const sport = step.sport ?? plan.sport;
+    if (OHNE_STEUERGROESSE.has(sport)) {
+      entfernt.set(sport, (entfernt.get(sport) ?? 0) + 1);
       geaendert = true;
       return ohneZiel(step);
     }
@@ -195,7 +196,7 @@ export function bereinigeZiele(plan: WatchPlan, s?: Schwellen | null, opts?: { k
         return ohneZiel(step);
       }
     }
-    const urteil = pruefeZiel(step.target, plan.sport, s);
+    const urteil = pruefeZiel(step.target, sport, s);
     if (urteil.ok) {
       if (urteil.target.min === step.target.min && urteil.target.max === step.target.max) return step;
       geaendert = true;
@@ -213,10 +214,10 @@ export function bereinigeZiele(plan: WatchPlan, s?: Schwellen | null, opts?: { k
     return kinder.every((k, j) => k === step.steps[j]) ? step : { ...step, steps: kinder };
   });
 
-  if (entfernt > 0) {
+  for (const [sport, n] of entfernt) {
     verluste.push({
       art: "ziel-entfaellt",
-      text: `${entfernt === 1 ? "1 Zielwert" : `${entfernt} Zielwerte`} entfernt — ${SPORT_WORT[plan.sport] ?? "diese Trainingsart"} steuert die Uhr nicht über Puls, Watt oder Pace.`,
+      text: `${n === 1 ? "1 Zielwert" : `${n} Zielwerte`} entfernt — ${SPORT_WORT[sport] ?? "diese Trainingsart"} steuert die Uhr nicht über Puls, Watt oder Pace.`,
     });
   }
   // `...plan`, nicht `{ sport, steps }`: der Plan traegt inzwischen weitere
@@ -233,11 +234,10 @@ export function bereinigeZiele(plan: WatchPlan, s?: Schwellen | null, opts?: { k
  * nichts.
  */
 export function zielePlausibel(sport: WatchSport, steps: WatchStep[], s?: Schwellen | null): boolean {
-  if (OHNE_STEUERGROESSE.has(sport)) return true;
   const alle: WatchSingleStep[] = [];
   for (const st of steps) {
     if (st.kind === "repeat") alle.push(...(st.steps ?? []));
     else alle.push(st);
   }
-  return alle.every((st) => !st.target || pruefeZiel(st.target, sport, s).ok);
+  return alle.every((st) => !st.target || OHNE_STEUERGROESSE.has(st.sport ?? sport) || pruefeZiel(st.target, st.sport ?? sport, s).ok);
 }

@@ -82,7 +82,7 @@ export async function zusageStandFuer(userId: string): Promise<ZusageStand> {
   const heute = todayIsoIn(zeitzoneOderZurich(profil.timezone));
   return {
     // Das Skelett traegt auch die festen Regeln (lib/skeleton.ts).
-    notizen: [...renderSkelett(profil.trainingSkeleton, heute).split("\n"), ...gedaechtnis.map((g) => g.content), ...geplant.map((n) => `${n.anlass ?? ""} ${n.text}`)].filter((z) => z.trim()),
+    notizen: [...renderSkelett(profil.trainingSkeleton, [], heute).split("\n"), ...gedaechtnis.map((g) => g.content), ...geplant.map((n) => `${n.anlass ?? ""} ${n.text}`)].filter((z) => z.trim()),
     testGesperrt: testSperreAusRegel(profil.trainingSkeleton?.festeRegeln, heute) != null || testSperreDerHauptsportart(profil.beschwerden, heute, profil.sport) != null,
     einheiten: zeilen.filter((z) => z.date >= heute).map((z) => ({ date: z.date, title: z.title, pinned: z.pinned })),
   };

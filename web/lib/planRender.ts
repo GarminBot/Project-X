@@ -254,6 +254,7 @@ function aufbauWorte(a: Aufbau): string[] {
   const z: string[] = [];
   if (a.kurz) z.push(a.kurz);
   for (const b of a.bloecke) {
+    if (b.teil) z.push(`**${b.teil}**`);
     // Eine einzelne Uebung steht in EINER Zeile mit dem Buchstaben, wie auf der Seite.
     const einzeln = b.zeilen.length === 1 && b.titel === b.zeilen[0].name;
     if (einzeln) {

@@ -130,6 +130,21 @@ test("ein Punkt alle vier Sekunden ist trotzdem eine ganze Stunde", () => {
   assert.equal(d.cadence, 170);
 });
 
+test("die Hoehe steht im Verlauf: die genaue vor der groben, Unsinn faellt weg", () => {
+  const records = sparsam(0, 600, 4).map((r, k) => ({ ...r, altitude: 100, enhancedAltitude: 440 + k * 0.26 }));
+  const d = detailAusFitNachrichten({ recordMesgs: records }, lauf);
+  assert.equal(d.verlauf.reihen.altitude.length, 601);
+  assert.equal(d.verlauf.reihen.altitude[0], 440);
+  assert.equal(d.verlauf.reihen.altitude[7], 440.3, "zwischen zwei Punkten gilt der letzte, auf 10 cm");
+  assert.equal(d.verlauf.reihen.altitude[600], 479);
+  // Aeltere Uhren schreiben nur das grobe Feld.
+  const grob = detailAusFitNachrichten({ recordMesgs: sparsam(0, 60, 4, { altitude: 512 }) }, lauf);
+  assert.equal(grob.verlauf.reihen.altitude[30], 512);
+  // Ein ungueltiger Wert ist keine Hoehe, und ohne Hoehenmesser gibt es die Reihe nicht.
+  assert.equal("altitude" in detailAusFitNachrichten({ recordMesgs: sparsam(0, 60, 4, { altitude: 12606.8 }) }, lauf).verlauf.reihen, false);
+  assert.equal("altitude" in detailAusFitNachrichten({ recordMesgs: sparsam(0, 60, 4) }, lauf).verlauf.reihen, false);
+});
+
 test("was nicht gemessen wurde, wird nicht erfunden", () => {
   // Der Gurt setzt aus: die Punkte gehen weiter, der Puls fehlt.
   const ohnePuls = sparsam(604, 1200, 4).map(({ timestamp }) => ({ timestamp }));

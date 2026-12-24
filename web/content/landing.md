@@ -45,7 +45,7 @@ Nach einem Training kommt eine Einordnung dazu. Und wenn deine Erholungswerte ü
 
 | Quelle | Was ankommt |
 | --- | --- |
-| Garmin | Trainings, Schlaf, Ruhepuls, Kennzahlen der Uhr |
+| Garmin | Trainings, Schlaf, Ruhepuls, HRV, Stress, Body Battery — und geplante Einheiten hin auf die Uhr |
 | Apple Health | Schlaf, Ruhepuls, HRV, Trainings — über die Sniixx-Sync-App auf dem iPhone |
 | Polar | Trainings, Schlaf mit Nightly Recharge, Schritte, VO2max |
 | Wahoo | Trainings von ELEMNT und KICKR — und geplante Einheiten hin auf ELEMNT und RIVAL |
@@ -60,7 +60,7 @@ Nach einem Training kommt eine Einordnung dazu. Und wenn deine Erholungswerte ü
 
 Bald dazu: WHOOP, Oura, COROS, Suunto und Health Connect.
 
-Garmin, Zwift und MyWhoosh laufen über einen inoffiziellen Zugang mit Benutzername und Passwort, nicht über eine Partnerschaft mit dem Anbieter. Was das bedeutet, steht beim Verbinden — ausführlich, vor der Eingabe.
+Zwift und MyWhoosh laufen über einen inoffiziellen Zugang mit Benutzername und Passwort, nicht über eine Partnerschaft mit dem Anbieter. Was das bedeutet, steht beim Verbinden — ausführlich, vor der Eingabe.
 
 Trainings lassen sich als strukturiertes Training an Garmin übertragen. Das passiert nicht von selbst: du gibst jede Einheit frei, oder du schaltest es bewusst ein.
 

@@ -42,6 +42,7 @@
 import { cookies } from "next/headers";
 import { CODE_COOKIE, normalisiereCookieCode } from "@/lib/codeCookie";
 import { aktionscodeLage } from "@/lib/aktionscodes";
+import { erlaubtesZiel } from "@/lib/anmeldeZiel";
 import { BONUS_TAGE } from "@/lib/empfehlungen";
 import { mailVersandKonfiguriert } from "@/lib/mail";
 import { fehltDerCode } from "@/lib/supabase/mfa";
@@ -54,9 +55,9 @@ export const metadata = { title: "Zugang" };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ fehler?: string; einladung?: string; neu?: string; schritt?: string }>;
+  searchParams: Promise<{ fehler?: string; einladung?: string; neu?: string; schritt?: string; weiter?: string | string[] }>;
 }) {
-  const { fehler, einladung, neu, schritt } = await searchParams;
+  const { fehler, einladung, neu, schritt, weiter } = await searchParams;
   // Kommt aus der Einladungsmail (lib/mail.ts einladungsLink). Ist er da,
   // startet das Formular direkt in der Registrierung mit gefuelltem Feld —
   // niemand soll acht Zeichen aus einer Mail abtippen. Auf Laenge und Form
@@ -89,6 +90,7 @@ export default async function LoginPage({
       startInRegistrierung={neu === "1"}
       startImCode={startImCode}
       werbePlattform={werbePlattform}
+      ziel={erlaubtesZiel(weiter)}
     />
   );
 }

@@ -24,7 +24,7 @@ process.env.GARMIN_CLIENT_SECRET = "s";
 
 const { eq } = await import("drizzle-orm");
 const { db } = await import("../db/index.ts");
-const { athleteProfiles, connections, plannedWorkouts, users } = await import("../db/schema.ts");
+const { activities, athleteProfiles, connections, plannedWorkouts, users } = await import("../db/schema.ts");
 const { encrypt } = await import("../lib/vault.ts");
 const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
 const { baueTraining, einfacherVerlust, findeHaltung, findeUebungOffiziell, MAX_SCHRITTE, trainingVerluste } = await import("../lib/uhr/garminTraining.ts");
@@ -582,6 +582,70 @@ test("lehnt Garmin die Ziele ab, kommt die Einheit ohne sie — und der Athlet e
   assert.equal(e.ok, true);
   assert.match(e.verluste[0].text, /ohne Puls-, Watt- und Pace-Vorgabe/);
   assert.equal(aufDerUhr(g).length, 1);
+});
+
+// ── Koppeltraining: zwei Sportarten in einer Einheit (lib/uhr/koppel.ts) ──────
+
+const PULS = { type: "heart_rate", min: 125, max: 140 };
+const RAD_UND_KRAFT = {
+  sport: "cycling",
+  steps: [
+    { kind: "single", stepType: "interval", durationMinutes: 40, target: PULS },
+    { kind: "repeat", iterations: 3, steps: [
+      { kind: "single", sport: "strength", stepType: "interval", durationMinutes: 0.75, description: "Kniebeuge", uebung: "Kniebeuge", reps: 5, gewichtKg: 60 },
+      { kind: "single", sport: "strength", stepType: "rest", durationMinutes: 2 },
+    ] },
+  ],
+};
+/** Der Athlet hat vor `tage` Tagen mit diesem Geraet aufgezeichnet. */
+const aufgezeichnet = (userId, geraet, tage = 3, source = "Garmin") =>
+  db.insert(activities).values({ userId, source, externalId: `${source}-${userId}-${geraet}-${tage}`, date: shiftIsoDate(heute, -tage), title: "Rad", type: "Rad", garminDetail: geraet ? { geraet } : null });
+const segmente = (g) => [...g.trainings.values()].map((x) => [x.sport, x.segments.map((s) => s.sport)]);
+
+test("Koppeltraining: auf einer Uhr, die es kennt, kommen beide Sportarten an", async (t) => {
+  const userId = await konto(t);
+  await aufgezeichnet(userId, "fenix 8");
+  await aufgezeichnet(userId, null, 5);
+  await aufgezeichnet(userId, "Forerunner 265", 90); // die alte Uhr, lange her
+  const g = garmin(t);
+  const r = await zeile(userId, { title: "Rad + Kraft", watchPlan: RAD_UND_KRAFT });
+  assert.deepEqual(await gw.pushWorkoutToWatch(userId, r), { ok: true });
+  assert.deepEqual(segmente(g), [["MULTI_SPORT", ["CYCLING", "STRENGTH_TRAINING"]]]);
+  assert.deepEqual(aufDerUhr(g), [[heute, "Rad + Kraft"]]);
+});
+
+test("Koppeltraining: kennt eine Uhr es nicht oder ist keine bekannt, steht alles unter einer Sportart", async (t) => {
+  for (const [geraet, quelle] of [["Forerunner 265", "Garmin"], [null, "Garmin"], ["fenix 8", "Strava"]]) {
+    const userId = await konto(t);
+    await aufgezeichnet(userId, geraet, 3, quelle);
+    const g = garmin(t);
+    const r = await zeile(userId, { title: "Rad + Kraft", watchPlan: RAD_UND_KRAFT });
+    const e = await gw.pushWorkoutToWatch(userId, r);
+    assert.equal(e.ok, true);
+    assert.deepEqual(segmente(g), [["CYCLING", ["CYCLING"]]], `${geraet} (${quelle})`);
+    assert.match(e.verluste[0].text, /Mit zwei Sportarten kommt diese Einheit nicht auf deine Garmin-Uhr/);
+    assert.match(JSON.stringify([...g.trainings.values()]), /Kraft: Kniebeuge, 5 Wdh\., 60 kg/);
+    // Die Planzeile selbst behaelt beide Sportarten: der naechste Push versucht es wieder.
+    assert.equal((await lies(r.id)).watchPlan.steps[1].steps[0].sport, "strength");
+  }
+});
+
+test("Koppeltraining: lehnt Garmin es ab, kommt dieselbe Einheit unter einer Sportart — mit ihren Zielen, und nur einmal", async (t) => {
+  const userId = await konto(t);
+  await aufgezeichnet(userId, "Forerunner 970");
+  const g = garmin(t, {
+    stoere: (name, _mal, _tu, rumpf) => (name === "POST /workoutportal/workout/v2" && rumpf.sport === "MULTI_SPORT" ? Response.json({ errorMessage: "not supported" }, { status: 400 }) : null),
+  });
+  g.trainings.set("701", { workoutName: "alt", sport: "CYCLING", segments: [] });
+  g.termine.set("702", { scheduleId: 702, workoutId: 701, date: heute });
+  const r = await zeile(userId, { title: "Rad + Kraft", watchPlan: RAD_UND_KRAFT, garminWorkoutId: "701", garminScheduleId: "702" });
+  const e = await gw.pushWorkoutToWatch(userId, r);
+  assert.equal(e.ok, true);
+  assert.deepEqual(e.verluste.map((v) => /zwei Sportarten/.test(v.text)), [true], "nur dieser eine Verlust, die Ziele sind da");
+  assert.deepEqual(aufDerUhr(g), [[heute, "Rad + Kraft"]]);
+  assert.equal(g.trainings.size, 1);
+  assert.equal([...g.trainings.values()][0].segments[0].steps[0].targetType, "HEART_RATE");
+  assert.equal(g.log.filter((x) => x === "POST /workoutportal/workout/v2").length, 2);
 });
 
 test("eine unbrauchbare Struktur loescht das bisherige Training nicht", async (t) => {

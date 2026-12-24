@@ -4,7 +4,7 @@ untertitel: Was Sniixx über dich speichert, wo es liegt, wer es sieht und wie d
 beschreibung: Datenschutzerklärung von Sniixx, dem Trainingsbegleiter — Gesundheits- und Trainingsdaten, Speicherort, Sprachmodelle, Löschung.
 ---
 
-Stand: 23. November 2026
+Stand: 24. Dezember 2026
 
 ## Wer verantwortlich ist
 
@@ -26,11 +26,11 @@ Sniixx ist ein Trainingsbegleiter für Ausdauer- und Fitnesssport. Er liest dein
 
 **Konto.** E-Mail-Adresse, Name, Passwort (nur als Hash bei unserem Anmeldedienst, siehe unten), Zeitzone, Sportart, Niveau, Ziele, Geburtsdatum, Grösse, Gewicht und Geschlecht, soweit du sie angibst.
 
-**Trainings- und Gesundheitsdaten.** Das ist der Kern von Sniixx und zugleich die empfindlichste Kategorie (besonders schützenswerte Personendaten nach DSG, Gesundheitsdaten nach Art. 9 DSGVO): Trainingseinheiten mit Dauer, Distanz, Puls, Leistung, Runden; Schlaf mit Phasen; Ruhepuls, Herzratenvariabilität, Körpertemperatur, Sauerstoffsättigung, Atemfrequenz; Schritte, Energieumsatz; Gewicht und Körperzusammensetzung; deine eigenen Angaben zu Anstrengung, Befinden, Verletzungen und Krankheit, auch aus Dokumenten wie einem Laborbericht, die du hochlädst. Diese Daten verarbeitet Sniixx **nur mit deiner ausdrücklichen Einwilligung**. Du erteilst sie in einem eigenen Schritt, bevor du Sniixx nutzt, zusammen mit der Auswertung durch KI-Sprachmodelle (siehe „Sprachmodelle"); Sniixx speichert dazu den Zeitpunkt und die Fassung dieser Erklärung. Widerrufen kannst du sie jederzeit, indem du dein Konto löschst oder an die Adresse oben schreibst. Trennst du eine einzelne Verbindung, kommen von dort keine Daten mehr, und was von ihr stammt, wird gelöscht.
+**Trainings- und Gesundheitsdaten.** Das ist der Kern von Sniixx und zugleich die empfindlichste Kategorie (besonders schützenswerte Personendaten nach DSG, Gesundheitsdaten nach Art. 9 DSGVO): Trainingseinheiten mit Dauer, Distanz, Puls, Leistung, Runden und Strecke; Schlaf mit Phasen; Ruhepuls, Herzratenvariabilität, Körper- und Hauttemperatur, Sauerstoffsättigung, Atemfrequenz, Blutdruck; Stress- und Energiewerte deiner Uhr; Schritte, Energieumsatz; Gewicht und Körperzusammensetzung; deine eigenen Angaben zu Anstrengung, Befinden, Verletzungen und Krankheit, auch aus Dokumenten wie einem Laborbericht, die du hochlädst. Diese Daten verarbeitet Sniixx **nur mit deiner ausdrücklichen Einwilligung**. Du erteilst sie in einem eigenen Schritt, bevor du Sniixx nutzt, zusammen mit der Auswertung durch KI-Sprachmodelle (siehe „Sprachmodelle"); Sniixx speichert dazu den Zeitpunkt und die Fassung dieser Erklärung. Widerrufen kannst du sie jederzeit, indem du dein Konto löschst oder an die Adresse oben schreibst. Trennst du eine einzelne Verbindung, kommen von dort keine Daten mehr, und was von ihr stammt, wird gelöscht.
 
-**Zyklusdaten.** Menstruationsdaten werden nur verarbeitet, wenn du dafür auf deiner Profilseite eine **eigene, zusätzliche Einwilligung** erteilst. Ohne sie werden sie nicht angefordert, nicht gespeichert und, falls sie mitgeliefert werden, verworfen. Der Widerruf löscht alle gespeicherten Zyklusdaten und die dazugehörigen Notizen des Coachs. Solange die Zyklus-Einwilligung gilt, gehen deine Anfragen an die Sprachmodelle an genau einen, im Voraus festgelegten Rechenanbieter statt an eine Auswahl, damit der Empfänger dieser Daten immer feststeht.
+**Zyklusdaten.** Menstruationsdaten und Angaben zu einer Schwangerschaft, die du bei einem verbundenen Dienst führst, werden nur verarbeitet, wenn du dafür auf deiner Profilseite eine **eigene, zusätzliche Einwilligung** erteilst. Ohne sie werden sie nicht angefordert, nicht gespeichert und, falls sie mitgeliefert werden, verworfen. Der Widerruf löscht alle gespeicherten Zyklusdaten und die dazugehörigen Notizen des Coachs. Solange die Zyklus-Einwilligung gilt, gehen deine Anfragen an die Sprachmodelle an genau einen, im Voraus festgelegten Rechenanbieter statt an eine Auswahl, damit der Empfänger dieser Daten immer feststeht.
 
-**Ernährung.** Mahlzeiten, die du per Foto, Text oder über eine Ernährungs-App erfasst — geschätzte Kalorien und Nährwerte, Uhrzeit, deine Beschreibung. Fotos werden für die Auswertung an ein Sprachmodell gegeben und **nicht gespeichert**; gespeichert wird nur das Ergebnis. Für den Wochen-Ernährungsplan speichert Sniixx, was du dazu angibst — Ernährungsform, Allergien und Unverträglichkeiten (das sind Gesundheitsdaten), Abneigungen, Budget und Kochzeit — und die erstellten Pläne.
+**Ernährung.** Mahlzeiten und Getränke, die du per Foto, Text, über eine Ernährungs-App oder in Garmin Connect erfasst — geschätzte Kalorien und Nährwerte, Uhrzeit, deine Beschreibung. Fotos werden für die Auswertung an ein Sprachmodell gegeben und **nicht gespeichert**; gespeichert wird nur das Ergebnis. Für den Wochen-Ernährungsplan speichert Sniixx, was du dazu angibst — Ernährungsform, Allergien und Unverträglichkeiten (das sind Gesundheitsdaten), Abneigungen, Budget und Kochzeit — und die erstellten Pläne.
 
 **Gespräche.** Alles, was du dem Coach schreibst oder als Sprachnachricht schickst, samt seinen Antworten. Sprachnachrichten werden in Text umgewandelt; die Audiodatei wird danach nicht aufbewahrt. Der Coach legt sich ein Gedächtnis mit einzelnen Fakten aus den Gesprächen an, das du auf deiner Profilseite Eintrag für Eintrag einsehen und löschen kannst.
 
@@ -44,9 +44,9 @@ Sniixx ist ein Trainingsbegleiter für Ausdauer- und Fitnesssport. Er liest dein
 
 ## Woher die Daten kommen
 
-Nur aus Quellen, die du selbst verbindest: Garmin, Strava, WHOOP, Oura, Polar, Suunto, COROS, Wahoo, Zwift, MyWhoosh, Google Health, Apple Health (über die Sniixx-Sync-App auf dem iPhone), Cronometer über Apple Health, Google-, Microsoft- und Apple-Kalender sowie Kalender-Abos, Telegram und WhatsApp. Für jede Verbindung speichert Sniixx nur die Zugangsschlüssel, die der jeweilige Dienst ausstellt — **verschlüsselt** (AES-256-GCM) und nie dein Passwort. Ausnahme Garmin, Zwift und MyWhoosh: dort gibt es keinen offiziellen Weg, das Passwort wird einmalig für die Anmeldung verwendet und nicht gespeichert; darauf wirst du beim Verbinden ausdrücklich hingewiesen. Ohne dass du etwas verbindest, kommt nur eines zu Sniixx: ein Beitrag auf Instagram, in dem du Sniixx markierst (siehe „Wenn du Sniixx auf Instagram markierst").
+Nur aus Quellen, die du selbst verbindest: Garmin, Strava, WHOOP, Oura, Polar, Suunto, COROS, Wahoo, Zwift, MyWhoosh, Google Health, Apple Health (über die Sniixx-Sync-App auf dem iPhone), Cronometer über Apple Health, Google-, Microsoft- und Apple-Kalender sowie Kalender-Abos, Telegram und WhatsApp. Für jede Verbindung speichert Sniixx nur die Zugangsschlüssel, die der jeweilige Dienst ausstellt — **verschlüsselt** (AES-256-GCM) und nie dein Passwort. Ausnahme Garmin, Zwift und MyWhoosh: Zwift und MyWhoosh bieten keinen offiziellen Weg. Bei Garmin gilt die Ausnahme nur, wenn du noch den früheren Weg mit Benutzername und Passwort nutzt; sonst meldest du dich direkt bei Garmin an, und Sniixx sieht dein Passwort nie. In diesen Fällen wird das Passwort einmalig für die Anmeldung verwendet und nicht gespeichert; darauf wirst du beim Verbinden ausdrücklich hingewiesen. Ohne dass du etwas verbindest, kommt nur eines zu Sniixx: ein Beitrag auf Instagram, in dem du Sniixx markierst (siehe „Wenn du Sniixx auf Instagram markierst").
 
-**Wohin Sniixx schreibt.** Auf deinen Wunsch überträgt Sniixx geplante Einheiten an deine Uhr oder deinen Trainingsdienst (Garmin, Wahoo, COROS oder Intervals.icu, für Intervals.icu mit dem Schlüssel, den du dort selbst erzeugst) und trägt Trainings in einen Kalender ein, den du dafür freigibst. Dorthin gehen dann Titel, Zeit und Aufbau der Einheit.
+**Wohin Sniixx schreibt.** Auf deinen Wunsch überträgt Sniixx geplante Einheiten an deine Uhr oder deinen Trainingsdienst (Garmin, Wahoo, COROS oder Intervals.icu, für Intervals.icu mit dem Schlüssel, den du dort selbst erzeugst) und trägt Trainings in einen Kalender ein, den du dafür freigibst. Dorthin gehen dann Titel, Zeit und Aufbau der Einheit. Schickst du eine Strecke auf deine Garmin-Uhr, gehen ihr Name, ihr Verlauf und die Höhen an Garmin.
 
 ## Daten aus Google-Diensten
 
@@ -61,6 +61,17 @@ Sniixx verwendet diese Daten für dieselben Zwecke wie alle anderen: Trainingspl
 Die Nutzung und Weitergabe von Informationen, die Sniixx über Google-Schnittstellen erhält, hält sich an die Google API Services User Data Policy, einschliesslich der Anforderungen zur eingeschränkten Nutzung („Limited Use"). Im Wortlaut, den Google dafür vorsieht:
 
 Sniixx's use and transfer to any other app of information received from Google APIs will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
+
+## Daten von Garmin
+
+Verbindest du Garmin Connect, meldest du dich bei Garmin an und bestimmst dort, was Sniixx bekommt. Danach schickt Garmin von selbst, was deine Uhr überträgt und was du in Garmin Connect einträgst:
+
+- **Trainings** samt der Aufzeichnung der Uhr: Strecke, Runden, Puls, Tempo, Leistung, Höhenmeter, Kraftsätze und der Name deines Geräts.
+- **Tag und Nacht:** Schritte, Bewegung und Energieumsatz, Puls und Ruhepuls, Stress und Body Battery, Schlaf mit Phasen und Nickerchen, Herzratenvariabilität, Atmung, Sauerstoffsättigung, Hauttemperatur und VO2max.
+- **Was du misst oder einträgst:** Gewicht und Körperzusammensetzung, Blutdruck, Essen und Trinken.
+- **Zyklus und Schwangerschaft** nur mit der eigenen Einwilligung (siehe „Zyklusdaten"). Ohne sie verwirft Sniixx diese Angaben, bevor etwas gespeichert wird.
+
+Zurück an Garmin gehen geplante Einheiten und die Strecken, die du auf die Uhr schickst. Sniixx verwendet die Daten von Garmin für dieselben Zwecke wie alle anderen; dafür gehen Ausschnitte an die Sprachmodelle, die unten unter „Sprachmodelle" stehen. Trennst du die Verbindung, meldet Sniixx dich bei Garmin ab und löscht, was von dort kam. Du kannst den Zugriff auch in Garmin Connect bei den verbundenen Apps beenden. Dann kommt nichts mehr dazu; gelöscht wird, sobald du auch hier trennst.
 
 ## Daten von Strava
 
