@@ -56,6 +56,7 @@ import LiveUhr from "@/components/LiveUhr";
 import LiveAktualisierung from "@/components/LiveAktualisierung";
 import { getCalendarEvents, getCoachMessages, getTagesbloeckeAufgeloest } from "@/lib/repo";
 import { zonenTeile } from "@/lib/time";
+import { uhrMarke } from "@/lib/uhr/zuruecklesen";
 import { mitFertigerNacht } from "@/lib/nachtLage";
 import { garminVo2maxRaenge, vo2maxLaufHinweis, type GarminSnapshot } from "@/lib/garminMetrics";
 import { disziplinNamen, disziplinReihenfolge, kilometerJeSportart, laufRadFolge } from "@/lib/sportreihe";
@@ -530,13 +531,7 @@ export default async function Dashboard({
       zeilen: [
         w.durationMin ? `${w.durationMin} Min geplant` : null,
         w.startTime ? `Start ${w.startTime} Uhr` : slotLabel(w.slot) ? `${slotLabel(w.slot)}, Uhrzeit offen` : null,
-        w.watchStatus === "pushed"
-          ? "Liegt auf der Uhr"
-          : w.watchStatus === "pending_approval"
-            ? "Bereit für die Uhr"
-            : w.watchStatus === "push_failed"
-              ? "Uhr-Push fehlgeschlagen"
-              : null,
+        uhrMarke(w),
       ].filter((z): z is string => Boolean(z)),
       link: { href: "/plan", text: "Im Trainingsplan" },
     })),
@@ -727,14 +722,7 @@ export default async function Dashboard({
     ? {
         von: naechste.von,
         titel: naechste.titel,
-        marke:
-          naechsteZeile?.watchStatus === "pushed"
-            ? "Liegt auf der Uhr"
-            : naechsteZeile?.watchStatus === "push_failed"
-              ? "Uhr-Push fehlgeschlagen"
-              : naechsteZeile?.watchStatus === "pending_approval"
-                ? "Bereit für die Uhr"
-                : null,
+        marke: naechsteZeile ? uhrMarke(naechsteZeile) : null,
         zeile:
           naechste.bis > naechste.von
             ? `${Math.round((naechste.bis - naechste.von) * 60)} Minuten${naechste.detail ? ` — ${naechste.detail}` : ""}`

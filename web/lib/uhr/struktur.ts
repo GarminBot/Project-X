@@ -11,7 +11,8 @@
 // schreibt bei einem Fehlschlag weiterhin selbst `push_failed` an die Zeile.
 // Diese Funktion fasst den Zeilen-Status NICHT an — ein Download ist kein Push.
 
-import type { WatchPlan, WatchSport } from "@/db/schema";
+import type { SkelettRegel, VorgabeGroesse, WatchPlan, WatchSport } from "@/db/schema";
+import { vorgabeRegelFuer } from "../festeRegelnPruefung";
 import { getActivities, getAthleteProfile, saveWatchPlan } from "../repo";
 import { ohneZielwerteFuer, vorgabeSchwellen } from "../messbar";
 import { zurichDayKey } from "../time";
@@ -26,6 +27,9 @@ export type StrukturZeile = {
   id: string;
   title: string;
   detail: string;
+  /** Tag und Art der Einheit: daran haengt, welche feste Regel gilt (vorgabeFuer). */
+  date?: string;
+  sessionTyp?: string | null;
   watchEligible: boolean;
   watchPlan: WatchPlan | null;
   watchSport?: WatchSport | null;
@@ -96,20 +100,39 @@ export function schwellenKurzfassung(s: Schwellen | null, preferPowerTargets = f
   return zeilen.length > 0 ? zeilen.join("\n") : "Keine Leistungsschwellen hinterlegt — setze keine Zielbereiche.";
 }
 
+export type SchwellenLage = { schwellen: Schwellen | null; text: string; regeln: readonly SkelettRegel[] };
+
 /**
  * Schwellen und Kurzfassung in EINEM Profilabruf — fuer Aufrufer, die beides brauchen.
  *
  * Seit dem 23.12.2026 ohne die Schwelle, aus der keine Vorgabe entstehen darf (lib/messbar.ts):
  * kein Leistungsmesser, oder der Wert ist nach einem Test noch in Klaerung. Die Uhr zeigt dann Puls.
  */
-export async function schwellenLage(userId: string): Promise<{ schwellen: Schwellen | null; text: string }> {
+export async function schwellenLage(userId: string): Promise<SchwellenLage> {
   const [profil, einheiten] = await Promise.all([getAthleteProfile(userId), getActivities(userId, 200).catch(() => [])]);
   const sichtbar = sichtbareSchwellen(profil.performanceSettings);
   const roh = sichtbar ? vorgabeSchwellen(sichtbar, ohneZielwerteFuer(sichtbar, einheiten, zurichDayKey(new Date()))) : sichtbar;
   const schwellen: Schwellen | null = roh
     ? { ftpWatts: roh.ftpWatts, strydCpWatts: roh.strydCpWatts, lthrRun: roh.lthrRun, lthrRide: roh.lthrRide, thresholdPaceMinPerKm: roh.thresholdPaceMinPerKm }
     : null;
-  return { schwellen, text: schwellenKurzfassung(schwellen, roh?.preferPowerTargets === true) };
+  return { schwellen, text: schwellenKurzfassung(schwellen, roh?.preferPowerTargets === true), regeln: profil.trainingSkeleton?.festeRegeln ?? [] };
+}
+
+/**
+ * Hat er festgelegt, wonach er diese Einheit steuert (lib/festeRegeln.ts, Art "vorgabe"), zeigt
+ * auch die Uhr nur das: der Generator bekommt nur die passenden Schwellen, und was trotzdem in
+ * einer anderen Groesse dasteht, nimmt ensureWatchPlan weg.
+ */
+export function vorgabeFuer(lage: SchwellenLage, row: Pick<StrukturZeile, "title" | "detail" | "date" | "sessionTyp" | "watchSport" | "watchPlan">): { fuehrt: VorgabeGroesse | null; text: string } {
+  const fuehrt = row.date
+    ? (vorgabeRegelFuer({ date: row.date, title: row.title, detail: row.detail, sessionTyp: row.sessionTyp ?? null, watchSport: row.watchSport ?? row.watchPlan?.sport ?? null }, lage.regeln)?.fuehrt ?? null)
+    : null;
+  if (!fuehrt) return { fuehrt, text: lage.text };
+  const s = lage.schwellen;
+  if (fuehrt === "gefuehl" || !s) return { fuehrt, text: "Der Athlet steuert diese Einheit nach Gefühl — setze KEINE Zielbereiche." };
+  const nur: Schwellen =
+    fuehrt === "puls" ? { lthrRun: s.lthrRun, lthrRide: s.lthrRide } : fuehrt === "tempo" ? { thresholdPaceMinPerKm: s.thresholdPaceMinPerKm } : { ftpWatts: s.ftpWatts, strydCpWatts: s.strydCpWatts };
+  return { fuehrt, text: schwellenKurzfassung(nur) };
 }
 
 /**
@@ -148,7 +171,9 @@ export async function beschaffeStruktur(userId: string, row: StrukturZeile): Pro
   // Der bewusste Einzel-Weg darf eine unvollstaendige Struktur neu bauen —
   // der Bulk-Push (lib/garminWorkouts.ts) ruft ensureWatchPlan ohne diese
   // Option und nimmt die gespeicherte.
-  const resolved = await ensureWatchPlan(row, lage.text, userId, {
+  const vorgabe = vorgabeFuer(lage, row);
+  const resolved = await ensureWatchPlan(row, vorgabe.text, userId, {
+    fuehrt: vorgabe.fuehrt,
     neuBeiUnvollstaendig: neuErlaubt,
     schwellen: lage.schwellen,
     bisMs: Date.now() + EINZEL_FRIST_MS,

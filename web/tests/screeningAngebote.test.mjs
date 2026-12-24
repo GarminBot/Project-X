@@ -115,6 +115,7 @@ test("der Abstand liegt in den von RF-09 genannten 8-12 Wochen", () => {
 test("das Eisen-Angebot haengt an der Testwoche", () => {
   assert.ok(!arten(eingabe(NORMALWOCHE)).includes("eisen"), "in einer normalen Woche nicht");
   assert.ok(arten(eingabe(TESTWOCHE)).includes("eisen"), "in der Testwoche schon");
+  assert.ok(!arten(eingabe(TESTWOCHE, { testAusgeschlossen: true })).includes("eisen"), "er hat Tests ausgeschlossen: dann kuendigt auch dieses Angebot keinen an");
 });
 
 test("Ausdauerfokus bekommt einen Halbjahres-, sonst einen Jahresschluessel", () => {

@@ -27,6 +27,7 @@ const { and, asc, eq, inArray } = await import("drizzle-orm");
 const { leseMarker, ohneCodeMarker, strippeMarker } = await import("../lib/chatMarker.ts");
 const { coachQuelle, mitQuelle, tagesQuelle } = await import("../lib/coachQuelle.ts");
 const { telegramFassung } = await import("../lib/telegramTasten.ts");
+const { SKALA_FRAGE_ALLEIN } = await import("../lib/engines/fragen.ts");
 const { whatsappFassung } = await import("../lib/whatsappFassung.ts");
 const { baueProtokoll } = await import("../lib/protokoll.ts");
 const { sendPostWorkoutFeedback } = await import("../lib/sync.ts");
@@ -170,7 +171,8 @@ test("nach dem Training: das Geraet dieser Einheit, in Telegram und im Verlauf, 
   await naechte(uid, "Garmin");
   await einheit(uid, { source: "Garmin", garminDetail: { geraet: "Garmin Forerunner 965" } });
   await sendPostWorkoutFeedback(uid);
-  assert.ok(telegram[0]?.startsWith(`${MODELL_TEXT}\n\nMit Daten von Garmin Forerunner 965`), telegram[0]);
+  // Zuerst der Text, dann die eine Frage zur Skala (R-140), dann das Geraet.
+  assert.ok(telegram[0]?.startsWith(`${MODELL_TEXT}\n\n${SKALA_FRAGE_ALLEIN}\n\nMit Daten von Garmin Forerunner 965`), telegram[0]);
   assert.equal(leseMarker((await verlauf(uid))[0]).quelle, "Garmin Forerunner 965");
   const [a] = await db.select({ note: activities.coachNote }).from(activities).where(eq(activities.userId, uid));
   assert.equal(a.note, MODELL_TEXT);

@@ -76,16 +76,18 @@ test("begrenzeProaktivePlanAenderung: zu weit weg, unpin, vereinbart, jedeWoche 
         { action: "set", date: "2026-11-01", title: "Lockerer Lauf", detail: "35 Min", vereinbart: true, jedeWoche: true, fixFaelltAus: true },
         { action: "move", date: "2026-11-03", toDate: "2026-11-10" },
         { action: "unpin", date: "2026-11-02" },
+        { action: "pin", date: "2026-11-02" },
       ],
     },
     "2026-10-30",
   );
   assert.equal(input.operations.length, 1);
   assert.deepEqual(input.operations[0], { action: "set", date: "2026-11-01", title: "Lockerer Lauf", detail: "35 Min", vereinbart: false }, "ungefragt heisst ausdruecklich vereinbart=false: move und clear pinnen sonst");
-  assert.equal(abgelehnt.length, 3);
+  assert.equal(abgelehnt.length, 4);
   assert.match(abgelehnt[0], /2026-11-14: NICHT geaendert/);
   assert.match(abgelehnt[1], /2026-11-10: NICHT geaendert/, "auch das Zieldatum eines move zaehlt");
   assert.match(abgelehnt[2], /Abmachung/);
+  assert.match(abgelehnt[3], /nur, wenn er das im Gespraech so will/, "festgehalten wird, was ER so lassen will");
   assert.equal(H.begrenzeProaktivePlanAenderung(null, "2026-10-30").input.operations.length, 0);
 });
 

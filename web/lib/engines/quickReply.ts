@@ -23,6 +23,8 @@ import { essplanHeuteText, type GespeicherterPlan } from "../essplan";
 import { leseMarker } from "../chatMarker";
 import { coachQuelle, mitQuelle } from "../coachQuelle";
 import { rpeWort } from "../rpeSkala";
+import { BESCHWERDE_FELD, fragtNachFeld } from "./fragen";
+import { bietetAn, fragtNachZweiZahlen, offeneStrecke, type FadenStand, type FadenZeile } from "./gespraechsFaden";
 
 export type QuickReply = {
   /** Fertiger Text an den Athleten. */
@@ -97,6 +99,10 @@ export function leseKurzbefehl(text: string): Kurzbefehl | null {
 export type SchnellZusatz = {
   /** Fuer /essplan: der Plan, der heute gilt (ladeAktuellenEssplan), oder null. */
   essplan?: GespeicherterPlan | null;
+  /** Steht eine Frage oder ein Angebot des Coachs offen (wartetAufAntwort)? Ohne Angabe zaehlt nur seine letzte Nachricht. */
+  wartet?: boolean;
+  /** Steht seit seiner letzten Nachricht eine Frage nach einer Beschwerde offen (nachBeschwerdeGefragt)? */
+  beschwerdeOffen?: boolean;
 };
 
 const QUITTUNGEN = [
@@ -116,6 +122,10 @@ const DANK_EMOJI = ["👍", "👌", "🙏", "💪", "🔥", "✅", "😊", "🙂
  * letzten 60 Tage: jede stand direkt nach einer Frage, drei davon nach
  * Antwort-Knoepfen („Soll ich dir die Bestzeit holen?" — „Ja" — 👍).
  *
+ * Seit dem 23.12.2026 zaehlt auch ein Angebot ohne Fragezeichen (R-139): auf "Sag
+ * kurz Bescheid, dann raeume ich den Eintrag von der Uhr" kam ein "Passt", zurueck
+ * ein 👍, und geschehen ist nichts.
+ *
  * Bewusst grosszuegig: eine Frage, die keine war, kostet einen Modellaufruf;
  * eine uebersehene Frage verschluckt die Antwort.
  */
@@ -125,7 +135,32 @@ export function fragtNach(letzteCoachNachricht: string): boolean {
   // das Befinden und gehoert zum Coach.
   if (/\[\[\s*(antworten|vorschl|rpe|morgencheck)/i.test(letzteCoachNachricht)) return true;
   const text = letzteCoachNachricht.replace(/\[\[[\s\S]*?\]\]/g, "").trim();
-  return text.slice(-160).includes("?");
+  return text.slice(-160).includes("?") || bietetAn(text);
+}
+
+/** Skala und Morgenkarte sind beantwortet, sobald er getippt hat: davon steht nichts im Verlauf. */
+function ohneBeantwortete(inhalt: string, stand: FadenStand): string {
+  const m = leseMarker(inhalt);
+  let text = inhalt;
+  if (m.rpe && stand.rpe?.has(m.rpe)) text = text.replace(/\[\[\s*rpe\b[^\]]*\]\]/gi, "");
+  if (m.morgenCheck && stand.morgen?.has(m.morgenCheck)) text = text.replace(/\[\[\s*morgencheck\b[^\]]*\]\]/gi, "");
+  return text;
+}
+
+/**
+ * Steht eine Frage oder ein Angebot offen (R-139)? Geprueft wird jede Nachricht seit seiner letzten,
+ * nicht nur die juengste: abends folgt auf die Rueckmeldung zum Training oft noch ein Hinweis zum
+ * Essen, und ein "ja" galt dann als Quittung.
+ */
+export function wartetAufAntwort(zeilen: readonly FadenZeile[], stand: FadenStand = {}): boolean {
+  const { von, bis } = offeneStrecke(zeilen);
+  return zeilen.slice(von, bis).some((z) => fragtNach(ohneBeantwortete(z.content, stand)));
+}
+
+/** Fragt eine der Nachrichten seit seiner letzten nach einer Beschwerde? */
+export function nachBeschwerdeGefragt(zeilen: readonly FadenZeile[]): boolean {
+  const { von, bis } = offeneStrecke(zeilen);
+  return zeilen.slice(von, bis).some((z) => fragtNachFeld(z.content, BESCHWERDE_FELD));
 }
 
 /** Nur Ziffern/Satzzeichen/Emoji — kein echter Satz. */
@@ -293,6 +328,9 @@ export function schnellAntwort(
   // ── Blanke Zahl als RPE ─────────────────────────────────────────────────
   const wert = alsRpe(roh);
   if (wert != null) {
+    // Nach der Anstrengung UND nach einer Beschwerde gefragt: wozu die Zahl gehoert,
+    // weiss nur er (R-140). Der Coach fragt nach, statt sie zu verbuchen.
+    if (fragtNachZweiZahlen(letzteCoachNachricht)) return null;
     const gefragt = /gefühlt|gefuehlt|anstrengend|1 bis 10|1-10|rpe/i.test(letzteCoachNachricht);
     // Fragt die Nachricht nach EINER bestimmten Einheit ([[rpe: …]], die
     // Rueckmeldung nach dem Training), gilt die Zahl ihr — auch als Korrektur
@@ -300,6 +338,9 @@ export function schnellAntwort(
     // zwei Tage ohne Bewertung, damit eine Zahl nicht auf einer beliebigen
     // alten Aktivitaet landet.
     const markiert = leseMarker(letzteCoachNachricht).rpe;
+    // Hat er die Skala schon angetippt und steht noch die Frage nach der Wade offen, gehoert die Zahl
+    // zur Wade: sie ueberschreibt das Empfinden nicht.
+    if (zusatz.beschwerdeOffen && markiert && state.activities.find((a) => a.id === markiert)?.rpe != null) return null;
     const grenze = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
     const offen =
       (markiert ? state.activities.find((a) => a.id === markiert) : undefined) ??
@@ -315,8 +356,8 @@ export function schnellAntwort(
   }
 
   // ── Reine Quittung ──────────────────────────────────────────────────────
-  // Nur wenn der Coach nichts gefragt hat — sonst ist „ja" die Antwort.
-  if (istNurQuittung(roh) && !fragtNach(letzteCoachNachricht)) {
+  // Nur wenn der Coach nichts gefragt und nichts angeboten hat — sonst ist „ja" die Antwort.
+  if (istNurQuittung(roh) && !(zusatz.wartet ?? fragtNach(letzteCoachNachricht))) {
     return { art: "quittung", text: "👍" };
   }
 

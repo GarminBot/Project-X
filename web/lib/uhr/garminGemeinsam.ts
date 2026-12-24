@@ -162,4 +162,11 @@ export type UhrZugang = {
    * kennt keines.
    */
   mehrsport?(plan: WatchPlan): Promise<boolean>;
+  /**
+   * Was Garmin unter dieser Kennung gespeichert hat, fuer den Vergleich nach dem Senden
+   * (lib/uhr/zuruecklesen.ts). Der alte Weg kennt es nicht: dort bleibt es bei «gesendet».
+   */
+  lesen?(workoutId: string): Promise<unknown>;
+  /** Die Trainings eines Tages, um alte Fassungen derselben Einheit zu finden. */
+  amTag?(datum: string): Promise<{ workoutId: string; scheduleId: string; beschreibung: string | null }[]>;
 };

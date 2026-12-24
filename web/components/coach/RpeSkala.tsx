@@ -15,7 +15,18 @@ import { RPE_HINWEIS, RPE_MAX, RPE_MIN, rpeBestaetigung } from "@/lib/rpeSkala";
 
 const WERTE = Array.from({ length: RPE_MAX - RPE_MIN + 1 }, (_, i) => RPE_MIN + i);
 
-export default function RpeSkala({ activityId, anfang, offen = false }: { activityId: string; anfang: number | null; offen?: boolean }) {
+export default function RpeSkala({
+  activityId,
+  anfang,
+  offen = false,
+  schonGefragt = false,
+}: {
+  activityId: string;
+  anfang: number | null;
+  offen?: boolean;
+  /** Fragt die Nachricht darueber schon nach der Anstrengung? Dann steht hier nur, was die Zahlen heissen. */
+  schonGefragt?: boolean;
+}) {
   // Der Stand aus der Datenbank — auch, wenn per Telegram oder von der Uhr gewaehlt.
   const [wert, setWert] = useState<number | null>(anfang);
   // Passt die Zahl nicht zum Puls, bleibt die Skala einmal stehen und fragt nach (lib/rpePruefung.ts).
@@ -41,7 +52,7 @@ export default function RpeSkala({ activityId, anfang, offen = false }: { activi
   return (
     <div className="w-full max-w-[20rem] pt-1.5" role="group" aria-label="Wie anstrengend war es?">
       <p className="mb-1.5 text-[12px] text-muted" aria-live="polite">
-        {frage ?? "Wie anstrengend war es?"} <span className="text-faint">{RPE_HINWEIS}</span>
+        {frage ?? (schonGefragt ? null : "Wie anstrengend war es?")} <span className="text-faint">{RPE_HINWEIS}</span>
       </p>
       <div className="grid grid-cols-10 gap-1">
         {WERTE.map((n) => (

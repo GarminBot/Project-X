@@ -9,12 +9,15 @@
 // kennt Wochentage und Zahlen je Woche, aber keine Beziehung zwischen zwei Einheiten und
 // keinen Inhalt, den es nie geben soll. Fynn: «er soll nie mehr etwas einfach so vergessen».
 //
-// Zwei Arten genuegen fuer fast alles, was Athleten so sagen:
+// Drei Arten genuegen fuer fast alles, was Athleten so sagen:
 //
 //   "paar"  eine Einheit steht nie am selben Tag wie eine andere, nie am Tag davor, nie am
 //           Tag danach. ("Kraft nie am selben Tag wie Motocross")
 //   "ohne"  diese Woerter kommen in keiner Einheit vor, auf Wunsch nur in einer Art von
 //           Einheit. ("keine Unterarm-Uebungen": unterarm, griffkraft)
+//   "vorgabe"  eine Art von Einheit steuert er nach EINER Groesse; Zielwerte in einer anderen
+//           stehen dann nicht mehr drin. ("lockere Laeufe nur noch mit Pulsbereich", 24.12.2026,
+//           R-144: die Zusage stand im Chat, und zwei Tage spaeter kam wieder ein Tempo)
 //
 // Was eine Zahl je Woche ist, gehoert weiter in die Wochenregeln, was an einem Wochentag
 // haengt, in Rollen und Ausschluesse (lib/skeleton.ts).
@@ -23,10 +26,13 @@
 // lib/festeRegelnPruefung.ts — im Chat-Werkzeug, im Neuaufbau, im Planlauf und auf /plan.
 // Diese Datei ist rein und ohne Importe ausser der Zeit: lib/skeleton.ts laedt sie.
 
-import type { SkelettRegel, RegelEinheit, RegelLage } from "@/db/schema";
+import type { SkelettRegel, RegelEinheit, RegelLage, VorgabeGroesse } from "@/db/schema";
 
 export const REGEL_EINHEITEN: readonly RegelEinheit[] = ["kraft", "beinkraft", "hart", "lang", "lauf", "rad", "schwimmen", "mx", "fussball", "training"];
 export const REGEL_LAGEN: readonly RegelLage[] = ["selberTag", "tagDavor", "tagDanach"];
+/** Wonach er steuern kann, und fuer welche Einheiten das etwas heisst. */
+export const REGEL_VORGABEN: readonly VorgabeGroesse[] = ["puls", "tempo", "watt", "gefuehl"];
+export const VORGABE_EINHEITEN: readonly RegelEinheit[] = ["lauf", "rad", "schwimmen", "lang", "hart", "training"];
 /** Mehr Regeln hat kein Athlet, und mehr liest kein Modell. */
 export const REGELN_MAX = 20;
 /** Woerter je "ohne"-Regel. */
@@ -52,8 +58,15 @@ const gross = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const istTag = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
 
 /** Die Kennung folgt aus dem Inhalt: dieselbe Regel zweimal gesagt ist eine Regel. */
-function kennung(r: { art: "paar"; einheit: RegelEinheit; bezug: RegelEinheit; lage: RegelLage } | { art: "ohne"; begriffe: readonly string[]; in?: RegelEinheit }): string {
+function kennung(
+  r:
+    | { art: "paar"; einheit: RegelEinheit; bezug: RegelEinheit; lage: RegelLage }
+    | { art: "ohne"; begriffe: readonly string[]; in?: RegelEinheit }
+    | { art: "vorgabe"; einheit: RegelEinheit; nur?: "locker" | "hart" },
+): string {
   if (r.art === "paar") return `${r.einheit}-${r.lage}-${r.bezug}`;
+  // Ohne die Groesse: «doch wieder nach Tempo» ersetzt «nur nach Puls», statt danebenzustehen.
+  if (r.art === "vorgabe") return `vorgabe-${r.einheit}${r.nur ? `-${r.nur}` : ""}`;
   const wort = r.begriffe[0].replace(/[^a-z0-9äöüß]+/g, "-").replace(/^-+|-+$/g, "");
   return `ohne-${wort}${r.in ? `-in-${r.in}` : ""}`;
 }
@@ -89,6 +102,17 @@ export function normalisiereRegeln(roh: unknown): SkelettRegel[] {
       je.set(id, { id, ...kern, ...basis });
       continue;
     }
+    if (o.art === "vorgabe") {
+      const einheit = o.einheit as RegelEinheit;
+      const fuehrt = o.fuehrt as VorgabeGroesse;
+      if (!VORGABE_EINHEITEN.includes(einheit) || !REGEL_VORGABEN.includes(fuehrt)) continue;
+      const nur = o.nur === "locker" || o.nur === "hart" ? { nur: o.nur as "locker" | "hart" } : {};
+      const kern = { art: "vorgabe" as const, einheit, ...nur, fuehrt };
+      const id = kennung(kern);
+      je.delete(id);
+      je.set(id, { id, ...kern, ...basis });
+      continue;
+    }
     if (o.art === "ohne") {
       const begriffe = [
         ...new Set(
@@ -109,6 +133,19 @@ export function normalisiereRegeln(roh: unknown): SkelettRegel[] {
   return [...je.values()].slice(-REGELN_MAX);
 }
 
+/** «Kein Test» meint den Leistungstest — nicht den Gel-Test und nicht den Testlauf in neuen Schuhen. */
+export const istTestBegriff = (begriff: string): boolean => /^(?:(?:leistungs|feld|schwellen|stufen|rampen|laktat|ftp|vdot|css)[- ]?)?tests?$/.test(begriff);
+
+/**
+ * Hat er Leistungstests bis zu einem Tag ausgeschlossen («kein Test vor dem 10.», R-144)? Dann
+ * steht keiner im Plan, und niemand kuendigt einen an. Der Grund als halber Satz, sonst null.
+ * `familie`: die Sportart, deren Test gemeint ist; eine Regel nur fuers Rad sperrt den Lauftest nicht.
+ */
+export function testSperreAusRegel(regeln: readonly SkelettRegel[] | null | undefined, tag: string, familie?: string | null): string | null {
+  const r = (regeln ?? []).find((x) => x.art === "ohne" && regelGiltAm(x, tag) && x.begriffe.some(istTestBegriff) && (x.in == null || x.in === "training" || x.in === "hart" || x.in === familie));
+  return r ? `so mit ihm vereinbart: kein Leistungstest${r.bis ? ` bis ${r.bis}` : ""}` : null;
+}
+
 /** Gilt die Regel an diesem Tag (ab/bis)? */
 export const regelGiltAm = (r: Pick<SkelettRegel, "ab" | "bis">, datum: string): boolean => (r.ab == null || r.ab <= datum) && (r.bis == null || datum <= r.bis);
 
@@ -120,12 +157,25 @@ const LAGE_TEXT: Record<RegelLage, (bezug: string) => string> = {
 /** Der Dativ nach "vor" und "nach" ("vor einer harten Einheit"). */
 const DATIV: Partial<Record<RegelEinheit, string>> = { hart: "einer harten Einheit", lang: "einer langen Einheit", beinkraft: "schwerer Beinkraft" };
 
+/** Die Art von Einheit in der Mehrzahl: "Lockere Läufe". */
+const MEHRZAHL: Partial<Record<RegelEinheit, string>> = { lauf: "Läufe", rad: "Radfahrten", schwimmen: "Schwimmeinheiten", lang: "lange Einheiten", hart: "harte Einheiten", training: "Einheiten" };
+const OHNE_ZIEL: Record<VorgabeGroesse, string> = {
+  puls: "nur nach Puls, ohne Tempo- oder Wattziel",
+  tempo: "nur nach Tempo, ohne Puls- oder Wattziel",
+  watt: "nur nach Watt, ohne Tempo- oder Pulsziel",
+  gefuehl: "nur nach Gefühl, ohne Zielwerte",
+};
+
 /** Die Regel in einem Satz, den auch der Athlet liest: "Kraft nie am selben Tag wie Motocross". */
 export function regelText(r: SkelettRegel): string {
   const zeit = `${r.ab ? ` ab ${r.ab}` : ""}${r.bis ? ` bis ${r.bis}` : ""}`;
   if (r.art === "paar") {
     const bezug = r.lage === "selberTag" ? EINHEIT_NAME[r.bezug] : (DATIV[r.bezug] ?? EINHEIT_NAME[r.bezug]);
     return `${gross(EINHEIT_NAME[r.einheit])} ${LAGE_TEXT[r.lage](bezug)}${zeit}`;
+  }
+  if (r.art === "vorgabe") {
+    const was = `${r.nur === "locker" ? "lockere " : r.nur === "hart" && r.einheit !== "hart" ? "harte " : ""}${MEHRZAHL[r.einheit] ?? "Einheiten"}`;
+    return `${gross(was)} ${OHNE_ZIEL[r.fuehrt]}${zeit}`;
   }
   const wo = r.in ? ` (gilt für ${EINHEIT_NAME[r.in]})` : "";
   return `Nie im Plan: ${r.begriffe.map(gross).join(", ")}${wo}${zeit}`;
@@ -144,6 +194,7 @@ const THEMA: Record<RegelEinheit, RegExp> = {
   fussball: /fussball|match/i,
   training: /training|einheit/i,
 };
+const VORGABE_THEMA = /puls|herzfrequenz|tempo|pace|watt|zielwert|min\/km|nach gef(?:ü|ue)hl/i;
 const MAKRO_THEMA = /(?<![a-zäöüß])mx(?![a-zäöüß])|motocross|fahrtag|\d\s*(?:h|std|stunden)(?![a-zäöüß])|wochenstunden|umfang|entlastung/i;
 
 /**
@@ -159,7 +210,11 @@ export function aeltereVorgaben(quellen: readonly { woher: string; text: string 
   const passt = (satz: string) =>
     (neu.makroplan && MAKRO_THEMA.test(satz)) ||
     neu.regeln.some((r) =>
-      r.art === "paar" ? THEMA[r.einheit].test(satz) && THEMA[r.bezug].test(satz) : r.begriffe.some((b) => satz.toLowerCase().includes(b)),
+      r.art === "paar"
+        ? THEMA[r.einheit].test(satz) && THEMA[r.bezug].test(satz)
+        : r.art === "vorgabe"
+          ? THEMA[r.einheit].test(satz) && VORGABE_THEMA.test(satz)
+          : r.begriffe.some((b) => satz.toLowerCase().includes(b)),
     );
   for (const q of quellen) {
     for (const satz of q.text.split(/\n+|(?<=[.!?;])\s+(?=[A-ZÄÖÜ-])/)) {
@@ -174,5 +229,5 @@ export function aeltereVorgaben(quellen: readonly { woher: string; text: string 
 export function regelZeilen(regeln: readonly SkelettRegel[] | null | undefined, heute?: string): string[] {
   return (regeln ?? [])
     .filter((r) => !heute || r.bis == null || r.bis >= heute)
-    .map((r) => `- ${regelText(r)}${r.wortlaut ? ` — seine Worte: «${r.wortlaut}»` : ""}${r.am ? ` (gesagt am ${r.am})` : ""} [${r.id}]`);
+    .map((r) => `- ${regelText(r)}${r.art === "ohne" && r.begriffe.some(istTestBegriff) ? " — solange auch keinen vorschlagen, ankündigen oder in Aussicht stellen" : ""}${r.wortlaut ? ` — seine Worte: «${r.wortlaut}»` : ""}${r.am ? ` (gesagt am ${r.am})` : ""} [${r.id}]`);
 }

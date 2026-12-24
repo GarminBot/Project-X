@@ -22,6 +22,7 @@ import { GEMEINSAM_TYP_LABEL, STATUS_LABEL, type GemeinsamTyp } from "./partnerT
 import { slotLabel } from "@/db/schema";
 import { todayIsoZurich } from "./time";
 import type { Aufbau } from "./uhr/aufbau";
+import { uhrAbweichung } from "./uhr/zuruecklesen";
 
 /**
  * "heute" oder "geplant" — ABGELEITET aus dem Datum, nie gespeichert.
@@ -142,6 +143,8 @@ export function gemeinsamText(p: PlanZeileEingabe): string {
 
 /** Uhr-Status, soweit er etwas aussagt. "none" ist der Normalfall und schweigt. */
 export function uhrText(p: PlanZeileEingabe): string {
+  const anders = uhrAbweichung(p);
+  if (anders) return ` [auf der Uhr mit ANDEREN Werten als im Plan: ${anders}]`;
   if (p.watchStatus === "pushed") return " [auf der Uhr]";
   if (p.watchStatus === "pending_approval") return " [bereit fuer die Uhr, noch nicht gepusht]";
   if (p.watchStatus === "push_failed") {
@@ -334,7 +337,7 @@ export function einheitNachricht(p: PlanNachrichtEingabe, kurz: boolean): string
     return `${zeit ? `${zeit}: ` : ""}${p.title}${kenn ? ` · ${kenn}` : ""}${ausgang}${termine.length > 0 ? ` — ${termine.join("; ")}` : ""}`;
   }
   const zeilen = [`**${zeit ? `${zeit[0].toUpperCase()}${zeit.slice(1)}: ` : ""}${p.title}**${ausgang}`];
-  const unter = [kenn, p.watchStatus === "pushed" ? "auf der Uhr" : null].filter(Boolean).join(" · ");
+  const unter = [kenn, p.watchStatus !== "pushed" ? null : uhrAbweichung(p) ? "andere Werte auf der Uhr" : "auf der Uhr"].filter(Boolean).join(" · ");
   if (unter) zeilen.push(unter);
   zeilen.push(...termine);
   if (p.aufbau && p.aufbau.bloecke.length > 0) zeilen.push(...aufbauWorte(p.aufbau));

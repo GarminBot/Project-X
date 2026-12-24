@@ -26,6 +26,7 @@ import { dispatchWatchSync } from "./plan";
 import { checkHealthAlerts } from "./healthAlert";
 import { checkNutritionSufficiency } from "./nutrition";
 import { darfScreeningRaus, pruefeScreeningAngebote, waehleAngebot } from "./screeningAngebote";
+import { testSperreAusRegel } from "./festeRegeln";
 import { RUHE_AB_STUNDE, RUHE_BIS_STUNDE } from "./scheduleTool";
 import { leseGeschlecht } from "./geschlecht";
 import { pruefeAufwachen } from "./engines/wake";
@@ -62,6 +63,7 @@ import { modellRuht, probezeitFuer } from "./probezeit";
 import { datumText } from "./abo";
 import { SCHLAF_TRACKING_TAGE } from "./geburtstag";
 import { abendHinweisErlaubt, essenHinweiseText } from "./essensvorschlag";
+import { antwortZuerst } from "./antwortZuerst";
 
 const NUTRITION_CHECK_HOUR = 18;
 
@@ -570,6 +572,7 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
       try {
         const wege = await zustellwege(userId);
         const text = mitQuelle(korrektur.text, coachQuelle({ tage: [{ source: heutigerWert?.quellen.sleepHours ?? "", sleepHours: heutigerWert?.sleepHours }] }));
+        await antwortZuerst(userId);
         const r = await zustellen(wege, text, "Schlaf-Korrektur");
         if (r.ok) {
           await confirmNotification(userId, "schlaf-korrektur", key);
@@ -628,6 +631,7 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
         }),
       );
       try {
+        await antwortZuerst(userId);
         const r = await zustellen(await zustellwege(userId), text, "Nacht nachgereicht");
         if (r.ok) {
           await confirmNotification(userId, "nacht-nachreichen", key);
@@ -902,6 +906,7 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
       // reicht nicht — es ist seit der TDEE-Runde ein eigenes Feld fuer die
       // Kalorienrechnung und sagt nichts ueber eine Einwilligung.
       zyklusEinwilligung: profile.cycleConsentAt != null,
+      testAusgeschlossen: testSperreAusRegel(profile.trainingSkeleton?.festeRegeln, todayIso, profile.sport === "radsport" ? "rad" : "lauf") != null,
     });
     // Hoechstens EINES pro Lauf — und zwar das erste, dessen Turnus-Schluessel
     // noch frei ist (siehe waehleAngebot; die Auswahl steht dort, damit sie
@@ -912,6 +917,7 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     } else {
       try {
         const wege = await zustellwege(userId);
+        await antwortZuerst(userId);
         const r = await zustellen(wege, a.text, `Screening: ${a.art}`);
         if (r.ok) {
           await confirmNotification(userId, a.kind, a.dedupKey);
@@ -1082,6 +1088,7 @@ export async function sendeGeplanteNachrichten(
       // Messenger-Versand, und `zustellen` setzt voraus, dass der Text dann
       // schon im Chat steht. Ein Fehler hier darf den Versand nicht
       // verhindern — die Nachricht ist wichtiger als ihr Protokoll.
+      await antwortZuerst(userId);
       if (!stehtImChat) {
         await addCoachMessage(userId, "assistant", n.text).catch((err) =>
           console.warn(`Geplante Nachricht ${n.id} nicht im Verlauf gespeichert:`, err),

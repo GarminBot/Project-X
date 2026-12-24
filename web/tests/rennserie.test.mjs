@@ -488,7 +488,7 @@ test("Verdrahtung: Neuaufbau (auch als Wochenplanung) und Werkzeug zaehlen nur, 
 
   const coach = lies("lib/coach.ts");
   assert.match(coach, /zyklus: serieAktiv \? null : zyklusLage/);
-  assert.match(coach, /test: serieAktiv\s*\? null/);
+  assert.match(coach, /test: serieAktiv (?:\|\| testSperreAusRegel\([^\n]*\)\s*)?\? null/);
   assert.match(coach, /const saison = serieAktiv \? null : saisonLage/);
   assert.match(coach, /const blockwoche = !serieAktiv && istBlockwoche/);
   assert.match(coach, /serieAktiv \? "" : compact \? "" : schwellenFormatText/);

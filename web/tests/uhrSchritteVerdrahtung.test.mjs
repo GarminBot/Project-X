@@ -196,7 +196,9 @@ test("ensureWatchPlan bereinigt die Ziele auf JEDEM Rueckgabeweg — gespeichert
   assert.match(fn, /const norm = normalisiereSchritte\(plan\);/, "die Normalisierung muss auf jedem Rueckgabeweg greifen");
   assert.match(fn, /const berg = ohnePaceBergauf\(norm, row\.title\);/, "R-79 muss auf jedem Rueckgabeweg greifen");
   // Seit dem 16.11.2026 dazwischen: ein Leistungstest ohne Zielwert (lib/uhr/testZiel.ts).
-  assert.match(fn, /const test = uhrTestOhneZiel\(berg\.plan, row\.title\);/, "der Test ohne Zielwert muss auf jedem Rueckgabeweg greifen");
+  // Seit dem 24.12.2026 (R-149) dazwischen: hat er EINE Groesse festgelegt, fallen die anderen Ziele weg.
+  assert.match(fn, /const nurEine = opts\?\.fuehrt \? \(schritteOhneZiele\(berg\.plan, fremdeGroessen\(opts\.fuehrt\)\) \?\? berg\.plan\) : berg\.plan;/, "die eine festgelegte Groesse muss auf jedem Rueckgabeweg greifen");
+  assert.match(fn, /const test = uhrTestOhneZiel\(nurEine, row\.title\);/, "der Test ohne Zielwert muss auf jedem Rueckgabeweg greifen");
   assert.match(fn, /bereinigeZiele\(test\.plan, opts\?\.schwellen, \{ kadenzText: row\.detail \}\)/, "die Bereinigung muss in ensureWatchPlan liegen");
   // Kein Rueckgabeweg mit einem rohen Plan: jedes `ok: true` laeuft ueber
   // die Hilfsfunktion, die bereinigt.
@@ -207,8 +209,8 @@ test("ensureWatchPlan bereinigt die Ziele auf JEDEM Rueckgabeweg — gespeichert
 test("beide Aufrufer geben ensureWatchPlan die Schwellen als Zahlen mit", () => {
   // Ohne sie gelten nur die absoluten Grenzen — und "Puls 80-90" (46-51 % LTHR)
   // waere als Laufziel durchgegangen.
-  assert.match(struktur, /ensureWatchPlan\(row, lage\.text, userId, \{[^}]*schwellen: lage\.schwellen/, "lib/uhr/struktur.ts (Einzel-Push, .fit, Fern-Ziele)");
-  assert.match(garminWorkouts, /ensureWatchPlan\(w, thresholds, userId, \{[^}]*schwellen: lage\.schwellen/, "lib/garminWorkouts.ts (Bulk-Push)");
+  assert.match(struktur, /ensureWatchPlan\(row, vorgabe\.text, userId, \{[^}]*schwellen: lage\.schwellen/, "lib/uhr/struktur.ts (Einzel-Push, .fit, Fern-Ziele)");
+  assert.match(garminWorkouts, /ensureWatchPlan\(w, vorgabe\.text, userId, \{[^}]*schwellen: lage\.schwellen/, "lib/garminWorkouts.ts (Bulk-Push)");
 });
 
 test("das Push-Werkzeug bietet dem Modell den slot an — sonst ist die zweite Einheit eines Doppeltags unerreichbar", () => {
@@ -229,7 +231,7 @@ test("der Kraft-Katalog haengt im Push: Anreicherung im Payload-Bau, Rueckfall o
 
 test("der Bulk-Push baut eine Struktur mit Befund EINMAL neu, ensureWatchPlan merkt sich den Versuch", () => {
   const bulk = garminWorkouts.slice(garminWorkouts.indexOf("export async function pushEligibleWorkoutsToWatch"));
-  assert.match(bulk, /ensureWatchPlan\(w, thresholds, userId, \{[^}]*neuBeiUnvollstaendig: "einmal"/, "ohne 'einmal' pusht der Bulk die zehnmal-Interval-Struktur unveraendert");
+  assert.match(bulk, /ensureWatchPlan\(w, vorgabe\.text, userId, \{[^}]*neuBeiUnvollstaendig: "einmal"/, "ohne 'einmal' pusht der Bulk die zehnmal-Interval-Struktur unveraendert");
   const fn = watchStepGen.slice(watchStepGen.indexOf("export async function ensureWatchPlan"));
   assert.match(fn, /neuBeiUnvollstaendig === "einmal" && !gespeichert\.nachgebaut/, "der eine Versuch haengt am Feld nachgebaut");
   assert.match(fn, /const nachgebaut = gespeichert \? new Date\(\)/, "nach dem Neubau muss das Feld gesetzt werden, sonst baut jeder Lauf erneut");

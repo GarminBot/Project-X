@@ -45,6 +45,7 @@ import {
   saveWatchPlan,
   setzeUhrFehlschlaegeZurueck,
   type UhrReservierung,
+  merkeUhrAbweichung,
   uhrWirdErsetzt,
   updateWatchPushResult,
   vergissUhrTraining,
@@ -57,6 +58,7 @@ import { GARMIN } from "./uhr/faehigkeiten";
 import { istKoppel } from "./uhr/koppel";
 import {
   brauchbaresZiel,
+  markerRef,
   paceMinPerKmToMps,
   pruefeBlock,
   schrittMass,
@@ -64,7 +66,8 @@ import {
   type UhrZugang,
 } from "./uhr/garminGemeinsam";
 import { blockNotiz, schrittNotiz } from "./uhr/schrittText";
-import { beschaffeStruktur, schwellenLage } from "./uhr/struktur";
+import { beschaffeStruktur, schwellenLage, vorgabeFuer } from "./uhr/struktur";
+import { abweichungsText, vergleicheUhr } from "./uhr/zuruecklesen";
 import { uhrNachbesserungNoetig } from "./uhr/strukturPruefung";
 import { merkeUhrFehlschlag } from "./uhr/pushAufgegeben";
 import { ensureWatchPlan } from "./watchStepGen";
@@ -258,7 +261,16 @@ async function oeffneUhr(userId: string): Promise<{ uhr: UhrZugang } | { error: 
  * `{ ok: true }`, wie vor dem Umbau.
  */
 export type WatchPushResult =
-  | { ok: true; verluste?: Verlust[] }
+  | {
+      ok: true;
+      verluste?: Verlust[];
+      /** Zurueckgelesen und gleich (lib/uhr/zuruecklesen.ts): nur dann heisst es «liegt auf der Uhr». */
+      geprueft?: true;
+      /** Garmin hat etwas anderes gespeichert, als wir geschickt haben. */
+      abweichung?: string[];
+      /** So viele alte Fassungen derselben Einheit lagen noch auf dem Tag und sind weg. */
+      alteEntfernt?: number;
+    }
   | {
       ok: false;
       error: string;
@@ -282,6 +294,8 @@ type PushZeile = {
   detail?: string;
   /** Die Schrittfolge, die dabei in der Zeile stand (nur der Sammel-Push kennt sie sicher). */
   planInDerZeile?: WatchPlan | null;
+  /** Der Athlet oder der Coach schickt genau diese Einheit: danach auch nach alten Fassungen sehen. */
+  einzeln?: boolean;
 };
 
 const GEAENDERT = "Diese Einheit wurde gerade geändert. Sie kommt mit dem neuen Stand auf die Uhr, sobald du sie noch einmal schickst oder der nächste automatische Lauf dran ist.";
@@ -411,6 +425,51 @@ async function nimmZurueck(
   return { ok: false, error: GEAENDERT, veraltet: true };
 }
 
+/**
+ * Steht bei Garmin, was wir geschickt haben? (R-135)
+ *
+ * Eine Abweichung ist kein gescheiterter Push: das Training liegt dort, und niemand hat bisher
+ * gesehen, wie oft Garmin etwas umschreibt. Bestaetigt wird sie aber nicht, und sie steht als
+ * Fehler im Protokoll, damit sie jemand sieht.
+ */
+async function liesZurueck(uhr: UhrZugang, id: string, gesendet: unknown, titel: string): Promise<{ geprueft?: true; abweichung?: string[] }> {
+  if (!uhr.lesen) return {};
+  try {
+    const a = vergleicheUhr(gesendet, await uhr.lesen(id));
+    if (a.stimmt) return { geprueft: true };
+    if (a.stimmt === null) {
+      console.warn(`Uhr-Push: Garmins Antwort zu "${titel}" (${id}) hat eine unbekannte Form, nichts bestätigt.`);
+      return {};
+    }
+    console.error(`Uhr-Push: Garmin hat "${titel}" (${id}) anders gespeichert als geschickt: ${a.unterschiede.join("; ")}`);
+    return { abweichung: a.unterschiede };
+  } catch (err) {
+    console.warn(`Uhr-Push: "${titel}" (${id}) nicht zurücklesbar: ${watchErrorMessage(err)}`);
+    return {};
+  }
+}
+
+/**
+ * Nimmt aeltere Fassungen DERSELBEN Einheit vom Tag (F-15): der Athlet sieht sonst zwei Trainings und
+ * liest den alten Wert. Dass ein Eintrag zu dieser Zeile gehoert, belegt der Rueckbezug, den nur wir
+ * schreiben (workoutMarker). Solange die Zeile reserviert ist, entsteht daneben kein neuer.
+ */
+async function raeumeAlteFassungen(uhr: UhrZugang, zeileId: string, datum: string, jetzige: string): Promise<number> {
+  if (!uhr.amTag) return 0;
+  let weg = 0;
+  try {
+    for (const t of await uhr.amTag(datum)) {
+      if (t.workoutId === jetzige || markerRef(t.beschreibung) !== zeileId) continue;
+      const r = await entferneVorherigen(uhr, { garminWorkoutId: t.workoutId, garminScheduleId: t.scheduleId });
+      if (!r.ok) throw new Error(r.error);
+      weg++;
+    }
+  } catch (err) {
+    console.warn(`Uhr-Push: alte Fassungen von ${zeileId} am ${datum} nicht alle entfernt:`, err instanceof Error ? err.message : err);
+  }
+  return weg;
+}
+
 async function pushWorkoutOhneSperre(
   uhr: UhrZugang,
   workout: PushZeile,
@@ -492,7 +551,8 @@ async function pushWorkoutOhneSperre(
       const ohne = kraft && istAblehnung(err) ? { katalog: false } : istAblehnung(err) ? { ziele: false } : null;
       if (!ohne) throw err;
       console.warn(`pushWorkoutOhneSperre: Garmin lehnt "${workout.title}" ab (${err instanceof Error ? err.message : err}) — zweiter Versuch einfacher.`);
-      angelegt = await uhr.anlegen(await uhr.baue(workout.title, abbildung.plan, workout.id, ohne));
+      nutzlast = await uhr.baue(workout.title, abbildung.plan, workout.id, ohne);
+      angelegt = await uhr.anlegen(nutzlast);
       const verlust = uhr.einfacher(abbildung.plan);
       if (verlust) zusatz.push(verlust);
     }
@@ -510,7 +570,10 @@ async function pushWorkoutOhneSperre(
       return await nimmZurueck(uhr, workout.id, reserviert.userId, danach, { garminWorkoutId: angelegt, garminScheduleId: termin });
     }
     const verluste = [...abbildung.verluste, ...zusatz];
-    return verluste.length > 0 ? { ok: true, verluste } : { ok: true };
+    const stand = await liesZurueck(uhr, angelegt, nutzlast, workout.title);
+    if (stand.abweichung) await merkeUhrAbweichung(workout.id, angelegt, abweichungsText(stand.abweichung));
+    const alteEntfernt = workout.einzeln ? await raeumeAlteFassungen(uhr, workout.id, workout.date, angelegt) : 0;
+    return { ok: true, ...(verluste.length > 0 ? { verluste } : {}), ...stand, ...(alteEntfernt > 0 ? { alteEntfernt } : {}) };
   } catch (err) {
     const rateLimited = istRatenlimit(err);
     const error = watchErrorMessage(err);
@@ -537,7 +600,7 @@ async function pushWorkoutOhneSperre(
 // Garmin-spezifisch ist: bei einem Fehlschlag die Zeile auf push_failed setzen.
 async function resolveWatchPlan(
   userId: string,
-  row: { id: string; title: string; detail: string; watchEligible: boolean; watchPlan: WatchPlan | null; durationMin?: number | null },
+  row: Parameters<typeof beschaffeStruktur>[1],
 ): Promise<
   | { ok: true; watchPlan: WatchPlan; schwellen: Schwellen | null; strukturHinweis?: string; verluste?: Verlust[] }
   | { ok: false; error: string }
@@ -600,6 +663,8 @@ export async function pushWorkoutToWatch(
     startTime?: string | null;
     /** Geplante Dauer — damit die Struktur die ganze Einheit ist (lib/uhr/strukturPruefung.ts). */
     durationMin?: number | null;
+    /** Art der Einheit: daran haengt, wonach er steuert (lib/uhr/struktur.ts vorgabeFuer). */
+    sessionTyp?: string | null;
   },
 ): Promise<WatchPushResult> {
   // Ohne Garmin-Verbindung weder Struktur (ein Modellaufruf) noch Sitzung,
@@ -615,7 +680,7 @@ export async function pushWorkoutToWatch(
     await merkeUhrFehlschlag(workout.id, zugang.error);
     return { ok: false, error: zugang.error };
   }
-  const ergebnis = await pushWorkoutMitSperre(zugang.uhr, { ...workout, watchPlan: resolved.watchPlan, schwellen: resolved.schwellen });
+  const ergebnis = await pushWorkoutMitSperre(zugang.uhr, { ...workout, watchPlan: resolved.watchPlan, schwellen: resolved.schwellen, einzeln: true });
   // Eine unvollstaendige Struktur und ein entfallenes Ziel sind VERLUSTE bei
   // der Abbildung, kein Fehlschlag: das Workout liegt auf der Uhr, nur ohne
   // die Intervalle bzw. ohne das Zielband. Der vorhandene Verlust-Kanal
@@ -975,7 +1040,6 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
   // Schwellen einmal fuer alle Einheiten holen, nicht pro Zeile — schon vor
   // der Auswahl, weil die Nachbesserung sie braucht.
   const lage = await schwellenLage(userId);
-  const thresholds = lage.text;
   // "pushed" ueberspringen (steht schon richtig auf der Uhr), aber ein
   // fehlgeschlagener Versuch wird wiederholt, solange Versuche uebrig sind.
   //
@@ -1061,7 +1125,9 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
     // "Interval 0:30" auf dem Handgelenk. Nur einmal, weil eine Struktur, die
     // beide Modelle nicht besser hinbekommen, sonst bei jedem Lauf zwei
     // Aufrufe kostete; der bewusste Einzel-Push baut immer neu.
-    const resolved = await ensureWatchPlan(w, thresholds, userId, {
+    const vorgabe = vorgabeFuer(lage, w);
+    const resolved = await ensureWatchPlan(w, vorgabe.text, userId, {
+      fuehrt: vorgabe.fuehrt,
       schwellen: lage.schwellen,
       neuBeiUnvollstaendig: "einmal",
       bisMs: Math.min(startedAt + BUDGET_MS, Date.now() + JE_EINHEIT_MS),

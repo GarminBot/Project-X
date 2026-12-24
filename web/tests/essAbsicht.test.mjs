@@ -198,11 +198,11 @@ test("beide Chat-Pfade fassen beim Essen nach", () => {
     // (tests/skelettBehauptung.test.mjs), seit dem 31.10. mit dem Speicher als
     // viertem (tests/speicherBehauptung.test.mjs). Weitere Anlaesse duerfen
     // dazukommen, das Essen muss drin bleiben.
-    assert.match(quelle, /nachfassNotiz\(\{ planOffen, essGrund, skelett(?:, \w+)* \}\)/, `${datei}: haengt den Nachsatz nicht an`);
+    assert.match(quelle, /nachfassNotiz\(\{[^}]*\bessGrund\b[^}]*\}\)/, `${datei}: haengt den Nachsatz nicht an`);
     // Das Ergebnis muss die Nachfass-Bedingung auch WIRKLICH oeffnen — nicht
     // nur berechnet und dann weggeworfen werden.
     assert.match(quelle, /const essOffen = essGrund !== null/, `${datei}: essOffen kommt nicht aus der Entscheidung`);
-    assert.match(quelle, /\(planOffen \|\| essOffen \|\| skelett(?: \|\| \w+)*\)/, `${datei}: essOffen oeffnet die Bedingung nicht`);
+    assert.match(quelle, /if \(!nachgefasst && \([^)]*\bessOffen\b[^)]*\)\)/, `${datei}: essOffen oeffnet die Bedingung nicht`);
     // Und was danach hinausgeht, entscheidet dieselbe Funktion in beiden Pfaden —
     // mit dem Wissen, ob seit dem Hinweis ein Werkzeug lief.
     assert.match(

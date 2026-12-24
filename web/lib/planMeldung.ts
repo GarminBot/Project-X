@@ -30,7 +30,7 @@ const istRuhe = (z: ProtokollInhalt | null) => z == null || z.sessionTyp === "ru
 const name = (z: ProtokollInhalt, mitDauer: boolean) => `«${z.title.replace(/«/g, "‹").replace(/»/g, "›")}»${mitDauer && z.durationMin ? ` (${z.durationMin} Min)` : ""}`;
 
 /** Der Satz zu einem Tag; null, wenn der Athlet keinen Unterschied sieht. */
-function zeile(vorher: ProtokollInhalt | null, nachher: ProtokollInhalt | null): string | null {
+export function aenderungInWorten(vorher: ProtokollInhalt | null, nachher: ProtokollInhalt | null): string | null {
   if (vorher == null || (istRuhe(vorher) && istRuhe(nachher))) return null;
   if (nachher && nachher.date !== vorher.date) return `${tag(nachher.date)}: ${name(vorher, false)} vom ${tag(vorher.date)} hierhin verschoben`;
   if (istRuhe(nachher)) return `${tag(vorher.date)}: ${name(vorher, false)} fällt weg`;
@@ -75,7 +75,7 @@ export function planMeldungText(eintraege: readonly MeldeEintrag[], plan: readon
       : plan.some((p) => p.date === k.nachher!.date && p.title === k.nachher!.title && p.durationMin === k.nachher!.durationMin);
   const zeilen = ketten
     .filter((k) => k.vorher?.herkunft !== "standard" && stehtNoch(k))
-    .map((k) => ({ am: (k.nachher ?? k.vorher)!.date, text: zeile(k.vorher, k.nachher), gruende: k.gruende }))
+    .map((k) => ({ am: (k.nachher ?? k.vorher)!.date, text: aenderungInWorten(k.vorher, k.nachher), gruende: k.gruende }))
     .filter((z): z is typeof z & { text: string } => z.text != null && z.am >= heute && z.am <= bis)
     .sort((a, b) => a.am.localeCompare(b.am));
   if (zeilen.length === 0) return null;

@@ -20,7 +20,7 @@
 // selten (der Neuaufbau hat eine Sperre) und kostet nur die Zuordnung, keinen Inhalt.
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { and, asc, eq, inArray, isNull, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { planAenderungen } from "@/db/schema";
 import { STUFE_DER_QUELLE, type AenderungsQuelle } from "./aenderungsQuelle";
@@ -182,6 +182,16 @@ export async function ungemeldeteAenderungen(userId: string): Promise<PlanAender
     .from(planAenderungen)
     .where(and(eq(planAenderungen.userId, userId), isNull(planAenderungen.gemeldetAm)))
     .orderBy(asc(planAenderungen.createdAt), asc(planAenderungen.datum));
+}
+
+/** Was sich seit diesem Zeitpunkt an bestehenden Einheiten geaendert hat, das Neueste zuerst. */
+export async function aenderungenSeit(userId: string, seit: Date, hoechstens = 60): Promise<PlanAenderung[]> {
+  return db
+    .select()
+    .from(planAenderungen)
+    .where(and(eq(planAenderungen.userId, userId), gte(planAenderungen.createdAt, seit), ne(planAenderungen.art, "neu")))
+    .orderBy(desc(planAenderungen.createdAt), asc(planAenderungen.datum))
+    .limit(hoechstens);
 }
 
 export async function alsGemeldetMarkieren(userId: string, ids: readonly string[]): Promise<void> {

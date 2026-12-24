@@ -39,6 +39,7 @@ import { QUELLE_ONBOARDING } from "./einrichtenGesundheit";
 import { vorname as vornameAus } from "./vorname";
 import { berechneTrainingsRealitaet } from "./trainingsRealitaet";
 import { LAST_ZEILEN } from "./trainingLoad";
+import { antwortZuerst } from "./antwortZuerst";
 
 export const WILLKOMMEN_ART = "willkommen";
 export const WILLKOMMEN_SCHLUESSEL = "einmal";
@@ -269,6 +270,7 @@ export async function sendeWillkommen(userId: string, vorname: string): Promise<
   // Persistieren, dann zustellen. Ein Fehler beim Speichern ist ein Fehler
   // beim Speichern — die Reservierung bleibt, ein zweiter Klick schickt nicht
   // nochmal.
+  await antwortZuerst(userId);
   try {
     await addCoachMessage(userId, "assistant", text);
   } catch (err) {

@@ -329,7 +329,7 @@ export function mcpWerkzeuge(): McpWerkzeug[] {
     ausDemCoach("edit_planned_workouts", {
       title: "Trainingsplan ändern",
       description:
-        "Einzelne Tage im Sniixx-Trainingsplan ändern, sofort wirksam, beliebig viele in einem Aufruf. move für Uhrzeit, Tagesabschnitt oder anderen Tag (die Einheit bleibt erhalten); set nur, wenn inhaltlich etwas anderes dastehen soll (braucht title und detail, dazu watchEligible und watchSport für die Uhr); clear leert einen Tag; mark bewertet einen vergangenen Tag (erledigt, ausgefallen, teilweise); unpin löst eine Abmachung. set, move und clear nur ab heute, mark nur für Vergangenes. Eine harte Einheit (Schwelle, HIT) braucht arbeitMin. Die Antwort enthält den neuen Stand und die Hinweise der Plan-Prüfung (Abstand harter Tage, Kraft je Woche, Abmachungen) — gib sie dem Athleten weiter.",
+        "Einzelne Tage im Sniixx-Trainingsplan ändern, sofort wirksam, beliebig viele in einem Aufruf. move für Uhrzeit, Tagesabschnitt oder anderen Tag (die Einheit bleibt erhalten); set nur, wenn inhaltlich etwas anderes dastehen soll (braucht title und detail, dazu watchEligible und watchSport für die Uhr); clear leert einen Tag; mark bewertet einen vergangenen Tag (erledigt, ausgefallen, teilweise); pin hält eine Einheit fest, wie sie dasteht; unpin löst eine Abmachung. set, move und clear nur ab heute, mark nur für Vergangenes. Eine harte Einheit (Schwelle, HIT) braucht arbeitMin. Die Antwort enthält den neuen Stand und die Hinweise der Plan-Prüfung (Abstand harter Tage, Kraft je Woche, Abmachungen) — gib sie dem Athleten weiter.",
       scope: SCHREIBEN,
       destructive: true,
       idempotent: false,

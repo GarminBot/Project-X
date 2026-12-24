@@ -8,7 +8,8 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { linkCodes } from "@/db/schema";
-import { istSchnellKandidat, leseKurzbefehl, schnellAntwort, type SchnellZusatz } from "./engines/quickReply";
+import { istSchnellKandidat, leseKurzbefehl, nachBeschwerdeGefragt, schnellAntwort, wartetAufAntwort, type SchnellZusatz } from "./engines/quickReply";
+import { angebotUnerledigt, fadenStandAus, gespraechsFaden, renderFaden } from "./engines/gespraechsFaden";
 import { beantworteBewertung } from "./bewertungAntwort";
 import { beantworteFahrtagFrage } from "./fahrtagAntwort";
 import { beantworteEssplanFrage } from "./essplanFrageAntwort";
@@ -57,6 +58,7 @@ import {
 import { mitBeilagen } from "./chatMarker";
 import { neuErzeugen, notfassung } from "./ausgabeFilter";
 import { pruefeAussagen } from "./aussagenPruefung";
+import { planWarumText } from "./planWarum";
 import { mitQuelle, tagesQuelle } from "./coachQuelle";
 import { ohneAussagen } from "./engines/aussagen";
 import { begrenzeVerlauf, toAlternatingMessages } from "./conversation";
@@ -90,6 +92,7 @@ import { mastersRahmenAusProfil, vo2maxPflichtAus } from "./masters";
 import type { Level, Sport } from "./framework";
 import type { CoachTurnLog } from "@/db/schema";
 import { shiftIsoDate, todayIsoIn, todayIsoZurich, todayRangeZurich } from "./time";
+import { offeneZusagen } from "./zusagen";
 import { ladeKrankheitsVorgeschichte } from "./krankheitLaden";
 import { normalisiereBeschwerden } from "./beschwerden";
 import { wiedereinstiegAus } from "./wiedereinstieg";
@@ -167,10 +170,16 @@ async function beantworteOhneModell(userId: string, userText: string): Promise<s
   try {
     const state = await loadAthleteState(userId);
     // Die letzte Coach-Nachricht entscheidet, ob eine blanke Zahl ein RPE ist.
-    const letzte = (await getCoachMessages(userId, 2, 10)).filter((m) => m.role === "assistant").at(-1)?.content ?? "";
+    const zeilen = await getCoachMessages(userId, 2, 10);
+    const letzte = zeilen.filter((m) => m.role === "assistant").at(-1)?.content ?? "";
+    // Und ob etwas offen steht, entscheidet, ob ein "ja" eine Quittung ist (R-139).
+    //
     // Was nur ein Befehl braucht, wird nur fuer ihn geladen: der Essplan steht
     // nicht im Athletenzustand, und jede andere Schnellantwort kaeme ohne aus.
-    const zusatz: SchnellZusatz = {};
+    const zusatz: SchnellZusatz = {
+      wartet: wartetAufAntwort(zeilen, fadenStandAus(state.activities, state.healthDays)),
+      beschwerdeOffen: nachBeschwerdeGefragt(zeilen),
+    };
     if (leseKurzbefehl(userText) === "essplan") zusatz.essplan = await ladeAktuellenEssplan(userId, state.today);
     const antwort = schnellAntwort(userText, state, letzte, zusatz);
     if (!antwort) return null;
@@ -492,6 +501,13 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   // den das Modell tatsaechlich gelesen hat — nicht die Bausteine, aus denen
   // er entstanden ist. Das waere eine Behauptung darueber.
   const planTageImKontext = plan.length + (roughPlan?.length ?? 0);
+  // Worauf sich eine kurze Nachricht bezieht (R-138): die letzte Nachricht des Coachs, die offene
+  // Frage, das offene Angebot. Steht direkt vor seiner Nachricht, hinter allen Cache-Grenzen.
+  const jetztIst = new Date();
+  const faden = gespraechsFaden(rawHistory, jetztIst, fadenStandAus(activities, healthDays));
+  const fadenText = renderFaden(faden, jetztIst, profile.timezone, offeneZusagen({ regeln: profile.trainingSkeleton?.festeRegeln, nachrichten: geplant, einheiten: plan }, profile.timezone, jetztIst));
+  // «Warum ist der Donnerstag anders?»: die Antwort kommt aus dem Aenderungsprotokoll (R-145).
+  const warumText = await planWarumText(userId, userText);
   const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster, fluechtigOut: ernaehrungOut, essplan });
   const chatMessages: Anthropic.MessageParam[] = [
     {
@@ -549,6 +565,8 @@ ${ernaehrungOut.text}</jetzt>` },
           source: { type: "base64" as const, media_type: img.mediaType, data: img.data },
         })),
         ...(images.length > 0 && bildHinweis ? [{ type: "text" as const, text: bildHinweis }] : []),
+        ...(warumText ? [{ type: "text" as const, text: warumText }] : []),
+        ...(fadenText ? [{ type: "text" as const, text: fadenText }] : []),
         { type: "text" as const, text: newestUserText || "(ohne Text)" },
         // Laenge und "nichts anhaengen" zuletzt — siehe schlussErinnerung.
         { type: "text" as const, text: schlussErinnerung(stilFuer(profile).length) },
@@ -800,19 +818,22 @@ ${ernaehrungOut.text}</jetzt>` },
       // Und was der Coach ueber den Athleten BEHAUPTET (23.12.2026, lib/aussagenPruefung.ts): "du hast
       // 3/10 gemeldet" nur mit einer Zahl von ihm (R-146), "12 Tage in Folge" und "93 Min Longrun am
       // Sonntag" nur aus den Aufzeichnungen (R-153).
-      const aussagen = nachgefasst ? null : await pruefeAussagen(userId, rundenText, userText);
-      if (!nachgefasst && (planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe || aussagen)) {
+      const aussagen = nachgefasst ? null : await pruefeAussagen(userId, rundenText, userText, werkzeugErgebnisse);
+      // Und ein ANGENOMMENES ANGEBOT (R-139): "Soll ich sie auf die Uhr senden?" — "Ja" — "Mach ich."
+      // ohne Werkzeug. Das Modell fuehrt aus, der Code prueft, ob dafuer etwas lief.
+      const angebot = nachgefasst ? null : angebotUnerledigt({ faden, athletenText: userText, antwortText: rundenText, gelaufeneWerkzeuge: turnLog.tools });
+      if (!nachgefasst && (angebot || planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe || aussagen)) {
         nachgefasst = true;
         // += statt =: eine Runde, die eine gerissene Frist schon dazugab,
         // darf das Nachfassen nicht wieder wegnehmen.
         extraRunden += 1;
         turnLog.nachgefasst = true;
-        turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen });
+        turnLog.nachfassGrund = nachfassGrund({ angebot, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen });
         vorNachfassen = notfassung(rundenText, userText);
         werkzeugeBeimHinweis = turnLog.tools.length;
         currentMessages = appendUserNote(
           [...currentMessages, { role: "assistant", content: msg.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
-          nachfassNotiz({ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen }),
+          nachfassNotiz({ angebot, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen }),
         );
         continue;
       }
@@ -966,7 +987,7 @@ ${ernaehrungOut.text}</jetzt>` },
   // behoben worden.
   reply = notfassung(reply, userText);
   // Steht die falsche Behauptung auch jetzt noch da (zweite Fassung, Rueckfall, Abschluss), faellt der Satz weg.
-  const falsch = await pruefeAussagen(userId, reply, userText);
+  const falsch = await pruefeAussagen(userId, reply, userText, werkzeugErgebnisse);
   if (falsch) reply = ohneAussagen(reply, falsch);
   // Auch hier NIE leer bleiben — aber ehrlich statt beschwichtigend: das
   // frühere "Alles klar." liess den Athleten glauben, seine Anweisung sei
