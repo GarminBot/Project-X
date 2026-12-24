@@ -36,6 +36,8 @@ import { nachreichenFaellig, nachreichText } from "./nachtNachreichen";
 import { MANUAL_SOURCE } from "./sourcePriority";
 import { APPLE_HEALTH_QUELLE } from "./syncAnstoss";
 import { pruefeSyncAnstoss } from "./syncAnstossLauf";
+import { ladeErholung } from "./erholungLaden";
+import { erholungText } from "./readiness";
 import { pruefeKorrektur, nachKorrektur } from "./schlafKorrektur";
 import { coachQuelle, mitQuelle } from "./coachQuelle";
 import { ladeEngineSettings } from "./engines/settings";
@@ -560,21 +562,25 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
   // Ohne Modellaufruf: der Inhalt steht fest (alter Wert, neuer Wert,
   // Differenz), da gibt es nichts zu formulieren, nur eine Zahl
   // richtigzustellen.
-  const korrektur = pruefeKorrektur({
+  const korrekturLage = {
     gemeldet: profile.wakeState?.gemeldetStunden,
     aktuell: heutigerWert?.sleepHours,
     status: heutigerWert?.sleepStatus,
     briefingGesendet: profile.morningBriefingLastSentDate === todayIso,
     schonKorrigiert: profile.wakeState?.korrekturGesendet === true,
     alarmGesendet: await hatHeuteSchlafAlarm(userId, todayIso),
-  });
+  };
+  const korrektur = pruefeKorrektur(korrekturLage);
   out.korrekturGrund = korrektur.grund;
   if (korrektur.faellig && korrektur.text) {
     const key = `schlaf-korrektur-${todayIso}`;
     if (await claimNotification(userId, "schlaf-korrektur", key)) {
       try {
         const wege = await zustellwege(userId);
-        const text = mitQuelle(korrektur.text, coachQuelle({ tage: [{ source: heutigerWert?.quellen.sleepHours ?? "", sleepHours: heutigerWert?.sleepHours }] }));
+        // Was der neue Wert fuer heute heisst, sagt nur seine eigene Erholung (R-142). Ohne sie bleibt es bei der Zahl.
+        const e = await ladeErholung(userId, { zone: profile.timezone ?? null }).catch(() => null);
+        const erholung = e?.erholung.datum === todayIso ? erholungText(e.erholung) : null;
+        const text = mitQuelle(pruefeKorrektur({ ...korrekturLage, erholung }).text ?? korrektur.text, coachQuelle({ tage: [{ source: heutigerWert?.quellen.sleepHours ?? "", sleepHours: heutigerWert?.sleepHours }] }));
         await antwortZuerst(userId);
         const r = await zustellen(wege, text, "Schlaf-Korrektur");
         if (r.ok) {

@@ -1450,7 +1450,9 @@ export const ESSPLAN_SCHEMA = {
 // schreibt, steht woertlich auf der Seite und in der Mail. Ein Prompt in
 // "ae/oe/ue" zieht erfahrungsgemaess eine Antwort in "Fruehstueck" nach sich.
 export const ESSPLAN_SYSTEM = [
-  "Du bist Sporternährungsberater und schreibst einen praktischen 7-Tage-Ernährungsplan für EINEN Athleten. Schreib Deutsch mit echten Umlauten (ä, ö, ü), aber immer «ss» statt «ß» — er liest in der Schweiz.",
+  // Nicht der ganze Kern-Prompt der anderen Schreiber (R-141): 70'000 Zeichen ueber Gespraech und
+  // Werkzeuge fuer eine Tabelle. Was davon hier zaehlt, steht bei FOKUS; den Rest prueft lib/essplanErstellen.ts.
+  "Du bist der Coach dieses Athleten und schreibst ihm einen praktischen 7-Tage-Ernährungsplan. Schreib Deutsch mit echten Umlauten (ä, ö, ü), aber immer «ss» statt «ß» — er liest in der Schweiz.",
   "",
   "GRUNDLAGE: sein Ziel, seine Körperdaten, sein Training dieser sieben Tage, seine Essensvorlieben, Allergien, sein Budget und seine verfügbare Kochzeit — alles steht unten.",
   "",
@@ -1499,7 +1501,7 @@ export const ESSPLAN_SYSTEM = [
   "EINKAUFSLISTE: alles für die sieben Tage — für eine Person, ausser <haushalt> nennt mehr, dann für alle zusammen. Nach Kategorien (z.B. Gemüse & Früchte, Brot & Getreide, Milchprodukte & Eier oder die passenden Alternativen, Proteinquellen, Vorrat, Tiefkühl). Jede Zutat über ALLE Tage zusammengezählt: vier Frühstücke mit je 300 ml Milch sind 1.2 l, nicht 300 ml.",
   "MEHRERE PERSONEN (nur wenn <haushalt> es sagt): die Gerichte bleiben auf den Athleten abgestimmt — portion und proteinG gelten für IHN, die anderen essen dieselben Gerichte mit. In fuerAlle stehen die Mengen der Mahlzeit für alle zusammen: ungefähr seine Mengen mal die Personenzahl, in Alltagsmengen gerundet. Ohne <haushalt> ist fuerAlle immer null.",
   "TIPPS: höchstens drei kurze, praktische Hinweise (Vorkochen, Aufbewahren, Tausch-Optionen) — keine Wiederholung der Regeln.",
-  "FOKUS je Tag: ein Satz, worauf es ankommt, mit Bezug auf sein Training («Morgen Longrun: heute Abend die grosse Portion Pasta»).",
+  "FOKUS je Tag: ein Satz, worauf es beim Essen ankommt, mit Bezug auf sein Training («Morgen Longrun: heute Abend die grosse Portion Pasta»). In Fokus und Tipps nur Essen und Trinken: kein Rat zu Schlaf, Erholung oder Training, keine Messwerte von ihm.",
 ].join("\n");
 
 /**
@@ -1577,6 +1579,12 @@ export function literText(minMl: number | null, maxMl: number | null): string | 
   return `${l(minMl)}–${l(maxMl)} l`;
 }
 
+/** Was aus dem Gespraech der letzten Tage in den Plan gehoert (R-141, 24.12.2026). */
+const GESPRAECH_IM_PLAN =
+  "Aus dem Gespräch zählt für diesen Plan nur, was ER zu Essen, Kochen, Einkaufen oder Abwesenheit an diesen sieben Tagen sagt; die neuere Aussage gilt. " +
+  "Isst er einmal auswärts, heisst das Gericht dieser Mahlzeit «Auswärts essen», mit geschätztem Protein und zubereitung «ohne_kochen», und auf der Einkaufsliste steht dafür nichts. " +
+  "Alles andere aus dem Gespräch erwähnst du nicht.";
+
 /** Die Anfrage an das Modell (ohne Athletenkontext, der kommt davor). */
 export function baueAnfrage(p: {
   start: string;
@@ -1587,6 +1595,8 @@ export function baueAnfrage(p: {
   nachbessern?: string[];
   /** <abwechslung> und <vorwochen> aus lib/essplanVielfalt.ts (abwechslungBlock). */
   abwechslung?: string;
+  /** <letzte_wortwechsel> aus lib/proaktivVerlauf.ts, oder leer. */
+  gespraech?: string;
 }): string {
   const g = p.grundlage;
   const zeilen = [
@@ -1637,6 +1647,7 @@ export function baueAnfrage(p: {
       : "",
     kochweiseBlock(kochweiseVon(v)),
     p.abwechslung?.trim() ?? "",
+    p.gespraech?.trim() ? `${p.gespraech.trim()}\n${GESPRAECH_IM_PLAN}` : "",
     p.anweisung?.trim() ? `<wunsch>\n${p.anweisung.trim().slice(0, MAX_WUNSCH_IM_PLAN)}\n</wunsch>` : "",
     p.nachbessern && p.nachbessern.length > 0
       ? `<nachbessern>\nDer erste Entwurf verstiess dagegen — diesmal NICHT:\n${p.nachbessern.map((x) => `- ${x}`).join("\n")}\n</nachbessern>`

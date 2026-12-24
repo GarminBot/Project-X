@@ -425,6 +425,23 @@ test("Im Kontext des Coachs steht nie die Bereitschaft der Uhr; auf seine Frage 
   assert.match(await jetzt("Wie ist meine Bereitschaft?"), /Bereitschaft 23\/100, Stufe niedrig, noch 11 h Erholungszeit/, "auf seine Frage");
 });
 
+test("Aendert sich der Schlafwert nach dem Bericht, stehen in der Korrektur die Zahl und seine Erholung, kein Urteil (R-142)", async () => {
+  const { ladeErholung } = await import("../lib/erholungLaden.ts");
+  const { erholungText } = await import("../lib/readiness.ts");
+  const { id, heute } = await konto({ heuteNacht: FERTIG() });
+  await db
+    .update(athleteProfiles)
+    .set({ morningBriefingLastSentDate: heute, wakeState: { date: heute, sleepHours: 5.2, sleepStatus: "enhanced_confirmed_final", seenAt: vorStunden(1).toISOString(), gemeldetStunden: 5.2 } })
+    .where(eq(athleteProfiles.userId, id));
+  const erholung = erholungText((await ladeErholung(id)).erholung);
+  assert.match(erholung, /^Erholung \d+\/100 \(/);
+  const out = await runDueProactiveWork(id);
+  assert.equal(out.korrektur, "gesendet", JSON.stringify(out));
+  assert.deepEqual(telegram.filter((t) => t.startsWith("Kurze Korrektur")), [
+    `Kurze Korrektur: heute Morgen hatte ich nur einen Teil-Scan — deine Uhr hatte noch nicht fertig synchronisiert. Statt 5.2 h waren es 7.6 h Schlaf. Mit dem neuen Wert: ${erholung}. Dein Training für heute bleibt, wie es ist.\n\nMit Daten von Garmin-Geräten`,
+  ]);
+});
+
 test("Nachgereicht wird mit der Quelle jedes Werts: Schlaf aus Apple Health, Ruhepuls von der Garmin-Uhr", async () => {
   const { id, heute } = await konto();
   await db.update(athleteProfiles).set({ morningBriefingLastSentDate: heute, wakeState: { date: heute, ohneNacht: true } }).where(eq(athleteProfiles.userId, id));

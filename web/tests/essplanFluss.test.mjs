@@ -213,6 +213,68 @@ test("Ein fehlender Tag im ersten Entwurf wird nachgebessert, nicht still versch
   assert.equal((await plaene(id))[0].inhalt.tage.length, 7);
 });
 
+// «Ein Coach in allen Nachrichten» (R-141, 24.12.2026) gilt auch fuer den Essensplan.
+test("Der Plan kennt das Gespraech der letzten vier Tage: auswaerts essen zaehlt in keiner Regel", async () => {
+  const id = await konto();
+  const vor = (tage, role, content) => ({ userId: id, role, content, createdAt: new Date(Date.now() - tage * 86_400_000) });
+  await db.insert(coachMessages).values([
+    vor(6, "user", "Am liebsten hätte ich mal wieder Raclette."),
+    vor(1.1, "assistant", "Morgen steht der lockere Lauf."),
+    vor(1, "user", "Diese Woche bin ich vier Abende bei Freunden zum Essen."),
+  ]);
+  anfragen = [];
+  antworten = [planJson({ abende: ["Auswärts essen", "Auswärts essen", "Auswaerts essen (bei Freunden)", "Auswärts essen", ...ABENDE.slice(4)] })];
+  const r = await erstelleEssplan(id, { start: heute, quelle: "automatisch" });
+  assert.ok(r.ok, r.grund);
+  assert.deepEqual(r.weich, [], "viermal auswaerts ist keine Wiederholung");
+  assert.equal(anfragen.length, 1);
+  const nutzer = anfragen[0].messages.filter((m) => m.role === "user").map((m) => (typeof m.content === "string" ? m.content : m.content.map((c) => c.text).join("\n"))).join("\n");
+  assert.match(nutzer, /<letzte_wortwechsel>[\s\S]*Du: Morgen steht der lockere Lauf\.\n\[[^\]]+\] Er: Diese Woche bin ich vier Abende bei Freunden zum Essen\.\n<\/letzte_wortwechsel>\nAus dem Gespräch zählt/);
+  assert.doesNotMatch(nutzer, /Raclette/, "aelter als vier Tage");
+
+  // Ohne Gespraech steht auch der Auftrag dazu nicht da.
+  anfragen = [];
+  antworten = [planJson()];
+  await erstelleEssplan(await konto(), { start: heute, quelle: "seite" });
+  assert.doesNotMatch(text(anfragen[0]), /letzte_wortwechsel|Auswärts essen/);
+});
+
+test("Fremde Schriftzeichen im Entwurf: neu schreiben, nie speichern (R-154)", async () => {
+  const id = await konto();
+  const verdorben = JSON.parse(planJson());
+  verdorben.tage[2].fokus = "Nachschub direkt nach dem Rad, damit beide Einheiten今天 gut gehen.";
+  anfragen = [];
+  antworten = [JSON.stringify(verdorben), planJson()];
+  const r = await erstelleEssplan(id, { start: heute, quelle: "automatisch" });
+  assert.ok(r.ok, r.grund);
+  assert.match(text(anfragen[1]), /<nachbessern>[\s\S]*fremden Schrift/);
+  assert.doesNotMatch(JSON.stringify((await plaene(id))[0].inhalt), /今/);
+
+  // Beide verdorben: kein Plan, und der Grund steht ohne Technik da.
+  const zweites = await konto();
+  antworten = [JSON.stringify(verdorben), JSON.stringify(verdorben)];
+  const nichts = await erstelleEssplan(zweites, { start: heute, quelle: "automatisch", versuch: 1 });
+  assert.deepEqual([nichts.ok, nichts.grund], [false, "Der Entwurf war nicht lesbar."]);
+  assert.equal((await plaene(zweites)).length, 0);
+});
+
+test("Tagesfokus und Tipps handeln vom Essen: ein Rat zum Schlaf faellt weg, ohne zweiten Entwurf (R-151)", async () => {
+  const id = await konto();
+  const entwurf = JSON.parse(planJson());
+  entwurf.tage[0].fokus = "Mittag kohlenhydratreich, nach dem Training vollständige Mahlzeit, früh ins Bett.";
+  entwurf.tage[1].fokus = "Früh ins Bett.";
+  entwurf.tipps = ["Sonntag Reis vorkochen.", "Früh ins Bett."];
+  anfragen = [];
+  antworten = [JSON.stringify(entwurf)];
+  const r = await erstelleEssplan(id, { start: heute, quelle: "automatisch" });
+  assert.ok(r.ok, r.grund);
+  assert.equal(anfragen.length, 1);
+  const [zeile] = await plaene(id);
+  assert.equal(zeile.inhalt.tage[0].fokus, "Mittag kohlenhydratreich, nach dem Training vollständige Mahlzeit.");
+  assert.equal(zeile.inhalt.tage[1].fokus, "");
+  assert.deepEqual(zeile.inhalt.tipps, ["Sonntag Reis vorkochen."]);
+});
+
 // Fynn, 26.10.2026: "die menüs vom menü plan sind immer sehr sehr ähnlich".
 // Das Modell sah nie, was es letzte Woche geplant hatte (lib/essplanVielfalt.ts).
 test("Abwechslung: die Anfrage traegt Kuechen, Saison und die Gerichte der Vorwoche — wer drei davon wiederholt, bessert nach", async () => {
