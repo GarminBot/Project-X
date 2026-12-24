@@ -5592,3 +5592,12 @@ Fynn: «trainings auf die uhr, dort soll noch in die beschreibug des trainings d
 - **Geprüft:** volle Testreihe (8'492 Tests), `tsc`, ESLint, 27 Gegenproben, alle 187 Einheiten durchgerechnet ohne etwas zu senden (Beschreibung höchstens 885 Zeichen, Marker nie verloren), /plan am Handy und am Laptop im Browser, beide Vorschauen bei Vercel.
 - **Nebenbei:** `probezeitNachricht` wurde auf dem ausgelasteten Rechner rot, auch ohne diese Änderung. Der Versandweg lud erst mitten im Durchgang (435 Dateien) und brauchte dessen Frist von zehn Sekunden auf. Der Test lädt ihn jetzt vorher.
 - **Nicht verifiziert:** wie Garmin Connect die Abschnitte wirklich zeigt. Das sieht man erst, wenn eine Einheit mit dem neuen Text gesendet ist. Was schon auf der Uhr liegt, behält den alten Text, bis jemand «Erneut pushen» tippt.
+
+## 24.12.2026 — Die erste echte Aufzeichnung über den offiziellen Garmin-Weg (Zweig `uhr-abschnitte`)
+
+Fynns Lauf vom Morgen (3 × 13 × 30/15 Sekunden) ist die erste Einheit, die über die offizielle Schnittstelle kam. Uhrmodell, Zonen mit Grenzen, Strecke, Höhe, Sekundenkurve und Trainingseffekt stimmen, und die Runden entsprechen dem Training, das wir auf die Uhr geschickt haben. Zwei Fehler hat sie gezeigt:
+
+- **Nur 60 von rund 82 Runden waren gespeichert, die letzte Serie fehlte fast ganz.** Die Grenze stammte aus einer Zeit, in der nur an Kilometerrunden gedacht war. Sie liegt jetzt bei 200 (`MAX_RUNDEN` in `lib/corosFit.ts` und `lib/garminActivityDetail.ts`).
+- **Wer in der Pause steht, hatte ein Tempo von «390:37/km».** Unter 0,5 m/s gibt es jetzt keines, wie beim alten Weg schon immer.
+- **Nicht rückwirkend:** Diese eine Einheit behält ihre 60 Runden, denn die Originaldatei heben wir nicht auf. Ihre Sekundenkurve ist vollständig.
+- **Noch nicht belegt:** Kraftsätze aus einer echten Datei.
