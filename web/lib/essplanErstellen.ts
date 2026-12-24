@@ -42,6 +42,7 @@ import {
   baueAnfrage,
   ESSPLAN_SCHEMA,
   ESSPLAN_SYSTEM,
+  fokusAmRichtigenTag,
   kochweiseVon,
   leseEntwurf,
   offenerWunsch,
@@ -53,6 +54,7 @@ import {
   type Verstoss,
 } from "./essplan";
 import { abwechslungBlock, vielfaltBefunde } from "./essplanVielfalt";
+import { shiftIsoDate } from "./time";
 
 export type EssplanQuelle = "automatisch" | "seite" | "coach";
 
@@ -206,7 +208,11 @@ export async function erstelleEssplan(
       console.warn(`Essplan ${userId} mit ${model}: ${verdorben.grund}.`);
       continue;
     }
-    const inhalt = nurEssen(gelesen.inhalt);
+    const training = new Map(grundlage.tage.map((t) => [t.datum, t.training]));
+    const inhalt = nurEssen({
+      ...gelesen.inhalt,
+      tage: gelesen.inhalt.tage.map((t) => ({ ...t, fokus: fokusAmRichtigenTag(t.fokus, training.get(t.datum) ?? "", training.get(shiftIsoDate(t.datum, 1)) ?? "") })),
+    });
 
     const befunde = [
       ...verstoesse(inhalt, vorlieben),

@@ -1044,12 +1044,15 @@ function passt(m: Muster, wort: string): boolean {
   }
 }
 
+/** «Sag in der Kantine, dass du eine Nussallergie hast» nennt keine Nuss. */
+const LEIDEN = /allergi|unvertraeglich|intoleranz/;
+
 /** Das erste Wort eines Textes, das gegen die Regel verstoesst — oder null. */
 function treffer(regel: Regel, text: string): string | null {
   const ws = woerter(text);
   for (let i = 0; i < ws.length; i++) {
     const wort = ws[i];
-    if (FREI_ADJEKTIV.test(wort)) continue;
+    if (FREI_ADJEKTIV.test(wort) || LEIDEN.test(wort)) continue;
     if (regel.ausnahmen.some((x) => wort.includes(x))) continue;
     const vorher = i > 0 ? ws[i - 1] : "";
     if (vorher && (DAVOR_IMMER.includes(vorher) || regel.davor.some((d) => vorher.startsWith(d)) || regel.davorWort?.includes(vorher))) continue;
@@ -1310,6 +1313,21 @@ function kernwoerter(s: string): string[] {
 }
 
 /**
+ * «Morgen Longrun: …» am Tag des Longruns selbst: so stand es in 5 von 62 Plaenen. Nennt der Fokus das
+ * Training von heute und nicht das von morgen, heisst sein erstes Wort «Heute».
+ */
+export function fokusAmRichtigenTag(fokus: string, heute: string, morgen: string): string {
+  const m = /^morgen(?=\s)/i.exec(fokus);
+  if (!m) return fokus;
+  const genannt = kernwoerter(fokus.slice(m[0].length).split(/[:.–—]/)[0]);
+  const trifft = (training: string) => {
+    const titel = kernwoerter(training);
+    return genannt.filter((w) => titel.some((t) => t.includes(w) || w.includes(t))).length;
+  };
+  return trifft(heute) > trifft(morgen) ? `Heute${fokus.slice(m[0].length)}` : fokus;
+}
+
+/**
  * Steht diese Einheit fuer diesen Wettkampf? Ja, wenn mindestens zwei Drittel
  * der Kernwoerter seines Namens im Titel der Einheit stehen — auch als Teil
  * eines Wortes ("Hallwilerseelauf" deckt "Lauf um den Hallwilersee").
@@ -1496,12 +1514,12 @@ export const ESSPLAN_SYSTEM = [
   "- <abwechslung> nennt die Küchen dieser Woche und was Saison hat: aus jeder dieser Küchen mindestens ein Abendessen, die übrigen Abende frei. Die Gemüse und Früchte im Mittelpunkt kommen in der Woche vor, die übrigen aus der Saison nach Belieben. Ein <wunsch> geht vor.",
   "- Zutaten aus einem normalen Schweizer Supermarkt, auch für die fremden Küchen — nichts aus Spezialgeschäften. Schweizer Begriffe (Poulet, Rahm, Quark, Rüebli).",
   "- Budget und Kochzeit ernst nehmen: bei «knapp» Hülsenfrüchte, Haferflocken, saisonales Gemüse, Eigenmarken; bei «bis 15 Min.» nichts, was länger als 15 Minuten aktiv dauert — lieber vorkochen.",
-  "- Training: vor einer harten oder langen Einheit leicht verdauliche Kohlenhydrate (2-3 h vorher eine Mahlzeit, sonst ein Snack), danach Protein plus Kohlenhydrate. Im Feld zeitpunkt steht, wann eine Mahlzeit zum Training gehört.",
+  "- Training: vor einer harten oder langen Einheit leicht verdauliche Kohlenhydrate (2-3 h vorher eine Mahlzeit, sonst ein Snack), danach Protein plus Kohlenhydrate. Im Feld zeitpunkt steht, wann eine Mahlzeit zum Training gehört. Steht beim Training eine Uhrzeit, «morgens» oder «abends», richte dich danach.",
   "",
   "EINKAUFSLISTE: alles für die sieben Tage — für eine Person, ausser <haushalt> nennt mehr, dann für alle zusammen. Nach Kategorien (z.B. Gemüse & Früchte, Brot & Getreide, Milchprodukte & Eier oder die passenden Alternativen, Proteinquellen, Vorrat, Tiefkühl). Jede Zutat über ALLE Tage zusammengezählt: vier Frühstücke mit je 300 ml Milch sind 1.2 l, nicht 300 ml.",
   "MEHRERE PERSONEN (nur wenn <haushalt> es sagt): die Gerichte bleiben auf den Athleten abgestimmt — portion und proteinG gelten für IHN, die anderen essen dieselben Gerichte mit. In fuerAlle stehen die Mengen der Mahlzeit für alle zusammen: ungefähr seine Mengen mal die Personenzahl, in Alltagsmengen gerundet. Ohne <haushalt> ist fuerAlle immer null.",
   "TIPPS: höchstens drei kurze, praktische Hinweise (Vorkochen, Aufbewahren, Tausch-Optionen) — keine Wiederholung der Regeln.",
-  "FOKUS je Tag: ein Satz, worauf es beim Essen ankommt, mit Bezug auf sein Training («Morgen Longrun: heute Abend die grosse Portion Pasta»). In Fokus und Tipps nur Essen und Trinken: kein Rat zu Schlaf, Erholung oder Training, keine Messwerte von ihm.",
+  "FOKUS je Tag: ein Satz, worauf es beim Essen ankommt, mit Bezug auf sein Training («Heute Abend die grosse Portion Pasta: morgen ist der Longrun»). In Fokus und Tipps nur Essen und Trinken: kein Rat zu Schlaf, Erholung oder Training, keine Messwerte von ihm.",
 ].join("\n");
 
 /**

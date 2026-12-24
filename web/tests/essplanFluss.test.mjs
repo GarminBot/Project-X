@@ -275,6 +275,36 @@ test("Tagesfokus und Tipps handeln vom Essen: ein Rat zum Schlaf faellt weg, ohn
   assert.deepEqual(zeile.inhalt.tipps, ["Sonntag Reis vorkochen."]);
 });
 
+// Probe mit dem echten Modell, 24.12.2026: die Schwelle war um 17:30, und das Fruehstueck hiess «1–2 h vor
+// dem Lauf». Am selben Tag begann der Fokus mit «Morgen Schwelle».
+test("Der Essensplan kennt die Uhrzeit der Einheit und nennt den Tag beim richtigen Namen", async () => {
+  const id = await konto();
+  await db.insert(plannedWorkouts).values([
+    { userId: id, date: zeitraum[1], day: "X", title: "Schwelle 4x8 Min", sessionTyp: "schwelle", durationMin: 63, startTime: "17:30" },
+    { userId: id, date: zeitraum[2], day: "X", title: "Longrun", sessionTyp: "longrun", durationMin: 100, slot: "am" },
+    { userId: id, date: zeitraum[3], day: "X", title: "Kraft Rumpf", sessionTyp: "kraft", slot: "pm" },
+    { userId: id, date: zeitraum[4], day: "X", title: "Lockerer Lauf", sessionTyp: "z1z2", durationMin: 40 },
+    { userId: id, date: zeitraum[5], day: "X", title: "Beweglichkeit", sessionTyp: "mobility" },
+  ]);
+  const entwurf = JSON.parse(planJson());
+  entwurf.tage[1].fokus = "Morgen Schwelle 4×8 Min: mittags die grosse Portion Reis.";
+  entwurf.tage[2].fokus = "Morgen Longrun (100 Min): früh etwas Leichtes.";
+  entwurf.tage[3].fokus = "Morgen lockerer Lauf: heute normal essen.";
+  anfragen = [];
+  antworten = [JSON.stringify(entwurf)];
+  const r = await erstelleEssplan(id, { start: heute, quelle: "automatisch" });
+  assert.ok(r.ok, r.grund);
+  const text = JSON.stringify(anfragen[0]);
+  for (const s of ["Schwelle 4x8 Min (63 Min., 17:30 Uhr)", "Longrun (100 Min., morgens)", "Kraft Rumpf (abends)", "Lockerer Lauf (40 Min.)"]) assert.ok(text.includes(s), s);
+  assert.match(text, /Training: Beweglichkeit(?! \()/);
+  const [zeile] = await plaene(id);
+  assert.deepEqual(zeile.inhalt.tage.slice(1, 4).map((t) => t.fokus), [
+    "Heute Schwelle 4×8 Min: mittags die grosse Portion Reis.",
+    "Heute Longrun (100 Min): früh etwas Leichtes.",
+    "Morgen lockerer Lauf: heute normal essen.",
+  ]);
+});
+
 // Fynn, 26.10.2026: "die menüs vom menü plan sind immer sehr sehr ähnlich".
 // Das Modell sah nie, was es letzte Woche geplant hatte (lib/essplanVielfalt.ts).
 test("Abwechslung: die Anfrage traegt Kuechen, Saison und die Gerichte der Vorwoche — wer drei davon wiederholt, bessert nach", async () => {

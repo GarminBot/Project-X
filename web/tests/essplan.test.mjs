@@ -217,6 +217,8 @@ test("Nuesse: Baumnuesse, Mandeln, Pesto — Muskat, Kokos, Butternuss und Erdnu
   const v = { allergien: ["nuesse"] };
   verstoss(["Haselnüsse", "Baumnüsse", "Mandelmilch", "Cashewkerne", "Pesto", "Studentenfutter", "Pistazien"], v, "Nüsse");
   sauber(["Muskatnuss", "Kokosnuss", "Butternusskürbis", "Erdnüsse", "nussfreies Pesto", "Kokosflocken"], v);
+  sauber(["Sag in der Kantine, dass du eine Nussallergie hast", "Für Nussallergiker geeignet"], v);
+  assert.equal(hart("Trotz Nussallergie: Baumnüsse zum Müesli", v).length, 1, "die Nuss daneben zaehlt weiter");
   // Die Erdnuss hat ihre eigene Regel.
   verstoss(["Erdnussbutter", "Satay-Sauce"], { allergien: ["erdnuesse"] }, "Erdnüsse");
 });
@@ -616,4 +618,19 @@ test("Gespeicherte Trainingszeile: der doppelte Wettkampf faellt weg, alles ande
   const einmal = f("Backyard Ultra (Wettkampf, Prio C) (90 Min.) + Wettkampf: Backyard Ultra");
   assert.equal(einmal, "Backyard Ultra (Wettkampf, Prio C) (90 Min.)");
   assert.equal(f(einmal), einmal);
+});
+
+test("«Morgen» im Tagesfokus: nur, wenn das Training von heute gemeint ist, wird daraus «Heute»", () => {
+  const f = m.fokusAmRichtigenTag;
+  const [schwelle, lauf, ruhe] = ["Sub-Schwelle reduziert — 2×8 Min (50 Min.) + Kraft (30 Min., abends)", "Lockerer Lauf (60 Min.)", "Ruhetag"];
+  assert.equal(f("Morgen Sub-Schwelle 2×8 Min (reduziert): Frühstück leicht.", schwelle, lauf), "Heute Sub-Schwelle 2×8 Min (reduziert): Frühstück leicht.");
+  assert.equal(f("Morgen lockere Lauf-Einheit: danach ein Snack.", lauf, ""), "Heute lockere Lauf-Einheit: danach ein Snack.");
+  for (const [fokus, heute, morgen] of [
+    ["Morgen Sub-Schwelle 2×8 Min: heute Abend die grosse Portion.", lauf, schwelle],
+    ["Morgen lockerer Lauf: heute normal essen.", lauf, lauf],
+    ["Morgen ist frei: nach dem Lauf heute gut essen.", lauf, ruhe],
+    ["Morgens vor dem Lauf eine Banane: danach Quark.", lauf, ruhe],
+    ["Vor dem Lauf eine Banane, morgen ist Ruhetag.", lauf, ruhe],
+    ["", lauf, ruhe],
+  ]) assert.equal(f(fokus, heute, morgen), fokus, fokus);
 });
