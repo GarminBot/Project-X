@@ -1101,6 +1101,31 @@ test("setzeSperreDurch tut ohne Beschwerde nichts und ist nach einem Lauf fertig
   assert.deepEqual(await pflegeBeschwerden(id, { darfMelden: async () => true }), []);
 });
 
+test("im Protokoll steht der wahre Grund: offen «gemeldet», nach dem Abschluss die Rueckfaelle", { skip: !LOKAL }, async () => {
+  const { setzeSperreDurch } = await import("../lib/beschwerdenAblauf.ts");
+  const { ungemeldeteAenderungen } = await import("../lib/planProtokoll.ts");
+  const heute = todayIsoZurich();
+  const vor = (n) => shiftIsoDate(heute, -n);
+  const lauf = { action: "report", ort: "linke Wade", sportarten: ["lauf"], alltagSchmerzfrei: false };
+  const wiederFrei = { action: "update", alltagSchmerzfrei: true, belastungstestSchmerzfrei: true };
+  const nach = (schritte) => schritte.reduce((liste, [e, tag]) => { const r = wendeMeldungAn(liste, e, tag); assert.equal(r.ok, true, r.grund); return r.liste; }, null);
+  const zu = { action: "close", grund: "schmerzfrei" };
+  const gruendeNach = async (liste) => {
+    const id = await konto();
+    const tag = shiftIsoDate(heute, 1);
+    await repo.setPlannedWorkout(id, tag, { day: weekdayShortZurich(tag), title: "Intervalle im Lauf", detail: "6×800 m.", sessionTyp: "hit", durationMin: 40 });
+    await repo.aendereBeschwerden(id, () => ({ liste, ergebnis: null }));
+    assert.equal((await setzeSperreDurch(id, { ohneUhr: true })).ersetzt.length, 1);
+    return (await ungemeldeteAenderungen(id)).filter((a) => a.quelle === "beschwerde").map((a) => a.grund);
+  };
+  assert.deepEqual(await gruendeNach(nach([[lauf, heute]])), ["Du hast «linke Wade» gemeldet. Was das belastet, fällt vorerst weg."]);
+  const erledigt = nach([[lauf, vor(40)], [wiederFrei, vor(36)], [zu, vor(29)], [lauf, vor(26)], [wiederFrei, vor(22)], [zu, vor(15)], [lauf, vor(13)], [wiederFrei, vor(10)], [zu, vor(3)]]);
+  const [grund, ...mehr] = await gruendeNach(erledigt);
+  assert.equal(mehr.length, 0);
+  assert.match(grund, /^«linke Wade» kam innert acht Wochen zum zweiten Mal zurück \(am \d\d\.\d\d\. und am \d\d\.\d\d\.\)\. Harte Einheiten im Laufen/);
+  assert.doesNotMatch(grund, /gemeldet/);
+});
+
 test("planRefreshNeed: eine neue Beschwerde ist ein Ausloeser, eine schon eingeplante nicht", async () => {
   const { planRefreshNeed } = await import("../lib/plan.ts");
   const geplant = new Date("2026-11-14T10:00:00Z");
