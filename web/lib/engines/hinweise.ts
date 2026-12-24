@@ -47,9 +47,31 @@ type Thema = {
   nichtImSatz?: true;
   /** Kein Wochen-Hinweis: steht nur da, wenn sich am Plan etwas aendert. */
   nurBeiAenderung?: true;
+  /** Erst der ganze Satz ist der Hinweis, und er faellt ganz weg. */
+  ganzerSatz?: (satz: string) => boolean;
   /** Schreibt er davon, darf der Hinweis im Chat noch einmal kommen. */
   beiIhm: RegExp;
 };
+
+/** Form, Ermuedung und Last als Lage. «Ist das Ermüdung und kein Grund, langsamer zu treten» ist eine Anweisung. */
+const LAGE = /\b(?:die|der|deine[rn]?) (?:\w+ )?(?:form|ermuedung|last|belastung)\b|\bform (?:[-+−]?\d|(?:ist|liegt|steht|bei|mit)\b)|\b(?:last|belastung) (?:ist |bleibt |weiter )?unauffaellig\b/;
+const ALLES_BLEIBT =
+  /\bkein(?:en|erlei)? (?:grund|anlass)\b(?! (?:zur|zum|fuer)\b)|\bspricht (?:\w+ )?nichts\b|\bnichts (?:spricht|gekuerzt|gestrichen|zurueckzunehmen|zu (?:kuerzen|aendern|streichen|drehen))\b|\bbleib\w*\b[^.;:]{0,30}\b(?:wie (?:geplant|er|sie|es)|stehen|unveraendert|genau so)\b|\bwie geplant\b/;
+/** Eine Uhrzeit, eine Dauer, ein Umfang: dann sagt der Satz auch, was zu tun ist. */
+const VORGABE = /\d:\d\d|\d ?(?:°|(?:x|min\w*|km|h|std|stunden|w|watt|sek\w*|mal|bpm|grad)\b)/;
+/** «Genau wie geplant gelaufen, 43 TSS Belastung» ist ein Lob. */
+const GELAUFEN = /\b(?:war|waren|hast|habt|gelaufen|gefahren|absolviert|geschafft|erledigt|durchgezogen)\b/;
+/** «Form -8 und steigend — heute wird nichts gekürzt»: jeder Teil ist Lage oder «es bleibt», und mehr steht nicht da. */
+function begruendetBleibt(satz: string): boolean {
+  const teile = teileVon(ohneMarker(satz)).map((s) => klar(s.text));
+  return (
+    !VORGABE.test(klar(satz)) &&
+    !GELAUFEN.test(klar(satz)) &&
+    teile.some((t) => LAGE.test(t)) &&
+    teile.some((t) => ALLES_BLEIBT.test(t)) &&
+    teile.every((t) => LAGE.test(t) || ALLES_BLEIBT.test(t) || (woerter(t) < 6 && !EINHEIT.test(t)))
+  );
+}
 
 const THEMEN: readonly Thema[] = [
   {
@@ -110,6 +132,7 @@ const THEMEN: readonly Thema[] = [
       new RegExp(String.raw`\bschraube ich\b[^.;]{0,40}\b${NICHTS}\b[^.;]{0,20}\b(?:zurueck|hoch|runter)\b`),
       /\bkein(?:en|erlei)? (?:grund|anlass)\b[^.;]{0,30}\b(?:zurueck\w*|zu ?kuerzen|kuerzen|einzugreifen|eingreifen|streichen|aendern|reduzieren)\b/,
     ],
+    ganzerSatz: begruendetBleibt,
     nurGesund: true,
     beiIhm: /last|\bform\b|\bpensum|umfang|intensi|\bhart|\blocker|erhol|muede|kaputt|\bzu viel|\bzuviel|\bfit\b|steiger|verschaerf|streich|kuerz|trainier|\bplan\b|einheit/,
   },
@@ -165,7 +188,7 @@ const themenIm = (satz: string, themen: readonly Thema[] = THEMEN): Thema[] => {
   // Die Hand ist fast immer ein Mass fuers Essen: «eine Handfläche Protein».
   const n = klar(satz);
   const gesund = !GESUNDHEIT.test(n) && ![...koerperStellen(satz)].some((s) => s !== "hand");
-  return themen.filter((t) => (gesund || !t.nurGesund) && !(t.nichtImSatz && t.nicht?.test(n)) && teile.some((s) => trifft(t, s.text)));
+  return themen.filter((t) => (gesund || !t.nurGesund) && !(t.nichtImSatz && t.nicht?.test(n)) && (teile.some((s) => trifft(t, s.text)) || t.ganzerSatz?.(satz)));
 };
 const istFrage = (satz: string): boolean => /\?["»”“*_)\]\s]*$/.test(satz);
 
@@ -304,7 +327,7 @@ export function ohneHinweise(text: string, gesperrt: ReadonlySet<HinweisThema>):
     if (/^\s*\[\[/.test(satz) || istFrage(satz)) continue;
     const treffer = themenIm(satz, themen);
     if (treffer.length === 0) continue;
-    const neu = kuerzeSatz(satz, treffer);
+    const neu = treffer.some((t) => t.ganzerSatz?.(satz)) ? "" : kuerzeSatz(satz, treffer);
     gestrichen.unshift(...treffer.map((t) => ({ thema: t.thema, satz: satz.trim() })));
     aus = aus.slice(0, von) + neu + (neu ? aus.slice(bis) : aus.slice(bis).replace(/^[ \t]+/, ""));
   }

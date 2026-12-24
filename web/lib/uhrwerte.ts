@@ -9,6 +9,7 @@
 // Darum stehen sie in keinem Kontext mehr, sondern nur im Block hier, und nur in dem Zug, in dem er
 // fragt. Den fertigen Text prueft lib/engines/geraeteUrteil.ts. Rein, ohne Datenbank.
 
+import { saetzeMitStelle } from "./engines/aussagen";
 import { klar, ohneMarker } from "./engines/fragen";
 import type { GarminSnapshot } from "./garminMetrics";
 import { statusText } from "./garminStatus";
@@ -39,8 +40,6 @@ const GERAET_SAGT = new RegExp(
 );
 const UM_ERHOLUNG = /\berhol|bereit|belast|\blast\b|ausgeruht|ueberlast|unproduktiv|produktiv|pause\b|ruhetag|training|\bfit\b|muede/;
 
-/** Traegt die Nachricht des Coachs die Kennzeichnung? Dann darf er mit «Warum so tief?» nachfragen. */
-const GEKENNZEICHNET = /\bwert deine[rs] (?:uhr|rings?|bands?)\b/;
 /** Eine Nachfrage zu dieser Zahl, nicht die naechste Frage: «Was steht heute an?» ist keine. */
 const NACHFRAGE =
   /\b(?:warum|wieso|weshalb|woher|wert|werte|zahl|zahlen|tief\w*|hoch|hoeher\w*|niedrig\w*|abweich\w*|unterschied\w*|formel|stimmt|glaub\w*|vertrau\w*|verlass\w*)\b|\b(?:heisst|bedeutet|ist|sagt) das\b|\bdas (?:heisst|bedeutet|ist (?:gut|schlecht|schlimm|normal|viel|wenig))\b|^(?:und )?(?:gestern|vorgestern|morgen)\b/;
@@ -55,7 +54,7 @@ export function fragtNachUhrwert(text: string, vorher = "", bild = false): boole
   const n = klar(ohneMarker(text));
   if (ER_NENNT.test(n)) return true;
   if (GERAET_SAGT.test(n) && (UM_ERHOLUNG.test(n) || /^(?:und )?was (?:sagt|meint|zeigt)\b.{0,40}$/.test(n))) return true;
-  return n.includes("?") && n.length <= NACHFRAGE_ZEICHEN && NACHFRAGE.test(n) && GEKENNZEICHNET.test(klar(vorher));
+  return n.includes("?") && n.length <= NACHFRAGE_ZEICHEN && NACHFRAGE.test(n) && istGekennzeichnet(vorher);
 }
 
 // ── NENNT DER COACH EINEN? ──────────────────────────────────────────────────
@@ -77,7 +76,7 @@ const NENNUNG: readonly RegExp[] = [
   new RegExp(String.raw`\b${STUNDEN}[^.!?;\n]{0,20}\berholungs(?:bedarf|rest|stunden)\b|\berholungs(?:bedarf|rest|stunden)\b[^.!?;\n]{0,30}\b${STUNDEN}`),
   new RegExp(String.raw`\b${STUNDEN} (?:noch )?offene\w* erholung\b|\berholung\b[^.!?;\n]{0,30}\b${STUNDEN} (?:noch )?(?:offen|uebrig)\b|(?:^|[,:;(–—-] ?)erholung noch ${STUNDEN}`),
   /\b\w+ stunden erholungs(?:bedarf|rest)\b/,
-  new RegExp(String.raw`\b(?:uhr|garmin)\b[^.!?;\n]{0,60}\b${STUNDEN} [«"„]?(?:erholung|pause)\b|\b${STUNDEN} [«"„]?erholung(?:szeit)?\b[^.!?;\n]{0,50}\b(?:uhr|garmin)\b`),
+  new RegExp(String.raw`\b(?:uhr|garmin)\b[^.!?;\n]{0,60}\b${STUNDEN} [«"„]?(?:erholung(?:szeit)?|pause)\b|\b${STUNDEN} [«"„]?erholung(?:szeit)?\b[^.!?;\n]{0,50}\b(?:uhr|garmin)\b`),
   new RegExp(String.raw`\btrainings?[ -]?status\b[^.!?;\n]{0,30}\b${STATUSWORT}\b|\bhrv[ -]?status\b[^.!?;\n]{0,30}\b(?:${STUFE}|un)?(?:ausgeglichen|balanced?|unbalanced?|${STUFE})\b`),
   /\b(?:uhr|garmin)\b[^.!?;\n]{0,40}\bunausgeglichen\b|\bunausgeglichen\w* hrv\b|\bhrv\w*\b[^.!?;\n]{0,25}\bun(?:ausgeglichen\w*|balanced?)\b|\b(?:low|poor)_hrv\w*/,
   new RegExp(String.raw`\b(?:uhr|garmin|whoop|oura)\b[^.!?;\n]{0,20}\b(?:sieht dich|haelt dich|stuft dich|raet dir|empfiehlt)\b[^.!?;\n]{0,40}\b(?:bereit|erhol\w*|pause|ruhe|ruhetag|unproduktiv|ueberlast\w*)\b`),
@@ -97,8 +96,19 @@ export function uhrwertIm(satz: string): string | null {
   return null;
 }
 
-/** Steht die Kennzeichnung im Text? */
-export const istGekennzeichnet = (text: string): boolean => GEKENNZEICHNET.test(klar(text));
+const GEKENNZEICHNET = /\bwert deine[rs] (?:uhr|rings?|bands?)\b/;
+/** «Deine Uhr sagt 34», «laut Garmin 34 von 100»: im Satz mit der Zahl steht, woher sie kommt. */
+const GERAET_GENANNT = /\b(?:deine[rmn]?|dein|die|der|das|dem) (?:uhr|ring|band|geraet)\b|\b(?:garmin|whoop|oura|polar)\b/;
+/** Und warum seine eigene Erholung davon abweichen darf. */
+const WARUM_ANDERS =
+  /\beigene[nrm]? (?:formel|rechnung|berechnung|methode|skala)\b|\brechne[nt] (?:\w+ ){0,2}anders\b|\bandere[nrm]? (?:formel|rechnung|berechnung|methode|grundlage)\b|\b(?:zwei|verschiedene) (?:\w+ )?rechnungen\b/;
+
+/** Ist gesagt, dass die Zahl vom Geraet kommt? Mit den Worten «Wert deiner Uhr», oder gleichwertig samt dem Grund. */
+export const istGekennzeichnet = (text: string): boolean => {
+  if (GEKENNZEICHNET.test(klar(text))) return true;
+  const herkunft = saetzeMitStelle(text).map((s) => klar(ohneMarker(s.satz))).some((n) => GERAET_GENANNT.test(n) && /\d/.test(n));
+  return herkunft && WARUM_ANDERS.test(klar(ohneMarker(text)));
+};
 
 /** Was ein Live-Werkzeug sagt, wenn das Modell ein solches Urteil holt, ohne dass er danach fragte. */
 export const NUR_AUF_FRAGE =

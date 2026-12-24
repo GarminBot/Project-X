@@ -2,7 +2,7 @@
 // Ueber das echte Werkzeug: tests/planUmfang.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { anfrageUmfang, ausserhalb, genannteTage, nurFrage, willNichts } from "../lib/engines/anfrageUmfang.ts";
+import { anfrageUmfang, ausserhalb, genannteTage, nurFrage, ungenannt, willNichts } from "../lib/engines/anfrageUmfang.ts";
 import { erkennePlanAbsicht } from "../lib/engines/planAbsicht.ts";
 
 // Ein Donnerstag.
@@ -132,4 +132,75 @@ test("Der Verlauf: was er eben nannte, gilt weiter; ein Ja übernimmt, was der C
   assert.equal(aus("Ja", VELO, { coach }), true, "nur, was er vorschlug");
   // Nennt er selbst etwas anderes, gilt der Vorschlag nicht.
   assert.equal(aus("Verschieb lieber das Velo vom Mittwoch auf den Samstag", KRAFT, { coach }), true);
+});
+
+// ── EIN TAUSCH BEWEGT ZWEI ──────────────────────────────────────────────────
+
+const LONGRUN = { date: "2026-12-27", title: "Longrun", sessionTyp: "longrun", watchSport: "running" };
+const SA = { ...SCHWELLE, date: "2026-12-26", watchSport: "running" };
+const TAUSCH = (a, b) => [{ zeile: a, durch: b, nach: b.date }, { zeile: b, durch: a, nach: a.date }];
+const offen = (text, weichen, mehr) => ungenannt(umfang(text, mehr), weichen, HEUTE).map((w) => w.zeile.title);
+const BEIDE = TAUSCH(LONGRUN, SA);
+
+test("Von wem er bei einem Tausch nicht sprach", () => {
+  // Die Sportart allein genuegt nicht: der Longrun und die Schwelle sind beide ein Lauf.
+  for (const t of [
+    "Schieb den Longrun auf Samstag",
+    "Den langen Lauf lieber am Samstag",
+    "Verschieb den Longrun vom Sonntag auf den Samstag",
+    "Pass den Plan an: Longrun am Samstag",
+    "Ich bin am Sonntag in den Ferien, schieb den Longrun auf Samstag",
+    "Diese Woche den Longrun bitte am Samstag",
+  ]) assert.deepEqual(offen(t, BEIDE), ["Schwelle 3x8"], t);
+  assert.deepEqual(offen("Heute muss ich bis spät arbeiten, bitte verschieben", BEIDE), ["Longrun", "Schwelle 3x8"]);
+  assert.deepEqual(offen("Die schwere Einheit lieber am Sonntag", BEIDE), ["Longrun", "Schwelle 3x8"], "«schwer» ist nicht die Schwelle");
+  assert.deepEqual(offen("Ich drehe am Samstag eine Runde um den See", BEIDE), ["Longrun", "Schwelle 3x8"]);
+  for (const t of [
+    "Tausch Samstag und Sonntag",
+    "Samstag und Sonntag bitte umgekehrt",
+    "Longrun am Samstag, Schwelle am Sonntag",
+    "Den langen Lauf am Samstag und die Schwellenintervalle am Sonntag",
+  ]) assert.deepEqual(offen(t, BEIDE), [], t);
+  // Kraft und Lauf unterscheidet schon die Sportart, zwei Kraft-Einheiten nicht.
+  assert.deepEqual(offen("Schieb das Krafttraining auf Donnerstag", TAUSCH(KRAFT, LAUF)), ["Lockerer Lauf"]);
+  assert.deepEqual(offen("Laufen am Freitag, dafür am Donnerstag ins Gym", TAUSCH(KRAFT, LAUF)), []);
+  assert.deepEqual(offen("Schieb die Kraft auf Donnerstag", TAUSCH(KRAFT, { ...KRAFT, date: LAUF.date, title: "Kraft Rumpf" })).length, 2);
+  // Er ordnet den Plan neu, oder er ueberlaesst es dem Coach: dann darf sich mehr bewegen.
+  for (const t of ["Bitte die ganze Woche umplanen", "Schwelle heute nicht, kannst du alles um einen Tag verschieben?", "Ich bin ab Samstag in den Ferien", "Diese Woche habe ich am Samstag keine Zeit"]) assert.deepEqual(offen(t, BEIDE), [], t);
+});
+
+test("Nach der Rueckfrage zaehlt, worauf er antwortet", () => {
+  const davor = ["Schieb den Longrun auf Samstag"];
+  for (const coach of [
+    "Am Samstag steht die Schwelle. Soll ich sie auf den Sonntag legen, oder fällt sie weg?",
+    // Ohne ihren Namen: wuerde hier noch einmal gefragt, kaeme er nie ans Ziel.
+    "Dort steht schon eine harte Einheit, die müsste dann auf den Sonntag. Passt das?",
+  ]) for (const t of ["Ja", "Ja, auf den Sonntag", "Auf den Sonntag", "Lieber am Sonntag, aber kürzer", "👍"]) assert.deepEqual(offen(t, BEIDE, { davor, coach }), [], `${t} (${coach})`);
+  // Eine Nachricht des Coachs, die beide nur erwaehnt, ist keine Rueckfrage, und eine Frage zu etwas anderem auch nicht.
+  assert.deepEqual(offen(davor[0], BEIDE, { coach: "Am Samstag steht die Schwelle, am Sonntag der Longrun. Gut geschlafen?" }), ["Schwelle 3x8"]);
+  for (const coach of [
+    "Soll ich das Schwimmen von heute auf morgen verschieben?",
+    "Heute ist der Longrun die wichtigste Einheit, er fällt zuletzt. Trink genug. Wie schwer sind die Beine?",
+  ]) assert.deepEqual(offen(davor[0], BEIDE, { coach }), ["Schwelle 3x8"], coach);
+  // Zwei Nachrichten hintereinander sind eine Bitte. Was er vorher ueber die Schwelle schrieb, ist keine.
+  assert.deepEqual(offen("Also am Samstag den Longrun", BEIDE, { davor: ["Können wir die beiden tauschen?"] }), []);
+  assert.deepEqual(offen("Also am Samstag den Longrun", BEIDE, { seither: ["Die Schwelle passt mir am Sonntag besser"] }), []);
+  assert.deepEqual(offen(davor[0], BEIDE, { davor: ["Die Schwelle war gut"] }), ["Schwelle 3x8"]);
+});
+
+test("Faellt eine Einheit weg, damit eine andere Platz hat: dafuer braucht es sein Wort", () => {
+  const weg = [{ zeile: SA, durch: LONGRUN, nach: null }];
+  for (const t of [
+    "Schieb den Longrun auf Samstag",
+    "Longrun am Samstag statt Sonntag",
+    "Streich den Sonntag und leg den Longrun auf Samstag",
+    "Ich bin am Sonntag weg, schieb den Longrun auf Samstag",
+  ]) assert.deepEqual(offen(t, weg), ["Schwelle 3x8"], t);
+  for (const t of [
+    "Longrun am Samstag statt der Schwelle",
+    "Den Longrun auf Samstag, die Einheit dort kannst du streichen",
+    "Am Samstag stattdessen den Longrun",
+    "Ersetz den Samstag durch den Longrun",
+  ]) assert.deepEqual(offen(t, weg), [], t);
+  assert.deepEqual(offen("Sie fällt weg", weg, { davor: ["Schieb den Longrun auf Samstag"], coach: "Am Samstag steht die Schwelle. Tauschen wir, oder fällt sie weg?" }), []);
 });

@@ -150,8 +150,32 @@ export function tauschZiele<T extends PlanZeile>(zeilen: readonly T[], op: PlanO
   };
 }
 
+/** «Tausch», «umgekehrt», «dreh die beiden um», «die Plätze wechseln», «Samstag auf Sonntag und Sonntag auf Samstag». */
+const TAUSCH = [
+  /tausch|\bswitch|\bswap|\bumgekehrt\b|\banders ?(?:he)?rum\b|\bumdreh(?:en|e|t)?\b/i,
+  /\bdreh\w*\b[^.!?\n]{0,40}\bum\b(?= *(?:$|[.,;!?\n]|bitte\b|und\b))|\bpl(?:ä|ae)tze\b[^.!?\n]{0,20}\bwechs|\bwechs\w*\b[^.!?\n]{0,20}\bpl(?:ä|ae)tze\b/i,
+  /\b(\w+tag|mittwoch|heute|morgen)\b[^.!?\n]{0,40}\bauf (?:den )?(\w+tag|mittwoch|heute|morgen)\b[^.!?\n]{0,40}\b\2\b[^.!?\n]{0,40}\bauf (?:den )?\1\b/i,
+];
 /** Hat er selbst von einem Tausch gesprochen? Dann gelten zwei neu getippte Tage auch mit anderen Worten als Tausch. */
-export const verlangtTausch = (text: string | null | undefined): boolean => /tausch|\bswitch|\bswap/i.test(text ?? "");
+export const verlangtTausch = (text: string | null | undefined): boolean => TAUSCH.some((r) => r.test(text ?? ""));
+
+/** `zeile` muss von ihrem Tag, weil `durch` in diesem Aufruf dorthin kommt. `nach`: ihr neuer Tag, null = sie faellt weg. */
+export type Weicht<T> = { zeile: T; durch: T; nach: string | null };
+
+/**
+ * Welche Einheiten weichen einer anderen? Verglichen wird der Plan vor und nach dem Aufruf: ob das
+ * Modell tauscht, raeumt und verschiebt oder zwei Tage neu tippt, ist dasselbe. Der Wechsel zwischen
+ * Morgen und Abend desselben Tags zaehlt nicht.
+ */
+export function verdraengt<T extends PlanZeile>(vorher: readonly T[], nachher: readonly PlanZeile[]): Weicht<T>[] {
+  const stehtAm = (z: PlanZeile, tag: string) => nachher.some((x) => x.date === tag && steht(x) && titelNaehe(x.title, z.title) === 1);
+  const fort = vorher.filter((z) => steht(z) && !stehtAm(z, z.date));
+  return fort.flatMap((zeile) => {
+    const durch = fort.find((y) => y.date !== zeile.date && stehtAm(y, zeile.date));
+    const neu = nachher.find((x) => x.date !== zeile.date && steht(x) && titelNaehe(x.title, zeile.title) === 1 && !vorher.some((v) => v.date === x.date && steht(v) && titelNaehe(v.title, x.title) === 1));
+    return durch ? [{ zeile, durch, nach: neu?.date ?? null }] : [];
+  });
+}
 
 // ── DIE REIHENFOLGE IM AUFRUF ───────────────────────────────────────────────
 

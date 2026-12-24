@@ -77,7 +77,8 @@ export async function kennzeichnungFehlt(text: string, lade: () => Promise<Gerae
   if (!saetzeMitStelle(text).some((s) => uhrwertIm(s.satz))) return null;
   const stand = await lade();
   const eigen = eigenerStand(stand);
-  const nenntEigene = !eigen || new RegExp(String.raw`\berholung\b[^.!?;\n]{0,40}\b${Math.round(stand.erholung.score)}\b`).test(klar(ohneMarker(text)));
+  const zahl = Math.round(stand.erholung.score);
+  const nenntEigene = !eigen || new RegExp(String.raw`\berholung\b[^.!?;\n]{0,40}\b${zahl}\b|\b${zahl} ?(?:/ ?|von )100\b`).test(klar(ohneMarker(text)));
   return istGekennzeichnet(text) && nenntEigene ? null : uhrwertNachsatz(stand.geraet, eigen);
 }
 

@@ -3,7 +3,7 @@
 // dieselben Faelle in tests/planUmfang.test.mjs (F-18, F-19).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { aufgeloest, gleicherAufbau, imWegText, ordneOperationen, platzAm, platzFuerVerschiebung, tauschZiele, uhrzeitAmPlatz, verlangtTausch } from "../lib/planTausch.ts";
+import { aufgeloest, gleicherAufbau, imWegText, ordneOperationen, platzAm, platzFuerVerschiebung, tauschZiele, uhrzeitAmPlatz, verdraengt, verlangtTausch } from "../lib/planTausch.ts";
 import { abmachungenImWeg, beruehrteTage, spieleDurch, varianten } from "../lib/planAenderung.ts";
 
 const HEUTE = "2026-11-02"; // Montag
@@ -241,7 +241,33 @@ test("Zwei neu getippte Tage, die nur den Inhalt des anderen wiederholen, sind e
   // Verschoben und der alte Tag mit der anderen Einheit belegt: dasselbe.
   assert.deepEqual(form(ordneOperationen([{ action: "move", date: T(1), toDate: T(3) }, lang], zeilen)), ["swap 03 05"]);
   assert.equal(verlangtTausch("Kannst du Dienstag und Donnerstag tauschen?"), true);
-  assert.equal(verlangtTausch("Verschieb den Longrun auf Sonntag"), false);
+  for (const t of ["Montag und Mittwoch bitte umgekehrt", "Dreh die beiden Tage um", "Können die zwei die Plätze wechseln?", "Dreh Samstag und Sonntag um, bitte", "Samstag auf Sonntag und den Sonntag auf den Samstag"]) assert.equal(verlangtTausch(t), true, t);
+  for (const t of ["Verschieb den Longrun auf Sonntag", "Verschieb Samstag auf Sonntag und Montag auf Dienstag", "Dreh das Tempo etwas runter", "Ich drehe am Samstag eine Runde um den See", "Wir haben zwei Plätze im Kurs", "Sind das Umdrehungen?"]) assert.equal(verlangtTausch(t), false, t);
+});
+
+test("Welche Einheit einer anderen weicht: auf jedem Weg, den das Modell nehmen kann", () => {
+  const [a, b, ruhe] = [z(1, "Schwelle 3x8"), z(3, "Longrun"), z(4, "Ruhetag", { sessionTyp: "ruhe" })];
+  const wer = (ops, zeilen = [a, b, ruhe]) => verdraengt(zeilen, spieleDurch(zeilen, ordneOperationen(ops, zeilen), HEUTE)).map((w) => [w.zeile.title, w.durch.title, w.nach]);
+  const neu = (n, x) => ({ action: "set", date: T(n), title: x.title, detail: `${x.detail} Angepasst.`, durationMin: 50, arbeitMin: 24 });
+  const beide = [["Schwelle 3x8", "Longrun", T(3)], ["Longrun", "Schwelle 3x8", T(1)]];
+  assert.deepEqual(wer([{ action: "swap", date: T(1), toDate: T(3) }]), beide);
+  assert.deepEqual(wer([neu(1, b), neu(3, a)]), beide, "zwei neu getippte Tage");
+  assert.deepEqual(wer([{ action: "clear", date: T(1) }, { action: "move", date: T(3), toDate: T(1) }]), [["Schwelle 3x8", "Longrun", null]]);
+  assert.deepEqual(wer([neu(1, b), { action: "clear", date: T(3) }]), [["Schwelle 3x8", "Longrun", null]]);
+  // Eine Kette: der Longrun geht einen Tag weiter, damit die Schwelle Platz hat.
+  assert.deepEqual(wer([{ action: "move", date: T(3), toDate: T(4) }, { action: "move", date: T(1), toDate: T(3) }]), [["Longrun", "Schwelle 3x8", T(4)]]);
+  // Nichts weicht: mit einem Ruhetag getauscht, gestrichen, angepasst, ersetzt oder Morgen und Abend gewechselt.
+  for (const ops of [
+    [{ action: "swap", date: T(1), toDate: T(4) }],
+    [{ action: "clear", date: T(1) }],
+    [neu(1, { ...a, title: "Schwelle 3x10" })],
+    [neu(1, z(1, "Mobility"))],
+    [{ action: "clear", date: T(1) }, { action: "clear", date: T(3) }],
+    [{ action: "move", date: T(3), toDate: T(1) }],
+  ]) assert.deepEqual(wer(ops), [], JSON.stringify(ops));
+  assert.deepEqual(wer([{ action: "swap", date: T(1), toDate: T(1) }], [z(1, "Lauf", { slot: "am" }), z(1, "Kraft", { slot: "pm" })]), []);
+  const dazu = [z(1, "Lauf", { slot: "am" }), b];
+  assert.deepEqual(wer([{ action: "move", date: T(3), toDate: T(1), toSlot: "pm" }], dazu), [], "beide haben Platz am selben Tag");
 });
 
 // ── EINZELNE FELDER (F-18) ──────────────────────────────────────────────────

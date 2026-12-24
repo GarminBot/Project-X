@@ -92,6 +92,7 @@ test("erkannt wird das Urteil des Geraets, in den Worten, die der Coach benutzt"
     "Deine Uhr führt die HRV noch als unausgeglichen.",
     "Die Uhr empfiehlt dir heute Ruhe.",
     "Dein Recovery Score liegt bei 35%.",
+    "Deine Uhr hängt dir noch 31 Stunden Erholungszeit an.",
   ])
     assert.ok(uhrwertIm(satz), satz);
 });
@@ -129,6 +130,7 @@ test("er fragt danach: beim Namen, nach dem, was die Uhr sagt, oder als Nachfrag
     assert.equal(fragtNachUhrwert(t, "Morgen läufst du 45 Minuten locker."), false, `${t} (nach etwas anderem)`);
   }
   for (const t of ["Was steht heute an?", "Kann ich morgen schwimmen?", "Ok danke"]) assert.equal(fragtNachUhrwert(t, vorher), false, t);
+  assert.equal(fragtNachUhrwert("Warum so tief?", "Deine Uhr zeigt eine Bereitschaft von 12/100. Sie rechnet nach einer eigenen Formel."), true, "auch nach der Kennzeichnung mit anderen Worten");
 });
 
 // ── Der fertige Satz ────────────────────────────────────────────────────────
@@ -168,6 +170,18 @@ test("die Kennzeichnung haengt der Code an, einmal, vor den Knoepfen und in den 
   assert.match(await mitKennzeichnung(wert, STAND({ erholung: { ...WERT(0), hasData: false, wartet: true } })), /hat heute noch keinen Wert\.$/);
   const fertig = "Readiness 12 ist der Wert deiner Uhr, deine Erholung liegt bei 82/100.";
   assert.equal(await mitKennzeichnung(fertig, STAND()), fertig, "schon gesagt");
+  // Mit anderen Worten gesagt ist auch gesagt: der Satz des Codes stuende sonst doppelt da.
+  for (const t of [
+    "Deine Uhr zeigt eine Bereitschaft von 12/100, Stufe niedrig. Deine Erholung liegt bei 82/100. Die Uhr rechnet nach einer eigenen Formel.",
+    "Deine Uhr sagt **12/100**, Stufe niedrig, und rechnet noch rund 31 Stunden Erholungszeit. Meine eigene Erholung aus deinen Werten liegt bei 82/100. Der Unterschied kommt daher, dass die Uhr nach ihrer eigenen Formel rechnet und den Trainingsstatus «Formerhalt» mit einbezieht.",
+    "**12 von 100**, Stufe niedrig, deine Uhr hängt dir dazu noch 31 Stunden Erholungszeit an und nennt deinen Trainingsstatus Formerhalt. Meine Rechnung aus deinen Daten kommt auf **82 von 100**. Dein Gerät rechnet nach einer eigenen Formel.",
+    "Laut deiner Uhr liegt die Readiness bei 12. Deine Erholung rechnen wir anders, sie steht bei 82/100: das sind zwei verschiedene Rechnungen.",
+  ]) assert.equal(await mitKennzeichnung(t, STAND()), t, t);
+  for (const t of [
+    "Deine Uhr zeigt eine Bereitschaft von 12/100. Deine Erholung liegt bei 82/100.",
+    "Die Bereitschaft liegt bei 12/100. Deine Erholung liegt bei 82/100, das sind zwei Rechnungen.",
+    "Deine Uhr zeigt eine Bereitschaft von 12/100, sie rechnet nach einer eigenen Formel.",
+  ]) assert.match(await mitKennzeichnung(t, STAND()), /Das ist der Wert deiner Uhr\./, `${t} (es fehlt der Grund, die Herkunft oder der eigene Stand)`);
   const halb = "Readiness 12 ist der Wert deiner Uhr.";
   assert.match(await mitKennzeichnung(halb, STAND()), /von deiner Erholung 82\/100 \(Bereit\) abweichen/, "gekennzeichnet, aber ohne den eigenen Stand daneben");
   let gelesen = 0;

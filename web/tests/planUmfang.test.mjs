@@ -51,6 +51,7 @@ const inhalt = ({ title, detail, durationMin, arbeitMin, sessionTyp, startTime, 
 const protokoll = async (id) =>
   (await db.select().from(schema.planAenderungen).where(eq(schema.planAenderungen.userId, id))).map((p) => ({ art: p.art, date: p.datum }));
 
+const amTagText = (n) => `am ${weekdayShortZurich(T(n))}`;
 const SCHRITTE = [{ type: "warmup", durationSec: 600 }, { type: "interval", durationSec: 480 }];
 const SCHWELLE = {
   sessionTyp: "schwelle", arbeitMin: 24, durationMin: 65, startTime: "18:15",
@@ -136,6 +137,41 @@ for (const [wie, ops] of [
     assert.deepEqual([...new Set((await protokoll(id)).map((p) => p.art))], ["verschoben"]);
   });
 }
+
+test("«Schieb den Longrun auf Samstag», und dort steht die Schwelle: zuerst die Frage, auf seine Antwort der Tausch", { skip: !LOKAL }, async () => {
+  const auf = (n) => `auf ${weekdayShortZurich(T(n))}`;
+  const bitte = `Schieb den Longrun ${auf(2)}`;
+  const tausch = { action: "swap", date: T(4), toDate: T(2) };
+  const wege = {
+    tauschen: [tausch],
+    "räumen und verschieben": [{ action: "clear", date: T(2) }, { action: "move", date: T(4), toDate: T(2) }],
+    "neu tippen": [{ action: "set", date: T(2), title: "Longrun", detail: "95 Min ruhig.", sessionTyp: "z1z2", durationMin: 95 }, { action: "clear", date: T(4) }],
+  };
+  for (const [wie, ops] of Object.entries(wege)) {
+    const id = await konto();
+    await sae(id, 2, "Schwelle 3x8", SCHWELLE);
+    await sae(id, 4, "Longrun", { durationMin: 100 });
+    const vorher = await lies(id);
+    const antwort = await fuehre(id, ops, bitte);
+    assert.deepEqual(await lies(id), vorher, wie);
+    assert.equal(antwort.split('"Schwelle 3x8" (').length, 2, `einmal gesagt genuegt: ${antwort}`);
+    assert.ok(antwort.startsWith("Nichts geändert") && antwort.includes(`"Schwelle 3x8" (${T(2)}) müsste für "Longrun" weichen und ${wie === "tauschen" ? `käme auf den ${T(4)}` : "fiele weg"}. Davon hat er nicht gesprochen.`), antwort);
+    await repo.addCoachMessage(id, "user", bitte);
+    await repo.addCoachMessage(id, "assistant", `Dort steht die Schwelle. Soll ich sie ${auf(4)} legen, oder fällt sie diese Woche weg?`);
+    assert.match(await fuehre(id, ops, wie === "tauschen" ? `Ja, ${auf(4)}` : "Sie fällt weg"), /^Direkt im Trainingsplan geändert/);
+    assert.deepEqual([(await amTag(id, 2)).map((w) => w.title), (await amTag(id, 4)).map((w) => w.title)], [["Longrun"], [wie === "tauschen" ? "Schwelle 3x8" : "Ruhetag"]], wie);
+  }
+  // Was er daneben verlangt hat, geht durch. Ohne seine Worte (automatische Runde, KI-App) haelt nichts auf.
+  const id = await konto();
+  await sae(id, 1, "Lockerer Lauf", { durationMin: 60 });
+  await sae(id, 2, "Schwelle 3x8", SCHWELLE);
+  await sae(id, 4, "Longrun", { durationMin: 100 });
+  const beides = await fuehre(id, [{ action: "edit", date: T(1), durationMin: 40 }, tausch], `Mach den lockeren Lauf ${amTagText(1)} kürzer, 40 Minuten, und schieb den Longrun ${auf(2)}`);
+  assert.match(beides, /^Direkt im Trainingsplan geändert/);
+  assert.match(beides, /müsste für "Longrun" weichen/);
+  assert.deepEqual([(await amTag(id, 1))[0].durationMin, (await amTag(id, 2))[0].title], [40, "Schwelle 3x8"]);
+  assert.match(await fuehre(id, [tausch]), /Getauscht/);
+});
 
 test("Ein Tausch gelingt ganz oder gar nicht", { skip: !LOKAL }, async () => {
   const id = await konto();
@@ -251,7 +287,6 @@ test("«Verschieb sie jede Woche»: gespeichert ist nur dieses Datum, und das Er
 
 // ── NUR, WONACH ER GEFRAGT HAT ──────────────────────────────────────────────
 
-const amTagText = (n) => `am ${weekdayShortZurich(T(n))}`;
 const LOCKER = (n) => ({ action: "set", date: T(n), title: "Lockerer Lauf", detail: "40 Min ruhig.", sessionTyp: "z1z2", durationMin: 40 });
 
 test("F-18: aendert das Modell nebenbei einen Tag, den er nicht genannt hat, bleibt der stehen", { skip: !LOKAL }, async () => {

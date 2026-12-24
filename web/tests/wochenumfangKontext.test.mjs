@@ -91,7 +91,7 @@ test("Die Plan-Pruefung: ein Befund fuer den Coach, und die alte Volumen-Pruefun
   assert.equal(umfang[0].stufe, "warnung");
   assert.equal(athletenZeile(umfang[0]), null, "zu viel fuehrt zur Neuplanung, nicht zu einem Hinweis an den Athleten");
   assert.deepEqual(befunde.filter((b) => b.art === "volumen"), [], "eine Zahl gegen einen Schnitt, nicht zwei");
-  // Ohne den Umfang (Chat) bleibt die alte Pruefung.
+  // Ohne den Umfang bleibt die alte Pruefung. Der Chat zeigt sie nicht (tests/planBefundeKontext).
   const chat = pruefePlan(zuViel, LEER, baue({ ohneVergangen: true }).kontext);
   assert.deepEqual(chat.filter((b) => b.art === "umfang"), []);
   assert.equal(chat.filter((b) => b.art === "volumen").length, 1);

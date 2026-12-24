@@ -84,6 +84,27 @@ test("Die Lastpruefung steht nur da, wenn sich am Plan etwas aendert", () => {
   assert.deepEqual(sperre(bleibt, { geaendert: true }), [], "das Planwerkzeug lief in dieser Antwort");
 });
 
+test("Eine Lage, die nur begruendet, dass alles bleibt, faellt als ganzer Satz weg", () => {
+  const PLAN = "Heute stehen 45 Minuten lockerer Lauf an, flach und ruhig.";
+  for (const s of [
+    "Form -8 mit steigender Richtung, Belastung unauffällig — heute wird nichts gekürzt.",
+    "Dass deine Form gerade im Minus liegt, ist im Aufbau normal und kein Grund, an der Einheit zu drehen — die bleibt, wie sie ist.",
+    "Der Tag steht auf Grün — an der Last gibt es nichts zu drehen, also laufen beide Einheiten wie geplant.",
+    "Aus den Zahlen spricht nichts dagegen: die Form liegt bei 6, der Plan bleibt heute, wie er ist.",
+  ]) {
+    assert.deepEqual(sperre(`${PLAN} ${s}`), ["last"], s);
+    assert.equal(durchs(`${PLAN} ${s}`), PLAN, s);
+  }
+  for (const [s, was] of [
+    ["Bei Form 6 spricht nichts gegen den vollen Tag: um 19:30 das freiwillige Spiel, davor läufst du wie geplant ein.", "nennt, was zu tun ist"],
+    ["Die Einheit ist genau wie geplant gelaufen, die Belastung passt.", "ein Lob"],
+    ["Steigt der Puls gegen Ende, ist das Ermüdung und kein Grund, langsamer zu treten.", "Ausfuehrung"],
+    ["Die Form ist stabil — der Test zeigt deshalb deinen heutigen Stand, das ist normal und kein Grund zur Sorge.", "Beruhigung"],
+    ["Die Form ist leicht negativ, also bleibt die Einheit stehen — und gleichmässig pro Wiederholung ist heute das Kunststück.", "sagt noch etwas anderes"],
+  ]) assert.deepEqual(sperre(`${PLAN} ${s}`), [], `${was}: ${s}`);
+  assert.deepEqual(sperre("Ich habe den Longrun auf 80 Minuten gekürzt. Die Form liegt bei -20 und fällt, der Rest bleibt wie geplant."), [], "der Grund gehoert zur Aenderung");
+});
+
 test("Die Notiz im Kontext gibt die Floskel nicht vor", () => {
   // Zwei Tage tiefe HRV, sonst alles ruhig: Stufe «beobachten», der Plan bleibt.
   const days = Array.from({ length: 62 }, (_, i) => ({ date: `2026-06-${String((i % 28) + 1).padStart(2, "0")}`, hrv: i < 2 ? 40 : 60 + (i % 3), restingHr: 48 + (i % 2), restingHrMethod: "RHR_DEVICE", sleepHours: 7.5, sleepStatus: null }));

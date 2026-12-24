@@ -41,8 +41,8 @@ import { listeAusEingabe } from "./werkzeugListe";
 import { ladeKrankheitsLage } from "./krankheitLaden";
 import { bausteinVerstoss, normalisiereBeschwerden, sperreAus, sperrVerstoss, type Sperre } from "./beschwerden";
 import { krankheitsVerstoss } from "./krankheitSperre";
-import { abmachungenImWeg, genanntText, quelleDerOperation, quelleDerVerschiebung, wiederholungsEintraege, type PlanZeile } from "./planAenderung";
-import { aufgeloest, imWegText, nenne, ordneOperationen, platzFuerVerschiebung, steht, tauschZiele, uhrzeitAmPlatz, verlangtTausch } from "./planTausch";
+import { abmachungenImWeg, genanntText, quelleDerOperation, quelleDerVerschiebung, spieleDurch, wiederholungsEintraege, type PlanZeile } from "./planAenderung";
+import { aufgeloest, imWegText, nenne, ordneOperationen, platzFuerVerschiebung, steht, tauschZiele, uhrzeitAmPlatz, verdraengt, verlangtTausch } from "./planTausch";
 import { mitPlanProtokoll, vermerkeKonflikt } from "./planProtokoll";
 import {
   deletePlannedWorkoutsById,
@@ -92,6 +92,7 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
     "WANN WELCHE AKTION: 'move' fuer Uhrzeit, Tagesabschnitt oder anderen Tag — also \"leg das Training auf den Abend\", " +
     "\"mach 16 Uhr\", \"schieb den Longrun auf Sonntag\": die Einheit bleibt mit Titel, Dauer und Uhr-Tauglichkeit erhalten. " +
     "'swap', wenn zwei Tage oder zwei Einheiten die Plaetze tauschen (\"tausch Dienstag und Donnerstag\"): beide bleiben Wort fuer Wort, tipp sie nie neu. " +
+    "Will er nur EINE Einheit umlegen und am neuen Tag steht schon eine, frag ihn zuerst, was mit der anderen werden soll. " +
     "'edit' fuer einzelne Angaben einer bestehenden Einheit (kuerzer, andere Zielgroesse, neue Beschreibung): nur die mitgegebenen Felder aendern sich, der Rest bleibt. " +
     "'set' NUR, wenn an dem Tag eine ANDERE Einheit stehen soll — es ueberschreibt alles " +
     "und braucht deshalb title und detail; bei 'set' watchEligible+watchSport mitgeben, sonst faellt die Einheit von der Uhr. " +
@@ -102,7 +103,7 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
     "'mark' nur fuer vergangene Tage (erledigt/ausgefallen/teilweise mit Grund) — sonst zaehlt jede Bewegung an dem Tag als erledigt. Alles andere ist fuer die Vergangenheit gesperrt. " +
     "REGELN (Referenzdokument): harte Einheiten nie an aufeinanderfolgenden Tagen; nach einer harten Einheit 48h bis zur naechsten harten; " +
     "zwei Einheiten am selben Tag nur mit slot am/pm und mind. 6h Abstand, Prioritaets-Einheit zuerst, nie fuer Einsteiger; " +
-    "ein verschobener Longrun verdraengt keine Schluesseleinheit, sondern tauscht mit einer lockeren ('swap'); " +
+    "ein verschobener Longrun verdraengt keine Schluesseleinheit, sondern tauscht mit einer lockeren ('swap', nach seinem Ja); " +
     "Wochenvolumen hoechstens +10% gegenueber der Vorwoche. Bist du unsicher, hol den Abschnitt mit consult_framework.",
   input_schema: {
     type: "object",
@@ -275,8 +276,10 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
     results.push(`${op.date}: "${op.startTime}" ist keine lesbare Uhrzeit (erwartet HH:MM) — Zeit nicht gesetzt.`);
     return { ...op, startTime: undefined };
   });
-  const tage = lesbar.length > 1 ? [...new Set(lesbar.flatMap((o) => [o.date?.trim(), o.toDate?.trim()]).filter((d): d is string => !!d && isValidIsoDate(d)))] : [];
-  const operations = ordneOperationen(lesbar, (await Promise.all(tage.map((d) => ladeTag(userId, d)))).flat(), verlangtTausch(athletenText));
+  const tage = [...new Set(lesbar.flatMap((o) => [o.date?.trim(), o.toDate?.trim()]).filter((d): d is string => !!d && isValidIsoDate(d)))];
+  /** Was an den Tagen dieses Aufrufs steht, bevor etwas geschrieben ist. */
+  const stehtDort = (await Promise.all(tage.map((d) => ladeTag(userId, d)))).flat();
+  const operations = ordneOperationen(lesbar, stehtDort, verlangtTausch(athletenText));
 
   // Wird nach der Schleife ausgewertet: mindestens eine uhr-taugliche
   // Einheit im 7-Tage-Fenster gesetzt -> Auto-Push anstossen (falls aktiv).
@@ -450,18 +453,19 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
   // Was die Gesundheit sperrt, faellt vorher heraus und nennt seinen eigenen Weg (Stand nachfuehren).
   // Davor faellt heraus, wonach er nicht gefragt hat (R-148, lib/engines/anfrageUmfang.ts).
   const nichtGefragt = await umfangsWaechter(userId, athletenText);
+  const weichen = verdraengt(stehtDort, spieleDurch(stehtDort, operations, todayIsoZurich()));
   const ueberDieBitteHinaus = async (op: Operation): Promise<string | null> => {
     const [date, ziel] = [op.date?.trim(), op.toDate?.trim()];
     if (!["set", "edit", "clear", "move", "swap"].includes(op.action ?? "") || !date || !isValidIsoDate(date)) return null;
-    const dort = [...(await ladeTag(userId, date)).filter((z) => !op.slot || (z.slot ?? "ganztags") === "ganztags" || z.slot === op.slot), ...(ziel && ziel !== date && isValidIsoDate(ziel) ? await ladeTag(userId, ziel) : [])];
+    const dort = stehtDort.filter((z) => (z.date === date && (!op.slot || (z.slot ?? "ganztags") === "ganztags" || z.slot === op.slot)) || (z.date === ziel && ziel !== date));
     const neu = op.title?.trim() ? [{ date, title: op.title, sessionTyp: op.sessionTyp, watchSport: op.watchSport }] : [];
-    return nichtGefragt({ date, toDate: ziel, einheiten: [...dort, ...neu], vomCoach: op.vereinbart === false, aufWunsch: op.aufWunsch });
+    return nichtGefragt({ date, toDate: ziel, einheiten: [...dort, ...neu], weicht: weichen.filter((w) => [w.zeile.date, w.durch.date].some((d) => d === date || d === ziel)), vomCoach: op.vereinbart === false, aufWunsch: op.aufWunsch });
   };
   const erlaubt: Operation[] = [];
   for (const op of operations) {
     const gesperrt = (await ueberDieBitteHinaus(op)) ?? (await gesundheitsSperre(op));
-    if (gesperrt) results.push(gesperrt);
-    else erlaubt.push(op);
+    if (!gesperrt) erlaubt.push(op);
+    else if (!results.includes(gesperrt)) results.push(gesperrt);
   }
   const { pruefeAenderung } = await import("./planAenderungNetz");
   const { ablehnung, genannt } = await pruefeAenderung(userId, erlaubt, todayIsoZurich(), athletenText);

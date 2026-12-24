@@ -6,6 +6,8 @@
 // 2. «Ändere noch nichts, sag mir zuerst, was du anpassen würdest»: der Plan war danach umgebaut.
 // 3. Eine Bitte zu einem Tag liess den ganzen Plan neu schreiben (update_training_plan).
 // 4. «Warum habe ich keine Longruns?»: statt einer Antwort stand ein Longrun im Plan (R-152).
+// 5. «Schieb den Longrun auf Samstag»: dort stand die Schwelle. Der Coach tauschte beide und schrieb
+//    danach selbst, der Sonntag sei dafuer der schlechteste Platz. Gefragt hat er nicht.
 //
 // ── LIEBER ZU WENIG ALS FALSCH AUFHALTEN ───────────────────────────────────
 // Aufgehalten wird nur, was sicher ist: er nennt einen Tag oder eine Einheit, und die Aenderung
@@ -15,8 +17,9 @@
 // Gemessen an 2184 echten Nachrichten. Rein, ohne Datenbank.
 
 import { sportFamilie, type SportFamilie } from "../sportFamilie";
+import { verlangtTausch } from "../planTausch";
 import { shiftIsoDate } from "../time";
-import { normalisiere } from "./aussagen";
+import { normalisiere, saetzeMitStelle } from "./aussagen";
 
 export type Umfang = {
   /** Er will ausdruecklich (noch) keine Aenderung: dieser Aufruf schreibt nichts. */
@@ -27,6 +30,10 @@ export type Umfang = {
   ganz: boolean;
   /** Nur diese Tage und Einheiten. null, wenn er nichts Bestimmtes nennt oder `ganz` gilt. */
   nur: { tage: ReadonlySet<string>; familien: ReadonlySet<SportFamilie>; worte: ReadonlySet<string> } | null;
+  /** Er spricht von einem Tausch, oder er antwortet auf die Frage, was mit einer Einheit werden soll. */
+  tausch: boolean;
+  /** Was er gerade sagt. Stimmt er dem Coach zu, auch dessen Nachricht. */
+  jetzt: string;
 };
 
 const WOCHENTAGE = ["so", "mo", "di", "mi", "do", "fr", "sa"];
@@ -84,11 +91,16 @@ function genannteEinheiten(text: string): { familien: Set<SportFamilie>; worte: 
   return { familien, worte: new Set([...normalisiere(text).matchAll(EINHEIT)].flatMap(([w]) => worteIn(w))) };
 }
 
+/** Er will den Plan neu geordnet haben: dann darf sich darin alles bewegen. */
+const UMPLANEN = [
+  /\b(?:umplan\w*|neu(?:er|en)? plan\w*|plan\w* neu|umbau\w*|ueberarbeit\w*)\b/,
+  /\b(?:ganze[rnms]?|restliche[rnms]?|gesamte[rnms]?|komplette?[rnms]?) (?:\w+ )?(?:plan|woche|trainingsplan|planung)\b/,
+  /\balle[sn]?\b.{0,40}\b(?:\w*schieb\w*|rutsch\w*|verleg\w*)\b|\b(?:\w*schieb\w*|rutsch\w*|verleg\w*)\b.{0,30}\balle[sn]?\b/,
+];
 /** Er meint mehr als einen Tag: die Woche, eine Zeitspanne, etwas Dauerhaftes, oder es geht um seine Gesundheit. */
 const GANZER_PLAN = [
-  /\b(?:umplan\w*|neu(?:er|en)? plan\w*|plan\w* neu|umbau\w*|ueberarbeit\w*)\b/,
+  ...UMPLANEN,
   /\bplan\w*\b.{0,40}\b(?:anpass\w*|aender\w*|umstell\w*|um)\b|\b(?:pass|aender\w*|stell)\b.{0,30}\bplan\w*\b/,
-  /\b(?:ganze[rnms]?|restliche[rnms]?|gesamte[rnms]?|komplette?[rnms]?) (?:\w+ )?(?:plan|woche|trainingsplan|planung)\b/,
   /\b(?:diese[rn]?|naechste[rn]?|kommende[rn]?|jede[rn]?|pro|der|die|ganze[rn]?|letzte[rn]?|eine[rn]?|zwei|drei|vier|\d+) wochen?\b/,
   // Wochenstunden, Doppeltage, eine Vorbereitung: das trifft immer mehrere Tage.
   /\b(?:[4-9]|[12]\d)(?:[.,]\d)? ?(?:h|std|stunden)\b|\bdoppel(?:tag|einheit)\w*\b|\b(?:bereite?|vorbereit\w*|normalen? plan)\b/,
@@ -134,14 +146,23 @@ export const nurFrage = (text: string): boolean => {
 /** Hat er eben davor um etwas gebeten? Dann ist «Warum steht da noch …?» die Erinnerung daran. */
 const batEben = (davor: readonly string[]): boolean => davor.some((t) => !nurFrage(t) && (MEHR_ALS_FRAGE.some((r) => r.test(normalisiere(t))) || AUFTRAG.test(normalisiere(t))));
 
+/** «Dort steht die Schwelle, die müsste auf den Sonntag. Passt das?» Was er danach schreibt, ist die Antwort. */
+const WOHIN =
+  /\b(?:\w*tausch\w*|rutsch\w*|\w*schieb\w*|\w*schoben|verleg\w*|umleg\w*|streich\w*|gestrichen|wegf\w*|weglass\w*|faellt|ausfall\w*|woanders\w*|weich\w*|platz)\b|\bauf (?:den )?(?:\w+tag|mittwoch|morgen|uebermorgen)\b/;
+/** Die Frage selbst oder der Satz daneben: im Morgenbericht steht oft irgendwo ein «fällt» und am Ende eine Frage. */
+const fragtWohin = (coach: string): boolean => {
+  const saetze = saetzeMitStelle(coach).map((s) => normalisiere(s.satz));
+  return saetze.some((s, i) => s.includes("?") && saetze.slice(Math.max(0, i - 1), i + 2).some((x) => WOHIN.test(x)));
+};
 /** «Ja», «ok, aber Kraft lieber am Freitag»: er antwortet auf den Vorschlag des Coachs. */
 const ZUSTIMMUNG = /^\W*(?:ja+|jo+|jep|jap|yes|yep|ok(?:ay|ey|ei|i)?|passt|gut|genau|klar|sicher|gern\w*|einverstanden|abgemacht|mach\w*|super|perfekt|top|voll|stimmt|bitte|option|variante)\b|^[^\p{L}\p{N}]*[👍👌✅🙏]/u;
 
 /**
  * Der Umfang seiner Bitte aus der aktuellen Nachricht und dem, was er eben davor schrieb.
  * `coach` ist die letzte Nachricht des Coachs: stimmt er ihr zu, gilt auch, was dort steht.
+ * `seither`: seine Nachrichten seit dieser, oft schickt er zwei hintereinander.
  */
-export function anfrageUmfang(p: { text: string; davor?: readonly string[]; coach?: string | null; heute: string }): Umfang {
+export function anfrageUmfang(p: { text: string; davor?: readonly string[]; seither?: readonly string[]; coach?: string | null; heute: string }): Umfang {
   const text = p.text.trim();
   const eigene = [text, ...(p.davor ?? [])];
   const seins = (ts: readonly string[]) => {
@@ -156,15 +177,57 @@ export function anfrageUmfang(p: { text: string; davor?: readonly string[]; coac
   const nichts = willNichts(text);
   const frage = nurFrage(text) && !batEben((p.davor ?? []).filter((t) => t.trim() !== text));
   // Nennt er selbst nichts und antwortet kurz, spricht er von dem, was der Coach eben schrieb.
-  const zumCoach = p.coach && (ZUSTIMMUNG.test(normalisiere(text)) || (text.length <= 60 && leer(seins([text]))));
+  const nenntNichts = leer(seins([text]));
+  const zumCoach = p.coach && (ZUSTIMMUNG.test(normalisiere(text)) || (text.length <= 60 && nenntNichts));
   const worte = zumCoach && p.coach ? [...eigene, p.coach] : eigene;
-  if (worte.some((t) => GANZER_PLAN.some((r) => r.test(normalisiere(t))))) return { nichts, frage, ganz: true, nur: null };
+  const coach = p.coach ?? "";
+  const antwortet = fragtWohin(coach) && (!!zumCoach || [...genannteEinheiten(text).worte].every((w) => normalisiere(coach).includes(w)));
+  const tausch = antwortet || worte.some(verlangtTausch);
+  const jetzt = [text, ...(p.seither ?? []), ...(nenntNichts ? (p.davor ?? []) : []), ...(zumCoach && p.coach ? [p.coach] : [])].join("\n");
+  if (worte.some((t) => GANZER_PLAN.some((r) => r.test(normalisiere(t))))) return { nichts, frage, ganz: true, nur: null, tausch, jetzt };
   const nur = seins(worte);
-  return { nichts, frage, ganz: false, nur: leer(nur) ? null : nur };
+  return { nichts, frage, ganz: false, nur: leer(nur) ? null : nur, tausch, jetzt };
 }
 
 /** Eine Einheit, die von der Aenderung betroffen ist: die bestehende oder die neue. */
 export type Betroffen = { date: string; title?: string | null; detail?: string | null; watchSport?: string | null; sessionTyp?: string | null };
+
+const familieVon = (z: Betroffen): SportFamilie | null => sportFamilie(z.title, z.watchSport, z.sessionTyp === "kraft" ? "kraft" : null);
+/** «Langer Lauf», «long run» und «Longrun» sind dieselbe Einheit. */
+const LANGER_LAUF = /\blong ?runs?\b|\blange[nrsm]? (?:dauer)?(?:lauf|laeufe|ausfahrt|einheit)\b/g;
+/** Die Sportart allein nennt keine bestimmte Einheit, wenn beide dieselbe haben. */
+const KEIN_NAME = /^(?:einheit(?:en)?|trainings?|woche|heute|morgen|abend|minuten|statt|plan|lauf(?:en)?|laeufe|joggen|run|rad(?:fahren)?|velo|bike|kraft(?:training|einheit)?|schwimm\w*)$/;
+/** Wortanfaenge: «Schwellenlauf» und «Schwelle», «lockeren» und «Lockerer», aber nicht «schwer» und «Schwelle». */
+const anfaenge = (t: string): string[] =>
+  normalisiere(t).replace(LANGER_LAUF, "longrun").split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !/^\d/.test(w) && !KEIN_NAME.test(w)).map((w) => w.slice(0, 6));
+const FAELLT_WEG = /\b(?:stattdessen|ersetz\w*|streich\w*|gestrichen|loesch\w*|weglass\w*|(?:kann|darf|soll|faellt|lass\w*|nimm)\b[^,;]{0,25}\b(?:weg|aus|raus))\b/;
+/** «Die Einheit dort kannst du streichen»: gemeint ist dieser Tag, nicht «streich den Sonntag». */
+const sagtWeg = (text: string, tag: string, heute: string): boolean =>
+  text.split(/[.,;!?\n]+|\bund\b/).some((t) => {
+    const tage = genannteTage(t, heute);
+    return FAELLT_WEG.test(normalisiere(t)) && (tage.size === 0 || tage.has(tag));
+  });
+
+/**
+ * Eine Einheit kommt auf den Tag einer anderen, und die andere muss weichen. Von welchen hat er
+ * nicht gesprochen? Die Sportart zaehlt nur, wenn sie die Beteiligten unterscheidet: «schieb den
+ * Longrun auf Samstag» nennt einen Lauf, nicht die Schwelle, die dort steht.
+ */
+export function ungenannt<T extends Betroffen>(umfang: Umfang, weichen: readonly { zeile: T; durch: T; nach: string | null }[], heute: string): { zeile: T; durch: T; nach: string | null }[] {
+  const n = normalisiere(umfang.jetzt);
+  if (umfang.tausch || UMPLANEN.some((r) => r.test(n))) return [];
+  const beteiligt = [...new Set(weichen.flatMap((w) => [w.zeile, w.durch]))];
+  const worte = anfaenge(umfang.jetzt);
+  const { familien } = genannteEinheiten(umfang.jetzt);
+  const genannt = (z: T): boolean => {
+    const f = familieVon(z);
+    if (f != null && f !== "sonst" && familien.has(f) && beteiligt.filter((x) => familieVon(x) === f).length === 1) return true;
+    return anfaenge(z.title ?? "").some((a) => worte.some((w) => a.startsWith(w) || w.startsWith(a)));
+  };
+  // «Ich bin in den Ferien», «ab jetzt nur am Morgen»: er nennt keine Einheit und ueberlaesst es dem Coach.
+  if (!beteiligt.some(genannt) && GANZER_PLAN.some((r) => r.test(n))) return [];
+  return weichen.filter((w) => !genannt(w.zeile) && !(w.nach == null && sagtWeg(umfang.jetzt, w.zeile.date, heute)));
+}
 
 /** Trifft die Aenderung nichts, was er genannt hat? `tage` sind Quelle und Ziel, `einheiten` alles, was sich dort aendert. */
 export function ausserhalb(umfang: Umfang, tage: readonly string[], einheiten: readonly Betroffen[]): boolean {
@@ -172,7 +235,7 @@ export function ausserhalb(umfang: Umfang, tage: readonly string[], einheiten: r
   if (!nur) return false;
   if (tage.some((d) => nur.tage.has(d))) return false;
   return !einheiten.some((z) => {
-    const f = sportFamilie(z.title, z.watchSport, z.sessionTyp === "kraft" ? "kraft" : null);
+    const f = familieVon(z);
     return (f != null && (f === "sonst" || nur.familien.has(f))) || worteIn(z.title ?? "").some((w) => nur.worte.has(w));
   });
 }

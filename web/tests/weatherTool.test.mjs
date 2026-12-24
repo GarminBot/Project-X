@@ -15,6 +15,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WEATHER_TOOL, executeWeatherTool } from "../lib/weatherTool.ts";
+import { getWeather, weatherToText } from "../lib/weather.ts";
 import { WERKZEUG_KATALOG } from "../lib/werkzeugKatalog.ts";
 
 /** Antwortform von Open-Meteo, gekuerzt aus einem echten Abruf. */
@@ -86,6 +87,40 @@ test("ein unbekannter Ort wird NICHT geraten", async (t) => {
   const s = await executeWeatherTool("egal", { ort: "Xyzabc" });
   assert.match(s, /keine Vorhersage holen/);
   assert.ok(!s.includes("°C"), "eine erfundene Vorhersage fuer einen Wettkampfort waere schlimmer als nichts");
+});
+
+// ── Das Wetter von heute im Kontext ─────────────────────────────────────────
+
+test("ohne Antwort des Dienstes gibt es kein Wetter, auch kein ausgedachtes", async (t) => {
+  const echt = globalThis.fetch;
+  t.after(() => { globalThis.fetch = echt; });
+  const { holen } = holenMit(["Bern"]);
+  const HEUTE = { current: { temperature_2m: 1.6, weather_code: 3 }, daily: { temperature_2m_max: [4.2] } };
+  const mitAntwort = (antwort) => async (url) => (String(url).includes("geocoding-api") ? holen(url) : antwort());
+
+  globalThis.fetch = mitAntwort(() => ({ ok: true, json: async () => HEUTE }));
+  assert.equal(weatherToText(await getWeather("Bern")), "aktuell 2°C, Tageshöchstwert 4°C, bedeckt");
+  // Bis zum 24.12.2026 stand in jedem dieser Faelle «aktuell 20°C, Tageshöchstwert 24°C, wechselhaft» im Kontext.
+  for (const [name, antwort] of [
+    ["gestoert", () => ({ ok: false, status: 503, json: async () => ({}) })],
+    ["leer", () => ({ ok: true, json: async () => ({}) })],
+    ["ohne Zahl", () => ({ ok: true, json: async () => ({ current: { weather_code: 3 }, daily: { temperature_2m_max: [] } }) })],
+    ["nicht erreichbar", () => { throw new Error("fetch failed"); }],
+  ]) {
+    globalThis.fetch = mitAntwort(antwort);
+    assert.equal(await getWeather("Bern"), null, name);
+  }
+  assert.doesNotMatch(weatherToText(null), /\d/, "keine Zahl, die der Coach nennen koennte");
+  assert.match(weatherToText(null), /nicht abrufbar.*kein Wetter und keine Temperatur/);
+});
+
+test("fuer einen unbekannten Wohnort gibt es nicht das Wetter von Zuerich", async (t) => {
+  const { holen } = holenMit(["Zürich"]);
+  const echt = globalThis.fetch;
+  globalThis.fetch = async (url) => (String(url).includes("geocoding-api") ? holen(url) : { ok: true, json: async () => ({ current: { temperature_2m: 8, weather_code: 0 }, daily: { temperature_2m_max: [12] } }) });
+  t.after(() => { globalThis.fetch = echt; });
+  assert.equal(await getWeather("Xyzabc"), null, "im Kontext stuende sonst «Wetter in Xyzabc: aktuell 8°C»");
+  assert.equal((await getWeather("Zürich")).tempC, 8);
 });
 
 test("ohne Ort kommt eine Rueckfrage, kein Absturz", async () => {

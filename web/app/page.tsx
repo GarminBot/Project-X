@@ -354,7 +354,7 @@ export default async function Dashboard({
     .map((c) => DEVICE_LABEL[c.provider])
     .filter((n): n is string => Boolean(n));
 
-  const hot = weather.maxTempC >= 27;
+  const hot = weather != null && weather.maxTempC >= 27;
 
   // Der Quellen-Umschalter ist vom Dashboard verschwunden (auf Wunsch: "das
   // braucht es dort nicht"). Die Parameter ?activitySource/?healthSource
@@ -1086,7 +1086,7 @@ export default async function Dashboard({
             ? urteil.fenster
               ? `Es wird heiss, bis ${weather.maxTempC}°C: eher auf den Abend legen und über den Tag verteilt trinken.`
               : `Es wird heiss, bis ${weather.maxTempC}°C: über den Tag verteilt trinken.`
-            : `Wetter: ${weather.tempC}°C, ${weather.description}${weather.isMock ? " (Demo)" : ""}.`}
+            : weather && `Wetter: ${weather.tempC}°C, ${weather.description}.`}
         </p>
 
       </header>

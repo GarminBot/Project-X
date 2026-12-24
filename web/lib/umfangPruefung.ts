@@ -4,9 +4,10 @@
 // Nur im Gespraech: automatische Runden haben ihre eigene Grenze (lib/massnahmeHorizont.ts), und in
 // seiner KI-App kennt Sniixx seine Worte nicht. Scheitert das Laden, haelt nichts auf.
 
-import { anfrageUmfang, ausserhalb, type Betroffen, type Umfang } from "./engines/anfrageUmfang";
+import { anfrageUmfang, ausserhalb, ungenannt, type Betroffen, type Umfang } from "./engines/anfrageUmfang";
 import { zitatBelegt } from "./festeRegelnPruefung";
 import { getCoachMessages } from "./repo";
+import type { Weicht } from "./planTausch";
 import { STARTWERTE } from "./startwerte";
 import { todayIsoZurich } from "./time";
 
@@ -18,8 +19,10 @@ async function ladeUmfang(userId: string, athletenText: string | undefined): Pro
     const seit = Date.now() - STARTWERTE.gespraech.themaStunden * 3_600_000;
     const verlauf = (await getCoachMessages(userId, 1, 12)).filter((m) => m.createdAt.getTime() >= seit);
     const davor = verlauf.filter((m) => m.role === "user").map((m) => m.content);
-    const coach = verlauf.filter((m) => m.role === "assistant").at(-1)?.content ?? null;
-    return { umfang: anfrageUmfang({ text: athletenText, davor, coach, heute: todayIsoZurich() }), seine: [...davor, athletenText] };
+    const letzte = verlauf.findLastIndex((m) => m.role === "assistant");
+    const coach = verlauf[letzte]?.content ?? null;
+    const seither = verlauf.slice(letzte + 1).map((m) => m.content);
+    return { umfang: anfrageUmfang({ text: athletenText, davor, seither, coach, heute: todayIsoZurich() }), seine: [...davor, athletenText] };
   } catch (err) {
     console.error(`Umfang der Anfrage: Verlauf von ${userId} nicht ladbar:`, err);
     return null;
@@ -29,8 +32,22 @@ async function ladeUmfang(userId: string, athletenText: string | undefined): Pro
 const NICHTS = "Er hat gesagt, dass du noch nichts änderst. Sag ihm, was du ändern würdest, und warte auf sein Ja.";
 const FRAGE = "Er hat gefragt, nicht verlangt. Beantworte zuerst seine Frage. Passt am Plan etwas nicht, nenn ihm die Änderung und frag, ob du sie eintragen sollst.";
 
-/** Was die Pruefung von einer Operation braucht. `einheiten`: was dort steht und was neu käme. */
-export type GeplanteAenderung = { date: string; toDate?: string | null; einheiten: readonly Betroffen[]; vomCoach: boolean; aufWunsch?: string | null };
+/**
+ * Was die Pruefung von einer Operation braucht. `einheiten`: was dort steht und was neu käme.
+ * `weicht`: Einheiten, die ihren Tag fuer eine andere hergeben muessten (`verdraengt`).
+ */
+export type GeplanteAenderung = {
+  date: string;
+  toDate?: string | null;
+  einheiten: readonly Betroffen[];
+  weicht?: readonly Weicht<Betroffen>[];
+  vomCoach: boolean;
+  aufWunsch?: string | null;
+};
+
+/** Zuerst die Frage: der Coach sagt ihm, was dort steht und was damit geschaehe. */
+const zuerstFragen = (weicht: readonly Weicht<Betroffen>[]): string =>
+  `Nichts geändert: ${weicht.map((w) => `"${w.zeile.title}" (${w.zeile.date}) müsste für "${w.durch.title}" weichen und ${w.nach ? `käme auf den ${w.nach}` : "fiele weg"}`).join("; ")}. Davon hat er nicht gesprochen. Sag ihm, was dort steht und was damit geschehen würde, und frag, ob er das will oder was sonst damit werden soll.`;
 
 /** Warum diese Aenderung nicht geschrieben wird, oder null. Einmal je Werkzeug-Aufruf laden. */
 export async function umfangsWaechter(userId: string, athletenText: string | undefined): Promise<(a: GeplanteAenderung) => string | null> {
@@ -39,6 +56,8 @@ export async function umfangsWaechter(userId: string, athletenText: string | und
   const { umfang, seine } = gefragt;
   return (a) => {
     if (umfang.nichts || umfang.frage) return `Nichts geändert für ${a.date}. ${umfang.nichts ? NICHTS : FRAGE}`;
+    const offen = ungenannt(umfang, a.weicht ?? [], todayIsoZurich());
+    if (offen.length > 0) return zuerstFragen(offen);
     if (a.aufWunsch && zitatBelegt(a.aufWunsch, seine)) return null;
     const titel = a.einheiten[0]?.title ? ` ("${a.einheiten[0].title}")` : "";
     if (ausserhalb(umfang, [a.date, ...(a.toDate ? [a.toDate] : [])], a.einheiten)) {

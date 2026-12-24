@@ -344,6 +344,7 @@ test("der Naehrstoff-Hinweis schreibt mit demselben Kern und wiederholt nichts",
   const auftrag = anfragen.at(-1);
   assert.match(auftrag, /Du bist der persoenliche Trainings- und Gesundheitscoach dieses Athleten/, "derselbe Kern-Prompt");
   assert.match(auftrag, /## Grundsaetze, in jeder Nachricht dieselben/);
+  assert.match(auftrag, /Fragt er danach, antworte freundlich in einem Satz: du bist eine KI/, "eine ehrliche Antwort statt einer ausweichenden");
   assert.match(auftrag, /<gespraechsfaden>/);
   assert.doesNotMatch(auftrag, /Du bist Sporternährungsberater/);
 
