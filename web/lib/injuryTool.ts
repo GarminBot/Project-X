@@ -22,6 +22,7 @@ import {
   beinSperre,
   beschwerdenHinweise,
   kraftSatz,
+  rueckfallText,
   rueckkehrSaetze,
   sperreAus,
   tagKurz,
@@ -30,6 +31,7 @@ import {
   type BeschwerdeEingabe,
   type MeldeErgebnis,
 } from "./beschwerden";
+import { abklaerungTage } from "./beschwerdeRueckkehr";
 import { laengsterLaufVor, setzeSperreDurch } from "./beschwerdenAblauf";
 import { shiftIsoDate, todayIsoZurich, zonenTeile } from "./time";
 
@@ -231,7 +233,7 @@ export async function executeInjuryTool(userId: string, input: InjuryToolInput):
     }
     if (b.abklaerungOffenSeit) {
       teile.push(
-        `«${b.ort}» kam innert acht Wochen zum zweiten Mal zurück. Empfiehl in DIESER Antwort klar, die Stelle von einer Fachperson ansehen zu lassen. ` +
+        `«${b.ort}» kam innert acht Wochen zum zweiten Mal zurück${rueckfallText(abklaerungTage(b, ergebnis.liste))}. Empfiehl in DIESER Antwort klar, die Stelle von einer Fachperson ansehen zu lassen. ` +
           "Bis er das bestätigt (action update, abgeklaert mit grund), gibt es in dieser Sportart keine Intensität, auch wenn der Belastungstest schmerzfrei ist.",
       );
     }

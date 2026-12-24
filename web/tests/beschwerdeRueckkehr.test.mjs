@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const { gleicheRegion, rueckfallTage, abklaerungOffenSeit, aufbauAus, aufbauMin, bausteinSperreAus } = await import("../lib/beschwerdeRueckkehr.ts");
+const { gleicheRegion, rueckfallTage, abklaerungOffenSeit, abklaerungTage, aufbauAus, aufbauMin, bausteinSperreAus } = await import("../lib/beschwerdeRueckkehr.ts");
 const {
   wendeMeldungAn,
   sperreAus,
@@ -318,6 +318,76 @@ test("der Coach sieht Aufbau, Abklaerung und Sperrliste auch nach dem Abschluss"
   assert.match(block, /gesperrte Bausteine: keine Sprünge/);
   assert.doesNotMatch(block, /\.\./);
   assert.equal(beschwerdenBlock(ERSTE().liste, "2027-02-01"), "", "ohne offene Bedingung ist der Block irgendwann leer");
+});
+
+// ── Der Grund, den er liest ─────────────────────────────────────────────────
+//
+// Anlass: 24.12.2026. Ein Athlet hatte seine Stelle zwei Tage vorher abgeschlossen; die Sperre aus
+// zwei frueheren Rueckfaellen aenderte drei Einheiten, und die Nachricht sagte «Du hast eine
+// Beschwerde gemeldet». Auf seine Nachfragen erfand der Coach eine zweite Meldung dazu, weil im
+// Kontext weder die Tage noch der Abschluss standen.
+
+const anlaesse = (liste, heute, tage) =>
+  wendeSperreAn(
+    [zeile(tage[0], "hit", 60, "Intervalle im Lauf", "6×800 m."), zeile(tage[1], "z1z2", 90, "Long Run Z2"), zeile(tage[2], "kraft", 45, "Kraft Beine", "Kniebeugen 4×6, Box Jumps 3×5.")],
+    sperreAus(liste, heute),
+    opts(heute),
+  ).geaendert.map((a) => a.anlass);
+
+test("«gemeldet» steht als Grund nur bei einer offenen Beschwerde", () => {
+  const offen = ZWEITER_RUECKFALL();
+  for (const grund of anlaesse(offen.liste, "2026-10-25", ["2026-10-27", "2026-10-28", "2026-10-29"])) assert.match(grund, /^Du hast «Wade links» gemeldet\. /);
+
+  const zu = melde(melde(offen.liste, frei, "2026-10-29").liste, { action: "close", grund: "schmerzfrei" }, "2026-11-05");
+  const [hart, lang, kraft] = anlaesse(zu.liste, "2026-11-06", ["2026-11-07", "2026-11-08", "2026-11-09"]);
+  assert.equal(
+    hart,
+    "«Wade links» kam innert acht Wochen zum zweiten Mal zurück (am 01.10. und am 25.10.). Harte Einheiten im Laufen gibt es darum erst wieder, wenn eine Fachperson die Stelle angesehen hat, auch wenn sie jetzt ruhig ist.",
+  );
+  assert.equal(lang, "Nach «Wade links» werden die Einheiten im Laufen Woche für Woche länger, an diesem Tag sind es höchstens 40 Minuten, durchgehend locker.");
+  assert.match(kraft, /^Wegen «Wade links» gibt es bis und mit 16\.12\. keine Sprünge\.$/);
+
+  // Nach dem ersten Mal, ohne Rueckfall: der Aufbau, mit seinem Ende.
+  const [nachErster] = anlaesse(ERSTE().liste, "2026-09-13", ["2026-09-14", "2026-09-15", "2026-09-16"]);
+  assert.equal(nachErster, "Nach «linke Wade» bist du im Laufen noch im Aufbau, bis und mit 02.10. bleibt alles locker.");
+  for (const g of [hart, lang, kraft, nachErster]) assert.doesNotMatch(g, /gemeldet|\.\.|R-\d|ß/);
+});
+
+test("ein Test nach dem Abschluss: der Grund nennt den ersten Tag", () => {
+  const r = melde(melde(null, { action: "report", ort: "Knie", sportarten: ["rad"], alltagSchmerzfrei: false }, "2026-09-01").liste, frei, "2026-09-05");
+  const zu = melde(r.liste, { action: "close", grund: "schmerzfrei" }, "2026-09-12");
+  const sperre = sperreAus(zu.liste, "2026-09-13");
+  const ab = sperre.testAb.get("rad").ab;
+  const w = wendeSperreAn([zeile("2026-09-14", "test", 60, "FTP-Test auf dem Rad", "20 Min All-out.")], sperre, opts("2026-09-13", "radsport"));
+  assert.equal(w.geaendert.length, 1);
+  assert.equal(w.geaendert[0].anlass, `Nach «Knie» kommt ein Test frühestens am ${ab.slice(8)}.${ab.slice(5, 7)}. infrage.`);
+});
+
+test("der Coach kennt die Tage der Rueckfaelle und den Abschluss, damit er nichts dazuerfindet", () => {
+  const zu = melde(melde(ZWEITER_RUECKFALL().liste, frei, "2026-10-29").liste, { action: "close", grund: "schmerzfrei" }, "2026-11-05");
+  assert.deepEqual(abklaerungTage(zu.eintrag, zu.liste), ["2026-10-01", "2026-10-25"]);
+  const block = beschwerdenBlock(zu.liste, "2026-11-06");
+  assert.match(block, /zum zweiten Mal zurück \(am 01\.10\. und am 25\.10\.\)\. Seit dem 05\.11\. ist sie abgeschlossen, seither hat er dort nichts Neues gemeldet\. Trotzdem gilt: KEINE INTENSITÄT/);
+  assert.match(block, /behaupte keine weitere Meldung/);
+  assert.match(block, /sag offen, dass das zu früh war/);
+  assert.match(abklaerungText(zu.eintrag, zu.liste), /zurückgekommen \(am 01\.10\. und am 25\.10\.\)\. Lass/);
+  assert.ok(beschwerdenHinweise(zu.liste, "2026-11-06").some((h) => /zurückgekommen \(am 01\.10\. und am 25\.10\.\)\. Bis eine/.test(h)));
+  // Meldet er dieselbe Stelle danach noch einmal, stimmt «nichts Neues» nicht mehr.
+  const wieder = melde(zu.liste, { action: "report", ort: "linke Wade", sportarten: ["lauf"], alltagSchmerzfrei: false }, "2026-11-20");
+  const danach = beschwerdenBlock(wieder.liste, "2026-11-20").split("\n").filter((z) => z.includes("zum zweiten Mal"));
+  assert.equal(danach.length, 1, "der juengste Eintrag traegt die Bedingung allein");
+  assert.match(danach[0], new RegExp(`^- \\[${wieder.eintrag.id}\\] .*zum zweiten Mal zurück \\(am 01\\.10\\. und am 25\\.10\\., danach wieder am 20\\.11\\.\\): KEINE`));
+  assert.doesNotMatch(danach[0], /nichts Neues|abgeschlossen/);
+  // Ohne die frueheren Eintraege: keine Tage, aber derselbe Satz.
+  const allein = normalisiereBeschwerden(JSON.parse(JSON.stringify([zu.eintrag])));
+  assert.deepEqual(abklaerungTage(allein[0], allein), []);
+  assert.match(beschwerdenBlock(allein, "2026-11-06"), /zum zweiten Mal zurück\. Seit dem 05\.11\./);
+});
+
+test("nach einer Abklaerung zaehlen die Tage davor nicht mehr mit", () => {
+  const locker = melde(ZWEITER_RUECKFALL().liste, frei, "2026-10-29");
+  const klar = melde(locker.liste, { action: "update", id: locker.eintrag.id, abgeklaert: true, grund: "beim Physiotherapeuten, Tempo wieder erlaubt" }, "2026-10-30");
+  assert.deepEqual(abklaerungTage(klar.eintrag, klar.liste), []);
 });
 
 // ── Verdrahtung ─────────────────────────────────────────────────────────────

@@ -148,6 +148,20 @@ export function abklaerungOffenSeit(b: Beschwerde, liste: readonly Beschwerde[])
   return null;
 }
 
+/**
+ * Die Tage, an denen die Stelle zurueckkam und deretwegen die Abklaerung aussteht. Sie stehen in
+ * jedem Text dazu: ohne sie erfand der Coach am 24.12.2026 eine neue Meldung, als ein Athlet nach
+ * dem Grund fragte. Zuerst die beiden, die die Bedingung ausloesten, danach jeder weitere. [], wenn
+ * die frueheren Eintraege nicht mehr in der Liste sind.
+ */
+export function abklaerungTage(b: Beschwerde, liste: readonly Beschwerde[]): string[] {
+  const seit = abklaerungOffenSeit(b, liste);
+  if (!seit) return [];
+  const geklaert = letzteAbklaerung(b, liste);
+  const tage = rueckfallTage(b, liste).filter((t) => (!geklaert || t > geklaert) && (t > seit || tageZwischen(t, seit) <= S.rueckfallFensterTage));
+  return tage.filter((t) => t <= seit).length >= S.rueckfaelleBisAbklaerung ? tage : [];
+}
+
 /** Die Sportarten der Stelle — nennt der Eintrag keine, die der frueheren Beschwerden dieser Region. */
 export function betroffeneSportarten(b: Beschwerde, liste: readonly Beschwerde[]): SportFamilie[] {
   if (b.sportarten.length > 0) return b.sportarten as SportFamilie[];

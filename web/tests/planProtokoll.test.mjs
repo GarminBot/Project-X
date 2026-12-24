@@ -70,6 +70,28 @@ test("Nachricht: hoechstens fuenf Zeilen, der Rest als Zahl", () => {
   assert.match(text, /- und 2 weitere Änderungen unter «Plan»/);
 });
 
+test("Nachricht: der Ersatz der Beschwerden-Sperre nennt die alte Einheit einmal, nicht verschachtelt", () => {
+  // Am 24.12.2026 ging hinaus: «Locker statt «Fahrtspiel»» (30 Min) statt «Fahrtspiel» (45 Min).
+  const [kuerzer, gleich] = [z(1, "Fahrtspiel"), z(2, "Long Run")];
+  const neu = [{ ...kuerzer, title: "Locker statt «Fahrtspiel»", durationMin: 30 }, { ...gleich, title: "Locker statt «Long Run»" }];
+  const text = planMeldungText([eintrag(kuerzer, neu[0]), eintrag(gleich, neu[1])], neu, HEUTE);
+  assert.match(text, /^- Di 03\.11\.: locker statt «Fahrtspiel» \(30 statt 45 Min\)$/m);
+  assert.match(text, /^- Mi 04\.11\.: locker statt «Long Run» \(45 Min\)$/m);
+  // Und wieder zurueck: das Zitat im Titel wird zum inneren.
+  const zurueck = planMeldungText([eintrag(neu[0], kuerzer)], [kuerzer], HEUTE);
+  assert.match(zurueck, /: «Fahrtspiel» \(45 Min\) statt «Locker statt ‹Fahrtspiel›» \(30 Min\)$/m);
+});
+
+test("Nachricht: bei zwei Gruenden steht jeder einmal ganz", () => {
+  const paare = [1, 2, 3].map((i) => [z(i, `Alt ${i}`), z(i, `Neu ${i}`)]);
+  const gruende = ["Grund eins.", "Grund zwei.", "Grund eins."];
+  const text = planMeldungText(paare.map(([a, b], i) => eintrag(a, b, gruende[i])), paare.map(([, b]) => b), HEUTE);
+  assert.match(text, /^\*\*Dein Plan hat sich geändert\.\*\*$/m);
+  assert.match(text, /^- Di 03\.11\.: .*\. Grund eins\.$/m);
+  assert.match(text, /^- Mi 04\.11\.: .*\. Grund zwei\.$/m);
+  assert.match(text, /^- Do 05\.11\.: .*, aus demselben Grund wie am Di 03\.11\.$/m);
+});
+
 // ── GEGEN DIE DATENBANK ─────────────────────────────────────────────────────
 
 const konten = [];
