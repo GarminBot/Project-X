@@ -107,6 +107,8 @@ const zeile = async (id) => (await db.select({ rpe: activities.rpe, quelle: acti
 const beschwerden = async (uid) => (await db.select({ b: athleteProfiles.beschwerden }).from(athleteProfiles).where(eq(athleteProfiles.userId, uid)))[0].b ?? [];
 const vomCoach = async (uid) =>
   (await db.select({ c: coachMessages.content }).from(coachMessages).where(and(eq(coachMessages.userId, uid), eq(coachMessages.role, "assistant"))).orderBy(asc(coachMessages.createdAt))).map((z) => z.c);
+/** Den Hinweis «Mit Daten von Garmin-Geräten» hängt der Code an (lib/coachQuelle.ts), hier zählt nur der Text. */
+const ohneQuelle = (t) => t.replace(/\n\n\[\[quelle: [^\]]*\]\]$/, "");
 const ruft = (name, args) => [{ id: `t-${randomUUID().slice(0, 8)}`, type: "function", function: { name, arguments: JSON.stringify(args) } }];
 /** Was das Modell nach dem Werkzeug zu lesen bekam. */
 const werkzeugText = () => anfragen.at(-1).messages.filter((m) => m.role === "tool").map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content))).join("\n");
@@ -198,7 +200,7 @@ test("F-17: das Gerät liefert 10, die niedrigste Stufe → gespeichert wird 1, 
   assert.match(auftrag, /Selbsteinschaetzung auf der Uhr: RPE 1\/10/);
   assert.doesNotMatch(auftrag, /RPE 10\/10|hoechste Anstrengung|, UNBESTAETIGT:/);
   const [n] = await vomCoach(id);
-  assert.equal(n, "Schön locker, genau so soll es sein.", "keine Rückfrage, keine Skala: der Wert passt");
+  assert.equal(ohneQuelle(n), "Schön locker, genau so soll es sein.", "keine Rückfrage, keine Skala: der Wert passt");
 });
 
 test("die Nachricht nach der Einheit sagt, woher die Zahl stammt: eine KI-App ist nicht seine Uhr", async () => {
@@ -332,7 +334,7 @@ test("Chat: eine erfundene Angabe wird neu geschrieben, eine echte bleibt", asyn
   const a = await lauf(id);
   await bewerteEinheit(id, a, 6, "knopf");
   const echt = "Du hast den Lauf mit 6/10 bewertet, das passt zum Puls.";
-  assert.equal(await frage(id, "Wie war der Lauf?", echt), echt);
+  assert.equal(ohneQuelle(await frage(id, "Wie war der Lauf?", echt)), echt);
   assert.equal(anfragen.length, 1, "belegt durch den Knopf, kein zweiter Aufruf");
 });
 
@@ -350,7 +352,7 @@ test("Chat: «12 Tage in Folge» bei vier wird mit der gezählten Zahl neu gesch
   const { id } = await athlet();
   for (const n of [1, 2, 3, 4, 6, 8]) await lauf(id, { date: vorTagen(n) });
   const gut = "Vier Tage in Folge trainiert, heute ist frei.";
-  assert.equal(await frage(id, "Was steht heute an?", "Nach zwölf Tagen ohne Ruhetag ist heute frei.", gut), gut);
+  assert.equal(ohneQuelle(await frage(id, "Was steht heute an?", "Nach zwölf Tagen ohne Ruhetag ist heute frei.", gut)), gut);
   assert.equal(anfragen.length, 2);
   const zweite = JSON.stringify(anfragen[1].messages);
   assert.match(zweite, /Gezaehlt aus seinen Aufzeichnungen: 4 Trainingstage in Folge/);
