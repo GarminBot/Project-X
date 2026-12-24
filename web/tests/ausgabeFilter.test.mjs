@@ -222,7 +222,8 @@ test("beide Chat-Schleifen fragen nach und schicken nie einen verdorbenen Text",
   for (const datei of ["../lib/chatbot.ts", "../app/api/coach/route.ts"]) {
     const s = readFileSync(new URL(datei, import.meta.url), "utf8");
     assert.match(s, /const ausgabe = nachgefasst \? null : neuErzeugen\(rundenText, /, datei);
-    assert.match(s, /\|\| beschwerde \|\| ausgabe(?: \|\| aussagen)?\)/, datei);
+    assert.match(s, /if \(!nachgefasst && \([^)]*\bausgabe\b[^)]*\)\)/, datei);
+    assert.match(s, /nachfassNotiz\(\{[^}]*\bausgabe\b[^}]*\}\)/, datei);
     assert.match(s, /notfassung\(/, datei);
   }
 });
