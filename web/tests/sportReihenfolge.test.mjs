@@ -366,7 +366,7 @@ test("Seiten, Coach und Werkzeug holen die Reihenfolge aus lib/sportreihe.ts", (
   assert.match(coach, /sessionVariantenBlock\(\{[^}]*radZuerst \}\)/);
 
   const live = quelle("lib/liveGarminTool.ts");
-  assert.equal((live.match(/await reihenfolgeFuer\(userId\)/g) ?? []).length, 2, "Profil und Kennzahlen ordnen beide");
+  assert.match(live, /const reihenfolge = await reihenfolgeFuer\(userId\);/, "die Kennzahlen der Uhr ordnen mit");
 
   // Pruefbefunde 25.10.: REDs im Zustand mit derselben Vorgabe wie der Coach,
   // die Einrichtung filtert nur, wo sie nach einer Distanz fragt.

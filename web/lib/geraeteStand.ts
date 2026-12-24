@@ -79,8 +79,8 @@ export const GERAETE: readonly Geraet[] = [
     name: "Garmin",
     stand: "verfuegbar",
     anbieter: ["garmin"],
-    geliefert: "29.10.2026",
-    beleg: "29.10.2026: liefert bei echten Athleten jeden Tag (Produktion, nur lesend gezählt).",
+    geliefert: "23.12.2026",
+    beleg: "23.12.2026: Schlaf und Tageswerte kommen bei einem echten Athleten über Garmins eigene Schnittstelle an (Produktion, nur lesend nachgesehen).",
   },
   {
     name: "Apple Health",

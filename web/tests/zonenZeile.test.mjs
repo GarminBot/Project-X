@@ -83,7 +83,7 @@ test("die Falschbehauptung steht nirgends mehr im Code", async (t) => {
   const dateien = [
     "../lib/garminActivityDetail.ts",
     "../lib/coach.ts",
-    "../lib/garminCatalog.ts",
+    "../lib/liveGarminTool.ts",
   ];
 
   await t.test("keine Datei behauptet noch, die Zonen machten 80/20 pruefbar", () => {
@@ -109,15 +109,5 @@ test("die Falschbehauptung steht nirgends mehr im Code", async (t) => {
         `${d} behauptet es wieder (Katalogtext)`,
       );
     }
-  });
-
-  await t.test("und der Katalog sagt ausdruecklich, dass die Wochenauswertung NICHT geht", () => {
-    // Er behauptete das Gegenteil: "mit den gespeicherten Daten moeglich".
-    const katalog = readFileSync(new URL("../lib/garminCatalog.ts", import.meta.url), "utf8");
-    assert.ok(
-      !/80\/20-Auswertung ueber Wochen ist mit den gespeicherten Daten moeglich/.test(katalog),
-      "der Katalog verspricht die Wochenauswertung wieder",
-    );
-    assert.match(katalog, /Training Load Focus/, "der vom Dokument benannte Ersatz fehlt im Katalogtext");
   });
 });

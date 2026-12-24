@@ -6,29 +6,19 @@
 //   3. was schon auf der Uhr liegt, schreibt der Sammel-Push ab morgen neu, und danach ist Ruhe.
 //
 // Kein Modellaufruf. Teil 3 legt Zeilen in der LOKALEN Datenbank an.
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { angelegt, garminServer, garminVerbindung, reihenfolge, testUmgebung } from "./garminServer.mjs";
 
 delete process.env.OPENROUTER_API_KEY;
 delete process.env.ANTHROPIC_API_KEY;
 
-const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
-for (const zeile of ENV.split(String.fromCharCode(10))) {
-  if (zeile.startsWith("DATABASE_URL=")) {
-    process.env.DATABASE_URL = zeile.slice("DATABASE_URL=".length).trim().replace(/^"|"$/g, "");
-  }
-}
-const ZIEL = process.env.DATABASE_URL ?? "";
-if (!ZIEL.includes("@localhost") && !ZIEL.includes("@127.0.0.1")) {
-  throw new Error("Dieser Test legt Zeilen an — er laeuft nur gegen eine lokale Datenbank.");
-}
-
+testUmgebung();
 const { eq } = await import("drizzle-orm");
 const { db } = await import("../db/index.ts");
+after(() => db.$client.end?.());
 const { athleteProfiles, connections, plannedWorkouts, users } = await import("../db/schema.ts");
 const { shiftIsoDate, todayIsoZurich } = await import("../lib/time.ts");
-const { resetGarminSportTypeCache } = await import("../lib/garminSportTypes.ts");
 const { uhrTestOhneZiel, TEST_ZIEL_ENTFERNT } = await import("../lib/uhr/testZiel.ts");
 const { ohneZielteile } = await import("../lib/testOhneZiel.ts");
 const { uhrNachbesserungNoetig } = await import("../lib/uhr/strukturPruefung.ts");
@@ -325,34 +315,6 @@ test("die Nachbesserung schaut so weit wie der Sammel-Push — nie in die Vorsch
 
 // ── 3. WAS SCHON AUF DER UHR LIEGT ──────────────────────────────────────────
 
-function attrappe() {
-  const log = [];
-  let naechsteId = 800;
-  return {
-    log,
-    workouts: {
-      async getTypes() {
-        return { workoutSportTypes: [{ sportTypeId: 1, sportTypeKey: "running" }] };
-      },
-      async create(input) {
-        log.push(["create", input]);
-        naechsteId++;
-        return { workoutId: naechsteId };
-      },
-      async schedule(o) {
-        log.push(["schedule", o]);
-        return { workoutScheduleId: 9000 + Number(o.workoutId) };
-      },
-      async unschedule(id) {
-        log.push(["unschedule", String(id)]);
-      },
-      async delete(id) {
-        log.push(["delete", String(id)]);
-      },
-    },
-  };
-}
-
 test("der Sammel-Push schreibt einen gepushten Test ab morgen ohne Ziel neu — und danach ist Ruhe", async (t) => {
   const [u] = await db
     .insert(users)
@@ -363,12 +325,8 @@ test("der Sammel-Push schreibt einen gepushten Test ab morgen ohne Ziel neu — 
   // sei geplant, damit "in drei Tagen" an jedem Wochentag im Fenster liegt.
   const geplant = wochenplanungAb(shiftIsoDate(sonntagDerWoche(todayIsoZurich()), 1));
   await db.insert(athleteProfiles).values({ userId, performanceSettings: SCHWELLEN, planLastRegeneratedAt: geplant });
-  await db.insert(connections).values({ userId, provider: "garmin", accessTokenEnc: "test-zugang" });
-  t.after(async () => {
-    delete globalThis.__garminSitzung;
-    await db.delete(users).where(eq(users.id, userId));
-  });
-  resetGarminSportTypeCache();
+  await db.insert(connections).values(await garminVerbindung(userId));
+  t.after(() => db.delete(users).where(eq(users.id, userId)));
   const heute = todayIsoZurich();
   const [z] = await db
     .insert(plannedWorkouts)
@@ -388,27 +346,19 @@ test("der Sammel-Push schreibt einen gepushten Test ab morgen ohne Ziel neu — 
     .returning();
 
   assert.equal(await gw.hatNachzubesserndeUhrEinheiten(userId, heute), true, "das Aufhol-Netz muss den Lauf anstossen (Titel in der Abfrage)");
-  const sdk = attrappe();
-  globalThis.__garminSitzung = async () => ({ sdk });
+  const g = garminServer(t);
   await gw.pushEligibleWorkoutsToWatch(userId);
-  const [angelegt] = sdk.log.filter((e) => e[0] === "create").map((e) => e[1]);
-  assert.ok(angelegt, "der Test muss neu hin");
-  assert.deepEqual(
-    sdk.log.filter((e) => e[0] === "unschedule" || e[0] === "delete").map((e) => e.join(":")),
-    ["unschedule:9801", "delete:801"],
-    "der alte Eintrag wird zuerst entfernt",
-  );
-  const block = flach(angelegt.steps).find((s) => s.durationSeconds === 20 * 60);
+  assert.deepEqual(reihenfolge(g), ["unschedule:9801", "delete:801", "create", "schedule"], "der Test geht neu hin, der alte Eintrag wird zuerst entfernt");
+  const block = flach(angelegt(g)[0].segments[0].steps).find((s) => s.durationType === "TIME" && s.durationValue === 20 * 60);
   assert.ok(block, "der Testblock ist auf der Uhr");
-  assert.equal(block.target.type, "no_target", "ohne Ziel");
+  assert.equal(block.targetType, "OPEN", "ohne Ziel");
 
   const nachher = (await db.select().from(plannedWorkouts).where(eq(plannedWorkouts.id, z.id)))[0];
   const gespeichert = flach(nachher.watchPlan.steps).find((s) => s.durationMinutes === 20);
   assert.equal(gespeichert.target, undefined, "gespeichert ist, was auf der Uhr liegt");
 
   assert.equal(await gw.hatNachzubesserndeUhrEinheiten(userId, heute), false);
-  const zweiter = attrappe();
-  globalThis.__garminSitzung = async () => ({ sdk: zweiter });
+  g.taten.length = 0;
   await gw.pushEligibleWorkoutsToWatch(userId);
-  assert.equal(zweiter.log.filter((e) => e[0] === "create").length, 0, "kein zweiter Austausch");
+  assert.deepEqual(reihenfolge(g), [], "kein zweiter Austausch");
 });

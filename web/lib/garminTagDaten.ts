@@ -5,7 +5,7 @@
 
 import type { BatterieEreignis, BlutdruckMessung, GarminTag, GarminTagVerlauf, Momentaufnahme, VerlaufReihe } from "./garminTag";
 import { legeTagZusammen, legeVerlaufZusammen, uhrGetragen, VIERTEL_JE_TAG } from "./garminTag";
-import { istObj, kalendertag, nachtEnde, nachtTag, ortszeit, positiv, text, zahl, type Eintrag, type GesundheitsZeile } from "./garminPushDaten";
+import { istObj, kalendertag, nachtEnde, nachtTag, ortszeit, positiv, text, versatzAb, zahl, type Eintrag, type GesundheitsZeile } from "./garminPushDaten";
 
 /** Was eine Meldung zu EINEM Tag beitraegt. */
 export type TagesStueck = { date: string; tag?: GarminTag; verlauf?: GarminTagVerlauf };
@@ -39,10 +39,10 @@ type Punkt = { sek: number; wert: number };
 function punkte(e: Eintrag, karte: unknown, min: number, max: number): Punkt[] {
   const start = positiv(e.startTimeInSeconds);
   if (start == null || !istObj(karte)) return [];
-  const versatz = versatzVon(e) ?? 0;
+  const versatz = versatzAb(start, versatzVon(e) ?? 0);
   return Object.entries(karte).flatMap(([k, w]) => {
-    const sek = Number(k);
-    return Number.isFinite(sek) && typeof w === "number" && w >= min && w <= max ? [{ sek: start + versatz + sek, wert: w }] : [];
+    const sek = start + Number(k);
+    return Number.isFinite(sek) && typeof w === "number" && w >= min && w <= max ? [{ sek: sek + versatz(sek), wert: w }] : [];
   });
 }
 
@@ -261,14 +261,16 @@ export function tagAusSchlaf(e: Eintrag): TagesStueck | null {
   const urteile = istObj(e.sleepScores) ? e.sleepScores : {};
   const wort = (k: string) => (istObj(urteile[k]) ? (text((urteile[k] as Eintrag).qualifierKey)?.toLowerCase().slice(0, 20) ?? null) : null);
 
-  const von = positiv(e.durationInSeconds) != null ? uhrzeit(e.startTimeInSeconds, versatz) : null;
+  const start = positiv(e.startTimeInSeconds);
+  const jetzt = start != null && versatz != null ? versatzAb(start, versatz) : () => versatz;
+  const von = positiv(e.durationInSeconds) != null ? uhrzeit(start, versatz) : null;
   const ende = nachtEnde(e);
-  const bis = ende ? uhrzeit(ende.getTime() / 1000, versatz) : null;
+  const bis = ende ? uhrzeit(ende.getTime() / 1000, jetzt(ende.getTime() / 1000)) : null;
   const wach = istObj(e.sleepLevelsMap) && Array.isArray(e.sleepLevelsMap.awake) ? e.sleepLevelsMap.awake : [];
   const wachPhasen = wach.flatMap((a): { um: string; minuten: number }[] => {
     if (!istObj(a)) return [];
     const [s, b] = [positiv(a.startTimeInSeconds), positiv(a.endTimeInSeconds)];
-    const um = uhrzeit(s, versatz);
+    const um = s != null ? uhrzeit(s, jetzt(s)) : null;
     const min = s != null && b != null ? Math.round((b - s) / 60) : 0;
     return um && min >= WACH_AB_MIN ? [{ um, minuten: min }] : [];
   });

@@ -169,19 +169,25 @@ test("Google: die Offenlegung steht im Weg zu Google — nicht in der Liste und 
   assert.equal(zeile.split("{aktion}").length - 1, 1);
 });
 
-test("Garmin offiziell: wer neu verbindet, bekommt kein Passwortfeld mehr", () => {
+test("Garmin: verbunden wird auf Garmins eigener Seite, ein Passwort fragt hier niemand mehr ab", () => {
   const s = lies("app/verbindungen/page.tsx");
-  const beginn = s.indexOf('p.id === "garmin" && garminOffiziell ? (');
-  assert.ok(beginn > 0, "der offizielle Weg ist kein eigener Zweig mehr");
-  const zweig = s.slice(beginn, s.indexOf(") : (", beginn));
-  assert.match(zweig, /href=\{anmelden\(GARMIN_ANMELDEN\)\}[\s\S]*Weiter zu Garmin/);
-  assert.doesNotMatch(zweig, /<form|type="password"|connectGarminAction/);
-  assert.doesNotMatch(s, /Stattdessen mit Benutzername/);
-  // Wer die Seite noch offen hatte und das alte Formular abschickt, landet nicht bei Garmins Login.
-  const a = lies("lib/actions.ts");
-  const fn = a.slice(a.indexOf("export async function connectGarminAction"), a.indexOf("export async function confirmGarminMfaAction"));
-  const riegel = fn.indexOf("if (garminOffiziellBereit()) redirect(");
-  assert.ok(riegel > 0 && riegel < fn.indexOf('formData.get("garminPassword")'), "das Passwort darf dann nicht einmal gelesen werden");
+  const eintrag = s.slice(s.indexOf('id: "garmin",'), s.indexOf('id: "whoop",'));
+  assert.match(eintrag, /kind: "oauth",[\s\S]*authorizeHref: GARMIN_ANMELDEN,/);
+  // Die Formulare mit Passwort sind Zwift, MyWhoosh und der Kalender-Schluessel, nie Garmin.
+  assert.match(s, /<form action=\{p\.id === "zwift" \? connectZwiftAction : connectMyWhooshAction\}/);
+  for (const datei of ["app/verbindungen/page.tsx", "lib/actions.ts"]) assert.doesNotMatch(lies(datei), /garminPassword|connectGarminAction|garminMfa|Benutzername und Passwort/i, datei);
+});
+
+test("Garmin: eine Verbindung aus der Zeit des Passworts sagt, dass sie nicht mehr gilt, und wie es weitergeht", () => {
+  const s = lies("app/verbindungen/page.tsx");
+  // Dieselbe Frage fuer den Kurzstand, die Schlagzeile und den Knopf.
+  assert.match(s, /import \{ garminNeuVerbinden, [^}]*\} from "@\/lib\/garminWeg";/);
+  assert.match(s, /neuVerbinden: garminNeuVerbinden\(byProvider\.get\(p\.id\)\),/);
+  assert.match(s, /\} else if \(garminNeuVerbinden\(connection\)\) \{\s*stand = \{ ton: "warn", text: "neu verbinden" \};/);
+  const block = s.slice(s.indexOf('{p.id === "garmin" && garminNeuVerbinden(connection) && ('), s.indexOf('{p.id === "garmin" && !garminNeuVerbinden(connection) && fehlendeRechte'));
+  assert.match(block, /href=\{anmelden\(GARMIN_ANMELDEN\)\}[\s\S]*Neu mit Garmin verbinden/);
+  assert.match(block, /Nicht vorher trennen: so bleiben deine bisherigen Daten\./);
+  assert.match(block, /GARMIN_OFFENLEGUNG/, "es kommt mehr an als frueher: das steht vor dem Knopf");
 });
 
 test("Strava (10.12.2026): vor dem Knopf steht, was Stravas Policy 2.1 verlangt — und der Knopf steht nur dort", () => {

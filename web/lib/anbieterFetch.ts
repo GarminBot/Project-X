@@ -9,9 +9,8 @@
 //
 // Und genau das macht es gefaehrlich: das ist kein Langsamkeits-, sondern ein
 // Hart-Kill-Problem. Vercel schneidet die Function ab, das umgeht JEDES catch
-// und finally — keine Antwort, kein Fehlereintrag, kein Zeitstempel. Bei
-// Garmin haengen an EINEM Sync Dutzende sequenzielle Abrufe (Kennzahlen ~17,
-// Wochenblock ~14, Schlaf und HRV je Tag), von denen jeder haengen kann.
+// und finally — keine Antwort, kein Fehlereintrag, kein Zeitstempel. An EINEM
+// Sync haengen oft viele Abrufe nacheinander, von denen jeder haengen kann.
 //
 // Der Verstaerker, der daraus einen Dauerzustand macht: `lastBackgroundCheckAt`
 // wird erst NACH dem Sync gesetzt, und die Athletenliste ist danach sortiert.
@@ -59,8 +58,8 @@ export class AnbieterTimeoutError extends Error {}
  * anders als ihr `name`).
  *
  * Bei Zeitablauf wird IMMER geworfen, nie `null` zurueckgegeben: sonst waere
- * ein Haenger in `garminRawGetAny` (das 404/204 bewusst auf `null` abbildet)
- * nicht mehr von "Garmin hat fuer diesen Tag nichts" zu unterscheiden.
+ * ein Haenger dort, wo 404/204 bewusst auf `null` abgebildet wird, nicht mehr
+ * von "der Anbieter hat fuer diesen Tag nichts" zu unterscheiden.
  */
 /**
  * Basis-URL und Pfad zusammensetzen — mit genau einem Schraegstrich dazwischen.

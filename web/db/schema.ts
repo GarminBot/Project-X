@@ -971,8 +971,7 @@ export type NutritionDayTarget = {
 // Watch-Push (lib/garminWorkouts.ts): die strukturierte Grundlage für ein auf
 // die Garmin-Uhr gepushtes Workout — getrennt vom freien Prosa-Text in
 // planned_workouts.detail. Bildet echte Garmin-Workouts nach (Warmup, ggf.
-// wiederholter Hauptsatz, Cooldown/Recovery — siehe garmin-connect-sdks
-// WorkoutStepInput), NICHT ein einzelner Block über die Gesamtdauer. Einheit
+// wiederholter Hauptsatz, Cooldown/Recovery), NICHT ein einzelner Block über die Gesamtdauer. Einheit
 // je nach Zieltyp: bpm (heart_rate), Watt (power), Min/km (pace).
 export type WatchStepTarget = { type: "heart_rate" | "power" | "pace"; min: number; max: number };
 export type WatchSingleStep = {
@@ -980,12 +979,10 @@ export type WatchSingleStep = {
   stepType: "warmup" | "interval" | "recovery" | "cooldown" | "rest";
   // Kurzname/Anweisung des Schritts, auf der Uhr sichtbar — bei Kraft-
   // Einheiten praktisch Pflicht ("Plank", "Liegestütze"), bei Laufschritten
-  // optional nützlich ("Steigerung locker beginnen"). Nativ vom SDK
-  // unterstützt (WorkoutExecutableStepInput.description).
+  // optional nützlich ("Steigerung locker beginnen").
   description?: string;
-  // GENAU EINES von beiden muss gesetzt sein — garmin-connect-sdks
-  // validateStep() wirft sonst ("must include durationSeconds or
-  // distanceMeters" bzw. "must not include both"). Das JSON-Schema
+  // GENAU EINES von beiden muss gesetzt sein, sonst wirft der Bau für die Uhr
+  // (schrittMass, lib/uhr/garminGemeinsam.ts). Das JSON-Schema
   // (lib/watchStepSchema.ts) erzwingt das strukturell über getrennte
   // Zeit-/Distanz-Varianten; hier bleiben beide optional, weil der Typ auch
   // ältere DB-Zeilen abdeckt.
@@ -1016,14 +1013,12 @@ export type WatchSingleStep = {
    */
   sport?: WatchSport;
 };
-// Nur EINE Verschachtelungsebene — deckungsgleich mit garmin-connect-sdks
-// WorkoutRepeatStepInput, das selbst auch nur WorkoutExecutableStepInput
-// verschachtelt, keine weiteren Repeat-Blöcke.
+// Nur EINE Verschachtelungsebene: ein Block enthält Schritte, keine weiteren
+// Blöcke. Mehr nehmen die Uhren nicht an.
 export type WatchRepeatStep = {
   kind: "repeat";
   iterations: number;
-  // Optionaler Blockname auf der Uhr (z.B. "Zirkel A", "Hauptsatz") —
-  // nativ vom SDK unterstützt (WorkoutRepeatStepInput.description).
+  // Optionaler Blockname auf der Uhr (z.B. "Zirkel A", "Hauptsatz").
   description?: string;
   steps: WatchSingleStep[];
 };
@@ -1031,11 +1026,8 @@ export type WatchStep = WatchSingleStep | WatchRepeatStep;
 
 // Alle Trainingsarten, die als strukturiertes Workout auf die Uhr können —
 // bewusst HIER (im persistierten Datenmodell) als einzige Quelle definiert,
-// statt die Union in Tool-/Schema-Dateien mehrfach zu kopieren. Nur
-// running/cycling/swimming kennt garmin-connect-sdk typisiert; alle anderen
-// gehen über ein rohes Garmin-Payload, dessen sportTypeId zur Laufzeit aus
-// Garmins EIGENER Sportarten-Liste aufgelöst wird (lib/garminSportTypes.ts)
-// statt geraten zu werden.
+// statt die Union in Tool-/Schema-Dateien mehrfach zu kopieren. Welche
+// Garmin-Sportart daraus wird, steht in lib/uhr/garminTraining.ts.
 // ── Tagesabschnitt (Abschnitt 8.4: zwei Einheiten am selben Tag) ───────────
 //
 // EINE Quelle fuer Werte UND Reihenfolge. Beides muss zusammen an einer Stelle
@@ -2104,12 +2096,11 @@ export const activities = pgTable(
     elevationLossM: integer("elevation_loss_m"),
     // ── Garmins Detailansicht dieser einen Einheit (Typ GarminActivityDetail) ──
     // Maximalpuls, Kalorien, Höhenmeter, Trittfrequenz, Trainingseffekt,
-    // Zonen-Minuten, Runden, Wetter, Kraftsätze, Leistungszonen — heute alles
-    // ungelesen bzw. nur live im Gespräch abrufbar (siehe lib/garminCatalog.ts,
-    // Gruppe "Einheit im Detail").
+    // Zonen-Minuten, Runden, Wetter, Kraftsätze, Leistungszonen. Garmin und COROS
+    // schreiben sie aus der Aufzeichnung (lib/garminFit.ts, lib/corosFit.ts).
     //
     // WARUM EINE jsonb-SPALTE UND NICHT ZWÖLF EINZELNE: die Werte stammen aus
-    // SECHS verschiedenen Garmin-Endpunkten, sind je nach Sportart teils gar
+    // verschiedenen Teilen der Aufzeichnung, sind je nach Sportart teils gar
     // nicht vorhanden (Kraftsätze nur bei Kraft, Leistungszonen nur mit
     // Wattmesser), und drei davon sind selbst Listen (Runden, Zonen, Sätze) —
     // als Spalten wären das Untertabellen. Garmin erweitert seine Antworten
@@ -2118,11 +2109,9 @@ export const activities = pgTable(
     // garmin_metrics.payload.
     //
     // WARUM DAS HIER LANDET UND NICHT LIVE GEHOLT WIRD: diese Werte ändern
-    // sich nach dem Training nie wieder. Genau einmal beim ersten Erfassen
-    // holen und speichern schont Garmins INOFFIZIELLE Schnittstelle (deren
-    // Anti-Bot-System in diesem Projekt schon nach zwei schnellen Versuchen
-    // zugeschlagen hat) und macht Auswertungen über Wochen überhaupt erst
-    // möglich — live abgerufen wäre jeder Wert nach dem Gespräch wieder weg.
+    // sich nach dem Training nie wieder. Einmal gespeichert machen sie
+    // Auswertungen über Wochen überhaupt erst möglich — live abgerufen wäre
+    // jeder Wert nach dem Gespräch wieder weg.
     garminDetail: jsonb("garmin_detail").$type<GarminActivityDetail>(),
     // Wann der Detailabruf zuletzt VERSUCHT wurde — bewusst getrennt von
     // garminDetail, denn beide Nullzustände bedeuten Verschiedenes:
@@ -2389,18 +2378,13 @@ export type GarminActivityDetail = {
    * WorkoutEffortScore, iOS 18). Bewusst NICHT in activities.rpe: das Feld ist
    * die Selbstauskunft des Athleten (5.3). Die vom Athleten in Fitness
    * EINGEGEBENE Anstrengung (WorkoutEffortScore) landet dagegen in rpe —
-   * dieselbe Regel wie bei Garmins directWorkoutRpe.
+   * dieselbe Regel wie bei der Anstrengung von Garmin.
    */
   anstrengungGeschaetzt?: number;
   /**
-   * Zähler für Abrufversuche, bei denen KEINE einzige Garmin-Abfrage
-   * durchkam (Netz, Token, Ausfall) — also kein inhaltliches Feld.
-   *
-   * Er steht hier und nicht in einer eigenen Spalte, weil er genau einen
-   * Zweck hat: einen einzelnen Netzwerkaussetzer von einer dauerhaft
-   * unlesbaren Einheit unterscheiden. Solange er unter MAX_DETAIL_VERSUCHE
-   * liegt, bleibt garmin_detail_at leer und die Einheit kommt wieder dran;
-   * danach wird sie abgeschlossen (siehe lib/garminActivityDetail.ts).
+   * Zähler erfolgloser Abrufversuche aus der Zeit, als wir die Details selbst
+   * bei Garmin holten (bis 2027). Kein inhaltliches Feld, steht nur noch an
+   * alten Zeilen; lib/garminPush.ts nimmt ihn beim Überschreiben heraus.
    */
   versuche?: number;
 };
@@ -2441,7 +2425,7 @@ export const healthMetrics = pgTable(
     //   "device"            = Garmins (oder eines anderen Geraets) EIGENER,
     //                         gerechneter Ruhepuls.
     //   "estimated_min_hr"  = unsere Naeherung, das Tagesminimum der
-    //                         Herzfrequenzkurve (lib/garminConnect.ts). Sie
+    //                         Herzfrequenzkurve (Garmin bis Januar 2027). Sie
     //                         liegt systematisch 4-6 bpm zu tief.
     //   null                = Altbestand oder eine Quelle, die keine Methode
     //                         meldet (WHOOP, Apple Health, manuell).
@@ -3407,8 +3391,7 @@ export const plannedWorkouts = pgTable("planned_workouts", {
    *
    * Der Zaehler ist die Bremse: nach WATCH_PUSH_MAX_VERSUCHE ist Schluss.
    * Sonst haemmerte ein dauerhaft kaputtes Token alle paar Minuten gegen
-   * Garmins INOFFIZIELLE Schnittstelle, deren Anti-Bot-System hier schon
-   * einmal nach zwei Versuchen zugeschlagen hat.
+   * Garmins Schnittstelle.
    */
   watchPushAttempts: integer("watch_push_attempts").notNull().default(0),
   /**

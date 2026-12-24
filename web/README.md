@@ -28,7 +28,7 @@ Alle Variablen sind in [`.env.example`](.env.example) dokumentiert. Minimum für
 | `SESSION_SECRET` / `ENCRYPTION_KEY` | Login-Sessions & verschlüsselte Tokens | Ja (zufällig generieren) |
 | `ANTHROPIC_API_KEY` | Echter Coach statt Demo-Antworten | Nein — ohne Key läuft Demo-Modus |
 | `STRAVA_CLIENT_ID`/`SECRET` | Strava-Anbindung | Nein — Button zeigt sonst "nicht konfiguriert" |
-| `GARMIN_CLIENT_ID`/`SECRET` | Garmin-Anbindung | Nein — erfordert zusätzlich eine genehmigte Garmin-Bewerbung |
+| `GARMIN_CLIENT_ID`/`SECRET`, `GARMIN_PUSH_SECRET` | Garmin-Anbindung | Nein — braucht den Zugang zum Garmin Connect Developer Program (DEPLOYMENT.md 8) |
 | `WHOOP_CLIENT_ID`/`SECRET` | Whoop-Anbindung (Recovery/HRV/Schlaf) | Nein |
 | `OURA_CLIENT_ID`/`SECRET` | Oura-Anbindung (Schlaf/HRV/Readiness) | Nein |
 | `TELEGRAM_BOT_TOKEN` (+`_USERNAME`) | Coach per Telegram, Ein-Klick-Link | Nein |
@@ -56,14 +56,12 @@ aus einer festen Liste.
 Auf `/verbindungen`:
 
 - **Strava** — OAuth, "Jetzt synchronisieren" holt Aktivitäten der letzten 90 Tage.
-- **Garmin** — OAuth2/PKCE, Code ist fertig, aber ungetestet — erfordert eine
-  genehmigte Bewerbung im [Garmin Connect Developer Program](https://developer.garmin.com/gc-developer-program/).
-  Gesundheitsdaten-Sync ist noch nicht verdrahtet: Garmins Health API ist
-  Push-/Webhook-basiert (Garmin schickt Daten an eine von dir registrierte
-  URL), kein simples Abrufen wie bei Strava/Whoop/Oura — folgt, sobald die
-  Bewerbung durch ist und der Webhook gebaut werden kann.
+- **Garmin** — OAuth2/PKCE über das [Garmin Connect Developer Program](https://developer.garmin.com/gc-developer-program/).
+  Kein Abrufen wie bei Strava/Whoop/Oura: Garmin schickt Trainings und
+  Gesundheitswerte von selbst (`app/api/webhooks/garmin/`), geplante Einheiten
+  und Strecken gehen auf die Uhr. Einrichten: DEPLOYMENT.md 8.
 - **Whoop** — OAuth2, "Jetzt synchronisieren" holt Recovery/HRV/Ruhepuls/Schlaf
-  der letzten 25 Tage. Wie Garmin nach bestem Wissen implementiert, aber
+  der letzten 25 Tage. Nach bestem Wissen implementiert, aber
   **ungetestet** (kein eigener Whoop-Entwicklerzugang) — Endpunkte/Feldnamen vor
   produktivem Einsatz gegen [developer.whoop.com](https://developer.whoop.com) prüfen.
 - **Oura Ring** — OAuth2, "Jetzt synchronisieren" holt Schlaf/HRV/Readiness.
@@ -143,12 +141,12 @@ das Freikontingent ist endlich.
 | Strava | **Echt** — OAuth + Sync, sobald `STRAVA_CLIENT_ID`/`SECRET` gesetzt sind |
 | Telegram, WhatsApp | **Echt** — sobald Bot-Token bzw. Meta-App-Token gesetzt sind, inkl. Ein-Klick-Verknüpfung |
 | Proaktives Morgen-Briefing | **Echt**, sobald `CRON_SECRET` gesetzt und ein Trigger (externer Cron-Dienst oder Vercel Cron) eingerichtet ist |
-| Garmin | Code fertig, aber **ungetestet** — wartet auf Freigabe der Entwickler-Bewerbung; Gesundheitsdaten-Sync noch nicht gebaut (Push-Modell) |
+| Garmin | **Echt** — OAuth, Daten per Push, Einheiten auf die Uhr, sobald die drei Schlüssel gesetzt sind |
 | Whoop, Oura | OAuth + Sync code-fertig, aber **ungetestet** (kein eigener Entwicklerzugang) |
 | Apple Health | **Echt**, sobald die iOS-Kurzbefehle-Automatisierung eingerichtet ist |
 | Wetter im Briefing | **Echt** (Open-Meteo, geocodiert den eingetragenen Wohnort) |
 | Readiness-Score & Dashboard-Trends | **Echt berechnet**, aber ohne verbundene Geräte/manuelle Einträge bleiben die Werte leer (kein erfundener Ersatz) |
-| Gesundheitsdaten (Schlaf/HRV/Ruhepuls) | Kommen aus Whoop/Oura/Apple Health (Garmin folgt) — bis dahin leer |
+| Gesundheitsdaten (Schlaf/HRV/Ruhepuls) | Kommen aus Garmin/Whoop/Oura/Apple Health — ohne Verbindung leer |
 
 Es gibt **keine Mock-/Demo-Daten mehr** im Programmfluss — neue Konten starten
 leer und füllen sich ausschliesslich über echte Verbindungen oder manuelle Eingaben.

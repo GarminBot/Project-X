@@ -3,7 +3,7 @@
 //
 // Jede Zeile hier ist eine Aussage ueber ein Geraet oder ein Format. Was
 // belegt ist, steht mit Quelle im Kommentar; was aus dem eigenen Code folgt
-// (Garmin ueber garmin-connect-sdk, FIT ueber lib/workoutFile.ts), ist an
+// (Garmin ueber lib/uhr/garminTraining.ts, FIT ueber lib/workoutFile.ts), ist an
 // den Vorher-Tests festgemacht (tests/uhrPushGarmin.test.mjs,
 // tests/uhrFitDatei.test.mjs).
 
@@ -45,19 +45,19 @@ export type Faehigkeiten = {
 export const GARMIN: Faehigkeiten = {
   kennung: "garmin",
   label: "Garmin",
-  // garmin-connect-sdk TARGET_TYPES: power, cadence, heartRate, speed, pace.
   // Kadenz kann das Modell nicht setzen (nur ein Ziel je Schritt, siehe
-  // lib/watchStepGen.ts), speed nutzen wir nicht — Pace ist die Laufgroesse.
+  // lib/watchStepGen.ts), Geschwindigkeit nutzen wir nicht — Pace ist die
+  // Laufgroesse.
   ziele: new Set<ZielTyp>(["heart_rate", "power", "pace"]),
   struktur: true,
-  // WorkoutRepeatStepInput, eine Ebene — deckungsgleich mit WatchPlan.
+  // Eine Ebene — deckungsgleich mit WatchPlan.
   wiederholungen: true,
   blockname: true,
-  // buildCreateWorkoutInput kappt den Titel auf 80; Schrittnamen gehen roh durch.
+  // Titel und Schrittnamen auf hoechstens 80 Zeichen.
   schrittname: { maxZeichen: 80 },
-  // validateStep verlangt genau eine Massangabe — ein offener Schritt wirft.
+  // Genau eine Massangabe je Schritt — ein offener wirft (schrittMass, lib/uhr/garminGemeinsam.ts).
   offeneSchritte: false,
-  // POST /workout-service/schedule/{id} mit { date: "YYYY-MM-DD" } — nur der Tag.
+  // Der Termin traegt nur den Tag.
   terminieren: true,
   uhrzeit: false,
   aendernLoeschen: true,

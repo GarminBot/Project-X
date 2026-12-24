@@ -32,7 +32,6 @@ process.env.ENCRYPTION_KEY ??= "0".repeat(64);
 
 const { istModellArtefakt, ohneWerkzeugReste } = await import("../lib/textFormat.ts");
 const { paceAusText } = await import("../lib/thresholds.ts");
-const { celsius } = await import("../lib/garminActivityDetail.ts");
 const { proaktiveWerkzeugRunde } = await import("../lib/proaktivRunde.ts");
 
 // ── 1. DIE MUELL-NACHRICHT ──────────────────────────────────────────────────
@@ -201,48 +200,6 @@ test("unbrauchbare Eingaben werden benannt, nicht geraten", () => {
 test("Sekunden unter 60 an der Grenze", () => {
   assert.deepEqual(paceAusText("4:59"), { ok: true, minProKm: 4.983 });
   assert.deepEqual(paceAusText("4:00"), { ok: true, minProKm: 4 });
-});
-
-// ── 4. DIE TEMPERATUR ───────────────────────────────────────────────────────
-
-//
-// AM 23.12.2026 UMGEDREHT: hier stand «plausible Celsius-Werte bleiben
-// unangetastet» (9 bis 40), mit der Begruendung, 38 der 40 gespeicherten Werte
-// laegen zwischen 9 und 31 und koennten im September keine Fahrenheit sein.
-// Gespeichert ist aber der Wert NACH celsius(): 48 bis 88 °F lagen ueber der
-// Grenze und standen richtig umgerechnet da. Im Dezember lagen die Rohwerte
-// darunter, und die Zeilen sagten 26 bis 39 °C bei −3 bis +4 °C. Dieser
-// Endpunkt liefert immer Fahrenheit.
-
-test("45 wird als Fahrenheit gelesen — der echte Wert vom 19.09.", () => {
-  // Garmin meldete 45 fuer einen Lauf um 8:23 Uhr in Schruns. Der
-  // Wetterdienst nannte 9 °C fuer denselben Morgen, 45 °F sind 7 °C.
-  assert.equal(celsius(45), 7);
-});
-
-test("auch ein kleiner Wert ist Fahrenheit — der Dezember 2026", () => {
-  for (const [f, c] of [[26, -3], [32, 0], [39, 4], [40, 4], [14, -10], [0, -18]]) {
-    assert.equal(celsius(f), c, `${f} °F sind ${c} °C`);
-  }
-});
-
-test("die Septemberwerte vom 19.09. kommen gleich heraus wie damals", () => {
-  // 9 bis 31 °C standen in der Datenbank. Aus denselben Rohwerten entsteht
-  // dasselbe, die Aenderung verschiebt also keinen richtigen Wert.
-  for (const [f, c] of [[48, 9], [61, 16], [68, 20], [75, 24], [88, 31]]) {
-    assert.equal(celsius(f), c);
-  }
-});
-
-test("eindeutige Fahrenheit-Werte weiterhin", () => {
-  assert.equal(celsius(86), 30);
-  assert.equal(celsius(50), 10);
-});
-
-test("Unsinn bleibt Unsinn", () => {
-  assert.equal(celsius(null), null);
-  assert.equal(celsius(-90), null);
-  assert.equal(celsius(300), null);
 });
 
 // ── 2. DIE RUNDEN IM KONTEXT ────────────────────────────────────────────────

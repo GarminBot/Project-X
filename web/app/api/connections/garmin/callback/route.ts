@@ -6,8 +6,8 @@ import { rechteText, starteVerlauf, verbindeOffiziell } from "@/lib/garminOffizi
 import { oauthFehler, rueckwegUrl } from "@/lib/oauthReturn";
 
 export const runtime = "nodejs";
-// Beim Wechsel vom Passwort-Weg wird hier noch die Uhr geraeumt (bis 20 s),
-// danach der Verlauf angefordert.
+// Beim Wechsel auf ein anderes Garmin-Konto wird hier noch die bisherige Uhr
+// geraeumt (bis 20 s), danach der Verlauf angefordert.
 export const maxDuration = 120;
 
 export async function GET(req: Request) {

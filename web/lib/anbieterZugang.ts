@@ -27,7 +27,7 @@
 // Vercel hat jede Invocation ihren eigenen.
 
 import { TOKEN_FRIST_MS } from "./anbieterFetch";
-import { istOffiziell } from "./garminWeg";
+import { GARMIN_NEU_VERBINDEN, istOffiziell } from "./garminWeg";
 import {
   beanspruecheTokenRefresh,
   getConnection,
@@ -202,13 +202,14 @@ const ERNEUERN: Partial<Record<ZugangProvider, (refreshToken: string, aktuellesT
 export async function frischesToken(userId: string, provider: ZugangProvider): Promise<string> {
   const { decrypt, encrypt } = await import("./vault");
   const conn = await getConnection(userId, provider);
-  if (!conn?.accessTokenEnc) throw new NichtVerbundenError(`${NAME[provider]} ist nicht verbunden.`);
-  // Garmin hat zwei Wege in derselben Zeile (lib/garminWeg.ts). Beim alten
-  // liegt hier das JSON-Paket des SDK — als Bearer-Token wertlos, und ein
-  // Erneuern damit waere ein Aufruf mit fremden Zugangsdaten.
-  if (provider === "garmin" && !istOffiziell(conn)) {
-    throw new NichtVerbundenError("Garmin ist nicht über die offizielle Anbindung verbunden.");
+  // Eine Garmin-Zeile aus der Zeit des Passwort-Logins (lib/garminWeg.ts): ihr
+  // Zugang ist kein OAuth-Token, ein Aufruf damit waere einer mit fremden
+  // Zugangsdaten. Zuerst geprueft, weil er dort auch schon geloescht sein kann.
+  // Ohne Kennung war Garmin nie verbunden: frueher legte auch der Schalter fuer die Uhr eine Zeile an.
+  if (provider === "garmin" && conn && !istOffiziell(conn)) {
+    throw new NichtVerbundenError(conn.externalId ? GARMIN_NEU_VERBINDEN : `${NAME[provider]} ist nicht verbunden.`);
   }
+  if (!conn?.accessTokenEnc) throw new NichtVerbundenError(`${NAME[provider]} ist nicht verbunden.`);
   // Garmin hat gemeldet, dass der Athlet uns dort getrennt hat, und es stimmte
   // (lib/garminPush.ts). Ein neues Verbinden loescht die Marke.
   if (provider === "garmin" && (conn.meta as { garminBeendetAm?: unknown } | null)?.garminBeendetAm) {
@@ -287,9 +288,6 @@ export async function frischesToken(userId: string, provider: ZugangProvider): P
     // beides steht jetzt in der Zeile. Oder er hat getrennt.
     const nachher = await getConnection(userId, provider);
     if (!nachher?.accessTokenEnc) throw new NichtVerbundenError(`${NAME[provider]} ist nicht verbunden.`);
-    if (provider === "garmin" && !istOffiziell(nachher)) {
-      throw new NichtVerbundenError("Garmin ist nicht über die offizielle Anbindung verbunden.");
-    }
     return decrypt(nachher.accessTokenEnc);
   } finally {
     await gibTokenRefreshFrei(userId, provider);

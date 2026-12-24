@@ -109,7 +109,7 @@ test("OAuth-Rueckwege", async (t) => {
 });
 
 test("wer aus der Einrichtung zum Verbinden kommt, landet danach wieder in der Einrichtung", async () => {
-  // Bis zum 24.12.2026 trug auf /verbindungen nur das Passwort-Formular den Rueckweg weiter. Wer sich
+  // Bis zum 24.12.2026 trugen auf /verbindungen nur die Formulare den Rueckweg weiter. Wer sich
   // beim Anbieter anmeldete, blieb danach auf /verbindungen stehen, mitten in der Einrichtung.
   const { anmeldeWeg, istErlaubterRueckweg } = await import("../lib/oauthReturn.ts");
   const link = anmeldeWeg("/api/connections/garmin/authorize", "/einrichten?schritt=geraete");
@@ -119,7 +119,7 @@ test("wer aus der Einrichtung zum Verbinden kommt, landet danach wieder in der E
   assert.equal(anmeldeWeg("/api/connections/garmin/authorize", null), "/api/connections/garmin/authorize");
   // Jeder Link der Seite geht durch diese Funktion, und jede Anmeldung merkt sich den Rueckweg.
   const seite = datei("../app/verbindungen/page.tsx");
-  assert.equal(seite.split("href={anmelden(").length - 1, 7);
+  assert.equal(seite.split("href={anmelden(").length - 1, 5);
   assert.doesNotMatch(seite, /href=\{(GARMIN_ANMELDEN|p\.authorizeHref)\}/);
   for (const a of ANBIETER) assert.match(datei(`../app/api/connections/${a}/authorize/route.ts`), /await merkeRueckweg\(req\)/, a);
 });
@@ -140,21 +140,9 @@ test("Anzeige dekodiert nicht ein zweites Mal", async (t) => {
   });
 });
 
-test("der Garmin-Banner behauptet keinen Sync mehr", async (t) => {
-  await t.test("kein 'erster Sync ist gelaufen'", () => {
-    const s = datei("../app/verbindungen/page.tsx");
-    assert.ok(!/erster Sync ist gelaufen/.test(s), "der Banner behauptet den Sync wieder");
-    assert.match(s, /die ersten Daten kommen mit dem nächsten Abruf/, "der ehrliche Text fehlt");
-  });
-
-  await t.test("und connectGarminAction synct tatsaechlich nicht (die Begruendung)", () => {
-    const a = datei("../lib/actions.ts");
-    const i = a.indexOf("export async function connectGarminAction");
-    assert.ok(i > 0, "connectGarminAction ist weg");
-    const block = a.slice(i, a.indexOf("\n}", i));
-    assert.ok(
-      !/syncAllProviders|syncGarmin/.test(block),
-      "Garmin synct beim Verbinden jetzt doch — dann darf der Banner es wieder sagen",
-    );
-  });
+test("frisch verbunden behauptet die Seite keinen Sync", () => {
+  const s = datei("../app/verbindungen/page.tsx");
+  assert.ok(!/erster Sync ist gelaufen/.test(s), "der Banner behauptet den Sync wieder");
+  assert.match(s, /die ersten Daten kommen mit dem nächsten Abruf/, "der ehrliche Text fehlt");
+  assert.match(s, /die ersten Daten kommen, sobald deine Uhr synchronisiert/, "Garmin schickt selbst, da ruft niemand ab");
 });

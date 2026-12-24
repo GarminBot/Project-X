@@ -543,7 +543,7 @@ test("Seite und Coach lesen ueber den einen Lader; der Parameter ist Pflicht; de
   assert.match(seite, /\{eigene\.lage\.grund\}/);
   const coach = readFileSync(new URL("../lib/coach.ts", import.meta.url), "utf8");
   assert.match(coach, /\n  eigenePrognose: EigenePrognoseKontextDaten \| null;\n/, "Pflicht, nicht optional — ein optionales Feld vergessen die Aufrufer still");
-  assert.match(readFileSync(new URL("../lib/blockRegeln.ts", import.meta.url), "utf8"), /Das sind ZWEI Rechnungen: nenn sie getrennt/, "beim Block (lib/blockRegeln.ts)");
+  assert.match(readFileSync(new URL("../lib/blockRegeln.ts", import.meta.url), "utf8"), /sind das ZWEI Rechnungen: nenn sie getrennt/, "beim Block (lib/blockRegeln.ts)");
   // Wer ihn bewusst weglaesst, sagt warum.
   for (const datei of ["lib/meal.ts", "lib/nutrition.ts", "lib/nutritionStore.ts", "lib/healthAlert.ts"]) {
     assert.match(readFileSync(new URL(`../${datei}`, import.meta.url), "utf8"), /eigenePrognose: null \/\* bewusst weggelassen: /, datei);

@@ -119,19 +119,4 @@ test("Kadenz als Uhr-Vorgabe", async (t) => {
     assert.match(code, /170-180 Schritte\/min/, "das Lauf-Band fehlt");
     assert.match(code, /ersetzt NIE ein target/, "die Abgrenzung zum target fehlt");
   });
-
-  await t.test("das SDK traegt weiterhin nur EIN Ziel je Schritt", () => {
-    // Die Begruendung fuer die Entscheidung. Aendert das SDK das, gehoert sie
-    // neu bewertet — dieser Test faellt dann auf.
-    const d = readFileSync(
-      new URL("../node_modules/garmin-connect-sdk/dist/index.d.ts", import.meta.url),
-      "utf8",
-    );
-    const i = d.indexOf("interface WorkoutExecutableStepInput");
-    const block = d.slice(i, d.indexOf("}", i));
-    assert.ok(i >= 0, "der Schritt-Typ ist nicht mehr auffindbar");
-    assert.match(block, /target\?: WorkoutStepTarget;/, "das Ziel ist nicht mehr einzeln");
-    assert.ok(!/targets\?:/.test(block), "das SDK kennt jetzt mehrere Ziele — Entscheidung neu bewerten");
-    assert.match(block, /description\?: string;/, "die description ist weg — dann traegt die Regel nicht");
-  });
 });

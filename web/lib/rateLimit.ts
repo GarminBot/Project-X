@@ -71,18 +71,6 @@ export function registrierungGedrosseltText(sperreSekunden: number, artDerSperre
     : `Zu viele Versuche mit dieser E-Mail-Adresse. Versuch es ${wann} nochmal.`;
 }
 
-/**
- * Garmin verbinden (Passwort-Login, lib/garminConnect.ts) — je Konto drei
- * Anlaeufe in 30 Minuten.
- *
- * Nicht zum Schutz von Sniixx, sondern des Garmin-Kontos: Garmins Anti-Bot
- * hat in diesem Projekt nach zwei Fehlversuchen ein Konto gesperrt
- * (CLAUDE.md, GarminRateLimitError), und alle Logins laufen ueber Vercels
- * gemeinsame Adressen. Wer sein Passwort mehrmals vertippt, soll lieber
- * eine halbe Stunde warten als bei Garmin gesperrt werden.
- */
-export const GARMIN_LOGIN_REGEL: LimitRegel = { maxVersuche: 3, fensterMinuten: 30, sperreMinuten: 30 };
-
 /** Registrierung je E-Mail-Adresse: mehr als fuenf Anlaeufe in der Stunde braucht kein Mensch. */
 export const SIGNUP_ADRESSE_REGEL: LimitRegel = { maxVersuche: 5, fensterMinuten: 60, sperreMinuten: 60 };
 
@@ -214,9 +202,9 @@ export const MAX_NACHRICHT_ZEICHEN = 8_000;
 
 /**
  * Manuelle Syncs ("Jetzt synchronisieren", "Alle aktualisieren"). Die einzige
- * Bremse davor waren die Anbieter selbst — und Garmins Anti-Bot hat in diesem
- * Projekt nach zwei Versuchen das KONTO gesperrt, Stravas Kontingent gehoert
- * der ganzen Anwendung. Sechs Klicks in zehn Minuten reichen jedem Menschen.
+ * Bremse davor waren die Anbieter selbst — die inoffiziell angebundenen sperren
+ * nach wenigen Versuchen das KONTO, Stravas Kontingent gehoert der ganzen
+ * Anwendung. Sechs Klicks in zehn Minuten reichen jedem Menschen.
  */
 export const SYNC_REGEL: LimitRegel = { maxVersuche: 6, fensterMinuten: 10, sperreMinuten: 10 };
 
@@ -266,10 +254,9 @@ export const KARTE_REGEL: LimitRegel = { maxVersuche: 40, fensterMinuten: 10, sp
 
 /**
  * Das Bild nach einer Einheit als Vorschau (app/api/einheit-bild/[id]).
- * Jeder Aufruf holt den Verlauf bei Garmin oder Strava, eine Karte bei
- * swisstopo und rechnet rund drei Sekunden — und Garmins inoffizielle
- * Schnittstelle sperrt Konten, die zu oft fragen. Zehn in zehn Minuten
- * reichen, um ein paar Einheiten anzusehen.
+ * Jeder Aufruf holt bei Bedarf den Verlauf bei Strava, eine Karte bei
+ * swisstopo und rechnet rund drei Sekunden. Zehn in zehn Minuten reichen, um
+ * ein paar Einheiten anzusehen.
  */
 export const EINHEIT_BILD_REGEL: LimitRegel = { maxVersuche: 10, fensterMinuten: 10, sperreMinuten: 10 };
 

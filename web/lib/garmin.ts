@@ -1,8 +1,7 @@
-// Garmin Connect Developer Program — die OFFIZIELLE Anbindung: Anmeldung
-// (OAuth 2.0 mit PKCE), Nutzer-ID, Freigaben, Abmelden, Verlauf anfordern.
-//
-// Der alte Weg ueber Benutzername und Passwort liegt in lib/garminConnect.ts.
-// Welchen ein Konto benutzt, sagt lib/garminWeg.ts.
+// Garmin Connect Developer Program: Anmeldung (OAuth 2.0 mit PKCE), Nutzer-ID,
+// Freigaben, Abmelden, Verlauf anfordern. Ob ein Konto schon so verbunden ist
+// oder noch eine Zeile aus der Zeit des Passwort-Logins hat, sagt
+// lib/garminWeg.ts.
 //
 // ── WAS HIER ANDERS IST ALS BEI STRAVA ODER WAHOO ──────────────────────────
 //

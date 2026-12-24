@@ -252,9 +252,8 @@ export function rohwerteZeilen(
   // health_metrics.sleep_detail, wurde hier aber nie gerendert — der Athlet
   // sah die DAUER der Nacht, nie ihre Bewertung.
   //
-  // schlafScoreAus statt parseSchlafDetail: gespeichert wird das ERGEBNIS
-  // des Parsers, nicht die rohe Antwort. parseSchlafDetail darauf ergibt
-  // null — die Zeile waere stillschweigend nie erschienen.
+  // schlafScoreAus liest die GESPEICHERTE Form (SchlafDetail), nicht die rohe
+  // Antwort des Anbieters: auf der waere die Zeile stillschweigend nie erschienen.
   const score = schlafScoreAus(heute?.sleepDetail ?? null);
   if (score) {
     zeilen.push(`Schlafscore ${score.score}${score.label ? ` (${score.label})` : ""}`);

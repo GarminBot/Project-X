@@ -217,15 +217,9 @@ test("das Push-Werkzeug bietet dem Modell den slot an — sonst ist die zweite E
   assert.match(schema, /slot: \{[^}]*enum: \["am", "pm"\]/, "der Handler liest slot; das Schema muss es unter additionalProperties:false auch anbieten");
 });
 
-// ── ZUSAGEN 6 und 7 (23.09.2026): Kraft nach Garmins Art, einmaliger Neubau ──
-
-test("der Kraft-Katalog haengt im Push: Anreicherung im Payload-Bau, Rueckfall ohne Katalog bei einer Ablehnung", () => {
-  const bau = garminWorkouts.slice(garminWorkouts.indexOf("export async function buildCreateWorkoutInput"), garminWorkouts.indexOf("function istAblehnung"));
-  assert.match(bau, /bereichereKraftPayload\(roh, plan\)/, "ohne die Anreicherung steht auf der Uhr wieder 'Interval 2:00'");
-  const push = garminWorkouts.slice(garminWorkouts.indexOf("async function pushWorkoutOhneSperre"));
-  assert.match(push.slice(0, 5000), /\{ katalog: false \}/, "der zweite Versuch ohne Katalog muss im Push-Pfad liegen");
-  assert.match(push.slice(0, 5000), /kraft && istAblehnung\(err\)/, "und nur bei Kraft und nur bei einer Ablehnung greifen");
-});
+// ── ZUSAGE 7 (23.09.2026): einmaliger Neubau ────────────────────────────────
+// Zusage 6 (Kraft mit Garmins Uebungen, bei einer Ablehnung einmal ohne) prueft
+// uhrKraftPush.test.mjs am Push selbst.
 
 test("der Bulk-Push baut eine Struktur mit Befund EINMAL neu, ensureWatchPlan merkt sich den Versuch", () => {
   const bulk = garminWorkouts.slice(garminWorkouts.indexOf("export async function pushEligibleWorkoutsToWatch"));

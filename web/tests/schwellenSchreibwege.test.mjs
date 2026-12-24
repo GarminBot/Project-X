@@ -1,11 +1,11 @@
 // Jeder Schreibweg in die Leistungsschwellen geht ueber EINE Sperre (17.10.2026).
 //
 // repo.aendereLeistungsschwellen liest und schreibt performance_settings unter
-// FOR NO KEY UPDATE. Am 17.10. bekamen das Coach-Werkzeug und der
-// Garmin-Abgleich diesen Weg (tests/schwellenRiegel.test.mjs,
-// tests/garminVo2max.test.mjs). Vier Wege lasen danach weiter zuerst das
-// Profil und schrieben spaeter die ganzen performance_settings zurueck — was
-// ein anderer Weg dazwischen setzte, verschwand still:
+// FOR NO KEY UPDATE. Am 17.10. bekamen das Coach-Werkzeug
+// (tests/schwellenRiegel.test.mjs) und der Garmin-Abgleich diesen Weg. Vier
+// Wege lasen danach weiter zuerst das Profil und schrieben spaeter die ganzen
+// performance_settings zurueck — was ein anderer Weg dazwischen setzte,
+// verschwand still:
 //  1. die Schaetzung im Sync (lib/sync.ts fuelleSchwellenAuf),
 //  2. das Formular auf /analytics (lib/schwellenFormular.ts),
 //  3. die FTP aus Apple Health (lib/healthkit/stammdaten.ts),
@@ -14,38 +14,29 @@
 //     Promise.all wie update_performance_settings.
 //
 // Jeder Test ERZWINGT die Reihenfolge, statt sie dem Zufall zu ueberlassen —
-// ein Paralleltest ohne Sperre blieb am 17.10. zufaellig gruen:
-//  - Der Sync fragt zwischen Lesen und Schreiben Garmin. Wie im Vorbild
-//    ("Garmin-Abgleich und Werkzeug in derselben Antwort") ruft der
-//    Garmin-Stub mitten im Ablauf das Werkzeug.
-//  - Formular, Apple und Trennen fragen dazwischen niemanden, es gibt keinen
-//    Aufruf, an dem ein Stub haengen koennte. Dort haelt eine zweite
-//    Verbindung die Profilzeile mit einer fremden, noch offenen Aenderung
-//    (Coach, Garmin-Abgleich, Athlet). Committet wird erst, wenn der
-//    gepruefte Weg nachweislich an dieser Sperre wartet (pg_blocking_pids).
-//    Der alte Code hatte da schon gelesen, ohne die fremde Aenderung, und
-//    schrieb sie danach weg; der neue liest erst nach dem Commit.
+// ein Paralleltest ohne Sperre blieb am 17.10. zufaellig gruen. Eine zweite
+// Verbindung haelt die Profilzeile mit einer fremden, noch offenen Aenderung
+// (Coach, Garmin-Abgleich, Athlet). Committet wird erst, wenn der gepruefte Weg
+// nachweislich an dieser Sperre wartet (pg_blocking_pids). Der alte Code hatte
+// da schon gelesen, ohne die fremde Aenderung, und schrieb sie danach weg; der
+// neue liest erst nach dem Commit.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
+import { garminServer, garminVerbindung, testUmgebung } from "./garminServer.mjs";
 
-for (const z of readFileSync(new URL("../.env.local", import.meta.url), "utf8").split("\n")) {
-  if (z.startsWith("DATABASE_URL=")) process.env.DATABASE_URL = z.slice("DATABASE_URL=".length).trim().replace(/^"|"$/g, "");
-}
-if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
-  throw new Error("Dieser Test legt Konten an — nur gegen eine lokale Datenbank.");
-}
+testUmgebung();
 
 // Alle Importe VOR dem ersten test().
 const { syncAllProviders } = await import("../lib/sync.ts");
-const { executePerformanceTool } = await import("../lib/performanceTool.ts");
+const { uebernehmeSchwellenwerte } = await import("../lib/garminMetrics.ts");
+const { aendereLeistungsschwellen } = await import("../lib/repo.ts");
 const { speichereSchwellenFormular } = await import("../lib/schwellenFormular.ts");
 const { ergaenzeStammdaten } = await import("../lib/healthkit/stammdaten.ts");
 const { trenneVerbindung } = await import("../lib/verbindungTrennen.ts");
 const { db } = await import("../db/index.ts");
-const { users, athleteProfiles, connections, garminMetrics } = await import("../db/schema.ts");
+const { users, activities, athleteProfiles, connections, garminMetrics } = await import("../db/schema.ts");
 const { eq, sql } = await import("drizzle-orm");
 
 async function konto(profilWerte) {
@@ -149,30 +140,43 @@ async function gegenOffeneAenderung(id, aenderung, lauf) {
   return ergebnis;
 }
 
-test("Sync: die Schaetzung fuellt den Stand beim Schreiben auf — eine Schwelle, die der Coach waehrend der Garmin-Abfrage setzt, bleibt", async () => {
+test("Sync: die Schaetzung fuellt den Stand beim Schreiben auf — eine Schwelle, die der Coach waehrenddessen setzt, bleibt", async (t) => {
   const id = await konto({ performanceSettings: {} });
-  await db.insert(connections).values({ userId: id, provider: "garmin", externalId: `schreibwege-${id}`, accessTokenEnc: "stub" });
-  let werkzeug = null;
-  // fuelleSchwellenAuf hat das Profil gelesen und fragt jetzt Garmins
-  // Profileinstellungen — genau in diesem Fenster meldet der Athlet im Chat
-  // seinen Rad-Test.
-  globalThis.__garminRoh = async (_u, pfad) => {
-    if (!pfad.includes("user-settings")) return null;
-    werkzeug = await executePerformanceTool(id, { ftpWatts: 260, lthrRide: 165, testProtokoll: "20min_rad", reasoning: "Rad-Test 260" });
-    return { userData: { lactateThresholdHeartRate: 172, lactateThresholdSpeed: 3.7, functionalThresholdPower: 245 } };
-  };
+  garminServer(t);
+  await db.insert(connections).values(await garminVerbindung(id));
+  const einheit = (tag, type, avgHr, pace = null) => ({ userId: id, date: `2026-10-${tag}`, title: "Einheit", type, source: "Garmin", externalId: `garmin-${id}-${tag}`, durationMin: 45, distanceKm: 10, avgHr, avgPaceMinPerKm: pace });
+  await db.insert(activities).values([
+    einheit("01", "running", 150, 5.2),
+    einheit("03", "running", 161, 4.8),
+    einheit("05", "running", 169, 4.37),
+    einheit("02", "cycling", 140),
+    einheit("04", "cycling", 145),
+    einheit("06", "cycling", 150),
+  ]);
   try {
-    await syncAllProviders(id, { force: true });
-    assert.match(werkzeug ?? "", /FTP → 247W/, "das Werkzeug lief mitten in der Schaetzung");
+    // Der Athlet meldet im Chat seinen Rad-Test, waehrend der Sync schaetzt.
+    await gegenOffeneAenderung(id, { ftpWatts: 247, lthrRide: 157 }, () => syncAllProviders(id, { force: true }));
     const s = await stand(id);
-    assert.equal(s?.ftpWatts, 247, "Garmins 245 aus der Schaetzung ersetzt den Wert des Coachs nicht");
-    // 165 × 0.95 (20-min-Test Rad gilt fuer den Puls genauso) = 157.
-    assert.equal(s?.lthrRide, 157, "und der Rad-Schwellenpuls aus demselben Aufruf ist nicht weg");
+    assert.equal(s?.ftpWatts, 247, "die FTP des Coachs ist nicht weg");
+    assert.equal(s?.lthrRide, 157, "der Rad-Schwellenpuls des Coachs bleibt, die Schaetzung (153) ersetzt ihn nicht");
     assert.equal(s?.lthrRun, 172, "die Luecken fuellt die Schaetzung trotzdem");
-    // 1000 / (3.7 m/s × 60) = 4.50 min/km.
     assert.equal(s?.thresholdPaceMinPerKm, 4.5);
   } finally {
-    delete globalThis.__garminRoh;
+    await weg(id);
+  }
+});
+
+test("Garmin meldet eine neue FTP, waehrend der Coach seine setzt: die des Coachs bleibt", async () => {
+  const id = await konto({ performanceSettings: { ftpWatts: 240, __garmin: { ftpWatts: 240 } } });
+  try {
+    await gegenOffeneAenderung(id, { ftpWatts: 247, lthrRide: 157 }, () =>
+      uebernehmeSchwellenwerte(id, { ftpWatts: 245, lactateThresholdHr: null, lactateThresholdPace: null }, aendereLeistungsschwellen),
+    );
+    const s = await stand(id);
+    assert.equal(s?.ftpWatts, 247, "Garmins 245 ueberschreibt den Wert des Coachs nicht");
+    assert.equal(s?.lthrRide, 157, "und der Schwellenpuls daneben ist nicht weg");
+    assert.equal(s?.__garmin?.ftpWatts, 245, "Garmins Wert ist vermerkt, damit der naechste Vergleich nicht blind ist");
+  } finally {
     await weg(id);
   }
 });

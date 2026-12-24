@@ -106,11 +106,10 @@ export async function raeumeAlleZielWaisen(userId: string): Promise<number> {
  * proaktive Lauf nur dann eine eigene Invocation anstoesst, wenn es wirklich
  * etwas zu tun gibt.
  *
- * Bewusst OHNE einen Schalter wie den Garmin-Auto-Push: der ist aus, weil
- * Garmin inoffiziell angebunden ist und ein unbeaufsichtigter Schreibzugriff
- * dort ein echtes Konto-Risiko waere. Intervals.icu ist eine offizielle API
- * mit einem Schluessel, den der Athlet selbst erzeugt hat — das Verbinden IST
- * die Freigabe. Ein zweiter Schalter waere eine Huerde ohne Gegenwert.
+ * Bewusst OHNE einen Schalter wie den Garmin-Auto-Push: der stammt aus der
+ * Zeit, als Garmin nur ueber das Passwort ging. Bei Intervals.icu hat der
+ * Athlet den Schluessel selbst erzeugt — das Verbinden IST die Freigabe. Ein
+ * zweiter Schalter waere eine Huerde ohne Gegenwert.
  */
 export async function hatOffeneFernZiele(userId: string): Promise<boolean> {
   const { heute, genauBis } = await fensterFuer(userId);

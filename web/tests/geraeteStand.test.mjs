@@ -95,10 +95,12 @@ test("was keine Schluessel des Betreibers braucht, laesst sich verbinden — und
   // es kein Test.
   const s = lies("app/verbindungen/page.tsx");
   const block = s.slice(s.indexOf("const PROVIDERS: Provider[]"), s.indexOf("\n];", s.indexOf("const PROVIDERS: Provider[]")));
-  const zeilen = [...block.matchAll(/^ {4}id: "([a-z_]+)",[\s\S]*?^ {4}envReady: (true|Boolean)/gm)];
+  // Garmin fragt lib/garmin.ts, ob seine Schluessel gesetzt sind.
+  const zeilen = [...block.matchAll(/^ {4}id: "([a-z_]+)",[\s\S]*?^ {4}envReady: (true|Boolean|garminOffiziellBereit)\b/gm)];
+  assert.equal(zeilen.length, [...block.matchAll(/^ {4}id: "/gm)].length, "ein Anbieter mit einer unbekannten envReady-Form");
   assert.ok(zeilen.length >= 14, `nur ${zeilen.length} Anbieter mit envReady gelesen`);
   const ohneSchluessel = zeilen.filter((m) => m[2] === "true").map((m) => m[1]);
-  assert.ok(ohneSchluessel.length >= 5, `nur ${ohneSchluessel.length} Anbieter ohne Schluessel gelesen: ${ohneSchluessel.join(", ")}`);
+  assert.ok(ohneSchluessel.length >= 4, `nur ${ohneSchluessel.length} Anbieter ohne Schluessel gelesen: ${ohneSchluessel.join(", ")}`);
   const falsch = ohneSchluessel.filter((id) => !istVerfuegbar(id));
   assert.deepEqual(falsch, [], `braucht keine Schluessel, steht aber nicht unter verfuegbar: ${falsch.join(", ")}`);
 });

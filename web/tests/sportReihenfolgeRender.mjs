@@ -3,16 +3,8 @@
 // Rendert den Uhr-Block (components/GarminPanel.tsx) und die Zonen
 // (components/analytics/klartext/ZonenHeute.tsx) einmal fuer eine
 // Radsport- und einmal fuer eine Laufsport-Reihenfolge und gibt das HTML als
-// JSON aus. Laeuft unter tsx (JSX und "@/"-Pfade), mit derselben Attrappe fuer
-// das Garmin-SDK wie tests/garminPanelRender.mjs — dort steht, warum.
+// JSON aus. Laeuft unter tsx (JSX und "@/"-Pfade, wie tests/garminPanelRender.mjs).
 import { readFileSync } from "node:fs";
-import Module from "node:module";
-
-const echtLaden = Module._load;
-Module._load = function (anfrage, ...rest) {
-  if (anfrage === "garmin-connect-sdk") return new Proxy({}, { get: (_, name) => (name === "__esModule" ? false : class {}) });
-  return echtLaden.call(this, anfrage, ...rest);
-};
 
 for (const z of readFileSync(new URL("../.env.local", import.meta.url), "utf8").split("\n")) {
   if (z.startsWith("DATABASE_URL=")) process.env.DATABASE_URL = z.slice("DATABASE_URL=".length).trim().replace(/^"|"$/g, "");

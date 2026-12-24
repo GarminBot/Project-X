@@ -47,7 +47,6 @@ import {
   type ConnectionProvider,
   type ProfilSchreibErgebnis,
   getAthleteProfile,
-  getConnectionOhneToken,
   getPlannedWorkoutById,
   getPlannedWorkouts,
   getSourceOrder,
@@ -60,20 +59,11 @@ import {
   upsertConnection,
   vergleichswert,
 } from "./repo";
-import {
-  clearPendingGarminMfa,
-  confirmGarminMfaForUser,
-  connectGarminForUser,
-  getPendingGarminMfa,
-  setPendingGarminMfa,
-} from "./garminConnect";
-import { garminOffiziellBereit } from "./garmin";
-import { istOffiziell } from "./garminWeg";
 import { entferneRennstrecke, sendeEinheitStrecke, sendeRennstrecke } from "./garminStrecke";
 import { pushWorkoutToWatch, removeStaleWatchEntries, removeWorkoutFromWatch } from "./garminWorkouts";
-import { mitSyncSperre, sendPostWorkoutFeedback, syncAllProviders, syncGarminJeWeg, syncOuraForUser, syncPolarForUser, syncStravaForUser, syncSuuntoForUser, syncWhoopForUser } from "./sync";
+import { mitSyncSperre, sendPostWorkoutFeedback, syncAllProviders, syncOuraForUser, syncPolarForUser, syncStravaForUser, syncSuuntoForUser, syncWhoopForUser } from "./sync";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
-import { DOKUMENT_REGEL, ERNAEHRUNG_REGEL, GARMIN_LOGIN_REGEL, SYNC_REGEL, limitZuruecksetzen, pruefeUndZaehle, sperrText } from "./rateLimit";
+import { DOKUMENT_REGEL, ERNAEHRUNG_REGEL, SYNC_REGEL, pruefeUndZaehle, sperrText } from "./rateLimit";
 import { istErlaubterRueckweg } from "./oauthReturn";
 import { kanalVerbindbar } from "./messengerKanaele";
 import { arztText, vorschlagsText, QUELLE_ARZT, QUELLE_VORSCHLAG } from "./dokumentWerte";
@@ -548,7 +538,7 @@ async function syncEinzeln(
     await merkeSyncSpur(user.sub, provider, [{ name: "Abruf", ergebnis: syncError.slice(0, 200), fehler: true }]);
   }
   // Ausserhalb des try: auch bei einem geworfenen Teilfehler koennen bereits
-  // Aktivitaeten gespeichert worden sein (Garmin wirft z.B. bei einem reinen
+  // Aktivitaeten gespeichert worden sein (Polar wirft z.B. bei einem reinen
   // Gesundheitsdaten-Teilfehler) — die Rueckmeldung soll das nicht verpassen.
   await afterSync(user.sub);
   revalidatePath("/");
@@ -588,10 +578,8 @@ export async function syncGoogleHealthAction() {
 }
 
 export async function syncGarminAction() {
-  // Offiziell verbunden schreibt der Lauf seine Spur selbst (lib/garminOffiziell.ts).
-  const user = await requireUser();
-  const offiziell = istOffiziell(await getConnectionOhneToken(user.sub, "garmin"));
-  await syncEinzeln("garmin", syncGarminJeWeg, offiziell);
+  // Eigene Spur: Garmin schickt selbst, abgerufen wird nichts (lib/garminOffiziell.ts).
+  await syncEinzeln("garmin", async (u) => (await import("./garminOffiziell")).syncGarminOffiziell(u), true);
 }
 
 export async function syncZwiftAction() {
@@ -602,12 +590,11 @@ export async function syncMyWhooshAction() {
   await syncEinzeln("mywhoosh", async (u) => (await import("./mywhoosh")).syncMyWhooshForUser(u));
 }
 
-// ── Indoor-Plattformen: derselbe Ablauf wie bei Garmin, ohne 2FA ───────────
+// ── Indoor-Plattformen: die einzigen Anbieter mit Passwort-Login ───────────
 //
-// Zwift und MyWhoosh kennen keinen zweiten Faktor, es entfaellt also der
-// gesamte Zwischenzustand (Pending-Cookie, zweite Server Action, zweiter
-// Formularzweig). Uebrig bleibt: Passwort entgegennehmen, einmal an den
-// Anbieter geben, das zurueckkommende Token speichern.
+// Zwift und MyWhoosh haben keine Anmeldung ueber ihre eigene Seite und keinen
+// zweiten Faktor: Passwort entgegennehmen, einmal an den Anbieter geben, das
+// zurueckkommende Token speichern.
 //
 // DAS PASSWORT LEBT NUR IN DIESER FUNKTION. Es darf nicht in eine
 // Redirect-Adresse, nicht in eine Fehlermeldung und nicht in ein Log geraten —
@@ -653,114 +640,6 @@ export async function connectMyWhooshAction(formData: FormData) {
   await verbindeIndoor(formData, "mywhoosh", connectMyWhooshForUser);
 }
 
-// Garmin läuft (anders als Strava/Whoop/Oura) nicht über einen OAuth-
-// Redirect, sondern über eine unoffizielle Login-Anbindung mit
-// Benutzername/Passwort (lib/garminConnect.ts) — das Formular postet direkt
-// hierher statt auf eine /authorize-Route. Das Passwort landet nie in
-// einer URL/Query, nur im POST-Body, und wird nach dem Login nicht
-// gespeichert (nur die von Garmin ausgestellten Session-Tokens, siehe
-// DbTokenStorage in lib/garminConnect.ts).
-// Speichert nur die Verbindung (analog zu den OAuth-Callback-Routen von
-// Strava/Whoop/Oura, die ebenfalls nicht sofort synchronisieren) — der
-// eigentliche Datenabruf läuft über den nächsten automatischen Dashboard-
-// Sync oder einen manuellen "Jetzt synchronisieren"-Klick. Ein sofortiger
-// Sync direkt im Login-Request würde die Server-Action unnötig lange
-// laufen lassen (Login + bis zu ~15 Garmin-API-Aufrufe hintereinander).
-/**
- * Wohin nach diesem Schritt? `zurueck` kommt als verstecktes Feld aus dem
- * Formular (gesetzt, wenn der Athlet aus dem Chat kam).
- *
- * Zwischenschritte bleiben auf /verbindungen — der 2FA-Code wird ja dort
- * eingegeben —, tragen den Rueckweg aber weiter, damit er den zweistufigen
- * Login ueberlebt. Nur der ERFOLG springt zurueck ins Gespraech.
- */
-function garminZiel(formData: FormData): { bleib: (params: string) => string; fertig: string } {
-  const roh = formData.get("zurueck")?.toString();
-  const zurueck = istErlaubterRueckweg(roh) ? roh : null;
-  const anhang = zurueck ? `&zurueck=${encodeURIComponent(zurueck)}` : "";
-  return {
-    bleib: (params: string) => `/verbindungen?${params}${anhang}`,
-    fertig: zurueck ? `${zurueck}?connected=garmin` : "/verbindungen?connected=garmin",
-  };
-}
-
-const GARMIN_OHNE_PASSWORT = "Garmin verbindest du jetzt direkt bei Garmin, ohne dein Passwort bei Sniixx. Tippe auf «Weiter zu Garmin».";
-
-export async function connectGarminAction(formData: FormData) {
-  const user = await requireUser();
-  const ziel = garminZiel(formData);
-  // Mit offiziellem Zugang beginnt keine Verbindung mehr mit einem Passwort. Das
-  // Formular gibt es dann nicht; hier landet nur, wer die Seite noch offen hatte.
-  if (garminOffiziellBereit()) redirect(ziel.bleib(`fokus=garmin&error=${encodeURIComponent(GARMIN_OHNE_PASSWORT)}`));
-  const email = formData.get("garminEmail")?.toString().trim() ?? "";
-  const password = formData.get("garminPassword")?.toString() ?? "";
-  if (!email || !password) {
-    redirect(ziel.bleib("error=Bitte Benutzername und Passwort angeben."));
-  }
-
-  // Zaehlt jeden Anlauf, nicht nur Fehlversuche — der Schutz gilt Garmins
-  // Anti-Bot, und der zaehlt auch so (lib/rateLimit.ts GARMIN_LOGIN_REGEL).
-  const drossel = await pruefeUndZaehle("garmin-login", user.sub, GARMIN_LOGIN_REGEL);
-  if (!drossel.erlaubt) {
-    const min = Math.max(1, Math.ceil(drossel.sperreSekunden / 60));
-    redirect(
-      ziel.bleib(
-        `error=${encodeURIComponent(`Mehrere Garmin-Anmeldungen kurz hintereinander — Garmin sperrt Konten nach Fehlversuchen. Prüf dein Passwort auf connect.garmin.com und versuch es in ${min} Minuten nochmal.`)}`,
-      ),
-    );
-  }
-
-  const result = await connectGarminForUser(user.sub, email, password);
-  if (!result.ok) {
-    if ("mfaRequired" in result) {
-      await setPendingGarminMfa(user.sub, email, result.pending);
-      redirect(ziel.bleib("garminMfa=1"));
-    }
-    redirect(ziel.bleib(`error=${encodeURIComponent(result.error)}`));
-  }
-
-  await clearPendingGarminMfa();
-  await limitZuruecksetzen("garmin-login", user.sub);
-  revalidatePath("/verbindungen");
-  redirect(ziel.fertig);
-}
-
-// Zweiter Schritt bei aktivierter 2FA: der auf /verbindungen?garminMfa=1
-// eingegebene Code. Der Zwischenzustand aus Schritt 1 (verschlüsselte
-// Garmin-Session-Cookies) liegt nicht hier, sondern im garmin_mfa_pending-
-// Cookie (siehe garminConnect.ts) — jede Server Action ist ein eigener,
-// kurzlebiger Aufruf ohne gemeinsamen Speicher mit dem vorherigen (siehe
-// lib/garminAuth.ts für die Begründung).
-export async function confirmGarminMfaAction(formData: FormData) {
-  const user = await requireUser();
-  const ziel = garminZiel(formData);
-  const code = formData.get("garminMfaCode")?.toString().trim() ?? "";
-  const pending = await getPendingGarminMfa(user.sub);
-  if (!pending) {
-    redirect(ziel.bleib("error=Sitzung abgelaufen — bitte Login erneut starten."));
-  }
-  if (!code) {
-    redirect(ziel.bleib("garminMfa=1&error=Bitte den Code eingeben."));
-  }
-
-  const result = await confirmGarminMfaForUser(user.sub, pending.email, pending, code);
-  if (!result.ok) {
-    // Cookie bleibt bestehen (falscher Code, neuer Versuch möglich) — Garmin
-    // limitiert selbst nach zu vielen Fehlversuchen (GarminRateLimitError).
-    redirect(ziel.bleib(`garminMfa=1&error=${encodeURIComponent(result.error)}`));
-  }
-
-  await clearPendingGarminMfa();
-  revalidatePath("/verbindungen");
-  redirect(ziel.fertig);
-}
-
-export async function cancelGarminMfaAction() {
-  await requireUser();
-  await clearPendingGarminMfa();
-  redirect("/verbindungen");
-}
-
 // "Alle Aktivitäten aktualisieren"-Button im Dashboard: synchronisiert ALLE
 // verbundenen Quellen auf einmal (force: true umgeht die 5-Minuten-
 // Ruhephase, die den automatischen Sync beim Seitenaufruf drosselt — ein
@@ -768,7 +647,7 @@ export async function cancelGarminMfaAction() {
 export async function syncAllProvidersAction() {
   const user = await requireUser();
   // Sechs Klicks in zehn Minuten (SYNC_REGEL): die einzige Bremse davor waren
-  // die Anbieter — und Garmins Anti-Bot sperrt das KONTO, Stravas Kontingent
+  // die Anbieter — die inoffiziellen sperren das KONTO, und Stravas Kontingent
   // gehoert allen. Ein gedrosselter Klick tut nichts und sagt es.
   const drossel = await pruefeUndZaehle("sync", user.sub, SYNC_REGEL);
   if (!drossel.erlaubt) {
@@ -1304,8 +1183,8 @@ export async function removeWorkoutFromWatchAction(workoutId: string) {
 // Garmin-Verbindungseinstellung (/verbindungen): watch-eligible Einheiten
 // nach jeder Plan-Regenerierung automatisch pushen, oder erst nach manueller
 // Freigabe auf /plan (siehe repo.ts getGarminAutoPush, lib/plan.ts
-// regeneratePlanFromFullContext). Default aus, da dies das echte Garmin-
-// Konto über die unoffizielle Anbindung mutiert (siehe lib/garminConnect.ts).
+// regeneratePlanFromFullContext). Default aus: es schreibt in das echte
+// Garmin-Konto des Athleten.
 export async function updateGarminAutoPushAction(formData: FormData) {
   const user = await requireUser();
   const enabled = formData.get("garminAutoPush") === "on";

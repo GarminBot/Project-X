@@ -10,22 +10,9 @@
 // prinzipiell nicht ablesen, was am Freitag liegt. Er hat dreimal
 // zurueckgefragt und am Ende ehrlich gesagt, dass er es nicht sehen kann.
 //
-// Garmins Kalender liefert alles Noetige und hat es immer getan — belegt im
-// SDK-Schema (node_modules/garmin-connect-sdk/dist/index.d.ts,
-// calendarItemSchema): date, title, itemType, workoutId, workoutScheduleId.
-//
-// Bewusst ueber den ROH-Pfad statt ueber sdk.calendar.getWeek(): dessen
-// Zod-Schema validiert clientseitig und hat in diesem Projekt schon einmal
-// dazu gefuehrt, dass Schlaf und HRV an ALLEN Tagen scheiterten, weil Garmin
-// fuer einzelne Felder null statt undefined liefert. Beim Aufraeumen waere ein
-// Validierungsfehler besonders bitter: dann sieht der Athlet wieder nichts.
-//
-// Beim offiziellen Weg kommt derselbe Tag aus der Training API
-// (lib/garminTraining.ts leseUhrTag), in derselben Form.
-import { garminRawGetAny } from "./garminConnect";
+// Gelesen wird der Tag ueber die Training API (lib/garminTraining.ts leseUhrTag).
 import { leseUhrTag } from "./garminTraining";
-import { istOffiziell } from "./garminWeg";
-import { getConnectionOhneToken, getPlannedWorkouts } from "./repo";
+import { getPlannedWorkouts } from "./repo";
 import { markerRef, WORKOUT_MARKER } from "./uhr/garminGemeinsam";
 
 export type KalenderEintrag = {
@@ -49,7 +36,7 @@ export type KalenderEintrag = {
 const istObj = (v: unknown): v is Record<string, unknown> =>
   Boolean(v) && typeof v === "object" && !Array.isArray(v);
 
-/** Garmin liefert IDs mal als Zahl, mal als Zeichenkette (SDK: numberOrString). */
+/** Garmin liefert IDs mal als Zahl, mal als Zeichenkette. */
 function kennung(quelle: Record<string, unknown>, keys: string[]): string | null {
   for (const k of keys) {
     const v = quelle[k];
@@ -59,7 +46,7 @@ function kennung(quelle: Record<string, unknown>, keys: string[]): string | null
   return null;
 }
 
-/** Titel vergleichbar machen: Garmin kuerzt auf 80 Zeichen (buildCreateWorkoutInput). */
+/** Titel vergleichbar machen: auf der Uhr stehen hoechstens 80 Zeichen (lib/uhr/garminTraining.ts). */
 function normTitel(titel: string): string {
   return titel.trim().slice(0, 80).toLowerCase();
 }
@@ -72,30 +59,10 @@ function textFeld(quelle: Record<string, unknown>, keys: string[]): string | nul
   return null;
 }
 
-/** Aus der Antwort die Liste der Kalender-Eintraege ziehen, egal wie sie verpackt ist. */
-function eintraege(payload: unknown): Record<string, unknown>[] {
-  if (Array.isArray(payload)) return payload.filter(istObj);
-  if (!istObj(payload)) return [];
-  for (const key of ["calendarItems", "items"]) {
-    const wert = payload[key];
-    if (Array.isArray(wert)) return wert.filter(istObj);
-  }
-  return [];
-}
-
-/**
- * Alle Kalender-Eintraege eines Tages, mit Herkunft.
- *
- * EIN Request: getWeek deckt den Tag ab (der Monats-Endpunkt wuerde 30x so
- * viel liefern, und Garmins Schnittstelle ist inoffiziell — jede vermeidbare
- * Anfrage ist eine, die die Anti-Bot-Erkennung nicht sieht).
- */
+/** Alle Kalender-Eintraege eines Tages, mit Herkunft. */
 export async function holeKalenderTag(userId: string, datum: string): Promise<KalenderEintrag[]> {
-  const tag = new Date(`${datum}T12:00:00.000Z`);
-  if (Number.isNaN(tag.getTime())) return [];
-  // Monat NULLBASIERT (Januar = 0) — dieselbe Falle wie im Wochenblock.
-  const pfad = `/calendar-service/year/${tag.getUTCFullYear()}/month/${tag.getUTCMonth()}/day/${tag.getUTCDate()}/start/1`;
-  const payload = istOffiziell(await getConnectionOhneToken(userId, "garmin")) ? await leseUhrTag(userId, datum) : await garminRawGetAny(userId, pfad);
+  if (Number.isNaN(Date.parse(`${datum}T12:00:00.000Z`))) return [];
+  const eintraege = await leseUhrTag(userId, datum);
 
   // Unsere eigenen IDs EINMAL laden statt pro Eintrag — und ueber ALLE Tage,
   // nicht nur den gefragten: ein Workout, das wir fuer Montag fuehren, aber
@@ -117,15 +84,14 @@ export async function holeKalenderTag(userId: string, datum: string): Promise<Ka
       Date.now() - new Date(w.watchPushClaimedAt).getTime() < 10 * 60 * 1000,
   );
   // Zweiter Weg fuer den Altbestand: Workouts, deren ID wir verloren haben,
-  // tragen weiterhin den Titel, unter dem wir sie angelegt haben. Garmin
-  // kuerzt auf 80 Zeichen (buildCreateWorkoutInput) — deshalb wird beim
-  // Vergleich auch auf 80 gekuerzt, sonst faende ein langer Titel nie sein
+  // tragen weiterhin den Titel, unter dem wir sie angelegt haben, auf
+  // hoechstens 80 Zeichen gekuerzt — deshalb wird beim Vergleich auch auf 80 gekuerzt, sonst faende ein langer Titel nie sein
   // Gegenstueck.
   const unsereTitel = new Set(geplant.map((w) => normTitel(w.title)));
   const zeilenIds = new Set(geplant.map((w) => w.id));
 
   const gefunden: KalenderEintrag[] = [];
-  for (const e of eintraege(payload)) {
+  for (const e of eintraege) {
     const eintragsDatum = textFeld(e, ["date", "calendarDate", "scheduledDate"])?.slice(0, 10) ?? null;
     if (eintragsDatum !== datum) continue;
 
@@ -142,7 +108,7 @@ export async function holeKalenderTag(userId: string, datum: string): Promise<Ka
     }
 
     const workoutId = kennung(e, ["workoutId"]) ?? (istObj(e.workout) ? kennung(e.workout, ["workoutId"]) : null);
-    // Der Marker aus buildCreateWorkoutInput. Traegt ihn ein Eintrag, stammt
+    // Unser Marker in der Beschreibung (WORKOUT_MARKER). Traegt ihn ein Eintrag, stammt
     // er sicher von uns — auch wenn seine ID bei uns verlorengegangen ist.
     // Das ist der Fall, in dem der ID-Abgleich allein zu vorsichtig waere.
     const beschreibung = istObj(e.workout) ? textFeld(e.workout, ["description"]) : textFeld(e, ["description"]);

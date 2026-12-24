@@ -248,6 +248,8 @@ async function einheitVor(userId, bezug, zone, teil = {}) {
     distanceKm: 5.3,
     durationMin: dauer,
     avgHr: 136,
+    // Mit Aufzeichnung: ohne sie wartet die Rueckmeldung (wartetAufAufzeichnung, lib/sync.ts).
+    garminDetailAt: new Date(),
     ...teil,
   });
 }

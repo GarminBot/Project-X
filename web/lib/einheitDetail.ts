@@ -27,7 +27,7 @@ export function hatAufzeichnung(detail: unknown): boolean {
  */
 export function mitMeldung(gespeichert: GarminActivityDetail | null | undefined, eckwerte: GarminActivityDetail): GarminActivityDetail | null {
   const bisher: GarminActivityDetail = { ...gespeichert };
-  // Der Zaehler vergeblicher Abrufe vom alten Weg ist kein Inhalt.
+  // Der Zaehler vergeblicher Abrufe (Garmin bis Januar 2027, COROS) ist kein Inhalt.
   delete bisher.versuche;
   if (Object.keys(bisher).length > 0 && hatAufzeichnung(bisher)) {
     return eckwerte.geraet && !bisher.geraet ? { ...bisher, geraet: eckwerte.geraet } : null;

@@ -524,10 +524,13 @@ export function baueTraining(title: string, plan: WatchPlan, plannedWorkoutId: s
       const position = `Schritt ${davor + i + 1}`;
       if (s.kind !== "repeat") return [einzeln(s, position)];
       pruefeBlock(s, position);
-      // Ein "Block" mit einer Runde ist keiner.
-      if (s.iterations === 1) return s.steps.map((k, j) => einzeln(k, `${position}.${j + 1}`));
       const letzter = s.steps[s.steps.length - 1];
       const ohneLetzte = letztePauseEntfaellt(teil.steps, i);
+      // Beim Laufen und Radfahren gehoert auch die letzte Trabpause zum Plan;
+      // bei Kraft entfaellt sie, wo sie nichts trennt (letztePauseEntfaellt).
+      const kraftOhneLetzte = istKraftFamilie(teil.sport) && istPause(letzter) && ohneLetzte;
+      // Ein "Block" mit einer Runde ist keiner.
+      if (s.iterations === 1) return (kraftOhneLetzte ? s.steps.slice(0, -1) : s.steps).map((k, j) => einzeln(k, `${position}.${j + 1}`));
       const stepOrder = ++nr;
       const block: Schritt = {
         type: "WorkoutRepeatStep",
@@ -535,9 +538,7 @@ export function baueTraining(title: string, plan: WatchPlan, plannedWorkoutId: s
         description: text(s.description, 512),
         repeatType: "REPEAT_UNTIL_STEPS_CMPLT",
         repeatValue: s.iterations,
-        // Beim Laufen und Radfahren gehoert auch die letzte Trabpause zum Plan;
-        // bei Kraft entfaellt sie, wo sie nichts trennt (letztePauseEntfaellt).
-        skipLastRestStep: schwimmen || (istKraftFamilie(teil.sport) && istPause(letzter) && ohneLetzte),
+        skipLastRestStep: schwimmen || kraftOhneLetzte,
         steps: s.steps.map((k, j) => einzeln(k, `${position}.${j + 1}`, true)),
       };
       // Im Becken laesst die Uhr die letzte Pause im Block immer weg. Trennt sie

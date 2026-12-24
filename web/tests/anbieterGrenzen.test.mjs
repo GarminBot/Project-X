@@ -116,20 +116,3 @@ test("Stravas Kontingent wird als solches erkannt", async (t) => {
     assert.ok(i > 0 && j > i, "die 429-Pruefung steht nicht vor der allgemeinen");
   });
 });
-
-test("nach einem Garmin-Limit folgt keine weitere Anfrage", async (t) => {
-  await t.test("der Schnappschuss haengt am rateLimited-Flag", () => {
-    const s = datei("../lib/garminConnect.ts");
-    assert.match(
-      s,
-      /if \(!rateLimited\) snapshot = await syncGarminSnapshot\(userId\);/,
-      "der Schnappschuss laeuft wieder unbedingt",
-    );
-  });
-
-  await t.test("dasselbe Flag bremst auch die Gesundheits-Schleifen (Regression)", () => {
-    const s = datei("../lib/garminConnect.ts");
-    const treffer = s.match(/if \(rateLimited\) break;/g) ?? [];
-    assert.ok(treffer.length >= 3, `nur ${treffer.length} Schleifen brechen ab — erwartet mindestens 3`);
-  });
-});

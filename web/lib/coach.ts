@@ -1163,7 +1163,7 @@ function messwerte(h: HealthMetric): string {
     feld("Schlaf", h.sleepHours, "sleepHours", "h"),
     feld("Ruhepuls", h.restingHr, "restingHr"),
     feld("HRV", h.hrv, "hrv"),
-    // Gespeichert ist der Hoechstwert des Tages (lib/garminBodyBattery.ts), also der Stand
+    // Gespeichert ist der Hoechstwert des Morgens (bodyBatteryAus, lib/garminPushDaten.ts), also der Stand
     // nach der Nacht, nicht der jetzige: sonst widerspraeche der Coach am Abend der Uhr.
     feld("Body Battery nach der Nacht", h.bodyBattery, "bodyBattery"),
     // Alles hier ist SELBSTEINSCHAETZUNG, nicht gemessen — das steht dabei,
@@ -3973,9 +3973,7 @@ ${
   // Punkte auseinander, bei einem Athleten 81 gegen 47 am selben Tag.
   //
   // Solange beide "Readiness" heissen, klingt jede Nennung wie ein
-  // Widerspruch. Der Coach nennt deshalb ausdruecklich die Tagesform — und
-  // wenn die Uhr eine eigene Bereitschaft liefert, steht die weiter oben unter
-  // "## Kennzahlen deiner Uhr" und ist die belastbarere.
+  // Widerspruch. Der Coach nennt deshalb ausdruecklich die Tagesform.
   readiness.hasData ? `Tagesform (aus Schlaf/HRV/Ruhepuls der letzten Naechte) ${readiness.score}/100 (${readiness.label})` : ""
 }
 

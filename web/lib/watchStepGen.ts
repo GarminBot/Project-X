@@ -374,7 +374,7 @@ export function bewerteEntwurf(
 }
 
 /**
- * Prueft, was das SDK spaeter ohnehin prueft (lib/garminWorkouts.ts): jeder
+ * Prueft, was der Push spaeter ohnehin prueft (lib/uhr/garminGemeinsam.ts): jeder
  * Schritt braucht GENAU EINE Massangabe, Wiederholungsbloecke duerfen nicht
  * leer sein. Ein Modell, das das verfehlt, hat die Aufgabe nicht verstanden —
  * dann lieber gleich das starke Modell, als spaeter einen Push-Fehler auf

@@ -33,7 +33,6 @@
     "@supabase/supabase-js": "2.112.4",
     "@vercel/analytics": "^2.0.1",
     "drizzle-orm": "^0.45.2",
-    "garmin-connect-sdk": "^1.0.0",
     "ical.js": "^2.2.1",
     "next": "16.2.10",
     "pdf-lib": "^1.17.1",

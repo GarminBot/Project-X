@@ -112,6 +112,8 @@ async function einheit(userId, teil = {}) {
       distanceKm: 8,
       durationMin: 45,
       avgHr: 142,
+      // Mit Aufzeichnung: ohne sie wartet die Rueckmeldung (wartetAufAufzeichnung, lib/sync.ts).
+      garminDetailAt: new Date(),
       ...teil,
     })
     .returning({ id: activities.id });

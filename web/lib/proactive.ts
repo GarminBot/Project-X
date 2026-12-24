@@ -115,9 +115,8 @@ export function darfAlarmRaus(p: {
 }
 // Spätestens nach dieser Zeit ohne Hintergrund-Lauf holt ein Seitenaufruf den
 // Sync selbst nach. Vom Nutzer gefordert: "mindestens alle 60 Minuten".
-// Anspruch des Nutzers: die Daten sollen NIE aelter als 30 Minuten sein,
-// solange Garmin nur per Abruf geht (kein Webhook auf der inoffiziellen
-// Anbindung). 25 Minuten Schwelle heisst: JEDER Beruehrungspunkt (Dashboard,
+// Anspruch des Nutzers: die Daten sollen NIE aelter als 30 Minuten sein, auch
+// bei Quellen, die sich nur abrufen lassen. 25 Minuten Schwelle heisst: JEDER Beruehrungspunkt (Dashboard,
 // /coach, Telegram-Nachricht, WHOOP-Event) heilt eine Luecke, BEVOR sie die
 // 30 Minuten reisst. Vorher lag die Schwelle bei 60 Minuten — der live
 // gemeldete Fall (46 Minuten alt, App geoeffnet, trotzdem kein Sync) fiel
@@ -282,12 +281,10 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     if (Date.now() - letzte > MAX_SYNC_GAP_MS) {
       const { syncAllProviders } = await import("./sync");
       // OHNE force: die 4-Minuten-Drossel pro Verbindung soll greifen. Mit
-      // force wurde bei jedem Tick der volle Garmin-Abruf erzwungen — inklusive
-      // Schnappschuss, direkt vor dem Modellaufruf in derselben
-      // 60-Sekunden-Invocation. Genau die Kombination, die den Abbruch
-      // wahrscheinlich macht, den diese Datei gerade zu verhindern versucht.
-      // Und Garmins inoffizielle API hat in diesem Projekt schon einmal mit
-      // einer Sperre reagiert.
+      // force wurde bei jedem Tick jeder Anbieter ganz abgerufen, direkt vor dem
+      // Modellaufruf in derselben 60-Sekunden-Invocation. Genau die Kombination,
+      // die den Abbruch wahrscheinlich macht, den diese Datei gerade zu
+      // verhindern versucht. Und ein Anbieter sperrt, wer zu oft fragt.
       await syncAllProviders(userId, { force: false });
       out.synced = true;
       // lastBackgroundCheckAt wird hier BEWUSST NICHT gesetzt.
@@ -368,7 +365,7 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
   }
 
   try {
-    // Garmin nur mit Auto-Push (inoffizielle Anbindung, Default aus). Die
+    // Garmin nur mit Auto-Push (Default aus). Die
     // Fern-Ziele brauchen keinen zweiten Schalter — dort IST das Verbinden die
     // Freigabe; die Begruendung steht bei hatOffeneFernZiele.
     // Ruht der Coach (coachRuht oben), nichts auf die Uhr: der Plan ruht, und

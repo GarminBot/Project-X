@@ -5,7 +5,7 @@
 //
 //   WorkoutEffortScore            die vom Athleten in Fitness EINGEGEBENE
 //                                 Anstrengung 1-10 (iOS 18) — das ist ein RPE,
-//                                 und es landet wie Garmins directWorkoutRpe in
+//                                 und es landet wie Garmins Anstrengung in
 //                                 activities.rpe, wenn dort noch nichts steht
 //   EstimatedWorkoutEffortScore   Apples SCHAETZUNG derselben Skala — bewusst
 //                                 NICHT in rpe (das ist die Selbstauskunft, 5.3),

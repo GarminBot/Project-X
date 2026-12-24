@@ -116,10 +116,8 @@ export async function executeWatchPushTool(userId: string, input: WatchPushToolI
 
     const entfernt: string[] = [];
     const fehler: string[] = [];
-    // SEQUENZIELL, nicht Promise.all: jeder Aufruf baut eine Garmin-Sitzung
-    // auf, und parallele Requests sind genau das Muster, auf das die
-    // Anti-Bot-Erkennung anspringt — in diesem Projekt schon einmal nach zwei
-    // Versuchen.
+    // SEQUENZIELL, nicht Promise.all: Garmin begrenzt, wie schnell Anfragen
+    // aufeinander folgen duerfen (lib/garminTraining.ts mitGeduld).
     for (const e of altlasten) {
       const result = await entferneAusKalender(userId, e.scheduleId!);
       if (result.ok) {

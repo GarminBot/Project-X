@@ -105,12 +105,9 @@ function endlich(v: number | null | undefined): number | null {
 /**
  * Aerobe Drift: erste gegen zweite Haelfte der Einheit.
  *
- * BEWUSST AUS DEN RUNDEN, NICHT AUS EINEM ZEITREIHEN-ABRUF. Garmins
- * Detail-Endpunkt mit den vollen Streams waere ein weiterer Request pro
- * Einheit gegen eine inoffizielle Schnittstelle, deren Anti-Bot-System in
- * diesem Projekt schon zugeschlagen hat. Die Rundenliste liegt bereits vor und
- * traegt Pace und Puls — grob genug fuer eine 5-%-Schwelle, und ehrlich als
- * Naeherung gekennzeichnet.
+ * BEWUSST AUS DEN RUNDEN, NICHT AUS DEM VERLAUF: die Rundenliste liegt im
+ * Detail jeder Einheit und traegt Pace und Puls — grob genug fuer eine
+ * 5-%-Schwelle, und ehrlich als Naeherung gekennzeichnet.
  *
  * Ohne mindestens vier Runden wird gar nichts gemeldet: bei zwei Runden waere
  * "die Haelfte" eine einzige Messung, und ein einzelner Ausreisser (Ampel,

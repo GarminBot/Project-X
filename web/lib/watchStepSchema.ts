@@ -6,8 +6,8 @@
 // wiederverwendete JS-Objektreferenzen erzeugen dieselbe JSON-Struktur ohne
 // dieses Risiko.
 //
-// ZEIT/DISTANZ STRUKTURELL GETRENNT: garmin-connect-sdks validateStep()
-// verlangt pro Schritt GENAU EINE Angabe und wirft sonst. Statt auf
+// ZEIT/DISTANZ STRUKTURELL GETRENNT: der Bau für die Uhr verlangt pro Schritt
+// GENAU EINE Angabe und wirft sonst (lib/uhr/garminGemeinsam.ts). Statt auf
 // Prompt-Befolgung zu hoffen, gibt es hier zwei Varianten, die je ihr Feld
 // als required führen und das andere gar nicht kennen — ein Schritt ohne
 // oder mit beiden Angaben ist damit schema-seitig unmöglich.

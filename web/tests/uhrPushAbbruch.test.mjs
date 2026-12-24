@@ -6,16 +6,16 @@
 // Gezaehlt wird, was am Ende auf der Uhr LIEGT, nicht was gerufen wurde.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { aufDerUhr, garminServer, garminVerbindung, testUmgebung, zuViele } from "./garminServer.mjs";
 
-const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
-for (const zeile of ENV.split("\n")) {
-  if (zeile.startsWith("DATABASE_URL=")) process.env.DATABASE_URL = zeile.slice("DATABASE_URL=".length).trim().replace(/^"|"$/g, "");
-}
-const ZIEL = process.env.DATABASE_URL ?? "";
-if (!ZIEL.includes("@localhost") && !ZIEL.includes("@127.0.0.1")) {
-  throw new Error("Dieser Test legt Zeilen an — er laeuft nur gegen eine lokale Datenbank.");
-}
+testUmgebung();
+// Die Frist eines Aufrufs, der nie zurueckkommt (15 s, lib/anbieterFetch.ts), soll den Testlauf nicht offen halten.
+const echteUhr = globalThis.setTimeout;
+globalThis.setTimeout = (f, ms, ...rest) => {
+  const h = echteUhr(f, ms, ...rest);
+  if (ms === 15_000) h.unref();
+  return h;
+};
 
 const { eq } = await import("drizzle-orm");
 const { db } = await import("../db/index.ts");
@@ -31,42 +31,23 @@ const morgen = shiftIsoDate(heute, 1);
 const uebermorgen = shiftIsoDate(heute, 2);
 const PLAN = { sport: "running", steps: [{ kind: "single", stepType: "interval", durationMinutes: 40 }] };
 
-/** Eine Uhr mit Gedaechtnis. `bei` laeuft, NACHDEM Garmin den Aufruf ausgefuehrt hat. */
+const ANFRAGE = {
+  create: "POST /workoutportal/workout/v2",
+  schedule: "POST /training-api/schedule/",
+  unschedule: "DELETE /training-api/schedule/#",
+  delete: "DELETE /training-api/workout/v2/#",
+};
+/** Der Garmin-Server. `bei` laeuft, NACHDEM Garmin den Aufruf ausgefuehrt hat; gibt es etwas zurueck, ist das die Antwort. */
 function uhr(t, bei = {}) {
-  const u = { trainings: new Map(), termine: new Map(), log: [], naechste: 100 };
-  const danach = async (name, ...args) => {
-    u.log.push(name);
-    await bei[name]?.(...args);
-  };
-  const sdk = {
-    workouts: {
-      getTypes: async () => ({ workoutSportTypes: [{ sportTypeId: 1, sportTypeKey: "running" }] }),
-      create: async (rumpf) => {
-        const id = String(++u.naechste);
-        u.trainings.set(id, rumpf.name ?? rumpf.workoutName);
-        await danach("create", id);
-        return { workoutId: Number(id) };
-      },
-      schedule: async ({ workoutId, date }) => {
-        const id = String(++u.naechste);
-        u.termine.set(id, { workoutId: String(workoutId), date });
-        await danach("schedule", id);
-        return { workoutScheduleId: Number(id) };
-      },
-      unschedule: async (id) => {
-        if (!u.termine.delete(String(id))) throw new Error("Garmin request failed (404 Not Found)");
-        await danach("unschedule", id);
-      },
-      delete: async (id) => {
-        if (!u.trainings.delete(String(id))) throw new Error("Garmin request failed (404 Not Found)");
-        for (const [k, x] of u.termine) if (x.workoutId === String(id)) u.termine.delete(k);
-        await danach("delete", id);
-      },
+  const u = garminServer(t, {
+    stoere: async (name, _mal, tu) => {
+      const was = Object.keys(ANFRAGE).find((k) => ANFRAGE[k] === name);
+      if (!bei[was]) return null;
+      const antwort = tu();
+      return (await bei[was]()) ?? antwort;
     },
-  };
-  globalThis.__garminSitzung = async () => ({ sdk });
-  t.after(() => delete globalThis.__garminSitzung);
-  u.liegt = () => [...u.termine.values()].map((x) => [x.date, u.trainings.get(x.workoutId)]).sort();
+  });
+  u.liegt = () => aufDerUhr(u).sort();
   return u;
 }
 
@@ -75,7 +56,7 @@ async function konto(t) {
   const [u] = await db.insert(users).values({ email: `uab-${Date.now()}-${process.pid}-${++nr}@example.invalid`, name: "U" }).returning({ id: users.id });
   // Genau geplant bis zum naechsten Sonntag: an jedem Wochentag sind die sieben Tage die Grenze.
   await db.insert(athleteProfiles).values({ userId: u.id, planLastRegeneratedAt: wochenplanungAb(shiftIsoDate(sonntagDerWoche(heute), 1)) });
-  await db.insert(connections).values({ userId: u.id, provider: "garmin", accessTokenEnc: "test-zugang" });
+  await db.insert(connections).values(await garminVerbindung(u.id));
   t.after(() => db.delete(users).where(eq(users.id, u.id)));
   return u.id;
 }
@@ -123,7 +104,7 @@ test("stirbt der Lauf nach dem Einplanen, liegt danach trotzdem nur EIN Training
   const alt = await stirbtBei(t, "schedule", () => gw.pushEligibleWorkoutsToWatch(userId));
   assert.deepEqual(alt.liegt(), [[morgen, "Lauf"]], "Garmin hat es ausgefuehrt");
   const halb = await lies(r.id);
-  assert.equal(halb.garminWorkoutId, "101", "die Kennung ist schon gespeichert");
+  assert.deepEqual([halb.garminWorkoutId], [...alt.trainings.keys()], "die Kennung ist schon gespeichert");
   assert.equal(halb.watchStatus, "pending_approval", "und niemand behauptet, es sei fertig");
 
   await zehnMinutenSpaeter(r.id);
@@ -137,7 +118,6 @@ test("stirbt der Lauf nach dem Einplanen, liegt danach trotzdem nur EIN Training
 test("stirbt der Lauf nach dem Loeschen des alten Trainings, kommt das neue beim naechsten Mal", async (t) => {
   const userId = await konto(t);
   const r = await zeile(userId);
-  uhr(t);
   const erste = uhr(t);
   await gw.pushWorkoutToWatch(userId, r);
   assert.equal((await lies(r.id)).watchStatus, "pushed");
@@ -203,17 +183,20 @@ for (const [wann, titel] of [["create", "zwischen Anlegen und Einplanen"], ["sch
 test("geloescht waehrend des Pushs: es bleibt nichts auf der Uhr — und was nicht weggeht, ist gemerkt", async (t) => {
   const userId = await konto(t);
   const r = await zeile(userId);
-  const loesche = () => db.delete(plannedWorkouts).where(eq(plannedWorkouts.id, r.id));
-  const u = uhr(t, { create: loesche });
+  const u = uhr(t, {
+    create: async () => {
+      await db.delete(plannedWorkouts).where(eq(plannedWorkouts.id, r.id));
+    },
+  });
   assert.equal((await gw.pushWorkoutToWatch(userId, r)).ok, false);
   assert.deepEqual([u.termine.size, u.trainings.size], [0, 0]);
 
   const r2 = await zeile(userId);
   const v = uhr(t, {
-    schedule: () => db.delete(plannedWorkouts).where(eq(plannedWorkouts.id, r2.id)),
-    unschedule: () => {
-      throw new Error("Garmin request failed (500)");
+    schedule: async () => {
+      await db.delete(plannedWorkouts).where(eq(plannedWorkouts.id, r2.id));
     },
+    unschedule: zuViele,
   });
   await gw.pushWorkoutToWatch(userId, r2);
   const [p] = await db.select().from(athleteProfiles).where(eq(athleteProfiles.userId, userId));

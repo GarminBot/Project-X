@@ -10,29 +10,20 @@
 // Rest sind die Schluessel unten ausdruecklich entfernt — ein Versuch, ein
 // Modell zu fragen, scheitert sofort an "Kein Schluessel" (das ist der
 // Fehlschlag-Weg, den Teil 2 und 3 pruefen).
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { angelegt, garminServer, garminVerbindung, reihenfolge, testUmgebung } from "./garminServer.mjs";
 
 delete process.env.OPENROUTER_API_KEY;
 delete process.env.ANTHROPIC_API_KEY;
 
-const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
-for (const zeile of ENV.split(String.fromCharCode(10))) {
-  if (zeile.startsWith("DATABASE_URL=")) {
-    process.env.DATABASE_URL = zeile.slice("DATABASE_URL=".length).trim().replace(/^"|"$/g, "");
-  }
-}
-const ZIEL = process.env.DATABASE_URL ?? "";
-if (!ZIEL.includes("@localhost") && !ZIEL.includes("@127.0.0.1")) {
-  throw new Error("Dieser Test legt Zeilen an — er laeuft nur gegen eine lokale Datenbank.");
-}
-
+testUmgebung();
 const { eq } = await import("drizzle-orm");
 const { db } = await import("../db/index.ts");
+after(() => db.$client.end?.());
 const { athleteProfiles, connections, plannedWorkouts, users } = await import("../db/schema.ts");
 const { shiftIsoDate, todayIsoZurich } = await import("../lib/time.ts");
-const { resetGarminSportTypeCache } = await import("../lib/garminSportTypes.ts");
 const { bewerteEntwurf, ensureWatchPlan, mitNachbesserung } = await import("../lib/watchStepGen.ts");
 const { normalisiereSchritte } = await import("../lib/uhr/strukturPruefung.ts");
 const gw = await import("../lib/garminWorkouts.ts");
@@ -254,52 +245,20 @@ test("Fynns Lauf vom 13.11. verliert die Rad-Watt, behaelt aber seinen Aufbau", 
 
 // ── 3. DER SAMMEL-PUSH BESSERT NACH, WAS SCHON AUF DER UHR LIEGT ────────────
 
-function attrappe() {
-  const log = [];
-  let naechsteId = 700;
-  return {
-    log,
-    workouts: {
-      async getTypes() {
-        return { workoutSportTypes: [{ sportTypeId: 1, sportTypeKey: "running" }] };
-      },
-      async create(input) {
-        log.push(["create", input]);
-        naechsteId++;
-        return { workoutId: naechsteId };
-      },
-      async schedule(o) {
-        log.push(["schedule", o]);
-        return { workoutScheduleId: 9000 + Number(o.workoutId) };
-      },
-      async unschedule(id) {
-        log.push(["unschedule", String(id)]);
-      },
-      async delete(id) {
-        log.push(["delete", String(id)]);
-      },
-    },
-  };
-}
-
-async function testkonto() {
+async function testkonto(t, { name, schwellen }) {
   const [u] = await db
     .insert(users)
-    .values({ email: `nachbessern-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.invalid`, name: "Nachbessern" })
+    .values({ email: `nachbessern-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.invalid`, name })
     .returning({ id: users.id });
-  await db.insert(athleteProfiles).values({ userId: u.id, performanceSettings: SCHWELLEN_ERICH, planLastRegeneratedAt: NAECHSTE_WOCHE_GEPLANT });
-  await db.insert(connections).values({ userId: u.id, provider: "garmin", accessTokenEnc: "test-zugang" });
+  t.after(() => db.delete(users).where(eq(users.id, u.id)));
+  await db.insert(athleteProfiles).values({ userId: u.id, performanceSettings: schwellen, planLastRegeneratedAt: NAECHSTE_WOCHE_GEPLANT });
+  await db.insert(connections).values(await garminVerbindung(u.id));
   return u.id;
 }
 const lies = async (id) => (await db.select().from(plannedWorkouts).where(eq(plannedWorkouts.id, id)))[0];
 
 test("der Sammel-Push schreibt ab morgen eine falsche Struktur neu — heute und richtige bleiben, und danach ist Ruhe", async (t) => {
-  const userId = await testkonto();
-  t.after(async () => {
-    delete globalThis.__garminSitzung;
-    await db.delete(users).where(eq(users.id, userId));
-  });
-  resetGarminSportTypeCache();
+  const userId = await testkonto(t, { name: "Nachbessern", schwellen: SCHWELLEN_ERICH });
   const heute = todayIsoZurich();
   const gepusht = { watchEligible: true, watchStatus: "pushed", title: ERICH_GRUNDLAUF.titel, detail: ERICH_GRUNDLAUF.detail, durationMin: 88 };
   const [morgen] = await db
@@ -329,48 +288,34 @@ test("der Sammel-Push schreibt ab morgen eine falsche Struktur neu — heute und
 
   assert.equal(await gw.hatNachzubesserndeUhrEinheiten(userId, heute), true, "das Aufhol-Netz muss den Lauf anstossen");
 
-  const sdk = attrappe();
-  globalThis.__garminSitzung = async () => ({ sdk });
+  const g = garminServer(t);
   await gw.pushEligibleWorkoutsToWatch(userId);
 
-  const angelegt = sdk.log.filter((e) => e[0] === "create").map((e) => e[1]);
-  assert.equal(angelegt.length, 1, "genau eine Einheit geht neu hin");
   assert.deepEqual(
-    sdk.log.filter((e) => e[0] === "unschedule" || e[0] === "delete").map((e) => e.join(":")),
-    ["unschedule:9501", "delete:501"],
-    "der alte Eintrag von morgen wird zuerst entfernt — heute und der richtige bleiben",
+    reihenfolge(g),
+    ["unschedule:9501", "delete:501", "create", "schedule"],
+    "genau eine Einheit geht neu hin, der alte Eintrag von morgen wird zuerst entfernt — heute und der richtige bleiben",
   );
-  assert.equal(angelegt[0].steps.length, 1);
-  assert.equal(angelegt[0].steps[0].durationSeconds, 88 * 60, "auf der Uhr steht die ganze Einheit, nicht 32 Min");
+  const { steps } = angelegt(g)[0].segments[0];
+  assert.equal(steps.length, 1);
+  assert.deepEqual([steps[0].durationType, steps[0].durationValue], ["TIME", 88 * 60], "auf der Uhr steht die ganze Einheit, nicht 32 Min");
 
   const nachher = await lies(morgen.id);
   assert.equal(nachher.watchStatus, "pushed");
-  assert.equal(nachher.garminWorkoutId, "701");
+  assert.deepEqual([nachher.garminWorkoutId], [...g.trainings.keys()]);
   assert.ok(nachher.watchPlan.vereinfacht, "gespeichert ist, was auf der Uhr liegt");
   assert.equal((await lies(heuteZeile.id)).garminWorkoutId, "502", "heute wird nichts ausgetauscht");
   assert.equal((await lies(richtig.id)).garminWorkoutId, "503");
 
   // Konvergenz: der naechste Lauf findet nichts mehr und schreibt nichts.
   assert.equal(await gw.hatNachzubesserndeUhrEinheiten(userId, heute), false);
-  const zweiter = attrappe();
-  globalThis.__garminSitzung = async () => ({ sdk: zweiter });
+  g.taten.length = 0;
   await gw.pushEligibleWorkoutsToWatch(userId);
-  assert.equal(zweiter.log.filter((e) => e[0] === "create").length, 0, "kein zweiter Austausch");
+  assert.deepEqual(reihenfolge(g), [], "kein zweiter Austausch");
 });
 
 test("nur falsche Zielwerte (Fynns Rad-Watt): einmal neu auf die Uhr, gespeichert wird die bereinigte Struktur", async (t) => {
-  const [u] = await db
-    .insert(users)
-    .values({ email: `nachbessern-ziel-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.invalid`, name: "Nachbessern Ziel" })
-    .returning({ id: users.id });
-  const userId = u.id;
-  await db.insert(athleteProfiles).values({ userId, performanceSettings: SCHWELLEN_FYNN, planLastRegeneratedAt: NAECHSTE_WOCHE_GEPLANT });
-  await db.insert(connections).values({ userId, provider: "garmin", accessTokenEnc: "test-zugang" });
-  t.after(async () => {
-    delete globalThis.__garminSitzung;
-    await db.delete(users).where(eq(users.id, userId));
-  });
-  resetGarminSportTypeCache();
+  const userId = await testkonto(t, { name: "Nachbessern Ziel", schwellen: SCHWELLEN_FYNN });
   const heute = todayIsoZurich();
   const [z] = await db
     .insert(plannedWorkouts)
@@ -390,13 +335,11 @@ test("nur falsche Zielwerte (Fynns Rad-Watt): einmal neu auf die Uhr, gespeicher
     .returning();
 
   assert.equal(await gw.hatNachzubesserndeUhrEinheiten(userId, heute), true);
-  const sdk = attrappe();
-  globalThis.__garminSitzung = async () => ({ sdk });
+  const g = garminServer(t);
   await gw.pushEligibleWorkoutsToWatch(userId);
-  const [angelegt] = sdk.log.filter((e) => e[0] === "create").map((e) => e[1]);
-  assert.ok(angelegt, "die Einheit muss neu hin");
-  assert.equal(angelegt.steps[0].target.type, "no_target", "ohne die Rad-Watt");
-  assert.equal(angelegt.steps[1].target.type, "no_target");
+  assert.equal(angelegt(g).length, 1, "die Einheit muss neu hin");
+  const { steps } = angelegt(g)[0].segments[0];
+  assert.deepEqual([steps[0].targetType, steps[1].targetType], ["OPEN", "OPEN"], "ohne die Rad-Watt");
 
   const nachher = await lies(z.id);
   assert.equal(nachher.watchPlan.vereinfacht, undefined, "der Aufbau bleibt, nur die Ziele fehlen");
@@ -404,10 +347,9 @@ test("nur falsche Zielwerte (Fynns Rad-Watt): einmal neu auf die Uhr, gespeicher
 
   // Ohne das Speichern faende der naechste Lauf dieselben Rad-Watt wieder.
   assert.equal(await gw.hatNachzubesserndeUhrEinheiten(userId, heute), false);
-  const zweiter = attrappe();
-  globalThis.__garminSitzung = async () => ({ sdk: zweiter });
+  g.taten.length = 0;
   await gw.pushEligibleWorkoutsToWatch(userId);
-  assert.equal(zweiter.log.filter((e) => e[0] === "create").length, 0);
+  assert.deepEqual(reihenfolge(g), []);
 });
 
 test("das Aufhol-Netz im proaktiven Lauf fragt auch nach falschen Strukturen auf der Uhr", () => {

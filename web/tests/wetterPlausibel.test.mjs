@@ -1,9 +1,9 @@
 // Das Wetter einer Einheit in echten °C (lib/wetterPlausibel.ts).
 //
-// DER ANLASS (23.12.2026): Garmins alter Weg liefert immer Fahrenheit, umgerechnet
-// wurde bis dahin nur ueber 40. In der Datenbank standen fuer Dezember 26 bis 39
-// «°C» bei −3 bis +4 °C. Neue Zeilen sind richtig und tragen eine Marke; die alten
-// werden beim Lesen gedeutet. Gefaehrlich sind beide Richtungen: eine alte Zeile
+// DER ANLASS (23.12.2026): der Abruf mit dem Garmin-Passwort lieferte immer Fahrenheit,
+// umgerechnet wurde nur ueber 40. In der Datenbank stehen fuer Dezember 26 bis 39
+// «°C» bei −3 bis +4 °C. Richtige Zeilen tragen eine Marke; die alten werden beim
+// Lesen gedeutet. Gefaehrlich sind beide Richtungen: eine alte Zeile
 // stehen lassen — und einen richtigen Wert umrechnen.
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -17,7 +17,7 @@ import {
   uebernommenesWetter,
   wetterDerEinheit,
 } from "../lib/wetterPlausibel.ts";
-import { leseWetter, renderEinheitUrteil } from "../lib/garminActivityDetail.ts";
+import { renderEinheitUrteil } from "../lib/garminActivityDetail.ts";
 import { berechneExecution } from "../lib/execution.ts";
 import { bedingungFuerSession } from "../lib/hydration.ts";
 
@@ -36,21 +36,11 @@ const offiziell = (date, tempC) => ({
   garminDetail: { startZeit: `${date} 08:28:54`, wetter: { tempC } },
 });
 
-// ── Schreiben ───────────────────────────────────────────────────────────────
+// ── Zeilen mit Marke ────────────────────────────────────────────────────────
 
-test("der alte Weg speichert °C mit Marke, egal wie klein der Rohwert ist", () => {
-  const w = leseWetter({ temp: 33, apparentTemp: 26, relativeHumidity: 88, windSpeed: 5, windDirectionCompassPoint: "W" });
-  assert.equal(w.tempC, 1);
-  assert.equal(w.gefuehltC, -3);
-  assert.equal(w.feuchte, 88);
-  assert.equal(w.einheit, "C");
-  assert.equal(leseWetter({ temp: 86 }).tempC, 30, "ein Sommertag wie bisher");
-  assert.equal(leseWetter({ relativeHumidity: 50 }).einheit, undefined, "ohne Temperatur keine Marke");
-});
-
-test("was der alte Weg neu schreibt, liest sich unveraendert — auch 28 °C im Dezember", () => {
-  // Trainingslager im Sueden: 82 °F. Ohne die Marke saehe die Zeile aus wie eine alte.
-  const zeile = { date: "2026-12-28", type: "running", title: "Lauf", garminDetail: { startZeit: "2026-12-28T09:00:00.0", wetter: leseWetter({ temp: 82 }) } };
+test("eine Zeile mit Marke liest sich unveraendert — auch 28 °C im Dezember", () => {
+  // Trainingslager im Sueden. Ohne die Marke saehe die Zeile aus wie eine alte.
+  const zeile = { date: "2026-12-28", type: "running", title: "Lauf", garminDetail: { startZeit: "2026-12-28T09:00:00.0", wetter: { tempC: 28, einheit: "C" } } };
   assert.equal(temperaturDerEinheit(zeile), 28);
   assert.deepEqual(wetterDerEinheit(zeile), { tempC: 28 }, "die Marke ist Buchhaltung und geht nicht nach aussen");
 });

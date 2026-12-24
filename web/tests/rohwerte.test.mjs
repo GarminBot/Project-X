@@ -37,8 +37,8 @@ test("R-50: alle vier Rohwerte erscheinen", async (t) => {
       hrv: 72,
       // DIE FORM, DIE WIRKLICH IN health_metrics.sleep_detail STEHT — in der
       // Produktionsdatenbank nachgesehen. Die erste Fassung dieses Tests nahm
-      // die ROHE Garmin-Antwort (dailySleepDTO.sleepScores.overall.value), die
-      // dort nie vorkommt: gespeichert wird das ERGEBNIS von parseSchlafDetail.
+      // die ROHE Antwort des Anbieters, die dort nie vorkommt: gespeichert wird
+      // das Ergebnis des Lesens (SchlafDetail, lib/garminSleep.ts).
       // Der Test war gruen, der Code fand in Produktion trotzdem nie einen Score.
       sleepDetail: { score: 92, remMin: 172, tiefMin: 112, wachMin: 3, leichtMin: 290, scoreLabel: "EXCELLENT" },
     },
@@ -180,7 +180,7 @@ test("die Ruhepuls-Norm mischt keine Messmethoden", async (t) => {
   });
 });
 
-test("der Score wird aus der GESPEICHERTEN Form gelesen, nicht aus der rohen", async (t) => {
+test("der Score wird aus der GESPEICHERTEN Form gelesen", async (t) => {
   const NORM5 = NORMAL;
 
   await t.test("gespeicherte Form (so steht es in der Datenbank)", () => {
@@ -201,14 +201,6 @@ test("der Score wird aus der GESPEICHERTEN Form gelesen, nicht aus der rohen", a
     // Kommt real vor: eine Nacht, fuer die die Uhr keinen Score gerechnet hat.
     const text = rohwerteZeilen({ sleepHours: 7.5, sleepDetail: { score: null, remMin: 132 } }, NORM5).join(" | ");
     assert.doesNotMatch(text, /Schlafscore/);
-  });
-
-  await t.test("die rohe Anbieter-Form geht als Rueckfall trotzdem durch", () => {
-    const text = rohwerteZeilen(
-      { sleepHours: 7.5, sleepDetail: { dailySleepDTO: { sleepScores: { overall: { value: 82 } } } } },
-      NORM5,
-    ).join(" | ");
-    assert.match(text, /Schlafscore 82/);
   });
 });
 

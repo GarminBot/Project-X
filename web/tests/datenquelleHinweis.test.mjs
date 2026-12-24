@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const { hatDatenquelle, istDatenquelle } = await import("../lib/datenquelle.ts");
+const { garminNeuVerbinden } = await import("../lib/garminWeg.ts");
 const lies = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
 test("nur Uhr, Ring, Plattform oder Sync-App zaehlen als Datenquelle", () => {
@@ -16,8 +17,25 @@ test("nur Uhr, Ring, Plattform oder Sync-App zaehlen als Datenquelle", () => {
   assert.equal(hatDatenquelle([{ provider: "strava" }]), false, "Strava ist keine Quelle fuer den Coach");
   for (const p of ["garmin", "apple_health", "health_connect", "polar", "coros", "wahoo", "zwift", "google_health"]) {
     assert.equal(istDatenquelle(p), true, p);
-    assert.equal(hatDatenquelle([{ provider: "whatsapp" }, { provider: p }]), true, p);
+    assert.equal(hatDatenquelle([{ provider: "whatsapp" }, { provider: p, meta: p === "garmin" ? { weg: "offiziell" } : null }]), true, p);
   }
+});
+
+test("Garmin, das neu verbunden werden muss, zaehlt nicht als verbunden: dann steht der Hinweis da", () => {
+  const lagen = [
+    ["aus der Zeit des Passworts", { autoPushWorkouts: true }],
+    ["ohne Angaben", null],
+    ["von Garmin beendet", { weg: "offiziell", garminBeendetAm: "2027-02-01T08:00:00.000Z" }],
+  ];
+  for (const [lage, meta] of lagen) {
+    const zeile = { provider: "garmin", meta };
+    assert.equal(garminNeuVerbinden(zeile), true, lage);
+    assert.equal(hatDatenquelle([zeile, { provider: "telegram" }]), false, lage);
+    assert.equal(hatDatenquelle([zeile, { provider: "oura" }]), true, `${lage}, daneben liefert ein Ring`);
+  }
+  assert.equal(garminNeuVerbinden({ provider: "garmin", meta: { weg: "offiziell" } }), false, "ein geltender Zugang");
+  assert.equal(garminNeuVerbinden({ provider: "zwift", meta: null }), false, "die Marke gibt es nur bei Garmin");
+  assert.equal(garminNeuVerbinden(undefined), false, "gar keine Zeile");
 });
 
 test("Verdrahtung: der Hinweis steht oben, nur ohne Quelle, und fuehrt nach /verbindungen", () => {
@@ -31,4 +49,6 @@ test("Verdrahtung: der Hinweis steht oben, nur ohne Quelle, und fuehrt nach /ver
   assert.match(lies("app/globals.css"), /\.knopf,\n\s*\.knopf-zweit \{\n\s*height: 3rem;/);
   assert.match(block, /Verbinde deine Uhr/);
   assert.match(seite, /const quelleVerbunden = hatDatenquelle\(connections\);/);
+  // «verbunden mit …» neben dem Namen des Coachs sagt dasselbe wie der Hinweis.
+  assert.match(seite, /const connectedDeviceNames = connections\s*\.filter\(\(c\) => !garminNeuVerbinden\(c\)\)/);
 });

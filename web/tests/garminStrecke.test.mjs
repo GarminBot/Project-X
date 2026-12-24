@@ -354,14 +354,14 @@ test("Freigabe fehlt: neu verbinden, und nach dem Einschalten geht es von selbst
   assert.match((await sendeRennstrecke(userId, id)).text, /lehnt den Zugang ab\. Verbinde Garmin unter «Verbindungen» neu/);
 });
 
-test("nicht verbunden, alter Weg, beendeter Zugang: jede Lage sagt, was zu tun ist", async (t) => {
+test("nicht verbunden, alte Zeile, beendeter Zugang: jede Lage sagt, was zu tun ist", async (t) => {
   const g = garmin(t);
   const antwort = async (...k) => {
     const userId = await konto(t, ...k);
     return (await sendeRennstrecke(userId, await wettkampf(userId))).text;
   };
   assert.match(await antwort(null), /^Garmin ist nicht verbunden\..*«Verbindungen»/);
-  assert.match(await antwort({ weg: undefined }), /bisherigen Garmin-Verbindung/);
+  assert.match(await antwort({ weg: undefined }), /^Die alte Garmin-Verbindung mit Passwort gilt nicht mehr\. .*neu verbinden/);
   assert.match(await antwort({ garminBeendetAm: "2026-12-01T10:00:00Z" }), /Garmin hat den Zugang beendet/);
   assert.deepEqual(g.log, []);
 });

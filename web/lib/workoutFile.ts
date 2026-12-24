@@ -50,9 +50,8 @@ const MM_PRO_METER = 1000;
 /**
  * Sportart-Zuordnung als ERLAUBNISLISTE.
  *
- * Unbekanntes landet bewusst auf "generic" statt auf einer geratenen Nummer —
- * dieselbe Vorsicht wie bei den Garmin-Sportart-IDs (lib/garminSportTypes.ts),
- * wo eine geratene ID entweder abgelehnt oder falsch beschriftet worden waere.
+ * Unbekanntes landet bewusst auf "generic" statt auf einer geratenen Nummer:
+ * eine geratene wird entweder abgelehnt oder falsch beschriftet.
  */
 const SPORT_MAP: Record<WatchSport, { sport: string; sub?: string }> = {
   running: { sport: "running" },

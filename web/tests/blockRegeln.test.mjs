@@ -9,8 +9,8 @@ const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
 test("jede Regel steht genau dann da, wenn ihr Block da ist", () => {
   const faelle = [
-    ["## Kennzahlen deiner Uhr (2026-12-22)", /OVERREACHING, UNPRODUCTIVE/],
-    ["## Wettkampfprognose (unsere Rechnung aus den Läufen)", /Das sind ZWEI Rechnungen/],
+    ["## Kennzahlen deiner Uhr (2026-12-22)", /hat die Uhr gemessen: nutze sie, statt zu raten/],
+    ["## Wettkampfprognose (unsere Rechnung aus den Läufen)", /sind das ZWEI Rechnungen: nenn sie getrennt/],
     ["## Flaschenhals (Abschnitt 6.4)", /WICHTIGSTE Aussage des Tages/],
   ];
   const alle = blockRegeln(faelle.map(([k]) => `${k}\nWert`).join("\n"), { geschlecht: "m" });

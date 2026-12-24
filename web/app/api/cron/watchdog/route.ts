@@ -30,7 +30,7 @@
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { TAKT_GRENZE_MIN, alterMinuten, lesePuls, merkePuls } from "@/lib/heartbeat";
 import { sendeOpsAlarm, taktAlarmText } from "@/lib/opsAlarm";
-import { getAeltesterHintergrundCheck, raeumeScheduledMessages } from "@/lib/repo";
+import { getAeltesterHintergrundCheck, loescheAlteGarminZugaenge, raeumeScheduledMessages } from "@/lib/repo";
 import { raeumeRateLimits } from "@/lib/rateLimit";
 import { raeumeMcpAuf } from "@/lib/mcp/oauthRepo";
 
@@ -183,7 +183,12 @@ export async function GET(req: Request) {
   // Aufraeumen im selben Stundenlauf: rate_limits waechst mit jedem gezaehlten
   // Aufruf, scheduled_messages mit jeder Erinnerung — beide hatten bis zum
   // 15.09.2026 keinen Loescher. Beide Funktionen fangen ihre Fehler selbst.
-  const aufgeraeumt = { rateLimits: await raeumeRateLimits(), erinnerungen: await raeumeScheduledMessages(), mcp: await raeumeMcpLeise() };
+  const aufgeraeumt = {
+    rateLimits: await raeumeRateLimits(),
+    erinnerungen: await raeumeScheduledMessages(),
+    mcp: await raeumeMcpLeise(),
+    garminZugaenge: await loescheAlteGarminZugaenge(),
+  };
 
   // Bewusst vollstaendig: so laesst sich der Waechter selbst von Hand pruefen,
   // indem man /api/cron/watchdog?secret=… im Browser oeffnet.

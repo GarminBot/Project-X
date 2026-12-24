@@ -2,30 +2,16 @@
 // die Nutzlast (lib/uhr/garminTraining.ts) und der ganze Weg von der Planzeile
 // bis zum Termin (lib/garminWorkouts.ts, lib/garminTraining.ts).
 //
-// Garmin ist hier ein kleiner nachgestellter Server hinter `fetch`, der Buch
-// fuehrt: am Ende zaehlt, was auf der Uhr LIEGT, nicht was wir gerufen haben.
+// Garmin ist hier der nachgestellte Server aus garminServer.mjs.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { aufDerUhr, garminServer as garmin, garminVerbindung, testUmgebung } from "./garminServer.mjs";
 
-const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
-for (const zeile of ENV.split("\n")) {
-  const i = zeile.indexOf("=");
-  if (i < 0) continue;
-  const name = zeile.slice(0, i).trim();
-  if (name === "DATABASE_URL" || name === "ENCRYPTION_KEY") process.env[name] = zeile.slice(i + 1).trim().replace(/^"|"$/g, "");
-}
-const ZIEL = process.env.DATABASE_URL ?? "";
-if (!ZIEL.includes("@localhost") && !ZIEL.includes("@127.0.0.1")) {
-  throw new Error("Dieser Test legt Zeilen an — er laeuft nur gegen eine lokale Datenbank.");
-}
-process.env.GARMIN_CLIENT_ID = "unsere-id";
-process.env.GARMIN_CLIENT_SECRET = "s";
+testUmgebung();
 
 const { eq } = await import("drizzle-orm");
 const { db } = await import("../db/index.ts");
 const { activities, athleteProfiles, connections, plannedWorkouts, users } = await import("../db/schema.ts");
-const { encrypt } = await import("../lib/vault.ts");
 const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
 const { baueTraining, einfacherVerlust, findeHaltung, findeUebungOffiziell, MAX_SCHRITTE, trainingVerluste } = await import("../lib/uhr/garminTraining.ts");
 const { holeKalenderTag } = await import("../lib/garminKalender.ts");
@@ -406,58 +392,11 @@ test("Grenzfaelle: ein Block mit einer Runde, zu viele Schritte, keine Schritte,
 
 // ── Der ganze Weg ───────────────────────────────────────────────────────────
 
-const echtesFetch = globalThis.fetch;
-/** Garmin, nachgestellt: eine Bibliothek und ein Kalender. `stoere` greift vor jeder Antwort ein. */
-function garmin(t, { rechte = ["ACTIVITY_EXPORT", "HEALTH_EXPORT", "WORKOUT_IMPORT"], stoere = () => null, terminAntwort = (id) => id } = {}) {
-  const g = { trainings: new Map(), termine: new Map(), log: [], naechste: 1000 };
-  t.after(() => {
-    globalThis.fetch = echtesFetch;
-    delete globalThis.__garminSitzung;
-  });
-  // Die Sitzung des alten Wegs darf bei einer offiziellen Verbindung nie gebraucht werden.
-  globalThis.__garminSitzung = async () => {
-    throw new Error("alter Weg benutzt");
-  };
-  globalThis.fetch = async (url, init = {}) => {
-    const u = new URL(String(url));
-    assert.equal(u.origin, "https://apis.garmin.com");
-    assert.equal(init.headers.Authorization, "Bearer zugang");
-    const methode = init.method ?? "GET";
-    const name = `${methode} ${u.pathname.replace(/\d{3,}/, "#")}`;
-    g.log.push(name);
-    const rumpf = init.body ? JSON.parse(init.body) : null;
-    const id = u.pathname.split("/").pop();
-    const tu = () => {
-      if (u.pathname.endsWith("/user/permissions")) return Response.json({ permissions: rechte });
-      if (name === "POST /workoutportal/workout/v2") {
-        const neu = ++g.naechste;
-        g.trainings.set(String(neu), rumpf);
-        return Response.json({ ...rumpf, workoutId: neu });
-      }
-      if (name === "POST /training-api/schedule/") {
-        assert.equal(typeof rumpf.workoutId, "number");
-        const neu = ++g.naechste;
-        g.termine.set(String(neu), { scheduleId: neu, workoutId: rumpf.workoutId, date: rumpf.date });
-        return Response.json(terminAntwort(neu));
-      }
-      if (u.pathname === "/training-api/schedule") return Response.json([...g.termine.values()].filter((x) => x.date >= u.searchParams.get("startDate") && x.date <= u.searchParams.get("endDate")));
-      const wo = u.pathname.includes("/schedule/") ? g.termine : g.trainings;
-      if (!wo.has(id)) return Response.json({ errorMessage: "not yours" }, { status: g.wegStatus ?? 404 });
-      if (methode === "DELETE") return wo.delete(id), new Response(null, { status: 204 });
-      return Response.json(wo.get(id));
-    };
-    return (await stoere(name, g.log.filter((x) => x === name).length, tu, rumpf)) ?? tu();
-  };
-  return g;
-}
 let nr = 0;
 async function konto(t, { meta = {} } = {}) {
   const [u] = await db.insert(users).values({ email: `utr-${Date.now()}-${process.pid}-${++nr}@example.invalid`, name: "U" }).returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id });
-  await db.insert(connections).values({
-    userId: u.id, provider: "garmin", accessTokenEnc: encrypt("zugang"), refreshTokenEnc: encrypt("neu"), expiresAt: new Date(Date.now() + 86_400_000),
-    externalId: `g-${nr}`, meta: { weg: "offiziell", garminRechte: ["ACTIVITY_EXPORT", "HEALTH_EXPORT", "WORKOUT_IMPORT"], ...meta },
-  });
+  await db.insert(connections).values(await garminVerbindung(u.id, { meta }));
   t.after(() => db.delete(users).where(eq(users.id, u.id)));
   return u.id;
 }
@@ -467,7 +406,6 @@ async function zeile(userId, werte = {}) {
   return r;
 }
 const lies = async (id) => (await db.select().from(plannedWorkouts).where(eq(plannedWorkouts.id, id)))[0];
-const aufDerUhr = (g) => [...g.termine.values()].map((x) => [x.date, g.trainings.get(String(x.workoutId))?.workoutName]);
 
 test("schicken, neu schicken, entfernen: auf der Uhr liegt immer genau eines, am Ende keines", async (t) => {
   const userId = await konto(t);

@@ -141,8 +141,7 @@ function ohneSchluesselImFehler(err: unknown): unknown {
 export class TelegramApiError extends Error {
   // Felder ausgeschrieben statt als Parameter-Properties: Nodes
   // Strip-Only-Modus (--experimental-strip-types, die Testumgebung) kann sie
-  // nicht und bricht schon beim IMPORT ab. Genau daran scheitert das
-  // Garmin-SDK, weshalb tests/hook.mjs es ersetzen muss — dieselbe Falle.
+  // nicht und bricht schon beim IMPORT ab.
   readonly status: number;
   readonly description: string;
 
