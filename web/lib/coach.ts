@@ -891,9 +891,9 @@ export function kalenderwochenSummenText(
  * gehoert in den Kontext — sonst haengt die Antwort an der Verfuegbarkeit
  * eines fremden Servers, obwohl die Zahl laengst hier liegt.
  *
- * Nur die NEUESTE Einheit mit Runden, und renderRunden deckelt bei 16: das
- * sind rund 110 Tokens bei einer Einheit mit Struktur, und ein Autolap-
- * Dauerlauf wird gekappt statt geflutet.
+ * Nur die NEUESTE Einheit mit Runden, und renderRunden fasst ab 31 Runden
+ * zusammen: ein Autolap-Dauerlauf flutet den Kontext nicht, und trotzdem steht
+ * auch sein letztes Drittel da.
  *
  * Maximalpuls, Kalorien, Hoehenmeter und Wetter bleiben draussen (Maximalpuls
  * und Hoehenmeter stehen ohnehin im Urteil der Uhr) — in den Prompt gehoert

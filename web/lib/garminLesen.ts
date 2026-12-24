@@ -14,7 +14,7 @@
 // Laden nur per `await import()` (lib/liveGarminTool.ts): das Repo darf nicht in
 // den Importkreis der Werkzeuge (tests/werkzeugImportKreis.test.mjs).
 import { formatTempo, mergeDuplicateActivities } from "./analyticsShaping";
-import { garminAktivitaetsId, renderRunden, renderZonenZeile } from "./garminActivityDetail";
+import { garminAktivitaetsId, renderRunden, renderZonenZeile, RUNDEN_AUF_ANFRAGE } from "./garminActivityDetail";
 import { beschreibeKalenderTag, holeKalenderTag } from "./garminKalender";
 import { trinkmengeText, type GarminSnapshot } from "./garminMetrics";
 import { leseSchlafDetail, renderSchlafDetail } from "./garminSleep";
@@ -233,7 +233,7 @@ export async function liesOffiziell(userId: string, input: LiveGarminToolInput, 
       if (!a) return `Keine passende Garmin-Einheit gespeichert${input.date ? ` (${input.date})` : ""}.`;
       if (input.category === "activity_stream") return verlaufText(a);
       const text =
-        input.category === "activity_zones" ? renderZonenZeile(a.garminDetail, a.title, a.date) : renderRunden(a.garminDetail, a.type);
+        input.category === "activity_zones" ? renderZonenZeile(a.garminDetail, a.title, a.date) : renderRunden(a.garminDetail, a.type, RUNDEN_AUF_ANFRAGE);
       if (text) return `"${a.title}" (${a.date})\n${text}`;
       // Die Aufzeichnung kommt als eigene Datei, meist Sekunden nach der Einheit.
       if (!a.garminDetailAt) return `"${a.title}" (${a.date}) ist da, die Aufzeichnung dazu noch nicht. Sie kommt von selbst, meist innert Minuten.`;

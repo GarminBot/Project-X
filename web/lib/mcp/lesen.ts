@@ -36,7 +36,7 @@ import { kalenderwochenSummenText, streckeZeile } from "../coach";
 import { disziplinNamen, disziplinReihenfolge } from "../sportreihe";
 import { frequenzName } from "../einheitDetail";
 import { levelLabel, sportLabel, type Level, type Sport } from "../framework";
-import { renderRunden, renderZonenZeile } from "../garminActivityDetail";
+import { renderRunden, renderZonenZeile, RUNDEN_AUF_ANFRAGE } from "../garminActivityDetail";
 import { ausGarminDaten, GARMIN, quelleDerEinheit, quellenDerEinheiten, quellenDerTage, vonGarminGemessen } from "../garminNennung";
 import { acwrTragfaehigAus } from "../injuryKriterien";
 import { wirksameTagesMahlzeiten } from "../mahlzeitenBilanz";
@@ -242,7 +242,7 @@ export async function einheitDetailText(userId: string, args: Record<string, unk
   if (mehr.length) zeilen.push(`- Weitere Werte: ${mehr.join(", ")}`);
   const zonen = renderZonenZeile(d, a.title, a.date);
   if (zonen) zeilen.push(zonen.trim().startsWith("-") ? zonen.trim() : `- ${zonen.trim()}`);
-  const runden = renderRunden(d, a.type);
+  const runden = renderRunden(d, a.type, RUNDEN_AUF_ANFRAGE);
   if (runden) zeilen.push(runden);
   if (d?.kraftSaetze?.length) {
     zeilen.push(`- Kraftsätze: ${d.kraftSaetze.slice(0, 30).map((s) => JSON.stringify(s)).join("; ")}`);
