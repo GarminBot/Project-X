@@ -2146,8 +2146,9 @@ export const activities = pgTable(
     stravaSegments: jsonb("strava_segments").$type<StravaSegmentErgebnis[]>(),
     stravaSegmentsAt: timestamp("strava_segments_at", { withTimezone: true }),
     /**
-     * Verlauf INNERHALB der Einheit aus HealthKit (Puls, Distanz, Leistung,
-     * Trittfrequenz je Zeitscheibe) — nur bei Quelle "Apple Health".
+     * Verlauf INNERHALB der Einheit (Puls, Distanz, Leistung, Trittfrequenz, Hoehe
+     * je Zeitscheibe): aus HealthKit, Health Connect oder der Datei der Uhr
+     * (Garmin, COROS).
      *
      * Haengt an der Aktivitaet und NICHT in healthkit_samples, weil er dort
      * dem Rohwert-Verfall unterlaege (ROH_FRIST_HOCHFREQUENZ_TAGE, heute 7):
@@ -2204,10 +2205,11 @@ export const activities = pgTable(
 );
 
 /**
- * Zeitreihen einer Einheit, wie die Sync-App sie aus HealthKit schneidet.
- * `reihen` ist nach Kennung geordnet ("heartRate", "distance", "power",
- * "cadence"); jede Reihe hat einen Eintrag je Zeitscheibe im Abstand
- * `schrittSek` ab `startAt`, null = keine Messung in dieser Scheibe.
+ * Zeitreihen einer Einheit, wie die Sync-App sie aus HealthKit schneidet oder
+ * lib/corosFit.ts sie aus der Datei der Uhr liest. `reihen` ist nach Kennung
+ * geordnet ("heartRate", "distance" in Metern je Scheibe, "power", "cadence",
+ * "altitude" in Metern ueber Meer); jede Reihe hat einen Eintrag je Zeitscheibe im
+ * Abstand `schrittSek` ab `startAt`, null = keine Messung in dieser Scheibe.
  */
 export type WorkoutVerlauf = {
   schrittSek: number;

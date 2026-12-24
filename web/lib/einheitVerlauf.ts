@@ -120,8 +120,8 @@ export function verlaufAusGarmin(payload: unknown, gesamtSek?: number | null): V
 /**
  * Der gespeicherte Verlauf der Sync-App. `distance` ist die Strecke JE
  * Zeitscheibe (lib/healthkit/workoutDetail.ts summiert sie zu Runden), die
- * Geschwindigkeit also Strecke durch Scheibenlaenge. Eine Hoehenreihe liefert
- * die Sync-App nicht.
+ * Geschwindigkeit also Strecke durch Scheibenlaenge. Eine Hoehenreihe haben nur
+ * Einheiten aus einer Datei der Uhr (lib/corosFit.ts), die Sync-App liefert keine.
  */
 export function verlaufAusApple(v: WorkoutVerlauf | null | undefined): Verlauf | null {
   if (!v || !(v.schrittSek > 0) || !istObj(v.reihen)) return null;
@@ -143,7 +143,7 @@ export function verlaufAusApple(v: WorkoutVerlauf | null | undefined): Verlauf |
     puls: lies("heartRate", puls),
     tempo: lies("distance", tempo, (m) => m / v.schrittSek),
     watt: lies("power", watt),
-    hoehe: null,
+    hoehe: lies("altitude", hoehe),
   };
 }
 

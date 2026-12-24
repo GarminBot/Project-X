@@ -52,7 +52,7 @@ const { hauptSportBucket } = await import("../lib/sportreihe.ts");
 const { todayIsoIn, zeitzoneOderZurich } = await import("../lib/time.ts");
 const { db } = await import("../db/index.ts");
 const { users, athleteProfiles, garminMetrics, activities } = await import("../db/schema.ts");
-const { getLetzterLauf } = await import("../lib/repo.ts");
+const { getLatestGarminSnapshot, getLetzterLauf } = await import("../lib/repo.ts");
 const { eq, and } = await import("drizzle-orm");
 
 const HEUTE = "2026-10-17";
@@ -379,6 +379,31 @@ test("getLetzterLauf: der juengste Lauf, Rad und andere Sportarten zaehlen nicht
       { userId: id, date: "2026-07-01", title: "Alter Lauf", type: "trail_running", source: "Garmin", durationMin: 60 },
     ]);
     assert.equal(await getLetzterLauf(id), "2026-08-23");
+  } finally {
+    await db.delete(users).where(eq(users.id, id));
+  }
+});
+
+test("der letzte Lauf kommt beim Lesen dazu: ein Schnappschuss aus Pushes kennt ihn nicht", async () => {
+  const id = randomUUID();
+  await db.insert(users).values({ id, email: `lesen-${id}@test.invalid`, name: "Lese-Test" });
+  await db.insert(athleteProfiles).values({ userId: id, sport: "radsport", level: "amateur" });
+  const zeile = (date, payload) => db.insert(garminMetrics).values({ userId: id, date, payload });
+  try {
+    await zeile("2026-10-10", { date: "2026-10-10", vo2maxRunning: 55.5, vo2maxCycling: 55.5 });
+    await zeile("2026-10-17", { date: "2026-10-17", vo2maxRunning: 55.5, vo2maxCycling: 55.5, letzterLauf: "2026-01-01" });
+    const lies = async (sicht) => (await getLatestGarminSnapshot(id, sicht)).payload;
+    assert.equal((await lies()).letzterLauf, null, "kein Lauf: ermittelt, nicht das alte Datum aus der Zeile");
+    await db.insert(activities).values([
+      { userId: id, date: "2026-08-23", title: "Lauf", type: "running", source: "Garmin", durationMin: 40 },
+      { userId: id, date: "2026-10-12", title: "Lauf", type: "running", source: "Garmin", durationMin: 40 },
+    ]);
+    assert.equal(vo2maxLaufHinweis(await lies()), "gleich wie Rad · letzter Lauf 12.10.");
+    // Wer nur bis zu einem Tag sieht, erfaehrt auch vom Lauf danach nichts.
+    assert.equal((await lies({ bis: "2026-10-11" })).letzterLauf, "2026-08-23");
+    // Verschiedene Zahlen: nichts zu erklaeren, also auch keine Abfrage.
+    await zeile("2026-10-18", { date: "2026-10-18", vo2maxRunning: 50.9, vo2maxCycling: 49.6 });
+    assert.equal("letzterLauf" in (await lies()), false);
   } finally {
     await db.delete(users).where(eq(users.id, id));
   }

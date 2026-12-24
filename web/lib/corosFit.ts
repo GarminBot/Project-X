@@ -144,6 +144,7 @@ export function detailAusFitNachrichten(
       const power: (number | null)[] = new Array(len).fill(null);
       const cad: (number | null)[] = new Array(len).fill(null);
       const dist: (number | null)[] = new Array(len).fill(null);
+      const alt: (number | null)[] = new Array(len).fill(null);
       // Wo die Uhr stand. Ein Start verraet die Pause auch, wenn nach dem Stopp noch ein Punkt kam.
       const halte = (messages.eventMesgs ?? []).flatMap((e) => {
         if (e.event !== "timer" || typeof e.eventType !== "string") return [];
@@ -158,12 +159,13 @@ export function detailAusFitNachrichten(
       let hatPower = false;
       let hatCad = false;
       let hatDist = false;
+      let hatAlt = false;
       for (const r of records) {
         const i = idx(r);
         if (i < 0 || i >= len) continue;
         const von: number = vorher ?? i;
         const verbunden = i - von > 1 && i - von <= maxLuecke && !halte.some((h) => h >= von && h < i);
-        if (verbunden) for (const reihe of [hr, power, cad]) reihe.fill(reihe[von], von + 1, i);
+        if (verbunden) for (const reihe of [hr, power, cad, alt]) reihe.fill(reihe[von], von + 1, i);
         const h = n(r, "heartRate");
         if (h != null && h > 0) {
           hr[i] = h;
@@ -189,6 +191,11 @@ export function detailAusFitNachrichten(
           vorherDist = d;
           hatDist = true;
         }
+        const m = plausibel(n(r, "enhancedAltitude") ?? n(r, "altitude"), -450, 9000);
+        if (m != null) {
+          alt[i] = runde(m, 1);
+          hatAlt = true;
+        }
         vorher = Math.max(von, i);
       }
       const reihen: Record<string, (number | null)[]> = {};
@@ -196,6 +203,7 @@ export function detailAusFitNachrichten(
       if (hatPower) reihen.power = power;
       if (hatCad) reihen.cadence = cad;
       if (hatDist) reihen.distance = dist;
+      if (hatAlt) reihen.altitude = alt;
       if (Object.keys(reihen).length > 0) verlauf = { schrittSek: 1, startAt: start.toISOString(), reihen };
     }
   }
