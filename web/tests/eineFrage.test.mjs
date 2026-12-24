@@ -103,6 +103,9 @@ test("gefragt wird nach der Stelle nur, wenn die Einheit sie belastet haben kann
   assert.equal(frage({ type: "Rad", title: "Rad" }, [beschwerde({ sportarten: [] })]).art, "beschwerde", "ohne Sportart gemeldet");
   assert.equal(frage({ type: "Rad", title: "Rad" }, [beschwerde({ art: "warnzeichen", ort: "Atemnot", sportarten: [] })]).art, "beschwerde");
   assert.equal(frage(LAUF, [beschwerde({ ende: "2026-12-10" })]).art, "empfinden", "abgeschlossen");
+  // Zwei offene Eintraege: das Warnzeichen geht vor, auch wenn die Wade zuerst gemeldet wurde.
+  const beide = [beschwerde(), beschwerde({ id: "b2", art: "warnzeichen", ort: "Atemnot", sportarten: [] })];
+  assert.match(frage(LAUF, beide).auftrag, /«Atemnot»/);
 });
 
 test("die Skala steht nur unter einer Frage nach dem Empfinden, sonst ist sie eine eigene Nachricht", () => {

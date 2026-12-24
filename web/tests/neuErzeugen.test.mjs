@@ -139,6 +139,13 @@ test("ungefragt: verdorben wird einmal neu erzeugt, ohne Werkzeuge und ohne den 
   assert.ok(rufe[1].messages.every((m) => m.role === "user"));
 });
 
+test("ungefragt: fragt auch die zweite Fassung nach zwei Dingen, bleibt eine Frage stehen", async () => {
+  const { r, rufe } = await runde([text("Sauber. Wie hart war es von 1 bis 10, und hat die Wade gezwickt?"), text("Sauber gelaufen. Wie hart war es, 1 bis 10? Hat die Wade gezwickt?")]);
+  assert.equal(rufe.length, 2, "genau ein zweiter Versuch");
+  assert.match(JSON.stringify(rufe[1].messages), /genau EINER Frage/);
+  assert.equal(r.text, "Sauber gelaufen. Hat die Wade gezwickt?");
+});
+
 test("ungefragt: scheitert der zweite Versuch, gilt der lesbare Rest der ersten Fassung", async () => {
   const { r } = await runde([text("Guten Morgen! Heute locker (今天)."), new Error("Zeitbudget")]);
   assert.equal(r.text, "Guten Morgen! Heute locker.");
