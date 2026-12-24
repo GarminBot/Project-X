@@ -407,6 +407,33 @@ test("F-10/F-11: zum spaetesten Zeitpunkt ohne Urteil, spaeter die Werte genau e
   assert.deepEqual(telegram, []);
 });
 
+test("Auch im Kontext des Coachs steht keine Bereitschaft der Uhr aus einer halben Nacht, aus einer ganzen schon", async () => {
+  const { buildAthleteContext } = await import("../lib/coach.ts");
+  const { id, heute } = await konto({ heuteNacht: TEILNACHT() });
+  const state = await loadAthleteState(id);
+  const garmin = { date: heute, readinessScore: 23, readinessLevel: "LOW", recoveryTimeHours: 11, tag: { hrvHoechst: 61 } };
+  // Roh hinein, so wie es die beiden Chat-Wege tun: aussortiert wird im Kontext selbst.
+  const text = async () => buildAthleteContext({ ...state, plan: state.plan ?? [], garmin, healthDays: await getHealthMetrics(id, 30), compact: true });
+  const halb = await text();
+  assert.doesNotMatch(halb, /Training Readiness 23|5-Minuten-Abschnitt 61/, "halbe Nacht");
+  assert.match(halb, /Erholung noch 11 h/, "Trainingswerte bleiben");
+
+  await nacht(id, heute, FERTIG());
+  assert.match(await text(), /Training Readiness 23\/100/, "ganze Nacht");
+});
+
+test("Nachgereicht wird mit der Quelle jedes Werts: Schlaf aus Apple Health, Ruhepuls von der Garmin-Uhr", async () => {
+  const { id, heute } = await konto();
+  await db.update(athleteProfiles).set({ morningBriefingLastSentDate: heute, wakeState: { date: heute, ohneNacht: true } }).where(eq(athleteProfiles.userId, id));
+  await nacht(id, heute, { restingHr: 49 });
+  await db.insert(healthMetrics).values({ userId: id, date: heute, source: "Apple Health", sleepHours: 7.6, sleepEndAt: vorStunden(2) });
+  const out = await runDueProactiveWork(id);
+  assert.equal(out.nachgereicht, "gesendet", JSON.stringify(out));
+  const text = telegram.find((t) => t.startsWith("Deine Nacht ist jetzt da"));
+  assert.match(text, /7\.6 h Schlaf .*Ruhepuls 49 /);
+  assert.match(text, /Mit Daten von Garmin-Geräten$/, "der Ruhepuls stammt von der Uhr, auch wenn der Schlaf es nicht tut");
+});
+
 test("Eine Aktivitaet am Morgen loest den Bericht aus, auch ohne Nacht", async () => {
   entwuerfe = ["Guten Morgen Lea. Schön, dass du schon unterwegs warst."];
   const { id, zone, heute } = await konto();
