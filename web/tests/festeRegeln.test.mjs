@@ -222,3 +222,56 @@ test("Makroplan: Kontext ab der laufenden Woche, Auftrag nur fuer das Fenster", 
   assert.doesNotMatch(makroplanAuftrag(MAKRO, DI, "2027-01-03"), /2027-01-04/);
   assert.equal(makroplanAuftrag(null, DI, DO), "");
 });
+
+// ── «Lockere Läufe nur noch nach Puls» und «kein Test vor dem 10.» (R-144, 24.12.2026) ─────────
+
+const vorgabe = (einheit, fuehrt, o = {}) => ({ art: "vorgabe", einheit, fuehrt, ...o });
+const { vorgabeRegelFuer } = await import("../lib/festeRegelnPruefung.ts");
+const { testSperreAusRegel } = await import("../lib/festeRegeln.ts");
+
+test("Vorgabe: gespeichert, lesbar, und «doch wieder nach Tempo» ersetzt «nur nach Puls»", () => {
+  const r = normalisiereRegeln([vorgabe("lauf", "puls", { nur: "locker" }), vorgabe("lauf", "tempo", { nur: "locker" }), vorgabe("rad", "watt")]);
+  assert.deepEqual(r.map((x) => [x.id, x.fuehrt]), [["vorgabe-lauf-locker", "tempo"], ["vorgabe-rad", "watt"]]);
+  assert.equal(regelText(eine(vorgabe("lauf", "puls", { nur: "locker" }))[0]), "Lockere Läufe nur nach Puls, ohne Tempo- oder Wattziel");
+  assert.deepEqual(normalisiereRegeln([vorgabe("kraft", "puls"), vorgabe("lauf", "laune")]), [], "Kraft hat keine Zielgroesse, und «Laune» ist keine");
+});
+
+test("Vorgabe: die engere Regel gewinnt, Test, Kraft und Match bleiben unberuehrt", () => {
+  const regeln = normalisiereRegeln([vorgabe("lauf", "tempo"), vorgabe("lauf", "puls", { nur: "locker" }), vorgabe("training", "gefuehl")]);
+  const f = (...a) => vorgabeRegelFuer(z(...a), regeln)?.fuehrt ?? null;
+  assert.equal(f(DI, "Lockerer Lauf", "z1z2"), "puls");
+  assert.equal(f(DI, "Schwellenlauf", "schwelle"), "tempo");
+  assert.equal(f(DI, "Grundlage Rad", "z1z2"), "gefuehl");
+  for (const [t, typ] of [["Feldtest Lauf 20 Min", "hit"], ["Kraft Ganzkörper", "kraft"], ["Match", "fix"], ["Halbmarathon", "wettkampf"]]) assert.equal(f(DI, t, typ), null, t);
+});
+
+test("Vorgabe: ein Tempo im Text oder auf der Uhr ist ein Verstoss, der Code richtet ihn", () => {
+  const regeln = eine(vorgabe("lauf", "puls", { nur: "locker" }));
+  const mitTempo = z(DI, "Lockerer Lauf", "z1z2", { detail: "45 Min locker, 6:00-6:30/km." });
+  assert.match(regelVerstoesse([mitTempo], regeln, K)[0].text, /gibt «6:00-6:30\/km» vor .*Lockere Läufe nur nach Puls/);
+  assert.equal(regelVerstoesse([{ ...mitTempo, detail: "45 Min locker.", watchZiele: ["tempo"] }], regeln, K).length, 1, "nur auf der Uhr");
+  assert.deepEqual(regelVerstoesse([{ ...mitTempo, detail: "45 Min locker, Puls unter 140 bpm." }, z(MI, "Schwellenlauf", "schwelle", { detail: "3×8 Min bei 4:40/km." })], regeln, K), []);
+  const ersatz = { leichteKraft: (x) => x, locker: (x) => ({ ...x, title: "Lockere Einheit", sessionTyp: "z1z2" }) };
+  const puls = { lauf: [134, 149, 158, 166], rad: null };
+  const r = setzeRegelnDurch([{ ...mitTempo, watchZiele: ["tempo"] }, { ...mitTempo, date: MI, pinned: true }], regeln, { ...K, puls }, ersatz);
+  assert.equal(r.zeilen[0].detail, "45 Min locker. Puls 135–149 bpm.", "sein Bereich kommt dazu");
+  assert.equal(r.zeilen[0].watchZiele, undefined, "die Uhr-Schritte entstehen neu");
+  assert.equal(r.zeilen[1].detail, mitTempo.detail, "Vereinbartes wird gemeldet, nicht still umgeschrieben");
+  assert.equal(setzeRegelnDurch([mitTempo], regeln, K, ersatz).zeilen[0].detail, "45 Min locker.", "ohne Schwellenpuls ohne Zahl");
+});
+
+test("Kein Test vor dem Datum: jeder Name eines Leistungstests zaehlt, der Gel-Test und das Danach nicht", () => {
+  const regeln = eine({ art: "ohne", begriffe: ["test"], bis: DO });
+  const ersatz = { leichteKraft: (x) => x, locker: (x) => ({ ...x, title: "Lockere Einheit", detail: "Locker.", sessionTyp: "z1z2" }) };
+  for (const t of ["20-Min-Feldtest", "30-Minuten-Schwellentest", "Rampentest (FTP-Test)", "Leistungstest: Ausdauer"]) {
+    const r = setzeRegelnDurch([z(DI, t, "hit")], regeln, K, ersatz);
+    assert.equal(r.zeilen[0].title, "Lockere Einheit", t);
+  }
+  assert.deepEqual(regelVerstoesse([z(DI, "Langer Lauf + Gel-Test", "z1z2"), z("2026-12-25", "20-Min-Feldtest", "hit")], regeln, K), []);
+  assert.match(testSperreAusRegel(regeln, DO), /kein Leistungstest bis 2026-12-24/);
+  assert.equal(testSperreAusRegel(regeln, "2026-12-25"), null);
+  const nurRad = eine({ art: "ohne", begriffe: ["test"], in: "rad", bis: DO });
+  assert.equal(testSperreAusRegel(nurRad, DI, "lauf"), null, "eine Regel fuers Rad sperrt den Lauftest nicht");
+  assert.ok(testSperreAusRegel(nurRad, DI, "rad"));
+  assert.match(regelZeilen(regeln, MO)[0], /auch keinen vorschlagen, ankündigen/);
+});

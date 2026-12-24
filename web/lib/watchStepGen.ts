@@ -24,7 +24,8 @@
 // riskiert, die schon einmal gemeldet wurde ("es sollte genauer sein" — aus
 // einer mehrschrittigen Einheit wurde ein einziger Block über die Gesamtdauer).
 
-import type { WatchPlan, WatchSport, WatchStep } from "@/db/schema";
+import type { VorgabeGroesse, WatchPlan, WatchSport, WatchStep } from "@/db/schema";
+import { fremdeGroessen, schritteOhneZiele } from "./fuehrendeVorgabe";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { rueckfallModellFuer } from "./llm/modelle";
 import { schluesselVorhanden } from "./llm/aufruf";
@@ -560,6 +561,8 @@ export async function ensureWatchPlan(
     schwellen?: Schwellen | null;
     /** Bis wann (Date.now()-Zeit) die Erzeugung fertig sein muss. */
     bisMs?: number;
+    /** Wonach er diese Einheit steuert, wenn er es festgelegt hat (lib/uhr/struktur.ts vorgabeFuer): andere Ziele fallen weg. */
+    fuehrt?: VorgabeGroesse | null;
     /**
      * Wer die Schritte erzeugt — Vorgabe generateWatchSteps. Gesetzt nur von
      * Tests (tests/uhrNachbesserung.test.mjs): so laesst sich der Weg "das
@@ -583,7 +586,8 @@ export async function ensureWatchPlan(
     const berg = ohnePaceBergauf(norm, row.title);
     // Ein Leistungstest traegt auch auf der Uhr keinen Zielwert (lib/uhr/testZiel.ts) —
     // den Text bereinigt das Netz, die Schritte baut ein Modell mit den Schwellen.
-    const test = uhrTestOhneZiel(berg.plan, row.title);
+    const nurEine = opts?.fuehrt ? (schritteOhneZiele(berg.plan, fremdeGroessen(opts.fuehrt)) ?? berg.plan) : berg.plan;
+    const test = uhrTestOhneZiel(nurEine, row.title);
     // Mit dem Plantext: ein Puls- oder Watt-Ziel, das genau die Kadenz aus dem
     // Text ist ("170-180 Schritte/min"), ist kein Ziel.
     const b = bereinigeZiele(test.plan, opts?.schwellen, { kadenzText: row.detail });

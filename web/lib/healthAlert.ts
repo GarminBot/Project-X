@@ -21,6 +21,7 @@ import { addCoachMessage, claimNotification, confirmNotification, releaseNotific
 import { zustellen, zustellwege } from "./deliver";
 import { coachQuelle, mitQuelle } from "./coachQuelle";
 import { FORMAT_KURZ } from "./textFormat";
+import { antwortZuerst } from "./antwortZuerst";
 
 export type AlertResult =
   | { sent: false; grund: "kein-alarm" | "kein-messenger" | "schon-gesendet" | "kein-key" | "ausgesetzt" }
@@ -234,6 +235,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
 
     text = mitQuelle(text, coachQuelle({ tage: healthDays.slice(0, 7) }));
 
+    await antwortZuerst(userId);
     try {
       await addCoachMessage(userId, "assistant", text);
     } catch (err) {

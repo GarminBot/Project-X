@@ -154,7 +154,9 @@ export function spieleDurch(
   for (const op of ops) {
     const date = op.date?.trim();
     if (!date || date < heute) continue;
-    if (op.action === "unpin") {
+    if (op.action === "pin") {
+      stand = stand.map((z) => (z.date === date && z.sessionTyp !== "ruhe" && (!op.slot || slotVon(z) === op.slot) ? { ...z, pinned: true } : z));
+    } else if (op.action === "unpin") {
       stand = stand.map((z) => (z.date === date ? { ...z, pinned: false } : z));
     } else if (op.action === "move") {
       const quelle = quelleDerVerschiebung(stand, op);

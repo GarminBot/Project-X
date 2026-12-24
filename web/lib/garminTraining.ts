@@ -191,6 +191,14 @@ function zugang(userId: string): UhrZugang {
     },
     ausplanen: (id) => entferne(ruf, `${TERMIN}/${encodeURIComponent(id)}`),
     loeschen: (id) => entferne(ruf, `${TRAINING}/${encodeURIComponent(id)}`),
+    // Ein Versuch: das Training liegt schon dort, warten lohnt sich dafuer nicht.
+    lesen: async (id) => lies(await ruf("GET", `${TRAINING}/${encodeURIComponent(id)}`)),
+    amTag: async (datum) =>
+      (await leseUhrTag(userId, datum)).map((t) => ({
+        workoutId: String(t.workoutId),
+        scheduleId: String(t.workoutScheduleId),
+        beschreibung: typeof t.description === "string" ? t.description : null,
+      })),
   };
 }
 

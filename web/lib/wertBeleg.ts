@@ -42,6 +42,8 @@ export type Beleg = {
   anhang?: boolean;
   /** Das RPE, das an der gemeinten Einheit schon steht (von der Uhr oder frueher genannt). */
   eingetragenesRpe?: number | null;
+  /** Stehen Fragen nach Anstrengung UND Beschwerde offen? (zweiZahlenOffen, lib/coachTools.ts) */
+  doppelfrage?: boolean;
 };
 
 /** So speichern die Kanaele eine Nachricht mit Anhang: Web «📎 name», Messenger ohne Text einen festen Satz. */
@@ -330,6 +332,8 @@ function zahlen(satz: string): Zahl[] {
 type Zuordnung = {
   felder: ReadonlySet<BelegFeld>;
   eng: boolean;
+  /** Das Wort folgt erst spaeter und gehoert zu etwas anderem: "3, morgen dann locker", "3 und morgen locker laufen?". */
+  lose?: boolean;
   /** Wovon die Zahl davor handelte: "links 48 vorher und 41 danach" — auch die 41 ist Griffkraft. */
   fortsetzung?: ReadonlySet<BelegFeld>;
 };
@@ -360,9 +364,12 @@ function zuordnung(satz: string, z: Zahl, davor: readonly Wort[], danach: readon
     return { felder: new Set(davor.map((w) => w.feld)), eng: true };
   }
   if (letztes && nurFuell(satz.slice(letztes.bis, z.von))) return { felder: mitVerbundenen(gleichauf(letztes, davor), davor), eng: true };
-  if (erstes && nurFuell(satz.slice(z.bis, erstes.von))) return { felder: new Set(gleichauf(erstes, danach).map((w) => w.feld)), eng: true };
+  const dazwischen = erstes ? satz.slice(z.bis, erstes.von) : "";
+  if (erstes && nurFuell(dazwischen)) {
+    return { felder: new Set(gleichauf(erstes, danach).map((w) => w.feld)), eng: true, lose: /(?<![a-z])(?:und|morgen)(?![a-z])/.test(dazwischen) };
+  }
   if (letztes) return { felder: mitVerbundenen(gleichauf(letztes, davor), davor), eng: false };
-  if (erstes) return { felder: new Set(gleichauf(erstes, danach).map((w) => w.feld)), eng: false };
+  if (erstes) return { felder: new Set(gleichauf(erstes, danach).map((w) => w.feld)), eng: false, lose: true };
   return { felder: new Set(), eng: false };
 }
 
@@ -525,6 +532,19 @@ function imText(feld: BelegFeld, wert: number, text: string | Gelesen, p: { offe
   );
 }
 
+/**
+ * «Wie anstrengend war es? Und was macht das Knie?» — «3/10, vor allem beim Hinuntergehen». Die eine
+ * Zahl gehoert zu keinem der beiden sicher, also in keines der beiden Felder (F-05). Nennt er zwei,
+ * oder sagt er bei einer davon, was sie meint, ist es klar genug. Ein Wort, das erst spaeter im Satz
+ * folgt, sagt das nicht: in «3, morgen dann locker» haengt «locker» am Morgen.
+ */
+export function zahlOhneBezug(b: Beleg): boolean {
+  if (!b.doppelfrage) return false;
+  const alle = lies(b.aktuell).saetze.flatMap((s) => s.zahlen.map((z, i) => ({ z, felder: s.zu[i].lose ? null : s.zu[i].felder })));
+  if (alle.some(({ felder }) => felder?.has("rpe") || felder?.has("schmerz"))) return false;
+  return alle.filter(({ z, felder }) => !felder?.size && !z.einheit && z.uhr == null && z.max <= 10).length === 1;
+}
+
 /** Messwerte, die aus einem Foto oder Dokument stammen koennen (Waage, Uhr, Tagebuch). */
 const AUS_ANHANG: ReadonlySet<BelegFeld> = new Set(["schlaf", "ruhepuls", "hrv", "gewicht", "puls", "griff", "sprung"]);
 
@@ -543,7 +563,9 @@ export function istBelegt(feld: BelegFeld, wert: number, b: Beleg): boolean {
     return "";
   };
   const letzte = coachDavor(b.verlauf.length);
-  if (imText(feld, wert, b.aktuell, { offen: true, gefragt: gefragt(feld, letzte) })) return true;
+  const ohneBezug = (feld === "rpe" || feld === "schmerz") && zahlOhneBezug(b);
+  if (!ohneBezug && imText(feld, wert, b.aktuell, { offen: true, gefragt: gefragt(feld, letzte) })) return true;
+  if (ohneBezug && SKALA_NULL[feld] === wert && istKeinWert(feld, lies(b.aktuell).n)) return true;
   // "Soll ich 3/10 eintragen?" — "Ja genau."
   if (JA.test(norm(b.aktuell)) && letzte && imText(feld, wert, letzte, { offen: true, gefragt: true })) return true;
   for (let i = b.verlauf.length - 1; i >= 0; i--) {

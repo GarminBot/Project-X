@@ -597,7 +597,9 @@ export default function CoachChat({
                           ))}
                         </div>
                       )}
-                      {marker.rpe && stand && <RpeSkala activityId={marker.rpe} anfang={stand.rpe} offen={stand.offen} />}
+                      {marker.rpe && stand && (
+                        <RpeSkala activityId={marker.rpe} anfang={stand.rpe} offen={stand.offen} schonGefragt={/wie anstrengend/i.test(marker.text)} />
+                      )}
                       {marker.morgenCheck && morgenKarten?.[marker.morgenCheck] && (
                         <MorgenKarte
                           datum={marker.morgenCheck}

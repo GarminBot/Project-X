@@ -36,6 +36,7 @@ import { mailVersandKonfiguriert, sendeMail } from "./mail";
 import { sendMessage as sendTelegramMessage } from "./telegram";
 import { whatsappSendebereit } from "./messengerKanaele";
 import { sendeWhatsAppVonSichAus } from "./whatsappVersand";
+import { antwortZuerst } from "./antwortZuerst";
 
 export type AthletenMeldung = {
   /** Art der Meldung — der `kind` in sent_notifications. */
@@ -108,6 +109,9 @@ export async function meldeAthleten(userId: string, m: AthletenMeldung): Promise
     console.error(`${etikett} Weg nicht bestimmbar:`, err);
     return { status: "fehler", kanal: null, grund: "Zustellweg nicht lesbar." };
   }
+
+  // Hat er eben selbst geschrieben, kommt zuerst seine Antwort (R-140).
+  await antwortZuerst(userId);
 
   if (weg.telegramChatId != null) {
     try {

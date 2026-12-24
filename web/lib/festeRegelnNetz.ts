@@ -11,10 +11,12 @@
 //
 // Wird von Werkzeugen nur dynamisch geladen (haengt ueber wochenvertragNetz an planEditTool).
 
-import type { SkelettRegel } from "@/db/schema";
+import type { PerformanceSettings, SkelettRegel } from "@/db/schema";
 import { KURZAUFZEICHNUNG_MIN } from "./analyticsShaping";
 import { regelText } from "./festeRegeln";
-import { MX_KRAFT_REGEL, einheitPasst, regelVerstoesse, setzeRegelnDurch, wirksameRegeln, type RegelVerstoss, type RegelZeile } from "./festeRegelnPruefung";
+import { uhrGroessen } from "./fuehrendeVorgabe";
+import { zonenGrenzenBpm } from "./healthkit/workoutDetail";
+import { MX_KRAFT_REGEL, einheitPasst, regelVerstoesse, setzeRegelnDurch, wirksameRegeln, type PulsGrenzen, type RegelVerstoss, type RegelZeile } from "./festeRegelnPruefung";
 import { fahrtageAusserPlan } from "./planPruefKontext";
 import { ladeGemeinsameTermine } from "./partnerRepo";
 import { aktiveTerminTage } from "./partnerTermine";
@@ -22,10 +24,17 @@ import type { NormalisierbarerTag } from "./planNormalize";
 import { mitPlanProtokoll } from "./planProtokoll";
 import { deletePlannedWorkoutByDate, getActivities, getAthleteProfile, getPlannedWorkouts, getPlannedWorkoutsByDate, getRaces, setPlannedWorkout } from "./repo";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
+import { sichtbareSchwellen } from "./thresholds";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { leichteKraftStatt, lockerStattHart } from "./wochenvertragNetz";
 
-export type RegelStand = { regeln: SkelettRegel[]; fahrtage: ReadonlySet<string>; heuteGemacht: boolean };
+export type RegelStand = { regeln: SkelettRegel[]; fahrtage: ReadonlySet<string>; heuteGemacht: boolean; puls: PulsGrenzen };
+
+/** Seine Pulszonen je Sportart, fuer den Ersatz eines Tempo- oder Wattziels durch einen Pulsbereich. */
+export function pulsGrenzenFuer(ps: PerformanceSettings | null | undefined): PulsGrenzen {
+  const s = sichtbareSchwellen(ps);
+  return { lauf: zonenGrenzenBpm(s, "run"), rad: zonenGrenzenBpm(s, "ride") };
+}
 
 type Zeile = Awaited<ReturnType<typeof getPlannedWorkoutsByDate>>[number];
 
@@ -42,6 +51,7 @@ const alsZeile = (w: Zeile): RegelZeile & { id: string; slot: string | null } =>
   pinned: w.pinned,
   outcome: w.outcome,
   watchSport: w.watchPlan?.sport ?? null,
+  watchZiele: uhrGroessen(w.watchPlan, true),
 });
 
 /** Die geltenden Regeln und was heute und zuletzt gefahren wurde. Null, wenn keine Regel gilt. */
@@ -54,6 +64,7 @@ export async function ladeRegelStand(userId: string, heute: string): Promise<Reg
     regeln,
     fahrtage: fahrtageAusserPlan(aktivitaeten, races, heute),
     heuteGemacht: aktivitaeten.some((e) => e.date === heute && e.durationMin >= KURZAUFZEICHNUNG_MIN),
+    puls: pulsGrenzenFuer(profil.performanceSettings),
   };
 }
 
@@ -115,7 +126,7 @@ export async function setzeRegelnImPlanDurch(userId: string, heute: string, nurT
     ...alsZeile(w),
     fest: terminTage.has(w.date) || (w.date === heute && stand.heuteGemacht && !einheitPasst(alsZeile(w), "kraft")) || (nah != null && !nah.has(w.date)),
   }));
-  const r = setzeRegelnDurch(zeilen, regeln, { heute, fahrtage: stand.fahrtage }, {
+  const r = setzeRegelnDurch(zeilen, regeln, { heute, fahrtage: stand.fahrtage, puls: stand.puls }, {
     // Fuer die Rechnung genuegen Titel und Typ; geschrieben wird unten aus der Zeile der Datenbank.
     leichteKraft: (z) => ({ ...z, title: "Kraft leicht" }),
     locker: (z) => ({ ...z, title: "Lockere Einheit", sessionTyp: "z1z2", arbeitMin: null }),
@@ -124,11 +135,12 @@ export async function setzeRegelnImPlanDurch(userId: string, heute: string, nurT
   const { bestEffortRemoveFromWatch } = await import("./planEditTool");
   for (const vorher of zeilen) {
     const nachher = r.zeilen.find((z) => z.id === vorher.id);
-    if (nachher && nachher.title === vorher.title && nachher.detail === vorher.detail) continue;
+    if (nachher && nachher.title === vorher.title && nachher.detail === vorher.detail && nachher.watchZiele === vorher.watchZiele) continue;
     // Der Stand von eben kann ueberholt sein: geaendert wird nur, was noch so dasteht.
     const alt = (await getPlannedWorkoutsByDate(userId, vorher.date)).find((w) => w.id === vorher.id && !w.pinned && w.title === vorher.title);
     if (!alt) continue;
-    const regel = r.geaendert.find((g) => g.datum === vorher.date && g.vorher === vorher.title)?.regel;
+    const aenderung = r.geaendert.find((g) => g.datum === vorher.date && g.vorher === vorher.title);
+    const regel = aenderung?.regel;
     const grund = regel ? regelText(regel) : "feste Regel";
     await bestEffortRemoveFromWatch(userId, alt);
     const basis = { day: weekdayShortZurich(alt.date), slot: alt.slot ?? "ganztags", vereinbart: false, note: `Angepasst: ${grund}`.slice(0, 120) };
@@ -146,7 +158,7 @@ export async function setzeRegelnImPlanDurch(userId: string, heute: string, nurT
     const neu =
       nachher.title === vorher.title
         ? { ...alsTag(alt), detail: nachher.detail ?? "" }
-        : nachher.sessionTyp === "z1z2" && vorher.sessionTyp !== "z1z2"
+        : aenderung?.was === "locker"
           ? lockerStattHart(alsTag(alt))
           : leichteKraftStatt(alsTag(alt), { art: "folgetag" });
     await mitPlanProtokoll(userId, vorgang, () => setPlannedWorkout(userId, alt.date, {

@@ -49,7 +49,7 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     gruppe: "Plan",
     name: "edit_planned_workouts",
     wofuer:
-      "Schreibt einzelne Tage im Trainingsplan sofort in die Datenbank. Vier Aktionen pro Operation: set (Tag belegen), clear (Tag leeren), mark (einen Tag als erledigt/ausgefallen/teilweise/offen bewerten), unpin (eine frühere Vereinbarung wieder freigeben). Beliebig viele Operationen in einem Aufruf.",
+      "Schreibt einzelne Tage im Trainingsplan sofort in die Datenbank. Aktionen pro Operation: set (Tag belegen), clear (Tag leeren), mark (einen Tag als erledigt/ausgefallen/teilweise/offen bewerten), pin (eine bestehende Einheit festhalten, damit keine Neuplanung sie ändert), unpin (eine frühere Vereinbarung wieder freigeben). Beliebig viele Operationen in einem Aufruf.",
     wann:
       "Der Athlet ändert bestimmte Tage: \"verschieb den Longrun auf Sonntag\", \"Dienstag habe ich ein Match\", \"streich das Training morgen\", \"jeden Mittwoch Social Ride\", oder er meldet nachträglich \"den Lauf gestern habe ich nicht gemacht\".",
     achtung:

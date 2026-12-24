@@ -5,15 +5,23 @@
 // Rein, ohne Datenbank. Getrennt von festeRegeln.ts, weil lib/skeleton.ts jene Datei laedt und
 // diese hier ueber lib/kraftAbstand.ts und lib/wochenvertrag.ts wieder bei skeleton.ts landet.
 
-import type { RegelEinheit, SkelettRegel, TrainingSkeleton } from "@/db/schema";
+import type { RegelEinheit, SkelettRegel, TrainingSkeleton, VorgabeGroesse } from "@/db/schema";
 import { istErsatzTitel } from "./ersatzTitel";
-import { regelGiltAm, regelText } from "./festeRegeln";
+import { istTestBegriff, regelGiltAm, regelText } from "./festeRegeln";
+import { GROESSE_NAME, fremdeGroessen, ohneZielwerte, zielAngaben } from "./fuehrendeVorgabe";
 import { istKraftFuerFahrtag, istSchwereBeinkraft, type KraftZeile } from "./kraftAbstand";
 import { KRAFT_FAHRTAG_REGEL, istFahrtagTitel } from "./rennserie";
 import { sportFamilie, watchSportHinweis } from "./sportFamilie";
+import { istLeistungstest } from "./testOhneZiel";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
 
-export type RegelZeile = KraftZeile & { watchSport?: string | null };
+export type RegelZeile = KraftZeile & {
+  watchSport?: string | null;
+  /** Welche Zielarten auf der Uhr stehen (lib/fuehrendeVorgabe.ts uhrGroessen) — fehlt, wo es keine Schritte gibt. */
+  watchZiele?: readonly Exclude<VorgabeGroesse, "gefuehl">[];
+};
+/** Seine Obergrenzen der Pulszonen 1 bis 4 je Sportart (lib/healthkit/workoutDetail.ts zonenGrenzenBpm). */
+export type PulsGrenzen = { lauf?: readonly [number, number, number, number] | null; rad?: readonly [number, number, number, number] | null };
 
 /**
  * Bei Motocross als Hauptsportart gilt sie, ohne dass jemand sie sagen muss (Entscheid Fynn,
@@ -78,12 +86,45 @@ export function einheitPasst(z: RegelZeile, einheit: RegelEinheit): boolean {
   }
 }
 
+/**
+ * Nach welcher Groesse steuert er diese Einheit, wenn er es festgelegt hat? Die engere Regel gewinnt
+ * («lockere Läufe» vor «Läufe»), bei gleicher Enge die zuletzt gesagte. Ein Leistungstest, die Kraft,
+ * das Motorradfahren und der Match haben keine Zielgroesse in diesem Sinn.
+ */
+export function vorgabeRegelFuer(z: RegelZeile, regeln: readonly SkelettRegel[] | null | undefined): Extract<SkelettRegel, { art: "vorgabe" }> | null {
+  const kandidaten = (regeln ?? []).filter((r): r is Extract<SkelettRegel, { art: "vorgabe" }> => r.art === "vorgabe" && regelGiltAm(r, z.date) && einheitPasst(z, r.einheit));
+  if (kandidaten.length === 0 || z.sessionTyp === "kraft" || z.sessionTyp === "fix" || z.sessionTyp === "wettkampf" || einheitPasst(z, "mx") || einheitPasst(z, "fussball") || istLeistungstest(z)) return null;
+  const hart = z.sessionTyp === "hit" || z.sessionTyp === "schwelle";
+  const passend = kandidaten.filter((r) => r.nur == null || (r.nur === "hart") === hart);
+  return passend.reverse().sort((a, b) => Number(b.nur != null) - Number(a.nur != null) || Number(b.einheit !== "training") - Number(a.einheit !== "training")).at(0) ?? null;
+}
+
+/** Die Zielwerte einer Einheit, die gegen diese Festlegung stehen: im Text wie auf der Uhr. */
+function fremdeZiele(z: RegelZeile, fuehrt: VorgabeGroesse): string[] {
+  const fremd = fremdeGroessen(fuehrt);
+  const imText = zielAngaben(`${z.title}\n${z.detail ?? ""}`).filter((a) => fremd.includes(a.groesse)).map((a) => a.roh);
+  const aufUhr = (z.watchZiele ?? []).filter((g) => fremd.includes(g)).map((g) => `${GROESSE_NAME[g]} auf der Uhr`);
+  return [...new Set([...imText, ...(imText.length > 0 ? [] : aufUhr)])];
+}
+
+/** Der Pulsbereich einer lockeren Einheit in seinen Zonen. Null ohne Schwellenpuls oder bei einer harten. */
+function pulsSatz(z: RegelZeile, grenzen: PulsGrenzen | undefined): string | null {
+  if (z.sessionTyp !== "z1z2") return null;
+  const g = einheitPasst(z, "rad") ? grenzen?.rad : einheitPasst(z, "lauf") ? grenzen?.lauf : null;
+  return g ? `Puls ${g[0] + 1}–${g[1]} bpm.` : null;
+}
+
 const VERNEINT = String.raw`(?<![a-zäöüß])(?:ohne|kein\w*|nie|statt|verzicht\w*|weglassen)\s[^.;:()]{0,40}`;
 const maskiert = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Kommt dieses Wort im Text vor, nicht verneint? "unterarm" meint nie den Unterarmstuetz: das ist eine Rumpfuebung. */
+/**
+ * Kommt dieses Wort im Text vor, nicht verneint? "unterarm" meint nie den Unterarmstuetz: das ist
+ * eine Rumpfuebung. "test" meint nur einen benannten Leistungstest, nicht "Gel-Test" oder "Testlauf".
+ */
 function nennt(text: string, begriff: string): boolean {
-  const kern = maskiert(begriff) + (begriff === "unterarm" ? "(?!st(?:ü|ue)tz)" : "");
+  const kern = istTestBegriff(begriff)
+    ? "(?<![a-zäöüß])(?:leistungs|feld|schwellen|stufen|rampen|ramp|laktat|ftp|vdot|css)[- ]?(?:re)?tests?(?![a-zäöüß])"
+    : maskiert(begriff) + (begriff === "unterarm" ? "(?!st(?:ü|ue)tz)" : "");
   return new RegExp(kern, "i").test(text.replace(new RegExp(`${VERNEINT}${kern}`, "gi"), " "));
 }
 
@@ -124,7 +165,7 @@ export function regelVerstoesse(
       if (r.art === "ohne") {
         if (r.in && !einheitPasst(z, r.in)) continue;
         const text = `${z.title}\n${z.detail ?? ""}`;
-        const treffer = r.begriffe.filter((b) => nennt(text, b));
+        const treffer = r.begriffe.filter((b) => nennt(text, b) || (istTestBegriff(b) && istLeistungstest(z as never)));
         if (treffer.length === 0) continue;
         out.push({
           regel: r,
@@ -134,6 +175,22 @@ export function regelVerstoesse(
           fest,
           text: `${kurz(z.date)} ("${z.title}") nennt ${treffer.map((t) => `«${t}»`).join(", ")} — feste Regel des Athleten: ${regelText(r)}.${worte} Schreib die Einheit ohne das.`,
           athletenText: `In der Einheit vom ${kurz(z.date)} steht ${treffer.join(", ")}, das du nicht mehr im Plan haben wolltest. Sag dem Coach im Chat, dass er sie anpassen soll.`,
+        });
+        continue;
+      }
+      if (r.art === "vorgabe") {
+        if (vorgabeRegelFuer(z, regeln) !== r) continue;
+        const fremd = fremdeZiele(z, r.fuehrt);
+        if (fremd.length === 0) continue;
+        const nenne = fremd.map((x) => `«${x}»`).join(", ");
+        out.push({
+          regel: r,
+          datum: z.date,
+          titel: z.title,
+          bezugDatum: z.date,
+          fest,
+          text: `${kurz(z.date)} ("${z.title}") gibt ${nenne} vor — feste Regel des Athleten: ${regelText(r)}.${worte} ${r.fuehrt === "gefuehl" ? "Schreib die Einheit ohne Zahl, nach Gefühl." : `Schreib die Vorgabe als ${GROESSE_NAME[r.fuehrt]}, ohne die andere Zahl.`}`,
+          athletenText: `In der Einheit vom ${kurz(z.date)} steht ${nenne}, du wolltest aber: ${regelText(r)}. Sag dem Coach im Chat, dass er sie anpassen soll.`,
         });
         continue;
       }
@@ -198,21 +255,37 @@ export function ohneBegriffe(z: Pick<RegelZeile, "title" | "detail">, begriffe: 
 }
 
 /**
+ * Der Text mit genau einer Zielgroesse. Null, wenn er danach nicht mehr lesbar waere, der Titel
+ * selbst die Zahl nennt, oder eine harte Einheit ohne jeden Zielwert uebrig bliebe.
+ */
+function mitVorgabe(z: RegelZeile, fuehrt: VorgabeGroesse, puls: PulsGrenzen | undefined): string | null {
+  const fremd = fremdeGroessen(fuehrt);
+  if (zielAngaben(z.title).some((a) => fremd.includes(a.groesse))) return null;
+  const neu = ohneZielwerte(z.detail ?? "", fremd);
+  if (neu == null) return null;
+  if (fuehrt === "gefuehl" || zielAngaben(neu).some((a) => a.groesse === fuehrt)) return neu;
+  const satz = fuehrt === "puls" ? pulsSatz(z, puls) : null;
+  if (!satz) return z.sessionTyp === "z1z2" ? neu : null;
+  return `${neu.replace(/\s+$/, "")}${/[.!?]$/.test(neu.trim()) ? "" : "."} ${satz}`;
+}
+
+/**
  * Die letzte Sicherung: was der Code ohne Modell richten kann, richtet er. Kraft faellt weg
  * (das Kraft-Netz sucht ihr einen anderen Tag), schwere Beinkraft wird leicht, eine harte
- * Einheit locker, ein verbotenes Wort faellt aus dem Text. Alles andere (ein Lauf, eine lange
+ * Einheit locker, ein verbotenes Wort faellt aus dem Text, ein Zielwert in der falschen Groesse
+ * auch (bei «nur nach Puls» kommt sein Pulsbereich dazu). Alles andere (ein Lauf, eine lange
  * Einheit) ist eine Trainingsentscheidung: es bleibt stehen und wird gemeldet.
  */
 export function setzeRegelnDurch<T extends RegelZeile>(
   zeilen: readonly T[],
   regeln: readonly SkelettRegel[] | null | undefined,
-  k: { heute: string; fahrtage?: ReadonlySet<string> },
+  k: { heute: string; fahrtage?: ReadonlySet<string>; puls?: PulsGrenzen },
   ersatz: { leichteKraft: (z: T) => T; locker: (z: T) => T },
   /** Zeilen vor dem Fenster (gestern): ein Bezug fuer "am Tag danach", nie selbst geaendert. */
   davor: readonly RegelZeile[] = [],
-): { zeilen: T[]; geaendert: { datum: string; vorher: string; was: "gestrichen" | "leicht" | "locker" | "text"; regel: SkelettRegel }[] } {
+): { zeilen: T[]; geaendert: { datum: string; vorher: string; was: "gestrichen" | "leicht" | "locker" | "text" | "vorgabe"; regel: SkelettRegel }[] } {
   let aktuell = [...zeilen];
-  const geaendert: { datum: string; vorher: string; was: "gestrichen" | "leicht" | "locker" | "text"; regel: SkelettRegel }[] = [];
+  const geaendert: { datum: string; vorher: string; was: "gestrichen" | "leicht" | "locker" | "text" | "vorgabe"; regel: SkelettRegel }[] = [];
   const erledigt = new Set<string>();
   // Hoechstens eine Runde je Zeile und Regel: jede Runde behebt einen Verstoss oder hakt ihn ab.
   for (let runde = 0; runde < zeilen.length * (regeln?.length ?? 0) + 1; runde++) {
@@ -223,10 +296,22 @@ export function setzeRegelnDurch<T extends RegelZeile>(
     aktuell = aktuell.flatMap((z) => {
       if (z.date !== v.datum || z.title !== v.titel || z.pinned === true || z.fest === true || z.sessionTyp === "fix") return [z];
       if (r.art === "ohne") {
+        // Ist die Einheit selbst der ausgeschlossene Test, wird sie eine lockere: sonst bliebe er stehen.
+        if (r.begriffe.some(istTestBegriff) && istLeistungstest(z as never)) {
+          geaendert.push({ datum: z.date, vorher: z.title, was: "locker", regel: r });
+          return [ersatz.locker(z)];
+        }
         const text = ohneBegriffe(z, r.begriffe);
         if (text == null) return [z];
         geaendert.push({ datum: z.date, vorher: z.title, was: "text", regel: r });
         return [{ ...z, detail: text }];
+      }
+      if (r.art === "vorgabe") {
+        const text = mitVorgabe(z, r.fuehrt, k.puls);
+        if (text == null) return [z];
+        geaendert.push({ datum: z.date, vorher: z.title, was: "vorgabe", regel: r });
+        // Ohne watchZiele: die Schritte entstehen aus dem neuen Text neu.
+        return [{ ...z, detail: text, watchZiele: undefined }];
       }
       if (r.einheit === "kraft" && z.sessionTyp === "kraft") {
         geaendert.push({ datum: z.date, vorher: z.title, was: "gestrichen", regel: r });

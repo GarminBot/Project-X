@@ -244,6 +244,7 @@ export async function executeWatchPushTool(userId: string, input: WatchPushToolI
       garminScheduleId: workout.garminScheduleId,
       startTime: workout.startTime,
       durationMin: workout.durationMin,
+      sessionTyp: workout.sessionTyp,
     });
     if (!result.ok) {
       antworten.push(`${wer(workout)}: Push auf die Uhr fehlgeschlagen: ${result.error}`);
@@ -254,7 +255,16 @@ export async function executeWatchPushTool(userId: string, input: WatchPushToolI
     // (lib/uhr/abbildung.ts): die Startzeit, ein entfallenes Zielband, eine
     // unvollstaendige Struktur.
     const verluste = verlusteKurz(result.verluste ?? []);
-    antworten.push(`${wer(workout)} wurde auf die Uhr gepusht.${verluste ? ` Hinweis: ${verluste}` : ""}`);
+    // Bestaetigt wird nur, was zurueckgelesen ist (R-135).
+    const stand = result.abweichung
+      ? `ist bei Garmin, aber mit anderen Werten als im Plan: ${result.abweichung.join("; ")}. Bestätige es so nicht. Nenn ihm den Unterschied und biet an, die Einheit neu zu senden.`
+      : result.geprueft
+        ? "liegt auf der Uhr. Zurückgelesen: Schritte, Dauer und Zielwerte stimmen."
+        : "wurde an Garmin gesendet. Zurücklesen war nicht möglich, also sag «gesendet» und nicht «liegt auf der Uhr».";
+    const alte = result.alteEntfernt
+      ? ` ${result.alteEntfernt === 1 ? "Eine alte Fassung davon lag" : `${result.alteEntfernt} alte Fassungen davon lagen`} noch auf dem Tag, jetzt nicht mehr.`
+      : "";
+    antworten.push(`${wer(workout)} ${stand}${alte}${verluste ? ` Hinweis: ${verluste}` : ""}`);
   }
   return antworten.join(" ");
 }

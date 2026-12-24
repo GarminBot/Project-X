@@ -285,13 +285,16 @@ test("ein regelartiger Satz verweist im Chat auf die feste Regel, in der Planung
 });
 
 test("regelArt erkennt Regeln und Makroplaene und laesst Fakten in Ruhe", () => {
-  for (const s of ["Nach mx kein Krafttraining", "Kraft nie am selben Tag wie Motocross", "Face Pulls dauerhaft aus dem Kraftplan streichen", "Keine Unterarm-Isolation mehr", "Kein Lauf am Tag nach dem Match"]) {
+  for (const s of ["Nach mx kein Krafttraining", "Kraft nie am selben Tag wie Motocross", "Face Pulls dauerhaft aus dem Kraftplan streichen", "Keine Unterarm-Isolation mehr", "Kein Lauf am Tag nach dem Match", "Lockere Läufe nur noch nach Puls", "Bei den Radeinheiten keine Wattvorgaben mehr"]) {
     assert.equal(regelArt(s), "festeRegeln", s);
   }
   assert.equal(regelArt("KW52: 8 h, KW53: 6 h, KW1: 9 h"), "makroplan");
   for (const s of ["Verträgt keine Gels mit Koffein", "Arbeitet ab September Schicht", "Hat kein Rad am Arbeitsplatz", "Will kürzere Antworten", "Nach Motocross 20 Minuten locker ausfahren"]) {
     assert.equal(regelArt(s), null, s);
   }
+  const nachPuls = { id: "vorgabe-lauf-locker", art: "vorgabe", einheit: "lauf", nur: "locker", fuehrt: "puls" };
+  assert.equal(schonAlsRegel("Lockere Läufe nur noch nach Puls", [nachPuls]), true);
+  assert.equal(schonAlsRegel("Bei den Radeinheiten keine Wattvorgaben mehr", [nachPuls]), false);
   const regel = { id: "kraft-selberTag-mx", art: "paar", einheit: "kraft", bezug: "mx", lage: "selberTag" };
   assert.equal(schonAlsRegel("Nach mx kein Krafttraining", [regel]), true);
   assert.equal(schonAlsRegel("Kein Lauf am Tag nach dem Match", [regel]), false);

@@ -81,6 +81,7 @@ import { krankheitAus, krankheitsNachfrage } from "./krankheit";
 import { ladeKrankheitsVorgeschichte } from "./krankheitLaden";
 import { cmjAbweichung, hatMorgenCheck, morgenCheckZeile } from "./morgenCheck";
 import { rpeImKontext } from "./rpePruefung";
+import { antwortZuerst } from "./antwortZuerst";
 
 // Der Morgengruss ist die einzige Nachricht, die der Athlet jeden Tag
 // ungefragt bekommt — sie entscheidet, ob sich das Ganze nach einem Coach
@@ -897,6 +898,7 @@ export async function sendMorningBriefing(
   // Tagen gefragt, an 6 Tagen beantwortet.
   if (morgenKarte) text = `${text}\n\n[[morgencheck: ${todayIso}]]`;
 
+  await antwortZuerst(userId);
   try {
     await addCoachMessage(userId, "assistant", text);
   } catch (err) {

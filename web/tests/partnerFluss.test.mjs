@@ -30,6 +30,13 @@ const { baueKontoExport } = await import("../lib/kontoExport.ts");
 const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
 const { wochentagIso } = await import("../lib/tagesbloecke.ts");
 
+// Die Nachricht an den anderen geht erst hinaus, wenn die Seite des Klickenden steht (after,
+// tests/hook.mjs): dort kann sie auf eine Antwort des Coachs warten (R-140).
+globalThis.__nachAntwort = [];
+const nachDerAntwort = async () => {
+  for (const f of globalThis.__nachAntwort.splice(0)) await f();
+};
+
 const HEUTE = todayIsoZurich();
 /** Der naechste Mittwoch, mindestens morgen. */
 function naechsterMittwoch() {
@@ -80,6 +87,7 @@ test("Trainingspartner: der ganze Weg", async (t) => {
   const annahme = await nimmEinladungAn(ben, code);
   assert.equal(annahme.ok, true, JSON.stringify(annahme));
   const pid = annahme.partnerschaftId;
+  await nachDerAntwort();
 
   await t.test("der Code ist verbraucht, der Einladende hat eine Nachricht", async () => {
     const nochmal = await nimmEinladungAn(ben, code);
@@ -248,6 +256,7 @@ test("Trainingspartner: der ganze Weg", async (t) => {
   // ── Status (E5 Fall B, Punkt 9): kurze Nachricht, ohne Grund ─────────────
   await t.test("Ben sagt ab — Anna erfaehrt nur den Status, das Overlay zeigt ihn", async () => {
     assert.equal(await setzeStatus(ben, pid, vid, MI, "abgesagt"), true);
+    await nachDerAntwort();
     const nachrichten = await db.select().from(coachMessages).where(eq(coachMessages.userId, anna));
     const absage = nachrichten.find((m) => /Ben hat die gemeinsame Einheit am .* abgesagt/.test(m.content));
     assert.ok(absage, "die Absage-Nachricht fehlt");

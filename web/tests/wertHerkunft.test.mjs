@@ -136,6 +136,23 @@ test("F-16: Beschwerde in Worten, ohne Zahl → der Coach fragt, kein Wert wird 
   assert.equal(b.verlauf[0].urheber, "athlet");
 });
 
+test("F-05: Anstrengung und Knie in einer Nachricht erfragt, «3/10 vor allem bei den Planks» → kein Eintrag ohne Rückfrage, danach gilt seine Zahl", async () => {
+  const { id } = await athlet();
+  const einheit = await lauf(id);
+  await db.insert(coachMessages).values({ userId: id, role: "assistant", content: `Sauber durchgezogen. Und wie fühlt sich das Knie an?\n\n[[rpe: ${einheit}]]` });
+  const melden = { action: "report", ort: "Knie", sportarten: ["lauf"], schmerzBelastung: 3, alltagSchmerzfrei: true };
+  await frage(id, "3/10 vor allem bei den Planks", ruft("manage_injury", melden), ruft("log_training", { action: "rate", activityId: einheit, rpe: 3 }), "Meinst du mit der 3 die Anstrengung oder das Knie?");
+  const beides = anfragen.flatMap((a) => a.messages.filter((m) => m.role === "tool").map((m) => JSON.stringify(m.content))).join("\n");
+  assert.match(beides, /Schmerz bei Belastung 3 NICHT gespeichert: du hattest nach der Anstrengung UND nach der Beschwerde gefragt/);
+  assert.match(beides, /RPE 3 NICHT gespeichert: du hattest nach der Anstrengung UND nach der Beschwerde gefragt/);
+  const schmerz = async () => (await beschwerden(id)).flatMap((b) => b.verlauf).filter((m) => m.schmerzBelastung != null).map((m) => m.schmerzBelastung);
+  assert.deepEqual(await schmerz(), []);
+  assert.equal((await zeile(einheit)).rpe, null);
+
+  await frage(id, "Das Knie", ruft("manage_injury", melden), "Notiert, 3 von 10 am Knie.");
+  assert.deepEqual(await schmerz(), [3], "nach der Rückfrage zählt die Zahl, ohne dass er sie wiederholt");
+});
+
 test("aus einer Umschreibung wird kein RPE, das Empfinden bleibt trotzdem", async () => {
   const { id } = await athlet();
   const a = await lauf(id);
@@ -226,7 +243,8 @@ test("R-130: höchste Anstrengung bei Grundlagenpuls → eine neutrale Rückfrag
   assert.match(JSON.stringify(anfragen[0].messages), /RPE 10\/10, UNBESTAETIGT: sie passt nicht zum Puls \(Ø 140, Grundlagenbereich\)\. Nicht aufgreifen/);
   const [n] = await vomCoach(id);
   assert.match(n, /10 heisst am Limit, dein Puls lag im Schnitt bei 140, also im lockeren Bereich\. Stimmt die Zahl\?/);
-  assert.ok(n.endsWith(`[[rpe: ${a}]]`), n);
+  // Die Herkunft der Daten steht danach (lib/coachQuelle.ts).
+  assert.ok(n.includes(`\n\n[[rpe: ${a}]]`), n);
   const { offen } = (await getRpeStand(id, [a], SCHWELLEN))[a];
   assert.equal(offen, true, "im Web-Chat bleibt die Skala offen");
 });

@@ -98,8 +98,15 @@ export function ohneZielwerte(ps: PerformanceSettings | null | undefined, lage: 
  * und Uhr (lib/uhr/struktur.ts) duerfen sich hier nie widersprechen.
  */
 export function ohneZielwerteFuer(ps: PerformanceSettings | null | undefined, einheiten: readonly (MessEinheit & WiderspruchEinheit)[], heute: string): { rad?: string; lauf?: string } {
-  const widersprochen = schwellenWidersprueche(ps, einheiten.filter((e) => e.date >= shiftIsoDate(heute, -60))).map((w) => w.feld);
-  return ohneZielwerte(ps, messLage(ps, einheiten, heute), widersprochen);
+  return ohneZielwerte(ps, messLage(ps, einheiten, heute), widersprocheneFelder(ps, einheiten, heute));
+}
+
+const widersprocheneFelder = (ps: PerformanceSettings | null | undefined, einheiten: readonly WiderspruchEinheit[], heute: string) =>
+  schwellenWidersprueche(ps, einheiten.filter((e) => e.date >= shiftIsoDate(heute, -60))).map((w) => w.feld);
+
+/** Nur, welche Schwelle in Klaerung ist: solange gilt keine Einheit dieser Sportart als «zu hart» (lib/massstab.ts). */
+export function zweifelAnSchwelle(ps: PerformanceSettings | null | undefined, einheiten: readonly WiderspruchEinheit[], heute: string): { rad?: string; lauf?: string } {
+  return schwelleInKlaerung(ps, widersprocheneFelder(ps, einheiten, heute));
 }
 
 /** Dieselben Schwellen ohne die, aus denen keine Vorgabe entstehen darf — fuer die Zielwerte auf der Uhr. */

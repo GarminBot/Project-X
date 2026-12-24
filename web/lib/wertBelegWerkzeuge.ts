@@ -10,7 +10,7 @@
 // KI-App (lib/mcp/werkzeuge.ts) kennt der Code das Gespraech nicht, der Eintrag traegt dann die
 // Herkunft «app».
 
-import { istBelegt, lies, nannteWert, testBelegt, type Beleg, type BelegFeld } from "./wertBeleg";
+import { istBelegt, lies, nannteWert, testBelegt, zahlOhneBezug, type Beleg, type BelegFeld } from "./wertBeleg";
 
 type Eingabe = Record<string, unknown>;
 
@@ -56,6 +56,11 @@ function absage(feld: BelegFeld, wert: number, name = NAME[feld]): string {
   );
 }
 
+/** Zwei Dinge zugleich gefragt, eine Zahl als Antwort: nicht raten, welches er meint (F-05). */
+const absageOhneBezug = (feld: BelegFeld, wert: number): string =>
+  `${NAME[feld]} ${wert} NICHT gespeichert: du hattest nach der Anstrengung UND nach der Beschwerde gefragt, und er hat nicht gesagt, was die ${wert} meint. ` +
+  "Frag ihn mit einem Satz, welches von beiden, und trag erst danach etwas ein.";
+
 /** Zahlen kommen bei manchen Anbietern als Text ("8", "3/10"). */
 function zahlAus(v: unknown): number | null {
   if (typeof v === "number") return Number.isFinite(v) ? v : null;
@@ -70,13 +75,14 @@ function ohneUnbelegte(
   felder: readonly (readonly [string, BelegFeld, string?])[],
   belegt: (feld: BelegFeld, wert: number) => boolean,
   abgelehnt: string[],
+  grund: (feld: BelegFeld, wert: number, name?: string) => string = absage,
 ): Eingabe {
   const rest = { ...quelle };
   for (const [schluessel, feld, name] of felder) {
     const wert = zahlAus(rest[schluessel]);
     if (wert == null || belegt(feld, wert)) continue;
     delete rest[schluessel];
-    abgelehnt.push(absage(feld, wert, name));
+    abgelehnt.push(grund(feld, wert, name));
   }
   return rest;
 }
@@ -124,6 +130,7 @@ function training(roh: Eingabe, b: Beleg): BelegErgebnis {
     delete input.rpe;
     abgelehnt.push(`RPE ${rpe} steht bei dieser Einheit schon, es braucht keinen Eintrag und keine Rückfrage.`);
   }
+  if (zahlOhneBezug(b)) input = ohneUnbelegte(input, [["rpe", "rpe"]], belegt, abgelehnt, absageOhneBezug);
   input = ohneUnbelegte(input, [["rpe", "rpe"], ["avgHr", "puls"]], belegt, abgelehnt);
   if (istObjekt(input.mx)) {
     const mx = ohneUnbelegte(input.mx, MX_FELDER, belegt, abgelehnt);
@@ -178,7 +185,7 @@ function beschwerde(roh: Eingabe, b: Beleg): BelegErgebnis {
   // `urheber` setzt nur der Code, nie das Modell.
   const { urheber: _vomModell, ...ohneUrheber } = roh;
   void _vomModell;
-  const input = ohneUnbelegte(ohneUrheber, [["schmerzBelastung", "schmerz"]], (f, w) => istBelegt(f, w, b), abgelehnt);
+  const input = ohneUnbelegte(ohneUrheber, [["schmerzBelastung", "schmerz"]], (f, w) => istBelegt(f, w, b), abgelehnt, zahlOhneBezug(b) ? absageOhneBezug : absage);
   if (input.schmerzBelastung != null) input.urheber = "athlet";
   if ((input.belastungstestSchmerzfrei === true || input.belastungstestSchmerzfrei === "true") && !testBelegt(b)) {
     delete input.belastungstestSchmerzfrei;

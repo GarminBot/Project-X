@@ -46,6 +46,7 @@ import { stilFuer, stilSuffix } from "./coachStil";
 import { leseVerbrauch } from "./pricing";
 import { vornameOderNull } from "./vorname";
 import { shiftIsoDate } from "./time";
+import { antwortZuerst } from "./antwortZuerst";
 
 /** Laenger wartet der Lauf nicht auf zwei Saetze — danach steht der feste Text. */
 export const GRUSS_FRIST_MS = 20_000;
@@ -204,6 +205,7 @@ export async function pruefeGeburtstagsgruss(p: {
 
     // Erst in den Verlauf, dann zustellen: bei "nur Web-Chat" laeuft gar kein
     // Messenger, und der Chat soll wissen, worauf ein "Danke!" antwortet.
+    await antwortZuerst(userId);
     try {
       await addCoachMessage(userId, "assistant", text);
     } catch (err) {

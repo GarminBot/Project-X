@@ -45,6 +45,8 @@ import { mitBeilagen } from "@/lib/chatMarker";
 import { meldeAnUndWarte, meldeErgebnis, zaehltAlsGleich, type GleichMarke } from "@/lib/gleicheNachricht";
 import { ausgabeStrom, fuerAthleten, neuErzeugen, notfassung } from "@/lib/ausgabeFilter";
 import { pruefeAussagen } from "@/lib/aussagenPruefung";
+import { planWarumText } from "@/lib/planWarum";
+import { angebotUnerledigt, fadenStandAus, gespraechsFaden, renderFaden } from "@/lib/engines/gespraechsFaden";
 import { ohneAussagen, richtigstellung } from "@/lib/engines/aussagen";
 import { begrenzeVerlauf, toAlternatingMessages } from "@/lib/conversation";
 import {
@@ -71,6 +73,7 @@ import { mastersRahmenAusProfil, vo2maxPflichtAus } from "@/lib/masters";
 import type { Level, Sport } from "@/lib/framework";
 import type { CoachTurnLog } from "@/db/schema";
 import { shiftIsoDate, todayIsoIn, todayIsoZurich, todayRangeZurich } from "@/lib/time";
+import { offeneZusagen } from "@/lib/zusagen";
 import { ladeKrankheitsVorgeschichte } from "@/lib/krankheitLaden";
 import { normalisiereBeschwerden } from "@/lib/beschwerden";
 import { wiedereinstiegAus } from "@/lib/wiedereinstieg";
@@ -538,6 +541,13 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
     .catch(() => null);
   const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut, essplan });
 
+  // Worauf sich eine kurze Nachricht bezieht (R-138) — siehe lib/chatbot.ts. Seine neue Nachricht
+  // steht hier schon im Verlauf; der Faden laesst sie weg.
+  const jetztIst = new Date();
+  const faden = gespraechsFaden(rawHistory, jetztIst, fadenStandAus(activities, healthDays));
+  const fadenText = renderFaden(faden, jetztIst, profile.timezone, offeneZusagen({ regeln: profile.trainingSkeleton?.festeRegeln, nachrichten: geplant, einheiten: plan }, profile.timezone, jetztIst));
+  const warumText = await planWarumText(user.sub, lastUserMessage?.content ?? "");
+
   const newestMessage = contextMessages[contextMessages.length - 1];
   const newestTurn = newestMessage
     ? [
@@ -554,6 +564,8 @@ ${ernaehrungOut.text}</jetzt>` },
               type: "image" as const,
               source: { type: "base64" as const, media_type: "image/jpeg" as const, data: a.dataBase64 },
             })),
+            ...(warumText ? [{ type: "text" as const, text: warumText }] : []),
+            ...(fadenText ? [{ type: "text" as const, text: fadenText }] : []),
             { type: "text" as const, text: newestMessage.content || "(siehe Foto)" },
             // Laenge und "nichts anhaengen" zuletzt — siehe schlussErinnerung.
             { type: "text" as const, text: schlussErinnerung(stilFuer(profile).length) },
@@ -849,18 +861,22 @@ ${ernaehrungOut.text}</jetzt>` },
             // Und ein VERDORBENER Text (R-154, 23.12.2026) — siehe lib/chatbot.ts.
             const ausgabe = nachgefasst ? null : neuErzeugen(rundenText, athletenText);
             // Und was der Coach ueber den Athleten BEHAUPTET (R-146, R-153) — siehe lib/chatbot.ts.
-            const aussagen = nachgefasst ? null : await pruefeAussagen(user.sub, rundenText, athletenText);
-            if (!nachgefasst && (planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe || aussagen)) {
+            const aussagen = nachgefasst ? null : await pruefeAussagen(user.sub, rundenText, athletenText, werkzeugErgebnisse);
+            // Und ein ANGENOMMENES ANGEBOT, fuer das nichts lief (R-139) — siehe lib/chatbot.ts.
+            const angebot = nachgefasst
+              ? null
+              : angebotUnerledigt({ faden, athletenText: lastUserMessage?.content ?? "", antwortText: rundenText, gelaufeneWerkzeuge: turnLog.tools });
+            if (!nachgefasst && (angebot || planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe || aussagen)) {
               nachgefasst = true;
               // += statt =: siehe lib/chatbot.ts.
               extraRunden += 1;
               turnLog.nachgefasst = true;
-              turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen });
+              turnLog.nachfassGrund = nachfassGrund({ angebot, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen });
               vorNachfassen = notfassung(rundenText, athletenText);
               werkzeugeBeimHinweis = turnLog.tools.length;
               currentMessages = appendUserNote(
                 [...currentMessages, { role: "assistant", content: final.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
-                nachfassNotiz({ planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen }),
+                nachfassNotiz({ angebot, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen }),
               );
               continue;
             }
@@ -874,7 +890,7 @@ ${ernaehrungOut.text}</jetzt>` },
             // Auch die zweite Fassung verdorben: der lesbare Rest, oder der Abschluss-Aufruf unten.
             rundenText = notfassung(rundenText, athletenText);
             // Steht die falsche Behauptung immer noch da, faellt der Satz weg.
-            const falsch = nachgefasst ? await pruefeAussagen(user.sub, rundenText, athletenText) : null;
+            const falsch = nachgefasst ? await pruefeAussagen(user.sub, rundenText, athletenText, werkzeugErgebnisse) : null;
             if (falsch) rundenText = ohneAussagen(rundenText, falsch);
             uebernehmen(controller);
             toolsPending = false;
@@ -1075,7 +1091,7 @@ ${ernaehrungOut.text}</jetzt>` },
         fullReply = notfassung(fullReply, athletenText);
         // Behauptet einer dieser zwei Aufrufe etwas Falsches ueber den Athleten (R-146, R-153), steht der Satz
         // schon auf dem Bildschirm. Statt ihn still aus dem Verlauf zu nehmen, folgt die Richtigstellung.
-        const falschGestreamt = direktGestreamt ? await pruefeAussagen(user.sub, fullReply, athletenText) : null;
+        const falschGestreamt = direktGestreamt ? await pruefeAussagen(user.sub, fullReply, athletenText, werkzeugErgebnisse) : null;
         if (falschGestreamt) {
           const korrektur = richtigstellung(falschGestreamt);
           fullReply += korrektur;

@@ -108,9 +108,9 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
           properties: {
             action: {
               type: "string",
-              enum: ["set", "clear", "mark", "move", "unpin"],
+              enum: ["set", "clear", "mark", "move", "pin", "unpin"],
               description:
-                "move = bestehende Einheit auf andere Zeit/Tagesabschnitt/Datum legen (nichts geht verloren), set = Tag inhaltlich neu belegen, clear = Tag leeren, mark = vergangenen Tag bewerten, unpin = eine fruehere Vereinbarung wieder freigeben.",
+                "pin = eine bestehende Einheit so festhalten, wie sie dasteht ('lass den Donnerstag so', 'der Lauf bleibt') — nur damit uebersteht sie jede Neuplanung, dein Satz allein tut es nicht; move = bestehende Einheit auf andere Zeit/Tagesabschnitt/Datum legen (nichts geht verloren), set = Tag inhaltlich neu belegen, clear = Tag leeren, mark = vergangenen Tag bewerten, unpin = eine fruehere Vereinbarung wieder freigeben.",
             },
             date: { type: "string", description: "YYYY-MM-DD. Bei move: wo die Einheit JETZT steht." },
             toDate: {
@@ -191,7 +191,7 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
 };
 
 type Operation = {
-  action?: "set" | "clear" | "mark" | "move" | "unpin";
+  action?: "set" | "clear" | "mark" | "move" | "pin" | "unpin";
   date?: string;
   toDate?: string;
   toSlot?: "am" | "ganztags" | "pm";
@@ -465,6 +465,21 @@ async function fuehreAus(userId: string, operations: Operation[], athletenText?:
       results.push(
         `Nichts geändert für ${date}: ${abgemacht.map((z) => `"${z.title}"`).join(" und ")} ist mit ihm abgemacht. Von dir aus änderst du das nicht — nenn ihm den Grund mit den Werten und frag ihn.`,
       );
+      continue;
+    }
+
+    // ── «DIE EINHEIT BLEIBT SO» (R-144, 24.12.2026) ──────────────────────────
+    //
+    // Dafuer gab es keinen Weg: der Coach sagte zu, und die naechste Neuplanung ueberschrieb den
+    // Tag. Festhalten heisst: genau diese Zeile gilt als vereinbart, ihr Inhalt bleibt, wie er ist.
+    if (op.action === "pin") {
+      const stehende = (await getPlannedWorkoutsByDate(userId, date)).filter((w) => w.sessionTyp !== "ruhe" && (!op.slot || w.slot === op.slot));
+      if (stehende.length === 0) {
+        results.push(`${date}: dort steht keine Einheit, die du festhalten koenntest — NICHTS festgehalten.`);
+        continue;
+      }
+      for (const w of stehende) await schuetzePlannedWorkout(userId, { id: w.id, title: w.title });
+      results.push(`${date}: ${stehende.map((w) => `"${w.title}"`).join(" und ")} festgehalten — bleibt bei jeder Neuplanung, wie es ist. Nur eine Krankheit oder Verletzung geht vor, und das wird ihm gemeldet.`);
       continue;
     }
 

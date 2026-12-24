@@ -39,6 +39,8 @@ import { testOhneZielwert, zielwerteImTest } from "./testOhneZiel";
 import { einheitPasst, setzeRegelnDurch } from "./festeRegelnPruefung";
 import { regelText } from "./festeRegeln";
 import { zielwertBefunde } from "./zielBaender";
+import { zonenGrenzenBpm } from "./healthkit/workoutDetail";
+import { sichtbareSchwellen } from "./thresholds";
 import { sportFamilie } from "./sportFamilie";
 import { KURZAUFZEICHNUNG_MIN } from "./analyticsShaping";
 import { istSprintPivotSport } from "./kraftphase";
@@ -215,13 +217,14 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
     const regelStreichungen: string[] = [];
     const eigeneRegeln = g.profile.trainingSkeleton?.festeRegeln;
     if (eigeneRegeln?.length) {
+      const schwellen = sichtbareSchwellen(g.profile.performanceSettings);
       const r = setzeRegelnDurch(
         basis.map((w) => ({
           ...w,
           fest: w.id != null || terminTage.has(w.date) || (heuteGemacht && w.date === heute && !einheitPasst(w, "kraft")),
         })),
         eigeneRegeln,
-        { heute, fahrtage: pruef.kontext.wochen?.fahrtage },
+        { heute, fahrtage: pruef.kontext.wochen?.fahrtage, puls: { lauf: zonenGrenzenBpm(schwellen, "run"), rad: zonenGrenzenBpm(schwellen, "ride") } },
         { leichteKraft: (w) => leichteKraftStatt(w, { art: "folgetag" }), locker: (w) => lockerStattHart(w) },
         davor,
       );

@@ -577,7 +577,8 @@ test("cfd8 30.10. nachgespielt: 'Ist so hinterlegt, dauerhaft' ohne Eintrag — 
   assert.match(letzteNutzerNachricht(modellAnfragen[1]), /in diesem Zug ist aber kein Gedaechtnis-Eintrag entstanden/);
   const eintraege = await db.select().from(memoryEntries).where(eq(memoryEntries.userId, uid));
   assert.equal(eintraege.length, 2, "der alte und der neue");
-  assert.equal((await getCoachTurn(uid)).nachfassGrund, "gedaechtnis");
+  // Derselbe Satz ist seit R-144 auch eine Zusage ohne Datensatz: zwei Gruende, eine Runde.
+  assert.equal((await getCoachTurn(uid)).nachfassGrund, "gedaechtnis+aussage-zusage");
 });
 
 test("eine angekuendigte Nachricht ohne Einplanen: nachgefasst, eingeplant, dann die Antwort", async () => {

@@ -52,6 +52,19 @@ export const STARTWERTE = {
     rad20MinLeistung: 0.95,
     radRampeLetzteMinute: 0.75,
   },
+  /** Der Gespraechsfaden (lib/engines/gespraechsFaden.ts) und «Antwort zuerst» (lib/antwortZuerst.ts). */
+  gespraech: {
+    /** So weit zurueck stehen die schon gestellten Fragen im Faden. */
+    fragenStunden: 48,
+    /** So lange nach seiner Nachricht wartet eine automatische, solange die Antwort aussteht. */
+    antwortZuerstSekunden: 120,
+  },
+  /** Offene Zusagen im Gespraechsfaden (lib/zusagen.ts): so lange zaehlt eine Regel ohne Ablauf als frisch, so viele Zeilen hoechstens. */
+  zusagen: { frischTage: 14, zeilen: 8 },
+  /** Woran die Auswertung misst (lib/massstab.ts): so viel daneben ist noch «eingehalten». */
+  massstab: {
+    toleranzProzent: { tempo: 2, puls: 2, watt: 5 },
+  },
   /** Das Aenderungsprotokoll des Plans (lib/planProtokoll.ts) und die Nachricht dazu (lib/planMeldung.ts). */
   planProtokoll: {
     aufbewahrenTage: 180,
@@ -59,6 +72,9 @@ export const STARTWERTE = {
     meldenTage: 7,
     /** Hoechstens so viele Aenderungen einzeln; der Rest als Zahl. */
     meldenZeilen: 5,
+    /** Fragt er «warum», steht so viel aus dem Protokoll im Kontext (lib/planWarum.ts). */
+    erklaerenTage: 14,
+    erklaerenZeilen: 10,
   },
   /** Der Entscheid vor dem Speichern (lib/planAenderung.ts). */
   planAenderung: {
