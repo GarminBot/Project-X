@@ -59,6 +59,8 @@ export const STARTWERTE = {
     /** So lange nach seiner Nachricht wartet eine automatische, solange die Antwort aussteht. */
     antwortZuerstSekunden: 120,
   },
+  /** Offene Zusagen im Gespraechsfaden (lib/zusagen.ts): so lange zaehlt eine Regel ohne Ablauf als frisch, so viele Zeilen hoechstens. */
+  zusagen: { frischTage: 14, zeilen: 8 },
   /** Woran die Auswertung misst (lib/massstab.ts): so viel daneben ist noch «eingehalten». */
   massstab: {
     toleranzProzent: { tempo: 2, puls: 2, watt: 5 },

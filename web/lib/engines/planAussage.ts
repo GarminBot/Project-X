@@ -12,13 +12,14 @@
 // Vergangenheit. Rein, ohne Datenbank.
 
 import { shiftIsoDate, weekdayShortZurich } from "../time";
+import { uhrAbweichung } from "../uhr/zuruecklesen";
 import { kurzZitat, normalisiere, saetzeMitStelle, type Falschaussage } from "./aussagen";
 import { istAblehnung, type WerkzeugErgebnis } from "./speicherBehauptung";
 
 export type PlanStand = {
   heute: string;
   /** Der Plan ab heute. */
-  tage: readonly { date: string; title: string; detail?: string | null; sessionTyp?: string | null; durationMin?: number | null; watchStatus?: string | null }[];
+  tage: readonly { date: string; title: string; detail?: string | null; sessionTyp?: string | null; durationMin?: number | null; watchStatus?: string | null; watchPushError?: string | null }[];
   /** Was sich in den letzten Tagen geaendert hat (lib/planProtokoll.ts), ohne neu angelegte Tage. */
   aenderungen: readonly { datum: string; text: string }[];
 };
@@ -60,13 +61,22 @@ export function behauptetPlanStand(text: string): boolean {
   return AUF_UHR.test(t) || IM_PLAN.test(t) || SCHON_SO.test(t);
 }
 
-function uhrBefund(teil: string, stand: PlanStand): string | null {
+const NOCH_NICHT = "Auf deiner Uhr liegt die Einheit noch nicht.";
+
+function uhrBefund(teil: string, stand: PlanStand): { befund: string; ersatz: string } | null {
   if (!AUF_UHR.test(teil) || NICHT_SICHER.test(teil)) return null;
   const tage = tageIm(teil, stand.heute);
   const nah = shiftIsoDate(stand.heute, 7);
   const gemeint = stand.tage.filter((z) => z.sessionTyp !== "ruhe" && (tage.length > 0 ? tage.includes(z.date) : z.date <= nah));
-  if (gemeint.length === 0 || gemeint.some((z) => z.watchStatus === "pushed")) return null;
-  return `${tage.length > 0 ? `Von ${tage.map(tagText).join(" und ")}` : "Von den naechsten Tagen"} liegt laut Datenbank keine Einheit auf der Uhr. Sende sie jetzt mit push_workout_to_watch, oder sag, dass sie noch nicht dort ist.`;
+  if (gemeint.length === 0 || gemeint.some((z) => z.watchStatus === "pushed" && !uhrAbweichung(z))) return null;
+  const anders = gemeint.find((z) => uhrAbweichung(z));
+  if (anders)
+    return {
+      befund: `Bei Garmin steht "${anders.title}" mit anderen Werten als im Plan: ${uhrAbweichung(anders)}. Sag das, und biet an, die Einheit neu zu senden.`,
+      ersatz: "Auf deiner Uhr stehen für diese Einheit andere Werte als im Plan.",
+    };
+  const befund = `${tage.length > 0 ? `Von ${tage.map(tagText).join(" und ")}` : "Von den naechsten Tagen"} liegt laut Datenbank keine Einheit auf der Uhr. Sende sie jetzt mit push_workout_to_watch, oder sag, dass sie noch nicht dort ist.`;
+  return { befund, ersatz: NOCH_NICHT };
 }
 
 function planBefund(teil: string, stand: PlanStand): string | null {
@@ -96,21 +106,22 @@ function schonBefund(satz: string, stand: PlanStand): string | null {
 export async function pruefePlanAussagen(text: string, werkzeuge: readonly WerkzeugErgebnis[] | null, ladeStand: () => Promise<PlanStand>): Promise<Falschaussage[] | null> {
   if (!behauptetPlanStand(text)) return null;
   const stand = await ladeStand();
-  // Eben gesendet und bestaetigt: das Werkzeug hat selbst nachgesehen (lib/uhr/zuruecklesen.ts).
+  // Eben gesendet, vielleicht fuer einen Tag ausserhalb der naechsten sieben. Eine Abweichung, die
+  // das Zuruecklesen dabei fand, steht in der Zeile und wird unten gefunden.
   const gesendet = (werkzeuge ?? []).some((e) => e.name === "push_workout_to_watch" && !istAblehnung(e.text));
   const out: Falschaussage[] = [];
   for (const { satz } of saetzeMitStelle(text)) {
     // Eine Frage behauptet nichts, und in den Vorschlaegen steht, was ER antworten koennte.
     if (/\?[\s»"“”)*_]*$/.test(satz) || satz.trimStart().startsWith("[[")) continue;
     const t = teile(satz);
-    const uhr = gesendet ? null : t.map((x) => uhrBefund(x, stand)).find(Boolean);
-    const befund = uhr ?? t.map((x) => planBefund(x, stand)).find(Boolean) ?? schonBefund(normalisiere(satz), stand);
+    const uhr = t.map((x) => uhrBefund(x, stand)).find((b) => b && !(gesendet && b.ersatz === NOCH_NICHT));
+    const befund = uhr?.befund ?? t.map((x) => planBefund(x, stand)).find(Boolean) ?? schonBefund(normalisiere(satz), stand);
     if (!befund) continue;
     out.push({
       art: "plan",
       satz: satz.trim(),
       hinweis: `«${kurzZitat(satz)}» stimmt nicht mit dem ueberein, was gespeichert ist. ${befund}`,
-      ersatz: uhr ? "Auf deiner Uhr liegt die Einheit noch nicht." : "Schau für den genauen Stand kurz in deinen Plan.",
+      ersatz: uhr?.ersatz ?? "Schau für den genauen Stand kurz in deinen Plan.",
     });
   }
   return out.length > 0 ? out : null;

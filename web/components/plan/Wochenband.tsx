@@ -57,6 +57,7 @@ import type { BandEinheit, BandTag, BandWoche, RueckblickEinheit, SportSymbol, W
 import type { ProfilAbschnitt, ProfilStufe } from "@/lib/intensitaetsProfil";
 import { dauerKurz, istRuhe, strahlKurz, tagMitDatum, WOCHENTAG_LANG, wochentagIndex } from "@/lib/planKlartext";
 import { terminKennzahlen, terminTitel, type GemeinsamerTermin } from "@/lib/partnerTermine";
+import { uhrAbweichung } from "@/lib/uhr/zuruecklesen";
 import EinheitAufbau from "./EinheitAufbau";
 
 /**
@@ -984,7 +985,9 @@ function UhrZeile({ e, garminVerbunden }: { e: BandEinheit; garminVerbunden: boo
             {punkt("bg-emerald-500")}
             Auf der Uhr
           </span>
-          {e.watchPushError ? <span className="text-rose-600 dark:text-rose-400">Entfernen fehlgeschlagen: {e.watchPushError}</span> : null}
+          {e.watchPushError ? (
+            <span className="text-rose-600 dark:text-rose-400">{uhrAbweichung(e) ? e.watchPushError : `Entfernen fehlgeschlagen: ${e.watchPushError}`}</span>
+          ) : null}
           {e.id ? (
             <>
               <form action={pushWorkoutToWatchAction.bind(null, e.id)}>

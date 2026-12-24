@@ -1793,22 +1793,21 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     //
     // Traegt sie eines, das nicht zum Puls passt (R-130), steht die eine neutrale
     // Rueckfrage darunter, mit derselben Skala: ein Tipp bestaetigt oder korrigiert.
-    //
-    // Die Quelle der Werte ebenso (lib/coachQuelle.ts): das Geraet dieser Einheit.
-    const mitGeraet = mitQuelle(feedback, coachQuelle({ einheiten: group.activities }));
     const unpassend = group.activities
       .map((a) => ({ id: a.id, offen: rpeOffen(a, profile.performanceSettings) }))
       .find((x) => x.offen);
     // Fragt der Text nach etwas anderem (der Wade), kommt die Skala als EIGENE Nachricht (R-140):
     // darunter waere ein Tipp auf die 2 fuer ihn die Antwort zur Wade.
-    const [nachricht, ...danach] = mitSkala(
-      mitGeraet,
+    const [erste, ...danach] = mitSkala(
+      feedback,
       unpassend?.offen
         ? { activityId: unpassend.id, rueckfrage: rpeRueckfrage(unpassend.offen) }
         : group.activities.some((a) => a.rpe != null)
           ? null
           : { activityId: primary.id },
     );
+    // Zuletzt die Quelle der Werte (lib/coachQuelle.ts): das Geraet dieser Einheit.
+    const nachricht = mitQuelle(erste, coachQuelle({ einheiten: group.activities }));
 
     await antwortZuerst(userId);
     try {

@@ -144,8 +144,10 @@ const AUSNAHMEN = {
   "lib/deliver.ts": "der Zustellweg; gewartet wird bei jedem Aufrufer",
   "lib/whatsappAdminActions.ts": "Testnachricht des Betreibers",
   "lib/fundamentPflege.ts": "nur der Rückfall, nachdem meldeAthleten schon gewartet hat",
+  "lib/opsAlarm.ts": "Meldung an den Betreiber",
+  "app/api/telegram/webhook/route.ts": "die Entschuldigung, wenn seine Nachricht nicht verarbeitet werden konnte",
 };
-const SENDET = /addCoachMessage\(\s*[^,()]+,\s*"assistant"|\bzustellen\(|sendTelegramMessage\(|sendeWhatsAppVonSichAus\(/g;
+const SENDET = /addCoachMessage\(\s*[^,()]+,\s*"assistant"|\bzustellen\(|\bsend(?:Telegram|WhatsApp)?Message\(|sendeWhatsAppVonSichAus\(/g;
 const dateien = (ordner) =>
   readdirSync(new URL(`../${ordner}/`, import.meta.url), { recursive: true, withFileTypes: true })
     .filter((e) => e.isFile() && /\.tsx?$/.test(e.name))

@@ -140,6 +140,7 @@ test("Simulation: verschieben raeumt den Tag, setzen loest Paar und Ganztag ab, 
   assert.deepEqual(kurz(spieleDurch(basis, [{ action: "clear", date: TAG(1), slot: "am" }], HEUTE)), ["02:ganztags:Einheit z1z2", "03:pm:Einheit z1z2"]);
   assert.deepEqual(kurz(spieleDurch(basis, [{ action: "clear", date: TAG(0) }], HEUTE))[0], "02:ganztags:Ruhetag*");
   assert.equal(spieleDurch(basis, [{ action: "set", date: TAG(3), title: "Schwelle", detail: "x", sessionTyp: "schwelle" }], HEUTE).length, 3, "ohne Arbeitszeit schreibt auch das Werkzeug nichts");
+  assert.deepEqual(kurz(spieleDurch(basis, [{ action: "pin", date: TAG(1), slot: "pm" }], HEUTE)), ["02:ganztags:Einheit z1z2", "03:am:Einheit kraft", "03:pm:Einheit z1z2*"], "festhalten aendert nichts am Inhalt");
   const fest = [z(0, "z1z2"), z(2, "z1z2", { pinned: true })];
   assert.deepEqual(kurz(spieleDurch(fest, [{ action: "move", date: TAG(0), toDate: TAG(2) }], HEUTE)), kurz(fest), "auf eine Abmachung schiebt nichts");
 });

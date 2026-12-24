@@ -97,6 +97,30 @@ const HINWEIS: Record<Zusage["art"], string> = {
 };
 const ERSATZ = "Fest eingetragen habe ich das noch nicht. Sag es mir bitte noch einmal in einem Satz, dann trage ich es ein.";
 
+const TEST_NENNT = new RegExp(`\\b${TEST_WORT}\\b|\\btest(?:woche|tag)\\b`);
+/** Der letzte Test, ein Ergebnis, die Sperre selbst: das darf er nennen. */
+const TEST_ERLAUBT = /\b(?:kein\w*|nicht|ohne|erst|fruehestens|letzte\w*|vergangen\w*|damals|war|waren|hast|hattest|gemacht|ergebnis\w*|gel|material|schuh\w*|blut\w*|corona\w*)\b|\b(?:aus|nach|seit) (?:dem|deinem)\b/;
+
+/**
+ * «Kein Test vor dem 10.» ist abgemacht, und eine Nachricht bringt trotzdem einen ins Spiel (F-13).
+ * Fragt er selbst danach, darf der Coach antworten.
+ */
+export async function pruefeTestErwaehnung(text: string, athletenText: string, ladeSperre: () => Promise<string | null>): Promise<Falschaussage[] | null> {
+  if (/test/i.test(athletenText)) return null;
+  const saetze = saetzeMitStelle(text).filter(({ satz }) => {
+    const s = normalisiere(satz).replace(/\*+/g, "");
+    return TEST_NENNT.test(s) && !TEST_ERLAUBT.test(s);
+  });
+  const sperre = saetze.length > 0 ? await ladeSperre() : null;
+  if (!sperre) return null;
+  return saetze.map(({ satz }) => ({
+    art: "zusage" as const,
+    satz: satz.trim(),
+    hinweis: `«${kurzZitat(satz)}» bringt einen Leistungstest ins Spiel, aber es ist ${sperre}. Lass ihn weg.`,
+    ersatz: "Vor dem abgemachten Datum gibt es keinen Leistungstest, dabei bleibt es.",
+  }));
+}
+
 /**
  * Welche Zusagen dieser Antwort stehen nirgends? `werkzeuge`: was in diesem Zug lief; null in einer
  * Nachricht von sich aus — dort faellt die Zusage weg, statt gespeichert zu werden.

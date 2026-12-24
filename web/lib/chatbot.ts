@@ -92,6 +92,7 @@ import { mastersRahmenAusProfil, vo2maxPflichtAus } from "./masters";
 import type { Level, Sport } from "./framework";
 import type { CoachTurnLog } from "@/db/schema";
 import { shiftIsoDate, todayIsoIn, todayIsoZurich, todayRangeZurich } from "./time";
+import { offeneZusagen } from "./zusagen";
 import { ladeKrankheitsVorgeschichte } from "./krankheitLaden";
 import { normalisiereBeschwerden } from "./beschwerden";
 import { wiedereinstiegAus } from "./wiedereinstieg";
@@ -504,7 +505,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   // Frage, das offene Angebot. Steht direkt vor seiner Nachricht, hinter allen Cache-Grenzen.
   const jetztIst = new Date();
   const faden = gespraechsFaden(rawHistory, jetztIst, fadenStandAus(activities, healthDays));
-  const fadenText = renderFaden(faden, jetztIst, profile.timezone);
+  const fadenText = renderFaden(faden, jetztIst, profile.timezone, offeneZusagen({ regeln: profile.trainingSkeleton?.festeRegeln, nachrichten: geplant, einheiten: plan }, profile.timezone, jetztIst));
   // «Warum ist der Donnerstag anders?»: die Antwort kommt aus dem Aenderungsprotokoll (R-145).
   const warumText = await planWarumText(userId, userText);
   const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster, fluechtigOut: ernaehrungOut, essplan });
@@ -564,8 +565,8 @@ ${ernaehrungOut.text}</jetzt>` },
           source: { type: "base64" as const, media_type: img.mediaType, data: img.data },
         })),
         ...(images.length > 0 && bildHinweis ? [{ type: "text" as const, text: bildHinweis }] : []),
-        ...(fadenText ? [{ type: "text" as const, text: fadenText }] : []),
         ...(warumText ? [{ type: "text" as const, text: warumText }] : []),
+        ...(fadenText ? [{ type: "text" as const, text: fadenText }] : []),
         { type: "text" as const, text: newestUserText || "(ohne Text)" },
         // Laenge und "nichts anhaengen" zuletzt — siehe schlussErinnerung.
         { type: "text" as const, text: schlussErinnerung(stilFuer(profile).length) },

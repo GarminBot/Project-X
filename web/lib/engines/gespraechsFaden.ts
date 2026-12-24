@@ -362,7 +362,7 @@ export const FADEN_ANWEISUNG =
  * Der Abschnitt fuer den Aufruf, direkt vor der Nachricht des Athleten. Er steht hinter allen
  * Cache-Grenzen: er aendert sich mit jeder Nachricht.
  */
-export function renderFaden(f: Gespraechsfaden | null, jetzt: Date, tz: string | null | undefined): string {
+export function renderFaden(f: Gespraechsfaden | null, jetzt: Date, tz: string | null | undefined, zusagen: readonly string[] = []): string {
   if (!f) return "";
   const heute = zonenTeile(jetzt, tz).iso;
   const wann = (am: Date): string => {
@@ -387,6 +387,7 @@ export function renderFaden(f: Gespraechsfaden | null, jetzt: Date, tz: string |
       zeilen.push(`- ${wann(g.am)}: «${g.satz}» — ${stand}`);
     }
   }
+  if (zusagen.length > 0) zeilen.push("Das hast du ihm zugesagt, es gilt noch:", ...zusagen.map((z) => `- ${z}`));
   zeilen.push(FADEN_ANWEISUNG, "</gespraechsfaden>");
   return zeilen.join("\n");
 }

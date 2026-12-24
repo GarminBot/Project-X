@@ -5041,6 +5041,17 @@ export async function haltUhrStandFest(
 }
 
 /**
+ * Garmin hat das Training anders gespeichert, als wir es geschickt haben
+ * (lib/uhr/zuruecklesen.ts). Nur solange die Zeile noch genau dieses Training traegt.
+ */
+export async function merkeUhrAbweichung(id: string, garminWorkoutId: string, text: string): Promise<void> {
+  await db
+    .update(plannedWorkouts)
+    .set({ watchPushError: text })
+    .where(and(eq(plannedWorkouts.id, id), eq(plannedWorkouts.garminWorkoutId, garminWorkoutId), eq(plannedWorkouts.watchStatus, "pushed")));
+}
+
+/**
  * Das Training mit dieser Kennung ist von der Uhr. Nur dann — hat inzwischen
  * ein anderer Lauf ein neues angelegt, gehoeren die Kennungen dem.
  */

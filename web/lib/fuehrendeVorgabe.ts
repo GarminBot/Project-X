@@ -208,7 +208,7 @@ export function ohneZielwerte(text: string, groessen: readonly Zahlgroesse[]): s
   // Haengt ein Wort in der Luft ("… so, dass bleibt", "Bleibt, …", "laufen bei."), ist der Satz kaputt.
   if (/(?<![a-zäöüß])(?:bei|mit|von|um|zwischen|unter|bis|im|in)\s*(?=[,.;)]|$)/i.test(aus)) return null;
   if (/(?<![a-zäöüß])(?:dass|wenn|damit)\s+(?:bleibt|liegt|h(?:ä|ae)lt|ist|soll)(?![a-zäöüß])|(?:^|[.!?]\s+)(?:Bleibt|Liegt|Soll|H(?:ä|ae)lt)(?![a-zäöüß])/.test(aus)) return null;
-  return aus.replace(/[^a-zäöüß]/gi, "").length >= 12 ? aus : null;
+  return /[a-zäöüß]{3}/i.test(aus) ? aus : null;
 }
 
 /** Leere Klammern, doppelte Kommas und Striche ohne Inhalt: was beim Herausnehmen uebrig bleibt. */

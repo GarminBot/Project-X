@@ -17,7 +17,7 @@ import { pruefeEinheitAussagen, type EinheitenStand } from "./engines/einheitAus
 import { pruefePlanAussagen, type PlanStand } from "./engines/planAussage";
 import type { WerkzeugErgebnis } from "./engines/speicherBehauptung";
 import { pruefeZitate, type ZitatStand } from "./engines/zitatPruefung";
-import { pruefeZusagen, type ZusageStand } from "./engines/zusagePruefung";
+import { pruefeTestErwaehnung, pruefeZusagen, type ZusageStand } from "./engines/zusagePruefung";
 import { testSperreAusRegel } from "./festeRegeln";
 import { ladePlanSicht } from "./plan";
 import { ladeAenderungen } from "./planWarum";
@@ -97,12 +97,16 @@ export async function planStandFuer(userId: string): Promise<PlanStand> {
 
 /** `werkzeuge`: was in diesem Zug lief. null in einer Nachricht von sich aus, dort laesst sich nichts speichern. */
 export async function pruefeAussagen(userId: string, text: string, athletenText: string, werkzeuge: readonly WerkzeugErgebnis[] | null = null): Promise<Falschaussage[] | null> {
-  const [zitate, einheiten, zusagen, plan] = await Promise.all([
+  const [zitate, einheiten, zusagen, plan, tests] = await Promise.all([
     pruefeZitate(text, athletenText, () => zitatStandFuer(userId)),
     pruefeEinheitAussagen(text, athletenText, () => einheitenStandFuer(userId)),
     pruefeZusagen(text, athletenText, werkzeuge, () => zusageStandFuer(userId)),
     pruefePlanAussagen(text, werkzeuge, () => planStandFuer(userId)),
+    pruefeTestErwaehnung(text, athletenText, async () => {
+      const p = await getAthleteProfile(userId);
+      return testSperreAusRegel(p.trainingSkeleton?.festeRegeln, todayIsoIn(zeitzoneOderZurich(p.timezone)));
+    }),
   ]);
-  const alle = [...(zitate ?? []), ...(einheiten ?? []), ...(zusagen ?? []), ...(plan ?? [])];
+  const alle = [...(zitate ?? []), ...(einheiten ?? []), ...(zusagen ?? []), ...(plan ?? []), ...(tests ?? [])];
   return alle.length > 0 ? alle : null;
 }

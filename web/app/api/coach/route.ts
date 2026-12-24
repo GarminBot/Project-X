@@ -73,6 +73,7 @@ import { mastersRahmenAusProfil, vo2maxPflichtAus } from "@/lib/masters";
 import type { Level, Sport } from "@/lib/framework";
 import type { CoachTurnLog } from "@/db/schema";
 import { shiftIsoDate, todayIsoIn, todayIsoZurich, todayRangeZurich } from "@/lib/time";
+import { offeneZusagen } from "@/lib/zusagen";
 import { ladeKrankheitsVorgeschichte } from "@/lib/krankheitLaden";
 import { normalisiereBeschwerden } from "@/lib/beschwerden";
 import { wiedereinstiegAus } from "@/lib/wiedereinstieg";
@@ -544,7 +545,7 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
   // steht hier schon im Verlauf; der Faden laesst sie weg.
   const jetztIst = new Date();
   const faden = gespraechsFaden(rawHistory, jetztIst, fadenStandAus(activities, healthDays));
-  const fadenText = renderFaden(faden, jetztIst, profile.timezone);
+  const fadenText = renderFaden(faden, jetztIst, profile.timezone, offeneZusagen({ regeln: profile.trainingSkeleton?.festeRegeln, nachrichten: geplant, einheiten: plan }, profile.timezone, jetztIst));
   const warumText = await planWarumText(user.sub, lastUserMessage?.content ?? "");
 
   const newestMessage = contextMessages[contextMessages.length - 1];
@@ -563,8 +564,8 @@ ${ernaehrungOut.text}</jetzt>` },
               type: "image" as const,
               source: { type: "base64" as const, media_type: "image/jpeg" as const, data: a.dataBase64 },
             })),
-            ...(fadenText ? [{ type: "text" as const, text: fadenText }] : []),
             ...(warumText ? [{ type: "text" as const, text: warumText }] : []),
+            ...(fadenText ? [{ type: "text" as const, text: fadenText }] : []),
             { type: "text" as const, text: newestMessage.content || "(siehe Foto)" },
             // Laenge und "nichts anhaengen" zuletzt — siehe schlussErinnerung.
             { type: "text" as const, text: schlussErinnerung(stilFuer(profile).length) },

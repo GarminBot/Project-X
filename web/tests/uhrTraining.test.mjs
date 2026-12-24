@@ -29,6 +29,9 @@ const { encrypt } = await import("../lib/vault.ts");
 const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
 const { baueTraining, einfacherVerlust, findeHaltung, findeUebungOffiziell, MAX_SCHRITTE, trainingVerluste } = await import("../lib/uhr/garminTraining.ts");
 const { holeKalenderTag } = await import("../lib/garminKalender.ts");
+const { executeWatchPushTool } = await import("../lib/watchPushTool.ts");
+const { uhrText } = await import("../lib/planRender.ts");
+const { uhrMarke } = await import("../lib/uhr/zuruecklesen.ts");
 const gw = await import("../lib/garminWorkouts.ts");
 after(() => db.$client.end?.());
 
@@ -467,13 +470,15 @@ async function zeile(userId, werte = {}) {
   return r;
 }
 const lies = async (id) => (await db.select().from(plannedWorkouts).where(eq(plannedWorkouts.id, id)))[0];
+/** Gesendet und zurueckgelesen: nur dann darf jemand «liegt auf der Uhr» sagen. */
+const GEPRUEFT = { ok: true, geprueft: true };
 const aufDerUhr = (g) => [...g.termine.values()].map((x) => [x.date, g.trainings.get(String(x.workoutId))?.workoutName]);
 
 test("schicken, neu schicken, entfernen: auf der Uhr liegt immer genau eines, am Ende keines", async (t) => {
   const userId = await konto(t);
   const g = garmin(t);
   const r = await zeile(userId);
-  assert.deepEqual(await gw.pushWorkoutToWatch(userId, r), { ok: true });
+  assert.deepEqual(await gw.pushWorkoutToWatch(userId, r), GEPRUEFT);
   assert.deepEqual(aufDerUhr(g), [[heute, "Lauf"]]);
   let n = await lies(r.id);
   assert.equal(n.watchStatus, "pushed");
@@ -484,7 +489,7 @@ test("schicken, neu schicken, entfernen: auf der Uhr liegt immer genau eines, am
   await db.update(plannedWorkouts).set({ title: "Lauf neu", watchStatus: "pending_approval" }).where(eq(plannedWorkouts.id, r.id));
   assert.equal((await gw.pushWorkoutToWatch(userId, n)).veraltet, true);
   assert.deepEqual(aufDerUhr(g), [[heute, "Lauf"]]);
-  assert.deepEqual(await gw.pushWorkoutToWatch(userId, await lies(r.id)), { ok: true });
+  assert.deepEqual(await gw.pushWorkoutToWatch(userId, await lies(r.id)), GEPRUEFT);
   assert.deepEqual(aufDerUhr(g), [[heute, "Lauf neu"]]);
   assert.equal(g.trainings.size, 1, "auch in der Bibliothek bleibt nichts liegen");
 
@@ -498,7 +503,7 @@ test("Garmin faellt kurz aus: der Athlet merkt nichts", async (t) => {
   const userId = await konto(t);
   const g = garmin(t, { stoere: (name, mal) => (mal === 1 && name.startsWith("POST") ? new Response("", { status: 503 }) : null) });
   const r = await zeile(userId);
-  assert.deepEqual(await gw.pushWorkoutToWatch(userId, r), { ok: true });
+  assert.deepEqual(await gw.pushWorkoutToWatch(userId, r), GEPRUEFT);
   assert.deepEqual(aufDerUhr(g), [[heute, "Lauf"]]);
 });
 
@@ -513,7 +518,7 @@ test("die Antwort aufs Einplanen geht verloren: kein zweites Training am selben 
     },
   });
   const r = await zeile(userId);
-  assert.deepEqual(await gw.pushWorkoutToWatch(userId, r), { ok: true });
+  assert.deepEqual(await gw.pushWorkoutToWatch(userId, r), GEPRUEFT);
   assert.deepEqual(aufDerUhr(g), [[heute, "Lauf"]]);
   assert.equal(g.log.filter((x) => x === "POST /training-api/schedule/").length, 1);
   assert.ok((await lies(r.id)).garminScheduleId, "die Termin-Kennung wurde nachgesehen");
@@ -533,7 +538,7 @@ test("der Athlet hat das Training selbst geloescht: das naechste kommt trotzdem 
     const g = garmin(t);
     g.wegStatus = status;
     const r = await zeile(userId, { watchStatus: "pushed", garminWorkoutId: "501", garminScheduleId: "502" });
-    assert.deepEqual(await gw.pushWorkoutToWatch(userId, r), { ok: true }, `Status ${status}`);
+    assert.deepEqual(await gw.pushWorkoutToWatch(userId, r), GEPRUEFT, `Status ${status}`);
     assert.equal(aufDerUhr(g).length, 1);
   }
 });
@@ -567,7 +572,7 @@ test("lehnt Garmin gerade ALLES ab, gilt das alte Training nicht als geloescht",
   const [p] = await db.select().from(athleteProfiles).where(eq(athleteProfiles.userId, userId));
   assert.equal(p.watchOrphans.length, 1);
   gesperrt = false;
-  assert.deepEqual(await gw.pushWorkoutToWatch(userId, n), { ok: true });
+  assert.deepEqual(await gw.pushWorkoutToWatch(userId, n), GEPRUEFT);
   assert.deepEqual(aufDerUhr(g), [[heute, "Lauf"]]);
 });
 
@@ -582,6 +587,70 @@ test("lehnt Garmin die Ziele ab, kommt die Einheit ohne sie — und der Athlet e
   assert.equal(e.ok, true);
   assert.match(e.verluste[0].text, /ohne Puls-, Watt- und Pace-Vorgabe/);
   assert.equal(aufDerUhr(g).length, 1);
+});
+
+// ── Zuruecklesen (R-135; F-15 und S-28) ────────────────────────────────────
+
+const LESEN = "GET /training-api/workout/v2/#";
+/** Garmin speichert das Aufwaermen mit 25 statt 10 Minuten. */
+const kuerztUm = async (tu) => {
+  const x = await (await tu()).json();
+  x.segments[0].steps[0].durationValue = 1500;
+  return Response.json(x);
+};
+
+test("F-15, S-28: Garmin zeigt eine andere Dauer — niemand bestaetigt sie, neu gesendet stimmt es", async (t) => {
+  const userId = await konto(t);
+  let falsch = true;
+  const g = garmin(t, { stoere: (name, _mal, tu) => (falsch && name === LESEN ? kuerztUm(tu) : null) });
+  const r = await zeile(userId);
+  const e = await gw.pushWorkoutToWatch(userId, r);
+  assert.deepEqual([e.ok, e.geprueft], [true, undefined]);
+  assert.match(e.abweichung.join(" "), /41:30 Min|33:30 Min|statt/);
+  assert.match(e.abweichung.join(" "), /25:00 Min statt 10:00 Min/);
+
+  // Der Coach, die Startseite und das Werkzeug sagen es, keiner sagt «liegt auf der Uhr».
+  const n = await lies(r.id);
+  assert.match(uhrText(n), /auf der Uhr mit ANDEREN Werten als im Plan: .*25:00 Min statt 10:00 Min/);
+  assert.equal(uhrMarke(n), "Andere Werte auf der Uhr");
+  const antwort = await executeWatchPushTool(userId, { action: "push", date: heute });
+  assert.match(antwort, /mit anderen Werten als im Plan: .*Bestätige es so nicht/);
+  assert.doesNotMatch(antwort, /liegt auf der Uhr/);
+
+  falsch = false;
+  assert.match(await executeWatchPushTool(userId, { action: "push", date: heute }), /liegt auf der Uhr\. Zurückgelesen: Schritte, Dauer und Zielwerte stimmen\./);
+  const danach = await lies(r.id);
+  assert.deepEqual([danach.watchPushError, uhrText(danach), uhrMarke(danach)], [null, " [auf der Uhr]", "Liegt auf der Uhr"]);
+  assert.deepEqual([aufDerUhr(g).length, g.trainings.size], [1, 1], "die abweichende Fassung ist weg");
+});
+
+test("laesst sich das Training nicht lesen, ist es gesendet, aber nicht bestaetigt", async (t) => {
+  for (const antwort of [() => new Response("", { status: 500 }), () => Response.json({ ganz: "anders" })]) {
+    const userId = await konto(t);
+    garmin(t, { stoere: (name) => (name === LESEN ? antwort() : null) });
+    const r = await zeile(userId);
+    assert.deepEqual(await gw.pushWorkoutToWatch(userId, r), { ok: true });
+    assert.deepEqual([(await lies(r.id)).watchStatus, (await lies(r.id)).watchPushError], ["pushed", null]);
+    assert.match(await executeWatchPushTool(userId, { action: "push", date: heute }), /an Garmin gesendet\. Zurücklesen war nicht möglich, also sag «gesendet»/);
+  }
+});
+
+test("F-15: eine alte Fassung derselben Einheit, deren Kennung verloren ging, ist nach dem Senden weg — Fremdes bleibt", async (t) => {
+  const userId = await konto(t);
+  const g = garmin(t);
+  const r = await zeile(userId);
+  const andere = await zeile(userId, { title: "Kraft am Abend", slot: "abends" });
+  const lege = (id, name, description, date = heute) => {
+    g.trainings.set(String(id), { workoutName: name, description });
+    g.termine.set(String(id + 1), { scheduleId: id + 1, workoutId: id, date });
+  };
+  lege(801, "Lauf (alt)", gw.workoutMarker(r.id));
+  lege(811, "Kraft am Abend", gw.workoutMarker(andere.id));
+  lege(821, "Eigenes Training", "Bergauf mit Ruben");
+  const e = await gw.pushWorkoutToWatch(userId, r);
+  assert.deepEqual(e, { ...GEPRUEFT, alteEntfernt: 1 });
+  assert.deepEqual(aufDerUhr(g).map((x) => x[1]).sort(), ["Eigenes Training", "Kraft am Abend", "Lauf"]);
+  assert.equal(g.trainings.has("801"), false);
 });
 
 // ── Koppeltraining: zwei Sportarten in einer Einheit (lib/uhr/koppel.ts) ──────
@@ -609,7 +678,7 @@ test("Koppeltraining: auf einer Uhr, die es kennt, kommen beide Sportarten an", 
   await aufgezeichnet(userId, "Forerunner 265", 90); // die alte Uhr, lange her
   const g = garmin(t);
   const r = await zeile(userId, { title: "Rad + Kraft", watchPlan: RAD_UND_KRAFT });
-  assert.deepEqual(await gw.pushWorkoutToWatch(userId, r), { ok: true });
+  assert.deepEqual(await gw.pushWorkoutToWatch(userId, r), GEPRUEFT);
   assert.deepEqual(segmente(g), [["MULTI_SPORT", ["CYCLING", "STRENGTH_TRAINING"]]]);
   assert.deepEqual(aufDerUhr(g), [[heute, "Rad + Kraft"]]);
 });
@@ -670,7 +739,7 @@ test("Freigabe ausgeschaltet: klare Antwort, und nach dem Einschalten geht es vo
   assert.equal((await lies(r.id)).watchStatus, "push_failed");
   // Der gemerkte Stand ist alt: der Athlet hat sie inzwischen eingeschaltet.
   const g = garmin(t);
-  assert.deepEqual(await gw.pushWorkoutToWatch(userId, await lies(r.id)), { ok: true });
+  assert.deepEqual(await gw.pushWorkoutToWatch(userId, await lies(r.id)), GEPRUEFT);
   assert.equal(aufDerUhr(g).length, 1);
 });
 
@@ -689,7 +758,7 @@ test("zu viele Anfragen: kurz warten und weiter; bei langer Pause aufhoeren", as
   let warten = "1";
   const g = garmin(t, { stoere: (name, mal) => (name === "POST /workoutportal/workout/v2" && (mal === 1 || warten === "600") ? new Response("", { status: 429, headers: { "retry-after": warten } }) : null) });
   const r = await zeile(userId);
-  assert.deepEqual(await gw.pushWorkoutToWatch(userId, r), { ok: true });
+  assert.deepEqual(await gw.pushWorkoutToWatch(userId, r), GEPRUEFT);
   warten = "600";
   const r2 = await zeile(userId, { title: "Zweite", date: shiftIsoDate(heute, 1) });
   const vorher = Date.now();

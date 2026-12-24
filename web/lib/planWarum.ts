@@ -26,6 +26,13 @@ const knapp = (t: string): string => {
   return s.length > 180 ? `${s.slice(0, 177)}…` : s;
 };
 
+/**
+ * Bis zum 24.12.2026 stand dieser Satz bei jeder Beschwerden-Sperre, auch wenn er nichts gemeldet
+ * hatte (lib/beschwerdenAblauf.ts). Er erklaert nichts, also gibt ihn der Coach auch nicht weiter.
+ */
+const ALTER_SATZ = "Du hast eine Beschwerde gemeldet. Was sie belastet, fällt vorerst weg.";
+const grundVon = (grund: string): string => (grund === ALTER_SATZ ? "eine Sperre wegen seiner Beschwerden. Den genauen Anlass hält das Protokoll nicht fest, er steht beim Block zu den Beschwerden" : grund.replace(/\.$/, ""));
+
 /** Eine Aenderung in einer Zeile: was, wann, warum. null, wenn sich nur Unsichtbares aenderte. */
 export function aenderungsZeile(a: Pick<PlanAenderung, "vorher" | "nachher" | "grund" | "createdAt">): string | null {
   const was =
@@ -33,7 +40,7 @@ export function aenderungsZeile(a: Pick<PlanAenderung, "vorher" | "nachher" | "g
     (a.vorher && a.nachher && a.vorher.detail !== a.nachher.detail && a.nachher.sessionTyp !== "ruhe"
       ? `${a.nachher.date}: «${a.nachher.title}», neuer Text: «${knapp(a.nachher.detail ?? "")}» (vorher: «${knapp(a.vorher.detail ?? "")}»)`
       : null);
-  return was ? `${was}. Geändert am ${zeit.format(a.createdAt)}. Grund: ${a.grund.replace(/\.$/, "")}.` : null;
+  return was ? `${was}. Geändert am ${zeit.format(a.createdAt)}. Grund: ${grundVon(a.grund)}.` : null;
 }
 
 /** Die sichtbaren Aenderungen der letzten Tage, das Neueste zuerst. */

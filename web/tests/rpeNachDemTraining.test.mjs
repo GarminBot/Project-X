@@ -136,7 +136,7 @@ test("ohne Empfinden: die Rueckmeldung bekommt die Skala — im Chat, als Knoepf
   const chat = await db.select().from(coachMessages).where(and(eq(coachMessages.userId, uid), eq(coachMessages.role, "assistant")));
   assert.equal(chat.length, 1);
   assert.ok(chat[0].content.startsWith(MODELL_TEXT), chat[0].content);
-  assert.ok(chat[0].content.endsWith(`[[rpe: ${aid}]]`), "die Skala haengt am Chat");
+  assert.ok(chat[0].content.includes(`[[rpe: ${aid}]]`), "die Skala haengt am Chat");
 
   const [a] = await db.select({ note: activities.coachNote }).from(activities).where(eq(activities.id, aid));
   assert.equal(a.note, MODELL_TEXT, "die Notiz im Aktivitaets-Popup bleibt ohne Marker");
