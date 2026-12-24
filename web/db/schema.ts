@@ -2310,6 +2310,8 @@ export type GarminRunde = {
   sekunden?: number;
   paceMinProKm?: number;
   puls?: number;
+  /** Ø-Leistung der Runde. Gezeigt nur beim Rad: Laufwatt ist keine Radleistung. */
+  watt?: number;
 };
 
 /**

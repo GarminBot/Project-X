@@ -245,6 +245,8 @@ export function detailAusFitNachrichten(
       }
       const puls = n(l, "avgHeartRate");
       if (puls != null && puls > 0) r.puls = Math.round(puls);
+      const watt = plausibel(n(l, "avgPower"), 0, 3000);
+      if (watt != null) r.watt = Math.round(watt);
       return r;
     })
     .filter((r): r is GarminRunde => r != null);

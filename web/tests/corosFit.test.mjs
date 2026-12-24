@@ -95,6 +95,12 @@ test("wer steht, hat kein Tempo: die Runde bleibt, ohne min/km", () => {
   assert.equal(runden[2].paceMinProKm, 27.78, "sehr langsam ist noch Bewegung");
 });
 
+test("die Leistung jeder Runde kommt mit, ein Messfehler nicht", () => {
+  const lap = (avgPower) => ({ totalTimerTime: 40, avgHeartRate: 160, avgPower });
+  const { runden } = detailAusFitNachrichten({ lapMesgs: [lap(310), lap(0), lap(9000)] }, { type: "Rad", settings: null }).detail;
+  assert.deepEqual(runden.map((r) => r.watt), [310, undefined, undefined]);
+});
+
 test("eine einzelne Lap ist keine Runde — dann rechnet der Verlauf die Runden", async () => {
   const d = await detailAusFit(baueLauf({ laps: 1 }), { type: "Lauf", settings: null });
   // 1800 m in 10 Minuten: der Verlauf ergibt km-Runden (1 volle, 1 Rest) oder keine — nie die eine Lap.

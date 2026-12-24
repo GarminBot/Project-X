@@ -412,6 +412,7 @@ function ActivityDetailModal({
 
   const d = activity.garminDetail ?? null;
   const runden = d?.runden ?? [];
+  const rundenWatt = classifySport(activity.type) === "ride" && runden.some((r) => r.watt);
   const kraft = d?.kraftSaetze ?? [];
   const zonen = d?.zonenMinuten?.filter((z) => z.minuten > 0) ?? [];
   const leistungsZonen = d?.leistungsZonenMinuten?.filter((z) => z.minuten > 0) ?? [];
@@ -596,6 +597,7 @@ function ActivityDetailModal({
                   <th className="py-1 text-right font-medium">Distanz</th>
                   <th className="py-1 text-right font-medium">Zeit</th>
                   <th className="py-1 text-right font-medium">Tempo</th>
+                  {rundenWatt && <th className="py-1 text-right font-medium">Watt</th>}
                   <th className="py-1 text-right font-medium">Puls</th>
                 </tr>
               </thead>
@@ -608,6 +610,7 @@ function ActivityDetailModal({
                     <td className="py-1 text-right">
                       {r.paceMinProKm != null ? formatTempo(r.paceMinProKm, activity.type) : "—"}
                     </td>
+                    {rundenWatt && <td className="py-1 text-right">{r.watt ?? "—"}</td>}
                     <td className="py-1 text-right">{r.puls != null ? `${r.puls}` : "—"}</td>
                   </tr>
                 ))}
