@@ -41,8 +41,13 @@ import { hmBereich } from "./hoehenmeter";
 const MAX_LUECKE_SEK = 120;
 /** Groesser wird keine Trainingsdatei — darueber ist etwas anderes im Spiel. */
 export const FIT_MAX_BYTES = 25 * 1024 * 1024;
-/** Wie viele Runden hoechstens — dieselbe Grenze wie lib/healthkit/workoutDetail.ts. */
-const MAX_RUNDEN = 60;
+/**
+ * Wie viele Runden hoechstens. Bis zum 24.12.2026 waren es 60, und bei der ersten Einheit ueber den
+ * offiziellen Garmin-Weg fehlte die dritte Serie: 3x13x 30/15 Sekunden sind 82 Runden.
+ */
+const MAX_RUNDEN = 200;
+/** Darunter (m/s) steht man: 1 m in 15 Sekunden ist kein Tempo von 250 min/km. Wie leseRunden in lib/garminActivityDetail.ts. */
+const TEMPO_AB_MPS = 0.5;
 
 export class CorosFitError extends Error {
   readonly gedrosselt: boolean;
@@ -236,7 +241,7 @@ export function detailAusFitNachrichten(
       const m = n(l, "totalDistance");
       if (m != null && m > 0) {
         r.distanzM = Math.round(m);
-        r.paceMinProKm = runde(sek / 60 / (m / 1000), 2) ?? undefined;
+        if (m / sek > TEMPO_AB_MPS) r.paceMinProKm = runde(sek / 60 / (m / 1000), 2) ?? undefined;
       }
       const puls = n(l, "avgHeartRate");
       if (puls != null && puls > 0) r.puls = Math.round(puls);
