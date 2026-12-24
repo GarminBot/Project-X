@@ -117,9 +117,9 @@ test("nicht erkannt: Trainingslehre, rohe Messwerte, und was die Uhr sonst zeigt
 });
 
 test("er fragt danach: beim Namen, nach dem, was die Uhr sagt, oder als Nachfrage zur gekennzeichneten Zahl", () => {
-  for (const t of ["Wie ist meine Readiness?", "was sagt meine Uhr", "Warum zeigt Garmin 50h Erholungszeit?", "Meine Body Battery ist heute bei 12", "Ist meine Bereitschaft wieder ok?", "Wie steht mein Trainingsstatus"])
+  for (const t of ["Wie ist meine Readiness?", "was sagt meine Uhr", "Warum zeigt Garmin 50h Erholungszeit?", "Meine Body Battery ist heute bei 12", "Ist meine Bereitschaft wieder ok?", "Wie steht mein Trainingsstatus", "wie sieht meine readybess aus?", "Deine Readyness stimmt nicht", "die body batterie ist nicht so hoch"])
     assert.equal(fragtNachUhrwert(t), true, t);
-  for (const t of ["Was steht heute an?", "Bin ich erholt?", "Ich hab heute Bereitschaft im Spital", "Die Uhr zeigt 5:30 Pace", "Wie habe ich geschlafen?", "Lad das auf die Uhr"])
+  for (const t of ["Was steht heute an?", "Bin ich erholt?", "Ich hab heute Bereitschaft im Spital", "Die Uhr zeigt 5:30 Pace", "Wie habe ich geschlafen?", "Lad das auf die Uhr", "Ich trinke ein Red Bull", "Reduziere bitte den Umfang"])
     assert.equal(fragtNachUhrwert(t), false, t);
   assert.equal(fragtNachUhrwert("Was meinst du dazu?", "", true), true, "ein Bild seiner Uhr zeigt die Zahl");
 

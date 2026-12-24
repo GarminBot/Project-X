@@ -28,8 +28,8 @@ export function geraetAus(tage: readonly GeraeteTag[]): Geraet {
 
 // ── FRAGT ER DANACH? ────────────────────────────────────────────────────────
 
-/** Worte, die nur das Urteil eines Geraets meinen. */
-const NAME = String.raw`(?:(?:trainings?[ -]?)?readiness|trainingsbereitschaft|body[ -]?battery|koerper-?(?:akku|batterie)|nightly[ -]?recharge|ans-?(?:ladung|charge)|recovery[ -]?(?:score|wert|time)|cardio[ -]?load)`;
+/** Worte, die nur das Urteil eines Geraets meinen. Er tippt «readyness», «readybess» und «body batterie». */
+const NAME = String.raw`(?:(?:trainings?[ -]?)?rea?d[iy]\w{0,2}es{1,2}|trainingsbereitschaft|body[ -]?bat+er(?:y|ie?)|koerper-?(?:akku|batterie)|nightly[ -]?recharge|ans-?(?:ladung|charge)|recovery[ -]?(?:score|wert|time)|cardio[ -]?load)`;
 /** «Ich hab heute Bereitschaft» ist ein Dienst. */
 const BEREITSCHAFT_VON_IHM = String.raw`(?:(?:meine|deine|die|welche|hohe|tiefe|niedrige)r? bereitschaft|bereitschaft (?:von|bei|ist|liegt|steht|\d))(?!s?dienst)`;
 const ER_NENNT = new RegExp(String.raw`\b(?:${NAME}|${BEREITSCHAFT_VON_IHM}|erholungs(?:zeit|bedarf|stunden|empfehlung)|(?:hrv|training|trainings)[ -]?status)\b`);

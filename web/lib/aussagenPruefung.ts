@@ -24,6 +24,7 @@ import { pruefeZitate, type ZitatStand } from "./engines/zitatPruefung";
 import { pruefeTestErwaehnung, pruefeZusagen, type ZusageStand } from "./engines/zusagePruefung";
 import { ladeErholung } from "./erholungLaden";
 import { testSperreAusRegel } from "./festeRegeln";
+import { zaehleAussagen, type AussagenZahlen } from "./heartbeat";
 import { ladePlanSicht } from "./plan";
 import { ladeAenderungen } from "./planWarum";
 import { getActivities, getAthleteProfile, getCoachMessages, getHealthMetrics, getMemoryEntries, getRpeWerte, getOffeneNachrichten, getSourceOrder } from "./repo";
@@ -122,9 +123,10 @@ export const geraeteNachsatz = (userId: string, text: string): Promise<string | 
  * Kann eine Pruefung ihren Stand nicht lesen, sagt sie nichts: eine Stoerung der Datenbank darf ihm
  * nicht die ganze Antwort kosten, und eine automatische Nachricht waere ein zweites Mal bezahlt.
  */
-const still = (was: string, pruefung: Promise<Falschaussage[] | null>): Promise<Falschaussage[] | null> =>
+const still = (was: string, pruefung: Promise<Falschaussage[] | null>, ungeprueft: () => void = () => {}): Promise<Falschaussage[] | null> =>
   pruefung.catch((err) => {
     console.error(`Aussagen-Pruefung (${was}) nicht moeglich, der Text geht ungeprueft weiter:`, err);
+    ungeprueft();
     return null;
   });
 
@@ -139,11 +141,12 @@ export async function pruefeAussagen(
   werkzeuge: readonly WerkzeugErgebnis[] | null = null,
   { bild = false }: { bild?: boolean } = {},
 ): Promise<Falschaussage[] | null> {
+  const zahlen: AussagenZahlen = {};
   const [zitate, einheiten, zusagen, plan, geraet, tests] = await Promise.all([
     still("Zitate", pruefeZitate(text, athletenText, () => zitatStandFuer(userId))),
     still("Einheiten", pruefeEinheitAussagen(text, athletenText, () => einheitenStandFuer(userId))),
-    still("Zusagen", pruefeZusagen(text, athletenText, werkzeuge, () => zusageStandFuer(userId))),
-    still("Plan und Uhr", pruefePlanAussagen(text, werkzeuge, () => planStandFuer(userId))),
+    still("Zusagen", pruefeZusagen(text, athletenText, werkzeuge, () => zusageStandFuer(userId)), () => (zahlen.zusageUngeprueft = 1)),
+    still("Plan und Uhr", pruefePlanAussagen(text, werkzeuge, () => planStandFuer(userId)), () => (zahlen.planUngeprueft = 1)),
     still("Erholung", pruefeGeraeteUrteile(text, athletenText, bild, () => geraeteStandFuer(userId))),
     still(
       "Test",
@@ -154,5 +157,10 @@ export async function pruefeAussagen(
     ),
   ]);
   const alle = [...(zitate ?? []), ...(einheiten ?? []), ...(zusagen ?? []), ...(plan ?? []), ...(geraet ?? []), ...(tests ?? []), ...(pruefeTon(text) ?? [])];
+  for (const art of ["zusage", "plan"] as const) {
+    const n = alle.filter((x) => x.art === art).length;
+    if (n > 0) zahlen[art] = n;
+  }
+  if (Object.keys(zahlen).length > 0) await zaehleAussagen(zahlen);
   return alle.length > 0 ? alle : null;
 }

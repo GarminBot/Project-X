@@ -177,7 +177,7 @@ test("mit Runden verweist der Faktenblock auf die Runden, ohne nicht", () => {
 
 // ── R-153: nichts drin, oder schon ausgewertet ──────────────────────────────
 
-test("eine leere Aufzeichnung loest keine Nachricht aus, die volle danach schon", async () => {
+test("F-23: eine leere Aufzeichnung loest keine Nachricht aus, die volle danach schon", async () => {
   for (const leer of [
     { distanceKm: 0, durationMin: 0, avgHr: null },
     { distanceKm: 0.1, durationMin: 1, avgHr: 90 },

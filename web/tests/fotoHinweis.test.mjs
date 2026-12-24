@@ -104,7 +104,7 @@ for (const [name, schick] of Object.entries(wege)) {
   });
 }
 
-test("ohne Bildunterschrift und ohne Mass: gespeichert wird der Platzhalter, sonst nichts", async () => {
+test("F-24: ohne Bildunterschrift und ohne Mass: gespeichert wird der Platzhalter, sonst nichts", async () => {
   const ohne = await konto("telegram", null);
   await wege.telegram(ohne.extern, undefined);
   assert.deepEqual(await gespeichert(ohne.id), [FOTO_OHNE_TEXT]);
@@ -118,7 +118,7 @@ test("ein Text ohne Foto traegt keinen Hinweis", async () => {
   assert.doesNotMatch(JSON.stringify(anfragen[0].messages.at(-1)), /Referenzmass|Zeigefinger/);
 });
 
-test("der Hinweis gilt ausdruecklich nur fuer ein Essensfoto — mit und ohne Mass", () => {
+test("F-24: der Hinweis gilt ausdruecklich nur fuer ein Essensfoto — mit und ohne Mass", () => {
   for (const h of [portionsHinweis(8.5), portionsHinweis(null), portionsHinweis(undefined)]) {
     assert.match(h, /^<portionsmass>\nNUR wenn auf dem Foto Essen oder Trinken zu sehen ist:/);
     assert.match(h, /Zeigt es etwas anderes .*, gilt dieser Block nicht/s);

@@ -93,8 +93,8 @@ const UEBER_DIE_EINHEIT =
 const zeit = (v: Date | string): number => (v instanceof Date ? v : new Date(v)).getTime();
 const kennung = (s: Pick<FrageStand, "gleiche">, id: string | null | undefined): string | null => (id == null ? null : (s.gleiche?.get(id) ?? id));
 
-/** Ohne Startzeit gilt der Moment, in dem die Einheit eintraf. */
-function endeVon(e: TorEinheit, zone: string, jetzt: number): number {
+/** Ohne Startzeit gilt der Moment, in dem die Einheit eintraf. Was noch nicht zu Ende ist, endet «jetzt». */
+export function endeVon(e: TorEinheit, zone: string, jetzt: number): number {
   const uhr = ortszeitAusStempel(e.startedAt);
   const start = uhr ? ortszeitZuDate(`${e.date} ${uhr}`, zone) : null;
   const ende = start ? start.getTime() + Math.max(0, e.durationMin ?? 0) * 60_000 : e.createdAt ? zeit(e.createdAt) : (ortszeitZuDate(`${e.date} 23:59`, zone)?.getTime() ?? jetzt);

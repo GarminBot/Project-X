@@ -4948,6 +4948,40 @@ export async function getPlanzeilenFuerKpi(abIso: string) {
     .where(gte(plannedWorkouts.date, abIso));
 }
 
+/** Alles, woraus /admin/technik die Messgroessen zaehlt (lib/messgroessen.ts), fuer alle Konten zusammen. */
+export async function getZeilenFuerMessgroessen(ab: Date) {
+  const abTag = ab.toISOString().slice(0, 10);
+  const [nachrichten, berichte, naechte, einheiten] = await Promise.all([
+    db
+      .select({ userId: coachMessages.userId, role: coachMessages.role, content: coachMessages.content, createdAt: coachMessages.createdAt })
+      .from(coachMessages)
+      .where(gte(coachMessages.createdAt, ab)),
+    db
+      .select({ userId: sentNotifications.userId, schluessel: sentNotifications.dedupKey, am: sentNotifications.confirmedAt })
+      .from(sentNotifications)
+      .where(and(eq(sentNotifications.kind, "morning"), isNotNull(sentNotifications.confirmedAt), gte(sentNotifications.createdAt, ab))),
+    db
+      .select({ userId: healthMetrics.userId, date: healthMetrics.date, sleepHours: healthMetrics.sleepHours, hrv: healthMetrics.hrv, restingHr: healthMetrics.restingHr })
+      .from(healthMetrics)
+      .where(gte(healthMetrics.date, abTag)),
+    db
+      .select({
+        id: activitiesTable.id,
+        userId: activitiesTable.userId,
+        type: activitiesTable.type,
+        title: activitiesTable.title,
+        date: activitiesTable.date,
+        startedAt: activitiesTable.startedAt,
+        durationMin: activitiesTable.durationMin,
+        createdAt: activitiesTable.createdAt,
+        rpe: activitiesTable.rpe,
+      })
+      .from(activitiesTable)
+      .where(and(OHNE_STRAVA, gte(activitiesTable.date, abTag))),
+  ]);
+  return { nachrichten, berichte, naechte, einheiten };
+}
+
 // Raeumt Planzeilen auf, die aelter sind als das Rueckblickfenster - sonst
 // waechst die Tabelle unbegrenzt, seit die Neuplanung die Vergangenheit nicht
 // mehr mitloescht.
