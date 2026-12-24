@@ -63,16 +63,15 @@ import { STRAVA_TAGE, stravaAb } from "./stravaGrenze";
 import { syncRuhtFuer } from "./probezeit";
 import { renderEinheitUrteil, renderRunden } from "./garminActivityDetail";
 import { autonomBefundNachEinheit, berechneExecution } from "./execution";
-import { vorgabeRegelFuer } from "./festeRegelnPruefung";
-import { massstabFakten } from "./massstab";
-import { zweifelAnSchwelle } from "./messbar";
+import { massstabDerEinheit } from "./auswertung";
+import { pruefeTadel } from "./engines/tadel";
 import { bedingungFuerSession, renderRehydration } from "./hydration";
 import { istDrinnen } from "./wetterPlausibel";
 import { istTraining } from "./auswertungReif";
 import { merkeAusgewertet, wartetEineEinheit, zurueckgestellteEinheiten } from "./auswertungReifAblauf";
 import { ordneTagZu, zuordnungsFakt } from "./doppeltagZuordnung";
 import { essenImText, ernaehrungNachEinheit, ohneEssen } from "./essensvorschlag";
-import { belastungDerEinheit, classifySport, LAST_ZEILEN } from "./trainingLoad";
+import { belastungDerEinheit, LAST_ZEILEN } from "./trainingLoad";
 import { syncCalendarForUser } from "./calendar/sync";
 import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWhoopWorkouts } from "./whoop";
 import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, merkeTokens } from "./coach";
@@ -1371,6 +1370,9 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   const { rennserien, profile, rawActivities: activities, healthDays, krankheitsVorher, zyklusTage, races, memory, garmin, quellenReihenfolge } = engineState;
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil, gemeinsameTermine } = engineState.sicht;
   const adherence = await getPlanAdherence(userId, activities);
+  // Der Plan im Kontext beginnt heute. Eine Einheit von gestern braucht ihre Planzeile trotzdem: sonst
+  // hiess es «kein Eintrag im Trainingsplan», obwohl einer dastand, und gemessen wurde an nichts.
+  const planMitVortagen: PlanDay[] = [...adherence.flatMap((a) => (a.einheit ? [a.einheit] : [])), ...plan];
   const weather = weatherToText(await getWeather(profile.city));
   // Kalender wie im Morgengruss — Kontext-Paritaet der proaktiven Pfade:
   // "heute Abend passt ein lockerer Lauf" ist eine andere Aussage, wenn dort
@@ -1498,7 +1500,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     }
     // Welche Planeinheit das war — ueber ALLE Aufzeichnungen des Tages verteilt,
     // nicht einfach die erste des Tages (R-132, lib/doppeltagZuordnung.ts).
-    const geplantAmTag = einheitenAmTag(plan, primary.date);
+    const geplantAmTag = einheitenAmTag(planMitVortagen, primary.date);
     const zuordnung = ordneTagZu(
       geplantAmTag,
       alleEinheiten
@@ -1520,7 +1522,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     // eine deterministische Rückmeldung mit den echten Zahlen — inklusive der
     // Frage nach dem Empfinden, die ohnehin das Wichtigste an dieser
     // Nachricht ist (RPE, siehe Abschnitt 5.3).
-    const entscheidung = entscheideNachTraining(engineState, {
+    const entscheidung = entscheideNachTraining({ ...engineState, plan: planMitVortagen }, {
       title: primary.title,
       date: primary.date,
       type: primary.type,
@@ -1558,25 +1560,12 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     // ── WORAN WIRD GEMESSEN? (R-145, R-149, lib/massstab.ts) ──────────────
     //
     // An der einen Groesse, die fuer diese Einheit fuehrt. Alles andere ist Kontrolle: haelt er die
-    // Vorgabe, gibt es keinen Tadel, auch wenn eine zweite Zahl nicht dazu passte.
-    const planzeile = zuordnung.get(primary.id) ?? null;
-    const sportDerEinheit = classifySport(primary.type);
-    const zweifel = zweifelAnSchwelle(profile.performanceSettings, activities, primary.date);
-    const massstab = massstabFakten(
-      planzeile,
-      {
-        durationMin: primary.durationMin,
-        distanceKm: primary.distanceKm,
-        avgHr: primary.avgHr,
-        avgPaceMinPerKm: primary.avgPaceMinPerKm,
-        avgWatts: group.activities.find((a) => (a.avgWatts ?? 0) > 0)?.avgWatts ?? null,
-        kadenz: (primary.garminDetail as GarminActivityDetail | null)?.trittfrequenz ?? null,
-        hoehenmeter: primary.elevationGainM ?? null,
-      },
-      {
-        festgelegt: planzeile ? vorgabeRegelFuer({ ...planzeile, date: primary.date }, profile.trainingSkeleton?.festeRegeln)?.fuehrt : null,
-        zweifel: sportDerEinheit === "ride" ? zweifel.rad : sportDerEinheit === "run" ? zweifel.lauf : null,
-      },
+    // Vorgabe, gibt es keinen Tadel, auch wenn eine zweite Zahl nicht dazu passte. Dieselbe Rechnung
+    // steht im Morgengruss und im Chat (lib/auswertung.ts).
+    const massstab = massstabDerEinheit(
+      { ...primary, garminDetail: primary.garminDetail as GarminActivityDetail | null, avgWatts: group.activities.find((a) => (a.avgWatts ?? 0) > 0)?.avgWatts ?? null },
+      zuordnung.get(primary.id),
+      { schwellen: profile.performanceSettings, einheiten: activities, regeln: profile.trainingSkeleton?.festeRegeln },
     );
 
     // ── §5.12: die Bausteine, die die Decision Engine nicht kennt ──────────
@@ -1693,13 +1682,13 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
               text:
                 (verlaufBlock ? `${verlaufBlock}\n\n` : "") +
                 (fadenBlock ? `${fadenBlock}\n\n` : "") +
-                `${describeCompletedWorkout(primary, group.sources, healthDays, plan, profile.performanceSettings)}\n\n` +
+                `${describeCompletedWorkout(primary, group.sources, healthDays, planMitVortagen, profile.performanceSettings)}\n\n` +
                 // Von der Decision Engine gerechnet: Vergleich zum eigenen
                 // Schnitt, Plan-Soll, Wochenstand, Form, Überlastung. Ohne das
                 // schreibt das Modell allgemein ("schöne Einheit") — mit dem
                 // Block kann es so konkret werden wie die Referenznachricht,
                 // die der Athlet als Vorbild geschickt hat.
-                `Gerechnete Fakten (nutze sie, statt selbst zu rechnen):\n${[...entscheidung.fakten, ...massstab, ...zusatzFakten].map((f) => `- ${f}`).join("\n")}\n\n` +
+                `Gerechnete Fakten (nutze sie, statt selbst zu rechnen):\n${[...entscheidung.fakten, ...massstab.fakten, ...zusatzFakten].map((f) => `- ${f}`).join("\n")}\n\n` +
                 (ersetzteNachfragen.length > 0 ? `${nachfrageErsetztHinweis(ersetzteNachfragen, zoneNachfrage)}\n\n` : "") +
                 (zeitpunkt.satz ? `${zeitpunkt.satz}\n\n` : "") +
                 (zeitpunkt.frisch ? "Er hat gerade trainiert und du meldest dich von dir aus. " : "Er hat trainiert, die Einheit kam eben erst bei dir an, und du meldest dich von dir aus. ") +
@@ -1751,6 +1740,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
         system,
         messages,
         einheit: primary.id,
+        pruefeDazu: (t) => pruefeTadel(t, massstab),
       });
       nurSchonGefragt = !ergebnis.text && ergebnis.gestrichen.length > 0;
       // Der EINZIGE proaktive Pfad, der seinen cache_control-Breakpoint BEHAELT:

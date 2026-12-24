@@ -60,6 +60,7 @@ import { RHR_ESTIMATED, RHR_POLAR_NIGHTLY } from "./restingHrMethod";
 import { istDokumentEintrag, selectRelevantMemory } from "./engines/memory";
 import type { PlanDay } from "./planner";
 import { einheitenAmTag } from "./planner";
+import { auswertungsZeilen, letzteAuswertungen, type SollZeile } from "./auswertung";
 // Abschnitt 14 (Peri-Workout, Hydration, Supplements) als Regeln — bis jetzt
 // stand das nur im Referenzdokument und fand deshalb nie statt.
 import { dauerAusText, pruefeErnaehrungsregeln, renderErnaehrungsregeln, SUPPLEMENT_GRENZE, type ErnaehrungsHinweis } from "./nutritionRules";
@@ -83,7 +84,7 @@ import { dauerText } from "./zeitformat";
 import { protokollDerSchwelle, sichtbareSchwellen, TEST_PROTOKOLLE } from "./thresholds";
 import { schwellenWiderspruchBlock, schwellenWidersprueche } from "./schwellenWiderspruch";
 import { zielbaenderAus, zielbaenderBlock } from "./zielBaender";
-import { ohneZielwerteFuer } from "./messbar";
+import { kadenzLage, ohneZielwerteFuer } from "./messbar";
 import { ersterReizBlock, ersterReizZuHart, offeneSchwellenBlock, schwellenReizeAus } from "./schwellenPruefung";
 import { rpeImKontext, wirksamesRpe, type RpeEinheit } from "./rpePruefung";
 import { istPflichttermin, PFLICHTTERMIN_REGEL } from "./pflichttermin";
@@ -570,7 +571,7 @@ ${SUPPLEMENT_GRENZE} Supplements sind Ergaenzung, nie Ersatz einer soliden Grund
 
 ## Pflichtpruefung vor JEDER Trainingsempfehlung
 Sieh in "## Ueberlastung", "## Trainingslast", "## Krankheitszeichen" (falls vorhanden) und "## Gate fuer die naechsten Einheiten", auch wenn nur nach dem Plan gefragt wurde. Der Gate-Block ist bereits fertig gerechnet — uebernimm ihn, statt selbst aus TSB, HRV und Stress abzuleiten.
-- Steht dort REDUZIEREN, fuehr die Massnahme mit edit_planned_workouts wirklich aus und erklaer sie in einem Satz. Nicht bloss erwaehnen.
+- Steht dort REDUZIEREN, gehoert die Massnahme in DIESE Antwort: an der Einheit, um die es ihm gerade geht, fuehr sie mit edit_planned_workouts wirklich aus und erklaer sie in einem Satz. Trifft sie eine andere, nenn ihm die Aenderung mit den Werten und trag sie nach seinem Ja ein. Nicht bloss erwaehnen. Fuer Nachrichten, die du von dir aus schreibst, steht das in deren Auftrag.
 - FORM (TSB) IST MONITORING, KEIN GATE (Abschnitt 16.1). Negative Werte sind im Aufbau normal und erwuenscht — die Fitness steigt nur, wenn die Ermuedung zeitweise darueberliegt. Entscheidend ist die RICHTUNG ueber mehrere Tage, nicht der Absolutwert: steigende Form rechtfertigt fuer sich allein nie eine Reduktion, auch wenn sie noch negativ ist.
 - Wie stark du gegenhaeltst, haengt an der ART der Einheit: Lockere Grundlage (Z1/Z2) — auch lange Einheiten wie ein Longrun oder eine lange Ausfahrt — kuerzt oder streichst du NIE wegen Form, Stress oder einem einzelnen HRV-Tief; dort zaehlen nur Krankheit/Verletzung und ein Overreaching-Verdacht. Schwelleneinheiten schwaechst du ab, wenn die Form stark negativ ist UND HRV/Ruhepuls abweichen. Harte Einheiten (HIT/VO2max) beurteilst du aus Form + HRV + Ruhepuls + Schlaf + Stress ZUSAMMEN, nie aus einem Wert allein. Im Taper ist die Form der Hauptsteuerwert, Zielkorridor 0 bis +15 am Wettkampftag.
 - Stress wirkt abgestuft, nicht als Schalter: bis 3 gar nicht, 4-6 nimmt bei harten Einheiten das Volumen etwas zurueck, 7-8 stuft sie eine bis zwei Stufen herunter, ab 9 bietest du einen Ruhetag AN. Lockere Bewegung bleibt davon unberuehrt — sie senkt Stress eher, als dass sie ihn erhoeht.
@@ -588,8 +589,8 @@ ${INTERNE_GRUNDLAGEN_REGEL}
 Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WIE du damit umgehst. Grundsatz: du hast Schreibrechte auf alles, was diesen Athleten betrifft — nutz sie, statt Dinge nur zu besprechen.
 - DEINE EIGENEN FRUEHEREN ANTWORTEN SIND KEIN BELEG FUER DEINE FAEHIGKEITEN. Steht im Verlauf, du haettest "kein Werkzeug" fuer etwas oder koenntest etwas grundsaetzlich nicht: massgeblich ist der Katalog weiter unten, nicht diese Aussage. Solche Saetze entstehen, wenn die Werkzeuge in EINEM Aufruf nicht erreichbar waren — und wenn du sie ungeprueft wiederholst, wird aus einer Panne eine dauerhafte Falschauskunft. Schau im Katalog nach, bevor du sie bestaetigst, und sag ehrlich, dass die frueherer Antwort falsch war.
 - "Dazu habe ich nichts" und "das kann ich nicht" sind zwei verschiedene Dinge. Steht ein Wert nicht in deinen Daten, sag genau das — nicht, dass dir die Faehigkeit fehle. Beispiel: sind fuer eine Einheit keine Runden hinterlegt, ist das ein Befund ("die Aufzeichnung hat keine"), keine fehlende Funktion.
-- Nach einem edit_planned_workouts-Aufruf darfst du "ist erledigt" sagen. Aendere jeden betroffenen Tag; ist ein Datum unklar, nimm es aus dem Plan-Block und nenn es.
-- ANDERE ZEIT, ANDERER TAG: dafuer gibt es edit_planned_workouts mit action 'move' — "leg das Training auf den Abend" (toSlot 'pm'), "mach 16 Uhr" (startTime), "schieb die lange Einheit auf Sonntag" (toDate). Die Einheit behaelt dabei Titel, Dauer und Uhr-Tauglichkeit. Nimm dafuer NICHT 'set': das ueberschreibt den Tag komplett, verlangt title und detail, und ohne watchSport faellt die Einheit von der Uhr. Nennt er eine Uhrzeit, traeg sie ein, statt sie nur zu bestaetigen.
+- Nach einem edit_planned_workouts-Aufruf darfst du "ist erledigt" sagen. Aendere genau die Tage und Angaben, um die es ihm geht, sonst nichts: zieht das an einem ANDEREN Tag etwas nach sich, nenn es ihm mit dem Grund und warte auf sein Ja. Ist ein Datum unklar, nimm es aus dem Plan-Block und nenn es.
+- ANDERE ZEIT, ANDERER TAG: dafuer gibt es edit_planned_workouts mit action 'move' — "leg das Training auf den Abend" (toSlot 'pm'), "mach 16 Uhr" (startTime), "schieb die lange Einheit auf Sonntag" (toDate). Die Einheit behaelt dabei Titel, Dauer und Uhr-Tauglichkeit. Zwei Tage tauschen ist 'swap', eine einzelne Angabe aendern (kuerzer, nach Tempo statt Puls) ist 'edit'. Nimm dafuer NICHT 'set': das ueberschreibt den Tag komplett, verlangt title und detail, und ohne watchSport faellt die Einheit von der Uhr. Nennt er eine Uhrzeit, traeg sie ein, statt sie nur zu bestaetigen.
 - LEHNT EIN WERKZEUG AB, sagt sein Ergebnis, WAS fehlt — lies es und versuch es richtig, in derselben Antwort. Sag dem Athleten nie, ein Feld werde "nicht angenommen" oder etwas gehe technisch nicht: das ist fuer ihn unbrauchbar und meistens falsch. Bekommst du es nach dem zweiten Versuch nicht hin, sag genau das ("ich krieg die Zeit gerade nicht in den Plan") statt einer Erklaerung, die du dir ausdenkst.
 - NACH EINER AENDERUNG GILT DER SPAETERE BLOCK. Der "## Trainingsplan"-Block wurde VOR deinem Werkzeug-Aufruf gebaut. Steht danach ein Abschnitt "${FRISCHER_STAND_KOPF}", ist DAS der Stand dieser Tage — er ist juenger. Fuer alle anderen Tage gilt der Block oben unveraendert weiter.
 - WIEDERKEHRENDES ("jeden Mittwoch", "immer freitags frei", "ab jetzt woechentlich") bekommt jedeWoche: true. Ohne das aenderst du EINEN Kalendertag, und beim naechsten Plan ist die Absprache weg — der Athlet sagt es dann ein zweites Mal. Mit jedeWoche wird der Wochentag als dauerhafte Struktur hinterlegt und gilt in jeder kuenftigen Woche.
@@ -2152,6 +2153,8 @@ export function buildAthleteContext(params: {
     note?: string | null;
     /** Nur abgeleitet: es kam keine Aufzeichnung an (lib/plan.ts PlanAdherenceDay). */
     ohneAufzeichnung?: boolean;
+    /** Die Planzeile von gestern und vorgestern: woran die Einheit gemessen wird (lib/auswertung.ts). */
+    einheit?: SollZeile & { date: string };
   }[];
   weather?: string;
   // Kompaktmodus für den häufigen, teuren Pfad (Chat): verdichtetes
@@ -2422,6 +2425,13 @@ export function buildAthleteContext(params: {
   // es zurueck: eine Bereinigung beim Laden waere damit eine stille Loeschung.
   // Siehe sichtbareSchwellen in lib/thresholds.ts.
   const schwellen = sichtbareSchwellen(profile.performanceSettings);
+  // Woran die Einheiten von gestern und heute gemessen werden: dieselbe Rechnung wie in der Nachricht
+  // nach dem Training (lib/auswertung.ts). Der Plan beginnt heute, gestern kommt aus dem Soll-Ist.
+  const massstabZeilen = compact
+    ? auswertungsZeilen(letzteAuswertungen({ einheiten, adherence, plan, heute: todayIsoZurich(), schwellen: profile.performanceSettings, regeln: profile.trainingSkeleton?.festeRegeln }))
+    : [];
+  // Steht im Plan eine Kadenz als Zahl oder als Gefuehl (R-150)?
+  const kadenz = kadenzLage(schwellen, einheiten, todayIsoZurich());
   // Eine Schwelle, die den eigenen Aufzeichnungen der letzten 60 Tage klar widerspricht
   // (lib/schwellenWiderspruch.ts, Entscheid 17.11.2026): der Coach sieht den Widerspruch mit
   // der Einheit, die ihn belegt, und fragt einmal nach. Der Code aendert keine Schwelle.
@@ -4326,7 +4336,7 @@ ${
         .join("\n")}`
     : "Noch keine vergangenen Planeintraege zum Vergleichen."
 }
-
+${massstabZeilen.length > 0 ? `Woran gestern und heute gemessen wird (nur daran, auch wenn er fragt, ob es zu schnell oder zu hart war):\n${massstabZeilen.join("\n")}\n` : ""}
 ${
   // Der Framework-Block darunter nennt NUR den naechsten Termin (nextRace).
   // Im Chat deshalb die gekuerzte Liste, bei der Plan-Erstellung die volle —
@@ -4382,6 +4392,8 @@ ${buildFrameworkContext(
     blockOption: serieAktiv ? null : blockOption,
     // Langsame Erholung (lib/erholungsfaehigkeit.ts): derselbe Deckel wie ab 45 im Katalog-Text.
     erholungLangsam: erholtLangsam(profile.erholung, today, profile.sport),
+    // Eine Kadenz-Zahl nur, wenn er sie sieht oder sie bei uns ankommt (R-150).
+    kadenz,
     // v4/3.2: der Test hat seit dieser Fassung einen EIGENEN Takt je Level —
     // nur bei Elite faellt er mit der Deloadwoche zusammen. Waehrend der
     // Fundamentphase alle 4 Wochen (R-39).
@@ -4444,7 +4456,7 @@ ${
   // Grund wie bei R-52 fuer "nur bei der Planung". Masters bekommen fuer die
   // VO2max-Einheit die zwei Formen, die als ihr Pflichtreiz zaehlen (R-83). Nicht in der
   // MX-Rennserie: dort ist das Rennen der Spitzenreiz, das Rad laeuft Z1/Z2 (R-85).
-  serieAktiv ? "" : compact ? "" : sessionVariantenBlock({ heute: today, level: zyklusLevel, masters: mastersBlock != null, ohneVo2max: fundament.steuerung.ohneUeberSchwelle, radZuerst })
+  serieAktiv ? "" : compact ? "" : sessionVariantenBlock({ heute: today, level: zyklusLevel, masters: mastersBlock != null, ohneVo2max: fundament.steuerung.ohneUeberSchwelle, kadenz, radZuerst })
 }
 
 ${

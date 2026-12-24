@@ -31,6 +31,52 @@ process.env.TELEGRAM_BOT_TOKEN = "123:geraet";
 const { fragtNachUhrwert, uhrBereitschaft, uhrwerteBlock, uhrwertIm, NUR_AUF_FRAGE } = await import("../lib/uhrwerte.ts");
 const { mitKennzeichnung, pruefeGeraeteUrteile } = await import("../lib/engines/geraeteUrteil.ts");
 
+// Vor dem ersten Test: ein `after` der obersten Ebene laeuft sonst schon, waehrend die Datei noch auf einen
+// Import wartet — dann ist der Netz-Ersatz weg und der Aufruf geht ins echte Netz.
+const { db } = await import("../db/index.ts");
+const { athleteProfiles, connections, garminMetrics, healthMetrics, plannedWorkouts, users } = await import("../db/schema.ts");
+const { asc, eq } = await import("drizzle-orm");
+const { askCoach } = await import("../lib/chatbot.ts");
+const { ohneCodeMarker } = await import("../lib/chatMarker.ts");
+const { dispatchCoachTool } = await import("../lib/coachTools.ts");
+const { schnellAntwort } = await import("../lib/engines/quickReply.ts");
+const { loadAthleteState } = await import("../lib/engines/state.ts");
+const { ladeErholung } = await import("../lib/erholungLaden.ts");
+const { runDueProactiveWork } = await import("../lib/proactive.ts");
+const { erholungText } = await import("../lib/readiness.ts");
+const { shiftIsoDate, todayIsoIn } = await import("../lib/time.ts");
+
+const echtesFetch = globalThis.fetch;
+const telegram = [];
+let anfragen = [];
+let modell = ["Alles klar."];
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
+globalThis.fetch = async (url, init) => {
+  const u = String(url);
+  if (u.includes("openrouter.ai")) {
+    const body = JSON.parse(init?.body ?? "{}");
+    // Ohne den festen Auftrag: gefragt ist, was der Coach UEBER IHN liest.
+    anfragen.push(JSON.stringify((body.messages ?? []).filter((m) => m.role !== "system")));
+    const content = modell.length > 1 ? modell.shift() : modell[0];
+    return json({ model: body.model, provider: "TestProvider", choices: [{ message: { role: "assistant", content }, finish_reason: "stop" }], usage: { prompt_tokens: 10, completion_tokens: 20 } });
+  }
+  if (u.startsWith("https://api.telegram.org/")) {
+    if (u.endsWith("/sendMessage")) telegram.push(JSON.parse(init?.body ?? "{}").text ?? "");
+    return json({ ok: true, result: { message_id: 1 } });
+  }
+  return json({ error: "im Test gesperrt" }, 503);
+};
+const konten = [];
+beforeEach(() => {
+  telegram.length = 0;
+  anfragen = [];
+  modell = ["Alles klar."];
+});
+after(async () => {
+  globalThis.fetch = echtesFetch;
+  for (const id of konten) await db.delete(users).where(eq(users.id, id));
+});
+
 // ── Was ist ein Wert seines Geraets? ────────────────────────────────────────
 
 test("erkannt wird das Urteil des Geraets, in den Worten, die der Coach benutzt", () => {
@@ -143,50 +189,6 @@ test("im Kontext steht der Wert der Uhr nur in dem Zug, in dem er fragt", () => 
 });
 
 // ── F-09 ueber jeden Weg ────────────────────────────────────────────────────
-
-const { db } = await import("../db/index.ts");
-const { athleteProfiles, connections, garminMetrics, healthMetrics, plannedWorkouts, users } = await import("../db/schema.ts");
-const { asc, eq } = await import("drizzle-orm");
-const { askCoach } = await import("../lib/chatbot.ts");
-const { ohneCodeMarker } = await import("../lib/chatMarker.ts");
-const { dispatchCoachTool } = await import("../lib/coachTools.ts");
-const { schnellAntwort } = await import("../lib/engines/quickReply.ts");
-const { loadAthleteState } = await import("../lib/engines/state.ts");
-const { ladeErholung } = await import("../lib/erholungLaden.ts");
-const { runDueProactiveWork } = await import("../lib/proactive.ts");
-const { erholungText } = await import("../lib/readiness.ts");
-const { shiftIsoDate, todayIsoIn } = await import("../lib/time.ts");
-
-const echtesFetch = globalThis.fetch;
-const telegram = [];
-let anfragen = [];
-let modell = ["Alles klar."];
-const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
-globalThis.fetch = async (url, init) => {
-  const u = String(url);
-  if (u.includes("openrouter.ai")) {
-    const body = JSON.parse(init?.body ?? "{}");
-    // Ohne den festen Auftrag: gefragt ist, was der Coach UEBER IHN liest.
-    anfragen.push(JSON.stringify((body.messages ?? []).filter((m) => m.role !== "system")));
-    const content = modell.length > 1 ? modell.shift() : modell[0];
-    return json({ model: body.model, provider: "TestProvider", choices: [{ message: { role: "assistant", content }, finish_reason: "stop" }], usage: { prompt_tokens: 10, completion_tokens: 20 } });
-  }
-  if (u.startsWith("https://api.telegram.org/")) {
-    if (u.endsWith("/sendMessage")) telegram.push(JSON.parse(init?.body ?? "{}").text ?? "");
-    return json({ ok: true, result: { message_id: 1 } });
-  }
-  return json({ error: "im Test gesperrt" }, 503);
-};
-const konten = [];
-beforeEach(() => {
-  telegram.length = 0;
-  anfragen = [];
-  modell = ["Alles klar."];
-});
-after(async () => {
-  globalThis.fetch = echtesFetch;
-  for (const id of konten) await db.delete(users).where(eq(users.id, id));
-});
 
 /** Eine Zone, in der es JETZT neun Uhr ist (Etc/GMT-N heisst UTC+N): der Morgengruss ist faellig. */
 function zoneUmNeun() {

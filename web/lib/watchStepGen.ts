@@ -25,7 +25,8 @@
 // einer mehrschrittigen Einheit wurde ein einziger Block über die Gesamtdauer).
 
 import type { VorgabeGroesse, WatchPlan, WatchSport, WatchStep } from "@/db/schema";
-import { fremdeGroessen, schritteOhneZiele } from "./fuehrendeVorgabe";
+import { fremdeGroessen, fuehrtLautText, schritteOhneZiele, uhrGroessen } from "./fuehrendeVorgabe";
+import { nenntKadenz, schritteOhneKadenz } from "./kadenz";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { rueckfallModellFuer } from "./llm/modelle";
 import { schluesselVorhanden } from "./llm/aufruf";
@@ -101,7 +102,8 @@ export const WATCH_STRUCTURE_RULES =
   // Intensitaetssteuerung. Die description existiert auf beiden Schritt-Typen
   // und wird bereits durchgereicht; auf der Uhr steht dann "Z2 locker, 85-95
   // U/min" als Schrittname, das Puls-Ziel bleibt unangetastet.
-  "- Bei LOCKEREN Schritten (warmup, recovery, cooldown und Z1/Z2-Grundlage) haengst du das Kadenz-Zielband an die description: Rad/MTB \"85-95 U/min\", Laufen \"170-180 Schritte/min\". Nur dort und nur bei Lauf und Rad — fuer harte Intervalle und Schwellenarbeit nennt das Referenzdokument keine Kadenz, und Kraft, Yoga und Zirkel haben keine; dann bleibt sie weg statt geraten zu werden. Sie ersetzt NIE ein target.\n" +
+  // Seit dem 24.12.2026 nur noch, wenn der Text sie nennt: dort steht eine Zahl nur, wenn sie bei ihm ankommt (R-150).
+  "- KADENZ IN DER BESCHRIFTUNG: Nennt der Text der Einheit eine Kadenz als Zahl, haengst du bei den Schritten, fuer die sie gilt, das Kadenz-Zielband an die description (z.B. \"85-95 U/min\" am Rad, \"170-180 Schritte/min\" beim Laufen). Nennt er keine Zahl, schreibst du KEINE, auch wenn du eine uebliche kennst: sie wird bei ihm nicht aufgezeichnet. Sie ersetzt NIE ein target.\n" +
   // 07.11.2026, gemessen an 93 Strukturen der Produktion (lib/uhr/
   // strukturPruefung.ts): ein Long Run von 108 Min stand als 4x(5+3) = 32 Min
   // auf der Uhr, ein Peloton von 60 Min doppelt, drei Serien Ronnestad als
@@ -586,18 +588,28 @@ export async function ensureWatchPlan(
     const berg = ohnePaceBergauf(norm, row.title);
     // Ein Leistungstest traegt auch auf der Uhr keinen Zielwert (lib/uhr/testZiel.ts) —
     // den Text bereinigt das Netz, die Schritte baut ein Modell mit den Schwellen.
-    const nurEine = opts?.fuehrt ? (schritteOhneZiele(berg.plan, fremdeGroessen(opts.fuehrt)) ?? berg.plan) : berg.plan;
+    // Hat er nichts festgelegt, gilt die Kennzeichnung im Text («Puls unter 135 zur Kontrolle», R-149):
+    // im Hauptteil zeigt die Uhr die fuehrende Groesse. Traegt kein Schritt sie, bleibt, was da ist.
+    const lautText = opts?.fuehrt ? null : fuehrtLautText(row.detail);
+    const nurEine =
+      (opts?.fuehrt
+        ? schritteOhneZiele(berg.plan, fremdeGroessen(opts.fuehrt))
+        : lautText && uhrGroessen(berg.plan).includes(lautText)
+          ? schritteOhneZiele(berg.plan, fremdeGroessen(lautText), true)
+          : null) ?? berg.plan;
     const test = uhrTestOhneZiel(nurEine, row.title);
     // Mit dem Plantext: ein Puls- oder Watt-Ziel, das genau die Kadenz aus dem
     // Text ist ("170-180 Schritte/min"), ist kein Ziel.
     const b = bereinigeZiele(test.plan, opts?.schwellen, { kadenzText: row.detail });
+    // Nennt der Text keine Kadenz-Zahl, traegt auch kein Schritt eine (R-150).
+    const ohneKadenz = nenntKadenz(row.detail) ? b.plan : schritteOhneKadenz(b.plan);
     const verluste = [...berg.verluste, ...test.verluste, ...b.verluste];
     if (verluste.length > 0) {
       console.warn(`ensureWatchPlan: Zielwerte bereinigt fuer "${row.title}" — ${verluste.map((v) => v.text).join(" | ")}`);
     }
     return {
       ok: true as const,
-      watchPlan: b.plan,
+      watchPlan: ohneKadenz,
       erzeugt,
       ...(strukturHinweis ? { strukturHinweis } : {}),
       ...(verluste.length > 0 ? { verluste } : {}),

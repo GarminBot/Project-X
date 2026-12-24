@@ -85,6 +85,9 @@ import { ladeKrankheitsVorgeschichte } from "./krankheitLaden";
 import { cmjAbweichung, hatMorgenCheck, morgenCheckZeile } from "./morgenCheck";
 import { rpeImKontext } from "./rpePruefung";
 import { antwortZuerst } from "./antwortZuerst";
+import { gemeinsameLage, letzteAuswertungen } from "./auswertung";
+import { mergeDuplicateActivities } from "./analyticsShaping";
+import { pruefeTadel } from "./engines/tadel";
 
 // Der Morgengruss ist die einzige Nachricht, die der Athlet jeden Tag
 // ungefragt bekommt — sie entscheidet, ob sich das Ganze nach einem Coach
@@ -697,6 +700,18 @@ export async function sendMorningBriefing(
     // Der Verlauf in SEINER Ortszeit beschriftet: ob eine Nachricht vor 13
     // Minuten oder gestern Abend kam, aendert alles.
     const verlaufBlock = renderProaktivVerlauf(jungerVerlauf(verlauf), zone);
+    // Kein Tadel fuer gestern, wo er die Vorgabe eingehalten hat (R-149): dieselbe Rechnung wie in der
+    // Nachricht nach dem Training und im Kontext oben.
+    const tadelLage = gemeinsameLage(
+      letzteAuswertungen({
+        einheiten: vorhandenerState?.activities ?? mergeDuplicateActivities(activities, profile.sourcePriority),
+        adherence,
+        plan,
+        heute: todayIsoZurich(),
+        schwellen: profile.performanceSettings,
+        regeln: profile.trainingSkeleton?.festeRegeln,
+      }),
+    );
     const fadenBlock = fadenFuerSchreiber({ verlauf, einheiten: vorhandenerState?.activities ?? activities, tage: healthDays, profil: profile, geplant, plan }, { nachtwerte: nachtGesagt });
     // BEWUSST OHNE eigenen cache_control-Breakpoint auf dem Athletenkontext:
     // dieser Pfad macht pro Lauf GENAU EINEN Aufruf, und der nächste kommt
@@ -761,6 +776,7 @@ export async function sendMorningBriefing(
         messages: [{ role: "user", content: frage(zusatz) }],
         // Ohne die Nacht geht das Werkzeug fuer den Plan gar nicht mit: der Plan bleibt, wie er ist.
         ...(tools ? { tools } : ohneNacht ? { tools: [SCHEDULE_TOOL] } : {}),
+        pruefeDazu: (t) => pruefeTadel(t, tadelLage),
       });
       // Anders als bei frageModell schreibt die Werkzeug-Runde KEINE
       // Kostenzeile selbst (chatAufruf bucht nur den Fehlversuch) — deshalb

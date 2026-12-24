@@ -26,7 +26,6 @@ import {
   getHealthMetrics,
   getLatestGarminSnapshot,
   getPrimaryActivitySource,
-  getPrimaryHealthSource,
   getRaces,
 } from "@/lib/repo";
 import { RHR_DEVICE, RHR_ESTIMATED, RHR_MANUAL, RHR_POLAR_NIGHTLY } from "@/lib/restingHrMethod";
@@ -169,10 +168,7 @@ export default async function Dashboard({
   // SOURCE_PRIORITY) — das Dashboard zeigt IMMER genau eine Quelle, nie mehr
   // "alle kombiniert", das hätte sonst z.B. dieselbe Einheit doppelt gezeigt,
   // wenn Garmin sie automatisch zu Strava hochlädt.
-  const [resolvedActivitySource, resolvedHealthSource] = await Promise.all([
-    activitySource ?? getPrimaryActivitySource(user.sub, profile.sourcePriority),
-    healthSource ?? getPrimaryHealthSource(user.sub, profile.sourcePriority),
-  ]);
+  const resolvedActivitySource = activitySource ?? (await getPrimaryActivitySource(user.sub, profile.sourcePriority));
 
   // Ohne Coach zeigt die App den Stand bis zum Ende des Syncs (lib/sichtgrenze.ts):
   // was danach ankommt, geht nur an eine KI-App. Die Grenze gilt in den

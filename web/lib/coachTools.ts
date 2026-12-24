@@ -14,6 +14,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { leseVerbrauch } from "./pricing";
 import { PLAN_TOOL, executePlanTool } from "./planTool";
+import { neuaufbauZuViel } from "./umfangPruefung";
 import { imGespraech } from "./planProtokoll";
 import { PLAN_EDIT_TOOL, executePlanEditTool, type PlanEditToolInput } from "./planEditTool";
 import { PERFORMANCE_TOOL, executePerformanceTool, type PerformanceToolInput } from "./performanceTool";
@@ -482,6 +483,8 @@ async function fuehreWerkzeugAus(
       if (uhrwert && !(await uhrurteilErlaubt(userId, athletenText, anhang))) {
         return `Abgelehnt, es wurde nichts geändert: «${uhrwert}» ist ein Wert seines Geräts und begründet keine Planänderung. Es zählt seine Erholung aus "## Gesundheitsdaten". Spricht sie auch dafür, ruf das Werkzeug mit ihr als Grund noch einmal auf.`;
       }
+      const zuViel = await neuaufbauZuViel(userId, athletenText);
+      if (zuViel) return zuViel;
       return await executePlanTool(userId, instruction);
     }
     if (toolUse.name === PERFORMANCE_TOOL.name) {

@@ -26,6 +26,7 @@ import { arbeitMinFuer, reizArtDesTyps } from "./reiz";
 import { istSessionTyp, sessionTypAusText, type SessionTyp } from "./gating";
 import type { AenderungsQuelle, Stufe } from "./aenderungsQuelle";
 import type { Befund, PruefbarerTag } from "./planSanity";
+import { aufgeloest, nurWorte, platzFuerVerschiebung, steht, tauschZiele, uhrzeitAmPlatz } from "./planTausch";
 import { mergeSkelett, mitAusfall, rolleAusSessionTyp } from "./skeleton";
 import { STARTWERTE } from "./startwerte";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
@@ -135,9 +136,10 @@ export function quelleDerVerschiebung<T extends PlanZeile>(zeilen: readonly T[],
 
 /**
  * Die Zeilen, wie sie nach den Operationen dastuenden — dieselben Regeln, nach denen
- * lib/planEditTool.ts schreibt (ein Tag hat EINE Einheit oder ein am/pm-Paar; ein geraeumter Tag
- * wird Ruhetag). Was das Werkzeug ablehnt, laesst auch die Simulation weg. `ergaenze` traegt den
- * festen Termin nach, den eine Aenderung verdraengt haette (lib/planNormalize.ts fehlenderFixTermin).
+ * lib/planEditTool.ts schreibt (ein Tag hat EINE Einheit oder ein am/pm-Paar, ein geraeumter Tag
+ * wird Ruhetag, und keine Einheit verschwindet, die niemand genannt hat: lib/planTausch.ts). Was das
+ * Werkzeug ablehnt, laesst auch die Simulation weg. `ergaenze` traegt den festen Termin nach, den
+ * eine Aenderung verdraengt haette (lib/planNormalize.ts fehlenderFixTermin).
  */
 export function spieleDurch(
   zeilen: readonly PlanZeile[],
@@ -151,9 +153,22 @@ export function spieleDurch(
     const neu = ergaenze?.(d, amTag(d));
     if (neu) stand.push(neu);
   };
-  for (const op of ops) {
-    const date = op.date?.trim();
+  const ohne = (weg: readonly PlanZeile[]) => (stand = stand.filter((z) => !weg.includes(z)));
+  const fuelle = (d: string) => {
+    if (amTag(d).length === 0) stand.push(ruhetag(d));
+  };
+  /** Diese Tage hat ein 'clear' desselben Aufrufs geraeumt: ihr Ruhetag haelt keine Verschiebung auf. */
+  const geraeumt = new Set<string>();
+  /** Diese Einheiten sollten weg und konnten nicht: nichts darf sie danach ueberschreiben. */
+  const geblieben = new Set<PlanZeile>();
+  for (const roh of ops) {
+    const date = roh.date?.trim();
     if (!date || date < heute) continue;
+    // Eine Abmachung aendert der Coach nicht von sich aus: das Werkzeug schreibt es nicht, also zaehlt es auch hier nicht.
+    if (abmachungenImWeg(stand.filter((z) => !(z.sessionTyp === "ruhe" && geraeumt.has(z.date))), roh).length > 0) continue;
+    const neu = roh.action === "set" || roh.action === "edit" ? aufgeloest(roh, amTag(date)) : null;
+    if (neu && "fehlt" in neu) continue;
+    const op = neu?.op ?? roh;
     if (op.action === "pin") {
       stand = stand.map((z) => (z.date === date && z.sessionTyp !== "ruhe" && (!op.slot || slotVon(z) === op.slot) ? { ...z, pinned: true } : z));
     } else if (op.action === "unpin") {
@@ -162,25 +177,51 @@ export function spieleDurch(
       const quelle = quelleDerVerschiebung(stand, op);
       const ziel = op.toDate?.trim() || date;
       if (!quelle || ziel < heute) continue;
-      const slot = op.toSlot ?? slotVon(quelle);
-      const kollidiert = (z: PlanZeile) => z !== quelle && z.date === ziel && (slot === "ganztags" || slotVon(z) === "ganztags" || slotVon(z) === slot);
-      if (stand.some((z) => kollidiert(z) && z.pinned)) continue;
-      const neu: PlanZeile = { ...quelle, date: ziel, slot, ...(op.startTime !== undefined ? { startTime: op.startTime.trim() || null } : {}), ...(op.vereinbart !== false ? { pinned: true } : {}) };
-      stand = [...stand.filter((z) => z !== quelle && !kollidiert(z)), neu];
-      if (ziel !== date && amTag(date).length === 0) stand.push(ruhetag(date));
+      const platz = platzFuerVerschiebung(amTag(ziel).filter((z) => z !== quelle), quelle, op, geraeumt.has(ziel));
+      if ("imWeg" in platz) {
+        geblieben.add(quelle);
+        continue;
+      }
+      ohne(platz.weg);
+      if (platz.weicht) platz.weicht.zeile.slot = platz.weicht.slot;
+      Object.assign(quelle, {
+        date: ziel,
+        slot: platz.slot,
+        startTime: op.startTime !== undefined ? op.startTime.trim() || null : uhrzeitAmPlatz(quelle.startTime, platz.slot),
+        ...(ziel !== date ? { outcome: null } : {}),
+        ...(op.vereinbart !== false ? { pinned: true } : {}),
+      });
+      fuelle(date);
+    } else if (op.action === "swap") {
+      const t = tauschZiele(stand, op);
+      const ziel = op.toDate?.trim();
+      if ("fehlt" in t || !ziel || ziel < heute) continue;
+      for (const x of t.ziele) {
+        Object.assign(x.zeile, {
+          date: x.date,
+          slot: x.slot,
+          ...(x.startTime !== undefined ? { startTime: x.startTime } : {}),
+          ...(op.vereinbart !== false && steht(x.zeile) ? { pinned: true } : {}),
+          ...(ziel !== date ? { outcome: null } : {}),
+        });
+      }
+      fuelle(date);
+      fuelle(ziel);
     } else if (op.action === "clear") {
-      const weg = stand.filter((z) => z.date === date && (!op.slot || slotVon(z) === op.slot));
-      if (weg.length === 0) continue;
-      stand = stand.filter((z) => !weg.includes(z));
+      const weg = amTag(date).filter((z) => !op.slot || slotVon(z) === op.slot);
+      if (weg.length === 0 || weg.some((z) => geblieben.has(z))) continue;
+      ohne(weg);
       nachtrag(date);
-      if (amTag(date).length === 0) stand.push(ruhetag(date, op.vereinbart !== false));
+      if (amTag(date).length > 0) continue;
+      stand.push(ruhetag(date, op.vereinbart !== false));
+      geraeumt.add(date);
     } else if (op.action === "set") {
-      if (!op.title?.trim() || !op.detail?.trim()) continue;
+      if (!op.title?.trim() || !op.detail?.trim() || !neu || neu.weg.some((z) => geblieben.has(z))) continue;
       const sessionTyp = typVon(op);
       const arbeitMin = arbeitMinFuer({ sessionTyp, arbeitMin: op.arbeitMin });
       if (reizArtDesTyps(sessionTyp) && arbeitMin == null) continue;
-      const slot = op.slot ?? "ganztags";
-      stand = stand.filter((z) => !(z.date === date && (slot === "ganztags" || slotVon(z) === "ganztags" || slotVon(z) === slot)));
+      ohne(neu.weg);
+      if (neu.weicht) neu.weicht.zeile.slot = neu.weicht.slot;
       stand.push({
         date,
         title: op.title.trim(),
@@ -188,11 +229,12 @@ export function spieleDurch(
         sessionTyp,
         durationMin: typeof op.durationMin === "number" ? op.durationMin : null,
         arbeitMin,
-        slot,
+        slot: op.slot ?? "ganztags",
         startTime: op.startTime?.trim() || null,
         watchSport: op.watchSport ?? null,
-        // Ohne ausdruecklichen Wunsch gilt der Schutz erst NACH den Pruefungen (planEditTool.ts).
-        pinned: op.vereinbart === true,
+        // Ohne ausdruecklichen Wunsch gilt der Schutz erst NACH den Pruefungen (planEditTool.ts). Wer an
+        // einer abgemachten Einheit nur Worte aendert, stellt die Abmachung nicht neu zur Pruefung.
+        pinned: op.vereinbart === true || (neu.weg[0]?.pinned === true && nurWorte(neu.geaendert)),
       });
       nachtrag(date);
     }
@@ -227,9 +269,11 @@ export function skelettNach(skelett: TrainingSkeleton | null, ops: readonly Plan
 
 // ── WAS BRICHT DIE AENDERUNG NEU? ───────────────────────────────────────────
 
+const MIT_ZIELTAG: ReadonlySet<string> = new Set(["move", "swap", "edit"]);
+
 /** Die Tage, die ein Aufruf beruehrt. */
 export const beruehrteTage = (ops: readonly PlanOperation[]): Set<string> =>
-  new Set(ops.flatMap((o) => (o.action === "mark" ? [] : [o.date?.trim(), o.action === "move" ? o.toDate?.trim() : undefined])).filter((d): d is string => !!d));
+  new Set(ops.flatMap((o) => (o.action === "mark" ? [] : [o.date?.trim(), MIT_ZIELTAG.has(o.action ?? "") ? o.toDate?.trim() : undefined])).filter((d): d is string => !!d));
 
 const tageDesBefunds = (b: Befund): string[] =>
   [b.datum, b.abstand?.vor, b.abstand?.nach, b.kraftAbstand?.datum, b.kraftAbstand?.reizDatum, b.vortag].filter((d): d is string => !!d);
@@ -350,6 +394,15 @@ export function entscheide(neu: readonly Befund[], ops: readonly PlanOperation[]
  */
 export function abmachungenImWeg(zeilen: readonly PlanZeile[], op: PlanOperation): PlanZeile[] {
   if (quelleDerOperation(op) !== "coach" || !op.date) return [];
+  if (op.action === "swap") {
+    const t = tauschZiele(zeilen, op);
+    return "fehlt" in t ? [] : t.ziele.map((x) => x.zeile).filter((z) => z.pinned);
+  }
+  if (op.action === "edit") {
+    const a = aufgeloest(op, zeilen.filter((z) => z.date === op.date));
+    const z = "fehlt" in a ? null : (a.weg[0] ?? quelleDerVerschiebung(zeilen, a.op));
+    return z?.pinned ? [z] : [];
+  }
   // Auch ein abgemachter Ruhetag: abgesagt heisst abgesagt.
   const amTag = zeilen.filter((z) => z.date === op.date && z.pinned);
   if (op.action === "clear") return amTag.filter((z) => !op.slot || slotVon(z) === op.slot);
@@ -370,7 +423,8 @@ const aufFuenf = (min: number) => Math.round(min / 5) * 5;
 /**
  * Was stattdessen ginge, vom Code durchgerechnet: jede Variante lief durch denselben Validator und
  * bricht nichts. Nur fuer eine einzelne Einheit — bei mehreren waere jede Kombination geraten.
- *   A) dieselbe Einheit am naechstgelegenen freien Tag der Woche,
+ *   A) dieselbe Einheit am naechstgelegenen freien Tag der Woche (nicht, wenn er nur eine stehende
+ *      anpasst: sie staende dann an zwei Tagen),
  *   B) am gewuenschten Tag kuerzer (Umfang) oder locker (harte Einheit).
  */
 export function varianten(a: {
@@ -397,7 +451,9 @@ export function varianten(a: {
     .filter((d) => d !== ziel && d !== op.date && d >= a.heute)
     .filter((d) => a.zeilen.filter((z) => z.date === d).every((z) => z.sessionTyp === "ruhe" && !z.pinned))
     .sort((x, y) => Math.abs(Date.parse(x) - Date.parse(ziel)) - Math.abs(Date.parse(y) - Date.parse(ziel)) || x.localeCompare(y));
-  const tag = frei.find((d) => a.gehtDurch([...rest, op.action === "move" ? { ...op, toDate: d } : { ...op, date: d }]));
+  const stehende = op.action === "set" ? aufgeloest(op, a.zeilen.filter((z) => z.date === ziel)) : null;
+  const nurAngepasst = stehende != null && !("fehlt" in stehende) && stehende.geaendert != null;
+  const tag = nurAngepasst ? undefined : frei.find((d) => a.gehtDurch([...rest, op.action === "move" ? { ...op, toDate: d } : { ...op, date: d }]));
   if (tag) out.push(`«${titel}» am ${tagText(tag)} statt am ${tagText(ziel)}`);
 
   // Was am gewuenschten Tag stehen koennte, als eigene Zeile (auch aus einer Verschiebung).

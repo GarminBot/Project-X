@@ -110,9 +110,9 @@ const alsTag = (w: Zeile): NormalisierbarerTag => ({
 });
 
 /**
- * Die Regeln in einem GESPEICHERTEN Plan durchsetzen, ohne Modell. `nurTage`: nur Verstoesse, die
- * diese Tage beruehren (das Edit-Werkzeug raeumt hinter der eigenen Aenderung auf, nicht den
- * ganzen Plan). Die Fahrtag-Regel der MX-Athleten setzt streicheKraftAmFahrtagImPlan durch.
+ * Die Regeln in einem GESPEICHERTEN Plan durchsetzen, ohne Modell. `nurTage`: nur an diesen Tagen
+ * (das Edit-Werkzeug raeumt hinter der eigenen Aenderung auf). Steht der Verstoss am Nachbartag,
+ * aendert es dort nichts: der Coach nennt ihn und wartet auf ein Ja (R-148). Die Fahrtag-Regel der MX-Athleten setzt streicheKraftAmFahrtagImPlan durch.
  */
 export async function setzeRegelnImPlanDurch(userId: string, heute: string, nurTage?: readonly string[]): Promise<string[]> {
   const stand = await ladeRegelStand(userId, heute);
@@ -120,7 +120,7 @@ export async function setzeRegelnImPlanDurch(userId: string, heute: string, nurT
   if (!stand || regeln.length === 0) return [];
   const [rows, termine] = await Promise.all([getPlannedWorkouts(userId), ladeGemeinsameTermine(userId, heute, shiftIsoDate(heute, 20))]);
   const terminTage = new Set(aktiveTerminTage(termine));
-  const nah = nurTage ? new Set(nurTage.flatMap((d) => [shiftIsoDate(d, -1), d, shiftIsoDate(d, 1)])) : null;
+  const nah = nurTage ? new Set(nurTage) : null;
   const sicht = rows.filter((w) => w.herkunft !== "standard" && w.date >= shiftIsoDate(heute, -1));
   const zeilen = sicht.map((w) => ({
     ...alsZeile(w),

@@ -219,7 +219,7 @@ test("Ein Netz der Nacht bricht keine Abmachung: gegen sie setzt es aus, daneben
 
 test("Kein Schreibzugriff auf planned_workouts am Protokoll vorbei", () => {
   const repo = readFileSync(new URL("../lib/repo.ts", import.meta.url), "utf8");
-  for (const [name, bis] of [["deletePlannedWorkoutByDate", 700], ["verschiebePlannedWorkout", 900], ["setPlannedWorkout", 400], ["replacePlannedWorkouts", 400], ["saeeStandardZeilen", 3500], ["verwerfeStandardZeilen", 500], ["korrigierePlanStruktur", 500]]) {
+  for (const [name, bis] of [["deletePlannedWorkoutByDate", 700], ["verschiebePlannedWorkout", 900], ["tauschePlannedWorkouts", 400], ["setPlannedWorkout", 400], ["replacePlannedWorkouts", 400], ["saeeStandardZeilen", 3500], ["verwerfeStandardZeilen", 500], ["korrigierePlanStruktur", 500]]) {
     const i = repo.indexOf(`export async function ${name}(`);
     assert.ok(i > 0 && repo.slice(i, i + bis).includes("imPlanProtokoll("), name);
   }

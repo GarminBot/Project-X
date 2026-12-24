@@ -123,14 +123,14 @@ export const PERFORMANCE_TOOL: Anthropic.Tool = {
       geraet: {
         type: "object",
         description:
-          "Auf seine Aussage: was ein Geraet zeigt. Sagt er, ein Geraet zeige weniger oder mehr als sein Leistungsmesser ('auf der Rolle 20 Watt weniger'), gehoert das HIERHIN als versatzProzent, NIE als neue ftpWatts. Sagt er, er sehe keine Watt oder kein Tempo ('ich habe keinen Leistungsmesser'), setz misst ohne diese Groesse.",
+          "Auf seine Aussage: was ein Geraet zeigt. Sagt er, ein Geraet zeige weniger oder mehr als sein Leistungsmesser ('auf der Rolle 20 Watt weniger'), gehoert das HIERHIN als versatzProzent, NIE als neue ftpWatts. Sagt er, er sehe keine Watt oder kein Tempo ('ich habe keinen Leistungsmesser'), setz misst ohne diese Groesse. Sagt er, sein Geraet zeige ihm die Tritt- oder Schrittfrequenz, setz misst: ['kadenz'] (was schon festgehalten ist, bleibt): erst dann steht im Plan eine Zahl dazu.",
         properties: {
           sport: { type: "string", enum: ["rad", "lauf"] },
           name: { type: "string", description: "Wie er das Geraet nennt, kurz (z.B. 'Rolle', 'Spinningbike')." },
           ort: { type: "string", enum: ["drinnen", "draussen"] },
           misst: {
             type: "array",
-            items: { type: "string", enum: ["watt", "tempo", "puls_brustgurt", "puls_handgelenk", "nichts"] },
+            items: { type: "string", enum: ["watt", "tempo", "puls_brustgurt", "puls_handgelenk", "kadenz", "nichts"] },
             description: "ALLES, was er an diesem Geraet sieht.",
           },
           versatzProzent: {

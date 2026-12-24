@@ -39,6 +39,41 @@ const ZONE = "Europe/Zurich";
 /** Ein Zeitpunkt in Zuerich (Winterzeit, UTC+1). */
 const zuerich = (iso) => new Date(`${iso}+01:00`);
 
+// Vor dem ersten Test: ein `after` der obersten Ebene laeuft sonst schon, waehrend die Datei noch auf einen
+// Import wartet — dann ist der Netz-Ersatz weg und der Aufruf geht ins echte Netz.
+const konten = [];
+let db, users, athleteProfiles, activities, connections, coachMessages, eq, and;
+if (LOKAL) {
+  ({ db } = await import("../db/index.ts"));
+  ({ users, athleteProfiles, activities, connections, coachMessages } = await import("../db/schema.ts"));
+  ({ eq, and } = await import("drizzle-orm"));
+}
+
+const echtesFetch = globalThis.fetch;
+const modellAnfragen = [];
+let modellText = "";
+globalThis.fetch = async (url, init) => {
+  const u = String(url);
+  const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
+  if (u.includes("openrouter.ai")) {
+    modellAnfragen.push(String(init?.body ?? ""));
+    const body = JSON.parse(init?.body ?? "{}");
+    return json({
+      model: body.model,
+      provider: "TestProvider",
+      choices: [{ message: { content: modellText }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 100, completion_tokens: 50 },
+    });
+  }
+  if (u.startsWith("https://api.telegram.org/")) return json({ ok: true, result: { message_id: 1 } });
+  return json({ error: "im Test gesperrt" }, 503);
+};
+after(async () => {
+  globalThis.fetch = echtesFetch;
+  if (!LOKAL) return;
+  for (const id of konten) await db.delete(users).where(eq(users.id, id));
+});
+
 // ── WIE LANGE IST DIE EINHEIT HER? (rein, feste Zeiten) ────────────────────
 
 test("der Fall vom 20.12.: Einheit am spaeten Abend, Sync um 23:10 — gerade vorbei, kein Satz", () => {
@@ -129,39 +164,6 @@ test("die Einstellung 'aus' bleibt der genannte Grund, auch bei einer alten Einh
 });
 
 // ── DER GANZE WEG GEGEN DIE LOKALE DATENBANK ───────────────────────────────
-
-const konten = [];
-let db, users, athleteProfiles, activities, connections, coachMessages, eq, and;
-if (LOKAL) {
-  ({ db } = await import("../db/index.ts"));
-  ({ users, athleteProfiles, activities, connections, coachMessages } = await import("../db/schema.ts"));
-  ({ eq, and } = await import("drizzle-orm"));
-}
-
-const echtesFetch = globalThis.fetch;
-const modellAnfragen = [];
-let modellText = "";
-globalThis.fetch = async (url, init) => {
-  const u = String(url);
-  const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
-  if (u.includes("openrouter.ai")) {
-    modellAnfragen.push(String(init?.body ?? ""));
-    const body = JSON.parse(init?.body ?? "{}");
-    return json({
-      model: body.model,
-      provider: "TestProvider",
-      choices: [{ message: { content: modellText }, finish_reason: "stop" }],
-      usage: { prompt_tokens: 100, completion_tokens: 50 },
-    });
-  }
-  if (u.startsWith("https://api.telegram.org/")) return json({ ok: true, result: { message_id: 1 } });
-  return json({ error: "im Test gesperrt" }, 503);
-};
-after(async () => {
-  globalThis.fetch = echtesFetch;
-  if (!LOKAL) return;
-  for (const id of konten) await db.delete(users).where(eq(users.id, id));
-});
 
 function ortszeit(d, zone) {
   const teile = new Intl.DateTimeFormat("en-CA", {

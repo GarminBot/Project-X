@@ -343,6 +343,9 @@ export async function fetchGarminActivityDetail(
       "averageRunningCadenceInStepsPerMinute",
       "averageBikingCadenceInRevPerMinute",
       "averageSwimCadenceInStrokesPerMinute",
+      // Vermutung, am 24.12.2026 ohne Zugang nicht pruefbar: die Uebersicht einer Einheit nennt sie wohl kuerzer als die Liste.
+      "averageRunCadence",
+      "averageBikeCadence",
       "averageCadence",
     ]);
     if (kadenz != null && kadenz > 0) detail.trittfrequenz = Math.round(kadenz);

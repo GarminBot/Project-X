@@ -41,14 +41,14 @@ import { listeAusEingabe } from "./werkzeugListe";
 import { ladeKrankheitsLage } from "./krankheitLaden";
 import { bausteinVerstoss, normalisiereBeschwerden, sperreAus, sperrVerstoss, type Sperre } from "./beschwerden";
 import { krankheitsVerstoss } from "./krankheitSperre";
-import { abmachungenImWeg, genanntText, quelleDerOperation, quelleDerVerschiebung, wiederholungsEintraege } from "./planAenderung";
+import { abmachungenImWeg, genanntText, quelleDerOperation, quelleDerVerschiebung, wiederholungsEintraege, type PlanZeile } from "./planAenderung";
+import { aufgeloest, imWegText, nenne, ordneOperationen, platzFuerVerschiebung, steht, tauschZiele, uhrzeitAmPlatz, verlangtTausch } from "./planTausch";
 import { mitPlanProtokoll, vermerkeKonflikt } from "./planProtokoll";
 import {
-  deletePlannedWorkoutByDate,
+  deletePlannedWorkoutsById,
   getAthleteProfile,
   getCoachMessages,
   getGarminAutoPush,
-  getPlannedWorkoutByDate,
   getPlannedWorkoutsByDate,
   getRaces,
   getRennserien,
@@ -58,6 +58,7 @@ import {
   setPlannedWorkout,
   pinPlannedWorkoutsForDate,
   schuetzePlannedWorkout,
+  tauschePlannedWorkouts,
   unpinPlannedWorkoutsForDate,
   verschiebePlannedWorkout,
 } from "./repo";
@@ -70,6 +71,8 @@ import { arbeitMinFuer, reizArtDesTyps } from "./reiz";
 import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA } from "./watchStepSchema";
 import type { RegelStand } from "./festeRegelnNetz";
 import { zitatBelegt, type RegelZeile } from "./festeRegelnPruefung";
+import { umfangsWaechter } from "./umfangPruefung";
+import { nenntKadenz } from "./kadenz";
 
 /**
  * So viele Tage voraus gilt ein im Gespraech gesetzter Tag als abgemacht, wenn das Modell nichts
@@ -88,14 +91,18 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
     "Standard-Werkzeug fuer JEDE Plan-Aenderung, sofort wirksam. Beliebig viele Tage in einem Aufruf. " +
     "WANN WELCHE AKTION: 'move' fuer Uhrzeit, Tagesabschnitt oder anderen Tag — also \"leg das Training auf den Abend\", " +
     "\"mach 16 Uhr\", \"schieb den Longrun auf Sonntag\": die Einheit bleibt mit Titel, Dauer und Uhr-Tauglichkeit erhalten. " +
-    "'set' NUR, wenn an dem Tag inhaltlich etwas anderes stehen soll (andere Einheit, anderer Umfang) — es ueberschreibt alles " +
+    "'swap', wenn zwei Tage oder zwei Einheiten die Plaetze tauschen (\"tausch Dienstag und Donnerstag\"): beide bleiben Wort fuer Wort, tipp sie nie neu. " +
+    "'edit' fuer einzelne Angaben einer bestehenden Einheit (kuerzer, andere Zielgroesse, neue Beschreibung): nur die mitgegebenen Felder aendern sich, der Rest bleibt. " +
+    "'set' NUR, wenn an dem Tag eine ANDERE Einheit stehen soll — es ueberschreibt alles " +
     "und braucht deshalb title und detail; bei 'set' watchEligible+watchSport mitgeben, sonst faellt die Einheit von der Uhr. " +
+    "NUR WAS ER VERLANGT HAT: aendere die Einheit und die Felder, um die es ihm geht, sonst nichts. Braucht es wegen einer Regel eine Aenderung an einem ANDEREN Tag, nenn sie ihm und warte auf sein Ja. " +
+    "Steht am Ziel schon etwas, wird nichts still geloescht: das Ergebnis nennt dann die genauen Aufrufe. " +
     "FESTE REGELN des Athleten (Wochenskelett) und bei Motocross 'keine Kraft am Fahrtag, auch nicht nach dem Fahren' prueft der Code: eine Einheit, die sie bricht, wird NICHT gesetzt. " +
     "Der Code prueft jede Aenderung VOR dem Speichern an der ganzen Woche. Bricht sie eine Grenze, ist NICHTS gespeichert: nenn ihm den Konflikt mit den Werten aus dem Ergebnis und hoechstens zwei Varianten, und warte auf seine Wahl. " +
-    "'mark' nur fuer vergangene Tage (erledigt/ausgefallen/teilweise mit Grund) — sonst zaehlt jede Bewegung an dem Tag als erledigt. 'set'/'clear'/'move' sind fuer die Vergangenheit gesperrt. " +
+    "'mark' nur fuer vergangene Tage (erledigt/ausgefallen/teilweise mit Grund) — sonst zaehlt jede Bewegung an dem Tag als erledigt. Alles andere ist fuer die Vergangenheit gesperrt. " +
     "REGELN (Referenzdokument): harte Einheiten nie an aufeinanderfolgenden Tagen; nach einer harten Einheit 48h bis zur naechsten harten; " +
     "zwei Einheiten am selben Tag nur mit slot am/pm und mind. 6h Abstand, Prioritaets-Einheit zuerst, nie fuer Einsteiger; " +
-    "ein verschobener Longrun verdraengt keine Schluesseleinheit, sondern tauscht mit einer lockeren; " +
+    "ein verschobener Longrun verdraengt keine Schluesseleinheit, sondern tauscht mit einer lockeren ('swap'); " +
     "Wochenvolumen hoechstens +10% gegenueber der Vorwoche. Bist du unsicher, hol den Abschnitt mit consult_framework.",
   input_schema: {
     type: "object",
@@ -108,31 +115,31 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
           properties: {
             action: {
               type: "string",
-              enum: ["set", "clear", "mark", "move", "pin", "unpin"],
+              enum: ["set", "edit", "clear", "mark", "move", "swap", "pin", "unpin"],
               description:
-                "pin = eine bestehende Einheit so festhalten, wie sie dasteht ('lass den Donnerstag so', 'der Lauf bleibt') — nur damit uebersteht sie jede Neuplanung, dein Satz allein tut es nicht; move = bestehende Einheit auf andere Zeit/Tagesabschnitt/Datum legen (nichts geht verloren), set = Tag inhaltlich neu belegen, clear = Tag leeren, mark = vergangenen Tag bewerten, unpin = eine fruehere Vereinbarung wieder freigeben.",
+                "pin = eine bestehende Einheit so festhalten, wie sie dasteht ('lass den Donnerstag so', 'der Lauf bleibt') — nur damit uebersteht sie jede Neuplanung, dein Satz allein tut es nicht; move = bestehende Einheit auf andere Zeit/Tagesabschnitt/Datum legen (nichts geht verloren), swap = zwei Tage oder zwei Einheiten tauschen die Plaetze, edit = einzelne Felder einer bestehenden Einheit aendern, set = Tag inhaltlich neu belegen, clear = Tag leeren, mark = vergangenen Tag bewerten, unpin = eine fruehere Vereinbarung wieder freigeben.",
             },
-            date: { type: "string", description: "YYYY-MM-DD. Bei move: wo die Einheit JETZT steht." },
+            date: { type: "string", description: "YYYY-MM-DD. Bei move: wo die Einheit JETZT steht. Bei swap: der eine Tag." },
             toDate: {
               type: "string",
-              description: "Nur bei move: neues Datum (YYYY-MM-DD). Weglassen, wenn die Einheit am selben Tag bleibt.",
+              description: "Bei move: neues Datum (YYYY-MM-DD), weglassen, wenn die Einheit am selben Tag bleibt. Bei swap: der andere Tag (derselbe wie date tauscht Morgen und Abend).",
             },
             toSlot: {
               type: "string",
               enum: ["am", "ganztags", "pm"],
               description:
-                "Nur bei move: neuer Tagesabschnitt. \"leg es auf den Abend\" ohne feste Uhrzeit = toSlot 'pm'. 'ganztags' nimmt eine Festlegung wieder zurueck.",
+                "Bei move: neuer Tagesabschnitt. \"leg es auf den Abend\" ohne feste Uhrzeit = toSlot 'pm'. 'ganztags' nimmt eine Festlegung wieder zurueck. Bei swap: welche Einheit am Tag toDate gemeint ist, wenn dort zwei stehen.",
             },
             slot: {
               type: "string",
               enum: ["am", "pm"],
               description:
-                "Welche Einheit gemeint ist, wenn an dem Tag ZWEI stehen (8.4). Bei einer Einheit weglassen. Fuer 'setz die Einheit auf den Abend' NICHT dieses Feld nehmen, sondern move mit toSlot. Doppeltag-Regeln: 6-8 h Abstand, die haertere zuerst, Ausdauer morgens und Kraft abends. Nicht fuer Einsteiger.",
+                "Welche Einheit gemeint ist, wenn an dem Tag ZWEI stehen (8.4), bei swap die am Tag date. Bei einer Einheit weglassen. Fuer 'setz die Einheit auf den Abend' NICHT dieses Feld nehmen, sondern move mit toSlot. Doppeltag-Regeln: 6-8 h Abstand, die haertere zuerst, Ausdauer morgens und Kraft abends. Nicht fuer Einsteiger.",
             },
             vereinbart: {
               type: "boolean",
               description:
-                "Gegen Neuplanung geschuetzt ist, was ihr im Gespraech abmacht: set, move und clear gelten ohne Angabe als vereinbart (set bis 14 Tage voraus, spaetere Tage nur mit true, wenn er GENAU DIESEN Tag so wollte). false NUR bei einem Umbau, den du ohne seinen Wunsch und ohne seine Zustimmung machst — dann darf die naechste Planung den Tag aendern.",
+                "Gegen Neuplanung geschuetzt ist, was ihr im Gespraech abmacht: set, edit, move, swap und clear gelten ohne Angabe als vereinbart (set und edit bis 14 Tage voraus, spaetere Tage nur mit true, wenn er GENAU DIESEN Tag so wollte). false NUR bei einem Umbau, den du ohne seinen Wunsch und ohne seine Zustimmung machst — dann darf die naechste Planung den Tag aendern.",
             },
             fixFaelltAus: {
               type: "boolean",
@@ -142,29 +149,29 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
             aufWunsch: {
               type: "string",
               description:
-                "Bei set, move und clear, und NUR nachdem das Werkzeug die Aenderung abgelehnt hat und der Athlet sie danach ausdruecklich trotzdem will: seine Worte dazu, woertlich aus dem Chat kopiert. Der Code vergleicht sie mit seinen Nachrichten. Nie selbst formulieren, nie vorsorglich mitgeben. Eine Sperre wegen Krankheit oder Beschwerde hebt auch sein Wunsch nicht auf.",
+                "Bei set, edit, move, swap und clear, und NUR nachdem das Werkzeug die Aenderung abgelehnt hat und der Athlet sie danach ausdruecklich trotzdem will: seine Worte dazu, woertlich aus dem Chat kopiert. Der Code vergleicht sie mit seinen Nachrichten. Nie selbst formulieren, nie vorsorglich mitgeben. Eine Sperre wegen Krankheit oder Beschwerde hebt auch sein Wunsch nicht auf.",
             },
             jedeWoche: {
               type: "boolean",
               description:
                 "PFLICHT bei jeder Wiederholung: sagt der Athlet \"jeden Mittwoch\", \"immer freitags frei\", \"woechentlich\" oder \"ab jetzt jede Woche\", setze true. Der Wochentag wird dann als DAUERHAFTE Struktur gespeichert und gilt in JEDER kuenftigen Woche — nicht nur an diesem einen Datum. Ohne dieses Flag ist die Aenderung nach dem aktuellen Planungsfenster wieder weg.",
             },
-            title: { type: "string", description: "Kurztitel, nur bei set." },
+            title: { type: "string", description: "Kurztitel, bei set und edit." },
             detail: {
               type: "string",
               description:
-                "Nur bei set: die Ausfuehrung DIESER Einheit (Aufbau, Umfang, Intensitaet, Technik). Keine Begruendung, kein Bezug auf andere Tage oder Einheiten ('vor der Schwelle morgen', 'nach dem Longrun'), kein Tagesabschnitt — solche Saetze werden falsch, sobald sich ein anderer Tag bewegt, und der Code streicht sie.",
+                "Bei set und edit: die Ausfuehrung DIESER Einheit, vollstaendig (Aufbau, Umfang, Intensitaet, Technik). Keine Begruendung, kein Bezug auf andere Tage oder Einheiten ('vor der Schwelle morgen', 'nach dem Longrun'), kein Tagesabschnitt — solche Saetze werden falsch, sobald sich ein anderer Tag bewegt, und der Code streicht sie.",
             },
-            durationMin: { type: "integer", description: "Dauer in Minuten, nur bei set. Ruhetag = 0." },
+            durationMin: { type: "integer", description: "Dauer in Minuten, bei set und edit. Ruhetag = 0." },
             arbeitMin: {
               type: "integer",
               description:
-                "PFLICHT bei set mit sessionTyp hit oder schwelle: die ECHTE Arbeitszeit im Zielband in Minuten, ohne Pausen, Ein- und Auslaufen (5x6 Min Schwelle = 30, 3x13x30/15 s = 20). Ein Schwellenreiz zaehlt erst ab 15, ein VO2max-Reiz ab 12 Minuten. Bei anderen Typen weglassen.",
+                "PFLICHT bei set mit sessionTyp hit oder schwelle, und bei edit, wenn sich der Aufbau aendert: die ECHTE Arbeitszeit im Zielband in Minuten, ohne Pausen, Ein- und Auslaufen (5x6 Min Schwelle = 30, 3x13x30/15 s = 20). Ein Schwellenreiz zaehlt erst ab 15, ein VO2max-Reiz ab 12 Minuten. Bei anderen Typen weglassen.",
             },
             startTime: {
               type: "string",
               description:
-                "Startzeit als \"HH:MM\" in Ortszeit — bei set und bei move. Nennt der Athlet eine Zeit (\"mach 16 Uhr\", \"ich laufe um 18:30\"), traeg sie ein. Ohne genannte Zeit weglassen: dann steht die Einheit unter ihrem Tagesabschnitt, und die App behauptet keine Genauigkeit, die es nicht gibt. Bei move loescht \"\" eine frueher gesetzte Zeit wieder.",
+                "Startzeit als \"HH:MM\" in Ortszeit — bei set, edit und move. Nennt der Athlet eine Zeit (\"mach 16 Uhr\", \"ich laufe um 18:30\"), traeg sie ein. Ohne genannte Zeit weglassen: dann steht die Einheit unter ihrem Tagesabschnitt, und die App behauptet keine Genauigkeit, die es nicht gibt. Bei move loescht \"\" eine frueher gesetzte Zeit wieder.",
             },
             outcome: {
               type: "string",
@@ -178,7 +185,7 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
               type: "string",
               enum: SESSION_TYPEN,
               description:
-                "Nur bei set. Steuert, wie stark die Einheit bei schlechten Erholungswerten zurueckgenommen wird. Ohne Angabe aus dem Titel geraten.",
+                "Nur bei set und edit. Steuert, wie stark die Einheit bei schlechten Erholungswerten zurueckgenommen wird. Ohne Angabe aus dem Titel geraten.",
             },
           },
           required: ["action", "date"],
@@ -191,7 +198,7 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
 };
 
 type Operation = {
-  action?: "set" | "clear" | "mark" | "move" | "pin" | "unpin";
+  action?: "set" | "edit" | "clear" | "mark" | "move" | "swap" | "pin" | "unpin";
   date?: string;
   toDate?: string;
   toSlot?: "am" | "ganztags" | "pm";
@@ -241,9 +248,36 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   );
 }
 
-async function fuehreAus(userId: string, operations: Operation[], athletenText?: string): Promise<string> {
+/**
+ * Was nach einer Aenderung nicht mehr passt (R-148): bis zum 24.12.2026 hiess es «korrigier das in
+ * DIESER Antwort», und aus einer Bitte zu einem Tag wurden Aenderungen an dreien.
+ */
+const FOLGE =
+  "Laesst es sich an der Einheit richten, die du eben geaendert hast, tu das in DIESER Antwort. Braucht es dafuer eine Aenderung an einem ANDEREN Tag, aendere dort nichts: nenn sie ihm mit dem Grund und warte auf sein Ja.";
 
+const STEHT_NOCH = (titel: string) => `"${titel}" sollte von diesem Tag weg, hat aber keinen neuen Platz und bleibt stehen. Klär zuerst das, dann den Rest.`;
+
+/** Eine Zeile der Datenbank, wie Pruefung und Simulation sie lesen. */
+const alsZeile = (w: Awaited<ReturnType<typeof getPlannedWorkoutsByDate>>[number]) => ({ ...w, detail: w.detail ?? "", watchSport: w.watchPlan?.sport ?? null });
+const ladeTag = async (userId: string, datum: string) => (await getPlannedWorkoutsByDate(userId, datum)).map(alsZeile);
+
+async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: string): Promise<string> {
   const results: string[] = [];
+
+  // ── ZUERST ORDNEN (R-148, lib/planTausch.ts) ──────────────────────────────
+  //
+  // Die Reihenfolge im Aufruf entschied bisher, was stehen blieb: zwei Verschiebungen ueber Kreuz
+  // verloren eine Einheit, und wer einen Tag zuerst neu belegte, ueberschrieb, was danach noch weg
+  // sollte. Pruefung und Schreiben arbeiten mit derselben geordneten Liste. Eine Uhrzeit, die keine
+  // ist («am Abend»), faellt vorher weg und wird genannt.
+  const lesbar = eingabe.map((op): Operation => {
+    if (op.startTime === undefined || (typeof op.startTime === "string" && (op.startTime.trim() === "" || startzeitAusSpalte(op.startTime) != null))) return op;
+    results.push(`${op.date}: "${op.startTime}" ist keine lesbare Uhrzeit (erwartet HH:MM) — Zeit nicht gesetzt.`);
+    return { ...op, startTime: undefined };
+  });
+  const tage = lesbar.length > 1 ? [...new Set(lesbar.flatMap((o) => [o.date?.trim(), o.toDate?.trim()]).filter((d): d is string => !!d && isValidIsoDate(d)))] : [];
+  const operations = ordneOperationen(lesbar, (await Promise.all(tage.map((d) => ladeTag(userId, d)))).flat(), verlangtTausch(athletenText));
+
   // Wird nach der Schleife ausgewertet: mindestens eine uhr-taugliche
   // Einheit im 7-Tage-Fenster gesetzt -> Auto-Push anstossen (falls aktiv).
   let uhrPushFaellig = false;
@@ -321,20 +355,34 @@ async function fuehreAus(userId: string, operations: Operation[], athletenText?:
   const gesundheitsSperre = async (op: Operation): Promise<string | null> => {
     const heute = todayIsoZurich();
     const date = op.date?.trim();
-    const ziel = op.action === "move" ? op.toDate?.trim() || date : date;
+    const ziel = op.action === "move" || op.action === "swap" ? op.toDate?.trim() || date : date;
     if (!date || !ziel || !isValidIsoDate(date) || !isValidIsoDate(ziel) || ziel < heute) return null;
-    let zeile: { date: string; title: string; detail: string; sessionTyp: SessionTyp; durationMin: number | null; watchSport: string | null };
-    if (op.action === "set" && op.title?.trim() && op.detail?.trim()) {
-      const [title, detail] = [op.title.trim(), op.detail.trim()];
-      zeile = { date, title, detail, sessionTyp: istSessionTyp(op.sessionTyp) ? op.sessionTyp : sessionTypAusText(title, detail), durationMin: op.durationMin ?? null, watchSport: op.watchSport ?? null };
+    // Was danach neu an einem Tag steht: die gesetzte oder angepasste Einheit, die verschobene, die getauschten.
+    let neu: { date: string; z: Pick<PlanZeile, "title" | "detail" | "sessionTyp" | "durationMin" | "watchSport"> }[] = [];
+    if (op.action === "set" || op.action === "edit") {
+      const a = aufgeloest(op, await ladeTag(userId, date));
+      const voll = "fehlt" in a ? op : a.op;
+      if (voll.action !== "move" && voll.title?.trim() && voll.detail?.trim()) neu = [{ date, z: { ...voll, title: voll.title.trim(), detail: voll.detail.trim() } }];
     } else if (op.action === "move" && ziel !== date) {
-      const q = quelleDerVerschiebung((await getPlannedWorkoutsByDate(userId, date)).map((w) => ({ ...w, detail: w.detail ?? "", watchSport: w.watchPlan?.sport ?? null })), op);
-      if (!q) return null;
-      zeile = { date: ziel, title: q.title, detail: q.detail, sessionTyp: istSessionTyp(q.sessionTyp) ? q.sessionTyp : sessionTypAusText(q.title, q.detail), durationMin: q.durationMin, watchSport: q.watchSport };
-    } else {
-      return null;
+      const q = quelleDerVerschiebung(await ladeTag(userId, date), op);
+      if (q) neu = [{ date: ziel, z: q }];
+    } else if (op.action === "swap" && ziel !== date) {
+      const t = tauschZiele((await Promise.all([ladeTag(userId, date), ladeTag(userId, ziel)])).flat(), op);
+      if (!("fehlt" in t)) neu = t.ziele.filter((x) => x.date !== x.zeile.date && steht(x.zeile)).map((x) => ({ date: x.date, z: x.zeile }));
     }
-    const kopf = op.action === "move" ? `Nichts verschoben ("${zeile.title}" vom ${date}): ` : `Nichts geändert für ${date}: `;
+    for (const n of neu) {
+      const gesperrt = await gesperrteEinheit(op, date, n.date, n.z);
+      if (gesperrt) return gesperrt;
+    }
+    return null;
+  };
+  const gesperrteEinheit = async (op: Operation, date: string, ziel: string, z: Pick<PlanZeile, "title" | "detail" | "sessionTyp" | "durationMin" | "watchSport">): Promise<string | null> => {
+    const heute = todayIsoZurich();
+    const zeile = { date: ziel, title: z.title, detail: z.detail, sessionTyp: istSessionTyp(z.sessionTyp) ? z.sessionTyp : sessionTypAusText(z.title, z.detail), durationMin: z.durationMin ?? null, watchSport: z.watchSport ?? null };
+    const kopf =
+      op.action === "move" ? `Nichts verschoben ("${zeile.title}" vom ${date}): `
+      : op.action === "swap" ? `Nichts geändert, kein Tausch ("${zeile.title}" käme auf den ${ziel}): `
+      : `Nichts geändert für ${date}: `;
     if (!sperreGeladen) {
       sperreGeladen = true;
       [sperreStand, krankheitStand] = await Promise.all([
@@ -364,13 +412,18 @@ async function fuehreAus(userId: string, operations: Operation[], athletenText?:
   // Kraft nach dem Fahren im Plan, obwohl die Abmachung im Kontext stand. Der Weg vorbei ist
   // sein ausdruecklicher Wunsch, woertlich zitiert und vom Code in seinen Nachrichten gefunden.
   let regelStand: RegelStand | null | undefined;
-  const regelSperre = async (op: Operation, neu: RegelZeile, weg: (w: { id: string; date: string; slot: string | null }) => boolean): Promise<string | null> => {
+  const alsRegel = (z: PlanZeile, date = z.date): RegelZeile => ({ date, title: z.title, detail: z.detail, sessionTyp: z.sessionTyp, durationMin: z.durationMin, arbeitMin: z.arbeitMin, watchSport: z.watchSport ?? null });
+  /** `vorher`: dieselbe Einheit vor der Anpassung. Was sie schon brach, haelt eine Aenderung an ihr nicht auf. */
+  const regelSperre = async (op: Operation, neu: RegelZeile, weg: ReadonlySet<string | null | undefined>, vorher?: RegelZeile): Promise<string | null> => {
     try {
       const netz = await import("./festeRegelnNetz");
       const heute = todayIsoZurich();
       if (regelStand === undefined) regelStand = await netz.ladeRegelStand(userId, heute);
       if (!regelStand) return null;
-      const verstoesse = await netz.regelVerstoesseVon(userId, heute, regelStand, neu, weg);
+      const stand = regelStand;
+      const von = (z: RegelZeile) => netz.regelVerstoesseVon(userId, heute, stand, z, (w) => weg.has(w.id));
+      const gebrochen = new Set(vorher ? (await von(vorher)).map((v) => v.regel.id) : []);
+      const verstoesse = (await von(neu)).filter((v) => !gebrochen.has(v.regel.id));
       if (verstoesse.length === 0) return null;
       if (op.aufWunsch) {
         const seine = (await getCoachMessages(userId, 2, 60).catch(() => [])).filter((m) => m.role === "user").map((m) => m.content);
@@ -395,9 +448,18 @@ async function fuehreAus(userId: string, operations: Operation[], athletenText?:
   // neu etwas, wird von diesem Aufruf nichts geschrieben: der Coach nennt den Konflikt und
   // hoechstens zwei Varianten. Rueckmeldungen zu vergangenen Tagen ('mark') laufen immer.
   // Was die Gesundheit sperrt, faellt vorher heraus und nennt seinen eigenen Weg (Stand nachfuehren).
+  // Davor faellt heraus, wonach er nicht gefragt hat (R-148, lib/engines/anfrageUmfang.ts).
+  const nichtGefragt = await umfangsWaechter(userId, athletenText);
+  const ueberDieBitteHinaus = async (op: Operation): Promise<string | null> => {
+    const [date, ziel] = [op.date?.trim(), op.toDate?.trim()];
+    if (!["set", "edit", "clear", "move", "swap"].includes(op.action ?? "") || !date || !isValidIsoDate(date)) return null;
+    const dort = [...(await ladeTag(userId, date)).filter((z) => !op.slot || (z.slot ?? "ganztags") === "ganztags" || z.slot === op.slot), ...(ziel && ziel !== date && isValidIsoDate(ziel) ? await ladeTag(userId, ziel) : [])];
+    const neu = op.title?.trim() ? [{ date, title: op.title, sessionTyp: op.sessionTyp, watchSport: op.watchSport }] : [];
+    return nichtGefragt({ date, toDate: ziel, einheiten: [...dort, ...neu], vomCoach: op.vereinbart === false, aufWunsch: op.aufWunsch });
+  };
   const erlaubt: Operation[] = [];
   for (const op of operations) {
-    const gesperrt = await gesundheitsSperre(op);
+    const gesperrt = (await ueberDieBitteHinaus(op)) ?? (await gesundheitsSperre(op));
     if (gesperrt) results.push(gesperrt);
     else erlaubt.push(op);
   }
@@ -405,8 +467,36 @@ async function fuehreAus(userId: string, operations: Operation[], athletenText?:
   const { ablehnung, genannt } = await pruefeAenderung(userId, erlaubt, todayIsoZurich(), athletenText);
   vermerkeKonflikt(genannt.map((b) => b.text));
   const schlange = erlaubt.filter((op) => !ablehnung || op.action === "mark").map((op) => ({ op, nochmal: false }));
+  /** Diese Tage hat ein 'clear' dieses Aufrufs geraeumt: der Ruhetag darauf haelt keine Verschiebung dorthin auf. */
+  const geraeumt = new Set<string>();
+  /**
+   * Einheiten, die weg sollten und noch dastehen (Zeilen-ID, Titel): kein 'set' oder 'clear' dieses
+   * Aufrufs nimmt sie mit. Sonst waere «schieb den Longrun auf Freitag, am Dienstag Mobility» am
+   * belegten Freitag gescheitert und der Longrun trotzdem weg.
+   */
+  const geblieben = new Map<string, string>();
+  /** Ein leer gewordener Tag ist frei, kein Loch (24.10.2026, siehe 'move'). */
+  const setzeRuhetag = (datum: string, vereinbart = false) =>
+    setPlannedWorkout(userId, datum, {
+      day: weekdayShortZurich(datum),
+      title: "Ruhetag",
+      // Nur, was fuer diesen Tag gilt: "auf den 27.11. verschoben" stimmte nach der
+      // naechsten Verschiebung nicht mehr (lib/nurAusfuehrung.ts).
+      detail: "Kein Training an diesem Tag.",
+      watchPlan: null,
+      sessionTyp: "ruhe",
+      durationMin: 0,
+      vereinbart,
+    });
   for (let i = 0; i < schlange.length; i++) {
-    const { op, nochmal } = schlange[i];
+    const { op: gewollt, nochmal } = schlange[i];
+    /** Nach den uebrigen noch einmal versuchen: dann ist der Platz vielleicht frei. False, wenn nichts mehr kommt. */
+    const spaeter = (): boolean => {
+      if (nochmal || i === schlange.length - 1) return false;
+      schlange.push({ op: gewollt, nochmal: true });
+      return true;
+    };
+    let op = gewollt;
     const date = op.date?.trim();
     if (!date) {
       results.push("Operation ohne Datum übersprungen.");
@@ -459,8 +549,13 @@ async function fuehreAus(userId: string, operations: Operation[], athletenText?:
       continue;
     }
 
-    // Eine Abmachung (Stufe 2) aendert der Coach nie von sich aus (Stufe 5): er fragt.
-    const abgemacht = abmachungenImWeg(await getPlannedWorkoutsByDate(userId, date).then((zs) => zs.map((z) => ({ ...z, detail: z.detail ?? "" }))), op);
+    const amTag = await ladeTag(userId, date);
+    const tauschTag = op.action === "swap" ? (op.toDate?.trim() ?? "") : "";
+    const beideTage = isValidIsoDate(tauschTag) && tauschTag !== date ? [...amTag, ...(await ladeTag(userId, tauschTag))] : amTag;
+
+    // Eine Abmachung (Stufe 2) aendert der Coach nie von sich aus (Stufe 5): er fragt. Der Ruhetag, den
+    // ein 'clear' dieses Aufrufs gerade hinterlassen hat, ist keine.
+    const abgemacht = abmachungenImWeg(beideTage.filter((z) => !(z.sessionTyp === "ruhe" && geraeumt.has(z.date))), op);
     if (abgemacht.length > 0) {
       results.push(
         `Nichts geändert für ${date}: ${abgemacht.map((z) => `"${z.title}"`).join(" und ")} ist mit ihm abgemacht. Von dir aus änderst du das nicht — nenn ihm den Grund mit den Werten und frag ihn.`,
@@ -473,7 +568,7 @@ async function fuehreAus(userId: string, operations: Operation[], athletenText?:
     // Dafuer gab es keinen Weg: der Coach sagte zu, und die naechste Neuplanung ueberschrieb den
     // Tag. Festhalten heisst: genau diese Zeile gilt als vereinbart, ihr Inhalt bleibt, wie er ist.
     if (op.action === "pin") {
-      const stehende = (await getPlannedWorkoutsByDate(userId, date)).filter((w) => w.sessionTyp !== "ruhe" && (!op.slot || w.slot === op.slot));
+      const stehende = amTag.filter((w) => w.sessionTyp !== "ruhe" && (!op.slot || w.slot === op.slot));
       if (stehende.length === 0) {
         results.push(`${date}: dort steht keine Einheit, die du festhalten koenntest — NICHTS festgehalten.`);
         continue;
@@ -498,6 +593,76 @@ async function fuehreAus(userId: string, operations: Operation[], athletenText?:
       continue;
     }
 
+    // ── WAS 'set' UND 'edit' WIRKLICH TREFFEN (lib/planTausch.ts, R-148) ──────
+    //
+    // Erst hier aufgeloest, weil eine fruehere Operation desselben Aufrufs den Tag veraendert haben
+    // kann: dieselbe Einheit mit neuen Angaben (dann kommt alles Ungenannte aus der Zeile), eine
+    // andere an ihrer Stelle, eine zweite daneben — oder etwas, das niemand verlangt hat.
+    const neu = op.action === "set" || op.action === "edit" ? aufgeloest(op, amTag) : null;
+    if (neu && "fehlt" in neu) {
+      results.push(`Nichts geändert für ${date}: ${neu.fehlt}.`);
+      continue;
+    }
+    if (neu) op = neu.op;
+    if (schlange.length > 1) {
+      const gesperrt = await gesundheitsSperre(op);
+      if (gesperrt) {
+        results.push(gesperrt);
+        continue;
+      }
+    }
+
+    // ── ZWEI TAGE TAUSCHEN (F-19) ────────────────────────────────────────────
+    //
+    // Dafuer gab es keinen Weg: das Modell tippte beide Tage neu oder verschob ueber Kreuz, und dabei
+    // ging Inhalt verloren. Hier wechseln die Zeilen nur ihren Platz, alle oder keine.
+    if (op.action === "swap") {
+      if (!isValidIsoDate(tauschTag)) {
+        results.push("Nichts geändert: 'swap' braucht date und toDate, die beiden Tage (YYYY-MM-DD).");
+        continue;
+      }
+      if (tauschTag < todayIsoZurich()) {
+        results.push(`Nichts geändert: ${tauschTag} liegt in der Vergangenheit, getauscht wird nur, was noch kommt.`);
+        continue;
+      }
+      const t = tauschZiele(beideTage, op);
+      if ("fehlt" in t) {
+        results.push(`Nichts geändert: ${t.fehlt}.`);
+        continue;
+      }
+      const wechselt = t.ziele.filter((x) => x.date !== x.zeile.date);
+      const beteiligt = new Set(t.ziele.map((x) => x.zeile.id));
+      let bruch: string | null = null;
+      for (const x of wechselt) if (steht(x.zeile)) bruch ??= await regelSperre(op, alsRegel(x.zeile, x.date), beteiligt);
+      if (bruch) {
+        for (const x of t.ziele) if (steht(x.zeile)) geblieben.set(x.zeile.id, x.zeile.title);
+        if (!spaeter()) results.push(`Nichts geändert, kein Tausch zwischen ${date} und ${tauschTag}: ${bruch}`);
+        continue;
+      }
+      for (const x of wechselt) await bestEffortRemoveFromWatch(userId, x.zeile);
+      try {
+        await tauschePlannedWorkouts(
+          userId,
+          t.ziele.map((x) => ({ id: x.zeile.id, vonDate: x.zeile.date, date: x.date, slot: x.slot, startTime: x.startTime, vereinbart: op.vereinbart !== false && steht(x.zeile) })),
+        );
+      } catch (err) {
+        console.error(`edit_planned_workouts: Tausch ${date}/${tauschTag} fuer ${userId} fehlgeschlagen:`, err);
+        results.push(`Nichts geändert: der Tausch zwischen ${date} und ${tauschTag} ging nicht durch, beide Tage stehen wie vorher. Versuch es noch einmal.`);
+        continue;
+      }
+      for (const x of t.ziele) geblieben.delete(x.zeile.id);
+      planGeaendert = true;
+      for (const d of new Set([date, tauschTag])) if ((await getPlannedWorkoutsByDate(userId, d)).length === 0) await setzeRuhetag(d);
+      if (wechselt.some((x) => x.zeile.watchPlan && x.date <= shiftIsoDate(todayIsoZurich(), 6))) uhrPushFaellig = true;
+      const jetztAm = (d: string) => nenne(t.ziele.filter((x) => x.date === d && steht(x.zeile)).map((x) => ({ ...x.zeile, slot: x.slot }))) || "ein Ruhetag";
+      results.push(
+        `Getauscht: am ${date} steht jetzt ${jetztAm(date)}${tauschTag === date ? "" : `, am ${tauschTag} ${jetztAm(tauschTag)}`}. Inhalt, Dauer und Uhr-Tauglichkeit bleiben unverändert${
+          wechselt.some((x) => x.zeile.watchPlan) ? " — der Uhr-Termin wird auf den neuen Tag nachgezogen" : ""
+        }.${op.vereinbart === false ? "" : " Damit vereinbart: Neuplanungen lassen das stehen."}`,
+      );
+      continue;
+    }
+
     // ── VERSCHIEBEN STATT NEU ERFINDEN ───────────────────────────────────────
     //
     // "leg das Training auf den Abend", "mach 16 Uhr", "schieb den Longrun auf
@@ -511,19 +676,18 @@ async function fuehreAus(userId: string, operations: Operation[], athletenText?:
     // Hier wird die Zeile bewegt, nicht ersetzt: Titel, Beschreibung, Dauer,
     // Session-Typ, Uhr-Plan, Vereinbarung und Garmin-IDs bleiben unangetastet.
     if (op.action === "move") {
-      const alle = await getPlannedWorkoutsByDate(userId, date);
-      if (alle.length === 0) {
+      if (amTag.length === 0) {
         results.push(`${date}: dort steht keine Einheit — nichts zu verschieben.`);
         continue;
       }
       // Bei einem AM/PM-Paar muss klar sein, welche gemeint ist. Zu raten
       // hiesse, mit gleicher Wahrscheinlichkeit die falsche zu verschieben.
-      const quelle = op.slot ? alle.find((w) => w.slot === op.slot) : alle.length === 1 ? alle[0] : null;
+      const quelle = quelleDerVerschiebung(amTag, op);
       if (!quelle) {
         results.push(
           op.slot
             ? `${date}: dort steht keine ${slotLabel(op.slot)}-Einheit.`
-            : `${date}: dort stehen zwei Einheiten (${alle.map((w) => slotLabel(w.slot) || "ganztags").join(", ")}) — sag mit slot, welche gemeint ist.`,
+            : `${date}: dort stehen zwei Einheiten (${amTag.map((w) => slotLabel(w.slot) || "ganztags").join(", ")}) — sag mit slot, welche gemeint ist.`,
         );
         continue;
       }
@@ -537,60 +701,38 @@ async function fuehreAus(userId: string, operations: Operation[], athletenText?:
         results.push(`${zielDatum} liegt in der Vergangenheit — dorthin wird nichts verschoben.`);
         continue;
       }
-      const zielSlot = op.toSlot ?? quelle.slot ?? "ganztags";
-      const startNeu =
-        op.startTime === undefined
-          ? undefined
-          : op.startTime.trim() === ""
-            ? null
-            : startzeitAusSpalte(op.startTime) != null
-              ? op.startTime
-              : undefined;
-      if (op.startTime !== undefined && startNeu === undefined) {
-        results.push(`${date}: "${op.startTime}" ist keine lesbare Uhrzeit (erwartet HH:MM) — Zeit nicht gesetzt.`);
+
+      // ── AM ZIEL FAELLT NICHTS STILL WEG (R-148) ────────────────────────────
+      //
+      // Bis zum 24.12.2026 loeschte eine Verschiebung, was am Ziel stand, ausser es war vereinbart:
+      // «schieb den Longrun auf Samstag» nahm das Vereinstraining vom Samstag mit. Ist dort kein
+      // Platz, bleibt alles, wie es ist, und das Ergebnis nennt die Aufrufe fuer Tausch und Paar.
+      const amZiel = (zielDatum === date ? amTag : await ladeTag(userId, zielDatum)).filter((w) => w.id !== quelle.id);
+      const platz = platzFuerVerschiebung(amZiel, quelle, op, geraeumt.has(zielDatum));
+      if ("imWeg" in platz) {
+        geblieben.set(quelle.id, quelle.title);
+        if (!spaeter()) results.push(`Nichts verschoben ("${quelle.title}" vom ${date}): ${imWegText(platz.imWeg, quelle, op)}`);
+        continue;
       }
+      const zielSlot = platz.slot;
+      // Ohne neue Uhrzeit bleibt die alte — solange sie in der Tageshaelfte liegt, in die es geht.
+      const startNeu =
+        op.startTime !== undefined ? op.startTime.trim() || null : uhrzeitAmPlatz(quelle.startTime, zielSlot) === (quelle.startTime ?? null) ? undefined : null;
       if (zielDatum === date && zielSlot === (quelle.slot ?? "ganztags") && startNeu === undefined) {
         results.push(`${date}: nichts zu verschieben — Tag, Tagesabschnitt und Uhrzeit bleiben gleich.`);
         continue;
       }
-
-      // 8.4 gilt auch hier: am Ziel darf nicht ein Ganztags- neben einem
-      // AM/PM-Eintrag stehen. Die Quelle selbst ist nie "kollidierend".
-      const amZiel = zielDatum === date ? alle : await getPlannedWorkoutsByDate(userId, zielDatum);
-      const kollidierend = amZiel.filter(
-        (w) =>
-          w.id !== quelle.id &&
-          (zielSlot === "ganztags" ? true : w.slot === "ganztags" || w.slot === zielSlot),
-      );
-      // Eine vereinbarte Einheit am Ziel wird nie still ueberschrieben (Audit 10.11.2026,
-      // S-1): sie ist eine Aussage des Athleten. Er soll den Tag erst freigeben (unpin)
-      // oder einen anderen waehlen.
-      const vereinbartAmZiel = kollidierend.find((w) => w.pinned);
-      if (vereinbartAmZiel) {
-        results.push(
-          `${zielDatum}: dort steht eine vereinbarte Einheit ("${vereinbartAmZiel.title}") — nichts verschoben. Gib den Tag zuerst mit unpin frei oder waehle einen anderen.`,
-        );
-        continue;
-      }
       if (zielDatum !== date) {
-
-        const bruch = await regelSperre(
-          op,
-          { date: zielDatum, title: quelle.title, detail: quelle.detail ?? "", sessionTyp: quelle.sessionTyp, durationMin: quelle.durationMin, arbeitMin: quelle.arbeitMin, watchSport: quelle.watchPlan?.sport ?? null },
-          (w) => w.id === quelle.id || kollidierend.some((x) => x.id === w.id),
-        );
+        const bruch = await regelSperre(op, alsRegel(quelle, zielDatum), new Set([quelle.id, ...platz.weg.map((w) => w.id)]));
         if (bruch) {
-          if (!nochmal && i < operations.length - 1) schlange.push({ op, nochmal: true });
-          else results.push(`Nichts verschoben ("${quelle.title}" vom ${date}): ${bruch}`);
+          geblieben.set(quelle.id, quelle.title);
+          if (!spaeter()) results.push(`Nichts verschoben ("${quelle.title}" vom ${date}): ${bruch}`);
           continue;
         }
       }
-      const verdraengt: string[] = [];
-      for (const w of kollidierend) {
-        await bestEffortRemoveFromWatch(userId, w);
-        await deletePlannedWorkoutByDate(userId, zielDatum, w.slot);
-        verdraengt.push(w.title);
-      }
+      for (const w of platz.weg) await bestEffortRemoveFromWatch(userId, w);
+      await deletePlannedWorkoutsById(userId, platz.weg.map((w) => w.id));
+      if (platz.weicht) await verschiebePlannedWorkout(userId, zielDatum, platz.weicht.zeile.slot ?? "ganztags", { slot: platz.weicht.slot });
 
       // Nur bei einem TAGESWECHSEL ist der Uhr-Termin falsch — Garmin plant auf
       // einen Tag, nicht auf eine Uhrzeit. Innerhalb desselben Tages bleibt er
@@ -611,6 +753,7 @@ async function fuehreAus(userId: string, operations: Operation[], athletenText?:
         results.push(`${date}: "${quelle.title}" liess sich nicht verschieben.`);
         continue;
       }
+      geblieben.delete(quelle.id);
       planGeaendert = true;
       if (quelle.watchPlan && zielDatum <= shiftIsoDate(todayIsoZurich(), 6)) uhrPushFaellig = true;
 
@@ -624,32 +767,19 @@ async function fuehreAus(userId: string, operations: Operation[], athletenText?:
       // planRefreshNeed stiesse fuer "schieb es auf morgen" einen vollen
       // Neuaufbau an. Ein Ruhetag sagt, was stimmt. Bewusst nicht vereinbart:
       // die naechste Neuplanung darf den Tag wieder belegen.
-      if (zielDatum !== date && date >= todayIsoZurich() && (await getPlannedWorkoutsByDate(userId, date)).length === 0) {
-        await setPlannedWorkout(userId, date, {
-          day: weekdayShortZurich(date),
-          title: "Ruhetag",
-          // Nur, was fuer diesen Tag gilt: "auf den 27.11. verschoben" stimmte nach der
-          // naechsten Verschiebung nicht mehr (lib/nurAusfuehrung.ts).
-          detail: "Kein Training an diesem Tag.",
-          watchPlan: null,
-          sessionTyp: "ruhe",
-          durationMin: 0,
-        });
-      }
+      if (zielDatum !== date && (await getPlannedWorkoutsByDate(userId, date)).length === 0) await setzeRuhetag(date);
 
       const wohin = [
         zielDatum !== date ? `auf ${zielDatum}` : null,
         zielSlot !== (quelle.slot ?? "ganztags") ? (slotLabel(zielSlot) ? `auf ${slotLabel(zielSlot)}` : "auf den ganzen Tag") : null,
-        startNeu === null ? "ohne feste Uhrzeit" : startNeu ? `auf ${startNeu} Uhr` : null,
+        startNeu === null ? `ohne feste Uhrzeit${op.startTime === undefined ? ` (${quelle.startTime} passt nicht zur neuen Tageshälfte)` : ""}` : startNeu ? `auf ${startNeu} Uhr` : null,
       ]
         .filter(Boolean)
         .join(", ");
       results.push(
         `${date}: "${quelle.title}" verschoben ${wohin}. Inhalt, Dauer und Uhr-Tauglichkeit bleiben unverändert${
           zielDatum !== date && quelle.watchPlan ? " — der Uhr-Termin wird auf den neuen Tag nachgezogen" : ""
-        }${op.vereinbart === false ? "" : " Der Tag ist damit vereinbart: Neuplanungen lassen ihn stehen."}${
-          verdraengt.length > 0 ? ` Am Ziel wurde dafuer geloescht: ${verdraengt.map((t) => `"${t}"`).join(", ")}.` : ""
-        }`,
+        }.${platz.weicht ? ` ${nenne([{ ...platz.weicht.zeile, slot: platz.weicht.slot }])} bleibt am selben Tag.` : ""}${op.vereinbart === false ? "" : " Der Tag ist damit vereinbart: Neuplanungen lassen ihn stehen."}`,
       );
       continue;
     }
@@ -658,14 +788,18 @@ async function fuehreAus(userId: string, operations: Operation[], athletenText?:
       // Ohne Slot wird der GANZE Tag geleert, mit Slot nur die eine Einheit —
       // sonst liesse sich von einem AM/PM-Paar die Abendeinheit nicht
       // streichen, ohne die Morgeneinheit mitzunehmen.
-      const alle = await getPlannedWorkoutsByDate(userId, date);
-      const betroffen = op.slot ? alle.filter((w) => w.slot === op.slot) : alle;
+      const betroffen = op.slot ? amTag.filter((w) => w.slot === op.slot) : amTag;
       if (betroffen.length === 0) {
         results.push(`${date}: nichts zu löschen, war bereits leer.`);
         continue;
       }
+      const blieb = betroffen.find((w) => geblieben.has(w.id));
+      if (blieb) {
+        if (!spaeter()) results.push(`Nichts geändert für ${date}: ${STEHT_NOCH(blieb.title)}`);
+        continue;
+      }
       for (const w of betroffen) await bestEffortRemoveFromWatch(userId, w);
-      await deletePlannedWorkoutByDate(userId, date, op.slot);
+      await deletePlannedWorkoutsById(userId, betroffen.map((w) => w.id));
       planGeaendert = true;
 
       // ── EIN GELEERTER TAG MUSS GELEERT BLEIBEN ────────────────────────────
@@ -689,32 +823,26 @@ async function fuehreAus(userId: string, operations: Operation[], athletenText?:
         // Nichts mehr da: ein vereinbarter Ruhetag ist eine Aussage, kein Loch.
         // Er steht damit auch sichtbar auf /plan, statt dass der Tag einfach
         // fehlt und niemand weiss, ob geplant oder vergessen.
-        await setPlannedWorkout(userId, date, {
-          day: weekdayShortZurich(date),
-          title: "Ruhetag",
-          detail: "Kein Training an diesem Tag.",
-          watchPlan: null,
-          sessionTyp: "ruhe",
-          durationMin: 0,
-          // Ausdrueckliche Streichung des Athleten — die Neuplanung darf den
-          // Tag nicht wieder befuellen. NICHT bei einer Aenderung, die der Coach von
-          // sich aus macht (vereinbart=false): "ein Tag, den du so aenderst, ist nie
-          // vereinbart" (lib/proaktivRunde.ts) — sonst ueberlebt ein ungefragter Ruhetag
-          // jede Neuplanung (Audit 10.11.2026, S-4).
-          vereinbart: op.vereinbart !== false,
-        });
+        //
+        // Ausdrueckliche Streichung des Athleten — die Neuplanung darf den
+        // Tag nicht wieder befuellen. NICHT bei einer Aenderung, die der Coach von
+        // sich aus macht (vereinbart=false): "ein Tag, den du so aenderst, ist nie
+        // vereinbart" (lib/proaktivRunde.ts) — sonst ueberlebt ein ungefragter Ruhetag
+        // jede Neuplanung (Audit 10.11.2026, S-4).
+        await setzeRuhetag(date, op.vereinbart !== false);
+        geraeumt.add(date);
       } else if (op.vereinbart !== false) {
         // Nur eine Einheit eines Doppeltags gestrichen: der Rest des Tages ist
         // damit ebenfalls seine Entscheidung und darf nicht umgebaut werden.
         await pinPlannedWorkoutsForDate(userId, date);
       }
       results.push(
-        `${date}: ${betroffen.map((w) => `"${w.title}"`).join(" und ")} gelöscht${restNachFix.length === 0 ? " (Tag steht jetzt als vereinbarter Ruhetag)" : ""}.`,
+        `${date}: ${betroffen.map((w) => `"${w.title}"`).join(" und ")} gelöscht${restNachFix.length > 0 ? "" : op.vereinbart === false ? " (Tag steht jetzt als Ruhetag)" : " (Tag steht jetzt als vereinbarter Ruhetag)"}.`,
       );
       continue;
     }
 
-    if (op.action === "set") {
+    if (op.action === "set" && neu) {
       if (!op.title?.trim() || !op.detail?.trim()) {
         results.push(`${date}: 'set' braucht title und detail — übersprungen.`);
         continue;
@@ -731,40 +859,35 @@ async function fuehreAus(userId: string, operations: Operation[], athletenText?:
         continue;
       }
 
-      const setSlot = op.slot ?? "ganztags";
+      const slot = op.slot ?? "ganztags";
       const bruch = await regelSperre(
         op,
         { date, title: op.title.trim(), detail: op.detail.trim(), sessionTyp: setTyp, durationMin: op.durationMin ?? null, arbeitMin: op.arbeitMin ?? null, watchSport: op.watchSport ?? null },
-        // Dieselbe Tageshaelfte wird ueberschrieben, Ganztag und Paar raeumen einander ab (unten).
-        (w) => w.date === date && (setSlot === "ganztags" || w.slot === "ganztags" || w.slot === setSlot),
+        new Set(neu.weg.map((w) => w.id)),
+        neu.geaendert ? alsRegel(neu.weg[0]) : undefined,
       );
       if (bruch) {
-        if (!nochmal && i < operations.length - 1) schlange.push({ op, nochmal: true });
-        else results.push(`Nichts geändert für ${date}: ${bruch}`);
+        if (!spaeter()) results.push(`Nichts geändert für ${date}: ${bruch}`);
         continue;
       }
-      // War an diesem Datum vorher etwas anderes gepusht, ist der Uhr-
-      // Eintrag jetzt inhaltlich falsch (anderer Tag-Inhalt) — best effort
-      // entfernen, BEVOR die Zeile überschrieben wird (danach wären
-      // garminWorkoutId/garminScheduleId nicht mehr auffindbar).
-      const slot = op.slot ?? "ganztags";
-      const existing = await getPlannedWorkoutByDate(userId, date, slot);
-      if (existing) await bestEffortRemoveFromWatch(userId, existing);
-
-      // 8.4: ein Tag hat entweder EINE Einheit ("ganztags") oder ein AM/PM-Paar
-      // — gemischt waere die Reihenfolge nicht mehr eindeutig, und genau daran
-      // haengt die Regel "die Prioritaets-Einheit zuerst am Tag". Wird also
-      // eine AM- oder PM-Einheit gesetzt, verschwindet eine vorhandene
-      // Ganztags-Einheit desselben Tages; und umgekehrt raeumt eine
-      // Ganztags-Einheit das Paar ab. Der Coach muss diese Regel nicht kennen,
-      // sie wird hier durchgesetzt.
-      const kollidierend = (await getPlannedWorkoutsByDate(userId, date)).filter((w) =>
-        slot === "ganztags" ? w.slot !== "ganztags" : w.slot === "ganztags",
-      );
-      for (const w of kollidierend) {
-        await bestEffortRemoveFromWatch(userId, w);
-        await deletePlannedWorkoutByDate(userId, date, w.slot);
+      const blieb = neu.weg.find((w) => geblieben.has(w.id));
+      if (blieb) {
+        if (!spaeter()) results.push(`Nichts geändert für ${date}: ${STEHT_NOCH(blieb.title)}`);
+        continue;
       }
+
+      // ── PLATZ MACHEN ───────────────────────────────────────────────────────
+      //
+      // 8.4: ein Tag hat entweder EINE Einheit ("ganztags") oder ein AM/PM-Paar — gemischt waere
+      // die Reihenfolge nicht mehr eindeutig, und genau daran haengt die Regel "die
+      // Prioritaets-Einheit zuerst am Tag". Was weicht und was weg ist, hat aufgeloest bestimmt.
+      // Was auf der Uhr lag, passt inhaltlich nicht mehr: entfernen, BEVOR die Zeile ueberschrieben
+      // ist, danach waeren garminWorkoutId und garminScheduleId nicht mehr auffindbar.
+      for (const w of neu.weg) await bestEffortRemoveFromWatch(userId, w);
+      if (neu.weicht) await verschiebePlannedWorkout(userId, date, neu.weicht.zeile.slot ?? "ganztags", { slot: neu.weicht.slot });
+      const jetzt = (w: { id: string; slot: string | null }) => (neu.weicht?.zeile.id === w.id ? neu.weicht.slot : (w.slot ?? "ganztags"));
+      // Die Zeile an derselben Stelle wird fortgeschrieben (id und Protokoll bleiben), der Rest geht.
+      await deletePlannedWorkoutsById(userId, neu.weg.filter((w) => jetzt(w) !== slot).map((w) => w.id));
 
       // Uhr-tauglich braucht nur noch die Sportart. Die Schrittfolge darf
       // mitgeliefert werden, MUSS aber nicht — fehlt sie, entsteht sie beim
@@ -788,9 +911,7 @@ async function fuehreAus(userId: string, operations: Operation[], athletenText?:
         title: op.title.trim(),
         detail: op.detail.trim(),
         slot,
-        // Nur uebernehmen, wenn als "HH:MM" lesbar — ein freier Text in
-        // dieser Spalte waere schlimmer als gar keine Uhrzeit.
-        startTime: startzeitAusSpalte(op.startTime) != null ? op.startTime : null,
+        startTime: op.startTime?.trim() || null,
         watchPlan: eligible ? { sport: op.watchSport!, steps } : null,
         // 16.1: der Typ entscheidet, wie stark diese Einheit gegatet wird.
         // Ohne Angabe aus dem Text ableiten statt null zu speichern — sonst
@@ -801,17 +922,28 @@ async function fuehreAus(userId: string, operations: Operation[], athletenText?:
         // Im Gespraech abgemacht: geschuetzt, ausser das Modell sagt, es sei sein eigener Umbau.
         // Ungefragte Nachrichten schicken immer false (lib/massnahmeHorizont.ts).
         vereinbart: seinWunsch,
+        andereEinheit: neu.geaendert === null,
+        // «Halt mich bei 90»: seine Zahl bleibt, auch wenn sie bei ihm nicht ankommt (R-150).
+        kadenzGenannt: nenntKadenz(athletenText),
       });
       if (gilt && !seinWunsch) {
         // Gelesen statt aus dem Aufruf: der Titel wird beim Schreiben bereinigt.
         const zeile = (await getPlannedWorkoutsByDate(userId, date)).find((w) => w.slot === slot);
         if (zeile) schutzZuletzt.push({ id: zeile.id, title: zeile.title });
       }
-      if (op.watchEligible === true && !eligible) {
-        results.push(`${date}: "${op.title.trim()}" gesetzt — aber ohne watchSport, daher nicht auf die Uhr pushbar.`);
+      const name = `"${op.title.trim()}"`;
+      const wo = `${date}${slotLabel(slot) ? ` ${slotLabel(slot)}` : ""}`;
+      const schutz = gilt ? " Damit vereinbart: Neuplanungen lassen den Tag stehen." : "";
+      const fest = neu.weicht && neu.weicht.zeile.id !== neu.weg[0]?.id ? ` ${nenne([{ ...neu.weicht.zeile, slot: neu.weicht.slot }])} bleibt am selben Tag.` : "";
+      if (neu.geaendert) {
+        results.push(
+          neu.geaendert.length > 0
+            ? `${wo}: ${name} angepasst (${neu.geaendert.join(", ")}), alles andere an der Einheit bleibt.${schutz}`
+            : `${wo}: ${name} steht genau so im Plan.${schutz}`,
+        );
       } else {
         results.push(
-          `${date}${slotLabel(slot) ? ` ${slotLabel(slot)}` : ""}: "${op.title.trim()}" gesetzt${eligible ? " (bereit für die Uhr)" : ""}.${gilt ? " Damit vereinbart: Neuplanungen lassen den Tag stehen." : ""}`,
+          `${wo}: ${name} gesetzt${op.watchEligible === true && !eligible ? " — aber ohne watchSport, daher nicht auf die Uhr pushbar" : eligible ? " (bereit für die Uhr)" : ""}.${neu.ersetzt.length > 0 ? ` Sie tritt an die Stelle von ${nenne(neu.ersetzt)}.` : ""}${fest}${schutz}`,
         );
       }
       if (eligible && date <= shiftIsoDate(todayIsoZurich(), 6)) uhrPushFaellig = true;
@@ -823,7 +955,8 @@ async function fuehreAus(userId: string, operations: Operation[], athletenText?:
       // spurlos ersetzen — genau der gemeldete Fall, nur eine Ebene tiefer.
       // AUSSER der Termin faellt an diesem Datum ausdruecklich aus.
       if (op.fixFaelltAus === true) {
-        const vermerk = await vermerkeAusfall(date, op.slot, op.detail ?? "");
+        // Die Tageshaelfte, die ER genannt hat: die aufgeloeste passt nicht zu einem Skelett-Eintrag ohne Haelfte.
+        const vermerk = await vermerkeAusfall(date, gewollt.slot, gewollt.detail ?? "");
         if (vermerk) results.push(vermerk);
       }
       const hinweis = await ergaenzeFixenTermin(userId, date, await holeSkelett());
@@ -877,11 +1010,16 @@ async function fuehreAus(userId: string, operations: Operation[], athletenText?:
     }
   }
 
+  if (planGeaendert && operations.some((o) => o.jedeWoche && (o.action === "move" || o.action === "swap" || o.action === "edit"))) {
+    results.push("Das gilt nur für diese Daten: verschieben, tauschen und anpassen speichert keine Wiederholung. Soll es jede Woche so sein, speichere die Wochentage mit update_athlete_settings — vorher versprich es ihm nicht.");
+  }
+
   // ── HINTER DER EIGENEN AENDERUNG AUFRAEUMEN ───────────────────────────────
   //
   // Oben wird geprueft, was NEU gesetzt wird. Die andere Richtung: er faehrt am Dienstag, und dort
   // stand schon Kraft. Was nicht vereinbart ist, faellt hier weg, ohne dass das Modell daran
-  // denken muss; Vereinbartes meldet das ACHTUNG im Ergebnis.
+  // denken muss; Vereinbartes meldet das ACHTUNG im Ergebnis. Nur an den Tagen dieser Aenderung:
+  // braucht eine Regel etwas an einem ANDEREN Tag, meldet es das ACHTUNG, und er entscheidet (R-148).
   if (planGeaendert) {
     const daten = [...new Set(operations.flatMap((o) => [o.date, o.toDate]).filter((d): d is string => !!d && isValidIsoDate(d)))].sort();
     try {
@@ -991,38 +1129,41 @@ async function fuehreAus(userId: string, operations: Operation[], athletenText?:
         : `Nichts geändert — keine Operation hat gegriffen: ${results.join(" ")}`) +
     (markiert && ablehnung ? `\n\n${ablehnung}` : "") +
     (trotzdem ? `\n\n${trotzdem}` : "") +
-    (verstoesse ? `\n\nACHTUNG, gegen eine feste Vereinbarung aus dem Wochenskelett:\n${verstoesse}\nKorrigier das in dieser Antwort, oder sag ihm ausdruecklich, dass es gegen die Abmachung geht und warum.` : "") +
-    (regeln ? `\n\nACHTUNG, gegen eine feste Regel des Athleten:\n${regeln}\nKorrigier das in DIESER Antwort (move oder set). Hat er es ausdruecklich so gewollt, sag es ihm.` : "") +
+    (verstoesse ? `\n\nACHTUNG, gegen eine feste Vereinbarung aus dem Wochenskelett:\n${verstoesse}\n${FOLGE} Oder sag ihm ausdruecklich, dass es gegen die Abmachung geht und warum.` : "") +
+    (regeln ? `\n\nACHTUNG, gegen eine feste Regel des Athleten:\n${regeln}\n${FOLGE} Hat er es ausdruecklich so gewollt, sag es ihm.` : "") +
     (krank ? `\n\n${krank}` : "") +
     (wochen
-      ? `\n\nACHTUNG, nach dieser Aenderung fehlt einer Woche die Kraft:\n${wochen}\nLege die Krafteinheit in DIESER Antwort auf einen Tag dieser Woche (set), oder sag ihm ausdruecklich, dass die Woche keine Kraft enthaelt und warum. Will er in einer Woche bewusst keine, halte das mit update_athlete_settings fest (wochenregeln: typ kraft, min 0, bis zum Sonntag dieser Woche) — sonst traegt die Planpflege eine Erhaltungseinheit ein.`
+      ? `\n\nACHTUNG, nach dieser Aenderung fehlt einer Woche die Kraft:\n${wochen}\nNenn ihm den Tag dieser Woche, auf den du die Krafteinheit legen würdest, und trag sie nach seinem Ja ein (set). Oder sag ihm ausdruecklich, dass die Woche keine Kraft enthaelt und warum. Will er in einer Woche bewusst keine, halte das mit update_athlete_settings fest (wochenregeln: typ kraft, min 0, bis zum Sonntag dieser Woche) — sonst traegt die Planpflege eine Erhaltungseinheit ein.`
       : "") +
     (sportarten
-      ? `\n\nACHTUNG, nach dieser Aenderung fehlt einer Woche eine VEREINBARTE Sportart:\n${sportarten}\nPlane sie in DIESER Antwort ein (set), oder sag ihm ausdruecklich, warum die Woche ohne sie bleibt. Will er die Abmachung aendern, geht das ueber update_athlete_settings (wochenregeln, typ sport).`
+      ? `\n\nACHTUNG, nach dieser Aenderung fehlt einer Woche eine VEREINBARTE Sportart:\n${sportarten}\nNenn ihm den Tag, an dem du sie einplanen würdest, und trag sie nach seinem Ja ein (set). Oder sag ihm ausdruecklich, warum die Woche ohne sie bleibt. Will er die Abmachung aendern, geht das ueber update_athlete_settings (wochenregeln, typ sport).`
       : "") +
     (langerLauf
-      ? `\n\nHINWEIS, nach dieser Aenderung fehlt einer Woche der lange Lauf:\n${langerLauf}\nPlane ihn in DIESER Antwort ein (set), oder sag ihm, warum die Woche ohne ihn bleibt.`
+      ? `\n\nHINWEIS, nach dieser Aenderung fehlt einer Woche der lange Lauf:\n${langerLauf}\nNenn ihm den Tag, an dem du ihn einplanen würdest, und trag ihn nach seinem Ja ein (set), oder sag ihm, warum die Woche ohne ihn bleibt.`
       : "") +
     (abgesagt
-      ? `\n\nACHTUNG, an diesem Tag hat der Athlet den Fahrtag abgesagt:\n${abgesagt}\nLeg den Reiz in DIESER Antwort um, ausser er sagt jetzt ausdruecklich, dass es doch klappt — dann halte das mit update_athlete_settings (fahrtagVerfuegbarkeit) fest.`
+      ? `\n\nACHTUNG, an diesem Tag hat der Athlet den Fahrtag abgesagt:\n${abgesagt}\nSagt er jetzt ausdruecklich, dass es doch klappt, halte das mit update_athlete_settings (fahrtagVerfuegbarkeit) fest. Sonst nimm den Fahrtag an diesem Tag in DIESER Antwort wieder heraus. Soll der Reiz auf einen anderen Tag, nenn ihm den Tag und warte auf sein Ja.`
       : "") +
     (fahrtage
-      ? `\n\nACHTUNG, gegen die MX-Regeln fuer Fahrtage (R-85):\n${fahrtage}\nKorrigier das in DIESER Antwort, oder sag ihm ausdruecklich, warum es so bleibt.`
+      ? `\n\nACHTUNG, gegen die MX-Regeln fuer Fahrtage (R-85):\n${fahrtage}\n${FOLGE} Oder sag ihm ausdruecklich, warum es so bleibt.`
       : "") +
     (abstand
-      ? `\n\nACHTUNG, zwei harte Tage liegen jetzt zu dicht beieinander:\n${abstand}\nAbstand geht vor Anzahl: korrigier das in DIESER Antwort (die harte Einheit locker machen oder auf einen Tag mit Abstand legen), oder sag ihm ausdruecklich, dass er es so wollte und was es kostet.`
+      ? `\n\nACHTUNG, zwei harte Tage liegen jetzt zu dicht beieinander:\n${abstand}\nAbstand geht vor Anzahl: die harte Einheit wird locker oder kommt auf einen Tag mit Abstand. ${FOLGE} Oder sag ihm ausdruecklich, dass er es so wollte und was es kostet.`
       : "") +
     (kraftAbstand
-      ? `\n\nACHTUNG, die Kraft liegt jetzt falsch:\n${kraftAbstand}\nKorrigier das in DIESER Antwort (am Fahrtag keine Kraft: auf einen Tag ohne Motorrad verschieben; sonst die Kraft nach der harten Einheit oder 48 h davor, oder leicht), oder sag ihm ausdruecklich, dass er es so wollte.`
+      ? `\n\nACHTUNG, die Kraft liegt jetzt falsch:\n${kraftAbstand}\nAm Fahrtag keine Kraft: auf einen Tag ohne Motorrad; sonst die Kraft nach der harten Einheit oder 48 h davor, oder leicht. ${FOLGE} Oder sag ihm ausdruecklich, dass er es so wollte.`
       : "") +
     (umfang
-      ? `\n\nACHTUNG, der Wochenumfang passt jetzt nicht zu dem, was der Athlet zuletzt trainiert hat:\n${umfang}\nKorrigier das in DIESER Antwort, oder sag ihm ausdruecklich, dass er es so wollte und was es kostet.`
+      ? `\n\nACHTUNG, der Wochenumfang passt jetzt nicht zu dem, was der Athlet zuletzt trainiert hat:\n${umfang}\n${FOLGE} Oder sag ihm ausdruecklich, dass er es so wollte und was es kostet.`
       : "") +
     (testZiel
       ? `\n\nACHTUNG, ein Leistungstest nennt jetzt einen Zielwert:\n${testZiel}\nEin Test hat keine Vorgabe und keinen Bezug auf den letzten Wert, sonst deckelt sie das Ergebnis. Schreib den Test in DIESER Antwort ohne (set): nur Protokoll, Pacing-Hinweis (gleichmaessig maximal, nicht zu schnell starten) und was gewertet wird.`
       : "") +
     (zielwert
-      ? `\n\nACHTUNG, eine Watt- oder Pace-Vorgabe passt nicht zum letzten Test:\n${zielwert}\nSchreib die Einheit in DIESER Antwort mit Werten aus «## Zielbänder» neu (set). Passt keines, nenn keine Zahl und sag «Test fällig, Zonen prüfen».`
+      ? `\n\nACHTUNG, eine Watt- oder Pace-Vorgabe passt nicht zum letzten Test oder nicht zur Pulsgrenze daneben:\n${zielwert}\nSchreib die Beschreibung in DIESER Antwort mit Werten aus «## Zielbänder» neu (edit), sonst bleibt alles gleich. Passt keines, nenn keine Zahl und sag «Test fällig, Zonen prüfen».`
+      : "") +
+    (planGeaendert && neuerStand && !nenntKadenz(athletenText) && operations.some((o) => nenntKadenz(o.detail)) && !nenntKadenz(neuerStand)
+      ? "\n\nHINWEIS: Die Tritt- oder Schrittfrequenz steht als Gefuehl da, ohne Zahl, weil sie bei ihm nicht ankommt. Nenn ihm auch in der Antwort keine Zahl dazu. Sagt er, sein Geraet zeige sie an, halte das zuerst fest (update_performance_settings, geraet mit misst ['kadenz']) und trag die Zahl danach ein (edit)."
       : "") +
     (neuerStand ? `\n\n${FRISCHER_STAND_KOPF}\n${neuerStand}` : "")
   );
@@ -1139,7 +1280,7 @@ async function testZielVerletzt(userId: string, operations: Operation[]): Promis
 
 /**
  * Liegt eine Watt- oder Pace-Vorgabe an einem beruehrten Tag ausserhalb ihres gerechneten
- * Bands (lib/zielBaender.ts)? Verboten wird nichts — der Coach erfaehrt es in DIESER Antwort.
+ * Bands (lib/zielBaender.ts), oder passt die Pulsgrenze daneben nicht dazu (lib/kontrollwert.ts)? Verboten wird nichts — der Coach erfaehrt es in DIESER Antwort.
  */
 async function zielwertVerletzt(userId: string, operations: Operation[]): Promise<string> {
   const daten = [...new Set(operations.flatMap((o) => [o.date, o.toDate]).filter((d): d is string => !!d && isValidIsoDate(d)))].sort();
@@ -1336,7 +1477,8 @@ async function vereinbarungenVerletzt(userId: string, operations: Operation[]): 
  * sein Aufruf bewirkt hat, und der Rest steht unverändert im Kontext.
  */
 async function planAusschnitt(userId: string, operations: Operation[]): Promise<string> {
-  const daten = [...new Set(operations.map((o) => o.date).filter((d): d is string => !!d && isValidIsoDate(d)))].sort();
+  // Auch der Tag, auf den etwas kam: nach einem Tausch sah das Modell sonst nur die eine Haelfte.
+  const daten = [...new Set(operations.flatMap((o) => [o.date, o.toDate]).filter((d): d is string => !!d && isValidIsoDate(d)))].sort();
   if (daten.length === 0) return "";
   try {
     const zeilen: string[] = [];

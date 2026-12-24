@@ -1,0 +1,153 @@
+// Welche Tage und Einheiten meint er? (R-148, 24.12.2026)
+//
+// ── DIE FAELLE ─────────────────────────────────────────────────────────────
+// 1. «Stell die Schwelle auf Tempo um»: geaendert waren danach auch zwei andere Tage, weil eine
+//    Regel es verlangte. Gefragt hat ihn niemand.
+// 2. «Ändere noch nichts, sag mir zuerst, was du anpassen würdest»: der Plan war danach umgebaut.
+// 3. Eine Bitte zu einem Tag liess den ganzen Plan neu schreiben (update_training_plan).
+//
+// ── LIEBER ZU WENIG ALS FALSCH AUFHALTEN ───────────────────────────────────
+// Aufgehalten wird nur, was sicher ist: er nennt einen Tag oder eine Einheit, und die Aenderung
+// trifft weder das eine noch das andere. Nennt er nichts Bestimmtes, die Woche, Ferien oder einen
+// Infekt, gilt der ganze Plan. Der Athlet verliert nichts: der Coach nennt die Aenderung und fragt.
+//
+// Gemessen an 2184 echten Nachrichten. Rein, ohne Datenbank.
+
+import { sportFamilie, type SportFamilie } from "../sportFamilie";
+import { shiftIsoDate } from "../time";
+import { normalisiere } from "./aussagen";
+
+export type Umfang = {
+  /** Er will ausdruecklich (noch) keine Aenderung: dieser Aufruf schreibt nichts. */
+  nichts: boolean;
+  /** Er spricht vom ganzen Plan, einer Zeitspanne oder seiner Gesundheit. */
+  ganz: boolean;
+  /** Nur diese Tage und Einheiten. null, wenn er nichts Bestimmtes nennt oder `ganz` gilt. */
+  nur: { tage: ReadonlySet<string>; familien: ReadonlySet<SportFamilie>; worte: ReadonlySet<string> } | null;
+};
+
+const WOCHENTAGE = ["so", "mo", "di", "mi", "do", "fr", "sa"];
+/** «nächsten Dienstag» kann in zwei Tagen sein oder in neun: beide zaehlen. */
+const TAGE_VORAUS = 13;
+
+const LANG = /\b(sonntag|montag|dienstag|mittwoch|donnerstag|freitag|samstag)/g;
+/** Kurz geschrieben nur dort, wo es einen Tag meint: «so» und «do» sind sonst Woerter. */
+const KURZ_GROSS = /(?<![\p{L}\p{N}-])(Mo|Di|Mi|Do|Fr|Sa)(?![\p{L}\p{N}])/gu;
+const KURZ_KLEIN = /\b(?:am|auf|vom|den|ab|bis|statt|naechsten|kommenden|und|oder) (mo|di|mi|do|fr|sa|so)\b(?= *(?:$|[.,;:!?/+-]|und|oder|auf|statt|mit))|\b(mo|di|mi|do|fr|sa|so)\.(?= |$)/g;
+const DATUM = /(?<![\d.,])(\d{1,2})\.\s?(\d{1,2})\.?(?:20\d\d|2\d)?(?![\d,])(?!\s*(?:min|km|kg|std|h\b|w\b|%|m\b))/g;
+const TAG_NUMMER = /\b(?:am|vom|den|der|auf den|bis) (\d{1,2})\.(?! ?\d)/g;
+
+/** Alle Tage ab heute, die der Text meinen kann. */
+export function genannteTage(text: string, heute: string): Set<string> {
+  const out = new Set<string>();
+  const n = normalisiere(text);
+  const kommende = Array.from({ length: TAGE_VORAUS + 1 }, (_, i) => shiftIsoDate(heute, i));
+  const wochentag = (w: string) => kommende.filter((d) => new Date(`${d}T12:00:00Z`).getUTCDay() === WOCHENTAGE.indexOf(w)).forEach((d) => out.add(d));
+  if (/\bheute\b/.test(n)) out.add(heute);
+  // «Heute Morgen» und «am Morgen» meinen nicht morgen.
+  if (/\bmorgen\b/.test(n.replace(/\b(?:heute|mittwoch|\w+tag)(?: am)? morgen\b|\b(?:am|jeden|guten|diesen|den) morgen\b/g, ""))) out.add(shiftIsoDate(heute, 1));
+  if (/\buebermorgen\b/.test(n)) out.add(shiftIsoDate(heute, 2));
+  for (const [w] of n.matchAll(LANG)) wochentag(w.slice(0, 2));
+  for (const [, w] of text.matchAll(KURZ_GROSS)) wochentag(w.toLowerCase());
+  for (const m of n.matchAll(KURZ_KLEIN)) wochentag(m[1] ?? m[2]);
+  if (/\bSa ?(?:und|oder|[/+&,–-]) ?So\b/.test(text)) wochentag("so");
+  if (/\bwochenende?\b|\bweekend\b/.test(n)) for (const w of ["sa", "so"]) wochentag(w);
+  const alsDatum = (tag: number, monat: number) => {
+    if (tag < 1 || tag > 31 || monat < 1 || monat > 12) return;
+    const jahr = Number(heute.slice(0, 4));
+    const iso = (j: number) => `${j}-${String(monat).padStart(2, "0")}-${String(tag).padStart(2, "0")}`;
+    out.add(iso(jahr) < heute ? iso(jahr + 1) : iso(jahr));
+  };
+  for (const [, t, m] of n.matchAll(DATUM)) alsDatum(Number(t), Number(m));
+  for (const [, t] of n.matchAll(TAG_NUMMER)) {
+    const d = kommende.concat(Array.from({ length: 21 }, (_, i) => shiftIsoDate(heute, TAGE_VORAUS + 1 + i))).find((x) => Number(x.slice(8, 10)) === Number(t));
+    if (d) out.add(d);
+  }
+  return out;
+}
+
+const UNSCHARF = new Set(["einheit", "training", "trainings", "woche", "heute", "morgen", "minuten", "statt", "ruhetag", "locker", "lockere", "lockerer", "lockeres", "ganzkoerper", "easy"]);
+const worteIn = (t: string): string[] => normalisiere(t).split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !/^\d/.test(w) && !UNSCHARF.has(w));
+/** Woerter, die eine Einheit meinen, ohne die Sportart zu nennen. */
+const EINHEIT = /\b(?:schwelle\w*|intervall\w*|tempo(?:lauf|einheit|training|dauerlauf)\w*|hit\b|vo2\w*|longrun|long run|lange[nr]? (?:lauf|ausfahrt|einheit)|mobility|yoga|dehnen|stretching|(?:feld|stufen|leistungs|rampen|ftp|lauf|rad|schwellen|cooper)?-?tests?|sprints?|fahrtspiel|koppel\w*|ruhetag\w*)\b/g;
+
+function genannteEinheiten(text: string): { familien: Set<SportFamilie>; worte: Set<string> } {
+  const familien = new Set<SportFamilie>();
+  // Ohne Umlaute: «Kraftübungen» erkennt sportFamilie sonst nicht.
+  for (const w of normalisiere(text).replace(/\bfahrrad/g, "rad").split(/[^a-z0-9]+/)) {
+    const f = w.length > 1 ? sportFamilie(w) : null;
+    if (f && f !== "sonst") familien.add(f);
+  }
+  return { familien, worte: new Set([...normalisiere(text).matchAll(EINHEIT)].flatMap(([w]) => worteIn(w))) };
+}
+
+/** Er meint mehr als einen Tag: die Woche, eine Zeitspanne, etwas Dauerhaftes, oder es geht um seine Gesundheit. */
+const GANZER_PLAN = [
+  /\b(?:umplan\w*|neu(?:er|en)? plan\w*|plan\w* neu|umbau\w*|ueberarbeit\w*)\b/,
+  /\bplan\w*\b.{0,40}\b(?:anpass\w*|aender\w*|umstell\w*|um)\b|\b(?:pass|aender\w*|stell)\b.{0,30}\bplan\w*\b/,
+  /\b(?:ganze[rnms]?|restliche[rnms]?|gesamte[rnms]?|komplette?[rnms]?) (?:\w+ )?(?:plan|woche|trainingsplan|planung)\b/,
+  /\b(?:diese[rn]?|naechste[rn]?|kommende[rn]?|jede[rn]?|pro|der|die|ganze[rn]?|letzte[rn]?|eine[rn]?|zwei|drei|vier|\d+) wochen?\b/,
+  // Wochenstunden, Doppeltage, eine Vorbereitung: das trifft immer mehrere Tage.
+  /\b(?:[4-9]|[12]\d)(?:[.,]\d)? ?(?:h|std|stunden)\b|\bdoppel(?:tag|einheit)\w*\b|\b(?:bereite?|vorbereit\w*|normalen? plan)\b/,
+  /\b(?:alles|alle|allen|ueberall|jede[rnms]?|immer|generell|grundsaetzlich|kuenftig|zukunft|dauerhaft|woechentlich|taeglich)\b/,
+  /\bab (?:jetzt|sofort|heute|morgen|naechste\w*|dem|\w+tag|\d)|\bbis (?:zum|zur|ende|naechste\w*|und mit|\w+tag|mittwoch|\d{1,2}\. ?\d|\d{1,2}\. \w)/,
+  /\b(?:ferien|urlaub|reise|verreis\w*|krank\w*|erkaelte\w*|fieber\w*|grippe|corona|verletz\w*|schmerz\w*|weh)\b/,
+  /\b(?:reduzier\w*|oefters?|haeufiger|seltener)\b|\b(?:mehr|weniger) (?:einheiten|training\w*|kraft\w*|lauf\w*|jogg\w*|rad\w*|velo\w*|schwimm\w*|umfang|volumen|ausdauer\w*|intervall\w*|hart\w*|km|kilometer|stunden|ruhetage?)\b/,
+  // «Ich mag nicht mehr laufen» gilt auf Dauer, «heute nicht mehr aufs Rad» nur heute.
+  /^(?![\s\S]*\b(?:heute|morgen|gestern)\b)[\s\S]*\b(?:nicht|keine?n?(?: \w+)?) mehr\b/,
+  /\b\d ?(?:x|mal) (?:pro|die|in der) woche\b/,
+];
+
+/** «Ändere noch nichts», «nichts ändern», «den Plan nicht anpassen», «lass den Plan so». */
+const NICHTS_AENDERN =
+  /\b(?:aender|aendere|aendern|anpassen|pass|umstellen|umplanen|verschieb|verschiebe|verschieben)\b[^.!?,;]{0,25}\b(?:noch |bitte |jetzt |erst(?: ?mal)? )*nichts\b|(?<!\bich )\bmache? (?:bitte )?(?:noch|erst(?: ?mal)?|vorerst) nichts\b|\bnichts (?:aendern|anpassen|umstellen|verschieben|umplanen|am plan (?:aendern|machen))\b|\bplan\b[^.!?,;]{0,15}\bnicht (?:aendern|anpassen|umstellen|umplanen|anfassen)\b|\b(?:noch|jetzt) nicht (?:aendern|anpassen|umstellen|umplanen|eintragen|verschieben)\b|\blass den plan (?:bitte )?(?:so|wie er ist|stehen)\b/;
+/** Eine Bitte daneben: «am Dienstag nichts ändern, aber schieb den Longrun auf Sonntag». */
+const AUFTRAG = /\b(?:verschieb|schieb|tausch|streich|kuerz|verlaenger|trag|setz|leg|nimm|ersetz|wechsl?e?l?|stell|mach)e?\b(?![^.!?]{0,40}\bnichts\b)/;
+
+/** «Ändere noch nichts, sag mir zuerst, was du anpassen würdest.» */
+export const willNichts = (text: string): boolean => {
+  const teile = normalisiere(text).split(/[.!?\n]+|,? (?:aber|sondern|dafuer|jedoch) /).filter((t) => t.trim());
+  return teile.some((t) => NICHTS_AENDERN.test(t)) && !teile.some((t) => !NICHTS_AENDERN.test(t) && AUFTRAG.test(t));
+};
+
+/** «Ja», «ok, aber Kraft lieber am Freitag»: er antwortet auf den Vorschlag des Coachs. */
+const ZUSTIMMUNG = /^\W*(?:ja+|jo+|jep|jap|yes|yep|ok(?:ay|ey|ei|i)?|passt|gut|genau|klar|sicher|gern\w*|einverstanden|abgemacht|mach\w*|super|perfekt|top|voll|stimmt|bitte|option|variante)\b|^[^\p{L}\p{N}]*[👍👌✅🙏]/u;
+
+/**
+ * Der Umfang seiner Bitte aus der aktuellen Nachricht und dem, was er eben davor schrieb.
+ * `coach` ist die letzte Nachricht des Coachs: stimmt er ihr zu, gilt auch, was dort steht.
+ */
+export function anfrageUmfang(p: { text: string; davor?: readonly string[]; coach?: string | null; heute: string }): Umfang {
+  const text = p.text.trim();
+  const eigene = [text, ...(p.davor ?? [])];
+  const seins = (ts: readonly string[]) => {
+    const einheiten = ts.map(genannteEinheiten);
+    return {
+      tage: new Set(ts.flatMap((t) => [...genannteTage(t, p.heute)])),
+      familien: new Set(einheiten.flatMap((e) => [...e.familien])),
+      worte: new Set(einheiten.flatMap((e) => [...e.worte])),
+    };
+  };
+  const leer = (u: NonNullable<Umfang["nur"]>) => u.tage.size + u.familien.size + u.worte.size === 0;
+  const nichts = willNichts(text);
+  // Nennt er selbst nichts und antwortet kurz, spricht er von dem, was der Coach eben schrieb.
+  const zumCoach = p.coach && (ZUSTIMMUNG.test(normalisiere(text)) || (text.length <= 60 && leer(seins([text]))));
+  const worte = zumCoach && p.coach ? [...eigene, p.coach] : eigene;
+  if (worte.some((t) => GANZER_PLAN.some((r) => r.test(normalisiere(t))))) return { nichts, ganz: true, nur: null };
+  const nur = seins(worte);
+  return { nichts, ganz: false, nur: leer(nur) ? null : nur };
+}
+
+/** Eine Einheit, die von der Aenderung betroffen ist: die bestehende oder die neue. */
+export type Betroffen = { date: string; title?: string | null; detail?: string | null; watchSport?: string | null; sessionTyp?: string | null };
+
+/** Trifft die Aenderung nichts, was er genannt hat? `tage` sind Quelle und Ziel, `einheiten` alles, was sich dort aendert. */
+export function ausserhalb(umfang: Umfang, tage: readonly string[], einheiten: readonly Betroffen[]): boolean {
+  const nur = umfang.nur;
+  if (!nur) return false;
+  if (tage.some((d) => nur.tage.has(d))) return false;
+  return !einheiten.some((z) => {
+    const f = sportFamilie(z.title, z.watchSport, z.sessionTyp === "kraft" ? "kraft" : null);
+    return (f != null && (f === "sonst" || nur.familien.has(f))) || worteIn(z.title ?? "").some((w) => nur.worte.has(w));
+  });
+}

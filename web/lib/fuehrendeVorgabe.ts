@@ -36,6 +36,8 @@ export type ZielAngabe = {
   kontrolle: boolean;
   /** Einlaufen, Pause, Auslaufen: kein Zielwert der Einheit. */
   nebenteil: boolean;
+  /** «Notbremse 133 bpm»: ab da bricht er ab. Gilt als Kontrolle, steuert nichts. */
+  abbruch: boolean;
 };
 
 const STRICH = String.raw`\s*(?:[-–—]|bis)\s*`;
@@ -64,6 +66,12 @@ const NEBENTEIL_DANACH = /^[^,;.()\n]{0,14}(?:ein|aus)(?:roll|lauf|fahr|trab)/i;
 const DECKEL = /(?:deckel|obergrenze|h(?:ö|oe)chstgrenze|limit)(?:\s+(?:bei|von|um))?\s*:?\s*$/i;
 const KONTROLLE = /(?:zur\s+kontrolle|als\s+kontrolle|kontrollwert|nur\s+(?:als\s+)?(?:richtwert|orientierung)|zur\s+orientierung|sekund(?:ä|ae)r|nebenbei)/i;
 
+/** Direkt hinter dem Wert gehoert die Kennzeichnung nur zu IHM, nicht zum Nachbarn im selben Satzteil. */
+const MARKE = "zur Kontrolle";
+const MARKE_DAHINTER = /^(?:\s+(?:Stryd|Laufleistung))?\s+(?:\(zur\s+Kontrolle\)|zur\s+Kontrolle(?![a-zäöüß]))/i;
+/** «Notbremse 133 bpm», «Steigt der Puls über 185»: eine Abbruchgrenze, nichts, wonach er steuert. */
+const ABBRUCH = /(?:notbremse|abbruch(?:grenze|wert)?|(?:steigt|klettert|geht|springt)\s+(?:der\s+|dein\s+)?(?:puls|hf|herzfrequenz))[^,;.()\n]{0,20}$/i;
+
 const zahl = (v: string | undefined): number | null => (v == null ? null : Number(v));
 
 /** Der Satzteil um eine Stelle: bis zum naechsten Komma, Strichpunkt oder Satzende. */
@@ -75,7 +83,7 @@ function satzteil(text: string, ab: number, bis: number): string {
 
 /** Alle Zielwerte eines Texts, in der Reihenfolge des Texts. */
 export function zielAngaben(text: string): ZielAngabe[] {
-  const roh: Omit<ZielAngabe, "kontrolle" | "nebenteil">[] = [];
+  const roh: Omit<ZielAngabe, "kontrolle" | "nebenteil" | "abbruch">[] = [];
   const grenzen = (wort: string | undefined, a: number, b: number | null): { von: number | null; bis: number | null } => {
     if (b != null) return { von: Math.min(a, b), bis: Math.max(a, b) };
     if (wort && /^(?:unter|bis|max|höchstens|hoechstens)/i.test(wort)) return { von: null, bis: a };
@@ -102,17 +110,24 @@ export function zielAngaben(text: string): ZielAngabe[] {
     if (roh.some((z) => z.groesse === "puls" && z.ab < bisStelle && z.bisStelle > m.index)) continue;
     roh.push({ groesse: "puls", ...grenzen(m[2] ?? /(unter|bis)\s*$/i.exec(m[1] ?? "")?.[1], a, zahl(m[4])), roh: m[0].trim(), ab: m.index, bisStelle });
   }
-  return roh
-    .sort((a, b) => a.ab - b.ab)
-    .map((z) => {
-      const deckel = z.von != null && z.von === z.bis && DECKEL.test(text.slice(0, z.ab));
-      return {
-        ...z,
-        ...(deckel ? { von: null } : {}),
-        kontrolle: KONTROLLE.test(satzteil(text, z.ab, z.bisStelle)),
-        nebenteil: NEBENTEIL.test(text.slice(0, z.ab)) || NEBENTEIL_DANACH.test(text.slice(z.bisStelle)),
-      };
-    });
+  roh.sort((a, b) => a.ab - b.ab);
+  // Fuer die Nachbarn sind die Kennzeichnungen der anderen Werte unsichtbar.
+  let ohneMarken = text;
+  for (const z of roh) {
+    const m = MARKE_DAHINTER.exec(text.slice(z.bisStelle));
+    if (m) ohneMarken = ohneMarken.slice(0, z.bisStelle) + " ".repeat(m[0].length) + ohneMarken.slice(z.bisStelle + m[0].length);
+  }
+  return roh.map((z) => {
+    const deckel = z.von != null && z.von === z.bis && DECKEL.test(text.slice(0, z.ab));
+    const abbruch = ABBRUCH.test(text.slice(0, z.ab));
+    return {
+      ...z,
+      ...(deckel ? { von: null } : {}),
+      kontrolle: abbruch || MARKE_DAHINTER.test(text.slice(z.bisStelle)) || KONTROLLE.test(satzteil(ohneMarken, z.ab, z.bisStelle)),
+      nebenteil: NEBENTEIL.test(text.slice(0, z.ab)) || NEBENTEIL_DANACH.test(text.slice(z.bisStelle)),
+      abbruch,
+    };
+  });
 }
 
 /** Die Zielarten der Uhr-Schritte, haeufigste zuerst — nur Arbeitsschritte, mit `alle` jeder Schritt. */
@@ -146,10 +161,17 @@ export type Fuehrung = {
   kontrolle: ZielAngabe[];
 };
 
+/** Die eine Groesse ohne «zur Kontrolle», wenn der Text eine zweite so kennzeichnet; sonst null. */
+export function fuehrtLautText(text: string | null | undefined): Zahlgroesse | null {
+  const haupt = zielAngaben(text ?? "").filter((a) => !a.nebenteil);
+  const offen = new Set(haupt.filter((a) => !a.kontrolle).map((a) => a.groesse));
+  return offen.size === 1 && haupt.some((a) => a.kontrolle && !offen.has(a.groesse)) ? [...offen][0] : null;
+}
+
 /**
  * Welche Groesse fuehrt? Zuerst, was der Athlet festgelegt hat (`festgelegt`), dann was der Text
- * ausdruecklich sagt, dann was die Uhr anzeigt, dann die erste Zielgroesse im Text. Ohne Zahl
- * fuehrt das Gefuehl.
+ * ausdruecklich sagt oder kennzeichnet, dann was die Uhr anzeigt, dann die erste Zielgroesse im
+ * Text. Ohne Zahl fuehrt das Gefuehl.
  */
 export function fuehrung(
   z: { title: string; detail?: string | null; watchPlan?: Pick<WatchPlan, "steps"> | null },
@@ -166,10 +188,40 @@ export function fuehrung(
   if (festgelegt) return aus(festgelegt);
   const gesagt = SAGT_FUEHREND.find((s) => s.muster.test(text));
   if (gesagt) return aus(gesagt.groesse);
+  const gekennzeichnet = fuehrtLautText(text);
+  if (gekennzeichnet) return aus(gekennzeichnet);
   const uhr = uhrGroessen(z.watchPlan)[0];
   if (uhr) return aus(uhr);
   const erste = haupt.find((a) => !a.kontrolle) ?? haupt[0];
   return aus(erste?.groesse ?? "gefuehl");
+}
+
+/** Ein eigener Block («3×10 Min bei 4:30/km») hat sein eigenes Ziel. */
+const EIGENER_BLOCK = /\d\s*[x×]\s*\d/;
+
+/**
+ * Die Beschreibung, in der jede zweite Zielgroesse als Kontrolle dasteht: «5:20–5:50/km, Puls unter
+ * 135 zur Kontrolle» (R-149). Beim Schreiben, an allen Wegen (lib/repo.ts planTexteIntern). Steht nur
+ * eine Groesse da oder ist alles gekennzeichnet, bleibt der Text, wie er ist.
+ */
+export function mitKontrolle(z: { title: string; detail?: string | null; watchPlan?: Pick<WatchPlan, "steps"> | null }): string {
+  const text = z.detail ?? "";
+  const offen = zielAngaben(text).filter((a) => !a.nebenteil && !a.kontrolle);
+  if (new Set(offen.map((a) => a.groesse)).size < 2) return text;
+  const f = fuehrung(z).groesse;
+  const fuehrt = f === "gefuehl" || offen.some((a) => a.groesse === f) ? f : offen[0].groesse;
+  let aus = text;
+  for (const a of offen.filter((x) => x.groesse !== fuehrt).reverse()) {
+    const teil = satzteil(text, a.ab, a.bisStelle);
+    const mitFuehrender = offen.some((x) => x.groesse === fuehrt && teil.includes(x.roh));
+    if (EIGENER_BLOCK.test(teil) && !mitFuehrender) continue;
+    const stelle = a.bisStelle + (/^\s+(?:Stryd|Laufleistung)(?![a-zäöüß])/i.exec(text.slice(a.bisStelle))?.[0].length ?? 0);
+    // Geht der Satz weiter («der Puls-Deckel 155 bpm bleibt»), steht die Kennzeichnung in Klammern.
+    const davor = text.slice(0, stelle);
+    const klammern = /^\s+[a-zäöüß]/.test(text.slice(stelle)) && davor.lastIndexOf("(") <= davor.lastIndexOf(")");
+    aus = `${aus.slice(0, stelle)} ${klammern ? `(${MARKE})` : MARKE}${aus.slice(stelle)}`;
+  }
+  return aus;
 }
 
 // ── EINEN ZIELWERT WIEDER HERAUSNEHMEN ──────────────────────────────────────
@@ -200,11 +252,14 @@ export function ohneZielwerte(text: string, groessen: readonly Zahlgroesse[]): s
     // Ein Name fuer das Band dahinter ("… 4:36–4:47/km Tempo") ebenso.
     const nach = /^\s*(?:Tempo|Pace|Leistung)(?![a-zäöü])/i.exec(aus.slice(bis));
     if (nach) bis += nach[0].length;
+    bis += MARKE_DAHINTER.exec(aus.slice(bis))?.[0].length ?? 0;
     aus = aus.slice(0, von) + aus.slice(bis);
   }
   // Ein Satz, der die herausgenommene Groesse zur Steuerung erklaert, stimmt nicht mehr.
   aus = aus.replace(/[^.!?\n]+(?:[.!?](?=\s|$)|$)/g, (satz) => (SAGT_FUEHREND.some((s) => (groessen as readonly string[]).includes(s.groesse) && s.muster.test(satz)) || RICHTWERT.test(satz) ? "" : satz));
   aus = aufgeraeumt(aus);
+  // Was allein uebrig bleibt, ist keine Kontrolle mehr, sondern die Vorgabe.
+  if (!zielAngaben(aus).some((a) => !a.nebenteil && !a.kontrolle)) aus = aus.replace(/\s+(?:\(zur\s+Kontrolle\)|zur\s+Kontrolle(?![a-zäöüß]))/gi, "");
   // Haengt ein Wort in der Luft ("… so, dass bleibt", "Bleibt, …", "laufen bei."), ist der Satz kaputt.
   if (/(?<![a-zäöüß])(?:bei|mit|von|um|zwischen|unter|bis|im|in)\s*(?=[,.;)]|$)/i.test(aus)) return null;
   if (/(?<![a-zäöüß])(?:dass|wenn|damit)\s+(?:bleibt|liegt|h(?:ä|ae)lt|ist|soll)(?![a-zäöüß])|(?:^|[.!?]\s+)(?:Bleibt|Liegt|Soll|H(?:ä|ae)lt)(?![a-zäöüß])/.test(aus)) return null;
@@ -231,13 +286,13 @@ function aufgeraeumt(text: string): string {
     .trim();
 }
 
-/** Die Uhr-Schritte ohne Ziele dieser Groessen; null, wenn sich nichts aendert. */
-export function schritteOhneZiele(plan: WatchPlan, groessen: readonly Zahlgroesse[]): WatchPlan | null {
+/** Die Uhr-Schritte ohne Ziele dieser Groessen, mit `nurArbeit` nur im Hauptteil; null, wenn sich nichts aendert. */
+export function schritteOhneZiele(plan: WatchPlan, groessen: readonly Zahlgroesse[], nurArbeit = false): WatchPlan | null {
   let geaendert = false;
   const lies = (s: WatchStep): WatchStep => {
     if (s.kind === "repeat") return { ...s, steps: s.steps.map((k) => lies(k) as typeof k) };
     const g: Zahlgroesse | null = !s.target ? null : s.target.type === "heart_rate" ? "puls" : s.target.type === "pace" ? "tempo" : "watt";
-    if (!g || !groessen.includes(g)) return s;
+    if (!g || !groessen.includes(g) || (nurArbeit && s.stepType !== "interval")) return s;
     geaendert = true;
     const { target: _weg, ...rest } = s;
     void _weg;

@@ -212,7 +212,7 @@ test("Verdrahtung: Planungskontext, die drei Pruefer und die Planer-Regel", () =
   // radZuerst: Rad und Lauf je Variante in der Folge des Athleten (25.10.2026).
   // Waehrend der Fundamentphase das Zyklus-Level (wie ein Einsteiger), im Wiedereinstieg ohne VO2max-Formate (R-86).
   // radZuerst steht zuletzt: tests/sportReihenfolge.test.mjs liest das Objekt bis dorthin.
-  assert.match(coach, /compact \? "" : sessionVariantenBlock\(\{ heute: today, level: zyklusLevel, masters: mastersBlock != null, ohneVo2max: fundament\.steuerung\.ohneUeberSchwelle, radZuerst \}\)/);
+  assert.match(coach, /compact \? "" : sessionVariantenBlock\(\{ heute: today, level: zyklusLevel, masters: mastersBlock != null, ohneVo2max: fundament\.steuerung\.ohneUeberSchwelle, kadenz, radZuerst \}\)/);
   // Check 11 steht EINMAL im gemeinsamen Pruef-Kontext; Chat, /plan und Neuaufbau lesen ihn.
   assert.match(lies("../lib/planPruefKontext.ts"), /varianten: \{ level \}/);
   for (const pfad of ["../lib/coach.ts", "../app/plan/page.tsx", "../lib/plan.ts"]) {

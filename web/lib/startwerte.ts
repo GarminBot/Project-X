@@ -77,6 +77,18 @@ export const STARTWERTE = {
   massstab: {
     toleranzProzent: { tempo: 2, puls: 2, watt: 5 },
   },
+  /** Passt der Kontrollpuls zum vorgegebenen Tempo? (lib/kontrollwert.ts) */
+  kontrollpuls: {
+    /** Seine eigenen Einheiten der letzten Tage, ab so vielen Minuten, beim Laufen nur flache. */
+    tage: 60,
+    mindestMinuten: 20,
+    flachHoehenmeterJeKm: 10,
+    /** Aehnlich heisst: so nahe am vorgegebenen Tempo oder an den Watt. */
+    aehnlichProzent: 5,
+    mindestEinheiten: 3,
+    /** So viel darf der erwartete Puls ueber dem Deckel liegen, je nachdem, woher er kommt. */
+    spielraumProzent: { einheiten: 2, tabelle: 6 },
+  },
   /** Das Aenderungsprotokoll des Plans (lib/planProtokoll.ts) und die Nachricht dazu (lib/planMeldung.ts). */
   planProtokoll: {
     aufbewahrenTage: 180,

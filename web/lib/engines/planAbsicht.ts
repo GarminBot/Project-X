@@ -26,6 +26,8 @@
 // folgt (eine zusaetzliche Runde mit ausdruecklicher Aufforderung), steht in
 // den beiden Chat-Pfaden.
 
+import { willNichts } from "./anfrageUmfang";
+
 /** Werkzeuge, die den Plan tatsaechlich veraendern. */
 export const PLAN_WERKZEUGE = ["edit_planned_workouts", "update_training_plan", "manage_races"];
 
@@ -147,6 +149,8 @@ const VORSCHLAG = [
 export function erkennePlanAbsicht(nachricht: string, letzteCoachNachricht = ""): PlanAbsicht {
   const n = normalisiere(nachricht);
   if (n.length < 2) return { erkannt: false, grund: null };
+  // «Ändere noch nichts, sag mir zuerst, was du anpassen würdest»: hier nachzufassen, hiesse genau das zu verlangen.
+  if (willNichts(nachricht)) return { erkannt: false, grund: null };
 
   // Zustimmung zu einem Vorschlag zaehlt als Absicht — der Tagesbezug steht
   // dann im Vorschlag, nicht in der Antwort.
@@ -187,7 +191,7 @@ export const PLAN_NACHFASSEN =
   "[System] Der Athlet hat gerade eine Aenderung fuer einen bestimmten Tag vereinbart, " +
   "und du hast dafuer noch kein Werkzeug aufgerufen. Der angezeigte Plan aendert sich AUSSCHLIESSLICH " +
   "durch einen Werkzeug-Aufruf. Rufe jetzt edit_planned_workouts auf und trage die Aenderung ein " +
-  "(Verschieben = 'move' — die Einheit bleibt erhalten; einen Tag neu belegen = 'set' mit title und detail). Betrifft es einen Wettkampf, nimm " +
+  "(Verschieben = 'move' — die Einheit bleibt erhalten; zwei Tage tauschen = 'swap'; einzelne Angaben aendern = 'edit'; einen Tag neu belegen = 'set' mit title und detail). Aendere nur, was er vereinbart hat. Betrifft es einen Wettkampf, nimm " +
   "manage_races.";
 
 // ── TEIL 2: HAT DER COACH EINE PLANAENDERUNG BEHAUPTET? ─────────────────────
@@ -306,6 +310,6 @@ export function planNachfassGrund(p: {
 export const PLAN_BEHAUPTUNG_NACHFASSEN =
   "[System] Deine Antwort sagt, du habest den Plan geaendert — in diesem Zug lief aber kein Werkzeug, " +
   "der Plan ist UNVERAENDERT. Soll die Aenderung gelten, rufe jetzt edit_planned_workouts auf " +
-  "(Verschieben = 'move'; einen Tag neu belegen = 'set' mit title und detail). Soll sie nicht gelten, " +
+  "(Verschieben = 'move'; tauschen = 'swap'; einzelne Angaben = 'edit'; einen Tag neu belegen = 'set' mit title und detail). Soll sie nicht gelten, " +
   "darf deine Antwort keine Aenderung behaupten. Meinte deine Aussage eine Aenderung aus einem frueheren " +
   "Zug, die schon im Plan-Block steht, stimmt sie so.";

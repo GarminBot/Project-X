@@ -309,7 +309,8 @@ test("Verdrahtet: beide Chat-Wege, die Auswertung und die ungefragten Angebote k
     assert.match(lies(p), /renderFaden\(faden, jetztIst, profile\.timezone, offeneZusagen\(\{ regeln: profile\.trainingSkeleton\?\.festeRegeln, nachrichten: geplant, einheiten: plan \}/, p);
   }
   const sync = lies("lib/sync.ts");
-  assert.match(sync, /festgelegt: planzeile \? vorgabeRegelFuer\(/, "die Auswertung misst an der Regel, die er gesetzt hat");
-  assert.match(sync, /\[\.\.\.entscheidung\.fakten, \.\.\.massstab, /, "und der Massstab steht bei den Fakten");
+  // Dass sie daran misst, prueft tests/tadel.test.mjs am Verhalten (lib/auswertung.ts).
+  assert.match(sync, /massstabDerEinheit\([\s\S]{0,400}regeln: profile\.trainingSkeleton\?\.festeRegeln/, "die Auswertung bekommt die Regeln, die er gesetzt hat");
+  assert.match(sync, /\[\.\.\.entscheidung\.fakten, \.\.\.massstab\.fakten, /, "und der Massstab steht bei den Fakten");
   assert.match(lies("lib/proactive.ts"), /testAusgeschlossen: testSperreAusRegel\(profile\.trainingSkeleton\?\.festeRegeln/);
 });

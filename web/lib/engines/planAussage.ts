@@ -30,7 +30,7 @@ const TAG = new RegExp(`\\b(heute|uebermorgen|morgen|(?:${WOCHENTAGE.join("|")})
 /** Die Tage, die ein Satzteil nennt, ab heute gerechnet. «Heute Morgen» ist heute, nicht morgen. */
 function tageIm(t: string, heute: string): string[] {
   const out = new Set<string>();
-  for (const [wort] of t.replace(/\b(heute|\w+tag) (?:am )?(?:morgen|frueh)\b/g, "$1").replace(/\b(?:am|jeden|guten) morgen\b|\bmorgens\b/g, "").matchAll(TAG)) {
+  for (const [wort] of t.replace(/\b(heute|mittwoch|\w+tag) (?:am )?(?:morgen|frueh)\b/g, "$1").replace(/\b(?:am|jeden|guten) morgen\b|\bmorgens\b/g, "").matchAll(TAG)) {
     if (wort === "heute") out.add(heute);
     else if (wort === "morgen") out.add(shiftIsoDate(heute, 1));
     else if (wort === "uebermorgen") out.add(shiftIsoDate(heute, 2));

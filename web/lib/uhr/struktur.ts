@@ -13,6 +13,7 @@
 
 import type { SkelettRegel, VorgabeGroesse, WatchPlan, WatchSport } from "@/db/schema";
 import { vorgabeRegelFuer } from "../festeRegelnPruefung";
+import { fuehrtLautText, GROESSE_NAME } from "../fuehrendeVorgabe";
 import { getActivities, getAthleteProfile, saveWatchPlan } from "../repo";
 import { ohneZielwerteFuer, vorgabeSchwellen } from "../messbar";
 import { zurichDayKey } from "../time";
@@ -127,7 +128,11 @@ export function vorgabeFuer(lage: SchwellenLage, row: Pick<StrukturZeile, "title
   const fuehrt = row.date
     ? (vorgabeRegelFuer({ date: row.date, title: row.title, detail: row.detail, sessionTyp: row.sessionTyp ?? null, watchSport: row.watchSport ?? row.watchPlan?.sport ?? null }, lage.regeln)?.fuehrt ?? null)
     : null;
-  if (!fuehrt) return { fuehrt, text: lage.text };
+  if (!fuehrt) {
+    // Sagt der Text selbst, was Kontrolle ist (lib/fuehrendeVorgabe.ts mitKontrolle), zeigt die Uhr im Hauptteil nur das andere.
+    const lautText = fuehrtLautText(row.detail);
+    return { fuehrt, text: lautText ? `${lage.text}\nIn dieser Einheit führt ${GROESSE_NAME[lautText]}: im Hauptteil setzt du target nur in dieser Grösse. Eine Zahl «zur Kontrolle» ist nie ein target.` : lage.text };
+  }
   const s = lage.schwellen;
   if (fuehrt === "gefuehl" || !s) return { fuehrt, text: "Der Athlet steuert diese Einheit nach Gefühl — setze KEINE Zielbereiche." };
   const nur: Schwellen =

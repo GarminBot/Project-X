@@ -49,11 +49,11 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     gruppe: "Plan",
     name: "edit_planned_workouts",
     wofuer:
-      "Schreibt einzelne Tage im Trainingsplan sofort in die Datenbank. Aktionen pro Operation: set (Tag belegen), clear (Tag leeren), mark (einen Tag als erledigt/ausgefallen/teilweise/offen bewerten), pin (eine bestehende Einheit festhalten, damit keine Neuplanung sie ändert), unpin (eine frühere Vereinbarung wieder freigeben). Beliebig viele Operationen in einem Aufruf.",
+      "Schreibt einzelne Tage im Trainingsplan sofort in die Datenbank. Aktionen pro Operation: move (Einheit auf anderen Tag, andere Tageszeit oder Uhrzeit legen), swap (zwei Tage oder zwei Einheiten tauschen, Inhalt unverändert), edit (nur die genannten Felder einer Einheit ändern), set (Tag mit einer anderen Einheit belegen), clear (Tag leeren), mark (einen Tag als erledigt/ausgefallen/teilweise/offen bewerten), pin (eine bestehende Einheit festhalten, damit keine Neuplanung sie ändert), unpin (eine frühere Vereinbarung wieder freigeben). Beliebig viele Operationen in einem Aufruf.",
     wann:
-      "Der Athlet ändert bestimmte Tage: \"verschieb den Longrun auf Sonntag\", \"Dienstag habe ich ein Match\", \"streich das Training morgen\", \"jeden Mittwoch Social Ride\", oder er meldet nachträglich \"den Lauf gestern habe ich nicht gemacht\".",
+      "Der Athlet ändert bestimmte Tage: \"verschieb den Longrun auf Sonntag\", \"tausch Dienstag und Donnerstag\", \"mach die Schwelle nach Tempo\", \"Dienstag habe ich ein Match\", \"streich das Training morgen\", \"jeden Mittwoch Social Ride\", oder er meldet nachträglich \"den Lauf gestern habe ich nicht gemacht\".",
     achtung:
-      "set/clear sind für Tage VOR heute gesperrt, mark für Tage NACH heute. 'set' braucht title und detail, sonst wird die Operation übersprungen. Eine Wiederholung gilt nur mit jedeWoche=true dauerhaft, sonst ist sie nach dem Planungsfenster weg. 'vereinbart' nur setzen, wenn der Athlet genau diesen Tag ausdrücklich so wollte — der Tag ist danach gegen Neuplanung geschützt. Für die Uhr reicht watchEligible plus watchSport; eine Schrittfolge lässt sich hier NICHT mitgeben, sie entsteht beim Push.",
+      "Nur ändern, was er verlangt hat: eine Folge an einem anderen Tag nennst du ihm und wartest auf sein Ja. Alles ausser mark ist für Tage VOR heute gesperrt, mark für Tage NACH heute. 'set' braucht title und detail, sonst wird die Operation übersprungen. Eine Wiederholung gilt nur mit jedeWoche=true dauerhaft, sonst ist sie nach dem Planungsfenster weg. 'vereinbart' nur setzen, wenn der Athlet genau diesen Tag ausdrücklich so wollte — der Tag ist danach gegen Neuplanung geschützt. Für die Uhr reicht watchEligible plus watchSport; eine Schrittfolge lässt sich hier NICHT mitgeben, sie entsteht beim Push.",
   },
   {
     gruppe: "Plan",

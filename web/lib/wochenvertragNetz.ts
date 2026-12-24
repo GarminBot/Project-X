@@ -39,6 +39,7 @@ import { testOhneZielwert, zielwerteImTest } from "./testOhneZiel";
 import { einheitPasst, setzeRegelnDurch } from "./festeRegelnPruefung";
 import { regelText } from "./festeRegeln";
 import { zielwertBefunde } from "./zielBaender";
+import { kontrollwertBefunde, ohneUnpassendes } from "./kontrollwert";
 import { zonenGrenzenBpm } from "./healthkit/workoutDetail";
 import { sichtbareSchwellen } from "./thresholds";
 import { sportFamilie } from "./sportFamilie";
@@ -143,7 +144,7 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
   vergangen: Parameters<typeof alsPruefbar>[0][],
   /** Die gemeinsamen Termine im Fenster, wie der Neuaufbau sie fuer die Normalisierung geladen hat. */
   termine: readonly GemeinsamerTermin[] = [],
-): Promise<{ zeilen: T[]; eingetragen: string[]; abstand: string[]; kraft: string[]; umfang: string[]; test: string[]; wiedereinstieg: Wiedereinstieg | null; fundament: FundamentSteuerung | null }> {
+): Promise<{ zeilen: T[]; eingetragen: string[]; abstand: string[]; kraft: string[]; umfang: string[]; test: string[]; kontrolle: string[]; wiedereinstieg: Wiedereinstieg | null; fundament: FundamentSteuerung | null }> {
   try {
     const g = await ladeNetzKontext(userId, heute);
     // DIE ZEILEN VOR DEM FENSTER. Die Wochenplanung am Sonntagabend plant ab Montag: der
@@ -253,6 +254,23 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
       return { ...w, detail: bereinigt };
     });
 
+    // ── VORGABE UND KONTROLLWERT PASSEN ZUSAMMEN (lib/kontrollwert.ts, R-149) ──
+    //
+    // Ist der Puls bei diesem Tempo nach Auftrag und Zweitversuch immer noch nicht unter dem
+    // Deckel zu halten, faellt eine der beiden Zahlen aus dem Text. Dieselben Zeilen bleiben stehen.
+    const kontrolle: string[] = [];
+    const kontrollK = pruef.kontext.kontrolle;
+    if (kontrollK) {
+      const haupt = sportFamilie(pruef.kontext.sport ?? undefined);
+      basis = basis.map((w) => {
+        if (w.id != null || terminTage.has(w.date) || (heuteGemacht && w.date === heute)) return w;
+        const bereinigt = ohneUnpassendes(w, kontrollK, haupt);
+        if (bereinigt == null) return w;
+        kontrolle.push(`${w.date} ("${w.title}")`);
+        return { ...w, detail: bereinigt };
+      });
+    }
+
     const bilanzen = wochenBilanzenFuer(
       basis.map((w) => alsPruefbar({ ...w, pinned: w.id != null })),
       pruef.kontext,
@@ -297,10 +315,10 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
     // Der Wochenumfang wird hier nur NACHGEZAEHLT, nicht gekuerzt — fuer das Protokoll.
     const umfangK = umfangKontextAus(pruef.kontext);
     const umfang = umfangK ? umfangsVerstoesse(zeilen.map((w) => ({ ...w, pinned: w.id != null })), umfangK).filter((v) => v.hart).map((v) => v.text) : [];
-    return { zeilen, eingetragen, abstand, kraft, umfang, test, wiedereinstieg: pruef.wiedereinstieg, fundament: pruef.fundament };
+    return { zeilen, eingetragen, abstand, kraft, umfang, test, kontrolle, wiedereinstieg: pruef.wiedereinstieg, fundament: pruef.fundament };
   } catch (err) {
     console.error(`Wochenvertrag-Netz (Neuaufbau) ${userId}:`, err);
-    return { zeilen: normalisiert, eingetragen: [], abstand: [], kraft: [], umfang: [], test: [], wiedereinstieg: null, fundament: null };
+    return { zeilen: normalisiert, eingetragen: [], abstand: [], kraft: [], umfang: [], test: [], kontrolle: [], wiedereinstieg: null, fundament: null };
   }
 }
 
@@ -653,19 +671,21 @@ export async function testZielwerteAn(userId: string, heute: string, daten: read
 
 /**
  * Watt- und Pace-Vorgaben an den beruehrten Tagen ausserhalb ihres gerechneten Bands
- * (lib/zielBaender.ts) — fuer das Edit-Werkzeug. Verboten wird nichts: der Coach erfaehrt es
+ * (lib/zielBaender.ts) oder unvereinbar mit der Pulsgrenze daneben (lib/kontrollwert.ts) — fuer das Edit-Werkzeug. Verboten wird nichts: der Coach erfaehrt es
  * in derselben Antwort, und /plan zeigt es, solange es so steht.
  */
 export async function zielwertVerstoesseAn(userId: string, heute: string, daten: readonly string[]): Promise<string[]> {
   const tage = new Set(daten.filter((d) => d >= heute));
   if (tage.size === 0) return [];
   const { rows, pruef } = await ladeBilanzen(userId, heute);
-  const b = pruef.kontext.zielbaender;
-  if (!b) return [];
   const zeilen = rows
     .filter((w) => tage.has(w.date) && w.outcome !== "ausgefallen")
     .map((w) => ({ date: w.date, title: w.title, detail: w.detail, sessionTyp: w.sessionTyp, watchSport: w.watchPlan?.sport ?? null }));
-  return zielwertBefunde(zeilen, b, { ab: heute, hauptFamilie: sportFamilie(pruef.kontext.sport ?? undefined) }).map((x) => x.text);
+  const opts = { ab: heute, hauptFamilie: sportFamilie(pruef.kontext.sport ?? undefined) };
+  return [
+    ...(pruef.kontext.zielbaender ? zielwertBefunde(zeilen, pruef.kontext.zielbaender, opts) : []),
+    ...(pruef.kontext.kontrolle ? kontrollwertBefunde(zeilen, pruef.kontext.kontrolle, opts) : []),
+  ].map((x) => x.text);
 }
 
 /**

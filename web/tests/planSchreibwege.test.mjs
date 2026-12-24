@@ -2,7 +2,8 @@
 //
 //   K-3  eine verschobene Einheit wurde nie gepinnt — die naechste Neuplanung
 //        konnte sie zurueckdrehen ("holst du nach" blieb nirgends stehen);
-//   S-1  "move" loeschte am Zieltag still, auch eine vereinbarte Einheit;
+//   S-1  "move" loeschte am Zieltag still, auch eine vereinbarte Einheit (seit R-148, 24.12.2026,
+//        loescht es dort gar nichts mehr);
 //   S-3  zwei Nachfass-Texte widersprachen sich ("clear + set" gegen "move");
 //   S-4  "clear" pinnte auch ungefragte Aenderungen des Coachs;
 //   K-7  "90 s Pause" im detail machte aus Kraft eine Ruhezeile;
@@ -80,21 +81,23 @@ test("move: die verschobene Einheit ist vereinbart — ausser der Coach sagt aus
   }
 });
 
-test("move: eine vereinbarte Einheit am Ziel wird nie still geloescht — eine ungepinnte wird genannt", { skip: !LOKAL }, async () => {
+test("move: am Ziel wird nichts geloescht — vereinbart oder nicht, die Antwort nennt die Aufrufe", { skip: !LOKAL }, async () => {
   const id = await konto();
   try {
     await sae(id, TAG(2), { title: "Longrun" });
     await sae(id, TAG(3), { title: "Match Samstag", pinned: true });
     const antwort = await executePlanEditTool(id, { operations: [{ action: "move", date: TAG(2), toDate: TAG(3) }] });
+    assert.match(antwort, /^Nichts geändert/);
     assert.match(antwort, /dort steht eine vereinbarte Einheit \("Match Samstag"\)/);
-    assert.match(antwort, /unpin/);
+    assert.match(antwort, new RegExp(`'swap' mit date ${TAG(2)} und toDate ${TAG(3)}`));
     assert.equal((await zeilen(id, TAG(2)))[0].title, "Longrun", "nichts verschoben");
     assert.equal((await zeilen(id, TAG(3)))[0].title, "Match Samstag");
 
     await sae(id, TAG(5), { title: "Lockerer Lauf" });
     await sae(id, TAG(6), { title: "Rad locker" });
     const zwei = await executePlanEditTool(id, { operations: [{ action: "move", date: TAG(5), toDate: TAG(6) }] });
-    assert.match(zwei, /Am Ziel wurde dafuer geloescht: "Rad locker"/, "S-1: jede geloeschte Zeile wird genannt");
+    assert.match(zwei, /dort steht schon eine Einheit \("Rad locker"\)/);
+    assert.deepEqual([(await zeilen(id, TAG(5)))[0].title, (await zeilen(id, TAG(6)))[0].title], ["Lockerer Lauf", "Rad locker"], "R-148: niemand hat gesagt, dass das Rad weg soll");
   } finally {
     await weg(id);
   }
@@ -180,7 +183,7 @@ test("das Edit-Werkzeug prueft die Woche: wer die einzige Kraft einer ausgeplant
     const antwort = await executePlanEditTool(id, { operations: [{ action: "clear", date: shiftIsoDate(mo, 2) }] });
     assert.match(antwort, /ACHTUNG, nach dieser Aenderung fehlt einer Woche die Kraft/);
     assert.match(antwort, /keine Krafteinheit geplant/);
-    assert.match(antwort, /Lege die Krafteinheit in DIESER Antwort/);
+    assert.match(antwort, /Nenn ihm den Tag dieser Woche, auf den du die Krafteinheit legen würdest, und trag sie nach seinem Ja ein/);
 
     // Hat der Athlet fuer diese Woche bewusst keine Kraft vereinbart, ist es keine Luecke.
     await db

@@ -39,6 +39,7 @@ import { pruefeTonalitaet, SCHWELLE_HINWEIS, SCHWELLE_WARNUNG, type TonTag } fro
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { katalogAm, type BlockOption } from "./grundmodell";
 import { zielwertBefunde, type Zielbaender } from "./zielBaender";
+import { kontrollwertBefunde, type KontrollLage } from "./kontrollwert";
 import { sportFamilie } from "./sportFamilie";
 import { arbeitszeitBefunde, type ArbeitszeitStand } from "./arbeitszeit";
 import { pflichtterminBefunde, type PflichtTermin } from "./pflichttermin";
@@ -434,6 +435,8 @@ export type PruefKontext = {
   blockOption?: BlockOption | null;
   /** Die Zielbaender aus dem letzten Test (lib/zielBaender.ts): jede Vorgabe einer Einheit liegt in ihrem Band. */
   zielbaender?: Zielbaender | null;
+  /** Sein Puls bei einem Tempo oder einer Leistung (lib/kontrollwert.ts): Vorgabe und Kontrollwert passen zusammen. */
+  kontrolle?: KontrollLage | null;
   /** Die Pflichttermine von Dritten (lib/pflichttermin.ts): die zwei Tage davor ohne harte Einheit. */
   pflichttermine?: readonly PflichtTermin[];
   /** Validator 21 (lib/krankheitSperre.ts): die Krankheitslage von heute. null = nicht bekannt. */
@@ -1034,13 +1037,14 @@ function pruefeTestOhneZiel(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] 
  * Abbruch. Korrigieren kann sie nur der Coach (die Zahl steht im Freitext).
  */
 function pruefeZielwerte(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
-  if (!ctx.zielbaender || plan.length === 0) return [];
-  const ab = ctx.wochen?.heute ?? plan.map((t) => t.date).sort()[0];
-  return zielwertBefunde(
-    plan.filter((t) => t.outcome !== "ausgefallen"),
-    ctx.zielbaender,
-    { ab, hauptFamilie: sportFamilie(ctx.sport ?? undefined) },
-  ).map((b) => ({ datum: b.datum, art: "zielwert" as const, stufe: "warnung" as const, text: b.text, athletenText: b.athletenText }));
+  if (plan.length === 0) return [];
+  const zeilen = plan.filter((t) => t.outcome !== "ausgefallen");
+  const opts = { ab: ctx.wochen?.heute ?? plan.map((t) => t.date).sort()[0], hauptFamilie: sportFamilie(ctx.sport ?? undefined) };
+  return [
+    ...(ctx.zielbaender ? zielwertBefunde(zeilen, ctx.zielbaender, opts) : []),
+    // R-149: der erwartete Puls beim vorgegebenen Tempo liegt unter dem Deckel daneben.
+    ...(ctx.kontrolle ? kontrollwertBefunde(zeilen, ctx.kontrolle, opts) : []),
+  ].map((b) => ({ datum: b.datum, art: "zielwert" as const, stufe: "warnung" as const, text: b.text, athletenText: b.athletenText }));
 }
 
 /**

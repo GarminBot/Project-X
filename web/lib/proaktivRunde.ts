@@ -92,6 +92,8 @@ export async function proaktiveWerkzeugRunde(p: {
   tools?: Anthropic.Tool[];
   /** Die Einheit, von der die Nachricht handelt: «Wie war's?» meint dann genau sie. */
   einheit?: string;
+  /** Eine weitere Pruefung des fertigen Texts, die nur dieser Schreiber kennt (lib/engines/tadel.ts). */
+  pruefeDazu?: (text: string) => Falschaussage[] | null;
   /** Test-Naehte: echte Vorgaben sind chatAufruf/dispatchCoachTool. */
   aufruf?: (a: ChatAnfrage) => Promise<ChatAntwort>;
   dispatch?: typeof dispatchCoachTool;
@@ -248,7 +250,10 @@ export async function proaktiveWerkzeugRunde(p: {
   // zweiten Fassung, faellt der Satz weg. Und mehr als EINE Frage, wenn eine der Antworten in einen
   // Zustand gehoert (R-140, lib/engines/fragen.ts): dann bleibt am Ende nur eine stehen.
   const befund = neuErzeugen(rohText(response));
-  const pruefe = p.aussagen ?? ((t: string) => pruefeAussagen(p.userId, t, ""));
+  const pruefe = async (t: string): Promise<Falschaussage[] | null> => {
+    const alle = [...((await (p.aussagen ?? ((x: string) => pruefeAussagen(p.userId, x, "")))(t)) ?? []), ...(p.pruefeDazu?.(t) ?? [])];
+    return alle.length > 0 ? alle : null;
+  };
   const falsch = befund ? null : await pruefe(rohText(response));
   const fragen = befund ? null : zuVieleFragen(rohText(response));
   if (befund || falsch || fragen) {
