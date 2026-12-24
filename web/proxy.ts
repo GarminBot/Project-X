@@ -21,6 +21,7 @@ import { fetchMitFrist } from "@/lib/supabase/fetchMitFrist";
 // Waechter-Test sie pruefen kann — diese Datei zieht next/server mit,
 // das der Test-Runner nicht aufloest.
 import { istOeffentlich, istOeffentlicheSeite } from "@/lib/oeffentlichePfade";
+import { anmeldeAdresse } from "@/lib/anmeldeZiel";
 import { publicAppUrl } from "@/lib/appUrl";
 import { robotsKopf } from "@/lib/indexierung";
 import { wurzelOhneSitzung } from "@/lib/wechsel";
@@ -162,7 +163,8 @@ async function vorabsicht(request: NextRequest): Promise<NextResponse> {
   //
   // NUR die Wurzel. Wer /plan oder /coach aufruft, will dorthin und gehoert
   // weiterhin auf die Anmeldung — nach dem Anmelden ist er am Ziel, statt sich
-  // von der Startseite aus erneut durchzuklicken.
+  // von der Startseite aus erneut durchzuklicken. Das Ziel steht dafuer in der
+  // Adresse der Anmeldung (lib/anmeldeZiel.ts).
   // Ohne Supabase-Konfiguration gibt es nichts aufzufrischen; die
   // oeffentliche Seite wird trotzdem ausgeliefert.
   if (oeffentlicheSeite) return NextResponse.next();
@@ -196,7 +198,7 @@ async function vorabsicht(request: NextRequest): Promise<NextResponse> {
     return NextResponse.redirect(new URL(wurzelOhneSitzung(publicAppUrl()), request.url));
   }
 
-  const loginUrl = new URL("/login", request.url);
+  const loginUrl = new URL(anmeldeAdresse(request.method, pathname, request.nextUrl.searchParams), request.url);
   return NextResponse.redirect(loginUrl);
 }
 
