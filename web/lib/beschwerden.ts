@@ -1924,7 +1924,7 @@ function lageZeilen(b: Beschwerde, heute: string): string[] {
   }
   if (letzte) {
     const alt = tageZwischen(letzte.am, heute);
-    z.push(`  Letzte Meldung ${letzte.am}: ${meldungText(letzte)}.${alt >= NACHFRAGE_NACH_TAGEN ? ` Das ist ${alt} Tage her — frag in dieser Nachricht nach dem Stand.` : ""}`);
+    z.push(`  Letzte Meldung ${letzte.am}: ${meldungText(letzte)}.${alt >= NACHFRAGE_NACH_TAGEN ? ` Das ist ${alt} Tage her: frag nach dem Stand, ausser <gespraechsfaden> nennt die Stelle als schon gefragt.` : ""}`);
   }
   if (ohneBesserung(b, heute)) {
     z.push("  Seit über zwei Wochen ohne Rückkehr ins normale Training: empfiehl ausdrücklich die Abklärung bei einer Fachperson (Ärztin, Arzt oder Physiotherapie).");

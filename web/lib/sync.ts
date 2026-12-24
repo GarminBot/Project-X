@@ -87,6 +87,11 @@ import { istMxEinheit } from "./mx";
 import type { MxMessung, PerformanceSettings } from "@/db/schema";
 import { mitSkala } from "./engines/fragen";
 import { schlussFrage } from "./nachEinheitFrage";
+import { essenBesprochen, ohneSchonGenanntes, vonHeute } from "./engines/besprochen";
+import { beschwerdeGesperrt, empfindenGesperrt, genannteAnstrengung, type FrageStand } from "./engines/frageTor";
+import { fadenFuerSchreiber } from "./gespraechFuerSchreiber";
+import { ladeFrageStand } from "./gespraechsStand";
+import { bewerteEinheit } from "./rpeAblauf";
 import { rpeOffen, rpeRueckfrage, rpeUnpassendText, vonIhmGenannt } from "./rpePruefung";
 import { antwortStehtAusMs, antwortZuerst } from "./antwortZuerst";
 
@@ -1157,6 +1162,7 @@ async function postWorkoutZusatz(p: {
     // Liegt die Einheit Stunden zurueck (seit dem 20.12.2026 ohne Nachtruhe
     // auch der Morgenlauf, der um 23:40 ankommt), ist "jetzt" vorbei.
     zeitpunkt: p.zeitpunkt,
+    besprochen: essenBesprochen(state.verlauf, new Date()),
   });
   zusatz.push(`Essen/Trinken jetzt: ${ernaehrung.ja ? "ansprechen" : "weglassen"} (${ernaehrung.grund}).`);
   if (!ernaehrung.ja) return { fakten: zusatz, essen: false };
@@ -1477,6 +1483,19 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     }
 
     const primary = mergeGroupForCoaching(group.activities, quellenReihenfolge);
+
+    // ── WAS HAT ER ZU DIESER EINHEIT SCHON GESAGT? (R-141, R-151) ─────────
+    //
+    // Frisch geladen, je Einheit: zwischen zwei Nachrichten dieses Laufs kann er geschrieben haben.
+    // Nannte er die Anstrengung schon, bevor die Uhr lieferte, gehoert die Zahl jetzt an die Einheit.
+    const frageStand: FrageStand | null = await ladeFrageStand(userId).catch((err) => {
+      console.error(`Post-Workout ${primary.id}: Gespraechsstand nicht ladbar:`, err);
+      return null;
+    });
+    const genannt = frageStand && !group.activities.some((a) => a.rpe != null) ? genannteAnstrengung(primary.id, frageStand, new Date()) : null;
+    if (genannt != null && (await bewerteEinheit(userId, primary.id, genannt, "chat").catch(() => null))?.ok) {
+      for (const a of [primary, ...group.activities]) if (a.id === primary.id) Object.assign(a, { rpe: genannt, rpeSource: "chat" });
+    }
     // Welche Planeinheit das war — ueber ALLE Aufzeichnungen des Tages verteilt,
     // nicht einfach die erste des Tages (R-132, lib/doppeltagZuordnung.ts).
     const geplantAmTag = einheitenAmTag(plan, primary.date);
@@ -1637,13 +1656,21 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     );
 
     // EINE Frage je Nachricht (R-140): der Code waehlt sie, das Modell stellt sie.
+    // Und nur eine, die heute noch niemand gestellt und er nicht schon beantwortet hat (R-151).
+    const empfindenZu = frageStand != null && empfindenGesperrt(primary.id, frageStand, new Date()) != null;
     const schluss = schlussFrage({
       einheit: primary,
       beschwerden: profile.beschwerden,
       empfindenDa: group.activities.some((a) => a.rpe != null || a.feeling),
+      gesperrt: { beschwerde: (b) => frageStand != null && beschwerdeGesperrt(b, frageStand, new Date()) != null, empfinden: empfindenZu },
     });
+    const fadenBlock = fadenFuerSchreiber(
+      { verlauf: engineState.verlauf, einheiten: engineState.activities, tage: healthDays, profil: profile, geplant: engineState.geplant, plan },
+      { einheit: primary.id },
+    );
 
     let feedback = "";
+    let nurSchonGefragt = false;
     try {
       // Der Kanal darf HANDELN, nicht nur kommentieren. Bisher hatte die
       // Nachricht nach dem Training keinerlei Werkzeuge: der Coach konnte
@@ -1665,6 +1692,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
               type: "text",
               text:
                 (verlaufBlock ? `${verlaufBlock}\n\n` : "") +
+                (fadenBlock ? `${fadenBlock}\n\n` : "") +
                 `${describeCompletedWorkout(primary, group.sources, healthDays, plan, profile.performanceSettings)}\n\n` +
                 // Von der Decision Engine gerechnet: Vergleich zum eigenen
                 // Schnitt, Plan-Soll, Wochenstand, Form, Überlastung. Ohne das
@@ -1722,12 +1750,14 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
         maxTokens: Math.max(routing.maxTokens, COACH_PROACTIVE_MAX_TOKENS) + 1500,
         system,
         messages,
+        einheit: primary.id,
       });
+      nurSchonGefragt = !ergebnis.text && ergebnis.gestrichen.length > 0;
       // Der EINZIGE proaktive Pfad, der seinen cache_control-Breakpoint BEHAELT:
       // er laeuft in einer Schleife ueber alle unkommentierten Aktivitaeten,
       // derselbe Athletenkontext kommt also mehrfach in derselben Minute vor.
       // Genau hier muss cache_read > 0 stehen — sonst waere die Annahme falsch.
-      for (const a of ergebnis.aufrufe) merkeTokens(userId, "post-workout", a.usage, a.model);
+      for (const a of ergebnis.aufrufe) merkeTokens(userId, "post-workout", a.usage, a.model, a.rueckfall);
 
       feedback = ergebnis.text;
       // Nie einen halben Satz verschicken (stop_reason max_tokens).
@@ -1748,6 +1778,8 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
         console.warn(`Post-Workout ${primary.id}: Essen ohne 'ansprechen' — die Saetze fallen weg.`);
         feedback = ohneEssen(feedback) || feedback;
       }
+      // Die Nacht hat er heute schon gehoert (R-141): Saetze, die ihre Werte nochmals aufzaehlen, fallen weg.
+      feedback = ohneSchonGenanntes(feedback, vonHeute(engineState.verlauf, new Date(), zeitzoneOderZurich(profile.timezone)), new Date());
     } catch (err) {
       console.error(`Post-Workout-Feedback fehlgeschlagen für Aktivität ${primary.id}:`, err);
       // Reservierung sofort zurückgeben, sonst wartet der nächste Durchlauf
@@ -1763,7 +1795,8 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       // Minuten über ein 2-Tage-Fenster, also bis zu ~290 Mal für EINE Einheit.
       // Genau dieser Kostenlauf wurde in lib/healthAlert.ts schon geschlossen;
       // hier war er beim Aufräumen übersehen worden.
-      console.error(`Post-Workout ${primary.id}: leere Antwort vom Modell — Reservierung bleibt, kein zweiter Versuch.`);
+      if (nurSchonGefragt) console.log(`Post-Workout ${primary.id}: nur eine Frage, die er heute schon hatte — keine Nachricht.`);
+      else console.error(`Post-Workout ${primary.id}: leere Antwort vom Modell — Reservierung bleibt, kein zweiter Versuch.`);
       continue;
     }
 
@@ -1802,7 +1835,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       feedback,
       unpassend?.offen
         ? { activityId: unpassend.id, rueckfrage: rpeRueckfrage(unpassend.offen) }
-        : group.activities.some((a) => a.rpe != null)
+        : group.activities.some((a) => a.rpe != null) || empfindenZu
           ? null
           : { activityId: primary.id },
     );

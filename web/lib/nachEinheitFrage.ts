@@ -5,9 +5,13 @@
 // denselben Satz: 38 von 246 Nachrichten. Jetzt waehlt der Code vorher, und die Skala 1–10 kommt als
 // eigene Nachricht, wenn der Text nach etwas anderem fragt (mitSkala, lib/engines/fragen.ts).
 //
+// Und seit dem 24.12.2026 nur, was heute noch niemand gefragt und er nicht schon beantwortet hat
+// (R-141, R-151): das sagt lib/engines/frageTor.ts, hier faellt die Wahl auf die naechste Frage.
+//
 // Rein, ohne Datenbank: die Regeln stehen in tests/eineFrage.test.mjs.
 
 import { betroffeneSportarten } from "./beschwerdeRueckkehr";
+import type { Beschwerde } from "@/db/schema";
 import { normalisiereBeschwerden, offeneBeschwerden } from "./beschwerden";
 import { sportFamilie, type SportFamilie } from "./sportFamilie";
 
@@ -17,7 +21,8 @@ export type SchlussFrage = {
   auftrag: string;
 };
 
-const UHR = "Oben steht schon eine Selbsteinschätzung von der Uhr: greif sie höchstens in einem Halbsatz auf ('7 von 10, das passt zum Bild') und frag nicht danach. Steht dort UNBESTAETIGT, erwähnst du sie gar nicht. ";
+const STEHT_DA = "Oben steht schon seine Selbsteinschätzung: greif sie höchstens in einem Halbsatz auf ('7 von 10, das passt zum Bild') und frag nicht danach. Steht dort UNBESTAETIGT, erwähnst du sie gar nicht. ";
+const SCHON_GEFRAGT = "Wie anstrengend es war, ist schon gefragt oder beantwortet (siehe <letzte_wortwechsel>): frag nicht noch einmal danach. ";
 
 /** Kann diese Einheit die Stelle belastet haben? Kraft, Gemischtes und Unbekanntes zaehlen mit, ein Eintrag ohne Sportart auch. */
 export function belastetStelle(familie: SportFamilie | null, sportarten: readonly SportFamilie[]): boolean {
@@ -25,10 +30,16 @@ export function belastetStelle(familie: SportFamilie | null, sportarten: readonl
 }
 
 /** Eine offene Beschwerde geht vor, wenn die Einheit die Stelle belastet haben kann. Ein Warnzeichen (Atemnot, Schwindel) immer. */
-export function schlussFrage(p: { einheit: { type: string; title?: string | null }; beschwerden: unknown; empfindenDa: boolean }): SchlussFrage {
+export function schlussFrage(p: {
+  einheit: { type: string; title?: string | null };
+  beschwerden: unknown;
+  empfindenDa: boolean;
+  /** Was jetzt keiner fragen soll (beschwerdeGesperrt und empfindenGesperrt, lib/engines/frageTor.ts). */
+  gesperrt?: { beschwerde: (b: Beschwerde) => boolean; empfinden: boolean };
+}): SchlussFrage {
   const liste = normalisiereBeschwerden(p.beschwerden);
   const familie = sportFamilie(p.einheit.type, p.einheit.title);
-  const offen = offeneBeschwerden(liste);
+  const offen = offeneBeschwerden(liste).filter((x) => !p.gesperrt?.beschwerde(x));
   const b = offen.find((x) => x.art === "warnzeichen") ?? offen.find((x) => belastetStelle(familie, betroffeneSportarten(x, liste)));
   if (b) {
     return {
@@ -36,10 +47,11 @@ export function schlussFrage(p: { einheit: { type: string; title?: string | null
       auftrag:
         `(4) zum Schluss genau EINE Frage, und zwar nach der offenen Beschwerde («${b.ort}»): ob er bei oder nach dieser Einheit etwas davon gemerkt hat. Sonst fragst du nichts. ` +
         "Hat er unter <letzte_wortwechsel> gerade gesagt, wie es damit steht, frag gar nicht. " +
-        (p.empfindenDa ? UHR : "Wie anstrengend es war, fragt gleich danach eine eigene Nachricht mit der Skala 1–10: erwähne das nicht. "),
+        (p.empfindenDa ? STEHT_DA : p.gesperrt?.empfinden ? SCHON_GEFRAGT : "Wie anstrengend es war, fragt gleich danach eine eigene Nachricht mit der Skala 1–10: erwähne das nicht. "),
     };
   }
-  if (p.empfindenDa) return { art: "keine", auftrag: `(4) keine Frage nach dem Empfinden. ${UHR}` };
+  if (p.empfindenDa) return { art: "keine", auftrag: `(4) keine Frage nach dem Empfinden. ${STEHT_DA}` };
+  if (p.gesperrt?.empfinden) return { art: "keine", auftrag: `(4) keine Frage zum Schluss. ${SCHON_GEFRAGT}` };
   return {
     art: "empfinden",
     auftrag:

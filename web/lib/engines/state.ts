@@ -62,6 +62,7 @@ import { wirksamesRpe } from "../rpePruefung";
 import { bewerteEnergieverfuegbarkeit } from "../redsLage";
 import type { RedsVerdict } from "../reds";
 import { ladeMahlzeitenFenster } from "../mahlzeitenFenster";
+import { PROAKTIV_VERLAUF_LADEN } from "../proaktivVerlauf";
 import { ladeEigenePrognoseKontext } from "../eigenePrognoseLaden";
 import type { EigenePrognoseKontextDaten } from "../eigenePrognose";
 import type { MahlzeitenFenster } from "../mahlzeitenFenster";
@@ -225,9 +226,9 @@ export async function loadAthleteState(
     // Der juengste Gespraechsverlauf, BEIDE Rollen. Bis zum 16.09.2026 las
     // ihn nur der Morgengruss, und dort gefiltert auf die eigenen
     // Nachrichten — was der Athlet geschrieben hatte, sah keine der
-    // automatischen Nachrichten. Ein Tag reicht: lib/proaktivVerlauf.ts
-    // schneidet auf 24 h.
-    getCoachMessages(userId, 1, 40),
+    // automatischen Nachrichten. Wie viel davon mitgeht, sagt
+    // lib/proaktivVerlauf.ts (R-141: die letzten zehn Beitraege).
+    getCoachMessages(userId, PROAKTIV_VERLAUF_LADEN.tage, PROAKTIV_VERLAUF_LADEN.zeilen),
     ladeEigenePrognoseKontext(userId, { heute: today, geburtsjahr: profile.birthYear ?? null }),
     getRennserien(userId),
     ladeKrankheitsVorgeschichte(userId),

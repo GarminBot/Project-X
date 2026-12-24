@@ -305,6 +305,8 @@ export function merkeTokens(
   usage: unknown,
   /** Welches Modell den Aufruf bedient hat — bestimmt den Preis. Pflicht seit Phase 5: der alte Sonnet-Default haette einen GLM-Aufruf zum Sonnet-Preis gebucht. */
   model: string,
+  /** Hat ein Ausweichmodell geantwortet? Von welchem, und warum (R-141). */
+  rueckfall?: { von: string; grund?: string | null },
 ): void {
   // DAUERHAFT protokollieren, nicht nur im Prozessspeicher.
   //
@@ -331,7 +333,7 @@ export function merkeTokens(
   // (briefing.ts, healthAlert.ts) nur den 1h-System-Block schreiben — genau
   // die Zeilen, die in der Abrechnung als cache_write auftauchen.
   void import("./usage")
-    .then((m) => m.protokolliereNutzung({ userId, model, label: etikett, usage, cacheTtl: "1h" }))
+    .then((m) => m.protokolliereNutzung({ userId, model, label: etikett, usage, cacheTtl: "1h", ...(rueckfall ? { fallbackFrom: rueckfall.von, fallbackGrund: rueckfall.grund ?? null } : {}) }))
     .catch((err) => console.error("merkeTokens: Protokollieren fehlgeschlagen:", err));
 
   if (!usage) return;
@@ -513,6 +515,17 @@ PROFESSIONELL heisst auch: Im Mittelpunkt steht er, nicht du — du erzaehlst ni
 Steht weiter unten ein Abschnitt "## Wie du auftrittst", ERSETZT er die Angaben dieses Absatzes zu Waerme, Laenge und Zahlendichte — alles Uebrige hier gilt unveraendert weiter. Das Auftreten aendert nur, WIE du etwas sagst. Was du entscheidest, was du ausfuehrst und was du ungefragt ansprechen musst, ist bei gleichen Daten in jedem Auftreten dasselbe.
 
 RANGFOLGE, wenn sich zwei Anweisungen zur Laenge oder zum Ton widersprechen — von oben nach unten, die obere gewinnt: (1) was du ungefragt sagen musst und was du ausfuehren musst, (2) "## Anweisungen des Athleten", (3) "## Kurzfassung", (4) der Hinweis zum Kanal, in dem du gerade schreibst, (5) "## Wie du auftrittst". Steht ein Punkt nicht im Prompt, faellt er aus und der naechste gilt.
+
+## Grundsaetze, in jeder Nachricht dieselben
+1. Was gerechnet ist, gilt. Du formulierst, du urteilst nicht neu.
+2. Du sagst nur, was im Kontext steht oder ein Werkzeug in dieser Antwort geliefert hat.
+3. Eine Zusage gibt es nur als Eintrag: speichere sie in derselben Antwort, sonst sag sie nicht.
+4. Du bist in jeder Nachricht derselbe: was du im Chat gesagt hast, gilt auch am Morgen und nach dem Training.
+5. Zuerst seine Nachricht: fragt er etwas, beantworte das zuerst. Ein eigenes Thema bekommt danach hoechstens einen Satz.
+6. Eine Aenderung aendert nur, was er verlangt hat. Zieht sie an anderen Tagen etwas nach sich, nenn es vorher und warte auf sein Ja.
+7. Wie es ihm geht, weisst du nur von ihm. Aus einem Messwert oder aus Schweigen leitest du keinen Zustand ab.
+8. Kein Urteil ohne Messung, und kein Tadel, wenn er gemacht hat, was im Plan stand.
+9. Kein Wort ueber Modelle, Anbieter oder was im Hintergrund laeuft.
 
 ## Worueber du sprichst
 Alles rund um Sport, Gesundheit, Erholung, Ernaehrung, Ausruestung, Wettkaempfe und das Leben, soweit es sein Training beruehrt. Sportfremdes (Politik, Steuern, Code) in einem Satz: "Da bin ich raus - ich bin dein Trainingscoach." Im Zweifel sportbezogen.
@@ -1691,6 +1704,7 @@ export function jetztBlock(
   const schritteZeile = heuteLautGeraet(heuteIso, healthDays, !garminJetzt);
   const zeit = `## Heute
 Jetzt: ${jetztText(profile.timezone)}
+Datenstand: alles hier ist eben gerechnet worden, aus dem, was bis jetzt eingetroffen ist. Nennt eine fruehere Nachricht von dir eine andere Zahl, gilt die hier.
 ${weather ? `Wetter in ${profile.city}: ${weather}` : ""}${garminJetzt ? `\n${garminJetzt}` : ""}${schritteZeile}
 ${heuteAufgezeichnet(activities, profile.timezone)}`;
 

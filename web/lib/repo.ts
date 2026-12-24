@@ -6717,6 +6717,56 @@ export async function getCoachMessages(userId: string, sinceDays = 4, maxMessage
 }
 
 /**
+ * Was das Frage-Tor braucht (lib/gespraechsStand.ts), in drei schmalen Abfragen.
+ *
+ * Vom Coach kommen nur die Absaetze mit einer Frage oder einem Marker, sonst leerer Text: die Zeile
+ * selbst muss dabei sein, weil zaehlt, ob zwischen Frage und Antwort noch etwas stand. Der Verlauf
+ * eines Monats waere sonst bis zu 130 kB je Nachricht (Egress, siehe getActivities).
+ */
+export async function ladeFrageVerlauf(userId: string, tage: number) {
+  const seit = new Date(Date.now() - tage * 86_400_000);
+  const [zeilen, einheiten, [profil]] = await Promise.all([
+    db
+      .select({
+        role: coachMessages.role,
+        content: sql<string>`case when ${coachMessages.role} = 'user' then ${coachMessages.content} else (
+          select coalesce(string_agg(a.t, chr(10) order by a.n), '') from unnest(string_to_array(${coachMessages.content}, chr(10))) with ordinality as a(t, n)
+          where strpos(a.t, '?') > 0 or strpos(a.t, '[[') > 0) end`,
+        createdAt: coachMessages.createdAt,
+      })
+      .from(coachMessages)
+      .where(and(eq(coachMessages.userId, userId), gte(coachMessages.createdAt, seit)))
+      .orderBy(desc(coachMessages.createdAt))
+      .limit(FRAGE_VERLAUF_ZEILEN),
+    db
+      .select({
+        id: activitiesTable.id,
+        date: activitiesTable.date,
+        title: activitiesTable.title,
+        type: activitiesTable.type,
+        distanceKm: activitiesTable.distanceKm,
+        durationMin: activitiesTable.durationMin,
+        avgHr: activitiesTable.avgHr,
+        avgPaceMinPerKm: activitiesTable.avgPaceMinPerKm,
+        source: activitiesTable.source,
+        startedAt: activitiesTable.startedAt,
+        createdAt: activitiesTable.createdAt,
+        rpe: activitiesTable.rpe,
+      })
+      .from(activitiesTable)
+      .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, gte(activitiesTable.date, seit.toISOString().slice(0, 10))))
+      .orderBy(desc(activitiesTable.date)),
+    db
+      .select({ beschwerden: athleteProfiles.beschwerden, timezone: athleteProfiles.timezone, sourcePriority: athleteProfiles.sourcePriority })
+      .from(athleteProfiles)
+      .where(eq(athleteProfiles.userId, userId))
+      .limit(1),
+  ]);
+  return { zeilen: zeilen.reverse(), einheiten, profil: profil ?? null };
+}
+const FRAGE_VERLAUF_ZEILEN = 500;
+
+/**
  * Kam nach diesem Zeitpunkt noch eine Nachricht — vom Coach ODER vom Athleten?
  *
  * Fuer die Knoepfe in Telegram (lib/telegram.ts, handleKnopf): eine Antwort
@@ -8039,6 +8089,11 @@ export async function entfalleNachricht(userId: string, id: string): Promise<{ f
     if (!n) return null;
     return { folgt: await folgeterminIn(tx, userId, n) };
   });
+}
+
+/** Ein Teil dieser Nachricht hat sich erledigt (lib/gespraechsStand.ts): ab jetzt gilt der gekuerzte Text. */
+export async function kuerzeNachricht(userId: string, id: string, text: string): Promise<void> {
+  await db.update(scheduledMessages).set({ text }).where(and(eq(scheduledMessages.id, id), offenFuer(userId)));
 }
 
 /**

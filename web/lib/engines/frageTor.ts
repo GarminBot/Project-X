@@ -30,7 +30,8 @@ import { belastetStelle } from "../nachEinheitFrage";
 import { passtZurEinheit, sportFamilie } from "../sportFamilie";
 import { STARTWERTE } from "../startwerte";
 import { textAehnlichkeit } from "../tonalitaet";
-import { ortszeitAusStempel, ortszeitZuDate, shiftIsoDate, zonenTeile } from "../time";
+import { ortszeitAusStempel, ortszeitZuDate, shiftIsoDate, wannText, zonenTeile } from "../time";
+import { saetzeMitStelle } from "./aussagen";
 import { BESCHWERDE_FELD, FELDER, KRANK_FELD, MORGEN_FELD, RPE_FELD, SCHLAF_FELD, feldDer, istNurSkala, klar, ohneFragen, ohneMarker, stelltFrage, teilfragen, type Teilfrage } from "./fragen";
 import type { FadenZeile } from "./gespraechsFaden";
 
@@ -43,10 +44,13 @@ export type FrageStand = {
   /** Roh aus dem Profil. */
   beschwerden: unknown;
   zone: string;
+  /** Kennung jeder Kopie einer Einheit zu der, die in `einheiten` steht: die Skala traegt die einer Kopie. */
+  gleiche?: ReadonlyMap<string, string>;
 };
 
 export type Sperrgrund = "besprochen" | "heute" | "beantwortet" | "ruht";
-export type Sperre = { grund: Sperrgrund; seit: number };
+/** `offen`: gefragt, und er hat nicht geantwortet. */
+export type Sperre = { grund: Sperrgrund; seit: number; offen?: boolean };
 export type GestricheneFrage = { frage: string; feld: string | null; grund: Sperrgrund };
 
 export type TorOptionen = {
@@ -54,7 +58,10 @@ export type TorOptionen = {
   aktuell?: string | null;
   /** Die Einheit, von der die Nachricht handelt. Sonst gilt die letzte, die vor der Frage endete. */
   einheit?: string | null;
-  /** Nur zaehlen, was danach geschrieben wurde: eine geplante Nachricht entstand aus einem Gespraech. */
+  /**
+   * Nur zaehlen, was danach geschrieben wurde: eine geplante Nachricht entstand aus einem Gespraech
+   * ueber genau dieses Thema. Von frueher zaehlt bloss eine Frage, die er nie beantwortet hat.
+   */
   nurNach?: Date | null;
 };
 
@@ -84,6 +91,7 @@ const UEBER_DIE_EINHEIT =
   /\bwie (?:war|waren|lief|liefen|ging|fandest du)\b(?:(?:'?s| es| das)?(?: heute| denn| so| fuer dich)*\W*$|[^?]{0,40}\b(?:\w*training|\w*einheit|\w*lauf|\w*fahrt|kraft\w*|\w*spiel|match|intervalle?|longrun|ride|rolle|session|workout)\b)/;
 
 const zeit = (v: Date | string): number => (v instanceof Date ? v : new Date(v)).getTime();
+const kennung = (s: Pick<FrageStand, "gleiche">, id: string | null | undefined): string | null => (id == null ? null : (s.gleiche?.get(id) ?? id));
 
 /** Ohne Startzeit gilt der Moment, in dem die Einheit eintraf. */
 function endeVon(e: TorEinheit, zone: string, jetzt: number): number {
@@ -121,12 +129,14 @@ const QUITTUNG = /^(?:ok|okay|okey|oki+|danke\w*|dir|merci|thx|verstanden|mach i
 const ANTWORTWORT =
   /\d|\b(?:ja|jap|nein|nicht\w*|noch|gut|gar|super|top|besser|schlecht\w*|schlimm\w*|ruhig\w*|weg|leicht\w*|stark\w*|okay|passt|merk\w*|spuer\w*|fuehl\w*|geht|alles|normal|locker|easy|streng|hart|muede|zaeh|kaum|wenig|etwas|bisschen|immer|wieder)\b/;
 const ESSEN = /\b(?:gegessen|getrunken|\w*essen|fruehstueck\w*|zmorg\w*|zmittag\w*|znacht\w*|znuni|zvieri)\b/;
+/** Ein Auftrag an den Coach antwortet auf nichts: «Trag bitte 1 Liter Wasser ein». */
+const AUFTRAG = /^(?:bitte|kannst du|koenntest du|trag\w*|verschieb\w*|plan(?:e|st)?|erinner\w*|schick\w*|zeig\w*|gib|loesch\w*|aender\w*|setz\w*|stell\w*|schreib\w*) /;
 
 /** Beantwortet diese Nachricht die Frage, auf die sie direkt folgt? */
 function istAntwort(text: string, t: Thema): boolean {
   if (sprichtAn(text, t)) return true;
   const n = klar(ohneMarker(text));
-  if (!n || n.includes("?") || QUITTUNG.test(n) || ESSEN.test(n) || feldDer(text) !== null) return false;
+  if (!n || n.includes("?") || QUITTUNG.test(n) || ESSEN.test(n) || AUFTRAG.test(n) || feldDer(text) !== null) return false;
   return n.length <= 25 || (n.length <= 160 && ANTWORTWORT.test(n));
 }
 
@@ -139,23 +149,29 @@ function gestellt(v: Pick<Vorbereitet, "s" | "enden">): Gestellt[] {
     if (z.role === "user" || !/\?|\[\[/.test(z.content)) return;
     const am = zeit(z.createdAt);
     const m = leseMarker(z.content);
-    const themen = teilfragen(z.content).map((f) => themaDer(f, v, am, m.rpe));
-    if (m.rpe && !themen.some((t) => t.feld === RPE_FELD)) themen.push({ feld: RPE_FELD, stellen: KEINE, einheit: m.rpe, text: "" });
+    const skala = kennung(v.s, m.rpe);
+    const themen = teilfragen(z.content).map((f) => themaDer(f, v, am, skala));
+    if (skala && !themen.some((t) => t.feld === RPE_FELD)) themen.push({ feld: RPE_FELD, stellen: KEINE, einheit: skala, text: "" });
     if (m.morgenCheck && !themen.some((t) => t.feld === MORGEN_FELD)) themen.push({ feld: MORGEN_FELD, stellen: KEINE, einheit: null, text: "" });
     for (const thema of themen) out.push({ i, am, thema });
   });
   return out;
 }
 
+/** Das Feld, in das die Antwort gehoert. */
+function feldVon(f: Teilfrage): string | null {
+  const text = ohneNamen(f.text);
+  const feld = text === f.text ? f.feld : feldDer(text);
+  // «Wie hat sich die Kraft angefuehlt, oder hats gezwickt?» nennt keine Stelle: gefragt ist die Einheit.
+  if (feld === null || (feld === BESCHWERDE_FELD && stellenIm(f.text).size === 0)) return nachEinheit(text) ? RPE_FELD : feld;
+  return feld;
+}
+
 /** Was die Frage meint. `einheit`: die Einheit, von der die Nachricht handelt. */
 function themaDer(f: Teilfrage, v: Pick<Vorbereitet, "s" | "enden">, am: number, einheit?: string | null): Thema {
-  const text = ohneNamen(f.text);
-  const stellen = stellenIm(f.text);
-  let feld = text === f.text ? f.feld : feldDer(text);
-  // «Wie hat sich die Kraft angefuehlt, oder hats gezwickt?» nennt keine Stelle: gefragt ist die Einheit.
-  if (feld === null || (feld === BESCHWERDE_FELD && stellen.size === 0)) feld = nachEinheit(text) ? RPE_FELD : feld;
-  if (feld !== RPE_FELD) return { feld, stellen: feld === BESCHWERDE_FELD ? stellen : KEINE, einheit: null, text: f.text };
-  return { feld, stellen: KEINE, einheit: einheit ?? gemeinteEinheit(text, v, am), text: f.text };
+  const feld = feldVon(f);
+  if (feld !== RPE_FELD) return { feld, stellen: feld === BESCHWERDE_FELD ? stellenIm(f.text) : KEINE, einheit: null, text: f.text };
+  return { feld, stellen: KEINE, einheit: einheit ?? gemeinteEinheit(ohneNamen(f.text), v, am), text: f.text };
 }
 const nachEinheit = (text: string): boolean => {
   const n = klar(text);
@@ -235,7 +251,7 @@ function sperreFuer(t: Thema, v: Vorbereitet, jetzt: Date): Sperre | null {
   if (jetztMs - erwaehnt <= G.themaStunden * STUNDE && !neuBelastet(erwaehnt)) return { grund: "besprochen", seit: erwaehnt };
   if (letzte == null) return null;
   const geantwortet = erwaehnt > letzte;
-  if (tag(letzte) === tag(jetztMs) && !(geantwortet && neuBelastet(erwaehnt))) return { grund: "heute", seit: letzte };
+  if (tag(letzte) === tag(jetztMs) && !(geantwortet && neuBelastet(erwaehnt))) return { grund: "heute", seit: letzte, offen: !geantwortet };
   if (geantwortet) {
     if (t.feld === RPE_FELD) return { grund: "beantwortet", seit: erwaehnt };
     const gilt = t.feld === BESCHWERDE_FELD && jetztMs - erwaehnt < G.antwortGiltTage * TAG && !neuBelastet(erwaehnt);
@@ -246,7 +262,7 @@ function sperreFuer(t: Thema, v: Vorbereitet, jetzt: Date): Sperre | null {
   const ruhtAb = erste + G.frageRuhtNachStunden * STUNDE;
   if (jetztMs < ruhtAb) return null;
   const ausloeser = last.find((x) => x > ruhtAb);
-  return ausloeser != null && ausloeser > letzte ? null : { grund: "ruht", seit: erste };
+  return ausloeser != null && ausloeser > letzte ? null : { grund: "ruht", seit: erste, offen: true };
 }
 
 // ── IM CHAT ─────────────────────────────────────────────────────────────────
@@ -275,27 +291,53 @@ function gehoertDazu(t: Thema, v: Vorbereitet, aktuell: string): boolean {
   return v.alle.some((g) => g.i >= anfang && g.i < ende && gleichesThema(g.thema, t) && istAntwort(aktuell, g.thema));
 }
 
+/** Kommt der Text ohne Nachsehen durch? Dann muss der Aufrufer den Verlauf gar nicht erst laden. */
+export const fragtNichts = (text: string, imChat: boolean): boolean =>
+  !teilfragen(text).some((f) => {
+    if (!imChat) return true;
+    const feld = feldVon(f);
+    return feld !== null && ZUSTAND.has(feld);
+  });
+
 /** Die Fragen dieses Texts, die jetzt keiner stellen soll. */
 export function gesperrteFragen(text: string, stand: FrageStand, jetzt: Date, opt: TorOptionen = {}): GestricheneFrage[] {
   const fragen = teilfragen(text);
   if (fragen.length === 0) return [];
   const v = vorbereitet(stand, jetzt, opt);
+  const ganz = opt.nurNach ? vorbereitet(stand, jetzt, { ...opt, nurNach: null }) : null;
   const out: GestricheneFrage[] = [];
   for (const f of fragen) {
     // «Meld dich mit den Symptomen (Fieber? Husten?)»: ein Teil einer Klammer laesst sich nicht herausnehmen.
     if (f.text.split("(").length !== f.text.split(")").length) continue;
-    const t = themaDer(f, v, jetzt.getTime(), opt.einheit);
+    const t = themaDer(f, v, jetzt.getTime(), kennung(stand, opt.einheit));
     // Im Chat ist eine Frage ohne Zustand Teil des Gespraechs.
     if (opt.aktuell != null && (t.feld === null || !ZUSTAND.has(t.feld) || gehoertDazu(t, v, opt.aktuell))) continue;
-    const s = sperreFuer(t, v, jetzt);
+    const vorher = ganz && sperreFuer(t, ganz, jetzt);
+    const s = sperreFuer(t, v, jetzt) ?? (vorher?.offen ? vorher : null);
     if (s) out.push({ frage: f.text, feld: t.feld, grund: s.grund });
   }
   return out;
 }
 
-/** So viel Text muss ohne die Frage noch dastehen. */
-const GEHALT_ZEICHEN = 40;
-const hatGehalt = (text: string): boolean => stelltFrage(text) || ohneMarker(text).replace(/[^a-zäöüA-ZÄÖÜ]/g, "").length >= GEHALT_ZEICHEN;
+/** So viel Text muss ohne die Frage noch dastehen. Auf seine Nachricht oder seine Einheit genuegt ein kurzer Satz. */
+const GEHALT_ZEICHEN = { vonSichAus: 40, alsAntwort: 12 };
+const hatGehalt = (text: string, zeichen: number): boolean => stelltFrage(text) || ohneMarker(text).replace(/[^a-zäöüA-ZÄÖÜ]/g, "").length >= zeichen;
+
+/** Die Antwort haengt an der Frage: «Kommt darauf an. Wie fuehlt sich die Wade an?», «Zuerst eins:», «Bevor ich etwas eintrage …». */
+const HAENGT_DARAN = /\b(?:komm(?:t|s) (?:ganz |etwas |ein bisschen )?(?:darauf|drauf) an|haengt (?:davon |ganz |vor allem )*(?:davon |an |von )|zuerst|vorher|bevor|damit ich|brauche ich|muss ich wissen|je nachdem|entscheide\w*)\b/;
+/** Und der Satz davor fuehrt auf sie hin: «Eine kurze Frage:», «Sag mir noch». */
+const FUEHRT_HIN = /\b(?:eine (?:kurze )?frage|sag mir|verrat)\b|[:,;–—-]\s*$/;
+const glatt = (s: string): string => s.replace(/\s+/g, " ").trim();
+
+/**
+ * Im Chat faellt nur weg, was hinten angehaengt ist: der Rest muss der Anfang der Antwort sein, und
+ * nichts darin darf auf die Frage hinfuehren.
+ */
+function istAnhaengsel(text: string, rest: string, gestrichen: readonly GestricheneFrage[]): boolean {
+  if (!glatt(text).startsWith(glatt(rest))) return false;
+  const ende = saetzeMitStelle(rest).slice(-2).map((s) => klar(s.satz));
+  return !ende.some((s) => HAENGT_DARAN.test(s) || FUEHRT_HIN.test(s)) && !gestrichen.some((g) => HAENGT_DARAN.test(klar(g.frage)));
+}
 
 /**
  * Dieselbe Nachricht ohne die gesperrten Fragen. Bleibt nichts von Gehalt: eine Nachricht von sich aus
@@ -306,17 +348,57 @@ export function ohneGesperrte(text: string, stand: FrageStand, jetzt: Date, opt:
   if (gestrichen.length === 0) return { text, gestrichen };
   const weg = new Set(gestrichen.map((g) => g.frage));
   const rest = ohneFragen(text, (t) => weg.has(t.text));
-  if (hatGehalt(rest)) return { text: rest, gestrichen };
-  return opt.aktuell != null ? { text, gestrichen: [] } : { text: "", gestrichen };
+  if (opt.aktuell == null) return { text: hatGehalt(rest, opt.einheit ? GEHALT_ZEICHEN.alsAntwort : GEHALT_ZEICHEN.vonSichAus) ? rest : "", gestrichen };
+  return hatGehalt(rest, GEHALT_ZEICHEN.alsAntwort) && istAnhaengsel(text, rest, gestrichen) ? { text: rest, gestrichen } : { text, gestrichen: [] };
 }
 
-/** Ist eine Frage nach dieser Stelle jetzt gesperrt? Fuer den Code, der die eine Frage selbst waehlt. */
-export const beschwerdeGesperrt = (ort: string, stand: FrageStand, jetzt: Date): Sperre | null =>
-  sperreFuer({ feld: BESCHWERDE_FELD, stellen: stellenIm(ort), einheit: null, text: ort }, vorbereitet(stand, jetzt, {}), jetzt);
+/** Das Thema einer gemeldeten Beschwerde. */
+const themaVon = (b: Pick<Beschwerde, "ort" | "art">): Thema => ({
+  feld: BESCHWERDE_FELD,
+  stellen: b.art === "warnzeichen" ? new Set([WARNZEICHEN]) : koerperStellen(b.ort),
+  einheit: null,
+  text: b.ort,
+});
+
+/** Ist eine Frage nach dieser Beschwerde jetzt gesperrt? Fuer den Code, der die eine Frage selbst waehlt. */
+export const beschwerdeGesperrt = (b: Pick<Beschwerde, "ort" | "art">, stand: FrageStand, jetzt: Date): Sperre | null =>
+  sperreFuer(themaVon(b), vorbereitet(stand, jetzt, {}), jetzt);
 
 /** Dasselbe fuer die Frage nach der Krankheit. */
 export const krankheitGesperrt = (stand: FrageStand, jetzt: Date): Sperre | null =>
   sperreFuer({ feld: KRANK_FELD, stellen: KEINE, einheit: null, text: "" }, vorbereitet(stand, jetzt, {}), jetzt);
+
+/** Dasselbe fuer die Frage, wie anstrengend diese Einheit war. */
+export const empfindenGesperrt = (einheit: string, stand: FrageStand, jetzt: Date): Sperre | null =>
+  sperreFuer({ feld: RPE_FELD, stellen: KEINE, einheit: kennung(stand, einheit), text: "" }, vorbereitet(stand, jetzt, {}), jetzt);
+
+/** «RPE 4», «RPE war etwa 7», «4/10», «6 von 10». */
+const ANSTRENGUNG = /\brpe\b[^.!?;\n\d]{0,12}\b(10|[1-9])\b(?![.,:]?\d| ?(?:km|min|x|bis|-))|\b(10|[1-9]) ?(?:\/|von) ?10\b/;
+/** Eine Frage, ein Vorhaben oder die Vorgabe im Plan sagt nicht, wie es war. */
+const NICHT_GEMESSEN = /\?|\b(?:morgen|uebermorgen|naechste\w*|soll\w*|will|moechte|geplant|plan|vorgabe|ziel|maximal|hoechstens|unter|bis)\b/;
+
+/**
+ * Die Anstrengung, die er nach dem Ende dieser Einheit im Chat genannt hat, bevor die Uhr sie lieferte
+ * («45 Min gespielt, RPE 4»). Gefragt wird dann nicht mehr, und ohne Eintrag ginge seine Zahl verloren.
+ * Nur wenn sie eindeutig ist: eine einzige Zahl, bevor die naechste Einheit endete, und keine zu einer Stelle.
+ */
+export function genannteAnstrengung(einheit: string, stand: FrageStand, jetzt: Date): number | null {
+  const { s, enden } = vorbereitet(stand, jetzt, {});
+  const id = kennung(stand, einheit)!;
+  const ende = enden.get(id);
+  if (ende == null) return null;
+  const naechste = Math.min(Infinity, ...[...enden].filter(([x, am]) => x !== id && am >= ende).map(([, am]) => am));
+  const werte = new Set<number>();
+  for (const z of s.zeilen) {
+    if (z.role !== "user" || zeit(z.createdAt) < ende || zeit(z.createdAt) >= naechste) continue;
+    for (const { satz } of saetzeMitStelle(ohneMarker(z.content))) {
+      const n = klar(satz);
+      const m = ANSTRENGUNG.exec(n);
+      if (m && !NICHT_GEMESSEN.test(n) && feldDer(satz) !== BESCHWERDE_FELD && stellenIm(satz).size === 0) werte.add(Number(m[1] ?? m[2]));
+    }
+  }
+  return werte.size === 1 ? [...werte][0] : null;
+}
 
 // ── FUER DAS MODELL ─────────────────────────────────────────────────────────
 
@@ -349,19 +431,14 @@ const LISTE_TAGE = 7;
 /** Wonach die naechste Nachricht nicht fragen soll, eine Zeile je Thema. */
 export function gesperrteThemen(stand: FrageStand, jetzt: Date, opt: TorOptionen = {}): string[] {
   const v = vorbereitet(stand, jetzt, opt);
-  const heute = zonenTeile(jetzt, v.s.zone).iso;
-  const wann = (ms: number): string => {
-    const t = zonenTeile(new Date(ms), v.s.zone);
-    const uhr = `${String(t.hour).padStart(2, "0")}:${String(t.minute).padStart(2, "0")}`;
-    return t.iso === heute ? `heute ${uhr}` : t.iso === shiftIsoDate(heute, -1) ? `gestern ${uhr}` : `${t.iso.slice(8, 10)}.${t.iso.slice(5, 7)}.`;
-  };
-  const kandidaten: Thema[] = offeneBeschwerden(v.liste).map((b) => ({ feld: BESCHWERDE_FELD, stellen: b.art === "warnzeichen" ? new Set([WARNZEICHEN]) : koerperStellen(b.ort), einheit: null, text: b.ort }));
+  const wann = (ms: number): string => wannText(new Date(ms), jetzt, v.s.zone);
+  const kandidaten: Thema[] = offeneBeschwerden(v.liste).map(themaVon);
   for (const g of [...v.alle].reverse()) {
     if (g.thema.feld === null || !ZUSTAND.has(g.thema.feld) || jetzt.getTime() - g.am > LISTE_TAGE * TAG) continue;
     if (!kandidaten.some((k) => gleichesThema(k, g.thema))) kandidaten.push(g.thema);
   }
   // Beim Empfinden zaehlt nur die Einheit, um die es jetzt ginge.
-  const jetzige = opt.einheit ?? gemeinteEinheit("", v, jetzt.getTime());
+  const jetzige = kennung(stand, opt.einheit) ?? gemeinteEinheit("", v, jetzt.getTime());
   const zeilen: string[] = [];
   for (const t of kandidaten) {
     if (t.feld === RPE_FELD && t.einheit !== jetzige) continue;

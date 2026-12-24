@@ -25,14 +25,14 @@
 // hat der Athlet beschrieben: "wenn ich wieder etwas schreibe, dann hat er
 // wieder diesen entscheidenden Kontext".
 //
-// ── WARUM 24 STUNDEN UND NICHT DIE 4 TAGE DES CHATS ────────────────────────
-// Der proaktive Kanal braucht den FADEN ("worueber haben wir zuletzt
-// gesprochen"), nicht das Archiv. Was laenger her und trotzdem wichtig ist,
-// gehoert ins Gedaechtnis (memory_entries) — und das steht in JEDEM Kontext,
-// auch im proaktiven. Diese Arbeitsteilung gilt im Projekt bereits; ein
-// zweites, laengeres Verlaufsfenster daneben wuerde sie aufweichen.
-// 24 Stunden decken beide Faelle ab, die hier zaehlen: das Gespraech von
-// heute frueh und die Rueckmeldung von gestern Abend.
+// ── DIE LETZTEN ZEHN BEITRAEGE (R-141, 24.12.2026) ─────────────────────────
+// Bis dahin galten die letzten 24 Stunden. Wer sich am Montag ueber die Wade
+// geaeussert und seither nichts geschrieben hatte, war am Mittwoch fuer jede
+// automatische Nachricht ein Unbekannter: «Wie geht es der Wade?», obwohl der
+// Chat die Antwort noch sah. Jetzt sieht jeder Schreiber die letzten zehn
+// Beitraege, hoechstens vier Tage zurueck — dieselbe Grenze wie der Chat. An
+// einem gespraechigen Tag bleibt es bei allem von heute, bis zu zwoelf. Was
+// laenger her und trotzdem wichtig ist, steht im Gedaechtnis (memory_entries).
 //
 // ── WARUM DIE KAPPUNG UNGLEICH IST ─────────────────────────────────────────
 // Athleten-Nachrichten gehen fast vollstaendig mit, eigene werden kuerzer
@@ -42,8 +42,8 @@
 // Anfang.
 //
 // ── WAS ES KOSTET ──────────────────────────────────────────────────────────
-// Ein aktiver Tag hat 8 bis 12 Nachrichten, nach der Kappung rund 1'800
-// Zeichen ≈ 500 Tokens. Bei GLM ueber OpenRouter sind das Bruchteile eines
+// Zehn bis zwoelf Nachrichten, nach der Kappung rund 1'800 Zeichen ≈ 500
+// Tokens. Bei GLM ueber OpenRouter sind das Bruchteile eines
 // Rappens pro Nachricht. Die ausfuehrliche Rechnung steht in
 // lib/conversation.ts — dort wurde aus demselben Grund die Verdichtung des
 // Chat-Verlaufs ganz abgeschafft.
@@ -53,17 +53,21 @@
 // in Zahlen finden, nicht auf Gesagtes antworten. Was aus einem Gespraech
 // dauerhaft zaehlt, steht ohnehin im Gedaechtnis, und das bekommt sie.
 //
-// KEIN DB-IMPORT: diese Datei importiert nur lib/time.ts. Geladen wird der
+// KEIN DB-IMPORT: diese Datei importiert nur reine Helfer. Geladen wird der
 // Verlauf vom Aufrufer (lib/engines/state.ts einmal je Phase, sonst per
 // getCoachMessages) — sonst zoege jeder Test dieses Moduls repo → db mit.
 
-import { zonenTeile } from "./time";
+import { STARTWERTE } from "./startwerte";
+import { wannText } from "./time";
 import { ohneCodeMarker } from "./chatMarker";
 
-/** Wie weit die proaktiven Pfade zurueckschauen. */
-export const PROAKTIV_VERLAUF_STUNDEN = 24;
+const { beitraege: BEITRAEGE, beitraegeTage: BEITRAEGE_TAGE } = STARTWERTE.gespraech;
+/** So viel zurueck laedt der Aufrufer (getCoachMessages): genug fuer einen gespraechigen Tag. */
+export const PROAKTIV_VERLAUF_LADEN = { tage: BEITRAEGE_TAGE, zeilen: 80 } as const;
 
-/** Obergrenze gegen einen aussergewoehnlich gespraechigen Tag. */
+/** Was innerhalb eines Tages gesagt wurde, geht auch ueber die zehn Beitraege hinaus mit … */
+const EIN_TAG_MS = 24 * 3600_000;
+/** … bis zu dieser Obergrenze gegen einen aussergewoehnlich gespraechigen Tag. */
 const MAX_NACHRICHTEN = 12;
 const MAX_ZEICHEN_ATHLET = 600;
 const MAX_ZEICHEN_COACH = 300;
@@ -82,21 +86,18 @@ function kuerze(s: string, max: number): string {
 }
 
 /**
- * Die Nachrichten der letzten 24 Stunden, juengste zuletzt.
+ * Die letzten zehn Beitraege der letzten vier Tage, juengster zuletzt — an einem gespraechigen Tag
+ * alles aus den letzten 24 Stunden, hoechstens zwoelf.
  *
  * Erwartet die Rohzeilen aus getCoachMessages (aufsteigend sortiert) und
  * filtert selbst auf das Zeitfenster — so kann der Aufrufer dieselbe
  * Abfrage fuer mehrere Zwecke benutzen.
  */
 export function jungerVerlauf(zeilen: VerlaufsZeile[], jetzt: Date = new Date()): VerlaufsZeile[] {
-  const grenze = jetzt.getTime() - PROAKTIV_VERLAUF_STUNDEN * 3600_000;
-  return zeilen
-    .filter((z) => {
-      if (!z.content?.trim()) return false;
-      const t = z.createdAt instanceof Date ? z.createdAt : new Date(z.createdAt);
-      return Number.isFinite(t.getTime()) && t.getTime() >= grenze;
-    })
-    .slice(-MAX_NACHRICHTEN);
+  const alter = (z: VerlaufsZeile): number => jetzt.getTime() - (z.createdAt instanceof Date ? z.createdAt : new Date(z.createdAt)).getTime();
+  const gueltig = zeilen.filter((z) => Boolean(z.content?.trim()) && alter(z) <= BEITRAEGE_TAGE * EIN_TAG_MS);
+  const vonHeute = gueltig.filter((z) => alter(z) <= EIN_TAG_MS).length;
+  return gueltig.slice(-Math.max(BEITRAEGE, Math.min(vonHeute, MAX_NACHRICHTEN)));
 }
 
 /**
@@ -113,15 +114,12 @@ export function renderProaktivVerlauf(
   jetzt: Date = new Date(),
 ): string {
   if (!zeilen) return "";
-  const heute = zonenTeile(jetzt, tz).iso;
   if (zeilen.length === 0) {
-    return `<letzte_wortwechsel>\nIhr habt in den letzten ${PROAKTIV_VERLAUF_STUNDEN} Stunden nicht miteinander geschrieben.\n</letzte_wortwechsel>`;
+    return `<letzte_wortwechsel>\nIhr habt in den letzten ${BEITRAEGE_TAGE} Tagen nicht miteinander geschrieben.\n</letzte_wortwechsel>`;
   }
   const rendered = zeilen.map((z) => {
     const t = z.createdAt instanceof Date ? z.createdAt : new Date(z.createdAt);
-    const teile = zonenTeile(t, tz);
-    const uhr = `${String(teile.hour).padStart(2, "0")}:${String(teile.minute).padStart(2, "0")}`;
-    const wann = teile.iso === heute ? uhr : `gestern ${uhr}`;
+    const wann = wannText(t, jetzt, tz).replace("heute ", "");
     const wer = z.role === "user" ? "Er" : "Du";
     const max = z.role === "user" ? MAX_ZEICHEN_ATHLET : MAX_ZEICHEN_COACH;
     return `[${wann}] ${wer}: ${kuerze(ohneCodeMarker(z.content).trim().replace(/\s+/g, " "), max)}`;

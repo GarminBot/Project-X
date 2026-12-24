@@ -47,6 +47,8 @@ import { ausgabeStrom, fuerAthleten, neuErzeugen, notfassung } from "@/lib/ausga
 import { pruefeAussagen } from "@/lib/aussagenPruefung";
 import { planWarumText } from "@/lib/planWarum";
 import { angebotUnerledigt, fadenStandAus, gespraechsFaden, renderFaden } from "@/lib/engines/gespraechsFaden";
+import { gesperrteThemen } from "@/lib/engines/frageTor";
+import { durchsFrageTor } from "@/lib/gespraechsStand";
 import { ohneAussagen, richtigstellung } from "@/lib/engines/aussagen";
 import { begrenzeVerlauf, toAlternatingMessages } from "@/lib/conversation";
 import {
@@ -72,7 +74,7 @@ import {
 import { mastersRahmenAusProfil, vo2maxPflichtAus } from "@/lib/masters";
 import type { Level, Sport } from "@/lib/framework";
 import type { CoachTurnLog } from "@/db/schema";
-import { shiftIsoDate, todayIsoIn, todayIsoZurich, todayRangeZurich } from "@/lib/time";
+import { shiftIsoDate, todayIsoIn, todayIsoZurich, todayRangeZurich, zeitzoneOderZurich } from "@/lib/time";
 import { offeneZusagen } from "@/lib/zusagen";
 import { ladeKrankheitsVorgeschichte } from "@/lib/krankheitLaden";
 import { normalisiereBeschwerden } from "@/lib/beschwerden";
@@ -545,7 +547,8 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
   // steht hier schon im Verlauf; der Faden laesst sie weg.
   const jetztIst = new Date();
   const faden = gespraechsFaden(rawHistory, jetztIst, fadenStandAus(activities, healthDays));
-  const fadenText = renderFaden(faden, jetztIst, profile.timezone, offeneZusagen({ regeln: profile.trainingSkeleton?.festeRegeln, nachrichten: geplant, einheiten: plan }, profile.timezone, jetztIst));
+  const schonGefragt = gesperrteThemen({ zeilen: rawHistory, einheiten: activities, beschwerden: profile.beschwerden, zone: zeitzoneOderZurich(profile.timezone) }, jetztIst, { aktuell: lastUserMessage?.content ?? "" });
+  const fadenText = renderFaden(faden, jetztIst, profile.timezone, offeneZusagen({ regeln: profile.trainingSkeleton?.festeRegeln, nachrichten: geplant, einheiten: plan }, profile.timezone, jetztIst), schonGefragt);
   const warumText = await planWarumText(user.sub, lastUserMessage?.content ?? "");
 
   const newestMessage = contextMessages[contextMessages.length - 1];
@@ -892,6 +895,8 @@ ${ernaehrungOut.text}</jetzt>` },
             // Steht die falsche Behauptung immer noch da, faellt der Satz weg.
             const falsch = nachgefasst ? await pruefeAussagen(user.sub, rundenText, athletenText, werkzeugErgebnisse) : null;
             if (falsch) rundenText = ohneAussagen(rundenText, falsch);
+            // Und die angehaengte Frage, die er heute schon hatte oder die ruht (R-151) — siehe lib/chatbot.ts.
+            rundenText = (await durchsFrageTor(user.sub, rundenText, { aktuell: lastUserMessage?.content ?? "" })).text;
             uebernehmen(controller);
             toolsPending = false;
             break;

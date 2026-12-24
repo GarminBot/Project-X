@@ -107,8 +107,11 @@ const alsSatz = (t: string): string => {
   return s.charAt(0).toUpperCase() + s.slice(1) + (s.endsWith("?") ? "" : "?");
 };
 
+/** Nach der Frage bis zur naechsten Zeile nur noch Zeichen («… heute an? 🩺»)? Die gehoerten zu ihr. */
+const NUR_ZEICHEN = /^[^\p{L}\p{N}\n[]*(?=\n|$)/u;
 const ohneSatz = (text: string, f: { von: number; bis: number }): string => {
-  const danach = /^[ \t]+/.exec(text.slice(f.bis))?.[0].length ?? 0;
+  const rest = text.slice(f.bis);
+  const danach = (NUR_ZEICHEN.exec(rest) ?? /^[ \t]+/.exec(rest))?.[0].length ?? 0;
   return text.slice(0, f.von) + text.slice(f.bis + danach);
 };
 const aufgeraeumt = (text: string): string => text.replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trim();

@@ -882,8 +882,9 @@ test("der Block nennt Kennung, Stufe, naechsten Schritt und die Grenze «keine D
 
 test("nach drei Tagen ohne Meldung fragt der Coach nach; nach zwei Wochen empfiehlt er die Abklaerung", () => {
   const a = PAUSE();
-  assert.doesNotMatch(beschwerdenBlock(a.liste, "2026-11-16"), /frag in dieser Nachricht nach/);
-  assert.match(beschwerdenBlock(a.liste, "2026-11-18"), /frag in dieser Nachricht nach dem Stand/);
+  assert.doesNotMatch(beschwerdenBlock(a.liste, "2026-11-16"), /frag nach dem Stand/);
+  // Seit R-141/R-151 nur, solange nicht schon eine Frage offen ist: sonst fragt jede Nachricht dasselbe.
+  assert.match(beschwerdenBlock(a.liste, "2026-11-18"), /frag nach dem Stand, ausser <gespraechsfaden> nennt die Stelle als schon gefragt/);
   const spaet = shiftIsoDate("2026-11-12", ABKLAERUNG_NACH_TAGEN);
   assert.equal(abklaerungFaellig(a.liste, shiftIsoDate(spaet, -1)).length, 0);
   assert.equal(abklaerungFaellig(a.liste, spaet).length, 1);
