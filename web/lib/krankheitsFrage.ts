@@ -11,11 +11,11 @@ import { ladeFrageStand } from "./gespraechsStand";
 import { krankheitsFrageText } from "./krankheit";
 import { ladeKrankheitsLage } from "./krankheitLaden";
 import { wurdeGesendet } from "./repo";
+import { STARTWERTE } from "./startwerte";
 
 export const KRANKHEIT_FRAGE_KIND = "krankheit-frage";
 /** Ohne Morgennachricht am Vormittag, wenn er wach ist; am Abend nicht mehr. */
-const AB_STUNDE = 10;
-const BIS_STUNDE = 20;
+const { frageAbStunde: AB_STUNDE, frageBisStunde: BIS_STUNDE } = STARTWERTE.krankheit;
 
 /** Kommt die Morgennachricht heute sicher nicht? `briefing` ist ihr Status aus dem proaktiven Lauf. */
 export function frageAnStelleDerMorgennachricht(briefing: string, stunde: number): boolean {

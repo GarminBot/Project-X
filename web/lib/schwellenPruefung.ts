@@ -194,9 +194,9 @@ export function offeneSchwellenBlock(s: PerformanceSettings | null | undefined):
 export type SchwellenReiz = { date: string; sport: "rad" | "lauf"; rpe: number | null };
 
 /** So hart darf der erste Schwellenreiz hoechstens sein. */
-export const ERSTER_REIZ_RPE_MAX = 7;
+export const ERSTER_REIZ_RPE_MAX: number = STARTWERTE.schwelle.ersterReizRpeMax;
 /** So weit geht die Schwelle zurueck (Mitte von 2 bis 3 %). */
-export const ZURUECK_ANTEIL = 0.025;
+export const ZURUECK_ANTEIL: number = STARTWERTE.schwelle.zurueckAnteil;
 
 /**
  * Die Schwellenreize aus den Aufzeichnungen: am Tag einer geplanten Schwelleneinheit, oder am Titel

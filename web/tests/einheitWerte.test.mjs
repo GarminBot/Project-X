@@ -2,7 +2,7 @@
 // nach dem Training liest und auf Nachfrage nachschlaegt.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { entwicklungText, rundeWerteText, vergleichText, verlaufZeilen, werteKurz, werteZeilen } from "../lib/einheitWerte.ts";
+import { entwicklungText, rundeWerteText, vergleichText, verlaufText, verlaufZeilen, werteKurz, werteZeilen } from "../lib/einheitWerte.ts";
 import { renderRunden } from "../lib/garminActivityDetail.ts";
 
 const LAUF = {
@@ -25,7 +25,7 @@ test("Lauf: jeder Messwert steht da, mit Einheit", () => {
     "Schnellstes Tempo: 3:45/km",
     "Puls: tiefster 96 bpm",
     "Schrittfrequenz: Ø 172 Schritte/min, höchste 188, zusammen 8580 Schritte",
-    "Laufdynamik: Bodenkontakt 240 ms (links 49.6 %, rechts 50.4 %), Schrittlänge 1.14 m, vertikale Bewegung 9.5 cm (8.3 % der Schrittlänge)",
+    "Laufdynamik (Ø der ganzen Einheit): Bodenkontakt 240 ms (links 49.6 %, rechts 50.4 %), Schrittlänge 1.14 m, vertikale Bewegung 9.5 cm (8.3 % der Schrittlänge)",
     "Laufleistung (nicht mit Radwatt vergleichbar): Ø 280 W, normalisiert 290 W, höchste 410 W",
     "Höhe: 82 m bergauf, 80 m bergab, zwischen 402 und 455 m ü. M.",
     "Atmung: Ø 34/min, 21 bis 44/min",
@@ -44,10 +44,10 @@ test("im Chat steht eine kurze Zeile zur neuesten Einheit, mit Datum und ohne Ur
   const zeile = (liste) => zonenZeile(liste).split("\n").filter((z) => z.startsWith("- Weitere Messwerte"));
   const [kurz, ...rest] = zeile([LAUF, { ...LAUF, date: "2026-12-22" }]);
   assert.deepEqual(rest, [], "nur die neueste");
-  assert.match(kurz, /^- Weitere Messwerte \(2026-12-24, Dauerlauf\): Schrittfrequenz Ø 172 Schritte\/min, Bodenkontakt 240 ms/);
+  assert.match(kurz, /^- Weitere Messwerte, Ø der ganzen Einheit \(2026-12-24, Dauerlauf\): Schrittfrequenz Ø 172 Schritte\/min, Bodenkontakt 240 ms/);
   assert.match(kurz, /ausser der Frequenz ohne Soll/);
   assert.ok(kurz.length < 330, `zu lang fuer jede Nachricht: ${kurz.length}`);
-  assert.deepEqual(zeile([{ ...LAUF, garminDetail: { trittfrequenz: 171 } }]), ["- Weitere Messwerte (2026-12-24, Dauerlauf): Schrittfrequenz Ø 171 Schritte/min"]);
+  assert.deepEqual(zeile([{ ...LAUF, garminDetail: { trittfrequenz: 171 } }]), ["- Weitere Messwerte, Ø der ganzen Einheit (2026-12-24, Dauerlauf): Schrittfrequenz Ø 171 Schritte/min"]);
   assert.deepEqual(zeile([{ ...LAUF, garminDetail: { kalorien: 600 } }]), []);
 });
 
@@ -133,6 +133,56 @@ test("Verlauf: auch die Werte aus dem groeberen Raster, je Abschnitt der richtig
   assert.match(zeilen[1], /Atmung 38\/min$/);
   assert.equal(zeilen[9], "90-100%: 149 bpm, 5:00/km, 400 m ü. M., 168 Schritte/min, Bodenkontakt 260 ms, Schrittlänge 1.13 m");
   assert.deepEqual(verlaufZeilen({ type: "running", workoutSeries: null }), []);
+});
+
+/** 20x 30/15 Sekunden als Messreihe: schnell 190 Schritte und 4 m/s, in der Pause 160 und 2 m/s. */
+const INTERVALLE = {
+  schrittSek: 1, startAt: "2026-12-24T09:00:00Z",
+  reihen: {
+    heartRate: new Array(900).fill(172), altitude: new Array(900).fill(410), power: new Array(900).fill(300),
+    cadence: Array.from({ length: 900 }, (_, i) => (i % 45 < 30 ? 190 : 160)),
+    distance: Array.from({ length: 900 }, (_, i) => (i % 45 < 30 ? 4 : 2)),
+  },
+  zusatz: { schrittSek: 10, reihen: { bodenkontaktMs: new Array(90).fill(230), atmung: new Array(90).fill(44), balanceLinksPct: new Array(90).fill(49) } },
+};
+const RUNDEN = Array.from({ length: 40 }, (_, i) => (i % 2 ? { sekunden: 15, paceMinProKm: 8.33 } : { sekunden: 30, paceMinProKm: 4.17 }));
+const verlauf = (runden, mehr = {}) => verlaufText({ type: "running", workoutSeries: INTERVALLE, garminDetail: runden && { runden }, ...mehr }, "\n").split("\n");
+
+test("Verlauf: wo ein Abschnitt schnelle Runden und Pausen mischt, stehen Tempo und Frequenz nicht da", () => {
+  const [kopf, ...zeilen] = verlauf(RUNDEN);
+  assert.match(kopf, /^Verlauf in 10 Abschnitten zu 1:30, nur mit Puls, Höhe und Atmung\. .* mischt schnelle Runden und Pausen, .* steht bei den Runden:$/);
+  assert.deepEqual(zeilen, Array.from({ length: 10 }, (_, i) => `${i * 10}-${i * 10 + 10}%: 172 bpm, 410 m ü. M., Atmung 44/min`));
+  // Eine Pause im Stehen hat kein Tempo.
+  assert.match(verlauf(RUNDEN.map((r, i) => (i % 2 ? { sekunden: 15 } : r)))[0], /nur mit Puls/);
+  // Beim Rad zaehlen die Watt: gleich schnell, aber 300 gegen 120.
+  const rad = RUNDEN.map((r, i) => ({ ...r, paceMinProKm: 1.8, watt: i % 2 ? 120 : 300 }));
+  assert.match(verlauf(rad, { type: "cycling" })[0], /nur mit Puls/);
+  assert.match(verlauf(rad)[0], /je ein Mittelwert/, "beim Laufen zaehlt das Tempo");
+});
+
+test("Verlauf: sonst steht alles da, und die Ueberschrift sagt, dass ein Abschnitt mittelt", () => {
+  const alles = (runden, warum) => {
+    const [kopf, ...zeilen] = verlauf(runden);
+    assert.match(kopf, /^Verlauf in 10 Abschnitten zu 1:30, je ein Mittelwert \(was kürzer war als ein Abschnitt, ist darin gemischt\):$/, warum);
+    assert.deepEqual(zeilen, verlaufZeilen({ type: "running", workoutSeries: INTERVALLE }), warum);
+    assert.match(zeilen[0], /^0-10%: 172 bpm, 5:00\/km, 300 W, 410 m ü\. M\., 180 Schritte\/min, Bodenkontakt 230 ms, Leistung links 49/, warum);
+  };
+  alles(null, "ohne Runden");
+  alles(RUNDEN.map((r) => ({ ...r, paceMinProKm: 5 })), "automatische Runden im gleichen Tempo");
+  alles(RUNDEN.map(({ sekunden }) => ({ sekunden })), "Runden ohne Tempo");
+  alles(RUNDEN.map((r, i) => ({ ...r, paceMinProKm: i < 34 ? 5 : r.paceMinProKm })), "nur ein paar Antritte am Schluss");
+  alles(RUNDEN.slice(0, 3), "zu wenige Runden");
+  alles([{ sekunden: 300, paceMinProKm: 4 }, { sekunden: 60, paceMinProKm: 7 }, { sekunden: 300, paceMinProKm: 4 }, { sekunden: 240, paceMinProKm: 6 }], "Runden laenger als ein Abschnitt");
+  assert.equal(verlaufText({ type: "running", workoutSeries: null }, " | "), "", "ohne Messreihe auch keine Ueberschrift");
+});
+
+test("geraffte Runden ohne Kennzeichnung der Uhr sagen, welche die schnellen sind", () => {
+  const text = (runden, typ = "running") => renderRunden({ runden }, typ);
+  assert.match(text(RUNDEN), /20x 0:30 \(die schnellen\): Ø 4:10\/km.* \| 20x 0:15 \(die langsamen dazwischen\): Ø 8:20\/km/);
+  assert.match(text(RUNDEN.map((r, i) => ({ ...r, art: i % 2 ? "pause" : "belastung" }))), /20x Belastung, 0:30: Ø .* \| 20x Pause, 0:15: Ø/);
+  // Gleich schnell oder ohne Tempo: keine Behauptung.
+  assert.doesNotMatch(text(RUNDEN.map((r) => ({ ...r, paceMinProKm: 5 }))), /schnellen|langsamen/);
+  assert.doesNotMatch(text(RUNDEN.map(({ sekunden }) => ({ sekunden, puls: 150 }))), /schnellen|langsamen/);
 });
 
 const frueher = (tag, mehr = {}, detail = {}) => ({

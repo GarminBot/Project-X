@@ -915,7 +915,7 @@ export function zonenZeile(activities: Activity[], settings?: PerformanceSetting
   const urteil = mitDetail ? renderEinheitUrteil(mitDetail.garminDetail) : "";
   const kurz = mitDetail ? werteKurz(mitDetail) : "";
   const werte = kurz
-    ? `- Weitere Messwerte (${mitDetail?.date}${mitDetail?.title ? `, ${mitDetail.title}` : ""}): ${kurz}${brauchtOhneSoll(mitDetail?.garminDetail) ? " — ausser der Frequenz ohne Soll, nur mit eigenen Einheiten vergleichbar" : ""}`
+    ? `- Weitere Messwerte, Ø der ganzen Einheit (${mitDetail?.date}${mitDetail?.title ? `, ${mitDetail.title}` : ""}): ${kurz}${brauchtOhneSoll(mitDetail?.garminDetail) ? " — ausser der Frequenz ohne Soll, nur mit eigenen Einheiten vergleichbar" : ""}`
     : "";
   // Die Runden der neuesten Einheit, die welche hat — siehe Kopfkommentar.
   // Mit Datum und Titel davor: ohne sie ordnet der Coach Runden vom Vortag

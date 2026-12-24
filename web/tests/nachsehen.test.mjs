@@ -153,7 +153,7 @@ test("sagt er «sehe ich nicht», muss er nachsehen — und antwortet mit dem ec
   const text = (a) => JSON.stringify(a.messages);
   assert.ok(!text(modellAnfragen[0]).includes("Nachgesehen hast du"));
   assert.ok(text(modellAnfragen[1]).includes("Nachgesehen hast du in diesem Zug nicht"), "der Hinweis fehlt");
-  assert.match(text(modellAnfragen[2]), /Laufdynamik: Bodenkontakt 238 ms, Schrittlänge 1\.17 m/, "das Werkzeug lieferte den Wert nicht");
+  assert.match(text(modellAnfragen[2]), /Laufdynamik \(Ø der ganzen Einheit\): Bodenkontakt 238 ms, Schrittlänge 1\.17 m/, "das Werkzeug lieferte den Wert nicht");
   const zug = await getCoachTurn(uid);
   assert.equal(zug.nachfassGrund, "nachsehen");
   assert.deepEqual(zug.tools, ["get_live_garmin_data"]);

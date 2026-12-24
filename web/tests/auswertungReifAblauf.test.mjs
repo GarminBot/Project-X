@@ -192,13 +192,13 @@ test("der Coach sieht nach dem Training alles, was gemessen wurde (Fynn, 24.12.2
   for (const muster of [
     /Zeit: 58:00 in Bewegung, mit Stopps 1:02:00/,
     /Schrittfrequenz: Ø 171 Schritte\/min, höchste 184/,
-    /Laufdynamik: Bodenkontakt 240 ms, Schrittlänge 1\.03 m/,
+    /Laufdynamik \(Ø der ganzen Einheit\): Bodenkontakt 240 ms, Schrittlänge 1\.03 m/,
     /Laufleistung [^:]*: Ø 281 W/,
     /Atmung: Ø 34\/min/,
     /Seine letzten 4 ähnlich schnellen Einheiten im Schnitt: 5:41\/km, Ø Puls 144, 166 Schritte\/min, Bodenkontakt 251 ms/,
     /gibt es kein Soll/,
     // Ohne Runden zeigt der Verlauf, was hinten hinaus geschah.
-    /Verlauf in 10 Abschnitten: 0-10%: 130 bpm, 171 Schritte\/min \| .*90-100%: 157 bpm/,
+    /- Verlauf in 10 Abschnitten zu 6:00, je ein Mittelwert \([^)]*\): 0-10%: 130 bpm, 171 Schritte\/min \| .*90-100%: 157 bpm/,
   ]) {
     assert.match(anfrage, muster);
   }

@@ -48,7 +48,7 @@ const { proaktiveWerkzeugRunde } = await import("../lib/proaktivRunde.ts");
 const { executeHealthLogTool } = await import("../lib/healthLogTool.ts");
 const { FLASH } = await import("../lib/llm/modelle.ts");
 const { merkeNachtMeldung } = await import("../lib/nachtMeldung.ts");
-const { shiftIsoDate, todayIsoIn } = await import("../lib/time.ts");
+const { shiftIsoDate, todayIsoIn, todayIsoZurich } = await import("../lib/time.ts");
 
 // ── Netz: das Modell sagt, was der Test vorgibt, Telegram nimmt alles an ────
 
@@ -87,10 +87,17 @@ after(async () => {
 });
 
 /** Eine Zone, in der es JETZT `stunde`:xx Uhr ist (Etc/GMT-N heisst UTC+N). */
+/**
+ * Eine Zone, in der es jetzt ungefaehr so spaet ist, mit demselben Datum wie in Zuerich: der Stand des
+ * Athleten rechnet mit dem Zuercher Tag (loadAthleteState). Bis zum 24.12.2026 war hier zwischen 20 und
+ * 24 Uhr schon morgen, und zwei Tests waren nur abends rot.
+ */
 function zoneUm(stunde) {
-  let versatz = (((stunde - new Date().getUTCHours()) % 24) + 24) % 24;
-  if (versatz > 14) versatz -= 24;
-  return versatz === 0 ? "Etc/GMT" : `Etc/GMT${versatz > 0 ? "-" : "+"}${Math.abs(versatz)}`;
+  const utc = new Date().getUTCHours();
+  const abstand = (v) => Math.abs((((utc + v) % 24) + 24) % 24 - stunde);
+  const zone = (v) => (v === 0 ? "Etc/GMT" : `Etc/GMT${v > 0 ? "-" : "+"}${Math.abs(v)}`);
+  const versaetze = Array.from({ length: 27 }, (_, i) => i - 12).filter((v) => todayIsoIn(zone(v)) === todayIsoZurich());
+  return zone(versaetze.sort((a, b) => abstand(a) - abstand(b))[0]);
 }
 const vorMin = (min) => new Date(Date.now() - min * 60_000);
 const WADE = { id: "wade", art: "schmerz", ort: "linke Wade", sportarten: ["lauf"], stufe: "beobachten", seit: todayIsoIn("Etc/GMT"), verlauf: [] };
@@ -505,8 +512,8 @@ test("ein Ausweichmodell steht im Protokoll, auch bei Nachrichten von sich aus",
 test("die gemeinsame Runde schickt den fertigen Text durchs Tor und meldet, was wegfiel", async () => {
   const { id } = await konto({ profil: { beschwerden: [WADE] } });
   await schrieb(id, [200, "du", "Was macht die Wade?"]);
-  modell = ["Heute ist Ruhetag, geniess ihn und geh früh schlafen. Was macht die Wade?"];
+  modell = ["Geniess den ruhigen Abend und geh früh schlafen. Was macht die Wade?"];
   const r = await proaktiveWerkzeugRunde({ userId: id, label: "briefing", model: FLASH, maxTokens: 400, system: [{ type: "text", text: "x" }], messages: [{ role: "user", content: "Schreib." }], tools: [] });
-  assert.equal(r.text, "Heute ist Ruhetag, geniess ihn und geh früh schlafen.");
+  assert.equal(r.text, "Geniess den ruhigen Abend und geh früh schlafen.");
   assert.deepEqual(r.gestrichen, ["Was macht die Wade?"]);
 });

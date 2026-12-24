@@ -100,7 +100,7 @@ test("jede Kategorie antwortet ohne Abruf und ohne den alten Weg", async (t) => 
     body_battery: [/nach der Nacht: 78\/100, zuletzt 44\/100 um 15:00/, /14.*Body Battery 44/],
     day_detail: [/8123 Schritte/, /SpO2 96%/, /Schrittziel 9.000/, /Nickerchen: 13:00 25 Min/, /14.*Puls 73, 350 Schritte/],
     activity_splits: [/"Intervalle" \(.*\): Lauf, 10 km, 50 Min, Ø Puls 158, 5:00\/km/, /1\. 1\.00 km, 4:00, 4:00\/km, 170 bpm, 184 Schritte\/min \(max\. 176 bpm, Bodenkontakt 221 ms\) \| 2\./],
-    activity_extra: [/"Intervalle"/, /Schrittfrequenz: Ø 174 Schritte\/min/, /Laufdynamik: Bodenkontakt 236 ms/, /Atmung: Ø 35\/min/, /höchster 181 bpm/, /Trainingseffekt aerob 3\.4\/5/, /Z2 20, Z4 25/, /Bodenkontakt 221 ms/, /gibt es kein Soll/, /Was hier fehlt/],
+    activity_extra: [/"Intervalle"/, /Schrittfrequenz: Ø 174 Schritte\/min/, /Laufdynamik \(Ø der ganzen Einheit\): Bodenkontakt 236 ms/, /Atmung: Ø 35\/min/, /höchster 181 bpm/, /Trainingseffekt aerob 3\.4\/5/, /Z2 20, Z4 25/, /Bodenkontakt 221 ms/, /gibt es kein Soll/, /Was hier fehlt/],
     activity_zones: [/Z2 20, Z4 25/],
     activity_stream: [/in 10 Abschnitten/, /0-10%: 140 bpm, 5:00.*400 m ü\. M\./, /90-100%: 149 bpm.*445 m ü\. M\./],
     recent_activities: [/Intervalle .*\[activityId 7001\]/, /Dauerlauf/],
@@ -125,6 +125,24 @@ test("die Frage nach den Runden bekommt jede, auch bei 60", async (t) => {
   const runden = Array.from({ length: 60 }, (_, i) => ({ sekunden: i % 2 ? 15 : 30, puls: 170 }));
   await db.insert(activities).values({ userId, date: heute, title: "Kurz", type: "Lauf", source: "Garmin", externalId: "garmin-7002", distanceKm: 9, durationMin: 49, garminDetailAt: new Date(), garminDetail: { runden } });
   assert.match(await executeLiveGarminTool(userId, { category: "activity_splits", activityId: 7002 }), /"Kurz".*\n- Runden: 1\. 0:30, 170 bpm.*\| 60\. 0:15, 170 bpm$/);
+});
+
+test("fehlt die Frequenz je Runde, steht das da, mit dem Grund, den es gibt", async (t) => {
+  const userId = await konto(t, { leer: true });
+  const runden = [{ sekunden: 30, puls: 170 }, { sekunden: 15, puls: 165 }];
+  const einheit = (id, date, garminDetail, type = "Lauf") => ({ userId, date, title: `Einheit ${id}`, type, source: "Garmin", externalId: `garmin-${id}`, distanceKm: 5, durationMin: 30, garminDetail, garminDetailAt: new Date() });
+  await db.insert(activities).values([
+    einheit(1, "2026-12-20", { trittfrequenz: 160, runden }),
+    einheit(2, "2026-12-26", { trittfrequenz: 160, runden }),
+    einheit(3, "2026-12-27", { trittfrequenz: 160, runden: runden.map((r) => ({ ...r, frequenz: 180 })) }),
+    einheit(4, "2026-12-28", { runden }),
+    einheit(5, "2026-12-29", { trittfrequenz: 82, runden }, "Rad"),
+  ]);
+  const frage = (activityId) => executeLiveGarminTool(userId, { category: "activity_splits", activityId });
+  assert.match(await frage(1), /\| 2\. 0:15, 165 bpm\nSchrittfrequenz je Runde: fehlt\. Was hier fehlt, ist für diese Einheit nicht gespeichert\. .* erst seit dem 25\.12\.2026/);
+  assert.match(await frage(2), /\nSchrittfrequenz je Runde: fehlt\. Was hier fehlt, hat die Uhr für diese Einheit nicht geschickt\.$/);
+  assert.match(await frage(5), /\nTrittfrequenz je Runde: fehlt\./);
+  for (const id of [3, 4]) assert.doesNotMatch(await frage(id), /fehlt/, `Einheit ${id}`);
 });
 
 test("jede Einheit laesst sich nachsehen: nach Tag, mit der zweiten des Tages, und ehrlich, was fehlt", async (t) => {

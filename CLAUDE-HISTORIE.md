@@ -5673,3 +5673,21 @@ Die letzten beiden fand kein Test und keine Probe, sondern der zweite Durchgang 
 - **Bewusst so:** Die Nachricht nach dem Training bleibt auf MiniMax (#56), Fotos auf dem Bildmodell; «ein Modell je Gespräch» (R-141) gilt dort nicht. Bei Krankheit und Warnzeichen ruht die tägliche Frage nie, weil R-122 sie verlangt. Automatische Runden und KI-Apps fragen beim Tausch nicht nach.
 - **Widerspruch im Trainingsdokument:** Abschnitt 2.1 verlangt die Kadenz in jeder Einheit, R-150 schränkt das ein. Das Dokument ist nicht geändert.
 - **Offen:** Umschreibungen wie «gleichmaessig» in 58 von 685 geplanten Einheiten seit Oktober; Fynns Entscheid, ob die Rückfall-Regel (R-123) auch für Stellen gilt, die der Coach vor dem 24.12. freigegeben hat.
+
+## 24.12.2026 — Nachbesserung nach der ersten echten Antwort (Zweig `nachbesserung`)
+
+**Der Anlass:** Fynn fragte den Coach um 19:15, eine Stunde nach dem Livegang, nach den Schrittfrequenzen in den schnellen Runden. Die Antwort war an fünf Stellen falsch: Zehntel der ganzen Einheit als schnelle Runden, Schnitte der ganzen Einheit als Werte «dort», nur das obere Ende der Kadenz-Spanne als Ziel, Wiederholungen am falschen Tag und ein erfundener Grund für die fehlenden Werte.
+
+**Warum die Werte je Runde fehlten:** Die Einheit kam an, bevor «alle Messwerte der Uhr» live war (höchstens 60 Runden, ohne Frequenz). In Produktion betrifft es genau eine Einheit, darum kein eigener Code, der sie aus der Messreihe nachrechnet.
+
+**Gebaut:** siehe REGELN.md bei R-145 und bei «Der Coach sieht alles, was die Uhr gemessen hat». Dazu die Satztrennung («am Samstag, 20. März» ist ein Satz) und die letzten festen Zahlen aus beiden Aufträgen in `lib/startwerte.ts`.
+
+**Gemessen an 3588 echten Coach-Nachrichten seit dem 20.09.:** Die neue Plan-Prüfung schlägt 33-mal an, bisher einmal. Zwei davon sind die Fehler von 19:15. Bei den übrigen wurde der Plan meist nach der Nachricht geändert; der damalige Stand ist nicht mehr da, das Änderungsprotokoll beginnt erst am 23.12. Seither gab es ausser den zweien keinen Befund (85 Nachrichten). Wie oft sie im Alltag zu Unrecht anschlägt, ist damit nicht belegt. Die Prüfung auf erfundene Normen schlägt in echten Nachrichten nie an.
+
+**Probe mit dem echten Modell** (erfundene Athletin, 24 schnelle Runden, je Runde keine Frequenz): Vor den letzten beiden Änderungen gab es in 1 von 2 Antworten die Zehntel weiter als schnelle Runden aus, trotz Hinweis in der Überschrift, und zählte in 2 von 6 die Pausen als schnelle Runden mit. Danach in 20 Antworten keins von beidem. Drei hatten andere Fehler: eine erfundene Faustregel zum Bodenkontakt (daher `ohneSoll`), «die 170–180 aus dem Plan», wo 172–182 steht (seither erkannt), und eine vermutete Kadenz «deutlich über 180» als Ziel der lockeren Läufe (erkennt niemand).
+
+**Lehre:** Ein Hinweis neben einer missverständlichen Zahl genügt nicht. Was nicht dasteht, kann das Modell nicht verwechseln.
+
+**Geänderte bestehende Tests** (nur Wortlaut): `einheitWerte`, `auswertungReifAblauf`, `nachsehen`, `garminLesen`, `rundenPrompt`. Drei Tests liessen das nachgestellte Modell etwas sagen, das im Plan des Testkontos nicht stand: `gespraechsStand` («Heute ist Ruhetag», Satz ersetzt), `planBehauptung` («Morgen steht der Schwellenlauf») und `webChat` («Morgen ist Ruhetag»), beide haben jetzt die passende Planzeile. Ohne eigene Zeilen gilt die Vorlage, und die hängt am Wochentag.
+
+**Fund, nicht geändert:** `loadAthleteState` (`lib/engines/state.ts`) nimmt als «heute» das Zürcher Datum, auch bei einem Athleten in einer anderen Zeitzone. Sein Morgenbericht kann dann die Nacht von gestern lesen. Alle 19 Athleten sind in der Schweizer Zeitzone, darum betrifft es heute niemanden. Aufgefallen ist es an zwei Tests in `gespraechsStand`, die zwischen 20 und 24 Uhr rot waren: Ihr Testkonto bekam dann eine Zone, in der schon morgen ist. Sie nehmen jetzt immer eine Zone mit dem Zürcher Datum.
