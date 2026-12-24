@@ -5565,3 +5565,16 @@ Fynn: «du hast ja die offiziellen garmin dokumente gelesen also sollten alle zu
 - **Jetzt:** Jede Änderung trägt ihren eigenen Grund (offen gemeldet, zweiter Rückfall mit Tagen, Aufbau mit Ende, gesperrte Bausteine, Test zu früh). Der Coach sieht die Tage, den Abschluss und dass seither nichts Neues kam. In der Nachricht steht der Ersatz lesbar («locker statt «Fahrtspiel» (30 statt 45 Min)») statt verschachtelt, und ein Grund, der mehrere Tage betrifft, nur einmal.
 - **Geprüft:** neun Gegenproben, alle rot; die zwölf Testdateien, die eine geänderte Stelle nennen; volle Suite und `tsc` siehe Squash-Nachricht.
 - **Offen, bei Fynn:** ob die strengere Regel auch für Stellen gelten soll, die der Coach vor dem 24.12. schon freigegeben hatte. Bis dahin gilt sie, aus Sicherheit.
+
+## 24.12.2026 — Der Ablauf des Trainings steht in den Abschnitten auf der Uhr (Zweig `uhr-abschnitte`)
+
+Fynn: «trainings auf die uhr, dort soll noch in die beschreibug des trainings der ablauf des trainins welcher auf der uhr ist», kurz darauf: «es soll bei abschnitte rein».
+
+- **Gemessen an 187 geplanten Einheiten (30.09. bis 27.12., nur gelesen):** von 1133 Schritten gingen 179 ohne Text an Garmin, 428 Hinweise zur Ausführung nie. Der Grund: das Modell schreibt den Namen mal in `description`, mal in `uebung`, und nur das erste Feld ging mit. Aus demselben Grund stand auf /plan bei 58 der 187 Einheiten nur «Belastung» oder gar nichts, zum Beispiel statt «Sprint (maximal)».
+- **Gebaut:** `lib/uhr/schrittText.ts` macht aus den drei Feldern eine Zeile, für beide Garmin-Wege, für /plan, Messenger und Widget und für die Nachricht «kommt nicht auf deine Uhr». Danach hat jede Belastung ihren Text; ohne sind nur noch 44 Pausen, Aufwärm- und Ausklangschritte, zu denen das Modell nichts geschrieben hat. Dazu steht der ganze Ablauf in der Beschreibung des Trainings, im Wortlaut von /plan.
+- **Warum beides:** ob Garmin Connect die Abschnitte von Trainings aus anderen Apps zeigt, ist öffentlich widersprüchlich belegt. Garmins öffentliche Hilfeseite sagt nein, ein Bildschirmfoto aus einem Forum vom Februar 2026 zeigt sie. Auf der Uhr selbst sind sie da.
+- **Nebenbei behoben:** An einem Testtag blieb ein Zielwert im Feld `uebung` stehen (`lib/uhr/testZiel.ts`). Bis dahin fiel das nicht auf, weil das Feld nirgends zu lesen war.
+- **Nach einer Ablehnung** geht der zweite Versuch jetzt auf beiden Wegen ohne den Ablauf in der Beschreibung. Beim alten Weg gab es bei Ausdauer bisher gar keinen zweiten.
+- **Geprüft:** volle Testreihe (8'492 Tests), `tsc`, ESLint, 27 Gegenproben, alle 187 Einheiten durchgerechnet ohne etwas zu senden (Beschreibung höchstens 885 Zeichen, Marker nie verloren), /plan am Handy und am Laptop im Browser, beide Vorschauen bei Vercel.
+- **Nebenbei:** `probezeitNachricht` wurde auf dem ausgelasteten Rechner rot, auch ohne diese Änderung. Der Versandweg lud erst mitten im Durchgang (435 Dateien) und brauchte dessen Frist von zehn Sekunden auf. Der Test lädt ihn jetzt vorher.
+- **Nicht verifiziert:** wie Garmin Connect die Abschnitte wirklich zeigt. Das sieht man erst, wenn eine Einheit mit dem neuen Text gesendet ist. Was schon auf der Uhr liegt, behält den alten Text, bis jemand «Erneut pushen» tippt.
