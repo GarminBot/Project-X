@@ -160,6 +160,9 @@ test("Durchgang: Mail UND Telegram, je einmal — ohne Messenger Mail und Chat, 
   const { users, athleteProfiles, connections, coachMessages, sentNotifications } = await import("../db/schema.ts");
   const { and, eq, inArray } = await import("drizzle-orm");
   const { pruefeProbezeitMails } = await import("../lib/probezeitMail.ts");
+  // Der Versandweg laedt sonst erst mitten im Durchgang (435 Dateien) und braucht auf einem
+  // ausgelasteten Rechner dessen ganze Frist auf (TAKT_FRIST_MS): dann kam nur ein Konto dran.
+  await import("../lib/athletenMeldung.ts");
 
   const netz = { telegram: [], resend: [] };
   const kaputt = new Set();

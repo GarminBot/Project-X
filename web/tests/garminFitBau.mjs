@@ -9,8 +9,8 @@ const kopf = () => {
   return enc;
 };
 
-/** Zehn Minuten Lauf in Zuerich, zwei Runden, mit allem, was eine Garmin-Uhr dazuschreibt. */
-export function baueLauf({ start = T0, sek = 600 } = {}) {
+/** Zehn Minuten Lauf in Zuerich, ohne Angabe zwei Runden, mit allem, was eine Garmin-Uhr dazuschreibt. */
+export function baueLauf({ start = T0, sek = 600, runden = 2 } = {}) {
   const enc = kopf();
   const s = (i) => new Date(start.getTime() + i * 1000);
   for (let i = 0; i < sek; i++) {
@@ -24,10 +24,11 @@ export function baueLauf({ start = T0, sek = 600 } = {}) {
       positionLong: halbkreise(8.54),
     });
   }
-  for (let l = 0; l < 2; l++) {
+  const je = sek / runden;
+  for (let l = 0; l < runden; l++) {
     enc.onMesg(Profile.MesgNum.LAP, {
-      timestamp: s((l + 1) * (sek / 2)), startTime: s(l * (sek / 2)), messageIndex: l,
-      totalElapsedTime: sek / 2, totalTimerTime: sek / 2, totalDistance: (sek / 2) * 3, avgHeartRate: 140 + l * 20,
+      timestamp: s((l + 1) * je), startTime: s(l * je), messageIndex: l,
+      totalElapsedTime: je, totalTimerTime: je, totalDistance: je * 3, avgHeartRate: 140 + (l % 2) * 20,
     });
   }
   enc.onMesg(Profile.MesgNum.SESSION, {

@@ -23,8 +23,9 @@
 import type { WatchPlan, WatchSingleStep, WatchSport, WatchStep } from "@/db/schema";
 import { zielText } from "./abbildung";
 import { OHNE_STEUERGROESSE, pruefeZiel } from "./zielPlausibilitaet";
-import { gewichtFuer, repsFuer } from "./garminKraft";
+import { gewichtFuer, normiere, repsFuer } from "./garminKraft";
 import { istKoppel, sportDesSchritts, teilName } from "./koppel";
+import { INTERN, rahmenWort, schrittTeile, schrittText, schrittWort } from "./schrittText";
 import { NAMENSPFLICHT } from "../uhrStrukturTreue";
 import { kuratiertesVideo, uebungsSchluessel, type UebungVideo } from "../uebungVideos";
 
@@ -110,9 +111,6 @@ function ziel(s: WatchSingleStep, sport: WatchSport): string | null {
 }
 
 // ── Namen aus aelteren Beschreibungen ─────────────────────────────────────────
-
-/** Interne Regel-Kennungen ("(R-66)") gehoeren nicht vor den Athleten. */
-const INTERN = /\s*\((?:R|S)-\d+[a-z]?\)/gi;
 
 /** Eine Vorgabe am Ende eines Namens: "Kniebeuge 55 kg", "Kniebeuge 3x5", "Plank 45 Sek". */
 const VORGABE_AM_ENDE =
@@ -279,28 +277,19 @@ function uebungsZeile(u: Uebung): AufbauZeile {
   };
 }
 
-const SCHRITT_WORT: Record<WatchSingleStep["stepType"], string> = {
-  warmup: "Einlaufen",
-  interval: "Belastung",
-  recovery: "Erholung",
-  rest: "Pause",
-  cooldown: "Auslaufen",
-};
-
-/** Eine Zeile aus einem Ausdauer-Schritt: Name aus der Beschreibung, sonst die Art. */
+/** Eine Zeile aus einem Ausdauer-Schritt: sein Text wie auf der Uhr (lib/uhr/schrittText.ts), sonst die Art. */
 function ausdauerZeile(s: WatchSingleStep, sport: WatchSport): AufbauZeile {
-  const name = kurzText(s.description) ?? SCHRITT_WORT[s.stepType];
+  const t = schrittTeile(s);
   const vorgabe = [mass(s), ziel(s, sport)].filter(Boolean).join(" · ") || "—";
-  return { name, vorgabe, hinweis: null, schluessel: null, video: null, suche: null };
+  return { name: kurzText(t?.name) ?? schrittWort(s, sport, true), vorgabe, hinweis: kurzText(t?.hinweis), schluessel: null, video: null, suche: null };
 }
 
 // ── Bloecke ───────────────────────────────────────────────────────────────────
 
-function rahmenWort(sport: WatchSport, art: "warmup" | "cooldown"): string {
-  if (sport === "running" || sport === "walking" || sport === "hiking") return art === "warmup" ? "Einlaufen" : "Auslaufen";
-  if (sport === "cycling") return art === "warmup" ? "Einfahren" : "Ausfahren";
-  if (sport === "swimming") return art === "warmup" ? "Einschwimmen" : "Ausschwimmen";
-  return art === "warmup" ? "Aufwärmen" : "Ausklang";
+/** Der Text unter einem Block ohne Zeilen. Der Titel steht schon darueber, er kommt nicht ein zweites Mal. */
+function blockText(s: WatchSingleStep, titel: string): string | null {
+  const t = schrittTeile(s);
+  return kurzText(t && normiere(t.name) === normiere(titel) ? t.hinweis : schrittText(s));
 }
 
 const istPause = (s: WatchSingleStep) => s.stepType === "rest" || s.stepType === "recovery";
@@ -402,7 +391,7 @@ export function baueAufbau(plan: WatchPlan | null | undefined): Aufbau | null {
         titel: rahmenWort(art, step.stepType),
         runden: null,
         vorgabe: [mass(step), ziel(step, art)].filter(Boolean).join(" · ") || null,
-        text: kurzText(step.description),
+        text: blockText(step, rahmenWort(art, step.stepType)),
         zeilen: [],
         pause: null,
       });
@@ -443,7 +432,7 @@ export function baueAufbau(plan: WatchPlan | null | undefined): Aufbau | null {
       titel: "Hauptteil",
       runden: null,
       vorgabe: [mass(step), ziel(step, art)].filter(Boolean).join(" · ") || null,
-      text: kurzText(step.description),
+      text: blockText(step, "Hauptteil"),
       zeilen: [],
       pause: null,
     });

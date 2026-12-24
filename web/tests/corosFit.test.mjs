@@ -87,6 +87,14 @@ test("Rad: die Kadenz bleibt, wie sie ist", async () => {
   assert.equal(d.cadence, 90);
 });
 
+test("wer steht, hat kein Tempo: die Runde bleibt, ohne min/km", () => {
+  const lap = (totalTimerTime, totalDistance) => ({ totalTimerTime, totalDistance, avgHeartRate: 160 });
+  const { runden } = detailAusFitNachrichten({ lapMesgs: [lap(30, 136), lap(15, 5), lap(120, 72)] }, { type: "Lauf", settings: null }).detail;
+  assert.deepEqual(runden[1], { sekunden: 15, distanzM: 5, puls: 160 });
+  assert.equal(runden[0].paceMinProKm, 3.68);
+  assert.equal(runden[2].paceMinProKm, 27.78, "sehr langsam ist noch Bewegung");
+});
+
 test("eine einzelne Lap ist keine Runde — dann rechnet der Verlauf die Runden", async () => {
   const d = await detailAusFit(baueLauf({ laps: 1 }), { type: "Lauf", settings: null });
   // 1800 m in 10 Minuten: der Verlauf ergibt km-Runden (1 volle, 1 Rest) oder keine — nie die eine Lap.

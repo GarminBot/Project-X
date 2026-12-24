@@ -31,6 +31,13 @@ test("ein Lauf: alles, was nur die Uhr weiss, kommt an", async () => {
   assert.deepEqual(a.schwellen, { lthrLauf: 168, ftpRad: null }, "die Laufleistung ist keine Rad-FTP");
 });
 
+test("ein 30/15-Training mit drei Serien: alle 82 Runden bleiben, auch die der letzten Serie", async () => {
+  const [teil] = teileDatei(await lies(baueLauf({ sek: 82 * 15, runden: 82 })));
+  const a = await werteAus(teil.nachrichten, { type: "running", settings: null, startZeit: null });
+  assert.equal(a.detail.runden.length, 82);
+  assert.equal(a.detail.runden.reduce((s, r) => s + r.sekunden, 0), 82 * 15, "zusammen ist es die ganze Einheit");
+});
+
 test("Zonen: die der Uhr, solange der Athlet keine eigenen hat", async () => {
   const [teil] = teileDatei(await lies(baueLauf()));
   const uhr = await werteAus(teil.nachrichten, { type: "running", settings: null, startZeit: null });

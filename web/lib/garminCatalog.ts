@@ -253,7 +253,7 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     verwendetIn:
       "lib/garminActivityDetail.ts fetchGarminActivityDetail (einmalig pro Einheit) -> activities.garminDetail (Feld \"Runden\") -> activities.garminDetail.runden; zusaetzlich live ueber die Kategorie activity_splits (lib/liveGarminTool.ts)",
     luecke:
-      "Gespeichert werden hoechstens 60 Runden pro Einheit (MAX_RUNDEN) — genug fuer jede Intervall-Einheit, deckelt aber die Groesse der jsonb-Spalte bei Autolap ueber einen Ultra.",
+      "Gespeichert werden hoechstens 200 Runden pro Einheit (MAX_RUNDEN) — genug fuer jede Intervall-Einheit, deckelt aber die Groesse der jsonb-Spalte bei Autolap ueber einen Ultra.",
   },
   {
     id: "get_activity_typed_splits",

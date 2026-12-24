@@ -73,9 +73,9 @@ const MAX_EINHEITEN_PRO_LAUF = 3;
  */
 const MAX_DETAIL_VERSUCHE = 3;
 
-// Mehr Runden als das speichert niemand sinnvoll aus (ein Marathon mit
-// Autolap hat 42). Deckelt die Groesse der jsonb-Spalte.
-const MAX_RUNDEN = 60;
+// Deckelt die Groesse der jsonb-Spalte. Dieselbe Grenze wie lib/corosFit.ts:
+// ein 30/15-Training mit drei Serien hat 82 Runden.
+const MAX_RUNDEN = 200;
 
 type Obj = Record<string, unknown>;
 const istObj = (v: unknown): v is Obj => Boolean(v) && typeof v === "object" && !Array.isArray(v);

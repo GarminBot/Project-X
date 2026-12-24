@@ -7,7 +7,9 @@
 //
 // REINE FUNKTIONEN: kein Netz, keine Datenbank.
 import type { WatchPlan, WatchSingleStep, WatchStep, WatchStepTarget } from "@/db/schema";
+import { ablaufText } from "../planRender";
 import { offenerSchrittText, type Verlust } from "./abbildung";
+import { baueAufbau } from "./aufbau";
 
 /**
  * Steht in der Beschreibung jedes Workouts, das WIR anlegen.
@@ -34,6 +36,23 @@ export const WORKOUT_MARKER = "Von deinem AI-Coach geplant.";
  */
 export function workoutMarker(plannedWorkoutId: string): string {
   return `${WORKOUT_MARKER} [ref:${plannedWorkoutId}]`;
+}
+
+/** Unsere eigene Grenze: ein laengerer Text koennte unterwegs abgeschnitten werden, und mit ihm der Marker am Ende. */
+const MAX_BESCHREIBUNG = 900;
+
+/**
+ * Die Beschreibung des Trainings: der Ablauf, wie er auf /plan steht, darunter der
+ * Marker. Bis zum 24.12.2026 stand dort nur der Marker — und Garmin Connect zeigt
+ * die Schritte eines Trainings aus einer anderen App nicht immer an.
+ *
+ * `ohneAblauf` ist der zweite Versuch nach einer Ablehnung: am Text zum Lesen
+ * soll kein Training scheitern.
+ */
+export function trainingsBeschreibung(plan: WatchPlan, plannedWorkoutId?: string, opts: { ohneAblauf?: boolean } = {}): string {
+  const marker = plannedWorkoutId ? workoutMarker(plannedWorkoutId) : WORKOUT_MARKER;
+  const aufbau = opts.ohneAblauf ? null : baueAufbau(plan);
+  return aufbau ? `${ablaufText(aufbau, MAX_BESCHREIBUNG - marker.length - 2)}\n\n${marker}` : marker;
 }
 
 /** Liest die Planzeilen-ID aus der Beschreibung zurueck. */
@@ -118,7 +137,11 @@ export function pruefeBlock(step: Extract<WatchStep, { kind: "repeat" }>, positi
  * Waisen), steht EINMAL in garminWorkouts.ts und gilt fuer beide.
  */
 export type UhrZugang = {
-  /** Die Nutzlast bauen. Wirft WatchPlanValidationError, bevor etwas an Garmin geht. */
+  /**
+   * Die Nutzlast bauen. Wirft WatchPlanValidationError, bevor etwas an Garmin geht.
+   * `katalog: false` oder `ziele: false` ist der zweite Versuch nach einer Ablehnung;
+   * auf beiden Wegen faellt dann auch der Ablauf in der Beschreibung weg.
+   */
   baue(title: string, plan: WatchPlan, plannedWorkoutId: string, opts?: { katalog?: boolean; ziele?: boolean }): Promise<unknown>;
   /** Das Workout anlegen; gibt Garmins Kennung zurueck. */
   anlegen(nutzlast: unknown): Promise<string>;
@@ -129,8 +152,8 @@ export type UhrZugang = {
   /** Was auf diesem Weg beim Uebersetzen verlorengeht. */
   verluste(plan: WatchPlan): Verlust[];
   /**
-   * Lehnt Garmin die Nutzlast ab: laesst sich dieselbe Einheit einfacher
-   * schicken, und was fehlt ihr dann? null heisst, es gibt nichts Einfacheres.
+   * Was fehlt der Einheit im zweiten Versuch? null heisst: nichts, was der
+   * Athlet wissen muss (der Ablauf in der Beschreibung ist nur zum Lesen da).
    */
   einfacher(plan: WatchPlan): Verlust | null;
   /**

@@ -21,15 +21,17 @@
 //   - ein Block mit so einem Namen, wenn alle seine Belastungen kurz sind (Steigerungen,
 //     hoechstens eine Minute oder 400 m) — "2x10 Min mit 2 Min Pause" ist der Hauptteil;
 //   - beim Rampen- und Stufentest das Ziel jeder Stufe, dort ist es das Protokoll.
-// Ein Zielwert im Schritt- oder Blocknamen faellt weg wie im Text, auch im Feld `hinweis`:
-// normalisiereSchritte kopiert es in den leeren Namen zurueck, und die Nachbesserung schrieb
-// den Test sonst bei jedem Lauf neu auf die Uhr (Pruefer, 16.11.2026).
+// Ein Zielwert im Schritt- oder Blocknamen faellt weg wie im Text, auch in den Feldern
+// `uebung` und `hinweis`: beide stehen in der Notiz auf der Uhr (lib/uhr/schrittText.ts),
+// und normalisiereSchritte kopiert den Hinweis in den leeren Namen zurueck — die Nachbesserung
+// schrieb den Test sonst bei jedem Lauf neu auf die Uhr (Pruefer, 16.11.2026).
 //
 // Reine Rechnung.
 
 import type { WatchPlan, WatchRepeatStep, WatchSingleStep, WatchStep } from "@/db/schema";
 import { istLeistungstest, istNebenteilName, istStufentest, ohneZielteile } from "../testOhneZiel";
 import type { Verlust } from "./abbildung";
+import { schrittText } from "./schrittText";
 
 /**
  * Der Satz, wenn etwas wegfiel. Er erreicht den Athleten ueber die Rueckmeldung des Coach-
@@ -56,13 +58,13 @@ export function uhrTestOhneZiel(plan: WatchPlan, titel: string): { plan: WatchPl
 
   const einzeln = (step: WatchSingleStep, blockDrumherum: boolean): WatchSingleStep => {
     // Nur der Hauptteil: Einlaufen, Auslaufen, Pausen und die Schritte drumherum bleiben.
-    if (step.stepType !== "interval" || blockDrumherum || istNebenteilName(step.description || step.hinweis || "")) return step;
+    if (step.stepType !== "interval" || blockDrumherum || istNebenteilName(schrittText(step) ?? "")) return step;
     let kopie: WatchSingleStep | null = null;
     if (step.target && !stufen) {
       kopie = { ...step };
       delete kopie.target;
     }
-    for (const feld of ["description", "hinweis"] as const) {
+    for (const feld of ["uebung", "description", "hinweis"] as const) {
       const rest = ohneWert(step[feld], titel);
       if (rest == null) continue;
       kopie = kopie ?? { ...step };
