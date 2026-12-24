@@ -790,6 +790,7 @@ Der Auftrag [AUFTRAG-DATENBANK-ALS-ZENTRUM.md](AUFTRAG-DATENBANK-ALS-ZENTRUM.md)
   - Auch ohne «im Plan»: Steht ein Inhalt direkt neben einem Tag («die 200er am Sonntag», «der Longrun morgen», «heute ist Ruhetag»), muss er an diesem Tag stehen. Gemeldet wird nur, wenn er in den nächsten 14 Tagen an einem **anderen** Tag steht, sonst kann es ein Vorschlag sein. Eine abgesagte Einheit zählt als Ruhetag.
   - Ein zitiertes Kadenz-Ziel muss die Spanne aus dem Plan sein, ganz: nicht nur ihr oberes Ende, und nicht die allgemeine aus dem Trainingsdokument.
   - Wer einem Tag einen neuen Inhalt geben kann (neue Trainingsart, neues Wort dafür), trägt ihn in `INHALTE` ein.
+  - Ein Test, dessen nachgestelltes Modell etwas über einen Tag sagt («Morgen ist Ruhetag»), legt die passende Planzeile selbst an. Ohne eigene Zeilen gilt die Vorlage, und die hängt am Wochentag: Der Test wäre nur an manchen Tagen grün.
   - Nach dem Senden liest `lib/uhr/zuruecklesen.ts` das Training bei Garmin und vergleicht es mit dem Geschickten. Drei Antworten, nicht zwei: stimmt, stimmt nicht, nicht verstanden. Nur eine echte Abweichung heisst «nicht auf der Uhr». Das kann nur der offizielle Garmin-Weg, und einen neuen Versuch macht der Code nicht von selbst.
   - «Warum steht da jetzt etwas anderes?» beantwortet `lib/planWarum.ts` aus dem Änderungsprotokoll. Steht dort nichts, sagt der Coach das.
   - Gemessen wird nach dem Training an der führenden Vorgabe (`lib/massstab.ts`, `lib/fuehrendeVorgabe.ts`, Teil von R-149).
