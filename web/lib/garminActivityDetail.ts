@@ -885,8 +885,8 @@ export function renderEinheitUrteil(
  *
  * Bis zum 24.12.2026 standen hier hoechstens 16 Runden und dahinter
  * "(+66 weitere)". Der Coach urteilte damit ueber ein Training mit 3x 13x 30/15
- * nach der ersten Serie ("zu schnell angezogen") und sah nicht, dass die dritte
- * einbrach. Bei einem Marathon endete sein Bild bei Kilometer 16.
+ * nach den ersten acht Wiederholungen ("zu schnell angezogen") und sah die
+ * zweite und dritte Serie nicht. Bei einem Marathon endete sein Bild bei Kilometer 16.
  */
 const RUNDEN_EINZELN = 30;
 /** Wer ausdruecklich nach den Runden fragt, bekommt die ganze Liste, solange sie lesbar bleibt. */

@@ -55,7 +55,7 @@ test("Marathon mit Autolap: kurz, und der Einbruch am Schluss steht da", () => {
   );
 });
 
-// Der Fall vom 24.12.2026: der Coach sah acht von 39 Belastungen und schrieb "zu schnell angezogen".
+// Der Fall vom 24.12.2026: der Coach sah die ersten acht Belastungen und schrieb "zu schnell angezogen".
 const serie = (pace) =>
   Array.from({ length: 26 }, (_, i) =>
     i % 2 ? { distanzM: 40, sekunden: 15, paceMinProKm: 6.25, puls: 180 } : { distanzM: Math.round(500 / pace), sekunden: 30, paceMinProKm: pace, puls: 184 },
