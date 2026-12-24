@@ -245,7 +245,7 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     titel: "Runden und Intervalle einer Einheit",
     kategorie: "Einheit im Detail",
     bedeutung:
-      "Jede einzelne Runde mit Distanz, Zeit, Tempo und Puls. Nur damit lässt sich prüfen, ob eine geplante Intervall-Einheit tatsächlich getroffen wurde — 6x800 in Zielzeit oder mit jeder Wiederholung langsamer.",
+      "Jede einzelne Runde mit Distanz, Zeit, Tempo, Puls und beim Rad der Leistung. Nur damit lässt sich prüfen, ob eine geplante Intervall-Einheit tatsächlich getroffen wurde — 6x800 in Zielzeit oder mit jeder Wiederholung langsamer.",
     pfad: "/activity-service/activity/{activity_id}/splits",
     http: "GET",
     parameter: ["activity_id"],

@@ -117,6 +117,13 @@ test("jede Kategorie antwortet ohne Abruf und ohne den alten Weg", async (t) => 
   assert.match(await frage("activity_splits", { activityId: 1 }), /Keine passende/);
 });
 
+test("die Frage nach den Runden bekommt jede, auch bei 60", async (t) => {
+  const userId = await konto(t);
+  const runden = Array.from({ length: 60 }, (_, i) => ({ sekunden: i % 2 ? 15 : 30, puls: 170 }));
+  await db.insert(activities).values({ userId, date: heute, title: "Kurz", type: "Lauf", source: "Garmin", externalId: "garmin-7002", distanceKm: 9, durationMin: 49, garminDetailAt: new Date(), garminDetail: { runden } });
+  assert.match(await executeLiveGarminTool(userId, { category: "activity_splits", activityId: 7002 }), /"Kurz".*\n- Runden: 1\. 0:30, 170 bpm.*\| 60\. 0:15, 170 bpm$/);
+});
+
 test("R-143: ist die Nacht noch nicht ganz da, steht das neben jedem ihrer Werte", async (t) => {
   const userId = await konto(t);
   const frage = (category, mehr = {}) => executeLiveGarminTool(userId, { category, ...mehr });

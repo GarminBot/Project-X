@@ -41,6 +41,7 @@ import type {
   GarminZonenMinuten,
 } from "@/db/schema";
 import { formatTempo } from "./analyticsShaping";
+import { classifySport } from "./trainingLoad";
 import { baueRoute, leereRoute, type Route } from "./route";
 import { garminRawGetAny, restoreGarminSession } from "./garminConnect";
 import { getActivitiesOhneDetail, getActivitiesOhneRoute, setActivityGarminDetail, setActivityRoute } from "./repo";
@@ -880,35 +881,111 @@ export function renderEinheitUrteil(
  *
  * Tempo ueber formatTempo, weil die Einheit an der Sportart haengt (die
  * 55-km/h-Lehre: eine Rad-Pace in min/km liest niemand richtig). Eine
- * einzelne Runde traegt nichts (das ist die Gesamtzeit), und ueber dem Deckel
- * wird gekappt statt geflutet — ein Marathon mit Autolap hat 42 Runden.
+ * einzelne Runde traegt nichts (das ist die Gesamtzeit).
+ *
+ * Bis zum 24.12.2026 standen hier hoechstens 16 Runden und dahinter
+ * "(+66 weitere)". Der Coach urteilte damit ueber ein Training mit 3x 13x 30/15
+ * nach den ersten acht Wiederholungen ("zu schnell angezogen") und sah die
+ * zweite und dritte Serie nicht. Bei einem Marathon endete sein Bild bei Kilometer 16.
  */
-const RUNDEN_MAX_IM_PROMPT = 16;
+const RUNDEN_EINZELN = 30;
+/** Wer ausdruecklich nach den Runden fragt, bekommt die ganze Liste, solange sie lesbar bleibt. */
+export const RUNDEN_AUF_ANFRAGE = 100;
 
-export function renderRunden(detail: GarminActivityDetail | null | undefined, typ?: string | null): string {
+export function renderRunden(detail: GarminActivityDetail | null | undefined, typ?: string | null, einzelnBis = RUNDEN_EINZELN): string {
   const runden = detail?.runden ?? [];
   if (runden.length < 2) return "";
+  const gerafft = runden.length > einzelnBis ? rundenGerafft(runden, typ ?? "") : null;
+  if (gerafft) return `- Runden: ${gerafft}`;
+  const rest = runden.length > einzelnBis ? ` (+${runden.length - einzelnBis} weitere, hier nicht gezeigt)` : "";
+  return `- Runden: ${runden.slice(0, einzelnBis).map((r, i) => `${i + 1}. ${rundeText(r, typ ?? "")}`).join(" | ")}${rest}`;
+}
+
+const gemessen = (x: number | null | undefined): x is number => x != null && x > 0;
+
+function rundeText(r: GarminRunde, typ: string): string {
   const mmss = (s: number) => {
-    const r = Math.round(s);
-    const h = Math.floor(r / 3600);
-    const m = Math.floor((r % 3600) / 60);
-    const rest = String(r % 60).padStart(2, "0");
+    const g = Math.round(s);
+    const h = Math.floor(g / 3600);
+    const m = Math.floor((g % 3600) / 60);
+    const rest = String(g % 60).padStart(2, "0");
     return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${rest}` : `${m}:${rest}`;
   };
-  const teile = runden.slice(0, RUNDEN_MAX_IM_PROMPT).map((r, i) => {
-    const stueck: string[] = [];
+  return [
     // Ab ~950 m als Kilometer: "1.00 km" liest sich besser als "1003 m",
     // waehrend ein 400er-Intervall als "400 m" stehen bleibt.
-    if (r.distanzM != null && r.distanzM > 0)
-      stueck.push(r.distanzM >= 950 ? `${(r.distanzM / 1000).toFixed(2)} km` : `${Math.round(r.distanzM)} m`);
-    if (r.sekunden != null && r.sekunden > 0) stueck.push(mmss(r.sekunden));
-    if (r.paceMinProKm != null && r.paceMinProKm > 0) {
-      const tempo = formatTempo(r.paceMinProKm, typ ?? "");
-      if (tempo) stueck.push(tempo);
+    gemessen(r.distanzM) ? (r.distanzM >= 950 ? `${(r.distanzM / 1000).toFixed(2)} km` : `${Math.round(r.distanzM)} m`) : "",
+    gemessen(r.sekunden) ? mmss(r.sekunden) : "",
+    gemessen(r.paceMinProKm) ? formatTempo(r.paceMinProKm, typ) : "",
+    gemessen(r.watt) && classifySport(typ) === "ride" ? `${Math.round(r.watt)} W` : "",
+    gemessen(r.puls) ? `${Math.round(r.puls)} bpm` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** Der Schnitt mehrerer Runden, nach Zeit gewichtet. Eine Groesse zaehlt nur, wenn die meisten Runden sie tragen. */
+function schnittText(runden: GarminRunde[], typ: string): string {
+  const mittel = (wert: (r: GarminRunde) => number | undefined): number | undefined => {
+    const paare = runden.flatMap((r) => {
+      const w = wert(r);
+      return gemessen(w) && gemessen(r.sekunden) ? [[w, r.sekunden]] : [];
+    });
+    if (paare.length * 2 <= runden.length) return undefined;
+    return paare.reduce((s, [w, sek]) => s + w * sek, 0) / paare.reduce((s, [, sek]) => s + sek, 0);
+  };
+  const kmProMin = mittel((r) => (gemessen(r.paceMinProKm) ? 1 / r.paceMinProKm : undefined));
+  return rundeText({ paceMinProKm: kmProMin && 1 / kmProMin, watt: mittel((r) => r.watt), puls: mittel((r) => r.puls) }, typ);
+}
+
+/** Runden gleicher Dauer oder Strecke zusammen (39x 0:30, 38x 0:15), mit Verlauf. null, wenn kein Muster da ist. */
+function rundenGerafft(alle: GarminRunde[], typ: string): string | null {
+  // Von Hand gedrueckt oder per GPS gemessen sitzt keine Runde ganz genau.
+  const gleich = (a: number | undefined, b: number | undefined, spiel: number) =>
+    gemessen(a) && gemessen(b) && Math.abs(a - b) <= Math.max(spiel, a * 0.02);
+  // Unter fuenf Sekunden war es ein doppelter Druck auf die Rundentaste.
+  let offen = alle.map((r, i) => ({ r, nr: i + 1 })).filter(({ r }) => !gemessen(r.sekunden) || r.sekunden >= 5);
+  const teile: string[] = [];
+  let zusammen = 0;
+  while (teile.length < 4) {
+    let beste: typeof offen = [];
+    let feld: "sekunden" | "distanzM" = "sekunden";
+    for (const { r } of offen) {
+      const zeit = offen.filter((x) => gleich(r.sekunden, x.r.sekunden, 1));
+      const weg = offen.filter((x) => gleich(r.distanzM, x.r.distanzM, 2));
+      if (zeit.length > beste.length) [beste, feld] = [zeit, "sekunden"];
+      if (weg.length > beste.length) [beste, feld] = [weg, "distanzM"];
     }
-    if (r.puls != null && r.puls > 0) stueck.push(`${Math.round(r.puls)} bpm`);
-    return `${i + 1}. ${stueck.join(", ")}`;
-  });
-  const rest = runden.length > RUNDEN_MAX_IM_PROMPT ? ` (+${runden.length - RUNDEN_MAX_IM_PROMPT} weitere)` : "";
-  return `- Runden: ${teile.join(" | ")}${rest}`;
+    if (beste.length < 3) break;
+    const gruppe = beste.map((x) => x.r);
+    const laenge = gruppe.map((r) => r[feld] ?? 0).sort((a, b) => a - b)[Math.floor(gruppe.length / 2)];
+    const schnitt = schnittText(gruppe, typ);
+    const drittel = Math.round(gruppe.length / 3);
+    const verlauf = [gruppe.slice(0, drittel), gruppe.slice(drittel, -drittel), gruppe.slice(-drittel)].map((g) => schnittText(g, typ));
+    teile.push(
+      `${gruppe.length}x ${rundeText({ [feld]: laenge }, typ)}` +
+        (schnitt ? `: Ø ${schnitt}${spanne(gruppe, typ)}` : "") +
+        (schnitt && gruppe.length >= 6 ? `, erstes bis letztes Drittel ${verlauf.join(" → ")}` : ""),
+    );
+    zusammen += gruppe.length;
+    offen = offen.filter((x) => !beste.includes(x));
+  }
+  if (zusammen * 2 < alle.length) return null;
+  const lange = new Set([...offen].sort((a, b) => (b.r.sekunden ?? 0) - (a.r.sekunden ?? 0)).slice(0, 6));
+  if (offen.length) {
+    const rest = offen.length > lange.size ? `; dazu ${offen.length - lange.size} kürzere` : "";
+    teile.push(`einzeln: ${offen.filter((x) => lange.has(x)).map((x) => `Nr. ${x.nr} ${rundeText(x.r, typ)}`).join("; ")}${rest}`);
+  }
+  return `${alle.length}, gleich lange zusammengefasst: ${teile.join(" | ")}`;
+}
+
+/** Die schnellste und die langsamste Runde einer Gruppe, beim Rad mit Leistungsmesser die Watt. */
+function spanne(runden: GarminRunde[], typ: string): string {
+  for (const feld of ["watt", "paceMinProKm"] as const) {
+    const werte = runden.map((r) => r[feld]).filter(gemessen);
+    if (werte.length < 2) continue;
+    const [von, bis] = [Math.min(...werte), Math.max(...werte)].map((w) => rundeText({ [feld]: w }, typ));
+    if (von && von !== bis) return ` (${von} bis ${bis})`;
+  }
+  return "";
 }
