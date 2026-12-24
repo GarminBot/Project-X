@@ -412,6 +412,8 @@ export type Ausdauer = {
   zielWochenKm: number;
   /** Ueber wie viele Tage die Wochenkilometer gemittelt sind (70-182). */
   tageWochenKm: number;
+  /** Der erste Lauf im Fenster, wenn er weniger als WOCHEN_KM_TAGE_MIN Tage her ist: dann stehen im Schnitt Tage, ueber die niemand etwas weiss. */
+  erstSeit: string | null;
   laengsterKm: number;
   zielLangKm: number;
   langeLaeufe: number;
@@ -576,6 +578,7 @@ export function berechneEigenePrognose(v: VorbereiteteLaeufe, heute: string): Ei
   const tageWochenKm = Math.min(WOCHEN_KM_TAGE, Math.max(WOCHEN_KM_TAGE_MIN, tageZwischen(heute, erster) + 1));
   const km = bisHeute.filter((l) => tageZwischen(heute, l.date) < tageWochenKm).reduce((s, l) => s + l.km, 0);
   const wochenKm = (km * 7) / tageWochenKm;
+  const erstSeit = tageZwischen(heute, erster) + 1 < WOCHEN_KM_TAGE_MIN ? erster : null;
   const vFuerZiel = Math.max(vdot, 25);
   const zielWochenKm = Math.pow(vFuerZiel, 1.135);
   const zielLangKm = Math.log(vFuerZiel / 4) * 12;
@@ -641,7 +644,7 @@ export function berechneEigenePrognose(v: VorbereiteteLaeufe, heute: string): Ei
       vdot,
       anker,
       hfMax,
-      ausdauer: { wochenKm, zielWochenKm, tageWochenKm, laengsterKm, zielLangKm, langeLaeufe, formProzent },
+      ausdauer: { wochenKm, zielWochenKm, tageWochenKm, erstSeit, laengsterKm, zielLangKm, langeLaeufe, formProzent },
       distanzen,
       laeufeImFenster: zaehlend,
     },
@@ -712,13 +715,18 @@ export function eigenePrognoseGrundlage(p: EigenePrognose): string[] {
   // (letzte 180 Tage; …)" uebernahmen vier von zwoelf Modellen die Zahl als
   // aktuellen Wochenumfang und liessen die Klammer weg. Den aktuellen Umfang
   // nennen die Wochensummen unter den Trainings.
+  // Wer erst seit kurzem aufzeichnet, bekommt keinen Schnitt (24.12.2026): drei Wochen zu 32 km standen
+  // als "10 Laufkilometer pro Woche" da, und der Coach gab es so weiter.
+  const form = ganz(Math.max(0, au.formProzent));
   s.push(
-    `Ausdauer: im Schnitt der letzten ${au.tageWochenKm} Tage ${au.wochenKm.toFixed(1)} Laufkilometer pro Woche (für einen Marathon auf deinem Niveau wären es rund ${ganz(au.zielWochenKm)}), längster Lauf der letzten 10 Wochen ${au.laengsterKm.toFixed(1)} km (Ziel rund ${ganz(au.zielLangKm)}). Das ergibt eine Marathonform von ${ganz(Math.max(0, au.formProzent))} %.`,
+    au.erstSeit
+      ? `Ausdauer: Läufe sind erst seit dem ${kurzDatum(au.erstSeit)} aufgezeichnet, längster ${au.laengsterKm.toFixed(1)} km (Ziel rund ${ganz(au.zielLangKm)}). Die Rechnung braucht ${WOCHEN_KM_TAGE_MIN} Tage und zählt die Zeit davor als Tage ohne Lauf: bist du vorher schon gelaufen, ist deine Marathonform höher als die gerechneten ${form} %.`
+      : `Ausdauer: im Schnitt der letzten ${au.tageWochenKm} Tage ${au.wochenKm.toFixed(1)} Laufkilometer pro Woche (für einen Marathon auf deinem Niveau wären es rund ${ganz(au.zielWochenKm)}), längster Lauf der letzten 10 Wochen ${au.laengsterKm.toFixed(1)} km (Ziel rund ${ganz(au.zielLangKm)}). Das ergibt eine Marathonform von ${form} %.`,
   );
   const gebremst = p.distanzen.filter((d) => d.sekunden - d.ohneAbschlagSek >= 30);
   if (gebremst.length) {
     s.push(
-      `Was die Ausdauer kostet: ${gebremst.map((d) => `${d.label} ${zeit(d.sekunden)} statt ${zeit(d.ohneAbschlagSek)}`).join(", ")} — mit dem Tempo allein wäre mehr drin, der Umfang fehlt.`,
+      `Was die Ausdauer kostet: ${gebremst.map((d) => `${d.label} ${zeit(d.sekunden)} statt ${zeit(d.ohneAbschlagSek)}`).join(", ")} — mit dem Tempo allein wäre mehr drin, ${au.erstSeit ? `ob der Umfang wirklich fehlt, zeigt sich nach ${WOCHEN_KM_TAGE_MIN} Tagen Aufzeichnung` : "der Umfang fehlt"}.`,
     );
   }
   for (const d of p.distanzen) {

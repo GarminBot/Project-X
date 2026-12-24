@@ -7,8 +7,10 @@
 // dann darf die erste Nachricht wieder zur richtigen Zeit rausgehen.
 //
 // ── WAS SIE NICHT IST ──────────────────────────────────────────────────────
-// Keine zweite Morgennachricht. Zwei Saetze, die den Irrtum geradebiegen und
-// sagen, was das fuer heute bedeutet. Ohne Modellaufruf: der Inhalt steht fest
+// Keine zweite Morgennachricht. Zwei Saetze, die den Irrtum geradebiegen. Was das
+// fuer heute heisst, sagt nur seine gerechnete Erholung (R-142, 24.12.2026): bis
+// dahin riet der Text nach einer Stunde mehr Schlaf, das Training «eine Stufe
+// ambitionierter» anzugehen. Ohne Modellaufruf: der Inhalt steht fest
 // (alter Wert, neuer Wert, Differenz), und ein zweiter bezahlter Aufruf fuer
 // zwei Saetze waere Verschwendung — beim Post-Workout-Textbaustein war genau
 // das die Beschwerde, hier ist es umgekehrt: hier GIBT es nichts zu
@@ -43,6 +45,8 @@ export function pruefeKorrektur(p: {
   schonKorrigiert: boolean;
   /** Ging damals ein Schlaf-Alarm mit raus? Dann wird er zurueckgenommen. */
   alarmGesendet?: boolean;
+  /** Seine Erholung mit dem neuen Wert, aus `erholungText` ("Erholung 72/100 (Moderat)"). Fehlt sie, steht nichts dazu. */
+  erholung?: string | null;
 }): KorrekturLage {
   if (!p.briefingGesendet) return { faellig: false, grund: "Heute ging noch keine Morgennachricht raus." };
   if (p.schonKorrigiert) return { faellig: false, grund: "Korrektur ist heute schon raus." };
@@ -68,13 +72,14 @@ export function pruefeKorrektur(p: {
   // Zahl war falsch, neue Zahl stimmt, das aendert (oder aendert nicht) etwas.
   const kopf = mehr
     ? `Kurze Korrektur: heute Morgen hatte ich nur einen Teil-Scan — deine Uhr hatte noch nicht fertig synchronisiert. Statt ${zahl(p.gemeldet)} h waren es ${zahl(p.aktuell)} h Schlaf.`
-    : `Kurze Korrektur: der Schlafwert von heute Morgen hat sich noch geaendert — statt ${zahl(p.gemeldet)} h sind es ${zahl(p.aktuell)} h.`;
+    : `Kurze Korrektur: der Schlafwert von heute Morgen hat sich noch geändert — statt ${zahl(p.gemeldet)} h sind es ${zahl(p.aktuell)} h.`;
 
+  const erholung = p.erholung ? ` Mit dem neuen Wert: ${p.erholung}.` : "";
   const folge = mehr
     ? p.alarmGesendet
-      ? ` Mein Hinweis auf zu wenig Schlaf war damit gegenstandslos — vergiss ihn. Mit ${zahl(p.aktuell)} h bist du erholt, der Plan gilt wie er steht.`
-      : ` Damit bist du besser erholt als gedacht — was ich dir heute Morgen empfohlen habe, kannst du getrost eine Stufe ambitionierter angehen.`
-    : ` Das ist weniger als gedacht — falls du heute etwas Hartes vorhast, schau nochmal, wie du dich wirklich fuehlst.`;
+      ? ` Mein Hinweis auf zu wenig Schlaf ist damit gegenstandslos.${erholung}`
+      : `${erholung} Dein Training für heute bleibt, wie es ist.`
+    : ` Das ist weniger als gedacht.${erholung} Falls du heute etwas Hartes vorhast, schau nochmal, wie du dich fühlst.`;
 
   return { faellig: true, grund: `Abweichung ${zahl(diff)} h (gemeldet ${zahl(p.gemeldet)}, jetzt ${zahl(p.aktuell)}).`, text: kopf + folge };
 }

@@ -6,6 +6,8 @@
 // er wusste nicht, was ihn oeffnet. Dann kommt dieselbe Frage als kurzer fester Satz, ohne Modell.
 
 import { darfProaktiv } from "./budget";
+import { krankheitGesperrt } from "./engines/frageTor";
+import { ladeFrageStand } from "./gespraechsStand";
 import { krankheitsFrageText } from "./krankheit";
 import { ladeKrankheitsLage } from "./krankheitLaden";
 import { wurdeGesendet } from "./repo";
@@ -25,6 +27,9 @@ export async function pflegeKrankheitsFrage(userId: string, heute: string): Prom
   try {
     const text = krankheitsFrageText(await ladeKrankheitsLage(userId, heute), heute);
     if (!text || (await wurdeGesendet(userId, KRANKHEIT_FRAGE_KIND, heute))) return null;
+    // Heute schon gefragt, oder er hat eben davon geschrieben (R-141, R-151)? Dann nicht noch einmal.
+    const stand = await ladeFrageStand(userId).catch(() => null);
+    if (stand && krankheitGesperrt(stand, new Date())) return null;
     const darf = await darfProaktiv(userId, KRANKHEIT_FRAGE_KIND);
     if (!darf.erlaubt) return `ausgesetzt (${darf.nachricht ?? "nicht erlaubt"})`;
     // Dynamisch: athletenMeldung zieht telegram und chatbot nach (Importkreis).

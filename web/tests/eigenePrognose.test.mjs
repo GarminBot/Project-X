@@ -278,6 +278,24 @@ test("der Ausdauer-Satz nennt den Zeitraum vor der Zahl — er ist ein Schnitt, 
   assert.match(satz, /^Ausdauer: im Schnitt der letzten \d+ Tage \d+\.\d Laufkilometer pro Woche \(/, satz);
 });
 
+test("wer erst seit drei Wochen aufzeichnet, liest keinen Wochenschnitt ueber zehn Wochen", () => {
+  // Probe mit dem echten Modell, 24.12.2026: drei Wochen zu 32 km, und der Coach sprach von «rund 10 Laufkilometern im Wochenschnitt».
+  const kurz = rechne(grundlage({ wochen: 3, abstand: 2, km: 9 }));
+  assert.ok(kurz.ok);
+  assert.equal(kurz.prognose.ausdauer.erstSeit, tag(-21));
+  const saetze = M.eigenePrognoseGrundlage(kurz.prognose).join("\n");
+  assert.match(saetze, /^Ausdauer: Läufe sind erst seit dem 02\.09\. aufgezeichnet, längster 9\.0 km/m);
+  assert.match(saetze, /bist du vorher schon gelaufen, ist deine Marathonform höher als die gerechneten \d+ %/);
+  assert.doesNotMatch(saetze, /Laufkilometer pro Woche|der Umfang fehlt/);
+  assert.match(saetze, /ob der Umfang wirklich fehlt, zeigt sich nach 70 Tagen Aufzeichnung/);
+  // Ab dem siebzigsten Tag ist es ein Schnitt, und dann steht er da.
+  const genug = rechne(grundlage({ wochen: 10, abstand: 3, km: 9, bisTag: 0 }).map((l, i) => (i === 0 ? { ...l, date: tag(-69) } : l)));
+  assert.equal(genug.prognose.ausdauer.erstSeit, null);
+  assert.match(M.eigenePrognoseGrundlage(genug.prognose).join("\n"), /^Ausdauer: im Schnitt der letzten 70 Tage \d+\.\d Laufkilometer pro Woche/m);
+  const knapp = rechne(grundlage({ wochen: 10, abstand: 3, km: 9, bisTag: 0 }).filter((l) => l.date > tag(-69)));
+  assert.notEqual(knapp.prognose.ausdauer.erstSeit, null);
+});
+
 test("der Deckel: vom Halbmarathon zum Marathon hoechstens Riegel-Exponent 1.2", () => {
   const lage = rechne([...grundlage({ abstand: 4 }), feldtest(-20)]);
   assert.ok(lage.ok);

@@ -57,6 +57,9 @@ import {
   getOffeneNachrichten,
 } from "./repo";
 import { currentTimeIn, todayIsoZurich, todayRangeZurich, zeitzoneOderZurich } from "./time";
+import { essenBesprochen, nachtBesprochen, nochNichtGenannt, ohneSchonGenanntes, vonHeute } from "./engines/besprochen";
+import { krankheitGesperrt } from "./engines/frageTor";
+import { fadenFuerSchreiber } from "./gespraechFuerSchreiber";
 import { ladeEigenePrognoseKontext } from "./eigenePrognoseLaden";
 import type { EigenePrognoseKontextDaten } from "./eigenePrognose";
 import { getWeather, weatherToText } from "./weather";
@@ -76,12 +79,15 @@ import { hatVorlieben, verstoesseImText, vorliebenZeile } from "./essplan";
 import { ladeMahlzeitenFenster, type MahlzeitenFenster } from "./mahlzeitenFenster";
 import { vornameOderNull } from "./vorname";
 import { sportBeispiele } from "./sportBeispiele";
-import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS, type VerlaufsZeile } from "./proaktivVerlauf";
+import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS, PROAKTIV_VERLAUF_LADEN, type VerlaufsZeile } from "./proaktivVerlauf";
 import { krankheitAus, krankheitsNachfrage } from "./krankheit";
 import { ladeKrankheitsVorgeschichte } from "./krankheitLaden";
 import { cmjAbweichung, hatMorgenCheck, morgenCheckZeile } from "./morgenCheck";
 import { rpeImKontext } from "./rpePruefung";
 import { antwortZuerst } from "./antwortZuerst";
+import { gemeinsameLage, letzteAuswertungen } from "./auswertung";
+import { mergeDuplicateActivities } from "./analyticsShaping";
+import { pruefeTadel } from "./engines/tadel";
 
 // Der Morgengruss ist die einzige Nachricht, die der Athlet jeden Tag
 // ungefragt bekommt — sie entscheidet, ob sich das Ganze nach einem Coach
@@ -108,6 +114,12 @@ type OhneNacht = { uhrFehlte: boolean };
 const NACHT_PUNKT =
   '2. Die Nacht: JEDEN Rohwert nennen, der unter "Morgenzahlen" steht — Schlafdauer, Schlafscore, Ruhepuls und HRV, jeweils MIT der Abweichung von seiner Norm, wenn sie dort angegeben ist. Das ist R-50 (Abschnitt 5.8) und keine Stilfrage: der Athlet soll sehen, WORAUF sich deine Einschaetzung stuetzt, nicht nur das Ergebnis. Erst danach dein Urteil in einem Satz ("9.1 h, zwei ueber deiner Norm — das sieht gut aus"). Liegt ein Wert nicht vor, lass GENAU IHN weg; liegt gar nichts vor, lass den ganzen Punkt weg — erfinde nichts und erklaere auch nicht, dass Daten fehlen.';
 
+// Ueber die Nacht schon geschrieben (R-141)? Dann entfaellt der Abschnitt. 19-mal nannte der Gruss sie
+// kurz nach einem Gespraech darueber noch einmal vollstaendig («zur Vollständigkeit die Zahlen»).
+const NACHT_GESAGT_PUNKT =
+  "2. Die Nacht: darueber habt ihr heute schon geschrieben (siehe <letzte_wortwechsel>). Nenn die Werte nicht noch einmal und fass sie nicht zusammen. " +
+  "Steht unter [zahlen] trotzdem ein Wert der Nacht, ist er seither dazugekommen: sag nur den, in einem Satz. Sonst lass den Punkt ganz weg.";
+
 const ohneNachtPunkt = (o: OhneNacht) =>
   `2. Die Nacht fehlt: ${
     o.uhrFehlte
@@ -115,7 +127,7 @@ const ohneNachtPunkt = (o: OhneNacht) =>
       : "sie ist noch nicht uebertragen. Sag das in genau EINEM Satz, und dass du ihm die Werte nachreichst, sobald sie heute da sind."
   } Nenne keinen Wert zu Schlaf, Ruhepuls oder HRV, auch keinen von gestern, und urteile nicht ueber seine Erholung — weder gut noch schlecht, auch nicht vorsichtig.`;
 
-const TAGESSTATUS_REGELN = `- Unter [zahlen] steht der "Tagesstatus" (GRUEN/GELB/ROT), im Kontext darunter der Block "Gate fuer die naechsten Einheiten" mit der Empfehlung fuer heute. Beides ist bereits fertig gerechnet. Uebernimm die Aussage, aber in Alltagssprache: sag nicht "Status GELB", sondern was es fuer ihn heisst. Steht dort ein Downgrade, sprich es an und biete es an, statt es zu verordnen.
+const TAGESSTATUS_REGELN = `- Unter [zahlen] steht der "Tagesstatus" (GRUEN/GELB/ROT), im Kontext darunter der Block "Gate fuer die naechsten Einheiten" mit der Empfehlung fuer heute. Beides ist bereits fertig gerechnet. Aendert sich dadurch heute etwas, sag es in Alltagssprache (nie "Status GELB"): steht dort ein Downgrade, sprich es an und biete es an, statt es zu verordnen. Aendert sich nichts, schreibst du nichts davon: dass die Einheit bleibt, wie sie ist, braucht keine Begruendung.
 - Pflichtblick in "## Ueberlastungs-Pruefung" und "## Trainingslast", BEVOR du die heutige Einheit empfiehlst. Faellt die Form seit mehreren Tagen bei GLEICHZEITIG abweichenden HRV-/Ruhepuls-Werten, empfiehlst du eine geplante HARTE Einheit nicht stur, sondern sprichst die Ermuedung an und bietest an, sie zu kuerzen oder zu verschieben.
 - ${PROAKTIV_WERKZEUG_HINWEIS}`;
 
@@ -125,11 +137,11 @@ export const OHNE_NACHT_ZEILE =
 
 const OHNE_NACHT_REGELN = `- Der Plan bleibt heute, wie er ist: nenn die Einheit, wie sie dort steht. Schlag keine Aenderung, Kuerzung oder Verschiebung vor, auch wenn im Kontext bei der Ueberlastungs-Pruefung oder beim Gate etwas anderes steht — das entscheidest du erst mit der Nacht. Ausnahme ist eine offene Krankheit oder Beschwerde: dort gilt, was im Kontext steht.`;
 
-const briefingInstruction = (vorname: string | null, laenge: ReplyLength, ausruestung: string, mitEssen: boolean, ohneNacht: OhneNacht | null = null) => `Schreib ihm jetzt die Morgennachricht. Du schreibst als Erster, er hat dich nichts gefragt.
+const briefingInstruction = (vorname: string | null, laenge: ReplyLength, ausruestung: string, mitEssen: boolean, ohneNacht: OhneNacht | null = null, nachtGesagt = false) => `Schreib ihm jetzt die Morgennachricht. Du schreibst als Erster, er hat dich nichts gefragt.
 
 So baust du sie:
-1. Kurzer Gruss mit seinem Vornamen${vorname ? ` — er heisst exakt »${vorname}«, uebernimm diese Schreibweise Buchstabe fuer Buchstabe, nie nach Gehoer` : " aus dem Athletenprofil — Buchstabe fuer Buchstabe so geschrieben, wie er dort steht, nie nach Gehoer"}. Passend zur UHRZEIT unten: ist es laengst nicht mehr Morgen, gruesse entsprechend und tu nicht so, als waere es frueh — sag notfalls kurz, dass du dich heute spaeter meldest, aber erfinde keinen Grund dafuer ("du sitzt in der Schule, da kam sie nicht durch") — du kennst ihn nicht.
-${ohneNacht ? ohneNachtPunkt(ohneNacht) : NACHT_PUNKT}
+1. Kurzer Gruss mit seinem Vornamen${vorname ? ` — er heisst exakt »${vorname}«, uebernimm diese Schreibweise Buchstabe fuer Buchstabe, nie nach Gehoer` : " aus dem Athletenprofil — Buchstabe fuer Buchstabe so geschrieben, wie er dort steht, nie nach Gehoer"}. Passend zur UHRZEIT unten: ist es laengst nicht mehr Morgen, gruesse entsprechend und tu nicht so, als waere es frueh. Dass du dich spaeter meldest als sonst, erwaehnst du nicht: keine Entschuldigung und kein Grund.
+${ohneNacht ? ohneNachtPunkt(ohneNacht) : nachtGesagt ? NACHT_GESAGT_PUNKT : NACHT_PUNKT}
 3. Was heute ansteht, konkret aus dem Trainingsplan-Block: Name der Einheit, Dauer oder Distanz, Intensitaet/Zone. Nicht "eine lockere Einheit", sondern was wirklich dort steht. Ist heute Ruhetag, sag das klar und ohne Fuellsel.
 4. Hoechstens EIN praktischer Hinweis, und nur, wenn er heute wirklich zaehlt: Wetter (nur wenn es die Einheit beeinflusst — Hitze, Regen, Kaelte), Uhrzeit-Empfehlung oder ein Erholungshinweis. Verpflegung nur, wenn unter [zahlen] eine Zeile "Ernaehrung heute" steht. Zaehlt heute nichts davon, lass den Punkt weg.
 5. Ein kurzer Essensvorschlag fuer den Tag (5.11), NUR wenn unter [zahlen] eine Zeile "Ernaehrung heute" steht — sonst ganz weglassen, auch kein einzelner Satz zum Essen oder Trinken. Die Zeile steht nur an Tagen, an denen Essen etwas aendert (lange oder harte Einheit, Spiel, zwei Einheiten). Drei bis vier Zeilen, kein Ernaehrungsplan: je ein konkretes Beispiel fuer Fruehstueck, Mittag und Abend, passend zum Timing der heutigen Einheit. Ein Snack nur, wenn zwei Einheiten anstehen.
@@ -364,7 +376,8 @@ export async function sendMorningBriefing(
     weather: string;
     kalender: Awaited<ReturnType<typeof ladeKalenderFuerKontext>>;
     /** undefined = nicht nachgesehen (dann rendert der Block nichts). */
-    verlauf: VerlaufsZeile[] | undefined;
+    /** Vier Tage, ungekuerzt: der Aufruf bekommt die letzten zehn Beitraege, das Nachsehen alles. */
+    verlauf: VerlaufsZeile[];
   };
   try {
     // Liegt der Tresor-Zustand schon vor (der proaktive Lauf laedt ihn EINMAL
@@ -429,9 +442,7 @@ export async function sendMorningBriefing(
     // Match und seine schweren Beine begruesste er ihn wie beim ersten
     // Kontakt, nannte den erhoehten Ruhepuls raetselhaft und fragte erneut
     // nach dem Befinden. Begruendung und Fenster: lib/proaktivVerlauf.ts.
-    const verlauf = jungerVerlauf(
-      vorhandenerState?.verlauf ?? (await getCoachMessages(userId, 1, 40)),
-    );
+    const verlauf = vorhandenerState?.verlauf ?? (await getCoachMessages(userId, PROAKTIV_VERLAUF_LADEN.tage, PROAKTIV_VERLAUF_LADEN.zeilen));
 
     daten = {
       activities,
@@ -488,6 +499,8 @@ export async function sendMorningBriefing(
   let morgenKarte = false;
   // Steht heute ein Essensvorschlag an? Gesetzt, wo die Zeile dazu entsteht.
   let essenHeute = false;
+  /** Ueber diese Nacht habt ihr heute schon geschrieben (lib/engines/besprochen.ts). */
+  let nachtGesagt = false;
   // Steht unter "## Energieverfuegbarkeit" eine MASSNAHME? Dann darf der Text
   // Essen nennen, auch ohne Vorschlag (lib/essensvorschlag.ts, Kopf).
   let energieWarnung = false;
@@ -514,9 +527,14 @@ export async function sendMorningBriefing(
       const v = werte.filter((x): x is number => x != null);
       return v.length >= 5 ? v.reduce((a, b) => a + b, 0) / v.length : null;
     };
-    const zeilen: string[] = ohneNacht ? [] : [...rohwerteZeilen(heute, basis)];
+    const jetztIst = new Date();
+    const zoneHier = zeitzoneOderZurich(profile.timezone);
+    const heuteGeschrieben = vonHeute(verlauf, jetztIst, zoneHier);
+    nachtGesagt = !ohneNacht && nachtBesprochen(heuteGeschrieben, heute, jetztIst);
+    const rohwerte = ohneNacht ? [] : rohwerteZeilen(heute, basis);
+    const zeilen: string[] = nachtGesagt ? nochNichtGenannt(rohwerte, heuteGeschrieben, jetztIst) : [...rohwerte];
     // Fehlt ein Wert dieser Nacht, sagt es eine Zeile ausdruecklich (fehlendeNachtwerteZeile).
-    const fehlt = ohneNacht ? OHNE_NACHT_ZEILE : fehlendeNachtwerteZeile(heute);
+    const fehlt = ohneNacht ? OHNE_NACHT_ZEILE : nachtGesagt ? null : fehlendeNachtwerteZeile(heute);
     if (fehlt) zeilen.push(fehlt);
     if (engineState.load) {
       zeilen.push(
@@ -563,7 +581,8 @@ export async function sendMorningBriefing(
     // Eine offene Krankheit: einmal am Tag nachfragen, bis er sich gesund meldet
     // (lib/krankheit.ts). Hat er heute schon etwas gesagt, steht hier nichts.
     const krankFrage = krankheitsNachfrage(krankheitAus([...engineState.healthDays, ...engineState.krankheitsVorher], engineState.today), engineState.today);
-    if (krankFrage) zeilen.push(krankFrage);
+    // Und nicht, wenn er in den letzten Stunden davon geschrieben hat oder heute schon gefragt wurde (R-151).
+    if (krankFrage && !krankheitGesperrt({ zeilen: verlauf, einheiten: engineState.activities, beschwerden: profile.beschwerden, zone: zoneHier }, jetztIst)) zeilen.push(krankFrage);
 
     // Sprunghoehe gegen die EIGENE Norm (16.4.6) — ohne Schwelle, weil das
     // Dokument ausdruecklich "keine universelle X-Prozent-Grenze ohne eigene
@@ -638,7 +657,8 @@ export async function sendMorningBriefing(
     // Eine Warnung bei zu wenig Energie darf Essen nennen, in jeder Stufe —
     // die Pruefung des fertigen Texts unten laesst sie stehen.
     energieWarnung = engineState.reds.level === "hinweis" || engineState.reds.level === "verdacht";
-    if (essen.ja) {
+    // Ging es heute schon ums Essen, entfaellt der Vorschlag (R-141).
+    if (essen.ja && !essenBesprochen(heuteGeschrieben, jetztIst)) {
       try {
         const tdee = await tdeeFuerHeute(userId);
         // Der Tageswert nur, wenn er von HEUTE ist. Hier stand
@@ -679,7 +699,20 @@ export async function sendMorningBriefing(
     const zeit = currentTimeIn(zone);
     // Der Verlauf in SEINER Ortszeit beschriftet: ob eine Nachricht vor 13
     // Minuten oder gestern Abend kam, aendert alles.
-    const verlaufBlock = renderProaktivVerlauf(verlauf, zone);
+    const verlaufBlock = renderProaktivVerlauf(jungerVerlauf(verlauf), zone);
+    // Kein Tadel fuer gestern, wo er die Vorgabe eingehalten hat (R-149): dieselbe Rechnung wie in der
+    // Nachricht nach dem Training und im Kontext oben.
+    const tadelLage = gemeinsameLage(
+      letzteAuswertungen({
+        einheiten: vorhandenerState?.activities ?? mergeDuplicateActivities(activities, profile.sourcePriority),
+        adherence,
+        plan,
+        heute: todayIsoZurich(),
+        schwellen: profile.performanceSettings,
+        regeln: profile.trainingSkeleton?.festeRegeln,
+      }),
+    );
+    const fadenBlock = fadenFuerSchreiber({ verlauf, einheiten: vorhandenerState?.activities ?? activities, tage: healthDays, profil: profile, geplant, plan }, { nachtwerte: nachtGesagt });
     // BEWUSST OHNE eigenen cache_control-Breakpoint auf dem Athletenkontext:
     // dieser Pfad macht pro Lauf GENAU EINEN Aufruf, und der nächste kommt
     // frühestens am nächsten Morgen — also lange nach Ablauf jeder Cache-Frist
@@ -698,6 +731,7 @@ export async function sendMorningBriefing(
       // die neue Rollenverteilung: Regeln entscheiden, KI erklärt.
       (befunde ? `<bereits_geprueft>\n${befunde}\n</bereits_geprueft>\n\n` : "") +
       (verlaufBlock ? `${verlaufBlock}\n\n` : "") +
+      (fadenBlock ? `${fadenBlock}\n\n` : "") +
       // VOR der Anweisung, nicht danach: der Vorbehalt soll die Zahl schon
       // beim Formulieren entwerten, nicht als Nachsatz angehaengt werden.
       (schlafVorbehalt && !ohneNacht ? `<achtung_schlafwert>\n${schlafVorbehalt}\n</achtung_schlafwert>\n\n` : "") +
@@ -706,7 +740,7 @@ export async function sendMorningBriefing(
       // Aufforderung, beide zu verwenden. Der Schnitt liegt in lib/vorname.ts,
       // damit Morgengruss, Willkommensnachricht und Dashboard dieselbe Anrede
       // benutzen.
-      briefingInstruction(vornameOderNull(profile.name), stilFuer(profile).length, sportBeispiele(profile.sport).ausruestung, essenHeute, ohneNacht) +
+      briefingInstruction(vornameOderNull(profile.name), stilFuer(profile).length, sportBeispiele(profile.sport).ausruestung, essenHeute, ohneNacht, nachtGesagt) +
       zusatz;
 
     // Seit dem 30.08. mit einer Werkzeug-Runde (lib/proaktivRunde.ts) statt
@@ -742,11 +776,12 @@ export async function sendMorningBriefing(
         messages: [{ role: "user", content: frage(zusatz) }],
         // Ohne die Nacht geht das Werkzeug fuer den Plan gar nicht mit: der Plan bleibt, wie er ist.
         ...(tools ? { tools } : ohneNacht ? { tools: [SCHEDULE_TOOL] } : {}),
+        pruefeDazu: (t) => pruefeTadel(t, tadelLage),
       });
       // Anders als bei frageModell schreibt die Werkzeug-Runde KEINE
       // Kostenzeile selbst (chatAufruf bucht nur den Fehlversuch) — deshalb
       // hier merkeTokens (DB + /admin-Momentaufnahme) je Aufruf.
-      for (const a of r.aufrufe) merkeTokens(userId, "briefing", a.usage, a.model);
+      for (const a of r.aufrufe) merkeTokens(userId, "briefing", a.usage, a.model, a.rueckfall);
       return r;
     };
 
@@ -784,6 +819,8 @@ export async function sendMorningBriefing(
         // trotzdem, und das Modell fand sie nur als die von gestern.
         ohneNacht
           ? "\n\nWICHTIG: Hoechstens 5 kurze Saetze. Der eine Satz, dass die Nacht fehlt, gehoert hinein, dazu die Morgenzahlen, die ohne Nacht dastehen; Werte der Nacht und ein Urteil ueber die Erholung nicht."
+          : nachtGesagt
+            ? "\n\nWICHTIG: Hoechstens 5 kurze Saetze. Die Werte der Nacht hat er heute schon gehoert, sie gehoeren nicht hinein."
           : "\n\nWICHTIG: Hoechstens 5 kurze Saetze — die Morgenzahlen von heute (Schlaf, Score, Ruhepuls, HRV), soweit sie vorliegen, " +
               "gehoeren trotzdem vollstaendig hinein. Einen Wert, der fuer heute fehlt, nennst du nicht, auch nicht den eines Vortags.",
         antwort.benutzteWerkzeuge.length > 0 ? [] : undefined,
@@ -879,6 +916,8 @@ export async function sendMorningBriefing(
       }
       text = berichtOhneNacht(text, ohneNacht.uhrFehlte ? "ohne_uhr" : null);
     }
+    // Zaehlt er trotzdem noch einmal auf, was er heute schon gesagt hat, fallen die Saetze weg (R-141).
+    text = ohneSchonGenanntes(text, vonHeute(verlauf, new Date(), zone), new Date());
   } catch (err) {
     await releaseMorningBriefing(userId);
     return { ok: false, error: err instanceof Error ? err.message : "Unbekannter Fehler beim Briefing-Aufruf." };

@@ -755,7 +755,8 @@ test("REVIEW-BEFUND: Verschieben in einem Plan des Coachs laesst kein Loch und s
   const { executePlanEditTool } = await import("../lib/planEditTool.ts");
   const { planRefreshNeed } = await import("../lib/plan.ts");
 
-  await executePlanEditTool(userId, { operations: [{ action: "move", date: HEUTE, toDate: shiftIsoDate(HEUTE, 1) }] });
+  // Morgen steht schon eine Einheit: sie faellt nur weg, wenn er es sagt (R-148) — hier sagt er es.
+  await executePlanEditTool(userId, { operations: [{ action: "clear", date: shiftIsoDate(HEUTE, 1) }, { action: "move", date: HEUTE, toDate: shiftIsoDate(HEUTE, 1) }] });
   const sicht = await ladePlanSicht(userId, profile);
   const alle = await zeilen(userId);
 

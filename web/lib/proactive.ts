@@ -36,6 +36,8 @@ import { nachreichenFaellig, nachreichText } from "./nachtNachreichen";
 import { MANUAL_SOURCE } from "./sourcePriority";
 import { APPLE_HEALTH_QUELLE } from "./syncAnstoss";
 import { pruefeSyncAnstoss } from "./syncAnstossLauf";
+import { ladeErholung } from "./erholungLaden";
+import { erholungText } from "./readiness";
 import { pruefeKorrektur, nachKorrektur } from "./schlafKorrektur";
 import { coachQuelle, mitQuelle } from "./coachQuelle";
 import { ladeEngineSettings } from "./engines/settings";
@@ -106,6 +108,9 @@ export function darfAlarmRaus(p: {
   stunde: number;
 }): "wartet" | "uebersprungen" | "pruefen" {
   if (!p.wachBereit && !p.fensterZu) return "wartet";
+  // Kommt der Morgengruss noch, ist er die Nachricht ueber diese Nacht (R-141): zweimal, am 02.11. und
+  // am 16.12.2026, ging der Alarm Sekunden davor raus, mit denselben Zahlen.
+  if (p.briefing === "wartet") return "wartet";
   if (p.stunde >= ALARM_LETZTE_STUNDE) return "uebersprungen";
   // Kein Alarm direkt nach dem Morgengruss: beide beurteilen dieselbe Nacht aus
   // denselben Zahlen, und der Morgengruss hat die Ueberlastungs-Pruefung als
@@ -557,21 +562,25 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
   // Ohne Modellaufruf: der Inhalt steht fest (alter Wert, neuer Wert,
   // Differenz), da gibt es nichts zu formulieren, nur eine Zahl
   // richtigzustellen.
-  const korrektur = pruefeKorrektur({
+  const korrekturLage = {
     gemeldet: profile.wakeState?.gemeldetStunden,
     aktuell: heutigerWert?.sleepHours,
     status: heutigerWert?.sleepStatus,
     briefingGesendet: profile.morningBriefingLastSentDate === todayIso,
     schonKorrigiert: profile.wakeState?.korrekturGesendet === true,
     alarmGesendet: await hatHeuteSchlafAlarm(userId, todayIso),
-  });
+  };
+  const korrektur = pruefeKorrektur(korrekturLage);
   out.korrekturGrund = korrektur.grund;
   if (korrektur.faellig && korrektur.text) {
     const key = `schlaf-korrektur-${todayIso}`;
     if (await claimNotification(userId, "schlaf-korrektur", key)) {
       try {
         const wege = await zustellwege(userId);
-        const text = mitQuelle(korrektur.text, coachQuelle({ tage: [{ source: heutigerWert?.quellen.sleepHours ?? "", sleepHours: heutigerWert?.sleepHours }] }));
+        // Was der neue Wert fuer heute heisst, sagt nur seine eigene Erholung (R-142). Ohne sie bleibt es bei der Zahl.
+        const e = await ladeErholung(userId, { zone: profile.timezone ?? null }).catch(() => null);
+        const erholung = e?.erholung.datum === todayIso ? erholungText(e.erholung) : null;
+        const text = mitQuelle(pruefeKorrektur({ ...korrekturLage, erholung }).text ?? korrektur.text, coachQuelle({ tage: [{ source: heutigerWert?.quellen.sleepHours ?? "", sleepHours: heutigerWert?.sleepHours }] }));
         await antwortZuerst(userId);
         const r = await zustellen(wege, text, "Schlaf-Korrektur");
         if (r.ok) {
@@ -1015,7 +1024,7 @@ export async function sendeGeplanteNachrichten(
     nurEntfallen?: boolean;
   } = {},
 ): Promise<{ gesendet: number; entfallen: number }> {
-  const { reserviereFaelligeNachrichten, bestaetigeNachricht, gibNachrichtFrei, addCoachMessage, entfalleNachricht, stehtImVerlauf } = await import("./repo");
+  const { reserviereFaelligeNachrichten, bestaetigeNachricht, gibNachrichtFrei, addCoachMessage, entfalleNachricht, kuerzeNachricht, stehtImVerlauf } = await import("./repo");
   const faellig = await reserviereFaelligeNachrichten(userId);
   if (faellig.length === 0) return { gesendet: 0, entfallen: 0 };
   if (opts.nurEntfallen) {
@@ -1064,6 +1073,7 @@ export async function sendeGeplanteNachrichten(
   }
 
   const { zustellen, zustellwege } = await import("./deliver");
+  const { durchsFrageTor } = await import("./gespraechsStand");
   const wege = await zustellwege(userId);
   let gesendet = 0;
   let entfallen = 0;
@@ -1084,17 +1094,27 @@ export async function sendeGeplanteNachrichten(
         entfallen++;
         continue;
       }
+      // Was sie fragt, kann seit dem Einplanen beantwortet sein (R-141, R-151): dann faellt die Frage weg,
+      // und mit ihr die Nachricht, wenn sie sonst nichts sagt. Eine Serie hat er so bestellt.
+      const text = n.wiederholung || stehtImChat ? n.text : (await durchsFrageTor(userId, n.text, { nurNach: n.createdAt })).text;
+      if (!text) {
+        await entfalleNachricht(userId, n.id);
+        entfallen++;
+        continue;
+      }
+      // Ein zweiter Zustellversuch sucht den Text im Verlauf (oben): er muss der sein, der dort steht.
+      if (text !== n.text) await kuerzeNachricht(userId, n.id, text);
       // Erst in den Verlauf, dann zustellen: bei kanal "web" laeuft gar kein
       // Messenger-Versand, und `zustellen` setzt voraus, dass der Text dann
       // schon im Chat steht. Ein Fehler hier darf den Versand nicht
       // verhindern — die Nachricht ist wichtiger als ihr Protokoll.
       await antwortZuerst(userId);
       if (!stehtImChat) {
-        await addCoachMessage(userId, "assistant", n.text).catch((err) =>
+        await addCoachMessage(userId, "assistant", text).catch((err) =>
           console.warn(`Geplante Nachricht ${n.id} nicht im Verlauf gespeichert:`, err),
         );
       }
-      const r = await zustellen(wege, n.text, "geplant");
+      const r = await zustellen(wege, text, "geplant");
       if (!r.ok) {
         await gibNachrichtFrei(n.id);
         console.warn(`Geplante Nachricht ${n.id} nicht zustellbar: ${r.fehler ?? "unbekannt"}`);

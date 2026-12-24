@@ -164,6 +164,16 @@ export function weekdayShortZurich(iso: string): string {
   return WOCHENTAGE[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
 }
 
+/** Wann etwas geschrieben wurde, in seiner Ortszeit: «heute 07:40», «gestern 21:20», «Mo 21.12. 08:00». */
+export function wannText(am: Date, jetzt: Date, tz: string | null | undefined): string {
+  const heute = zonenTeile(jetzt, tz).iso;
+  const t = zonenTeile(am, tz);
+  const uhr = `${String(t.hour).padStart(2, "0")}:${String(t.minute).padStart(2, "0")}`;
+  if (t.iso === heute) return `heute ${uhr}`;
+  if (t.iso === shiftIsoDate(heute, -1)) return `gestern ${uhr}`;
+  return `${weekdayShortZurich(t.iso)} ${t.iso.slice(8, 10)}.${t.iso.slice(5, 7)}. ${uhr}`;
+}
+
 /**
  * Der Montag der Kalenderwoche, in der `iso` liegt. Eine Woche ist Montag bis
  * Sonntag — auch dort, wo der Coach Trainingswochen vergleicht.

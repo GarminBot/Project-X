@@ -65,16 +65,15 @@ import { STRAVA_TAGE, stravaAb } from "./stravaGrenze";
 import { syncRuhtFuer } from "./probezeit";
 import { renderEinheitUrteil, renderRunden } from "./garminActivityDetail";
 import { autonomBefundNachEinheit, berechneExecution } from "./execution";
-import { vorgabeRegelFuer } from "./festeRegelnPruefung";
-import { massstabFakten } from "./massstab";
-import { zweifelAnSchwelle } from "./messbar";
+import { massstabDerEinheit } from "./auswertung";
+import { pruefeTadel } from "./engines/tadel";
 import { bedingungFuerSession, renderRehydration } from "./hydration";
 import { istDrinnen } from "./wetterPlausibel";
 import { istTraining } from "./auswertungReif";
 import { merkeAusgewertet, wartetEineEinheit, zurueckgestellteEinheiten } from "./auswertungReifAblauf";
 import { ordneTagZu, zuordnungsFakt } from "./doppeltagZuordnung";
 import { essenImText, ernaehrungNachEinheit, ohneEssen } from "./essensvorschlag";
-import { belastungDerEinheit, classifySport, LAST_ZEILEN } from "./trainingLoad";
+import { belastungDerEinheit, LAST_ZEILEN } from "./trainingLoad";
 import { syncCalendarForUser } from "./calendar/sync";
 import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWhoopWorkouts } from "./whoop";
 import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, merkeTokens } from "./coach";
@@ -89,6 +88,11 @@ import { istMxEinheit } from "./mx";
 import type { MxMessung, PerformanceSettings } from "@/db/schema";
 import { mitSkala } from "./engines/fragen";
 import { schlussFrage } from "./nachEinheitFrage";
+import { essenBesprochen, ohneSchonGenanntes, vonHeute } from "./engines/besprochen";
+import { beschwerdeGesperrt, empfindenGesperrt, genannteAnstrengung, type FrageStand } from "./engines/frageTor";
+import { fadenFuerSchreiber } from "./gespraechFuerSchreiber";
+import { ladeFrageStand } from "./gespraechsStand";
+import { bewerteEinheit } from "./rpeAblauf";
 import { rpeOffen, rpeRueckfrage, rpeUnpassendText, vonIhmGenannt } from "./rpePruefung";
 import { antwortStehtAusMs, antwortZuerst } from "./antwortZuerst";
 
@@ -1074,7 +1078,7 @@ export function describeCompletedWorkout(
   const dayHealth = healthDays.find((h) => h.date === activity.date);
   if (dayHealth) {
     lines.push(
-      `- Tagesform (${activity.date}): Schlaf ${dayHealth.sleepHours ?? "?"}h, Ruhepuls ${dayHealth.restingHr ?? "?"}, HRV ${dayHealth.hrv ?? "?"}, Body Battery nach der Nacht ${dayHealth.bodyBattery ?? "?"}`,
+      `- Nacht davor (${activity.date}): Schlaf ${dayHealth.sleepHours ?? "?"}h, Ruhepuls ${dayHealth.restingHr ?? "?"}, HRV ${dayHealth.hrv ?? "?"}`,
     );
   }
 
@@ -1188,6 +1192,7 @@ async function postWorkoutZusatz(p: {
     // Liegt die Einheit Stunden zurueck (seit dem 20.12.2026 ohne Nachtruhe
     // auch der Morgenlauf, der um 23:40 ankommt), ist "jetzt" vorbei.
     zeitpunkt: p.zeitpunkt,
+    besprochen: essenBesprochen(state.verlauf, new Date()),
   });
   zusatz.push(`Essen/Trinken jetzt: ${ernaehrung.ja ? "ansprechen" : "weglassen"} (${ernaehrung.grund}).`);
   if (!ernaehrung.ja) return { fakten: zusatz, essen: false };
@@ -1396,6 +1401,9 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   const { rennserien, profile, rawActivities: activities, healthDays, krankheitsVorher, zyklusTage, races, memory, garmin, quellenReihenfolge } = engineState;
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil, gemeinsameTermine } = engineState.sicht;
   const adherence = await getPlanAdherence(userId, activities);
+  // Der Plan im Kontext beginnt heute. Eine Einheit von gestern braucht ihre Planzeile trotzdem: sonst
+  // hiess es «kein Eintrag im Trainingsplan», obwohl einer dastand, und gemessen wurde an nichts.
+  const planMitVortagen: PlanDay[] = [...adherence.flatMap((a) => (a.einheit ? [a.einheit] : [])), ...plan];
   const weather = weatherToText(await getWeather(profile.city));
   // Kalender wie im Morgengruss — Kontext-Paritaet der proaktiven Pfade:
   // "heute Abend passt ein lockerer Lauf" ist eine andere Aussage, wenn dort
@@ -1508,9 +1516,22 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     }
 
     const primary = mergeGroupForCoaching(group.activities, quellenReihenfolge);
+
+    // ── WAS HAT ER ZU DIESER EINHEIT SCHON GESAGT? (R-141, R-151) ─────────
+    //
+    // Frisch geladen, je Einheit: zwischen zwei Nachrichten dieses Laufs kann er geschrieben haben.
+    // Nannte er die Anstrengung schon, bevor die Uhr lieferte, gehoert die Zahl jetzt an die Einheit.
+    const frageStand: FrageStand | null = await ladeFrageStand(userId).catch((err) => {
+      console.error(`Post-Workout ${primary.id}: Gespraechsstand nicht ladbar:`, err);
+      return null;
+    });
+    const genannt = frageStand && !group.activities.some((a) => a.rpe != null) ? genannteAnstrengung(primary.id, frageStand, new Date()) : null;
+    if (genannt != null && (await bewerteEinheit(userId, primary.id, genannt, "chat").catch(() => null))?.ok) {
+      for (const a of [primary, ...group.activities]) if (a.id === primary.id) Object.assign(a, { rpe: genannt, rpeSource: "chat" });
+    }
     // Welche Planeinheit das war — ueber ALLE Aufzeichnungen des Tages verteilt,
     // nicht einfach die erste des Tages (R-132, lib/doppeltagZuordnung.ts).
-    const geplantAmTag = einheitenAmTag(plan, primary.date);
+    const geplantAmTag = einheitenAmTag(planMitVortagen, primary.date);
     const zuordnung = ordneTagZu(
       geplantAmTag,
       alleEinheiten
@@ -1532,7 +1553,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     // eine deterministische Rückmeldung mit den echten Zahlen — inklusive der
     // Frage nach dem Empfinden, die ohnehin das Wichtigste an dieser
     // Nachricht ist (RPE, siehe Abschnitt 5.3).
-    const entscheidung = entscheideNachTraining(engineState, {
+    const entscheidung = entscheideNachTraining({ ...engineState, plan: planMitVortagen }, {
       title: primary.title,
       date: primary.date,
       type: primary.type,
@@ -1570,25 +1591,12 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     // ── WORAN WIRD GEMESSEN? (R-145, R-149, lib/massstab.ts) ──────────────
     //
     // An der einen Groesse, die fuer diese Einheit fuehrt. Alles andere ist Kontrolle: haelt er die
-    // Vorgabe, gibt es keinen Tadel, auch wenn eine zweite Zahl nicht dazu passte.
-    const planzeile = zuordnung.get(primary.id) ?? null;
-    const sportDerEinheit = classifySport(primary.type);
-    const zweifel = zweifelAnSchwelle(profile.performanceSettings, activities, primary.date);
-    const massstab = massstabFakten(
-      planzeile,
-      {
-        durationMin: primary.durationMin,
-        distanceKm: primary.distanceKm,
-        avgHr: primary.avgHr,
-        avgPaceMinPerKm: primary.avgPaceMinPerKm,
-        avgWatts: group.activities.find((a) => (a.avgWatts ?? 0) > 0)?.avgWatts ?? null,
-        kadenz: (primary.garminDetail as GarminActivityDetail | null)?.trittfrequenz ?? null,
-        hoehenmeter: primary.elevationGainM ?? null,
-      },
-      {
-        festgelegt: planzeile ? vorgabeRegelFuer({ ...planzeile, date: primary.date }, profile.trainingSkeleton?.festeRegeln)?.fuehrt : null,
-        zweifel: sportDerEinheit === "ride" ? zweifel.rad : sportDerEinheit === "run" ? zweifel.lauf : null,
-      },
+    // Vorgabe, gibt es keinen Tadel, auch wenn eine zweite Zahl nicht dazu passte. Dieselbe Rechnung
+    // steht im Morgengruss und im Chat (lib/auswertung.ts).
+    const massstab = massstabDerEinheit(
+      { ...primary, garminDetail: primary.garminDetail as GarminActivityDetail | null, avgWatts: group.activities.find((a) => (a.avgWatts ?? 0) > 0)?.avgWatts ?? null },
+      zuordnung.get(primary.id),
+      { schwellen: profile.performanceSettings, einheiten: activities, regeln: profile.trainingSkeleton?.festeRegeln },
     );
 
     // ── §5.12: die Bausteine, die die Decision Engine nicht kennt ──────────
@@ -1668,13 +1676,21 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     );
 
     // EINE Frage je Nachricht (R-140): der Code waehlt sie, das Modell stellt sie.
+    // Und nur eine, die heute noch niemand gestellt und er nicht schon beantwortet hat (R-151).
+    const empfindenZu = frageStand != null && empfindenGesperrt(primary.id, frageStand, new Date()) != null;
     const schluss = schlussFrage({
       einheit: primary,
       beschwerden: profile.beschwerden,
       empfindenDa: group.activities.some((a) => a.rpe != null || a.feeling),
+      gesperrt: { beschwerde: (b) => frageStand != null && beschwerdeGesperrt(b, frageStand, new Date()) != null, empfinden: empfindenZu },
     });
+    const fadenBlock = fadenFuerSchreiber(
+      { verlauf: engineState.verlauf, einheiten: engineState.activities, tage: healthDays, profil: profile, geplant: engineState.geplant, plan },
+      { einheit: primary.id },
+    );
 
     let feedback = "";
+    let nurSchonGefragt = false;
     try {
       // Der Kanal darf HANDELN, nicht nur kommentieren. Bisher hatte die
       // Nachricht nach dem Training keinerlei Werkzeuge: der Coach konnte
@@ -1696,13 +1712,14 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
               type: "text",
               text:
                 (verlaufBlock ? `${verlaufBlock}\n\n` : "") +
-                `${describeCompletedWorkout(primary, group.sources, healthDays, plan, profile.performanceSettings, engineState.activities)}\n\n` +
+                (fadenBlock ? `${fadenBlock}\n\n` : "") +
+                `${describeCompletedWorkout(primary, group.sources, healthDays, planMitVortagen, profile.performanceSettings, engineState.activities)}\n\n` +
                 // Von der Decision Engine gerechnet: Vergleich zum eigenen
                 // Schnitt, Plan-Soll, Wochenstand, Form, Überlastung. Ohne das
                 // schreibt das Modell allgemein ("schöne Einheit") — mit dem
                 // Block kann es so konkret werden wie die Referenznachricht,
                 // die der Athlet als Vorbild geschickt hat.
-                `Gerechnete Fakten (nutze sie, statt selbst zu rechnen):\n${[...entscheidung.fakten, ...massstab, ...zusatzFakten].map((f) => `- ${f}`).join("\n")}\n\n` +
+                `Gerechnete Fakten (nutze sie, statt selbst zu rechnen):\n${[...entscheidung.fakten, ...massstab.fakten, ...zusatzFakten].map((f) => `- ${f}`).join("\n")}\n\n` +
                 (ersetzteNachfragen.length > 0 ? `${nachfrageErsetztHinweis(ersetzteNachfragen, zoneNachfrage)}\n\n` : "") +
                 (zeitpunkt.satz ? `${zeitpunkt.satz}\n\n` : "") +
                 (zeitpunkt.frisch ? "Er hat gerade trainiert und du meldest dich von dir aus. " : "Er hat trainiert, die Einheit kam eben erst bei dir an, und du meldest dich von dir aus. ") +
@@ -1718,7 +1735,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
                 // Trainingsfeedback sind falsch gewichtet."
                 "GEWICHTUNG: die Trainingsdaten und deine Einordnung dazu sind der Hauptteil, Ernährung und Trinken eine kurze Ergänzung von einem Satz — nie umgekehrt und nie gleich lang. " +
                 schluss.auftrag +
-                `Sieh dir zwingend die Überlastungs-Prüfung im Kontext an. ${PROAKTIV_VERLAUF_HINWEIS} ${PROAKTIV_WERKZEUG_HINWEIS} ` +
+                `Sieh dir zwingend die Überlastungs-Prüfung im Kontext an, aber schreib nur davon, wenn du deshalb etwas am Plan änderst: bleibt er, wie er ist, braucht das keinen Satz. ${PROAKTIV_VERLAUF_HINWEIS} ${PROAKTIV_WERKZEUG_HINWEIS} ` +
                 `Schreib wie ein Mensch, der sich freut oder Sorgen macht — nicht wie eine Auswertung. ${FORMAT_KURZ} Zahlen immer als Ziffern (8.4 km, 152 bpm), nie ausgeschrieben. Korrekte Gross- und Kleinschreibung, Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur ss statt ß.`,
             },
           ],
@@ -1753,12 +1770,15 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
         maxTokens: Math.max(routing.maxTokens, COACH_PROACTIVE_MAX_TOKENS) + 1500,
         system,
         messages,
+        einheit: primary.id,
+        pruefeDazu: (t) => pruefeTadel(t, massstab),
       });
+      nurSchonGefragt = !ergebnis.text && ergebnis.gestrichen.length > 0;
       // Der EINZIGE proaktive Pfad, der seinen cache_control-Breakpoint BEHAELT:
       // er laeuft in einer Schleife ueber alle unkommentierten Aktivitaeten,
       // derselbe Athletenkontext kommt also mehrfach in derselben Minute vor.
       // Genau hier muss cache_read > 0 stehen — sonst waere die Annahme falsch.
-      for (const a of ergebnis.aufrufe) merkeTokens(userId, "post-workout", a.usage, a.model);
+      for (const a of ergebnis.aufrufe) merkeTokens(userId, "post-workout", a.usage, a.model, a.rueckfall);
 
       feedback = ergebnis.text;
       // Nie einen halben Satz verschicken (stop_reason max_tokens).
@@ -1779,6 +1799,8 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
         console.warn(`Post-Workout ${primary.id}: Essen ohne 'ansprechen' — die Saetze fallen weg.`);
         feedback = ohneEssen(feedback) || feedback;
       }
+      // Die Nacht hat er heute schon gehoert (R-141): Saetze, die ihre Werte nochmals aufzaehlen, fallen weg.
+      feedback = ohneSchonGenanntes(feedback, vonHeute(engineState.verlauf, new Date(), zeitzoneOderZurich(profile.timezone)), new Date());
     } catch (err) {
       console.error(`Post-Workout-Feedback fehlgeschlagen für Aktivität ${primary.id}:`, err);
       // Reservierung sofort zurückgeben, sonst wartet der nächste Durchlauf
@@ -1794,7 +1816,8 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       // Minuten über ein 2-Tage-Fenster, also bis zu ~290 Mal für EINE Einheit.
       // Genau dieser Kostenlauf wurde in lib/healthAlert.ts schon geschlossen;
       // hier war er beim Aufräumen übersehen worden.
-      console.error(`Post-Workout ${primary.id}: leere Antwort vom Modell — Reservierung bleibt, kein zweiter Versuch.`);
+      if (nurSchonGefragt) console.log(`Post-Workout ${primary.id}: nur eine Frage, die er heute schon hatte — keine Nachricht.`);
+      else console.error(`Post-Workout ${primary.id}: leere Antwort vom Modell — Reservierung bleibt, kein zweiter Versuch.`);
       continue;
     }
 
@@ -1833,7 +1856,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       feedback,
       unpassend?.offen
         ? { activityId: unpassend.id, rueckfrage: rpeRueckfrage(unpassend.offen) }
-        : group.activities.some((a) => a.rpe != null)
+        : group.activities.some((a) => a.rpe != null) || empfindenZu
           ? null
           : { activityId: primary.id },
     );

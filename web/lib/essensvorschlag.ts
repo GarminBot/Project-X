@@ -143,6 +143,8 @@ export function ernaehrungNachEinheit(p: {
    * die Angabe, gilt sie als frisch, wie vor dem 20.12.2026.
    */
   zeitpunkt?: { frisch: boolean; minutenSeitEnde: number | null };
+  /** Ging es in den letzten Stunden schon darum (R-141, essenBesprochen in lib/engines/besprochen.ts)? */
+  besprochen?: boolean;
 }): { ja: boolean; grund: string } {
   const stufe = p.stufe ?? ESSEN_HINWEISE_STANDARD;
   if (stufe !== "zaehlt") {
@@ -159,6 +161,7 @@ export function ernaehrungNachEinheit(p: {
     const her = p.zeitpunkt.minutenSeitEnde != null ? `${Math.round(p.zeitpunkt.minutenSeitEnde / 60)} Std` : "mehr als einen Tag";
     return { ja: false, grund: `die Einheit ist schon ${her} vorbei, "jetzt" passt nicht mehr` };
   }
+  if (p.besprochen) return { ja: false, grund: "ueber Essen habt ihr in den letzten Stunden schon geschrieben" };
   const dauer = p.dauerMin ?? 0;
   if (dauer >= LANGE_EINHEIT_MIN) return { ja: true, grund: `lange Einheit (${Math.round(dauer)} Min)` };
   if (echte(p.heute).length >= 2) return { ja: true, grund: "heute steht noch etwas an" };

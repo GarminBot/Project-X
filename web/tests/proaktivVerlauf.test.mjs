@@ -26,7 +26,7 @@ import {
   jungerVerlauf,
   renderProaktivVerlauf,
   PROAKTIV_VERLAUF_HINWEIS,
-  PROAKTIV_VERLAUF_STUNDEN,
+  PROAKTIV_VERLAUF_LADEN,
 } from "../lib/proaktivVerlauf.ts";
 
 const lies = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -64,11 +64,24 @@ test("gestern wird als gestern beschriftet", () => {
   assert.match(block, /\[gestern 21:20\] Du: Fynn, Match vorbei/);
 });
 
-test("aelter als das Fenster faellt raus", () => {
-  const alt = [z("2026-09-14T08:00:00Z", "user", "das ist zwei Tage her"), ...VORFALL];
+test("aelter als das Fenster faellt raus, was davor liegt, bleibt (R-141, 24.12.2026)", () => {
+  // Bis dahin galten 24 Stunden: wer sich vorgestern geaeussert hatte, war fuer jede automatische
+  // Nachricht ein Unbekannter, obwohl der Chat es noch sah.
+  const alt = [z("2026-09-12T08:00:00Z", "user", "das ist fuenf Tage her"), z("2026-09-14T08:00:00Z", "user", "das ist zwei Tage her"), ...VORFALL];
   const block = renderProaktivVerlauf(jungerVerlauf(alt, JETZT), ZONE, JETZT);
-  assert.ok(!block.includes("zwei Tage her"), `Fenster (${PROAKTIV_VERLAUF_STUNDEN} h) greift nicht`);
+  assert.ok(!block.includes("fuenf Tage her"), `Fenster (${PROAKTIV_VERLAUF_LADEN.tage} Tage) greift nicht`);
+  assert.match(block, /zwei Tage her/);
   assert.match(block, /RPE war 9/, "das juengste Gespraech wurde mitgeschnitten");
+});
+
+test("die letzten zehn Beitraege, auch wenn sie sich ueber mehrere Tage verteilen", () => {
+  const verteilt = Array.from({ length: 14 }, (_, i) =>
+    z(new Date(JETZT.getTime() - (14 - i) * 6.5 * 3600_000).toISOString(), i % 2 ? "assistant" : "user", `Beitrag ${i}`),
+  );
+  const zeilen = jungerVerlauf(verteilt, JETZT);
+  assert.equal(zeilen.length, 10);
+  assert.match(zeilen[0].content, /Beitrag 4/);
+  assert.match(zeilen.at(-1).content, /Beitrag 13/);
 });
 
 test("Athleten-Nachrichten werden weniger stark gekappt als eigene", () => {
@@ -148,7 +161,8 @@ test("der Morgengruss filtert nicht mehr auf die eigenen Nachrichten", () => {
 test("der Tresor-Zustand traegt den Verlauf (eine Ladung je Phase)", () => {
   const q = lies("lib/engines/state.ts");
   assert.match(q, /verlauf: Awaited<ReturnType<typeof getCoachMessages>>/);
-  assert.match(q, /getCoachMessages\(userId, 1, 40\)/);
+  assert.match(q, /getCoachMessages\(userId, PROAKTIV_VERLAUF_LADEN\.tage, PROAKTIV_VERLAUF_LADEN\.zeilen\)/);
+  assert.deepEqual(PROAKTIV_VERLAUF_LADEN, { tage: 4, zeilen: 80 }, "genug fuer das ganze Fenster und fuer die Pruefung, was heute schon gesagt ist");
 });
 
 test("die Regel benennt alle drei beobachteten Fehler", () => {

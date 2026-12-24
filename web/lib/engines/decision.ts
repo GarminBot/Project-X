@@ -118,7 +118,8 @@ export function entscheideNachTraining(
 
   // 8.4: alle Einheiten des Tages, nicht nur die erste.
   const geplantText = einheitenText(state.plan, activity.date);
-  fakten.push(geplantText ? `Laut Plan war heute: ${geplantText}` : "Für heute stand nichts im Plan.");
+  const tag = activity.date === state.today ? "heute" : `am ${activity.date}`;
+  fakten.push(geplantText ? `Laut Plan war ${tag}: ${geplantText}` : `Für ${tag === "heute" ? "heute" : "diesen Tag"} stand nichts im Plan.`);
   if (opts.zuordnung) fakten.push(opts.zuordnung);
 
   // "Diese Woche" heisst Montag bis heute (Entscheid vom 07.11.2026, siehe
@@ -250,7 +251,7 @@ export function entscheideNachTraining(
     const grund: string[] = [];
     if (langUngewoehnlich) grund.push(`deutlich länger als sein Schnitt (${Math.round(schnittDauer!)} Min)`);
     if (weitUngewoehnlich) grund.push(`deutlich weiter als sein Schnitt (${schnittDistanz!.toFixed(1)} km)`);
-    if (wichAbVomPlan) grund.push("obwohl heute Ruhetag geplant war");
+    if (wichAbVomPlan) grund.push(`obwohl ${activity.date === state.today ? "heute" : "an dem Tag"} Ruhetag geplant war`);
     if (langePause) grund.push(`erste Einheit nach ${tagePause} Tagen Pause`);
     return {
       kind: "training-bemerkenswert",

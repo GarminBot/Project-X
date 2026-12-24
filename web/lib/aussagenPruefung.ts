@@ -5,6 +5,8 @@
 //     (R-153, lib/engines/einheitAussage.ts)
 //   - was er zusagt, ist gespeichert (R-144, lib/engines/zusagePruefung.ts)
 //   - was er ueber Plan und Uhr sagt, steht dort (R-145, lib/engines/planAussage.ts)
+//   - ein Urteil stuetzt sich auf seine Erholung, nicht auf einen Wert der Uhr (R-142, lib/engines/geraeteUrteil.ts)
+//   - und kein Satz zweifelt an, wie es sich fuer ihn angefuehlt hat (R-152, lib/engines/ton.ts)
 //
 // Gelesen wird aus der Datenbank nur, wenn der Text so etwas behauptet. Der Ablauf ist ueberall
 // derselbe: einmal neu schreiben lassen (aussagenHinweis), und bleibt es stehen, faellt der Satz weg
@@ -13,12 +15,16 @@
 import { mergeDuplicateActivities } from "./analyticsShaping";
 import { normalisiereBeschwerden, testSperreDerHauptsportart } from "./beschwerden";
 import type { Falschaussage } from "./engines/aussagen";
+import { kennzeichnungFehlt, mitKennzeichnung, pruefeGeraeteUrteile, type GeraeteStand } from "./engines/geraeteUrteil";
 import { pruefeEinheitAussagen, type EinheitenStand } from "./engines/einheitAussage";
 import { pruefePlanAussagen, type PlanStand } from "./engines/planAussage";
+import { pruefeTon } from "./engines/ton";
 import type { WerkzeugErgebnis } from "./engines/speicherBehauptung";
 import { pruefeZitate, type ZitatStand } from "./engines/zitatPruefung";
 import { pruefeTestErwaehnung, pruefeZusagen, type ZusageStand } from "./engines/zusagePruefung";
+import { ladeErholung } from "./erholungLaden";
 import { testSperreAusRegel } from "./festeRegeln";
+import { zaehleAussagen, type AussagenZahlen } from "./heartbeat";
 import { ladePlanSicht } from "./plan";
 import { ladeAenderungen } from "./planWarum";
 import { getActivities, getAthleteProfile, getCoachMessages, getHealthMetrics, getMemoryEntries, getRpeWerte, getOffeneNachrichten, getSourceOrder } from "./repo";
@@ -96,23 +102,52 @@ export async function planStandFuer(userId: string): Promise<PlanStand> {
   return { heute, tage: sicht?.tage ?? [], aenderungen };
 }
 
+/** Seine Erholung von heute und die Nachricht des Coachs vor der seinen. */
+export async function geraeteStandFuer(userId: string): Promise<GeraeteStand> {
+  const [stand, nachrichten] = await Promise.all([ladeErholung(userId), getCoachMessages(userId, 2, 12)]);
+  return { ...stand, vorher: nachrichten.findLast((m) => m.role === "assistant")?.content ?? "" };
+}
+
+/** Die fertige Antwort: nennt sie auf seine Frage einen Geraetewert, steht dabei, was er ist (R-142). Wirft nie. */
+export const mitGeraeteHinweis = (userId: string, text: string): Promise<string> =>
+  mitKennzeichnung(text, () => geraeteStandFuer(userId)).catch((err) => {
+    console.error("Kennzeichnung des Geraetewerts nicht moeglich, der Text geht so weiter:", err);
+    return text;
+  });
+
+/** Dasselbe fuer einen Text, der schon auf dem Bildschirm steht: nur der Satz, der noch fehlt. Wirft nie. */
+export const geraeteNachsatz = (userId: string, text: string): Promise<string | null> =>
+  kennzeichnungFehlt(text, () => geraeteStandFuer(userId)).catch(() => null);
+
 /**
  * Kann eine Pruefung ihren Stand nicht lesen, sagt sie nichts: eine Stoerung der Datenbank darf ihm
  * nicht die ganze Antwort kosten, und eine automatische Nachricht waere ein zweites Mal bezahlt.
  */
-const still = (was: string, pruefung: Promise<Falschaussage[] | null>): Promise<Falschaussage[] | null> =>
+const still = (was: string, pruefung: Promise<Falschaussage[] | null>, ungeprueft: () => void = () => {}): Promise<Falschaussage[] | null> =>
   pruefung.catch((err) => {
     console.error(`Aussagen-Pruefung (${was}) nicht moeglich, der Text geht ungeprueft weiter:`, err);
+    ungeprueft();
     return null;
   });
 
-/** `werkzeuge`: was in diesem Zug lief. null in einer Nachricht von sich aus, dort laesst sich nichts speichern. Wirft nie. */
-export async function pruefeAussagen(userId: string, text: string, athletenText: string, werkzeuge: readonly WerkzeugErgebnis[] | null = null): Promise<Falschaussage[] | null> {
-  const [zitate, einheiten, zusagen, plan, tests] = await Promise.all([
+/**
+ * `werkzeuge`: was in diesem Zug lief. null in einer Nachricht von sich aus, dort laesst sich nichts speichern.
+ * `bild`: er hat ein Bild mitgeschickt, darauf kann der Wert seiner Uhr stehen. Wirft nie.
+ */
+export async function pruefeAussagen(
+  userId: string,
+  text: string,
+  athletenText: string,
+  werkzeuge: readonly WerkzeugErgebnis[] | null = null,
+  { bild = false }: { bild?: boolean } = {},
+): Promise<Falschaussage[] | null> {
+  const zahlen: AussagenZahlen = {};
+  const [zitate, einheiten, zusagen, plan, geraet, tests] = await Promise.all([
     still("Zitate", pruefeZitate(text, athletenText, () => zitatStandFuer(userId))),
     still("Einheiten", pruefeEinheitAussagen(text, athletenText, () => einheitenStandFuer(userId))),
-    still("Zusagen", pruefeZusagen(text, athletenText, werkzeuge, () => zusageStandFuer(userId))),
-    still("Plan und Uhr", pruefePlanAussagen(text, werkzeuge, () => planStandFuer(userId))),
+    still("Zusagen", pruefeZusagen(text, athletenText, werkzeuge, () => zusageStandFuer(userId)), () => (zahlen.zusageUngeprueft = 1)),
+    still("Plan und Uhr", pruefePlanAussagen(text, werkzeuge, () => planStandFuer(userId)), () => (zahlen.planUngeprueft = 1)),
+    still("Erholung", pruefeGeraeteUrteile(text, athletenText, bild, () => geraeteStandFuer(userId))),
     still(
       "Test",
       pruefeTestErwaehnung(text, athletenText, async () => {
@@ -121,6 +156,11 @@ export async function pruefeAussagen(userId: string, text: string, athletenText:
       }),
     ),
   ]);
-  const alle = [...(zitate ?? []), ...(einheiten ?? []), ...(zusagen ?? []), ...(plan ?? []), ...(tests ?? [])];
+  const alle = [...(zitate ?? []), ...(einheiten ?? []), ...(zusagen ?? []), ...(plan ?? []), ...(geraet ?? []), ...(tests ?? []), ...(pruefeTon(text) ?? [])];
+  for (const art of ["zusage", "plan"] as const) {
+    const n = alle.filter((x) => x.art === art).length;
+    if (n > 0) zahlen[art] = n;
+  }
+  if (Object.keys(zahlen).length > 0) await zaehleAussagen(zahlen);
   return alle.length > 0 ? alle : null;
 }

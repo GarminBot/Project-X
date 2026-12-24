@@ -31,6 +31,7 @@ import { neuErzeugen, neuErzeugenHinweis, notfassung } from "./ausgabeFilter";
 import { pruefeAussagen } from "./aussagenPruefung";
 import { aussagenHinweis, ohneAussagen, type Falschaussage } from "./engines/aussagen";
 import { nurEineFrage, zuVieleFragen, zuVieleFragenHinweis } from "./engines/fragen";
+import { durchsFrageTor, durchsHinweisTor } from "./gespraechsStand";
 import { ohneWerkzeugReste } from "./textFormat";
 import { PLAN_EDIT_TOOL } from "./planEditTool";
 import { SCHEDULE_TOOL } from "./scheduleTool";
@@ -71,8 +72,12 @@ export type ProaktivErgebnis = {
    * (merkeTokens). `unknown` wie in ChatAntwort: die beiden Anbieter liefern
    * verschiedene usage-Formen, normalisiert wird erst in leseVerbrauch.
    */
-  aufrufe: { usage: unknown; model: string }[];
+  aufrufe: { usage: unknown; model: string; rueckfall?: ModellRueckfall }[];
+  /** Fragen, die schon gestellt oder beantwortet sind (lib/engines/frageTor.ts). Ist der Text leer und steht hier etwas, gab es sonst nichts zu sagen. */
+  gestrichen: string[];
 };
+/** Ein Ausweichmodell nur bei einem Ausfall, und dann mit Vermerk im Protokoll (R-141). */
+export type ModellRueckfall = { von: string; grund: ChatAntwort["rueckfallGrund"] | null };
 
 export async function proaktiveWerkzeugRunde(p: {
   userId: string;
@@ -85,11 +90,21 @@ export async function proaktiveWerkzeugRunde(p: {
   system: ChatAnfrage["system"];
   messages: Anthropic.MessageParam[];
   tools?: Anthropic.Tool[];
+  /** Die Einheit, von der die Nachricht handelt: «Wie war's?» meint dann genau sie. */
+  einheit?: string;
+  /** Eine weitere Pruefung des fertigen Texts, die nur dieser Schreiber kennt (lib/engines/tadel.ts). */
+  pruefeDazu?: (text: string) => Falschaussage[] | null;
   /** Test-Naehte: echte Vorgaben sind chatAufruf/dispatchCoachTool. */
   aufruf?: (a: ChatAnfrage) => Promise<ChatAntwort>;
   dispatch?: typeof dispatchCoachTool;
   /** Test-Naht: sonst liest pruefeAussagen aus der Datenbank. */
   aussagen?: (text: string) => Promise<Falschaussage[] | null>;
+  /** Test-Naht: sonst laedt durchsFrageTor den Verlauf. */
+  frageTor?: (text: string) => Promise<{ text: string; gestrichen: readonly { frage: string }[] }>;
+  /** Test-Naht: sonst laedt durchsHinweisTor die letzten sieben Tage. */
+  hinweisTor?: (text: string, werkzeuge: readonly string[]) => Promise<{ text: string }>;
+  /** Der Gesundheits-Alarm: «früh ins Bett» und die Lastpruefung sind dort der Inhalt, keine Floskel. */
+  alleHinweise?: true;
 }): Promise<ProaktivErgebnis> {
   const rufe = p.aufruf ?? chatAufruf;
   const fuehreAus = p.dispatch ?? dispatchCoachTool;
@@ -100,6 +115,9 @@ export async function proaktiveWerkzeugRunde(p: {
   const tools = p.tools ?? PROAKTIV_WERKZEUGE;
   const aufrufe: ProaktivErgebnis["aufrufe"] = [];
   const messages = [...p.messages];
+  const buche = (r: ChatAntwort): void => {
+    aufrufe.push({ usage: r.usage, model: r.model, ...(r.rueckfall ? { rueckfall: { von: p.model, grund: r.rueckfallGrund ?? null } } : {}) });
+  };
 
   const basis = {
     userId: p.userId,
@@ -112,7 +130,7 @@ export async function proaktiveWerkzeugRunde(p: {
   };
 
   let response = await rufe({ ...basis, ...(tools.length > 0 ? { tools } : {}), messages });
-  aufrufe.push({ usage: response.usage, model: response.model });
+  buche(response);
 
   const toolUses = response.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
   const benutzteWerkzeuge = toolUses.map((t) => t.name);
@@ -219,7 +237,7 @@ export async function proaktiveWerkzeugRunde(p: {
     // von OpenRouters Uebersetzung, mit einer Anthropic-Modellwahl ein 400er
     // in einem Hintergrund-Job, wo ihn niemand sieht.
     response = await rufe({ ...basis, tools, toolChoice: { type: "none" }, messages: withClosingRequest(messages, true) });
-    aufrufe.push({ usage: response.usage, model: response.model });
+    buche(response);
   }
 
   // ── VERDORBEN HEISST: EINMAL NEU ────────────────────────────────────────
@@ -236,7 +254,10 @@ export async function proaktiveWerkzeugRunde(p: {
   // zweiten Fassung, faellt der Satz weg. Und mehr als EINE Frage, wenn eine der Antworten in einen
   // Zustand gehoert (R-140, lib/engines/fragen.ts): dann bleibt am Ende nur eine stehen.
   const befund = neuErzeugen(rohText(response));
-  const pruefe = p.aussagen ?? ((t: string) => pruefeAussagen(p.userId, t, ""));
+  const pruefe = async (t: string): Promise<Falschaussage[] | null> => {
+    const alle = [...((await (p.aussagen ?? ((x: string) => pruefeAussagen(p.userId, x, "")))(t)) ?? []), ...(p.pruefeDazu?.(t) ?? [])];
+    return alle.length > 0 ? alle : null;
+  };
   const falsch = befund ? null : await pruefe(rohText(response));
   const fragen = befund ? null : zuVieleFragen(rohText(response));
   if (befund || falsch || fragen) {
@@ -252,7 +273,7 @@ export async function proaktiveWerkzeugRunde(p: {
           befund ? neuErzeugenHinweis(befund, false) : [falsch && aussagenHinweis(falsch), fragen && zuVieleFragenHinweis(fragen)].filter(Boolean).join("\n"),
         ),
       });
-      aufrufe.push({ usage: zweite.usage, model: zweite.model });
+      buche(zweite);
       if (textAus(zweite)) response = zweite;
     } catch (err) {
       console.error(`Proaktive Runde (${p.label}): zweiter Versuch gescheitert:`, err);
@@ -261,14 +282,19 @@ export async function proaktiveWerkzeugRunde(p: {
 
   const text = textAus(response);
   const uebrig = befund || falsch || fragen ? await pruefe(text) : null;
+  // Zuletzt das Frage-Tor (R-141, R-151): was heute schon gefragt oder beantwortet ist, fragt auch dieser Schreiber nicht.
+  const tor = await (p.frageTor ?? ((t: string) => durchsFrageTor(p.userId, t, { einheit: p.einheit })))(nurEineFrage(uebrig ? ohneAussagen(text, uebrig) : text));
+  // Und derselbe Hinweis hoechstens einmal pro Woche, die Lastpruefung nur zu einer Aenderung (R-151).
+  const fertig = p.alleHinweise ? tor : await (p.hinweisTor ?? ((t: string, w: readonly string[]) => durchsHinweisTor(p.userId, t, { werkzeuge: w })))(tor.text, benutzteWerkzeuge);
   return {
     // Der Text des LETZTEN Aufrufs ist die Nachricht — nie an den Entwurf
     // geklebt (das waere die Zusammenkleb-Klasse aus dem Chat, "...oder
     // laeufts so?Erledigt.") und nie durch ihn ersetzt (siehe oben).
-    text: nurEineFrage(uebrig ? ohneAussagen(text, uebrig) : text),
+    text: fertig.text,
     stopReason: response.stop_reason ?? null,
     benutzteWerkzeuge,
     aufrufe,
+    gestrichen: tor.gestrichen.map((g) => g.frage),
   };
 }
 

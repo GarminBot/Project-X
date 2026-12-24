@@ -13,6 +13,7 @@
 import type { LiveWerkzeug } from "./hilfe";
 import { block, z } from "./hilfe";
 import { polarRawGet } from "../polar";
+import { NUR_AUF_FRAGE } from "../uhrwerte";
 
 type Recharge = {
   date?: string;
@@ -40,21 +41,22 @@ const RECHARGE: LiveWerkzeug = {
   definition: {
     name: "get_polar_recharge",
     description:
-      "Polars Nightly Recharge im Detail: Status, ANS-Ladung, naechtlicher Puls, HRV und Atemfrequenz. Schlaf und HRV stehen schon in deinem Kontext — hol das hier fuer die ANS-Ladung und die Atemfrequenz.",
+      "Naechtlicher Puls, HRV und Atemfrequenz der letzten Naechte von Polar. Schlaf und HRV stehen schon in deinem Kontext — hol das hier fuer die Atemfrequenz. Polars Nightly Recharge (Status, ANS-Ladung) kommt nur mit, wenn er danach fragt.",
     input_schema: { type: "object", properties: {}, additionalProperties: false },
   },
-  async ausfuehren(_userId, token) {
+  async ausfuehren(_userId, token, _input, urteil) {
     const a = await polarRawGet<{ recharges?: Recharge[] }>("/v3/users/nightly-recharge", token);
     const naechte = (a?.recharges ?? []).slice(0, 5);
     if (naechte.length === 0) return "Polar hat gerade keine Nightly-Recharge-Naechte.";
     return block(
-      "Polar Nightly Recharge",
+      urteil ? "Polar Nightly Recharge" : "Messwerte der Nacht von Polar",
       naechte.map((n) => {
         const status =
           typeof n.nightly_recharge_status === "number"
             ? `${RECHARGE_STATUS[n.nightly_recharge_status] ?? "?"} (${n.nightly_recharge_status}/6)`
             : "—";
-        return `- ${n.date ?? "?"}: ${status}, ANS ${z(n.ans_charge, 1)}, Puls ${z(n.heart_rate_avg, 0, " bpm")}, HRV ${z(n.heart_rate_variability_avg, 0, " ms")}, Atmung ${z(n.breathing_rate_avg, 1, "/min")}`;
+        const vorn = urteil ? `${status}, ANS ${z(n.ans_charge, 1)}, ` : "";
+        return `- ${n.date ?? "?"}: ${vorn}Puls ${z(n.heart_rate_avg, 0, " bpm")}, HRV ${z(n.heart_rate_variability_avg, 0, " ms")}, Atmung ${z(n.breathing_rate_avg, 1, "/min")}`;
       }),
     );
   },
@@ -110,10 +112,11 @@ const LAST: LiveWerkzeug = {
   definition: {
     name: "get_polar_cardio_load",
     description:
-      "POLARS EIGENES Lasturteil (Cardio Load, Strain, Tolerance, Status). Das ist eine zweite Meinung neben unserer gerechneten Trainingslast — nenn es immer als Polars Urteil, nie als unseres, sonst stehen zwei verschiedene Zahlen unter demselben Etikett.",
+      "POLARS EIGENES Lasturteil (Cardio Load, Strain, Tolerance, Status), nur wenn er danach fragt. Das ist eine zweite Meinung neben unserer gerechneten Trainingslast — nenn es immer als Polars Urteil, nie als unseres, sonst stehen zwei verschiedene Zahlen unter demselben Etikett.",
     input_schema: { type: "object", properties: {}, additionalProperties: false },
   },
-  async ausfuehren(_userId, token) {
+  async ausfuehren(_userId, token, _input, urteil) {
+    if (!urteil) return NUR_AUF_FRAGE;
     const a = await polarRawGet<{ "cardio-loads"?: CardioLoad[]; cardio_loads?: CardioLoad[] }>(
       "/v3/users/cardio-load",
       token,

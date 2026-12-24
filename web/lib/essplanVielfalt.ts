@@ -292,6 +292,9 @@ export function istReste(gericht: string): boolean {
   return /(^|[\s(:-])rest(e|en)?(?=[\s,:)-]|$)|resteverwert|vom vortag|vom vorabend|von gestern|rückstand|\bvom (mo|di|mi|do|fr|sa|so|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\b/i.test(gericht);
 }
 
+/** «Auswärts essen» ist kein Gericht, sondern seine Ansage: es zaehlt in keiner Regel zur Abwechslung. */
+export const istAuswaerts = (gericht: string): boolean => /^\s*ausw(?:ä|ae)rts\b/i.test(gericht);
+
 /** Mengen im Namen ("80 g Haferflocken mit 350 ml Milch") — sie gehoeren in die Portion. */
 const MENGE_IM_NAMEN = /(^|\s)\d+([.,]\d+)?\s*(g|kg|ml|dl|cl|l|el|tl|stück|stueck|stk|scheiben?|handvoll|becher|dosen?|portionen?)?(?=[\s,;.+]|$)\.?/gi;
 
@@ -350,12 +353,14 @@ function bereinigt(s: string): string {
  * genau so steht es in der Regel an das Modell.
  */
 export function fruehstueckKern(gericht: string): string {
+  if (istAuswaerts(gericht)) return "";
   const name = gerichtName(gericht).replace(/[-\s]?(bowl|frühstück|fruehstueck)\b/gi, " ");
   return bereinigt(normalisiere(name).split(/\s(?:mit|und|an|auf|dazu|aus)\s|[,&+;/]/)[0]);
 }
 
 /** Ein Gericht zum Wiedererkennen: der Name bis zur ersten Beigabe ("Poulet mit Reis und Broccoli" → "poulet mit reis"). */
 export function gerichtSchluessel(gericht: string): string {
+  if (istAuswaerts(gericht)) return "";
   return bereinigt(normalisiere(gerichtName(gericht)).split(/[,;+&/]|\s(?:und|dazu|oder)\s/)[0]);
 }
 
@@ -394,7 +399,7 @@ export function vorwochenGerichte(plaene: readonly VorwochenPlan[], vorlieben?: 
   for (const plan of plaene) {
     for (const tag of plan.inhalt.tage) {
       for (const m of tag.mahlzeiten) {
-        if (selbstgespraech(m.gericht)) continue;
+        if (selbstgespraech(m.gericht) || istAuswaerts(m.gericht)) continue;
         const name = gerichtName(m.gericht);
         if (!name) continue;
         if (verstoesseImText(`${m.gericht} — ${m.portion}`, vorlieben).length > 0) continue;

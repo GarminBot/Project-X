@@ -18,15 +18,31 @@ import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS } from "
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { getWeather, weatherToText } from "./weather";
 import { addCoachMessage, claimNotification, confirmNotification, releaseNotification } from "./repo";
+import { zeitzoneOderZurich } from "./time";
 import { zustellen, zustellwege } from "./deliver";
 import { coachQuelle, mitQuelle } from "./coachQuelle";
+import { vonHeute, wertGenannt, type NachtArt } from "./engines/besprochen";
+import { fadenFuerSchreiber } from "./gespraechFuerSchreiber";
 import { FORMAT_KURZ } from "./textFormat";
 import { antwortZuerst } from "./antwortZuerst";
 
 export type AlertResult =
-  | { sent: false; grund: "kein-alarm" | "kein-messenger" | "schon-gesendet" | "kein-key" | "ausgesetzt" }
+  | { sent: false; grund: "kein-alarm" | "kein-messenger" | "schon-gesendet" | "kein-key" | "ausgesetzt" | "besprochen" }
   | { sent: true; alerts: HealthAlert[] }
   | { sent: false; grund: "fehler"; error: string };
+
+/**
+ * Hat er diesen Wert in den letzten sechs Stunden schon gehoert (R-141)? Zwei der drei Alarme seit
+ * Oktober 2026 kamen im selben Lauf wie der Morgengruss, der dieselben Zahlen nannte. Ein Alarm ohne
+ * erkennbaren Messwert gilt nie als besprochen: im Zweifel wird gewarnt.
+ */
+export function alarmBesprochen(a: Pick<HealthAlert, "key">, s: Pick<AthleteState, "healthDays" | "verlauf">, jetzt: Date, zone: string): boolean {
+  const m = /^(rhr|hrv)\b.*?(\d{4}-\d{2}-\d{2})/.exec(a.key);
+  const tag = m && s.healthDays.find((h) => h.date === m[2]);
+  if (!m || !tag) return false;
+  const [art, wert]: [NachtArt, number | null] = m[1] === "rhr" ? ["ruhepuls", tag.restingHr] : ["hrv", tag.hrv];
+  return wert != null && wertGenannt(vonHeute(s.verlauf, jetzt, zone), art, wert, jetzt);
+}
 
 /**
  * `state` durchreichen, wenn der Aufrufer den Tresor-Zustand ohnehin schon
@@ -45,6 +61,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
   if (!hatAlarm(alerts)) return { sent: false, grund: "kein-alarm" };
 
   const alarme = alerts.filter((a) => a.level === "alarm");
+  if (alarme.every((a) => alarmBesprochen(a, s, new Date(), zeitzoneOderZurich(s.profile.timezone)))) return { sent: false, grund: "besprochen" };
   // ── EIN Alarm pro Tag, nicht einer pro Alarm-KOMBINATION ─────────────────
   //
   // Der Schluessel war vorher die Verkettung aller ausgeloesten Alarme
@@ -138,6 +155,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
     // auffaelligen Wert als raetselhaft, obwohl der Athlet die Ursache
     // Minuten vorher selbst genannt hatte (lib/proaktivVerlauf.ts).
     const verlaufBlock = renderProaktivVerlauf(jungerVerlauf(s.verlauf), profile.timezone);
+    const fadenBlock = fadenFuerSchreiber({ verlauf: s.verlauf, einheiten: activities, tage: healthDays, profil: profile, geplant: s.geplant, plan: s.plan }, { hinweise: false });
 
     // Seit dem 30.08. mit der EINEN Werkzeug-Runde (lib/proaktivRunde.ts):
     // ausgerechnet der Kanal, der wegen auffaelliger Erholungswerte feuert,
@@ -146,6 +164,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
     const ergebnis = await proaktiveWerkzeugRunde({
       userId,
       label: "alarm",
+      alleHinweise: true,
       model: routing.model,
       // Geroutetes Budget mit erprobter Untergrenze (Muster lib/meal.ts) —
       // GLMs Pflicht-Reasoning zaehlt gegen dieselbe Grenze.
@@ -194,11 +213,12 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
               compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg,
             })}\n</athlete_context>\n\n` +
             (verlaufBlock ? `${verlaufBlock}\n\n` : "") +
+            (fadenBlock ? `${fadenBlock}\n\n` : "") +
             `Beim automatischen Abgleich seiner Messwerte ist Folgendes aufgefallen:\n${alarme
               .map((a) => `- ${a.titel}: ${a.detail}`)
               .join("\n")}\n\n` +
             "Melde dich kurz von dir aus. Zwei bis vier Sätze: was auffällt, was das für das heute geplante Training bedeutet (Plan-Block im Kontext), und was er jetzt konkret tun soll. " +
-            "Keine Diagnose und keine Panik — ein erhöhter Ruhepuls kann von Krankheit, Alkohol, Hitze, Stress oder schlechtem Schlaf kommen. Frag, wie er sich fühlt. " +
+            "Keine Diagnose und keine Panik — ein erhöhter Ruhepuls kann von Krankheit, Alkohol, Hitze, Stress oder schlechtem Schlaf kommen. Frag, wie er sich fühlt, ausser er hat es oben schon gesagt. " +
             `${PROAKTIV_VERLAUF_HINWEIS} ` +
             `${PROAKTIV_WERKZEUG_HINWEIS} ` +
             "Zahlen als Ziffern (45 bpm), korrekte Gross- und Kleinschreibung, Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur ss statt ß. " +
@@ -210,7 +230,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
     // Anders als frageModell schreibt die Werkzeug-Runde keine Kostenzeile
     // selbst (chatAufruf bucht nur den Fehlversuch) — merkeTokens uebernimmt
     // DB-Zeile UND /admin-Momentaufnahme, je tatsaechlichem Aufruf.
-    for (const a of ergebnis.aufrufe) merkeTokens(userId, "alarm", a.usage, a.model);
+    for (const a of ergebnis.aufrufe) merkeTokens(userId, "alarm", a.usage, a.model, a.rueckfall);
     const antwort = { text: ergebnis.text, stopReason: ergebnis.stopReason };
 
     let text = antwort.text;

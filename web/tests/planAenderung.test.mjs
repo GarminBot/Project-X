@@ -133,10 +133,14 @@ test("«Fester Termin fehlt» gilt nur fuer einen Tag, den die Aenderung anfasst
 
 // ── DIE SIMULATION ──────────────────────────────────────────────────────────
 
-test("Simulation: verschieben raeumt den Tag, setzen loest Paar und Ganztag ab, streichen laesst einen Ruhetag", () => {
+test("Simulation: verschieben raeumt den Tag, setzen loest einen Ganztag ab, streichen laesst einen Ruhetag", () => {
   const basis = [z(0, "z1z2"), z(1, "kraft", { slot: "am" }), z(1, "z1z2", { slot: "pm" })];
   assert.deepEqual(kurz(spieleDurch(basis, [{ action: "move", date: TAG(0), toDate: TAG(2) }], HEUTE)), ["02:ganztags:Ruhetag", "03:am:Einheit kraft", "03:pm:Einheit z1z2", "04:ganztags:Einheit z1z2*"]);
-  assert.deepEqual(kurz(spieleDurch(basis, [{ action: "set", date: TAG(1), title: "Neu", detail: "x", sessionTyp: "z1z2" }], HEUTE)), ["02:ganztags:Einheit z1z2", "03:ganztags:Neu"]);
+  const neueEinheit = (i, mehr = {}) => ({ action: "set", date: TAG(i), title: "Neu", detail: "x", sessionTyp: "z1z2", ...mehr });
+  assert.deepEqual(kurz(spieleDurch(basis, [neueEinheit(0)], HEUTE)), ["02:ganztags:Neu", "03:am:Einheit kraft", "03:pm:Einheit z1z2"]);
+  assert.deepEqual(kurz(spieleDurch(basis, [neueEinheit(1)], HEUTE)), kurz(basis), "auf ein Paar ohne Tageshaelfte: niemand hat gesagt, welche weg soll (R-148)");
+  assert.deepEqual(kurz(spieleDurch(basis, [neueEinheit(1, { slot: "pm" })], HEUTE)), ["02:ganztags:Einheit z1z2", "03:am:Einheit kraft", "03:pm:Neu"]);
+  assert.deepEqual(kurz(spieleDurch(basis, [{ action: "clear", date: TAG(1) }, neueEinheit(1)], HEUTE)), ["02:ganztags:Einheit z1z2", "03:ganztags:Neu"]);
   assert.deepEqual(kurz(spieleDurch(basis, [{ action: "clear", date: TAG(1), slot: "am" }], HEUTE)), ["02:ganztags:Einheit z1z2", "03:pm:Einheit z1z2"]);
   assert.deepEqual(kurz(spieleDurch(basis, [{ action: "clear", date: TAG(0) }], HEUTE))[0], "02:ganztags:Ruhetag*");
   assert.equal(spieleDurch(basis, [{ action: "set", date: TAG(3), title: "Schwelle", detail: "x", sessionTyp: "schwelle" }], HEUTE).length, 3, "ohne Arbeitszeit schreibt auch das Werkzeug nichts");
@@ -197,6 +201,7 @@ async function konto(profil = {}) {
 }
 
 test("Die Simulation und das Werkzeug kommen zum selben Plan", { skip: !LOKAL }, async () => {
+  const { ordneOperationen } = await import("../lib/planTausch.ts");
   const { setPlannedWorkout, getPlannedWorkouts } = await import("../lib/repo.ts");
   const { executePlanEditTool } = await import("../lib/planEditTool.ts");
   const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
@@ -209,19 +214,35 @@ test("Die Simulation und das Werkzeug kommen zum selben Plan", { skip: !LOKAL },
     [{ action: "move", date: T(1), toSlot: "pm", startTime: "18:00" }],
     [{ action: "clear", date: T(2), slot: "pm" }],
     [{ action: "clear", date: T(2) }],
-    [lauf(T(2))],
-    [lauf(T(1), { slot: "pm" })],
-    [{ action: "move", date: T(1), toDate: T(4) }, lauf(T(1))],
+    [{ action: "clear", date: T(2) }, lauf(T(2))],
+    [lauf(T(2), { slot: "pm" })],
+    [lauf(T(1), { slot: "pm" }), { action: "move", date: T(1), toSlot: "am" }],
+    [{ action: "move", date: T(1), toDate: T(3) }, lauf(T(1))],
+    [lauf(T(1)), { action: "move", date: T(1), toDate: T(3) }],
     [{ action: "clear", date: T(1), vereinbart: false }],
+    // R-148: tauschen, einzelne Felder, ueber Kreuz, raeumen und dann verschieben.
+    [{ action: "swap", date: T(1), toDate: T(4) }],
+    [{ action: "swap", date: T(1), toDate: T(2) }],
+    [{ action: "swap", date: T(2), slot: "pm", toDate: T(4) }],
+    [{ action: "swap", date: T(2), toDate: T(2) }],
+    [{ action: "swap", date: T(1), toDate: T(3) }],
+    [{ action: "move", date: T(1), toDate: T(4) }, { action: "move", date: T(4), toDate: T(1) }],
+    [{ action: "clear", date: T(4) }, { action: "move", date: T(1), toDate: T(4) }],
+    [{ action: "move", date: T(1), toDate: T(4), toSlot: "pm" }, { action: "move", date: T(4), toSlot: "am" }],
+    [{ action: "edit", date: T(1), durationMin: 25 }],
+    [{ action: "edit", date: T(2), slot: "am", detail: "25 Min sehr locker.", durationMin: 25, startTime: "07:00" }],
+    [{ action: "edit", date: T(1), startTime: "18:30" }],
   ];
   for (const ops of faelle) {
     const id = await konto();
     for (const [i, slot] of [[1, "ganztags"], [2, "am"], [2, "pm"], [4, "ganztags"]]) {
       await setPlannedWorkout(id, T(i), { day: "x", title: `Lauf ${i}${slot}`, detail: "30 Min locker.", sessionTyp: "z1z2", durationMin: 30, slot, note: "coach" });
     }
-    const lies = async () => (await getPlannedWorkouts(id)).map((w) => ({ date: w.date, slot: w.slot, title: w.title, detail: w.detail ?? "", sessionTyp: w.sessionTyp, durationMin: w.durationMin, pinned: w.pinned }));
-    const form = (zs) => zs.map((w) => `${w.date} ${w.slot} ${w.title} ${w.durationMin}`).sort();
-    const erwartet = form(spieleDurch(await lies(), ops, heute));
+    const lies = async () => (await getPlannedWorkouts(id)).map((w) => ({ date: w.date, slot: w.slot, title: w.title, detail: w.detail ?? "", sessionTyp: w.sessionTyp, durationMin: w.durationMin, startTime: w.startTime, pinned: w.pinned }));
+    const form = (zs) => zs.map((w) => `${w.date} ${w.slot} ${w.startTime ?? "-"} ${w.title} ${w.durationMin} ${w.detail}`).sort();
+    const vorher = await lies();
+    const erwartet = form(spieleDurch(vorher, ordneOperationen(ops, vorher), heute));
+    assert.notDeepEqual(spieleDurch(vorher, ordneOperationen(ops, vorher), heute), vorher, `${JSON.stringify(ops)}: ohne Aenderung verglichen wir nichts`);
     const antwort = await executePlanEditTool(id, { operations: ops });
     assert.match(antwort, /^Direkt im Trainingsplan geändert/, `${JSON.stringify(ops)}\n${antwort}`);
     assert.deepEqual(form(await lies()), erwartet, JSON.stringify(ops));
@@ -249,6 +270,28 @@ test("Werkzeug: bricht eine von zwei Aenderungen, bleibt der ganze Plan stehen �
   assert.match(antwort, /Nichts geändert — so gespeichert würde der Plan eine Grenze brechen/);
 });
 
+test("Werkzeug: auch wer eine Einheit anpasst oder zwei Tage tauscht, bricht keine Grenze", { skip: !LOKAL }, async () => {
+  const { setPlannedWorkout, getPlannedWorkoutsByDate } = await import("../lib/repo.ts");
+  const { executePlanEditTool } = await import("../lib/planEditTool.ts");
+  const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
+  const T = (i) => shiftIsoDate(todayIsoZurich(), i);
+  const id = await konto();
+  const setze = (i, w) => setPlannedWorkout(id, T(i), { day: "x", detail: "x", durationMin: 45, ...w });
+  await setze(2, { title: "VO2max-Intervalle", sessionTyp: "hit", arbeitMin: 16 });
+  await setze(3, { title: "Lockerer Lauf", sessionTyp: "z1z2" });
+  await setze(6, { title: "Schwellenlauf", sessionTyp: "schwelle", arbeitMin: 24 });
+  const stand = async () => (await Promise.all([2, 3, 6].map((i) => getPlannedWorkoutsByDate(id, T(i))))).flat().map((w) => `${w.date} ${w.title} ${w.sessionTyp} ${w.detail}`);
+  const vorher = await stand();
+  for (const op of [
+    { action: "edit", date: T(3), title: "Schwellenlauf kurz", detail: "3x8 Min an der Schwelle.", sessionTyp: "schwelle", arbeitMin: 24 },
+    { action: "swap", date: T(3), toDate: T(6) },
+  ]) {
+    const antwort = await executePlanEditTool(id, { operations: [op] });
+    assert.match(antwort, /^Nichts geändert — so gespeichert würde der Plan eine Grenze brechen[\s\S]*mindestens 48 h/, op.action);
+    assert.deepEqual(await stand(), vorher, op.action);
+  }
+});
+
 test("Werkzeug: von sich aus ruehrt der Coach eine Abmachung nicht an", { skip: !LOKAL }, async () => {
   const { setPlannedWorkout, getPlannedWorkoutsByDate } = await import("../lib/repo.ts");
   const { executePlanEditTool } = await import("../lib/planEditTool.ts");
@@ -266,5 +309,5 @@ test("Verdrahtet: geprueft wird vor der ersten Schreibstelle", () => {
   const s = readFileSync(new URL("../lib/planEditTool.ts", import.meta.url), "utf8");
   const pruefung = s.indexOf("await pruefeAenderung(userId, erlaubt");
   assert.ok(pruefung > 0);
-  for (const schreibt of ["await setPlannedWorkout(", "await verschiebePlannedWorkout(", "await deletePlannedWorkoutByDate("]) assert.ok(s.indexOf(schreibt) > pruefung, schreibt);
+  for (const schreibt of ["await setPlannedWorkout(", "await verschiebePlannedWorkout(", "await deletePlannedWorkoutsById(", "await tauschePlannedWorkouts("]) assert.ok(s.indexOf(schreibt) > pruefung, schreibt);
 });

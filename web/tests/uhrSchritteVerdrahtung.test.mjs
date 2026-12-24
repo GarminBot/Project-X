@@ -197,12 +197,17 @@ test("ensureWatchPlan bereinigt die Ziele auf JEDEM Rueckgabeweg — gespeichert
   assert.match(fn, /const berg = ohnePaceBergauf\(norm, row\.title\);/, "R-79 muss auf jedem Rueckgabeweg greifen");
   // Seit dem 16.11.2026 dazwischen: ein Leistungstest ohne Zielwert (lib/uhr/testZiel.ts).
   // Seit dem 24.12.2026 (R-149) dazwischen: hat er EINE Groesse festgelegt, fallen die anderen Ziele weg.
-  assert.match(fn, /const nurEine = opts\?\.fuehrt \? \(schritteOhneZiele\(berg\.plan, fremdeGroessen\(opts\.fuehrt\)\) \?\? berg\.plan\) : berg\.plan;/, "die eine festgelegte Groesse muss auf jedem Rueckgabeweg greifen");
+  // Hat er nichts festgelegt, gilt die Kennzeichnung im Text («zur Kontrolle»), im Hauptteil.
+  assert.match(fn, /const nurEine =\s*\(opts\?\.fuehrt\s*\? schritteOhneZiele\(berg\.plan, fremdeGroessen\(opts\.fuehrt\)\)/, "die eine festgelegte Groesse muss auf jedem Rueckgabeweg greifen");
+  assert.match(fn, /\? schritteOhneZiele\(berg\.plan, fremdeGroessen\(lautText\), true\)\s*: null\) \?\? berg\.plan;/, "die Kennzeichnung im Text muss auf jedem Rueckgabeweg greifen");
   assert.match(fn, /const test = uhrTestOhneZiel\(nurEine, row\.title\);/, "der Test ohne Zielwert muss auf jedem Rueckgabeweg greifen");
   assert.match(fn, /bereinigeZiele\(test\.plan, opts\?\.schwellen, \{ kadenzText: row\.detail \}\)/, "die Bereinigung muss in ensureWatchPlan liegen");
+  // Seit R-150 zuletzt: keine Kadenz in den Schritten, die der Text nicht nennt.
+  assert.match(fn, /const ohneKadenz = nenntKadenz\(row\.detail\) \? b\.plan : schritteOhneKadenz\(b\.plan\);/, "die Kadenz-Bereinigung muss auf jedem Rueckgabeweg greifen");
   // Kein Rueckgabeweg mit einem rohen Plan: jedes `ok: true` laeuft ueber
   // die Hilfsfunktion, die bereinigt.
-  const rohe = fn.match(/return \{\s*ok: true,\s*watchPlan: (?!b\.plan)/g) ?? [];
+  const rohe = fn.match(/return \{\s*ok: true(?: as const)?,\s*watchPlan: (?!ohneKadenz\b)/g) ?? [];
+  assert.equal((fn.match(/watchPlan: ohneKadenz\b/g) ?? []).length, 1, "genau ein Rueckgabeweg traegt den bereinigten Plan");
   assert.equal(rohe.length, 0, `ein Rueckgabeweg umgeht die Bereinigung: ${rohe.join(" | ")}`);
 });
 

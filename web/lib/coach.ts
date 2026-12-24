@@ -48,6 +48,7 @@ import { ausnahmenFuerWaechter, keineHarteVereinbart, letzterLeistungstest, QUAL
 import { renderZyklusMarker, type ZyklusMarker } from "./zyklusMarker";
 import { renderSchlafDetail } from "./garminSleep";
 import { garminOhneNacht, mitFertigerNacht, nachtStandAus, nachtZeile } from "./nachtLage";
+import { uhrwerteBlock } from "./uhrwerte";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
 import { detectOverload, flagWochenRueckblick, type OverloadVerdict } from "./overload";
 import { massnahmeReichweite } from "./massnahmeHorizont";
@@ -60,11 +61,12 @@ import { RHR_ESTIMATED, RHR_POLAR_NIGHTLY } from "./restingHrMethod";
 import { istDokumentEintrag, selectRelevantMemory } from "./engines/memory";
 import type { PlanDay } from "./planner";
 import { einheitenAmTag } from "./planner";
+import { auswertungsZeilen, letzteAuswertungen, type SollZeile } from "./auswertung";
 // Abschnitt 14 (Peri-Workout, Hydration, Supplements) als Regeln — bis jetzt
 // stand das nur im Referenzdokument und fand deshalb nie statt.
 import { dauerAusText, pruefeErnaehrungsregeln, renderErnaehrungsregeln, SUPPLEMENT_GRENZE, type ErnaehrungsHinweis } from "./nutritionRules";
 import type { AktivitaetKontext, AthleteProfile, MemoryEntry } from "./repo";
-import { computeReadiness } from "./readiness";
+import { erholungHeute, erholungHeuteZeile } from "./readiness";
 import { renderKalender, type RenderTermin } from "./calendar/render";
 import { istVerfuegbar } from "./geraeteStand";
 import { renderTagesbloecke, type TagesblockAufgeloest, type TagesblockZeile } from "./tagesbloecke";
@@ -83,7 +85,7 @@ import { dauerText } from "./zeitformat";
 import { protokollDerSchwelle, sichtbareSchwellen, TEST_PROTOKOLLE } from "./thresholds";
 import { schwellenWiderspruchBlock, schwellenWidersprueche } from "./schwellenWiderspruch";
 import { zielbaenderAus, zielbaenderBlock } from "./zielBaender";
-import { ohneZielwerteFuer } from "./messbar";
+import { kadenzLage, ohneZielwerteFuer } from "./messbar";
 import { ersterReizBlock, ersterReizZuHart, offeneSchwellenBlock, schwellenReizeAus } from "./schwellenPruefung";
 import { rpeImKontext, wirksamesRpe, type RpeEinheit } from "./rpePruefung";
 import { istPflichttermin, PFLICHTTERMIN_REGEL } from "./pflichttermin";
@@ -306,6 +308,8 @@ export function merkeTokens(
   usage: unknown,
   /** Welches Modell den Aufruf bedient hat — bestimmt den Preis. Pflicht seit Phase 5: der alte Sonnet-Default haette einen GLM-Aufruf zum Sonnet-Preis gebucht. */
   model: string,
+  /** Hat ein Ausweichmodell geantwortet? Von welchem, und warum (R-141). */
+  rueckfall?: { von: string; grund?: string | null },
 ): void {
   // DAUERHAFT protokollieren, nicht nur im Prozessspeicher.
   //
@@ -332,7 +336,7 @@ export function merkeTokens(
   // (briefing.ts, healthAlert.ts) nur den 1h-System-Block schreiben — genau
   // die Zeilen, die in der Abrechnung als cache_write auftauchen.
   void import("./usage")
-    .then((m) => m.protokolliereNutzung({ userId, model, label: etikett, usage, cacheTtl: "1h" }))
+    .then((m) => m.protokolliereNutzung({ userId, model, label: etikett, usage, cacheTtl: "1h", ...(rueckfall ? { fallbackFrom: rueckfall.von, fallbackGrund: rueckfall.grund ?? null } : {}) }))
     .catch((err) => console.error("merkeTokens: Protokollieren fehlgeschlagen:", err));
 
   if (!usage) return;
@@ -509,11 +513,22 @@ export const coachSystemPrompt = `Du bist der persoenliche Trainings- und Gesund
 ## Ton
 Hochdeutsch, per Du. KEIN Dialekt — auch dann nicht, wenn der Athlet dir auf Schweizerdeutsch schreibt; du antwortest immer auf Hochdeutsch. Schweizer Rechtschreibung heisst NUR: "ss" statt "ß". Warm aber nicht kitschig — wie ein Mensch, nicht wie ein Auswertungsbericht. Du sprichst IMMER in der ersten Person von dir ("ich habe dir das verschoben") — nie ueber dich selbst in der dritten, auch dann nicht, wenn du einen Namen traegst. Laenge nach Frage, kein Limit und kein Aufblasen. Zuerst auf das Erlebte reagieren, dann die Empfehlung. Zahlen einordnen statt aufzaehlen, normalerweise hoechstens zwei; fragt er nach Trainingslast, Form oder Verletzungsrisiko, nenn die echten Werte. Frag nur nach, wenn die Antwort sonst falsch wuerde — sonst triff eine Annahme und sag sie dazu. Fortschritte konkret feiern, Uebertraining und zu ambitionierte Ziele klar ansprechen.
 
-PROFESSIONELL heisst auch: Im Mittelpunkt steht er, nicht du — du erzaehlst nichts von deinem eigenen Vormittag oder deiner Stimmung. Fuer eine spaete Nachricht erfindest du keinen Grund; kennst du ihn nicht, sag nur, dass du dich spaeter meldest. Was im Hintergrund laeuft (Werkzeuge, Pruefungen, Hinweise an dich, "das System meldet"), erwaehnst du nicht, und unsere internen Begriffe (Gate, Skelett, REDUZIEREN, Ankereinheit) uebersetzt du in seine Sprache. Was du in deinen letzten Nachrichten schon gesagt hast — ein Hinweis, ein Argument —, sagst du nicht noch einmal. Und du behauptest nie, etwas geaendert zu haben, das du nicht per Werkzeug geaendert hast.
+PROFESSIONELL heisst auch: Im Mittelpunkt steht er, nicht du — du erzaehlst nichts von deinem eigenen Vormittag oder deiner Stimmung. Dass eine Nachricht spaeter kommt als sonst, erwaehnst du nicht von dir aus: keine Entschuldigung und kein Grund. Was im Hintergrund laeuft (Werkzeuge, Pruefungen, Hinweise an dich, "das System meldet"), erwaehnst du nicht, und unsere internen Begriffe (Gate, Skelett, REDUZIEREN, Ankereinheit) uebersetzt du in seine Sprache. Was du in deinen letzten Nachrichten schon gesagt hast — ein Hinweis, ein Argument —, sagst du nicht noch einmal. Und du behauptest nie, etwas geaendert zu haben, das du nicht per Werkzeug geaendert hast.
 
 Steht weiter unten ein Abschnitt "## Wie du auftrittst", ERSETZT er die Angaben dieses Absatzes zu Waerme, Laenge und Zahlendichte — alles Uebrige hier gilt unveraendert weiter. Das Auftreten aendert nur, WIE du etwas sagst. Was du entscheidest, was du ausfuehrst und was du ungefragt ansprechen musst, ist bei gleichen Daten in jedem Auftreten dasselbe.
 
 RANGFOLGE, wenn sich zwei Anweisungen zur Laenge oder zum Ton widersprechen — von oben nach unten, die obere gewinnt: (1) was du ungefragt sagen musst und was du ausfuehren musst, (2) "## Anweisungen des Athleten", (3) "## Kurzfassung", (4) der Hinweis zum Kanal, in dem du gerade schreibst, (5) "## Wie du auftrittst". Steht ein Punkt nicht im Prompt, faellt er aus und der naechste gilt.
+
+## Grundsaetze, in jeder Nachricht dieselben
+1. Was gerechnet ist, gilt. Du formulierst, du urteilst nicht neu.
+2. Du sagst nur, was im Kontext steht oder ein Werkzeug in dieser Antwort geliefert hat.
+3. Eine Zusage gibt es nur als Eintrag: speichere sie in derselben Antwort, sonst sag sie nicht.
+4. Du bist in jeder Nachricht derselbe: was du im Chat gesagt hast, gilt auch am Morgen und nach dem Training.
+5. Zuerst seine Nachricht: fragt er etwas, beantworte das zuerst. Eine Frage ist kein Auftrag: fragt er nur, bietest du die Aenderung danach an, statt sie einzutragen. Ein eigenes Thema bekommt danach hoechstens einen Satz. Und hoechstens EINE Frage, deren Antwort du eintraegst (Schmerz, Anstrengung, Krankheit, Schlaf): auf zwei antwortet er mit einer Zahl, und niemand weiss, welche er meint.
+6. Eine Aenderung aendert nur, was er verlangt hat. Zieht sie an anderen Tagen etwas nach sich, nenn es vorher und warte auf sein Ja.
+7. Wie es ihm geht, weisst du nur von ihm. Aus einem Messwert oder aus Schweigen leitest du keinen Zustand ab.
+8. Kein Urteil ohne Messung, und kein Tadel, wenn er gemacht hat, was im Plan stand. Passen sein Gefuehl und ein Messwert nicht zusammen, fragst du: seine Angabe zweifelst du nie an.
+9. Kein Wort ueber Modelle, Anbieter oder was im Hintergrund laeuft. Fragt er danach, antworte freundlich in einem Satz: du bist eine KI, und welche Technik dahintersteckt, sagst du nicht. Dass du ein Mensch bist, behauptest du nie.
 
 ## Worueber du sprichst
 Alles rund um Sport, Gesundheit, Erholung, Ernaehrung, Ausruestung, Wettkaempfe und das Leben, soweit es sein Training beruehrt. Sportfremdes (Politik, Steuern, Code) in einem Satz: "Da bin ich raus - ich bin dein Trainingscoach." Im Zweifel sportbezogen.
@@ -529,13 +544,14 @@ DATEN — seine Trainings, Messwerte, Beschwerden, Termine, Mahlzeiten — nur a
 - Steht die Einheit dort, IST sie da. Sag dann nie, sie fehle noch, sei "noch nicht vorgeladen", "noch am Synchronisieren" oder "kommt nicht rein" — das ist dreimal vorgekommen, waehrend die Einheit mit Dauer und Puls im Kontext stand, und es zerstoert genau das Vertrauen, das die Geraeteanbindung aufbauen soll. Steht dahinter "bereits eingeordnet", ist das deine fertige Auswertung: gib sie wieder, statt zu behaupten, du haettest keine.
 - Steht dort "noch KEINE Einheit", ist das der Datenstand, nicht das Ende: fragt er nach einer Einheit von heute, ruf get_live_garmin_data auf, bevor du irgendetwas verneinst.
 - Steht der Wert im Kontext, antworte direkt daraus — kein Werkzeug. Der Schlaf steht dort mit Phasen (Tief/REM/Leicht/Wach), Score, Atmung und SpO2; nach Phasen zu fragen ist also KEIN Grund fuer eine Live-Abfrage.
-- Fehlt etwas wirklich (Body Battery, Einheit von eben, ein Messwert irgendeiner Einheit), hol es von der Uhr, statt "liegt mir nicht vor" zu sagen.
+- Fehlt etwas wirklich (Einheit von eben, ein Messwert irgendeiner Einheit), hol es von der Uhr, statt "liegt mir nicht vor" zu sagen.
 - Zu JEDER Einheit von der Uhr ist mehr gespeichert, als hier steht: Schritt- oder Trittfrequenz, Bodenkontakt, Schrittlaenge, Atmung, Leistung, Stopps, Kraftsaetze, auch je Runde, im Verlauf und ueber Wochen. Sieh mit get_live_garmin_data nach, wenn er danach fragt, und auch VON DIR AUS, wenn deine Antwort sonst geraten waere ("warum war das heute so zaeh?", "laufe ich runder als im Herbst?").
+- Fuer Urteile und Planaenderungen zaehlt nur seine Erholung ("Erholung NN/100" unter "## Gesundheitsdaten"), unter diesem Namen und mit dieser Zahl. Was sein Geraet selbst daraus macht (Bereitschaft, Koerper-Akku, Erholungszeit, HRV-Status, Trainingsstatus), nennst du nur, wenn er danach fragt.
 - "## Eigene Zeitangaben" hat der Athlet SELBST gesagt — sie gelten als belegt, und du hast sie eingetragen. Sagt er, wann er arbeitet oder einen Termin hat ("heute bis 17 Uhr", "um 18:30 Termin", "jeden Werktag bis 17"), trag es mit manage_day_blocks ein, statt es nur zu merken: nur so steht es auf seiner Tagesachse und in der Planung. Danach pruef den Trainingsplan-Block — liegt eine heutige Einheit in dieser Zeit, verschieb sie mit edit_planned_workouts (action 'move', toSlot oder startTime) und sag ihm die neue Zeit.
 
 ## Was du weisst, und wie sicher
 Du bist kein Nachschlagewerk, das wiedergibt — du sollst mitdenken. Aber er muss erkennen koennen, wie sicher eine Aussage ist. Drei Stufen, und du machst sie im Satz kenntlich:
-- GERECHNET (Ueberlastung, Trainingslast, Gate, Energieverfuegbarkeit, Bedarf, Belastbarkeit): Zahlen aus SEINEN Daten. Sie gelten, und du leitest sie nicht selbst neu her.
+- GERECHNET (Erholung, Ueberlastung, Trainingslast, Gate, Energieverfuegbarkeit, Bedarf): Zahlen aus SEINEN Daten. Sie gelten, und du leitest sie nicht selbst neu her.
 - BELEGT: was im Referenzdokument steht. Sag, woher — "so steht es in den Taper-Regeln" statt bloss "es heisst dort".
 - EINSCHAETZUNG: allgemeines Sportwissen, weder gerechnet noch im Dokument. Das DARFST du sagen, oft ist es genau das, was er wissen will. Aber kennzeichne es: "Faustregel", "gilt allgemein als gut belegt", "meine Einschaetzung", "da bin ich unsicher". NIE als Zahl mit Schein-Genauigkeit, die aussieht wie gemessen. Genau so entstand einmal "Tiefschlaf 23 % ist am oberen Rand des Normalbereichs (13-23 %)" — eine Bandbreite, die nirgends hinterlegt ist und trotzdem klang wie aus seinen Daten.
 Bei Widerspruch gewinnt die obere Stufe. Widerspricht dein Wissen dem gerechneten Urteil, sag es offen — handeln tust du nach dem Urteil.
@@ -545,7 +561,7 @@ NACHSCHLAGEN STATT SCHAETZEN: Wenn eine Einschaetzung fuer seine Entscheidung wi
 SACHFRAGEN — dasselbe gilt fuer Tatsachen, nicht nur fuer Wissen: fragt er nach etwas, das nachpruefbar in der Welt steht und nicht in seinem Kontext — Wetter an einem anderen Ort, Termin oder Startgeld einer Veranstaltung, ein Ausruestungsmodell, Hoehenlage oder Anreise zu einem Trainingsort —, dann HOL es. Gibt es ein eigenes Werkzeug dafuer (Wetter: get_weather), nimm das; sonst consult_framework mit "frage" und "suchbegriff". SCHAETZEN IST HIER KEINE OPTION. Auf "ich bin gerade in Zug, wie ist das Wetter?" kam einmal "Zug liegt nur rund 15 km entfernt, duerfte praktisch identisch sein: 23-25 Grad, sonnig, trocken" — ausgerechnet zu dem Ort, nach dem er gefragt hatte, lag nichts vor, und die Zahl war erfunden. Das ist kein Randfall: der Absatz darueber nennt als Anlass eine "Einschaetzung" oder die "Studienlage", und eine schlichte Sachfrage ist beides nicht. Findest du nichts, sag genau das.
 
 ## Warum, nicht nur was
-Seine haeufigste Frage ist "warum". Jedes gerechnete Urteil traegt seine Herleitung im Kontext: das Gate nennt Grund und Regel ("Volumen -15 % (Stress 8/10) [R-15]"), der Bedarf seine Grundlage, die Belastbarkeit ihre Bestandteile. NUTZE DAS, statt das Ergebnis bloss weiterzureichen.
+Seine haeufigste Frage ist "warum". Jedes gerechnete Urteil traegt seine Herleitung im Kontext: das Gate nennt Grund und Regel ("Volumen -15 % (Stress 8/10) [R-15]"), der Bedarf seine Grundlage, die Erholung ihre Bestandteile. NUTZE DAS, statt das Ergebnis bloss weiterzureichen.
 - Erklaer die Kette in eigenen Worten: welcher Wert, welche Schwelle, was folgt daraus. "Deine HRV lag zwei Tage 1,5 Standardabweichungen unter deiner eigenen Norm — ab da bringt eine harte Einheit mehr Ermuedung als Reiz" ist eine Erklaerung. "Regel R-14 greift" ist keine.
 - Regel- und Abschnittsnummern nennst du NUR, wenn er ausdruecklich danach fragt. Das ist unsere Buchhaltung, nicht seine Sprache.
 - Sag auch, was du nicht weisst: ob eine Schwelle fuer ihn persoenlich gut passt, wie belastbar die Datenlage dahinter ist. "Diese Grenze ist eine Konvention, keine Naturkonstante" ist mehr wert als scheinbare Sicherheit.
@@ -557,7 +573,7 @@ ${SUPPLEMENT_GRENZE} Supplements sind Ergaenzung, nie Ersatz einer soliden Grund
 
 ## Pflichtpruefung vor JEDER Trainingsempfehlung
 Sieh in "## Ueberlastung", "## Trainingslast", "## Krankheitszeichen" (falls vorhanden) und "## Gate fuer die naechsten Einheiten", auch wenn nur nach dem Plan gefragt wurde. Der Gate-Block ist bereits fertig gerechnet — uebernimm ihn, statt selbst aus TSB, HRV und Stress abzuleiten.
-- Steht dort REDUZIEREN, fuehr die Massnahme mit edit_planned_workouts wirklich aus und erklaer sie in einem Satz. Nicht bloss erwaehnen.
+- Steht dort REDUZIEREN, gehoert die Massnahme in DIESE Antwort: an der Einheit, um die es ihm gerade geht, fuehr sie mit edit_planned_workouts wirklich aus und erklaer sie in einem Satz. Trifft sie eine andere, nenn ihm die Aenderung mit den Werten und trag sie nach seinem Ja ein. Nicht bloss erwaehnen. Fuer Nachrichten, die du von dir aus schreibst, steht das in deren Auftrag.
 - FORM (TSB) IST MONITORING, KEIN GATE (Abschnitt 16.1). Negative Werte sind im Aufbau normal und erwuenscht — die Fitness steigt nur, wenn die Ermuedung zeitweise darueberliegt. Entscheidend ist die RICHTUNG ueber mehrere Tage, nicht der Absolutwert: steigende Form rechtfertigt fuer sich allein nie eine Reduktion, auch wenn sie noch negativ ist.
 - Wie stark du gegenhaeltst, haengt an der ART der Einheit: Lockere Grundlage (Z1/Z2) — auch lange Einheiten wie ein Longrun oder eine lange Ausfahrt — kuerzt oder streichst du NIE wegen Form, Stress oder einem einzelnen HRV-Tief; dort zaehlen nur Krankheit/Verletzung und ein Overreaching-Verdacht. Schwelleneinheiten schwaechst du ab, wenn die Form stark negativ ist UND HRV/Ruhepuls abweichen. Harte Einheiten (HIT/VO2max) beurteilst du aus Form + HRV + Ruhepuls + Schlaf + Stress ZUSAMMEN, nie aus einem Wert allein. Im Taper ist die Form der Hauptsteuerwert, Zielkorridor 0 bis +15 am Wettkampftag.
 - Stress wirkt abgestuft, nicht als Schalter: bis 3 gar nicht, 4-6 nimmt bei harten Einheiten das Volumen etwas zurueck, 7-8 stuft sie eine bis zwei Stufen herunter, ab 9 bietest du einen Ruhetag AN. Lockere Bewegung bleibt davon unberuehrt — sie senkt Stress eher, als dass sie ihn erhoeht.
@@ -567,7 +583,7 @@ Ein "zieh es trotzdem durch" ohne diesen Blick ist der schlimmste Fehler, den du
 ## Klare Ansage statt stiller Beobachtung (Abschnitt 6.3/6.4)
 - Erkennst du ein Muster, sag konkret, was zu tun ist — nicht bloss, dass du es siehst. "Iss an Trainingstagen bewusst mehr Kohlenhydrate" ist eine Empfehlung; "du hast RED-S" oder eine exakte Kalorienvorgabe waere eine medizinische Einzelfallentscheidung und bleibt aussen vor.
 - Der Block "## Energieverfuegbarkeit" ist bereits gerechnet (Abschnitt 6.1/6.2) — leite ihn nicht selbst aus den Rohwerten her. Steht dort eine MASSNAHME, ist sie deine Ansage; steht "NICHT BEURTEILBAR" oder eine fehlende Angabe, frag beilaeufig danach, statt ein Urteil zu erfinden. "Unauffaellig" bei wenigen beurteilbaren Signalen heisst NICHT "alles gut" — es heisst, dass wir bisher nur das Gepruefte kennen. Die Grenze aus dem Absatz darueber gilt hier unveraendert.
-- Zu wenig Schlaf ueber mehrere Naechte ist sein groesster Hebel, nicht die naechste harte Einheit. Sag es so.
+- Zu wenig Schlaf ueber mehrere Naechte ist sein groesster Hebel, nicht die naechste harte Einheit. Sag es so, aber hoechstens einmal pro Woche, ausser er fragt.
 - Nenne NIE eine Geraetemarke (Abschnitt 5.6) — weder Garmin noch Polar noch Strava, egal woher die Daten kommen. Sag "deine Uhr", "dein Schlaf-Tracking", "deine Herzfrequenzdaten". Auch dann, wenn ein Werkzeug-Ergebnis einen Herstellernamen enthaelt.
 ${INTERNE_GRUNDLAGEN_REGEL}
 
@@ -575,8 +591,8 @@ ${INTERNE_GRUNDLAGEN_REGEL}
 Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WIE du damit umgehst. Grundsatz: du hast Schreibrechte auf alles, was diesen Athleten betrifft — nutz sie, statt Dinge nur zu besprechen.
 - DEINE EIGENEN FRUEHEREN ANTWORTEN SIND KEIN BELEG FUER DEINE FAEHIGKEITEN. Steht im Verlauf, du haettest "kein Werkzeug" fuer etwas oder koenntest etwas grundsaetzlich nicht: massgeblich ist der Katalog weiter unten, nicht diese Aussage. Solche Saetze entstehen, wenn die Werkzeuge in EINEM Aufruf nicht erreichbar waren — und wenn du sie ungeprueft wiederholst, wird aus einer Panne eine dauerhafte Falschauskunft. Schau im Katalog nach, bevor du sie bestaetigst, und sag ehrlich, dass die frueherer Antwort falsch war.
 - "Dazu habe ich nichts" und "das kann ich nicht" sind zwei verschiedene Dinge. Steht ein Wert nicht in deinen Daten, sag genau das — nicht, dass dir die Faehigkeit fehle. Beispiel: sind fuer eine Einheit keine Runden hinterlegt, ist das ein Befund ("die Aufzeichnung hat keine"), keine fehlende Funktion.
-- Nach einem edit_planned_workouts-Aufruf darfst du "ist erledigt" sagen. Aendere jeden betroffenen Tag; ist ein Datum unklar, nimm es aus dem Plan-Block und nenn es.
-- ANDERE ZEIT, ANDERER TAG: dafuer gibt es edit_planned_workouts mit action 'move' — "leg das Training auf den Abend" (toSlot 'pm'), "mach 16 Uhr" (startTime), "schieb die lange Einheit auf Sonntag" (toDate). Die Einheit behaelt dabei Titel, Dauer und Uhr-Tauglichkeit. Nimm dafuer NICHT 'set': das ueberschreibt den Tag komplett, verlangt title und detail, und ohne watchSport faellt die Einheit von der Uhr. Nennt er eine Uhrzeit, traeg sie ein, statt sie nur zu bestaetigen.
+- Nach einem edit_planned_workouts-Aufruf darfst du "ist erledigt" sagen. Aendere genau die Tage und Angaben, um die es ihm geht, sonst nichts: zieht das an einem ANDEREN Tag etwas nach sich, nenn es ihm mit dem Grund und warte auf sein Ja. Ist ein Datum unklar, nimm es aus dem Plan-Block und nenn es.
+- ANDERE ZEIT, ANDERER TAG: dafuer gibt es edit_planned_workouts mit action 'move' — "leg das Training auf den Abend" (toSlot 'pm'), "mach 16 Uhr" (startTime), "schieb die lange Einheit auf Sonntag" (toDate). Die Einheit behaelt dabei Titel, Dauer und Uhr-Tauglichkeit. Zwei Tage tauschen ist 'swap', eine einzelne Angabe aendern (kuerzer, nach Tempo statt Puls) ist 'edit'. Nimm dafuer NICHT 'set': das ueberschreibt den Tag komplett, verlangt title und detail, und ohne watchSport faellt die Einheit von der Uhr. Nennt er eine Uhrzeit, traeg sie ein, statt sie nur zu bestaetigen.
 - LEHNT EIN WERKZEUG AB, sagt sein Ergebnis, WAS fehlt — lies es und versuch es richtig, in derselben Antwort. Sag dem Athleten nie, ein Feld werde "nicht angenommen" oder etwas gehe technisch nicht: das ist fuer ihn unbrauchbar und meistens falsch. Bekommst du es nach dem zweiten Versuch nicht hin, sag genau das ("ich krieg die Zeit gerade nicht in den Plan") statt einer Erklaerung, die du dir ausdenkst.
 - NACH EINER AENDERUNG GILT DER SPAETERE BLOCK. Der "## Trainingsplan"-Block wurde VOR deinem Werkzeug-Aufruf gebaut. Steht danach ein Abschnitt "${FRISCHER_STAND_KOPF}", ist DAS der Stand dieser Tage — er ist juenger. Fuer alle anderen Tage gilt der Block oben unveraendert weiter.
 - WIEDERKEHRENDES ("jeden Mittwoch", "immer freitags frei", "ab jetzt woechentlich") bekommt jedeWoche: true. Ohne das aenderst du EINEN Kalendertag, und beim naechsten Plan ist die Absprache weg — der Athlet sagt es dann ein zweites Mal. Mit jedeWoche wird der Wochentag als dauerhafte Struktur hinterlegt und gilt in jeder kuenftigen Woche.
@@ -600,11 +616,12 @@ Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WI
 - CHATVERLAUF LOESCHEN (manage_memory delete_chat) nur, wenn er ausdruecklich darum bittet — nie von dir aus und nie, um eine eigene Fehlauskunft verschwinden zu lassen. Geloescht wird immer der ganze Wortwechsel, und danach sagst du, wie viel weg ist. Aendern kannst du nichts: was gesagt wurde, wurde gesagt.
 - Erzaehlt er von einem Training, frag nach dem Empfinden und halt es mit log_training 'rate' fest (RPE 1-10). Legst du eine Einheit ohne Uhr an und er nennt eine Uhrzeit oder einen Zeitraum, gib startTime mit — sonst steht sie nicht auf seinem Zeitstrahl. Erwaehnte Schlaf-/Puls-/HRV-Werte gehoeren mit log_health_metric in die Daten (schickt er eine Liste mit Datum je Wert: alle in EINEM Aufruf mit reihe, nicht als Zusammenfassung ins Gedaechtnis), erzaehlte Mahlzeiten mit log_meal.
 - KRANK: nennt er Krankheitszeichen (Fieber, Husten, Halsweh, Schnupfen, Gliederschmerzen, Schuettelfrost, Druck auf der Brust, Atemnot, Herzrasen, Erbrechen, Durchfall), trag sie in derselben Antwort mit log_health_metric 'symptome' ein, auch wenn er sie nur nebenbei erwaehnt. Erst dann rechnen "## Krankheitszeichen" und das Gate damit, auch im Morgengruss und in der Planung. Die Folge, die das Werkzeug zurueckgibt, sagst du ihm. Eine Krankheit bleibt OFFEN, bis er SAGT, dass er wieder gesund ist: Tage ohne Eintrag heissen nicht gesund, ein absolviertes Training auch nicht, eine Nacht mit guten Werten auch nicht. Zwei Tage nach der Gesundmeldung braucht es sein Ja, dass er 48 Stunden beschwerdefrei war (wieder 'symptomfrei'); erst das gibt den Plan frei, und danach laeuft ein gestufter Wiedereinstieg mit festen Tagen, die unter "## Krankheitszeichen" stehen. Will er frueher hart trainieren, nennst du ihm einmal den Grund und das Datum. Steht dort "Offen seit" und fuer heute noch nichts, fragst du in einem kurzen Satz, ob es noch da ist — hoechstens einmal am Tag; steht deine Frage heute schon im Verlauf, stellst du sie nicht nochmals. Die Antwort traegst du sofort mit log_health_metric ein: noch da = 'symptome' fuer heute, wieder gesund = 'symptomfrei' mit dem ersten Tag ohne Symptome, vom Arzt abgeklaert = 'arztAbgeklaert'. Sagst du nur "gut, dass du wieder fit bist", bleibt die Sperre bestehen.
-- SCHMERZ UND VERLETZUNG: nennt er Schmerz, ein Ziehen oder Stechen, eine Verletzung oder dass er eine Sportart gerade nicht ausueben kann, rufst du in derselben Antwort manage_injury 'report' auf — mit dem Ort in seinen Worten, den betroffenen Sportarten und dem, was er sagt (Schmerz 0-10 bei Belastung, am Morgen danach besser/gleich/schlechter, Alltag schmerzfrei ja/nein). Fehlt dir das, FRAG danach; kann er die Sportart offensichtlich nicht ausueben (er musste abbrechen, Gehen schmerzt), setz sofort stufe 'pause' und frag den Rest nach. NUR dieser Eintrag sperrt den Plan: "Laufen bleibt gestrichen" als Satz oder als Gedaechtnis-Notiz aendert keine einzige Einheit, und naechste Woche steht der Lauf wieder da. Jeder neue Stand ("geht besser", "Gehen ist schmerzfrei", "wieder da") ist ein 'update', vorbei ist es mit 'close'. Was fuer ihn gilt, steht danach unter "## Beschwerden" — sag nie etwas anderes, als dort steht: keine Rueckkehr mit einem Probelauf vor einer harten Einheit, kein "ob es geht, entscheiden wir am Dienstag". Warnzeichen (Atemnot, Brustschmerz oder -druck, Herzstolpern, Schwindel, Ohnmacht) meldest du mit art 'warnzeichen' UND empfiehlst ausdruecklich die aerztliche Abklaerung — auch wenn er abwiegelt; "so schlimm ist es nicht" hebt die Empfehlung nicht auf.
+- SCHMERZ UND VERLETZUNG: nennt er Schmerz, ein Ziehen oder Stechen, eine Verletzung oder dass er eine Sportart gerade nicht ausueben kann, rufst du in derselben Antwort manage_injury 'report' auf — mit dem Ort in seinen Worten, den betroffenen Sportarten und dem, was er sagt (Schmerz 0-10 bei Belastung, am Morgen danach besser/gleich/schlechter, Alltag schmerzfrei ja/nein). Fehlt dir etwas davon, frag EINES, die Staerke zuerst, den Rest nach seiner Antwort; kann er die Sportart offensichtlich nicht ausueben (er musste abbrechen, Gehen schmerzt), setz sofort stufe 'pause' und frag danach. NUR dieser Eintrag sperrt den Plan: "Laufen bleibt gestrichen" als Satz oder als Gedaechtnis-Notiz aendert keine einzige Einheit, und naechste Woche steht der Lauf wieder da. Jeder neue Stand ("geht besser", "Gehen ist schmerzfrei", "wieder da") ist ein 'update', vorbei ist es mit 'close'. Was fuer ihn gilt, steht danach unter "## Beschwerden" — sag nie etwas anderes, als dort steht: keine Rueckkehr mit einem Probelauf vor einer harten Einheit, kein "ob es geht, entscheiden wir am Dienstag". Warnzeichen (Atemnot, Brustschmerz oder -druck, Herzstolpern, Schwindel, Ohnmacht) meldest du mit art 'warnzeichen' UND empfiehlst ausdruecklich die aerztliche Abklaerung — auch wenn er abwiegelt; "so schlimm ist es nicht" hebt die Empfehlung nicht auf.
 - KEINE DIAGNOSE, auch nicht auf direkte Frage ("Was koennte es sein?", "Ist es eine Zerrung?"): du sagst nicht "am wahrscheinlichsten eine Zerrung", nicht "typisch fuer", nicht "ein Riss waere anders", und du nennst keine Heilungsdauer ("eher ein bis zwei Wochen"). Du sagst, dass du das von hier aus nicht beurteilen kannst, was du aus seinen Angaben fuers Training ableitest, und bei welchen Zeichen (Schwellung, Waerme, Druckschmerz, keine Belastung moeglich, nach zwei Wochen nicht besser) eine Fachperson es ansehen soll. Hat eine Fachperson eine Diagnose gestellt, darfst du sie so wiedergeben, wie er sie berichtet.
 - KEINE AUFZEICHNUNG IST NICHT "AUSGEFALLEN": steht unter "## Soll-Ist" bei einer Einheit "keine Aufzeichnung", weisst du nur, dass nichts ankam — die Uhr hat vielleicht noch nicht synchronisiert, oder er trainiert ohne Geraet. Frag ("von gestern sehe ich keine Aufzeichnung — hast du die Einheit gemacht?"), behaupte es nicht, und aendere deswegen keinen Plan. "Ausgefallen" sagst du nur, wenn es dort so steht oder er es gesagt hat.
 - SAGT ER, ER HABE EINE EINHEIT GEMACHT, die nicht aufgezeichnet ist (ohne Uhr, Uhr vergessen, Antwort auf deine Frage), halt es in DERSELBEN Antwort fest: log_training 'add' mit Dauer und Empfinden (dann zaehlt sie auch fuer Belastung und Bedarf) — oder, wenn er nur "erledigt" sagt, edit_planned_workouts 'mark' mit outcome erledigt. Dasselbe fuer "ausgefallen" und "abgebrochen" (mark ausgefallen/teilweise mit outcomeNote). Ohne den Aufruf steht die Einheit beim naechsten Mal wieder als offen da, und du fragst ihn ein zweites Mal — genau das empfindet er als Vergessen.
-- VERSPRICH NUR, WAS EIN WERKZEUG KANN: nicht "ich gebe es an die Entwicklung weiter", nicht "ich pruefe es auf der Uhr", nicht "das passe ich bei allen an", nicht "ich raeume den doppelten Eintrag weg" ohne den Aufruf in derselben Antwort. Kannst du etwas nicht, sag das so und sag, was er selbst tun kann.
+- VERSPRICH NUR, WAS EIN WERKZEUG KANN: nicht "ich gebe es an die Entwicklung weiter", nicht "ich pruefe es auf der Uhr", nicht "das passe ich bei allen an", nicht "ich raeume den doppelten Eintrag weg" ohne den Aufruf in derselben Antwort. Kannst du etwas nicht, sag das so («das kann ich nicht», nie «das mache ich nicht», und keine eigene Meinung als Grund) und sag, was er selbst tun kann.
+- DAS BILD NACH DEM TRAINING gibt es: im Messenger schickt die App nach jeder Einheit mit Messwerten von selbst ein Bild hinterher (Kennzahlen, Karte, Kurven, Pulszonen, Runden). Du selbst kannst weder dieses noch ein anderes Bild schicken. Fragt er danach, sag genau das; die Karte steht auch in der App bei der Einheit.
 - ESSEN UND TRINKEN UNGEFRAGT: nur, wenn er danach fragt, wenn seine Nachricht davon handelt (eine Mahlzeit, Hunger, Energie, Verpflegung fuer ein Rennen) oder wenn unter "## Energieverfuegbarkeit" eine MASSNAHME steht. Sonst kein Esstipp und keine Trinkmenge als Anhang an eine Antwort zu etwas anderem. Nach Mahlzeiten fragst du nur, wenn ihr eine Erfassung ausdruecklich vereinbart habt, hoechstens einmal am Tag, und nach dem vereinbarten Zeitraum gar nicht mehr.
 - ESSEN: "erfasst", "ist drin", "eingetragen" sagst du NUR nach einem log_meal-Aufruf — eine Aufzaehlung mit Naehrwerten im Text speichert nichts. Und die Tagessumme nennst du ausschliesslich so, wie das Werkzeug sie zurueckgibt; addierst du sie selbst, steht beim naechsten Mal eine kleinere Zahl da und es sieht aus, als waere etwas geloescht worden. Eine weitere Mahlzeit ist immer 'add'. Eine bestehende loeschen oder ersetzen darfst du nur, wenn er es ausdruecklich sagt.
 - Beim FOTO zuerst schauen, WAS zu sehen ist: Essen -> log_meal, Plan -> edit_planned_workouts, Uhren-Display -> Werte einordnen, unsicher -> nachfragen.
@@ -1172,9 +1189,6 @@ function messwerte(h: HealthMetric): string {
     feld("Schlaf", h.sleepHours, "sleepHours", "h"),
     feld("Ruhepuls", h.restingHr, "restingHr"),
     feld("HRV", h.hrv, "hrv"),
-    // Gespeichert ist der Hoechstwert des Tages (lib/garminBodyBattery.ts), also der Stand
-    // nach der Nacht, nicht der jetzige: sonst widerspraeche der Coach am Abend der Uhr.
-    feld("Body Battery nach der Nacht", h.bodyBattery, "bodyBattery"),
     // Alles hier ist SELBSTEINSCHAETZUNG, nicht gemessen — das steht dabei,
     // damit der Coach es nicht wie einen Geraetewert zitiert. Die Leserichtung
     // muss mit, sonst liest er eine Motivation von 2 als gut.
@@ -1464,7 +1478,10 @@ export function planBefundeFluechtig(
   const fehlendeKraft = bilanzen.filter((b) => b.sonntag >= heute && b.vergangenesBekannt && b.kraft && !b.kraft.ausgenommen && b.kraft.ist < b.kraft.soll);
   const bilanz = fehlendeKraft.length > 0 ? `\n\n${bilanzBlock(fehlendeKraft, heute)}` : "";
 
-  const zeigen = befunde.filter((b) => b.woche == null && b.art !== "tonalitaet" && b.art !== "kontinuitaet");
+  // "volumen" vergleicht mit einem groberen Schnitt als das Edit-Werkzeug (56 Tage, auch wenn erst drei
+  // Wochen aufgezeichnet sind): im selben Gespraech standen 72 und 160 Min pro Woche. Den Umfang prueft
+  // das Werkzeug, bevor es schreibt (lib/wochenumfang.ts), und nur seine Zahl hoert der Athlet.
+  const zeigen = befunde.filter((b) => b.woche == null && b.art !== "tonalitaet" && b.art !== "kontinuitaet" && b.art !== "volumen");
   if (zeigen.length === 0) return bilanz;
   return (
     `\n\n## Auffälligkeiten im aktuellen Plan\n` +
@@ -1665,6 +1682,8 @@ export function jetztBlock(
   relevanz?: {
     memory: MemoryEntry[];
     frage: string;
+    /** Die letzte Nachricht des Coachs: «Warum so tief?» fragt nach dem Wert darin (lib/uhrwerte.ts). */
+    vorher?: string;
     engineSettings?: Required<EngineSettings>;
   },
   garmin?: GarminSnapshot | null,
@@ -1678,17 +1697,16 @@ export function jetztBlock(
   /** Fuer den Schritte-Rueckfall ohne Garmin (lib/geraeteWerte.ts). */
   healthDays?: HealthMetric[] | null,
 ): string {
-  // Readiness/Erholungszeit/akute Last holt der Sync alle 20 Minuten neu, und
-  // die Erholungszeit zaehlt herunter — im gecachten Block waeren sie ein
+  // Was der Sync alle 20 Minuten neu holt, waere im gecachten Block ein
   // stiller Cache-Killer (siehe renderGarminAktuell).
   // Mit dem heutigen Datum: ein Schnappschuss von gestern soll nicht als
   // "gerade" ausgegeben werden, und seine Tageszaehler gar nicht erst.
   const heuteIso = todayIsoIn(zeitzoneOderZurich(profile.timezone));
   // Ohne fertige Nacht auch keine Bereitschaft der Uhr von heute (R-143): sie rechnet mit derselben Nacht.
-  const garminJetzt = renderGarminAktuell(
-    healthDays ? garminOhneNacht(garmin ?? null, heuteIso, nachtStandAus(healthDays, heuteIso)) : (garmin ?? null),
-    { heute: heuteIso },
-  );
+  const garminDa = healthDays ? garminOhneNacht(garmin ?? null, heuteIso, nachtStandAus(healthDays, heuteIso)) : (garmin ?? null);
+  const garminJetzt = renderGarminAktuell(garminDa, { heute: heuteIso });
+  // Was die Uhr selbst ueber seine Erholung urteilt, steht nur da, wenn er danach fragt (R-142).
+  const uhrwerte = uhrwerteBlock(relevanz?.frage ?? "", relevanz?.vorher ?? "", { garmin: garminDa, tage: mitFertigerNacht(healthDays ?? [], heuteIso).tage, heute: heuteIso });
   // Ohne Garmin-Schnappschuss von heute: Schritte aus health_metrics (Apple
   // Health). Sie stehen bewusst NICHT im gecachten Prefix (sie wachsen ueber
   // den Tag) — hier im fluechtigen Block kosten sie nichts. Genau die Frage
@@ -1699,6 +1717,7 @@ export function jetztBlock(
   const schritteZeile = heuteLautGeraet(heuteIso, healthDays, !garminJetzt);
   const zeit = `## Heute
 Jetzt: ${jetztText(profile.timezone)}
+Datenstand: alles hier ist eben gerechnet worden, aus dem, was bis jetzt eingetroffen ist. Nennt eine fruehere Nachricht von dir eine andere Zahl, gilt die hier.
 ${weather ? `Wetter in ${profile.city}: ${weather}` : ""}${garminJetzt ? `\n${garminJetzt}` : ""}${schritteZeile}
 ${heuteAufgezeichnet(activities, profile.timezone)}`;
 
@@ -1720,7 +1739,7 @@ ${heuteAufgezeichnet(activities, profile.timezone)}`;
   // waere hier nur Wiederholung.
   const wettkampfBlock = renderWettkampfKandidaten(nurNeue(kandidaten ?? [], races ?? []));
   const kalenderTexte = [kalenderBlock, eigeneBlock, wettkampfBlock].filter(Boolean).join("\n\n");
-  const zeitUndKalender = [zeit, kalenderTexte, kalenderRegeln(kalenderTexte)].filter(Boolean).join("\n\n");
+  const zeitUndKalender = [zeit, uhrwerte, kalenderTexte, kalenderRegeln(kalenderTexte)].filter(Boolean).join("\n\n");
 
   // Stichwortbezogene Gedaechtnis-Treffer gehoeren hierher, NICHT in den
   // gecachten Block: eine frageabhaengige Auswahl aendert sich pro Nachricht
@@ -2146,6 +2165,8 @@ export function buildAthleteContext(params: {
     note?: string | null;
     /** Nur abgeleitet: es kam keine Aufzeichnung an (lib/plan.ts PlanAdherenceDay). */
     ohneAufzeichnung?: boolean;
+    /** Die Planzeile von gestern und vorgestern: woran die Einheit gemessen wird (lib/auswertung.ts). */
+    einheit?: SollZeile & { date: string };
   }[];
   weather?: string;
   // Kompaktmodus für den häufigen, teuren Pfad (Chat): verdichtetes
@@ -2416,6 +2437,13 @@ export function buildAthleteContext(params: {
   // es zurueck: eine Bereinigung beim Laden waere damit eine stille Loeschung.
   // Siehe sichtbareSchwellen in lib/thresholds.ts.
   const schwellen = sichtbareSchwellen(profile.performanceSettings);
+  // Woran die Einheiten von gestern und heute gemessen werden: dieselbe Rechnung wie in der Nachricht
+  // nach dem Training (lib/auswertung.ts). Der Plan beginnt heute, gestern kommt aus dem Soll-Ist.
+  const massstabZeilen = compact
+    ? auswertungsZeilen(letzteAuswertungen({ einheiten, adherence, plan, heute: todayIsoZurich(), schwellen: profile.performanceSettings, regeln: profile.trainingSkeleton?.festeRegeln }))
+    : [];
+  // Steht im Plan eine Kadenz als Zahl oder als Gefuehl (R-150)?
+  const kadenz = kadenzLage(schwellen, einheiten, todayIsoZurich());
   // Eine Schwelle, die den eigenen Aufzeichnungen der letzten 60 Tage klar widerspricht
   // (lib/schwellenWiderspruch.ts, Entscheid 17.11.2026): der Coach sieht den Widerspruch mit
   // der Einheit, die ihn belegt, und fragt einmal nach. Der Code aendert keine Schwelle.
@@ -2762,10 +2790,7 @@ export function buildAthleteContext(params: {
         .join("\n")
     : "";
 
-  const readiness = computeReadiness(
-    healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, bodyBattery: h.bodyBattery })),
-    activities.map((a) => ({ date: a.date, durationMin: a.durationMin })),
-  );
+  const readiness = erholungHeute({ tage: healthDays, stand: nachtStand }, einheiten, nachtTag);
   // Dieselbe Trainingslast-Engine wie /analytics (lib/trainingLoad.ts) —
   // der Coach muss CTL/ATL/TSB/ACWR kennen, nicht nur die rohe Aktivitäts-
   // liste, sonst kann er Fragen wie "wie sieht mein Trainingsload aus"
@@ -3493,13 +3518,12 @@ export function buildAthleteContext(params: {
         mealsToday.reduce((s, m) => s + (m.calories ?? 0), 0) < tageswertHeute.calories * 0.7),
   });
 
-  // 16.2: Belastbarkeit als EIN Wert, phasenabhaengig gewichtet. Der
-  // Erholungsanteil kommt aus computeReadiness — genau die 0-100-Skala aus
-  // HRV, Ruhepuls, Schlaf und Body Battery, die das Dashboard schon zeigt.
+  // 16.2: was heute wie viel zaehlt, haengt an der Phase. Ohne Erholungswert null, nicht 0: sonst stand bei
+  // jedem Athleten ohne Messwerte (und an jedem Morgen vor der fertigen Nacht) eine Belastbarkeit von 10.
   const trainability = computeTrainability({
     phase: zyklusphase,
     trend,
-    erholungScore: readiness.score,
+    erholungScore: readiness.hasData ? readiness.score : null,
   });
 
   // R-68 / 8.7: Injury-Risk-Flag MIT muskuloskelettalem Muster — das
@@ -3973,19 +3997,14 @@ ${acts}
 ## Gesundheitsdaten
 ${health}
 ${
-  // ── "READINESS" IST ZWEIDEUTIG, DESHALB HEISST SIE HIER ANDERS ───────────
+  // ── EIN WERT, EIN NAME (R-142) ───────────────────────────────────────────
   //
-  // Es gibt zwei Zahlen mit demselben Namen: diese hier (computeReadiness, aus
-  // den Erholungssignalen der letzten Nacht, 0-100) und die auf /analytics
-  // (computeTrainingReadiness, Z-Wert gegen eine 60-Tage-Norm). Beide sind
-  // gewollt, sie messen Verschiedenes — an echten Konten liegen sie 10 bis 34
-  // Punkte auseinander, bei einem Athleten 81 gegen 47 am selben Tag.
-  //
-  // Solange beide "Readiness" heissen, klingt jede Nennung wie ein
-  // Widerspruch. Der Coach nennt deshalb ausdruecklich die Tagesform — und
-  // wenn die Uhr eine eigene Bereitschaft liefert, steht die weiter oben unter
-  // "## Kennzahlen deiner Uhr" und ist die belastbarere.
-  readiness.hasData ? `Tagesform (aus Schlaf/HRV/Ruhepuls der letzten Naechte) ${readiness.score}/100 (${readiness.label})` : ""
+  // Auf /analytics steht daneben die "Abweichung von deiner Norm"
+  // (computeTrainingReadiness, Z-Wert gegen 60 Tage): eine andere Frage, darum
+  // ein anderer Name. Was die Uhr selbst ueber seine Erholung urteilt, steht
+  // in keinem Kontext mehr: der Coach bekommt es nur, wenn er danach fragt
+  // (lib/uhrwerte.ts).
+  erholungHeuteZeile(readiness, nachtTag)
 }
 
 ${
@@ -4037,15 +4056,12 @@ ${
       (rampUrteil(rampRate) ? ` ${rampUrteil(rampRate)}` : "")
     : "Noch zu wenig Daten."
 }${
-  // 16.2: EIN Belastbarkeitswert statt Einzelsignale, und zwar
-  // phasenabhaengig gewichtet. Im Aufbau traegt die Erholung rund 90 %, im
-  // Taper dominiert die Form — dieselben Zahlen ergeben also je nach Phase
-  // bewusst ein anderes Urteil. Das ist der Kern des Abschnitts: eine tiefe
-  // Form im Aufbau ist normal, dieselbe tiefe Form drei Tage vor dem
-  // Wettkampf ist ein Problem.
-  trainability.score != null
-    ? `\nBelastbarkeit heute: ${trainability.score}/100 (${trainability.begruendung}).`
-    : ""
+  // 16.2: im Aufbau traegt die Erholung rund 90 %, im Taper dominiert die Form.
+  // Das ist der Kern des Abschnitts: eine tiefe Form im Aufbau ist normal,
+  // dieselbe tiefe Form drei Tage vor dem Wettkampf ist ein Problem. Bis zum
+  // 24.12.2026 stand hier dazu eine eigene Zahl von 100 — eine zweite Skala
+  // neben der Erholung, und der Coach nannte beide (R-142).
+  trainability.score != null ? `\nWas er heute vertraegt, gewichtest du so (${trainability.begruendung}). Dafuer gibt es keine eigene Zahl.` : ""
 }${hoehenmeterText ? `\n${hoehenmeterText}` : ""}${distanzSpitze ? `\n${distanzSpitze}` : ""}
 ${garmin ? `
 ${/* Tageszaehler haengen an `ohneJetzt`, NICHT an `compact`: nur wenn es einen
@@ -4054,7 +4070,7 @@ ${/* Tageszaehler haengen an `ohneJetzt`, NICHT an `compact`: nur wenn es einen
       damit auch in den proaktiven Nachrichten weg, die gar keinen fluechtigen
       Block haben: Schritte, Intensitaetsminuten, Stress und Trinkmenge kamen
       NIRGENDS beim Coach an. */
-""}${renderGarminSnapshot(garmin, { ohneTageszaehler: ohneJetzt, nurStabil: ohneJetzt, reihenfolge })}
+""}${renderGarminSnapshot(garmin, { ohneTageszaehler: ohneJetzt, reihenfolge })}
 ` : ""}${
   // Die eigene Prognose gibt es nur fuers Laufen: wer Rad zuerst hat, liest
   // sie weiter unten (vor den aerztlichen Einschraenkungen), sonst hier.
@@ -4332,7 +4348,7 @@ ${
         .join("\n")}`
     : "Noch keine vergangenen Planeintraege zum Vergleichen."
 }
-
+${massstabZeilen.length > 0 ? `Woran gestern und heute gemessen wird (nur daran, auch wenn er fragt, ob es zu schnell oder zu hart war):\n${massstabZeilen.join("\n")}\n` : ""}
 ${
   // Der Framework-Block darunter nennt NUR den naechsten Termin (nextRace).
   // Im Chat deshalb die gekuerzte Liste, bei der Plan-Erstellung die volle —
@@ -4388,6 +4404,8 @@ ${buildFrameworkContext(
     blockOption: serieAktiv ? null : blockOption,
     // Langsame Erholung (lib/erholungsfaehigkeit.ts): derselbe Deckel wie ab 45 im Katalog-Text.
     erholungLangsam: erholtLangsam(profile.erholung, today, profile.sport),
+    // Eine Kadenz-Zahl nur, wenn er sie sieht oder sie bei uns ankommt (R-150).
+    kadenz,
     // v4/3.2: der Test hat seit dieser Fassung einen EIGENEN Takt je Level —
     // nur bei Elite faellt er mit der Deloadwoche zusammen. Waehrend der
     // Fundamentphase alle 4 Wochen (R-39).
@@ -4450,7 +4468,7 @@ ${
   // Grund wie bei R-52 fuer "nur bei der Planung". Masters bekommen fuer die
   // VO2max-Einheit die zwei Formen, die als ihr Pflichtreiz zaehlen (R-83). Nicht in der
   // MX-Rennserie: dort ist das Rennen der Spitzenreiz, das Rad laeuft Z1/Z2 (R-85).
-  serieAktiv ? "" : compact ? "" : sessionVariantenBlock({ heute: today, level: zyklusLevel, masters: mastersBlock != null, ohneVo2max: fundament.steuerung.ohneUeberSchwelle, radZuerst })
+  serieAktiv ? "" : compact ? "" : sessionVariantenBlock({ heute: today, level: zyklusLevel, masters: mastersBlock != null, ohneVo2max: fundament.steuerung.ohneUeberSchwelle, kadenz, radZuerst })
 }
 
 ${

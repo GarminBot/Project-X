@@ -49,11 +49,11 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     gruppe: "Plan",
     name: "edit_planned_workouts",
     wofuer:
-      "Schreibt einzelne Tage im Trainingsplan sofort in die Datenbank. Aktionen pro Operation: set (Tag belegen), clear (Tag leeren), mark (einen Tag als erledigt/ausgefallen/teilweise/offen bewerten), pin (eine bestehende Einheit festhalten, damit keine Neuplanung sie ändert), unpin (eine frühere Vereinbarung wieder freigeben). Beliebig viele Operationen in einem Aufruf.",
+      "Schreibt einzelne Tage im Trainingsplan sofort in die Datenbank. Aktionen pro Operation: move (Einheit auf anderen Tag, andere Tageszeit oder Uhrzeit legen), swap (zwei Tage oder zwei Einheiten tauschen, Inhalt unverändert), edit (nur die genannten Felder einer Einheit ändern), set (Tag mit einer anderen Einheit belegen), clear (Tag leeren), mark (einen Tag als erledigt/ausgefallen/teilweise/offen bewerten), pin (eine bestehende Einheit festhalten, damit keine Neuplanung sie ändert), unpin (eine frühere Vereinbarung wieder freigeben). Beliebig viele Operationen in einem Aufruf.",
     wann:
-      "Der Athlet ändert bestimmte Tage: \"verschieb den Longrun auf Sonntag\", \"Dienstag habe ich ein Match\", \"streich das Training morgen\", \"jeden Mittwoch Social Ride\", oder er meldet nachträglich \"den Lauf gestern habe ich nicht gemacht\".",
+      "Der Athlet ändert bestimmte Tage: \"verschieb den Longrun auf Sonntag\", \"tausch Dienstag und Donnerstag\", \"mach die Schwelle nach Tempo\", \"Dienstag habe ich ein Match\", \"streich das Training morgen\", \"jeden Mittwoch Social Ride\", oder er meldet nachträglich \"den Lauf gestern habe ich nicht gemacht\".",
     achtung:
-      "set/clear sind für Tage VOR heute gesperrt, mark für Tage NACH heute. 'set' braucht title und detail, sonst wird die Operation übersprungen. Eine Wiederholung gilt nur mit jedeWoche=true dauerhaft, sonst ist sie nach dem Planungsfenster weg. 'vereinbart' nur setzen, wenn der Athlet genau diesen Tag ausdrücklich so wollte — der Tag ist danach gegen Neuplanung geschützt. Für die Uhr reicht watchEligible plus watchSport; eine Schrittfolge lässt sich hier NICHT mitgeben, sie entsteht beim Push.",
+      "Nur ändern, was er verlangt hat: eine Folge an einem anderen Tag nennst du ihm und wartest auf sein Ja. Alles ausser mark ist für Tage VOR heute gesperrt, mark für Tage NACH heute. 'set' braucht title und detail, sonst wird die Operation übersprungen. Eine Wiederholung gilt nur mit jedeWoche=true dauerhaft, sonst ist sie nach dem Planungsfenster weg. 'vereinbart' nur setzen, wenn der Athlet genau diesen Tag ausdrücklich so wollte — der Tag ist danach gegen Neuplanung geschützt. Für die Uhr reicht watchEligible plus watchSport; eine Schrittfolge lässt sich hier NICHT mitgeben, sie entsteht beim Push.",
   },
   {
     gruppe: "Plan",
@@ -259,21 +259,21 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     gruppe: "Live-Abruf",
     name: "get_live_garmin_data",
     wofuer:
-      "Liest rein lesend direkt bei Garmin, gesteuert über genau eine category: training_status (Garmins Urteil, VO2max, akute Last), readiness, race_predictions, thresholds, records, sleep (Dauer und Phasen), hrv, resting_heart_rate (mit days der Verlauf statt eines Tageswerts), stress, body_battery, activity_zones (Minuten je Pulszone), activity_splits (jede Runde mit Tempo, Puls, Frequenz und Laufdynamik), activity_stream (dieselben Werte im Verlauf der Einheit), activity_extra (alle Messwerte einer Einheit, mit Vergleich zu ähnlich schnellen), recent_activities, day_detail, progress (Umfang und Entwicklung der Messwerte), history (blätternd, reicht hinter das 90-Tage-Sync-Fenster), nutrition_log, blood_pressure, garmin_plan, profile_settings, all (Status, Readiness, Prognosen, Schwellen, Rekorde zusammen). Weitere Felder: date, days, activityId, start, objectId.",
+      "Liest rein lesend direkt bei Garmin, gesteuert über genau eine category: training_status (VO2max, auf seine Frage Garmins Urteil und akute Last), readiness und body_battery (nur auf seine Frage), race_predictions, thresholds, records, sleep (Dauer und Phasen), hrv, resting_heart_rate (mit days der Verlauf statt eines Tageswerts), stress, activity_zones (Minuten je Pulszone), activity_splits (jede Runde mit Tempo, Puls, Frequenz und Laufdynamik), activity_stream (dieselben Werte im Verlauf der Einheit), activity_extra (alle Messwerte einer Einheit, mit Vergleich zu ähnlich schnellen), recent_activities, day_detail, progress (Umfang und Entwicklung der Messwerte), history (blätternd, reicht hinter das 90-Tage-Sync-Fenster), nutrition_log, blood_pressure, garmin_plan, profile_settings, all (Kennzahlen, Prognosen, Schwellen, Rekorde zusammen). Weitere Felder: date, days, activityId, start, objectId.",
     wann:
       "Eine Frage nach etwas Aktuellem oder Detailliertem von der Uhr, das nicht im Kontext steht: \"wie war mein Schlaf heute Nacht\", \"was sagt Garmin zu meiner Readiness\", \"hab ich die 6x800m getroffen\" (activity_splits), \"wie war meine Schrittfrequenz am Sonntag\" (activity_extra mit date), \"wurde ich hinten raus langsamer\" (activity_stream), \"hat sich mein Bodenkontakt verbessert\" (progress mit days), \"was liegt am Freitag auf meiner Uhr\", \"wie lief mein Aufbau letztes Jahr\". Auch von dir aus, wenn deine Antwort sonst geraten wäre.",
     achtung:
-      "Rein lesend — schreibt bei Garmin nichts, dafür ist push_workout_to_watch da. Braucht eine verbundene Garmin-Uhr. Nicht bei jeder Nachricht aufrufen, sondern wenn der Wert die Antwort trägt. Die Kennzahl-Kategorien lesen einen Schnappschuss, 'all' holt frisch. Bei den activity_*-Kategorien wird ohne activityId und date die letzte Einheit genommen. 'history' blättert in Zwanzigerschritten über start. garmin_plan braucht date für \"was steht am Freitag\" — ohne date kommt nur die Workout-Bibliothek ohne Termine. Fehlt ein Wert, liegt das oft am Gerät und nicht an einem Fehler.",
+      "Rein lesend — schreibt bei Garmin nichts, dafür ist push_workout_to_watch da. Braucht eine verbundene Garmin-Uhr. Nicht bei jeder Nachricht aufrufen, sondern wenn der Wert die Antwort trägt. Die Kennzahl-Kategorien lesen einen Schnappschuss, 'all' holt frisch. Bei den activity_*-Kategorien wird ohne activityId und date die letzte Einheit genommen. 'history' blättert in Zwanzigerschritten über start. garmin_plan braucht date für \"was steht am Freitag\" — ohne date kommt nur die Workout-Bibliothek ohne Termine. Fehlt ein Wert, liegt das oft am Gerät und nicht an einem Fehler. Was Garmin selbst über seine Erholung urteilt (Readiness, Erholungszeit, Body Battery, Trainingsstatus), gibt das Werkzeug nur heraus, wenn er danach fragt: sonst zählt seine Erholung aus dem Kontext.",
   },
   {
     gruppe: "Live-Abruf",
     name: "get_whoop_recovery",
     wofuer:
-      "WHOOP-Erholung der letzten Tage mit ihren Bestandteilen: Recovery-Score, HRV, Ruhepuls, Sauerstoffsättigung, Hauttemperatur.",
+      "Messwerte der letzten Nächte von WHOOP: HRV, Ruhepuls, Sauerstoffsättigung, Hauttemperatur, auf seine Frage auch der Recovery-Score.",
     wann:
-      "Der Athlet fühlt sich krank oder angeschlagen, oder fragt, warum sein Erholungswert niedrig ist.",
+      "Der Athlet fühlt sich krank oder angeschlagen, oder fragt nach seinem Recovery-Wert bei WHOOP.",
     achtung:
-      "Score und HRV stehen schon im Kontext — der Mehrwert sind SpO2 und Hauttemperatur. Nur gewertete Tage der letzten 7, höchstens 5 Einträge. Keine Parameter.",
+      "HRV und Ruhepuls stehen schon im Kontext — der Mehrwert sind SpO2 und Hauttemperatur. Den Recovery-Score gibt es nur auf seine Frage, und er begründet keine Planänderung. Nur gewertete Tage der letzten 7, höchstens 5 Einträge. Keine Parameter.",
   },
   {
     gruppe: "Live-Abruf",
@@ -289,11 +289,11 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     gruppe: "Live-Abruf",
     name: "get_oura_readiness",
     wofuer:
-      "Ouras Readiness der letzten Tage samt Temperaturabweichung und den vier schwächsten Bestandteilen (Körpertemperatur, HRV-Balance, Erholungsindex, Vortagsbelastung).",
+      "Die Abweichung der Körpertemperatur von Oura, auf seine Frage auch Ouras Readiness mit den vier schwächsten Bestandteilen (HRV-Balance, Erholungsindex, Vortagsbelastung).",
     wann:
-      "Der Athlet fragt, WARUM seine Readiness niedrig ist, nicht nur wie hoch sie ist.",
+      "Verdacht auf einen Infekt, oder der Athlet fragt nach seiner Readiness bei Oura oder warum sie niedrig ist.",
     achtung:
-      "Der blosse Score steht bereits im Kontext, der Abruf lohnt nur für die Begründung. Höchstens 5 Tage aus den letzten 7. Keine Parameter.",
+      "Die Readiness gibt es nur auf seine Frage, und sie begründet keine Planänderung. Höchstens 5 Tage aus den letzten 7. Keine Parameter.",
   },
   {
     gruppe: "Live-Abruf",
@@ -319,11 +319,11 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     gruppe: "Live-Abruf",
     name: "get_polar_recharge",
     wofuer:
-      "Polars Nightly Recharge im Detail: Status 1-6 im Klartext, ANS-Ladung, nächtlicher Puls, HRV, Atemfrequenz.",
+      "Nächtlicher Puls, HRV und Atemfrequenz von Polar, auf seine Frage auch Nightly Recharge (Status 1-6 im Klartext, ANS-Ladung).",
     wann:
-      "Frage nach der nächtlichen Erholung oder dem Nervensystem-Zustand laut Polar.",
+      "Verdacht auf einen Infekt, oder der Athlet fragt nach Nightly Recharge oder der ANS-Ladung.",
     achtung:
-      "Schlaf und HRV stehen schon im Kontext — der Mehrwert sind ANS-Ladung und Atemfrequenz. Höchstens 5 Nächte. Keine Parameter.",
+      "Schlaf und HRV stehen schon im Kontext — der Mehrwert ist die Atemfrequenz. Nightly Recharge gibt es nur auf seine Frage, und es begründet keine Planänderung. Höchstens 5 Nächte. Keine Parameter.",
   },
   {
     gruppe: "Live-Abruf",

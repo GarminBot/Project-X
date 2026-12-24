@@ -39,14 +39,15 @@ function tageslastSatz(s: { lthrRun?: number; lthrRide?: number } | null | undef
 
 export const ERKLAERUNG = {
   // ── Dashboard ────────────────────────────────────────────────────────────
-  tagesform(p: { signale: number }): ErklaerungText {
+  erholung(p: { signale: number }): ErklaerungText {
     return {
-      titel: "Tagesform, berechnet",
+      titel: "Erholung, berechnet",
       text:
-        "Vier Signale der letzten Nacht, gewichtet: HRV 35 %, Schlaf 25 %, Body Battery 25 %, Ruhepuls 15 %. HRV und Ruhepuls werden mit dem Schnitt deiner Vortage der letzten 7 Tage verglichen (mindestens 3 Vortage, beim Ruhepuls nur dieselbe Messmethode); Schlaf zählt gegen 8 Stunden; Body Battery geht roh ein.\n\n" +
+        "Vier Signale der letzten Nacht, gewichtet: HRV 35 %, Schlaf 25 %, Body Battery 25 %, Ruhepuls 15 %. HRV und Ruhepuls werden mit dem Schnitt der sechs Tage davor verglichen (mindestens 3, beim Ruhepuls nur dieselbe Messmethode); Schlaf zählt gegen 8 Stunden; Body Battery geht roh ein.\n\n" +
         `Fehlt ein Signal, wird es herausgerechnet — der Wert wird dann zur Mitte (65) hin gedämpft, damit ein einzelner Messwert nicht alles trägt. Heute tragen ${p.signale} von 4 Signalen.\n\n` +
-        "Abzüge: bis 15 Punkte für die Trainingsminuten von gestern (Minuten ÷ 6), und 15 Punkte, wenn die HRV drei Tage in Folge fällt. Trainingslast, Schritte, Stress und der Plan fliessen nicht ein.",
-      quelle: "lib/readiness.ts · computeReadiness",
+        "Abzüge: bis 15 Punkte für die Trainingsminuten von gestern (Minuten ÷ 6), und 15 Punkte, wenn die HRV drei Tage in Folge fällt. Trainingslast, Schritte, Stress und der Plan fliessen nicht ein.\n\n" +
+        "Dieselbe Zahl nennt dein Coach im Chat und im Morgenbericht, und nur auf sie stützt er sich. Deine Uhr rechnet ihre Bereitschaft nach einer eigenen Formel, darum können beide auseinanderliegen.",
+      quelle: "lib/readiness.ts · erholungHeute, computeReadiness",
     };
   },
   loadRatio(p: { schwellen?: { lthrRun?: number; lthrRide?: number } | null; radZuerst?: boolean }): ErklaerungText {

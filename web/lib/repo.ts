@@ -43,7 +43,12 @@ import { fuerAthleten, pruefeAusgabe } from "./ausgabeFilter";
 import { ohneDokumentVerweise } from "./internesWissen";
 import { STRAVA_QUELLE, stravaAb } from "./stravaGrenze";
 import { nurAusfuehrung } from "./nurAusfuehrung";
+import { mitKontrolle } from "./fuehrendeVorgabe";
 import { imPlanProtokoll } from "./planProtokoll";
+import { kadenzAlsGefuehl, nenntKadenz, schritteOhneKadenz, uhrNenntKadenz } from "./kadenz";
+import { kadenzLage, type KadenzLage } from "./messbar";
+import { sportFamilie } from "./sportFamilie";
+import { STARTWERTE } from "./startwerte";
 import type { Beschwerde, ErholungEintrag, FundamentEintrag, GarminRunde, GarminZonenMinuten, Leistungskurve, MorgenCheck, MxMessung, SportwechselEreignis, VerfuegbarkeitEintrag } from "@/db/schema";
 import type { ReizDatenZeile } from "./reiz";
 import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
@@ -2523,18 +2528,12 @@ export async function getZyklusMarker(userId: string): Promise<ZyklusMarker | nu
   );
 }
 
-export async function getHealthMetrics(
-  userId: string,
-  days = 7,
-  source?: string,
-  order?: string[],
-  sicht: SichtOpts = {},
-): Promise<HealthTag[]> {
+/** Die Quellen seiner Gesundheitstage, die beste zuerst. Eine gewaehlte Quelle gilt allein (plus Handeintraege). */
+async function gesundheitsKette(userId: string, source?: string, order?: string[]): Promise<string[]> {
   const [vorhandene, reihenfolge] = await Promise.all([
     getHealthMetricSources(userId),
     order ? Promise.resolve(order) : getSourceOrder(userId),
   ]);
-
   const geraete =
     source != null
       ? source === MANUAL_SOURCE
@@ -2545,7 +2544,50 @@ export async function getHealthMetrics(
           (q) => q,
           reihenfolge,
         );
-  const kette = mitManuell(geraete);
+  return mitManuell(geraete);
+}
+
+/** Was `getErholungsTage` nicht laedt. */
+const OHNE_REST = { sleepDetail: null, weightKg: null, stressScore: null, steps: null, vo2max: null, menstrualFlow: null, morgenCheck: null } as const;
+
+/**
+ * Die Tage, aus denen seine Erholung gerechnet wird (lib/erholungLaden.ts): dieselbe Kette und dieselbe
+ * Zusammenfuehrung wie `getHealthMetrics`, aber nur die Spalten, die zaehlen. Eine Seite, die den Kontext
+ * nicht laedt, braucht trotzdem gleich viele Tage wie der Chat: aus einer Woche laesst sich seine gewohnte
+ * Nacht nicht ablesen, und dann steht dort eine andere Zahl (R-142).
+ */
+export async function getErholungsTage(userId: string, days: number, order?: string[], sicht: SichtOpts = {}) {
+  const kette = await gesundheitsKette(userId, undefined, order);
+  const h = healthMetrics;
+  const rows = await db
+    .select({
+      date: h.date,
+      source: h.source,
+      sleepHours: h.sleepHours,
+      sleepStatus: h.sleepStatus,
+      sleepEndAt: h.sleepEndAt,
+      restingHr: h.restingHr,
+      restingHrMethod: h.restingHrMethod,
+      hrv: h.hrv,
+      bodyBattery: h.bodyBattery,
+      // Traegt seine Meldung, dass die Uhr daneben lag (lib/nachtLage.ts).
+      tagesDetail: h.tagesDetail,
+    })
+    .from(h)
+    .where(and(eq(h.userId, userId), inArray(h.source, kette), sicht.bis ? lte(h.date, sicht.bis) : undefined))
+    .orderBy(desc(h.date), asc(h.source))
+    .limit(days * kette.length);
+  return fuehreGesundheitsTageZusammen(rows.map((r) => ({ ...OHNE_REST, ...r })), kette, days);
+}
+
+export async function getHealthMetrics(
+  userId: string,
+  days = 7,
+  source?: string,
+  order?: string[],
+  sicht: SichtOpts = {},
+): Promise<HealthTag[]> {
+  const kette = await gesundheitsKette(userId, source, order);
 
   // EINE Abfrage statt einer pro Quelle. Die Obergrenze ist exakt: pro Datum
   // kann es höchstens eine Zeile je Quelle geben (Unique-Key), also decken
@@ -4031,6 +4073,14 @@ export async function deletePlannedWorkoutByDate(userId: string, date: string, s
   );
 }
 
+/** Genau diese Zeilen streichen — nach Tag und Tageshaelfte ginge eine doppelte Nachbarzeile mit. */
+export async function deletePlannedWorkoutsById(userId: string, ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await imPlanProtokoll(userId, OHNE_VORGANG("Einheit gestrichen"), () =>
+    db.delete(plannedWorkouts).where(and(eq(plannedWorkouts.userId, userId), inArray(plannedWorkouts.id, [...ids]))),
+  );
+}
+
 /**
  * Wer den Plan schreibt, ohne einen Vorgang zu oeffnen (lib/planProtokoll.ts mitPlanProtokoll),
  * steht trotzdem im Protokoll — und der Athlet erfaehrt davon.
@@ -4065,6 +4115,12 @@ export async function markPlannedWorkoutOutcome(
     .returning({ id: plannedWorkouts.id });
   return rows.length > 0;
 }
+
+/**
+ * «Heute ausgefallen, hol sie morgen nach»: am neuen Tag steht sie wieder offen da. Mit der alten
+ * Rueckmeldung galt sie dort als ausgefallen, und die naechste Aenderung haette sie ueberschrieben.
+ */
+const OHNE_RUECKMELDUNG = { outcome: null, outcomeNote: null };
 
 /**
  * Verschiebt eine BESTEHENDE Einheit — anderes Datum, anderer Tagesabschnitt,
@@ -4109,7 +4165,7 @@ export async function verschiebePlannedWorkout(
       // undefined = Uhrzeit nicht erwaehnt, bleibt stehen. null = ausdruecklich
       // geloescht ("nimm die feste Zeit wieder raus").
       ...(ziel.startTime !== undefined ? { startTime: ziel.startTime } : {}),
-      ...(datumWechsel ? { watchStatus: "pending_approval" as const, watchPushError: null } : {}),
+      ...(datumWechsel ? { watchStatus: "pending_approval" as const, watchPushError: null, ...OHNE_RUECKMELDUNG } : {}),
       // Eine verschobene Einheit, die der Athlet so wollte, ueberlebt jede Neuplanung.
       ...(ziel.vereinbart ? { pinned: true } : {}),
     })
@@ -4128,6 +4184,39 @@ export async function verschiebePlannedWorkout(
     for (const r of rows) await markiereZieleVeraltet(r.id, neuesDatum);
   }
   return rows.length > 0;
+}
+
+/**
+ * Mehrere bestehende Einheiten wechseln ihren Platz, alle oder keine (R-148): der Tausch zweier
+ * Tage (lib/planTausch.ts tauschZiele). Der Inhalt bleibt unberuehrt, geaendert werden Datum,
+ * Tageshaelfte und, nur wenn die Haelfte wechselt, die Uhrzeit. In EINER Transaktion: ein halber
+ * Tausch waere ein Tag mit beiden Einheiten und einer ohne. Fehlt eine Zeile inzwischen, wirft es
+ * und nichts ist geschrieben. Die Uhr wie beim Verschieben: IDs bleiben, der Status faellt zurueck.
+ */
+export async function tauschePlannedWorkouts(
+  userId: string,
+  ziele: readonly { id: string; vonDate: string; date: string; slot: string; startTime?: string | null; vereinbart: boolean }[],
+): Promise<void> {
+  await imPlanProtokoll(userId, OHNE_VORGANG("Einheiten getauscht"), () => db.transaction(async (tx) => {
+    for (const z of ziele) {
+      const rows = await tx
+        .update(plannedWorkouts)
+        .set({
+          date: z.date,
+          slot: istWorkoutSlot(z.slot) ? z.slot : "ganztags",
+          day: weekdayShortZurich(z.date),
+          ...(z.startTime !== undefined ? { startTime: z.startTime } : {}),
+          ...(z.vereinbart ? { pinned: true } : {}),
+          ...(z.date !== z.vonDate
+            ? { watchStatus: sql`case when ${plannedWorkouts.watchEligible} then 'pending_approval' else ${plannedWorkouts.watchStatus} end`, watchPushError: null, ...OHNE_RUECKMELDUNG }
+            : {}),
+        })
+        .where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.id, z.id), eq(plannedWorkouts.date, z.vonDate)))
+        .returning({ id: plannedWorkouts.id });
+      if (rows.length === 0) throw new Error(`tauschePlannedWorkouts: Einheit ${z.id} steht nicht mehr am ${z.vonDate}`);
+    }
+  }));
+  for (const z of ziele) if (z.date !== z.vonDate || z.startTime !== undefined) await markiereZieleVeraltet(z.id, z.date);
 }
 
 // Setzt (erstellt oder überschreibt) die Einheit für EIN Datum — für
@@ -4179,6 +4268,13 @@ type PlanWerte = {
      */
     vereinbart?: boolean;
     /**
+     * Eine andere Einheit tritt an die Stelle der Zeile: was zur alten festgehalten war («ausgefallen,
+     * keine Zeit»), gilt fuer sie nicht. Bis zum 24.12.2026 stand die neue sofort als ausgefallen da.
+     */
+    andereEinheit?: boolean;
+    /** Er hat selbst eine Kadenz genannt («halt mich bei 90»): seine Zahl bleibt stehen (R-150). */
+    kadenzGenannt?: boolean;
+    /**
      * Herkunft der Zeile — im Vergleichslauf am 18.08. gemerkt, dass sie
      * fehlte: rollend erzeugte Tage waren von den urspruenglichen nicht zu
      * unterscheiden, weder im Vergleich noch im Betrieb.
@@ -4187,7 +4283,8 @@ type PlanWerte = {
 };
 
 async function schreibeEinheit(userId: string, date: string, values: PlanWerte): Promise<void> {
-  values = planTexteIntern(values);
+  const mitgeschickt = values.detail;
+  values = planTexteIntern((await mitSichtbarerKadenz(userId, [values]))[0]);
   const pinned = values.vereinbart === true;
   const slot = istWorkoutSlot(values.slot) ? values.slot : "ganztags";
   const watchPlan = values.watchPlan ?? null;
@@ -4234,7 +4331,8 @@ async function schreibeEinheit(userId: string, date: string, values: PlanWerte):
       .set({
         day: values.day,
         title: values.title,
-        detail: values.detail,
+        // Wer nur die Dauer aendert, aendert die Beschreibung nicht mit (R-148): dieselbe bleibt Wort fuer Wort.
+        detail: existing.detail === mitgeschickt ? mitgeschickt : values.detail,
         // Der Slot der ZEILE, nicht der Anfrage: beim Ganztags-Rueckfall oben
         // bleibt die Morgeneinheit eine Morgeneinheit.
         slot: existing.slot,
@@ -4280,6 +4378,7 @@ async function schreibeEinheit(userId: string, date: string, values: PlanWerte):
         // wird durch eine Routine-Aenderung nicht aufgehoben.
         ...(values.note !== undefined ? { note: values.note } : {}),
         ...(pinned ? { pinned: true } : {}),
+        ...(values.andereEinheit ? OHNE_RUECKMELDUNG : {}),
       })
       .where(eq(plannedWorkouts.id, existing.id));
     // Dieselbe Regel fuer die Fern-Ziele wie oben fuer Garmin: die neue
@@ -4336,6 +4435,50 @@ export function ohneTypKuerzel(titel: string): string {
     .trim();
 }
 
+/** Kommt seine Tritt- oder Schrittfrequenz an (lib/messbar.ts kadenzLage)? Gelesen wird je Sportart nur der juengste Tag. */
+async function ladeKadenzLage(userId: string): Promise<KadenzLage> {
+  const heute = todayIsoZurich();
+  const [einheiten, [profil]] = await Promise.all([
+    db
+      .select({ type: activitiesTable.type, date: sql<string>`max(${activitiesTable.date})` })
+      .from(activitiesTable)
+      .where(
+        and(
+          eq(activitiesTable.userId, userId),
+          OHNE_STRAVA,
+          gte(activitiesTable.date, shiftIsoDate(heute, -STARTWERTE.messen.fensterTage)),
+          lte(activitiesTable.date, heute),
+          sql`${activitiesTable.garminDetail}->'trittfrequenz' > '0'::jsonb`,
+        ),
+      )
+      .groupBy(activitiesTable.type),
+    db.select({ einstellungen: athleteProfiles.performanceSettings }).from(athleteProfiles).where(eq(athleteProfiles.userId, userId)).limit(1),
+  ]);
+  return kadenzLage(profil?.einstellungen, einheiten.map((e) => ({ ...e, garminDetail: { trittfrequenz: 1 } })), heute);
+}
+
+/**
+ * Eine Kadenz-Zahl steht nur da, wenn sie bei ihm ankommt, sonst das Gefuehl dazu (lib/kadenz.ts, R-150).
+ * Vor `planTexteIntern`, an denselben drei Schreibwegen; gelesen wird nur, wenn ein Text eine Zahl nennt.
+ */
+async function mitSichtbarerKadenz<T extends { title: string; detail: string; watchPlan?: WatchPlan | null; kadenzGenannt?: boolean }>(userId: string, zeilen: readonly T[]): Promise<T[]> {
+  const betroffen = (z: T) => !z.kadenzGenannt && (nenntKadenz(z.detail) || uhrNenntKadenz(z.watchPlan));
+  if (!zeilen.some(betroffen)) return [...zeilen];
+  const lage = await ladeKadenzLage(userId).catch((err) => {
+    console.error(`mitSichtbarerKadenz: Messlage fuer ${userId} nicht ladbar:`, err);
+    return { rad: false, lauf: false };
+  });
+  return zeilen.map((z) => {
+    if (!betroffen(z)) return z;
+    const familie = sportFamilie(z.title, z.watchPlan?.sport);
+    const sport = familie === "rad" || familie === "lauf" ? familie : null;
+    const detail = kadenzAlsGefuehl(z.detail, lage, sport);
+    // Auch die Schritte, die der Coach gleich mitschickt: sonst staende die Zahl auf /plan und der Uhr weiter.
+    const uhrBleibt = !z.watchPlan || nenntKadenz(detail) || (sport != null && lage[sport]);
+    return { ...z, detail, ...(uhrBleibt ? {} : { watchPlan: schritteOhneKadenz(z.watchPlan!) }) };
+  });
+}
+
 /**
  * Titel, Beschreibung und Herkunftsnotiz einer Planzeile ohne Verweis auf die
  * internen Grundlagen (lib/internesWissen.ts). Sie gehen nicht nur auf /plan,
@@ -4344,13 +4487,14 @@ export function ohneTypKuerzel(titel: string): string {
  *
  * Die Beschreibung dazu nur mit der Ausfuehrung (lib/nurAusfuehrung.ts): ohne
  * Begruendung und ohne Bezug auf andere Tage, die nach der naechsten
- * Verschiebung nicht mehr stimmen (23.11.2026).
+ * Verschiebung nicht mehr stimmen (23.11.2026). Und genau eine Zielgroesse fuehrt,
+ * die zweite steht als Kontrolle da (lib/fuehrendeVorgabe.ts mitKontrolle, R-149).
  */
-function planTexteIntern<T extends { title: string; detail: string; note?: string | null }>(w: T): T {
+function planTexteIntern<T extends { title: string; detail: string; note?: string | null; watchPlan?: WatchPlan | null }>(w: T): T {
   return {
     ...w,
     title: ohneTypKuerzel(ohneDokumentVerweise(w.title)),
-    detail: nurAusfuehrung(ohneDokumentVerweise(w.detail)),
+    detail: mitKontrolle({ title: w.title, detail: nurAusfuehrung(ohneDokumentVerweise(w.detail)), watchPlan: w.watchPlan }),
     ...(typeof w.note === "string" ? { note: ohneDokumentVerweise(w.note) } : {}),
   };
 }
@@ -4381,7 +4525,8 @@ type NeueZeile = {
     startTime?: string | null;
 };
 
-async function ersetzeZeilen(userId: string, workouts: NeueZeile[], fromDate: string) {
+async function ersetzeZeilen(userId: string, neueZeilen: NeueZeile[], fromDate: string) {
+  const workouts = await mitSichtbarerKadenz(userId, neueZeilen);
   // ── VEREINBARTE TAGE UEBERLEBEN ──────────────────────────────────────────
   //
   // Vorher loeschte diese Funktion ALLES ab fromDate (= heute) und schrieb den
@@ -4490,8 +4635,9 @@ export async function saeeStandardZeilen(
   if (einzufuegen.length === 0) return 0;
 
   // Der Standardrhythmus auf leeren Tagen: im Protokoll, aber keine Nachricht wert.
+  const saat = (await mitSichtbarerKadenz(userId, einzufuegen)).map(planTexteIntern);
   await imPlanProtokoll(userId, { quelle: "planer", grund: "Standardrhythmus auf freien Tagen" }, () => db.insert(plannedWorkouts).values(
-    einzufuegen.map(planTexteIntern).map((w) => ({
+    saat.map((w) => ({
       userId,
       date: w.date,
       day: w.day,
@@ -4845,6 +4991,40 @@ export async function getPlanzeilenFuerKpi(abIso: string) {
     })
     .from(plannedWorkouts)
     .where(gte(plannedWorkouts.date, abIso));
+}
+
+/** Alles, woraus /admin/technik die Messgroessen zaehlt (lib/messgroessen.ts), fuer alle Konten zusammen. */
+export async function getZeilenFuerMessgroessen(ab: Date) {
+  const abTag = ab.toISOString().slice(0, 10);
+  const [nachrichten, berichte, naechte, einheiten] = await Promise.all([
+    db
+      .select({ userId: coachMessages.userId, role: coachMessages.role, content: coachMessages.content, createdAt: coachMessages.createdAt })
+      .from(coachMessages)
+      .where(gte(coachMessages.createdAt, ab)),
+    db
+      .select({ userId: sentNotifications.userId, schluessel: sentNotifications.dedupKey, am: sentNotifications.confirmedAt })
+      .from(sentNotifications)
+      .where(and(eq(sentNotifications.kind, "morning"), isNotNull(sentNotifications.confirmedAt), gte(sentNotifications.createdAt, ab))),
+    db
+      .select({ userId: healthMetrics.userId, date: healthMetrics.date, sleepHours: healthMetrics.sleepHours, hrv: healthMetrics.hrv, restingHr: healthMetrics.restingHr })
+      .from(healthMetrics)
+      .where(gte(healthMetrics.date, abTag)),
+    db
+      .select({
+        id: activitiesTable.id,
+        userId: activitiesTable.userId,
+        type: activitiesTable.type,
+        title: activitiesTable.title,
+        date: activitiesTable.date,
+        startedAt: activitiesTable.startedAt,
+        durationMin: activitiesTable.durationMin,
+        createdAt: activitiesTable.createdAt,
+        rpe: activitiesTable.rpe,
+      })
+      .from(activitiesTable)
+      .where(and(OHNE_STRAVA, gte(activitiesTable.date, abTag))),
+  ]);
+  return { nachrichten, berichte, naechte, einheiten };
 }
 
 // Raeumt Planzeilen auf, die aelter sind als das Rueckblickfenster - sonst
@@ -6762,6 +6942,70 @@ export async function getCoachMessages(userId: string, sinceDays = 4, maxMessage
 }
 
 /**
+ * Was das Frage-Tor braucht (lib/gespraechsStand.ts), in drei schmalen Abfragen.
+ *
+ * Vom Coach kommen nur die Absaetze mit einer Frage oder einem Marker, sonst leerer Text: die Zeile
+ * selbst muss dabei sein, weil zaehlt, ob zwischen Frage und Antwort noch etwas stand. Der Verlauf
+ * eines Monats waere sonst bis zu 130 kB je Nachricht (Egress, siehe getActivities).
+ */
+export async function ladeFrageVerlauf(userId: string, tage: number) {
+  const seit = new Date(Date.now() - tage * 86_400_000);
+  const [zeilen, einheiten, [profil]] = await Promise.all([
+    db
+      .select({
+        role: coachMessages.role,
+        content: sql<string>`case when ${coachMessages.role} = 'user' then ${coachMessages.content} else (
+          select coalesce(string_agg(a.t, chr(10) order by a.n), '') from unnest(string_to_array(${coachMessages.content}, chr(10))) with ordinality as a(t, n)
+          where strpos(a.t, '?') > 0 or strpos(a.t, '[[') > 0) end`,
+        createdAt: coachMessages.createdAt,
+      })
+      .from(coachMessages)
+      .where(and(eq(coachMessages.userId, userId), gte(coachMessages.createdAt, seit)))
+      .orderBy(desc(coachMessages.createdAt))
+      .limit(FRAGE_VERLAUF_ZEILEN),
+    db
+      .select({
+        id: activitiesTable.id,
+        date: activitiesTable.date,
+        title: activitiesTable.title,
+        type: activitiesTable.type,
+        distanceKm: activitiesTable.distanceKm,
+        durationMin: activitiesTable.durationMin,
+        avgHr: activitiesTable.avgHr,
+        avgPaceMinPerKm: activitiesTable.avgPaceMinPerKm,
+        source: activitiesTable.source,
+        startedAt: activitiesTable.startedAt,
+        createdAt: activitiesTable.createdAt,
+        rpe: activitiesTable.rpe,
+      })
+      .from(activitiesTable)
+      .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, gte(activitiesTable.date, seit.toISOString().slice(0, 10))))
+      .orderBy(desc(activitiesTable.date)),
+    db
+      .select({ beschwerden: athleteProfiles.beschwerden, timezone: athleteProfiles.timezone, sourcePriority: athleteProfiles.sourcePriority })
+      .from(athleteProfiles)
+      .where(eq(athleteProfiles.userId, userId))
+      .limit(1),
+  ]);
+  return { zeilen: zeilen.reverse(), einheiten, profil: profil ?? null };
+}
+const FRAGE_VERLAUF_ZEILEN = 500;
+
+/** Was der Coach seit `seit` geschrieben hat, nur die Absaetze mit einem dieser Woerter (Hinweis-Tor, lib/gespraechsStand.ts). */
+export async function ladeCoachAbsaetze(userId: string, seit: Date, woerter: string): Promise<string[]> {
+  const zeilen = await db
+    .select({
+      content: sql<string>`(select string_agg(a.t, chr(10) order by a.n) from unnest(string_to_array(${coachMessages.content}, chr(10))) with ordinality as a(t, n) where a.t ~* ${woerter})`,
+    })
+    .from(coachMessages)
+    .where(and(eq(coachMessages.userId, userId), eq(coachMessages.role, "assistant"), gte(coachMessages.createdAt, seit), sql`${coachMessages.content} ~* ${woerter}`))
+    .orderBy(desc(coachMessages.createdAt))
+    .limit(COACH_ABSAETZE_NACHRICHTEN);
+  return zeilen.map((z) => z.content);
+}
+const COACH_ABSAETZE_NACHRICHTEN = 100;
+
+/**
  * Kam nach diesem Zeitpunkt noch eine Nachricht — vom Coach ODER vom Athleten?
  *
  * Fuer die Knoepfe in Telegram (lib/telegram.ts, handleKnopf): eine Antwort
@@ -8086,6 +8330,11 @@ export async function entfalleNachricht(userId: string, id: string): Promise<{ f
   });
 }
 
+/** Ein Teil dieser Nachricht hat sich erledigt (lib/gespraechsStand.ts): ab jetzt gilt der gekuerzte Text. */
+export async function kuerzeNachricht(userId: string, id: string, text: string): Promise<void> {
+  await db.update(scheduledMessages).set({ text }).where(and(eq(scheduledMessages.id, id), offenFuer(userId)));
+}
+
 /**
  * Reserviert alle faelligen Nachrichten eines Athleten und gibt sie zurueck.
  *
@@ -8314,9 +8563,8 @@ export async function getAeltesterHintergrundCheck(): Promise<Date | null> {
  *
  * Gebraucht beim Trennen der Garmin-Verbindung: `getLatestGarminSnapshot` hat
  * KEINEN Datumsfilter, der letzte Stand bliebe also fuer immer stehen — und er
- * fliesst nicht nur in die Anzeige, sondern in den Coach-Kontext und in die
- * Plan-Erstellung ein, wo die Prompt-Regel Garmins Urteil sogar SCHWERER
- * gewichtet als die eigene Rechnung.
+ * fliesst nicht nur in die Anzeige, sondern mit VO2max, Prognosen und Schwellen
+ * auch in den Coach-Kontext und in die Plan-Erstellung ein.
  */
 export async function loescheGarminSnapshots(userId: string): Promise<void> {
   await db.delete(garminMetrics).where(eq(garminMetrics.userId, userId));

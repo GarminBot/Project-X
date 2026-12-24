@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { SKALA_FRAGE, SKALA_FRAGE_ALLEIN, feldDer, fragtNurNachEmpfinden, istNurSkala, mitSkala, nurEineFrage, stelltFrage, zuVieleFragen, zuVieleFragenHinweis } =
+const { SKALA_FRAGE, SKALA_FRAGE_ALLEIN, feldDer, fragtNurNachEmpfinden, istNurSkala, mehrereZustandsfragen, mehrereZustandsfragenHinweis, mitSkala, nurEineFrage, stelltFrage, zuVieleFragen, zuVieleFragenHinweis } =
   await import("../lib/engines/fragen.ts");
 const { schlussFrage } = await import("../lib/nachEinheitFrage.ts");
 const { fragtNachZweiZahlen, gespraechsFaden, renderFaden } = await import("../lib/engines/gespraechsFaden.ts");
@@ -63,6 +63,33 @@ test("der Hinweis fuer die zweite Fassung nennt die Fragen und verlangt eine", (
   assert.match(h, /«Wie hart war es von 1 bis 10, und hat die Wade gezwickt\?»/);
   assert.match(h, /genau EINER Frage, ganz am Schluss: der nach der Beschwerde/);
   assert.doesNotMatch(zuVieleFragenHinweis(zuVieleFragen("Lief die Uhr nicht mit? Wie hat sich der Lauf angefühlt?")), /Beschwerde/);
+});
+
+test("im Chat zaehlen auch zwei Fragen zur selben Stelle, wenn jede eine eigene Antwort hat", () => {
+  const zwei = [
+    "Wie stark ist der Schmerz beim Laufen, von 0 bis 10? Und ist Gehen im Alltag schmerzfrei?",
+    "Zwickt das Knie beim Treppensteigen? Zwickt es auch in Ruhe?",
+    "Wie hart war es von 1 bis 10, und hat das Knie gehalten?",
+    "Hast du Fieber? Und wie hast du geschlafen?",
+    "Kurz zum Einordnen:\n- Hast du Fieber?\n- Hustest du?",
+  ];
+  for (const t of zwei) assert.equal(mehrereZustandsfragen(t)?.length, 2, t);
+  // Eine Frage mit ihren Antworten, zwei Fragen zum selben Empfinden, und Fragen, die er mit Worten beantwortet.
+  const eine = [
+    "Wie war das Knie gestern? Schmerzfrei, oder hat es gezwickt?",
+    "Wie ist der Stand: Fieber? Husten? Oder nur die Nase?",
+    "Wie war's, RPE 1-10, und wie haben sich die Beine angefühlt?",
+    "Isst du alles, oder vegetarisch? Hast du Allergien? Wie viel Zeit hast du zum Kochen?",
+    "Soll ich den Lauf auf Freitag legen? Und wie stark ist der Schmerz von 0 bis 10?",
+    "Was hast du zum Frühstück gegessen? Und wie stark ist der Schmerz von 0 bis 10?",
+    "Warum zwickt es danach? Weil die Wade müde ist. Wie stark ist es von 0 bis 10?",
+    "Der Schmerz liegt bei 2, das Gehen ist schmerzfrei.",
+  ];
+  for (const t of eine) assert.equal(mehrereZustandsfragen(t), null, t);
+  const h = mehrereZustandsfragenHinweis(mehrereZustandsfragen(zwei[0]));
+  assert.match(h, /«Wie stark ist der Schmerz beim Laufen, von 0 bis 10\??» «(?:Und )?ist Gehen im Alltag schmerzfrei\??»/i);
+  assert.match(h, /genau EINER davon/);
+  assert.match(h, /Warnzeichen fragst du nicht ab/);
 });
 
 test("ein Krankheitszeichen gehoert nicht zur Beschwerde", () => {

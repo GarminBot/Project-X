@@ -21,7 +21,8 @@ import { NichtVerbundenError, frischesToken, type ZugangProvider } from "../anbi
 export type LiveWerkzeug = {
   definition: Anthropic.Tool;
   suchbegriffe: string;
-  ausfuehren: (userId: string, token: string, input: Record<string, unknown>) => Promise<string>;
+  /** `urteil`: hat er nach dem gefragt, was das Geraet selbst ueber seine Erholung sagt (R-142)? */
+  ausfuehren: (userId: string, token: string, input: Record<string, unknown>, urteil: boolean) => Promise<string>;
 } & (
   | { provider: ZugangProvider; ohneToken?: undefined }
   /**
@@ -48,6 +49,7 @@ export async function mitZugang(
   werkzeug: LiveWerkzeug,
   userId: string,
   input: Record<string, unknown>,
+  urteil = true,
 ): Promise<string> {
   let token = "";
   if (werkzeug.provider) {
@@ -61,7 +63,7 @@ export async function mitZugang(
     }
   }
   try {
-    return await werkzeug.ausfuehren(userId, token, input);
+    return await werkzeug.ausfuehren(userId, token, input, urteil);
   } catch (err) {
     const text = err instanceof Error ? err.message : "unbekannter Fehler";
     return `${werkzeug.provider ?? "Der Anbieter"} hat den Abruf abgelehnt: ${text}`;

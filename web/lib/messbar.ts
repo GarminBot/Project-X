@@ -23,7 +23,7 @@ import { schwellenWidersprueche, type WiderspruchEinheit } from "./schwellenWide
 import { STARTWERTE } from "./startwerte";
 import { shiftIsoDate } from "./time";
 
-export const MESSGROESSEN = ["watt", "tempo", "puls_brustgurt", "puls_handgelenk", "nichts"] as const;
+export const MESSGROESSEN = ["watt", "tempo", "puls_brustgurt", "puls_handgelenk", "kadenz", "nichts"] as const;
 export type Messgroesse = (typeof MESSGROESSEN)[number];
 
 export type MessEinheit = {
@@ -33,7 +33,11 @@ export type MessEinheit = {
   /** true = gemessen, false = vom Anbieter geschaetzt, null = keine Angabe. */
   deviceWatts?: boolean | null;
   distanceKm?: number | null;
+  garminDetail?: { trittfrequenz?: number | null } | null;
 };
+
+/** Kommt die Tritt- bzw. Schrittfrequenz bei ihm an? Je Sportart. */
+export type KadenzLage = { rad: boolean; lauf: boolean };
 
 export type MessLage = {
   /** Sieht er am Rad Watt? null = unbekannt. */
@@ -45,11 +49,12 @@ export type MessLage = {
   laufGrund: string | null;
 };
 
-const imFenster = (e: MessEinheit, heute: string) => e.date <= heute && e.date > shiftIsoDate(heute, -STARTWERTE.messen.fensterTage);
+const imFenster = (e: Pick<MessEinheit, "date">, heute: string) => e.date <= heute && e.date > shiftIsoDate(heute, -STARTWERTE.messen.fensterTage);
 
 /** Was seine eigenen Angaben zu einer Sportart sagen: true, sobald EIN Geraet die Groesse zeigt. */
 function angabe(geraete: readonly Geraet[] | undefined, sport: "rad" | "lauf", groesse: Messgroesse): boolean | null {
-  const passend = (geraete ?? []).filter((g) => g.sport === sport && (g.misst?.length ?? 0) > 0);
+  // «Meine Rolle zeigt die Trittfrequenz» sagt nichts darueber, ob sie auch Watt zeigt.
+  const passend = (geraete ?? []).filter((g) => g.sport === sport && (g.misst ?? []).some((m) => m !== "kadenz"));
   if (passend.length === 0) return null;
   if (passend.some((g) => g.misst!.includes(groesse))) return true;
   // Kennen wir nur die Rolle zuhause, sagt das nichts ueber das Rad draussen.
@@ -80,6 +85,18 @@ export function messLage(ps: PerformanceSettings | null | undefined, einheiten: 
     laufGrund:
       laufTempo !== false ? null : laufAngabe === false ? "nach seiner Angabe zeigt sein Gerät kein Tempo" : `keiner seiner ${laeufe.length} Läufe der letzten ${g.fensterTage} Tage hat eine Strecke`,
   };
+}
+
+/**
+ * Darf im Plan eine Kadenz-Zahl stehen (R-150)? Ja, wenn er sagt, dass er sie sieht, oder wenn eine
+ * einzige Aufzeichnung im Fenster sie traegt. Alles andere heisst nein, auch «noch keine Daten»: eine
+ * Zahl, die niemand sieht, ist keine Vorgabe, und das Gefuehl dazu ist nie falsch (lib/kadenz.ts).
+ */
+export function kadenzLage(ps: PerformanceSettings | null | undefined, einheiten: readonly Pick<MessEinheit, "date" | "type" | "garminDetail">[], heute: string): KadenzLage {
+  const sieht = (sport: "rad" | "lauf", art: "ride" | "run") =>
+    (ps?.geraete ?? []).some((g) => g.sport === sport && g.misst?.includes("kadenz")) ||
+    einheiten.some((e) => imFenster(e, heute) && classifySport(e.type) === art && (e.garminDetail?.trittfrequenz ?? 0) > 0);
+  return { rad: sieht("rad", "ride"), lauf: sieht("lauf", "run") };
 }
 
 /**
@@ -152,6 +169,11 @@ export function mitGeraet(bisher: readonly Geraet[] | undefined, neu: Geraet): G
   const gleich = (g: Geraet) => g.sport === neu.sport && (neu.name && g.name ? flach(g.name) === flach(neu.name) : (g.ort ?? null) === (neu.ort ?? null) && !(neu.name && g.name));
   const alt = (bisher ?? []).find(gleich);
   const zusammen: Geraet = { ...alt, ...Object.fromEntries(Object.entries(neu).filter(([, v]) => v !== undefined)) } as Geraet;
+  // Die Kadenz kommt zu dem dazu, was er schon genannt hat, und geht nicht verloren, wenn er spaeter nur Watt nennt.
+  if (neu.misst && alt?.misst && !neu.misst.includes("nichts")) {
+    if (neu.misst.every((m) => m === "kadenz")) zusammen.misst = [...new Set([...alt.misst.filter((m) => m !== "nichts"), "kadenz" as const])];
+    else if (alt.misst.includes("kadenz")) zusammen.misst = [...new Set([...neu.misst, "kadenz" as const])];
+  }
   return [...(bisher ?? []).filter((g) => !gleich(g)), zusammen].slice(-8);
 }
 
@@ -160,6 +182,7 @@ const GROESSE_TEXT: Record<Messgroesse, string> = {
   tempo: "Tempo",
   puls_brustgurt: "Puls mit Brustgurt",
   puls_handgelenk: "Puls am Handgelenk",
+  kadenz: "Tritt- oder Schrittfrequenz",
   nichts: "nichts",
 };
 

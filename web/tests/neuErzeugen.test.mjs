@@ -86,6 +86,17 @@ test("Chat: bleibt es verdorben, geht der lesbare Rest hinaus, nie die Zeichen",
   assert.deepEqual(r.verlauf, [r.reply]);
 });
 
+test("Chat, R-140: mehrere Fragen auf einmal werden eine, und eine allein kostet keinen zweiten Aufruf", async () => {
+  const eine = "Wie stark ist der Schmerz beim Laufen, von 0 bis 10?";
+  const r = await frage("Mein Knie zwickt seit gestern", `${eine} Und ist Gehen im Alltag schmerzfrei?`, eine);
+  assert.equal(r.reply, eine);
+  assert.deepEqual(r.verlauf, [eine]);
+  assert.equal(r.spur.nachfassGrund, "fragen");
+  assert.match(JSON.stringify(anfragen[1].messages), /genau EINER davon/);
+  await frage("Mein Knie zwickt seit gestern", eine);
+  assert.equal(anfragen.length, 1);
+});
+
 test("Chat: ein hingeschriebener Werkzeug-Aufruf erreicht den Athleten nie", async () => {
   const r = await frage("Wie wird das Wetter in Bern?", 'get_weather({"ort": "Bern"})');
   assert.ok(!/get_weather|\{/.test(r.reply), r.reply);

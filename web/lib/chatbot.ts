@@ -10,6 +10,10 @@ import { db } from "@/db";
 import { linkCodes } from "@/db/schema";
 import { istSchnellKandidat, leseKurzbefehl, nachBeschwerdeGefragt, schnellAntwort, wartetAufAntwort, type SchnellZusatz } from "./engines/quickReply";
 import { angebotUnerledigt, fadenStandAus, gespraechsFaden, renderFaden } from "./engines/gespraechsFaden";
+import { gesperrteThemen } from "./engines/frageTor";
+import { schonGegeben } from "./engines/hinweise";
+import { durchsFrageTor, durchsHinweisTor } from "./gespraechsStand";
+import { mehrereZustandsfragen } from "./engines/fragen";
 import { nichtNachgesehen } from "./engines/nachsehen";
 import { beantworteBewertung } from "./bewertungAntwort";
 import { beantworteFahrtagFrage } from "./fahrtagAntwort";
@@ -58,7 +62,7 @@ import {
 } from "./coachTools";
 import { mitBeilagen } from "./chatMarker";
 import { neuErzeugen, notfassung } from "./ausgabeFilter";
-import { pruefeAussagen } from "./aussagenPruefung";
+import { mitGeraeteHinweis, pruefeAussagen } from "./aussagenPruefung";
 import { planWarumText } from "./planWarum";
 import { mitQuelle, tagesQuelle } from "./coachQuelle";
 import { ohneAussagen } from "./engines/aussagen";
@@ -92,7 +96,7 @@ import {
 import { mastersRahmenAusProfil, vo2maxPflichtAus } from "./masters";
 import type { Level, Sport } from "./framework";
 import type { CoachTurnLog } from "@/db/schema";
-import { shiftIsoDate, todayIsoIn, todayIsoZurich, todayRangeZurich } from "./time";
+import { shiftIsoDate, todayIsoIn, todayIsoZurich, todayRangeZurich, zeitzoneOderZurich } from "./time";
 import { offeneZusagen } from "./zusagen";
 import { ladeKrankheitsVorgeschichte } from "./krankheitLaden";
 import { normalisiereBeschwerden } from "./beschwerden";
@@ -506,7 +510,9 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   // Frage, das offene Angebot. Steht direkt vor seiner Nachricht, hinter allen Cache-Grenzen.
   const jetztIst = new Date();
   const faden = gespraechsFaden(rawHistory, jetztIst, fadenStandAus(activities, healthDays));
-  const fadenText = renderFaden(faden, jetztIst, profile.timezone, offeneZusagen({ regeln: profile.trainingSkeleton?.festeRegeln, nachrichten: geplant, einheiten: plan }, profile.timezone, jetztIst));
+  // Und wonach er nicht noch einmal fragt (R-151): das Wichtigste steht hier, geprueft wird die Antwort unten.
+  const schonGefragt = gesperrteThemen({ zeilen: rawHistory, einheiten: activities, beschwerden: profile.beschwerden, zone: zeitzoneOderZurich(profile.timezone) }, jetztIst, { aktuell: userText });
+  const fadenText = renderFaden(faden, jetztIst, profile.timezone, offeneZusagen({ regeln: profile.trainingSkeleton?.festeRegeln, nachrichten: geplant, einheiten: plan }, profile.timezone, jetztIst), schonGefragt, schonGegeben(rawHistory, jetztIst));
   // «Warum ist der Donnerstag anders?»: die Antwort kommt aus dem Aenderungsprotokoll (R-145).
   const warumText = await planWarumText(userId, userText);
   const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster, fluechtigOut: ernaehrungOut, essplan });
@@ -559,7 +565,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
         // Fluechtiger Teil des Kontexts hinter allen Breakpoints — sonst
         // entwertet die minutengenaue Uhrzeit den gesamten Kontext-Cache.
         { type: "text" as const, text: `<jetzt>
-${jetztBlock(profile, weather, { memory, frage: userText, engineSettings: cfgEngines }, garmin, kalenderKontext, profile.raceCandidates, races, activities, healthDays)}
+${jetztBlock(profile, weather, { memory, frage: userText, vorher: rawHistory.findLast((m) => m.role === "assistant")?.content, engineSettings: cfgEngines }, garmin, kalenderKontext, profile.raceCandidates, races, activities, healthDays)}
 ${ernaehrungOut.text}</jetzt>` },
         ...images.map((img) => ({
           type: "image" as const,
@@ -819,7 +825,7 @@ ${ernaehrungOut.text}</jetzt>` },
       // Und was der Coach ueber den Athleten BEHAUPTET (23.12.2026, lib/aussagenPruefung.ts): "du hast
       // 3/10 gemeldet" nur mit einer Zahl von ihm (R-146), "12 Tage in Folge" und "93 Min Longrun am
       // Sonntag" nur aus den Aufzeichnungen (R-153).
-      const aussagen = nachgefasst ? null : await pruefeAussagen(userId, rundenText, userText, werkzeugErgebnisse);
+      const aussagen = nachgefasst ? null : await pruefeAussagen(userId, rundenText, userText, werkzeugErgebnisse, { bild: images.length > 0 });
       // Und ein ANGENOMMENES ANGEBOT (R-139): "Soll ich sie auf die Uhr senden?" — "Ja" — "Mach ich."
       // ohne Werkzeug. Das Modell fuehrt aus, der Code prueft, ob dafuer etwas lief.
       const angebot = nachgefasst ? null : angebotUnerledigt({ faden, athletenText: userText, antwortText: rundenText, gelaufeneWerkzeuge: turnLog.tools });
@@ -828,18 +834,21 @@ ${ernaehrungOut.text}</jetzt>` },
       const nachsehen = nachgefasst
         ? null
         : nichtNachgesehen({ athletenText: userText, antwortText: rundenText, werkzeuge: coachTools(verbundeneApps), gelaufeneWerkzeuge: turnLog.tools });
-      if (!nachgefasst && (angebot || nachsehen || planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe || aussagen)) {
+      // Und MEHRERE FRAGEN auf einmal, deren Antwort eingetragen wird (R-140): «wie stark ist der Schmerz,
+      // und ist Gehen schmerzfrei?» — «3». Rund eine von hundert Antworten, fast immer bei Beschwerden.
+      const fragen = nachgefasst ? null : mehrereZustandsfragen(rundenText);
+      if (!nachgefasst && (angebot || nachsehen || planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe || aussagen || fragen)) {
         nachgefasst = true;
         // += statt =: eine Runde, die eine gerissene Frist schon dazugab,
         // darf das Nachfassen nicht wieder wegnehmen.
         extraRunden += 1;
         turnLog.nachgefasst = true;
-        turnLog.nachfassGrund = nachfassGrund({ angebot, nachsehen, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen });
+        turnLog.nachfassGrund = nachfassGrund({ angebot, nachsehen, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen, fragen });
         vorNachfassen = notfassung(rundenText, userText);
         werkzeugeBeimHinweis = turnLog.tools.length;
         currentMessages = appendUserNote(
           [...currentMessages, { role: "assistant", content: msg.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
-          nachfassNotiz({ angebot, nachsehen, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen }),
+          nachfassNotiz({ angebot, nachsehen, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen, fragen }),
         );
         continue;
       }
@@ -993,8 +1002,14 @@ ${ernaehrungOut.text}</jetzt>` },
   // behoben worden.
   reply = notfassung(reply, userText);
   // Steht die falsche Behauptung auch jetzt noch da (zweite Fassung, Rueckfall, Abschluss), faellt der Satz weg.
-  const falsch = await pruefeAussagen(userId, reply, userText, werkzeugErgebnisse);
+  const falsch = await pruefeAussagen(userId, reply, userText, werkzeugErgebnisse, { bild: images.length > 0 });
   if (falsch) reply = ohneAussagen(reply, falsch);
+  // Nennt sie auf seine Frage einen Wert seiner Uhr, steht dabei, was er ist (R-142).
+  reply = await mitGeraeteHinweis(userId, reply);
+  // Und die angehaengte Frage, die er heute schon hatte oder die ruht (R-151).
+  reply = (await durchsFrageTor(userId, reply, { aktuell: userText })).text;
+  // Und der Hinweis, den er diese Woche schon hatte, ohne dass er davon schreibt (R-151).
+  reply = (await durchsHinweisTor(userId, reply, { aktuell: userText, werkzeuge: turnLog.tools })).text;
   // Auch hier NIE leer bleiben — aber ehrlich statt beschwichtigend: das
   // frühere "Alles klar." liess den Athleten glauben, seine Anweisung sei
   // ausgeführt worden, obwohl gar nichts passiert war.

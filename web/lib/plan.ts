@@ -6,6 +6,7 @@
 // lib/chatbot.ts), damit nirgends unterschiedliche Pläne angezeigt werden.
 
 import { nurAusfuehrung } from "./nurAusfuehrung";
+import type { SollZeile } from "./auswertung";
 import { intensitaetsProfil } from "./intensitaetsProfil";
 import { slotReihenfolge, type TrainingSkeleton } from "@/db/schema";
 import type { GarminSnapshot } from "./garminMetrics";
@@ -69,6 +70,7 @@ import { kraftAbstandAuftrag, kraftVerstoesse } from "./kraftAbstand";
 import { TEST_AUFTRAG, testsMitZielwert } from "./testOhneZiel";
 import { MX_WOCHE_AUFTRAG } from "./mx";
 import { zielwertAuftrag, zielwertBefunde } from "./zielBaender";
+import { kontrollwertBefunde } from "./kontrollwert";
 import { katalogLuecke, kraftBefund, mxLuecke, qualitaetBefund, langerLaufBefund, sportBefunde, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
 import { arbeitszeitAuftrag } from "./arbeitszeit";
 import { pflichtterminAuftrag, pflichtterminBefunde } from "./pflichttermin";
@@ -1575,7 +1577,12 @@ export type PlanAdherenceDay = {
    * Wer dem Athleten etwas sagt, unterscheidet (lib/coach.ts, lib/engines/decision.ts).
    */
   ohneAufzeichnung?: boolean;
+  /** Die Planzeile dahinter, nur fuer die letzten Tage (MASSSTAB_TAGE): woran die Einheit gemessen wird (lib/auswertung.ts). */
+  einheit?: PlanDay & SollZeile;
 };
+
+/** Der Plan im Kontext beginnt heute. Was gestern und vorgestern dran war, kommt von hier. */
+const MASSSTAB_TAGE = 2;
 
 // Exportiert, weil das Dashboard dieselbe Frage stellt. Vorher stand dort eine
 // abgeschriebene Fassung ohne "regeneration ohne" — an einem Tag mit diesem
@@ -1862,10 +1869,20 @@ export async function getPlanAdherence(
   // gedeckelt ist. Der Bestand wurde in Migration 0079 uebernommen, ein
   // Rueckfall auf das jsonb-Feld ist deshalb nicht noetig — und waere ein
   // zweiter Leser fuer denselben Fakt.
+  const abhier = shiftDateStr(today, -MASSSTAB_TAGE);
   return comparePlanToActual(
     past.map((p) => ({ ...p, watchSport: p.watchPlan?.sport ?? null })),
     activities.map((a) => ({ ...a, startZeit: a.startedAt ?? null })),
-  );
+  ).map((b, i) => {
+    // comparePlanToActual bildet die Zeilen in derselben Reihenfolge ab.
+    const z = past[i];
+    if (z.date < abhier) return b;
+    const einheit: PlanDay & SollZeile = {
+      date: z.date, day: z.day, title: z.title, detail: nurAusfuehrung(z.detail), status: "geplant", slot: z.slot, startTime: z.startTime,
+      durationMin: z.durationMin, sessionTyp: istSessionTyp(z.sessionTyp) ? z.sessionTyp : sessionTypAusText(z.title, z.detail), watchSport: z.watchPlan?.sport ?? null, watchPlan: z.watchPlan, outcome: z.outcome, herkunft: z.herkunft,
+    };
+    return { ...b, einheit };
+  });
 }
 
 /**
@@ -2792,6 +2809,10 @@ async function neuplanungAusfuehren(
           ...(wochenKontext?.kontext.zielbaender
             ? zielwertBefunde(r.workouts, wochenKontext.kontext.zielbaender, { ab: fenster.von, hauptFamilie: sportFamilie(profile.sport ?? undefined) }).map((b) => b.text)
             : []),
+          // Tempo und Pulsgrenze derselben Einheit, die nicht zusammenpassen (lib/kontrollwert.ts, R-149).
+          ...(wochenKontext?.kontext.kontrolle
+            ? kontrollwertBefunde(r.workouts, wochenKontext.kontext.kontrolle, { ab: fenster.von, hauptFamilie: sportFamilie(profile.sport ?? undefined) }).map((b) => b.text)
+            : []),
           // Eine harte Einheit in den zwei Tagen vor einem Pflichttermin (lib/pflichttermin.ts).
           ...pflichtterminBefunde(r.workouts, wochenKontext?.kontext.pflichttermine ?? [], { ab: fenster.von }).map((b) => b.text),
           // Eine Einheit, die eine gemeldete Beschwerde sperrt (lib/beschwerden.ts): der Code
@@ -3585,6 +3606,7 @@ async function schreibePlan(
   if (netz.abstand.length > 0) console.warn(`Plan ${userId}: Abstand harter Tage erzwungen — locker statt hart: ${netz.abstand.join(", ")}.`);
   if (netz.kraft.length > 0) console.warn(`Plan ${userId}: schwere Kraft erzwungen leicht — vor einer harten Einheit, an Folgetagen oder zu oft: ${netz.kraft.join(", ")}.`);
   if (netz.test.length > 0) console.warn(`Plan ${userId}: Zielwert aus dem Leistungstest gestrichen: ${netz.test.join(", ")}.`);
+  if (netz.kontrolle.length > 0) console.warn(`Plan ${userId}: Tempo und Pulsgrenze passten nicht zusammen, eine Zahl gestrichen: ${netz.kontrolle.join(", ")}.`);
   // Der Wochenumfang wird nicht vom Code gekuerzt (die Texte der Einheiten nennen ihre
   // Dauer, eine gekuerzte Zeile widerspraeche ihnen): was nach dem zweiten Versuch
   // noch zu viel ist, steht im Protokoll und auf /plan beim Coach.

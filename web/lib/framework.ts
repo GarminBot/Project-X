@@ -25,6 +25,8 @@ import { kraftSatz, type KraftLage } from "./kraftphase";
 import { hyroxLage, renderHyroxLage } from "./hyrox";
 import { HARTE_TAGE_MAX, mastersSatz, vo2maxSatz, type MastersRahmen, type Vo2maxBlock, type Vo2maxStand } from "./masters";
 import type { WettkampfDaten, WettkampfEckdaten } from "@/db/schema";
+import { KADENZ_GEFUEHL } from "./kadenz";
+import type { KadenzLage } from "./messbar";
 
 export type Sport =
   | "laufsport"
@@ -638,6 +640,8 @@ export function buildFrameworkContext(
      * Obergrenze wie ab 45 — hoechstens 2 harte Tage. Fehlt = nicht bekannt.
      */
     erholungLangsam?: boolean;
+    /** Kommt seine Tritt- bzw. Schrittfrequenz an (lib/messbar.ts kadenzLage, R-150)? Fehlt = das Zielband wie im Dokument. */
+    kadenz?: KadenzLage;
   },
   /**
    * Wochenvolumen in Stunden (athlete_profiles.weekly_goal_hours).
@@ -840,12 +844,12 @@ export function buildFrameworkContext(
   // Eine niedrige Kadenz bei gleicher Leistung verlagert die Belastung auf die
   // Muskulatur statt auf das Herz-Kreislauf-System — in Z1/Z2 also genau das
   // Gegenteil des Trainingsziels. Nur fuer die Sportarten, fuer die das
-  // Dokument einen Zielbereich nennt.
+  // Dokument einen Zielbereich nennt. Und als Zahl nur, wenn sie bei ihm ankommt (R-150).
   const kadenzNote =
     sport === "radsport" || sport === "mtb"
-      ? "Kadenz Z1/Z2: 85-95 U/min — niedriger belastet die Muskulatur statt das Herz-Kreislauf-System.\n"
+      ? `Kadenz Z1/Z2: ${makro?.kadenz?.rad === false ? `seine Trittfrequenz kommt nicht an, also keine Zahl, sondern das Gefuehl «${KADENZ_GEFUEHL.rad}»` : "85-95 U/min"} — niedriger belastet die Muskulatur statt das Herz-Kreislauf-System.\n`
       : sport === "laufsport" || sport === "triathlon"
-        ? "Kadenz Z1/Z2: 170-180 Schritte/min gesamt — kuerzerer Bodenkontakt, weniger Stossbelastung.\n"
+        ? `Kadenz Z1/Z2: ${makro?.kadenz?.lauf === false ? `seine Schrittfrequenz kommt nicht an, also keine Zahl, sondern das Gefuehl «${KADENZ_GEFUEHL.lauf}»` : "170-180 Schritte/min gesamt"} — kuerzerer Bodenkontakt, weniger Stossbelastung.\n`
         : "";
 
   const evidenceNote = SPORTS.find((s) => s.id === sport)?.evidenceNote;

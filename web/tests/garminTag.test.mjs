@@ -133,7 +133,7 @@ test("Klartext: bei jeder Nachricht nur das, was heute etwas aendert", () => {
     batterieJetzt: { um: "14:10", wert: 55 }, batterieGeladen: 62, batterieEreignisse: [{ um: "13:00", art: "NAP", minuten: 25, wirkung: 6 }, { um: "17:00", art: "ACTIVITY", minuten: 70, wirkung: -14 }],
     nickerchen: [{ um: "13:00", minuten: 25 }], stressMax: 88, stressMinuten: { ruhe: 360, hoch: 45 }, hautAbweichungC: 0.6, distanzM: 9400, schrittziel: 8000,
   };
-  assert.deepEqual(T.uhrTagKurz(t), ["Body Battery 55 (Stand 14:10)", "Nickerchen 25 Min"]);
+  assert.deepEqual(T.uhrTagKurz(t), ["Nickerchen 25 Min"], "die Body Battery hoert er nur auf seine Frage (R-142)");
   assert.deepEqual(T.uhrTagKurz(null), []);
   assert.match(T.batterieText(t), /zuletzt 55\/100 um 14:10, geladen 62, Was sie bewegt hat: 13:00 Nickerchen 25 Min \(\+6\), 17:00 Aktivität 1 h 10 Min \(-14\)/);
   assert.match(T.stressText(t), /höchster 88, Dauer: Ruhe 6 h 0 Min, hoch 45 Min/);

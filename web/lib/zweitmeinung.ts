@@ -207,7 +207,7 @@ export function baueDatenpaket(state: {
     `- Trainingslast heute: ${state.load ? `CTL ${Math.round(state.load.ctl)}, ATL ${Math.round(state.load.atl)}, TSB ${Math.round(state.load.tsb)}` : "keine Daten"}\n` +
     `- TSB-Verlauf 14 Tage (alt -> heute): ${tsb || "-"}\n` +
     `- ACWR: ${z(state.acwr)}${state.acwrTragfaehig === false ? ` (${ACWR_NICHT_TRAGFAEHIG})` : ""} | Ramp-Rate: ${z(state.rampRate)} | Verletzungsrisiko: ${state.injuryRisk.label} (${Math.round(state.injuryRisk.score)}/100)\n` +
-    `- Tagesform (berechnet): ${state.readiness.hasData ? `${Math.round(state.readiness.score)}/100 (${state.readiness.label})` : "keine Daten"}\n` +
+    `- Erholung (berechnet): ${state.readiness.hasData ? `${Math.round(state.readiness.score)}/100 (${state.readiness.label})` : "keine Daten"}\n` +
     `- Ueberlastung nach Abschnitt 5: ${state.overload.level.toUpperCase()}` +
     (aktiveSignale.length > 0 ? ` — aktive Signale: ${aktiveSignale.map((s) => `${s.label} (${s.detail})`).join("; ")}` : " — kein Signal aktiv") +
     (state.overload.action ? ` | Massnahme: ${state.overload.action}` : "") +

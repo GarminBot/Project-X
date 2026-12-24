@@ -225,6 +225,8 @@ export function hatBegruendung(detail: string | null | undefined): boolean {
  * das Netz, diese Regel der Auftrag.
  */
 export const DETAIL_REGEL =
-  "DETAIL = NUR DIE AUSFUEHRUNG DIESER EINHEIT: Aufbau (Einlaufen, Hauptteil mit Wiederholungen und Pausen, Auslaufen), Dauer oder Strecke, Zielbereiche (Tempo, Puls, Watt, RPE), Technik- und Ausfuehrungshinweise, Verpflegung waehrend der Einheit, bei Kraft Uebungen, Saetze und Wiederholungen. " +
+  "DETAIL = NUR DIE AUSFUEHRUNG DIESER EINHEIT: Aufbau (Einlaufen, Hauptteil mit Wiederholungen und Pausen, Auslaufen), Dauer oder Strecke, Zielbereich, Technik- und Ausfuehrungshinweise, Verpflegung waehrend der Einheit, bei Kraft Uebungen, Saetze und Wiederholungen. " +
+  // R-149: zwei gleichrangige Zahlen kann er nicht beide halten.
+  "ZIELBEREICH: genau EINE Groesse fuehrt (Tempo, Puls, Watt oder RPE). Nennst du eine zweite, steht \"zur Kontrolle\" direkt dahinter (\"5:20-5:50/km, Puls unter 150 zur Kontrolle\"), und sie passt zur ersten: sein Puls liegt bei diesem Tempo sonst auch darunter. " +
   "NICHT ins detail: keine Begruendung (kein \"weil\", \"deshalb\", \"damit\", kein \"warum diese Form heute dran ist\"); kein Bezug auf andere Tage oder Einheiten (keine Wochentage, kein Datum, kein \"morgen\", \"gestern\", \"am Tag vor der Schwelle\", \"nach dem Longrun\", \"48 h vor …\", \"zwischen den Einheiten\"); kein Vergleich mit frueheren Einheiten (\"letztes Mal\", \"dein Longrun von 73 Min\"); kein Tagesabschnitt (\"abends\" — der steht in slot). " +
   "Grund: jede Verschiebung eines anderen Tages macht solche Saetze falsch, und niemand fuehrt sie nach. Ein Ruhetag braucht kein detail. Warum etwas so geplant ist, erklaert der Coach im Chat, wenn der Athlet fragt.";

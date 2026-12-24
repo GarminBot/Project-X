@@ -18,7 +18,6 @@ import {
   ablehnungsText,
   beruehrteTage,
   entscheide,
-
   neueVerstoesse,
   quelleDerOperation,
   skelettNach,
@@ -39,6 +38,8 @@ export type Vorpruefung = {
   genannt: Befund[];
 };
 const FREI: Vorpruefung = { ablehnung: null, genannt: [] };
+/** Alles ausser der Rueckmeldung ('mark') und dem Schutz ('pin', 'unpin'). */
+const AENDERT_DEN_PLAN: ReadonlySet<string> = new Set(["set", "edit", "move", "swap", "clear"]);
 
 /**
  * Spielt die Operationen durch und entscheidet. Eine gescheiterte Pruefung haelt keine Aenderung
@@ -46,7 +47,7 @@ const FREI: Vorpruefung = { ablehnung: null, genannt: [] };
  * je Operation noch einmal selbst, und der Planlauf prueft den ganzen Plan jede Nacht.
  */
 export async function pruefeAenderung(userId: string, ops: readonly PlanOperation[], heute: string, athletenText?: string): Promise<Vorpruefung> {
-  const plan = ops.filter((o) => o.action === "set" || o.action === "move" || o.action === "clear");
+  const plan = ops.filter((o) => AENDERT_DEN_PLAN.has(o.action ?? ""));
   if (plan.length === 0) return FREI;
   try {
     const { zeilen, rechne } = await ladeRechnung(userId, heute);

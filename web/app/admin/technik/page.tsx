@@ -86,6 +86,7 @@ import type { BackendUeberblick } from "@/lib/repo";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { lesePrognoseVerlaufStand } from "@/lib/prognoseVerlauf";
 import { currentTimeIn, shiftIsoDate, todayIsoIn, todayIsoZurich, zonenTeile } from "@/lib/time";
+import { ladeMessgroessen } from "@/lib/messgroessenLaden";
 import { ladeKraftJeWoche, wochenOhneKraft } from "@/lib/wochenvertragKpi";
 import { SCHLAF_TRACKING_TAGE } from "@/lib/geburtstag";
 import { aktivitaetAmMorgen, type NachtStand } from "@/lib/nachtLage";
@@ -101,6 +102,7 @@ import { leseKassenLage, zahlungsartName } from "@/lib/stripe";
 import { modellKurz } from "@/lib/modelRouting";
 import SubmitButton from "@/components/SubmitButton";
 import AlleAufklappen from "@/components/admin/AlleAufklappen";
+import Messgroessen from "@/components/admin/Messgroessen";
 import GarminKatalog from "@/components/GarminKatalog";
 import { GARMIN_KATALOG } from "@/lib/garminCatalog";
 import { alterInMinuten, alterText, briefingLage, tonKlasse, type Lage, type Ton } from "@/lib/briefingLage";
@@ -408,10 +410,11 @@ export default async function AdminTechnikPage({
     alleVars?: string;
     grenzeFehler?: string;
     grenzeGespeichert?: string;
+    messwerte?: string;
   }>;
 }) {
   await requireAdmin();
-  const { u, frage, nachricht, fehler, gespeichert, probe, alleVars, grenzeFehler, grenzeGespeichert } = await searchParams;
+  const { u, frage, nachricht, fehler, gespeichert, probe, alleVars, grenzeFehler, grenzeGespeichert, messwerte } = await searchParams;
   // Die Gesamtgrenze der Modellkosten: Verbrauch, Grenze und woher sie kommt.
   const gesamtlageVersprochen = gesamtlage().catch(() => null);
   // Der einzige Stripe-Aufruf der Seite: frueh gestartet, damit er neben den
@@ -479,6 +482,13 @@ export default async function AdminTechnikPage({
     console.error("Kraft je Woche:", err);
     return null;
   });
+  const messStand =
+    messwerte === "1"
+      ? await ladeMessgroessen().catch((err) => {
+          console.error("Messgroessen:", err);
+          return null;
+        })
+      : null;
   // Kostenprotokoll des gewaehlten Athleten (laufender Monat). Die Summe der
   // Installation und die Liste je Konto stehen auf dem Dashboard (/admin).
   const nutzung = gewaehlt ? await leseNutzungsReport(gewaehlt.userId) : null;
@@ -1000,6 +1010,29 @@ export default async function AdminTechnikPage({
         ) : null}
       </Karte>
 
+      <Karte
+        id="messgroessen"
+        offen={messwerte === "1"}
+        titel="Messgrössen — Gespräch und Glaubwürdigkeit"
+        unter="Je Kalenderwoche Montag bis Sonntag, alle Athleten zusammen. Gezählt wird, was hinausging, mit denselben Regeln, mit denen der Coach vor dem Senden prüft: was sie nicht erkennen, fehlt auch hier."
+      >
+        {messStand ? (
+          <Messgroessen stand={messStand} namen={new Map(athleten.map((a) => [a.userId, a.name]))} />
+        ) : messwerte === "1" ? (
+          <p className="text-[13px] text-muted">Die Rechnung ist ausgefallen — siehe die Server-Logs.</p>
+        ) : (
+          <p className="text-[13px]">
+            <Link
+              href={{ pathname: "/admin/technik", query: { ...(u ? { u } : {}), messwerte: "1" }, hash: "messgroessen" }}
+              className="text-muted underline decoration-hairline underline-offset-[3px] hover:text-ink"
+            >
+              Jetzt rechnen
+            </Link>
+            <span className="text-muted"> — liest acht Wochen Nachrichten, das dauert ein paar Sekunden.</span>
+          </p>
+        )}
+      </Karte>
+
       <Karte titel="Data Engine" unter="Der Tresor-Zustand, aus dem alle Entscheidungen entstehen. Reine Datenbank und Rechnung, 0 Tokens.">
         <Zeile k="Aktivitäten (zusammengeführt)" v={`${state.activities.length}`} />
         <Zeile k="davon mit Puls / mit Pace" v={`${state.activities.filter((a) => a.avgHr != null).length} / ${state.activities.filter((a) => a.avgPaceMinPerKm != null).length}`} />
@@ -1007,7 +1040,7 @@ export default async function AdminTechnikPage({
         <Zeile k="Fitness / Ermüdung / Form" v={state.load ? `${state.load.ctl} / ${state.load.atl} / ${state.load.tsb}` : "—"} />
         <Zeile k="Load Ratio (ACWR)" v={state.acwr != null ? String(state.acwr) : "—"} />
         <Zeile
-          k="Readiness"
+          k="Erholung (eigener Wert)"
           v={
             state.readiness.hasData
               ? `${state.readiness.score}/100 (${state.readiness.label}) aus ${state.readiness.signale} von 4 Signalen`

@@ -97,6 +97,15 @@ test("ohne Angaben wird nichts gespeichert — der Coach fragt zuerst", () => {
   assert.equal(ok(melde(null, { action: "report", ort: "Knie", sportarten: ["lauf"], stufe: "pause" })).eintrag.stufe, "pause");
 });
 
+test("R-140: fehlt etwas, fragt er eines aufs Mal, die Staerke zuerst", () => {
+  const grund = (angaben) => melde(null, { action: "report", ort: "Knie", sportarten: ["lauf"], ...angaben }).grund;
+  const fragen = (t) => t.match(/[^.:!?]*\?/g).map((x) => x.trim());
+  assert.deepEqual(fragen(grund({})), ["Wie stark ist der Schmerz bei Belastung von 0 bis 10?"]);
+  assert.deepEqual(fragen(grund({ alltagSchmerzfrei: true })), ["Wie stark ist der Schmerz bei Belastung von 0 bis 10?"]);
+  assert.deepEqual(fragen(grund({ schmerzBelastung: 2 })), ["Ist Gehen im Alltag schmerzfrei?"]);
+  assert.deepEqual(fragen(grund({ stufe: "beobachten", schmerzBelastung: 2 })), ["Ist Gehen im Alltag schmerzfrei?"]);
+});
+
 test("lockerer als die Angaben geht nie", () => {
   abgelehnt(melde(null, { action: "report", ort: "Knie", sportarten: ["lauf"], stufe: "beobachten", schmerzBelastung: 5, alltagSchmerzfrei: true }), /mindestens "pause"/);
   abgelehnt(melde(null, { action: "report", ort: "Knie", sportarten: ["lauf"], stufe: "beobachten", schmerzBelastung: 2 }), /schmerzfreier Alltag/);
@@ -882,8 +891,9 @@ test("der Block nennt Kennung, Stufe, naechsten Schritt und die Grenze «keine D
 
 test("nach drei Tagen ohne Meldung fragt der Coach nach; nach zwei Wochen empfiehlt er die Abklaerung", () => {
   const a = PAUSE();
-  assert.doesNotMatch(beschwerdenBlock(a.liste, "2026-11-16"), /frag in dieser Nachricht nach/);
-  assert.match(beschwerdenBlock(a.liste, "2026-11-18"), /frag in dieser Nachricht nach dem Stand/);
+  assert.doesNotMatch(beschwerdenBlock(a.liste, "2026-11-16"), /frag nach dem Stand/);
+  // Seit R-141/R-151 nur, solange nicht schon eine Frage offen ist: sonst fragt jede Nachricht dasselbe.
+  assert.match(beschwerdenBlock(a.liste, "2026-11-18"), /frag nach dem Stand, ausser <gespraechsfaden> nennt die Stelle als schon gefragt/);
   const spaet = shiftIsoDate("2026-11-12", ABKLAERUNG_NACH_TAGEN);
   assert.equal(abklaerungFaellig(a.liste, shiftIsoDate(spaet, -1)).length, 0);
   assert.equal(abklaerungFaellig(a.liste, spaet).length, 1);

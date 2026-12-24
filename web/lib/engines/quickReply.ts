@@ -22,6 +22,7 @@ import { shiftIsoDate, weekdayShortZurich } from "../time";
 import { essplanHeuteText, type GespeicherterPlan } from "../essplan";
 import { leseMarker } from "../chatMarker";
 import { coachQuelle, mitQuelle } from "../coachQuelle";
+import { erholungText } from "../readiness";
 import { rpeWort } from "../rpeSkala";
 import { BESCHWERDE_FELD, fragtNachFeld } from "./fragen";
 import { bietetAn, fragtNachZweiZahlen, offeneStrecke, type FadenStand, type FadenZeile } from "./gespraechsFaden";
@@ -233,7 +234,8 @@ export function hilfeText(): string {
 
 function statusText(state: AthleteState): string {
   const teile: string[] = [];
-  if (state.readiness.hasData) teile.push(`Erholung ${state.readiness.score}/100 (${state.readiness.label})`);
+  const erholung = erholungText(state.readiness, state.today);
+  if (erholung) teile.push(erholung);
   if (state.load) teile.push(`Form ${state.load.tsb > 0 ? "+" : ""}${state.load.tsb}, Fitness ${state.load.ctl}`);
   if (state.acwr != null) teile.push(`Belastungsverhältnis ${state.acwr}`);
   const kern = teile.length > 0 ? teile.join(" · ") : "Für eine Einschätzung fehlen mir noch Daten — verbinde deine Uhr oder trag ein Training ein.";

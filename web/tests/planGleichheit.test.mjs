@@ -214,7 +214,8 @@ test("Die zwei Erholungswerte heissen nicht gleich", async (t) => {
   // selben Tag. Sie gleichzumachen waere falsch.
   //
   // Das Problem war die BENENNUNG: solange beide "Readiness" heissen, klingt
-  // jede Nennung wie ein Widerspruch.
+  // jede Nennung wie ein Widerspruch. Seit R-142 (24.12.2026) hat seine eigene
+  // ueberall denselben Namen, dieselbe Skala und dieselbe Stufe: Erholung.
   const userId = await testkonto();
   t.after(async () => {
     await db.delete(users).where(eq(users.id, userId));
@@ -251,21 +252,14 @@ test("Die zwei Erholungswerte heissen nicht gleich", async (t) => {
     compact: true,
   });
 
-  await t.test("der Kontext nennt sie Tagesform, nicht Readiness", () => {
-    assert.ok(kontext.includes("Tagesform"), "die Zeile fehlt oder heisst anders");
+  await t.test("der Kontext nennt sie Erholung, nicht Tagesform und nicht Readiness", () => {
+    assert.match(kontext, /Erholung \d+\/100 \((?:Bereit|Moderat|Erholung nötig)\)/, "die Zeile fehlt oder heisst anders");
     // Der Coach soll das Wort nicht aus dem Kontext uebernehmen und damit die
-    // /analytics-Zahl meinen. "Training Readiness" der UHR darf stehen — das
-    // ist Garmins eigener Wert und ausdruecklich als solcher benannt.
-    const ohneUhr = kontext.replace(/Training Readiness[^\n]*/g, "");
-    assert.equal(
-      /(^|\W)Readiness\b/.test(ohneUhr.replace("Trainingsbereitschaft", "")),
-      false,
-      `"Readiness" steht noch unbenannt im Kontext: ${ohneUhr.match(/.{0,60}Readiness.{0,40}/)?.[0]}`,
-    );
+    // /analytics-Zahl oder die der Uhr meinen.
+    assert.doesNotMatch(kontext, /Tagesform|Readiness/);
   });
 
   await t.test("und sagt dazu, woraus sie kommt", () => {
-    // Ohne diesen Zusatz ist "Tagesform 81" genauso zweideutig wie vorher.
-    assert.match(kontext, /Tagesform \(aus [^)]+\)/);
+    assert.match(kontext, /Erholung \d+\/100 \([^)]+\)\. Gerechnet aus: [^\n]+\. Das ist SEIN Erholungsstand/);
   });
 });

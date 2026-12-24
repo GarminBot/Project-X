@@ -19,7 +19,7 @@
 // Fehlt eine Angabe (Gewicht, Groesse, Geburtsjahr), wird NICHT geraten: die
 // Zahl bleibt leer, und `fehlend` sagt, warum.
 
-import type { EssplanGrundlage } from "@/db/schema";
+import { slotLabel, type EssplanGrundlage } from "@/db/schema";
 import { berechneTdee, fettfreieMasse, type TdeeEinheit } from "./tdee";
 import { tagesFluessigkeit } from "./hydration";
 import { dauerAusText, mastersProteinZiel, PROTEIN_G_PRO_KG } from "./nutritionRules";
@@ -78,7 +78,11 @@ export async function ladeEssplanGrundlage(userId: string, profile: AthleteProfi
     const wettkaempfe = eintraege.flatMap((t) => t.wettkaempfe.filter((w) => !w.abgesagt));
 
     const mitDauer = einheiten.map((u) => ({ u, minuten: u.durationMin ?? dauerAusText(u.title, u.detail) }));
-    const teile = mitDauer.map(({ u, minuten }) => `${u.title}${minuten ? ` (${minuten} Min.)` : ""}`);
+    // Mit der Uhrzeit oder Tageshaelfte (24.12.2026): eine Schwelle um 17:30 bekam das Fruehstueck «1–2 h vor dem Lauf».
+    const teile = mitDauer.map(({ u, minuten }) => {
+      const zusatz = [minuten ? `${minuten} Min.` : "", u.startTime ? `${u.startTime} Uhr` : slotLabel(u.slot)].filter(Boolean).join(", ");
+      return zusatz ? `${u.title} (${zusatz})` : u.title;
+    });
     // Ist eine Einheit des Tages der Wettkampf selbst, steht er nur einmal da
     // (lib/essplan.ts, stehtFuerWettkampf). Hat der Coach eine Einheit als
     // "wettkampf" markiert und gibt es genau einen, ist sie es auch ohne

@@ -21,7 +21,7 @@ import type { MorgenCheck } from "@/db/schema";
 import { leseMarker, ohneCodeMarker } from "../chatMarker";
 import { hatMorgenCheck } from "../morgenCheck";
 import { STARTWERTE } from "../startwerte";
-import { shiftIsoDate, weekdayShortZurich, zonenTeile } from "../time";
+import { wannText } from "../time";
 import { kurzZitat, saetzeMitStelle } from "./aussagen";
 import { BESCHWERDE_FELD, FELDER, MORGEN_FELD, RPE_FELD, RPE_SICHER, feldDer, istNurSkala, klar, ohneMarker } from "./fragen";
 
@@ -322,18 +322,7 @@ export function gespraechsFaden(zeilen: readonly FadenZeile[], jetzt: Date, stan
       .flatMap((z) => fragenIn(z.content, stand).reverse())
       .find((f) => !f.eingetragen) ?? null;
 
-  const grenze = jetzt.getTime() - FRAGEN_STUNDEN * 3_600_000;
-  const gefragt = new Map<string, GestellteFrage>();
-  bisher.forEach((z, i) => {
-    if (z.role === "user" || zeit(z.createdAt).getTime() < grenze) return;
-    for (const f of fragenIn(z.content, stand)) {
-      if (i >= anfang && f.satz === frage?.satz) continue;
-      // Dieselbe Frage zweimal gestellt: es zaehlt die juengste.
-      const schluessel = klar(f.satz);
-      gefragt.delete(schluessel);
-      gefragt.set(schluessel, { am: zeit(z.createdAt), satz: f.satz, ...antwortAuf(f, bisher, i) });
-    }
-  });
+  const gefragt = frischGefragt(bisher, jetzt, stand, (f, i) => i >= anfang && f.satz === frage?.satz);
 
   // Traegt die juengste nur die Skala, steht das, worauf er antwortet, eine davor (R-140: zwei Themen, zwei Nachrichten).
   const stelle = bis - 2 >= anfang && istNurSkala(bisher[bis - 1].content) ? bis - 2 : bis - 1;
@@ -343,8 +332,36 @@ export function gespraechsFaden(zeilen: readonly FadenZeile[], jetzt: Date, stan
     frage,
     angebot: letztesAngebot(offene.map((z) => z.content)),
     mehrdeutig: fragtNachZweiZahlen(offene.map((z) => z.content), stand),
-    gefragt: [...gefragt.values()].slice(-MAX_FRAGEN),
+    gefragt,
   };
+}
+
+/** Die Fragen der letzten 48 Stunden mit ihrem Stand, die aelteste zuerst. */
+function frischGefragt(zeilen: readonly FadenZeile[], jetzt: Date, stand: FadenStand, ohne: (f: OffeneFrage, i: number) => boolean = () => false): GestellteFrage[] {
+  const gefragt = new Map<string, GestellteFrage>();
+  zeilen.forEach((z, i) => {
+    if (z.role === "user" || !istFrisch(z, jetzt)) return;
+    for (const f of fragenIn(z.content, stand)) {
+      if (ohne(f, i)) continue;
+      // Dieselbe Frage zweimal gestellt: es zaehlt die juengste.
+      const schluessel = klar(f.satz);
+      gefragt.delete(schluessel);
+      gefragt.set(schluessel, { am: zeit(z.createdAt), satz: f.satz, ...antwortAuf(f, zeilen, i) });
+    }
+  });
+  return [...gefragt.values()].slice(-MAX_FRAGEN);
+}
+const istFrisch = (z: FadenZeile, jetzt: Date): boolean => zeit(z.createdAt).getTime() >= jetzt.getTime() - FRAGEN_STUNDEN * 3_600_000;
+
+/**
+ * Derselbe Faden fuer eine Nachricht, die der Coach von sich aus schickt (R-141): was er in den letzten
+ * 48 Stunden gefragt hat, und welches Angebot noch offen ist. Auf keines davon hat der Athlet eben
+ * geantwortet, also fuehrt es auch niemand aus.
+ */
+export function fadenVonSichAus(zeilen: readonly FadenZeile[], jetzt: Date, stand: FadenStand = {}): Pick<Gespraechsfaden, "gefragt" | "angebot"> {
+  const { von, bis } = offeneStrecke(zeilen);
+  const offene = bis === zeilen.length ? zeilen.slice(von, bis).filter((z) => istFrisch(z, jetzt)) : [];
+  return { gefragt: frischGefragt(zeilen, jetzt, stand), angebot: letztesAngebot(offene.map((z) => z.content)) };
 }
 
 const ANGEBOT_TEXT: Record<Angebot["bindung"], (a: Angebot) => string> = {
@@ -358,21 +375,24 @@ export const FADEN_ANWEISUNG =
   "Seine Nachricht unten folgt auf diesen Abschnitt. Ist sie kurz («ja», «nein», «ok», «warum?», «das meinte ich», ein Ausruf), bezieht sie sich darauf. " +
   "Ist der Bezug unklar, frag mit einem Satz nach, statt ein Thema aus dem uebrigen Kontext zu waehlen. Was schon beantwortet ist, fragst du nicht noch einmal.";
 
+function gefragtZeilen(gefragt: readonly GestellteFrage[], jetzt: Date, tz: string | null | undefined): string[] {
+  return gefragt.map((g) => {
+    const stand = g.status === "beantwortet" ? `beantwortet: «${g.text}»` : g.text ? `offen, er schrieb danach: «${g.text}»` : "offen";
+    return `- ${wannText(g.am, jetzt, tz)}: «${g.satz}» — ${stand}`;
+  });
+}
+/** R-151: derselbe Hinweis hoechstens einmal pro Woche. Was trotzdem kommt, streicht das Hinweis-Tor. */
+const hinweisZeilen = (hinweise: readonly string[], ausser: string): string[] =>
+  hinweise.length > 0 ? [`Diese Hinweise hatte er in den letzten Tagen schon. Gib sie nicht noch einmal, auch nicht anders formuliert oder weil im Kontext eine Massnahme dazu steht${ausser}: ${hinweise.join("; ")}.`] : [];
+const zusagenZeilen = (zusagen: readonly string[]): string[] => (zusagen.length > 0 ? ["Das hast du ihm zugesagt, es gilt noch:", ...zusagen.map((z) => `- ${z}`)] : []);
+
 /**
  * Der Abschnitt fuer den Aufruf, direkt vor der Nachricht des Athleten. Er steht hinter allen
- * Cache-Grenzen: er aendert sich mit jeder Nachricht.
+ * Cache-Grenzen: er aendert sich mit jeder Nachricht. `gesperrt`: wonach er jetzt nicht fragt (frageTor.ts).
  */
-export function renderFaden(f: Gespraechsfaden | null, jetzt: Date, tz: string | null | undefined, zusagen: readonly string[] = []): string {
+export function renderFaden(f: Gespraechsfaden | null, jetzt: Date, tz: string | null | undefined, zusagen: readonly string[] = [], gesperrt: readonly string[] = [], hinweise: readonly string[] = []): string {
   if (!f) return "";
-  const heute = zonenTeile(jetzt, tz).iso;
-  const wann = (am: Date): string => {
-    const t = zonenTeile(am, tz);
-    const uhr = `${String(t.hour).padStart(2, "0")}:${String(t.minute).padStart(2, "0")}`;
-    if (t.iso === heute) return `heute ${uhr}`;
-    if (t.iso === shiftIsoDate(heute, -1)) return `gestern ${uhr}`;
-    return `${weekdayShortZurich(t.iso)} ${t.iso.slice(8, 10)}.${t.iso.slice(5, 7)}. ${uhr}`;
-  };
-  const zeilen = ["<gespraechsfaden>", `Deine letzte Nachricht (${wann(f.letzte.am)}, ${f.letzte.art}):`, `«${f.letzte.text}»`];
+  const zeilen = ["<gespraechsfaden>", `Deine letzte Nachricht (${wannText(f.letzte.am, jetzt, tz)}, ${f.letzte.art}):`, `«${f.letzte.text}»`];
   if (f.frage) zeilen.push(`Offene Frage von dir: «${f.frage.satz}»${f.frage.feld ? ` Die Antwort gehoert in: ${f.frage.feld}.` : ""}`);
   if (f.mehrdeutig) {
     zeilen.push(
@@ -380,14 +400,27 @@ export function renderFaden(f: Gespraechsfaden | null, jetzt: Date, tz: string |
     );
   }
   if (f.angebot) zeilen.push(ANGEBOT_TEXT[f.angebot.bindung](f.angebot));
-  if (f.gefragt.length > 0) {
-    zeilen.push(`In den letzten ${FRAGEN_STUNDEN} Stunden schon gefragt:`);
-    for (const g of f.gefragt) {
-      const stand = g.status === "beantwortet" ? `beantwortet: «${g.text}»` : g.text ? `offen, er schrieb danach: «${g.text}»` : "offen";
-      zeilen.push(`- ${wann(g.am)}: «${g.satz}» — ${stand}`);
-    }
-  }
-  if (zusagen.length > 0) zeilen.push("Das hast du ihm zugesagt, es gilt noch:", ...zusagen.map((z) => `- ${z}`));
+  if (f.gefragt.length > 0) zeilen.push(`In den letzten ${FRAGEN_STUNDEN} Stunden schon gefragt:`, ...gefragtZeilen(f.gefragt, jetzt, tz));
+  zeilen.push(...zusagenZeilen(zusagen));
+  if (gesperrt.length > 0) zeilen.push("Haeng keine Frage an nach (ausser seine Nachricht unten handelt davon):", ...gesperrt.map((g) => `- ${g}`));
+  zeilen.push(...hinweisZeilen(hinweise, " (ausser seine Nachricht unten handelt davon)"));
   zeilen.push(FADEN_ANWEISUNG, "</gespraechsfaden>");
   return zeilen.join("\n");
+}
+
+/** Der Abschnitt fuer eine Nachricht von sich aus. Leer, wenn es nichts zu beachten gibt. */
+export function renderFadenVonSichAus(
+  f: Pick<Gespraechsfaden, "gefragt" | "angebot">,
+  jetzt: Date,
+  tz: string | null | undefined,
+  mehr: { zusagen?: readonly string[]; gesperrt?: readonly string[]; hinweise?: readonly string[]; genannt?: string | null } = {},
+): string {
+  const zeilen: string[] = [];
+  if (f.gefragt.length > 0) zeilen.push(`In den letzten ${FRAGEN_STUNDEN} Stunden hast du ihn gefragt:`, ...gefragtZeilen(f.gefragt, jetzt, tz));
+  if (f.angebot) zeilen.push(`Offenes Angebot von dir: «${f.angebot.satz}» Er hat nicht geantwortet: fuehr es nicht von dir aus aus und biete es nicht noch einmal an.`);
+  zeilen.push(...zusagenZeilen(mehr.zusagen ?? []));
+  if (mehr.genannt) zeilen.push(mehr.genannt);
+  if (mehr.gesperrt?.length) zeilen.push("Danach fragst du jetzt NICHT:", ...mehr.gesperrt.map((g) => `- ${g}`));
+  zeilen.push(...hinweisZeilen(mehr.hinweise ?? [], ""));
+  return zeilen.length > 0 ? ["<gespraechsfaden>", ...zeilen, "</gespraechsfaden>"].join("\n") : "";
 }

@@ -11,6 +11,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { planBefundeFluechtig } from "../lib/coach.ts";
+import { pruefePlan } from "../lib/planSanity.ts";
+import { berechneTrainingsRealitaet } from "../lib/trainingsRealitaet.ts";
 
 const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
@@ -110,7 +112,17 @@ test("ohne Befund steht dort gar nichts", async (t) => {
   });
 });
 
-test("zwei Arten gehen bewusst NICHT mit", async (t) => {
+test("drei Arten gehen bewusst NICHT mit", async (t) => {
+  await t.test("der Wochenumfang: eine zweite Zahl gegen einen anderen Schnitt als das Edit-Werkzeug", () => {
+    // 24.12.2026: im selben Gespraech stand «real trainierst du 72 Min pro Woche» und, nach einer
+    // Aenderung, «real sind es um 160». Beides war gerechnet, einmal ueber 56 Tage, einmal ueber die
+    // Wochen mit Aufzeichnung.
+    const volleWoche = [planTag(PLANTAG, { detail: "300 Min gleichmässig locker bei 5:30-5:45 min/km.", durationMin: 900 })];
+    assert.equal(pruefePlan(volleWoche, berechneTrainingsRealitaet(EINHEITEN, SCHWELLEN, tagVor(0))).filter((b) => b.art === "volumen").length, 1, "die Woche ist wirklich zu voll");
+    assert.doesNotMatch(planBefundeFluechtig(volleWoche, EINHEITEN, SCHWELLEN, PROFIL), /Min\/Woche|real trainierst du/);
+  });
+
+
   await t.test("Tonalitaet ist Meta-Kritik an der eigenen Formulierung", () => {
     // Sie gehoert in die Plan-Erstellung, nicht ins Gespraech — und sie kann
     // hier ohnehin nicht feuern, weil keine Vorwoche uebergeben wird.

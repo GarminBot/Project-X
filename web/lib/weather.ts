@@ -1,7 +1,10 @@
 // Echtes Wetter über Open-Meteo (kostenlos, kein API-Key). Geocodiert den vom
 // Nutzer angegebenen Wohnort automatisch (ebenfalls Open-Meteo, kostenlos).
-// Fällt bei Fehlern auf einen Mock-Wert zurück, damit die App auch ohne
-// Internetzugriff nicht abstürzt.
+//
+// Antwortet der Dienst nicht oder findet er den Ort nicht, gibt es kein Wetter. Bis zum 24.12.2026 kamen
+// dann 20 °C und «wechselhaft» zurück, für einen unbekannten Ort das Wetter von Zürich. In einer Probe
+// mit dem echten Modell wurde daraus an Heiligabend «such dir die schattige Runde» und ein warmer Tag,
+// der den Puls erklärt.
 
 import { anbieterFetch } from "./anbieterFetch";
 
@@ -9,7 +12,6 @@ export type Weather = {
   tempC: number;
   maxTempC: number;
   description: string;
-  isMock: boolean;
 };
 
 const WEATHER_CODES: Record<number, string> = {
@@ -25,8 +27,6 @@ const WEATHER_CODES: Record<number, string> = {
   80: "Regenschauer",
   95: "Gewitter",
 };
-
-const ZURICH = { lat: 47.37, lon: 8.54 };
 
 async function geocodeEinmal(city: string): Promise<{ lat: number; lon: number } | null> {
   try {
@@ -70,28 +70,28 @@ async function geocode(city: string): Promise<{ lat: number; lon: number } | nul
   return geocodeEinmal(mitUmlauten);
 }
 
-export async function getWeather(city: string = "Zürich"): Promise<Weather> {
+export async function getWeather(city: string = "Zürich"): Promise<Weather | null> {
   try {
-    const coords = (await geocode(city)) ?? ZURICH;
+    const coords = await geocode(city);
+    if (!coords) return null;
     const res = await anbieterFetch(
       `https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lon}&current=temperature_2m,weather_code&daily=temperature_2m_max&timezone=auto&forecast_days=1`,
       { next: { revalidate: 1800 } },
     );
     if (!res.ok) throw new Error(`open-meteo ${res.status}`);
     const data = await res.json();
-    return {
-      tempC: Math.round(data.current.temperature_2m),
-      maxTempC: Math.round(data.daily.temperature_2m_max[0]),
-      description: WEATHER_CODES[data.current.weather_code] ?? "wechselhaft",
-      isMock: false,
-    };
+    const tempC = Math.round(data.current.temperature_2m);
+    const maxTempC = Math.round(data.daily.temperature_2m_max[0]);
+    if (!Number.isFinite(tempC) || !Number.isFinite(maxTempC)) return null;
+    return { tempC, maxTempC, description: WEATHER_CODES[data.current.weather_code] ?? "wechselhaft" };
   } catch {
-    return { tempC: 20, maxTempC: 24, description: "wechselhaft", isMock: true };
+    return null;
   }
 }
 
-export function weatherToText(w: Weather): string {
-  return `aktuell ${w.tempC}°C, Tageshöchstwert ${w.maxTempC}°C, ${w.description}`;
+/** Für den Kontext des Coachs. Ohne Wetter steht das da, sonst nimmt er an, was zur Jahreszeit passt. */
+export function weatherToText(w: Weather | null): string {
+  return w ? `aktuell ${w.tempC}°C, Tageshöchstwert ${w.maxTempC}°C, ${w.description}` : "gerade nicht abrufbar. Nenn also kein Wetter und keine Temperatur.";
 }
 
 export type Vorhersagetag = {
@@ -164,10 +164,8 @@ export async function getForecast(ort: string, tage = 3): Promise<Vorhersage> {
       })),
     };
   } catch {
-    // KEIN Mock-Rückfall wie bei getWeather. Dort ist ein Platzhalter
-    // vertretbar, weil er nur eine Zeile im Kontext füllt — hier hat der
-    // Athlet ausdrücklich gefragt, und eine erfundene Vorhersage für einen
-    // Wettkampfort wäre schlimmer als ein ehrliches "ging nicht".
+    // Kein Ersatzwert, wie bei getWeather: eine erfundene Vorhersage wäre
+    // schlimmer als ein ehrliches "ging nicht".
     return { ort, gefunden: false, tage: [] };
   }
 }

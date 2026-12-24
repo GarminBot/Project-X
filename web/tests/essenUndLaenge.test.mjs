@@ -299,9 +299,14 @@ test("Morgengruss: passt auch der zweite Entwurf nicht, geht er ohne Essensvorsc
   assert.ok(gesendet.content.startsWith(OHNE), gesendet.content);
 });
 
-test("Morgengruss: kein erfundener Grund fuer eine spaete Nachricht", async () => {
+test("Morgengruss: eine spaete Nachricht erwaehnt er nicht, also braucht sie auch keinen Grund", async () => {
+  // «Erfinde keinen Grund» genuegte nicht: rund vierzig Berichte entschuldigten sich, viele mit einem
+  // erfundenen («der Vormittag ist bei mir durchgelaufen»). In Wahrheit wartet der Bericht auf die Nacht.
   const p = await morgengrussPrompt([{ title: "Lockeres Ausspulen", sessionTyp: "z1z2", durationMin: 42 }]);
-  assert.match(p, /erfinde keinen Grund dafuer/);
+  assert.match(p, /Dass du dich spaeter meldest als sonst, erwaehnst du nicht: keine Entschuldigung und kein Grund/);
+  const alles = JSON.stringify(anfragen[0].messages);
+  assert.match(alles, /Dass eine Nachricht spaeter kommt als sonst, erwaehnst du nicht von dir aus/, "und so im gemeinsamen Kern");
+  assert.doesNotMatch(alles, /sag (?:notfalls kurz|nur), dass du dich (?:heute )?spaeter meldest/, "nirgends mehr die Aufforderung dazu");
 });
 
 test("Kontext: die Phase eines Coach-Plans ist als Planungszeitraum markiert, die Rotation nicht", async () => {

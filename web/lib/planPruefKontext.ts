@@ -53,7 +53,8 @@ import { familieDerHauptsportart, normalisiereBeschwerden, sperreAus } from "./b
 import { heuteGemachtAus } from "./heuteGemacht";
 import type { ErholungEintrag, FundamentEintrag, PerformanceSettings, TrainingSkeleton } from "@/db/schema";
 import { zielbaenderAus } from "./zielBaender";
-import { ohneZielwerteFuer, type MessEinheit } from "./messbar";
+import { ohneZielwerteFuer, zweifelAnSchwelle, type MessEinheit } from "./messbar";
+import { kontrollLage, type PulsEinheit } from "./kontrollwert";
 import type { WiderspruchEinheit } from "./schwellenWiderspruch";
 import { istPflichttermin } from "./pflichttermin";
 import { durabilityFuer, familienDisziplinen, phaseAm, zweiterReizDerWoche, type FamilienWoche } from "./einheitenFamilien";
@@ -748,6 +749,8 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
         })();
   // Welche Einheiten von heute schon gemacht sind — nur ihre Planzeile ist kein Auftrag mehr.
   const heuteGemacht = heuteGemachtAus(a.aktivitaeten, heute);
+  const schwellen = sichtbareSchwellen(profile.performanceSettings);
+  const gemessen = zusammengefuehrt(a.aktivitaeten, profile.sourcePriority) as unknown as (WiderspruchEinheit & MessEinheit & PulsEinheit)[];
   const kontext: PruefKontext = {
     skelett,
     sport: sport ?? undefined,
@@ -755,11 +758,9 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
     familien,
     // Die Zielbaender aus dem letzten Test (lib/zielBaender.ts) — nur sichtbare, plausible Schwellen.
     // Ohne Zahl bleibt, was er nicht sieht oder was in Klaerung ist (lib/messbar.ts).
-    zielbaender: (() => {
-      const s = sichtbareSchwellen(profile.performanceSettings);
-      const einheiten = zusammengefuehrt(a.aktivitaeten, profile.sourcePriority) as unknown as (WiderspruchEinheit & MessEinheit)[];
-      return zielbaenderAus(s, ohneZielwerteFuer(s, einheiten, heute));
-    })(),
+    zielbaender: zielbaenderAus(schwellen, ohneZielwerteFuer(schwellen, gemessen, heute)),
+    // Der Puls, der zu einem Tempo gehoert (lib/kontrollwert.ts, R-149).
+    kontrolle: kontrollLage(schwellen, gemessen, zweifelAnSchwelle(schwellen, gemessen, heute), heute),
     arbeitszeit,
     kraftphase: lage.phase,
     plyo: plyoRahmen({ level: profile.level, alter }),

@@ -1044,12 +1044,15 @@ function passt(m: Muster, wort: string): boolean {
   }
 }
 
+/** «Sag in der Kantine, dass du eine Nussallergie hast» nennt keine Nuss. */
+const LEIDEN = /allergi|unvertraeglich|intoleranz/;
+
 /** Das erste Wort eines Textes, das gegen die Regel verstoesst — oder null. */
 function treffer(regel: Regel, text: string): string | null {
   const ws = woerter(text);
   for (let i = 0; i < ws.length; i++) {
     const wort = ws[i];
-    if (FREI_ADJEKTIV.test(wort)) continue;
+    if (FREI_ADJEKTIV.test(wort) || LEIDEN.test(wort)) continue;
     if (regel.ausnahmen.some((x) => wort.includes(x))) continue;
     const vorher = i > 0 ? ws[i - 1] : "";
     if (vorher && (DAVOR_IMMER.includes(vorher) || regel.davor.some((d) => vorher.startsWith(d)) || regel.davorWort?.includes(vorher))) continue;
@@ -1310,6 +1313,21 @@ function kernwoerter(s: string): string[] {
 }
 
 /**
+ * «Morgen Longrun: …» am Tag des Longruns selbst: so stand es in 5 von 62 Plaenen. Nennt der Fokus das
+ * Training von heute und nicht das von morgen, heisst sein erstes Wort «Heute».
+ */
+export function fokusAmRichtigenTag(fokus: string, heute: string, morgen: string): string {
+  const m = /^morgen(?=\s)/i.exec(fokus);
+  if (!m) return fokus;
+  const genannt = kernwoerter(fokus.slice(m[0].length).split(/[:.–—]/)[0]);
+  const trifft = (training: string) => {
+    const titel = kernwoerter(training);
+    return genannt.filter((w) => titel.some((t) => t.includes(w) || w.includes(t))).length;
+  };
+  return trifft(heute) > trifft(morgen) ? `Heute${fokus.slice(m[0].length)}` : fokus;
+}
+
+/**
  * Steht diese Einheit fuer diesen Wettkampf? Ja, wenn mindestens zwei Drittel
  * der Kernwoerter seines Namens im Titel der Einheit stehen — auch als Teil
  * eines Wortes ("Hallwilerseelauf" deckt "Lauf um den Hallwilersee").
@@ -1450,7 +1468,9 @@ export const ESSPLAN_SCHEMA = {
 // schreibt, steht woertlich auf der Seite und in der Mail. Ein Prompt in
 // "ae/oe/ue" zieht erfahrungsgemaess eine Antwort in "Fruehstueck" nach sich.
 export const ESSPLAN_SYSTEM = [
-  "Du bist Sporternährungsberater und schreibst einen praktischen 7-Tage-Ernährungsplan für EINEN Athleten. Schreib Deutsch mit echten Umlauten (ä, ö, ü), aber immer «ss» statt «ß» — er liest in der Schweiz.",
+  // Nicht der ganze Kern-Prompt der anderen Schreiber (R-141): 70'000 Zeichen ueber Gespraech und
+  // Werkzeuge fuer eine Tabelle. Was davon hier zaehlt, steht bei FOKUS; den Rest prueft lib/essplanErstellen.ts.
+  "Du bist der Coach dieses Athleten und schreibst ihm einen praktischen 7-Tage-Ernährungsplan. Schreib Deutsch mit echten Umlauten (ä, ö, ü), aber immer «ss» statt «ß» — er liest in der Schweiz.",
   "",
   "GRUNDLAGE: sein Ziel, seine Körperdaten, sein Training dieser sieben Tage, seine Essensvorlieben, Allergien, sein Budget und seine verfügbare Kochzeit — alles steht unten.",
   "",
@@ -1494,12 +1514,12 @@ export const ESSPLAN_SYSTEM = [
   "- <abwechslung> nennt die Küchen dieser Woche und was Saison hat: aus jeder dieser Küchen mindestens ein Abendessen, die übrigen Abende frei. Die Gemüse und Früchte im Mittelpunkt kommen in der Woche vor, die übrigen aus der Saison nach Belieben. Ein <wunsch> geht vor.",
   "- Zutaten aus einem normalen Schweizer Supermarkt, auch für die fremden Küchen — nichts aus Spezialgeschäften. Schweizer Begriffe (Poulet, Rahm, Quark, Rüebli).",
   "- Budget und Kochzeit ernst nehmen: bei «knapp» Hülsenfrüchte, Haferflocken, saisonales Gemüse, Eigenmarken; bei «bis 15 Min.» nichts, was länger als 15 Minuten aktiv dauert — lieber vorkochen.",
-  "- Training: vor einer harten oder langen Einheit leicht verdauliche Kohlenhydrate (2-3 h vorher eine Mahlzeit, sonst ein Snack), danach Protein plus Kohlenhydrate. Im Feld zeitpunkt steht, wann eine Mahlzeit zum Training gehört.",
+  "- Training: vor einer harten oder langen Einheit leicht verdauliche Kohlenhydrate (2-3 h vorher eine Mahlzeit, sonst ein Snack), danach Protein plus Kohlenhydrate. Im Feld zeitpunkt steht, wann eine Mahlzeit zum Training gehört. Steht beim Training eine Uhrzeit, «morgens» oder «abends», richte dich danach.",
   "",
   "EINKAUFSLISTE: alles für die sieben Tage — für eine Person, ausser <haushalt> nennt mehr, dann für alle zusammen. Nach Kategorien (z.B. Gemüse & Früchte, Brot & Getreide, Milchprodukte & Eier oder die passenden Alternativen, Proteinquellen, Vorrat, Tiefkühl). Jede Zutat über ALLE Tage zusammengezählt: vier Frühstücke mit je 300 ml Milch sind 1.2 l, nicht 300 ml.",
   "MEHRERE PERSONEN (nur wenn <haushalt> es sagt): die Gerichte bleiben auf den Athleten abgestimmt — portion und proteinG gelten für IHN, die anderen essen dieselben Gerichte mit. In fuerAlle stehen die Mengen der Mahlzeit für alle zusammen: ungefähr seine Mengen mal die Personenzahl, in Alltagsmengen gerundet. Ohne <haushalt> ist fuerAlle immer null.",
   "TIPPS: höchstens drei kurze, praktische Hinweise (Vorkochen, Aufbewahren, Tausch-Optionen) — keine Wiederholung der Regeln.",
-  "FOKUS je Tag: ein Satz, worauf es ankommt, mit Bezug auf sein Training («Morgen Longrun: heute Abend die grosse Portion Pasta»).",
+  "FOKUS je Tag: ein Satz, worauf es beim Essen ankommt, mit Bezug auf sein Training («Heute Abend die grosse Portion Pasta: morgen ist der Longrun»). In Fokus und Tipps nur Essen und Trinken: kein Rat zu Schlaf, Erholung oder Training, keine Messwerte von ihm.",
 ].join("\n");
 
 /**
@@ -1577,6 +1597,12 @@ export function literText(minMl: number | null, maxMl: number | null): string | 
   return `${l(minMl)}–${l(maxMl)} l`;
 }
 
+/** Was aus dem Gespraech der letzten Tage in den Plan gehoert (R-141, 24.12.2026). */
+const GESPRAECH_IM_PLAN =
+  "Aus dem Gespräch zählt für diesen Plan nur, was ER zu Essen, Kochen, Einkaufen oder Abwesenheit an diesen sieben Tagen sagt; die neuere Aussage gilt. " +
+  "Isst er einmal auswärts, heisst das Gericht dieser Mahlzeit «Auswärts essen», mit geschätztem Protein und zubereitung «ohne_kochen», und auf der Einkaufsliste steht dafür nichts. " +
+  "Alles andere aus dem Gespräch erwähnst du nicht.";
+
 /** Die Anfrage an das Modell (ohne Athletenkontext, der kommt davor). */
 export function baueAnfrage(p: {
   start: string;
@@ -1587,6 +1613,8 @@ export function baueAnfrage(p: {
   nachbessern?: string[];
   /** <abwechslung> und <vorwochen> aus lib/essplanVielfalt.ts (abwechslungBlock). */
   abwechslung?: string;
+  /** <letzte_wortwechsel> aus lib/proaktivVerlauf.ts, oder leer. */
+  gespraech?: string;
 }): string {
   const g = p.grundlage;
   const zeilen = [
@@ -1637,6 +1665,7 @@ export function baueAnfrage(p: {
       : "",
     kochweiseBlock(kochweiseVon(v)),
     p.abwechslung?.trim() ?? "",
+    p.gespraech?.trim() ? `${p.gespraech.trim()}\n${GESPRAECH_IM_PLAN}` : "",
     p.anweisung?.trim() ? `<wunsch>\n${p.anweisung.trim().slice(0, MAX_WUNSCH_IM_PLAN)}\n</wunsch>` : "",
     p.nachbessern && p.nachbessern.length > 0
       ? `<nachbessern>\nDer erste Entwurf verstiess dagegen — diesmal NICHT:\n${p.nachbessern.map((x) => `- ${x}`).join("\n")}\n</nachbessern>`

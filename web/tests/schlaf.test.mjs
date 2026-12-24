@@ -133,6 +133,20 @@ test("Korrektur: wann sie faellig ist und wie sie klingt", async (t) => {
     assert.match(k.text, /weniger als gedacht/);
   });
 
+  await t.test("aus einer Schlafdauer folgt kein Urteil und keine haertere Einheit, nur seine Erholung (R-142)", () => {
+    const erholung = "Erholung 74/100 (Bereit)";
+    for (const lage of [basis, { ...basis, alarmGesendet: true }, { ...basis, gemeldet: 9, aktuell: 6 }]) {
+      const ohne = pruefeKorrektur(lage).text, mit = pruefeKorrektur({ ...lage, erholung }).text;
+      for (const text of [ohne, mit]) {
+        assert.doesNotMatch(text, /erholt|ambitioniert|getrost|Plan gilt/);
+        assert.doesNotMatch(text, /geaendert|fuehl/, "Umlaute im Text an ihn");
+      }
+      assert.doesNotMatch(ohne, /Erholung/);
+      assert.ok(mit.includes(` Mit dem neuen Wert: ${erholung}.`), mit);
+    }
+    assert.match(pruefeKorrektur(basis).text, /Dein Training für heute bleibt, wie es ist\.$/);
+  });
+
   await t.test("Zahlen als Ziffern, keine ausgeschriebenen Woerter", () => {
     assert.doesNotMatch(pruefeKorrektur(basis).text, /\bvier\b|\bzehn\b/i);
   });

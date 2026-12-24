@@ -27,6 +27,8 @@
 // bekamen Sonntag und der folgende Montag dadurch immer dieselbe.)
 
 import type { Level } from "./framework";
+import { kadenzAlsGefuehl } from "./kadenz";
+import type { KadenzLage } from "./messbar";
 
 export type LitId = "V1" | "V2" | "V3" | "V4" | "V5";
 export type Vo2maxId = "a" | "b" | "c" | "d";
@@ -143,13 +145,16 @@ export function sessionVariantenBlock(a: {
   radZuerst?: boolean;
   /** Fundamentphase, Wiedereinstieg (lib/fundament.ts): keine Formate ueber der Schwelle — dann keine VO2max-Varianten. */
   ohneVo2max?: boolean;
+  /** Kommt seine Tritt- bzw. Schrittfrequenz an (lib/messbar.ts)? Sonst steht statt der Zahl das Gefuehl (R-150). */
+  kadenz?: KadenzLage;
 }): string {
   const tage = a.tage ?? 14;
   const radZuerst = a.radZuerst ?? true;
   const daten = Array.from({ length: tage }, (_, i) => plus(a.heute, i));
   const lit = daten.map((d) => `${anzeige(d)} ${litVarianteAm(d, a.level).name}`).join(" · ");
   const vo2 = daten.map((d) => `${anzeige(d)} ${vo2maxVarianteAm(d, a.level, a.masters).name}`).join(" · ");
-  const litAus = litAuswahl(a.level).map((v) => `- ${v.name}: ${radZuerst ? `Rad ${v.rad}; Lauf ${v.lauf}` : `Lauf ${v.lauf}; Rad ${v.rad}`}`);
+  const form = (text: string) => (a.kadenz ? kadenzAlsGefuehl(text, a.kadenz) : text);
+  const litAus = litAuswahl(a.level).map((v) => `- ${v.name}: ${radZuerst ? `Rad ${form(v.rad)}; Lauf ${form(v.lauf)}` : `Lauf ${form(v.lauf)}; Rad ${form(v.rad)}`}`);
   const vo2Aus = vo2maxAuswahl(a.level, a.masters).map((v) => `- ${v.name}: ${v.format} (Evidenz ${v.evidenz})`);
   const paar = radZuerst ? "Rad/Lauf" : "Lauf/Rad";
   return [
@@ -173,7 +178,7 @@ export function sessionVariantenBlock(a: {
 
 /** Welche LIT-Variante nennt der Text? null = keine erkennbare. */
 export function litVarianteAus(text: string): LitId | null {
-  if (/kadenz-?bl(?:ö|oe)ck|kadenzfokus|95\s*[-–]\s*105\s*U\/min/i.test(text)) return "V2";
+  if (/kadenz-?bl(?:ö|oe)ck|kadenzfokus|95\s*[-–]\s*105\s*U\/min|mit schnellen beinen/i.test(text)) return "V2";
   if (/antritt|steigerungsl(?:ä|ae)uf|strides/i.test(text)) return "V3";
   if (/fahrtspiel|fartlek/i.test(text)) return "V4";
   if (/negative?[\s-]?split/i.test(text)) return "V5";

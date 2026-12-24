@@ -1623,7 +1623,7 @@ export type Geraet = {
   sport: "rad" | "lauf";
   name?: string;
   ort?: "drinnen" | "draussen";
-  misst?: ("watt" | "tempo" | "puls_brustgurt" | "puls_handgelenk" | "nichts")[];
+  misst?: ("watt" | "tempo" | "puls_brustgurt" | "puls_handgelenk" | "kadenz" | "nichts")[];
   versatzProzent?: number;
   seit: string;
 };

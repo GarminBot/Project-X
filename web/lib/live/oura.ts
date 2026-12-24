@@ -60,22 +60,22 @@ const READINESS: LiveWerkzeug = {
   definition: {
     name: "get_oura_readiness",
     description:
-      "Ouras Readiness der letzten Tage MIT ihren Bestandteilen (Koerpertemperatur, HRV-Balance, Erholungsindex, Vortagsbelastung). Der Score allein steht schon in deinem Kontext — hol das hier, wenn die Frage 'warum' lautet.",
+      "Die Abweichung der Koerpertemperatur der letzten Tage von Oura — hol das bei Verdacht auf einen Infekt. Ouras Readiness und ihre Bestandteile (HRV-Balance, Erholungsindex, Vortagsbelastung) kommen nur mit, wenn er danach fragt.",
     input_schema: { type: "object", properties: {}, additionalProperties: false },
   },
-  async ausfuehren(_userId, token) {
+  async ausfuehren(_userId, token, _input, urteil) {
     const a = await ouraRawGet<{ data?: ReadinessTag[] }>(
       `/usercollection/daily_readiness?start_date=${vorTagen(TAGE)}&end_date=${heuteIso()}`,
       token,
     );
     const tage = (a.data ?? []).slice(-5).reverse();
     if (tage.length === 0) return `Oura hat fuer die letzten ${TAGE} Tage keine Readiness.`;
+    const temperatur = (t: ReadinessTag): string | null =>
+      typeof t.temperature_deviation === "number" ? `Temperatur ${t.temperature_deviation > 0 ? "+" : ""}${z(t.temperature_deviation, 2, " °C")}` : null;
+    if (!urteil) return block("Abweichung der Koerpertemperatur von Oura", tage.map((t) => (temperatur(t) ? `- ${t.day}: ${temperatur(t)}` : null)));
     return block(
       "Oura-Readiness",
-      tage.flatMap((t) => [
-        `- ${t.day}: ${z(t.score, 0)}${typeof t.temperature_deviation === "number" ? `, Temperatur ${t.temperature_deviation > 0 ? "+" : ""}${z(t.temperature_deviation, 2, " °C")}` : ""}`,
-        beitraegeText(t.contributors),
-      ]),
+      tage.flatMap((t) => [`- ${t.day}: ${[z(t.score, 0), temperatur(t)].filter(Boolean).join(", ")}`, beitraegeText(t.contributors)]),
     );
   },
 };

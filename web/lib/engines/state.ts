@@ -51,7 +51,7 @@ import {
 } from "../trainingLoad";
 import { acwrTragfaehigAus } from "../injuryKriterien";
 import { detectOverload, flagWochenRueckblick, type OverloadVerdict } from "../overload";
-import { computeReadiness, type Readiness } from "../readiness";
+import { erholungHeute, type Readiness } from "../readiness";
 import { detectHealthAlerts, type HealthAlert } from "../alerts";
 import { ladeEngineSettings } from "./settings";
 import { garminOhneNacht, mitFertigerNacht, type NachtStand } from "../nachtLage";
@@ -62,6 +62,7 @@ import { wirksamesRpe } from "../rpePruefung";
 import { bewerteEnergieverfuegbarkeit } from "../redsLage";
 import type { RedsVerdict } from "../reds";
 import { ladeMahlzeitenFenster } from "../mahlzeitenFenster";
+import { PROAKTIV_VERLAUF_LADEN } from "../proaktivVerlauf";
 import { ladeEigenePrognoseKontext } from "../eigenePrognoseLaden";
 import type { EigenePrognoseKontextDaten } from "../eigenePrognose";
 import type { MahlzeitenFenster } from "../mahlzeitenFenster";
@@ -225,9 +226,9 @@ export async function loadAthleteState(
     // Der juengste Gespraechsverlauf, BEIDE Rollen. Bis zum 16.09.2026 las
     // ihn nur der Morgengruss, und dort gefiltert auf die eigenen
     // Nachrichten — was der Athlet geschrieben hatte, sah keine der
-    // automatischen Nachrichten. Ein Tag reicht: lib/proaktivVerlauf.ts
-    // schneidet auf 24 h.
-    getCoachMessages(userId, 1, 40),
+    // automatischen Nachrichten. Wie viel davon mitgeht, sagt
+    // lib/proaktivVerlauf.ts (R-141: die letzten zehn Beitraege).
+    getCoachMessages(userId, PROAKTIV_VERLAUF_LADEN.tage, PROAKTIV_VERLAUF_LADEN.zeilen),
     ladeEigenePrognoseKontext(userId, { heute: today, geburtsjahr: profile.birthYear ?? null }),
     getRennserien(userId),
     ladeKrankheitsVorgeschichte(userId),
@@ -276,10 +277,7 @@ export async function loadAthleteState(
     rennserien,
   });
 
-  const readiness = computeReadiness(
-    healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, bodyBattery: h.bodyBattery })),
-    activities.map((a) => ({ date: a.date, durationMin: a.durationMin })),
-  );
+  const readiness = erholungHeute({ tage: healthDays, stand: nacht }, activities, nachtTag);
 
   const overload = detectOverload({
     days: healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, sleepHours: h.sleepHours, sleepStatus: h.sleepStatus })),

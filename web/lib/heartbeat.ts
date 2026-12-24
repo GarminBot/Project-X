@@ -16,9 +16,10 @@
 //
 // Schreiben darf NIE werfen: ein Diagnose-Eintrag, der den Sync mitreisst, waere
 // schlimmer als gar keiner.
-import { eq } from "drizzle-orm";
+import { eq, like, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { systemPulse } from "@/db/schema";
+import { todayIsoIn, wochenMontag } from "./time";
 
 // "watchdog-erwartet-seit" ist KEIN Lebenszeichen, sondern der Startpunkt der
 // Verfallsuhr (WATCHDOG_GRENZE_MIN): der externe Tick setzt sie einmalig, wenn
@@ -82,7 +83,9 @@ export type PulsId =
   // etwas nicht", sondern "alle warten bis zum naechsten Fenster"
   // (lib/strava.ts StravaLimitError). Bewusst KEINE Analogie zu Garmin — dort
   // ist die Sperre an den Athleten gebunden, weil dort das KONTO gesperrt wird.
-  | "sperre-strava";
+  | "sperre-strava"
+  // Je Kalenderwoche (Montag), was die Pruefung vor dem Senden gefunden hat (AussagenZahlen).
+  | `aussagen-${string}`;
 export type Puls = { at: Date; note: string | null };
 
 export async function merkePuls(id: PulsId, note?: string): Promise<void> {
@@ -94,6 +97,44 @@ export async function merkePuls(id: PulsId, note?: string): Promise<void> {
   } catch (err) {
     console.error(`merkePuls(${id}) fehlgeschlagen:`, err);
   }
+}
+
+/**
+ * Was die Pruefung vor dem Senden (lib/aussagenPruefung.ts) in einer Woche fand, fuer die Messgroessen auf
+ * /admin/technik: im Entwurf erkannt und aufgehalten, und ungeprueft hinaus, weil der Stand nicht lesbar
+ * war. Aus den gesendeten Texten laesst sich beides nicht mehr ablesen.
+ */
+export type AussagenZahlen = Partial<Record<"zusage" | "plan" | "zusageUngeprueft" | "planUngeprueft", number>>;
+
+/** Zaehlt zur Woche dazu, in EINER Anweisung: zwei Antworten zugleich ueberschreiben sich nicht. */
+export async function zaehleAussagen(zahlen: AussagenZahlen, montag = wochenMontag(todayIsoIn(null))): Promise<void> {
+  const id: PulsId = `aussagen-${montag}`;
+  try {
+    await db
+      .insert(systemPulse)
+      .values({ id, at: new Date(), note: JSON.stringify(zahlen) })
+      .onConflictDoUpdate({
+        target: systemPulse.id,
+        set: {
+          at: new Date(),
+          note: sql`(select jsonb_object_agg(z.k, z.n)::text from (
+            select x.key as k, sum(x.value::int) as n from (
+              select * from jsonb_each_text(system_pulse.note::jsonb)
+              union all
+              select * from jsonb_each_text(excluded.note::jsonb)
+            ) x group by x.key
+          ) z)`,
+        },
+      });
+  } catch (err) {
+    console.error(`zaehleAussagen(${montag}) fehlgeschlagen:`, err);
+  }
+}
+
+/** Montag zu Zahlen, alle Wochen seit dem Einbau. */
+export async function leseAussagen(): Promise<Map<string, AussagenZahlen>> {
+  const zeilen = await db.select({ id: systemPulse.id, note: systemPulse.note }).from(systemPulse).where(like(systemPulse.id, "aussagen-%"));
+  return new Map(zeilen.map((z) => [z.id.slice("aussagen-".length), JSON.parse(z.note ?? "{}") as AussagenZahlen]));
 }
 
 /**

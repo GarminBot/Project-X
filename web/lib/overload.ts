@@ -473,8 +473,11 @@ export function detectOverload(params: {
   } else if (injuryCriteria >= 1 || recoveryCriteria >= 1) {
     level = "beobachten";
     action =
-      "Noch kein Grund zum Zurueckschrauben, aber die naechste harte Einheit nicht zusaetzlich verschaerfen. Wenn " +
-      "morgen ein weiteres Signal dazukommt, die Einheit eine Stufe herunterstufen.";
+      // Bis zum 24.12.2026 stand hier «Noch kein Grund zum Zurueckschrauben, … nicht zusaetzlich verschaerfen»: das
+      // schrieb der Coach dem Athleten fast woertlich, in rund 150 Nachrichten (R-151).
+      "Der Plan bleibt, wie er ist, nur haerter wird die naechste harte Einheit nicht. Kommt morgen ein weiteres Signal " +
+      "dazu, stuf sie eine Stufe herunter. Das ist eine Notiz fuer dich und kein Thema fuer ihn: solange sich nichts " +
+      "aendert, schreibst du weder von der Pruefung noch davon, dass alles bleibt.";
   }
 
   return { level, signals, activeCount, action, hasData, nfor };
