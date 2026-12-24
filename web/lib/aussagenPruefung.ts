@@ -95,17 +95,30 @@ export async function planStandFuer(userId: string): Promise<PlanStand> {
   return { heute, tage: sicht?.tage ?? [], aenderungen };
 }
 
-/** `werkzeuge`: was in diesem Zug lief. null in einer Nachricht von sich aus, dort laesst sich nichts speichern. */
+/**
+ * Kann eine Pruefung ihren Stand nicht lesen, sagt sie nichts: eine Stoerung der Datenbank darf ihm
+ * nicht die ganze Antwort kosten, und eine automatische Nachricht waere ein zweites Mal bezahlt.
+ */
+const still = (was: string, pruefung: Promise<Falschaussage[] | null>): Promise<Falschaussage[] | null> =>
+  pruefung.catch((err) => {
+    console.error(`Aussagen-Pruefung (${was}) nicht moeglich, der Text geht ungeprueft weiter:`, err);
+    return null;
+  });
+
+/** `werkzeuge`: was in diesem Zug lief. null in einer Nachricht von sich aus, dort laesst sich nichts speichern. Wirft nie. */
 export async function pruefeAussagen(userId: string, text: string, athletenText: string, werkzeuge: readonly WerkzeugErgebnis[] | null = null): Promise<Falschaussage[] | null> {
   const [zitate, einheiten, zusagen, plan, tests] = await Promise.all([
-    pruefeZitate(text, athletenText, () => zitatStandFuer(userId)),
-    pruefeEinheitAussagen(text, athletenText, () => einheitenStandFuer(userId)),
-    pruefeZusagen(text, athletenText, werkzeuge, () => zusageStandFuer(userId)),
-    pruefePlanAussagen(text, werkzeuge, () => planStandFuer(userId)),
-    pruefeTestErwaehnung(text, athletenText, async () => {
-      const p = await getAthleteProfile(userId);
-      return testSperreAusRegel(p.trainingSkeleton?.festeRegeln, todayIsoIn(zeitzoneOderZurich(p.timezone)));
-    }),
+    still("Zitate", pruefeZitate(text, athletenText, () => zitatStandFuer(userId))),
+    still("Einheiten", pruefeEinheitAussagen(text, athletenText, () => einheitenStandFuer(userId))),
+    still("Zusagen", pruefeZusagen(text, athletenText, werkzeuge, () => zusageStandFuer(userId))),
+    still("Plan und Uhr", pruefePlanAussagen(text, werkzeuge, () => planStandFuer(userId))),
+    still(
+      "Test",
+      pruefeTestErwaehnung(text, athletenText, async () => {
+        const p = await getAthleteProfile(userId);
+        return testSperreAusRegel(p.trainingSkeleton?.festeRegeln, todayIsoIn(zeitzoneOderZurich(p.timezone)));
+      }),
+    ),
   ]);
   const alle = [...(zitate ?? []), ...(einheiten ?? []), ...(zusagen ?? []), ...(plan ?? []), ...(tests ?? [])];
   return alle.length > 0 ? alle : null;

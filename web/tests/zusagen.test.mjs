@@ -290,6 +290,19 @@ test("F-14: «die Einheit bleibt, wie sie ist» — festgehalten, und die Neupla
   assert.equal((await db.select().from(planAenderungen).where(eq(planAenderungen.userId, id))).filter((a) => a.datum === tag(3) && a.nachher?.title !== "Longrun am See").length, 0);
 });
 
+test("kann eine Prüfung nichts lesen, geht der Text trotzdem hinaus", { skip: !LOKAL }, async () => {
+  // Ein Konto, das es nicht gibt: jede Abfrage nach dem Profil scheitert.
+  const meldungen = [];
+  const vorher = console.error;
+  console.error = (...a) => meldungen.push(String(a[0]));
+  try {
+    assert.equal(await pruefung.pruefeAussagen(randomUUID(), "Sauber gelaufen, das ist ein starker Test. Ab jetzt plane ich deine Läufe nach Puls.", ""), null);
+  } finally {
+    console.error = vorher;
+  }
+  assert.ok(meldungen.some((m) => m.includes("(Test)")) && meldungen.some((m) => m.includes("(Zusagen)")), meldungen.join(" | "));
+});
+
 test("Verdrahtet: beide Chat-Wege, die Auswertung und die ungefragten Angebote kennen die Zusagen", () => {
   const lies = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
   for (const p of ["lib/chatbot.ts", "app/api/coach/route.ts"]) {

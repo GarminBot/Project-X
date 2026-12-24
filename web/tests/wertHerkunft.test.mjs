@@ -243,7 +243,8 @@ test("R-130: höchste Anstrengung bei Grundlagenpuls → eine neutrale Rückfrag
   assert.match(JSON.stringify(anfragen[0].messages), /RPE 10\/10, UNBESTAETIGT: sie passt nicht zum Puls \(Ø 140, Grundlagenbereich\)\. Nicht aufgreifen/);
   const [n] = await vomCoach(id);
   assert.match(n, /10 heisst am Limit, dein Puls lag im Schnitt bei 140, also im lockeren Bereich\. Stimmt die Zahl\?/);
-  assert.ok(n.endsWith(`[[rpe: ${a}]]`), n);
+  // Die Herkunft der Daten steht danach (lib/coachQuelle.ts).
+  assert.ok(n.includes(`\n\n[[rpe: ${a}]]`), n);
   const { offen } = (await getRpeStand(id, [a], SCHWELLEN))[a];
   assert.equal(offen, true, "im Web-Chat bleibt die Skala offen");
 });
