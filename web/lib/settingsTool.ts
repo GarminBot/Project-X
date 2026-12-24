@@ -23,7 +23,7 @@ import { mergeSkelett, mitAusfall, normalisiereSkelett, nurRegelnUndMakroplan, o
 import { WOCHENREGEL_MAX } from "./wochenvertrag";
 import { STARTWERTE } from "./startwerte";
 import { istUhrzeit, normalisiereUhrzeit } from "./tagesbloecke";
-import { aeltereVorgaben, normalisiereRegeln, regelText, REGEL_EINHEITEN, REGEL_LAGEN } from "./festeRegeln";
+import { aeltereVorgaben, normalisiereRegeln, regelText, REGEL_EINHEITEN, REGEL_LAGEN, REGEL_VORGABEN } from "./festeRegeln";
 import { makroWocheText, mergeMakroplan, normalisiereMakroplan } from "./makroplan";
 import { listeAusEingabe } from "./werkzeugListe";
 import { mxFixAusfall, mxFixZurueck, setzeVerfuegbarkeit, verfuegbarkeitAm, VERFUEGBARKEIT_GRUND_MAX, VERFUEGBARKEIT_HORIZONT_TAGE } from "./verfuegbarkeit";
@@ -539,19 +539,22 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       festeRegeln: {
         type: "array",
         description:
-          "Was NIE im Plan stehen soll. Der CODE prueft jede Regel bei jeder Planaenderung, im Chat wie in der Planung, und setzt eine Einheit nicht, die sie bricht. Sagt der Athlet einen Satz mit nie / nicht mehr / kein ... wenn / nicht am Tag vor oder nach, gehoert er HIERHER und nicht nur ins Gedaechtnis. Zwei Arten: " +
+          "Was NIE im Plan stehen soll. Der CODE prueft jede Regel bei jeder Planaenderung, im Chat wie in der Planung, und setzt eine Einheit nicht, die sie bricht. Sagt der Athlet einen Satz mit nie / nicht mehr / kein ... wenn / nicht am Tag vor oder nach, gehoert er HIERHER und nicht nur ins Gedaechtnis. Ebenso jede Zusage von dir, die laenger gilt als heute ('kein Test vor dem 10.', 'lockere Laeufe nur noch nach Puls'). Drei Arten: " +
           "'paar' = eine Einheit nie am selben Tag wie eine andere (lage selberTag), nie am Tag davor (tagDavor) oder danach (tagDanach). 'Kraft nie am MX-Tag' -> {art:'paar', einheit:'kraft', lage:'selberTag', bezug:'mx'}; 'am Tag nach dem Match nicht laufen' -> {art:'paar', einheit:'lauf', lage:'tagDanach', bezug:'fussball'}; 'vor dem Longrun nichts Hartes' -> {art:'paar', einheit:'hart', lage:'tagDavor', bezug:'lang'}. " +
-          "'ohne' = diese Woerter kommen in keiner Einheit vor, mit in nur in dieser Art Einheit. 'keine Unterarm-Uebungen mehr' -> {art:'ohne', begriffe:['unterarm','griffkraft','handgelenk'], in:'kraft'}; 'keine Burpees' -> {art:'ohne', begriffe:['burpee']}. Nimm die Wortstaemme, wie sie in einer Uebungsliste stehen, ab 4 Buchstaben. " +
+          "'ohne' = diese Woerter kommen in keiner Einheit vor, mit in nur in dieser Art Einheit. 'keine Unterarm-Uebungen mehr' -> {art:'ohne', begriffe:['unterarm','griffkraft','handgelenk'], in:'kraft'}; 'keine Burpees' -> {art:'ohne', begriffe:['burpee']}. Nimm die Wortstaemme, wie sie in einer Uebungsliste stehen, ab 4 Buchstaben. 'kein Leistungstest vor dem 10. Januar' -> {art:'ohne', begriffe:['test'], bis:'<der Tag davor>'}: dann schlaegt auch die App keinen Test mehr vor. " +
+          "'vorgabe' = wonach er eine Art Einheit steuert; Zielwerte in einer anderen Groesse stehen dann nicht mehr im Plan und nicht auf der Uhr, und die Auswertung misst nur daran. 'lockere Laeufe nur noch mit Pulsbereich' -> {art:'vorgabe', einheit:'lauf', nur:'locker', fuehrt:'puls'}; 'auf dem Rad nur nach Watt' -> {art:'vorgabe', einheit:'rad', fuehrt:'watt'}; 'lauf ich lieber nach Gefuehl' -> {art:'vorgabe', einheit:'lauf', fuehrt:'gefuehl'}. " +
           "NICHT hierher: eine Zahl pro Woche (wochenregeln), ein bestimmter Wochentag (trainingSkeleton, keineIntensitaetAn, nieVormittagsAn), eine Beschwerde (manage_injury). Dieselbe Regel noch einmal ersetzt die alte.",
         items: {
           type: "object",
           properties: {
-            art: { type: "string", enum: ["paar", "ohne"] },
-            einheit: { type: "string", enum: [...REGEL_EINHEITEN], description: "Bei paar: was nicht dort stehen soll." },
+            art: { type: "string", enum: ["paar", "ohne", "vorgabe"] },
+            einheit: { type: "string", enum: [...REGEL_EINHEITEN], description: "Bei paar: was nicht dort stehen soll. Bei vorgabe: welche Einheiten (lauf, rad, schwimmen, lang, hart, training)." },
             lage: { type: "string", enum: [...REGEL_LAGEN], description: "Bei paar." },
             bezug: { type: "string", enum: [...REGEL_EINHEITEN], description: "Bei paar: die andere Einheit." },
             begriffe: { type: "array", items: { type: "string" }, description: "Bei ohne: die Woerter." },
             in: { type: "string", enum: [...REGEL_EINHEITEN], description: "Bei ohne: nur in dieser Art Einheit. Weglassen fuer alle." },
+            nur: { type: "string", enum: ["locker", "hart"], description: "Bei vorgabe: nur die lockeren oder nur die harten. Weglassen fuer beide." },
+            fuehrt: { type: "string", enum: [...REGEL_VORGABEN], description: "Bei vorgabe: die eine Groesse, nach der er steuert." },
             wortlaut: { type: "string", description: "PFLICHT: was er gesagt hat, in seinen Worten." },
             ab: { type: "string", description: "YYYY-MM-DD, wenn sie erst spaeter beginnt." },
             bis: { type: "string", description: "YYYY-MM-DD, wenn sie befristet ist. Weglassen fuer dauerhaft." },
@@ -1264,7 +1267,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
       const [regel] = normalisiereRegeln([{ ...r, am: heute }]);
       if (regel && (regel.bis == null || regel.bis >= heute)) return [regel];
       abgelehnt.push(
-        `feste Regel ${JSON.stringify(r).slice(0, 160)}: nicht lesbar — bei 'paar' braucht es einheit, lage und bezug (bei selberTag zwei verschiedene), bei 'ohne' Begriffe ab 4 Buchstaben, 'bis' nicht in der Vergangenheit — NICHT gespeichert.`,
+        `feste Regel ${JSON.stringify(r).slice(0, 160)}: nicht lesbar — bei 'paar' braucht es einheit, lage und bezug (bei selberTag zwei verschiedene), bei 'ohne' Begriffe ab 4 Buchstaben, bei 'vorgabe' einheit (lauf, rad, schwimmen, lang, hart, training) und fuehrt, 'bis' nicht in der Vergangenheit — NICHT gespeichert.`,
       );
       return [];
     });

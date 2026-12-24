@@ -42,6 +42,7 @@ import { renderNaehrstoffe, renderTagesDetail } from "./tagesDetailText";
 import { krankheitAus, krankheitsTage, type KrankheitsLage } from "./krankheit";
 import type { KrankheitsTag } from "./krankheitLaden";
 import { beschwerdenBlock, normalisiereBeschwerden, plyoSperre, sperrtEinheiten, testSperreAmTag, testSperreDerHauptsportart } from "./beschwerden";
+import { testSperreAusRegel } from "./festeRegeln";
 import { ausnahmenFuerWaechter, keineHarteVereinbart, letzterLeistungstest, QUALITAETS_WAECHTER_FENSTER, qualitaetsWaechterAus } from "./qualitaetsWaechter";
 import { renderZyklusMarker, type ZyklusMarker } from "./zyklusMarker";
 import { renderSchlafDetail } from "./garminSleep";
@@ -4382,7 +4383,8 @@ ${buildFrameworkContext(
     // v4/3.2: der Test hat seit dieser Fassung einen EIGENEN Takt je Level —
     // nur bei Elite faellt er mit der Deloadwoche zusammen. Waehrend der
     // Fundamentphase alle 4 Wochen (R-39).
-    test: serieAktiv
+    // Hat er Tests bis zu einem Tag ausgeschlossen, ist auch keiner faellig (R-144).
+    test: serieAktiv || testSperreAusRegel(profile.trainingSkeleton?.festeRegeln, today, profile.sport === "radsport" ? "rad" : "lauf")
       ? null
       : (() => {
           const t = testTaktFuer(profile.level, fundament.steuerung);
@@ -4504,7 +4506,7 @@ ${(() => {
       lagerBeginntHeute: lager.aktiv && lager.von === today,
       lagerEndetHeute: !lager.aktiv && lager.abklingwoche && lager.kommend == null,
       // In der MX-Rennserie gibt es weder Test- noch Entlastungswoche (R-85).
-      testFaellig: !serieAktiv && testHeuteAnkuendigen(test, testGestern, testGesperrt, testGesperrtGestern),
+      testFaellig: !serieAktiv && testHeuteAnkuendigen(test, testGestern, testGesperrt, testGesperrtGestern) && testSperreAusRegel(profile.trainingSkeleton?.festeRegeln, today, profile.sport === "radsport" ? "rad" : "lauf") == null,
       // Dasselbe "beginnt heute"-Muster wie beim Taper: heute Entlastung,
       // gestern noch nicht. Braucht kein neues Feld und kann deshalb nicht
       // steckenbleiben — beides wird aus memberSince gerechnet.

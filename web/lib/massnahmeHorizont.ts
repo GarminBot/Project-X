@@ -85,7 +85,8 @@ type Operation = Record<string, unknown> & { action?: unknown; date?: unknown; t
  *    ueberstanden;
  *  - keine Wochenstruktur (jedeWoche) und kein Ausfall eines festen Termins
  *    (fixFaelltAus) — beides ist eine Aussage des Athleten;
- *  - kein unpin: das gaebe eine Abmachung des Athleten frei.
+ *  - kein unpin: das gaebe eine Abmachung des Athleten frei;
+ *  - kein pin: festgehalten wird, was ER so lassen will.
  *
  * Was wegfaellt, kommt als Satz in das Werkzeug-Ergebnis, damit die Nachricht
  * nichts als geaendert meldet, was nicht geaendert ist.
@@ -105,6 +106,10 @@ export function begrenzeProaktivePlanAenderung(
     const ziel = typeof op.toDate === "string" ? op.toDate.trim() : "";
     if (op.action === "unpin") {
       abgelehnt.push(`${datum || "?"}: NICHT geaendert — eine Abmachung des Athleten gibst du nicht aus einer Nachricht frei, die du von dir aus schreibst.`);
+      continue;
+    }
+    if (op.action === "pin") {
+      abgelehnt.push(`${datum || "?"}: NICHT geaendert — festgehalten wird eine Einheit nur, wenn er das im Gespraech so will.`);
       continue;
     }
     const zuWeit = [datum, ziel].find((d) => d && d > bis);

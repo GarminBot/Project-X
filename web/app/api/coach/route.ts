@@ -45,6 +45,7 @@ import { mitBeilagen } from "@/lib/chatMarker";
 import { meldeAnUndWarte, meldeErgebnis, zaehltAlsGleich, type GleichMarke } from "@/lib/gleicheNachricht";
 import { ausgabeStrom, fuerAthleten, neuErzeugen, notfassung } from "@/lib/ausgabeFilter";
 import { pruefeAussagen } from "@/lib/aussagenPruefung";
+import { planWarumText } from "@/lib/planWarum";
 import { angebotUnerledigt, fadenStandAus, gespraechsFaden, renderFaden } from "@/lib/engines/gespraechsFaden";
 import { ohneAussagen, richtigstellung } from "@/lib/engines/aussagen";
 import { begrenzeVerlauf, toAlternatingMessages } from "@/lib/conversation";
@@ -544,6 +545,7 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
   const jetztIst = new Date();
   const faden = gespraechsFaden(rawHistory, jetztIst, fadenStandAus(activities, healthDays));
   const fadenText = renderFaden(faden, jetztIst, profile.timezone);
+  const warumText = await planWarumText(user.sub, lastUserMessage?.content ?? "");
 
   const newestMessage = contextMessages[contextMessages.length - 1];
   const newestTurn = newestMessage
@@ -562,6 +564,7 @@ ${ernaehrungOut.text}</jetzt>` },
               source: { type: "base64" as const, media_type: "image/jpeg" as const, data: a.dataBase64 },
             })),
             ...(fadenText ? [{ type: "text" as const, text: fadenText }] : []),
+            ...(warumText ? [{ type: "text" as const, text: warumText }] : []),
             { type: "text" as const, text: newestMessage.content || "(siehe Foto)" },
             // Laenge und "nichts anhaengen" zuletzt — siehe schlussErinnerung.
             { type: "text" as const, text: schlussErinnerung(stilFuer(profile).length) },
@@ -857,7 +860,7 @@ ${ernaehrungOut.text}</jetzt>` },
             // Und ein VERDORBENER Text (R-154, 23.12.2026) — siehe lib/chatbot.ts.
             const ausgabe = nachgefasst ? null : neuErzeugen(rundenText, athletenText);
             // Und was der Coach ueber den Athleten BEHAUPTET (R-146, R-153) — siehe lib/chatbot.ts.
-            const aussagen = nachgefasst ? null : await pruefeAussagen(user.sub, rundenText, athletenText);
+            const aussagen = nachgefasst ? null : await pruefeAussagen(user.sub, rundenText, athletenText, werkzeugErgebnisse);
             // Und ein ANGENOMMENES ANGEBOT, fuer das nichts lief (R-139) — siehe lib/chatbot.ts.
             const angebot = nachgefasst
               ? null
@@ -886,7 +889,7 @@ ${ernaehrungOut.text}</jetzt>` },
             // Auch die zweite Fassung verdorben: der lesbare Rest, oder der Abschluss-Aufruf unten.
             rundenText = notfassung(rundenText, athletenText);
             // Steht die falsche Behauptung immer noch da, faellt der Satz weg.
-            const falsch = nachgefasst ? await pruefeAussagen(user.sub, rundenText, athletenText) : null;
+            const falsch = nachgefasst ? await pruefeAussagen(user.sub, rundenText, athletenText, werkzeugErgebnisse) : null;
             if (falsch) rundenText = ohneAussagen(rundenText, falsch);
             uebernehmen(controller);
             toolsPending = false;
@@ -1087,7 +1090,7 @@ ${ernaehrungOut.text}</jetzt>` },
         fullReply = notfassung(fullReply, athletenText);
         // Behauptet einer dieser zwei Aufrufe etwas Falsches ueber den Athleten (R-146, R-153), steht der Satz
         // schon auf dem Bildschirm. Statt ihn still aus dem Verlauf zu nehmen, folgt die Richtigstellung.
-        const falschGestreamt = direktGestreamt ? await pruefeAussagen(user.sub, fullReply, athletenText) : null;
+        const falschGestreamt = direktGestreamt ? await pruefeAussagen(user.sub, fullReply, athletenText, werkzeugErgebnisse) : null;
         if (falschGestreamt) {
           const korrektur = richtigstellung(falschGestreamt);
           fullReply += korrektur;

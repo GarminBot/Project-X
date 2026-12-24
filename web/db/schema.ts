@@ -1330,6 +1330,9 @@ export type RegelEinheit = "kraft" | "beinkraft" | "hart" | "lang" | "lauf" | "r
 /** Wo die Einheit gegenueber dem Bezug nie steht. */
 export type RegelLage = "selberTag" | "tagDavor" | "tagDanach";
 
+/** Wonach eine Einheit gesteuert wird (lib/fuehrendeVorgabe.ts). */
+export type VorgabeGroesse = "puls" | "tempo" | "watt" | "gefuehl";
+
 type SkelettRegelBasis = {
   /** Kennung aus dem Inhalt ("kraft-selberTag-mx") — daran hebt der Coach sie auf. */
   id: string;
@@ -1342,12 +1345,13 @@ type SkelettRegelBasis = {
 };
 /**
  * Eine feste Regel des Athleten, die der CODE bei jeder Planaenderung prueft (22.12.2026,
- * lib/festeRegeln.ts): eine Beziehung zwischen zwei Einheiten, oder Woerter, die in keiner
- * Einheit vorkommen.
+ * lib/festeRegeln.ts): eine Beziehung zwischen zwei Einheiten, Woerter, die in keiner Einheit
+ * vorkommen, oder die eine Groesse, nach der er eine Art von Einheit steuert (24.12.2026).
  */
 export type SkelettRegel =
   | (SkelettRegelBasis & { art: "paar"; einheit: RegelEinheit; bezug: RegelEinheit; lage: RegelLage })
-  | (SkelettRegelBasis & { art: "ohne"; begriffe: string[]; in?: RegelEinheit });
+  | (SkelettRegelBasis & { art: "ohne"; begriffe: string[]; in?: RegelEinheit })
+  | (SkelettRegelBasis & { art: "vorgabe"; einheit: RegelEinheit; nur?: "locker" | "hart"; fuehrt: VorgabeGroesse });
 
 /**
  * Eine Woche des abgemachten Makroplans (lib/makroplan.ts): "KW 1: 8 h, 2 Fahrtage, Grundlage".

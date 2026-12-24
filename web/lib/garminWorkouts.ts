@@ -63,7 +63,7 @@ import {
   workoutMarker,
   type UhrZugang,
 } from "./uhr/garminGemeinsam";
-import { beschaffeStruktur, schwellenLage } from "./uhr/struktur";
+import { beschaffeStruktur, schwellenLage, vorgabeFuer } from "./uhr/struktur";
 import { uhrNachbesserungNoetig } from "./uhr/strukturPruefung";
 import { merkeUhrFehlschlag } from "./uhr/pushAufgegeben";
 import { ensureWatchPlan } from "./watchStepGen";
@@ -951,7 +951,6 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
   // Schwellen einmal fuer alle Einheiten holen, nicht pro Zeile — schon vor
   // der Auswahl, weil die Nachbesserung sie braucht.
   const lage = await schwellenLage(userId);
-  const thresholds = lage.text;
   // "pushed" ueberspringen (steht schon richtig auf der Uhr), aber ein
   // fehlgeschlagener Versuch wird wiederholt, solange Versuche uebrig sind.
   //
@@ -1037,7 +1036,9 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
     // "Interval 0:30" auf dem Handgelenk. Nur einmal, weil eine Struktur, die
     // beide Modelle nicht besser hinbekommen, sonst bei jedem Lauf zwei
     // Aufrufe kostete; der bewusste Einzel-Push baut immer neu.
-    const resolved = await ensureWatchPlan(w, thresholds, userId, {
+    const vorgabe = vorgabeFuer(lage, w);
+    const resolved = await ensureWatchPlan(w, vorgabe.text, userId, {
+      fuehrt: vorgabe.fuehrt,
       schwellen: lage.schwellen,
       neuBeiUnvollstaendig: "einmal",
       bisMs: Math.min(startedAt + BUDGET_MS, Date.now() + JE_EINHEIT_MS),

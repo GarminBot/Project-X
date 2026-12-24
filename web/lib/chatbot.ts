@@ -58,6 +58,7 @@ import {
 import { mitBeilagen } from "./chatMarker";
 import { neuErzeugen, notfassung } from "./ausgabeFilter";
 import { pruefeAussagen } from "./aussagenPruefung";
+import { planWarumText } from "./planWarum";
 import { mitQuelle, tagesQuelle } from "./coachQuelle";
 import { ohneAussagen } from "./engines/aussagen";
 import { begrenzeVerlauf, toAlternatingMessages } from "./conversation";
@@ -504,6 +505,8 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   const jetztIst = new Date();
   const faden = gespraechsFaden(rawHistory, jetztIst, fadenStandAus(activities, healthDays));
   const fadenText = renderFaden(faden, jetztIst, profile.timezone);
+  // «Warum ist der Donnerstag anders?»: die Antwort kommt aus dem Aenderungsprotokoll (R-145).
+  const warumText = await planWarumText(userId, userText);
   const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster, fluechtigOut: ernaehrungOut, essplan });
   const chatMessages: Anthropic.MessageParam[] = [
     {
@@ -562,6 +565,7 @@ ${ernaehrungOut.text}</jetzt>` },
         })),
         ...(images.length > 0 && bildHinweis ? [{ type: "text" as const, text: bildHinweis }] : []),
         ...(fadenText ? [{ type: "text" as const, text: fadenText }] : []),
+        ...(warumText ? [{ type: "text" as const, text: warumText }] : []),
         { type: "text" as const, text: newestUserText || "(ohne Text)" },
         // Laenge und "nichts anhaengen" zuletzt — siehe schlussErinnerung.
         { type: "text" as const, text: schlussErinnerung(stilFuer(profile).length) },
@@ -813,7 +817,7 @@ ${ernaehrungOut.text}</jetzt>` },
       // Und was der Coach ueber den Athleten BEHAUPTET (23.12.2026, lib/aussagenPruefung.ts): "du hast
       // 3/10 gemeldet" nur mit einer Zahl von ihm (R-146), "12 Tage in Folge" und "93 Min Longrun am
       // Sonntag" nur aus den Aufzeichnungen (R-153).
-      const aussagen = nachgefasst ? null : await pruefeAussagen(userId, rundenText, userText);
+      const aussagen = nachgefasst ? null : await pruefeAussagen(userId, rundenText, userText, werkzeugErgebnisse);
       // Und ein ANGENOMMENES ANGEBOT (R-139): "Soll ich sie auf die Uhr senden?" — "Ja" — "Mach ich."
       // ohne Werkzeug. Das Modell fuehrt aus, der Code prueft, ob dafuer etwas lief.
       const angebot = nachgefasst ? null : angebotUnerledigt({ faden, athletenText: userText, antwortText: rundenText, gelaufeneWerkzeuge: turnLog.tools });
@@ -982,7 +986,7 @@ ${ernaehrungOut.text}</jetzt>` },
   // behoben worden.
   reply = notfassung(reply, userText);
   // Steht die falsche Behauptung auch jetzt noch da (zweite Fassung, Rueckfall, Abschluss), faellt der Satz weg.
-  const falsch = await pruefeAussagen(userId, reply, userText);
+  const falsch = await pruefeAussagen(userId, reply, userText, werkzeugErgebnisse);
   if (falsch) reply = ohneAussagen(reply, falsch);
   // Auch hier NIE leer bleiben — aber ehrlich statt beschwichtigend: das
   // frühere "Alles klar." liess den Athleten glauben, seine Anweisung sei

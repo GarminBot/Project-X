@@ -38,6 +38,10 @@ const LAGE = /\b(?:(?:am )?(?:selben|gleichen) tag|tags? (?:davor|danach|zuvor|v
 const UEBUNG =
   /uebung|isolation|\w*curls?\b|\w*pulls?\b|\w*press(?:es)?\b|carry|gripper|farmers|kreuzheben|kniebeuge|\bdips\b|klimmzu|liegestuetz|unterarm|griffkraft|plyo|spruenge|sprungtraining|surges|burpee/;
 
+const GROESSE = /\b(?:puls\w*|herzfrequenz\w*|hf|gefuehl|rpe|watt\w*|tempo\w*|pace\w*)\b/;
+/** "nur noch nach Puls", "ohne Tempovorgabe", "keine Pace mehr": er steuert nach einer Groesse. */
+const VORGABE = /\bnur (?:noch |mehr )?(?:nach|mit|ueber|per|auf) (?:dem |einem |einen |der )?(?:puls\w*|herzfrequenz\w*|hf|gefuehl|rpe|watt\w*|tempo\w*|pace\w*)\b|\b(?:kein\w*|ohne|nie) (?:\w+ )?(?:pace|tempo|watt|puls)-?(?:vorgabe|ziel|angabe|wert|bereich)?\w*\b/;
+
 /** Ist das ein Satz, den der Code pruefen koennte? */
 export function regelArt(text: string): RegelArt | null {
   const f = flach(text);
@@ -46,6 +50,7 @@ export function regelArt(text: string): RegelArt | null {
   const einheiten = Object.values(EINHEIT).filter((r) => r.test(f)).length;
   if (NEIN.test(f) && LAGE.test(f) && einheiten >= 2) return "festeRegeln";
   if (VERBOT.test(f) && UEBUNG.test(f)) return "festeRegeln";
+  if (VORGABE.test(f) && [EINHEIT.lauf, EINHEIT.rad, EINHEIT.schwimmen, EINHEIT.lang, EINHEIT.hart, /\beinheit\w*|\btraining\w*/].some((r) => r.test(f))) return "festeRegeln";
   return null;
 }
 
@@ -54,7 +59,11 @@ export function schonAlsRegel(text: string, regeln: readonly SkelettRegel[] | nu
   const f = flach(text);
   const handeltVon = (e: RegelEinheit) => e === "training" || EINHEIT[e].test(f);
   return (regeln ?? []).some((r) =>
-    r.art === "paar" ? handeltVon(r.einheit) && handeltVon(r.bezug) : r.begriffe.some((b) => f.includes(flach(b))),
+    r.art === "paar"
+      ? handeltVon(r.einheit) && handeltVon(r.bezug)
+      : r.art === "vorgabe"
+        ? handeltVon(r.einheit) && GROESSE.test(f)
+        : r.begriffe.some((b) => f.includes(flach(b))),
   );
 }
 

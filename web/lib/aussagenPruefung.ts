@@ -3,18 +3,26 @@
 //   - eine Zahl, die ihm zugeschrieben wird, stammt von ihm (R-146, lib/engines/zitatPruefung.ts)
 //   - "12 Tage in Folge" und "93 Min Longrun am Sonntag" stehen in den Aufzeichnungen
 //     (R-153, lib/engines/einheitAussage.ts)
+//   - was er zusagt, ist gespeichert (R-144, lib/engines/zusagePruefung.ts)
+//   - was er ueber Plan und Uhr sagt, steht dort (R-145, lib/engines/planAussage.ts)
 //
 // Gelesen wird aus der Datenbank nur, wenn der Text so etwas behauptet. Der Ablauf ist ueberall
 // derselbe: einmal neu schreiben lassen (aussagenHinweis), und bleibt es stehen, faellt der Satz weg
 // (ohneAussagen).
 
 import { mergeDuplicateActivities } from "./analyticsShaping";
-import { normalisiereBeschwerden } from "./beschwerden";
+import { normalisiereBeschwerden, testSperreDerHauptsportart } from "./beschwerden";
 import type { Falschaussage } from "./engines/aussagen";
 import { pruefeEinheitAussagen, type EinheitenStand } from "./engines/einheitAussage";
+import { pruefePlanAussagen, type PlanStand } from "./engines/planAussage";
+import type { WerkzeugErgebnis } from "./engines/speicherBehauptung";
 import { pruefeZitate, type ZitatStand } from "./engines/zitatPruefung";
+import { pruefeZusagen, type ZusageStand } from "./engines/zusagePruefung";
+import { testSperreAusRegel } from "./festeRegeln";
 import { ladePlanSicht } from "./plan";
-import { getActivities, getAthleteProfile, getCoachMessages, getHealthMetrics, getRpeWerte, getSourceOrder } from "./repo";
+import { ladeAenderungen } from "./planWarum";
+import { getActivities, getAthleteProfile, getCoachMessages, getHealthMetrics, getMemoryEntries, getPlannedWorkouts, getRpeWerte, getOffeneNachrichten, getSourceOrder } from "./repo";
+import { renderSkelett } from "./skeleton";
 import { todayIsoIn, zeitzoneOderZurich } from "./time";
 
 /** Wie weit ein Zitat zurueckreichen darf. Eine Beschwerde begleitet einen Athleten ueber Wochen. */
@@ -69,11 +77,32 @@ export async function einheitenStandFuer(userId: string): Promise<EinheitenStand
   };
 }
 
-export async function pruefeAussagen(userId: string, text: string, athletenText: string): Promise<Falschaussage[] | null> {
-  const [zitate, einheiten] = await Promise.all([
+export async function zusageStandFuer(userId: string): Promise<ZusageStand> {
+  const [profil, gedaechtnis, geplant, zeilen] = await Promise.all([getAthleteProfile(userId), getMemoryEntries(userId), getOffeneNachrichten(userId), getPlannedWorkouts(userId)]);
+  const heute = todayIsoIn(zeitzoneOderZurich(profil.timezone));
+  return {
+    // Das Skelett traegt auch die festen Regeln (lib/skeleton.ts).
+    notizen: [...renderSkelett(profil.trainingSkeleton, heute).split("\n"), ...gedaechtnis.map((g) => g.content), ...geplant.map((n) => `${n.anlass ?? ""} ${n.text}`)].filter((z) => z.trim()),
+    testGesperrt: testSperreAusRegel(profil.trainingSkeleton?.festeRegeln, heute) != null || testSperreDerHauptsportart(profil.beschwerden, heute, profil.sport) != null,
+    einheiten: zeilen.filter((z) => z.date >= heute).map((z) => ({ date: z.date, title: z.title, pinned: z.pinned })),
+  };
+}
+
+export async function planStandFuer(userId: string): Promise<PlanStand> {
+  const profil = await getAthleteProfile(userId);
+  const heute = todayIsoIn(zeitzoneOderZurich(profil.timezone));
+  const [sicht, aenderungen] = await Promise.all([ladePlanSicht(userId, profil).catch(() => null), ladeAenderungen(userId)]);
+  return { heute, tage: sicht?.tage ?? [], aenderungen };
+}
+
+/** `werkzeuge`: was in diesem Zug lief. null in einer Nachricht von sich aus, dort laesst sich nichts speichern. */
+export async function pruefeAussagen(userId: string, text: string, athletenText: string, werkzeuge: readonly WerkzeugErgebnis[] | null = null): Promise<Falschaussage[] | null> {
+  const [zitate, einheiten, zusagen, plan] = await Promise.all([
     pruefeZitate(text, athletenText, () => zitatStandFuer(userId)),
     pruefeEinheitAussagen(text, athletenText, () => einheitenStandFuer(userId)),
+    pruefeZusagen(text, athletenText, werkzeuge, () => zusageStandFuer(userId)),
+    pruefePlanAussagen(text, werkzeuge, () => planStandFuer(userId)),
   ]);
-  const alle = [...(zitate ?? []), ...(einheiten ?? [])];
+  const alle = [...(zitate ?? []), ...(einheiten ?? []), ...(zusagen ?? []), ...(plan ?? [])];
   return alle.length > 0 ? alle : null;
 }

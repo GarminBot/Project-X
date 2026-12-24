@@ -1,0 +1,137 @@
+// Woran die Nachricht nach dem Training misst: genau an der Groesse, die fuer diese Einheit
+// fuehrt (R-145 und R-149, 24.12.2026).
+//
+// ── WARUM ES DAS GIBT ──────────────────────────────────────────────────────
+//
+// Eine Einheit gab ein Tempo UND eine Pulsgrenze vor. Der Athlet hielt das Tempo, der Puls lag
+// darueber, und der Coach schrieb «zu hart». Der Fehler lag in der Vorgabe: beides zugleich ging
+// nicht. Und wer sagt «lockere Laeufe nur noch nach Puls», wurde weiter am Tempo gemessen.
+//
+// Der CODE sagt deshalb, was fuehrt, ob es eingehalten ist und was nur Kontrolle war. Das Modell
+// formuliert. Ohne Zahl im Plan sagt diese Datei nichts: dort fuehrt das Gefuehl.
+//
+// Rein, ohne Datenbank.
+
+import type { VorgabeGroesse, WatchPlan } from "@/db/schema";
+import { formatPace } from "./analyticsShaping";
+import { zuHuegeligFuerTempo } from "./execution";
+import { GROESSE_NAME, fuehrung, type ZielAngabe } from "./fuehrendeVorgabe";
+import type { SessionTyp } from "./gating";
+import { STARTWERTE } from "./startwerte";
+import { istLeistungstest } from "./testOhneZiel";
+
+export type Gemessen = {
+  durationMin: number;
+  distanceKm: number;
+  avgHr?: number | null;
+  avgPaceMinPerKm?: number | null;
+  avgWatts?: number | null;
+  /** Tritt- oder Schrittfrequenz, wie aufgezeichnet. */
+  kadenz?: number | null;
+  hoehenmeter?: number | null;
+};
+
+export type MassstabZeile = {
+  title: string;
+  detail?: string | null;
+  sessionTyp?: SessionTyp | string | null;
+  watchPlan?: Pick<WatchPlan, "steps"> | null;
+};
+
+type Stand = "eingehalten" | "haerter" | "ruhiger";
+type Zahlgroesse = ZielAngabe["groesse"];
+
+const KADENZ_VORGABE = /(?<![a-zäöüß])(?:kadenz|trittfrequenz|schrittfrequenz)(?![a-zäöüß])|schritte\s*(?:\/|pro)\s*min|u\s*\/\s*min/i;
+
+const wertVon = (g: Gemessen, groesse: Zahlgroesse): number | null => {
+  if (groesse === "puls") return g.avgHr && g.avgHr > 0 ? g.avgHr : null;
+  if (groesse === "watt") return g.avgWatts && g.avgWatts > 0 ? g.avgWatts : null;
+  const pace = g.avgPaceMinPerKm ?? (g.distanceKm > 0 && g.durationMin > 0 ? g.durationMin / g.distanceKm : null);
+  return pace ? pace * 60 : null;
+};
+const zeige = (groesse: Zahlgroesse, wert: number): string =>
+  groesse === "tempo" ? formatPace(wert / 60) : groesse === "puls" ? `${Math.round(wert)} bpm` : `${Math.round(wert)} W`;
+
+/** Alle Zielwerte einer Groesse als EIN Bereich: bei einem Negative Split die ganze Spanne. */
+function bereich(ziele: readonly ZielAngabe[]): { von: number | null; bis: number | null } {
+  const von = ziele.every((z) => z.von != null) ? Math.min(...ziele.map((z) => z.von!)) : null;
+  const bis = ziele.every((z) => z.bis != null) ? Math.max(...ziele.map((z) => z.bis!)) : null;
+  // Ein einzelner Wert («Puls um 130») ist ein Richtpunkt, kein Bereich der Breite null.
+  if (von != null && von === bis) return { von: von * 0.95, bis: von * 1.05 };
+  return { von, bis };
+}
+
+function standVon(groesse: Zahlgroesse, ziele: readonly ZielAngabe[], wert: number): Stand {
+  const { von, bis } = bereich(ziele);
+  const t = STARTWERTE.massstab.toleranzProzent[groesse] / 100;
+  // Beim Tempo ist die kleinere Zahl die haertere.
+  if (groesse === "tempo") return von != null && wert < von * (1 - t) ? "haerter" : bis != null && wert > bis * (1 + t) ? "ruhiger" : "eingehalten";
+  return bis != null && wert > bis * (1 + t) ? "haerter" : von != null && wert < von * (1 - t) ? "ruhiger" : "eingehalten";
+}
+
+/**
+ * Die Zeilen fuer den Faktenblock. `festgelegt`: die feste Regel des Athleten fuer diese Einheit
+ * (lib/festeRegelnPruefung.ts vorgabeRegelFuer). `zweifel`: warum die Schwelle hinter der Vorgabe
+ * nicht sicher ist (lib/messbar.ts) — dann ist kein Lauf «zu hart».
+ */
+export function massstabFakten(
+  plan: MassstabZeile | null | undefined,
+  g: Gemessen,
+  o: { festgelegt?: VorgabeGroesse | null; zweifel?: string | null } = {},
+): string[] {
+  if (!plan || istLeistungstest({ title: plan.title, sessionTyp: plan.sessionTyp })) return [];
+  const typ = plan.sessionTyp;
+  if (typ === "ruhe" || typ === "kraft" || typ === "fix" || typ === "wettkampf") return [];
+  const out: string[] = [];
+  const text = plan.detail ?? "";
+  // Eine Vorgabe ohne Daten dazu ist keine Grundlage fuer ein Urteil (R-150).
+  if (KADENZ_VORGABE.test(text) && !(g.kadenz && g.kadenz > 0)) out.push("Kadenz: vorgegeben, aber nicht aufgezeichnet. Kein Urteil dazu und keine Aussage, ob er sie gehalten hat.");
+  if (o.zweifel) out.push(`Die Schwelle hinter der Vorgabe ist nicht gesichert (${o.zweifel}): nenn die Einheit nicht zu hart, zu schnell oder zu intensiv.`);
+
+  const f = fuehrung(plan, o.festgelegt);
+  if (f.groesse === "gefuehl") {
+    if (o.festgelegt) out.push("Massstab dieser Einheit ist sein Gefühl, so hat er es festgelegt. Kein Urteil an Puls, Tempo oder Watt.");
+    return out;
+  }
+  const groesse = f.groesse;
+  const name = GROESSE_NAME[groesse];
+  if (o.festgelegt) out.push(`Er steuert solche Einheiten nur nach ${name}, so hat er es festgelegt. Miss nur daran. Steht im Plan noch eine andere Zahl, gilt sie nicht.`);
+  if (!f.ziel) return out;
+
+  const ziele = f.alle;
+  const vorgabe = ziele.map((z) => z.roh).join(" und ");
+  const wert = wertVon(g, groesse);
+  if (wert == null) {
+    out.push(`Vorgabe war ${name} (${vorgabe}), aufgezeichnet ist davon nichts. Kein Urteil, ob er sie gehalten hat.`);
+    return out;
+  }
+  const kontrolle = f.kontrolle.length > 0 ? ` ${[...new Set(f.kontrolle.map((k) => GROESSE_NAME[k.groesse]))].join(" und ")} (${f.kontrolle.map((k) => k.roh).join(", ")}) ist nur Kontrolle, nie ein Tadel.` : "";
+  // Bei Intervallen stecken Einlaufen und Pausen im Schnitt.
+  if (typ === "hit" || typ === "schwelle") {
+    out.push(`Es führt ${name}: ${vorgabe}. Miss nur daran, an den Runden der Belastung, nicht am Schnitt.${kontrolle}`);
+    return out;
+  }
+  if (groesse === "tempo" && zuHuegeligFuerTempo(g.hoehenmeter, g.distanceKm)) {
+    out.push(`Es führt Tempo: ${vorgabe}. Die Strecke war hügelig, das Tempo ist nicht vergleichbar: kein Urteil dazu.${kontrolle}`);
+    return out;
+  }
+  const s = standVon(groesse, ziele, wert);
+  const gemessen = `Schnitt ${zeige(groesse, wert)}`;
+  out.push(
+    s === "eingehalten"
+      ? `Es führt ${name}: ${vorgabe}. ${gemessen}: EINGEHALTEN. Er hat alles richtig gemacht, kein Tadel wegen einer anderen Zahl.${kontrolle}`
+      : s === "ruhiger"
+        ? `Es führt ${name}: ${vorgabe}. ${gemessen}: ruhiger als vorgegeben. Bei einer lockeren Einheit ist das in Ordnung.${kontrolle}`
+        : `Es führt ${name}: ${vorgabe}. ${gemessen}: ${o.zweifel ? "darüber, aber ohne Urteil (siehe oben)" : "härter als vorgegeben. Sag es ihm sachlich, als Beobachtung"}.${kontrolle}`,
+  );
+  if (s !== "haerter") {
+    // Passten beide Zahlen nicht zusammen, war die Vorgabe falsch, nicht der Athlet.
+    for (const k of [...new Set(f.kontrolle.map((x) => x.groesse))]) {
+      const w = wertVon(g, k);
+      const seine = f.kontrolle.filter((x) => x.groesse === k);
+      if (w == null || (k === "tempo" && zuHuegeligFuerTempo(g.hoehenmeter, g.distanceKm)) || standVon(k, seine, w) !== "haerter") continue;
+      out.push(`${GROESSE_NAME[k]} lag mit ${zeige(k, w)} über dem Kontrollwert (${seine.map((x) => x.roh).join(", ")}). Vorgabe und Kontrollwert passten nicht zusammen, das lag am Plan: sag das in einem Satz und kündige an, dass die Vorgabe angepasst gehört.`);
+    }
+  }
+  return out;
+}

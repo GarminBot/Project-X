@@ -5,7 +5,7 @@
 // Zusammengefuehrt in lib/aussagenPruefung.ts. Rein, ohne Datenbank.
 
 export type Falschaussage = {
-  art: "zitat" | "serie" | "einheit";
+  art: "zitat" | "serie" | "einheit" | "zusage" | "plan";
   /** Der Satz, wie er in der Antwort steht. */
   satz: string;
   /** Fuer das Modell: was daran nicht stimmt und was stattdessen gilt. */
@@ -54,7 +54,9 @@ export const kurzZitat = (s: string): string => {
 
 /** Der Hinweis fuer die Nachfass-Runde. */
 export function aussagenHinweis(falsch: readonly Falschaussage[]): string {
-  return `${[...new Set(falsch.map((f) => f.hinweis))].join(" ")} Schreib die Antwort neu, ohne diese Behauptung.`;
+  // Eine Zusage darf bleiben, sobald sie gespeichert ist; eine Aussage zum Plan, sobald sie stimmt.
+  const behauptet = falsch.some((f) => f.art !== "zusage" && f.art !== "plan");
+  return `${[...new Set(falsch.map((f) => f.hinweis))].join(" ")} ${behauptet ? "Schreib die Antwort neu, ohne diese Behauptung." : "Schreib die Antwort danach neu."}`;
 }
 
 const ersatzText = (falsch: readonly Falschaussage[]): string => [...new Set(falsch.map((f) => f.ersatz))].join(" ");

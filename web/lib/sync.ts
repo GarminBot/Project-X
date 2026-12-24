@@ -63,13 +63,16 @@ import { STRAVA_TAGE, stravaAb } from "./stravaGrenze";
 import { syncRuhtFuer } from "./probezeit";
 import { renderEinheitUrteil, renderRunden } from "./garminActivityDetail";
 import { autonomBefundNachEinheit, berechneExecution } from "./execution";
+import { vorgabeRegelFuer } from "./festeRegelnPruefung";
+import { massstabFakten } from "./massstab";
+import { zweifelAnSchwelle } from "./messbar";
 import { bedingungFuerSession, renderRehydration } from "./hydration";
 import { istDrinnen } from "./wetterPlausibel";
 import { istTraining } from "./auswertungReif";
 import { merkeAusgewertet, wartetEineEinheit, zurueckgestellteEinheiten } from "./auswertungReifAblauf";
 import { ordneTagZu, zuordnungsFakt } from "./doppeltagZuordnung";
 import { essenImText, ernaehrungNachEinheit, ohneEssen } from "./essensvorschlag";
-import { belastungDerEinheit, LAST_ZEILEN } from "./trainingLoad";
+import { belastungDerEinheit, classifySport, LAST_ZEILEN } from "./trainingLoad";
 import { syncCalendarForUser } from "./calendar/sync";
 import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWhoopWorkouts } from "./whoop";
 import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, merkeTokens } from "./coach";
@@ -1533,6 +1536,30 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       hoehenmeter: primary.elevationGainM ?? (primary.garminDetail as GarminActivityDetail | null)?.hoehenmeter ?? null,
     });
 
+    // ── WORAN WIRD GEMESSEN? (R-145, R-149, lib/massstab.ts) ──────────────
+    //
+    // An der einen Groesse, die fuer diese Einheit fuehrt. Alles andere ist Kontrolle: haelt er die
+    // Vorgabe, gibt es keinen Tadel, auch wenn eine zweite Zahl nicht dazu passte.
+    const planzeile = zuordnung.get(primary.id) ?? null;
+    const sportDerEinheit = classifySport(primary.type);
+    const zweifel = zweifelAnSchwelle(profile.performanceSettings, activities, primary.date);
+    const massstab = massstabFakten(
+      planzeile,
+      {
+        durationMin: primary.durationMin,
+        distanceKm: primary.distanceKm,
+        avgHr: primary.avgHr,
+        avgPaceMinPerKm: primary.avgPaceMinPerKm,
+        avgWatts: group.activities.find((a) => (a.avgWatts ?? 0) > 0)?.avgWatts ?? null,
+        kadenz: (primary.garminDetail as GarminActivityDetail | null)?.trittfrequenz ?? null,
+        hoehenmeter: primary.elevationGainM ?? null,
+      },
+      {
+        festgelegt: planzeile ? vorgabeRegelFuer({ ...planzeile, date: primary.date }, profile.trainingSkeleton?.festeRegeln)?.fuehrt : null,
+        zweifel: sportDerEinheit === "ride" ? zweifel.rad : sportDerEinheit === "run" ? zweifel.lauf : null,
+      },
+    );
+
     // ── §5.12: die Bausteine, die die Decision Engine nicht kennt ──────────
     //
     // Der Abschnitt listet den Berichtsinhalt namentlich auf. Drei Bausteine
@@ -1644,7 +1671,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
                 // schreibt das Modell allgemein ("schöne Einheit") — mit dem
                 // Block kann es so konkret werden wie die Referenznachricht,
                 // die der Athlet als Vorbild geschickt hat.
-                `Gerechnete Fakten (nutze sie, statt selbst zu rechnen):\n${[...entscheidung.fakten, ...zusatzFakten].map((f) => `- ${f}`).join("\n")}\n\n` +
+                `Gerechnete Fakten (nutze sie, statt selbst zu rechnen):\n${[...entscheidung.fakten, ...massstab, ...zusatzFakten].map((f) => `- ${f}`).join("\n")}\n\n` +
                 (ersetzteNachfragen.length > 0 ? `${nachfrageErsetztHinweis(ersetzteNachfragen, zoneNachfrage)}\n\n` : "") +
                 (zeitpunkt.satz ? `${zeitpunkt.satz}\n\n` : "") +
                 (zeitpunkt.frisch ? "Er hat gerade trainiert und du meldest dich von dir aus. " : "Er hat trainiert, die Einheit kam eben erst bei dir an, und du meldest dich von dir aus. ") +

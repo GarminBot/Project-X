@@ -26,6 +26,7 @@ import { dispatchWatchSync } from "./plan";
 import { checkHealthAlerts } from "./healthAlert";
 import { checkNutritionSufficiency } from "./nutrition";
 import { darfScreeningRaus, pruefeScreeningAngebote, waehleAngebot } from "./screeningAngebote";
+import { testSperreAusRegel } from "./festeRegeln";
 import { RUHE_AB_STUNDE, RUHE_BIS_STUNDE } from "./scheduleTool";
 import { leseGeschlecht } from "./geschlecht";
 import { pruefeAufwachen } from "./engines/wake";
@@ -905,6 +906,7 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
       // reicht nicht — es ist seit der TDEE-Runde ein eigenes Feld fuer die
       // Kalorienrechnung und sagt nichts ueber eine Einwilligung.
       zyklusEinwilligung: profile.cycleConsentAt != null,
+      testAusgeschlossen: testSperreAusRegel(profile.trainingSkeleton?.festeRegeln, todayIso, profile.sport === "radsport" ? "rad" : "lauf") != null,
     });
     // Hoechstens EINES pro Lauf — und zwar das erste, dessen Turnus-Schluessel
     // noch frei ist (siehe waehleAngebot; die Auswahl steht dort, damit sie
