@@ -226,10 +226,13 @@ export function gefalteteSchritte(steps: WatchStep[] | null | undefined): Gefalt
 /**
  * Traegt jede Belastung einen Namen, und ist kein Satz-Block in einen Schritt
  * gefaltet (gefalteteSchritte)? Fuer Trainingsarten ausserhalb der
- * Namenspflicht immer ok.
+ * Namenspflicht immer ok. In einer gekoppelten Einheit (lib/uhr/koppel.ts)
+ * zaehlt die Sportart des Schritts: geprueft wird nur der Kraftteil.
  */
 export function pruefeKraftStruktur(sport: string | null | undefined, steps: WatchStep[] | null | undefined): KraftStruktur {
-  if (!sport || !NAMENSPFLICHT.has(sport) || !Array.isArray(steps) || steps.length === 0) return { ok: true };
+  if (!sport || !Array.isArray(steps)) return { ok: true };
+  const pflicht = steps.filter((st) => NAMENSPFLICHT.has((st.kind === "repeat" ? st.steps?.[0]?.sport : st.sport) ?? sport));
+  if (pflicht.length === 0) return { ok: true };
   let belastungen = 0;
   let ohneNamen = 0;
   const zaehle = (s: WatchSingleStep) => {
@@ -237,11 +240,11 @@ export function pruefeKraftStruktur(sport: string | null | undefined, steps: Wat
     belastungen += 1;
     if (!s.description?.trim()) ohneNamen += 1;
   };
-  for (const s of steps) {
+  for (const s of pflicht) {
     if (s.kind === "repeat") for (const k of s.steps ?? []) zaehle(k);
     else zaehle(s);
   }
-  const gefaltet = gefalteteSchritte(steps).map((g) => g.name.slice(0, 40));
+  const gefaltet = gefalteteSchritte(pflicht).map((g) => g.name.slice(0, 40));
   const teile: string[] = [];
   if (ohneNamen > 0) {
     teile.push(

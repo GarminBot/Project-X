@@ -42,9 +42,9 @@ function stufeDesTyps(sessionTyp: string | null | undefined): ProfilStufe {
   return "grundlage";
 }
 
-function minutenDes(s: WatchSingleStep, sport: string): number {
+function minutenDes(s: WatchSingleStep, planSport: string): number {
   if (typeof s.durationMinutes === "number" && s.durationMinutes > 0) return s.durationMinutes;
-  if (typeof s.distanceMeters === "number" && s.distanceMeters > 0) return (s.distanceMeters / 1000) * (MIN_JE_KM[sport] ?? 6);
+  if (typeof s.distanceMeters === "number" && s.distanceMeters > 0) return (s.distanceMeters / 1000) * (MIN_JE_KM[s.sport ?? planSport] ?? 6);
   return 0;
 }
 

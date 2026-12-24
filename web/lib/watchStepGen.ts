@@ -34,6 +34,7 @@ import { pruefeKraftStruktur, pruefeStrukturTreue } from "./uhrStrukturTreue";
 import { bereinigeZiele, zielePlausibel } from "./uhr/zielPlausibilitaet";
 import { ohnePaceBergauf } from "./uhr/bergaufZiel";
 import { uhrTestOhneZiel } from "./uhr/testZiel";
+import { istKoppel, KOPPEL_SPORTARTEN, koppelSportarten, leereRueckkehr, mitAusklang, mitSportarten, TEIL_NAME, teilName, type KoppelSportart } from "./uhr/koppel";
 import {
   normalisiereSchritte,
   schwereBefunde,
@@ -126,6 +127,47 @@ const STEPS_SCHEMA = {
   required: ["steps", "kurz"],
   additionalProperties: false,
 } as const;
+
+// ── KOPPELTRAINING (23.12.2026) ─────────────────────────────────────────────
+// Rad und danach Lauf, oder Kraft und danach eine Ausfahrt: dort traegt jeder
+// Schritt seine Sportart (lib/uhr/koppel.ts). Schema und Regel gehen NUR bei
+// einer solchen Einheit mit, im Nutzerteil: der Systemteil bleibt fuer alle
+// derselbe und damit im Zwischenspeicher, und jede andere Einheit bekommt Wort
+// fuer Wort denselben Auftrag wie vorher.
+const KOPPEL_SCHEMA = (() => {
+  const mitSport = <T extends { properties: object; required: readonly string[] }>(s: T) => ({
+    ...s,
+    properties: { sport: { type: "string", enum: [...KOPPEL_SPORTARTEN], description: "Sportart, in der dieser Schritt ausgeführt wird." }, ...s.properties },
+    required: ["sport", ...s.required],
+  });
+  const [zeit, strecke, block] = WATCH_STEPS_ARRAY_SCHEMA.items.anyOf;
+  const einzeln = [mitSport(zeit), mitSport(strecke)];
+  const blockMitSport = {
+    ...block,
+    properties: { ...block.properties, steps: { ...block.properties.steps, items: { anyOf: einzeln } } },
+  };
+  return {
+    ...STEPS_SCHEMA,
+    properties: { ...STEPS_SCHEMA.properties, steps: { ...WATCH_STEPS_ARRAY_SCHEMA, items: { anyOf: [...einzeln, blockMitSport] } } },
+  };
+})();
+
+const undListe = (namen: string[]) => (namen.length > 1 ? `${namen.slice(0, -1).join(", ")} und ${namen[namen.length - 1]}` : (namen[0] ?? ""));
+
+const AUSKLANG_WORT: Partial<Record<KoppelSportart, string>> = { swimming: "ausschwimmen", cycling: "ausrollen", running: "austraben" };
+
+export function koppelRegel(arten: readonly KoppelSportart[]): string {
+  const ausklang = arten.filter((a) => AUSKLANG_WORT[a]).map((a) => `${AUSKLANG_WORT[a]} = ${a}`);
+  return (
+    `GEKOPPELTE EINHEIT aus ${undListe(arten.map((a) => TEIL_NAME[a]))}. Hier gilt zusätzlich:\n` +
+    `- Jeder Schritt trägt sport, auch die Pausen: ${arten.map((a) => `${a} = ${TEIL_NAME[a]}`).join(", ")}.\n` +
+    "- Die Teile stehen in der Reihenfolge, in der trainiert wird. Sagt die Beschreibung 'erst Rad, dann Kraft', kommt das Rad zuerst, auch wenn der Titel mit Kraft beginnt. Jeder Teil steht am Stück, ausser die Beschreibung wechselt ausdrücklich ab.\n" +
+    "- Ein repeat-Block enthält nur EINE Sportart. Wechseln die Sportarten in Runden ab, schreibst du jede Runde einzeln aus.\n" +
+    `- Aufwärmen darf am Anfang und Ausklang am Ende JEDES Teils stehen, wenn die Beschreibung es so nennt. Beides trägt die Sportart dieses Teils (${ausklang.join(", ")}).\n` +
+    "- Die Regeln für Kraft (jeder Satz ein Schritt, reps, uebung, kein target) gelten nur im Kraftteil, Zielwerte und Kadenz nur in den anderen Teilen.\n" +
+    "- Die geplante Gesamtdauer gilt für alle Teile zusammen.\n\n"
+  );
+}
 
 export type WatchStepGenResult = { ok: true; steps: WatchStep[]; kurz?: string } | { ok: false; error: string };
 
@@ -298,7 +340,7 @@ export async function generateWatchSteps(params: {
  * (ensureWatchPlan normalisiert auf jedem Rueckgabeweg).
  */
 export function bewerteEntwurf(
-  params: { detail: string; sport: WatchSport; durationMin?: number | null; schwellen?: Schwellen | null },
+  params: { title?: string; detail: string; sport: WatchSport; durationMin?: number | null; schwellen?: Schwellen | null },
   steps: WatchStep[],
 ): EntwurfBewertung {
   if (!istBrauchbareSchritte(steps)) return { form: false, fehler: [], vermutungen: [] };
@@ -312,6 +354,17 @@ export function bewerteEntwurf(
   if (!treue.treu) vermutungen.push(treue.hinweis);
   const kraft = pruefeKraftStruktur(params.sport, n.steps);
   if (!kraft.ok) vermutungen.push(kraft.hinweis);
+  const gekoppelt = koppelSportarten(params.title, params.detail);
+  if (gekoppelt && !istKoppel(n)) {
+    vermutungen.push(`Die Einheit besteht aus ${undListe(gekoppelt.map((a) => TEIL_NAME[a]))}, alle Schritte tragen aber dieselbe Sportart. Jeder Teil braucht eigene Schritte mit seinem sport.`);
+  }
+  const zurueck = gekoppelt ? leereRueckkehr(n, params.detail) : null;
+  if (zurueck) {
+    const [alt, neu] = [teilName(zurueck.davor.sport), teilName(zurueck.teil.sport)];
+    vermutungen.push(
+      `Nach dem Teil ${alt} steht noch einmal ein Schritt als ${neu}, ohne dass dort trainiert wird. Gehört er zu ${alt}, trägt er sport = ${zurueck.davor.sport} und kein Ziel von ${neu}. Er bleibt nur, wenn die Beschreibung wirklich dorthin zurück wechselt.`,
+    );
+  }
   if (!zielePlausibel(params.sport, n.steps, params.schwellen)) {
     vermutungen.push(
       "Mindestens ein Zielwert ist kein plausibles Band in bpm, Watt oder min/km (Zonennummer, Prozent, Kadenz oder Rad-Watt beim Laufen?) — dann lieber kein target.",
@@ -364,6 +417,7 @@ async function generateWatchStepsMitModell(
   // hoehere Wert unschaedlich (abgerechnet wird, was entsteht).
   maxTokens: number,
 ): Promise<WatchStepGenResult> {
+  const gekoppelt = koppelSportarten(params.title, params.detail);
 
   // Eigener Controller statt AbortSignal.timeout(), damit der Abbruch im catch
   // zweifelsfrei erkennbar ist — siehe dieselbe Stelle in lib/phasePlan.ts.
@@ -404,7 +458,7 @@ async function generateWatchStepsMitModell(
             cache_control: { type: "ephemeral" },
           },
         ],
-        schema: STEPS_SCHEMA,
+        schema: gekoppelt ? KOPPEL_SCHEMA : STEPS_SCHEMA,
         inhalt: [
           {
             art: "text",
@@ -415,6 +469,7 @@ async function generateWatchStepsMitModell(
                 ? `Geplante Gesamtdauer: ${params.durationMin} Min\n`
                 : "") +
               `Beschreibung: ${params.detail}\n\n` +
+              (gekoppelt ? koppelRegel(gekoppelt) : "") +
               `Leistungsschwellen des Athleten:\n${params.thresholds}\n\n` +
               (params.korrektur && params.korrektur.length > 0
                 ? "Ein erster Entwurf dieser Einheit hatte diese Fehler — vermeide sie:\n" +
@@ -430,7 +485,7 @@ async function generateWatchStepsMitModell(
     if (!raw) return { ok: false, error: `Leere Antwort (stop_reason=${response.stopReason}).` };
 
     const parsed = JSON.parse(raw) as { steps?: WatchStep[]; kurz?: unknown };
-    const steps = parsed.steps ?? [];
+    const steps = gekoppelt ? mitAusklang(mitSportarten(parsed.steps ?? [], params.sport), params.sport, params.detail) : (parsed.steps ?? []);
     if (steps.length === 0) return { ok: false, error: "Es konnte keine Uhr-Struktur abgeleitet werden." };
     // Der Einzeiler ist eine Zugabe fuer die Anzeige — fehlt er oder ist er
     // uebermaessig lang, wird die Struktur deshalb nicht verworfen.

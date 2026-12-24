@@ -23,6 +23,7 @@
 // Dauer, Beschreibung und die Schrittfolge, die auf die Uhr sollte.
 import type { WatchPlan, WatchSingleStep, WatchStep } from "@/db/schema";
 import { getPlannedWorkoutNurNachId, updateWatchPushResult, WATCH_PUSH_MAX_VERSUCHE } from "../repo";
+import { abschnitte, teilName } from "./koppel";
 import { uhrTestOhneZiel } from "./testZiel";
 
 /** Die Schritte, wie sie auf die Uhr gehen: ein Test ohne Zielwert (lib/uhr/testZiel.ts). */
@@ -82,7 +83,9 @@ function schrittZeile(s: WatchStep): string[] {
 /** Die Schrittfolge als Liste — rein, fuer den Test. */
 export function strukturZeilen(plan: WatchPlan | null | undefined): string[] {
   if (!plan?.steps?.length) return [];
-  return plan.steps.flatMap(schrittZeile);
+  const teile = abschnitte(plan);
+  // Im Koppeltraining steht vor jedem Teil seine Sportart.
+  return teile.flatMap((t) => [...(teile.length > 1 ? [`${teilName(t.sport) ?? t.sport}:`] : []), ...t.steps.flatMap(schrittZeile)]);
 }
 
 const SLOT: Record<string, string> = { am: "morgens", pm: "abends" };

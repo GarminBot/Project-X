@@ -6576,6 +6576,15 @@ export async function hatAktivitaetMitKennung(userId: string, source: string, ex
   return Boolean(zeile);
 }
 
+/** Mit welchen Garmin-Geraeten der Athlet seit einem Tag aufgezeichnet hat (lib/uhr/garminGeraete.ts). */
+export async function getGarminGeraeteSeit(userId: string, abDatum: string): Promise<string[]> {
+  const zeilen = await db
+    .selectDistinct({ geraet: sql<string | null>`${activitiesTable.garminDetail} ->> 'geraet'` })
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.source, GARMIN_SOURCE), gte(activitiesTable.date, abDatum)));
+  return zeilen.map((z) => z.geraet).filter((g): g is string => Boolean(g));
+}
+
 // Die Kennungen beim Anbieter aller Aktivitaeten einer Quelle ab einem Tag
 // (Datum der Einheit, ISO). Der Abgleich nach dem Strava-Abruf vergleicht sie
 // mit dem, was Strava fuer dasselbe Fenster geliefert hat.

@@ -54,6 +54,7 @@ import { shiftIsoDate, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./
 import { genauBisAm } from "./planFenster";
 import { bildeAb, type Schwellen, type Verlust } from "./uhr/abbildung";
 import { GARMIN } from "./uhr/faehigkeiten";
+import { istKoppel } from "./uhr/koppel";
 import {
   brauchbaresZiel,
   paceMinPerKmToMps,
@@ -405,13 +406,22 @@ async function nimmZurueck(
   return { ok: false, error: GEAENDERT, veraltet: true };
 }
 
-async function pushWorkoutOhneSperre(uhr: UhrZugang, workout: PushZeile, reserviert: UhrReservierung): Promise<WatchPushResult> {
+async function pushWorkoutOhneSperre(
+  uhr: UhrZugang,
+  workout: PushZeile,
+  reserviert: UhrReservierung,
+  opts: { ohneMehrsport?: boolean } = {},
+): Promise<WatchPushResult> {
+  // Eine gekoppelte Einheit (lib/uhr/koppel.ts) geht mit beiden Sportarten nur
+  // auf Uhren, die das kennen; sonst faltet bildeAb sie zu einer zusammen.
+  const mehrsport = !opts.ohneMehrsport && istKoppel(workout.watchPlan) && ((await uhr.mehrsport?.(workout.watchPlan)) ?? false);
+  const mitEinerSportart = (fuer: PushZeile) => pushWorkoutOhneSperre(uhr, fuer, reserviert, { ohneMehrsport: true });
   // Abbildung auf Garmins Faehigkeiten. Fuer Garmin ist der Plan danach
   // deep-equal zum Eingang (Nullprobe, tests/uhrAbbildung.test.mjs) — die
   // Funktion liefert hier nur die Verlustmeldung (Startzeit). Ein offener
   // Schritt wird NICHT vorab abgefangen: buildExecutableStep wirft weiter
   // denselben Text, im selben Moment wie vor dem Umbau.
-  const abbildung = bildeAb(workout.watchPlan, GARMIN, workout.schwellen ?? null, { startTime: workout.startTime ?? null });
+  const abbildung = bildeAb(workout.watchPlan, mehrsport ? { ...GARMIN, mehrsport } : GARMIN, workout.schwellen ?? null, { startTime: workout.startTime ?? null });
   const zusatz: Verlust[] = uhr.verluste(abbildung.plan);
   const kraft = istKraftFamilie(abbildung.plan.sport);
   // BAUEN, BEVOR ETWAS GELOESCHT WIRD (22.12.2026). Vorher fiel eine
@@ -426,6 +436,7 @@ async function pushWorkoutOhneSperre(uhr: UhrZugang, workout: PushZeile, reservi
   try {
     nutzlast = await uhr.baue(workout.title, abbildung.plan, workout.id);
   } catch (err) {
+    if (mehrsport) return mitEinerSportart(workout);
     const error = watchErrorMessage(err);
     await merkeUhrFehlschlag(workout.id, error);
     return { ok: false, error, rateLimited: istRatenlimit(err) };
@@ -459,6 +470,13 @@ async function pushWorkoutOhneSperre(uhr: UhrZugang, workout: PushZeile, reservi
     try {
       angelegt = await uhr.anlegen(nutzlast);
     } catch (err) {
+      // Lehnt Garmin zwei Sportarten ab, geht dieselbe Einheit mit einer — samt
+      // Zielen und mit ihrem eigenen zweiten Versuch. Der bisherige Eintrag ist
+      // schon geraeumt, der neue nie entstanden.
+      if (mehrsport && istAblehnung(err)) {
+        console.warn(`pushWorkoutOhneSperre: Garmin lehnt "${workout.title}" mit zwei Sportarten ab (${err instanceof Error ? err.message : err}).`);
+        return await mitEinerSportart({ ...workout, garminWorkoutId: null, garminScheduleId: null });
+      }
       // ZWEITER VERSUCH, EINFACHER. Lehnt Garmin die Nutzlast ab, geht dieselbe
       // Einheit einmal ohne das, woran es am ehesten liegt: beim alten Weg der
       // Uebungskatalog (dessen Form ist inoffiziell belegt), beim offiziellen

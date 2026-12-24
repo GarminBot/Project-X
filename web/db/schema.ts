@@ -1009,6 +1009,12 @@ export type WatchSingleStep = {
   uebung?: string;
   /** Kraft/Core/HIIT/Yoga: kurzer Ausfuehrungshinweis ohne die Zahlen ("Knie über den Zehen"). */
   hinweis?: string;
+  /**
+   * Nur im Koppeltraining (lib/uhr/koppel.ts): die Sportart dieses Schritts,
+   * wenn sie von WatchPlan.sport abweicht. Fehlt sie, gilt die der Einheit —
+   * so bleibt jede Einheit mit einer Sportart, wie sie war.
+   */
+  sport?: WatchSport;
 };
 // Nur EINE Verschachtelungsebene — deckungsgleich mit garmin-connect-sdks
 // WorkoutRepeatStepInput, das selbst auch nur WorkoutExecutableStepInput

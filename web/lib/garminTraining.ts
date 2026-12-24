@@ -18,7 +18,9 @@ import { frischesToken, NichtVerbundenError, ZugangBeendetError } from "./anbiet
 import { garminApi, GarminApiFehler, holeGarminRechte } from "./garmin";
 import { setzeGarminRechte } from "./garminOffiziell";
 import { garminRechtFehlt, type GarminRecht } from "./garminWeg";
-import { getConnectionOhneToken } from "./repo";
+import { getConnectionOhneToken, getGarminGeraeteSeit } from "./repo";
+import { shiftIsoDate, todayIsoZurich } from "./time";
+import { nimmtMehrsport } from "./uhr/garminGeraete";
 import { baueTraining, einfacherVerlust, trainingVerluste } from "./uhr/garminTraining";
 import type { UhrZugang } from "./uhr/garminGemeinsam";
 
@@ -156,11 +158,16 @@ async function entferne(ruf: Aufruf, pfad: string): Promise<void> {
   }
 }
 
-function zugang(ruf: Aufruf): UhrZugang {
+/** So weit zurueck zaehlt ein Geraet als "das trägt er": lang genug fuer eine Ferienpause, kurz genug nach einem Uhrenwechsel. */
+const GERAETE_TAGE = 60;
+
+function zugang(userId: string): UhrZugang {
+  const ruf = aufrufer(userId);
   return {
     baue: async (title, plan, id, opts) => baueTraining(title, plan, id, { einfach: opts?.katalog === false || opts?.ziele === false }),
     verluste: trainingVerluste,
     einfacher: einfacherVerlust,
+    mehrsport: async (plan) => nimmtMehrsport(await getGarminGeraeteSeit(userId, shiftIsoDate(todayIsoZurich(), -GERAETE_TAGE)), plan),
     anlegen: async (nutzlast) => {
       const j = await lies(await mitGeduld(() => ruf("POST", ANLEGEN, nutzlast)));
       const id = kennung(istObj(j) ? j.workoutId : j);
@@ -205,7 +212,7 @@ export async function oeffneTrainingApi(userId: string): Promise<{ uhr: UhrZugan
   try {
     await frischesToken(userId, "garmin");
     if (await freigabeFehlt(userId, "WORKOUT_IMPORT")) return { error: KEINE_FREIGABE };
-    return { uhr: zugang(aufrufer(userId)) };
+    return { uhr: zugang(userId) };
   } catch (err) {
     if (err instanceof GarminApiFehler) return { error: garminFehlerText(err) };
     if (err instanceof ZugangBeendetError || err instanceof NichtVerbundenError || err instanceof AnbieterTimeoutError) return { error: err.message };
