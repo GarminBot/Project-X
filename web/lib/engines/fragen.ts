@@ -9,7 +9,8 @@
 //
 // Darum: eine Nachricht, deren Antwort in einen Zustand geschrieben wird, stellt genau eine Frage.
 // Zwei Themen sind zwei Nachrichten. Das prueft der Code (zuVieleFragen), das Modell schreibt einmal
-// neu, und bleibt es dabei, faellt die zweite Frage weg (nurEineFrage).
+// neu, und bleibt es dabei, faellt die zweite Frage weg (nurEineFrage). Im Chat zaehlen auch zwei
+// Fragen zur selben Stelle (mehrereZustandsfragen); dort wird nur neu geschrieben, nie gestrichen.
 //
 // Rein, ohne Datenbank: die Regeln stehen in tests/eineFrage.test.mjs.
 
@@ -23,7 +24,7 @@ export const SCHLAF_FELD = "Schlaf, log_health_metric";
 
 /** Woran man erkennt, in welches Feld die Antwort gehoert. Die Reihenfolge entscheidet. */
 export const FELDER: readonly { feld: string; re: RegExp }[] = [
-  { feld: KRANK_FELD, re: /husten|fieb(?:er|rig)|schnupfen|erkaelt|halsweh|halsschmerz|gliederschmerz|\bkrank\b/ },
+  { feld: KRANK_FELD, re: /husten|\bhust(?:e|est|et)\b|fieb(?:er|rig)|schnupfen|erkaelt|halsweh|halsschmerz|gliederschmerz|\bkrank\b/ },
   {
     feld: BESCHWERDE_FELD,
     re: /schmerz|luftnot|atemnot|brustdruck|schwindel|\bweh\b|zwick|\bzieht\b|\bsticht\b|beschwerde|schwellung|\b(?:wade|knie|huefte|achilles\w*|schienbein|ruecken|fuss|leiste|schulter|knoechel|unterarm|finger|oberschenkel|sehne)\b/,
@@ -53,9 +54,10 @@ export type Teilfrage = { text: string; feld: string | null };
 
 /** Fragt der Satz wirklich? «Schlaf und HRV stehen auf "?", sobald du synchronisierst …» tut es nicht. */
 const FRAGT = /\?["»”“*_)\]\s]*$/;
+/** Womit eine Frage anfaengt: Fragewort oder Verb. */
+const ANFANG = String.raw`(?:wie|was|wo|wann|warum|ob|hat|hats|hast|haben|habt|war|waren|ist|sind|bist|blieb|geht|ging|kam|kannst|tut|zwickt|zieht|sticht|schmerzt|sp(?:ü|ue)rst|merkst|meldet|macht|f(?:ü|ue)hlst|f(?:ü|ue)hlt|lief|l(?:ä|ae)uft)(?![a-zäöü])`;
 /** Nach diesem «und» faengt im selben Satz eine neue Frage an: «…, und wie steht es um die Huefte?» */
-const NEUE_FRAGE =
-  /\s*[,;—–-]?\s+und\s+(?=(?:wie|was|wo|wann|warum|ob|hat|hats|hast|haben|habt|war|waren|ist|sind|bist|blieb|geht|ging|kam|kannst|tut|zwickt|zieht|sticht|schmerzt|sp(?:ü|ue)rst|merkst|meldet|macht|f(?:ü|ue)hlst|f(?:ü|ue)hlt|lief|l(?:ä|ae)uft)(?![a-zäöü]))/gi;
+const NEUE_FRAGE = new RegExp(String.raw`\s*[,;—–-]?\s+und\s+(?=${ANFANG})`, "gi");
 
 const teile = (satz: string): Teilfrage[] => satz.split(NEUE_FRAGE).map((t) => ({ text: t.trim(), feld: feldDer(t) }));
 
@@ -91,6 +93,38 @@ export function zuVieleFragen(text: string): string[] | null {
   const fragen = fragesaetze(text);
   const t = themen(fragen);
   return t.size >= 2 ? fragen.map((f) => kurzZitat(f.satz)) : null;
+}
+
+/** Wie es ihm geht: hier wird auch ein «ja» oder eine blanke Zahl eingetragen. Essen, Gewicht und Wettkampf nennt er mit Worten. */
+export const ZUSTAND: ReadonlySet<string> = new Set([KRANK_FELD, BESCHWERDE_FELD, RPE_FELD, MORGEN_FELD, SCHLAF_FELD]);
+/** Zwei Fragen zur selben Stelle: «zwickt es beim Gehen?» und «und auf einem Bein?» haben zwei Antworten. Zum Empfinden ist es eine. */
+const JE_FRAGE: ReadonlySet<string> = new Set([KRANK_FELD, BESCHWERDE_FELD]);
+const EIGENE_FRAGE = new RegExp(String.raw`(?:^|[:—–]\s*)\W*(?:(?:und|aber|auch|ausserdem)\s+)?(?:${ANFANG}|[a-zäöü]+st\s+du(?![a-zäöü]))`, "i");
+
+/**
+ * Die Fragen einer Chat-Antwort, die er einzeln beantworten muesste, wenn es mehr als eine ist, sonst
+ * null. «Wie war die Wade? Schmerzfrei, oder hat sie gezwackt?» ist eine: der zweite Satz bietet nur
+ * Antworten an.
+ */
+export function mehrereZustandsfragen(text: string): string[] | null {
+  const eigene: string[] = [];
+  let zuletzt: string | null = null;
+  for (const t of teilfragen(text)) {
+    if (t.feld === null || !ZUSTAND.has(t.feld)) continue;
+    if (t.feld === zuletzt && !(JE_FRAGE.has(t.feld) && EIGENE_FRAGE.test(t.text))) continue;
+    zuletzt = t.feld;
+    eigene.push(kurzZitat(t.text));
+  }
+  return eigene.length >= 2 ? eigene : null;
+}
+
+/** Der Nachsatz im Chat: dieselbe Antwort, mit der einen Frage, ohne die nichts eingetragen werden kann. */
+export function mehrereZustandsfragenHinweis(fragen: readonly string[]): string {
+  return (
+    `[System] Deine Antwort stellt mehrere Fragen, deren Antwort du eintraegst: ${fragen.map((f) => `«${f}»`).join(" ")} Auf ein «ja» oder eine Zahl weiss dann niemand, welche gemeint ist. ` +
+    "Schreib sie neu mit genau EINER davon, der wichtigsten. Den Rest fragst du, wenn er geantwortet hat. " +
+    "Ein Warnzeichen fragst du nicht ab, du nennst es mit dem, was dann zu tun ist. Alles andere in deiner Antwort bleibt."
+  );
 }
 
 /** Der Nachsatz fuer die zweite Fassung. */

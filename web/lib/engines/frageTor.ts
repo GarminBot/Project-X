@@ -32,7 +32,7 @@ import { STARTWERTE } from "../startwerte";
 import { textAehnlichkeit } from "../tonalitaet";
 import { ortszeitAusStempel, ortszeitZuDate, shiftIsoDate, wannText, zonenTeile } from "../time";
 import { saetzeMitStelle } from "./aussagen";
-import { BESCHWERDE_FELD, FELDER, KRANK_FELD, MORGEN_FELD, RPE_FELD, SCHLAF_FELD, feldDer, istNurSkala, klar, ohneFragen, ohneMarker, stelltFrage, teilfragen, type Teilfrage } from "./fragen";
+import { BESCHWERDE_FELD, FELDER, KRANK_FELD, MORGEN_FELD, RPE_FELD, SCHLAF_FELD, ZUSTAND, feldDer, istNurSkala, klar, ohneFragen, ohneMarker, stelltFrage, teilfragen, type Teilfrage } from "./fragen";
 import type { FadenZeile } from "./gespraechsFaden";
 
 export type TorEinheit = { id: string; type: string; title?: string | null; date: string; startedAt?: string | null; durationMin?: number | null; createdAt?: Date | string | null; rpe?: number | null };
@@ -80,7 +80,6 @@ type Thema = { feld: string | null; stellen: ReadonlySet<string>; einheit: strin
 const NUR_NAME = /\bmit (?:dem|den|der|deinem|deinen|deiner) (?:daumen|finger\w*|h(?:a|ä|ae)nd\w*)|\b(?:waden?|schulter|r(?:ü|ue)cken|h(?:ü|ue)ft|bauch|bein|bizeps|trizeps|knie)-?(?:heb|dr(?:ü|ue)ck|streck|press|curl|beug|training|(?:ü|ue)bung)\w*|\bfinger-?(?:ruhe)?puls\w*/gi;
 const ohneNamen = (text: string): string => text.replace(NUR_NAME, " ");
 
-const ZUSTAND: ReadonlySet<string> = new Set([KRANK_FELD, BESCHWERDE_FELD, RPE_FELD, MORGEN_FELD, SCHLAF_FELD]);
 const KEINE: ReadonlySet<string> = new Set();
 const WARNZEICHEN = "warnzeichen";
 const WARN = /atemnot|luftnot|brustdruck|brustschmerz|schwindel|ohnmacht|herzstolpern|herzrasen/;

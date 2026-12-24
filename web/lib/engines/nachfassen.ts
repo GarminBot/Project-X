@@ -50,6 +50,7 @@ import type { TrainingSkeleton } from "@/db/schema";
 import { neuErzeugenHinweis, type NeuBefund } from "../ausgabeFilter";
 import { aussagenHinweis, type Falschaussage } from "./aussagen";
 import { ESS_BEHAUPTUNG_NACHFASSEN, ESS_NACHFASSEN, type EssNachfassGrund } from "./essAbsicht";
+import { mehrereZustandsfragenHinweis } from "./fragen";
 import { angebotNachfassHinweis, type Angebot } from "./gespraechsFaden";
 import { nachsehenHinweis, type NichtNachgesehen } from "./nachsehen";
 import { PLAN_BEHAUPTUNG_NACHFASSEN, PLAN_NACHFASSEN, type PlanNachfassGrund } from "./planAbsicht";
@@ -114,6 +115,8 @@ type NachfassAnlass = {
   speicher?: SpeicherWiderspruch | null;
   /** Die Antwort erklaert eine Sportart ohne Eintrag fuer pausiert oder nennt eine Diagnose (pruefeBeschwerdeBehauptung). */
   beschwerde?: BeschwerdeWiderspruch | null;
+  /** Die Antwort stellt mehrere Fragen, deren Antwort eingetragen wird (mehrereZustandsfragen, R-140). */
+  fragen?: readonly string[] | null;
   /** Die Antwort ist verdorben und muss neu geschrieben werden (neuErzeugen in lib/ausgabeFilter.ts). */
   ausgabe?: NeuBefund | null;
   /** Die Antwort behauptet etwas ueber den Athleten, das nicht stimmt (pruefeAussagen). */
@@ -133,8 +136,9 @@ export function nachfassNotiz(p: NachfassAnlass): string {
     p.phase ? phasenNachfassHinweis(p.phase) : "",
     p.beschwerde ? beschwerdeNachfassHinweis(p.beschwerde) : "",
     p.aussagen ? aussagenHinweis(p.aussagen) : "",
+    p.fragen ? mehrereZustandsfragenHinweis(p.fragen) : "",
     p.ausgabe ? neuErzeugenHinweis(p.ausgabe) : "",
-    p.ausgabe || p.aussagen ? "Schreib dem Athleten nie ueber diesen Hinweis." : NACHFASS_SCHLUSS,
+    p.ausgabe || p.aussagen || p.fragen ? "Schreib dem Athleten nie ueber diesen Hinweis." : NACHFASS_SCHLUSS,
   ]
     .filter(Boolean)
     .join("\n");
@@ -151,6 +155,7 @@ export function nachfassGrund(p: NachfassAnlass): string {
     p.speicher ? speicherGrund(p.speicher) : "",
     p.phase ? "phase" : "",
     p.beschwerde ? beschwerdeGrund(p.beschwerde) : "",
+    p.fragen ? "fragen" : "",
     p.ausgabe ? `ausgabe-${p.ausgabe.grund}` : "",
     ...new Set((p.aussagen ?? []).map((a) => `aussage-${a.art}`)),
   ]

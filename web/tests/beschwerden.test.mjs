@@ -97,6 +97,15 @@ test("ohne Angaben wird nichts gespeichert — der Coach fragt zuerst", () => {
   assert.equal(ok(melde(null, { action: "report", ort: "Knie", sportarten: ["lauf"], stufe: "pause" })).eintrag.stufe, "pause");
 });
 
+test("R-140: fehlt etwas, fragt er eines aufs Mal, die Staerke zuerst", () => {
+  const grund = (angaben) => melde(null, { action: "report", ort: "Knie", sportarten: ["lauf"], ...angaben }).grund;
+  const fragen = (t) => t.match(/[^.:!?]*\?/g).map((x) => x.trim());
+  assert.deepEqual(fragen(grund({})), ["Wie stark ist der Schmerz bei Belastung von 0 bis 10?"]);
+  assert.deepEqual(fragen(grund({ alltagSchmerzfrei: true })), ["Wie stark ist der Schmerz bei Belastung von 0 bis 10?"]);
+  assert.deepEqual(fragen(grund({ schmerzBelastung: 2 })), ["Ist Gehen im Alltag schmerzfrei?"]);
+  assert.deepEqual(fragen(grund({ stufe: "beobachten", schmerzBelastung: 2 })), ["Ist Gehen im Alltag schmerzfrei?"]);
+});
+
 test("lockerer als die Angaben geht nie", () => {
   abgelehnt(melde(null, { action: "report", ort: "Knie", sportarten: ["lauf"], stufe: "beobachten", schmerzBelastung: 5, alltagSchmerzfrei: true }), /mindestens "pause"/);
   abgelehnt(melde(null, { action: "report", ort: "Knie", sportarten: ["lauf"], stufe: "beobachten", schmerzBelastung: 2 }), /schmerzfreier Alltag/);

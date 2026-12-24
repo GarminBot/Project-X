@@ -1310,8 +1310,11 @@ export type MeldeErgebnis =
     }
   | { ok: false; grund: string };
 
-const FRAGEN =
-  "Frag ihn: Wie stark ist der Schmerz bei Belastung von 0 bis 10? Ist es am Morgen danach besser, gleich oder schlechter? Ist Gehen im Alltag schmerzfrei?";
+/** Was fuer die Stufe noch fehlt, eine Frage aufs Mal (R-140): auf drei kommt eine Zahl zurueck. Ueber der Grenze reicht die Staerke. */
+const naechsteFrage = (e: BeschwerdeEingabe): string =>
+  typeof e.schmerzBelastung === "number"
+    ? "Frag ihn jetzt genau eines: Ist Gehen im Alltag schmerzfrei?"
+    : "Frag ihn jetzt genau eines: Wie stark ist der Schmerz bei Belastung von 0 bis 10? Alles Weitere fragst du nach seiner Antwort.";
 
 /** Die Stufe, die die Angaben mindestens verlangen — oder null, wenn sie dafuer nicht reichen. */
 function stufeAusAngaben(e: BeschwerdeEingabe): BeschwerdeStufe | null {
@@ -1541,7 +1544,7 @@ export function wendeMeldungAn(
           return { ok: false, grund: `Die Angaben verlangen mindestens "${ausAngaben}" (${grundDerStufe(e)}), nicht "${gewuenscht}". NICHT gespeichert.` };
         }
         if (gewuenscht === "beobachten" && ausAngaben !== "beobachten") {
-          return { ok: false, grund: `Für "beobachten" braucht es: Schmerz bei Belastung höchstens ${SCHMERZ_GRENZE} von 10 UND ein schmerzfreier Alltag. ${FRAGEN} NICHT gespeichert.` };
+          return { ok: false, grund: `Für "beobachten" braucht es: Schmerz bei Belastung höchstens ${SCHMERZ_GRENZE} von 10 UND ein schmerzfreier Alltag. ${naechsteFrage(e)} NICHT gespeichert.` };
         }
         if (gewuenscht === "locker" && e.alltagSchmerzfrei !== true) {
           return { ok: false, grund: `"locker" (die Sportart bleibt erlaubt, nur ohne Intensität) setzt einen schmerzfreien Alltag voraus. Ist das Gehen noch nicht schmerzfrei, ist es "pause". NICHT gespeichert.` };
@@ -1550,7 +1553,7 @@ export function wendeMeldungAn(
       } else if (ausAngaben) {
         stufe = ausAngaben;
       } else {
-        return { ok: false, grund: `Es fehlt die Einschätzung. ${FRAGEN} Kann er die Sportart gerade gar nicht ausüben, setz stufe "pause". NICHT gespeichert.` };
+        return { ok: false, grund: `Es fehlt die Einschätzung. ${naechsteFrage(e)} Kann er die Sportart gerade gar nicht ausüben, setz stufe "pause". NICHT gespeichert.` };
       }
       sportarten = s.ok;
       if (sportarten.length === 0 && stufe !== "beobachten") {
@@ -1919,7 +1922,7 @@ function lageZeilen(b: Beschwerde, heute: string): string[] {
         : `  Abschliessen frühestens ab ${ab}, wenn es bis dahin schmerzfrei bleibt; vorher lehnt 'close' ab. ${danach}. Kommt der Schmerz zurück: action 'update' mit den Angaben (dann wieder Pause).`,
     );
   } else {
-    z.push(`- ${kopf}: BEOBACHTEN — nichts gesperrt (${sportListe(b)}). Frag nach der nächsten Belastung: Schmerz 0–10 dabei, und am Morgen danach besser, gleich oder schlechter.`);
+    z.push(`- ${kopf}: BEOBACHTEN — nichts gesperrt (${sportListe(b)}). Frag nach der nächsten Belastung nach dem Schmerz dabei (0–10), und erst am Morgen danach, ob es besser, gleich oder schlechter ist.`);
     z.push(`  Über ${SCHMERZ_GRENZE} von 10, am Morgen danach schlechter oder Schmerz im Alltag → action 'update' mit den Angaben (dann pausiert die Sportart). Ist es weg → action 'close'.`);
   }
   if (letzte) {

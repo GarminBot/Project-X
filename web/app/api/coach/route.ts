@@ -50,6 +50,7 @@ import { angebotUnerledigt, fadenStandAus, gespraechsFaden, renderFaden } from "
 import { gesperrteThemen } from "@/lib/engines/frageTor";
 import { schonGegeben } from "@/lib/engines/hinweise";
 import { durchsFrageTor, durchsHinweisTor } from "@/lib/gespraechsStand";
+import { mehrereZustandsfragen } from "@/lib/engines/fragen";
 import { nichtNachgesehen } from "@/lib/engines/nachsehen";
 import { ohneAussagen, richtigstellung } from "@/lib/engines/aussagen";
 import { begrenzeVerlauf, toAlternatingMessages } from "@/lib/conversation";
@@ -875,17 +876,19 @@ ${ernaehrungOut.text}</jetzt>` },
             const nachsehen = nachgefasst
               ? null
               : nichtNachgesehen({ athletenText: lastUserMessage?.content ?? "", antwortText: rundenText, werkzeuge: coachTools(verbundeneApps), gelaufeneWerkzeuge: turnLog.tools });
-            if (!nachgefasst && (angebot || nachsehen || planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe || aussagen)) {
+            // Und MEHRERE FRAGEN auf einmal, deren Antwort eingetragen wird (R-140) — siehe lib/chatbot.ts.
+            const fragen = nachgefasst ? null : mehrereZustandsfragen(rundenText);
+            if (!nachgefasst && (angebot || nachsehen || planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe || aussagen || fragen)) {
               nachgefasst = true;
               // += statt =: siehe lib/chatbot.ts.
               extraRunden += 1;
               turnLog.nachgefasst = true;
-              turnLog.nachfassGrund = nachfassGrund({ angebot, nachsehen, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen });
+              turnLog.nachfassGrund = nachfassGrund({ angebot, nachsehen, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen, fragen });
               vorNachfassen = notfassung(rundenText, athletenText);
               werkzeugeBeimHinweis = turnLog.tools.length;
               currentMessages = appendUserNote(
                 [...currentMessages, { role: "assistant", content: final.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
-                nachfassNotiz({ angebot, nachsehen, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen }),
+                nachfassNotiz({ angebot, nachsehen, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen, fragen }),
               );
               continue;
             }

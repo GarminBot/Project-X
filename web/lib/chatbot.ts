@@ -13,6 +13,7 @@ import { angebotUnerledigt, fadenStandAus, gespraechsFaden, renderFaden } from "
 import { gesperrteThemen } from "./engines/frageTor";
 import { schonGegeben } from "./engines/hinweise";
 import { durchsFrageTor, durchsHinweisTor } from "./gespraechsStand";
+import { mehrereZustandsfragen } from "./engines/fragen";
 import { nichtNachgesehen } from "./engines/nachsehen";
 import { beantworteBewertung } from "./bewertungAntwort";
 import { beantworteFahrtagFrage } from "./fahrtagAntwort";
@@ -833,18 +834,21 @@ ${ernaehrungOut.text}</jetzt>` },
       const nachsehen = nachgefasst
         ? null
         : nichtNachgesehen({ athletenText: userText, antwortText: rundenText, werkzeuge: coachTools(verbundeneApps), gelaufeneWerkzeuge: turnLog.tools });
-      if (!nachgefasst && (angebot || nachsehen || planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe || aussagen)) {
+      // Und MEHRERE FRAGEN auf einmal, deren Antwort eingetragen wird (R-140): «wie stark ist der Schmerz,
+      // und ist Gehen schmerzfrei?» — «3». Rund eine von hundert Antworten, fast immer bei Beschwerden.
+      const fragen = nachgefasst ? null : mehrereZustandsfragen(rundenText);
+      if (!nachgefasst && (angebot || nachsehen || planOffen || essOffen || skelett || speicher || phase || beschwerde || ausgabe || aussagen || fragen)) {
         nachgefasst = true;
         // += statt =: eine Runde, die eine gerissene Frist schon dazugab,
         // darf das Nachfassen nicht wieder wegnehmen.
         extraRunden += 1;
         turnLog.nachgefasst = true;
-        turnLog.nachfassGrund = nachfassGrund({ angebot, nachsehen, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen });
+        turnLog.nachfassGrund = nachfassGrund({ angebot, nachsehen, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen, fragen });
         vorNachfassen = notfassung(rundenText, userText);
         werkzeugeBeimHinweis = turnLog.tools.length;
         currentMessages = appendUserNote(
           [...currentMessages, { role: "assistant", content: msg.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
-          nachfassNotiz({ angebot, nachsehen, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen }),
+          nachfassNotiz({ angebot, nachsehen, planOffen, essGrund, skelett, speicher, phase, beschwerde, ausgabe, aussagen, fragen }),
         );
         continue;
       }

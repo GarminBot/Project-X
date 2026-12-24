@@ -189,6 +189,17 @@ test("auch direkt gestreamter Text wird geprueft: die Richtigstellung folgt, der
   assert.match(alteZahl.gelesen, /\n\nKorrektur: Deine Erholung liegt bei \d+\/100/);
 });
 
+test("R-140, F-05: zwei Fragen, deren Antwort er eintraegt, werden eine", async () => {
+  const id = await konto();
+  const eine = "Das klingt nach Pause. Wie stark ist der Schmerz beim Laufen, von 0 bis 10?";
+  modell = ["Wie stark ist der Schmerz beim Laufen, von 0 bis 10? Und ist Gehen im Alltag schmerzfrei?", eine];
+  const a = await frag(id, "Mein Knie zwickt seit gestern");
+  assert.equal(a.gelesen.trim(), eine);
+  assert.equal(a.gespeichert, a.gelesen);
+  assert.equal(anfragen.length, 2, "einmal nachgefasst");
+  assert.match(anfragen[1], /stellt mehrere Fragen, deren Antwort du eintraegst/);
+});
+
 test("R-144: «steht auf der Uhr» ohne nachzusehen kommt nicht durch", async () => {
   const id = await konto();
   modell = ["Der Lauf von morgen steht auf deiner Uhr.", "Der Lauf von morgen steht auf deiner Uhr."];

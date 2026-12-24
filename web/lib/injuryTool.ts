@@ -229,7 +229,7 @@ export async function executeInjuryTool(userId: string, input: InjuryToolInput):
           `Abschliessen kannst du ab ${tagKurz(shiftIsoDate(b.stufeSeit, LOCKER_MINDESTENS_TAGE))}, wenn es schmerzfrei bleibt. Kommt der Schmerz zurück, sofort melden. ${kraftSatz(b)}`,
       );
     } else {
-      teile.push(`${b.abklaerungOffenSeit ? "Die Sportart bleibt locker erlaubt." : "Nichts gesperrt."} Frag nach der nächsten Belastung nach: Schmerz 0–10 dabei, und am Morgen danach besser, gleich oder schlechter. Über ${SCHMERZ_GRENZE} oder schlechter → action update.`);
+      teile.push(`${b.abklaerungOffenSeit ? "Die Sportart bleibt locker erlaubt." : "Nichts gesperrt."} Frag nach der nächsten Belastung nach dem Schmerz dabei (0–10), und erst am Morgen danach, ob es besser, gleich oder schlechter ist. Über ${SCHMERZ_GRENZE} oder schlechter → action update.`);
     }
     if (b.abklaerungOffenSeit) {
       teile.push(
