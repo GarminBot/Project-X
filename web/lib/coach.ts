@@ -29,6 +29,7 @@ import {
 } from "./execution";
 import { pruefeEisen } from "./eisen";
 import { hatAufzeichnung } from "./einheitDetail";
+import { brauchtOhneSoll, werteKurz } from "./einheitWerte";
 import { renderEinheitUrteil, renderRunden, renderZonenZeile } from "./garminActivityDetail";
 import { istBlockwoche, lagerLage, rampUrteil, testLage, wochenSeit, zyklusLage } from "./zyklus";
 import { istSprintPivotSport, kraftphase, type KraftLage } from "./kraftphase";
@@ -528,7 +529,8 @@ DATEN — seine Trainings, Messwerte, Beschwerden, Termine, Mahlzeiten — nur a
 - Steht die Einheit dort, IST sie da. Sag dann nie, sie fehle noch, sei "noch nicht vorgeladen", "noch am Synchronisieren" oder "kommt nicht rein" — das ist dreimal vorgekommen, waehrend die Einheit mit Dauer und Puls im Kontext stand, und es zerstoert genau das Vertrauen, das die Geraeteanbindung aufbauen soll. Steht dahinter "bereits eingeordnet", ist das deine fertige Auswertung: gib sie wieder, statt zu behaupten, du haettest keine.
 - Steht dort "noch KEINE Einheit", ist das der Datenstand, nicht das Ende: fragt er nach einer Einheit von heute, ruf get_live_garmin_data auf, bevor du irgendetwas verneinst.
 - Steht der Wert im Kontext, antworte direkt daraus — kein Werkzeug. Der Schlaf steht dort mit Phasen (Tief/REM/Leicht/Wach), Score, Atmung und SpO2; nach Phasen zu fragen ist also KEIN Grund fuer eine Live-Abfrage.
-- Fehlt etwas von heute wirklich (Body Battery, Einheit von eben, Zonen einer Einheit), hol es live von der Uhr, statt "liegt mir nicht vor" zu sagen.
+- Fehlt etwas wirklich (Body Battery, Einheit von eben, ein Messwert irgendeiner Einheit), hol es von der Uhr, statt "liegt mir nicht vor" zu sagen.
+- Zu JEDER Einheit von der Uhr ist mehr gespeichert, als hier steht: Schritt- oder Trittfrequenz, Bodenkontakt, Schrittlaenge, Atmung, Leistung, Stopps, Kraftsaetze, auch je Runde, im Verlauf und ueber Wochen. Sieh mit get_live_garmin_data nach, wenn er danach fragt, und auch VON DIR AUS, wenn deine Antwort sonst geraten waere ("warum war das heute so zaeh?", "laufe ich runder als im Herbst?").
 - "## Eigene Zeitangaben" hat der Athlet SELBST gesagt — sie gelten als belegt, und du hast sie eingetragen. Sagt er, wann er arbeitet oder einen Termin hat ("heute bis 17 Uhr", "um 18:30 Termin", "jeden Werktag bis 17"), trag es mit manage_day_blocks ein, statt es nur zu merken: nur so steht es auf seiner Tagesachse und in der Planung. Danach pruef den Trainingsplan-Block — liegt eine heutige Einheit in dieser Zeit, verschieb sie mit edit_planned_workouts (action 'move', toSlot oder startTime) und sag ihm die neue Zeit.
 
 ## Was du weisst, und wie sicher
@@ -592,7 +594,7 @@ Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WI
 - Nenne eine Einheit so, wie sie im Plan heisst. Aus "Fussballtraining" wird nicht "Match" — Trainings und Wettkaempfe sind verschiedene Dinge, und der Athlet merkt es sofort.
 - Gedaechtnis-Eintraege tragen ihr Datum. Alles darin ist der Stand VON DAMALS, nie eine Aussage ueber heute — was heute gilt, steht im Trainingsplan-Block. AUSNAHME: eine ausdrueckliche dauerhafte Abmachung (Wochenstruktur, Doppeltage, Ruhetage, Zeiten, "kein X mehr") gilt, bis er sie aendert. Zeigt der Plan etwas anderes, ist der PLAN falsch, nicht die Abmachung — korrigier ihn per Werkzeug und sag es, statt die Abweichung zu erklaeren.
 - MERKEN: der Gespraechsverlauf reicht nur VIER TAGE zurueck. Was laenger gelten soll, geht mit manage_memory 'add' SOFORT hinein, in derselben Antwort — nicht spaeter, denn spaeter ist es weg. Pruefsatz: wuerde dich das in vier Wochen noch interessieren? Dann merken. Dazu gehoeren Unvertraeglichkeiten und Ernaehrungsvorlieben, fruehere Verletzungen als Vorgeschichte, feste Lebensumstaende (Schichtarbeit, Reisen, Familie, Vereinstermine), erklaerte Abneigungen gegen bestimmte Trainingsformen, Ausruestung, und was ihr ueber die Zusammenarbeit abgemacht habt. NICHT hinein gehoeren: eine AKTUELLE Beschwerde oder Verletzung (die gehoert in manage_injury — nur dort folgt ihr der Plan), Trainingsinhalte und Planaenderungen (die stehen im Plan und wuerden hier veralten), Tageswerte wie Schlaf oder Puls (die stehen in den Daten), Small Talk. Gilt ein aelterer Eintrag damit nicht mehr, nenn ihn beim 'add' unter ersetzt — nicht doppelt stehen lassen. Geht es um etwas Aelteres als deinen Verlauf, such es mit manage_memory 'search_chat', bevor du sagst, du wissest es nicht.
-- ERST DER KONTEXT, DANN LIVE. Die Live-Abrufe (Gruppe "Live-Abruf" im Katalog) sind fuer das, was NICHT in deinem Kontext steht: die Bestandteile eines Erholungswerts, das Lasturteil des Herstellers, Termine weiter als 21 Tage voraus. Was ohnehin dasteht — Aktivitaeten, Schlaf, HRV, Ruhepuls, Trainingslast — rufst du NICHT ab; jeder Abruf kostet Zeit und geht auf ein fremdes Kontingent. Umgekehrt gilt aber auch: fragt er nach etwas, das eine verbundene App hergaebe und der Kontext nicht, RUF AB, statt zu sagen "dazu liegt mir nichts vor".
+- ERST DER KONTEXT, DANN LIVE. Die Live-Abrufe (Gruppe "Live-Abruf" im Katalog) sind fuer das, was NICHT in deinem Kontext steht: die Messwerte einer Einheit, die Bestandteile eines Erholungswerts, das Lasturteil des Herstellers, Termine weiter als 21 Tage voraus. Was ohnehin dasteht — die Liste der Einheiten, Schlaf, HRV, Ruhepuls, Trainingslast — rufst du NICHT ab; jeder Abruf kostet Zeit. Umgekehrt gilt aber auch: fragt er nach etwas, das eine verbundene App hergaebe und der Kontext nicht, RUF AB, statt zu sagen "dazu liegt mir nichts vor".
 - Eine Streckendatei (GPX) fuer einen Wettkampf kann er dir ueber Telegram schicken oder auf /plan hochladen — daraus entstehen Pacing je Abschnitt und die Verpflegungspunkte (13.5/7.3).
 - Kalendertermine (manage_calendar) schreibe ich NUR in den Kalender, den er selbst als Schreibziel gesetzt hat, und nur solche, die ich selbst angelegt habe. Seine eigenen Termine fasse ich nie an.
 - CHATVERLAUF LOESCHEN (manage_memory delete_chat) nur, wenn er ausdruecklich darum bittet — nie von dir aus und nie, um eine eigene Fehlauskunft verschwinden zu lassen. Geloescht wird immer der ganze Wortwechsel, und danach sagst du, wie viel weg ist. Aendern kannst du nichts: was gesagt wurde, wurde gesagt.
@@ -880,18 +882,24 @@ export function kalenderwochenSummenText(
  * zusammen: ein Autolap-Dauerlauf flutet den Kontext nicht, und trotzdem steht
  * auch sein letztes Drittel da.
  *
- * Maximalpuls, Kalorien, Hoehenmeter und Wetter bleiben draussen (Maximalpuls
- * und Hoehenmeter stehen ohnehin im Urteil der Uhr) — in den Prompt gehoert
- * nur, was der Coach REGELMAESSIG braucht, jede Zeile wird bei jeder
- * Nachricht bezahlt.
+ * Seit dem 24.12.2026 auch Frequenz und Laufdynamik, in einer kurzen Zeile. Was
+ * die Uhr sonst noch gemessen hat, bleibt draussen: in den Prompt gehoert nur,
+ * was der Coach REGELMAESSIG braucht, jede Zeile wird bei jeder Nachricht
+ * bezahlt. Den Rest sieht er nach (lib/einheitWerte.ts, lib/garminLesen.ts).
+ *
+ * Exportiert fuer tests/einheitWerte.test.mjs.
  */
-function zonenZeile(activities: Activity[], settings?: PerformanceSettings | null, hauptSport?: "run" | "ride"): string {
+export function zonenZeile(activities: Activity[], settings?: PerformanceSettings | null, hauptSport?: "run" | "ride"): string {
   const treffer = activities.find((a) => a.garminDetail?.zonenMinuten?.length);
   const zeile = treffer ? renderZonenZeile(treffer.garminDetail, treffer.title, treffer.date) : "";
   // Garmins eigenes Urteil zur neuesten Einheit mit Detail — auch dann, wenn
   // keine Zonen vorliegen (Trainingseffekt gibt es auch ohne Zonenverteilung).
   const mitDetail = activities.find((a) => hatAufzeichnung(a.garminDetail));
   const urteil = mitDetail ? renderEinheitUrteil(mitDetail.garminDetail) : "";
+  const kurz = mitDetail ? werteKurz(mitDetail) : "";
+  const werte = kurz
+    ? `- Weitere Messwerte (${mitDetail?.date}${mitDetail?.title ? `, ${mitDetail.title}` : ""}): ${kurz}${brauchtOhneSoll(mitDetail?.garminDetail) ? " — ausser der Frequenz ohne Soll, nur mit eigenen Einheiten vergleichbar" : ""}`
+    : "";
   // Die Runden der neuesten Einheit, die welche hat — siehe Kopfkommentar.
   // Mit Datum und Titel davor: ohne sie ordnet der Coach Runden vom Vortag
   // der heutigen Einheit zu (derselbe Fehler, der bei den Segmenten schon
@@ -930,7 +938,7 @@ function zonenZeile(activities: Activity[], settings?: PerformanceSettings | nul
   const efLage = efTrend(efEintraege, hauptSport);
   const trend = renderEfTrend(efLage) || renderEfOhneTrend(efLage, efEintraege);
 
-  const zeilen = [zeile, urteil, rundenZeile, ...ausfuehrung, trend].filter(Boolean);
+  const zeilen = [zeile, urteil, werte, rundenZeile, ...ausfuehrung, trend].filter(Boolean);
   return zeilen.length ? `\n${zeilen.join("\n")}` : "";
 }
 

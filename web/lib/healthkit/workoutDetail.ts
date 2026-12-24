@@ -149,20 +149,25 @@ export function rundenAus(v: WorkoutVerlauf): GarminRunde[] {
   const n = laenge(v);
   if (n === 0 || !(v.schrittSek > 0)) return [];
   const hr = reihe(v, "heartRate");
+  const cad = reihe(v, "cadence");
   const dist = reihe(v, "distance");
   const gesamtM = dist ? dist.reduce<number>((a, b) => a + (b ?? 0), 0) : 0;
 
   const runden: GarminRunde[] = [];
-  const schliesse = (scheiben: number, distanzM: number | null, pulse: number[]) => {
-    if (scheiben === 0) return;
-    const sekunden = scheiben * v.schrittSek;
+  /** Eine Runde aus den Scheiben ab `von` bis vor `bis`. */
+  const schliesse = (von: number, bis: number, distanzM: number | null) => {
+    if (bis <= von) return;
+    const sekunden = (bis - von) * v.schrittSek;
+    const schnitt = (r: Reihe | null) => mittel((r ?? []).slice(von, bis).filter((w): w is number => w != null && Number.isFinite(w) && w > 0));
     const r: GarminRunde = { sekunden };
     if (distanzM != null && distanzM > 0) {
       r.distanzM = Math.round(distanzM);
       r.paceMinProKm = runde(sekunden / 60 / (distanzM / 1000), 2) ?? undefined;
     }
-    const p = mittel(pulse);
+    const p = schnitt(hr);
     if (p != null) r.puls = Math.round(p);
+    const f = schnitt(cad);
+    if (f != null) r.frequenz = Math.round(f);
     runden.push(r);
   };
 
@@ -173,21 +178,16 @@ export function rundenAus(v: WorkoutVerlauf): GarminRunde[] {
     const EPS = 1e-6;
     const rundeM = 1000 * Math.ceil(gesamtM / 1000 / MAX_RUNDEN - EPS);
     let acc = 0;
-    let scheiben = 0;
-    let pulse: number[] = [];
+    let von = 0;
     for (let i = 0; i < n; i++) {
       acc += dist[i] ?? 0;
-      scheiben++;
-      const p = hr?.[i];
-      if (p != null && Number.isFinite(p) && p > 0) pulse.push(p);
       if (acc + EPS >= rundeM) {
-        schliesse(scheiben, acc, pulse);
+        schliesse(von, i + 1, acc);
         acc = 0;
-        scheiben = 0;
-        pulse = [];
+        von = i + 1;
       }
     }
-    if (acc >= MIN_RESTRUNDE_M) schliesse(scheiben, acc, pulse);
+    if (acc >= MIN_RESTRUNDE_M) schliesse(von, n, acc);
     return runden;
   }
 
@@ -197,14 +197,7 @@ export function rundenAus(v: WorkoutVerlauf): GarminRunde[] {
   const scheibenJeRunde = Math.max(1, Math.round(rundeSek / v.schrittSek));
   for (let start = 0; start < n; start += scheibenJeRunde) {
     const ende = Math.min(n, start + scheibenJeRunde);
-    const pulse: number[] = [];
-    let distanzM = 0;
-    for (let i = start; i < ende; i++) {
-      const p = hr?.[i];
-      if (p != null && Number.isFinite(p) && p > 0) pulse.push(p);
-      distanzM += dist?.[i] ?? 0;
-    }
-    schliesse(ende - start, dist ? distanzM : null, pulse);
+    schliesse(start, ende, dist ? dist.slice(start, ende).reduce<number>((a, b) => a + (b ?? 0), 0) : null);
   }
   return runden;
 }

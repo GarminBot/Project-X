@@ -61,7 +61,7 @@ test("die Strecke kommt aus den Koordinaten der Uhr", async () => {
   assert.equal(drinnen.route.polyline, "", "ohne Koordinaten der Vermerk 'geprueft, keine Spur'");
 });
 
-test("Kraft: echte Saetze mit Uebung, Wiederholungen und Gewicht, keine Pausen", async () => {
+test("Kraft: echte Saetze mit Uebung, Wiederholungen und Gewicht, eine Pause ist kein Satz", async () => {
   const enc = new Encoder();
   enc.onMesg(Profile.MesgNum.FILE_ID, { type: "activity", manufacturer: "garmin", product: 1, timeCreated: T0, serialNumber: 1 });
   const satz = (i, felder) => enc.onMesg(Profile.MesgNum.SET, { timestamp: new Date(T0.getTime() + i * 60_000), startTime: new Date(T0.getTime() + i * 60_000), messageIndex: i, ...felder });
@@ -72,7 +72,7 @@ test("Kraft: echte Saetze mit Uebung, Wiederholungen und Gewicht, keine Pausen",
   const [teil] = teileDatei(await lies(enc.close()));
   const a = await werteAus(teil.nachrichten, { type: "strength_training", settings: null, startZeit: null });
   assert.equal(a.detail.kraftSaetze.length, 2);
-  assert.deepEqual(a.detail.kraftSaetze[0], { uebung: "barbell bench press", wiederholungen: 8, gewichtKg: 60, dauerSek: 40 });
+  assert.deepEqual(a.detail.kraftSaetze[0], { uebung: "barbell bench press", wiederholungen: 8, gewichtKg: 60, dauerSek: 40, pauseSek: 90 });
   assert.equal(a.detail.kraftSaetze[1].uebung, "plank");
   assert.equal(a.detail.kraftSaetze[1].dauerSek, 60);
 });

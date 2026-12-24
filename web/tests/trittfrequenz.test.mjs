@@ -38,13 +38,13 @@ function locker(zusatz = {}) {
 }
 
 const kadenzHinweis = (a) =>
-  berechneExecution(a, null).hinweise.find((h) => /Trittfrequenz/.test(h)) ?? null;
+  berechneExecution(a, null).hinweise.find((h) => /(Tritt|Schritt)frequenz/.test(h)) ?? null;
 
 test("Trittfrequenz", async (t) => {
   await t.test("zu niedrig bei lockerem Lauf wird gemeldet", () => {
     const h = kadenzHinweis(locker({ trittfrequenz: 158 }));
     assert.ok(h, "kein Hinweis trotz 158 Schritte/min");
-    assert.match(h, /158/);
+    assert.match(h, /^Schrittfrequenz 158/, "beim Laufen heisst sie Schrittfrequenz");
     assert.match(h, /170-180/, "das Zielband aus 2.1 fehlt");
     assert.match(h, /Muskulatur/, "die Begruendung des Dokuments fehlt");
   });
@@ -75,7 +75,7 @@ test("Trittfrequenz", async (t) => {
     assert.ok(h, "72 U/min beim Rad wurde nicht gemeldet");
     assert.match(h, /85-95/);
     // Und keine Verdopplung: 72 ist beim Rad ein normaler Gesamtwert.
-    assert.match(h, /72/);
+    assert.match(h, /^Trittfrequenz 72/);
   });
 
   await t.test("bei 88 U/min auf dem Rad passiert nichts (Regression)", () => {

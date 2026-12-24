@@ -37,10 +37,13 @@ import type {
   GarminActivityDetail,
   GarminKraftSatz,
   GarminRunde,
+  GarminRundeMehr,
   GarminWetter,
   GarminZonenMinuten,
 } from "@/db/schema";
 import { formatTempo } from "./analyticsShaping";
+import { frequenzText } from "./einheitDetail";
+import { dauerText, rundeWerteText, schrittMittel, schrittText } from "./einheitWerte";
 import { classifySport } from "./trainingLoad";
 import { baueRoute, leereRoute, type Route } from "./route";
 import { garminRawGetAny, restoreGarminSession } from "./garminConnect";
@@ -889,36 +892,38 @@ export function renderEinheitUrteil(
  * zweite und dritte Serie nicht. Bei einem Marathon endete sein Bild bei Kilometer 16.
  */
 const RUNDEN_EINZELN = 30;
+const RUNDENART = { aufwaermen: "Aufwärmen", belastung: "Belastung", pause: "Pause", cooldown: "Cool-down" } as const;
 /** Wer ausdruecklich nach den Runden fragt, bekommt die ganze Liste, solange sie lesbar bleibt. */
 export const RUNDEN_AUF_ANFRAGE = 100;
 
-export function renderRunden(detail: GarminActivityDetail | null | undefined, typ?: string | null, einzelnBis = RUNDEN_EINZELN): string {
+/** `mitAllem`: je Runde auch Laufdynamik, Atmung, Maximalwerte ... (rundenMehr, lib/einheitWerte.ts). */
+export function renderRunden(detail: GarminActivityDetail | null | undefined, typ?: string | null, einzelnBis = RUNDEN_EINZELN, mitAllem = false): string {
   const runden = detail?.runden ?? [];
   if (runden.length < 2) return "";
-  const gerafft = runden.length > einzelnBis ? rundenGerafft(runden, typ ?? "") : null;
+  const mehr = (mitAllem && detail?.rundenMehr) || [];
+  const gerafft = runden.length > einzelnBis ? rundenGerafft(runden, typ ?? "", mehr) : null;
   if (gerafft) return `- Runden: ${gerafft}`;
   const rest = runden.length > einzelnBis ? ` (+${runden.length - einzelnBis} weitere, hier nicht gezeigt)` : "";
-  return `- Runden: ${runden.slice(0, einzelnBis).map((r, i) => `${i + 1}. ${rundeText(r, typ ?? "")}`).join(" | ")}${rest}`;
+  const zeile = (r: GarminRunde, i: number) => {
+    const dazu = rundeWerteText(mehr[i], typ ?? "");
+    return `${i + 1}. ${rundeText(r, typ ?? "")}${dazu ? ` (${dazu})` : ""}`;
+  };
+  return `- Runden: ${runden.slice(0, einzelnBis).map(zeile).join(" | ")}${rest}`;
 }
 
 const gemessen = (x: number | null | undefined): x is number => x != null && x > 0;
 
 function rundeText(r: GarminRunde, typ: string): string {
-  const mmss = (s: number) => {
-    const g = Math.round(s);
-    const h = Math.floor(g / 3600);
-    const m = Math.floor((g % 3600) / 60);
-    const rest = String(g % 60).padStart(2, "0");
-    return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${rest}` : `${m}:${rest}`;
-  };
   return [
+    r.art ? RUNDENART[r.art] : "",
     // Ab ~950 m als Kilometer: "1.00 km" liest sich besser als "1003 m",
     // waehrend ein 400er-Intervall als "400 m" stehen bleibt.
     gemessen(r.distanzM) ? (r.distanzM >= 950 ? `${(r.distanzM / 1000).toFixed(2)} km` : `${Math.round(r.distanzM)} m`) : "",
-    gemessen(r.sekunden) ? mmss(r.sekunden) : "",
+    gemessen(r.sekunden) ? dauerText(r.sekunden) : "",
     gemessen(r.paceMinProKm) ? formatTempo(r.paceMinProKm, typ) : "",
     gemessen(r.watt) && classifySport(typ) === "ride" ? `${Math.round(r.watt)} W` : "",
     gemessen(r.puls) ? `${Math.round(r.puls)} bpm` : "",
+    gemessen(r.frequenz) ? frequenzText(r.frequenz, typ) : "",
   ]
     .filter(Boolean)
     .join(", ");
@@ -935,11 +940,14 @@ function schnittText(runden: GarminRunde[], typ: string): string {
     return paare.reduce((s, [w, sek]) => s + w * sek, 0) / paare.reduce((s, [, sek]) => s + sek, 0);
   };
   const kmProMin = mittel((r) => (gemessen(r.paceMinProKm) ? 1 / r.paceMinProKm : undefined));
-  return rundeText({ paceMinProKm: kmProMin && 1 / kmProMin, watt: mittel((r) => r.watt), puls: mittel((r) => r.puls) }, typ);
+  return rundeText(
+    { paceMinProKm: kmProMin && 1 / kmProMin, watt: mittel((r) => r.watt), puls: mittel((r) => r.puls), frequenz: mittel((r) => r.frequenz) },
+    typ,
+  );
 }
 
 /** Runden gleicher Dauer oder Strecke zusammen (39x 0:30, 38x 0:15), mit Verlauf. null, wenn kein Muster da ist. */
-function rundenGerafft(alle: GarminRunde[], typ: string): string | null {
+function rundenGerafft(alle: GarminRunde[], typ: string, mehr: GarminRundeMehr[] = []): string | null {
   // Von Hand gedrueckt oder per GPS gemessen sitzt keine Runde ganz genau.
   const gleich = (a: number | undefined, b: number | undefined, spiel: number) =>
     gemessen(a) && gemessen(b) && Math.abs(a - b) <= Math.max(spiel, a * 0.02);
@@ -960,11 +968,16 @@ function rundenGerafft(alle: GarminRunde[], typ: string): string | null {
     const gruppe = beste.map((x) => x.r);
     const laenge = gruppe.map((r) => r[feld] ?? 0).sort((a, b) => a - b)[Math.floor(gruppe.length / 2)];
     const schnitt = schnittText(gruppe, typ);
+    const art = gruppe.every((r) => r.art === gruppe[0].art) ? gruppe[0].art : undefined;
+    const technik = (g: typeof beste) => schrittText(schrittMittel(g.map((x) => mehr[x.nr - 1])));
     const drittel = Math.round(gruppe.length / 3);
-    const verlauf = [gruppe.slice(0, drittel), gruppe.slice(drittel, -drittel), gruppe.slice(-drittel)].map((g) => schnittText(g, typ));
+    const verlauf = [beste.slice(0, drittel), beste.slice(drittel, -drittel), beste.slice(-drittel)].map((g) =>
+      [schnittText(g.map((x) => x.r), typ), technik(g)].filter(Boolean).join(", "),
+    );
     teile.push(
-      `${gruppe.length}x ${rundeText({ [feld]: laenge }, typ)}` +
+      `${gruppe.length}x ${rundeText({ art, [feld]: laenge }, typ)}` +
         (schnitt ? `: Ø ${schnitt}${spanne(gruppe, typ)}` : "") +
+        (technik(beste) ? `, ${technik(beste)}` : "") +
         (schnitt && gruppe.length >= 6 ? `, erstes bis letztes Drittel ${verlauf.join(" → ")}` : ""),
     );
     zusammen += gruppe.length;

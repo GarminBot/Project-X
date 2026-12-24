@@ -5603,3 +5603,18 @@ Fynns Lauf vom Morgen (3 × 13 × 30/15 Sekunden) ist die erste Einheit, die üb
 - **Leistung je Runde:** Die Anweisung, Watt-Vorgaben an den Runden zu prüfen, ging beim Rad ins Leere, weil keine Runde Watt trug. Auf dem offiziellen Weg (und bei COROS) kommen sie jetzt mit, in den Kontext und in die Rundentabelle.
 - **Nicht rückwirkend:** Diese eine Einheit behält ihre 60 Runden, denn die Originaldatei heben wir nicht auf. Ihre Sekundenkurve ist vollständig.
 - **Noch nicht belegt:** Kraftsätze aus einer echten Datei, und kein Lauf mit einem echten Modell: ob der Coach die Zusammenfassung gut liest, zeigt die nächste Einheit mit vielen Runden.
+
+## 24.12.2026 — Der Coach sieht alles, was die Uhr misst (Zweig `coach-sieht-alles`)
+
+Fynn: «der coach soll alles sehen, auch zum beispiel die strittfrequenz etc... eig alels was man in garmin connetct sehen kann», kurz darauf: «es soll immer alles zum coach kommen, bzw der coach soll es holen können wenn ich nachfrage oder wenn der coach selber denkt er muss nachsehen».
+
+- **Ausgangslage (nur gelesen):** Auf dem alten Garmin-Weg kam die Schrittfrequenz nie an (0 von 1014 Einheiten). Auf dem offiziellen war sie gespeichert, stand aber nirgends, wo der Coach sie sah. Einem Athleten schrieb er, die Uhr liefere die Kadenz nicht mit. Nach dem Training fehlten sogar die Watt.
+- **Einlesen:** `lib/fitWerte.ts` liest aus der Datei der Uhr 40 weitere Werte je Einheit, 18 je Runde und den Verlauf dazu, auch für COROS. `lib/healthkit/workoutDetail.ts` füllt dieselben Felder, soweit Apple Health und Health Connect sie kennen.
+- **Nach dem Training** steht alles in der Anfrage, samt Vergleich mit den letzten ähnlich schnellen Einheiten. Hat eine zweite Quelle die Aufzeichnung, kommt sie von dort.
+- **Nachschlagen:** `get_live_garmin_data` antwortet zu jeder Einheit, auch nach Datum, mit allen Werten, je Runde, im Verlauf oder über Wochen. Kein neues Werkzeug, denn jedes geht bei jeder Nachricht mit.
+- **Von selbst:** Der Prompt sagt, was gespeichert ist und dass er auch ungefragt nachsieht. Sagt er trotzdem «sehe ich nicht», ohne nachgesehen zu haben, schickt ihn der Code nachsehen (`lib/engines/nachsehen.ts`). An allen 4453 Antworten seit dem 10.08. gemessen: 12 Treffer, davon rund zehn echte. Die erste, breitere Fassung traf Planansagen («Kadenz 85–95, keine Antritte») und fehlende Einheiten.
+- **Nebenbei behoben:** Die Liste der Einheiten lud für die neusten 20 die Messreihen je Sekunde mit, rund 92 KB je Einheit über den offiziellen Weg. Niemand las sie dort. Und beim Laufen hiess die Schrittfrequenz «Trittfrequenz».
+- **Mit Absicht nicht gebaut:** keine neue Ansicht in der App, verlangt war nur der Coach. Der alte Passwort-Weg bekommt nichts mehr dazu, er fällt im Januar weg. Die Temperatur des Uhrsensors fehlt weiter (R-153).
+- **Gibt Garmin nicht her:** Stamina, Performance Condition, Schweissverlust und der Ausführungswert stehen nicht in der Datei; Training Readiness, Trainingsstatus, Prognosen und Rekorde nicht in der Schnittstelle. Der Coach sagt das, statt zu raten.
+- **Geprüft:** 17 Gegenproben, alle rot. Volle Suite, `tsc` und ESLint siehe Squash-Nachricht.
+- **Nicht verifiziert:** Welche der neuen Werte Fynns Uhr wirklich schreibt, zeigt erst die nächste Einheit. Frühere lassen sich nicht nachfüllen, die Datei gibt es nur einmal. Und kein Lauf mit einem echten Modell.

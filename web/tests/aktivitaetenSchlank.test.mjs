@@ -27,7 +27,7 @@ if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
 const { db } = await import("../db/index.ts");
 const { users, athleteProfiles, activities } = await import("../db/schema.ts");
 const { eq } = await import("drizzle-orm");
-const { getActivities, DETAIL_ZEILEN } = await import("../lib/repo.ts");
+const { getActivities, getActivityById, getEinheitFuerKarte, DETAIL_ZEILEN } = await import("../lib/repo.ts");
 
 const schieb = (iso, d) => {
   const x = new Date(iso + "T00:00:00Z");
@@ -55,7 +55,10 @@ const VOLL_DETAIL = {
   ],
   kraftSaetze: [{ uebung: "Plank", saetze: 3 }],
   leistungsZonenMinuten: [{ zone: 1, minuten: 40, einheit: "watt" }],
+  bodenkontaktMs: 241,
+  rundenMehr: [{ bodenkontaktMs: 238 }, { bodenkontaktMs: 245 }],
 };
+const REIHEN = { schrittSek: 1, startAt: "2026-09-05T05:10:00Z", reihen: { heartRate: [140, 141, 142] } };
 const SEGMENTE = [{ name: "Kuenten Anstieg", distanzM: 800, sekunden: 210, prRank: 1 }];
 
 async function testkonto() {
@@ -85,6 +88,7 @@ async function saeeEinheiten(userId, anzahl = 25) {
       garminDetail: ohneDetail ? null : VOLL_DETAIL,
       coachNote: `Einordnung ${i}`,
       stravaSegments: SEGMENTE,
+      workoutSeries: REIHEN,
     });
   }
   await db.insert(activities).values(zeilen);
@@ -140,6 +144,25 @@ test("die neuesten DETAIL_ZEILEN tragen alles, die aelteren nur Skalare und Zone
       assert.equal(r.source, "Garmin");
       assert.equal(r.externalId, `ext-${rows.indexOf(r)}`);
     }
+  } finally {
+    await weg(id);
+  }
+});
+
+test("die Messreihen und die weiteren Rundenwerte laedt nur, wer nach dieser Einheit fragt", async () => {
+  const id = await testkonto();
+  try {
+    await saeeEinheiten(id, 2);
+    const [neu] = await getActivities(id, 5);
+    assert.equal(neu.workoutSeries, undefined, "rund 90 KB je Einheit, die in der Liste niemand liest");
+    assert.equal(neu.garminDetail.rundenMehr, undefined);
+    assert.equal(neu.garminDetail.bodenkontaktMs, 241, "die Werte der ganzen Einheit bleiben");
+    const karte = await getEinheitFuerKarte(id, neu.id);
+    assert.equal(karte.workoutSeries, undefined, "auch der Browser bekommt sie nicht");
+    assert.equal(karte.garminDetail.runden.length, 2);
+    const voll = await getActivityById(id, neu.id);
+    assert.deepEqual(voll.workoutSeries.reihen.heartRate, [140, 141, 142]);
+    assert.equal(voll.garminDetail.rundenMehr.length, 2);
   } finally {
     await weg(id);
   }

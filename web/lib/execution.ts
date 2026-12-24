@@ -20,6 +20,7 @@
 // so guenstig nachruestbar ist.
 
 import type { GarminActivityDetail, PerformanceSettings } from "@/db/schema";
+import { frequenzName } from "./einheitDetail";
 import { schwellenleistungFuer } from "./sportreihe";
 import { classifySport, type SportBucket } from "./trainingLoad";
 import { tageNachBelastenderAbfahrt } from "./gelaendeRegeln";
@@ -291,7 +292,7 @@ export function berechneExecution(
       const wert = istLauf ? kadenzGesamt(kadenz) : kadenz;
       if (wert < ziel.min) {
         hinweise.push(
-          `Trittfrequenz ${wert}/min bei lockerer Einheit — unter dem Zielband ${ziel.label} ` +
+          `${frequenzName(a.type)} ${wert}/min bei lockerer Einheit — unter dem Zielband ${ziel.label} ` +
             `(2.1: niedrige Kadenz verlagert die Belastung auf die Muskulatur).`,
         );
       }
