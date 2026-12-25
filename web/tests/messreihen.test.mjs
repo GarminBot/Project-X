@@ -271,6 +271,15 @@ test("ueber den Chat zaehlt nur, was er genannt hat, und der Vollzug ohne Eintra
   const gut = await ruf("Magermasse 58,9 und Bauch 84 cm", [{ groesse: "Magermasse", wert: 58.9, einheit: "kg" }, { groesse: "Bauchumfang", wert: 84, einheit: "cm" }, { groesse: "Fettmasse", wert: 11.1, einheit: "kg" }]);
   assert.deepEqual((await stand(userId)).sort(), [`${heute} Bauchumfang 84 cm`, `${heute} Magermasse 58.9 kg`]);
   assert.match(JSON.stringify(gut), /nicht genannt hat: Fettmasse 11\.1/);
+  assert.doesNotMatch(JSON.stringify(gut), /In seiner Nachricht/);
+
+  // Zwei Messungen in einer Nachricht: was der Coach auslaesst, sagt ihm das Werkzeug, bis alles steht.
+  const zwei = "Heute 62,4 kg, Körperfett 23,1 % und Magermasse 48,0 kg. Am 1. November waren es 63,1 kg, 24,0 % und 47,6 kg, Ziel bleibt 60 kg.";
+  await db.insert(coachMessages).values({ userId, role: "user", content: zwei });
+  const analyse = (date, kg, fett, mager) => [["Gewicht", kg, "kg"], ["Körperfett", fett, "%"], ["Magermasse", mager, "kg"]].map(([groesse, wert, einheit]) => ({ groesse, wert, einheit, date }));
+  assert.match(JSON.stringify(await ruf(zwei, analyse(heute, 62.4, 23.1, 48))), /In seiner Nachricht stehen dazu noch: 63,1 kg, 24,0 %, 47,6 kg, 60 kg\. Gehört das zu einer weiteren Messung, trag es jetzt mit deren date ein/);
+  assert.match(JSON.stringify(await ruf(zwei, analyse(vor(40), 63.1, 24, 47.6))), /stehen dazu noch: 60 kg\./);
+  assert.match(JSON.stringify(await ruf(zwei, [{ groesse: "Zielgewicht", wert: 60, einheit: "kg" }])), /eingetragen: Zielgewicht 60 kg\.["\\]/);
 
   // Daneben ist etwas gelungen: dann muss der Satz vom Messwert handeln, um zu gelten.
   const nein = [{ name: "log_health_metric", text: await executeHealthLogTool(userId, { action: "add", werte: "58,9" }) }, { name: "log_training", text: "RPE 6 gespeichert." }];

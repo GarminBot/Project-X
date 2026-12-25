@@ -23,7 +23,7 @@ import { STUFE_TEXT } from "./healthkit/typen";
 import { ARZT_SYMPTOME, KRANKHEITS_SYMPTOME, SYMPTOMFREI_TAGE, type KrankheitsLage } from "./krankheit";
 import { ladeKrankheitsLage } from "./krankheitLaden";
 import { koerperkompositionAusgeblendet } from "./koerperkomposition";
-import { eingetragenText, messreihen, tageswerteText, werteAusEingabe, werteZumLoeschen } from "./messreihen";
+import { alsListe, eingetragenText, messreihen, nochNichtEingetragen, tageswerteText, werteAusEingabe, werteZumLoeschen, zahlenIn, type Messwert } from "./messreihen";
 import { pruefeMorgenCheck, type MorgenCheckEingabe, type MorgenKartenSchluessel } from "./morgenCheck";
 import { offeneAngaben, pruefeAngabenDesTages } from "./morgenKarteSpeichern";
 import { morgenNachfragen } from "./morgenPruefung";
@@ -31,6 +31,7 @@ import {
   addManualHealthMetric,
   deleteManualHealthMetric,
   getAthleteProfile,
+  getHealthMetrics,
   getMesswerte,
   leseGemesseneSchlafdauer,
   leseManuellesTagesDetail,
@@ -345,8 +346,9 @@ async function trageReiheEin(userId: string, input: HealthLogToolInput): Promise
  * Messwerte ohne eigenes Feld (lib/messreihen.ts). Was davon doch eines hat (Gewicht, Koerperfett in
  * Prozent, Ruhepuls, HRV), geht in den Tag, damit Bedarf, Bereitschaft und /analytics es sehen.
  */
-async function trageWerteEin(userId: string, roh: unknown, tag: string): Promise<string> {
+async function trageWerteEin(userId: string, input: HealthLogToolInput, tag: string, nachricht: string): Promise<string> {
   const heute = todayIsoZurich();
+  const roh = input.werte;
   const [bestand, profil] = await Promise.all([getMesswerte(userId), getAthleteProfile(userId)]);
   const r = werteAusEingabe(roh, { heute, tag, bestand });
   if ("fehler" in r) return `Nichts eingetragen: ${r.fehler}`;
@@ -357,7 +359,17 @@ async function trageWerteEin(userId: string, roh: unknown, tag: string): Promise
   const teile = [eingetragenText(r.werte, bestand, { heute, koerperAus: koerperkompositionAusgeblendet(profil) }), tageswerteText(r.tage, heute)].filter(Boolean);
   if (teile.length === 0) return `Nichts eingetragen.${nicht || " Die Liste war leer."}`;
   const tage = new Set([...r.werte.map((w) => w.datum), ...r.tage.keys()]);
-  return `${tage.size === 1 ? `Für ${[...tage][0]}` : `Für ${tage.size} Tage`} eingetragen: ${teile.join(", ")}.${nicht}`;
+  return `${tage.size === 1 ? `Für ${[...tage][0]}` : `Für ${tage.size} Tage`} eingetragen: ${teile.join(", ")}.${nicht}${await restDerNachricht(userId, input, nachricht, bestand)}`;
+}
+
+/** Zahlen aus seiner Nachricht, die weder in diesem Aufruf noch in den Daten stehen: meist eine zweite Messung. */
+async function restDerNachricht(userId: string, input: HealthLogToolInput, nachricht: string, bestand: readonly Messwert[]): Promise<string> {
+  const da = [...zahlenIn([input, alsListe(input.werte)]), ...bestand.map((b) => b.wert)];
+  if (nochNichtEingetragen(nachricht, da).length === 0) return "";
+  const tage = await getHealthMetrics(userId, 400);
+  const offen = nochNichtEingetragen(nachricht, [...da, ...tage.flatMap((t) => [t.weightKg ?? NaN, t.bodyFatPct ?? NaN])]);
+  if (offen.length === 0) return "";
+  return ` In seiner Nachricht stehen dazu noch: ${offen.join(", ")}. Gehört das zu einer weiteren Messung, trag es jetzt mit deren date ein; ist es etwas anderes (ein Ziel, eine Hantel), lass es.`;
 }
 
 async function loescheWerte(userId: string, roh: unknown, tag: string | null): Promise<string> {
@@ -381,7 +393,7 @@ const hatSonstEtwas = (input: HealthLogToolInput): boolean =>
 // fragt zurueck, statt das Feld still zu verwerfen — im Gespraech ist die
 // Rueckfrage moeglich, bei einem Ingest ist sie es nicht.
 
-export async function executeHealthLogTool(userId: string, input: HealthLogToolInput): Promise<string> {
+export async function executeHealthLogTool(userId: string, input: HealthLogToolInput, athletenText = ""): Promise<string> {
   const date = input.date ?? todayIsoZurich();
   if (input.date && !/^\d{4}-\d{2}-\d{2}$/.test(input.date)) {
     return `"${input.date}" ist kein gültiges Datum. Erwartet wird YYYY-MM-DD.`;
@@ -403,7 +415,7 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
   }
 
   if (input.werte != null) {
-    const antwort = await trageWerteEin(userId, input.werte, date);
+    const antwort = await trageWerteEin(userId, input, date, athletenText);
     const { werte: _eingetragen, ...rest } = input;
     void _eingetragen;
     return hatSonstEtwas(rest) ? `${antwort}\n${await executeHealthLogTool(userId, rest)}` : antwort;

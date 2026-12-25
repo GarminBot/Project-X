@@ -72,6 +72,26 @@ export function messzahl(v: unknown): number | null {
   return m ? Number(m[1].replace(",", ".")) : null;
 }
 
+/** Jede Zahl in einer Eingabe, wie tief sie auch steckt. */
+export function zahlenIn(x: unknown): number[] {
+  if (x && typeof x === "object") return Object.values(x).flatMap(zahlenIn);
+  const n = messzahl(x);
+  return n == null ? [] : [n];
+}
+
+/** «62,4 kg», «23,1 %», «74 cm»: eine Zahl mit der Einheit einer Messung. */
+const GEMESSEN = /(?<![\d.,])(\d{1,3}(?:[.,]\d{1,2})?)\s*(kg|%|cm|mmol(?:\/l)?)(?![\wäöüß])/gi;
+
+/**
+ * Was er in derselben Nachricht gemessen hat und nirgends steht. Schickt er zwei Analysen auf einmal,
+ * trug das Modell nur die neue ein und sagte «Eingetragen» (Probe mit dem echten Modell, 26.12.2026).
+ */
+export function nochNichtEingetragen(nachricht: string, eingetragen: readonly number[]): string[] {
+  const da = new Set(eingetragen);
+  const offen = [...nachricht.matchAll(GEMESSEN)].filter((m) => !da.has(Number(m[1].replace(",", "."))));
+  return [...new Set(offen.map((m) => `${m[1]} ${m[2]}`))];
+}
+
 /** Die Liste, auch als JSON-Text; null, wenn es keine ist. */
 export function alsListe(roh: unknown): Record<string, unknown>[] | null {
   let liste = roh;

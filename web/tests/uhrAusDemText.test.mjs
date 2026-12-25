@@ -158,6 +158,9 @@ test("ob «Uebungen» oder «Übungen» im Plan steht: auf der Uhr stehen diesel
     assert.notEqual(flach(detail), detail);
     assert.deepEqual(ohne, mit, detail);
   }
+  // Bei Motocross ist der Titel der Name des Blocks.
+  const { steps } = bauePlan({ ...MOTO, title: "Motocross Uebungen", sport: "other" });
+  assert.equal(steps.at(-1).description, "Motocross Übungen");
 });
 
 // ── 3. NUR DER RAHMEN (MOTOCROSS), UND WAS ER LIEST ─────────────────────────

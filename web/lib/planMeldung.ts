@@ -35,7 +35,7 @@ const name = (z: ProtokollInhalt, mitDauer: boolean) => `«${z.title.replace(/«
 /** Der Satz zu einem Tag; null, wenn der Athlet keinen Unterschied sieht. */
 export function aenderungInWorten(vorher: ProtokollInhalt | null, nachher: ProtokollInhalt | null): string | null {
   if (vorher == null || (istRuhe(vorher) && istRuhe(nachher))) return null;
-  if (nachher && nachher.date !== vorher.date) return `${tag(nachher.date)}: ${name(vorher, false)} vom ${tag(vorher.date)} hierhin verschoben`;
+  if (nachher && nachher.date !== vorher.date) return `${tag(nachher.date)}: ${name(gleicherTitel(nachher, vorher) ? nachher : vorher, false)} vom ${tag(vorher.date)} hierhin verschoben`;
   if (istRuhe(nachher)) return `${tag(vorher.date)}: ${name(vorher, false)} fällt weg`;
   if (istRuhe(vorher)) return `${tag(vorher.date)}: ${name(nachher!, true)} statt Ruhetag`;
   // Der Ersatz der Beschwerden-Sperre nennt die alte Einheit schon im Titel: einmal reicht.
