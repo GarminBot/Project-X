@@ -21,10 +21,10 @@ function flach(s: string): string {
 /** Wie eine Einheit im Satz heisst — dieselben Arten wie REGEL_EINHEITEN (lib/festeRegeln.ts). */
 const EINHEIT: Record<Exclude<RegelEinheit, "training">, RegExp> = {
   mx: /\b(?:mx|motocross|motos?|fahrtage?n?)\b/,
-  kraft: /\bkraft(?!ausdauer|wert)\w*|\bgym\b/,
+  kraft: /\b(?:maximal)?kraft(?!ausdauer|wert)\w*|\bgym\b/,
   beinkraft: /\bbein(?:kraft|training|tag)\w*/,
-  lauf: /\b(?:lauf|laeufe\w*|laufen|laufeinheit\w*|longruns?|joggen)\b/,
-  rad: /\b(?:rad|velo|rolle|radfahren|radeinheit\w*|ausfahrt\w*)\b/,
+  lauf: /\b(?:lauf|laeufe\w*|laufen|lauf(?:einheit|training)\w*|longruns?|joggen)\b/,
+  rad: /\b(?:rad|velo|rolle|radfahren|rad(?:einheit|training)\w*|ausfahrt\w*)\b/,
   schwimmen: /\bschwimm\w*/,
   fussball: /\b(?:fussball\w*|match\w*|spieltag\w*)\b/,
   hart: /\b(?:harte?[nrs]?|intervall\w*|schwellen(?:lauf|einheit|training)\w*|vo2max\w*)\b/,
@@ -47,6 +47,21 @@ const FOLGE = /\b(?:hintereinander|nacheinander|in folge|am stueck)\b|\bnach (?:
 /** "nicht ohne Ruecksprache kuerzen", "nichts streichen, ohne mich zu fragen". */
 const OHNE_FRAGE = /\b(?:nicht|nichts|nie)\b.{0,40}\b(?:ge)?(?:kuerz|streich|strich)\w*|\b(?:ge)?(?:kuerz|streich|strich)\w*.{0,40}\b(?:ruecksprache|rueckfrage|frag\w*)\b/;
 
+/** Eine Tageszeit oder ein Teil der Woche. "morgen" allein ist der naechste Tag, "so" allein kein Sonntag. */
+const ZEIT =
+  "(?:morgens|vormittags?|mittags?|nachmittags?|abends|(?:am|an) (?:morgen|vormittag|mittag|nachmittag|abend|wochenende)|ueber mittag|feierabend|werktags|unter der woche|(?:morgen|mittag|abend)-?slot" +
+  "|(?:ab|bis|vor|nach|um) \\d{1,2}(?:[:.]\\d{2})? ?uhr|(?:am|an) (?:mo|di|mi|do|fr|sa|so|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag))";
+const NICHT = "(?:nicht|nie|niemals|kein\\w*)";
+/**
+ * "Rad nur abends", "morgens und mittags nicht auf die Rolle", "Hallenbad bis Ende Januar geschlossen":
+ * wann er etwas kann. Die Verneinung steht nahe bei der Zeit, sonst traefe es jeden Satz ueber einen
+ * Doppeltag. Wo er trainiert ("Kraft zu Hause", "kein Rad am Arbeitsplatz"), ist ohne Zeit nur eine Angabe.
+ */
+const FENSTER = new RegExp(
+  `\\b(?:nur|immer|erst) (?:noch |mehr )?${ZEIT}\\b|\\b${NICHT} (?:\\w+ ){0,2}${ZEIT}\\b|\\b${ZEIT}(?: \\w+){0,5} ${NICHT}\\b`,
+);
+const GESCHLOSSEN = /\b(?:hallenbad|schwimmbad|freibad|gym|fitness\w*|studio|halle)\b.{0,60}\b(?:geschlossen|(?:ist|hat|bleibt)\b.{0,30}\bzu(?=$|[.,;)]| bis| ab| wegen))/;
+
 /** Ist das ein Satz, den der Code pruefen koennte? */
 export function regelArt(text: string): RegelArt | null {
   const f = flach(text);
@@ -57,6 +72,7 @@ export function regelArt(text: string): RegelArt | null {
   if (VERBOT.test(f) && UEBUNG.test(f)) return "festeRegeln";
   if (/\b(?:ruecksprache|rueckfrage|frag\w*)\b/.test(f) && OHNE_FRAGE.test(f)) return "festeRegeln";
   if (FOLGE.test(f) && einheiten >= 1 && /\b(?:hoechstens|maximal|nie|nicht|kein\w*|ruhetag|pause|frei)\b/.test(f)) return "festeRegeln";
+  if (GESCHLOSSEN.test(f) || (FENSTER.test(f) && (einheiten >= 1 || /\btrain(?:ing|iert)\w*/.test(f)))) return "festeRegeln";
   if (VORGABE.test(f) && [EINHEIT.lauf, EINHEIT.rad, EINHEIT.schwimmen, EINHEIT.lang, EINHEIT.hart, /\beinheit\w*|\btraining\w*/].some((r) => r.test(f))) return "festeRegeln";
   return null;
 }
@@ -74,7 +90,9 @@ export function schonAlsRegel(text: string, regeln: readonly SkelettRegel[] | nu
           ? handeltVon(r.einheit) && FOLGE.test(f)
           : r.art === "rueckfrage"
             ? OHNE_FRAGE.test(f)
-            : r.begriffe.some((b) => f.includes(flach(b))),
+            : r.art === "fenster"
+              ? (handeltVon(r.einheit) || r.mit?.some((w) => f.includes(flach(w))) === true) && (FENSTER.test(f) || GESCHLOSSEN.test(f))
+              : r.begriffe.some((b) => f.includes(flach(b))),
   );
 }
 

@@ -512,7 +512,7 @@ export async function executeMemoryTool(userId: string, input: MemoryToolInput, 
   }
   const art = regelArt(content);
   if (art === "festeRegeln" && !schonAlsRegel(content, (await getAthleteProfile(userId)).trainingSkeleton?.festeRegeln)) {
-    teile.push("Das ist eine Regel, die der Code prüfen kann: setz sie zusätzlich mit update_athlete_settings (festeRegeln). Als Notiz allein hält sie den Plan nicht auf.");
+    teile.push("Das ist eine Regel, die der Code prüfen kann: setz sie zusätzlich mit update_athlete_settings (festeRegeln). Gilt sie an einem Wochentag für jede Einheit, sind es dort nieVormittagsAn, keineIntensitaetAn oder dauerGrenzen. Als Notiz allein hält sie den Plan nicht auf.");
   } else if (art === "makroplan") {
     teile.push("Wochen mit Stunden oder Fahrtagen gehören in den Makroplan: update_athlete_settings (makroplan). Als Notiz allein bindet er die Planung nicht.");
   }

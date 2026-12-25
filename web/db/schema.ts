@@ -1352,6 +1352,9 @@ export type RegelLage = "selberTag" | "tagDavor" | "tagDanach";
 /** Wonach eine Einheit gesteuert wird (lib/fuehrendeVorgabe.ts). */
 export type VorgabeGroesse = "puls" | "tempo" | "watt" | "gefuehl";
 
+/** Ein Zeitfenster in seiner Woche: an diesen Tagen (sonst an allen), von wann bis wann ("HH:MM", Ortszeit). */
+export type RegelFenster = { tage?: Wochentag[]; abUhr?: string; bisUhr?: string };
+
 type SkelettRegelBasis = {
   /** Kennung aus dem Inhalt ("kraft-selberTag-mx") — daran hebt der Coach sie auf. */
   id: string;
@@ -1370,7 +1373,8 @@ type SkelettRegelBasis = {
  * Eine feste Regel des Athleten, die der CODE bei jeder Planaenderung prueft (22.12.2026,
  * lib/festeRegeln.ts): eine Beziehung zwischen zwei Einheiten, Woerter, die in keiner Einheit
  * vorkommen, die eine Groesse, nach der er eine Art von Einheit steuert (24.12.2026), wie viele
- * Tage in Folge er etwas macht, oder dass nichts ohne Rueckfrage gekuerzt wird (R-127).
+ * Tage in Folge er etwas macht, dass nichts ohne Rueckfrage gekuerzt wird (R-127), oder wann er
+ * das Geraet dafuer hat (R-131): `wann` leer heisst gar nicht, `mit` und `ausser` nennen Geraete.
  * `von`: die Regel kommt aus dem Plan seines Trainers.
  */
 export type SkelettRegel =
@@ -1378,7 +1382,8 @@ export type SkelettRegel =
   | (SkelettRegelBasis & { art: "ohne"; begriffe: string[]; in?: RegelEinheit })
   | (SkelettRegelBasis & { art: "vorgabe"; einheit: RegelEinheit; nur?: "locker" | "hart"; fuehrt: VorgabeGroesse })
   | (SkelettRegelBasis & { art: "folge"; einheit: RegelEinheit; hoechstens: number; danach?: "ruhe" | "locker" })
-  | (SkelettRegelBasis & { art: "rueckfrage" });
+  | (SkelettRegelBasis & { art: "rueckfrage" })
+  | (SkelettRegelBasis & { art: "fenster"; einheit: RegelEinheit; mit?: string[]; ausser?: string[]; wann: RegelFenster[]; ort?: string });
 
 /** Wer eine Woche des Makroplans vorgibt. Fehlt es, haben Athlet und Coach sie im Gespraech abgemacht. */
 export type MakroUrheber = "trainer" | "athlet";

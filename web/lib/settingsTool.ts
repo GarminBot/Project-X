@@ -23,9 +23,9 @@ import { mergeSkelett, mitAusfall, normalisiereSkelett, nurRegelnUndMakroplan, o
 import { WOCHENREGEL_MAX } from "./wochenvertrag";
 import { STARTWERTE } from "./startwerte";
 import { istUhrzeit, normalisiereUhrzeit } from "./tagesbloecke";
-import { aeltereVorgaben, FOLGE_MAX, normalisiereRegeln, regelText, REGEL_EINHEITEN, REGEL_LAGEN, REGEL_VORGABEN } from "./festeRegeln";
+import { aeltereVorgaben, EINHEIT_NAME, FOLGE_MAX, normalisiereRegeln, regelText, REGEL_EINHEITEN, REGEL_LAGEN, REGEL_VORGABEN } from "./festeRegeln";
 import { makroWocheText, mergeMakroplan, normalisiereMakroplan } from "./makroplan";
-import { ohneWiderspruch, ueberSeinemSchnitt } from "./planVorgabe";
+import { gegenFenster, ohneWiderspruch, ueberSeinemSchnitt } from "./planVorgabe";
 import { listeAusEingabe } from "./werkzeugListe";
 import { mxFixAusfall, mxFixZurueck, setzeVerfuegbarkeit, verfuegbarkeitAm, VERFUEGBARKEIT_GRUND_MAX, VERFUEGBARKEIT_HORIZONT_TAGE } from "./verfuegbarkeit";
 import { skelettWiderspruch, skelettWiderspruchText } from "./engines/skelettBehauptung";
@@ -540,18 +540,19 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       festeRegeln: {
         type: "array",
         description:
-          "Was NIE im Plan stehen soll. Der CODE prueft jede Regel bei jeder Planaenderung, im Chat wie in der Planung, und setzt eine Einheit nicht, die sie bricht. Sagt der Athlet einen Satz mit nie / nicht mehr / kein ... wenn / nicht am Tag vor oder nach, gehoert er HIERHER und nicht nur ins Gedaechtnis. Ebenso jede Zusage von dir, die laenger gilt als heute ('kein Test vor dem 10.', 'lockere Laeufe nur noch nach Puls'). Fuenf Arten: " +
+          "Was NIE im Plan stehen soll. Der CODE prueft jede Regel bei jeder Planaenderung, im Chat wie in der Planung, und setzt eine Einheit nicht, die sie bricht. Sagt der Athlet einen Satz mit nie / nicht mehr / kein ... wenn / nicht am Tag vor oder nach, gehoert er HIERHER und nicht nur ins Gedaechtnis. Ebenso jede Zusage von dir, die laenger gilt als heute ('kein Test vor dem 10.', 'lockere Laeufe nur noch nach Puls'). Sechs Arten: " +
           "'paar' = eine Einheit nie am selben Tag wie eine andere (lage selberTag), nie am Tag davor (tagDavor) oder danach (tagDanach). 'Kraft nie am MX-Tag' -> {art:'paar', einheit:'kraft', lage:'selberTag', bezug:'mx'}; 'am Tag nach dem Match nicht laufen' -> {art:'paar', einheit:'lauf', lage:'tagDanach', bezug:'fussball'}; 'vor dem Longrun nichts Hartes' -> {art:'paar', einheit:'hart', lage:'tagDavor', bezug:'lang'}. " +
-          "'ohne' = diese Woerter kommen in keiner Einheit vor, mit in nur in dieser Art Einheit. 'keine Unterarm-Uebungen mehr' -> {art:'ohne', begriffe:['unterarm','griffkraft','handgelenk'], in:'kraft'}; 'keine Burpees' -> {art:'ohne', begriffe:['burpee']}. Nimm die Wortstaemme, wie sie in einer Uebungsliste stehen, ab 4 Buchstaben. 'kein Leistungstest vor dem 10. Januar' -> {art:'ohne', begriffe:['test'], bis:'<der Tag davor>'}: dann schlaegt auch die App keinen Test mehr vor. " +
+          "'ohne' = diese Woerter kommen in keiner Einheit vor, mit in nur in dieser Art Einheit. 'keine Unterarm-Uebungen mehr' -> {art:'ohne', begriffe:['unterarm','griffkraft','handgelenk'], in:'kraft'}; 'keine Burpees' -> {art:'ohne', begriffe:['burpee']}. 'ich habe keinen Kabelzug' -> {art:'ohne', begriffe:['kabelzug','latzug','face pull'], in:'kraft'}. Nimm die Wortstaemme, wie sie in einer Uebungsliste stehen, ab 4 Buchstaben. 'kein Leistungstest vor dem 10. Januar' -> {art:'ohne', begriffe:['test'], bis:'<der Tag davor>'}: dann schlaegt auch die App keinen Test mehr vor. " +
           "'vorgabe' = wonach er eine Art Einheit steuert; Zielwerte in einer anderen Groesse stehen dann nicht mehr im Plan und nicht auf der Uhr, und die Auswertung misst nur daran. 'lockere Laeufe nur noch mit Pulsbereich' -> {art:'vorgabe', einheit:'lauf', nur:'locker', fuehrt:'puls'}; 'auf dem Rad nur nach Watt' -> {art:'vorgabe', einheit:'rad', fuehrt:'watt'}; 'lauf ich lieber nach Gefuehl' -> {art:'vorgabe', einheit:'lauf', fuehrt:'gefuehl'}. " +
           "'folge' = hoechstens so viele Tage hintereinander mit dieser Art, danach 'ruhe' heisst: der Tag darauf bleibt frei. 'nach zwei Fahrtagen ein Ruhetag' -> {art:'folge', einheit:'mx', hoechstens:2, danach:'ruhe'}; 'nie drei harte Tage am Stueck' -> {art:'folge', einheit:'hart', hoechstens:2}. " +
           "'rueckfrage' = nichts wird kuerzer, leichter oder gestrichen, ohne ihn vorher zu fragen. 'kuerz nichts ohne Ruecksprache' -> {art:'rueckfrage'}. " +
-          "NICHT hierher: eine Zahl pro Woche (wochenregeln), ein bestimmter Wochentag (trainingSkeleton, keineIntensitaetAn, nieVormittagsAn), eine Beschwerde (manage_injury). Dieselbe Regel noch einmal ersetzt die alte.",
+          "'fenster' = wann er das Geraet oder den Ort fuer eine Art Einheit hat. wann nennt ALLE Zeiten, in denen sie geht; [] = sie geht gar nicht. 'bei der Arbeit habe ich kein Rad, unter der Woche nur abends' -> {art:'fenster', einheit:'rad', wann:[{tage:['Mo','Di','Mi','Do','Fr'], abUhr:'17:00'},{tage:['Sa','So']}], ort:'kein Rad bei der Arbeit'}; 'auf die Rolle nur am Wochenende' -> {art:'fenster', einheit:'rad', mit:['rolle'], wann:[{tage:['Sa','So']}]}; 'das Hallenbad ist den Januar ueber zu' -> {art:'fenster', einheit:'schwimmen', wann:[], bis:'<31. Januar>'}. Sagt er nur 'abends', nimm 17:00 und sag ihm, womit du rechnest. " +
+          "NICHT hierher: eine Zahl pro Woche (wochenregeln), was an einem Wochentag fuer JEDE Einheit gilt (trainingSkeleton, keineIntensitaetAn, nieVormittagsAn, dauerGrenzen), eine Beschwerde (manage_injury). Dieselbe Regel noch einmal ersetzt die alte.",
         items: {
           type: "object",
           properties: {
-            art: { type: "string", enum: ["paar", "ohne", "vorgabe", "folge", "rueckfrage"] },
-            einheit: { type: "string", enum: [...REGEL_EINHEITEN], description: "Bei paar: was nicht dort stehen soll. Bei vorgabe: welche Einheiten (lauf, rad, schwimmen, lang, hart, training). Bei folge: welche Tage gezaehlt werden (mx = Fahrtage)." },
+            art: { type: "string", enum: ["paar", "ohne", "vorgabe", "folge", "rueckfrage", "fenster"] },
+            einheit: { type: "string", enum: [...REGEL_EINHEITEN], description: "Bei paar: was nicht dort stehen soll. Bei vorgabe: welche Einheiten (lauf, rad, schwimmen, lang, hart, training). Bei folge: welche Tage gezaehlt werden (mx = Fahrtage). Bei fenster: wofuer er das Geraet oder den Ort braucht." },
             lage: { type: "string", enum: [...REGEL_LAGEN], description: "Bei paar." },
             bezug: { type: "string", enum: [...REGEL_EINHEITEN], description: "Bei paar: die andere Einheit." },
             begriffe: { type: "array", items: { type: "string" }, description: "Bei ohne: die Woerter." },
@@ -560,6 +561,22 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
             fuehrt: { type: "string", enum: [...REGEL_VORGABEN], description: "Bei vorgabe: die eine Groesse, nach der er steuert." },
             hoechstens: { type: "integer", minimum: 1, maximum: FOLGE_MAX, description: "Bei folge: so viele Tage hintereinander." },
             danach: { type: "string", enum: ["ruhe", "locker"], description: "Bei folge: der Tag danach ist ein Ruhetag (ruhe) oder hoechstens locker (locker: 'Ruhetag oder lockerer Tag')." },
+            wann: {
+              type: "array",
+              description: "Bei fenster: jede Zeit, in der es geht, auch die Tage ohne Einschraenkung. Ein Tag, der hier fehlt, ist gesperrt. [] = geht gar nicht.",
+              items: {
+                type: "object",
+                properties: {
+                  tage: { type: "array", items: { type: "string", enum: [...WOCHENTAGE] }, description: "Weglassen fuer jeden Tag." },
+                  abUhr: { type: "string", description: "HH:MM, frueheste Startzeit." },
+                  bisUhr: { type: "string", description: "HH:MM, bis dann ist die Einheit fertig." },
+                },
+                additionalProperties: false,
+              },
+            },
+            mit: { type: "array", items: { type: "string" }, description: "Bei fenster: gilt nur fuer Einheiten, die eines dieser Geraete nennen (['rolle'], ['laufband']), ab 4 Buchstaben." },
+            ausser: { type: "array", items: { type: "string" }, description: "Bei fenster: gilt nicht fuer Einheiten, die eines dieser Geraete nennen ('Rad draussen nur am Wochenende, die Rolle geht immer' -> ['rolle'])." },
+            ort: { type: "string", description: "Bei fenster: der Grund in wenigen Worten ('Rad steht zu Hause')." },
             wortlaut: { type: "string", description: "PFLICHT: was er gesagt hat, in seinen Worten." },
             ab: { type: "string", description: "YYYY-MM-DD, wenn sie erst spaeter beginnt." },
             bis: { type: "string", description: "YYYY-MM-DD, wenn sie befristet ist. Weglassen fuer dauerhaft." },
@@ -1082,6 +1099,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   // Feste Regeln: nach dem Speichern raeumt der Code den Plan selbst auf (unten).
   let regelnGeaendert = false;
   let vorgabenHinweis = "";
+  let fensterHinweis = "";
   /** Die eben gespeicherten Wochen, die sein Trainer oder er selbst vorgibt (lib/planVorgabe.ts). */
   let vorgegebeneWochen: SkelettMakroWoche[] = [];
   if (input.methodologyPreference != null) {
@@ -1312,7 +1330,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
       ]);
       if (regel && (regel.bis == null || regel.bis >= heute)) return [regel];
       abgelehnt.push(
-        `feste Regel ${JSON.stringify(r).slice(0, 160)}: nicht lesbar — bei 'paar' braucht es einheit, lage und bezug (bei selberTag zwei verschiedene), bei 'ohne' Begriffe ab 4 Buchstaben, bei 'vorgabe' einheit (lauf, rad, schwimmen, lang, hart, training) und fuehrt, bei 'folge' einheit und hoechstens (1 bis ${FOLGE_MAX}), 'bis' nicht in der Vergangenheit — NICHT gespeichert.`,
+        `feste Regel ${JSON.stringify(r).slice(0, 160)}: nicht lesbar — bei 'paar' braucht es einheit, lage und bezug (bei selberTag zwei verschiedene), bei 'ohne' Begriffe ab 4 Buchstaben, bei 'vorgabe' einheit (lauf, rad, schwimmen, lang, hart, training) und fuehrt, bei 'folge' einheit und hoechstens (1 bis ${FOLGE_MAX}), bei 'fenster' einheit und wann (Liste von Fenstern mit tage, abUhr oder bisUhr als HH:MM, abUhr vor bisUhr; [] heisst gar nicht), 'bis' nicht in der Vergangenheit — NICHT gespeichert.`,
       );
       return [];
     });
@@ -1494,6 +1512,17 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
       const teile = [liste, aus, zahlen, block, regelTeil, makroTeil, reihe, beginn, bleibt, weg].filter(Boolean).join("; ");
       changed.push(neu ? "Wochenskelett: " + (teile || "leer") : "Wochenskelett aufgehoben");
       if (!uebrigesGleich) needsReplan = true;
+      fensterHinweis = regelnNeu
+        .flatMap((r) => {
+          if (r.art !== "fenster" || r.wann.length === 0 || r.wann.some((w) => !w.tage)) return [];
+          const zu = WOCHENTAGE.filter((t) => !r.wann.some((w) => w.tage!.includes(t)));
+          return zu.length > 0 ? [`Damit ist ${EINHEIT_NAME[r.einheit]} an ${zu.join(", ")} gesperrt («${regelText(r)}»). Hat er das nicht so gesagt, setz die Regel gleich noch einmal, mit diesen Tagen in wann.`] : [];
+        })
+        .join(" ");
+      const gesperrt = regelnNeu.some((r) => r.art === "fenster") || patchEintraege.length > 0 ? gegenFenster(neu) : [];
+      if (gesperrt.length > 0) {
+        fensterHinweis += `${fensterHinweis ? " " : ""}IM WOCHENSKELETT STEHT ES NOCH ANDERS: ${gesperrt.join(", ")}. Dort geht es nach seiner festen Regel nicht. Klaer mit ihm, was an diesen Tagen stehen soll, und setz sie mit trainingSkeleton neu.`;
+      }
     }
   }
   // ── LOEST DAS WIRKLICH EINE NEUPLANUNG AUS? ──────────────────────────────
@@ -1754,6 +1783,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     (sportwechselText ? ` ${sportwechselText}` : "") +
     (anweisungsHinweis ? ` ${anweisungsHinweis}` : "") +
     (regelHinweis ? ` ${regelHinweis}` : "") +
+    (fensterHinweis ? ` ${fensterHinweis}` : "") +
     (vorgabenHinweis ? ` ${vorgabenHinweis}` : "") +
     (mehrAlsBisher ? ` ${mehrAlsBisher}` : "") +
     (geschuetzt ? ` ${geschuetzt}` : "")

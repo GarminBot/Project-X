@@ -23,15 +23,18 @@
 //   "rueckfrage"  nichts wird gekuerzt oder gestrichen, ohne ihn zu fragen. Keine Pruefung an
 //           Planzeilen: die Lastpruefung (lib/lastpruefungAblauf.ts) und das Chat-Werkzeug
 //           (lib/planAenderungNetz.ts) fragen dann, statt zu kuerzen. (R-128, S-20)
+//   "fenster"  wann er das Geraet oder den Ort fuer eine Einheit hat: nur an diesen Tagen, nur ab
+//           oder bis zu dieser Uhrzeit, oder eine Zeit lang gar nicht. ("Rad nur abends, bei der
+//           Arbeit habe ich keines", "das Hallenbad ist bis Ende Januar zu", R-131)
 //
-// Was eine Zahl je Woche ist, gehoert weiter in die Wochenregeln, was an einem Wochentag
-// haengt, in Rollen und Ausschluesse (lib/skeleton.ts).
+// Was eine Zahl je Woche ist, gehoert weiter in die Wochenregeln, was an einem Wochentag fuer
+// jede Einheit gilt, in Rollen und Ausschluesse (lib/skeleton.ts).
 //
 // Gespeichert im Wochenskelett (JSONB, `festeRegeln`), also ohne Migration. Geprueft wird in
 // lib/festeRegelnPruefung.ts — im Chat-Werkzeug, im Neuaufbau, im Planlauf und auf /plan.
 // Diese Datei ist rein und ohne Importe ausser der Zeit: lib/skeleton.ts laedt sie.
 
-import type { SkelettRegel, RegelEinheit, RegelLage, VorgabeGroesse } from "@/db/schema";
+import type { SkelettRegel, RegelEinheit, RegelFenster, RegelLage, VorgabeGroesse, Wochentag } from "@/db/schema";
 
 export const REGEL_EINHEITEN: readonly RegelEinheit[] = ["kraft", "beinkraft", "hart", "lang", "lauf", "rad", "schwimmen", "mx", "fussball", "training"];
 export const REGEL_LAGEN: readonly RegelLage[] = ["selberTag", "tagDavor", "tagDanach"];
@@ -96,6 +99,58 @@ export const FOLGE_TAGE: Record<RegelEinheit, string> = {
   training: "Trainingstage",
 };
 
+const WOCHE: readonly Wochentag[] = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+const TAG_MIN = 24 * 60;
+
+/** Minuten seit Mitternacht. Null, wenn dort keine Uhrzeit steht. */
+export function uhrMinuten(v: unknown): number | null {
+  const m = typeof v === "string" ? /^(\d{1,2}):(\d{2})$/.exec(v.trim()) : null;
+  if (!m || Number(m[2]) > 59) return null;
+  const min = Number(m[1]) * 60 + Number(m[2]);
+  return min <= TAG_MIN ? min : null;
+}
+
+/** Minuten seit Mitternacht als "HH:MM". */
+export const alsUhr = (min: number): string => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+
+/**
+ * Die Zeitfenster aus roher Eingabe; eine leere Liste heisst «gar nicht». Null, sobald EIN Eintrag
+ * unlesbar ist oder nichts einschraenkt: fiele nur er weg, waere aus «Mo–Fr ab 17 Uhr, Sa ganztags»
+ * ein verbotener Samstag geworden.
+ */
+function fensterAus(roh: unknown): RegelFenster[] | null {
+  if (!Array.isArray(roh)) return null;
+  const out: RegelFenster[] = [];
+  for (const w of roh as unknown[]) {
+    if (!w || typeof w !== "object") return null;
+    const { tage: t, abUhr, bisUhr } = w as Record<string, unknown>;
+    const genannt = (v: unknown) => v != null && v !== "";
+    const [ab, bis] = [uhrMinuten(abUhr), uhrMinuten(bisUhr)];
+    if ((genannt(abUhr) && ab == null) || (genannt(bisUhr) && bis == null) || (ab ?? 0) >= (bis ?? TAG_MIN)) return null;
+    const tage = Array.isArray(t) ? WOCHE.filter((x) => t.includes(x)) : [];
+    if (genannt(t) && (tage.length === 0 || tage.length !== new Set(t as unknown[]).size)) return null;
+    const f: RegelFenster = {
+      ...(tage.length > 0 && tage.length < 7 ? { tage } : {}),
+      ...(ab ? { abUhr: alsUhr(ab) } : {}),
+      ...(bis != null && bis < TAG_MIN ? { bisUhr: alsUhr(bis) } : {}),
+    };
+    if (Object.keys(f).length === 0) return null;
+    out.push(f);
+  }
+  return out;
+}
+
+/** Woerter einer Regel: klein, ohne Doppelte, keine Stuecke, die mitten in fremde Woerter traefen. */
+const worteAus = (roh: unknown): string[] =>
+  [
+    ...new Set(
+      (Array.isArray(roh) ? roh : [])
+        .filter((b): b is string => typeof b === "string")
+        .map((b) => b.trim().toLowerCase().slice(0, 40))
+        .filter((b) => b.length >= BEGRIFF_MIN),
+    ),
+  ].slice(0, BEGRIFFE_MAX);
+
 const gross = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const istTag = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
 
@@ -106,16 +161,19 @@ function kennung(
     | { art: "ohne"; begriffe: readonly string[]; in?: RegelEinheit }
     | { art: "vorgabe"; einheit: RegelEinheit; nur?: "locker" | "hart" }
     | { art: "folge"; einheit: RegelEinheit }
-    | { art: "rueckfrage" },
+    | { art: "rueckfrage" }
+    | { art: "fenster"; einheit: RegelEinheit; mit?: readonly string[]; ausser?: readonly string[]; wann: readonly RegelFenster[]; ort?: string },
 ): string {
   if (r.art === "paar") return `${r.einheit}-${r.lage}-${r.bezug}`;
   // Ohne die Zahl: "nach drei Fahrtagen" ersetzt "nach zwei Fahrtagen".
   if (r.art === "folge") return `folge-${r.einheit}`;
   if (r.art === "rueckfrage") return "rueckfrage-kuerzen";
+  const alsKennung = (w: string) => w.replace(/[^a-z0-9äöüß]+/g, "-").replace(/^-+|-+$/g, "");
+  // Ohne die Zeiten: «ab jetzt schon ab 16 Uhr» ersetzt «ab 17 Uhr».
+  if (r.art === "fenster") return `fenster-${r.einheit}${r.mit?.length ? `-${alsKennung(r.mit[0])}` : ""}`;
   // Ohne die Groesse: «doch wieder nach Tempo» ersetzt «nur nach Puls», statt danebenzustehen.
   if (r.art === "vorgabe") return `vorgabe-${r.einheit}${r.nur ? `-${r.nur}` : ""}`;
-  const wort = r.begriffe[0].replace(/[^a-z0-9äöüß]+/g, "-").replace(/^-+|-+$/g, "");
-  return `ohne-${wort}${r.in ? `-in-${r.in}` : ""}`;
+  return `ohne-${alsKennung(r.begriffe[0])}${r.in ? `-in-${r.in}` : ""}`;
 }
 
 /**
@@ -138,7 +196,8 @@ export function normalisiereRegeln(roh: unknown): SkelettRegel[] {
     };
     // Eine ausgesetzte Regel seines Trainers steht neben der, die er statt ihrer will.
     const ablegen = (kern: Parameters<typeof kennung>[0]) => {
-      const id = `${"ausgesetzt" in basis ? AUSGESETZT : ""}${kennung(kern)}`;
+      // Ein Fenster mit Ende steht neben dem dauerhaften: «Hallenbad bis Ende Januar zu» loescht «Schwimmen nur Di und Do» nicht.
+      const id = `${"ausgesetzt" in basis ? AUSGESETZT : ""}${kennung(kern)}${kern.art === "fenster" && basis.bis ? `-bis-${basis.bis}` : ""}`;
       je.delete(id);
       je.set(id, { id, ...kern, ...basis } as SkelettRegel);
     };
@@ -173,15 +232,21 @@ export function normalisiereRegeln(roh: unknown): SkelettRegel[] {
       ablegen(kern);
       continue;
     }
+    if (o.art === "fenster") {
+      const einheit = o.einheit as RegelEinheit;
+      const wann = fensterAus(o.wann);
+      if (!REGEL_EINHEITEN.includes(einheit) || !wann) continue;
+      // «Gar kein Training mehr» ist keine Regel, sondern eine Pause.
+      if (wann.length === 0 && einheit === "training") continue;
+      const [mit, ausser] = [worteAus(o.mit), worteAus(o.ausser)];
+      // Ein genanntes Geraet, das nicht zu lesen ist, machte aus «Rolle nur abends» ein «Rad nur abends».
+      if ([[o.mit, mit], [o.ausser, ausser]].some(([roh, w]) => Array.isArray(roh) && roh.length > 0 && (w as string[]).length === 0)) continue;
+      const ort = typeof o.ort === "string" ? o.ort.trim().slice(0, 60) : "";
+      ablegen({ art: "fenster" as const, einheit, ...(mit.length > 0 ? { mit } : {}), ...(ausser.length > 0 ? { ausser } : {}), wann, ...(ort ? { ort } : {}) });
+      continue;
+    }
     if (o.art === "ohne") {
-      const begriffe = [
-        ...new Set(
-          (Array.isArray(o.begriffe) ? o.begriffe : [])
-            .filter((b): b is string => typeof b === "string")
-            .map((b) => b.trim().toLowerCase().slice(0, 40))
-            .filter((b) => b.length >= BEGRIFF_MIN),
-        ),
-      ].slice(0, BEGRIFFE_MAX);
+      const begriffe = worteAus(o.begriffe);
       if (begriffe.length === 0) continue;
       ablegen({ art: "ohne" as const, begriffe, ...(REGEL_EINHEITEN.includes(o.in as RegelEinheit) ? { in: o.in as RegelEinheit } : {}) });
     }
@@ -189,6 +254,15 @@ export function normalisiereRegeln(roh: unknown): SkelettRegel[] {
   // Ueber der Grenze faellt die AELTESTE weg, nicht die eben gesagte.
   return [...je.values()].slice(-REGELN_MAX);
 }
+
+/**
+ * Loest die neue Regel diese ab? Dieselbe Kennung. Bei zwei befristeten Fenstern auch, wenn sie sich
+ * ueberschneiden: «macht doch schon am 20. wieder auf» ersetzt «bis Ende Januar zu», die Ferien im
+ * Maerz nicht.
+ */
+const loestAb = (n: SkelettRegel, r: SkelettRegel): boolean =>
+  n.id === r.id ||
+  (n.art === "fenster" && r.art === "fenster" && n.bis != null && r.bis != null && r.ausgesetzt == null && kennung(n) === kennung(r) && (n.ab ?? "") <= r.bis && (r.ab ?? "") <= n.bis);
 
 /** Was die Regel sagt, ohne wann und von wem. */
 const inhalt = (r: SkelettRegel) => regelText({ ...r, ab: undefined, bis: undefined, ausgesetzt: undefined });
@@ -200,10 +274,10 @@ const inhalt = (r: SkelettRegel) => regelText({ ...r, ab: undefined, bis: undefi
  */
 export function mergeRegeln(alt: readonly SkelettRegel[], neu: readonly SkelettRegel[], aufheben: readonly string[], am: string): SkelettRegel[] {
   const bleibt = alt.flatMap((r): SkelettRegel[] => {
-    const selbe = neu.find((n) => n.id === r.id || `${AUSGESETZT}${n.id}` === r.id);
+    const selbe = neu.find((n) => loestAb(n, r) || `${AUSGESETZT}${n.id}` === r.id);
     if (selbe?.von === "trainer") return [];
     if (r.von === "trainer" && !r.ausgesetzt && (aufheben.includes(r.id) || (selbe && inhalt(selbe) !== inhalt(r)))) return [{ ...r, ausgesetzt: am }];
-    return aufheben.includes(r.id) ? [] : [r];
+    return aufheben.includes(r.id) || (selbe && selbe.id !== r.id && loestAb(selbe, r)) ? [] : [r];
   });
   // Sagt er dasselbe wie sein Trainer, bleibt es dessen Regel.
   return [...bleibt, ...neu.filter((n) => n.von === "trainer" || !bleibt.some((r) => r.von === "trainer" && !r.ausgesetzt && r.id === n.id))];
@@ -243,6 +317,24 @@ const OHNE_ZIEL: Record<VorgabeGroesse, string> = {
   gefuehl: "nur nach Gefühl, ohne Zielwerte",
 };
 
+/** Wochentage, ab drei am Stueck als Spanne: "Mo–Fr", "Di, Do", "Sa, So". */
+function tageText(tage: readonly Wochentag[]): string {
+  const folgen: Wochentag[][] = [];
+  for (const t of WOCHE.filter((x) => tage.includes(x))) {
+    const letzte = folgen.at(-1);
+    if (letzte && WOCHE.indexOf(letzte[letzte.length - 1]) + 1 === WOCHE.indexOf(t)) letzte.push(t);
+    else folgen.push([t]);
+  }
+  return folgen.map((f) => (f.length >= 3 ? `${f[0]}–${f[f.length - 1]}` : f.join(", "))).join(", ");
+}
+
+/** Seine Fenster in Worten: "Mo–Fr ab 17:00 Uhr; Sa, So ganztags". */
+export function fensterText(wann: readonly RegelFenster[]): string {
+  const uhr = (w: RegelFenster) => (w.abUhr && w.bisUhr ? `${w.abUhr}–${w.bisUhr} Uhr` : w.abUhr ? `ab ${w.abUhr} Uhr` : w.bisUhr ? `bis ${w.bisUhr} Uhr` : "");
+  const mitUhr = wann.some((w) => uhr(w) !== "");
+  return wann.map((w) => [w.tage ? tageText(w.tage) : "", uhr(w) || (mitUhr ? "ganztags" : "")].filter(Boolean).join(" ")).join("; ");
+}
+
 /** Die Regel in einem Satz, den auch der Athlet liest: "Kraft nie am selben Tag wie Motocross". */
 export function regelText(r: SkelettRegel): string {
   const gilt = `${r.ab ? ` ab ${r.ab}` : ""}${r.bis ? ` bis ${r.bis}` : ""}`;
@@ -262,6 +354,13 @@ export function regelText(r: SkelettRegel): string {
     return r.danach ? `${zahl}, danach ein Ruhetag${r.danach === "locker" ? " oder ein lockerer Tag" : ""}${gilt ? ` (${gilt.trim()})` : ""}${weg}` : `${zahl}${zeit}`;
   }
   if (r.art === "rueckfrage") return `Nichts kürzen oder streichen, ohne vorher zu fragen${zeit}`;
+  if (r.art === "fenster") {
+    const geraet = r.mit ? ` (${r.mit.map(gross).join(", ")})` : r.ausser ? ` (ausser ${r.ausser.map(gross).join(", ")})` : "";
+    // In Klammern: «ab 17:00 Uhr bis 31.01.» laese sich als eine Zeit.
+    const dazu = [r.ort, gilt.trim()].filter(Boolean).join(", ");
+    const was = r.wann.length === 0 ? `${gross(anzahlText(0, r.einheit))}${geraet}` : `${gross(EINHEIT_NAME[r.einheit])}${geraet} nur ${fensterText(r.wann)}`;
+    return `${was}${dazu ? ` (${dazu})` : ""}${weg}`;
+  }
   const wo = r.in ? ` (gilt für ${EINHEIT_NAME[r.in]})` : "";
   return `Nie im Plan: ${r.begriffe.map(gross).join(", ")}${wo}${zeit}`;
 }
@@ -282,6 +381,7 @@ const THEMA: Record<RegelEinheit, RegExp> = {
 const VORGABE_THEMA = /puls|herzfrequenz|tempo|pace|watt|zielwert|min\/km|nach gef(?:ü|ue)hl/i;
 const FOLGE_THEMA = /hintereinander|nacheinander|in folge|am st(?:ü|ue)ck|ruhetag/i;
 const RUECKFRAGE_THEMA = /(?:nicht|nichts|nie)[^.!?]{0,40}(?:k(?:ü|ue)rz|streich)|(?:ohne|erst|zuerst|vorher)[^.!?]{0,20}(?:r(?:ü|ue)ck(?:sprache|frage)|frag)/i;
+const FENSTER_THEMA = /morgens|mittag|abends|feierabend|uhr(?![a-zäöüß])|wochenende|unter der woche|werktag|b(?:ü|ue)ro|arbeit|zu ?hause|daheim|geschlossen|verf(?:ü|ue)gbar|(?:mon|diens|donners|frei|sams|sonn)tag|mittwoch/i;
 const MAKRO_THEMA = /(?<![a-zäöüß])mx(?![a-zäöüß])|motocross|fahrtag|\d\s*(?:h|std|stunden)(?![a-zäöüß])|wochenstunden|umfang|entlastung/i;
 
 /**
@@ -305,7 +405,9 @@ export function aeltereVorgaben(quellen: readonly { woher: string; text: string 
             ? THEMA[r.einheit].test(satz) && FOLGE_THEMA.test(satz)
             : r.art === "rueckfrage"
               ? RUECKFRAGE_THEMA.test(satz)
-              : r.begriffe.some((b) => satz.toLowerCase().includes(b)),
+              : r.art === "fenster"
+                ? (THEMA[r.einheit].test(satz) || r.mit?.some((w) => satz.toLowerCase().includes(w)) === true) && FENSTER_THEMA.test(satz)
+                : r.begriffe.some((b) => satz.toLowerCase().includes(b)),
     );
   for (const q of quellen) {
     for (const satz of q.text.split(/\n+|(?<=[.!?;])\s+(?=[A-ZÄÖÜ-])/)) {

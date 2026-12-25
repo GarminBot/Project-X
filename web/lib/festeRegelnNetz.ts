@@ -6,8 +6,9 @@
 //   regelVerstoesseVon   bevor das Chat-Werkzeug eine Einheit setzt oder verschiebt. Bricht sie
 //                        eine Regel, wird NICHTS geschrieben (lib/planEditTool.ts).
 //   setzeRegelnImPlanDurch  im Planlauf und nach einer Aenderung im Chat: was der Code ohne
-//                        Modell richten kann, richtet er. Vereinbartes, Verabredungen und was
-//                        heute schon aufgezeichnet ist, bleiben stehen.
+//                        Modell richten kann, richtet er, auch eine Einheit ausserhalb ihres
+//                        Zeitfensters. Vereinbartes, Verabredungen und was heute schon
+//                        aufgezeichnet ist, bleiben stehen.
 //
 // Wird von Werkzeugen nur dynamisch geladen (haengt ueber wochenvertragNetz an planEditTool).
 
@@ -23,7 +24,7 @@ import { ladeGemeinsameTermine } from "./partnerRepo";
 import { aktiveTerminTage } from "./partnerTermine";
 import type { NormalisierbarerTag } from "./planNormalize";
 import { mitPlanProtokoll } from "./planProtokoll";
-import { deletePlannedWorkoutByDate, getActivities, getAthleteProfile, getPlannedWorkouts, getPlannedWorkoutsByDate, getRaces, setPlannedWorkout } from "./repo";
+import { deletePlannedWorkoutByDate, getActivities, getAthleteProfile, getPlannedWorkouts, getPlannedWorkoutsByDate, getRaces, setPlannedWorkout, tauschePlannedWorkouts } from "./repo";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
 import { sichtbareSchwellen } from "./thresholds";
 import { LAST_ZEILEN } from "./trainingLoad";
@@ -106,6 +107,11 @@ export async function regelVerstoesseAn(userId: string, heute: string, daten?: r
     .map((v) => v.text);
 }
 
+const slotVon = (z: { slot?: string | null }) => z.slot ?? "ganztags";
+const LIEGT: Record<string, string> = { am: "am Vormittag", pm: "nach 12 Uhr" };
+/** «"Rad locker" jetzt nach 12 Uhr, 17:30». */
+const liegtJetzt = (z: RegelZeile) => `"${z.title}" jetzt ${[LIEGT[slotVon(z)], z.startTime].filter(Boolean).join(", ") || "ohne feste Uhrzeit"}`;
+
 const alsTag = (w: Zeile): NormalisierbarerTag => ({
   date: w.date,
   day: weekdayShortZurich(w.date),
@@ -181,6 +187,24 @@ export async function setzeRegelnImPlanDurch(userId: string, heute: string, nurT
       arbeitMin: neu.arbeitMin ?? null,
     }));
     hinweise.push(`${alt.date}: "${alt.title}" angepasst — feste Regel des Athleten: ${grund}.`);
+  }
+
+  // Was zur falschen Zeit lag, wandert in sein Zeitfenster: die Einheiten eines Tages zusammen oder
+  // gar nicht, sonst laegen zwei auf derselben Tageshaelfte. Der Inhalt bleibt, die Uhr kennt nur den Tag.
+  const umgelegt = zeilen.flatMap((vorher) => {
+    const nachher = r.zeilen.find((z) => z.id === vorher.id);
+    return nachher && (slotVon(nachher) !== slotVon(vorher) || (nachher.startTime ?? null) !== (vorher.startTime ?? null)) ? [{ vorher, nachher }] : [];
+  });
+  for (const tag of new Set(umgelegt.map((u) => u.vorher.date))) {
+    const paare = umgelegt.filter((u) => u.vorher.date === tag);
+    const stehen = await getPlannedWorkoutsByDate(userId, tag);
+    if (!paare.every((u) => stehen.some((w) => w.id === u.vorher.id && !w.pinned && slotVon(w) === slotVon(u.vorher)))) continue;
+    const regel = r.geaendert.find((g) => g.datum === tag && g.was === "zeit")?.regel;
+    const grund = regel ? regelText(regel) : "feste Regel";
+    await mitPlanProtokoll(userId, { quelle: "athlet", grund: `Deine feste Regel: ${grund}`, melden: true }, () =>
+      tauschePlannedWorkouts(userId, paare.map((u) => ({ id: u.vorher.id, vonDate: tag, date: tag, slot: slotVon(u.nachher), startTime: u.nachher.startTime ?? null, vereinbart: false }))),
+    );
+    hinweise.push(`${tag}: ${paare.map((u) => liegtJetzt(u.nachher)).join(", ")} — feste Regel des Athleten: ${grund}.`);
   }
   return hinweise;
 }

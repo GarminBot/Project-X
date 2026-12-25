@@ -418,7 +418,7 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
   let regelStand: RegelStand | null | undefined;
   /** Folgen, die er trotz seiner Regel so wollte («drei Tage hintereinander fahren»): als Abweichung vermerkt. */
   const regelAbweichungen: Omit<MakroAbweichung, "am">[] = [];
-  const alsRegel = (z: PlanZeile, date = z.date): RegelZeile => ({ date, title: z.title, detail: z.detail, sessionTyp: z.sessionTyp, durationMin: z.durationMin, arbeitMin: z.arbeitMin, watchSport: z.watchSport ?? null });
+  const alsRegel = (z: PlanZeile, date = z.date): RegelZeile => ({ date, title: z.title, detail: z.detail, sessionTyp: z.sessionTyp, durationMin: z.durationMin, arbeitMin: z.arbeitMin, slot: z.slot, startTime: z.startTime, watchSport: z.watchSport ?? null });
   /** `vorher`: dieselbe Einheit vor der Anpassung. Was sie schon brach, haelt eine Aenderung an ihr nicht auf. */
   const regelSperre = async (op: Operation, neu: RegelZeile, weg: ReadonlySet<string | null | undefined>, vorher?: RegelZeile): Promise<string | null> => {
     try {
@@ -647,7 +647,12 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
       const wechselt = t.ziele.filter((x) => x.date !== x.zeile.date);
       const beteiligt = new Set(t.ziele.map((x) => x.zeile.id));
       let bruch: string | null = null;
-      for (const x of wechselt) if (steht(x.zeile)) bruch ??= await regelSperre(op, alsRegel(x.zeile, x.date), beteiligt);
+      // Auch am selben Tag: der Tausch der Tageshaelften legt das Rad auf den Morgen, an dem er keines hat.
+      for (const x of t.ziele) {
+        if (!steht(x.zeile)) continue;
+        const neu = { ...alsRegel(x.zeile, x.date), slot: x.slot, startTime: x.startTime === undefined ? x.zeile.startTime : x.startTime };
+        bruch ??= await regelSperre(op, neu, beteiligt, x.date === x.zeile.date ? alsRegel(x.zeile) : undefined);
+      }
       if (bruch) {
         for (const x of t.ziele) if (steht(x.zeile)) geblieben.set(x.zeile.id, x.zeile.title);
         if (!spaeter()) results.push(`Nichts geändert, kein Tausch zwischen ${date} und ${tauschTag}: ${bruch}`);
@@ -736,13 +741,17 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
         results.push(`${date}: nichts zu verschieben — Tag, Tagesabschnitt und Uhrzeit bleiben gleich.`);
         continue;
       }
-      if (zielDatum !== date) {
-        const bruch = await regelSperre(op, alsRegel(quelle, zielDatum), new Set([quelle.id, ...platz.weg.map((w) => w.id)]));
-        if (bruch) {
-          geblieben.set(quelle.id, quelle.title);
-          if (!spaeter()) results.push(`Nichts verschoben ("${quelle.title}" vom ${date}): ${bruch}`);
-          continue;
-        }
+      // Am selben Tag zaehlt nur, was die neue Zeit NEU bricht: ein Zeitfenster.
+      const bruch = await regelSperre(
+        op,
+        { ...alsRegel(quelle, zielDatum), slot: zielSlot, startTime: startNeu === undefined ? quelle.startTime : startNeu },
+        new Set([quelle.id, ...platz.weg.map((w) => w.id)]),
+        zielDatum === date ? alsRegel(quelle) : undefined,
+      );
+      if (bruch) {
+        geblieben.set(quelle.id, quelle.title);
+        if (!spaeter()) results.push(`Nichts verschoben ("${quelle.title}" vom ${date}): ${bruch}`);
+        continue;
       }
       for (const w of platz.weg) await bestEffortRemoveFromWatch(userId, w);
       await deletePlannedWorkoutsById(userId, platz.weg.map((w) => w.id));
@@ -876,7 +885,7 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
       const slot = op.slot ?? "ganztags";
       const bruch = await regelSperre(
         op,
-        { date, title: op.title.trim(), detail: op.detail.trim(), sessionTyp: setTyp, durationMin: op.durationMin ?? null, arbeitMin: op.arbeitMin ?? null, watchSport: op.watchSport ?? null },
+        { date, title: op.title.trim(), detail: op.detail.trim(), sessionTyp: setTyp, durationMin: op.durationMin ?? null, arbeitMin: op.arbeitMin ?? null, slot, startTime: op.startTime?.trim() || null, watchSport: op.watchSport ?? null },
         new Set(neu.weg.map((w) => w.id)),
         neu.geaendert ? alsRegel(neu.weg[0]) : undefined,
       );

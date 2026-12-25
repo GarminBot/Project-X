@@ -16,6 +16,7 @@
 
 import type { RegelEinheit, SkelettEintrag, SkelettMakroWoche, SkelettRegel, SkelettWochenregel, TrainingSkeleton, Wochentag } from "@/db/schema";
 import { anzahlText, mergeRegeln, normalisiereRegeln, regelText } from "./festeRegeln";
+import { nebenDemFenster, nenntGeraet } from "./festeRegelnPruefung";
 import { makroWocheAm, makroWocheText, normalisiereMakroplan, type Makroplan } from "./makroplan";
 import { faelltAus, mitAusfall, normalisiereSkelett } from "./skeleton";
 import { sportFamilie } from "./sportFamilie";
@@ -157,6 +158,24 @@ function eintragPasst(e: SkelettEintrag, einheit: RegelEinheit): boolean {
 }
 
 const name = (e: SkelettEintrag) => `${e.tag}${e.slot ? ` ${e.slot}` : ""} ${e.hinweis ?? e.rolle}`;
+
+/**
+ * Feste Trainingstage, an denen ein dauerhaftes Zeitfenster diese Einheit gar nicht zulaesst: «Rad nur
+ * abends» neben «Mi am Rad». Das Skelett verlangt dort sonst weiter, was die Regel verbietet.
+ */
+export function gegenFenster(s: TrainingSkeleton | null | undefined): string[] {
+  return (s?.festeRegeln ?? []).flatMap((r) => {
+    if (r.art !== "fenster" || r.ausgesetzt != null || r.bis != null) return [];
+    return s!.eintraege
+      .filter((e) => {
+        if (e.rolle === "fix" || !eintragPasst(e, r.einheit)) return false;
+        const nennt = (w: string) => nenntGeraet(e.hinweis ?? "", w);
+        if ((r.mit && !r.mit.some(nennt)) || r.ausser?.some(nennt)) return false;
+        return nebenDemFenster({ date: shiftIsoDate("2026-01-05", TAGE.indexOf(e.tag)), slot: e.slot ?? null }, r) != null;
+      })
+      .map(name);
+  });
+}
 
 const ZAEHLT: Record<Exclude<SkelettWochenregel["typ"], "sport">, RegelEinheit> = { kraft: "kraft", qualitaet: "hart", vo2max: "hart", block: "hart" };
 

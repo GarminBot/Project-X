@@ -56,7 +56,7 @@ import { rennserieBefunde, type RennserieMarker } from "./rennserie";
 import { abstandsVerstoesse, reizPlaetze, type AbstandKontext } from "./harteTage";
 import { kraftVerstoesse, type KraftKontext, type KraftZeile } from "./kraftAbstand";
 import { zielwerteImTest } from "./testOhneZiel";
-import { einheitPasst, kraftVerbotenAm, regelVerstoesse, type RegelLageHeute, type RegelZeile } from "./festeRegelnPruefung";
+import { einheitPasst, kraftVerbotenAm, regelVerstoesse, verbotenAm, type RegelLageHeute, type RegelZeile } from "./festeRegelnPruefung";
 import { regelGiltAm } from "./festeRegeln";
 import { folgeText, langeFolgen, type Folge } from "./folgetage";
 import { folgeErlaubtAus, makroBefunde, makroWocheAm, type MakroBefund } from "./makroplan";
@@ -942,6 +942,7 @@ export function wochenBilanzenFuer(plan: PruefbarerTag[], ctx: PruefKontext): Wo
   const abstand = abstandKontextAus(ctx);
   const zeilenFuerAbstand = abstand ? abstandZeilen(plan, ctx) : [];
   const umfang = umfangKontextAus(ctx);
+  const regeln = ctx.skelett?.festeRegeln;
   return wochenBilanzen({
     zeilen: [...vergangen, ...plan.filter((t) => t.date >= montag)],
     heute: w.heute,
@@ -953,8 +954,9 @@ export function wochenBilanzenFuer(plan: PruefbarerTag[], ctx: PruefKontext): Wo
     renntage: w.renntage,
     gesperrteWochentage: w.gesperrteWochentage,
     fahrtage: w.fahrtage,
-    kraftVerboten: ctx.skelett?.festeRegeln?.length
-      ? (d) => kraftVerbotenAm(d, [...vergangen, ...plan], ctx.skelett?.festeRegeln, regelLageAus(ctx, w.heute))
+    kraftVerboten: regeln?.length ? (d) => kraftVerbotenAm(d, [...vergangen, ...plan], regeln, regelLageAus(ctx, w.heute)) : undefined,
+    sportVerboten: regeln?.length
+      ? (d, familie) => verbotenAm({ date: d, title: TITEL_DER_FAMILIE[familie] ?? familie, detail: "", sessionTyp: "z1z2" }, [...vergangen, ...plan], regeln, regelLageAus(ctx, w.heute))
       : undefined,
     geschuetzt: w.geschuetzt,
     // EINE MX-EINHEIT IST EIN QUALITAETSREIZ — unabhaengig davon, wie das Modell
@@ -989,10 +991,10 @@ export function abstandZeilen(plan: readonly PruefbarerTag[], ctx: PruefKontext)
     .filter((v) => !imPlan.has(v.date))
     // Was nicht im Plan steht, aendert die Planung nicht: auch die Zeilen von heute, wenn die
     // Wochenplanung am Sonntagabend erst ab Montag plant (Pruefer-Befund 16.11.2026).
-    .map((v) => ({ date: v.date, title: v.title ?? "", detail: v.detail ?? "", sessionTyp: v.sessionTyp, arbeitMin: v.arbeitMin, slot: v.slot, startTime: v.startTime, pinned: v.pinned, outcome: v.outcome, fest: true }));
+    .map((v) => ({ date: v.date, title: v.title ?? "", detail: v.detail ?? "", sessionTyp: v.sessionTyp, durationMin: v.durationMin, arbeitMin: v.arbeitMin, slot: v.slot, startTime: v.startTime, pinned: v.pinned, outcome: v.outcome, fest: true }));
   return [
     ...davor,
-    ...plan.map((t) => ({ date: t.date, title: t.title, detail: t.detail, sessionTyp: t.sessionTyp, arbeitMin: t.arbeitMin, slot: t.slot, startTime: t.startTime, pinned: t.pinned, outcome: t.outcome })),
+    ...plan.map((t) => ({ date: t.date, title: t.title, detail: t.detail, sessionTyp: t.sessionTyp, durationMin: t.durationMin, arbeitMin: t.arbeitMin, slot: t.slot, startTime: t.startTime, pinned: t.pinned, outcome: t.outcome })),
   ];
 }
 
@@ -1262,9 +1264,16 @@ export function folgetageBefunde(plan: PruefbarerTag[], ctx: PruefKontext): { fo
 function reizGesperrtAm(ctx: PruefKontext): (datum: string) => boolean {
   const w = ctx.wochen;
   const ohneHart = new Set((ctx.skelett?.ausschluesse ?? []).filter((x) => x.was === "intensitaet").map((x) => x.tag as string));
+  // «Harte Einheiten nur am Wochenende»: an den uebrigen Tagen fehlt dann keine.
+  const fenster = (ctx.skelett?.festeRegeln ?? []).filter((r) => r.art === "fenster");
   return (d) => {
     const tag = weekdayShortZurich(d);
-    return w?.gesperrteTage?.has(d) === true || w?.gesperrteWochentage?.has(tag) === true || ohneHart.has(tag);
+    return (
+      w?.gesperrteTage?.has(d) === true ||
+      w?.gesperrteWochentage?.has(tag) === true ||
+      ohneHart.has(tag) ||
+      verbotenAm({ date: d, title: "Harte Einheit", detail: "", sessionTyp: "hit" }, [], fenster, { heute: d })
+    );
   };
 }
 

@@ -1,4 +1,4 @@
--- Das Gedaechtnis mit Feldern, die Messreihen als Tabelle, Ausruestung und Textvorlieben im Profil
+-- Das Gedaechtnis mit Feldern, die Messreihen als Tabelle, die Textvorlieben im Profil
 -- (R-131, Auftrag «Stabilisierung nach Audit», Phase 2).
 --
 -- memory_entries: art (abmachung, angabe, ausruestung, messwert, verlauf, pruefpunkt), urheber
@@ -7,8 +7,9 @@
 -- Eintrag von frueher, lib/engines/gedaechtnisStruktur.ts leitet Art und Urheber aus dem Text ab.
 --
 -- messwerte: eine Zahl je Groesse und Tag (Magermasse, Bauchumfang), was health_metrics nicht
--- kennt. athlete_profiles.ausruestung und .text_vorlieben: was der Plan und jeder Text beachten
--- muss, ist ein Feld und kein Gedaechtnistext.
+-- kennt. athlete_profiles.text_vorlieben: was jeder Text an ihn beachten muss, ist ein Feld und
+-- kein Gedaechtnistext. Was der Plan beachten muss (Ausruestung, Ausschluesse, Zeitfenster), steht
+-- als feste Regel im Wochenskelett (jsonb) und braucht keine Spalte.
 --
 -- Nur HINZUFUEGEN — also zuerst gegen Produktion, dann der Code: getMemoryEntries und
 -- getAthleteProfile waehlen die Spalten aus. Bestehende Zeilen bleiben, wie sie sind. Von Hand
@@ -25,7 +26,6 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "memory_entries_ersetzt_durch_idx" ON "memory_entries" USING btree ("ersetzt_durch") WHERE "ersetzt_durch" IS NOT NULL;--> statement-breakpoint
-ALTER TABLE "athlete_profiles" ADD COLUMN IF NOT EXISTS "ausruestung" jsonb;--> statement-breakpoint
 ALTER TABLE "athlete_profiles" ADD COLUMN IF NOT EXISTS "text_vorlieben" jsonb;--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS "messwerte" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,

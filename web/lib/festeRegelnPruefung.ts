@@ -5,9 +5,9 @@
 // Rein, ohne Datenbank. Getrennt von festeRegeln.ts, weil lib/skeleton.ts jene Datei laedt und
 // diese hier ueber lib/kraftAbstand.ts und lib/wochenvertrag.ts wieder bei skeleton.ts landet.
 
-import type { RegelEinheit, SkelettRegel, TrainingSkeleton, VorgabeGroesse } from "@/db/schema";
+import type { RegelEinheit, SkelettRegel, TrainingSkeleton, VorgabeGroesse, Wochentag } from "@/db/schema";
 import { istErsatzTitel } from "./ersatzTitel";
-import { istTestBegriff, regelGiltAm, regelText } from "./festeRegeln";
+import { alsUhr, istTestBegriff, regelGiltAm, regelText, uhrMinuten } from "./festeRegeln";
 import { GROESSE_NAME, fremdeGroessen, ohneZielwerte, zielAngaben } from "./fuehrendeVorgabe";
 import { istKraftFuerFahrtag, istSchwereBeinkraft, type KraftZeile } from "./kraftAbstand";
 import { KRAFT_FAHRTAG_REGEL, istFahrtagTitel } from "./rennserie";
@@ -126,6 +126,69 @@ function nennt(text: string, begriff: string): boolean {
     ? "(?<![a-zäöüß])(?:leistungs|feld|schwellen|stufen|rampen|ramp|laktat|ftp|vdot|css)[- ]?(?:re)?tests?(?![a-zäöüß])"
     : maskiert(begriff) + (begriff === "unterarm" ? "(?!st(?:ü|ue)tz)" : "");
   return new RegExp(kern, "i").test(text.replace(new RegExp(`${VERNEINT}${kern}`, "gi"), " "));
+}
+
+// ── ZEITFENSTER (R-131, Validator 31) ───────────────────────────────────────
+//
+// «Hab kein Rad an der Arbeit», «morgens und mittags nicht auf die Rolle»: das stand im Gedaechtnis,
+// und die Planung legte trotzdem eine Rolleneinheit auf den Morgen. Geprueft wird mit dem, was die
+// Planzeile weiss: mit Startzeit genau, sonst nach der Tageshaelfte, bei einer Einheit ohne beides
+// nur der Tag und die Laenge.
+
+type FensterRegel = Extract<SkelettRegel, { art: "fenster" }>;
+const MITTAG = 12 * 60;
+const TAG_MIN = 24 * 60;
+
+/** Nennt der Text dieses Geraet? Am Wortanfang: "rolle" ist nicht die "Faszienrolle". */
+export const nenntGeraet = (text: string, wort: string): boolean => {
+  const kern = `(?<![a-zäöüß])${maskiert(wort)}`;
+  // «Nicht auf der Rolle» verneint das Geraet, «nicht zu hart auf der Rolle» das Tempo.
+  const nicht = String.raw`(?<![a-zäöüß])nicht\s+(?:(?:auf|mit|an|in|im|am)\s+)?(?:(?:de[rmn]|die|das|eine[rmn]?)\s+)?`;
+  return new RegExp(kern, "i").test(text.replace(new RegExp(`(?:${VERNEINT}|${nicht})${maskiert(wort)}`, "gi"), " "));
+};
+
+/** Gilt das Fenster fuer diese Einheit? Ein fremder Termin und ein Wettkampf haben ihre eigene Zeit. */
+function fensterGiltFuer(z: RegelZeile, r: FensterRegel): boolean {
+  if (z.sessionTyp === "fix" || z.sessionTyp === "wettkampf" || !einheitPasst(z, r.einheit)) return false;
+  const text = `${z.title}\n${z.detail ?? ""}`;
+  return (!r.mit || r.mit.some((w) => nenntGeraet(text, w))) && !r.ausser?.some((w) => nenntGeraet(text, w));
+}
+
+/** Die Fenster dieses Tages, in Minuten seit Mitternacht. */
+const fensterAm = (r: FensterRegel, datum: string): { von: number; bis: number }[] =>
+  r.wann
+    .filter((w) => !w.tage || w.tage.includes(weekdayShortZurich(datum) as Wochentag))
+    .map((w) => ({ von: uhrMinuten(w.abUhr) ?? 0, bis: uhrMinuten(w.bisUhr) ?? TAG_MIN }));
+
+/** Reicht das Fenster in diese Tageshaelfte: eine Stunde, bei einem kurzen Fenster die Haelfte davon? */
+const reichtIn = (f: { von: number; bis: number }, haelfte: "am" | "pm"): boolean =>
+  (haelfte === "am" ? Math.min(f.bis, MITTAG) - f.von : f.bis - Math.max(f.von, MITTAG)) >= Math.min(60, (f.bis - f.von) / 2);
+
+/** Was nicht passt: der Tag hat kein Fenster ("tag"), die Zeit liegt daneben ("zeit"), sie ist zu lang ("lang"). Null = passt. */
+export function nebenDemFenster(z: Pick<RegelZeile, "date" | "slot" | "startTime" | "durationMin">, r: FensterRegel): "tag" | "zeit" | "lang" | null {
+  const alle = fensterAm(r, z.date);
+  if (alle.length === 0) return "tag";
+  const dauer = z.durationMin ?? 0;
+  const lang = alle.filter((f) => f.bis - f.von >= dauer);
+  if (lang.length === 0) return "lang";
+  const start = uhrMinuten(z.startTime);
+  // Bis Mitternacht offen heisst: ein Ende ist nicht gesagt.
+  if (start != null) return lang.some((f) => start >= f.von && (f.bis === TAG_MIN || start + dauer <= f.bis)) ? null : "zeit";
+  const haelfte = z.slot === "am" || z.slot === "pm" ? z.slot : null;
+  return haelfte == null || lang.some((f) => reichtIn(f, haelfte)) ? null : "zeit";
+}
+
+/** Die Startzeit im Fenster, die der bisherigen am naechsten liegt, auf Wunsch in dieser Tageshaelfte. */
+function startImFenster(z: Pick<RegelZeile, "date" | "startTime" | "durationMin">, r: FensterRegel, haelfte: "am" | "pm" | null): string | null {
+  const start = uhrMinuten(z.startTime);
+  if (start == null) return null;
+  const moeglich = fensterAm(r, z.date).flatMap((f) => {
+    const von = haelfte === "pm" ? Math.max(f.von, MITTAG) : f.von;
+    const bis = Math.min(f.bis === TAG_MIN ? TAG_MIN - 1 : f.bis - (z.durationMin ?? 0), haelfte === "am" ? MITTAG - 1 : TAG_MIN - 1);
+    return von <= bis ? [Math.min(Math.max(start, von), bis)] : [];
+  });
+  const beste = moeglich.sort((a, b) => Math.abs(a - start) - Math.abs(b - start))[0];
+  return beste == null ? null : alsUhr(beste);
 }
 
 export type RegelVerstoss = {
@@ -258,6 +321,31 @@ export function regelVerstoesse(zeilen: readonly RegelZeile[], regeln: readonly 
         });
         continue;
       }
+      if (r.art === "fenster") {
+        if (!fensterGiltFuer(z, r)) continue;
+        const neben = nebenDemFenster(z, r);
+        if (!neben) continue;
+        const laenge = Math.max(0, ...fensterAm(r, z.date).map((f) => f.bis - f.von));
+        const wann = z.startTime ? ` um ${z.startTime}` : z.slot === "am" ? " am Vormittag" : z.slot === "pm" ? " nach 12 Uhr" : "";
+        const rat =
+          neben === "zeit"
+            ? "Leg sie in ihr Zeitfenster (slot, startTime) oder nimm eine andere Sportart."
+            : neben === "lang"
+              ? `Das Fenster ist an diesem Tag ${laenge} Minuten lang: kuerz sie auf hoechstens so viel oder leg sie auf einen anderen Tag.`
+              : r.wann.length === 0
+                ? "Nimm eine andere Sportart."
+                : "An diesem Tag geht es nicht: leg sie auf einen Tag mit Fenster oder nimm eine andere Sportart.";
+        out.push({
+          regel: r,
+          datum: z.date,
+          titel: z.title,
+          bezugDatum: z.date,
+          fest,
+          text: `${kurz(z.date)} ("${z.title}"${wann}) liegt ausserhalb seiner Moeglichkeiten — feste Regel des Athleten: ${regelText(r)}.${worte} ${rat}`,
+          athletenText: `Am ${kurz(z.date)} steht «${z.title}»${neben === "zeit" ? wann : ""}, aber es gilt: ${regelText(r)}. Sag dem Coach im Chat, wohin er die Einheit legen soll.`,
+        });
+        continue;
+      }
       if (!einheitPasst(z, r.einheit)) continue;
       const bezugDatum = r.lage === "selberTag" ? z.date : shiftIsoDate(z.date, r.lage === "tagDavor" ? 1 : -1);
       const bezug = zeilen.find(
@@ -290,9 +378,13 @@ export function regelVerstoesse(zeilen: readonly RegelZeile[], regeln: readonly 
 }
 
 /** Verboete eine Regel an diesem Tag eine Krafteinheit? Fuer das Kraft-Netz (lib/wochenvertrag.ts), das sonst eintruege, was die Regel gerade gestrichen hat. */
-export function kraftVerbotenAm(datum: string, zeilen: readonly RegelZeile[], regeln: readonly SkelettRegel[] | null | undefined, k: RegelLageHeute): boolean {
+export const kraftVerbotenAm = (datum: string, zeilen: readonly RegelZeile[], regeln: readonly SkelettRegel[] | null | undefined, k: RegelLageHeute): boolean =>
+  verbotenAm({ date: datum, title: "Kraft (Erhaltung)", detail: "", sessionTyp: "kraft" }, zeilen, regeln, k);
+
+/** Verboete eine Regel diese Einheit an ihrem Tag? Auch fuer den Platz einer weichen Sportart (lib/wochenvertrag.ts sportPlatz). */
+export function verbotenAm(probe: RegelZeile, zeilen: readonly RegelZeile[], regeln: readonly SkelettRegel[] | null | undefined, k: RegelLageHeute): boolean {
   if (!regeln?.length) return false;
-  const probe: RegelZeile = { date: datum, title: "Kraft (Erhaltung)", detail: "", sessionTyp: "kraft" };
+  const datum = probe.date;
   const ohne = zeilen.filter((z) => z.date !== datum || einheitPasst(z, "training"));
   const vorher = regelVerstoesse(ohne, regeln.filter((r) => r.art === "folge"), k);
   return regelVerstoesse([...ohne, probe], regeln, k).some((v) => (v.datum === datum && v.titel === probe.title) || verlaengertFolge(v, probe, vorher));
@@ -344,12 +436,46 @@ function mitVorgabe(z: RegelZeile, fuehrt: VorgabeGroesse, puls: PulsGrenzen | u
   return `${neu.replace(/\s+$/, "")}${/[.!?]$/.test(neu.trim()) ? "" : "."} ${satz}`;
 }
 
+/** Steht diese Zeile fest: vereinbart, eine Verabredung, ein fremder Termin? */
+const stehtFest = (z: RegelZeile): boolean => z.pinned === true || z.fest === true || z.sessionTyp === "fix" || z.sessionTyp === "wettkampf";
+
+/**
+ * Eine Einheit, die zur falschen Zeit am richtigen Tag liegt, in ihr Fenster legen: allein auf eine
+ * andere Uhrzeit oder Tageshaelfte, zu zweit im Tausch mit der anderen («Rad morgens, Lauf abends»
+ * wird «Lauf morgens, Rad abends»). Null, wenn es so nicht geht oder danach eine andere Regel braeche.
+ */
+function insFenster<T extends RegelZeile>(zeilen: readonly T[], z: T, r: FensterRegel, regeln: readonly SkelettRegel[], k: RegelLageHeute): T[] | null {
+  if (nebenDemFenster(z, r) !== "zeit") return null;
+  const haelfte = z.slot === "am" || z.slot === "pm" ? z.slot : null;
+  const versuche: Map<T, T>[] = [new Map([[z, { ...z, startTime: startImFenster(z, r, haelfte) }]])];
+  if (haelfte) {
+    const drueben = haelfte === "am" ? ("pm" as const) : ("am" as const);
+    const hinueber = (start: string | null | undefined) => ({ ...z, slot: drueben, startTime: startImFenster({ ...z, startTime: start ?? z.startTime }, r, drueben) });
+    const amTag = zeilen.filter((x) => x !== z && x.date === z.date);
+    const dort = amTag.filter((x) => x.slot === drueben);
+    if (dort.length === 0 && !amTag.some((x) => einheitPasst(x, "training"))) versuche.push(new Map([[z, hinueber(null)]]));
+    if (dort.length === 1 && !stehtFest(dort[0])) {
+      const [o] = dort;
+      versuche.push(new Map([[z, hinueber(o.startTime)], [o, { ...o, slot: haelfte, startTime: z.startTime ?? null }]]));
+    }
+  }
+  const brueche = (liste: readonly RegelZeile[]) => new Set(regelVerstoesse(liste, regeln, k).map((v) => `${v.regel.id}|${v.datum}|${v.titel}`));
+  const vorher = brueche(zeilen);
+  for (const neu of versuche) {
+    if (nebenDemFenster(neu.get(z)!, r)) continue;
+    const liste = zeilen.map((x) => neu.get(x) ?? x);
+    if ([...brueche(liste)].every((b) => vorher.has(b))) return liste;
+  }
+  return null;
+}
+
 /**
  * Die letzte Sicherung: was der Code ohne Modell richten kann, richtet er. Kraft faellt weg
  * (das Kraft-Netz sucht ihr einen anderen Tag), schwere Beinkraft wird leicht, eine harte
  * Einheit locker, ein verbotenes Wort faellt aus dem Text, ein Zielwert in der falschen Groesse
- * auch (bei «nur nach Puls» kommt sein Pulsbereich dazu). Alles andere (ein Lauf, eine lange
- * Einheit) ist eine Trainingsentscheidung: es bleibt stehen und wird gemeldet.
+ * auch (bei «nur nach Puls» kommt sein Pulsbereich dazu). Was am richtigen Tag zur falschen Zeit
+ * liegt, wandert in sein Zeitfenster. Alles andere (ein Lauf, eine lange Einheit) ist eine
+ * Trainingsentscheidung: es bleibt stehen und wird gemeldet.
  */
 export function setzeRegelnDurch<T extends RegelZeile>(
   zeilen: readonly T[],
@@ -358,9 +484,9 @@ export function setzeRegelnDurch<T extends RegelZeile>(
   ersatz: { leichteKraft: (z: T) => T; locker: (z: T) => T },
   /** Zeilen vor dem Fenster (gestern): ein Bezug fuer "am Tag danach", nie selbst geaendert. */
   davor: readonly RegelZeile[] = [],
-): { zeilen: T[]; geaendert: { datum: string; vorher: string; was: "gestrichen" | "leicht" | "locker" | "text" | "vorgabe"; regel: SkelettRegel }[] } {
+): { zeilen: T[]; geaendert: { datum: string; vorher: string; was: "gestrichen" | "leicht" | "locker" | "text" | "vorgabe" | "zeit"; regel: SkelettRegel }[] } {
   let aktuell = [...zeilen];
-  const geaendert: { datum: string; vorher: string; was: "gestrichen" | "leicht" | "locker" | "text" | "vorgabe"; regel: SkelettRegel }[] = [];
+  const geaendert: { datum: string; vorher: string; was: "gestrichen" | "leicht" | "locker" | "text" | "vorgabe" | "zeit"; regel: SkelettRegel }[] = [];
   const erledigt = new Set<string>();
   // Hoechstens eine Runde je Zeile und Regel: jede Runde behebt einen Verstoss oder hakt ihn ab.
   for (let runde = 0; runde < zeilen.length * (regeln?.length ?? 0) + 1; runde++) {
@@ -368,6 +494,18 @@ export function setzeRegelnDurch<T extends RegelZeile>(
     if (!v) break;
     erledigt.add(`${v.regel.id}|${v.datum}|${v.titel}`);
     const r = v.regel;
+    if (r.art === "fenster") {
+      const z = aktuell.find((x) => x.date === v.datum && x.title === v.titel && !stehtFest(x) && fensterGiltFuer(x, r) && nebenDemFenster(x, r) != null);
+      const neu = z && insFenster(aktuell, z, r, regeln ?? [], k);
+      if (neu) {
+        for (const [i, x] of neu.entries()) if (x !== aktuell[i]) geaendert.push({ datum: x.date, vorher: x.title, was: "zeit", regel: r });
+        aktuell = neu;
+      } else if (z?.sessionTyp === "kraft") {
+        geaendert.push({ datum: z.date, vorher: z.title, was: "gestrichen", regel: r });
+        aktuell = aktuell.filter((x) => x !== z);
+      }
+      continue;
+    }
     aktuell = aktuell.flatMap((z) => {
       if (z.date !== v.datum || z.title !== v.titel || z.pinned === true || z.fest === true || z.sessionTyp === "fix") return [z];
       if (r.art === "rueckfrage") return [z];
@@ -432,6 +570,9 @@ export function festeRegelnAuftrag(regeln: readonly SkelettRegel[] | null | unde
   return (
     "\n\n## Feste Regeln des Athleten (der Code prueft jede einzelne)\n" +
     gueltig.map((r) => `- ${regelText(r)}.${r.wortlaut ? ` Seine Worte: «${r.wortlaut}».` : ""}`).join("\n") +
-    "\nSie gelten an jedem Tag dieses Plans und gehen jedem Standardmuster vor."
+    "\nSie gelten an jedem Tag dieses Plans und gehen jedem Standardmuster vor." +
+    (gueltig.some((r) => r.art === "fenster")
+      ? " Zu den Zeitfenstern: an einem Tag ohne Fenster steht keine solche Einheit. Bei zwei Einheiten am selben Tag liegt sie in der Haelfte, in die ihr Fenster reicht (am = vor 12 Uhr, pm = danach), auch wenn dafuer die Prioritaets-Einheit an zweiter Stelle steht. Und sie ist nie laenger als das Fenster."
+      : "")
   );
 }
