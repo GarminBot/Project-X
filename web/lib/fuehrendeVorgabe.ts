@@ -53,7 +53,7 @@ const FTP = new RegExp(String.raw`${CA}(\d{2,3})(?:${STRICH}${CA}(\d{2,3}))?\s*%
 // "Puls bis ~166", "Puls bleibt überall unter ca. 150", "HF 125-148".
 const BPM = new RegExp(String.raw`(?:(unter|bis|max(?:imal|\.)?|höchstens|hoechstens|ab|über|ueber|mindestens)\s+)?${CA}(\d{2,3})(?:${STRICH}${CA}(\d{2,3}))?\s*(?:bpm|schl(?:ä|ae)ge(?:n)?(?:\s*(?:\/|pro)\s*min(?:ute)?)?)(?![a-zäöü])`, "gi");
 const PULSWORT = new RegExp(
-  String.raw`(?<![a-zäöüß])(?:Puls(?:bereich|deckel|-Deckel|obergrenze|ziel|band)?|HF|Herzfrequenz)(?![a-zäöüß])((?:\s+[a-zäöü]+){0,4}?)\s*[:=]?\s*(?:(unter|bis|max(?:imal|\.)?|höchstens|hoechstens|ab|über|ueber|mindestens)\s+)?${CA}(\d{2,3})(?:${STRICH}${CA}(\d{2,3}))?(?!\s*(?:%|min|s(?![a-z])|sek|km|m(?![a-z])|w(?![a-z])|watt|u\/|schritte|x|×|:|\.\d|\d))`,
+  String.raw`(?<![a-zäöüß])(?:Puls(?:bereich|deckel|-Deckel|obergrenze|ziel|band)?|HF|Herzfrequenz)(?![a-zäöüß])((?:\s+[a-zäöü]+){0,4}?)\s*[:=]?\s*(?:(unter|bis|max(?:imal|\.)?|höchstens|hoechstens|ab|über|ueber|mindestens)\s+)?${CA}(\d{2,3})(?:${STRICH}${CA}(\d{2,3}))?(?!\s*(?:%|min|s(?![a-zäöüß])|sek|km|m(?![a-zäöüß])|w(?![a-zäöüß])|watt|u\/|schritte|x|×|:|\.\d|\d))`,
   "gi",
 );
 

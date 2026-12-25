@@ -5694,3 +5694,23 @@ Die letzten beiden fand kein Test und keine Probe, sondern der zweite Durchgang 
 
 **Geprüft:** volle Suite (699 Dateien, 8859 Tests; einer war rot, siehe `planBehauptung` oben, berichtigt und nachgeprüft), danach die 101 Dateien nochmals, die vor der letzten Änderung an `planAussage.ts` gelaufen waren. Website 242 Tests, `tsc` und ESLint ohne Fehler, Vorschauen READY, nach dem Livegang (20:53) keine Laufzeitfehler. 57 absichtlich eingebaute Fehler: 53 bemerkte ein Test sofort, für drei kamen Tests dazu, einer zeigte eine überflüssige Zeile, die jetzt weg ist. 80 Testdateien mit einer Plan-Prüfung, die immer anschlägt: Fünf hängen an ihr, alle fünf haben eine eigene Planzeile.
 **Nicht verifiziert:** Ob neue Einheiten die Frequenz je Runde mitbringen, hat in Produktion noch keine gezeigt.
+
+## 25.12.2026 — Echte Umlaute in Titel und Beschreibung (Zweig `claude/suspicious-haibt-9c6a55`)
+
+**Der Anlass:** Offener Punkt aus «Gespräch und Glaubwürdigkeit». Die Prompts stehen im Code in Umschreibung («ueber»), das Modell ahmt sie manchmal nach, und der Athlet las «gleichmaessig», «Huefte» oder «Bloecke».
+
+**Gemessen (nur gelesen):** 91 von 685 Einheiten seit dem 01.10. sind betroffen, 32 im Titel, 85 in der Beschreibung, mit 89 verschiedenen Wörtern. Von heute an sind es 19 von 113. Im Eintrag vom 24.12. stehen 58 Einheiten; so viele Wörter hatte die Liste im Auftrag, vermutlich wurden diese gezählt.
+
+**Gebaut:** `mitUmlauten` (lib/umlaute.ts) mit einer festen Liste von 1608 ganzen Wörtern, aufgerufen an der einen Stelle, durch die alle Schreibwege gehen (`planTexteIntern` in lib/repo.ts). Regeln: REGELN.md, bei der Beschreibung einer Planeinheit.
+
+**Was dabei auffiel:** Der Code liest Titel und Beschreibung selbst wieder, und etliche Muster hielten ä, ö und ü nicht für Buchstaben. Das war schon vorher falsch, sobald das Modell Umlaute schrieb. Die Reparatur hätte es häufiger gemacht, darum ist es mitbehoben:
+- «8 Hügelsprints» waren acht Stunden (`dauerAusText`), «Hügellauf» war kein Lauf (`sportFamilie`), «Start 19:30 Hügellauf» hatte keine Uhrzeit, «Puls 140 mässig» keinen Puls und «Kadenz 90 mässig» keine Kadenz.
+- Das «Rudergerät» wich in einer Laufpause, obwohl Rudern bleiben soll, und «spätest» galt als Test (`beschwerden`). Eine feste Regel «ohne Liegestuetze» griff bei «Liegestütze» nicht (`festeRegelnPruefung`).
+- Schreibt das Modell einen gespeicherten Titel ab, aber in Umschreibung, hätte das nach der Reparatur als Änderung gezählt. Tausch, Protokoll, Meldung an den Athleten und Termine vergleichen darum gefaltet (`falte`). Dasselbe gilt für ein vergessenes Training im Uhr-Kalender: Dort steht der Titel noch, wie er beim Senden hiess (`garminKalender`).
+
+**Bewusst so:** Alte Zeilen behalten ihren Text, bis sie neu geplant werden. Ändert jemand nur die Dauer einer alten Einheit, bleibt die Beschreibung Wort für Wort (R-148). Wörter, die nicht in der Liste stehen, bleiben ebenfalls, wie das Modell sie schreibt.
+
+**Geprüft:** volle Suite (700 Dateien, 8877 Tests). Rot war nur `kontoExport`: In der gemeinsamen lokalen Datenbank liegt die Tabelle `messwerte` eines anderen Zweigs. Gegen eine Datenbank nur mit den Migrationen dieses Zweigs ist auch er grün. Übersprungen ist `bestaetigungE2E` (ohne Supabase-Zugang). Die Änderung an `garminKalender` kam während des Laufs dazu, ihre sieben Testdateien liefen danach nochmals. `tsc` und ESLint auf den geänderten Dateien ohne Fehler, Vorschauen READY. 26 absichtlich eingebaute Fehler: 23 bemerkte ein Test sofort, für drei kamen Tests dazu. 39 Funktionen, die Plantext auswerten, lesen die 91 echten Texte vor und nach der Reparatur gleich.
+**Nicht verifiziert:** Welche Wörter der Liste noch fehlen, zeigt erst die nächste Wochenplanung (Sonntag, 27.12., 18 Uhr).
+
+**Offen:** Alles, was das Modell sonst schreibt, geht nicht durch diese Stelle: der Name der Phase, der Chat (beides nicht gemessen) und die Schritte auf der Uhr (`watch_plan`, 12 von 685 Einheiten, keine der kommenden). Die Ursache, die Prompts in Umschreibung, ist nicht behoben.

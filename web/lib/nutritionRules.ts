@@ -177,12 +177,13 @@ export function dauerAusText(...teile: (string | null | undefined)[]): number | 
   const merke = (v: number) => {
     if (v > 0 && v <= 24 * 60 && (max === null || v > max)) max = v;
   };
+  // Nach dem "h" auch kein Umlaut: `\b` zaehlt ihn als Grenze, und aus "8 Hügelsprints" wurden 8 Stunden.
   // "1:45 h" / "1:45 std"
-  for (const m of text.matchAll(/(\d{1,2}):(\d{2})\s*(?:h|std|stunden)\b/g)) {
+  for (const m of text.matchAll(/(\d{1,2}):(\d{2})\s*(?:h|std|stunden)(?![\wäöüß])/g)) {
     merke(Number(m[1]) * 60 + Number(m[2]));
   }
   // "2 h", "1,5 h", "2.5 stunden"
-  for (const m of text.matchAll(/(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:h|std|stunden)\b/g)) {
+  for (const m of text.matchAll(/(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:h|std|stunden)(?![\wäöüß])/g)) {
     merke(Number(m[1].replace(",", ".")) * 60);
   }
   // "90 min", "90-120 min", "90 minuten"

@@ -7,6 +7,7 @@
 
 import type { RegelEinheit, SkelettRegel, TrainingSkeleton, VorgabeGroesse } from "@/db/schema";
 import { istErsatzTitel } from "./ersatzTitel";
+import { falte } from "./falte";
 import { istTestBegriff, regelGiltAm, regelText } from "./festeRegeln";
 import { GROESSE_NAME, fremdeGroessen, ohneZielwerte, zielAngaben } from "./fuehrendeVorgabe";
 import { istKraftFuerFahrtag, istSchwereBeinkraft, type KraftZeile } from "./kraftAbstand";
@@ -120,12 +121,13 @@ const maskiert = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /**
  * Kommt dieses Wort im Text vor, nicht verneint? "unterarm" meint nie den Unterarmstuetz: das ist
  * eine Rumpfuebung. "test" meint nur einen benannten Leistungstest, nicht "Gel-Test" oder "Testlauf".
+ * Gefaltet (lib/falte.ts): die Regel nennt "liegestuetze", im Plan steht "Liegestütze".
  */
 function nennt(text: string, begriff: string): boolean {
   const kern = istTestBegriff(begriff)
     ? "(?<![a-zäöüß])(?:leistungs|feld|schwellen|stufen|rampen|ramp|laktat|ftp|vdot|css)[- ]?(?:re)?tests?(?![a-zäöüß])"
-    : maskiert(begriff) + (begriff === "unterarm" ? "(?!st(?:ü|ue)tz)" : "");
-  return new RegExp(kern, "i").test(text.replace(new RegExp(`${VERNEINT}${kern}`, "gi"), " "));
+    : maskiert(falte(begriff)) + (begriff === "unterarm" ? "(?!st(?:ü|ue)tz)" : "");
+  return new RegExp(kern, "i").test(falte(text).replace(new RegExp(`${VERNEINT}${kern}`, "gi"), " "));
 }
 
 export type RegelVerstoss = {

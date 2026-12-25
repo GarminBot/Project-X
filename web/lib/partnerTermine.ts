@@ -342,12 +342,13 @@ export function galtImPlanfenster(datum: string, tagDerAenderung: string, tage: 
  * die Anzeige "✓ In deinem Plan" reichte dort "Max" in "Maximalkraft" oder
  * eine Schwelle, die zufaellig um dieselbe Uhrzeit beginnt (Review).
  * Hier: der Name als ganzes Wort, oder dieselbe Startzeit UND ein Hinweis auf
- * "gemeinsam" bzw. den Club.
+ * "gemeinsam" bzw. den Club. Gefaltet: ein Club "Laeufer Bern" steht im Titel als
+ * "Läufer Bern" (lib/umlaute.ts).
  */
 export function traegtTerminSicher(zeile: { title: string; detail?: string | null; startTime?: string | null }, t: GemeinsamerTermin): boolean {
-  const text = `${zeile.title} ${zeile.detail ?? ""}`;
+  const text = falte(`${zeile.title} ${zeile.detail ?? ""}`);
   const wort = (w: string) => w.length >= 2 && new RegExp(`(^|[^\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}])`, "iu").test(text);
-  if (wort(t.mit)) return true;
+  if (wort(falte(t.mit))) return true;
   const gleicheZeit = Boolean(t.startTime && zeile.startTime && zeile.startTime === t.startTime);
   return gleicheZeit && /gemeinsam|club|lauftreff/i.test(text);
 }
@@ -471,18 +472,15 @@ export function decktTerminAb(
   zeile: { title: string; detail?: string | null; startTime?: string | null },
   t: GemeinsamerTermin,
 ): boolean {
-  // Gefaltet (ß → ss) wie die gespeicherten Titel — siehe lib/falte.ts.
+  // Gefaltet (ß → ss, ä → ae) wie die gespeicherten Titel — siehe lib/falte.ts.
   const text = falte(`${zeile.title} ${zeile.detail ?? ""}`);
   if (t.startTime && zeile.startTime && zeile.startTime === t.startTime) return true;
   if (t.art === "runclub") {
-    const club = falte(t.mit);
-    if (club.length >= 4 && text.includes(club)) return true;
-    const kernRoh = t.titel.trim().split(/[\s,;(–\-—]/)[0];
-    const kern = kernRoh ? falte(kernRoh) : undefined;
-    return Boolean(kern && kern.length >= 4 && text.includes(kern));
+    if (t.mit.length >= 4 && text.includes(falte(t.mit))) return true;
+    const kern = t.titel.trim().split(/[\s,;(–\-—]/)[0];
+    return kern.length >= 4 && text.includes(falte(kern));
   }
-  const name = falte(t.mit);
-  return name.length >= 2 && text.includes(name);
+  return t.mit.length >= 2 && text.includes(falte(t.mit));
 }
 
 /** "Mi 23.09." — dieselbe Schreibweise auf /freunde, /runclubs und im Kontext. */
@@ -592,7 +590,7 @@ export function verwaisteGemeinsameEinheiten(
 ): { date: string; title: string }[] {
   const wortTreffer = (text: string, w: string) =>
     w.trim().length >= 2 &&
-    new RegExp(`(^|[^\\p{L}])${w.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}])`, "iu").test(text);
+    new RegExp(`(^|[^\\p{L}])${falte(w.trim()).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}])`, "iu").test(falte(text));
   const heraus: { date: string; title: string }[] = [];
   for (const z of zeilen) {
     const gemeinsamWirkend = /gemeinsam/i.test(z.title) || namen.some((n) => wortTreffer(z.title, n));

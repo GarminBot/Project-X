@@ -44,6 +44,7 @@ import { ohneDokumentVerweise } from "./internesWissen";
 import { STRAVA_QUELLE, stravaAb } from "./stravaGrenze";
 import { nurAusfuehrung } from "./nurAusfuehrung";
 import { mitKontrolle } from "./fuehrendeVorgabe";
+import { mitUmlauten } from "./umlaute";
 import { imPlanProtokoll } from "./planProtokoll";
 import { kadenzAlsGefuehl, nenntKadenz, schritteOhneKadenz, uhrNenntKadenz } from "./kadenz";
 import { kadenzLage, type KadenzLage } from "./messbar";
@@ -4489,12 +4490,17 @@ async function mitSichtbarerKadenz<T extends { title: string; detail: string; wa
  * Begruendung und ohne Bezug auf andere Tage, die nach der naechsten
  * Verschiebung nicht mehr stimmen (23.11.2026). Und genau eine Zielgroesse fuehrt,
  * die zweite steht als Kontrolle da (lib/fuehrendeVorgabe.ts mitKontrolle, R-149).
+ *
+ * Titel und Beschreibung mit echten Umlauten (lib/umlaute.ts), wenn das Modell die
+ * Umschreibung der Prompts nachahmt («Huefte», 25.12.2026).
  */
 function planTexteIntern<T extends { title: string; detail: string; note?: string | null; watchPlan?: WatchPlan | null }>(w: T): T {
+  const title = ohneTypKuerzel(mitUmlauten(ohneDokumentVerweise(w.title)));
+  const detail = nurAusfuehrung(mitUmlauten(ohneDokumentVerweise(w.detail)));
   return {
     ...w,
-    title: ohneTypKuerzel(ohneDokumentVerweise(w.title)),
-    detail: mitKontrolle({ title: w.title, detail: nurAusfuehrung(ohneDokumentVerweise(w.detail)), watchPlan: w.watchPlan }),
+    title,
+    detail: mitKontrolle({ title, detail, watchPlan: w.watchPlan }),
     ...(typeof w.note === "string" ? { note: ohneDokumentVerweise(w.note) } : {}),
   };
 }
