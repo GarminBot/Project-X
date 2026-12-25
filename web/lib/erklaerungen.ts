@@ -402,8 +402,9 @@ export const ERKLAERUNG = {
       titel: "Nacht für Nacht",
       text:
         "HRV, Schlaf und Ruhepuls je Nacht, dazu der Schnitt über sieben Tage. Die Nacht entscheidet, was der nächste Tag hergibt — ein einzelner Ausreisser sagt wenig, die Linie umso mehr.\n\n" +
-        "Jede Kurve trägt ihre Quelle: verbindest du mehrere Geräte, kommt jeder Messwert aus der Quelle, die in deiner Reihenfolge zuerst steht und ihn liefert — HRV und Schlaf können also von verschiedenen Geräten stammen. Im Schlafbild steht bei 7.5 Stunden eine feste Marke zur Orientierung.",
-      quelle: "lib/healthMerge.ts · fuehreGesundheitsTageZusammen, lib/svgChart.ts · glaetten",
+        "Jede Kurve trägt ihre Quelle: verbindest du mehrere Geräte, kommt jeder Messwert aus der Quelle, die in deiner Reihenfolge zuerst steht und ihn liefert — HRV und Schlaf können also von verschiedenen Geräten stammen. Im Schlafbild steht bei 7.5 Stunden eine feste Marke zur Orientierung.\n\n" +
+        "Unter HRV und Ruhepuls steht dazu der Schnitt der letzten vier Wochen gegen deine besten vier Wochen des halben Jahres davor. So fällt auch auf, was sich langsam verschiebt.",
+      quelle: "lib/healthMerge.ts · fuehreGesundheitsTageZusammen, lib/svgChart.ts · glaetten, lib/langzeitBasis.ts · langzeitAus",
     };
   },
   bereitschaftVerlauf(p: { mitUhr?: boolean }): ErklaerungText {

@@ -29,7 +29,7 @@ const { ladeKrankheitsLage } = await import("../lib/krankheitLaden.ts");
 const { executeHealthLogTool, HEALTH_LOG_TOOL } = await import("../lib/healthLogTool.ts");
 const { tagesDetailAus } = await import("../lib/healthMerge.ts");
 const { renderTagesDetail } = await import("../lib/tagesDetailText.ts");
-const { getHealthMetrics, getAthleteProfile } = await import("../lib/repo.ts");
+const { getHealthMetrics, getAthleteProfile, getPlannedWorkouts, setPlannedWorkout } = await import("../lib/repo.ts");
 const { executePlanEditTool } = await import("../lib/planEditTool.ts");
 const { buildAthleteContext, HEALTH_CONTEXT_DAYS } = await import("../lib/coach.ts");
 const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
@@ -268,6 +268,77 @@ test("log_health_metric: Entwarnung heute nennt die Freigabe; ein Symptom danach
   assert.match(wieder, /bleibt offen, bis er sagt/, wieder);
   assert.deepEqual(await detailAm(id, HEUTE), { symptome: { Husten: 1 } });
   assert.equal((await ladeKrankheitsLage(id, HEUTE)).offenSeit, VOR3, "ohne Entwarnung ist es dieselbe Krankheit");
+});
+
+// Seit R-129 fragt der Coach selbst «warst du zuletzt krank?» (lib/langzeitBasis.ts). Die Antwort beschreibt
+// meist etwas, das vorbei ist, und darf den Plan von heute nicht stilllegen.
+const vorTagen = (n) => shiftIsoDate(HEUTE, -n);
+async function mitHarterEinheit() {
+  const id = await konto();
+  const morgen = shiftIsoDate(HEUTE, 1);
+  await setPlannedWorkout(id, morgen, { day: "Mo", title: "Schwelle 3×10", detail: "15 Min einlaufen, 3×10 Min, 10 Min auslaufen.", sessionTyp: "schwelle", durationMin: 65, arbeitMin: 30 });
+  return { id, plan: async () => (await getPlannedWorkouts(id)).filter((w) => w.date === morgen).map((w) => w.title) };
+}
+const nenne = (id, vorWieViel, mehr) => executeHealthLogTool(id, { action: "add", date: vorTagen(vorWieViel), ...mehr });
+const HUSTEN2 = { symptome: [{ name: "Husten", stufe: 2 }] };
+
+test("eine Krankheit, die vorbei ist: zuerst das Ende, dann die Symptome, und der Plan bleibt", async () => {
+  const { id, plan } = await mitHarterEinheit();
+  const erst = await nenne(id, 6, HUSTEN2);
+  assert.match(erst, /^NICHTS eingetragen: der \d{4}-\d{2}-\d{2} liegt 6 Tage zurueck/, erst);
+  assert.match(erst, /ZUERST symptomfrei mit dem ersten Tag ohne Beschwerden .* frag ihn, seit wann er wieder gesund ist/);
+  assert.match(erst, /Ist es noch da, trag sie zuerst fuer heute ein/);
+  assert.equal(await detailAm(id, vorTagen(6)), undefined);
+  assert.deepEqual(await plan(), ["Schwelle 3×10"], "der Plan stand sonst still, bevor jemand nach dem Ende gefragt hat");
+
+  assert.match(await nenne(id, 5, { symptomfrei: true }), /nichts mehr offen/);
+  assert.equal(await detailAm(id, HEUTE), undefined, "bestaetigt sind die 48 Stunden von damals, nicht ab heute");
+  assert.ok((await detailAm(id, vorTagen(3))).gesundGemeldetAm);
+  const dann = await nenne(id, 6, HUSTEN2);
+  assert.match(dann, /Husten \(leicht\).*Das ist vorbei: am Plan aendert es nichts\./, dann);
+  assert.deepEqual(await detailAm(id, vorTagen(6)), { symptome: { Husten: 2 } });
+  const lage = await ladeKrankheitsLage(id, HEUTE);
+  assert.deepEqual([lage.lage, lage.zustand, lage.offenSeit], ["keine", "frei", null]);
+  assert.deepEqual(await plan(), ["Schwelle 3×10"]);
+});
+
+test("eben erst vorbei: der Wiedereinstieg zaehlt ab damals, nicht ab dem Tag der Erzaehlung", async () => {
+  const { id, plan } = await mitHarterEinheit();
+  await nenne(id, 3, { symptomfrei: true });
+  const text = await nenne(id, 6, HUSTEN2);
+  const lage = await ladeKrankheitsLage(id, HEUTE);
+  assert.deepEqual([lage.zustand, lage.einstieg.ab, lage.einstieg.ende], ["wiedereinstieg", vorTagen(1), shiftIsoDate(HEUTE, 2)]);
+  assert.match(text, /Wiedereinstieg nach der Krankheit \(3 Tage krank/, text);
+  assert.notDeepEqual(await plan(), ["Schwelle 3×10"], "die zwei Tage, die davon uebrig sind, bleibt es locker");
+});
+
+test("gestern gesund geworden: die 48 Stunden laufen noch, sein Ja fehlt", async () => {
+  const { id } = await mitHarterEinheit();
+  await nenne(id, 1, { symptomfrei: true });
+  await nenne(id, 6, HUSTEN2);
+  const lage = await ladeKrankheitsLage(id, HEUTE);
+  assert.deepEqual([lage.zustand, lage.einstieg.ab], ["freigabeOffen", shiftIsoDate(HEUTE, 1)]);
+  assert.equal(await detailAm(id, shiftIsoDate(HEUTE, 1)), undefined, "fuer morgen hat er noch nichts bestaetigt");
+});
+
+test("war die Krankheit bekannt und der Plan gesperrt, gibt erst sein Wort von heute frei", async () => {
+  const id = await konto();
+  await db.insert(healthMetrics).values({ userId: id, date: vorTagen(5), source: "Manuell", tagesDetail: { symptome: { Husten: 2 } } });
+  await nenne(id, 4, { symptomfrei: true });
+  // Der Stempel und nicht der Zustand: eine Entwarnung vor FREIGABE_AB gilt ohne sein Ja, der Zustand
+  // hinge hier also am Kalender.
+  assert.ok((await detailAm(id, HEUTE))?.gesundGemeldetAm);
+  assert.equal((await detailAm(id, vorTagen(2)))?.gesundGemeldetAm, undefined);
+});
+
+test("noch da: heute eingetragen, darf der fruehere Tag dazu, und die Krankheit beginnt dort", async () => {
+  const id = await konto();
+  await nenne(id, 0, HUSTEN2);
+  assert.match(await nenne(id, 6, HUSTEN2), /kein Training, bis er 48 Stunden beschwerdefrei ist/);
+  assert.equal((await ladeKrankheitsLage(id, HEUTE)).offenSeit, vorTagen(6));
+  // Und was damals schon bekannt war, gibt weiterhin erst am Tag seiner Meldung frei.
+  await nenne(id, 0, { symptomfrei: true });
+  assert.ok((await detailAm(id, HEUTE)).gesundGemeldetAm);
 });
 
 test("log_health_metric: Widerspruch, Voraus und zu fruehes Datum tragen keine falsche Entwarnung ein", async () => {

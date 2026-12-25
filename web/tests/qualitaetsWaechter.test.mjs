@@ -163,7 +163,7 @@ test("die Meldung an den Athleten: fester Text, mit dem naechsten Qualitaetstag 
   const mit = W.qualitaetsMeldungText(w, plan[1], lang);
   assert.equal(
     mit,
-    "Seit 13 Tagen war keine Einheit an oder über deiner Schwelle dabei (zuletzt am [2026-11-03]). Deine Werte sind unauffällig, also gehört wieder eine harte Einheit in die Woche. Im Plan steht die nächste am [2026-11-19]: «Schwelle 3x10 Min».",
+    "Seit 13 Tagen war keine Einheit an oder über deiner Schwelle dabei (zuletzt am [2026-11-03]). Deine Werte der letzten Tage sind unauffällig, also gehört wieder eine harte Einheit in die Woche. Im Plan steht die nächste am [2026-11-19]: «Schwelle 3x10 Min».",
   );
   assert.match(W.qualitaetsMeldungText(w, null, lang), /In den nächsten sieben Tagen steht im Plan keine\. Sag mir, wann es dir passt, dann plane ich sie ein\.$/);
   assert.doesNotMatch(mit, /R-\d|Reiz/, "keine Regelnummer, kein Fachwort");

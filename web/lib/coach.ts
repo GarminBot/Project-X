@@ -52,6 +52,7 @@ import { uhrwerteBlock } from "./uhrwerte";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
 import { urteileUeberlastung, type OverloadVerdict } from "./overload";
 import { geplanteTage } from "./grosserTag";
+import { langzeitZeile } from "./langzeitBasis";
 import { massnahmeStand } from "./massnahmeHorizont";
 import { renderReds } from "./reds";
 import { bewerteEnergieverfuegbarkeit } from "./redsLage";
@@ -77,7 +78,7 @@ import { FRISCHER_STAND_KOPF, planZeileText } from "./planRender";
 import { aktiveTerminTage, decktTerminAb, istAktiv, renderGemeinsameTermine, terminTitel, type GemeinsamerTermin } from "./partnerTermine";
 import { kategorieAus } from "./partnerMatch";
 import { eigenCheckText, pruefeVerabredung } from "./partnerCheck";
-import { jetztText, todayIsoIn, todayIsoZurich, weekdayShortZurich, wochenMontag, zeitzoneOderZurich, zurichDayKey } from "./time";
+import { jetztText, tageZwischenIso, todayIsoIn, todayIsoZurich, weekdayShortZurich, wochenMontag, zeitzoneOderZurich, zurichDayKey } from "./time";
 import { naechteInFolgeZeile, trainingsserieZeile } from "./inFolge";
 import { letzteTemperatur } from "./wetterPlausibel";
 import { beschreibeWiederholung, ortsUhrzeit, terminAm } from "./wiederholung";
@@ -1201,14 +1202,6 @@ function messwerte(h: HealthMetric): string {
     .join(", ");
 }
 
-/** Kalendertage zwischen zwei ISO-Daten, reine Datums-Arithmetik (keine Zeitzone, keine Umstellung). */
-function tageZwischenIso(von: string, bis: string): number {
-  const utc = (s: string) => {
-    const [y, m, d] = s.split("-").map(Number);
-    return Date.UTC(y, m - 1, d);
-  };
-  return Math.round((utc(bis) - utc(von)) / 86_400_000);
-}
 
 /**
  * Der neueste Gesundheitswert ist nicht automatisch von heute — und drei
@@ -3970,6 +3963,10 @@ ${
   // in keinem Kontext mehr: der Coach bekommt es nur, wenn er danach fragt
   // (lib/uhrwerte.ts).
   erholungHeuteZeile(readiness, nachtTag)
+}${
+  // Der zweite Bezug neben der Norm der letzten Wochen (R-129). Nur, solange der Anlass laeuft: was er
+  // schon gesagt hat, wiederholt er nicht. Der Planlauf braucht es nicht, am Plan aendert es nichts.
+  compact && profile.langzeitBasis?.gemeldet ? `\n${langzeitZeile(profile.langzeitBasis)}` : ""
 }
 
 ${

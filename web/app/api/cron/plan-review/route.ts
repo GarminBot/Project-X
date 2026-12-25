@@ -52,6 +52,7 @@ import { pflegeQualitaetsWaechter } from "@/lib/qualitaetsWaechterPflege";
 import { pflegeLevelFrage } from "@/lib/levelRueckfragePflege";
 import { pflegeFahrtagFrage } from "@/lib/fahrtagFragePflege";
 import { pflegeErholung } from "@/lib/erholungsPflege";
+import { pflegeLangzeit } from "@/lib/langzeitPflege";
 import { pflegeLeistungskurven } from "@/lib/leistungskurvePflege";
 import { pflegeGedaechtnis } from "@/lib/merkLauf";
 import { beschwerdenGeaendertAm } from "@/lib/beschwerden";
@@ -256,6 +257,17 @@ async function lauf() {
       // Anbieter, kein Modell. Fuer das Limiter-Gespraech (FTP gegen die besten 5 Minuten).
       const kurven = await pflegeLeistungskurven(userId, { bisMs: startedAt + LAUF_BUDGET_MS - 120_000 });
       if (kurven) console.log(`[plan-review] ${userId}: ${kurven}`);
+      // ── DER LANGZEITWERT FUER RUHEPULS UND HRV (lib/langzeitBasis.ts, R-129) ──
+      // Am Mittag: der Schnitt der letzten vier Wochen gegen den besten des letzten halben Jahres. Liegt
+      // er weit daneben, geht einmal eine Nachricht mit der Frage nach Krankheit, Schlaf und Essen
+      // hinaus. Hat er heute schon eine andere feste Meldung bekommen, wartet diese bis morgen.
+      const langzeit = await pflegeLangzeit(userId, {
+        profil: planProfil,
+        heute,
+        krankheit,
+        andereMeldung: Boolean(qualitaet || levelFrage || fahrtagFrage),
+      });
+      if (langzeit) console.log(`[plan-review] ${userId}: ${langzeit}`);
       // ── DER MERK-LAUF (lib/merkLauf.ts) ──
       // Einmal am Tag liest ein guenstiges Modell die neuen Nachrichten des Athleten nach und
       // merkt sich, was der Coach im Gespraech nicht eingetragen hat. VOR der Planung, damit ein

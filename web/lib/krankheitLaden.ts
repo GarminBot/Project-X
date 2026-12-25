@@ -13,7 +13,7 @@
 import { and, eq, gte, isNotNull, lt, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { healthMetrics, type TagesDetail } from "@/db/schema";
-import { krankheitAus, KRANKHEIT_FENSTER_TAGE, OFFEN_AB, type KrankheitsLage } from "./krankheit";
+import { krankheitAus, KRANKHEIT_FENSTER_TAGE, krankheitsTage, OFFEN_AB, type KrankheitsLage } from "./krankheit";
 import { shiftIsoDate, todayIsoZurich } from "./time";
 
 export type KrankheitsTag = { date: string; tagesDetail: TagesDetail | null };
@@ -42,8 +42,28 @@ export async function ladeKrankheitsVorgeschichte(userId: string, heute = todayI
     );
 }
 
-/** `bis`: letzter sichtbarer Tag, wenn das Konto nicht alles sieht (SichtOpts, lib/repo.ts). */
-export async function ladeKrankheitsLage(userId: string, heute: string, opts: { bis?: string | null } = {}): Promise<KrankheitsLage> {
+/** Die Tage mit einem Krankheitszeichen in den letzten `tage` Tagen bis und mit heute, aus allen Quellen. */
+export async function ladeKrankheitsTage(userId: string, heute: string, tage: number): Promise<string[]> {
+  return krankheitsTage(
+    await db
+      .select(SPALTEN)
+      .from(healthMetrics)
+      .where(
+        and(
+          eq(healthMetrics.userId, userId),
+          gte(healthMetrics.date, shiftIsoDate(heute, 1 - tage)),
+          lte(healthMetrics.date, heute),
+          isNotNull(healthMetrics.tagesDetail),
+        ),
+      ),
+  );
+}
+
+/**
+ * `bis`: letzter sichtbarer Tag, wenn das Konto nicht alles sieht (SichtOpts, lib/repo.ts).
+ * `dazu`: Tage, die noch nicht gespeichert sind: «was waere, wenn» vor einem Eintrag.
+ */
+export async function ladeKrankheitsLage(userId: string, heute: string, opts: { bis?: string | null; dazu?: KrankheitsTag[] } = {}): Promise<KrankheitsLage> {
   const bis = opts.bis && opts.bis < heute ? opts.bis : heute;
   const [tage, vorher] = await Promise.all([
     db
@@ -59,5 +79,5 @@ export async function ladeKrankheitsLage(userId: string, heute: string, opts: { 
       ),
     ladeKrankheitsVorgeschichte(userId, heute, opts),
   ]);
-  return krankheitAus([...tage, ...vorher], heute);
+  return krankheitAus([...tage, ...vorher, ...(opts.dazu ?? [])], heute);
 }

@@ -58,6 +58,7 @@ import { efReihe, efTrend, vo2VsEfDivergenz } from "@/lib/execution";
 import { disziplinDerEinheit, disziplinNamen, disziplinReihenfolge, hauptSportBucket, laufRadFolge, nurSportart, type Disziplin } from "@/lib/sportreihe";
 import { paceBereiche, paceZonenGrenzen, paceZonenZeit } from "@/lib/paceZonen";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
+import { langzeitSatz } from "@/lib/langzeitBasis";
 import { schritteHeute, vo2maxAusMetrics } from "@/lib/geraeteWerte";
 import { KOERPERKOMPOSITION_HINWEIS, koerperkompositionAusgeblendet } from "@/lib/koerperkomposition";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
@@ -899,6 +900,11 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     </>
   );
 
+  // Der zweite Bezug neben der Norm der letzten Wochen (R-129), dieselben Zahlen wie in der Nachricht des
+  // Coachs. Aus der Planpflege, darum nur ohne Sichtgrenze und nur, solange der Stand frisch ist.
+  const langzeit = sicht.bis == null && profile.langzeitBasis && profile.langzeitBasis.am >= shiftIsoDate(todayIso, -7) ? profile.langzeitBasis : null;
+  const langzeitText = (satz: string) => (satz ? <p className="mt-3 text-[12.5px] leading-snug text-muted">{satz}</p> : null);
+
   const nachtAbschnitt = (
     <Abschnitt id="wellness-titel" titel="Nacht für Nacht" meta={zeitraumText} info={ERKLAERUNG.nachtFuerNacht()} nennung={vonGarminGemessen(quellenJe.nacht)}>
       <Reiter
@@ -908,18 +914,21 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             name: "HRV",
             hinweis: quellenText("hrv") || undefined,
             inhalt: (
-              <Zeitreihe
-                tage={gTage}
-                serien={[
-                  { name: "HRV", werte: hrv, art: "punkte", farbe: "brand", format: "zahl", markerWert: true },
-                  { name: "7-Tage-Schnitt", werte: glaetten(hrv, 7), art: "linie", farbe: "brand", glatt: true, format: "zahl" },
-                ]}
-                links={{ einheit: "ms" }}
-                detail={erholungDetail}
-                beschreibung="HRV je Nacht"
-                hoehe={300}
-                leer="Dein Gerät liefert keine HRV."
-              />
+              <>
+                <Zeitreihe
+                  tage={gTage}
+                  serien={[
+                    { name: "HRV", werte: hrv, art: "punkte", farbe: "brand", format: "zahl", markerWert: true },
+                    { name: "7-Tage-Schnitt", werte: glaetten(hrv, 7), art: "linie", farbe: "brand", glatt: true, format: "zahl" },
+                  ]}
+                  links={{ einheit: "ms" }}
+                  detail={erholungDetail}
+                  beschreibung="HRV je Nacht"
+                  hoehe={300}
+                  leer="Dein Gerät liefert keine HRV."
+                />
+                {langzeitText(langzeitSatz(langzeit?.hrv, "ms"))}
+              </>
             ),
           },
           {
@@ -960,18 +969,21 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             name: "Ruhepuls",
             hinweis: quellenText("restingHr") || undefined,
             inhalt: (
-              <Zeitreihe
-                tage={gTage}
-                serien={[
-                  { name: "Ruhepuls", werte: ruhepuls, art: "punkte", farbe: "rose", format: "zahl", markerWert: true },
-                  { name: "7-Tage-Schnitt", werte: glaetten(ruhepuls, 7), art: "linie", farbe: "rose", glatt: true, format: "zahl" },
-                ]}
-                links={{ einheit: "bpm" }}
-                detail={erholungDetail}
-                beschreibung="Ruhepuls je Tag"
-                hoehe={300}
-                leer="Noch kein Ruhepuls aufgezeichnet."
-              />
+              <>
+                <Zeitreihe
+                  tage={gTage}
+                  serien={[
+                    { name: "Ruhepuls", werte: ruhepuls, art: "punkte", farbe: "rose", format: "zahl", markerWert: true },
+                    { name: "7-Tage-Schnitt", werte: glaetten(ruhepuls, 7), art: "linie", farbe: "rose", glatt: true, format: "zahl" },
+                  ]}
+                  links={{ einheit: "bpm" }}
+                  detail={erholungDetail}
+                  beschreibung="Ruhepuls je Tag"
+                  hoehe={300}
+                  leer="Noch kein Ruhepuls aufgezeichnet."
+                />
+                {langzeitText(langzeitSatz(langzeit?.ruhepuls, "bpm"))}
+              </>
             ),
           },
         ]}

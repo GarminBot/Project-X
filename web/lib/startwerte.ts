@@ -184,6 +184,19 @@ export const STARTWERTE = {
     pulsVon: 40,
     pulsBis: 220,
   },
+  /** Der Langzeitwert fuer Ruhepuls und HRV (lib/langzeitBasis.ts, R-129), der zweite Bezug neben der Norm der letzten Wochen. */
+  langzeitBasis: {
+    /** Verglichen wird der Schnitt so vieler Tage … */
+    fensterTage: 28,
+    /** … mit dem besten solchen Schnitt davor, aus insgesamt so vielen Tagen. */
+    rueckblickTage: 182,
+    /** Jeder Schnitt braucht so viele Tage mit einem Wert. */
+    mindestWerte: 14,
+    /** Ab so vielen Schlaegen ueber dem besten Ruhepuls … */
+    ruhepulsSchlaege: 4,
+    /** … oder so viel Prozent unter der besten HRV fragt der Coach einmal nach. Bei der Haelfte davon ist der Anlass vorbei. */
+    hrvProzent: 10,
+  },
   /** Was der Athlet an seinem Geraet sieht, aus den Aufzeichnungen (lib/messbar.ts). */
   messen: {
     fensterTage: 90,

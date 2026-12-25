@@ -585,6 +585,12 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // dieser Zeit nicht. Geschrieben NUR von lib/lastpruefungAblauf.ts; gelesen vom Coach (Kontext),
   // vom Netz im Neuaufbau und vom Ablauf selbst. NULL = noch nie.
   lastMassnahme: jsonb("last_massnahme").$type<LastMassnahme>(),
+  // ── DER LANGZEITWERT FUER RUHEPULS UND HRV (lib/langzeitBasis.ts, R-129, 25.12.2026) ──
+  //
+  // Der Schnitt der letzten vier Wochen gegen den besten des letzten halben Jahres, dazu die eine
+  // Nachricht, die deswegen hinausging. Geschrieben NUR von der Planpflege (lib/langzeitPflege.ts),
+  // am Mittag; gelesen vom Coach (Kontext) und von der Analyse-Seite. NULL = nie gerechnet.
+  langzeitBasis: jsonb("langzeit_basis").$type<LangzeitEintrag>(),
   // ── VERFUEGBARKEIT JE FAHRTAG (lib/verfuegbarkeit.ts, 17.11.2026) ─────────
   //
   // Ob an einem Datum die Hauptsportart moeglich ist (MX: Strecke, Wetter, Motorrad,
@@ -1492,6 +1498,20 @@ export type LastMassnahme = {
   grund: string;
   /** Was am Plan geaendert wurde, in Worten — auch, dass nichts zu aendern war. */
   was: string;
+};
+
+/** Ein Vier-Wochen-Schnitt gegen den besten des letzten halben Jahres (lib/langzeitBasis.ts). */
+export type LangzeitWert = { jetzt: number; basis: number };
+
+/** Der Langzeitwert (athlete_profiles.langzeit_basis, lib/langzeitBasis.ts). */
+export type LangzeitEintrag = {
+  /** Zuerich-Datum der Rechnung. */
+  am: string;
+  /** null, wo die Tage mit einem Wert nicht reichen. */
+  ruhepuls: LangzeitWert | null;
+  hrv: LangzeitWert | null;
+  /** Der laufende Anlass: wann er darauf angesprochen wurde und mit welchen Zahlen. */
+  gemeldet: { am: string; ruhepuls: LangzeitWert | null; hrv: LangzeitWert | null } | null;
 };
 
 /** Ein Tag, an dem die Hauptsportart moeglich ist oder nicht (athlete_profiles.verfuegbarkeit). */

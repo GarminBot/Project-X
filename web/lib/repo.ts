@@ -49,7 +49,7 @@ import { kadenzAlsGefuehl, nenntKadenz, schritteOhneKadenz, uhrNenntKadenz } fro
 import { kadenzLage, type KadenzLage } from "./messbar";
 import { sportFamilie } from "./sportFamilie";
 import { STARTWERTE } from "./startwerte";
-import type { Beschwerde, ErholungEintrag, FundamentEintrag, GarminRunde, GarminZonenMinuten, LastMassnahme, Leistungskurve, MorgenCheck, MxMessung, SportwechselEreignis, VerfuegbarkeitEintrag } from "@/db/schema";
+import type { Beschwerde, ErholungEintrag, FundamentEintrag, GarminRunde, GarminZonenMinuten, LangzeitEintrag, LastMassnahme, Leistungskurve, MorgenCheck, MxMessung, SportwechselEreignis, VerfuegbarkeitEintrag } from "@/db/schema";
 import type { ReizDatenZeile } from "./reiz";
 import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coachStil";
@@ -189,6 +189,8 @@ export type AthleteProfile = {
   erholung: ErholungEintrag | null;
   /** Was die Lastpruefung zuletzt herausgenommen hat (lib/massnahmeHorizont.ts). null = noch nie. */
   lastMassnahme: LastMassnahme | null;
+  /** Ruhepuls und HRV gegen den besten Vier-Wochen-Schnitt (lib/langzeitBasis.ts). null = nie gerechnet. */
+  langzeitBasis: LangzeitEintrag | null;
   /** Die Verfuegbarkeit je Fahrtag (lib/verfuegbarkeit.ts). null = nichts angegeben. */
   verfuegbarkeit: VerfuegbarkeitEintrag[] | null;
   /** RF-12: Beginn der laufenden REDs-Verdachts-Episode (lib/koerperkomposition.ts). */
@@ -343,6 +345,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     letzterSportwechsel: profile.letzterSportwechsel ?? null,
     erholung: profile.erholung ?? null,
     lastMassnahme: profile.lastMassnahme ?? null,
+    langzeitBasis: profile.langzeitBasis ?? null,
     verfuegbarkeit: profile.verfuegbarkeit ?? null,
     redsVerdachtSeit: profile.redsVerdachtSeit ?? null,
     koerperkompositionGeklaertAm: profile.koerperkompositionGeklaertAm ?? null,
@@ -489,6 +492,8 @@ export async function updateAthleteProfile(
     erholung: ErholungEintrag | null;
     /** Was die Lastpruefung herausgenommen hat: schreibt nur lib/lastpruefungAblauf.ts. */
     lastMassnahme: LastMassnahme | null;
+    /** Der Langzeitwert fuer Ruhepuls und HRV: schreibt nur lib/langzeitPflege.ts. */
+    langzeitBasis: LangzeitEintrag | null;
     /** Die Verfuegbarkeit je Fahrtag (lib/verfuegbarkeit.ts). */
     verfuegbarkeit: VerfuegbarkeitEintrag[] | null;
   }>,

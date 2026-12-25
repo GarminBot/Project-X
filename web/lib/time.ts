@@ -156,6 +156,15 @@ export function shiftIsoDate(iso: string, days: number): string {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
+/** Kalendertage zwischen zwei ISO-Daten, reine Datums-Arithmetik (keine Zeitzone, keine Umstellung). */
+export function tageZwischenIso(von: string, bis: string): number {
+  const utc = (s: string) => {
+    const [y, m, d] = s.split("-").map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  return Math.round((utc(bis) - utc(von)) / 86_400_000);
+}
+
 // Wochentag-Kürzel (Mo/Di/…) zu einem ISO-Datum. Ohne das landete in
 // planned_workouts.day bei fehlender Angabe das ganze ISO-Datum.
 const WOCHENTAGE = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"] as const;

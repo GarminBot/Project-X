@@ -20,7 +20,7 @@ import { hatZyklusEinwilligung } from "./repo";
 import { revalidatePath } from "next/cache";
 import { grenzeText, istPlausibel } from "./healthLimits";
 import { STUFE_TEXT } from "./healthkit/typen";
-import { ARZT_SYMPTOME, KRANKHEITS_SYMPTOME, type KrankheitsLage } from "./krankheit";
+import { ARZT_SYMPTOME, KRANKHEITS_SYMPTOME, SYMPTOMFREI_TAGE, type KrankheitsLage } from "./krankheit";
 import { ladeKrankheitsLage } from "./krankheitLaden";
 import { pruefeMorgenCheck, type MorgenCheckEingabe } from "./morgenCheck";
 import {
@@ -29,7 +29,7 @@ import {
   leseGemesseneSchlafdauer,
   leseManuellesTagesDetail,
 } from "./repo";
-import { todayIsoZurich } from "./time";
+import { shiftIsoDate, tageZwischenIso, todayIsoZurich } from "./time";
 
 export type HealthLogToolInput = {
   action: "add" | "delete";
@@ -221,7 +221,7 @@ export const HEALTH_LOG_TOOL: Anthropic.Tool = {
       symptome: {
         type: "array",
         description:
-          "Krankheitszeichen, die der Athlet nennt — auch beilaeufig ('hab Husten', 'Druck auf der Brust', 'hab erbrochen', 'Fieber 38.5'). Trag sie fuer den Tag ein, an dem er sie hat (seit gestern: auch gestern). Nur Namen aus der Liste; Fieber als Symptom, die Temperatur nennst du im Text. stufe: 1 = vorhanden, 2 = leicht, 3 = mittel, 4 = stark. Der Plan folgt sofort und von selbst: unterhalb des Halses Trainingspause, oberhalb nur locker, beides bis er sich gesund meldet und 48 Stunden spaeter bestaetigt, dass er beschwerdefrei ist; danach ein gestufter Wiedereinstieg. Fuer heute nur, was er HEUTE selbst sagt: schreib nie einen frueheren Eintrag fort, auch nicht, wenn die Krankheit noch offen ist — frag zuerst. Bestaetigt er dann, dass es noch da ist, trag dieselben Symptome fuer heute ein.",
+          "Krankheitszeichen, die der Athlet nennt — auch beilaeufig ('hab Husten', 'Druck auf der Brust', 'hab erbrochen', 'Fieber 38.5'). Trag sie fuer den Tag ein, an dem er sie hat (seit gestern: auch gestern). Nur Namen aus der Liste; Fieber als Symptom, die Temperatur nennst du im Text. stufe: 1 = vorhanden, 2 = leicht, 3 = mittel, 4 = stark. Der Plan folgt sofort und von selbst: unterhalb des Halses Trainingspause, oberhalb nur locker, beides bis er sich gesund meldet und 48 Stunden spaeter bestaetigt, dass er beschwerdefrei ist; danach ein gestufter Wiedereinstieg. Fuer heute nur, was er HEUTE selbst sagt: schreib nie einen frueheren Eintrag fort, auch nicht, wenn die Krankheit noch offen ist — frag zuerst. Bestaetigt er dann, dass es noch da ist, trag dieselben Symptome fuer heute ein. Erzaehlt er von einer Krankheit, die schon vorbei ist: zuerst symptomfrei mit dem ersten gesunden Tag, dann die Symptome fuer den Tag damals.",
         items: {
           type: "object",
           properties: {
@@ -441,6 +441,26 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
     }
   }
 
+  // ── EINE KRANKHEIT, DIE VORBEI IST (25.12.2026) ──
+  // Seit R-129 fragt der Coach selbst «warst du zuletzt krank?». «Vor drei Wochen, ja» waere als Symptom
+  // ohne Ende eine offene Krankheit, und der Plan von heute stuende still. Darum zuerst das Ende. Bis drei
+  // Tage zurueck kann es noch dasselbe sein wie heute, da gilt die Sperre sofort.
+  const heute = todayIsoZurich();
+  const tageHer = tageZwischenIso(date, heute);
+  if (hatSymptome && tageHer > SYMPTOMFREI_TAGE + 1) {
+    const [bisher, damit] = await Promise.all([
+      ladeKrankheitsLage(userId, heute),
+      ladeKrankheitsLage(userId, heute, { dazu: [{ date, tagesDetail: { symptome: symptomeNeu } }] }),
+    ]);
+    if (!bisher.offenSeit && damit.offenSeit) {
+      return (
+        `NICHTS eingetragen: der ${date} liegt ${tageHer} Tage zurueck, und wie es weiterging, steht nirgends. ` +
+        "Ist es vorbei, trag ZUERST symptomfrei mit dem ersten Tag ohne Beschwerden ein und danach diese Symptome nochmals; hat er den Tag nicht genannt, frag ihn, seit wann er wieder gesund ist. " +
+        "Ist es noch da, trag sie zuerst fuer heute ein und danach fuer diesen Tag."
+      );
+    }
+  }
+
   // Ein zweites Symptom am selben Tag ergaenzt das erste: der Upsert nimmt das
   // Tagesdetail als Ganzes, also erst das schon Eingetragene dazunehmen.
   let tagesDetail: TagesDetail | null = null;
@@ -457,11 +477,11 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
     if (symptomfrei) tagesDetail.symptomfrei = true;
     // Wann er es GESAGT hat, steht beim heutigen Tag, auch wenn er seit drei Tagen gesund ist:
     // daran haengt die Freigabe nach 48 Stunden (lib/krankheit.ts).
-    if (symptomfrei && date === todayIsoZurich()) tagesDetail.gesundGemeldetAm = new Date().toISOString();
+    if (symptomfrei && date === heute) tagesDetail.gesundGemeldetAm = new Date().toISOString();
     if (arztAbgeklaert) tagesDetail.arztAbgeklaert = true;
   }
 
-  const vorher = symptomfrei || arztAbgeklaert ? await ladeKrankheitsLage(userId, todayIsoZurich()) : null;
+  const vorher = symptomfrei || arztAbgeklaert ? await ladeKrankheitsLage(userId, heute) : null;
   await addManualHealthMetric(userId, {
     date,
     ...fields,
@@ -469,12 +489,15 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
     ...(morgenCheck ? { morgenCheck } : {}),
     ...(tagesDetail ? { tagesDetail } : {}),
   });
-  if (symptomfrei && date < todayIsoZurich()) {
-    const heute = todayIsoZurich();
-    const heutiges = (await leseManuellesTagesDetail(userId, heute)) ?? {};
-    // Steht fuer heute noch ein Symptom da, hat er sich nicht gesund gemeldet.
-    if (Object.keys(heutiges.symptome ?? {}).length === 0) {
-      await addManualHealthMetric(userId, { date: heute, tagesDetail: { ...heutiges, gesundGemeldetAm: new Date().toISOString() } });
+  if (symptomfrei && date < heute) {
+    // Wusste niemand von der Krankheit, war auch nichts gesperrt: dann bestaetigt er die 48 Stunden von
+    // damals. An heute gehaengt, finge der Wiedereinstieg einer laengst vergangenen Krankheit heute an.
+    const damals = shiftIsoDate(date, SYMPTOMFREI_TAGE);
+    const am = vorher?.zustand === "frei" && damals < heute ? damals : heute;
+    const jenes = (await leseManuellesTagesDetail(userId, am)) ?? {};
+    // Steht fuer diesen Tag noch ein Symptom da, hat er sich nicht gesund gemeldet.
+    if (Object.keys(jenes.symptome ?? {}).length === 0) {
+      await addManualHealthMetric(userId, { date: am, tagesDetail: { ...jenes, gesundGemeldetAm: new Date().toISOString() } });
     }
   }
   revalidatePath("/");
@@ -555,6 +578,11 @@ async function krankheitsFolge(
     saetze.push(
       `Erkaeltungszeichen oberhalb des Halses: leichtes Training ja, nichts Hartes${lage.offenSeit ? ", bis er 48 Stunden beschwerdefrei ist und das bestaetigt" : ", heute und morgen"}.`,
     );
+  }
+  // Von frueher erzaehlt und mit Ende: die Tage stehen in den Daten, gesperrt ist nichts mehr.
+  if (lage.lage === "keine" && e.namen.length > 0) {
+    if (lage.text) saetze.push(lage.text);
+    else if (!e.namen.some((n) => ARZT_SYMPTOME.has(n))) saetze.push("Das ist vorbei: am Plan aendert es nichts.");
   }
   if (lage.offenSeit && !e.symptomfrei) {
     saetze.push("Das bleibt offen, bis er sagt, dass er wieder gesund ist — dann traegst du symptomfrei ein. Frag morgen kurz nach, wenn er sich nicht meldet.");

@@ -214,7 +214,8 @@ export function naechsterQualitaetstag(
  */
 export function qualitaetsMeldungText(w: QualitaetsWaechter, naechster: { date: string; title: string } | null, datumLang: (iso: string) => string): string {
   const seit = `Seit ${w.tageOhne ?? QUALITAETS_WAECHTER_TAGE + 1} Tagen war keine Einheit an oder über deiner Schwelle dabei${w.letzterReiz ? ` (zuletzt am ${datumLang(w.letzterReiz)})` : ""}.`;
-  const warum = "Deine Werte sind unauffällig, also gehört wieder eine harte Einheit in die Woche.";
+  // «Der letzten Tage»: neben ihm kann der Langzeitwert auffallen (lib/langzeitBasis.ts), der misst Wochen.
+  const warum = "Deine Werte der letzten Tage sind unauffällig, also gehört wieder eine harte Einheit in die Woche.";
   const plan = naechster
     ? `Im Plan steht die nächste am ${datumLang(naechster.date)}: «${naechster.title}».`
     : "In den nächsten sieben Tagen steht im Plan keine. Sag mir, wann es dir passt, dann plane ich sie ein.";
