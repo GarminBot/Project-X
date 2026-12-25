@@ -1210,7 +1210,8 @@ async function postWorkoutZusatz(p: {
       indoor: istDrinnen(primary.type, primary.title),
     });
     const reh = renderRehydration(primary.durationMin, bedingung);
-    if (reh) zusatz.push(reh);
+    // Will er keine Trinkmengen lesen (R-136), bekommt der Schreiber auch keine.
+    if (reh && !profile.textVorlieben?.includes("trinkmengen")) zusatz.push(reh);
   } catch {
     // Ein nicht erreichbarer Wetterdienst darf die Nachricht nicht verhindern.
   }

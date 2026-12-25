@@ -21,8 +21,9 @@ import Link from "next/link";
 import { disconnectProviderAction, generateLinkCode } from "@/lib/actions";
 import { COACH_STIL_ANZEIGE, REPLY_LENGTH_ANZEIGE } from "@/lib/coachStil";
 import { ESSEN_HINWEISE_ANZEIGE } from "@/lib/essensvorschlag";
+import { TEXT_VORLIEBE_NAME, TEXT_VORLIEBEN } from "@/lib/textVorlieben";
 import { tonKlasse, type Lage } from "@/lib/briefingLage";
-import { AutoText, AutoWahl } from "@/components/profil/Auto";
+import { AutoMehrfach, AutoText, AutoWahl } from "@/components/profil/Auto";
 import { MorgenSchalter } from "@/components/profil/Schalter";
 import { STARTWERTE } from "@/lib/startwerte";
 
@@ -56,6 +57,7 @@ export default function CoachEinstellungen({
   coachStyle,
   replyLength,
   essenHinweise,
+  textVorlieben,
   methodologyPreference,
   morgenAktiv,
   morgenZeit,
@@ -78,6 +80,8 @@ export default function CoachEinstellungen({
   replyLength: string;
   /** Wann er Essen und Trinken von sich aus anspricht (lib/essensvorschlag.ts). */
   essenHinweise: string;
+  /** Was er in keinem Text lesen will (lib/textVorlieben.ts). */
+  textVorlieben: string[];
   methodologyPreference: string;
   morgenAktiv: boolean;
   morgenZeit: string;
@@ -223,6 +227,13 @@ export default function CoachEinstellungen({
             wert={replyLength}
             optionen={REPLY_LENGTH_ANZEIGE.map((l) => ({ id: l.id, name: l.name }))}
             hinweis="Gilt auch für die Nachrichten, die er von sich aus schickt. „Fass dich kürzer“ im Chat reicht ebenfalls."
+          />
+          <AutoMehrfach
+            feld="textVorlieben"
+            label={`Was ${coachName} nicht schreiben soll`}
+            optionen={TEXT_VORLIEBEN.map((v) => ({ id: v, name: TEXT_VORLIEBE_NAME[v] }))}
+            wert={textVorlieben}
+            hinweis="Gilt für Nachrichten, Plan und Essensplan. Fragst du selbst nach einer Trinkmenge, bekommst du eine Zahl."
           />
           <AutoText
             feld="methodologyPreference"

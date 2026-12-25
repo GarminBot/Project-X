@@ -84,14 +84,36 @@ const WERKZEUG_IN_CODE = CODE_ZEICHEN + WERKZEUG + String.raw`(?:\(\))?` + CODE_
  */
 const FELD_SCHLANGE = String.raw`(?:(?:avg|user|athlete|activity|planned|session|watch|gesamt|distance|duration|niederschlag)_[a-z0-9_]+|[a-z][a-z0-9]*(?:_[a-z0-9]+)*_(?:id|hr|km|min|sec|sek|at|type|typ|pace|watts|kg|pct|count|score|status|distance|duration|cadence|wahrscheinlichkeit))`;
 const FELD_KAMEL = String.raw`(?:(?:avg|user|athlete|activity|planned|session|watch|gesamt|distance|duration|started|niederschlag|resting)(?:[A-Z][a-z0-9]+)+|[a-z]{3,}(?:[A-Z][a-z0-9]+)*(?:Min|Km|Hr|Id|Typ|Type|Watts|Pct|Sek|Sec|Eligible))`;
-const FELD = String.raw`(?<![\w-])(?:${FELD_SCHLANGE}|${FELD_KAMEL})(?!\w)`;
+/**
+ * Felder und Werte der Werkzeuge ohne eine der Endungen oben (R-136, Pruefpunkt 32; 25.12.2026). Eine Liste und
+ * kein Muster fuer jeden Grossbuchstaben im Wort: «dieForm» und «zweiJacken» sind Tippfehler aus echten
+ * Nachrichten, und da darf kein Satz wegfallen. Vollstaendig haelt sie tests/ausgabeFilter.test.mjs: dort
+ * geht jeder Name aus den Schemas der Werkzeuge hindurch.
+ */
+const FELD_LISTE = (
+  "abUhr allDay allergienText alltagSchmerzfrei armPumpRpe armRpe arztAbgeklaert aufWunsch belastungstestSchmerzfrei birthDate birthYear bisUhr " +
+  "carbsPro100g cardioRpe clearFeedback cmjCm coachStyle customZones dauerGrenzen dauerGrenzenAufheben endDate endTime essenHinweise fahrtagVerfuegbarkeit " +
+  "fatPro100g festeRegeln festeRegelnAufheben fixFaelltAus fuerAlle garminAutoPush gripLinksPlus10 gripLinksPost gripLinksPre gripRechtsPlus10 gripRechtsPost " +
+  "gripRechtsPre gueltigBis harteErstNachmittagsAn harteErstNachmittagsAufheben heightCm hmAb hmAuf hoechsterPunktM hoursAgo hyroxDivision indexFingerCm " +
+  "jedeWoche kcalPro100g keinRuhetagAn keinRuhetagAufheben keineDoppelAn keineDoppelAufheben keineIntensitaetAn keineIntensitaetAufheben " +
+  "koerperkompositionGeklaertAm lthrRide lthrRun makroplanEntfernen makroplanVon menstrualFlow mentalRpe methodologyPreference morgenCheck morgenDanach " +
+  "morningBriefingEnabled morningBriefingLatest morningBriefingTime nachtsErlaubt neuerWertBestaetigt nieVormittagsAn nieVormittagsAufheben nurDiesen " +
+  "outcomeNote pauseWochen preferPowerTargets proteinG proteinPro100g replyLength schmerzBelastung schwelleBestaetigt secondarySports sleepHours " +
+  "sourcePriority sportartenFrei startTime streichreihenfolgeAufheben stressScore testProtokoll textVorlieben textVorliebenAufheben toDate toSlot " +
+  "trainingAgeYears trainingApproach trainingSkeleton trainingSkeletonAufheben trainingSkeletonEntfernen verbindungTrennen versatzProzent weeklyGoalHours " +
+  "weightKg wettkampfKalender wochenregelnAufheben selberTag tagDanach tagDavor z1Max z2Max z3Max z4Max " +
+  "20min_lauf 20min_rad 30min_lauf_letzte20 apple_health blood_pressure body_battery cleanup_date clear_course day_detail garmin_plan google_health " +
+  "health_connect hitze_kurz hitze_lang laktat_stufentest nutrition_log ohne_kochen profile_settings puls_brustgurt puls_handgelenk race_predictions " +
+  "rampentest_letzte_minute recent_activities resting_heart_rate strecke_auf_uhr strecke_suchen"
+).replaceAll(" ", "|");
+const FELD = String.raw`(?<![\w-])(?:${FELD_SCHLANGE}|${FELD_KAMEL}|${FELD_LISTE})(?!\w)`;
 const FELD_IN_CODE = CODE_ZEICHEN + `(${FELD})` + CODE_ZEICHEN;
 
-/** Das deutsche Wort zum Feld, ohne Unterstriche und klein geschrieben nachgeschlagen. */
-const FELD_WORT: Record<string, { wort: string; einheit?: string }> = {
-  avghr: { wort: "Ø-Puls", einheit: "bpm" },
-  maxhr: { wort: "Maximalpuls", einheit: "bpm" },
-  restinghr: { wort: "Ruhepuls", einheit: "bpm" },
+/** Das deutsche Wort zum Feld, ohne Unterstriche und klein geschrieben nachgeschlagen. `art`: der oder das, sonst die. */
+const FELD_WORT: Record<string, { wort: string; einheit?: string; art?: "m" | "n" }> = {
+  avghr: { wort: "Ø-Puls", einheit: "bpm", art: "m" },
+  maxhr: { wort: "Maximalpuls", einheit: "bpm", art: "m" },
+  restinghr: { wort: "Ruhepuls", einheit: "bpm", art: "m" },
   durationmin: { wort: "Dauer", einheit: "Min" },
   gesamtmin: { wort: "Gesamtdauer", einheit: "Min" },
   distancekm: { wort: "Distanz", einheit: "km" },
@@ -104,6 +126,47 @@ const FELD_WORT: Record<string, { wort: string; einheit?: string }> = {
   watcheligible: { wort: "für die Uhr geeignet" },
   sessiontyp: { wort: "Art der Einheit" },
   sessiontype: { wort: "Art der Einheit" },
+  arbeitmin: { wort: "Arbeitszeit", einheit: "Min" },
+  starttime: { wort: "Startzeit" },
+  endtime: { wort: "Endzeit" },
+  enddate: { wort: "Enddatum", art: "n" },
+  todate: { wort: "neues Datum", art: "n" },
+  hmauf: { wort: "Höhenmeter" },
+  hmab: { wort: "Höhenmeter bergab" },
+  lthrrun: { wort: "Schwellenpuls beim Laufen", einheit: "bpm", art: "m" },
+  lthrride: { wort: "Schwellenpuls auf dem Rad", einheit: "bpm", art: "m" },
+  ftpwatts: { wort: "FTP", einheit: "W" },
+  strydcpwatts: { wort: "Critical Power", einheit: "W" },
+  thresholdpaceminperkm: { wort: "Schwellentempo", art: "n" },
+  z1max: { wort: "Obergrenze Zone 1" },
+  z2max: { wort: "Obergrenze Zone 2" },
+  z3max: { wort: "Obergrenze Zone 3" },
+  z4max: { wort: "Obergrenze Zone 4" },
+  weightkg: { wort: "Gewicht", einheit: "kg", art: "n" },
+  heightcm: { wort: "Grösse", einheit: "cm" },
+  sleephours: { wort: "Schlaf", einheit: "h", art: "m" },
+  stressscore: { wort: "Stress", art: "m" },
+  weeklygoalhours: { wort: "Wochenziel", einheit: "h", art: "n" },
+  proteing: { wort: "Protein", einheit: "g", art: "n" },
+  gueltigbis: { wort: "gültig bis" },
+  makroplanvon: { wort: "Makroplan", art: "m" },
+  festeregeln: { wort: "feste Regeln" },
+  trainingskeleton: { wort: "feste Struktur" },
+  dauergrenzen: { wort: "Zeitgrenzen" },
+  keineintensitaetan: { wort: "Tage ohne harte Einheit" },
+  keinedoppelan: { wort: "Tage mit nur einer Einheit" },
+  nievormittagsan: { wort: "Tage ohne Training am Vormittag" },
+  keinruhetagan: { wort: "Tage ohne Ruhetag" },
+  replylength: { wort: "Länge meiner Nachrichten" },
+  essenhinweise: { wort: "Hinweise zum Essen" },
+  textvorlieben: { wort: "Vorlieben für meine Texte" },
+  applehealth: { wort: "Apple Health" },
+  healthconnect: { wort: "Health Connect" },
+  googlehealth: { wort: "Google Health" },
+  bodybattery: { wort: "Body Battery" },
+  laktatstufentest: { wort: "Laktat-Stufentest", art: "m" },
+  pulsbrustgurt: { wort: "Puls am Brustgurt", art: "m" },
+  pulshandgelenk: { wort: "Puls am Handgelenk", art: "m" },
 };
 const feldWort = (name: string) => FELD_WORT[name.replaceAll("_", "").toLowerCase()];
 
@@ -179,11 +242,21 @@ const EINHEIT = String.raw`\s*(?:%|°C?|(?:Min(?:uten)?|h|Std|Stunden|km|Kilomet
 const RE_FELD_ZAHL = new RegExp(String.raw`${FELD_IN_CODE}\s*[:=]\s*(\d+(?:[.,]\d+)?)(?![\d.,]*\d)(${EINHEIT})?`, "gu");
 /** "Deine avg_hr" → "Dein Ø-Puls": der Artikel richtet sich nach dem deutschen Wort. */
 const RE_FELD_ARTIKEL = new RegExp(String.raw`(?<!\p{L})(deine|dein|die|das)(?=\s+${FELD_IN_CODE})`, "giu");
-const ARTIKEL_DER: Record<string, string> = { deine: "dein", die: "der", das: "der" };
-const ARTIKEL_DIE: Record<string, string> = { dein: "deine", das: "die" };
+const ARTIKEL_ZU: Record<"m" | "n" | "w", Record<string, string>> = { m: { deine: "dein", die: "der", das: "der" }, n: { deine: "dein", die: "das" }, w: { dein: "deine", das: "die" } };
 const RE_FELD_WERT = new RegExp(String.raw`${FELD_IN_CODE}(\s*[:=]\s*${WERT})?`, "gu");
 /** Satzgrenze: nicht nach einer Abkuerzung und nicht vor einem kleinen Buchstaben. */
 const SATZGRENZE = /(?<=[.!?]["»“)*]{0,3})(?<!(?:z\.\s?B|d\.\s?h|ca|bzw|inkl|evtl|Nr|Std|usw|vgl|\d)\.)[ \t]+(?=[\p{Lu}"„«*(\uE010])|(?<=\n)/u;
+
+/** Lockere Einheiten heissen im Code z1z2, und so stand es im Plan: «45 Min lockerer Lauf z1z2». */
+const RE_Z1Z2 = /(?<![\w-])((?:in|im|ab|bis)\s+)?\x60?z1z2\x60?(?!\w)(?:-(?=\p{L}))?/giu;
+function ohneTypKennung(text: string): string {
+  return text.replace(RE_Z1Z2, (ganz: string, vorwort: string | undefined, stelle: number, alles: string) => {
+    if (ganz.endsWith("-")) return `${vorwort ?? ""}Zone-1–2-`;
+    const davor = alles.slice(0, stelle);
+    const frei = /[\p{L}\d)]\s+$/u.test(davor) && !/(?<!\p{L})(?:(?:[kr]?ein|d|dies|jed)(?:e[nrsm]?|as|ie)?|nur|Typ|Art|Zone|als|und|oder|mit|auf|aus|von|vom|zu|zur|für|statt|nach|sowie|heisst)\s+$/iu.test(davor);
+    return `${vorwort ?? (frei ? "in " : "")}Zone 1–2`;
+  });
+}
 
 /** `anfang`: der Text laeuft noch (ausgabeStrom). Dann nur, was am Schluss sicher so dasteht. */
 function ohneFeldNamen(text: string, anfang = false): string {
@@ -191,7 +264,7 @@ function ohneFeldNamen(text: string, anfang = false): string {
   let t = text
     .replace(RE_FELD_ARTIKEL, (artikel: string, _a: string, name: string) => {
       const w = feldWort(name);
-      const neu = w && (/puls$/i.test(w.wort) ? ARTIKEL_DER : ARTIKEL_DIE)[artikel.toLowerCase()];
+      const neu = w && ARTIKEL_ZU[w.art ?? "w"][artikel.toLowerCase()];
       return neu ? wieGross(artikel, neu) : artikel;
     })
     // "durationMin: 45" → "Dauer: 45 Min". Steht eine Einheit da, bleibt sie.
@@ -312,7 +385,7 @@ function bereinige(roh: string, anfang = false): { text: string; bereinigt: Stil
   schritt("dokumentverweis", ohneDokumentVerweise(text));
   schritt("werkzeug-reste", ohneWerkzeugReste(text).text);
   schritt("werkzeugname", mitSchutz(text, ohneWerkzeugNamen));
-  schritt("feldname", mitSchutz(text, (t) => ohneFeldNamen(t, anfang)));
+  schritt("feldname", mitSchutz(text, (t) => ohneFeldNamen(ohneTypKennung(t), anfang)));
   schritt("innenleben", mitSchutz(text, ohneInnenleben));
   return { text, bereinigt };
 }
@@ -392,6 +465,15 @@ export function notfassung(text: string, vorlage = ""): string {
   return /\p{L}{2,}[\s\S]*\p{L}{2,}/u.test(t) && !neuErzeugen(t, vorlage) ? t : "";
 }
 
+/**
+ * Ein Text, der gespeichert und spaeter gezeigt wird (Plan, Phase, Einschaetzung, Uhr). Hier schreibt niemand
+ * neu, also faellt ein hingeschriebener Aufruf weg (R-136, Pruefpunkt 32). Fremde Schrift bleibt: im Titel
+ * steht auch, was der Athlet selbst genannt hat.
+ */
+export function gespeicherterText(text: string): string {
+  return fuerAthleten(notfassung(text, text) || text);
+}
+
 /** Beides in einem: der bereinigte Text, die Gruende, und ob das Modell noch einmal ran muss. */
 export function pruefeAusgabe(text: string, vorlage = ""): AusgabeBefund {
   return { ...bereinige(text), neu: neuErzeugen(text, vorlage) };
@@ -414,7 +496,7 @@ function satzSchnitt(roh: string): number {
   return schnitt;
 }
 
-/** Derselbe Filter fuer einen Strom (Web-Chat): was hinausgeht, ist schon bereinigt. */
-export function ausgabeStrom(): ReturnType<typeof verweisFilter> {
-  return verweisFilter({ filter: fuerAthleten, teilFilter: (roh) => bereinige(roh, true).text, schnitt: satzSchnitt });
+/** Derselbe Filter fuer einen Strom (Web-Chat): was hinausgeht, ist schon bereinigt. `dazu`: seine Vorlieben (lib/gespraechsStand.ts). */
+export function ausgabeStrom(dazu: (text: string, laufend?: boolean) => string = (text) => text): ReturnType<typeof verweisFilter> {
+  return verweisFilter({ filter: (roh) => dazu(fuerAthleten(roh)), teilFilter: (roh) => dazu(bereinige(roh, true).text, true), schnitt: satzSchnitt });
 }

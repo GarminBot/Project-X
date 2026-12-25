@@ -37,6 +37,7 @@ import { sendMessage as sendTelegramMessage } from "./telegram";
 import { whatsappSendebereit } from "./messengerKanaele";
 import { sendeWhatsAppVonSichAus } from "./whatsappVersand";
 import { antwortZuerst } from "./antwortZuerst";
+import { durchsVorliebenTor } from "./gespraechsStand";
 
 export type AthletenMeldung = {
   /** Art der Meldung — der `kind` in sent_notifications. */
@@ -97,9 +98,10 @@ export async function meldeAthleten(userId: string, m: AthletenMeldung): Promise
   }
   if (!reserviert) return { status: "schon-gesendet", kanal: null, grund: `${m.kind} fuer ${m.dedupKey} lief bereits.` };
 
+  const text = await durchsVorliebenTor(userId, m.text);
   // Im Chat steht die Meldung in jedem Fall — das ist der Ort, an dem der
   // Athlet nachlesen kann, was der Coach ihm gesagt hat.
-  const inDenChat = () => addCoachMessage(userId, "assistant", m.text).catch((err) => console.error(`${etikett} Chat-Eintrag fehlgeschlagen:`, err));
+  const inDenChat = () => addCoachMessage(userId, "assistant", text).catch((err) => console.error(`${etikett} Chat-Eintrag fehlgeschlagen:`, err));
 
   let weg: Awaited<ReturnType<typeof meldungsweg>>;
   try {
@@ -115,7 +117,7 @@ export async function meldeAthleten(userId: string, m: AthletenMeldung): Promise
 
   if (weg.telegramChatId != null) {
     try {
-      await sendTelegramMessage(weg.telegramChatId, m.text);
+      await sendTelegramMessage(weg.telegramChatId, text);
       await inDenChat();
       await confirmNotification(userId, m.kind, m.dedupKey);
       return { status: "gesendet", kanal: "telegram", grund: "" };
@@ -131,7 +133,7 @@ export async function meldeAthleten(userId: string, m: AthletenMeldung): Promise
     try {
       // Nach 24 h Stille geht eine Vorlage mit dem Anfang raus; der Rest
       // kommt mit einem Tipp (lib/whatsappVersand.ts).
-      await sendeWhatsAppVonSichAus(userId, weg.whatsappTo, m.text);
+      await sendeWhatsAppVonSichAus(userId, weg.whatsappTo, text);
       await inDenChat();
       await confirmNotification(userId, m.kind, m.dedupKey);
       return { status: "gesendet", kanal: "whatsapp", grund: "" };

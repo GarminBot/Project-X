@@ -42,8 +42,7 @@ import {
   type WettkampfEckdaten,
 } from "@/db/schema";
 import { istWorkoutSlot } from "@/db/schema";
-import { fuerAthleten, pruefeAusgabe } from "./ausgabeFilter";
-import { ohneDokumentVerweise } from "./internesWissen";
+import { gespeicherterText, pruefeAusgabe } from "./ausgabeFilter";
 import { STRAVA_QUELLE, stravaAb } from "./stravaGrenze";
 import { nurAusfuehrung } from "./nurAusfuehrung";
 import { mitKontrolle } from "./fuehrendeVorgabe";
@@ -52,11 +51,12 @@ import { kadenzAlsGefuehl, nenntKadenz, schritteOhneKadenz, uhrNenntKadenz } fro
 import { kadenzLage, type KadenzLage } from "./messbar";
 import { sportFamilie } from "./sportFamilie";
 import { STARTWERTE } from "./startwerte";
-import type { Beschwerde, ErholungEintrag, FundamentEintrag, GarminRunde, GarminZonenMinuten, LangzeitEintrag, LastMassnahme, Leistungskurve, MorgenCheck, MxMessung, SportwechselEreignis, VerfuegbarkeitEintrag } from "@/db/schema";
+import type { Beschwerde, ErholungEintrag, FundamentEintrag, GarminRunde, GarminZonenMinuten, LangzeitEintrag, LastMassnahme, Leistungskurve, MorgenCheck, MxMessung, SportwechselEreignis, TextVorliebe, VerfuegbarkeitEintrag } from "@/db/schema";
 import type { ReizDatenZeile } from "./reiz";
 import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coachStil";
 import { loeseEssenHinweise, type EssenHinweise } from "./essensvorschlag";
+import { betrifftVorlieben, normalisiereVorlieben, ohneVorlieben } from "./textVorlieben";
 import type { AboZustand } from "./abo";
 import { BAND as PROGNOSE_BAND, type PrognoseKey, type PrognoseVerlaufStand } from "./prognoseVerlauf";
 import type { PrognoseLauf } from "./eigenePrognose";
@@ -212,6 +212,8 @@ export type AthleteProfile = {
   trainingApproach: TrainingApproach;
   /** Wann der Coach Essen und Trinken von sich aus anspricht (lib/essensvorschlag.ts). */
   essenHinweise: EssenHinweise;
+  /** Was er in keinem Text des Coachs lesen will (lib/textVorlieben.ts). */
+  textVorlieben: TextVorliebe[];
   morningBriefingEnabled: boolean;
   morningBriefingTime: string;
   /** Spaetester Zeitpunkt des Morgenberichts (HH:MM), null = Vorgabe (lib/engines/wake.ts). */
@@ -371,7 +373,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     planPhaseFocus: profile.planPhaseFocus,
     planPhaseWoche: profile.planPhaseWoche ?? null,
     planMacroOutlook: profile.planMacroOutlook ?? null,
-    nutritionTargets: profile.nutritionTargets ?? null,
+    nutritionTargets: zieleNachVorlieben(profile.nutritionTargets ?? null, normalisiereVorlieben(profile.textVorlieben)),
     lastBackgroundCheckAt: profile.lastBackgroundCheckAt ?? null,
     wakeState: profile.wakeState ?? null,
     role: profile.role ?? "user",
@@ -389,6 +391,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     replyLength: loeseReplyLength(profile.replyLength),
     trainingApproach: loeseTrainingApproach(profile.trainingApproach),
     essenHinweise: loeseEssenHinweise(profile.essenHinweise),
+    textVorlieben: normalisiereVorlieben(profile.textVorlieben),
     kiZweitmeinung: profile.kiZweitmeinung ?? null,
     essplanVersandtag: profile.essplanVersandtag ?? null,
     ernaehrungVorlieben: profile.ernaehrungVorlieben ?? null,
@@ -398,9 +401,19 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
 
 type RaceCandidateRow = { name: string; datum: string; endDatum: string; signal: string; sport: string | null; sicherheit: string };
 
+/** Die Begruendung der Ernaehrungsziele steht auf /ernaehrung und im Kontext: ohne das, was er nicht lesen will. */
+function zieleNachVorlieben(n: NutritionTargets | null, vorlieben: readonly TextVorliebe[]): NutritionTargets | null {
+  if (!n || vorlieben.length === 0) return n;
+  return {
+    ...n,
+    ...(typeof n.rationale === "string" ? { rationale: ohneVorlieben(n.rationale, vorlieben) } : {}),
+    ...(typeof n.day?.rationale === "string" ? { day: { ...n.day, rationale: ohneVorlieben(n.day.rationale, vorlieben) } } : {}),
+  };
+}
+
 /**
  * Phase, Vorschau und Ernaehrungs-Begruendung ohne Verweis auf die internen
- * Grundlagen (lib/internesWissen.ts) — Dashboard, /plan und /ernaehrung
+ * Grundlagen und ohne Namen aus dem Code (lib/ausgabeFilter.ts) — Dashboard, /plan und /ernaehrung
  * zeigen sie wortwoertlich. Felder, die nicht im Patch stehen, bleiben weg.
  */
 function profilTexteIntern<
@@ -412,18 +425,18 @@ function profilTexteIntern<
   },
 >(patch: P): P {
   const neu = { ...patch };
-  if (typeof neu.planPhaseLabel === "string") neu.planPhaseLabel = ohneDokumentVerweise(neu.planPhaseLabel);
-  if (typeof neu.planPhaseFocus === "string") neu.planPhaseFocus = ohneDokumentVerweise(neu.planPhaseFocus);
+  if (typeof neu.planPhaseLabel === "string") neu.planPhaseLabel = gespeicherterText(neu.planPhaseLabel);
+  if (typeof neu.planPhaseFocus === "string") neu.planPhaseFocus = gespeicherterText(neu.planPhaseFocus);
   if (Array.isArray(neu.planMacroOutlook)) {
-    neu.planMacroOutlook = neu.planMacroOutlook.map((w) => ({ ...w, label: ohneDokumentVerweise(w.label), focus: ohneDokumentVerweise(w.focus) }));
+    neu.planMacroOutlook = neu.planMacroOutlook.map((w) => ({ ...w, label: gespeicherterText(w.label), focus: gespeicherterText(w.focus) }));
   }
   const n = neu.nutritionTargets;
   if (n) {
     neu.nutritionTargets = {
       ...n,
-      ...(typeof n.rationale === "string" ? { rationale: ohneDokumentVerweise(n.rationale) } : {}),
+      ...(typeof n.rationale === "string" ? { rationale: gespeicherterText(n.rationale) } : {}),
       ...(n.day
-        ? { day: { ...n.day, rationale: ohneDokumentVerweise(n.day.rationale), trainingSummary: ohneDokumentVerweise(n.day.trainingSummary) } }
+        ? { day: { ...n.day, rationale: gespeicherterText(n.day.rationale), trainingSummary: gespeicherterText(n.day.trainingSummary) } }
         : {}),
     };
   }
@@ -455,6 +468,7 @@ export async function updateAthleteProfile(
     replyLength: ReplyLength;
     trainingApproach: TrainingApproach;
     essenHinweise: EssenHinweise;
+    textVorlieben: TextVorliebe[];
     morningBriefingEnabled: boolean;
     morningBriefingTime: string;
     morningBriefingLatest: string | null;
@@ -683,6 +697,7 @@ export async function updateAthleteProfile(
   if (!Object.values(werte).some((v) => v !== undefined)) return ergebnis;
 
   await db.update(athleteProfiles).set(werte).where(eq(athleteProfiles.userId, userId));
+  if (patch.textVorlieben?.length) await planNachTextVorlieben(userId, patch.textVorlieben);
   return ergebnis;
 }
 
@@ -1530,7 +1545,7 @@ export async function getCoachTurn(userId: string): Promise<CoachTurnLog | null>
 }
 
 export async function markActivityCoached(activityId: string, note: string) {
-  await db.update(activitiesTable).set({ coachNote: fuerAthleten(note) }).where(eq(activitiesTable.id, activityId));
+  await db.update(activitiesTable).set({ coachNote: gespeicherterText(note) }).where(eq(activitiesTable.id, activityId));
 }
 
 // Aktivitäten der letzten `days` Tage inklusive der bereits kommentierten —
@@ -4343,7 +4358,7 @@ type PlanWerte = {
 
 async function schreibeEinheit(userId: string, date: string, values: PlanWerte): Promise<void> {
   const mitgeschickt = values.detail;
-  values = planTexteIntern((await mitSichtbarerKadenz(userId, [values]))[0]);
+  values = planTexteIntern((await nachSeinenVorgaben(userId, [values]))[0]);
   const pinned = values.vereinbart === true;
   const slot = istWorkoutSlot(values.slot) ? values.slot : "ganztags";
   const watchPlan = values.watchPlan ?? null;
@@ -4518,7 +4533,7 @@ async function ladeKadenzLage(userId: string): Promise<KadenzLage> {
 
 /**
  * Eine Kadenz-Zahl steht nur da, wenn sie bei ihm ankommt, sonst das Gefuehl dazu (lib/kadenz.ts, R-150).
- * Vor `planTexteIntern`, an denselben drei Schreibwegen; gelesen wird nur, wenn ein Text eine Zahl nennt.
+ * Gelesen wird nur, wenn ein Text eine Zahl nennt.
  */
 async function mitSichtbarerKadenz<T extends { title: string; detail: string; watchPlan?: WatchPlan | null; kadenzGenannt?: boolean }>(userId: string, zeilen: readonly T[]): Promise<T[]> {
   const betroffen = (z: T) => !z.kadenzGenannt && (nenntKadenz(z.detail) || uhrNenntKadenz(z.watchPlan));
@@ -4538,9 +4553,46 @@ async function mitSichtbarerKadenz<T extends { title: string; detail: string; wa
   });
 }
 
+/** Ohne das, was er in keinem Text lesen will (lib/textVorlieben.ts, R-136). Gelesen wird nur, wenn etwas davon dasteht. */
+async function ohneSeineVorlieben<T extends { title: string; detail: string }>(userId: string, zeilen: readonly T[]): Promise<T[]> {
+  const betroffen = (z: T) => betrifftVorlieben(`${z.title}\n${z.detail}`);
+  if (!zeilen.some(betroffen)) return [...zeilen];
+  const vorlieben = await ladeTextVorlieben(userId).catch((err) => {
+    console.error(`Textvorlieben fuer ${userId} nicht ladbar, der Plantext bleibt:`, err);
+    return [];
+  });
+  return zeilen.map((z) => (betroffen(z) ? { ...z, title: ohneVorlieben(z.title, vorlieben), detail: ohneVorlieben(z.detail, vorlieben) } : z));
+}
+
+/** Was vom Athleten abhaengt, vor `planTexteIntern` und an allen drei Schreibwegen des Plans. */
+const nachSeinenVorgaben = async <T extends { title: string; detail: string; watchPlan?: WatchPlan | null; kadenzGenannt?: boolean }>(userId: string, zeilen: readonly T[]): Promise<T[]> =>
+  ohneSeineVorlieben(userId, await mitSichtbarerKadenz(userId, zeilen));
+
+/** Eine neue Vorliebe gilt auch fuer das, was schon geplant ist. Ein Fehler haelt die Einstellung nicht auf. */
+async function planNachTextVorlieben(userId: string, vorlieben: readonly TextVorliebe[]): Promise<void> {
+  try {
+    const zeilen = await db
+      .select({ id: plannedWorkouts.id, title: plannedWorkouts.title, detail: plannedWorkouts.detail })
+      .from(plannedWorkouts)
+      .where(and(eq(plannedWorkouts.userId, userId), gte(plannedWorkouts.date, todayIsoZurich())));
+    const neu = zeilen.flatMap((z) => {
+      const title = ohneVorlieben(z.title, vorlieben);
+      const detail = ohneVorlieben(z.detail, vorlieben);
+      return title === z.title && detail === z.detail ? [] : [{ id: z.id, title, detail }];
+    });
+    if (neu.length === 0) return;
+    await imPlanProtokoll(userId, { quelle: "athlet", grund: "Texte so, wie du sie lesen willst" }, async () => {
+      for (const { id, ...texte } of neu) await db.update(plannedWorkouts).set(texte).where(and(eq(plannedWorkouts.id, id), eq(plannedWorkouts.userId, userId)));
+    });
+  } catch (err) {
+    console.error(`Plantexte fuer ${userId} nicht an die neue Vorliebe angepasst:`, err);
+  }
+}
+
 /**
  * Titel, Beschreibung und Herkunftsnotiz einer Planzeile ohne Verweis auf die
- * internen Grundlagen (lib/internesWissen.ts). Sie gehen nicht nur auf /plan,
+ * internen Grundlagen und ohne Namen aus dem Code («Lauf z1z2», «arbeitMin null»
+ * standen so da, lib/ausgabeFilter.ts, R-136). Sie gehen nicht nur auf /plan,
  * sondern auch auf die Uhr, in den Kalender und in die Strava-Beschreibung —
  * deshalb hier beim Schreiben, an allen drei Schreibwegen.
  *
@@ -4552,9 +4604,9 @@ async function mitSichtbarerKadenz<T extends { title: string; detail: string; wa
 function planTexteIntern<T extends { title: string; detail: string; note?: string | null; watchPlan?: WatchPlan | null }>(w: T): T {
   return {
     ...w,
-    title: ohneTypKuerzel(ohneDokumentVerweise(w.title)),
-    detail: mitKontrolle({ title: w.title, detail: nurAusfuehrung(ohneDokumentVerweise(w.detail)), watchPlan: w.watchPlan }),
-    ...(typeof w.note === "string" ? { note: ohneDokumentVerweise(w.note) } : {}),
+    title: ohneTypKuerzel(gespeicherterText(w.title)),
+    detail: mitKontrolle({ title: w.title, detail: nurAusfuehrung(gespeicherterText(w.detail)), watchPlan: w.watchPlan }),
+    ...(typeof w.note === "string" ? { note: gespeicherterText(w.note) } : {}),
   };
 }
 
@@ -4585,7 +4637,7 @@ type NeueZeile = {
 };
 
 async function ersetzeZeilen(userId: string, neueZeilen: NeueZeile[], fromDate: string) {
-  const workouts = await mitSichtbarerKadenz(userId, neueZeilen);
+  const workouts = await nachSeinenVorgaben(userId, neueZeilen);
   // ── VEREINBARTE TAGE UEBERLEBEN ──────────────────────────────────────────
   //
   // Vorher loeschte diese Funktion ALLES ab fromDate (= heute) und schrieb den
@@ -4694,7 +4746,7 @@ export async function saeeStandardZeilen(
   if (einzufuegen.length === 0) return 0;
 
   // Der Standardrhythmus auf leeren Tagen: im Protokoll, aber keine Nachricht wert.
-  const saat = (await mitSichtbarerKadenz(userId, einzufuegen)).map(planTexteIntern);
+  const saat = (await nachSeinenVorgaben(userId, einzufuegen)).map(planTexteIntern);
   await imPlanProtokoll(userId, { quelle: "planer", grund: "Standardrhythmus auf freien Tagen" }, () => db.insert(plannedWorkouts).values(
     saat.map((w) => ({
       userId,
@@ -7094,6 +7146,12 @@ export async function ladeCoachAbsaetze(userId: string, seit: Date, woerter: str
   return zeilen.map((z) => z.content);
 }
 const COACH_ABSAETZE_NACHRICHTEN = 100;
+
+/** Nur dieses Feld: gebraucht am Schluss jeder Nachricht (lib/gespraechsStand.ts) und beim Schreiben des Plans. */
+export async function ladeTextVorlieben(userId: string): Promise<TextVorliebe[]> {
+  const [zeile] = await db.select({ v: athleteProfiles.textVorlieben }).from(athleteProfiles).where(eq(athleteProfiles.userId, userId)).limit(1);
+  return normalisiereVorlieben(zeile?.v);
+}
 
 /**
  * Kam nach diesem Zeitpunkt noch eine Nachricht — vom Coach ODER vom Athleten?

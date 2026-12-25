@@ -11,6 +11,8 @@ import { speichereSchwellenFormular } from "./schwellenFormular";
 import { istAdmin, requireExistingUser, requireUser } from "./auth";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach, laengeFuerStil } from "./coachStil";
 import { istEssenHinweise } from "./essensvorschlag";
+import { merkeTextVorliebe } from "./laengenWunsch";
+import { normalisiereVorlieben } from "./textVorlieben";
 import { istUhrzeit, normalisiereUhrzeit } from "./tagesbloecke";
 import { zeitzoneOderZurich } from "./time";
 import { fehlerText } from "./fehlerText";
@@ -191,6 +193,7 @@ export type ProfilFeld =
   | "coachStyle"
   | "replyLength"
   | "essenHinweise"
+  | "textVorlieben"
   | "trainingApproach"
   | "birthDate"
   | "heightCm"
@@ -307,6 +310,9 @@ export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Pr
       if (!istEssenHinweise(text)) return { ok: false, text: "Unbekannte Auswahl." };
       await updateAthleteProfile(user.sub, { essenHinweise: text });
       break;
+    case "textVorlieben":
+      await updateAthleteProfile(user.sub, { textVorlieben: normalisiereVorlieben(wert) });
+      break;
     case "trainingApproach":
       await updateAthleteProfile(user.sub, { trainingApproach: loeseTrainingApproach(text) });
       break;
@@ -391,6 +397,7 @@ export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Pr
       break;
     case "preferences":
       await updateAthleteProfile(user.sub, { preferences: text });
+      await merkeTextVorliebe(user.sub, text);
       break;
 
     // Die Anweisungen sind die konkreteste Vorgabe, die der Athlet geben
@@ -400,6 +407,7 @@ export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Pr
       const alt = await getAthleteProfile(user.sub).catch(() => null);
       if ((alt?.methodologyPreference ?? "") === text) return { ok: true };
       await updateAthleteProfile(user.sub, { methodologyPreference: text });
+      await merkeTextVorliebe(user.sub, text);
       deferPlanRegeneration(user.sub, "Anweisungen an den Coach geändert", false);
       break;
     }
@@ -895,6 +903,7 @@ export async function submitAthleteKnowledgeAction(formData: FormData) {
   const pastedText = formData.get("trainingHistoryText")?.toString().trim() ?? "";
   if (pastedText) {
     await addMemoryEntry(user.sub, pastedText, "manual");
+    await merkeTextVorliebe(user.sub, pastedText);
     // Nennt der Text eine feste Wochenstruktur ("Mo und Fr Ruhetag", "Di-Do
     // keine Doppeleinheit"), gehoert sie ins Skelett — VOR der Neuplanung
     // unten, damit die sie schon sieht. Ohne das war es bei Noe am 26.10.

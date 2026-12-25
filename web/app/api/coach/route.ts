@@ -48,7 +48,8 @@ import { planWarumText } from "@/lib/planWarum";
 import { angebotUnerledigt, fadenStandAus, gespraechsFaden, renderFaden } from "@/lib/engines/gespraechsFaden";
 import { gesperrteThemen } from "@/lib/engines/frageTor";
 import { schonGegeben } from "@/lib/engines/hinweise";
-import { durchsFrageTor, durchsHinweisTor } from "@/lib/gespraechsStand";
+import { durchsFrageTor, durchsHinweisTor, durchsVorliebenTor, vorliebenFilter } from "@/lib/gespraechsStand";
+import { ohneVorlieben } from "@/lib/textVorlieben";
 import { mehrereZustandsfragen } from "@/lib/engines/fragen";
 import { nichtNachgesehen } from "@/lib/engines/nachsehen";
 import { ohneAussagen, richtigstellung } from "@/lib/engines/aussagen";
@@ -93,7 +94,7 @@ import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import { istZeitueberschreitung } from "@/lib/llm/rueckfall";
 import { ladeMahlzeitenFenster } from "@/lib/mahlzeitenFenster";
 import { beantworteBewertung } from "@/lib/bewertungAntwort";
-import { merkeLaengenWunsch } from "@/lib/laengenWunsch";
+import { merkeLaengenWunsch, merkeTextVorliebe } from "@/lib/laengenWunsch";
 import { merkeNachtMeldung } from "@/lib/nachtMeldung";
 import { beantworteFahrtagFrage } from "@/lib/fahrtagAntwort";
 import { beantworteEssplanFrage } from "@/lib/essplanFrageAntwort";
@@ -246,6 +247,7 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
 
   // «Fass dich kürzer» gilt schon fuer diese Antwort: gespeichert, bevor das Profil geladen wird.
   if (lastUserMessage) await merkeLaengenWunsch(user.sub, lastUserMessage.content);
+  if (lastUserMessage) await merkeTextVorliebe(user.sub, lastUserMessage.content);
   // «Uhr nicht getragen»: ab dieser Antwort nennt niemand mehr Werte der letzten Nacht (R-143).
   if (lastUserMessage) await merkeNachtMeldung(user.sub, lastUserMessage.content);
 
@@ -327,6 +329,7 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
       dateiMeldungen.push(`⚠️ **${pdf.name}** konnte ich nicht lesen: ${result.error}`);
     }
   }
+  for (const [i, m] of dateiMeldungen.entries()) dateiMeldungen[i] = await durchsVorliebenTor(user.sub, m);
   // FRÜHER wurde hier nach jedem erfolgreichen PDF-Upload automatisch
   // coachIntroCompleted=true gesetzt (Logik aus der Formular-Ära, als der
   // PDF-Upload das Kennenlernen WAR). Das Flag setzt heute ausschliesslich
@@ -909,6 +912,8 @@ ${ernaehrungOut.text}</jetzt>` },
             rundenText = (await durchsFrageTor(user.sub, rundenText, { aktuell: lastUserMessage?.content ?? "" })).text;
             // Und der Hinweis, den er diese Woche schon hatte, ohne dass er davon schreibt (R-151) — siehe lib/chatbot.ts.
             rundenText = (await durchsHinweisTor(user.sub, rundenText, { aktuell: lastUserMessage?.content ?? "", werkzeuge: turnLog.tools })).text;
+            // Zuletzt, was er in keinem Text lesen will (R-136).
+            rundenText = await durchsVorliebenTor(user.sub, rundenText, { aktuell: athletenText });
             uebernehmen(controller);
             toolsPending = false;
             break;
@@ -922,7 +927,7 @@ ${ernaehrungOut.text}</jetzt>` },
           rundenText = "";
           if (!statusGezeigt) {
             statusGezeigt = true;
-            controller.enqueue(encoder.encode("⏳ Einen Moment …\n\n"));
+            controller.enqueue(encoder.encode(ohneVorlieben("⏳ Einen Moment …\n\n", profile.textVorlieben)));
           }
 
           const toolResults = await Promise.all(
@@ -955,7 +960,7 @@ ${ernaehrungOut.text}</jetzt>` },
         // Werkzeug: die Antwort von vorher — siehe denselben Block in
         // lib/chatbot.ts.
         if (nachgefasst && !fullReply.trim() && turnLog.tools.length === werkzeugeBeimHinweis && vorNachfassen.trim()) {
-          rundenText = vorNachfassen;
+          rundenText = await durchsVorliebenTor(user.sub, vorNachfassen, { aktuell: athletenText });
           uebernehmen(controller);
           turnLog.nachfassUnveraendert = true;
           toolLoopFailed = false;
@@ -976,8 +981,9 @@ ${ernaehrungOut.text}</jetzt>` },
           zaehleAufruf(turnLog);
           // Gestreamt wird Satz fuer Satz — der Filter haelt den laufenden
           // zurueck, bis klar ist, ob darin ein Verweis auf die internen
-          // Grundlagen oder ein Name aus dem Code steht (lib/ausgabeFilter.ts).
-          const strom = ausgabeStrom();
+          // Grundlagen oder ein Name aus dem Code steht (lib/ausgabeFilter.ts), oder
+          // etwas, das er nicht lesen will (lib/textVorlieben.ts).
+          const strom = ausgabeStrom(await vorliebenFilter(user.sub, { aktuell: athletenText }));
           const fallbackFinal = await chatAufruf({
             model: routing.model,
         herkunft: routing.entscheidung.herkunft,
@@ -1022,7 +1028,7 @@ ${ernaehrungOut.text}</jetzt>` },
         } else if (toolsPending || !fullReply.trim()) {
           turnLog.closingUsed = true;
           // Wie beim Rueckfall oben: Satz fuer Satz, mit Rueckhalt am Ende.
-          const strom = ausgabeStrom();
+          const strom = ausgabeStrom(await vorliebenFilter(user.sub, { aktuell: athletenText }));
           let abschlussNachHinweis = "";
           // ABSCHLUSS OHNE TOOLS: nutzte das Modell in JEDER erlaubten Runde
           // ein Werkzeug, endete die Schleife, ohne je nach der Antwort an den
@@ -1105,7 +1111,7 @@ ${ernaehrungOut.text}</jetzt>` },
         // ehrlich, dass es schiefging, statt Erfolg vorzutäuschen.
         // Rueckfall und Abschluss sind gestreamt und lassen sich nicht zuruecknehmen;
         // gespeichert wird trotzdem nur, was lesbar ist (R-154).
-        fullReply = notfassung(fullReply, athletenText);
+        fullReply = await durchsVorliebenTor(user.sub, notfassung(fullReply, athletenText), { aktuell: athletenText });
         // Behauptet einer dieser zwei Aufrufe etwas Falsches ueber den Athleten (R-146, R-153), steht der Satz
         // schon auf dem Bildschirm. Statt ihn still aus dem Verlauf zu nehmen, folgt die Richtigstellung.
         // Steht ein Wert seiner Uhr darin, sagt derselbe Nachsatz wie sonst, was er ist und dass fuer den Plan
@@ -1147,7 +1153,7 @@ ${ernaehrungOut.text}</jetzt>` },
         turnLog.error = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
         turnLog.replyChars = fullReply.length;
         try {
-          await addCoachMessage(user.sub, "assistant", (vorspann + (fullReply.trim() || text.trim())).trim());
+          await addCoachMessage(user.sub, "assistant", await durchsVorliebenTor(user.sub, (vorspann + (fullReply.trim() || text.trim())).trim(), { aktuell: athletenText }));
         } catch (saveErr) {
           console.error("Coach-Antwort konnte nach Fehler nicht gespeichert werden:", saveErr);
         }

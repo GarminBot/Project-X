@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { ausgabeStrom, fuerAthleten, neuErzeugen, neuErzeugenHinweis, notfassung, pruefeAusgabe } = await import("../lib/ausgabeFilter.ts");
+const { ausgabeStrom, fuerAthleten, gespeicherterText, neuErzeugen, neuErzeugenHinweis, notfassung, pruefeAusgabe } = await import("../lib/ausgabeFilter.ts");
 const { COACH_TOOLS } = await import("../lib/coachTools.ts");
 const { telegramFassung } = await import("../lib/telegramTasten.ts");
 const { whatsappFassung } = await import("../lib/whatsappFassung.ts");
@@ -29,8 +29,21 @@ const FAELLE = [
   ["Die Woche hat gesamt_min = 320 und distance_km: 42.5 km.", "Die Woche hat Gesamtdauer: 320 Min und Distanz: 42.5 km."],
   ["Die niederschlag_wahrscheinlichkeit: 80 % spricht für drinnen.", "Die Regenwahrscheinlichkeit: 80 % spricht für drinnen."],
   ["Die Einheit ist watchEligible und liegt morgen auf der Uhr.", "Die Einheit ist für die Uhr geeignet und liegt morgen auf der Uhr."],
+  ["Dein weightKg: 72 ist gespeichert.", "Dein Gewicht: 72 kg ist gespeichert."],
+  ["Die weeklyGoalHours: 8 sind notiert.", "Das Wochenziel: 8 h sind notiert."],
+  ["Deine lthrRun: 171 gilt ab heute.", "Dein Schwellenpuls beim Laufen: 171 bpm gilt ab heute."],
+  ["Die Einheit bleibt locker, arbeitMin: 0.", "Die Einheit bleibt locker, Arbeitszeit: 0 Min."],
+  ["Die Nacht kommt aus apple_health, 7 h 20.", "Die Nacht kommt aus Apple Health, 7 h 20."],
+  // Lockere Einheiten heissen im Code z1z2 (13 echte Nachrichten und 2 Plantexte bis 25.12.2026)
+  ["Ca. 30 Min lockerer Lauf z1z2, komplett im Gesprächstempo.", "Ca. 30 Min lockerer Lauf in Zone 1–2, komplett im Gesprächstempo."],
+  ["Bleib heute in z1z2, 40 Min.", "Bleib heute in Zone 1–2, 40 Min."],
+  ["Am Dienstag liegt eine z1z2-Einheit.", "Am Dienstag liegt eine Zone-1–2-Einheit."],
+  ["Sie ist als z1z2 eingetragen, 45 Min.", "Sie ist als Zone 1–2 eingetragen, 45 Min."],
+  ["Lockerer Lauf (z1z2)", "Lockerer Lauf (Zone 1–2)"],
   // … und ohne: Klammer oder Satz
   ["Der Lauf ist gespeichert (user_id 3f2a).", "Der Lauf ist gespeichert."],
+  ["Der Wert steht jetzt im Profil (neuerWertBestaetigt: true).", "Der Wert steht jetzt im Profil."],
+  ["Dafür brauche ich schwelleBestaetigt: true von dir. Passt dir 250 Watt?", "Passt dir 250 Watt?"],
   ["Der Lauf steht am Donnerstag. Die Zuordnung läuft über activity_id. Schlaf gut!", "Der Lauf steht am Donnerstag. Schlaf gut!"],
   ["Ich habe die 45 Minuten unter athlete_id abgelegt.", "Ich habe die 45 Minuten unter abgelegt."],
   // Innenleben
@@ -66,6 +79,34 @@ test("jeder Werkzeugname des Coachs wird erkannt", () => {
   }
 });
 
+/** Jeder Name aus einem Eingabeschema und jeder feste Wert, der im Text wie Code aussieht. */
+function namenAusSchemas() {
+  const namen = new Set();
+  const gehe = (s) => {
+    if (!s || typeof s !== "object") return;
+    for (const [name, wert] of Object.entries(s.properties ?? {})) {
+      namen.add(name);
+      gehe(wert);
+    }
+    for (const w of s.enum ?? []) if (typeof w === "string") namen.add(w);
+    for (const unter of [s.items, ...(s.anyOf ?? []), ...(s.oneOf ?? []), ...(s.allOf ?? [])]) gehe(unter);
+  };
+  for (const t of COACH_TOOLS) gehe(t.input_schema);
+  // Ein Grossbuchstabe im Wort oder ein Unterstrich. Zwei Werte sind Woerter, die ein Athlet kennt.
+  return [...namen].filter((n) => /^[a-z0-9][a-z0-9]*(?:[A-Z_])/.test(n) || n === "z1z2").filter((n) => n !== "vo2max");
+}
+
+test("jedes Feld und jeder feste Wert der Werkzeuge wird erkannt (Pruefpunkt 32)", () => {
+  const namen = namenAusSchemas();
+  assert.ok(namen.length > 140, `nur ${namen.length} Namen gelesen`);
+  for (const n of ["makroplanVon", "keineDoppelAn", "abUhr", "puls_brustgurt", "z1z2"]) assert.ok(namen.includes(n), `${n} fehlt in der Probe`);
+  for (const n of namen) {
+    const raus = fuerAthleten(`Ich habe ${n} gesetzt, der Lauf steht am Donnerstag um 18 Uhr.`);
+    assert.ok(!raus.includes(n), `Neuer Name? In FELD_LISTE (lib/ausgabeFilter.ts) aufnehmen: ${raus}`);
+    assert.match(raus, /^Ich habe .*gesetzt, der Lauf steht am Donnerstag um 18 Uhr\.$/);
+  }
+});
+
 test("die Bezeichner aus der Produktion kommen in keinem Satzbau durch", () => {
   const namen = "edit_planned_workouts avg_hr user_id durationMin get_weather gesamt_min distance_km watchEligible watchSport niederschlag_wahrscheinlichkeit started_at".split(" ");
   const rahmen = [(n) => `Alles klar, ${n} passt.`, (n) => `${n}: 45`, (n) => `Der Lauf steht (${n}: true, 45 Min).`, (n) => `- **${n}** ist gesetzt\n- Lauf am Dienstag`, (n) => n];
@@ -89,6 +130,10 @@ test("normale Saetze bleiben byte-gleich", () => {
     "Das ist aus dem Kontext gerissen, im Kontext deiner Saison passt es.",
     "Wichtig ist der Wert nur im Kontext.",
     "TrainingPeaks, VO2max, iPhone, MyFitnessPal, MyWhoosh, eBike und maxHF 188 sind okay.",
+    // Fehlende Leerzeichen aus echten Nachrichten: kein Name aus dem Code, und kein Satz faellt weg.
+    "Noch nicht erhöhen, dieForm ist nicht so weit. Heute normal essen, keineExtra-Ration nötig.",
+    "Nimm das Getränk mit, nicht zweiJacken. Und dass deinSeasonsziel flach liegt, bleibt so.",
+    "Locker heisst Z1-Z2, also Zone 1 bis 2, und die Stunden bis Uhr 18 zählen für alle.",
     "Schau hier: https://app.sniixx.com/plan?user_id=3&avg_hr=1 und www.beispiel.ch/get_weather.",
     "Schreib an avg_hr.test@beispiel.ch, dein Code ist CHLAUS_10.",
     "Folge @get_weather_ch und #watchSport_2026, dein Zwift-Name ist max_muster.",
@@ -156,6 +201,19 @@ test("bleibt es auch beim zweiten Mal verdorben, geht der lesbare Rest hinaus �
   assert.equal(notfassung("Der Lauf in Київ ist 好 notiert.", "Київ"), "Der Lauf in Київ ist notiert.");
 });
 
+test("ein gespeicherter Text verliert einen hingeschriebenen Aufruf, sonst nichts", () => {
+  assert.equal(
+    gespeicherterText('45 Min locker laufen. edit_planned_workouts({"date": "2030-01-08"}) Kadenz 170–180.'),
+    "45 Min locker laufen. Kadenz 170–180.",
+  );
+  assert.equal(gespeicherterText('30 Min locker z1z2.\n\n```json\n{"steps":[{"kind":"single"}]}\n```'), "30 Min locker in Zone 1–2.");
+  // Was der Athlet selbst genannt hat, bleibt: hier gibt es keine zweite Antwort.
+  assert.equal(gespeicherterText("Lauf mit Оля um den See"), "Lauf mit Оля um den See");
+  // Bliebe nichts uebrig, steht lieber der alte Text da als ein leerer Titel.
+  assert.match(gespeicherterText('get_weather({"ort": "Bern"})'), /\p{L}{3,}/u);
+  for (const t of ["", "45 Min locker, Puls unter 140.", "3 × 10 Min (2 Min Trab) bei 4:30/km\nDann auslaufen."]) assert.equal(gespeicherterText(t), t);
+});
+
 test("der Strom liefert stueckweise dasselbe wie am Stueck und zeigt nie einen Namen", () => {
   const texte = [...FAELLE.map(([v]) => `Guten Morgen! ${v} Bis später.`), "Erster Satz. Laut get_weather 4 Grad.\n\n[[antworten: Passt | Lieber später]]"];
   for (const text of texte) {
@@ -164,7 +222,7 @@ test("der Strom liefert stueckweise dasselbe wie am Stueck und zeigt nie einen N
       let raus = "";
       for (let i = 0; i < text.length; i += groesse) {
         raus += f.schreib(text.slice(i, i + groesse));
-        assert.doesNotMatch(raus, /[a-z]_[a-z]|durationMin|watchE|Werkzeug|Kontext|R-5/, `Zwischenstand (${groesse}): ${raus}`);
+        assert.doesNotMatch(raus, /[a-z]_[a-z]|durationMin|watchE|Werkzeug|Kontext|R-5|z1z2|weightKg|arbeitMin|weekly|lthr|Bestaetigt/, `Zwischenstand (${groesse}): ${raus}`);
       }
       raus += f.ende();
       assert.equal(raus, fuerAthleten(text), `Stueckgroesse ${groesse}`);

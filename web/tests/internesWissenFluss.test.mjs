@@ -108,6 +108,34 @@ test("Profil: Phase, Vorschau und Ernaehrungs-Begruendung", async () => {
   assert.equal(p.nutritionTargets.day.carbs, 320);
 });
 
+test("kein Name aus dem Code im Plan, im Profil und in der Notiz (Pruefpunkt 32)", async () => {
+  const id = await konto();
+  // «Lauf z1z2» und «arbeitMin null» standen so in echten Planzeilen (25.12.2026).
+  await repo.setPlannedWorkout(id, "2030-02-04", { day: "Mo", title: "Lockerer Lauf z1z2", detail: "30 Min locker z1z2, Puls unter 140.", note: "vom Coach gesetzt (sessionTyp: z1z2)" });
+  await repo.replacePlannedWorkouts(id, [{ date: "2030-02-05", day: "Di", title: "Lockerer Lauf", detail: "40 Min locker, arbeitMin: 0. Puls unter 140.", note: "automatische Planpflege" }], "2030-02-05");
+  await repo.saeeStandardZeilen(id, [{ date: "2030-02-06", day: "Mi", title: "Rad locker", detail: '60 Min locker. push_workout_to_watch({"date": "2030-02-06"}) Puls unter 130.' }]);
+  await repo.updateAthleteProfile(id, {
+    planPhaseLabel: "Grundlage z1z2",
+    planPhaseFocus: "Viel Zeit in z1z2, weeklyGoalHours: 6",
+    planMacroOutlook: [{ weekOffset: 1, label: "Woche 2", focus: "Zwei lockere Läufe z1z2." }],
+    nutritionTargets: { calories: 2400, rationale: "Gerechnet mit weightKg: 72.", day: { date: "2030-02-04", calories: 2600, carbs: 320, protein: 120, fat: 70, trainingSummary: "Lauf z1z2, durationMin: 45", rationale: "Lockerer Tag z1z2.", trainingKey: "x" } },
+  });
+  const zeilen = await db.select().from(plannedWorkouts).where(eq(plannedWorkouts.userId, id));
+  const nach = Object.fromEntries(zeilen.map((z) => [z.date, z]));
+  assert.equal(nach["2030-02-04"].title, "Lockerer Lauf in Zone 1–2");
+  assert.equal(nach["2030-02-04"].detail, "30 Min locker in Zone 1–2, Puls unter 140.");
+  assert.doesNotMatch(nach["2030-02-04"].note, /z1z2|sessionTyp/);
+  assert.equal(nach["2030-02-05"].detail, "40 Min locker, Arbeitszeit: 0 Min. Puls unter 140.");
+  assert.equal(nach["2030-02-06"].detail, "60 Min locker. Puls unter 130.");
+  const [p] = await db.select().from(athleteProfiles).where(eq(athleteProfiles.userId, id));
+  assert.equal(p.planPhaseLabel, "Grundlage in Zone 1–2");
+  assert.equal(p.planPhaseFocus, "Viel Zeit in Zone 1–2, Wochenziel: 6 h");
+  assert.equal(p.planMacroOutlook[0].focus, "Zwei lockere Läufe in Zone 1–2.");
+  assert.equal(p.nutritionTargets.rationale, "Gerechnet mit Gewicht: 72 kg.");
+  assert.equal(p.nutritionTargets.day.trainingSummary, "Lauf in Zone 1–2, Dauer: 45 Min");
+  assert.equal(p.nutritionTargets.day.rationale, "Lockerer Tag in Zone 1–2.");
+});
+
 test("Notiz zur Aktivitaet", async () => {
   const id = await konto();
   const [a] = await db

@@ -48,6 +48,7 @@ import { aehnlicheEintraege } from "./engines/merkPruefung";
 import { regelArt, schonAlsRegel } from "./engines/regelErkennung";
 import { flach, gemeinsameThemen, themen } from "./engines/themen";
 import { istIsoTag } from "./freischaltung";
+import { merkeTextVorliebe } from "./laengenWunsch";
 import { nenntTrainer } from "./planVorgabe";
 import {
   MEMO_SOURCE,
@@ -65,6 +66,7 @@ import {
   type MemoryEntry,
 } from "./repo";
 import { ortszeitZuDate } from "./scheduleTool";
+import { TEXT_VORLIEBE_NAME } from "./textVorlieben";
 import { todayIsoZurich, zeitzoneOderZurich } from "./time";
 
 export type MemoryToolInput = {
@@ -509,6 +511,11 @@ export async function executeMemoryTool(userId: string, input: MemoryToolInput, 
           "\nGilt einer davon mit dem Neuen nicht mehr, ruf 'add' jetzt nochmals auf, mit demselben content und seiner id in 'ersetzt'. Gelten sie daneben weiter, lass sie stehen.",
       );
     }
+  }
+  // Ein Wunsch an die Texte wirkt nur als Einstellung (R-136). Mit einem Ende ist er keine.
+  const vorlieben = ende ? [] : await merkeTextVorliebe(userId, content);
+  if (vorlieben.length > 0) {
+    teile.push(`Dazu als feste Einstellung gesetzt: ${vorlieben.map((v) => TEXT_VORLIEBE_NAME[v]).join(", ")} kommen in deinen Texten nicht mehr vor. Der Code hält das ein, er kann es auf /coach ändern.`);
   }
   const art = regelArt(content);
   if (art === "festeRegeln" && !schonAlsRegel(content, (await getAthleteProfile(userId)).trainingSkeleton?.festeRegeln)) {

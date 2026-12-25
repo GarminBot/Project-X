@@ -202,6 +202,8 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // lib/essensvorschlag.ts; der Default ist das Verhalten vom 30.10., damit
   // kein bestehendes Konto etwas merkt (tests/essenHinweise.test.mjs).
   essenHinweise: text("essen_hinweise").notNull().default("zaehlt"),
+  /** Was er in keinem Text des Coachs lesen will: Trinkmengen, Emojis (R-136, lib/textVorlieben.ts). */
+  textVorlieben: jsonb("text_vorlieben").$type<TextVorliebe[]>(),
   // Wirkt noch nirgends: die Verdrahtung ist Phase 5 und bewusst die letzte,
   // weil sie als einzige der drei Achsen die Trainingswissenschaft beruehrt.
   // Sie verschiebt dann nur die Position INNERHALB der Baender, die das
@@ -1505,6 +1507,9 @@ export type LastMassnahme = {
   /** Was am Plan geaendert wurde, in Worten — auch, dass nichts zu aendern war. */
   was: string;
 };
+
+/** Eine Vorliebe fuer die Texte des Coachs (athlete_profiles.text_vorlieben, lib/textVorlieben.ts). */
+export type TextVorliebe = "trinkmengen" | "emojis";
 
 /** Ein Vier-Wochen-Schnitt gegen den besten des letzten halben Jahres (lib/langzeitBasis.ts). */
 export type LangzeitWert = { jetzt: number; basis: number };

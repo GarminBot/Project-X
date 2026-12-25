@@ -40,6 +40,7 @@ import { audioFormatAus, bildTypFuer, dokumentArt, SPRACH_MARKER } from "./teleg
 import { MAX_AUDIO_BYTES, sprachFehlerText, transkribiere } from "./transkription";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { verarbeiteGpxAnhang } from "./gpxAnhang";
+import { durchsVorliebenTor } from "./gespraechsStand";
 import { morgenNotiert } from "./telegramTasten";
 import { rpeBestaetigung } from "./rpeSkala";
 import { MORGEN_KARTE, morgenKarteOffen } from "./morgenCheck";
@@ -351,7 +352,7 @@ async function handleDokument(userId: string, from: string, messageId: string, d
       const { daten } = await ladeMedium(doc.id, MAX_DOKUMENT_BYTES);
       if (art === "gpx") {
         const ergebnis = await verarbeiteGpxAnhang(userId, name, daten.toString("utf8"), caption);
-        await sendWhatsAppMessage(from, (ergebnis.ok ? "🗺️ " : "") + ergebnis.text);
+        await sendWhatsAppMessage(from, await durchsVorliebenTor(userId, (ergebnis.ok ? "🗺️ " : "") + ergebnis.text));
         return;
       }
       const ergebnis = await extractTrainingHistoryFromPdf(daten.toString("base64"), userId);
@@ -362,7 +363,7 @@ async function handleDokument(userId: string, from: string, messageId: string, d
       await addMemoryEntry(userId, `${name}:\n${ergebnis.summary}`, `pdf:${name}`);
       // Die Bestaetigung zuerst und fuer sich — sie haengt damit an nichts,
       // was beim folgenden Coach-Aufruf noch schiefgehen kann.
-      await sendWhatsAppMessage(from, `📄 ${name} gelesen — ${ergebnis.summary.length} Zeichen liegen jetzt dauerhaft in meinem Gedaechtnis.`);
+      await sendWhatsAppMessage(from, await durchsVorliebenTor(userId, `📄 ${name} gelesen — ${ergebnis.summary.length} Zeichen liegen jetzt dauerhaft in meinem Gedaechtnis.`));
       const reply = await askCoach(userId, caption.trim() || `(Ich habe dir "${name}" geschickt — es steht jetzt in deinem Gedaechtnis.)`);
       await sendWhatsAppMessage(from, reply);
     });

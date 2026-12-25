@@ -17,7 +17,7 @@ import { datumImJahr, pruefeGeburtsdatum } from "./geburtstag";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import { addMemoryEntry, getAllCalendars, getAthleteProfile, getConnection, getMemoryEntries, getPlannedWorkouts, setCalendarAccess, setGarminAutoPush, updateAthleteProfile, updateUserName, vergleichswert } from "./repo";
 import { SOURCE_BY_PROVIDER, trenneVerbindung } from "./verbindungTrennen";
-import { WOCHENTAGE, type FundamentEintrag, type SkelettAusschluss, type SkelettEintrag, type SkelettMakroWoche, type SkelettWochenregel, type StreichEintrag, type TrainingSkeleton, type VerfuegbarkeitEintrag, type Wochentag } from "@/db/schema";
+import { WOCHENTAGE, type FundamentEintrag, type SkelettAusschluss, type SkelettEintrag, type SkelettMakroWoche, type SkelettWochenregel, type StreichEintrag, type TextVorliebe, type TrainingSkeleton, type VerfuegbarkeitEintrag, type Wochentag } from "@/db/schema";
 import { anweisungsRueckmeldung } from "./anweisungAenderung";
 import { mergeSkelett, mitAusfall, normalisiereSkelett, nurRegelnUndMakroplan, offeneSportBezuege, offeneWochenzahlen, skelettEintragAus, wochenregelSportName, wochenregelText } from "./skeleton";
 import { WOCHENREGEL_MAX } from "./wochenvertrag";
@@ -34,6 +34,7 @@ import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
 import { COACH_STYLES, REPLY_LENGTHS, TRAINING_APPROACHES, istCoachStyle, istReplyLength, istTrainingApproach, laengeFuerStil, NAMEN_ZUORDNUNG } from "./coachStil";
 import type { CoachStyle, ReplyLength, TrainingApproach } from "./coachStil";
 import { ESSEN_HINWEISE, essenHinweiseText, istEssenHinweise, type EssenHinweise } from "./essensvorschlag";
+import { istTextVorliebe, TEXT_VORLIEBE_NAME, TEXT_VORLIEBEN } from "./textVorlieben";
 
 const SPORT_IDS = SPORTS.map((s) => s.id);
 const LEVEL_IDS = LEVELS.map((l) => l.id);
@@ -361,6 +362,17 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
         enum: [...ESSEN_HINWEISE],
         description:
           "Wann du Essen und Trinken VON DIR AUS ansprichst (Auswahl auf /coach): aus = nur wenn er fragt, morgens = nur im Morgengruss, zaehlt = morgens, nach dem Training, abends. Nur auf ausdrueckliche Bitte ('keine Essenstipps mehr'). Warnung bei zu wenig Energie, Essplan und abgemachte Erinnerungen bleiben.",
+      },
+      textVorlieben: {
+        type: "array",
+        items: { type: "string", enum: [...TEXT_VORLIEBEN] },
+        description:
+          "Was er in deinen Texten NICHT mehr lesen will, kommt zu den bisherigen dazu (Auswahl auf /coach): trinkmengen = keine ml, dl oder Liter beim Trinken, emojis = keine Emojis. Nur auf ausdrueckliche Bitte ('keine Milliliter mehr'). Der Code haelt es in Nachrichten, Plan und Essplan ein, ab dieser Antwort. Jeden anderen Wunsch an deine Texte merkst du mit manage_memory.",
+      },
+      textVorliebenAufheben: {
+        type: "array",
+        items: { type: "string", enum: [...TEXT_VORLIEBEN] },
+        description: "Was davon er wieder lesen will ('Emojis sind doch in Ordnung').",
       },
       trainingApproach: {
         type: "string",
@@ -724,6 +736,8 @@ export type SettingsToolInput = {
   coachStyle?: string;
   replyLength?: string;
   essenHinweise?: string;
+  textVorlieben?: unknown;
+  textVorliebenAufheben?: unknown;
   trainingApproach?: string;
   morningBriefingEnabled?: boolean;
   morningBriefingTime?: string;
@@ -853,6 +867,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     coachStyle: CoachStyle;
     replyLength: ReplyLength;
     essenHinweise: EssenHinweise;
+    textVorlieben: TextVorliebe[];
     trainingApproach: TrainingApproach;
     morningBriefingEnabled: boolean;
     morningBriefingTime: string;
@@ -952,6 +967,22 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
         `"${input.essenHinweise}" kenne ich nicht — NICHT gespeichert. Moeglich: ${ESSEN_HINWEISE.join(", ")}.`,
       );
     }
+  }
+  // ── WAS ER IN KEINEM TEXT LESEN WILL (R-136) ─────────────────────────────
+  const alsListe = (roh: unknown): string[] => (Array.isArray(roh) ? roh : roh == null ? [] : [roh]).map(String);
+  const textDazu = alsListe(input.textVorlieben);
+  const textWeg = alsListe(input.textVorliebenAufheben);
+  if (textDazu.length + textWeg.length > 0) {
+    const unbekannt = [...textDazu, ...textWeg].filter((v) => !istTextVorliebe(v));
+    if (unbekannt.length > 0) {
+      abgelehnt.push(`Textvorliebe "${unbekannt.join('", "')}" kenne ich nicht — NICHT gespeichert. Moeglich: ${TEXT_VORLIEBEN.join(", ")}. Einen anderen Wunsch an deine Texte merkst du mit manage_memory.`);
+    }
+    const bisher = (await getAthleteProfile(userId)).textVorlieben;
+    const gilt = TEXT_VORLIEBEN.filter((v) => !textWeg.includes(v) && (bisher.includes(v) || textDazu.includes(v)));
+    // Der Code liest «keine Milliliter mehr» schon vor diesem Zug mit (lib/laengenWunsch.ts): dann galt es bereits.
+    for (const v of textDazu.filter(istTextVorliebe).filter((v) => gilt.includes(v))) changed.push(`Nicht mehr in deinen Texten: ${TEXT_VORLIEBE_NAME[v]}${bisher.includes(v) ? " (galt schon)" : ""}`);
+    for (const v of textWeg.filter(istTextVorliebe)) changed.push(`Wieder erlaubt in deinen Texten: ${TEXT_VORLIEBE_NAME[v]}${bisher.includes(v) ? "" : " (war schon erlaubt)"}`);
+    if (gilt.join() !== bisher.join()) patch.textVorlieben = gilt;
   }
   // ANDERS ALS DIE ZWEI DARUEBER: das hier beruehrt das Training. Ohne
   // Neuplanung bliebe die Umstellung bis zum naechsten Turnus unsichtbar, und

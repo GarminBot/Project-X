@@ -6,6 +6,7 @@ import { leseVerbrauch, type Verbrauch } from "./pricing";
 // bewusst importfrei, es kann also kein Zyklus entstehen.
 import { ansatzZeile, stilFuer } from "./coachStil";
 import { ESSEN_HINWEISE_STANDARD, essenHinweiseText, loeseEssenHinweise } from "./essensvorschlag";
+import { vorliebenZeile } from "./textVorlieben";
 import { bilanzHinweis, wirksameTagesMahlzeiten } from "./mahlzeitenBilanz";
 import { formatPace, groupLikelyDuplicateActivities, mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
 import { buildFrameworkContext, computeTaper, istSport, istTaper, levelLabel, sportLabel, taperAnkerRennen, type Level, type Race, type Sport, type TaperPhase } from "./framework";
@@ -3851,6 +3852,9 @@ ${
   loeseEssenHinweise(profile.essenHinweise) !== ESSEN_HINWEISE_STANDARD
     ? `\nEssen und Trinken von dir aus: ${essenHinweiseText(loeseEssenHinweise(profile.essenHinweise))} (seine Einstellung auf /coach).`
     : ""
+}${
+  // R-136: der Code streicht, was trotzdem kommt. Mit der Zeile schreibt er es gleich richtig.
+  profile.textVorlieben?.length ? `\n${vorliebenZeile(profile.textVorlieben)}` : ""
 }${
   // Der Wochen-Ernaehrungsplan — im gecachten Teil: er aendert sich einmal pro
   // Woche (oder wenn der Coach eine Mahlzeit tauscht), nicht mit jeder

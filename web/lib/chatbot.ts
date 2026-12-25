@@ -12,7 +12,7 @@ import { istSchnellKandidat, leseKurzbefehl, nachBeschwerdeGefragt, schnellAntwo
 import { angebotUnerledigt, fadenStandAus, gespraechsFaden, renderFaden } from "./engines/gespraechsFaden";
 import { gesperrteThemen } from "./engines/frageTor";
 import { schonGegeben } from "./engines/hinweise";
-import { durchsFrageTor, durchsHinweisTor } from "./gespraechsStand";
+import { durchsFrageTor, durchsHinweisTor, durchsVorliebenTor } from "./gespraechsStand";
 import { mehrereZustandsfragen } from "./engines/fragen";
 import { nichtNachgesehen } from "./engines/nachsehen";
 import { beantworteBewertung } from "./bewertungAntwort";
@@ -47,7 +47,7 @@ import {
 import type { WerkzeugErgebnis } from "./engines/speicherBehauptung";
 import { speicherStandFuer } from "./speicherStand";
 import { FORMAT_KURZ } from "./textFormat";
-import { merkeLaengenWunsch } from "./laengenWunsch";
+import { merkeLaengenWunsch, merkeTextVorliebe } from "./laengenWunsch";
 import { merkeNachtMeldung } from "./nachtMeldung";
 import {
   appendUserNote,
@@ -202,6 +202,8 @@ async function beantworteOhneModell(userId: string, userText: string): Promise<s
     // liest im Kontext "angeboten am …" und weiss, worauf ein "Ja, montags"
     // antwortet.
     if (antwort.essplanAngebot) await merkeEssplanSpur(userId, { angebotAm: state.today });
+    // Der Essplan ist beim Lesen schon gefiltert (lib/essplanRepo.ts), und seine Einkaufsliste behaelt ihre Mengen.
+    antwort.text = await durchsVorliebenTor(userId, antwort.text, { bestellt: antwort.art === "essplan" });
     await addCoachMessage(userId, "user", userText);
     await addCoachMessage(userId, "assistant", antwort.text);
     await recordCoachTurn(userId, {
@@ -363,6 +365,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
 
   // «Fass dich kürzer» gilt schon fuer diese Antwort: gespeichert, bevor das Profil geladen wird.
   await merkeLaengenWunsch(userId, userText);
+  await merkeTextVorliebe(userId, userText);
   // «Uhr nicht getragen»: ab dieser Antwort nennt niemand mehr Werte der letzten Nacht (R-143).
   await merkeNachtMeldung(userId, userText);
 
@@ -1005,6 +1008,8 @@ ${ernaehrungOut.text}</jetzt>` },
   reply = (await durchsFrageTor(userId, reply, { aktuell: userText })).text;
   // Und der Hinweis, den er diese Woche schon hatte, ohne dass er davon schreibt (R-151).
   reply = (await durchsHinweisTor(userId, reply, { aktuell: userText, werkzeuge: turnLog.tools })).text;
+  // Zuletzt, was er in keinem Text lesen will (R-136).
+  reply = await durchsVorliebenTor(userId, reply, { aktuell: userText });
   // Auch hier NIE leer bleiben — aber ehrlich statt beschwichtigend: das
   // frühere "Alles klar." liess den Athleten glauben, seine Anweisung sei
   // ausgeführt worden, obwohl gar nichts passiert war.

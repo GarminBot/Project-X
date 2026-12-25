@@ -17,6 +17,7 @@ import { MERK_SOURCE } from "./engines/episodisch";
 import { MERK_SCHEMA, MERK_SYSTEM, merkAnfrage, pruefeMerkAntwort, type MerkErgebnis, type MerkKontext } from "./engines/merkPruefung";
 import { ohneCodeMarker } from "./chatMarker";
 import { regelZeilen } from "./festeRegeln";
+import { merkeTextVorliebe } from "./laengenWunsch";
 import { schluesselVorhanden } from "./llm/aufruf";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { makroplanBlock } from "./makroplan";
@@ -32,6 +33,7 @@ import {
   releaseNotification,
   type AthleteProfile,
 } from "./repo";
+import { vorliebenZeile } from "./textVorlieben";
 import { zeitzoneOderZurich } from "./time";
 
 /** So weit zurueck liest er: genau das Fenster, das auch der Coach im Chat sieht. */
@@ -82,13 +84,15 @@ export async function uebernimmMerkErgebnis(userId: string, e: MerkErgebnis, heu
     // waere der alte ueberholt und der neue nirgends: genau das Vergessen, um das es geht.
     const id = await addMemoryEntry(userId, n.text, MERK_SOURCE, n.gesagtAm, n);
     if (id) ersetzt += (await markiereErsetzt(userId, n.ueberholt.filter((x) => x !== id), heuteIso, id)).length;
+    // «Keine Milliliter mehr» haelt der Code nur als Einstellung ein (R-136), und nur ohne Ende.
+    if (!n.gueltigBis) await merkeTextVorliebe(userId, n.text);
   }
   ersetzt += (await markiereErsetzt(userId, e.ueberholt, heuteIso)).length;
   return { neu: e.neu.length + e.dokumente.length, ersetzt };
 }
 
 /** Einstellungen, die der Athlet schon einmal gesetzt hat — der Lauf soll sie nicht noch einmal merken. */
-function einstellungenText(p: Pick<AthleteProfile, "constraints" | "preferences" | "methodologyPreference" | "trainingSkeleton">, heute: string): string {
+function einstellungenText(p: Pick<AthleteProfile, "constraints" | "preferences" | "methodologyPreference" | "trainingSkeleton" | "textVorlieben">, heute: string): string {
   const regeln = regelZeilen(p.trainingSkeleton?.festeRegeln, heute);
   return [
     regeln.length > 0 ? `Feste Regeln:\n${regeln.join("\n")}` : "",
@@ -96,6 +100,7 @@ function einstellungenText(p: Pick<AthleteProfile, "constraints" | "preferences"
     p.methodologyPreference?.trim() ? `Anweisungen: ${p.methodologyPreference.trim().slice(0, 1500)}` : "",
     p.constraints?.trim() ? `Rahmenbedingungen: ${p.constraints.trim().slice(0, 800)}` : "",
     p.preferences?.trim() ? `Vorlieben: ${p.preferences.trim().slice(0, 800)}` : "",
+    vorliebenZeile(p.textVorlieben),
   ]
     .filter(Boolean)
     .join("\n");

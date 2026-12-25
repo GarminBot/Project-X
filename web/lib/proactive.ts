@@ -1073,7 +1073,7 @@ export async function sendeGeplanteNachrichten(
   }
 
   const { zustellen, zustellwege } = await import("./deliver");
-  const { durchsFrageTor } = await import("./gespraechsStand");
+  const { durchsFrageTor, durchsVorliebenTor } = await import("./gespraechsStand");
   const wege = await zustellwege(userId);
   let gesendet = 0;
   let entfallen = 0;
@@ -1096,7 +1096,9 @@ export async function sendeGeplanteNachrichten(
       }
       // Was sie fragt, kann seit dem Einplanen beantwortet sein (R-141, R-151): dann faellt die Frage weg,
       // und mit ihr die Nachricht, wenn sie sonst nichts sagt. Eine Serie hat er so bestellt.
-      const text = n.wiederholung || stehtImChat ? n.text : (await durchsFrageTor(userId, n.text, { nurNach: n.createdAt })).text;
+      const offen = n.wiederholung || stehtImChat ? n.text : (await durchsFrageTor(userId, n.text, { nurNach: n.createdAt })).text;
+      // Seine Textvorlieben gelten auch hier (R-136), nur die Menge in einer Serie hat er selbst bestellt.
+      const text = stehtImChat ? offen : await durchsVorliebenTor(userId, offen, { bestellt: Boolean(n.wiederholung) });
       if (!text) {
         await entfalleNachricht(userId, n.id);
         entfallen++;

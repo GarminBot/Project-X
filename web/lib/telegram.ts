@@ -72,6 +72,7 @@ import { entferneFormat, teileText, zuTelegramHtml } from "./textFormat";
 import { audioFormatAus, bildTypFuer, dokumentArt, SPRACH_MARKER, type TgBildTyp, type TgMediaType } from "./telegramDatei";
 import { MAX_AUDIO_BYTES, MAX_SPRACH_SEKUNDEN, sprachFehlerText, transkribiere } from "./transkription";
 import { verarbeiteGpxAnhang } from "./gpxAnhang";
+import { durchsVorliebenTor } from "./gespraechsStand";
 import { anbieterFetch } from "./anbieterFetch";
 
 /**
@@ -652,7 +653,7 @@ async function handleDocument(
         const { data } = await downloadTelegramFile(doc.file_id, "application/pdf");
         const roh = Buffer.from(data, "base64").toString("utf8");
         const ergebnis = await verarbeiteGpxAnhang(userId, name, roh, caption);
-        await sendMessage(chatId, (ergebnis.ok ? "🗺️ " : "") + ergebnis.text);
+        await sendMessage(chatId, await durchsVorliebenTor(userId, (ergebnis.ok ? "🗺️ " : "") + ergebnis.text));
       });
     } catch (err) {
       console.error(`Telegram-GPX: Verarbeitung fehlgeschlagen fuer User ${userId}:`, err);
@@ -694,7 +695,7 @@ ${ergebnis.summary}`, `pdf:${name}`);
       // Die Bestaetigung geht ZUERST und als eigene Nachricht — sie haengt
       // damit an nichts, was beim folgenden Coach-Aufruf noch schiefgehen
       // kann. Genau daran ist es im Web gescheitert (siehe route.ts).
-      await sendMessage(chatId, `📄 ${name} gelesen — ${ergebnis.summary.length} Zeichen liegen jetzt dauerhaft in meinem Gedaechtnis.`);
+      await sendMessage(chatId, await durchsVorliebenTor(userId, `📄 ${name} gelesen — ${ergebnis.summary.length} Zeichen liegen jetzt dauerhaft in meinem Gedaechtnis.`));
       const reply = await askCoach(
         userId,
         caption.trim() || `(Ich habe dir "${name}" geschickt — es steht jetzt in deinem Gedaechtnis.)`,

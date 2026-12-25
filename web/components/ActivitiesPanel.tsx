@@ -6,6 +6,7 @@ import type { GarminActivityDetail, PerformanceSettings } from "@/db/schema";
 import { formatTempo } from "@/lib/analyticsShaping";
 import { classifySport } from "@/lib/trainingLoad";
 import { frequenzName } from "@/lib/einheitDetail";
+import { sportName } from "@/lib/einheitBildDaten";
 import { berechneExecution } from "@/lib/execution";
 import { rpeBestaetigung } from "@/lib/rpeSkala";
 import { ortszeitAusStempel } from "@/lib/time";
@@ -492,7 +493,7 @@ function ActivityDetailModal({
           {activity.date}
           {start ? ` · ${start}` : ""}
         </Zeile>
-        <Zeile label="Typ">{activity.type}</Zeile>
+        <Zeile label="Typ">{sportName(activity.type)}</Zeile>
         <Zeile label="Distanz">
           {activity.distanceKm} km
           {korrigiert("distanceKm")}
