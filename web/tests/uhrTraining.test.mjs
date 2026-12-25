@@ -832,3 +832,16 @@ test("der Uhr-Kalender eines Tages: eigenes, Altlast und Fremdes auseinandergeha
   assert.deepEqual(await gw.deleteGarminWorkoutById(userId, "901", "902"), { ok: true }, "schon ausgeplant ist kein Fehler");
   assert.equal(g.trainings.has("901"), false);
 });
+
+test("der Uhr-Kalender erkennt eine Altlast am Titel, auch wenn sie dort noch in Umschreibung steht", async (t) => {
+  const userId = await konto(t);
+  const g = garmin(t);
+  await zeile(userId, { title: "Hüfte und Rücken mobilisieren" });
+  // Ohne Marker sagt nur der Titel, dass es unseres ist. Auf der Uhr liegt er so, wie das Modell ihn schrieb.
+  g.trainings.set("901", { workoutName: "Huefte und Ruecken mobilisieren", sport: "OTHER" });
+  g.termine.set("902", { scheduleId: 902, workoutId: 901, date: heute });
+  g.trainings.set("903", { workoutName: "Huefte mit dem Verein", sport: "OTHER" });
+  g.termine.set("904", { scheduleId: 904, workoutId: 903, date: heute });
+  const tag = await holeKalenderTag(userId, heute);
+  assert.deepEqual(tag.map((e) => [e.titel, e.herkunft]).sort(), [["Huefte mit dem Verein", "fremd"], ["Huefte und Ruecken mobilisieren", "altlast"]]);
+});
