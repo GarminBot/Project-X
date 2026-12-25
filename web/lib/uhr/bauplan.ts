@@ -16,6 +16,7 @@
 
 import type { VorgabeGroesse, WatchSingleStep, WatchSport, WatchStep } from "@/db/schema";
 import { sportFamilie } from "../sportFamilie";
+import { mitUmlauten } from "../umlaute";
 import type { Schwellen } from "./abbildung";
 import { baueAusdauer } from "./bauplanAusdauer";
 import { baueKraft } from "./bauplanKraft";
@@ -112,7 +113,9 @@ function baueStrecke(e: BauplanEingabe): Bauplan {
 }
 
 /** Die Schrittfolge aus dem Text der Planzeile, oder warum er dafuer nicht reicht. */
-export function bauePlan(e: BauplanEingabe): Bauplan {
+export function bauePlan(roh: BauplanEingabe): Bauplan {
+  // Alte Planzeilen tragen noch die Umschreibung: «2 Uebungen à 3 Saetze» sind «2 Übungen à 3 Sätze».
+  const e = { ...roh, title: mitUmlauten(roh.title), detail: mitUmlauten(roh.detail) };
   if (koppelSportarten(e.title, e.detail)) return nein("gekoppelte Einheit");
   const titel = gleichLang(e.title);
   switch (e.sport) {

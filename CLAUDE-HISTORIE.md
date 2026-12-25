@@ -5694,3 +5694,45 @@ Die letzten beiden fand kein Test und keine Probe, sondern der zweite Durchgang 
 
 **Geprüft:** volle Suite (699 Dateien, 8859 Tests; einer war rot, siehe `planBehauptung` oben, berichtigt und nachgeprüft), danach die 101 Dateien nochmals, die vor der letzten Änderung an `planAussage.ts` gelaufen waren. Website 242 Tests, `tsc` und ESLint ohne Fehler, Vorschauen READY, nach dem Livegang (20:53) keine Laufzeitfehler. 57 absichtlich eingebaute Fehler: 53 bemerkte ein Test sofort, für drei kamen Tests dazu, einer zeigte eine überflüssige Zeile, die jetzt weg ist. 80 Testdateien mit einer Plan-Prüfung, die immer anschlägt: Fünf hängen an ihr, alle fünf haben eine eigene Planzeile.
 **Nicht verifiziert:** Ob neue Einheiten die Frequenz je Runde mitbringen, hat in Produktion noch keine gezeigt.
+
+## 25.12.2026 — Echte Umlaute in Titel und Beschreibung (Zweig `claude/suspicious-haibt-9c6a55`)
+
+**Der Anlass:** Offener Punkt aus «Gespräch und Glaubwürdigkeit». Die Prompts stehen im Code in Umschreibung («ueber»), das Modell ahmt sie manchmal nach, und der Athlet las «gleichmaessig», «Huefte» oder «Bloecke».
+
+**Gemessen (nur gelesen):** 91 von 685 Einheiten seit dem 01.10. sind betroffen, 32 im Titel, 85 in der Beschreibung, mit 89 verschiedenen Wörtern. Von heute an sind es 19 von 113. Im Eintrag vom 24.12. stehen 58 Einheiten; so viele Wörter hatte die Liste im Auftrag, vermutlich wurden diese gezählt.
+
+**Gebaut:** `mitUmlauten` (lib/umlaute.ts) mit einer festen Liste von 1608 ganzen Wörtern, aufgerufen an der einen Stelle, durch die alle Schreibwege gehen (`planTexteIntern` in lib/repo.ts). Regeln: REGELN.md, bei der Beschreibung einer Planeinheit.
+
+**Was dabei auffiel:** Der Code liest Titel und Beschreibung selbst wieder, und etliche Muster hielten ä, ö und ü nicht für Buchstaben. Das war schon vorher falsch, sobald das Modell Umlaute schrieb. Die Reparatur hätte es häufiger gemacht, darum ist es mitbehoben:
+- «8 Hügelsprints» waren acht Stunden (`dauerAusText`), «Hügellauf» war kein Lauf (`sportFamilie`), «Start 19:30 Hügellauf» hatte keine Uhrzeit, «Puls 140 mässig» keinen Puls und «Kadenz 90 mässig» keine Kadenz.
+- Das «Rudergerät» wich in einer Laufpause, obwohl Rudern bleiben soll, und «spätest» galt als Test (`beschwerden`). Eine feste Regel «ohne Liegestuetze» griff bei «Liegestütze» nicht (`festeRegelnPruefung`).
+- Schreibt das Modell einen gespeicherten Titel ab, aber in Umschreibung, hätte das nach der Reparatur als Änderung gezählt. Tausch, Protokoll, Meldung an den Athleten und Termine vergleichen darum gefaltet (`falte`). Dasselbe gilt für ein vergessenes Training im Uhr-Kalender: Dort steht der Titel noch, wie er beim Senden hiess (`garminKalender`).
+
+**Bewusst so:** Alte Zeilen behalten ihren Text, bis sie neu geplant werden. Ändert jemand nur die Dauer einer alten Einheit, bleibt die Beschreibung Wort für Wort (R-148). Wörter, die nicht in der Liste stehen, bleiben ebenfalls, wie das Modell sie schreibt.
+
+**Geprüft:** volle Suite (700 Dateien, 8877 Tests). Rot war nur `kontoExport`: In der gemeinsamen lokalen Datenbank liegt die Tabelle `messwerte` eines anderen Zweigs. Gegen eine Datenbank nur mit den Migrationen dieses Zweigs ist auch er grün. Übersprungen ist `bestaetigungE2E` (ohne Supabase-Zugang). Die Änderung an `garminKalender` kam während des Laufs dazu, ihre sieben Testdateien liefen danach nochmals. `tsc` und ESLint auf den geänderten Dateien ohne Fehler, Vorschauen READY. 26 absichtlich eingebaute Fehler: 23 bemerkte ein Test sofort, für drei kamen Tests dazu. 39 Funktionen, die Plantext auswerten, lesen die 91 echten Texte vor und nach der Reparatur gleich.
+**Nicht verifiziert:** Welche Wörter der Liste noch fehlen, zeigt erst die nächste Wochenplanung (Sonntag, 27.12., 18 Uhr).
+
+**Offen:** Alles, was das Modell sonst schreibt, geht nicht durch diese Stelle: der Name der Phase, der Chat (beides nicht gemessen) und die Schritte auf der Uhr (`watch_plan`, 12 von 685 Einheiten, keine der kommenden). Die Ursache, die Prompts in Umschreibung, ist nicht behoben.
+
+## 24./25.12.2026 — Stabilisierung nach dem Audit, Phase 2 (Zweig `phase2`, noch nicht live)
+
+Fynn: «Mach weiter mit der nächsten phase». Gebaut sind seine R-114 bis R-118, R-122 und die Prüfpunkte 27 bis 32 (im Repo R-127 bis R-131, R-135; Zuordnung in Abschnitt 0.8 des Trainingsdokuments). Live geht das erst nach dem 4. Januar 2027: So lange läuft die Messwoche der Gespräch-Pakete, und beides zugleich liesse sich nicht auseinanderhalten. Die Regeln stehen in REGELN.md, hier steht, was sich dabei zeigte.
+
+- **R-128, Last je Sportart (seine R-115):** Die Lastprüfung bat das Modell jeden Tag neu um 10 bis 20 % weniger, aus einem Anlass wurden so mehrere Kürzungen. Jetzt nimmt der Code einmal für sieben Tage Last heraus, zuerst Umfang, nie «locker statt hart». Von 43 geplanten Wochen lägen 14 über der neuen Grenze. Die Belege dafür sind schwach (Trainingsdokument 5.4.1), das ist Fynn gemeldet.
+- **R-127, vorgegebener Plan (seine R-114):** Was vom Athleten oder seinem Trainer kommt, steht über der Lastbegrenzung. Zahlen aus einem Dokument gelten erst nach seinem Ja.
+- **R-129, Langzeitwert (seine R-116):** Der eigene Basiswert wanderte mit, ein langsames Schlechterwerden fiel deshalb nie auf. **Dabei gefunden:** Wer rückblickend von einer Krankheit erzählte, bekam den heutigen Plan gesperrt.
+- **R-130, Eingaben (seine R-117):** Bei keiner einzigen Einheit war bisher ein Brustgurt erkennbar. Zwei von sieben Ökonomie-Trends waren grob falsch, einer davon aus Motocross, Wandern und Padel gemischt. Eine Stress-Angabe wirkte bis zu 37 Tage nach. Die Regel aus dem Auftrag (Stress «extrem» bei guter Nacht) hätte in 200 Tagen nie gefragt; die verkehrt herum gelesene Motivationsskala kam 13-mal vor und ist darum dazugekommen.
+- **R-131, Gedächtnis (seine R-118):** 18'817 → 7'305 Zeichen beim grössten Konto, alle anderen unter 5'000. 18'306 Zeichen sind nur rund 5'000 Token: Das Ziel für den ganzen Chat-Kontext (61'000 → 25'000 Token) erreicht das Gedächtnis allein nicht. **Dabei gefunden:** Verbundene fremde KI-Apps bekamen Gewicht und Körperfett auch dann, wenn die App beides wegen des Energie-Verdachts ausblendet.
+- **R-135, Uhr-Schritte ohne Modell (seine R-122):** 284 von 301 Einheiten seit dem 26.11. baut der Code. An 484 echten Texten sah alles gut aus, rund vierzig Lesefehler zeigten erst rund 350 erfundene.
+- **Prüfpunkt 30, verschoben statt gestrichen:** In Produktion hat noch kein Netz eine harte Einheit gestrichen (Protokoll erst seit dem 23.12.). Wie oft das Verschieben greift, zeigt der Betrieb.
+
+**Lehren**
+
+- Eine Messung an echten Texten allein genügt nicht: Sie zeigt nur, was heute schon vorkommt.
+- Schaltet man jede einzelne Bedingung ab und kein Test merkt es, fehlt ein Test, oder die Bedingung ist überflüssig. Beides kam vor, und einmal war es ein echter Fehler: Der Hinweis «der Woche fehlt jetzt eine harte Einheit» wäre auch gekommen, wenn die Änderung gar nicht geschrieben wurde. Für die Uhr-Schritte ging das zu weit (1302 Fassungen, mehrere Stunden): Für jede Leseregel ein eigenes Beispiel lohnt sich nicht.
+- Die Uhr der Datenbank läuft der App lokal 3 bis 8 ms voraus. Ein Vergleich von `created_at` mit `new Date()` ging dadurch in einem Teil der Läufe schief.
+- Längere Läufe in einer eingefrorenen Kopie (zweiter Ordner, eigene Verknüpfung auf `node_modules`), dann lässt sich daneben weiterarbeiten.
+- Tests, die an der nächsten Kalenderwoche rechnen, einmal mit gestellter Uhr über acht Wochentage laufen lassen.
+
+**Migrationen, alle drei nur lokal eingespielt:** 0131 (`last_massnahme`), 0132 (`langzeit_basis`), 0133 (sechs Spalten an `memory_entries`, `text_vorlieben`, Tabelle `messwerte`). Sie fügen nur hinzu. In Produktion erst mit Fynns Ja, und vor dem Code.

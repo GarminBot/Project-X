@@ -345,6 +345,8 @@ test("Schonendes nur ohne Sportart im Titel; Ausweichsportarten und Woerter auf 
   for (const t of ["Stretching", "Mobility und Faszienrolle", "Stretching nach dem Lauf", "Yoga"]) assert.equal(ersetzt(t), false, t);
   // Ausweichsportarten, die der Auftrag selbst empfiehlt.
   for (const t of ["Crosstrainer Z2 60 Min", "Aquajogging 45 Min", "Rudern Z2", "Ellipsentrainer locker"]) assert.equal(ersetzt(t), false, t);
+  // Mit Umlaut wie in der Umschreibung (lib/umlaute.ts): «Rudergerät» war eine Ausdauereinheit ohne Sportart und wich.
+  for (const t of ["Rudergerät Z2 30 Min", "Rudergeraet Z2 30 Min", "Aquaübungen 30 Min"]) assert.equal(ersetzt(t), false, t);
   // Rennvelo ist Rad, Verlauf und Ablauf sind kein Lauf.
   for (const t of ["Rennvelo Grundlage", "Lockeres Rad Z2 — Verlauf nach Gefühl", "Rad Z2 — Ablauf locker"]) assert.equal(ersetzt(t), false, t);
   // Kreislauf ist kein Lauf; als Krafteinheit ohne Beine bleibt sie auch an der Wade stehen.

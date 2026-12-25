@@ -471,7 +471,7 @@ export function istSchonendeZeile(z: Pick<SperrZeile, "title"> & { sessionTyp?: 
 // "keine Sportart", fielen auf die Hauptsportart zurueck und wurden in einer Laufpause
 // durch eine Radfahrt ersetzt (Pruefer, 15.11.2026). Ob die Stelle dabei mitarbeitet,
 // beurteilt der Coach — gesperrt werden sie nur von einem Warnzeichen.
-const AUSWEICH_WORT = /^(crosstrainer\w*|cross|ellipse\w*|ellipsentrainer\w*|elliptical\w*|aquajogg\w*|aqua\w*|wasserjogg\w*|rudern|ruder\w*|rowing|rower|stepper\w*|skierg)$/;
+const AUSWEICH_WORT = /^(crosstrainer.*|cross|ellipse.*|ellipsentrainer.*|elliptical.*|aquajogg.*|aqua.*|wasserjogg.*|rudern|ruder.*|rowing|rower|stepper.*|skierg)$/;
 
 /** Eine Ausweich-Einheit (Crosstrainer, Aquajogging, Rudern …), die keine sperrbare Sportart nennt. */
 function istAusweichZeile(z: Pick<SperrZeile, "title">): boolean {
@@ -575,7 +575,7 @@ export function familienDerZeile(z: SperrZeile, hauptsport?: string | null): { f
 
 const istAusdauerTyp = (typ: string | null | undefined): boolean => typ === "z1z2" || typ === "schwelle" || typ === "hit" || typ == null || typ === "";
 
-const TEST_IM_TITEL = /\b(feldtest|leistungstest|rampentest|stufentest|laktattest|ftp-?test|css-?test|cooper-?test|maximaltest|zeitfahren|time ?trial|testlauf|test)\b/i;
+const TEST_IM_TITEL = /(?<![\wäöüß])(feldtest|leistungstest|rampentest|stufentest|laktattest|ftp-?test|css-?test|cooper-?test|maximaltest|zeitfahren|time ?trial|testlauf|test)(?![\wäöüß])/i;
 
 // Welche Art Ersatz eine Zeile ist, die die Sperre selbst geschrieben hat, sagt ersatzArt aus
 // lib/ersatzTitel.ts: an denselben Titelanfaengen, die ersatzFuer unten schreibt (ERSATZ_PRAEFIXE).

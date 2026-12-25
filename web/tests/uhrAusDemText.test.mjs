@@ -30,6 +30,7 @@ const { beschaffeStruktur } = await import("../lib/uhr/struktur.ts");
 const { trainingsBeschreibung, workoutMarker } = await import("../lib/uhr/garminGemeinsam.ts");
 const { uhrHinweis, vereinfachterPlan } = await import("../lib/uhr/strukturPruefung.ts");
 const { zaehleSchritte } = await import("../lib/uhr/schritteKpi.ts");
+const { bauePlan } = await import("../lib/uhr/bauplan.ts");
 const { getUhrSchritteFuerKpi } = await import("../lib/repo.ts");
 const { einheitNachricht } = await import("../lib/planRender.ts");
 const { kurzform } = await import("./uhrBauplanHilfe.mjs");
@@ -131,16 +132,32 @@ test("was der Athlet in einem Schritt liest, geht durch den Filter fuer gespeich
   const block = '{"stepType": "interval", "durationMinutes": 5}';
   const steps = [
     { kind: "repeat", iterations: 3, description: `Rumpf ${block}`, steps: [
-      { kind: "single", stepType: "interval", durationMinutes: 10, description: `Plank ${block}`, uebung: "Plank", hinweis: `Rücken gerade ${block}` },
+      { kind: "single", stepType: "interval", durationMinutes: 10, description: `Plank ${block}`, uebung: "Plank", hinweis: `Ruecken gerade ${block}` },
       { kind: "single", stepType: "rest", durationMinutes: 1 },
     ] },
   ];
   const r = await ensureWatchPlan(zeile({ title: "Rumpf", detail: "Plank 3×10 Min, Rücken gerade.", durationMin: 33, watchSport: "strength" }), "", undefined, {
-    erzeugen: modell({ ok: true, steps, kurz: `Ruhig bleiben. ${block}` }),
+    erzeugen: modell({ ok: true, steps, kurz: `Ruhig bleiben, dann Huefte. ${block}` }),
   });
   const text = JSON.stringify([r.watchPlan.steps.map((s) => [s.description, s.steps.map((x) => [x.description, x.hinweis])]), r.watchPlan.kurz]);
   assert.ok(!/stepType|durationMinutes/.test(text), text);
-  assert.match(text, /Rumpf.*Plank.*Rücken gerade.*Ruhig bleiben\./);
+  // Und mit echten Umlauten, wenn das Modell die Umschreibung der Prompts nachahmt (lib/umlaute.ts).
+  assert.match(text, /Rumpf.*Plank.*Rücken gerade.*Ruhig bleiben, dann Hüfte\./);
+});
+
+test("ob «Uebungen» oder «Übungen» im Plan steht: auf der Uhr stehen dieselben Schritte", () => {
+  const flach = (t) => t.replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/Ü/g, "Ue");
+  const texte = [
+    ["strength", "Rumpf 2 Übungen à 2 Sätze. Kniebeuge 3×8."],
+    ["strength", "Kniebeuge 3×8. 8 Min Mobility für Hüfte, Brustwirbelsäule, Schultern."],
+    ["strength", "3–4 Übungen à 3 Sätze."],
+    ["running", "10 Min einlaufen. 6 Hügelsprints à 10 s, dazwischen 2 Min locker zurück. Danach gleichmässig auslaufen."],
+  ];
+  for (const [sport, detail] of texte) {
+    const [mit, ohne] = [detail, flach(detail)].map((d) => bauePlan({ title: "Kräftigung", detail: d, sport, durationMin: 45 }));
+    assert.notEqual(flach(detail), detail);
+    assert.deepEqual(ohne, mit, detail);
+  }
 });
 
 // ── 3. NUR DER RAHMEN (MOTOCROSS), UND WAS ER LIEST ─────────────────────────

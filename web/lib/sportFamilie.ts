@@ -24,17 +24,20 @@ export type SportFamilie = "lauf" | "rad" | "schwimmen" | "kraft" | "fussball" |
  * ausdauer" soll am "mx" haengen bleiben, bevor "kraft" zaehlt. Geprueft wird
  * je TOKEN (an Nicht-Buchstaben getrennt), nicht im Fliesstext — "Grundlage"
  * enthaelt "run", und genau daran ist eine erste Fassung gescheitert.
+ *
+ * ".*" statt "\w*": ein Token hat ohnehin nur Buchstaben und Ziffern, und "\w" kennt
+ * keinen Umlaut — "Huegellauf" war ein Lauf, "Hügellauf" nicht (25.12.2026).
  */
 const FAMILIEN: [SportFamilie, RegExp][] = [
   // Rollski (auch Rollerski) ist das Sommertraining des Langlaufs (25.10.2026).
-  ["ski", /^(ski\w*|langlauf|skating|skitour\w*|rollski\w*|rollerski\w*)$/],
-  ["mx", /^(mx|motocross|moto\w*|enduro)$/],
+  ["ski", /^(ski.*|langlauf|skating|skitour.*|rollski.*|rollerski.*)$/],
+  ["mx", /^(mx|motocross|moto.*|enduro)$/],
   // "Matchli" ist das Schweizer Wort fuer ein lockeres Spiel — als fester Termin ein harter Tag (lib/harteTage.ts).
-  ["fussball", /^(fussball\w*|fußball\w*|soccer|football|match|matchli|meisterschaftsmatch)$/],
-  ["schwimmen", /^(schwimm\w*|swim\w*)$/],
-  ["rad", /^(rad|rad\w+|velo\w*|ride|rides|cycling|bike|biking|ebike|mtb|gravel|zwift|rennrad|rolle|rollentrainer|mywhoosh)$/],
-  ["kraft", /^(kraft\w*|strength|gym|core|stabi\w*|athletik|hanteln|plank\w*)$/],
-  ["lauf", /^(lauf\w*|läufe|laeufe|\w*lauf|running|run|runs|jog\w*|longrun|trail\w*|shakeout)$/],
+  ["fussball", /^(fussball.*|fußball.*|soccer|football|match|matchli|meisterschaftsmatch)$/],
+  ["schwimmen", /^(schwimm.*|swim.*)$/],
+  ["rad", /^(rad|rad.+|velo.*|ride|rides|cycling|bike|biking|ebike|mtb|gravel|zwift|rennrad|rolle|rollentrainer|mywhoosh)$/],
+  ["kraft", /^(kraft.*|strength|gym|core|stabi.*|athletik|hanteln|plank.*)$/],
+  ["lauf", /^(lauf.*|läufe|laeufe|.*lauf|running|run|runs|jog.*|longrun|trail.*|shakeout)$/],
 ];
 
 // Abkuerzungen, die im Freitext haeufig sind und sonst untergingen.

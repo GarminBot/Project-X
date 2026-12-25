@@ -4,7 +4,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { istWochenReiz, verfallAus, verfallOhnePlatz, verfallTexte } from "../lib/reizVerfall.ts";
+import { istWochenReiz, ohnePartner, verfallAus, verfallOhnePlatz, verfallTexte } from "../lib/reizVerfall.ts";
 
 const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
 for (const zeile of ENV.split(String.fromCharCode(10))) {
@@ -29,6 +29,12 @@ test("Was ein Reiz der Woche ist: Schwelle und HIT mit Dosis, jeder Fahrtag — 
   assert.equal(istWochenReiz(z(SA, "ruhe", "Ruhetag — Motocross abgesagt")), false);
   assert.equal(istWochenReiz(z(DI, "kraft", "Kraft für Motocross")), false);
   assert.equal(istWochenReiz(locker(DI)), false);
+});
+
+test("Welche fehlt, haengt nicht an der Schreibweise: «Huegelsprints» und «Hügelsprints» sind dieselbe Einheit", () => {
+  const vorher = [hit(DI), hit(DO, { title: "Huegelsprints" })];
+  assert.deepEqual(ohnePartner(vorher, [hit(FR, { title: "Hügelsprints" })]).map((x) => x.title), ["VO2max-Intervalle"]);
+  assert.deepEqual(ohnePartner([hit(DI, { title: "Huegelsprints" }), hit(DO, { title: "Hügelsprints" })], [hit(DO, { title: "Huegelsprints" })]).map((x) => x.date), [DI], "der Tag entscheidet zuerst");
 });
 
 test("Verschoben ist nicht verfallen: in derselben Woche steht der Reiz an einem anderen Tag", () => {

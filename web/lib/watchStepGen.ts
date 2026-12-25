@@ -49,6 +49,7 @@ import {
 import type { Schwellen, Verlust } from "./uhr/abbildung";
 import { gespeicherterText } from "./ausgabeFilter";
 import { bauePlan, type BauplanEingabe } from "./uhr/bauplan";
+import { mitUmlauten } from "./umlaute";
 
 // Ein einzelnes Workout ist klein (gemessen 90-280 Output-Tokens). Grosszügig
 // gedeckelt, damit auch ein langer Kraft-Zirkel vollständig durchkommt.
@@ -550,11 +551,12 @@ async function generateWatchStepsMitModell(
   }
 }
 
-/** Was der Athlet liest, geht durch denselben Filter wie jeder gespeicherte Text: am 24.11.2026 stand ein JSON-Block im Hinweis. */
+/** Was der Athlet liest, geht durch denselben Filter wie Titel und Beschreibung im Plan: am 24.11.2026 stand ein JSON-Block im Hinweis. */
+const uhrText = (t: string) => mitUmlauten(gespeicherterText(t));
 function lesbar<S extends WatchStep>(s: S): S {
-  const mit = { ...s, ...(s.description ? { description: gespeicherterText(s.description) } : {}) };
+  const mit = { ...s, ...(s.description ? { description: uhrText(s.description) } : {}) };
   if (mit.kind === "repeat") return { ...mit, steps: mit.steps.map(lesbar) };
-  return { ...mit, ...("hinweis" in mit && mit.hinweis ? { hinweis: gespeicherterText(mit.hinweis) } : {}) };
+  return { ...mit, ...("hinweis" in mit && mit.hinweis ? { hinweis: uhrText(mit.hinweis) } : {}) };
 }
 
 // Liefert den fertigen WatchPlan einer Zeile: entweder den bereits
@@ -750,7 +752,7 @@ export async function ensureWatchPlan(
   const neu: WatchPlan = {
     sport,
     steps: generated.steps.map(lesbar),
-    ...(generated.kurz ? { kurz: gespeicherterText(generated.kurz) } : {}),
+    ...(generated.kurz ? { kurz: uhrText(generated.kurz) } : {}),
     quelle: generated.quelle ?? "modell",
     ...(generated.nurRahmen ? { nurRahmen: true } : {}),
     ...(nachgebaut ? { nachgebaut } : {}),

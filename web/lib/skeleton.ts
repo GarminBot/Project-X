@@ -131,9 +131,8 @@ export function fixAusdruecklichAbgesagt(
   fix: { sport?: string | null; hinweis?: string | null },
 ): boolean {
   const text = falte(`${zeile.title} ${zeile.detail ?? ""}`);
-  const kernRoh = fix.hinweis?.trim().split(/[\s,;(–\-—]/)[0];
-  const kern = kernRoh ? falte(kernRoh) : undefined;
-  const genannt = Boolean((fix.sport && text.includes(falte(fix.sport))) || (kern && kern.length >= 4 && text.includes(kern)));
+  const kern = fix.hinweis?.trim().split(/[\s,;(–\-—]/)[0] ?? "";
+  const genannt = Boolean((fix.sport && text.includes(falte(fix.sport))) || (kern.length >= 4 && text.includes(falte(kern))));
   if (!genannt) return false;
   return /abgesagt|f(?:ä|ae)llt\s+aus|ausgefallen|entf(?:ä|ae)llt|findet\s+nicht\s+statt|abweichung\s+vom\s+skelett/.test(text);
 }
@@ -1704,9 +1703,8 @@ export function decktFixenTerminAb(
   if (fix.sport && text.includes(falte(fix.sport))) return true;
   if (fix.hinweis) {
     // Erstes Wort des Hinweises ("Fussballtraining 19:30" -> "fussballtraining")
-    const kernRoh = fix.hinweis.trim().split(/[\s,;(–\-—]/)[0];
-    const kern = kernRoh ? falte(kernRoh) : undefined;
-    if (kern && kern.length >= 4 && text.includes(kern)) return true;
+    const kern = fix.hinweis.trim().split(/[\s,;(–\-—]/)[0];
+    if (kern.length >= 4 && text.includes(falte(kern))) return true;
   }
   return false;
 }

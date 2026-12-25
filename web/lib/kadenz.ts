@@ -33,7 +33,7 @@ const FUELL = String.raw`(?:(?:bewusst|richtung|von|bei|um|auf|rund|etwa|ca\.|un
 const WO = String.raw`(?:im|in\s+den|in\s+der|beim|am)\s+[\p{L}-]+|sonst|dabei|dazwischen`;
 const BAND = String.raw`\d{2,3}(?:\s*(?:[-–—]|bis)\s*\d{2,3}|\+)?`;
 /** Eine andere Groesse, auch wenn das Wort davorsteht: «Tritt 60 Min». */
-const ANDERE_GROESSE = String.raw`\d|\s*(?:[x×:%]|min\b|sek|km|hm|m\b|w\b|watt|bpm|\/\s*km|[.,]\d)`;
+const ANDERE_GROESSE = String.raw`\d|\s*(?:[x×:%]|min\b|sek|km|hm|[mw](?![\wäöüß])|watt|bpm|\/\s*km|[.,]\d)`;
 
 const NENNUNG = new RegExp(
   // Das Verhaeltniswort davor gehoert zur Nennung: «mit einer Trittfrequenz von 85–95 U/min».

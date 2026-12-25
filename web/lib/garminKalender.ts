@@ -22,6 +22,7 @@
 //
 // Beim offiziellen Weg kommt derselbe Tag aus der Training API
 // (lib/garminTraining.ts leseUhrTag), in derselben Form.
+import { falte } from "./falte";
 import { garminRawGetAny } from "./garminConnect";
 import { leseUhrTag } from "./garminTraining";
 import { istOffiziell } from "./garminWeg";
@@ -59,9 +60,12 @@ function kennung(quelle: Record<string, unknown>, keys: string[]): string | null
   return null;
 }
 
-/** Titel vergleichbar machen: Garmin kuerzt auf 80 Zeichen (buildCreateWorkoutInput). */
+/**
+ * Titel vergleichbar machen: Garmin kuerzt auf 80 Zeichen (buildCreateWorkoutInput). Gefaltet, weil auf
+ * der Uhr noch "Huefte" stehen kann, wenn der Plan schon "Hüfte" sagt (lib/umlaute.ts).
+ */
 function normTitel(titel: string): string {
-  return titel.trim().slice(0, 80).toLowerCase();
+  return falte(titel.trim().slice(0, 80));
 }
 
 function textFeld(quelle: Record<string, unknown>, keys: string[]): string | null {

@@ -22,7 +22,7 @@ type Zeile = { title: string; detail: string; durationMin?: number | null };
 /** «50 Min», «78–80 Min», «65 Minuten» — nicht «5:30 min/km». */
 const ZEIT = /(?<!\d|\d[.,:])(\d{1,3})(?:\s*(?:–|-|bis)\s*(\d{1,3}))?(\s*min(?:uten?)?(?![a-zäöü]))(?!\s*\/)/gi;
 /** Alles, was sonst noch eine Dauer oder eine Form sagt und sich nicht mitrechnen laesst; «6×20 s» am Ende stoert nicht. */
-const ANDERE_ZEIT = /\d\s?[×x*]\s?\d+(?:\s*[–-]\s*\d+)?[\s-]*(?:min|m\b|km)|\bminute\s*\d|\d(?:[.,:]\d+)?\s*(?:h|std\.?|stunden?)(?![a-zäöü])|\d\s?['′](?!\d)|h(?:ä|ae)lfte|drittel/i;
+const ANDERE_ZEIT = /\d\s?[×x*]\s?\d+(?:\s*[–-]\s*\d+)?[\s-]*(?:min|m(?![\wäöüß])|km)|\bminute\s*\d|\d(?:[.,:]\d+)?\s*(?:h|std\.?|stunden?)(?![a-zäöü])|\d\s?['′](?!\d)|h(?:ä|ae)lfte|drittel/i;
 /** Jede Minutenangabe, auch eine, die ZEIT nicht liest («7.5 Min»). */
 const JEDE_ZEIT = /\d\s*min(?:uten?)?(?![a-zäöü])(?!\s*\/)/gi;
 const STRECKE = /(?<![\d.,])(\d{1,2}(?:[.,]\d{1,2})?)(?:(\s*[–-]\s*)(\d{1,2}(?:[.,]\d{1,2})?))?(\s?km)(?![\/a-z])/gi;

@@ -190,6 +190,8 @@ test("Kuerzen: nennt der Text nur die ganze Dauer, geht sie samt geschaetzter St
   // Eine Obergrenze stimmt weiter, die Steigerungen (Sekunden) auch.
   assert.equal(kurz("Longrun locker", "Ca. 85 Min locker, höchstens 15,3 km. Am Ende 6×20 s Steigerungsläufe.", 85, 65)?.[1], "Ca. 65 Min locker, höchstens 15,3 km. Am Ende 6×20 s Steigerungsläufe.");
   assert.equal(kurz("Longrun locker", "Ca. 78–80 Min locker, höchstens 13,8 km.", 80, 60)?.[1], "Ca. 60 Min locker, höchstens 13,8 km.");
+  // «3×10 mässig» sind keine zehn Meter (lib/umlaute.ts: beide Schreibweisen lesen sich gleich).
+  for (const wort of ["mässig", "maessig"]) assert.equal(kurz("Lockerer Lauf", `50 Min locker, danach Liegestütze 3×10 ${wort} schnell.`, 50, 35)?.[1], `35 Min locker, danach Liegestütze 3×10 ${wort} schnell.`);
   // Zwei Stellen nach dem Komma: die ganze Zahl wird kleiner, nicht ihr Rest.
   assert.equal(kurz("Lockerer Lauf", "60 Min locker, rund 10.89 km.", 60, 40)?.[1], "40 Min locker, rund 7.5 km.");
 });
