@@ -3,7 +3,7 @@
 // die echten Routen, der Renderer, das Veroeffentlichen — und Waechter, die
 // anschlagen, sobald Anleitung und App auseinanderlaufen (ein Werkzeugname,
 // den es nicht gibt; ein Endpunkt, der fehlt; eine Farbe, die nicht stimmt).
-import { test, before, after } from "node:test";
+import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { execFile, execFileSync } from "node:child_process";
@@ -74,91 +74,98 @@ const sxMit = async (mitSchluessel, ...args) => {
   }
 };
 
-before(async () => {
-  sperreFrei = await marketingExklusiv();
-  [altEinst] = await db.select().from(S.engineSettings).where(eq(S.engineSettings.id, E.MARKETING_SETTINGS_ID));
-  [altArbeiter] = await db.select().from(S.engineSettings).where(eq(S.engineSettings.id, A.ARBEITER_SETTINGS_ID));
-  await db.insert(S.users).values({ id: admin, email: `${MARKER.toLowerCase()}@test.local`, name: `Admin ${MARKER}` });
-  await db.insert(S.athleteProfiles).values({ userId: admin, role: "admin" });
-  vergissBetreiber();
-  await E.speichereEinstellungen({ ...E.VORGABEN, motor: { ...E.VORGABEN.motor, social: "abo" } }, null);
-  schluessel = await A.erzeugeSchluessel(null);
-  // Ein HTTP-Server, der jede Anfrage als Web-Request an die echte Route gibt.
-  server = createServer(async (req, res) => {
-    const teile = [];
-    for await (const t of req) teile.push(t);
-    const url = new URL(req.url, "http://127.0.0.1");
-    const route = routen[url.pathname.replace("/api/marketing/arbeiter", "")];
-    if (!route) return res.writeHead(404).end("{}");
-    const r = await route[req.method](
-      new Request(url, { method: req.method, headers: { ...req.headers, "x-forwarded-for": "10.9.0.1" }, body: req.method === "GET" ? undefined : Buffer.concat(teile) }),
-    );
-    res.writeHead(r.status, Object.fromEntries(r.headers));
-    res.end(Buffer.from(await r.arrayBuffer()));
-  });
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  basis = `http://127.0.0.1:${server.address().port}`;
-});
-
-after(async () => {
-  server?.close();
-  const ids = (await db.select({ id: S.marketingLaeufe.id }).from(S.marketingLaeufe).where(eq(S.marketingLaeufe.anlass, "abo"))).map((r) => r.id);
-  if (ids.length) {
-    await db.delete(S.marketingAktionen).where(inArray(S.marketingAktionen.laufId, ids));
-    await db.delete(S.marketingBilder).where(inArray(S.marketingBilder.laufId, ids));
-    await db.delete(S.marketingLaeufe).where(inArray(S.marketingLaeufe.id, ids));
-  }
-  await db.delete(S.rateLimits).where(like(S.rateLimits.bucket, "marketing-arbeiter%"));
-  for (const [id, alt] of [[E.MARKETING_SETTINGS_ID, altEinst], [A.ARBEITER_SETTINGS_ID, altArbeiter]]) {
-    await db.delete(S.engineSettings).where(eq(S.engineSettings.id, id));
-    if (alt) await db.insert(S.engineSettings).values(alt);
-  }
-  await db.delete(S.users).where(eq(S.users.id, admin));
-  vergissBetreiber();
-  rmSync(ordner, { recursive: true, force: true });
-  await sperreFrei?.();
-});
+after(() => rmSync(ordner, { recursive: true, force: true }));
 
 // ── Der echte Client gegen die echten Routen ───────────────────────────────
+//
+// Nur diese beiden Tests brauchen die gemeinsamen Zeilen, also halten nur sie die Sperre. Danach rendert die
+// Datei minutenlang Bilder. Bis zum 25.12.2026 hielt sie die Sperre dabei weiter, und alle anderen
+// Marketing-Dateien standen solange an.
 
-test("Client: lage, start, Werkzeug, Bild, ende — ein ganzer Lauf ueber den echten Client", async () => {
-  const lage = await sx("lage");
-  assert.equal(lage.code, 0, lage.aus);
-  assert.match(lage.aus, /Zugang steht.*social/s);
-  const start = await sx("start", "social");
-  assert.equal(start.code, 0, start.aus);
-  assert.match(start.aus, /## Werkzeuge/);
-  assert.match(start.aus, /vorschlag_instagram_beitrag/);
-  assert.ok(existsSync(join(ordner, ".sx", "lauf.json")), "die laufId liegt fuer die naechsten Befehle bereit");
-  const { laufId } = JSON.parse(readFileSync(join(ordner, ".sx", "lauf.json"), "utf8"));
-  writeFileSync(join(ordner, "eingabe.json"), "{}");
-  const w = await sx("werkzeug", "bild_vorlagen_lesen", "eingabe.json");
-  assert.equal(w.code, 0, w.aus);
-  assert.match(w.aus, /sniixx\.com\/fotos\/panorama/, "Fotos mit genauer Adresse");
-  const datei = join(ordner, "folie.png");
-  writeFileSync(datei, await sharp({ create: { width: 1080, height: 1350, channels: 3, background: "#FAF7F6" } }).png().toBuffer());
-  const b = await sx("bild", "folie.png", "hoch");
-  assert.equal(b.code, 0, b.aus);
-  const bildId = /Bild-ID: ([0-9a-f-]{36})/.exec(b.aus)?.[1];
-  assert.ok(bildId, b.aus);
-  const [gespeichert] = await db.select().from(S.marketingBilder).where(eq(S.marketingBilder.id, bildId));
-  assert.equal(gespeichert.laufId, laufId);
-  writeFileSync(join(ordner, "zusammenfassung.md"), "Testlauf: Vorlagen gelesen, eine Folie hochgeladen.");
-  const e = await sx("ende", "zusammenfassung.md");
-  assert.equal(e.code, 0, e.aus);
-  assert.match(e.aus, /Lauf abgeschlossen: 0 Vorschläge/);
-  assert.equal((await db.select().from(S.marketingLaeufe).where(eq(S.marketingLaeufe.id, laufId)))[0].status, "fertig");
-  assert.ok(!existsSync(join(ordner, ".sx", "lauf.json")), "nach dem Ende kein offener Lauf mehr");
-  assert.equal(readdirSync(join(ordner, ".sx")).filter((d) => d.startsWith("kopf-")).length, 0, "die Datei mit dem Schluessel ist weg");
-});
+describe("Der echte Client gegen die echten Routen", () => {
+  before(async () => {
+    sperreFrei = await marketingExklusiv();
+    [altEinst] = await db.select().from(S.engineSettings).where(eq(S.engineSettings.id, E.MARKETING_SETTINGS_ID));
+    [altArbeiter] = await db.select().from(S.engineSettings).where(eq(S.engineSettings.id, A.ARBEITER_SETTINGS_ID));
+    await db.insert(S.users).values({ id: admin, email: `${MARKER.toLowerCase()}@test.local`, name: `Admin ${MARKER}` });
+    await db.insert(S.athleteProfiles).values({ userId: admin, role: "admin" });
+    vergissBetreiber();
+    await E.speichereEinstellungen({ ...E.VORGABEN, motor: { ...E.VORGABEN.motor, social: "abo" } }, null);
+    schluessel = await A.erzeugeSchluessel(null);
+    // Ein HTTP-Server, der jede Anfrage als Web-Request an die echte Route gibt.
+    server = createServer(async (req, res) => {
+      const teile = [];
+      for await (const t of req) teile.push(t);
+      const url = new URL(req.url, "http://127.0.0.1");
+      const route = routen[url.pathname.replace("/api/marketing/arbeiter", "")];
+      if (!route) return res.writeHead(404).end("{}");
+      const r = await route[req.method](
+        new Request(url, { method: req.method, headers: { ...req.headers, "x-forwarded-for": "10.9.0.1" }, body: req.method === "GET" ? undefined : Buffer.concat(teile) }),
+      );
+      res.writeHead(r.status, Object.fromEntries(r.headers));
+      res.end(Buffer.from(await r.arrayBuffer()));
+    });
+    await new Promise((r) => server.listen(0, "127.0.0.1", r));
+    basis = `http://127.0.0.1:${server.address().port}`;
+  });
 
-test("Client: Fehler kommen als Klartext und Exit-Code — ohne Schluessel, falsches Format, ohne Lauf", async () => {
-  const ohne = await sxMit("", "lage");
-  assert.equal(ohne.code, 1);
-  assert.match(ohne.aus, /HTTP 401/);
-  assert.match((await sx("bild", "folie.png", "breit")).aus, /Format: hoch/);
-  assert.match((await sx("werkzeug", "inhalte_lesen")).aus, /Kein laufender Lauf/);
-  assert.match((await sx("start", "erfunden")).aus, /unbekannt/);
+  after(async () => {
+    server?.close();
+    const ids = (await db.select({ id: S.marketingLaeufe.id }).from(S.marketingLaeufe).where(eq(S.marketingLaeufe.anlass, "abo"))).map((r) => r.id);
+    if (ids.length) {
+      await db.delete(S.marketingAktionen).where(inArray(S.marketingAktionen.laufId, ids));
+      await db.delete(S.marketingBilder).where(inArray(S.marketingBilder.laufId, ids));
+      await db.delete(S.marketingLaeufe).where(inArray(S.marketingLaeufe.id, ids));
+    }
+    await db.delete(S.rateLimits).where(like(S.rateLimits.bucket, "marketing-arbeiter%"));
+    for (const [id, alt] of [[E.MARKETING_SETTINGS_ID, altEinst], [A.ARBEITER_SETTINGS_ID, altArbeiter]]) {
+      await db.delete(S.engineSettings).where(eq(S.engineSettings.id, id));
+      if (alt) await db.insert(S.engineSettings).values(alt);
+    }
+    await db.delete(S.users).where(eq(S.users.id, admin));
+    vergissBetreiber();
+    await sperreFrei?.();
+  });
+
+  test("Client: lage, start, Werkzeug, Bild, ende — ein ganzer Lauf ueber den echten Client", async () => {
+    const lage = await sx("lage");
+    assert.equal(lage.code, 0, lage.aus);
+    assert.match(lage.aus, /Zugang steht.*social/s);
+    const start = await sx("start", "social");
+    assert.equal(start.code, 0, start.aus);
+    assert.match(start.aus, /## Werkzeuge/);
+    assert.match(start.aus, /vorschlag_instagram_beitrag/);
+    assert.ok(existsSync(join(ordner, ".sx", "lauf.json")), "die laufId liegt fuer die naechsten Befehle bereit");
+    const { laufId } = JSON.parse(readFileSync(join(ordner, ".sx", "lauf.json"), "utf8"));
+    writeFileSync(join(ordner, "eingabe.json"), "{}");
+    const w = await sx("werkzeug", "bild_vorlagen_lesen", "eingabe.json");
+    assert.equal(w.code, 0, w.aus);
+    assert.match(w.aus, /sniixx\.com\/fotos\/panorama/, "Fotos mit genauer Adresse");
+    const datei = join(ordner, "folie.png");
+    writeFileSync(datei, await sharp({ create: { width: 1080, height: 1350, channels: 3, background: "#FAF7F6" } }).png().toBuffer());
+    const b = await sx("bild", "folie.png", "hoch");
+    assert.equal(b.code, 0, b.aus);
+    const bildId = /Bild-ID: ([0-9a-f-]{36})/.exec(b.aus)?.[1];
+    assert.ok(bildId, b.aus);
+    const [gespeichert] = await db.select().from(S.marketingBilder).where(eq(S.marketingBilder.id, bildId));
+    assert.equal(gespeichert.laufId, laufId);
+    writeFileSync(join(ordner, "zusammenfassung.md"), "Testlauf: Vorlagen gelesen, eine Folie hochgeladen.");
+    const e = await sx("ende", "zusammenfassung.md");
+    assert.equal(e.code, 0, e.aus);
+    assert.match(e.aus, /Lauf abgeschlossen: 0 Vorschläge/);
+    assert.equal((await db.select().from(S.marketingLaeufe).where(eq(S.marketingLaeufe.id, laufId)))[0].status, "fertig");
+    assert.ok(!existsSync(join(ordner, ".sx", "lauf.json")), "nach dem Ende kein offener Lauf mehr");
+    assert.equal(readdirSync(join(ordner, ".sx")).filter((d) => d.startsWith("kopf-")).length, 0, "die Datei mit dem Schluessel ist weg");
+  });
+
+  test("Client: Fehler kommen als Klartext und Exit-Code — ohne Schluessel, falsches Format, ohne Lauf", async () => {
+    const ohne = await sxMit("", "lage");
+    assert.equal(ohne.code, 1);
+    assert.match(ohne.aus, /HTTP 401/);
+    assert.match((await sx("bild", "folie.png", "breit")).aus, /Format: hoch/);
+    assert.match((await sx("werkzeug", "inhalte_lesen")).aus, /Kein laufender Lauf/);
+    assert.match((await sx("start", "erfunden")).aus, /unbekannt/);
+  });
 });
 
 // ── Renderer ───────────────────────────────────────────────────────────────

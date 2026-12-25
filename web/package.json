@@ -17,7 +17,7 @@
     "db:check": "tsx scripts/db-check.ts",
     "db:umzug": "tsx scripts/db-umzug.ts",
     "db:sicherung": "tsx scripts/db-sicherung.ts",
-    "test": "node --experimental-strip-types --import ./tests/register.mjs --test \"tests/**/*.test.mjs\"",
+    "test": "node tests/lauf.mjs",
     "nachweis": "node --experimental-strip-types --import ./tests/register.mjs scripts/phase6.mjs",
     "divergenz": "node --experimental-strip-types --import ./tests/register.mjs scripts/divergenz.mjs",
     "marke": "node scripts/marke.mjs",
