@@ -297,10 +297,14 @@ export function themaText(roh: unknown): string | null {
 /**
  * Welche aelteren Eintraege der neue ablöst, weil sie dasselbe Thema tragen. Nie einen von Hand,
  * aus der Einrichtung oder vom Arzt; nie einen Dauerhaften durch etwas Befristetes («diese Woche
- * kein Ruhetag» loescht den festen Ruhetag nicht); nie einen, der juenger ist als die Aussage.
+ * kein Ruhetag» loescht den festen Ruhetag nicht).
+ *
+ * `alle` ist, was VOR dem neuen dastand. Kein Vergleich der Zeitpunkte: den alten setzt die Uhr der
+ * Datenbank, «jetzt» kommt von der App, und die laeuft hier 3 bis 8 ms nach (gemessen 25.12.2026).
+ * Zwei Abmachungen kurz nacheinander galten so beide.
  */
 export function abgeloestDurchThema(
-  neu: { thema: string | null | undefined; gueltigBis?: string | null; content: string; gesagtAm: Date },
+  neu: { thema: string | null | undefined; gueltigBis?: string | null; content: string },
   alle: readonly MemoryEntry[],
   jetzt: number,
 ): MemoryEntry[] {
@@ -311,7 +315,6 @@ export function abgeloestDurchThema(
     (e) =>
       themaSchluessel(e.thema) === schluessel &&
       ERSETZBARE_QUELLEN.includes(e.source) &&
-      e.createdAt <= neu.gesagtAm &&
       !standVon(e, jetzt).abgelaufen &&
       (!befristet || Boolean(e.gueltigBis) || giltBis(e.content) != null),
   );

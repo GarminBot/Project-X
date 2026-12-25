@@ -167,6 +167,17 @@ test("was die App bei einer Umstellung mitschreibt, ist ein Protokoll des Coachs
   }
 });
 
+test("ein mitkopiertes Etikett wird nie Teil des Satzes, sein eigener Text bleibt woertlich", async (t) => {
+  const userId = await konto(t);
+  const mit = "[Abmachung, von ihm, 2027-03-10] Montag ist Ruhetag";
+  for (const quelle of ["chat", "aus-chat", "coach-memo"]) {
+    await addMemoryEntry(userId, mit, quelle);
+    assert.equal((await getMemoryEntriesAlle(userId)).find((e) => e.source === quelle).content, "Montag ist Ruhetag", quelle);
+  }
+  await addMemoryEntry(userId, mit, "manual");
+  assert.equal((await getMemoryEntriesAlle(userId)).find((e) => e.source === "manual").content, mit);
+});
+
 test("list zeigt ganze Texte mit id, findet ohne Umlaut und Gross/Klein, und sagt, wenn es nur vom selben handelt", async (t) => {
   const userId = await konto(t);
   const lang = `Hügelläufe auf der Waldrunde. ${"Dazu ein weiterer Satz mit Einzelheiten. ".repeat(12)}Treffpunkt ist der Brunnen.`;

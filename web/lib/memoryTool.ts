@@ -469,7 +469,7 @@ export async function executeMemoryTool(userId: string, input: MemoryToolInput, 
   const { ids, hinweise } = loeseErsetzt(Array.isArray(input.ersetzt) ? input.ersetzt : [], uebrige);
   // Je Thema gilt ein Stand (R-131). Den ersetzten Satz nennt die Antwort ganz: gilt er daneben
   // weiter, war das Thema zu weit gefasst, und der Coach kann es im selben Zug richten.
-  const gleichesThema = abgeloestDurchThema({ thema, gueltigBis: ende, content, gesagtAm: new Date() }, uebrige, Date.now()).filter((e) => !ids.includes(e.id));
+  const gleichesThema = abgeloestDurchThema({ thema, gueltigBis: ende, content }, uebrige, Date.now()).filter((e) => !ids.includes(e.id));
   const ersetzt = await markiereErsetzt(userId, [...ids, ...gleichesThema.map((e) => e.id)], heute, neueId);
   const nachThema = gleichesThema.filter((e) => ersetzt.includes(e.id));
   revalidatePath("/profil");

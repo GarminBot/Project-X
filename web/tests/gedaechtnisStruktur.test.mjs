@@ -149,24 +149,26 @@ test("ein Thema ist nur, wozu EIN Stand gelten kann", () => {
   for (const leer of ["", " a ", 7, null]) assert.equal(themaText(leer), null);
 });
 
-test("gleiches Thema ersetzt, aber nie einen Eintrag von Hand, einen juengeren oder einen dauerhaften durch etwas Befristetes", () => {
+test("gleiches Thema ersetzt, aber nie einen Eintrag von Hand oder einen dauerhaften durch etwas Befristetes", () => {
   const thema = "Ruhetag Freitag";
   const alt = e("Freitag ist Ruhetag", "coach-memo", "2027-03-01", { thema });
   const befristet = e("Freitag diese Woche frei. Gilt bis 21.03.2027.", "aus-chat", "2027-03-02", { thema });
   const uebrige = [
     e("Freitag ist Ruhetag", "manual", "2027-03-01", { thema }),
     e("Freitag kein Sport", "arzt", "2027-03-01", { thema }),
-    e("Freitag wieder Training", "coach-memo", "2027-03-19", { thema }),
     e("Montag ist Ruhetag", "coach-memo", "2027-03-01", { thema: "Ruhetag Montag" }),
     e("Freitag ist Ruhetag", "coach-memo", "2027-03-01"),
     e("Freitag war Ruhetag", "coach-memo", "2027-03-01", { thema, gueltigBis: "2027-03-05" }),
   ];
-  const ids = (neu) => abgeloestDurchThema({ content: "Freitag neu Longrun", gesagtAm: new Date("2027-03-18T08:00:00Z"), thema, ...neu }, [alt, befristet, ...uebrige], JETZT).map((x) => x.id);
+  const ids = (neu) => abgeloestDurchThema({ content: "Freitag neu Longrun", thema, ...neu }, [alt, befristet, ...uebrige], JETZT).map((x) => x.id);
   assert.deepEqual(ids({}), [alt.id, befristet.id]);
   assert.deepEqual(ids({ gueltigBis: "2027-03-26" }), [befristet.id], "«diese Woche» loescht den festen Ruhetag nicht");
   assert.deepEqual(ids({ content: "Freitag Longrun. Gilt bis 26.03.2027." }), [befristet.id], "auch wenn das Ende nur im Satz steht");
   assert.deepEqual(ids({ thema: "Training" }), []);
   assert.deepEqual(ids({ thema: null }), []);
+  // Eben erst gemerkt, von einer Uhr, die etwas vorgeht (die der Datenbank): er ist trotzdem der aeltere.
+  const eben = { ...alt, id: "eben", createdAt: new Date(JETZT + 8) };
+  assert.deepEqual(abgeloestDurchThema({ content: "Freitag neu Longrun", thema }, [eben], JETZT).map((x) => x.id), ["eben"]);
 });
 
 test("das Etikett sagt, was es ist und wessen Satz, und nur bei seinem eigenen «von ihm»", () => {
