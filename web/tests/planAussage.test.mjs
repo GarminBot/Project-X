@@ -90,6 +90,66 @@ test("kein Befund, wo er nichts ueber den Stand behauptet", async () => {
   await ohneBefund(["Der Longrun morgen bleibt stehen."], PLAN.filter((z) => z.date !== "2027-03-11"));
 });
 
+// Am 24.12.2026 zaehlte er nach einer Aenderung zwei Einheiten auf, die sein Werkzeug gerade geloescht hatte.
+const nachAenderung = (text, tage = PLAN, name = "edit_planned_workouts", { heute = HEUTE, antwort = "Direkt im Trainingsplan geändert" } = {}) =>
+  pruefePlanAussagen(text, [{ name, text: antwort }], async () => ({ heute, tage, aenderungen: [] }));
+
+test("nach einer Aenderung muss jede aufgezaehlte Einheit an ihrem Tag stehen, auch wenn sie nirgends steht", async () => {
+  const NUR_DEHNEN = PLAN.map((z) => (z.date === "2027-03-13" || z.date === "2027-03-14" ? { ...z, title: "Dehnen", detail: "30 Min.", durationMin: 30 } : z)).filter((z) => z.date < "2027-03-15");
+  const faelle = [
+    ["Ist korrigiert: Samstag, 13.3. Krafttraining für den Rumpf (50 Min), Sonntag, 14.3. die lange Rad-Ausfahrt über 90 Min.", /Sa 13\.03\.: "Dehnen" \(30 Min\)\. «krafttraining» steht dort nicht\. Trag es jetzt ein/],
+    ["Beides ist drin: Freitag bleibt Ruhetag, Sonntag 90 Min Rad ruhig.", /So 14\.03\.: "Dehnen" \(30 Min\)\. «rad» steht dort nicht/],
+    ["Eingetragen. **Samstag** steht jetzt ein lockerer Lauf, 45 Min.", /«lauf» steht dort nicht/],
+    ["Eingetragen. Samstag, 13. März: Schwelle, 40 Min.", /«schwelle» steht dort nicht/],
+    ["Eingetragen: Sa 13.3. 50 Min Kraft, So 14.3. 90 Min Rad.", /Sa 13\.03\.: .* «kraft» steht dort nicht/],
+    ["Eingetragen:\n- **Freitag** — Ruhetag\n- **Samstag** — Krafttraining, 50 Min", /Sa 13\.03\.: .* «krafttraining» steht dort nicht/],
+    ["Ich habe umgebaut, der Samstag bleibt. Sonntag ist jetzt der Longrun.", /So 14\.03\.: .* «longrun» steht dort nicht/],
+  ];
+  for (const [text, muster] of faelle) {
+    const befund = await nachAenderung(text, NUR_DEHNEN);
+    assert.match(befund?.[0].hinweis ?? "kein Befund", muster, text);
+    // Ohne Aenderung in diesem Zug kann es ein Vorschlag sein, und ein Neuaufbau ist noch nicht fertig.
+    assert.equal(await pruefe(text, NUR_DEHNEN), null, text);
+    assert.equal(await nachAenderung(text, NUR_DEHNEN, "update_training_plan"), null, text);
+    // Hat das Werkzeug abgelehnt, ist nichts geaendert (dafuer gibt es eine eigene Pruefung).
+    assert.equal(await nachAenderung(text, NUR_DEHNEN, "edit_planned_workouts", { antwort: "Nichts geändert. Dort steht schon eine Einheit." }), null, text);
+  }
+});
+
+test("nach einer Aenderung bleibt stehen, was stimmt oder keine Zusage ist", async () => {
+  for (const text of [
+    "Ist korrigiert: Samstag, 13.3. der Longrun über 95 Min, Montag Krafttraining.",
+    "Ist drin: Donnerstag locker laufen, Freitag Ruhetag, Dienstag die 5×3 Min.",
+    // Das zweite Glied gehoert nicht zum Tag davor.
+    "Steht so: der Longrun als Anker am Samstag, dazu eine Krafteinheit und Rad.",
+    "Samstag fällt die Kraft weg, der Longrun bleibt.",
+    "Am Samstag kannst du statt des Laufs aufs Rad.",
+    "Du hast recht, im Plan stand am Samstag fälschlich Kraft.",
+    "Dieselbe Einheit wie ursprünglich am Samstag — 5×3 Min, jetzt am Dienstag.",
+    "So 3 Min Pause reichen dir.",
+    "Freitag lieber keine Schwelle.",
+    "Passt Samstag Krafttraining besser?",
+    "Erledigt. Mein Vorschlag für die Woche darauf: Samstag Krafttraining, Montag Rad.",
+    "Möglich wäre auch Samstag Krafttraining, Montag Rad.",
+    "Freitag schonst du die Beine für den Longrun.",
+    "Samstag gehst du ausgeruht zum Krafttraining.",
+    // Mit Datum zaehlt das Datum: an diesem Samstag steht der Test, am naechsten der Longrun.
+    "Eingetragen: Samstag, 20. März, der Leistungstest.",
+    "Eingetragen: Samstag, 20.3. der Leistungstest.",
+    // So weit reicht der Plan nicht.
+    "Eingetragen: Samstag, 3. April, Krafttraining.",
+  ]) assert.equal((await nachAenderung(text))?.[0].hinweis ?? null, null, text);
+  assert.match((await nachAenderung("Eingetragen: Samstag, 20. März, der Longrun."))?.[0].hinweis ?? "", /Sa 20\.03\.: "Leistungstest 20 Min".* «longrun» steht dort nicht/);
+  // Am Samstag ist «Samstag» heute oder in einer Woche, mit Datum oder als «heute» ist es klar.
+  const amSamstag = { heute: "2027-03-13" };
+  assert.equal(await nachAenderung("Eingetragen: Samstag Krafttraining.", PLAN, undefined, amSamstag), null);
+  assert.match((await nachAenderung("Eingetragen: Samstag, 13.3. Krafttraining.", PLAN, undefined, amSamstag))?.[0].hinweis ?? "", /«krafttraining» steht dort nicht/);
+  assert.match((await nachAenderung("Eingetragen: heute Krafttraining.", PLAN, undefined, amSamstag))?.[0].hinweis ?? "", /«krafttraining» steht dort nicht/);
+  // «Grundlage locker» nennt keine Sportart, die Zeile kann der Lauf sein. Das Dehnen ist keiner.
+  const grundlage = PLAN.map((z) => (z.date === "2027-03-11" ? { ...z, title: "Grundlage locker", detail: "40 Min." } : z));
+  assert.equal(await nachAenderung("Ist drin: Donnerstag 40 Min Lauf.", grundlage), null);
+});
+
 test("ein Datum mit Monatsnamen beendet keinen Satz", () => {
   const saetze = (text) => saetzeMitStelle(text).map((s) => s.satz);
   assert.deepEqual(saetze("Der Test am Samstag, 20. März, zeigt es. Danach Pause."), ["Der Test am Samstag, 20. März, zeigt es.", "Danach Pause."]);

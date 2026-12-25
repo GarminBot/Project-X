@@ -272,6 +272,27 @@ test("Welche Einheit einer anderen weicht: auf jedem Weg, den das Modell nehmen 
 
 // ── EINZELNE FELDER (F-18) ──────────────────────────────────────────────────
 
+// Am 24.12.2026 ging so eine Einheit verloren: der Tag geraeumt, die neue Einheit ohne Tageshaelfte, dann das Dehnen am Abend.
+test("zwei neue Einheiten an einem leeren Tag stehen nebeneinander, auch wenn nur eine ihre Tageshaelfte nennt", () => {
+  const set = (title, mehr = {}) => ({ action: "set", date: T(3), title, detail: "Ablauf", sessionTyp: "z1z2", durationMin: 40, ...mehr });
+  const weg = { action: "clear", date: T(3) };
+  const paar = [z(3, "Motocross", { slot: "am" }), z(3, "Dehnen", { slot: "pm" })];
+  const kraft = set("Kraft");
+  const dehnen = set("Stretching", { slot: "pm" });
+  assert.deepEqual(spiele(paar, [weg, kraft, dehnen]).map((t) => t.replace("*", "")), ["5:am:Kraft", "5:pm:Stretching"]);
+  assert.deepEqual(spiele(paar, [weg, dehnen, kraft]).map((t) => t.replace("*", "")).sort(), ["5:am:Kraft", "5:pm:Stretching"]);
+  const formen = (zeilen, ops) => form(ordneOperationen(ops, zeilen));
+  assert.deepEqual(formen([ruhe(3)], [kraft, set("Lauf", { slot: "am" })]), ["set 05 pm", "set 05 am"], "ein Ruhetag ist leer");
+  for (const [warum, zeilen, ops, soll] of [
+    ["dort steht noch eine Einheit", [z(3, "Schwelle")], [kraft, dehnen], ["set 05", "set 05 pm"]],
+    ["nur die eine Haelfte ist geraeumt", paar, [{ ...weg, slot: "pm" }, kraft, dehnen], ["clear 05 pm", "set 05", "set 05 pm"]],
+    ["seine Uhrzeit liegt in derselben Haelfte", [ruhe(3)], [set("Kraft", { startTime: "18:00" }), dehnen], ["set 05", "set 05 pm"]],
+    ["dieselbe Einheit, nur korrigiert", [ruhe(3)], [set("Stretching"), dehnen], ["set 05", "set 05 pm"]],
+    ["ein anderer Tag", [ruhe(3), ruhe(4)], [kraft, { ...dehnen, date: T(4) }], ["set 05", "set 06 pm"]],
+    ["keine nennt eine Haelfte", [ruhe(3)], [kraft, set("Stretching")], ["set 05", "set 05"]],
+  ]) assert.deepEqual(formen(zeilen, ops), soll, warum);
+});
+
 const SCHWELLE = z(1, "Schwelle 3 x 10 Min", {
   sessionTyp: "schwelle", detail: "15 Min einlaufen, 3 x 10 Min bei Puls 165–170, 10 Min auslaufen.", durationMin: 65, arbeitMin: 30, startTime: "18:00",
   watchPlan: { sport: "running", steps: [{ type: "warmup" }] },

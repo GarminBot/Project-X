@@ -48,7 +48,7 @@ const { proaktiveWerkzeugRunde } = await import("../lib/proaktivRunde.ts");
 const { executeHealthLogTool } = await import("../lib/healthLogTool.ts");
 const { FLASH } = await import("../lib/llm/modelle.ts");
 const { merkeNachtMeldung } = await import("../lib/nachtMeldung.ts");
-const { shiftIsoDate, todayIsoIn, todayIsoZurich } = await import("../lib/time.ts");
+const { shiftIsoDate, todayIsoIn, todayIsoZurich, todayRangeZurich } = await import("../lib/time.ts");
 
 // ── Netz: das Modell sagt, was der Test vorgibt, Telegram nimmt alles an ────
 
@@ -100,6 +100,8 @@ function zoneUm(stunde) {
   return zone(versaetze.sort((a, b) => abstand(a) - abstand(b))[0]);
 }
 const vorMin = (min) => new Date(Date.now() - min * 60_000);
+/** Vor 90 Minuten, aber nie gestern: kurz nach Mitternacht waere sonst «heute» noch nichts gegessen. */
+const heuteGegessen = () => new Date(Math.max(+vorMin(90), +todayRangeZurich().start));
 const WADE = { id: "wade", art: "schmerz", ort: "linke Wade", sportarten: ["lauf"], stufe: "beobachten", seit: todayIsoIn("Etc/GMT"), verlauf: [] };
 
 async function konto({ stunde = 14, profil = {} } = {}) {
@@ -339,7 +341,7 @@ test("ohne neue Antwort geht die geplante Nachfrage raus, und eine Serie immer",
 
 test("der Naehrstoff-Hinweis schreibt mit demselben Kern und wiederholt nichts", async () => {
   const { id, heute } = await konto({ stunde: 18, profil: { nutritionTargets: { calories: 2600, protein: 120, carbs: 330, fat: 80, rationale: "", setAt: "2026-12-01" } } });
-  await db.insert(meals).values({ userId: id, dish: "Salat", calories: 250, protein: 8, carbs: 20, fat: 10, verdict: "", tip: "", createdAt: vorMin(90) });
+  await db.insert(meals).values({ userId: id, dish: "Salat", calories: 250, protein: 8, carbs: 20, fat: 10, verdict: "", tip: "", createdAt: heuteGegessen() });
   await lauf(id, heute, { distanceKm: 18, durationMin: 100, startedAt: `${heute}T14:00:00` });
   // Zuerst rechnet er den Bedarf dieses Tages, danach kommt der Hinweis.
   modell = [JSON.stringify({ calories: 3300, carbs: 450, protein: 125, fat: 85, rationale: "Langer Lauf." }), JSON.stringify({ sufficient: false, message: "Nach dem langen Lauf fehlt dir noch eine Portion Kohlenhydrate, iss zum Znacht Reis oder Teigwaren. Was macht die Wade?" })];
@@ -456,7 +458,7 @@ test("im Gesundheits-Alarm ist der Hinweis der Inhalt: er bleibt, auch wenn er s
 
 test("auch der Naehrstoff-Hinweis wiederholt keinen Rat", async () => {
   const { id, heute } = await konto({ stunde: 18, profil: { nutritionTargets: { calories: 2600, protein: 120, carbs: 330, fat: 80, rationale: "", setAt: "2026-12-01" } } });
-  await db.insert(meals).values({ userId: id, dish: "Salat", calories: 250, protein: 8, carbs: 20, fat: 10, verdict: "", tip: "", createdAt: vorMin(90) });
+  await db.insert(meals).values({ userId: id, dish: "Salat", calories: 250, protein: 8, carbs: 20, fat: 10, verdict: "", tip: "", createdAt: heuteGegessen() });
   await lauf(id, heute, { distanceKm: 18, durationMin: 100, startedAt: `${heute}T14:00:00` });
   await schrieb(id, [2 * TAG_MIN, "du", "Heute genug trinken."]);
   modell = [JSON.stringify({ calories: 3300, carbs: 450, protein: 125, fat: 85, rationale: "Langer Lauf." }), JSON.stringify({ sufficient: false, message: "Nach dem langen Lauf fehlt dir noch eine Portion Kohlenhydrate, iss zum Znacht Reis oder Teigwaren. Und heute genug trinken." })];

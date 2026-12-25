@@ -89,6 +89,13 @@ test("ein Text, den der Leser nicht vertraegt, legt die Uhr nicht still", () => 
   assert.ok(r.grund.length > 0);
 });
 
+test("nennt der Text zwei Groessen, steht die auf der Uhr, nach der er trainiert", async () => {
+  const beides = zeile({ title: "Lockerer Lauf", detail: "50 Min locker bei 5:40–6:10/km, Puls 122–141 bpm.", durationMin: 50, watchSport: "running" });
+  for (const [fuehrt, steht] of [["tempo", "50 [5:40-6:10] «Locker»"], ["puls", "50 [122-141 bpm] «Locker»"], ["gefuehl", "50 «Locker»"]]) {
+    assert.equal(kurzform((await ensureWatchPlan(beides, "", undefined, { fuehrt })).watchPlan.steps), steht);
+  }
+});
+
 test("die Minuten im Zielbereich entscheiden bei einer Spanne, und jeder Weg zur Uhr gibt sie mit", async () => {
   const spanne = { title: "Subschwelle", detail: "15 Min einlaufen. 3–4×10 Min knapp unter der Schwelle, 2 Min Trabpause. 10 Min auslaufen.", durationMin: 70, watchSport: "running" };
   const mit = async (arbeitMin) => kurzform((await ensureWatchPlan(zeile(spanne, { arbeitMin }), "")).watchPlan.steps);

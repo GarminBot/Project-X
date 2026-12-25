@@ -5727,6 +5727,13 @@ Fynn: «Mach weiter mit der nächsten phase». Gebaut sind seine R-114 bis R-118
 - **R-135, Uhr-Schritte ohne Modell (seine R-122):** 284 von 301 Einheiten seit dem 26.11. baut der Code. An 484 echten Texten sah alles gut aus, rund vierzig Lesefehler zeigten erst rund 350 erfundene.
 - **Prüfpunkt 30, verschoben statt gestrichen:** In Produktion hat noch kein Netz eine harte Einheit gestrichen (Protokoll erst seit dem 23.12.). Wie oft das Verschieben greift, zeigt der Betrieb.
 
+**Nachgesehen und nachgebessert (25./26.12.2026)**
+
+- **Modellprobe zum Gedächtnis** (echtes Modell, erfundene Athletin, 62 Aufrufe, rund 0.1 $): Elf Fälle, einer davon ging schief. Von zwei Messungen in einer Nachricht trug das Modell nur eine ein und sagte trotzdem «Eingetragen». Jetzt nennt ihm das Werkzeug die fehlende Zahl.
+- **Kontext:** Die Chat-Anfrage einer Athletin mit fast leerem Gedächtnis hat rund 56'500 Token. 84'738 von 178'042 Zeichen sind Beschreibungen der Werkzeuge, 72'085 der Systemtext, 18'077 der Kontext der Athletin. Für die 25'000 Token aus dem Auftrag müssen Werkzeuge und Systemtext schrumpfen.
+- **Die ersten echten Gespräche seit dem 24.12.** (33 Nachrichten des Coachs, nur gelesen): Am 24.12. um 12:08 schrieb er «Ist korrigiert: Samstag Krafttraining, Sonntag die lange Rad-Ausfahrt». Im Plan stand an beiden Tagen nur noch das Dehnen, der Athlet fragte am Abend des 25.12. danach. Der Aufruf hatte die neuen Einheiten gleich wieder überschrieben. Dieser Weg ist seit R-148 (live am 24.12. um 18:14) zu, nachgespielt in sechs Reihenfolgen. Neu dazu: Was er nach einer Änderung aufzählt, prüft der Code, und eine sechste Reihenfolge verliert das Dehnen nicht mehr. Von fünf Planänderungen im Chat seit dem 23.12. war das die einzige falsch bestätigte.
+- **Motocross auf der Uhr:** Der Text des Coachs kam nie in der Beschreibung an, weil `bildeAb` die Kennzeichnung `nurRahmen` fallen liess. Gefunden, weil ein absichtlich eingebauter Fehler an dieser Stelle keinem Test auffiel.
+
 **Lehren**
 
 - Eine Messung an echten Texten allein genügt nicht: Sie zeigt nur, was heute schon vorkommt.

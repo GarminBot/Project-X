@@ -280,6 +280,17 @@ test("Garmin-Uhr-Pfad, Charakterisierung", async (t) => {
     assert.ok(erstellt.description.includes(gw.WORKOUT_MARKER));
   });
 
+  await t.test("beim Rahmen (Motocross) schickt der echte Push den Text der Einheit mit", async () => {
+    const sdk = attrappe();
+    globalThis.__garminSitzung = async () => ({ sdk });
+    const detail = "10 Min einfahren, dann 4×12 Min auf der Strecke. Griffe locker halten.";
+    const r = await zeile(userId, { date: heute, title: "Motocross-Training", detail, watchPlan: { sport: "other", nurRahmen: true, steps: [{ kind: "single", stepType: "interval", durationMinutes: 80, description: "Motocross-Training" }] } });
+    await gw.pushWorkoutToWatch(userId, alsPush(r));
+    const erstellt = sdk.log.find((e) => e[0] === "create")[1];
+    assert.ok(erstellt.description.startsWith(detail), JSON.stringify(erstellt.description));
+    assert.equal(gw.markerRef(erstellt.description), r.id);
+  });
+
   await t.test("zweiter Push derselben Zeile: ERST raeumen (unschedule, delete), DANN neu anlegen", async () => {
     const sdk = attrappe();
     globalThis.__garminSitzung = async () => ({ sdk });
