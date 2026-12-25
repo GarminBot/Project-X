@@ -6,8 +6,9 @@
 // Stripper nicht kann — deshalb werden die drei Module, die es mitziehen, hier
 // durch das Noetigste ersetzt. Geprueft wird dadurch immer noch der ECHTE Code
 // der Provider-Schicht, nur ohne Datenbank und ohne Garmin-SDK.
+import { statSync } from "node:fs";
 import { pathToFileURL, fileURLToPath } from "node:url";
-import { dirname, resolve as pfad } from "node:path";
+import { dirname, extname, resolve as pfad } from "node:path";
 
 const WURZEL = pfad(dirname(fileURLToPath(import.meta.url)), "..");
 const ERSATZ = {
@@ -90,16 +91,60 @@ const NEXT_ERSATZ = {
     "export const notFound=()=>{const e=new Error('notFound()');e.digest='NEXT_NOT_FOUND';throw e};",
 };
 
-export async function resolve(spec, ctx, next) {
+// ── AUFLOESEN UND LADEN ───────────────────────────────────────────────────
+//
+// Synchron und im selben Thread (tests/register.mjs, module.registerHooks). Bis zum 25.12.2026 liefen
+// dieselben Regeln in einem eigenen Thread (module.register): jede Datei ging als Nachricht hin und her,
+// und Node strich die Typen jeder .ts-Datei zweimal, einmal nur, um ihr Format zu erraten.
+//
+// Ein require() in einem Paket bleibt unberuehrt. Der alte Lader sah es nie, die synchronen Hooks sehen
+// es: ohne die Ausnahme bekaeme ein CommonJS-Paket statt "next/server" den Ersatz oben.
+const perRequire = (ctx) => ctx.conditions?.includes("require") ?? false;
+const istDatei = (p) => statSync(p, { throwIfNoEntry: false })?.isFile() ?? false;
+
+/** Der Pfad hinter "@/lib/x", "./x" oder "file:///…/x", sonst null (Paket, node:, mit ?frage). */
+function dateiPfad(spec, parentURL) {
+  if (/[?#]/.test(spec)) return null;
+  if (spec.startsWith("@/")) return pfad(WURZEL, spec.slice(2));
+  if (spec.startsWith("file:")) return fileURLToPath(spec);
+  if (/^\.\.?\//.test(spec) && parentURL?.startsWith("file:")) return fileURLToPath(new URL(spec, parentURL));
+  return null;
+}
+
+// Ein Modul wird von vielen Stellen importiert, die Antwort ist jedes Mal dieselbe. Ohne die beiden Listen
+// ging gut die Haelfte der Ladezeit in Wiederholungen: Node liest bei JEDEM Import innerhalb von drizzle-orm
+// dessen 126 KB lange exports-Liste neu ein (getPackageScopeConfig), 437-mal je Testprozess.
+const gefunden = new Map(); // Pfad → Antwort. Nur Treffer: was fehlt, kann ein Test noch anlegen.
+const formate = new Map(); // Ordner und Endung in einem Paket → Format (dasselbe package.json, also dasselbe)
+
+function loeseDatei(p, ctx, next) {
+  const bekannt = gefunden.get(p);
+  if (bekannt) return bekannt;
+  const treffer = [p, `${p}.ts`, pfad(p, "index.ts"), `${p}.js`].find(istDatei);
+  if (!treffer) return null;
+  const url = pathToFileURL(treffer).href;
+  const imPaket = url.includes("/node_modules/");
+  const art = `${dirname(treffer)}|${extname(treffer)}`;
+  // web/package.json nennt kein "type", also muesste Node das Format jeder .ts-Datei erraten. Hier steht es
+  // fest: alle eigenen .ts-Dateien sind ES-Module.
+  const format = imPaket ? formate.get(art) : extname(treffer) === ".ts" ? "module-typescript" : null;
+  const antwort = { ...(format ? { url, format } : next(url, ctx)), shortCircuit: true };
+  if (imPaket && antwort.format) formate.set(art, antwort.format);
+  gefunden.set(p, antwort);
+  return antwort;
+}
+
+export function resolve(spec, ctx, next) {
+  if (perRequire(ctx)) return next(spec, ctx);
   if (spec in NEXT_ERSATZ) return { url: `stub:${spec}`, format: "module", shortCircuit: true };
-  let s = spec;
-  if (s.startsWith("@/")) s = pathToFileURL(pfad(WURZEL, s.slice(2))).href;
+  const datei = dateiPfad(spec, ctx.parentURL);
+  if (datei) return loeseDatei(datei, ctx, next) ?? next(pathToFileURL(datei).href, ctx); // scheitert und nennt die Datei
   // ".js" zuletzt: "next/og" ist ein Unterpfad ohne exports-Eintrag, den
   // Node als ESM nur mit Endung findet (lib/einheitBild.ts). Als letzter
   // Kandidat macht er nur aus einem Fehlschlag einen Treffer.
-  for (const k of [s, s + ".ts", s + "/index.ts", s + ".js"]) {
+  for (const k of [spec, `${spec}.ts`, `${spec}/index.ts`, `${spec}.js`]) {
     try {
-      return await next(k, ctx);
+      return next(k, ctx);
     } catch {
       // naechster Kandidat
     }
@@ -107,10 +152,18 @@ export async function resolve(spec, ctx, next) {
   return next(spec, ctx);
 }
 
-export async function load(url, ctx, next) {
+export function load(url, ctx, next) {
+  if (perRequire(ctx)) return next(url, ctx);
   if (url.startsWith("stub:")) {
     return { format: "module", source: NEXT_ERSATZ[url.slice(5)] ?? "", shortCircuit: true };
   }
   for (const [p, q] of Object.entries(ERSATZ)) if (url.endsWith(p)) return { format: "module", source: q, shortCircuit: true };
-  return next(url, ctx);
+  const geladen = next(url, ctx);
+  // Eine leerlaufende Verbindung haelt den Prozess 30 s offen (idleTimeoutMillis in db/index.ts), im Betrieb
+  // mit Absicht, im Test nur Warten nach dem letzten Test. allowExitOnIdle laesst Node enden, sobald nichts
+  // mehr laeuft. Anders als --test-force-exit bricht es nichts ab: eine laufende Abfrage haelt den Prozess.
+  if (url.endsWith("/db/index.ts")) {
+    return { ...geladen, source: `${Buffer.from(geladen.source).toString("utf8")}\ndb.$client.options.allowExitOnIdle = true;\n` };
+  }
+  return geladen;
 }
