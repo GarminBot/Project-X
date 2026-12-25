@@ -49,7 +49,7 @@ import { kadenzAlsGefuehl, nenntKadenz, schritteOhneKadenz, uhrNenntKadenz } fro
 import { kadenzLage, type KadenzLage } from "./messbar";
 import { sportFamilie } from "./sportFamilie";
 import { STARTWERTE } from "./startwerte";
-import type { Beschwerde, ErholungEintrag, FundamentEintrag, GarminRunde, GarminZonenMinuten, Leistungskurve, MorgenCheck, MxMessung, SportwechselEreignis, VerfuegbarkeitEintrag } from "@/db/schema";
+import type { Beschwerde, ErholungEintrag, FundamentEintrag, GarminRunde, GarminZonenMinuten, LastMassnahme, Leistungskurve, MorgenCheck, MxMessung, SportwechselEreignis, VerfuegbarkeitEintrag } from "@/db/schema";
 import type { ReizDatenZeile } from "./reiz";
 import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coachStil";
@@ -187,6 +187,8 @@ export type AthleteProfile = {
   letzterSportwechsel: SportwechselEreignis | null;
   /** Die gelernte Erholungsfaehigkeit (lib/erholungsfaehigkeit.ts), von der Planpflege. null = nie gerechnet. */
   erholung: ErholungEintrag | null;
+  /** Was die Lastpruefung zuletzt herausgenommen hat (lib/massnahmeHorizont.ts). null = noch nie. */
+  lastMassnahme: LastMassnahme | null;
   /** Die Verfuegbarkeit je Fahrtag (lib/verfuegbarkeit.ts). null = nichts angegeben. */
   verfuegbarkeit: VerfuegbarkeitEintrag[] | null;
   /** RF-12: Beginn der laufenden REDs-Verdachts-Episode (lib/koerperkomposition.ts). */
@@ -340,6 +342,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     beschwerden: profile.beschwerden ?? null,
     letzterSportwechsel: profile.letzterSportwechsel ?? null,
     erholung: profile.erholung ?? null,
+    lastMassnahme: profile.lastMassnahme ?? null,
     verfuegbarkeit: profile.verfuegbarkeit ?? null,
     redsVerdachtSeit: profile.redsVerdachtSeit ?? null,
     koerperkompositionGeklaertAm: profile.koerperkompositionGeklaertAm ?? null,
@@ -484,6 +487,8 @@ export async function updateAthleteProfile(
     fundament: FundamentEintrag | null;
     /** Die gelernte Erholungsfaehigkeit (lib/erholungsfaehigkeit.ts): schreibt nur die Planpflege. */
     erholung: ErholungEintrag | null;
+    /** Was die Lastpruefung herausgenommen hat: schreibt nur lib/lastpruefungAblauf.ts. */
+    lastMassnahme: LastMassnahme | null;
     /** Die Verfuegbarkeit je Fahrtag (lib/verfuegbarkeit.ts). */
     verfuegbarkeit: VerfuegbarkeitEintrag[] | null;
   }>,
@@ -1142,6 +1147,7 @@ const GARMIN_SKALAR = sql<GarminActivityDetail | null>`case when ${activitiesTab
   'startZeit', ${activitiesTable.garminDetail}->'startZeit',
   'wetter', ${activitiesTable.garminDetail}->'wetter',
   'zonenMinuten', ${activitiesTable.garminDetail}->'zonenMinuten',
+  'letzteRunde', ${activitiesTable.garminDetail}->'runden'->-1,
   'geraet', ${activitiesTable.garminDetail}->'geraet',
   'quelle', ${activitiesTable.garminDetail}->'quelle',
   'nurZusammenfassung', ${activitiesTable.garminDetail}->'nurZusammenfassung'
@@ -2548,7 +2554,7 @@ async function gesundheitsKette(userId: string, source?: string, order?: string[
 }
 
 /** Was `getErholungsTage` nicht laedt. */
-const OHNE_REST = { sleepDetail: null, weightKg: null, stressScore: null, steps: null, vo2max: null, menstrualFlow: null, morgenCheck: null } as const;
+const OHNE_REST = { sleepDetail: null, weightKg: null, steps: null, vo2max: null, menstrualFlow: null } as const;
 
 /**
  * Die Tage, aus denen seine Erholung gerechnet wird (lib/erholungLaden.ts): dieselbe Kette und dieselbe
@@ -2570,6 +2576,9 @@ export async function getErholungsTage(userId: string, days: number, order?: str
       restingHrMethod: h.restingHrMethod,
       hrv: h.hrv,
       bodyBattery: h.bodyBattery,
+      // Seine Angaben am Morgen: das Urteil ueber die Last liest sie mit (lib/overload.ts).
+      stressScore: h.stressScore,
+      morgenCheck: h.morgenCheck,
       // Traegt seine Meldung, dass die Uhr daneben lag (lib/nachtLage.ts).
       tagesDetail: h.tagesDetail,
     })

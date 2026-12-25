@@ -26,13 +26,15 @@
 // greift nicht, wenn die Woche eine Ausnahme hat (Krankheit, Lager) oder der
 // Athlet "keine Kraft" vereinbart hat (SkelettWochenregel mit min 0).
 
-import { deletePlannedWorkoutByDate, getActivities, getAthleteProfile, getPlannedWorkouts, getPlannedWorkoutsByDate, getRaces, getRennserien, setPlannedWorkout } from "./repo";
+import { deletePlannedWorkoutByDate, getActivities, getAthleteProfile, getPastPlannedWorkouts, getPlannedWorkouts, getPlannedWorkoutsByDate, getRaces, getRennserien, setPlannedWorkout } from "./repo";
 import { ladeGemeinsameTermine } from "./partnerRepo";
 import { aktiveTerminTage, istAktiv, type GemeinsamerTermin } from "./partnerTermine";
 import { ladeKrankheitsLage } from "./krankheitLaden";
 import { baueWochenKontext } from "./planPruefKontext";
 import { abstandKontextAus, kraftKontextAus, umfangKontextAus, wochenBilanzenFuer, type PruefbarerTag } from "./planSanity";
-import { alleUmfangsVerstoesse, kuerzeAufGrenze } from "./lastJeSportart";
+import { alleUmfangsVerstoesse, kuerzeAufGrenze, sportSchnitte } from "./lastJeSportart";
+import { kuerzeUmfang } from "./lastKuerzung";
+import { laufendeMassnahme } from "./massnahmeHorizont";
 import { abstandsVerstoesse, erzwingeAbstand } from "./harteTage";
 import { erzwingeKraftAbstand, kraftVerstoesse, streicheKraftAmFahrtag, type KraftVerstoss } from "./kraftAbstand";
 import { testOhneZielwert, zielwerteImTest } from "./testOhneZiel";
@@ -46,6 +48,7 @@ import { sportFamilie } from "./sportFamilie";
 import { KURZAUFZEICHNUNG_MIN } from "./analyticsShaping";
 import { istSprintPivotSport } from "./kraftphase";
 import { LAST_ZEILEN } from "./trainingLoad";
+import { SCHNITT_WOCHEN } from "./wochenumfang";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
 import { kraftBefund, kraftNetzInhalt, kraftNetzTag, langerLaufBefund, sportBefunde, type NetzKandidat } from "./wochenvertrag";
 import type { PlanOperation } from "./planAenderung";
@@ -328,6 +331,27 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
       zeilen = k.zeilen;
       gekuerzt.push(...k.gekuerzt.map((x) => `${x.datum} ("${x.titel}") ${x.von} → ${x.auf} Min`));
     }
+    // ── EINE MASSNAHME DER LASTPRUEFUNG GILT NOCH (lib/lastKuerzung.ts, R-128) ──
+    //
+    // Sie gilt sieben Tage. Faellt eine Planung hinein (die Wochenplanung am Sonntag, ein Ereignis),
+    // nimmt der Code hier denselben Umfang heraus: mit dem neuen Plan stuende er sonst wieder da.
+    // Nur der Umfang. Dichte und Intensitaet aendert die Lastpruefung selbst, einmal.
+    const massnahme = laufendeMassnahme(g.profile.lastMassnahme, heute);
+    if (massnahme) {
+      const morgen = shiftIsoDate(heute, 1);
+      const u = kuerzeUmfang(
+        zeilen.map((w) => ({ ...w, detail: w.detail ?? "" })),
+        {
+          von: fensterAb > morgen ? fensterAb : morgen,
+          bis: massnahme.bis,
+          gemachtProTag: umfangK?.vergangenProTag ?? new Map(),
+          istFest: (w) => w.id != null || terminTage.has(w.date),
+          ausgenommenAm: umfangK?.ausgenommenAm,
+        },
+      );
+      zeilen = u.zeilen;
+      gekuerzt.push(...u.gekuerzt.map((x) => `${x.datum} ("${x.titel}") ${x.von} → ${x.auf} Min, Lastpruefung vom ${massnahme.am}`));
+    }
     // Der Wochenumfang ueber alle Sportarten wird hier nur NACHGEZAEHLT — fuer das Protokoll.
     const umfang = umfangK ? alleUmfangsVerstoesse(zeilen.map((w) => ({ ...w, pinned: w.id != null })), umfangK).filter((v) => v.hart).map((v) => v.text) : [];
     return { zeilen, eingetragen, abstand, kraft, gekuerzt, umfang, test, kontrolle, wiedereinstieg: pruef.wiedereinstieg, fundament: pruef.fundament };
@@ -385,6 +409,23 @@ export async function ladeBilanzen(userId: string, heute: string) {
   const geplant = rows.filter((w) => w.date >= heute && w.herkunft !== "standard");
   const bilanzen = wochenBilanzenFuer(geplant.map(alsPruefbar), pruef.kontext);
   return { g, rows, pruef, bilanzen, termine };
+}
+
+/**
+ * Der Schnitt je Sportart mit Stossbelastung fuer die Analyse-Seite, aus demselben Kontext wie die
+ * Pruefung (R-128: «Jede Kuerzung nennt die Zahl, die auch in der App steht»). Krankheit und Termine
+ * veraendern den Schnitt nicht, sie braucht es hier nicht.
+ */
+export async function ladeSportSchnitte(
+  userId: string,
+  a: { profile: Geladen["profile"]; races: Geladen["races"]; aktivitaeten: Geladen["activities"]; heute: string },
+): Promise<{ wort: string; minuten: number }[]> {
+  const [vergangen, rennserien] = await Promise.all([
+    getPastPlannedWorkouts(userId, shiftIsoDate(a.heute, -7 * (SCHNITT_WOCHEN + 1)), shiftIsoDate(a.heute, -1)),
+    getRennserien(userId),
+  ]);
+  const { kontext } = baueWochenKontext({ profile: a.profile, races: a.races, heute: a.heute, vergangen, aktivitaeten: a.aktivitaeten, krankheit: null, terminTage: [], rennserien });
+  return sportSchnitte(umfangKontextAus(kontext)?.jeSportart, a.heute);
 }
 
 const alsLastpruefung = (userId: string, grund: string, fn: () => Promise<void>) => mitPlanProtokoll(userId, { quelle: "lastpruefung", grund, melden: true }, fn);

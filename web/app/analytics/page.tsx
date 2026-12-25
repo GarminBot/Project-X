@@ -67,7 +67,9 @@ import { getNutritionSummary } from "@/lib/nutritionStore";
 import { shiftIsoDate, todayIsoZurich } from "@/lib/time";
 import { dauerText } from "@/lib/zeitformat";
 import { raceStatus, sportLabel, taperAnkerRennen } from "@/lib/framework";
-import { urteileUeberlastung } from "@/lib/overload";
+import { urteileMitPlan } from "@/lib/overload";
+import { ladeSportSchnitte } from "@/lib/wochenvertragNetz";
+import { mitFertigerNacht } from "@/lib/nachtLage";
 import { bestimmeTrainingsstatus } from "@/lib/trainingsstatus";
 import { statusText } from "@/lib/garminStatus";
 import { bauePrognoseVerlauf, lesePrognoseVerlaufStand, PROGNOSE_MAX_TAGE, prognoseKennzahlen, prognoseLeerGrund } from "@/lib/prognoseVerlauf";
@@ -231,22 +233,18 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
   // Dieselbe Ueberlastungs-Rechnung und derselbe Status wie auf dem
   // Dashboard — zwei Seiten, ein Urteil.
-  const ueberlastung = urteileUeberlastung({
-    activities: activities.map((a) => ({
-      date: a.date,
-      type: a.type,
-      durationMin: a.durationMin,
-      avgHr: a.avgHr ?? null,
-      rpe: a.rpe ?? null,
-      rpeSource: a.rpeSource ?? null,
-      garminDetail: { maxHr: a.garminDetail?.maxHr },
-      title: a.title,
-    })),
-    healthDays,
-    performanceSettings: profile.performanceSettings,
-    today: todayIso,
-    sex: profile.sex,
-  });
+  const ueberlastung = await urteileMitPlan(
+    user.sub,
+    {
+      activities,
+      // Die Norm rechnet mit den juengsten 60 Tagen davor, die weiteren zaehlen nicht mit.
+      healthDays: mitFertigerNacht(healthDays, todayIso).tage,
+      performanceSettings: profile.performanceSettings,
+      today: todayIso,
+      sex: profile.sex,
+    },
+    races,
+  );
   const anker = taperAnkerRennen(races, profile.level, todayIso);
   const taper = anker ? raceStatus(anker, profile.level, todayIso).taper.phase !== "keiner" : false;
   const status = bestimmeTrainingsstatus({
@@ -255,6 +253,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     ersteAktivitaet: activities.length ? activities[activities.length - 1].date : null,
     letzteAktivitaet: activities[0]?.date ?? null,
     ueberlastung: ueberlastung.level,
+    grund: ueberlastung.grund,
     taper,
   });
 
@@ -310,6 +309,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const trainingsTage = new Set(imFenster.map((a) => a.date)).size;
   const volumen = proMonat ? computeMonthlyVolume(imFenster, todayIso, 12) : computeWeeklyVolume(imFenster, todayIso, wochen);
   const balkenMeta = proMonat ? "12 Monate" : `${wochen} Wochen`;
+  // Woran die Lastpruefung misst, wie viel in einer Sportart dazukommen darf (R-128).
+  const sportSchnitte = await ladeSportSchnitte(user.sub, { profile, races, aktivitaeten: allActivities, heute: todayIso });
   // Ein Teil je Disziplin, die im Fenster vorkommt — die eigene Sportart
   // zuerst (unten im Stapel) und in Signalrot, jede weitere in der Folge des
   // Profils; "Anderes" (Wandern, Gehen …) grau obenauf. Vorher fest Rad in
@@ -791,6 +792,11 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         ]}
         beschreibung={proMonat ? "Monatsvolumen je Sportart" : "Wochenvolumen je Sportart"}
       />
+      {sportSchnitte.length > 0 ? (
+        <p className="mt-3 text-[12.5px] leading-snug text-muted">
+          Im Schnitt der letzten vier Wochen: {sportSchnitte.map((s) => `${s.minuten} Min ${s.wort}`).join(" und ")} je Woche. Daran misst sich, wie viel auf einmal dazukommen darf.
+        </p>
+      ) : null}
     </Abschnitt>
   );
 

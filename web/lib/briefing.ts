@@ -18,7 +18,8 @@
 // konnte REDUZIEREN feststellen und musste zusehen. Jetzt hat er die EINE
 // Werkzeug-Runde aus lib/proaktivRunde.ts (edit_planned_workouts,
 // schedule_message) — dieselbe wie die Nachricht nach dem Training, nicht die
-// volle Chat-Schleife.
+// volle Chat-Schleife. (Bei REDUZIEREN kuerzt seit dem 25.12.2026 der Code,
+// lib/lastpruefungAblauf.ts; der Gruss erklaert es nur.)
 
 import { ACWR_NICHT_TRAGFAEHIG } from "./injuryKriterien";
 import type { GarminSnapshot } from "./garminMetrics";
@@ -504,6 +505,8 @@ export async function sendMorningBriefing(
   // Steht unter "## Energieverfuegbarkeit" eine MASSNAHME? Dann darf der Text
   // Essen nennen, auch ohne Vorschlag (lib/essensvorschlag.ts, Kopf).
   let energieWarnung = false;
+  // Steht ein grosser Tag noch in der Last (R-128)? Der Satz dazu darf durch das Hinweis-Tor.
+  let lastHinweis = false;
   // Fehlt die Nacht (R-143): kein Urteil ueber die Erholung, keine Planaenderung, ein Satz dazu.
   const nacht = nachtBefund ?? vorhandenerState?.nacht ?? nachtStandAus(healthDays, todayIso);
   const ohneNacht: OhneNacht | null = nachtTraegt(nacht)
@@ -657,6 +660,7 @@ export async function sendMorningBriefing(
     // Eine Warnung bei zu wenig Energie darf Essen nennen, in jeder Stufe —
     // die Pruefung des fertigen Texts unten laesst sie stehen.
     energieWarnung = engineState.reds.level === "hinweis" || engineState.reds.level === "verdacht";
+    lastHinweis = !ohneNacht && engineState.overload.grosserTag?.hinweis === true;
     // Ging es heute schon ums Essen, entfaellt der Vorschlag (R-141).
     if (essen.ja && !essenBesprochen(heuteGeschrieben, jetztIst)) {
       try {
@@ -777,6 +781,7 @@ export async function sendMorningBriefing(
         // Ohne die Nacht geht das Werkzeug fuer den Plan gar nicht mit: der Plan bleibt, wie er ist.
         ...(tools ? { tools } : ohneNacht ? { tools: [SCHEDULE_TOOL] } : {}),
         pruefeDazu: (t) => pruefeTadel(t, tadelLage),
+        lastHinweis,
       });
       // Anders als bei frageModell schreibt die Werkzeug-Runde KEINE
       // Kostenzeile selbst (chatAufruf bucht nur den Fehlversuch) — deshalb

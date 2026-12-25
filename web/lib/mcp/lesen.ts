@@ -307,7 +307,7 @@ export async function belastungText(userId: string, args: Record<string, unknown
   const ramp = computeRampRate(serie);
   const { monotony, strain } = computeMonotonyStrain(last, heute);
   const sprung = wochenSprung(
-    einheiten.map((a) => ({ date: a.date, type: a.type, durationMin: a.durationMin, avgHr: a.avgHr ?? null, title: a.title })),
+    einheiten.map((a) => ({ ...a, avgHr: a.avgHr ?? null })),
     heute,
   );
   // Auch die sechs Wochen vor dem Fenster: aus ihnen kommt die Fitness am ersten Tag.

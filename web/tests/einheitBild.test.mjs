@@ -231,7 +231,9 @@ test("die Belastung ist dieselbe Zahl wie in der Rueckmeldung", () => {
   assert.equal(b, Math.round(activityLoad({ ...LAUF, rpe: LAUF.rpe }, EINSTELLUNGEN)));
   assert.equal(b, 65);
   const sync = lies("../lib/sync.ts");
-  assert.match(sync, /const tss = belastungDerEinheit\(primary, profile\.performanceSettings\)/, "die Nachricht rechnet die Belastung wieder selbst");
+  assert.match(sync, /const tss = belastungDerEinheit\(\{ \.\.\.primary, garminDetail: detail \}, profile\.performanceSettings\)/, "die Nachricht rechnet die Belastung wieder selbst");
+  // Mit dem Detail auf beiden Seiten: eine stehende letzte Runde zaehlt in keiner der beiden (R-128, lib/messfehler.ts).
+  assert.match(lies("../lib/einheitBildAblauf.ts"), /belastung: belastungDerEinheit\(\{ \.\.\.e, garminDetail: detail \}, p\.einstellungen\)/);
 });
 
 test("bildDaten: Fynns Lauf vom 21.10. wie im gewaehlten Entwurf", () => {

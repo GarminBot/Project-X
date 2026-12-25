@@ -83,7 +83,7 @@ test("eine unbestätigte 10 lässt das Empfinden nicht steigen, eine bestätigte
   const e = (vor, mehr) => ({ id: `e${vor}`, date: shiftIsoDate(heute, -vor), distanceKm: 8, source: "Garmin", ...lauf(mehr) });
   const einheiten = (quelle) => [e(1, { rpe: 10, rpeSource: quelle }), e(3, { rpe: 4 }), e(5, { rpe: 3 }), e(7, { rpe: 3 })];
   const steigt = (quelle) =>
-    urteileUeberlastung({ activities: einheiten(quelle), healthDays: [], performanceSettings: S, today: heute }).signals.find((x) => /RPE|Empfinden/.test(x.label)).active;
+    urteileUeberlastung({ activities: einheiten(quelle), healthDays: [], performanceSettings: S, today: heute, geplant: [] }).signals.find((x) => /RPE|Empfinden/.test(x.label)).active;
   assert.equal(steigt("uhr"), false);
   assert.equal(steigt("bestaetigt"), true);
 

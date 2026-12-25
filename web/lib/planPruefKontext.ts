@@ -354,7 +354,7 @@ export type PruefKontextEingabe = {
    */
   vergangen?: (PlanZeileKurz & { durationMin?: number | null; arbeitMin?: number | null; pinned?: boolean | null; slot?: string | null; startTime?: string | null })[];
   /** Die aufgezeichneten Einheiten — aus ihnen kommen die erledigten Krafttage. */
-  aktivitaeten: { date: string; type: string; title?: string | null; durationMin: number; gesamtMin?: number | null }[];
+  aktivitaeten: UmfangEinheit[];
   /**
    * Die Krankheitslage von heute (lib/krankheit.ts, samt Wiedereinstieg), null = nicht ladbar.
    * PFLICHT im Typ, wie terminTage: /plan liess
@@ -409,7 +409,7 @@ export type PruefKontextErgebnis = {
 function zusammengefuehrt(aktivitaeten: PruefKontextEingabe["aktivitaeten"], reihenfolge: string[] | null | undefined): UmfangEinheit[] {
   const vollstaendig = aktivitaeten.every((e) => typeof (e as Partial<LoggedActivity>).id === "string" && typeof (e as Partial<LoggedActivity>).source === "string");
   if (!vollstaendig) return [...aktivitaeten];
-  return mergeDuplicateActivities(aktivitaeten as unknown as LoggedActivity[], reihenfolge ?? undefined);
+  return mergeDuplicateActivities(aktivitaeten as unknown as (LoggedActivity & UmfangEinheit)[], reihenfolge ?? undefined);
 }
 
 /** Fahrtage, die nicht im Plan stehen muessen: aufgezeichnetes Motocross der letzten sieben Tage und MX-Rennen. */

@@ -137,6 +137,48 @@ export const STARTWERTE = {
     /** … und die lange nie unter diesen Anteil ihrer geplanten Dauer. */
     langeMindestAnteil: 0.75,
   },
+  /** Die Lastpruefung (lib/overload.ts, lib/massnahmeHorizont.ts, R-128): Umfang vor Dichte vor Intensitaet. */
+  lastpruefung: {
+    /** So viel weniger als geplant (oder als in der Woche davor, wenn das mehr war) ist das Ziel, in der Mitte von 10–20 % … */
+    umfangWenigerAnteil: 0.15,
+    /** … und ab so viel weniger reicht der Umfang: dann bleiben Dichte und Intensitaet, wie sie sind. */
+    reichtAbAnteil: 0.1,
+    /** Reicht er nicht, kommt die naechste harte Einheit hoechstens so viele Tage spaeter. */
+    spaeterHoechstensTage: 2,
+    /** Einmal am Tag, fruehestens ab dieser Stunde: vorher fehlt oft noch die Nacht … */
+    abStunde: 10,
+    /** … und fehlt sie dann immer noch, ab dieser Stunde ohne sie. */
+    ohneNachtAbStunde: 18,
+  },
+  /** Ein einzelner grosser, geplanter Tag kuerzt nichts (lib/grosserTag.ts, R-128). */
+  grosserTag: {
+    /** So viel Mal die mittlere Last seiner uebrigen Trainingstage: ab da ist ein Tag gross. */
+    faktor: 1.5,
+    /** Aus so vielen Tagen stammt der Vergleich … */
+    vergleichTage: 28,
+    /** … mit mindestens so vielen anderen Trainingstagen. */
+    mindestTage: 4,
+    /** So viel der gemachten Minuten muss im Plan gestanden haben. */
+    geplantAnteil: 0.75,
+    /** Am Tag selbst und so viele Tage danach erfaehrt er es als Hinweis. */
+    hinweisTage: 1,
+  },
+  /** Was eine Aufzeichnung falsch gemessen hat, zaehlt nicht zur Last (lib/messfehler.ts, R-128). */
+  messfehler: {
+    /** Vergessener Stopp: die letzte Runde dauert mindestens so viele Minuten … */
+    standAbMin: 15,
+    /** … kommt kaum vom Fleck … */
+    standBisKmh: 1.5,
+    /** … nach einer Einheit, die in Bewegung war … */
+    standVorherKmh: 4,
+    /** … und ihr Puls liegt hoechstens bei diesem Anteil des Schnitts. */
+    standPulsAnteil: 0.85,
+    /** Schneller ist im Schnitt einer ganzen Einheit niemand (km/h): dann stimmt der Weg nicht. */
+    hoechstTempoKmh: { run: 25, ride: 60, swim: 8 },
+    /** Ein Durchschnittspuls ausserhalb davon ist ein Fehler des Sensors. */
+    pulsVon: 40,
+    pulsBis: 220,
+  },
   /** Was der Athlet an seinem Geraet sieht, aus den Aufzeichnungen (lib/messbar.ts). */
   messen: {
     fensterTage: 90,

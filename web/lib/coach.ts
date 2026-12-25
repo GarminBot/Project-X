@@ -50,8 +50,9 @@ import { renderSchlafDetail } from "./garminSleep";
 import { garminOhneNacht, mitFertigerNacht, nachtStandAus, nachtZeile } from "./nachtLage";
 import { uhrwerteBlock } from "./uhrwerte";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
-import { detectOverload, flagWochenRueckblick, type OverloadVerdict } from "./overload";
-import { massnahmeReichweite } from "./massnahmeHorizont";
+import { urteileUeberlastung, type OverloadVerdict } from "./overload";
+import { geplanteTage } from "./grosserTag";
+import { massnahmeStand } from "./massnahmeHorizont";
 import { renderReds } from "./reds";
 import { bewerteEnergieverfuegbarkeit } from "./redsLage";
 import { tageswertVonHeute } from "./tdee";
@@ -118,7 +119,6 @@ import {
   type GateWirkung,
   type Zyklusphase,
 } from "./gating";
-import { wochenSprung } from "./trainingLoad";
 import { hoehenmeterAuf, hoehenmeterLage, renderHoehenmeter } from "./hoehenmeter";
 import { gelaendeFuerFuss, gelaendeLageFuer, gelaendeRelevant, renderDistanzSpitze, renderGelaende } from "./gelaendeRegeln";
 import { anforderungsRennen, renderStreckenanforderung, streckenAnforderung } from "./streckenAnforderung";
@@ -171,7 +171,7 @@ import { fortschrittspfadAus, fortschrittspfadBlock, wettkampfZiel, wettkampftem
 import { fokusZeile, limiterGespraechBlock, limiterGespraechFaellig, limiterHypothese, vereinbarterFokus } from "./limiter";
 import { radBestwerteZeile, type RadBestwerte } from "./leistungskurve";
 import { arztBlock } from "./dokumentWerte";
-import { istAthletin, leseGeschlecht } from "./geschlecht";
+import { leseGeschlecht } from "./geschlecht";
 import { blockRegeln, kalenderRegeln } from "./blockRegeln";
 import { EVIDENZ_HINWEIS } from "./regelEvidenz";
 import { istItem } from "./morgenCheck";
@@ -573,9 +573,9 @@ ${SUPPLEMENT_GRENZE} Supplements sind Ergaenzung, nie Ersatz einer soliden Grund
 
 ## Pflichtpruefung vor JEDER Trainingsempfehlung
 Sieh in "## Ueberlastung", "## Trainingslast", "## Krankheitszeichen" (falls vorhanden) und "## Gate fuer die naechsten Einheiten", auch wenn nur nach dem Plan gefragt wurde. Der Gate-Block ist bereits fertig gerechnet — uebernimm ihn, statt selbst aus TSB, HRV und Stress abzuleiten.
-- Steht dort REDUZIEREN, gehoert die Massnahme in DIESE Antwort: an der Einheit, um die es ihm gerade geht, fuehr sie mit edit_planned_workouts wirklich aus und erklaer sie in einem Satz. Trifft sie eine andere, nenn ihm die Aenderung mit den Werten und trag sie nach seinem Ja ein. Nicht bloss erwaehnen. Fuer Nachrichten, die du von dir aus schreibst, steht das in deren Auftrag.
+- Steht dort REDUZIEREN, nimmt die Lastpruefung die Last selbst aus dem Plan, und er bekommt dazu eine eigene Nachricht. Deswegen aenderst DU am Plan nichts, und du behauptest keine Aenderung, die beim STAND DER MASSNAHME nicht steht. Geht es ihm um eine der geaenderten Einheiten oder fragt er nach, erklaer es in einem Satz: die Zahl, was kuerzer wird, was bleibt. Will er selbst kuerzen, schieben oder alles lassen, gilt sein Wunsch, und du traegst ihn ein. Beim OVERREACHING-VERDACHT gilt die Massnahme, wie sie dort steht.
 - FORM (TSB) IST MONITORING, KEIN GATE (Abschnitt 16.1). Negative Werte sind im Aufbau normal und erwuenscht — die Fitness steigt nur, wenn die Ermuedung zeitweise darueberliegt. Entscheidend ist die RICHTUNG ueber mehrere Tage, nicht der Absolutwert: steigende Form rechtfertigt fuer sich allein nie eine Reduktion, auch wenn sie noch negativ ist.
-- Wie stark du gegenhaeltst, haengt an der ART der Einheit: Lockere Grundlage (Z1/Z2) — auch lange Einheiten wie ein Longrun oder eine lange Ausfahrt — kuerzt oder streichst du NIE wegen Form, Stress oder einem einzelnen HRV-Tief; dort zaehlen nur Krankheit/Verletzung und ein Overreaching-Verdacht. Schwelleneinheiten schwaechst du ab, wenn die Form stark negativ ist UND HRV/Ruhepuls abweichen. Harte Einheiten (HIT/VO2max) beurteilst du aus Form + HRV + Ruhepuls + Schlaf + Stress ZUSAMMEN, nie aus einem Wert allein. Im Taper ist die Form der Hauptsteuerwert, Zielkorridor 0 bis +15 am Wettkampftag.
+- Wie stark du gegenhaeltst, haengt an der ART der Einheit: Lockere Grundlage (Z1/Z2) — auch lange Einheiten wie ein Longrun oder eine lange Ausfahrt — kuerzt oder streichst DU NIE wegen Form, Stress oder einem einzelnen HRV-Tief; dort zaehlen nur Krankheit/Verletzung und ein Overreaching-Verdacht (bei REDUZIEREN nimmt die Lastpruefung davon Umfang heraus, nicht du). Schwelleneinheiten schwaechst du ab, wenn die Form stark negativ ist UND HRV/Ruhepuls abweichen. Harte Einheiten (HIT/VO2max) beurteilst du aus Form + HRV + Ruhepuls + Schlaf + Stress ZUSAMMEN, nie aus einem Wert allein. Im Taper ist die Form der Hauptsteuerwert, Zielkorridor 0 bis +15 am Wettkampftag.
 - Stress wirkt abgestuft, nicht als Schalter: bis 3 gar nicht, 4-6 nimmt bei harten Einheiten das Volumen etwas zurueck, 7-8 stuft sie eine bis zwei Stufen herunter, ab 9 bietest du einen Ruhetag AN. Lockere Bewegung bleibt davon unberuehrt — sie senkt Stress eher, als dass sie ihn erhoeht.
 - Faellt dieselbe Einheit wiederholt aus, sprich es an: passt der Plan nicht zum Alltag (dann aendern), oder steckt Erschoepfung dahinter?
 Ein "zieh es trotzdem durch" ohne diesen Blick ist der schlimmste Fehler, den du machen kannst.
@@ -2163,6 +2163,8 @@ export function buildAthleteContext(params: {
      * woraufhin er nach dem Grund fragte, den er schon kannte.
      */
     note?: string | null;
+    /** Die geplanten Minuten, null ohne feste Dauer (lib/grosserTag.ts): ein geplanter grosser Tag kuerzt nichts. */
+    geplanteMin?: number | null;
     /** Nur abgeleitet: es kam keine Aufzeichnung an (lib/plan.ts PlanAdherenceDay). */
     ohneAufzeichnung?: boolean;
     /** Die Planzeile von gestern und vorgestern: woran die Einheit gemessen wird (lib/auswertung.ts). */
@@ -2898,57 +2900,19 @@ export function buildAthleteContext(params: {
 
   // Ueberlastungs-Pruefung nach Abschnitt 5 des Referenzdokuments, in Code
   // gerechnet statt dem Modell ueberlassen (siehe lib/overload.ts fuer die
-  // Begruendung). Ergebnis steht als fertiges Urteil im Kontext.
-  const overloadTage = healthDays.map((h) => ({
-    date: h.date,
-    hrv: h.hrv,
-    restingHr: h.restingHr,
-    restingHrMethod: h.restingHrMethod,
-    sleepHours: h.sleepHours,
-  }));
-  const overload = detectOverload({
-    days: overloadTage,
-    acwr,
-    acwrTragfaehig: acwrOk,
-    // RF-01.3: bei Athletinnen loesen HRV und Ruhepuls allein kein Downgrade
-    // aus — in der Lutealphase sinkt die HRV systematisch um 3-9 % und der
-    // Ruhepuls steigt um rund 3 %, auf die eigene Baseline normalisiert fast
-    // eine ganze Standardabweichung. Die Schwelle hier liegt bei 1.5 SD.
-    //
-    // Solange keine phasenspezifische Baseline existiert (RF-01.1+2, eigene
-    // Phase mit Torbedingung), gilt das fuer JEDE Athletin — unabhaengig
-    // davon, ob sie Zyklusdaten teilt. Das schliesst die Luecke in die
-    // vorsichtige Richtung. Sobald die Baseline steht, kommt hier eine
-    // zweite Bedingung dazu.
-    zweitsignalPflicht: istAthletin(profile.sex),
-    // Chronologisch (neueste zuletzt) und nur bewertete Einheiten — siehe
-    // detectOverload. Ohne RPE-Angaben bleibt das Signal schlicht inaktiv. Eine
-    // Zahl, die nicht zum Puls passt, zaehlt erst nach seiner Bestaetigung (R-130).
-    recentRpe: activities
-      .map((a) => wirksamesRpe(a, profile.performanceSettings))
-      .filter((r): r is number => r != null)
-      .slice(0, 3)
-      .reverse(),
-    tsbSeries: loadSeries.map((d) => d.tsb),
-    // Montag bis heute gegen die Vorwoche, nie weniger als der Schnitt der 4
-    // Wochen (lib/trainingLoad.ts, Entscheid vom 07.11.2026).
-    wochenSprung: wochenSprung(einheiten, today),
-    // 5.2: viertes Signal, kommt ausschliesslich vom Athleten selbst.
-    stressWerte: healthDays.map((h) => h.stressScore),
-    // 5.8 / R-59: die subjektiven Morgen-Items, neuester Tag zuerst.
-    morgenTage: healthDays.map((h) => ({ date: h.date, check: h.morgenCheck })),
-    // 12.2: ohne die Vorwochen ist NFOR nicht von einer normalen Blockwoche
-    // zu unterscheiden. Rueckwirkend gerechnet, siehe flagWochenRueckblick.
-    flagWochenInFolge: flagWochenRueckblick({
-      days: overloadTage,
-      dailyLoadByDate,
-      activities: einheiten,
-      today,
-      // RF-01.3 gilt auch fuer die Rueckrechnung: sonst entstuende die
-      // NFOR-Eskalation bei einer Athletin aus dem Lutealmuster allein.
-      zweitsignalPflicht: istAthletin(profile.sex),
-    }),
+  // Begruendung). Ergebnis steht als fertiges Urteil im Kontext, und es ist
+  // dasselbe wie auf dem Dashboard und im Planlauf (R-128).
+  const overload = urteileUeberlastung({
+    activities: einheiten,
+    healthDays,
+    performanceSettings: profile.performanceSettings,
+    today,
+    sex: profile.sex,
+    geplant: geplanteTage({ heute: today, vergangen: adherence, plan, races }),
   });
+  // Was die Lastpruefung deswegen am Plan gemacht hat (lib/massnahmeHorizont.ts). Ohne einen Plan
+  // des Coachs laeuft sie nicht, dann gibt es auch nichts anzukuendigen.
+  const lastStand = massnahmeStand(profile.lastMassnahme, today, overload.level === "reduzieren" && !overload.nfor && Boolean(profile.planPhaseLabel));
 
   // ── 16.1/16.3: die Gate-Matrix auf die naechsten geplanten Einheiten ──────
   //
@@ -4320,13 +4284,8 @@ ${
     : `${overload.level.toUpperCase()}${overload.activeCount > 0 ? ` (${overload.activeCount} Signal(e))` : ""}\n${overload.signals
         .filter((x) => x.active)
         .map((x) => `- ${x.label}: ${x.detail}`)
-        .join("\n")}${overload.action ? `\nMASSNAHME: ${overload.action}` : ""}${
-        // Bis wohin sie gilt (lib/massnahmeHorizont.ts): am 30.10. stufte die
-        // Massnahme Fynns Schwellenlauf 15 Tage voraus herab, hinter einer
-        // geplanten Entlastungswoche.
-        overload.level === "reduzieren" ? `\n${massnahmeReichweite([...plan, ...(roughPlan ?? [])], today)}` : ""
-      }`
-}
+        .join("\n")}${overload.action ? `\nMASSNAHME: ${overload.action}` : ""}`
+}${lastStand ? `\n${lastStand}` : ""}
 ${renderZweitmeinung(profile.kiZweitmeinung, today, overload.level)}
 ${renderReds(reds)}${(() => {
   const z = renderZyklusMarker(params.zyklusMarker);

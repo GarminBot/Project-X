@@ -1,4 +1,5 @@
-// Eine lockere Einheit kuerzer machen, samt Titel und Beschreibung (R-128).
+// Eine Einheit kuerzer machen, samt Titel und Beschreibung (R-128): `aufDauer` fuer eine lockere,
+// `nimmUmfang` fuer mehrere in der Reihenfolge der Regel, `eineWiederholungWeniger` fuer eine harte.
 //
 // Traegt eine Woche zu viel, weicht zuerst der Umfang. Bis zum 24.12.2026 kuerzte der Code nie
 // selbst: «die Texte der Einheiten nennen ihre Dauer, eine gekuerzte Zeile widerspraeche ihnen».
@@ -12,6 +13,8 @@
 //   - Steht in den Abschnitten etwas, das den Athleten schuetzt (Gehpausen, eine Stelle, die
 //     schmerzt), bleibt die Einheit, wie sie ist: `null`.
 // Rein, ohne Datenbank.
+
+import { STARTWERTE } from "./startwerte";
 
 type Zeile = { title: string; detail: string; durationMin?: number | null };
 
@@ -64,5 +67,92 @@ export function aufDauer<T extends Zeile>(z: T, neu: number): T | null {
     title: kopf(z.title),
     detail: `${neu} Min locker im Grundlagenbereich, gleichmässig und im Gesprächstempo.${STEIGERUNG.test(`${z.title} ${z.detail}`) ? " Am Ende 4 bis 6 Steigerungen über 15 bis 20 Sekunden, dazwischen voll erholen." : ""}`,
     durationMin: neu,
+  };
+}
+
+/** In Schritten von so vielen Minuten wird weggenommen. */
+export const KUERZE_SCHRITT_MIN = 5;
+
+export type Gekuerzt<T> = { zeilen: T[]; /** Stelle in der Liste → Dauer davor. */ gekuerzt: Map<number, number>; minuten: number };
+
+/**
+ * `minuten` aus lockeren Einheiten nehmen, in der Reihenfolge der Regel: zuerst aus den gewoehnlichen,
+ * immer bei der laengsten und keine unter 30 Minuten; dann aus den langen, hoechstens ein Viertel und
+ * nie kuerzer als die anderen. Keine faellt weg, und keine, deren Text das nicht mitmacht, wird
+ * angefasst. `kandidaten` und `lange` sind Stellen in `zeilen`. Reicht es nicht, ist `minuten` kleiner
+ * als verlangt: das entscheidet der Aufrufer.
+ */
+export function nimmUmfang<T extends Zeile>(zeilen: readonly T[], kandidaten: readonly number[], lange: ReadonlySet<number>, minuten: number): Gekuerzt<T> {
+  const S = STARTWERTE.lastJeSportart;
+  const dauer = (i: number) => zeilen[i].durationMin ?? 0;
+  const moeglich = kandidaten.filter((i) => dauer(i) > S.kuerzesteLockereMin && aufDauer(zeilen[i], S.kuerzesteLockereMin) != null);
+  const neu = new Map(moeglich.map((i) => [i, dauer(i)]));
+  let rest = minuten;
+  const nimm = (auswahl: readonly number[], mindestens: (i: number) => number) => {
+    while (rest > 0) {
+      const offen = auswahl.filter((i) => neu.get(i)! - KUERZE_SCHRITT_MIN >= mindestens(i));
+      if (offen.length === 0) return;
+      const i = offen.reduce((a, b) => (neu.get(b)! > neu.get(a)! ? b : a));
+      neu.set(i, neu.get(i)! - KUERZE_SCHRITT_MIN);
+      rest -= KUERZE_SCHRITT_MIN;
+    }
+  };
+  const lockere = moeglich.filter((i) => !lange.has(i));
+  nimm(lockere, () => S.kuerzesteLockereMin);
+  nimm(moeglich.filter((i) => lange.has(i)), (i) => Math.max(dauer(i) * S.langeMindestAnteil, ...lockere.map((x) => neu.get(x)! + KUERZE_SCHRITT_MIN)));
+
+  const stand = [...zeilen];
+  const gekuerzt = new Map<number, number>();
+  for (const [i, min] of neu) {
+    const kurz = min < dauer(i) ? aufDauer(zeilen[i], min) : null;
+    if (!kurz) continue;
+    stand[i] = kurz;
+    gekuerzt.set(i, dauer(i));
+  }
+  return { zeilen: stand, gekuerzt, minuten: [...gekuerzt].reduce((s, [i, vorher]) => s + vorher - (stand[i].durationMin ?? 0), 0) };
+}
+
+/** «5×6 Min», «4 x 1000 m», «6*3 min» — die Wiederholungen und was eine davon ist. */
+const SERIE = /(?<![\d.,])(\d{1,2})(\s*[×x*]\s*)(\d{1,4}(?:[.,]\d+)?)(\s*(?:min(?:uten?)?|m|km)(?![a-zäöü]))/gi;
+const PAUSE_WORT = "(?:trab|geh|serien)?-?\\s*(?:pause|erholung|locker(?:e[snr]?)?|trab(?:en)?|dazwischen)";
+const PAUSE = new RegExp(`(\\d{1,3}(?:[.,]\\d+)?)\\s*(min(?:uten?)?|s(?:ek(?:unden)?)?)(?![a-zäöü])\\s*${PAUSE_WORT}|(?:pause|dazwischen|erholung)[^.;\\d]{0,24}(\\d{1,3}(?:[.,]\\d+)?)\\s*(min(?:uten?)?|s(?:ek(?:unden)?)?)(?![a-zäöü])`, "i");
+/** Die Pause zwischen zwei Wiederholungen in Minuten; 0, wenn der Text keine nennt. */
+function pauseMin(text: string): number {
+  const m = PAUSE.exec(text);
+  if (!m) return 0;
+  const zahl = Number((m[1] ?? m[3]).replace(",", "."));
+  return /^s/i.test(m[2] ?? m[4]) ? zahl / 60 : zahl;
+}
+/** Eine Zahl vor diesen Worten zaehlt dieselben Wiederholungen noch einmal, eine Ordnungszahl meint eine bestimmte davon. Die erste und die letzte gibt es weiterhin. */
+const GEZAEHLT = /\b(\d{1,2}|zwei|drei|vier|f(?:ü|ue)nf|sechs|sieben|acht)\s+(?:wiederholungen|intervalle|bl(?:ö|oe)cke|serien|runden|mal)(?![a-zäöü])|\b(?:zweite|dritte|vierte|f(?:ü|ue)nfte|sechste|siebte|achte)[nrs]?\s+(?:wiederholung|intervall|block|serie|runde)|\bnach\s+(?:der|dem|jeder)\s+(?:zweiten|dritten|vierten)/i;
+
+/**
+ * Dieselbe harte Einheit mit einer Wiederholung weniger, oder null, wenn ihr Text das nicht sicher
+ * mitmacht. Das Ziel (Tempo, Watt, Puls) bleibt: weniger Zeit in der Intensitaet, nicht weniger
+ * Intensitaet. Nur bei genau einer Serie mit mindestens drei Wiederholungen — aus zweien wuerde eine
+ * andere Einheit —, und nur, wenn der Text sie nirgends sonst zaehlt oder zusammenrechnet.
+ */
+export function eineWiederholungWeniger<T extends Zeile & { arbeitMin?: number | null }>(z: T): T | null {
+  const text = `${z.title}\n${z.detail}`;
+  const serien = [...text.matchAll(SERIE)].map((m) => ({ mal: Number(m[1]), was: `${m[3].replace(",", ".")}${m[4].trim().toLowerCase().replace(/^min.*/, "min")}`, laenge: Number(m[3].replace(",", ".")), inMin: /^min/i.test(m[4].trim()) }));
+  // «6×20 s Steigerungen» am Ende ist keine Serie der Einheit und wird von SERIE nicht gelesen.
+  if (serien.length === 0 || new Set(serien.map((s) => `${s.mal}|${s.was}`)).size !== 1) return null;
+  const { mal, laenge, inMin } = serien[0];
+  if (mal < 3 || GEZAEHLT.test(text)) return null;
+  const alt = z.durationMin ?? 0;
+  const arbeitJe = z.arbeitMin ? z.arbeitMin / mal : inMin ? laenge : null;
+  if (arbeitJe == null || arbeitJe <= 0) return null;
+  const gesamt = [Math.round(arbeitJe * mal), alt].filter((n) => n > 0);
+  const nennt = (n: number) => new RegExp(`(?<![\\d.,×x*])(?:${[n - 1, n, n + 1].join("|")})\\s*min`, "i").test(text.replace(SERIE, " "));
+  if (gesamt.some(nennt)) return null;
+  const je = arbeitJe + pauseMin(text.replace(SERIE, " "));
+  const weniger = (t: string) => t.replace(SERIE, (_, _n: string, mitte: string, l: string, einheit: string) => `${mal - 1}${mitte}${l}${einheit}`);
+  return {
+    ...z,
+    title: weniger(z.title),
+    detail: weniger(z.detail),
+    ...(alt > 0 ? { durationMin: Math.max(1, Math.round(alt - je)) } : {}),
+    // Immer dabei: ohne Arbeitszeit ueberspringt die Vorpruefung eine harte Einheit (lib/planAenderung.ts spieleDurch).
+    arbeitMin: Math.round(arbeitJe * (mal - 1)),
   };
 }

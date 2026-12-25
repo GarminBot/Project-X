@@ -102,7 +102,7 @@ test("planRefreshNeed: eine Verabredung, die juenger ist als der Plan, loest die
     ...extra,
   });
   const termin = (extra = {}) => ({ datum: "2026-09-30", geaendertAm: new Date("2026-09-23T18:34:49Z"), eingetragen: true, mit: "Fynn", ...extra });
-  const bedarf = (p, termine) => planRefreshNeed(p, "2026-10-06", HEUTE, "ok", [], [], false, [{ date: "2026-09-22" }], 5, termine);
+  const bedarf = (p, termine) => planRefreshNeed(p, "2026-10-06", HEUTE, [], [], false, [{ date: "2026-09-22" }], 5, termine);
 
   await t.test("der Fall aus dem Befund: der Freund hat verabredet, der Plan ist aelter", () => {
     const r = bedarf(profil(), [termin()]);
@@ -121,7 +121,7 @@ test("planRefreshNeed: eine Verabredung, die juenger ist als der Plan, loest die
     // Review-Befund: angelegt am 23.09. fuer den 07.10. (Tag 14), am 24.09.
     // rollt der 07.10. herein — ohne diese Regel folgte ein bezahlter
     // Neuaufbau in beiden Konten.
-    const r = planRefreshNeed(profil(), "2026-10-07", "2026-09-24", "ok", [], [], false, [{ date: "2026-09-22" }], 5, [
+    const r = planRefreshNeed(profil(), "2026-10-07", "2026-09-24", [], [], false, [{ date: "2026-09-22" }], 5, [
       termin({ datum: "2026-10-07" }),
     ]);
     assert.doesNotMatch(r.reason ?? "", /Gemeinsame Einheit/);

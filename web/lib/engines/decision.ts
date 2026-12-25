@@ -152,15 +152,10 @@ export function entscheideNachTraining(
     fakten.push(`Überlastungs-Prüfung: ${state.overload.level.toUpperCase()}${state.overload.action ? ` — ${state.overload.action}` : ""}`);
   }
 
-  // 1. Überlastung schlägt alles — hier MUSS jemand eingreifen.
+  // 1. Überlastung schlägt alles andere, worüber er sonst schriebe. Den Plan ändert deswegen
+  // die Lastprüfung (lib/lastpruefungAblauf.ts), nicht diese Nachricht.
   if (state.overload.level === "reduzieren") {
-    return {
-      kind: "ueberlastung",
-      gewicht: 90,
-      needsLlm: true,
-      message: "",
-      fakten: [...fakten, `Überlastungs-Prüfung: REDUZIEREN — ${state.overload.action ?? ""}`],
-    };
+    return { kind: "ueberlastung", gewicht: 90, needsLlm: true, message: "", fakten };
   }
 
   // 2. Stark ermüdet nach einer weiteren Einheit — das gehört angesprochen.

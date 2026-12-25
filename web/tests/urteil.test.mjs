@@ -55,7 +55,7 @@ test("eine AUFGEZEICHNETE laufende Einheit schlaegt alles andere", () => {
   const u = bestimmeUrteil(achse({ jetzt: 17.5, bloecke: [gemacht(17, 18.5, "Intervalle")] }), {
     ...LEER,
     wettkampf: { name: "Stadtlauf" },
-    ueberlastung: { level: "reduzieren", massnahme: "Heute locker." },
+    ueberlastung: { level: "reduzieren", grund: "Deine Form fällt." },
   });
   assert.equal(u.kopf, "Intervalle läuft");
   assert.equal(u.fenster, null);
@@ -68,9 +68,9 @@ test("SKEPTIKER: ein GEPLANTER Block behauptet nicht, dass gerade trainiert wird
   // verdraengt wurden.
   const u = bestimmeUrteil(achse({ jetzt: 20, bloecke: [geplant(19.5, 21, "Fussballtraining")] }), {
     ...LEER,
-    ueberlastung: { level: "reduzieren", massnahme: "Heute zurückschrauben." },
+    ueberlastung: { level: "reduzieren", grund: "Deine Form fällt." },
   });
-  assert.equal(u.kopf, "Heute zurückschrauben", "die Sicherheitsaussage darf nicht hinter einer Planzeile verschwinden");
+  assert.equal(u.kopf, "Deine Last ist gerade hoch", "die Sicherheitsaussage darf nicht hinter einer Planzeile verschwinden");
 });
 
 test("SKEPTIKER: ein Trainingslager ist kein Wettkampf", () => {
@@ -117,7 +117,7 @@ test("Wettkampf schlaegt Ueberlastung und Fenster", () => {
   const u = bestimmeUrteil(achse({ bloecke: [geplant(19, 20.5)] }), {
     ...LEER,
     wettkampf: { name: "Gippinger Stauseelauf", prio: "A" },
-    ueberlastung: { level: "reduzieren", massnahme: "Zurueckschrauben." },
+    ueberlastung: { level: "reduzieren", grund: "Deine Form fällt." },
   });
   assert.equal(u.kopf, "Wettkampf heute");
   assert.match(u.rest, /Gippinger Stauseelauf \(Prio A\)/);
@@ -127,17 +127,27 @@ test("Wettkampf schlaegt Ueberlastung und Fenster", () => {
 test("Ueberlastung schlaegt das gruene Fenster — Sicherheit vor Angebot", () => {
   const u = bestimmeUrteil(achse({ bloecke: [geplant(19, 20.5)] }), {
     ...LEER,
-    ueberlastung: { level: "reduzieren", massnahme: "Heute nur locker, die HRV liegt zwei Tage unter der Norm." },
+    ueberlastung: { level: "reduzieren", grund: "Deine HRV liegt seit 2 Tagen unter deiner Norm (52 statt 68 ms)." },
   });
-  assert.equal(u.kopf, "Heute zurückschrauben");
+  assert.equal(u.kopf, "Deine Last ist gerade hoch");
+  assert.equal(u.rest, "Deine HRV liegt seit 2 Tagen unter deiner Norm (52 statt 68 ms).", "der Grund mit der Zahl, wie in der Nachricht (R-128)");
   assert.equal(u.ton, "ink", "gruen hiesse 'du hast Platz' — das waere eine Luege in der Farbe");
   assert.equal(u.fenster, null);
+});
+
+test("hat die Lastpruefung den Plan geaendert, sagt die Schlagzeile, bis wann (R-128)", () => {
+  // «Heute zurückschrauben» stand bis zum 25.12.2026 auch da, wenn am Plan nichts zurueckgenommen war.
+  const lage = (ueberlastung) => bestimmeUrteil(achse({ bloecke: [geplant(19, 20.5)] }), { ...LEER, ueberlastung });
+  const grund = "Deine Form fällt seit über 7 Tagen (heute -31).";
+  assert.equal(lage({ level: "reduzieren", grund, wenigerBis: "Mi 30.12." }).kopf, "Weniger Umfang bis Mi 30.12.");
+  assert.equal(lage({ level: "reduzieren", grund, wenigerBis: null }).kopf, "Deine Last ist gerade hoch");
+  assert.equal(lage({ level: "reduzieren", nfor: true, grund, wenigerBis: "Mi 30.12." }).kopf, "Entlastungswoche nötig");
 });
 
 test("NFOR wird als solches benannt", () => {
   const u = bestimmeUrteil(achse({ bloecke: [geplant(19, 20.5)] }), {
     ...LEER,
-    ueberlastung: { level: "reduzieren", nfor: true, massnahme: "Volle Entlastungswoche." },
+    ueberlastung: { level: "reduzieren", nfor: true, grund: "Deine Form fällt." },
   });
   assert.equal(u.kopf, "Entlastungswoche nötig");
 });
@@ -147,7 +157,7 @@ test("beobachten allein aendert die Schlagzeile NICHT", () => {
   // Warnung zu machen waere Alarmismus.
   const u = bestimmeUrteil(achse({ bloecke: [geplant(19, 20.5)] }), {
     ...LEER,
-    ueberlastung: { level: "beobachten", massnahme: "Im Auge behalten." },
+    ueberlastung: { level: "beobachten", grund: null },
   });
   assert.equal(u.kopf, "Freies Fenster");
 });
@@ -275,12 +285,12 @@ test("die alte Aufrufform mit einem Boolean funktioniert weiter", () => {
   assert.equal(u.kopf, "Ruhetag");
 });
 
-test("die Massnahme wird auf einen Satz gekuerzt, nicht auf einen Absatz", () => {
+test("der Grund wird auf einen Satz gekuerzt, nicht auf einen Absatz", () => {
   const u = bestimmeUrteil(achse({ bloecke: [geplant(19, 20.5)] }), {
     ...LEER,
     ueberlastung: {
       level: "reduzieren",
-      massnahme:
+      grund:
         "Heute nur locker in Zone 1. Danach zwei Tage beobachten und die HRV am Morgen erneut messen, bevor du die naechste harte Einheit ansetzt.",
     },
   });

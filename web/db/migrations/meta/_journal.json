@@ -911,6 +911,13 @@
       "when": 1798058400000,
       "tag": "0130_rpe_herkunft",
       "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1798062000000,
+      "tag": "0131_last_massnahme",
+      "breakpoints": true
     }
   ]
 }

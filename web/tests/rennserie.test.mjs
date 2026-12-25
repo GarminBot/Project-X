@@ -439,7 +439,7 @@ test("Coach-Kontext in der Serie: die Serie statt Entlastung, Test, Saisonphase 
 test("Planpflege: eine neue oder geaenderte Serie, die noch laeuft oder kommt, loest eine Neuplanung aus", async () => {
   const { planRefreshNeed } = await import("../lib/plan.ts");
   const profil = { coachIntroCompleted: true, planLastRegeneratedAt: new Date("2026-03-30T03:00:00Z"), planLastAttemptAt: new Date("2026-03-30T03:00:00Z"), trainingSkeleton: null, settingsChangedAt: null };
-  const need = (serien) => planRefreshNeed(profil, "2026-04-12", "2026-04-01", "ok", [], [], false, [], 0, [], null, serien);
+  const need = (serien) => planRefreshNeed(profil, "2026-04-12", "2026-04-01", [], [], false, [], 0, [], null, serien);
   const neu = need([{ name: "SM MX", bis: "2026-05-31", geaendertAm: new Date("2026-03-31T10:00:00Z") }]);
   assert.equal(neu.needed, true);
   assert.match(neu.reason, /^Rennserie "SM MX" ist neu oder wurde geändert/);

@@ -61,18 +61,19 @@ export async function durchsFrageTor(
 /**
  * Dieselbe Nachricht ohne die Hinweise, die er diese Woche schon hatte, und ohne die Saetze der
  * Lastpruefung, wenn sich am Plan nichts aendert. `aktuell`: im Chat die Nachricht, auf die er antwortet;
- * `werkzeuge`: was in dieser Antwort lief. Wirft nie.
+ * `werkzeuge`: was in dieser Antwort lief; `lastHinweis`: heute gehoert die Last in die Nachricht
+ * (lib/overload.ts grosserTag). Wirft nie.
  */
 export async function durchsHinweisTor(
   userId: string,
   text: string,
-  opt: { aktuell?: string; werkzeuge?: readonly string[]; letzte?: readonly string[]; jetzt?: Date } = {},
+  opt: { aktuell?: string; werkzeuge?: readonly string[]; letzte?: readonly string[]; jetzt?: Date; lastHinweis?: boolean } = {},
 ): Promise<{ text: string; gestrichen: { thema: HinweisThema; satz: string }[] }> {
   if (hinweiseIm(text).length === 0) return { text, gestrichen: [] };
   try {
     const seit = new Date((opt.jetzt ?? new Date()).getTime() - STARTWERTE.gespraech.hinweisTage * 86_400_000);
     const letzte = opt.letzte ?? (hatWochenhinweis(text) ? await ladeCoachAbsaetze(userId, seit, HINWEIS_WOERTER) : []);
-    const geaendert = opt.werkzeuge?.some((w) => PLAN_WERKZEUGE.includes(w)) ?? false;
+    const geaendert = opt.lastHinweis === true || (opt.werkzeuge?.some((w) => PLAN_WERKZEUGE.includes(w)) ?? false);
     const r = ohneHinweise(text, gesperrteHinweise(text, { letzte, aktuell: opt.aktuell, geaendert }));
     for (const g of r.gestrichen) console.log(`Hinweis gestrichen (${g.thema}): ${g.satz.slice(0, 80)}`);
     return r;

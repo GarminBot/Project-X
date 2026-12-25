@@ -134,7 +134,7 @@ export async function bildNachEinheit(p: {
       route: p.route,
       kurven,
       dauerSek,
-      belastung: belastungDerEinheit(e, p.einstellungen),
+      belastung: belastungDerEinheit({ ...e, garminDetail: detail }, p.einstellungen),
     });
     if (!hatBildInhalt(daten)) return null;
     const jpeg = await einheitAlsBild(daten);

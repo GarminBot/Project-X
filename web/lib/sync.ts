@@ -1126,7 +1126,7 @@ async function postWorkoutZusatz(p: {
 
   // ── Kern-Trainingsdaten (5.12: "primaerer Berichtsinhalt, nicht optional")
   // Dieselbe Zahl steht im Bild danach (lib/einheitBildDaten.ts).
-  const tss = belastungDerEinheit(primary, profile.performanceSettings);
+  const tss = belastungDerEinheit({ ...primary, garminDetail: detail }, profile.performanceSettings);
   const kern: string[] = [];
   if (tss > 0) kern.push(`Belastung ${tss} TSS`);
   if (detail?.maxHr) kern.push(`Max-Puls ${detail.maxHr} bpm`);
@@ -1735,7 +1735,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
                 // Trainingsfeedback sind falsch gewichtet."
                 "GEWICHTUNG: die Trainingsdaten und deine Einordnung dazu sind der Hauptteil, Ernährung und Trinken eine kurze Ergänzung von einem Satz — nie umgekehrt und nie gleich lang. " +
                 schluss.auftrag +
-                `Sieh dir zwingend die Überlastungs-Prüfung im Kontext an, aber schreib nur davon, wenn du deshalb etwas am Plan änderst: bleibt er, wie er ist, braucht das keinen Satz. ${PROAKTIV_VERLAUF_HINWEIS} ${PROAKTIV_WERKZEUG_HINWEIS} ` +
+                `Sieh dir zwingend die Überlastungs-Prüfung im Kontext an, aber schreib nur davon, wenn dort steht, dass du es ihm sagst: bleibt der Plan, wie er ist, braucht das sonst keinen Satz. ${PROAKTIV_VERLAUF_HINWEIS} ${PROAKTIV_WERKZEUG_HINWEIS} ` +
                 `Schreib wie ein Mensch, der sich freut oder Sorgen macht — nicht wie eine Auswertung. ${FORMAT_KURZ} Zahlen immer als Ziffern (8.4 km, 152 bpm), nie ausgeschrieben. Korrekte Gross- und Kleinschreibung, Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur ss statt ß.`,
             },
           ],
@@ -1772,6 +1772,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
         messages,
         einheit: primary.id,
         pruefeDazu: (t) => pruefeTadel(t, massstab),
+        lastHinweis: engineState.overload.grosserTag?.hinweis,
       });
       nurSchonGefragt = !ergebnis.text && ergebnis.gestrichen.length > 0;
       // Der EINZIGE proaktive Pfad, der seinen cache_control-Breakpoint BEHAELT:

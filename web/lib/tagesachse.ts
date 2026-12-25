@@ -567,7 +567,13 @@ export type Tageslage = {
   /** Heute ist Wettkampf. */
   wettkampf?: { name: string; prio?: string | null; abgesagt?: boolean } | null;
   /** Urteil aus lib/overload.ts. */
-  ueberlastung?: { level: "ok" | "beobachten" | "reduzieren"; nfor?: boolean; massnahme?: string | null } | null;
+  ueberlastung?: {
+    level: "ok" | "beobachten" | "reduzieren";
+    nfor?: boolean;
+    grund?: string | null;
+    /** Der letzte Tag, bis zu dem die Lastpruefung Umfang herausgenommen hat («Mi 30.12.»); null = am Plan ist nichts geaendert. */
+    wenigerBis?: string | null;
+  } | null;
   /** Taper laeuft (lib/framework.ts raceStatus). */
   taper?: { rennen: string; tageBis: number } | null;
   /** Trainingslager laeuft (lib/zyklus.ts lagerLage). */
@@ -634,8 +640,10 @@ export function bestimmeUrteil(achse: Achse, lage: Tageslage | boolean): Urteil 
   // Ein freies Fenster neben "reduzieren" waere ein Widerspruch in der Farbe.
   if (l.ueberlastung && (l.ueberlastung.level === "reduzieren" || l.ueberlastung.nfor)) {
     return ohne({
-      kopf: l.ueberlastung.nfor ? "Entlastungswoche nötig" : "Heute zurückschrauben",
-      rest: kurz(l.ueberlastung.massnahme) ?? "Deine Erholungswerte tragen keine harte Einheit.",
+      // Bis zum 25.12.2026 stand hier «Heute zurückschrauben», und die Lastpruefung sagte daneben, die
+      // harte Einheit bleibe. Jetzt die Lage, und sobald der Plan geaendert ist, was sich geaendert hat (R-128).
+      kopf: l.ueberlastung.nfor ? "Entlastungswoche nötig" : l.ueberlastung.wenigerBis ? `Weniger Umfang bis ${l.ueberlastung.wenigerBis}` : "Deine Last ist gerade hoch",
+      rest: kurz(l.ueberlastung.grund) ?? "Deine Werte zeigen mehr Last, als du gerade wegsteckst.",
       ton: "ink",
     });
   }
@@ -772,14 +780,13 @@ function tagesabschnitt(stunde: number): string {
   return "heute Abend noch";
 }
 
-/** Der erste Satz einer Massnahme — die Schlagzeile traegt keinen Absatz. */
+/** Der erste Satz des Grundes — die Schlagzeile traegt keinen Absatz. */
 function kurz(text: string | null | undefined): string | null {
   if (!text) return null;
-  // Erster Satz, davon der erste Halbsatz: eine Schlagzeile traegt EINE
-  // Anweisung. "Volumen um 10-20 % reduzieren und die naechste harte Einheit
-  // eine Stufe tiefer" lief ueber drei Zeilen — der zweite Teil steht im
-  // Kontext des Coachs und auf /plan, nicht hier.
-  const satz = text.split(/(?<=[.!?])\s/)[0].trim();
+  // Erster Satz, davon der erste Halbsatz: eine Schlagzeile traegt EINE Aussage. Zwei Gruende auf
+  // einmal liefen ueber drei Zeilen; der zweite steht in der Nachricht zur Planaenderung. «Der Lauf
+  // vom 20.12. hatte …» ist kein Satzende.
+  const satz = text.split(/(?<=[.!?])\s+(?=[A-ZÄÖÜ«])/)[0].trim();
   const halb = satz.split(/\s+(?:und|sowie|—)\s+|;\s*/)[0].trim();
   const s = halb.length >= 20 ? halb : satz;
   const mitPunkt = /[.!?…]$/.test(s) ? s : `${s}.`;

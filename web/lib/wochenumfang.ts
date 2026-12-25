@@ -51,6 +51,7 @@
 
 import type { LastJeSportart } from "./lastJeSportart";
 import { istLastfreiTitel, istLastfrei } from "./lastfrei";
+import { trainierteMinuten, type Aufzeichnung } from "./messfehler";
 import { sportFamilie } from "./sportFamilie";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
 
@@ -93,6 +94,10 @@ export type UmfangEinheit = {
   durationMin: number;
   /** Gesamtzeit samt Stopps, wo die Quelle sie liefert (activities.gesamt_min). */
   gesamtMin?: number | null;
+  /** Fuer den vergessenen Stopp (lib/messfehler.ts). Pflicht, damit keine Rechnung sie still weglaesst. */
+  distanceKm: number | null | undefined;
+  avgHr: number | null | undefined;
+  garminDetail: unknown;
 };
 
 /**
@@ -109,8 +114,9 @@ export const STOPP_ANTEIL_MAX = 0.25;
  * kennt, aber hoechstens die Bewegungszeit plus STOPP_ANTEIL_MAX. Ohne Gesamtzeit
  * (heute alle Quellen, siehe activities.gesamt_min) die Dauer wie bisher.
  */
-export function umfangsMinuten(e: { durationMin: number; gesamtMin?: number | null }): number {
-  const bewegt = Math.max(0, e.durationMin || 0);
+export function umfangsMinuten(e: Aufzeichnung & { gesamtMin?: number | null }): number {
+  // Ohne die Zeit, in der die Uhr nach dem Training weiterlief.
+  const bewegt = Math.max(0, trainierteMinuten(e) || 0);
   if (typeof e.gesamtMin !== "number" || !(e.gesamtMin > bewegt)) return bewegt;
   return Math.min(e.gesamtMin, Math.round(bewegt * (1 + STOPP_ANTEIL_MAX)));
 }
@@ -138,7 +144,8 @@ export type WochenSchnitt = {
 };
 
 const minutenVonEinheit = (e: UmfangEinheit) => (istLastfrei(e.type, e.title ?? "") ? 0 : umfangsMinuten(e));
-const minutenVonZeile = (z: UmfangPlanZeile) =>
+/** Die Minuten einer Planzeile. Ruhetag, ausgefallen und Lastfreies zaehlen null. */
+export const minutenVonZeile = (z: UmfangPlanZeile) =>
   z.sessionTyp === "ruhe" || z.outcome === "ausgefallen" || istLastfreiTitel(z.title) ? 0 : Math.max(0, z.durationMin ?? 0);
 const istFest = (z: UmfangPlanZeile) => z.fest === true || z.pinned === true || z.sessionTyp === "fix";
 

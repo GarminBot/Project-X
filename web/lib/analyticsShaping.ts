@@ -5,6 +5,7 @@
 // Dateien überschaubar bleiben.
 
 import { classifySport } from "./trainingLoad";
+import { trainierteMinuten } from "./messfehler";
 import { disziplinDerEinheit, type Disziplin } from "./sportreihe";
 import { DEFAULT_SOURCE_PRIORITY, MANUAL_SOURCE, mitManuell, quellenRang } from "./sourcePriority";
 import { hatSpur } from "./route";
@@ -21,6 +22,8 @@ export type ShapingActivity = {
   avgPaceMinPerKm: number | null;
   /** Fuer die Disziplin einer "other"-Einheit (Fussball, Langlauf, Motocross) — lib/sportreihe.ts. */
   title?: string | null;
+  /** Fuer den vergessenen Stopp (lib/messfehler.ts): die Wochenbalken zaehlen dieselben Minuten wie die Lastpruefung. */
+  garminDetail: unknown;
 };
 
 // Die Reihenfolge kommt jetzt vom Athleten (athlete_profiles.source_priority,
@@ -297,7 +300,7 @@ function jeDisziplin(einheiten: ShapingActivity[]): WeekVolume["jeDisziplin"] {
   for (const a of einheiten) {
     const d = disziplinDerEinheit(a) ?? "andere";
     const z = (roh[d] ??= { min: 0, km: 0, einheiten: 0 });
-    z.min += a.durationMin;
+    z.min += trainierteMinuten(a);
     z.km += a.distanceKm ?? 0;
     z.einheiten += 1;
   }
@@ -332,7 +335,7 @@ export function computeWeeklyVolume(activities: ShapingActivity[], todayIso: str
       return b === "ride" || b === "run" ? b : "other";
     };
     const je = (bucket: "ride" | "run" | "other") => inWeek.filter((a) => eimer(a.type) === bucket);
-    const hoursFor = (bucket: "ride" | "run" | "other") => Math.round((je(bucket).reduce((s, a) => s + a.durationMin, 0) / 60) * 10) / 10;
+    const hoursFor = (bucket: "ride" | "run" | "other") => Math.round((je(bucket).reduce((s, a) => s + trainierteMinuten(a), 0) / 60) * 10) / 10;
     const kmFor = (bucket: "ride" | "run" | "other") => Math.round(je(bucket).reduce((s, a) => s + (a.distanceKm ?? 0), 0) * 10) / 10;
 
     result.push({
@@ -382,7 +385,7 @@ export function computeMonthlyVolume(activities: ShapingActivity[], todayIso: st
       return b === "ride" || b === "run" ? b : "other";
     };
     const je = (bucket: "ride" | "run" | "other") => imMonat.filter((a) => eimer(a.type) === bucket);
-    const hoursFor = (bucket: "ride" | "run" | "other") => Math.round((je(bucket).reduce((s, a) => s + a.durationMin, 0) / 60) * 10) / 10;
+    const hoursFor = (bucket: "ride" | "run" | "other") => Math.round((je(bucket).reduce((s, a) => s + trainierteMinuten(a), 0) / 60) * 10) / 10;
     const kmFor = (bucket: "ride" | "run" | "other") => Math.round(je(bucket).reduce((s, a) => s + (a.distanceKm ?? 0), 0) * 10) / 10;
 
     result.push({

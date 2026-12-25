@@ -6,6 +6,7 @@
 // lib/chatbot.ts), damit nirgends unterschiedliche Pläne angezeigt werden.
 
 import { nurAusfuehrung } from "./nurAusfuehrung";
+import { geplanteMinuten } from "./grosserTag";
 import type { SollZeile } from "./auswertung";
 import { intensitaetsProfil } from "./intensitaetsProfil";
 import { slotReihenfolge, type TrainingSkeleton } from "@/db/schema";
@@ -1237,7 +1238,6 @@ export function planRefreshNeed(
   },
   customCoverageUntil: string | null,
   today = todayIsoZurich(),
-  overloadLevel?: "ok" | "beobachten" | "reduzieren",
   /**
    * Der Soll-Ist-Abgleich der laufenden Woche (5.5, Punkt 6).
    *
@@ -1257,10 +1257,10 @@ export function planRefreshNeed(
   /**
    * NFOR-Verdacht nach 12.2 (drei Wochen in Folge mit aktivem Injury-Risk-Flag).
    *
-   * Getrennt von `overloadLevel`: "reduzieren" heisst zurueckschrauben und ist
-   * mit einer angepassten Woche erledigt. NFOR heisst, dass der ganze Block
-   * nicht mehr zum Athleten passt — eine vollstaendige Entlastungswoche wartet
-   * nicht bis zur naechsten Wochenplanung.
+   * Der ganze Block passt nicht mehr zum Athleten: eine vollstaendige Entlastungswoche
+   * ist Planung und wartet nicht bis zur naechsten Wochenplanung. Schlaegt die
+   * Ueberlastungs-Pruefung nur an ("reduzieren"), baut niemand neu: die Lastpruefung
+   * nimmt selbst Umfang heraus (lib/lastpruefungAblauf.ts, seit 25.12.2026).
    */
   nfor?: boolean,
   /** Die letzten Aktivitaeten — nur fuer die Wiedereinstiegs-Erkennung (11). */
@@ -1463,21 +1463,12 @@ export function planRefreshNeed(
     }
   }
 
-  // Überlastung sticht das Turnus-Intervall: sie soll sich JETZT auf den Plan
-  // auswirken, nicht erst beim nächsten regulären Termin. Die 20-Stunden-
-  // Sperre verhindert nur, dass derselbe Zustand mehrmals täglich eine
-  // (kostenpflichtige) Neuplanung auslöst.
-  const hoursSinceLast = stundenSeitLetzter;
-  if (overloadLevel === "reduzieren" && hoursSinceLast >= 20) {
-    return { needed: true, reason: "Überlastungssignale — Volumen muss zurückgeschraubt werden", athlet: "Die Überlastungsprüfung schlägt an, darum nehme ich Umfang heraus." };
-  }
-
   // 5.5 Punkt 6 — Rebalancing nach einem Ausfall. Bewusst NUR in der laufenden
   // Woche: das Dokument spricht davon, den "Rest der Woche" neu zu planen, und
   // eine Einheit, die vor zehn Tagen ausgefallen ist, laesst sich nicht mehr
-  // nachholen. Dieselbe 20-Stunden-Sperre wie bei der Ueberlastung, damit
-  // derselbe Ausfall nicht mehrmals taeglich eine (bezahlte) Neuplanung
-  // ausloest.
+  // nachholen. Die 20-Stunden-Sperre verhindert, dass derselbe Ausfall mehrmals
+  // taeglich eine (bezahlte) Neuplanung ausloest.
+  const hoursSinceLast = stundenSeitLetzter;
   const hoheDichte = einheitenProWoche != null && einheitenProWoche >= HOHE_DICHTE_EINHEITEN;
   if (adherence && hoursSinceLast >= 20 && !hoheDichte) {
     const wochenStart = shiftIsoDate(today, -6);
@@ -1581,6 +1572,8 @@ export type PlanAdherenceDay = {
   ohneAufzeichnung?: boolean;
   /** Die Planzeile dahinter, nur fuer die letzten Tage (MASSSTAB_TAGE): woran die Einheit gemessen wird (lib/auswertung.ts). */
   einheit?: PlanDay & SollZeile;
+  /** Die geplanten Minuten, null ohne feste Dauer; fehlt bei Ruhetag und Standardplan (lib/grosserTag.ts). */
+  geplanteMin?: number | null;
 };
 
 /** Der Plan im Kontext beginnt heute. Was gestern und vorgestern dran war, kommt von hier. */
@@ -1878,12 +1871,13 @@ export async function getPlanAdherence(
   ).map((b, i) => {
     // comparePlanToActual bildet die Zeilen in derselben Reihenfolge ab.
     const z = past[i];
-    if (z.date < abhier) return b;
+    const geplanteMin = geplanteMinuten(z);
+    if (z.date < abhier) return { ...b, geplanteMin };
     const einheit: PlanDay & SollZeile = {
       date: z.date, day: z.day, title: z.title, detail: nurAusfuehrung(z.detail), status: "geplant", slot: z.slot, startTime: z.startTime,
       durationMin: z.durationMin, sessionTyp: istSessionTyp(z.sessionTyp) ? z.sessionTyp : sessionTypAusText(z.title, z.detail), watchSport: z.watchPlan?.sport ?? null, watchPlan: z.watchPlan, outcome: z.outcome, herkunft: z.herkunft,
     };
-    return { ...b, einheit };
+    return { ...b, geplanteMin, einheit };
   });
 }
 

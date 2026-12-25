@@ -406,6 +406,13 @@ test("das Hinweis-Tor liest sieben Tage zurueck, nur den Coach, und nur die Absa
   assert.deepEqual(await durchsHinweisTor("keine-kennung", text), { text, gestrichen: [] });
 });
 
+test("nach einem grossen geplanten Tag darf die Last einmal dastehen, auch wenn sich am Plan nichts aendert (R-128)", async () => {
+  const { id } = await konto();
+  const text = `Stark gefahren gestern. ${LAST}`;
+  assert.equal((await durchsHinweisTor(id, text)).text, "Stark gefahren gestern.");
+  assert.equal((await durchsHinweisTor(id, text, { lastHinweis: true })).text, text);
+});
+
 test("nach dem Training und am Morgen: der Hinweis der letzten Woche faellt weg, die Lastpruefung ohne Aenderung auch", async () => {
   const { id, heute } = await konto();
   await schrieb(id, [2 * TAG_MIN, "du", BETT]);
@@ -416,7 +423,7 @@ test("nach dem Training und am Morgen: der Hinweis der letzten Woche faellt weg,
   assert.match(nachher, /^Starker Lauf, 8 km locker und sauber im Puls\./);
   assert.doesNotMatch(nachher, /Bett|Hebel|Überlastung|verschärfe/, nachher);
   assert.match(anfragen[0], /Diese Hinweise hatte er in den letzten Tagen schon[^:]*: frueher ins Bett/, "das Modell weiss es vorher");
-  assert.match(anfragen[0], /schreib nur davon, wenn du deshalb etwas am Plan änderst/);
+  assert.match(anfragen[0], /schreib nur davon, wenn dort steht, dass du es ihm sagst: bleibt der Plan, wie er ist, braucht das sonst keinen Satz/);
 
   const zwei = await konto({ stunde: 9, profil: MORGEN });
   await naechte(zwei.id, zwei.heute);

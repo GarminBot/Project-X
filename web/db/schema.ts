@@ -579,6 +579,12 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // (pflegeErholung), hoechstens einmal am Tag; gelesen ueber erholungWirksam, das einen
   // Stand ueber 14 Tage alt nicht mehr gelten laesst. NULL = nie gerechnet.
   erholung: jsonb("erholung").$type<ErholungEintrag>(),
+  // ── DIE LAUFENDE MASSNAHME AUS DER LASTPRUEFUNG (lib/massnahmeHorizont.ts, R-128, 25.12.2026) ──
+  //
+  // Hat die Pruefung einmal Umfang herausgenommen, gilt das sieben Tage und wiederholt sich in
+  // dieser Zeit nicht. Geschrieben NUR von lib/lastpruefungAblauf.ts; gelesen vom Coach (Kontext),
+  // vom Netz im Neuaufbau und vom Ablauf selbst. NULL = noch nie.
+  lastMassnahme: jsonb("last_massnahme").$type<LastMassnahme>(),
   // ── VERFUEGBARKEIT JE FAHRTAG (lib/verfuegbarkeit.ts, 17.11.2026) ─────────
   //
   // Ob an einem Datum die Hauptsportart moeglich ist (MX: Strecke, Wetter, Motorrad,
@@ -1451,6 +1457,20 @@ export type ErholungEintrag = {
   hrvAbfallProzent: number | null;
   /** Zuerich-Datum der Rechnung. */
   am: string;
+};
+
+/** Was die Lastpruefung herausgenommen hat (athlete_profiles.last_massnahme, lib/massnahmeHorizont.ts). */
+export type LastMassnahme = {
+  /** Hat sie am Plan etwas geaendert? Nur dann sagt das Dashboard «weniger Umfang bis …». */
+  geaendert: boolean;
+  /** Zuerich-Datum, an dem die Pruefung angeschlagen hat. */
+  am: string;
+  /** Der letzte Tag, an dem sie gilt. */
+  bis: string;
+  /** Der Grund als Satz fuer den Athleten, mit der Zahl, die auch in der App steht. */
+  grund: string;
+  /** Was am Plan geaendert wurde, in Worten — auch, dass nichts zu aendern war. */
+  was: string;
 };
 
 /** Ein Tag, an dem die Hauptsportart moeglich ist oder nicht (athlete_profiles.verfuegbarkeit). */
@@ -2414,6 +2434,8 @@ export type GarminActivityDetail = {
   /** Zeit je Herzfrequenzzone — macht die 80/20-Regel überhaupt prüfbar. */
   zonenMinuten?: GarminZonenMinuten[];
   runden?: GarminRunde[];
+  /** Nur beim Lesen, statt `runden`: getActivities traegt die ganze Liste nur bei den neuesten Einheiten (lib/repo.ts). */
+  letzteRunde?: GarminRunde | null;
   wetter?: GarminWetter;
   kraftSaetze?: GarminKraftSatz[];
   /** Zeit je Leistungszone (Watt) — nur bei bekannter FTP und Wattmesser. */

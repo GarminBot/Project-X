@@ -14,6 +14,8 @@ import { pruefePlan, type Befund, type PruefKontext } from "./planSanity";
 import { startzeitText } from "./planStartzeit";
 import { weekdayShortZurich } from "./time";
 import { ladeBilanzen } from "./wochenvertragNetz";
+import { nimmtNochmalsHeraus } from "./lastKuerzung";
+import { laufendeMassnahme } from "./massnahmeHorizont";
 import {
   ablehnungsText,
   beruehrteTage,
@@ -50,8 +52,19 @@ export async function pruefeAenderung(userId: string, ops: readonly PlanOperatio
   const plan = ops.filter((o) => AENDERT_DEN_PLAN.has(o.action ?? ""));
   if (plan.length === 0) return FREI;
   try {
-    const { zeilen, rechne } = await ladeRechnung(userId, heute);
-    const { neu } = rechne(plan);
+    const { zeilen, rechne, massnahme } = await ladeRechnung(userId, heute);
+    const { neu, zeilen: nachher } = rechne(plan);
+    // Ueber die Last entscheidet die Lastpruefung, einmal fuer sieben Tage (lib/lastKuerzung.ts). Von
+    // sich aus nimmt der Coach in dieser Zeit nichts weiter heraus; was ER will, gilt.
+    if (massnahme && plan.every((o) => quelleDerOperation(o) === "coach") && nimmtNochmalsHeraus(zeilen, nachher, heute, massnahme.bis)) {
+      return {
+        ablehnung:
+          `NICHT geaendert: ueber die Last hat die Lastpruefung am ${massnahme.am} entschieden, das gilt bis ${massnahme.bis} (${massnahme.was}). ` +
+          "Von dir aus kommt in dieser Zeit nichts dazu, auch keine kuerzere, leichtere oder gestrichene Einheit. Will ER es so, ruf das Werkzeug " +
+          "noch einmal mit vereinbart: true. Ist er krank oder schmerzt etwas, trag das mit dem Werkzeug dafuer ein: der Plan folgt dann.",
+        genannt: [],
+      };
+    }
     if (neu.length === 0) return FREI;
 
     // Seine Worte nur laden, wenn ein Zitat zu pruefen ist.
@@ -81,15 +94,20 @@ export async function pruefeAenderung(userId: string, ops: readonly PlanOperatio
  */
 export async function brichtVorgabe(userId: string, op: PlanOperation, heute: string): Promise<string | null> {
   try {
-    const { rechne } = await ladeRechnung(userId, heute);
-    return rechne([op]).neu.find((b) => stufeDesBefunds(b) <= 2)?.text ?? null;
+    return (await neuGebrochen(userId, [op], heute)).find((b) => b.stufe <= 2)?.text ?? null;
   } catch (err) {
     console.error(`Planaenderung: Pruefung eines Netzes fuer ${userId} fehlgeschlagen:`, err);
     return null;
   }
 }
 
-/** Die Zeilen ab heute und die Rechnung «was bricht diese Aenderung neu?» darauf. */
+/** Alles, was diese Operationen zusammen neu braechen, mit der Stufe der Rangfolge. Wirft, wenn sich der Plan nicht laden laesst. */
+export async function neuGebrochen(userId: string, ops: readonly PlanOperation[], heute: string): Promise<{ stufe: number; text: string }[]> {
+  const { rechne } = await ladeRechnung(userId, heute);
+  return rechne(ops).neu.map((b) => ({ stufe: stufeDesBefunds(b), text: b.text }));
+}
+
+/** Die Zeilen ab heute, die Rechnung «was bricht diese Aenderung neu?» darauf und die Massnahme der Lastpruefung, die gerade gilt. */
 async function ladeRechnung(userId: string, heute: string) {
     const { g, rows, termine } = await ladeBilanzen(userId, heute);
     // Ein Platzhalter aus dem Standardplan ist keine Planung — wie im Netz.
@@ -150,5 +168,5 @@ async function ladeRechnung(userId: string, heute: string) {
       return { zeilen: nachher, neu: neueVerstoesse({ vorher, nachher: befunde, zeilenVorher: zeilen, zeilenNachher: nachher, beruehrt: beruehrteTage(o), heute }) };
     };
 
-    return { zeilen, rechne };
+    return { zeilen, rechne, massnahme: laufendeMassnahme(g.profile.lastMassnahme, heute) };
 }

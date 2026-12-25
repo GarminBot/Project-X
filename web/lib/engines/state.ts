@@ -47,18 +47,16 @@ import {
   lastZeilenWarnung,
   computeRampRate,
   type SportBucket,
-  wochenSprung,
 } from "../trainingLoad";
 import { acwrTragfaehigAus } from "../injuryKriterien";
-import { detectOverload, flagWochenRueckblick, type OverloadVerdict } from "../overload";
+import { urteileUeberlastung, type OverloadVerdict } from "../overload";
+import { geplanteTage } from "../grosserTag";
 import { erholungHeute, type Readiness } from "../readiness";
 import { detectHealthAlerts, type HealthAlert } from "../alerts";
 import { ladeEngineSettings } from "./settings";
 import { garminOhneNacht, mitFertigerNacht, type NachtStand } from "../nachtLage";
 import type { EngineSettings } from "@/db/schema";
 import type { GarminSnapshot } from "../garminMetrics";
-import { istAthletin } from "../geschlecht";
-import { wirksamesRpe } from "../rpePruefung";
 import { bewerteEnergieverfuegbarkeit } from "../redsLage";
 import type { RedsVerdict } from "../reds";
 import { ladeMahlzeitenFenster } from "../mahlzeitenFenster";
@@ -279,41 +277,14 @@ export async function loadAthleteState(
 
   const readiness = erholungHeute({ tage: healthDays, stand: nacht }, activities, nachtTag);
 
-  const overload = detectOverload({
-    days: healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, sleepHours: h.sleepHours, sleepStatus: h.sleepStatus })),
-    acwr,
-    acwrTragfaehig: acwrOk,
-    // RF-01.3: bei Athletinnen loesen HRV und Ruhepuls allein kein Downgrade
-    // aus — in der Lutealphase sinkt die HRV systematisch um 3-9 % und der
-    // Ruhepuls steigt um rund 3 %, auf die eigene Baseline normalisiert fast
-    // eine ganze Standardabweichung. Die Schwelle hier liegt bei 1.5 SD.
-    //
-    // Solange keine phasenspezifische Baseline existiert (RF-01.1+2, eigene
-    // Phase mit Torbedingung), gilt das fuer JEDE Athletin — unabhaengig
-    // davon, ob sie Zyklusdaten teilt. Das schliesst die Luecke in die
-    // vorsichtige Richtung. Sobald die Baseline steht, kommt hier eine
-    // zweite Bedingung dazu.
-    zweitsignalPflicht: istAthletin(profile.sex),
-    // Eine Zahl, die nicht zum Puls passt, zaehlt erst nach seiner Bestaetigung (R-130).
-    recentRpe: activities
-      .map((a) => wirksamesRpe(a, profile.performanceSettings))
-      .filter((r): r is number => r != null)
-      .slice(0, 3)
-      .reverse(),
-    tsbSeries: series.map((d) => d.tsb),
-    // Montag bis heute gegen die Vorwoche (lib/trainingLoad.ts, 07.11.2026).
-    wochenSprung: wochenSprung(activities, today),
-    stressWerte: healthDays.map((h) => h.stressScore),
-    // 5.8 / R-59: die subjektiven Morgen-Items, neuester Tag zuerst.
-    morgenTage: healthDays.map((h) => ({ date: h.date, check: h.morgenCheck })),
-    flagWochenInFolge: flagWochenRueckblick({
-      days: healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, sleepHours: h.sleepHours })),
-      dailyLoadByDate: dailyLoad,
-      activities,
-      today,
-      // RF-01.3 gilt auch fuer die Rueckrechnung.
-      zweitsignalPflicht: istAthletin(profile.sex),
-    }),
+  // Dasselbe Urteil wie im Kontext, auf dem Dashboard und im Planlauf (lib/overload.ts).
+  const overload = urteileUeberlastung({
+    activities,
+    healthDays,
+    performanceSettings: profile.performanceSettings,
+    today,
+    sex: profile.sex,
+    geplant: geplanteTage({ heute: today, vergangen: adherence, plan: ext.plan, races }),
   });
 
   // Die auf /admin gesetzten Schwellen MÜSSEN hier durchschlagen: sonst

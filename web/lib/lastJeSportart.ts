@@ -1,6 +1,6 @@
 // Die Last je Sportart: wie viel eine Woche in EINER Sportart mit Stossbelastung tragen darf (R-128).
 //
-// ── DER ANLASS (Auftrag «Stabilisierung nach Audit», 22.12.2026, R-115) ─────
+// ── DER ANLASS (R-128, Auftrag «Stabilisierung nach Audit», 22.12.2026) ─────
 // Die Grenze fuer den Wochenumfang (lib/wochenumfang.ts) zaehlt alle Minuten zusammen. Wer weniger
 // Rad faehrt und dafuer mehr laeuft, bleibt darunter — fuer Sehnen und Knochen ist es trotzdem ein
 // Sprung. So stiegen die Laufkilometer ueber Wochen um rund die Haelfte, ohne dass etwas anschlug.
@@ -32,7 +32,7 @@
 
 import { familienDerZeile, istSchonendeZeile } from "./beschwerden";
 import { STOSS_FAMILIEN } from "./beschwerdeRueckkehr";
-import { aufDauer } from "./kuerzen";
+import { aufDauer, nimmUmfang } from "./kuerzen";
 import { istLastfrei, istLastfreiTitel } from "./lastfrei";
 import type { SportFamilie } from "./sportFamilie";
 import { disziplinDerEinheit } from "./sportreihe";
@@ -112,6 +112,17 @@ export function lastJeSportart(a: {
     });
   }
   return { hauptsport: a.hauptsport, sportarten };
+}
+
+/**
+ * Der Schnitt je Sportart, wie ihn die Analyse-Seite zeigt: dieselbe Zahl, an der die Grenze der
+ * laufenden Woche haengt und die der Coach beim Kuerzen nennt. Ohne Sportarten, die er nicht macht.
+ */
+export function sportSchnitte(last: LastJeSportart | null | undefined, heute: string): { wort: string; minuten: number }[] {
+  return (last?.sportarten ?? []).flatMap((s) => {
+    const minuten = s.schnittVor(bezugsMontag(heute)).minuten;
+    return minuten ? [{ wort: stossWort(s.familie), minuten }] : [];
+  });
 }
 
 export type SportGrenze = { grenze: number; schnitt: number; grund: "schnitt" | "sockel" | "rueckkehr" };
@@ -222,23 +233,33 @@ export function sportLastVerstoesse(zeilen: readonly LastPlanZeile[], last: Last
   return out;
 }
 
-/** In Schritten von so vielen Minuten nimmt das Netz weg. */
-const KUERZE_SCHRITT_MIN = 5;
+/**
+ * Derselbe Verstoss als Satz fuer den Athleten, wenn der Code gekuerzt hat: seine Zahl, sein Schnitt
+ * (wie auf der Analyse-Seite), was daraus folgt und was bleibt.
+ */
+export function grenzeInWorten(v: Pick<SportLastVerstoss, "montag" | "sport" | "geplant" | "schnitt">, heute: string): string {
+  const wort = stossWort(v.sport);
+  const diese = wochenMontag(heute);
+  const wann = v.montag === diese ? "Diese Woche" : v.montag === shiftIsoDate(diese, 7) ? "Nächste Woche" : `In der Woche ab ${kurz(v.montag)}`;
+  return `${wann} wären es ${v.geplant} Minuten ${wort}, im Schnitt der letzten vier Wochen waren es ${v.schnitt}. Das ist ein zu grosser Schritt auf einmal, darum sind die lockeren Einheiten kürzer. Die harten bleiben.`;
+}
+
+export type Kuerzung = { datum: string; titel: string; von: number; auf: number };
 
 /**
  * Das letzte Netz: was nach dem Auftrag und dem zweiten Versuch noch ueber der Grenze einer Sportart
- * liegt, kuerzt der Code in der Reihenfolge der Regel. Zuerst die lockeren Einheiten, die laengste
- * zuerst und keine unter 30 Minuten; dann die lange, hoechstens um ein Viertel und nie kuerzer als
- * die anderen. Harte Einheiten, Vereinbartes, Termine und gemischte Einheiten bleiben. Reicht das
- * nicht, bleibt der Rest als Befund stehen: eine Einheit zu streichen entscheidet der Coach.
+ * liegt, kuerzt der Code in der Reihenfolge der Regel (lib/kuerzen.ts nimmUmfang): zuerst die
+ * lockeren Einheiten, dann die laengste. Harte Einheiten, Vereinbartes, Termine und gemischte
+ * Einheiten bleiben. Reicht das nicht, bleibt der Rest als Befund stehen: eine Einheit zu streichen
+ * entscheidet der Coach.
  */
 export function kuerzeAufGrenze<T extends LastPlanZeile & { detail: string }>(
   zeilen: readonly T[],
   last: LastJeSportart,
   heute: string,
   istFest: (z: T) => boolean = () => false,
-): { zeilen: T[]; gekuerzt: { datum: string; titel: string; von: number; auf: number }[] } {
-  const stand = [...zeilen];
+): { zeilen: T[]; gekuerzt: Kuerzung[] } {
+  let stand = [...zeilen];
   const dauer = (i: number) => stand[i].durationMin ?? 0;
   const vorher = new Map<number, number>();
   const verstoesse = sportLastVerstoesse(zeilen.map((z) => (istFest(z) ? { ...z, fest: true } : z)), last, heute).filter((v) => v.hart);
@@ -251,27 +272,9 @@ export function kuerzeAufGrenze<T extends LastPlanZeile & { detail: string }>(
       .map(({ i }) => i);
     if (kandidaten.length === 0) continue;
     const lang = kandidaten.length > 1 ? kandidaten.reduce((a, b) => (dauer(b) > dauer(a) ? b : a)) : null;
-    const neu = new Map(kandidaten.map((i) => [i, dauer(i)]));
-    let rest = v.geplant - v.grenze;
-    const nimm = (auswahl: readonly number[], mindestens: (i: number) => number) => {
-      while (rest > 0) {
-        const offen = auswahl.filter((i) => neu.get(i)! - KUERZE_SCHRITT_MIN >= mindestens(i));
-        if (offen.length === 0) return;
-        const i = offen.reduce((a, b) => (neu.get(b)! > neu.get(a)! ? b : a));
-        neu.set(i, neu.get(i)! - KUERZE_SCHRITT_MIN);
-        rest -= KUERZE_SCHRITT_MIN;
-      }
-    };
-    const lockere = kandidaten.filter((i) => i !== lang);
-    nimm(lockere, () => S.kuerzesteLockereMin);
-    if (lang != null) nimm([lang], (i) => Math.max(dauer(i) * S.langeMindestAnteil, ...lockere.map((x) => neu.get(x)! + KUERZE_SCHRITT_MIN)));
-    for (const [i, min] of neu) {
-      if (min >= dauer(i)) continue;
-      const kurz = aufDauer(stand[i], min);
-      if (!kurz) continue;
-      vorher.set(i, dauer(i));
-      stand[i] = kurz;
-    }
+    const k = nimmUmfang(stand, kandidaten, new Set(lang != null ? [lang] : []), v.geplant - v.grenze);
+    stand = k.zeilen;
+    for (const [i, von] of k.gekuerzt) if (!vorher.has(i)) vorher.set(i, von);
   }
   return { zeilen: stand, gekuerzt: [...vorher].map(([i, von]) => ({ datum: stand[i].date, titel: zeilen[i].title, von, auf: dauer(i) })) };
 }

@@ -150,7 +150,7 @@ test("der Satz auf /plan behauptet nicht, es stehe kein Training da: feste Termi
 
 test("ein automatischer Neuaufbau nennt den Anlass, auch wenn ihn der Trainingspartner ausloeste", async () => {
   const profil = { coachIntroCompleted: true, planLastRegeneratedAt: new Date("2027-01-10T18:00:00Z"), planLastAttemptAt: new Date("2027-01-10T18:00:00Z"), trainingSkeleton: null, settingsChangedAt: null };
-  const need = planRefreshNeed(profil, "2027-01-31", "2027-01-11", "ok", [], [], false, [{ date: "2027-01-10" }], 5, [], null, [], null, new Date("2027-01-11T07:00:00Z"));
+  const need = planRefreshNeed(profil, "2027-01-31", "2027-01-11", [], [], false, [{ date: "2027-01-10" }], 5, [], null, [], null, new Date("2027-01-11T07:00:00Z"));
   assert.match(need.athlet, /wieder gesund.*Wiedereinstieg/);
   const v = await mitAusloeser(need.athlet, async () => neuaufbauVorgang("Planpflege", true));
   assert.deepEqual([v.grund, v.melden], [need.athlet, true]);

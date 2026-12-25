@@ -376,7 +376,7 @@ export type HinweisLage = {
   letzte: readonly string[];
   /** Im Chat: die Nachricht, auf die er antwortet. */
   aktuell?: string;
-  /** In dieser Antwort lief das Planwerkzeug. */
+  /** In dieser Antwort lief das Planwerkzeug, oder heute gehoert die Last in die Nachricht. */
   geaendert?: boolean;
 };
 
