@@ -27,7 +27,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
-import type { SkelettEintrag, TrainingSkeleton, WatchSport, WatchStep, Wochentag } from "@/db/schema";
+import type { MakroAbweichung, SkelettEintrag, TrainingSkeleton, WatchSport, WatchStep, Wochentag } from "@/db/schema";
 import { mergeSkelett, mitAusfall, pruefeVereinbarungen, wettkampfDaten } from "./skeleton";
 import type { Level } from "./framework";
 import { merkeWatchWaisen, removeWorkoutFromWatch } from "./garminWorkouts";
@@ -41,7 +41,8 @@ import { listeAusEingabe } from "./werkzeugListe";
 import { ladeKrankheitsLage } from "./krankheitLaden";
 import { bausteinVerstoss, normalisiereBeschwerden, sperreAus, sperrVerstoss, type Sperre } from "./beschwerden";
 import { krankheitsVerstoss } from "./krankheitSperre";
-import { abmachungenImWeg, genanntText, quelleDerOperation, quelleDerVerschiebung, spieleDurch, wiederholungsEintraege, type PlanZeile } from "./planAenderung";
+import { abmachungenImWeg, genanntText, quelleDerOperation, quelleDerVerschiebung, spieleDurch, TRAINER_FRAGE, wiederholungsEintraege, type PlanZeile } from "./planAenderung";
+import { trainerGeklaert } from "./planVorgabe";
 import { aufgeloest, imWegText, nenne, ordneOperationen, platzFuerVerschiebung, steht, tauschZiele, uhrzeitAmPlatz, verdraengt, verlangtTausch } from "./planTausch";
 import { mitPlanProtokoll, vermerkeKonflikt } from "./planProtokoll";
 import {
@@ -64,7 +65,7 @@ import {
 } from "./repo";
 import { rennserieBefunde } from "./rennserie";
 import { fahrtagTrotzAbsage } from "./verfuegbarkeit";
-import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
+import { shiftIsoDate, todayIsoZurich, weekdayShortZurich, wochenMontag } from "./time";
 import { slotLabel } from "@/db/schema";
 import { SESSION_TYPEN, istSessionTyp, sessionTypAusText, type SessionTyp } from "./gating";
 import { arbeitMinFuer, reizArtDesTyps } from "./reiz";
@@ -415,6 +416,8 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
   // Kraft nach dem Fahren im Plan, obwohl die Abmachung im Kontext stand. Der Weg vorbei ist
   // sein ausdruecklicher Wunsch, woertlich zitiert und vom Code in seinen Nachrichten gefunden.
   let regelStand: RegelStand | null | undefined;
+  /** Folgen, die er trotz seiner Regel so wollte («drei Tage hintereinander fahren»): als Abweichung vermerkt. */
+  const regelAbweichungen: Omit<MakroAbweichung, "am">[] = [];
   const alsRegel = (z: PlanZeile, date = z.date): RegelZeile => ({ date, title: z.title, detail: z.detail, sessionTyp: z.sessionTyp, durationMin: z.durationMin, arbeitMin: z.arbeitMin, watchSport: z.watchSport ?? null });
   /** `vorher`: dieselbe Einheit vor der Anpassung. Was sie schon brach, haelt eine Aenderung an ihr nicht auf. */
   const regelSperre = async (op: Operation, neu: RegelZeile, weg: ReadonlySet<string | null | undefined>, vorher?: RegelZeile): Promise<string | null> => {
@@ -428,12 +431,19 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
       const gebrochen = new Set(vorher ? (await von(vorher)).map((v) => v.regel.id) : []);
       const verstoesse = (await von(neu)).filter((v) => !gebrochen.has(v.regel.id));
       if (verstoesse.length === 0) return null;
+      const vomTrainer = verstoesse.some((v) => v.regel.von === "trainer");
       if (op.aufWunsch) {
-        const seine = (await getCoachMessages(userId, 2, 60).catch(() => [])).filter((m) => m.role === "user").map((m) => m.content);
-        if (zitatBelegt(op.aufWunsch, [...seine, athletenText ?? ""])) return null;
-        return `${verstoesse[0].text} Das Zitat in aufWunsch steht so nicht in seinen Nachrichten — frag ihn, ob er es trotzdem will.`;
+        const verlauf = await getCoachMessages(userId, 2, 60).catch(() => []);
+        if (!zitatBelegt(op.aufWunsch, [...verlauf.filter((m) => m.role === "user").map((m) => m.content), athletenText ?? ""])) {
+          return `${verstoesse[0].text} Das Zitat in aufWunsch steht so nicht in seinen Nachrichten — frag ihn, ob er es trotzdem will.`;
+        }
+        if (vomTrainer && !trainerGeklaert(verlauf, athletenText)) return `${verstoesse.map((v) => v.text).join(" ")} ${TRAINER_FRAGE}`;
+        for (const { regel, datum, folge } of verstoesse) {
+          if (regel.art === "folge" && folge && !folge.ruhetag) regelAbweichungen.push({ montag: wochenMontag(datum), was: `folge-${regel.einheit}`, soll: regel.hoechstens, ist: folge.tage.length, wortlaut: op.aufWunsch });
+        }
+        return null;
       }
-      return `${verstoesse.map((v) => v.text).join(" ")} Will er es ausdruecklich trotzdem, setz es noch einmal mit aufWunsch (seine Worte, woertlich).`;
+      return `${verstoesse.map((v) => v.text).join(" ")} ${vomTrainer ? `${TRAINER_FRAGE} ` : ""}Will er es ausdruecklich trotzdem, setz es noch einmal mit aufWunsch (seine Worte, woertlich).`;
     } catch (err) {
       // Eine gescheiterte Pruefung haelt keine Aenderung auf: der Planlauf prueft noch einmal.
       console.error(`edit_planned_workouts: Regel-Pruefung fuer ${userId} fehlgeschlagen:`, err);
@@ -467,7 +477,7 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
     if (!gesperrt) erlaubt.push(op);
     else if (!results.includes(gesperrt)) results.push(gesperrt);
   }
-  const { pruefeAenderung } = await import("./planAenderungNetz");
+  const { abweichungenAus, pruefeAenderung, speichereAbweichungen } = await import("./planAenderungNetz");
   const { ablehnung, genannt } = await pruefeAenderung(userId, erlaubt, todayIsoZurich(), athletenText);
   vermerkeKonflikt(genannt.map((b) => b.text));
   const schlange = erlaubt.filter((op) => !ablehnung || op.action === "mark").map((op) => ({ op, nochmal: false }));
@@ -1100,6 +1110,9 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
   // und der gecachte Prefix wäre hin). Es genügt, den geänderten Ausschnitt
   // mitzugeben: er steht im Prompt NACH dem alten Block und ist damit die
   // jüngere, spezifischere Quelle.
+  // Zuerst vermerken, was er anders wollte als der vorgegebene Plan: die Pruefungen darunter lesen den neuen Stand.
+  const abweichungen = [...abweichungenAus(genannt, operations.find((o) => o.aufWunsch)?.aufWunsch), ...regelAbweichungen];
+  const vermerkt = planGeaendert && (await speichereAbweichungen(userId, abweichungen, todayIsoZurich()));
   const neuerStand = await planAusschnitt(userId, operations);
   const verstoesse = await vereinbarungenVerletzt(userId, operations);
   const regeln = planGeaendert ? await festeRegelnVerletzt(userId, operations) : "";
@@ -1118,7 +1131,7 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
     ? genanntText(genannt, {
         abmachung: !!verstoesse, kraft: !!wochen, sport: !!sportarten, langerLauf: !!langerLauf, rennserie: !!fahrtage,
         abstand: !!abstand, kraftAbstand: !!kraftAbstand, umfang: !!umfang, test: !!testZiel, zielwert: !!zielwert,
-      })
+      }, vermerkt)
     : "";
   for (const s of schutzZuletzt) {
     await schuetzePlannedWorkout(userId, s).catch((err) =>

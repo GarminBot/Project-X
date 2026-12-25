@@ -5,8 +5,11 @@
 // Getrennt vom reinen Modul, weil hier die Datenbank haengt. Werkzeuge laden diese Datei dynamisch
 // (tests/werkzeugImportKreis.test.mjs).
 
-import { getCoachMessages } from "./repo";
-import { zitatBelegt } from "./festeRegelnPruefung";
+import type { MakroAbweichung } from "@/db/schema";
+import { getAthleteProfile, getCoachMessages, updateAthleteProfile } from "./repo";
+import { fragtVorKuerzen, zitatBelegt } from "./festeRegelnPruefung";
+import { mitAbweichungen } from "./makroplan";
+import { trainerGeklaert } from "./planVorgabe";
 import { fehlenderFixTermin } from "./planNormalize";
 import { aktiveTerminTage } from "./partnerTermine";
 import { baueWochenKontext } from "./planPruefKontext";
@@ -52,11 +55,21 @@ export async function pruefeAenderung(userId: string, ops: readonly PlanOperatio
   const plan = ops.filter((o) => AENDERT_DEN_PLAN.has(o.action ?? ""));
   if (plan.length === 0) return FREI;
   try {
-    const { zeilen, rechne, massnahme } = await ladeRechnung(userId, heute);
+    const { zeilen, rechne, massnahme, regeln } = await ladeRechnung(userId, heute);
     const { neu, zeilen: nachher } = rechne(plan);
+    const vomCoach = plan.every((o) => quelleDerOperation(o) === "coach");
+    // «Nicht ohne Ruecksprache kuerzen» (Regel "rueckfrage", lib/festeRegeln.ts): dann fragt er zuerst.
+    if (vomCoach && fragtVorKuerzen(regeln, heute) && nimmtNochmalsHeraus(zeilen, nachher, heute, zeilen.reduce((bis, z) => (z.date > bis ? z.date : bis), heute))) {
+      return {
+        ablehnung:
+          "NICHT geaendert: er will gefragt werden, bevor etwas kuerzer, leichter oder gestrichen wird (feste Regel). Nenn ihm die Einheit, was du " +
+          "kuerzen wuerdest, und den Grund mit seiner Zahl, und frag ihn. Sagt er Ja, ruf das Werkzeug noch einmal mit vereinbart: true auf.",
+        genannt: [],
+      };
+    }
     // Ueber die Last entscheidet die Lastpruefung, einmal fuer sieben Tage (lib/lastKuerzung.ts). Von
     // sich aus nimmt der Coach in dieser Zeit nichts weiter heraus; was ER will, gilt.
-    if (massnahme && plan.every((o) => quelleDerOperation(o) === "coach") && nimmtNochmalsHeraus(zeilen, nachher, heute, massnahme.bis)) {
+    if (massnahme && vomCoach && nimmtNochmalsHeraus(zeilen, nachher, heute, massnahme.bis)) {
       return {
         ablehnung:
           `NICHT geaendert: ueber die Last hat die Lastpruefung am ${massnahme.am} entschieden, das gilt bis ${massnahme.bis} (${massnahme.was}). ` +
@@ -67,22 +80,44 @@ export async function pruefeAenderung(userId: string, ops: readonly PlanOperatio
     }
     if (neu.length === 0) return FREI;
 
-    // Seine Worte nur laden, wenn ein Zitat zu pruefen ist.
-    const seine = plan.some((o) => o.aufWunsch)
-      ? [...(await getCoachMessages(userId, 2, 60).catch(() => [])).filter((m) => m.role === "user").map((m) => m.content), athletenText ?? ""]
-      : [];
-    const entscheid = entscheide(neu, plan, (o) => o.aufWunsch != null && zitatBelegt(o.aufWunsch, seine));
+    // Den Verlauf nur laden, wenn ein Zitat zu pruefen ist: ohne Zitat geht auch nichts gegen den Trainer durch.
+    const verlauf = plan.some((o) => o.aufWunsch) ? await getCoachMessages(userId, 2, 60).catch(() => []) : [];
+    const seine = plan.some((o) => o.aufWunsch) ? [...verlauf.filter((m) => m.role === "user").map((m) => m.content), athletenText ?? ""] : [];
+    const entscheid = entscheide(neu, plan, (o) => o.aufWunsch != null && zitatBelegt(o.aufWunsch, seine), trainerGeklaert(verlauf, athletenText));
     if (entscheid.sperrt.length === 0) return { ablehnung: null, genannt: entscheid.genannt };
 
-    const ungefragt = plan.every((o) => quelleDerOperation(o) === "coach");
-    const vorschlaege = ungefragt ? [] : varianten({ ops: plan, zeilen, heute, sperrt: entscheid.sperrt, gehtDurch: (o) => rechne(o).neu.length === 0 });
+    const vorschlaege = vomCoach ? [] : varianten({ ops: plan, zeilen, heute, sperrt: entscheid.sperrt, gehtDurch: (o) => rechne(o).neu.length === 0 });
     const falschesZitat = plan.some((o) => o.aufWunsch && !zitatBelegt(o.aufWunsch, seine))
       ? "\nDas Zitat in aufWunsch steht so nicht in seinen Nachrichten — frag ihn, ob er es trotzdem will."
       : "";
-    return { ablehnung: ablehnungsText(entscheid, vorschlaege, ungefragt) + falschesZitat, genannt: [] };
+    return { ablehnung: ablehnungsText(entscheid, vorschlaege, vomCoach) + falschesZitat, genannt: [] };
   } catch (err) {
     console.error(`Planaenderung: Vorpruefung fuer ${userId} fehlgeschlagen:`, err);
     return FREI;
+  }
+}
+
+/** Was er gegen den vorgegebenen Plan ausdruecklich so wollte, als Abweichungen des Makroplans. */
+export const abweichungenAus = (genannt: readonly Befund[], wortlaut?: string): Omit<MakroAbweichung, "am">[] =>
+  genannt.flatMap((b) => (b.vorgabe && b.datum ? [{ montag: b.datum, was: b.vorgabe.was, soll: b.vorgabe.soll, ist: b.vorgabe.ist, ...(wortlaut ? { wortlaut } : {}) }] : []));
+
+/**
+ * Haelt fest, was er anders wollte als der vorgegebene Plan (lib/makroplan.ts): Soll und Ist stehen
+ * danach nebeneinander, und kein Lauf dreht es zurueck. `gesetztAm` bleibt, sonst baute der Planlauf
+ * den eben geaenderten Plan neu. True, wenn es gespeichert ist.
+ */
+export async function speichereAbweichungen(userId: string, neu: readonly Omit<MakroAbweichung, "am">[], heute: string): Promise<boolean> {
+  if (neu.length === 0) return false;
+  try {
+    const skelett = (await getAthleteProfile(userId)).trainingSkeleton;
+    if (!skelett?.makroplan) return false;
+    const makroplan = mitAbweichungen(skelett.makroplan, neu.map((a) => ({ ...a, am: heute })));
+    if (JSON.stringify(makroplan) === JSON.stringify(skelett.makroplan)) return false;
+    await updateAthleteProfile(userId, { trainingSkeleton: { ...skelett, makroplan } });
+    return true;
+  } catch (err) {
+    console.error(`Planaenderung: Abweichung vom Makroplan fuer ${userId} nicht vermerkt:`, err);
+    return false;
   }
 }
 
@@ -107,7 +142,7 @@ export async function neuGebrochen(userId: string, ops: readonly PlanOperation[]
   return rechne(ops).neu.map((b) => ({ stufe: stufeDesBefunds(b), text: b.text }));
 }
 
-/** Die Zeilen ab heute, die Rechnung «was bricht diese Aenderung neu?» darauf und die Massnahme der Lastpruefung, die gerade gilt. */
+/** Die Zeilen ab heute, die Rechnung «was bricht diese Aenderung neu?» darauf, die Massnahme der Lastpruefung, die gerade gilt, und seine festen Regeln. */
 async function ladeRechnung(userId: string, heute: string) {
     const { g, rows, termine } = await ladeBilanzen(userId, heute);
     // Ein Platzhalter aus dem Standardplan ist keine Planung — wie im Netz.
@@ -168,5 +203,5 @@ async function ladeRechnung(userId: string, heute: string) {
       return { zeilen: nachher, neu: neueVerstoesse({ vorher, nachher: befunde, zeilenVorher: zeilen, zeilenNachher: nachher, beruehrt: beruehrteTage(o), heute }) };
     };
 
-    return { zeilen, rechne, massnahme: laufendeMassnahme(g.profile.lastMassnahme, heute) };
+    return { zeilen, rechne, massnahme: laufendeMassnahme(g.profile.lastMassnahme, heute), regeln: alt?.festeRegeln };
 }

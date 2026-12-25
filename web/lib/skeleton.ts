@@ -44,7 +44,8 @@ import { BLOCK_OPTION_SPORTARTEN } from "./grundmodell";
 import { falte } from "./falte";
 import { passtZurEinheit, sportFamilie, type SportFamilie } from "./sportFamilie";
 import { SPORTWECHSEL_FOLGE_MS } from "./sportwahl";
-import { normalisiereRegeln, regelZeilen } from "./festeRegeln";
+import { mergeRegeln, normalisiereRegeln, regelZeilen } from "./festeRegeln";
+import { todayIsoZurich } from "./time";
 import { makroplanBlock, normalisiereMakroplan } from "./makroplan";
 
 const MAX_HINWEIS = 60;
@@ -615,7 +616,7 @@ export function mergeSkelett(
     streichreihenfolge: meta.streichreihenfolgeAufheben ? [] : (meta.streichreihenfolge ?? alt?.streichreihenfolge ?? []),
     // Die neuen nach den alten: die Normalisierung behaelt je Art die juengste.
     wochenregeln: [...(alt?.wochenregeln ?? []).filter((r) => !(meta.wochenregelnAufheben ?? []).includes(r.typ)), ...(meta.wochenregeln ?? [])],
-    festeRegeln: [...(alt?.festeRegeln ?? []).filter((r) => !(meta.festeRegelnAufheben ?? []).includes(r.id)), ...(meta.festeRegeln ?? [])],
+    festeRegeln: mergeRegeln(alt?.festeRegeln ?? [], meta.festeRegeln ?? [], meta.festeRegelnAufheben ?? [], todayIsoZurich()),
     makroplan: meta.makroplan === undefined ? alt?.makroplan : meta.makroplan,
     gesetztAm: new Date().toISOString(),
     quelle: meta.quelle ?? alt?.quelle ?? "chat",
@@ -1391,7 +1392,8 @@ export function skelettFingerabdruck(s: TrainingSkeleton | null | undefined): st
     wochenregeln: s.wochenregeln ?? [],
     // Nur, wenn es sie gibt: der Abdruck eines Bestands ohne sie bleibt derselbe wie vorher.
     ...(s.festeRegeln?.length ? { festeRegeln: s.festeRegeln } : {}),
-    ...(s.makroplan ? { makroplan: s.makroplan } : {}),
+    // Eine vermerkte Abweichung ist keine neue Vereinbarung ueber die Struktur.
+    ...(s.makroplan ? { makroplan: { am: s.makroplan.am, wochen: s.makroplan.wochen } } : {}),
     gesetztAm: s.gesetztAm,
     quelle: s.quelle,
     wortlaut: s.wortlaut ?? null,

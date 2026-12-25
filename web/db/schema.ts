@@ -1348,6 +1348,10 @@ export type VorgabeGroesse = "puls" | "tempo" | "watt" | "gefuehl";
 type SkelettRegelBasis = {
   /** Kennung aus dem Inhalt ("kraft-selberTag-mx") — daran hebt der Coach sie auf. */
   id: string;
+  /** Kommt sie aus dem Plan seines Trainers? */
+  von?: "trainer";
+  /** Seit diesem Tag will er es anders als sein Trainer: die Regel gilt nicht mehr, steht aber als Abweichung da. */
+  ausgesetzt?: string;
   /** Was der Athlet gesagt hat. */
   wortlaut?: string;
   /** Wann er es gesagt hat (YYYY-MM-DD). */
@@ -1358,17 +1362,24 @@ type SkelettRegelBasis = {
 /**
  * Eine feste Regel des Athleten, die der CODE bei jeder Planaenderung prueft (22.12.2026,
  * lib/festeRegeln.ts): eine Beziehung zwischen zwei Einheiten, Woerter, die in keiner Einheit
- * vorkommen, oder die eine Groesse, nach der er eine Art von Einheit steuert (24.12.2026).
+ * vorkommen, die eine Groesse, nach der er eine Art von Einheit steuert (24.12.2026), wie viele
+ * Tage in Folge er etwas macht, oder dass nichts ohne Rueckfrage gekuerzt wird (R-127).
+ * `von`: die Regel kommt aus dem Plan seines Trainers.
  */
 export type SkelettRegel =
   | (SkelettRegelBasis & { art: "paar"; einheit: RegelEinheit; bezug: RegelEinheit; lage: RegelLage })
   | (SkelettRegelBasis & { art: "ohne"; begriffe: string[]; in?: RegelEinheit })
-  | (SkelettRegelBasis & { art: "vorgabe"; einheit: RegelEinheit; nur?: "locker" | "hart"; fuehrt: VorgabeGroesse });
+  | (SkelettRegelBasis & { art: "vorgabe"; einheit: RegelEinheit; nur?: "locker" | "hart"; fuehrt: VorgabeGroesse })
+  | (SkelettRegelBasis & { art: "folge"; einheit: RegelEinheit; hoechstens: number; danach?: "ruhe" | "locker" })
+  | (SkelettRegelBasis & { art: "rueckfrage" });
+
+/** Wer eine Woche des Makroplans vorgibt. Fehlt es, haben Athlet und Coach sie im Gespraech abgemacht. */
+export type MakroUrheber = "trainer" | "athlet";
 
 /**
  * Eine Woche des abgemachten Makroplans (lib/makroplan.ts): "KW 1: 8 h, 2 Fahrtage, Grundlage".
  * Bis zum 22.12.2026 stand so ein Plan nur als Chatnachricht da und fiel nach vier Tagen aus
- * dem Blick des Modells.
+ * dem Blick des Modells. Seit R-127 traegt sie auch den Plan eines Trainers.
  */
 export type SkelettMakroWoche = {
   /** Montag der Woche (YYYY-MM-DD). */
@@ -1377,17 +1388,27 @@ export type SkelettMakroWoche = {
   stunden?: number;
   /** Fahrtage (Motocross) der Woche. */
   fahrtage?: number;
+  /** Die wichtigste Einheit der Woche, auf Wunsch mit Dauer und Wochentag. */
+  anker?: { art: RegelEinheit; minuten?: number; tag?: Wochentag };
+  /** Wie viele Einheiten je Art die Woche traegt. Motocross steht in `fahrtage`. */
+  anzahl?: Partial<Record<RegelEinheit, number>>;
+  von?: MakroUrheber;
   /** "Grundlage", "Belastung", "Entlastung", "Taper" … in den Worten der Abmachung. */
   schwerpunkt?: string;
   notiz?: string;
 };
 
+/** Woran eine Woche vom Makroplan abweicht: eine seiner Zahlen, der Anker oder eine Folge-Regel (ihre Kennung). */
+export type MakroWas = "stunden" | "fahrtage" | "anker" | RegelEinheit | `folge-${RegelEinheit}`;
+/** Eine Abweichung, die der Athlet ausdruecklich so wollte. Der Plan bleibt daneben stehen. */
+export type MakroAbweichung = { montag: string; was: MakroWas; soll: number; ist: number; am: string; wortlaut?: string };
+
 export type TrainingSkeleton = {
   eintraege: SkelettEintrag[];
   /** Feste Regeln des Athleten, siehe SkelettRegel. Optional lesen. */
   festeRegeln?: SkelettRegel[];
-  /** Der abgemachte Makroplan, Woche fuer Woche. Optional lesen. */
-  makroplan?: { am: string; wochen: SkelettMakroWoche[] };
+  /** Der abgemachte oder vorgegebene Makroplan, Woche fuer Woche. Optional lesen. */
+  makroplan?: { am: string; wochen: SkelettMakroWoche[]; abweichungen?: MakroAbweichung[] };
   /** Einmalige Ausfaelle fester Termine (siehe SkelettAusfall). Optional lesen. */
   ausfaelle?: SkelettAusfall[];
   /** Ausschlussregeln. Fehlt bei allen Bestandsdaten — immer optional lesen. */

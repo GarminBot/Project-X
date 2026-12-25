@@ -19,8 +19,10 @@
 // der Grund mit der Zahl aus der App, was sich aendert, was bleibt.
 
 import type { LastMassnahme } from "@/db/schema";
+import { fragtVorKuerzen } from "./festeRegelnPruefung";
 import { grenzeInWorten, kuerzeAufGrenze, minutenDerSportart, sportLastVerstoesse } from "./lastJeSportart";
 import { eineWenigerIn, kuerzeUmfang, spaeterVersuche, type KuerzRahmen, type KuerzZeile } from "./lastKuerzung";
+import { umfangVorgegeben } from "./makroplan";
 import { laufendeMassnahme, letzterMassnahmeTag } from "./massnahmeHorizont";
 import { nachtTraegt } from "./nachtLage";
 import type { OverloadVerdict } from "./overload";
@@ -63,12 +65,18 @@ async function ladeStand(userId: string, heute: string) {
   const { g, rows, pruef, termine } = await ladeBilanzen(userId, heute);
   const terminTage = new Set(aktiveTerminTage(termine));
   const umfang = umfangKontextAus(pruef.kontext);
+  const skelett = g.profile.trainingSkeleton;
+  const vorgegeben = (z: { date: string }) => umfangVorgegeben(skelett?.makroplan, z.date);
   return {
     genauBis: genauBisAm(heute, g.profile.planLastRegeneratedAt),
     umfang,
     zeilen: rows.filter((w) => w.date >= heute && w.herkunft !== "standard").map(alsKuerzZeile),
-    // Heute bleibt: die Einheit ist vielleicht schon begonnen.
-    istFest: (z: KuerzZeile) => z.date <= heute || z.pinned === true || terminTage.has(z.date),
+    // Heute bleibt: die Einheit ist vielleicht schon begonnen. Und was sein Trainer oder er selbst an
+    // Umfang vorgibt, geht der Last vor (Stufe 2 vor 4): dort fragt der Coach.
+    istFest: (z: KuerzZeile) => z.date <= heute || z.pinned === true || terminTage.has(z.date) || vorgegeben(z),
+    vorgegeben,
+    /** «Kuerz nichts, ohne mich zu fragen» (feste Regel "rueckfrage"). */
+    fragtZuerst: fragtVorKuerzen(skelett?.festeRegeln, heute),
   };
 }
 type Stand = Awaited<ReturnType<typeof ladeStand>>;
@@ -127,6 +135,8 @@ async function haltGrenze(userId: string, heute: string, s: Stand): Promise<stri
   const bleibt = (z: KuerzZeile) => s.istFest(z) || z.date > s.genauBis;
   const paare = paareAus(s.zeilen, kuerzeAufGrenze(s.zeilen, last, heute, bleibt).zeilen);
   if (paare.length === 0) return [];
+  // Der Befund steht im Kontext des Coachs: er nennt die Zahl und fragt.
+  if (s.fragtZuerst) return ["Grenze je Sportart ausgesetzt — er will gefragt werden, bevor etwas kuerzer wird."];
   const [konflikt] = (await bricht(userId, paare.map((p) => alsSet(p.neu)), heute)).filter((b) => b.stufe <= 2);
   if (konflikt) return [`Grenze je Sportart ausgesetzt — das braeche eine Vorgabe: ${konflikt.text}`];
   const fertig: PlanZeileMitId[] = [];
@@ -151,10 +161,15 @@ async function nimmLastHeraus(userId: string, heute: string, s: Stand, grund: st
     istFest: s.istFest,
     ausgenommenAm: s.umfang?.ausgenommenAm,
   };
-  const danach = letzter > s.genauBis ? "; die Tage danach plant die Wochenplanung mit weniger lockerem Umfang" : "";
+  const danach = letzter > s.genauBis && !s.fragtZuerst ? "; die Tage danach plant die Wochenplanung mit weniger lockerem Umfang" : "";
   const nichts = async (warum: string) => {
     await merke(`nichts geaendert, ${warum}${danach}`, false);
     return [`Lastpruefung: nichts geaendert, ${warum}.`];
+  };
+  /** Seine Vorgabe geht vor der Last (Stufe 2 vor 4): keine stille Kuerzung, der Coach nennt die Zahl und fragt. */
+  const fragen = async (warum: string) => {
+    await merke(`nichts geaendert, denn ${warum}. Nenn ihm die Zahl und frag ihn einmal, ob er trotzdem kuerzen will${danach}`, false);
+    return [`Lastpruefung ausgesetzt, der Coach fragt: ${warum}.`];
   };
   if (rahmen.von > rahmen.bis) return nichts("weil die naechsten Tage erst noch geplant werden");
 
@@ -162,17 +177,14 @@ async function nimmLastHeraus(userId: string, heute: string, s: Stand, grund: st
   const u = kuerzeUmfang(s.zeilen, rahmen);
   if (u.lage === "leer") return nichts("weil in den naechsten Tagen keine Einheit steht, die sich aendern liesse");
   if (u.lage === "schonWeniger") return nichts(`weil bis ${kurz(rahmen.bis)} schon deutlich weniger geplant ist als in den gleichen Tagen davor`);
+  if (s.fragtZuerst) return fragen("er will gefragt werden, bevor etwas gekuerzt oder gestrichen wird");
   const teile: string[] = [];
   const hinweise: string[] = [];
   const halteFest = () => merke(`${teile.join("; ")}; alles andere bleibt${danach}`, true);
   const paare = paareAus(s.zeilen, u.zeilen);
   if (paare.length > 0) {
     const [konflikt] = (await bricht(userId, paare.map((p) => alsSet(p.neu)), heute)).filter((b) => b.stufe <= 2);
-    if (konflikt) {
-      // Seine Vorgabe geht vor der Last (Stufe 2 vor 4): keine stille Kuerzung, der Coach fragt.
-      await merke(`nichts geaendert, denn weniger Umfang braeche eine Vorgabe (${konflikt.text}). Nenn ihm die Zahl und frag ihn einmal, ob er trotzdem kuerzen will${danach}`, false);
-      return [`Lastpruefung ausgesetzt — das braeche eine Vorgabe: ${konflikt.text}`];
-    }
+    if (konflikt) return fragen(`weniger Umfang braeche eine Vorgabe (${konflikt.text})`);
     const bleibt = u.lage === "reicht" ? " Die harten Einheiten bleiben." : "";
     const fertig = await schreibe(userId, paare, `${grund} Darum nehme ich bis ${kurz(rahmen.bis)} rund ${u.minuten} Minuten lockeren Umfang heraus.${bleibt}`, "Angepasst: weniger Umfang");
     if (fertig.length > 0) {
@@ -197,7 +209,10 @@ async function nimmLastHeraus(userId: string, heute: string, s: Stand, grund: st
       }
     }
   }
-  if (teile.length === 0) return nichts("weil alles, was sich kuerzen liesse, vereinbart oder schon kurz ist");
+  if (teile.length === 0) {
+    const imPlan = s.zeilen.some((z) => z.date >= rahmen.von && z.date <= rahmen.bis && s.vorgegeben(z));
+    return imPlan ? fragen("der Umfang dieser Tage ist so vorgegeben (Makroplan)") : nichts("weil alles, was sich kuerzen liesse, vereinbart oder schon kurz ist");
+  }
   await halteFest();
   return hinweise;
 }

@@ -292,7 +292,8 @@ export function alleUmfangsVerstoesse(
   benanntEntlastung?: string | null,
 ): { montag: string; geplant: number; hart: boolean; text: string; sport?: SportFamilie }[] {
   const zusammen = umfangsVerstoesse(zeilen, k, benanntEntlastung);
-  const einzeln = k.jeSportart ? sportLastVerstoesse(zeilen, k.jeSportart, k.heute) : [];
+  // In einer vorgegebenen Woche (Trainer, Athlet) nur ein Hinweis: seine Vorgabe steht ueber der Last.
+  const einzeln = (k.jeSportart ? sportLastVerstoesse(zeilen, k.jeSportart, k.heute) : []).map((v) => (k.vorgabeMin?.(v.montag) != null ? { ...v, hart: false } : v));
   return [...zusammen, ...einzeln.filter((v) => !zusammen.some((z) => z.montag === v.montag && z.art !== "zuWenigEntlastung" && z.grenze <= v.grenze))];
 }
 

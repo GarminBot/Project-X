@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import "./hook.mjs";
 
-const { alleUmfangsVerstoesse, erlaubteSportMinuten, kuerzeAufGrenze, lastJeSportart, lastJeSportartAuftrag, minutenDerSportart, sportGrenzeFuer, sportLastVerstoesse } =
+const { alleUmfangsVerstoesse, erlaubteSportMinuten, kuerzeAufGrenze, lastJeSportart, lastJeSportartAuftrag, minutenDerSportart, sportGrenzeFuer, sportLastVerstoesse, sportSchnitte } =
   await import("../lib/lastJeSportart.ts");
 const { aufDauer } = await import("../lib/kuerzen.ts");
 const { wiederaufbauZeiten } = await import("../lib/beschwerdeRueckkehr.ts");
@@ -30,6 +30,13 @@ test("S-21: Laufminuten steigen ueber Wochen um rund die Haelfte — die Woche l
   assert.match(v.text, /310 Min Laufen geplant — hoechstens 262 Min \(im Schnitt der letzten vier Wochen waren es 238 Min/);
   // Die Reihenfolge steht im Satz: Umfang, dann Dichte, harte Einheiten bleiben.
   assert.ok(v.text.indexOf("Umfang") < v.text.indexOf("Dichte") && v.text.indexOf("Dichte") < v.text.indexOf("harte Einheiten bleiben"));
+});
+
+test("Seite, Coach und Grenze nennen denselben Schnitt, auch wenn jede Woche anders war", () => {
+  const l = last(laufWochen(200, 220, 250, 280));
+  assert.deepEqual(sportSchnitte(l, HEUTE), [{ wort: "Laufen", minuten: 238 }]);
+  assert.match(lastJeSportartAuftrag(l, HEUTE, HEUTE, shiftIsoDate(HEUTE, 6)), /Laufen \(Schnitt 238 Min je Woche\)/);
+  assert.equal(sportGrenzeFuer(HEUTE, l.sportarten[0], HEUTE).schnitt, 238);
 });
 
 test("S-21: das Netz kuerzt den Umfang, die Qualitaet bleibt", () => {
@@ -80,6 +87,15 @@ test("Radstunden tragen keine Laufminuten: wer vom Rad auf Laufen wechselt, blei
   // Dieselben 160 Minuten auf dem Rad sind keine Last fuers Laufen.
   const aufsRad = woche.map((z) => ({ ...z, title: z.title.replace("Lockerer Lauf", "Lockere Ausfahrt") }));
   assert.deepEqual(alleUmfangsVerstoesse(aufsRad, k), []);
+});
+
+test("In einer Woche mit vorgegebenem Umfang ist die Grenze je Sportart nur ein Hinweis (R-127)", () => {
+  const einheiten = [...laufWochen(100, 100, 100, 100), ...[1, 2, 3, 4].map((w) => rad(vor(w, 2), 240))];
+  const schnitt = wochenSchnitt(vergangeneMinutenJeTag(einheiten, [], HEUTE), HEUTE, { aufgezeichnet: aufzeichnungsTage(einheiten) });
+  const k = { heute: HEUTE, schnitt, vergangenProTag: new Map(), jeSportart: last(einheiten) };
+  const woche = [zeile(0, "Lockerer Lauf", 80), ruhe(1), zeile(2, "Lockerer Lauf", 80), ruhe(3), zeile(4, "Rad locker", 90), ruhe(5), ruhe(6)];
+  const hart = (mehr) => alleUmfangsVerstoesse(woche, { ...k, ...mehr }).map((v) => [v.sport, v.hart]);
+  assert.deepEqual([hart({}), hart({ vorgabeMin: () => 300 }), hart({ vorgabeMin: () => null })], [[["lauf", true]], [["lauf", false]], [["lauf", true]]]);
 });
 
 test("Wer nur laeuft, liest die Grenze einmal", () => {

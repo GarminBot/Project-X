@@ -9,7 +9,7 @@
 // kennt Wochentage und Zahlen je Woche, aber keine Beziehung zwischen zwei Einheiten und
 // keinen Inhalt, den es nie geben soll. Fynn: «er soll nie mehr etwas einfach so vergessen».
 //
-// Drei Arten genuegen fuer fast alles, was Athleten so sagen:
+// Diese Arten genuegen fuer fast alles, was Athleten und ihre Trainer so sagen:
 //
 //   "paar"  eine Einheit steht nie am selben Tag wie eine andere, nie am Tag davor, nie am
 //           Tag danach. ("Kraft nie am selben Tag wie Motocross")
@@ -18,6 +18,11 @@
 //   "vorgabe"  eine Art von Einheit steuert er nach EINER Groesse; Zielwerte in einer anderen
 //           stehen dann nicht mehr drin. ("lockere Laeufe nur noch mit Pulsbereich", 24.12.2026,
 //           R-144: die Zusage stand im Chat, und zwei Tage spaeter kam wieder ein Tempo)
+//   "folge"  so viele Tage hintereinander und nicht mehr, auf Wunsch mit einem Ruhetag danach.
+//           ("nach zwei Fahrtagen ein Ruhetag", R-127)
+//   "rueckfrage"  nichts wird gekuerzt oder gestrichen, ohne ihn zu fragen. Keine Pruefung an
+//           Planzeilen: die Lastpruefung (lib/lastpruefungAblauf.ts) und das Chat-Werkzeug
+//           (lib/planAenderungNetz.ts) fragen dann, statt zu kuerzen. (R-128, S-20)
 //
 // Was eine Zahl je Woche ist, gehoert weiter in die Wochenregeln, was an einem Wochentag
 // haengt, in Rollen und Ausschluesse (lib/skeleton.ts).
@@ -33,6 +38,9 @@ export const REGEL_LAGEN: readonly RegelLage[] = ["selberTag", "tagDavor", "tagD
 /** Wonach er steuern kann, und fuer welche Einheiten das etwas heisst. */
 export const REGEL_VORGABEN: readonly VorgabeGroesse[] = ["puls", "tempo", "watt", "gefuehl"];
 export const VORGABE_EINHEITEN: readonly RegelEinheit[] = ["lauf", "rad", "schwimmen", "lang", "hart", "training"];
+/** Die laengste Folge, die eine Regel nennen kann: danach waere es keine mehr. */
+export const FOLGE_MAX = 6;
+const AUSGESETZT = "ausgesetzt-";
 /** Mehr Regeln hat kein Athlet, und mehr liest kein Modell. */
 export const REGELN_MAX = 20;
 /** Woerter je "ohne"-Regel. */
@@ -54,6 +62,40 @@ export const EINHEIT_NAME: Record<RegelEinheit, string> = {
   training: "Training",
 };
 
+/** «kein», Einzahl, Mehrzahl: "2 Krafteinheiten", "kein Fahrtag". */
+const ZAEHLFORM: Record<RegelEinheit, readonly [string, string, string]> = {
+  kraft: ["keine", "Krafteinheit", "Krafteinheiten"],
+  beinkraft: ["keine", "Einheit mit schwerer Beinkraft", "Einheiten mit schwerer Beinkraft"],
+  hart: ["keine", "harte Einheit", "harte Einheiten"],
+  lang: ["keine", "lange Einheit", "lange Einheiten"],
+  lauf: ["kein", "Lauf", "Läufe"],
+  rad: ["keine", "Radfahrt", "Radfahrten"],
+  schwimmen: ["keine", "Schwimmeinheit", "Schwimmeinheiten"],
+  mx: ["kein", "Fahrtag", "Fahrtage"],
+  fussball: ["kein", "Fussballtermin", "Fussballtermine"],
+  training: ["keine", "Einheit", "Einheiten"],
+};
+
+/** Eine Zahl von Einheiten in Worten, die auch der Athlet liest: "2 Fahrtage", "kein Lauf". */
+export function anzahlText(n: number, einheit: RegelEinheit): string {
+  const [kein, eine, viele] = ZAEHLFORM[einheit];
+  return n === 0 ? `${kein} ${eine}` : `${n} ${n === 1 ? eine : viele}`;
+}
+
+/** Die Tage einer Folge: "Fahrtage", "harte Tage". */
+export const FOLGE_TAGE: Record<RegelEinheit, string> = {
+  kraft: "Krafttage",
+  beinkraft: "Tage mit schwerer Beinkraft",
+  hart: "harte Tage",
+  lang: "Tage mit einer langen Einheit",
+  lauf: "Lauftage",
+  rad: "Radtage",
+  schwimmen: "Schwimmtage",
+  mx: "Fahrtage",
+  fussball: "Fussballtage",
+  training: "Trainingstage",
+};
+
 const gross = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const istTag = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
 
@@ -62,9 +104,14 @@ function kennung(
   r:
     | { art: "paar"; einheit: RegelEinheit; bezug: RegelEinheit; lage: RegelLage }
     | { art: "ohne"; begriffe: readonly string[]; in?: RegelEinheit }
-    | { art: "vorgabe"; einheit: RegelEinheit; nur?: "locker" | "hart" },
+    | { art: "vorgabe"; einheit: RegelEinheit; nur?: "locker" | "hart" }
+    | { art: "folge"; einheit: RegelEinheit }
+    | { art: "rueckfrage" },
 ): string {
   if (r.art === "paar") return `${r.einheit}-${r.lage}-${r.bezug}`;
+  // Ohne die Zahl: "nach drei Fahrtagen" ersetzt "nach zwei Fahrtagen".
+  if (r.art === "folge") return `folge-${r.einheit}`;
+  if (r.art === "rueckfrage") return "rueckfrage-kuerzen";
   // Ohne die Groesse: «doch wieder nach Tempo» ersetzt «nur nach Puls», statt danebenzustehen.
   if (r.art === "vorgabe") return `vorgabe-${r.einheit}${r.nur ? `-${r.nur}` : ""}`;
   const wort = r.begriffe[0].replace(/[^a-z0-9äöüß]+/g, "-").replace(/^-+|-+$/g, "");
@@ -87,7 +134,25 @@ export function normalisiereRegeln(roh: unknown): SkelettRegel[] {
       ...(istTag(o.ab) ? { ab: o.ab } : {}),
       ...(istTag(o.bis) && (!istTag(o.ab) || o.ab <= o.bis) ? { bis: o.bis } : {}),
       ...(istTag(o.am) ? { am: o.am } : {}),
+      ...(o.von === "trainer" ? { von: "trainer" as const, ...(istTag(o.ausgesetzt) ? { ausgesetzt: o.ausgesetzt } : {}) } : {}),
     };
+    // Eine ausgesetzte Regel seines Trainers steht neben der, die er statt ihrer will.
+    const ablegen = (kern: Parameters<typeof kennung>[0]) => {
+      const id = `${"ausgesetzt" in basis ? AUSGESETZT : ""}${kennung(kern)}`;
+      je.delete(id);
+      je.set(id, { id, ...kern, ...basis } as SkelettRegel);
+    };
+    if (o.art === "folge" || o.art === "rueckfrage") {
+      let kern: { art: "rueckfrage" } | { art: "folge"; einheit: RegelEinheit; hoechstens: number; danach?: "ruhe" | "locker" };
+      if (o.art === "rueckfrage") kern = { art: "rueckfrage" };
+      else {
+        const hoechstens = Number(o.hoechstens);
+        if (!REGEL_EINHEITEN.includes(o.einheit as RegelEinheit) || !Number.isInteger(hoechstens) || hoechstens < 1 || hoechstens > FOLGE_MAX) continue;
+        kern = { art: "folge", einheit: o.einheit as RegelEinheit, hoechstens, ...(o.danach === "ruhe" || o.danach === "locker" ? { danach: o.danach } : {}) };
+      }
+      ablegen(kern);
+      continue;
+    }
     if (o.art === "paar") {
       const einheit = o.einheit as RegelEinheit;
       const bezug = o.bezug as RegelEinheit;
@@ -96,10 +161,7 @@ export function normalisiereRegeln(roh: unknown): SkelettRegel[] {
       // "Training nie am selben Tag wie Training" ist die Doppeltag-Regel des Skeletts, und
       // "Kraft nie am selben Tag wie Kraft" traefe jede Krafteinheit mit sich selbst.
       if (lage === "selberTag" && einheit === bezug) continue;
-      const kern = { art: "paar" as const, einheit, bezug, lage };
-      const id = kennung(kern);
-      je.delete(id);
-      je.set(id, { id, ...kern, ...basis });
+      ablegen({ art: "paar" as const, einheit, bezug, lage });
       continue;
     }
     if (o.art === "vorgabe") {
@@ -108,9 +170,7 @@ export function normalisiereRegeln(roh: unknown): SkelettRegel[] {
       if (!VORGABE_EINHEITEN.includes(einheit) || !REGEL_VORGABEN.includes(fuehrt)) continue;
       const nur = o.nur === "locker" || o.nur === "hart" ? { nur: o.nur as "locker" | "hart" } : {};
       const kern = { art: "vorgabe" as const, einheit, ...nur, fuehrt };
-      const id = kennung(kern);
-      je.delete(id);
-      je.set(id, { id, ...kern, ...basis });
+      ablegen(kern);
       continue;
     }
     if (o.art === "ohne") {
@@ -123,14 +183,30 @@ export function normalisiereRegeln(roh: unknown): SkelettRegel[] {
         ),
       ].slice(0, BEGRIFFE_MAX);
       if (begriffe.length === 0) continue;
-      const kern = { art: "ohne" as const, begriffe, ...(REGEL_EINHEITEN.includes(o.in as RegelEinheit) ? { in: o.in as RegelEinheit } : {}) };
-      const id = kennung(kern);
-      je.delete(id);
-      je.set(id, { id, ...kern, ...basis });
+      ablegen({ art: "ohne" as const, begriffe, ...(REGEL_EINHEITEN.includes(o.in as RegelEinheit) ? { in: o.in as RegelEinheit } : {}) });
     }
   }
   // Ueber der Grenze faellt die AELTESTE weg, nicht die eben gesagte.
   return [...je.values()].slice(-REGELN_MAX);
+}
+
+/** Was die Regel sagt, ohne wann und von wem. */
+const inhalt = (r: SkelettRegel) => regelText({ ...r, ab: undefined, bis: undefined, ausgesetzt: undefined });
+
+/**
+ * Neue Regeln in den Bestand: dieselbe Kennung ersetzt die aeltere, aufgehobene fallen weg. Nur eine
+ * Regel seines Trainers bleibt dabei sichtbar, als ausgesetzt: was er anders will, ist eine Abweichung
+ * von dessen Plan (R-127). Gibt der Trainer sie neu vor, gilt sie wieder.
+ */
+export function mergeRegeln(alt: readonly SkelettRegel[], neu: readonly SkelettRegel[], aufheben: readonly string[], am: string): SkelettRegel[] {
+  const bleibt = alt.flatMap((r): SkelettRegel[] => {
+    const selbe = neu.find((n) => n.id === r.id || `${AUSGESETZT}${n.id}` === r.id);
+    if (selbe?.von === "trainer") return [];
+    if (r.von === "trainer" && !r.ausgesetzt && (aufheben.includes(r.id) || (selbe && inhalt(selbe) !== inhalt(r)))) return [{ ...r, ausgesetzt: am }];
+    return aufheben.includes(r.id) ? [] : [r];
+  });
+  // Sagt er dasselbe wie sein Trainer, bleibt es dessen Regel.
+  return [...bleibt, ...neu.filter((n) => n.von === "trainer" || !bleibt.some((r) => r.von === "trainer" && !r.ausgesetzt && r.id === n.id))];
 }
 
 /** «Kein Test» meint den Leistungstest — nicht den Gel-Test und nicht den Testlauf in neuen Schuhen. */
@@ -146,8 +222,9 @@ export function testSperreAusRegel(regeln: readonly SkelettRegel[] | null | unde
   return r ? `so mit ihm vereinbart: kein Leistungstest${r.bis ? ` bis ${r.bis}` : ""}` : null;
 }
 
-/** Gilt die Regel an diesem Tag (ab/bis)? */
-export const regelGiltAm = (r: Pick<SkelettRegel, "ab" | "bis">, datum: string): boolean => (r.ab == null || r.ab <= datum) && (r.bis == null || datum <= r.bis);
+/** Gilt die Regel an diesem Tag (ab/bis)? Eine ausgesetzte nie. */
+export const regelGiltAm = (r: Pick<SkelettRegel, "ab" | "bis" | "ausgesetzt">, datum: string): boolean =>
+  r.ausgesetzt == null && (r.ab == null || r.ab <= datum) && (r.bis == null || datum <= r.bis);
 
 const LAGE_TEXT: Record<RegelLage, (bezug: string) => string> = {
   selberTag: (b) => `nie am selben Tag wie ${b}`,
@@ -168,7 +245,9 @@ const OHNE_ZIEL: Record<VorgabeGroesse, string> = {
 
 /** Die Regel in einem Satz, den auch der Athlet liest: "Kraft nie am selben Tag wie Motocross". */
 export function regelText(r: SkelettRegel): string {
-  const zeit = `${r.ab ? ` ab ${r.ab}` : ""}${r.bis ? ` bis ${r.bis}` : ""}`;
+  const gilt = `${r.ab ? ` ab ${r.ab}` : ""}${r.bis ? ` bis ${r.bis}` : ""}`;
+  const weg = r.ausgesetzt ? ` (auf Wunsch ausgesetzt am ${r.ausgesetzt})` : "";
+  const zeit = `${gilt}${weg}`;
   if (r.art === "paar") {
     const bezug = r.lage === "selberTag" ? EINHEIT_NAME[r.bezug] : (DATIV[r.bezug] ?? EINHEIT_NAME[r.bezug]);
     return `${gross(EINHEIT_NAME[r.einheit])} ${LAGE_TEXT[r.lage](bezug)}${zeit}`;
@@ -177,6 +256,12 @@ export function regelText(r: SkelettRegel): string {
     const was = `${r.nur === "locker" ? "lockere " : r.nur === "hart" && r.einheit !== "hart" ? "harte " : ""}${MEHRZAHL[r.einheit] ?? "Einheiten"}`;
     return `${gross(was)} ${OHNE_ZIEL[r.fuehrt]}${zeit}`;
   }
+  if (r.art === "folge") {
+    const zahl = r.hoechstens === 1 ? `Nie zwei ${FOLGE_TAGE[r.einheit]} hintereinander` : `Höchstens ${r.hoechstens} ${FOLGE_TAGE[r.einheit]} hintereinander`;
+    // In Klammern: «danach ein Ruhetag bis 09.03.» laese sich als Ruhe bis dahin.
+    return r.danach ? `${zahl}, danach ein Ruhetag${r.danach === "locker" ? " oder ein lockerer Tag" : ""}${gilt ? ` (${gilt.trim()})` : ""}${weg}` : `${zahl}${zeit}`;
+  }
+  if (r.art === "rueckfrage") return `Nichts kürzen oder streichen, ohne vorher zu fragen${zeit}`;
   const wo = r.in ? ` (gilt für ${EINHEIT_NAME[r.in]})` : "";
   return `Nie im Plan: ${r.begriffe.map(gross).join(", ")}${wo}${zeit}`;
 }
@@ -195,6 +280,8 @@ const THEMA: Record<RegelEinheit, RegExp> = {
   training: /training|einheit/i,
 };
 const VORGABE_THEMA = /puls|herzfrequenz|tempo|pace|watt|zielwert|min\/km|nach gef(?:ü|ue)hl/i;
+const FOLGE_THEMA = /hintereinander|nacheinander|in folge|am st(?:ü|ue)ck|ruhetag/i;
+const RUECKFRAGE_THEMA = /(?:nicht|nichts|nie)[^.!?]{0,40}(?:k(?:ü|ue)rz|streich)|(?:ohne|erst|zuerst|vorher)[^.!?]{0,20}(?:r(?:ü|ue)ck(?:sprache|frage)|frag)/i;
 const MAKRO_THEMA = /(?<![a-zäöüß])mx(?![a-zäöüß])|motocross|fahrtag|\d\s*(?:h|std|stunden)(?![a-zäöüß])|wochenstunden|umfang|entlastung/i;
 
 /**
@@ -214,7 +301,11 @@ export function aeltereVorgaben(quellen: readonly { woher: string; text: string 
         ? THEMA[r.einheit].test(satz) && THEMA[r.bezug].test(satz)
         : r.art === "vorgabe"
           ? THEMA[r.einheit].test(satz) && VORGABE_THEMA.test(satz)
-          : r.begriffe.some((b) => satz.toLowerCase().includes(b)),
+          : r.art === "folge"
+            ? THEMA[r.einheit].test(satz) && FOLGE_THEMA.test(satz)
+            : r.art === "rueckfrage"
+              ? RUECKFRAGE_THEMA.test(satz)
+              : r.begriffe.some((b) => satz.toLowerCase().includes(b)),
     );
   for (const q of quellen) {
     for (const satz of q.text.split(/\n+|(?<=[.!?;])\s+(?=[A-ZÄÖÜ-])/)) {
@@ -229,5 +320,5 @@ export function aeltereVorgaben(quellen: readonly { woher: string; text: string 
 export function regelZeilen(regeln: readonly SkelettRegel[] | null | undefined, heute?: string): string[] {
   return (regeln ?? [])
     .filter((r) => !heute || r.bis == null || r.bis >= heute)
-    .map((r) => `- ${regelText(r)}${r.art === "ohne" && r.begriffe.some(istTestBegriff) ? " — solange auch keinen vorschlagen, ankündigen oder in Aussicht stellen" : ""}${r.wortlaut ? ` — seine Worte: «${r.wortlaut}»` : ""}${r.am ? ` (gesagt am ${r.am})` : ""} [${r.id}]`);
+    .map((r) => `- ${regelText(r)}${r.von === "trainer" ? " (aus dem Plan seines Trainers)" : ""}${r.art === "ohne" && r.begriffe.some(istTestBegriff) ? " — solange auch keinen vorschlagen, ankündigen oder in Aussicht stellen" : ""}${r.wortlaut ? ` — seine Worte: «${r.wortlaut}»` : ""}${r.am ? ` (gesagt am ${r.am})` : ""} [${r.id}]`);
 }

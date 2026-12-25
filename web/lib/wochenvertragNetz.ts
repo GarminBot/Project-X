@@ -31,14 +31,15 @@ import { ladeGemeinsameTermine } from "./partnerRepo";
 import { aktiveTerminTage, istAktiv, type GemeinsamerTermin } from "./partnerTermine";
 import { ladeKrankheitsLage } from "./krankheitLaden";
 import { baueWochenKontext } from "./planPruefKontext";
-import { abstandKontextAus, kraftKontextAus, umfangKontextAus, wochenBilanzenFuer, type PruefbarerTag } from "./planSanity";
+import { abstandKontextAus, kraftKontextAus, regelLageAus, umfangKontextAus, wochenBilanzenFuer, type PruefbarerTag } from "./planSanity";
+import { umfangVorgegeben } from "./makroplan";
 import { alleUmfangsVerstoesse, kuerzeAufGrenze, sportSchnitte } from "./lastJeSportart";
 import { kuerzeUmfang } from "./lastKuerzung";
 import { laufendeMassnahme } from "./massnahmeHorizont";
 import { abstandsVerstoesse, erzwingeAbstand } from "./harteTage";
 import { erzwingeKraftAbstand, kraftVerstoesse, streicheKraftAmFahrtag, type KraftVerstoss } from "./kraftAbstand";
 import { testOhneZielwert, zielwerteImTest } from "./testOhneZiel";
-import { einheitPasst, setzeRegelnDurch } from "./festeRegelnPruefung";
+import { einheitPasst, fragtVorKuerzen, setzeRegelnDurch } from "./festeRegelnPruefung";
 import { regelText } from "./festeRegeln";
 import { zielwertBefunde } from "./zielBaender";
 import { kontrollwertBefunde, ohneUnpassendes } from "./kontrollwert";
@@ -228,7 +229,7 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
           fest: w.id != null || terminTage.has(w.date) || (heuteGemacht && w.date === heute && !einheitPasst(w, "kraft")),
         })),
         eigeneRegeln,
-        { heute, fahrtage: pruef.kontext.wochen?.fahrtage, puls: { lauf: zonenGrenzenBpm(schwellen, "run"), rad: zonenGrenzenBpm(schwellen, "ride") } },
+        { ...regelLageAus(pruef.kontext, heute), puls: { lauf: zonenGrenzenBpm(schwellen, "run"), rad: zonenGrenzenBpm(schwellen, "ride") } },
         { leichteKraft: (w) => leichteKraftStatt(w, { art: "folgetag" }), locker: (w) => lockerStattHart(w) },
         davor,
       );
@@ -319,14 +320,16 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
     //
     // Nach Auftrag und Zweitversuch: der Umfang weicht zuerst, und zwar in Minuten lockerer Einheiten.
     // Ganz am Schluss, damit auch zaehlt, was die Netze darueber locker gemacht haben.
+    // Eine Woche, die sein Trainer oder er selbst vorgibt, kuerzt der Code nicht (R-127).
     const umfangK = umfangKontextAus(pruef.kontext);
+    const makroplan = g.profile.trainingSkeleton?.makroplan;
     const gekuerzt: string[] = [];
     if (umfangK?.jeSportart) {
       const k = kuerzeAufGrenze(
         zeilen.map((w) => ({ ...w, detail: w.detail ?? "" })),
         umfangK.jeSportart,
         heute,
-        (w) => w.id != null || terminTage.has(w.date) || (heuteGemacht && w.date === heute),
+        (w) => w.id != null || terminTage.has(w.date) || (heuteGemacht && w.date === heute) || umfangVorgegeben(makroplan, w.date),
       );
       zeilen = k.zeilen;
       gekuerzt.push(...k.gekuerzt.map((x) => `${x.datum} ("${x.titel}") ${x.von} → ${x.auf} Min`));
@@ -336,7 +339,8 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
     // Sie gilt sieben Tage. Faellt eine Planung hinein (die Wochenplanung am Sonntag, ein Ereignis),
     // nimmt der Code hier denselben Umfang heraus: mit dem neuen Plan stuende er sonst wieder da.
     // Nur der Umfang. Dichte und Intensitaet aendert die Lastpruefung selbst, einmal.
-    const massnahme = laufendeMassnahme(g.profile.lastMassnahme, heute);
+    // Will er vor jeder Kuerzung gefragt werden, hat auch sie nichts gekuerzt, sondern gefragt.
+    const massnahme = fragtVorKuerzen(eigeneRegeln, heute) ? null : laufendeMassnahme(g.profile.lastMassnahme, heute);
     if (massnahme) {
       const morgen = shiftIsoDate(heute, 1);
       const u = kuerzeUmfang(
@@ -345,7 +349,7 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
           von: fensterAb > morgen ? fensterAb : morgen,
           bis: massnahme.bis,
           gemachtProTag: umfangK?.vergangenProTag ?? new Map(),
-          istFest: (w) => w.id != null || terminTage.has(w.date),
+          istFest: (w) => w.id != null || terminTage.has(w.date) || umfangVorgegeben(makroplan, w.date),
           ausgenommenAm: umfangK?.ausgenommenAm,
         },
       );

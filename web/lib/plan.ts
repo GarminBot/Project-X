@@ -64,7 +64,7 @@ import { ANSTOSS_TAKT_MS, ANSTOSS_WARTEN_MAX_MS, naechsterAnstossSchritt, nimmAn
 import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
 import { mitPlanProtokoll, vermerkeKonflikt } from "./planProtokoll";
 import { baueWochenKontext } from "./planPruefKontext";
-import { abstandKontextAus, abstandZeilen, kraftKontextAus, makroBefundeFuer, umfangKontextAus, wochenBilanzenFuer, type PruefKontext } from "./planSanity";
+import { abstandKontextAus, abstandZeilen, folgetageBefunde, kraftKontextAus, makroBefundeFuer, regelLageAus, umfangKontextAus, wochenBilanzenFuer, type PruefKontext } from "./planSanity";
 import { alleUmfangsVerstoesse, lastJeSportartAuftrag } from "./lastJeSportart";
 import { nenntEntlastung, umfangAuftrag } from "./wochenumfang";
 import { abstandAuftrag, abstandsVerstoesse } from "./harteTage";
@@ -498,7 +498,8 @@ export function kraftVerstoesseImVorschlag(
 
 /**
  * Was im Vorschlag gegen eine feste Regel des Athleten oder gegen den abgemachten Makroplan
- * steht (lib/festeRegeln.ts, lib/makroplan.ts) — fuer den Zweitversuch, auf dem Endzustand
+ * steht (lib/festeRegeln.ts, lib/makroplan.ts), und zu viele Fahrtage oder harte Tage in Folge
+ * (lib/folgetage.ts, auch ohne Skelett) — fuer den Zweitversuch, auf dem Endzustand
  * gezaehlt. Was fest steht, kann ein zweiter Versuch nicht beheben und zaehlt nicht.
  */
 export function regelVerstoesseImVorschlag(
@@ -509,7 +510,6 @@ export function regelVerstoesseImVorschlag(
   norm: VorschlagNorm,
   kontext: PruefKontext,
 ): string[] {
-  if (!skelett?.festeRegeln?.length && !skelett?.makroplan) return [];
   const heute = kontext.wochen?.heute;
   if (!heute) return [];
   const zeilen = normalisiereVorschlag(vorschlag, vereinbart, skelett, level, norm).map((w) => ({
@@ -524,10 +524,11 @@ export function regelVerstoesseImVorschlag(
     pinned: w.id != null,
   }));
   return [
-    ...regelVerstoesse(abstandZeilen(zeilen, kontext), skelett.festeRegeln, { heute, fahrtage: kontext.wochen?.fahrtage })
+    ...regelVerstoesse(abstandZeilen(zeilen, kontext), skelett?.festeRegeln, regelLageAus({ ...kontext, skelett }, heute))
       .filter((v) => !v.fest)
       .map((v) => v.text),
     ...makroBefundeFuer(zeilen, { ...kontext, skelett }).map((b) => b.text),
+    ...folgetageBefunde(zeilen, { ...kontext, skelett }).filter((b) => b.offen).map((b) => `${b.text} Leg einen davon auf einen anderen Tag.`),
   ];
 }
 

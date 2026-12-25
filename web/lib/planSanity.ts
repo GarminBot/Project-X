@@ -33,7 +33,7 @@ import { ohneDokumentVerweise } from "./internesWissen";
 import { classifySport, type SportBucket } from "./trainingLoad";
 import { formatPace } from "./analyticsShaping";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
-import type { TrainingSkeleton } from "@/db/schema";
+import type { MakroUrheber, MakroWas, RegelEinheit, TrainingSkeleton } from "@/db/schema";
 import type { Band, TrainingsRealitaet } from "./trainingsRealitaet";
 import { pruefeTonalitaet, SCHWELLE_HINWEIS, SCHWELLE_WARNUNG, type TonTag } from "./tonalitaet";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
@@ -56,9 +56,10 @@ import { rennserieBefunde, type RennserieMarker } from "./rennserie";
 import { abstandsVerstoesse, reizPlaetze, type AbstandKontext } from "./harteTage";
 import { kraftVerstoesse, type KraftKontext, type KraftZeile } from "./kraftAbstand";
 import { zielwerteImTest } from "./testOhneZiel";
-import { kraftVerbotenAm, regelVerstoesse } from "./festeRegelnPruefung";
-import { makroBefunde, type MakroBefund } from "./makroplan";
-import { istFahrtagTitel } from "./rennserie";
+import { einheitPasst, kraftVerbotenAm, regelVerstoesse, type RegelLageHeute, type RegelZeile } from "./festeRegelnPruefung";
+import { regelGiltAm } from "./festeRegeln";
+import { folgeText, langeFolgen, type Folge } from "./folgetage";
+import { folgeErlaubtAus, makroBefunde, makroWocheAm, type MakroBefund } from "./makroplan";
 import { alleUmfangsVerstoesse } from "./lastJeSportart";
 import { grenzeFuer, wochenMinuten, type UmfangKontext } from "./wochenumfang";
 
@@ -157,6 +158,10 @@ export type Befund = {
    * leicht machen darf (`netzZiel: null` heisst, sie steht fest).
    */
   kraftAbstand?: { art: "amFahrtag" | "vorReiz" | "folgetag" | "zuOft"; datum: string; reizDatum: string | null; netzZiel: string | null };
+  /** Nur beim Makroplan (lib/makroplan.ts, Validator 27): was in der Woche ab `datum` abweicht. */
+  vorgabe?: { was: MakroWas; soll: number; ist: number; zuViel: boolean; von?: MakroUrheber };
+  /** Nur bei zu vielen Fahrtagen oder harten Tagen hintereinander (lib/folgetage.ts, Validator 28): die ganze Reihe. */
+  folge?: { was: "mx" | "hart"; tage: string[] };
   /** Bricht eine feste Regel des Athleten (lib/festeRegeln.ts) — das Chat-Werkzeug prueft sie je Operation selbst. */
   festeRegel?: true;
   /** Der Befund kommt aus einer vereinbarten Wochenzahl (Skelett, wochenregeln). */
@@ -418,7 +423,7 @@ export type PruefKontext = {
     /** Tage mit aufgezeichneter Kraft (Aktivitaeten): die Wahrheit fuer alles vor heute. */
     kraftErledigt?: ReadonlySet<string> | null;
     /** Aufgezeichnete Einheiten mit Sportart — fuer die vereinbarten Sportarten vor heute (Wochenregel "sport"). */
-    sportErledigt?: readonly { date: string; familie: import("./sportFamilie").SportFamilie | null }[] | null;
+    sportErledigt?: readonly { date: string; familie: import("./sportFamilie").SportFamilie | null; durationMin?: number | null }[] | null;
     /** Hat `vorwoche` die vergangenen Zeilen der angebrochenen Woche geliefert? */
     vergangenesGeliefert?: boolean;
     gesperrteTage?: ReadonlySet<string>;
@@ -555,6 +560,7 @@ export function pruefePlan(
   befunde.push(...pruefeKraftAbstand(plan, ctx));
   befunde.push(...pruefeFesteRegeln(plan, ctx));
   befunde.push(...pruefeMakroplan(plan, ctx));
+  befunde.push(...folgetageBefunde(plan, ctx).map(({ folge, text }) => ({ datum: folge.tage[folge.tage.length - 1], art: "intensitaet" as const, stufe: "warnung" as const, text, folge: { was: folge.was, tage: folge.tage } })));
   befunde.push(...pruefeUmfang(plan, ctx));
   befunde.push(...pruefeTestOhneZiel(plan, ctx));
   befunde.push(...pruefeZielwerte(plan, ctx));
@@ -948,7 +954,7 @@ export function wochenBilanzenFuer(plan: PruefbarerTag[], ctx: PruefKontext): Wo
     gesperrteWochentage: w.gesperrteWochentage,
     fahrtage: w.fahrtage,
     kraftVerboten: ctx.skelett?.festeRegeln?.length
-      ? (d) => kraftVerbotenAm(d, [...vergangen, ...plan], ctx.skelett?.festeRegeln, { heute: w.heute, fahrtage: w.fahrtage })
+      ? (d) => kraftVerbotenAm(d, [...vergangen, ...plan], ctx.skelett?.festeRegeln, regelLageAus(ctx, w.heute))
       : undefined,
     geschuetzt: w.geschuetzt,
     // EINE MX-EINHEIT IST EIN QUALITAETSREIZ — unabhaengig davon, wie das Modell
@@ -963,6 +969,9 @@ export function wochenBilanzenFuer(plan: PruefbarerTag[], ctx: PruefKontext): Wo
     mxFenster: w.mxFenster,
   });
 }
+
+/** Was die Pruefung der festen Regeln ausser den Zeilen braucht. */
+export const regelLageAus = (ctx: PruefKontext, heute: string): RegelLageHeute => ({ heute, fahrtage: ctx.wochen?.fahrtage, folgeErlaubt: folgeErlaubtAus(ctx.skelett?.makroplan) });
 
 /** Der Kontext fuer lib/harteTage.ts — null, wenn der Aufrufer ihn nicht mitgibt. */
 export function abstandKontextAus(ctx: PruefKontext): AbstandKontext | null {
@@ -1166,7 +1175,7 @@ function pruefeKraftAbstand(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] 
 function pruefeFesteRegeln(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
   const regeln = ctx.skelett?.festeRegeln;
   if (!regeln?.length || !ctx.wochen) return [];
-  return regelVerstoesse(abstandZeilen(plan, ctx), regeln, { heute: ctx.wochen.heute, fahrtage: ctx.wochen.fahrtage }).map((v) => ({
+  return regelVerstoesse(abstandZeilen(plan, ctx), regeln, regelLageAus(ctx, ctx.wochen.heute)).map((v) => ({
     datum: v.datum,
     festeRegel: true as const,
     art: "struktur" as const,
@@ -1176,34 +1185,77 @@ function pruefeFesteRegeln(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
   }));
 }
 
-/** Weicht eine ausgeplante Woche vom abgemachten Makroplan ab (lib/makroplan.ts)? Auch fuer den Zweitversuch. */
+/** So heisst eine aufgezeichnete Einheit als Zeile, damit `einheitPasst` sie zaehlt wie eine geplante. */
+const TITEL_DER_FAMILIE: Partial<Record<SportFamilie, string>> = { lauf: "Lauf", rad: "Rad", schwimmen: "Schwimmen", fussball: "Fussball", mx: "Motocross", kraft: "Kraft" };
+
+/** Weicht eine Woche vom abgemachten oder vorgegebenen Plan ab (lib/makroplan.ts, Validator 27)? Auch fuer den Zweitversuch. */
 export function makroBefundeFuer(plan: PruefbarerTag[], ctx: PruefKontext): MakroBefund[] {
   const makro = ctx.skelett?.makroplan;
   const w = ctx.wochen;
   if (!makro || !w) return [];
   const umfang = umfangKontextAus(ctx);
+  const imPlan = new Set(plan.map((t) => t.date));
+  const alle: RegelZeile[] = [...(ctx.vorwoche ?? []).filter((v) => !imPlan.has(v.date)).map((v) => ({ ...v, title: v.title ?? "" })), ...plan];
+  // Vor heute zaehlt auch, was er ungeplant gemacht hat.
+  const gemacht: RegelZeile[] = (w.sportErledigt ?? [])
+    .filter((x) => x.date < w.heute && x.familie != null && TITEL_DER_FAMILIE[x.familie] != null)
+    .map((x) => ({ date: x.date, title: TITEL_DER_FAMILIE[x.familie!]!, sessionTyp: x.familie === "kraft" ? "kraft" : null, durationMin: x.durationMin ?? null }));
   return makroBefunde(
     makro,
     wochenBilanzenFuer(plan, ctx).map((b) => {
-      const drin = (d: string) => d >= b.montag && d <= b.sonntag;
-      const fahrten = new Set([...(w.fahrtage ?? [])].filter(drin));
-      for (const z of [...(ctx.vorwoche ?? []).map((v) => ({ ...v, title: v.title ?? "" })), ...plan]) {
-        if (drin(z.date) && z.outcome !== "ausgefallen" && z.sessionTyp !== "ruhe" && istFahrtagTitel(z.title)) fahrten.add(z.date);
-      }
+      const drin = (z: { date: string }) => z.date >= b.montag && z.date <= b.sonntag;
+      const zeilen = alle.filter(drin);
+      const einheiten = (e: RegelEinheit) => {
+        const geplant = zeilen.filter((z) => einheitPasst(z, e));
+        const tage = new Set(geplant.map((z) => z.date));
+        return [...geplant, ...gemacht.filter((z) => drin(z) && einheitPasst(z, e) && !tage.has(z.date))];
+      };
+      const gefahren = new Set([...(w.fahrtage ?? [])].filter((date) => drin({ date })));
+      const fahrten = new Set([...gefahren, ...zeilen.filter((z) => einheitPasst(z, "mx")).map((z) => z.date)]);
+      const soll = makroWocheAm(makro, b.montag);
+      const anker = soll?.anker ? einheiten(soll.anker.art).sort((x, y) => (y.durationMin ?? 0) - (x.durationMin ?? 0))[0] : undefined;
       return {
         montag: b.montag,
         vollstaendig: b.vollstaendig,
         fahrtage: fahrten.size,
+        fahrtageOffen: [...fahrten].filter((d) => d >= w.heute && !gefahren.has(d)).length,
         minuten: umfang ? wochenMinuten(plan, umfang, b.montag) : null,
         grenzeMin: umfang ? (grenzeFuer(b.montag, umfang)?.grenze ?? null) : null,
         krank: w.soll(b.montag, b.sonntag).ausnahmen.some((a) => a.art === "krank" && a.von <= b.sonntag && a.bis >= b.montag),
+        anker: anker ? { minuten: anker.durationMin ?? null } : null,
+        anzahl: Object.fromEntries(
+          (Object.keys(soll?.anzahl ?? {}) as RegelEinheit[]).map((e) => {
+            const seine = einheiten(e);
+            return [e, { ist: seine.length, offen: seine.filter((z) => z.date >= w.heute).length }];
+          }),
+        ),
       };
     }),
   );
 }
 
 function pruefeMakroplan(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
-  return makroBefundeFuer(plan, ctx).map((b) => ({ datum: b.montag, art: "struktur" as const, stufe: "warnung" as const, text: b.text, athletenText: b.athletenText }));
+  return makroBefundeFuer(plan, ctx).map((b) => ({
+    datum: b.montag,
+    art: "struktur" as const,
+    stufe: "warnung" as const,
+    text: b.text,
+    athletenText: b.athletenText,
+    vorgabe: { was: b.was, soll: b.soll, ist: b.ist, zuViel: b.zuViel, ...(b.von ? { von: b.von } : {}) },
+  }));
+}
+
+/**
+ * Zu viele Fahrtage oder harte Tage hintereinander (lib/folgetage.ts, Validator 28). `offen`: einen
+ * davon kann die Planung verlegen (kein vereinbarter Tag, kein fester Termin). Ohne Text fuer den
+ * Athleten: der Coach klaert es mit ihm, bevor es so im Plan steht.
+ */
+export function folgetageBefunde(plan: PruefbarerTag[], ctx: PruefKontext): { folge: Folge; offen: boolean; text: string }[] {
+  const k = abstandKontextAus(ctx);
+  if (!k || plan.length === 0) return [];
+  const eigene = new Set((ctx.skelett?.festeRegeln ?? []).flatMap((r) => (r.art === "folge" && (r.einheit === "mx" || r.einheit === "hart") && regelGiltAm(r, k.heute) ? [r.einheit] : [])));
+  const beweglich = new Set(plan.filter((t) => t.date >= k.heute && t.pinned !== true && t.sessionTyp !== "ruhe" && k.harterFixTag?.(t.date) !== true).map((t) => t.date));
+  return langeFolgen(abstandZeilen(plan, ctx), k, { fahrtage: ctx.wochen?.fahrtage, eigene }).map((folge) => ({ folge, offen: folge.tage.some((d) => beweglich.has(d)), text: folgeText(folge) }));
 }
 
 /** Tage, die aus anderem Grund keinen Reiz aufnehmen: Ruhetag oder fester Termin des Skeletts, "keine harte Einheit", Wettkampf und der Tag davor, ein Termin mit anderen. */

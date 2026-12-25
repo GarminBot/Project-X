@@ -270,14 +270,22 @@ export type UmfangKontext = {
   benanntEntlastung?: string | null;
   /** Dieselbe Frage fuer jede Sportart mit Stossbelastung einzeln (lib/lastJeSportart.ts, R-128). */
   jeSportart?: LastJeSportart | null;
+  /**
+   * Die Minuten einer Woche, die sein Trainer oder er selbst vorgegeben hat (lib/makroplan.ts, R-127):
+   * eine ausdrueckliche Vorgabe geht der Lastbegrenzung vor. Ob die Woche sie einhaelt, prueft der
+   * Makroplan; hier ist sie die Grenze, und nichts wird gekuerzt.
+   */
+  vorgabeMin?: (montag: string) => number | null;
 };
 
 export type WochenGrenze = {
   grenze: number;
   /** Der Schnitt, an dem die Rampe haengt (null im Wiedereinstieg ohne eigenen Schnitt). */
   schnitt: number | null;
-  /** Woher die Grenze kommt: die Rampe, das erreichte Wochenziel, der Wiedereinstieg. */
-  grund: "rampe" | "ziel" | "wiedereinstieg";
+  /** Woher die Grenze kommt: die Rampe, das erreichte Wochenziel, der Wiedereinstieg — oder seine Vorgabe. */
+  grund: "rampe" | "ziel" | "wiedereinstieg" | "vorgabe";
+  /** Nur bei einer Vorgabe: was ohne sie gaelte. Der Coach nennt ihm beide Zahlen, wenn sie weit auseinanderliegen. */
+  ohneVorgabe?: number | null;
 };
 
 /** Die Grenze fuer die Woche ab `montag` — null, wenn sich keine rechnen laesst. */
@@ -303,7 +311,8 @@ export function grenzeFuer(montag: string, k: UmfangKontext): WochenGrenze | nul
       if (out == null || deckel < out.grenze) out = { grenze: deckel, schnitt: s.minuten, grund: "wiedereinstieg" };
     }
   }
-  return out;
+  const vorgabe = k.vorgabeMin?.(montag);
+  return vorgabe != null && vorgabe > 0 ? { grenze: vorgabe, schnitt: s.minuten, grund: "vorgabe", ohneVorgabe: out?.grenze ?? null } : out;
 }
 
 export type UmfangsVerstoss = {
@@ -387,6 +396,8 @@ export function umfangsVerstoesse(zeilen: readonly UmfangPlanZeile[], k: UmfangK
   const out: UmfangsVerstoss[] = [];
   for (const montag of montage) {
     if (k.ausgenommenAm?.(montag) === true) continue;
+    // Die Stunden sind vorgegeben: an ihnen misst der Makroplan die Woche (lib/makroplan.ts makroBefunde).
+    if (k.vorgabeMin?.(montag) != null) continue;
     const teile = wochenTeile(zeilen, k, montag);
     if (teile == null) continue;
     const woche = teile.vorbei + teile.geplant;
@@ -459,7 +470,7 @@ export function umfangAuftrag(k: UmfangKontext, von: string, bis: string, wochen
   const zeilen: string[] = [];
   for (let montag = wochenMontag(von); montag <= bis; montag = shiftIsoDate(montag, 7)) {
     if (k.ausgenommenAm?.(montag) === true) continue;
-    if (k.entlastungAm?.(montag) === true) {
+    if (k.entlastungAm?.(montag) === true && k.vorgabeMin?.(montag) == null) {
       const b = (montag >= bezugsMontag(k.heute) ? k.schnitt : (k.schnittVor?.(montag) ?? k.schnitt)).minuten;
       if (b != null && b > 0) zeilen.push(`- Woche ab ${kurzDatum(montag)}: Entlastungswoche — ${Math.round(b * ENTLASTUNG_ZIEL.von)}–${Math.round(b * ENTLASTUNG_ZIEL.bis)} Min`);
       continue;
@@ -470,9 +481,9 @@ export function umfangAuftrag(k: UmfangKontext, von: string, bis: string, wochen
     let vorbei = 0;
     for (let d = montag; d < k.heute && d <= shiftIsoDate(montag, 6); d = shiftIsoDate(d, 1)) vorbei += k.vergangenProTag.get(d) ?? 0;
     vorbei = Math.round(vorbei);
-    const grund = g.grund === "wiedereinstieg" ? " (Wiedereinstieg)" : g.grund === "ziel" ? " (Wochenziel)" : "";
+    const grund = g.grund === "wiedereinstieg" ? " (Wiedereinstieg)" : g.grund === "ziel" ? " (Wochenziel)" : g.grund === "vorgabe" ? " (so vorgegeben, siehe Makroplan)" : "";
     zeilen.push(
-      `- Woche ab ${kurzDatum(montag)}: hoechstens ${g.grenze} Min${grund}` +
+      `- Woche ab ${kurzDatum(montag)}: ${g.grund === "vorgabe" ? "" : "hoechstens "}${g.grenze} Min${grund}` +
         (vorbei > 0 ? `, davon schon trainiert ${vorbei} Min — fuer den Rest der Woche bleiben hoechstens ${Math.max(0, g.grenze - vorbei)} Min` : ""),
     );
   }

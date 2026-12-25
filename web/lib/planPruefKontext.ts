@@ -52,6 +52,7 @@ import { istFahrtagTitel, serieDerWoche, wirksameRennserien, type RennserieMarke
 import { familieDerHauptsportart, normalisiereBeschwerden, sperreAus } from "./beschwerden";
 import { wiederaufbauZeiten } from "./beschwerdeRueckkehr";
 import { lastJeSportart } from "./lastJeSportart";
+import { vorgabeMinuten, wochenregelnAusMakroplan } from "./makroplan";
 import { heuteGemachtAus } from "./heuteGemacht";
 import type { ErholungEintrag, FundamentEintrag, PerformanceSettings, TrainingSkeleton } from "@/db/schema";
 import { zielbaenderAus } from "./zielBaender";
@@ -531,7 +532,9 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
       ausnahmen: ausnahmen.filter((x) => x.von <= sonntag && x.bis >= montag),
     };
     // Der lange Lauf (lib/langerLauf.ts) haengt nicht an einer Wochenregel — er steht neben ihnen.
-    const mitRegeln = { ...wendeRegelnAn(basis, skelett?.wochenregeln, montag, sonntag), ...(langerLauf ? { langerLauf } : {}) };
+    // Nennt der Makroplan fuer diese Woche eine Zahl je Art, geht sie der allgemeinen Wochenzahl vor.
+    const wochenzahlen = [...(skelett?.wochenregeln ?? []), ...wochenregelnAusMakroplan(skelett?.makroplan, montag)];
+    const mitRegeln = { ...wendeRegelnAn(basis, wochenzahlen, montag, sonntag), ...(langerLauf ? { langerLauf } : {}) };
     // Der VO2max-Entwicklungsblock gilt, wo der VO2max-Erhalt gilt (vo2maxPflicht unten): fuer
     // Masters mit VO2max-Pflicht und seit dem 16.11.2026 fuer alle mit Ausdauerkern — nicht fuer
     // Einsteiger und nicht waehrend der Fundamentphase (dort zaehlt `level` als Einsteiger, und der
@@ -681,6 +684,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
             // Die Woche, die der gespeicherte Plan selbst Entlastung nennt — vorher pruefte
             // das nur der Neuaufbau an seinem eigenen Vorschlag (Pruefer-Befund zu Etappe 2).
             benanntEntlastung: nenntEntlastung(profile.planPhaseLabel) && profile.planPhaseWoche ? profile.planPhaseWoche : null,
+            vorgabeMin: (montag: string) => vorgabeMinuten(skelett?.makroplan, montag),
           };
         })();
 

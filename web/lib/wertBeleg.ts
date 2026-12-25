@@ -510,6 +510,26 @@ export function lies(text: string): Gelesen {
 
 const ohneMarken = (s: string): string => s.replace(/\[\[(?!\s*rpe\s*:)[\s\S]*?\]\]/g, " ");
 
+const MONAT = "jan(?:uar)?|feb(?:ruar)?|maerz|mrz|apr(?:il)?|mai|juni?|juli?|aug(?:ust)?|sept?(?:ember)?|okt(?:ober)?|nov(?:ember)?|dez(?:ember)?";
+/** Was eine Zahl enthaelt und keine Angabe ist: ein Datum, die Nummer einer Woche. */
+const KEINE_ANGABE = new RegExp(
+  String.raw`\d{4}-\d{2}-\d{2}|(?<![\d.,])\d{1,2}\.\s?(?:0?[1-9]|1[0-2])\.(?:\s?\d{4}|\d{2}(?!\d))?|(?<![\d.,])\d{1,2}\.\s?(?:${MONAT})(?![a-z])|(?<![a-z])(?:kw|kalenderwoche)\s*\d{1,2}|(?<![a-z])woche\s*\d{1,2}(?=\s*[:)-])`,
+  "g",
+);
+
+/**
+ * Alle Zahlen eines Textes, auch als Wort («zwei Fahrtage», «zweimal Kraft», «ein Lauf») und als Dauer
+ * («6:30 h» = 6.5). Fuer Angaben ohne eigenes Feld: die Wochen eines vorgegebenen Plans (lib/planVorgabe.ts).
+ */
+export function genannteZahlen(text: string): ReadonlySet<number> {
+  const n = mitZiffern(norm(ohneMarken(text)).replace(/(?<![a-z])([a-z]+)mal(?![a-z])/g, "$1 mal")).replace(KEINE_ANGABE, " ");
+  const out = new Set<number>();
+  if (/(?<![a-z])ein(?:e|en|er|em)?(?![a-z])/.test(n)) out.add(1);
+  for (const [, h, min] of n.matchAll(/(?<!\d)(\d{1,2})\s?[:h]\s?([0-5]\d)(?!\d)/g)) out.add(Math.round((Number(h) + Number(min) / 60) * 10) / 10);
+  for (const [z] of n.matchAll(/\d+(?:[.,]\d+)?/g)) out.add(Number(z.replace(",", ".")));
+  return out;
+}
+
 /** Steht der Wert in diesem Text als Angabe zu diesem Feld? `offen`: auch eine Zahl ohne Zuordnung zaehlt. */
 function imText(feld: BelegFeld, wert: number, text: string | Gelesen, p: { offen: boolean; gefragt: boolean }): boolean {
   const { n, saetze: teile } = typeof text === "string" ? lies(text) : text;

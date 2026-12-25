@@ -163,6 +163,11 @@ export const STARTWERTE = {
     /** Am Tag selbst und so viele Tage danach erfaehrt er es als Hinweis. */
     hinweisTage: 1,
   },
+  /**
+   * So viele Fahrtage bzw. gegebene harte Tage (Termin, Fahrtag, Aufzeichnung) hoechstens hintereinander,
+   * wenn weder er noch sein Trainer etwas anderes vorgibt (lib/folgetage.ts, Validator 28).
+   */
+  folgetage: { fahrtage: 2, harteTage: 2 },
   /** Was eine Aufzeichnung falsch gemessen hat, zaehlt nicht zur Last (lib/messfehler.ts, R-128). */
   messfehler: {
     /** Vergessener Stopp: die letzte Runde dauert mindestens so viele Minuten … */

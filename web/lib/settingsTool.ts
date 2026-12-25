@@ -17,14 +17,15 @@ import { datumImJahr, pruefeGeburtsdatum } from "./geburtstag";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import { addMemoryEntry, getAllCalendars, getAthleteProfile, getConnection, getMemoryEntries, getPlannedWorkouts, setCalendarAccess, setGarminAutoPush, updateAthleteProfile, updateUserName, vergleichswert } from "./repo";
 import { SOURCE_BY_PROVIDER, trenneVerbindung } from "./verbindungTrennen";
-import { WOCHENTAGE, type FundamentEintrag, type SkelettAusschluss, type SkelettEintrag, type SkelettWochenregel, type StreichEintrag, type TrainingSkeleton, type VerfuegbarkeitEintrag, type Wochentag } from "@/db/schema";
+import { WOCHENTAGE, type FundamentEintrag, type SkelettAusschluss, type SkelettEintrag, type SkelettMakroWoche, type SkelettWochenregel, type StreichEintrag, type TrainingSkeleton, type VerfuegbarkeitEintrag, type Wochentag } from "@/db/schema";
 import { anweisungsRueckmeldung } from "./anweisungAenderung";
 import { mergeSkelett, mitAusfall, normalisiereSkelett, nurRegelnUndMakroplan, offeneSportBezuege, offeneWochenzahlen, skelettEintragAus, wochenregelSportName, wochenregelText } from "./skeleton";
 import { WOCHENREGEL_MAX } from "./wochenvertrag";
 import { STARTWERTE } from "./startwerte";
 import { istUhrzeit, normalisiereUhrzeit } from "./tagesbloecke";
-import { aeltereVorgaben, normalisiereRegeln, regelText, REGEL_EINHEITEN, REGEL_LAGEN, REGEL_VORGABEN } from "./festeRegeln";
+import { aeltereVorgaben, FOLGE_MAX, normalisiereRegeln, regelText, REGEL_EINHEITEN, REGEL_LAGEN, REGEL_VORGABEN } from "./festeRegeln";
 import { makroWocheText, mergeMakroplan, normalisiereMakroplan } from "./makroplan";
+import { ohneWiderspruch, ueberSeinemSchnitt } from "./planVorgabe";
 import { listeAusEingabe } from "./werkzeugListe";
 import { mxFixAusfall, mxFixZurueck, setzeVerfuegbarkeit, verfuegbarkeitAm, VERFUEGBARKEIT_GRUND_MAX, VERFUEGBARKEIT_HORIZONT_TAGE } from "./verfuegbarkeit";
 import { skelettWiderspruch, skelettWiderspruchText } from "./engines/skelettBehauptung";
@@ -539,22 +540,26 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       festeRegeln: {
         type: "array",
         description:
-          "Was NIE im Plan stehen soll. Der CODE prueft jede Regel bei jeder Planaenderung, im Chat wie in der Planung, und setzt eine Einheit nicht, die sie bricht. Sagt der Athlet einen Satz mit nie / nicht mehr / kein ... wenn / nicht am Tag vor oder nach, gehoert er HIERHER und nicht nur ins Gedaechtnis. Ebenso jede Zusage von dir, die laenger gilt als heute ('kein Test vor dem 10.', 'lockere Laeufe nur noch nach Puls'). Drei Arten: " +
+          "Was NIE im Plan stehen soll. Der CODE prueft jede Regel bei jeder Planaenderung, im Chat wie in der Planung, und setzt eine Einheit nicht, die sie bricht. Sagt der Athlet einen Satz mit nie / nicht mehr / kein ... wenn / nicht am Tag vor oder nach, gehoert er HIERHER und nicht nur ins Gedaechtnis. Ebenso jede Zusage von dir, die laenger gilt als heute ('kein Test vor dem 10.', 'lockere Laeufe nur noch nach Puls'). Fuenf Arten: " +
           "'paar' = eine Einheit nie am selben Tag wie eine andere (lage selberTag), nie am Tag davor (tagDavor) oder danach (tagDanach). 'Kraft nie am MX-Tag' -> {art:'paar', einheit:'kraft', lage:'selberTag', bezug:'mx'}; 'am Tag nach dem Match nicht laufen' -> {art:'paar', einheit:'lauf', lage:'tagDanach', bezug:'fussball'}; 'vor dem Longrun nichts Hartes' -> {art:'paar', einheit:'hart', lage:'tagDavor', bezug:'lang'}. " +
           "'ohne' = diese Woerter kommen in keiner Einheit vor, mit in nur in dieser Art Einheit. 'keine Unterarm-Uebungen mehr' -> {art:'ohne', begriffe:['unterarm','griffkraft','handgelenk'], in:'kraft'}; 'keine Burpees' -> {art:'ohne', begriffe:['burpee']}. Nimm die Wortstaemme, wie sie in einer Uebungsliste stehen, ab 4 Buchstaben. 'kein Leistungstest vor dem 10. Januar' -> {art:'ohne', begriffe:['test'], bis:'<der Tag davor>'}: dann schlaegt auch die App keinen Test mehr vor. " +
           "'vorgabe' = wonach er eine Art Einheit steuert; Zielwerte in einer anderen Groesse stehen dann nicht mehr im Plan und nicht auf der Uhr, und die Auswertung misst nur daran. 'lockere Laeufe nur noch mit Pulsbereich' -> {art:'vorgabe', einheit:'lauf', nur:'locker', fuehrt:'puls'}; 'auf dem Rad nur nach Watt' -> {art:'vorgabe', einheit:'rad', fuehrt:'watt'}; 'lauf ich lieber nach Gefuehl' -> {art:'vorgabe', einheit:'lauf', fuehrt:'gefuehl'}. " +
+          "'folge' = hoechstens so viele Tage hintereinander mit dieser Art, danach 'ruhe' heisst: der Tag darauf bleibt frei. 'nach zwei Fahrtagen ein Ruhetag' -> {art:'folge', einheit:'mx', hoechstens:2, danach:'ruhe'}; 'nie drei harte Tage am Stueck' -> {art:'folge', einheit:'hart', hoechstens:2}. " +
+          "'rueckfrage' = nichts wird kuerzer, leichter oder gestrichen, ohne ihn vorher zu fragen. 'kuerz nichts ohne Ruecksprache' -> {art:'rueckfrage'}. " +
           "NICHT hierher: eine Zahl pro Woche (wochenregeln), ein bestimmter Wochentag (trainingSkeleton, keineIntensitaetAn, nieVormittagsAn), eine Beschwerde (manage_injury). Dieselbe Regel noch einmal ersetzt die alte.",
         items: {
           type: "object",
           properties: {
-            art: { type: "string", enum: ["paar", "ohne", "vorgabe"] },
-            einheit: { type: "string", enum: [...REGEL_EINHEITEN], description: "Bei paar: was nicht dort stehen soll. Bei vorgabe: welche Einheiten (lauf, rad, schwimmen, lang, hart, training)." },
+            art: { type: "string", enum: ["paar", "ohne", "vorgabe", "folge", "rueckfrage"] },
+            einheit: { type: "string", enum: [...REGEL_EINHEITEN], description: "Bei paar: was nicht dort stehen soll. Bei vorgabe: welche Einheiten (lauf, rad, schwimmen, lang, hart, training). Bei folge: welche Tage gezaehlt werden (mx = Fahrtage)." },
             lage: { type: "string", enum: [...REGEL_LAGEN], description: "Bei paar." },
             bezug: { type: "string", enum: [...REGEL_EINHEITEN], description: "Bei paar: die andere Einheit." },
             begriffe: { type: "array", items: { type: "string" }, description: "Bei ohne: die Woerter." },
             in: { type: "string", enum: [...REGEL_EINHEITEN], description: "Bei ohne: nur in dieser Art Einheit. Weglassen fuer alle." },
             nur: { type: "string", enum: ["locker", "hart"], description: "Bei vorgabe: nur die lockeren oder nur die harten. Weglassen fuer beide." },
             fuehrt: { type: "string", enum: [...REGEL_VORGABEN], description: "Bei vorgabe: die eine Groesse, nach der er steuert." },
+            hoechstens: { type: "integer", minimum: 1, maximum: FOLGE_MAX, description: "Bei folge: so viele Tage hintereinander." },
+            danach: { type: "string", enum: ["ruhe", "locker"], description: "Bei folge: der Tag danach ist ein Ruhetag (ruhe) oder hoechstens locker (locker: 'Ruhetag oder lockerer Tag')." },
             wortlaut: { type: "string", description: "PFLICHT: was er gesagt hat, in seinen Worten." },
             ab: { type: "string", description: "YYYY-MM-DD, wenn sie erst spaeter beginnt." },
             bis: { type: "string", description: "YYYY-MM-DD, wenn sie befristet ist. Weglassen fuer dauerhaft." },
@@ -571,19 +576,42 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       makroplan: {
         type: "array",
         description:
-          "Was ihr ueber die kommenden WOCHEN abmacht: je Woche Stunden, Zahl der Fahrtage (Motocross) und Schwerpunkt. Einigt ihr euch auf einen Verlauf ueber mehrere Wochen, speicher ihn HIER in derselben Antwort: eine Chatnachricht sieht spaeter niemand mehr. Eine genannte Woche ersetzt die alte ganz, die uebrigen bleiben. Trag nur ein, was abgemacht ist — keine Zahl erfinden.",
+          "Was fuer die kommenden WOCHEN gilt: je Woche Stunden, Zahl der Fahrtage (Motocross), wichtigste Einheit, Zahl der Einheiten je Art und Schwerpunkt. Einigt ihr euch auf einen Verlauf ueber mehrere Wochen, oder geben er oder sein Trainer einen vor (makroplanVon), speicher ihn HIER in derselben Antwort: eine Chatnachricht sieht spaeter niemand mehr. Eine genannte Woche ersetzt die alte ganz, die uebrigen bleiben. Trag nur ein, was abgemacht ist oder dort steht — keine Zahl erfinden; was fehlt oder nicht zu lesen ist, fragst du. Regeln des Plans gehoeren in festeRegeln desselben Aufrufs, Wettkaempfe in manage_races.",
         items: {
           type: "object",
           properties: {
             woche: { type: "string", description: "YYYY-MM-DD, der Montag der Woche (ein anderer Tag der Woche geht auch)." },
             stunden: { type: "number", description: "Trainingsstunden der Woche." },
             fahrtage: { type: "integer", minimum: 0, maximum: 7, description: "Zahl der Motocross-Fahrtage." },
+            anker: {
+              type: "object",
+              description: "Die wichtigste Einheit der Woche, wenn der Plan eine nennt ('Longrun 2 h am Sonntag').",
+              properties: {
+                art: { type: "string", enum: [...REGEL_EINHEITEN] },
+                minuten: { type: "integer", minimum: 10, maximum: 900 },
+                tag: { type: "string", enum: [...WOCHENTAGE] },
+              },
+              required: ["art"],
+              additionalProperties: false,
+            },
+            anzahl: {
+              type: "object",
+              description: "Wie viele Einheiten je Art, nur was der Plan nennt ('zweimal Kraft, drei Laeufe' -> {kraft:2, lauf:3}; hart = harte Einheiten). Fahrtage stehen in fahrtage.",
+              properties: Object.fromEntries(REGEL_EINHEITEN.filter((e) => e !== "mx" && e !== "beinkraft").map((e) => [e, { type: "integer", minimum: 0, maximum: 14 }])),
+              additionalProperties: false,
+            },
             schwerpunkt: { type: "string", description: "Nur wenn abgemacht, kurz: Entlastung, Grundlage, Taper …" },
             notiz: { type: "string", description: "Was sonst fuer diese Woche gilt (z.B. 'Fahrtage 31.12. und 1.1.')." },
           },
           required: ["woche"],
           additionalProperties: false,
         },
+      },
+      makroplanVon: {
+        type: "string",
+        enum: ["trainer", "athlet"],
+        description:
+          "Wer diese Wochen (und die festeRegeln im selben Aufruf) vorgibt. trainer: sein eigener Trainer, ein Mensch ausserhalb dieser App, auch wenn der Plan als Foto oder Dokument kommt; nie du selbst. athlet: er selbst nennt seine Wochen. Weglassen, wenn ihr sie zusammen ausgehandelt habt. Eine Vorgabe geht jeder Kuerzung wegen der Last vor, und die Werte eines Trainers oder Dokuments gelten erst, wenn er sie bestaetigt hat: das Werkzeug sagt es dir.",
       },
       makroplanEntfernen: {
         type: "array",
@@ -705,6 +733,7 @@ export type SettingsToolInput = {
   festeRegeln?: unknown[];
   festeRegelnAufheben?: string[];
   makroplan?: unknown[];
+  makroplanVon?: string;
   makroplanEntfernen?: string[];
   fundament?: FundamentWerkzeugEingabe;
   garminAutoPush?: boolean;
@@ -1053,6 +1082,8 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   // Feste Regeln: nach dem Speichern raeumt der Code den Plan selbst auf (unten).
   let regelnGeaendert = false;
   let vorgabenHinweis = "";
+  /** Die eben gespeicherten Wochen, die sein Trainer oder er selbst vorgibt (lib/planVorgabe.ts). */
+  let vorgegebeneWochen: SkelettMakroWoche[] = [];
   if (input.methodologyPreference != null) {
     const vorher = await getAthleteProfile(userId)
       .then((p) => p.methodologyPreference ?? "")
@@ -1263,11 +1294,25 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     abgelehnt.push(...wochenzahlen.abgelehnt);
     // Feste Regeln (lib/festeRegeln.ts) und der Makroplan (lib/makroplan.ts): jede Eingabe
     // einzeln, damit eine unlesbare die uebrigen nicht mitnimmt und in der Rueckmeldung steht.
+    // Wer gibt vor (R-127)? Die Regeln aus dem Plan seines Trainers gelten so lange wie dessen Wochen.
+    const makroVon = input.makroplanVon === "trainer" || input.makroplanVon === "athlet" ? input.makroplanVon : undefined;
+    const makroWochen = listeAusEingabe<Record<string, unknown>>(input.makroplan)
+      .map((w) => ({ ...w, von: makroVon }))
+      .filter((w) => {
+        if (normalisiereMakroplan({ am: heute, wochen: [w] })) return true;
+        abgelehnt.push(
+          `Makroplan ${JSON.stringify(w).slice(0, 120)}: es braucht 'woche' (YYYY-MM-DD) und mindestens eine Angabe (stunden bis 40, fahrtage 0 bis 7, anker, anzahl, schwerpunkt, notiz) — NICHT gespeichert.`,
+        );
+        return false;
+      });
+    const letzteWoche = makroVon === "trainer" ? normalisiereMakroplan({ am: heute, wochen: makroWochen })?.wochen.at(-1) : undefined;
     const regelnNeu = listeAusEingabe<Record<string, unknown>>(input.festeRegeln).flatMap((r) => {
-      const [regel] = normalisiereRegeln([{ ...r, am: heute }]);
+      const [regel] = normalisiereRegeln([
+        { ...r, bis: r.bis || (letzteWoche ? shiftIsoDate(letzteWoche.montag, 6) : undefined), am: heute, von: makroVon === "trainer" ? "trainer" : undefined, ausgesetzt: undefined },
+      ]);
       if (regel && (regel.bis == null || regel.bis >= heute)) return [regel];
       abgelehnt.push(
-        `feste Regel ${JSON.stringify(r).slice(0, 160)}: nicht lesbar — bei 'paar' braucht es einheit, lage und bezug (bei selberTag zwei verschiedene), bei 'ohne' Begriffe ab 4 Buchstaben, bei 'vorgabe' einheit (lauf, rad, schwimmen, lang, hart, training) und fuehrt, 'bis' nicht in der Vergangenheit — NICHT gespeichert.`,
+        `feste Regel ${JSON.stringify(r).slice(0, 160)}: nicht lesbar — bei 'paar' braucht es einheit, lage und bezug (bei selberTag zwei verschiedene), bei 'ohne' Begriffe ab 4 Buchstaben, bei 'vorgabe' einheit (lauf, rad, schwimmen, lang, hart, training) und fuehrt, bei 'folge' einheit und hoechstens (1 bis ${FOLGE_MAX}), 'bis' nicht in der Vergangenheit — NICHT gespeichert.`,
       );
       return [];
     });
@@ -1276,12 +1321,6 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     for (const id of (input.festeRegelnAufheben ?? []).filter((x) => !regelnWeg.includes(x))) {
       abgelehnt.push(`festeRegelnAufheben "${id}": diese Kennung gibt es nicht. Vorhanden: ${regelnBestand.map((r) => r.id).join(", ") || "keine"}`);
     }
-    const makroRoh = listeAusEingabe<Record<string, unknown>>(input.makroplan);
-    const makroWochen = makroRoh.filter((w) => {
-      if (normalisiereMakroplan({ am: heute, wochen: [w] })) return true;
-      abgelehnt.push(`Makroplan ${JSON.stringify(w).slice(0, 120)}: es braucht 'woche' (YYYY-MM-DD) und mindestens eine Angabe (stunden bis 40, fahrtage 0 bis 7, schwerpunkt, notiz) — NICHT gespeichert.`);
-      return false;
-    });
     const makroGenannt = makroWochen.length > 0 || (input.makroplanEntfernen ?? []).length > 0;
     let neu = mergeSkelett(profil.trainingSkeleton, patchEintraege, entfernen, {
       quelle: "chat",
@@ -1339,6 +1378,16 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
         vorBeginn.push(`${s.tag} ${d}`);
       }
     }
+    // Was im alten Wochenskelett dem vorgegebenen Plan widerspricht, faellt weg (R-127) — und steht in
+    // der Rueckmeldung. Sonst trug die Planung weiter die Kraft vom Montag ein, wo der neue Plan Ruhe hat.
+    let aufgeraeumt: string[] = [];
+    const genannteMontage = new Set(normalisiereMakroplan({ am: heute, wochen: makroWochen })?.wochen.map((w) => w.montag));
+    vorgegebeneWochen = makroVon ? (neu?.makroplan?.wochen ?? []).filter((w) => w.von === makroVon && genannteMontage.has(w.montag)) : [];
+    if (neu && vorgegebeneWochen.length > 0) {
+      const r = ohneWiderspruch(neu, vorgegebeneWochen, heute, patchEintraege);
+      neu = r.skelett;
+      aufgeraeumt = r.entfernt;
+    }
     // NUR bei echter Änderung neu planen — sonst löst jeder Zug einer
     // Aushandlung eine eigene Neuplanung aus, und die Läufe überholen sich.
     // Die Ausschluesse zaehlen mit: "freitags nie Schwelle" ist genauso eine
@@ -1350,7 +1399,9 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     // Speichern selbst durch (unten), und ein Neuaufbau folgt nur, wenn danach noch etwas
     // dagegen steht. gesetztAm bleibt dann das alte, sonst loest der Planlauf ihn nachts aus.
     const regelnGleich = JSON.stringify(neu?.festeRegeln ?? []) === JSON.stringify(regelnBestand);
-    const makroGleich = JSON.stringify(neu?.makroplan?.wochen ?? []) === JSON.stringify(profil.trainingSkeleton?.makroplan?.wochen ?? []);
+    // Mit den Abweichungen: will er in einer Woche seines Trainers etwas anderes, folgt der Plan ihm.
+    const wochenUndAbweichungen = (m: TrainingSkeleton["makroplan"] | null) => JSON.stringify([m?.wochen ?? [], m?.abweichungen ?? []]);
+    const makroGleich = wochenUndAbweichungen(neu?.makroplan) === wochenUndAbweichungen(profil.trainingSkeleton?.makroplan);
     const uebrigesGleich =
       JSON.stringify([neu?.eintraege ?? null, neu?.ausschluesse ?? null, neu?.streichreihenfolge ?? null, neu?.ausfaelle ?? null, neu?.wochenregeln ?? null]) ===
       JSON.stringify([
@@ -1438,8 +1489,9 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
           " — die anderen Wochen der Phase sind Grundlagenwochen mit einer harten Einheit"
         : "";
       const regelTeil = neu?.festeRegeln?.length ? "feste Regeln, bei jeder Aenderung geprueft: " + neu.festeRegeln.map((r) => `${regelText(r)} [${r.id}]`).join(" | ") : regelnWeg.length ? "keine feste Regel mehr" : "";
-      const makroTeil = makroGenannt ? (neu?.makroplan ? "Makroplan: " + neu.makroplan.wochen.map(makroWocheText).join(" | ") : "Makroplan aufgehoben") : "";
-      const teile = [liste, aus, zahlen, block, regelTeil, makroTeil, reihe, beginn, bleibt].filter(Boolean).join("; ");
+      const makroTeil = makroGenannt ? (neu?.makroplan ? "Makroplan: " + neu.makroplan.wochen.map((w) => makroWocheText(w, neu?.makroplan?.abweichungen)).join(" | ") : "Makroplan aufgehoben") : "";
+      const weg = aufgeraeumt.length > 0 ? `AUS DEM ALTEN WOCHENSKELETT ENTFERNT, weil es dem vorgegebenen Plan widersprach: ${aufgeraeumt.join(", ")} — sag ihm das in einem Satz` : "";
+      const teile = [liste, aus, zahlen, block, regelTeil, makroTeil, reihe, beginn, bleibt, weg].filter(Boolean).join("; ");
       changed.push(neu ? "Wochenskelett: " + (teile || "leer") : "Wochenskelett aufgehoben");
       if (!uebrigesGleich) needsReplan = true;
     }
@@ -1665,6 +1717,18 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     }
   }
 
+  // Verlangt der vorgegebene Plan deutlich mehr als bisher, liest er beide Zahlen einmal (R-127).
+  let mehrAlsBisher = "";
+  if (vorgegebeneWochen.length > 0 && patch.trainingSkeleton) {
+    try {
+      const [{ ladeBilanzen }, { umfangKontextAus }] = await Promise.all([import("./wochenvertragNetz"), import("./planSanity")]);
+      const umfang = umfangKontextAus((await ladeBilanzen(userId, todayIsoZurich())).pruef.kontext);
+      if (umfang) mehrAlsBisher = ueberSeinemSchnitt(vorgegebeneWochen, umfang);
+    } catch (err) {
+      console.error(`executeSettingsTool: Umfang des vorgegebenen Plans fuer ${userId} nicht verglichen:`, err);
+    }
+  }
+
   // Was im Gespraech abgemacht wurde, uebersteht den Neuaufbau (lib/planEditTool.ts
   // ABGEMACHT_TAGE). Der Coach muss es wissen: passt ein solcher Tag nicht mehr zur neuen
   // Einstellung, bleibt er sonst stehen, und niemand sagt es.
@@ -1691,6 +1755,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     (anweisungsHinweis ? ` ${anweisungsHinweis}` : "") +
     (regelHinweis ? ` ${regelHinweis}` : "") +
     (vorgabenHinweis ? ` ${vorgabenHinweis}` : "") +
+    (mehrAlsBisher ? ` ${mehrAlsBisher}` : "") +
     (geschuetzt ? ` ${geschuetzt}` : "")
   );
 }

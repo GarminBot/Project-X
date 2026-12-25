@@ -138,6 +138,8 @@ export type RegelVerstoss = {
   bezugDatum: string;
   /** Steht die Einheit fest (vereinbart, Verabredung)? Dann aendert der Code nichts. */
   fest: boolean;
+  /** Nur bei "folge": die Tage der Folge samt dem Tag zu viel, und ob dieser Tag frei (oder locker) bleiben sollte. */
+  folge?: { tage: string[]; ruhetag: boolean };
   /** Der Befund fuer das Modell. */
   text: string;
   /** Derselbe Befund in den Worten des Athleten. */
@@ -146,18 +148,80 @@ export type RegelVerstoss = {
 
 const kurz = (iso: string) => `${weekdayShortZurich(iso)} ${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
 
+/** Soll der Coach vor jeder Kuerzung fragen (Regel "rueckfrage")? */
+export const fragtVorKuerzen = (regeln: readonly SkelettRegel[] | null | undefined, heute: string): boolean => (regeln ?? []).some((r) => r.art === "rueckfrage" && regelGiltAm(r, heute));
+
+/** Was die Pruefung ausser den Zeilen braucht. */
+export type RegelLageHeute = {
+  heute: string;
+  fahrtage?: ReadonlySet<string>;
+  /** So viele Tage in Folge wollte er in dieser Woche ausdruecklich (Abweichung im Makroplan, R-127). */
+  folgeErlaubt?: (regelId: string, datum: string) => number | null;
+};
+
+/** Was am Tag nach der Folge nicht stehen darf: am Ruhetag kein Training, am lockeren Tag nichts Hartes, Langes und keine Kraft. */
+const stoertDanach = (z: RegelZeile, r: Extract<SkelettRegel, { art: "folge" }>): boolean =>
+  r.danach === "ruhe" ? einheitPasst(z, "training") : r.danach === "locker" && (["hart", "lang", "kraft"] as const).some((e) => einheitPasst(z, e));
+
+/**
+ * Wo eine Folge laenger wird als die Regel erlaubt: der erste Tag zu viel, oder der Tag danach, der
+ * frei (oder locker) bleiben sollte. Nach dem Tag zu viel beginnt die Zaehlung neu, denn faellt er
+ * weg, stimmt der Rest wieder.
+ */
+function folgeBrueche(zeilen: readonly RegelZeile[], r: Extract<SkelettRegel, { art: "folge" }>, k: RegelLageHeute): { datum: string; tage: string[]; ruhetag: boolean }[] {
+  const tage = new Set(zeilen.filter((z) => einheitPasst(z, r.einheit)).map((z) => z.date));
+  if (r.einheit === "mx" || r.einheit === "training") for (const d of k.fahrtage ?? []) tage.add(d);
+  const out: { datum: string; tage: string[]; ruhetag: boolean }[] = [];
+  let folge: string[] = [];
+  for (const d of [...tage].sort()) {
+    folge = folge.length > 0 && shiftIsoDate(folge[folge.length - 1], 1) === d ? [...folge, d] : [d];
+    if (folge.length > Math.max(r.hoechstens, k.folgeErlaubt?.(r.id, d) ?? 0)) {
+      out.push({ datum: d, tage: folge, ruhetag: false });
+      folge = [];
+      continue;
+    }
+    const danach = shiftIsoDate(d, 1);
+    if (folge.length >= r.hoechstens && !tage.has(danach) && zeilen.some((z) => z.date === danach && stoertDanach(z, r))) {
+      out.push({ datum: danach, tage: [...folge, danach], ruhetag: true });
+    }
+  }
+  return out.filter((b) => b.datum >= k.heute && regelGiltAm(r, b.datum));
+}
+
+function folgeVerstoesse(zeilen: readonly RegelZeile[], r: Extract<SkelettRegel, { art: "folge" }>, k: RegelLageHeute): RegelVerstoss[] {
+  const trainer = r.von === "trainer";
+  return folgeBrueche(zeilen, r, k).flatMap((b) =>
+    zeilen
+      .filter((z) => z.date === b.datum && (b.ruhetag ? stoertDanach(z, r) : einheitPasst(z, r.einheit)))
+      .map((z) => ({
+        regel: r,
+        datum: z.date,
+        titel: z.title,
+        bezugDatum: b.tage[0],
+        fest: z.pinned === true || z.fest === true,
+        folge: { tage: b.tage, ruhetag: b.ruhetag },
+        text:
+          `${kurz(z.date)} ("${z.title}") bricht eine feste Regel ${trainer ? "aus dem Plan seines Trainers" : "des Athleten"}: ${regelText(r)} (davor ${b.tage.slice(0, -1).map(kurz).join(", ")}).` +
+          `${r.wortlaut ? ` Seine Worte: «${r.wortlaut}».` : ""} ${b.ruhetag ? `${r.danach === "locker" ? "Halt den Tag locker" : "Lass den Tag frei"} und leg die Einheit auf einen anderen.` : "Leg sie auf einen anderen Tag."}`,
+        athletenText: `Am ${kurz(z.date)} steht «${z.title}» gegen ${trainer ? "die Regel deines Trainers" : "deine Regel"} «${regelText(r)}». Sag dem Coach im Chat, wohin er die Einheit legen soll.`,
+      })),
+  );
+}
+
 /**
  * Was gegen die festen Regeln steht, ab heute. Je Einheit und Regel hoechstens ein Befund.
  * `fahrtage`: gefahren, ohne dass es im Plan stand (aufgezeichnet, Rennen) — der Bezug "mx" zaehlt sie mit.
  */
-export function regelVerstoesse(
-  zeilen: readonly RegelZeile[],
-  regeln: readonly SkelettRegel[] | null | undefined,
-  k: { heute: string; fahrtage?: ReadonlySet<string> },
-): RegelVerstoss[] {
+export function regelVerstoesse(zeilen: readonly RegelZeile[], regeln: readonly SkelettRegel[] | null | undefined, k: RegelLageHeute): RegelVerstoss[] {
   if (!regeln?.length) return [];
   const out: RegelVerstoss[] = [];
   for (const r of regeln) {
+    // Wann gekuerzt wird, steht nicht an einer Planzeile: das fragen die Lastpruefung und das Werkzeug.
+    if (r.art === "rueckfrage") continue;
+    if (r.art === "folge") {
+      out.push(...folgeVerstoesse(zeilen, r, k));
+      continue;
+    }
     for (const z of zeilen) {
       if (z.date < k.heute || !regelGiltAm(r, z.date) || !einheitPasst(z, "training")) continue;
       const fest = z.pinned === true || z.fest === true;
@@ -226,10 +290,21 @@ export function regelVerstoesse(
 }
 
 /** Verboete eine Regel an diesem Tag eine Krafteinheit? Fuer das Kraft-Netz (lib/wochenvertrag.ts), das sonst eintruege, was die Regel gerade gestrichen hat. */
-export function kraftVerbotenAm(datum: string, zeilen: readonly RegelZeile[], regeln: readonly SkelettRegel[] | null | undefined, k: { heute: string; fahrtage?: ReadonlySet<string> }): boolean {
+export function kraftVerbotenAm(datum: string, zeilen: readonly RegelZeile[], regeln: readonly SkelettRegel[] | null | undefined, k: RegelLageHeute): boolean {
   if (!regeln?.length) return false;
   const probe: RegelZeile = { date: datum, title: "Kraft (Erhaltung)", detail: "", sessionTyp: "kraft" };
-  return regelVerstoesse([...zeilen.filter((z) => z.date !== datum || einheitPasst(z, "training")), probe], regeln, k).some((v) => v.datum === datum && v.titel === probe.title);
+  const ohne = zeilen.filter((z) => z.date !== datum || einheitPasst(z, "training"));
+  const vorher = regelVerstoesse(ohne, regeln.filter((r) => r.art === "folge"), k);
+  return regelVerstoesse([...ohne, probe], regeln, k).some((v) => (v.datum === datum && v.titel === probe.title) || verlaengertFolge(v, probe, vorher));
+}
+
+/**
+ * Macht diese Einheit eine Folge zu lang, auch wenn der Tag zu viel ein anderer ist (Donnerstag vor
+ * Freitag und Samstag)? Was schon vorher so dastand, verschuldet sie nicht.
+ */
+export function verlaengertFolge(v: RegelVerstoss, neu: RegelZeile, vorher: readonly RegelVerstoss[]): boolean {
+  if (v.regel.art !== "folge" || !v.folge?.tage.includes(neu.date) || !einheitPasst(neu, v.regel.einheit)) return false;
+  return !vorher.some((x) => x.regel.id === v.regel.id && x.folge?.tage.join() === v.folge?.tage.join());
 }
 
 /**
@@ -279,7 +354,7 @@ function mitVorgabe(z: RegelZeile, fuehrt: VorgabeGroesse, puls: PulsGrenzen | u
 export function setzeRegelnDurch<T extends RegelZeile>(
   zeilen: readonly T[],
   regeln: readonly SkelettRegel[] | null | undefined,
-  k: { heute: string; fahrtage?: ReadonlySet<string>; puls?: PulsGrenzen },
+  k: RegelLageHeute & { puls?: PulsGrenzen },
   ersatz: { leichteKraft: (z: T) => T; locker: (z: T) => T },
   /** Zeilen vor dem Fenster (gestern): ein Bezug fuer "am Tag danach", nie selbst geaendert. */
   davor: readonly RegelZeile[] = [],
@@ -295,6 +370,25 @@ export function setzeRegelnDurch<T extends RegelZeile>(
     const r = v.regel;
     aktuell = aktuell.flatMap((z) => {
       if (z.date !== v.datum || z.title !== v.titel || z.pinned === true || z.fest === true || z.sessionTyp === "fix") return [z];
+      if (r.art === "rueckfrage") return [z];
+      if (r.art === "folge") {
+        // Einen Fahrtag oder ein Rennen streicht kein Code. Sonst wird der Tag frei oder locker, wo die Regel ihn so haben will.
+        if (z.sessionTyp === "wettkampf" || einheitPasst(z, "mx")) return [z];
+        const lockererTag = v.folge?.ruhetag === true && r.danach === "locker";
+        if (lockererTag ? einheitPasst(z, "hart") : !v.folge?.ruhetag && r.einheit === "hart") {
+          geaendert.push({ datum: z.date, vorher: z.title, was: "locker", regel: r });
+          return [ersatz.locker(z)];
+        }
+        // Eine lange Einheit am lockeren Tag: wohin damit, entscheidet der Coach mit ihm.
+        if (lockererTag && !einheitPasst(z, "kraft")) return [z];
+        if (!v.folge?.ruhetag && r.einheit === "beinkraft") {
+          geaendert.push({ datum: z.date, vorher: z.title, was: "leicht", regel: r });
+          return [ersatz.leichteKraft(z)];
+        }
+        if (!v.folge?.ruhetag && r.einheit !== "kraft" && r.einheit !== "training") return [z];
+        geaendert.push({ datum: z.date, vorher: z.title, was: "gestrichen", regel: r });
+        return [];
+      }
       if (r.art === "ohne") {
         // Ist die Einheit selbst der ausgeschlossene Test, wird sie eine lockere: sonst bliebe er stehen.
         if (r.begriffe.some(istTestBegriff) && istLeistungstest(z as never)) {
@@ -333,7 +427,7 @@ export function setzeRegelnDurch<T extends RegelZeile>(
 
 /** Der Auftrag an den Neuaufbau, ans Ende des Kontexts: jede Regel, die im Fenster gilt. */
 export function festeRegelnAuftrag(regeln: readonly SkelettRegel[] | null | undefined, von: string, bis: string): string {
-  const gueltig = (regeln ?? []).filter((r) => (r.ab == null || r.ab <= bis) && (r.bis == null || r.bis >= von));
+  const gueltig = (regeln ?? []).filter((r) => r.art !== "rueckfrage" && r.ausgesetzt == null && (r.ab == null || r.ab <= bis) && (r.bis == null || r.bis >= von));
   if (gueltig.length === 0) return "";
   return (
     "\n\n## Feste Regeln des Athleten (der Code prueft jede einzelne)\n" +

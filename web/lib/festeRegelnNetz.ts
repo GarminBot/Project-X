@@ -16,7 +16,8 @@ import { KURZAUFZEICHNUNG_MIN } from "./analyticsShaping";
 import { regelText } from "./festeRegeln";
 import { uhrGroessen } from "./fuehrendeVorgabe";
 import { zonenGrenzenBpm } from "./healthkit/workoutDetail";
-import { MX_KRAFT_REGEL, einheitPasst, regelVerstoesse, setzeRegelnDurch, wirksameRegeln, type PulsGrenzen, type RegelVerstoss, type RegelZeile } from "./festeRegelnPruefung";
+import { folgeErlaubtAus } from "./makroplan";
+import { MX_KRAFT_REGEL, einheitPasst, regelVerstoesse, setzeRegelnDurch, verlaengertFolge, wirksameRegeln, type PulsGrenzen, type RegelVerstoss, type RegelZeile } from "./festeRegelnPruefung";
 import { fahrtageAusserPlan } from "./planPruefKontext";
 import { ladeGemeinsameTermine } from "./partnerRepo";
 import { aktiveTerminTage } from "./partnerTermine";
@@ -28,7 +29,7 @@ import { sichtbareSchwellen } from "./thresholds";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { leichteKraftStatt, lockerStattHart } from "./wochenvertragNetz";
 
-export type RegelStand = { regeln: SkelettRegel[]; fahrtage: ReadonlySet<string>; heuteGemacht: boolean; puls: PulsGrenzen };
+export type RegelStand = { regeln: SkelettRegel[]; fahrtage: ReadonlySet<string>; heuteGemacht: boolean; puls: PulsGrenzen; folgeErlaubt: (regelId: string, datum: string) => number | null };
 
 /** Seine Pulszonen je Sportart, fuer den Ersatz eines Tempo- oder Wattziels durch einen Pulsbereich. */
 export function pulsGrenzenFuer(ps: PerformanceSettings | null | undefined): PulsGrenzen {
@@ -65,12 +66,17 @@ export async function ladeRegelStand(userId: string, heute: string): Promise<Reg
     fahrtage: fahrtageAusserPlan(aktivitaeten, races, heute),
     heuteGemacht: aktivitaeten.some((e) => e.date === heute && e.durationMin >= KURZAUFZEICHNUNG_MIN),
     puls: pulsGrenzenFuer(profil.performanceSettings),
+    folgeErlaubt: folgeErlaubtAus(profil.trainingSkeleton?.makroplan),
   };
 }
 
+/** So viele Tage um einen Tag herum entscheiden mit: eine Folge-Regel reicht weiter als der Nachbartag. */
+const reichweite = (regeln: readonly SkelettRegel[]) => Math.max(1, ...regeln.map((r) => (r.art === "folge" ? r.hoechstens + 1 : 1)));
+
 /**
  * Welche Regeln braeche diese neue Zeile? `weg`: Zeilen, die beim Schreiben verschwinden (dieselbe
- * Tageshaelfte, die verschobene Quelle).
+ * Tageshaelfte, die verschobene Quelle). Bei einer Folge-Regel zaehlt auch, was sie erst zu lang macht:
+ * der Donnerstag vor einem Freitag und Samstag, die schon stehen.
  */
 export async function regelVerstoesseVon(
   userId: string,
@@ -79,10 +85,14 @@ export async function regelVerstoesseVon(
   neu: RegelZeile,
   weg: (w: Zeile) => boolean,
 ): Promise<RegelVerstoss[]> {
-  const tage = [shiftIsoDate(neu.date, -1), neu.date, shiftIsoDate(neu.date, 1)];
+  const folgen = stand.regeln.filter((r) => r.art === "folge");
+  const weit = reichweite(folgen);
+  const tage = Array.from({ length: 2 * weit + 1 }, (_, i) => shiftIsoDate(neu.date, i - weit));
   const rows = (await Promise.all(tage.map((d) => getPlannedWorkoutsByDate(userId, d)))).flat();
   const bestand = rows.filter((w) => w.herkunft !== "standard" && !weg(w)).map(alsZeile);
-  return regelVerstoesse([...bestand, neu], stand.regeln, { heute, fahrtage: stand.fahrtage }).filter((v) => v.datum === neu.date && v.titel === neu.title);
+  const lage = { heute, fahrtage: stand.fahrtage, folgeErlaubt: stand.folgeErlaubt };
+  const vorher = regelVerstoesse(bestand, folgen, lage);
+  return regelVerstoesse([...bestand, neu], stand.regeln, lage).filter((v) => (v.datum === neu.date && v.titel === neu.title) || verlaengertFolge(v, neu, vorher));
 }
 
 /** Was gegen eine Regel steht: an den beruehrten Tagen (und ihren Nachbarn), ohne `daten` im ganzen Plan. */
@@ -90,9 +100,9 @@ export async function regelVerstoesseAn(userId: string, heute: string, daten?: r
   const stand = await ladeRegelStand(userId, heute);
   if (!stand) return [];
   const beruehrt = daten ? new Set(daten) : null;
-  const zeilen = (await getPlannedWorkouts(userId)).filter((w) => w.herkunft !== "standard" && w.date >= shiftIsoDate(heute, -1)).map(alsZeile);
-  return regelVerstoesse(zeilen, stand.regeln, { heute, fahrtage: stand.fahrtage })
-    .filter((v) => !beruehrt || beruehrt.has(v.datum) || beruehrt.has(v.bezugDatum))
+  const zeilen = (await getPlannedWorkouts(userId)).filter((w) => w.herkunft !== "standard" && w.date >= shiftIsoDate(heute, -reichweite(stand.regeln))).map(alsZeile);
+  return regelVerstoesse(zeilen, stand.regeln, { heute, fahrtage: stand.fahrtage, folgeErlaubt: stand.folgeErlaubt })
+    .filter((v) => !beruehrt || [v.datum, v.bezugDatum, ...(v.folge?.tage ?? [])].some((d) => beruehrt.has(d)))
     .map((v) => v.text);
 }
 
@@ -121,12 +131,12 @@ export async function setzeRegelnImPlanDurch(userId: string, heute: string, nurT
   const [rows, termine] = await Promise.all([getPlannedWorkouts(userId), ladeGemeinsameTermine(userId, heute, shiftIsoDate(heute, 20))]);
   const terminTage = new Set(aktiveTerminTage(termine));
   const nah = nurTage ? new Set(nurTage) : null;
-  const sicht = rows.filter((w) => w.herkunft !== "standard" && w.date >= shiftIsoDate(heute, -1));
+  const sicht = rows.filter((w) => w.herkunft !== "standard" && w.date >= shiftIsoDate(heute, -reichweite(regeln)));
   const zeilen = sicht.map((w) => ({
     ...alsZeile(w),
     fest: terminTage.has(w.date) || (w.date === heute && stand.heuteGemacht && !einheitPasst(alsZeile(w), "kraft")) || (nah != null && !nah.has(w.date)),
   }));
-  const r = setzeRegelnDurch(zeilen, regeln, { heute, fahrtage: stand.fahrtage, puls: stand.puls }, {
+  const r = setzeRegelnDurch(zeilen, regeln, { heute, fahrtage: stand.fahrtage, puls: stand.puls, folgeErlaubt: stand.folgeErlaubt }, {
     // Fuer die Rechnung genuegen Titel und Typ; geschrieben wird unten aus der Zeile der Datenbank.
     leichteKraft: (z) => ({ ...z, title: "Kraft leicht" }),
     locker: (z) => ({ ...z, title: "Lockere Einheit", sessionTyp: "z1z2", arbeitMin: null }),

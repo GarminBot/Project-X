@@ -43,6 +43,7 @@ import { CALENDAR_PROVIDERS, getActivityByDateAndTitle, getActivityById, getAthl
 import { trennenAbgelehnt, trennenVerlangt } from "./engines/trennAbsicht";
 import { anweisungAbgelehnt, anweisungZugestimmt, pruefeAnweisungsAenderung } from "./anweisungAenderung";
 import { levelAbgelehnt, levelZugestimmt } from "./levelRueckfrage";
+import { VORGABEN_FELDER, vorgabenTor } from "./planVorgabe";
 import { LEVELS, type Level } from "./framework";
 import { todayIsoZurich } from "./time";
 import { fragtNachUhrwert, uhrwertIm } from "./uhrwerte";
@@ -536,6 +537,30 @@ async function fuehreWerkzeugAus(
           void _abgelehnt;
           void _begruendung;
           abgelehnt.push(levelAbgelehnt(ziel));
+          input = rest;
+        }
+      }
+      // Ein vorgegebener Plan (lib/planVorgabe.ts, R-127): was aus einem Dokument oder von seinem Trainer
+      // kommt, gilt erst nach seiner Bestaetigung, und gegen den Plan des Trainers fragt der Coach einmal.
+      if (athletenText !== undefined && VORGABEN_FELDER.some((f) => input[f] != null)) {
+        const [profil, nachrichten] = await Promise.all([getAthleteProfile(userId).catch(() => null), getCoachMessages(userId, 3, 24).catch(() => [])]);
+        const beleg = belegAus(athletenText, nachrichten, anhang);
+        const skelett = profil?.trainingSkeleton;
+        const nein = vorgabenTor(input, {
+          bestand: skelett?.makroplan,
+          regeln: skelett?.festeRegeln,
+          verlauf: beleg.verlauf,
+          athletenText,
+          anhang: beleg.anhang === true,
+          mitFahrtagen: profil?.sport === "mx" || profil?.secondarySports.includes("mx") === true,
+          heute: todayIsoZurich(),
+        });
+        if (nein) {
+          // Auch hier ohne Begruendung: sonst stuende im Gedaechtnis, was noch nicht gilt.
+          const rest: SettingsToolInput = { ...input };
+          for (const f of VORGABEN_FELDER) delete rest[f];
+          delete rest.reasoning;
+          abgelehnt.push(nein);
           input = rest;
         }
       }

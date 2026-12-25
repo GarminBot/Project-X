@@ -42,6 +42,11 @@ const GROESSE = /\b(?:puls\w*|herzfrequenz\w*|hf|gefuehl|rpe|watt\w*|tempo\w*|pa
 /** "nur noch nach Puls", "ohne Tempovorgabe", "keine Pace mehr": er steuert nach einer Groesse. */
 const VORGABE = /\bnur (?:noch |mehr )?(?:nach|mit|ueber|per|auf) (?:dem |einem |einen |der )?(?:puls\w*|herzfrequenz\w*|hf|gefuehl|rpe|watt\w*|tempo\w*|pace\w*)\b|\b(?:kein\w*|ohne|nie) (?:\w+ )?(?:pace|tempo|watt|puls)-?(?:vorgabe|ziel|angabe|wert|bereich)?\w*\b/;
 
+/** "nach zwei Fahrtagen ein Ruhetag", "hoechstens zwei harte Tage hintereinander". */
+const FOLGE = /\b(?:hintereinander|nacheinander|in folge|am stueck)\b|\bnach (?:zwei|drei|vier|fuenf|\d) [a-z]*\s?[a-z]*tagen\b/;
+/** "nicht ohne Ruecksprache kuerzen", "nichts streichen, ohne mich zu fragen". */
+const OHNE_FRAGE = /\b(?:nicht|nichts|nie)\b.{0,40}\b(?:ge)?(?:kuerz|streich|strich)\w*|\b(?:ge)?(?:kuerz|streich|strich)\w*.{0,40}\b(?:ruecksprache|rueckfrage|frag\w*)\b/;
+
 /** Ist das ein Satz, den der Code pruefen koennte? */
 export function regelArt(text: string): RegelArt | null {
   const f = flach(text);
@@ -50,6 +55,8 @@ export function regelArt(text: string): RegelArt | null {
   const einheiten = Object.values(EINHEIT).filter((r) => r.test(f)).length;
   if (NEIN.test(f) && LAGE.test(f) && einheiten >= 2) return "festeRegeln";
   if (VERBOT.test(f) && UEBUNG.test(f)) return "festeRegeln";
+  if (/\b(?:ruecksprache|rueckfrage|frag\w*)\b/.test(f) && OHNE_FRAGE.test(f)) return "festeRegeln";
+  if (FOLGE.test(f) && einheiten >= 1 && /\b(?:hoechstens|maximal|nie|nicht|kein\w*|ruhetag|pause|frei)\b/.test(f)) return "festeRegeln";
   if (VORGABE.test(f) && [EINHEIT.lauf, EINHEIT.rad, EINHEIT.schwimmen, EINHEIT.lang, EINHEIT.hart, /\beinheit\w*|\btraining\w*/].some((r) => r.test(f))) return "festeRegeln";
   return null;
 }
@@ -63,7 +70,11 @@ export function schonAlsRegel(text: string, regeln: readonly SkelettRegel[] | nu
       ? handeltVon(r.einheit) && handeltVon(r.bezug)
       : r.art === "vorgabe"
         ? handeltVon(r.einheit) && GROESSE.test(f)
-        : r.begriffe.some((b) => f.includes(flach(b))),
+        : r.art === "folge"
+          ? handeltVon(r.einheit) && FOLGE.test(f)
+          : r.art === "rueckfrage"
+            ? OHNE_FRAGE.test(f)
+            : r.begriffe.some((b) => f.includes(flach(b))),
   );
 }
 

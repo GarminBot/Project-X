@@ -33,7 +33,7 @@ export function offeneZusagen(q: Quelle, tz: string | null | undefined, jetzt: D
   const { frischTage, zeilen } = STARTWERTE.zusagen;
   const seit = shiftIsoDate(heute, -frischTage);
   return [
-    ...(q.regeln ?? []).filter((r) => (r.bis != null ? r.bis >= heute : r.am != null && r.am >= seit)).map((r) => regelText(r)),
+    ...(q.regeln ?? []).filter((r) => r.ausgesetzt == null && (r.bis != null ? r.bis >= heute : r.am != null && r.am >= seit)).map((r) => regelText(r)),
     ...q.einheiten.filter((e) => e.pinned && e.date >= heute && e.date <= shiftIsoDate(heute, frischTage)).map((e) => `${tagText(e.date)} «${e.title}» bleibt, wie es ist`),
     // Eine Serie laeuft von selbst weiter, sie steht im Block der geplanten Nachrichten.
     ...q.nachrichten.filter((n) => !n.wiederholung).map((n) => `Nachricht am ${tagText(tagVon(n.sendAt))}: ${kurz(n.anlass ? `${n.anlass}, «${n.text}»` : `«${n.text}»`)}`),
