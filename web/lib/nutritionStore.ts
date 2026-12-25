@@ -19,7 +19,6 @@ import type { NutritionDayTarget, NutritionTargets } from "@/db/schema";
 import { bilanzHinweis, wirksameTagesMahlzeiten } from "./mahlzeitenBilanz";
 import { renderNaehrstoffe } from "./tagesDetailText";
 import { mitSparModell, buildAthleteContext, HEALTH_CONTEXT_DAYS, type Kontexttiefe } from "./coach";
-import { ladeEngineSettings } from "./engines/settings";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { rueckfallModellFuer } from "./llm/modelle";
 import { schluesselVorhanden } from "./llm/aufruf";
@@ -535,9 +534,6 @@ export function angleichen(
  * Modell den vollen Kontext ohnehin bezahlt bekaeme.
  */
 export async function buildContext(userId: string, tiefe: Kontexttiefe): Promise<string> {
-  // Die vier Gedaechtnis-Regler von /admin — ohne sie greifen die
-  // Funktionsvorgaben aus lib/engines/memory.ts.
-  const cfg = await ladeEngineSettings();
   const profile = await getAthleteProfile(userId);
   const [activities, healthDays, races, memory, zyklusTage, rennserien, krankheitsVorher] = await Promise.all([
     getActivities(userId, LAST_ZEILEN),
@@ -570,7 +566,6 @@ export async function buildContext(userId: string, tiefe: Kontexttiefe): Promise
     planIsCustom: isCustom,
     planSource: source,
     tiefe,
-    engineSettings: cfg,
     planRoughIsCustom: roughIsCustom,
     currentPhase,
     compact: true,

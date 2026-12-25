@@ -19,7 +19,6 @@ import { beantworteBewertung } from "./bewertungAntwort";
 import { beantworteFahrtagFrage } from "./fahrtagAntwort";
 import { beantworteEssplanFrage } from "./essplanFrageAntwort";
 import { BESTWERTE_TAGE, radBestwerte } from "./leistungskurve";
-import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState } from "./engines/state";
 import { buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
 import { beschreibeKontext } from "./kontextBausteine";
@@ -360,9 +359,6 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   if (!drossel.erlaubt) return sperrText(drossel.sperreSekunden);
   const entscheid = await darfChatten(userId);
   if (!entscheid.erlaubt) return entscheid.nachricht;
-  // Vorgezogen: das Routing braucht die Engine-Einstellung (Werkzeug-Nachladen).
-  // ladeEngineSettings cached 60 Sekunden, der fruehere Aufruf kostet nichts.
-  const cfgEngines = await ladeEngineSettings();
 
   // «Fass dich kürzer» gilt schon fuer diese Antwort: gespeichert, bevor das Profil geladen wird.
   await merkeLaengenWunsch(userId, userText);
@@ -483,9 +479,6 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   }
 
   const weather = weatherToText(await getWeather(profile.city));
-  // cfgEngines wird oben schon geladen (das Routing braucht die Einstellung
-  // fuers Werkzeug-Nachladen) — dieselben Schwellen steuern hier, wie viel
-  // Gedaechtnis mitgeht.
   // Heute erfasste Mahlzeiten: sonst könnte der Coach per Telegram weder
   // sagen, was schon im Speicher steht, noch eine Angabe gezielt korrigieren.
   const { fenster: mahlzeitenFenster, heute: mealsToday } = await ladeMahlzeitenFenster(userId);
@@ -515,7 +508,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   const fadenText = renderFaden(faden, jetztIst, profile.timezone, offeneZusagen({ regeln: profile.trainingSkeleton?.festeRegeln, nachrichten: geplant, einheiten: plan }, profile.timezone, jetztIst), schonGefragt, schonGegeben(rawHistory, jetztIst));
   // «Warum ist der Donnerstag anders?»: die Antwort kommt aus dem Aenderungsprotokoll (R-145).
   const warumText = await planWarumText(userId, userText);
-  const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster, fluechtigOut: ernaehrungOut, essplan });
+  const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, ohneJetzt: true, geplant, mahlzeitenFenster, fluechtigOut: ernaehrungOut, essplan });
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
@@ -565,7 +558,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
         // Fluechtiger Teil des Kontexts hinter allen Breakpoints — sonst
         // entwertet die minutengenaue Uhrzeit den gesamten Kontext-Cache.
         { type: "text" as const, text: `<jetzt>
-${jetztBlock(profile, weather, { memory, frage: userText, vorher: rawHistory.findLast((m) => m.role === "assistant")?.content, engineSettings: cfgEngines }, garmin, kalenderKontext, profile.raceCandidates, races, activities, healthDays)}
+${jetztBlock(profile, weather, { memory, frage: userText, vorher: rawHistory.findLast((m) => m.role === "assistant")?.content }, garmin, kalenderKontext, profile.raceCandidates, races, activities, healthDays)}
 ${ernaehrungOut.text}</jetzt>` },
         ...images.map((img) => ({
           type: "image" as const,

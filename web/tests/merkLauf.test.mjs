@@ -18,7 +18,7 @@ const { eq } = await import("drizzle-orm");
 const { db } = await import("../db/index.ts");
 const { athleteProfiles, users, coachMessages, memoryEntries } = await import("../db/schema.ts");
 const { executeMemoryTool } = await import("../lib/memoryTool.ts");
-const { getAthleteProfile, getMemoryEntries, markiereErsetzt } = await import("../lib/repo.ts");
+const { getAthleteProfile, getMemoryEntries, getMemoryEntriesAlle, markiereErsetzt } = await import("../lib/repo.ts");
 const { pflegeGedaechtnis } = await import("../lib/merkLauf.ts");
 const { istAblehnung } = await import("../lib/engines/speicherBehauptung.ts");
 
@@ -57,6 +57,8 @@ test("der Merk-Lauf speichert als aus-chat, ersetzt das Alte mit Vermerk und lae
           zitat: satz,
           coach_zitat: null,
           gilt_bis: null,
+          art: "abmachung",
+          thema: "Fahrtage",
           ueberholt: [{ eintrag: nr(alt), stueck: "nur am Wochenende statt" }, { eintrag: nr(alt), stueck: "Motocross findet nur am Wochenende" }, { eintrag: nr(hand), stueck: "Motocross nur am Wochenende" }],
         },
       ],
@@ -64,11 +66,15 @@ test("der Merk-Lauf speichert als aus-chat, ersetzt das Alte mit Vermerk und lae
   };
   const zeile = await pflegeGedaechtnis(userId, { profil, heute, frage });
   assert.match(zeile ?? "", /1 neu, 1 ersetzt/);
-  const danach = await getMemoryEntries(userId);
+  const danach = await getMemoryEntriesAlle(userId);
   const neu = danach.find((e) => e.source === "aus-chat");
   assert.match(neu.content, /Dienstag und Mittwoch/);
+  assert.deepEqual([neu.art, neu.urheber, neu.thema, neu.gueltigBis], ["abmachung", "athlet", "Fahrtage", null]);
   assert.ok(Date.now() - neu.createdAt.getTime() > 3_600_000, "traegt den Zeitpunkt der Nachricht, nicht den des Laufs");
-  assert.match(danach.find((e) => e.id === alt).content, /^\[ersetzt am \d{2}\.\d{2}\.\d{4}\] Motocross findet/);
+  const ersetzt = danach.find((e) => e.id === alt);
+  assert.match(ersetzt.content, /^\[ersetzt am \d{2}\.\d{2}\.\d{4}\] Motocross findet/);
+  assert.deepEqual([ersetzt.ersetztAm, ersetzt.ersetztDurch], [heute, neu.id]);
+  assert.ok(!(await getMemoryEntries(userId)).some((e) => e.id === alt), "wer das Gedaechtnis liest, bekommt ihn nicht mehr");
   assert.equal(danach.find((e) => e.id === hand).content, "Motocross nur am Wochenende, sagt der Trainer", "von Hand bleibt unberuehrt");
   // Zweiter Lauf am selben Tag: nichts, auch mit einer neuen Nachricht.
   await sag(userId, "user", "Und noch etwas anderes", 0);
@@ -140,7 +146,7 @@ test("markiereErsetzt fasst nur ersetzbare Quellen und nur den eigenen Athleten 
   const fremd = await merke(b, "Fremd", "coach-memo");
   assert.deepEqual(await markiereErsetzt(a, [memo, arzt, einrichtung, fremd], "2026-12-22"), [memo]);
   assert.deepEqual(await markiereErsetzt(a, [memo], "2026-12-23"), [], "kein zweiter Vermerk");
-  assert.equal((await getMemoryEntries(a)).find((e) => e.id === memo).content, "[ersetzt am 22.12.2026] Alt");
+  assert.equal((await getMemoryEntriesAlle(a)).find((e) => e.id === memo).content, "[ersetzt am 22.12.2026] Alt");
   assert.equal((await getMemoryEntries(b))[0].content, "Fremd");
 });
 
@@ -156,7 +162,7 @@ test("manage_memory add: meldet Aehnliches, ersetzt auf Angabe, laesst Eintraege
   assert.equal(istAblehnung(erst), false);
   const dann = await executeMemoryTool(userId, { action: "add", content, ersetzt: [alt] });
   assert.match(dann, /^Gemerkt: "[\s\S]*gilt damit als überholt/);
-  let e = await getMemoryEntries(userId);
+  let e = await getMemoryEntriesAlle(userId);
   assert.equal(e.filter((x) => x.content === content).length, 1, "derselbe Satz nochmals ist kein zweiter Eintrag");
   assert.match(e.find((x) => x.id === alt).content, /^\[ersetzt am/);
   const gels = await executeMemoryTool(userId, { action: "add", content: "Gels mit Koffein gehen seit Dezember gut", ersetzt: ["keine Gels"] });
@@ -188,7 +194,7 @@ test("search_chat findet alte Nachrichten, die beste zuerst ausgewaehlt, und nur
   assert.match(await executeMemoryTool(a, { action: "search_chat", match: "100%_x" }), /nichts im Verlauf/, "Platzhalter werden nicht zum Muster");
 });
 
-test("Verdrahtung: der Lauf vor der Planung, das Gespraech in jedem Neuaufbau, ein Label auf /profil", () => {
+test("Verdrahtung: der Lauf vor der Planung, das Gespraech in jedem Neuaufbau, alles davon auf /profil", () => {
   const route = lies("app/api/cron/plan-review/route.ts");
   const merk = route.indexOf("await pflegeGedaechtnis(");
   assert.ok(merk > 0 && merk < route.indexOf("const need = planRefreshNeed("), "nach der Planung kaeme die Abmachung einen Tag zu spaet");
@@ -197,7 +203,9 @@ test("Verdrahtung: der Lauf vor der Planung, das Gespraech in jedem Neuaufbau, e
   const fang = plan.indexOf("der Plan entsteht ohne ihn");
   const chat = plan.indexOf("wochenAuftrag += await chatAuftragFuer(");
   assert.ok(chat > fang && chat < plan.indexOf("const context =\n    basisKontext +"), "nach dem catch, vor dem Zusammensetzen");
-  assert.match(lies("app/profil/page.tsx"), /source === "aus-chat"/);
+  // Er schreibt in Eintraege, die der Athlet sieht: auch die ersetzten (gerendert in gedaechtnisWerkzeug.test.mjs).
+  assert.match(lies("app/profil/page.tsx"), /getMemoryEntriesAlle\(/);
+  assert.match(lies("app/profil/page.tsx"), /<Gedaechtnis eintraege=/);
   assert.match(lies("lib/coach.ts"), /manage_memory 'search_chat'/);
   const lauf = lies("lib/merkLauf.ts");
   assert.match(lauf, /routeFuerAthlet\(userId, "profile_update"/);

@@ -594,7 +594,7 @@ async function fuehreWerkzeugAus(
       return await mitBeleg(userId, toolUse, athletenText, anhang, (input) => executeTrainingLogTool(userId, input as TrainingLogToolInput, athletenText));
     }
     if (toolUse.name === MEMORY_TOOL.name) {
-      return await executeMemoryTool(userId, toolUse.input as MemoryToolInput);
+      return await executeMemoryTool(userId, toolUse.input as MemoryToolInput, athletenText);
     }
     if (toolUse.name === HEALTH_LOG_TOOL.name) {
       return await mitBeleg(userId, toolUse, athletenText, anhang, (input) => executeHealthLogTool(userId, input as HealthLogToolInput));

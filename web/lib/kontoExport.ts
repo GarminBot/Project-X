@@ -73,6 +73,8 @@ export const EXPORT_TABELLEN = [
   "mcp_verbindungen",
   "meals",
   "memory_entries",
+  // Messreihen ausserhalb von health_metrics (Magermasse, Umfang), lib/messreihen.ts.
+  "messwerte",
   // Wann der Athlet fuer Trainingspartner Zeit haette (AUFTRAG-TRAININGSPARTNER.md).
   // partnerschaft_id zeigt auf die Freundschafts-Zeile, nicht auf eine Person.
   "partner_verfuegbarkeit",

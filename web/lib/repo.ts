@@ -6,6 +6,7 @@ import type { InferSelectModel, SQL } from "drizzle-orm";
 import { cache } from "react";
 import { schlafGuete } from "./engines/schlafGuete";
 import { istZyklusMemo } from "./zyklusMemo";
+import { endeAusText, istErsetzt, ohneEtikett, type GedaechtnisFelder } from "./engines/gedaechtnisStruktur";
 import { istHarterEintrag } from "./engines/memory";
 import { GARMIN_TRESOR_PRAEFIX } from "./garminWeg";
 import { ERSETZBARE_QUELLEN, ersetztVermerk, istGemerkt } from "./engines/episodisch";
@@ -5384,19 +5385,36 @@ export type MemoryEntry = {
   content: string;
   source: string;
   createdAt: Date;
-};
+} & Partial<GedaechtnisFelder>;
 
-export async function getMemoryEntries(userId: string): Promise<MemoryEntry[]> {
+/** Alle Eintraege, auch die ersetzten, neueste zuerst: fuer /profil und zum Loeschen. */
+export async function getMemoryEntriesAlle(userId: string): Promise<MemoryEntry[]> {
   return db
     .select({
       id: memoryEntries.id,
       content: memoryEntries.content,
       source: memoryEntries.source,
       createdAt: memoryEntries.createdAt,
+      art: memoryEntries.art,
+      urheber: memoryEntries.urheber,
+      thema: memoryEntries.thema,
+      gueltigBis: memoryEntries.gueltigBis,
+      ersetztAm: memoryEntries.ersetztAm,
+      ersetztDurch: memoryEntries.ersetztDurch,
     })
     .from(memoryEntries)
     .where(eq(memoryEntries.userId, userId))
     .orderBy(desc(memoryEntries.createdAt));
+}
+
+/**
+ * Das Gedaechtnis ohne das, was ein neuerer Eintrag ersetzt hat. Aendert er eine Abmachung, soll
+ * die alte NIRGENDS mehr auftauchen (S-24): nicht im Gespraech, nicht auf eine Frage hin, nicht in
+ * der Planung. Deshalb faellt sie hier weg, an der einen Stelle, durch die alle lesen, und nicht
+ * bei jedem Leser einzeln.
+ */
+export async function getMemoryEntries(userId: string): Promise<MemoryEntry[]> {
+  return (await getMemoryEntriesAlle(userId)).filter((e) => !istErsetzt(e));
 }
 
 // Chat-Einträge (aus Coach-Tool-Aufrufen) werden hart begrenzt: der Coach
@@ -5438,15 +5456,21 @@ export async function addMemoryEntry(
   source = "manual",
   /** Wann es gesagt wurde, falls nicht jetzt: der Merk-Lauf schreibt am Morgen, was am Vorabend abgemacht wurde. */
   gesagtAm?: Date,
+  /** Was fuer ein Eintrag es ist, von wem, wovon und bis wann (lib/engines/gedaechtnisStruktur.ts). */
+  felder: Partial<Pick<GedaechtnisFelder, "art" | "urheber" | "thema" | "gueltigBis">> = {},
 ): Promise<string | null> {
-  let trimmed = content.trim();
-  if (!trimmed) return null;
-
   const isChat = source === "chat";
+  // Was der Coach schreibt, traegt manchmal das Etikett aus seinem Kontext mit («[Abmachung, …] …»).
+  let trimmed = isChat || istGemerkt(source) ? ohneEtikett(content) : content.trim();
+  if (!trimmed) return null;
 
   if (isChat && trimmed.length > MAX_CHAT_ENTRY_CHARS) {
     trimmed = trimmed.slice(0, MAX_CHAT_ENTRY_CHARS).replace(/\s+\S*$/, "") + " […]";
   }
+
+  const { art, urheber, thema } = felder;
+  const angaben = { ...(art ? { art } : {}), ...(urheber ? { urheber } : {}), ...(thema ? { thema } : {}) };
+  const gueltigBis = felder.gueltigBis ?? endeAusText(trimmed);
 
   if (isChat || istGemerkt(source)) {
     // Beinahe-Dubletten ersetzen statt anhängen: sagt der Athlet dieselbe
@@ -5455,6 +5479,7 @@ export async function addMemoryEntry(
     const recent = await db
       .select({ id: memoryEntries.id, content: memoryEntries.content })
       .from(memoryEntries)
+      // Ein ersetzter ist nie eine Dublette, er traegt seinen Vermerk im Text: was wieder gilt, wird ein neuer Eintrag.
       .where(and(eq(memoryEntries.userId, userId), eq(memoryEntries.source, source)))
       .orderBy(desc(memoryEntries.createdAt))
       .limit(10);
@@ -5463,7 +5488,8 @@ export async function addMemoryEntry(
     if (duplicate) {
       await db
         .update(memoryEntries)
-        .set({ content: trimmed, createdAt: gesagtAm ?? new Date() })
+        // Das Ende immer vom neuen Satz: ohne Ende gesagt, gilt er wieder unbefristet.
+        .set({ content: trimmed, createdAt: gesagtAm ?? new Date(), gueltigBis, ...angaben })
         .where(eq(memoryEntries.id, duplicate.id));
       return duplicate.id;
     }
@@ -5471,7 +5497,7 @@ export async function addMemoryEntry(
 
   const [neu] = await db
     .insert(memoryEntries)
-    .values({ userId, content: trimmed, source, ...(gesagtAm ? { createdAt: gesagtAm } : {}) })
+    .values({ userId, content: trimmed, source, gueltigBis, ...angaben, ...(gesagtAm ? { createdAt: gesagtAm } : {}) })
     .returning({ id: memoryEntries.id });
 
   if (isChat) {
@@ -5501,24 +5527,27 @@ export async function addMemoryEntry(
 }
 
 /**
- * Neues ersetzt Altes, ohne es zu loeschen: der alte Eintrag bekommt den Vermerk
- * "[ersetzt am …]" (lib/engines/episodisch.ts) und gilt danach als ueberholt.
+ * Neues ersetzt Altes, ohne es zu loeschen: der alte Eintrag bekommt den Tag und, wenn es einen
+ * gibt, seinen Nachfolger. Danach liest ihn nur noch /profil (getMemoryEntries laesst ihn weg).
+ * Der Vermerk "[ersetzt am …]" im Text bleibt daneben stehen, damit auch ein Stand ohne die
+ * Spalten ihn als ueberholt erkennt.
  *
  * Die Quellen-Bedingung steht in der Abfrage selbst, nicht nur beim Aufrufer: die ids
  * stammen aus Modellausgabe, und was der Athlet von Hand, in der Einrichtung oder als
  * aerztliche Vorgabe hinterlegt hat, ersetzt kein Modell. Liefert die ids, die wirklich
  * einen Vermerk bekommen haben.
  */
-export async function markiereErsetzt(userId: string, ids: string[], tagIso: string): Promise<string[]> {
+export async function markiereErsetzt(userId: string, ids: string[], tagIso: string, durch?: string | null): Promise<string[]> {
   if (ids.length === 0) return [];
   const rows = await db
     .update(memoryEntries)
-    .set({ content: sql`${ersetztVermerk(tagIso)}::text || ${memoryEntries.content}` })
+    .set({ content: sql`${ersetztVermerk(tagIso)}::text || ${memoryEntries.content}`, ersetztAm: tagIso, ersetztDurch: durch ?? null })
     .where(
       and(
         eq(memoryEntries.userId, userId),
         inArray(memoryEntries.id, ids),
         inArray(memoryEntries.source, ERSETZBARE_QUELLEN),
+        isNull(memoryEntries.ersetztAm),
         sql`${memoryEntries.content} not like '[ersetzt am %'`,
       ),
     )

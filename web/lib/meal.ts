@@ -22,7 +22,6 @@ import { berechneNaehrwerte, ZUTATEN_SCHEMA, type Zutat } from "./foodDb";
 import { nutritionSections } from "./frameworkDoc";
 import { INTERNE_GRUNDLAGEN_KURZ } from "./internesWissen";
 import { ladePlanSicht } from "./plan";
-import { ladeEngineSettings } from "./engines/settings";
 import { addMeal, getActivities, getAthleteProfile, getHealthMetrics, getMealsForDay, getMemoryEntries, getRaces, getRennserien,
   getLatestGarminSnapshot,
   getZyklusTage,
@@ -142,10 +141,6 @@ export async function analyzeMealPhoto(
     fremdErlaubt: true,
   });
   if (!schluesselVorhanden(routing.model)) return MOCK_MEAL_ANALYSIS;
-  // Die vier Gedaechtnis-Regler von /admin. Ohne Durchreichen greifen die
-  // Funktionsvorgaben aus lib/engines/memory.ts, und der Betreiber verstellt
-  // eine Einstellung, die dieser Pfad gar nicht liest.
-  const cfg = await ladeEngineSettings();
 
   // UNTERGRENZE FUER max_tokens — heute nur noch ein Netz.
   //
@@ -197,7 +192,7 @@ export async function analyzeMealPhoto(
       {
         art: "text",
         text:
-          `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose: null /* bewusst weggelassen: Essensanalyse, Wettkampfzeiten spielen keine Rolle */, activities, healthDays, krankheitsVorher, zyklusTage, races, plan, roughPlan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday, mahlzeitenFenster })}\n</athlete_context>`,
+          `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose: null /* bewusst weggelassen: Essensanalyse, Wettkampfzeiten spielen keine Rolle */, activities, healthDays, krankheitsVorher, zyklusTage, races, plan, roughPlan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, mahlzeitenFenster })}\n</athlete_context>`,
       },
     ],
   });

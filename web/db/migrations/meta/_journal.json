@@ -925,6 +925,13 @@
       "when": 1798065600000,
       "tag": "0132_langzeit_basis",
       "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1798069200000,
+      "tag": "0133_gedaechtnis_felder",
+      "breakpoints": true
     }
   ]
 }

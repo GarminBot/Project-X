@@ -4,22 +4,12 @@
 // (4 bis 10 Eintraege), und der Satz fiel in keine harte Kategorie.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-const { selectRelevantMemory, kategorisiere } = await import("../lib/engines/memory.ts");
-const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+const { planungsGedaechtnis, kategorisiere } = await import("../lib/engines/memory.ts");
+const { gespraechsGedaechtnis } = await import("../lib/engines/gedaechtnisGespraech.ts");
+const { STARTWERTE } = await import("../lib/startwerte.ts");
 
-test("Gedaechtnis im Chat: bei voller Tiefe fehlt bei einem Konto wie Erichs nichts mehr", () => {
-  // Die Grenzen werden aus lib/coach.ts gelesen, nicht abgeschrieben — sonst
-  // pruefte der Test eine Zahl, die dort laengst anders steht.
-  const coach = lies("../lib/coach.ts");
-  const zahl = (name) => Number(new RegExp(`const ${name} = ([\\d_]+);`).exec(coach)[1].replace(/_/g, ""));
-  const opts = {
-    basisAnzahl: zahl("MEMORY_VOLL_BASIS"),
-    trefferAnzahl: zahl("MEMORY_VOLL_TREFFER"),
-    maxZeichen: zahl("MEMORY_VOLL_MAX_ZEICHEN"),
-    budgetZeichen: zahl("MEMORY_VOLL_BUDGET"),
-    jetzt: Date.parse("2026-10-26T00:00:00Z"),
-  };
+test("Gedaechtnis im Chat: bei 46 Eintraegen stehen die Abmachungen da, und kein Eintrag verschwindet spurlos", () => {
+  const jetzt = Date.parse("2026-10-26T00:00:00Z");
   // 46 Eintraege wie bei Erich: 44 verschiedene Notizen mit je ~300 Zeichen
   // (Koerperanalysen, Schwellen, Vorlieben) aus August bis Oktober, die zwei
   // Doppeltag-Abmachungen vom 22.10. dazwischen.
@@ -36,10 +26,19 @@ test("Gedaechtnis im Chat: bei voller Tiefe fehlt bei einem Konto wie Erichs nic
   memory.push({ id: "doppel-1", source: "coach-memo", createdAt: new Date("2026-10-22T04:52:31Z"), content: "Feste Doppeltage-Abmachung (22.10.2026): Di und Do sind Doppeleinheiten — morgens Lauf (Di: Sub-Schwelle/Intervalle, Do: langer Grundlauf Z2), abends Kraft, mindestens 6 h Abstand." });
   memory.push({ id: "doppel-2", source: "coach-memo", createdAt: new Date("2026-10-22T04:53:39Z"), content: "Feste Doppeltag-Struktur Erich: Dienstag und Donnerstag sind Doppeltage — morgens der Lauf, abends Krafttraining (Maximalkraft), mindestens 6 Stunden Abstand dazwischen." });
   memory.sort((a, b) => b.createdAt - a.createdAt); // neueste zuerst, wie der Tresor liefert
-  const sel = selectRelevantMemory(memory, "", opts);
-  assert.ok(sel.eintraege.some((e) => e.id === "doppel-1") && sel.eintraege.some((e) => e.id === "doppel-2"), "die Doppeltag-Abmachung ist im Kontext");
+  const sel = gespraechsGedaechtnis(memory, jetzt);
+  assert.match(sel.text, /Di und Do sind Doppeleinheiten — morgens Lauf/);
+  assert.match(sel.text, /Dienstag und Donnerstag sind Doppeltage — morgens der Lauf, abends Krafttraining/);
   assert.equal(sel.entdoppelt, 0, "die Testdaten sind wirklich verschieden");
-  assert.equal(sel.ausgewaehlt + sel.abgelaufen, sel.gesamt, "alles, was nicht ueberholt ist, geht mit");
+  // Seit R-131 (Dezember 2026) geht nicht mehr alles mit: das Ziel ist unter 5'000 Zeichen. Der Rest
+  // steht als Zahl und Stichwort da, und der Coach liest ihn mit manage_memory nach.
+  assert.ok(sel.text.length < 5_000, `${sel.text.length} Zeichen`);
+  const rest = Number(/hier nur als Stichwort \((\d+);/.exec(sel.text)?.[1]);
+  assert.equal(sel.ausgewaehlt + rest + sel.abgelaufen, sel.gesamt, "dabei, als Stichwort oder ueberholt: nichts ist einfach weg");
+  // Die Planung kann nichts nachlesen und bekommt deshalb alles.
+  const planung = planungsGedaechtnis(memory, jetzt);
+  assert.equal(planung.ausgewaehlt, planung.gesamt);
+  assert.ok(STARTWERTE.gedaechtnis.grundZeichen < 5_000);
 });
 
 test("Gedaechtnis: eine Wochenabmachung ist eine harte Kategorie, eine Sonntagsmessung nicht", () => {
@@ -66,17 +65,15 @@ test("Gedaechtnis: das Entdoppeln unterscheidet Wochentage — 'Mi Ruhetag' geht
     { id: "neu", source: "chat", createdAt: new Date("2026-10-26T08:00:00Z"), content: "So ist kein Ruhetag mehr." },
     { id: "alt", source: "manual", createdAt: new Date("2026-10-20T08:00:00Z"), content: "Mi Ruhetag" },
   ];
-  const sel = selectRelevantMemory(memory, "", { jetzt, basisAnzahl: 200, budgetZeichen: 30_000 });
-  assert.equal(sel.entdoppelt, 0);
-  assert.deepEqual(sel.eintraege.map((e) => e.id).sort(), ["alt", "neu"]);
-  // Wirklich Gleiches faellt weiter weg.
-  const gleich = selectRelevantMemory(
-    [
-      { id: "neu", source: "chat", createdAt: new Date("2026-10-26T08:00:00Z"), content: "Mo und Fr Ruhetag, fest." },
-      { id: "alt", source: "manual", createdAt: new Date("2026-10-20T08:00:00Z"), content: "Mo und Fr Ruhetag" },
-    ],
-    "",
-    { jetzt, basisAnzahl: 200, budgetZeichen: 30_000 },
-  );
-  assert.equal(gleich.entdoppelt, 1);
+  const zweimal = [
+    { id: "neu", source: "chat", createdAt: new Date("2026-10-26T08:00:00Z"), content: "Mo und Fr Ruhetag, fest." },
+    { id: "alt", source: "manual", createdAt: new Date("2026-10-20T08:00:00Z"), content: "Mo und Fr Ruhetag" },
+  ];
+  for (const auswahl of [gespraechsGedaechtnis, planungsGedaechtnis]) {
+    const sel = auswahl(memory, jetzt);
+    assert.equal(sel.entdoppelt, 0);
+    assert.deepEqual(sel.eintraege.map((e) => e.id).sort(), ["alt", "neu"]);
+    // Wirklich Gleiches faellt weiter weg.
+    assert.equal(auswahl(zweimal, jetzt).entdoppelt, 1);
+  }
 });

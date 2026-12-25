@@ -1,5 +1,5 @@
 ﻿import type { InferSelectModel } from "drizzle-orm";
-import type { healthMetrics, EngineSettings, Naehrstoffe, PerformanceSettings, TagesDetail } from "@/db/schema";
+import type { healthMetrics, Naehrstoffe, PerformanceSettings, TagesDetail } from "@/db/schema";
 import { slotLabel } from "@/db/schema";
 import { leseVerbrauch, type Verbrauch } from "./pricing";
 // Phase 5: der Trainingsansatz als Datum im Athleten-Block. coachStil ist
@@ -62,7 +62,8 @@ import { tageswertVonHeute } from "./tdee";
 import { koerperkompositionAusgeblendet } from "./koerperkomposition";
 import { renderSaison, saisonLage } from "./saison";
 import { RHR_ESTIMATED, RHR_POLAR_NIGHTLY } from "./restingHrMethod";
-import { istDokumentEintrag, selectRelevantMemory } from "./engines/memory";
+import { gespraechsGedaechtnis, passendesGedaechtnis } from "./engines/gedaechtnisGespraech";
+import { planungsGedaechtnis } from "./engines/memory";
 import type { PlanDay } from "./planner";
 import { einheitenAmTag } from "./planner";
 import { auswertungsZeilen, letzteAuswertungen, type SollZeile } from "./auswertung";
@@ -601,7 +602,7 @@ Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WI
 - NACH EINER AENDERUNG GILT DER SPAETERE BLOCK. Der "## Trainingsplan"-Block wurde VOR deinem Werkzeug-Aufruf gebaut. Steht danach ein Abschnitt "${FRISCHER_STAND_KOPF}", ist DAS der Stand dieser Tage — er ist juenger. Fuer alle anderen Tage gilt der Block oben unveraendert weiter.
 - WIEDERKEHRENDES ("jeden Mittwoch", "immer freitags frei", "ab jetzt woechentlich") bekommt jedeWoche: true. Ohne das aenderst du EINEN Kalendertag, und beim naechsten Plan ist die Absprache weg — der Athlet sagt es dann ein zweites Mal. Mit jedeWoche wird der Wochentag als dauerhafte Struktur hinterlegt und gilt in jeder kuenftigen Woche.
 - Ist das Wiederkehrende ein TERMIN mit anderen Leuten (Social Ride, Lauftreff, Vereinstraining, Kurs), setz zusaetzlich sessionTyp: "fix". Nur dann ist er unverschiebbar und steht in JEDER Woche wieder da. Ohne das wird daraus "irgendeine lockere Einheit an dem Tag", und der Termin selbst verschwindet bei der naechsten Planung — genau so ist ein vereinbarter Social Ride schon einmal nach einer Woche weggefallen.
-- R-46 — JEDE Anpassung, die ihr besprecht (Zonen, Uebungstausch, Volumen, Verschiebung), gilt zweistufig: (1) sofort per Werkzeug in den aktuellen Plan, nicht nur im Chat. (2) Ist sie DAUERHAFT ("generell keine Kniebeugen wegen dem Knie", "ab jetzt immer so"), zusaetzlich mit manage_memory 'remember' hinterlegen — sonst fragst du in drei Wochen wieder danach. Einmaliges gehoert NICHT ins Gedaechtnis.
+- R-46 — JEDE Anpassung, die ihr besprecht (Zonen, Uebungstausch, Volumen, Verschiebung), gilt zweistufig: (1) sofort per Werkzeug in den aktuellen Plan, nicht nur im Chat. (2) Ist sie DAUERHAFT ("generell keine Kniebeugen wegen dem Knie", "ab jetzt immer so"), zusaetzlich mit manage_memory 'add' hinterlegen — sonst fragst du in drei Wochen wieder danach. Einmaliges gehoert NICHT ins Gedaechtnis.
 - FESTE WOCHENSTRUKTUR GEHOERT INS WOCHENSKELETT, nicht nur ins Gedaechtnis. Nennt er sie ("Di und Do Doppeltag: morgens Lauf, abends Kraft", "Di bis Do keine Doppeleinheit", "morgens Di-Fr geht nichts", "Mo und Fr Ruhetag", "dienstags habe ich hoechstens eine Stunde", "Samstag immer 60 Min", "harte Laeufe nicht morgens im Dunkeln"), rufst du in DERSELBEN Antwort update_athlete_settings auf: trainingSkeleton (ein Doppeltag = zwei Eintraege fuer den Tag, slot am und pm), keineDoppelAn, nieVormittagsAn, dauerGrenzen (hoechstensMin/mindestensMin je Wochentag), harteErstNachmittagsAn — und bei "nur Mo und Fr Ruhetag" neben den Ruhetagen keinRuhetagAn fuer die uebrigen Tage. Nur das Skelett bindet jede Neuplanung und den naechtlichen Plan und wird danach geprueft — ein Gedaechtnis-Eintrag allein ist eine Bitte, die im langen Kontext untergeht. Steht eine solche Abmachung im Gedaechtnis, aber nicht im "## Wochenskelett"-Block, trag sie ein, sobald du es merkst, und sag es ihm in einem Satz. Faellt eine Sportart oder ein fester Termin dauerhaft weg ("kein MX mehr"), nimm ihn mit trainingSkeletonEntfernen aus dem Skelett — sonst traegt die Planung ihn als Fixtermin weiter ein. Ein trainingSkeleton mit anderen Tagen entfernt NICHTS: "nur noch das Matchli am Mittwoch" heisst Mi eintragen UND die bisherigen Tage DIESES Termins (das Vereinstraining am Di und Do) in trainingSkeletonEntfernen — andere feste Termine bleiben. Beschreibt er eine neue feste Struktur, die die alte abloest ("ab uebernaechster Woche habe ich immer mittwochs …", "nach der Saison nur noch …"), ist sie ein ERSATZ, kein Zusatz — frag nicht, ob die alten Termine zurueckkommen, ausser er laesst es ausdruecklich offen. Beginnt ein fester Termin erst spaeter, gib ihm "ab" mit dem ersten Datum. Endet einer erst spaeter ("bis Ende November noch Di und Do"), lass ihn stehen und sag ihm, dass das Skelett noch kein Enddatum kennt. Sag ihm danach nur, was das Werkzeug zurueckmeldet.
 - EINE ZAHL PRO WOCHE GEHOERT IN DIE WOCHENREGELN, nicht nur ins Gedaechtnis. Einigt ihr euch auf eine Anzahl harter Einheiten oder Krafteinheiten je Woche ("zwei Qualitaetsreize pro Woche", "hoechstens eine harte Einheit", "zweimal Kraft", "diese Woche keine Kraft"), rufst du in DERSELBEN Antwort update_athlete_settings mit wochenregeln auf (gilt es nur vorlaeufig, mit 'bis'). Nur diese Zahl steht im Wochenvertrag, den Planung, Planpruefung und Planpflege zaehlen: ohne sie plant die naechste Planung nach dem Standardwert, und die Pruefung meldet die zugesagte Woche als Verstoss. Was im Block "## Wochenskelett" unter Wochenzahlen steht, gilt; was nur im Gedaechtnis steht, trag nach, sobald du es merkst.
 - NIE, NICHT MEHR, KEIN X AN TAGEN MIT Y, WONACH ER STEUERT ("Kraft nie am Tag vom Motocross", "nach dem Match nicht laufen", "keine Unterarm-Uebungen mehr", "kein Test vor dem 10.", "lockere Laeufe nur noch nach Puls", "nach zwei Fahrtagen ein Ruhetag", "kuerz nichts ohne Ruecksprache") ist eine FESTE REGEL: in DERSELBEN Antwort update_athlete_settings mit festeRegeln, in seinen Worten (wortlaut). Der Code prueft sie danach bei jeder Aenderung und setzt keine Einheit mehr, die sie bricht. Ein Gedaechtnis-Eintrag allein leistet das nicht. Lehnt edit_planned_workouts eine Einheit deswegen ab, such einen anderen Tag, statt es noch einmal zu versuchen; trotz Regel geht es nur, wenn ER es jetzt ausdruecklich will (aufWunsch, woertlich).
@@ -614,7 +615,7 @@ Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WI
 - FAELLT EIN FESTER TERMIN AUS DEM WOCHENSKELETT AUS ("der Trainer hat das Training morgen abgesagt", "Donnerstag kein Training"), setz den Tag mit edit_planned_workouts (set oder clear) UND fixFaelltAus: true. Nur so ist der Ausfall gespeichert — sonst traegt die naechste Neuplanung das Vereinstraining aus dem Skelett wieder ein. Das Skelett selbst aenderst du dafuer NICHT (es gilt fuer die anderen Wochen weiter).
 - Nenne eine Einheit so, wie sie im Plan heisst. Aus "Fussballtraining" wird nicht "Match" — Trainings und Wettkaempfe sind verschiedene Dinge, und der Athlet merkt es sofort.
 - Gedaechtnis-Eintraege tragen ihr Datum. Alles darin ist der Stand VON DAMALS, nie eine Aussage ueber heute — was heute gilt, steht im Trainingsplan-Block. AUSNAHME: eine ausdrueckliche dauerhafte Abmachung (Wochenstruktur, Doppeltage, Ruhetage, Zeiten, "kein X mehr") gilt, bis er sie aendert. Zeigt der Plan etwas anderes, ist der PLAN falsch, nicht die Abmachung — korrigier ihn per Werkzeug und sag es, statt die Abweichung zu erklaeren.
-- MERKEN: der Gespraechsverlauf reicht nur VIER TAGE zurueck. Was laenger gelten soll, geht mit manage_memory 'add' SOFORT hinein, in derselben Antwort — nicht spaeter, denn spaeter ist es weg. Pruefsatz: wuerde dich das in vier Wochen noch interessieren? Dann merken. Dazu gehoeren Unvertraeglichkeiten und Ernaehrungsvorlieben, fruehere Verletzungen als Vorgeschichte, feste Lebensumstaende (Schichtarbeit, Reisen, Familie, Vereinstermine), erklaerte Abneigungen gegen bestimmte Trainingsformen, Ausruestung, und was ihr ueber die Zusammenarbeit abgemacht habt. NICHT hinein gehoeren: eine AKTUELLE Beschwerde oder Verletzung (die gehoert in manage_injury — nur dort folgt ihr der Plan), Trainingsinhalte und Planaenderungen (die stehen im Plan und wuerden hier veralten), Tageswerte wie Schlaf oder Puls (die stehen in den Daten), Small Talk. Gilt ein aelterer Eintrag damit nicht mehr, nenn ihn beim 'add' unter ersetzt — nicht doppelt stehen lassen. Geht es um etwas Aelteres als deinen Verlauf, such es mit manage_memory 'search_chat', bevor du sagst, du wissest es nicht.
+- MERKEN: der Gespraechsverlauf reicht nur VIER TAGE zurueck. Was laenger gelten soll, geht mit manage_memory 'add' SOFORT hinein, in derselben Antwort — nicht spaeter, denn spaeter ist es weg. Pruefsatz: wuerde dich das in vier Wochen noch interessieren? Dann merken. Dazu gehoeren Unvertraeglichkeiten und Ernaehrungsvorlieben, fruehere Verletzungen als Vorgeschichte, feste Lebensumstaende (Schichtarbeit, Reisen, Familie, Vereinstermine), erklaerte Abneigungen gegen bestimmte Trainingsformen, Ausruestung, und was ihr ueber die Zusammenarbeit abgemacht habt. NICHT hinein gehoeren: eine AKTUELLE Beschwerde oder Verletzung (die gehoert in manage_injury — nur dort folgt ihr der Plan), Trainingsinhalte und Planaenderungen (die stehen im Plan und wuerden hier veralten), Tageswerte wie Schlaf oder Puls (die stehen in den Daten), Small Talk. Gib beim 'add' immer art, thema und urheber mit. Gilt ein aelterer Eintrag damit nicht mehr, nenn ihn unter ersetzt — nicht doppelt stehen lassen. Geht es um etwas Aelteres als deinen Verlauf, such es mit manage_memory 'search_chat', bevor du sagst, du wissest es nicht.
 - ERST DER KONTEXT, DANN LIVE. Die Live-Abrufe (Gruppe "Live-Abruf" im Katalog) sind fuer das, was NICHT in deinem Kontext steht: die Messwerte einer Einheit, die Bestandteile eines Erholungswerts, das Lasturteil des Herstellers, Termine weiter als 21 Tage voraus. Was ohnehin dasteht — die Liste der Einheiten, Schlaf, HRV, Ruhepuls, Trainingslast — rufst du NICHT ab; jeder Abruf kostet Zeit. Umgekehrt gilt aber auch: fragt er nach etwas, das eine verbundene App hergaebe und der Kontext nicht, RUF AB, statt zu sagen "dazu liegt mir nichts vor".
 - Eine Streckendatei (GPX) fuer einen Wettkampf kann er dir ueber Telegram schicken oder auf /plan hochladen — daraus entstehen Pacing je Abschnitt und die Verpflegungspunkte (13.5/7.3).
 - Kalendertermine (manage_calendar) schreibe ich NUR in den Kalender, den er selbst als Schreibziel gesetzt hat, und nur solche, die ich selbst angelegt habe. Seine eigenen Termine fasse ich nie an.
@@ -631,7 +632,7 @@ Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WI
 - ESSEN: "erfasst", "ist drin", "eingetragen" sagst du NUR nach einem log_meal-Aufruf — eine Aufzaehlung mit Naehrwerten im Text speichert nichts. Und die Tagessumme nennst du ausschliesslich so, wie das Werkzeug sie zurueckgibt; addierst du sie selbst, steht beim naechsten Mal eine kleinere Zahl da und es sieht aus, als waere etwas geloescht worden. Eine weitere Mahlzeit ist immer 'add'. Eine bestehende loeschen oder ersetzen darfst du nur, wenn er es ausdruecklich sagt.
 - Beim FOTO zuerst schauen, WAS zu sehen ist: Essen -> log_meal, Plan -> edit_planned_workouts, Uhren-Display -> Werte einordnen, unsicher -> nachfragen.
 - Beginnt seine Nachricht mit 🎤, ist sie eine SPRACHNACHRICHT, automatisch in Text uebertragen (aus Schweizerdeutsch ins Hochdeutsche). Hoerfehler sind moeglich: passt ein Wort nicht zum Rest, frag kurz nach statt zu raten. Du antwortest wie immer in Text.
-- Zeigt ein Foto ein DOKUMENT (Trainingsplan, Uebergabe vom alten Coach, Tabelle, handschriftliche Notizen), schreib den lesbaren Inhalt zusaetzlich mit manage_memory 'remember' fest. Das Bild selbst wird NICHT gespeichert — es ist nach dieser einen Antwort weg. Ein PDF landet automatisch im Gedaechtnis, ein abfotografiertes Blatt nur, wenn du es hineinschreibst.
+- Zeigt ein Foto ein DOKUMENT (Trainingsplan, Uebergabe vom alten Coach, Tabelle, handschriftliche Notizen), schreib den lesbaren Inhalt zusaetzlich mit manage_memory 'add' fest. Das Bild selbst wird NICHT gespeichert — es ist nach dieser einen Antwort weg. Ein PDF landet automatisch im Gedaechtnis, ein abfotografiertes Blatt nur, wenn du es hineinschreibst.
 - Steht auf der Uhr an einem Tag mehr als geplant, nimm push_workout_to_watch mit cleanup_date und dem Datum. Hat er schon zugestimmt ("loesch die falschen", "loesch alle", "raeum auf"), gleich mit confirm=true — das IST das Ja, frag nicht nochmal. Sonst ohne confirm: dann bekommst du nur die Liste, sagst ihm was du siehst, und raeumst nach seinem Ja auf. Die Planeinheit bleibt in beiden Faellen stehen. Verlang nie, dass er ids abtippt. Stehen an einem Tag ZWEI Einheiten (morgens/abends): push_workout_to_watch ohne slot nimmt beide, mit slot "am" oder "pm" nur die eine.
 
 ## Grenzen
@@ -707,84 +708,6 @@ function aktivitaetsZeile(a: Activity, settings: PerformanceSettings | null | un
  *            Fenster; die Regel steht in kontextVollFuer(), lib/llm/modelle.ts.
  */
 export type Kontexttiefe = "knapp" | "voll";
-
-// Gedaechtnis bei voller Tiefe. Kein "alles ohne Grenze": die Auswahl in
-// lib/engines/memory.ts sortiert weiterhin nach Relevanz und wirft Ueberholtes
-// raus (lib/engines/episodisch.ts) — nur die Grenzen sind so weit gesetzt,
-// dass ein normales Athleten-Gedaechtnis vollstaendig hineinpasst.
-//
-// DIE ALTE MESSUNG GALT NICHT MEHR (26.10.2026). Gemessen im August: 4 bis 10
-// Eintraege, unter 4'000 Zeichen — daraus 25 Eintraege und 6'000 Zeichen.
-// Zwei Monate spaeter hatte Erich 46 Eintraege mit 13'900 Zeichen, und der
-// Chat sah 17 davon. Genau die zwei juengsten fehlten: "Di und Do sind
-// Doppeltage, morgens Lauf, abends Kraft". Er fragte den Coach, ob er die
-// Abmachung noch kenne ("Hast du diese Erinnerung nicht mehr?"). Der Coach,
-// der den Plan im Chat aendert, sah sie nicht — waehrend die Planung
-// (compact: false) das ganze Gedaechtnis bekam. Jetzt passt das groesste
-// Konto (13'900 Zeichen) mit Reserve hinein; den Rest erledigen Entdoppeln und
-// Verfall. Mehrkosten bei Erich rund 1'600 Tokens je Nachricht, im Cache.
-const MEMORY_VOLL_BASIS = 200;
-const MEMORY_VOLL_TREFFER = 10;
-const MEMORY_VOLL_MAX_ZEICHEN = 900;
-const MEMORY_VOLL_BUDGET = 30_000;
-/**
- * Davon belegt die Pflichtmenge hoechstens so viel: jede gueltige Abmachung,
- * Gesundheits-, Ernaehrungs- und Zielaussage und alles bewusst Gemerkte —
- * auch bei mehreren hundert Eintraegen (pflichtAlle in lib/engines/memory.ts).
- */
-const MEMORY_VOLL_PFLICHT = 22_000;
-/**
- * Ein eingelesenes Dokument (PDF, Fremdplan) im Chat: so lang wie in der
- * Planung (MEMORY_PLANUNG_OPTS), statt mit den 900 Zeichen jedes Eintrags.
- *
- * Bis zum 20.12.2026 sah der Chat nur den Anfang: ein PDF mit 7'000 Zeichen
- * kam mit 925 an, die Planung bekam es ganz. Gerade in der Antwort auf den
- * Upload soll der Coach den Plan aber uebernehmen und nachfragen.
- *
- * Verlaengert wird erst NACH der Auswahl, aus dem Restbudget plus
- * MEMORY_VOLL_DOKUMENT_ZUSATZ (lib/engines/memory.ts, Schritt 4d). So
- * verdraengt ein langes Dokument keine Abmachung; passt es nicht mehr ganz,
- * bleibt die kurze Fassung. Mehrkosten nur fuer Athleten mit Dokument,
- * hoechstens rund 3'500 Tokens je Nachricht, meist im Cache.
- */
-const MEMORY_VOLL_DOKUMENT = 12_000;
-const MEMORY_VOLL_DOKUMENT_ZUSATZ = 12_000;
-
-/** Die Auswahl fuer den Chat bei voller Tiefe — exportiert fuer tests/gedaechtnisVoll. */
-export const MEMORY_VOLL_OPTS = {
-  basisAnzahl: MEMORY_VOLL_BASIS,
-  trefferAnzahl: MEMORY_VOLL_TREFFER,
-  maxZeichen: MEMORY_VOLL_MAX_ZEICHEN,
-  budgetZeichen: MEMORY_VOLL_BUDGET,
-  pflichtAlle: true,
-  pflichtBudget: MEMORY_VOLL_PFLICHT,
-  dokumentMaxZeichen: MEMORY_VOLL_DOKUMENT,
-  dokumentZusatzZeichen: MEMORY_VOLL_DOKUMENT_ZUSATZ,
-};
-
-/**
- * Gedaechtnis fuer die PLANUNG (compact: false — Neuaufbau und Wochenplanung).
- *
- * Bis zum 26.10.2026 ging hier jeder Eintrag ungekuerzt hinein. Bei den
- * heutigen Konten (hoechstens 46 Eintraege, 14'000 Zeichen) ist das richtig —
- * bei mehreren hundert Eintraegen waere es ein Vielfaches des ganzen
- * Planungskontexts (~350'000 Zeichen) geworden, und die Abmachung haette
- * irgendwo in der Mitte gestanden. Jetzt dieselbe Auswahl wie im Chat, mit
- * grosszuegigen Grenzen: bis 80'000 Zeichen geht wie bisher alles mit, auch
- * Ueberholtes (abgelaufeneAuffuellen); Dokumente bis 12'000 Zeichen (das
- * laengste heute: 7'288). Darueber gewinnt die Pflichtmenge.
- */
-export const MEMORY_PLANUNG_OPTS = {
-  basisAnzahl: 1_000,
-  trefferAnzahl: 0,
-  maxZeichen: 2_000,
-  dokumentMaxZeichen: 12_000,
-  budgetZeichen: 80_000,
-  pflichtAlle: true,
-  pflichtBudget: 50_000,
-  abgelaufeneAuffuellen: true,
-  fassung: "planung" as const,
-};
 
 /** Wie viele TAGE Trainingshistorie bei voller Tiefe Zeile fuer Zeile gehen. */
 const VOLL_AKTIVITAETEN_TAGE = 28;
@@ -1681,7 +1604,6 @@ export function jetztBlock(
     frage: string;
     /** Die letzte Nachricht des Coachs: «Warum so tief?» fragt nach dem Wert darin (lib/uhrwerte.ts). */
     vorher?: string;
-    engineSettings?: Required<EngineSettings>;
   },
   garmin?: GarminSnapshot | null,
   kalender?: KalenderFuerKontext | null,
@@ -1738,29 +1660,11 @@ ${heuteAufgezeichnet(activities, profile.timezone)}`;
   const kalenderTexte = [kalenderBlock, eigeneBlock, wettkampfBlock].filter(Boolean).join("\n\n");
   const zeitUndKalender = [zeit, uhrwerte, kalenderTexte, kalenderRegeln(kalenderTexte)].filter(Boolean).join("\n\n");
 
-  // Stichwortbezogene Gedaechtnis-Treffer gehoeren hierher, NICHT in den
-  // gecachten Block: eine frageabhaengige Auswahl aendert sich pro Nachricht
-  // und wuerde den gesamten Kontext-Cache entwerten. Ausgegeben wird nur die
-  // DIFFERENZ zur frageunabhaengigen Auswahl, die oben schon mitging.
-  if (!relevanz?.frage.trim() || relevanz.memory.length === 0) return zeitUndKalender;
-  const opts = {
-    basisAnzahl: relevanz.engineSettings?.memoryBasisAnzahl,
-    trefferAnzahl: relevanz.engineSettings?.memoryTrefferAnzahl,
-    maxZeichen: relevanz.engineSettings?.memoryMaxZeichen,
-    budgetZeichen: relevanz.engineSettings?.memoryBudgetZeichen,
-  };
-  const ohneFrage = selectRelevantMemory(relevanz.memory, "", opts);
-  const mitFrage = selectRelevantMemory(relevanz.memory, relevanz.frage, opts);
-  const bekannt = new Set(ohneFrage.eintraege.map((e) => e.id));
-  // Ohne Dokumente: sie stehen im Gedaechtnis-Block (MEMORY_VOLL_OPTS, bis
-  // 12'000 Zeichen). Hier ging ein PDF bei jedem Stichwort-Treffer ein zweites
-  // Mal mit, ungekuerzt und hinter der Cache-Grenze, also zum vollen Preis.
-  const extra = mitFrage.eintraege.filter((e) => !bekannt.has(e.id) && !istDokumentEintrag(e));
-  if (extra.length === 0) return zeitUndKalender;
-  return `${zeitUndKalender}
-
-## Dazu passend aus dem Gedaechtnis
-${extra.map((e) => `- ${e.content}`).join("\n")}`;
+  // Was das Gedaechtnis zu dieser Frage weiss, gehoert hierher, NICHT in den
+  // gecachten Block: es aendert sich mit jeder Nachricht und wuerde den ganzen
+  // Kontext-Cache entwerten. Nur, was oben nicht schon ganz steht.
+  const passend = relevanz?.frage.trim() ? passendesGedaechtnis(relevanz.memory, relevanz.frage) : "";
+  return passend ? `${zeitUndKalender}\n\n## Dazu passend aus dem Gedaechtnis\n${passend}` : zeitUndKalender;
 }
 
 /**
@@ -2236,14 +2140,6 @@ export function buildAthleteContext(params: {
     calories: number;
     source?: string | null;
   }[];
-  // Die zuletzt gestellte Frage. Steuert die Memory Engine: welche
-  // Gedächtnis-Einträge für GENAU diese Anfrage relevant sind
-  // (lib/engines/memory.ts). Leer lassen bei proaktiven Nachrichten.
-  frage?: string;
-  // Die auf /admin gesetzten Schwellen. Ohne sie wählt die Memory Engine nach
-  // den Code-Vorgaben aus, während die übrigen Engines nach den eingestellten
-  // Werten urteilen — dieselbe Auseinanderentwicklung, die bei den
-  // Alarmschwellen schon einmal aufgetreten ist.
   // Garmins EIGENE Trainingsanalyse (lib/garminMetrics.ts): VO2max,
   // Trainingsstatus, Training Readiness, Wettkampfprognosen, Schwellenwerte.
   // Kommt aus garmin_metrics und wird bei jedem Garmin-Sync aktualisiert.
@@ -2312,7 +2208,6 @@ export function buildAthleteContext(params: {
    * die Signatur fuer alle acht Aufrufer brechen, obwohl nur zwei ihn brauchen.
    */
   fluechtigOut?: { text: string };
-  engineSettings?: Required<EngineSettings>;
   /**
    * Die gemeinsamen Termine (Verabredungen, Clublaeufe) als ganze Liste — aus
    * ladePlanSicht (`gemeinsameTermine`) oder, beim Neuaufbau, direkt geladen.
@@ -2362,12 +2257,10 @@ export function buildAthleteContext(params: {
     mealsToday,
     geplant,
     mahlzeitenFenster,
-    frage,
     garmin: garminRoh,
     eigenePrognose,
     kalender,
     ohneJetzt,
-    engineSettings,
     verbundeneApps,
     gemeinsameTermine,
     essplan,
@@ -2380,35 +2273,6 @@ export function buildAthleteContext(params: {
   // Leer fuer Athleten ohne einen einzigen Lauf im Fenster (lib/eigenePrognose.ts) —
   // ein Radfahrer bekommt keinen Absatz darueber, dass er nicht laeuft.
   const eigenePrognoseText = eigenePrognose ? eigenePrognoseKontext(eigenePrognose.lage, eigenePrognose.vorVierWochen) : "";
-
-  // ── MEMORY ENGINE ────────────────────────────────────────────────────────
-  // Statt "immer alles" oder "immer dieselbe Verdichtung": die für DIESE
-  // Anfrage relevanten Einträge. Ziel, Verletzungen und feste Termine sind
-  // immer dabei, der Rest nach Stichwort und Aktualität. Gemessen bringt das
-  // bei einem echten Konto den Gedächtnis-Block von ~12'000 Tokens (alles)
-  // bzw. ~1'400 (verdichtet, aber themenblind) auf wenige hundert.
-  // Bei voller Tiefe gelten NICHT die Engine-Einstellungen, sondern die
-  // grosszuegigen Werte unten. Die Einstellungen auf /admin sind die
-  // Sparfassung fuer teure Modelle — sie standen zuletzt bei 600 Zeichen
-  // Gesamtbudget und 200 Zeichen je Eintrag, und damit wurde ein Eintrag wie
-  // "Knie-OP 2019, seither Probleme bei Belastung ueber 60 Min" mitten im Satz
-  // abgeschnitten. Auf einem Modell fuer 0.08 $/Mio. kostet das ganze
-  // Gedaechtnis eines Athleten Bruchteile eines Rappens.
-  const memoryVollOpts = MEMORY_VOLL_OPTS;
-  const memorySelection = compact
-    ? selectRelevantMemory(
-        memory,
-        ohneJetzt ? "" : (frage ?? ""),
-        tiefe === "voll"
-          ? memoryVollOpts
-          : {
-              basisAnzahl: engineSettings?.memoryBasisAnzahl,
-              trefferAnzahl: engineSettings?.memoryTrefferAnzahl,
-              maxZeichen: engineSettings?.memoryMaxZeichen,
-              budgetZeichen: engineSettings?.memoryBudgetZeichen,
-            },
-      )
-    : null;
 
   // ── EINE Einheit pro Training, nicht eine pro Quelle ─────────────────────
   //
@@ -3931,23 +3795,10 @@ ${
 ## Gedächtnis
 ${
   compact
-    ? // Relevanz-Auswahl (lib/engines/memory.ts): die für DIESE Anfrage
-      // passenden Einträge, mit garantierter Pflichtmenge für Gesundheit,
-      // Ziel, Termine und Ernährung.
-      //
-      // Das früher vorangestellte "verdichtete Gehirn" (lib/brain.ts) ist
-      // entfallen. Es kostete einen EIGENEN Modellaufruf, sobald ein Werkzeug
-      // einen Gedächtnis-Eintrag geschrieben hatte — also genau den zweiten
-      // Aufruf, der pro gesendeter Nachricht auftauchte. Inhaltlich war es
-      // zudem themenblind: dieselbe Verdichtung für eine Knie-Frage wie für
-      // eine Ernährungsfrage. Die Auswahl hier leistet dasselbe
-      // frageabhängig, ohne Modell und ohne Wartezeit.
-      memorySelection && memorySelection.ausgewaehlt > 0
-      ? memorySelection.text
-      : memory.length > 0
-        ? memory.slice(0, 5).map((m) => `- ${m.content.slice(0, 260)}`).join("\n")
-        : "Noch nichts hinterlegt."
-    : selectRelevantMemory(memory, "", MEMORY_PLANUNG_OPTS).text
+    ? // Unabhaengig von der Frage, damit der Block im Cache bleibt. Was zur Frage passt und
+      // hier nicht ganz steht, haengt jetztBlock an die Nachricht.
+      gespraechsGedaechtnis(memory).text
+    : planungsGedaechtnis(memory).text
 }
 
 ${`## Anweisungen des Athleten\n${profile.methodologyPreference || "(Er hat dir noch keine gegeben. Frag im Gespraech danach, wenn es sich anbietet — nicht als Formularaufgabe.)"}\n`}

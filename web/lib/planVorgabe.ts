@@ -53,6 +53,8 @@ const MIT_NAMEN = /(?<![A-Za-zÄÖÜäöüß])[Mm]it\s+[A-ZÄÖÜ][a-zäöüß]+
 const COACH_FRAGT = /mit\s+\S+(?:\s+\S+){0,3}\s+(?:abgesprochen|abgestimmt|abgekl(?:ä|ae)rt|gekl(?:ä|ae)rt|besprochen)|r(?:ü|ue)cksprache|wei(?:ss|ß)\s+\S+(?:\s+\S+)?\s+(?:davon|bescheid)/i;
 /** «Der Plan vom Trainer ist ok» meint den Plan. */
 const PLAN_VOM_TRAINER = /plan\w*\s+(?:(?:vom|von|des|meine[sr]|deine[sr])\s+)(?:(?:mein|dein|unser)\w*\s+|de[rm]\s+)?trainer(?:in|s)?(?![a-zäöüß])/gi;
+/** Kommt sein Trainer in diesem Text vor? */
+export const nenntTrainer = (text: string): boolean => new RegExp(TRAINER, "i").test(text);
 const klaertTrainer = (text: string) => MIT_TRAINER.test(text.replace(PLAN_VOM_TRAINER, "Plan")) || MIT_NAMEN.test(text);
 const fragtNachTrainer = (satz: string) => satz.includes("?") && !/(?<![a-zäöüß])wie\s/i.test(satz) && (COACH_FRAGT.test(satz) || klaertTrainer(satz));
 

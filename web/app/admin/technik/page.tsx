@@ -55,7 +55,7 @@ import { syncStateFuer, tresorUebersicht } from "@/lib/healthkit/tresor";
 import { getSyncAppSpur } from "@/lib/healthkit/verarbeite";
 import { hkTyp } from "@/lib/healthkit/typen";
 import { entscheideTageslage, entscheideNachTraining } from "@/lib/engines/decision";
-import { selectRelevantMemory } from "@/lib/engines/memory";
+import { gespraechsGedaechtnis, passendesGedaechtnis } from "@/lib/engines/gedaechtnisGespraech";
 import { schnellAntwort } from "@/lib/engines/quickReply";
 import { pruefeAufwachen } from "@/lib/engines/wake";
 import {
@@ -628,12 +628,9 @@ export default async function AdminTechnikPage({
     cfg,
   );
 
-  const memory = selectRelevantMemory(state.memory, frage ?? "", {
-    basisAnzahl: cfg.memoryBasisAnzahl,
-    trefferAnzahl: cfg.memoryTrefferAnzahl,
-    maxZeichen: cfg.memoryMaxZeichen,
-    budgetZeichen: cfg.memoryBudgetZeichen,
-  });
+  // Dieselben zwei Teile wie im Chat: was immer dabei ist, und was zur Frage dazukommt.
+  const memory = gespraechsGedaechtnis(state.memory);
+  const memoryZurFrage = passendesGedaechtnis(state.memory, frage ?? "");
 
   // Was würde die letzte Einheit auslösen? Zeigt die Regel in Aktion.
   const letzte = state.activities[0];
@@ -1168,7 +1165,7 @@ export default async function AdminTechnikPage({
         </p>
       </Karte>
 
-      <Karte titel="Memory Engine" unter="Welche Erinnerungen bei einer Anfrage tatsächlich mitgehen." offen={!!frage}>
+      <Karte titel="Gedächtnis im Gespräch" unter="Was bei jeder Nachricht dabei ist, und was zu einer Frage dazukommt. Ziel: zusammen unter 5'000 Zeichen, ohne ein frisch hochgeladenes Dokument." offen={!!frage}>
         <form method="get" className="mb-3 flex gap-2">
           <input type="hidden" name="u" value={gewaehlt.userId} />
           <input
@@ -1181,17 +1178,16 @@ export default async function AdminTechnikPage({
             Auswahl prüfen
           </button>
         </form>
-        <Zeile k="Ausgewählt" v={`${memory.ausgewaehlt} von ${memory.gesamt}`} />
+        <Zeile k="Immer dabei" v={`${memory.ausgewaehlt} von ${memory.gesamt}, ${memory.text.length} Zeichen`} />
+        <Zeile k="Zur Testfrage dazu" v={frage ? `${memoryZurFrage.length} Zeichen` : "keine Frage"} />
+        <Zeile k="Gilt nicht mehr (zu Ende, zu alt)" v={`${memory.abgelaufen}`} />
         <Zeile k="Als Wiederholung weggelassen" v={`${memory.entdoppelt}`} />
-        <Zeile k="Grösse" v={`${memory.text.length} Zeichen (~${Math.round(memory.text.length / 3.6)} Tokens)`} />
-        <Zeile
-          k="Ohne Auswahl wären es"
-          v={`${state.memory.reduce((s, m) => s + m.content.length, 0)} Zeichen (~${Math.round(state.memory.reduce((s, m) => s + m.content.length, 0) / 3.6)} Tokens)`}
-        />
+        <Zeile k="Alles zusammen wären" v={`${state.memory.reduce((s, m) => s + m.content.length, 0)} Zeichen`} />
         <details className="mt-2">
           <summary className="cursor-pointer text-[12.5px] text-brand">Ausgewählte Einträge ansehen</summary>
           <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-[10px] bg-surface-2 p-3 font-[family-name:var(--font-mono)] text-[12px] leading-relaxed text-ink">
             {memory.text}
+            {memoryZurFrage ? `\n\nZur Frage dazu:\n${memoryZurFrage}` : ""}
           </pre>
         </details>
       </Karte>

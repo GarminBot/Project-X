@@ -535,7 +535,7 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
       // Eigener Fang: scheitert nur der Eintrag, sind die Schwellen trotzdem
       // gespeichert — die Antwort darf dann nicht "nicht gespeichert" sagen.
       try {
-        await addMemoryEntry(userId, `Anpassung der Leistungsschwellen${nicht}: ${reasoning}`, "chat");
+        await addMemoryEntry(userId, `Anpassung der Leistungsschwellen${nicht}: ${reasoning}`, "chat", undefined, { art: "verlauf", urheber: "coach" });
       } catch (err) {
         console.error(`executePerformanceTool: Gedaechtnis-Eintrag fehlgeschlagen für User ${userId}:`, err);
       }

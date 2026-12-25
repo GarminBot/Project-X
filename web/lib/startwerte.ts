@@ -281,6 +281,33 @@ export const STARTWERTE = {
     /** Fuer «zwei Tage in Folge» zaehlen heute und die zwei Tage davor (eine Luecke ist erlaubt). */
     signalGiltTage: 2,
   },
+  /** Was der Coach sich merkt, und wie viel davon bei jeder Nachricht dabei ist (lib/engines/gedaechtnisStruktur.ts, memory.ts, R-131) */
+  gedaechtnis: {
+    /** Ein offener Pruefpunkt verfaellt nach vier Wochen (R-130). */
+    pruefpunktTage: 4 * 7,
+    /** Was einmal war, steht so lange im Gespraech, danach kommt es nur noch auf Nachfrage. */
+    verlaufTage: 14,
+    /**
+     * Zeichen im Gespraech, ohne ein frisches Dokument: der feste Teil und was zur Frage passt.
+     * Der Auftrag verlangt zusammen unter 5'000 (vorher bis 30'000).
+     */
+    grundZeichen: 4_000,
+    frageZeichen: 900,
+    /** Davon fuer die Stichworte dessen, was gilt und nicht hineinpasst. */
+    verzeichnisZeichen: 600,
+    /** Aerztliches, Gesundheit und Abmachungen bleiben, auch wenn der feste Teil voll ist. Erst hier ist Schluss. */
+    garantiertZeichen: 8_000,
+    /** So lang steht ein einzelner Eintrag hoechstens da, und so lang sein Kern, wenn nicht alles hineinpasst. */
+    eintragZeichen: 900,
+    kernZeichen: 240,
+    /** Was seither umgestellt wurde, haengt so lang an der aelteren Notiz. */
+    nachtragZeichen: 140,
+    /** Ein eingelesenes Dokument steht so viele Tage ganz im Gespraech (alle zusammen bis zur zweiten Zahl), danach nur sein Anfang. */
+    dokumentFrischTage: 3,
+    dokumentVollZeichen: 12_000,
+    dokumenteZeichen: 24_000,
+    dokumentKurzZeichen: 200,
+  },
   /** Eine Auswertung pro Einheit (lib/auswertungReif.ts). */
   auswertung: {
     /** Sind mehrere Quellen verbunden, wartet die Auswertung, bis so lange nichts mehr kam. */

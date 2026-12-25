@@ -748,7 +748,7 @@ export type SettingsToolInput = {
 export async function executeSettingsTool(userId: string, input: SettingsToolInput): Promise<string> {
   const reasoning = input.reasoning?.trim();
   if (reasoning) {
-    await addMemoryEntry(userId, `Einstellungsänderung: ${reasoning}`, "chat");
+    await addMemoryEntry(userId, `Einstellungsänderung: ${reasoning}`, "chat", undefined, { art: "verlauf", urheber: "coach" });
   }
 
   const changed: string[] = [];

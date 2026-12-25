@@ -24,9 +24,11 @@
 import type { SkelettMakroWoche, SkelettRegel } from "@/db/schema";
 import type { MemoryEntry } from "../repo";
 import { istZyklusMemo } from "../zyklusMemo";
-import { ERSETZBARE_QUELLEN, ersetztAm, findeDaten, giltBis, pruefeEpisodisch } from "./episodisch";
+import { ERSETZBARE_QUELLEN, findeDaten, giltBis } from "./episodisch";
+import { artZumSpeichern, istErsetzt, standVon, themaSchluessel, themaText, type GedaechtnisFelder } from "./gedaechtnisStruktur";
 import { gehtVollstaendigAufIn, istDokumentEintrag, unterscheidendeWoerter } from "./memory";
 import { stehtAlsRegel, stehtImMakroplan } from "./regelErkennung";
+import { flach, gemeinsameThemen, themen } from "./themen";
 
 export type MerkNachricht = { role: string; content: string; createdAt: Date };
 
@@ -51,67 +53,6 @@ const TAG_MS = 86_400_000;
 
 // ── TEXT VERGLEICHEN ─────────────────────────────────────────────────────────
 
-function flach(s: string): string {
-  return s
-    .toLowerCase()
-    .replace(/ä/g, "ae")
-    .replace(/ö/g, "oe")
-    .replace(/ü/g, "ue")
-    .replace(/ß/g, "ss")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
-
-/** Woerter, die in fast jedem Trainingssatz stehen: sie machen zwei Eintraege nicht verwandt. */
-const ALLERWELT = new Set(
-  (
-    "aber alle allem alles auch beim bitte coach dann dass dein deine dem den der des die dies diese dieser dieses doch " +
-    "durch eine einem einen einer eines einheit einheiten etwas fuer ganz gibt gilt haben heute immer jede jeden jeder " +
-    "jetzt kann kein keine keinen mehr mein meine mich mir nach nicht noch nur oder ohne plan planen schon seine sich sind " +
-    "soll sollen statt tag tage tagen training trainings trainiert ueber unter viel wenn werden will wird wieder woche " +
-    "wochen wuenscht zwischen absprache abmachung dauerhaft athlet athleten bleibt bleiben stand macht machen geht vom von " +
-    "also bald dafuer damit dazu denn dort drei ende erst etwa euch fall falls fast fuenf gern gerne gleich gross habe hast hier ihre " +
-    "ihrem ihren ihrer kurz lang lange laut mach mache mehrere meinst moechte muss neue neuen oben passt sehr sein seinen seit sollte " +
-    "sowie sowieso trotz unten vier vorher wann ware waere war waren warum weil weiter weniger wie wird wollte zudem zwei"
-  ).split(" "),
-);
-
-/** Verschiedene Woerter fuer dasselbe: ein Eintrag sagt "Motocross", der Athlet "mx". */
-const GLEICH: [RegExp, string][] = [
-  [/^(?:mx|motocross|motos?|moto|fahrtage?n?|motorrad)$/, "mx"],
-  [/^(?:kraft|krafttraining|krafteinheit(?:en)?|gym|athletik|gewichte)$/, "kraft"],
-  [/^(?:lauf|laufen|laeufe|laufe|joggen|jogging|longrun|laufeinheit(?:en)?)$/, "lauf"],
-  [/^(?:rad|velo|radfahren|rolle|bike|ausfahrt|ausfahrten|radeinheit(?:en)?)$/, "rad"],
-  [/^(?:schwimm\w*|pool|hallenbad)$/, "schwimmen"],
-  [/^(?:mo|montag\w*)$/, "montag"],
-  [/^(?:di|dienstag\w*)$/, "dienstag"],
-  [/^(?:mi|mittwoch\w*)$/, "mittwoch"],
-  [/^(?:do|donnerstag\w*)$/, "donnerstag"],
-  [/^(?:fr|freitag\w*)$/, "freitag"],
-  [/^(?:sa|samstag\w*)$/, "samstag"],
-  [/^(?:so|sonntag\w*)$/, "sonntag"],
-  [/^(?:unterarm\w*|griff\w*|armpump)$/, "unterarm"],
-  [/^(?:wdh|wiederholung\w*|reps?)$/, "wiederholung"],
-];
-
-/** Die Themenwoerter eines Satzes, auf eine gemeinsame Form gebracht. */
-export function themen(text: string): Set<string> {
-  const raus = new Set<string>();
-  for (const w of flach(text).split(" ")) {
-    const gleich = GLEICH.find(([r]) => r.test(w));
-    if (gleich) raus.add(gleich[1]);
-    // Der Wortstamm: "Intervalle" und "Intervallen" sind dasselbe Thema.
-    else if (w.length >= 4 && !/^\d/.test(w) && !ALLERWELT.has(w)) raus.add(w.slice(0, 7));
-  }
-  return raus;
-}
-
-/** Wie viele Themen zwei Saetze teilen. */
-export function gemeinsameThemen(a: string, b: string): number {
-  const mengeB = themen(b);
-  return [...themen(a)].filter((w) => mengeB.has(w)).length;
-}
-
 /**
  * Aeltere Eintraege zum selben Thema — damit das Werkzeug nachfragt, statt Widersprueche
  * nebeneinander stehen zu lassen. Nur ein Hinweis ans Modell: ob der alte wirklich nicht
@@ -120,7 +61,7 @@ export function gemeinsameThemen(a: string, b: string): number {
 export function aehnlicheEintraege(neu: string, alle: MemoryEntry[], hoechstens = 4, jetzt = Date.now()): MemoryEntry[] {
   const n = themen(neu).size;
   return alle
-    .filter((e) => !istDokumentEintrag(e) && !pruefeEpisodisch(e.content, e.source, e.createdAt, jetzt).abgelaufen)
+    .filter((e) => !istDokumentEintrag(e) && !standVon(e, jetzt).abgelaufen)
     .map((e) => ({ e, g: gemeinsameThemen(neu, e.content) }))
     // Zwei gemeinsame Themen — oder das einzige, von dem der neue Satz handelt.
     .filter((x) => x.g >= 2 || (x.g === 1 && n === 1))
@@ -172,6 +113,8 @@ JEDER EINTRAG
 - zitat: ein wörtliches Stück aus der NEU-Nachricht des Athleten, unverändert abgeschrieben, auch mit Tippfehlern.
 - coach_zitat: nur wenn der Athlet bloss zustimmt («passt», «ja»): ein wörtliches Stück aus der Nachricht des Coachs direkt davor, der er zustimmt. Sonst null.
 - gilt_bis: der letzte Tag (JJJJ-MM-TT), wenn die Abmachung ein Ende hat. Sonst null.
+- art: «abmachung» (so wird trainiert, geplant oder geschrieben), «angabe» (eine Tatsache über ihn: Unverträglichkeit, Beruf, Vorliebe, frühere Verletzung) oder «ausruestung» (was er hat oder nicht hat, und wo).
+- thema: wovon der Satz handelt, 2 bis 4 Wörter, so genau, dass dazu nur EIN Stand gelten kann («Ruhetag Freitag», «Gels im Rennen»), nie bloss «Kraft» oder «Ernährung».
 - ueberholt: die Einträge, die mit diesem Satz NICHT MEHR GELTEN, weil er ihnen widerspricht: Nummer, und in stueck das wörtliche Stück aus dem alten Eintrag, das jetzt falsch ist, und in widerspruch, warum nicht beide zugleich befolgt werden können. Können sie es, gehört er nicht hierher, auch bei gleichem Thema: zwei Regeln fürs Kürzen gelten nebeneinander. Eine befristete Ausnahme überholt keine dauerhafte Regel.
 
 nur_ueberholt: Geh zum Schluss die gespeicherten Einträge durch. Verbietet oder verlangt einer etwas, das der Athlet in einer NEU-Nachricht anders macht oder anders will, gilt er nicht mehr (Eintrag «nie am Dienstag», und er trainiert jetzt dienstags). Mit dem falschen stueck aus dem alten Eintrag und dem wörtlichen zitat des Athleten, das ihm widerspricht. Im Zweifel weglassen.
@@ -185,6 +128,8 @@ const EINTRAG_SCHEMA = {
     zitat: { type: "string" },
     coach_zitat: { type: ["string", "null"] },
     gilt_bis: { type: ["string", "null"], description: "JJJJ-MM-TT oder null" },
+    art: { type: "string", enum: ["abmachung", "angabe", "ausruestung"] },
+    thema: { type: "string" },
     ueberholt: {
       type: "array",
       items: {
@@ -195,7 +140,7 @@ const EINTRAG_SCHEMA = {
       },
     },
   },
-  required: ["merksatz", "zitat", "coach_zitat", "gilt_bis", "ueberholt"],
+  required: ["merksatz", "zitat", "coach_zitat", "gilt_bis", "art", "thema", "ueberholt"],
   additionalProperties: false,
 } as const;
 
@@ -261,12 +206,12 @@ export function zeitText(d: Date, zone = "Europe/Zurich"): string {
 
 /** Die gueltigen Eintraege mit ihren Nummern — an EINER Stelle, damit Anfrage und Pruefung dieselben meinen. */
 function nummeriert(k: MerkKontext): { nr: string; e: MemoryEntry }[] {
-  return k.eintraege.filter((e) => !ersetztAm(e.content)).map((e, i) => ({ nr: `E${i + 1}`, e }));
+  return k.eintraege.filter((e) => !istErsetzt(e)).map((e, i) => ({ nr: `E${i + 1}`, e }));
 }
 
 export function merkAnfrage(k: MerkKontext): string {
   const eintraege = nummeriert(k)
-    .map(({ nr, e }) => `${nr} [${e.source}, ${e.createdAt.toISOString().slice(0, 10)}] ${kurz(e.content.replace(/\s+/g, " "), istDokumentEintrag(e) ? 200 : 400)}`)
+    .map(({ nr, e }) => `${nr} [${[e.source, e.createdAt.toISOString().slice(0, 10), e.thema].filter(Boolean).join(", ")}] ${kurz(e.content.replace(/\s+/g, " "), istDokumentEintrag(e) ? 200 : 400)}`)
     .join("\n");
   const zeilen: string[] = [];
   let zeichen = 0;
@@ -292,7 +237,7 @@ export function merkAnfrage(k: MerkKontext): string {
 
 // ── WAS DER CODE GELTEN LAESST ───────────────────────────────────────────────
 
-export type MerkNeu = { text: string; gesagtAm: Date; ueberholt: string[] };
+export type MerkNeu = { text: string; gesagtAm: Date; ueberholt: string[] } & Pick<GedaechtnisFelder, "art" | "urheber" | "thema" | "gueltigBis">;
 export type MerkErgebnis = {
   neu: MerkNeu[];
   /** Eintraege, die ohne Nachfolger aus diesem Lauf ueberholt sind. */
@@ -490,7 +435,7 @@ export function pruefeMerkAntwort(roh: unknown, k: MerkKontext): MerkErgebnis {
       if (!e || ids.includes(e.id)) continue;
       if (e.createdAt > gesagtAm) continue; // der Eintrag ist juenger als die Aussage
       if (!stehtIn(stueck, e.content) || gemeinsameThemen(neuerText, stueck) < 1) continue;
-      if (befristet && giltBis(e.content) == null) continue;
+      if (befristet && !e.gueltigBis && giltBis(e.content) == null) continue;
       if (!ERSETZBARE_QUELLEN.includes(e.source)) {
         aus.gemeldet.push(e.id);
         continue;
@@ -498,6 +443,20 @@ export function pruefeMerkAntwort(roh: unknown, k: MerkKontext): MerkErgebnis {
       ids.push(e.id);
     }
     return ids.slice(0, 4);
+  };
+
+  /**
+   * Das Thema, wenn dazu nichts anderes gilt. Gleiches Thema allein ersetzt hier NICHT, anders als im
+   * Gespraech: dort liest der Coach den ersetzten Satz in der Antwort und kann es richten, hier
+   * saehe es niemand. Nennt das Modell zu «Doppeltage» keinen Widerspruch, gelten beide, und das
+   * Thema bleibt beim aelteren.
+   */
+  const freiesThema = (roh: unknown, ueberholt: readonly string[]): string | null => {
+    const thema = themaText(roh);
+    const schluessel = themaSchluessel(thema);
+    if (!schluessel) return thema;
+    const vergeben = [...k.eintraege.filter((e) => !ueberholt.includes(e.id) && !standVon(e, heute).abgelaufen), ...aus.neu].some((e) => themaSchluessel(e.thema) === schluessel);
+    return vergeben ? null : thema;
   };
 
   for (const x of liste(r.eintraege)) {
@@ -613,7 +572,7 @@ export function pruefeMerkAntwort(roh: unknown, k: MerkKontext): MerkErgebnis {
     }
     // Und geht der Satz in einem gueltigen Eintrag auf, steht er schon da.
     const worte = unterscheidendeWoerter(satz);
-    const schonDa = [...k.eintraege.filter((e) => !ersetztAm(e.content)).map((e) => e.content), ...aus.neu.map((n) => n.text)];
+    const schonDa = [...k.eintraege.filter((e) => !istErsetzt(e)).map((e) => e.content), ...aus.neu.map((n) => n.text)];
     if (schonDa.some((t) => gehtVollstaendigAufIn(worte, unterscheidendeWoerter(t)))) {
       weg("steht schon da");
       continue;
@@ -643,7 +602,17 @@ export function pruefeMerkAntwort(roh: unknown, k: MerkKontext): MerkErgebnis {
       "." +
       (bis && giltBis(satz) == null ? ` Gilt bis ${deTag(bis)}.` : "") +
       (wortlaut.length <= 160 && flach(wortlaut).split(" ").length >= 3 && !satz.includes(wortlaut) && flach(wortlaut) !== f ? ` Wörtlich: «${wortlaut}»` : "");
-    aus.neu.push({ text, gesagtAm: fund.m.createdAt, ueberholt: ersetzbar(liste(o.ueberholt), satz, fund.m.createdAt, bis != null) });
+    const ueberholt = ersetzbar(liste(o.ueberholt), satz, fund.m.createdAt, bis != null);
+    aus.neu.push({
+      text,
+      gesagtAm: fund.m.createdAt,
+      ueberholt,
+      art: artZumSpeichern(o.art, satz),
+      // Sein Satz, wenn er ihn gesagt hat. Zugestimmt hat er dem Vorschlag des Coachs.
+      urheber: bestaetigt ? "coach" : "athlet",
+      thema: freiesThema(o.thema, ueberholt),
+      gueltigBis: bis,
+    });
   }
 
   for (const x of liste(r.nur_ueberholt)) {

@@ -27,6 +27,7 @@ import { sql } from "drizzle-orm";
 // holt den Typ) bleibt gpx.ts abhaengigkeitsfrei; umgekehrt waere es das nicht.
 import type { Streckenprofil } from "@/lib/gpx";
 import type { Route } from "@/lib/route";
+import type { GedaechtnisArt, GedaechtnisUrheber } from "@/lib/engines/gedaechtnisStruktur";
 
 /**
  * Wer der Athlet ist — aber NICHT, wie er sich ausweist.
@@ -3014,11 +3015,6 @@ export type EngineSettings = {
   // ── Aufwach-Erkennung (lib/engines/wake.ts) ──────────────────────────────
   wakeGeduldStunden?: number;
   wakeStabilMinuten?: number;
-  // ── Memory Engine ────────────────────────────────────────────────────────
-  memoryBasisAnzahl?: number;
-  memoryTrefferAnzahl?: number;
-  memoryMaxZeichen?: number;
-  memoryBudgetZeichen?: number;
   ernaehrungKalorienAnteil?: number;
   ernaehrungKohlenhydratAnteil?: number;
   /** 0 = nach jeder Einheit eine Rückmeldung, 1 = nur bei Auffälligkeit (5.12). */
@@ -3740,7 +3736,45 @@ export const memoryEntries = pgTable("memory_entries", {
   content: text("content").notNull(),
   source: text("source").notNull().default("manual"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("memory_entries_user_created_idx").on(t.userId, t.createdAt)]);
+  // ── WAS FUER EIN EINTRAG (lib/engines/gedaechtnisStruktur.ts, R-131, 25.12.2026) ──
+  // Alles leer heisst: von frueher. Dann leitet das Modul Art und Urheber aus Quelle und
+  // Wortlaut ab und schreibt nichts zurueck: Abgeleitetes ist keine Angabe.
+  art: text("art").$type<GedaechtnisArt>(),
+  urheber: text("urheber").$type<GedaechtnisUrheber>(),
+  /** Wovon er handelt («Doppeltage»). Zu einem Thema gilt nur ein Stand. */
+  thema: text("thema"),
+  /** Der letzte Tag, an dem er gilt (YYYY-MM-DD). */
+  gueltigBis: text("gueltig_bis"),
+  /** Seit wann ein neuerer an seiner Stelle gilt (YYYY-MM-DD), und welcher. */
+  ersetztAm: text("ersetzt_am"),
+  ersetztDurch: uuid("ersetzt_durch").references((): AnyPgColumn => memoryEntries.id, { onDelete: "set null" }),
+}, (t) => [
+  index("memory_entries_user_created_idx").on(t.userId, t.createdAt),
+  index("memory_entries_ersetzt_durch_idx").on(t.ersetztDurch).where(sql`${t.ersetztDurch} is not null`),
+]);
+
+/**
+ * Messreihen, die health_metrics nicht kennt (Magermasse, Bauchumfang): eine Zahl je Groesse und
+ * Tag. Bis Dezember 2026 standen sie als Text im Gedaechtnis und gingen in jede Nachricht mit
+ * (lib/messreihen.ts, R-131).
+ */
+export const messwerte = pgTable(
+  "messwerte",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** YYYY-MM-DD, wie in health_metrics. */
+    datum: text("datum").notNull(),
+    groesse: text("groesse").notNull(),
+    wert: doublePrecision("wert").notNull(),
+    einheit: text("einheit").notNull().default(""),
+    quelle: text("quelle").notNull().default("gespraech"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("messwerte_user_groesse_datum").on(t.userId, t.groesse, t.datum)],
+);
 
 // role: "user" | "assistant"
 export const coachMessages = pgTable("coach_messages", {

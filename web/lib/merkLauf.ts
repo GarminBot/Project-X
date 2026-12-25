@@ -80,8 +80,8 @@ export async function uebernimmMerkErgebnis(userId: string, e: MerkErgebnis, heu
   for (const n of e.neu) {
     // Ein Abbruch zwischen den beiden Schritten laesst zwei Eintraege stehen. Andersherum
     // waere der alte ueberholt und der neue nirgends: genau das Vergessen, um das es geht.
-    const id = await addMemoryEntry(userId, n.text, MERK_SOURCE, n.gesagtAm);
-    if (id) ersetzt += (await markiereErsetzt(userId, n.ueberholt.filter((x) => x !== id), heuteIso)).length;
+    const id = await addMemoryEntry(userId, n.text, MERK_SOURCE, n.gesagtAm, n);
+    if (id) ersetzt += (await markiereErsetzt(userId, n.ueberholt.filter((x) => x !== id), heuteIso, id)).length;
   }
   ersetzt += (await markiereErsetzt(userId, e.ueberholt, heuteIso)).length;
   return { neu: e.neu.length + e.dokumente.length, ersetzt };

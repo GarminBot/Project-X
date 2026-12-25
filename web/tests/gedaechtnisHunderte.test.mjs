@@ -22,8 +22,9 @@ for (const zeile of ENV.split(String.fromCharCode(10))) {
 }
 const LOKAL = /@(localhost|127\.0\.0\.1)/.test(process.env.DATABASE_URL ?? "");
 
-const { selectRelevantMemory } = await import("../lib/engines/memory.ts");
-const { MEMORY_VOLL_OPTS, MEMORY_PLANUNG_OPTS } = await import("../lib/coach.ts");
+const { planungsGedaechtnis, PLANUNG } = await import("../lib/engines/memory.ts");
+const { gespraechsGedaechtnis } = await import("../lib/engines/gedaechtnisGespraech.ts");
+const { STARTWERTE } = await import("../lib/startwerte.ts");
 
 const TAG = 86_400_000;
 const jetzt = Math.floor(Date.now() / TAG) * TAG;
@@ -59,17 +60,29 @@ function konto() {
   return memory;
 }
 
-test("Chat bei voller Tiefe: bei 367 Eintraegen sind alle Abmachungen und Gesundheitsfakten dabei, das Budget haelt", () => {
-  const sel = selectRelevantMemory(konto(), "", MEMORY_VOLL_OPTS);
+test("Chat: bei 367 Eintraegen sind alle Abmachungen und Gesundheitsfakten dabei, und es bleibt unter 5'000 Zeichen", () => {
+  const sel = gespraechsGedaechtnis(konto());
   for (const id of ALT) assert.ok(sel.eintraege.some((e) => e.id === id), `${id} fehlt`);
+  for (const satz of ["Di und Do sind Doppeleinheiten", "Mo und Fr Ruhetag", "am Mittwoch hoechstens eine Einheit", "Samstag ist der Longrun-Tag", "kein MX mehr", "keine Spruenge", "Knie-Operation 2019"]) {
+    assert.ok(sel.text.includes(satz), `«${satz}» steht nicht da`);
+  }
   assert.ok(sel.ausgewaehlt < sel.gesamt, "nicht einfach alles");
-  assert.ok(sel.zeichen <= MEMORY_VOLL_OPTS.budgetZeichen + 2 * MEMORY_VOLL_OPTS.maxZeichen, `${sel.zeichen} Zeichen`);
+  assert.ok(sel.text.length < 5_000, `${sel.text.length} Zeichen`);
+});
+
+test("Chat: hundert Abmachungen gehen ueber das Ziel hinaus, aber nicht ohne Grenze, und der Rest ist gezaehlt", () => {
+  const memory = Array.from({ length: 100 }, (_, i) => ({ id: `a${i}`, source: "coach-memo", createdAt: vor(i), art: "abmachung", urheber: "athlet", content: `Abmachung ${eigen(i, 0)} ${eigen(i, 1)}: am Dienstag ${eigen(i, 2)} vor der Arbeit und nie danach.` }));
+  const sel = gespraechsGedaechtnis(memory);
+  const G = STARTWERTE.gedaechtnis;
+  assert.ok(sel.text.length > G.grundZeichen, "Abmachungen faellt nichts wegen des Ziels weg");
+  assert.ok(sel.text.length < G.garantiertZeichen + G.verzeichnisZeichen + 600, `${sel.text.length} Zeichen`);
+  assert.equal(sel.ausgewaehlt + Number(/hier nur als Stichwort \((\d+);/.exec(sel.text)?.[1]), 100);
 });
 
 test("Planung: bei 367 Eintraegen ein Budget statt alles — und die Abmachungen zuerst", () => {
-  const sel = selectRelevantMemory(konto(), "", MEMORY_PLANUNG_OPTS);
+  const sel = planungsGedaechtnis(konto());
   for (const id of ALT) assert.ok(sel.eintraege.some((e) => e.id === id), `${id} fehlt`);
-  assert.ok(sel.zeichen <= MEMORY_PLANUNG_OPTS.budgetZeichen, `${sel.zeichen} Zeichen`);
+  assert.ok(sel.zeichen <= PLANUNG.budgetZeichen, `${sel.zeichen} Zeichen`);
   assert.ok(sel.ausgewaehlt < sel.gesamt);
   assert.match(sel.text, /Eintraege — die uebrigen sind Wiederholungen, ueberholt oder passten nicht mehr ins Budget/);
   assert.match(sel.text, /- \[coach-memo, \d{4}-\d{2}-\d{2}\] Feste Doppeltage-Abmachung/, "Etikett Quelle und Datum");
@@ -81,7 +94,7 @@ test("Planung: ein normales Konto bekommt weiter ALLES, auch Ueberholtes und Dok
     { id: "b", source: "chat", createdAt: vor(20), content: "Erich ist vom 03.10. bis 10.10.2026 in Ferien in Bodrum." }, // ueberholt
     { id: "c", source: "pdf:plan.pdf", createdAt: vor(30), content: `plan.pdf:\n${"Woche 1: drei Laeufe, ein Longrun. ".repeat(200)}Ende des Dokuments: Taper ab Woche 12.` }, // ~7'000 Zeichen
   ];
-  const sel = selectRelevantMemory(memory, "", MEMORY_PLANUNG_OPTS);
+  const sel = planungsGedaechtnis(memory);
   assert.deepEqual(sel.eintraege.map((e) => e.id).sort(), ["a", "b", "c"]);
   assert.ok(sel.text.includes("Ende des Dokuments: Taper ab Woche 12."), "das Dokument ist ungekuerzt");
 });
@@ -110,6 +123,6 @@ test("Verdrahtung: der Planungskontext (compact: false) nimmt die Auswahl mit Bu
   const i = coach.indexOf("## Gedächtnis\n${");
   assert.ok(i > 0, "der Gedaechtnis-Block ist weg");
   const block = coach.slice(i, coach.indexOf("\n}\n", i));
-  assert.match(block, /: selectRelevantMemory\(memory, "", MEMORY_PLANUNG_OPTS\)\.text/);
+  assert.match(block, /gespraechsGedaechtnis\(memory\)\.text\n\s*: planungsGedaechtnis\(memory\)\.text/);
   assert.doesNotMatch(block, /memory\.map\(\(m\) => `- \[\$\{m\.source\}\] \$\{m\.content\}`\)/);
 });

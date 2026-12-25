@@ -125,11 +125,6 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
       currentPhase: s.currentPhase,
     };
     const adherence = s.adherence;
-    // Die vier Gedaechtnis-Regler von /admin. Weiter oben wird cfg nur INNERHALB
-    // der Alarm-Ermittlung geladen; hier steht es ausserhalb, und ohne
-    // Durchreichen griffen die Funktionsvorgaben aus lib/engines/memory.ts
-    // statt der Einstellung.
-    const cfg = s.settings;
 
     // Kontext-Paritaet mit Morgengruss und Post-Workout: Garmin-Kennzahlen,
     // heutige Mahlzeiten (aus dem bereits geladenen Zustand), Wetter und
@@ -210,7 +205,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
               mealsToday: s.mealsToday,
               geplant: s.geplant,
               mahlzeitenFenster: s.mahlzeitenFenster,
-              compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg,
+              compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp",
             })}\n</athlete_context>\n\n` +
             (verlaufBlock ? `${verlaufBlock}\n\n` : "") +
             (fadenBlock ? `${fadenBlock}\n\n` : "") +
