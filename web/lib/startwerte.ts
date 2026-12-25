@@ -184,6 +184,27 @@ export const STARTWERTE = {
     pulsVon: 40,
     pulsBis: 220,
   },
+  /** Traegt der Puls einer Einheit ohne Brustgurt ein Urteil (lib/pulsPruefung.ts, R-130)? */
+  pulsPruefung: {
+    /** So viele Runden mit Puls braucht es … */
+    mindestRunden: 4,
+    /** … von mindestens dieser Laenge … */
+    mindestSekunden: 60,
+    /** … die zusammen so viel der Einheit abdecken. */
+    deckungProzent: 75,
+    /** Am Anfang steigt der Puls ohnehin. Danach ist ein Sprung um so viele Schlaege … */
+    einlaufSekunden: 300,
+    sprungSchlaege: 20,
+    /** … zwischen zwei Runden mit gleichem Tempo oder gleicher Leistung ein Messfehler. */
+    gleichesTempoProzent: 7,
+    gleicheWattProzent: 10,
+    /** Liegt der Puls so nahe an der Schrittfrequenz, zaehlt die Uhr wohl Schritte … */
+    schrittAbstand: 4,
+    /** … wenn das in mehr als diesem Teil der Runden so ist. */
+    schrittRundenProzent: 33,
+    /** Fehlt die Schrittfrequenz, laesst sich das erst ab diesem Puls nicht mehr ausschliessen. */
+    schrittbereichAb: 150,
+  },
   /** Der Langzeitwert fuer Ruhepuls und HRV (lib/langzeitBasis.ts, R-129), der zweite Bezug neben der Norm der letzten Wochen. */
   langzeitBasis: {
     /** Verglichen wird der Schnitt so vieler Tage … */

@@ -318,8 +318,8 @@ export function werteDerEinheit(m: FitNachrichten, typ: string): Partial<GarminA
   if (vo2.length > 0) erg.vo2max = runde(vo2[vo2.length - 1], 1);
   const phasen = phasenAus(m);
   if (phasen.length > 0) erg.phasen = phasen;
-  const sensoren = sensorenAus(m);
-  if (sensoren.length > 0) erg.sensoren = sensoren;
+  // Auch die leere Liste ist eine Auskunft: es war kein Gurt verbunden (lib/pulsPruefung.ts).
+  if (m.deviceInfoMesgs?.length) erg.sensoren = sensorenAus(m);
   return erg;
 }
 

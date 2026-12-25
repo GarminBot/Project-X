@@ -78,6 +78,9 @@ function einheiten({ drift = 0, von = shiftIsoDate(FENSTER.von, -56) } = {}) {
       leistungsZonen: null,
       pulsZonen: null,
       runden,
+      // Mit Brustgurt: ohne geprueften Puls traegt weder Trend noch Entkopplung (R-130).
+      sensoren: ["Pulssensor"],
+      garminDetail: { sensoren: ["Pulssensor"] },
     });
     i++;
   }

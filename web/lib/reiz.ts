@@ -190,6 +190,9 @@ export type ReizDatenZeile = {
   pulsZonen: GarminZonenMinuten[] | null;
   /** Die Runden selbst — nur fuer lange Einheiten (Entkopplung, lib/fundament.ts). */
   runden: GarminRunde[] | null;
+  /** Wie der Puls dieser Runden gemessen ist (lib/pulsPruefung.ts). */
+  sensoren?: string[] | null;
+  trittfrequenz?: number | null;
   /** Quelle und Start der Zeile — nur fuer die Entdopplung (entdoppleReizZeilen). */
   source?: string;
   startedAt?: string | null;
@@ -266,7 +269,11 @@ function fuehreReizZeilenZusammen(g: readonly ReizDatenZeile[]): ReizDatenZeile 
   base.pulsRunden = beste(g.map((z) => z.pulsRunden), (p) => p.gedecktSek);
   base.leistungsZonen = beste(g.map((z) => (z.leistungsZonen?.length ? z.leistungsZonen : null)), zonenMinuten);
   base.pulsZonen = beste(g.map((z) => (z.pulsZonen?.length ? z.pulsZonen : null)), zonenMinuten);
-  base.runden = beste(g.map((z) => (z.runden?.length ? z.runden : null)), (r) => r.length);
+  const mitRunden = beste(g.map((z) => (z.runden?.length ? z : null)), (z) => z.runden!.length);
+  base.runden = mitRunden?.runden ?? null;
+  // Der Sensor gehoert zu der Aufzeichnung, von der die Runden kommen.
+  base.sensoren = mitRunden?.sensoren ?? null;
+  base.trittfrequenz = mitRunden?.trittfrequenz ?? null;
   return base;
 }
 

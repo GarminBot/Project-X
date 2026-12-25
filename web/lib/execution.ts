@@ -21,7 +21,8 @@
 
 import type { GarminActivityDetail, PerformanceSettings } from "@/db/schema";
 import { frequenzName } from "./einheitDetail";
-import { schwellenleistungFuer } from "./sportreihe";
+import { kadenzGesamt, pulsStand, type PulsStand } from "./pulsPruefung";
+import { disziplinDerEinheit, schwellenleistungFuer } from "./sportreihe";
 import { classifySport, type SportBucket } from "./trainingLoad";
 import { tageNachBelastenderAbfahrt } from "./gelaendeRegeln";
 import { temperaturDerEinheit } from "./wetterPlausibel";
@@ -66,6 +67,8 @@ export function zuHuegeligFuerTempo(hoehenmeter: number | null | undefined, dist
 }
 
 export type ExecutionEingabe = {
+  /** Fuer «seit wann traegt er einen Gurt» (lib/pulsPruefung.ts). */
+  date?: string;
   type: string;
   durationMin: number;
   distanceKm: number;
@@ -95,6 +98,11 @@ export type ExecutionKennzahlen = {
   efBasis: "watt" | "tempo" | null;
   /** Aerobe Drift innerhalb der Einheit, in Prozent. */
   decouplingPct: number | null;
+  /**
+   * Warum Effizienz und Drift fehlen, obwohl Puls und Tempo (oder Watt) da sind: der Puls ist nicht
+   * geprueft (lib/pulsPruefung.ts, R-130). null, wenn er ein Urteil traegt oder gar keiner da ist.
+   */
+  pulsZweifel: PulsStand | null;
   /** Fertige Einordnung fuer den Kontext. Leer, wenn nichts zu sagen ist. */
   hinweise: string[];
 };
@@ -178,18 +186,6 @@ const KADENZ_ZIEL = {
   lauf: { min: 170, label: "170-180 Schritte/min" },
 };
 
-/**
- * Manche Geraete melden Schritte PRO FUSS statt gesamt.
- *
- * OPERATIONALISIERUNG, im Dokument nicht geregelt: unter 120 kann es kein
- * Gesamtwert sein (das waere langsamer als Gehen), ueber 120 kein Wert pro
- * Fuss (das waere ueber 240 gesamt). Die beiden Bereiche ueberlappen bei
- * keinem realen Laeufer.
- */
-function kadenzGesamt(wert: number): number {
-  return wert < 120 ? wert * 2 : wert;
-}
-
 export function berechneExecution(
   a: ExecutionEingabe,
   settings: PerformanceSettings | null,
@@ -222,18 +218,24 @@ export function berechneExecution(
       efBasis = "tempo";
     }
   }
+  // R-130: ein ungepruefter Puls traegt weder Effizienz noch Drift.
+  const puls = efBasis != null ? pulsStand(a, settings) : null;
+  const pulsZweifel = puls?.grund ? puls : null;
+  if (pulsZweifel) efficiencyFactor = null;
 
   // R-80: am Berg sagt die Drift aus Pace und Puls nichts ueber die Form. Liegt
   // der Anstieg in der zweiten Haelfte, "driftet" jede Einheit.
   const hoehe = a.hoehenmeter ?? a.garminDetail?.hoehenmeter ?? null;
   const gelaende = zuHuegeligFuerTempo(hoehe, a.distanceKm);
-  const decouplingPct = gelaende ? null : berechneDecoupling(a.garminDetail);
+  const drift = pulsZweifel ? null : berechneDecoupling(a.garminDetail);
+  const decouplingPct = gelaende ? null : drift;
 
+  // Der Athlet liest sie in der Karte der Einheit (components/ActivitiesPanel.tsx): mit Umlauten, ohne Regelnummern.
   const hinweise: string[] = [];
-  if (gelaende && berechneDecoupling(a.garminDetail) != null) {
+  if (gelaende && drift != null) {
     const q = Math.round(hmProKm(hoehe, a.distanceKm) ?? 0);
     hinweise.push(
-      `Aerobe Drift bei ${q} Hm/km nicht bewertet — im Gelaende sagt Tempo je Herzschlag nichts ueber die Form.`,
+      `Aerobe Drift bei ${q} Hm/km nicht bewertet — im Gelände sagt Tempo je Herzschlag nichts über die Form.`,
     );
   }
   if (variabilityIndex != null) {
@@ -246,11 +248,11 @@ export function berechneExecution(
       hinweise.push(
         `Leistung sehr unruhig (VI ${variabilityIndex.toFixed(2)})` +
           (hoehe != null && hoehe > 300
-            ? ` — bei ${hoehe} Hoehenmetern aber plausibel, das ist kein Ausfuehrungsfehler.`
-            : " — nur zusammen mit steigendem Puls oder RPE ein Warnsignal, der einzelne Wattstoss am Berg nicht."),
+            ? ` — bei ${hoehe} Höhenmetern aber plausibel, das ist kein Ausführungsfehler.`
+            : " — nur zusammen mit steigendem Puls oder hoher Anstrengung ein Warnsignal, der einzelne Wattstoss am Berg nicht."),
       );
     } else if (variabilityIndex > VI_NORMAL_MAX) {
-      hinweise.push(`Leistung leicht wellig (VI ${variabilityIndex.toFixed(2)}), fuer welliges Gelaende normal.`);
+      hinweise.push(`Leistung leicht wellig (VI ${variabilityIndex.toFixed(2)}), für welliges Gelände normal.`);
     }
   }
   if (decouplingPct != null && decouplingPct > DECOUPLING_SCHWELLE_PCT) {
@@ -258,17 +260,17 @@ export function berechneExecution(
     // Ursache» fuer einen Lauf bei 1 °C (lib/wetterPlausibel.ts).
     const wetter = temperaturDerEinheit(a);
     hinweise.push(
-      `Aerobe Drift ${decouplingPct.toFixed(1)} % (zweite Haelfte langsamer bei gleichem Puls)` +
-        (wetter != null && wetter >= 24 ? ` — bei ${wetter} Grad die wahrscheinlichste Ursache.` : " — meist Hitze, Fluessigkeit oder Ermuedung."),
+      `Aerobe Drift ${decouplingPct.toFixed(1)} % (zweite Hälfte langsamer bei gleichem Puls)` +
+        (wetter != null && wetter >= 24 ? ` — bei ${wetter} Grad die wahrscheinlichste Ursache.` : " — meist Hitze, Flüssigkeit oder Ermüdung."),
     );
   } else if (decouplingPct != null && decouplingPct <= DECOUPLING_SCHWELLE_PCT && a.durationMin >= 75) {
     // Eine lange Einheit OHNE Drift ist die eigentliche gute Nachricht — laut
     // 5.7 genau das Qualitaetsziel fuer Grundlageneinheiten vor einem
     // Langstreckenwettkampf.
-    hinweise.push(`Aerob stabil ueber die ganze Einheit (Drift ${decouplingPct.toFixed(1)} %).`);
+    hinweise.push(`Aerob stabil über die ganze Einheit (Drift ${decouplingPct.toFixed(1)} %).`);
   }
   if (intensityFactor != null && intensityFactor >= 0.85) {
-    hinweise.push(`Intensitaet ${(intensityFactor * 100).toFixed(0)} % der Schwellenleistung — das war eine harte Einheit.`);
+    hinweise.push(`Intensität ${(intensityFactor * 100).toFixed(0)} % der Schwellenleistung — das war eine harte Einheit.`);
   }
 
   // ── 2.1: Kadenz, aber NUR bei einer belegt lockeren Einheit ─────────────
@@ -293,14 +295,41 @@ export function berechneExecution(
       if (wert < ziel.min) {
         hinweise.push(
           `${frequenzName(a.type)} ${wert}/min bei lockerer Einheit — unter dem Zielband ${ziel.label} ` +
-            `(2.1: niedrige Kadenz verlagert die Belastung auf die Muskulatur).`,
+            `(niedrige Kadenz verlagert die Belastung auf die Muskulatur).`,
         );
       }
     }
   }
 
-  return { intensityFactor, variabilityIndex, efficiencyFactor, efBasis, decouplingPct, hinweise };
+  return { intensityFactor, variabilityIndex, efficiencyFactor, efBasis, decouplingPct, pulsZweifel, hinweise };
 }
+
+/** Die Eintraege, ueber die ein Vergleich etwas sagt: EINE Sportart, EINE Basis, nur lockere, aelteste zuerst. */
+export function efVergleichsreihe<T extends EfTrendEintrag>(einheiten: readonly T[], bevorzugt?: SportBucket): T[] {
+  const brauchbar = einheiten
+    .filter((e) => e.efficiencyFactor != null && e.efBasis != null && e.lockereEinheit)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  // Sportart zuerst: die bevorzugte, wenn sie ueberhaupt Einheiten hat, sonst
+  // die mit den meisten brauchbaren Einheiten. Nie zwei zusammen.
+  const proSport = new Map<SportBucket, number>();
+  for (const e of brauchbar) proSport.set(e.sport, (proSport.get(e.sport) ?? 0) + 1);
+  const haeufigste = [...proSport.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const sport = bevorzugt && proSport.has(bevorzugt) ? bevorzugt : haeufigste;
+  const eine = brauchbar.filter((e) => e.sport === sport);
+  // Die haeufigere Basis gewinnt; die andere faellt raus statt umgerechnet zu
+  // werden (es gibt keine sinnvolle Umrechnung).
+  const basis = eine.filter((e) => e.efBasis === "watt").length >= eine.length / 2 ? "watt" : "tempo";
+  return eine.filter((e) => e.efBasis === basis);
+}
+
+/** Was der Trend von einer Einheit braucht. */
+export type EfTrendEintrag = {
+  date: string;
+  sport: SportBucket;
+  efficiencyFactor: number | null;
+  efBasis: ExecutionKennzahlen["efBasis"];
+  lockereEinheit: boolean;
+};
 
 /**
  * Der EF-TREND ueber mehrere Wochen — laut 5.7 die eigentliche Aussage.
@@ -322,13 +351,7 @@ export function berechneExecution(
  *     der nur die Verteilung der Trainingsarten abbildet.
  */
 export function efTrend(
-  einheiten: {
-    date: string;
-    sport: SportBucket;
-    efficiencyFactor: number | null;
-    efBasis: ExecutionKennzahlen["efBasis"];
-    lockereEinheit: boolean;
-  }[],
+  einheiten: readonly EfTrendEintrag[],
   bevorzugt?: SportBucket,
 ): {
   richtung: "steigend" | "stabil" | "fallend";
@@ -352,28 +375,10 @@ export function efTrend(
   vonDatum: string;
   bisDatum: string;
 } | null {
-  const alleBrauchbar = einheiten
-    .filter((e) => e.efficiencyFactor != null && e.efBasis != null && e.lockereEinheit)
-    .sort((a, b) => a.date.localeCompare(b.date));
-  if (alleBrauchbar.length < 6) return null;
-
-  // Sportart zuerst: die bevorzugte, wenn sie ueberhaupt Einheiten hat, sonst
-  // die mit den meisten brauchbaren Einheiten. Nie zwei zusammen.
-  const proSport = new Map<SportBucket, number>();
-  for (const e of alleBrauchbar) proSport.set(e.sport, (proSport.get(e.sport) ?? 0) + 1);
-  const sport: SportBucket =
-    bevorzugt && (proSport.get(bevorzugt) ?? 0) > 0
-      ? bevorzugt
-      : [...proSport.entries()].sort((a, b) => b[1] - a[1])[0][0];
-  const brauchbar = alleBrauchbar.filter((e) => e.sport === sport);
-  if (brauchbar.length < 6) return null;
-
-  // Die haeufigere Basis gewinnt; die andere faellt raus statt umgerechnet zu
-  // werden (es gibt keine sinnvolle Umrechnung).
-  const wattAnzahl = brauchbar.filter((e) => e.efBasis === "watt").length;
-  const basis: "watt" | "tempo" = wattAnzahl >= brauchbar.length / 2 ? "watt" : "tempo";
-  const reihe = brauchbar.filter((e) => e.efBasis === basis);
+  const reihe = efVergleichsreihe(einheiten, bevorzugt);
   if (reihe.length < 6) return null;
+  const { sport } = reihe[0];
+  const basis = reihe[0].efBasis as "watt" | "tempo";
 
   const mitte = Math.floor(reihe.length / 2);
   const mittel = (rs: typeof reihe) => rs.reduce((s, e) => s + (e.efficiencyFactor as number), 0) / rs.length;
@@ -424,9 +429,11 @@ export function istLockereEinheit(a: Pick<EfAktivitaet, "title" | "garminDetail"
 }
 
 /** Ein Eintrag der Reihe — efTrend liest davon nur die ersten fuenf Felder. */
-export type EfReiheEintrag = Parameters<typeof efTrend>[0][number] & {
-  /** Warum der EF fehlt, obwohl er rechenbar waere (R-80, R-74c). */
-  ausgeschlossen?: "gelaende" | "nachAbfahrt";
+export type EfReiheEintrag = EfTrendEintrag & {
+  /** Warum der EF fehlt, obwohl er rechenbar waere (R-80, R-74c, R-130). */
+  ausgeschlossen?: "gelaende" | "nachAbfahrt" | "puls" | "sportart";
+  /** Niemand hat gesagt, ob er einen Gurt traegt (lib/pulsPruefung.ts). */
+  gurtUnbekannt?: boolean;
 };
 
 /**
@@ -440,12 +447,20 @@ export type EfReiheEintrag = Parameters<typeof efTrend>[0][number] & {
  */
 export function renderEfOhneTrend(t: ReturnType<typeof efTrend>, reihe: readonly EfReiheEintrag[]): string {
   if (t) return "";
-  const locker = reihe.filter((e) => e.lockereEinheit && e.efBasis != null && (e.efficiencyFactor != null || e.ausgeschlossen));
+  const locker = reihe.filter((e) => e.lockereEinheit && e.efBasis != null && e.ausgeschlossen !== "sportart" && (e.efficiencyFactor != null || e.ausgeschlossen));
   const gelaende = locker.filter((e) => e.ausgeschlossen === "gelaende").length;
-  if (locker.length < 6 || gelaende === 0) return "";
+  const puls = locker.filter((e) => e.ausgeschlossen === "puls");
+  if (locker.length < 6 || gelaende + puls.length === 0) return "";
+  if (gelaende >= puls.length) {
+    return (
+      `Oekonomie-Trend: keiner — zu wenig flache lockere Laeufe (${gelaende} von ${locker.length} ab ${FLACH_BIS_HM_PRO_KM} Hm/km). ` +
+      `Am Berg sagt Tempo je Herzschlag nichts ueber die Form (19.12, R-80); rechne keinen eigenen Trend aus huegeligen Einheiten.`
+    );
+  }
   return (
-    `Oekonomie-Trend: keiner — zu wenig flache lockere Laeufe (${gelaende} von ${locker.length} ab ${FLACH_BIS_HM_PRO_KM} Hm/km). ` +
-    `Am Berg sagt Tempo je Herzschlag nichts ueber die Form (19.12, R-80); rechne keinen eigenen Trend aus huegeligen Einheiten.`
+    `Oekonomie-Trend: keiner — bei ${puls.length} von ${locker.length} lockeren Einheiten ist der Puls nicht geprueft (kein Brustgurt, und die Runden sichern ihn nicht ab). ` +
+    `Rechne keinen eigenen Trend daraus und sprich es nur an, wenn er danach fragt.` +
+    (puls.some((e) => e.gurtUnbekannt) ? ` Dann frag, ob er einen Brustgurt traegt, und halt die Antwort fest (update_performance_settings, pulsmessung).` : "")
   );
 }
 
@@ -461,7 +476,10 @@ export function renderEfOhneTrend(t: ReturnType<typeof efTrend>, reihe: readonly
  * Eine huegelige Einheit auf Tempo-Basis bekommt hier keinen EF; efTrend
  * laesst sie dann aus, statt sie mit den flachen zu mitteln. Dasselbe gilt fuer
  * die Tage in `ohneTage` (19.7, R-74c: 1-3 Tage nach einer muskulaer
- * belastenden Abfahrt ist das Laufen messbar teurer, Chen et al. 2007).
+ * belastenden Abfahrt ist das Laufen messbar teurer, Chen et al. 2007), fuer
+ * einen ungeprueften Puls (R-130) und fuer alles, was weder Laufen, Rad,
+ * Schwimmen noch Langlauf ist: Wandern, Padel und Motocross in einem Topf
+ * ergaben bei einem Konto «Oekonomie −53 %» (gemessen 24.12.2026).
  */
 export function efReihe(
   einheiten: readonly EfAktivitaet[],
@@ -478,6 +496,7 @@ export function efReihe(
   return einheiten.map((a) => {
     const k = berechneExecution(
       {
+        date: a.date,
         type: a.type,
         durationMin: a.durationMin,
         distanceKm: a.distanceKm,
@@ -491,14 +510,24 @@ export function efReihe(
     );
     const gelaende =
       k.efBasis === "tempo" && zuHuegeligFuerTempo(a.elevationGainM ?? a.garminDetail?.hoehenmeter ?? null, a.distanceKm);
-    const nachAbfahrt = ohneTage.has(a.date);
+    const ausgeschlossen =
+      classifySport(a.type) === "other" && disziplinDerEinheit(a) !== "ski"
+        ? ("sportart" as const)
+        : gelaende
+          ? ("gelaende" as const)
+          : ohneTage.has(a.date)
+            ? ("nachAbfahrt" as const)
+            : k.pulsZweifel
+              ? ("puls" as const)
+              : undefined;
     return {
       date: a.date,
       sport: classifySport(a.type),
-      efficiencyFactor: gelaende || nachAbfahrt ? null : k.efficiencyFactor,
+      efficiencyFactor: ausgeschlossen ? null : k.efficiencyFactor,
       efBasis: k.efBasis,
       lockereEinheit: istLockereEinheit(a),
-      ausgeschlossen: gelaende ? ("gelaende" as const) : nachAbfahrt ? ("nachAbfahrt" as const) : undefined,
+      ausgeschlossen,
+      gurtUnbekannt: k.pulsZweifel?.gurtUnbekannt,
     };
   });
 }
@@ -717,7 +746,7 @@ export function autonomBefundNachEinheit(p: {
   if (huegelig(p.einheit)) return null;
   const efVon = (a: AutonomEinheit) =>
     berechneExecution(
-      { type: a.type, durationMin: a.durationMin, distanceKm: a.distanceKm, avgHr: a.avgHr, avgWatts: null, normalizedWatts: null, garminDetail: null },
+      { date: a.date, type: a.type, durationMin: a.durationMin, distanceKm: a.distanceKm, avgHr: a.avgHr, avgWatts: null, normalizedWatts: null, garminDetail: a.garminDetail ?? null },
       p.settings,
     );
   const heute = efVon(p.einheit);

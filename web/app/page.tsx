@@ -38,6 +38,7 @@ import { laufendeMassnahme } from "@/lib/massnahmeHorizont";
 import { dauerText } from "@/lib/zeitformat";
 import { getWeather } from "@/lib/weather";
 import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
+import { ohnePulsRunden } from "@/lib/pulsPruefung";
 import { resolveSourceOrder } from "@/lib/sourcePriority";
 import { LAST_ZEILEN, activityLoad, computeAcwr, computeLoadSeries } from "@/lib/trainingLoad";
 import { acwrTragfaehigAus } from "@/lib/injuryKriterien";
@@ -1290,7 +1291,7 @@ export default async function Dashboard({
         <WochenvergleichZeile vergleich={vergleich} nennung={ausGarminDaten(quellenSeit(shiftIsoDate(todayIso, -13)))} />
         <div className="border-t border-hairline pt-4">
           <ActivitiesPanel
-            activities={activities}
+            activities={activities.map(ohnePulsRunden)}
             last7Dates={[]}
             performanceSettings={profile.performanceSettings}
             nurListe

@@ -63,6 +63,8 @@ const lauf = (i, huegelig) => ({
   avgHr: 150,
   avgPaceMinPerKm: huegelig ? 7.2 : 6.0,
   elevationGainM: huegelig ? 300 : 40,
+  // Mit Brustgurt: ohne geprueften Puls gibt es keinen Trend (R-130, tests/pulsPruefung.test.mjs).
+  garminDetail: { sensoren: ["Pulssensor"] },
   source: "Garmin",
 });
 

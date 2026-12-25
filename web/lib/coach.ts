@@ -21,12 +21,14 @@ import {
   berechneExecution,
   efReihe,
   efTrend,
+  efVergleichsreihe,
   erkenneFlaschenhals,
   renderEfOhneTrend,
   renderEfTrend,
   stagniertTrotzAdhaerenz,
   vo2Trend,
 } from "./execution";
+import { pulsmessungZeile } from "./pulsPruefung";
 import { pruefeEisen } from "./eisen";
 import { hatAufzeichnung } from "./einheitDetail";
 import { brauchtOhneSoll, werteKurz } from "./einheitWerte";
@@ -937,6 +939,7 @@ export function zonenZeile(activities: Activity[], settings?: PerformanceSetting
   const ausfuehrung = neueste
     ? berechneExecution(
         {
+          date: neueste.date,
           type: neueste.type,
           durationMin: neueste.durationMin,
           distanceKm: neueste.distanceKm,
@@ -947,8 +950,12 @@ export function zonenZeile(activities: Activity[], settings?: PerformanceSetting
           hoehenmeter: neueste.elevationGainM,
         },
         settings ?? null,
-      ).hinweise
-    : [];
+      )
+    : null;
+  // R-130: sonst rechnet das Modell Drift und «zu hoch» selbst aus den Runden darueber.
+  const pulsHinweis = ausfuehrung?.pulsZweifel
+    ? `Puls der neuesten Einheit nicht geprueft: ${ausfuehrung.pulsZweifel.grund}. Effizienz und Drift fehlen deshalb: rechne sie nicht selbst aus und nenn diesen Puls nicht zu hoch. Die Messung sprichst du nur an, wenn er danach fragt.`
+    : "";
 
   // Der EF-Trend ist die LONGITUDINALE Aussage (5.7): steigende aerobe
   // Oekonomie zwischen zwei Tests. Nur lockere, flache Einheiten (efReihe,
@@ -957,7 +964,7 @@ export function zonenZeile(activities: Activity[], settings?: PerformanceSetting
   const efLage = efTrend(efEintraege, hauptSport);
   const trend = renderEfTrend(efLage) || renderEfOhneTrend(efLage, efEintraege);
 
-  const zeilen = [zeile, urteil, werte, rundenZeile, ...ausfuehrung, trend].filter(Boolean);
+  const zeilen = [zeile, urteil, werte, rundenZeile, ...(ausfuehrung?.hinweise ?? []), pulsHinweis, trend].filter(Boolean);
   return zeilen.length ? `\n${zeilen.join("\n")}` : "";
 }
 
@@ -3359,7 +3366,8 @@ export function buildAthleteContext(params: {
   // aerobe Oekonomie-Trend (5.7) ist hier der KPI: er misst genau das, was
   // sich bei funktionierendem Training verbessern sollte, und er liegt
   // zwischen den formalen Tests vor.
-  const oekonomie = efTrend(efReihe(einheiten, schwellen), hauptSportBucket(profile.sport, profile.secondarySports));
+  const efEintraege = efReihe(einheiten, schwellen);
+  const oekonomie = efTrend(efEintraege, hauptSportBucket(profile.sport, profile.secondarySports));
   const bewertet = (adherence ?? []).filter((a) => a.outcome !== "ruhetag");
   const erledigt = bewertet.filter((a) => a.outcome === "gemacht" || a.outcome === "erledigt").length;
 
@@ -3673,12 +3681,9 @@ export function buildAthleteContext(params: {
         .reverse()
         .map((h) => h.sleepHours)
         .filter((v): v is number => typeof v === "number"),
-      // Cardio: die Oekonomie der Support-Einheiten (5.7).
-      cardio: einheiten
-        .filter((a) => !istMxEinheit(a.type, a.title) && a.avgHr && a.distanceKm > 0 && a.durationMin > 0)
-        .slice(0, 12)
-        .reverse()
-        .map((a) => a.distanceKm / a.durationMin / a.avgHr!),
+      // Cardio: die Oekonomie der Support-Einheiten (5.7), aus derselben Reihe wie der Trend. Vorher
+      // standen hier Laufen und Rad gemischt, das Tempo je Herzschlag ist dort nicht vergleichbar.
+      cardio: efVergleichsreihe(efEintraege).slice(-12).map((e) => e.efficiencyFactor as number),
       // Kraft: Athletikeinheiten je Woche (8). Selbst gezaehlt statt ueber
       // wochenSummen — die kennt nur Minuten und Einheiten insgesamt, und
       // 'mehr Stunden' ist bei Athletik nicht 'mehr Kraft'.
@@ -4063,7 +4068,7 @@ ${
       schwellen?.thresholdPaceMinPerKm && `Schwellenpace ${formatPace(schwellen.thresholdPaceMinPerKm)}${protokoll("thresholdPaceMinPerKm")}`,
       schwellen?.strydCpWatts && `Stryd CP ${schwellen.strydCpWatts}W`,
     ];
-    return [...(radZuerst ? [...rad, ...lauf] : [...lauf, ...rad]), schwellen?.preferPowerTargets && "bevorzugt Watt-Ziele auf der Uhr"]
+    return [...(radZuerst ? [...rad, ...lauf] : [...lauf, ...rad]), schwellen?.preferPowerTargets && "bevorzugt Watt-Ziele auf der Uhr", pulsmessungZeile(schwellen)]
       .filter(Boolean)
       .join(" · ");
   })() || "Keine gesetzt — bei Bedarf danach fragen oder aus den Daten ableiten."

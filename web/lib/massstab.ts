@@ -80,14 +80,16 @@ export type Massstab = {
 /**
  * Woran die Einheit gemessen wird. `festgelegt`: die feste Regel des Athleten fuer diese Einheit
  * (lib/festeRegelnPruefung.ts vorgabeRegelFuer). `zweifel`: warum die Schwelle hinter der Vorgabe
- * nicht sicher ist (lib/messbar.ts) — dann ist kein Lauf «zu hart».
+ * nicht sicher ist (lib/messbar.ts) — dann ist kein Lauf «zu hart». `pulsZweifel`: warum der Puls
+ * dieser Einheit nicht geprueft ist (lib/pulsPruefung.ts, R-130) — dann gibt es keinen Verstoss
+ * gegen eine Pulsgrenze.
  *
  * `keinTadel` und `kadenzFehlt` prueft lib/engines/tadel.ts am fertigen Text.
  */
 export function massstab(
   plan: MassstabZeile | null | undefined,
   g: Gemessen,
-  o: { festgelegt?: VorgabeGroesse | null; zweifel?: string | null } = {},
+  o: { festgelegt?: VorgabeGroesse | null; zweifel?: string | null; pulsZweifel?: string | null } = {},
 ): Massstab {
   const out: string[] = [];
   const kadenzFehlt = !(g.kadenz && g.kadenz > 0);
@@ -118,10 +120,12 @@ export function massstab(
     return fertig(`vorgegeben war ${name}, und davon ist nichts aufgezeichnet.`);
   }
   const kontrolle = f.kontrolle.length > 0 ? ` ${[...new Set(f.kontrolle.map((k) => GROESSE_NAME[k.groesse]))].join(" und ")} (${f.kontrolle.map((k) => k.roh).join(", ")}) ist nur Kontrolle, nie ein Tadel.` : "";
+  const ungeprueft = groesse === "puls" && o.pulsZweifel ? `Der Puls dieser Einheit ist nicht geprüft: ${o.pulsZweifel}. Kein Urteil, ob er zu hoch war; frag, wie es sich angefühlt hat.` : null;
+  const PULS_OFFEN = "der Puls dieser Einheit ist nicht geprüft.";
   // Bei Intervallen stecken Einlaufen und Pausen im Schnitt.
   if (typ === "hit" || typ === "schwelle") {
-    out.push(`Es führt ${name}: ${vorgabe}. Miss nur daran, an den Runden der Belastung, nicht am Schnitt.${kontrolle}`);
-    return fertig(null);
+    out.push(`Es führt ${name}: ${vorgabe}. ${ungeprueft ?? "Miss nur daran, an den Runden der Belastung, nicht am Schnitt."}${kontrolle}`);
+    return fertig(ungeprueft ? PULS_OFFEN : null);
   }
   if (groesse === "tempo" && zuHuegeligFuerTempo(g.hoehenmeter, g.distanceKm)) {
     out.push(`Es führt Tempo: ${vorgabe}. Die Strecke war hügelig, das Tempo ist nicht vergleichbar: kein Urteil dazu.${kontrolle}`);
@@ -129,6 +133,10 @@ export function massstab(
   }
   const s = standVon(groesse, ziele, wert);
   const gemessen = `Schnitt ${zeige(groesse, wert)}`;
+  if (s === "haerter" && ungeprueft) {
+    out.push(`Es führt ${name}: ${vorgabe}. ${gemessen}: darüber. ${ungeprueft}${kontrolle}`);
+    return fertig(PULS_OFFEN);
+  }
   out.push(
     s === "eingehalten"
       ? `Es führt ${name}: ${vorgabe}. ${gemessen}: EINGEHALTEN. Er hat alles richtig gemacht, kein Tadel wegen einer anderen Zahl.${kontrolle}`
@@ -141,7 +149,7 @@ export function massstab(
     for (const k of [...new Set(f.kontrolle.map((x) => x.groesse))]) {
       const w = wertVon(g, k);
       const seine = f.kontrolle.filter((x) => x.groesse === k);
-      if (w == null || (k === "tempo" && zuHuegeligFuerTempo(g.hoehenmeter, g.distanceKm)) || standVon(k, seine, w) !== "haerter") continue;
+      if (w == null || (k === "puls" && o.pulsZweifel) || (k === "tempo" && zuHuegeligFuerTempo(g.hoehenmeter, g.distanceKm)) || standVon(k, seine, w) !== "haerter") continue;
       out.push(`${GROESSE_NAME[k]} lag mit ${zeige(k, w)} über dem Kontrollwert (${seine.map((x) => x.roh).join(", ")}). Vorgabe und Kontrollwert passten nicht zusammen, das lag am Plan: sag das in einem Satz und kündige an, dass die Vorgabe angepasst gehört.`);
     }
   }

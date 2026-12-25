@@ -145,7 +145,7 @@ test("letzte Temperatur: die juengste draussen, hoechstens zwei Wochen alt", () 
 const runden = [5, 5, 5.6, 5.8].map((paceMinProKm) => ({ paceMinProKm, puls: 150, sekunden: 1200 }));
 const mitDrift = (wetter, startZeit) =>
   berechneExecution(
-    { type: "running", durationMin: 80, distanceKm: 15, avgHr: 150, avgWatts: null, normalizedWatts: null, garminDetail: { runden, wetter, startZeit } },
+    { type: "running", durationMin: 80, distanceKm: 15, avgHr: 150, avgWatts: null, normalizedWatts: null, garminDetail: { runden, wetter, startZeit, sensoren: ["Pulssensor"] } },
     null,
   ).hinweise.join(" ");
 

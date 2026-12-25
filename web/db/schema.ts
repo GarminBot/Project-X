@@ -1688,6 +1688,7 @@ export type Geraet = {
   versatzProzent?: number;
   seit: string;
 };
+export type Pulsmessung = { womit: "brustgurt" | "handgelenk"; seit?: string };
 /** Ein neuer Schwellenwert, der auf eine Rueckfrage wartet (lib/schwellenPruefung.ts, seit dem 23.12.2026). */
 export type SchwelleOffen = {
   wert: number;
@@ -1746,6 +1747,12 @@ export type PerformanceSettings = {
   __offen?: Record<string, SchwelleOffen>;
   /** Was seine Geraete zeigen, samt Versatz (lib/messbar.ts). Gesetzt vom Coach auf seine Aussage. */
   geraete?: Geraet[];
+  /**
+   * Womit er den Puls misst, je Sportart (lib/pulsPruefung.ts, R-130). Gesetzt vom Coach auf seine
+   * Aussage. Ein eigenes Feld, weil `geraete.misst` alles nennt, was ein Geraet zeigt: «Laufen mit
+   * Brustgurt» hiesse dort, dass er kein Tempo sieht. `seit` nur bei einem neuen Gurt.
+   */
+  pulsmessung?: { lauf?: Pulsmessung; rad?: Pulsmessung };
   /**
    * Die Tests mit Protokoll, aelteste zuerst, hoechstens zwoelf (lib/fortschrittspfad.ts): daran misst
    * der Fortschrittspfad eines Ziels ohne Wettkampfdatum, ob der Athlet im Pfad liegt. Geschrieben
@@ -2477,6 +2484,8 @@ export type GarminActivityDetail = {
   runden?: GarminRunde[];
   /** Nur beim Lesen, statt `runden`: getActivities traegt die ganze Liste nur bei den neuesten Einheiten (lib/repo.ts). */
   letzteRunde?: GarminRunde | null;
+  /** Ebenso nur beim Lesen: je Runde Puls, Sekunden, Pace, Frequenz und Watt, fuer lib/pulsPruefung.ts. */
+  pulsRunden?: (number | null)[][] | null;
   wetter?: GarminWetter;
   kraftSaetze?: GarminKraftSatz[];
   /** Zeit je Leistungszone (Watt) — nur bei bekannter FTP und Wattmesser. */
@@ -2528,8 +2537,11 @@ export type GarminActivityDetail = {
   /** VO2max, die die Uhr aus dieser Einheit schaetzt. */
   vo2max?: number;
   phasen?: GarminPhase[];
-  /** Angeschlossene Sensoren: ein Pulsgurt misst anders als das Handgelenk. */
-  sensoren?: string[];
+  /**
+   * Angeschlossene Sensoren: ein Pulsgurt misst anders als das Handgelenk (lib/pulsPruefung.ts).
+   * Leer heisst: es war keiner verbunden. Fehlt das Feld, sagt die Aufzeichnung nichts dazu.
+   */
+  sensoren?: string[] | null;
   // Rad und Leistung. TSS und IF nach der Schwelle auf der UHR, nicht nach unserer.
   arbeitKj?: number;
   tssUhr?: number;

@@ -55,6 +55,7 @@ import { acwrTragfaehigAus } from "@/lib/injuryKriterien";
 import { computeTrainingReadiness, type ReadinessDay } from "@/lib/analyticsReadiness";
 import { computeMonthlyVolume, computeWeeklyVolume, groupLikelyDuplicateActivities, mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { efReihe, efTrend, vo2VsEfDivergenz } from "@/lib/execution";
+import { pulsStand } from "@/lib/pulsPruefung";
 import { disziplinDerEinheit, disziplinNamen, disziplinReihenfolge, hauptSportBucket, laufRadFolge, nurSportart, type Disziplin } from "@/lib/sportreihe";
 import { paceBereiche, paceZonenGrenzen, paceZonenZeit } from "@/lib/paceZonen";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
@@ -431,7 +432,13 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const streu = (sport: TempoArt) =>
     imFenster
       .filter((a) => mitTempo(a, sport) && a.avgHr != null)
-      .map((a) => ({ date: a.date, titel: a.title, x: a.avgHr as number, y: tempoWert(sport, a.avgPaceMinPerKm as number) }));
+      .map((a) => ({
+        date: a.date,
+        titel: a.title,
+        x: a.avgHr as number,
+        y: tempoWert(sport, a.avgPaceMinPerKm as number),
+        ungeprueft: pulsStand(a, schwellen).grund,
+      }));
   const skiGehoertDazu = profile.sport === "ski" || (profile.secondarySports ?? []).includes("ski") || imFenster.some((a) => mitTempo(a, "ski"));
   const tempoArten = reihenfolge.filter((d): d is TempoArt => d === "lauf" || d === "rad" || (d === "ski" && skiGehoertDazu));
   const TEMPO_TEXT: Record<TempoArt, { name: string; reihe: string; einheit: string; leer: string; streu: string }> = {

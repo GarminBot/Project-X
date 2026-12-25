@@ -1570,6 +1570,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       // 5.7 wurde bisher gerechnet, aber nie als Ausloeser gewertet.
       execution: berechneExecution(
         {
+          date: primary.date,
           type: primary.type,
           durationMin: primary.durationMin,
           distanceKm: primary.distanceKm,

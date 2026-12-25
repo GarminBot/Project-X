@@ -1138,7 +1138,10 @@ export const DETAIL_ZEILEN = 20;
  * Startzeit fuer das Soll-Ist, Geraet und fremde Quelle fuer die Nennung,
  * lib/garminNennung.ts). Was fehlt, sind die Listen, die nur die
  * neueste Einheit und die Detailkarte brauchen: runden (51 % des Details),
- * kraftSaetze, leistungsZonenMinuten, versuche. NULL bleibt NULL — der
+ * kraftSaetze, leistungsZonenMinuten, versuche. Von den Runden kommen fuenf
+ * Zahlen als kurze Liste mit (gemessen 24.12.2026: 23 bis 31 KB je Konto),
+ * sonst liesse sich der Puls aelterer Einheiten nicht pruefen
+ * (lib/pulsPruefung.ts). NULL bleibt NULL — der
  * Kontext prueft `garminDetail != null`, ein leeres Objekt waere dort ein
  * falsches "Detail vorhanden".
  */
@@ -1153,6 +1156,13 @@ const GARMIN_SKALAR = sql<GarminActivityDetail | null>`case when ${activitiesTab
   'wetter', ${activitiesTable.garminDetail}->'wetter',
   'zonenMinuten', ${activitiesTable.garminDetail}->'zonenMinuten',
   'letzteRunde', ${activitiesTable.garminDetail}->'runden'->-1,
+  'sensoren', ${activitiesTable.garminDetail}->'sensoren',
+  'pulsRunden', (
+    select jsonb_agg(jsonb_build_array(r.x->'puls', r.x->'sekunden', r.x->'paceMinProKm', r.x->'frequenz', r.x->'watt') order by r.nr)
+    from jsonb_array_elements(
+      case when jsonb_typeof(${activitiesTable.garminDetail}->'runden') = 'array' then ${activitiesTable.garminDetail}->'runden' else '[]'::jsonb end
+    ) with ordinality r(x, nr)
+  ),
   'geraet', ${activitiesTable.garminDetail}->'geraet',
   'quelle', ${activitiesTable.garminDetail}->'quelle',
   'nurZusammenfassung', ${activitiesTable.garminDetail}->'nurZusammenfassung'
@@ -4924,6 +4934,7 @@ export async function getReizDatenSeit(
       case when jsonb_typeof(a.garmin_detail->'leistungsZonenMinuten') = 'array' then a.garmin_detail->'leistungsZonenMinuten' end as lz,
       case when jsonb_typeof(a.garmin_detail->'zonenMinuten') = 'array' then a.garmin_detail->'zonenMinuten' end as pz,
       case when a.duration_min >= ${RUNDEN_AB_MIN} and a.date >= ${rundenAb} and jsonb_typeof(a.garmin_detail->'runden') = 'array' then a.garmin_detail->'runden' end as runden,
+      a.garmin_detail->'sensoren' as sensoren, a.garmin_detail->'trittfrequenz' as frequenz,
       x.pace_gedeckt, x.z1, x.z2, x.z3, x.z4, x.z5, x.puls_gedeckt, x.ll_an, x.ll_ueber, x.lr_an, x.lr_ueber
     from activities a
     left join lateral (
@@ -4982,6 +4993,8 @@ export async function getReizDatenSeit(
       leistungsZonen: Array.isArray(z.lz) ? (z.lz as GarminZonenMinuten[]) : null,
       pulsZonen: Array.isArray(z.pz) ? (z.pz as GarminZonenMinuten[]) : null,
       runden: Array.isArray(z.runden) ? (z.runden as GarminRunde[]) : null,
+      sensoren: Array.isArray(z.sensoren) ? (z.sensoren as string[]) : null,
+      trittfrequenz: zahl(z.frequenz),
       // Fuer die Entdopplung (entdoppleReizZeilen in lib/reiz.ts, aufgerufen von ladeReizDaten).
       source: z.quelle == null ? undefined : String(z.quelle),
       startedAt: z.start == null ? null : String(z.start),

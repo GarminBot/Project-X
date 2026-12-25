@@ -7,7 +7,7 @@
 // app/api/coach/route.ts und lib/chatbot.ts gemeinsam genutzt.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import type { Geraet, PerformanceSettings, SchwelleOffen, ZoneCeilings } from "@/db/schema";
+import type { Geraet, PerformanceSettings, Pulsmessung, SchwelleOffen, ZoneCeilings } from "@/db/schema";
 import { addMemoryEntry, aendereLeistungsschwellen, getActivities, getAthleteProfile, getCoachMessages, hatLaufMitLeistung } from "./repo";
 import {
   SCHWELLEN_GRENZEN,
@@ -26,6 +26,7 @@ import {
 import { formatPace } from "./analyticsShaping";
 import { testVerlaufNeu } from "./fortschrittspfad";
 import { geraetText, MESSGROESSEN, mitGeraet, VERSATZ_MAX_PROZENT } from "./messbar";
+import { pulsmessungZeile } from "./pulsPruefung";
 import { FELD_NAME, ohneOffene, offeneSchwellen, pruefeNeueSchwelle, schwellenText } from "./schwellenPruefung";
 import { zurichDayKey } from "./time";
 
@@ -141,6 +142,19 @@ export const PERFORMANCE_TOOL: Anthropic.Tool = {
         required: ["sport"],
         additionalProperties: false,
       },
+      // R-130, 25.12.2026: aus einem ungeprueften Puls gibt es weder Oekonomie noch «zu hart» (lib/pulsPruefung.ts).
+      pulsmessung: {
+        type: "object",
+        description:
+          "Auf seine Aussage: womit er beim Sport den Puls misst. Gehoert HIERHIN und nie in geraet. Traegt er immer einen Brustgurt, zaehlen auch Einheiten, die keinen Sensor nennen.",
+        properties: {
+          sport: { type: "string", enum: ["lauf", "rad", "beide"] },
+          womit: { type: "string", enum: ["brustgurt", "handgelenk"] },
+          seit: { type: "string", description: "JJJJ-MM-TT, nur wenn der Gurt neu ist: ab dann zaehlt er." },
+        },
+        required: ["sport", "womit"],
+        additionalProperties: false,
+      },
       reasoning: {
         type: "string",
         description: "Konkrete Begründung (welcher Test, welcher Trend, welche Aussage) — KURZ, 1-2 Sätze. Wird als Gedächtnis-Eintrag gespeichert, sobald ein Wert übernommen wurde (ohne übernommenen Wert kein Eintrag), und bei Überlänge gekürzt.",
@@ -164,8 +178,17 @@ export type PerformanceToolInput = {
   schwelleBestaetigt?: string[];
   neuerWertBestaetigt?: string[];
   geraet?: { sport?: string; name?: string; ort?: string; misst?: string[]; versatzProzent?: number };
+  pulsmessung?: { sport?: string; womit?: string; seit?: string };
   reasoning?: string;
 };
+
+/** Die Angabe zur Pulsmessung, geprueft; null ohne brauchbare Angabe. */
+function lesePulsmessung(p: PerformanceToolInput["pulsmessung"]): NonNullable<PerformanceSettings["pulsmessung"]> | null {
+  if (p?.womit !== "brustgurt" && p?.womit !== "handgelenk") return null;
+  const seit = p.womit === "brustgurt" && /^\d{4}-\d{2}-\d{2}$/.test(p.seit ?? "") ? { seit: p.seit } : {};
+  const angabe: Pulsmessung = { womit: p.womit, ...seit };
+  return p.sport === "beide" ? { lauf: angabe, rad: angabe } : p.sport === "lauf" ? { lauf: angabe } : p.sport === "rad" ? { rad: angabe } : null;
+}
 
 /** Die Angabe zum Geraet, geprueft: nur bekannte Werte, sonst ein Grund fuer den Coach. */
 function leseGeraet(g: NonNullable<PerformanceToolInput["geraet"]>): { geraet: Geraet } | { fehler: string } {
@@ -364,6 +387,8 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
       }
     }
   }
+  const pulsmessung = lesePulsmessung(input.pulsmessung);
+  if (pulsmessung) changed.push(`Pulsmessung: ${pulsmessungZeile({ pulsmessung })}`);
   // Wird IMMER angehaengt, wenn etwas abgelehnt wurde — auch wenn daneben
   // etwas gespeichert werden konnte. Der Coach soll den Athleten fragen statt
   // die Zahl zu raten; genau eine geratene Zahl hat den Fehler erzeugt.
@@ -454,7 +479,12 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
       }
       // Ein Wechsel des Protokolls gegenueber dem, das den bisherigen Wert ergab (lib/thresholds.ts).
       protokollWechsel.push(...protokollWechselAus(bisher, patch));
-      let merged: PerformanceSettings = { ...bisher, ...patch, ...(geraet ? { geraete: mitGeraet(bisher?.geraete, geraet) } : {}) };
+      let merged: PerformanceSettings = {
+        ...bisher,
+        ...patch,
+        ...(geraet ? { geraete: mitGeraet(bisher?.geraete, geraet) } : {}),
+        ...(pulsmessung ? { pulsmessung: { ...bisher?.pulsmessung, ...pulsmessung } } : {}),
+      };
       // Geklaert ist, was jetzt gilt oder was er behalten will; der Rest wartet weiter.
       merged = ohneOffene(merged, [...SCHWELLEN_FELDER.filter((f) => patch[f] != null), ...bestaetigt]);
       if (Object.keys(offen).length > 0) merged.__offen = { ...(merged.__offen ?? {}), ...offen };
