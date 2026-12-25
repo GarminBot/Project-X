@@ -469,28 +469,43 @@ function insFenster<T extends RegelZeile>(zeilen: readonly T[], z: T, r: Fenster
   return null;
 }
 
+/** Was der Code nach einer Regel gerichtet hat. «verlegt»: die harte Einheit steht jetzt am Tag `weg.auf`. */
+export type RegelAenderung<V = { auf: string }> = { datum: string; vorher: string; was: "gestrichen" | "leicht" | "locker" | "text" | "vorgabe" | "zeit" | "verlegt"; regel: SkelettRegel; weg?: V };
+
+/** Muss diese Einheit locker werden, damit die Regel haelt? Einen Fahrtag oder ein Rennen aendert kein Code. */
+function mussLockerWerden(z: RegelZeile, v: RegelVerstoss): boolean {
+  const r = v.regel;
+  if (z.sessionTyp === "wettkampf" || einheitPasst(z, "mx")) return false;
+  if (r.art === "paar") return r.einheit === "hart";
+  if (r.art !== "folge") return false;
+  return v.folge?.ruhetag === true ? r.danach === "locker" && einheitPasst(z, "hart") : r.einheit === "hart";
+}
+
 /**
  * Die letzte Sicherung: was der Code ohne Modell richten kann, richtet er. Kraft faellt weg
  * (das Kraft-Netz sucht ihr einen anderen Tag), schwere Beinkraft wird leicht, eine harte
- * Einheit locker, ein verbotenes Wort faellt aus dem Text, ein Zielwert in der falschen Groesse
- * auch (bei «nur nach Puls» kommt sein Pulsbereich dazu). Was am richtigen Tag zur falschen Zeit
- * liegt, wandert in sein Zeitfenster. Alles andere (ein Lauf, eine lange Einheit) ist eine
- * Trainingsentscheidung: es bleibt stehen und wird gemeldet.
+ * Einheit kommt auf einen anderen Tag derselben Woche (`verlege`, lib/reizVerlegen.ts) und wird
+ * erst ohne einen solchen locker, ein verbotenes Wort faellt aus dem Text, ein Zielwert in der
+ * falschen Groesse auch (bei «nur nach Puls» kommt sein Pulsbereich dazu). Was am richtigen Tag zur
+ * falschen Zeit liegt, wandert in sein Zeitfenster. Alles andere (ein Lauf, eine lange Einheit) ist
+ * eine Trainingsentscheidung: es bleibt stehen und wird gemeldet.
  */
-export function setzeRegelnDurch<T extends RegelZeile>(
+export function setzeRegelnDurch<T extends RegelZeile, V extends { zeilen: T[]; auf: string } = { zeilen: T[]; auf: string }>(
   zeilen: readonly T[],
   regeln: readonly SkelettRegel[] | null | undefined,
   k: RegelLageHeute & { puls?: PulsGrenzen },
-  ersatz: { leichteKraft: (z: T) => T; locker: (z: T) => T },
+  ersatz: { leichteKraft: (z: T) => T; locker: (z: T, regel: SkelettRegel) => T; verlege?: (zeilen: readonly T[], datum: string, behoben: (neu: readonly T[]) => boolean) => V | null },
   /** Zeilen vor dem Fenster (gestern): ein Bezug fuer "am Tag danach", nie selbst geaendert. */
   davor: readonly RegelZeile[] = [],
-): { zeilen: T[]; geaendert: { datum: string; vorher: string; was: "gestrichen" | "leicht" | "locker" | "text" | "vorgabe" | "zeit"; regel: SkelettRegel }[] } {
+): { zeilen: T[]; geaendert: RegelAenderung<V>[] } {
   let aktuell = [...zeilen];
-  const geaendert: { datum: string; vorher: string; was: "gestrichen" | "leicht" | "locker" | "text" | "vorgabe" | "zeit"; regel: SkelettRegel }[] = [];
+  const geaendert: RegelAenderung<V>[] = [];
   const erledigt = new Set<string>();
+  const verstoesse = (zs: readonly T[]) => regelVerstoesse([...davor.filter((d) => d.date < k.heute || !zeilen.some((z) => z.date === d.date)), ...zs], regeln, k);
   // Hoechstens eine Runde je Zeile und Regel: jede Runde behebt einen Verstoss oder hakt ihn ab.
   for (let runde = 0; runde < zeilen.length * (regeln?.length ?? 0) + 1; runde++) {
-    const v = regelVerstoesse([...davor.filter((d) => d.date < k.heute || !zeilen.some((z) => z.date === d.date)), ...aktuell], regeln, k).find((x) => !x.fest && !erledigt.has(`${x.regel.id}|${x.datum}|${x.titel}`));
+    const alle = verstoesse(aktuell);
+    const v = alle.find((x) => !x.fest && !erledigt.has(`${x.regel.id}|${x.datum}|${x.titel}`));
     if (!v) break;
     erledigt.add(`${v.regel.id}|${v.datum}|${v.titel}`);
     const r = v.regel;
@@ -506,17 +521,26 @@ export function setzeRegelnDurch<T extends RegelZeile>(
       }
       continue;
     }
+    const gemeint = (z: T) => z.date === v.datum && z.title === v.titel && z.pinned !== true && z.fest !== true && z.sessionTyp !== "fix";
+    if (aktuell.some((z) => gemeint(z) && mussLockerWerden(z, v))) {
+      const weg = ersatz.verlege?.(aktuell, v.datum, (neu) => verstoesse(neu).length < alle.length);
+      if (weg) {
+        geaendert.push({ datum: v.datum, vorher: v.titel, was: "verlegt", regel: r, weg });
+        aktuell = weg.zeilen;
+        continue;
+      }
+    }
     aktuell = aktuell.flatMap((z) => {
-      if (z.date !== v.datum || z.title !== v.titel || z.pinned === true || z.fest === true || z.sessionTyp === "fix") return [z];
+      if (!gemeint(z)) return [z];
+      if (mussLockerWerden(z, v)) {
+        geaendert.push({ datum: z.date, vorher: z.title, was: "locker", regel: r });
+        return [ersatz.locker(z, r)];
+      }
       if (r.art === "rueckfrage") return [z];
       if (r.art === "folge") {
         // Einen Fahrtag oder ein Rennen streicht kein Code. Sonst wird der Tag frei oder locker, wo die Regel ihn so haben will.
         if (z.sessionTyp === "wettkampf" || einheitPasst(z, "mx")) return [z];
         const lockererTag = v.folge?.ruhetag === true && r.danach === "locker";
-        if (lockererTag ? einheitPasst(z, "hart") : !v.folge?.ruhetag && r.einheit === "hart") {
-          geaendert.push({ datum: z.date, vorher: z.title, was: "locker", regel: r });
-          return [ersatz.locker(z)];
-        }
         // Eine lange Einheit am lockeren Tag: wohin damit, entscheidet der Coach mit ihm.
         if (lockererTag && !einheitPasst(z, "kraft")) return [z];
         if (!v.folge?.ruhetag && r.einheit === "beinkraft") {
@@ -531,7 +555,7 @@ export function setzeRegelnDurch<T extends RegelZeile>(
         // Ist die Einheit selbst der ausgeschlossene Test, wird sie eine lockere: sonst bliebe er stehen.
         if (r.begriffe.some(istTestBegriff) && istLeistungstest(z as never)) {
           geaendert.push({ datum: z.date, vorher: z.title, was: "locker", regel: r });
-          return [ersatz.locker(z)];
+          return [ersatz.locker(z, r)];
         }
         const text = ohneBegriffe(z, r.begriffe);
         if (text == null) return [z];
@@ -552,10 +576,6 @@ export function setzeRegelnDurch<T extends RegelZeile>(
       if (r.einheit === "beinkraft" && z.sessionTyp === "kraft") {
         geaendert.push({ datum: z.date, vorher: z.title, was: "leicht", regel: r });
         return [ersatz.leichteKraft(z)];
-      }
-      if (r.einheit === "hart") {
-        geaendert.push({ datum: z.date, vorher: z.title, was: "locker", regel: r });
-        return [ersatz.locker(z)];
       }
       return [z];
     });

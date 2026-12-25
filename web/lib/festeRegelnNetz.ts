@@ -7,8 +7,9 @@
 //                        eine Regel, wird NICHTS geschrieben (lib/planEditTool.ts).
 //   setzeRegelnImPlanDurch  im Planlauf und nach einer Aenderung im Chat: was der Code ohne
 //                        Modell richten kann, richtet er, auch eine Einheit ausserhalb ihres
-//                        Zeitfensters. Vereinbartes, Verabredungen und was heute schon
-//                        aufgezeichnet ist, bleiben stehen.
+//                        Zeitfensters. Eine harte Einheit sucht im Planlauf zuerst einen anderen Tag
+//                        derselben Woche (lib/reizVerlegen.ts), erst dann wird sie locker.
+//                        Vereinbartes, Verabredungen und was heute schon aufgezeichnet ist, bleiben stehen.
 //
 // Wird von Werkzeugen nur dynamisch geladen (haengt ueber wochenvertragNetz an planEditTool).
 
@@ -23,12 +24,15 @@ import { fahrtageAusserPlan } from "./planPruefKontext";
 import { ladeGemeinsameTermine } from "./partnerRepo";
 import { aktiveTerminTage } from "./partnerTermine";
 import type { NormalisierbarerTag } from "./planNormalize";
-import { mitPlanProtokoll } from "./planProtokoll";
+import { mitPlanProtokoll, vermerkeVerfall } from "./planProtokoll";
+import { tauscheImPlan } from "./planTauschAblauf";
+import { verfallOhnePlatz } from "./reizVerfall";
+import { verlegeReiz } from "./reizVerlegen";
 import { deletePlannedWorkoutByDate, getActivities, getAthleteProfile, getPlannedWorkouts, getPlannedWorkoutsByDate, getRaces, setPlannedWorkout, tauschePlannedWorkouts } from "./repo";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
 import { sichtbareSchwellen } from "./thresholds";
 import { LAST_ZEILEN } from "./trainingLoad";
-import { leichteKraftStatt, lockerStattHart } from "./wochenvertragNetz";
+import { ladeBilanzen, leichteKraftStatt, lockerStattHart } from "./wochenvertragNetz";
 
 export type RegelStand = { regeln: SkelettRegel[]; fahrtage: ReadonlySet<string>; heuteGemacht: boolean; puls: PulsGrenzen; folgeErlaubt: (regelId: string, datum: string) => number | null };
 
@@ -40,7 +44,7 @@ export function pulsGrenzenFuer(ps: PerformanceSettings | null | undefined): Pul
 
 type Zeile = Awaited<ReturnType<typeof getPlannedWorkoutsByDate>>[number];
 
-const alsZeile = (w: Zeile): RegelZeile & { id: string; slot: string | null } => ({
+const alsZeile = (w: Zeile): RegelZeile & { id: string; slot: string | null; detail: string } => ({
   id: w.id,
   slot: w.slot,
   date: w.date,
@@ -129,8 +133,10 @@ const alsTag = (w: Zeile): NormalisierbarerTag => ({
  * Die Regeln in einem GESPEICHERTEN Plan durchsetzen, ohne Modell. `nurTage`: nur an diesen Tagen
  * (das Edit-Werkzeug raeumt hinter der eigenen Aenderung auf). Steht der Verstoss am Nachbartag,
  * aendert es dort nichts: der Coach nennt ihn und wartet auf ein Ja (R-148). Die Fahrtag-Regel der MX-Athleten setzt streicheKraftAmFahrtagImPlan durch.
+ *
+ * `tausche`: so oft darf eine harte Einheit noch den Tag wechseln. Danach wird entschaerft.
  */
-export async function setzeRegelnImPlanDurch(userId: string, heute: string, nurTage?: readonly string[]): Promise<string[]> {
+export async function setzeRegelnImPlanDurch(userId: string, heute: string, nurTage?: readonly string[], tausche = 5): Promise<string[]> {
   const stand = await ladeRegelStand(userId, heute);
   const regeln = (stand?.regeln ?? []).filter((r) => r !== MX_KRAFT_REGEL);
   if (!stand || regeln.length === 0) return [];
@@ -142,11 +148,30 @@ export async function setzeRegelnImPlanDurch(userId: string, heute: string, nurT
     ...alsZeile(w),
     fest: terminTage.has(w.date) || (w.date === heute && stand.heuteGemacht && !einheitPasst(alsZeile(w), "kraft")) || (nah != null && !nah.has(w.date)),
   }));
-  const r = setzeRegelnDurch(zeilen, regeln, { heute, fahrtage: stand.fahrtage, puls: stand.puls, folgeErlaubt: stand.folgeErlaubt }, {
+  const lage = { heute, fahrtage: stand.fahrtage, puls: stand.puls, folgeErlaubt: stand.folgeErlaubt };
+  const ersatz = {
     // Fuer die Rechnung genuegen Titel und Typ; geschrieben wird unten aus der Zeile der Datenbank.
-    leichteKraft: (z) => ({ ...z, title: "Kraft leicht" }),
-    locker: (z) => ({ ...z, title: "Lockere Einheit", sessionTyp: "z1z2", arbeitMin: null }),
-  });
+    leichteKraft: (z: (typeof zeilen)[number]) => ({ ...z, title: "Kraft leicht" }),
+    locker: (z: (typeof zeilen)[number]) => ({ ...z, title: "Lockere Einheit", sessionTyp: "z1z2", arbeitMin: null }),
+  };
+  const r = setzeRegelnDurch(zeilen, regeln, lage, ersatz);
+  /** Wegen einer Regel locker, weil sie dort nicht stehen darf. Ein ausgeschlossener Test (Art "ohne") hat nirgends Platz. */
+  const ohnePlatz = (g: { was: string; regel: SkelettRegel }) => g.was === "locker" && g.regel.art !== "ohne";
+  // ZUERST VERLEGEN: muesste eine harte Einheit locker werden, sucht der Planlauf ihr einen anderen Tag
+  // derselben Woche. Ein Tausch nach dem anderen, jeder auf dem Stand, den der davor hinterlaesst.
+  if (!nah && tausche > 0 && r.geaendert.some(ohnePlatz)) {
+    const { pruef } = await ladeBilanzen(userId, heute);
+    const mitTausch = setzeRegelnDurch(zeilen, regeln, lage, { ...ersatz, verlege: (zs, datum, behoben) => verlegeReiz(zs, datum, pruef.kontext, behoben) });
+    const erster = mitTausch.geaendert.find((g) => g.weg);
+    if (erster?.weg) {
+      const { op, zeile, auf } = erster.weg;
+      const grund = regelText(erster.regel);
+      const konflikt = await (await import("./planAenderungNetz")).brichtVorgabe(userId, op, heute);
+      if (!konflikt && (await tauscheImPlan(userId, op, zeile, { quelle: "athlet", grund: `Deine feste Regel: ${grund}`, melden: true }))) {
+        return [`${erster.datum}: "${erster.vorher}" steht neu am ${auf} — feste Regel des Athleten: ${grund}.`, ...(await setzeRegelnImPlanDurch(userId, heute, undefined, tausche - 1))];
+      }
+    }
+  }
   const hinweise: string[] = [];
   const { bestEffortRemoveFromWatch } = await import("./planEditTool");
   for (const vorher of zeilen) {
@@ -177,15 +202,19 @@ export async function setzeRegelnImPlanDurch(userId: string, heute: string, nurT
         : aenderung?.was === "locker"
           ? lockerStattHart(alsTag(alt))
           : leichteKraftStatt(alsTag(alt), { art: "folgetag" });
-    await mitPlanProtokoll(userId, vorgang, () => setPlannedWorkout(userId, alt.date, {
-      ...basis,
-      title: neu.title,
-      detail: neu.detail,
-      watchPlan: alt.watchPlan ? { sport: alt.watchPlan.sport, steps: [] } : null,
-      sessionTyp: neu.sessionTyp ?? alt.sessionTyp,
-      durationMin: neu.durationMin ?? null,
-      arbeitMin: neu.arbeitMin ?? null,
-    }));
+    await mitPlanProtokoll(userId, vorgang, async () => {
+      // Hat niemand nach einem anderen Tag gesucht (im Chat, nach dem letzten Tausch), sagt das Protokoll nur, dass der Reiz fehlt.
+      if (!nah && tausche > 0 && aenderung && ohnePlatz(aenderung)) vermerkeVerfall(alt.date, verfallOhnePlatz(alt.date, alt.title, "regel"));
+      await setPlannedWorkout(userId, alt.date, {
+        ...basis,
+        title: neu.title,
+        detail: neu.detail,
+        watchPlan: alt.watchPlan ? { sport: alt.watchPlan.sport, steps: [] } : null,
+        sessionTyp: neu.sessionTyp ?? alt.sessionTyp,
+        durationMin: neu.durationMin ?? null,
+        arbeitMin: neu.arbeitMin ?? null,
+      });
+    });
     hinweise.push(`${alt.date}: "${alt.title}" angepasst — feste Regel des Athleten: ${grund}.`);
   }
 

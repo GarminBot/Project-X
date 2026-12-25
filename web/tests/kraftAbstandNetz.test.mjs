@@ -141,7 +141,8 @@ test("Kontext: wo Kraft der Sport ist, gelten Folgetage und Wochenzahl nicht", {
 });
 
 test("Planlauf: zuerst der Abstand harter Tage — danach ist die Kraft davor wieder in Ordnung", { skip: !LOKAL }, async () => {
-  const id = await konto({ skelett: { eintraege: [{ tag: "Mi", rolle: "fix", hinweis: "Matchli (freiwillig)" }] } });
+  // Montags keine harte Einheit: sonst wechselten die Intervalle dorthin, statt locker zu werden.
+  const id = await konto({ skelett: { eintraege: [{ tag: "Mi", rolle: "fix", hinweis: "Matchli (freiwillig)" }], ausschluesse: [{ tag: "Mo", was: "intensitaet" }] } });
   // Di: Intervalle am Vortag des Matchli (weichen nach dem Abstand), Mo abends schwere Kraft.
   await zeile(id, MO, "kraft", SCHWER, { slot: "pm" });
   await zeile(id, DI, "hit", "VO2max-Intervalle", { slot: "am" });
@@ -178,7 +179,7 @@ test("Neuaufbau am Sonntagabend: die Zeilen von heute zaehlen fuer Montag (Pruef
   const tag = (date, sessionTyp, title, extra = {}) => ({ date, day: TAG[date], title, detail: "Text", watchEligible: true, watchSport: "running", slot: "ganztags", sessionTyp, durationMin: 60, arbeitMin: sessionTyp === "hit" ? 16 : null, ...extra });
   const sonntag = [{ date: HEUTE, title: "VO2max 5x4", detail: "", sessionTyp: "hit", arbeitMin: 16, durationMin: 60, slot: "am" }];
   const r = await netzFuerNeuaufbau(id, [tag(MO, "hit", "VO2max-Intervalle", { slot: "am" }), tag(DI, "z1z2", "Lockerer Dauerlauf"), tag(MI, "z1z2", "Lockerer Dauerlauf")], HEUTE, sonntag);
-  assert.deepEqual(r.abstand, [`${MO} ("VO2max-Intervalle")`], "die harte Einheit am Montag weicht der vom Sonntag");
+  assert.deepEqual([r.abstand, r.verlegt], [[], [`${MO} → ${DI} ("VO2max-Intervalle")`]], "die harte Einheit am Montag weicht der vom Sonntag");
   assert.equal(r.zeilen.find((w) => w.date === MO).sessionTyp, "z1z2");
   // Plant der Neuaufbau ab heute (aus einem Ereignis), gehoert der Sonntag zum Vorschlag.
   const abHeute = await netzFuerNeuaufbau(id, [tag(HEUTE, "z1z2", "Lockerer Dauerlauf"), tag(MO, "hit", "VO2max-Intervalle", { slot: "am" })], HEUTE, sonntag);

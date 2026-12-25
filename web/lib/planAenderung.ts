@@ -25,13 +25,15 @@ import type { SkelettEintrag, TrainingSkeleton, Wochentag } from "@/db/schema";
 import { arbeitMinFuer, reizArtDesTyps } from "./reiz";
 import { istSessionTyp, sessionTypAusText, type SessionTyp } from "./gating";
 import type { AenderungsQuelle, Stufe } from "./aenderungsQuelle";
-import type { Befund, PruefbarerTag } from "./planSanity";
+import type { Befund, PruefbarerTag, pruefePlan } from "./planSanity";
 import { aufgeloest, nurWorte, platzFuerVerschiebung, steht, tauschZiele, uhrzeitAmPlatz } from "./planTausch";
 import { mergeSkelett, mitAusfall, rolleAusSessionTyp } from "./skeleton";
 import { STARTWERTE } from "./startwerte";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
 
+/** Ohne Vergleich mit der Historie: diese Befunde sind Hinweise und halten nichts auf (istVerstoss). */
+export const OHNE_HISTORIE = { einheiten: 0, gruppen: [] } as unknown as Parameters<typeof pruefePlan>[1];
 
 export const STUFEN_NAME: Record<Stufe, string> = {
   1: "Sicherheit",

@@ -27,7 +27,7 @@ const OHNE_IHN: readonly { muster: RegExp; satz: string }[] = [
 
 /** `vonSelbst`: der Neuaufbau der Planpflege. */
 export function neuaufbauVorgang(quelle: string, vonSelbst: boolean): Vorgang {
-  if (vonSelbst) return { quelle: "planer", grund: satz.getStore() ?? "Ich habe deinen Plan neu berechnet.", melden: true };
+  if (vonSelbst) return { quelle: "planer", grund: satz.getStore() ?? "Ich habe deinen Plan neu berechnet.", melden: true, neuaufbau: true };
   const anstoss = OHNE_IHN.find((a) => a.muster.test(quelle));
-  return anstoss ? { quelle: "planer", grund: anstoss.satz, melden: true } : { quelle: "planer", grund: `Plan neu berechnet (${quelle})`, melden: false };
+  return { quelle: "planer", grund: anstoss?.satz ?? `Plan neu berechnet (${quelle})`, melden: anstoss != null, neuaufbau: true };
 }

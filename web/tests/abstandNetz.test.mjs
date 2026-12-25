@@ -1,7 +1,8 @@
 // Die letzte Sicherung der Abstandsregel (lib/wochenvertragNetz.ts): liegt in einem
-// GESPEICHERTEN Plan eine harte Einheit zu dicht an einem harten Tag, wird sie eine
-// lockere — ohne Modell, im Planlauf, vor dem Kraft-Netz. Und der Neuaufbau erzwingt
-// dasselbe vor dem Schreiben.
+// GESPEICHERTEN Plan eine harte Einheit zu dicht an einem harten Tag und passt sie an keinen
+// anderen Tag der Woche, wird sie eine lockere — ohne Modell, im Planlauf, vor dem Kraft-Netz.
+// Und der Neuaufbau erzwingt dasselbe vor dem Schreiben. Das Verschieben davor prueft
+// tests/reizNetz.test.mjs.
 //
 // Gegen die lokale Datenbank: gelesen werden Profil, Wettkaempfe, Aktivitaeten und
 // Gesundheitsdaten, geschrieben Planzeilen.
@@ -73,9 +74,10 @@ async function zeile(id, datum, typ, titel, o = {}) {
 }
 const typen = async (id, daten) => Object.fromEntries(await Promise.all(daten.map(async (d) => [d, (await getPlannedWorkoutsByDate(id, d)).map((w) => `${w.slot}:${w.sessionTyp}`).join("+")])));
 
-test("Gespeicherter Plan: die harte Einheit am Vortag eines festen harten Termins und die nach einem vereinbarten Reiz werden locker", { skip: !LOKAL }, async () => {
+test("Gespeicherter Plan: ohne freien Tag werden die harte Einheit am Vortag eines festen harten Termins und die nach einem vereinbarten Reiz locker", { skip: !LOKAL }, async () => {
   const id = await konto({ skelett: { eintraege: [{ tag: "Mi", rolle: "fix", hinweis: "Matchli (freiwillig)" }] } });
-  await zeile(id, MO, "z1z2", "Lockerer Dauerlauf");
+  // Nur der Montag hielte den Abstand, und der ist abgemacht.
+  await zeile(id, MO, "z1z2", "Lockerer Dauerlauf", { vereinbart: true });
   await zeile(id, DI, "hit", "VO2max-Intervalle", { uhr: true, start: "18:00", min: 62 });
   await zeile(id, MI, "fix", "Matchli (freiwillig)", { min: 90 });
   await zeile(id, DO, "ruhe", "Ruhetag");
@@ -199,8 +201,15 @@ test("Neuaufbau: vor dem Schreiben wird der Abstand erzwungen — vereinbarte Ze
     tag(SA, "schwelle", "Schwellenlauf", { id: "vereinbart-1" }),
     tag(SO, "hit", "Bossi-Variation"),
   ];
-  const r = await netzFuerNeuaufbau(id, normalisiert, HEUTE, []);
-  assert.deepEqual(r.abstand, ['2026-11-15 ("Bossi-Variation")']);
+  // Mittwoch ist frei und haelt den Abstand: dorthin kommt sie, und nichts faellt weg.
+  const frei = await netzFuerNeuaufbau(id, normalisiert, HEUTE, []);
+  assert.deepEqual([frei.abstand, frei.verlegt], [[], ['2026-11-15 → 2026-11-11 ("Bossi-Variation")']]);
+  assert.equal(frei.zeilen.find((w) => w.date === MI).title, "Bossi-Variation");
+  // Ist der Rest der Woche abgemacht, wird sie locker. Mit Kraft am Montag und Mittwoch: sonst
+  // braeuchte das Kraft-Netz den Sonntag, den einzigen freien Tag, fuer die fehlende Kraft.
+  const abgemacht = normalisiert.map((w) => (w.date < SA ? { ...w, ...([MO, MI].includes(w.date) ? { sessionTyp: "kraft", title: "Kraft Basis" } : {}), id: `vereinbart-${w.date}` } : w));
+  const r = await netzFuerNeuaufbau(id, abgemacht, HEUTE, []);
+  assert.deepEqual([r.abstand, r.verlegt], [['2026-11-15 ("Bossi-Variation")'], []]);
   const so = r.zeilen.find((w) => w.date === SO);
   assert.equal(so.sessionTyp, "z1z2");
   assert.equal(so.title, "Lockerer Dauerlauf");
@@ -222,7 +231,7 @@ test("Neuaufbau: vor dem Schreiben wird der Abstand erzwungen — vereinbarte Ze
   const nachDemTraining = await netzFuerNeuaufbau(gelaufen, [tag(HEUTE, "hit", "VO2max-Intervalle"), tag(MO, "schwelle", "Schwellenlauf"), tag(DI, "z1z2", "Lockerer Dauerlauf")], HEUTE, [
     { date: SA0, title: "Schwellenlauf", detail: "", sessionTyp: "schwelle", arbeitMin: 24, durationMin: 60 },
   ]);
-  assert.deepEqual(nachDemTraining.abstand, ['2026-11-09 ("Schwellenlauf")'], "heute bleibt, morgen weicht");
+  assert.deepEqual([nachDemTraining.abstand, nachDemTraining.verlegt], [[], ['2026-11-09 → 2026-11-10 ("Schwellenlauf")']], "heute bleibt, morgen weicht auf den naechsten Tag aus");
   assert.equal(nachDemTraining.zeilen.find((w) => w.date === HEUTE).sessionTyp, "hit");
   // Ohne Verstoss bleibt alles, wie es ist.
   const sauber = await netzFuerNeuaufbau(id, [tag(DI, "hit", "VO2max-Intervalle"), tag(DO, "schwelle", "Schwellenlauf")], HEUTE, []);

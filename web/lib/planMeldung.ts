@@ -63,7 +63,9 @@ export function planMeldungText(eintraege: readonly MeldeEintrag[], plan: readon
   for (const e of eintraege) {
     const wo = e.vorher ?? e.nachher;
     if (!wo) continue;
-    const k = ketten.find((x) => x.nachher && e.vorher && x.nachher.date === e.vorher.date && x.nachher.slot === e.vorher.slot);
+    // Am selben Platz UND dieselbe Einheit: bei einem Tausch steht dort eben noch die andere, und aus
+    // zwei Verschiebungen wuerde eine falsche («Lauf» statt «Intervalle» am selben Tag).
+    const k = ketten.find((x) => x.nachher && e.vorher && x.nachher.date === e.vorher.date && x.nachher.slot === e.vorher.slot && x.nachher.title === e.vorher.title);
     if (k) {
       k.nachher = e.nachher;
       if (!k.gruende.includes(e.grund)) k.gruende.push(e.grund);

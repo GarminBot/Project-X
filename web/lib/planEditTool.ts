@@ -477,8 +477,8 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
     if (!gesperrt) erlaubt.push(op);
     else if (!results.includes(gesperrt)) results.push(gesperrt);
   }
-  const { abweichungenAus, pruefeAenderung, speichereAbweichungen } = await import("./planAenderungNetz");
-  const { ablehnung, genannt } = await pruefeAenderung(userId, erlaubt, todayIsoZurich(), athletenText);
+  const { abweichungenAus, pruefeAenderung, reizFehltNach, speichereAbweichungen } = await import("./planAenderungNetz");
+  const { ablehnung, genannt, luecken } = await pruefeAenderung(userId, erlaubt, todayIsoZurich(), athletenText);
   vermerkeKonflikt(genannt.map((b) => b.text));
   const schlange = erlaubt.filter((op) => !ablehnung || op.action === "mark").map((op) => ({ op, nochmal: false }));
   /** Diese Tage hat ein 'clear' dieses Aufrufs geraeumt: der Ruhetag darauf haelt keine Verschiebung dorthin auf. */
@@ -1129,6 +1129,7 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
   const wochen = planGeaendert ? await wochenvertragVerletzt(userId, operations) : "";
   const sportarten = planGeaendert ? await sportartenVerletzt(userId, operations) : "";
   const langerLauf = planGeaendert ? await langerLaufVerletzt(userId, operations) : "";
+  const reizFehlt = planGeaendert ? await reizFehltNach(userId, todayIsoZurich(), luecken) : "";
   const fahrtage = planGeaendert ? await rennserieVerletzt(userId, operations) : "";
   const abgesagt = planGeaendert ? await abgesagterFahrtagVerletzt(userId, operations) : "";
   const abstand = planGeaendert ? await abstandVerletzt(userId, operations) : "";
@@ -1167,6 +1168,7 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
     (langerLauf
       ? `\n\nHINWEIS, nach dieser Aenderung fehlt einer Woche der lange Lauf:\n${langerLauf}\nNenn ihm den Tag, an dem du ihn einplanen würdest, und trag ihn nach seinem Ja ein (set), oder sag ihm, warum die Woche ohne ihn bleibt.`
       : "") +
+    (reizFehlt ? `\n\n${reizFehlt}` : "") +
     (abgesagt
       ? `\n\nACHTUNG, an diesem Tag hat der Athlet den Fahrtag abgesagt:\n${abgesagt}\nSagt er jetzt ausdruecklich, dass es doch klappt, halte das mit update_athlete_settings (fahrtagVerfuegbarkeit) fest. Sonst nimm den Fahrtag an diesem Tag in DIESER Antwort wieder heraus. Soll der Reiz auf einen anderen Tag, nenn ihm den Tag und warte auf sein Ja.`
       : "") +
@@ -1174,7 +1176,7 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
       ? `\n\nACHTUNG, gegen die MX-Regeln fuer Fahrtage (R-85):\n${fahrtage}\n${FOLGE} Oder sag ihm ausdruecklich, warum es so bleibt.`
       : "") +
     (abstand
-      ? `\n\nACHTUNG, zwei harte Tage liegen jetzt zu dicht beieinander:\n${abstand}\nAbstand geht vor Anzahl: die harte Einheit wird locker oder kommt auf einen Tag mit Abstand. ${FOLGE} Oder sag ihm ausdruecklich, dass er es so wollte und was es kostet.`
+      ? `\n\nACHTUNG, zwei harte Tage liegen jetzt zu dicht beieinander:\n${abstand}\nAbstand geht vor Anzahl: die harte Einheit kommt auf einen Tag derselben Woche mit Abstand (swap), und nur ohne einen solchen wird sie locker. ${FOLGE} Oder sag ihm ausdruecklich, dass er es so wollte und was es kostet.`
       : "") +
     (kraftAbstand
       ? `\n\nACHTUNG, die Kraft liegt jetzt falsch:\n${kraftAbstand}\nAm Fahrtag keine Kraft: auf einen Tag ohne Motorrad; sonst die Kraft nach der harten Einheit oder 48 h davor, oder leicht. ${FOLGE} Oder sag ihm ausdruecklich, dass er es so wollte.`

@@ -7,6 +7,7 @@
 
 import { aenderungInWorten } from "./planMeldung";
 import { aenderungenSeit, type PlanAenderung } from "./planProtokoll";
+import { verfallAus } from "./reizVerfall";
 import { STARTWERTE } from "./startwerte";
 
 const WARUM = /(?<![a-zäöüß])(?:warum|wieso|weshalb|weswegen|wie\s?so|how come|was ist (?:da )?passiert)(?![a-zäöüß])/i;
@@ -34,13 +35,15 @@ const ALTER_SATZ = "Du hast eine Beschwerde gemeldet. Was sie belastet, fällt v
 const grundVon = (grund: string): string => (grund === ALTER_SATZ ? "eine Sperre wegen seiner Beschwerden. Den genauen Anlass hält das Protokoll nicht fest, er steht beim Block zu den Beschwerden" : grund.replace(/\.$/, ""));
 
 /** Eine Aenderung in einer Zeile: was, wann, warum. null, wenn sich nur Unsichtbares aenderte. */
-export function aenderungsZeile(a: Pick<PlanAenderung, "vorher" | "nachher" | "grund" | "createdAt">): string | null {
+export function aenderungsZeile(a: Pick<PlanAenderung, "vorher" | "nachher" | "grund" | "createdAt"> & Partial<Pick<PlanAenderung, "konflikt">>): string | null {
   const was =
     aenderungInWorten(a.vorher, a.nachher) ??
     (a.vorher && a.nachher && a.vorher.detail !== a.nachher.detail && a.nachher.sessionTyp !== "ruhe"
       ? `${a.nachher.date}: «${a.nachher.title}», neuer Text: «${knapp(a.nachher.detail ?? "")}» (vorher: «${knapp(a.vorher.detail ?? "")}»)`
       : null);
-  return was ? `${was}. Geändert am ${zeit.format(a.createdAt)}. Grund: ${grundVon(a.grund)}.` : null;
+  // Verfiel dabei ein Reiz, steht der Grund dafuer in derselben Zeile (lib/reizVerfall.ts).
+  const verfall = verfallAus(a.konflikt);
+  return was ? `${was}. Geändert am ${zeit.format(a.createdAt)}. Grund: ${grundVon(a.grund)}.${verfall ? ` ${verfall}` : ""}` : null;
 }
 
 /** Die sichtbaren Aenderungen der letzten Tage, das Neueste zuerst. */

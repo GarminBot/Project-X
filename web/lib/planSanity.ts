@@ -1261,7 +1261,7 @@ export function folgetageBefunde(plan: PruefbarerTag[], ctx: PruefKontext): { fo
 }
 
 /** Tage, die aus anderem Grund keinen Reiz aufnehmen: Ruhetag oder fester Termin des Skeletts, "keine harte Einheit", Wettkampf und der Tag davor, ein Termin mit anderen. */
-function reizGesperrtAm(ctx: PruefKontext): (datum: string) => boolean {
+export function reizGesperrtAm(ctx: PruefKontext): (datum: string) => boolean {
   const w = ctx.wochen;
   const ohneHart = new Set((ctx.skelett?.ausschluesse ?? []).filter((x) => x.was === "intensitaet").map((x) => x.tag as string));
   // «Harte Einheiten nur am Wochenende»: an den uebrigen Tagen fehlt dann keine.

@@ -239,9 +239,9 @@ test("Der Planlauf prueft die Last vor der Planung; neu gebaut wird erst beim Ve
   const [pruefung, bedarf] = [quelle.indexOf("await laufLastpruefung("), quelle.indexOf("= planRefreshNeed(")];
   assert.ok(pruefung > 0 && bedarf > pruefung, "vorher, damit ein Neuaufbau dieses Laufs die Massnahme schon kennt");
   assert.match(quelle.slice(bedarf, bedarf + 400), /overload\.nfor/);
-  const profil = { coachIntroCompleted: true, planLastRegeneratedAt: new Date(), planLastAttemptAt: null, trainingSkeleton: null, settingsChangedAt: null };
-  const seit = { ...profil, planLastRegeneratedAt: new Date(Date.now() - 30 * 3_600_000) };
-  assert.equal(planRefreshNeed(seit, "2099-01-01", undefined, [], [], false).needed, false);
-  const nfor = planRefreshNeed(seit, "2099-01-01", undefined, [], [], true);
+  // Mit festem Tag: die Sperre von 20 Stunden rechnet gegen den Mittag, und mit der echten Uhr war der Test ab 23 Uhr rot.
+  const seit = { coachIntroCompleted: true, planLastRegeneratedAt: new Date("2026-10-06T08:00:00Z"), planLastAttemptAt: null, trainingSkeleton: null, settingsChangedAt: null };
+  assert.equal(planRefreshNeed(seit, "2099-01-01", "2026-10-07", [], [], false).needed, false);
+  const nfor = planRefreshNeed(seit, "2099-01-01", "2026-10-07", [], [], true);
   assert.deepEqual([nfor.needed, /Entlastungswoche/.test(nfor.reason)], [true, true], nfor.reason);
 });

@@ -3602,6 +3602,7 @@ async function schreibePlan(
   if (netz.eingetragen.length > 0) console.log(`Plan ${userId}: Kraft-Netz — ${netz.eingetragen.join(", ")}.`);
   // Protokolliert, wie der Auftrag es verlangt: ein Verstoss gegen den Abstand harter
   // Tage, den das Modell nach dem zweiten Versuch stehen liess und der Code behoben hat.
+  if (netz.verlegt.length > 0) console.warn(`Plan ${userId}: Abstand harter Tage erzwungen — auf einen anderen Tag derselben Woche: ${netz.verlegt.join(", ")}.`);
   if (netz.abstand.length > 0) console.warn(`Plan ${userId}: Abstand harter Tage erzwungen — locker statt hart: ${netz.abstand.join(", ")}.`);
   if (netz.kraft.length > 0) console.warn(`Plan ${userId}: schwere Kraft erzwungen leicht — vor einer harten Einheit, an Folgetagen oder zu oft: ${netz.kraft.join(", ")}.`);
   if (netz.test.length > 0) console.warn(`Plan ${userId}: Zielwert aus dem Leistungstest gestrichen: ${netz.test.join(", ")}.`);

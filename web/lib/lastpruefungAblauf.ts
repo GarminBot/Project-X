@@ -30,9 +30,9 @@ import { aktiveTerminTage } from "./partnerTermine";
 import type { PlanOperation } from "./planAenderung";
 import { genauBisAm } from "./planFenster";
 import { umfangKontextAus } from "./planSanity";
-import { tauschZiele } from "./planTausch";
 import { mitPlanProtokoll } from "./planProtokoll";
-import { claimNotification, confirmNotification, getPlannedWorkoutsByDate, releaseNotification, setPlannedWorkout, tauschePlannedWorkouts, updateAthleteProfile, type AthleteProfile } from "./repo";
+import { tauscheImPlan } from "./planTauschAblauf";
+import { claimNotification, confirmNotification, getPlannedWorkoutsByDate, releaseNotification, setPlannedWorkout, updateAthleteProfile, type AthleteProfile } from "./repo";
 import { STARTWERTE } from "./startwerte";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag, zonenTeile } from "./time";
 import { ladeBilanzen } from "./wochenvertragNetz";
@@ -221,15 +221,9 @@ async function nimmLastHeraus(userId: string, heute: string, s: Stand, grund: st
 async function legeSpaeter(userId: string, heute: string, zeilen: readonly PlanZeileMitId[], rahmen: KuerzRahmen<PlanZeileMitId>, grund: string): Promise<{ titel: string; von: string; auf: string } | null> {
   for (const { zeile, op } of spaeterVersuche(zeilen, rahmen)) {
     if ((await bricht(userId, [op], heute)).length > 0) continue;
-    const jetzt = (await Promise.all([op.date!, op.toDate!].map((d) => getPlannedWorkoutsByDate(userId, d)))).flat();
-    const t = tauschZiele(jetzt.map((w) => ({ ...alsKuerzZeile(w), roh: w })), op);
-    if ("fehlt" in t || t.ziele.some((x) => x.zeile.pinned) || !t.ziele.some((x) => x.zeile.id === zeile.id)) return null;
-    const { bestEffortRemoveFromWatch } = await import("./planEditTool");
-    for (const x of t.ziele) await bestEffortRemoveFromWatch(userId, x.zeile.roh);
-    await mitPlanProtokoll(userId, { quelle: "lastpruefung", grund: `${grund} Darum kommt die nächste harte Einheit später, dazwischen liegt mehr Erholung.`, melden: true }, () =>
-      tauschePlannedWorkouts(userId, t.ziele.map((x) => ({ id: x.zeile.id, vonDate: x.zeile.date, date: x.date, slot: x.slot, startTime: x.startTime, vereinbart: false }))),
-    );
-    return { titel: zeile.title, von: op.date!, auf: op.toDate! };
+    const [von, auf] = [op.date!, op.toDate!];
+    const vorgang = { quelle: "lastpruefung" as const, grund: `${grund} Darum kommt die nächste harte Einheit später, dazwischen liegt mehr Erholung.`, melden: true };
+    return (await tauscheImPlan(userId, { ...op, date: von, toDate: auf }, zeile, vorgang)) ? { titel: zeile.title, von, auf } : null;
   }
   return null;
 }

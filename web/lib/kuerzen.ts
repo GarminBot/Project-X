@@ -14,6 +14,7 @@
 //     schmerzt), bleibt die Einheit, wie sie ist: `null`.
 // Rein, ohne Datenbank.
 
+import { planDosis } from "./reiz";
 import { STARTWERTE } from "./startwerte";
 
 type Zeile = { title: string; detail: string; durationMin?: number | null };
@@ -130,9 +131,10 @@ const GEZAEHLT = /\b(\d{1,2}|zwei|drei|vier|f(?:ü|ue)nf|sechs|sieben|acht)\s+(?
  * Dieselbe harte Einheit mit einer Wiederholung weniger, oder null, wenn ihr Text das nicht sicher
  * mitmacht. Das Ziel (Tempo, Watt, Puls) bleibt: weniger Zeit in der Intensitaet, nicht weniger
  * Intensitaet. Nur bei genau einer Serie mit mindestens drei Wiederholungen — aus zweien wuerde eine
- * andere Einheit —, und nur, wenn der Text sie nirgends sonst zaehlt oder zusammenrechnet.
+ * andere Einheit —, und nur, wenn der Text sie nirgends sonst zaehlt oder zusammenrechnet. Nie unter
+ * die Mindestdosis (lib/reiz.ts): dann waere es kein Reiz der Woche mehr, und der geht vor (R-120).
  */
-export function eineWiederholungWeniger<T extends Zeile & { arbeitMin?: number | null }>(z: T): T | null {
+export function eineWiederholungWeniger<T extends Zeile & { arbeitMin?: number | null; sessionTyp?: string | null }>(z: T): T | null {
   const text = `${z.title}\n${z.detail}`;
   const serien = [...text.matchAll(SERIE)].map((m) => ({ mal: Number(m[1]), was: `${m[3].replace(",", ".")}${m[4].trim().toLowerCase().replace(/^min.*/, "min")}`, laenge: Number(m[3].replace(",", ".")), inMin: /^min/i.test(m[4].trim()) }));
   // «6×20 s Steigerungen» am Ende ist keine Serie der Einheit und wird von SERIE nicht gelesen.
@@ -145,6 +147,8 @@ export function eineWiederholungWeniger<T extends Zeile & { arbeitMin?: number |
   const gesamt = [Math.round(arbeitJe * mal), alt].filter((n) => n > 0);
   const nennt = (n: number) => new RegExp(`(?<![\\d.,×x*])(?:${[n - 1, n, n + 1].join("|")})\\s*min`, "i").test(text.replace(SERIE, " "));
   if (gesamt.some(nennt)) return null;
+  const arbeitMin = Math.round(arbeitJe * (mal - 1));
+  if (planDosis(z)?.dosis !== "darunter" && planDosis({ ...z, arbeitMin })?.dosis === "darunter") return null;
   const je = arbeitJe + pauseMin(text.replace(SERIE, " "));
   const weniger = (t: string) => t.replace(SERIE, (_, _n: string, mitte: string, l: string, einheit: string) => `${mal - 1}${mitte}${l}${einheit}`);
   return {
@@ -153,6 +157,6 @@ export function eineWiederholungWeniger<T extends Zeile & { arbeitMin?: number |
     detail: weniger(z.detail),
     ...(alt > 0 ? { durationMin: Math.max(1, Math.round(alt - je)) } : {}),
     // Immer dabei: ohne Arbeitszeit ueberspringt die Vorpruefung eine harte Einheit (lib/planAenderung.ts spieleDurch).
-    arbeitMin: Math.round(arbeitJe * (mal - 1)),
+    arbeitMin,
   };
 }

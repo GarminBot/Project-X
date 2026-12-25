@@ -236,6 +236,16 @@ test("Eine Wiederholung weniger: an echten Schreibweisen", () => {
   }
 });
 
+test("Eine Wiederholung weniger: nie unter die Mindestdosis, sonst waere es kein Reiz der Woche mehr", () => {
+  const eine = (detail, sessionTyp, arbeitMin) => eineWiederholungWeniger({ title: "Intervalle", detail, durationMin: 60, sessionTyp, arbeitMin });
+  assert.equal(eine("4×6 Min an der Schwelle.", "schwelle", 24).arbeitMin, 18);
+  assert.equal(eine("3×6 Min an der Schwelle.", "schwelle", 18), null, "12 Minuten sind zu wenig");
+  assert.equal(eine("5×3 Min hart.", "hit", 15).arbeitMin, 12, "ueber der Schwelle genuegen 12");
+  assert.equal(eine("4×3 Min hart.", "hit", 12), null);
+  // Zaehlte sie schon vorher nicht als Reiz, geht auch keiner verloren.
+  assert.equal(eine("3×4 Min an der Schwelle.", "schwelle", 12).arbeitMin, 8);
+});
+
 test("nimmUmfang gibt nie mehr her, als die Regel erlaubt", () => {
   const zeilen = [zeile(0, "Lockerer Lauf", 45), zeile(3, "Lockerer Lauf", 30), zeile(5, "Longrun", 100)];
   const r = nimmUmfang(zeilen, [0, 1, 2], new Set([2]), 500);
