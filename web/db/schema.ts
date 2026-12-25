@@ -2882,6 +2882,13 @@ export type MorgenCheck = {
   /** Motivation, 1 = keine Lust bis 5 = brennt. */
   motivation?: number;
   /**
+   * Angaben dieses Morgens (auch der Stress), die nicht zum Rest passen und auf seine Bestaetigung
+   * warten (R-130, lib/morgenPruefung.ts): sie stehen da, zaehlen aber nicht.
+   */
+  offen?: ("muedigkeit" | "muskelkater" | "stress" | "motivation")[];
+  /** Die Zahl, die er auf die Rueckfrage bestaetigt hat, auf der Skala 1-5. */
+  bestaetigt?: Partial<Record<"muedigkeit" | "muskelkater" | "stress" | "motivation", number>>;
+  /**
    * Countermovement Jump, MITTELWERT aus drei Spruengen in cm — opt-in.
    *
    * Der Mittelwert, nicht der Bestwert: Claudino et al. 2017 (Meta-Analyse,

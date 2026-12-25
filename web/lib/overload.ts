@@ -53,6 +53,7 @@ import { beschreibeSpitze, einheitenSpitzen, spitzeFuerIhn, type EinheitenSpitze
 import { mergeDuplicateActivities } from "./analyticsShaping";
 import { wirksamesRpe } from "./rpePruefung";
 import { morgenCheckSignal, type MorgenCheckTag } from "./morgenCheck";
+import { angabenFuerLast } from "./morgenPruefung";
 import { ACWR_NICHT_TRAGFAEHIG, ACWR_THRESHOLD, acwrTragfaehigAus, FLAG_RUHT, injuryKriterien, TSB_NEGATIVE_DAYS, VOLUME_JUMP_PCT } from "./injuryKriterien";
 
 export type OverloadDay = {
@@ -170,6 +171,55 @@ function meanAndStd(values: number[]): { mean: number; std: number } {
   return { mean, std: Math.sqrt(variance) };
 }
 
+/** Seine Norm fuer HRV und Ruhepuls und was davon abweicht. EINE Rechnung fuer die Lastpruefung und fuer nachtGegenNorm. */
+function nachtNorm(days: readonly OverloadDay[]) {
+  // Baseline bewusst OHNE die zu prüfenden Tage selbst: sonst zieht ein
+  // mehrtägiger Einbruch die eigene Vergleichsgrundlage mit nach unten und
+  // genau der Fall, den wir erkennen wollen, fällt nicht mehr auf.
+  const baseline = days.slice(CONSECUTIVE_DAYS, BASELINE_WINDOW_DAYS + CONSECUTIVE_DAYS);
+  const recent = days.slice(0, CONSECUTIVE_DAYS);
+
+  const hrvBase = meanAndStd(baseline.map((d) => d.hrv).filter((v): v is number => v != null));
+  // Baseline NUR aus Tagen mit derselben Ruhepuls-Methode wie die geprueften
+  // Tage — siehe OverloadDay.restingHrMethod. Als Bezug gilt die Methode des
+  // neuesten geprueften Tages; ein Tag im Pruef-Fenster mit abweichender
+  // Methode faellt aus den geprueften Werten und verhindert damit die
+  // "2 Tage in Folge"-Bedingung, statt sie faelschlich zu erfuellen.
+  const rhrBezug = recent.find((d) => d.restingHr != null)?.restingHrMethod;
+  const rhrBase = meanAndStd(
+    baseline
+      .filter((d) => d.restingHr != null && gleicheRhrMethode(d.restingHrMethod, rhrBezug))
+      .map((d) => d.restingHr as number),
+  );
+  return {
+    recent,
+    hrvBase,
+    rhrBase,
+    hrvZuTief: (v: number) => hrvBase.std > 0 && v < hrvBase.mean - HRV_SD_THRESHOLD * hrvBase.std,
+    rhrZuHoch: (v: number) => rhrBase.mean > 0 && v > rhrBase.mean + RHR_BPM_THRESHOLD,
+    rhrVergleichbar: (d: OverloadDay) => d.restingHr != null && gleicheRhrMethode(d.restingHrMethod, rhrBezug),
+  };
+}
+
+const schlafZuKurz = (stunden: number) => stunden < SLEEP_TARGET_HOURS - SLEEP_SHORTFALL_HOURS;
+
+/**
+ * Die Messwerte der neuesten Nacht (days[0]) gegen seine Norm: wie viele liegen vor, wie viele fallen
+ * auf. Dieselben Grenzen wie in der Lastpruefung — hier fuer die Frage, ob eine Angabe vom Morgen zu
+ * den Messwerten passt (lib/morgenPruefung.ts, R-130).
+ */
+export function nachtGegenNorm(days: readonly OverloadDay[]): { gemessen: number; auffaellig: number } {
+  const nacht = days[0];
+  if (!nacht) return { gemessen: 0, auffaellig: 0 };
+  const n = nachtNorm(days);
+  const urteile: boolean[] = [];
+  if (nacht.hrv != null && n.hrvBase.std > 0) urteile.push(n.hrvZuTief(nacht.hrv));
+  // Die Norm stammt schon aus Tagen mit derselben Methode wie diese Nacht (nachtNorm); ohne solche ist sie 0.
+  if (nacht.restingHr != null && n.rhrBase.mean > 0) urteile.push(n.rhrZuHoch(nacht.restingHr));
+  if (nacht.sleepHours != null) urteile.push(schlafZuKurz(nacht.sleepHours));
+  return { gemessen: urteile.length, auffaellig: urteile.filter(Boolean).length };
+}
+
 /**
  * days: neuester Tag zuerst (wie getHealthMetrics liefert).
  * tsbSeries: chronologisch, letzter Eintrag = heute.
@@ -275,37 +325,16 @@ export function detectOverload(params: {
   } = params;
   const weeklyVolumeJumpPct = sprungDaten !== undefined ? (sprungDaten?.prozent ?? null) : (params.weeklyVolumeJumpPct ?? null);
 
-  // Baseline bewusst OHNE die zu prüfenden Tage selbst: sonst zieht ein
-  // mehrtägiger Einbruch die eigene Vergleichsgrundlage mit nach unten und
-  // genau der Fall, den wir erkennen wollen, fällt nicht mehr auf.
-  const baseline = days.slice(CONSECUTIVE_DAYS, BASELINE_WINDOW_DAYS + CONSECUTIVE_DAYS);
-  const recent = days.slice(0, CONSECUTIVE_DAYS);
-
-  const hrvBase = meanAndStd(baseline.map((d) => d.hrv).filter((v): v is number => v != null));
-  // Baseline NUR aus Tagen mit derselben Ruhepuls-Methode wie die geprueften
-  // Tage — siehe OverloadDay.restingHrMethod. Als Bezug gilt die Methode des
-  // neuesten geprueften Tages; ein Tag im Pruef-Fenster mit abweichender
-  // Methode faellt unten aus `rhrValues` und verhindert damit die
-  // "2 Tage in Folge"-Bedingung, statt sie faelschlich zu erfuellen.
-  const rhrBezug = recent.find((d) => d.restingHr != null)?.restingHrMethod;
-  const rhrBase = meanAndStd(
-    baseline
-      .filter((d) => d.restingHr != null && gleicheRhrMethode(d.restingHrMethod, rhrBezug))
-      .map((d) => d.restingHr as number),
-  );
+  const { recent, hrvBase, rhrBase, hrvZuTief, rhrZuHoch, rhrVergleichbar } = nachtNorm(days);
 
   const hrvValues = recent.map((d) => d.hrv).filter((v): v is number => v != null);
-  const hrvZuTief = (v: number) => hrvBase.std > 0 && v < hrvBase.mean - HRV_SD_THRESHOLD * hrvBase.std;
   const hrvLow = hrvValues.length === CONSECUTIVE_DAYS && hrvValues.every(hrvZuTief);
 
-  const rhrValues = recent
-    .filter((d) => d.restingHr != null && gleicheRhrMethode(d.restingHrMethod, rhrBezug))
-    .map((d) => d.restingHr as number);
-  const rhrZuHoch = (v: number) => rhrBase.mean > 0 && v > rhrBase.mean + RHR_BPM_THRESHOLD;
+  const rhrValues = recent.filter(rhrVergleichbar).map((d) => d.restingHr as number);
   const rhrHigh = rhrValues.length === CONSECUTIVE_DAYS && rhrValues.every(rhrZuHoch);
 
   const lastNightSleep = days[0]?.sleepHours ?? null;
-  const sleepShort = lastNightSleep != null && lastNightSleep < SLEEP_TARGET_HOURS - SLEEP_SHORTFALL_HOURS;
+  const sleepShort = lastNightSleep != null && schlafZuKurz(lastNightSleep);
 
   // 5.4, drittes Kriterium: TSB FAELLT seit mehr als 5 Tagen — nicht "ist
   // negativ".
@@ -447,7 +476,7 @@ export function detectOverload(params: {
         ? subjektiv.text
         : morgenTage.some((m) => m.check)
           ? "unauffällig"
-          : "nicht erfasst (frag ihn im Morgengruss nach Müdigkeit, Muskelkater, Stress und Motivation, je 1-5)",
+          : "nicht erfasst (die Karte unter der Morgennachricht fragt danach)",
       active: subjektivAuffaellig,
       bestaetigt: subjektivAuffaellig,
     },
@@ -856,6 +885,8 @@ export function urteileUeberlastung(p: {
   // vorsichtige Richtung. Sobald die Baseline steht, kommt hier eine
   // zweite Bedingung dazu.
   const zweitsignalPflicht = istAthletin(sex);
+  // Seine eigenen Angaben: nur die der letzten Tage, und keine, deren Bestaetigung aussteht (R-130).
+  const angaben = angabenFuerLast(healthDays, today);
   return urteilAm({
     bis: today,
     tage: healthDays,
@@ -866,9 +897,9 @@ export function urteileUeberlastung(p: {
     heute: {
       recentRpe,
       // 5.2: viertes Signal, kommt ausschliesslich vom Athleten selbst.
-      stressWerte: healthDays.map((h) => h.stressScore ?? null),
+      stressWerte: angaben.map((a) => a.stress),
       // 5.8 / R-59: die subjektiven Morgen-Items, neuester Tag zuerst.
-      morgenTage: healthDays.map((h) => ({ date: h.date, check: h.morgenCheck })),
+      morgenTage: angaben,
       // 12.2: ohne die Vorwochen ist NFOR nicht von einer normalen Blockwoche
       // zu unterscheiden. Rueckwirkend gerechnet, siehe flagWochenRueckblick.
       flagWochenInFolge: flagWochenRueckblick({ days: healthDays, dailyLoadByDate, activities, today, zweitsignalPflicht, geplant }),

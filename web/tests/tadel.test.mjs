@@ -219,6 +219,18 @@ test("F-20: beharrt das Modell darauf, streicht der Code den Satz", { skip: !LOK
   assert.doesNotMatch(text, /zu hart/);
 });
 
+test("R-130: führt der Puls, trägt nur ein geprüfter Puls das Urteil «zu hart»", { skip: !LOKAL }, async () => {
+  for (const [garminDetail, bleibt] of [[null, false], [{ sensoren: ["Handgelenk"] }, false], [{ sensoren: ["Pulssensor"] }, true]]) {
+    const id = await konto();
+    await geplant(id, HEUTE, { detail: "50 Min, Puls unter 135 bpm." });
+    await gelaufen(id, HEUTE, { garminDetail });
+    anfragen.length = 0;
+    entwuerfe = ["Die 50 Minuten sind drin. Mit 148 bpm war das zu hart. Wie hat es sich angefühlt?"];
+    await nachTraining(id);
+    assert.equal(/zu hart/.test(await letzte(id)), bleibt, JSON.stringify(garminDetail));
+  }
+});
+
 test("War er wirklich deutlich schneller als vorgegeben, bleibt der sachliche Satz stehen", { skip: !LOKAL }, async () => {
   const id = await konto();
   await geplant(id, HEUTE);

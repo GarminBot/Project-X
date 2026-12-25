@@ -336,6 +336,24 @@ test("die Morgen-Karte: Schritt fuer Schritt als Liste, ein doppelter Tipp zaehl
   assert.equal(gesendet()[0].rumpf.text.body, "Dieser Morgen ist vorbei.");
 });
 
+test("die Morgen-Karte: passt eine Zahl nicht zum Rest, kommt EINE Rueckfrage als Liste, dann der Haken (R-130)", async () => {
+  neu();
+  const a = await athlet({ letzteEingehende: stundenHer(1) });
+  const heute = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich" }).format(new Date());
+  const tipp = (id) => eingang(a.to, { type: "interactive", interactive: { type: "list_reply", list_reply: { id, title: id.slice(-1) } } });
+  for (const ziffern of ["1", "11", "111"]) await handleWhatsAppUpdate(tipp(`m:${heute}:${ziffern}`));
+  neu();
+  await handleWhatsAppUpdate(tipp(`m:${heute}:1111`));
+  const [frage, ...mehr] = gesendet();
+  assert.equal(mehr.length, 0);
+  assert.equal(frage.rumpf.interactive.type, "list");
+  assert.match(frage.rumpf.interactive.body.text, /Stimmt die 1\?/);
+  assert.deepEqual(frage.rumpf.interactive.action.sections[0].rows.map((r) => r.id), [1, 2, 3, 4, 5].map((n) => `n:${heute}:3:${n}`));
+  neu();
+  await handleWhatsAppUpdate(tipp(`n:${heute}:3:1`));
+  assert.equal(gesendet()[0].rumpf.text.body, "✓ Notiert: Müdigkeit 1 · Muskelkater 1 · Stress 1 · Motivation 1");
+});
+
 test("Antwort-Knopf: eine ueberholte Frage kostet keinen Modellaufruf, zwei Tipps loesen EINE Antwort aus", async () => {
   neu();
   const a = await athlet({ letzteEingehende: stundenHer(1) });

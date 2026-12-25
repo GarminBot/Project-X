@@ -89,9 +89,9 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     gruppe: "Profil",
     name: "update_performance_settings",
     wofuer:
-      "Setzt Leistungsschwellen: FTP, Schwellenpuls Rad und Lauf, Stryd-CP, Schwellenpace, eigene Zonen-Obergrenzen in bpm je Sportart (ride/run, z1Max bis z4Max), und den Schalter, ob Uhr-Workouts nach Watt statt Puls/Pace geplant werden.",
+      "Setzt Leistungsschwellen: FTP, Schwellenpuls Rad und Lauf, Stryd-CP, Schwellenpace, eigene Zonen-Obergrenzen in bpm je Sportart (ride/run, z1Max bis z4Max), den Schalter, ob Uhr-Workouts nach Watt statt Puls/Pace geplant werden, und womit er den Puls misst (pulsmessung: Brustgurt oder Handgelenk).",
     wann:
-      "Ein Testergebnis (\"260 Watt im 20-Minuten-Test\", \"Laktattest ergab 168\"), ein belegter Formtrend, eine eigene Zonengrenze (\"meine Zone 2 geht bis 155\") oder der Wunsch nach Watt-Zielen auf der Uhr.",
+      "Ein Testergebnis (\"260 Watt im 20-Minuten-Test\", \"Laktattest ergab 168\"), ein belegter Formtrend, eine eigene Zonengrenze (\"meine Zone 2 geht bis 155\"), der Wunsch nach Watt-Zielen auf der Uhr oder \"ich trage immer den Brustgurt\".",
     achtung:
       "reasoning ist Pflicht und wird als Gedächtnis-Eintrag gespeichert, sobald etwas übernommen wurde (Abgelehntes steht dabei). Immer den ROHWERT plus testProtokoll melden — die Umrechnung passiert im Werkzeug; selbst umgerechnet wird der Faktor zweimal angewandt. Ist das Protokoll unbekannt, vorher fragen. Unplausible Werte werden abgelehnt statt gespeichert, ebenso ein Protokoll der falschen Sportart (20min_rad nur für ftpWatts/lthrRide, die Lauf-Protokolle nur für Lauf-Felder). Stryd-CP ist nur die Laufleistung, nie eine Rad-FTP. Es werden nur die genannten Felder geändert, Zonen verschachtelt gemergt.",
   },

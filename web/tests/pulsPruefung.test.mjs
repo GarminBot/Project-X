@@ -111,6 +111,8 @@ test("Liegt der Puls auf der Schrittfrequenz, hat die Uhr wohl Schritte gezaehlt
   assert.match(grund(ohne(150)), /ohne Schrittfrequenz bleibt offen/);
   assert.equal(grund(ohne(149)), null);
   assert.equal(grund({ ...ohne(166), type: "cycling" }), null, "auf dem Rad gibt es keine Schritte");
+  const tritt = runden().map((r) => ({ ...r, puls: 150, frequenz: 75 }));
+  assert.equal(grund(lauf({ runden: tritt }, { avgHr: 150, type: "cycling" })), null, "75 Umdrehungen bei Puls 150 sind nichts Besonderes");
 });
 
 // ── DIE KENNZAHLEN ──────────────────────────────────────────────────────────

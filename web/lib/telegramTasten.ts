@@ -19,6 +19,10 @@
 //   m:<datum>:<ziffern> die Morgen-Karte: bisher gewaehlte Items, die letzte
 //                      Ziffer ist der Tipp (m:2026-09-26:23 = Muedigkeit 2,
 //                      jetzt Muskelkater 3) — der Fortschritt steht im Knopf
+//   n:<datum>:<0..3>:<1..5> die Antwort auf die Rueckfrage zu EINER Angabe der
+//                      Karte, die nicht zum Rest passt (R-130, seit 25.12.) —
+//                      ein eigenes Muster, damit ein doppelter Tipp auf den
+//                      letzten Schritt nicht als Bestaetigung zaehlt
 //   pdf:<art>:<start>  die Einkaufsliste oder der Essensplan als PDF
 //                      (pdf:einkaufsliste:2026-09-28, 28 Byte) — seit 28.09.
 //   bf:<j|n>:<uuid>    der Inhaber gibt eine Bewertung fuer die Website frei
@@ -36,7 +40,8 @@ import { sucheAdresse, videoAdresse } from "./uebungVideos";
 import { fuerAthleten } from "./ausgabeFilter";
 import { istIsoTag, istPdfArt, pdfKnopfText, type PdfArt } from "./essplanDatei";
 import { istRpe, RPE_HINWEIS } from "./rpeSkala";
-import { MORGEN_KARTE, morgenZusammenfassung, type MorgenStand } from "./morgenCheck";
+import { MORGEN_KARTE, morgenZusammenfassung, type MorgenKartenSchluessel, type MorgenStand } from "./morgenCheck";
+import { morgenNachfrage } from "./morgenPruefung";
 
 export type Taste = { text: string; callback_data?: string; url?: string };
 export type Tastatur = { inline_keyboard: Taste[][] };
@@ -202,9 +207,24 @@ export function morgenTasten(datum: string, werte: number[]): Tastatur {
   };
 }
 
-/** Nach dem vierten Tipp. */
-export function morgenFertig(werte: number[]): string {
-  return `✓ Notiert: ${morgenZusammenfassung(alsStand(werte))}`;
+/** Der Haken am Ende: nach dem vierten Tipp und nach einer Rueckfrage. */
+export function morgenNotiert(stand: MorgenStand): string {
+  return `✓ Notiert: ${morgenZusammenfassung(stand)}`;
+}
+
+/** Eine Zahl passt nicht zum Rest (R-130): die Rueckfrage mit der Skala dieser Angabe. */
+export function nachfrageText(feld: MorgenKartenSchluessel): string {
+  return `${morgenNachfrage(feld)}\n${MORGEN_KARTE.find((k) => k.schluessel === feld)?.skala ?? ""}`.trim();
+}
+
+/** Die Kennungen der fuenf Antworten darauf — dieselben in Telegram und WhatsApp. */
+export function nachfrageKennungen(datum: string, feld: MorgenKartenSchluessel): string[] {
+  const i = MORGEN_KARTE.findIndex((k) => k.schluessel === feld);
+  return Array.from({ length: 5 }, (_, n) => `n:${datum}:${i}:${n + 1}`);
+}
+
+export function nachfrageTasten(datum: string, feld: MorgenKartenSchluessel): Tastatur {
+  return { inline_keyboard: [nachfrageKennungen(datum, feld).map((id, n) => ({ text: String(n + 1), callback_data: id }))] };
 }
 
 // ── BEIM TIPP ──────────────────────────────────────────────────────────────
@@ -214,6 +234,8 @@ export type TastenDaten =
   | { art: "rpe"; activityId: string; wert: number }
   /** `werte`: alle bisher gewaehlten Items samt dem jetzigen Tipp (der letzte). */
   | { art: "morgen"; datum: string; werte: number[] }
+  /** Seine Antwort auf die Rueckfrage zu einer Angabe der Morgen-Karte. */
+  | { art: "morgenAntwort"; datum: string; feld: MorgenKartenSchluessel; wert: number }
   | { art: "pdf"; datei: PdfArt; start: string }
   /** Freigabe eines Vorschlags der Marketing-Zentrale — nur fuer Admins (marketingKnopf in lib/marketing/telegramBotAblauf.ts prueft, fuer beide Bots). */
   | { art: "marketing"; entscheid: "ja" | "nein"; aktionId: string }
@@ -235,6 +257,8 @@ export function leseTastenDaten(daten: string | undefined): TastenDaten | null {
   if (rpe && istRpe(Number(rpe[2]))) return { art: "rpe", activityId: rpe[1], wert: Number(rpe[2]) };
   const morgen = /^m:(\d{4}-\d{2}-\d{2}):([1-5]{1,4})$/.exec(daten);
   if (morgen) return { art: "morgen", datum: morgen[1], werte: [...morgen[2]].map(Number) };
+  const nochmal = /^n:(\d{4}-\d{2}-\d{2}):([0-3]):([1-5])$/.exec(daten);
+  if (nochmal) return { art: "morgenAntwort", datum: nochmal[1], feld: MORGEN_KARTE[Number(nochmal[2])].schluessel, wert: Number(nochmal[3]) };
   const pdf = /^pdf:([a-z]{1,20}):(\d{4}-\d{2}-\d{2})$/.exec(daten);
   if (pdf && istPdfArt(pdf[1]) && istIsoTag(pdf[2])) return { art: "pdf", datei: pdf[1], start: pdf[2] };
   const mk = /^mk:([jn]):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(daten);

@@ -22,13 +22,16 @@ import { grenzeText, istPlausibel } from "./healthLimits";
 import { STUFE_TEXT } from "./healthkit/typen";
 import { ARZT_SYMPTOME, KRANKHEITS_SYMPTOME, SYMPTOMFREI_TAGE, type KrankheitsLage } from "./krankheit";
 import { ladeKrankheitsLage } from "./krankheitLaden";
-import { pruefeMorgenCheck, type MorgenCheckEingabe } from "./morgenCheck";
+import { pruefeMorgenCheck, type MorgenCheckEingabe, type MorgenKartenSchluessel } from "./morgenCheck";
+import { offeneAngaben, pruefeAngabenDesTages } from "./morgenKarteSpeichern";
+import { morgenNachfragen } from "./morgenPruefung";
 import {
   addManualHealthMetric,
   deleteManualHealthMetric,
   leseGemesseneSchlafdauer,
   leseManuellesTagesDetail,
 } from "./repo";
+import { STARTWERTE } from "./startwerte";
 import { shiftIsoDate, tageZwischenIso, todayIsoZurich } from "./time";
 
 export type HealthLogToolInput = {
@@ -482,6 +485,14 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
   }
 
   const vorher = symptomfrei || arztAbgeklaert ? await ladeKrankheitsLage(userId, heute) : null;
+  // Seine Angaben auf einer Skala: passt eine nicht zum Rest, zaehlt sie erst nach seiner Bestaetigung (R-130).
+  // Nennt er sie nochmals, waehrend sie offen ist, ist das die Bestaetigung. Nachtraege von frueher wirken
+  // auf nichts mehr und werden nicht hinterfragt.
+  const angaben: MorgenKartenSchluessel[] =
+    date >= shiftIsoDate(heute, -STARTWERTE.morgenPruefung.signalGiltTage)
+      ? [...(fields.stressScore != null ? (["stress"] as const) : []), ...(["muedigkeit", "muskelkater", "motivation"] as const).filter((f) => morgenCheck?.[f] != null)]
+      : [];
+  const offenVorher = angaben.length > 0 ? await offeneAngaben(userId, date) : [];
   await addManualHealthMetric(userId, {
     date,
     ...fields,
@@ -489,6 +500,7 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
     ...(morgenCheck ? { morgenCheck } : {}),
     ...(tagesDetail ? { tagesDetail } : {}),
   });
+  const offen = angaben.length > 0 ? ((await pruefeAngabenDesTages(userId, date, angaben.filter((f) => offenVorher.includes(f)))).nachfrage ?? []).filter((f) => angaben.includes(f)) : [];
   if (symptomfrei && date < heute) {
     // Wusste niemand von der Krankheit, war auch nichts gesperrt: dann bestaetigt er die 48 Stunden von
     // damals. An heute gehaengt, finge der Wiedereinstieg einer laengst vergangenen Krankheit heute an.
@@ -534,7 +546,8 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
     teile.push(Object.entries(symptomeNeu).map(([name, stufe]) => `${name} (${STUFE_TEXT[stufe] ?? stufe})`).join(", "));
   }
   // Gesund und abgeklaert sind keine Werte: ohne einen solchen faellt der Satz zu Readiness weg.
-  const zaehltMit = teile.length > 0 ? " Zählt ab jetzt in Readiness und Überlastungs-Prüfung mit." : "";
+  // Was auf seine Bestaetigung wartet, zaehlt noch nicht: dann steht nur die Rueckfrage da.
+  const zaehltMit = offen.length > 0 ? ` ${morgenNachfragen(offen)}` : teile.length > 0 ? " Zählt ab jetzt in Readiness und Überlastungs-Prüfung mit." : "";
   if (symptomfrei) teile.push("wieder gesund (symptomfrei)");
   if (arztAbgeklaert) teile.push("Beschwerden ärztlich abgeklärt");
   const krankheitsHinweis =

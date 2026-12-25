@@ -265,6 +265,22 @@ export const STARTWERTE = {
     /** Kuerzer als das sagt der Schnitt nichts: der Puls ist noch am Steigen. */
     mindestMin: 15,
   },
+  /** Passen die Angaben vom Morgen zum Rest, und wie lange gelten sie? (lib/morgenPruefung.ts, R-130) */
+  morgenPruefung: {
+    /** So viele Messwerte der Nacht (HRV, Ruhepuls, Schlaf) braucht es, um etwas gegen ihn zu halten. */
+    nachtwerteMindestens: 2,
+    /** Ein so langer Trainingstag oder eine so harte Einheit davor erklaert hoechste Muedigkeit. */
+    langerTagMin: 90,
+    harteEinheitRpe: 8,
+    /** Motivation 1 faellt auf, wenn alle anderen Angaben hoechstens so hoch sind (1 = gut). */
+    andereBis: 2,
+    /** Hat er eine Zahl bestaetigt, wird dieselbe so lange nicht nochmals hinterfragt. */
+    bestaetigtGiltTage: 14,
+    /** Fuer das Pensum heute zaehlt sein Stress von heute oder gestern. */
+    stressGiltTage: 1,
+    /** Fuer «zwei Tage in Folge» zaehlen heute und die zwei Tage davor (eine Luecke ist erlaubt). */
+    signalGiltTage: 2,
+  },
   /** Eine Auswertung pro Einheit (lib/auswertungReif.ts). */
   auswertung: {
     /** Sind mehrere Quellen verbunden, wartet die Auswertung, bis so lange nichts mehr kam. */

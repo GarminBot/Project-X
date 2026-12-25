@@ -78,6 +78,7 @@ import { istErlaubterRueckweg } from "./oauthReturn";
 import { kanalVerbindbar } from "./messengerKanaele";
 import { arztText, vorschlagsText, QUELLE_ARZT, QUELLE_VORSCHLAG } from "./dokumentWerte";
 import type { DokumentWerte } from "./trainingHistory";
+import type { MorgenKartenSchluessel } from "./morgenCheck";
 
 export async function updateProfile(formData: FormData) {
   const user = await requireUser();
@@ -1761,7 +1762,13 @@ export async function bewerteEinheitAction(activityId: string, wert: number): Pr
  * noch offen ist (morgenKarteOffen), und derselbe Schreibweg wie das Werkzeug
  * des Coachs (lib/morgenKarteSpeichern.ts) — ohne Modell.
  */
-export async function setzeMorgenItemAction(datum: string, schluessel: string, wert: number): Promise<{ ok: boolean; text: string }> {
+export async function setzeMorgenItemAction(
+  datum: string,
+  schluessel: string,
+  wert: number,
+  /** Er antwortet damit auf die Rueckfrage zu dieser Zahl (R-130). */
+  antwort = false,
+): Promise<{ ok: true; nachfrage: MorgenKartenSchluessel[] } | { ok: false; text: string }> {
   const user = await requireUser();
   const { MORGEN_KARTE, morgenKarteOffen } = await import("./morgenCheck");
   const karte = MORGEN_KARTE.find((k) => k.schluessel === schluessel);
@@ -1770,10 +1777,10 @@ export async function setzeMorgenItemAction(datum: string, schluessel: string, w
   const profil = await getAthleteProfile(user.sub);
   if (!morgenKarteOffen(datum, todayIsoIn(profil.timezone))) return { ok: false, text: "Dieser Morgen ist vorbei." };
   const { speichereMorgenItem } = await import("./morgenKarteSpeichern");
-  const r = await speichereMorgenItem(user.sub, datum, karte.schluessel, wert);
+  const r = await speichereMorgenItem(user.sub, datum, karte.schluessel, wert, antwort === true);
   if (!r.ok) return { ok: false, text: r.fehler };
   // Die Items fliessen in Bereitschaft und Ueberlastungspruefung ein.
   revalidatePath("/");
   revalidatePath("/analytics");
-  return { ok: true, text: `${karte.name}: ${wert}` };
+  return { ok: true, nachfrage: r.stand.nachfrage ?? [] };
 }

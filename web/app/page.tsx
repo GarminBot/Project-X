@@ -34,6 +34,7 @@ import { erinnerungsBalken, hinweisAnzeigen, probezeitFuer, probezeitLage, probe
 import { ladeSicht } from "@/lib/sichtgrenze";
 import { ABO_AKTIVIEREN_PFAD } from "@/lib/chatMarker";
 import { currentHourZurich, shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "@/lib/time";
+import { angabeOffen } from "@/lib/morgenCheck";
 import { laufendeMassnahme } from "@/lib/massnahmeHorizont";
 import { dauerText } from "@/lib/zeitformat";
 import { getWeather } from "@/lib/weather";
@@ -810,6 +811,7 @@ export default async function Dashboard({
     ...(() => {
       const gemessen = garmin?.date === todayIso && garmin.averageStress != null ? garmin.averageStress : null;
       const selbst = today?.stressScore ?? null;
+      const stressOffen = angabeOffen(today?.morgenCheck, "stress");
       if (gemessen == null && selbst == null) return [];
       return [
         gemessen != null
@@ -821,7 +823,7 @@ export default async function Dashboard({
               notiz: zusatz(
                 "laut Garmin",
                 garminAbruf ? `Stand ${garminAbruf}` : null,
-                selbst != null ? `selbst eingeschätzt ${selbst} von 10` : null,
+                selbst != null ? `selbst eingeschätzt ${selbst} von 10${stressOffen ? ", noch nicht bestätigt" : ""}` : null,
               ),
             }
           : {
@@ -829,7 +831,8 @@ export default async function Dashboard({
               rang: 9,
               wert: String(selbst),
               einheit: "von 10",
-              notiz: zusatz("selbst eingeschätzt", healthStale && healthStand),
+              // Die Skala steht dabei: 10 ist das obere Ende, nicht die Note (R-130).
+              notiz: zusatz("selbst eingeschätzt, 10 = extrem", stressOffen && "noch nicht bestätigt", healthStale && healthStand),
             },
       ];
     })(),

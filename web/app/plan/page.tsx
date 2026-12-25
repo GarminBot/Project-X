@@ -64,6 +64,7 @@ import SubmitButton from "@/components/SubmitButton";
 import { CourseUpload } from "@/components/CourseUpload";
 import { vorbereitungsLage, type Vorbereitungstyp } from "@/lib/mx";
 import { shiftIsoDate, todayIsoZurich, wochenMontag } from "@/lib/time";
+import { rpeWort } from "@/lib/rpeSkala";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import { Abschnitt, Kennzahlen, type Kennzahl } from "@/components/analytics/klartext/Rahmen";
 import { Hinweis } from "@/components/dashboard/Bausteine";
@@ -535,7 +536,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             x.durationMin > 0 ? `${x.durationMin} Min` : null,
             x.distanceKm > 0 && x.durationMin > 0 ? tempoMitLabel(x.durationMin / x.distanceKm, x.type) || null : null,
             x.avgHr ? `Ø Puls ${x.avgHr} bpm` : null,
-            x.rpe ? `RPE ${x.rpe}` : null,
+            x.rpe ? `Anstrengung ${x.rpe}/10 (${rpeWort(x.rpe)})` : null,
             x.feeling ? `Empfinden: ${x.feeling}` : null,
             garminDerEinheit(x).length > 0 ? null : `Quelle: ${x.source}`,
           ].filter((z): z is string => Boolean(z)),

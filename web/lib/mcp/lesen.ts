@@ -40,6 +40,7 @@ import { renderRunden, renderZonenZeile, RUNDEN_AUF_ANFRAGE } from "../garminAct
 import { ausGarminDaten, GARMIN, quelleDerEinheit, quellenDerEinheiten, quellenDerTage, vonGarminGemessen } from "../garminNennung";
 import { acwrTragfaehigAus } from "../injuryKriterien";
 import { wirksameTagesMahlzeiten } from "../mahlzeitenBilanz";
+import { selbstangaben, SKALEN_RICHTUNG } from "../morgenCheck";
 import { ladePlanSicht } from "../plan";
 import { planZeileText } from "../planRender";
 import {
@@ -278,12 +279,13 @@ export async function gesundheitText(userId: string, args: Record<string, unknow
     }
     if (h.hrv != null) t.push(`HRV ${Math.round(h.hrv)} ms`);
     if (h.bodyBattery != null) t.push(`Body Battery ${h.bodyBattery}`);
-    if (h.stressScore != null) t.push(`Stress ${h.stressScore}`);
+    // Seine eigenen Angaben, mit Leserichtung und mit dem Zusatz, wenn eine noch nicht bestaetigt ist (R-130).
+    const selbst = selbstangaben(h);
+    if (selbst.length) t.push(`selbst angegeben: ${selbst.join(", ")} (${SKALEN_RICHTUNG})`);
     if (h.weightKg != null) t.push(`Gewicht ${r1(h.weightKg)} kg`);
     if (h.bodyFatPct != null) t.push(`Körperfett ${r1(h.bodyFatPct)} %`);
     if (h.vo2max != null) t.push(`VO2max ${r1(h.vo2max)}`);
     if (h.steps != null) t.push(`${h.steps} Schritte`);
-    if (h.morgenCheck) t.push(`Morgen-Check ${JSON.stringify(h.morgenCheck)}`);
     if (t.length) zeilen.push(`- ${h.date}: ${t.join(", ")}`);
   }
   return zeilen.join("\n");

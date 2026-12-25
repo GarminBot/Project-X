@@ -374,7 +374,7 @@ export function mcpWerkzeuge(): McpWerkzeug[] {
     ausDemCoach("update_performance_settings", {
       title: "Leistungswerte setzen",
       description:
-        "FTP, Schwellenpuls (Rad, Laufen), Schwellenpace, Lauf-CP (Stryd), eigene Zonengrenzen und die Watt-Vorliebe für die Uhr setzen. Mit einem Testergebnis und seinem Protokoll rechnet Sniixx die Schwelle selbst um. Die Zonen in der App und auf der Uhr folgen daraus.",
+        "FTP, Schwellenpuls (Rad, Laufen), Schwellenpace, Lauf-CP (Stryd), eigene Zonengrenzen und die Watt-Vorliebe für die Uhr setzen, dazu womit der Puls gemessen wird (Brustgurt oder Handgelenk). Mit einem Testergebnis und seinem Protokoll rechnet Sniixx die Schwelle selbst um. Die Zonen in der App und auf der Uhr folgen daraus.",
       scope: SCHREIBEN,
       destructive: true,
       idempotent: true,

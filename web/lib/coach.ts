@@ -177,7 +177,8 @@ import { arztBlock } from "./dokumentWerte";
 import { leseGeschlecht } from "./geschlecht";
 import { blockRegeln, kalenderRegeln } from "./blockRegeln";
 import { EVIDENZ_HINWEIS } from "./regelEvidenz";
-import { istItem } from "./morgenCheck";
+import { selbstangaben, SKALEN_RICHTUNG } from "./morgenCheck";
+import { wirksamerStress } from "./morgenPruefung";
 import { CARDIO_VORLAST_TAGE, mxSessionHinweis } from "./mxBibliothek";
 import { limiterProfil } from "./mxLimiter";
 import { rundenKennzahlen, werteGripAus } from "./mxMessung";
@@ -1187,12 +1188,7 @@ function messwerte(h: HealthMetric): string {
   // Ueberlastungs-Signal und die Gate-Begruendung, stand aber nirgends als
   // Zahl im Kontext — der Coach konnte "wie gestresst war ich diese Woche?"
   // also nicht beantworten, obwohl er den Wert steuert.
-  const selbst: string[] = [];
-  if (h.stressScore != null) selbst.push(`Stress ${h.stressScore}/10`);
-  if (istItem(h.morgenCheck?.muedigkeit)) selbst.push(`Muedigkeit ${h.morgenCheck!.muedigkeit}/5`);
-  if (istItem(h.morgenCheck?.muskelkater)) selbst.push(`Muskelkater ${h.morgenCheck!.muskelkater}/5`);
-  if (istItem(h.morgenCheck?.motivation)) selbst.push(`Motivation ${h.morgenCheck!.motivation}/5`);
-  if (typeof h.morgenCheck?.cmjCm === "number") selbst.push(`Sprunghoehe ${h.morgenCheck.cmjCm} cm`);
+  const selbst = selbstangaben(h);
 
   return [
     feld("Schlaf", h.sleepHours, "sleepHours", "h"),
@@ -1202,7 +1198,7 @@ function messwerte(h: HealthMetric): string {
     // damit der Coach es nicht wie einen Geraetewert zitiert. Die Leserichtung
     // muss mit, sonst liest er eine Motivation von 2 als gut.
     selbst.length > 0
-      ? `selbst eingeschaetzt: ${selbst.join(", ")} (1-5-Skalen: viel = viel, nur Motivation umgekehrt)`
+      ? `selbst eingeschaetzt: ${selbst.join(", ")} (${SKALEN_RICHTUNG})`
       : "",
   ]
     .filter(Boolean)
@@ -2924,7 +2920,8 @@ export function buildAthleteContext(params: {
   // gestellt, obwohl Z1/Z2 laut Dokument praktisch nie wegen TSB angefasst
   // werden darf. Als fertiges Urteil pro Tag kann das Modell es uebersehen,
   // aber nicht mehr falsch herleiten.
-  const stressHeute = healthDays.find((h) => h.stressScore != null)?.stressScore ?? null;
+  // Seine letzte bestaetigte Angabe, aber nur von heute oder gestern (R-130).
+  const stressHeute = wirksamerStress(healthDays, today);
   // 5.2: die Signalkombination, die laut 16.1 zusammen mit stark negativer
   // Form ueberhaupt erst ein Gate fuer Schwelle/HIT rechtfertigt.
   //

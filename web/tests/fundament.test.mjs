@@ -218,6 +218,10 @@ test("Kriterium 2: Entkopplung unter 5 % und Oekonomie stabil — eines davon re
   // Ohne Puls und ohne Runden: nicht messbar.
   const nichts = einheiten().map((x) => ({ ...x, runden: null, avgHr: null }));
   assert.equal(fundamentLage(basis({ eintrag, einheiten: nichts, reizDaten: nichts })).kriterien.grundlage.stand, "nicht-messbar");
+  // Springt der Puls ohne Gurt bei gleichem Tempo, misst die Uhr falsch: auch die Entkopplung zaehlt dann nicht (R-130).
+  const mit = (o) => fundamentLage(basis({ eintrag, einheiten: nichts, reizDaten: einheiten().map((x) => ({ ...x, runden: x.runden?.map((r, i) => (i === 2 ? { ...r, puls: 165 } : r)) ?? null, ...o })) })).kriterien.grundlage.text;
+  assert.match(mit({}), /Entkopplung/, "mit Gurt gilt er");
+  assert.doesNotMatch(mit({ sensoren: null }), /^Entkopplung|Median/);
 });
 
 test("Kriterium 3: jede Woche eine Schwelleneinheit, erledigt; bei Neulingen eine Tempo-Einheit alle drei Wochen", () => {
