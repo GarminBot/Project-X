@@ -111,7 +111,7 @@ export default function EinheitAufbau({
 
   const video: VideoKontext = { breit, gemerkt, einmal, offenesVideo, setOffenesVideo, erlauben, sucheIntern: videoSucheIntern };
 
-  const textOffen = !aufbau || Boolean(e.uhrStrukturHinweis);
+  const textOffen = !aufbau || Boolean(e.uhrStrukturHinweis) || Boolean(aufbau.nurRahmen);
   const coachText = e.detail ? (
     <p className="max-w-[75ch] text-[13.5px] leading-relaxed text-muted">
       {e.outcome === "ausgefallen" ? "Geplant war: " : ""}

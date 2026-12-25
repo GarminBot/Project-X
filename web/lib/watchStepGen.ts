@@ -47,6 +47,8 @@ import {
   type StrukturBefund,
 } from "./uhr/strukturPruefung";
 import type { Schwellen, Verlust } from "./uhr/abbildung";
+import { gespeicherterText } from "./ausgabeFilter";
+import { bauePlan, type BauplanEingabe } from "./uhr/bauplan";
 
 // Ein einzelnes Workout ist klein (gemessen 90-280 Output-Tokens). Grosszügig
 // gedeckelt, damit auch ein langer Kraft-Zirkel vollständig durchkommt.
@@ -86,7 +88,7 @@ export const WATCH_STRUCTURE_RULES =
   // R-79 (19.11): am Berg sagt das Tempo nichts ueber die Anstrengung. Eine
   // feste Nachpruefung (lib/uhr/bergaufZiel.ts) nimmt ein Pace-Ziel bergauf
   // ohnehin weg — die Regel hier soll es gar nicht erst entstehen lassen.
-  "- BERGAUF (Bergintervalle, Anstiege, Hügel): NIE ein pace-Ziel. Leistung (power), wenn Watt-Schwellen fürs Laufen bekannt sind und die Steigung höchstens 10 % ist; sonst heart_rate bei Intervallen ab 2-3 Min; sonst kein target. Die Anstrengung steht dann in der description ('Bergauf 4 Min, RPE 17'). Ausnahme nur das Laufband mit fester Steigung.\n" +
+  "- BERGAUF (Bergintervalle, Anstiege, Hügel): NIE ein pace-Ziel. Leistung (power), wenn Watt-Schwellen fürs Laufen bekannt sind und die Steigung höchstens 10 % ist; sonst heart_rate bei Intervallen ab 2-3 Min; sonst kein target. Die Anstrengung steht dann in der description ('Bergauf 4 Min, RPE 8–9'). Ausnahme nur das Laufband mit fester Steigung.\n" +
   // Der gemeldete Fehler vom 19.09.2026, woertlich: "10 Min Z1 einlaufen,
   // 28 Min Z2, DARIN 6 Antritte à 50 m mit vollen Pausen, letzte 10 Min
   // auslaufen" wurde zu warmup 10 / interval 28 / cooldown 10 — die sechs
@@ -172,7 +174,9 @@ export function koppelRegel(arten: readonly KoppelSportart[]): string {
   );
 }
 
-export type WatchStepGenResult = { ok: true; steps: WatchStep[]; kurz?: string } | { ok: false; error: string };
+export type WatchStepGenResult =
+  | ({ ok: true; steps: WatchStep[] } & Pick<WatchPlan, "kurz" | "quelle" | "nurRahmen">)
+  | { ok: false; error: string };
 
 /**
  * Was an einem Entwurf nicht stimmt — getrennt nach Gewicht.
@@ -254,6 +258,37 @@ export async function mitNachbesserung(
   return { ok: false, error: letzterFehler ?? "Es konnte keine Uhr-Struktur abgeleitet werden." };
 }
 
+/**
+ * Die Schrittfolge ohne Modell (R-135, 25.12.2026): der Code liest sie aus dem Plantext (lib/uhr/bauplan.ts).
+ *
+ * Bis dahin baute jede Schrittfolge ein Modell, und die Pruefung sah nur einen Teil seiner Fehler: Steigerungen
+ * ueber 20 s wurden 50 m, Antritte bekamen Watt, die niemand verlangt hatte, und in einer Dehneinheit standen
+ * Uebungen, die der Coach nie genannt hat. null heisst: dieser Text reicht nicht, dann baut das Modell.
+ */
+export function ausDemText(params: BauplanEingabe): Extract<WatchStepGenResult, { ok: true }> | null {
+  const r = schritteAusText(params);
+  if (r.ok) return r;
+  console.info(`ausDemText("${params.title}"): das Modell baut die Schritte — ${r.grund}`);
+  return null;
+}
+
+/** Dasselbe mit dem Grund, wenn es nicht geht. Eigene Befunde gelten wie die eines Modell-Entwurfs: dann nicht. */
+export function schritteAusText(params: BauplanEingabe): Extract<WatchStepGenResult, { ok: true }> | { ok: false; grund: string } {
+  try {
+    const b = bauePlan(params);
+    if (!b.ok) return b;
+    const { form, fehler, vermutungen } = bewerteEntwurf({ ...params, nurRahmen: b.nurRahmen }, b.steps);
+    const befunde = [...(form ? [] : ["Massangabe"]), ...fehler, ...vermutungen];
+    return befunde.length === 0 ? { ...b, quelle: "code" } : { ok: false, grund: befunde.join(" ") };
+  } catch (err) {
+    // Ein Text, den der Leser nicht vertraegt, darf die Uhr nicht stilllegen.
+    return { ok: false, grund: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** Bei Motocross und Aehnlichem: der Coach darf nicht sagen, der Ablauf liege Schritt fuer Schritt auf der Uhr. */
+export const NUR_RAHMEN = "Auf der Uhr steht nur der Rahmen dieser Einheit. Was darin zu tun ist, steht im Plan.";
+
 export async function generateWatchSteps(params: {
   title: string;
   detail: string;
@@ -286,12 +321,18 @@ export async function generateWatchSteps(params: {
    * ausserdem geprueft, ob die Schritte die ganze Einheit sind.
    */
   durationMin?: number | null;
+  /** Minuten im Zielbereich und wonach er steuert: beides braucht nur der Code (ausDemText). */
+  arbeitMin?: number | null;
+  fuehrt?: VorgabeGroesse | null;
   /**
    * Bis wann (Date.now()-Zeit) die Erzeugung fertig sein muss. Ein weiterer
    * Versuch beginnt nur, wenn danach noch eine volle Frist bleibt.
    */
   bisMs?: number;
 }): Promise<WatchStepGenResult> {
+  // Zuerst der Code (R-135). Erst wenn der Text dafuer nicht reicht, das Modell.
+  const ausCode = ausDemText(params);
+  if (ausCode) return ausCode;
 
   // Guenstiges Modell mit Netz: aus einem fertigen detail-Text eine
   // Schrittfolge machen ist Umformen nach festem Schema, kein Abwaegen. Ob es
@@ -343,7 +384,7 @@ export async function generateWatchSteps(params: {
  * (ensureWatchPlan normalisiert auf jedem Rueckgabeweg).
  */
 export function bewerteEntwurf(
-  params: { title?: string; detail: string; sport: WatchSport; durationMin?: number | null; schwellen?: Schwellen | null },
+  params: { title?: string; detail: string; sport: WatchSport; durationMin?: number | null; schwellen?: Schwellen | null; nurRahmen?: true },
   steps: WatchStep[],
 ): EntwurfBewertung {
   if (!istBrauchbareSchritte(steps)) return { form: false, fehler: [], vermutungen: [] };
@@ -354,7 +395,7 @@ export function bewerteEntwurf(
   // der Zahl, aber nie der Ersatz (lib/uhr/strukturPruefung.ts).
   const vermutungen: string[] = befunde.filter((b) => !b.schwer).map((b) => b.text);
   const treue = pruefeStrukturTreue(params.detail, n.steps);
-  if (!treue.treu) vermutungen.push(treue.hinweis);
+  if (!treue.treu && !params.nurRahmen) vermutungen.push(treue.hinweis);
   const kraft = pruefeKraftStruktur(params.sport, n.steps);
   if (!kraft.ok) vermutungen.push(kraft.hinweis);
   const gekoppelt = koppelSportarten(params.title, params.detail);
@@ -509,6 +550,13 @@ async function generateWatchStepsMitModell(
   }
 }
 
+/** Was der Athlet liest, geht durch denselben Filter wie jeder gespeicherte Text: am 24.11.2026 stand ein JSON-Block im Hinweis. */
+function lesbar<S extends WatchStep>(s: S): S {
+  const mit = { ...s, ...(s.description ? { description: gespeicherterText(s.description) } : {}) };
+  if (mit.kind === "repeat") return { ...mit, steps: mit.steps.map(lesbar) };
+  return { ...mit, ...("hinweis" in mit && mit.hinweis ? { hinweis: gespeicherterText(mit.hinweis) } : {}) };
+}
+
 // Liefert den fertigen WatchPlan einer Zeile: entweder den bereits
 // gespeicherten, oder einen frisch erzeugten. Der Aufrufer speichert ihn
 // danach (`erzeugt`), damit ein zweiter Push nichts mehr kostet.
@@ -537,6 +585,8 @@ export async function ensureWatchPlan(
     watchSport?: WatchSport | null;
     /** Geplante Dauer — fuer die Erzeugung, die Pruefung und den Ersatz. */
     durationMin?: number | null;
+    /** Minuten im Zielbereich (planned_workouts.arbeit_min): entscheidet bei «4–5×5 Min» die Zahl. */
+    arbeitMin?: number | null;
   },
   thresholds: string,
   userId?: string,
@@ -612,7 +662,9 @@ export async function ensureWatchPlan(
       watchPlan: ohneKadenz,
       erzeugt,
       ...(strukturHinweis ? { strukturHinweis } : {}),
-      ...(verluste.length > 0 ? { verluste } : {}),
+      ...(verluste.length > 0 || plan.nurRahmen
+        ? { verluste: [...verluste, ...(plan.nurRahmen ? [{ art: "struktur" as const, text: NUR_RAHMEN }] : [])] }
+        : {}),
     };
   };
   // Nur die SICHEREN Fehler entscheiden ueber Neubau und Ersatz; die Grauzone
@@ -671,6 +723,8 @@ export async function ensureWatchPlan(
     userId,
     schwellen: opts?.schwellen,
     durationMin: row.durationMin,
+    arbeitMin: row.arbeitMin,
+    fuehrt: opts?.fuehrt,
     bisMs: opts?.bisMs,
   });
   // Hat diese Erzeugung eine gespeicherte Struktur ERSETZT, traegt die neue
@@ -695,8 +749,10 @@ export async function ensureWatchPlan(
   }
   const neu: WatchPlan = {
     sport,
-    steps: generated.steps,
-    ...(generated.kurz ? { kurz: generated.kurz } : {}),
+    steps: generated.steps.map(lesbar),
+    ...(generated.kurz ? { kurz: gespeicherterText(generated.kurz) } : {}),
+    quelle: generated.quelle ?? "modell",
+    ...(generated.nurRahmen ? { nurRahmen: true } : {}),
     ...(nachgebaut ? { nachgebaut } : {}),
   };
   const fehler = fehlerVon(neu);

@@ -88,6 +88,7 @@ import { lesePrognoseVerlaufStand } from "@/lib/prognoseVerlauf";
 import { currentTimeIn, shiftIsoDate, todayIsoIn, todayIsoZurich, zonenTeile } from "@/lib/time";
 import { ladeMessgroessen } from "@/lib/messgroessenLaden";
 import { ladeKraftJeWoche, wochenOhneKraft } from "@/lib/wochenvertragKpi";
+import { ladeSchritteKpi } from "@/lib/uhr/schritteKpi";
 import { SCHLAF_TRACKING_TAGE } from "@/lib/geburtstag";
 import { aktivitaetAmMorgen, type NachtStand } from "@/lib/nachtLage";
 import { schlafNorm } from "@/lib/engines/schlafGuete";
@@ -480,6 +481,11 @@ export default async function AdminTechnikPage({
   // aus, bleibt die Seite, die Karte sagt es.
   const kraftJeWoche = await ladeKraftJeWoche(todayIsoZurich()).catch((err) => {
     console.error("Kraft je Woche:", err);
+    return null;
+  });
+  // Woher die Schritte auf der Uhr kommen (R-135): aus dem Code oder noch vom Modell.
+  const uhrSchritte = await ladeSchritteKpi(shiftIsoDate(todayIsoZurich(), -30)).catch((err) => {
+    console.error("Uhr-Schritte:", err);
     return null;
   });
   const messStand =
@@ -1005,6 +1011,31 @@ export default async function AdminTechnikPage({
             </table>
           </div>
         ) : null}
+      </Karte>
+
+      <Karte
+        titel="Uhr-Schritte — alle Athleten"
+        unter="Woher die Schritte auf der Uhr kommen, letzte 30 Tage und was schon geplant ist. Aus dem Code heisst: gelesen aus dem Text der Einheit, ohne KI. Nur was er nicht vollständig versteht, baut noch das Modell."
+      >
+        {uhrSchritte ? (
+          <>
+            <Zeile k="Aus dem Code" v={`${uhrSchritte.code}`} />
+            <Zeile k="Vom Modell" v={`${uhrSchritte.modell}`} />
+            <Zeile k="Vom Modell, vereinfacht als ein Block" v={`${uhrSchritte.vereinfacht}`} />
+            <Zeile k="Ohne Angabe (vor der Umstellung gebaut)" v={`${uhrSchritte.ohneAngabe}`} />
+            {uhrSchritte.vomModell.length > 0 ? (
+              <ul className="mt-2 space-y-1 text-[12.5px] text-muted">
+                {uhrSchritte.vomModell.map((z, i) => (
+                  <li key={i}>
+                    {z.date.slice(8, 10)}.{z.date.slice(5, 7)}. {z.title}: {z.grund}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </>
+        ) : (
+          <p className="text-[13px] text-muted">Die Rechnung ist ausgefallen — siehe die Server-Logs.</p>
+        )}
       </Karte>
 
       <Karte

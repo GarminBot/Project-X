@@ -1302,6 +1302,7 @@ export async function pushWorkoutToWatchAction(workoutId: string) {
       garminScheduleId: workout.garminScheduleId,
       startTime: workout.startTime,
       durationMin: workout.durationMin,
+      arbeitMin: workout.arbeitMin,
       sessionTyp: workout.sessionTyp,
     });
   }

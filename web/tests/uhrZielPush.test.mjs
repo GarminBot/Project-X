@@ -222,7 +222,10 @@ test("Verfallene Reservierung wird uebernommen, frische nicht", async () => {
 
 test("Kann das Ziel den Plan nicht ausfuehren, gibt es GAR KEINEN Netzaufruf", async () => {
   const userId = await testkonto();
+  // Der Text sagt selbst nicht, wie lange: sonst baute der Code die Schritte neu (R-135), und der Push ginge durch.
   const r = await zeile(userId, {
+    detail: "Lauf-ABC, bis du merkst, dass es reicht.",
+    durationMin: null,
     watchPlan: { sport: "running", steps: [{ kind: "single", stepType: "interval", description: "bis du drueckst" }] },
   });
   const a = attrappe({ faehigkeiten: { ...KANN_ALLES, offeneSchritte: false } });

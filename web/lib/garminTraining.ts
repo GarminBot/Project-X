@@ -164,7 +164,7 @@ const GERAETE_TAGE = 60;
 function zugang(userId: string): UhrZugang {
   const ruf = aufrufer(userId);
   return {
-    baue: async (title, plan, id, opts) => baueTraining(title, plan, id, { einfach: opts?.katalog === false || opts?.ziele === false }),
+    baue: async (title, plan, id, opts) => baueTraining(title, plan, id, { einfach: opts?.katalog === false || opts?.ziele === false, text: opts?.text }),
     verluste: trainingVerluste,
     einfacher: einfacherVerlust,
     mehrsport: async (plan) => nimmtMehrsport(await getGarminGeraeteSeit(userId, shiftIsoDate(todayIsoZurich(), -GERAETE_TAGE)), plan),

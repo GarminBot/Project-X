@@ -47,12 +47,17 @@ const MAX_BESCHREIBUNG = 900;
  * die Schritte eines Trainings aus einer anderen App nicht immer an.
  *
  * `ohneAblauf` ist der zweite Versuch nach einer Ablehnung: am Text zum Lesen
- * soll kein Training scheitern.
+ * soll kein Training scheitern. Sind die Schritte nur der Rahmen (Motocross),
+ * steht der Text der Einheit da: er sagt, was darin zu tun ist.
  */
-export function trainingsBeschreibung(plan: WatchPlan, plannedWorkoutId?: string, opts: { ohneAblauf?: boolean } = {}): string {
+export function trainingsBeschreibung(plan: WatchPlan, plannedWorkoutId?: string, opts: { ohneAblauf?: boolean; text?: string } = {}): string {
   const marker = plannedWorkoutId ? workoutMarker(plannedWorkoutId) : WORKOUT_MARKER;
+  const max = MAX_BESCHREIBUNG - marker.length - 2;
   const aufbau = opts.ohneAblauf ? null : baueAufbau(plan);
-  return aufbau ? `${ablaufText(aufbau, MAX_BESCHREIBUNG - marker.length - 2)}\n\n${marker}` : marker;
+  if (!aufbau) return marker;
+  const text = plan.nurRahmen ? opts.text?.trim() : null;
+  const ablauf = !text ? ablaufText(aufbau, max) : text.length <= max ? text : `${text.slice(0, max - 4).replace(/\s+\S*$/, "")} ...`;
+  return `${ablauf}\n\n${marker}`;
 }
 
 /** Liest die Planzeilen-ID aus der Beschreibung zurueck. */
@@ -141,8 +146,9 @@ export type UhrZugang = {
    * Die Nutzlast bauen. Wirft WatchPlanValidationError, bevor etwas an Garmin geht.
    * `katalog: false` oder `ziele: false` ist der zweite Versuch nach einer Ablehnung;
    * auf beiden Wegen faellt dann auch der Ablauf in der Beschreibung weg.
+   * `text` ist der Text der Einheit, fuer die Beschreibung (trainingsBeschreibung).
    */
-  baue(title: string, plan: WatchPlan, plannedWorkoutId: string, opts?: { katalog?: boolean; ziele?: boolean }): Promise<unknown>;
+  baue(title: string, plan: WatchPlan, plannedWorkoutId: string, opts?: { katalog?: boolean; ziele?: boolean; text?: string }): Promise<unknown>;
   /** Das Workout anlegen; gibt Garmins Kennung zurueck. */
   anlegen(nutzlast: unknown): Promise<string>;
   /** Auf einen Kalendertag legen; gibt die Termin-Kennung zurueck, soweit Garmin sie nennt. */

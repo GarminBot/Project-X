@@ -23,15 +23,26 @@ import type { Verlust } from "./abbildung";
 export const BERGAUF = /(bergauf|berghoch|bergintervall|bergsprint|anstieg|steigung|h(?:ü|ue)gel|\buphill|\bhill|\bincline)/i;
 const LAUFBAND = /laufband|treadmill/i;
 
-/** RPE-Vorgabe fuer die Schrittbeschreibung: lange Intervalle ~17, kurze 18-19 (Seiler & Sjursen 2004). */
+/**
+ * RPE-Vorgabe fuer die Schrittbeschreibung. Das Dokument nennt sie in der Skala 6-20 (lange Intervalle ~17,
+ * kurze 18-19; Seiler & Sjursen 2004) — der Athlet kennt aus der App nur 1-10, dort ist das 8-9 und 9-10.
+ */
 function rpeFuer(step: WatchSingleStep): string {
   const min = step.durationMinutes ?? 0;
-  return min >= 2 ? "RPE ~17, Puls zaehlt ab der zweiten Haelfte" : "RPE 18-19";
+  return min >= 2 ? "RPE 8–9, Puls zählt ab der zweiten Hälfte" : "RPE 9–10";
 }
+
+/** Sagt der Schritt selbst, dass er bergauf geht? */
+const nenntBerg = (step: WatchStep): boolean =>
+  step.kind === "repeat"
+    ? BERGAUF.test(step.description ?? "") || step.steps.some(nenntBerg)
+    : step.stepType === "interval" && BERGAUF.test(step.description ?? "");
 
 export function ohnePaceBergauf(plan: WatchPlan, titel: string): { plan: WatchPlan; verluste: Verlust[] } {
   if (LAUFBAND.test(titel)) return { plan, verluste: [] };
-  const einheitBergauf = BERGAUF.test(titel);
+  // Der Titel gilt nur, wenn die Struktur ihren Anstieg nicht selbst nennt: «Lauf locker mit Hügelsprints» hat
+  // eine flache Grundlage, und die verlor bis 25.12.2026 ihr Tempo und bekam die RPE eines Bergintervalls.
+  const einheitBergauf = BERGAUF.test(titel) && !plan.steps.some(nenntBerg);
   let entfernt = 0;
 
   const einzeln = (step: WatchSingleStep, blockBergauf: boolean): WatchSingleStep => {

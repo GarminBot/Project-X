@@ -28,7 +28,8 @@ test("R-79: ein Intervall bergauf verliert sein Pace-Ziel und bekommt die RPE", 
   const r = ohnePaceBergauf(p, "Hügelintervalle 5x4 Min");
   const intervall = r.plan.steps[1].steps[0];
   assert.equal(intervall.target, undefined, "kein Pace-Ziel mehr");
-  assert.match(intervall.description, /Hart, RPE ~17, Puls zaehlt ab der zweiten Haelfte/);
+  // In der Skala der App (1–10), nicht in der des Dokuments (6–20): «RPE 17» kennt der Athlet nicht.
+  assert.equal(intervall.description, "Hart, RPE 8–9, Puls zählt ab der zweiten Hälfte");
   assert.equal(r.plan.steps[0].target, pace, "das flache Einlaufen behaelt sein Ziel");
   assert.equal(r.verluste.length, 1);
   assert.match(r.verluste[0].text, /1 Pace-Ziel bergauf entfernt .*als RPE im Schrittnamen/);
@@ -37,7 +38,7 @@ test("R-79: ein Intervall bergauf verliert sein Pace-Ziel und bekommt die RPE", 
   assert.doesNotMatch(r.verluste[0].text, /R-\d|19\.11/);
 });
 
-test("R-79: kurze Bergsprints bekommen RPE 18-19, ein Puls-Ziel bleibt stehen", () => {
+test("R-79: kurze Bergsprints bekommen RPE 9–10, ein Puls-Ziel bleibt stehen", () => {
   const p = plan([
     {
       kind: "repeat",
@@ -50,7 +51,7 @@ test("R-79: kurze Bergsprints bekommen RPE 18-19, ein Puls-Ziel bleibt stehen", 
   ]);
   const r = ohnePaceBergauf(p, "Intervalle");
   assert.equal(r.plan.steps[0].steps[0].target, undefined);
-  assert.match(r.plan.steps[0].steps[0].description, /Bergsprint, RPE 18-19/);
+  assert.equal(r.plan.steps[0].steps[0].description, "Bergsprint, RPE 9–10");
   assert.equal(r.plan.steps[0].steps[1].target, puls, "Puls ist bergauf die richtige Groesse");
 });
 
@@ -70,6 +71,33 @@ test("R-79: heisst die EINHEIT Bergintervalle, gilt es fuer ihre Intervalle, auc
   assert.equal(r.plan.steps[0].steps[1].target, pace, "die Pause ohne Bergwort behaelt ihr Ziel");
   // Dieselbe Struktur unter einem flachen Titel bleibt, wie sie ist.
   assert.equal(ohnePaceBergauf(p, "Tempodauerlauf").plan, p);
+});
+
+test("R-79: nennt die Struktur ihren Anstieg selbst, behaelt der flache Teil sein Tempo", () => {
+  const grundlage = { kind: "single", stepType: "interval", durationMinutes: 12, description: "Gleichmässig, Locker", target: pace };
+  const block = (name) => ({
+    kind: "repeat",
+    iterations: 6,
+    steps: [
+      { kind: "single", stepType: "interval", durationMinutes: 0.15, description: name },
+      { kind: "single", stepType: "recovery", durationMinutes: 2, description: "Gehen" },
+    ],
+  });
+  const selbst = plan([grundlage, block("Hügelsprint")]);
+  const r = ohnePaceBergauf(selbst, "Lauf locker mit Hügelsprints");
+  assert.equal(r.plan, selbst, "die flache Grundlage bleibt unveraendert");
+  assert.equal(r.verluste.length, 0);
+  // Auch am Block selbst: «Hügelsprints» als Name des Blocks reicht.
+  const amBlock = plan([grundlage, { ...block("Sprint"), description: "Hügelsprints" }]);
+  assert.equal(ohnePaceBergauf(amBlock, "Lauf locker mit Hügelsprints").plan, amBlock);
+  // Ohne den Namen gilt weiter der Titel: lieber ein Ziel zu wenig als eines bergauf.
+  assert.equal(ohnePaceBergauf(plan([grundlage, block("Sprint")]), "Lauf mit Hügelsprints").plan.steps[0].target, undefined);
+  // Eine Pause «zurück den Hügel hinunter» nennt keinen Anstieg.
+  const pause = plan([{ kind: "repeat", iterations: 4, steps: [
+    { kind: "single", stepType: "interval", durationMinutes: 3, description: "Hart", target: pace },
+    { kind: "single", stepType: "recovery", durationMinutes: 2, description: "Den Hügel hinunter gehen" },
+  ] }]);
+  assert.equal(ohnePaceBergauf(pause, "Bergintervalle 4x3 Min").plan.steps[0].steps[0].target, undefined);
 });
 
 test("R-79: flach und auf dem Laufband bleibt die Pace", () => {

@@ -76,6 +76,11 @@ function nennungen(text: string, sport: Familie | null = null): Treffer[] {
   return out.sort((a, b) => a.von - b.von);
 }
 
+export type KadenzStelle = { von: number; bis: number; familie: Familie; band: [number, number]; grenze: boolean };
+/** Wo der Text eine Kadenz-Zahl nennt (lib/uhr/bauplanLesen.ts ordnet sie einem Uhr-Schritt zu). */
+export const kadenzStellen = (text: string, sport: Familie | null = null): KadenzStelle[] =>
+  nennungen(text, sport).map(({ von, bis, familie, band, grenze }) => ({ von, bis, familie, band, grenze }));
+
 /** Nennt der Text eine Kadenz als Zahl? */
 export const nenntKadenz = (text: string | null | undefined): boolean => nennungen(text ?? "").length > 0;
 

@@ -159,8 +159,23 @@ test("eine gespeicherte falsche Struktur geht als ehrlicher Ersatz auf die Uhr �
   assert.match(r.strukturHinweis, /vereinfacht als ein Block über 88 Min/);
 });
 
-test("der Sammel-Weg (einmal) baut neu — scheitert das Modell, kommt der Ersatz mit Neubau-Marke", async () => {
+test("der Sammel-Weg (einmal) baut neu — aus dem Text, ohne Modell: die ganzen 88 Min", async () => {
+  // Bis zum 25.12.2026 stand hier der Ersatz: ein Block ueber 88 Min. Der Code liest diesen Text jetzt selbst (R-135).
   const r = await ensureWatchPlan(ERICH_ZEILE, "", undefined, { schwellen: SCHWELLEN_ERICH, neuBeiUnvollstaendig: "einmal" });
+  assert.equal(r.ok, true);
+  assert.equal(r.erzeugt, true);
+  assert.equal(r.watchPlan.quelle, "code");
+  assert.equal(r.watchPlan.vereinfacht, undefined);
+  assert.equal(r.strukturHinweis, undefined);
+  assert.match(r.watchPlan.nachgebaut, /^\d{4}-\d{2}-\d{2}$/, "ersetzt eine gespeicherte Struktur");
+  assert.deepEqual(r.watchPlan.steps.map((s) => (s.kind === "repeat" ? [s.iterations, ...s.steps.map((k) => k.durationMinutes)] : s.durationMinutes)), [12, [4, 5, 3], 39, 5]);
+});
+
+/** Eine Zahl, die der Code nicht versteht: dann baut das Modell, und hier gibt es keines. */
+const NUR_MIT_MODELL = { ...ERICH_ZEILE, detail: `${ERICH_ZEILE.detail} Nimm Karte 7.` };
+
+test("der Sammel-Weg (einmal) baut neu — reicht der Text nicht und scheitert das Modell, kommt der Ersatz mit Neubau-Marke", async () => {
+  const r = await ensureWatchPlan(NUR_MIT_MODELL, "", undefined, { schwellen: SCHWELLEN_ERICH, neuBeiUnvollstaendig: "einmal" });
   assert.equal(r.ok, true);
   assert.equal(r.watchPlan.steps.length, 1);
   assert.ok(r.watchPlan.vereinfacht);
@@ -326,6 +341,11 @@ test("der Sammel-Push schreibt ab morgen eine falsche Struktur neu — heute und
       garminScheduleId: "9503",
     })
     .returning();
+  // Diesen Text versteht der Code nicht ganz, und ein Modell gibt es hier nicht: es bleibt der ehrliche Ersatz.
+  const [ohneModell] = await db
+    .insert(plannedWorkouts)
+    .values({ userId, day: "x", date: shiftIsoDate(heute, 3), ...gepusht, detail: NUR_MIT_MODELL.detail, watchPlan: ERICH_GRUNDLAUF.plan, garminWorkoutId: "504", garminScheduleId: "9504" })
+    .returning();
 
   assert.equal(await gw.hatNachzubesserndeUhrEinheiten(userId, heute), true, "das Aufhol-Netz muss den Lauf anstossen");
 
@@ -334,19 +354,23 @@ test("der Sammel-Push schreibt ab morgen eine falsche Struktur neu — heute und
   await gw.pushEligibleWorkoutsToWatch(userId);
 
   const angelegt = sdk.log.filter((e) => e[0] === "create").map((e) => e[1]);
-  assert.equal(angelegt.length, 1, "genau eine Einheit geht neu hin");
+  assert.equal(angelegt.length, 2, "genau die zwei falschen gehen neu hin");
   assert.deepEqual(
     sdk.log.filter((e) => e[0] === "unschedule" || e[0] === "delete").map((e) => e.join(":")),
-    ["unschedule:9501", "delete:501"],
-    "der alte Eintrag von morgen wird zuerst entfernt — heute und der richtige bleiben",
+    ["unschedule:9501", "delete:501", "unschedule:9504", "delete:504"],
+    "der alte Eintrag wird jeweils zuerst entfernt — heute und der richtige bleiben",
   );
-  assert.equal(angelegt[0].steps.length, 1);
-  assert.equal(angelegt[0].steps[0].durationSeconds, 88 * 60, "auf der Uhr steht die ganze Einheit, nicht 32 Min");
+  const sekunden = (s) => s.durationSeconds ?? s.iterations * s.steps.reduce((summe, k) => summe + sekunden(k), 0);
+  assert.equal(angelegt[0].steps.length, 4, "Einlaufen, Bloecke, Rest, Auslaufen");
+  assert.equal(angelegt[0].steps.reduce((summe, s) => summe + sekunden(s), 0), 88 * 60, "auf der Uhr steht die ganze Einheit, nicht 32 Min");
+  assert.deepEqual(angelegt[1].steps.map(sekunden), [88 * 60], "der Ersatz: ein Block ueber dieselbe Dauer");
 
   const nachher = await lies(morgen.id);
   assert.equal(nachher.watchStatus, "pushed");
   assert.equal(nachher.garminWorkoutId, "701");
-  assert.ok(nachher.watchPlan.vereinfacht, "gespeichert ist, was auf der Uhr liegt");
+  assert.equal(nachher.watchPlan.quelle, "code", "gespeichert ist, was auf der Uhr liegt");
+  assert.equal(nachher.watchPlan.vereinfacht, undefined);
+  assert.ok((await lies(ohneModell.id)).watchPlan.vereinfacht, "auch der Ersatz ist gespeichert");
   assert.equal((await lies(heuteZeile.id)).garminWorkoutId, "502", "heute wird nichts ausgetauscht");
   assert.equal((await lies(richtig.id)).garminWorkoutId, "503");
 

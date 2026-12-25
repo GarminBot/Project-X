@@ -503,7 +503,7 @@ export function strukturBefunde(
  * gibt es keinen Ersatz (null).
  */
 export function vereinfachterPlan(
-  vorlage: Pick<WatchPlan, "sport" | "kurz" | "nachgebaut">,
+  vorlage: Pick<WatchPlan, "sport" | "kurz" | "nachgebaut" | "quelle">,
   title: string,
   durationMin: number | null | undefined,
   grund: string,
@@ -515,6 +515,7 @@ export function vereinfachterPlan(
     steps: [{ kind: "single", stepType: "interval", durationMinutes: durationMin, description: name }],
     ...(vorlage.kurz ? { kurz: vorlage.kurz } : {}),
     ...(vorlage.nachgebaut ? { nachgebaut: vorlage.nachgebaut } : {}),
+    ...(vorlage.quelle ? { quelle: vorlage.quelle } : {}),
     vereinfacht: grund.slice(0, 300),
   };
 }
@@ -547,7 +548,8 @@ export function uhrHinweis(
   const n = normalisiereSchritte(plan);
   const befunde = strukturBefunde(n, { detail: row.detail, durationMin: row.durationMin, schwellen });
   if (befunde.length > 0) return befunde.map((b) => b.text).join(" ");
-  return strukturHinweisOderNull(row.detail, n.steps, n.sport);
+  // Nur der Rahmen: dass die Wiederholungen aus dem Text fehlen, ist dort gewollt.
+  return plan.nurRahmen ? null : strukturHinweisOderNull(row.detail, n.steps, n.sport);
 }
 
 /**

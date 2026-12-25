@@ -502,7 +502,7 @@ function einzelSchritt(step: WatchSingleStep, position: string, sport: WatchSpor
  * dieselben Schritte ohne Zielbereiche und Uebungen, ohne alles, was nur aus dem
  * Schrittnamen gelesen ist, und ohne den Ablauf in der Beschreibung.
  */
-export function baueTraining(title: string, plan: WatchPlan, plannedWorkoutId: string, opts: { einfach?: boolean } = {}): Record<string, unknown> {
+export function baueTraining(title: string, plan: WatchPlan, plannedWorkoutId: string, opts: { einfach?: boolean; text?: string } = {}): Record<string, unknown> {
   const einfach = Boolean(opts.einfach);
   const teile = abschnitte(plan);
   const gekoppelt = teile.length > 1;
@@ -563,7 +563,7 @@ export function baueTraining(title: string, plan: WatchPlan, plannedWorkoutId: s
   const einheit = /"(?:PACE_ZONE|FIXED_REPETITION)"/.test(JSON.stringify(segmente)) ? "METER" : null;
   return {
     workoutName: text(title, 80) ?? "Training",
-    description: trainingsBeschreibung(plan, plannedWorkoutId, { ohneAblauf: einfach }),
+    description: trainingsBeschreibung(plan, plannedWorkoutId, { ohneAblauf: einfach, text: opts.text }),
     sport: gekoppelt ? "MULTI_SPORT" : segmente[0].art,
     // Die Bahnlaenge kennen wir nicht: ohne Angabe passt das Training in jedes
     // Becken. Pace und Abgangszeit rechnen wir in Metern, dann steht die

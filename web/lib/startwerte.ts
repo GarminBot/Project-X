@@ -310,6 +310,52 @@ export const STARTWERTE = {
   },
   /** Seine Messreihen im Gespraech (lib/messreihen.ts, R-131): so viele Zeichen, so viele Werte je Groesse, und so viele, wenn er danach fragt. */
   messreihen: { zeichen: 900, werteJeReihe: 4, werteZurFrage: 24 },
+  /**
+   * Uhr-Schritte aus dem Plantext (lib/uhr/bauplan.ts, R-135): was der Text offenlaesst. Zeiten in Minuten,
+   * ausser es steht anders da; zwei Zahlen sind unten und oben. Nennt der Text eine Zahl, gilt seine.
+   */
+  uhrSchritte: {
+    /** Eine einzelne Zahl wird ein enges Band, eine Obergrenze ein Band darunter: auf der Uhr braucht ein Ziel zwei Grenzen. */
+    band: { watt: 0.025, puls: 3, tempoSek: 5, deckelPuls: 0.12, deckelWatt: 0.25 },
+    /** Formate der Einheitenfamilien im Trainingsdokument. */
+    ausdauer: {
+      steigerung: 20 / 60,
+      steigerungPause: 1,
+      antrittPause: 2,
+      huegelPause: 2,
+      sprintPauseRad: 3,
+      freiePause: [2, 5],
+      /** So kurz darf eine freie Pause werden, wenn die Belastung selbst nicht laenger ist. */
+      kuerzestePause: 1,
+      schwimmPause: [0.5, 2.5],
+      /** Auslaufen einer harten Einheit, wenn Ein- und Auslaufen offen sind. */
+      aus: [5, 15],
+      /** Ein- oder Auslaufen einer leichten Einheit, genannt, aber ohne Dauer. */
+      rahmen: [5, 10],
+      rahmenKurz: [3, 5],
+    },
+    kraft: {
+      /** Volle Pausen bei schweren Saetzen: 2–3 Min (Trainingsdokument, Maximalkraft). */
+      schwer: [1.5, 3],
+      voll: [2, 3],
+      kurz: [0.5, 0.75],
+      halten: [0.5, 1.5],
+      sonst: [0.75, 2],
+      runde: [1, 1.5],
+      auf: [5, 10],
+      aus: [3, 5],
+      block: [5, 10],
+      /** Sekunden je Wiederholung, je langsamer Wiederholung, und fuer einen Satz mindestens. */
+      sekJeWdh: 4,
+      sekJeWdhLangsam: 6,
+      satzSek: 20,
+      /** «max. Haltezeit»: die Uhr soll ihn nicht vorher in die Pause schicken (Sekunden). */
+      maxHalten: 60,
+      ohneMenge: 40,
+      sekJeMeter: 1.2,
+      sekJeKontakt: 8,
+    },
+  },
   /** Eine Auswertung pro Einheit (lib/auswertungReif.ts). */
   auswertung: {
     /** Sind mehrere Quellen verbunden, wartet die Auswertung, bis so lange nichts mehr kam. */

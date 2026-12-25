@@ -72,6 +72,8 @@ export type AufbauBlock = {
 export type Aufbau = {
   /** Ein Satz, worum es geht (WatchPlan.kurz) — fehlt bei aelteren Strukturen. */
   kurz: string | null;
+  /** Nur der Rahmen (WatchPlan.nurRahmen): was zu tun ist, steht im Text. Er bleibt daneben offen. */
+  nurRahmen?: true;
   /** Uebungsbasiert (Kraft, HIIT, Cardio, Yoga, Pilates) — Zeilen mit Namen und Videos. Im Koppeltraining, sobald ein Teil es ist. */
   uebungen: boolean;
   bloecke: AufbauBlock[];
@@ -174,6 +176,23 @@ export function satzzeitAusText(text: string): string | null {
 const PRO_SEITE = /\b(?:pro|je)\s+(Seite|Bein|Arm)\b/i;
 
 /**
+ * Was direkt hinter dem Uebungsnamen in der Uhr-Beschriftung steht und kein Wdh.-Satz ist: «30–45 s», «30 m»,
+ * «30 Bodenkontakte», «maximale Haltezeit». Die Schrittdauer sagt es dort nicht: bei «30 s je Seite» sind es
+ * beide Seiten, beim Tragen ist es eine Schaetzung.
+ */
+const MENGE = /^(?:(\d{1,3}(?:\s*[-–]\s*\d{1,3})?)\s*(s|sek\.?|sekunden|m|meter|bodenkontakte)(?![a-zäöüß])|((?:maximale|max\.)\s+haltezeit|bis\s(?!\d).*))/i;
+
+function mengeAus(s: WatchSingleStep): string | null {
+  const [text, name] = [s.description?.trim() ?? "", s.uebung?.trim() ?? ""];
+  if (!name || !text.toLowerCase().startsWith(name.toLowerCase())) return null;
+  const m = MENGE.exec(text.slice(name.length).replace(/^[\s,:—–-]+/, ""));
+  if (!m) return null;
+  if (m[3]) return kurzText(m[3].replace(PRO_SEITE, ""));
+  const einheit = /^s/i.test(m[2]) ? "Sek" : /^b/i.test(m[2]) ? "Bodenkontakte" : "m";
+  return `${m[1].replace(/\s*[-–]\s*/, "–")} ${einheit}`;
+}
+
+/**
  * Die Stellen des Rests, die schon in der Vorgabe stehen, fallen weg — je die
  * ERSTE. Nur die erste: "8-12 Wdh., moderate Last (2 Wdh. Reserve)" — die
  * zweite Zahl ist keine Vorgabe, sondern die Reserve, und bleibt stehen.
@@ -228,9 +247,12 @@ function uebungAus(s: WatchSingleStep): Uebung {
   const proSeite = seite ? ` pro ${seite[1][0].toUpperCase()}${seite[1].slice(1).toLowerCase()}` : "";
   const reps = repsFuer(s);
   const kg = gewichtFuer(s);
+  const menge = mengeAus(s);
   let vorgabe: string;
   let zeitAusText = false;
-  if (reps) {
+  if (menge) {
+    vorgabe = `${menge}${proSeite}`;
+  } else if (reps) {
     vorgabe = `${reps} Wdh.${proSeite}`;
   } else {
     // Halteuebung: bei aelteren, gefalteten Schritten ("3x60s Plank", 6 Min)
@@ -443,5 +465,5 @@ export function baueAufbau(plan: WatchPlan | null | undefined): Aufbau | null {
     const teil = gekoppelt && teile.has(i) ? teilName(teile.get(i)!) : null;
     return { ...b, buchstabe: String.fromCharCode(65 + Math.min(i, 25)), ...(teil ? { teil } : {}) };
   });
-  return { kurz: plan.kurz?.trim() || null, uebungen: [...teile.values()].some((s) => NAMENSPFLICHT.has(s)), bloecke };
+  return { kurz: plan.kurz?.trim() || null, ...(plan.nurRahmen ? { nurRahmen: true as const } : {}), uebungen: [...teile.values()].some((s) => NAMENSPFLICHT.has(s)), bloecke };
 }

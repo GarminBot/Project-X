@@ -225,7 +225,7 @@ export function hatBegruendung(detail: string | null | undefined): boolean {
  * das Netz, diese Regel der Auftrag.
  */
 export const DETAIL_REGEL =
-  "DETAIL = NUR DIE AUSFUEHRUNG DIESER EINHEIT: Aufbau (Einlaufen, Hauptteil mit Wiederholungen und Pausen, Auslaufen), Dauer oder Strecke, Zielbereich, Technik- und Ausfuehrungshinweise, Verpflegung waehrend der Einheit, bei Kraft Uebungen, Saetze und Wiederholungen. " +
+  "DETAIL = NUR DIE AUSFUEHRUNG DIESER EINHEIT: Aufbau (Einlaufen, Hauptteil mit Wiederholungen und Pausen, Auslaufen), Dauer oder Strecke, Zielbereich, Technik- und Ausfuehrungshinweise, Verpflegung waehrend der Einheit, bei Kraft je Uebung Saetze und Wiederholungen oder Haltezeit (\"Kniebeuge 3x8, Side Plank 2x30 s je Seite\", nie nur \"3-4 Uebungen mit je 2-3 Saetzen\"). " +
   // R-149: zwei gleichrangige Zahlen kann er nicht beide halten.
   "ZIELBEREICH: genau EINE Groesse fuehrt (Tempo, Puls, Watt oder RPE). Nennst du eine zweite, steht \"zur Kontrolle\" direkt dahinter (\"5:20-5:50/km, Puls unter 150 zur Kontrolle\"), und sie passt zur ersten: sein Puls liegt bei diesem Tempo sonst auch darunter. " +
   "NICHT ins detail: keine Begruendung (kein \"weil\", \"deshalb\", \"damit\", kein \"warum diese Form heute dran ist\"); kein Bezug auf andere Tage oder Einheiten (keine Wochentage, kein Datum, kein \"morgen\", \"gestern\", \"am Tag vor der Schwelle\", \"nach dem Longrun\", \"48 h vor …\", \"zwischen den Einheiten\"); kein Vergleich mit frueheren Einheiten (\"letztes Mal\", \"dein Longrun von 73 Min\"); kein Tagesabschnitt (\"abends\" — der steht in slot). " +

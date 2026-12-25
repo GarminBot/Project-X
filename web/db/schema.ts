@@ -1684,6 +1684,13 @@ export type WatchPlan = {
    * fehlerhafte Struktur trotzdem auf die Uhr.
    */
   vereinfacht?: string;
+  /**
+   * Wer die Schritte gebaut hat (R-135): der Code aus dem Plantext (lib/uhr/bauplan.ts), oder ein Modell,
+   * wenn der Text dafuer nicht reicht. Gezaehlt auf /admin/technik. Fehlt bei Strukturen von vor dem 25.12.2026.
+   */
+  quelle?: "code" | "modell";
+  /** Die Schritte sind nur der Rahmen (Motocross): was darin zu tun ist, steht im Text der Einheit. */
+  nurRahmen?: true;
 };
 
 export type ZoneCeilings = { z1Max?: number; z2Max?: number; z3Max?: number; z4Max?: number };

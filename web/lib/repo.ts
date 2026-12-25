@@ -5107,6 +5107,21 @@ export async function getPlanzeilenFuerKpi(abIso: string) {
     .where(gte(plannedWorkouts.date, abIso));
 }
 
+/** Die Einheiten ALLER Konten mit Schritten fuer die Uhr ab einem Datum (lib/uhr/schritteKpi.ts, /admin/technik). */
+export async function getUhrSchritteFuerKpi(abIso: string) {
+  return db
+    .select({
+      date: plannedWorkouts.date,
+      title: plannedWorkouts.title,
+      detail: plannedWorkouts.detail,
+      durationMin: plannedWorkouts.durationMin,
+      arbeitMin: plannedWorkouts.arbeitMin,
+      watchPlan: plannedWorkouts.watchPlan,
+    })
+    .from(plannedWorkouts)
+    .where(and(gte(plannedWorkouts.date, abIso), sql`jsonb_array_length(coalesce(${plannedWorkouts.watchPlan} -> 'steps', '[]'::jsonb)) > 0`));
+}
+
 /** Alles, woraus /admin/technik die Messgroessen zaehlt (lib/messgroessen.ts), fuer alle Konten zusammen. */
 export async function getZeilenFuerMessgroessen(ab: Date) {
   const abTag = ab.toISOString().slice(0, 10);
