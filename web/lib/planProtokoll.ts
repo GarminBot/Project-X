@@ -24,6 +24,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lt, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { planAenderungen } from "@/db/schema";
 import { STUFE_DER_QUELLE, type AenderungsQuelle } from "./aenderungsQuelle";
+import { falte } from "./falte";
 import { STARTWERTE } from "./startwerte";
 import { shiftIsoDate, todayIsoZurich } from "./time";
 
@@ -51,7 +52,7 @@ export type Vorgang = {
   melden?: boolean;
 };
 
-const FELDER = ["title", "detail", "sessionTyp", "durationMin", "arbeitMin", "startTime"] as const;
+const FELDER = ["sessionTyp", "durationMin", "arbeitMin", "startTime"] as const;
 const inhalt = (z: ProtokollZeile): ProtokollInhalt => ({
   date: z.date,
   slot: z.slot,
@@ -63,7 +64,9 @@ const inhalt = (z: ProtokollZeile): ProtokollInhalt => ({
   startTime: z.startTime,
   herkunft: z.herkunft,
 });
-const gleich = (a: ProtokollZeile, b: ProtokollZeile) => FELDER.every((f) => a[f] === b[f]);
+/** Nur eine andere Schreibweise («Huefte» → «Hüfte», lib/umlaute.ts) ist keine Aenderung am Plan. */
+const gleicherTitel = (a: ProtokollZeile, b: ProtokollZeile) => falte(a.title) === falte(b.title);
+const gleich = (a: ProtokollZeile, b: ProtokollZeile) => gleicherTitel(a, b) && falte(a.detail) === falte(b.detail) && FELDER.every((f) => a[f] === b[f]);
 
 /**
  * Was ist danach anders? Zusammen gehoeren zwei Zeilen zuerst ueber die id, dann ueber Tag und
@@ -86,7 +89,7 @@ export function planUnterschied(vorher: readonly ProtokollZeile[], nachher: read
   ordneZu((a, b) => a.id != null && a.id === b.id);
   ordneZu((a, b) => a.date === b.date && a.slot === b.slot);
   ordneZu((a, b) => a.date === b.date);
-  ordneZu((a, b) => a.sessionTyp !== "ruhe" && a.title === b.title && a.sessionTyp === b.sessionTyp && a.durationMin === b.durationMin);
+  ordneZu((a, b) => a.sessionTyp !== "ruhe" && gleicherTitel(a, b) && a.sessionTyp === b.sessionTyp && a.durationMin === b.durationMin);
   const out: Unterschied[] = [];
   for (const [a, b] of paare) {
     if (a.date !== b.date) out.push({ art: "verschoben", vorher: inhalt(a), nachher: inhalt(b) });

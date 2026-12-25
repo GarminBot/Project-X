@@ -16,16 +16,18 @@
 // hier, sonst pruefte die eine etwas anderes, als das andere schreibt. Rein, ohne Datenbank.
 
 import type { WatchPlan, WatchStep } from "@/db/schema";
+import { falte } from "./falte";
 import { istSessionTyp, sessionTypAusText } from "./gating";
 import { startzeitVon } from "./planStartzeit";
 import { reizArtDesTyps } from "./reiz";
+import { mitUmlauten } from "./umlaute";
 import type { PlanOperation, PlanZeile } from "./planAenderung";
 
 type Haelfte = "am" | "pm";
 const slotVon = (z: { slot?: string | null }) => z.slot ?? "ganztags";
 const istHaelfte = (s: string | null | undefined): s is Haelfte => s === "am" || s === "pm";
 const andere = (h: Haelfte): Haelfte => (h === "am" ? "pm" : "am");
-const flach = (t: string | null | undefined) => (t ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const flach = (t: string | null | undefined) => falte(t ?? "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const haelfteUm = (startTime: string | null | undefined): Haelfte | null => {
   const um = startTime ? startzeitVon({ startTime }) : null;
   return um == null ? null : um.std < 12 ? "am" : "pm";
@@ -279,9 +281,9 @@ function titelNaehe(a: string | null | undefined, b: string | null | undefined):
 
 // Wiederholungen, Minuten, Strecken — Zielwerte («4:05 min/km», «10 km/h») gehoeren nicht dazu.
 const AUFBAU = /(?<![\d:.,])\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*(?:x|min|km|m|s)(?![a-z])(?!\s*\/)/g;
-/** Der Aufbau einer Einheit: Wiederholungen, Minuten, Strecken — ohne die Zielwerte. */
+/** Der Aufbau einer Einheit: Wiederholungen, Minuten, Strecken — ohne die Zielwerte. Gefaltet, sonst sind «20 mässig» 20 Meter. */
 const aufbau = (t: string | null | undefined): string =>
-  ((t ?? "").toLowerCase().replace(/×/g, "x").replace(/minuten?/g, "min").replace(/(?:sekunden?|sek|sec)(?![a-z])/g, "s").replace(/kilometer/g, "km").replace(/['′](?!['′])/g, "min").match(AUFBAU) ?? [])
+  (falte(t ?? "").replace(/×/g, "x").replace(/minuten?/g, "min").replace(/(?:sekunden?|sek|sec)(?![a-z])/g, "s").replace(/kilometer/g, "km").replace(/['′](?!['′])/g, "min").match(AUFBAU) ?? [])
     .map((m) => m.replace(/\s+/g, ""))
     .sort()
     .join(" ");
@@ -329,11 +331,17 @@ export const nurWorte = (geaendert: readonly string[] | null): boolean => geaend
 
 const sportAufDerUhr = (z: Bestand): string | null => z.watchPlan?.sport ?? z.watchSport ?? null;
 
+/** Ein anderer Text? Nicht, wenn er gespeichert derselbe waere: das Modell schreibt «Huefte», im Plan steht «Hüfte» (lib/umlaute.ts). */
+const andererText = (neu: string | undefined, steht: string): boolean => {
+  const t = neu?.trim();
+  return !!t && t !== steht && mitUmlauten(t) !== steht;
+};
+
 /** Welche Felder die Operation wirklich aendert, gemessen an der Zeile. */
 export function geaenderteFelder(op: PlanOperation & MitUhr, z: Bestand): string[] {
   const out: string[] = [];
-  if (op.title?.trim() && op.title.trim() !== z.title) out.push(FELD.title);
-  if (op.detail?.trim() && op.detail.trim() !== z.detail) out.push(FELD.detail);
+  if (andererText(op.title, z.title)) out.push(FELD.title);
+  if (andererText(op.detail, z.detail)) out.push(FELD.detail);
   if (typeof op.durationMin === "number" && op.durationMin !== z.durationMin) out.push(FELD.durationMin);
   if (op.arbeitMin != null && op.arbeitMin !== z.arbeitMin) out.push(FELD.arbeitMin);
   if (op.startTime !== undefined && (op.startTime.trim() || null) !== (z.startTime ?? null)) out.push(FELD.startTime);
