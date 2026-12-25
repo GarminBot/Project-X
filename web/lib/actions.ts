@@ -38,6 +38,7 @@ import {
   clearPins,
   addRace,
   deleteMemoryEntry,
+  loescheMesswerte,
   deleteRace,
   setRaceCancelled,
   getRaces,
@@ -1023,6 +1024,14 @@ export async function deleteMemoryEntryAction(id: string) {
   revalidatePath("/profil");
   revalidatePath("/");
   revalidatePath("/plan");
+  revalidatePath("/coach");
+}
+
+/** Eine ganze Messreihe (components/profil/Messreihen.tsx). Einen einzelnen Wert loescht der Coach mit log_health_metric. */
+export async function deleteMessreiheAction(groesse: string) {
+  const user = await requireUser();
+  await loescheMesswerte(user.sub, groesse);
+  revalidatePath("/profil");
   revalidatePath("/coach");
 }
 

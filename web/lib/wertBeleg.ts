@@ -600,6 +600,19 @@ export function istBelegt(feld: BelegFeld, wert: number, b: Beleg): boolean {
   return false;
 }
 
+/**
+ * Hat er diese Zahl genannt, egal wozu? Fuer Messwerte ohne eigenes Feld (Magermasse, Bauchumfang):
+ * in einer Koerperanalyse stehen fuenfzehn Zahlen untereinander, welche zu welchem Namen gehoert, liest
+ * das Modell. Erfinden darf es keine. Ein Ja auf die Zahl des Coachs zaehlt auch.
+ */
+export function genannteWerte(b: Beleg): (wert: number) => boolean {
+  if (b.anhang) return () => true;
+  const texte = [b.aktuell, ...b.verlauf.filter((m) => m.role === "user").map((m) => m.content)];
+  if (JA.test(norm(b.aktuell))) texte.push(b.verlauf.findLast((m) => m.role === "assistant")?.content ?? "");
+  const zahlen = texte.flatMap((t) => [...genannteZahlen(t)]);
+  return (wert) => zahlen.some((z) => Math.abs(z - Math.abs(wert)) <= 0.051);
+}
+
 const TEST_WORT = /huepf|hops|spring|sprung|zehenst|kniebeug|einbein|belastungstest|test|gelaufen|gerannt|gejoggt|laufen|joggen|rennen/;
 
 /**

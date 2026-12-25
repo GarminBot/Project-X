@@ -308,6 +308,8 @@ export const STARTWERTE = {
     dokumenteZeichen: 24_000,
     dokumentKurzZeichen: 200,
   },
+  /** Seine Messreihen im Gespraech (lib/messreihen.ts, R-131): so viele Zeichen, so viele Werte je Groesse, und so viele, wenn er danach fragt. */
+  messreihen: { zeichen: 900, werteJeReihe: 4, werteZurFrage: 24 },
   /** Eine Auswertung pro Einheit (lib/auswertungReif.ts). */
   auswertung: {
     /** Sind mehrere Quellen verbunden, wartet die Auswertung, bis so lange nichts mehr kam. */

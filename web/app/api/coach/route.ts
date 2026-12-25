@@ -64,6 +64,7 @@ import {
   getZyklusMarker,
   getMealsForDay,
   getMemoryEntries,
+  getMesswerte,
   getOffeneNachrichten,
   getRaces,
   getRennserien,
@@ -349,7 +350,7 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
   }
 
   const todayRange = todayRangeZurich();
-  const [memory, { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil, gemeinsameTermine }, mahlzeiten, garminRow, verbundeneApps, geplant, eigenePrognose, essplan] = await Promise.all([
+  const [memory, { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil, gemeinsameTermine }, mahlzeiten, garminRow, verbundeneApps, geplant, eigenePrognose, essplan, messwerte] = await Promise.all([
     getMemoryEntries(user.sub),
     ladePlanSicht(user.sub, profile, races),
     ladeMahlzeitenFenster(user.sub),
@@ -369,6 +370,7 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
     // Scheitert die Abfrage, faellt nur der Block weg (undefined), nicht die
     // Nachricht.
     ladeAktuellenEssplan(user.sub, todayIsoIn(profile.timezone)).catch(() => undefined),
+    getMesswerte(user.sub),
   ]);
   // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
   // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
@@ -541,7 +543,7 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
   const radBestwerteStand = await getLeistungskurven(user.sub, shiftIsoDate(todayIsoZurich(), -BESTWERTE_TAGE))
     .then((z) => radBestwerte(z, todayIsoZurich()))
     .catch(() => null);
-  const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, ohneJetzt: true, geplant, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut, essplan });
+  const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, messwerte, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, ohneJetzt: true, geplant, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut, essplan });
 
   // Worauf sich eine kurze Nachricht bezieht (R-138) — siehe lib/chatbot.ts. Seine neue Nachricht
   // steht hier schon im Verlauf; der Faden laesst sie weg.
@@ -561,7 +563,7 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
             // vor dem letzten Breakpoint muss byte-stabil bleiben, sonst wird
             // der ganze Kontext bei jeder neuen Minute neu geschrieben.
             { type: "text" as const, text: `<jetzt>
-${jetztBlock(profile, weather, { memory, frage: lastUserMessage?.content ?? "", vorher: rawHistory.findLast((m) => m.role === "assistant")?.content }, garmin, kalenderKontext, profile.raceCandidates, races, activities, healthDays)}
+${jetztBlock(profile, weather, { memory, messwerte, frage: lastUserMessage?.content ?? "", vorher: rawHistory.findLast((m) => m.role === "assistant")?.content }, garmin, kalenderKontext, profile.raceCandidates, races, activities, healthDays)}
 ${ernaehrungOut.text}</jetzt>` },
             ...imageAttachments.map((a) => ({
               type: "image" as const,

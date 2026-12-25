@@ -39,7 +39,9 @@ import { levelLabel, sportLabel, type Level, type Sport } from "../framework";
 import { renderRunden, renderZonenZeile, RUNDEN_AUF_ANFRAGE } from "../garminActivityDetail";
 import { ausGarminDaten, GARMIN, quelleDerEinheit, quellenDerEinheiten, quellenDerTage, vonGarminGemessen } from "../garminNennung";
 import { acwrTragfaehigAus } from "../injuryKriterien";
+import { KOERPERKOMPOSITION_HINWEIS, koerperkompositionAusgeblendet } from "../koerperkomposition";
 import { wirksameTagesMahlzeiten } from "../mahlzeitenBilanz";
+import { istKoerperwert, messreihen, reihenZeile } from "../messreihen";
 import { selbstangaben, SKALEN_RICHTUNG } from "../morgenCheck";
 import { ladePlanSicht } from "../plan";
 import { planZeileText } from "../planRender";
@@ -52,6 +54,7 @@ import {
   getLatestWeight,
   getMealsForRange,
   getMemoryEntries,
+  getMesswerte,
   getPastPlannedWorkouts,
   getRaces,
 } from "../repo";
@@ -119,7 +122,7 @@ export async function profilText(userId: string): Promise<string> {
   if (p.birthYear) koerper.push(`Jahrgang ${p.birthYear}`);
   if (p.sex) koerper.push(p.sex === "w" || p.sex === "female" ? "weiblich" : p.sex === "m" || p.sex === "male" ? "männlich" : p.sex);
   if (p.heightCm) koerper.push(`${p.heightCm} cm`);
-  if (gewicht) koerper.push(`${r1(gewicht.weightKg)} kg (gemessen ${gewicht.date}${gewicht.quelle === GARMIN ? `, ${GARMIN}` : ""})`);
+  if (gewicht && !koerperkompositionAusgeblendet(p)) koerper.push(`${r1(gewicht.weightKg)} kg (gemessen ${gewicht.date}${gewicht.quelle === GARMIN ? `, ${GARMIN}` : ""})`);
   if (koerper.length) zeilen.push(`- Körper: ${koerper.join(", ")}`);
   if (p.city) zeilen.push(`- Wohnort: ${p.city} (Zeitzone ${p.timezone || "Europe/Zurich"})`);
   if (p.experience) zeilen.push(`- Erfahrung (eigene Worte): ${p.experience}`);
@@ -263,7 +266,10 @@ export async function gesundheitText(userId: string, args: Record<string, unknow
   const tageZurueck = Math.round((Date.parse(`${heute}T00:00:00Z`) - Date.parse(`${von}T00:00:00Z`)) / 86_400_000) + 1;
   const tage = await getHealthMetrics(userId, Math.max(1, tageZurueck), undefined, profile.sourcePriority ?? undefined);
   const imFenster = tage.filter((h) => h.date >= von && h.date <= bis).sort((x, y) => x.date.localeCompare(y.date));
-  if (!imFenster.length) return `Keine Gesundheitswerte zwischen ${von} und ${bis}.`;
+  // RF-12: was die App ausblendet, bekommt auch eine fremde KI-App nicht (lib/koerperkomposition.ts).
+  const koerperAus = koerperkompositionAusgeblendet(profile);
+  const genannt = (await getMesswerte(userId)).filter((w) => w.datum >= von && w.datum <= bis && !(koerperAus && istKoerperwert(w.groesse)));
+  if (!imFenster.length && !genannt.length) return `Keine Gesundheitswerte zwischen ${von} und ${bis}.`;
   const garmin = vonGarminGemessen(
     quellenDerTage(imFenster, ["sleepHours", "restingHr", "hrv", "bodyBattery", "stressScore", "weightKg", "bodyFatPct", "vo2max", "steps"]),
   );
@@ -282,12 +288,14 @@ export async function gesundheitText(userId: string, args: Record<string, unknow
     // Seine eigenen Angaben, mit Leserichtung und mit dem Zusatz, wenn eine noch nicht bestaetigt ist (R-130).
     const selbst = selbstangaben(h);
     if (selbst.length) t.push(`selbst angegeben: ${selbst.join(", ")} (${SKALEN_RICHTUNG})`);
-    if (h.weightKg != null) t.push(`Gewicht ${r1(h.weightKg)} kg`);
-    if (h.bodyFatPct != null) t.push(`Körperfett ${r1(h.bodyFatPct)} %`);
+    if (h.weightKg != null && !koerperAus) t.push(`Gewicht ${r1(h.weightKg)} kg`);
+    if (h.bodyFatPct != null && !koerperAus) t.push(`Körperfett ${r1(h.bodyFatPct)} %`);
     if (h.vo2max != null) t.push(`VO2max ${r1(h.vo2max)}`);
     if (h.steps != null) t.push(`${h.steps} Schritte`);
     if (t.length) zeilen.push(`- ${h.date}: ${t.join(", ")}`);
   }
+  if (genannt.length) zeilen.push("Vom Athleten genannt, kein Gerät:", ...messreihen(genannt).map((r) => `- ${reihenZeile(r, heute, r.werte.length)}`));
+  if (koerperAus) zeilen.push(KOERPERKOMPOSITION_HINWEIS);
   return zeilen.join("\n");
 }
 

@@ -79,6 +79,7 @@ import {
   getZyklusMarker,
   getMealsForDay,
   getMemoryEntries,
+  getMesswerte,
   getOffeneNachrichten,
   getRaces,
   getRennserien,
@@ -365,7 +366,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   // «Uhr nicht getragen»: ab dieser Antwort nennt niemand mehr Werte der letzten Nacht (R-143).
   await merkeNachtMeldung(userId, userText);
 
-  const [profile, activities, healthDays, zyklusTage, races, rawHistory, memory, garminRow, verbundeneApps, zyklusMarker, rennserien, krankheitsVorher] = await Promise.all([
+  const [profile, activities, healthDays, zyklusTage, races, rawHistory, memory, garminRow, verbundeneApps, zyklusMarker, rennserien, krankheitsVorher, messwerte] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, LAST_ZEILEN),
     // 14 statt Default 7 — mind. 14 Tage Gesundheitsdaten für die Planung.
@@ -393,6 +394,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
     // R-85: die Marker der MX-Rennserien — getRaces liefert sie bewusst nicht.
     getRennserien(userId),
     ladeKrankheitsVorgeschichte(userId),
+    getMesswerte(userId),
   ]);
 
   // fremdErlaubt: beide Chat-Pfade laufen jetzt ueber lib/llm/chatAufruf.ts,
@@ -508,7 +510,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   const fadenText = renderFaden(faden, jetztIst, profile.timezone, offeneZusagen({ regeln: profile.trainingSkeleton?.festeRegeln, nachrichten: geplant, einheiten: plan }, profile.timezone, jetztIst), schonGefragt, schonGegeben(rawHistory, jetztIst));
   // «Warum ist der Donnerstag anders?»: die Antwort kommt aus dem Aenderungsprotokoll (R-145).
   const warumText = await planWarumText(userId, userText);
-  const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, ohneJetzt: true, geplant, mahlzeitenFenster, fluechtigOut: ernaehrungOut, essplan });
+  const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, messwerte, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, ohneJetzt: true, geplant, mahlzeitenFenster, fluechtigOut: ernaehrungOut, essplan });
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
@@ -558,7 +560,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
         // Fluechtiger Teil des Kontexts hinter allen Breakpoints — sonst
         // entwertet die minutengenaue Uhrzeit den gesamten Kontext-Cache.
         { type: "text" as const, text: `<jetzt>
-${jetztBlock(profile, weather, { memory, frage: userText, vorher: rawHistory.findLast((m) => m.role === "assistant")?.content }, garmin, kalenderKontext, profile.raceCandidates, races, activities, healthDays)}
+${jetztBlock(profile, weather, { memory, messwerte, frage: userText, vorher: rawHistory.findLast((m) => m.role === "assistant")?.content }, garmin, kalenderKontext, profile.raceCandidates, races, activities, healthDays)}
 ${ernaehrungOut.text}</jetzt>` },
         ...images.map((img) => ({
           type: "image" as const,

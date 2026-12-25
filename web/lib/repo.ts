@@ -10,6 +10,7 @@ import { endeAusText, istErsetzt, ohneEtikett, type GedaechtnisFelder } from "./
 import { istHarterEintrag } from "./engines/memory";
 import { GARMIN_TRESOR_PRAEFIX } from "./garminWeg";
 import { ERSETZBARE_QUELLEN, ersetztVermerk, istGemerkt } from "./engines/episodisch";
+import type { Messwert } from "./messreihen";
 import { BETREIBER_ROLLE, hatAdminZugang } from "./rollen";
 import { db } from "@/db";
 import {
@@ -27,6 +28,7 @@ import {
   healthkitSyncState,
   meals as mealsTable,
   memoryEntries,
+  messwerte,
   plannedWorkouts,
   races as racesTable,
   deletedActivities,
@@ -2678,6 +2680,8 @@ export async function addManualHealthMetric(
     restingHr?: number | null;
     hrv?: number | null;
     weightKg?: number | null;
+    /** Koerperfett in Prozent, von seiner Waage abgelesen (lib/messreihen.ts). */
+    bodyFatPct?: number | null;
     stressScore?: number | null;
     /**
      * Menstruationsfluss — besondere Kategorie (Art. 9 DSGVO).
@@ -2725,6 +2729,36 @@ export async function leseManuellesTagesDetail(userId: string, dateIso: string):
     .from(healthMetrics)
     .where(and(eq(healthMetrics.userId, userId), eq(healthMetrics.source, MANUAL_SOURCE), eq(healthMetrics.date, dateIso)));
   return (row?.tagesDetail as TagesDetail | null | undefined) ?? null;
+}
+
+/** Seine Messreihen, der aelteste Wert zuerst: was health_metrics nicht kennt (lib/messreihen.ts, R-131). */
+export async function getMesswerte(userId: string): Promise<Messwert[]> {
+  return db
+    .select({ datum: messwerte.datum, groesse: messwerte.groesse, wert: messwerte.wert, einheit: messwerte.einheit })
+    .from(messwerte)
+    .where(eq(messwerte.userId, userId))
+    .orderBy(asc(messwerte.datum));
+}
+
+/** Derselbe Tag derselben Groesse wird ueberschrieben: das ist eine Korrektur, kein zweiter Wert. */
+export async function speichereMesswerte(userId: string, werte: readonly Messwert[], quelle = "gespraech"): Promise<void> {
+  if (werte.length === 0) return;
+  await db
+    .insert(messwerte)
+    .values(werte.map(({ datum, groesse, wert, einheit }) => ({ userId, datum, groesse, wert, einheit, quelle })))
+    .onConflictDoUpdate({
+      target: [messwerte.userId, messwerte.groesse, messwerte.datum],
+      set: { wert: sql`excluded.wert`, einheit: sql`excluded.einheit`, quelle: sql`excluded.quelle`, createdAt: sql`now()` },
+    });
+}
+
+/** Ein Wert (mit Datum) oder die ganze Reihe. Liefert, wie viele weg sind. */
+export async function loescheMesswerte(userId: string, groesse: string, datum?: string): Promise<number> {
+  const rows = await db
+    .delete(messwerte)
+    .where(and(eq(messwerte.userId, userId), eq(messwerte.groesse, groesse), ...(datum ? [eq(messwerte.datum, datum)] : [])))
+    .returning({ id: messwerte.id });
+  return rows.length;
 }
 
 /** Die selbst eingetragenen Werte bestimmter Tage — fuer die Morgen-Karte (lib/morgenKarteSpeichern.ts). */

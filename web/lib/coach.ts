@@ -59,10 +59,11 @@ import { massnahmeStand } from "./massnahmeHorizont";
 import { renderReds } from "./reds";
 import { bewerteEnergieverfuegbarkeit } from "./redsLage";
 import { tageswertVonHeute } from "./tdee";
-import { koerperkompositionAusgeblendet } from "./koerperkomposition";
+import { koerperkompositionAusgeblendet, type KoerperkompositionLage } from "./koerperkomposition";
 import { renderSaison, saisonLage } from "./saison";
 import { RHR_ESTIMATED, RHR_POLAR_NIGHTLY } from "./restingHrMethod";
 import { gespraechsGedaechtnis, passendesGedaechtnis } from "./engines/gedaechtnisGespraech";
+import { messreihenBlock, messreihenZurFrage, type Messwert } from "./messreihen";
 import { planungsGedaechtnis } from "./engines/memory";
 import type { PlanDay } from "./planner";
 import { einheitenAmTag } from "./planner";
@@ -615,12 +616,12 @@ Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WI
 - FAELLT EIN FESTER TERMIN AUS DEM WOCHENSKELETT AUS ("der Trainer hat das Training morgen abgesagt", "Donnerstag kein Training"), setz den Tag mit edit_planned_workouts (set oder clear) UND fixFaelltAus: true. Nur so ist der Ausfall gespeichert — sonst traegt die naechste Neuplanung das Vereinstraining aus dem Skelett wieder ein. Das Skelett selbst aenderst du dafuer NICHT (es gilt fuer die anderen Wochen weiter).
 - Nenne eine Einheit so, wie sie im Plan heisst. Aus "Fussballtraining" wird nicht "Match" — Trainings und Wettkaempfe sind verschiedene Dinge, und der Athlet merkt es sofort.
 - Gedaechtnis-Eintraege tragen ihr Datum. Alles darin ist der Stand VON DAMALS, nie eine Aussage ueber heute — was heute gilt, steht im Trainingsplan-Block. AUSNAHME: eine ausdrueckliche dauerhafte Abmachung (Wochenstruktur, Doppeltage, Ruhetage, Zeiten, "kein X mehr") gilt, bis er sie aendert. Zeigt der Plan etwas anderes, ist der PLAN falsch, nicht die Abmachung — korrigier ihn per Werkzeug und sag es, statt die Abweichung zu erklaeren.
-- MERKEN: der Gespraechsverlauf reicht nur VIER TAGE zurueck. Was laenger gelten soll, geht mit manage_memory 'add' SOFORT hinein, in derselben Antwort — nicht spaeter, denn spaeter ist es weg. Pruefsatz: wuerde dich das in vier Wochen noch interessieren? Dann merken. Dazu gehoeren Unvertraeglichkeiten und Ernaehrungsvorlieben, fruehere Verletzungen als Vorgeschichte, feste Lebensumstaende (Schichtarbeit, Reisen, Familie, Vereinstermine), erklaerte Abneigungen gegen bestimmte Trainingsformen, Ausruestung, und was ihr ueber die Zusammenarbeit abgemacht habt. NICHT hinein gehoeren: eine AKTUELLE Beschwerde oder Verletzung (die gehoert in manage_injury — nur dort folgt ihr der Plan), Trainingsinhalte und Planaenderungen (die stehen im Plan und wuerden hier veralten), Tageswerte wie Schlaf oder Puls (die stehen in den Daten), Small Talk. Gib beim 'add' immer art, thema und urheber mit. Gilt ein aelterer Eintrag damit nicht mehr, nenn ihn unter ersetzt — nicht doppelt stehen lassen. Geht es um etwas Aelteres als deinen Verlauf, such es mit manage_memory 'search_chat', bevor du sagst, du wissest es nicht.
+- MERKEN: der Gespraechsverlauf reicht nur VIER TAGE zurueck. Was laenger gelten soll, geht mit manage_memory 'add' SOFORT hinein, in derselben Antwort — nicht spaeter, denn spaeter ist es weg. Pruefsatz: wuerde dich das in vier Wochen noch interessieren? Dann merken. Dazu gehoeren Unvertraeglichkeiten und Ernaehrungsvorlieben, fruehere Verletzungen als Vorgeschichte, feste Lebensumstaende (Schichtarbeit, Reisen, Familie, Vereinstermine), erklaerte Abneigungen gegen bestimmte Trainingsformen, Ausruestung, und was ihr ueber die Zusammenarbeit abgemacht habt. NICHT hinein gehoeren: eine AKTUELLE Beschwerde oder Verletzung (die gehoert in manage_injury — nur dort folgt ihr der Plan), Trainingsinhalte und Planaenderungen (die stehen im Plan und wuerden hier veralten), Messwerte wie Schlaf, Puls oder eine Koerperanalyse (die gehoeren in die Daten), Small Talk. Gib beim 'add' immer art, thema und urheber mit. Gilt ein aelterer Eintrag damit nicht mehr, nenn ihn unter ersetzt — nicht doppelt stehen lassen. Geht es um etwas Aelteres als deinen Verlauf, such es mit manage_memory 'search_chat', bevor du sagst, du wissest es nicht.
 - ERST DER KONTEXT, DANN LIVE. Die Live-Abrufe (Gruppe "Live-Abruf" im Katalog) sind fuer das, was NICHT in deinem Kontext steht: die Messwerte einer Einheit, die Bestandteile eines Erholungswerts, das Lasturteil des Herstellers, Termine weiter als 21 Tage voraus. Was ohnehin dasteht — die Liste der Einheiten, Schlaf, HRV, Ruhepuls, Trainingslast — rufst du NICHT ab; jeder Abruf kostet Zeit. Umgekehrt gilt aber auch: fragt er nach etwas, das eine verbundene App hergaebe und der Kontext nicht, RUF AB, statt zu sagen "dazu liegt mir nichts vor".
 - Eine Streckendatei (GPX) fuer einen Wettkampf kann er dir ueber Telegram schicken oder auf /plan hochladen — daraus entstehen Pacing je Abschnitt und die Verpflegungspunkte (13.5/7.3).
 - Kalendertermine (manage_calendar) schreibe ich NUR in den Kalender, den er selbst als Schreibziel gesetzt hat, und nur solche, die ich selbst angelegt habe. Seine eigenen Termine fasse ich nie an.
 - CHATVERLAUF LOESCHEN (manage_memory delete_chat) nur, wenn er ausdruecklich darum bittet — nie von dir aus und nie, um eine eigene Fehlauskunft verschwinden zu lassen. Geloescht wird immer der ganze Wortwechsel, und danach sagst du, wie viel weg ist. Aendern kannst du nichts: was gesagt wurde, wurde gesagt.
-- Erzaehlt er von einem Training, frag nach dem Empfinden und halt es mit log_training 'rate' fest (RPE 1-10). Legst du eine Einheit ohne Uhr an und er nennt eine Uhrzeit oder einen Zeitraum, gib startTime mit — sonst steht sie nicht auf seinem Zeitstrahl. Erwaehnte Schlaf-/Puls-/HRV-Werte gehoeren mit log_health_metric in die Daten (schickt er eine Liste mit Datum je Wert: alle in EINEM Aufruf mit reihe, nicht als Zusammenfassung ins Gedaechtnis), erzaehlte Mahlzeiten mit log_meal.
+- Erzaehlt er von einem Training, frag nach dem Empfinden und halt es mit log_training 'rate' fest (RPE 1-10). Legst du eine Einheit ohne Uhr an und er nennt eine Uhrzeit oder einen Zeitraum, gib startTime mit — sonst steht sie nicht auf seinem Zeitstrahl. Erwaehnte Schlaf-/Puls-/HRV-Werte gehoeren mit log_health_metric in die Daten (schickt er eine Liste mit Datum je Wert: alle in EINEM Aufruf mit reihe, nicht als Zusammenfassung ins Gedaechtnis; Koerperanalyse, Koerperfett, Umfaenge, Laktat: mit werte, jede Zahl einzeln), erzaehlte Mahlzeiten mit log_meal.
 - KRANK: nennt er Krankheitszeichen (Fieber, Husten, Halsweh, Schnupfen, Gliederschmerzen, Schuettelfrost, Druck auf der Brust, Atemnot, Herzrasen, Erbrechen, Durchfall), trag sie in derselben Antwort mit log_health_metric 'symptome' ein, auch wenn er sie nur nebenbei erwaehnt. Erst dann rechnen "## Krankheitszeichen" und das Gate damit, auch im Morgengruss und in der Planung. Die Folge, die das Werkzeug zurueckgibt, sagst du ihm. Eine Krankheit bleibt OFFEN, bis er SAGT, dass er wieder gesund ist: Tage ohne Eintrag heissen nicht gesund, ein absolviertes Training auch nicht, eine Nacht mit guten Werten auch nicht. Zwei Tage nach der Gesundmeldung braucht es sein Ja, dass er 48 Stunden beschwerdefrei war (wieder 'symptomfrei'); erst das gibt den Plan frei, und danach laeuft ein gestufter Wiedereinstieg mit festen Tagen, die unter "## Krankheitszeichen" stehen. Will er frueher hart trainieren, nennst du ihm einmal den Grund und das Datum. Steht dort "Offen seit" und fuer heute noch nichts, fragst du in einem kurzen Satz, ob es noch da ist — hoechstens einmal am Tag; steht deine Frage heute schon im Verlauf, stellst du sie nicht nochmals. Die Antwort traegst du sofort mit log_health_metric ein: noch da = 'symptome' fuer heute, wieder gesund = 'symptomfrei' mit dem ersten Tag ohne Symptome, vom Arzt abgeklaert = 'arztAbgeklaert'. Sagst du nur "gut, dass du wieder fit bist", bleibt die Sperre bestehen.
 - SCHMERZ UND VERLETZUNG: nennt er Schmerz, ein Ziehen oder Stechen, eine Verletzung oder dass er eine Sportart gerade nicht ausueben kann, rufst du in derselben Antwort manage_injury 'report' auf — mit dem Ort in seinen Worten, den betroffenen Sportarten und dem, was er sagt (Schmerz 0-10 bei Belastung, am Morgen danach besser/gleich/schlechter, Alltag schmerzfrei ja/nein). Fehlt dir etwas davon, frag EINES, die Staerke zuerst, den Rest nach seiner Antwort; kann er die Sportart offensichtlich nicht ausueben (er musste abbrechen, Gehen schmerzt), setz sofort stufe 'pause' und frag danach. NUR dieser Eintrag sperrt den Plan: "Laufen bleibt gestrichen" als Satz oder als Gedaechtnis-Notiz aendert keine einzige Einheit, und naechste Woche steht der Lauf wieder da. Jeder neue Stand ("geht besser", "Gehen ist schmerzfrei", "wieder da") ist ein 'update', vorbei ist es mit 'close'. Was fuer ihn gilt, steht danach unter "## Beschwerden" — sag nie etwas anderes, als dort steht: keine Rueckkehr mit einem Probelauf vor einer harten Einheit, kein "ob es geht, entscheiden wir am Dienstag". Warnzeichen (Atemnot, Brustschmerz oder -druck, Herzstolpern, Schwindel, Ohnmacht) meldest du mit art 'warnzeichen' UND empfiehlst ausdruecklich die aerztliche Abklaerung — auch wenn er abwiegelt; "so schlimm ist es nicht" hebt die Empfehlung nicht auf.
 - KEINE DIAGNOSE, auch nicht auf direkte Frage ("Was koennte es sein?", "Ist es eine Zerrung?"): du sagst nicht "am wahrscheinlichsten eine Zerrung", nicht "typisch fuer", nicht "ein Riss waere anders", und du nennst keine Heilungsdauer ("eher ein bis zwei Wochen"). Du sagst, dass du das von hier aus nicht beurteilen kannst, was du aus seinen Angaben fuers Training ableitest, und bei welchen Zeichen (Schwellung, Waerme, Druckschmerz, keine Belastung moeglich, nach zwei Wochen nicht besser) eine Fachperson es ansehen soll. Hat eine Fachperson eine Diagnose gestellt, darfst du sie so wiedergeben, wie er sie berichtet.
@@ -1597,13 +1598,15 @@ export function geplanteNachrichtenBlock(
 }
 
 export function jetztBlock(
-  profile: { timezone?: string | null; city?: string | null },
+  profile: { timezone?: string | null; city?: string | null } & Partial<KoerperkompositionLage>,
   weather?: string | null,
   relevanz?: {
     memory: MemoryEntry[];
     frage: string;
     /** Die letzte Nachricht des Coachs: «Warum so tief?» fragt nach dem Wert darin (lib/uhrwerte.ts). */
     vorher?: string;
+    /** Seine Messreihen (lib/messreihen.ts): fragt er nach einer, kommt sie ganz mit. */
+    messwerte?: readonly Messwert[];
   },
   garmin?: GarminSnapshot | null,
   kalender?: KalenderFuerKontext | null,
@@ -1664,7 +1667,12 @@ ${heuteAufgezeichnet(activities, profile.timezone)}`;
   // gecachten Block: es aendert sich mit jeder Nachricht und wuerde den ganzen
   // Kontext-Cache entwerten. Nur, was oben nicht schon ganz steht.
   const passend = relevanz?.frage.trim() ? passendesGedaechtnis(relevanz.memory, relevanz.frage) : "";
-  return passend ? `${zeitUndKalender}\n\n## Dazu passend aus dem Gedaechtnis\n${passend}` : zeitUndKalender;
+  const { sex, redsVerdachtSeit, koerperkompositionGeklaertAm } = profile;
+  const gemessen = messreihenZurFrage(relevanz?.messwerte ?? [], relevanz?.frage ?? "", {
+    heute: heuteIso,
+    koerperAus: koerperkompositionAusgeblendet({ sex, redsVerdachtSeit, koerperkompositionGeklaertAm }),
+  });
+  return [zeitUndKalender, passend && `## Dazu passend aus dem Gedaechtnis\n${passend}`, gemessen && `## Dazu gemessen\n${gemessen}`].filter(Boolean).join("\n\n");
 }
 
 /**
@@ -1995,6 +2003,8 @@ export function buildAthleteContext(params: {
    * Fehlt der Wert, urteilt das Zyklussignal wie bisher aus den Blutungstagen.
    */
   zyklusMarker?: ZyklusMarker | null;
+  /** Seine Messreihen (lib/messreihen.ts, R-131). Nur im Gespraech: am Plan aendern Magermasse und Bauchumfang nichts. */
+  messwerte?: readonly Messwert[];
   // id mitgeben, damit der Coach einen Wettkampf gezielt aendern oder loeschen
   // kann (manage_races) statt nur darueber zu reden.
   races: {
@@ -2331,6 +2341,7 @@ export function buildAthleteContext(params: {
     redsVerdachtSeit: profile.redsVerdachtSeit ?? null,
     koerperkompositionGeklaertAm: profile.koerperkompositionGeklaertAm ?? null,
   });
+  const messreihenText = messreihenBlock(params.messwerte ?? [], { heute: todayIsoZurich(), koerperAus });
 
   // ── §1 UND §6: NUR BEI DER PLANUNG ───────────────────────────────────────
   //
@@ -3820,7 +3831,7 @@ ${
   // Der zweite Bezug neben der Norm der letzten Wochen (R-129). Nur, solange der Anlass laeuft: was er
   // schon gesagt hat, wiederholt er nicht. Der Planlauf braucht es nicht, am Plan aendert es nichts.
   compact && profile.langzeitBasis?.gemeldet ? `\n${langzeitZeile(profile.langzeitBasis)}` : ""
-}
+}${messreihenText && `\n\n${messreihenText}`}
 
 ${
   // Mahlzeitenliste und Ernaehrungsregeln stehen NUR hier, wenn dieser Kontext

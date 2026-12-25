@@ -148,13 +148,13 @@ test("das Ende steht im Feld und im Satz; ein vergangenes oder unlesbares wird n
   assert.equal((await einer(userId, "Laufbahn")).gueltigBis, bis);
 });
 
-test("die Art: Messwerte und Erfundenes werden nicht gespeichert, ein dauerhafter «Verlauf» wird eine Abmachung", async (t) => {
+test("die Art: Erfundenes wird nicht gespeichert, ein dauerhafter «Verlauf» wird eine Abmachung", async (t) => {
   const userId = await konto(t);
   await add(userId, "Kniebeugen ab jetzt immer mit Pause unten", { art: "verlauf" });
-  await add(userId, "Gewicht heute 70 kg", { art: "messwert" });
+  await add(userId, "Arbeitet im Schichtdienst", { art: "lebensumstand" });
   await add(userId, "Hat zu Hause eine Rolle", { art: "ausruestung" });
   const art = async (s) => (await einer(userId, s)).art;
-  assert.deepEqual([await art("Kniebeugen"), await art("Gewicht"), await art("Rolle")], ["abmachung", null, "ausruestung"]);
+  assert.deepEqual([await art("Kniebeugen"), await art("Schichtdienst"), await art("Rolle")], ["abmachung", null, "ausruestung"]);
 });
 
 test("was die App bei einer Umstellung mitschreibt, ist ein Protokoll des Coachs, keine Abmachung", async (t) => {

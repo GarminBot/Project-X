@@ -636,7 +636,7 @@ const THEMA: Record<string, RegExp> = {
   update_performance_settings: /\b(?:ftp|schwelle|lthr|zone|watt|pace|leistung|cp\b|stryd)/,
   log_training: /\b(?:einheit|training|rpe|lauf|empfinden|dauer|minuten|fussball|kraft|match|spiel)/,
   log_meal: /\b(?:kcal|mahlzeit|essen|fruehstueck|mittag|abendessen|znacht|snack|protein|kohlenhydrat)/,
-  log_health_metric: /\b(?:ruhepuls|hrv|schlaf|gewicht|stress|zyklus|muedigkeit|muskelkater|motivation)/,
+  log_health_metric: /\b(?:ruhepuls|hrv|schlaf|gewicht|stress|zyklus|muedigkeit|muskelkater|motivation|koerper(?:analyse|fett|zusammensetzung|werte)|(?:mager|muskel|fett)masse|messwert|messreihe|(?:bauch|taillen|hueft|brust|arm|oberschenkel|waden|koerper)umfang|laktat)/,
   manage_injury: /\b(?:beschwerde|schmerz|verletzung|pausiert|gesperrt|sperre)/,
   manage_memory: /\b(?:gedaechtnis|gemerkt|merk|notiert)/,
   schedule_message: /\b(?:erinnerung|nachricht|melde|rueckfrage|nachfrage|frage dich)/,

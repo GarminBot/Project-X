@@ -32,6 +32,7 @@ import { ohneCodeMarker } from "./chatMarker";
 import { ERSETZBARE_QUELLEN, giltBis } from "./engines/episodisch";
 import {
   abgeloestDurchThema,
+  artVon,
   artZumSpeichern,
   etikett,
   istErsetzt,
@@ -448,6 +449,14 @@ export async function executeMemoryTool(userId: string, input: MemoryToolInput, 
 
   const satz = ohneEtikett(input.content ?? "");
   if (!satz) return "Ohne Inhalt kann ich nichts merken.";
+  // Als Notiz stand eine Koerperanalyse mit fuenfzehn Zahlen vor jeder Antwort, und ein Verlauf war
+  // daraus nicht zu lesen. Die Zahlen gehoeren in die Messreihen (lib/messreihen.ts).
+  if (input.art === "messwert" || artVon({ id: "", content: satz, source: MEMO_SOURCE, createdAt: new Date() }).art === "messwert") {
+    return (
+      "NICHT gespeichert: das sind Messwerte. Trag sie mit log_health_metric unter werte ein, jede Zahl einzeln mit groesse, wert, einheit und date. " +
+      "Steht darin sonst etwas Dauerhaftes, merk nur diesen Satz."
+    );
+  }
   const heute = todayIsoZurich();
   const wunschEnde = input.gueltigBis?.trim() || null;
   // Ein Ende, das vorbei oder unlesbar ist, wird nicht gesetzt: um den Jahreswechsel traegt das

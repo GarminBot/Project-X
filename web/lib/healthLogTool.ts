@@ -22,14 +22,20 @@ import { grenzeText, istPlausibel } from "./healthLimits";
 import { STUFE_TEXT } from "./healthkit/typen";
 import { ARZT_SYMPTOME, KRANKHEITS_SYMPTOME, SYMPTOMFREI_TAGE, type KrankheitsLage } from "./krankheit";
 import { ladeKrankheitsLage } from "./krankheitLaden";
+import { koerperkompositionAusgeblendet } from "./koerperkomposition";
+import { eingetragenText, messreihen, tageswerteText, werteAusEingabe, werteZumLoeschen } from "./messreihen";
 import { pruefeMorgenCheck, type MorgenCheckEingabe, type MorgenKartenSchluessel } from "./morgenCheck";
 import { offeneAngaben, pruefeAngabenDesTages } from "./morgenKarteSpeichern";
 import { morgenNachfragen } from "./morgenPruefung";
 import {
   addManualHealthMetric,
   deleteManualHealthMetric,
+  getAthleteProfile,
+  getMesswerte,
   leseGemesseneSchlafdauer,
   leseManuellesTagesDetail,
+  loescheMesswerte,
+  speichereMesswerte,
 } from "./repo";
 import { STARTWERTE } from "./startwerte";
 import { shiftIsoDate, tageZwischenIso, todayIsoZurich } from "./time";
@@ -54,6 +60,8 @@ export type HealthLogToolInput = {
   arztAbgeklaert?: unknown;
   /** Eine Messreihe: je Tag {date, …Werte}, so wie das Modell sie schickt (reiheAusEingabe). */
   reihe?: unknown;
+  /** Messwerte ohne eigenes Feld: je Wert {groesse, wert, einheit, date} (lib/messreihen.ts). */
+  werte?: unknown;
 };
 
 // ── MESSREIHE (31.10.2026) ──────────────────────────────────────────────────
@@ -187,7 +195,7 @@ export function symptomeAusEingabe(roh: unknown): { gueltig: Record<string, numb
 export const HEALTH_LOG_TOOL: Anthropic.Tool = {
   name: "log_health_metric",
   description:
-    "Schlaf, Ruhepuls, HRV, Gewicht, subjektiven Stress, die vier Morgen-Items (Muedigkeit, Muskelkater, Stress, Motivation) oder Krankheitszeichen (symptome) und die Entwarnung danach (symptomfrei) von Hand nachtragen — einzeln oder als ganze Messreihe ueber viele Tage (reihe).",
+    "Schlaf, Ruhepuls, HRV, Gewicht, subjektiven Stress, die vier Morgen-Items (Muedigkeit, Muskelkater, Stress, Motivation) oder Krankheitszeichen (symptome) und die Entwarnung danach (symptomfrei) von Hand nachtragen — einzeln oder als ganze Messreihe ueber viele Tage (reihe). Andere Messwerte (Koerperanalyse, Koerperfett, Umfaenge, Laktat) mit werte.",
   input_schema: {
     type: "object",
     properties: {
@@ -264,6 +272,23 @@ export const HEALTH_LOG_TOOL: Anthropic.Tool = {
           additionalProperties: false,
         },
       },
+      werte: {
+        type: "array",
+        description:
+          "Messwerte ohne eigenes Feld: Koerperfett, Magermasse, Muskelmasse, Umfaenge, Laktat. Eine Koerperanalyse gehoert GANZ hierher, jede Zahl ein Eintrag, nie als Text ins Gedaechtnis. " +
+          "Nenn eine groesse gleich wie unter '## Messreihen'. Ohne date gilt date von oben, sonst heute. Bei 'delete': welche Werte weg sollen, mit groesse, wert und date.",
+        items: {
+          type: "object",
+          properties: {
+            groesse: { type: "string", description: "z.B. Magermasse, Bauchumfang, Muskelmasse Beine" },
+            wert: { type: "number" },
+            einheit: { type: "string", description: "kg, %, cm, l, mmol/l; leer bei einem Index" },
+            date: { type: "string", description: "YYYY-MM-DD" },
+          },
+          required: ["groesse", "wert"],
+          additionalProperties: false,
+        },
+      },
     },
     required: ["action"],
     additionalProperties: false,
@@ -316,6 +341,39 @@ async function trageReiheEin(userId: string, input: HealthLogToolInput): Promise
   return `Messreihe eingetragen: ${spanne} — ${zaehler.join(", ")}. Je Tag eine Zeile mit Quelle "Manuell".${nicht}${einzelHinweis}`;
 }
 
+/**
+ * Messwerte ohne eigenes Feld (lib/messreihen.ts). Was davon doch eines hat (Gewicht, Koerperfett in
+ * Prozent, Ruhepuls, HRV), geht in den Tag, damit Bedarf, Bereitschaft und /analytics es sehen.
+ */
+async function trageWerteEin(userId: string, roh: unknown, tag: string): Promise<string> {
+  const heute = todayIsoZurich();
+  const [bestand, profil] = await Promise.all([getMesswerte(userId), getAthleteProfile(userId)]);
+  const r = werteAusEingabe(roh, { heute, tag, bestand });
+  if ("fehler" in r) return `Nichts eingetragen: ${r.fehler}`;
+  await speichereMesswerte(userId, r.werte);
+  for (const [date, werte] of r.tage) await addManualHealthMetric(userId, { date, ...werte });
+  for (const pfad of ["/", "/analytics", "/profil"]) revalidatePath(pfad);
+  const nicht = r.abgelehnt.length > 0 ? ` Nicht eingetragen: ${r.abgelehnt.join("; ")}. Frag bei diesen nach.` : "";
+  const teile = [eingetragenText(r.werte, bestand, { heute, koerperAus: koerperkompositionAusgeblendet(profil) }), tageswerteText(r.tage, heute)].filter(Boolean);
+  if (teile.length === 0) return `Nichts eingetragen.${nicht || " Die Liste war leer."}`;
+  const tage = new Set([...r.werte.map((w) => w.datum), ...r.tage.keys()]);
+  return `${tage.size === 1 ? `Für ${[...tage][0]}` : `Für ${tage.size} Tage`} eingetragen: ${teile.join(", ")}.${nicht}`;
+}
+
+async function loescheWerte(userId: string, roh: unknown, tag: string | null): Promise<string> {
+  const [bestand, profil] = await Promise.all([getMesswerte(userId), getAthleteProfile(userId)]);
+  const { weg, offen } = werteZumLoeschen(roh, { heute: todayIsoZurich(), tag, bestand, koerperAus: koerperkompositionAusgeblendet(profil) });
+  for (const w of weg) await loescheMesswerte(userId, w.groesse, w.datum);
+  revalidatePath("/profil");
+  return [weg.length > 0 ? `Gelöscht: ${weg.map((w) => `${w.groesse} vom ${w.datum}`).join(", ")}` : "Nichts gelöscht", ...offen].map((s) => `${s}.`).join(" ");
+}
+
+/** Steht neben `werte` noch etwas? Leere Listen und false sind nichts: manche Modelle fuellen jedes Feld. */
+const hatSonstEtwas = (input: HealthLogToolInput): boolean =>
+  Object.entries(input).some(
+    ([k, v]) => !["action", "date", "werte"].includes(k) && v != null && v !== "" && v !== false && !(typeof v === "object" && Object.keys(v).length === 0),
+  );
+
 // Die Grenzen standen hier — und NUR hier, also ausgerechnet auf dem Weg mit
 // der geringsten Fehlerquote (im Chat liest ein Mensch mit). Seit sie in
 // lib/healthLimits.ts liegen, gelten sie auch fuer jeden Sync und beide
@@ -330,12 +388,25 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
   }
 
   if (input.action === "delete") {
+    if (input.werte != null) return loescheWerte(userId, input.werte, input.date ?? null);
     const ok = await deleteManualHealthMetric(userId, date);
     revalidatePath("/");
     revalidatePath("/analytics");
-    return ok
-      ? `Selbst eingetragene Gesundheitswerte für ${date} entfernt. Gemessene Gerätewerte bleiben unberührt.`
-      : `Für ${date} gibt es keinen selbst eingetragenen Wert — nichts entfernt. (Gemessene Gerätewerte kann ich nicht löschen.)`;
+    // Seine Messreihen loescht «lösch den Schlaf von heute» nicht mit, aber der Coach weiss, dass sie noch dastehen.
+    const daneben = messreihen((await getMesswerte(userId)).filter((w) => w.datum === date)).map((r) => r.groesse);
+    const noch = daneben.length > 0 ? ` Vom selben Tag stehen noch da: ${daneben.join(", ")}. Sollen sie auch weg, nenn sie in werte.` : "";
+    return (
+      (ok
+        ? `Selbst eingetragene Gesundheitswerte für ${date} entfernt. Gemessene Gerätewerte bleiben unberührt.`
+        : `Für ${date} gibt es keinen selbst eingetragenen Wert — nichts entfernt. (Gemessene Gerätewerte kann ich nicht löschen.)`) + noch
+    );
+  }
+
+  if (input.werte != null) {
+    const antwort = await trageWerteEin(userId, input.werte, date);
+    const { werte: _eingetragen, ...rest } = input;
+    void _eingetragen;
+    return hatSonstEtwas(rest) ? `${antwort}\n${await executeHealthLogTool(userId, rest)}` : antwort;
   }
 
   if (input.reihe != null) return trageReiheEin(userId, input);

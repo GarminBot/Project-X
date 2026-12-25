@@ -28,7 +28,8 @@ import { requireExistingUser } from "@/lib/auth";
 import { hatAdminZugang } from "@/lib/rollen";
 import KontoPanel from "@/components/KontoPanel";
 import MfaPanel from "@/components/MfaPanel";
-import { getAthleteProfile, getMemoryEntriesAlle, getRaces } from "@/lib/repo";
+import { getAthleteProfile, getMemoryEntriesAlle, getMesswerte, getRaces } from "@/lib/repo";
+import { koerperkompositionAusgeblendet } from "@/lib/koerperkomposition";
 import { istErsetzt } from "@/lib/engines/gedaechtnisStruktur";
 import {
   resetCoachKnowledgeAction,
@@ -40,6 +41,7 @@ import { AutoMehrfach, AutoText, AutoWahl } from "@/components/profil/Auto";
 import { ZyklusSchalter } from "@/components/profil/Schalter";
 import PdfAblage from "@/components/profil/PdfAblage";
 import Gedaechtnis, { teileGedaechtnis } from "@/components/profil/Gedaechtnis";
+import Messreihen from "@/components/profil/Messreihen";
 import { Abschnitt } from "@/components/analytics/klartext/Rahmen";
 import AppInstallieren from "@/components/AppInstallieren";
 import ThemeSchalter from "@/components/ThemeSchalter";
@@ -72,7 +74,7 @@ export default async function ProfilPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const user = await requireExistingUser();
-  const [profile, memory, mfa, anmeldung, bewertung] = await Promise.all([
+  const [profile, memory, mfa, anmeldung, bewertung, messwerte] = await Promise.all([
     getAthleteProfile(user.sub),
     getMemoryEntriesAlle(user.sub),
     (await import("@/lib/supabase/mfa")).mfaLage(),
@@ -81,6 +83,7 @@ export default async function ProfilPage({
     (await import("@/lib/supabase/konto")).anmeldeArt(user.sub),
     // Die eigene Bewertung (lib/bewertung.ts) — nur sichtbar, wenn es eine gibt.
     bewertungVon(user.sub),
+    getMesswerte(user.sub),
   ]);
   const { error } = await searchParams;
 
@@ -406,6 +409,7 @@ export default async function ProfilPage({
           satz="Sein Gedächtnis. Einzelne Einträge — du kannst jeden davon löschen, und er merkt sich von sich aus, was im Gespräch wichtig war."
         >
           <Gedaechtnis eintraege={memory} />
+          <Messreihen werte={messwerte} heute={heute} koerperAus={koerperkompositionAusgeblendet(profile)} />
 
           {/* Die zwei Ausnahmen von "speichert von selbst": eine Notiz und ein
               Dokument werden HINZUGEFUEGT. Beim Hinzufuegen muss man sagen
