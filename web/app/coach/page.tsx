@@ -151,6 +151,7 @@ export default async function CoachPage({
       coachStyle={profile.coachStyle}
       replyLength={profile.replyLength}
       essenHinweise={profile.essenHinweise}
+      textVorlieben={profile.textVorlieben}
       methodologyPreference={profile.methodologyPreference ?? ""}
       morgenAktiv={profile.morningBriefingEnabled}
       morgenZeit={profile.morningBriefingTime ?? ""}

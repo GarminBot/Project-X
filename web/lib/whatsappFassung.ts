@@ -31,8 +31,8 @@ import { ABO_AKTIVIEREN_PFAD, leseMarker, markerAlsText, type Antwortchip } from
 import { fuerAthleten } from "./ausgabeFilter";
 import { teileText } from "./textFormat";
 import { RPE_HINWEIS, RPE_MAX, RPE_MIN, rpeWort } from "./rpeSkala";
-import { MORGEN_KARTE } from "./morgenCheck";
-import { leseTastenDaten, morgenFrage, type TastenDaten } from "./telegramTasten";
+import { MORGEN_KARTE, type MorgenKartenSchluessel } from "./morgenCheck";
+import { leseTastenDaten, morgenFrage, nachfrageKennungen, nachfrageText, type TastenDaten } from "./telegramTasten";
 import type { Knopf, ListenZeile } from "./whatsappApi";
 
 /** Ein rohes Stueck darf so lang sein; die Uebersetzung (zuWhatsApp) macht es nur kuerzer. */
@@ -147,6 +147,15 @@ export function morgenSchritt(datum: string, werte: number[]): { text: string; z
       titel: String(i + 1),
       ...(enden[i + 1] ? { beschreibung: enden[i + 1] } : {}),
     })),
+  };
+}
+
+/** Eine Zahl passt nicht zum Rest (R-130): die Rueckfrage, wieder als Liste mit fuenf Zeilen. */
+export function nachfrageSchritt(datum: string, feld: MorgenKartenSchluessel): { text: string; zeilen: ListenZeile[] } {
+  const enden = skalaEnden(MORGEN_KARTE.find((k) => k.schluessel === feld)?.skala ?? "");
+  return {
+    text: nachfrageText(feld),
+    zeilen: nachfrageKennungen(datum, feld).map((id, i) => ({ id, titel: String(i + 1), ...(enden[i + 1] ? { beschreibung: enden[i + 1] } : {}) })),
   };
 }
 

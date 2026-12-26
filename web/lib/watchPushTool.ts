@@ -244,6 +244,7 @@ export async function executeWatchPushTool(userId: string, input: WatchPushToolI
       garminScheduleId: workout.garminScheduleId,
       startTime: workout.startTime,
       durationMin: workout.durationMin,
+      arbeitMin: workout.arbeitMin,
       sessionTyp: workout.sessionTyp,
     });
     if (!result.ok) {

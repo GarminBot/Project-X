@@ -25,6 +25,8 @@ import { db } from "@/db";
 import { planAenderungen } from "@/db/schema";
 import { STUFE_DER_QUELLE, type AenderungsQuelle } from "./aenderungsQuelle";
 import { falte } from "./falte";
+import { sonntagDerWoche } from "./planFenster";
+import { KONFLIKT_TRENNER, verfallTexte } from "./reizVerfall";
 import { STARTWERTE } from "./startwerte";
 import { shiftIsoDate, todayIsoZurich } from "./time";
 
@@ -50,6 +52,8 @@ export type Vorgang = {
   grund: string;
   /** Soll er davon erfahren, weil es ohne ihn geschah (lib/planMeldung.ts)? Im Gespraech sagt es ihm der Coach selbst. */
   melden?: boolean;
+  /** Schreibt auch die Vorschau der naechsten Woche neu. Sie war nie eine Zusage: dort verfaellt kein Reiz. */
+  neuaufbau?: true;
 };
 
 const FELDER = ["sessionTyp", "durationMin", "arbeitMin", "startTime"] as const;
@@ -101,7 +105,14 @@ export function planUnterschied(vorher: readonly ProtokollZeile[], nachher: read
   return out.sort((x, y) => tag(x).localeCompare(tag(y)));
 }
 
-type Lauf = { userId: string; vorgang: Vorgang; konflikt: string | null; stand: ProtokollZeile[] | null };
+type Lauf = {
+  userId: string;
+  vorgang: Vorgang;
+  konflikt: string | null;
+  /** Datum → warum ein Reiz an diesem Tag keinen anderen Platz fand (vermerkeVerfall). */
+  verfall: Map<string, string>;
+  stand: ProtokollZeile[] | null;
+};
 const laeufe = new AsyncLocalStorage<Lauf>();
 const gespraech = new AsyncLocalStorage<true>();
 
@@ -127,8 +138,18 @@ async function halteFest(lauf: Lauf): Promise<void> {
   const unterschied = planUnterschied(lauf.stand, jetzt);
   lauf.stand = jetzt;
   if (unterschied.length === 0) return;
-  const { quelle, grund, melden } = lauf.vorgang;
+  const { quelle, grund, melden, neuaufbau } = lauf.vorgang;
   const erfaehrtEs = gespraech.getStore() === true || melden !== true;
+  const heute = todayIsoZurich();
+  const verfall = verfallTexte(unterschied, { ab: heute, ...(neuaufbau ? { bis: sonntagDerWoche(heute) } : {}) });
+  // Wer selbst keinen Platz fand, kennt den Grund genauer als die Rechnung: sein Satz steht statt ihrem.
+  for (const [datum, text] of [...lauf.verfall]) {
+    const amTag = unterschied.filter((u) => u.nachher?.date === datum);
+    const u = amTag.find((x) => x.nachher!.sessionTyp === "z1z2") ?? amTag[0];
+    if (!u) continue;
+    verfall.set(u, text);
+    lauf.verfall.delete(datum);
+  }
   try {
     await db.insert(planAenderungen).values(
       unterschied.map((u) => ({
@@ -136,7 +157,7 @@ async function halteFest(lauf: Lauf): Promise<void> {
         quelle,
         stufe: STUFE_DER_QUELLE[quelle],
         grund: grund.slice(0, 300),
-        konflikt: lauf.konflikt,
+        konflikt: [verfall.get(u), lauf.konflikt].filter(Boolean).join(KONFLIKT_TRENNER).slice(0, 1000) || null,
         art: u.art,
         datum: (u.nachher ?? u.vorher)!.date,
         slot: (u.nachher ?? u.vorher)!.slot,
@@ -156,7 +177,7 @@ export async function mitPlanProtokoll<T>(userId: string, vorgang: Vorgang, fn: 
   const aussen = laeufe.getStore();
   const verschachtelt = aussen?.userId === userId ? aussen : null;
   if (verschachtelt) await halteFest(verschachtelt);
-  const lauf: Lauf = { userId, vorgang, konflikt: null, stand: await liesStand(userId) };
+  const lauf: Lauf = { userId, vorgang, konflikt: null, verfall: new Map(), stand: await liesStand(userId) };
   try {
     return await laeufe.run(lauf, fn);
   } finally {
@@ -173,7 +194,12 @@ export async function imPlanProtokoll<T>(userId: string, vorgang: Vorgang, fn: (
 /** Der Konflikt, der auf ausdruecklichen Wunsch oder aus Sicherheit in Kauf genommen wurde. */
 export function vermerkeKonflikt(texte: readonly string[]): void {
   const lauf = laeufe.getStore();
-  if (lauf && texte.length > 0) lauf.konflikt = texte.join(" | ").slice(0, 1000);
+  if (lauf && texte.length > 0) lauf.konflikt = texte.join(KONFLIKT_TRENNER).slice(0, 1000);
+}
+
+/** Ein Reiz an diesem Tag wird locker, weil die Woche keinen anderen Platz hat (lib/reizVerfall.ts verfallOhnePlatz). */
+export function vermerkeVerfall(datum: string, text: string): void {
+  laeufe.getStore()?.verfall.set(datum, text);
 }
 
 export type PlanAenderung = typeof planAenderungen.$inferSelect;

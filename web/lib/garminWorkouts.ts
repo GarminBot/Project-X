@@ -160,6 +160,8 @@ export async function buildCreateWorkoutInput(
     katalog?: boolean;
     /** Ebenfalls nur im zweiten Versuch false. Die Ziele bleiben auf diesem Weg, der Ablauf in der Beschreibung faellt weg. */
     ziele?: boolean;
+    /** Der Text der Einheit, fuer die Beschreibung (trainingsBeschreibung). */
+    text?: string;
   },
 ): Promise<WorkoutCreateRequest> {
   const estimatedDurationSeconds = estimateDurationSeconds(plan.steps);
@@ -173,7 +175,7 @@ export async function buildCreateWorkoutInput(
     // deren ID wir verloren haben. Die Beschreibung kommt bei jeder
     // Kalender-Abfrage kostenlos mit (SDK: workoutSummarySchema.description).
     // Davor steht der Ablauf zum Lesen.
-    description: trainingsBeschreibung(plan, plannedWorkoutId, { ohneAblauf: opts?.katalog === false || opts?.ziele === false }),
+    description: trainingsBeschreibung(plan, plannedWorkoutId, { ohneAblauf: opts?.katalog === false || opts?.ziele === false, text: opts?.text }),
     // Für Nicht-SDK-Sportarten ist "running" nur ein Platzhalter, damit
     // buildWorkoutPayload die Schritt-Struktur baut — der sportType wird
     // direkt danach ersetzt, bevor irgendetwas an Garmin geht.
@@ -498,7 +500,7 @@ async function pushWorkoutOhneSperre(
   // entstandenes Training kein Loeschkandidat ist.
   let nutzlast: unknown;
   try {
-    nutzlast = await uhr.baue(workout.title, abbildung.plan, workout.id);
+    nutzlast = await uhr.baue(workout.title, abbildung.plan, workout.id, { text: workout.detail });
   } catch (err) {
     if (mehrsport) return mitEinerSportart(workout);
     const error = watchErrorMessage(err);
@@ -663,6 +665,7 @@ export async function pushWorkoutToWatch(
     startTime?: string | null;
     /** Geplante Dauer — damit die Struktur die ganze Einheit ist (lib/uhr/strukturPruefung.ts). */
     durationMin?: number | null;
+    arbeitMin?: number | null;
     /** Art der Einheit: daran haengt, wonach er steuert (lib/uhr/struktur.ts vorgabeFuer). */
     sessionTyp?: string | null;
   },

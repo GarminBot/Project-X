@@ -14,7 +14,7 @@ import { requireExistingUser } from "@/lib/auth";
 import { PARTNER_EINLADUNG_COOKIE } from "@/lib/partnerEinladungCookie";
 import { MCP_AUFTRAG_COOKIE } from "@/lib/mcp/auftragCookie";
 import { zyklusAnzeige, ladePlanSicht, phasenAnzeige, comparePlanToActual, REST_TITLE } from "@/lib/plan";
-import { urteileUeberlastung } from "@/lib/overload";
+import { urteileMitPlan } from "@/lib/overload";
 import { lagerLage } from "@/lib/zyklus";
 import { ladeErholung } from "@/lib/erholungLaden";
 import {
@@ -33,10 +33,13 @@ import { syncAllProviders } from "@/lib/sync";
 import { erinnerungsBalken, hinweisAnzeigen, probezeitFuer, probezeitLage, probezeitText } from "@/lib/probezeit";
 import { ladeSicht } from "@/lib/sichtgrenze";
 import { ABO_AKTIVIEREN_PFAD } from "@/lib/chatMarker";
-import { currentHourZurich, shiftIsoDate, todayIsoZurich } from "@/lib/time";
+import { currentHourZurich, shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "@/lib/time";
+import { angabeOffen } from "@/lib/morgenCheck";
+import { laufendeMassnahme } from "@/lib/massnahmeHorizont";
 import { dauerText } from "@/lib/zeitformat";
 import { getWeather } from "@/lib/weather";
 import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
+import { ohnePulsRunden } from "@/lib/pulsPruefung";
 import { resolveSourceOrder } from "@/lib/sourcePriority";
 import { LAST_ZEILEN, activityLoad, computeAcwr, computeLoadSeries } from "@/lib/trainingLoad";
 import { acwrTragfaehigAus } from "@/lib/injuryKriterien";
@@ -219,7 +222,7 @@ export default async function Dashboard({
   );
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
 
-  const [weather, { erholung, heute: erholungHeuteIso, geraet: erholungsGeraet, tag: erholungsTag }] = await Promise.all([
+  const [weather, { erholung, heute: erholungHeuteIso, geraet: erholungsGeraet, tag: erholungsTag, tage: erholungsTage }] = await Promise.all([
     getWeather(profile.city),
     // Seine Erholung, dieselbe Zahl wie im Chat, in /status und im Morgenbericht (R-142). Der Umschalter der
     // Quelle gilt hier nicht: er waehlt, was die Kacheln zeigen, und nicht, wie erholt er ist.
@@ -574,6 +577,8 @@ export default async function Dashboard({
       avgHr: a.avgHr ?? null,
       rpe: a.rpe ?? null,
       title: a.title,
+      distanceKm: a.distanceKm,
+      garminDetail: a.garminDetail,
     })),
     settings: profile.performanceSettings,
     heute: todayIso,
@@ -611,26 +616,24 @@ export default async function Dashboard({
   // heute (Prio C)" statt "Trainingslager, Tag 1".
   const rennenHeute = races.find((r) => r.date === todayIso && r.kind !== "trainingslager") ?? null;
 
-  // Ueberlastung: dieselbe Rechnung wie im Coach-Kontext und im plan-review,
-  // aber mit den Daten, die hier ohnehin geladen sind (urteileUeberlastung
-  // statt loadOverloadVerdict — sonst zwei zusaetzliche Abfragen auf der
-  // meistbesuchten Seite).
-  const ueberlastung = urteileUeberlastung({
-    activities: activities.map((a) => ({
-      date: a.date,
-      type: a.type,
-      durationMin: a.durationMin,
-      avgHr: a.avgHr ?? null,
-      rpe: a.rpe ?? null,
-      rpeSource: a.rpeSource ?? null,
-      garminDetail: { maxHr: a.garminDetail?.maxHr },
-      title: a.title,
-    })),
-    healthDays,
-    performanceSettings: profile.performanceSettings,
-    today: todayIso,
-    sex: profile.sex,
-  });
+  // Ueberlastung: dieselbe Rechnung wie im Coach-Kontext und im plan-review (lib/overload.ts), mit
+  // denselben Tagen wie seine Erholung. Bis zum 25.12.2026 kamen sie aus den sieben Tagen fuer die
+  // Kacheln, und eine Norm aus sieben Tagen ist keine. Der Umschalter der Quelle gilt auch hier nicht:
+  // er waehlt, was die Kacheln zeigen, und nicht, wie belastet er ist.
+  const ueberlastung = await urteileMitPlan(
+    user.sub,
+    {
+      activities: resolvedActivitySource ? mergeDuplicateActivities(rohAktivitaeten, resolveSourceOrder(profile.sourcePriority)) : activities,
+      healthDays: erholungsTage,
+      performanceSettings: profile.performanceSettings,
+      today: todayIso,
+      sex: profile.sex,
+    },
+    races,
+  );
+
+  // Was die Lastpruefung deswegen am Plan geaendert hat (lib/lastpruefungAblauf.ts).
+  const massnahme = laufendeMassnahme(profile.lastMassnahme, todayIso);
 
   const lager = lagerLage(
     races.map((r) => ({ name: r.name, date: r.date, endDate: r.endDate ?? null, kind: r.kind ?? "wettkampf" })),
@@ -646,7 +649,8 @@ export default async function Dashboard({
     ueberlastung: {
       level: ueberlastung.level,
       nfor: ueberlastung.nfor ?? false,
-      massnahme: ueberlastung.action ?? null,
+      grund: ueberlastung.grund,
+      wenigerBis: massnahme?.geaendert ? `${weekdayShortZurich(massnahme.bis)} ${massnahme.bis.slice(8, 10)}.${massnahme.bis.slice(5, 7)}.` : null,
     },
     taper:
       upcoming && upcomingTaper && upcomingTaper.taper.phase !== "keiner"
@@ -724,7 +728,7 @@ export default async function Dashboard({
       a.date,
       (dailyLoadByDate.get(a.date) ?? 0) +
         activityLoad(
-          { date: a.date, type: a.type, durationMin: a.durationMin, avgHr: a.avgHr ?? null, rpe: a.rpe ?? null, title: a.title },
+          { ...a, avgHr: a.avgHr ?? null, rpe: a.rpe ?? null },
           profile.performanceSettings,
         ),
     );
@@ -807,6 +811,7 @@ export default async function Dashboard({
     ...(() => {
       const gemessen = garmin?.date === todayIso && garmin.averageStress != null ? garmin.averageStress : null;
       const selbst = today?.stressScore ?? null;
+      const stressOffen = angabeOffen(today?.morgenCheck, "stress");
       if (gemessen == null && selbst == null) return [];
       return [
         gemessen != null
@@ -818,7 +823,7 @@ export default async function Dashboard({
               notiz: zusatz(
                 "laut Garmin",
                 garminAbruf ? `Stand ${garminAbruf}` : null,
-                selbst != null ? `selbst eingeschätzt ${selbst} von 10` : null,
+                selbst != null ? `selbst eingeschätzt ${selbst} von 10${stressOffen ? ", noch nicht bestätigt" : ""}` : null,
               ),
             }
           : {
@@ -826,7 +831,8 @@ export default async function Dashboard({
               rang: 9,
               wert: String(selbst),
               einheit: "von 10",
-              notiz: zusatz("selbst eingeschätzt", healthStale && healthStand),
+              // Die Skala steht dabei: 10 ist das obere Ende, nicht die Note (R-130).
+              notiz: zusatz("selbst eingeschätzt, 10 = extrem", stressOffen && "noch nicht bestätigt", healthStale && healthStand),
             },
       ];
     })(),
@@ -911,6 +917,7 @@ export default async function Dashboard({
         ersteAktivitaet: activities.length ? activities[activities.length - 1].date : null,
         letzteAktivitaet: activities[0]?.date ?? null,
         ueberlastung: ueberlastung.level,
+        grund: ueberlastung.grund,
         taper: Boolean(upcoming && upcomingTaper && upcomingTaper.taper.phase !== "keiner"),
       });
       const garminUrteil = garmin?.trainingStatus ? `Garmin: ${statusText(garmin.trainingStatus).text}` : null;
@@ -1287,7 +1294,7 @@ export default async function Dashboard({
         <WochenvergleichZeile vergleich={vergleich} nennung={ausGarminDaten(quellenSeit(shiftIsoDate(todayIso, -13)))} />
         <div className="border-t border-hairline pt-4">
           <ActivitiesPanel
-            activities={activities}
+            activities={activities.map(ohnePulsRunden)}
             last7Dates={[]}
             performanceSettings={profile.performanceSettings}
             nurListe

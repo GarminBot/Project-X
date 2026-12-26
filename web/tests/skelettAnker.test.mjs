@@ -141,11 +141,11 @@ test("R-06 dichteabhaengig: ab 8 Einheiten pro Woche wird ein Ausfall uebersprun
   const vorgestern = new Date("2026-09-12T06:00:00Z");
   const profile = { coachIntroCompleted: true, planLastRegeneratedAt: vorgestern, planLastAttemptAt: vorgestern, trainingSkeleton: null, settingsChangedAt: null };
   const adherence = [{ date: "2026-09-13", day: "So", planned: "Longrun", outcome: "ausgefallen", actual: null }];
-  const normal = planRefreshNeed(profile, "2026-09-26", today, "ok", adherence, [], false, [{ date: "2026-09-12" }], 5);
+  const normal = planRefreshNeed(profile, "2026-09-26", today, adherence, [], false, [{ date: "2026-09-12" }], 5);
   assert.equal(normal.needed, true);
   assert.match(normal.reason, /ausgefallen/);
-  const dicht = planRefreshNeed(profile, "2026-09-26", today, "ok", adherence, [], false, [{ date: "2026-09-12" }], HOHE_DICHTE_EINHEITEN);
+  const dicht = planRefreshNeed(profile, "2026-09-26", today, adherence, [], false, [{ date: "2026-09-12" }], HOHE_DICHTE_EINHEITEN);
   assert.doesNotMatch(dicht.reason ?? "", /ausgefallen/);
   // Ohne Angabe: bisheriges Verhalten.
-  assert.match(planRefreshNeed(profile, "2026-09-26", today, "ok", adherence, [], false, [{ date: "2026-09-12" }]).reason, /ausgefallen/);
+  assert.match(planRefreshNeed(profile, "2026-09-26", today, adherence, [], false, [{ date: "2026-09-12" }]).reason, /ausgefallen/);
 });

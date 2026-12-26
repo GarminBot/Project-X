@@ -19,7 +19,6 @@ import type { NutritionDayTarget, NutritionTargets } from "@/db/schema";
 import { bilanzHinweis, wirksameTagesMahlzeiten } from "./mahlzeitenBilanz";
 import { renderNaehrstoffe } from "./tagesDetailText";
 import { mitSparModell, buildAthleteContext, HEALTH_CONTEXT_DAYS, type Kontexttiefe } from "./coach";
-import { ladeEngineSettings } from "./engines/settings";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { rueckfallModellFuer } from "./llm/modelle";
 import { schluesselVorhanden } from "./llm/aufruf";
@@ -56,6 +55,8 @@ import { ladeKrankheitsVorgeschichte } from "./krankheitLaden";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
 import { offenText, trainingFuerBedarf } from "./bedarfTraining";
+import { sportName } from "./einheitBildDaten";
+import { istDrinnen } from "./wetterPlausibel";
 import { INTERNE_GRUNDLAGEN_KURZ } from "./internesWissen";
 import type { Level, Sport } from "./framework";
 import { mastersRahmenAusProfil } from "./masters";
@@ -158,7 +159,8 @@ export async function describeTrainingToday(userId: string, stand?: TrainingHeut
   const doneText =
     done.length > 0
       ? done
-          .map((a) => `${a.title} (${a.type}, ${a.distanceKm > 0 ? `${a.distanceKm} km, ` : ""}${a.durationMin} Min${a.avgHr ? `, Ø Puls ${a.avgHr}` : ""})`)
+          // Diese Zeile liest auch er (/ernaehrung): der Name der Sportart, nicht «virtual_ride».
+          .map((a) => `${a.title} (${sportName(a.type)}${istDrinnen(a.type, a.title) ? " drinnen" : ""}, ${a.distanceKm > 0 ? `${a.distanceKm} km, ` : ""}${a.durationMin} Min${a.avgHr ? `, Ø Puls ${a.avgHr}` : ""})`)
           .join("; ")
       : "bisher nichts absolviert";
   // Nach der ersten Einheit nur noch das, was OFFEN ist: stand hier weiter der
@@ -535,9 +537,6 @@ export function angleichen(
  * Modell den vollen Kontext ohnehin bezahlt bekaeme.
  */
 export async function buildContext(userId: string, tiefe: Kontexttiefe): Promise<string> {
-  // Die vier Gedaechtnis-Regler von /admin — ohne sie greifen die
-  // Funktionsvorgaben aus lib/engines/memory.ts.
-  const cfg = await ladeEngineSettings();
   const profile = await getAthleteProfile(userId);
   const [activities, healthDays, races, memory, zyklusTage, rennserien, krankheitsVorher] = await Promise.all([
     getActivities(userId, LAST_ZEILEN),
@@ -570,7 +569,6 @@ export async function buildContext(userId: string, tiefe: Kontexttiefe): Promise
     planIsCustom: isCustom,
     planSource: source,
     tiefe,
-    engineSettings: cfg,
     planRoughIsCustom: roughIsCustom,
     currentPhase,
     compact: true,

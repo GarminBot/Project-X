@@ -1126,7 +1126,7 @@ async function postWorkoutZusatz(p: {
 
   // ── Kern-Trainingsdaten (5.12: "primaerer Berichtsinhalt, nicht optional")
   // Dieselbe Zahl steht im Bild danach (lib/einheitBildDaten.ts).
-  const tss = belastungDerEinheit(primary, profile.performanceSettings);
+  const tss = belastungDerEinheit({ ...primary, garminDetail: detail }, profile.performanceSettings);
   const kern: string[] = [];
   if (tss > 0) kern.push(`Belastung ${tss} TSS`);
   if (detail?.maxHr) kern.push(`Max-Puls ${detail.maxHr} bpm`);
@@ -1210,7 +1210,8 @@ async function postWorkoutZusatz(p: {
       indoor: istDrinnen(primary.type, primary.title),
     });
     const reh = renderRehydration(primary.durationMin, bedingung);
-    if (reh) zusatz.push(reh);
+    // Will er keine Trinkmengen lesen (R-136), bekommt der Schreiber auch keine.
+    if (reh && !profile.textVorlieben?.includes("trinkmengen")) zusatz.push(reh);
   } catch {
     // Ein nicht erreichbarer Wetterdienst darf die Nachricht nicht verhindern.
   }
@@ -1444,7 +1445,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   // Essen und Erholung reden.
   const { mahlzeitenFenster, mealsToday } = engineState;
   const engineCfg = engineState.settings;
-  const contextBlock = buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose: engineState.eigenePrognose, activities, healthDays, krankheitsVorher, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: engineCfg, mealsToday, geplant: engineState.geplant, mahlzeitenFenster, kalender });
+  const contextBlock = buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose: engineState.eigenePrognose, activities, healthDays, krankheitsVorher, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, geplant: engineState.geplant, mahlzeitenFenster, kalender });
 
   // Was zuletzt besprochen wurde — gehoert NICHT in den gecachten
   // Kontextblock darueber: der Verlauf aendert sich, und dieser Pfad laeuft
@@ -1570,6 +1571,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       // 5.7 wurde bisher gerechnet, aber nie als Ausloeser gewertet.
       execution: berechneExecution(
         {
+          date: primary.date,
           type: primary.type,
           durationMin: primary.durationMin,
           distanceKm: primary.distanceKm,
@@ -1735,7 +1737,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
                 // Trainingsfeedback sind falsch gewichtet."
                 "GEWICHTUNG: die Trainingsdaten und deine Einordnung dazu sind der Hauptteil, Ernährung und Trinken eine kurze Ergänzung von einem Satz — nie umgekehrt und nie gleich lang. " +
                 schluss.auftrag +
-                `Sieh dir zwingend die Überlastungs-Prüfung im Kontext an, aber schreib nur davon, wenn du deshalb etwas am Plan änderst: bleibt er, wie er ist, braucht das keinen Satz. ${PROAKTIV_VERLAUF_HINWEIS} ${PROAKTIV_WERKZEUG_HINWEIS} ` +
+                `Sieh dir zwingend die Überlastungs-Prüfung im Kontext an, aber schreib nur davon, wenn dort steht, dass du es ihm sagst: bleibt der Plan, wie er ist, braucht das sonst keinen Satz. ${PROAKTIV_VERLAUF_HINWEIS} ${PROAKTIV_WERKZEUG_HINWEIS} ` +
                 `Schreib wie ein Mensch, der sich freut oder Sorgen macht — nicht wie eine Auswertung. ${FORMAT_KURZ} Zahlen immer als Ziffern (8.4 km, 152 bpm), nie ausgeschrieben. Korrekte Gross- und Kleinschreibung, Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur ss statt ß.`,
             },
           ],
@@ -1772,6 +1774,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
         messages,
         einheit: primary.id,
         pruefeDazu: (t) => pruefeTadel(t, massstab),
+        lastHinweis: engineState.overload.grosserTag?.hinweis,
       });
       nurSchonGefragt = !ergebnis.text && ergebnis.gestrichen.length > 0;
       // Der EINZIGE proaktive Pfad, der seinen cache_control-Breakpoint BEHAELT:

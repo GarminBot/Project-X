@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { planMeldungText } from "../lib/planMeldung.ts";
+import { normalisiereRegeln, regelText } from "../lib/festeRegeln.ts";
 
 const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
 for (const zeile of ENV.split(String.fromCharCode(10))) {
@@ -45,6 +46,14 @@ test("Nachricht: was, statt was, und warum — ein Grund steht einmal", () => {
   assert.match(text, /- Di 03\.11\.: «Kraft» \(40 Min\) statt «Lockerer Lauf» \(45 Min\)/);
   assert.match(text, /Passt dir etwas davon nicht, schreib mir\./);
   assert.doesNotMatch(text, /R-\d|ae|oe|ue(?!r)/, "Umlaute und keine Regelnummer");
+});
+
+test("Nachricht: eine feste Regel mit Frist nennt das Datum wie ueberall in der App", () => {
+  const [a, b] = [z(1, "Schwimmen Technik"), z(1, "Lockerer Lauf")];
+  const [regel] = normalisiereRegeln([{ art: "ohne", begriffe: ["schwimmen"], bis: "2027-01-31", am: "2026-10-30" }]);
+  const text = planMeldungText([eintrag(a, b, `Deine feste Regel: ${regelText(regel)}`)], steht(b), HEUTE);
+  assert.match(text, /Deine feste Regel: .*bis 31\.01\./);
+  assert.doesNotMatch(text, /\d{4}-\d{2}-\d{2}/);
 });
 
 test("Nachricht: hin und zurueck ist keine Aenderung, zwei Schritte sind eine", () => {

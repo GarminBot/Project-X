@@ -28,9 +28,10 @@ import { requireExistingUser } from "@/lib/auth";
 import { hatAdminZugang } from "@/lib/rollen";
 import KontoPanel from "@/components/KontoPanel";
 import MfaPanel from "@/components/MfaPanel";
-import { getAthleteProfile, getMemoryEntries, getRaces } from "@/lib/repo";
+import { getAthleteProfile, getMemoryEntriesAlle, getMesswerte, getRaces } from "@/lib/repo";
+import { koerperkompositionAusgeblendet } from "@/lib/koerperkomposition";
+import { istErsetzt } from "@/lib/engines/gedaechtnisStruktur";
 import {
-  deleteMemoryEntryAction,
   resetCoachKnowledgeAction,
   submitAthleteKnowledgeAction,
 } from "@/lib/actions";
@@ -39,6 +40,8 @@ import SubmitButton from "@/components/SubmitButton";
 import { AutoMehrfach, AutoText, AutoWahl } from "@/components/profil/Auto";
 import { ZyklusSchalter } from "@/components/profil/Schalter";
 import PdfAblage from "@/components/profil/PdfAblage";
+import Gedaechtnis, { teileGedaechtnis } from "@/components/profil/Gedaechtnis";
+import Messreihen from "@/components/profil/Messreihen";
 import { Abschnitt } from "@/components/analytics/klartext/Rahmen";
 import AppInstallieren from "@/components/AppInstallieren";
 import ThemeSchalter from "@/components/ThemeSchalter";
@@ -48,16 +51,6 @@ import { darfErscheinen, istInsider, profilStatusText, sterneText } from "@/lib/
 import { bewertungLoeschenAction, bewertungNichtZeigenAction } from "@/lib/bewertungActions";
 
 export const metadata = { title: "Profil" };
-
-const sourceLabel = (source: string) => {
-  if (source === "manual") return "selbst notiert";
-  if (source === "coach-memo") return "vom Coach gemerkt";
-  if (source === "aus-chat") return "aus dem Chat gemerkt";
-  if (source === "chat") return "aus dem Gespräch";
-  if (source.startsWith("pdf:")) return source.slice(4);
-  if (source.startsWith("phaseplan:")) return source.slice(10);
-  return source;
-};
 
 /**
  * Der Kopf sagt den Zustand in einem Satz — dieselbe Regel wie auf /plan.
@@ -81,15 +74,16 @@ export default async function ProfilPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const user = await requireExistingUser();
-  const [profile, memory, mfa, anmeldung, bewertung] = await Promise.all([
+  const [profile, memory, mfa, anmeldung, bewertung, messwerte] = await Promise.all([
     getAthleteProfile(user.sub),
-    getMemoryEntries(user.sub),
+    getMemoryEntriesAlle(user.sub),
     (await import("@/lib/supabase/mfa")).mfaLage(),
     // Mit Passwort oder nur Google? Das Loeschformular fragt danach
     // (lib/kontoLoeschen.ts); ohne Antwort gilt wie bisher das Passwort.
     (await import("@/lib/supabase/konto")).anmeldeArt(user.sub),
     // Die eigene Bewertung (lib/bewertung.ts) — nur sichtbar, wenn es eine gibt.
     bewertungVon(user.sub),
+    getMesswerte(user.sub),
   ]);
   const { error } = await searchParams;
 
@@ -106,12 +100,13 @@ export default async function ProfilPage({
           rahmen: profile.constraints,
           vorlieben: profile.preferences,
           anweisungen: profile.methodologyPreference,
-          gedaechtnis: memory,
+          gedaechtnis: memory.filter((e) => !istErsetzt(e)),
           rennen: await getRaces(user.sub).catch(() => []),
         }),
       )
     : [];
 
+  const notizen = teileGedaechtnis(memory).gilt.length;
   const cocktail = getCocktail(profile.sport, profile.level);
   // Beispiele der eigenen Sportart (lib/sportBeispiele.ts) statt fest Laufen.
   const beispiele = sportBeispiele(profile.sport);
@@ -410,33 +405,11 @@ export default async function ProfilPage({
         <Abschnitt
           id="gedaechtnis"
           titel="Was er über dich weiss"
-          meta={memory.length ? `${memory.length} ${memory.length === 1 ? "Notiz" : "Notizen"}` : undefined}
+          meta={notizen ? `${notizen} ${notizen === 1 ? "Notiz" : "Notizen"}` : undefined}
           satz="Sein Gedächtnis. Einzelne Einträge — du kannst jeden davon löschen, und er merkt sich von sich aus, was im Gespräch wichtig war."
         >
-          {memory.length > 0 ? (
-            <ul className="mb-5">
-              {memory.map((m) => (
-                <li key={m.id} className="flex items-start justify-between gap-4 border-b border-hairline py-2.5">
-                  <div className="min-w-0">
-                    <p className="text-[11px] uppercase tracking-[0.06em] text-faint">
-                      {sourceLabel(m.source)} · {new Date(m.createdAt).toLocaleDateString("de-CH")}
-                    </p>
-                    <p className="mt-0.5 whitespace-pre-wrap text-[13px] leading-snug text-muted">{m.content}</p>
-                  </div>
-                  <form action={deleteMemoryEntryAction.bind(null, m.id)}>
-                    <button
-                      type="submit"
-                      className="shrink-0 text-[12.5px] text-faint hover:text-rose-600 dark:hover:text-rose-400"
-                    >
-                      Löschen
-                    </button>
-                  </form>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mb-5 text-[13.5px] text-faint">Noch nichts hinterlegt.</p>
-          )}
+          <Gedaechtnis eintraege={memory} />
+          <Messreihen werte={messwerte} heute={heute} koerperAus={koerperkompositionAusgeblendet(profile)} />
 
           {/* Die zwei Ausnahmen von "speichert von selbst": eine Notiz und ein
               Dokument werden HINZUGEFUEGT. Beim Hinzufuegen muss man sagen

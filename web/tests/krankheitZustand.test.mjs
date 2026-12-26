@@ -197,7 +197,7 @@ test("das Gate stuft im Wiedereinstieg herab, auch bei besten Signalen", () => {
 
 test("die Freigabe loest einen Neuaufbau aus, wenn er sofort nicht gelang", () => {
   const profil = { coachIntroCompleted: true, planLastRegeneratedAt: new Date("2027-01-10T18:00:00Z"), planLastAttemptAt: new Date("2027-01-10T18:00:00Z"), trainingSkeleton: null, settingsChangedAt: null };
-  const need = (am) => planRefreshNeed(profil, "2027-01-31", "2027-01-11", "ok", [], [], false, [{ date: "2027-01-10" }], 5, [], null, [], null, am);
+  const need = (am) => planRefreshNeed(profil, "2027-01-31", "2027-01-11", [], [], false, [{ date: "2027-01-10" }], 5, [], null, [], null, am);
   assert.equal(need(null).needed, false);
   assert.match(need(new Date("2027-01-11T07:00:00Z")).reason, /freigegeben/);
   assert.equal(need(new Date("2027-01-09T07:00:00Z")).needed, false, "der Plan ist juenger als die Freigabe");

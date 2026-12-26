@@ -15,7 +15,7 @@
 //      Streckenbild oder bei null enden.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 
 const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
@@ -231,7 +231,9 @@ test("die Belastung ist dieselbe Zahl wie in der Rueckmeldung", () => {
   assert.equal(b, Math.round(activityLoad({ ...LAUF, rpe: LAUF.rpe }, EINSTELLUNGEN)));
   assert.equal(b, 65);
   const sync = lies("../lib/sync.ts");
-  assert.match(sync, /const tss = belastungDerEinheit\(primary, profile\.performanceSettings\)/, "die Nachricht rechnet die Belastung wieder selbst");
+  assert.match(sync, /const tss = belastungDerEinheit\(\{ \.\.\.primary, garminDetail: detail \}, profile\.performanceSettings\)/, "die Nachricht rechnet die Belastung wieder selbst");
+  // Mit dem Detail auf beiden Seiten: eine stehende letzte Runde zaehlt in keiner der beiden (R-128, lib/messfehler.ts).
+  assert.match(lies("../lib/einheitBildAblauf.ts"), /belastung: belastungDerEinheit\(\{ \.\.\.e, garminDetail: detail \}, p\.einstellungen\)/);
 });
 
 test("bildDaten: Fynns Lauf vom 21.10. wie im gewaehlten Entwurf", () => {
@@ -306,6 +308,16 @@ test("Rad, Kraft und eine Einheit von Hand", async (t) => {
     assert.equal(hatBildInhalt(d), false);
     assert.equal(sportName("Fussball"), "Fussball");
   });
+});
+
+test("die Sportart steht als Wort da, nie als Kennung der Uhr", () => {
+  const namen = { running: "Lauf", trail_running: "Traillauf", virtual_ride: "Rad", road_biking: "Rad", mountain_biking: "Mountainbike", lap_swimming: "Schwimmen", strength_training: "Kraft", motocross_v2: "Motocross", indoor_rowing: "Rudern", hiking: "Wandern", walking: "Gehen", soccer: "Fussball", mobility: "Mobility", yoga: "Yoga", backcountry_skiing: "Ski", paddelball: "Training", other: "Training", Rudern: "Rudern", Sonstiges: "Sonstiges" };
+  for (const [typ, name] of Object.entries(namen)) assert.equal(sportName(typ), name, typ);
+  // Die Einheiten-Karte und jede andere Ansicht: nie der rohe Typ als Text.
+  const dateien = ["../app", "../components"].flatMap((o) => readdirSync(new URL(o, import.meta.url), { recursive: true }).filter((d) => d.endsWith(".tsx")).map((d) => `${o}/${d.replaceAll("\\", "/")}`));
+  assert.ok(dateien.length > 100);
+  for (const d of dateien) assert.doesNotMatch(lies(d), />\s*\{(?:\w+\.)*(?:activity|einheit|aktivitaet)\.type\}/, `${d} zeigt den rohen Typ`);
+  assert.match(lies("../components/ActivitiesPanel.tsx"), /<Zeile label="Typ">\{sportName\(activity\.type\)\}<\/Zeile>/);
 });
 
 test("mehr als zehn Runden: zehn Zeilen und die Zahl der uebrigen", () => {

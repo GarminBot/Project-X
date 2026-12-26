@@ -43,6 +43,7 @@
 import type { FundamentEintrag, PerformanceSettings } from "@/db/schema";
 import type { Level, Sport } from "./framework";
 import { berechneDecoupling, DECOUPLING_SCHWELLE_PCT, efReihe, efTrend, istLockereEinheit, type EfAktivitaet } from "./execution";
+import { pulsStand } from "./pulsPruefung";
 import { acwrTragfaehigAus, injuryKriterien, mskFlagAus } from "./injuryKriterien";
 import type { ReizDatenZeile, ReizVerlauf } from "./reiz";
 import { activityLoad, classifySport, computeAcwr, computeLoadSeries, wochenSprung, type LoadActivity } from "./trainingLoad";
@@ -396,12 +397,17 @@ function kriteriumGrundlage(e: FundamentEingabe, von: string, bis: string): Krit
   const locker = (x: ReizDatenZeile) => istLockereEinheit({ title: x.title, garminDetail: { trainingseffektAnaerob: x.trainingseffektAnaerob ?? undefined } });
   const dec = (e.reizDaten ?? [])
     .filter((x) => imFenster(x.date) && x.durationMin >= LANGE_EINHEIT_MIN && ["run", "ride"].includes(classifySport(x.type)) && locker(x))
-    .map((x) => berechneDecoupling(x.runden ? { runden: x.runden } : null))
-    .filter((v): v is number => v != null);
+    .flatMap((x) => {
+      const garminDetail = { runden: x.runden ?? undefined, sensoren: x.sensoren, trittfrequenz: x.trittfrequenz ?? undefined };
+      // Nur mit geprueftem Puls (R-130), wie die Oekonomie daneben.
+      return pulsStand({ ...x, garminDetail }, e.settings).grund == null ? (berechneDecoupling(garminDetail) ?? []) : [];
+    });
   const ef = e.einheiten ? efTrend(efReihe(e.einheiten.filter((x) => imFenster(x.date)), e.settings ?? null)) : null;
   const decTeil = dec.length > 0 ? { ok: median(dec) < DECOUPLING_SCHWELLE_PCT, text: `Entkopplung ${Math.round(median(dec) * 10) / 10} % (Median aus ${dec.length} langen Einheiten)` } : null;
   const efTeil = ef ? { ok: ef.richtung !== "fallend", text: `Oekonomie ${ef.richtung} (${ef.aenderungPct > 0 ? "+" : ""}${ef.aenderungPct} %, ${ef.anzahl} lockere Einheiten)` } : null;
-  if (!decTeil && !efTeil) return { stand: "nicht-messbar", text: "Grundlage: weder Entkopplung (lange Einheit mit Runden) noch Oekonomie-Trend (6 lockere Einheiten mit Puls) messbar" };
+  if (!decTeil && !efTeil) {
+    return { stand: "nicht-messbar", text: "Grundlage: weder Entkopplung (lange Einheit mit Runden) noch Oekonomie-Trend (6 lockere Einheiten mit Puls) messbar. Es zaehlt nur ein Puls vom Brustgurt oder einer, den die Runden absichern" };
+  }
   const teile = [decTeil, efTeil].filter((t): t is { ok: boolean; text: string } => t != null);
   const ok = teile.every((t) => t.ok);
   return { stand: ok ? "erfuellt" : "nicht-erfuellt", text: `Grundlage: ${teile.map((t) => t.text).join(", ")}${ok ? "" : ` — verlangt sind unter ${DECOUPLING_SCHWELLE_PCT} % und eine stabile Oekonomie`}` };

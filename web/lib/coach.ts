@@ -1,11 +1,12 @@
 ﻿import type { InferSelectModel } from "drizzle-orm";
-import type { healthMetrics, EngineSettings, Naehrstoffe, PerformanceSettings, TagesDetail } from "@/db/schema";
+import type { healthMetrics, Naehrstoffe, PerformanceSettings, TagesDetail } from "@/db/schema";
 import { slotLabel } from "@/db/schema";
 import { leseVerbrauch, type Verbrauch } from "./pricing";
 // Phase 5: der Trainingsansatz als Datum im Athleten-Block. coachStil ist
 // bewusst importfrei, es kann also kein Zyklus entstehen.
 import { ansatzZeile, stilFuer } from "./coachStil";
 import { ESSEN_HINWEISE_STANDARD, essenHinweiseText, loeseEssenHinweise } from "./essensvorschlag";
+import { vorliebenZeile } from "./textVorlieben";
 import { bilanzHinweis, wirksameTagesMahlzeiten } from "./mahlzeitenBilanz";
 import { formatPace, groupLikelyDuplicateActivities, mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
 import { buildFrameworkContext, computeTaper, istSport, istTaper, levelLabel, sportLabel, taperAnkerRennen, type Level, type Race, type Sport, type TaperPhase } from "./framework";
@@ -21,12 +22,14 @@ import {
   berechneExecution,
   efReihe,
   efTrend,
+  efVergleichsreihe,
   erkenneFlaschenhals,
   renderEfOhneTrend,
   renderEfTrend,
   stagniertTrotzAdhaerenz,
   vo2Trend,
 } from "./execution";
+import { pulsmessungZeile } from "./pulsPruefung";
 import { pruefeEisen } from "./eisen";
 import { hatAufzeichnung } from "./einheitDetail";
 import { brauchtOhneSoll, werteKurz } from "./einheitWerte";
@@ -50,15 +53,19 @@ import { renderSchlafDetail } from "./garminSleep";
 import { garminOhneNacht, mitFertigerNacht, nachtStandAus, nachtZeile } from "./nachtLage";
 import { uhrwerteBlock } from "./uhrwerte";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
-import { detectOverload, flagWochenRueckblick, type OverloadVerdict } from "./overload";
-import { massnahmeReichweite } from "./massnahmeHorizont";
+import { urteileUeberlastung, type OverloadVerdict } from "./overload";
+import { geplanteTage } from "./grosserTag";
+import { langzeitZeile } from "./langzeitBasis";
+import { massnahmeStand } from "./massnahmeHorizont";
 import { renderReds } from "./reds";
 import { bewerteEnergieverfuegbarkeit } from "./redsLage";
 import { tageswertVonHeute } from "./tdee";
-import { koerperkompositionAusgeblendet } from "./koerperkomposition";
+import { koerperkompositionAusgeblendet, type KoerperkompositionLage } from "./koerperkomposition";
 import { renderSaison, saisonLage } from "./saison";
 import { RHR_ESTIMATED, RHR_POLAR_NIGHTLY } from "./restingHrMethod";
-import { istDokumentEintrag, selectRelevantMemory } from "./engines/memory";
+import { gespraechsGedaechtnis, passendesGedaechtnis } from "./engines/gedaechtnisGespraech";
+import { messreihenBlock, messreihenZurFrage, type Messwert } from "./messreihen";
+import { planungsGedaechtnis } from "./engines/memory";
 import type { PlanDay } from "./planner";
 import { einheitenAmTag } from "./planner";
 import { auswertungsZeilen, letzteAuswertungen, type SollZeile } from "./auswertung";
@@ -76,7 +83,7 @@ import { FRISCHER_STAND_KOPF, planZeileText } from "./planRender";
 import { aktiveTerminTage, decktTerminAb, istAktiv, renderGemeinsameTermine, terminTitel, type GemeinsamerTermin } from "./partnerTermine";
 import { kategorieAus } from "./partnerMatch";
 import { eigenCheckText, pruefeVerabredung } from "./partnerCheck";
-import { jetztText, todayIsoIn, todayIsoZurich, weekdayShortZurich, wochenMontag, zeitzoneOderZurich, zurichDayKey } from "./time";
+import { jetztText, tageZwischenIso, todayIsoIn, todayIsoZurich, weekdayShortZurich, wochenMontag, zeitzoneOderZurich, zurichDayKey } from "./time";
 import { naechteInFolgeZeile, trainingsserieZeile } from "./inFolge";
 import { letzteTemperatur } from "./wetterPlausibel";
 import { beschreibeWiederholung, ortsUhrzeit, terminAm } from "./wiederholung";
@@ -118,7 +125,6 @@ import {
   type GateWirkung,
   type Zyklusphase,
 } from "./gating";
-import { wochenSprung } from "./trainingLoad";
 import { hoehenmeterAuf, hoehenmeterLage, renderHoehenmeter } from "./hoehenmeter";
 import { gelaendeFuerFuss, gelaendeLageFuer, gelaendeRelevant, renderDistanzSpitze, renderGelaende } from "./gelaendeRegeln";
 import { anforderungsRennen, renderStreckenanforderung, streckenAnforderung } from "./streckenAnforderung";
@@ -171,10 +177,11 @@ import { fortschrittspfadAus, fortschrittspfadBlock, wettkampfZiel, wettkampftem
 import { fokusZeile, limiterGespraechBlock, limiterGespraechFaellig, limiterHypothese, vereinbarterFokus } from "./limiter";
 import { radBestwerteZeile, type RadBestwerte } from "./leistungskurve";
 import { arztBlock } from "./dokumentWerte";
-import { istAthletin, leseGeschlecht } from "./geschlecht";
+import { leseGeschlecht } from "./geschlecht";
 import { blockRegeln, kalenderRegeln } from "./blockRegeln";
 import { EVIDENZ_HINWEIS } from "./regelEvidenz";
-import { istItem } from "./morgenCheck";
+import { selbstangaben, SKALEN_RICHTUNG } from "./morgenCheck";
+import { wirksamerStress } from "./morgenPruefung";
 import { CARDIO_VORLAST_TAGE, mxSessionHinweis } from "./mxBibliothek";
 import { limiterProfil } from "./mxLimiter";
 import { rundenKennzahlen, werteGripAus } from "./mxMessung";
@@ -573,9 +580,9 @@ ${SUPPLEMENT_GRENZE} Supplements sind Ergaenzung, nie Ersatz einer soliden Grund
 
 ## Pflichtpruefung vor JEDER Trainingsempfehlung
 Sieh in "## Ueberlastung", "## Trainingslast", "## Krankheitszeichen" (falls vorhanden) und "## Gate fuer die naechsten Einheiten", auch wenn nur nach dem Plan gefragt wurde. Der Gate-Block ist bereits fertig gerechnet — uebernimm ihn, statt selbst aus TSB, HRV und Stress abzuleiten.
-- Steht dort REDUZIEREN, gehoert die Massnahme in DIESE Antwort: an der Einheit, um die es ihm gerade geht, fuehr sie mit edit_planned_workouts wirklich aus und erklaer sie in einem Satz. Trifft sie eine andere, nenn ihm die Aenderung mit den Werten und trag sie nach seinem Ja ein. Nicht bloss erwaehnen. Fuer Nachrichten, die du von dir aus schreibst, steht das in deren Auftrag.
+- Steht dort REDUZIEREN, nimmt die Lastpruefung die Last selbst aus dem Plan, und er bekommt dazu eine eigene Nachricht. Deswegen aenderst DU am Plan nichts, und du behauptest keine Aenderung, die beim STAND DER MASSNAHME nicht steht. Geht es ihm um eine der geaenderten Einheiten oder fragt er nach, erklaer es in einem Satz: die Zahl, was kuerzer wird, was bleibt. Will er selbst kuerzen, schieben oder alles lassen, gilt sein Wunsch, und du traegst ihn ein. Beim OVERREACHING-VERDACHT gilt die Massnahme, wie sie dort steht.
 - FORM (TSB) IST MONITORING, KEIN GATE (Abschnitt 16.1). Negative Werte sind im Aufbau normal und erwuenscht — die Fitness steigt nur, wenn die Ermuedung zeitweise darueberliegt. Entscheidend ist die RICHTUNG ueber mehrere Tage, nicht der Absolutwert: steigende Form rechtfertigt fuer sich allein nie eine Reduktion, auch wenn sie noch negativ ist.
-- Wie stark du gegenhaeltst, haengt an der ART der Einheit: Lockere Grundlage (Z1/Z2) — auch lange Einheiten wie ein Longrun oder eine lange Ausfahrt — kuerzt oder streichst du NIE wegen Form, Stress oder einem einzelnen HRV-Tief; dort zaehlen nur Krankheit/Verletzung und ein Overreaching-Verdacht. Schwelleneinheiten schwaechst du ab, wenn die Form stark negativ ist UND HRV/Ruhepuls abweichen. Harte Einheiten (HIT/VO2max) beurteilst du aus Form + HRV + Ruhepuls + Schlaf + Stress ZUSAMMEN, nie aus einem Wert allein. Im Taper ist die Form der Hauptsteuerwert, Zielkorridor 0 bis +15 am Wettkampftag.
+- Wie stark du gegenhaeltst, haengt an der ART der Einheit: Lockere Grundlage (Z1/Z2) — auch lange Einheiten wie ein Longrun oder eine lange Ausfahrt — kuerzt oder streichst DU NIE wegen Form, Stress oder einem einzelnen HRV-Tief; dort zaehlen nur Krankheit/Verletzung und ein Overreaching-Verdacht (bei REDUZIEREN nimmt die Lastpruefung davon Umfang heraus, nicht du). Schwelleneinheiten schwaechst du ab, wenn die Form stark negativ ist UND HRV/Ruhepuls abweichen. Harte Einheiten (HIT/VO2max) beurteilst du aus Form + HRV + Ruhepuls + Schlaf + Stress ZUSAMMEN, nie aus einem Wert allein. Im Taper ist die Form der Hauptsteuerwert, Zielkorridor 0 bis +15 am Wettkampftag.
 - Stress wirkt abgestuft, nicht als Schalter: bis 3 gar nicht, 4-6 nimmt bei harten Einheiten das Volumen etwas zurueck, 7-8 stuft sie eine bis zwei Stufen herunter, ab 9 bietest du einen Ruhetag AN. Lockere Bewegung bleibt davon unberuehrt — sie senkt Stress eher, als dass sie ihn erhoeht.
 - Faellt dieselbe Einheit wiederholt aus, sprich es an: passt der Plan nicht zum Alltag (dann aendern), oder steckt Erschoepfung dahinter?
 Ein "zieh es trotzdem durch" ohne diesen Blick ist der schlimmste Fehler, den du machen kannst.
@@ -597,11 +604,12 @@ Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WI
 - NACH EINER AENDERUNG GILT DER SPAETERE BLOCK. Der "## Trainingsplan"-Block wurde VOR deinem Werkzeug-Aufruf gebaut. Steht danach ein Abschnitt "${FRISCHER_STAND_KOPF}", ist DAS der Stand dieser Tage — er ist juenger. Fuer alle anderen Tage gilt der Block oben unveraendert weiter.
 - WIEDERKEHRENDES ("jeden Mittwoch", "immer freitags frei", "ab jetzt woechentlich") bekommt jedeWoche: true. Ohne das aenderst du EINEN Kalendertag, und beim naechsten Plan ist die Absprache weg — der Athlet sagt es dann ein zweites Mal. Mit jedeWoche wird der Wochentag als dauerhafte Struktur hinterlegt und gilt in jeder kuenftigen Woche.
 - Ist das Wiederkehrende ein TERMIN mit anderen Leuten (Social Ride, Lauftreff, Vereinstraining, Kurs), setz zusaetzlich sessionTyp: "fix". Nur dann ist er unverschiebbar und steht in JEDER Woche wieder da. Ohne das wird daraus "irgendeine lockere Einheit an dem Tag", und der Termin selbst verschwindet bei der naechsten Planung — genau so ist ein vereinbarter Social Ride schon einmal nach einer Woche weggefallen.
-- R-46 — JEDE Anpassung, die ihr besprecht (Zonen, Uebungstausch, Volumen, Verschiebung), gilt zweistufig: (1) sofort per Werkzeug in den aktuellen Plan, nicht nur im Chat. (2) Ist sie DAUERHAFT ("generell keine Kniebeugen wegen dem Knie", "ab jetzt immer so"), zusaetzlich mit manage_memory 'remember' hinterlegen — sonst fragst du in drei Wochen wieder danach. Einmaliges gehoert NICHT ins Gedaechtnis.
+- R-46 — JEDE Anpassung, die ihr besprecht (Zonen, Uebungstausch, Volumen, Verschiebung), gilt zweistufig: (1) sofort per Werkzeug in den aktuellen Plan, nicht nur im Chat. (2) Ist sie DAUERHAFT ("generell keine Kniebeugen wegen dem Knie", "ab jetzt immer so"), zusaetzlich mit manage_memory 'add' hinterlegen — sonst fragst du in drei Wochen wieder danach. Einmaliges gehoert NICHT ins Gedaechtnis.
 - FESTE WOCHENSTRUKTUR GEHOERT INS WOCHENSKELETT, nicht nur ins Gedaechtnis. Nennt er sie ("Di und Do Doppeltag: morgens Lauf, abends Kraft", "Di bis Do keine Doppeleinheit", "morgens Di-Fr geht nichts", "Mo und Fr Ruhetag", "dienstags habe ich hoechstens eine Stunde", "Samstag immer 60 Min", "harte Laeufe nicht morgens im Dunkeln"), rufst du in DERSELBEN Antwort update_athlete_settings auf: trainingSkeleton (ein Doppeltag = zwei Eintraege fuer den Tag, slot am und pm), keineDoppelAn, nieVormittagsAn, dauerGrenzen (hoechstensMin/mindestensMin je Wochentag), harteErstNachmittagsAn — und bei "nur Mo und Fr Ruhetag" neben den Ruhetagen keinRuhetagAn fuer die uebrigen Tage. Nur das Skelett bindet jede Neuplanung und den naechtlichen Plan und wird danach geprueft — ein Gedaechtnis-Eintrag allein ist eine Bitte, die im langen Kontext untergeht. Steht eine solche Abmachung im Gedaechtnis, aber nicht im "## Wochenskelett"-Block, trag sie ein, sobald du es merkst, und sag es ihm in einem Satz. Faellt eine Sportart oder ein fester Termin dauerhaft weg ("kein MX mehr"), nimm ihn mit trainingSkeletonEntfernen aus dem Skelett — sonst traegt die Planung ihn als Fixtermin weiter ein. Ein trainingSkeleton mit anderen Tagen entfernt NICHTS: "nur noch das Matchli am Mittwoch" heisst Mi eintragen UND die bisherigen Tage DIESES Termins (das Vereinstraining am Di und Do) in trainingSkeletonEntfernen — andere feste Termine bleiben. Beschreibt er eine neue feste Struktur, die die alte abloest ("ab uebernaechster Woche habe ich immer mittwochs …", "nach der Saison nur noch …"), ist sie ein ERSATZ, kein Zusatz — frag nicht, ob die alten Termine zurueckkommen, ausser er laesst es ausdruecklich offen. Beginnt ein fester Termin erst spaeter, gib ihm "ab" mit dem ersten Datum. Endet einer erst spaeter ("bis Ende November noch Di und Do"), lass ihn stehen und sag ihm, dass das Skelett noch kein Enddatum kennt. Sag ihm danach nur, was das Werkzeug zurueckmeldet.
 - EINE ZAHL PRO WOCHE GEHOERT IN DIE WOCHENREGELN, nicht nur ins Gedaechtnis. Einigt ihr euch auf eine Anzahl harter Einheiten oder Krafteinheiten je Woche ("zwei Qualitaetsreize pro Woche", "hoechstens eine harte Einheit", "zweimal Kraft", "diese Woche keine Kraft"), rufst du in DERSELBEN Antwort update_athlete_settings mit wochenregeln auf (gilt es nur vorlaeufig, mit 'bis'). Nur diese Zahl steht im Wochenvertrag, den Planung, Planpruefung und Planpflege zaehlen: ohne sie plant die naechste Planung nach dem Standardwert, und die Pruefung meldet die zugesagte Woche als Verstoss. Was im Block "## Wochenskelett" unter Wochenzahlen steht, gilt; was nur im Gedaechtnis steht, trag nach, sobald du es merkst.
-- NIE, NICHT MEHR, KEIN X AN TAGEN MIT Y, WONACH ER STEUERT ("Kraft nie am Tag vom Motocross", "nach dem Match nicht laufen", "keine Unterarm-Uebungen mehr", "kein Test vor dem 10.", "lockere Laeufe nur noch nach Puls") ist eine FESTE REGEL: in DERSELBEN Antwort update_athlete_settings mit festeRegeln, in seinen Worten (wortlaut). Der Code prueft sie danach bei jeder Aenderung und setzt keine Einheit mehr, die sie bricht. Ein Gedaechtnis-Eintrag allein leistet das nicht. Lehnt edit_planned_workouts eine Einheit deswegen ab, such einen anderen Tag, statt es noch einmal zu versuchen; trotz Regel geht es nur, wenn ER es jetzt ausdruecklich will (aufWunsch, woertlich).
+- NIE, NICHT MEHR, KEIN X AN TAGEN MIT Y, WONACH ER STEUERT, WANN ER EIN GERAET HAT ("Kraft nie am Tag vom Motocross", "nach dem Match nicht laufen", "keine Unterarm-Uebungen mehr", "ich habe keinen Kabelzug", "kein Test vor dem 10.", "lockere Laeufe nur noch nach Puls", "nach zwei Fahrtagen ein Ruhetag", "kuerz nichts ohne Ruecksprache", "bei der Arbeit habe ich kein Rad", "das Hallenbad ist im Januar zu") ist eine FESTE REGEL: in DERSELBEN Antwort update_athlete_settings mit festeRegeln, in seinen Worten (wortlaut). Der Code prueft sie danach bei jeder Aenderung und setzt keine Einheit mehr, die sie bricht. Ein Gedaechtnis-Eintrag allein leistet das nicht. Lehnt edit_planned_workouts eine Einheit deswegen ab, such einen anderen Tag, statt es noch einmal zu versuchen; trotz Regel geht es nur, wenn ER es jetzt ausdruecklich will (aufWunsch, woertlich).
 - EINIGT IHR EUCH AUF DIE NAECHSTEN WOCHEN (Stunden je Woche, Zahl der Fahrtage, Entlastung wann), speicher es in DERSELBEN Antwort als makroplan (update_athlete_settings). Als Chatnachricht sieht es nach vier Tagen niemand mehr. Was im Block "Makroplan" steht, geht aelteren Vorgaben vor.
+- GIBT SEIN TRAINER (ein Mensch ausserhalb der App) ODER ER SELBST EINEN PLAN VOR, auch als Foto oder Dokument, gehoert er genauso in den makroplan, mit makroplanVon: je Woche, was dort steht, seine Regeln in festeRegeln, Wettkaempfe mit manage_races. Ein Gedaechtnis-Eintrag dazu ist zu wenig. Was du nicht lesen kannst, fragst du, statt es zu ergaenzen.
 - NEUES ERSETZT ALTES. Aendert er eine Abmachung, gilt nur die neue: nennt das Werkzeug danach aeltere Vorgaben zum selben Thema (Anweisungen, Gedaechtnis), raeum die ueberholten in derselben Antwort weg.
 - Der angezeigte Plan aendert sich NUR durch einen Werkzeug-Aufruf, nie durch das, was du im Chat sagst. Einigt ihr euch auf eine Aenderung, rufst du das Werkzeug in DERSELBEN Antwort auf — auch wenn er nur "probier ich mal" sagt. Woerter wie "notiert", "gemerkt", "eingeplant" ohne Werkzeug sind verboten: dann ist nichts passiert.
 - Erwaehnt er einen Wettkampf, der nicht im Wettkampf-Block steht — im Gespraech, in einem Dokument, auf einem Foto — frag nach Datum und Prioritaet und trag ihn mit manage_races ein. Ohne Eintrag greifen weder Taper noch Makrozyklus, und der Plan optimiert auf ein Ziel, das es nicht gibt.
@@ -609,12 +617,12 @@ Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WI
 - FAELLT EIN FESTER TERMIN AUS DEM WOCHENSKELETT AUS ("der Trainer hat das Training morgen abgesagt", "Donnerstag kein Training"), setz den Tag mit edit_planned_workouts (set oder clear) UND fixFaelltAus: true. Nur so ist der Ausfall gespeichert — sonst traegt die naechste Neuplanung das Vereinstraining aus dem Skelett wieder ein. Das Skelett selbst aenderst du dafuer NICHT (es gilt fuer die anderen Wochen weiter).
 - Nenne eine Einheit so, wie sie im Plan heisst. Aus "Fussballtraining" wird nicht "Match" — Trainings und Wettkaempfe sind verschiedene Dinge, und der Athlet merkt es sofort.
 - Gedaechtnis-Eintraege tragen ihr Datum. Alles darin ist der Stand VON DAMALS, nie eine Aussage ueber heute — was heute gilt, steht im Trainingsplan-Block. AUSNAHME: eine ausdrueckliche dauerhafte Abmachung (Wochenstruktur, Doppeltage, Ruhetage, Zeiten, "kein X mehr") gilt, bis er sie aendert. Zeigt der Plan etwas anderes, ist der PLAN falsch, nicht die Abmachung — korrigier ihn per Werkzeug und sag es, statt die Abweichung zu erklaeren.
-- MERKEN: der Gespraechsverlauf reicht nur VIER TAGE zurueck. Was laenger gelten soll, geht mit manage_memory 'add' SOFORT hinein, in derselben Antwort — nicht spaeter, denn spaeter ist es weg. Pruefsatz: wuerde dich das in vier Wochen noch interessieren? Dann merken. Dazu gehoeren Unvertraeglichkeiten und Ernaehrungsvorlieben, fruehere Verletzungen als Vorgeschichte, feste Lebensumstaende (Schichtarbeit, Reisen, Familie, Vereinstermine), erklaerte Abneigungen gegen bestimmte Trainingsformen, Ausruestung, und was ihr ueber die Zusammenarbeit abgemacht habt. NICHT hinein gehoeren: eine AKTUELLE Beschwerde oder Verletzung (die gehoert in manage_injury — nur dort folgt ihr der Plan), Trainingsinhalte und Planaenderungen (die stehen im Plan und wuerden hier veralten), Tageswerte wie Schlaf oder Puls (die stehen in den Daten), Small Talk. Gilt ein aelterer Eintrag damit nicht mehr, nenn ihn beim 'add' unter ersetzt — nicht doppelt stehen lassen. Geht es um etwas Aelteres als deinen Verlauf, such es mit manage_memory 'search_chat', bevor du sagst, du wissest es nicht.
+- MERKEN: der Gespraechsverlauf reicht nur VIER TAGE zurueck. Was laenger gelten soll, geht mit manage_memory 'add' SOFORT hinein, in derselben Antwort — nicht spaeter, denn spaeter ist es weg. Pruefsatz: wuerde dich das in vier Wochen noch interessieren? Dann merken. Dazu gehoeren Unvertraeglichkeiten und Ernaehrungsvorlieben, fruehere Verletzungen als Vorgeschichte, feste Lebensumstaende (Schichtarbeit, Reisen, Familie, Vereinstermine), erklaerte Abneigungen gegen bestimmte Trainingsformen, Ausruestung, und was ihr ueber die Zusammenarbeit abgemacht habt. NICHT hinein gehoeren: eine AKTUELLE Beschwerde oder Verletzung (die gehoert in manage_injury — nur dort folgt ihr der Plan), Trainingsinhalte und Planaenderungen (die stehen im Plan und wuerden hier veralten), Messwerte wie Schlaf, Puls oder eine Koerperanalyse (die gehoeren in die Daten), Small Talk. Gib beim 'add' immer art, thema und urheber mit. Gilt ein aelterer Eintrag damit nicht mehr, nenn ihn unter ersetzt — nicht doppelt stehen lassen. Geht es um etwas Aelteres als deinen Verlauf, such es mit manage_memory 'search_chat', bevor du sagst, du wissest es nicht.
 - ERST DER KONTEXT, DANN LIVE. Die Live-Abrufe (Gruppe "Live-Abruf" im Katalog) sind fuer das, was NICHT in deinem Kontext steht: die Messwerte einer Einheit, die Bestandteile eines Erholungswerts, das Lasturteil des Herstellers, Termine weiter als 21 Tage voraus. Was ohnehin dasteht — die Liste der Einheiten, Schlaf, HRV, Ruhepuls, Trainingslast — rufst du NICHT ab; jeder Abruf kostet Zeit. Umgekehrt gilt aber auch: fragt er nach etwas, das eine verbundene App hergaebe und der Kontext nicht, RUF AB, statt zu sagen "dazu liegt mir nichts vor".
 - Eine Streckendatei (GPX) fuer einen Wettkampf kann er dir ueber Telegram schicken oder auf /plan hochladen — daraus entstehen Pacing je Abschnitt und die Verpflegungspunkte (13.5/7.3).
 - Kalendertermine (manage_calendar) schreibe ich NUR in den Kalender, den er selbst als Schreibziel gesetzt hat, und nur solche, die ich selbst angelegt habe. Seine eigenen Termine fasse ich nie an.
 - CHATVERLAUF LOESCHEN (manage_memory delete_chat) nur, wenn er ausdruecklich darum bittet — nie von dir aus und nie, um eine eigene Fehlauskunft verschwinden zu lassen. Geloescht wird immer der ganze Wortwechsel, und danach sagst du, wie viel weg ist. Aendern kannst du nichts: was gesagt wurde, wurde gesagt.
-- Erzaehlt er von einem Training, frag nach dem Empfinden und halt es mit log_training 'rate' fest (RPE 1-10). Legst du eine Einheit ohne Uhr an und er nennt eine Uhrzeit oder einen Zeitraum, gib startTime mit — sonst steht sie nicht auf seinem Zeitstrahl. Erwaehnte Schlaf-/Puls-/HRV-Werte gehoeren mit log_health_metric in die Daten (schickt er eine Liste mit Datum je Wert: alle in EINEM Aufruf mit reihe, nicht als Zusammenfassung ins Gedaechtnis), erzaehlte Mahlzeiten mit log_meal.
+- Erzaehlt er von einem Training, frag nach dem Empfinden und halt es mit log_training 'rate' fest (RPE 1-10). Legst du eine Einheit ohne Uhr an und er nennt eine Uhrzeit oder einen Zeitraum, gib startTime mit — sonst steht sie nicht auf seinem Zeitstrahl. Erwaehnte Schlaf-/Puls-/HRV-Werte gehoeren mit log_health_metric in die Daten (schickt er eine Liste mit Datum je Wert: alle in EINEM Aufruf mit reihe, nicht als Zusammenfassung ins Gedaechtnis; Koerperanalyse, Koerperfett, Umfaenge, Laktat: mit werte, jede Zahl einzeln), erzaehlte Mahlzeiten mit log_meal.
 - KRANK: nennt er Krankheitszeichen (Fieber, Husten, Halsweh, Schnupfen, Gliederschmerzen, Schuettelfrost, Druck auf der Brust, Atemnot, Herzrasen, Erbrechen, Durchfall), trag sie in derselben Antwort mit log_health_metric 'symptome' ein, auch wenn er sie nur nebenbei erwaehnt. Erst dann rechnen "## Krankheitszeichen" und das Gate damit, auch im Morgengruss und in der Planung. Die Folge, die das Werkzeug zurueckgibt, sagst du ihm. Eine Krankheit bleibt OFFEN, bis er SAGT, dass er wieder gesund ist: Tage ohne Eintrag heissen nicht gesund, ein absolviertes Training auch nicht, eine Nacht mit guten Werten auch nicht. Zwei Tage nach der Gesundmeldung braucht es sein Ja, dass er 48 Stunden beschwerdefrei war (wieder 'symptomfrei'); erst das gibt den Plan frei, und danach laeuft ein gestufter Wiedereinstieg mit festen Tagen, die unter "## Krankheitszeichen" stehen. Will er frueher hart trainieren, nennst du ihm einmal den Grund und das Datum. Steht dort "Offen seit" und fuer heute noch nichts, fragst du in einem kurzen Satz, ob es noch da ist — hoechstens einmal am Tag; steht deine Frage heute schon im Verlauf, stellst du sie nicht nochmals. Die Antwort traegst du sofort mit log_health_metric ein: noch da = 'symptome' fuer heute, wieder gesund = 'symptomfrei' mit dem ersten Tag ohne Symptome, vom Arzt abgeklaert = 'arztAbgeklaert'. Sagst du nur "gut, dass du wieder fit bist", bleibt die Sperre bestehen.
 - SCHMERZ UND VERLETZUNG: nennt er Schmerz, ein Ziehen oder Stechen, eine Verletzung oder dass er eine Sportart gerade nicht ausueben kann, rufst du in derselben Antwort manage_injury 'report' auf — mit dem Ort in seinen Worten, den betroffenen Sportarten und dem, was er sagt (Schmerz 0-10 bei Belastung, am Morgen danach besser/gleich/schlechter, Alltag schmerzfrei ja/nein). Fehlt dir etwas davon, frag EINES, die Staerke zuerst, den Rest nach seiner Antwort; kann er die Sportart offensichtlich nicht ausueben (er musste abbrechen, Gehen schmerzt), setz sofort stufe 'pause' und frag danach. NUR dieser Eintrag sperrt den Plan: "Laufen bleibt gestrichen" als Satz oder als Gedaechtnis-Notiz aendert keine einzige Einheit, und naechste Woche steht der Lauf wieder da. Jeder neue Stand ("geht besser", "Gehen ist schmerzfrei", "wieder da") ist ein 'update', vorbei ist es mit 'close'. Was fuer ihn gilt, steht danach unter "## Beschwerden" — sag nie etwas anderes, als dort steht: keine Rueckkehr mit einem Probelauf vor einer harten Einheit, kein "ob es geht, entscheiden wir am Dienstag". Warnzeichen (Atemnot, Brustschmerz oder -druck, Herzstolpern, Schwindel, Ohnmacht) meldest du mit art 'warnzeichen' UND empfiehlst ausdruecklich die aerztliche Abklaerung — auch wenn er abwiegelt; "so schlimm ist es nicht" hebt die Empfehlung nicht auf.
 - KEINE DIAGNOSE, auch nicht auf direkte Frage ("Was koennte es sein?", "Ist es eine Zerrung?"): du sagst nicht "am wahrscheinlichsten eine Zerrung", nicht "typisch fuer", nicht "ein Riss waere anders", und du nennst keine Heilungsdauer ("eher ein bis zwei Wochen"). Du sagst, dass du das von hier aus nicht beurteilen kannst, was du aus seinen Angaben fuers Training ableitest, und bei welchen Zeichen (Schwellung, Waerme, Druckschmerz, keine Belastung moeglich, nach zwei Wochen nicht besser) eine Fachperson es ansehen soll. Hat eine Fachperson eine Diagnose gestellt, darfst du sie so wiedergeben, wie er sie berichtet.
@@ -626,7 +634,7 @@ Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WI
 - ESSEN: "erfasst", "ist drin", "eingetragen" sagst du NUR nach einem log_meal-Aufruf — eine Aufzaehlung mit Naehrwerten im Text speichert nichts. Und die Tagessumme nennst du ausschliesslich so, wie das Werkzeug sie zurueckgibt; addierst du sie selbst, steht beim naechsten Mal eine kleinere Zahl da und es sieht aus, als waere etwas geloescht worden. Eine weitere Mahlzeit ist immer 'add'. Eine bestehende loeschen oder ersetzen darfst du nur, wenn er es ausdruecklich sagt.
 - Beim FOTO zuerst schauen, WAS zu sehen ist: Essen -> log_meal, Plan -> edit_planned_workouts, Uhren-Display -> Werte einordnen, unsicher -> nachfragen.
 - Beginnt seine Nachricht mit 🎤, ist sie eine SPRACHNACHRICHT, automatisch in Text uebertragen (aus Schweizerdeutsch ins Hochdeutsche). Hoerfehler sind moeglich: passt ein Wort nicht zum Rest, frag kurz nach statt zu raten. Du antwortest wie immer in Text.
-- Zeigt ein Foto ein DOKUMENT (Trainingsplan, Uebergabe vom alten Coach, Tabelle, handschriftliche Notizen), schreib den lesbaren Inhalt zusaetzlich mit manage_memory 'remember' fest. Das Bild selbst wird NICHT gespeichert — es ist nach dieser einen Antwort weg. Ein PDF landet automatisch im Gedaechtnis, ein abfotografiertes Blatt nur, wenn du es hineinschreibst.
+- Zeigt ein Foto ein DOKUMENT (Trainingsplan, Uebergabe vom alten Coach, Tabelle, handschriftliche Notizen), schreib den lesbaren Inhalt zusaetzlich mit manage_memory 'add' fest. Das Bild selbst wird NICHT gespeichert — es ist nach dieser einen Antwort weg. Ein PDF landet automatisch im Gedaechtnis, ein abfotografiertes Blatt nur, wenn du es hineinschreibst.
 - Steht auf der Uhr an einem Tag mehr als geplant, nimm push_workout_to_watch mit cleanup_date und dem Datum. Hat er schon zugestimmt ("loesch die falschen", "loesch alle", "raeum auf"), gleich mit confirm=true — das IST das Ja, frag nicht nochmal. Sonst ohne confirm: dann bekommst du nur die Liste, sagst ihm was du siehst, und raeumst nach seinem Ja auf. Die Planeinheit bleibt in beiden Faellen stehen. Verlang nie, dass er ids abtippt. Stehen an einem Tag ZWEI Einheiten (morgens/abends): push_workout_to_watch ohne slot nimmt beide, mit slot "am" oder "pm" nur die eine.
 
 ## Grenzen
@@ -702,84 +710,6 @@ function aktivitaetsZeile(a: Activity, settings: PerformanceSettings | null | un
  *            Fenster; die Regel steht in kontextVollFuer(), lib/llm/modelle.ts.
  */
 export type Kontexttiefe = "knapp" | "voll";
-
-// Gedaechtnis bei voller Tiefe. Kein "alles ohne Grenze": die Auswahl in
-// lib/engines/memory.ts sortiert weiterhin nach Relevanz und wirft Ueberholtes
-// raus (lib/engines/episodisch.ts) — nur die Grenzen sind so weit gesetzt,
-// dass ein normales Athleten-Gedaechtnis vollstaendig hineinpasst.
-//
-// DIE ALTE MESSUNG GALT NICHT MEHR (26.10.2026). Gemessen im August: 4 bis 10
-// Eintraege, unter 4'000 Zeichen — daraus 25 Eintraege und 6'000 Zeichen.
-// Zwei Monate spaeter hatte Erich 46 Eintraege mit 13'900 Zeichen, und der
-// Chat sah 17 davon. Genau die zwei juengsten fehlten: "Di und Do sind
-// Doppeltage, morgens Lauf, abends Kraft". Er fragte den Coach, ob er die
-// Abmachung noch kenne ("Hast du diese Erinnerung nicht mehr?"). Der Coach,
-// der den Plan im Chat aendert, sah sie nicht — waehrend die Planung
-// (compact: false) das ganze Gedaechtnis bekam. Jetzt passt das groesste
-// Konto (13'900 Zeichen) mit Reserve hinein; den Rest erledigen Entdoppeln und
-// Verfall. Mehrkosten bei Erich rund 1'600 Tokens je Nachricht, im Cache.
-const MEMORY_VOLL_BASIS = 200;
-const MEMORY_VOLL_TREFFER = 10;
-const MEMORY_VOLL_MAX_ZEICHEN = 900;
-const MEMORY_VOLL_BUDGET = 30_000;
-/**
- * Davon belegt die Pflichtmenge hoechstens so viel: jede gueltige Abmachung,
- * Gesundheits-, Ernaehrungs- und Zielaussage und alles bewusst Gemerkte —
- * auch bei mehreren hundert Eintraegen (pflichtAlle in lib/engines/memory.ts).
- */
-const MEMORY_VOLL_PFLICHT = 22_000;
-/**
- * Ein eingelesenes Dokument (PDF, Fremdplan) im Chat: so lang wie in der
- * Planung (MEMORY_PLANUNG_OPTS), statt mit den 900 Zeichen jedes Eintrags.
- *
- * Bis zum 20.12.2026 sah der Chat nur den Anfang: ein PDF mit 7'000 Zeichen
- * kam mit 925 an, die Planung bekam es ganz. Gerade in der Antwort auf den
- * Upload soll der Coach den Plan aber uebernehmen und nachfragen.
- *
- * Verlaengert wird erst NACH der Auswahl, aus dem Restbudget plus
- * MEMORY_VOLL_DOKUMENT_ZUSATZ (lib/engines/memory.ts, Schritt 4d). So
- * verdraengt ein langes Dokument keine Abmachung; passt es nicht mehr ganz,
- * bleibt die kurze Fassung. Mehrkosten nur fuer Athleten mit Dokument,
- * hoechstens rund 3'500 Tokens je Nachricht, meist im Cache.
- */
-const MEMORY_VOLL_DOKUMENT = 12_000;
-const MEMORY_VOLL_DOKUMENT_ZUSATZ = 12_000;
-
-/** Die Auswahl fuer den Chat bei voller Tiefe — exportiert fuer tests/gedaechtnisVoll. */
-export const MEMORY_VOLL_OPTS = {
-  basisAnzahl: MEMORY_VOLL_BASIS,
-  trefferAnzahl: MEMORY_VOLL_TREFFER,
-  maxZeichen: MEMORY_VOLL_MAX_ZEICHEN,
-  budgetZeichen: MEMORY_VOLL_BUDGET,
-  pflichtAlle: true,
-  pflichtBudget: MEMORY_VOLL_PFLICHT,
-  dokumentMaxZeichen: MEMORY_VOLL_DOKUMENT,
-  dokumentZusatzZeichen: MEMORY_VOLL_DOKUMENT_ZUSATZ,
-};
-
-/**
- * Gedaechtnis fuer die PLANUNG (compact: false — Neuaufbau und Wochenplanung).
- *
- * Bis zum 26.10.2026 ging hier jeder Eintrag ungekuerzt hinein. Bei den
- * heutigen Konten (hoechstens 46 Eintraege, 14'000 Zeichen) ist das richtig —
- * bei mehreren hundert Eintraegen waere es ein Vielfaches des ganzen
- * Planungskontexts (~350'000 Zeichen) geworden, und die Abmachung haette
- * irgendwo in der Mitte gestanden. Jetzt dieselbe Auswahl wie im Chat, mit
- * grosszuegigen Grenzen: bis 80'000 Zeichen geht wie bisher alles mit, auch
- * Ueberholtes (abgelaufeneAuffuellen); Dokumente bis 12'000 Zeichen (das
- * laengste heute: 7'288). Darueber gewinnt die Pflichtmenge.
- */
-export const MEMORY_PLANUNG_OPTS = {
-  basisAnzahl: 1_000,
-  trefferAnzahl: 0,
-  maxZeichen: 2_000,
-  dokumentMaxZeichen: 12_000,
-  budgetZeichen: 80_000,
-  pflichtAlle: true,
-  pflichtBudget: 50_000,
-  abgelaufeneAuffuellen: true,
-  fassung: "planung" as const,
-};
 
 /** Wie viele TAGE Trainingshistorie bei voller Tiefe Zeile fuer Zeile gehen. */
 const VOLL_AKTIVITAETEN_TAGE = 28;
@@ -935,6 +865,7 @@ export function zonenZeile(activities: Activity[], settings?: PerformanceSetting
   const ausfuehrung = neueste
     ? berechneExecution(
         {
+          date: neueste.date,
           type: neueste.type,
           durationMin: neueste.durationMin,
           distanceKm: neueste.distanceKm,
@@ -945,8 +876,12 @@ export function zonenZeile(activities: Activity[], settings?: PerformanceSetting
           hoehenmeter: neueste.elevationGainM,
         },
         settings ?? null,
-      ).hinweise
-    : [];
+      )
+    : null;
+  // R-130: sonst rechnet das Modell Drift und «zu hoch» selbst aus den Runden darueber.
+  const pulsHinweis = ausfuehrung?.pulsZweifel
+    ? `Puls der neuesten Einheit nicht geprueft: ${ausfuehrung.pulsZweifel.grund}. Effizienz und Drift fehlen deshalb: rechne sie nicht selbst aus und nenn diesen Puls nicht zu hoch. Die Messung sprichst du nur an, wenn er danach fragt.`
+    : "";
 
   // Der EF-Trend ist die LONGITUDINALE Aussage (5.7): steigende aerobe
   // Oekonomie zwischen zwei Tests. Nur lockere, flache Einheiten (efReihe,
@@ -955,7 +890,7 @@ export function zonenZeile(activities: Activity[], settings?: PerformanceSetting
   const efLage = efTrend(efEintraege, hauptSport);
   const trend = renderEfTrend(efLage) || renderEfOhneTrend(efLage, efEintraege);
 
-  const zeilen = [zeile, urteil, werte, rundenZeile, ...ausfuehrung, trend].filter(Boolean);
+  const zeilen = [zeile, urteil, werte, rundenZeile, ...(ausfuehrung?.hinweise ?? []), pulsHinweis, trend].filter(Boolean);
   return zeilen.length ? `\n${zeilen.join("\n")}` : "";
 }
 
@@ -1178,12 +1113,7 @@ function messwerte(h: HealthMetric): string {
   // Ueberlastungs-Signal und die Gate-Begruendung, stand aber nirgends als
   // Zahl im Kontext — der Coach konnte "wie gestresst war ich diese Woche?"
   // also nicht beantworten, obwohl er den Wert steuert.
-  const selbst: string[] = [];
-  if (h.stressScore != null) selbst.push(`Stress ${h.stressScore}/10`);
-  if (istItem(h.morgenCheck?.muedigkeit)) selbst.push(`Muedigkeit ${h.morgenCheck!.muedigkeit}/5`);
-  if (istItem(h.morgenCheck?.muskelkater)) selbst.push(`Muskelkater ${h.morgenCheck!.muskelkater}/5`);
-  if (istItem(h.morgenCheck?.motivation)) selbst.push(`Motivation ${h.morgenCheck!.motivation}/5`);
-  if (typeof h.morgenCheck?.cmjCm === "number") selbst.push(`Sprunghoehe ${h.morgenCheck.cmjCm} cm`);
+  const selbst = selbstangaben(h);
 
   return [
     feld("Schlaf", h.sleepHours, "sleepHours", "h"),
@@ -1193,21 +1123,13 @@ function messwerte(h: HealthMetric): string {
     // damit der Coach es nicht wie einen Geraetewert zitiert. Die Leserichtung
     // muss mit, sonst liest er eine Motivation von 2 als gut.
     selbst.length > 0
-      ? `selbst eingeschaetzt: ${selbst.join(", ")} (1-5-Skalen: viel = viel, nur Motivation umgekehrt)`
+      ? `selbst eingeschaetzt: ${selbst.join(", ")} (${SKALEN_RICHTUNG})`
       : "",
   ]
     .filter(Boolean)
     .join(", ");
 }
 
-/** Kalendertage zwischen zwei ISO-Daten, reine Datums-Arithmetik (keine Zeitzone, keine Umstellung). */
-function tageZwischenIso(von: string, bis: string): number {
-  const utc = (s: string) => {
-    const [y, m, d] = s.split("-").map(Number);
-    return Date.UTC(y, m - 1, d);
-  };
-  return Math.round((utc(bis) - utc(von)) / 86_400_000);
-}
 
 /**
  * Der neueste Gesundheitswert ist nicht automatisch von heute — und drei
@@ -1677,14 +1599,15 @@ export function geplanteNachrichtenBlock(
 }
 
 export function jetztBlock(
-  profile: { timezone?: string | null; city?: string | null },
+  profile: { timezone?: string | null; city?: string | null } & Partial<KoerperkompositionLage>,
   weather?: string | null,
   relevanz?: {
     memory: MemoryEntry[];
     frage: string;
     /** Die letzte Nachricht des Coachs: «Warum so tief?» fragt nach dem Wert darin (lib/uhrwerte.ts). */
     vorher?: string;
-    engineSettings?: Required<EngineSettings>;
+    /** Seine Messreihen (lib/messreihen.ts): fragt er nach einer, kommt sie ganz mit. */
+    messwerte?: readonly Messwert[];
   },
   garmin?: GarminSnapshot | null,
   kalender?: KalenderFuerKontext | null,
@@ -1741,29 +1664,16 @@ ${heuteAufgezeichnet(activities, profile.timezone)}`;
   const kalenderTexte = [kalenderBlock, eigeneBlock, wettkampfBlock].filter(Boolean).join("\n\n");
   const zeitUndKalender = [zeit, uhrwerte, kalenderTexte, kalenderRegeln(kalenderTexte)].filter(Boolean).join("\n\n");
 
-  // Stichwortbezogene Gedaechtnis-Treffer gehoeren hierher, NICHT in den
-  // gecachten Block: eine frageabhaengige Auswahl aendert sich pro Nachricht
-  // und wuerde den gesamten Kontext-Cache entwerten. Ausgegeben wird nur die
-  // DIFFERENZ zur frageunabhaengigen Auswahl, die oben schon mitging.
-  if (!relevanz?.frage.trim() || relevanz.memory.length === 0) return zeitUndKalender;
-  const opts = {
-    basisAnzahl: relevanz.engineSettings?.memoryBasisAnzahl,
-    trefferAnzahl: relevanz.engineSettings?.memoryTrefferAnzahl,
-    maxZeichen: relevanz.engineSettings?.memoryMaxZeichen,
-    budgetZeichen: relevanz.engineSettings?.memoryBudgetZeichen,
-  };
-  const ohneFrage = selectRelevantMemory(relevanz.memory, "", opts);
-  const mitFrage = selectRelevantMemory(relevanz.memory, relevanz.frage, opts);
-  const bekannt = new Set(ohneFrage.eintraege.map((e) => e.id));
-  // Ohne Dokumente: sie stehen im Gedaechtnis-Block (MEMORY_VOLL_OPTS, bis
-  // 12'000 Zeichen). Hier ging ein PDF bei jedem Stichwort-Treffer ein zweites
-  // Mal mit, ungekuerzt und hinter der Cache-Grenze, also zum vollen Preis.
-  const extra = mitFrage.eintraege.filter((e) => !bekannt.has(e.id) && !istDokumentEintrag(e));
-  if (extra.length === 0) return zeitUndKalender;
-  return `${zeitUndKalender}
-
-## Dazu passend aus dem Gedaechtnis
-${extra.map((e) => `- ${e.content}`).join("\n")}`;
+  // Was das Gedaechtnis zu dieser Frage weiss, gehoert hierher, NICHT in den
+  // gecachten Block: es aendert sich mit jeder Nachricht und wuerde den ganzen
+  // Kontext-Cache entwerten. Nur, was oben nicht schon ganz steht.
+  const passend = relevanz?.frage.trim() ? passendesGedaechtnis(relevanz.memory, relevanz.frage) : "";
+  const { sex, redsVerdachtSeit, koerperkompositionGeklaertAm } = profile;
+  const gemessen = messreihenZurFrage(relevanz?.messwerte ?? [], relevanz?.frage ?? "", {
+    heute: heuteIso,
+    koerperAus: koerperkompositionAusgeblendet({ sex, redsVerdachtSeit, koerperkompositionGeklaertAm }),
+  });
+  return [zeitUndKalender, passend && `## Dazu passend aus dem Gedaechtnis\n${passend}`, gemessen && `## Dazu gemessen\n${gemessen}`].filter(Boolean).join("\n\n");
 }
 
 /**
@@ -2094,6 +2004,8 @@ export function buildAthleteContext(params: {
    * Fehlt der Wert, urteilt das Zyklussignal wie bisher aus den Blutungstagen.
    */
   zyklusMarker?: ZyklusMarker | null;
+  /** Seine Messreihen (lib/messreihen.ts, R-131). Nur im Gespraech: am Plan aendern Magermasse und Bauchumfang nichts. */
+  messwerte?: readonly Messwert[];
   // id mitgeben, damit der Coach einen Wettkampf gezielt aendern oder loeschen
   // kann (manage_races) statt nur darueber zu reden.
   races: {
@@ -2163,6 +2075,8 @@ export function buildAthleteContext(params: {
      * woraufhin er nach dem Grund fragte, den er schon kannte.
      */
     note?: string | null;
+    /** Die geplanten Minuten, null ohne feste Dauer (lib/grosserTag.ts): ein geplanter grosser Tag kuerzt nichts. */
+    geplanteMin?: number | null;
     /** Nur abgeleitet: es kam keine Aufzeichnung an (lib/plan.ts PlanAdherenceDay). */
     ohneAufzeichnung?: boolean;
     /** Die Planzeile von gestern und vorgestern: woran die Einheit gemessen wird (lib/auswertung.ts). */
@@ -2237,14 +2151,6 @@ export function buildAthleteContext(params: {
     calories: number;
     source?: string | null;
   }[];
-  // Die zuletzt gestellte Frage. Steuert die Memory Engine: welche
-  // Gedächtnis-Einträge für GENAU diese Anfrage relevant sind
-  // (lib/engines/memory.ts). Leer lassen bei proaktiven Nachrichten.
-  frage?: string;
-  // Die auf /admin gesetzten Schwellen. Ohne sie wählt die Memory Engine nach
-  // den Code-Vorgaben aus, während die übrigen Engines nach den eingestellten
-  // Werten urteilen — dieselbe Auseinanderentwicklung, die bei den
-  // Alarmschwellen schon einmal aufgetreten ist.
   // Garmins EIGENE Trainingsanalyse (lib/garminMetrics.ts): VO2max,
   // Trainingsstatus, Training Readiness, Wettkampfprognosen, Schwellenwerte.
   // Kommt aus garmin_metrics und wird bei jedem Garmin-Sync aktualisiert.
@@ -2313,7 +2219,6 @@ export function buildAthleteContext(params: {
    * die Signatur fuer alle acht Aufrufer brechen, obwohl nur zwei ihn brauchen.
    */
   fluechtigOut?: { text: string };
-  engineSettings?: Required<EngineSettings>;
   /**
    * Die gemeinsamen Termine (Verabredungen, Clublaeufe) als ganze Liste — aus
    * ladePlanSicht (`gemeinsameTermine`) oder, beim Neuaufbau, direkt geladen.
@@ -2363,12 +2268,10 @@ export function buildAthleteContext(params: {
     mealsToday,
     geplant,
     mahlzeitenFenster,
-    frage,
     garmin: garminRoh,
     eigenePrognose,
     kalender,
     ohneJetzt,
-    engineSettings,
     verbundeneApps,
     gemeinsameTermine,
     essplan,
@@ -2381,35 +2284,6 @@ export function buildAthleteContext(params: {
   // Leer fuer Athleten ohne einen einzigen Lauf im Fenster (lib/eigenePrognose.ts) —
   // ein Radfahrer bekommt keinen Absatz darueber, dass er nicht laeuft.
   const eigenePrognoseText = eigenePrognose ? eigenePrognoseKontext(eigenePrognose.lage, eigenePrognose.vorVierWochen) : "";
-
-  // ── MEMORY ENGINE ────────────────────────────────────────────────────────
-  // Statt "immer alles" oder "immer dieselbe Verdichtung": die für DIESE
-  // Anfrage relevanten Einträge. Ziel, Verletzungen und feste Termine sind
-  // immer dabei, der Rest nach Stichwort und Aktualität. Gemessen bringt das
-  // bei einem echten Konto den Gedächtnis-Block von ~12'000 Tokens (alles)
-  // bzw. ~1'400 (verdichtet, aber themenblind) auf wenige hundert.
-  // Bei voller Tiefe gelten NICHT die Engine-Einstellungen, sondern die
-  // grosszuegigen Werte unten. Die Einstellungen auf /admin sind die
-  // Sparfassung fuer teure Modelle — sie standen zuletzt bei 600 Zeichen
-  // Gesamtbudget und 200 Zeichen je Eintrag, und damit wurde ein Eintrag wie
-  // "Knie-OP 2019, seither Probleme bei Belastung ueber 60 Min" mitten im Satz
-  // abgeschnitten. Auf einem Modell fuer 0.08 $/Mio. kostet das ganze
-  // Gedaechtnis eines Athleten Bruchteile eines Rappens.
-  const memoryVollOpts = MEMORY_VOLL_OPTS;
-  const memorySelection = compact
-    ? selectRelevantMemory(
-        memory,
-        ohneJetzt ? "" : (frage ?? ""),
-        tiefe === "voll"
-          ? memoryVollOpts
-          : {
-              basisAnzahl: engineSettings?.memoryBasisAnzahl,
-              trefferAnzahl: engineSettings?.memoryTrefferAnzahl,
-              maxZeichen: engineSettings?.memoryMaxZeichen,
-              budgetZeichen: engineSettings?.memoryBudgetZeichen,
-            },
-      )
-    : null;
 
   // ── EINE Einheit pro Training, nicht eine pro Quelle ─────────────────────
   //
@@ -2468,6 +2342,7 @@ export function buildAthleteContext(params: {
     redsVerdachtSeit: profile.redsVerdachtSeit ?? null,
     koerperkompositionGeklaertAm: profile.koerperkompositionGeklaertAm ?? null,
   });
+  const messreihenText = messreihenBlock(params.messwerte ?? [], { heute: todayIsoZurich(), koerperAus });
 
   // ── §1 UND §6: NUR BEI DER PLANUNG ───────────────────────────────────────
   //
@@ -2898,57 +2773,19 @@ export function buildAthleteContext(params: {
 
   // Ueberlastungs-Pruefung nach Abschnitt 5 des Referenzdokuments, in Code
   // gerechnet statt dem Modell ueberlassen (siehe lib/overload.ts fuer die
-  // Begruendung). Ergebnis steht als fertiges Urteil im Kontext.
-  const overloadTage = healthDays.map((h) => ({
-    date: h.date,
-    hrv: h.hrv,
-    restingHr: h.restingHr,
-    restingHrMethod: h.restingHrMethod,
-    sleepHours: h.sleepHours,
-  }));
-  const overload = detectOverload({
-    days: overloadTage,
-    acwr,
-    acwrTragfaehig: acwrOk,
-    // RF-01.3: bei Athletinnen loesen HRV und Ruhepuls allein kein Downgrade
-    // aus — in der Lutealphase sinkt die HRV systematisch um 3-9 % und der
-    // Ruhepuls steigt um rund 3 %, auf die eigene Baseline normalisiert fast
-    // eine ganze Standardabweichung. Die Schwelle hier liegt bei 1.5 SD.
-    //
-    // Solange keine phasenspezifische Baseline existiert (RF-01.1+2, eigene
-    // Phase mit Torbedingung), gilt das fuer JEDE Athletin — unabhaengig
-    // davon, ob sie Zyklusdaten teilt. Das schliesst die Luecke in die
-    // vorsichtige Richtung. Sobald die Baseline steht, kommt hier eine
-    // zweite Bedingung dazu.
-    zweitsignalPflicht: istAthletin(profile.sex),
-    // Chronologisch (neueste zuletzt) und nur bewertete Einheiten — siehe
-    // detectOverload. Ohne RPE-Angaben bleibt das Signal schlicht inaktiv. Eine
-    // Zahl, die nicht zum Puls passt, zaehlt erst nach seiner Bestaetigung (R-130).
-    recentRpe: activities
-      .map((a) => wirksamesRpe(a, profile.performanceSettings))
-      .filter((r): r is number => r != null)
-      .slice(0, 3)
-      .reverse(),
-    tsbSeries: loadSeries.map((d) => d.tsb),
-    // Montag bis heute gegen die Vorwoche, nie weniger als der Schnitt der 4
-    // Wochen (lib/trainingLoad.ts, Entscheid vom 07.11.2026).
-    wochenSprung: wochenSprung(einheiten, today),
-    // 5.2: viertes Signal, kommt ausschliesslich vom Athleten selbst.
-    stressWerte: healthDays.map((h) => h.stressScore),
-    // 5.8 / R-59: die subjektiven Morgen-Items, neuester Tag zuerst.
-    morgenTage: healthDays.map((h) => ({ date: h.date, check: h.morgenCheck })),
-    // 12.2: ohne die Vorwochen ist NFOR nicht von einer normalen Blockwoche
-    // zu unterscheiden. Rueckwirkend gerechnet, siehe flagWochenRueckblick.
-    flagWochenInFolge: flagWochenRueckblick({
-      days: overloadTage,
-      dailyLoadByDate,
-      activities: einheiten,
-      today,
-      // RF-01.3 gilt auch fuer die Rueckrechnung: sonst entstuende die
-      // NFOR-Eskalation bei einer Athletin aus dem Lutealmuster allein.
-      zweitsignalPflicht: istAthletin(profile.sex),
-    }),
+  // Begruendung). Ergebnis steht als fertiges Urteil im Kontext, und es ist
+  // dasselbe wie auf dem Dashboard und im Planlauf (R-128).
+  const overload = urteileUeberlastung({
+    activities: einheiten,
+    healthDays,
+    performanceSettings: profile.performanceSettings,
+    today,
+    sex: profile.sex,
+    geplant: geplanteTage({ heute: today, vergangen: adherence, plan, races }),
   });
+  // Was die Lastpruefung deswegen am Plan gemacht hat (lib/massnahmeHorizont.ts). Ohne einen Plan
+  // des Coachs laeuft sie nicht, dann gibt es auch nichts anzukuendigen.
+  const lastStand = massnahmeStand(profile.lastMassnahme, today, overload.level === "reduzieren" && !overload.nfor && Boolean(profile.planPhaseLabel));
 
   // ── 16.1/16.3: die Gate-Matrix auf die naechsten geplanten Einheiten ──────
   //
@@ -2959,7 +2796,8 @@ export function buildAthleteContext(params: {
   // gestellt, obwohl Z1/Z2 laut Dokument praktisch nie wegen TSB angefasst
   // werden darf. Als fertiges Urteil pro Tag kann das Modell es uebersehen,
   // aber nicht mehr falsch herleiten.
-  const stressHeute = healthDays.find((h) => h.stressScore != null)?.stressScore ?? null;
+  // Seine letzte bestaetigte Angabe, aber nur von heute oder gestern (R-130).
+  const stressHeute = wirksamerStress(healthDays, today);
   // 5.2: die Signalkombination, die laut 16.1 zusammen mit stark negativer
   // Form ueberhaupt erst ein Gate fuer Schwelle/HIT rechtfertigt.
   //
@@ -3401,7 +3239,8 @@ export function buildAthleteContext(params: {
   // aerobe Oekonomie-Trend (5.7) ist hier der KPI: er misst genau das, was
   // sich bei funktionierendem Training verbessern sollte, und er liegt
   // zwischen den formalen Tests vor.
-  const oekonomie = efTrend(efReihe(einheiten, schwellen), hauptSportBucket(profile.sport, profile.secondarySports));
+  const efEintraege = efReihe(einheiten, schwellen);
+  const oekonomie = efTrend(efEintraege, hauptSportBucket(profile.sport, profile.secondarySports));
   const bewertet = (adherence ?? []).filter((a) => a.outcome !== "ruhetag");
   const erledigt = bewertet.filter((a) => a.outcome === "gemacht" || a.outcome === "erledigt").length;
 
@@ -3715,12 +3554,9 @@ export function buildAthleteContext(params: {
         .reverse()
         .map((h) => h.sleepHours)
         .filter((v): v is number => typeof v === "number"),
-      // Cardio: die Oekonomie der Support-Einheiten (5.7).
-      cardio: einheiten
-        .filter((a) => !istMxEinheit(a.type, a.title) && a.avgHr && a.distanceKm > 0 && a.durationMin > 0)
-        .slice(0, 12)
-        .reverse()
-        .map((a) => a.distanceKm / a.durationMin / a.avgHr!),
+      // Cardio: die Oekonomie der Support-Einheiten (5.7), aus derselben Reihe wie der Trend. Vorher
+      // standen hier Laufen und Rad gemischt, das Tempo je Herzschlag ist dort nicht vergleichbar.
+      cardio: efVergleichsreihe(efEintraege).slice(-12).map((e) => e.efficiencyFactor as number),
       // Kraft: Athletikeinheiten je Woche (8). Selbst gezaehlt statt ueber
       // wochenSummen — die kennt nur Minuten und Einheiten insgesamt, und
       // 'mehr Stunden' ist bei Athletik nicht 'mehr Kraft'.
@@ -3971,23 +3807,10 @@ ${
 ## Gedächtnis
 ${
   compact
-    ? // Relevanz-Auswahl (lib/engines/memory.ts): die für DIESE Anfrage
-      // passenden Einträge, mit garantierter Pflichtmenge für Gesundheit,
-      // Ziel, Termine und Ernährung.
-      //
-      // Das früher vorangestellte "verdichtete Gehirn" (lib/brain.ts) ist
-      // entfallen. Es kostete einen EIGENEN Modellaufruf, sobald ein Werkzeug
-      // einen Gedächtnis-Eintrag geschrieben hatte — also genau den zweiten
-      // Aufruf, der pro gesendeter Nachricht auftauchte. Inhaltlich war es
-      // zudem themenblind: dieselbe Verdichtung für eine Knie-Frage wie für
-      // eine Ernährungsfrage. Die Auswahl hier leistet dasselbe
-      // frageabhängig, ohne Modell und ohne Wartezeit.
-      memorySelection && memorySelection.ausgewaehlt > 0
-      ? memorySelection.text
-      : memory.length > 0
-        ? memory.slice(0, 5).map((m) => `- ${m.content.slice(0, 260)}`).join("\n")
-        : "Noch nichts hinterlegt."
-    : selectRelevantMemory(memory, "", MEMORY_PLANUNG_OPTS).text
+    ? // Unabhaengig von der Frage, damit der Block im Cache bleibt. Was zur Frage passt und
+      // hier nicht ganz steht, haengt jetztBlock an die Nachricht.
+      gespraechsGedaechtnis(memory).text
+    : planungsGedaechtnis(memory).text
 }
 
 ${`## Anweisungen des Athleten\n${profile.methodologyPreference || "(Er hat dir noch keine gegeben. Frag im Gespraech danach, wenn es sich anbietet — nicht als Formularaufgabe.)"}\n`}
@@ -4005,7 +3828,11 @@ ${
   // in keinem Kontext mehr: der Coach bekommt es nur, wenn er danach fragt
   // (lib/uhrwerte.ts).
   erholungHeuteZeile(readiness, nachtTag)
-}
+}${
+  // Der zweite Bezug neben der Norm der letzten Wochen (R-129). Nur, solange der Anlass laeuft: was er
+  // schon gesagt hat, wiederholt er nicht. Der Planlauf braucht es nicht, am Plan aendert es nichts.
+  compact && profile.langzeitBasis?.gemeldet ? `\n${langzeitZeile(profile.langzeitBasis)}` : ""
+}${messreihenText && `\n\n${messreihenText}`}
 
 ${
   // Mahlzeitenliste und Ernaehrungsregeln stehen NUR hier, wenn dieser Kontext
@@ -4025,6 +3852,9 @@ ${
   loeseEssenHinweise(profile.essenHinweise) !== ESSEN_HINWEISE_STANDARD
     ? `\nEssen und Trinken von dir aus: ${essenHinweiseText(loeseEssenHinweise(profile.essenHinweise))} (seine Einstellung auf /coach).`
     : ""
+}${
+  // R-136: der Code streicht, was trotzdem kommt. Mit der Zeile schreibt er es gleich richtig.
+  profile.textVorlieben?.length ? `\n${vorliebenZeile(profile.textVorlieben)}` : ""
 }${
   // Der Wochen-Ernaehrungsplan — im gecachten Teil: er aendert sich einmal pro
   // Woche (oder wenn der Coach eine Mahlzeit tauscht), nicht mit jeder
@@ -4101,7 +3931,7 @@ ${
       schwellen?.thresholdPaceMinPerKm && `Schwellenpace ${formatPace(schwellen.thresholdPaceMinPerKm)}${protokoll("thresholdPaceMinPerKm")}`,
       schwellen?.strydCpWatts && `Stryd CP ${schwellen.strydCpWatts}W`,
     ];
-    return [...(radZuerst ? [...rad, ...lauf] : [...lauf, ...rad]), schwellen?.preferPowerTargets && "bevorzugt Watt-Ziele auf der Uhr"]
+    return [...(radZuerst ? [...rad, ...lauf] : [...lauf, ...rad]), schwellen?.preferPowerTargets && "bevorzugt Watt-Ziele auf der Uhr", pulsmessungZeile(schwellen)]
       .filter(Boolean)
       .join(" · ");
   })() || "Keine gesetzt — bei Bedarf danach fragen oder aus den Daten ableiten."
@@ -4320,13 +4150,8 @@ ${
     : `${overload.level.toUpperCase()}${overload.activeCount > 0 ? ` (${overload.activeCount} Signal(e))` : ""}\n${overload.signals
         .filter((x) => x.active)
         .map((x) => `- ${x.label}: ${x.detail}`)
-        .join("\n")}${overload.action ? `\nMASSNAHME: ${overload.action}` : ""}${
-        // Bis wohin sie gilt (lib/massnahmeHorizont.ts): am 30.10. stufte die
-        // Massnahme Fynns Schwellenlauf 15 Tage voraus herab, hinter einer
-        // geplanten Entlastungswoche.
-        overload.level === "reduzieren" ? `\n${massnahmeReichweite([...plan, ...(roughPlan ?? [])], today)}` : ""
-      }`
-}
+        .join("\n")}${overload.action ? `\nMASSNAHME: ${overload.action}` : ""}`
+}${lastStand ? `\n${lastStand}` : ""}
 ${renderZweitmeinung(profile.kiZweitmeinung, today, overload.level)}
 ${renderReds(reds)}${(() => {
   const z = renderZyklusMarker(params.zyklusMarker);

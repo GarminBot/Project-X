@@ -10,7 +10,8 @@
 // KI-App (lib/mcp/werkzeuge.ts) kennt der Code das Gespraech nicht, der Eintrag traegt dann die
 // Herkunft «app».
 
-import { istBelegt, lies, nannteWert, testBelegt, zahlOhneBezug, type Beleg, type BelegFeld } from "./wertBeleg";
+import { alsListe, messzahl } from "./messreihen";
+import { genannteWerte, istBelegt, lies, nannteWert, testBelegt, zahlOhneBezug, type Beleg, type BelegFeld } from "./wertBeleg";
 
 type Eingabe = Record<string, unknown>;
 
@@ -175,6 +176,18 @@ function gesundheit(roh: Eingabe, b: Beleg): BelegErgebnis {
       input = { ...input, reihe: sauber.filter((e) => !istObjekt(e) || hatWert(e, ["date"])) };
       if ((input.reihe as unknown[]).length === 0) delete input.reihe;
       abgelehnt.push(`Aus der Messreihe NICHT gespeichert, weil er diese Zahlen nicht genannt hat: ${fehlt.slice(0, 12).join("; ")}${fehlt.length > 12 ? ` und ${fehlt.length - 12} weitere` : ""}. Frag bei diesen nach.`);
+    }
+  }
+  const werte = input.werte == null ? null : alsListe(input.werte);
+  if (werte) {
+    const genannt = genannteWerte(b);
+    // Was keine Zahl ist, laeuft weiter: die Absage dazu formuliert das Werkzeug.
+    const stimmt = (e: Eingabe): boolean => genannt(messzahl(e.wert) ?? NaN) || messzahl(e.wert) == null;
+    const fehlt = werte.filter((e) => !stimmt(e)).map((e) => `${String(e.groesse ?? "ohne Namen")} ${String(e.wert)}`);
+    if (fehlt.length > 0) {
+      input = { ...input, werte: werte.filter(stimmt) };
+      if ((input.werte as unknown[]).length === 0) delete input.werte;
+      abgelehnt.push(`NICHT gespeichert, weil er diese Zahlen nicht genannt hat: ${fehlt.slice(0, 12).join(", ")}${fehlt.length > 12 ? ` und ${fehlt.length - 12} weitere` : ""}. Frag ihn danach, und nenn sie nicht als seine Angabe.`);
     }
   }
   return { input, abgelehnt, leer: abgelehnt.length > 0 && !hatWert(input, ["action", "date"]) };

@@ -15,13 +15,15 @@
 // ── IM ZWEIFEL NICHTS MELDEN ───────────────────────────────────────────────
 // Nur mit einem Tag im selben Satzteil, nur genau einer Dauer, nie bei Verneinung, Bedingung oder
 // Vergangenheit. Ein Inhalt am falschen Tag zaehlt nur, wenn er direkt neben dem Tag steht und an
-// einem ANDEREN Tag im Plan ist: sonst kann es ein Vorschlag sein. Rein, ohne Datenbank.
+// einem ANDEREN Tag im Plan ist: sonst kann es ein Vorschlag sein. Nur wenn er in diesem Zug den Plan
+// geaendert hat, zaehlt auch, was nirgends steht (zusageBefund). Rein, ohne Datenbank.
 
 import { istTestZeile } from "../beschwerden";
 import { einheitPasst } from "../festeRegelnPruefung";
 import { betrifftKadenz, kadenzSpannen } from "../kadenz";
 import { istRuhe } from "../planKlartext";
 import { STARTWERTE } from "../startwerte";
+import { sportFamilie } from "../sportFamilie";
 import { shiftIsoDate, weekdayShortZurich } from "../time";
 import { uhrAbweichung } from "../uhr/zuruecklesen";
 import { istKraftZeile } from "../wochenvertrag";
@@ -37,6 +39,7 @@ export type PlanStand = {
     detail?: string | null;
     sessionTyp?: string | null;
     durationMin?: number | null;
+    watchSport?: string | null;
     outcome?: string | null;
     watchStatus?: string | null;
     watchPushError?: string | null;
@@ -100,7 +103,7 @@ const INHALTE: readonly { muster: string; hat: (z: Zeile, wort: string) => boole
     },
   },
   { muster: String.raw`(?:[1-9]\d{0,2}00|150)er`, hat: (z, wort) => new RegExp(String.raw`(?<!\d)${parseInt(wort, 10)}(?!\d)`).test(inhaltVon(z)) },
-  { muster: String.raw`long ?runs?|longlauf|long ?rides?|lange[nrsm]? (?:dauerlauf|lauf|ausfahrt|fahrt|einheit)`, hat: (z) => einheitPasst(z, "lang") },
+  { muster: String.raw`long ?runs?|longlauf|long ?rides?|lange[nrsm]? (?:dauerlauf|lauf|(?:rad-?)?ausfahrt|fahrt|einheit)`, hat: (z) => einheitPasst(z, "lang") },
   { muster: String.raw`kraft(?:training|einheit|block)?`, hat: (z) => istKraftZeile(z) || /kraft|rumpf|stabi/.test(inhaltVon(z)) },
   { muster: String.raw`(?:feld|ftp-?|stufen|rampen|schwellen|leistungs)-?test`, hat: (z) => istTestZeile(z) || /test/.test(inhaltVon(z)) },
   {
@@ -136,6 +139,67 @@ const NAH_TAGE = 3;
 const ANDERES_DATUM = /\d{1,2}\.\s?(?:\d{1,2}\b|jan|feb|maerz|apr|mai|jun|jul|aug|sep|okt|nov|dez)|\bin (?:einer|zwei|drei|\d) wochen?\b/;
 
 const zeilenText = (zeilen: readonly Zeile[]): string => zeilen.map((z) => `"${z.title}"${z.durationMin ? ` (${z.durationMin} Min)` : ""}`).join(" und ");
+
+// ── NACH EINER AENDERUNG: WAS ER AUFZAEHLT, STEHT DORT ──────────────────────
+//
+// «Ist korrigiert: Samstag Krafttraining (50 Min), Sonntag die lange Rad-Ausfahrt.» Am 24.12.2026
+// stand an beiden Tagen nur noch das Dehnen: das Werkzeug hatte die neuen Einheiten gleich wieder
+// ueberschrieben. Der Athlet merkte es am Abend davor. Hat in diesem Zug ein Werkzeug den Plan
+// geaendert, ist eine Einheit neben einem Tag kein Vorschlag mehr, sondern eine Zusage: sie zaehlt
+// auch, wenn sie nirgends im Plan steht.
+
+const SPORTARTEN: readonly [string, "rad" | "lauf" | "schwimmen"][] = [
+  [String.raw`rad(?:einheit|training|fahrt)?|(?:rad-?)?ausfahrt|velo|rolle`, "rad"],
+  [String.raw`(?:dauer|grundlagen|berg|huegel)?lauf|laufeinheit`, "lauf"],
+  [String.raw`schwimmen|schwimmeinheit`, "schwimmen"],
+];
+/** «Grundlage locker» sagt nicht, in welcher Sportart: eine solche Zeile passt zu jeder. */
+const ohneSportart = (z: Zeile): boolean => !istRuhe(z) && !istKraftZeile(z) && !FAST_RUHE.test(normalisiere(z.title)) && sportFamilie(z.title, z.watchSport) == null;
+const ZUGESAGT = [...INHALTE, ...SPORTARTEN.map(([muster, sport]) => ({ muster, hat: (z: Zeile) => einheitPasst(z, sport) || ohneSportart(z) }))].map(({ muster, hat }) => ({
+  hat,
+  wort: new RegExp(String.raw`^${dazwischen(5)}(?<was>${muster})(?![\w-])`),
+}));
+const MONATE = ["jan", "feb", "maerz", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "dez"];
+/** «Samstag, 26.12.», «Sa 26.12.», «Samstag, 2. Januar» oder nur der Tag. Was danach kommt, gehoert ihm bis zum naechsten. */
+const TAG_MIT_DATUM = new RegExp(
+  String.raw`\b(?<tag>heute|uebermorgen|morgen|(?:${WOCHENTAGE.join("|")})(?=${TAGESZEIT}\b)|(?:mo|di|mi|do|fr|sa|so)(?=,? \d{1,2}\.))${TAGESZEIT}(?:,? (?:den )?(?<dd>\d{1,2})\.\s?(?:(?<mm>\d{1,2})\.?|(?<monat>${MONATE.join("|")})[a-z]*),?)?:? `,
+  "g",
+);
+/** Der Tag, den die Stelle meint. Mit Datum zaehlt das Datum, null = der Plan reicht nicht so weit. */
+function tagDer(m: RegExpExecArray, stand: PlanStand): string | null {
+  const { tag, dd, mm, monat } = m.groups!;
+  if (!dd) {
+    const am = tageIm(tag, stand.heute)[0];
+    // Am Sonntag ist «Sonntag» heute oder in einer Woche.
+    return am === stand.heute && tag !== "heute" ? null : am;
+  }
+  const ende = `-${(mm ?? String(MONATE.indexOf(monat) + 1)).padStart(2, "0")}-${dd.padStart(2, "0")}`;
+  return stand.tage.find((z) => z.date.endsWith(ende))?.date ?? null;
+}
+/** Hier nimmt er etwas weg, vergleicht oder schaut zurueck. */
+const KEINE_ZUSAGE = /\b(?:raus\w*|weg|gestrichen|faellt|entfaellt|entfernt|geloescht|abgesagt|ausgefallen|verschoben|verleg\w*|ersetzt|vom|von|anstatt|anstelle|bisher|vorher|hast|hattest|hatte|lieber|kannst|darfst|ob|bevor|nach|vor)\b/;
+/** Hier schlaegt er im ganzen Satz etwas vor oder erzaehlt, was dort einmal stand. */
+const KEIN_ZUSAGESATZ = /\b(?:vorschlag\w*|schlage|oder|moeglich\w*|wuerde\w*|koennte\w*|magst|willst|stand|standen|urspruenglich\w*)\b/;
+/** «Freitag schonst du die Beine fuer den Lauf»: die Einheit steht an einem anderen Tag. */
+const FUER_SPAETER = /\b(?:fuer|zum|zur)\b/;
+
+function zusageBefund(satz: string, stand: PlanStand): string | null {
+  const t = ohneTageszeit(satz);
+  if (KEIN_ZUSAGESATZ.test(t)) return null;
+  const stellen = [...t.matchAll(TAG_MIT_DATUM)];
+  for (const [i, m] of stellen.entries()) {
+    const danach = t.slice(m.index + m[0].length, stellen[i + 1]?.index ?? t.length);
+    const satzteil = danach.split(/[,;:]|\bund\b|\s[—–-]\s/)[0];
+    if (NICHT_SICHER.test(satzteil) || KEINE_ZUSAGE.test(satzteil)) continue;
+    const am = tagDer(m, stand);
+    const zeilen = stand.tage.filter((z) => z.date === am);
+    if (am == null || zeilen.length === 0) continue;
+    const treffer = ZUGESAGT.map(({ hat, wort }) => ({ hat, was: wort.exec(satzteil)?.groups?.was })).filter((x) => x.was != null && !FUER_SPAETER.test(satzteil.slice(0, satzteil.indexOf(x.was))));
+    if (treffer.length === 0 || treffer.some((x) => zeilen.some((z) => x.hat(z, x.was!)))) continue;
+    return `Im Plan steht am ${tagText(am)}: ${zeilenText(zeilen)}. «${treffer[0].was}» steht dort nicht. Trag es jetzt ein, oder sag, was wirklich dort steht.`;
+  }
+  return null;
+}
 
 function inhaltBefund(teil: string, stand: PlanStand): string | null {
   if (NICHT_SICHER.test(teil) || KEIN_STAND.test(teil)) return null;
@@ -215,13 +279,24 @@ export function behauptetPlanStand(text: string): boolean {
 }
 
 const NOCH_NICHT = "Auf deiner Uhr liegt die Einheit noch nicht.";
+/** Der Tag gehoert zur Einheit: «der Lauf von morgen», «die Kraft fuer heute Abend». «Ab morgen» nicht. */
+const TAG_DER_EINHEIT = new RegExp(String.raw`\b(?:von|vom|fuer|am) ${EIN_TAG}\b`);
+/** Er nennt den freien Tag selbst, oder eine Aufzeichnung, die noch auf der Uhr liegt. */
+const NICHT_GEPLANT = /\b(?:ruhetag\w*|frei|pause|aufzeichnung\w*|aufnahme\w*|aufgezeichnet\w*|gespeichert\w*|synchron\w*|gelaufen\w*|gefahren\w*)\b/;
 
 function uhrBefund(teil: string, stand: PlanStand): { befund: string; ersatz: string } | null {
   if (!AUF_UHR.test(teil) || NICHT_SICHER.test(teil)) return null;
   const tage = tageIm(teil, stand.heute);
   const nah = shiftIsoDate(stand.heute, 7);
   const gemeint = stand.tage.filter((z) => z.sessionTyp !== "ruhe" && (tage.length > 0 ? tage.includes(z.date) : z.date <= nah));
-  if (gemeint.length === 0 || gemeint.some((z) => z.watchStatus === "pushed" && !uhrAbweichung(z))) return null;
+  if (gemeint.length === 0) {
+    // An dem Tag steht nur ein Ruhetag: dann liegt dafuer auch nichts auf der Uhr.
+    const genannt = stand.tage.filter((z) => tage.includes(z.date));
+    if (genannt.length === 0 || genannt.some((z) => z.watchStatus === "pushed") || !TAG_DER_EINHEIT.test(ohneTageszeit(teil)) || NICHT_GEPLANT.test(teil)) return null;
+    const wann = `Am ${tage.map(tagText).join(" und ")}`;
+    return { befund: `${wann} steht im Plan keine Einheit, also liegt dafuer auch keine auf der Uhr. Sag, was im Plan wirklich steht.`, ersatz: `${wann} steht keine Einheit im Plan.` };
+  }
+  if (gemeint.some((z) => z.watchStatus === "pushed" && !uhrAbweichung(z))) return null;
   const anders = gemeint.find((z) => uhrAbweichung(z));
   if (anders)
     return {
@@ -255,12 +330,18 @@ function schonBefund(satz: string, stand: PlanStand): string | null {
   return dazu.length === 0 ? null : `Das Aenderungsprotokoll zeigt etwas anderes: ${dazu.slice(0, 3).map((a) => a.text).join(" ")} Sag, was sich geaendert hat und warum.`;
 }
 
+const TAG_MIT_DATUM_EINMAL = new RegExp(TAG_MIT_DATUM.source);
+/** Ein Neuaufbau laeuft im Hintergrund: was er aendert, steht jetzt noch nicht da. */
+const aendertPlan = (werkzeuge: readonly WerkzeugErgebnis[] | null): boolean =>
+  (werkzeuge ?? []).some((e) => e.name === "edit_planned_workouts" && !istAblehnung(e.text)) && !(werkzeuge ?? []).some((e) => e.name === "update_training_plan");
+
 /** Was die Antwort ueber Plan und Uhr sagt und dort nicht steht. */
 export async function pruefePlanAussagen(text: string, werkzeuge: readonly WerkzeugErgebnis[] | null, ladeStand: () => Promise<PlanStand>): Promise<Falschaussage[] | null> {
-  if (!behauptetPlanStand(text)) return null;
+  if (!behauptetPlanStand(text) && !(aendertPlan(werkzeuge) && TAG_MIT_DATUM_EINMAL.test(normalisiere(text.replace(/[*_]+/g, ""))))) return null;
   const stand = await ladeStand();
   // Eben gesendet, vielleicht fuer einen Tag ausserhalb der naechsten sieben. Eine Abweichung, die
   // das Zuruecklesen dabei fand, steht in der Zeile und wird unten gefunden.
+  const geaendert = aendertPlan(werkzeuge);
   const gesendet = (werkzeuge ?? []).some((e) => e.name === "push_workout_to_watch" && !istAblehnung(e.text));
   const out: Falschaussage[] = [];
   for (const { satz } of saetzeMitStelle(text)) {
@@ -273,6 +354,7 @@ export async function pruefePlanAussagen(text: string, werkzeuge: readonly Werkz
       uhr?.befund ??
       t.map((x) => planBefund(x, stand)).find(Boolean) ??
       t.map((x) => inhaltBefund(x, stand)).find(Boolean) ??
+      (geaendert ? zusageBefund(flach, stand) : null) ??
       zielBefund(flach, text, stand) ??
       schonBefund(normalisiere(satz), stand);
     if (!befund) continue;

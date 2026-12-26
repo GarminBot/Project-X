@@ -6,9 +6,11 @@ import type { InferSelectModel, SQL } from "drizzle-orm";
 import { cache } from "react";
 import { schlafGuete } from "./engines/schlafGuete";
 import { istZyklusMemo } from "./zyklusMemo";
+import { endeAusText, istErsetzt, ohneEtikett, type GedaechtnisFelder } from "./engines/gedaechtnisStruktur";
 import { istHarterEintrag } from "./engines/memory";
 import { GARMIN_TRESOR_PRAEFIX } from "./garminWeg";
 import { ERSETZBARE_QUELLEN, ersetztVermerk, istGemerkt } from "./engines/episodisch";
+import type { Messwert } from "./messreihen";
 import { BETREIBER_ROLLE, hatAdminZugang } from "./rollen";
 import { db } from "@/db";
 import {
@@ -26,6 +28,7 @@ import {
   healthkitSyncState,
   meals as mealsTable,
   memoryEntries,
+  messwerte,
   plannedWorkouts,
   races as racesTable,
   deletedActivities,
@@ -39,8 +42,7 @@ import {
   type WettkampfEckdaten,
 } from "@/db/schema";
 import { istWorkoutSlot } from "@/db/schema";
-import { fuerAthleten, pruefeAusgabe } from "./ausgabeFilter";
-import { ohneDokumentVerweise } from "./internesWissen";
+import { gespeicherterText, pruefeAusgabe } from "./ausgabeFilter";
 import { STRAVA_QUELLE, stravaAb } from "./stravaGrenze";
 import { nurAusfuehrung } from "./nurAusfuehrung";
 import { mitKontrolle } from "./fuehrendeVorgabe";
@@ -50,11 +52,12 @@ import { kadenzAlsGefuehl, nenntKadenz, schritteOhneKadenz, uhrNenntKadenz } fro
 import { kadenzLage, type KadenzLage } from "./messbar";
 import { sportFamilie } from "./sportFamilie";
 import { STARTWERTE } from "./startwerte";
-import type { Beschwerde, ErholungEintrag, FundamentEintrag, GarminRunde, GarminZonenMinuten, Leistungskurve, MorgenCheck, MxMessung, SportwechselEreignis, VerfuegbarkeitEintrag } from "@/db/schema";
+import type { Beschwerde, ErholungEintrag, FundamentEintrag, GarminRunde, GarminZonenMinuten, LangzeitEintrag, LastMassnahme, Leistungskurve, MorgenCheck, MxMessung, SportwechselEreignis, TextVorliebe, VerfuegbarkeitEintrag } from "@/db/schema";
 import type { ReizDatenZeile } from "./reiz";
 import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coachStil";
 import { loeseEssenHinweise, type EssenHinweise } from "./essensvorschlag";
+import { betrifftVorlieben, normalisiereVorlieben, ohneVorlieben } from "./textVorlieben";
 import type { AboZustand } from "./abo";
 import { BAND as PROGNOSE_BAND, type PrognoseKey, type PrognoseVerlaufStand } from "./prognoseVerlauf";
 import type { PrognoseLauf } from "./eigenePrognose";
@@ -188,6 +191,10 @@ export type AthleteProfile = {
   letzterSportwechsel: SportwechselEreignis | null;
   /** Die gelernte Erholungsfaehigkeit (lib/erholungsfaehigkeit.ts), von der Planpflege. null = nie gerechnet. */
   erholung: ErholungEintrag | null;
+  /** Was die Lastpruefung zuletzt herausgenommen hat (lib/massnahmeHorizont.ts). null = noch nie. */
+  lastMassnahme: LastMassnahme | null;
+  /** Ruhepuls und HRV gegen den besten Vier-Wochen-Schnitt (lib/langzeitBasis.ts). null = nie gerechnet. */
+  langzeitBasis: LangzeitEintrag | null;
   /** Die Verfuegbarkeit je Fahrtag (lib/verfuegbarkeit.ts). null = nichts angegeben. */
   verfuegbarkeit: VerfuegbarkeitEintrag[] | null;
   /** RF-12: Beginn der laufenden REDs-Verdachts-Episode (lib/koerperkomposition.ts). */
@@ -206,6 +213,8 @@ export type AthleteProfile = {
   trainingApproach: TrainingApproach;
   /** Wann der Coach Essen und Trinken von sich aus anspricht (lib/essensvorschlag.ts). */
   essenHinweise: EssenHinweise;
+  /** Was er in keinem Text des Coachs lesen will (lib/textVorlieben.ts). */
+  textVorlieben: TextVorliebe[];
   morningBriefingEnabled: boolean;
   morningBriefingTime: string;
   /** Spaetester Zeitpunkt des Morgenberichts (HH:MM), null = Vorgabe (lib/engines/wake.ts). */
@@ -341,6 +350,8 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     beschwerden: profile.beschwerden ?? null,
     letzterSportwechsel: profile.letzterSportwechsel ?? null,
     erholung: profile.erholung ?? null,
+    lastMassnahme: profile.lastMassnahme ?? null,
+    langzeitBasis: profile.langzeitBasis ?? null,
     verfuegbarkeit: profile.verfuegbarkeit ?? null,
     redsVerdachtSeit: profile.redsVerdachtSeit ?? null,
     koerperkompositionGeklaertAm: profile.koerperkompositionGeklaertAm ?? null,
@@ -363,7 +374,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     planPhaseFocus: profile.planPhaseFocus,
     planPhaseWoche: profile.planPhaseWoche ?? null,
     planMacroOutlook: profile.planMacroOutlook ?? null,
-    nutritionTargets: profile.nutritionTargets ?? null,
+    nutritionTargets: zieleNachVorlieben(profile.nutritionTargets ?? null, normalisiereVorlieben(profile.textVorlieben)),
     lastBackgroundCheckAt: profile.lastBackgroundCheckAt ?? null,
     wakeState: profile.wakeState ?? null,
     role: profile.role ?? "user",
@@ -381,6 +392,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     replyLength: loeseReplyLength(profile.replyLength),
     trainingApproach: loeseTrainingApproach(profile.trainingApproach),
     essenHinweise: loeseEssenHinweise(profile.essenHinweise),
+    textVorlieben: normalisiereVorlieben(profile.textVorlieben),
     kiZweitmeinung: profile.kiZweitmeinung ?? null,
     essplanVersandtag: profile.essplanVersandtag ?? null,
     ernaehrungVorlieben: profile.ernaehrungVorlieben ?? null,
@@ -390,9 +402,19 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
 
 type RaceCandidateRow = { name: string; datum: string; endDatum: string; signal: string; sport: string | null; sicherheit: string };
 
+/** Die Begruendung der Ernaehrungsziele steht auf /ernaehrung und im Kontext: ohne das, was er nicht lesen will. */
+function zieleNachVorlieben(n: NutritionTargets | null, vorlieben: readonly TextVorliebe[]): NutritionTargets | null {
+  if (!n || vorlieben.length === 0) return n;
+  return {
+    ...n,
+    ...(typeof n.rationale === "string" ? { rationale: ohneVorlieben(n.rationale, vorlieben) } : {}),
+    ...(typeof n.day?.rationale === "string" ? { day: { ...n.day, rationale: ohneVorlieben(n.day.rationale, vorlieben) } } : {}),
+  };
+}
+
 /**
  * Phase, Vorschau und Ernaehrungs-Begruendung ohne Verweis auf die internen
- * Grundlagen (lib/internesWissen.ts) — Dashboard, /plan und /ernaehrung
+ * Grundlagen und ohne Namen aus dem Code (lib/ausgabeFilter.ts) — Dashboard, /plan und /ernaehrung
  * zeigen sie wortwoertlich. Felder, die nicht im Patch stehen, bleiben weg.
  */
 function profilTexteIntern<
@@ -404,18 +426,18 @@ function profilTexteIntern<
   },
 >(patch: P): P {
   const neu = { ...patch };
-  if (typeof neu.planPhaseLabel === "string") neu.planPhaseLabel = ohneDokumentVerweise(neu.planPhaseLabel);
-  if (typeof neu.planPhaseFocus === "string") neu.planPhaseFocus = ohneDokumentVerweise(neu.planPhaseFocus);
+  if (typeof neu.planPhaseLabel === "string") neu.planPhaseLabel = gespeicherterText(neu.planPhaseLabel);
+  if (typeof neu.planPhaseFocus === "string") neu.planPhaseFocus = gespeicherterText(neu.planPhaseFocus);
   if (Array.isArray(neu.planMacroOutlook)) {
-    neu.planMacroOutlook = neu.planMacroOutlook.map((w) => ({ ...w, label: ohneDokumentVerweise(w.label), focus: ohneDokumentVerweise(w.focus) }));
+    neu.planMacroOutlook = neu.planMacroOutlook.map((w) => ({ ...w, label: gespeicherterText(w.label), focus: gespeicherterText(w.focus) }));
   }
   const n = neu.nutritionTargets;
   if (n) {
     neu.nutritionTargets = {
       ...n,
-      ...(typeof n.rationale === "string" ? { rationale: ohneDokumentVerweise(n.rationale) } : {}),
+      ...(typeof n.rationale === "string" ? { rationale: gespeicherterText(n.rationale) } : {}),
       ...(n.day
-        ? { day: { ...n.day, rationale: ohneDokumentVerweise(n.day.rationale), trainingSummary: ohneDokumentVerweise(n.day.trainingSummary) } }
+        ? { day: { ...n.day, rationale: gespeicherterText(n.day.rationale), trainingSummary: gespeicherterText(n.day.trainingSummary) } }
         : {}),
     };
   }
@@ -447,6 +469,7 @@ export async function updateAthleteProfile(
     replyLength: ReplyLength;
     trainingApproach: TrainingApproach;
     essenHinweise: EssenHinweise;
+    textVorlieben: TextVorliebe[];
     morningBriefingEnabled: boolean;
     morningBriefingTime: string;
     morningBriefingLatest: string | null;
@@ -485,6 +508,10 @@ export async function updateAthleteProfile(
     fundament: FundamentEintrag | null;
     /** Die gelernte Erholungsfaehigkeit (lib/erholungsfaehigkeit.ts): schreibt nur die Planpflege. */
     erholung: ErholungEintrag | null;
+    /** Was die Lastpruefung herausgenommen hat: schreibt nur lib/lastpruefungAblauf.ts. */
+    lastMassnahme: LastMassnahme | null;
+    /** Der Langzeitwert fuer Ruhepuls und HRV: schreibt nur lib/langzeitPflege.ts. */
+    langzeitBasis: LangzeitEintrag | null;
     /** Die Verfuegbarkeit je Fahrtag (lib/verfuegbarkeit.ts). */
     verfuegbarkeit: VerfuegbarkeitEintrag[] | null;
   }>,
@@ -671,6 +698,7 @@ export async function updateAthleteProfile(
   if (!Object.values(werte).some((v) => v !== undefined)) return ergebnis;
 
   await db.update(athleteProfiles).set(werte).where(eq(athleteProfiles.userId, userId));
+  if (patch.textVorlieben?.length) await planNachTextVorlieben(userId, patch.textVorlieben);
   return ergebnis;
 }
 
@@ -1129,7 +1157,10 @@ export const DETAIL_ZEILEN = 20;
  * Startzeit fuer das Soll-Ist, Geraet und fremde Quelle fuer die Nennung,
  * lib/garminNennung.ts). Was fehlt, sind die Listen, die nur die
  * neueste Einheit und die Detailkarte brauchen: runden (51 % des Details),
- * kraftSaetze, leistungsZonenMinuten, versuche. NULL bleibt NULL — der
+ * kraftSaetze, leistungsZonenMinuten, versuche. Von den Runden kommen fuenf
+ * Zahlen als kurze Liste mit (gemessen 24.12.2026: 23 bis 31 KB je Konto),
+ * sonst liesse sich der Puls aelterer Einheiten nicht pruefen
+ * (lib/pulsPruefung.ts). NULL bleibt NULL — der
  * Kontext prueft `garminDetail != null`, ein leeres Objekt waere dort ein
  * falsches "Detail vorhanden".
  */
@@ -1143,6 +1174,14 @@ const GARMIN_SKALAR = sql<GarminActivityDetail | null>`case when ${activitiesTab
   'startZeit', ${activitiesTable.garminDetail}->'startZeit',
   'wetter', ${activitiesTable.garminDetail}->'wetter',
   'zonenMinuten', ${activitiesTable.garminDetail}->'zonenMinuten',
+  'letzteRunde', ${activitiesTable.garminDetail}->'runden'->-1,
+  'sensoren', ${activitiesTable.garminDetail}->'sensoren',
+  'pulsRunden', (
+    select jsonb_agg(jsonb_build_array(r.x->'puls', r.x->'sekunden', r.x->'paceMinProKm', r.x->'frequenz', r.x->'watt') order by r.nr)
+    from jsonb_array_elements(
+      case when jsonb_typeof(${activitiesTable.garminDetail}->'runden') = 'array' then ${activitiesTable.garminDetail}->'runden' else '[]'::jsonb end
+    ) with ordinality r(x, nr)
+  ),
   'geraet', ${activitiesTable.garminDetail}->'geraet',
   'quelle', ${activitiesTable.garminDetail}->'quelle',
   'nurZusammenfassung', ${activitiesTable.garminDetail}->'nurZusammenfassung'
@@ -1507,7 +1546,7 @@ export async function getCoachTurn(userId: string): Promise<CoachTurnLog | null>
 }
 
 export async function markActivityCoached(activityId: string, note: string) {
-  await db.update(activitiesTable).set({ coachNote: fuerAthleten(note) }).where(eq(activitiesTable.id, activityId));
+  await db.update(activitiesTable).set({ coachNote: gespeicherterText(note) }).where(eq(activitiesTable.id, activityId));
 }
 
 // Aktivitäten der letzten `days` Tage inklusive der bereits kommentierten —
@@ -2549,7 +2588,7 @@ async function gesundheitsKette(userId: string, source?: string, order?: string[
 }
 
 /** Was `getErholungsTage` nicht laedt. */
-const OHNE_REST = { sleepDetail: null, weightKg: null, stressScore: null, steps: null, vo2max: null, menstrualFlow: null, morgenCheck: null } as const;
+const OHNE_REST = { sleepDetail: null, weightKg: null, steps: null, vo2max: null, menstrualFlow: null } as const;
 
 /**
  * Die Tage, aus denen seine Erholung gerechnet wird (lib/erholungLaden.ts): dieselbe Kette und dieselbe
@@ -2571,6 +2610,9 @@ export async function getErholungsTage(userId: string, days: number, order?: str
       restingHrMethod: h.restingHrMethod,
       hrv: h.hrv,
       bodyBattery: h.bodyBattery,
+      // Seine Angaben am Morgen: das Urteil ueber die Last liest sie mit (lib/overload.ts).
+      stressScore: h.stressScore,
+      morgenCheck: h.morgenCheck,
       // Traegt seine Meldung, dass die Uhr daneben lag (lib/nachtLage.ts).
       tagesDetail: h.tagesDetail,
     })
@@ -2654,6 +2696,8 @@ export async function addManualHealthMetric(
     restingHr?: number | null;
     hrv?: number | null;
     weightKg?: number | null;
+    /** Koerperfett in Prozent, von seiner Waage abgelesen (lib/messreihen.ts). */
+    bodyFatPct?: number | null;
     stressScore?: number | null;
     /**
      * Menstruationsfluss — besondere Kategorie (Art. 9 DSGVO).
@@ -2701,6 +2745,36 @@ export async function leseManuellesTagesDetail(userId: string, dateIso: string):
     .from(healthMetrics)
     .where(and(eq(healthMetrics.userId, userId), eq(healthMetrics.source, MANUAL_SOURCE), eq(healthMetrics.date, dateIso)));
   return (row?.tagesDetail as TagesDetail | null | undefined) ?? null;
+}
+
+/** Seine Messreihen, der aelteste Wert zuerst: was health_metrics nicht kennt (lib/messreihen.ts, R-131). */
+export async function getMesswerte(userId: string): Promise<Messwert[]> {
+  return db
+    .select({ datum: messwerte.datum, groesse: messwerte.groesse, wert: messwerte.wert, einheit: messwerte.einheit })
+    .from(messwerte)
+    .where(eq(messwerte.userId, userId))
+    .orderBy(asc(messwerte.datum));
+}
+
+/** Derselbe Tag derselben Groesse wird ueberschrieben: das ist eine Korrektur, kein zweiter Wert. */
+export async function speichereMesswerte(userId: string, werte: readonly Messwert[], quelle = "gespraech"): Promise<void> {
+  if (werte.length === 0) return;
+  await db
+    .insert(messwerte)
+    .values(werte.map(({ datum, groesse, wert, einheit }) => ({ userId, datum, groesse, wert, einheit, quelle })))
+    .onConflictDoUpdate({
+      target: [messwerte.userId, messwerte.groesse, messwerte.datum],
+      set: { wert: sql`excluded.wert`, einheit: sql`excluded.einheit`, quelle: sql`excluded.quelle`, createdAt: sql`now()` },
+    });
+}
+
+/** Ein Wert (mit Datum) oder die ganze Reihe. Liefert, wie viele weg sind. */
+export async function loescheMesswerte(userId: string, groesse: string, datum?: string): Promise<number> {
+  const rows = await db
+    .delete(messwerte)
+    .where(and(eq(messwerte.userId, userId), eq(messwerte.groesse, groesse), ...(datum ? [eq(messwerte.datum, datum)] : [])))
+    .returning({ id: messwerte.id });
+  return rows.length;
 }
 
 /** Die selbst eingetragenen Werte bestimmter Tage — fuer die Morgen-Karte (lib/morgenKarteSpeichern.ts). */
@@ -4285,7 +4359,7 @@ type PlanWerte = {
 
 async function schreibeEinheit(userId: string, date: string, values: PlanWerte): Promise<void> {
   const mitgeschickt = values.detail;
-  values = planTexteIntern((await mitSichtbarerKadenz(userId, [values]))[0]);
+  values = planTexteIntern((await nachSeinenVorgaben(userId, [values]))[0]);
   const pinned = values.vereinbart === true;
   const slot = istWorkoutSlot(values.slot) ? values.slot : "ganztags";
   const watchPlan = values.watchPlan ?? null;
@@ -4460,7 +4534,7 @@ async function ladeKadenzLage(userId: string): Promise<KadenzLage> {
 
 /**
  * Eine Kadenz-Zahl steht nur da, wenn sie bei ihm ankommt, sonst das Gefuehl dazu (lib/kadenz.ts, R-150).
- * Vor `planTexteIntern`, an denselben drei Schreibwegen; gelesen wird nur, wenn ein Text eine Zahl nennt.
+ * Gelesen wird nur, wenn ein Text eine Zahl nennt.
  */
 async function mitSichtbarerKadenz<T extends { title: string; detail: string; watchPlan?: WatchPlan | null; kadenzGenannt?: boolean }>(userId: string, zeilen: readonly T[]): Promise<T[]> {
   const betroffen = (z: T) => !z.kadenzGenannt && (nenntKadenz(z.detail) || uhrNenntKadenz(z.watchPlan));
@@ -4480,9 +4554,46 @@ async function mitSichtbarerKadenz<T extends { title: string; detail: string; wa
   });
 }
 
+/** Ohne das, was er in keinem Text lesen will (lib/textVorlieben.ts, R-136). Gelesen wird nur, wenn etwas davon dasteht. */
+async function ohneSeineVorlieben<T extends { title: string; detail: string }>(userId: string, zeilen: readonly T[]): Promise<T[]> {
+  const betroffen = (z: T) => betrifftVorlieben(`${z.title}\n${z.detail}`);
+  if (!zeilen.some(betroffen)) return [...zeilen];
+  const vorlieben = await ladeTextVorlieben(userId).catch((err) => {
+    console.error(`Textvorlieben fuer ${userId} nicht ladbar, der Plantext bleibt:`, err);
+    return [];
+  });
+  return zeilen.map((z) => (betroffen(z) ? { ...z, title: ohneVorlieben(z.title, vorlieben), detail: ohneVorlieben(z.detail, vorlieben) } : z));
+}
+
+/** Was vom Athleten abhaengt, vor `planTexteIntern` und an allen drei Schreibwegen des Plans. */
+const nachSeinenVorgaben = async <T extends { title: string; detail: string; watchPlan?: WatchPlan | null; kadenzGenannt?: boolean }>(userId: string, zeilen: readonly T[]): Promise<T[]> =>
+  ohneSeineVorlieben(userId, await mitSichtbarerKadenz(userId, zeilen));
+
+/** Eine neue Vorliebe gilt auch fuer das, was schon geplant ist. Ein Fehler haelt die Einstellung nicht auf. */
+async function planNachTextVorlieben(userId: string, vorlieben: readonly TextVorliebe[]): Promise<void> {
+  try {
+    const zeilen = await db
+      .select({ id: plannedWorkouts.id, title: plannedWorkouts.title, detail: plannedWorkouts.detail })
+      .from(plannedWorkouts)
+      .where(and(eq(plannedWorkouts.userId, userId), gte(plannedWorkouts.date, todayIsoZurich())));
+    const neu = zeilen.flatMap((z) => {
+      const title = ohneVorlieben(z.title, vorlieben);
+      const detail = ohneVorlieben(z.detail, vorlieben);
+      return title === z.title && detail === z.detail ? [] : [{ id: z.id, title, detail }];
+    });
+    if (neu.length === 0) return;
+    await imPlanProtokoll(userId, { quelle: "athlet", grund: "Texte so, wie du sie lesen willst" }, async () => {
+      for (const { id, ...texte } of neu) await db.update(plannedWorkouts).set(texte).where(and(eq(plannedWorkouts.id, id), eq(plannedWorkouts.userId, userId)));
+    });
+  } catch (err) {
+    console.error(`Plantexte fuer ${userId} nicht an die neue Vorliebe angepasst:`, err);
+  }
+}
+
 /**
  * Titel, Beschreibung und Herkunftsnotiz einer Planzeile ohne Verweis auf die
- * internen Grundlagen (lib/internesWissen.ts). Sie gehen nicht nur auf /plan,
+ * internen Grundlagen und ohne Namen aus dem Code («Lauf z1z2», «arbeitMin null»
+ * standen so da, lib/ausgabeFilter.ts, R-136). Sie gehen nicht nur auf /plan,
  * sondern auch auf die Uhr, in den Kalender und in die Strava-Beschreibung —
  * deshalb hier beim Schreiben, an allen drei Schreibwegen.
  *
@@ -4495,13 +4606,13 @@ async function mitSichtbarerKadenz<T extends { title: string; detail: string; wa
  * Umschreibung der Prompts nachahmt («Huefte», 25.12.2026).
  */
 function planTexteIntern<T extends { title: string; detail: string; note?: string | null; watchPlan?: WatchPlan | null }>(w: T): T {
-  const title = ohneTypKuerzel(mitUmlauten(ohneDokumentVerweise(w.title)));
-  const detail = nurAusfuehrung(mitUmlauten(ohneDokumentVerweise(w.detail)));
+  const title = ohneTypKuerzel(mitUmlauten(gespeicherterText(w.title)));
+  const detail = nurAusfuehrung(mitUmlauten(gespeicherterText(w.detail)));
   return {
     ...w,
     title,
     detail: mitKontrolle({ title, detail, watchPlan: w.watchPlan }),
-    ...(typeof w.note === "string" ? { note: ohneDokumentVerweise(w.note) } : {}),
+    ...(typeof w.note === "string" ? { note: gespeicherterText(w.note) } : {}),
   };
 }
 
@@ -4532,7 +4643,7 @@ type NeueZeile = {
 };
 
 async function ersetzeZeilen(userId: string, neueZeilen: NeueZeile[], fromDate: string) {
-  const workouts = await mitSichtbarerKadenz(userId, neueZeilen);
+  const workouts = await nachSeinenVorgaben(userId, neueZeilen);
   // ── VEREINBARTE TAGE UEBERLEBEN ──────────────────────────────────────────
   //
   // Vorher loeschte diese Funktion ALLES ab fromDate (= heute) und schrieb den
@@ -4641,7 +4752,7 @@ export async function saeeStandardZeilen(
   if (einzufuegen.length === 0) return 0;
 
   // Der Standardrhythmus auf leeren Tagen: im Protokoll, aber keine Nachricht wert.
-  const saat = (await mitSichtbarerKadenz(userId, einzufuegen)).map(planTexteIntern);
+  const saat = (await nachSeinenVorgaben(userId, einzufuegen)).map(planTexteIntern);
   await imPlanProtokoll(userId, { quelle: "planer", grund: "Standardrhythmus auf freien Tagen" }, () => db.insert(plannedWorkouts).values(
     saat.map((w) => ({
       userId,
@@ -4916,6 +5027,7 @@ export async function getReizDatenSeit(
       case when jsonb_typeof(a.garmin_detail->'leistungsZonenMinuten') = 'array' then a.garmin_detail->'leistungsZonenMinuten' end as lz,
       case when jsonb_typeof(a.garmin_detail->'zonenMinuten') = 'array' then a.garmin_detail->'zonenMinuten' end as pz,
       case when a.duration_min >= ${RUNDEN_AB_MIN} and a.date >= ${rundenAb} and jsonb_typeof(a.garmin_detail->'runden') = 'array' then a.garmin_detail->'runden' end as runden,
+      a.garmin_detail->'sensoren' as sensoren, a.garmin_detail->'trittfrequenz' as frequenz,
       x.pace_gedeckt, x.z1, x.z2, x.z3, x.z4, x.z5, x.puls_gedeckt, x.ll_an, x.ll_ueber, x.lr_an, x.lr_ueber
     from activities a
     left join lateral (
@@ -4974,6 +5086,8 @@ export async function getReizDatenSeit(
       leistungsZonen: Array.isArray(z.lz) ? (z.lz as GarminZonenMinuten[]) : null,
       pulsZonen: Array.isArray(z.pz) ? (z.pz as GarminZonenMinuten[]) : null,
       runden: Array.isArray(z.runden) ? (z.runden as GarminRunde[]) : null,
+      sensoren: Array.isArray(z.sensoren) ? (z.sensoren as string[]) : null,
+      trittfrequenz: zahl(z.frequenz),
       // Fuer die Entdopplung (entdoppleReizZeilen in lib/reiz.ts, aufgerufen von ladeReizDaten).
       source: z.quelle == null ? undefined : String(z.quelle),
       startedAt: z.start == null ? null : String(z.start),
@@ -4997,6 +5111,21 @@ export async function getPlanzeilenFuerKpi(abIso: string) {
     })
     .from(plannedWorkouts)
     .where(gte(plannedWorkouts.date, abIso));
+}
+
+/** Die Einheiten ALLER Konten mit Schritten fuer die Uhr ab einem Datum (lib/uhr/schritteKpi.ts, /admin/technik). */
+export async function getUhrSchritteFuerKpi(abIso: string) {
+  return db
+    .select({
+      date: plannedWorkouts.date,
+      title: plannedWorkouts.title,
+      detail: plannedWorkouts.detail,
+      durationMin: plannedWorkouts.durationMin,
+      arbeitMin: plannedWorkouts.arbeitMin,
+      watchPlan: plannedWorkouts.watchPlan,
+    })
+    .from(plannedWorkouts)
+    .where(and(gte(plannedWorkouts.date, abIso), sql`jsonb_array_length(coalesce(${plannedWorkouts.watchPlan} -> 'steps', '[]'::jsonb)) > 0`));
 }
 
 /** Alles, woraus /admin/technik die Messgroessen zaehlt (lib/messgroessen.ts), fuer alle Konten zusammen. */
@@ -5363,19 +5492,36 @@ export type MemoryEntry = {
   content: string;
   source: string;
   createdAt: Date;
-};
+} & Partial<GedaechtnisFelder>;
 
-export async function getMemoryEntries(userId: string): Promise<MemoryEntry[]> {
+/** Alle Eintraege, auch die ersetzten, neueste zuerst: fuer /profil und zum Loeschen. */
+export async function getMemoryEntriesAlle(userId: string): Promise<MemoryEntry[]> {
   return db
     .select({
       id: memoryEntries.id,
       content: memoryEntries.content,
       source: memoryEntries.source,
       createdAt: memoryEntries.createdAt,
+      art: memoryEntries.art,
+      urheber: memoryEntries.urheber,
+      thema: memoryEntries.thema,
+      gueltigBis: memoryEntries.gueltigBis,
+      ersetztAm: memoryEntries.ersetztAm,
+      ersetztDurch: memoryEntries.ersetztDurch,
     })
     .from(memoryEntries)
     .where(eq(memoryEntries.userId, userId))
     .orderBy(desc(memoryEntries.createdAt));
+}
+
+/**
+ * Das Gedaechtnis ohne das, was ein neuerer Eintrag ersetzt hat. Aendert er eine Abmachung, soll
+ * die alte NIRGENDS mehr auftauchen (S-24): nicht im Gespraech, nicht auf eine Frage hin, nicht in
+ * der Planung. Deshalb faellt sie hier weg, an der einen Stelle, durch die alle lesen, und nicht
+ * bei jedem Leser einzeln.
+ */
+export async function getMemoryEntries(userId: string): Promise<MemoryEntry[]> {
+  return (await getMemoryEntriesAlle(userId)).filter((e) => !istErsetzt(e));
 }
 
 // Chat-Einträge (aus Coach-Tool-Aufrufen) werden hart begrenzt: der Coach
@@ -5417,15 +5563,21 @@ export async function addMemoryEntry(
   source = "manual",
   /** Wann es gesagt wurde, falls nicht jetzt: der Merk-Lauf schreibt am Morgen, was am Vorabend abgemacht wurde. */
   gesagtAm?: Date,
+  /** Was fuer ein Eintrag es ist, von wem, wovon und bis wann (lib/engines/gedaechtnisStruktur.ts). */
+  felder: Partial<Pick<GedaechtnisFelder, "art" | "urheber" | "thema" | "gueltigBis">> = {},
 ): Promise<string | null> {
-  let trimmed = content.trim();
-  if (!trimmed) return null;
-
   const isChat = source === "chat";
+  // Was der Coach schreibt, traegt manchmal das Etikett aus seinem Kontext mit («[Abmachung, …] …»).
+  let trimmed = isChat || istGemerkt(source) ? ohneEtikett(content) : content.trim();
+  if (!trimmed) return null;
 
   if (isChat && trimmed.length > MAX_CHAT_ENTRY_CHARS) {
     trimmed = trimmed.slice(0, MAX_CHAT_ENTRY_CHARS).replace(/\s+\S*$/, "") + " […]";
   }
+
+  const { art, urheber, thema } = felder;
+  const angaben = { ...(art ? { art } : {}), ...(urheber ? { urheber } : {}), ...(thema ? { thema } : {}) };
+  const gueltigBis = felder.gueltigBis ?? endeAusText(trimmed);
 
   if (isChat || istGemerkt(source)) {
     // Beinahe-Dubletten ersetzen statt anhängen: sagt der Athlet dieselbe
@@ -5434,6 +5586,7 @@ export async function addMemoryEntry(
     const recent = await db
       .select({ id: memoryEntries.id, content: memoryEntries.content })
       .from(memoryEntries)
+      // Ein ersetzter ist nie eine Dublette, er traegt seinen Vermerk im Text: was wieder gilt, wird ein neuer Eintrag.
       .where(and(eq(memoryEntries.userId, userId), eq(memoryEntries.source, source)))
       .orderBy(desc(memoryEntries.createdAt))
       .limit(10);
@@ -5442,7 +5595,8 @@ export async function addMemoryEntry(
     if (duplicate) {
       await db
         .update(memoryEntries)
-        .set({ content: trimmed, createdAt: gesagtAm ?? new Date() })
+        // Das Ende immer vom neuen Satz: ohne Ende gesagt, gilt er wieder unbefristet.
+        .set({ content: trimmed, createdAt: gesagtAm ?? new Date(), gueltigBis, ...angaben })
         .where(eq(memoryEntries.id, duplicate.id));
       return duplicate.id;
     }
@@ -5450,7 +5604,7 @@ export async function addMemoryEntry(
 
   const [neu] = await db
     .insert(memoryEntries)
-    .values({ userId, content: trimmed, source, ...(gesagtAm ? { createdAt: gesagtAm } : {}) })
+    .values({ userId, content: trimmed, source, gueltigBis, ...angaben, ...(gesagtAm ? { createdAt: gesagtAm } : {}) })
     .returning({ id: memoryEntries.id });
 
   if (isChat) {
@@ -5480,24 +5634,27 @@ export async function addMemoryEntry(
 }
 
 /**
- * Neues ersetzt Altes, ohne es zu loeschen: der alte Eintrag bekommt den Vermerk
- * "[ersetzt am …]" (lib/engines/episodisch.ts) und gilt danach als ueberholt.
+ * Neues ersetzt Altes, ohne es zu loeschen: der alte Eintrag bekommt den Tag und, wenn es einen
+ * gibt, seinen Nachfolger. Danach liest ihn nur noch /profil (getMemoryEntries laesst ihn weg).
+ * Der Vermerk "[ersetzt am …]" im Text bleibt daneben stehen, damit auch ein Stand ohne die
+ * Spalten ihn als ueberholt erkennt.
  *
  * Die Quellen-Bedingung steht in der Abfrage selbst, nicht nur beim Aufrufer: die ids
  * stammen aus Modellausgabe, und was der Athlet von Hand, in der Einrichtung oder als
  * aerztliche Vorgabe hinterlegt hat, ersetzt kein Modell. Liefert die ids, die wirklich
  * einen Vermerk bekommen haben.
  */
-export async function markiereErsetzt(userId: string, ids: string[], tagIso: string): Promise<string[]> {
+export async function markiereErsetzt(userId: string, ids: string[], tagIso: string, durch?: string | null): Promise<string[]> {
   if (ids.length === 0) return [];
   const rows = await db
     .update(memoryEntries)
-    .set({ content: sql`${ersetztVermerk(tagIso)}::text || ${memoryEntries.content}` })
+    .set({ content: sql`${ersetztVermerk(tagIso)}::text || ${memoryEntries.content}`, ersetztAm: tagIso, ersetztDurch: durch ?? null })
     .where(
       and(
         eq(memoryEntries.userId, userId),
         inArray(memoryEntries.id, ids),
         inArray(memoryEntries.source, ERSETZBARE_QUELLEN),
+        isNull(memoryEntries.ersetztAm),
         sql`${memoryEntries.content} not like '[ersetzt am %'`,
       ),
     )
@@ -7010,6 +7167,12 @@ export async function ladeCoachAbsaetze(userId: string, seit: Date, woerter: str
   return zeilen.map((z) => z.content);
 }
 const COACH_ABSAETZE_NACHRICHTEN = 100;
+
+/** Nur dieses Feld: gebraucht am Schluss jeder Nachricht (lib/gespraechsStand.ts) und beim Schreiben des Plans. */
+export async function ladeTextVorlieben(userId: string): Promise<TextVorliebe[]> {
+  const [zeile] = await db.select({ v: athleteProfiles.textVorlieben }).from(athleteProfiles).where(eq(athleteProfiles.userId, userId)).limit(1);
+  return normalisiereVorlieben(zeile?.v);
+}
 
 /**
  * Kam nach diesem Zeitpunkt noch eine Nachricht — vom Coach ODER vom Athleten?

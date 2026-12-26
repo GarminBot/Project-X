@@ -118,12 +118,16 @@ function aufrufe(quelle, marke) {
   return raus;
 }
 
+/** Jede Quelldatei der App mit ihrem Pfad ab web/. */
+const quellen = [...dateien(join(WURZEL, "lib")), ...dateien(join(WURZEL, "app"))].map((pfad) => ({
+  rel: pfad.slice(WURZEL.length).split(String.fromCharCode(92)).join("/").replace(/^[/]/, ""),
+  quelle: readFileSync(pfad, "utf8"),
+}));
+
 test("jeder detectOverload- und flagWochenRueckblick-Aufruf uebergibt zweitsignalPflicht", () => {
   const fehlend = [];
   let gefunden = 0;
-  for (const pfad of [...dateien(join(WURZEL, "lib")), ...dateien(join(WURZEL, "app"))]) {
-    const rel = pfad.slice(WURZEL.length).split(String.fromCharCode(92)).join("/").replace(/^[/]/, "");
-    const quelle = readFileSync(pfad, "utf8");
+  for (const { rel, quelle } of quellen) {
     for (const marke of ["detectOverload({", "flagWochenRueckblick({"]) {
       for (const [n, block] of aufrufe(quelle, marke).entries()) {
         gefunden++;
@@ -131,12 +135,26 @@ test("jeder detectOverload- und flagWochenRueckblick-Aufruf uebergibt zweitsigna
       }
     }
   }
-  assert.ok(gefunden >= 4, `nur ${gefunden} Aufrufe gefunden — die Suche greift nicht mehr`);
+  assert.ok(gefunden >= 2, `nur ${gefunden} Aufrufe gefunden — die Suche greift nicht mehr`);
   assert.deepEqual(
     fehlend,
     [],
     "Diese Aufrufer setzen zweitsignalPflicht nicht. Dort gilt RF-01.3 nicht:\n  " + fehlend.join("\n  "),
   );
+});
+
+test("EIN Urteil (R-128): ausserhalb von overload.ts rechnet niemand selbst, und jeder gibt Geschlecht und Plan mit", () => {
+  // Bis zum 25.12.2026 setzten fuenf Stellen das Urteil selbst zusammen, jede anders: Dashboard und Coach
+  // konnten am selben Tag Verschiedenes sagen.
+  const selbst = quellen.filter(({ rel, quelle }) => rel !== "lib/overload.ts" && /\b(?:detectOverload|flagWochenRueckblick)\(/.test(quelle)).map((q) => q.rel);
+  assert.deepEqual(selbst, [], "diese Dateien rechnen das Urteil neben lib/overload.ts");
+  const aussen = quellen.filter(({ rel }) => rel !== "lib/overload.ts");
+  const bloecke = (marke) => aussen.flatMap(({ rel, quelle }) => aufrufe(quelle, marke).map((block) => ({ rel, block })));
+  const direkt = bloecke("urteileUeberlastung(");
+  const mitPlan = bloecke("urteileMitPlan(");
+  assert.ok(direkt.length >= 2 && mitPlan.length >= 2, `${direkt.length} und ${mitPlan.length} Aufrufe — die Suche greift nicht mehr`);
+  assert.deepEqual([...direkt, ...mitPlan].filter((a) => !/\bsex\b/.test(a.block)).map((a) => a.rel), [], "ohne Geschlecht gilt RF-01.3 dort nicht");
+  assert.deepEqual(direkt.filter((a) => !/\bgeplant\b/.test(a.block)).map((a) => a.rel), [], "ohne den Plan kuerzt dort ein grosser, geplanter Tag");
 });
 
 test("loadOverloadVerdict nimmt das Geschlecht entgegen und leitet es ab", () => {

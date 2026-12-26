@@ -209,9 +209,10 @@ function laeuftZuerst(x: PlanOperation, op: PlanOperation, offen: readonly PlanO
  *   - wer einen Tag raeumt, kommt vor dem, der dorthin will,
  *   - zwei 'set', die nur neu tippen, was am jeweils anderen Tag steht, sind ein Tausch: der Inhalt
  *     bleibt dann Wort fuer Wort. `tauschVerlangt`: er hat ausdruecklich einen Tausch verlangt.
+ *   - zwei 'set' an einem leeren Tag, eines davon ohne Tageshaelfte, sollen nebeneinander stehen.
  */
 export function ordneOperationen<T extends PlanOperation>(ops: readonly T[], zeilen: readonly PlanZeile[], tauschVerlangt = false): T[] {
-  let rest = mitGetipptemTausch(ops.flatMap((op) => (op.action === "edit" ? geteilt(op) : [op])), zeilen, tauschVerlangt);
+  let rest = mitGetipptemTausch(mitFreierHaelfte(ops.flatMap((op) => (op.action === "edit" ? geteilt(op) : [op])), zeilen), zeilen, tauschVerlangt);
 
   // Ringe: A→B, B→A oder A→B, B→C, C→A. Ein Ring aus n Tagen sind n−1 Tausche mit dem ersten Tag.
   for (const start of rest.filter(wechseltTag)) {
@@ -243,6 +244,16 @@ export function ordneOperationen<T extends PlanOperation>(ops: readonly T[], zei
     out.push(offen.splice(i, 1)[0]);
   }
   return out;
+}
+
+/** «Tag raeumen, Kraft setzen, Dehnen am Abend setzen»: die Kraft bekommt den Morgen, sonst waere fuer das Dehnen kein Platz mehr. */
+function mitFreierHaelfte<T extends PlanOperation>(ops: readonly T[], zeilen: readonly PlanZeile[]): T[] {
+  return ops.map((op) => {
+    if (op.action !== "set" || op.slot || (zeilen.some((z) => z.date === tagVon(op) && steht(z)) && !ops.some((x) => x.action === "clear" && !x.slot && tagVon(x) === tagVon(op)))) return op;
+    const daneben = ops.filter((x) => x !== op && x.action === "set" && tagVon(x) === tagVon(op));
+    const h = daneben[0]?.slot;
+    return daneben.length === 1 && istHaelfte(h) && haelfteUm(op.startTime) !== h && titelNaehe(op.title, daneben[0].title) < 1 ? { ...op, slot: andere(h) } : op;
+  });
 }
 
 const INHALT_FELDER = ["title", "detail", "durationMin", "arbeitMin", "sessionTyp", "watchSport", "watchEligible"] as const;

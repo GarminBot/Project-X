@@ -174,6 +174,9 @@ test("NUR die bekannten Stellen lesen den Stil", () => {
     // «Fass dich kuerzer» im Chat: der Code SETZT die Laenge (22.12.2026), er liest sie nicht
     // und entscheidet nichts daran.
     "lib/laengenWunsch.ts",
+    // Nur die NAMEN der Felder (25.12.2026): der Ausgabefilter erkennt sie, wenn das Modell sie in einen
+    // Text an den Athleten schreibt. Er liest kein Profil und keinen Wert.
+    "lib/ausgabeFilter.ts",
   ]);
 
   const treffer = [];

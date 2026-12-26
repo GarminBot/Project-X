@@ -12,6 +12,7 @@ import { massstab, type Massstab } from "./massstab";
 import type { WiderspruchEinheit } from "./schwellenWiderspruch";
 import { shiftIsoDate } from "./time";
 import { zweifelAnSchwelle, type MessEinheit } from "./messbar";
+import { pulsStand, type PulsAufzeichnung } from "./pulsPruefung";
 import { classifySport } from "./trainingLoad";
 
 export type GemesseneEinheit = TagesAufzeichnung &
@@ -22,6 +23,7 @@ export type GemesseneEinheit = TagesAufzeichnung &
     avgPaceMinPerKm?: number | null;
     avgWatts?: number | null;
     elevationGainM?: number | null;
+    garminDetail?: PulsAufzeichnung["garminDetail"];
   };
 
 export type SollZeile = GeplanteEinheit & { detail?: string | null; watchPlan?: Pick<WatchPlan, "steps"> | null };
@@ -45,12 +47,13 @@ export function massstabDerEinheit(e: GemesseneEinheit, soll: SollZeile | null |
       avgHr: e.avgHr ?? null,
       avgPaceMinPerKm: e.avgPaceMinPerKm ?? null,
       avgWatts: e.avgWatts ?? null,
-      kadenz: (e.garminDetail as { trittfrequenz?: number | null } | null | undefined)?.trittfrequenz ?? null,
+      kadenz: e.garminDetail?.trittfrequenz ?? null,
       hoehenmeter: e.elevationGainM ?? null,
     },
     {
       festgelegt: soll ? vorgabeRegelFuer({ ...soll, detail: soll.detail ?? "", date: e.date }, o.regeln)?.fuehrt : null,
       zweifel: sport === "ride" ? zweifel.rad : sport === "run" ? zweifel.lauf : null,
+      pulsZweifel: pulsStand(e, o.schwellen).grund,
     },
   );
 }

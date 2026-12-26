@@ -119,7 +119,10 @@ test("Karte: Frage, Skala und bisherige Werte je Schritt — der Fortschritt ste
     T.morgenTasten("2026-09-26", [2, 3]).inline_keyboard[0].map((k) => k.callback_data),
     ["m:2026-09-26:231", "m:2026-09-26:232", "m:2026-09-26:233", "m:2026-09-26:234", "m:2026-09-26:235"],
   );
-  assert.equal(T.morgenFertig([2, 3, 2, 4]), "✓ Notiert: Müdigkeit 2 · Muskelkater 3 · Stress 2 · Motivation 4");
+  assert.equal(
+    T.morgenNotiert({ muedigkeit: 2, muskelkater: 3, stress: 2, motivation: 4 }),
+    "✓ Notiert: Müdigkeit 2 · Muskelkater 3 · Stress 2 · Motivation 4",
+  );
   assert.deepEqual(T.leseTastenDaten("m:2026-09-26:2324"), { art: "morgen", datum: "2026-09-26", werte: [2, 3, 2, 4] });
   for (const d of ["m:2026-09-26:6", "m:2026-09-26:23456", "m:26.09.:1", "m:2026-09-26:"]) assert.equal(T.leseTastenDaten(d), null, d);
 });

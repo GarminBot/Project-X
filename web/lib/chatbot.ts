@@ -12,14 +12,13 @@ import { istSchnellKandidat, leseKurzbefehl, nachBeschwerdeGefragt, schnellAntwo
 import { angebotUnerledigt, fadenStandAus, gespraechsFaden, renderFaden } from "./engines/gespraechsFaden";
 import { gesperrteThemen } from "./engines/frageTor";
 import { schonGegeben } from "./engines/hinweise";
-import { durchsFrageTor, durchsHinweisTor } from "./gespraechsStand";
+import { durchsFrageTor, durchsHinweisTor, durchsVorliebenTor } from "./gespraechsStand";
 import { mehrereZustandsfragen } from "./engines/fragen";
 import { nichtNachgesehen } from "./engines/nachsehen";
 import { beantworteBewertung } from "./bewertungAntwort";
 import { beantworteFahrtagFrage } from "./fahrtagAntwort";
 import { beantworteEssplanFrage } from "./essplanFrageAntwort";
 import { BESTWERTE_TAGE, radBestwerte } from "./leistungskurve";
-import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState } from "./engines/state";
 import { buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
 import { beschreibeKontext } from "./kontextBausteine";
@@ -48,7 +47,7 @@ import {
 import type { WerkzeugErgebnis } from "./engines/speicherBehauptung";
 import { speicherStandFuer } from "./speicherStand";
 import { FORMAT_KURZ } from "./textFormat";
-import { merkeLaengenWunsch } from "./laengenWunsch";
+import { merkeLaengenWunsch, merkeTextVorliebe } from "./laengenWunsch";
 import { merkeNachtMeldung } from "./nachtMeldung";
 import {
   appendUserNote,
@@ -80,6 +79,7 @@ import {
   getZyklusMarker,
   getMealsForDay,
   getMemoryEntries,
+  getMesswerte,
   getOffeneNachrichten,
   getRaces,
   getRennserien,
@@ -202,6 +202,8 @@ async function beantworteOhneModell(userId: string, userText: string): Promise<s
     // liest im Kontext "angeboten am …" und weiss, worauf ein "Ja, montags"
     // antwortet.
     if (antwort.essplanAngebot) await merkeEssplanSpur(userId, { angebotAm: state.today });
+    // Der Essplan ist beim Lesen schon gefiltert (lib/essplanRepo.ts), und seine Einkaufsliste behaelt ihre Mengen.
+    antwort.text = await durchsVorliebenTor(userId, antwort.text, { bestellt: antwort.art === "essplan" });
     await addCoachMessage(userId, "user", userText);
     await addCoachMessage(userId, "assistant", antwort.text);
     await recordCoachTurn(userId, {
@@ -360,16 +362,14 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   if (!drossel.erlaubt) return sperrText(drossel.sperreSekunden);
   const entscheid = await darfChatten(userId);
   if (!entscheid.erlaubt) return entscheid.nachricht;
-  // Vorgezogen: das Routing braucht die Engine-Einstellung (Werkzeug-Nachladen).
-  // ladeEngineSettings cached 60 Sekunden, der fruehere Aufruf kostet nichts.
-  const cfgEngines = await ladeEngineSettings();
 
   // «Fass dich kürzer» gilt schon fuer diese Antwort: gespeichert, bevor das Profil geladen wird.
   await merkeLaengenWunsch(userId, userText);
+  await merkeTextVorliebe(userId, userText);
   // «Uhr nicht getragen»: ab dieser Antwort nennt niemand mehr Werte der letzten Nacht (R-143).
   await merkeNachtMeldung(userId, userText);
 
-  const [profile, activities, healthDays, zyklusTage, races, rawHistory, memory, garminRow, verbundeneApps, zyklusMarker, rennserien, krankheitsVorher] = await Promise.all([
+  const [profile, activities, healthDays, zyklusTage, races, rawHistory, memory, garminRow, verbundeneApps, zyklusMarker, rennserien, krankheitsVorher, messwerte] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, LAST_ZEILEN),
     // 14 statt Default 7 — mind. 14 Tage Gesundheitsdaten für die Planung.
@@ -397,6 +397,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
     // R-85: die Marker der MX-Rennserien — getRaces liefert sie bewusst nicht.
     getRennserien(userId),
     ladeKrankheitsVorgeschichte(userId),
+    getMesswerte(userId),
   ]);
 
   // fremdErlaubt: beide Chat-Pfade laufen jetzt ueber lib/llm/chatAufruf.ts,
@@ -483,9 +484,6 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   }
 
   const weather = weatherToText(await getWeather(profile.city));
-  // cfgEngines wird oben schon geladen (das Routing braucht die Einstellung
-  // fuers Werkzeug-Nachladen) — dieselben Schwellen steuern hier, wie viel
-  // Gedaechtnis mitgeht.
   // Heute erfasste Mahlzeiten: sonst könnte der Coach per Telegram weder
   // sagen, was schon im Speicher steht, noch eine Angabe gezielt korrigieren.
   const { fenster: mahlzeitenFenster, heute: mealsToday } = await ladeMahlzeitenFenster(userId);
@@ -515,7 +513,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   const fadenText = renderFaden(faden, jetztIst, profile.timezone, offeneZusagen({ regeln: profile.trainingSkeleton?.festeRegeln, nachrichten: geplant, einheiten: plan }, profile.timezone, jetztIst), schonGefragt, schonGegeben(rawHistory, jetztIst));
   // «Warum ist der Donnerstag anders?»: die Antwort kommt aus dem Aenderungsprotokoll (R-145).
   const warumText = await planWarumText(userId, userText);
-  const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster, fluechtigOut: ernaehrungOut, essplan });
+  const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, messwerte, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, ohneJetzt: true, geplant, mahlzeitenFenster, fluechtigOut: ernaehrungOut, essplan });
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
@@ -565,7 +563,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
         // Fluechtiger Teil des Kontexts hinter allen Breakpoints — sonst
         // entwertet die minutengenaue Uhrzeit den gesamten Kontext-Cache.
         { type: "text" as const, text: `<jetzt>
-${jetztBlock(profile, weather, { memory, frage: userText, vorher: rawHistory.findLast((m) => m.role === "assistant")?.content, engineSettings: cfgEngines }, garmin, kalenderKontext, profile.raceCandidates, races, activities, healthDays)}
+${jetztBlock(profile, weather, { memory, messwerte, frage: userText, vorher: rawHistory.findLast((m) => m.role === "assistant")?.content }, garmin, kalenderKontext, profile.raceCandidates, races, activities, healthDays)}
 ${ernaehrungOut.text}</jetzt>` },
         ...images.map((img) => ({
           type: "image" as const,
@@ -1010,6 +1008,8 @@ ${ernaehrungOut.text}</jetzt>` },
   reply = (await durchsFrageTor(userId, reply, { aktuell: userText })).text;
   // Und der Hinweis, den er diese Woche schon hatte, ohne dass er davon schreibt (R-151).
   reply = (await durchsHinweisTor(userId, reply, { aktuell: userText, werkzeuge: turnLog.tools })).text;
+  // Zuletzt, was er in keinem Text lesen will (R-136).
+  reply = await durchsVorliebenTor(userId, reply, { aktuell: userText });
   // Auch hier NIE leer bleiben — aber ehrlich statt beschwichtigend: das
   // frühere "Alles klar." liess den Athleten glauben, seine Anweisung sei
   // ausgeführt worden, obwohl gar nichts passiert war.

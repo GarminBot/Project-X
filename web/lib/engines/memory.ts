@@ -1,42 +1,24 @@
-// ── EBENE 4: MEMORY ENGINE ──────────────────────────────────────────────────
+// ── DAS GEDAECHTNIS FUER DIE PLANUNG ────────────────────────────────────────
 //
-// Wählt aus, WAS das Modell über den Athleten wissen muss — statt jedes Mal
-// alles mitzuschicken.
+// Wovon ein Eintrag handelt (Kategorie), ob er in einem neueren aufgeht, und was davon die
+// Planung bekommt. Was im GESPRAECH dabei ist, steht in gedaechtnisGespraech.ts: dort kann der
+// Coach nachlesen, und der Platz ist knapp. Die Planung kann kein Werkzeug aufrufen. Sie bekommt
+// deshalb alles, was gilt, bis 80'000 Zeichen, und erst darueber faellt etwas weg, das
+// Unwichtigste zuerst.
 //
-// WARUM: Bisher gab es zwei Extreme. Entweder ging das komplette Gedächtnis
-// mit (bei einem echten Konto 41'093 Zeichen, rund 12'000 Tokens — dominiert
-// von einem einzigen eingelesenen PDF), oder eine einmalig verdichtete
-// Fassung (lib/brain.ts), die zwar klein ist, aber IMMER dieselbe: Fragt der
-// Athlet nach seinem Knie, bekommt er dieselben 1'400 Tokens wie bei einer
-// Frage zur Ernährung. Beides ist verschwenderisch.
-//
-// ── Was die erste Fassung noch falsch machte ────────────────────────────────
-// Sie nahm als Grundmenge schlicht die NEUESTEN zwölf Einträge. Auf der
-// Admin-Seite direkt sichtbar geworden: bei 24 Einträgen gingen 18 mit, davon
-// 14 belanglose Chat-Notizen — 8 % gespart. Auf einem echten Konto sind die
-// neuesten zwölf Einträge fast immer die letzten zwölf Planänderungen, während
-// "Knie-Operation 2023" und "verträgt keine Koffein-Gels" hinten runterfallen.
-//
-// Diese Fassung arbeitet in vier Schritten:
-//   1. KATEGORISIEREN — jeder Eintrag bekommt eine von sieben Kategorien
-//      (Gesundheit, Ziel, Termin, Ernährung, Ausrüstung, Vorliebe, Verlauf).
-//   2. ENTDOPPELN — zwei Einträge derselben Kategorie mit hoher Wort-
-//      überlappung sind dieselbe Information; nur der neuere überlebt. Das
-//      räumt wiederholte Anweisungen derselben Art weg.
-//   3. PFLICHTMENGE — aus den vier "harten" Kategorien geht das Neueste IMMER
-//      mit. Rauschen kann diese Fakten damit nicht mehr verdrängen; genau das
-//      war vorher nur eine Punktezahl, die man überbieten konnte.
-//   4. BUDGET — der Rest wird nach Punkten aufgefüllt, bis eine harte
-//      Zeichengrenze erreicht ist. Die Kontextgrösse ist damit gedeckelt,
-//      unabhängig davon, ob jemand 20 oder 2'000 Einträge hat.
-//
-// Der Rückfall bleibt bewusst grosszügig: Findet die Auswahl nichts, geht das
-// verdichtete Gehirn mit. Ein Coach, der wichtige Dinge "vergisst", ist
-// teurer als ein paar hundert Tokens.
+// ZWEI LEHREN, DIE HIER WEITER GELTEN
+//   - Die Rangfolge ist eine Garantie, keine Punktezahl. Zuerst gingen schlicht die neuesten
+//     zwoelf Eintraege mit, fast immer die letzten Planaenderungen, und «Knie-Operation» fiel
+//     hinten heraus. Danach je Kategorie die zwei neuesten, und die dritte Abmachung verschwand
+//     hinter zwei neueren (26.10.2026).
+//   - Ein Eintrag faellt als Wiederholung nur weg, wenn er VOLLSTAENDIG in einem neueren aufgeht.
+//     Eine Aehnlichkeitsschwelle hat achtzehn verschiedene Eintraege auf einen zusammengestrichen.
 
 import type { MemoryEntry } from "../repo";
-import { istDaueraussage, istGemerkt, MERK_SOURCE, pruefeEpisodisch, VERFALL_TAGE } from "./episodisch";
-import { regelArt } from "./regelErkennung";
+import { istDaueraussage, istGemerkt } from "./episodisch";
+import { istDokumentEintrag, standVon, ueberholtVermerk, type GedaechtnisStand } from "./gedaechtnisStruktur";
+
+export { istDokumentEintrag };
 
 export type MemoryKategorie =
   | "gesundheit"
@@ -113,12 +95,6 @@ export function istHarterEintrag(inhalt: string): boolean {
   return HARTE_KATEGORIEN.includes(kategorisiere(inhalt));
 }
 
-/** Wie viele Einträge je harter Kategorie garantiert mitgehen. */
-const PFLICHT_JE_KATEGORIE = 2;
-
-/** Halbwertszeit der Aktualität in Tagen — nach 45 Tagen zählt ein Eintrag halb. */
-const AKTUALITAET_HALBWERT_TAGE = 45;
-
 export type MemorySelection = {
   eintraege: MemoryEntry[];
   /** Fertiger Textblock für den Prompt. */
@@ -158,8 +134,7 @@ function woerter(text: string): string[] {
  * Termin-Eintrag auf, der "Ruhetag" sagt — auch in "Sonntag ist kein Ruhetag
  * mehr". Seit Abmachungen mit "Ruhetag" und "Doppel" in die Kategorie Termin
  * fallen (26.10.2026), stehen genau solche kurzen Saetze nebeneinander, und
- * der verworfene sagte etwas anderes als der behaltene. Als Suchwort fuer die
- * Frage bleiben die Kuerzel draussen: "so" und "do" waeren dort Rauschen.
+ * der verworfene sagte etwas anderes als der behaltene.
  */
 export function unterscheidendeWoerter(text: string): Set<string> {
   // Zahlen und "nie" seit dem 22.12.2026: "Am 26. und 27.12. findet kein Motocross statt"
@@ -169,10 +144,6 @@ export function unterscheidendeWoerter(text: string): Set<string> {
     .split(/[^a-z0-9]+/)
     .filter((w) => /^(mo|di|mi|do|fr|sa|so|mx|nie|\d{1,3})$/.test(w));
   return new Set([...woerter(text), ...kuerzel]);
-}
-
-function stichworte(frage: string): string[] {
-  return [...new Set(woerter(frage))];
 }
 
 /**
@@ -244,344 +215,71 @@ export function gehtVollstaendigAufIn(aelter: Set<string>, neuer: Set<string>): 
   return true;
 }
 
-/** Ein eingelesenes Dokument (PDF, Fremdplan, Phasenplan) statt einer Notiz — erkennbar an der Herkunft. */
-export function istDokumentEintrag(e: Pick<MemoryEntry, "source">): boolean {
-  return /^(pdf|plan|phaseplan):/.test(e.source ?? "");
-}
+/** Zeichen, die das Gedaechtnis in der Planung hoechstens belegt, und wie lang ein Eintrag darin sein darf. */
+export const PLANUNG = { budgetZeichen: 80_000, eintragZeichen: 2_000, dokumentZeichen: 12_000 } as const;
 
-function tageAlt(erstellt: Date, jetzt: number): number {
-  return Math.max(0, (jetzt - erstellt.getTime()) / 86_400_000);
-}
-
-/** YYYY-MM-DD fuer die Anzeige im Prompt. */
-function isoTag(d: Date): string {
-  return d.toISOString().slice(0, 10);
+/** Was zuerst hineinkommt, falls nicht alles Platz hat: das Aerztliche, dann Abmachungen, dann Gesundheit. */
+function rang(e: MemoryEntry, kategorie: MemoryKategorie, stand: GedaechtnisStand): number {
+  if (stand.urheber === "arzt") return 0;
+  if (kategorie === "termin" || (stand.sicher && stand.art === "abmachung") || istDaueraussage(e.content)) return 1;
+  if (kategorie === "gesundheit") return 2;
+  if (stand.sicher && stand.art === "ausruestung") return 3;
+  if (kategorie === "ernaehrung") return 4;
+  if (kategorie === "ziel") return 5;
+  // Ein nicht uebernommener Testwert ist eine offene Aufgabe, kein Hintergrundwissen.
+  return istGemerkt(e.source) || e.source === "manual" || e.source === "testwerte-vorschlag" ? 6 : 7;
 }
 
 /**
- * Wählt die Gedächtnis-Einträge aus, die für DIESE Anfrage zählen.
- * `frage` leer lassen für proaktive Nachrichten (dann zählen nur Wichtigkeit
- * und Aktualität).
+ * Das Gedaechtnis fuer die Planung. `memory` neueste zuerst, wie getMemoryEntries es liefert.
  *
- * `memory` wird neueste-zuerst erwartet (so liefert es der Tresor).
+ * Bis zum 26.10.2026 ging hier jeder Eintrag ungekuerzt hinein: bei mehreren hundert waere das ein
+ * Vielfaches des Planungskontexts geworden, und die Abmachung haette irgendwo in der Mitte
+ * gestanden. Bei einem gewoehnlichen Konto steht weiter alles da, auch Ueberholtes mit seiner
+ * Marke, denn in «Seit dem 26.07. Knieschmerzen» kann trotz vergangenem Datum ein Fakt stecken.
+ * Nur Ersetztes nicht: das hat einen Nachfolger.
  */
-export function selectRelevantMemory(
-  memory: MemoryEntry[],
-  frage = "",
-  opts: {
-    basisAnzahl?: number;
-    trefferAnzahl?: number;
-    maxZeichen?: number;
-    budgetZeichen?: number;
-    jetzt?: number;
-    /** Ab wann eine Aussage ueber einen Tag als ueberholt gilt. */
-    verfallTage?: number;
-    /**
-     * ALLE gueltigen Eintraege der harten Kategorien und alles bewusst
-     * Gemerkte (coach-memo, manual, arzt) sind Pflicht — nicht nur zwei je
-     * Kategorie. Fuer die grossen Fassungen (Chat bei voller Tiefe, Planung):
-     * bei mehreren hundert Eintraegen darf keine Abmachung hinter zwei
-     * neueren desselben Themas verschwinden. Gedeckelt ueber `pflichtBudget`,
-     * in der Rangfolge arzt > termin > gesundheit > ernaehrung > ziel >
-     * uebriges Gemerktes, je Rang das Neueste zuerst.
-     */
-    pflichtAlle?: boolean;
-    /** Zeichen, die die Pflichtmenge hoechstens belegt (Vorgabe: budgetZeichen). */
-    pflichtBudget?: number;
-    /**
-     * Bleibt Budget uebrig, gehen auch ueberholte Eintraege mit, die neuesten
-     * zuerst. Fuer die Planung: sie sah bisher ALLES, auch "Seit dem 26.07.
-     * Knieschmerzen" mit vergangenem Datum — das soll bei einem normalen Konto
-     * so bleiben und erst bei sehr vielen Eintraegen wegfallen.
-     */
-    abgelaufeneAuffuellen?: boolean;
-    /** Kuerzung fuer Dokumente (pdf:, plan:, phaseplan:) — ein Fremdplan braucht seinen Text. */
-    dokumentMaxZeichen?: number;
-    /**
-     * Dokumente erst NACH der Auswahl verlaengern, mit diesem Zuschlag aufs Budget.
-     *
-     * Ohne das Feld (Planung) zaehlt ein Dokument schon in der Auswahl mit
-     * `dokumentMaxZeichen`. Mit dem Feld (Chat) geht es dort mit `maxZeichen`
-     * hinein wie jeder Eintrag. Erst danach werden die ausgewaehlten
-     * Dokumente, das neueste zuerst, auf `dokumentMaxZeichen` verlaengert,
-     * solange Restbudget plus Zuschlag reicht. Was ohne lange Dokumente
-     * ausgewaehlt wuerde, bleibt damit genau so ausgewaehlt: ein langer
-     * Fremdplan verdraengt keine Abmachung. Passt die lange Fassung nicht
-     * mehr, bleibt die kurze: die Verlaengerung nimmt kein Dokument heraus.
-     */
-    dokumentZusatzZeichen?: number;
-    /**
-     * "werkzeug" (Chat): Etikett Kategorie, Hinweis auf manage_memory.
-     * "planung": Etikett Quelle (der Planer erkennt so ein Dokument), Hinweis
-     * ohne Werkzeug — die Planung kann keins aufrufen.
-     */
-    fassung?: "werkzeug" | "planung";
-  } = {},
-): MemorySelection {
-  const BASIS_ANZAHL = opts.basisAnzahl ?? 12;
-  const TREFFER_ANZAHL = opts.trefferAnzahl ?? 6;
-  const MAX_ZEICHEN = opts.maxZeichen ?? 500;
-  const BUDGET_ZEICHEN = opts.budgetZeichen ?? 2_500;
-  const DOKUMENT_MAX = opts.dokumentMaxZeichen ?? MAX_ZEICHEN;
-  const PFLICHT_BUDGET = opts.pflichtBudget ?? BUDGET_ZEICHEN;
-  const verfallTage = opts.verfallTage ?? VERFALL_TAGE;
-  // Auf den Tagesbeginn gerundet: die Auswahl darf sich innerhalb eines Tages
-  // nicht aendern, sonst kippt bei zwei fast gleichauf liegenden Eintraegen die
-  // Reihenfolge zwischen zwei Nachrichten — und mit ihr der Prompt-Cache.
-  const jetzt = opts.jetzt ?? Math.floor(Date.now() / 86_400_000) * 86_400_000;
-
+export function planungsGedaechtnis(memory: readonly MemoryEntry[], jetztRoh = Date.now()): MemorySelection {
+  // Auf den Tag gerundet, wie im Gespraech: die Auswahl kippt sonst zwischen zwei Aufrufen.
+  const jetzt = Math.floor(jetztRoh / 86_400_000) * 86_400_000;
   if (memory.length === 0) {
     return { eintraege: [], text: "Noch nichts hinterlegt.", ausgewaehlt: 0, gesamt: 0, entdoppelt: 0, abgelaufen: 0, zeichen: 0 };
   }
+  const alle = memory
+    .map((e, index) => ({ e, index, kategorie: kategorisiere(e.content), stand: standVon(e, jetzt), worte: unterscheidendeWoerter(e.content) }))
+    .filter((x) => !x.stand.ersetzt);
 
-  const worte = stichworte(frage);
-  const frageKategorie = frage.trim() ? kategorisiere(frage) : null;
-
-  // ── 1. Kategorisieren + Verfall pruefen ─────────────────────────────────
-  const aufbereitet = memory.map((e, index) => ({
-    e,
-    index,
-    kategorie: kategorisiere(e.content),
-    // Fuers Entdoppeln — mit Wochentags-Kuerzeln, siehe unterscheidendeWoerter.
-    unterscheidend: unterscheidendeWoerter(e.content),
-    wortmenge: new Set(woerter(e.content)),
-    // Aussagen ueber einen vergangenen Tag ("der Longrun findet am Sonntag
-    // 26.07. statt") sind keine Fakten mehr. Siehe lib/engines/episodisch.ts
-    // fuer den Anlass: die Morgennachricht sprach von Fussballmatches, die
-    // zwei Wochen zurueck lagen.
-    episodisch: pruefeEpisodisch(e.content, e.source, e.createdAt, jetzt, verfallTage),
-  }));
-
-  // ── 2. Entdoppeln (neuere gewinnt — memory ist neueste-zuerst) ───────────
-  const behalten: typeof aufbereitet = [];
-  let entdoppelt = 0;
-  for (const kandidat of aufbereitet) {
-    const doppelt = behalten.some(
-      (b) => b.kategorie === kandidat.kategorie && gehtVollstaendigAufIn(kandidat.unterscheidend, b.unterscheidend),
-    );
-    if (doppelt) entdoppelt++;
-    else behalten.push(kandidat);
+  // Zuerst das Gueltige: ein Ueberholter, der zufaellig dieselben Worte traegt, verdraengt keinen, der gilt.
+  const behalten: typeof alle = [];
+  for (const x of [...alle.filter((x) => !x.stand.abgelaufen), ...alle.filter((x) => x.stand.abgelaufen)]) {
+    if (!behalten.some((b) => b.kategorie === x.kategorie && gehtVollstaendigAufIn(x.worte, b.worte))) behalten.push(x);
   }
 
-  // ── 3. Bewerten ─────────────────────────────────────────────────────────
-  const bewertet = behalten.map((k) => {
-    // Aktualität als weiche Kurve über das echte Datum. Die alte Formel
-    // (20 minus Position) machte Eintrag 21 und Eintrag 500 ununterscheidbar.
-    const alter = tageAlt(k.e.createdAt, jetzt);
-    let punkte = 30 * Math.pow(0.5, alter / AKTUALITAET_HALBWERT_TAGE);
-
-    if (HARTE_KATEGORIEN.includes(k.kategorie)) punkte += 40;
-    // Vom Athleten selbst hinterlegt bzw. bewusst gemerkt wiegt schwerer als
-    // das, was nebenbei aus einem Gespräch mitgeschrieben wurde.
-    if (k.e.source === "manual" || istGemerkt(k.e.source)) punkte += 15;
-    // Eine bindende aerztliche Einschraenkung schlaegt jede andere Quelle.
-    // Sie steht ausserdem als eigener Block im Kontext (lib/coach.ts) — der
-    // Bonus hier sorgt nur dafuer, dass sie zusaetzlich in der Auswahl
-    // bleibt, falls der Block einmal nicht gerendert wird.
-    if (k.e.source === "arzt") punkte += 100;
-    // Ein nicht uebernommener Testwert ist eine offene Aufgabe fuer den
-    // Coach, kein Hintergrundwissen — er soll ihn sehen und nachfragen.
-    if (k.e.source === "testwerte-vorschlag") punkte += 20;
-
-    const treffer = worte.length > 0 ? worte.filter((w) => k.wortmenge.has(w)).length : 0;
-    if (worte.length > 0) {
-      punkte += treffer * 25;
-      if (frageKategorie && frageKategorie === k.kategorie) punkte += 20;
-    }
-
-    // ABGELAUFEN HEISST NICHT GELOESCHT, sondern "nur noch auf Nachfrage".
-    //
-    // Die Punkte fallen so weit, dass ein abgelaufener Eintrag hinter jedem
-    // gueltigen liegt — er kommt nur noch mit, wenn die Frage ihn direkt
-    // trifft (siehe die Schranke in der Auffuell-Schleife). Loeschen waere zu
-    // scharf: "Seit dem 26.07. hat er Knieschmerzen" enthaelt ein vergangenes
-    // Datum UND einen fortbestehenden Gesundheitsfakt; bei einer Frage zum
-    // Knie muss der Satz wieder auftauchen koennen.
-    if (k.episodisch.abgelaufen) punkte = punkte * 0.1 + treffer * 25;
-
-    return { ...k, punkte, treffer };
-  });
-
-  // Kuerzung je Eintrag; ein Dokument (eingelesenes PDF, Fremdplan) darf
-  // laenger bleiben, wenn der Aufrufer das will. Mit `dokumentZusatzZeichen`
-  // erst nach der Auswahl (Schritt 4d), bis dahin kurz wie jeder Eintrag.
-  const dokumentNachher = opts.dokumentZusatzZeichen !== undefined;
-  const dokumentLang = new Set<string>();
-  const kuerze = (e: MemoryEntry) => {
-    const max = istDokumentEintrag(e) && (!dokumentNachher || dokumentLang.has(e.id)) ? DOKUMENT_MAX : MAX_ZEICHEN;
-    return e.content.length > max ? `${e.content.slice(0, max)}…` : e.content;
+  const zeile = ({ e, stand }: (typeof alle)[number]) => {
+    const max = istDokumentEintrag(e) ? PLANUNG.dokumentZeichen : PLANUNG.eintragZeichen;
+    // Das Datum steht dabei: ohne es sah «der Longrun findet am Sonntag statt» von gestern genauso
+    // aus wie von vor drei Wochen.
+    return `- [${e.source}, ${e.createdAt.toISOString().slice(0, 10)}] ${e.content.length > max ? `${e.content.slice(0, max)}…` : e.content}${stand.abgelaufen ? ueberholtVermerk(e, stand) : ""}`;
   };
-
-  // Die fertige Zeile, so wie sie im Prompt steht — das Budget zaehlt sie
-  // MIT Etikett und Datum. Nur den Inhalt zu zaehlen, ueberzog das Budget bei
-  // hunderten Eintraegen um rund ein Zehntel (gut 20 Zeichen Etikett je Zeile).
-  const planung = opts.fassung === "planung";
-  // Ein UEBERHOLTER Eintrag kommt noch mit, wenn die Frage ihn trifft oder die Planung
-  // ihr Restbudget auffuellt — bisher ohne jedes Zeichen, dass er nicht mehr gilt. Das
-  // Modell las "naechste 8 Wochen 2:2" vom August dann wie einen gueltigen Stand
-  // (Audit Erich, F1). Die Marke gehoert zur Zeile, damit das Budget sie mitzaehlt.
-  const marke = new Map(
-    bewertet.filter((b) => b.episodisch.abgelaufen).map((b) => [b.e.id, ` [UEBERHOLT, gilt nicht mehr als Stand: ${b.episodisch.grund ?? "Zeit abgelaufen"}]`]),
-  );
-  // Was der MERK-LAUF aus dem Chat geholt hat und der Code pruefen koennte: im Gespraech
-  // verweist die Zeile auf die feste Regel, setzen kann sie nur der Coach (lib/engines/
-  // regelErkennung.ts). Bei manage_memory sagt es die Antwort des Werkzeugs, einmal genuegt.
-  if (!planung) {
-    for (const b of bewertet) {
-      if (marke.has(b.e.id) || !(b.e.source === MERK_SOURCE || b.e.source.startsWith("plan:Chat"))) continue;
-      const art = regelArt(b.e.content);
-      if (art === "festeRegeln") marke.set(b.e.id, " [eine Regel: steht sie nicht unter «Feste Regeln», setz sie mit update_athlete_settings festeRegeln]");
-      else if (art === "makroplan") marke.set(b.e.id, " [ein Makroplan: stehen die Wochen nicht im Wochenskelett, setz sie mit update_athlete_settings makroplan]");
-    }
-  }
-  const zeile = (e: MemoryEntry) => `- [${planung ? e.source : kategorisiere(e.content)}, ${isoTag(e.createdAt)}] ${kuerze(e)}${marke.get(e.id) ?? ""}`;
-  const laengeVon = (e: MemoryEntry) => zeile(e).length + 1;
-
-  // ── 4a. Pflichtmenge ────────────────────────────────────────────────────
-  const gewaehlt = new Set<string>();
-  if (opts.pflichtAlle) {
-    // Alles Gueltige der harten Kategorien und alles bewusst Gemerkte, in
-    // fester Rangfolge, bis das Pflicht-Budget voll ist. Abgelaufenes nie —
-    // dieselbe Garantie fuer FAKTEN wie in der knappen Fassung unten.
-    const rang = (b: (typeof bewertet)[number]) =>
-      b.e.source === "arzt"
-        ? 0
-        : b.kategorie === "termin" || istDaueraussage(b.e.content)
-          ? 1
-          : b.kategorie === "gesundheit"
-            ? 2
-            : b.kategorie === "ernaehrung"
-              ? 3
-              : b.kategorie === "ziel"
-                ? 4
-                : istGemerkt(b.e.source) || b.e.source === "manual"
-                  ? 5
-                  : 9;
-    let pflichtZeichen = 0;
-    for (const b of bewertet.filter((x) => !x.episodisch.abgelaufen && rang(x) < 9).sort((x, y) => rang(x) - rang(y) || x.index - y.index)) {
-      const laenge = laengeVon(b.e);
-      if (pflichtZeichen + laenge > PFLICHT_BUDGET) continue;
-      gewaehlt.add(b.e.id);
-      pflichtZeichen += laenge;
-    }
-  } else {
-    for (const kat of HARTE_KATEGORIEN) {
-      bewertet
-        // Abgelaufene sind hier ausdruecklich ausgeschlossen: die Pflichtmenge
-        // ist eine Garantie fuer FAKTEN. Genau ueber diesen Weg kam bisher
-        // "Der Longrun findet am Sonntag 26.07. statt" (Kategorie "termin") in
-        // jede einzelne Nachricht — 17 Tage nach dem Sonntag.
-        .filter((b) => b.kategorie === kat && !b.episodisch.abgelaufen)
-        .sort((a, b) => a.index - b.index) // neueste zuerst
-        .slice(0, PFLICHT_JE_KATEGORIE)
-        .forEach((b) => gewaehlt.add(b.e.id));
-    }
+  const platz = (x: (typeof alle)[number]) => (x.stand.abgelaufen ? 9 : rang(x.e, x.kategorie, x.stand));
+  const drin = new Map<string, string>();
+  let zeichen = 0;
+  for (const x of [...behalten].sort((a, b) => platz(a) - platz(b) || a.index - b.index)) {
+    const text = zeile(x);
+    if (zeichen + text.length + 1 > PLANUNG.budgetZeichen) continue;
+    drin.set(x.e.id, text);
+    zeichen += text.length + 1;
   }
 
-  // ── 4b. Rest nach Punkten auffüllen, bis Anzahl- ODER Zeichenbudget voll ─
-  const grenze = worte.length > 0 ? BASIS_ANZAHL + TREFFER_ANZAHL : BASIS_ANZAHL;
-
-  let zeichen = bewertet
-    .filter((b) => gewaehlt.has(b.e.id))
-    .reduce((s, b) => s + laengeVon(b.e), 0);
-
-  // ── SPIELRAUM FÜR STICHWORT-TREFFER ─────────────────────────────────────
-  //
-  // Ohne diesen Zuschlag war die Relevanz-Suche in der Praxis TOT. Gemessen an
-  // den echten Produktionswerten (200 Zeichen je Eintrag, 600 Zeichen Budget):
-  // die Pflichtmenge belegte allein 899 Zeichen — die Schleife unten kam also
-  // nie über die erste Prüfung hinaus, egal wonach der Athlet fragte. Damit
-  // lief auch der Block "Dazu passend aus dem Gedächtnis" (lib/coach.ts)
-  // dauerhaft leer, weil er die Differenz zweier identischer Auswahlen bildet.
-  //
-  // Das wiegt seit dem Verfall schwerer: Abgelaufenes kommt NUR noch über
-  // einen Stichwort-Treffer zurück. Ohne Spielraum wäre "wie war mein Longrun
-  // am 26.07.?" unbeantwortbar geworden.
-  //
-  // Bewusst eng und nur für echte Treffer: höchstens zwei zusätzliche
-  // Einträge, und nur, wenn überhaupt eine Frage vorliegt. Bei proaktiven
-  // Nachrichten ändert sich dadurch nichts.
-  const TREFFER_SPIELRAUM = worte.length > 0 ? 2 * MAX_ZEICHEN : 0;
-
-  // Ist die Pflichtmenge schon grösser als das Limit, bleibt sie trotzdem
-  // vollständig — sie ist der Kern, nicht der Rest. Die Schleife bricht dann
-  // beim ersten Durchlauf ab.
-  for (const b of [...bewertet].sort((x, y) => y.punkte - x.punkte || x.index - y.index)) {
-    if (gewaehlt.size >= grenze) break;
-    if (gewaehlt.has(b.e.id)) continue;
-    // Abgelaufenes kommt NUR mit, wenn die Frage es direkt trifft. Bei einer
-    // proaktiven Nachricht gibt es keine Frage — dort bleibt es also immer
-    // draussen, und genau das war der gemeldete Fall.
-    if (b.episodisch.abgelaufen && b.treffer === 0) continue;
-    const laenge = laengeVon(b.e);
-    // Den Spielraum darf nur nutzen, was die Frage wirklich trifft.
-    const grenzeHier = BUDGET_ZEICHEN + (b.treffer > 0 ? TREFFER_SPIELRAUM : 0);
-    if (zeichen + laenge > grenzeHier) continue; // zu gross — nächster passt vielleicht
-    gewaehlt.add(b.e.id);
-    zeichen += laenge;
-  }
-
-  // ── 4c. Restbudget mit Ueberholtem fuellen (nur auf Wunsch, Planung) ─────
-  if (opts.abgelaufeneAuffuellen) {
-    // Ohne die ERSETZTEN: aufgefuellt wird, weil in "Seit dem 26.07. Knieschmerzen" trotz
-    // vergangenem Datum ein Fakt stecken kann. Ein ersetzter Eintrag hat einen Nachfolger.
-    for (const b of bewertet.filter((x) => x.episodisch.abgelaufen && !x.episodisch.ersetzt && !gewaehlt.has(x.e.id)).sort((x, y) => x.index - y.index)) {
-      if (gewaehlt.size >= grenze) break;
-      const laenge = laengeVon(b.e);
-      if (zeichen + laenge > BUDGET_ZEICHEN) continue;
-      gewaehlt.add(b.e.id);
-      zeichen += laenge;
-    }
-  }
-
-  // ── 4d. Dokumente verlaengern (nur mit dokumentZusatzZeichen, Chat) ──────
-  //
-  // Im Chat kam ein eingelesener Fremdplan bis zum 20.12.2026 mit 900 Zeichen
-  // an, die Planung sah 12'000. Der Coach, der den Plan gerade uebernehmen
-  // sollte, las also nur den Anfang. Dieselbe Asymmetrie wie bei Erichs
-  // Doppeltagen (26.10.), diesmal bei Dokumenten.
-  if (dokumentNachher) {
-    const grenzeDokumente = BUDGET_ZEICHEN + (opts.dokumentZusatzZeichen ?? 0);
-    for (const b of bewertet.filter((x) => gewaehlt.has(x.e.id) && istDokumentEintrag(x.e)).sort((x, y) => x.index - y.index)) {
-      const kurz = laengeVon(b.e);
-      dokumentLang.add(b.e.id);
-      const lang = laengeVon(b.e);
-      if (zeichen - kurz + lang > grenzeDokumente) {
-        dokumentLang.delete(b.e.id);
-        continue;
-      }
-      zeichen += lang - kurz;
-    }
-  }
-
-  const ausgewaehlt = bewertet
-    .filter((b) => gewaehlt.has(b.e.id))
-    .sort((a, b) => a.index - b.index)
-    .map((b) => b.e);
-
-  // DATUM MIT AUSGEBEN — bis jetzt gingen die Eintraege nackt in den Prompt.
-  //
-  // Das Modell konnte damit nicht unterscheiden, ob "Der Longrun findet am
-  // Sonntag statt" gestern oder vor drei Wochen geschrieben wurde: beides sah
-  // aus wie ein gueltiger Fakt. Das Datum liegt vor (createdAt) und kostet
-  // rund 13 Zeichen pro Eintrag — der billigste Teil dieser ganzen Runde.
-  const text = ausgewaehlt.map(zeile).join("\n");
-
-  // Der Hinweis geht bei JEDER Nachricht mit — deshalb bewusst knapp.
-  const hinweis =
-    memory.length > ausgewaehlt.length
-      ? planung
-        ? `\n(${ausgewaehlt.length}/${memory.length} Eintraege — die uebrigen sind Wiederholungen, ueberholt oder passten nicht mehr ins Budget.)`
-        : `\n(${ausgewaehlt.length}/${memory.length} — Rest per manage_memory 'list'.)`
-      : "";
-
+  const eintraege = memory.filter((e) => drin.has(e.id));
+  const text = eintraege.map((e) => drin.get(e.id)).join("\n");
   return {
-    eintraege: ausgewaehlt,
-    text: text + hinweis,
-    ausgewaehlt: ausgewaehlt.length,
+    eintraege,
+    text: text + (eintraege.length < memory.length ? `\n(${eintraege.length}/${memory.length} Eintraege — die uebrigen sind Wiederholungen, ueberholt oder passten nicht mehr ins Budget.)` : ""),
+    ausgewaehlt: eintraege.length,
     gesamt: memory.length,
-    entdoppelt,
-    abgelaufen: bewertet.filter((b) => b.episodisch.abgelaufen).length,
+    entdoppelt: alle.length - behalten.length,
+    abgelaufen: alle.filter((x) => x.stand.abgelaufen).length,
     zeichen: text.length,
   };
 }

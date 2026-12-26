@@ -47,6 +47,7 @@ import { leseVerbrauch } from "./pricing";
 import { vornameOderNull } from "./vorname";
 import { shiftIsoDate } from "./time";
 import { antwortZuerst } from "./antwortZuerst";
+import { durchsVorliebenTor } from "./gespraechsStand";
 import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_LADEN } from "./proaktivVerlauf";
 
 /** Laenger wartet der Lauf nicht auf zwei Saetze — danach steht der feste Text. */
@@ -209,7 +210,7 @@ export async function pruefeGeburtstagsgruss(p: {
       console.error(`Geburtstagsgruss ${userId}: Modellaufruf fehlgeschlagen — fester Text:`, err);
       quelle = "fester Text (Modellaufruf fehlgeschlagen)";
     }
-    if (!text) text = grussRueckfall(vorname);
+    text = await durchsVorliebenTor(userId, text || grussRueckfall(vorname));
 
     // Erst in den Verlauf, dann zustellen: bei "nur Web-Chat" laeuft gar kein
     // Messenger, und der Chat soll wissen, worauf ein "Danke!" antwortet.

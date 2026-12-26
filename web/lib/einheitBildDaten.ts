@@ -47,7 +47,19 @@ function istKraft(typ: string): boolean {
   return t.includes("strength") || t.includes("kraft") || t.includes("gym") || t.includes("weight");
 }
 
-/** Die Sportart, wie sie im Bild steht: "Lauf", "Rad", "Kraft" … */
+/** Was die Uhr ausser Lauf, Rad, Schwimmen und Kraft kennt. */
+const WEITERE: readonly [RegExp, string][] = [
+  [/motocross/, "Motocross"],
+  [/rowing/, "Rudern"],
+  [/hiking/, "Wandern"],
+  [/walking/, "Gehen"],
+  [/soccer/, "Fussball"],
+  [/mobility/, "Mobility"],
+  [/yoga/, "Yoga"],
+  [/ski/, "Ski"],
+];
+
+/** Die Sportart, wie er sie im Bild und in der Einheiten-Karte liest: "Lauf", "Rad", "Kraft" …, nie die Kennung der Uhr. */
 export function sportName(typ: string): string {
   const t = typ.toLowerCase();
   const bucket = classifySport(typ);
@@ -57,7 +69,8 @@ export function sportName(typ: string): string {
   if (istKraft(typ)) return "Kraft";
   // Strava und die manuelle Erfassung schreiben deutsch ("Fussball",
   // "Hyrox") — das kann so stehen. Garmins Kennungen ("indoor_rowing") nicht.
-  return /^[A-ZÄÖÜ][a-zäöü]+$/.test(typ.trim()) ? typ.trim() : "Training";
+  if (/^[A-ZÄÖÜ][a-zäöü]+$/.test(typ.trim())) return typ.trim();
+  return WEITERE.find(([muster]) => muster.test(t))?.[1] ?? "Training";
 }
 
 /**

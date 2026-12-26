@@ -5,7 +5,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { aehnlicheEintraege, merkAnfrage, pruefeMerkAntwort, MERK_SCHEMA } from "../lib/engines/merkPruefung.ts";
 import { giltBis, pruefeEpisodisch, ersetztVermerk } from "../lib/engines/episodisch.ts";
-import { selectRelevantMemory } from "../lib/engines/memory.ts";
+import { gespraechsGedaechtnis, passendesGedaechtnis } from "../lib/engines/gedaechtnisGespraech.ts";
+import { planungsGedaechtnis } from "../lib/engines/memory.ts";
 import { regelArt, schonAlsRegel, stehtAlsRegel, stehtImMakroplan } from "../lib/engines/regelErkennung.ts";
 import { chatAuftrag, CHAT_AUFTRAG_MAX } from "../lib/chatAuftrag.ts";
 
@@ -62,6 +63,26 @@ test("ein «Passt» zaehlt nur mit dem Zitat des Coachs direkt davor", () => {
   assert.equal(ohne.neu.length, 0);
   const danach = pruefe(kontext(nachrichten), [roh("Jeden Dienstag eine Schwelle", "Passt", { coach_zitat: "planen wir jeden Dienstag eine Schwelle" })]);
   assert.equal(danach.neu.length, 0, "was der Coach erst danach sagt, hat er nicht bestaetigt");
+});
+
+test("wer es gesagt hat, und ein Thema nur, solange dazu nichts anderes gilt", () => {
+  // Zugestimmt hat er dem Vorschlag des Coachs: «das hast du selbst so festgelegt» waere falsch.
+  const vorschlag = kontext([["assistant", "Ich würde die Unterarm-Isolation streichen. Einverstanden?", "22T13:31"], ["user", "Passt", "22T13:32"]]);
+  assert.equal(pruefe(vorschlag, [roh("Keine Unterarm-Isolation mehr", "Passt", { coach_zitat: "die Unterarm-Isolation streichen" })]).neu[0].urheber, "coach");
+
+  const satz = "Freitag will ich neu schwimmen";
+  const thema = "Ruhetag Freitag";
+  const mit = (eintraege, x = {}) => pruefe(kontext([["user", satz, "22T13:00"]], eintraege), [roh("Freitag neu Schwimmen", satz, { thema, ...x })]).neu[0];
+  assert.deepEqual([mit([]).urheber, mit([]).thema], ["athlet", thema]);
+  // Nennt das Modell keinen Widerspruch, gelten beide, und das Thema bleibt beim aelteren.
+  const alt = { ...eintrag("Freitag ist Ruhetag"), thema: "ruhetag freitag" };
+  assert.deepEqual([mit([alt]).thema, mit([alt]).ueberholt], [null, []]);
+  const abgeloest = mit([alt], { ueberholt: [{ eintrag: "E1", stueck: "Freitag ist Ruhetag", widerspruch: "ja" }] });
+  assert.deepEqual([abgeloest.thema, abgeloest.ueberholt], [thema, [alt.id]]);
+  // Auch zwei neue aus demselben Lauf tragen es nicht beide.
+  const spaeter = "Am Freitag geht nur der Abend";
+  const zwei = pruefe(kontext([["user", satz, "22T13:00"], ["user", spaeter, "22T13:05"]]), [roh("Freitag neu Schwimmen", satz, { thema }), roh("Freitag nur am Abend", spaeter, { thema })]);
+  assert.deepEqual(zwei.neu.map((n) => n.thema), [thema, null], JSON.stringify(zwei.verworfen));
 });
 
 test("eine erfundene Zahl kommt nicht hinein, die Aussage bleibt im Wortlaut", () => {
@@ -243,18 +264,24 @@ test("die Anfrage markiert nur neue Nachrichten des Athleten und nummeriert Erse
 // ── Verfall, Auswahl, Regeln ────────────────────────────────────────────────
 
 const JETZT = Date.parse("2026-12-22T12:00:00Z");
-const auswahl = (memory, frage = "", extra = {}) => selectRelevantMemory(memory, frage, { jetzt: JETZT, pflichtAlle: true, pflichtBudget: 8000, budgetZeichen: 8000, basisAnzahl: 50, ...extra });
+const chat = (memory) => gespraechsGedaechtnis(memory, JETZT);
+const planung = (memory) => planungsGedaechtnis(memory, JETZT);
 
 test("ein ersetzter Eintrag ist ueberholt, auch als Dauerregel, und faellt aus jeder Auswahl", () => {
   const alt = eintrag(`${ersetztVermerk("2026-12-22")}Dauerhaft: Motocross nur am Wochenende`);
   const e = pruefeEpisodisch(alt.content, alt.source, alt.createdAt, JETZT);
   assert.equal(e.abgelaufen, true);
   assert.equal(e.ersetzt, true);
-  assert.equal(auswahl([alt]).ausgewaehlt, 0);
-  assert.equal(auswahl([alt], "", { abgelaufeneAuffuellen: true, fassung: "planung" }).ausgewaehlt, 0, "auch die Planung fuellt nicht damit auf");
-  assert.match(auswahl([alt], "Was galt für Motocross am Wochenende?").text, /UEBERHOLT, gilt nicht mehr als Stand: am 22\.12\.2026 durch einen neueren Eintrag ersetzt/);
+  // Auch nicht auf eine Frage hin (S-24): bis Dezember 2026 kam er dann mit einer Marke zurueck.
+  const frage = "Was galt für Motocross am Wochenende?";
   const ohne = eintrag("Dauerhaft: Motocross nur am Wochenende");
-  assert.equal(auswahl([ohne]).ausgewaehlt, 1);
+  for (const weg of [alt, { ...ohne, ersetztAm: "2026-12-22" }]) {
+    assert.equal(chat([weg]).ausgewaehlt, 0);
+    assert.equal(planung([weg]).ausgewaehlt, 0, "auch die Planung fuellt nicht damit auf");
+    assert.equal(passendesGedaechtnis([weg], frage, JETZT), "");
+  }
+  assert.equal(chat([ohne]).ausgewaehlt, 1);
+  assert.equal(planung([ohne]).ausgewaehlt, 1);
 });
 
 test("«Gilt bis» entscheidet in beide Richtungen, der letzte Tag gilt noch", () => {
@@ -268,20 +295,20 @@ test("«Gilt bis» entscheidet in beide Richtungen, der letzte Tag gilt noch", (
 test("aus dem Chat Gemerktes ist Pflicht wie ein Coach-Memo und verfaellt nicht ueber sein Datum", () => {
   const viele = Array.from({ length: 60 }, (_, i) => eintrag(`Einstellungsänderung Nummer ${i}: Umfang ${i} neu gesetzt`, "chat", "2026-12-21"));
   const g = eintrag("Nach Motocross 20 Minuten locker ausfahren. Abgemacht am 01.12.2026", "aus-chat", "2026-12-01");
-  assert.match(auswahl([...viele, g], "", { basisAnzahl: 5 }).text, /20 Minuten locker ausfahren/);
+  for (const waehle of [chat, planung]) assert.match(waehle([...viele, g]).text, /20 Minuten locker ausfahren/);
 });
 
 test("die Ausnahme mit Datum verschwindet nicht hinter der Regel, von der sie abweicht", () => {
   const regel = eintrag("Motocross findet am Wochenende statt, kein Motocross unter der Woche", "coach-memo", "2026-12-22");
   const ausnahme = eintrag("Am 26. und 27.12.2026 findet kein Motocross statt. Gilt bis 27.12.2026.", "aus-chat", "2026-12-21");
-  assert.match(auswahl([regel, ausnahme]).text, /26\. und 27\.12/);
+  for (const waehle of [chat, planung]) assert.match(waehle([regel, ausnahme]).text, /26\. und 27\.12/);
 });
 
 test("ein regelartiger Satz verweist im Chat auf die feste Regel, in der Planung nicht", () => {
   const e = eintrag("Nach Motocross kein Krafttraining am selben Tag", "aus-chat", "2026-12-21");
-  assert.match(auswahl([e]).text, /festeRegeln/);
-  assert.doesNotMatch(auswahl([e], "", { fassung: "planung" }).text, /festeRegeln/);
-  assert.doesNotMatch(auswahl([eintrag("Verträgt keine Gels mit Koffein", "aus-chat", "2026-12-21")]).text, /festeRegeln/);
+  assert.match(chat([e]).text, /festeRegeln/);
+  assert.doesNotMatch(planung([e]).text, /festeRegeln/);
+  assert.doesNotMatch(chat([eintrag("Verträgt keine Gels mit Koffein", "aus-chat", "2026-12-21")]).text, /festeRegeln/);
 });
 
 test("regelArt erkennt Regeln und Makroplaene und laesst Fakten in Ruhe", () => {

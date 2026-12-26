@@ -75,3 +75,6 @@ export function tageszeitWort(std: number): string {
   if (std < 18) return "nachmittags";
   return "abends";
 }
+
+/** Ein Satz mit rohen Daten («ab 2026-12-28»), wie ihn der Athlet liest: «ab 28.12.». */
+export const mitKurzenDaten = (text: string): string => text.replace(/\b\d{4}-(\d{2})-(\d{2})\b/g, "$2.$1.");

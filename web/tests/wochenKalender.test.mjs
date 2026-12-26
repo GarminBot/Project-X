@@ -129,7 +129,7 @@ test("Ueberlastungs-Block: ein echter Sprung kommt aus den Einheiten, mit seinen
   const montage = Array.from({ length: 12 }, (_, i) => new Date(Date.parse("2026-10-26T00:00:00Z") - i * 7 * 86_400_000).toISOString().slice(0, 10)).reverse();
   const vorher = montage.flatMap(woche).map((a) => ({ ...a, avgHr: 165 }));
   const jetzt = ["2026-11-02", "2026-11-03", "2026-11-04"].map((date) => ({ date, type: "Lauf", title: "Lauf", durationMin: 80, avgHr: 165, distanceKm: 10, rpe: null }));
-  const v = urteileUeberlastung({ activities: [...vorher, ...jetzt], healthDays: [], performanceSettings: { lthrRun: 170 }, today: "2026-11-04", sex: null });
+  const v = urteileUeberlastung({ activities: [...vorher, ...jetzt], healthDays: [], performanceSettings: { lthrRun: 170 }, today: "2026-11-04", sex: null, geplant: [] });
   const vol = v.signals.find((s) => s.key === "volume");
   assert.equal(vol.active, true, vol.detail);
   assert.match(vol.detail, /^Woche Mo 02\.11\. bis heute \+33 % gegen die ganze Vorwoche \(Mo 26\.10\.–So 01\.11\.\)/);
@@ -164,6 +164,7 @@ test("Ueberlastungs-Block: der Wochensprung nennt seine Wochen, Erich hat am Sam
     performanceSettings: null,
     today: "2026-11-07",
     sex: null,
+    geplant: [],
   });
   const vol = v.signals.find((s) => s.key === "volume");
   assert.equal(vol.active, false, vol.detail);

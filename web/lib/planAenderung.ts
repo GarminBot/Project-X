@@ -25,13 +25,15 @@ import type { SkelettEintrag, TrainingSkeleton, Wochentag } from "@/db/schema";
 import { arbeitMinFuer, reizArtDesTyps } from "./reiz";
 import { istSessionTyp, sessionTypAusText, type SessionTyp } from "./gating";
 import type { AenderungsQuelle, Stufe } from "./aenderungsQuelle";
-import type { Befund, PruefbarerTag } from "./planSanity";
+import type { Befund, PruefbarerTag, pruefePlan } from "./planSanity";
 import { aufgeloest, nurWorte, platzFuerVerschiebung, steht, tauschZiele, uhrzeitAmPlatz } from "./planTausch";
 import { mergeSkelett, mitAusfall, rolleAusSessionTyp } from "./skeleton";
 import { STARTWERTE } from "./startwerte";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
 
+/** Ohne Vergleich mit der Historie: diese Befunde sind Hinweise und halten nichts auf (istVerstoss). */
+export const OHNE_HISTORIE = { einheiten: 0, gruppen: [] } as unknown as Parameters<typeof pruefePlan>[1];
 
 export const STUFEN_NAME: Record<Stufe, string> = {
   1: "Sicherheit",
@@ -276,7 +278,7 @@ export const beruehrteTage = (ops: readonly PlanOperation[]): Set<string> =>
   new Set(ops.flatMap((o) => (o.action === "mark" ? [] : [o.date?.trim(), MIT_ZIELTAG.has(o.action ?? "") ? o.toDate?.trim() : undefined])).filter((d): d is string => !!d));
 
 const tageDesBefunds = (b: Befund): string[] =>
-  [b.datum, b.abstand?.vor, b.abstand?.nach, b.kraftAbstand?.datum, b.kraftAbstand?.reizDatum, b.vortag].filter((d): d is string => !!d);
+  [b.datum, b.abstand?.vor, b.abstand?.nach, b.kraftAbstand?.datum, b.kraftAbstand?.reizDatum, b.vortag, ...(b.folge?.tage ?? [])].filter((d): d is string => !!d);
 
 /**
  * Derselbe Befund vorher und nachher. Wo er sagt, was er meint (Woche, Paar, Abmachung), zaehlt das;
@@ -292,6 +294,7 @@ const kennung = (b: Befund): string => {
     b.rennserie ?? "",
     b.abstand ? `${b.abstand.vor}>${b.abstand.nach}` : "",
     b.kraftAbstand ? `${b.kraftAbstand.art}>${b.kraftAbstand.reizDatum ?? ""}` : "",
+    b.vorgabe ? `${b.vorgabe.was}>${b.vorgabe.zuViel ? "viel" : "wenig"}` : "",
   ].join("|");
   const text = /[^|]/.test(struktur) ? "" : b.text.replace(/["«„“][^"»“”]*["»“”]/g, "").replace(/\d+/g, "#").replace(/(?<![A-Za-zÄÖÜäöü])(?:Mo|Di|Mi|Do|Fr|Sa|So)(?![A-Za-zÄÖÜäöü])/g, "");
   return [b.art, b.woche ?? b.datum ?? "", struktur, text].join("|");
@@ -314,7 +317,7 @@ export function neueVerstoesse(a: {
   beruehrt: ReadonlySet<string>;
   heute: string;
 }): Befund[] {
-  const bekannt = new Set(a.vorher.map(kennung));
+  const bekannt = new Map(a.vorher.map((b) => [kennung(b), b]));
   const wochen = new Set([...a.beruehrt].map(wochenMontag));
   const tageVorher = new Set(a.zeilenVorher.map((z) => z.date));
   const ausgeplant = (montag: string) => [0, 1, 2, 3, 4, 5, 6].map((i) => shiftIsoDate(montag, i)).every((d) => d < a.heute || tageVorher.has(d));
@@ -329,6 +332,15 @@ export function neueVerstoesse(a: {
       if (b.art === "kraft") return kraftIn(a.zeilenNachher, montag) < kraftIn(a.zeilenVorher, montag);
       return b.wochenregel === "qualitaet" && harteIn(a.zeilenNachher, montag) < harteIn(a.zeilenVorher, montag);
     }
+    // Der Makroplan (lib/makroplan.ts): zu wenig verschuldet nur, wer eine ausgeplante Woche aendert,
+    // und neu ist es, wenn die Woche weiter weg vom Vorgegebenen liegt als vorher.
+    if (b.vorgabe) {
+      if (montag == null || !wochen.has(montag) || (!b.vorgabe.zuViel && !ausgeplant(montag))) return false;
+      const alt = bekannt.get(kennung(b))?.vorgabe;
+      return alt == null || Math.abs(b.vorgabe.ist - b.vorgabe.soll) > Math.abs(alt.ist - alt.soll);
+    }
+    // Eine Reihe von Fahrtagen, die es so oder laenger schon gab, ist nicht neu (auch nicht, wenn sie kuerzer wird).
+    if (b.folge) return tage.some((d) => a.beruehrt.has(d)) && !a.vorher.some((v) => v.folge != null && b.folge!.tage.every((d) => v.folge!.tage.includes(d)));
     // «Fester Termin fehlt»: nur an einem Tag, den die Aenderung anfasst. Ein einzelner Tag weit
     // voraus verlaengert das Planfenster, und jeder leere Tag dazwischen saehe wie eine Luecke aus.
     if (b.art === "struktur" && b.stufe === "fehler" && !b.vereinbarung) return tage.some((d) => a.beruehrt.has(d)) && !bekannt.has(kennung(b));
@@ -336,7 +348,11 @@ export function neueVerstoesse(a: {
     if (!bekannt.has(kennung(b))) return true;
     if (montag == null) return false;
     // Eine Woche, die schon ueber der Grenze lag: ein paar Minuten mehr sind keine neue Entscheidung.
-    if (b.art === "umfang") return minutenIn(a.zeilenNachher, montag) - minutenIn(a.zeilenVorher, montag) >= STARTWERTE.planAenderung.mehrMinutenAb;
+    // Bei EINER Sportart (lib/lastJeSportart.ts) zaehlen nur ihre Minuten, die der Befund mitbringt.
+    if (b.art === "umfang") {
+      const mehr = b.sport ? (b.minuten ?? 0) - (bekannt.get(kennung(b))?.minuten ?? 0) : minutenIn(a.zeilenNachher, montag) - minutenIn(a.zeilenVorher, montag);
+      return mehr >= STARTWERTE.planAenderung.mehrMinutenAb;
+    }
     return b.art === "intensitaet" && !b.abstand && harteIn(a.zeilenNachher, montag) > harteIn(a.zeilenVorher, montag);
   });
 }
@@ -361,16 +377,19 @@ export type Entscheid = {
  *   - Was das Modell falsch geschrieben hat (Testvorgabe, Zielwert, Arbeitszeit), richtet das Modell.
  *     Nennt der Athlet selbst eine Zahl, ist es seine Vorgabe.
  *   - Streicht er etwas, gilt das ohne Rueckfrage: Stufe 2 steht ueber Mindestreiz und Last. Eine
- *     Abmachung (2), die dabei bricht, wird erst gefragt.
+ *     Abmachung (2), die dabei bricht, wird erst gefragt. Seine eigenen Wochenzahlen nicht: wer sie
+ *     gesetzt hat und jetzt absagt, hat entschieden.
+ *   - Der Plan seines Trainers (lib/makroplan.ts) weicht erst, wenn einmal gefragt ist, ob es mit ihm
+ *     abgesprochen ist (`trainerGeklaert`, lib/planVorgabe.ts). Danach gilt sein Wunsch.
  *   - Alles andere: zuerst die Rueckfrage mit den Werten, danach auf seinen belegten Wunsch.
  */
-export function entscheide(neu: readonly Befund[], ops: readonly PlanOperation[], belegt: (op: PlanOperation) => boolean): Entscheid {
+export function entscheide(neu: readonly Befund[], ops: readonly PlanOperation[], belegt: (op: PlanOperation) => boolean, trainerGeklaert = true): Entscheid {
   const sperrt: Befund[] = [];
   const genannt: Befund[] = [];
   for (const b of neu) {
     const stufe = stufeDesBefunds(b);
     const tage = new Set(tageDesBefunds(b));
-    const wochenweit = b.woche != null || b.art === "umfang" || ![...tage].some((d) => beruehrteTage(ops).has(d));
+    const wochenweit = b.woche != null || b.vorgabe != null || b.art === "umfang" || ![...tage].some((d) => beruehrteTage(ops).has(d));
     const montag = b.woche ?? (b.datum ? wochenMontag(b.datum) : null);
     const beteiligt = ops.filter((op) => {
       const seine = [...beruehrteTage([op])];
@@ -381,8 +400,9 @@ export function entscheide(neu: readonly Befund[], ops: readonly PlanOperation[]
     let gilt = false;
     if (stufe === 1) gilt = false;
     else if (INHALT.has(b.art)) gilt = wunsch != null && /\d/.test(wunsch.aufWunsch ?? "");
+    else if (b.vorgabe?.von === "trainer") gilt = wunsch != null && trainerGeklaert;
     else if (wunsch) gilt = true;
-    else if (vomAthleten && stufe >= 3) gilt = beteiligt.every((op) => op.action === "clear");
+    else if (vomAthleten && (stufe >= 3 || b.vorgabe)) gilt = beteiligt.every((op) => op.action === "clear");
     (gilt ? genannt : sperrt).push(b);
   }
   return { sperrt, genannt };
@@ -497,12 +517,14 @@ const nachpruefungVon = (b: Befund): keyof SchonGenannt | null =>
  * schon, steht er hier nicht noch einmal — schweigt sie (eine ausdruecklich abgemachte Einheit gilt
  * dort als Ausnahme vom Skelett), steht er hier: nie still.
  */
-export function genanntText(genannt: readonly Befund[], schon: SchonGenannt = {}): string {
+export function genanntText(genannt: readonly Befund[], schon: SchonGenannt = {}, vermerkt = false): string {
   const rest = genannt.filter((b) => {
     const wo = nachpruefungVon(b);
     return wo == null || !schon[wo];
   });
-  return rest.length > 0 ? `Gespeichert, weil er es so will. Nenn ihm in dieser Antwort einmal, was es kostet:\n${zeilenText(rest)}` : "";
+  // Auch allein: brach nur eine feste Regel seines Trainers, nennt sie die Pruefung je Operation, nicht `genannt`.
+  const satz = vermerkt ? "Die Abweichung vom vorgegebenen Plan ist vermerkt und steht unter «Plan» bei der festen Struktur. Sag ihm das in einem Satz." : "";
+  return [rest.length > 0 ? `Gespeichert, weil er es so will. Nenn ihm in dieser Antwort einmal, was es kostet:\n${zeilenText(rest)}` : "", satz].filter(Boolean).join("\n");
 }
 
 /** Das Ergebnis des Werkzeugs, wenn nichts geschrieben wurde. Beginnt mit «Nichts geändert»: daran erkennt das Nachfassen eine Ablehnung. */
@@ -512,8 +534,12 @@ export function ablehnungsText(e: Entscheid, vorschlaege: readonly string[], ung
   if (eigene.length === e.sperrt.length) return `${kopf}\nDas ist deine Formulierung, nicht sein Wunsch: schreib die Einheit in DIESER Antwort richtig und ruf das Werkzeug noch einmal auf.`;
   if (ungefragt) return `${kopf}\nDu änderst hier von dir aus. Lass den Plan stehen, erwähne nichts als geändert. Ist es dir wichtig, nenn ihm den Konflikt mit diesen Werten und frag ihn.`;
   const v = vorschlaege.length > 0 ? `\nDurchgerechnet und möglich:\n${vorschlaege.map((t, i) => `${i === 0 ? "A" : "B"}) ${t}`).join("\n")}` : "";
+  const trainer = e.sperrt.some((b) => b.vorgabe?.von === "trainer") ? ` ${TRAINER_FRAGE}` : "";
   return (
-    `${kopf}${v}\nNenn ihm den Konflikt mit diesen Werten${vorschlaege.length > 0 ? " und biete ihm genau das an" : " und biete höchstens zwei Varianten an"}. Speichere erst, was er wählt. ` +
+    `${kopf}${v}\nNenn ihm den Konflikt mit diesen Werten${vorschlaege.length > 0 ? " und biete ihm genau das an" : " und biete höchstens zwei Varianten an"}. Speichere erst, was er wählt.${trainer} ` +
     "Will er es danach ausdrücklich trotzdem, ruf das Werkzeug noch einmal mit aufWunsch auf (seine Worte, wörtlich)."
   );
 }
+
+/** Der eine Satz, bevor etwas gegen den Plan seines Trainers in den Plan kommt (R-120 und R-127). */
+export const TRAINER_FRAGE = "Die Woche gibt sein Trainer vor: frag ihn EINMAL «Ist das mit dem Trainer abgesprochen?». Bleibt er dabei, führst du es aus, ohne noch einmal zu fragen.";

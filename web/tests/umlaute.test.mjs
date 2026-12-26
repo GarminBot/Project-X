@@ -103,6 +103,8 @@ test("im Satz: Satzzeichen, Zahlen, Zeilen und Bindestriche bleiben, ein zweiter
     ["Uebungen fuer die Hüfte, danach locker ueber Gelaende", "Übungen für die Hüfte, danach locker über Gelände"],
     ["Zuerst 10 Min Dauerlauf, Trittfrequenz frei, Fueling: neue Gels testen", "Zuerst 10 Min Dauerlauf, Trittfrequenz frei, Fueling: neue Gels testen"],
     ["Long Run Moeriken, gleichmaessig", "Long Run Moeriken, gleichmässig"],
+    ["3 Einschuebe à 20 s, Trizepsdruecken, Klimmzuege im Tuerrahmen", "3 Einschübe à 20 s, Trizepsdrücken, Klimmzüge im Türrahmen"],
+    ["Goenn dir danach eine Tasse Bruehe, Saft nur verduennt: Kraempfe sind nicht gefaehrlich", "Gönn dir danach eine Tasse Brühe, Saft nur verdünnt: Krämpfe sind nicht gefährlich"],
     ["", ""],
   ];
   for (const [alt, neu] of faelle) {
@@ -231,6 +233,12 @@ test("Protokoll und Meldung: nur eine andere Schreibweise ist keine Planaenderun
   // Der Eintrag stammt von gestern, die Zeile traegt ihren Umlaut seit heute.
   const eintrag = { id: "1", grund: "Weniger Kraft.", art: "geaendert", datum: "2026-12-30", slot: "ganztags", vorher: z({}), nachher: z({ durationMin: 30 }) };
   assert.match(planMeldungText([eintrag], [{ date: "2026-12-30", title: "Kraft Hüfte", durationMin: 30 }], "2026-12-29") ?? "", /dauert neu 30 statt 45/);
+  // Zweimal verschoben ist eine Verschiebung, auch wenn das eine Protokoll den Umlaut hat und das andere nicht.
+  const wieder = [["2026-12-30", "2026-12-31", "Zu nah am Lauf."], ["2026-12-31", "2027-01-01", "Die Beine sind müde."]].map(([von, date, grund]) => ({
+    ...eintrag, grund, art: "verschoben", vorher: z({ date: von }), nachher: z({ ...neu, date }),
+  }));
+  const text = planMeldungText(wieder, [{ date: "2027-01-01", title: "Kraft Hüfte", durationMin: 45 }], "2026-12-29") ?? "";
+  assert.match(text, /\n- Fr 01\.01\.: «Kraft Hüfte» vom Mi 30\.12\. hierhin verschoben\. Zu nah am Lauf\. Die Beine sind müde\.\n\nPasst/);
 });
 
 test("Termine: Club, Partner und fester Termin werden im Plan erkannt, egal welche Seite Umlaute hat", () => {

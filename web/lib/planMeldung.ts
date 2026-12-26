@@ -13,6 +13,7 @@ import { falte } from "./falte";
 import type { ProtokollInhalt } from "./planProtokoll";
 import { STARTWERTE } from "./startwerte";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
+import { mitKurzenDaten } from "./zeitformat";
 
 export type MeldeEintrag = {
   id: string;
@@ -35,7 +36,7 @@ const name = (z: ProtokollInhalt, mitDauer: boolean) => `«${z.title.replace(/«
 /** Der Satz zu einem Tag; null, wenn der Athlet keinen Unterschied sieht. */
 export function aenderungInWorten(vorher: ProtokollInhalt | null, nachher: ProtokollInhalt | null): string | null {
   if (vorher == null || (istRuhe(vorher) && istRuhe(nachher))) return null;
-  if (nachher && nachher.date !== vorher.date) return `${tag(nachher.date)}: ${name(vorher, false)} vom ${tag(vorher.date)} hierhin verschoben`;
+  if (nachher && nachher.date !== vorher.date) return `${tag(nachher.date)}: ${name(gleicherTitel(nachher, vorher) ? nachher : vorher, false)} vom ${tag(vorher.date)} hierhin verschoben`;
   if (istRuhe(nachher)) return `${tag(vorher.date)}: ${name(vorher, false)} fällt weg`;
   if (istRuhe(vorher)) return `${tag(vorher.date)}: ${name(nachher!, true)} statt Ruhetag`;
   // Der Ersatz der Beschwerden-Sperre nennt die alte Einheit schon im Titel: einmal reicht.
@@ -66,7 +67,9 @@ export function planMeldungText(eintraege: readonly MeldeEintrag[], plan: readon
   for (const e of eintraege) {
     const wo = e.vorher ?? e.nachher;
     if (!wo) continue;
-    const k = ketten.find((x) => x.nachher && e.vorher && x.nachher.date === e.vorher.date && x.nachher.slot === e.vorher.slot);
+    // Am selben Platz UND dieselbe Einheit: bei einem Tausch steht dort eben noch die andere, und aus
+    // zwei Verschiebungen wuerde eine falsche («Lauf» statt «Intervalle» am selben Tag).
+    const k = ketten.find((x) => x.nachher && e.vorher && x.nachher.date === e.vorher.date && x.nachher.slot === e.vorher.slot && gleicherTitel(x.nachher, e.vorher));
     if (k) {
       k.nachher = e.nachher;
       if (!k.gruende.includes(e.grund)) k.gruende.push(e.grund);
@@ -97,12 +100,13 @@ export function planMeldungText(eintraege: readonly MeldeEintrag[], plan: readon
     schon.set(grund, z.am);
     return `. ${grund}`;
   };
-  return [
+  // Eine feste Regel als Grund nennt ihre Daten roh («bis 2027-01-31»).
+  return mitKurzenDaten([
     `**Dein Plan hat sich geändert.**${einer ? ` ${gruende[0]}` : ""}`,
     "",
     ...zeigen.map((z) => `- ${z.text}${warum(z)}`),
     ...(rest > 0 ? [`- und ${rest} weitere ${rest === 1 ? "Änderung" : "Änderungen"} unter «Plan»`] : []),
     "",
     "Passt dir etwas davon nicht, schreib mir.",
-  ].join("\n");
+  ].join("\n"));
 }

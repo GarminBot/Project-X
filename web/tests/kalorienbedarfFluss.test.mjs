@@ -121,6 +121,10 @@ test("Longrun von Garmin und Polar, Abendtraining im Plan: der Bedarf zaehlt jed
     assert.equal((text.match(/Longrun Zone 1-2|Morning Run/g) ?? []).length, 1, text);
     assert.match(text, /Laut Plan heute noch offen: Fussballtraining — 90 Min mit dem Team\./);
     assert.doesNotMatch(text, /Longrun Z1-2/, "der erledigte Longrun steht nicht noch einmal als geplant da");
+    // Dieselbe Zeile steht auf /ernaehrung: die Sportart als Wort, nicht «running».
+    assert.match(text, /\((?:Lauf|Traillauf), [\d.]+ km, /, text);
+    const drinnen = await describeTrainingToday(id, { heute, profile: {}, plan: [], training: { erledigt: [{ id: "x", title: "Abendrunde", type: "virtual_ride", distanceKm: 38.9, durationMin: 75, avgHr: 98 }], offen: [] } });
+    assert.match(drinnen.text, /^Heute bereits absolviert: Abendrunde \(Rad drinnen, 38\.9 km, 75 Min, Ø Puls 98\)\./);
   });
 
   await t.test("das Modell nennt 5'200 kcal — gespeichert und angezeigt wird der gerechnete Bedarf", async () => {

@@ -1142,7 +1142,7 @@ test("planRefreshNeed: eine neue Beschwerde ist ein Ausloeser, eine schon eingep
   const { planRefreshNeed } = await import("../lib/plan.ts");
   const geplant = new Date("2026-11-14T10:00:00Z");
   const profil = { coachIntroCompleted: true, planLastRegeneratedAt: geplant, planLastAttemptAt: geplant, trainingSkeleton: null, settingsChangedAt: null };
-  const args = (b) => [profil, "2026-11-29", "2026-11-15", "ok", [], [], false, [{ date: "2026-11-14" }], 5, [], null, [], b];
+  const args = (b) => [profil, "2026-11-29", "2026-11-15", [], [], false, [{ date: "2026-11-14" }], 5, [], null, [], b];
   assert.equal(planRefreshNeed(...args(null)).needed, false);
   assert.equal(planRefreshNeed(...args(new Date("2026-11-13T10:00:00Z"))).needed, false, "vor der letzten Planung gemeldet: schon eingeplant");
   const neu = planRefreshNeed(...args(new Date("2026-11-15T08:00:00Z")));
@@ -1150,7 +1150,7 @@ test("planRefreshNeed: eine neue Beschwerde ist ein Ausloeser, eine schon eingep
   assert.match(neu.reason, /Beschwerde/);
   // Seit der Aenderung schon versucht und gescheitert: nicht bei jedem Lauf neu bezahlen.
   const versucht = { ...profil, planLastAttemptAt: new Date("2026-11-15T09:00:00Z") };
-  assert.equal(planRefreshNeed(versucht, "2026-11-29", "2026-11-15", "ok", [], [], false, [{ date: "2026-11-14" }], 5, [], null, [], new Date("2026-11-15T08:00:00Z")).needed, false);
+  assert.equal(planRefreshNeed(versucht, "2026-11-29", "2026-11-15", [], [], false, [{ date: "2026-11-14" }], 5, [], null, [], new Date("2026-11-15T08:00:00Z")).needed, false);
 });
 
 test("planRefreshNeed: eine Einheit ohne Aufzeichnung ist kein Ausfall, ein gemeldeter schon", async () => {
@@ -1160,7 +1160,7 @@ test("planRefreshNeed: eine Einheit ohne Aufzeichnung ist kein Ausfall, ein geme
   const geplant = new Date("2026-11-13T05:00:00Z");
   const profil = { coachIntroCompleted: true, planLastRegeneratedAt: geplant, planLastAttemptAt: geplant, trainingSkeleton: null, settingsChangedAt: null };
   const tag = (ohneAufzeichnung) => [{ date: "2026-11-14", title: "Lockerer Lauf", outcome: "ausgefallen", ...(ohneAufzeichnung ? { ohneAufzeichnung: true } : {}) }];
-  const need = (adherence) => planRefreshNeed(profil, "2026-11-29", "2026-11-15", "ok", adherence, [], false, [{ date: "2026-11-14" }], 3, [], null, []);
+  const need = (adherence) => planRefreshNeed(profil, "2026-11-29", "2026-11-15", adherence, [], false, [{ date: "2026-11-14" }], 3, [], null, []);
   assert.equal(need(tag(true)).needed, false, "nur nicht aufgezeichnet");
   const gemeldet = need(tag(false));
   assert.equal(gemeldet.needed, true, "gemeldet ausgefallen");

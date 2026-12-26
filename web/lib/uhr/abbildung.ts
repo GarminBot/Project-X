@@ -371,7 +371,8 @@ export function bildeAb(
     verluste.push({ art: "termin", text: `${ziel.label} kennt keinen Kalendertag — du legst die Einheit selbst auf den Tag.` });
   }
 
-  return { plan: { sport: plan.sport, steps }, verluste, unmoeglich };
+  // Der Rahmen bleibt einer: an ihm haengt, dass der Text der Einheit mit auf die Uhr geht (trainingsBeschreibung).
+  return { plan: { sport: plan.sport, steps, ...(plan.nurRahmen ? { nurRahmen: true as const } : {}) }, verluste, unmoeglich };
 }
 
 /**

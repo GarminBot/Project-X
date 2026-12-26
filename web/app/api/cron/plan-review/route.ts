@@ -41,6 +41,7 @@ import { darfProaktiv } from "@/lib/budget";
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { meldeLaufLage } from "@/lib/opsAlarm";
 import { loadOverloadVerdict } from "@/lib/overload";
+import { laufLastpruefung } from "@/lib/lastpruefungAblauf";
 import { PLANPFLEGE, ladePlanSicht, getPlanAdherence, planRefreshNeed, regeneratePlanFromFullContext } from "@/lib/plan";
 import { mitSpur } from "@/lib/llm/kontext";
 import { pflegeFundament } from "@/lib/fundamentPflege";
@@ -51,6 +52,7 @@ import { pflegeQualitaetsWaechter } from "@/lib/qualitaetsWaechterPflege";
 import { pflegeLevelFrage } from "@/lib/levelRueckfragePflege";
 import { pflegeFahrtagFrage } from "@/lib/fahrtagFragePflege";
 import { pflegeErholung } from "@/lib/erholungsPflege";
+import { pflegeLangzeit } from "@/lib/langzeitPflege";
 import { pflegeLeistungskurven } from "@/lib/leistungskurvePflege";
 import { pflegeGedaechtnis } from "@/lib/merkLauf";
 import { beschwerdenGeaendertAm } from "@/lib/beschwerden";
@@ -164,24 +166,24 @@ async function lauf() {
       // R-61: die Einheitendichte der laufenden Woche entscheidet, ob ein
       // Ausfall umverteilt (R-06) oder uebersprungen wird.
       const einheitenProWoche = sicht.plan.filter((p) => p.sessionTyp !== "ruhe" && !/ruhetag/i.test(p.title)).length;
-      // Überlastung ist ein eigenständiger Auslöser, unabhängig vom Alter des
-      // Plans: erkennt die Prüfung nach Abschnitt 5, dass zurückgeschraubt
-      // werden muss, hilft es nichts, wenn der Plan erst am Sonntag neu kommt.
+      // Überlastung wartet nicht auf den nächsten Plan: schlägt die Prüfung nach
+      // Abschnitt 5 an, nimmt die Lastprüfung unten Umfang aus dem, der schon steht.
+      const acts = await getActivities(userId, LAST_ZEILEN);
+      // Wettkaempfe mit: ein neuer A-Termin oder ein Trainingslager entwertet
+      // den ganzen Block, und ohne die Liste bliebe der Ausloeser stumm.
+      const races = await getRaces(userId);
       const overload = await loadOverloadVerdict(
         userId,
         profile.performanceSettings,
         heute,
         profile.sourcePriority,
         profile.sex,
+        { aktivitaeten: acts, races },
       );
       // 5.5 Punkt 6: ein Ausfall in der laufenden Woche ist ein eigener
       // Ausloeser — der Rest der Woche wird neu verteilt, statt die Einheit
       // ersatzlos verfallen zu lassen.
-      const acts = await getActivities(userId, LAST_ZEILEN);
       const adherence = await getPlanAdherence(userId, acts, heute);
-      // Wettkaempfe mit: ein neuer A-Termin oder ein Trainingslager entwertet
-      // den ganzen Block, und ohne die Liste bliebe der Ausloeser stumm.
-      const races = await getRaces(userId);
       // R-85: eine neue oder geaenderte MX-Rennserie ist ein Ausloeser wie ein Lager.
       const rennserien = wirksameRennserien(profile.sport, await getRennserien(userId));
       // Das Ende der letzten Abo-Pause: danach plant der Coach neu (lib/aboPause.ts).
@@ -255,6 +257,17 @@ async function lauf() {
       // Anbieter, kein Modell. Fuer das Limiter-Gespraech (FTP gegen die besten 5 Minuten).
       const kurven = await pflegeLeistungskurven(userId, { bisMs: startedAt + LAUF_BUDGET_MS - 120_000 });
       if (kurven) console.log(`[plan-review] ${userId}: ${kurven}`);
+      // ── DER LANGZEITWERT FUER RUHEPULS UND HRV (lib/langzeitBasis.ts, R-129) ──
+      // Am Mittag: der Schnitt der letzten vier Wochen gegen den besten des letzten halben Jahres. Liegt
+      // er weit daneben, geht einmal eine Nachricht mit der Frage nach Krankheit, Schlaf und Essen
+      // hinaus. Hat er heute schon eine andere feste Meldung bekommen, wartet diese bis morgen.
+      const langzeit = await pflegeLangzeit(userId, {
+        profil: planProfil,
+        heute,
+        krankheit,
+        andereMeldung: Boolean(qualitaet || levelFrage || fahrtagFrage),
+      });
+      if (langzeit) console.log(`[plan-review] ${userId}: ${langzeit}`);
       // ── DER MERK-LAUF (lib/merkLauf.ts) ──
       // Einmal am Tag liest ein guenstiges Modell die neuen Nachrichten des Athleten nach und
       // merkt sich, was der Coach im Gespraech nicht eingetragen hat. VOR der Planung, damit ein
@@ -264,11 +277,21 @@ async function lauf() {
         const merk = await pflegeGedaechtnis(userId, { profil: planProfil, heute });
         if (merk) console.log(`[plan-review] ${userId}: ${merk}`);
       }
+      // ── DIE LASTPRUEFUNG (lib/lastpruefungAblauf.ts, R-128) ───────────────
+      // Einmal am Tag, ohne Modell: haelt die Grenze je Sportart und nimmt bei Ueberlastung einmal
+      // fuer sieben Tage Last heraus. VOR der Planung: wird in diesem Lauf neu gebaut, haelt sich
+      // der neue Plan schon an die Massnahme. Wirft nie.
+      const lastHinweise = await laufLastpruefung(userId, {
+        heute,
+        profil: planProfil,
+        urteil: overload,
+        darf: async () => (await darfProaktiv(userId, "plan")).erlaubt,
+      });
+      for (const h of lastHinweise) netz.push(`${userId}: ${h}`);
       const need = planRefreshNeed(
         planProfil,
         customCoverageUntil,
         heute,
-        overload.level,
         adherence,
         races,
         overload.nfor,

@@ -20,7 +20,7 @@ import { zurichDayKey } from "../time";
 import { WATCHSTEP_REGEL, pruefeUndZaehle, sperrText } from "../rateLimit";
 import { formatPace } from "../analyticsShaping";
 import { sichtbareSchwellen } from "../thresholds";
-import { ensureWatchPlan } from "../watchStepGen";
+import { ensureWatchPlan, schritteAusText } from "../watchStepGen";
 import { uhrHinweis } from "./strukturPruefung";
 import type { Schwellen, Verlust } from "./abbildung";
 
@@ -40,6 +40,8 @@ export type StrukturZeile = {
    * die Planzeile durch, die das Feld traegt.
    */
   durationMin?: number | null;
+  /** Minuten im Zielbereich (planned_workouts.arbeit_min): «4–5×5 Min» wird damit zu einer Zahl. */
+  arbeitMin?: number | null;
 };
 
 /**
@@ -162,8 +164,14 @@ export async function beschaffeStruktur(userId: string, row: StrukturZeile): Pro
   const hinweis = hatStruktur ? uhrHinweis({ detail: row.detail, durationMin: row.durationMin, watchPlan: row.watchPlan }) : null;
   const unvollstaendig = hinweis !== null;
 
+  const lage = await schwellenLage(userId);
+  const vorgabe = vorgabeFuer(lage, row);
+  // Baut der Code die Schritte selbst (R-135), kostet es nichts: dann zaehlt und sperrt die Drossel nicht.
+  const ohneModell = () =>
+    schritteAusText({ ...row, sport: row.watchSport ?? row.watchPlan?.sport ?? "other", schwellen: lage.schwellen, fuehrt: vorgabe.fuehrt }).ok;
+
   let neuErlaubt = true;
-  if (!hatStruktur || unvollstaendig) {
+  if ((!hatStruktur || unvollstaendig) && !ohneModell()) {
     const drossel = await pruefeUndZaehle("watchstep", userId, WATCHSTEP_REGEL);
     neuErlaubt = drossel.erlaubt;
     // Ohne jede Struktur ist die Sperre ein Fehlschlag — es gibt nichts zu
@@ -172,11 +180,9 @@ export async function beschaffeStruktur(userId: string, row: StrukturZeile): Pro
     if (!neuErlaubt && !hatStruktur) return { ok: false, error: sperrText(drossel.sperreSekunden) };
   }
 
-  const lage = await schwellenLage(userId);
   // Der bewusste Einzel-Weg darf eine unvollstaendige Struktur neu bauen —
   // der Bulk-Push (lib/garminWorkouts.ts) ruft ensureWatchPlan ohne diese
   // Option und nimmt die gespeicherte.
-  const vorgabe = vorgabeFuer(lage, row);
   const resolved = await ensureWatchPlan(row, vorgabe.text, userId, {
     fuehrt: vorgabe.fuehrt,
     neuBeiUnvollstaendig: neuErlaubt,

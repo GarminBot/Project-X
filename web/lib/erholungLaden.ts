@@ -16,6 +16,8 @@ export type ErholungHeute = {
   geraet: Geraet;
   /** Der Tag hinter dem Wert, mit der Quelle je Feld. null ohne Wert. */
   tag: Awaited<ReturnType<typeof getErholungsTage>>[number] | null;
+  /** Dieselben Tage, neuester zuerst und mit fertiger Nacht: daraus urteilt das Dashboard auch ueber die Last (lib/overload.ts). */
+  tage: Awaited<ReturnType<typeof getErholungsTage>>;
 };
 
 /** Von gestern zaehlen die Trainingsminuten: so viele Zeilen reichen auch bei zwei Quellen und Doppeltagen. */
@@ -36,5 +38,5 @@ export async function ladeErholung(
   const nacht = mitFertigerNacht(tage, heute);
   const einheiten = mergeDuplicateActivities(roh.filter((a) => a.date >= shiftIsoDate(heute, -2)), reihenfolge);
   const erholung = erholungHeute(nacht, einheiten, heute);
-  return { erholung, heute, geraet: geraetAus(tage), tag: nacht.tage.find((t) => t.date === erholung.datum) ?? null };
+  return { erholung, heute, geraet: geraetAus(tage), tag: nacht.tage.find((t) => t.date === erholung.datum) ?? null, tage: nacht.tage };
 }

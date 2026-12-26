@@ -31,7 +31,7 @@ import { neuErzeugen, neuErzeugenHinweis, notfassung } from "./ausgabeFilter";
 import { pruefeAussagen } from "./aussagenPruefung";
 import { aussagenHinweis, ohneAussagen, type Falschaussage } from "./engines/aussagen";
 import { nurEineFrage, zuVieleFragen, zuVieleFragenHinweis } from "./engines/fragen";
-import { durchsFrageTor, durchsHinweisTor } from "./gespraechsStand";
+import { durchsFrageTor, durchsHinweisTor, durchsVorliebenTor } from "./gespraechsStand";
 import { ohneWerkzeugReste } from "./textFormat";
 import { PLAN_EDIT_TOOL } from "./planEditTool";
 import { SCHEDULE_TOOL } from "./scheduleTool";
@@ -42,16 +42,18 @@ export const PROAKTIV_WERKZEUGE: Anthropic.Tool[] = [PLAN_EDIT_TOOL, SCHEDULE_TO
 
 /**
  * Der Satz, der den Kanaelen sagt, DASS sie handeln koennen — einmal
- * formuliert. Zum Handeln VERPFLICHTET nur das harte Signal (REDUZIEREN aus
- * der Ueberlastungs-Pruefung); weichere Gate-Downgrades bleiben ein Angebot an
- * den Athleten — diese Abstufung steht so in den Kanal-Anweisungen selbst.
+ * formuliert. Bis zum 25.12.2026 verpflichtete ein REDUZIEREN aus der
+ * Ueberlastungs-Pruefung zum Handeln, in jeder Nachricht von neuem. Die Last
+ * nimmt jetzt der Code heraus, einmal (lib/lastpruefungAblauf.ts); weichere
+ * Gate-Downgrades bleiben ein Angebot an den Athleten — diese Abstufung steht
+ * so in den Kanal-Anweisungen selbst.
  */
 export const PROAKTIV_WERKZEUG_HINWEIS =
-  "Du kannst handeln, nicht nur schreiben: steht im Kontext bei der Ueberlastungs-Pruefung REDUZIEREN, " +
-  "fuehre die dort genannte Massnahme mit edit_planned_workouts wirklich aus, statt sie nur zu erwaehnen — " +
-  "und schreib in einem Satz, was du geaendert hast und warum. Die Massnahme gilt nur innerhalb ihrer REICHWEITE " +
-  "(steht darunter); steht dort keine harte Einheit, aenderst du nichts. Ein Tag, den du so aenderst, ist nie " +
-  "'vereinbart' — der Athlet hat dazu nichts gesagt. " +
+  "Du kannst handeln, nicht nur schreiben. Was du am Plan aenderst, aenderst du wirklich, mit edit_planned_workouts, " +
+  "und schreibst in einem Satz, was und warum. Deine REICHWEITE sind heute und die sechs Tage danach, und ein Tag, den " +
+  "du so aenderst, ist nie 'vereinbart' — der Athlet hat dazu nichts gesagt. Steht im Kontext bei der " +
+  "Ueberlastungs-Pruefung REDUZIEREN, aenderst du deswegen NICHTS: die Last nimmt die Lastpruefung selbst heraus, und " +
+  "er bekommt dazu eine eigene Nachricht. " +
   "Und wenn es hilft, spaeter am Tag nachzuhaken (z.B. nach dem geplanten Training oder am fruehen Abend), " +
   "plane mit schedule_message eine kurze Nachricht fuer eine konkrete Uhrzeit ein — sparsam, " +
   "hoechstens eine pro Tag, und nie fuer Dinge, die auch in dieser Nachricht Platz haben. " +
@@ -105,6 +107,8 @@ export async function proaktiveWerkzeugRunde(p: {
   hinweisTor?: (text: string, werkzeuge: readonly string[]) => Promise<{ text: string }>;
   /** Der Gesundheits-Alarm: «früh ins Bett» und die Lastpruefung sind dort der Inhalt, keine Floskel. */
   alleHinweise?: true;
+  /** Der einzelne grosse, geplante Tag (lib/overload.ts grosserTag): dass er in der Last steht und der Plan bleibt, soll er einmal hoeren. */
+  lastHinweis?: boolean;
 }): Promise<ProaktivErgebnis> {
   const rufe = p.aufruf ?? chatAufruf;
   const fuehreAus = p.dispatch ?? dispatchCoachTool;
@@ -285,12 +289,13 @@ export async function proaktiveWerkzeugRunde(p: {
   // Zuletzt das Frage-Tor (R-141, R-151): was heute schon gefragt oder beantwortet ist, fragt auch dieser Schreiber nicht.
   const tor = await (p.frageTor ?? ((t: string) => durchsFrageTor(p.userId, t, { einheit: p.einheit })))(nurEineFrage(uebrig ? ohneAussagen(text, uebrig) : text));
   // Und derselbe Hinweis hoechstens einmal pro Woche, die Lastpruefung nur zu einer Aenderung (R-151).
-  const fertig = p.alleHinweise ? tor : await (p.hinweisTor ?? ((t: string, w: readonly string[]) => durchsHinweisTor(p.userId, t, { werkzeuge: w })))(tor.text, benutzteWerkzeuge);
+  const fertig = p.alleHinweise ? tor : await (p.hinweisTor ?? ((t: string, w: readonly string[]) => durchsHinweisTor(p.userId, t, { werkzeuge: w, lastHinweis: p.lastHinweis })))(tor.text, benutzteWerkzeuge);
   return {
     // Der Text des LETZTEN Aufrufs ist die Nachricht — nie an den Entwurf
     // geklebt (das waere die Zusammenkleb-Klasse aus dem Chat, "...oder
     // laeufts so?Erledigt.") und nie durch ihn ersetzt (siehe oben).
-    text: fertig.text,
+    // Zuletzt, was er in keinem Text lesen will (R-136).
+    text: await durchsVorliebenTor(p.userId, fertig.text),
     stopReason: response.stop_reason ?? null,
     benutzteWerkzeuge,
     aufrufe,

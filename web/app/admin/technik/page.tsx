@@ -55,7 +55,7 @@ import { syncStateFuer, tresorUebersicht } from "@/lib/healthkit/tresor";
 import { getSyncAppSpur } from "@/lib/healthkit/verarbeite";
 import { hkTyp } from "@/lib/healthkit/typen";
 import { entscheideTageslage, entscheideNachTraining } from "@/lib/engines/decision";
-import { selectRelevantMemory } from "@/lib/engines/memory";
+import { gespraechsGedaechtnis, passendesGedaechtnis } from "@/lib/engines/gedaechtnisGespraech";
 import { schnellAntwort } from "@/lib/engines/quickReply";
 import { pruefeAufwachen } from "@/lib/engines/wake";
 import {
@@ -88,6 +88,7 @@ import { lesePrognoseVerlaufStand } from "@/lib/prognoseVerlauf";
 import { currentTimeIn, shiftIsoDate, todayIsoIn, todayIsoZurich, zonenTeile } from "@/lib/time";
 import { ladeMessgroessen } from "@/lib/messgroessenLaden";
 import { ladeKraftJeWoche, wochenOhneKraft } from "@/lib/wochenvertragKpi";
+import { ladeSchritteKpi } from "@/lib/uhr/schritteKpi";
 import { SCHLAF_TRACKING_TAGE } from "@/lib/geburtstag";
 import { aktivitaetAmMorgen, type NachtStand } from "@/lib/nachtLage";
 import { schlafNorm } from "@/lib/engines/schlafGuete";
@@ -482,6 +483,11 @@ export default async function AdminTechnikPage({
     console.error("Kraft je Woche:", err);
     return null;
   });
+  // Woher die Schritte auf der Uhr kommen (R-135): aus dem Code oder noch vom Modell.
+  const uhrSchritte = await ladeSchritteKpi(shiftIsoDate(todayIsoZurich(), -30)).catch((err) => {
+    console.error("Uhr-Schritte:", err);
+    return null;
+  });
   const messStand =
     messwerte === "1"
       ? await ladeMessgroessen().catch((err) => {
@@ -628,12 +634,9 @@ export default async function AdminTechnikPage({
     cfg,
   );
 
-  const memory = selectRelevantMemory(state.memory, frage ?? "", {
-    basisAnzahl: cfg.memoryBasisAnzahl,
-    trefferAnzahl: cfg.memoryTrefferAnzahl,
-    maxZeichen: cfg.memoryMaxZeichen,
-    budgetZeichen: cfg.memoryBudgetZeichen,
-  });
+  // Dieselben zwei Teile wie im Chat: was immer dabei ist, und was zur Frage dazukommt.
+  const memory = gespraechsGedaechtnis(state.memory);
+  const memoryZurFrage = passendesGedaechtnis(state.memory, frage ?? "");
 
   // Was würde die letzte Einheit auslösen? Zeigt die Regel in Aktion.
   const letzte = state.activities[0];
@@ -1011,6 +1014,31 @@ export default async function AdminTechnikPage({
       </Karte>
 
       <Karte
+        titel="Uhr-Schritte — alle Athleten"
+        unter="Woher die Schritte auf der Uhr kommen, letzte 30 Tage und was schon geplant ist. Aus dem Code heisst: gelesen aus dem Text der Einheit, ohne KI. Nur was er nicht vollständig versteht, baut noch das Modell."
+      >
+        {uhrSchritte ? (
+          <>
+            <Zeile k="Aus dem Code" v={`${uhrSchritte.code}`} />
+            <Zeile k="Vom Modell" v={`${uhrSchritte.modell}`} />
+            <Zeile k="Vom Modell, vereinfacht als ein Block" v={`${uhrSchritte.vereinfacht}`} />
+            <Zeile k="Ohne Angabe (vor der Umstellung gebaut)" v={`${uhrSchritte.ohneAngabe}`} />
+            {uhrSchritte.vomModell.length > 0 ? (
+              <ul className="mt-2 space-y-1 text-[12.5px] text-muted">
+                {uhrSchritte.vomModell.map((z, i) => (
+                  <li key={i}>
+                    {z.date.slice(8, 10)}.{z.date.slice(5, 7)}. {z.title}: {z.grund}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </>
+        ) : (
+          <p className="text-[13px] text-muted">Die Rechnung ist ausgefallen — siehe die Server-Logs.</p>
+        )}
+      </Karte>
+
+      <Karte
         id="messgroessen"
         offen={messwerte === "1"}
         titel="Messgrössen — Gespräch und Glaubwürdigkeit"
@@ -1168,7 +1196,7 @@ export default async function AdminTechnikPage({
         </p>
       </Karte>
 
-      <Karte titel="Memory Engine" unter="Welche Erinnerungen bei einer Anfrage tatsächlich mitgehen." offen={!!frage}>
+      <Karte titel="Gedächtnis im Gespräch" unter="Was bei jeder Nachricht dabei ist, und was zu einer Frage dazukommt. Ziel: zusammen unter 5'000 Zeichen, ohne ein frisch hochgeladenes Dokument." offen={!!frage}>
         <form method="get" className="mb-3 flex gap-2">
           <input type="hidden" name="u" value={gewaehlt.userId} />
           <input
@@ -1181,17 +1209,16 @@ export default async function AdminTechnikPage({
             Auswahl prüfen
           </button>
         </form>
-        <Zeile k="Ausgewählt" v={`${memory.ausgewaehlt} von ${memory.gesamt}`} />
+        <Zeile k="Immer dabei" v={`${memory.ausgewaehlt} von ${memory.gesamt}, ${memory.text.length} Zeichen`} />
+        <Zeile k="Zur Testfrage dazu" v={frage ? `${memoryZurFrage.length} Zeichen` : "keine Frage"} />
+        <Zeile k="Gilt nicht mehr (zu Ende, zu alt)" v={`${memory.abgelaufen}`} />
         <Zeile k="Als Wiederholung weggelassen" v={`${memory.entdoppelt}`} />
-        <Zeile k="Grösse" v={`${memory.text.length} Zeichen (~${Math.round(memory.text.length / 3.6)} Tokens)`} />
-        <Zeile
-          k="Ohne Auswahl wären es"
-          v={`${state.memory.reduce((s, m) => s + m.content.length, 0)} Zeichen (~${Math.round(state.memory.reduce((s, m) => s + m.content.length, 0) / 3.6)} Tokens)`}
-        />
+        <Zeile k="Alles zusammen wären" v={`${state.memory.reduce((s, m) => s + m.content.length, 0)} Zeichen`} />
         <details className="mt-2">
           <summary className="cursor-pointer text-[12.5px] text-brand">Ausgewählte Einträge ansehen</summary>
           <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-[10px] bg-surface-2 p-3 font-[family-name:var(--font-mono)] text-[12px] leading-relaxed text-ink">
             {memory.text}
+            {memoryZurFrage ? `\n\nZur Frage dazu:\n${memoryZurFrage}` : ""}
           </pre>
         </details>
       </Karte>

@@ -49,7 +49,9 @@
 //
 // Reine Rechnung, ohne Datenbank. Alle Zahlen sind Startwerte (kalibrierbar).
 
+import type { LastJeSportart } from "./lastJeSportart";
 import { istLastfreiTitel, istLastfrei } from "./lastfrei";
+import { trainierteMinuten, type Aufzeichnung } from "./messfehler";
 import { sportFamilie } from "./sportFamilie";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
 
@@ -92,6 +94,10 @@ export type UmfangEinheit = {
   durationMin: number;
   /** Gesamtzeit samt Stopps, wo die Quelle sie liefert (activities.gesamt_min). */
   gesamtMin?: number | null;
+  /** Fuer den vergessenen Stopp (lib/messfehler.ts). Pflicht, damit keine Rechnung sie still weglaesst. */
+  distanceKm: number | null | undefined;
+  avgHr: number | null | undefined;
+  garminDetail: unknown;
 };
 
 /**
@@ -108,8 +114,9 @@ export const STOPP_ANTEIL_MAX = 0.25;
  * kennt, aber hoechstens die Bewegungszeit plus STOPP_ANTEIL_MAX. Ohne Gesamtzeit
  * (heute alle Quellen, siehe activities.gesamt_min) die Dauer wie bisher.
  */
-export function umfangsMinuten(e: { durationMin: number; gesamtMin?: number | null }): number {
-  const bewegt = Math.max(0, e.durationMin || 0);
+export function umfangsMinuten(e: Aufzeichnung & { gesamtMin?: number | null }): number {
+  // Ohne die Zeit, in der die Uhr nach dem Training weiterlief.
+  const bewegt = Math.max(0, trainierteMinuten(e) || 0);
   if (typeof e.gesamtMin !== "number" || !(e.gesamtMin > bewegt)) return bewegt;
   return Math.min(e.gesamtMin, Math.round(bewegt * (1 + STOPP_ANTEIL_MAX)));
 }
@@ -137,7 +144,8 @@ export type WochenSchnitt = {
 };
 
 const minutenVonEinheit = (e: UmfangEinheit) => (istLastfrei(e.type, e.title ?? "") ? 0 : umfangsMinuten(e));
-const minutenVonZeile = (z: UmfangPlanZeile) =>
+/** Die Minuten einer Planzeile. Ruhetag, ausgefallen und Lastfreies zaehlen null. */
+export const minutenVonZeile = (z: UmfangPlanZeile) =>
   z.sessionTyp === "ruhe" || z.outcome === "ausgefallen" || istLastfreiTitel(z.title) ? 0 : Math.max(0, z.durationMin ?? 0);
 const istFest = (z: UmfangPlanZeile) => z.fest === true || z.pinned === true || z.sessionTyp === "fix";
 
@@ -191,12 +199,13 @@ const wochenZwischen = (von: string, bis: string) => Math.round((Date.parse(`${b
  * Der reale Schnitt der vier ganzen Kalenderwochen vor der Woche von `bezug`.
  * `ausserhalb`: Wochen, die nicht zaehlen, obwohl trainiert wurde (Trainingslager,
  * Entlastungswoche). `aufgezeichnet`: die Tage mit einer Aufzeichnung — fehlt sie, zaehlt
- * jede Woche mit Minuten.
+ * jede Woche mit Minuten. `auchOhneMinuten`: fuer die Minuten EINER Sportart
+ * (lib/lastJeSportart.ts) — wer in einer Woche nur Rad fuhr, lief in ihr null Minuten.
  */
 export function wochenSchnitt(
   proTag: ReadonlyMap<string, number>,
   bezug: string,
-  opts: { ausserhalb?: (montag: string) => boolean; aufgezeichnet?: ReadonlySet<string> } = {},
+  opts: { ausserhalb?: (montag: string) => boolean; aufgezeichnet?: ReadonlySet<string>; auchOhneMinuten?: boolean } = {},
 ): WochenSchnitt {
   const vor = wochenMontag(bezug);
   const wochen: WochenSchnitt["wochen"] = [];
@@ -209,7 +218,7 @@ export function wochenSchnitt(
       minuten += proTag.get(d) ?? 0;
       if (opts.aufgezeichnet?.has(d)) mitAufzeichnung = true;
     }
-    wochen.push({ montag, minuten: Math.round(minuten), zaehlt: minuten > 0 && mitAufzeichnung && opts.ausserhalb?.(montag) !== true });
+    wochen.push({ montag, minuten: Math.round(minuten), zaehlt: (minuten > 0 || opts.auchOhneMinuten === true) && mitAufzeichnung && opts.ausserhalb?.(montag) !== true });
   }
   const mit = wochen.filter((w) => w.zaehlt);
   return {
@@ -259,14 +268,24 @@ export type UmfangKontext = {
    * Label ausdruecklich mitgibt (umfangsVerstoesse, dritter Parameter).
    */
   benanntEntlastung?: string | null;
+  /** Dieselbe Frage fuer jede Sportart mit Stossbelastung einzeln (lib/lastJeSportart.ts, R-128). */
+  jeSportart?: LastJeSportart | null;
+  /**
+   * Die Minuten einer Woche, die sein Trainer oder er selbst vorgegeben hat (lib/makroplan.ts, R-127):
+   * eine ausdrueckliche Vorgabe geht der Lastbegrenzung vor. Ob die Woche sie einhaelt, prueft der
+   * Makroplan; hier ist sie die Grenze, und nichts wird gekuerzt.
+   */
+  vorgabeMin?: (montag: string) => number | null;
 };
 
 export type WochenGrenze = {
   grenze: number;
   /** Der Schnitt, an dem die Rampe haengt (null im Wiedereinstieg ohne eigenen Schnitt). */
   schnitt: number | null;
-  /** Woher die Grenze kommt: die Rampe, das erreichte Wochenziel, der Wiedereinstieg. */
-  grund: "rampe" | "ziel" | "wiedereinstieg";
+  /** Woher die Grenze kommt: die Rampe, das erreichte Wochenziel, der Wiedereinstieg — oder seine Vorgabe. */
+  grund: "rampe" | "ziel" | "wiedereinstieg" | "vorgabe";
+  /** Nur bei einer Vorgabe: was ohne sie gaelte. Der Coach nennt ihm beide Zahlen, wenn sie weit auseinanderliegen. */
+  ohneVorgabe?: number | null;
 };
 
 /** Die Grenze fuer die Woche ab `montag` — null, wenn sich keine rechnen laesst. */
@@ -292,7 +311,8 @@ export function grenzeFuer(montag: string, k: UmfangKontext): WochenGrenze | nul
       if (out == null || deckel < out.grenze) out = { grenze: deckel, schnitt: s.minuten, grund: "wiedereinstieg" };
     }
   }
-  return out;
+  const vorgabe = k.vorgabeMin?.(montag);
+  return vorgabe != null && vorgabe > 0 ? { grenze: vorgabe, schnitt: s.minuten, grund: "vorgabe", ohneVorgabe: out?.grenze ?? null } : out;
 }
 
 export type UmfangsVerstoss = {
@@ -376,6 +396,8 @@ export function umfangsVerstoesse(zeilen: readonly UmfangPlanZeile[], k: UmfangK
   const out: UmfangsVerstoss[] = [];
   for (const montag of montage) {
     if (k.ausgenommenAm?.(montag) === true) continue;
+    // Die Stunden sind vorgegeben: an ihnen misst der Makroplan die Woche (lib/makroplan.ts makroBefunde).
+    if (k.vorgabeMin?.(montag) != null) continue;
     const teile = wochenTeile(zeilen, k, montag);
     if (teile == null) continue;
     const woche = teile.vorbei + teile.geplant;
@@ -448,7 +470,7 @@ export function umfangAuftrag(k: UmfangKontext, von: string, bis: string, wochen
   const zeilen: string[] = [];
   for (let montag = wochenMontag(von); montag <= bis; montag = shiftIsoDate(montag, 7)) {
     if (k.ausgenommenAm?.(montag) === true) continue;
-    if (k.entlastungAm?.(montag) === true) {
+    if (k.entlastungAm?.(montag) === true && k.vorgabeMin?.(montag) == null) {
       const b = (montag >= bezugsMontag(k.heute) ? k.schnitt : (k.schnittVor?.(montag) ?? k.schnitt)).minuten;
       if (b != null && b > 0) zeilen.push(`- Woche ab ${kurzDatum(montag)}: Entlastungswoche — ${Math.round(b * ENTLASTUNG_ZIEL.von)}–${Math.round(b * ENTLASTUNG_ZIEL.bis)} Min`);
       continue;
@@ -459,9 +481,9 @@ export function umfangAuftrag(k: UmfangKontext, von: string, bis: string, wochen
     let vorbei = 0;
     for (let d = montag; d < k.heute && d <= shiftIsoDate(montag, 6); d = shiftIsoDate(d, 1)) vorbei += k.vergangenProTag.get(d) ?? 0;
     vorbei = Math.round(vorbei);
-    const grund = g.grund === "wiedereinstieg" ? " (Wiedereinstieg)" : g.grund === "ziel" ? " (Wochenziel)" : "";
+    const grund = g.grund === "wiedereinstieg" ? " (Wiedereinstieg)" : g.grund === "ziel" ? " (Wochenziel)" : g.grund === "vorgabe" ? " (so vorgegeben, siehe Makroplan)" : "";
     zeilen.push(
-      `- Woche ab ${kurzDatum(montag)}: hoechstens ${g.grenze} Min${grund}` +
+      `- Woche ab ${kurzDatum(montag)}: ${g.grund === "vorgabe" ? "" : "hoechstens "}${g.grenze} Min${grund}` +
         (vorbei > 0 ? `, davon schon trainiert ${vorbei} Min — fuer den Rest der Woche bleiben hoechstens ${Math.max(0, g.grenze - vorbei)} Min` : ""),
     );
   }

@@ -373,9 +373,10 @@ export const ERKLAERUNG = {
     return {
       titel: "Aerobe Ökonomie",
       text:
-        "Jeder Punkt ist eine Einheit: waagrecht ihr Ø-Puls, senkrecht ihr Tempo. Dunkel heisst neuere Einheit, blass ältere; die gestrichelte Linie ist die Ausgleichsgerade über alle Punkte.\n\n" +
-        "Wandern die Punkte mit der Zeit nach links oben (schneller bei weniger Puls), wird die Grundlage besser. Steht darunter ein gelber Hinweis, laufen die VO2max deiner Uhr und dieser Trend auseinander.",
-      quelle: "components/analytics/klartext/Streu.tsx · ausgleich, lib/execution.ts · vo2VsEfDivergenz",
+        "Jeder Punkt ist eine Einheit: waagrecht ihr Ø-Puls, senkrecht ihr Tempo. Dunkel heisst neuere Einheit, blass ältere; die gestrichelte Linie ist die Ausgleichsgerade über alle vollen Punkte.\n\n" +
+        "Wandern die Punkte mit der Zeit nach links oben (schneller bei weniger Puls), wird die Grundlage besser. Steht darunter ein gelber Hinweis, laufen die VO2max deiner Uhr und dieser Trend auseinander.\n\n" +
+        "Ein offener Kreis heisst: der Puls ist nicht geprüft. Am Handgelenk misst eine Uhr oft daneben, beim Laufen zählt sie gern Schritte statt Herzschläge. Darum zählt eine Einheit nur mit, wenn ein Brustgurt gemessen hat oder ihre Runden zueinander passen. Trägst du einen Gurt und die Kreise bleiben offen, sag es dem Coach.",
+      quelle: "components/analytics/klartext/Streu.tsx · ausgleich, lib/pulsPruefung.ts · pulsStand, lib/execution.ts · vo2VsEfDivergenz",
     };
   },
   prognoseGrundlage(p: { saetze?: readonly string[] }): ErklaerungText {
@@ -402,8 +403,9 @@ export const ERKLAERUNG = {
       titel: "Nacht für Nacht",
       text:
         "HRV, Schlaf und Ruhepuls je Nacht, dazu der Schnitt über sieben Tage. Die Nacht entscheidet, was der nächste Tag hergibt — ein einzelner Ausreisser sagt wenig, die Linie umso mehr.\n\n" +
-        "Jede Kurve trägt ihre Quelle: verbindest du mehrere Geräte, kommt jeder Messwert aus der Quelle, die in deiner Reihenfolge zuerst steht und ihn liefert — HRV und Schlaf können also von verschiedenen Geräten stammen. Im Schlafbild steht bei 7.5 Stunden eine feste Marke zur Orientierung.",
-      quelle: "lib/healthMerge.ts · fuehreGesundheitsTageZusammen, lib/svgChart.ts · glaetten",
+        "Jede Kurve trägt ihre Quelle: verbindest du mehrere Geräte, kommt jeder Messwert aus der Quelle, die in deiner Reihenfolge zuerst steht und ihn liefert — HRV und Schlaf können also von verschiedenen Geräten stammen. Im Schlafbild steht bei 7.5 Stunden eine feste Marke zur Orientierung.\n\n" +
+        "Unter HRV und Ruhepuls steht dazu der Schnitt der letzten vier Wochen gegen deine besten vier Wochen des halben Jahres davor. So fällt auch auf, was sich langsam verschiebt.",
+      quelle: "lib/healthMerge.ts · fuehreGesundheitsTageZusammen, lib/svgChart.ts · glaetten, lib/langzeitBasis.ts · langzeitAus",
     };
   },
   bereitschaftVerlauf(p: { mitUhr?: boolean }): ErklaerungText {

@@ -241,7 +241,7 @@ function statusText(state: AthleteState): string {
   const kern = teile.length > 0 ? teile.join(" · ") : "Für eine Einschätzung fehlen mir noch Daten — verbinde deine Uhr oder trag ein Training ein.";
   const zusatz =
     state.overload.level === "reduzieren"
-      ? "\n\nAchtung: mehrere Zeichen für Überlastung. Nimm die nächste harte Einheit raus."
+      ? `\n\nDeine Last ist gerade hoch.${state.overload.grund ? ` ${state.overload.grund}` : ""} ${state.overload.nfor ? "Eine Entlastungswoche ist fällig." : "Zuerst werden die lockeren Einheiten kürzer, die harten bleiben."}`
       : state.overload.level === "beobachten"
         ? "\n\nEin Auge drauf — noch kein Grund zur Sorge."
         : "";

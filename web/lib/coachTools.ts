@@ -43,6 +43,7 @@ import { CALENDAR_PROVIDERS, getActivityByDateAndTitle, getActivityById, getAthl
 import { trennenAbgelehnt, trennenVerlangt } from "./engines/trennAbsicht";
 import { anweisungAbgelehnt, anweisungZugestimmt, pruefeAnweisungsAenderung } from "./anweisungAenderung";
 import { levelAbgelehnt, levelZugestimmt } from "./levelRueckfrage";
+import { VORGABEN_FELDER, vorgabenTor } from "./planVorgabe";
 import { LEVELS, type Level } from "./framework";
 import { todayIsoZurich } from "./time";
 import { fragtNachUhrwert, uhrwertIm } from "./uhrwerte";
@@ -539,6 +540,30 @@ async function fuehreWerkzeugAus(
           input = rest;
         }
       }
+      // Ein vorgegebener Plan (lib/planVorgabe.ts, R-127): was aus einem Dokument oder von seinem Trainer
+      // kommt, gilt erst nach seiner Bestaetigung, und gegen den Plan des Trainers fragt der Coach einmal.
+      if (athletenText !== undefined && VORGABEN_FELDER.some((f) => input[f] != null)) {
+        const [profil, nachrichten] = await Promise.all([getAthleteProfile(userId).catch(() => null), getCoachMessages(userId, 3, 24).catch(() => [])]);
+        const beleg = belegAus(athletenText, nachrichten, anhang);
+        const skelett = profil?.trainingSkeleton;
+        const nein = vorgabenTor(input, {
+          bestand: skelett?.makroplan,
+          regeln: skelett?.festeRegeln,
+          verlauf: beleg.verlauf,
+          athletenText,
+          anhang: beleg.anhang === true,
+          mitFahrtagen: profil?.sport === "mx" || profil?.secondarySports.includes("mx") === true,
+          heute: todayIsoZurich(),
+        });
+        if (nein) {
+          // Auch hier ohne Begruendung: sonst stuende im Gedaechtnis, was noch nicht gilt.
+          const rest: SettingsToolInput = { ...input };
+          for (const f of VORGABEN_FELDER) delete rest[f];
+          delete rest.reasoning;
+          abgelehnt.push(nein);
+          input = rest;
+        }
+      }
       if (abgelehnt.length === 0) return await executeSettingsTool(userId, input);
       const sonst = Object.keys(input).length > 0 ? await executeSettingsTool(userId, input) : "";
       return [sonst, ...abgelehnt].filter(Boolean).join("\n");
@@ -569,10 +594,10 @@ async function fuehreWerkzeugAus(
       return await mitBeleg(userId, toolUse, athletenText, anhang, (input) => executeTrainingLogTool(userId, input as TrainingLogToolInput, athletenText));
     }
     if (toolUse.name === MEMORY_TOOL.name) {
-      return await executeMemoryTool(userId, toolUse.input as MemoryToolInput);
+      return await executeMemoryTool(userId, toolUse.input as MemoryToolInput, athletenText);
     }
     if (toolUse.name === HEALTH_LOG_TOOL.name) {
-      return await mitBeleg(userId, toolUse, athletenText, anhang, (input) => executeHealthLogTool(userId, input as HealthLogToolInput));
+      return await mitBeleg(userId, toolUse, athletenText, anhang, (input) => executeHealthLogTool(userId, input as HealthLogToolInput, athletenText));
     }
     if (toolUse.name === INJURY_TOOL.name) {
       return await mitBeleg(userId, toolUse, athletenText, anhang, (input) => executeInjuryTool(userId, input as InjuryToolInput));

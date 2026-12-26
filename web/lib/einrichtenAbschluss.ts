@@ -41,6 +41,7 @@ import { vorname as vornameAus } from "./vorname";
 import { berechneTrainingsRealitaet } from "./trainingsRealitaet";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { antwortZuerst } from "./antwortZuerst";
+import { durchsVorliebenTor } from "./gespraechsStand";
 import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_LADEN } from "./proaktivVerlauf";
 
 export const WILLKOMMEN_ART = "willkommen";
@@ -270,7 +271,7 @@ export async function sendeWillkommen(userId: string, vorname: string): Promise<
   } catch (err) {
     console.error(`Willkommensnachricht ${userId}: Modellaufruf fehlgeschlagen — Rueckfalltext:`, err);
   }
-  if (!text) text = willkommenRueckfall(fakten.coachName);
+  text = await durchsVorliebenTor(userId, text || willkommenRueckfall(fakten.coachName));
 
   // Persistieren, dann zustellen. Ein Fehler beim Speichern ist ein Fehler
   // beim Speichern — die Reservierung bleibt, ein zweiter Klick schickt nicht

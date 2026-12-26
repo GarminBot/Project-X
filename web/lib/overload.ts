@@ -13,14 +13,30 @@
 // (Injury-Risk-Flag: 2-von-3-Regel → 10–20 % Volumenreduktion), inklusive der
 // in 5.6 empfohlenen Übernahme der Load-Ratio-Schwelle > 1,5.
 //
+// ── EINE RECHNUNG FUER ALLE (R-128, 25.12.2026) ─────────────────────────────
+// Bis dahin gab es vier Fassungen: Coach und Zustand ohne die Einheiten-Spitze, Planlauf und
+// Freunde mit ihr, das Dashboard mit einer Norm aus sieben statt sechzig Tagen, und Planlauf,
+// Dashboard und Analyse ohne seine Angaben am Morgen. Am selben Tag konnte der Planlauf kuerzen,
+// waehrend der Coach «unauffaellig» las. Jetzt geht im Betrieb jeder ueber urteileUeberlastung
+// (tests/lastpruefung.test.mjs haelt es fest).
+//
+// Gekuerzt wird in fester Folge: Umfang, dann Dichte, zuletzt Intensitaet. Wie viele Minuten aus
+// welchen Einheiten, rechnet lib/massnahmeHorizont.ts. Ein einzelner grosser, geplanter Tag bei
+// unauffaelliger Erholung kuerzt nichts (lib/grosserTag.ts).
+//
 // Wie überall in diesem Projekt (computeReadiness, trainingLoad): eine
 // transparent dokumentierte Heuristik nach dem Referenzdokument, KEIN
 // klinisches Modell und keine Diagnose.
 
 import type { PerformanceSettings } from "@/db/schema";
 import { HEALTH_CONTEXT_DAYS } from "./coach";
-import { getActivities, getHealthMetrics } from "./repo";
+import { getActivities, getHealthMetrics, getPastPlannedWorkouts, getRaces } from "./repo";
 import { istAthletin } from "./geschlecht";
+import { alsGewoehnlicherTag, geplanteTage, grossterTag, warGeplant, type GeplanterTag } from "./grosserTag";
+import { mitFertigerNacht, type NachtStand } from "./nachtLage";
+import { STARTWERTE } from "./startwerte";
+import { sichtbareSchwellen } from "./thresholds";
+import { shiftIsoDate } from "./time";
 import { gleicheRhrMethode } from "./restingHrMethod";
 import {
   activityLoad,
@@ -33,10 +49,11 @@ import {
   type LoadActivity,
   type WochenSprung,
 } from "./trainingLoad";
-import { beschreibeSpitze, einheitenSpitzen } from "./gelaendeRegeln";
+import { beschreibeSpitze, einheitenSpitzen, spitzeFuerIhn, type EinheitenSpitze } from "./gelaendeRegeln";
 import { mergeDuplicateActivities } from "./analyticsShaping";
 import { wirksamesRpe } from "./rpePruefung";
 import { morgenCheckSignal, type MorgenCheckTag } from "./morgenCheck";
+import { angabenFuerLast } from "./morgenPruefung";
 import { ACWR_NICHT_TRAGFAEHIG, ACWR_THRESHOLD, acwrTragfaehigAus, FLAG_RUHT, injuryKriterien, TSB_NEGATIVE_DAYS, VOLUME_JUMP_PCT } from "./injuryKriterien";
 
 export type OverloadDay = {
@@ -78,6 +95,10 @@ export type OverloadSignal = {
    * Norm", waehrend das Gate nichts tut, oder umgekehrt.
    */
   bestaetigt: boolean;
+  /** Der Grund in seinen Worten, mit der Zahl, die auch in der App steht. Nur bei den Kriterien, die kuerzen. */
+  fuerIhn?: string;
+  /** HRV und Ruhepuls: faellt schon der neueste Wert allein auf? Nach einem grossen Tag zaehlt das strenger. */
+  neuesterAuffaellig?: boolean;
 };
 
 export type OverloadVerdict = {
@@ -102,6 +123,16 @@ export type OverloadVerdict = {
    * eine lockere Z1/Z2-Einheit reduzieren duerfen (lib/gating.ts).
    */
   nfor: boolean;
+  /**
+   * Warum gekuerzt wird, als ganzer Satz fuer den Athleten, die Zahlen aus der App voran. Derselbe
+   * Satz steht auf dem Dashboard, im Trainingsstatus und in jeder Nachricht zur Kuerzung (R-128).
+   * null, solange nichts gekuerzt wird.
+   */
+  grund: string | null;
+  /** Ein einzelner grosser, geplanter Tag erklaert die Last: nichts kuerzen. `hinweis`: heute gehoert das in die Nachricht. */
+  grosserTag?: { datum: string; minuten: number; hinweis: boolean };
+  /** Ist die Nacht auf heute schon da? Nur aus loadOverloadVerdict; die Lastpruefung wartet sonst (lib/lastpruefungAblauf.ts). */
+  nacht?: NachtStand;
 };
 
 const BASELINE_WINDOW_DAYS = 60;
@@ -124,11 +155,69 @@ const NFOR_WOCHEN = 3;
 const RPE_TREND_SESSIONS = 3;
 const RPE_TREND_RISE = 2;
 
+/** In dieser Folge stehen die Gruende im Satz: zuerst, was in der App als Zahl steht. */
+const GRUND_FOLGE = ["tsb", "acwr", "hrv", "rhr", "volume", "rpe"];
+
+/** Zwei Gruende tragen die Kuerzung, mehr liest niemand: und mit allen sechs schnitte das Protokoll den Satz ab (lib/planProtokoll.ts). */
+function grundAus(signals: readonly OverloadSignal[]): string | null {
+  const satz = GRUND_FOLGE.flatMap((key) => signals.find((s) => s.key === key && s.bestaetigt)?.fuerIhn ?? []).slice(0, 2).join(" und ");
+  return satz ? `${satz[0].toUpperCase()}${satz.slice(1)}.` : null;
+}
+
 function meanAndStd(values: number[]): { mean: number; std: number } {
   if (values.length === 0) return { mean: 0, std: 0 };
   const mean = values.reduce((s, v) => s + v, 0) / values.length;
   const variance = values.reduce((s, v) => s + (v - mean) ** 2, 0) / values.length;
   return { mean, std: Math.sqrt(variance) };
+}
+
+/** Seine Norm fuer HRV und Ruhepuls und was davon abweicht. EINE Rechnung fuer die Lastpruefung und fuer nachtGegenNorm. */
+function nachtNorm(days: readonly OverloadDay[]) {
+  // Baseline bewusst OHNE die zu prüfenden Tage selbst: sonst zieht ein
+  // mehrtägiger Einbruch die eigene Vergleichsgrundlage mit nach unten und
+  // genau der Fall, den wir erkennen wollen, fällt nicht mehr auf.
+  const baseline = days.slice(CONSECUTIVE_DAYS, BASELINE_WINDOW_DAYS + CONSECUTIVE_DAYS);
+  const recent = days.slice(0, CONSECUTIVE_DAYS);
+
+  const hrvBase = meanAndStd(baseline.map((d) => d.hrv).filter((v): v is number => v != null));
+  // Baseline NUR aus Tagen mit derselben Ruhepuls-Methode wie die geprueften
+  // Tage — siehe OverloadDay.restingHrMethod. Als Bezug gilt die Methode des
+  // neuesten geprueften Tages; ein Tag im Pruef-Fenster mit abweichender
+  // Methode faellt aus den geprueften Werten und verhindert damit die
+  // "2 Tage in Folge"-Bedingung, statt sie faelschlich zu erfuellen.
+  const rhrBezug = recent.find((d) => d.restingHr != null)?.restingHrMethod;
+  const rhrBase = meanAndStd(
+    baseline
+      .filter((d) => d.restingHr != null && gleicheRhrMethode(d.restingHrMethod, rhrBezug))
+      .map((d) => d.restingHr as number),
+  );
+  return {
+    recent,
+    hrvBase,
+    rhrBase,
+    hrvZuTief: (v: number) => hrvBase.std > 0 && v < hrvBase.mean - HRV_SD_THRESHOLD * hrvBase.std,
+    rhrZuHoch: (v: number) => rhrBase.mean > 0 && v > rhrBase.mean + RHR_BPM_THRESHOLD,
+    rhrVergleichbar: (d: OverloadDay) => d.restingHr != null && gleicheRhrMethode(d.restingHrMethod, rhrBezug),
+  };
+}
+
+const schlafZuKurz = (stunden: number) => stunden < SLEEP_TARGET_HOURS - SLEEP_SHORTFALL_HOURS;
+
+/**
+ * Die Messwerte der neuesten Nacht (days[0]) gegen seine Norm: wie viele liegen vor, wie viele fallen
+ * auf. Dieselben Grenzen wie in der Lastpruefung — hier fuer die Frage, ob eine Angabe vom Morgen zu
+ * den Messwerten passt (lib/morgenPruefung.ts, R-130).
+ */
+export function nachtGegenNorm(days: readonly OverloadDay[]): { gemessen: number; auffaellig: number } {
+  const nacht = days[0];
+  if (!nacht) return { gemessen: 0, auffaellig: 0 };
+  const n = nachtNorm(days);
+  const urteile: boolean[] = [];
+  if (nacht.hrv != null && n.hrvBase.std > 0) urteile.push(n.hrvZuTief(nacht.hrv));
+  // Die Norm stammt schon aus Tagen mit derselben Methode wie diese Nacht (nachtNorm); ohne solche ist sie 0.
+  if (nacht.restingHr != null && n.rhrBase.mean > 0) urteile.push(n.rhrZuHoch(nacht.restingHr));
+  if (nacht.sleepHours != null) urteile.push(schlafZuKurz(nacht.sleepHours));
+  return { gemessen: urteile.length, auffaellig: urteile.filter(Boolean).length };
 }
 
 /**
@@ -212,7 +301,7 @@ export function detectOverload(params: {
    * wie der Wochensprung: in der groessten Kohorte (Frandsen et al. 2025) hing
    * die Einzeleinheit mit Verletzungen zusammen, das Wochenverhaeltnis nicht.
    */
-  einheitenSpitze?: string | null;
+  einheitenSpitze?: EinheitenSpitze | null;
   /**
    * Traegt die Load Ratio (lib/injuryKriterien.ts acwrTragfaehigAus)? Bei tiefer
    * Grundlast oder weniger als sechs Wochen Daten ist ein hoher Quotient ein
@@ -236,41 +325,16 @@ export function detectOverload(params: {
   } = params;
   const weeklyVolumeJumpPct = sprungDaten !== undefined ? (sprungDaten?.prozent ?? null) : (params.weeklyVolumeJumpPct ?? null);
 
-  // Baseline bewusst OHNE die zu prüfenden Tage selbst: sonst zieht ein
-  // mehrtägiger Einbruch die eigene Vergleichsgrundlage mit nach unten und
-  // genau der Fall, den wir erkennen wollen, fällt nicht mehr auf.
-  const baseline = days.slice(CONSECUTIVE_DAYS, BASELINE_WINDOW_DAYS + CONSECUTIVE_DAYS);
-  const recent = days.slice(0, CONSECUTIVE_DAYS);
-
-  const hrvBase = meanAndStd(baseline.map((d) => d.hrv).filter((v): v is number => v != null));
-  // Baseline NUR aus Tagen mit derselben Ruhepuls-Methode wie die geprueften
-  // Tage — siehe OverloadDay.restingHrMethod. Als Bezug gilt die Methode des
-  // neuesten geprueften Tages; ein Tag im Pruef-Fenster mit abweichender
-  // Methode faellt unten aus `rhrValues` und verhindert damit die
-  // "2 Tage in Folge"-Bedingung, statt sie faelschlich zu erfuellen.
-  const rhrBezug = recent.find((d) => d.restingHr != null)?.restingHrMethod;
-  const rhrBase = meanAndStd(
-    baseline
-      .filter((d) => d.restingHr != null && gleicheRhrMethode(d.restingHrMethod, rhrBezug))
-      .map((d) => d.restingHr as number),
-  );
+  const { recent, hrvBase, rhrBase, hrvZuTief, rhrZuHoch, rhrVergleichbar } = nachtNorm(days);
 
   const hrvValues = recent.map((d) => d.hrv).filter((v): v is number => v != null);
-  const hrvLow =
-    hrvBase.std > 0 &&
-    hrvValues.length === CONSECUTIVE_DAYS &&
-    hrvValues.every((v) => v < hrvBase.mean - HRV_SD_THRESHOLD * hrvBase.std);
+  const hrvLow = hrvValues.length === CONSECUTIVE_DAYS && hrvValues.every(hrvZuTief);
 
-  const rhrValues = recent
-    .filter((d) => d.restingHr != null && gleicheRhrMethode(d.restingHrMethod, rhrBezug))
-    .map((d) => d.restingHr as number);
-  const rhrHigh =
-    rhrBase.mean > 0 &&
-    rhrValues.length === CONSECUTIVE_DAYS &&
-    rhrValues.every((v) => v > rhrBase.mean + RHR_BPM_THRESHOLD);
+  const rhrValues = recent.filter(rhrVergleichbar).map((d) => d.restingHr as number);
+  const rhrHigh = rhrValues.length === CONSECUTIVE_DAYS && rhrValues.every(rhrZuHoch);
 
   const lastNightSleep = days[0]?.sleepHours ?? null;
-  const sleepShort = lastNightSleep != null && lastNightSleep < SLEEP_TARGET_HOURS - SLEEP_SHORTFALL_HOURS;
+  const sleepShort = lastNightSleep != null && schlafZuKurz(lastNightSleep);
 
   // 5.4, drittes Kriterium: TSB FAELLT seit mehr als 5 Tagen — nicht "ist
   // negativ".
@@ -327,6 +391,8 @@ export function detectOverload(params: {
           : "keine ausreichenden HRV-Daten",
       active: hrvLow,
       bestaetigt: hrvWirkt,
+      fuerIhn: `deine HRV liegt seit ${CONSECUTIVE_DAYS} Tagen unter deiner Norm (${Math.round(hrvValues[0])} statt ${Math.round(hrvBase.mean)} ms)`,
+      neuesterAuffaellig: hrvValues.length > 0 && hrvZuTief(hrvValues[0]),
     },
     {
       key: "rhr",
@@ -338,6 +404,8 @@ export function detectOverload(params: {
           : "keine ausreichenden Ruhepuls-Daten",
       active: rhrHigh,
       bestaetigt: rhrWirkt,
+      fuerIhn: `dein Ruhepuls liegt seit ${CONSECUTIVE_DAYS} Tagen über deiner Norm (${Math.round(rhrValues[0])} statt ${Math.round(rhrBase.mean)})`,
+      neuesterAuffaellig: rhrValues.length > 0 && rhrZuHoch(rhrValues[0]),
     },
     {
       key: "sleep",
@@ -356,12 +424,13 @@ export function detectOverload(params: {
       detail: acwr != null ? `ACWR ${acwr}${acwrTragfaehig === false ? ` (${ACWR_NICHT_TRAGFAEHIG})` : ""}` : "nicht berechenbar",
       active: acwrHigh,
       bestaetigt: acwrHigh,
+      fuerIhn: `deine Load Ratio liegt bei ${acwr?.toFixed(2)} (über ${ACWR_THRESHOLD} ist zu viel)`,
     },
     {
       key: "volume",
       label: `Volumensprung >${VOLUME_JUMP_PCT} % oder Einheiten-Spitze`,
       detail:
-        (einheitenSpitze ? `Einheiten-Spitze (5.4.1): ${einheitenSpitze}; ` : "") +
+        (einheitenSpitze ? `Einheiten-Spitze (5.4.1): ${beschreibeSpitze(einheitenSpitze)}; ` : "") +
         (sprungDaten
           ? wochenSprungText(sprungDaten)
           : weeklyVolumeJumpPct != null
@@ -370,6 +439,12 @@ export function detectOverload(params: {
         (kriterien.ruht ? ` (${FLAG_RUHT})` : ""),
       active: volumeJump,
       bestaetigt: volumeJump,
+      fuerIhn:
+        weeklyVolumeJumpPct != null && weeklyVolumeJumpPct > VOLUME_JUMP_PCT
+          ? `dein Umfang liegt diese Woche ${weeklyVolumeJumpPct} % über ${sprungDaten && sprungDaten.basis > sprungDaten.vorwoche ? "dem 4-Wochen-Schnitt" : "der Vorwoche"}`
+          : einheitenSpitze
+            ? spitzeFuerIhn(einheitenSpitze)
+            : undefined,
     },
     {
       key: "tsb",
@@ -381,6 +456,7 @@ export function detectOverload(params: {
           : "nicht berechenbar") + (kriterien.ruht ? ` (${FLAG_RUHT})` : ""),
       active: tsbLongNegative,
       bestaetigt: tsbLongNegative,
+      fuerIhn: `deine Form fällt seit über ${TSB_NEGATIVE_DAYS} Tagen (heute ${Math.round(tsbSeries.at(-1) ?? 0)})`,
     },
     {
       key: "stress",
@@ -400,7 +476,7 @@ export function detectOverload(params: {
         ? subjektiv.text
         : morgenTage.some((m) => m.check)
           ? "unauffällig"
-          : "nicht erfasst (frag ihn im Morgengruss nach Müdigkeit, Muskelkater, Stress und Motivation, je 1-5)",
+          : "nicht erfasst (die Karte unter der Morgennachricht fragt danach)",
       active: subjektivAuffaellig,
       bestaetigt: subjektivAuffaellig,
     },
@@ -414,6 +490,7 @@ export function detectOverload(params: {
           : "keine RPE-Angaben (frag den Athleten nach dem Empfinden, dann zählt es hier mit)",
       active: rpeRising,
       bestaetigt: rpeRising,
+      fuerIhn: `deine letzten ${RPE_TREND_SESSIONS} Einheiten fühlten sich immer härter an (${rpeTail.join(", ")})`,
     },
   ];
 
@@ -463,24 +540,131 @@ export function detectOverload(params: {
       "Fachperson feststellen.";
   } else if (flagAktiv) {
     level = "reduzieren";
+    // Bis zum 25.12.2026 stand hier ein Auftrag: 10-20 % weniger UND die harte Einheit eine Stufe tiefer,
+    // lockere unveraendert. So fiel immer zuerst die Qualitaet weg, der Umfang blieb, und in jeder
+    // Nachricht kam dasselbe noch einmal dazu. Jetzt kuerzt der Code, einmal (lib/lastKuerzung.ts).
     action =
-      "Volumen der laufenden Woche um 10-20 % reduzieren und die naechste harte Einheit innerhalb der Reichweite " +
-      "(Zeile darunter) eine Stufe herunterstufen " +
-      "(HIT -> Schwelle, Schwelle -> LIT). NICHT ersatzlos streichen, sondern verschieben oder durch eine lockere " +
-      "Einheit ersetzen - das Ziel des Zyklus bleibt bestehen. Lockere Grundlageneinheiten bleiben unveraendert " +
-      "(Abschnitt 16.1). Wird ein Ruhetag noetig, dann ein ECHTER — keine 20-30-Minuten-Trosteinheit (5.2). " +
-      "Passe den Plan entsprechend an und sag dem Athleten in einem Satz, warum.";
+      "Die Lastpruefung nimmt dafuer selbst Last aus dem Plan, EINMAL fuer sieben Tage und in dieser Reihenfolge: zuerst " +
+      "den UMFANG (lockere Einheiten werden kuerzer, dann die lange, keine faellt weg), nur wenn das nicht reicht die DICHTE " +
+      "(die naechste harte Einheit ein bis zwei Tage spaeter), zuletzt die INTENSITAET (eine Wiederholung weniger). Du " +
+      "aenderst deswegen am Plan NICHTS, weder im Gespraech noch beim Planen: keine Einheit streichen, keine harte " +
+      "herunterstufen. Kommt er darauf zu sprechen, erklaerst du es in einem Satz: die Zahl, was kuerzer wird, was bleibt. " +
+      "Will er selbst zurueckschrauben, gilt sein Wunsch; ein Ruhetag ist dann ein ECHTER, keine 20-30-Minuten-Trosteinheit (5.2).";
   } else if (injuryCriteria >= 1 || recoveryCriteria >= 1) {
     level = "beobachten";
     action =
       // Bis zum 24.12.2026 stand hier «Noch kein Grund zum Zurueckschrauben, … nicht zusaetzlich verschaerfen»: das
       // schrieb der Coach dem Athleten fast woertlich, in rund 150 Nachrichten (R-151).
-      "Der Plan bleibt, wie er ist, nur haerter wird die naechste harte Einheit nicht. Kommt morgen ein weiteres Signal " +
-      "dazu, stuf sie eine Stufe herunter. Das ist eine Notiz fuer dich und kein Thema fuer ihn: solange sich nichts " +
-      "aendert, schreibst du weder von der Pruefung noch davon, dass alles bleibt.";
+      "Der Plan bleibt, wie er ist, nur haerter wird die naechste harte Einheit nicht. Kommt ein weiteres Signal dazu, " +
+      "nimmt die Lastpruefung selbst Umfang heraus. Das ist eine Notiz fuer dich und kein Thema fuer ihn: solange sich " +
+      "nichts aendert, schreibst du weder von der Pruefung noch davon, dass alles bleibt.";
   }
 
-  return { level, signals, activeCount, action, hasData, nfor };
+  const grund = level === "reduzieren" ? grundAus(signals) : null;
+  if (grund) action += ` Die Zahl fuer ihn: «${grund}»`;
+  return { level, signals, activeCount, action, hasData, nfor, grund };
+}
+
+/**
+ * Eine Einheit, wie das Verletzungsflag sie liest: die Last (LoadActivity) und
+ * fuer 5.4.1 Distanz, Hoehenmeter, Abstieg und Spur — alles optional, wer nur
+ * Last hat, bekommt keine Einheiten-Spitze.
+ */
+export type UeberlastEinheit = LoadActivity & {
+  distanceKm?: number | null;
+  elevationGainM?: number | null;
+  elevationLossM?: number | null;
+  garminDetail?: { hoehenmeter?: number; hoehenmeterAb?: number; maxHr?: number } | null;
+  routeStartZielM?: number | null;
+  hatSpur?: boolean | null;
+  startedAt?: string | null;
+  /** Mit dem Maximalpuls oben: zaehlt das RPE schon, oder fehlt seine Bestaetigung? (lib/rpePruefung.ts) */
+  rpeSource?: string | null;
+};
+
+/** Was die Rechnung an einem Stichtag braucht: heute, oder ein Tag der Wochen davor. */
+type Stichtag = {
+  bis: string;
+  /** Neuester zuerst. Tage nach `bis` zaehlen nicht. */
+  tage: readonly OverloadDay[];
+  tageslast: Map<string, number>;
+  einheiten: readonly UeberlastEinheit[];
+  zweitsignalPflicht?: boolean;
+  geplant: readonly GeplanterTag[];
+  /** Seine Selbstauskuenfte und die Wochen davor: nur fuer heute. */
+  heute?: Pick<Parameters<typeof detectOverload>[0], "recentRpe" | "stressWerte" | "morgenTage" | "flagWochenInFolge">;
+};
+
+/**
+ * «Zwei Tage in Folge» sind die letzten zwei Kalendertage, nicht die letzten zwei mit einem Wert.
+ * Hat die Uhr seit einer Woche nichts geschickt, stand sonst jeden Tag dieselbe alte HRV als
+ * heutiges Signal da. Wo ein Tag fehlt, steht er leer; die Norm rechnet unveraendert.
+ */
+function mitLuecken(tage: readonly OverloadDay[], bis: string): OverloadDay[] {
+  const leer = (date: string): OverloadDay => ({ date, hrv: null, restingHr: null, sleepHours: null });
+  const [neuester, davor] = tage;
+  if (!neuester) return [];
+  if (neuester.date < shiftIsoDate(bis, -1)) return [leer(bis), leer(shiftIsoDate(bis, -1)), ...tage];
+  const gestern = shiftIsoDate(neuester.date, -1);
+  return davor?.date === gestern ? [...tage] : [neuester, leer(gestern), ...tage.slice(1)];
+}
+
+const ERHOLUNGS_SIGNALE: ReadonlySet<string> = new Set(["hrv", "rhr", "sleep", "stress", "subjektiv", "rpe"]);
+
+/** Seit dem grossen Tag gemessen und unauffaellig. Ohne Messung ist die Erholung unbekannt, nicht gut. */
+function erholtSich(urteil: OverloadVerdict, tage: readonly OverloadDay[], seit: string): boolean {
+  return (
+    tage.some((d) => d.date >= seit && (d.hrv != null || d.restingHr != null || d.sleepHours != null)) &&
+    urteil.signals.every((s) => !ERHOLUNGS_SIGNALE.has(s.key) || !(s.active || s.neuesterAuffaellig))
+  );
+}
+
+/** Das Urteil an einem Stichtag, samt der Ausnahme fuer den einzelnen grossen, geplanten Tag. */
+function urteilAm(s: Stichtag): OverloadVerdict {
+  // Nur Tage BIS zum Stichtag — sonst urteilt die Rueckrechnung mit Wissen,
+  // das es damals noch gar nicht gab, und die Baseline verschoebe sich.
+  const tage = mitLuecken(s.tage.filter((d) => d.date <= s.bis), s.bis);
+  const rechne = (tageslast: Map<string, number>, einheiten: readonly UeberlastEinheit[]): OverloadVerdict => {
+    // "voll" ueberall: eine Formreihe muss fuer jeden Tag dasselbe bedeuten, sonst
+    // urteilt die Rueckrechnung mit einer anderen Skala als die Gegenwart.
+    const reihe = computeLoadSeries(tageslast, shiftIsoDate(s.bis, -7), s.bis, "voll");
+    return detectOverload({
+      days: tage,
+      acwr: computeAcwr(tageslast, s.bis),
+      // Dieselbe Bedingung an jedem Stichtag: Fitness und Daten bis dahin.
+      acwrTragfaehig: acwrTragfaehigAus(tageslast, reihe.at(-1)?.ctl, s.bis),
+      tsbSeries: reihe.map((d) => d.tsb),
+      // Die Woche des Stichtags bis zum Stichtag, gegen ihre Vorwoche.
+      wochenSprung: berechneWochenSprung([...einheiten], s.bis),
+      einheitenSpitze: einheitenSpitzen(einheiten.map((a) => ({ ...a, title: a.title ?? "" })), s.bis)[0] ?? null,
+      zweitsignalPflicht: s.zweitsignalPflicht,
+      ...s.heute,
+    });
+  };
+
+  const urteil = rechne(s.tageslast, s.einheiten);
+  if (urteil.level !== "reduzieren" || urteil.nfor) return urteil;
+
+  const tag = grossterTag(s.tageslast, s.bis);
+  if (!tag || !erholtSich(urteil, tage, tag.datum)) return urteil;
+  const minuten = Math.round(s.einheiten.reduce((summe, a) => summe + (a.date === tag.datum ? a.durationMin : 0), 0));
+  if (!warGeplant(tag.datum, minuten, s.geplant)) return urteil;
+  const ohneIhn = rechne(new Map(s.tageslast).set(tag.datum, tag.mittel), alsGewoehnlicherTag(s.einheiten, tag));
+  if (ohneIhn.level === "reduzieren") return urteil;
+
+  const hinweis = tag.datum >= shiftIsoDate(s.bis, -STARTWERTE.grosserTag.hinweisTage);
+  return {
+    ...urteil,
+    level: "beobachten",
+    grund: null,
+    grosserTag: { datum: tag.datum, minuten, hinweis },
+    action:
+      `Kein Eingriff in den Plan: die hohe Last kommt von einem einzelnen Tag, der so geplant war (${tag.datum}, ${minuten} Minuten), ` +
+      "und seine Erholung ist seither unauffaellig. Deswegen kuerzt, streichst und verschiebst du nichts. " +
+      (hinweis
+        ? `Sag ihm EINMAL in einem Satz, dass die ${minuten} Minuten noch in der Last stehen und der Plan trotzdem bleibt; steht es in deinen letzten Nachrichten schon, laesst du es weg.`
+        : "Das ist eine Notiz fuer dich und kein Thema mehr fuer ihn."),
+  };
 }
 
 /**
@@ -507,31 +691,6 @@ export function detectOverload(params: {
  * Geprueft werden die Anker heute-7 und heute-14 (also die beiden Vorwochen).
  * Zusammen mit dem heutigen Urteil ergibt das die drei Wochen aus 12.2.
  */
-/**
- * Eine Einheit, wie das Verletzungsflag sie liest: die Last (LoadActivity) und
- * fuer 5.4.1 Distanz, Hoehenmeter, Abstieg und Spur — alles optional, wer nur
- * Last hat, bekommt keine Einheiten-Spitze.
- */
-export type UeberlastEinheit = LoadActivity & {
-  distanceKm?: number | null;
-  elevationGainM?: number | null;
-  elevationLossM?: number | null;
-  garminDetail?: { hoehenmeter?: number; hoehenmeterAb?: number; maxHr?: number } | null;
-  routeStartZielM?: number | null;
-  hatSpur?: boolean | null;
-  /** Mit dem Maximalpuls oben: zaehlt das RPE schon, oder fehlt seine Bestaetigung? (lib/rpePruefung.ts) */
-  rpeSource?: string | null;
-};
-
-/** 5.4.1: die juengste Einheiten-Spitze der 7 Tage bis `bis`, als Satz — oder null. */
-function spitzeBis(activities: readonly UeberlastEinheit[], bis: string): string | null {
-  const s = einheitenSpitzen(
-    activities.map((a) => ({ ...a, title: a.title ?? "" })),
-    bis,
-  );
-  return s.length ? beschreibeSpitze(s[0]) : null;
-}
-
 export function flagWochenRueckblick(params: {
   /** Gesundheitstage, neuester zuerst — dieselbe Liste wie fuer detectOverload. */
   days: OverloadDay[];
@@ -548,40 +707,24 @@ export function flagWochenRueckblick(params: {
   today: string;
   /** RF-01.3: bei Athletinnen brauchen HRV und Ruhepuls ein Zweitsignal. */
   zweitsignalPflicht?: boolean;
+  /**
+   * Eine Woche, die nur wegen eines grossen, geplanten Tages auffiel, zaehlt nicht mit. Der Abgleich
+   * reicht 14 Tage zurueck: fuer die zweite Vorwoche ist fast nichts bekannt, und dann zaehlt sie.
+   */
+  geplant?: readonly GeplanterTag[];
   /** Wie viele Vorwochen geprueft werden. 12.2 verlangt drei Wochen insgesamt. */
   wochen?: number;
 }): number {
-  const { days, dailyLoadByDate, activities, today, zweitsignalPflicht, wochen = NFOR_WOCHEN - 1 } = params;
-  const tagVersatz = (iso: string, tage: number): string => {
-    const d = new Date(`${iso}T00:00:00Z`);
-    d.setUTCDate(d.getUTCDate() + tage);
-    return d.toISOString().slice(0, 10);
-  };
+  const { days, dailyLoadByDate, activities, today, zweitsignalPflicht, geplant = [], wochen = NFOR_WOCHEN - 1 } = params;
 
   let inFolge = 0;
   for (let woche = 1; woche <= wochen; woche++) {
-    const anker = tagVersatz(today, -7 * woche);
-
-    // Nur Tage BIS zum Anker — sonst urteilt die Rueckrechnung mit Wissen,
-    // das es damals noch gar nicht gab, und die Baseline verschoebe sich.
-    const tageBisAnker = days.filter((d) => d.date <= anker);
-    // "voll" auch hier: eine Formreihe muss ueberall dasselbe bedeuten, sonst
-    // urteilt die Rueckrechnung mit einer anderen Skala als die Gegenwart. Das
-    // Ende bleibt der Anker, es fliesst also weiterhin kein Wissen aus der
-    // Zukunft ein.
-    const reiheBisAnker = computeLoadSeries(dailyLoadByDate, tagVersatz(anker, -7), anker, "voll");
-    const tsbBisAnker = reiheBisAnker.map((d) => d.tsb);
-
-    const urteil = detectOverload({
-      days: tageBisAnker,
-      acwr: computeAcwr(dailyLoadByDate, anker),
-      // Dieselbe Bedingung wie heute, am Anker gerechnet: Fitness und Daten bis dahin.
-      acwrTragfaehig: acwrTragfaehigAus(dailyLoadByDate, reiheBisAnker.at(-1)?.ctl, anker),
-      tsbSeries: tsbBisAnker,
-      // Die Woche des Ankers bis zum Anker, gegen ihre Vorwoche — derselbe
-      // Wochentag wie heute, also dieselbe angeschnittene Woche.
-      wochenSprung: berechneWochenSprung(activities, anker),
-      einheitenSpitze: spitzeBis(activities, anker),
+    const urteil = urteilAm({
+      bis: shiftIsoDate(today, -7 * woche),
+      tage: days,
+      tageslast: dailyLoadByDate,
+      einheiten: activities,
+      geplant,
       // RF-01.3 GILT AUCH RUECKWIRKEND — und hier haerter als in der Gegenwart.
       //
       // Ohne diesen Durchgriff entsteht die NFOR-Eskalation bei einer Athletin
@@ -612,8 +755,7 @@ export function flagWochenRueckblick(params: {
 }
 
 // Dieselbe Pruefung, aber mit eigener Datenbeschaffung — fuer Aufrufer, die
-// keinen Athletenkontext bauen (app/api/cron/plan-review). buildAthleteContext
-// nutzt weiterhin detectOverload direkt, weil es die Daten ohnehin schon hat.
+// keinen Athletenkontext bauen (app/api/cron/plan-review).
 //
 // ── DUPLIKATE MUESSEN ZUSAMMEN, SONST ZAEHLT ALLES DOPPELT ────────────────
 //
@@ -647,52 +789,81 @@ export async function loadOverloadVerdict(
    * verbietet, aus einem fehlenden Geschlecht etwas abzuleiten.
    */
   sex?: string | null,
+  /** Was der Aufrufer schon geladen hat, laedt diese Funktion nicht noch einmal. `aktivitaeten`: roh, wie geladen. */
+  da: { aktivitaeten?: Awaited<ReturnType<typeof getActivities>>; races?: Rennen } = {},
 ): Promise<OverloadVerdict> {
-  const [rohAktivitaeten, healthDays] = await Promise.all([
-    getActivities(userId, LAST_ZEILEN),
-    getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
+  const [rohAktivitaeten, gesundheitsTage] = await Promise.all([
+    da.aktivitaeten ?? getActivities(userId, LAST_ZEILEN),
+    getHealthMetrics(userId, HEALTH_CONTEXT_DAYS, undefined, sourcePriority ?? undefined),
   ]);
   lastZeilenWarnung(rohAktivitaeten.length, "loadOverloadVerdict");
-  return urteileUeberlastung({
-    // Dieselbe Zusammenfuehrung wie in lib/coach.ts und app/analytics/page.tsx.
-    activities: mergeDuplicateActivities(rohAktivitaeten, sourcePriority ?? undefined),
-    healthDays,
-    performanceSettings,
-    today,
-    sex,
-  });
+  const nacht = mitFertigerNacht(gesundheitsTage, today);
+  const urteil = await urteileMitPlan(
+    userId,
+    {
+      // Dieselbe Zusammenfuehrung wie in lib/coach.ts und app/analytics/page.tsx.
+      activities: mergeDuplicateActivities(rohAktivitaeten, sourcePriority ?? undefined),
+      healthDays: nacht.tage,
+      performanceSettings,
+      today,
+      sex,
+    },
+    da.races,
+  );
+  return { ...urteil, nacht: nacht.stand };
+}
+
+type Rennen = Awaited<ReturnType<typeof getRaces>>;
+
+/**
+ * Dasselbe Urteil fuer Aufrufer, die den Soll-Ist-Abgleich nicht in der Hand haben (Dashboard,
+ * Analyse, Planlauf, Freunde). Ob ein grosser Tag geplant war, zaehlt nur, wenn sonst gekuerzt
+ * wuerde: nur dann wird der Plan gelesen, und an allen anderen Tagen kostet es keine Abfrage.
+ */
+export async function urteileMitPlan(
+  userId: string,
+  p: Omit<Parameters<typeof urteileUeberlastung>[0], "geplant">,
+  races?: Rennen,
+): Promise<OverloadVerdict> {
+  const ohne = urteileUeberlastung({ ...p, geplant: [] });
+  if (ohne.level !== "reduzieren") return ohne;
+  // Dynamisch: lib/plan.ts laedt ueber den Coach dieses Modul.
+  const { getPlanAdherence } = await import("./plan");
+  const [vergangen, plan, rennen] = await Promise.all([
+    // startedAt ordnet am Doppeltag zu.
+    getPlanAdherence(
+      userId,
+      p.activities.map((a) => ({ date: a.date, title: a.title ?? "", distanceKm: a.distanceKm ?? 0, durationMin: a.durationMin, startedAt: a.startedAt })),
+      p.today,
+    ),
+    getPastPlannedWorkouts(userId, p.today, p.today),
+    races ?? getRaces(userId),
+  ]);
+  return urteileUeberlastung({ ...p, geplant: geplanteTage({ heute: p.today, vergangen, plan, races: rennen }) });
 }
 
 /**
- * Dasselbe Urteil, aber mit BEREITS GELADENEN Daten.
- *
- * Herausgeloest, weil das Dashboard Aktivitaeten und Gesundheitsdaten ohnehin
- * in der Hand hat: loadOverloadVerdict haette sie ein zweites Mal geholt, auf
- * der meistbesuchten Seite der App. Reine Rechnung, keine Abfrage — und EINE
- * Aufloesung fuer beide Aufrufer statt zweier, die auseinanderlaufen koennen.
+ * DAS Urteil, mit bereits geladenen Daten: Coach, Zustand, Dashboard, Analyse, Planlauf und Freunde
+ * rechnen alle hier. Reine Rechnung, keine Abfrage.
  */
 export function urteileUeberlastung(p: {
+  /** Zusammengefuehrt (mergeDuplicateActivities), neueste zuerst, mit Distanz und Hoehenmetern: ohne sie gibt es keine Einheiten-Spitze. */
   activities: UeberlastEinheit[];
-  healthDays: {
-    date: string;
-    hrv: number | null;
-    restingHr: number | null;
-    restingHrMethod?: string | null;
-    sleepHours: number | null;
-    stressScore?: number | null;
-  }[];
+  /** Neuester zuerst, mit fertiger Nacht (lib/nachtLage.ts) und so vielen Tagen, wie die Norm braucht (HEALTH_CONTEXT_DAYS). */
+  healthDays: (OverloadDay & { stressScore?: number | null; morgenCheck?: MorgenCheckTag["check"] })[];
   performanceSettings: PerformanceSettings | null;
   today: string;
   sex?: string | null;
+  /** Was geplant war (lib/grosserTag.ts geplanteTage). Pflicht: wer es nicht weiss, geht ueber urteileMitPlan. */
+  geplant: readonly GeplanterTag[];
 }): OverloadVerdict {
-  const { activities, healthDays, performanceSettings, today, sex } = p;
+  const { activities, healthDays, performanceSettings, today, sex, geplant } = p;
+  // Eine unplausible Schwelle zaehlt nirgends: dieselbe Last wie im Kontext und auf /analytics.
+  const schwellen = sichtbareSchwellen(performanceSettings);
   const dailyLoadByDate = new Map<string, number>();
   for (const a of activities) {
-    dailyLoadByDate.set(a.date, (dailyLoadByDate.get(a.date) ?? 0) + activityLoad(a, performanceSettings));
+    dailyLoadByDate.set(a.date, (dailyLoadByDate.get(a.date) ?? 0) + activityLoad(a, schwellen));
   }
-  const from = new Date(`${today}T00:00:00Z`);
-  from.setUTCDate(from.getUTCDate() - 7);
-  const loadSeries = computeLoadSeries(dailyLoadByDate, from.toISOString().slice(0, 10), today, "voll");
 
   // getActivities liefert neueste zuerst — fuer den Trend brauchen wir sie
   // chronologisch, und nur die bewerteten Einheiten.
@@ -703,30 +874,35 @@ export function urteileUeberlastung(p: {
     .slice(0, RPE_TREND_SESSIONS)
     .reverse();
 
-  const overloadTage = healthDays.map((h) => ({
-    date: h.date,
-    hrv: h.hrv,
-    restingHr: h.restingHr,
-    restingHrMethod: h.restingHrMethod,
-    sleepHours: h.sleepHours,
-  }));
+  // RF-01.3: bei Athletinnen loesen HRV und Ruhepuls allein kein Downgrade
+  // aus — in der Lutealphase sinkt die HRV systematisch um 3-9 % und der
+  // Ruhepuls steigt um rund 3 %, auf die eigene Baseline normalisiert fast
+  // eine ganze Standardabweichung. Die Schwelle hier liegt bei 1.5 SD.
+  //
+  // Solange keine phasenspezifische Baseline existiert (RF-01.1+2, eigene
+  // Phase mit Torbedingung), gilt das fuer JEDE Athletin — unabhaengig
+  // davon, ob sie Zyklusdaten teilt. Das schliesst die Luecke in die
+  // vorsichtige Richtung. Sobald die Baseline steht, kommt hier eine
+  // zweite Bedingung dazu.
   const zweitsignalPflicht = istAthletin(sex);
-  return detectOverload({
-    days: overloadTage,
-    acwr: computeAcwr(dailyLoadByDate, today),
-    acwrTragfaehig: acwrTragfaehigAus(dailyLoadByDate, loadSeries.at(-1)?.ctl, today),
-    tsbSeries: loadSeries.map((d) => d.tsb),
-    wochenSprung: berechneWochenSprung(activities, today),
-    einheitenSpitze: spitzeBis(activities, today),
-    recentRpe,
-    stressWerte: healthDays.map((h) => h.stressScore ?? null),
+  // Seine eigenen Angaben: nur die der letzten Tage, und keine, deren Bestaetigung aussteht (R-130).
+  const angaben = angabenFuerLast(healthDays, today);
+  return urteilAm({
+    bis: today,
+    tage: healthDays,
+    tageslast: dailyLoadByDate,
+    einheiten: activities,
     zweitsignalPflicht,
-    flagWochenInFolge: flagWochenRueckblick({
-      days: overloadTage,
-      dailyLoadByDate,
-      activities,
-      today,
-      zweitsignalPflicht,
-    }),
+    geplant,
+    heute: {
+      recentRpe,
+      // 5.2: viertes Signal, kommt ausschliesslich vom Athleten selbst.
+      stressWerte: angaben.map((a) => a.stress),
+      // 5.8 / R-59: die subjektiven Morgen-Items, neuester Tag zuerst.
+      morgenTage: angaben,
+      // 12.2: ohne die Vorwochen ist NFOR nicht von einer normalen Blockwoche
+      // zu unterscheiden. Rueckwirkend gerechnet, siehe flagWochenRueckblick.
+      flagWochenInFolge: flagWochenRueckblick({ days: healthDays, dailyLoadByDate, activities, today, zweitsignalPflicht, geplant }),
+    },
   });
 }

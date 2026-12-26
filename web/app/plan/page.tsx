@@ -64,6 +64,7 @@ import SubmitButton from "@/components/SubmitButton";
 import { CourseUpload } from "@/components/CourseUpload";
 import { vorbereitungsLage, type Vorbereitungstyp } from "@/lib/mx";
 import { shiftIsoDate, todayIsoZurich, wochenMontag } from "@/lib/time";
+import { rpeWort } from "@/lib/rpeSkala";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import { Abschnitt, Kennzahlen, type Kennzahl } from "@/components/analytics/klartext/Rahmen";
 import { Hinweis } from "@/components/dashboard/Bausteine";
@@ -97,6 +98,7 @@ import {
   wochentagIndex,
   type StrahlEingabe,
 } from "@/lib/planKlartext";
+import { mitKurzenDaten } from "@/lib/zeitformat";
 
 /** 16.3: Kurzlabel fuer einen hinterlegten, aber noch nicht aktiven Block. */
 const VORBEREITUNG_LABEL: Record<Vorbereitungstyp, string> = {
@@ -535,7 +537,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             x.durationMin > 0 ? `${x.durationMin} Min` : null,
             x.distanceKm > 0 && x.durationMin > 0 ? tempoMitLabel(x.durationMin / x.distanceKm, x.type) || null : null,
             x.avgHr ? `Ø Puls ${x.avgHr} bpm` : null,
-            x.rpe ? `RPE ${x.rpe}` : null,
+            x.rpe ? `Anstrengung ${x.rpe}/10 (${rpeWort(x.rpe)})` : null,
             x.feeling ? `Empfinden: ${x.feeling}` : null,
             garminDerEinheit(x).length > 0 ? null : `Quelle: ${x.source}`,
           ].filter((z): z is string => Boolean(z)),
@@ -662,7 +664,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               ) : null}
               {isCustom && roughIsCustom && customCoverageUntil && tage.some((w) => w.date > customCoverageUntil) ? (
                 <p className="mb-3 text-[13px] text-muted">
-                  Der Plan reicht bis {tagMitDatum(customCoverageUntil)}. Was danach steht, sind einzelne vereinbarte Termine — die Tage dazwischen sind noch nicht geplant.
+                  Der Plan reicht bis {tagMitDatum(customCoverageUntil)} Was danach steht, sind einzelne vereinbarte Termine — die Tage dazwischen sind noch nicht geplant.
                 </p>
               ) : null}
               <Wochenband band={band} garminVerbunden={Boolean(garmin)} />
@@ -754,7 +756,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                             <Hinweis art={standZeile.art === "warnung" ? "warnung" : "info"}>{standZeile.text}</Hinweis>
                           ) : null}
                           {refresh.needed && isCustom ? (
-                            <Hinweis art="warnung">Der Plan wird demnächst automatisch erneuert ({refresh.reason}). Du kannst das oben auch sofort anstossen.</Hinweis>
+                            <Hinweis art="warnung">Der Plan wird demnächst automatisch erneuert ({mitKurzenDaten(refresh.reason)}). Du kannst das oben auch sofort anstossen.</Hinweis>
                           ) : null}
                           {sichtbareBefunde.length > 0 && !unvollstaendig ? <Befunde befunde={sichtbareBefunde} unvollstaendig={false} /> : null}
                           {showAutoPushHint ? (
@@ -1030,13 +1032,19 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                 {festeRegeln.map((r) => (
                   <li key={`regel-${r.id}`} className="flex items-baseline justify-between gap-3 border-b border-hairline py-2 text-[13.5px] sm:col-span-2">
                     <span className="shrink-0 text-ink">Feste Regel</span>
-                    <span className="text-right text-muted">{regelText(r).replace(/\d{4}-\d{2}-\d{2}/g, kurzDatum)}</span>
+                    <span className="text-right text-muted">
+                      {regelText(r).replace(/\d{4}-\d{2}-\d{2}/g, kurzDatum)}
+                      {r.von === "trainer" ? " — Plan deines Trainers" : ""}
+                    </span>
                   </li>
                 ))}
                 {makroWochen.map((w) => (
                   <li key={`makro-${w.montag}`} className="flex items-baseline justify-between gap-3 border-b border-hairline py-2 text-[13.5px]">
                     <span className="shrink-0 text-ink">Woche ab {kurzDatum(w.montag)}</span>
-                    <span className="text-right text-muted">{makroInhalt(w)}</span>
+                    <span className="text-right text-muted">
+                      {makroInhalt(w, skelett.makroplan?.abweichungen)}
+                      {w.von === "trainer" ? " — Plan deines Trainers" : ""}
+                    </span>
                   </li>
                 ))}
               </ol>

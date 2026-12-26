@@ -18,7 +18,8 @@
 // konnte REDUZIEREN feststellen und musste zusehen. Jetzt hat er die EINE
 // Werkzeug-Runde aus lib/proaktivRunde.ts (edit_planned_workouts,
 // schedule_message) — dieselbe wie die Nachricht nach dem Training, nicht die
-// volle Chat-Schleife.
+// volle Chat-Schleife. (Bei REDUZIEREN kuerzt seit dem 25.12.2026 der Code,
+// lib/lastpruefungAblauf.ts; der Gruss erklaert es nur.)
 
 import { ACWR_NICHT_TRAGFAEHIG } from "./injuryKriterien";
 import type { GarminSnapshot } from "./garminMetrics";
@@ -34,7 +35,6 @@ import { tdeeFuerHeute } from "./nutritionStore";
 import { tageswertVonHeute } from "./tdee";
 import { ladePlanSicht, getPlanAdherence } from "./plan";
 import { loadAthleteState, type AthleteState } from "./engines/state";
-import { ladeEngineSettings } from "./engines/settings";
 import { entscheideTageslage } from "./engines/decision";
 import {
   addCoachMessage,
@@ -326,10 +326,6 @@ export async function sendMorningBriefing(
   // fremdErlaubt: dieser Pfad laeuft ueber die Werkzeug-Runde (chatAufruf)
   // und kann deshalb auch ein Nicht-Anthropic-Modell ausfuehren.
   const routing = await routeFuerAthlet(userId, "proaktiv", entscheid.budget, { fremdErlaubt: true });
-  // Die vier Gedaechtnis-Regler von /admin. Ohne Durchreichen greifen die
-  // Funktionsvorgaben aus lib/engines/memory.ts, und der Betreiber verstellt
-  // eine Einstellung, die dieser Pfad gar nicht liest.
-  const cfg = await ladeEngineSettings();
   // Erst NACH der Modellwahl pruefbar, welcher Schluessel gebraucht wird — aber
   // noch VOR der Reservierung, sonst verbrennt eine Absage den Tag.
   if (!schluesselVorhanden(routing.model)) return { ok: false, error: `Kein Schluessel fuer ${routing.model} konfiguriert.` };
@@ -504,6 +500,8 @@ export async function sendMorningBriefing(
   // Steht unter "## Energieverfuegbarkeit" eine MASSNAHME? Dann darf der Text
   // Essen nennen, auch ohne Vorschlag (lib/essensvorschlag.ts, Kopf).
   let energieWarnung = false;
+  // Steht ein grosser Tag noch in der Last (R-128)? Der Satz dazu darf durch das Hinweis-Tor.
+  let lastHinweis = false;
   // Fehlt die Nacht (R-143): kein Urteil ueber die Erholung, keine Planaenderung, ein Satz dazu.
   const nacht = nachtBefund ?? vorhandenerState?.nacht ?? nachtStandAus(healthDays, todayIso);
   const ohneNacht: OhneNacht | null = nachtTraegt(nacht)
@@ -657,6 +655,7 @@ export async function sendMorningBriefing(
     // Eine Warnung bei zu wenig Energie darf Essen nennen, in jeder Stufe —
     // die Pruefung des fertigen Texts unten laesst sie stehen.
     energieWarnung = engineState.reds.level === "hinweis" || engineState.reds.level === "verdacht";
+    lastHinweis = !ohneNacht && engineState.overload.grosserTag?.hinweis === true;
     // Ging es heute schon ums Essen, entfaellt der Vorschlag (R-141).
     if (essen.ja && !essenBesprochen(heuteGeschrieben, jetztIst)) {
       try {
@@ -720,7 +719,7 @@ export async function sendMorningBriefing(
     // gelesen. Ein Breakpoint lohnt nur, wo derselbe Präfix innerhalb der Frist
     // ein zweites Mal vorkommt (siehe lib/sync.ts: dort läuft eine Schleife).
     const frage = (zusatz: string) =>
-      `<athlete_context>\n${buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday, geplant, mahlzeitenFenster, kalender })}\n</athlete_context>\n\n` +
+      `<athlete_context>\n${buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, geplant, mahlzeitenFenster, kalender })}\n</athlete_context>\n\n` +
       // Uhrzeit explizit: der Kontext nennt nur das Datum. Beim ersten
       // scharfen Lauf ging die Nachricht um 19:21 raus (Nachholeffekt,
       // weil die Einstellung vorher aus war) — ohne die Uhrzeit hätte
@@ -777,6 +776,7 @@ export async function sendMorningBriefing(
         // Ohne die Nacht geht das Werkzeug fuer den Plan gar nicht mit: der Plan bleibt, wie er ist.
         ...(tools ? { tools } : ohneNacht ? { tools: [SCHEDULE_TOOL] } : {}),
         pruefeDazu: (t) => pruefeTadel(t, tadelLage),
+        lastHinweis,
       });
       // Anders als bei frageModell schreibt die Werkzeug-Runde KEINE
       // Kostenzeile selbst (chatAufruf bucht nur den Fehlversuch) — deshalb

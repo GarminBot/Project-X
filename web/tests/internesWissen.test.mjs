@@ -149,7 +149,9 @@ test("der Web-Chat gibt keinen Modelltext ungefiltert in den Strom", () => {
   assert.doesNotMatch(route, /encoder\.encode\(rundenText\)/, "der Rundentext geht roh hinaus");
   // Seit dem 23.12.2026 ueber lib/ausgabeFilter.ts: derselbe Filter, dazu Namen aus dem Code.
   assert.match(route, /encoder\.encode\(fuerAthleten\(rundenText\)\)/);
-  assert.equal((route.match(/= ausgabeStrom\(\)/g) ?? []).length, 2, "Rueckfall und Abschluss brauchen je einen Stromfilter");
+  // Seit dem 25.12.2026 mit seinen Vorlieben fuer den Text (R-131): sonst stuende im Strom, was am Schluss fehlt.
+  assert.equal((route.match(/= ausgabeStrom\(await vorliebenFilter\(/g) ?? []).length, 2, "Rueckfall und Abschluss brauchen je einen Stromfilter");
+  assert.equal((route.match(/= ausgabeStrom\(/g) ?? []).length, 2, "ein Stromfilter ohne seine Vorlieben");
   assert.equal((route.match(/strom\.ende\(\)/g) ?? []).length, 2, "das Zurueckgehaltene muss am Ende hinaus");
 });
 

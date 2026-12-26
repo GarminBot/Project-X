@@ -263,7 +263,7 @@ export function mcpWerkzeuge(): McpWerkzeug[] {
     lesend(
       "get_health_metrics",
       "Gesundheitswerte",
-      "Schlaf, Ruhepuls, HRV, Body Battery, Stress, Gewicht, Körperfett, VO2max, Schritte und Morgen-Check je Tag, feldweise aus der Quelle, die der Athlet in Sniixx vorn hat. Ohne Angabe die letzten 14 Tage, höchstens ein Jahr.",
+      "Schlaf, Ruhepuls, HRV, Body Battery, Stress, Gewicht, Körperfett, VO2max, Schritte und Morgen-Check je Tag, feldweise aus der Quelle, die der Athlet in Sniixx vorn hat, dazu die Messreihen, die er selbst nennt (Magermasse, Umfänge, Laktat). Ohne Angabe die letzten 14 Tage, höchstens ein Jahr.",
       ZEITRAUM,
       (u, a) => gesundheitText(u, a),
     ),
@@ -347,7 +347,7 @@ export function mcpWerkzeuge(): McpWerkzeug[] {
     ausDemCoach("log_health_metric", {
       title: "Messwert erfassen",
       description:
-        "Schlaf, Ruhepuls, HRV, Gewicht, Stress, die vier Morgen-Items (Müdigkeit, Muskelkater, Stress, Motivation) oder Krankheitszeichen (symptome) von Hand eintragen — einzeln oder als Messreihe über viele Tage (reihe). Krankheitszeichen wirken in Sniixx auf die Planung und bleiben offen, bis symptomfrei gesetzt wird.",
+        "Schlaf, Ruhepuls, HRV, Gewicht, Stress, die vier Morgen-Items (Müdigkeit, Muskelkater, Stress, Motivation) oder Krankheitszeichen (symptome) von Hand eintragen — einzeln oder als Messreihe über viele Tage (reihe). Messwerte ohne eigenes Feld (Körperanalyse, Körperfett, Umfänge, Laktat) mit werte. Krankheitszeichen wirken in Sniixx auf die Planung und bleiben offen, bis symptomfrei gesetzt wird.",
       scope: SCHREIBEN,
       destructive: true,
       idempotent: false,
@@ -374,7 +374,7 @@ export function mcpWerkzeuge(): McpWerkzeug[] {
     ausDemCoach("update_performance_settings", {
       title: "Leistungswerte setzen",
       description:
-        "FTP, Schwellenpuls (Rad, Laufen), Schwellenpace, Lauf-CP (Stryd), eigene Zonengrenzen und die Watt-Vorliebe für die Uhr setzen. Mit einem Testergebnis und seinem Protokoll rechnet Sniixx die Schwelle selbst um. Die Zonen in der App und auf der Uhr folgen daraus.",
+        "FTP, Schwellenpuls (Rad, Laufen), Schwellenpace, Lauf-CP (Stryd), eigene Zonengrenzen und die Watt-Vorliebe für die Uhr setzen, dazu womit der Puls gemessen wird (Brustgurt oder Handgelenk). Mit einem Testergebnis und seinem Protokoll rechnet Sniixx die Schwelle selbst um. Die Zonen in der App und auf der Uhr folgen daraus.",
       scope: SCHREIBEN,
       destructive: true,
       idempotent: true,

@@ -434,11 +434,11 @@ export function pruefeEpisodisch(
   // "ich befinde mich aktuell in phase 1 woche 2-3 und kw30" ist 21 Tage alt
   // und tatsaechlich ueberholt. `manual` ist Freitext des Athleten und kann
   // eine Momentaufnahme sein; `coach-memo` entsteht ausschliesslich ueber
-  // manage_memory 'remember' und existiert genau dafuer, dass ein Fakt bestehen
+  // manage_memory 'add' und existiert genau dafuer, dass ein Fakt bestehen
   // bleibt (siehe die Quote-Ausnahme in repo.ts addMemoryEntry).
   //
   // Ueberholt wird ein coach-memo nicht durch Zeitablauf, sondern indem der
-  // Coach ihn mit manage_memory 'forget' entfernt, oder indem ein neuerer ihn ersetzt
+  // Coach ihn mit manage_memory 'delete' entfernt, oder indem ein neuerer ihn ersetzt
   // (ganz oben). Dasselbe gilt fuer den Merk-Lauf: ein Ende schreibt er ausdruecklich hin.
   if (istGemerkt(quelle)) return { abgelaufen: false, grund: null };
 

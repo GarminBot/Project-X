@@ -259,7 +259,7 @@ function ohnePunkt(t: readonly Stueck[], istEs: (s: string) => boolean): string 
 }
 
 /** Innerhalb eines Teils: nur das Komma-Stueck mit dem Hinweis faellt weg, wenn der Rest allein steht. */
-function kuerzeTeil(text: string, istEs: (s: string) => boolean, aufzaehlung: boolean): string {
+function kuerzeTeil(text: string, istEs: Erkennung, aufzaehlung: boolean, bleibt: Erkennung): string {
   if (aufzaehlung) {
     const t = zerlege(text, /,\s+(?:und\s+)?|\s+und\s+/g);
     const aus = t.length > 2 ? ohnePunkt(t, istEs) : "";
@@ -276,9 +276,9 @@ function kuerzeTeil(text: string, istEs: (s: string) => boolean, aufzaehlung: bo
     if (i > 0 && /^\W*(?:dass|wo|wie|ob|damit|was)\b/.test(klar(t[i].text))) i--;
     // «…, und weil zwei müde Morgen offen sind, wird Donnerstag nicht verschärft»: der Nebensatz gehoert dazu.
     if (i > 0 && !/und/.test(t[i].davor) && NEBENSATZ.test(klar(t[i - 1].text)) && (i === 1 || /und/.test(t[i - 1].davor))) i--;
-    while (i > 0 && !bestehtVorn(fuege(t.slice(0, i)))) i--;
+    while (i > 0 && !bestehtVorn(fuege(t.slice(0, i))) && !bleibt(fuege(t.slice(0, i)))) i--;
     const vorn = fuege(t.slice(0, i));
-    const k = t.findIndex((_, n) => n > j && stehtAllein(fuege(t.slice(n))));
+    const k = t.findIndex((_, n) => n > j && (stehtAllein(fuege(t.slice(n))) || bleibt(fuege(t.slice(n)))));
     const hinten = k < 0 ? "" : fuege(t.slice(k));
     rest = vorn && hinten ? `${vorn}, ${hinten}` : vorn || hinten;
   }
@@ -287,9 +287,13 @@ function kuerzeTeil(text: string, istEs: (s: string) => boolean, aufzaehlung: bo
 
 const gross = (s: string): string => s.replace(/^([\s*_«"„(]*)([a-zäöü])/, (_, v: string, b: string) => v + b.toUpperCase());
 
-/** Der Satz ohne den Hinweis: "" heisst, es bleibt nichts Eigenes uebrig. */
-function kuerzeSatz(satz: string, themen: readonly Thema[]): string {
-  const istEs = (s: string): boolean => themen.some((t) => trifft(t, s) || t.auch?.test(klar(s)));
+type Erkennung = (teil: string) => boolean;
+
+/**
+ * Der Satz ohne die Teile, die `istEs` nennt: "" heisst, es bleibt nichts Eigenes uebrig. `bleibt` nennt
+ * Teile, die auch ohne das Gestrichene davor etwas sagen (lib/textVorlieben.ts).
+ */
+export function satzOhne(satz: string, istEs: Erkennung, bleibt: Erkennung = () => false): string {
   const punkt = /^\s*(?:[-•*]\s+|\d+\.\s+)?/.exec(satz)![0];
   const inhalt = satz.slice(punkt.length);
   const ende = /[.!…]+(?=["»”“*_)\]\s]*$)/.exec(inhalt)?.[0] ?? "";
@@ -299,16 +303,16 @@ function kuerzeSatz(satz: string, themen: readonly Thema[]): string {
   for (const s of teile) {
     const doppelpunkt = s.davor.startsWith(":");
     const eigen: string = istEs(s.text)
-      ? kuerzeTeil(s.text, istEs, doppelpunkt)
-      : weg && (HAENGT.test(klar(s.text)) || ((rest.length === 0 || doppelpunkt) && !stehtAllein(s.text)))
+      ? kuerzeTeil(s.text, istEs, doppelpunkt, bleibt)
+      : weg && !bleibt(s.text) && (HAENGT.test(klar(s.text)) || ((rest.length === 0 || doppelpunkt) && !stehtAllein(s.text)))
         ? ""
         : s.text;
     weg = eigen === "";
     if (eigen) rest.push({ ...s, text: eigen });
-    else if (rest.length > 0 && (stehtNichtAllein(rest.at(-1)!.text) || (doppelpunkt && kuendigtNurAn(rest.at(-1)!.text)))) rest.pop();
+    else if (rest.length > 0 && !bleibt(rest.at(-1)!.text) && (stehtNichtAllein(rest.at(-1)!.text) || (doppelpunkt && kuendigtNurAn(rest.at(-1)!.text)))) rest.pop();
   }
   let aus = fuege(rest).trim();
-  if (woerter(aus) < 2 || (rest.length === 1 && ((OFFEN.test(klar(aus)) && !/\d/.test(aus)) || stehtNichtAllein(aus)))) return "";
+  if (woerter(aus) < 2 || (rest.length === 1 && !bleibt(aus) && ((OFFEN.test(klar(aus)) && !/\d/.test(aus)) || stehtNichtAllein(aus)))) return "";
   if (rest[0].davor !== teile[0].davor || !inhalt.startsWith(rest[0].text)) aus = gross(ohneUnd(aus));
   if ((aus.match(/\*\*/g) ?? []).length % 2 === 1) aus = aus.replace(/\*\*/g, "");
   aus = aus.replace(/[\s,;:–—-]+$/, "");
@@ -327,7 +331,7 @@ export function ohneHinweise(text: string, gesperrt: ReadonlySet<HinweisThema>):
     if (/^\s*\[\[/.test(satz) || istFrage(satz)) continue;
     const treffer = themenIm(satz, themen);
     if (treffer.length === 0) continue;
-    const neu = treffer.some((t) => t.ganzerSatz?.(satz)) ? "" : kuerzeSatz(satz, treffer);
+    const neu = treffer.some((t) => t.ganzerSatz?.(satz)) ? "" : satzOhne(satz, (s) => treffer.some((t) => trifft(t, s) || t.auch?.test(klar(s))));
     gestrichen.unshift(...treffer.map((t) => ({ thema: t.thema, satz: satz.trim() })));
     aus = aus.slice(0, von) + neu + (neu ? aus.slice(bis) : aus.slice(bis).replace(/^[ \t]+/, ""));
   }
@@ -376,7 +380,7 @@ export type HinweisLage = {
   letzte: readonly string[];
   /** Im Chat: die Nachricht, auf die er antwortet. */
   aktuell?: string;
-  /** In dieser Antwort lief das Planwerkzeug. */
+  /** In dieser Antwort lief das Planwerkzeug, oder heute gehoert die Last in die Nachricht. */
   geaendert?: boolean;
 };
 

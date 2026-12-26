@@ -46,14 +46,17 @@ const CA = String.raw`(?:~|ca\.?\s*|rund\s+|etwa\s+|um\s+(?:die\s+)?)?`;
 // Tempo: "5:20-5:50/km", "5:20 min/km", "~6:15-6:30/km", "Tempo 4:58–5:10/km". Eine blosse Uhrzeit
 // ("18:30") ist keines: es braucht den Kilometer dahinter.
 const TEMPO = new RegExp(String.raw`${CA}(\d{1,2}):([0-5]\d)(?:${STRICH}${CA}(\d{1,2}):([0-5]\d))?\s*(?:min(?:uten)?\s*)?(?:\/|pro\s+|je\s+)\s*k(?:m|ilometer)(?![a-zäöü])`, "gi");
-// Watt: "126–169 W", "bei 200 Watt", "110 % FTP". Wattstunden und W/kg nicht.
-const WATT = new RegExp(String.raw`${CA}(\d{2,4})(?:${STRICH}${CA}(\d{2,4}))?\s*(?:W|Watt)(?![a-zA-ZäöüÄÖÜ/])`, "g");
+// «nicht über 150» ist eine Obergrenze, «nie unter 120» eine Untergrenze: die Verneinung gehoert zum Grenzwort.
+const HOECHSTENS = String.raw`(?:nicht|nie|niemals)\s+(?:über|ueber)|unter|bis|max(?:imal|\.)?|höchstens|hoechstens`;
+const GRENZWORT = String.raw`(?:((?:nicht|nie|niemals)\s+unter|${HOECHSTENS}|ab|über|ueber|mindestens)\s+)?`;
+// Watt: "126–169 W", "bei 200 Watt", "unter 180 W", "110 % FTP". Wattstunden und W/kg nicht.
+const WATT = new RegExp(String.raw`(?:(${HOECHSTENS})\s+)?${CA}(\d{2,4})(?:${STRICH}${CA}(\d{2,4}))?\s*(?:W|Watt)(?![a-zA-ZäöüÄÖÜ/])`, "g");
 const FTP = new RegExp(String.raw`${CA}(\d{2,3})(?:${STRICH}${CA}(\d{2,3}))?\s*%\s*(?:der\s+|deiner\s+|von\s+(?:der\s+|deiner\s+)?)?FTP`, "gi");
 // Puls mit Einheit: "140–166 bpm", "unter 135 bpm", "160 Schläge". Oder mit dem Wort davor:
 // "Puls bis ~166", "Puls bleibt überall unter ca. 150", "HF 125-148".
-const BPM = new RegExp(String.raw`(?:(unter|bis|max(?:imal|\.)?|höchstens|hoechstens|ab|über|ueber|mindestens)\s+)?${CA}(\d{2,3})(?:${STRICH}${CA}(\d{2,3}))?\s*(?:bpm|schl(?:ä|ae)ge(?:n)?(?:\s*(?:\/|pro)\s*min(?:ute)?)?)(?![a-zäöü])`, "gi");
+const BPM = new RegExp(String.raw`${GRENZWORT}${CA}(\d{2,3})(?:${STRICH}${CA}(\d{2,3}))?\s*(?:bpm|schl(?:ä|ae)ge(?:n)?(?:\s*(?:\/|pro)\s*min(?:ute)?)?)(?![a-zäöü])`, "gi");
 const PULSWORT = new RegExp(
-  String.raw`(?<![a-zäöüß])(?:Puls(?:bereich|deckel|-Deckel|obergrenze|ziel|band)?|HF|Herzfrequenz)(?![a-zäöüß])((?:\s+[a-zäöü]+){0,4}?)\s*[:=]?\s*(?:(unter|bis|max(?:imal|\.)?|höchstens|hoechstens|ab|über|ueber|mindestens)\s+)?${CA}(\d{2,3})(?:${STRICH}${CA}(\d{2,3}))?(?!\s*(?:%|min|s(?![a-zäöüß])|sek|km|m(?![a-zäöüß])|w(?![a-zäöüß])|watt|u\/|schritte|x|×|:|\.\d|\d))`,
+  String.raw`(?<![a-zäöüß])(?:(?:Puls|HF|Herzfrequenz)(?:-?(?:bereich|deckel|obergrenze|ziel|band|korridor|fenster))?)(?![a-zäöüß])((?:\s+[a-zäöü]+){0,4}?)\s*[:=]?\s*${GRENZWORT}${CA}(\d{2,3})(?:${STRICH}${CA}(\d{2,3}))?(?!\s*(?:%|min|s(?![a-zäöüß])|sek|km|m(?![a-zäöüß])|w(?![a-zäöüß])|watt|u\/|schritte|x|×|:|\.\d|\d|[-–—]\s*\d))`,
   "gi",
 );
 
@@ -86,8 +89,8 @@ export function zielAngaben(text: string): ZielAngabe[] {
   const roh: Omit<ZielAngabe, "kontrolle" | "nebenteil" | "abbruch">[] = [];
   const grenzen = (wort: string | undefined, a: number, b: number | null): { von: number | null; bis: number | null } => {
     if (b != null) return { von: Math.min(a, b), bis: Math.max(a, b) };
-    if (wort && /^(?:unter|bis|max|höchstens|hoechstens)/i.test(wort)) return { von: null, bis: a };
-    if (wort && /^(?:ab|über|ueber|mindestens)/i.test(wort)) return { von: a, bis: null };
+    if (wort && new RegExp(`^(?:${HOECHSTENS})`, "i").test(wort)) return { von: null, bis: a };
+    if (wort) return { von: a, bis: null };
     return { von: a, bis: a };
   };
   for (const m of text.matchAll(TEMPO)) {
@@ -95,9 +98,8 @@ export function zielAngaben(text: string): ZielAngabe[] {
     const b = m[3] != null ? Number(m[3]) * 60 + Number(m[4]) : null;
     roh.push({ groesse: "tempo", ...grenzen(undefined, a, b), roh: m[0].trim(), ab: m.index, bisStelle: m.index + m[0].length });
   }
-  for (const r of [WATT, FTP]) {
-    for (const m of text.matchAll(r)) roh.push({ groesse: "watt", ...grenzen(undefined, Number(m[1]), zahl(m[2])), roh: m[0].trim(), ab: m.index, bisStelle: m.index + m[0].length });
-  }
+  for (const m of text.matchAll(WATT)) roh.push({ groesse: "watt", ...grenzen(m[1], Number(m[2]), zahl(m[3])), roh: m[0].trim(), ab: m.index, bisStelle: m.index + m[0].length });
+  for (const m of text.matchAll(FTP)) roh.push({ groesse: "watt", ...grenzen(undefined, Number(m[1]), zahl(m[2])), roh: m[0].trim(), ab: m.index, bisStelle: m.index + m[0].length });
   for (const m of text.matchAll(BPM)) {
     if (Number(m[2]) < 60) continue;
     roh.push({ groesse: "puls", ...grenzen(m[1], Number(m[2]), zahl(m[3])), roh: m[0].trim(), ab: m.index, bisStelle: m.index + m[0].length });
@@ -108,7 +110,9 @@ export function zielAngaben(text: string): ZielAngabe[] {
     const bisStelle = m.index + m[0].length;
     // Dieselbe Zahl mit "bpm" dahinter ist schon da.
     if (roh.some((z) => z.groesse === "puls" && z.ab < bisStelle && z.bisStelle > m.index)) continue;
-    roh.push({ groesse: "puls", ...grenzen(m[2] ?? /(unter|bis)\s*$/i.exec(m[1] ?? "")?.[1], a, zahl(m[4])), roh: m[0].trim(), ab: m.index, bisStelle });
+    // «HF-Obergrenze 150»: das Wort steht hier im Treffer selbst, nicht davor.
+    const wort = m[2] ?? /(unter|bis)\s*$/i.exec(m[1] ?? "")?.[1] ?? (/deckel|obergrenze/i.test(m[0]) ? "bis" : undefined);
+    roh.push({ groesse: "puls", ...grenzen(wort, a, zahl(m[4])), roh: m[0].trim(), ab: m.index, bisStelle });
   }
   roh.sort((a, b) => a.ab - b.ab);
   // Fuer die Nachbarn sind die Kennzeichnungen der anderen Werte unsichtbar.
@@ -230,8 +234,8 @@ const RICHTWERT = /(?:pace|tempo|watt)\w*\s+(?:sind|ist)\s+(?:nur\s+)?(?:ein\s+)
 /** Woerter, die ohne den Wert dahinter in der Luft haengen. */
 const DAVOR: Record<Zahlgroesse, string> = {
   tempo: String.raw`(?:(?:in\s+einem\s+|im\s+|bei\s+|mit\s+|einem\s+)?(?:Grundlagen|Z2-|Z1/Z2-|Ziel)?(?:tempo|pace|band)(?:\s+(?:von|um|bei|zwischen))?\s*:?|bei|mit|in|im|um|von|à|@|zu)`,
-  watt: String.raw`(?:(?:mit\s+|bei\s+|die\s+)?(?:Watt|Leistung|FTP)(?:\s+(?:grob|rund|ca\.?|von|um|bei|zwischen))?\s*:?|bei|mit|in|im|um|von|à|@|zu)`,
-  puls: String.raw`(?:(?:der\s+|dein\s+|mit\s+(?:dem\s+)?|bei\s+|im\s+)?(?:Puls(?:bereich|deckel|-Deckel|ziel|band)?|HF|Herzfrequenz)(?:\s+(?:dabei|bleibt|überall|ueberall|soll|liegt|stets|im\s+Deckel\s+von))*\s*:?|bei|mit|in|im|um|von|à|zu)`,
+  watt: String.raw`(?:(?:mit\s+|bei\s+|die\s+)?(?:Watt|Leistung|FTP)(?:\s+(?:grob|rund|ca\.?|von|um|bei|zwischen))?\s*:?|bei|mit|in|im|um|von|über|ueber|ab|mindestens|à|@|zu)`,
+  puls: String.raw`(?:(?:der\s+|dein\s+|mit\s+(?:dem\s+)?|bei\s+|im\s+)?(?:Puls|HF|Herzfrequenz)(?:-?(?:bereich|deckel|obergrenze|ziel|band|korridor|fenster))?(?:\s+(?:dabei|bleibt|überall|ueberall|soll|liegt|stets|im\s+Deckel\s+von))*\s*:?|bei|mit|in|im|um|von|à|zu)`,
 };
 
 /**

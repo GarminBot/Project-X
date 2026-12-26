@@ -310,7 +310,7 @@ test("Kontext: Hoehenmeter je Einheit und pro Woche, aus den ZUSAMMENGEFUEHRTEN 
 test("5.7.1: unruhige Watt am Berg sind plausibel — auch ohne Garmin-Detail, ueber die Spalte", () => {
   const fahrt = { type: "Rad", durationMin: 90, distanceKm: 40, avgHr: 140, avgWatts: 200, normalizedWatts: 250, garminDetail: null };
   const mitSpalte = berechneExecution({ ...fahrt, hoehenmeter: 1450 }, null).hinweise.join(" ");
-  assert.match(mitSpalte, /bei 1450 Hoehenmetern aber plausibel/);
+  assert.match(mitSpalte, /bei 1450 Höhenmetern aber plausibel/);
   const ohne = berechneExecution(fahrt, null).hinweise.join(" ");
   assert.doesNotMatch(ohne, /plausibel/, "ohne Hoehenmeter bleibt es beim Hinweis auf das zweite Signal");
 });

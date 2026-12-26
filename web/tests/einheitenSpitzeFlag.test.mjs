@@ -16,7 +16,7 @@ const ruhig = { days: [], acwr: 1.0, tsbSeries: [-5, -4, -3], weeklyVolumeJumpPc
 test("detectOverload: eine Einheiten-Spitze erfuellt Kriterium 1, auch ohne Wochensprung", () => {
   const ohne = detectOverload(ruhig);
   assert.equal(sig(ohne, "volume").active, false);
-  const mit = detectOverload({ ...ruhig, einheitenSpitze: "2026-09-22 Langer Lauf: 25 km ueber der Grenze 22 km" });
+  const mit = detectOverload({ ...ruhig, einheitenSpitze: { art: "distanz", date: "2026-09-22", title: "Langer Lauf", wert: 25, grenze: 22, bezug: 20 } });
   assert.equal(sig(mit, "volume").active, true);
   assert.equal(sig(mit, "volume").bestaetigt, true);
   assert.match(sig(mit, "volume").detail, /^Einheiten-Spitze \(5\.4\.1\): 2026-09-22 Langer Lauf: 25 km .*; Woche \+2 % gegen die Vorwoche$/);
@@ -36,7 +36,7 @@ test("urteileUeberlastung rechnet die Spitze aus den Einheiten — der Wochenspr
   // Dieselben 60 Minuten, aber 13 km statt 10: ueber 1.10 x dem laengsten der 30 Tage.
   const letzteWoche = woche(-6).map((a, i) => (i === 3 ? { ...a, distanceKm: 13, title: "Schneller Lauf" } : a));
   const urteil = (acts) =>
-    urteileUeberlastung({ activities: acts, healthDays: [], performanceSettings: null, today: HEUTE, sex: null });
+    urteileUeberlastung({ activities: acts, healthDays: [], performanceSettings: null, today: HEUTE, sex: null, geplant: [] });
   const mitSpitze = urteil([...basis, ...letzteWoche]);
   assert.equal(sig(mitSpitze, "volume").active, true);
   assert.match(sig(mitSpitze, "volume").detail, /Schneller Lauf: 13 km ueber der Grenze 11 km/);

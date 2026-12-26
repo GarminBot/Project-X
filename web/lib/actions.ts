@@ -11,6 +11,8 @@ import { speichereSchwellenFormular } from "./schwellenFormular";
 import { istAdmin, requireExistingUser, requireUser } from "./auth";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach, laengeFuerStil } from "./coachStil";
 import { istEssenHinweise } from "./essensvorschlag";
+import { merkeTextVorliebe } from "./laengenWunsch";
+import { normalisiereVorlieben } from "./textVorlieben";
 import { istUhrzeit, normalisiereUhrzeit } from "./tagesbloecke";
 import { zeitzoneOderZurich } from "./time";
 import { fehlerText } from "./fehlerText";
@@ -38,6 +40,7 @@ import {
   clearPins,
   addRace,
   deleteMemoryEntry,
+  loescheMesswerte,
   deleteRace,
   setRaceCancelled,
   getRaces,
@@ -78,6 +81,7 @@ import { istErlaubterRueckweg } from "./oauthReturn";
 import { kanalVerbindbar } from "./messengerKanaele";
 import { arztText, vorschlagsText, QUELLE_ARZT, QUELLE_VORSCHLAG } from "./dokumentWerte";
 import type { DokumentWerte } from "./trainingHistory";
+import type { MorgenKartenSchluessel } from "./morgenCheck";
 
 export async function updateProfile(formData: FormData) {
   const user = await requireUser();
@@ -189,6 +193,7 @@ export type ProfilFeld =
   | "coachStyle"
   | "replyLength"
   | "essenHinweise"
+  | "textVorlieben"
   | "trainingApproach"
   | "birthDate"
   | "heightCm"
@@ -305,6 +310,9 @@ export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Pr
       if (!istEssenHinweise(text)) return { ok: false, text: "Unbekannte Auswahl." };
       await updateAthleteProfile(user.sub, { essenHinweise: text });
       break;
+    case "textVorlieben":
+      await updateAthleteProfile(user.sub, { textVorlieben: normalisiereVorlieben(wert) });
+      break;
     case "trainingApproach":
       await updateAthleteProfile(user.sub, { trainingApproach: loeseTrainingApproach(text) });
       break;
@@ -389,6 +397,7 @@ export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Pr
       break;
     case "preferences":
       await updateAthleteProfile(user.sub, { preferences: text });
+      await merkeTextVorliebe(user.sub, text);
       break;
 
     // Die Anweisungen sind die konkreteste Vorgabe, die der Athlet geben
@@ -398,6 +407,7 @@ export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Pr
       const alt = await getAthleteProfile(user.sub).catch(() => null);
       if ((alt?.methodologyPreference ?? "") === text) return { ok: true };
       await updateAthleteProfile(user.sub, { methodologyPreference: text });
+      await merkeTextVorliebe(user.sub, text);
       deferPlanRegeneration(user.sub, "Anweisungen an den Coach geändert", false);
       break;
     }
@@ -893,6 +903,7 @@ export async function submitAthleteKnowledgeAction(formData: FormData) {
   const pastedText = formData.get("trainingHistoryText")?.toString().trim() ?? "";
   if (pastedText) {
     await addMemoryEntry(user.sub, pastedText, "manual");
+    await merkeTextVorliebe(user.sub, pastedText);
     // Nennt der Text eine feste Wochenstruktur ("Mo und Fr Ruhetag", "Di-Do
     // keine Doppeleinheit"), gehoert sie ins Skelett — VOR der Neuplanung
     // unten, damit die sie schon sieht. Ohne das war es bei Noe am 26.10.
@@ -1022,6 +1033,14 @@ export async function deleteMemoryEntryAction(id: string) {
   revalidatePath("/profil");
   revalidatePath("/");
   revalidatePath("/plan");
+  revalidatePath("/coach");
+}
+
+/** Eine ganze Messreihe (components/profil/Messreihen.tsx). Einen einzelnen Wert loescht der Coach mit log_health_metric. */
+export async function deleteMessreiheAction(groesse: string) {
+  const user = await requireUser();
+  await loescheMesswerte(user.sub, groesse);
+  revalidatePath("/profil");
   revalidatePath("/coach");
 }
 
@@ -1283,6 +1302,7 @@ export async function pushWorkoutToWatchAction(workoutId: string) {
       garminScheduleId: workout.garminScheduleId,
       startTime: workout.startTime,
       durationMin: workout.durationMin,
+      arbeitMin: workout.arbeitMin,
       sessionTyp: workout.sessionTyp,
     });
   }
@@ -1761,7 +1781,13 @@ export async function bewerteEinheitAction(activityId: string, wert: number): Pr
  * noch offen ist (morgenKarteOffen), und derselbe Schreibweg wie das Werkzeug
  * des Coachs (lib/morgenKarteSpeichern.ts) — ohne Modell.
  */
-export async function setzeMorgenItemAction(datum: string, schluessel: string, wert: number): Promise<{ ok: boolean; text: string }> {
+export async function setzeMorgenItemAction(
+  datum: string,
+  schluessel: string,
+  wert: number,
+  /** Er antwortet damit auf die Rueckfrage zu dieser Zahl (R-130). */
+  antwort = false,
+): Promise<{ ok: true; nachfrage: MorgenKartenSchluessel[] } | { ok: false; text: string }> {
   const user = await requireUser();
   const { MORGEN_KARTE, morgenKarteOffen } = await import("./morgenCheck");
   const karte = MORGEN_KARTE.find((k) => k.schluessel === schluessel);
@@ -1770,10 +1796,10 @@ export async function setzeMorgenItemAction(datum: string, schluessel: string, w
   const profil = await getAthleteProfile(user.sub);
   if (!morgenKarteOffen(datum, todayIsoIn(profil.timezone))) return { ok: false, text: "Dieser Morgen ist vorbei." };
   const { speichereMorgenItem } = await import("./morgenKarteSpeichern");
-  const r = await speichereMorgenItem(user.sub, datum, karte.schluessel, wert);
+  const r = await speichereMorgenItem(user.sub, datum, karte.schluessel, wert, antwort === true);
   if (!r.ok) return { ok: false, text: r.fehler };
   // Die Items fliessen in Bereitschaft und Ueberlastungspruefung ein.
   revalidatePath("/");
   revalidatePath("/analytics");
-  return { ok: true, text: `${karte.name}: ${wert}` };
+  return { ok: true, nachfrage: r.stand.nachfrage ?? [] };
 }

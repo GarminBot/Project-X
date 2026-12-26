@@ -340,7 +340,8 @@ export function einheitNachricht(p: PlanNachrichtEingabe, kurz: boolean): string
   const unter = [kenn, p.watchStatus !== "pushed" ? null : uhrAbweichung(p) ? "andere Werte auf der Uhr" : "auf der Uhr"].filter(Boolean).join(" · ");
   if (unter) zeilen.push(unter);
   zeilen.push(...termine);
-  if (p.aufbau && p.aufbau.bloecke.length > 0) zeilen.push(...aufbauWorte(p.aufbau));
+  // Ist der Aufbau nur der Rahmen (Motocross), sagt der Text, was zu tun ist.
+  if (p.aufbau && p.aufbau.bloecke.length > 0 && !(p.aufbau.nurRahmen && p.detail?.trim())) zeilen.push(...aufbauWorte(p.aufbau));
   else if (p.detail?.trim()) zeilen.push(p.detail.trim());
   return zeilen.join("\n");
 }

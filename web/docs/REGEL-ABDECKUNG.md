@@ -162,3 +162,22 @@ sperrt zusätzlich bis zur bestätigten Abklärung.
 
 **Validator:** Die Punkte 21 bis 26 sind gebaut (Gesundheitszustand, Sperrliste, Wiederaufbau, messbare
 Vorgaben, Bänder, Schwellenstatus). 27 bis 32 gehören zu Phase 2 und 3.
+
+## Nachtrag: Stand nach Phase 2 der Stabilisierung (25.12.2026, noch nicht live)
+
+| Fynn | Repo | Regel | Durchsetzung | Auslöser | Beleg | Noch offen |
+|---|---|---|---|---|---|---|
+| R-114 | R-127 | Vorgegebener Plan (Prüfpunkte 27 und 28) | Validator, Code | Wochenplan, Chat | lib/makroplan.ts; lib/planVorgabe.ts; lib/folgetage.ts | Ob eine Vorgabe aus dem Gespräch eingetragen wird, hängt am Modell; Zahlen aus einem Dokument gelten erst nach dem Ja des Athleten |
+| R-115 | R-128 | Last je Sportart (Prüfpunkt 29) | Validator, Code | Lastprüfung, Wochenplan, Chat | lib/lastJeSportart.ts; lib/lastKuerzung.ts; lib/massnahmeHorizont.ts | Eine zu starke Steigerung im gespeicherten Plan ist ein Befund für den Coach; gekürzt wird erst, wenn die Lastprüfung anschlägt |
+| R-116 | R-129 | Langzeitwert für Ruhepuls und HRV | Code | Planlauf | lib/langzeitBasis.ts; lib/langzeitPflege.ts | Meldet und fragt, ändert nichts am Plan |
+| R-117 | R-130 | Eingaben und Messqualität | Code | Sync, Chat, Knöpfe | lib/pulsPruefung.ts; lib/morgenPruefung.ts; lib/rpePruefung.ts | – |
+| R-118 | R-131 | Gedächtnis mit Feldern, Messreihen als Tabelle | Code | Chat, Merk-Lauf | lib/engines/gedaechtnisStruktur.ts; lib/engines/themen.ts; lib/messreihen.ts | Alte Einträge haben noch keine Felder |
+| R-118 | R-131 | Sportart nur im Zeitfenster (Prüfpunkt 31) | Validator, Code | alle | lib/festeRegeln.ts; lib/festeRegelnPruefung.ts | Allgemeine Arbeitszeiten (Tagesblöcke) prüft niemand |
+| R-122 | R-135 | Uhr-Schritte aus dem Plantext | Code | Wochenplan, Chat | lib/uhr/bauplan.ts; lib/watchStepGen.ts | Was der Code nicht ganz lesen kann, schreibt weiter das Modell (17 von 301 Einheiten seit dem 26.11.) |
+| R-123 | R-136 | Vorlieben für den Text, wiederkehrende Hinweise (Prüfpunkt 32) | Code | jeder Text | lib/textVorlieben.ts; lib/engines/hinweise.ts | Erfasste Mahlzeiten und die Zahlen auf /ernaehrung bleiben |
+| – | R-102, R-120 | Reiz verschoben statt gestrichen (Prüfpunkt 30) | Code | Wochenplan, Fortschreibung, Chat | lib/reizVerlegen.ts; lib/reizLuecke.ts; lib/reizVerfall.ts | Zwei harte Einheiten am selben Tag bleiben liegen; bei Krankheit und Beschwerden wird nicht verlegt. Der Auftrag verweist auf seine R-103 aus dem Multisport-Delta, das nicht vorliegt |
+
+Dadurch ändern sich auch Zeilen oben: R-32 baut der Code, nicht mehr das Modell. Bei Fynns R-89 (Repo
+R-102) wechselt eine harte Einheit zuerst den Tag, bevor sie locker wird. Bei R-92 (Repo R-105) kürzt der
+Code jetzt selbst, wenn die Lastprüfung anschlägt; ein zu hoher Wochenumfang allein führt wie bisher zum
+zweiten Versuch des Neuaufbaus. Bei R-75 (Repo R-88) lehnt das Werkzeug ab, wenn der Coach von sich aus einen Reiz streicht, der Platz hat.

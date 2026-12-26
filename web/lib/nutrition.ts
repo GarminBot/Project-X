@@ -26,7 +26,7 @@ import { ohneAussagen } from "./engines/aussagen";
 import { nurEineFrage } from "./engines/fragen";
 import { pruefeAussagen } from "./aussagenPruefung";
 import { fadenFuerSchreiber } from "./gespraechFuerSchreiber";
-import { durchsFrageTor, durchsHinweisTor } from "./gespraechsStand";
+import { durchsFrageTor, durchsHinweisTor, durchsVorliebenTor } from "./gespraechsStand";
 import { ladeKrankheitsVorgeschichte } from "./krankheitLaden";
 import { strukturierterAufruf } from "./llm/strukturiert";
 import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS, PROAKTIV_VERLAUF_LADEN } from "./proaktivVerlauf";
@@ -283,7 +283,7 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
   const verlaufBlock = renderProaktivVerlauf(jungerVerlauf(verlauf), profile.timezone);
   const fadenBlock = fadenFuerSchreiber({ verlauf, einheiten: state?.activities ?? activities, tage: healthDays, profil: profile, geplant, plan });
 
-  const contextBlock = buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose: null /* bewusst weggelassen: Naehrstoff-Check, Wettkampfzeiten spielen keine Rolle */, activities, healthDays, krankheitsVorher, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, kalender, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday: meals, geplant, mahlzeitenFenster });
+  const contextBlock = buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose: null /* bewusst weggelassen: Naehrstoff-Check, Wettkampfzeiten spielen keine Rolle */, activities, healthDays, krankheitsVorher, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, kalender, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday: meals, geplant, mahlzeitenFenster });
   const response = await strukturierterAufruf({
     userId,
     label: "ernaehrung",
@@ -379,7 +379,7 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
   // Dieselbe letzte Pruefung wie am Ende der Werkzeug-Runde (lib/proaktivRunde.ts), die dieser Pfad nicht nutzt.
   const falsch = await pruefeAussagen(userId, text1, "");
   const { text: gefragt } = await durchsFrageTor(userId, nurEineFrage(falsch ? ohneAussagen(text1, falsch) : text1));
-  const { text: geprueft } = await durchsHinweisTor(userId, gefragt);
+  const geprueft = await durchsVorliebenTor(userId, (await durchsHinweisTor(userId, gefragt)).text);
   if (!geprueft) return { gesendet: false, grund: "Nach der Pruefung blieb nichts zu sagen", bezahlt: true };
   // Der Bedarf haengt an Einheiten und Gewicht von der Uhr (lib/coachQuelle.ts).
   const message = mitQuelle(geprueft, tagesQuelle({ einheiten: activities.slice(0, 10), tage: healthDays.slice(0, 7) }, verlauf));

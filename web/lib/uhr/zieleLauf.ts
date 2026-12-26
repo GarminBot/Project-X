@@ -51,6 +51,7 @@ const alsPushZeile = (r: Awaited<ReturnType<typeof getPlannedWorkoutsByIds>>[num
   // Damit auch Intervals.icu, Wahoo und COROS nur eine Struktur bekommen, die
   // die ganze Einheit ist (lib/uhr/strukturPruefung.ts).
   durationMin: r.durationMin,
+  arbeitMin: r.arbeitMin,
 });
 
 export type ZielLaufErgebnis = { ziel: string; gesetzt: number; fehler: number; grund?: string };

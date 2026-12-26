@@ -16,6 +16,16 @@ test("Zielwerte im Text: Tempo, Watt, Puls — und was keiner ist", () => {
   assert.deepEqual(kurz("90 Min bei 126–169 W"), [["watt", 126, 169]]);
   assert.deepEqual(kurz("Puls-Deckel 166 bpm"), [["puls", null, 166]]);
   assert.deepEqual(kurz("Dein Puls bleibt überall unter ca. 150."), [["puls", null, 150]]);
+  // Ein Wort wie «Pulskorridor» oder «HF-Band» ist auch ein Puls. Prozent vom Maximalpuls sind keiner: bis zum
+  // 25.12.2026 wurde aus «90-95 % HFmax» der Puls 90.
+  assert.deepEqual(kurz("45 Min im HF-Band 118–130"), [["puls", 118, 130]]);
+  assert.deepEqual(kurz("Pulskorridor 120–135, Herzfrequenzbereich 121-134, HF-Obergrenze 150"), [["puls", 120, 135], ["puls", 121, 134], ["puls", null, 150]]);
+  for (const t of ["4×4 Min, Puls nahe 90-95 % HFmax", "Puls bei 90 – 95 % vom Maximum", "HF 85-90%"]) assert.deepEqual(kurz(t).filter(([g]) => g === "puls"), [], t);
+  // Eine Obergrenze ist kein Zielpunkt, auch bei Watt und mit «nicht über»; «nie unter» ist eine Untergrenze.
+  for (const t of ["Puls nicht über 150 bpm", "Puls nie über 150", "Puls bleibt unter 150 bpm", "Pulsdeckel 150"]) assert.deepEqual(kurz(t), [["puls", null, 150]], t);
+  for (const t of ["unter 180 W", "höchstens 180 Watt", "max. 180 W", "nicht über 180 W", "bis 180 W"]) assert.deepEqual(kurz(`60 Min locker, ${t}.`), [["watt", null, 180]], t);
+  assert.deepEqual(kurz("Puls nie unter 120 bpm"), [["puls", 120, null]]);
+  assert.deepEqual(kurz("5×4 Min bei 230–250 W"), [["watt", 230, 250]]);
   for (const t of ["Start um 18:30", "Trittfrequenz 85-95 U/min", "Ziel sind 3.2 W/kg", "Rund 1200 kcal", "10 km locker nach Gefühl"]) {
     assert.deepEqual(kurz(t), [], t);
   }
@@ -42,6 +52,11 @@ test("Genau eine Groesse fuehrt: seine Festlegung, dann der Text, dann die Uhr, 
 test("Ein Zielwert faellt aus dem Text, der Rest bleibt lesbar — oder es gibt keinen Text", () => {
   assert.equal(V.ohneZielwerte("45 Min locker, 6:00-6:30/km, Puls unter 142 bpm.", ["tempo", "watt"]), "45 Min locker, Puls unter 142 bpm.");
   assert.equal(V.ohneZielwerte("60 Min Grundlage bei 150-180 W, Kadenz 90.", ["watt"]), "60 Min Grundlage, Kadenz 90.");
+  // Das Wort davor geht mit, auch wenn es zusammengesetzt ist oder eine Grenze nennt.
+  for (const t of ["HF-Band 118–130", "Pulskorridor 120–135 bpm", "HF-Obergrenze 150", "Puls nicht über 150 bpm", "der Puls bleibt unter 150 bpm", "Herzfrequenzbereich 121–134"]) {
+    assert.equal(V.ohneZielwerte(`45 Min locker, ${t}, Kadenz 170–180.`, ["puls"]), "45 Min locker, Kadenz 170–180.", t);
+  }
+  for (const t of ["unter 180 W", "nicht über 180 Watt", "über 180 W", "mindestens 180 W"]) assert.equal(V.ohneZielwerte(`60 Min locker, ${t}, Kadenz 90.`, ["watt"]), "60 Min locker, Kadenz 90.", t);
   assert.equal(V.ohneZielwerte("Ganz ruhig laufen, sodass wenn bleibt unter 5:30/km.", ["tempo"]), null, "ein kaputter Satz wird nicht geschrieben");
   assert.equal(V.ohneZielwerte("45 Min locker, 6:00-6:30/km.", ["tempo"]), "45 Min locker.", "auch ein kurzer Text");
   assert.equal(V.ohneZielwerte("5:30/km", ["tempo"]), null, "nichts bleibt uebrig");

@@ -137,6 +137,8 @@ test("Der Planungsprompt und das Edit-Werkzeug verlangen nur die Ausfuehrung —
   const { DETAIL_REGEL } = await import("../lib/nurAusfuehrung.ts");
   const rahmen = planSystemRahmen();
   assert.ok(rahmen.includes(DETAIL_REGEL), "die Regel steht im Planungsprompt");
+  // Aus «3-4 Uebungen mit je 2-3 Saetzen» baut der Code keine Schritte fuer die Uhr (R-135).
+  assert.match(DETAIL_REGEL, /Kraft je Uebung Saetze und Wiederholungen oder Haltezeit/);
   for (const alt of [
     /schreib den Grund (?:dann )?in(?:s| das) ["']?detail/i,
     /schreibst den Grund ins detail/i,

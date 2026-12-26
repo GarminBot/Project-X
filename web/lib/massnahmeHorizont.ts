@@ -1,6 +1,7 @@
-// Wie weit eine Massnahme aus der Ueberlastungs-Pruefung reicht — EINE Stelle
-// fuer den Kontext (Block "## Ueberlastung (gerechnet)" in lib/coach.ts) und
-// fuer die proaktive Werkzeug-Runde (lib/proaktivRunde.ts).
+// Eine Massnahme aus der Ueberlastungs-Pruefung: wie weit sie reicht, wie lange sie gilt, und was
+// der Coach darueber weiss. EINE Stelle fuer den Kontext (Block "## Ueberlastung (gerechnet)" in
+// lib/coach.ts), die proaktive Werkzeug-Runde (lib/proaktivRunde.ts) und den Code, der sie ausfuehrt
+// (lib/lastpruefungAblauf.ts, lib/wochenvertragNetz.ts).
 //
 // ── DER ANLASS, 30.10.2026 ──────────────────────────────────────────────────
 // Die Pruefung stand fuer Fynn auf REDUZIEREN (Woche +13 %, Form faellt seit
@@ -14,16 +15,20 @@
 //
 // Ein Belastungsurteil beschreibt JETZT: die Woche, die laeuft, und die Tage
 // danach. In zwei Wochen gibt es neue Werte, und die Planung liest sie selbst.
-// Deshalb hat die Massnahme eine Reichweite, und ausserhalb davon fasst sie
-// nichts an — weder im Chat (Kontext) noch aus einer Nachricht, die der Coach
-// von sich aus schreibt (dort zusaetzlich hart im Code, weil der Athlet dort
-// nicht einmal gefragt hat).
+// Deshalb hat die Massnahme eine Reichweite von sieben Tagen.
 //
-// Dieses Modul importiert bewusst nur gating.ts (das selbst nur mx.ts laedt) und
-// time.ts: proaktivRunde.ts liegt neben coachTools, und ein schwerer Import
-// hier waere die Kante, vor der CLAUDE.md warnt (werkzeugImportKreis).
+// ── UND SIE GILT EINMAL, 25.12.2026 (R-128) ─────────────────────────────────
+// Bis dahin fuehrte sie das Modell aus, in jeder Nachricht neu, solange die Werte auffaellig waren:
+// jeden Tag wieder 10–20 % weniger, und die harte Einheit eine Stufe tiefer. Jetzt nimmt der Code
+// einmal Umfang heraus (lib/lastKuerzung.ts), vermerkt es am Profil (athlete_profiles.last_massnahme),
+// und in den sieben Tagen kommt nichts dazu. Der Coach aendert deswegen am Plan nichts mehr: er liest,
+// was gilt, und sagt warum.
+//
+// Dieses Modul importiert bewusst nur time.ts, werkzeugListe.ts und einen Typ: proaktivRunde.ts liegt
+// neben coachTools, und ein schwerer Import hier waere die Kante, vor der CLAUDE.md warnt
+// (werkzeugImportKreis).
 
-import { sessionTypAusText } from "./gating";
+import type { LastMassnahme } from "@/db/schema";
 import { shiftIsoDate } from "./time";
 import { listeAusEingabe } from "./werkzeugListe";
 
@@ -35,41 +40,27 @@ export function letzterMassnahmeTag(heute: string): string {
   return shiftIsoDate(heute, MASSNAHME_HORIZONT_TAGE - 1);
 }
 
-type PlanTag = { date: string; title: string; detail?: string | null; sessionTyp?: string | null };
-
-function istHart(d: PlanTag): boolean {
-  const typ = d.sessionTyp ?? sessionTypAusText(d.title, d.detail);
-  return typ === "hit" || typ === "schwelle";
-}
-
-/** Die harten Einheiten (HIT, Schwelle), die eine Massnahme heute betreffen darf. */
-export function harteEinheitenImHorizont<T extends PlanTag>(plan: readonly T[], heute: string): T[] {
-  const bis = letzterMassnahmeTag(heute);
-  return plan.filter((d) => d.date >= heute && d.date <= bis && istHart(d));
+/** Die Massnahme, die an diesem Tag gilt, sonst null. */
+export function laufendeMassnahme(m: LastMassnahme | null | undefined, heute: string): LastMassnahme | null {
+  return m != null && m.am <= heute && heute <= m.bis ? m : null;
 }
 
 /**
- * Die Zeile unter der MASSNAHME im Kontext: bis wann sie gilt und welche
- * Einheiten darunter fallen — oder dass keine darunter faellt.
+ * Die Zeile fuer den Coach: was an der Last gerade gilt. Auch wenn die Pruefung inzwischen wieder
+ * unauffaellig ist: die kuerzeren Einheiten stehen ja noch im Plan, und er fragt danach. Leer, wenn
+ * weder eine Massnahme laeuft noch eine faellig ist.
  */
-export function massnahmeReichweite(plan: readonly PlanTag[], heute: string): string {
-  const bis = letzterMassnahmeTag(heute);
-  const harte = harteEinheitenImHorizont(plan, heute);
-  const kopf = `REICHWEITE DER MASSNAHME: heute bis ${bis}.`;
-  if (harte.length > 0) {
+export function massnahmeStand(m: LastMassnahme | null | undefined, heute: string, faellig: boolean): string {
+  const laeuft = laufendeMassnahme(m, heute);
+  if (laeuft) {
     return (
-      `${kopf} Harte Einheiten darin: ${harte.map((d) => `${d.date} ${d.title}`).join("; ")}. ` +
-      "Einheiten danach fasst du deswegen NICHT an — bis dahin gibt es neue Werte, und die Planung liest sie selbst."
+      `STAND DER MASSNAHME: am ${laeuft.am} einmal ausgefuehrt, gilt bis ${laeuft.bis}. Grund, wie er ihn gelesen hat: «${laeuft.grund}» Am Plan: ${laeuft.was}. ` +
+      "In dieser Zeit kommt nichts dazu, auch wenn die Werte noch auffaellig sind."
     );
   }
-  // "und lockere bleiben": die MASSNAHME verlangt auch "Volumen der laufenden
-  // Woche reduzieren", nimmt lockere Einheiten aber ausdruecklich aus (16.1).
-  // In der Probe vom 30.10. rief das Modell auf "Hallo, wie geht's?" trotzdem
-  // edit_planned_workouts — ohne harte Einheit bleibt nur, nichts zu tun.
-  return (
-    `${kopf} Darin steht keine harte Einheit, es gibt also nichts herunterzustufen, und lockere Einheiten bleiben, wie sie sind — ` +
-    "die Massnahme ist erfuellt, du aenderst am Plan nichts. Die naechste harte Einheit danach fasst du deswegen NICHT an, auch wenn sie die naechste im Plan ist."
-  );
+  return faellig
+    ? "STAND DER MASSNAHME: noch nicht ausgefuehrt. Der Code macht es bei der naechsten Lastpruefung (einmal am Tag, ab 10 Uhr), und der Athlet bekommt dann eine Nachricht mit den geaenderten Einheiten. Sag bis dahin nicht, es sei schon etwas geaendert."
+    : "";
 }
 
 type Operation = Record<string, unknown> & { action?: unknown; date?: unknown; toDate?: unknown };

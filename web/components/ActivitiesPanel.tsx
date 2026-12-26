@@ -6,7 +6,9 @@ import type { GarminActivityDetail, PerformanceSettings } from "@/db/schema";
 import { formatTempo } from "@/lib/analyticsShaping";
 import { classifySport } from "@/lib/trainingLoad";
 import { frequenzName } from "@/lib/einheitDetail";
+import { sportName } from "@/lib/einheitBildDaten";
 import { berechneExecution } from "@/lib/execution";
+import { rpeBestaetigung } from "@/lib/rpeSkala";
 import { ortszeitAusStempel } from "@/lib/time";
 import { wetterDerEinheit } from "@/lib/wetterPlausibel";
 import { darfAufUhr, hatSpur, type Route } from "@/lib/route";
@@ -426,6 +428,7 @@ function ActivityDetailModal({
     activity.manualFields?.includes(feld) ? <span className="ml-1 text-xs text-faint">(korrigiert)</span> : null;
   const exec = berechneExecution(
     {
+      date: activity.date,
       type: activity.type,
       durationMin: activity.durationMin,
       distanceKm: activity.distanceKm,
@@ -436,8 +439,10 @@ function ActivityDetailModal({
     },
     settings,
   );
+  // Die Runden entscheiden mit, ob der Puls ein Urteil traegt (R-130): ein Satz dazu erst, wenn sie da sind (openDetail).
+  const pulsGrund = activity.coachNote !== undefined && classifySport(activity.type) !== "other" ? exec.pulsZweifel?.grund : null;
   const hatAusfuehrung =
-    exec.intensityFactor != null || exec.variabilityIndex != null || exec.decouplingPct != null || exec.efficiencyFactor != null;
+    exec.intensityFactor != null || exec.variabilityIndex != null || exec.decouplingPct != null || exec.efficiencyFactor != null || Boolean(pulsGrund);
   // Die Spalte zuerst (quellen-agnostisch, seit Migration 0091), das jsonb als
   // Rueckfall fuer aeltere Garmin-Zeilen.
   const kcal = activity.calories ?? d?.kalorien ?? null;
@@ -488,7 +493,7 @@ function ActivityDetailModal({
           {activity.date}
           {start ? ` · ${start}` : ""}
         </Zeile>
-        <Zeile label="Typ">{activity.type}</Zeile>
+        <Zeile label="Typ">{sportName(activity.type)}</Zeile>
         <Zeile label="Distanz">
           {activity.distanceKm} km
           {korrigiert("distanceKm")}
@@ -539,14 +544,7 @@ function ActivityDetailModal({
       </dl>
       {(activity.rpe != null || activity.feeling) && (
         <Block titel="Deine Einschätzung">
-          {activity.rpe != null && (
-            <p className="text-sm">
-              <span className="font-medium tnum">RPE {activity.rpe}/10</span>
-              <span className="ml-2 text-faint">
-                {activity.rpe <= 3 ? "sehr locker" : activity.rpe <= 5 ? "locker" : activity.rpe <= 7 ? "fordernd" : "hart"}
-              </span>
-            </p>
-          )}
+          {activity.rpe != null && <p className="text-sm font-medium tnum">{rpeBestaetigung(activity.rpe)}</p>}
           {activity.feeling && <p className="mt-1 text-sm text-muted">{activity.feeling}</p>}
         </Block>
       )}
@@ -564,11 +562,12 @@ function ActivityDetailModal({
             )}
             {exec.decouplingPct != null && <Zeile label="Aerobe Drift">{exec.decouplingPct.toFixed(1)} %</Zeile>}
           </dl>
-          {exec.hinweise.length > 0 && (
+          {(exec.hinweise.length > 0 || pulsGrund) && (
             <ul className="mt-2 space-y-1 text-xs text-muted">
               {exec.hinweise.map((h) => (
                 <li key={h}>· {h}</li>
               ))}
+              {pulsGrund ? <li>· Effizienz und Drift fehlen, weil der Puls nicht geprüft ist: {pulsGrund}.</li> : null}
             </ul>
           )}
         </Block>

@@ -61,6 +61,18 @@ test("Keine Kadenz: Puls, Dauer, Wiederholungen und Schwimmzuege bleiben, ebenso
   assert.doesNotMatch(K.kadenzAlsGefuehl("Kadenz nicht unter 80 U/min", KEINE), /\d/, "eine hoehere Grenze ist eine Vorgabe");
 });
 
+test("Wo die Zahl steht: die Uhr ordnet sie damit einem Schritt zu", () => {
+  const text = "Rad 60 Min mit 85-95 U/min, danach 20 Min Lauf mit 170-180 Schritten/min. Nicht unter 80 U/min.";
+  const stellen = K.kadenzStellen(text);
+  assert.deepEqual(stellen.map((s) => [text.slice(s.von, s.bis).trim(), s.familie, s.band, s.grenze]), [
+    ["mit 85-95 U/min", "rad", [85, 95], false],
+    ["mit 170-180 Schritten/min", "lauf", [170, 180], false],
+    ["Nicht unter 80 U/min", "rad", [80, 80], true],
+  ]);
+  assert.deepEqual(K.kadenzStellen("Kadenz 90", "lauf")[0].familie, "lauf", "sagt die Zahl allein es nicht, sagt es die Sportart");
+  assert.deepEqual(K.kadenzStellen("Puls 130-140, 60 Min"), []);
+});
+
 test("Kommt sie nur in einer Sportart an, faellt nur die andere Zahl weg", () => {
   const koppel = "Rad 60 Min mit 85-95 U/min, danach 20 Min Lauf mit 170-180 Schritten/min.";
   assert.equal(K.kadenzAlsGefuehl(koppel, BEIDE), koppel);

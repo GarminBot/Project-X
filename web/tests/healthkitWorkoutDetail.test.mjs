@@ -46,7 +46,8 @@ test("die Drift-Engine liest die Runden ohne Sonderfall — die zweite Haelfte h
   // gleiches Tempo, Puls 145 -> 155: Tempo/Puls faellt um 6.5 %.
   assert.ok(drift != null && drift > 6 && drift < 7, `Drift ${drift}`);
   const kennzahlen = berechneExecution(
-    { type: "Lauf", durationMin: 40, distanceKm: 8, avgHr: 150, avgWatts: null, normalizedWatts: null, garminDetail: detail },
+    // Mit Brustgurt: ohne geprueften Puls gibt es keine Drift (R-130, tests/pulsPruefung.test.mjs).
+    { type: "Lauf", durationMin: 40, distanceKm: 8, avgHr: 150, avgWatts: null, normalizedWatts: null, garminDetail: { ...detail, sensoren: ["Pulssensor"] } },
     null,
   );
   assert.equal(kennzahlen.decouplingPct, drift);

@@ -15,6 +15,7 @@
 import type { PerformanceSettings } from "@/db/schema";
 import { MX_RENNEN_AUFSCHLAG, MX_STANDARD_RPE, istMxAufzeichnung, istMxRennen } from "./mx";
 import { istLastfrei } from "./lastfrei";
+import { trainierteMinuten, trainingsPuls } from "./messfehler";
 import { shiftIsoDate, wochenMontag } from "./time";
 
 export type LoadActivity = {
@@ -29,6 +30,9 @@ export type LoadActivity = {
    * lib/lastfrei.ts) — der Typ allein reicht dort nicht.
    */
   title?: string | null;
+  /** Fuer den vergessenen Stopp (lib/messfehler.ts): der Weg und die letzte Runde. Pflicht, damit keine Rechnung sie still weglaesst. */
+  distanceKm: number | null | undefined;
+  garminDetail: unknown;
 };
 
 export type SportBucket = "ride" | "run" | "swim" | "other";
@@ -133,7 +137,10 @@ export function activityLoad(activity: LoadActivity, settings: PerformanceSettin
   // erscheinen im Umfang, nicht in Fitness und Ermuedung (lib/lastfrei.ts).
   if (istLastfrei(activity.type, activity.title)) return 0;
 
-  const hours = activity.durationMin / 60;
+  // Ohne vergessenen Stopp und ohne unmoeglichen Puls (lib/messfehler.ts).
+  const minuten = trainierteMinuten(activity);
+  const puls = trainingsPuls(activity);
+  const hours = minuten / 60;
   const sport = classifySport(activity.type);
   const lthr = lthrFor(sport, settings);
 
@@ -155,11 +162,11 @@ export function activityLoad(activity: LoadActivity, settings: PerformanceSettin
   if (istMxAufzeichnung(activity.type, activity.title)) {
     // R-49: ein Rennen ist bei gleicher Dauer die hoehere Belastung —
     // Renntempo, Wettkampfdruck, mehr Vollgas-Anteile, Ueberholmanoever.
-    return mxLast(activity.durationMin, activity.rpe, istMxRennen(activity.type, activity.title));
+    return mxLast(minuten, activity.rpe, istMxRennen(activity.type, activity.title));
   }
 
-  if (activity.avgHr && lthr) {
-    const intensity = activity.avgHr / lthr;
+  if (puls && lthr) {
+    const intensity = puls / lthr;
     return hours * intensity * intensity * 100;
   }
   if (activity.rpe != null) {
@@ -176,12 +183,10 @@ export function activityLoad(activity: LoadActivity, settings: PerformanceSettin
  * Nachricht und Bild nicht zwei Zahlen fuer dieselbe Einheit nennen.
  */
 export function belastungDerEinheit(
-  e: { date: string; type: string; durationMin: number; avgHr: number | null; rpe?: number | null; title?: string | null },
+  e: LoadActivity,
   settings: PerformanceSettings | null | undefined,
 ): number {
-  return Math.round(
-    activityLoad({ date: e.date, type: e.type, durationMin: e.durationMin, avgHr: e.avgHr, rpe: e.rpe ?? null, title: e.title }, settings ?? null),
-  );
+  return Math.round(activityLoad(e, settings ?? null));
 }
 
 // ── Abschnitt 16.4: zwei Lastdimensionen statt einer ────────────────────────
@@ -341,7 +346,7 @@ export function wochenSprung(
   const summe = (von: string, bis: string) =>
     activities
       .filter((a) => a.date >= von && a.date <= bis)
-      .reduce((s, a) => s + a.durationMin * mskFaktor(classifySport(a.type), radFaktor), 0);
+      .reduce((s, a) => s + trainierteMinuten(a) * mskFaktor(classifySport(a.type), radFaktor), 0);
   const laufend = summe(montag, today);
   const wochen = Array.from({ length: SPRUNG_SCHNITT_WOCHEN }, (_, i) => {
     const von = shiftIsoDate(montag, -7 * (i + 1));

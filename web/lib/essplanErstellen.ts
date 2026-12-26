@@ -37,7 +37,7 @@ import { hinweiseIm, ohneHinweise } from "./engines/hinweise";
 import { jungerVerlauf, PROAKTIV_VERLAUF_LADEN, renderProaktivVerlauf } from "./proaktivVerlauf";
 import { getAthleteProfile, getCoachMessages } from "./repo";
 import { ladeEssplanGrundlage } from "./essplanGrundlage";
-import { ladeVorwochenPlaene, leereWunsch, merkeEssplanSpur, speichereEssplan, type EssplanZeile } from "./essplanRepo";
+import { grundlageNachVorlieben, ladeVorwochenPlaene, leereWunsch, merkeEssplanSpur, speichereEssplan, type EssplanZeile } from "./essplanRepo";
 import {
   baueAnfrage,
   ESSPLAN_SCHEMA,
@@ -180,7 +180,7 @@ export async function erstelleEssplan(
         inhalt: [
           {
             art: "text",
-            text: `<athlete_context>\n${kontext}\n</athlete_context>\n\n${baueAnfrage({ start: opts.start, grundlage, vorlieben, anweisung, nachbessern, abwechslung, gespraech })}`,
+            text: `<athlete_context>\n${kontext}\n</athlete_context>\n\n${baueAnfrage({ start: opts.start, grundlage: grundlageNachVorlieben(grundlage, profile.textVorlieben), vorlieben, anweisung, nachbessern, abwechslung, gespraech })}`,
           },
         ],
       });

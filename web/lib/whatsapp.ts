@@ -40,14 +40,15 @@ import { audioFormatAus, bildTypFuer, dokumentArt, SPRACH_MARKER } from "./teleg
 import { MAX_AUDIO_BYTES, sprachFehlerText, transkribiere } from "./transkription";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { verarbeiteGpxAnhang } from "./gpxAnhang";
-import { morgenFertig } from "./telegramTasten";
+import { durchsVorliebenTor } from "./gespraechsStand";
+import { morgenNotiert } from "./telegramTasten";
 import { rpeBestaetigung } from "./rpeSkala";
 import { MORGEN_KARTE, morgenKarteOffen } from "./morgenCheck";
 import { speichereMorgenItem } from "./morgenKarteSpeichern";
 import { todayIsoIn } from "./time";
 import { zuWhatsApp } from "./textFormat";
 import { gelesenUndSchreibt, knopfNachricht, ladeMedium, listenNachricht, MediumZuGross, sendeNachricht } from "./whatsappApi";
-import { ABO_BESTAETIGUNG_KNOEPFE, leseWhatsAppTipp, morgenSchritt, MORGEN_KNOPF } from "./whatsappFassung";
+import { ABO_BESTAETIGUNG_KNOEPFE, leseWhatsAppTipp, morgenSchritt, MORGEN_KNOPF, nachfrageSchritt } from "./whatsappFassung";
 import { merkeEingang, merkeZustellFehler, nimmAusstehend, ladeWhatsAppStand } from "./whatsappFenster";
 import { idAusPayload } from "./whatsappVorlage";
 import { sendWhatsAppMessage } from "./whatsappVersand";
@@ -180,24 +181,30 @@ async function handleTipp(userId: string, from: string, msg: WhatsAppEingang, ze
     return;
   }
 
-  if (daten.art === "morgen") {
+  if (daten.art === "morgen" || daten.art === "morgenAntwort") {
     if (!(await beanspruecheUpdate("whatsapp-morgen", `${userId}:${tipp!.id}`))) return;
     if (!morgenKarteOffen(daten.datum, todayIsoIn(zeitzone))) {
       await sendWhatsAppMessage(from, "Dieser Morgen ist vorbei.");
       return;
     }
-    const schritt = daten.werte.length - 1;
-    const r = await speichereMorgenItem(userId, daten.datum, MORGEN_KARTE[schritt].schluessel, daten.werte[schritt]);
+    const antwort = daten.art === "morgenAntwort";
+    const r = antwort
+      ? await speichereMorgenItem(userId, daten.datum, daten.feld, daten.wert, true)
+      : await speichereMorgenItem(userId, daten.datum, MORGEN_KARTE[daten.werte.length - 1].schluessel, daten.werte[daten.werte.length - 1]);
     if (!r.ok) {
       await sendWhatsAppMessage(from, r.fehler);
       return;
     }
-    if (daten.werte.length >= MORGEN_KARTE.length) {
-      await sendWhatsAppMessage(from, morgenFertig(daten.werte));
-      return;
-    }
-    const s = morgenSchritt(daten.datum, daten.werte);
-    await sendeNachricht(from, listenNachricht(zuWhatsApp(s.text), MORGEN_KNOPF, s.zeilen));
+    // Der naechste Schritt, sonst die Rueckfrage zu einer Zahl, die nicht zum Rest passt (R-130), sonst der Haken.
+    const offen = r.stand.nachfrage?.[0];
+    const s =
+      daten.art === "morgen" && daten.werte.length < MORGEN_KARTE.length
+        ? morgenSchritt(daten.datum, daten.werte)
+        : offen
+          ? nachfrageSchritt(daten.datum, offen)
+          : null;
+    if (s) await sendeNachricht(from, listenNachricht(zuWhatsApp(s.text), MORGEN_KNOPF, s.zeilen));
+    else await sendWhatsAppMessage(from, morgenNotiert(r.stand));
     return;
   }
 
@@ -345,7 +352,7 @@ async function handleDokument(userId: string, from: string, messageId: string, d
       const { daten } = await ladeMedium(doc.id, MAX_DOKUMENT_BYTES);
       if (art === "gpx") {
         const ergebnis = await verarbeiteGpxAnhang(userId, name, daten.toString("utf8"), caption);
-        await sendWhatsAppMessage(from, (ergebnis.ok ? "🗺️ " : "") + ergebnis.text);
+        await sendWhatsAppMessage(from, await durchsVorliebenTor(userId, (ergebnis.ok ? "🗺️ " : "") + ergebnis.text));
         return;
       }
       const ergebnis = await extractTrainingHistoryFromPdf(daten.toString("base64"), userId);
@@ -356,7 +363,7 @@ async function handleDokument(userId: string, from: string, messageId: string, d
       await addMemoryEntry(userId, `${name}:\n${ergebnis.summary}`, `pdf:${name}`);
       // Die Bestaetigung zuerst und fuer sich — sie haengt damit an nichts,
       // was beim folgenden Coach-Aufruf noch schiefgehen kann.
-      await sendWhatsAppMessage(from, `📄 ${name} gelesen — ${ergebnis.summary.length} Zeichen liegen jetzt dauerhaft in meinem Gedaechtnis.`);
+      await sendWhatsAppMessage(from, await durchsVorliebenTor(userId, `📄 ${name} gelesen — ${ergebnis.summary.length} Zeichen liegen jetzt dauerhaft in meinem Gedaechtnis.`));
       const reply = await askCoach(userId, caption.trim() || `(Ich habe dir "${name}" geschickt — es steht jetzt in deinem Gedaechtnis.)`);
       await sendWhatsAppMessage(from, reply);
     });

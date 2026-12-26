@@ -6,6 +6,7 @@
 // lib/chatbot.ts), damit nirgends unterschiedliche Pläne angezeigt werden.
 
 import { nurAusfuehrung } from "./nurAusfuehrung";
+import { geplanteMinuten } from "./grosserTag";
 import type { SollZeile } from "./auswertung";
 import { intensitaetsProfil } from "./intensitaetsProfil";
 import { slotReihenfolge, type TrainingSkeleton } from "@/db/schema";
@@ -63,8 +64,9 @@ import { ANSTOSS_TAKT_MS, ANSTOSS_WARTEN_MAX_MS, naechsterAnstossSchritt, nimmAn
 import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
 import { mitPlanProtokoll, vermerkeKonflikt } from "./planProtokoll";
 import { baueWochenKontext } from "./planPruefKontext";
-import { abstandKontextAus, abstandZeilen, kraftKontextAus, makroBefundeFuer, umfangKontextAus, wochenBilanzenFuer, type PruefKontext } from "./planSanity";
-import { nenntEntlastung, umfangAuftrag, umfangsVerstoesse } from "./wochenumfang";
+import { abstandKontextAus, abstandZeilen, folgetageBefunde, kraftKontextAus, makroBefundeFuer, regelLageAus, umfangKontextAus, wochenBilanzenFuer, type PruefKontext } from "./planSanity";
+import { alleUmfangsVerstoesse, lastJeSportartAuftrag } from "./lastJeSportart";
+import { nenntEntlastung, umfangAuftrag } from "./wochenumfang";
 import { abstandAuftrag, abstandsVerstoesse } from "./harteTage";
 import { kraftAbstandAuftrag, kraftVerstoesse } from "./kraftAbstand";
 import { TEST_AUFTRAG, testsMitZielwert } from "./testOhneZiel";
@@ -496,7 +498,8 @@ export function kraftVerstoesseImVorschlag(
 
 /**
  * Was im Vorschlag gegen eine feste Regel des Athleten oder gegen den abgemachten Makroplan
- * steht (lib/festeRegeln.ts, lib/makroplan.ts) — fuer den Zweitversuch, auf dem Endzustand
+ * steht (lib/festeRegeln.ts, lib/makroplan.ts), und zu viele Fahrtage oder harte Tage in Folge
+ * (lib/folgetage.ts, auch ohne Skelett) — fuer den Zweitversuch, auf dem Endzustand
  * gezaehlt. Was fest steht, kann ein zweiter Versuch nicht beheben und zaehlt nicht.
  */
 export function regelVerstoesseImVorschlag(
@@ -507,7 +510,6 @@ export function regelVerstoesseImVorschlag(
   norm: VorschlagNorm,
   kontext: PruefKontext,
 ): string[] {
-  if (!skelett?.festeRegeln?.length && !skelett?.makroplan) return [];
   const heute = kontext.wochen?.heute;
   if (!heute) return [];
   const zeilen = normalisiereVorschlag(vorschlag, vereinbart, skelett, level, norm).map((w) => ({
@@ -522,16 +524,18 @@ export function regelVerstoesseImVorschlag(
     pinned: w.id != null,
   }));
   return [
-    ...regelVerstoesse(abstandZeilen(zeilen, kontext), skelett.festeRegeln, { heute, fahrtage: kontext.wochen?.fahrtage })
+    ...regelVerstoesse(abstandZeilen(zeilen, kontext), skelett?.festeRegeln, regelLageAus({ ...kontext, skelett }, heute))
       .filter((v) => !v.fest)
       .map((v) => v.text),
     ...makroBefundeFuer(zeilen, { ...kontext, skelett }).map((b) => b.text),
+    ...folgetageBefunde(zeilen, { ...kontext, skelett }).filter((b) => b.offen).map((b) => `${b.text} Leg einen davon auf einen anderen Tag.`),
   ];
 }
 
 /**
- * Wochen des Vorschlags, die mehr tragen als der reale Schnitt plus Rampe, oder eine
- * Entlastungswoche, die keine ist (lib/wochenumfang.ts) — als Zeilen fuer den
+ * Wochen des Vorschlags, die mehr tragen als der reale Schnitt plus Rampe, zusammen oder in
+ * einer Sportart mit Stossbelastung (lib/lastJeSportart.ts), oder eine Entlastungswoche, die
+ * keine ist (lib/wochenumfang.ts) — als Zeilen fuer den
  * Zweitversuch. Nennt der Vorschlag die erste Woche seines Fensters Entlastung oder
  * Regeneration, wird sie geprueft wie eine: Name und Zahlen passen zusammen, oder es
  * ist ein Verstoss. Zu viel weggenommen zaehlt nicht (eine Abwaegung).
@@ -552,9 +556,9 @@ export function umfangsVerstoesseImVorschlag(
   // Woche (Neuaufbau aus einem Ereignis), ist unklar, welche Woche es meint: dann zaehlt
   // nur die Entlastungswoche des Zyklus (Pruefer-Befund 16.11.2026).
   const benannt = nenntEntlastung(phase) && wochenMontag(norm.von) === norm.von ? norm.von : null;
-  return umfangsVerstoesse(
+  return alleUmfangsVerstoesse(
     // Vereinbarte Zeilen kann ein zweiter Versuch nicht kuerzen.
-    workouts.map((w) => ({ date: w.date, title: w.title, sessionTyp: w.sessionTyp, durationMin: w.durationMin, pinned: w.id != null })),
+    workouts.map((w) => ({ date: w.date, title: w.title, detail: w.detail, watchSport: w.watchSport, sessionTyp: w.sessionTyp, durationMin: w.durationMin, pinned: w.id != null })),
     k,
     benannt,
   )
@@ -1235,7 +1239,6 @@ export function planRefreshNeed(
   },
   customCoverageUntil: string | null,
   today = todayIsoZurich(),
-  overloadLevel?: "ok" | "beobachten" | "reduzieren",
   /**
    * Der Soll-Ist-Abgleich der laufenden Woche (5.5, Punkt 6).
    *
@@ -1255,10 +1258,10 @@ export function planRefreshNeed(
   /**
    * NFOR-Verdacht nach 12.2 (drei Wochen in Folge mit aktivem Injury-Risk-Flag).
    *
-   * Getrennt von `overloadLevel`: "reduzieren" heisst zurueckschrauben und ist
-   * mit einer angepassten Woche erledigt. NFOR heisst, dass der ganze Block
-   * nicht mehr zum Athleten passt — eine vollstaendige Entlastungswoche wartet
-   * nicht bis zur naechsten Wochenplanung.
+   * Der ganze Block passt nicht mehr zum Athleten: eine vollstaendige Entlastungswoche
+   * ist Planung und wartet nicht bis zur naechsten Wochenplanung. Schlaegt die
+   * Ueberlastungs-Pruefung nur an ("reduzieren"), baut niemand neu: die Lastpruefung
+   * nimmt selbst Umfang heraus (lib/lastpruefungAblauf.ts, seit 25.12.2026).
    */
   nfor?: boolean,
   /** Die letzten Aktivitaeten — nur fuer die Wiedereinstiegs-Erkennung (11). */
@@ -1461,21 +1464,12 @@ export function planRefreshNeed(
     }
   }
 
-  // Überlastung sticht das Turnus-Intervall: sie soll sich JETZT auf den Plan
-  // auswirken, nicht erst beim nächsten regulären Termin. Die 20-Stunden-
-  // Sperre verhindert nur, dass derselbe Zustand mehrmals täglich eine
-  // (kostenpflichtige) Neuplanung auslöst.
-  const hoursSinceLast = stundenSeitLetzter;
-  if (overloadLevel === "reduzieren" && hoursSinceLast >= 20) {
-    return { needed: true, reason: "Überlastungssignale — Volumen muss zurückgeschraubt werden", athlet: "Die Überlastungsprüfung schlägt an, darum nehme ich Umfang heraus." };
-  }
-
   // 5.5 Punkt 6 — Rebalancing nach einem Ausfall. Bewusst NUR in der laufenden
   // Woche: das Dokument spricht davon, den "Rest der Woche" neu zu planen, und
   // eine Einheit, die vor zehn Tagen ausgefallen ist, laesst sich nicht mehr
-  // nachholen. Dieselbe 20-Stunden-Sperre wie bei der Ueberlastung, damit
-  // derselbe Ausfall nicht mehrmals taeglich eine (bezahlte) Neuplanung
-  // ausloest.
+  // nachholen. Die 20-Stunden-Sperre verhindert, dass derselbe Ausfall mehrmals
+  // taeglich eine (bezahlte) Neuplanung ausloest.
+  const hoursSinceLast = stundenSeitLetzter;
   const hoheDichte = einheitenProWoche != null && einheitenProWoche >= HOHE_DICHTE_EINHEITEN;
   if (adherence && hoursSinceLast >= 20 && !hoheDichte) {
     const wochenStart = shiftIsoDate(today, -6);
@@ -1516,7 +1510,8 @@ export function planRefreshNeed(
 
   const daysLeft = daysBetweenIso(today, customCoverageUntil);
   if (daysLeft < PLAN_MIN_COVERAGE_DAYS) {
-    return { needed: true, reason: `Plan reicht nur noch ${Math.max(0, daysLeft)} Tage (bis ${customCoverageUntil})` };
+    const tage = Math.max(0, daysLeft);
+    return { needed: true, reason: `Plan reicht nur noch ${tage} ${tage === 1 ? "Tag" : "Tage"} (bis ${customCoverageUntil})` };
   }
 
   const last = profile.planLastRegeneratedAt;
@@ -1579,6 +1574,8 @@ export type PlanAdherenceDay = {
   ohneAufzeichnung?: boolean;
   /** Die Planzeile dahinter, nur fuer die letzten Tage (MASSSTAB_TAGE): woran die Einheit gemessen wird (lib/auswertung.ts). */
   einheit?: PlanDay & SollZeile;
+  /** Die geplanten Minuten, null ohne feste Dauer; fehlt bei Ruhetag und Standardplan (lib/grosserTag.ts). */
+  geplanteMin?: number | null;
 };
 
 /** Der Plan im Kontext beginnt heute. Was gestern und vorgestern dran war, kommt von hier. */
@@ -1876,12 +1873,13 @@ export async function getPlanAdherence(
   ).map((b, i) => {
     // comparePlanToActual bildet die Zeilen in derselben Reihenfolge ab.
     const z = past[i];
-    if (z.date < abhier) return b;
+    const geplanteMin = geplanteMinuten(z);
+    if (z.date < abhier) return { ...b, geplanteMin };
     const einheit: PlanDay & SollZeile = {
       date: z.date, day: z.day, title: z.title, detail: nurAusfuehrung(z.detail), status: "geplant", slot: z.slot, startTime: z.startTime,
       durationMin: z.durationMin, sessionTyp: istSessionTyp(z.sessionTyp) ? z.sessionTyp : sessionTypAusText(z.title, z.detail), watchSport: z.watchPlan?.sport ?? null, watchPlan: z.watchPlan, outcome: z.outcome, herkunft: z.herkunft,
     };
-    return { ...b, einheit };
+    return { ...b, geplanteMin, einheit };
   });
 }
 
@@ -2607,6 +2605,8 @@ async function neuplanungAusfuehren(
     // Der Wochenumfang aus dem Ist: Schnitt, Grenze je Woche, Entlastung (lib/wochenumfang.ts).
     const umfangK = umfangKontextAus(wochenKontext.kontext);
     if (umfangK) wochenAuftrag += umfangAuftrag(umfangK, fenster.von, fenster.bis, profile.weeklyGoalHours);
+    // Dazu Laufen und Fussball je fuer sich: Radstunden verrechnet er nicht (lib/lastJeSportart.ts).
+    if (umfangK?.jeSportart) wochenAuftrag += lastJeSportartAuftrag(umfangK.jeSportart, today, fenster.von, fenster.bis);
     // Ein Leistungstest nennt keinen Zielwert und keinen Bezug auf den letzten Wert (lib/testOhneZiel.ts).
     wochenAuftrag += TEST_AUFTRAG;
     // Watt und Pace der Einheiten aus den gerechneten Zielbaendern (lib/zielBaender.ts).
@@ -3603,13 +3603,14 @@ async function schreibePlan(
   if (netz.eingetragen.length > 0) console.log(`Plan ${userId}: Kraft-Netz — ${netz.eingetragen.join(", ")}.`);
   // Protokolliert, wie der Auftrag es verlangt: ein Verstoss gegen den Abstand harter
   // Tage, den das Modell nach dem zweiten Versuch stehen liess und der Code behoben hat.
+  if (netz.verlegt.length > 0) console.warn(`Plan ${userId}: Abstand harter Tage erzwungen — auf einen anderen Tag derselben Woche: ${netz.verlegt.join(", ")}.`);
   if (netz.abstand.length > 0) console.warn(`Plan ${userId}: Abstand harter Tage erzwungen — locker statt hart: ${netz.abstand.join(", ")}.`);
   if (netz.kraft.length > 0) console.warn(`Plan ${userId}: schwere Kraft erzwungen leicht — vor einer harten Einheit, an Folgetagen oder zu oft: ${netz.kraft.join(", ")}.`);
   if (netz.test.length > 0) console.warn(`Plan ${userId}: Zielwert aus dem Leistungstest gestrichen: ${netz.test.join(", ")}.`);
   if (netz.kontrolle.length > 0) console.warn(`Plan ${userId}: Tempo und Pulsgrenze passten nicht zusammen, eine Zahl gestrichen: ${netz.kontrolle.join(", ")}.`);
-  // Der Wochenumfang wird nicht vom Code gekuerzt (die Texte der Einheiten nennen ihre
-  // Dauer, eine gekuerzte Zeile widerspraeche ihnen): was nach dem zweiten Versuch
-  // noch zu viel ist, steht im Protokoll und auf /plan beim Coach.
+  if (netz.gekuerzt.length > 0) console.warn(`Plan ${userId}: Last einer Sportart ueber der Grenze, lockere Einheiten gekuerzt: ${netz.gekuerzt.join(", ")}.`);
+  // Der Umfang ueber alle Sportarten wird nicht vom Code gekuerzt: was nach dem zweiten
+  // Versuch noch zu viel ist, steht im Protokoll und auf /plan beim Coach.
   if (netz.umfang.length > 0) console.warn(`Plan ${userId}: Wochenumfang nach dem zweiten Versuch weiter ueber der Grenze — ${netz.umfang.join(" | ")}`);
 
   // Vereinbarte Zeilen bekommen nur die Struktur-Korrektur, keinen neuen Inhalt.

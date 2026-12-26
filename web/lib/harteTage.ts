@@ -24,9 +24,10 @@
 // Reine Rechnung, ohne Datenbank: welche Tage hart sind (harteTage), welche
 // Paare zu dicht liegen (abstandsVerstoesse), wo in einer Woche noch ein Reiz
 // Platz hat (reizPlaetze) — und der letzte Schritt, wenn das Modell es nach
-// einem zweiten Versuch nicht geloest hat: die veraenderbare harte Einheit wird
-// eine lockere (erzwingeAbstand). Ein Plan mit zwei harten Tagen in Folge geht
-// nicht hinaus.
+// einem zweiten Versuch nicht geloest hat (erzwingeAbstand): die veraenderbare
+// harte Einheit kommt auf einen anderen Tag derselben Woche (lib/reizVerlegen.ts).
+// Gibt es keinen, wird sie eine lockere, und der Reiz verfaellt. Ein Plan mit zwei
+// harten Tagen in Folge geht nicht hinaus.
 //
 // Was sich NICHT aendert: der Coach entscheidet, WELCHE Reize die Woche traegt
 // und wo sie liegen. Der Code zieht die Grenze, innerhalb derer er das tut.
@@ -245,7 +246,7 @@ export function abstandsVerstoesse(zeilen: readonly HartZeile[], k: AbstandKonte
         `${kurz(nach)} ("${was(tn)}") liegt ${abstandTage * 24} h nach dem harten Tag ${kurz(vor)} ("${was(tv)}") — zwischen zwei harten Tagen liegen mindestens ${stunden} h, ` +
         `gezaehlt mit Wettkampf, Fahrtag und dem festen Termin einer intensiven Nebensportart. ` +
         (ziel
-          ? `Mach aus der harten Einheit am ${kurz(ziel)} eine lockere oder lege sie auf einen Tag mit Abstand. Geht das in dieser Woche nicht mehr, VERFAELLT der Reiz: er wird nicht nachgeholt, und die lange Einheit der Woche bleibt.`
+          ? `Leg die harte Einheit vom ${kurz(ziel)} auf einen Tag derselben Woche mit Abstand. Nur wenn es keinen gibt: Mach aus der harten Einheit am ${kurz(ziel)} eine lockere. Dann VERFAELLT der Reiz: er wird nicht nachgeholt, und die lange Einheit der Woche bleibt.`
           : vergangen
             ? `Der ${kurz(nach)} steht fest (vereinbart oder Termin), der ${kurz(vor)} ist geschehen — aendere nichts, sag es dem Athleten.`
             : `Beide Tage stehen fest (vereinbart oder Termin) — aendere sie nicht, sag es dem Athleten.`),
@@ -262,30 +263,51 @@ export function abstandsVerstoesse(zeilen: readonly HartZeile[], k: AbstandKonte
 /** Darf diese Zeile vom Abstands-Netz angefasst werden? */
 const veraenderbarerReiz = (z: HartZeile, heute: string) => istReiz(z) && z.date >= heute && z.pinned !== true && z.fest !== true && z.outcome !== "ausgefallen";
 
+/** Was `verlege` zurueckgibt: die Zeilen danach, der neue Tag, der Titel (lib/reizVerlegen.ts). */
+type VerlegtAuf<T> = { zeilen: T[]; auf: string; vorher: string };
+/** Ein Schritt der Sicherung, in der Reihenfolge, in der sie ihn ging: nur so laesst er sich nachspielen. */
+export type AbstandsSchritt<V> = { art: "verlegt"; datum: string; vorher: string; weg: V } | { art: "locker"; datum: string; vorher: string };
+
 /**
- * Die letzte Sicherung: solange ein behebbarer Verstoss da ist, wird die harte
- * Einheit am Zieltag durch `ersatz` ersetzt (eine lockere Einheit). Schritt fuer
- * Schritt und jedes Mal neu gerechnet: von drei harten Tagen in Folge weicht nur
- * der mittlere, danach liegen die aeusseren weit genug auseinander.
+ * Die letzte Sicherung, solange ein behebbarer Verstoss da ist: zuerst kommt eine der beiden harten
+ * Einheiten auf einen anderen Tag (`verlege`), sonst wird die am Zieltag durch `ersatz` ersetzt (eine
+ * lockere Einheit). Schritt fuer Schritt und jedes Mal neu gerechnet: von drei harten Tagen in Folge
+ * weicht nur der mittlere, danach liegen die aeusseren weit genug auseinander.
  */
-export function erzwingeAbstand<T extends HartZeile>(
+export function erzwingeAbstand<T extends HartZeile, V extends VerlegtAuf<T> = VerlegtAuf<T>>(
   zeilen: readonly T[],
   k: AbstandKontext,
   ersatz: (z: T, v: AbstandsVerstoss) => T,
   /** Zeilen VOR dem Plan (die vergangenen Tage): sie zaehlen fuer den Abstand, geaendert wird nur `zeilen`. */
   davor: readonly HartZeile[] = [],
-): { zeilen: T[]; geaendert: { datum: string; vorher: string }[] } {
+  verlege?: (zeilen: readonly T[], datum: string, behoben: (neu: readonly T[]) => boolean) => V | null,
+): { zeilen: T[]; geaendert: { datum: string; vorher: string }[]; schritte: AbstandsSchritt<V>[] } {
   let aktuell = [...zeilen];
-  const geaendert: { datum: string; vorher: string }[] = [];
+  const schritte: AbstandsSchritt<V>[] = [];
   const fest = davor.map((z) => ({ ...z, fest: true }));
-  for (let runde = 0; runde <= zeilen.length; runde++) {
-    const v = abstandsVerstoesse([...fest, ...aktuell], k).find((x) => x.behebbar);
+  const verstoesse = (zs: readonly T[]) => abstandsVerstoesse([...fest, ...zs], k);
+  // Jeder Tausch senkt die Zahl der Verstoesse, jeder Ersatz die Zahl der harten Einheiten.
+  for (let runde = 0; runde <= 2 * zeilen.length; runde++) {
+    const alle = verstoesse(aktuell);
+    const v = alle.find((x) => x.behebbar);
     if (!v || !v.ziel) break;
+    // Beide Seiten des Paars, die spaetere zuerst: hat sie keinen anderen Tag, dann vielleicht die fruehere.
+    let weg: V | null = null;
+    for (const datum of [v.ziel, v.ziel === v.nach ? v.vor : v.nach]) {
+      weg = verlege?.(aktuell, datum, (neu) => verstoesse(neu).length < alle.length) ?? null;
+      if (!weg) continue;
+      schritte.push({ art: "verlegt", datum, vorher: weg.vorher, weg });
+      break;
+    }
+    if (weg) {
+      aktuell = weg.zeilen;
+      continue;
+    }
     let getroffen = false;
     aktuell = aktuell.map((z) => {
       if (z.date !== v.ziel || !veraenderbarerReiz(z, k.heute)) return z;
       getroffen = true;
-      geaendert.push({ datum: z.date, vorher: z.title });
+      schritte.push({ art: "locker", datum: z.date, vorher: z.title });
       return ersatz(z, v);
     });
     // Ohne Treffer liefe die Schleife ins Leere — und ebenso, wenn der Ersatz die
@@ -294,7 +316,7 @@ export function erzwingeAbstand<T extends HartZeile>(
     if (!getroffen) break;
     if (aktuell.some((z) => z.date === v.ziel && veraenderbarerReiz(z, k.heute))) break;
   }
-  return { zeilen: aktuell, geaendert };
+  return { zeilen: aktuell, geaendert: schritte.flatMap((s) => (s.art === "locker" ? [{ datum: s.datum, vorher: s.vorher }] : [])), schritte };
 }
 
 /**

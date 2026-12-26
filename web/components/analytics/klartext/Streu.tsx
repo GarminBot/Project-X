@@ -9,12 +9,15 @@
  * Die gewaehlte Einheit traegt ihren Wert im Bild und steht darunter als
  * Satz — welche Einheit das war, mit Tempo und Puls. Ohne Zeiger ist es die
  * neueste.
+ *
+ * Eine Einheit mit `ungeprueft` steht als offener Kreis da und zaehlt nicht zur Geraden: ihr Puls
+ * traegt kein Urteil (lib/pulsPruefung.ts, R-130).
  */
 
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { massstab, netteTicks, spanne, datumPunkt, formatWert, type Format } from "@/lib/svgChart";
 
-export type StreuPunkt = { x: number; y: number; date: string; titel?: string };
+export type StreuPunkt = { x: number; y: number; date: string; titel?: string; ungeprueft?: string | null };
 
 function ausgleich(p: StreuPunkt[]): { a: number; b: number } | null {
   if (p.length < 3) return null;
@@ -158,7 +161,8 @@ function Bild({ W, H, punkte, xMin, xMax, yMin, yMax, gerade, xLabel, yLabel, xE
       ) : null}
       {punkte.map((p, i) => {
         const alter = punkte.length > 1 ? i / (punkte.length - 1) : 1;
-        return <circle key={`${p.date}-${i}`} cx={x(p.x)} cy={y(p.y)} r={gross ? 4 : 3} className="text-brand" fill="currentColor" opacity={i === aktiv ? 1 : 0.25 + 0.6 * alter} />;
+        const flaeche = p.ungeprueft ? { fill: "none", stroke: "currentColor", strokeWidth: 1.25 } : { fill: "currentColor" };
+        return <circle key={`${p.date}-${i}`} cx={x(p.x)} cy={y(p.y)} r={gross ? 4 : 3} className="text-brand" {...flaeche} opacity={i === aktiv ? 1 : 0.25 + 0.6 * alter} />;
       })}
       {a ? (
         <g className="text-brand">
@@ -218,7 +222,7 @@ export default function Streu({
   const sortiert = [...punkte].sort((a, b) => a.date.localeCompare(b.date));
   const [xMin, xMax] = spanne(sortiert.map((p) => p.x), 0.1);
   const [yMin, yMax] = spanne(sortiert.map((p) => p.y), 0.1);
-  const gerade = ausgleich(sortiert);
+  const gerade = ausgleich(sortiert.filter((p) => !p.ungeprueft));
   const aktiv = Math.min(gewaehlt ?? sortiert.length - 1, sortiert.length - 1);
   const gemeinsam: Gemeinsam = { punkte: sortiert, xMin, xMax, yMin, yMax, gerade, xLabel, yLabel, xEinheit, yEinheit, xFormat, yFormat, yUmgekehrt, aktiv, setGewaehlt, fest, setFest };
   const a = sortiert[aktiv];
@@ -239,6 +243,7 @@ export default function Streu({
         {a.titel ? <span className="text-ink">{a.titel}</span> : null}
         {a.titel ? <span className="mx-1.5 text-faint">·</span> : null}
         {formatWert(a.y, yFormat)} {yEinheit} bei {formatWert(a.x, xFormat)} {xEinheit}
+        {a.ungeprueft ? <span className="ml-1.5">· Puls nicht geprüft: {a.ungeprueft}</span> : null}
         {fest ? <span className="ml-1.5 text-faint">· festgehalten, nochmals antippen</span> : null}
       </p>
       {/* Als Legende statt als Satz (06.11.2026): die Erklaerung, wie man die
@@ -252,10 +257,18 @@ export default function Streu({
           <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-brand opacity-35" />
           ältere
         </span>
-        <span className="flex items-center gap-1.5">
-          <span aria-hidden="true" className="inline-block w-4 border-t-2 border-dashed border-muted" />
-          Richtung
-        </span>
+        {sortiert.some((p) => p.ungeprueft) ? (
+          <span className="flex items-center gap-1.5">
+            <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full border border-brand" />
+            Puls nicht geprüft, zählt nicht mit
+          </span>
+        ) : null}
+        {gerade ? (
+          <span className="flex items-center gap-1.5">
+            <span aria-hidden="true" className="inline-block w-4 border-t-2 border-dashed border-muted" />
+            Richtung
+          </span>
+        ) : null}
       </p>
       <div className="sr-only">
         <table>
@@ -267,6 +280,7 @@ export default function Streu({
                 <td>{p.titel ?? ""}</td>
                 <td>
                   {formatWert(p.x, xFormat)} {xLabel}
+                  {p.ungeprueft ? " (nicht geprüft)" : ""}
                 </td>
                 <td>
                   {formatWert(p.y, yFormat)} {yLabel}

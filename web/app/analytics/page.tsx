@@ -55,9 +55,11 @@ import { acwrTragfaehigAus } from "@/lib/injuryKriterien";
 import { computeTrainingReadiness, type ReadinessDay } from "@/lib/analyticsReadiness";
 import { computeMonthlyVolume, computeWeeklyVolume, groupLikelyDuplicateActivities, mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { efReihe, efTrend, vo2VsEfDivergenz } from "@/lib/execution";
+import { pulsStand } from "@/lib/pulsPruefung";
 import { disziplinDerEinheit, disziplinNamen, disziplinReihenfolge, hauptSportBucket, laufRadFolge, nurSportart, type Disziplin } from "@/lib/sportreihe";
 import { paceBereiche, paceZonenGrenzen, paceZonenZeit } from "@/lib/paceZonen";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
+import { langzeitSatz } from "@/lib/langzeitBasis";
 import { schritteHeute, vo2maxAusMetrics } from "@/lib/geraeteWerte";
 import { KOERPERKOMPOSITION_HINWEIS, koerperkompositionAusgeblendet } from "@/lib/koerperkomposition";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
@@ -67,7 +69,9 @@ import { getNutritionSummary } from "@/lib/nutritionStore";
 import { shiftIsoDate, todayIsoZurich } from "@/lib/time";
 import { dauerText } from "@/lib/zeitformat";
 import { raceStatus, sportLabel, taperAnkerRennen } from "@/lib/framework";
-import { urteileUeberlastung } from "@/lib/overload";
+import { urteileMitPlan } from "@/lib/overload";
+import { ladeSportSchnitte } from "@/lib/wochenvertragNetz";
+import { mitFertigerNacht } from "@/lib/nachtLage";
 import { bestimmeTrainingsstatus } from "@/lib/trainingsstatus";
 import { statusText } from "@/lib/garminStatus";
 import { bauePrognoseVerlauf, lesePrognoseVerlaufStand, PROGNOSE_MAX_TAGE, prognoseKennzahlen, prognoseLeerGrund } from "@/lib/prognoseVerlauf";
@@ -231,22 +235,18 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
   // Dieselbe Ueberlastungs-Rechnung und derselbe Status wie auf dem
   // Dashboard — zwei Seiten, ein Urteil.
-  const ueberlastung = urteileUeberlastung({
-    activities: activities.map((a) => ({
-      date: a.date,
-      type: a.type,
-      durationMin: a.durationMin,
-      avgHr: a.avgHr ?? null,
-      rpe: a.rpe ?? null,
-      rpeSource: a.rpeSource ?? null,
-      garminDetail: { maxHr: a.garminDetail?.maxHr },
-      title: a.title,
-    })),
-    healthDays,
-    performanceSettings: profile.performanceSettings,
-    today: todayIso,
-    sex: profile.sex,
-  });
+  const ueberlastung = await urteileMitPlan(
+    user.sub,
+    {
+      activities,
+      // Die Norm rechnet mit den juengsten 60 Tagen davor, die weiteren zaehlen nicht mit.
+      healthDays: mitFertigerNacht(healthDays, todayIso).tage,
+      performanceSettings: profile.performanceSettings,
+      today: todayIso,
+      sex: profile.sex,
+    },
+    races,
+  );
   const anker = taperAnkerRennen(races, profile.level, todayIso);
   const taper = anker ? raceStatus(anker, profile.level, todayIso).taper.phase !== "keiner" : false;
   const status = bestimmeTrainingsstatus({
@@ -255,6 +255,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     ersteAktivitaet: activities.length ? activities[activities.length - 1].date : null,
     letzteAktivitaet: activities[0]?.date ?? null,
     ueberlastung: ueberlastung.level,
+    grund: ueberlastung.grund,
     taper,
   });
 
@@ -310,6 +311,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const trainingsTage = new Set(imFenster.map((a) => a.date)).size;
   const volumen = proMonat ? computeMonthlyVolume(imFenster, todayIso, 12) : computeWeeklyVolume(imFenster, todayIso, wochen);
   const balkenMeta = proMonat ? "12 Monate" : `${wochen} Wochen`;
+  // Woran die Lastpruefung misst, wie viel in einer Sportart dazukommen darf (R-128).
+  const sportSchnitte = await ladeSportSchnitte(user.sub, { profile, races, aktivitaeten: allActivities, heute: todayIso });
   // Ein Teil je Disziplin, die im Fenster vorkommt — die eigene Sportart
   // zuerst (unten im Stapel) und in Signalrot, jede weitere in der Folge des
   // Profils; "Anderes" (Wandern, Gehen …) grau obenauf. Vorher fest Rad in
@@ -429,7 +432,13 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const streu = (sport: TempoArt) =>
     imFenster
       .filter((a) => mitTempo(a, sport) && a.avgHr != null)
-      .map((a) => ({ date: a.date, titel: a.title, x: a.avgHr as number, y: tempoWert(sport, a.avgPaceMinPerKm as number) }));
+      .map((a) => ({
+        date: a.date,
+        titel: a.title,
+        x: a.avgHr as number,
+        y: tempoWert(sport, a.avgPaceMinPerKm as number),
+        ungeprueft: pulsStand(a, schwellen).grund,
+      }));
   const skiGehoertDazu = profile.sport === "ski" || (profile.secondarySports ?? []).includes("ski") || imFenster.some((a) => mitTempo(a, "ski"));
   const tempoArten = reihenfolge.filter((d): d is TempoArt => d === "lauf" || d === "rad" || (d === "ski" && skiGehoertDazu));
   const TEMPO_TEXT: Record<TempoArt, { name: string; reihe: string; einheit: string; leer: string; streu: string }> = {
@@ -791,6 +800,11 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         ]}
         beschreibung={proMonat ? "Monatsvolumen je Sportart" : "Wochenvolumen je Sportart"}
       />
+      {sportSchnitte.length > 0 ? (
+        <p className="mt-3 text-[12.5px] leading-snug text-muted">
+          Im Schnitt der letzten vier Wochen: {sportSchnitte.map((s) => `${s.minuten} Min ${s.wort}`).join(" und ")} je Woche. Daran misst sich, wie viel auf einmal dazukommen darf.
+        </p>
+      ) : null}
     </Abschnitt>
   );
 
@@ -893,6 +907,11 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     </>
   );
 
+  // Der zweite Bezug neben der Norm der letzten Wochen (R-129), dieselben Zahlen wie in der Nachricht des
+  // Coachs. Aus der Planpflege, darum nur ohne Sichtgrenze und nur, solange der Stand frisch ist.
+  const langzeit = sicht.bis == null && profile.langzeitBasis && profile.langzeitBasis.am >= shiftIsoDate(todayIso, -7) ? profile.langzeitBasis : null;
+  const langzeitText = (satz: string) => (satz ? <p className="mt-3 text-[12.5px] leading-snug text-muted">{satz}</p> : null);
+
   const nachtAbschnitt = (
     <Abschnitt id="wellness-titel" titel="Nacht für Nacht" meta={zeitraumText} info={ERKLAERUNG.nachtFuerNacht()} nennung={vonGarminGemessen(quellenJe.nacht)}>
       <Reiter
@@ -902,18 +921,21 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             name: "HRV",
             hinweis: quellenText("hrv") || undefined,
             inhalt: (
-              <Zeitreihe
-                tage={gTage}
-                serien={[
-                  { name: "HRV", werte: hrv, art: "punkte", farbe: "brand", format: "zahl", markerWert: true },
-                  { name: "7-Tage-Schnitt", werte: glaetten(hrv, 7), art: "linie", farbe: "brand", glatt: true, format: "zahl" },
-                ]}
-                links={{ einheit: "ms" }}
-                detail={erholungDetail}
-                beschreibung="HRV je Nacht"
-                hoehe={300}
-                leer="Dein Gerät liefert keine HRV."
-              />
+              <>
+                <Zeitreihe
+                  tage={gTage}
+                  serien={[
+                    { name: "HRV", werte: hrv, art: "punkte", farbe: "brand", format: "zahl", markerWert: true },
+                    { name: "7-Tage-Schnitt", werte: glaetten(hrv, 7), art: "linie", farbe: "brand", glatt: true, format: "zahl" },
+                  ]}
+                  links={{ einheit: "ms" }}
+                  detail={erholungDetail}
+                  beschreibung="HRV je Nacht"
+                  hoehe={300}
+                  leer="Dein Gerät liefert keine HRV."
+                />
+                {langzeitText(langzeitSatz(langzeit?.hrv, "ms"))}
+              </>
             ),
           },
           {
@@ -954,18 +976,21 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             name: "Ruhepuls",
             hinweis: quellenText("restingHr") || undefined,
             inhalt: (
-              <Zeitreihe
-                tage={gTage}
-                serien={[
-                  { name: "Ruhepuls", werte: ruhepuls, art: "punkte", farbe: "rose", format: "zahl", markerWert: true },
-                  { name: "7-Tage-Schnitt", werte: glaetten(ruhepuls, 7), art: "linie", farbe: "rose", glatt: true, format: "zahl" },
-                ]}
-                links={{ einheit: "bpm" }}
-                detail={erholungDetail}
-                beschreibung="Ruhepuls je Tag"
-                hoehe={300}
-                leer="Noch kein Ruhepuls aufgezeichnet."
-              />
+              <>
+                <Zeitreihe
+                  tage={gTage}
+                  serien={[
+                    { name: "Ruhepuls", werte: ruhepuls, art: "punkte", farbe: "rose", format: "zahl", markerWert: true },
+                    { name: "7-Tage-Schnitt", werte: glaetten(ruhepuls, 7), art: "linie", farbe: "rose", glatt: true, format: "zahl" },
+                  ]}
+                  links={{ einheit: "bpm" }}
+                  detail={erholungDetail}
+                  beschreibung="Ruhepuls je Tag"
+                  hoehe={300}
+                  leer="Noch kein Ruhepuls aufgezeichnet."
+                />
+                {langzeitText(langzeitSatz(langzeit?.ruhepuls, "bpm"))}
+              </>
             ),
           },
         ]}

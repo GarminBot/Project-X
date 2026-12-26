@@ -12,21 +12,50 @@
 
 import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { athleteProfiles, ernaehrungsplaene, type EssplanGrundlage, type EssplanInhalt, type EssplanSpur, type ErnaehrungVorlieben } from "@/db/schema";
+import { athleteProfiles, ernaehrungsplaene, type EssplanGrundlage, type EssplanInhalt, type EssplanSpur, type ErnaehrungVorlieben, type TextVorliebe } from "@/db/schema";
 import { ohneDoppeltenWettkampf, VERSANDTAGE, verschiebe, type GespeicherterPlan } from "./essplan";
 import { VORWOCHEN_PLAENE, VORWOCHEN_TAGE, type VorwochenPlan } from "./essplanVielfalt";
+import { ladeTextVorlieben } from "./repo";
+import { ohneVorlieben, portionOhneTrinkmenge } from "./textVorlieben";
 
 export type EssplanZeile = GespeicherterPlan & { id: string; quelle: string; anweisung: string | null };
 
-function zeile(r: typeof ernaehrungsplaene.$inferSelect): EssplanZeile {
+/**
+ * Was er in keinem Text lesen will, faellt beim Lesen weg (lib/textVorlieben.ts, R-136): der gespeicherte
+ * Plan bleibt ganz, und wer die Vorliebe zuruecknimmt, hat alles wieder. Was eingekauft und gekocht wird,
+ * behaelt seine Mengen: «5 l Milch» ist kein Rat zum Trinken.
+ */
+export function inhaltNachVorlieben(p: EssplanInhalt, vorlieben: readonly TextVorliebe[]): EssplanInhalt {
+  if (vorlieben.length === 0) return p;
+  const rat = (s: string) => ohneVorlieben(s, vorlieben);
+  const menge = (s: string) => ohneVorlieben(s, vorlieben.filter((v) => v !== "trinkmengen"));
+  const portion = (m: EssplanInhalt["tage"][number]["mahlzeiten"][number]) => (vorlieben.includes("trinkmengen") ? menge(portionOhneTrinkmenge(m.portion, m.gericht)) : menge(m.portion));
+  return {
+    tage: p.tage.map((t) => ({
+      ...t,
+      fokus: rat(t.fokus),
+      ...(t.vorkochen ? { vorkochen: menge(t.vorkochen) } : {}),
+      mahlzeiten: t.mahlzeiten.map((m) => ({ ...m, gericht: menge(m.gericht), portion: portion(m), ...(m.zeitpunkt ? { zeitpunkt: rat(m.zeitpunkt) } : {}), ...(m.fuerAlle ? { fuerAlle: menge(m.fuerAlle) } : {}) })),
+    })),
+    einkaufsliste: p.einkaufsliste.map((k) => ({ kategorie: menge(k.kategorie), artikel: k.artikel.map((a) => ({ name: menge(a.name), menge: a.menge })) })),
+    tipps: p.tipps.map(rat),
+  };
+}
+
+/** Dasselbe fuer die gerechnete Trinkmenge je Tag: auch der Schreiber des Plans bekommt sie dann nicht. */
+export const grundlageNachVorlieben = (g: EssplanGrundlage, vorlieben: readonly TextVorliebe[]): EssplanGrundlage =>
+  vorlieben.includes("trinkmengen") ? { ...g, tage: (g?.tage ?? []).map((t) => ({ ...t, trinkenMinMl: null, trinkenMaxMl: null })) } : g;
+
+function zeile(r: typeof ernaehrungsplaene.$inferSelect, vorlieben: readonly TextVorliebe[]): EssplanZeile {
+  const grundlage = grundlageNachVorlieben(r.grundlage, vorlieben);
   return {
     id: r.id,
     start: r.startDatum,
-    inhalt: r.inhalt,
+    inhalt: inhaltNachVorlieben(r.inhalt, vorlieben),
     // Plaene vor dem 24.09.2026 nennen einen Wettkampf doppelt, wenn die
     // Einheit des Tages er selbst ist — hier gelesen, damit Seite, Coach und
     // Werkzeug dieselbe Zeile sehen (lib/essplan.ts, ohneDoppeltenWettkampf).
-    grundlage: { ...r.grundlage, tage: (r.grundlage?.tage ?? []).map((t) => ({ ...t, training: typeof t.training === "string" ? ohneDoppeltenWettkampf(t.training) : t.training })) },
+    grundlage: { ...grundlage, tage: (grundlage?.tage ?? []).map((t) => ({ ...t, training: typeof t.training === "string" ? ohneDoppeltenWettkampf(t.training) : t.training })) },
     erstelltAm: r.erstelltAm,
     geaendertAm: r.geaendertAm ?? null,
     quelle: r.quelle,
@@ -49,7 +78,7 @@ export async function ladeAktuellenEssplan(userId: string, heute: string): Promi
     )
     .orderBy(desc(ernaehrungsplaene.startDatum))
     .limit(1);
-  return r ? zeile(r) : null;
+  return r ? zeile(r, await ladeTextVorlieben(userId)) : null;
 }
 
 /**
@@ -82,7 +111,7 @@ export async function ladeEssplanFuerStart(userId: string, start: string): Promi
     .from(ernaehrungsplaene)
     .where(and(eq(ernaehrungsplaene.userId, userId), eq(ernaehrungsplaene.startDatum, start)))
     .limit(1);
-  return r ? zeile(r) : null;
+  return r ? zeile(r, await ladeTextVorlieben(userId)) : null;
 }
 
 /**
@@ -118,7 +147,7 @@ export async function speichereEssplan(
       },
     })
     .returning();
-  return zeile(r);
+  return zeile(r, await ladeTextVorlieben(userId));
 }
 
 /** Der Coach hat eine Mahlzeit getauscht — nur der Inhalt aendert sich. */

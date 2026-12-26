@@ -402,6 +402,8 @@ export function wochenBilanzen(a: {
   fahrtage?: ReadonlySet<string>;
   /** Tage, an denen eine feste Regel des Athleten Kraft verbietet (lib/festeRegelnPruefung.ts). */
   kraftVerboten?: (datum: string) => boolean;
+  /** Dasselbe fuer eine andere Sportart: «Rad nur am Wochenende», «Hallenbad bis Ende Januar zu». */
+  sportVerboten?: (datum: string, familie: SportFamilie) => boolean;
   /** Zeilen, die das Netz nicht anfassen darf (Anker, gemeinsame Termine). */
   geschuetzt?: (z: WochenZeile) => boolean;
   /** Wo in dieser Woche noch ein Reiz mit Abstand Platz hat (lib/harteTage.ts) — fuer `qualitaet.platz`. */
@@ -542,6 +544,7 @@ export function wochenBilanzen(a: {
                   gesperrteTage: a.gesperrteTage,
                   renntage: a.renntage,
                   gesperrteWochentage: a.gesperrteWochentage,
+                  verboten: a.sportVerboten && ((d) => a.sportVerboten!(d, s.familie)),
                   geschuetzt: a.geschuetzt,
                   istQualitaet: a.istQualitaet,
                   langerLaufAb: soll.langerLauf?.abMin ?? null,
@@ -792,6 +795,9 @@ export type WochenBefund = {
 
 const kurzDatum = (iso: string) => `${weekdayShortZurich(iso)} ${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
 
+/** «So 22.11.» endet schon mit einem Punkt. */
+const mitPunkt = (satz: string): string => (satz.endsWith(".") ? satz : `${satz}.`);
+
 /**
  * Ein Platz fuer die Kraft, so benannt, dass niemand "frei" liest, wo eine Einheit
  * weichen muesste: "ohne Konflikt" stand hier auch ueber dem Tag, an dem das Netz
@@ -816,7 +822,7 @@ export function kraftBefund(b: WochenBilanz, opts: { erhalt?: boolean } = {}): W
   const stufe: WochenBefund["stufe"] = ganz ? "warnung" : "hinweis";
   const frei =
     b.netz.length > 0
-      ? ` Am ehesten passt sie auf: ${b.netz.slice(0, 3).map(platzText).join(", ")}.`
+      ? mitPunkt(` Am ehesten passt sie auf: ${b.netz.slice(0, 3).map(platzText).join(", ")}`)
       : " Kein Tag nimmt sie ohne Umbau auf — sie kann als zweite Einheit an einen lockeren Tag oder an die Stelle einer lockeren Einheit.";
   const nachholen = k.ausgefallen.length > 0 ? ` Ausgefallen: ${k.ausgefallen.map(kurzDatum).join(", ")} — das ist nachzuholen, nicht zu streichen.` : "";
   const erhalt = opts.erhalt
@@ -834,8 +840,8 @@ export function kraftBefund(b: WochenBilanz, opts: { erhalt?: boolean } = {}): W
     athletenText:
       `In der Woche ab ${kurzDatum(b.montag)} ${k.ist === 0 ? "steht" : "stehen"} ${anzahl} im Plan${ganz ? "" : " (der Rest der Woche ist noch nicht geplant)"}. ` +
       "Eine Einheit pro Woche hält die Kraft und schützt vor Verletzungen." +
-      (b.netz.length > 0 ? ` Am ehesten passt sie auf ${b.netz.slice(0, 3).map(platzFuerAthlet).join(", ")}.` : "") +
-      (k.ausgefallen.length > 0 ? ` Ausgefallen ist sie am ${k.ausgefallen.map(kurzDatum).join(", ")}.` : ""),
+      (b.netz.length > 0 ? mitPunkt(` Am ehesten passt sie auf ${b.netz.slice(0, 3).map(platzFuerAthlet).join(", ")}`) : "") +
+      (k.ausgefallen.length > 0 ? ` Ausgefallen ist sie am ${k.ausgefallen.map(kurzDatum).join(", ")}` : ""),
     text:
       `Woche ab ${kurzDatum(b.montag)}: ${k.ist === 0 ? "keine Krafteinheit" : `${k.ist} von mindestens ${k.soll} Krafteinheit${k.soll === 1 ? "" : "en"}`} ${ganz ? "geplant" : "bisher geplant (der Rest der Woche steht noch nicht im Plan)"}.` +
       erhalt +
@@ -981,6 +987,8 @@ export function sportPlatz(a: {
   /** Die Wettkampftage: der Tag danach ist Erholung. */
   renntage?: ReadonlySet<string>;
   gesperrteWochentage?: ReadonlySet<string>;
+  /** Verbietet eine feste Regel diese Sportart an dem Tag? */
+  verboten?: (datum: string) => boolean;
   /** Was nicht wechselt (Anker, gemeinsame Termine) — dieselbe Frage wie beim Kraft-Netz. */
   geschuetzt?: (z: WochenZeile) => boolean;
   istQualitaet?: (z: WochenZeile) => boolean;
@@ -1020,7 +1028,7 @@ export function sportPlatz(a: {
   for (const d of tage) {
     if (d <= a.heute || d > a.sonntag) continue;
     if (a.gesperrteTage?.has(d) || a.gesperrteWochentage?.has(weekdayShortZurich(d))) continue;
-    if (a.renntage?.has(shiftIsoDate(d, -1))) continue;
+    if (a.renntage?.has(shiftIsoDate(d, -1)) || a.verboten?.(d)) continue;
     const z = zeilenAm(d);
     if (z.length === 0 || (z.every(istRuheZeile) && !z.some(schuetzt) && ruhetage >= 2)) {
       if (umfangReicht) return { datum: d, modus: "frei", statt: null };

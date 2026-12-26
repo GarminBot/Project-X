@@ -50,6 +50,9 @@ import {
 import type { PruefKontext } from "./planSanity";
 import { istFahrtagTitel, serieDerWoche, wirksameRennserien, type RennserieMarker } from "./rennserie";
 import { familieDerHauptsportart, normalisiereBeschwerden, sperreAus } from "./beschwerden";
+import { wiederaufbauZeiten } from "./beschwerdeRueckkehr";
+import { lastJeSportart } from "./lastJeSportart";
+import { vorgabeMinuten, wochenregelnAusMakroplan } from "./makroplan";
 import { heuteGemachtAus } from "./heuteGemacht";
 import type { ErholungEintrag, FundamentEintrag, PerformanceSettings, TrainingSkeleton } from "@/db/schema";
 import { zielbaenderAus } from "./zielBaender";
@@ -352,7 +355,7 @@ export type PruefKontextEingabe = {
    */
   vergangen?: (PlanZeileKurz & { durationMin?: number | null; arbeitMin?: number | null; pinned?: boolean | null; slot?: string | null; startTime?: string | null })[];
   /** Die aufgezeichneten Einheiten — aus ihnen kommen die erledigten Krafttage. */
-  aktivitaeten: { date: string; type: string; title?: string | null; durationMin: number; gesamtMin?: number | null }[];
+  aktivitaeten: UmfangEinheit[];
   /**
    * Die Krankheitslage von heute (lib/krankheit.ts, samt Wiedereinstieg), null = nicht ladbar.
    * PFLICHT im Typ, wie terminTage: /plan liess
@@ -407,7 +410,7 @@ export type PruefKontextErgebnis = {
 function zusammengefuehrt(aktivitaeten: PruefKontextEingabe["aktivitaeten"], reihenfolge: string[] | null | undefined): UmfangEinheit[] {
   const vollstaendig = aktivitaeten.every((e) => typeof (e as Partial<LoggedActivity>).id === "string" && typeof (e as Partial<LoggedActivity>).source === "string");
   if (!vollstaendig) return [...aktivitaeten];
-  return mergeDuplicateActivities(aktivitaeten as unknown as LoggedActivity[], reihenfolge ?? undefined);
+  return mergeDuplicateActivities(aktivitaeten as unknown as (LoggedActivity & UmfangEinheit)[], reihenfolge ?? undefined);
 }
 
 /** Fahrtage, die nicht im Plan stehen muessen: aufgezeichnetes Motocross der letzten sieben Tage und MX-Rennen. */
@@ -529,7 +532,9 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
       ausnahmen: ausnahmen.filter((x) => x.von <= sonntag && x.bis >= montag),
     };
     // Der lange Lauf (lib/langerLauf.ts) haengt nicht an einer Wochenregel — er steht neben ihnen.
-    const mitRegeln = { ...wendeRegelnAn(basis, skelett?.wochenregeln, montag, sonntag), ...(langerLauf ? { langerLauf } : {}) };
+    // Nennt der Makroplan fuer diese Woche eine Zahl je Art, geht sie der allgemeinen Wochenzahl vor.
+    const wochenzahlen = [...(skelett?.wochenregeln ?? []), ...wochenregelnAusMakroplan(skelett?.makroplan, montag)];
+    const mitRegeln = { ...wendeRegelnAn(basis, wochenzahlen, montag, sonntag), ...(langerLauf ? { langerLauf } : {}) };
     // Der VO2max-Entwicklungsblock gilt, wo der VO2max-Erhalt gilt (vo2maxPflicht unten): fuer
     // Masters mit VO2max-Pflicht und seit dem 16.11.2026 fuer alle mit Ausdauerkern — nicht fuer
     // Einsteiger und nicht waehrend der Fundamentphase (dort zaehlt `level` als Einsteiger, und der
@@ -650,21 +655,36 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
           // laege jede dritte Aufbauwoche des 3:1 ueber der Grenze (Pruefer-Befund 16.11.2026).
           const zyklusEntlastung = (montag: string) =>
             profile.memberSince != null && serieDerWoche(serien, montag, shiftIsoDate(montag, 6)) == null && zyklusLage(profile.memberSince, montag, level).testwoche;
-          const schnittVor = (montag: string) => wochenSchnitt(proTag, montag, { ausserhalb: (m) => lagerWoche(m) || zyklusEntlastung(m), aufgezeichnet });
+          const ausserhalb = (montag: string) => lagerWoche(montag) || zyklusEntlastung(montag);
+          const schnittVor = (montag: string) => wochenSchnitt(proTag, montag, { ausserhalb, aufgezeichnet });
           const bezug = bezugsMontag(heute);
+          const ausgenommenAm = (montag: string) =>
+            lagerWoche(montag) || ausnahmen.some((x) => (x.art === "rennserie" || x.art === "krank") && x.von <= shiftIsoDate(montag, 6) && x.bis >= montag);
+          const wiederaufbau = wiederaufbauZeiten(normalisiereBeschwerden(profile.beschwerden));
           return {
             schnitt: schnittVor(bezug),
             schnittVor,
             vergangenProTag: proTag,
             entlastungAm: (montag: string) => ausnahmen.some((x) => x.art === "deload" && x.von <= montag && x.bis >= montag),
-            ausgenommenAm: (montag: string) =>
-              lagerWoche(montag) || ausnahmen.some((x) => (x.art === "rennserie" || x.art === "krank") && x.von <= shiftIsoDate(montag, 6) && x.bis >= montag),
+            ausgenommenAm,
+            // Laufen und Fussball je fuer sich: nie mit Radstunden verrechnet (lib/lastJeSportart.ts).
+            // Nach einer Verletzung gilt der Stufenplan mit eigenen, schnelleren Schritten.
+            jeSportart: lastJeSportart({
+              einheiten,
+              vergangen: a.vergangen ?? [],
+              heute,
+              hauptsport: sport ?? null,
+              ausserhalb,
+              ausgenommenAm: (montag, familie) =>
+                ausgenommenAm(montag) || wiederaufbau.some((w) => w.sportarten.includes(familie) && w.von <= shiftIsoDate(montag, 6) && w.bis > montag),
+            }),
             // Das Wochenziel ist die Zielgroesse: die Rampe endet dort.
             wochenzielMin: profile.weeklyGoalHours != null && profile.weeklyGoalHours > 0 ? Math.round(profile.weeklyGoalHours * 60) : null,
             wiedereinstieg: umfangImWiedereinstieg(wieder, bezug, (m) => schnittVor(m).minuten),
             // Die Woche, die der gespeicherte Plan selbst Entlastung nennt — vorher pruefte
             // das nur der Neuaufbau an seinem eigenen Vorschlag (Pruefer-Befund zu Etappe 2).
             benanntEntlastung: nenntEntlastung(profile.planPhaseLabel) && profile.planPhaseWoche ? profile.planPhaseWoche : null,
+            vorgabeMin: (montag: string) => vorgabeMinuten(skelett?.makroplan, montag),
           };
         })();
 

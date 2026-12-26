@@ -210,11 +210,11 @@ export const LAENGEN_TEXTE: Record<ReplyLength, string> = {
  * ER IST NICHT KOSMETIK. Die adversarische Pruefung vom 31.08.2026 hat genau
  * hier zwei Bruchstellen gefunden, beide belegt:
  *
- *  1. Der Basisblock verlangt bei einem Ueberlastungsurteil REDUZIEREN, die
- *     Massnahme mit edit_planned_workouts WIRKLICH auszufuehren. Ein
- *     Charakter, der stattdessen "die Wahl lassen" sagt, veraendert damit die
- *     Zeile in planned_workouts — die Trainingsentscheidung haenge dann am
- *     Tonfall, und zwar bei einem Sicherheitsbefund.
+ *  1. Der Basisblock verlangte bei einem Ueberlastungsurteil REDUZIEREN, die
+ *     Massnahme mit edit_planned_workouts WIRKLICH auszufuehren (seit dem
+ *     25.12.2026 macht es der Code). Ein Charakter, der stattdessen "die Wahl
+ *     lassen" sagt, veraenderte damit die Zeile in planned_workouts — die
+ *     Trainingsentscheidung haenge dann am Tonfall, bei einem Sicherheitsbefund.
  *  2. "kurz" sagte "was er nicht gefragt hat, laesst du weg" und schuetzte
  *     ausdruecklich nur die Werkzeug-Aufrufe. Die Pflichtansagen, die der
  *     Basisblock UNAUFGEFORDERT verlangt (Ueberlastung, Flaschenhals,

@@ -9,7 +9,9 @@
 // kuerzer" oder "fass dich heute kurz" ist keiner. Was hier durchfaellt, bleibt wie bisher beim
 // Modell (update_athlete_settings).
 
-import { updateAthleteProfile } from "./repo";
+import type { TextVorliebe } from "@/db/schema";
+import { ladeTextVorlieben, updateAthleteProfile } from "./repo";
+import { erkenneVorlieben } from "./textVorlieben";
 
 const KURZ = "(?:kuerzer|kurz|knapper|knapp|chuerzer|churz)";
 const MUSTER = [
@@ -44,5 +46,24 @@ export async function merkeLaengenWunsch(userId: string, text: string): Promise<
   } catch (err) {
     console.error(`Laengen-Wunsch fuer ${userId} nicht gespeichert:`, err);
     return false;
+  }
+}
+
+/**
+ * «Bitte keine Milliliter mehr» setzt die Vorliebe (lib/textVorlieben.ts, R-136), an denselben beiden
+ * Stellen und dort, wo eine Notiz entsteht: als Notiz allein stand der Wunsch im Gedaechtnis, und der Coach
+ * nannte weiter Mengen. Nur dazu, nie weg. Liefert, was neu gilt. Wirft nie.
+ */
+export async function merkeTextVorliebe(userId: string, text: string): Promise<TextVorliebe[]> {
+  const gewuenscht = erkenneVorlieben(text);
+  if (gewuenscht.length === 0) return [];
+  try {
+    const bisher = await ladeTextVorlieben(userId);
+    const neu = gewuenscht.filter((v) => !bisher.includes(v));
+    if (neu.length > 0) await updateAthleteProfile(userId, { textVorlieben: [...bisher, ...neu] });
+    return neu;
+  } catch (err) {
+    console.error(`Textvorliebe fuer ${userId} nicht gespeichert:`, err);
+    return [];
   }
 }
