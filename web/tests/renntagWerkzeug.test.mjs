@@ -6,7 +6,7 @@ import { NAME, aufDerUhr, garmin, heute, konto, lies, zeile } from "./renntagHil
 
 const { eq } = await import("drizzle-orm");
 const { db } = await import("../db/index.ts");
-const { connections, races } = await import("../db/schema.ts");
+const { connections } = await import("../db/schema.ts");
 const { executeRaceTool, RACE_TOOL } = await import("../lib/raceTool.ts");
 const { executeWatchPushTool } = await import("../lib/watchPushTool.ts");
 const { istAblehnung } = await import("../lib/engines/speicherBehauptung.ts");

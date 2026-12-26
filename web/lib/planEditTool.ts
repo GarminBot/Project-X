@@ -75,7 +75,7 @@ import type { RegelStand } from "./festeRegelnNetz";
 import { zitatBelegt, type RegelZeile } from "./festeRegelnPruefung";
 import { umfangsWaechter } from "./umfangPruefung";
 import { nenntKadenz } from "./kadenz";
-import { istRennen, rennenAm, rennenZurZeile, rennStart, renntagAthlet, renntagFuerZeile, uhrWorte } from "./renntag";
+import { istRennen, mitDistanz, rennenAm, rennenZurZeile, rennStart, renntagAthlet, renntagFuerZeile, uhrWorte } from "./renntag";
 import { istAufwaermzeile, istRennzeile } from "./renntagPlan";
 
 /**
@@ -950,7 +950,7 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
       const sport = uhr ? (uhr.auf ? uhr.plan.sport : null) : op.watchEligible === true ? op.watchSport : null;
       const eligible = sport != null;
       const steps = !uhr && op.watchSteps && op.watchSteps.length > 0 ? op.watchSteps : [];
-      const uhrHinweis = uhr ? ` Auf die Uhr kommt ${uhrWorte(rennenZurZeile(rennzeile, rennen)!, op.detail, athlet!)}.` : "";
+      const uhrHinweis = uhr ? ` Auf die Uhr kommt ${uhrWorte(mitDistanz(rennenZurZeile(rennzeile, rennen)!, rennzeile.title), op.detail, athlet!)}.` : "";
       planGeaendert = true;
       // Er hat es ausdruecklich so gewollt: ab sofort geschuetzt, und die Pruefungen unten nehmen
       // es als seine Entscheidung. Ohne Angabe gilt es auch als abgemacht — der Schutz kommt dann

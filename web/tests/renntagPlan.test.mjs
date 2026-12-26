@@ -72,6 +72,8 @@ test("fehlt das Einlaufen im Text, kommt der Satz davor; steht es da, bleibt der
   const ohne = plane([zeile(DO, { title: "Stauseelauf Gippingen", detail: "Gleichmässig in 4:00/km.", sessionTyp: "wettkampf", durationMin: 35 })]);
   assert.equal(ohne.am[0].detail, `${SATZ} Gleichmässig in 4:00/km.`);
   assert.equal(ohne.am[0].durationMin, 35 + 16);
+  const beginn = plane([zeile(DO, { title: "Stauseelauf Gippingen", detail: "Km 1 ruhig anlaufen, dann 4:00/km.", sessionTyp: "wettkampf", durationMin: 35 })]);
+  assert.equal(beginn.am[0].detail, `${SATZ} Km 1 ruhig anlaufen, dann 4:00/km.`);
 
   const text = "12 Min locker einlaufen, 2–3 Steigerungen. Danach in 4:00/km.";
   const mit = plane([zeile(DO, { title: "Gippingen Stauseelauf 7.53 km", detail: text, sessionTyp: "wettkampf", durationMin: 50 })]);

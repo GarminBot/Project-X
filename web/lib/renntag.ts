@@ -244,6 +244,9 @@ const ZAHLWORT: Record<string, number> = { eine: 1, ein: 1, zwei: 2, drei: 3, vi
 const REIZ = rx("steigerung|strides|antritt|beschleunigung|sprint");
 const OHNE = rx("(?<![a-z])(?:kein(?:e[nmrs]?)?|ohne)\\s+(?:[a-z]+\\s+){0,2}(?:einlauf|einroll|einfahr|aufwärm|warm-?\\s?up)");
 
+/** «Die ersten 2 km ruhig anlaufen» ist am Renntag der Beginn des Rennens, nicht das Aufwaermen davor. */
+const ohneRennbeginn = (text: string | null | undefined): string => gleichLang(text ?? "").replace(/(?<![a-z])an(?:zu)?(?:lauf|roll)en(?![a-z])/g, (m) => " ".repeat(m.length));
+
 export type EinlaufText = {
   /** null: es steht da, aber ohne Minuten. */
   minuten: number | null;
@@ -257,7 +260,7 @@ export type EinlaufText = {
  * ihm 20 Min hingeschrieben, sind es 20. null, wenn davon nichts dasteht. Bei einer Spanne gilt die obere Zahl.
  */
 export function einlaufenAusText(detail: string | null | undefined): EinlaufText | null {
-  const roh = gleichLang(detail ?? "");
+  const roh = ohneRennbeginn(detail);
   if (OHNE.test(roh)) return { minuten: 0, steigerungen: 0, sekunden: null, meter: null };
   // «12 Min. locker»: der Punkt der Abkuerzung trennt keinen Satz, der Umbruch nach «Aufwaermen:» auch nicht.
   const saetze = bejaht(roh.replace(/(?<![a-z])(min|sek|ca|std|bzw)\./g, "$1 ").replace(/:\s*\n/g, ": ")).split(/\.(?!\d)|[;\n]/);
@@ -291,7 +294,7 @@ export function einlaufenAusText(detail: string | null | undefined): EinlaufText
 }
 
 /** Nennt der Text das Aufwaermen schon, auch als «kein eigenes Einlaufen»? */
-export const nenntEinlaufen = (detail: string | null | undefined): boolean => AUF.test(gleichLang(detail ?? ""));
+export const nenntEinlaufen = (detail: string | null | undefined): boolean => AUF.test(ohneRennbeginn(detail));
 export const nenntAuslaufen = (text: string | null | undefined): boolean => AUS.test(gleichLang(text ?? ""));
 
 // ── Zielpace und Startzeit ──────────────────────────────────────────────────

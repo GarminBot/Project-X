@@ -127,15 +127,16 @@ export async function setzeRenntag(userId: string, id: string | undefined, einga
   if (!id) return "Fuer renntag brauche ich die id des Wettkampfs aus dem Saisonkalender.";
   if (!zeitWeg && !hatRenntagAngabe(ein)) return "Nichts angegeben: renntag braucht uhr, zielPace oder startzeit.";
   const [rennen, profil] = await Promise.all([getRaces(userId, { mitAbgesagten: true }), getAthleteProfile(userId)]);
-  const r = rennen.find((x) => x.id === id);
-  if (!r) return `Kein Wettkampf mit dieser id gefunden. ${NICHTS}`;
-  if (r.cancelledAt) return `«${r.name}» ist abgesagt. ${NICHTS}`;
-  if (!istRennen(r)) return `«${r.name}» ist kein Rennen. ${NICHTS}`;
+  const eintrag = rennen.find((x) => x.id === id);
+  if (!eintrag) return `Kein Wettkampf mit dieser id gefunden. ${NICHTS}`;
+  if (eintrag.cancelledAt) return `«${eintrag.name}» ist abgesagt. ${NICHTS}`;
+  if (!istRennen(eintrag)) return `«${eintrag.name}» ist kein Rennen. ${NICHTS}`;
   const heute = todayIsoIn(zeitzoneOderZurich(profil.timezone));
-  if (r.date < heute) return `«${r.name}» ist vorbei. ${NICHTS}`;
+  if (eintrag.date < heute) return `«${eintrag.name}» ist vorbei. ${NICHTS}`;
 
   const athlet = renntagAthlet(profil);
-  const zeile = await zeileZum(userId, r, rennen);
+  const zeile = await zeileZum(userId, eintrag, rennen);
+  const r = mitDistanz(eintrag, zeile?.title ?? "");
   const alt = r.wettkampfDaten?.renntag;
   const neu: NonNullable<WettkampfDaten["renntag"]> = { ...alt, gesetztAm: new Date().toISOString() };
 
@@ -158,7 +159,7 @@ export async function setzeRenntag(userId: string, id: string | undefined, einga
   if (brauchtPace(wahl ?? alt?.uhr, r, athlet)) {
     const genannt = ein.zielPace ? lesePace(ein.zielPace) : undefined;
     if (genannt === null) return `«${ein.zielPace}» ist keine lesbare Pace, erwartet wird 4:00 oder 3:55-4:05. ${NICHTS}`;
-    const ziel = paceAusRennen(mitDistanz(r, zeile?.title ?? ""), athlet);
+    const ziel = paceAusRennen(r, athlet);
     if (genannt) {
       // Dieselbe wie sein Ziel am Rennen: dann gilt weiter das Ziel, und die Uhr zieht mit, wenn er es aendert.
       if (ziel && paceText(bandUm(ziel)) === paceText(genannt)) delete neu.zielPace;
@@ -176,7 +177,7 @@ export async function setzeRenntag(userId: string, id: string | undefined, einga
   const frisch: RenntagRennen = { ...r, wettkampfDaten: { ...r.wettkampfDaten, renntag: neu } };
   const teile = [`Gespeichert für «${r.name}» am ${r.date}.`];
   if (zeitWeg) teile.push("Ohne Startzeit.");
-  teile.push(ablaufWorte(mitDistanz(frisch, zeile?.title ?? ""), zeile?.detail, athlet));
+  teile.push(ablaufWorte(frisch, zeile?.detail, athlet));
   if (ein.uhr || ein.zielPace) teile.push(await aufDieUhr(userId, frisch, zeile, athlet, heute, profil), zielHinweis);
   return teile.filter(Boolean).join(" ");
 }

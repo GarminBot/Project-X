@@ -76,7 +76,7 @@ import { kontrollwertBefunde } from "./kontrollwert";
 import { katalogLuecke, kraftBefund, mxLuecke, qualitaetBefund, langerLaufBefund, sportBefunde, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
 import { arbeitszeitAuftrag } from "./arbeitszeit";
 import { pflichtterminAuftrag, pflichtterminBefunde } from "./pflichttermin";
-import { rennenZurZeile, aufwaermWort, renntagAthlet, renntagZeiten, type RenntagRennen } from "./renntag";
+import { rennenZurZeile, aufwaermWort, mitDistanz, renntagAthlet, renntagZeiten, type RenntagRennen } from "./renntag";
 import { renntagAuftrag, type Renntage } from "./renntagPlan";
 import { nurDrumherum } from "./renntagAufzeichnung";
 import { familienAuftrag } from "./einheitenFamilien";
@@ -2110,7 +2110,7 @@ export async function ladePlanSicht(
       gesehen.add(p.date);
       // Die Startzeit gehoert dem Rennen: an seiner Zeile gilt sie vor einer Uhrzeit aus dem Text («Einlaufen ab 10:50»).
       const rennen = rennenZurZeile(p, wettkaempfe);
-      const zeiten = rennen ? renntagZeiten(rennen, p.detail, athlet) : null;
+      const zeiten = rennen ? renntagZeiten(mitDistanz(rennen, p.title), p.detail, athlet) : null;
       return {
         ...p,
         ...(zeiten ? { startTime: zeiten.start, rennzeiten: { ...zeiten, wort: aufwaermWort(rennen!, athlet) } } : {}),

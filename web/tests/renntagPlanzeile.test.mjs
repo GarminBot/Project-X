@@ -98,6 +98,21 @@ test("Plan: die Rennzeile zeigt Start und Einlaufen, und nur sie", async (t) => 
   assert.equal("rennzeiten" in z, false);
 });
 
+test("Distanz nur im Titel der Zeile: Karte, Coach und Uhr rechnen mit ihr", async (t) => {
+  const { userId } = await konto(t, { startzeit: "11:20", uhr: "zielpace", gesetztAm: "2026-12-26T00:00:00Z" }, { name: "Hallwilerseelauf", date: DO, note: "Ziel 1:45" });
+  await zeile(userId, { date: DO, title: "Hallwilerseelauf 21.1 km", detail: "Ruhig anlaufen, ab km 5 im Renntempo.", watchPlan: { sport: "running", steps: [] } });
+  // 10 Min und 2 Steigerungen sind 13 Min, dazu 10 Min Reserve: 10:57, abgerundet 10:55. Ohne die Distanz waeren es 16 Min.
+  const { tage } = await ladePlanSicht(userId, await repo.getAthleteProfile(userId), await repo.getRaces(userId));
+  assert.deepEqual(tage.find((p) => p.date === DO).rennzeiten, { start: "11:20", ab: "10:55", wort: "Einlaufen" });
+  // 1:45 ueber 21.1 km sind 4:59/km.
+  assert.match(await fuehre(userId, { action: "edit", detail: "Gleichmässig laufen, die letzten 3 km Druck." }, "Ändere die Beschreibung"), /Auf die Uhr kommt nur das Rennen mit Zielpace 4:55–5:05\/km/);
+
+  // 1200 Höhenmeter auf 20 km: ohne die Distanz weiss niemand, dass das zu steil ist.
+  const steil = await konto(t, undefined, { name: "Weissensteinlauf", date: DO, eckdaten: { hmAuf: 1200, herkunft: "athlet" } });
+  await zeile(steil.userId, { date: DO, title: "Weissensteinlauf 20 km" });
+  assert.match(await executeRaceTool(steil.userId, { action: "renntag", id: steil.rennen.id, uhr: "zielpace", zielPace: "5:00" }), /zu viele Höhenmeter.*Nichts geändert/);
+});
+
 test("Planlauf: was das Modell am Renntag liefert, steht als eine Zeile in der Datenbank", async (t) => {
   const { userId } = await konto(t, undefined, { name: NAME, date: DO, note: "Ziel 4:00/km", eckdaten: { distanzKm: 7.53 } });
   const tag = (n, title, mehr = {}) => ({ date: shiftIsoDate(todayIsoZurich(), n), day: "", title, detail: "45 Min locker.", durationMin: 45, sessionTyp: "z1z2", slot: "ganztags", watchEligible: true, watchSport: "running", ...mehr });

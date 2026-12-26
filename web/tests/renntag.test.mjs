@@ -180,6 +180,9 @@ test("einlaufenAusText: liest Minuten und Steigerungen, wie Menschen und Modelle
   assert.deepEqual(lies("20 Min locker einfahren, dann 3 Antritte über 20 Sek mit 1 Min locker dazwischen."), [20, 3, 20, null]);
   assert.deepEqual(lies("Kein eigenes Einlaufen: die ersten 1–2 km ruhig anlaufen."), [0, 0, null, null]);
   assert.equal(lies("Erste 5 km in 4:30, dann nach Gefühl. Alle 20 Min ein Gel."), null);
+  // «anlaufen» ist am Renntag der Beginn des Rennens.
+  assert.equal(lies("Die ersten 10 Min ruhig anlaufen, dann Renntempo."), null);
+  assert.deepEqual(lies("Ruhig anlaufen, ab km 5 Druck. Vorher 15 Min einlaufen, 3 Steigerungen."), [15, 3, null, null]);
   assert.equal(lies(""), null);
   assert.equal(lies(null), null);
 });
@@ -188,6 +191,7 @@ test("nenntEinlaufen: auch die ausdrueckliche Absage zaehlt als genannt", () => 
   assert.equal(nenntEinlaufen("Kein eigenes Einlaufen: ruhig anlaufen."), true);
   assert.equal(nenntEinlaufen("Aufwärmen mit dem Team."), true);
   assert.equal(nenntEinlaufen("Erste 5 km in 4:30, dann nach Gefühl."), false);
+  assert.equal(nenntEinlaufen("Die erste Runde ruhig anrollen, dann im Feld bleiben."), false);
 });
 
 // ── Zielpace und Startzeit ──────────────────────────────────────────────────
@@ -310,6 +314,7 @@ test("wo die Regel kein Einlaufen vorsieht, kommt es auf die Uhr, sobald es im P
     assert.equal(uhr(name, sport, "").grund, `Vor diesem Rennen gibt es kein eigenes ${wort}, deshalb steht nichts auf der Uhr.`);
   }
   assert.equal(uhr("Engadin Skimarathon", "ski", "10 Min locker einlaufen.").auf, false, "auf Ski nie");
+  assert.equal(uhr("Zürich Marathon", "laufsport", "Die ersten 10 Min ruhig anlaufen.").auf, false, "das ist der Beginn des Rennens");
 });
 
 test("Zielpace: das Rennen ist ein offener Schritt mit Band, das Einlaufen steht nur im Text", () => {
