@@ -5875,3 +5875,28 @@ Fynn: «für einen renntag soll es eigentlich zwei einheiten geben, oder nur ein
 - **Noch nie auf einer echten Uhr gelaufen:** die Zielpace bis zum Stopp und «alles in einem».
 
 **Lehre:** Kommt an einem Tag eine zweite Aufzeichnung dazu, die zur ersten gehört, betrifft das jeden, der Aufzeichnungen einzeln betrachtet: Rückmeldung, Soll-Ist, Tagesstand, Energiebedarf und den Hinweis zum Essen. Diese Leser zuerst suchen, dann bauen.
+
+
+## 26.12.2026 — Fynns sechs Entscheide nach Phase 3 (Zweig `entscheide-26-12`)
+
+Fynn: «alle 6 entscheide mach so wie dein vorschlag.» Drei davon sind Regeln im Code, ohne Migration und ohne Änderung am KI-Modell.
+
+- **Fahrtag-Frage nur vor dem ersten Tag eines Blocks (R-111):** Im Trainingslager stand zwei Tage vor jedem der vier Fahrtage derselbe Text. Jetzt sind Fahrtage mit höchstens einem Tag dazwischen ein Block, und die eine Frage nennt die weiteren Tage. Gegen den echten Plan gerechnet: Ein Konto mit sieben Fahrtagen über Weihnachten bekommt zwei Fragen statt sieben. Dabei fiel auf, dass jemand, der die ganze Saison ohne längere Pause fährt, nie mehr gefragt würde. Für ihn zählt der erste Fahrtag der Kalenderwoche.
+- **Tage auf der Piste zählen nicht zum Umfang (R-156):** Es gibt keine eine Stelle, die den Umfang rechnet. Die Suche fand rund zwanzig, von der Trainingsrealität bis zum Wochenband auf /plan. Ein Wächter sucht jetzt jede Datei, die Dauern summiert, und verlangt die Frage nach dem Skitag oder einen Grund. Apple Health, Google Health, COROS und Wahoo meldeten die Abfahrt bisher als «Ski»; das liess offen, ob jemand Langlauf macht. Auch der Umfang eines neuen Kontos und seine ersten vierzehn Tage rechnen ohne Skitag.
+- **Fitness mit mindestens zwei Krafteinheiten je Woche (R-157):** Netz, Hinweise und Prüfung waren auf «eine oder keine» gebaut. Sie füllen jetzt bis zur Untergrenze auf und halten Abstand zwischen den zwei Einheiten.
+
+**Geänderte Abnahmen** (Regeländerung auf Fynns Entscheid): `planPruefKontext` und `wochenvertragNetz` hielten fest, dass Fitness keine Kraft-Untergrenze hat, `wochenvertragKpi` zählte ein Fitness-Konto als «ohne Untergrenze».
+
+**Beim Prüfen gefunden und behoben**
+
+- **Aus den echten Nachrichten des Abends:** Die Kraft stand am Morgen im Plan, das Stretching am Abend, trainiert wurde um 13:10 Uhr. Die Aufzeichnung galt als Stretching und die Kraft als offen, weil Dehnen zu jeder Sportart passt. Und eine Nacht, die erst um 18 Uhr von der Uhr kam, schloss mit «Dein Training für heute bleibt, wie es ist», als das Training schon gemacht und besprochen war.
+- **Aus dem Trockenlauf mit dem neuen Konto:** Nahm der Code Sprünge aus einer Einheit, blieb in rund der Hälfte der Fälle ein Rest stehen («Stufe 1. 20 cm), weich und ruhig landen»). «Wood Chops» galten als Sprünge, vertippte Steigerungsläufe nicht als Antritte. Und im Protokoll stand «wegen gemeldeter Beschwerde», obwohl nur die Antwort zu Sprüngen fehlte. Die Kürzung liegt jetzt in `lib/bausteinText.ts`, geprüft an 92 echten Zeilen mit Sprüngen oder Antritten: In keiner ist noch etwas davon übrig.
+- **Aus dem Trockenlauf mit den aufgeräumten Profilen:** «Kraft — Maximalkraft abends» rückte auf den Vormittag und hiess weiter so. Der Titel verliert beim Verschieben jetzt die falsche Tageszeit (`lib/planTitel.ts`), und der Vergleich alt gegen neu erkennt die Einheit trotzdem wieder.
+- **Der Umfang des neuen Kontos:** Mit der ruhigen Startphase gilt ohne Angabe das untere Ende der Stufe, zwei Stunden statt der gut sechs im bisherigen Plan. Das verlangt der Auftrag so. Die Frage nach dem Umfang, die es erklärt, wäre aber erst als dritte gekommen, frühestens drei Tage nach der Kürzung. Steht der Plan schon, kommt sie jetzt zuerst.
+- **Ein Wettlauf in den Website-Tests:** Ein Test liess `scripts/ohne-js.mjs` alle Seiten des Exports neu schreiben, während andere sie lasen. Das Skript schreibt jetzt nur, was sich ändert.
+
+**Mein Fehler:** Vor dem Umbau des Kraft-Netzes nicht nach Tests gesucht, die eine Codezeile daraus wörtlich nennen. Der Wächter `kraftAbstandNetz` fiel erst in der vollen Suite. Seine Regel gilt unverändert, nur die Zeile heisst anders.
+
+**Geprüft:** volle Suite 10'044 von 10'044 grün, Website 242 von 242, `tsc` und eslint ohne Fehler. 78 Gegenproben, alle rot, acht davon erst nach ergänzten Tests. Der Planlauf vom Sonntagmittag und die Wochenplanung vom Sonntagabend liefen trocken gegen den echten Stand, alt gegen neu: Anders ist nur, was die Entscheide ändern.
+
+**Offen:** «Ski» ohne Zusatz in alten Einträgen bleibt ungeklärt und zählt weiter zum Umfang.
