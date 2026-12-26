@@ -45,7 +45,7 @@ const RE_ZUTAT_DAVOR = re(String.raw`(?<![a-zäöü])${ZUTAT}\s*\(?\s*(?:ca\.?\s
 const TRINKEN = /(?<![a-zäöü])(?:nach)?tr(?:i|u|a)nk(?:e|en|st|t)?(?![a-zäöü])|getrunken/iu;
 /** Die Menge ist hier ein Stand oder ein Bedarf und kein Rat: «dein Bedarf liegt bei», «reichen», «zeigt». «Nach dem Ziel» ist die Ziellinie. */
 const STAND = re(
-  String.raw`(?<![a-zäöü])(?:zeigt|zählt|steh(?:st|t|en)|lieg(?:st|t|en)|sind|ist|war(?:en)?|hast|hat|brauch(?:st|t)|reich(?:t|en)|genügt|genügen|komm(?:e|st|t|en)?|gehör(?:t|en)|verlier(?:st|t|en)|\S*bedarf|\S*verlust|(?<!(?:nach|vor|hinter|im|am|ins|zum)\s+(?:dem\s+)?)ziel|fehlen|offen|im\s+log)(?![a-zäöü])`,
+  String.raw`(?<![a-zäöü])(?:zeigt|zählt|steh(?:st|t|en)|lieg(?:st|t|en)|sind|ist|war(?:en)?|hast|hat|brauch(?:st|t)|reich(?:t|en)|genügt|genügen|komm(?:e|st|t|en)?|gehör(?:t|en)|verlier(?:st|t|en)|\S*bedarf|\S*verlust|verloren|ging(?:en)?|kost(?:en|et(?:e|en)?)|schweiss|geschwitzt|(?<!(?:nach|vor|hinter|im|am|ins|zum)\s+(?:dem\s+)?)ziel|fehlen|offen|im\s+log)(?![a-zäöü])`,
 );
 const FLUESSIG = String.raw`(?:wasser|flüssigkeit|tee|elektrolyt\S*|sport(?:getränk|drink)|davon)(?![a-zäöü])`;
 /** Ein Eigenschaftswort vor der Sache: «400 ml verdünnte Reste», «500 ml kaltes Wasser». */
@@ -132,7 +132,7 @@ const RE_GEFAESS = re(
   "giu",
 );
 /** «Zwischen 500 und 800 ml» → «500 bis 800 ml»: sonst trennt das «und» die Spanne. */
-const RE_ZWISCHEN = re(String.raw`(?<![a-zäöü])zwischen\s+(${ZAHL}(?:\s?${MASS})?)\s+und\s+(?=${NAEHE}${ZAHL}[\s-]?${MASS})`, "giu");
+const RE_ZWISCHEN = re(String.raw`(?<![a-zäöü])zwischen\s+((?:\*\*)?${ZAHL}(?:\s?${MASS})?)\s+und\s+(?=${NAEHE}${ZAHL}[\s-]?${MASS})`, "giu");
 /** «Trink die 2 Liter nicht auf einmal» → «Trink nicht alles auf einmal». */
 const RE_NICHT_ALLES = re(String.raw`(?:${DAVOR})?${MENGE}\s+nicht\s+(?=(?:alle[sn]?\s+)?(?:auf\s+einmal|am\s+stück|in\s+einem|erst|gleich|direkt|sofort|zu\s+schnell)(?![a-zäöü]))`, "giu");
 /** «Trink vor dem Start 500 ml, dann 200 ml alle 20 Minuten»: das Verb steht schon im Satzteil davor. */
@@ -150,7 +150,7 @@ function ersatz(satz: string, s: Stelle): string | null {
   // «Lieber alle 15 Minuten 150 ml als 1 Liter auf einmal»: hinter dem «als» ist die Menge zu gross und nicht genug.
   const wort = /(?<![a-zäöü])(?:lieber|besser)(?![a-zäöü]).*\sals\s/iu.test(vor) ? "viel" : viel(s.text) ? "genug" : "etwas";
   const teil = `${vor} ${nach}`;
-  if (/^(?:0|null)(?![\d.,])/i.test(s.text) || STAND.test(teil)) return null;
+  if (/^(?:0|null)(?![\d.,])/i.test(s.text) || (STAND.test(teil) && !RAT_AM_ANFANG.test(vor)) || RE_VERLUST_DAVOR.test(satz.slice(0, s.von).replace(RE_DAVOR, ""))) return null;
   // «Nicht die 3 Liter von vorhin»: verneint wird nie «genug» daraus.
   if (VERNEINT.test(vor.replace(RE_DAVOR, ""))) return null;
   // «Auf die 3 Liter zu» sagt ohne die Zahl auch nichts, «500 ml zu trinken» schon.
@@ -175,16 +175,39 @@ function ersatz(satz: string, s: Stelle): string | null {
   return TRINK_VERB.test(satz.slice(0, s.von)) ? wort : `${wort} trinken`;
 }
 
+/** «Trink 500 ml gegen den Schweissverlust»: ein Rat, auch wenn dahinter ein Wort aus `STAND` steht. */
+const RAT_AM_ANFANG = /^\W*trinke?(?![a-zäöü])/iu;
+/** «Dein Schweissverlust: rund 1.2 Liter.» */
+const RE_VERLUST_DAVOR = /verlust[^:.]{0,20}:[\s*]*$/iu;
+
 /** «mit Trinken die 3–4 l im Blick behalten» → «das Trinken im Blick behalten». */
 const RE_BEIM_TRINKEN = re(String.raw`(?<![a-zäöü])(?:mit|beim|bei)(?:\s+dem)?\s+Trinken\s+(?:${DAVOR})?${MENGE}`, "giu");
 
+/**
+ * «Das sind 2 Liter, die du über den Tag trinken solltest»: der Nebensatz spricht von der Menge und faellt mit ihr weg.
+ * Nur vor «du», «dir», «dein Körper»: «die im Plan stehende Einheit bleibt» ist keiner.
+ */
+const RE_RELATIV = re(
+  String.raw`(${MENGE}(?:\s+${EIGENSCHAFT}${FLUESSIG})?(?:\s+(?:mit|nach))?),\s+(?:die|den)\s+(?:du|er|es|man|dir|dich|dein[a-zäöü]*|der)(?![a-zäöü])[^,;:–—.!?]*` +
+    String.raw`(?:,(?=\s+(?:sind|in|im|am|bis|über|vor|während|solltest|kannst|hast|brauchst|schaffst|holst|trinkst)(?![a-zäöü])))?`,
+  "giu",
+);
+
+/** «Weil es kühler wird, reicht normales Wasser»: ein Nebensatz samt seinem Hauptsatz. */
+const NEBENSATZ_MIT_HAUPTSATZ = re(
+  String.raw`^\W*(?:und\s+)?(?:da|weil|wenn|falls|sobald|solange|nachdem|bevor|obwohl)\s[^;:–—]*,\s+(?:dann\s+|so\s+)?` +
+    String.raw`(?:reicht|genügt|ist|sind|bist|hast|hat|brauchst|braucht|kannst|musst|solltest|sollst|darfst|geht|gehst|nimm|iss|lauf|fahr|mach|bleib|bleibt|wird|leg|pack|gilt|zählt|hilft|trink)(?![a-zäöü])`,
+);
 /** Dieser Teil sagt auch ohne die Menge davor etwas: «730 kcal sind zu wenig», «vor der Einheit etwas trinken», «trink genug». */
 const HAENGT_DARAN = /^\W*(?:(?:und|aber|also) )?(?:das|dies\w*|es|sie|er|dann|damit|davon|dafuer|mehr|weniger|sonst|nicht|weil|denn|so|da|die heute)\b|\b(?:aehnlich|genauso|davon)\b|\b(?:punkt|hinweis|tipp|thema|sache)\W*$/;
-const SAGT_ETWAS = /\b(?:\w*trink\w*|iss|isst|essen|nimm|verlier\w*|brauch\w*|sind|ist|hast|hat|war|waren|bleib\w*|geht|kommt|mach\w*|zaehl\w*|steh\w*|lieg\w*|gehoer\w*|reicht|\w*portion|\w*mahlzeit|prise)\b/;
+const SAGT_ETWAS = /\b(?:\w*trink\w*|iss|isst|essen|nimm|verlier\w*|brauch\w*|sind|ist|hast|hat|war|waren|bleib\w*|geht|kommt|mach\w*|zaehl\w*|steh\w*|lieg\w*|gehoer\w*|reicht|wird|\w*portion|\w*mahlzeit|prise)\b/;
 const RAT_ZU_TRINKEN = /\btrinke? (?:etwas|genug|regelmaessig)\b|\b(?:etwas|genug) (?:nach)?trinken\b|\betwas nachlegen\b/;
+/** «… weil es heiss, schwül und windig war»: was so endet, ist der Rest eines Nebensatzes. */
+const ENDE_EINES_NEBENSATZES = /^[^,]*\b(?:war|waren|ist|sind|wird)\W*$/;
 const stehtFuerSich = (teil: string): boolean => {
   const n = klar(teil);
-  return !HAENGT_DARAN.test(n) && (RAT_ZU_TRINKEN.test(n) || (n.split(" ").length >= 4 && SAGT_ETWAS.test(n)));
+  if (NEBENSATZ_MIT_HAUPTSATZ.test(teil)) return true;
+  return !HAENGT_DARAN.test(n) && !ENDE_EINES_NEBENSATZES.test(n) && (RAT_ZU_TRINKEN.test(n) || (n.split(" ").length >= 4 && SAGT_ETWAS.test(n)));
 };
 /** «Da heute kühl und bedeckt ist.»: ein Nebensatz ohne den Hauptsatz dahinter. */
 const NUR_NEBENSATZ = /(?:^|([:;–—])\s+)\W*(?:da|weil|wenn|falls|sobald|solange|nachdem|bevor|damit|dass|ob|obwohl)\s[^,:;–—]*$/iu;
@@ -192,7 +215,7 @@ const NUR_NEBENSATZ = /(?:^|([:;–—])\s+)\W*(?:da|weil|wenn|falls|sobald|sola
 const gross = (s: string): string => s.replace(/^([\s\-•*_«"„(]*)([a-zäöü])/, (_, v: string, b: string) => v + b.toUpperCase());
 
 function satzOhneTrinkmenge(roh: string): string {
-  let satz = roh.replace(RE_ZWISCHEN, "$1 bis ").replace(RE_VOR_BINDESTRICH, "").replace(RE_IN_STERNEN, "$1").replace(RE_BEIM_TRINKEN, "das Trinken").replace(RE_GEFAESS, "$1").replace(RE_NICHT_ALLES, "nicht alles ");
+  let satz = roh.replace(RE_ZWISCHEN, "$1 bis ").replace(RE_VOR_BINDESTRICH, "").replace(RE_IN_STERNEN, "$1").replace(RE_RELATIV, "$1").replace(RE_BEIM_TRINKEN, "das Trinken").replace(RE_GEFAESS, "$1").replace(RE_NICHT_ALLES, "nicht alles ");
   // In der Klammer faellt nur das Stueck mit der Menge weg, ausser es ist selbst ein Rat («ca. 500 ml trinken»).
   satz = satz.replace(/\s?\(([^()]*)\)/g, (ganz, innen: string) => {
     if (!nenntTrinkmenge(innen)) return ganz;

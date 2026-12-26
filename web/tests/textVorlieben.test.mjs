@@ -234,6 +234,72 @@ test("jede Regel an einem Satz: Verhaeltnis, Nachtrag, Klammer, Sterne, Nebensat
     wird(vorher, nachher);
 });
 
+test("ein Nebensatz ueber die Menge faellt mit ihr weg, einer ueber etwas anderes bleibt", () => {
+  for (const [vorher, nachher] of [
+    ["Früh ins Bett. Das sind 2 Liter, die du über den Tag trinken solltest.", "Früh ins Bett."],
+    ["Früh ins Bett. Dir fehlen rund 1.5 Liter, die der Körper für die Erholung braucht.", "Früh ins Bett."],
+    ["Trink jetzt nach — bei 25 Grad waren das locker 600-1000 ml Flüssigkeit, die du auffüllen solltest, bevor es ins Training geht.", "Trink jetzt nach."],
+    ["Trink 1.2 Liter nach, die du verloren hast, dann ab ins Bett.", "Trink etwas nach, dann ab ins Bett."],
+    ["Früh ins Bett. Du hast 1.2 Liter verloren, die du jetzt auffüllen solltest.", "Früh ins Bett."],
+    ["Nimm die 750 ml mit, die du im Kühlschrank hast.", "Nimm etwas zu trinken mit."],
+    ["Trink einen Liter, den du über die Fahrt verteilst.", "Trink genug."],
+    ["Früh ins Bett. Das sind **2 Liter**, die du über den Tag trinken solltest.", "Früh ins Bett."],
+    ["Trink **500 ml**, die du dabei hast, in der ersten Stunde.", "Trink etwas in der ersten Stunde."],
+    ...["er", "es", "man", "dir", "dich", "dein Körper", "deine Muskeln"].map((wer) => [`Trink 1 Liter, die ${wer} heute noch vertragen.`, "Trink genug."]),
+    // Dahinter geht der Hauptsatz weiter, dann ohne Komma, oder es beginnt etwas Neues.
+    ["Früh ins Bett. Die 2 Liter, die du brauchst, sind bis zum Abend schnell getrunken.", "Früh ins Bett."],
+    ["Früh ins Bett. Die 2 Liter, die du brauchst, hast du bis zum Abend schnell getrunken.", "Früh ins Bett."],
+    ["Früh ins Bett. Die 2 Liter, die du trinkst, brauchst du bis zum Abend auch wirklich.", "Früh ins Bett."],
+    ...["in", "im", "am", "bis", "über", "vor", "während", "solltest", "kannst", "schaffst", "holst", "trinkst"].map((wort) => [`Trink die 500 ml, die du dabei hast, ${wort} heute.`, `Trink etwas ${wort} heute.`]),
+    ["Trink 500 ml, die du dabei hast, und iss etwas Salziges.", "Trink etwas, und iss etwas Salziges."],
+    // Kein Nebensatz ueber die Menge: Training und Riegel bleiben.
+    ["Trink 2 Liter, die im Plan stehende Einheit bleibt.", "Trink genug, die im Plan stehende Einheit bleibt."],
+    ["Trink 500 ml, die noch offene Krafteinheit machst du morgen.", "Trink etwas, die noch offene Krafteinheit machst du morgen."],
+    ["Trink 500 ml, den Rest nimmst du mit.", "Trink etwas, den Rest nimmst du mit."],
+    ["Nimm 500 ml und die Riegel mit, die du letztes Mal hattest.", "Nimm etwas zu trinken und die Riegel mit, die du letztes Mal hattest."],
+  ])
+    wird(vorher, nachher);
+});
+
+test("was er verloren hat, ist ein Stand und kein Rat, «trink … gegen den Schweissverlust» bleibt einer", () => {
+  for (const satz of [
+    "Bei der Hitze gingen 1.2 Liter verloren.",
+    "1.2 Liter verloren.",
+    "Dabei ging gut 1 Liter weg.",
+    "Der Lauf kostete dich rund 1.2 Liter.",
+    "So ein Lauf kostet rund 1.2 Liter.",
+    "Solche Läufe kosten rund 1.2 Liter.",
+    "60 Min mit Hitze im Raum können gut 1 Liter Schweiss sein.",
+    "Dabei wurde rund 1 Liter geschwitzt.",
+    "Dein Schweissverlust: rund 1.2 Liter.",
+    "**Geschätzter Schweissverlust heute:** 1.2 Liter.",
+  ])
+    wird(`Früh ins Bett. ${satz}`, "Früh ins Bett.");
+  wird("Trink 500 ml gegen den Schweissverlust.", "Trink etwas gegen den Schweissverlust.");
+  wird("Bitte früh ins Bett. Trinke 500 ml gegen den Schweissverlust.", "Bitte früh ins Bett. Trinke etwas gegen den Schweissverlust.");
+  wird("Trink zwischen **500 und 800 ml** vor dem Start.", "Trink etwas vor dem Start.");
+});
+
+test("wird hinter der Menge getrennt, bleibt ein ganzer Satz stehen und kein halber", () => {
+  wird(
+    "Beim Trinken heute: du bist bei 0 von 3000 ml, bei 30°C und der Krafteinheit über den Tag wird das schon noch was.",
+    "Beim Trinken heute: bei 30°C und der Krafteinheit über den Tag wird das schon noch was.",
+  );
+  wird(
+    "Heute zählt mehr als an den Ruhetagen — für die Arbeit bist du bei rund **3–3,5 Liter**, und weil es nass und kühler wird, reicht normales Wasser; Salz aufs Mittagessen genügt.",
+    "Heute zählt mehr als an den Ruhetagen — weil es nass und kühler wird, reicht normales Wasser; Salz aufs Mittagessen genügt.",
+  );
+  for (const wort of ["da", "weil", "wenn", "falls", "sobald", "solange", "nachdem", "bevor", "obwohl"])
+    wird(`Früh ins Bett. Du hast 1.5 Liter verloren, und ${wort} es zwickt, leg dich hin.`, `Früh ins Bett. ${wort[0].toUpperCase()}${wort.slice(1)} es zwickt, leg dich hin.`);
+  wird("Früh ins Bett. Du hast 1.5 Liter verloren, und weil es heiss, schwül und windig ist, reicht Tee.", "Früh ins Bett. Weil es heiss, schwül und windig ist, reicht Tee.");
+  for (const verb of ["genügt", "ist", "sind", "bist", "hast", "hat", "brauchst", "braucht", "kannst", "musst", "solltest", "sollst", "darfst", "geht", "gehst", "nimm", "iss", "lauf", "fahr", "mach", "bleib", "bleibt", "wird", "leg", "pack", "gilt", "zählt", "hilft", "trink", "dann reicht", "so reicht"])
+    wird(`Früh ins Bett. Du hast 1.5 Liter verloren, und weil es nass und kühler wird, ${verb} Salz.`, `Früh ins Bett. Weil es nass und kühler wird, ${verb} Salz.`);
+  // Ohne seinen Hauptsatz sagt der Nebensatz nichts.
+  for (const verb of ["war", "waren", "ist", "sind", "wird", "werden"])
+    wird(`Früh ins Bett. Du hast 1.5 Liter verloren, weil es heiss, schwül und windig ${verb}.`, "Früh ins Bett.");
+  wird("Früh ins Bett. Dein Bedarf liegt bei 3 Litern, schau also, dass die Flasche immer voll ist.", "Früh ins Bett. Schau also, dass die Flasche immer voll ist.");
+});
+
 test("ein Satzteil ueber das Training bleibt, auch wenn er «an der unteren Grenze» sagt", () => {
   for (const was of ["dem Puls", "der Herzfrequenz", "der HF", "145 bpm", "den Watt", "180 W", "der Pace", "Zone 2", "RPE 3", "der Kadenz", "dem Tempo", "der Schrittfrequenz", "der Leistung", "der Schwelle"])
     wird(`Trink danach 500 ml und bleib mit ${was} an der unteren Grenze.`, `Trink danach etwas und bleib mit ${was} an der unteren Grenze.`);
