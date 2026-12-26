@@ -158,7 +158,8 @@ export const FELD_REGELN: Record<AufnahmeFeld, FeldRegel> = {
     sperrtPlan: false,
     solange: "der Umfang beginnt am unteren Ende und steigt Woche für Woche",
     gesetzt: (p, d) => d.umfangAusDaten || Object.keys(p.aufnahme?.umfang?.minuten ?? {}).length > 0,
-    frage: () => "Wie viele Stunden pro Woche hast du in den letzten vier Wochen etwa trainiert? Bis ich das weiss, beginne ich mit wenig.",
+    // Nicht «beginne ich mit wenig»: die Frage kommt, wenn der erste Plan schon steht.
+    frage: () => "Wie viele Stunden pro Woche hast du in den letzten vier Wochen etwa trainiert? Bis ich das weiss, plane ich vorsichtig.",
   },
   geraete: {
     sperrtPlan: false,

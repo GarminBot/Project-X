@@ -218,21 +218,24 @@ test("ohne Einheit am Tag wird nichts erfunden", async () => {
 });
 
 test("bei zwei Einheiten am Tag wird nicht geraten, sondern gefragt", async () => {
+  // Beide Tage in derselben Woche: Vom Sonntag auf den Montag bliebe die alte Woche ohne Kraft, und das haelt die Pruefung zu Recht auf.
+  const von = weekdayShortZurich(HEUTE) === "So" ? MORGEN : HEUTE;
+  const nach = shiftIsoDate(von, 1);
   const id = await testkonto();
   try {
     await db.insert(plannedWorkouts).values([
-      { userId: id, date: HEUTE, day: "Mi", slot: "am", title: "Longrun", detail: "90 Min", durationMin: 90 },
-      { userId: id, date: HEUTE, day: "Mi", slot: "pm", title: "Kraft", detail: "45 Min", durationMin: 45 },
+      { userId: id, date: von, day: "Mi", slot: "am", title: "Longrun", detail: "90 Min", durationMin: 90 },
+      { userId: id, date: von, day: "Mi", slot: "pm", title: "Kraft", detail: "45 Min", durationMin: 45 },
     ]);
-    const antwort = await executePlanEditTool(id, { operations: [{ action: "move", date: HEUTE, toDate: MORGEN }] });
+    const antwort = await executePlanEditTool(id, { operations: [{ action: "move", date: von, toDate: nach }] });
     assert.match(antwort, /zwei Einheiten|sag mit slot/i);
-    assert.equal((await zeilen(id, MORGEN)).length, 0, "nichts verschoben");
-    assert.equal((await zeilen(id, HEUTE)).length, 2, "beide stehen unveraendert");
+    assert.equal((await zeilen(id, nach)).length, 0, "nichts verschoben");
+    assert.equal((await zeilen(id, von)).length, 2, "beide stehen unveraendert");
 
     // Mit Angabe geht es dann.
-    await executePlanEditTool(id, { operations: [{ action: "move", date: HEUTE, slot: "pm", toDate: MORGEN }] });
-    assert.equal((await zeilen(id, MORGEN))[0].title, "Kraft", "genau die genannte");
-    assert.equal((await zeilen(id, HEUTE))[0].title, "Longrun", "die andere bleibt");
+    await executePlanEditTool(id, { operations: [{ action: "move", date: von, slot: "pm", toDate: nach }] });
+    assert.equal((await zeilen(id, nach))[0].title, "Kraft", "genau die genannte");
+    assert.equal((await zeilen(id, von))[0].title, "Longrun", "die andere bleibt");
   } finally {
     await weg(id);
   }

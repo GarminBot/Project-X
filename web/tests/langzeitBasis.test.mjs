@@ -22,6 +22,7 @@ const { users, athleteProfiles, connections, healthMetrics, healthkitSamples } =
 const { and, eq } = await import("drizzle-orm");
 const repo = await import("../lib/repo.ts");
 const { pflegeLangzeit } = await import("../lib/langzeitPflege.ts");
+const { gingHinaus } = await import("../lib/gingHinaus.ts");
 const { probezeitCacheLeeren } = await import("../lib/probezeit.ts");
 const { buildAthleteContext } = await import("../lib/coach.ts");
 
@@ -278,12 +279,27 @@ test("im Kontext des Coachs steht er bei den Gesundheitsdaten, im Planlauf nicht
   assert.doesNotMatch(await kontext(offen, false), /Langzeitwert/, "am Plan aendert er nichts");
 });
 
+test("Eine Frage wartet nur, wenn vorher wirklich etwas hinausging: es zaehlt der Status, nicht die Protokollzeile", () => {
+  for (const nichts of [null, "Fahrtag-Rueckfrage wartet aufs Tagesfenster (8–20 Uhr)", "Level-Rueckfrage ausgesetzt (nicht erlaubt)", "Langzeitwert auffaellig, nicht gemeldet: der Grund ist bekannt", "Langzeitwert gemeldet (fehler)"])
+    assert.equal(gingHinaus(null, nichts), false, String(nichts));
+  for (const status of ["gesendet", "nur-chat", "schon-gesendet"]) assert.equal(gingHinaus("Level-Rueckfrage ausgesetzt (nicht erlaubt)", null, `Langzeitwert gemeldet (${status})`), true, status);
+
+  // Jeder Schritt, der etwas sendet, schliesst seine Zeile mit dem Status, und der Planlauf fragt nur danach.
+  const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+  for (const datei of ["qualitaetsWaechterPflege", "levelRueckfragePflege", "fahrtagFragePflege", "startzeitFragePflege", "langzeitPflege", "kalibrierungPflege", "aufnahmePflege"])
+    assert.match(lies(`../lib/${datei}.ts`), /\(\$\{(?:r\.)?status\}\)`/, datei);
+  const route = lies("../app/api/cron/plan-review/route.ts");
+  const stellen = [...route.matchAll(/andereMeldung: ([^\n]+),\n/g)].map((m) => m[1]);
+  assert.equal(stellen.length, 4);
+  assert.ok(stellen.every((s) => /^gingHinaus\([\w, ]+\)$/.test(s)), stellen.join(" | "));
+});
+
 test("verdrahtet: im Planlauf vor der Planung, auf der Analyse-Seite nur mit Sicht und frischem Stand", () => {
   const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const route = lies("../app/api/cron/plan-review/route.ts");
   const pos = route.indexOf("await pflegeLangzeit(");
   assert.ok(pos > route.indexOf("await pflegeFahrtagFrage(") && pos < route.indexOf("const need = planRefreshNeed("));
-  assert.match(route.slice(pos, pos + 300), /andereMeldung: Boolean\(qualitaet \|\| levelFrage \|\| fahrtagFrage \|\| startzeitFrage\)/);
+  assert.match(route.slice(pos, pos + 300), /andereMeldung: gingHinaus\(qualitaet, levelFrage, fahrtagFrage, startzeitFrage\)/);
   const seite = lies("../app/analytics/page.tsx");
   assert.match(seite, /sicht\.bis == null && profile\.langzeitBasis && profile\.langzeitBasis\.am >= shiftIsoDate\(todayIso, -7\)/);
   assert.match(seite, /langzeitSatz\(langzeit\?\.hrv, "ms"\)/);

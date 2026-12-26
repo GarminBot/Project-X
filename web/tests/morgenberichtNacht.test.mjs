@@ -126,6 +126,8 @@ async function konto({ spaetestens = null, heuteNacht = null, wakeState = null }
   if (heuteNacht) await nacht(id, heute, heuteNacht);
   return { id, zone, heute };
 }
+/** Eine eigene Einheit heute. Ohne eigenen Plan gilt der Standardplan, und dessen Sonntag ist ein Ruhetag: Dann fehlt der Satz zum Training zu Recht. */
+const laufHeute = (userId, date) => db.insert(plannedWorkouts).values({ userId, date, day: "Mo", title: "Lockerer Lauf", detail: "45 Min.", durationMin: 45, sessionTyp: "z1z2", slot: "am" });
 async function nacht(userId, date, werte) {
   await db
     .insert(healthMetrics)
@@ -379,6 +381,7 @@ test("F-10/F-11: zum spaetesten Zeitpunkt ohne Urteil, spaeter die Werte genau e
     "Guten Morgen Lea. Du bist heute nicht erholt. Heute steht ein lockerer Lauf über 45 Min an.",
   ];
   const { id, heute } = await konto({ spaetestens: "08:00", heuteNacht: TEILNACHT() });
+  await laufHeute(id, heute);
   const erst = await runDueProactiveWork(id);
   assert.equal(erst.briefing, "gesendet", erst.briefingGrund);
   const bericht = telegram.find((t) => t.includes("Guten Morgen"));
@@ -447,6 +450,7 @@ test("Aendert sich der Schlafwert nach dem Bericht, stehen in der Korrektur die 
   const { ladeErholung } = await import("../lib/erholungLaden.ts");
   const { erholungText } = await import("../lib/readiness.ts");
   const { id, heute } = await konto({ heuteNacht: FERTIG() });
+  await laufHeute(id, heute);
   await db
     .update(athleteProfiles)
     .set({ morningBriefingLastSentDate: heute, wakeState: { date: heute, sleepHours: 5.2, sleepStatus: "enhanced_confirmed_final", seenAt: vorStunden(1).toISOString(), gemeldetStunden: 5.2 } })

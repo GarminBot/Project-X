@@ -3,7 +3,8 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
-import { planMeldungText } from "../lib/planMeldung.ts";
+import { aenderungInWorten, planMeldungText } from "../lib/planMeldung.ts";
+import { gleicherTitel } from "../lib/planTitel.ts";
 import { normalisiereRegeln, regelText } from "../lib/festeRegeln.ts";
 
 const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
@@ -52,8 +53,26 @@ test("Nachricht: eine feste Regel mit Frist nennt das Datum wie ueberall in der 
   const [a, b] = [z(1, "Schwimmen Technik"), z(1, "Lockerer Lauf")];
   const [regel] = normalisiereRegeln([{ art: "ohne", begriffe: ["schwimmen"], bis: "2027-01-31", am: "2026-10-30" }]);
   const text = planMeldungText([eintrag(a, b, `Deine feste Regel: ${regelText(regel)}`)], steht(b), HEUTE);
-  assert.match(text, /Deine feste Regel: .*bis 31\.01\./);
+  assert.match(text, /Deine feste Regel: .*bis 31\.01\.$/m, "das Datum bringt den Punkt mit");
   assert.doesNotMatch(text, /\d{4}-\d{2}-\d{2}/);
+});
+
+test("Nachricht: rueckt ein Tausch eine Einheit auf die andere Tageshaelfte, steht es dabei, und jeder Grund ist ein Satz", () => {
+  // Im Trockenlauf vom 27.12.2026 stand «… Sa, So ganztags Schwere Kraft lag zu nah …», die Regel zweimal,
+  // und nirgends, dass die Kraft auf den Morgen rueckt.
+  const regel = "Deine feste Regel: Radfahren nur Mo–Fr ab 17:00 Uhr; Sa, So ganztags";
+  const [rad, kraft] = [z(1, "VO2max Rolle", { slot: "am" }), z(1, "Kraft schwer", { slot: "pm", durationMin: 30 })];
+  const [radNeu, kraftNeu] = [{ ...rad, slot: "pm" }, { ...kraft, slot: "am" }];
+  const leicht = { ...kraftNeu, title: "Kraft leicht" };
+  const text = planMeldungText([eintrag(rad, radNeu, regel), eintrag(kraft, kraftNeu, regel), eintrag(kraftNeu, leicht, "Schwere Kraft lag zu nah vor einer harten Einheit.")], steht(radNeu, leicht), HEUTE);
+  assert.match(text, /^- Di 03\.11\.: «VO2max Rolle» neu am Abend\. Deine feste Regel: Radfahren nur Mo–Fr ab 17:00 Uhr; Sa, So ganztags\.$/m);
+  assert.match(text, /^- Di 03\.11\.: «Kraft leicht» \(30 Min\) am Morgen statt «Kraft schwer» \(30 Min\)\. Schwere Kraft lag zu nah vor einer harten Einheit\.$/m);
+  // Ein Grund fuer beides steht oben, auch er mit Punkt.
+  assert.match(planMeldungText([eintrag(rad, radNeu, regel), eintrag(kraft, kraftNeu, regel)], steht(radNeu, kraftNeu), HEUTE), /^\*\*Dein Plan hat sich geändert\.\*\* Deine feste Regel: .* ganztags\.$/m);
+  // Kuerzer und auf der anderen Haelfte: beides in einer Zeile. Aus «ganztags» wandert nichts.
+  assert.equal(aenderungInWorten(kraft, { ...kraftNeu, durationMin: 20 }), "Di 03.11.: «Kraft schwer» dauert neu 20 statt 30 Minuten und liegt am Morgen");
+  assert.equal(aenderungInWorten({ ...kraft, slot: "ganztags" }, leicht), "Di 03.11.: «Kraft leicht» (30 Min) statt «Kraft schwer» (30 Min)");
+  assert.equal(aenderungInWorten(kraft, { ...leicht, slot: "pm" }), "Di 03.11.: «Kraft leicht» (30 Min) statt «Kraft schwer» (30 Min)");
 });
 
 test("Nachricht: hin und zurueck ist keine Aenderung, zwei Schritte sind eine", () => {
@@ -70,6 +89,21 @@ test("Nachricht: nur, was noch so im Plan steht, die naechsten Tage betrifft und
   assert.equal(planMeldungText([eintrag(...spaet)], steht(spaet[1]), HEUTE), null, "die uebernaechste Woche ist noch Vorschau");
   assert.equal(planMeldungText([eintrag({ ...a, herkunft: "standard" }, b)], steht(b), HEUTE), null);
   assert.equal(planMeldungText([eintrag(z(1, "Ruhetag", { sessionTyp: "ruhe" }), null)], [], HEUTE), null, "ein leerer Ruhetag bleibt ein Ruhetag");
+});
+
+test("Die Markierung «Ankereinheit» macht keine andere Einheit: kommt sie dazu oder faellt sie weg, ist nichts zu melden", () => {
+  const ohne = z(1, "Schwelle Rad — 3x12");
+  for (const titel of ["Schwelle Rad — 3x12 (Ankereinheit)", "Schwelle Rad — 3x12 — Ankereinheit", "Ankereinheit: Schwelle Rad — 3x12", "Ankereinheit — Schwelle Rad — 3x12"]) {
+    const mit = { ...ohne, title: titel };
+    assert.ok(gleicherTitel(mit, ohne), titel);
+    assert.deepEqual(planUnterschied([mit], [{ ...ohne, id: randomUUID() }]), [], titel);
+    assert.equal(aenderungInWorten(mit, ohne), null, titel);
+    // Aendert sich dabei die Dauer, geht es um die Dauer.
+    assert.equal(aenderungInWorten(mit, { ...ohne, durationMin: 40 }), "Di 03.11.: «Schwelle Rad — 3x12» dauert neu 40 statt 45 Minuten", titel);
+  }
+  // Eine andere Einheit bleibt eine andere, auch mit derselben Markierung.
+  assert.ok(!gleicherTitel({ title: "Schwelle Rad (Ankereinheit)" }, { title: "Schwelle Lauf (Ankereinheit)" }));
+  assert.ok(!gleicherTitel({ title: "Schwelle (Ankereinheit) — linke Wade" }, { title: "Schwelle" }), "nur die Markierung faellt weg, der Rest zaehlt");
 });
 
 test("Nachricht: hoechstens fuenf Zeilen, der Rest als Zahl", () => {
@@ -99,6 +133,11 @@ test("Nachricht: bei zwei Gruenden steht jeder einmal ganz", () => {
   assert.match(text, /^- Di 03\.11\.: .*\. Grund eins\.$/m);
   assert.match(text, /^- Mi 04\.11\.: .*\. Grund zwei\.$/m);
   assert.match(text, /^- Do 05\.11\.: .*, aus demselben Grund wie am Di 03\.11\.$/m);
+  // Hat eine Zeile zwei Gruende, zaehlt der letzte: aus ihm steht sie so da.
+  const zwischen = z(3, "Zwischenstand");
+  const beide = planMeldungText([...paare.slice(0, 2).map(([a, b], i) => eintrag(a, b, gruende[i])), eintrag(paare[2][0], zwischen, gruende[0]), eintrag(zwischen, paare[2][1], gruende[1])], paare.map(([, b]) => b), HEUTE);
+  assert.match(beide, /^- Do 05\.11\.: .*, aus demselben Grund wie am Mi 04\.11\.$/m);
+  assert.equal(beide.split("Grund eins.").length, 2, "jeder Grund steht einmal da");
 });
 
 // ── GEGEN DIE DATENBANK ─────────────────────────────────────────────────────

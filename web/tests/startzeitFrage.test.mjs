@@ -212,5 +212,6 @@ test("verdrahtet im Planlauf: nach der Fahrtag-Frage, und die Meldungen danach w
   const route = readFileSync(new URL("../app/api/cron/plan-review/route.ts", import.meta.url), "utf8");
   const [vor, hier, nach] = ["await pflegeFahrtagFrage(", "await pflegeStartzeitFrage(", "await pflegeLangzeit("].map((s) => route.indexOf(s));
   assert.ok(vor > 0 && vor < hier && hier < nach);
-  assert.equal((route.match(/\|\| startzeitFrage/g) ?? []).length, 3, "Langzeitwert, Ende der Kalibrierung, Aufnahme");
+  const wartet = [...route.matchAll(/andereMeldung: gingHinaus\(([^)]*)\)/g)].filter((m) => m[1].split(", ").includes("startzeitFrage"));
+  assert.equal(wartet.length, 3, "Langzeitwert, Ende der Kalibrierung, Aufnahme");
 });

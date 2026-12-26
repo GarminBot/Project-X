@@ -201,7 +201,7 @@ test("höchstens eine Frage am Tag, die wichtigste zuerst, und keine Dauerschlei
   // Steht der Plan schon, kommt zuerst die Frage, die erklaert, warum er so klein ist.
   const mitPlan = { ...p, planPhaseLabel: "Aufbau", aufnahme: { ab: AB } };
   assert.equal(frage(mitPlan, "2026-12-02"), "umfang");
-  assert.match(A.FELD_REGELN.umfang.frage(mitPlan, LEER), /beginne ich mit wenig/);
+  assert.match(A.FELD_REGELN.umfang.frage(mitPlan, LEER), /plane ich vorsichtig/);
   assert.equal(frage({ ...mitPlan, aufnahme: A.mitFrage(mitPlan.aufnahme, "umfang", "2026-12-02") }, "2026-12-03"), "sportarten", "danach der Reihe nach");
   assert.equal(frage({ ...mitPlan, planPhaseLabel: null }, "2026-12-02"), "sportarten", "vor dem ersten Plan geht vor, was ihn aufhaelt");
   for (const feld of new Set(gefragt.map((g) => g.feld))) {

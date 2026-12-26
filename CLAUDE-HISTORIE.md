@@ -5900,3 +5900,17 @@ Fynn: «alle 6 entscheide mach so wie dein vorschlag.» Drei davon sind Regeln i
 **Geprüft:** volle Suite 10'044 von 10'044 grün, Website 242 von 242, `tsc` und eslint ohne Fehler. 78 Gegenproben, alle rot, acht davon erst nach ergänzten Tests. Der Planlauf vom Sonntagmittag und die Wochenplanung vom Sonntagabend liefen trocken gegen den echten Stand, alt gegen neu: Anders ist nur, was die Entscheide ändern.
 
 **Offen:** «Ski» ohne Zusatz in alten Einträgen bleibt ungeklärt und zählt weiter zum Umfang.
+
+## 27.12.2026 — Die Nachricht über Planänderungen, nachgebessert (Zweig `nachlese-27-12`)
+
+**Anlass:** Der Planlauf vom Sonntagmittag lief vorab trocken gegen den echten Stand. Eine der Nachrichten, die er verschickt hätte, war falsch zusammengesetzt: «… Sa, So ganztags Schwere Kraft lag zu nah vor einer harten Einheit.» Zwei Gründe standen ohne Punkt hintereinander, derselbe Grund zweimal, und dass die Kraft beim Tausch vom Abend auf den Morgen rückte, stand nirgends.
+
+**Gemacht**
+
+- **Die Nachricht** (`lib/planMeldung.ts`): Jeder Grund ist ein Satz und steht einmal. Wechselt eine Einheit die Tageshälfte, steht «am Morgen» oder «am Abend» auch dann dabei, wenn sich zugleich der Titel oder die Dauer ändert.
+- **«(Ankereinheit)» gehört nicht zum Titel** (`lib/planTitel.ts`): Fiel die Markierung beim Neuaufbau weg, meldete die Nachricht dieselbe Einheit als neue. Sie zählt beim Vergleich nicht mehr.
+- **Eine Frage wartet nur, wenn vorher wirklich etwas hinausging** (`lib/gingHinaus.ts`): Der Planlauf hielt Startzeit-Frage, Langzeitwert und Nachfragen der Aufnahme schon zurück, wenn ein früherer Schritt nur ins Protokoll schrieb, dass er nichts sendet. Bei einem neuen Konto, dessen Langzeitwert jeden Mittag «nicht gemeldet: der Grund ist bekannt» sagt, wäre die Frage nach dem Umfang nie gekommen.
+- **Zwei Texte:** Eine feste Regel nennt ein Wort mit zwei Schreibweisen einmal, der Abgleich sucht weiter beide. Und die Frage nach dem Umfang sagt «plane ich vorsichtig» statt «beginne ich mit wenig», denn sie kommt, wenn der erste Plan schon steht.
+- **Drei Tests hingen am Wochentag** und waren am Sonntag rot, ohne dass am Code etwas falsch war (`morgenberichtNacht` zweimal, `planVerschieben` einmal): Ohne eigenen Plan hat der Standardplan am Sonntag einen Ruhetag, und wer die einzige Kraft vom Sonntag auf den Montag schiebt, lässt die alte Woche ohne Kraft. Beide Testdateien hängen nicht mehr am Wochentag.
+
+**Geprüft:** volle Suite 10'047 Tests, davon vier rot: die drei Sonntagstests und `startzeitFrage`, das die umgeschriebene Zeile im Planlauf wörtlich suchte. Danach alle vier grün, die zwei Dateien mit den Sonntagstests auch mit vorgestellter Uhr an jedem Wochentag. 23 Gegenproben, alle rot, `tsc` und eslint ohne Fehler. Der Planlauf vom Sonntagmittag lief zum Schluss nochmals trocken gegen den echten Stand, und jede Nachricht daraus ist gelesen.

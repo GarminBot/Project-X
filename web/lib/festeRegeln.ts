@@ -335,6 +335,10 @@ export function fensterText(wann: readonly RegelFenster[]): string {
   return wann.map((w) => [w.tage ? tageText(w.tage) : "", uhr(w) || (mitUhr ? "ganztags" : "")].filter(Boolean).join(" ")).join("; ");
 }
 
+const ohneStrich = (wort: string) => wort.replace(/[\s-]+/g, "");
+/** Der Abgleich braucht jede Schreibweise («step-up», «step up»), gelesen wird das Wort einmal. */
+const jedesWortEinmal = (woerter: readonly string[]) => woerter.filter((w, i) => woerter.findIndex((x) => ohneStrich(x) === ohneStrich(w)) === i);
+
 /** Die Regel in einem Satz, den auch der Athlet liest: "Kraft nie am selben Tag wie Motocross". */
 export function regelText(r: SkelettRegel): string {
   const gilt = `${r.ab ? ` ab ${r.ab}` : ""}${r.bis ? ` bis ${r.bis}` : ""}`;
@@ -362,7 +366,7 @@ export function regelText(r: SkelettRegel): string {
     return `${was}${dazu ? ` (${dazu})` : ""}${weg}`;
   }
   const wo = r.in ? ` (gilt für ${EINHEIT_NAME[r.in]})` : "";
-  return `Nie im Plan: ${r.begriffe.map(gross).join(", ")}${wo}${zeit}`;
+  return `Nie im Plan: ${jedesWortEinmal(r.begriffe).map(gross).join(", ")}${wo}${zeit}`;
 }
 
 /** Womit eine aeltere Vorgabe dasselbe Thema nennt — fuer aeltereVorgaben. */

@@ -17,7 +17,11 @@ const imTitel = (wort: string) => `\\s*\\(${wort}\\)|\\s*[,—–-]?\\s+${wort}(
 export const FALSCHE_TAGESZEIT: Readonly<Record<string, string | undefined>> = { am: imTitel(ABENDS), pm: imTitel(MORGENS) };
 const JEDE_TAGESZEIT = new RegExp(imTitel(`(?:${ABENDS}|${MORGENS})`), "gi");
 
-const kern = (titel: string) => falte(titel.replace(JEDE_TAGESZEIT, ""));
+// Die Markierung des Planers sagt, was nicht gestrichen wird, nicht, was zu tun ist. Faellt sie beim
+// Neuaufbau weg, stand sonst in der Nachricht: «Schwelle» statt «Schwelle (Ankereinheit)».
+const MARKIERUNG = /\s*\(ankereinheit\)|\s+[—–-]\s+ankereinheit\s*$|^\s*ankereinheit\s*[:—–-]\s*/gi;
 
-/** «Huefte» und «Hüfte» sind dieselbe Einheit (lib/umlaute.ts), «Kraft abends» und «Kraft» auch. */
+const kern = (titel: string) => falte(titel.replace(MARKIERUNG, "").replace(JEDE_TAGESZEIT, ""));
+
+/** «Huefte» und «Hüfte» sind dieselbe Einheit (lib/umlaute.ts), «Kraft abends» und «Kraft (Ankereinheit)» sind beide «Kraft». */
 export const gleicherTitel = (a: { title: string }, b: { title: string }): boolean => kern(a.title) === kern(b.title);

@@ -32,6 +32,13 @@ const istRuhe = (z: ProtokollInhalt | null) => z == null || z.sessionTyp === "ru
 /** Steht im Titel schon ein Zitat («Locker statt «X»»), wird es zum inneren. */
 const name = (z: ProtokollInhalt, mitDauer: boolean) => `«${z.title.replace(/«/g, "‹").replace(/»/g, "›")}»${mitDauer && z.durationMin ? ` (${z.durationMin} Min)` : ""}`;
 
+/** Eine feste Regel hat als Grund keinen Punkt am Ende, die anderen schon. Ein Datum am Ende bringt ihn mit: aus «2027-01-31» wird unten «31.01.». */
+const alsSatz = (grund: string) => (/(?:[.!?…]|\d{4}-\d{2}-\d{2})$/.test(grund) ? grund : `${grund}.`);
+
+const haelfte = (slot: string) => (slot === "am" ? "am Morgen" : "am Abend");
+/** Vom Abend auf den Morgen oder umgekehrt. «Ganztags» war nie eine Zeit, von dort wandert nichts. */
+const wechseltHaelfte = (vorher: ProtokollInhalt, nachher: ProtokollInhalt) => nachher.slot !== vorher.slot && nachher.slot !== "ganztags" && vorher.slot !== "ganztags";
+
 /** Der Satz zu einem Tag; null, wenn der Athlet keinen Unterschied sieht. */
 export function aenderungInWorten(vorher: ProtokollInhalt | null, nachher: ProtokollInhalt | null): string | null {
   if (vorher == null || (istRuhe(vorher) && istRuhe(nachher))) return null;
@@ -43,9 +50,12 @@ export function aenderungInWorten(vorher: ProtokollInhalt | null, nachher: Proto
     const [neu, alt] = [nachher!.durationMin, vorher.durationMin];
     return `${tag(vorher.date)}: locker statt ${name(vorher, false)}${neu ? ` (${neu}${alt && alt !== neu ? ` statt ${alt}` : ""} Min)` : ""}`;
   }
-  if (!gleicherTitel(nachher!, vorher)) return `${tag(vorher.date)}: ${name(nachher!, true)} statt ${name(vorher, true)}`;
-  if (nachher!.durationMin !== vorher.durationMin && nachher!.durationMin && vorher.durationMin) return `${tag(vorher.date)}: ${name(nachher!, false)} dauert neu ${nachher!.durationMin} statt ${vorher.durationMin} Minuten`;
-  if (nachher!.slot !== vorher.slot && nachher!.slot !== "ganztags") return `${tag(vorher.date)}: ${name(nachher!, false)} neu ${nachher!.slot === "am" ? "am Morgen" : "am Abend"}`;
+  // Aendert sich mehr als die Tageshaelfte, steht sie trotzdem dabei: sonst sucht er die Kraft noch am Abend.
+  const andere = wechseltHaelfte(vorher, nachher!);
+  if (!gleicherTitel(nachher!, vorher)) return `${tag(vorher.date)}: ${name(nachher!, true)}${andere ? ` ${haelfte(nachher!.slot)}` : ""} statt ${name(vorher, true)}`;
+  if (nachher!.durationMin !== vorher.durationMin && nachher!.durationMin && vorher.durationMin)
+    return `${tag(vorher.date)}: ${name(nachher!, false)} dauert neu ${nachher!.durationMin} statt ${vorher.durationMin} Minuten${andere ? ` und liegt ${haelfte(nachher!.slot)}` : ""}`;
+  if (nachher!.slot !== vorher.slot && nachher!.slot !== "ganztags") return `${tag(vorher.date)}: ${name(nachher!, false)} neu ${haelfte(nachher!.slot)}`;
   return null;
 }
 
@@ -69,10 +79,11 @@ export function planMeldungText(eintraege: readonly MeldeEintrag[], plan: readon
     // Am selben Platz UND dieselbe Einheit: bei einem Tausch steht dort eben noch die andere, und aus
     // zwei Verschiebungen wuerde eine falsche («Lauf» statt «Intervalle» am selben Tag).
     const k = ketten.find((x) => x.nachher && e.vorher && x.nachher.date === e.vorher.date && x.nachher.slot === e.vorher.slot && gleicherTitel(x.nachher, e.vorher));
+    const grund = alsSatz(e.grund);
     if (k) {
       k.nachher = e.nachher;
-      if (!k.gruende.includes(e.grund)) k.gruende.push(e.grund);
-    } else ketten.push({ vorher: e.vorher, nachher: e.nachher, gruende: [e.grund] });
+      if (!k.gruende.includes(grund)) k.gruende.push(grund);
+    } else ketten.push({ vorher: e.vorher, nachher: e.nachher, gruende: [grund] });
   }
   const stehtNoch = (k: Kette) =>
     k.nachher == null
@@ -88,16 +99,17 @@ export function planMeldungText(eintraege: readonly MeldeEintrag[], plan: readon
   const zeigen = zeilen.slice(0, STARTWERTE.planProtokoll.meldenZeilen);
   const rest = zeilen.length - zeigen.length;
   const gruende = [...new Set(zeigen.flatMap((z) => z.gruende))];
-  // Ein Grund fuer alles steht einmal oben, sonst hinter der ersten Zeile, die er betrifft.
+  // Ein Grund fuer alles steht einmal oben, sonst hinter der ersten Zeile, die er betrifft. Eine
+  // spaetere Zeile nennt nur, was dazukommt; kommt nichts dazu, verweist sie.
   const einer = gruende.length === 1;
-  const schon = new Map<string, string>();
+  const genannt = new Map<string, string>();
   const warum = (z: (typeof zeigen)[number]): string => {
     if (einer) return "";
-    const grund = z.gruende.join(" ");
-    const wann = schon.get(grund);
-    if (wann) return wann === z.am ? ", aus demselben Grund" : `, aus demselben Grund wie am ${tag(wann)}`;
-    schon.set(grund, z.am);
-    return `. ${grund}`;
+    const neu = z.gruende.filter((g) => !genannt.has(g));
+    for (const g of neu) genannt.set(g, z.am);
+    if (neu.length > 0) return `. ${neu.join(" ")}`;
+    const wann = genannt.get(z.gruende.at(-1)!)!;
+    return wann === z.am ? ", aus demselben Grund" : `, aus demselben Grund wie am ${tag(wann)}`;
   };
   // Eine feste Regel als Grund nennt ihre Daten roh («bis 2027-01-31»).
   return mitKurzenDaten([

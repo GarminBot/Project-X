@@ -41,6 +41,10 @@ test("Regeln: der Satz liest sich fuer den Athleten, die Zeile traegt Wortlaut u
   assert.equal(regelText(eine(paar("beinkraft", "tagDavor", "hart"))[0]), "Schwere Beinkraft nie am Tag vor einer harten Einheit");
   assert.equal(regelText(eine({ art: "ohne", begriffe: ["Unterarm", "Griffkraft"], in: "kraft" })[0]), "Nie im Plan: Unterarm, Griffkraft (gilt für Kraft)");
   assert.match(regelZeilen(KRAFT_MX)[0], /«kraft nie am mx tag».*\[kraft-selberTag-mx\]/);
+  // Zwei Schreibweisen sucht der Abgleich beide, gelesen wird das Wort einmal.
+  const [zwei] = eine({ art: "ohne", begriffe: ["Step-up", "step up", "Plank"] });
+  assert.deepEqual(zwei.begriffe, ["step-up", "step up", "plank"]);
+  assert.equal(regelText(zwei), "Nie im Plan: Step-up, Plank");
 });
 
 test("Paar: Kraft am selben Tag wie Motocross ist ein Verstoss, am Tag danach nicht", () => {
