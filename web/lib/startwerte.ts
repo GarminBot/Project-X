@@ -375,6 +375,8 @@ export const STARTWERTE = {
     mindestMin: 2,
     /** So lange nach dem Eintreffen prueft jeder Takt eine liegengebliebene Einheit neu, auch ohne neuen Abruf. */
     nachlaufMin: 180,
+    /** Am Renntag laenger: das Einlaufen wartet auf das Rennen, nach einem langen Tag bis zum naechsten Morgen (R-155). */
+    nachlaufRenntagMin: 1800,
     /** So lange gilt die Temperatur der letzten Einheit als Anhaltspunkt fuer die naechste. */
     temperaturTage: 14,
     /**

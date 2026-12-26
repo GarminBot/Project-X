@@ -51,7 +51,7 @@ const RENN_WORT = /(?<![a-zäöüß])(?:wettkampf|renntag|rennen|race)(?![a-zä�
 const AKTIVIERUNG = /aktivierung|shake-?\s?out|vorbelastung/i;
 
 /** Nennt der Titel dieses Rennen? Ein eigenes Wort des Namens genuegt: «Stauseelauf» fuer «Gippingen Stauseelauf». */
-function nenntRennen(titel: string, name: string): boolean {
+export function nenntRennen(titel: string, name: string): boolean {
   const t = falte(titel);
   const ganz = falte(name).trim();
   return t.includes(ganz) || name.split(/[^\p{L}]+/u).some((wort) => wort.length >= 5 && t.includes(falte(wort)));
@@ -68,7 +68,7 @@ export const istRennzeile = (w: Zeile, amTag: readonly RenntagRennen[]): boolean
   !gehoertZumRennen(w) && (w.sessionTyp === "wettkampf" || RENN_WORT.test(w.title) || amTag.some((r) => nenntRennen(w.title, r.name)));
 
 /** Wie lange das Rennen etwa geht: das Zeitbudget, beim Lauf auch Distanz mal Zielpace. null, wenn es niemand weiss. */
-function rennMinuten(r: RenntagRennen, athlet: RenntagAthlet): number | null {
+export function rennMinuten(r: RenntagRennen, athlet: RenntagAthlet): number | null {
   const ziel = r.wettkampfDaten?.zeitbudget?.zielSek;
   if (ziel) return Math.round(ziel / 60);
   const km = rennKm(r);

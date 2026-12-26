@@ -78,6 +78,7 @@ import { arbeitszeitAuftrag } from "./arbeitszeit";
 import { pflichtterminAuftrag, pflichtterminBefunde } from "./pflichttermin";
 import { rennenZurZeile, aufwaermWort, renntagAthlet, renntagZeiten, type RenntagRennen } from "./renntag";
 import { renntagAuftrag, type Renntage } from "./renntagPlan";
+import { nurDrumherum } from "./renntagAufzeichnung";
 import { familienAuftrag } from "./einheitenFamilien";
 import { MX_PLAN_B_AUFTRAG } from "./fahrtagPlanB";
 import { fahrtagTrotzAbsage, verfuegbarkeitAuftrag, verfuegbarkeitGeaendertAm } from "./verfuegbarkeit";
@@ -1718,7 +1719,9 @@ export function comparePlanToActual(
     // "Rad vormittags + Kraft abends" mit EINER Radfahrt weiterhin "teilweise"
     // fuer beide, obwohl die Sportart die Zuordnung laengst entschieden hat.
     const fp = familiePlan(p);
-    const amTag = (byDate.get(p.date) ?? []).filter((a) => passtZurEinheit(fp, familieAkt(a)));
+    const passend = (byDate.get(p.date) ?? []).filter((a) => passtZurEinheit(fp, familieAkt(a)));
+    // Am Renntag ist das Einlaufen noch nicht das Rennen (R-155).
+    const amTag = passend.every((a) => nurDrumherum(p, a)) ? [] : passend;
     const geplantAmTag = (geplantProTag.get(p.date) ?? [p]).filter((q) => q === p || passtZurEinheit(familiePlan(q), fp));
     const { eigene, zuordnungSicher } = ordneZu(geplantAmTag, amTag, p.slot);
     const done = eigene;

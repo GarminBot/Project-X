@@ -148,6 +148,7 @@ test("Wer den Plan ANZEIGT, nimmt die Aufloesung", async (t) => {
     "lib/garminWorkouts.ts": "pusht Zeilen auf die Uhr",
     "lib/watchPushTool.ts": "pusht eine einzelne Zeile auf die Uhr",
     "lib/renntagAblauf.ts": "tauscht aus, was am Renntag auf die Uhr geht (Schreibweg), zeigt nichts an",
+    "lib/auswertungReifAblauf.ts": "liest Distanz und Dauer aus der Zeile des Rennens, um Einlaufen und Rennen zu unterscheiden — zeigt nichts an",
     "lib/verbindungTrennen.ts": "raeumt Uhr-Eintraege beim Trennen ab",
     "lib/garminOffiziell.ts": "raeumt Uhr-Eintraege ab, wenn der Garmin-Weg oder das Garmin-Konto wechselt",
   };

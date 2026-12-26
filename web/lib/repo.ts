@@ -1480,10 +1480,10 @@ export async function getEinheitenFuerReife(userId: string, seitIso: string) {
     .orderBy(desc(activitiesTable.date), desc(activitiesTable.createdAt));
 }
 
-/** Kam seit diesem Zeitpunkt eine Einheit herein, die noch niemand auszuwerten versucht hat? */
-export async function hatFrischeOffeneEinheit(userId: string, seit: Date): Promise<boolean> {
-  const [zeile] = await db
-    .select({ id: activitiesTable.id })
+/** Die Einheiten, die seit diesem Zeitpunkt hereinkamen und die noch niemand auszuwerten versucht hat. */
+export async function offeneEinheitenSeit(userId: string, seit: Date): Promise<{ date: string; createdAt: Date }[]> {
+  return db
+    .select({ date: activitiesTable.date, createdAt: activitiesTable.createdAt })
     .from(activitiesTable)
     .where(
       and(
@@ -1494,9 +1494,7 @@ export async function hatFrischeOffeneEinheit(userId: string, seit: Date): Promi
         ne(activitiesTable.source, MANUAL_SOURCE),
         gte(activitiesTable.createdAt, seit),
       ),
-    )
-    .limit(1);
-  return zeile != null;
+    );
 }
 
 // (getActivityHrByExternalId ist entfallen: der Garmin-Sync lud damit gezielt
