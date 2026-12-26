@@ -13,6 +13,8 @@
 
 **Nummern im Repo (Aufträge vom 22. und 23.12.2026, Repo 23.12.2026):** Der Auftrag «Stabilisierung nach Audit» bringt seine R-107 bis R-124, der Auftrag «Gespräch und Glaubwürdigkeit» seine R-125 bis R-141. Mit demselben Versatz heissen sie hier **R-120 bis R-137** und **R-138 bis R-154**. **R-112 bis R-119 sind reserviert** für seine R-99 bis R-106 (Multisport-Delta vom 06.12.2026): dieses Dokument lag im Repo noch nicht vor. Korrigiert ist ausserdem der Faktor des reinen 20-Minuten-Lauftests in 3.2.
 
+**Nummern im Repo (26.12.2026):** **R-155** (Renntag: Aufwärmen und Uhr, 7.4) ist im Repo entstanden und fehlt in Fynns Fassung. Kommt sie dort als R-142 dazu, bleibt der Versatz von 13; sonst heisst die nächste neue Regel aus Fynns Fassung hier R-156.
+
 **Begleitdokument für Athletinnen:** `TRAININGSWISSENSCHAFT-ATHLETINNEN.md` erweitert dieses Framework um zyklus-, verhütungs- und menopausenspezifische Evidenz (Regeln RF-01 bis RF-16). Es ersetzt nichts – alle Regeln hier gelten für Athletinnen unverändert, sofern dort kein Delta definiert ist. Wichtigstes Delta: phasenadjustierte HRV-/RHR-Baseline für 5.2 (RF-01), ohne die die Downgrade-Logik bei Athletinnen systematisch Fehlalarme erzeugt.
 
 **Architektur-Grundsatz – Produktvision:** Dieses Framework treibt einen Coach an, der Trainings, Hinweise, Berichte und Rückmeldungen **proaktiv** liefert – gesteuert von Claude selbst zur Laufzeit, nicht nur einmalig zur Entwicklungszeit hart programmiert. Daraus folgt eine wichtige Arbeitsteilung für die Umsetzung:
@@ -153,6 +155,7 @@
 | R-33 | Race-Day-Session mit hinterlegtem Streckenprofil | Streckenbasierte statt zeitbasierte Steps generieren, Zielband nach Höhenprofil (GAP) | 7.3, 17.2 |
 | R-34 | Export | FIT (Garmin) / ZWO (Zwift) / kompatible Formate, Push über Plattform-API, Anzeige als Band nicht Einzelwert | 17.3 |
 | R-44 | MX-Fahreinheit oder Fußball-Spielform geplant | RPE als gleichrangige Steuergröße mit HF behandeln, nicht als Rückfalloption bei fehlendem Sensor – abweichend von der generischen Power>Pace>HF-Priorität (9.2) | 9.3 |
+| R-155 | Ein Rennen steht im Kalender | **Renntag:** EIN Eintrag im Plan, das Rennen mit dem Aufwärmen darin, nie zwei Trainings; Aufwärmen nach Sportart, Distanz und Level; auf das Gerät kommt nur das Einlaufen, auf Wunsch je Rennen die Zielpace (nur flach), alles in einem oder nichts; die Rückmeldung gilt dem Rennen, nicht dem Einlaufen | 7.4, 17.2 |
 
 ### 0.7 Gelände und Einheiten-Spitze (Abschnitt 19, 5.4.1 — neu, 24.09.2026)
 
@@ -858,6 +861,41 @@ Kein Einzelsignal reicht – die App soll **Muster über Zeit**, nicht Einzelwer
 2. Grundlage: die in Abschnitt 2/3.2 ermittelten Zonen (z. B. "Wettkampf-Effort = oberes Ende Zone 3/unteres Zone 4") werden auf jeden Streckenabschnitt nach Steigung umgerechnet.
 3. Bei Radsport/MTB mit Power: direkte Wattvorgabe je Segment möglich (Anknüpfung an 9.2, Power-Priorität). Bei Laufen ohne Leistungsmesser: HF- oder RPE-basierte Effort-Vorgabe statt Pace-Vorgabe für Anstiege.
 4. **Wichtig – keine Übergenauigkeit vortäuschen:** GAP-Berechnungen sind Modellschätzungen (Steigung, keine individuelle Lauf-/Fahrökonomie am Berg), keine exakte Physik – als Richtwert kommunizieren, nicht als exaktes Sollwert-Diktat.
+
+### 7.4 Renntag: Aufwärmen und Uhr (R-155, neu 26.12.2026)
+
+**Warum das fehlte:** 7.2 endet am Vortag, 7.3 beginnt am Start. Was dazwischen geschieht, stand nirgends, und der Renntag kam wie ein gewöhnliches Training auf die Uhr.
+
+**Grundsatz:** Je kürzer das Rennen, desto länger das Aufwärmen. Kurze Rennen beginnen schnell, in langen sind die ersten Kilometer das Aufwärmen. Rund 10 Minuten vor dem Start ist es fertig, danach nur noch warm bleiben.
+
+| Rennen | Einsteiger | Amateur | Elite |
+|---|---|---|---|
+| Laufen bis 7 km (auch Fitness) | 10 Min, 3 Steigerungen | 15 Min, 4 Steigerungen | 20 Min, 5 Steigerungen |
+| Laufen bis 12 km, oder Distanz unbekannt | 10 Min, 2 Steigerungen | 12 Min, 3 Steigerungen | 15 Min, 4 Steigerungen |
+| Laufen bis 30 km | 10 Min | 10 Min, 2 Steigerungen | 15 Min, 3 Steigerungen |
+| Marathon und länger | keines, die ersten 1–2 km ruhig | keines, die ersten 1–2 km ruhig | 10 Min |
+| Rad: Zeitfahren, Kriterium, Rennen bis 60 km | 18 Min, 2 Antritte | 20 Min, 3 Antritte | 25 Min, 3 Antritte |
+| Mountainbike Cross-Country, bis 40 km | 15 Min, 3 Antritte | gleich | gleich |
+| Rad- und Mountainbike-Marathon | keines, die erste Viertelstunde ruhig | gleich | gleich |
+| Triathlon Sprint und Olympisch | 12 Min Laufen, 3 Steigerungen | gleich | gleich |
+| Triathlon Halbdistanz | 10 Min Laufen | gleich | gleich |
+| Triathlon Langdistanz | keines, Schultern und Hüften mobilisieren | gleich | gleich |
+| Hyrox | 10 Min Laufen, Mobilisation, einige Wiederholungen an den Stationen, kurze Stösse am SkiErg | gleich | gleich |
+| Langlauf bis 40 km | 15 Min | 15 Min, 3 Steigerungen | 20 Min, 3 Steigerungen |
+| Langlauf ab 40 km | 10 Min | gleich | gleich |
+| Motocross, vor jedem Lauf | 10 Min Velo oder Rudergerät, darin 3-mal 30 Sek zügig | gleich | gleich |
+| Fussball | macht das Team | gleich | gleich |
+
+Steigerungen und Antritte dauern 20 Sekunden, dazwischen 1 Minute locker. Hat ein Athlet eine erprobte Routine, gilt sie: «Nichts Neues in Wettkampfwoche» (16.5.5).
+
+**Im Plan und auf dem Gerät:**
+1. Der Renntag ist EIN Eintrag, das Rennen, mit dem Aufwärmen darin. Nie ein zweites Training am selben Tag, auch keine «Aktivierung».
+2. Auf das Gerät kommt nur das Einlaufen. Das Rennen startet der Athlet als eigene Aktivität: So stimmt die Rennzeit, und die Renn- oder Streckenfunktion des Geräts bleibt nutzbar. Wo es kein eigenes Aufwärmen gibt oder ein anderes Programm läuft (Langlauf, Motocross), steht es nur im Text.
+3. Auf Wunsch, je Rennen: nur die Zielpace, Einlaufen und Rennen in einem (im Hyrox alle Läufe und Stationen als Liste), oder nichts. Das Rennen ist immer der letzte Schritt und endet mit dem Stopp, nie nach einer Distanz: Das GPS misst meist etwas mehr als die Strecke, der Schritt wäre vor dem Ziel zu Ende.
+4. Eine Zielpace gibt es nur auf flacher Strecke (7.3). Auf hügeliger bräuchte es ein Band je Abschnitt (R-33). Das ist nicht gebaut, bis dahin liegt die Strecke auf dem Gerät und die Einteilung steht im Text.
+5. Die Rückmeldung gilt dem Rennen, nicht dem Einlaufen. Fehlt die Aufzeichnung des Rennens, fragt der Coach einmal, wie es lief.
+
+**Evidenz:** Für das Zeitfahren auf dem Rad gibt es eine Studie: 20 Minuten Zeitfahren gelangen nach 10 oder 25 Minuten Aufwärmen mit 270 W, nach 45 Minuten mit einem harten Teil nur mit 256 und 257 W (21 trainierte Radfahrer, Tramontin et al. 2022). Alles andere in der Tabelle ist Trainerpraxis, nicht gemessen.
 
 ---
 
@@ -1845,6 +1883,10 @@ Der Beispiel-Workout "Rad Threshold" würde intern so kompiliert:
 - Seiler & Sjursen 2004, Scandinavian Journal of Medicine & Science in Sports — DOI 10.1046/j.1600-0838.2003.00353.x
 - Tham et al. 2026, Medicine — DOI 10.1097/md.0000000000049977
 - Whiting et al. 2020, European Journal of Applied Physiology — DOI 10.1007/s00421-020-04437-y
+
+**Aufwärmen am Renntag (stützt 7.4; nur die erste Zeile ist ein Beleg, der Rest ist Trainerpraxis):**
+- Tramontin, A.F., Borszcz, F.K., Costa, V. (2022). Functional Threshold Power Estimated from a 20-minute Time-trial Test is Warm-up-dependent. *Int J Sports Med*, 43(5), 411–417. PMID 34749416
+- Laufen: Runner's World Deutschland, Aufwärmen nach Distanz. Rad: TrainingPeaks, Aufwärmen vor dem Radrennen. Mountainbike: TrainerRoad, Aufwärmen und Start im Cross-Country. Triathlon: TrainingPeaks Coach Blog, Fragen zum Rennmorgen. Hyrox: Red Bull, Rat des Trainers Bentler. Langlauf: Craftsbury Outdoor Center, Routine vor dem Marathon. Motocross: Troll Training, Aufwärmen gegen Arm-Pump. Fussball: IFAB-Regel 4 (elektronische Geräte sind im Spiel nicht erlaubt).
 
 **Hinweis für App-Content:** Bei Fußball, MX und Hyrox ist die sportartspezifische Studienlage deutlich schwächer als bei den Ausdauersportarten – dort sollten Inhalte klar als "Best Practice" statt "wissenschaftlich belegt" gekennzeichnet werden.
 

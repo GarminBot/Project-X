@@ -18,6 +18,7 @@ import {
   rennKm,
   renntagUhr,
 } from "../lib/renntag.ts";
+import { fullFrameworkDoc } from "../lib/frameworkDoc.ts";
 
 const rennen = (name, mehr = {}) => ({ name, date: "2026-12-31", ...mehr });
 const STAUSEE = rennen("Gippingen Stauseelauf 7.53 km", {
@@ -118,6 +119,43 @@ test("aufwaermen: jede Sportart bekommt ihr eigenes, und nur Lauf und Rad kommen
   }
   assert.match(a("Motocross Frauenfeld", "mx").satz, /^Vor jedem Lauf 10 Min auf Velo oder Rudergerät/);
   assert.equal(a("Match", "fussball").satz, "", "beim Fussball macht das Team das Aufwaermen");
+});
+
+test("das Trainingsdokument (7.4) und der Code nennen dieselben Zahlen", () => {
+  const kapitel = fullFrameworkDoc().split(/\n(?=#{2,4} )/).find((t) => t.startsWith("### 7.4 "));
+  const tabelle = kapitel.split("\n").filter((z) => z.startsWith("| ")).slice(1).map((z) => z.split("|").map((x) => x.trim()).slice(1, -1));
+  const beispiele = {
+    "Laufen bis 7 km": [["Dorflauf 7 km", "laufsport"], ["Dorflauf 5 km", "fitness"]],
+    "Laufen bis 12 km": [["Dorflauf 7.53 km", "laufsport"], ["Dorflauf 12 km", "laufsport"], ["Dorflauf", "laufsport"]],
+    "Laufen bis 30 km": [["Dorflauf 12.5 km", "laufsport"], ["Halbmarathon", "laufsport"], ["Dorflauf 30 km", "laufsport"]],
+    "Marathon und länger": [["Marathon", "laufsport"], ["Ultra-Trail", "laufsport"]],
+    "Rad: Zeitfahren": [["Einzelzeitfahren", "radsport"], ["Kriterium", "radsport"], ["Rundstrecke 60 km", "radsport"]],
+    "Mountainbike Cross-Country": [["Cross-Country", "mtb"], ["Bikerennen 40 km", "mtb"]],
+    "Rad- und Mountainbike-Marathon": [["Radmarathon", "radsport"], ["Rundstrecke 61 km", "radsport"], ["Bike Marathon", "mtb"], ["Bikerennen 41 km", "mtb"]],
+    "Triathlon Sprint und Olympisch": [["Sprint-Triathlon", "triathlon"], ["Triathlon, olympische Distanz", "triathlon"]],
+    "Triathlon Halbdistanz": [["Ironman 70.3", "triathlon"]],
+    "Triathlon Langdistanz": [["Ironman", "triathlon"]],
+    Hyrox: [["HYROX", "hyrox"]],
+    "Langlauf bis 40 km": [["Langlaufrennen 15 km", "ski"]],
+    "Langlauf ab 40 km": [["Langlaufrennen 40 km", "ski"], ["Skimarathon", "ski"]],
+    Motocross: [["Motocross", "mx"]],
+    Fussball: [["Match", "fussball"]],
+  };
+  assert.equal(tabelle.length, Object.keys(beispiele).length, "jede Zeile hat ein Beispiel");
+  for (const [rennenWort, ...spalten] of tabelle) {
+    const zeile = Object.entries(beispiele).filter(([k]) => rennenWort.startsWith(k));
+    assert.equal(zeile.length, 1, rennenWort);
+    ["einsteiger", "amateur", "elite"].forEach((level, i) => {
+      const zelle = spalten[i] === "gleich" ? spalten[0] : spalten[i];
+      const zahl = (muster) => Number(muster.exec(zelle)?.[1] ?? 0);
+      const soll = [zahl(/^(\d+) Min/), zahl(/(\d+) (?:Steigerungen|Antritte)/)];
+      for (const [name, sport] of zeile[0][1]) {
+        const a = aufwaermen(rennen(name, { sport }), { sport, level });
+        assert.deepEqual([a.minuten, a.steigerungen], soll, `${rennenWort}, ${level}: ${name}`);
+        assert.match(a.satz, soll[0] ? new RegExp(`${soll[0]} Min`) : /^(?:Kein |$)/, name);
+      }
+    });
+  }
 });
 
 // ── Lesen, was im Plan steht ────────────────────────────────────────────────

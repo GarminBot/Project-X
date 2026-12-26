@@ -5805,3 +5805,18 @@ Fynn: «es ist jetzt doppelt die beschreibung», mit Bild aus Garmin Connect. De
 - **Schon gesendete Trainings behalten den alten Text,** bis sie sich ändern oder jemand «Erneut pushen» tippt. Neu gesendet wird deswegen nichts.
 
 **Lehre:** Ändert sich die Quelle eines Textes, sagen die Daten von gestern nichts über die Texte von morgen. Vor dem Lesen nachsehen, wer den Text heute schreibt.
+
+## 26.12.2026 — Der Renntag: nur das Einlaufen auf die Uhr (Zweig `renntag`)
+
+Fynn: «für einen renntag soll es eigentlich zwei einheiten geben, oder nur eine "einlauf einheit". oder nicht?» Dazu der Wunsch, dem Coach je Rennen zu sagen, was auf die Uhr soll, und die Frage nach allen Sportarten. Zuerst Recherche und ein Vorschlag, dann: «Mach alles.» Die Regeln stehen in REGELN.md («Renntag») und im Trainingsdokument (7.4, R-155).
+
+- **Der Anlass:** Für Fynns Stauseelauf vom 31.12. lag ein falsches Training bereit: 12 Min Einlaufen, 35 Min «Locker», 2 Steigerungen. Der Generator füllt immer die ganze Dauer, und an einem Renntag ist ein Teil davon das Rennen.
+- **Aus der Recherche:** Ein Rennen als Distanzschritt endet vor dem Ziel, weil das GPS mehr misst als die Strecke. Zwei Trainings am selben Tag startet nicht jede Uhr. Garmins PacePro läuft laut Nutzern nicht neben einem Training. Andere Apps geben das Einlaufen nur als Text mit.
+- **Fast übersehen:** Die Rückmeldung nach dem Training hätte nach dem Einlaufen geschrieben und gefragt, wie hart es war, während das Rennen noch läuft. Sie wartet jetzt.
+- **Der Typ `wettkampf` statt `fix`:** An mehreren Stellen war nur `fix` geschützt. Das Rennen wäre im Chat einer anderen Einheit gewichen.
+- **An der Produktion geprüft, nur gelesen:** Die Zuordnung erkennt alle vier vergangenen Rennen, zu denen es eine Aufzeichnung gibt. Einen Tag mit Einlaufen und Rennen als zwei Aufzeichnungen gibt es dort noch nicht.
+- **Gelesen, nicht nur getestet:** Die Aufträge ans Modell für einen erfundenen Renntag zeigten zwei Fehler, die kein Test gemeldet hatte. Nach dem Rennen hiess es «heute steht noch ein Wettkampf an», und das Einlaufen stand zugleich als Teil des Rennens und als «keiner geplanten Einheit zugeordnet» da.
+- **Nebenbei behoben:** «15 Min einlaufen, 3 Steigerungen, dann 3×12 Min» wurde auf der Uhr zu einem einzigen Block namens «Steigerung», weil beide Zahlen gleich sind. Von 503 echten Plantexten seit September war einer betroffen, die anderen 502 ergeben dieselben Schritte wie vorher.
+- **Noch nie auf einer echten Uhr gelaufen:** die Zielpace bis zum Stopp und «alles in einem».
+
+**Lehre:** Kommt an einem Tag eine zweite Aufzeichnung dazu, die zur ersten gehört, betrifft das jeden, der Aufzeichnungen einzeln betrachtet: Rückmeldung, Soll-Ist, Tagesstand, Energiebedarf und den Hinweis zum Essen. Diese Leser zuerst suchen, dann bauen.

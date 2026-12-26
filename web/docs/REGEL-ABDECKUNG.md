@@ -49,7 +49,7 @@ nur in der Anweisung. **Rang:** Stufe 1 bis 5 nach R-107.
 | R-30 | R-30 | Hitzeakklimatisierung 7–14 Tage oder 4–6 Wochen | gerechneter Kontext | 4 | keiner | lib/framework.ts:730; lib/mx.ts:231 | Keine Planprüfung. |
 | R-31 | R-31 | MX: Technik und Rad alternierend, Sharpening | gerechneter Kontext | 5 | keiner | lib/framework.ts:719; lib/framework.ts:738 | Keine Planprüfung. |
 | R-32 | R-32 | Geplante Session in Step-Schema kompilieren | Validator | 5 | keiner | lib/watchStepGen.ts:270-280; lib/watchStepGen.ts:300 | Die Schritte schreibt das Modell, der Code prüft sie und lässt nachbessern. |
-| R-33 | R-33 | Race-Day-Steps nach Streckenprofil und GAP | gerechneter Kontext | 5 | keiner | lib/racePlan.ts:125; lib/coach.ts:14 | Pacing je Abschnitt nur als Text; streckenbasierte Geräteschritte nicht gefunden (grep gpx/strecke in lib/watchStepGen.ts leer). |
+| R-33 | R-33 | Race-Day-Steps nach Streckenprofil und GAP | gerechneter Kontext | 5 | keiner | lib/racePlan.ts:125; lib/coach.ts:14 | Pacing je Abschnitt nur als Text; streckenbasierte Geräteschritte nicht gefunden (grep gpx/strecke in lib/watchStepGen.ts leer). Seit R-155 geht am Renntag ohnehin nur das Einlaufen aufs Gerät, eine Zielpace nur auf flacher Strecke. |
 | R-34 | R-34 | Export als FIT/ZWO, Push, Anzeige als Band | Code | 5 | keiner | app/api/workout/[id]/fit/route.ts:59; lib/workoutFile.ts:185 | Keinen ZWO-Export gefunden (grep zwo in app und lib/workoutFile.ts). |
 | R-35 | R-35 | Vereinbarte Wochenstruktur als dauerhaftes Skelett anwenden | Code | 2 | Wochenplan, Chat | lib/plan.ts:3384; lib/planEditTool.ts:900 | Im Chat nur ACHTUNG; Ausschlussregeln und belegte Tage werden nur geprüft, nicht umgesetzt. |
 | R-36 | R-36 | Tagesbedarf deterministisch als Spanne rechnen | Code | 5 | keiner | lib/nutritionStore.ts:355; lib/tdee.ts:1 | keine gefunden |
@@ -181,3 +181,9 @@ Dadurch ändern sich auch Zeilen oben: R-32 baut der Code, nicht mehr das Modell
 R-102) wechselt eine harte Einheit zuerst den Tag, bevor sie locker wird. Bei R-92 (Repo R-105) kürzt der
 Code jetzt selbst, wenn die Lastprüfung anschlägt; ein zu hoher Wochenumfang allein führt wie bisher zum
 zweiten Versuch des Neuaufbaus. Bei R-75 (Repo R-88) lehnt das Werkzeug ab, wenn der Coach von sich aus einen Reiz streicht, der Platz hat.
+
+## Nachtrag: Renntag (26.12.2026)
+
+| Fynn | Repo | Regel | Durchsetzung | Auslöser | Beleg | Noch offen |
+|---|---|---|---|---|---|---|
+| – | R-155 | Renntag: ein Eintrag, Aufwärmen, Wahl für die Uhr, Rückmeldung zum Rennen | Code | Wochenplan, Chat, Uhr, Sync | lib/renntag.ts; lib/renntagPlan.ts; lib/renntagAblauf.ts; lib/renntagAufzeichnung.ts | Die Startzeit weiss nur der Athlet; Zielpace und «alles in einem» sind auf einer echten Uhr noch nicht gelaufen |
