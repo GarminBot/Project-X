@@ -36,6 +36,7 @@
 // Rein, ohne Datenbank: der Aufrufer laedt Plan und Aktivitaeten.
 
 import { KURZAUFZEICHNUNG_MIN, mergeDuplicateActivities, type LoggedActivity } from "./analyticsShaping";
+import { istLastfreiTitel } from "./lastfrei";
 import { comparePlanToActual, REST_TITLE } from "./plan";
 import { nurDrumherum } from "./renntagAufzeichnung";
 
@@ -175,6 +176,19 @@ export function tagesStand(p: { datum: string; plan: readonly StandEinheit[]; ak
         });
 
   return { einheiten, ohneZuordnung };
+}
+
+/**
+ * Steht an diesem Tag noch Training an? Dehnen und andere lastfreie Einheiten zaehlen nicht. Ohne eine
+ * Planzeile null: dann laesst es sich nicht sagen.
+ *
+ * Anlass (26.12.2026): Eine Nacht kam um 18 Uhr an, die Krafteinheit war gemacht und besprochen, und der
+ * naechste Satz hiess «Dein Training für heute bleibt, wie es ist».
+ */
+export function nochTraining(p: { datum: string; plan: readonly StandEinheit[]; aktivitaeten: readonly StandAktivitaet[] }): boolean | null {
+  const { einheiten } = tagesStand(p);
+  if (einheiten.length === 0) return null;
+  return einheiten.some((e) => (e.status === "offen" || e.status === "unklar") && !istLastfreiTitel(e.einheit.title));
 }
 
 /** Die Aufzeichnung kurz: "Morning Run 9.8 km, 52 Min" — wie actual in comparePlanToActual. */

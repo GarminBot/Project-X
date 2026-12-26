@@ -32,6 +32,7 @@ import { fremdeSchritte, uhrHinweis } from "./uhr/strukturPruefung";
 import { baueAufbau } from "./uhr/aufbau";
 import { uhrTestOhneZiel } from "./uhr/testZiel";
 import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
+import { istLastfreiTitel } from "./lastfrei";
 import { passtZurEinheit, sportDerEinheit, sportFamilie, watchSportHinweis } from "./sportFamilie";
 import { planStatus } from "./planRender";
 import {
@@ -1733,11 +1734,28 @@ export function comparePlanToActual(
     // "Rad vormittags + Kraft abends" mit EINER Radfahrt weiterhin "teilweise"
     // fuer beide, obwohl die Sportart die Zuordnung laengst entschieden hat.
     const fp = familiePlan(p);
-    const passend = (byDate.get(p.date) ?? []).filter((a) => passtZurEinheit(fp, familieAkt(a)));
+    const tag = geplantProTag.get(p.date) ?? [p];
+    // ── DEHNEN NIMMT DEM TRAINING NICHTS WEG ────────────────────────────────
+    // Eine Dehneinheit hat keine Sportart und passt deshalb zu allem. Am 26.12.2026 stand die Kraft
+    // am Morgen und das Stretching am Abend im Plan, trainiert wurde um 13:10 — und die Aufzeichnung
+    // galt als Stretching, die Kraft als offen. Nennt eine Aufzeichnung die Sportart der
+    // Trainingseinheit, gehoert sie ihr, egal um welche Zeit. Unter mehreren Trainingseinheiten
+    // entscheidet weiter die Startzeit, und ohne Tageshaelfte bleibt alles wie bisher.
+    const halbtag = p.slot === "am" || p.slot === "pm";
+    const nenntSportart = (q: (typeof pastPlanned)[number], a: (typeof activities)[number]) => {
+      const f = familiePlan(q);
+      return !istLastfreiTitel(q.title) && f != null && f !== "sonst" && f === familieAkt(a);
+    };
+    const passend = (byDate.get(p.date) ?? []).filter(
+      (a) => passtZurEinheit(fp, familieAkt(a)) && !(halbtag && istLastfreiTitel(p.title) && tag.some((q) => nenntSportart(q, a))),
+    );
     // Am Renntag ist das Einlaufen noch nicht das Rennen (R-155).
     const amTag = passend.every((a) => nurDrumherum(p, a)) ? [] : passend;
-    const geplantAmTag = (geplantProTag.get(p.date) ?? [p]).filter((q) => q === p || passtZurEinheit(familiePlan(q), fp));
-    const { eigene, zuordnungSicher } = ordneZu(geplantAmTag, amTag, p.slot);
+    const eindeutig = halbtag && tag.some((q) => istLastfreiTitel(q.title)) ? amTag.filter((a) => nenntSportart(p, a)) : [];
+    const geplantAmTag = tag.filter(
+      (q) => q === p || (passtZurEinheit(familiePlan(q), fp) && !(eindeutig.length > 0 && istLastfreiTitel(q.title))),
+    );
+    const { eigene, zuordnungSicher } = ordneZu(geplantAmTag, eindeutig.length > 0 ? eindeutig : amTag, p.slot);
     const done = eigene;
     const wasRestDay = REST_TITLE.test(p.title);
 

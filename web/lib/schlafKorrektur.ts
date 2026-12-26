@@ -47,6 +47,8 @@ export function pruefeKorrektur(p: {
   alarmGesendet?: boolean;
   /** Seine Erholung mit dem neuen Wert, aus `erholungText` ("Erholung 72/100 (Moderat)"). Fehlt sie, steht nichts dazu. */
   erholung?: string | null;
+  /** false = das Training des Tages ist gemacht (lib/tagesStand.ts nochTraining): dann sagt der Text nichts mehr dazu. */
+  noch?: boolean | null;
 }): KorrekturLage {
   if (!p.briefingGesendet) return { faellig: false, grund: "Heute ging noch keine Morgennachricht raus." };
   if (p.schonKorrigiert) return { faellig: false, grund: "Korrektur ist heute schon raus." };
@@ -78,8 +80,8 @@ export function pruefeKorrektur(p: {
   const folge = mehr
     ? p.alarmGesendet
       ? ` Mein Hinweis auf zu wenig Schlaf ist damit gegenstandslos.${erholung}`
-      : `${erholung} Dein Training für heute bleibt, wie es ist.`
-    : ` Das ist weniger als gedacht.${erholung} Falls du heute etwas Hartes vorhast, schau nochmal, wie du dich fühlst.`;
+      : `${erholung}${p.noch === false ? "" : " Dein Training für heute bleibt, wie es ist."}`
+    : ` Das ist weniger als gedacht.${erholung}${p.noch === false ? "" : " Falls du heute etwas Hartes vorhast, schau nochmal, wie du dich fühlst."}`;
 
   return { faellig: true, grund: `Abweichung ${zahl(diff)} h (gemeldet ${zahl(p.gemeldet)}, jetzt ${zahl(p.aktuell)}).`, text: kopf + folge };
 }

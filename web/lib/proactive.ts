@@ -39,6 +39,7 @@ import { pruefeSyncAnstoss } from "./syncAnstossLauf";
 import { ladeErholung } from "./erholungLaden";
 import { erholungText } from "./readiness";
 import { pruefeKorrektur, nachKorrektur } from "./schlafKorrektur";
+import { nochTraining } from "./tagesStand";
 import { coachQuelle, mitQuelle } from "./coachQuelle";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState, type AthleteState } from "./engines/state";
@@ -569,6 +570,7 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     briefingGesendet: profile.morningBriefingLastSentDate === todayIso,
     schonKorrigiert: profile.wakeState?.korrekturGesendet === true,
     alarmGesendet: await hatHeuteSchlafAlarm(userId, todayIso),
+    noch: state ? nochTraining({ datum: todayIso, plan: state.plan, aktivitaeten: state.rawActivities }) : null,
   };
   const korrektur = pruefeKorrektur(korrekturLage);
   out.korrekturGrund = korrektur.grund;
@@ -624,6 +626,7 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     const werte = nachreichText(
       heutigerWert ?? {},
       (state?.healthDays ?? []).filter((h) => h.date < todayIso).slice(0, 30),
+      korrekturLage.noch,
     );
     const key = `nacht-nachreichen-${todayIso}`;
     if (werte && (await claimNotification(userId, "nacht-nachreichen", key))) {

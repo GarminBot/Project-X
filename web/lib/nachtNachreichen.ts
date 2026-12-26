@@ -28,8 +28,11 @@ function norm(werte: (number | null | undefined)[]): number | null {
   return v.length >= 5 ? v.reduce((a, b) => a + b, 0) / v.length : null;
 }
 
-/** Die Nachricht: die Werte der Nacht, je mit seinem Schnitt, sonst nichts. null = es gibt nichts zu nennen. */
-export function nachreichText(heute: Nachtwerte, vortage: readonly Nachtwerte[]): string | null {
+/**
+ * Die Nachricht: die Werte der Nacht, je mit seinem Schnitt, sonst nichts. null = es gibt nichts zu nennen.
+ * `noch` aus lib/tagesStand.ts nochTraining: ist das Training des Tages gemacht, steht nichts mehr dazu.
+ */
+export function nachreichText(heute: Nachtwerte, vortage: readonly Nachtwerte[], noch: boolean | null = null): string | null {
   if (heute.sleepHours == null) return null;
   const teile: string[] = [];
   const mit = (text: string, n: number | null, stellen: number) => teile.push(n == null ? text : `${text} (dein Schnitt ${zahl(n, stellen)})`);
@@ -42,7 +45,7 @@ export function nachreichText(heute: Nachtwerte, vortage: readonly Nachtwerte[])
   }
   if (heute.hrv != null) mit(`HRV ${zahl(heute.hrv, 0)} ms`, norm(vortage.map((t) => t.hrv)), 0);
   const liste = teile.length > 1 ? `${teile.slice(0, -1).join(", ")} und ${teile[teile.length - 1]}` : teile[0];
-  return `Deine Nacht ist jetzt da: ${liste}. Dein Training für heute bleibt, wie es ist.`;
+  return `Deine Nacht ist jetzt da: ${liste}.${noch === false ? "" : " Dein Training für heute bleibt, wie es ist."}`;
 }
 
 /**
