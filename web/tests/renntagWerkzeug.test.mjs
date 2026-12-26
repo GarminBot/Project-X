@@ -12,7 +12,7 @@ const { executeWatchPushTool } = await import("../lib/watchPushTool.ts");
 const { istAblehnung } = await import("../lib/engines/speicherBehauptung.ts");
 const { buildAthleteContext } = await import("../lib/coach.ts");
 const { getAthleteProfile, getRaces } = await import("../lib/repo.ts");
-const { UHR_WAHLEN, rennStart, renntagZeile } = await import("../lib/renntag.ts");
+const { UHR_WAHLEN, rennStart, renntagUhr, renntagZeile } = await import("../lib/renntag.ts");
 const { lastDaysZurich, shiftIsoDate } = await import("../lib/time.ts");
 const { pushEligibleWorkoutsToWatch } = await import("../lib/garminWorkouts.ts");
 after(() => db.$client.end?.());
@@ -283,6 +283,21 @@ test("jede Sportart bekommt, was bei ihr geht", () => {
   assert.match(z("Engadin Skimarathon", "ski"), /Startzeit fehlt[^U]*$/, "im Langlauf gibt es nichts fuer die Uhr");
   assert.equal(z("Match gegen Aarau", "fussball"), "", "beim Match weiss es das Team");
   assert.match(z("Jungfrau-Marathon", "laufsport", { eckdaten: { distanzKm: 42.2, hmAuf: 1800, herkunft: "veranstalter" }, wettkampfDaten: { renntag: { startzeit: "08:30" } } }), /Start 08:30\. Für die Uhr: nichts\.|Start 08:30\./);
+});
+
+test("ohne eigenes Einlaufen, etwa im Marathon, bietet der Coach auch keines an", () => {
+  const athlet = { level: "amateur", sport: "laufsport" };
+  const marathon = (uhr) => ({ name: "Zürich Marathon", date: heute, sport: "laufsport", note: "Ziel 4:30/km", wettkampfDaten: { renntag: { startzeit: "08:30", ...(uhr ? { uhr } : {}) } } });
+  const sagt = (uhr, detail = null) => renntagZeile(marathon(uhr), detail, athlet).replace(/^.*?renntag\): /s, "");
+  assert.equal(sagt(null), "Start 08:30. Für die Uhr: nichts. Will er es anders: zielpace (nur das Rennen mit Zielpace).");
+  assert.equal(sagt("zielpace"), "Start 08:30. Für die Uhr: nur das Rennen mit Zielpace 4:25–4:35/km. Will er es anders: nichts.");
+  assert.equal(sagt("ganz"), sagt("zielpace"), "ohne Einlaufen ist beides dasselbe");
+  for (const uhr of ["zielpace", "ganz"]) assert.doesNotMatch(renntagUhr(marathon(uhr), { title: "Zürich Marathon", detail: "" }, athlet).plan.kurz, /einlauf/i, uhr);
+  // Steht im Plan doch eines, gibt es wieder alle vier.
+  assert.match(sagt(null, "10 Min locker einlaufen."), /^Start 08:30, Einlaufen ab 08:10 \(10 Min locker\)\. Für die Uhr: nur das Einlaufen, .*zielpace \(.*ganz \(.*nichts\.$/);
+  // Huegelig faellt auch die Zielpace weg: dann steht zur Uhr gar nichts da.
+  const berg = { name: "Jungfrau-Marathon", date: heute, sport: "laufsport", eckdaten: { distanzKm: 42.2, hmAuf: 1800, herkunft: "veranstalter" }, wettkampfDaten: { renntag: { startzeit: "08:30" } } };
+  assert.match(renntagZeile(berg, null, athlet), /renntag\): Start 08:30\.$/);
 });
 
 test("Startzeit aus der Notiz: nur, wo Start davor steht, und nie eine Pace", () => {

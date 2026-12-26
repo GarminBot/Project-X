@@ -107,7 +107,7 @@ test("aufwaermen: jede Sportart bekommt ihr eigenes, und nur Lauf und Rad kommen
   assert.equal(a("Einzelzeitfahren Uster", "radsport").uhr, "cycling");
   assert.ok(aufwaermDauer(a("Kriterium Wetzikon", "radsport")) >= 20 && aufwaermDauer(a("Kriterium Wetzikon", "radsport")) <= 30);
   assert.equal(a("Alpenbrevet", "radsport").minuten, 0);
-  assert.equal(a("Radmarathon Säntis", "radsport").uhr, null);
+  assert.equal(a("Radmarathon Säntis", "radsport").minuten, 0);
   assert.equal(aufwaermDauer(a("Cross-Country Buchs", "mtb")), 19);
   assert.equal(a("Black Forest Bike Marathon", "mtb").minuten, 0);
   assert.equal(aufwaermDauer(a("Sprint-Triathlon Zug", "triathlon")), 16);
@@ -297,6 +297,19 @@ test("Einlaufen: der Plantext geht vor die Regel, und ohne Text gilt die Regel",
   assert.equal(plan("Vorne nicht überziehen.").steps[1].iterations, 3);
   assert.equal(plan("Kurz einlaufen, 1 Steigerung.").steps.length, 3, "eine einzelne Steigerung ist kein Block");
   assert.deepEqual(renntagUhr(STAUSEE, { title: "x", detail: "Kein Einlaufen, direkt an den Start." }).auf, false);
+});
+
+test("wo die Regel kein Einlaufen vorsieht, kommt es auf die Uhr, sobald es im Plan steht", () => {
+  const uhr = (name, sport, detail) => renntagUhr(rennen(name, { sport }), { title: name, detail }, { level: "amateur", sport });
+  for (const [name, sport, detail, wort, min] of [
+    ["Zürich Marathon", "laufsport", "10 Min locker einlaufen.", "Einlaufen", 10],
+    ["Radmarathon Säntis", "radsport", "15 Min locker einfahren.", "Einfahren", 15],
+    ["Ironman Zürich", "triathlon", "5 Min locker einlaufen.", "Einlaufen", 5],
+  ]) {
+    assert.deepEqual([uhr(name, sport, detail).plan.titel, minuten(uhr(name, sport, detail).plan)], [`${wort}: ${name}`, min]);
+    assert.equal(uhr(name, sport, "").grund, `Vor diesem Rennen gibt es kein eigenes ${wort}, deshalb steht nichts auf der Uhr.`);
+  }
+  assert.equal(uhr("Engadin Skimarathon", "ski", "10 Min locker einlaufen.").auf, false, "auf Ski nie");
 });
 
 test("Zielpace: das Rennen ist ein offener Schritt mit Band, das Einlaufen steht nur im Text", () => {

@@ -28,6 +28,7 @@ import {
   renntagAthlet,
   renntagUhr,
   uhrWorte,
+  wahlHier,
   wahlWorte,
   type RenntagAthlet,
   type RenntagRennen,
@@ -150,7 +151,7 @@ export async function setzeRenntag(userId: string, id: string | undefined, einga
   if (wahl) {
     if (!UHR_WAHLEN.includes(wahl)) return `uhr kennt nur ${UHR_WAHLEN.join(", ")}. ${NICHTS}`;
     const moeglich = moeglicheWahl(r, athlet);
-    if (!moeglich.includes(wahl)) return `${warumNicht(r, wahl, athlet)} ${NICHTS} Möglich sind hier: ${moeglich.map((w) => wahlWorte(w, r, athlet)).join("; ")}.`;
+    if (!moeglich.includes(wahl)) return `${warumNicht(r, wahl, athlet)} ${NICHTS} Möglich sind hier: ${wahlHier(r, zeile?.detail, athlet).map((w) => wahlWorte(w, r, athlet)).join("; ")}.`;
     neu.uhr = wahl;
   }
   let zielHinweis = "";

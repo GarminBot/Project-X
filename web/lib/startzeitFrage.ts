@@ -56,11 +56,12 @@ export function startzeitBesprochen(verlauf: readonly Nachricht[], r: RenntagRen
 /** Die Frage. Mit Uhr und ohne eigene Wahl steht dabei, was es sonst noch gibt: sonst erfaehrt er es nie. */
 export function startzeitFrageText(r: RenntagRennen, athlet: RenntagAthlet, mitUhr: boolean): string {
   const wort = aufwaermWort(r, athlet);
+  const auf = einlaufMinuten(r, null, athlet) > 0;
   const [, monat, tag] = r.date.split("-");
   const frage =
     `Am ${weekdayShortZurich(r.date)}, ${tag}.${monat}. steht «${r.name}» an. Um wie viel Uhr startest du?` +
-    (einlaufMinuten(r, null, athlet) > 0 ? ` Dann sage ich dir, wann du mit dem ${wort} beginnst.` : "");
+    (auf ? ` Dann sage ich dir, wann du mit dem ${wort} beginnst.` : "");
   const wahl = mitUhr && !r.wettkampfDaten?.renntag?.uhr ? moeglicheWahl(r, athlet) : [];
-  const mehr = wahl.includes("zielpace") ? "auch das Rennen mit deiner Zielpace" : wahl.includes("ganz") ? "alle Läufe und Stationen als Liste" : null;
-  return mehr ? `${frage}\n\nFür deine Uhr ist nur das ${wort} vorgesehen. Willst du dort ${mehr}, sag es mir.` : frage;
+  const mehr = wahl.includes("zielpace") ? `${auf ? "auch " : ""}das Rennen mit deiner Zielpace` : wahl.includes("ganz") ? "alle Läufe und Stationen als Liste" : null;
+  return mehr ? `${frage}\n\nFür deine Uhr ist ${auf ? `nur das ${wort}` : "nichts"} vorgesehen. Willst du dort ${mehr}, sag es mir.` : frage;
 }

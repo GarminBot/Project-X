@@ -151,7 +151,7 @@ export type Aufwaermen = {
   steigerungen: number;
   /** So steht es im Plan. Leer, wenn wir dazu nichts sagen (beim Fussball macht es das Team). */
   satz: string;
-  /** Womit die Uhr es aufzeichnet. null: davon steht nichts auf der Uhr. */
+  /** Womit die Uhr es aufzeichnet, auch wo die Regel keines vorsieht: steht im Plan doch eines, kommt es dorthin. null: nie auf der Uhr. */
   uhr: "running" | "cycling" | null;
 };
 
@@ -196,29 +196,29 @@ export function aufwaermen(r: RenntagRennen, athlet: RenntagAthlet = {}): Aufwae
   const name = r.name.toLowerCase();
   const km = rennKm(r);
   const fertig = `Rund ${FERTIG_VOR_START_MIN} Min vor dem Start fertig sein.`;
-  const nichts = (satz: string): Aufwaermen => ({ art, minuten: 0, steigerungen: 0, satz, uhr: null });
+  const nichts = (satz: string, uhr: Aufwaermen["uhr"] = null): Aufwaermen => ({ art, minuten: 0, steigerungen: 0, satz, uhr });
   const mit = (minuten: number, steigerungen: number, satz: string, uhr: Aufwaermen["uhr"]): Aufwaermen => ({ art, minuten, steigerungen, satz: `${satz} ${fertig}`, uhr });
 
   switch (art) {
     case "lauf": {
       const laenge = /ultra|backyard/.test(name) ? Infinity : (km ?? 10);
       const [min, n] = LAUF.find((z) => laenge <= z.bisKm)!.je[level];
-      return min ? mit(min, n, laufSatz(min, n), "running") : nichts("Kein eigenes Einlaufen: die ersten 1–2 km ruhig anlaufen.");
+      return min ? mit(min, n, laufSatz(min, n), "running") : nichts("Kein eigenes Einlaufen: die ersten 1–2 km ruhig anlaufen.", "running");
     }
     case "rad": {
       const kurz = /zeitfahren|kriterium|criterium|\bcrit\b|\btt\b|bergrennen/.test(name);
       const lang = /marathon|gran\s?fondo|brevet|rundfahrt|cyclo-?sportive|etape/.test(name) || (km ?? 0) > 60;
-      if (lang && !kurz) return nichts("Kein eigenes Einfahren: die erste Viertelstunde ruhig fahren.");
+      if (lang && !kurz) return nichts("Kein eigenes Einfahren: die erste Viertelstunde ruhig fahren.", "cycling");
       const [min, n] = RAD_KURZ[level];
       return mit(min, n, radSatz(min, n), "cycling");
     }
     case "mtb": {
-      if (/marathon|epic|grand raid|transalp/.test(name) || (km ?? 0) > 40) return nichts("Kein eigenes Einfahren: die erste Viertelstunde ruhig fahren.");
+      if (/marathon|epic|grand raid|transalp/.test(name) || (km ?? 0) > 40) return nichts("Kein eigenes Einfahren: die erste Viertelstunde ruhig fahren.", "cycling");
       return mit(15, 3, radSatz(15, 3), "cycling");
     }
     case "triathlon": {
       const laenge = triathlonLaenge(r);
-      if (laenge === "lang") return nichts("Kein Einlaufen: Schultern und Hüften mobilisieren, das Schwimmen ruhig beginnen.");
+      if (laenge === "lang") return nichts("Kein Einlaufen: Schultern und Hüften mobilisieren, das Schwimmen ruhig beginnen.", "running");
       return laenge === "mittel" ? mit(10, 0, laufSatz(10, 0), "running") : mit(12, 3, laufSatz(12, 3), "running");
     }
     case "hyrox":
@@ -464,11 +464,12 @@ export function renntagUhr(rennen: RenntagRennen, zeile: Zeile, athlet: RenntagA
           : "An diesem Wettkampftag gehört kein Training auf die Uhr. Was du davor machst, steht im Text.",
     };
   }
+  const vorher = einlaufMinuten(r, zeile.detail, athlet) > 0 ? " Das Einlaufen machst du vorher ohne Programm." : "";
   if (wahl === "ganz" && auf.art === "hyrox") {
     const steps = hyroxStationen({ sex: athlet.sex, division: athlet.hyroxDivision }).flatMap((s, i): WatchStep[] => [teil(`Lauf ${i + 1} von 8`, "1 km", ": "), teil(s.name, s.menge)]);
     return {
       auf: true,
-      plan: { ...rahmen, sport: "running", renntag: wahl, titel: `Rennen: ${r.name}`, kurz: "Alle Läufe und Stationen als Liste. Starte beim Startschuss und drück nach jedem Teil einmal die Lap-Taste. Das Einlaufen machst du vorher ohne Programm.", steps },
+      plan: { ...rahmen, sport: "running", renntag: wahl, titel: `Rennen: ${r.name}`, kurz: "Das Programm enthält alle Läufe und Stationen. Starte es beim Startschuss und drück nach jedem Teil einmal die Lap-Taste." + vorher, steps },
     };
   }
   const einlaufen = auf.uhr ? einlaufSchritte(auf, einlaufenAusText(zeile.detail)) : [];
@@ -483,14 +484,14 @@ export function renntagUhr(rennen: RenntagRennen, zeile: Zeile, athlet: RenntagA
         renntag: wahl,
         titel: `Rennen: ${r.name}`,
         kurz: alles
-          ? `Alles in einem Programm: Nach dem Einlaufen wartet die Uhr, bis du beim Startschuss die Lap-Taste drückst. Dann läuft das Rennen mit ${paceText(pace)}, im Ziel stoppst du.`
-          : `Nur das Rennen, mit deiner Zielpace ${paceText(pace)}. Starte es beim Startschuss und stopp im Ziel. Das Einlaufen machst du vorher ohne Programm.`,
+          ? `Das Programm enthält Einlaufen und Rennen. Nach dem Einlaufen wartet die Uhr, bis du beim Startschuss die Lap-Taste drückst. Dann läuft das Rennen mit ${paceText(pace)}, im Ziel stoppst du.`
+          : `Das Programm ist nur das Rennen, mit deiner Zielpace ${paceText(pace)}. Starte es beim Startschuss und stopp im Ziel.${vorher}`,
         steps: [...(alles ? [...einlaufen, WARTEN] : []), rennSchritt(r, pace)],
       },
     };
   }
-  if (einlaufen.length === 0) return { auf: false, grund: "Vor diesem Rennen gibt es kein eigenes Einlaufen, deshalb steht nichts auf der Uhr." };
   const wort = auf.uhr === "cycling" ? "Einfahren" : "Einlaufen";
+  if (einlaufen.length === 0) return { auf: false, grund: `Vor diesem Rennen gibt es kein eigenes ${wort}, deshalb steht nichts auf der Uhr.` };
   return {
     auf: true,
     plan: {
@@ -499,7 +500,7 @@ export function renntagUhr(rennen: RenntagRennen, zeile: Zeile, athlet: RenntagA
       renntag: "einlaufen",
       titel: `${wort}: ${r.name}`,
       // Steht in der Beschreibung bei Garmin und auf der Karte, dort auch fuer Athleten ohne verbundene Uhr.
-      kurz: `Nur das ${wort}. Stopp es vor dem Start und starte das Rennen als eigene Aktivität.`,
+      kurz: `Das Programm ist nur das ${wort}. Stopp es vor dem Start und starte das Rennen als eigene Aktivität.`,
       steps: einlaufen,
     },
   };
@@ -567,13 +568,27 @@ export function wahlWorte(wahl: UhrWahl, r: RenntagRennen, athlet: RenntagAthlet
   }
 }
 
+/** Ohne eigenes Einlaufen (Marathon) bleibt von «einlaufen» nichts uebrig, und von «ganz» beim Laufen nur das Rennen. */
+function wirklich(wahl: UhrWahl, r: RenntagRennen, detail: string | null | undefined, athlet: RenntagAthlet): UhrWahl {
+  if (einlaufMinuten(r, detail, athlet) > 0) return wahl;
+  if (wahl === "einlaufen") return "nichts";
+  return wahl === "ganz" && rennArt(r, athlet.sport) === "lauf" ? "zielpace" : wahl;
+}
+
+/** Was er bei diesem Rennen waehlen kann, jedes nur einmal: beim Marathon gibt es kein Einlaufen zu waehlen. */
+export const wahlHier = (r: RenntagRennen, detail: string | null | undefined, athlet: RenntagAthlet = {}): UhrWahl[] => [
+  ...new Set(moeglicheWahl(r, athlet).map((w) => wirklich(w, r, detail, athlet))),
+];
+
 /** Was fuer diesen Renntag auf die Uhr gehoert. Ob es dort schon liegt, sagt die Planzeile. */
 export function uhrWorte(r: RenntagRennen, detail: string | null | undefined, athlet: RenntagAthlet = {}): string {
   const soll = renntagUhr(r, { title: r.name, detail }, athlet);
   if (!soll.auf) return "nichts";
   const pace = zielband(r, athlet);
-  if (soll.plan.renntag === "zielpace") return `nur das Rennen mit Zielpace ${paceText(pace!)}, das Einlaufen macht er vorher ohne Programm`;
-  if (soll.plan.renntag === "ganz") return pace && rennArt(r, athlet.sport) === "lauf" ? `Einlaufen und Rennen in einem Programm, mit Zielpace ${paceText(pace)}` : "alle Läufe und Stationen als Liste, damit zeichnet er das Rennen auf; das Einlaufen macht er vorher ohne Programm";
+  const wahl = wirklich(soll.plan.renntag ?? "einlaufen", r, detail, athlet);
+  const vorher = einlaufMinuten(r, detail, athlet) > 0 ? "; das Einlaufen macht er vorher ohne Programm" : "";
+  if (wahl === "zielpace") return `nur das Rennen mit Zielpace ${paceText(pace!)}${vorher}`;
+  if (wahl === "ganz") return pace && rennArt(r, athlet.sport) === "lauf" ? `Einlaufen und Rennen in einem Programm, mit Zielpace ${paceText(pace)}` : `alle Läufe und Stationen als Liste, damit zeichnet er das Rennen auf${vorher}`;
   return `nur das ${aufwaermWort(r, athlet)}, das Rennen startet er selbst als eigene Aktivität`;
 }
 
@@ -593,9 +608,9 @@ export function renntagZeile(r: RenntagRennen, detail: string | null | undefined
     ablaufWorte(r, detail, athlet),
     rennStart(r) || art === "fussball" ? null : "Die Startzeit fehlt. Nennt er sie, auch weiter oben im Verlauf, trag sie ein. Von dir aus musst du nicht danach fragen.",
   ];
-  const moeglich = moeglicheWahl(r, athlet);
+  const moeglich = wahlHier(r, detail, athlet);
   if (mitUhr && moeglich.length > 1) {
-    const jetzt = geltendeWahl(r, athlet);
+    const jetzt = wirklich(geltendeWahl(r, athlet), r, detail, athlet);
     teile.push(`Für die Uhr: ${uhrWorte(r, detail, athlet)}. Will er es anders: ${moeglich.filter((w) => w !== jetzt).map((w) => wahlWorte(w, r, athlet)).join(", ")}.`);
   }
   const text = teile.filter(Boolean).join(" ");

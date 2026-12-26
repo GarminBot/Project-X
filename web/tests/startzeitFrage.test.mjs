@@ -100,6 +100,10 @@ test("die Frage nennt Tag und Rennen, und was es fuer die Uhr sonst noch gibt", 
   assert.match(rad, /mit dem Einfahren beginnst\.$/);
   // Vor einem Marathon laeuft er nicht ein.
   assert.match(startzeitFrageText(am("2026-12-31", { name: "Zürich Marathon" }), { level: "beginner", sport: "laufsport" }, false), /startest du\?$/);
+  assert.match(
+    startzeitFrageText(am("2026-12-31", { name: "Zürich Marathon" }), LAEUFER, true),
+    /startest du\?\n\nFür deine Uhr ist nichts vorgesehen\. Willst du dort das Rennen mit deiner Zielpace, sag es mir\.$/,
+  );
 });
 
 // ── Im Planlauf ─────────────────────────────────────────────────────────────
