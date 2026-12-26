@@ -39,10 +39,12 @@ import { levelLabel, sportLabel, type Level, type Sport } from "../framework";
 import { renderRunden, renderZonenZeile, RUNDEN_AUF_ANFRAGE } from "../garminActivityDetail";
 import { ausGarminDaten, GARMIN, quelleDerEinheit, quellenDerEinheiten, quellenDerTage, vonGarminGemessen } from "../garminNennung";
 import { acwrTragfaehigAus } from "../injuryKriterien";
+import { hoehenText } from "../hoehenmeter";
 import { KOERPERKOMPOSITION_HINWEIS, koerperkompositionAusgeblendet } from "../koerperkomposition";
 import { wirksameTagesMahlzeiten } from "../mahlzeitenBilanz";
 import { istKoerperwert, messreihen, reihenZeile } from "../messreihen";
 import { selbstangaben, SKALEN_RICHTUNG } from "../morgenCheck";
+import { istPistentag } from "../pistentag";
 import { ladePlanSicht } from "../plan";
 import { planZeileText } from "../planRender";
 import {
@@ -206,7 +208,8 @@ export function einheitZeile(a: Einheit): string {
   if (tempo) teile.push(tempo);
   if (a.normalizedWatts) teile.push(`NP ${a.normalizedWatts} W`);
   else if (a.avgWatts) teile.push(`Ø ${a.avgWatts} W`);
-  if (a.elevationGainM != null && a.elevationGainM >= 50) teile.push(`${a.elevationGainM} Hm`);
+  const hoehe = hoehenText(a);
+  if (hoehe) teile.push(hoehe);
   if (a.rpe != null) teile.push(`RPE ${a.rpe}`);
   if (a.feeling) teile.push(`Empfinden: ${a.feeling}`);
   return `- ${a.date}${startzeit(a)}: ${a.title} [${a.type}] (${teile.join(", ") || "ohne Messwerte"}) · Quelle ${quelleDerEinheit(a)} [id ${a.id}]`;
@@ -240,7 +243,7 @@ export async function einheitDetailText(userId: string, args: Record<string, unk
   if (d?.trittfrequenz) mehr.push(`${frequenzName(a.type)} ${Math.round(d.trittfrequenz)}/min`);
   const kcal = a.calories ?? d?.kalorien;
   if (kcal) mehr.push(`${kcal} kcal`);
-  if (a.elevationGainM != null) mehr.push(`+${a.elevationGainM}/-${a.elevationLossM ?? "?"} Hm`);
+  if (a.elevationGainM != null) mehr.push(`+${a.elevationGainM}/-${a.elevationLossM ?? "?"} Hm${istPistentag(a) ? " (hinauf mit dem Lift)" : ""}`);
   if (d?.trainingseffektAerob != null) mehr.push(`Trainingseffekt aerob ${d.trainingseffektAerob}`);
   if (d?.trainingseffektAnaerob != null) mehr.push(`anaerob ${d.trainingseffektAnaerob}`);
   if (mehr.length) zeilen.push(`- Weitere Werte: ${mehr.join(", ")}`);

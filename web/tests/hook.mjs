@@ -21,10 +21,11 @@ const ERSATZ = {
   // jeden Aufruf in globalThis.__festbetraege ab — so pruefen die Tests, was
   // verbucht wuerde, ohne dass der Ersatz eine Datenbank braucht. Fuer die
   // Modellaufrufe ebenso, wenn ein Test globalThis.__nutzung als Liste bereitstellt.
+  // Den Kostenstand eines Kontos liefert globalThis.__kostenlage(userId), sonst null Dollar.
   "/lib/usage.ts":
     "export async function protokolliereNutzung(e){if(Array.isArray(globalThis.__nutzung))globalThis.__nutzung.push(e)}" +
     "export async function protokolliereFestbetrag(e){(globalThis.__festbetraege??=[]).push(e)}" +
-    "export async function leseKostenlage(){return {monatUsd:0,tagUsd:0,chatHeute:0}}" +
+    "export async function leseKostenlage(id){return globalThis.__kostenlage?globalThis.__kostenlage(id):{monatUsd:0,tagUsd:0,chatHeute:0}}" +
     "export async function leseGesamtkosten(){return 0}" +
     "export async function leseKontenUeberGrenze(){return []}",
   // garminConnect nutzt TypeScript-Parameter-Properties (DbTokenStorage), die

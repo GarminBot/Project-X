@@ -80,7 +80,8 @@ export function sportFamilie(...hinweise: (string | null | undefined)[]): SportF
   const gefunden = new Set<SportFamilie>();
   for (const h of hinweise) {
     if (!h) continue;
-    const kennung = h.trim().toLowerCase();
+    // «Inline Skating» als Sportart im Profil meint dasselbe wie die Kennung "inline_skating".
+    const kennung = h.trim().toLowerCase().replace(/[\s-]+/g, "_");
     if (Object.hasOwn(UHR_KENNUNG, kennung)) {
       const familie = UHR_KENNUNG[kennung];
       if (familie) gefunden.add(familie);
@@ -96,6 +97,44 @@ export function sportFamilie(...hinweise: (string | null | undefined)[]): SportF
   return [...gefunden][0];
 }
 
+/**
+ * Sportarten ohne eigene Familie, die ein Titel oder die Kennung der Uhr sicher nennt. Der Anlass (26.12.2026):
+ * ein Schwellenlauf galt als gemacht, weil an dem Tag gerudert wurde; «unbekannt» passte zu allem. Seit eine
+ * Zweitsportart ein freies Wort sein darf, steht so etwas jede Woche im Plan.
+ *
+ * Nur Worte, die nichts anderes heissen. Gehen, Wandern, Yoga, Mobility und Stretching fehlen mit Absicht: damit
+ * ersetzt oder ergaenzt man eine Einheit (Geh-Lauf-Wechsel, Stabi mit Mobility), und im Zweifel sperrt der Abgleich
+ * nichts. "stair climbing" ist der Treppensteiger, kein Klettern.
+ */
+const WEITERE: [string, RegExp][] = [
+  ["rudern", / (ruder\S*|rowing) /],
+  ["tennis", / (tennis\S*|tischtennis\S*) /],
+  ["padel", / (padel\S*|paddelball) /],
+  ["squash", / squash\S* /],
+  ["badminton", / badminton\S* /],
+  ["klettern", / (kletter\S*|boulder\S*|(indoor|rock) climbing) /],
+  ["hockey", / (\S*hockey\S*|floorball) /],
+  ["handball", / handball\S* /],
+  ["volleyball", / (volleyball\S*|beachvolley\S*) /],
+  ["basketball", / basketball\S* /],
+  ["golf", / golf\S* /],
+  ["paddeln", / (paddeln|kanu\S*|kajak\S*|kayaking|canoeing|sup|paddling|paddleboarding) /],
+];
+
+/**
+ * Die Sportart einer Einheit fuer den Abgleich geplant gegen gemacht: ihre Familie, sonst eine der weiteren.
+ * Beides zusammen («Rudern oder locker laufen») ist gemischt und passt zu allem; in einem Krafttitel ist
+ * «Rudern» eine Uebung.
+ */
+export function sportDerEinheit(...hinweise: (string | null | undefined)[]): string | null {
+  const familie = sportFamilie(...hinweise);
+  if (familie === "kraft" || familie === "sonst") return familie;
+  const text = hinweise.map((h) => ` ${tokens(h ?? "").join(" ")} `).join("");
+  const weitere = WEITERE.filter(([, re]) => re.test(text)).map(([name]) => name);
+  if (weitere.length === 0) return familie;
+  return familie || weitere.length > 1 ? "sonst" : weitere[0];
+}
+
 /** Uhr-Sportart (watchPlan.sport) in einen Hinweis-Text, den sportFamilie versteht. */
 export function watchSportHinweis(sport: string | null | undefined): string | null {
   if (!sport) return null;
@@ -106,7 +145,7 @@ export function watchSportHinweis(sport: string | null | undefined): string | nu
 }
 
 /** Passt eine Aktivitaet zu einer geplanten Einheit? Unbekannt oder gemischt passt immer. */
-export function passtZurEinheit(plan: SportFamilie | null, aktivitaet: SportFamilie | null): boolean {
+export function passtZurEinheit(plan: string | null, aktivitaet: string | null): boolean {
   if (!plan || !aktivitaet || plan === "sonst" || aktivitaet === "sonst") return true;
   return plan === aktivitaet;
 }

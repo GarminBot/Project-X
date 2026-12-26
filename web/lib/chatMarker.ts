@@ -220,6 +220,20 @@ function zerlege(roh: string, senden: boolean): Antwortchip[] {
 }
 
 /**
+ * Was nur er weiss: Jahrgang, Groesse, Gewicht. Auf die Frage danach bot der Coach drei solche Werte als
+ * Knopf an, alle erfunden (26.12.2026). Im Messenger schickt ein Tipp den Knopf sofort ab, und dann steht
+ * es als seine Angabe im Profil. Ein Ziel («5 kg abnehmen», «Kniebeuge 100 kg») und eine Auswahl unter
+ * [[antworten: …]] («70–72 kg | 72–74 kg») bleiben.
+ */
+const KOERPERANGABE =
+  /\bjahrgang\b|\bgeb(?:oren|urtsjahr|urtsdatum)\b|\b\d{2} ?jahre? alt\b|\b1\d{2} ?cm\b|\b1[.,]\d{2} ?m\b|^(?:ich wiege |(?:mein )?gewicht:? )?(?:ca\.? ?|etwa |rund |~ ?)?\d{2,3}(?:[.,]\d)? ?kg$/i;
+const vorschlaegeAus = (roh: string): Antwortchip[] => zerlege(roh, false).filter((c) => !KOERPERANGABE.test(c.text));
+
+/** «Für den Bedarf: [[vorschlaege: …]]»: faellt jeder Vorschlag weg, faellt dieser Anlauf mit weg. */
+const RE_ANLAUF = /(?:^|\n)[ \t]*(?:f(?:\u00fc|ue)r|zum beispiel|z\. ?b\.|beispiel|etwa)[^\n:?[\]]{0,22}:[ \t]*\n{0,2}\[\[\s*vorschl(?:ae|\u00e4|a\u0308|a)gen?\s*:([^\]]{0,300}?)\]\]/gi;
+const ohneLeerenAnlauf = (ganz: string, liste: string): string => (zerlege(liste, false).length > 0 && vorschlaegeAus(liste).length === 0 ? "" : ganz);
+
+/**
  * Trennt Marker vom Text. `imFluss` fuer teilweise empfangene Antworten
  * waehrend des Streamings — dann wird ein angefangener Marker mit abgeschnitten.
  */
@@ -230,7 +244,7 @@ export function leseMarker(inhalt: string, imFluss = false): MarkerErgebnis {
 
   const chips: Antwortchip[] = [];
   for (const m of inhalt.matchAll(RE_ANTWORTEN)) chips.push(...zerlege(m[1], true));
-  for (const m of inhalt.matchAll(RE_VORSCHLAEGE)) chips.push(...zerlege(m[1], false));
+  for (const m of inhalt.matchAll(RE_VORSCHLAEGE)) chips.push(...vorschlaegeAus(m[1]));
 
   const verbinden = RE_VERBINDEN.test(inhalt);
   RE_VERBINDEN.lastIndex = 0; // test() auf einem /g-Regex merkt sich die Position
@@ -285,6 +299,7 @@ export function leseMarker(inhalt: string, imFluss = false): MarkerErgebnis {
     .replace(RE_VIDEOSUCHE, "")
     .replace(RE_ABO, "")
     .replace(RE_ANTWORTEN, "")
+    .replace(RE_ANLAUF, ohneLeerenAnlauf)
     .replace(RE_VORSCHLAEGE, "")
     .replace(RE_VERBINDEN, "")
     .replace(RE_RPE, "")

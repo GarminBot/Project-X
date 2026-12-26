@@ -105,6 +105,31 @@ export function planUnterschied(vorher: readonly ProtokollZeile[], nachher: read
   return out.sort((x, y) => tag(x).localeCompare(tag(y)));
 }
 
+/**
+ * Aenderungen, mit denen der Athlet innert `stunden` herstellt, was vor einer anderen da stand (Messgroesse
+ * auf /admin/technik). Gleich heisst dasselbe wie im Protokoll, dazu Tag und Tagesabschnitt. Jede
+ * Aenderung wird hoechstens einmal zurueckgedreht. Rein.
+ */
+export function zurueckgedreht<T extends { userId: string; createdAt: Date; quelle: string; vorher: ProtokollInhalt | null; nachher: ProtokollInhalt | null }>(zeilen: readonly T[], stunden = 24): T[] {
+  const dasselbe = (a: ProtokollInhalt | null, b: ProtokollInhalt | null) => (a && b ? a.date === b.date && a.slot === b.slot && gleich(a, b) : a === b);
+  const nachZeit = [...zeilen].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  const erledigt = new Set<T>();
+  return nachZeit.filter((b, i) => {
+    if (b.quelle !== "athlet") return false;
+    const a = nachZeit.slice(0, i).findLast(
+      (x) =>
+        x.userId === b.userId &&
+        !erledigt.has(x) &&
+        x.createdAt < b.createdAt &&
+        b.createdAt.getTime() - x.createdAt.getTime() <= stunden * 3600_000 &&
+        dasselbe(x.vorher, b.nachher) &&
+        dasselbe(x.nachher, b.vorher),
+    );
+    if (a) erledigt.add(a).add(b);
+    return a !== undefined;
+  });
+}
+
 type Lauf = {
   userId: string;
   vorgang: Vorgang;

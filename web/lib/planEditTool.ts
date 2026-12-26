@@ -39,7 +39,8 @@ import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
 import { FRISCHER_STAND_KOPF, planZeileText } from "./planRender";
 import { listeAusEingabe } from "./werkzeugListe";
 import { ladeKrankheitsLage } from "./krankheitLaden";
-import { bausteinVerstoss, normalisiereBeschwerden, sperreAus, sperrVerstoss, type Sperre } from "./beschwerden";
+import { bausteinVerstoss, sperrVerstoss, type Sperre } from "./beschwerden";
+import { sperreFuer } from "./aufnahmeSperre";
 import { krankheitsVerstoss } from "./krankheitSperre";
 import { abmachungenImWeg, genanntText, quelleDerOperation, quelleDerVerschiebung, spieleDurch, TRAINER_FRAGE, wiederholungsEintraege, type PlanZeile } from "./planAenderung";
 import { trainerGeklaert } from "./planVorgabe";
@@ -100,9 +101,6 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
     "'set' NUR, wenn an dem Tag eine ANDERE Einheit stehen soll — es ueberschreibt alles " +
     "und braucht deshalb title und detail; bei 'set' watchEligible+watchSport mitgeben, sonst faellt die Einheit von der Uhr. " +
     "NUR WAS ER VERLANGT HAT: aendere die Einheit und die Felder, um die es ihm geht, sonst nichts. Braucht es wegen einer Regel eine Aenderung an einem ANDEREN Tag, nenn sie ihm und warte auf sein Ja. " +
-    "Steht am Ziel schon etwas, wird nichts still geloescht: das Ergebnis nennt dann die genauen Aufrufe. " +
-    "FESTE REGELN des Athleten (Wochenskelett) und bei Motocross 'keine Kraft am Fahrtag, auch nicht nach dem Fahren' prueft der Code: eine Einheit, die sie bricht, wird NICHT gesetzt. " +
-    "Der Code prueft jede Aenderung VOR dem Speichern an der ganzen Woche. Bricht sie eine Grenze, ist NICHTS gespeichert: nenn ihm den Konflikt mit den Werten aus dem Ergebnis und hoechstens zwei Varianten, und warte auf seine Wahl. " +
     "'mark' nur fuer vergangene Tage (erledigt/ausgefallen/teilweise mit Grund) — sonst zaehlt jede Bewegung an dem Tag als erledigt. Alles andere ist fuer die Vergangenheit gesperrt. " +
     "REGELN (Referenzdokument): harte Einheiten nie an aufeinanderfolgenden Tagen; nach einer harten Einheit 48h bis zur naechsten harten; " +
     "zwei Einheiten am selben Tag nur mit slot am/pm und mind. 6h Abstand, Prioritaets-Einheit zuerst, nie fuer Einsteiger; " +
@@ -399,7 +397,7 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
       sperreGeladen = true;
       [sperreStand, krankheitStand] = await Promise.all([
         getAthleteProfile(userId)
-          .then((p) => ({ sperre: sperreAus(normalisiereBeschwerden(p.beschwerden), heute), hauptsport: p.sport as string }))
+          .then((p) => ({ sperre: sperreFuer(p, heute), hauptsport: p.sport as string }))
           .catch(() => null),
         ladeKrankheitsLage(userId, heute).catch(() => null),
       ]);

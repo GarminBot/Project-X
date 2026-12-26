@@ -5,7 +5,7 @@
  * drei Urteile), darunter die Kapitel als Reiter (KapitelReiter.tsx, die
  * Liste in lib/analyseKapitel.ts) — Belastung (Trainingslast, Woche fuer
  * Woche), Intensitaet (Zeit in den Zonen, Schwellen und Zonen), Leistung
- * (Tempo, Oekonomie, Prognose, Watt), Erholung (HRV, Schlaf, Ruhepuls,
+ * (Dein Ziel, Tempo, Oekonomie, Prognose, Watt), Erholung (HRV, Schlaf, Ruhepuls,
  * Bereitschaft), Koerper und Ernaehrung, Deine Uhr, die Einheiten. Der
  * Zeitraum steht ueber den Reitern und gilt fuer alle.
  *
@@ -101,6 +101,8 @@ import { ladeEigenePrognose } from "@/lib/eigenePrognoseLaden";
 import { imSichtfenster, ladeSicht } from "@/lib/sichtgrenze";
 import { SichtHinweis } from "@/components/SichtHinweis";
 import { eigenePrognoseGrundlage } from "@/lib/eigenePrognose";
+import { mitSpannen, zielansicht, zielGrundlage } from "@/lib/zielAnsicht";
+import { ziellageVon } from "@/lib/ziellageLaden";
 import GarminNennung from "@/components/GarminNennung";
 import {
   EIGENE_ANGABEN,
@@ -540,12 +542,12 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   // Laeufen (lib/eigenePrognose.ts) und Garmins, wenn die Uhr eine liefert.
   // Umgeschaltet wird per Reiter (Entscheidung vom 23.09.2026; bis dahin
   // stand hier nur Garmin).
-  const zellenAus = (zeilen: typeof prognoseZeilen): Kennzahl[] =>
-    prognoseKennzahlen(zeilen, todayIso).map((k) => ({ label: k.label, wert: k.wert, notiz: k.notiz, ton: k.ton, leerGrund: "keine Prognose" }));
+  const zellenAus = (kennzahlen: ReturnType<typeof prognoseKennzahlen>): Kennzahl[] =>
+    kennzahlen.map((k) => ({ label: k.label, wert: k.wert, notiz: k.notiz, ton: k.ton, leerGrund: "keine Prognose" }));
   const prognose = bauePrognoseVerlauf(prognoseZeilen, todayIso);
-  const prognoseZellen = zellenAus(prognoseZeilen);
+  const prognoseZellen = zellenAus(prognoseKennzahlen(prognoseZeilen, todayIso));
   const eigeneVerlauf = bauePrognoseVerlauf(eigene.verlauf, todayIso);
-  const eigeneZellen = zellenAus(eigene.verlauf);
+  const eigeneZellen = zellenAus(mitSpannen(prognoseKennzahlen(eigene.verlauf, todayIso), eigene.lage));
   const eigeneGrundlage = eigene.lage.ok ? eigenePrognoseGrundlage(eigene.lage.prognose) : [];
   const prognoseGrund = prognose.hatWerte
     ? null
@@ -555,6 +557,12 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         // Damit "geprueft am" den Kalendertag des Athleten nennt, nicht den in UTC.
         zone: profile.timezone,
       });
+
+  // ── Dein Ziel (R-134) ────────────────────────────────────────────────────
+  // Aus den Daten dieser Seite, also bis zu ihrer Sichtgrenze; dieselbe Rechnung wie im Chat.
+  const ziellage = ziellageVon({ heute: todayIso, profil: profile, races, prognose: eigene.lage, einheiten: activities });
+  const zielkarten = zielansicht(ziellage);
+  const zielAus = zielGrundlage(ziellage);
 
   const nutritionTage = nutrition.days.map((d) => ({ date: d.date, ...d.totals, quellen: [...new Set(d.eintraege.map((e) => e.quelle))] }));
   const ziel = nutrition.todayTarget ?? (nutrition.baseTargets?.calories != null ? { calories: nutrition.baseTargets.calories, carbs: nutrition.baseTargets.carbs ?? 0, protein: nutrition.baseTargets.protein ?? 0, fat: nutrition.baseTargets.fat ?? 0 } : null);
@@ -592,6 +600,10 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     oekonomie: vereineQuellen(quellenDerEinheiten(mitTempoImFenster.filter((a) => a.avgHr != null)), quellenAusNamen([vo2Pruefhinweis ? GARMIN : null])),
     leistung: vereineQuellen(quellenDerEinheiten(nurSportart(imFenster, "ride").filter(mitWatt)), quellenAusNamen([garmin?.ftpWatts != null ? GARMIN : null, gewichtQuelle])),
     prognose: vereineQuellen(quellenDerEinheiten(activities.filter((a) => classifySport(a.type) === "run")), quellenAusNamen([prognose.hatWerte ? GARMIN : null])),
+    ziel: vereineQuellen(
+      zielAus.laeufe ? quellenDerEinheiten(activities.filter((a) => classifySport(a.type) === "run")) : KEINE_QUELLEN,
+      zielAus.ftp ? quellenAusNamen([schwellenHerkunft(profile.performanceSettings, "ftpWatts")?.replace(/^von /, "")]) : KEINE_QUELLEN,
+    ),
     nacht: quellenNacht,
     bereitschaft: vereineQuellen(quellenNacht, quellenAusNamen([hatUhrBereitschaft ? GARMIN : null])),
     // Der Bedarf steckt in den Balken, sobald es ein Ziel gibt (lib/nutritionStore.ts, tdeeFuerHeute).
@@ -887,10 +899,39 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     </Abschnitt>
   );
 
+  // Zuerst, wohin es geht (R-134): Ziel, Standort, naechste Stufe und der Renntag. Vor einem
+  // Wettkampf stattdessen die erwartete Zeit und die Einteilung (lib/zielAnsicht.ts).
+  const zielAbschnitt = (
+    <>
+      {zielkarten.karten.length > 0 || zielkarten.hinweis ? (
+        <Abschnitt id="ziel-titel" titel="Dein Ziel" info={ERKLAERUNG.zielleiter()} nennung={ausGarminDaten(quellenJe.ziel)}>
+          <div className="grid gap-7">
+            {zielkarten.karten.map((k, i) => (
+              <div key={k.titel ?? `ziel-${i}`}>
+                {k.titel ? <h3 className="mb-2.5 text-[14px] font-semibold text-ink">{k.titel}</h3> : null}
+                {k.zellen.length > 0 ? <Kennzahlen zellen={k.zellen} klein /> : null}
+                {k.saetze.length > 0 ? <p className={["max-w-[80ch] text-[13px] leading-relaxed text-muted", k.zellen.length > 0 ? "mt-3" : ""].join(" ")}>{k.saetze.join(" ")}</p> : null}
+              </div>
+            ))}
+            {zielkarten.hinweis ? (
+              <p className="rounded-[10px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">
+                {zielkarten.hinweis}{" "}
+                <Link href="/profil#rahmen" className="underline underline-offset-2">
+                  Ziel im Profil ändern
+                </Link>
+              </p>
+            ) : null}
+          </div>
+        </Abschnitt>
+      ) : null}
+    </>
+  );
+
   // Fuer wen Rad zuerst kommt, steht die Leistung auf dem Rad vor der
   // Laufprognose (5 km bis Marathon gibt es nur fuers Laufen).
   const leistungTeil = (
     <>
+      {zielAbschnitt}
       {tempoAbschnitt}
       {oekonomieAbschnitt}
       {radZuerst ? (

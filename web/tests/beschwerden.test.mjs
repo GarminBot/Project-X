@@ -84,6 +84,15 @@ test("Schmerz ueber 3 von 10 oder am Morgen danach schlechter: Pause", () => {
   assert.equal(ok(melde(null, { action: "report", ort: "Knie rechts", sportarten: ["lauf"], schmerzBelastung: 2, morgenDanach: "schlechter", alltagSchmerzfrei: true })).eintrag.stufe, "pause");
 });
 
+test("der Ort steht in seinen Worten im Plan, ohne den Vermerk des Modells, was noch fehlt", () => {
+  const ort = (roh) => ok(melde(null, { action: "report", ort: roh, sportarten: ["lauf"], stufe: "pause" })).eintrag.ort;
+  // Probe vom 26.12.2026: «Ersatz ohne Laufen — Knie aussen (Seite noch nicht genannt)» stand als Titel im Plan.
+  for (const roh of ["Knie aussen (Seite noch nicht genannt)", "Knie aussen (Seite unklar)", "Knie aussen (links/rechts offen)", "Knie aussen, Seite unbekannt", "Knie aussen – welche Seite noch offen", "Knie aussen (Seite?)"])
+    assert.equal(ort(roh), "Knie aussen", roh);
+  // Was er gesagt hat, bleibt stehen, auch in Klammern.
+  for (const roh of ["Knie (links)", "Knie, linke Seite", "Hüfte aussen (nicht die Leiste)", "linke Seite, Rippen", "Knie rechts, aussen", "Wade (seit dem Rennen, offene Blase)"]) assert.equal(ort(roh), roh);
+});
+
 test("bis 3 von 10 und der Alltag schmerzfrei: beobachten, nichts gesperrt", () => {
   const r = ok(melde(null, { action: "report", ort: "Achillessehne links", sportarten: ["lauf"], schmerzBelastung: 3, alltagSchmerzfrei: true, morgenDanach: "gleich" }));
   assert.equal(r.eintrag.stufe, "beobachten");
@@ -641,6 +650,13 @@ test("/plan sagt, warum auch die Radeinheiten locker sind, und Tests kommen erst
   assert.match(pause, /Solange schon das Gehen schmerzt, sind auch die anderen Einheiten locker\./);
   const ohneBeine = beschwerdenHinweise(ok(melde(null, { action: "report", ort: "rechte Schulter", sportarten: ["schwimmen"], alltagSchmerzfrei: false })).liste, HEUTE).join(" ");
   assert.doesNotMatch(ohneBeine, /anderen Einheiten locker/, "eine Schulter sperrt die anderen Sportarten nicht");
+  // Womit die Bremse endet UND wann das naechste Mal geprueft wird (Auftrag 22.12.2026, Abschnitt 9):
+  // derselbe Tag, an dem der Coach die Abklaerung von sich aus empfiehlt.
+  const grenze = shiftIsoDate("2026-11-12", ABKLAERUNG_NACH_TAGEN);
+  assert.ok(pause.includes(`sobald Gehen und Hüpfen wieder schmerzfrei sind. Ist es bis ${grenze.slice(8)}.${grenze.slice(5, 7)}. nicht besser, lass die Stelle von einer Fachperson ansehen.`), pause);
+  const danach = beschwerdenHinweise(PAUSE().liste, grenze).join(" ");
+  assert.match(danach, /Das dauert jetzt über zwei Wochen: Lass die Stelle von einer Fachperson ansehen\./);
+  assert.doesNotMatch(danach, /Ist es bis/, "kein Tag, der schon vorbei ist");
   // Pruefer 16.11.2026: «harte Einheiten und Tests frühestens ab» nannte fuer Tests einen
   // Tag, den die Sperre nicht einhaelt (Abschluss fruehestens dann, Test eine Woche spaeter).
   const locker = ok(melde(PAUSE().liste, { action: "update", alltagSchmerzfrei: true, belastungstestSchmerzfrei: true }, HEUTE));

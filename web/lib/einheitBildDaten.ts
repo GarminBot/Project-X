@@ -14,6 +14,8 @@ import { formatTempo } from "./analyticsShaping";
 import type { EinheitBildDaten, Kennzahl, Runde } from "./einheitBild";
 import type { Kurve } from "./einheitVerlauf";
 import { alsZeile } from "./garminNennung";
+import { hoehenmeterAb } from "./hoehenmeter";
+import { istPistentag } from "./pistentag";
 import type { Route } from "./route";
 import { datumKurz, formatWert } from "./svgChart";
 import { classifySport } from "./trainingLoad";
@@ -32,6 +34,7 @@ export type BildEinheit = {
   avgPaceMinPerKm: number | null;
   avgWatts?: number | null;
   elevationGainM?: number | null;
+  elevationLossM?: number | null;
   calories?: number | null;
   source: string;
   externalId?: string | null;
@@ -54,6 +57,8 @@ const WEITERE: readonly [RegExp, string][] = [
   [/hiking/, "Wandern"],
   [/walking/, "Gehen"],
   [/soccer/, "Fussball"],
+  // Nicht "stair_climbing": das ist der Treppensteiger.
+  [/(?:indoor|rock)_climbing/, "Klettern"],
   [/mobility/, "Mobility"],
   [/yoga/, "Yoga"],
   [/ski/, "Ski"],
@@ -163,11 +168,18 @@ function rundenZeilen(e: BildEinheit, runden: GarminActivityDetail["runden"]): {
  * Die Ø-Angabe rechts ueber einer Kurve — aus der Zeile, nicht aus der Kurve.
  * Das Mittel der Kurve waere eine zweite Zahl fuer dieselbe Sache.
  */
-function mittelText(k: Kurve, e: BildEinheit, tempo: Kennzahl | null): string | null {
+function mittelText(k: Kurve, e: BildEinheit, tempo: Kennzahl | null, hoehe: Kennzahl | null): string | null {
   if (k.art === "pace" || k.art === "tempo") return tempo ? `Ø ${tempo.wert}${tempo.einheit === "km/h" ? " km/h" : tempo.einheit}` : null;
   if (k.art === "puls") return e.avgHr ? `Ø ${e.avgHr} bpm` : null;
   if (k.art === "leistung") return e.avgWatts ? `Ø ${e.avgWatts} W` : null;
-  return e.elevationGainM && e.elevationGainM > 0 ? `+${e.elevationGainM} m` : null;
+  return hoehe ? `${hoehe.label === "Abfahrt" ? "−" : "+"}${hoehe.wert} m` : null;
+}
+
+/** Der Aufstieg; nach einem Tag auf der Piste die Abfahrt, denn hinauf fuehrt der Lift (lib/pistentag.ts). */
+function hoehenKennzahl(e: BildEinheit, detail: GarminActivityDetail | null): Kennzahl | null {
+  const piste = istPistentag(e);
+  const m = piste ? hoehenmeterAb({ elevationLossM: e.elevationLossM, garminDetail: detail }) : e.elevationGainM;
+  return m && m > 0 ? { label: piste ? "Abfahrt" : "Aufstieg", wert: String(m), einheit: "m" } : null;
 }
 
 export function bildDaten(p: {
@@ -199,9 +211,10 @@ export function bildDaten(p: {
       ? [distanz(e), zeit, ...(tempo ? [tempo] : [])]
       : [zeit, ...[puls, belastung, kalorien].filter((k): k is Kennzahl => k != null)].slice(0, 3);
 
+  const hoehe = hoehenKennzahl(e, p.detail);
   const weitere: (Kennzahl | null)[] = [
     puls,
-    e.distanceKm > 0 && e.elevationGainM && e.elevationGainM > 0 ? { label: "Aufstieg", wert: String(e.elevationGainM), einheit: "m" } : null,
+    e.distanceKm > 0 ? hoehe : null,
     belastung,
     e.avgWatts ? { label: "Ø Leistung", wert: String(e.avgWatts), einheit: "W" } : null,
     kalorien,
@@ -220,7 +233,7 @@ export function bildDaten(p: {
     hauptzahlen: haupt,
     kennzahlen,
     route: p.route,
-    kurven: p.kurven.map((k) => ({ ...k, mittel: mittelText(k, e, tempo) })),
+    kurven: p.kurven.map((k) => ({ ...k, mittel: mittelText(k, e, tempo, hoehe) })),
     dauerSek: achseSek,
     runden: runden.zeilen.length >= 2 ? runden.zeilen : [],
     rundenGesamt: runden.gesamt,

@@ -47,6 +47,7 @@ import { krankheitAus, krankheitsTage, type KrankheitsLage } from "./krankheit";
 import type { KrankheitsTag } from "./krankheitLaden";
 import { beschwerdenBlock, normalisiereBeschwerden, plyoSperre, sperrtEinheiten, testSperreAmTag, testSperreDerHauptsportart } from "./beschwerden";
 import { testSperreAusRegel } from "./festeRegeln";
+import { FORM_OFFEN, ohneFormUrteil } from "./kalibrierung";
 import { ausnahmenFuerWaechter, keineHarteVereinbart, letzterLeistungstest, QUALITAETS_WAECHTER_FENSTER, qualitaetsWaechterAus } from "./qualitaetsWaechter";
 import { renderZyklusMarker, type ZyklusMarker } from "./zyklusMarker";
 import { renderSchlafDetail } from "./garminSleep";
@@ -64,6 +65,7 @@ import { koerperkompositionAusgeblendet, type KoerperkompositionLage } from "./k
 import { renderSaison, saisonLage } from "./saison";
 import { RHR_ESTIMATED, RHR_POLAR_NIGHTLY } from "./restingHrMethod";
 import { gespraechsGedaechtnis, passendesGedaechtnis } from "./engines/gedaechtnisGespraech";
+import { vomAthleten } from "./engines/gedaechtnisStruktur";
 import { messreihenBlock, messreihenZurFrage, type Messwert } from "./messreihen";
 import { planungsGedaechtnis } from "./engines/memory";
 import type { PlanDay } from "./planner";
@@ -93,7 +95,9 @@ import { protokollDerSchwelle, sichtbareSchwellen, TEST_PROTOKOLLE } from "./thr
 import { schwellenWiderspruchBlock, schwellenWidersprueche } from "./schwellenWiderspruch";
 import { zielbaenderAus, zielbaenderBlock } from "./zielBaender";
 import { kadenzLage, ohneZielwerteFuer } from "./messbar";
-import { ersterReizBlock, ersterReizZuHart, offeneSchwellenBlock, schwellenReizeAus } from "./schwellenPruefung";
+import { aufnahmeBlock, ohneSpruenge } from "./aufnahme";
+import { aufnahmeLage } from "./aufnahmeLage";
+import { ersterReizBlock, ersterReizZuHart, offeneSchwellenBlock, schwellenReizeAus, ungeklaerteSchwellen } from "./schwellenPruefung";
 import { rpeImKontext, wirksamesRpe, type RpeEinheit } from "./rpePruefung";
 import { istPflichttermin, PFLICHTTERMIN_REGEL } from "./pflichttermin";
 import { faelligeZustandstexte, renderZustandstexte, testHeuteAnkuendigen } from "./zustandstexte";
@@ -125,7 +129,7 @@ import {
   type GateWirkung,
   type Zyklusphase,
 } from "./gating";
-import { hoehenmeterAuf, hoehenmeterLage, renderHoehenmeter } from "./hoehenmeter";
+import { hoehenmeterLage, hoehenText, renderHoehenmeter } from "./hoehenmeter";
 import { gelaendeFuerFuss, gelaendeLageFuer, gelaendeRelevant, renderDistanzSpitze, renderGelaende } from "./gelaendeRegeln";
 import { anforderungsRennen, renderStreckenanforderung, streckenAnforderung } from "./streckenAnforderung";
 import { CALENDAR_PROVIDERS, istVorlaeufigerSchlaf } from "./repo";
@@ -170,10 +174,13 @@ import { schwellenFormat, schwellenFormatText } from "./schwellenFormat";
 import { sessionVariantenBlock } from "./sessionVarianten";
 import { familienBlock } from "./einheitenFamilien";
 import { hauptsportZielBlock, hauptsportZielLage } from "./hauptsportZiel";
+import { profilBlock } from "./sportProfil";
 import { steuergroessenZeile } from "./steuergroessen";
 import { erholtLangsam, erholungZeile } from "./erholungsfaehigkeit";
 import { verfuegbarkeitZeile } from "./verfuegbarkeit";
-import { fortschrittspfadAus, fortschrittspfadBlock, wettkampfZiel, wettkampftempoZeile } from "./fortschrittspfad";
+import { rennstrecke, rennzielSek } from "./zielleiter";
+import { ziellageAus, ziellageBloecke } from "./ziellage";
+import { gewichtszielAus, gewichtszielText, type Gewichtsziel } from "./gewichtsziel";
 import { fokusZeile, limiterGespraechBlock, limiterGespraechFaellig, limiterHypothese, vereinbarterFokus } from "./limiter";
 import { radBestwerteZeile, type RadBestwerte } from "./leistungskurve";
 import { arztBlock } from "./dokumentWerte";
@@ -692,8 +699,8 @@ function aktivitaetsZeile(a: Activity, settings: PerformanceSettings | null | un
   // Ab 50 Hm — dieselbe Schwelle wie im Urteil der Uhr. Darunter ist es eine
   // flache Einheit, und die Zahl waere nur Rauschen in jeder Zeile. Ohne sie
   // sah der Coach bei "12 km, 7:40/km" nicht, dass es ein Berglauf war.
-  const hm = hoehenmeterAuf(a);
-  if (hm != null && hm >= 50) teile.push(`${hm} Hm`);
+  const hoehe = hoehenText(a);
+  if (hoehe) teile.push(hoehe);
   if (mitQuelle) teile.push(`Quelle: ${a.source}`);
   // Der Wochentag steht dabei (R-153): am 22.12.2026 schrieb der Coach "93 Min Longrun am Sonntag" und
   // meinte die Einheit vom Sonntag davor. Aus einem Datum allein muss das Modell den Tag ausrechnen.
@@ -728,6 +735,7 @@ function compactActivities(
   namen?: Record<Disziplin, string>,
   /** Der Tag des Athleten in seiner Zone: danach endet die gezaehlte Serie. */
   heute = todayIsoZurich(),
+  ohneForm = false,
 ): string {
   if (activities.length === 0) return "Noch keine Trainings erfasst — Uhr oder Trainings-App verbinden oder manuell eintragen.";
   // Bei voller Tiefe nicht "die letzten N", sondern "die letzten N TAGE": eine
@@ -748,7 +756,7 @@ function compactActivities(
   const weekly = kalenderwochenSummenText(activities, todayIsoZurich(), tiefe === "voll" ? VOLL_WOCHEN : 3, reihenfolge, namen);
 
   const serie = trainingsserieZeile(activities, heute);
-  return `${detail}${zonenZeile(activities, settings, hauptSport)}${serie ? `\n${serie}` : ""}\n(Wochen Mo–So: ${weekly || "keine Daten"}; ${activities.length} erfasst)`;
+  return `${detail}${zonenZeile(activities, settings, hauptSport, ohneForm)}${serie ? `\n${serie}` : ""}\n(Wochen Mo–So: ${weekly || "keine Daten"}; ${activities.length} erfasst)`;
 }
 
 /**
@@ -837,13 +845,13 @@ export function kalenderwochenSummenText(
  *
  * Exportiert fuer tests/einheitWerte.test.mjs.
  */
-export function zonenZeile(activities: Activity[], settings?: PerformanceSettings | null, hauptSport?: "run" | "ride"): string {
+export function zonenZeile(activities: Activity[], settings?: PerformanceSettings | null, hauptSport?: "run" | "ride", ohneForm = false): string {
   const treffer = activities.find((a) => a.garminDetail?.zonenMinuten?.length);
   const zeile = treffer ? renderZonenZeile(treffer.garminDetail, treffer.title, treffer.date) : "";
   // Garmins eigenes Urteil zur neuesten Einheit mit Detail — auch dann, wenn
   // keine Zonen vorliegen (Trainingseffekt gibt es auch ohne Zonenverteilung).
   const mitDetail = activities.find((a) => hatAufzeichnung(a.garminDetail));
-  const urteil = mitDetail ? renderEinheitUrteil(mitDetail.garminDetail) : "";
+  const urteil = mitDetail ? renderEinheitUrteil(mitDetail.garminDetail, mitDetail) : "";
   const kurz = mitDetail ? werteKurz(mitDetail) : "";
   const werte = kurz
     ? `- Weitere Messwerte, Ø der ganzen Einheit (${mitDetail?.date}${mitDetail?.title ? `, ${mitDetail.title}` : ""}): ${kurz}${brauchtOhneSoll(mitDetail?.garminDetail) ? " — ausser der Frequenz ohne Soll, nur mit eigenen Einheiten vergleichbar" : ""}`
@@ -889,9 +897,11 @@ export function zonenZeile(activities: Activity[], settings?: PerformanceSetting
   // R-80), sonst bildet er die Trainingsarten oder das Gelaende ab.
   const efEintraege = efReihe(activities, settings ?? null);
   const efLage = efTrend(efEintraege, hauptSport);
-  const trend = renderEfTrend(efLage) || renderEfOhneTrend(efLage, efEintraege);
+  // Die ersten vierzehn Tage kein Urteil ueber die Oekonomie (lib/kalibrierung.ts): weder Trend noch Drift.
+  const trend = ohneForm ? "" : renderEfTrend(efLage) || renderEfOhneTrend(efLage, efEintraege);
+  const hinweise = (ausfuehrung?.hinweise ?? []).filter((h) => !ohneForm || !/drift|effizienz|entkopp/i.test(h));
 
-  const zeilen = [zeile, urteil, werte, rundenZeile, ...(ausfuehrung?.hinweise ?? []), pulsHinweis, trend].filter(Boolean);
+  const zeilen = [zeile, urteil, werte, rundenZeile, ...hinweise, pulsHinweis, trend].filter(Boolean);
   return zeilen.length ? `\n${zeilen.join("\n")}` : "";
 }
 
@@ -1020,7 +1030,7 @@ function heuteLautGeraet(heute: string, healthDays: HealthMetric[] | null | unde
  * Gewicht aendert sich langsam — deshalb der letzte bekannte Wert mit Datum,
  * nicht nur der von heute (heute liegt meist keiner vor).
  */
-function gewichtsZeile(healthDays: HealthMetric[], ausgeblendet = false): string {
+function gewichtsZeile(healthDays: HealthMetric[], ausgeblendet = false, ziel: Gewichtsziel | null = null): string {
   const treffer = healthDays.find((h) => h.weightKg != null);
   if (!treffer) return "";
   // RF-12: die Zahl bleibt in der Bedarfsrechnung, aber nicht im Text — sonst
@@ -1035,7 +1045,8 @@ function gewichtsZeile(healthDays: HealthMetric[], ausgeblendet = false): string
   // Health). Faellt mit dem Gewicht unter RF-12 — der Zweig oben greift zuerst.
   const fett = healthDays.find((h) => h.bodyFatPct != null);
   const fettText = fett?.bodyFatPct != null ? `, Koerperfett ${fett.bodyFatPct} %${fett.date !== treffer.date ? ` (Stand ${fett.date})` : ""}` : "";
-  return `\nGewicht ${treffer.weightKg} kg${zusatz.length > 0 ? ` (${zusatz.join(", ")})` : ""}${fettText}`;
+  // Wohin es soll, steht daneben: eine Abnahme ist bei «will zunehmen» keine gute Nachricht (R-133 d).
+  return `\nGewicht ${treffer.weightKg} kg${zusatz.length > 0 ? ` (${zusatz.join(", ")})` : ""}${fettText}${ziel ? `; er ${gewichtszielText(ziel)}` : ""}`;
 }
 
 /**
@@ -1156,7 +1167,14 @@ export function frischeHinweis(neuesterTag: string | undefined, heute: string | 
   );
 }
 
-function compactHealth(healthDays: HealthMetric[], tiefe: Kontexttiefe = "knapp", koerperAus = false, heuteAus: string | null = null, heute = todayIsoZurich()): string {
+function compactHealth(
+  healthDays: HealthMetric[],
+  tiefe: Kontexttiefe = "knapp",
+  koerperAus = false,
+  heuteAus: string | null = null,
+  heute = todayIsoZurich(),
+  gewichtsziel: Gewichtsziel | null = null,
+): string {
   if (healthDays.length === 0) return "Noch keine Gesundheitsdaten — dafuer eine Uhr oder ein Armband verbinden.";
   const recent = healthDays.slice(0, tiefe === "voll" ? VOLL_GESUNDHEIT_TAGE : 3);
   const detail = recent.map((h) => `- ${weekdayShortZurich(h.date)} ${h.date}: ${messwerte(h)}` + schlafZeile(h) + tagesZusatz(h, heuteAus)).join("\n");
@@ -1181,7 +1199,7 @@ function compactHealth(healthDays: HealthMetric[], tiefe: Kontexttiefe = "knapp"
   const schnittZeile = schnitte.length > 0 ? `\n(Schnitt: ${schnitte.join(", ")})` : "";
   // "Drei Naechte in Folge unter deiner Norm": gezaehlt, nicht vom Modell abgelesen (R-153).
   const folge = naechteInFolgeZeile(healthDays, heute);
-  return `${detail}${schnittZeile}${folge ? `\n${folge}` : ""}${gewichtsZeile(healthDays, koerperAus)}${vo2maxZeile(healthDays)}`;
+  return `${detail}${schnittZeile}${folge ? `\n${folge}` : ""}${gewichtsZeile(healthDays, koerperAus, gewichtsziel)}${vo2maxZeile(healthDays)}`;
 }
 
 // Der Chat sah bisher NUR den Tagesbedarf (`day`) — und den ohne jede
@@ -2312,6 +2330,8 @@ export function buildAthleteContext(params: {
   // es zurueck: eine Bereinigung beim Laden waere damit eine stille Loeschung.
   // Siehe sichtbareSchwellen in lib/thresholds.ts.
   const schwellen = sichtbareSchwellen(profile.performanceSettings);
+  // Wo es keine Watt oder kein Tempo als Vorgabe gibt, und warum (lib/messbar.ts): EINE Rechnung fuer Zielbaender und Wettkampftempo.
+  const ohneWerte = ohneZielwerteFuer(schwellen, einheiten, todayIsoZurich(), profile);
   // Woran die Einheiten von gestern und heute gemessen werden: dieselbe Rechnung wie in der Nachricht
   // nach dem Training (lib/auswertung.ts). Der Plan beginnt heute, gestern kommt aus dem Soll-Ist.
   const massstabZeilen = compact
@@ -2344,6 +2364,7 @@ export function buildAthleteContext(params: {
     koerperkompositionGeklaertAm: profile.koerperkompositionGeklaertAm ?? null,
   });
   const messreihenText = messreihenBlock(params.messwerte ?? [], { heute: todayIsoZurich(), koerperAus });
+  const gewichtsziel = gewichtszielAus({ goal: profile.goal, eintraege: vomAthleten(memory), gewichtKg: healthDays.find((h) => h.weightKg != null)?.weightKg ?? null });
 
   // ── §1 UND §6: NUR BEI DER PLANUNG ───────────────────────────────────────
   //
@@ -2372,6 +2393,7 @@ export function buildAthleteContext(params: {
             schwellen?.thresholdPaceMinPerKm ||
             schwellen?.strydCpWatts,
         ),
+        zonenOhneZahl: Boolean(hauptSportBucket(profile.sport, profile.secondarySports) === "ride" ? ohneWerte.rad : ohneWerte.lauf),
         hatPowermeter: Boolean(schwellen?.ftpWatts),
         einheitenLetzte8Wochen: realitaet?.einheiten ?? 0,
         hatSkelett: (profile.trainingSkeleton?.eintraege?.length ?? 0) > 0,
@@ -2430,6 +2452,7 @@ export function buildAthleteContext(params: {
         reihenfolge,
         disziplinNamen(profile.sport, profile.secondarySports),
         nachtTag,
+        ohneFormUrteil(profile, todayIsoZurich()),
       )
     : einheiten.length > 0
       ? einheiten.map((a) => aktivitaetsZeile(a, schwellen, true)).join("\n")
@@ -2453,12 +2476,12 @@ export function buildAthleteContext(params: {
     frische +
     nachtZeile(nachtStand, gesundheitsTage.find((h) => h.date === heuteIso)?.tagesDetail?.nachtMeldung ?? null) +
     (compact
-      ? compactHealth(healthDays, tiefe, koerperAus, heuteAus, heuteIso)
+      ? compactHealth(healthDays, tiefe, koerperAus, heuteAus, heuteIso, gewichtsziel)
       : healthDays.length > 0
         ? healthDays
             .slice(0, HEALTH_RENDER_DAYS)
             .map((h) => `- ${weekdayShortZurich(h.date)} ${h.date}: ${messwerte(h)}` + schlafZeile(h) + tagesZusatz(h, heuteAus))
-            .join("\n") + gewichtsZeile(healthDays, koerperAus) + vo2maxZeile(healthDays)
+            .join("\n") + gewichtsZeile(healthDays, koerperAus, gewichtsziel) + vo2maxZeile(healthDays)
         : "Noch keine Gesundheitsdaten — dafuer eine Uhr oder ein Armband verbinden.");
 
   // Im Chat: die nächsten zwei Tage mit voller Ausführung, der Rest der Woche
@@ -2850,6 +2873,8 @@ export function buildAthleteContext(params: {
   // Gemeldeter Schmerz, Verletzung, Warnzeichen (lib/beschwerden.ts) — der Stand, dem
   // der Plan folgt. Leer, wenn nichts offen ist.
   const beschwerdenText = beschwerdenBlock(profile.beschwerden, today);
+  // Was einem neuen Konto noch fehlt und was solange gilt (lib/aufnahme.ts). Leer fuer alle anderen.
+  const aufnahmeText = aufnahmeBlock(profile, aufnahmeLage(profile, { einheiten, races, heute: today }));
   // ── FUNDAMENTPHASE (lib/fundament.ts, R-86) ──────────────────────────────
   //
   // Der Zustand mit Anfang, Kriterien und Ende — gerechnet, nie aus dem Gedaechtnis.
@@ -3148,9 +3173,13 @@ export function buildAthleteContext(params: {
       const hm = kurs.hatHoehen ? `, ${kurs.hmAuf} Hm auf` : " (ohne Hoehendaten)";
       return `## Streckenprofil ${streckenRennen.name}\n${(kurs.distanzM / 1000).toFixed(1)} km${hm}. Details plane ich ab ${STRECKE_DETAIL_TAGE} Tagen vor dem Termin — frag danach, wenn es frueher gebraucht wird.\n`;
     }
+    // Beim Laufen kennt lib/zielleiter.ts Strecke und Zielzeit: «Ziel 35:00» ueber 10 km sind 35
+    // Minuten, und aus «4:00/km» wird eine Zeit. Der alte Leser machte daraus 35 Stunden.
+    const laufstrecke = rennstrecke({ ...streckenRennen, sport: streckenRennen.sport ?? profile.sport });
+    const zielSek = laufstrecke ? rennzielSek({ ...streckenRennen, sport: streckenRennen.sport ?? profile.sport }, laufstrecke, profile.goal) : null;
     const plan = baueWettkampfplan(kurs, {
       sport: streckenRennen.sport ?? profile.sport,
-      zielzeitMin: zielzeitAusNotiz(streckenRennen.note),
+      zielzeitMin: laufstrecke ? (zielSek != null ? zielSek / 60 : null) : zielzeitAusNotiz(streckenRennen.note),
     });
     return `${renderWettkampfplan(streckenRennen.name, streckenRennen.date, plan, kurs)}\n`;
   })();
@@ -3255,7 +3284,9 @@ export function buildAthleteContext(params: {
   // sich bei funktionierendem Training verbessern sollte, und er liegt
   // zwischen den formalen Tests vor.
   const efEintraege = efReihe(einheiten, schwellen);
-  const oekonomie = efTrend(efEintraege, hauptSportBucket(profile.sport, profile.secondarySports));
+  // In den ersten vierzehn Tagen gibt es keinen Trend, an dem etwas haengen darf (lib/kalibrierung.ts).
+  const ohneForm = ohneFormUrteil(profile, today);
+  const oekonomie = ohneForm ? null : efTrend(efEintraege, hauptSportBucket(profile.sport, profile.secondarySports));
   const bewertet = (adherence ?? []).filter((a) => a.outcome !== "ruhetag");
   const erledigt = bewertet.filter((a) => a.outcome === "gemacht" || a.outcome === "erledigt").length;
 
@@ -3571,7 +3602,7 @@ export function buildAthleteContext(params: {
         .filter((v): v is number => typeof v === "number"),
       // Cardio: die Oekonomie der Support-Einheiten (5.7), aus derselben Reihe wie der Trend. Vorher
       // standen hier Laufen und Rad gemischt, das Tempo je Herzschlag ist dort nicht vergleichbar.
-      cardio: efVergleichsreihe(efEintraege).slice(-12).map((e) => e.efficiencyFactor as number),
+      cardio: ohneForm ? [] : efVergleichsreihe(efEintraege).slice(-12).map((e) => e.efficiencyFactor as number),
       // Kraft: Athletikeinheiten je Woche (8). Selbst gezaehlt statt ueber
       // wochenSummen — die kennt nur Minuten und Einheiten insgesamt, und
       // 'mehr Stunden' ist bei Athletik nicht 'mehr Kraft'.
@@ -3647,6 +3678,8 @@ export function buildAthleteContext(params: {
     return trend ? `## Arm-Pump-Protokoll (R-82)\nWirkung: ${trend.text}` : "";
   })();
 
+  // Sportarten ohne eigene Texte im Code (Rudern als Zweitsportart): ihre Zeilen kommen aus dem Profil.
+  const profilText = profilBlock([profile.sport, ...(profile.secondarySports ?? [])], profile.level);
   const mehrsportBlock = (() => {
     const disziplinen = disziplinenVon(profile.sport, profile.secondarySports);
     const mehrsport = istMehrsport(profile.sport, profile.secondarySports);
@@ -3893,7 +3926,7 @@ ${
       // "TSB von -14 auf -8 ist eine Erholung in Gang". Ohne die Richtung
       // behandelt das Modell "wird gerade besser" wie "wird gerade
       // schlechter" — und genau darauf beruht die Gating-Regel aus 16.1.
-      `Fitness ${latestLoad.ctl}, Ermuedung ${latestLoad.atl}, ${trend.text || `Form ${latestLoad.tsb}`}${acwr != null ? `, Load Ratio ${acwr}${acwrOk ? "" : ` (${ACWR_NICHT_TRAGFAEHIG})`}` : ""}${rampRate != null ? `, Ramp ${rampRate}/Woche` : ""}, Verletzungsrisiko ${injuryRisk.score}/100 (${injuryRisk.label}). Aus Herzfrequenz geschaetzt (hrTSS).` +
+      `${ohneForm ? FORM_OFFEN.replace(/\.$/, "") : `Fitness ${latestLoad.ctl}, Ermuedung ${latestLoad.atl}, ${trend.text || `Form ${latestLoad.tsb}`}`}${acwr != null ? `, Load Ratio ${acwr}${acwrOk ? "" : ` (${ACWR_NICHT_TRAGFAEHIG})`}` : ""}${rampRate != null ? `, Ramp ${rampRate}/Woche` : ""}, Verletzungsrisiko ${injuryRisk.score}/100 (${injuryRisk.label}). Aus Herzfrequenz geschaetzt (hrTSS).` +
       // R-05: die Ramp Rate stand bisher nur als Zahl da. Das Urteil dazu
       // (bis 5 unauffaellig, ab 7 Verletzungsrisiko) lag als Konstante in
       // lib/zyklus.ts und wurde von niemandem gelesen. Erscheint nur, wenn es
@@ -3938,18 +3971,21 @@ ${
       const p = protokollDerSchwelle(schwellen, feld);
       return p ? ` (${TEST_PROTOKOLLE[p].label}; den naechsten Test mit demselben Protokoll)` : "";
     };
-    const rad = [schwellen?.ftpWatts && `FTP Rad ${schwellen.ftpWatts}W${protokoll("ftpWatts")}`, schwellen?.lthrRide && `LTHR Rad ${schwellen.lthrRide}bpm`];
+    // Ein geschaetzter oder angezweifelter Wert ist keine Vorgabe. Ohne den Vermerk hier las der Coach «Schwellenpace
+    // 5:12» und nannte sie als Tempo, zwei Zeilen ueber «KEINE Pace» (Probe vom 26.12.2026).
+    const vermerk = (grund: string | undefined) => (grund ? ` (nicht als Vorgabe: siehe "## Zielbänder")` : "");
+    const rad = [schwellen?.ftpWatts && `FTP Rad ${schwellen.ftpWatts}W${vermerk(ohneWerte.rad)}${protokoll("ftpWatts")}`, schwellen?.lthrRide && `LTHR Rad ${schwellen.lthrRide}bpm`];
     const lauf = [
       schwellen?.lthrRun && `LTHR Lauf ${schwellen.lthrRun}bpm`,
       // Als m:ss, nie dezimal: "4.75 min/km" liest ein Modell so leicht als
       // 4:75 wie ein Mensch — und die Seite zeigt denselben Wert als 4:45.
-      schwellen?.thresholdPaceMinPerKm && `Schwellenpace ${formatPace(schwellen.thresholdPaceMinPerKm)}${protokoll("thresholdPaceMinPerKm")}`,
+      schwellen?.thresholdPaceMinPerKm && `Schwellenpace ${formatPace(schwellen.thresholdPaceMinPerKm)}${vermerk(ohneWerte.lauf)}${protokoll("thresholdPaceMinPerKm")}`,
       schwellen?.strydCpWatts && `Stryd CP ${schwellen.strydCpWatts}W`,
     ];
     return [...(radZuerst ? [...rad, ...lauf] : [...lauf, ...rad]), schwellen?.preferPowerTargets && "bevorzugt Watt-Ziele auf der Uhr", pulsmessungZeile(schwellen)]
       .filter(Boolean)
       .join(" · ");
-  })() || "Keine gesetzt — bei Bedarf danach fragen oder aus den Daten ableiten."
+  })() || "Keine gesetzt. Rechne keine aus einer Einheit aus: eine Schwelle kommt aus einem Test oder von ihm."
 }${schwellenPruefen ? `\n\n${schwellenPruefen}` : ""}
 ${
   // Die Zielbaender aus dem letzten Test (lib/zielBaender.ts): die Zahlen, die der Coach in
@@ -3958,7 +3994,7 @@ ${
   (() => {
     // Was er nicht sieht (kein Leistungsmesser) oder was gerade in Klaerung ist, bekommt keine
     // Zahl (lib/messbar.ts, lib/schwellenPruefung.ts, 23.12.2026).
-    const block = zielbaenderBlock(zielbaenderAus(schwellen, ohneZielwerteFuer(schwellen, einheiten, todayIsoZurich())));
+    const block = zielbaenderBlock(zielbaenderAus(schwellen, ohneWerte));
     return block ? `${block}\n` : "";
   })()
 }${
@@ -4086,47 +4122,36 @@ ${macroOutlookText}`
 
 ${renderSaison(saison, compact)}
 ${
-  // Ein Leistungsziel ohne Wettkampfdatum (lib/fortschrittspfad.ts): ohne A-Wettkampf gibt es keine
-  // Saison und damit keine Trajektorie — dann der Pfad aus Ziel, letztem Test und Trainingsalter.
+  // Die Ziellage (lib/ziellage.ts, R-133/R-134): Standort, Abstand und Stufen zu jedem Ziel, und in
+  // den Tagen vor einem Wettkampf Spanne und Einteilung. Im Chat UND in der Planung: bis zum
+  // 26.12.2026 stand der Pfad nur im vollen Kontext, und den Chat baut `compact` — dort hat der Coach
+  // darum frei gerechnet. Ohne `eigenePrognose` (Mahlzeit, Gesundheitsalarm, Ladefehler) entfaellt er.
   (() => {
-    if (compact || saison) return "";
-    const block = fortschrittspfadBlock(
-      fortschrittspfadAus({
+    if (!eigenePrognose) return "";
+    const bloecke = ziellageBloecke(
+      ziellageAus({
+        heute: today,
         goal: profile.goal,
-        // Nur plausible Schwellen, und keine, die den eigenen Aufzeichnungen widerspricht.
-        performanceSettings: schwellen ? { ...schwellen, testVerlauf: profile.performanceSettings?.testVerlauf } : null,
+        sport: profile.sport,
+        races,
+        prognose: eigenePrognose.lage,
+        // Nur plausible Schwellen, und keine, die offen ist oder den eigenen Aufzeichnungen widerspricht.
+        schwellen: schwellen ? { ...schwellen, testVerlauf: profile.performanceSettings?.testVerlauf } : null,
+        ungeklaert: [...schwellenWiderspruchListe.map((w) => w.feld), ...ungeklaerteSchwellen(profile.performanceSettings)],
         trainingAgeYears: profile.trainingAgeYears,
         wiedereinstieg: fundament.steuerung.laeuft && fundament.steuerung.art === "wiedereinstieg",
-        widersprocheneFelder: schwellenWiderspruchListe.map((w) => w.feld),
       }),
+      // Kein Wettkampftempo, wo es fuers Laufen keine Tempovorgabe gibt: sonst stuenden «KEINE Pace» und eine Pace im selben Kontext.
+      { mitWettkampftempo: !compact && !ohneWerte.lauf },
     );
-    return block ? `${block}\n` : "";
-  })()
-}${
-  // Das Wettkampftempo des A-Wettkampfs (lib/fortschrittspfad.ts wettkampftempoZeile): das
-  // Zieltempo aus der Notiz erst, wenn es innerhalb von 3 % des Testniveaus liegt.
-  (() => {
-    if (compact || !saison) return "";
-    const anker = races.find((r) => (saison.anker.id != null && r.id === saison.anker.id) || (r.date === saison.anker.date && r.name === saison.anker.name));
-    if (!anker) return "";
-    const ziel = wettkampfZiel({ name: anker.name, note: anker.note, zielzeitMin: zielzeitAusNotiz(anker.note) });
-    const zeile = wettkampftempoZeile(
-      fortschrittspfadAus({
-        goal: null,
-        ziel,
-        performanceSettings: schwellen ? { ...schwellen, testVerlauf: profile.performanceSettings?.testVerlauf } : null,
-        trainingAgeYears: profile.trainingAgeYears,
-        wiedereinstieg: fundament.steuerung.laeuft && fundament.steuerung.art === "wiedereinstieg",
-        widersprocheneFelder: schwellenWiderspruchListe.map((w) => w.feld),
-      }),
-    );
-    return zeile ? `## Wettkampftempo (${anker.name})\n${zeile}\n` : "";
+    return bloecke ? `${bloecke}\n` : "";
   })()
 }${
   // Limiter (lib/limiter.ts): der vereinbarte Fokus fuer Chat und Planung, und nach einem Test das
-  // Gespraech dazu — nur im Chat (dort laedt der Zug den VO2max-Verlauf).
+  // Gespraech dazu — nur im Chat (dort laedt der Zug den VO2max-Verlauf). Hier stand bis zum
+  // 26.12.2026 «if (compact) return ""», und der Chat IST compact: das Gespraech und die
+  // Rad-Bestwerte kamen nie an.
   (() => {
-    if (compact) return "";
     const fokus = vereinbarterFokus(memory);
     const teile: string[] = [];
     const zeile = fokusZeile(fokus);
@@ -4158,7 +4183,7 @@ ${wiedereinstieg.text}
 ## Fundamentphase (gerechnet, Abschnitt 11.4)
 ${fundament.text}
 Waechter (mehr als ${WAECHTER_WOCHEN} Wochen ohne Reiz ab der Schwelle): ${waechter.text}
-${qualitaetsWaechter.aktiv ? `${qualitaetsWaechter.text}\n` : ""}${krankheit.text ? `## Krankheitszeichen (Symptom-Protokoll und Chat, Abschnitt 11.2)\n${krankheit.text}\n` : ""}${beschwerdenText ? `${beschwerdenText}\n` : ""}## Ueberlastung (gerechnet)
+${qualitaetsWaechter.aktiv ? `${qualitaetsWaechter.text}\n` : ""}${krankheit.text ? `## Krankheitszeichen (Symptom-Protokoll und Chat, Abschnitt 11.2)\n${krankheit.text}\n` : ""}${beschwerdenText ? `${beschwerdenText}\n` : ""}${aufnahmeText ? `${aufnahmeText}\n` : ""}## Ueberlastung (gerechnet)
 ${
   overload.level === "ok"
     ? "Unauffaellig — der Plan kann wie vorgesehen laufen."
@@ -4174,7 +4199,7 @@ ${renderReds(reds)}${(() => {
 })()}
 ## Gate fuer die naechsten Einheiten (Abschnitt 15.1/15.3)
 ${gateUebersicht}
-${gemeinsamBlock ? `\n${gemeinsamBlock}\n` : ""}${skelettBlock ? `\n${skelettBlock}\n` : ""}${sportwechselText ? `\n${sportwechselText}\n` : ""}${mehrsportBlock ? `\n${mehrsportBlock}\n` : ""}${rennserieText ? `\n${rennserieText}\n` : ""}${mxHinweis ? `\n${mxHinweis}\n` : ""}${mxLimiter ? `\n${mxLimiter}\n` : ""}${mxArmPump ? `\n${mxArmPump}\n` : ""}
+${gemeinsamBlock ? `\n${gemeinsamBlock}\n` : ""}${skelettBlock ? `\n${skelettBlock}\n` : ""}${sportwechselText ? `\n${sportwechselText}\n` : ""}${mehrsportBlock ? `\n${mehrsportBlock}\n` : ""}${profilText ? `\n${profilText}\n` : ""}${rennserieText ? `\n${rennserieText}\n` : ""}${mxHinweis ? `\n${mxHinweis}\n` : ""}${mxLimiter ? `\n${mxLimiter}\n` : ""}${mxArmPump ? `\n${mxArmPump}\n` : ""}
 ${flaschenhals ? `## Flaschenhals (Abschnitt 6.4)\n${flaschenhals}\n` : ""}${eisen.text ? `${eisen.text}\n` : ""}
 ## Soll-Ist der letzten Tage
 ${
@@ -4283,7 +4308,7 @@ ${
     ? (() => {
         // Nach einer Beschwerde sind Spruenge gesperrt (lib/beschwerdeRueckkehr.ts): der Baustein
         // stand sonst weiter im Auftrag, und die Sperre nahm ihn nachher wieder heraus.
-        const gesperrt = plyoSperre(profile.beschwerden, today);
+        const gesperrt = plyoSperre(profile.beschwerden, today, { ohneSpruenge: ohneSpruenge(profile) });
         if (gesperrt) return "## Plyometrie\n" + gesperrt + "\n";
         const rahmen = plyoRahmen({ level: profile.level, alter: alterJahre });
         return plyoBlock(rahmen, plyoLage(params.vergangenePlanzeilen ?? [], today, rahmen)) + "\n";

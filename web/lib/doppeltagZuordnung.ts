@@ -19,7 +19,7 @@
  * jede einzelne.
  */
 import type { SessionTyp } from "./gating";
-import { passtZurEinheit, sportFamilie, watchSportHinweis } from "./sportFamilie";
+import { passtZurEinheit, sportDerEinheit, watchSportHinweis } from "./sportFamilie";
 import { ortszeitAusStempel } from "./time";
 
 export type GeplanteEinheit = {
@@ -71,9 +71,9 @@ const ABGESAGT = 100_000;
 const SPORT_UNKLAR = 10_000;
 
 function kosten(p: GeplanteEinheit, a: TagesAufzeichnung): number | null {
-  const plan = sportFamilie(p.title, watchSportHinweis(p.watchSport), p.sessionTyp === "kraft" ? "kraft" : null);
+  const plan = sportDerEinheit(p.title, watchSportHinweis(p.watchSport), p.sessionTyp === "kraft" ? "kraft" : null);
   // "Kraft" mit Kilometern ist Stravas Sammeltyp, dann zaehlt nur der Titel (wie in lib/plan.ts).
-  const ist = sportFamilie(a.title, a.distanceKm > 2 && /^kraft$/i.test(a.type) ? null : a.type);
+  const ist = sportDerEinheit(a.title, a.distanceKm > 2 && /^kraft$/i.test(a.type) ? null : a.type);
   if (!passtZurEinheit(plan, ist)) return null;
   const klar = plan != null && plan === ist && plan !== "sonst";
   const dauer = p.durationMin && a.durationMin > 0 ? Math.min(Math.abs(p.durationMin - a.durationMin), 600) / 1000 : 0;

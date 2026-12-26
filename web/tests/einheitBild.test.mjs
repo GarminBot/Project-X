@@ -311,7 +311,7 @@ test("Rad, Kraft und eine Einheit von Hand", async (t) => {
 });
 
 test("die Sportart steht als Wort da, nie als Kennung der Uhr", () => {
-  const namen = { running: "Lauf", trail_running: "Traillauf", virtual_ride: "Rad", road_biking: "Rad", mountain_biking: "Mountainbike", lap_swimming: "Schwimmen", strength_training: "Kraft", motocross_v2: "Motocross", indoor_rowing: "Rudern", hiking: "Wandern", walking: "Gehen", soccer: "Fussball", mobility: "Mobility", yoga: "Yoga", backcountry_skiing: "Ski", paddelball: "Training", other: "Training", Rudern: "Rudern", Sonstiges: "Sonstiges" };
+  const namen = { running: "Lauf", trail_running: "Traillauf", virtual_ride: "Rad", road_biking: "Rad", mountain_biking: "Mountainbike", lap_swimming: "Schwimmen", strength_training: "Kraft", motocross_v2: "Motocross", indoor_rowing: "Rudern", indoor_climbing: "Klettern", stair_climbing: "Training", hiking: "Wandern", walking: "Gehen", soccer: "Fussball", mobility: "Mobility", yoga: "Yoga", backcountry_skiing: "Ski", paddelball: "Training", other: "Training", Rudern: "Rudern", Sonstiges: "Sonstiges" };
   for (const [typ, name] of Object.entries(namen)) assert.equal(sportName(typ), name, typ);
   // Die Einheiten-Karte und jede andere Ansicht: nie der rohe Typ als Text.
   const dateien = ["../app", "../components"].flatMap((o) => readdirSync(new URL(o, import.meta.url), { recursive: true }).filter((d) => d.endsWith(".tsx")).map((d) => `${o}/${d.replaceAll("\\", "/")}`));

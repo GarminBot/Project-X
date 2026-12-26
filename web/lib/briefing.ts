@@ -88,6 +88,7 @@ import { antwortZuerst } from "./antwortZuerst";
 import { gemeinsameLage, letzteAuswertungen } from "./auswertung";
 import { mergeDuplicateActivities } from "./analyticsShaping";
 import { pruefeTadel } from "./engines/tadel";
+import { wochenzeileFuer } from "./wochenbeitragLaden";
 
 // Der Morgengruss ist die einzige Nachricht, die der Athlet jeden Tag
 // ungefragt bekommt — sie entscheidet, ob sich das Ganze nach einem Coach
@@ -155,9 +156,7 @@ ${ohneNacht ? ohneNachtPunkt(ohneNacht) : nachtGesagt ? NACHT_GESAGT_PUNKT : NAC
 Regeln:
 - Steht im "## Kalender"-Block unter "Erkannte Abwesenheiten" etwas, das INNERHALB DER NAECHSTEN DREI TAGE beginnt, sprich es genau EINMAL an — als Rueckfrage, nicht als Feststellung ("Ab Donnerstag bist du drei Tage unterwegs, oder? Soll ich die lange Einheit vorziehen?"). Frag mit, ob er ${ausruestung} dabei hat. Beginnt es spaeter oder steht dort nichts, erwaehne es gar nicht. Behaupte NIE, dass er verreist — die Erkennung kann sich irren, er weiss es besser als du.
 ${ohneNacht ? OHNE_NACHT_REGELN : TAGESSTATUS_REGELN}
-- Eine lockere Grundlageneinheit — auch eine lange (Longrun, lange Ausfahrt) — nimmst du NIE allein wegen der Form zurueck (Abschnitt 16.1). Negative Form ist im Aufbau der Normalfall; entscheidend ist die Richtung ueber mehrere Tage, und die steht im Trainingslast-Block.
 - ${PROAKTIV_VERLAUF_HINWEIS} Ein gestriges Training erwaehnst du nur, wenn es fuer HEUTE etwas aendert.
-- Nenne NIE eine Geraetemarke (Abschnitt 5.6). Sag "deine Uhr", "dein Schlaf-Tracking", "deine Herzfrequenzdaten" — nie den Herstellernamen, egal woher die Daten stammen.
 - Zahlen IMMER als Ziffern (8.4 h, 45 bpm) — nie ausgeschrieben, nie Ziffer fuer Ziffer verlesen.
 - KEINE Zahlengrenze mehr fuer die Morgenzahlen. Hier stand "nenn hoechstens zwei Zahlen", und das machte R-50 unmoeglich: die Regel verlangt vier bis sechs Rohwerte (Schlafdauer, Score, Ruhepuls, HRV, je mit Abweichung). Die Zwei-Zahlen-Regel gilt weiterhin im CHAT (lib/coach.ts) — dort beantwortet der Coach eine Frage, hier legt er seine Datenbasis offen. Fuer alles AUSSERHALB der Morgenzahlen (Trainingslast, Plan, Ernaehrung) bleibt sie auch hier sinnvoll: ordne ein, statt aufzuzaehlen.
 - ${FORMAT_KURZ} Keine Aufzaehlungszeichen — das laeuft im Messenger und liest sich als Fliesstext.
@@ -927,6 +926,11 @@ export async function sendMorningBriefing(
     return { ok: false, error: "Leere Antwort vom Modell." };
   }
 
+  // Einmal pro Woche, in ihrer ersten Morgennachricht: was sie zum Ziel beitraegt (R-134). Schreibt
+  // der Code, weil Wochentage darin stehen (lib/wochenbeitrag.ts).
+  const woche = await wochenzeileFuer(userId, todayIso);
+  if (woche) text = `${text}\n\n${woche.satz}`;
+
   // Woher die Nachtwerte stammen (lib/coachQuelle.ts) — schreibt der Code, der Coach nennt keine Marke.
   text = mitQuelle(text, coachQuelle({ einheiten: activities.slice(0, 5), tage: healthDays.slice(0, 7) }));
 
@@ -962,6 +966,7 @@ export async function sendMorningBriefing(
   // ehrlichem Fehler in der Rueckgabe. Der Text steht im Verlauf und ist im
   // Web-Chat sichtbar; der Fehlschlag steht im Klartext auf /admin.
   const zustellung = await zustellen(wege, text, `Morgen-Briefing ${userId}`);
+  await woche?.fertig(zustellung.ok);
 
   // Der Tag ist in JEDEM Fall verbraucht — der Modellaufruf ist bezahlt, ein
   // zweiter Versuch wuerde ihn erneut kosten.

@@ -32,7 +32,7 @@ import { fremdeSchritte, uhrHinweis } from "./uhr/strukturPruefung";
 import { baueAufbau } from "./uhr/aufbau";
 import { uhrTestOhneZiel } from "./uhr/testZiel";
 import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
-import { passtZurEinheit, sportFamilie, watchSportHinweis } from "./sportFamilie";
+import { passtZurEinheit, sportDerEinheit, sportFamilie, watchSportHinweis } from "./sportFamilie";
 import { planStatus } from "./planRender";
 import {
   getActivities,
@@ -87,6 +87,7 @@ import { festeRegelnAuftrag, regelVerstoesse } from "./festeRegelnPruefung";
 import { makroplanAuftrag } from "./makroplan";
 import { blockmodellAm, katalogAm, wirksameBlockOption, type BlockOption } from "./grundmodell";
 import { lockerStattHart, netzFuerNeuaufbau } from "./wochenvertragNetz";
+import { zaehleGeliefertenPlan } from "./messgroessenPlan";
 import { aktiveTerminTage, decktTerminAb, istAktiv } from "./partnerTermine";
 import { rennserieAuftrag, rennserieBefunde } from "./rennserie";
 import { phasenTextOhneWiedereinstieg } from "./engines/phasenBehauptung";
@@ -96,7 +97,12 @@ import { neuaufbauVorgang } from "./planAusloeser";
 import { imTrainingsstopp, krankheitsAuftrag, krankheitsFenster, krankheitsVerstoesse, wendeKrankheitAn } from "./krankheitSperre";
 import { setzeKrankheitDurch } from "./krankheitAblauf";
 import { heuteGemachtAus } from "./heuteGemacht";
-import { beschwerdenAuftrag, gemachteSlots, normalisiereBeschwerden, sperreAus, sperrVerstoesseImVorschlag, wendeSperreAn } from "./beschwerden";
+import { beschwerdenAuftrag, gemachteSlots, sperrVerstoesseImVorschlag, wendeSperreAn } from "./beschwerden";
+import { sperreFuer } from "./aufnahmeSperre";
+import { aufnahmeAuftrag, torOffen, torText, type AufnahmeProfil } from "./aufnahme";
+import { aufnahmeLage } from "./aufnahmeLage";
+import { testAuftrag } from "./kalibrierung";
+import { testLageAus } from "./kalibrierungPflege";
 import { sportwechselAuftragFuer } from "./sportwechsel";
 import { setzeSperreDurch, sperrLageFuer } from "./beschwerdenAblauf";
 import {
@@ -177,7 +183,7 @@ type PhaseProfileFields = Pick<
   // R-86: die Fundamentphase (zyklusLevelFuer). Fehlen die Felder, gilt das Level.
   // Beschwerden und Zweitsportarten: die Gesundheits-Sperren des Standardplans
   // (mitGesundheitsSperren). Fehlen sie, laedt die Funktion das Profil selbst.
-  Partial<Pick<AthleteProfile, "birthYear" | "weeklyGoalHours" | "fundament" | "setupCompletedAt" | "beschwerden" | "secondarySports">>;
+  Partial<Pick<AthleteProfile, "birthYear" | "weeklyGoalHours" | "fundament" | "setupCompletedAt" | "beschwerden" | "secondarySports" | "aufnahme">>;
 
 /**
  * Das Level, nach dem Zyklus, Phase und Standardplan gerechnet werden: waehrend der
@@ -825,6 +831,9 @@ async function saeeStandardplan(
   today: string,
 ): Promise<boolean> {
   if (!profile.coachIntroCompleted) return false;
+  // Fehlt einem neuen Konto die Rolle der Zweitsportart oder die Zeit, gibt es auch keinen
+  // Standardplan (lib/aufnahme.ts): er waere aus denselben Angaben gebaut, die fehlen.
+  if (!torOffen(profile)) return false;
 
   const zielEnde = saatEnde(today, profile.planLastRegeneratedAt);
   // Grenze 4: in einen Plan des Coachs wird nie gesaet.
@@ -903,10 +912,10 @@ async function mitGesundheitsSperren(userId: string, profile: PhaseProfileFields
     const [profil, krankheit] = await Promise.all([
       profile.beschwerden === undefined || profile.secondarySports === undefined
         ? getAthleteProfile(userId)
-        : { sport: profile.sport, beschwerden: profile.beschwerden, secondarySports: profile.secondarySports },
+        : { sport: profile.sport, beschwerden: profile.beschwerden, secondarySports: profile.secondarySports, aufnahme: profile.aufnahme ?? null },
       ladeKrankheitsLage(userId, today),
     ]);
-    const sperre = sperreAus(normalisiereBeschwerden(profil.beschwerden), today);
+    const sperre = sperreFuer(profil, today);
     const krank = krankheitsFenster(krankheit, today) != null;
     if (sperre.leer && !krank) return zeilen;
     const lage = await sperrLageFuer(userId, profil, today);
@@ -1152,6 +1161,10 @@ export async function getActivePlan(
   if (profile.planPhaseLabel) {
     return { plan: [], genauBis, isCustom: true, source: null, currentPhase, customCoverageUntil: null };
   }
+  // Tor der Aufnahme: ohne Rolle oder Zeit gibt es keinen Plan, auch keinen gerechneten. /plan sagt, was fehlt.
+  if (!torOffen(profile)) {
+    return { plan: [], genauBis, isCustom: false, source: null, currentPhase, customCoverageUntil: null };
+  }
   return {
     // `today` MUSS mit: ohne Startdatum nimmt generateWeekPlan die Uhr des
     // Servers (auf Vercel UTC). Zwischen 00:00 und 02:00 Zuerich begann der
@@ -1244,7 +1257,7 @@ export function planRefreshNeed(
   profile: Pick<AthleteProfile, "coachIntroCompleted" | "planLastRegeneratedAt" | "planLastAttemptAt" | "trainingSkeleton" | "settingsChangedAt"> & {
     /** Die Verfuegbarkeit je Fahrtag (lib/verfuegbarkeit.ts): ein abgesagter Fahrtag ist ein Ausloeser. */
     verfuegbarkeit?: unknown;
-  },
+  } & AufnahmeProfil,
   customCoverageUntil: string | null,
   today = todayIsoZurich(),
   /**
@@ -1317,6 +1330,7 @@ export function planRefreshNeed(
   freigegebenAm?: Date | null,
 ): PlanRefreshNeed {
   if (!profile.coachIntroCompleted) return { needed: false, reason: "Kennenlernphase noch nicht abgeschlossen" };
+  if (!torOffen(profile)) return { needed: false, reason: "Aufnahme unvollständig: vor dem ersten Plan fehlt noch eine Angabe" };
 
   if (!customCoverageUntil) {
     return { needed: true, reason: "Es existiert noch kein vom Coach erstellter Plan" };
@@ -1696,17 +1710,17 @@ export function comparePlanToActual(
     geplantProTag.set(p.date, list);
   }
 
-  // Sportart-Familie je Seite (lib/sportFamilie.ts). Ein Ruhetag oder eine
+  // Sportart je Seite (lib/sportFamilie.ts). Ein Ruhetag oder eine
   // Einheit ohne erkennbare Sportart hat null und passt zu allem — die
   // bisherige Zuordnung bleibt dort unveraendert.
   const familiePlan = (q: (typeof pastPlanned)[number]) =>
-    sportFamilie(q.title, watchSportHinweis(q.watchSport), q.sessionTyp === "kraft" ? "kraft" : null);
+    sportDerEinheit(q.title, watchSportHinweis(q.watchSport), q.sessionTyp === "kraft" ? "kraft" : null);
   // Stravas generischer Typ "Workout" landet als "Kraft" in der Datenbank
   // (lib/strava.ts TYPE_MAP) — auch fuer eine MX-Moto oder eine Ausfahrt,
   // die jemand so hochgeladen hat. Traegt eine "Kraft"-Zeile Kilometer, ist
   // der Typ nicht belastbar; dann entscheidet nur der Titel.
   const familieAkt = (a: (typeof activities)[number]) =>
-    sportFamilie(a.title, a.distanceKm > 2 && /^kraft$/i.test(a.type ?? "") ? null : a.type);
+    sportDerEinheit(a.title, a.distanceKm > 2 && /^kraft$/i.test(a.type ?? "") ? null : a.type);
 
   return pastPlanned.map((p) => {
     // ── SPORTART ZUERST ─────────────────────────────────────────────────────
@@ -2216,7 +2230,7 @@ export async function getExtendedPlan(
     // Platzhalter, die Grenze 4 der Saat (saeeStandardplan) nicht mehr
     // hineinlaesst. Der Kontext sagt dann "Danach ist nichts geplant".
     // Dasselbe Merkmal wie die Saat und der Planlauf: die Phase vom Coach.
-    : profile.planPhaseLabel
+    : profile.planPhaseLabel || !torOffen(profile)
       ? []
       // Ab roughStart, nicht ab heute: die Aussage gilt fuer die ZWEITE Woche. Gerechnet wird
       // ab heute wie in der Saat (standardplanBis), damit der Abstand ueber die Wochengrenze
@@ -2441,6 +2455,9 @@ async function neuplanungAusfuehren(
   // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
   const today = todayIsoZurich();
+  // Das letzte Netz des Tors (lib/aufnahme.ts): alle Wege zu einem neuen Plan enden hier, auch der
+  // Knopf auf /plan, die Wochenplanung und der Rueckfall nach einem Batch. Kein Modellaufruf.
+  if (!torOffen(profile)) return { ok: false, ausgesetzt: true, error: torText(profile) };
   // ── DAS FENSTER KOMMT AUS DEMSELBEN ZEITPUNKT WIE DER ANKER ──────────────
   //
   // Welche Tage genau und welche als Vorschau geplant werden, haengt an der Uhr:
@@ -2655,6 +2672,13 @@ async function neuplanungAusfuehren(
   wochenAuftrag += festeRegelnAuftrag(profile.trainingSkeleton?.festeRegeln, fenster.von, fenster.bis);
   // Je Rennen eine Zeile, mit dem Aufwaermen am Anfang (R-155): auch das setzt der Code danach durch.
   wochenAuftrag += renntagAuftrag({ rennen: races, athlet: renntagAthlet(profile) }, fenster.von, fenster.bis);
+  // Was einem neuen Konto noch fehlt (lib/aufnahme.ts): Fitness erhalten, wenig Umfang, keine Spruenge.
+  wochenAuftrag += aufnahmeAuftrag(profile, aufnahmeLage(profile, { einheiten: mergeDuplicateActivities(activities, profile.sourcePriority), races, heute: today }));
+  // Und in der zweiten Woche je Zielsportart ein Test (lib/kalibrierung.ts).
+  wochenAuftrag += testAuftrag(
+    profile,
+    testLageAus({ profil: profile, heute: today, zeilen: oldWorkouts.map((w) => ({ ...w, watchSport: w.watchPlan?.sport ?? null })), races, terminTage: aktiveTerminTage(gemeinsameTermine), krankheit }),
+  );
   const context =
     basisKontext +
     // Ein Sportartwechsel der letzten 28 Tage (lib/sportwechsel.ts): der Grund des
@@ -3097,6 +3121,14 @@ export function deferPlanRegeneration(
         if (mindestabstandMs > 0) fremdeAnstoesse.delete(userId);
         return;
       }
+      // Das Tor der Aufnahme (lib/aufnahme.ts), aus demselben Grund an derselben Stelle: ein neues
+      // Konto bekommt seinen ERSTEN Plan erst, wenn Rolle und Zeit bekannt sind. Wer schon einen
+      // Plan hat oder vor der Aufnahme eingerichtet war, kommt immer durch.
+      if (!torOffen(profil)) {
+        console.log(`Plan-Neuplanung fuer ${userId} uebersprungen ("${quelle}") — Aufnahme unvollstaendig.`);
+        if (mindestabstandMs > 0) fremdeAnstoesse.delete(userId);
+        return;
+      }
     } catch (err) {
       // Profil nicht ladbar: lieber planen als gar nichts tun.
       console.error(`Plan-Neuplanung fuer ${userId}: Profil-Pruefung fehlgeschlagen, planne trotzdem:`, err);
@@ -3376,7 +3408,7 @@ export async function wendePlanAn(
   ]
 ): Promise<PlanRegenerationResult> {
   const quelle = args[5] ?? "Neuplanung";
-  return mitPlanProtokoll(
+  const geschrieben = await mitPlanProtokoll(
     args[0],
     neuaufbauVorgang(quelle, quelle === PLANPFLEGE),
     () => {
@@ -3385,6 +3417,9 @@ export async function wendePlanAn(
       return schreibePlan(userId, result, forcePush, oldWorkouts, fenster, source, stand);
     },
   );
+  // Was an dem Plan, der jetzt gilt, noch gegen die Pruefung steht (Messgroessen auf /admin/technik).
+  if (geschrieben.ok) await zaehleGeliefertenPlan(args[0], args[4]);
+  return geschrieben;
 }
 
 async function schreibePlan(
@@ -3588,7 +3623,7 @@ async function schreibePlan(
   // Plan der Meldung folgt, egal was das Modell geschrieben hat. Vereinbarte Zeilen (id)
   // bleiben in dieser Liste, wie sie sind; die prueft setzeSperreDurch nach dem Schreiben.
   let normalisiert = netz.zeilen;
-  const beschwerdenSperre = sperreAus(normalisiereBeschwerden(normProfil?.beschwerden), today);
+  const beschwerdenSperre = sperreFuer(normProfil, today);
   if (!beschwerdenSperre.leer && normProfil) {
     try {
       const frei = normalisiert.filter((w) => !w.id);

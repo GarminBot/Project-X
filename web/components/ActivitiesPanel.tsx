@@ -10,6 +10,7 @@ import { sportName } from "@/lib/einheitBildDaten";
 import { berechneExecution } from "@/lib/execution";
 import { rpeBestaetigung } from "@/lib/rpeSkala";
 import { ortszeitAusStempel } from "@/lib/time";
+import { istPistentag } from "@/lib/pistentag";
 import { wetterDerEinheit } from "@/lib/wetterPlausibel";
 import { darfAufUhr, hatSpur, type Route } from "@/lib/route";
 import FormatierterText from "@/components/FormatierterText";
@@ -526,7 +527,9 @@ function ActivityDetailModal({
         )}
         {activity.normalizedWatts != null && <Zeile label="Normalisiert">{activity.normalizedWatts} W</Zeile>}
         {activity.maxWatts != null && <Zeile label="Max. Leistung">{activity.maxWatts} W</Zeile>}
-        {d?.hoehenmeter != null && <Zeile label="Höhenmeter">{Math.round(d.hoehenmeter)} m</Zeile>}
+        {istPistentag(activity)
+          ? d?.hoehenmeterAb != null && <Zeile label="Abfahrt">{Math.round(d.hoehenmeterAb)} m</Zeile>
+          : d?.hoehenmeter != null && <Zeile label="Höhenmeter">{Math.round(d.hoehenmeter)} m</Zeile>}
         {d?.trittfrequenz != null && <Zeile label={`Ø ${frequenzName(activity.type)}`}>{Math.round(d.trittfrequenz)} /min</Zeile>}
         {kcal != null && <Zeile label="Kalorien">{Math.round(kcal)} kcal</Zeile>}
         {(d?.trainingseffektAerob != null || d?.trainingseffektAnaerob != null) && (

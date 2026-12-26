@@ -9,10 +9,12 @@
  * der Client-Komponente und die Zeitspanne in der Seite — zwei Stellen, die
  * auseinanderlaufen konnten.
  *
- * Importfrei und mit `jetzt` als Parameter, damit es ohne Datenbank und ohne
+ * Mit `jetzt` als Parameter, damit es ohne Datenbank und ohne
  * Uhr pruefbar ist. Die Seite rechnet "jetzt" serverseitig — Date.now()
  * waehrend des Renderns einer Client-Komponente ist unrein.
  */
+
+import { SYNC_APP_NAME } from "./syncAppLink";
 
 export type SyncAppStand = {
   wann: string;
@@ -67,7 +69,7 @@ export function syncAppLage(stand: SyncAppStand): SyncAppLage {
       // startet die App gar nicht mehr. Bis zum 08.09.2026 stand hier nur der
       // erste Rat ("oeffne die App einmal"), also genau das, was in diesem Fall
       // unmoeglich ist — der Athlet suchte den Fehler bei sich (Audit).
-      satz: `Letzter Lauf ${stand.wann} (${werte}) — seither nichts mehr. Öffne die App einmal: wurde sie im App-Switcher weggewischt, läuft der Hintergrund-Sync erst danach wieder. Startet sie gar nicht mehr, ist ihre TestFlight-Version abgelaufen (sie gilt 90 Tage) — dann braucht es eine neue vom Betreiber; melde dich, du kannst dort selbst nichts tun.`,
+      satz: `Letzter Lauf ${stand.wann} (${werte}) — seither nichts mehr. Öffne ${SYNC_APP_NAME} einmal: wurde sie im App-Switcher weggewischt, läuft der Hintergrund-Sync erst danach wieder. Startet sie gar nicht mehr, ist ihre TestFlight-Version abgelaufen (sie gilt 90 Tage) — dann braucht es eine neue vom Betreiber; melde dich, du kannst dort selbst nichts tun.`,
     };
   }
   if (stand.veraltetMin > SYNC_APP_GELB_MIN) {

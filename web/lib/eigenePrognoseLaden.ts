@@ -18,8 +18,9 @@ import {
   eigenePrognoseVerlauf,
   type EigenePrognoseKontextDaten,
 } from "./eigenePrognose";
+import { lauftestsAus } from "./fortschrittspfad";
 import type { PrognoseTag } from "./prognoseVerlauf";
-import { getLaeufeFuerPrognose, type SichtOpts } from "./repo";
+import { getLaeufeFuerPrognose, getTestVerlauf, type SichtOpts } from "./repo";
 import { shiftIsoDate } from "./time";
 
 /** Der Coach bekommt heute und den Stand von vor 4 Wochen — dieselbe Spanne wie die Kennzahl auf der Seite. */
@@ -35,6 +36,9 @@ export function ladeFensterStart(heute: string, zurueckTage: number): string {
 /**
  * Heute, vor 4 Wochen und — wenn verlangt — der Verlauf der letzten
  * `verlaufTage` Tage. Eine Abfrage, die Aufbereitung einmal.
+ *
+ * Die Lauftests holt der Lader selbst, statt sie sich geben zu lassen: ein Aufrufer, der sie
+ * vergisst, saehe fuer denselben Tag eine andere Prognose als die Seite.
  */
 export async function ladeEigenePrognose(
   userId: string,
@@ -42,8 +46,11 @@ export async function ladeEigenePrognose(
 ): Promise<EigenePrognoseKontextDaten & { verlauf: PrognoseTag[] }> {
   const verlaufTage = opts.verlaufTage ?? 0;
   // Die Sichtgrenze der Seite (lib/sichtgrenze.ts); der Coach gibt keine mit.
-  const laeufe = await getLaeufeFuerPrognose(userId, ladeFensterStart(opts.heute, Math.max(verlaufTage, KONTEXT_VERGLEICH_TAGE)), opts.sicht);
-  const v = bereiteLaeufeVor(laeufe, opts.geburtsjahr);
+  const [laeufe, tests] = await Promise.all([
+    getLaeufeFuerPrognose(userId, ladeFensterStart(opts.heute, Math.max(verlaufTage, KONTEXT_VERGLEICH_TAGE)), opts.sicht),
+    getTestVerlauf(userId, opts.sicht),
+  ]);
+  const v = bereiteLaeufeVor(laeufe, opts.geburtsjahr, lauftestsAus(tests));
   return {
     lage: berechneEigenePrognose(v, opts.heute),
     vorVierWochen: berechneEigenePrognose(v, shiftIsoDate(opts.heute, -KONTEXT_VERGLEICH_TAGE)),

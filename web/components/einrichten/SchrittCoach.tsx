@@ -8,10 +8,12 @@
 // Training — und genau das darf er nicht (AUFTRAG-CHARAKTERE, Abschnitt 0).
 // Die Beispiele sind feste Texte in lib/coachStil.ts, kein Modellaufruf.
 
+import { useState } from "react";
 import { patchProfil, generateLinkCode } from "@/lib/actions";
+import { speichereVorlieben } from "@/lib/einrichtenActions";
 import { MorgenSchalter } from "@/components/profil/Schalter";
 import Navigation from "./Navigation";
-import { useFeld, wahlBlockiert, WahlQuittung } from "./Bausteine";
+import { PillenWahl, useFeld, wahlBlockiert, WahlQuittung, type Option } from "./Bausteine";
 
 export type Charakter = { id: string; name: string; beschreibung: string; beispiele: { lage: string; text: string }[] };
 
@@ -19,12 +21,19 @@ export default function SchrittCoach({
   stil,
   stile,
   morgen,
+  vorlieben,
+  laengen,
+  essen,
   telegram,
 }: {
   /** null = noch nicht gewaehlt (die Vorgabe zaehlt nicht als Wahl). */
   stil: string | null;
   stile: Charakter[];
   morgen: { aktiv: boolean; zeit: string };
+  /** Laenge, Essen, Trinkmengen: vorgewaehlt, mit «Weiter» bestaetigt (lib/aufnahme.ts). */
+  vorlieben: { laenge: string; essen: string; ohneTrinkmengen: boolean };
+  laengen: Option[];
+  essen: Option[];
   telegram: { verbunden: boolean; konfiguriert: boolean; botUsername?: string; code?: string | null };
 }) {
   // Gewaehlt ist erst, was gespeichert ist — sonst ginge es im Funkloch mit
@@ -33,6 +42,7 @@ export default function SchrittCoach({
     verzoegerungMs: 0,
   });
   const gewaehlt = q.wert;
+  const [wahl, setWahl] = useState(vorlieben);
   const lagen = stile[0]?.beispiele.map((b) => b.lage) ?? [];
 
   return (
@@ -81,6 +91,32 @@ export default function SchrittCoach({
       </div>
 
       <div className="border-t border-hairline pt-4">
+        <p className="mb-1 text-[12.5px] text-muted">Was er schreibt</p>
+        <ul className="divide-y divide-hairline">
+          <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2">
+            <span className="text-[13.5px] text-ink">Länge</span>
+            <PillenWahl label="Länge" optionen={laengen} wert={wahl.laenge} onWahl={(laenge) => setWahl({ ...wahl, laenge })} />
+          </li>
+          <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2">
+            <span className="text-[13.5px] text-ink">Tipps zum Essen</span>
+            <PillenWahl label="Tipps zum Essen" optionen={essen} wert={wahl.essen} onWahl={(id) => setWahl({ ...wahl, essen: id })} />
+          </li>
+          <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2">
+            <span className="text-[13.5px] text-ink">Trinkmengen in Zahlen</span>
+            <PillenWahl
+              label="Trinkmengen in Zahlen"
+              optionen={[
+                { id: "ja", name: "Ja" },
+                { id: "nein", name: "Nein" },
+              ]}
+              wert={wahl.ohneTrinkmengen ? "nein" : "ja"}
+              onWahl={(id) => setWahl({ ...wahl, ohneTrinkmengen: id === "nein" })}
+            />
+          </li>
+        </ul>
+      </div>
+
+      <div className="border-t border-hairline pt-4">
         <p className="mb-2 text-[12.5px] text-muted">Morgens von deinem Coach hören?</p>
         <MorgenSchalter aktiv={morgen.aktiv} zeit={morgen.zeit} />
         <p className="mt-2 max-w-[80ch] text-[11.5px] leading-snug text-faint">
@@ -125,7 +161,7 @@ export default function SchrittCoach({
         )}
       </div>
 
-      <Navigation schritt="coach" blockiert={gewaehlt ? wahlBlockiert(q) : "Wähle deinen Coach."} />
+      <Navigation schritt="coach" vorWeiter={() => speichereVorlieben(wahl)} blockiert={gewaehlt ? wahlBlockiert(q) : "Wähle deinen Coach."} />
     </div>
   );
 }

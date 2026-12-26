@@ -20,12 +20,16 @@
 // die Quelle neu verbunden und faellt spaeter erneut aus, entsteht ein neuer
 // Stempel und damit zu Recht eine neue Meldung.
 //
-// Rein und importfrei bis auf Typen, damit die Regel ohne Datenbank pruefbar
+// Nur reine Importe, damit die Regel ohne Datenbank pruefbar
 // ist; der Versand haengt unten in `pruefeQuellenAusfall`.
 
+import { anbieterDerQuelle } from "./auswertungReif";
 import type { ConnectionProvider } from "./repo";
 import type { ProbezeitLage } from "./probezeit";
+import { SYNC_APP_NAME } from "./syncAppLink";
 import { zeitspanne } from "./syncAppStand";
+import { shiftIsoDate } from "./time";
+import { aufzaehlung } from "./verbindungenKlartext";
 
 /** Ab wann ein durchgehend scheiternder Abruf gemeldet wird. */
 export const AUSFALL_STUNDEN = 24;
@@ -62,11 +66,28 @@ const SYNC_APP_QUELLEN = new Set<string>(["apple_health", "health_connect"]);
  * dem iPhone ist es das Wegwischen oder die abgelaufene TestFlight-Version,
  * auf Android die Akku-Optimierung oder eine entzogene Freigabe in Health
  * Connect; eine TestFlight-Frist gibt es dort nicht.
+ *
+ * Die App steht mit Namen da: auf «Öffne die App einmal» oeffnete ein Athlet
+ * am 26.12.2026 Apple Health.
  */
 function syncAppRat(provider: string): string {
   return provider === "health_connect"
     ? "Öffne die Sync-App einmal. Hat Android sie im Hintergrund eingeschränkt (Akku-Optimierung), läuft der Hintergrund-Sync erst danach wieder. Und schau in Health Connect unter App-Berechtigungen nach, ob Sniixx Sync noch lesen darf."
-    : "Öffne die App einmal — wurde sie im App-Switcher weggewischt, läuft der Hintergrund-Sync erst danach wieder. Startet sie gar nicht mehr, ist ihre TestFlight-Version abgelaufen; dann sag mir kurz Bescheid.";
+    : `Öffne die App ${SYNC_APP_NAME} einmal, nicht Apple Health — wurde sie im App-Switcher weggewischt, läuft der Hintergrund-Sync erst danach wieder. Startet sie gar nicht mehr, ist ihre TestFlight-Version abgelaufen; dann sag mir kurz Bescheid, das kann nur der Betreiber beheben.`;
+}
+
+/** Was der Coach trotz stummer Sync-App weiter bekommt, und von welchen Geraeten. */
+export type Weiterhin = { trainings: boolean; schlaf: boolean; ruhepuls: boolean; von: string[] };
+
+/**
+ * Der Satz zum Plan, wenn die Sync-App schweigt: er nennt nur, was wirklich fehlt. Am 26.12.2026 stand da
+ * «Ich plane derweil ohne deine neuen Trainings, deinen Schlaf und deinen Ruhepuls», obwohl die verbundene
+ * Uhr alles geliefert hatte.
+ */
+function planOhneSyncApp(w: Weiterhin | null | undefined): string {
+  const fehlt = [!w?.trainings && "deine neuen Trainings", !w?.schlaf && "deinen Schlaf", !w?.ruhepuls && "deinen Ruhepuls"].filter((x): x is string => Boolean(x));
+  if (w && fehlt.length === 0) return ` Am Plan ändert das nichts: Trainings, Schlaf und Ruhepuls kommen weiter von ${aufzaehlung(w.von)}.`;
+  return ` Ich plane derweil ohne ${aufzaehlung(fehlt)}.`;
 }
 
 export function quellenName(provider: string): string {
@@ -147,23 +168,13 @@ export function ausfallMeldungFuer(lage: ProbezeitLage | null, ruht: { syncRuht:
 }
 
 /** Der Text fuer Telegram und den Chat — in der Stimme des Coachs. */
-export function ausfallText(a: Ausfall, verbindungenUrl: string, opts: { coachPlant?: boolean } = {}): string {
+export function ausfallText(a: Ausfall, verbindungenUrl: string, opts: { coachPlant?: boolean; weiterhin?: Weiterhin | null } = {}): string {
   let plant = opts.coachPlant ?? true;
-  if (a.art === "sync-app" && a.provider === "health_connect") {
-    return (
-      `⚠️ ${seitSatz(a)} hat mir die Sync-App keine Werte von Health Connect mehr geschickt.` +
-      (plant ? ` Ich plane derweil ohne deine neuen Trainings, deinen Schlaf und deinen Ruhepuls.` : "") +
-      `\n\n${syncAppRat(a.provider)}\n\n` +
-      `Stand: ${verbindungenUrl}`
-    );
-  }
   if (a.art === "sync-app") {
     return (
-      `⚠️ ${seitSatz(a)} hat mir die Sync-App keine Werte von Apple Health mehr geschickt.` +
-      (plant ? ` Ich plane derweil ohne deine neuen Trainings, deinen Schlaf und deinen Ruhepuls.` : "") +
-      `\n\n` +
-      `Öffne die App einmal — wurde sie im App-Switcher weggewischt, läuft der Hintergrund-Sync erst danach wieder. ` +
-      `Startet sie gar nicht mehr, ist ihre TestFlight-Version abgelaufen; dann sag mir kurz Bescheid, das kann nur der Betreiber beheben.\n\n` +
+      `⚠️ ${seitSatz(a)} hat mir die Sync-App keine Werte von ${a.name} mehr geschickt.` +
+      (plant ? planOhneSyncApp(opts.weiterhin) : "") +
+      `\n\n${syncAppRat(a.provider)}\n\n` +
       `Stand: ${verbindungenUrl}`
     );
   }
@@ -180,6 +191,28 @@ export function ausfallText(a: Ausfall, verbindungenUrl: string, opts: { coachPl
 // ── Der Durchgang je Athlet ────────────────────────────────────────────────
 
 export type QuellenMeldung = { provider: string; status: string; grund: string };
+
+/**
+ * Was andere Geraete seit der Stille der Sync-App geliefert haben. Schlaf und Ruhepuls zaehlen ab dem Tag
+ * nach dem letzten Paket, Trainings aus den vier Wochen davor (nicht jeder trainiert taeglich). Eine Quelle,
+ * deren Abruf gerade selbst scheitert, zaehlt nicht.
+ */
+async function weiterhinVon(userId: string, a: Ausfall, verbindungen: readonly { provider: string; meta: unknown }[]): Promise<Weiterhin> {
+  const { lieferungJeQuelle } = await import("./repo");
+  const liefert = new Set(
+    verbindungen.filter((v) => ABRUF_QUELLEN.has(v.provider) && (v.meta as { fehlerSeit?: unknown } | null)?.fehlerSeit == null).map((v) => v.provider),
+  );
+  const tag = a.seit.slice(0, 10);
+  const da = (await lieferungJeQuelle(userId, { werteAb: shiftIsoDate(tag, 1), trainingsAb: shiftIsoDate(tag, -28) }))
+    .map((q) => ({ ...q, provider: anbieterDerQuelle(q.quelle) }))
+    .filter((q) => liefert.has(q.provider));
+  return {
+    trainings: da.some((q) => q.trainings),
+    schlaf: da.some((q) => q.schlaf),
+    ruhepuls: da.some((q) => q.ruhepuls),
+    von: da.map((q) => quellenName(q.provider)),
+  };
+}
 
 /**
  * Prueft alle Verbindungen eines Athleten und meldet, was ausgefallen ist.
@@ -227,7 +260,8 @@ export async function pruefeQuellenAusfall(p: {
       const meta = (v.meta as Record<string, unknown> | null) ?? null;
       const a = quellenAusfall(v.provider as ConnectionProvider, meta, p.jetzt);
       if (!a) continue;
-      const text = ausfallText(a, url, { coachPlant: plant });
+      const weiterhin = a.art === "sync-app" && plant ? await weiterhinVon(p.userId, a, verbindungen) : null;
+      const text = ausfallText(a, url, { coachPlant: plant, weiterhin });
       const r = await meldeAthleten(p.userId, {
         kind: "quelle-ausfall",
         dedupKey: `${a.provider}:${a.seit}`,

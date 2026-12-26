@@ -15,6 +15,8 @@ import type { ErklaerungText } from "@/components/Erklaerung";
 import { AUFBAU_PCT, FLACH_PCT, PAUSE_TAGE, TREND_TAGE, TSB_TREND_TAGE, VERLUST_PCT } from "./trainingsstatus";
 import { NACHLADEN_TAGE, VERGLEICH_TAGE } from "./prognoseVerlauf";
 import { ANKER_TAGE, FADE_MAX, HART_AB, LANG_TAGE, MIN_LAEUFE, PULS_TAGE, WOCHEN_KM_TAGE } from "./eigenePrognose";
+import { TESTZYKLUS_WOCHEN } from "./fortschrittspfad";
+import { STARTWERTE } from "./startwerte";
 import { PACE_FAKTOR } from "./uhr/zielUmrechnung";
 import { paceMinSek } from "./zeitformat";
 
@@ -265,10 +267,23 @@ export const ERKLAERUNG = {
       text:
         `Geschätzte Zeiten für 5 km bis Marathon auf flacher Strecke, Tag für Tag. Die Frage ist nicht der heutige Wert, sondern die Richtung. Zwei Rechnungen, nie in einem Bild — umschaltbar, sobald deine Uhr auch eine liefert.\n\n` +
         `Unsere Rechnung, aus deinen Läufen: (1) Tempo — deine beste Leistung der letzten ${ANKER_TAGE / 7} Wochen, ganze Läufe und zusammenhängende Runden ab 1.5 km auf flacher Strecke, umgerechnet in einen Leistungswert (VDOT nach Daniels/Gilbert). Ältere Leistungen zählen etwas weniger. War keine davon hart gelaufen (Puls ab ${Math.round(HART_AB * 100)} % des Maximalpulses), schätzt der Puls aus dem Verhältnis von Tempo zu Puls der letzten ${PULS_TAGE} Tage. (2) Ausdauer — die Marathonform nach Runalyze: Wochenkilometer der letzten ${WOCHEN_KM_TAGE} Tage und lange Läufe (über 13 km) der letzten ${LANG_TAGE} Tage, gemessen an Zielen, die mit dem Leistungswert wachsen. Fehlt Form, werden Halbmarathon und Marathon langsamer. (3) Was du tatsächlich gelaufen bist, unterbietet die Prognose nicht (mit demselben Altersabzug). (4) Vom Halbmarathon zum Marathon (und zwischen den anderen Distanzen) rechnen wir höchstens mit dem Riegel-Exponenten ${FADE_MAX.toFixed(1)}. Es braucht mindestens ${MIN_LAEUFE} Läufe in ${ANKER_TAGE / 7} Wochen.\n\n` +
+        `Die Spanne unter unserer Zahl sagt, wie genau sie ist. Am engsten ist sie nach einem voll gelaufenen Test oder Wettkampf über eine ähnliche Strecke. Breiter wird sie, je länger die Strecke ist, wenn die Leistung dahinter nicht voll gelaufen war oder nur dein Puls das Tempo schätzt. Ein Ziel messen wir an der Spanne, nie an der einen Zahl.\n\n` +
         `Garmin: Garmins eigene Prognose, so wie Garmin Connect sie je Tag ausweist — aus VO2max und Trainingshistorie. Der Verlauf kommt einmalig aus Garmins Tagesreihe (bis ${NACHLADEN_TAGE} Tage zurück), seither aus jedem Garmin-Sync. Ältere Uhren rechnen sie nur auf der Uhr. Springt Garmins Wert zwischen zwei Ständen, melden meist zwei Geräte verschiedene Zahlen.\n\n` +
         `Die Zahl oben vergleicht den neuesten Wert mit dem letzten von vor mindestens ${VERGLEICH_TAGE} Tagen; unter 5 Sekunden Unterschied gilt als unverändert. Ein Tag ohne Prognose ist eine Lücke im Bild, keine Linie. Alle Zeiten gelten für eine flache Strecke.`,
       quelle:
-        "lib/eigenePrognose.ts · berechneEigenePrognose, ausdauerFaktor, vdotAusLeistung, lib/prognoseVerlauf.ts · bauePrognoseVerlauf, prognoseKennzahlen, lib/garminMetrics.ts · ladePrognoseVerlaufNach",
+        "lib/eigenePrognose.ts · berechneEigenePrognose, ausdauerFaktor, vdotAusLeistung, lib/prognoseSpanne.ts · spanneUm, grundbreite, lib/prognoseVerlauf.ts · bauePrognoseVerlauf, prognoseKennzahlen, lib/garminMetrics.ts · ladePrognoseVerlaufNach",
+    };
+  },
+  zielleiter(): ErklaerungText {
+    const z = STARTWERTE.zielleiter;
+    return {
+      titel: "Dein Ziel",
+      text:
+        `Wo du heute stehst, wie weit es bis zu deinem Ziel ist und welche Stufen dazwischen liegen. Dein Coach rechnet im Chat mit denselben Zahlen.\n\n` +
+        `Standort heute: beim Laufen unsere Wettkampfprognose für genau diese Strecke (sie steht weiter unten), beim Radfahren deine FTP. Immer als Spanne. Ein frischer, voll gelaufener Test macht sie eng, eine Schätzung aus Puls oder Schwelle breit. Fehlt beides, ist der Standort offen.\n\n` +
+        `Stufen und Dauer: je Testzyklus (rund ${TESTZYKLUS_WOCHEN} Wochen) rechnen wir mit 0.5 bis 5 % Fortschritt, je nachdem, wie viele Jahre du schon trainierst und wie weit das Ziel weg ist. Jeder weitere Zyklus bringt etwas weniger als der davor. Die Dauer zählt ab der Mitte deiner heutigen Spanne. Fehlt die Ausdauer für eine lange Strecke, dauert ihr ganzer Aufbau ${z.ausdauerWochen[0]} bis ${z.ausdauerWochen[1]} Wochen, ein Teil davon entsprechend weniger. Das sind Faustregeln, keine Zusagen: nach jedem Test rechnen wir neu.\n\n` +
+        `Am Renntag: die Spanne, die bis dahin zu erwarten ist, wenn das Training läuft wie geplant. Weiter als ${z.hochrechnungZyklen * TESTZYKLUS_WOCHEN} Wochen voraus rechnen wir sie nicht. In den letzten ${z.sperrfensterTage} Tagen vor einem Wettkampf stehen hier die erwartete Zeit und die Einteilung des Rennens. Alle Laufzeiten gelten für eine flache Strecke.`,
+      quelle: "lib/zielleiter.ts · zielleiter, angeglichen, renneinteilung, lib/ziellage.ts · ziellageAus, lib/fortschrittspfad.ts · spanneJeZyklus, lib/zielAnsicht.ts · zielansicht",
     };
   },
   ernaehrungSchnitt(p: { tage: number }): ErklaerungText {

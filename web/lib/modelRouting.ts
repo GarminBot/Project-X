@@ -24,8 +24,9 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { COACH_MAX_TOKENS } from "./coach";
 import type { BudgetLage } from "./budget";
-import { anbieterVon, brauchtReasoning, kontextVollFuer, modellErlaubt, modellLabel, openrouterAktiv, FLASH, GLM, HAIKU, MINIMAX, MISTRAL_FLASH, PLAN_1214, PRO, SONNET } from "./llm/modelle";
+import { anbieterVon, brauchtReasoning, kontextVollFuer, modellErlaubt, modellLabel, openrouterAktiv, CHAT_AUSWEICH, FLASH, GLM, HAIKU, MINIMAX, MISTRAL_FLASH, PLAN_1214, PRO, SONNET } from "./llm/modelle";
 import type { ModellWahl } from "./llm/modellWahl";
+import { STARTWERTE } from "./startwerte";
 
 /**
  * ⚠️ MINDESTGROESSE DES GECACHTEN PREFIX — auf Haiku 4.5 ANDERS ALS AUF SONNET.
@@ -178,11 +179,14 @@ export type Aufgabe = TaskTyp;
  *  3. global_default — Eintrag in app_settings, gilt fuer alle.
  *  4. code_default   — die Vorgabe aus dem Code bzw. einer Umgebungsvariable.
  *
+ * Dazu "budget": der Chat laeuft auf dem Ausweichmodell, weil das Konto 80 %
+ * seines Monatsbudgets erreicht hat (R-137, siehe chatAusweich unten).
+ *
  * "cohort" (Plan-/Gruppen-Einstellung) gibt es in diesem Projekt nicht — es
  * gibt keine Tarife und keine Nutzergruppen. Die Stufe steht deshalb bewusst
  * NICHT in der Liste, statt als leerer Platzhalter mitzulaufen.
  */
-export type EntscheidungsHerkunft = "capability_lock" | "user_override" | "global_default" | "code_default" | "fallback";
+export type EntscheidungsHerkunft = "capability_lock" | "user_override" | "global_default" | "code_default" | "fallback" | "budget";
 
 /** Das Ergebnis der Modellwahl — eine Entscheidung, die sich erklaeren kann. */
 export type ModelEntscheidung = {
@@ -330,6 +334,43 @@ function waehleModell(
 
 type Gewaehlt = ReturnType<typeof waehleModell>;
 
+/**
+ * Laeuft DIESE Chat-Nachricht auf dem Ausweichmodell? (R-137, S-29)
+ *
+ * AUSGESCHALTET (STARTWERTE.kosten.ausweichAn): Fynn will jeden Modellwechsel
+ * samt Kosten zuerst sehen (26.12.2026). Bis dahin behaelt der Chat bei jedem
+ * Budgetstand sein Modell.
+ *
+ * Fynn, 22.12.2026: «Bei 80 % des Monatsbudgets wechselt der Chat auf das
+ * Ausweichmodell; Plan und Sicherheit bleiben unberuehrt.» Das hebt den Entscheid
+ * vom 07.09.2026 («keine Drosselung», lib/budget.ts) in genau diesem Punkt auf:
+ * nur das Modell, nur die Aufgabe "chat". Antwortlaenge, Werkzeuge, Kontext und
+ * alle Nachpruefungen bleiben gleich, und der Athlet erfaehrt davon nichts.
+ *
+ * Der Entscheid faellt einmal je Nachricht: beide Chat-Wege routen genau einmal,
+ * vor der Werkzeug-Schleife. Eine Unterhaltung wechselt also nie mitten in der
+ * Antwort.
+ *
+ * WANN NICHT gewechselt wird:
+ *   - COACH_CHAT_MODEL ist gesetzt: der Notausgang gewinnt immer.
+ *   - Es gilt ein Anthropic-Modell (manueller Not-Schalter, oder OpenRouter aus).
+ *   - Fynn hat fuer DIESES Konto ein anderes Modell als die Vorgabe gewaehlt: das
+ *     ist ein bewusster Entscheid (z. B. ein Modelltest), das Budget kippt ihn
+ *     nicht. Eine gespeicherte Wahl, die der Vorgabe entspricht, sagt nichts
+ *     anderes als die Vorgabe und wechselt mit; ebenso die globale Vorgabe.
+ */
+function chatAusweich(w: Gewaehlt, vorgabe: string, budget: BudgetLage | undefined): Gewaehlt {
+  if (!STARTWERTE.kosten.ausweichAn) return w;
+  if (!budget || !(budget.anteil >= STARTWERTE.kosten.ausweichAb)) return w;
+  if (process.env.COACH_CHAT_MODEL || !istFremdesModell(w.model) || w.model === CHAT_AUSWEICH) return w;
+  if (w.herkunft === "user_override" && w.model !== vorgabe) return w;
+  return {
+    model: CHAT_AUSWEICH,
+    hinweis: ` · Ausweichmodell ab ${Math.round(STARTWERTE.kosten.ausweichAb * 100)} % des Monatsbudgets`,
+    herkunft: "budget",
+  };
+}
+
 /** Aus der Feld-Aufloesung eine vollstaendige, erklaerbare Entscheidung machen. */
 function entscheidungAus(taskTyp: TaskTyp, w: Gewaehlt, grund: string): ModelEntscheidung {
   return {
@@ -345,8 +386,9 @@ function entscheidungAus(taskTyp: TaskTyp, w: Gewaehlt, grund: string): ModelEnt
 /**
  * Welches Modell, welche Grenzen.
  *
- * `budget` darf fehlen (z.B. interne Aufrufe ohne Athletenbezug) — dann gilt
- * keine Drosselung.
+ * `budget` darf fehlen (z.B. interne Aufrufe ohne Athletenbezug). Gelesen wird
+ * es nur im Chat-Zweig (chatAusweich): jede andere Aufgabe laeuft bei jedem
+ * Budgetstand gleich.
  */
 export function route(
   aufgabe: Aufgabe,
@@ -375,13 +417,11 @@ export function route(
   // Notausgang, wenn Haiku im echten Betrieb doch nicht reicht.
   const erzwungen = process.env.COACH_CHAT_MODEL;
 
-  // `budget` wird seit dem 07.09.2026 NICHT mehr gelesen: die Drosselstufen
-  // (kein Sonnet ab 80 %, kurze Antworten ab 85 %) sind abgeschafft — es gibt
-  // nur noch harte Notbremsen in lib/budget.ts, und die stoppen VOR dem
-  // Routing (darfChatten/darfProaktiv, sperreBeiGesamtbudget). Der Parameter
-  // bleibt in der Signatur, weil zwanzig Aufrufer ihn reichen; er faellt in
-  // einem eigenen Schritt.
-  void budget;
+  // `budget` liest NUR der Chat-Zweig ganz unten (chatAusweich, R-137, seit
+  // 26.12.2026). Die Drosselstufen von frueher (kein Sonnet ab 80 %, kurze
+  // Antworten ab 85 %) bleiben abgeschafft, und die harten Notbremsen in
+  // lib/budget.ts stoppen weiter VOR dem Routing (darfChatten/darfProaktiv,
+  // sperreBeiGesamtbudget).
   const fremd = { fremdErlaubt: opts.fremdErlaubt };
 
   if (aufgabe === "plan") {
@@ -664,9 +704,15 @@ export function route(
   // Vorgabe, die der Aufruf nicht erreichen kann, laesst den Chat lautlos
   // ausfallen. Dasselbe Muster wie beim Plan weiter oben.
   const chatVorgabe = opts.fremdErlaubt && openrouterAktiv() ? FLASH : HAIKU;
-  const wChat = waehleModell(erzwungen || chatVorgabe, opts.wahl?.chat, fremd, opts.wahlHerkunft?.chat);
+  const wChat = chatAusweich(
+    waehleModell(erzwungen || chatVorgabe, opts.wahl?.chat, fremd, opts.wahlHerkunft?.chat),
+    chatVorgabe,
+    budget,
+  );
   const model = wChat.model;
-  const maxTokens = COACH_MAX_TOKENS;
+  // Das Ausweichmodell denkt laenger, und Denken zaehlt gegen dieselbe Grenze
+  // wie die Antwort: mehr Luft, damit keine Antwort abgeschnitten wird.
+  const maxTokens = wChat.herkunft === "budget" ? Math.max(COACH_MAX_TOKENS, STARTWERTE.kosten.ausweichMaxTokens) : COACH_MAX_TOKENS;
   // Das Denk-Budget muss echt kleiner als max_tokens sein, sonst lehnt die
   // API ab.
   const denkBudget = Math.min(HAIKU_THINKING_TOKENS, Math.floor(maxTokens / 2));

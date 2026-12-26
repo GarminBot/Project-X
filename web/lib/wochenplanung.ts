@@ -26,7 +26,8 @@ import { darfProaktiv } from "./budget";
 import { dispatchErsterPlan, dispatchWochenplanung } from "./plan";
 import { pruefeUndZaehle, type LimitRegel } from "./rateLimit";
 import { wochenplanungFaellig } from "./planFenster";
-import { beanspruchePlanAnstoss } from "./repo";
+import { beanspruchePlanAnstoss, getAthleteProfile } from "./repo";
+import { torOffen } from "./aufnahme";
 
 /** So viele Wochenplanungen stoesst ein Takt hoechstens an. */
 export const WOCHENPLANUNG_JE_TAKT = 10;
@@ -91,6 +92,9 @@ const ERSTER_PLAN_REGEL: LimitRegel = { maxVersuche: ERSTER_PLAN_JE_TAG, fenster
 export async function ersterPlanAnstossen(userId: string): Promise<{ anstoss: Anstoss; nachricht?: string }> {
   const darf = await darfProaktiv(userId, "plan");
   if (!darf.erlaubt) return { anstoss: "ausgesetzt", nachricht: darf.nachricht };
+  // Vor dem Zaehler: ein Konto, dem noch eine Angabe fehlt (lib/aufnahme.ts), soll seine Anstoesse
+  // von heute noch haben, wenn die Antwort kommt.
+  if (!torOffen(await getAthleteProfile(userId))) return { anstoss: "ausgesetzt", nachricht: "Aufnahme unvollständig" };
   const tag = await pruefeUndZaehle("erster-plan", userId, ERSTER_PLAN_REGEL);
   if (!tag.erlaubt) return { anstoss: "spaeter" };
   if (!(await beanspruchePlanAnstoss(userId, WOCHENPLANUNG_WIEDERHOLEN_MS))) return { anstoss: "spaeter" };

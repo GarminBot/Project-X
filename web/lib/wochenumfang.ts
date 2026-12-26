@@ -141,6 +141,8 @@ export type WochenSchnitt = {
   wochen: { montag: string; minuten: number; zaehlt: boolean }[];
   /** Wie viele davon zaehlen (mit Daten). */
   mitDaten: number;
+  /** Nur neue Konten ohne genug Aufzeichnungen (lib/aufnahme.ts): seine Angabe, oder das untere Ende seiner Stufe. */
+  quelle?: "angabe" | "start";
 };
 
 const minutenVonEinheit = (e: UmfangEinheit) => (istLastfrei(e.type, e.title ?? "") ? 0 : umfangsMinuten(e));
@@ -491,7 +493,11 @@ export function umfangAuftrag(k: UmfangKontext, von: string, bis: string, wochen
   if (zeilen.length === 0) return "";
   const b = k.schnitt.minuten;
   const schnitt =
-    b != null && b > 0
+    b != null && b > 0 && k.schnitt.quelle
+      ? k.schnitt.quelle === "angabe"
+        ? `Nach seiner Angabe trainierte er zuletzt rund ${b} Min je Woche; Aufzeichnungen fuer einen Schnitt gibt es noch nicht.`
+        : `Sein Umfang ist unbekannt: gerechnet wird ab ${b} Min je Woche, dem unteren Ende seiner Stufe. Behaupte nicht, das sei sein bisheriger Umfang.`
+      : b != null && b > 0
       ? `Realer Schnitt der letzten vier ganzen Wochen: ${b} Min je Woche (${k.schnitt.wochen.map((w) => `${kurzDatum(w.montag)} ${w.minuten}${w.zaehlt ? "" : " zaehlt nicht"}`).join(", ")}; Wochen ohne Aufzeichnung, Entlastungswochen und Trainingslager zaehlen nicht).`
       : `Ein realer Schnitt laesst sich noch nicht rechnen.`;
   const ziel =

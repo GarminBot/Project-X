@@ -132,6 +132,7 @@ export const WEGWEISER: readonly WegweiserSeite[] = [
         was: "FTP, Schwellenpuls, Schwellenpace, Stryd-CP, eigene Zonengrenzen",
         werkzeug: "update_performance_settings",
       },
+      { beschriftung: "Leistung", knoepfe: ["Dein Ziel"], was: "Standort und Stufen" },
     ],
   },
   {

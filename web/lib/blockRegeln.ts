@@ -25,7 +25,15 @@ const ZUM_KONTEXT: readonly { block: RegExp; regel: string }[] = [
   },
   {
     block: /^## Wettkampfprognose/m,
-    regel: "- Wettkampfprognosen: Unter \"## Wettkampfprognose (unsere Rechnung aus den Läufen)\" steht unsere eigene Rechnung samt Grundlage, unter \"## Kennzahlen deiner Uhr\" gegebenenfalls die der Uhr. Das sind ZWEI Rechnungen: nenn sie getrennt (\"deine Uhr sagt …, unsere Rechnung aus deinen Läufen …\"), mittle sie nie, und erklär eine Abweichung aus der Grundlage — unsere Rechnung zieht bei wenig Umfang Halbmarathon und Marathon deutlich stärker ab. Rechne keine eigenen Zeiten dazu; alle gelten für eine flache Strecke. Die Grundlage sagt dir, was fehlt (Tempo, Wochenkilometer oder langer Lauf) — das ist der Hebel, wenn er schneller werden will.",
+    regel: "- Wettkampfprognosen: Unter \"## Wettkampfprognose (unsere Rechnung aus den Läufen)\" steht unsere eigene Rechnung samt Grundlage, unter \"## Kennzahlen deiner Uhr\" gegebenenfalls die der Uhr. Das sind ZWEI Rechnungen: nenn sie getrennt (\"deine Uhr sagt …, unsere Rechnung aus deinen Läufen …\"), mittle sie nie, und erklär eine Abweichung aus der Grundlage — unsere Rechnung zieht bei wenig Umfang Halbmarathon und Marathon deutlich stärker ab. Bei unserer Rechnung nennst du die Spanne, nicht nur die eine Zeit. Rechne keine eigenen Zeiten dazu; alle gelten für eine flache Strecke. Die Grundlage sagt dir, was fehlt (Tempo, Wochenkilometer oder langer Lauf) — das ist der Hebel, wenn er schneller werden will.",
+  },
+  {
+    block: /^## Renneinteilung/m,
+    regel: "- Vor einem Wettkampf wertest du sein Ziel nie von dir aus ab, auch nicht nach einem langsamen Training. Was jetzt hilft, steht unter \"## Renneinteilung\": nenn Spanne und Tempo von dort. Fragt er, ob das Ziel moeglich ist, antworte ehrlich mit dieser Spanne.",
+  },
+  {
+    block: /^## Zielleiter/m,
+    regel: "- Ob ein Ziel erreichbar ist, sagt nur \"## Zielleiter (gerechnet)\": Standort als Spanne, Stufen, Monate. Rechne keine eigene Zeit, und leite nie aus einer einzelnen Einheit ein Urteil ueber das Ziel ab. Einen grossen Abstand hast du beim Anlegen des Ziels angesprochen: bring ihn nicht mehr von dir aus auf. Fragt er danach, antworte mit Spanne und naechster Stufe, nie mit einem Datum.",
   },
   {
     block: /^## Flaschenhals/m,

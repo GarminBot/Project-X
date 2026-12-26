@@ -185,7 +185,8 @@ async function nimmLastHeraus(userId: string, heute: string, s: Stand, grund: st
   if (paare.length > 0) {
     const [konflikt] = (await bricht(userId, paare.map((p) => alsSet(p.neu)), heute)).filter((b) => b.stufe <= 2);
     if (konflikt) return fragen(`weniger Umfang braeche eine Vorgabe (${konflikt.text})`);
-    const bleibt = u.lage === "reicht" ? " Die harten Einheiten bleiben." : "";
+    // Jede Kuerzung sagt, was erhalten bleibt (Auftrag 22.12.2026, Abschnitt 9). Reicht der Umfang nicht, aendert sich gleich auch die harte Einheit.
+    const bleibt = u.lage === "reicht" ? " Die harten Einheiten bleiben." : " Keine Einheit fällt weg.";
     const fertig = await schreibe(userId, paare, `${grund} Darum nehme ich bis ${kurz(rahmen.bis)} rund ${u.minuten} Minuten lockeren Umfang heraus.${bleibt}`, "Angepasst: weniger Umfang");
     if (fertig.length > 0) {
       teile.push(`kuerzer sind ${fertig.map((z) => `${kurz(z.date)} "${z.title}" (${z.durationMin} Min)`).join(", ")}`);
@@ -222,7 +223,7 @@ async function legeSpaeter(userId: string, heute: string, zeilen: readonly PlanZ
   for (const { zeile, op } of spaeterVersuche(zeilen, rahmen)) {
     if ((await bricht(userId, [op], heute)).length > 0) continue;
     const [von, auf] = [op.date!, op.toDate!];
-    const vorgang = { quelle: "lastpruefung" as const, grund: `${grund} Darum kommt die nächste harte Einheit später, dazwischen liegt mehr Erholung.`, melden: true };
+    const vorgang = { quelle: "lastpruefung" as const, grund: `${grund} Darum kommt die nächste harte Einheit später, dazwischen liegt mehr Erholung. Sie selbst bleibt gleich.`, melden: true };
     return (await tauscheImPlan(userId, { ...op, date: von, toDate: auf }, zeile, vorgang)) ? { titel: zeile.title, von, auf } : null;
   }
   return null;

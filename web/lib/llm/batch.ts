@@ -18,6 +18,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { sperreBeiGesamtbudget } from "../budget";
+import { begrenzeChat } from "./eingabeGrenze";
 
 export type BatchAnfrage = {
   /** Eindeutig innerhalb des Batches — die Ergebnisse kommen unsortiert zurueck. */
@@ -45,6 +46,8 @@ export async function starteBatch(anfragen: BatchAnfrage[]): Promise<string> {
   // bis zum 15.09.2026 der einzige Weg zum Modell ohne eigene Gesamtbudget-
   // Pruefung — gedeckt nur durch das darfProaktiv-Gate des Aufrufers.
   await sperreBeiGesamtbudget("plan");
+  // Kein Aufruf ueber 100'000 Token Eingabe, fuer jede Aufgabe (lib/llm/eingabeGrenze.ts).
+  anfragen = anfragen.map((a) => ({ ...a, params: begrenzeChat(a.params, "plan") }));
   const client = new Anthropic();
   const batch = await client.messages.batches.create({
     requests: anfragen.map((a) => ({ custom_id: a.customId, params: a.params })),

@@ -56,6 +56,9 @@ export const STARTWERTE = {
   testfaktoren: {
     lauf20MinTempo: 0.95,
     lauf20MinPuls: 0.98,
+    /** Was bis zu diesem Tag (einschliesslich) auf das Tempo des 20-Minuten-Lauftests angewandt wurde. */
+    lauf20MinTempoAlt: 0.98,
+    lauf20MinTempoAltBis: "2026-12-23",
     rad20MinLeistung: 0.95,
     radRampeLetzteMinute: 0.75,
   },
@@ -400,5 +403,162 @@ export const STARTWERTE = {
     ],
     /** Von Dezember bis Februar ist eine so hohe Zahl in einer alten Zeile nicht mehr zu deuten (°C oder °F). */
     temperaturZweifelAb: 12,
+  },
+  /**
+   * Die Spanne um eine gerechnete Wettkampfzeit (lib/prognoseSpanne.ts, R-133). Der Auftrag
+   * verlangt eine Spanne und nennt keine Breite. Diese hier folgen der Eichung der Prognose vom
+   * 23.09.2026 (lib/eigenePrognose.ts: 5 und 10 km wenige Prozent, Halbmarathon 6, Marathon 6 bis
+   * 8 Prozent neben zwei fremden Rechnungen) und sind an gelaufenen Wettkaempfen nachzustellen.
+   */
+  prognose: {
+    /** Halbe Breite je Distanz, [Kilometer, Prozent]. Dazwischen wird interpoliert. */
+    breite: [
+      [5, 2.5],
+      [10, 3],
+      [21.0975, 5],
+      [42.195, 7],
+    ],
+    /** Ist er die Strecke selbst so schnell gelaufen, ist die halbe Breite hoechstens so gross (Prozent). */
+    breiteBelegt: 3,
+    /** «So schnell»: die gelaufene Leistung erreicht diesen Anteil des Leistungswerts der Prognose. */
+    belegtAb: 0.97,
+    /** Das Tempo ist nur aus dem Puls geschaetzt: Prozentpunkte dazu, auf beiden Seiten. */
+    zuschlagPuls: 3,
+    /** Keine harte Leistung: die Zeit ist eine Untergrenze, Prozentpunkte dazu nach der schnellen Seite. */
+    zuschlagUntergrenze: 5,
+    /**
+     * Hart, aber nicht voll gelaufen (ein Tempolauf im Training): Prozentpunkte dazu nach der
+     * schnellen Seite. Voll heisst: bis zu so vielen Minuten mindestens dieser Anteil des
+     * Maximalpulses im Schnitt, [Minuten, Anteil].
+     */
+    zuschlagNichtVoll: 3,
+    vollAb: [
+      [40, 0.9],
+      [90, 0.87],
+      [600, 0.83],
+    ],
+    /** Nur die hinterlegte Schwelle ist bekannt, kein Test und zu wenige Laeufe: halbe Breite (Prozent). */
+    breiteSchwelle: 6,
+    /** FTP aus einem Test, sonst geschaetzt oder uebernommen: halbe Breite (Prozent). */
+    breiteFtpTest: 3,
+    breiteFtpSonst: 6,
+    /** Ein Test verdraengt die beste Aufzeichnung erst, wenn er um diesen Anteil besser ist (Rundung). */
+    testVorsprung: 0.005,
+  },
+  /** Die Zielleiter (lib/zielleiter.ts, R-134) und die Tage vor einem Wettkampf (R-133). */
+  zielleiter: {
+    /** So viele Tage vor einem Wettkampf (Prioritaet A oder B) kein ungefragtes Urteil ueber das Ziel. */
+    sperrfensterTage: 14,
+    /** Eine Stufe umfasst so viele Testzyklen (dieselbe Zahl wie beim Zwischenziel, R-91). */
+    zyklenJeStufe: 3,
+    /** Und liegt mindestens so viele Prozent ueber dem guten Ende der heutigen Spanne, sonst waere sie keine. */
+    stufeUeberSpanneProzent: 2,
+    /** Hoechstens so viele Stufen, das Ziel eingerechnet. */
+    maxStufen: 4,
+    /** Jeder weitere Testzyklus bringt so viel vom vorherigen: ein Jahr zaehlt wie knapp sechs erste Zyklen. */
+    abnahmeJeZyklus: 0.85,
+    /** Weiter als so viele Testzyklen (rund ein halbes Jahr) wird nicht auf den Renntag hochgerechnet. */
+    hochrechnungZyklen: 6,
+    /** So lange dauert der Aufbau der Ausdauer fuer eine lange Strecke, wenn der Umfang mitwaechst (Wochen, frueh und spaet). */
+    ausdauerWochen: [16, 24] as readonly [number, number],
+    /** Ab so viel Ausdauerabschlag (Prozent) ist die Ausdauer der Hebel und nicht das Tempo. */
+    ausdauerAbProzent: 3,
+    /** Ab dieser Strecke (km) beweist die Schwelle allein nichts: ueber die Zeit entscheidet die Ausdauer. */
+    ausdauerAbKm: 21,
+    /** Mehr Hoehenmeter je Kilometer: die flach gerechnete Zeit gilt nicht. */
+    maxHoehenmeterJeKm: 20,
+  },
+  /** Die Zeile zum Beitrag der Woche (lib/wochenbeitrag.ts, R-134). */
+  wochenbeitrag: {
+    /** Ab so vielen Minuten ist eine lockere Einheit die lange der Woche. Laufen: nur, wenn die Schwelle aus seinen Laeufen (lib/langerLauf.ts) fehlt. */
+    langAbMin: { lauf: 75, rad: 120, sonst: 90 },
+  },
+  /** Das Sportprofil (lib/sportProfil.ts): was dort nicht schon einen eigenen Abschnitt hier hat. */
+  sportProfil: {
+    /** So viel zaehlt eine Radminute fuer Sehnen und Knochen gegenueber einer Laufminute (die Mitte von 50 bis 70 %) … */
+    mskAnteilRad: 0.6,
+    /** … und eine Schwimmminute gegenueber einer Radminute. */
+    mskSchwimmenZuRad: 0.7,
+    /** Motocross: Fahrtage und feste Ruhetage je Woche. */
+    mxFahrtageJeWoche: 3,
+    mxRuhetageJeWoche: 1,
+    /** Eine Moto ohne Selbsteinschaetzung zaehlt so (von 10), ein Rennen um diesen Anteil mehr als ein Training. */
+    mxRpeOhneAngabe: 8,
+    mxRennaufschlag: 0.25,
+    /** Eine Sportart ohne eigenes Profil: so viel mehr je Woche, so viele harte Tage in Folge, so viele Ruhetage. */
+    allgemeinSteigerungAnteil: 0.1,
+    allgemeinHarteTage: 1,
+    allgemeinRuhetageJeWoche: 1,
+  },
+  /**
+   * Die Aufnahme neuer Athleten (lib/aufnahme.ts, 26.12.2026): was gilt, solange ein Pflichtfeld fehlt,
+   * und wie oft der Coach danach fragt. Alles gesetzt, nichts gemessen — nach den ersten zwanzig
+   * neuen Konten pruefen.
+   */
+  aufnahme: {
+    /** Dieselbe Frage kommt fruehestens nach so vielen Tagen wieder … */
+    frageWiederholenTage: 7,
+    /** … und hoechstens so oft. Danach bleibt die vorsichtige Vorgabe stehen, ohne weitere Frage. */
+    frageHoechstens: 2,
+    /** Minuten je Woche, mit denen gerechnet wird, solange der Umfang unbekannt ist (das untere Ende je Stufe). */
+    startMinuten: { einsteiger: 60, amateur: 120, elite: 240 },
+    /** Was «morgens», «mittags» und «abends» in der Einrichtung heissen (HH:MM; null = offen). */
+    zeiten: { morgens: { ab: null, bis: "12:00" }, mittags: { ab: "11:00", bis: "15:00" }, abends: { ab: "17:00", bis: null } },
+  },
+  /** Die ersten zwei Wochen eines neuen Kontos (lib/kalibrierung.ts, 26.12.2026). */
+  kalibrierung: {
+    /** So lange kein Urteil ueber Form und Oekonomie, und kein Umfang ueber der Rampe. */
+    tage: 14,
+    /** Die Tests liegen in der zweiten Woche: Tag 8 bis 14 (der Tag der Einrichtung ist Tag 1). */
+    testAbTag: 8,
+    testBisTag: 14,
+    /** Kein Test so viele Tage vor einem Wettkampf, und keiner am Tag danach. */
+    wettkampfAbstandTage: 7,
+    /** Zwischen zwei Tests liegen so viele Tage (zwei Zielsportarten). */
+    testAbstandTage: 3,
+    /** Dauer eines eingetragenen Tests samt Ein- und Auslaufen, und seine Arbeitszeit. */
+    testMinuten: 60,
+    testArbeitMin: 20,
+    /** Laenger zurueck gilt die Zusammenfassung nicht mehr als Abschluss: dann entfaellt sie. */
+    zusammenfassungBisTag: 28,
+  },
+  /** Kontext- und Kostenbudget (lib/modelRouting.ts, lib/llm/eingabeGrenze.ts, lib/kontextBudget.ts, R-137). */
+  kosten: {
+    /**
+     * Darf der Chat von selbst auf das Ausweichmodell wechseln? AUS, bis Fynn Modell und Kosten gesehen hat
+     * (26.12.2026: «bevor du das ki modell änderst …, frage mich zuerst»). Nur mit Fynns Ja auf true.
+     */
+    ausweichAn: false as boolean,
+    /** Wenn eingeschaltet: ab diesem Anteil des Monatsbudgets laeuft der Chat dieses Kontos auf dem Ausweichmodell (CHAT_AUSWEICH in lib/llm/modelle.ts). */
+    ausweichAb: 0.8,
+    /** Luft fuer das Denken des Ausweichmodells: eine Obergrenze, bezahlt wird nur, was entsteht. */
+    ausweichMaxTokens: 32_000,
+    /** Kein Aufruf schickt mehr Eingabe als das (Token, geschaetzt). Darueber wird gekuerzt, notfalls nicht gesendet. */
+    eingabeMax: 100_000,
+    /** Zeichen je Token, vorsichtig: gemessen sind an echten Anfragen 3.0 bis 3.2 (20.12.2026). Weniger Zeichen heisst mehr geschaetzte Token. */
+    zeichenJeToken: 2.8,
+    /** Haiku 5.5 und Sonnet 5.5 zerlegen denselben Text in rund 60 % mehr Token: gemessen 1.91 Zeichen je Token. */
+    zeichenJeTokenAnthropic: 1.8,
+    /** Pauschalen in Token: ein Bild (20 A4-Seiten als Bilder brauchten 44'862), eine Tonaufnahme, eine Seite Text aus einem Dokument. */
+    tokensJeBild: 2_300,
+    tokensJeTon: 10_000,
+    tokensJeDokumentseite: 1_200,
+    /** So viele Seiten gelten, wenn sich ein Dokument nicht oeffnen liess. */
+    dokumentSeitenUnbekannt: 40,
+    /** Was beim Kuerzen immer bleibt: die neuesten Tage je Block, die letzten Nachrichten des Verlaufs, der Anfang eines Werkzeug-Ergebnisses (Zeichen). */
+    tageMindestens: 14,
+    verlaufMindestens: 6,
+    ergebnisMindestens: 4_000,
+    /** Zielgroesse des Gedaechtnisses im Chat-Kontext in Zeichen: gemessen und gezeigt, haelt nichts auf. */
+    gedaechtnisZeichen: 5_000,
+    /** Zielgroesse der Eingabe je Aufruf-Art in Token (lib/kontextBudget.ts). Wird gemessen und gezeigt, haelt nichts auf. */
+    budget: {
+      chat: 25_000,
+      wochenplan: 60_000,
+      umplanung: 30_000,
+      morgen: 20_000,
+      nachTraining: 20_000,
+      uhrSchritte: 0,
+    },
   },
 } as const;

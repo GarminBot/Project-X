@@ -44,6 +44,7 @@ import { mitBeilagen } from "@/lib/chatMarker";
 import { meldeAnUndWarte, meldeErgebnis, zaehltAlsGleich, type GleichMarke } from "@/lib/gleicheNachricht";
 import { ausgabeStrom, fuerAthleten, neuErzeugen, notfassung } from "@/lib/ausgabeFilter";
 import { geraeteNachsatz, mitGeraeteHinweis, pruefeAussagen } from "@/lib/aussagenPruefung";
+import { merkeSchwellenZweifel } from "@/lib/schwellenZweifel";
 import { planWarumText } from "@/lib/planWarum";
 import { angebotUnerledigt, fadenStandAus, gespraechsFaden, renderFaden } from "@/lib/engines/gespraechsFaden";
 import { gesperrteThemen } from "@/lib/engines/frageTor";
@@ -1136,6 +1137,7 @@ ${ernaehrungOut.text}</jetzt>` },
           fullReply = mitDateien;
         }
         await addCoachMessage(user.sub, "assistant", vorspann + fullReply);
+        await merkeSchwellenZweifel(user.sub, fullReply);
         await meldeErgebnis(gleich.marke, vorspann + fullReply);
         turnLog.replyChars = fullReply.length;
         await recordCoachTurn(user.sub, turnLog);

@@ -91,7 +91,7 @@ export const FLASH = "deepseek/deepseek-v4.1-flash-1017";
  */
 export const MINIMAX = "minimax/minimax-m4";
 /**
- * DeepSeek V4.1 Flash 1214 — NUR fuer die Planung (Aufgabe "plan",
+ * DeepSeek V4.1 Flash 1214 — fuer die Planung (Aufgabe "plan",
  * Betreiber-Entscheid 20.12.2026: "Planung umstellen", Grenze 100'000 Tokens).
  *
  * Gemessen am 20.12.2026 an echten Neuaufbauten aus 4 Konten, blind
@@ -103,6 +103,23 @@ export const MINIMAX = "minimax/minimax-m4";
  * abgeschnitten. Deshalb 100'000 im Routing.
  */
 export const PLAN_1214 = "deepseek/deepseek-v4.1-flash-1214";
+/**
+ * Das Ausweichmodell im Chat, sobald ein Konto 80 % seines Monatsbudgets
+ * erreicht (R-137, Fynn 22.12.2026; Schwelle: STARTWERTE.kosten.ausweichAb,
+ * Entscheid in lib/modelRouting.ts). Gebaut, aber AUSGESCHALTET, bis Fynn
+ * Modell und Kosten gesehen hat (STARTWERTE.kosten.ausweichAn).
+ *
+ * WARUM 1214, gerechnet am 26.12.2026 mit den gemessenen Mengen eines
+ * Chat-Aufrufs (17'773 Token neu, 42'944 aus dem Cache, 1'068 Ausgabe) und der
+ * oeffentlichen Preisliste von OpenRouter: 1017 kostet rund 0.0034 $, 1214 rund
+ * 0.0017 $ — die Haelfte. Dieselben Anbieter (Fireworks, Together) stehen in der
+ * Datenschutzerklaerung, Werkzeuge kann es. GLM waere teurer als 1017, 0731
+ * brach zu 24 % an der Frist ab.
+ *
+ * NICHT GEMESSEN ist 1214 im Gespraech: es denkt laenger als 1017, und erst bei
+ * rund sechsmal so viel Ausgabe waere die Ersparnis weg.
+ */
+export const CHAT_AUSWEICH = PLAN_1214;
 /**
  * Mistral 5 Flash — liest hochgeladene Dokumente (PDF und Foto eines Plans),
  * seit dem 20.12.2026 (Betreiber-Entscheid: "Umbau auf mistral, tokengrenze
@@ -409,7 +426,7 @@ export const MODELLE: Modell[] = [
     reihenfolge: true,
     // Abschaltbar wie 1017; die Planung setzt "high" ueber das Routing.
     reasoning: "aus",
-    hinweis: "Nur die Planung. 0.04-0.38/0.30-1.50 $ je Mio. ueber Fireworks, Together als Ausweich. Kann Werkzeuge und Schemata. Braucht fuer den Plan bis ~30k Ausgabe-Tokens.",
+    hinweis: "Die Planung. Im Chat als Ausweichmodell ab 80 % des Monatsbudgets vorgesehen, noch ausgeschaltet. 0.04-0.38/0.30-1.50 $ je Mio. ueber Fireworks, Together als Ausweich. Kann Werkzeuge und Schemata. Braucht fuer den Plan bis ~30k Ausgabe-Tokens.",
   },
   {
     id: MINIMAX,

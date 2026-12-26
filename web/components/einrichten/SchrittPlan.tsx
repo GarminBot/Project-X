@@ -8,17 +8,25 @@
 // ein Ergebnis, das niemand sieht, ist keins (siehe lib/einrichtenActions.ts).
 
 import { useRef, useState } from "react";
-import { ladePlanHoch, loescheEintrag, speicherePlanText } from "@/lib/einrichtenActions";
+import { ladePlanHoch, loescheEintrag, speichereAufnahme, speicherePlanText } from "@/lib/einrichtenActions";
 import { dateiFuerUpload } from "./dateiLesen";
 import Navigation from "./Navigation";
 import { KNOPF_LEISE, KNOPF_PRIMAER } from "./Navigation";
-import { FELD, Kacheln, Quittung, useAktion } from "./Bausteine";
+import { FELD, Kacheln, Quittung, useAktion, useFeld, wahlBlockiert, WahlQuittung } from "./Bausteine";
 
 export type Dokument = { id: string; name: string };
+type Antwort = "nein" | "ja" | "trainer";
 
 /** `planBeispiel`: ein abgetippter Plan der eigenen Sportart (lib/sportBeispiele.ts) — vorher fest eine Bahneinheit fuer alle. */
-export default function SchrittPlan({ dokumente, planBeispiel }: { dokumente: Dokument[]; planBeispiel: string }) {
-  const [antwort, setAntwort] = useState<"nein" | "ja" | null>(dokumente.length > 0 ? "ja" : null);
+export default function SchrittPlan({ dokumente, planBeispiel, trainer }: { dokumente: Dokument[]; planBeispiel: string; /** null = noch nicht gesagt (lib/aufnahme.ts). */ trainer: boolean | null }) {
+  // «Trainer» ist eine eigene Antwort: seine Vorgaben gehen dem Plan des Coachs vor.
+  const antwortF = useFeld<Antwort | null>(
+    trainer ? "trainer" : dokumente.length > 0 ? "ja" : trainer === false ? "nein" : null,
+    (a) => (a ? speichereAufnahme({ trainer: a === "trainer" }) : Promise.resolve({ ok: true })),
+    { verzoegerungMs: 0 },
+  );
+  const antwort = antwortF.wert;
+  const bringtMit = antwort === "ja" || antwort === "trainer";
   const [liste, setListe] = useState<Dokument[]>(dokumente);
   const [text, setText] = useState("");
   const [laedt, setLaedt] = useState<string | null>(null);
@@ -30,7 +38,7 @@ export default function SchrittPlan({ dokumente, planBeispiel }: { dokumente: Do
   // Den abgetippten Plan übernehmen. Auch "Weiter" ruft das (vorWeiter): wer
   // getippt und nicht auf "Übernehmen" getippt hat, verlor sonst den Text.
   async function uebernimm(): Promise<{ ok: boolean; text?: string }> {
-    if (antwort !== "ja" || !text.trim()) return { ok: true };
+    if (!bringtMit || !text.trim()) return { ok: true };
     const r = await speicherePlanText(text);
     if (!r.ok) return r;
     if (r.id) setListe((l) => [...l, { id: r.id!, name: "Abgetippter Plan" }]);
@@ -62,18 +70,20 @@ export default function SchrittPlan({ dokumente, planBeispiel }: { dokumente: Do
   return (
     <div className="space-y-6">
       <Kacheln
-        label="Trainierst du schon nach einem Plan — anderer Coach, App, eigener?"
-        spalten={2}
+        label="Trainierst du schon nach einem Plan?"
+        spalten={3}
         optionen={[
           { id: "nein", name: "Nein, ich fange neu an" },
-          { id: "ja", name: "Ja, den bringe ich mit", beschreibung: "PDF, Foto oder abgetippt" },
+          { id: "ja", name: "Ja, aus einer App oder eigener" },
+          { id: "trainer", name: "Ja, von meinem Trainer" },
         ]}
         wert={antwort}
-        onWahl={(id) => setAntwort(id as "nein" | "ja")}
+        onWahl={(id) => antwortF.setze(id as Antwort)}
+        quittung={<WahlQuittung feld={antwortF} />}
         hinweis="Ein mitgebrachter Plan wird weitergeführt, nicht ersetzt: dein Coach setzt dort an, wo du stehst, und ändert höchstens eine Sache pro Woche — mit Grund."
       />
 
-      {antwort === "ja" ? (
+      {bringtMit ? (
         <div className="space-y-5 rounded-2xl bg-surface border border-hairline px-4 py-4">
           <div>
             <p className="mb-1.5 text-[12.5px] text-muted">PDF oder Foto</p>
@@ -158,8 +168,8 @@ export default function SchrittPlan({ dokumente, planBeispiel }: { dokumente: Do
       <Navigation
         schritt="plan"
         vorWeiter={uebernimm}
-        wartetext={antwort === "ja" && text.trim() ? "Ich übernehme deinen Plan…" : undefined}
-        blockiert={laedt ? "Warte, bis die Datei gelesen ist." : antwort == null ? "Sag kurz, ob du schon einen Plan hast." : null}
+        wartetext={bringtMit && text.trim() ? "Ich übernehme deinen Plan…" : undefined}
+        blockiert={laedt ? "Warte, bis die Datei gelesen ist." : antwort == null ? "Sag kurz, ob du schon einen Plan hast." : wahlBlockiert(antwortF)}
       />
     </div>
   );

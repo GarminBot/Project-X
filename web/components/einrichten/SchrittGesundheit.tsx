@@ -10,13 +10,21 @@
 // daraus macht.
 
 import { useState } from "react";
-import { loescheEintrag, speichereGesundheit } from "@/lib/einrichtenActions";
+import { loescheEintrag, speichereAufnahme, speichereGesundheit, speichereUebungen } from "@/lib/einrichtenActions";
 import Navigation from "./Navigation";
-import { FELD } from "./Bausteine";
+import { FELD, Kacheln, Quittung, useFeld, wahlBlockiert, WahlQuittung } from "./Bausteine";
 
 export type Eintrag = { id: string; text: string };
 
-export default function SchrittGesundheit({ eintraege }: { eintraege: Eintrag[] }) {
+/** «Nein» ist eine Antwort, «noch nicht gefragt» nicht: null bleibt null (lib/aufnahme.ts). */
+export type BeschwerdeAntwort = { beschwerden: "nein" | "ja"; springen?: boolean };
+
+export default function SchrittGesundheit({ eintraege, antwort, uebungen }: { eintraege: Eintrag[]; antwort: BeschwerdeAntwort | null; uebungen: string }) {
+  const f = useFeld<BeschwerdeAntwort | null>(antwort, (a) => (a ? speichereAufnahme(a) : Promise.resolve({ ok: true })), {
+    verzoegerungMs: 0,
+    gleich: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  });
+  const uebF = useFeld<string>(uebungen, (t) => speichereUebungen(t), {});
   const [text, setText] = useState("");
   const [liste, setListe] = useState<Eintrag[]>(eintraege);
   const [hinweis, setHinweis] = useState<string | null>(null);
@@ -33,6 +41,42 @@ export default function SchrittGesundheit({ eintraege }: { eintraege: Eintrag[] 
 
   return (
     <div className="space-y-6">
+      <Kacheln
+        label="Hattest du in den letzten sechs Monaten Beschwerden, oder warst du länger krank?"
+        spalten={2}
+        optionen={[
+          { id: "nein", name: "Nein, nichts" },
+          { id: "ja", name: "Ja" },
+        ]}
+        wert={f.wert?.beschwerden ?? null}
+        onWahl={(id) => f.setze(id === "ja" ? { beschwerden: "ja", ...(f.jetzt()?.beschwerden === "ja" ? { springen: f.jetzt()?.springen } : {}) } : { beschwerden: "nein" })}
+        quittung={<WahlQuittung feld={f} />}
+        hinweis={f.wert == null ? "Solange das offen ist, plant dein Coach keine Sprünge." : undefined}
+      />
+      {f.wert?.beschwerden === "ja" ? (
+        <Kacheln
+          label="Kannst du heute ohne Schmerzen springen und schnell laufen?"
+          spalten={2}
+          optionen={[
+            { id: "ja", name: "Ja" },
+            { id: "nein", name: "Nein oder unsicher" },
+          ]}
+          wert={f.wert.springen == null ? null : f.wert.springen ? "ja" : "nein"}
+          onWahl={(id) => f.setze({ beschwerden: "ja", springen: id === "ja" })}
+          hinweis="Schreib unten kurz, was es war und was noch schmerzt."
+        />
+      ) : null}
+
+      <div>
+        <div className="mb-1 flex items-baseline justify-between gap-3">
+          <label htmlFor="e-uebungen" className="text-[12.5px] text-muted">
+            Übungen, die du nicht machst
+          </label>
+          <Quittung zustand={uebF.zustand} text={uebF.fehler} />
+        </div>
+        <input id="e-uebungen" value={uebF.wert} onChange={(e) => uebF.setze(e.target.value)} placeholder="z.B. Kniebeugen, Klimmzüge" className={FELD} />
+      </div>
+
       <div>
         <label htmlFor="e-gesundheit" className="mb-1 block text-[12.5px] text-muted">
           Gibt es etwas, das dein Coach wissen sollte?
@@ -84,7 +128,8 @@ export default function SchrittGesundheit({ eintraege }: { eintraege: Eintrag[] 
       <Navigation
         schritt="gesundheit"
         weiterText={text.trim() ? "Speichern und weiter" : "Weiter"}
-        spaeterText={text.trim() ? undefined : "Nichts Besonderes"}
+        spaeterText={text.trim() || f.wert ? undefined : "Später"}
+        blockiert={f.wert ? wahlBlockiert(f) : null}
         vorWeiter={vorWeiter}
         wartetext="Ich lese das gerade…"
       />

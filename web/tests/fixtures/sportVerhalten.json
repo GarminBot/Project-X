@@ -1,0 +1,1343 @@
+{
+ "je": {
+  "laufsport": {
+   "label": "Laufsport",
+   "test": {
+    "einsteiger": "20-30-Minuten-Zeitfahren als Feldtest (Daniels/VDOT-kompatibel).",
+    "amateur": "20-30-Minuten-Zeitfahren als Feldtest (Daniels/VDOT-kompatibel). Mit Laktatmessgeraet stattdessen ein submaximaler 4-5-Stufen-Stufentest (je 4-5 Min pro Stufe) — der liefert LT1 UND LT2 statt nur einen Wert und ermuedet weniger.",
+    "elite": "20-30-Minuten-Zeitfahren als Feldtest (Daniels/VDOT-kompatibel). Mit Laktatmessgeraet stattdessen ein submaximaler 4-5-Stufen-Stufentest (je 4-5 Min pro Stufe) — der liefert LT1 UND LT2 statt nur einen Wert und ermuedet weniger."
+   },
+   "cocktail": {
+    "einsteiger": {
+     "lit": "Maffetone/MAF (HF-gesteuert)",
+     "hit": "1 sanfte Tempo-Steigerung, kein LT2-Training",
+     "kpi": "5-km-Zeit @ fixer HF"
+    },
+    "amateur": {
+     "lit": "80/20-Grundlage mit langem Lauf",
+     "hit": "Schwelle jede Woche, dazu VO2max oder Wettkampftempo im Wechsel — Anzahl nach Wochenstunden",
+     "kpi": "VDOT-Feldtest"
+    },
+    "elite": {
+     "lit": "Hohes Volumen, Double-Threshold-Vorbereitung",
+     "hit": "Schwelle jede Woche, dazu VO2max oder Wettkampftempo; Double-Threshold-Tage (Bakken) nur ueber 10 h/Woche, mit mindestens drei Jahren Trainingsalter und sicherer Steuerung",
+     "kpi": "VDOT, LT2-Pace"
+    }
+   },
+   "kraftSlot": [
+    true,
+    true
+   ],
+   "framework": {
+    "einsteiger": "## Framework\nLaufsport/Einsteiger — Phase: Lineare Progression, Kein Block-Zyklus — stetige Steigerung\nZonen: RPE/Talk-Test in LIT (Zone 1–2); RPE 7–8/10 in HIT (Zone 4–5)\nCocktail: LIT Maffetone/MAF (HF-gesteuert) | HIT 1 sanfte Tempo-Steigerung, kein LT2-Training | KPI 5-km-Zeit @ fixer HF (Test: alle 4 Wochen (Zeit über feste Distanz @ fixer HF, RPE-Konsistenz))\nKraft: 1-2×/Woche Eigengewicht/GPP, Qualitaet vor Last, ganzjaehrig.\nIntensitaet: ~80 % Zone 1-2, 20 % Zone 4-5. Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3). Einsteiger: R-51 gilt hier nicht (R-03). Erst das aerobe Fundament, keine volumenabhaengige Feinsteuerung.\nKadenz Z1/Z2: 170-180 Schritte/min gesamt — kuerzerer Bodenkontakt, weniger Stossbelastung.\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+    "amateur": "## Framework\nLaufsport/Amateur — Phase: Aufbau, 100 % Volumen, Qualitätsreize nach Wochenstunden — Schwelle jede Woche, VO2max oder Wettkampftempo im Wechsel\nZonen: HF/Pace in LIT (Zone 1–2); Pace/Power aus Test in HIT (Zone 4–5)\nCocktail: LIT 80/20-Grundlage mit langem Lauf | HIT Schwelle jede Woche, dazu VO2max oder Wettkampftempo im Wechsel — Anzahl nach Wochenstunden | KPI VDOT-Feldtest (Test: alle 4–6 Wochen (Pace/Power @ festem RPE, CTL/TSS-Trend))\nKraft: 2×/Woche Maximalkraft (3-6 Wdh., Grunduebungen), nicht direkt vor HIT.\nIntensitaet: Bei 8 h/Woche: 2-3 Qualitaetsreize je Woche, jede Woche, zusammengesetzt aus 1-2x Schwelle (Formate wechseln) und 1x VO2max oder wettkampfspezifisch; der Rest locker. Dazu jede Woche Steigerungen oder kurze Antritte in einer lockeren Einheit, und alle zwei Wochen eine lange Einheit mit Belastungsbloecken in der zweiten Haelfte. Das ist die UNTERGRENZE, kein Ziel; wie viele die Woche hoechstens traegt, steht im Wochenvertrag, und der Abstand harter Tage geht vor. Ein Reiz zaehlt erst ab der Mindestdosis. Sag nie, die Zahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche). Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\". Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\nKadenz Z1/Z2: 170-180 Schritte/min gesamt — kuerzerer Bodenkontakt, weniger Stossbelastung.\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+    "elite": "## Framework\nLaufsport/Elite / Leistungssportler — Phase: Aufbau, 100 % Volumen, Qualitätsreize nach Wochenstunden — Schwelle jede Woche, VO2max oder Wettkampftempo im Wechsel\nZonen: Laktat/Pace/Watt in LIT (Zone 1–2, < LT1); Laktat 2,5–4 mmol in HIT (Zone 4–5)\nCocktail: LIT Hohes Volumen, Double-Threshold-Vorbereitung | HIT Schwelle jede Woche, dazu VO2max oder Wettkampftempo; Double-Threshold-Tage (Bakken) nur ueber 10 h/Woche, mit mindestens drei Jahren Trainingsalter und sicherer Steuerung | KPI VDOT, LT2-Pace (Test: alle 8 Wochen, gekoppelt an die Deloadwoche (Laktatkurve, VDOT/FTP, VO2max-Proxy))\nKraft: 2×/Woche Maximalkraft (3-6 Wdh., Grunduebungen), nicht direkt vor HIT.\nIntensitaet: Bei 8 h/Woche: 2-3 Qualitaetsreize je Woche, jede Woche, zusammengesetzt aus 1-2x Schwelle (Formate wechseln) und 1x VO2max oder wettkampfspezifisch; der Rest locker. Dazu jede Woche Steigerungen oder kurze Antritte in einer lockeren Einheit, und alle zwei Wochen eine lange Einheit mit Belastungsbloecken in der zweiten Haelfte. Das ist die UNTERGRENZE, kein Ziel; wie viele die Woche hoechstens traegt, steht im Wochenvertrag, und der Abstand harter Tage geht vor. Ein Reiz zaehlt erst ab der Mindestdosis. Sag nie, die Zahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche). Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\". Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\nKadenz Z1/Z2: 170-180 Schritte/min gesamt — kuerzerer Bodenkontakt, weniger Stossbelastung.\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang."
+   },
+   "frameworkTest": "## Framework\nLaufsport/Amateur — Phase: Aufbau, 100 % Volumen, Qualitätsreize nach Wochenstunden — Schwelle jede Woche, VO2max oder Wettkampftempo im Wechsel\nZonen: HF/Pace in LIT (Zone 1–2); Pace/Power aus Test in HIT (Zone 4–5)\nCocktail: LIT 80/20-Grundlage mit langem Lauf | HIT Schwelle jede Woche, dazu VO2max oder Wettkampftempo im Wechsel — Anzahl nach Wochenstunden | KPI VDOT-Feldtest (Test: alle 4–6 Wochen (Pace/Power @ festem RPE, CTL/TSS-Trend))\nKraft: 2×/Woche Maximalkraft (3-6 Wdh., Grunduebungen), nicht direkt vor HIT.\nIntensitaet: Bei 8 h/Woche: 2-3 Qualitaetsreize je Woche, jede Woche, zusammengesetzt aus 1-2x Schwelle (Formate wechseln) und 1x VO2max oder wettkampfspezifisch; der Rest locker. Dazu jede Woche Steigerungen oder kurze Antritte in einer lockeren Einheit, und alle zwei Wochen eine lange Einheit mit Belastungsbloecken in der zweiten Haelfte. Das ist die UNTERGRENZE, kein Ziel; wie viele die Woche hoechstens traegt, steht im Wochenvertrag, und der Abstand harter Tage geht vor. Ein Reiz zaehlt erst ab der Mindestdosis. Sag nie, die Zahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche). Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\". Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\nKadenz Z1/Z2: 170-180 Schritte/min gesamt — kuerzerer Bodenkontakt, weniger Stossbelastung.\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+   "fuehrung": [
+    true,
+    false
+   ],
+   "disziplin": "running",
+   "disziplinen": [
+    [
+     "running"
+    ],
+    [
+     "running",
+     "cycling"
+    ],
+    false
+   ],
+   "mehrsport": {
+    "einsteiger": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: running, cycling.\nKontingent harte Einheiten: 1 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche — die HAUPTSPORTART (Laufsport): Schwelle, VO2max und Wettkampftempo gehoeren dorthin. Die weiteren (Rad) bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge — kein harter Reiz dort, ausser er hat es so vereinbart (Wochenskelett, Anweisungen) oder eine gemeldete Beschwerde sperrt die Hauptsportart (dann gilt ihr Auftrag). Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd. Und die Hauptsportart ist die, in der er besser werden will.\nDie MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt.",
+    "amateur": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: running, cycling.\nKontingent harte Einheiten: 3 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche — die HAUPTSPORTART (Laufsport): Schwelle, VO2max und Wettkampftempo gehoeren dorthin. Die weiteren (Rad) bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge — kein harter Reiz dort, ausser er hat es so vereinbart (Wochenskelett, Anweisungen) oder eine gemeldete Beschwerde sperrt die Hauptsportart (dann gilt ihr Auftrag). Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd. Und die Hauptsportart ist die, in der er besser werden will.\nDie MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt.",
+    "elite": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: running, cycling.\nKontingent harte Einheiten: 3 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche — die HAUPTSPORTART (Laufsport): Schwelle, VO2max und Wettkampftempo gehoeren dorthin. Die weiteren (Rad) bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge — kein harter Reiz dort, ausser er hat es so vereinbart (Wochenskelett, Anweisungen) oder eine gemeldete Beschwerde sperrt die Hauptsportart (dann gilt ihr Auftrag). Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd. Und die Hauptsportart ist die, in der er besser werden will.\nDie MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt."
+   },
+   "familien": [
+    [
+     "lauf"
+    ],
+    [
+     "lauf"
+    ]
+   ],
+   "familienBlock": {
+    "einsteiger": "## Einheitenfamilien (Antritt und Sprint, Wettkampfspezifisch)\nWie bei den Session-Varianten: das Framework bestimmt den Slot, die Familie nur seinen Inhalt. Grundlage und VO2max stehen bei den Session-Varianten, die Schwelle beim Schwellen-Format, die Kraft bei der Kraftphase.\nAntritt und Sprint Laufen (am Ende einer lockeren Einheit, kein harter Tag) an diesem Datum: Mo 05.10. Steigerungsläufe · Di 06.10. Steigerungsläufe · Mi 07.10. Steigerungsläufe · Do 08.10. Steigerungsläufe · Fr 09.10. Steigerungsläufe · Sa 10.10. Steigerungsläufe · So 11.10. Steigerungsläufe · Mo 12.10. Steigerungsläufe · Di 13.10. Steigerungsläufe · Mi 14.10. Steigerungsläufe · Do 15.10. Steigerungsläufe · Fr 16.10. Steigerungsläufe · Sa 17.10. Steigerungsläufe · So 18.10. Steigerungsläufe\nSo sehen sie aus:\n- Steigerungsläufe (Laufen): 6-8×20 s locker-schnell am Ende einer lockeren Einheit, volle Erholung dazwischen — Antritt und Laufökonomie.\nGewichtung (ohne nahes Saisonziel): Grundlage, Schwelle und Kraft betont; VO2max auf Erhalt (spätestens alle 14 Tage); Antritt und Sprint als Steigerungen und kurze Sprints; Wettkampfspezifisches noch nicht.\nNenn die Form am Anfang des detail beim Namen und sag in einem Satz, wofuer sie heute dran ist. Keine Form dreimal in Folge am selben Wochentag.",
+    "amateur": "## Einheitenfamilien (Antritt und Sprint, Wettkampfspezifisch)\nWie bei den Session-Varianten: das Framework bestimmt den Slot, die Familie nur seinen Inhalt. Grundlage und VO2max stehen bei den Session-Varianten, die Schwelle beim Schwellen-Format, die Kraft bei der Kraftphase.\nAntritt und Sprint Laufen (am Ende einer lockeren Einheit, kein harter Tag) an diesem Datum: Mo 05.10. Steigerungsläufe · Di 06.10. Hügelsprints · Mi 07.10. 200-m-Wiederholungen · Do 08.10. Steigerungsläufe · Fr 09.10. Hügelsprints · Sa 10.10. 200-m-Wiederholungen · So 11.10. Steigerungsläufe · Mo 12.10. Hügelsprints · Di 13.10. 200-m-Wiederholungen · Mi 14.10. Steigerungsläufe · Do 15.10. Hügelsprints · Fr 16.10. 200-m-Wiederholungen · Sa 17.10. Steigerungsläufe · So 18.10. Hügelsprints\nSo sehen sie aus:\n- Steigerungsläufe (Laufen): 6-8×20 s locker-schnell am Ende einer lockeren Einheit, volle Erholung dazwischen — Antritt und Laufökonomie.\n- Hügelsprints (Laufen): 6-10×8-10 s steil bergauf, 2 min Gehpause — Kraft im Antritt, schonend für die Sehnen.\n- 200-m-Wiederholungen (Laufen): 6-8×200 m locker-schnell, 200 m Trabpause — schnelle Schritte ohne Übersäuerung.\nGewichtung (ohne nahes Saisonziel): Grundlage, Schwelle und Kraft betont; VO2max auf Erhalt (spätestens alle 14 Tage); Antritt und Sprint als Steigerungen und kurze Sprints; Wettkampfspezifisches noch nicht.\nNenn die Form am Anfang des detail beim Namen und sag in einem Satz, wofuer sie heute dran ist. Keine Form dreimal in Folge am selben Wochentag.",
+    "elite": "## Einheitenfamilien (Antritt und Sprint, Wettkampfspezifisch)\nWie bei den Session-Varianten: das Framework bestimmt den Slot, die Familie nur seinen Inhalt. Grundlage und VO2max stehen bei den Session-Varianten, die Schwelle beim Schwellen-Format, die Kraft bei der Kraftphase.\nAntritt und Sprint Laufen (am Ende einer lockeren Einheit, kein harter Tag) an diesem Datum: Mo 05.10. Steigerungsläufe · Di 06.10. Hügelsprints · Mi 07.10. 200-m-Wiederholungen · Do 08.10. Steigerungsläufe · Fr 09.10. Hügelsprints · Sa 10.10. 200-m-Wiederholungen · So 11.10. Steigerungsläufe · Mo 12.10. Hügelsprints · Di 13.10. 200-m-Wiederholungen · Mi 14.10. Steigerungsläufe · Do 15.10. Hügelsprints · Fr 16.10. 200-m-Wiederholungen · Sa 17.10. Steigerungsläufe · So 18.10. Hügelsprints\nSo sehen sie aus:\n- Steigerungsläufe (Laufen): 6-8×20 s locker-schnell am Ende einer lockeren Einheit, volle Erholung dazwischen — Antritt und Laufökonomie.\n- Hügelsprints (Laufen): 6-10×8-10 s steil bergauf, 2 min Gehpause — Kraft im Antritt, schonend für die Sehnen.\n- 200-m-Wiederholungen (Laufen): 6-8×200 m locker-schnell, 200 m Trabpause — schnelle Schritte ohne Übersäuerung.\nGewichtung (ohne nahes Saisonziel): Grundlage, Schwelle und Kraft betont; VO2max auf Erhalt (spätestens alle 14 Tage); Antritt und Sprint als Steigerungen und kurze Sprints; Wettkampfspezifisches noch nicht.\nNenn die Form am Anfang des detail beim Namen und sag in einem Satz, wofuer sie heute dran ist. Keine Form dreimal in Folge am selben Wochentag."
+   },
+   "schwellenZusatz": [
+    {
+     "name": "Tempodauerlauf",
+     "struktur": "20-30 min am Stück",
+     "band": "an der Schwelle (95-100 % LT2)",
+     "pause": "keine",
+     "zweck": "Tempohärte über eine zusammenhängende Strecke — der Reiz ist die Dauer an der Schwelle"
+    },
+    {
+     "name": "Cruise-Intervalle",
+     "struktur": "3-5×6-10 min",
+     "band": "an der Schwelle (100 % LT2)",
+     "pause": "1 min je 5 min Belastung",
+     "zweck": "viel Zeit an der Schwelle mit kurzen Pausen — trainiert den Abbau von Laktat"
+    }
+   ],
+   "schwellenFormate": [
+    "Tempodauerlauf",
+    "Cruise-Intervalle",
+    "Bakken-Style, kurze Intervalle",
+    "Test- und Deloadwoche: kein Schwellenformat vorgeben.",
+    "Ueber-Schwellen-Mikrointervalle",
+    "Tempodauerlauf",
+    "Cruise-Intervalle"
+   ],
+   "betrieben": [
+    "lauf"
+   ],
+   "skelettBleibt": {
+    "laufsport": [
+     {
+      "tag": "Di",
+      "rolle": "fix",
+      "sport": "laufsport",
+      "hinweis": "Training"
+     },
+     {
+      "tag": "Do",
+      "rolle": "locker",
+      "sport": "laufsport"
+     }
+    ],
+    "radsport": null,
+    "mtb": null,
+    "triathlon": null,
+    "hyrox": null,
+    "fitness": null,
+    "fussball": null,
+    "mx": null,
+    "ski": null
+   },
+   "grundmodell": "kontinuierlich",
+   "listen": {
+    "block": false,
+    "nurKriterium1": false,
+    "strecke": true,
+    "sprintPivot": false,
+    "masters": true
+   },
+   "werkzeuge": [
+    "pace",
+    "hfZonen",
+    "feldtest",
+    "prognose",
+    "steigung",
+    "brick",
+    "fluessigkeit",
+    "energie"
+   ],
+   "hauptsportZiel": ""
+  },
+  "radsport": {
+   "label": "Radsport",
+   "test": {
+    "einsteiger": "Rampentest (stufenweise Steigerung bis Abbruch) statt des klassischen 20-Minuten-FTP-Tests — zeiteffizienter und leichter durchzuhalten.",
+    "amateur": "Rampentest (stufenweise Steigerung bis Abbruch) statt des klassischen 20-Minuten-FTP-Tests — zeiteffizienter und leichter durchzuhalten. Mit Laktatmessgeraet stattdessen ein submaximaler 4-5-Stufen-Stufentest (je 4-5 Min pro Stufe) — der liefert LT1 UND LT2 statt nur einen Wert und ermuedet weniger.",
+    "elite": "Rampentest (stufenweise Steigerung bis Abbruch) statt des klassischen 20-Minuten-FTP-Tests — zeiteffizienter und leichter durchzuhalten. Mit Laktatmessgeraet stattdessen ein submaximaler 4-5-Stufen-Stufentest (je 4-5 Min pro Stufe) — der liefert LT1 UND LT2 statt nur einen Wert und ermuedet weniger."
+   },
+   "cocktail": {
+    "einsteiger": {
+     "lit": "Reine Zone-1/2-Gewöhnung, 1 moderate Tempo-Einheit alle 2–3 Wochen",
+     "hit": "Kein Block — stattdessen langsame lineare Steigerung",
+     "kpi": "Feldtest 20 Min @ RPE 6"
+    },
+    "amateur": {
+     "lit": "1 langer Ride + Pendel-Zone2",
+     "hit": "Qualitätsreize nach Wochenstunden: Schwelle jede Woche, dazu VO2max oder Rennsimulation im Wechsel",
+     "kpi": "Pace/Power @ RPE"
+    },
+    "elite": {
+     "lit": "Lange Zone-2-Rides",
+     "hit": "Qualitätsreize nach Wochenstunden: Schwelle jede Woche (z. B. 4×8 Min FTP), dazu VO2max oder Rennsimulation im Wechsel",
+     "kpi": "FTP-Test"
+    }
+   },
+   "kraftSlot": [
+    true,
+    true
+   ],
+   "framework": {
+    "einsteiger": "## Framework\nRadsport/Einsteiger — Phase: Lineare Progression, Kein Block-Zyklus — stetige Steigerung\nZonen: RPE/Talk-Test in LIT (Zone 1–2); RPE 7–8/10 in HIT (Zone 4–5)\nCocktail: LIT Reine Zone-1/2-Gewöhnung, 1 moderate Tempo-Einheit alle 2–3 Wochen | HIT Kein Block — stattdessen langsame lineare Steigerung | KPI Feldtest 20 Min @ RPE 6 (Test: alle 4 Wochen (Zeit über feste Distanz @ fixer HF, RPE-Konsistenz))\nKraft: 1-2×/Woche Eigengewicht/GPP, Qualitaet vor Last, ganzjaehrig.\nIntensitaet: ~80 % Zone 1-2, 20 % Zone 4-5. Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3). Einsteiger: R-51 gilt hier nicht (R-03). Erst das aerobe Fundament, keine volumenabhaengige Feinsteuerung.\nKadenz Z1/Z2: 85-95 U/min — niedriger belastet die Muskulatur statt das Herz-Kreislauf-System.\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+    "amateur": "## Framework\nRadsport/Amateur — Phase: Aufbau, 100 % Volumen, Qualitätsreize nach Wochenstunden — Schwelle jede Woche, VO2max oder Wettkampftempo im Wechsel\nZonen: HF/Pace in LIT (Zone 1–2); Pace/Power aus Test in HIT (Zone 4–5)\nCocktail: LIT 1 langer Ride + Pendel-Zone2 | HIT Qualitätsreize nach Wochenstunden: Schwelle jede Woche, dazu VO2max oder Rennsimulation im Wechsel | KPI Pace/Power @ RPE (Test: alle 4–6 Wochen (Pace/Power @ festem RPE, CTL/TSS-Trend))\nKraft: 2×/Woche Maximalkraft (3-6 Wdh., Grunduebungen), nicht direkt vor HIT.\nIntensitaet: Bei 8 h/Woche: 2-3 Qualitaetsreize je Woche, jede Woche, zusammengesetzt aus 1-2x Schwelle (Formate wechseln) und 1x VO2max oder wettkampfspezifisch; der Rest locker. Dazu jede Woche Steigerungen oder kurze Antritte in einer lockeren Einheit, und alle zwei Wochen eine lange Einheit mit Belastungsbloecken in der zweiten Haelfte. Das ist die UNTERGRENZE, kein Ziel; wie viele die Woche hoechstens traegt, steht im Wochenvertrag, und der Abstand harter Tage geht vor. Ein Reiz zaehlt erst ab der Mindestdosis. Sag nie, die Zahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche). Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\". Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\nKadenz Z1/Z2: 85-95 U/min — niedriger belastet die Muskulatur statt das Herz-Kreislauf-System.\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+    "elite": "## Framework\nRadsport/Elite / Leistungssportler — Phase: Aufbau, 100 % Volumen, Qualitätsreize nach Wochenstunden — Schwelle jede Woche, VO2max oder Wettkampftempo im Wechsel\nZonen: Laktat/Pace/Watt in LIT (Zone 1–2, < LT1); Laktat 2,5–4 mmol in HIT (Zone 4–5)\nCocktail: LIT Lange Zone-2-Rides | HIT Qualitätsreize nach Wochenstunden: Schwelle jede Woche (z. B. 4×8 Min FTP), dazu VO2max oder Rennsimulation im Wechsel | KPI FTP-Test (Test: alle 8 Wochen, gekoppelt an die Deloadwoche (Laktatkurve, VDOT/FTP, VO2max-Proxy))\nKraft: 2×/Woche Maximalkraft (3-6 Wdh., Grunduebungen), nicht direkt vor HIT.\nIntensitaet: Bei 8 h/Woche: 2-3 Qualitaetsreize je Woche, jede Woche, zusammengesetzt aus 1-2x Schwelle (Formate wechseln) und 1x VO2max oder wettkampfspezifisch; der Rest locker. Dazu jede Woche Steigerungen oder kurze Antritte in einer lockeren Einheit, und alle zwei Wochen eine lange Einheit mit Belastungsbloecken in der zweiten Haelfte. Das ist die UNTERGRENZE, kein Ziel; wie viele die Woche hoechstens traegt, steht im Wochenvertrag, und der Abstand harter Tage geht vor. Ein Reiz zaehlt erst ab der Mindestdosis. Sag nie, die Zahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche). Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\". Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\nKadenz Z1/Z2: 85-95 U/min — niedriger belastet die Muskulatur statt das Herz-Kreislauf-System.\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang."
+   },
+   "frameworkTest": "## Framework\nRadsport/Amateur — Phase: Aufbau, 100 % Volumen, Qualitätsreize nach Wochenstunden — Schwelle jede Woche, VO2max oder Wettkampftempo im Wechsel\nZonen: HF/Pace in LIT (Zone 1–2); Pace/Power aus Test in HIT (Zone 4–5)\nCocktail: LIT 1 langer Ride + Pendel-Zone2 | HIT Qualitätsreize nach Wochenstunden: Schwelle jede Woche, dazu VO2max oder Rennsimulation im Wechsel | KPI Pace/Power @ RPE (Test: alle 4–6 Wochen (Pace/Power @ festem RPE, CTL/TSS-Trend))\nKraft: 2×/Woche Maximalkraft (3-6 Wdh., Grunduebungen), nicht direkt vor HIT.\nIntensitaet: Bei 8 h/Woche: 2-3 Qualitaetsreize je Woche, jede Woche, zusammengesetzt aus 1-2x Schwelle (Formate wechseln) und 1x VO2max oder wettkampfspezifisch; der Rest locker. Dazu jede Woche Steigerungen oder kurze Antritte in einer lockeren Einheit, und alle zwei Wochen eine lange Einheit mit Belastungsbloecken in der zweiten Haelfte. Das ist die UNTERGRENZE, kein Ziel; wie viele die Woche hoechstens traegt, steht im Wochenvertrag, und der Abstand harter Tage geht vor. Ein Reiz zaehlt erst ab der Mindestdosis. Sag nie, die Zahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche). Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\". Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\nKadenz Z1/Z2: 85-95 U/min — niedriger belastet die Muskulatur statt das Herz-Kreislauf-System.\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+   "fuehrung": [
+    true,
+    false
+   ],
+   "disziplin": "cycling",
+   "disziplinen": [
+    [
+     "cycling"
+    ],
+    [
+     "cycling",
+     "running"
+    ],
+    false
+   ],
+   "mehrsport": {
+    "einsteiger": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: cycling, running.\nKontingent harte Einheiten: 1 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche — die HAUPTSPORTART (Radsport): Schwelle, VO2max und Wettkampftempo gehoeren dorthin. Die weiteren (Laufen) bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge — kein harter Reiz dort, ausser er hat es so vereinbart (Wochenskelett, Anweisungen) oder eine gemeldete Beschwerde sperrt die Hauptsportart (dann gilt ihr Auftrag). Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd. Und die Hauptsportart ist die, in der er besser werden will.\nDie MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt.",
+    "amateur": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: cycling, running.\nKontingent harte Einheiten: 3 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche — die HAUPTSPORTART (Radsport): Schwelle, VO2max und Wettkampftempo gehoeren dorthin. Die weiteren (Laufen) bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge — kein harter Reiz dort, ausser er hat es so vereinbart (Wochenskelett, Anweisungen) oder eine gemeldete Beschwerde sperrt die Hauptsportart (dann gilt ihr Auftrag). Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd. Und die Hauptsportart ist die, in der er besser werden will.\nDie MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt.",
+    "elite": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: cycling, running.\nKontingent harte Einheiten: 3 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche — die HAUPTSPORTART (Radsport): Schwelle, VO2max und Wettkampftempo gehoeren dorthin. Die weiteren (Laufen) bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge — kein harter Reiz dort, ausser er hat es so vereinbart (Wochenskelett, Anweisungen) oder eine gemeldete Beschwerde sperrt die Hauptsportart (dann gilt ihr Auftrag). Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd. Und die Hauptsportart ist die, in der er besser werden will.\nDie MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt."
+   },
+   "familien": [
+    [
+     "rad"
+    ],
+    [
+     "rad"
+    ]
+   ],
+   "familienBlock": {
+    "einsteiger": "## Einheitenfamilien (Antritt und Sprint, Wettkampfspezifisch)\nWie bei den Session-Varianten: das Framework bestimmt den Slot, die Familie nur seinen Inhalt. Grundlage und VO2max stehen bei den Session-Varianten, die Schwelle beim Schwellen-Format, die Kraft bei der Kraftphase.\nAntritt und Sprint Rad (am Ende einer lockeren Einheit, kein harter Tag) an diesem Datum: Mo 05.10. Sprints · Di 06.10. Sprints · Mi 07.10. Sprints · Do 08.10. Sprints · Fr 09.10. Sprints · Sa 10.10. Sprints · So 11.10. Sprints · Mo 12.10. Sprints · Di 13.10. Sprints · Mi 14.10. Sprints · Do 15.10. Sprints · Fr 16.10. Sprints · Sa 17.10. Sprints · So 18.10. Sprints\nSo sehen sie aus:\n- Sprints (Rad): 6-10×10-15 s maximal, 3-5 min locker dazwischen — Spitzenleistung und Antritt.\nGewichtung (ohne nahes Saisonziel): Grundlage, Schwelle und Kraft betont; VO2max auf Erhalt (spätestens alle 14 Tage); Antritt und Sprint als Steigerungen und kurze Sprints; Wettkampfspezifisches noch nicht.\nNenn die Form am Anfang des detail beim Namen und sag in einem Satz, wofuer sie heute dran ist. Keine Form dreimal in Folge am selben Wochentag.",
+    "amateur": "## Einheitenfamilien (Antritt und Sprint, Wettkampfspezifisch)\nWie bei den Session-Varianten: das Framework bestimmt den Slot, die Familie nur seinen Inhalt. Grundlage und VO2max stehen bei den Session-Varianten, die Schwelle beim Schwellen-Format, die Kraft bei der Kraftphase.\nAntritt und Sprint Rad (am Ende einer lockeren Einheit, kein harter Tag) an diesem Datum: Mo 05.10. Antritte aus dem Tempo · Di 06.10. Sprints · Mi 07.10. Antritte aus dem Tempo · Do 08.10. Sprints · Fr 09.10. Antritte aus dem Tempo · Sa 10.10. Sprints · So 11.10. Antritte aus dem Tempo · Mo 12.10. Sprints · Di 13.10. Antritte aus dem Tempo · Mi 14.10. Sprints · Do 15.10. Antritte aus dem Tempo · Fr 16.10. Sprints · Sa 17.10. Antritte aus dem Tempo · So 18.10. Sprints\nSo sehen sie aus:\n- Sprints (Rad): 6-10×10-15 s maximal, 3-5 min locker dazwischen — Spitzenleistung und Antritt.\n- Antritte aus dem Tempo (Rad): 6-8×15-20 s aus dem Tempo heraus, danach zurück ins Tempo — auf eine Attacke reagieren können.\n- Anaerobe Kapazität (Rad): 6-8×30-60 s hart, 4-5 min Pause — Leistung über eine bis zwei Minuten (Antritte am Berg, Finale). Harte Einheit: ein Qualitaetsreiz, kein Zusatz — nur in der spezifischen Vorbereitung und der Wettkampfphase.\nGewichtung (ohne nahes Saisonziel): Grundlage, Schwelle und Kraft betont; VO2max auf Erhalt (spätestens alle 14 Tage); Antritt und Sprint als Steigerungen und kurze Sprints; Wettkampfspezifisches noch nicht.\nNenn die Form am Anfang des detail beim Namen und sag in einem Satz, wofuer sie heute dran ist. Keine Form dreimal in Folge am selben Wochentag.",
+    "elite": "## Einheitenfamilien (Antritt und Sprint, Wettkampfspezifisch)\nWie bei den Session-Varianten: das Framework bestimmt den Slot, die Familie nur seinen Inhalt. Grundlage und VO2max stehen bei den Session-Varianten, die Schwelle beim Schwellen-Format, die Kraft bei der Kraftphase.\nAntritt und Sprint Rad (am Ende einer lockeren Einheit, kein harter Tag) an diesem Datum: Mo 05.10. Antritte aus dem Tempo · Di 06.10. Sprints · Mi 07.10. Antritte aus dem Tempo · Do 08.10. Sprints · Fr 09.10. Antritte aus dem Tempo · Sa 10.10. Sprints · So 11.10. Antritte aus dem Tempo · Mo 12.10. Sprints · Di 13.10. Antritte aus dem Tempo · Mi 14.10. Sprints · Do 15.10. Antritte aus dem Tempo · Fr 16.10. Sprints · Sa 17.10. Antritte aus dem Tempo · So 18.10. Sprints\nSo sehen sie aus:\n- Sprints (Rad): 6-10×10-15 s maximal, 3-5 min locker dazwischen — Spitzenleistung und Antritt.\n- Antritte aus dem Tempo (Rad): 6-8×15-20 s aus dem Tempo heraus, danach zurück ins Tempo — auf eine Attacke reagieren können.\n- Anaerobe Kapazität (Rad): 6-8×30-60 s hart, 4-5 min Pause — Leistung über eine bis zwei Minuten (Antritte am Berg, Finale). Harte Einheit: ein Qualitaetsreiz, kein Zusatz — nur in der spezifischen Vorbereitung und der Wettkampfphase.\nGewichtung (ohne nahes Saisonziel): Grundlage, Schwelle und Kraft betont; VO2max auf Erhalt (spätestens alle 14 Tage); Antritt und Sprint als Steigerungen und kurze Sprints; Wettkampfspezifisches noch nicht.\nNenn die Form am Anfang des detail beim Namen und sag in einem Satz, wofuer sie heute dran ist. Keine Form dreimal in Folge am selben Wochentag."
+   },
+   "schwellenZusatz": [
+    {
+     "name": "Sweet Spot",
+     "struktur": "2-3×15-20 min",
+     "band": "knapp unter der Schwelle (88-94 % FTP)",
+     "pause": "5 min",
+     "zweck": "lange Arbeitszeit knapp unter der Schwelle bei gut verkraftbarer Ermüdung"
+    },
+    {
+     "name": "Over-Unders",
+     "struktur": "3-4 Blöcke à 3×(2 min 95 % / 1 min 105 %)",
+     "band": "um die Schwelle (95 und 105 % FTP im Wechsel)",
+     "pause": "4-5 min zwischen den Blöcken",
+     "zweck": "Laktat abbauen, während die Belastung weiterläuft — für Rennen mit Tempowechseln"
+    }
+   ],
+   "schwellenFormate": [
+    "Sweet Spot",
+    "Over-Unders",
+    "Bakken-Style, kurze Intervalle",
+    "Test- und Deloadwoche: kein Schwellenformat vorgeben.",
+    "Ueber-Schwellen-Mikrointervalle",
+    "Sweet Spot",
+    "Over-Unders"
+   ],
+   "betrieben": [
+    "rad"
+   ],
+   "skelettBleibt": {
+    "laufsport": null,
+    "radsport": [
+     {
+      "tag": "Di",
+      "rolle": "fix",
+      "sport": "radsport",
+      "hinweis": "Training"
+     },
+     {
+      "tag": "Do",
+      "rolle": "locker",
+      "sport": "radsport"
+     }
+    ],
+    "mtb": [
+     {
+      "tag": "Di",
+      "rolle": "fix",
+      "sport": "mtb",
+      "hinweis": "Training"
+     },
+     {
+      "tag": "Do",
+      "rolle": "locker",
+      "sport": "mtb"
+     }
+    ],
+    "triathlon": null,
+    "hyrox": null,
+    "fitness": null,
+    "fussball": null,
+    "mx": null,
+    "ski": null
+   },
+   "grundmodell": "kontinuierlich",
+   "listen": {
+    "block": true,
+    "nurKriterium1": false,
+    "strecke": true,
+    "sprintPivot": false,
+    "masters": true
+   },
+   "werkzeuge": [
+    "wattZonen",
+    "hfZonen",
+    "feldtest",
+    "anstieg",
+    "segment",
+    "fluessigkeit",
+    "energie"
+   ],
+   "hauptsportZiel": ""
+  },
+  "mtb": {
+   "label": "Mountainbike",
+   "test": {
+    "einsteiger": "Rampentest wie im Strassenradsport, ZUSAETZLICH der Segment-Trend auf einer bekannten Strecke — ein reiner Rampentest bildet Renn-Gelaende nicht ab.",
+    "amateur": "Rampentest wie im Strassenradsport, ZUSAETZLICH der Segment-Trend auf einer bekannten Strecke — ein reiner Rampentest bildet Renn-Gelaende nicht ab. Mit Laktatmessgeraet stattdessen ein submaximaler 4-5-Stufen-Stufentest (je 4-5 Min pro Stufe) — der liefert LT1 UND LT2 statt nur einen Wert und ermuedet weniger.",
+    "elite": "Rampentest wie im Strassenradsport, ZUSAETZLICH der Segment-Trend auf einer bekannten Strecke — ein reiner Rampentest bildet Renn-Gelaende nicht ab. Mit Laktatmessgeraet stattdessen ein submaximaler 4-5-Stufen-Stufentest (je 4-5 Min pro Stufe) — der liefert LT1 UND LT2 statt nur einen Wert und ermuedet weniger."
+   },
+   "cocktail": {
+    "einsteiger": {
+     "lit": "Balance/Technik in Zone 1–2",
+     "hit": "Keine echten HIT-Blöcke — stattdessen Techniksteigerung",
+     "kpi": "Technik-Checkliste"
+    },
+    "amateur": {
+     "lit": "1 lange Fahrt, Technikfokus",
+     "hit": "Intervall- und Anstiegseinheiten nach Wochenstunden (Schwelle und VO2max im Wechsel)",
+     "kpi": "Standardstrecke-Zeit"
+    },
+    "elite": {
+     "lit": "Gelände-Grundlage + Technik",
+     "hit": "Anstiegsintervalle und Kraftausdauer, Anzahl nach Wochenstunden",
+     "kpi": "Segment-Zeiten"
+    }
+   },
+   "kraftSlot": [
+    true,
+    true
+   ],
+   "framework": {
+    "einsteiger": "## Framework\nMountainbike/Einsteiger — Phase: Lineare Progression, Kein Block-Zyklus — stetige Steigerung\nZonen: RPE/Talk-Test in LIT (Zone 1–2); RPE 7–8/10 in HIT (Zone 4–5)\nCocktail: LIT Balance/Technik in Zone 1–2 | HIT Keine echten HIT-Blöcke — stattdessen Techniksteigerung | KPI Technik-Checkliste (Test: alle 4 Wochen (Zeit über feste Distanz @ fixer HF, RPE-Konsistenz))\nKraft: 1-2×/Woche Eigengewicht/GPP, Qualitaet vor Last, ganzjaehrig.\nIntensitaet: ~80 % Zone 1-2, 20 % Zone 4-5. Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3). Einsteiger: R-51 gilt hier nicht (R-03). Erst das aerobe Fundament, keine volumenabhaengige Feinsteuerung.\nKadenz Z1/Z2: 85-95 U/min — niedriger belastet die Muskulatur statt das Herz-Kreislauf-System.\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+    "amateur": "## Framework\nMountainbike/Amateur — Phase: Aufbau, 100 % Volumen, Qualitätsreize nach Wochenstunden — Schwelle jede Woche, VO2max oder Wettkampftempo im Wechsel\nZonen: HF/Pace in LIT (Zone 1–2); Pace/Power aus Test in HIT (Zone 4–5)\nCocktail: LIT 1 lange Fahrt, Technikfokus | HIT Intervall- und Anstiegseinheiten nach Wochenstunden (Schwelle und VO2max im Wechsel) | KPI Standardstrecke-Zeit (Test: alle 4–6 Wochen (Pace/Power @ festem RPE, CTL/TSS-Trend))\nKraft: 2×/Woche Maximalkraft (3-6 Wdh., Grunduebungen), nicht direkt vor HIT.\nIntensitaet: Bei 8 h/Woche: 2-3 Qualitaetsreize je Woche, jede Woche, zusammengesetzt aus 1-2x Schwelle (Formate wechseln) und 1x VO2max oder wettkampfspezifisch; der Rest locker. Dazu jede Woche Steigerungen oder kurze Antritte in einer lockeren Einheit, und alle zwei Wochen eine lange Einheit mit Belastungsbloecken in der zweiten Haelfte. Das ist die UNTERGRENZE, kein Ziel; wie viele die Woche hoechstens traegt, steht im Wochenvertrag, und der Abstand harter Tage geht vor. Ein Reiz zaehlt erst ab der Mindestdosis. Sag nie, die Zahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche). Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\". Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\nKadenz Z1/Z2: 85-95 U/min — niedriger belastet die Muskulatur statt das Herz-Kreislauf-System.\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+    "elite": "## Framework\nMountainbike/Elite / Leistungssportler — Phase: Aufbau, 100 % Volumen, Qualitätsreize nach Wochenstunden — Schwelle jede Woche, VO2max oder Wettkampftempo im Wechsel\nZonen: Laktat/Pace/Watt in LIT (Zone 1–2, < LT1); Laktat 2,5–4 mmol in HIT (Zone 4–5)\nCocktail: LIT Gelände-Grundlage + Technik | HIT Anstiegsintervalle und Kraftausdauer, Anzahl nach Wochenstunden | KPI Segment-Zeiten (Test: alle 8 Wochen, gekoppelt an die Deloadwoche (Laktatkurve, VDOT/FTP, VO2max-Proxy))\nKraft: 2×/Woche Maximalkraft (3-6 Wdh., Grunduebungen), nicht direkt vor HIT.\nIntensitaet: Bei 8 h/Woche: 2-3 Qualitaetsreize je Woche, jede Woche, zusammengesetzt aus 1-2x Schwelle (Formate wechseln) und 1x VO2max oder wettkampfspezifisch; der Rest locker. Dazu jede Woche Steigerungen oder kurze Antritte in einer lockeren Einheit, und alle zwei Wochen eine lange Einheit mit Belastungsbloecken in der zweiten Haelfte. Das ist die UNTERGRENZE, kein Ziel; wie viele die Woche hoechstens traegt, steht im Wochenvertrag, und der Abstand harter Tage geht vor. Ein Reiz zaehlt erst ab der Mindestdosis. Sag nie, die Zahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche). Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\". Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\nKadenz Z1/Z2: 85-95 U/min — niedriger belastet die Muskulatur statt das Herz-Kreislauf-System.\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang."
+   },
+   "frameworkTest": "## Framework\nMountainbike/Amateur — Phase: Aufbau, 100 % Volumen, Qualitätsreize nach Wochenstunden — Schwelle jede Woche, VO2max oder Wettkampftempo im Wechsel\nZonen: HF/Pace in LIT (Zone 1–2); Pace/Power aus Test in HIT (Zone 4–5)\nCocktail: LIT 1 lange Fahrt, Technikfokus | HIT Intervall- und Anstiegseinheiten nach Wochenstunden (Schwelle und VO2max im Wechsel) | KPI Standardstrecke-Zeit (Test: alle 4–6 Wochen (Pace/Power @ festem RPE, CTL/TSS-Trend))\nKraft: 2×/Woche Maximalkraft (3-6 Wdh., Grunduebungen), nicht direkt vor HIT.\nIntensitaet: Bei 8 h/Woche: 2-3 Qualitaetsreize je Woche, jede Woche, zusammengesetzt aus 1-2x Schwelle (Formate wechseln) und 1x VO2max oder wettkampfspezifisch; der Rest locker. Dazu jede Woche Steigerungen oder kurze Antritte in einer lockeren Einheit, und alle zwei Wochen eine lange Einheit mit Belastungsbloecken in der zweiten Haelfte. Das ist die UNTERGRENZE, kein Ziel; wie viele die Woche hoechstens traegt, steht im Wochenvertrag, und der Abstand harter Tage geht vor. Ein Reiz zaehlt erst ab der Mindestdosis. Sag nie, die Zahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche). Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\". Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\nKadenz Z1/Z2: 85-95 U/min — niedriger belastet die Muskulatur statt das Herz-Kreislauf-System.\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+   "fuehrung": [
+    true,
+    false
+   ],
+   "disziplin": "cycling",
+   "disziplinen": [
+    [
+     "cycling"
+    ],
+    [
+     "cycling"
+    ],
+    false
+   ],
+   "mehrsport": {
+    "einsteiger": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: cycling.\nKontingent harte Einheiten: 1 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche — die HAUPTSPORTART (Mountainbike): Schwelle, VO2max und Wettkampftempo gehoeren dorthin. Die weiteren bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge — kein harter Reiz dort, ausser er hat es so vereinbart (Wochenskelett, Anweisungen) oder eine gemeldete Beschwerde sperrt die Hauptsportart (dann gilt ihr Auftrag). Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd. Und die Hauptsportart ist die, in der er besser werden will.\nDie MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt.",
+    "amateur": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: cycling.\nKontingent harte Einheiten: 3 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche — die HAUPTSPORTART (Mountainbike): Schwelle, VO2max und Wettkampftempo gehoeren dorthin. Die weiteren bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge — kein harter Reiz dort, ausser er hat es so vereinbart (Wochenskelett, Anweisungen) oder eine gemeldete Beschwerde sperrt die Hauptsportart (dann gilt ihr Auftrag). Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd. Und die Hauptsportart ist die, in der er besser werden will.\nDie MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt.",
+    "elite": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: cycling.\nKontingent harte Einheiten: 3 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche — die HAUPTSPORTART (Mountainbike): Schwelle, VO2max und Wettkampftempo gehoeren dorthin. Die weiteren bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge — kein harter Reiz dort, ausser er hat es so vereinbart (Wochenskelett, Anweisungen) oder eine gemeldete Beschwerde sperrt die Hauptsportart (dann gilt ihr Auftrag). Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd. Und die Hauptsportart ist die, in der er besser werden will.\nDie MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt."
+   },
+   "familien": [
+    [
+     "rad"
+    ],
+    [
+     "rad"
+    ]
+   ],
+   "familienBlock": {
+    "einsteiger": "## Einheitenfamilien (Antritt und Sprint, Wettkampfspezifisch)\nWie bei den Session-Varianten: das Framework bestimmt den Slot, die Familie nur seinen Inhalt. Grundlage und VO2max stehen bei den Session-Varianten, die Schwelle beim Schwellen-Format, die Kraft bei der Kraftphase.\nAntritt und Sprint Rad (am Ende einer lockeren Einheit, kein harter Tag) an diesem Datum: Mo 05.10. Sprints · Di 06.10. Sprints · Mi 07.10. Sprints · Do 08.10. Sprints · Fr 09.10. Sprints · Sa 10.10. Sprints · So 11.10. Sprints · Mo 12.10. Sprints · Di 13.10. Sprints · Mi 14.10. Sprints · Do 15.10. Sprints · Fr 16.10. Sprints · Sa 17.10. Sprints · So 18.10. Sprints\nSo sehen sie aus:\n- Sprints (Rad): 6-10×10-15 s maximal, 3-5 min locker dazwischen — Spitzenleistung und Antritt.\nGewichtung (ohne nahes Saisonziel): Grundlage, Schwelle und Kraft betont; VO2max auf Erhalt (spätestens alle 14 Tage); Antritt und Sprint als Steigerungen und kurze Sprints; Wettkampfspezifisches noch nicht.\nNenn die Form am Anfang des detail beim Namen und sag in einem Satz, wofuer sie heute dran ist. Keine Form dreimal in Folge am selben Wochentag.",
+    "amateur": "## Einheitenfamilien (Antritt und Sprint, Wettkampfspezifisch)\nWie bei den Session-Varianten: das Framework bestimmt den Slot, die Familie nur seinen Inhalt. Grundlage und VO2max stehen bei den Session-Varianten, die Schwelle beim Schwellen-Format, die Kraft bei der Kraftphase.\nAntritt und Sprint Rad (am Ende einer lockeren Einheit, kein harter Tag) an diesem Datum: Mo 05.10. Antritte aus dem Tempo · Di 06.10. Sprints · Mi 07.10. Antritte aus dem Tempo · Do 08.10. Sprints · Fr 09.10. Antritte aus dem Tempo · Sa 10.10. Sprints · So 11.10. Antritte aus dem Tempo · Mo 12.10. Sprints · Di 13.10. Antritte aus dem Tempo · Mi 14.10. Sprints · Do 15.10. Antritte aus dem Tempo · Fr 16.10. Sprints · Sa 17.10. Antritte aus dem Tempo · So 18.10. Sprints\nSo sehen sie aus:\n- Sprints (Rad): 6-10×10-15 s maximal, 3-5 min locker dazwischen — Spitzenleistung und Antritt.\n- Antritte aus dem Tempo (Rad): 6-8×15-20 s aus dem Tempo heraus, danach zurück ins Tempo — auf eine Attacke reagieren können.\n- Anaerobe Kapazität (Rad): 6-8×30-60 s hart, 4-5 min Pause — Leistung über eine bis zwei Minuten (Antritte am Berg, Finale). Harte Einheit: ein Qualitaetsreiz, kein Zusatz — nur in der spezifischen Vorbereitung und der Wettkampfphase.\nGewichtung (ohne nahes Saisonziel): Grundlage, Schwelle und Kraft betont; VO2max auf Erhalt (spätestens alle 14 Tage); Antritt und Sprint als Steigerungen und kurze Sprints; Wettkampfspezifisches noch nicht.\nNenn die Form am Anfang des detail beim Namen und sag in einem Satz, wofuer sie heute dran ist. Keine Form dreimal in Folge am selben Wochentag.",
+    "elite": "## Einheitenfamilien (Antritt und Sprint, Wettkampfspezifisch)\nWie bei den Session-Varianten: das Framework bestimmt den Slot, die Familie nur seinen Inhalt. Grundlage und VO2max stehen bei den Session-Varianten, die Schwelle beim Schwellen-Format, die Kraft bei der Kraftphase.\nAntritt und Sprint Rad (am Ende einer lockeren Einheit, kein harter Tag) an diesem Datum: Mo 05.10. Antritte aus dem Tempo · Di 06.10. Sprints · Mi 07.10. Antritte aus dem Tempo · Do 08.10. Sprints · Fr 09.10. Antritte aus dem Tempo · Sa 10.10. Sprints · So 11.10. Antritte aus dem Tempo · Mo 12.10. Sprints · Di 13.10. Antritte aus dem Tempo · Mi 14.10. Sprints · Do 15.10. Antritte aus dem Tempo · Fr 16.10. Sprints · Sa 17.10. Antritte aus dem Tempo · So 18.10. Sprints\nSo sehen sie aus:\n- Sprints (Rad): 6-10×10-15 s maximal, 3-5 min locker dazwischen — Spitzenleistung und Antritt.\n- Antritte aus dem Tempo (Rad): 6-8×15-20 s aus dem Tempo heraus, danach zurück ins Tempo — auf eine Attacke reagieren können.\n- Anaerobe Kapazität (Rad): 6-8×30-60 s hart, 4-5 min Pause — Leistung über eine bis zwei Minuten (Antritte am Berg, Finale). Harte Einheit: ein Qualitaetsreiz, kein Zusatz — nur in der spezifischen Vorbereitung und der Wettkampfphase.\nGewichtung (ohne nahes Saisonziel): Grundlage, Schwelle und Kraft betont; VO2max auf Erhalt (spätestens alle 14 Tage); Antritt und Sprint als Steigerungen und kurze Sprints; Wettkampfspezifisches noch nicht.\nNenn die Form am Anfang des detail beim Namen und sag in einem Satz, wofuer sie heute dran ist. Keine Form dreimal in Folge am selben Wochentag."
+   },
+   "schwellenZusatz": [
+    {
+     "name": "Sweet Spot",
+     "struktur": "2-3×15-20 min",
+     "band": "knapp unter der Schwelle (88-94 % FTP)",
+     "pause": "5 min",
+     "zweck": "lange Arbeitszeit knapp unter der Schwelle bei gut verkraftbarer Ermüdung"
+    },
+    {
+     "name": "Over-Unders",
+     "struktur": "3-4 Blöcke à 3×(2 min 95 % / 1 min 105 %)",
+     "band": "um die Schwelle (95 und 105 % FTP im Wechsel)",
+     "pause": "4-5 min zwischen den Blöcken",
+     "zweck": "Laktat abbauen, während die Belastung weiterläuft — für Rennen mit Tempowechseln"
+    }
+   ],
+   "schwellenFormate": [
+    "Sweet Spot",
+    "Over-Unders",
+    "Bakken-Style, kurze Intervalle",
+    "Test- und Deloadwoche: kein Schwellenformat vorgeben.",
+    "Ueber-Schwellen-Mikrointervalle",
+    "Sweet Spot",
+    "Over-Unders"
+   ],
+   "betrieben": [
+    "rad"
+   ],
+   "skelettBleibt": {
+    "laufsport": null,
+    "radsport": [
+     {
+      "tag": "Di",
+      "rolle": "fix",
+      "sport": "radsport",
+      "hinweis": "Training"
+     },
+     {
+      "tag": "Do",
+      "rolle": "locker",
+      "sport": "radsport"
+     }
+    ],
+    "mtb": [
+     {
+      "tag": "Di",
+      "rolle": "fix",
+      "sport": "mtb",
+      "hinweis": "Training"
+     },
+     {
+      "tag": "Do",
+      "rolle": "locker",
+      "sport": "mtb"
+     }
+    ],
+    "triathlon": null,
+    "hyrox": null,
+    "fitness": null,
+    "fussball": null,
+    "mx": null,
+    "ski": null
+   },
+   "grundmodell": "kontinuierlich",
+   "listen": {
+    "block": true,
+    "nurKriterium1": false,
+    "strecke": true,
+    "sprintPivot": false,
+    "masters": true
+   },
+   "werkzeuge": [
+    "wattZonen",
+    "hfZonen",
+    "feldtest",
+    "anstieg",
+    "segment",
+    "fluessigkeit",
+    "energie"
+   ],
+   "hauptsportZiel": ""
+  },
+  "triathlon": {
+   "label": "Triathlon",
+   "test": {
+    "einsteiger": "Alle drei Disziplinen GETRENNT testen, nie kombiniert: Schwimmen per CSS-Test (2x400 m oder 2x200 m Zeitfahren), Rad per Rampentest, Laufen per 20-30-Minuten-Zeitfahren. Die Disziplinen haben unabhaengige limitierende Faktoren.",
+    "amateur": "Alle drei Disziplinen GETRENNT testen, nie kombiniert: Schwimmen per CSS-Test (2x400 m oder 2x200 m Zeitfahren), Rad per Rampentest, Laufen per 20-30-Minuten-Zeitfahren. Die Disziplinen haben unabhaengige limitierende Faktoren. Mit Laktatmessgeraet stattdessen ein submaximaler 4-5-Stufen-Stufentest (je 4-5 Min pro Stufe) — der liefert LT1 UND LT2 statt nur einen Wert und ermuedet weniger.",
+    "elite": "Alle drei Disziplinen GETRENNT testen, nie kombiniert: Schwimmen per CSS-Test (2x400 m oder 2x200 m Zeitfahren), Rad per Rampentest, Laufen per 20-30-Minuten-Zeitfahren. Die Disziplinen haben unabhaengige limitierende Faktoren. Mit Laktatmessgeraet stattdessen ein submaximaler 4-5-Stufen-Stufentest (je 4-5 Min pro Stufe) — der liefert LT1 UND LT2 statt nur einen Wert und ermuedet weniger."
+   },
+   "cocktail": {
+    "einsteiger": {
+     "lit": "Getrennte Basis je Disziplin",
+     "hit": "1 leichte Kopplungseinheit",
+     "kpi": "Disziplin-Einzelzeiten"
+    },
+    "amateur": {
+     "lit": "Grundlage je Disziplin, 1 Brick",
+     "hit": "Qualitätsreize nach Wochenstunden, über die Disziplinen verteilt (nie zwei am selben Tag)",
+     "kpi": "CSS, Pace, Power"
+    },
+    "elite": {
+     "lit": "Hohe Stundenzahl über 3 Disziplinen",
+     "hit": "Qualitätsreize nach Wochenstunden, über die Disziplinen verteilt (Bu-Modell; Double-Threshold nur mit sicherer Steuerung)",
+     "kpi": "Laktat/HRV pro Disziplin"
+    }
+   },
+   "kraftSlot": [
+    true,
+    true
+   ],
+   "framework": {
+    "einsteiger": "## Framework\nTriathlon/Einsteiger — Phase: Lineare Progression, Kein Block-Zyklus — stetige Steigerung\nZonen: RPE/Talk-Test in LIT (Zone 1–2); RPE 7–8/10 in HIT (Zone 4–5)\nCocktail: LIT Getrennte Basis je Disziplin | HIT 1 leichte Kopplungseinheit | KPI Disziplin-Einzelzeiten (Test: alle 4 Wochen (Zeit über feste Distanz @ fixer HF, RPE-Konsistenz))\nKraft: 1-2×/Woche Eigengewicht/GPP, Qualitaet vor Last, ganzjaehrig.\nIntensitaet: ~80 % Zone 1-2, 20 % Zone 4-5. Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3). Einsteiger: R-51 gilt hier nicht (R-03). Erst das aerobe Fundament, keine volumenabhaengige Feinsteuerung.\nKadenz Z1/Z2: 170-180 Schritte/min gesamt — kuerzerer Bodenkontakt, weniger Stossbelastung.\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+    "amateur": "## Framework\nTriathlon/Amateur — Phase: Aufbau, 100 % Volumen, Qualitätsreize nach Wochenstunden — Schwelle jede Woche, VO2max oder Wettkampftempo im Wechsel\nZonen: HF/Pace in LIT (Zone 1–2); Pace/Power aus Test in HIT (Zone 4–5)\nCocktail: LIT Grundlage je Disziplin, 1 Brick | HIT Qualitätsreize nach Wochenstunden, über die Disziplinen verteilt (nie zwei am selben Tag) | KPI CSS, Pace, Power (Test: alle 4–6 Wochen (Pace/Power @ festem RPE, CTL/TSS-Trend))\nKraft: 2×/Woche Maximalkraft (3-6 Wdh., Grunduebungen), nicht direkt vor HIT.\nIntensitaet: Bei 8 h/Woche: 2-3 Qualitaetsreize je Woche, jede Woche, zusammengesetzt aus 1-2x Schwelle (Formate wechseln) und 1x VO2max oder wettkampfspezifisch; der Rest locker. Dazu jede Woche Steigerungen oder kurze Antritte in einer lockeren Einheit, und alle zwei Wochen eine lange Einheit mit Belastungsbloecken in der zweiten Haelfte. Das ist die UNTERGRENZE, kein Ziel; wie viele die Woche hoechstens traegt, steht im Wochenvertrag, und der Abstand harter Tage geht vor. Ein Reiz zaehlt erst ab der Mindestdosis. Sag nie, die Zahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche). Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\". Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\nKadenz Z1/Z2: 170-180 Schritte/min gesamt — kuerzerer Bodenkontakt, weniger Stossbelastung.\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+    "elite": "## Framework\nTriathlon/Elite / Leistungssportler — Phase: Aufbau, 100 % Volumen, Qualitätsreize nach Wochenstunden — Schwelle jede Woche, VO2max oder Wettkampftempo im Wechsel\nZonen: Laktat/Pace/Watt in LIT (Zone 1–2, < LT1); Laktat 2,5–4 mmol in HIT (Zone 4–5)\nCocktail: LIT Hohe Stundenzahl über 3 Disziplinen | HIT Qualitätsreize nach Wochenstunden, über die Disziplinen verteilt (Bu-Modell; Double-Threshold nur mit sicherer Steuerung) | KPI Laktat/HRV pro Disziplin (Test: alle 8 Wochen, gekoppelt an die Deloadwoche (Laktatkurve, VDOT/FTP, VO2max-Proxy))\nKraft: 2×/Woche Maximalkraft (3-6 Wdh., Grunduebungen), nicht direkt vor HIT.\nIntensitaet: Bei 8 h/Woche: 2-3 Qualitaetsreize je Woche, jede Woche, zusammengesetzt aus 1-2x Schwelle (Formate wechseln) und 1x VO2max oder wettkampfspezifisch; der Rest locker. Dazu jede Woche Steigerungen oder kurze Antritte in einer lockeren Einheit, und alle zwei Wochen eine lange Einheit mit Belastungsbloecken in der zweiten Haelfte. Das ist die UNTERGRENZE, kein Ziel; wie viele die Woche hoechstens traegt, steht im Wochenvertrag, und der Abstand harter Tage geht vor. Ein Reiz zaehlt erst ab der Mindestdosis. Sag nie, die Zahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche). Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\". Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\nKadenz Z1/Z2: 170-180 Schritte/min gesamt — kuerzerer Bodenkontakt, weniger Stossbelastung.\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang."
+   },
+   "frameworkTest": "## Framework\nTriathlon/Amateur — Phase: Aufbau, 100 % Volumen, Qualitätsreize nach Wochenstunden — Schwelle jede Woche, VO2max oder Wettkampftempo im Wechsel\nZonen: HF/Pace in LIT (Zone 1–2); Pace/Power aus Test in HIT (Zone 4–5)\nCocktail: LIT Grundlage je Disziplin, 1 Brick | HIT Qualitätsreize nach Wochenstunden, über die Disziplinen verteilt (nie zwei am selben Tag) | KPI CSS, Pace, Power (Test: alle 4–6 Wochen (Pace/Power @ festem RPE, CTL/TSS-Trend))\nKraft: 2×/Woche Maximalkraft (3-6 Wdh., Grunduebungen), nicht direkt vor HIT.\nIntensitaet: Bei 8 h/Woche: 2-3 Qualitaetsreize je Woche, jede Woche, zusammengesetzt aus 1-2x Schwelle (Formate wechseln) und 1x VO2max oder wettkampfspezifisch; der Rest locker. Dazu jede Woche Steigerungen oder kurze Antritte in einer lockeren Einheit, und alle zwei Wochen eine lange Einheit mit Belastungsbloecken in der zweiten Haelfte. Das ist die UNTERGRENZE, kein Ziel; wie viele die Woche hoechstens traegt, steht im Wochenvertrag, und der Abstand harter Tage geht vor. Ein Reiz zaehlt erst ab der Mindestdosis. Sag nie, die Zahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche). Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\". Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\nKadenz Z1/Z2: 170-180 Schritte/min gesamt — kuerzerer Bodenkontakt, weniger Stossbelastung.\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+   "fuehrung": [
+    false,
+    true
+   ],
+   "disziplin": null,
+   "disziplinen": [
+    [
+     "running",
+     "cycling",
+     "swimming"
+    ],
+    [
+     "running",
+     "cycling",
+     "swimming"
+    ],
+    true
+   ],
+   "mehrsport": {
+    "einsteiger": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: running, cycling, swimming.\nKontingent harte Einheiten: 1 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nTriathlon ist die Ausnahme von \"eine fuehrende Disziplin\" — verteil das Kontingent ueber die drei Disziplinen, aber ueberschreite es nicht.\nVerteilung nach LIMITER (R-43): die schwaechste Disziplin bekommt den groesseren Anteil der Qualitaets-Slots, nicht die ohnehin starke. Welche das ist, weisst du aus den Testergebnissen und den realen Trainingsdaten — steht dort nichts Eindeutiges, frag den Athleten, statt gleichmaessig zu verteilen.\nJede Disziplin behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis). Keine wird ganz gestrichen, auch die starke nicht.",
+    "amateur": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: running, cycling, swimming.\nKontingent harte Einheiten: 3 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nTriathlon ist die Ausnahme von \"eine fuehrende Disziplin\" — verteil das Kontingent ueber die drei Disziplinen, aber ueberschreite es nicht.\nVerteilung nach LIMITER (R-43): die schwaechste Disziplin bekommt den groesseren Anteil der Qualitaets-Slots, nicht die ohnehin starke. Welche das ist, weisst du aus den Testergebnissen und den realen Trainingsdaten — steht dort nichts Eindeutiges, frag den Athleten, statt gleichmaessig zu verteilen.\nJede Disziplin behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis). Keine wird ganz gestrichen, auch die starke nicht.",
+    "elite": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: running, cycling, swimming.\nKontingent harte Einheiten: 3 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nTriathlon ist die Ausnahme von \"eine fuehrende Disziplin\" — verteil das Kontingent ueber die drei Disziplinen, aber ueberschreite es nicht.\nVerteilung nach LIMITER (R-43): die schwaechste Disziplin bekommt den groesseren Anteil der Qualitaets-Slots, nicht die ohnehin starke. Welche das ist, weisst du aus den Testergebnissen und den realen Trainingsdaten — steht dort nichts Eindeutiges, frag den Athleten, statt gleichmaessig zu verteilen.\nJede Disziplin behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis). Keine wird ganz gestrichen, auch die starke nicht."
+   },
+   "familien": [
+    [
+     "lauf",
+     "rad"
+    ],
+    [
+     "rad",
+     "lauf"
+    ]
+   ],
+   "familienBlock": {
+    "einsteiger": "## Einheitenfamilien (Antritt und Sprint, Wettkampfspezifisch)\nWie bei den Session-Varianten: das Framework bestimmt den Slot, die Familie nur seinen Inhalt. Grundlage und VO2max stehen bei den Session-Varianten, die Schwelle beim Schwellen-Format, die Kraft bei der Kraftphase.\nAntritt und Sprint Laufen (am Ende einer lockeren Einheit, kein harter Tag) an diesem Datum: Mo 05.10. Steigerungsläufe · Di 06.10. Steigerungsläufe · Mi 07.10. Steigerungsläufe · Do 08.10. Steigerungsläufe · Fr 09.10. Steigerungsläufe · Sa 10.10. Steigerungsläufe · So 11.10. Steigerungsläufe · Mo 12.10. Steigerungsläufe · Di 13.10. Steigerungsläufe · Mi 14.10. Steigerungsläufe · Do 15.10. Steigerungsläufe · Fr 16.10. Steigerungsläufe · Sa 17.10. Steigerungsläufe · So 18.10. Steigerungsläufe\nAntritt und Sprint Rad (am Ende einer lockeren Einheit, kein harter Tag) an diesem Datum: Mo 05.10. Sprints · Di 06.10. Sprints · Mi 07.10. Sprints · Do 08.10. Sprints · Fr 09.10. Sprints · Sa 10.10. Sprints · So 11.10. Sprints · Mo 12.10. Sprints · Di 13.10. Sprints · Mi 14.10. Sprints · Do 15.10. Sprints · Fr 16.10. Sprints · Sa 17.10. Sprints · So 18.10. Sprints\nSo sehen sie aus:\n- Steigerungsläufe (Laufen): 6-8×20 s locker-schnell am Ende einer lockeren Einheit, volle Erholung dazwischen — Antritt und Laufökonomie.\n- Sprints (Rad): 6-10×10-15 s maximal, 3-5 min locker dazwischen — Spitzenleistung und Antritt.\nGewichtung (ohne nahes Saisonziel): Grundlage, Schwelle und Kraft betont; VO2max auf Erhalt (spätestens alle 14 Tage); Antritt und Sprint als Steigerungen und kurze Sprints; Wettkampfspezifisches noch nicht.\nNenn die Form am Anfang des detail beim Namen und sag in einem Satz, wofuer sie heute dran ist. Keine Form dreimal in Folge am selben Wochentag.",
+    "amateur": "## Einheitenfamilien (Antritt und Sprint, Wettkampfspezifisch)\nWie bei den Session-Varianten: das Framework bestimmt den Slot, die Familie nur seinen Inhalt. Grundlage und VO2max stehen bei den Session-Varianten, die Schwelle beim Schwellen-Format, die Kraft bei der Kraftphase.\nAntritt und Sprint Laufen (am Ende einer lockeren Einheit, kein harter Tag) an diesem Datum: Mo 05.10. Steigerungsläufe · Di 06.10. Hügelsprints · Mi 07.10. 200-m-Wiederholungen · Do 08.10. Steigerungsläufe · Fr 09.10. Hügelsprints · Sa 10.10. 200-m-Wiederholungen · So 11.10. Steigerungsläufe · Mo 12.10. Hügelsprints · Di 13.10. 200-m-Wiederholungen · Mi 14.10. Steigerungsläufe · Do 15.10. Hügelsprints · Fr 16.10. 200-m-Wiederholungen · Sa 17.10. Steigerungsläufe · So 18.10. Hügelsprints\nAntritt und Sprint Rad (am Ende einer lockeren Einheit, kein harter Tag) an diesem Datum: Mo 05.10. Antritte aus dem Tempo · Di 06.10. Sprints · Mi 07.10. Antritte aus dem Tempo · Do 08.10. Sprints · Fr 09.10. Antritte aus dem Tempo · Sa 10.10. Sprints · So 11.10. Antritte aus dem Tempo · Mo 12.10. Sprints · Di 13.10. Antritte aus dem Tempo · Mi 14.10. Sprints · Do 15.10. Antritte aus dem Tempo · Fr 16.10. Sprints · Sa 17.10. Antritte aus dem Tempo · So 18.10. Sprints\nSo sehen sie aus:\n- Steigerungsläufe (Laufen): 6-8×20 s locker-schnell am Ende einer lockeren Einheit, volle Erholung dazwischen — Antritt und Laufökonomie.\n- Hügelsprints (Laufen): 6-10×8-10 s steil bergauf, 2 min Gehpause — Kraft im Antritt, schonend für die Sehnen.\n- 200-m-Wiederholungen (Laufen): 6-8×200 m locker-schnell, 200 m Trabpause — schnelle Schritte ohne Übersäuerung.\n- Sprints (Rad): 6-10×10-15 s maximal, 3-5 min locker dazwischen — Spitzenleistung und Antritt.\n- Antritte aus dem Tempo (Rad): 6-8×15-20 s aus dem Tempo heraus, danach zurück ins Tempo — auf eine Attacke reagieren können.\n- Anaerobe Kapazität (Rad): 6-8×30-60 s hart, 4-5 min Pause — Leistung über eine bis zwei Minuten (Antritte am Berg, Finale). Harte Einheit: ein Qualitaetsreiz, kein Zusatz — nur in der spezifischen Vorbereitung und der Wettkampfphase.\nGewichtung (ohne nahes Saisonziel): Grundlage, Schwelle und Kraft betont; VO2max auf Erhalt (spätestens alle 14 Tage); Antritt und Sprint als Steigerungen und kurze Sprints; Wettkampfspezifisches noch nicht.\nNenn die Form am Anfang des detail beim Namen und sag in einem Satz, wofuer sie heute dran ist. Keine Form dreimal in Folge am selben Wochentag.",
+    "elite": "## Einheitenfamilien (Antritt und Sprint, Wettkampfspezifisch)\nWie bei den Session-Varianten: das Framework bestimmt den Slot, die Familie nur seinen Inhalt. Grundlage und VO2max stehen bei den Session-Varianten, die Schwelle beim Schwellen-Format, die Kraft bei der Kraftphase.\nAntritt und Sprint Laufen (am Ende einer lockeren Einheit, kein harter Tag) an diesem Datum: Mo 05.10. Steigerungsläufe · Di 06.10. Hügelsprints · Mi 07.10. 200-m-Wiederholungen · Do 08.10. Steigerungsläufe · Fr 09.10. Hügelsprints · Sa 10.10. 200-m-Wiederholungen · So 11.10. Steigerungsläufe · Mo 12.10. Hügelsprints · Di 13.10. 200-m-Wiederholungen · Mi 14.10. Steigerungsläufe · Do 15.10. Hügelsprints · Fr 16.10. 200-m-Wiederholungen · Sa 17.10. Steigerungsläufe · So 18.10. Hügelsprints\nAntritt und Sprint Rad (am Ende einer lockeren Einheit, kein harter Tag) an diesem Datum: Mo 05.10. Antritte aus dem Tempo · Di 06.10. Sprints · Mi 07.10. Antritte aus dem Tempo · Do 08.10. Sprints · Fr 09.10. Antritte aus dem Tempo · Sa 10.10. Sprints · So 11.10. Antritte aus dem Tempo · Mo 12.10. Sprints · Di 13.10. Antritte aus dem Tempo · Mi 14.10. Sprints · Do 15.10. Antritte aus dem Tempo · Fr 16.10. Sprints · Sa 17.10. Antritte aus dem Tempo · So 18.10. Sprints\nSo sehen sie aus:\n- Steigerungsläufe (Laufen): 6-8×20 s locker-schnell am Ende einer lockeren Einheit, volle Erholung dazwischen — Antritt und Laufökonomie.\n- Hügelsprints (Laufen): 6-10×8-10 s steil bergauf, 2 min Gehpause — Kraft im Antritt, schonend für die Sehnen.\n- 200-m-Wiederholungen (Laufen): 6-8×200 m locker-schnell, 200 m Trabpause — schnelle Schritte ohne Übersäuerung.\n- Sprints (Rad): 6-10×10-15 s maximal, 3-5 min locker dazwischen — Spitzenleistung und Antritt.\n- Antritte aus dem Tempo (Rad): 6-8×15-20 s aus dem Tempo heraus, danach zurück ins Tempo — auf eine Attacke reagieren können.\n- Anaerobe Kapazität (Rad): 6-8×30-60 s hart, 4-5 min Pause — Leistung über eine bis zwei Minuten (Antritte am Berg, Finale). Harte Einheit: ein Qualitaetsreiz, kein Zusatz — nur in der spezifischen Vorbereitung und der Wettkampfphase.\nGewichtung (ohne nahes Saisonziel): Grundlage, Schwelle und Kraft betont; VO2max auf Erhalt (spätestens alle 14 Tage); Antritt und Sprint als Steigerungen und kurze Sprints; Wettkampfspezifisches noch nicht.\nNenn die Form am Anfang des detail beim Namen und sag in einem Satz, wofuer sie heute dran ist. Keine Form dreimal in Folge am selben Wochentag."
+   },
+   "schwellenZusatz": [],
+   "schwellenFormate": [
+    "Ueber-Schwellen-Mikrointervalle",
+    "Bakken-Style, kurze Intervalle",
+    "laengere Sub-Schwellen-Intervalle",
+    "Test- und Deloadwoche: kein Schwellenformat vorgeben.",
+    "Bakken-Style, kurze Intervalle",
+    "laengere Sub-Schwellen-Intervalle",
+    "Ueber-Schwellen-Mikrointervalle"
+   ],
+   "betrieben": [
+    "lauf",
+    "rad",
+    "schwimmen"
+   ],
+   "skelettBleibt": {
+    "laufsport": [
+     {
+      "tag": "Di",
+      "rolle": "fix",
+      "sport": "laufsport",
+      "hinweis": "Training"
+     },
+     {
+      "tag": "Do",
+      "rolle": "locker",
+      "sport": "laufsport"
+     }
+    ],
+    "radsport": [
+     {
+      "tag": "Di",
+      "rolle": "fix",
+      "sport": "radsport",
+      "hinweis": "Training"
+     },
+     {
+      "tag": "Do",
+      "rolle": "locker",
+      "sport": "radsport"
+     }
+    ],
+    "mtb": null,
+    "triathlon": [
+     {
+      "tag": "Di",
+      "rolle": "fix",
+      "sport": "triathlon",
+      "hinweis": "Training"
+     },
+     {
+      "tag": "Do",
+      "rolle": "locker",
+      "sport": "triathlon"
+     }
+    ],
+    "hyrox": null,
+    "fitness": null,
+    "fussball": null,
+    "mx": null,
+    "ski": null
+   },
+   "grundmodell": "kontinuierlich",
+   "listen": {
+    "block": false,
+    "nurKriterium1": false,
+    "strecke": true,
+    "sprintPivot": false,
+    "masters": true
+   },
+   "werkzeuge": [
+    "feldtest",
+    "pace",
+    "wattZonen",
+    "hfZonen",
+    "prognose",
+    "steigung",
+    "anstieg",
+    "brick",
+    "fluessigkeit",
+    "energie"
+   ],
+   "hauptsportZiel": ""
+  },
+  "hyrox": {
+   "label": "Hyrox",
+   "test": {
+    "einsteiger": "Testbatterie: 5RM-Grunduebungen plus Stations-Zeittests (100 Wall Balls, Sled Push auf Zeit) unter IDENTISCHEN Bedingungen wie beim Ausgangstest (gleiche Tageszeit, Reihenfolge, Aufwaermroutine), dazu eine 1-km-Laufreferenz.",
+    "amateur": "Testbatterie: 5RM-Grunduebungen plus Stations-Zeittests (100 Wall Balls, Sled Push auf Zeit) unter IDENTISCHEN Bedingungen wie beim Ausgangstest (gleiche Tageszeit, Reihenfolge, Aufwaermroutine), dazu eine 1-km-Laufreferenz.",
+    "elite": "Testbatterie: 5RM-Grunduebungen plus Stations-Zeittests (100 Wall Balls, Sled Push auf Zeit) unter IDENTISCHEN Bedingungen wie beim Ausgangstest (gleiche Tageszeit, Reihenfolge, Aufwaermroutine), dazu eine 1-km-Laufreferenz."
+   },
+   "cocktail": {
+    "einsteiger": {
+     "lit": "GPP: Kraft & Ausdauer getrennt",
+     "hit": "Hyrox-Stationen nur technisch, nicht maximal",
+     "kpi": "Bewegungsqualität + Zeit"
+    },
+    "amateur": {
+     "lit": "Kraft/Ausdauer getrennt",
+     "hit": "1–2 kombinierte Sessions",
+     "kpi": "Station-Splits"
+    },
+    "elite": {
+     "lit": "Aerobe Basis + Grundkraft",
+     "hit": "Hybrid-Sessions (Kraft+Schwelle kombiniert)",
+     "kpi": "Simulations-Zeit"
+    }
+   },
+   "kraftSlot": [
+    false,
+    false
+   ],
+   "framework": {
+    "einsteiger": "## Framework\nHyrox/Einsteiger — Phase: Lineare Progression, Kein Block-Zyklus — stetige Steigerung\nZonen: RPE/Talk-Test in LIT (Zone 1–2); RPE 7–8/10 in HIT (Zone 4–5)\nCocktail: LIT GPP: Kraft & Ausdauer getrennt | HIT Hyrox-Stationen nur technisch, nicht maximal | KPI Bewegungsqualität + Zeit (Test: alle 4 Wochen (Zeit über feste Distanz @ fixer HF, RPE-Konsistenz))\nIntensitaet: ~80 % Zone 1-2, 20 % Zone 4-5. Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3). Einsteiger: R-51 gilt hier nicht (R-03). Erst das aerobe Fundament, keine volumenabhaengige Feinsteuerung.\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+    "amateur": "## Framework\nHyrox/Amateur — Phase: HIT-Block, 70–80 % Volumen, bis 5 HIT-Einheiten — Reizsetzung\nZonen: HF/Pace in LIT (Zone 1–2); Pace/Power aus Test in HIT (Zone 4–5)\nCocktail: LIT Kraft/Ausdauer getrennt | HIT 1–2 kombinierte Sessions | KPI Station-Splits (Test: alle 4–6 Wochen (Pace/Power @ festem RPE, CTL/TSS-Trend))\nIntensitaet: Bei 8 h/Woche: mindestens 1 qualitativ unterschiedlicher Reiz zwischen Z3 und Z5 je Woche, der Rest locker. Das ist die UNTERGRENZE, kein Ziel — wie viele die Woche hoechstens traegt, steht im Wochenvertrag. Richtwert der Tabelle fuer dieses Volumen: 80:20 (nahe an der Ursprungsevidenz (Seiler)). Ob damit Einheiten oder Minuten gemeint sind, legt das Dokument nicht fest: als Anteil der EINHEITEN kommt die Mindestzahl in die Naehe, als Anteil der TRAININGSZEIT bleibt sie ein einstelliger Prozentwert. Sag deshalb nie, die Mindestzahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche), und nenne die Groesse, von der du sprichst. Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\" (R-51). Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+    "elite": "## Framework\nHyrox/Elite / Leistungssportler — Phase: HIT-Block, 70–80 % Volumen, bis 5 HIT-Einheiten — Reizsetzung\nZonen: Laktat/Pace/Watt in LIT (Zone 1–2, < LT1); Laktat 2,5–4 mmol in HIT (Zone 4–5)\nCocktail: LIT Aerobe Basis + Grundkraft | HIT Hybrid-Sessions (Kraft+Schwelle kombiniert) | KPI Simulations-Zeit (Test: alle 8 Wochen, gekoppelt an die Deloadwoche (Laktatkurve, VDOT/FTP, VO2max-Proxy))\nIntensitaet: Bei 8 h/Woche: mindestens 1 qualitativ unterschiedlicher Reiz zwischen Z3 und Z5 je Woche, der Rest locker. Das ist die UNTERGRENZE, kein Ziel — wie viele die Woche hoechstens traegt, steht im Wochenvertrag. Richtwert der Tabelle fuer dieses Volumen: 80:20 (nahe an der Ursprungsevidenz (Seiler)). Ob damit Einheiten oder Minuten gemeint sind, legt das Dokument nicht fest: als Anteil der EINHEITEN kommt die Mindestzahl in die Naehe, als Anteil der TRAININGSZEIT bleibt sie ein einstelliger Prozentwert. Sag deshalb nie, die Mindestzahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche), und nenne die Groesse, von der du sprichst. Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\" (R-51). Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang."
+   },
+   "frameworkTest": "## Framework\nHyrox/Amateur — Phase: HIT-Block, 70–80 % Volumen, bis 5 HIT-Einheiten — Reizsetzung\nZonen: HF/Pace in LIT (Zone 1–2); Pace/Power aus Test in HIT (Zone 4–5)\nCocktail: LIT Kraft/Ausdauer getrennt | HIT 1–2 kombinierte Sessions | KPI Station-Splits (Test: alle 4–6 Wochen (Pace/Power @ festem RPE, CTL/TSS-Trend))\nIntensitaet: Bei 8 h/Woche: mindestens 1 qualitativ unterschiedlicher Reiz zwischen Z3 und Z5 je Woche, der Rest locker. Das ist die UNTERGRENZE, kein Ziel — wie viele die Woche hoechstens traegt, steht im Wochenvertrag. Richtwert der Tabelle fuer dieses Volumen: 80:20 (nahe an der Ursprungsevidenz (Seiler)). Ob damit Einheiten oder Minuten gemeint sind, legt das Dokument nicht fest: als Anteil der EINHEITEN kommt die Mindestzahl in die Naehe, als Anteil der TRAININGSZEIT bleibt sie ein einstelliger Prozentwert. Sag deshalb nie, die Mindestzahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche), und nenne die Groesse, von der du sprichst. Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\" (R-51). Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+   "fuehrung": [
+    true,
+    true
+   ],
+   "disziplin": null,
+   "disziplinen": [
+    [],
+    [
+     "cycling"
+    ],
+    false
+   ],
+   "mehrsport": {
+    "einsteiger": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: cycling.\nKontingent harte Einheiten: 1 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche, die anderen bleiben auf LIT/Erhaltung. Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd.\nVerteilung nach LIMITER (R-43): die schwaechste Disziplin bekommt den groesseren Anteil der Qualitaets-Slots, nicht die ohnehin starke. Welche das ist, weisst du aus den Testergebnissen und den realen Trainingsdaten — steht dort nichts Eindeutiges, frag den Athleten, statt gleichmaessig zu verteilen.\nJede Disziplin behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis). Keine wird ganz gestrichen, auch die starke nicht.",
+    "amateur": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: cycling.\nKontingent harte Einheiten: 1 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche, die anderen bleiben auf LIT/Erhaltung. Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd.\nVerteilung nach LIMITER (R-43): die schwaechste Disziplin bekommt den groesseren Anteil der Qualitaets-Slots, nicht die ohnehin starke. Welche das ist, weisst du aus den Testergebnissen und den realen Trainingsdaten — steht dort nichts Eindeutiges, frag den Athleten, statt gleichmaessig zu verteilen.\nJede Disziplin behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis). Keine wird ganz gestrichen, auch die starke nicht.",
+    "elite": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: cycling.\nKontingent harte Einheiten: 1 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche, die anderen bleiben auf LIT/Erhaltung. Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd.\nVerteilung nach LIMITER (R-43): die schwaechste Disziplin bekommt den groesseren Anteil der Qualitaets-Slots, nicht die ohnehin starke. Welche das ist, weisst du aus den Testergebnissen und den realen Trainingsdaten — steht dort nichts Eindeutiges, frag den Athleten, statt gleichmaessig zu verteilen.\nJede Disziplin behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis). Keine wird ganz gestrichen, auch die starke nicht."
+   },
+   "familien": [
+    [],
+    []
+   ],
+   "familienBlock": {
+    "einsteiger": "",
+    "amateur": "",
+    "elite": ""
+   },
+   "schwellenZusatz": [],
+   "schwellenFormate": [
+    "Ueber-Schwellen-Mikrointervalle",
+    "Bakken-Style, kurze Intervalle",
+    "laengere Sub-Schwellen-Intervalle",
+    "Test- und Deloadwoche: kein Schwellenformat vorgeben.",
+    "Bakken-Style, kurze Intervalle",
+    "laengere Sub-Schwellen-Intervalle",
+    "Ueber-Schwellen-Mikrointervalle"
+   ],
+   "betrieben": [
+    "lauf"
+   ],
+   "skelettBleibt": {
+    "laufsport": null,
+    "radsport": null,
+    "mtb": null,
+    "triathlon": null,
+    "hyrox": [
+     {
+      "tag": "Di",
+      "rolle": "fix",
+      "sport": "hyrox",
+      "hinweis": "Training"
+     },
+     {
+      "tag": "Do",
+      "rolle": "locker",
+      "sport": "hyrox"
+     }
+    ],
+    "fitness": null,
+    "fussball": null,
+    "mx": null,
+    "ski": null
+   },
+   "grundmodell": "eigen",
+   "listen": {
+    "block": false,
+    "nurKriterium1": false,
+    "strecke": false,
+    "sprintPivot": true,
+    "masters": true
+   },
+   "werkzeuge": [
+    "hyroxSplits",
+    "hyroxGewichte",
+    "pace",
+    "hfZonen",
+    "feldtest",
+    "sessionRpe",
+    "wochenlast",
+    "einRm",
+    "fluessigkeit",
+    "energie"
+   ],
+   "hauptsportZiel": "## Ziel in der Hauptsportart\nSein Ziel nennt Hyrox nicht. Frag bei Gelegenheit nach einem Ziel IN Hyrox und nach einer Kennzahl, die er selbst misst (die Gesamtzeit oder die Zeiten der Stationen), und halte beides fest (Ziel über update_athlete_settings, die Kennzahl im Gedächtnis). Ein Ziel auf dem Rad oder beim Laufen darf bleiben, aber nie als einziges.\nFrag einmal, nicht in jeder Antwort."
+  },
+  "fitness": {
+   "label": "Fitness / Allgemein",
+   "test": {
+    "einsteiger": "Standardisierter Kraft-Retest (dieselben Uebungen, dieselbe Ausfuehrung wie beim letzten Mal) plus eine Ausdauer-Referenz ueber eine feste Distanz.",
+    "amateur": "Standardisierter Kraft-Retest (dieselben Uebungen, dieselbe Ausfuehrung wie beim letzten Mal) plus eine Ausdauer-Referenz ueber eine feste Distanz.",
+    "elite": "Standardisierter Kraft-Retest (dieselben Uebungen, dieselbe Ausfuehrung wie beim letzten Mal) plus eine Ausdauer-Referenz ueber eine feste Distanz."
+   },
+   "cocktail": {
+    "einsteiger": {
+     "lit": "Technikaufbau, geringe Last",
+     "hit": "Leichte Progression, kein echtes HIT",
+     "kpi": "Bewegungsqualität-Score"
+    },
+    "amateur": {
+     "lit": "Ganzkörper, moderate Last",
+     "hit": "1 intensivere Session/Woche",
+     "kpi": "Wiederholungen @ fixer Last"
+    },
+    "elite": {
+     "lit": "Volumenblock (Hypertrophie/Grundlage)",
+     "hit": "Intensitätsblock (Kraft/Leistung)",
+     "kpi": "1RM-Proxy, Wdh.-Reserve"
+    }
+   },
+   "kraftSlot": [
+    false,
+    false
+   ],
+   "framework": {
+    "einsteiger": "## Framework\nFitness / Allgemein/Einsteiger — Phase: Lineare Progression, Kein Block-Zyklus — stetige Steigerung\nZonen: RPE/Talk-Test in LIT (Zone 1–2); RPE 7–8/10 in HIT (Zone 4–5)\nCocktail: LIT Technikaufbau, geringe Last | HIT Leichte Progression, kein echtes HIT | KPI Bewegungsqualität-Score (Test: alle 4 Wochen (Zeit über feste Distanz @ fixer HF, RPE-Konsistenz))\nIntensitaet: ~80 % Zone 1-2, 20 % Zone 4-5. Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3). Einsteiger: R-51 gilt hier nicht (R-03). Erst das aerobe Fundament, keine volumenabhaengige Feinsteuerung.\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+    "amateur": "## Framework\nFitness / Allgemein/Amateur — Phase: HIT-Block, 70–80 % Volumen, bis 5 HIT-Einheiten — Reizsetzung\nZonen: HF/Pace in LIT (Zone 1–2); Pace/Power aus Test in HIT (Zone 4–5)\nCocktail: LIT Ganzkörper, moderate Last | HIT 1 intensivere Session/Woche | KPI Wiederholungen @ fixer Last (Test: alle 4–6 Wochen (Pace/Power @ festem RPE, CTL/TSS-Trend))\nIntensitaet: Bei 8 h/Woche: mindestens 1 qualitativ unterschiedlicher Reiz zwischen Z3 und Z5 je Woche, der Rest locker. Das ist die UNTERGRENZE, kein Ziel — wie viele die Woche hoechstens traegt, steht im Wochenvertrag. Richtwert der Tabelle fuer dieses Volumen: 80:20 (nahe an der Ursprungsevidenz (Seiler)). Ob damit Einheiten oder Minuten gemeint sind, legt das Dokument nicht fest: als Anteil der EINHEITEN kommt die Mindestzahl in die Naehe, als Anteil der TRAININGSZEIT bleibt sie ein einstelliger Prozentwert. Sag deshalb nie, die Mindestzahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche), und nenne die Groesse, von der du sprichst. Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\" (R-51). Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+    "elite": "## Framework\nFitness / Allgemein/Elite / Leistungssportler — Phase: HIT-Block, 70–80 % Volumen, bis 5 HIT-Einheiten — Reizsetzung\nZonen: Laktat/Pace/Watt in LIT (Zone 1–2, < LT1); Laktat 2,5–4 mmol in HIT (Zone 4–5)\nCocktail: LIT Volumenblock (Hypertrophie/Grundlage) | HIT Intensitätsblock (Kraft/Leistung) | KPI 1RM-Proxy, Wdh.-Reserve (Test: alle 8 Wochen, gekoppelt an die Deloadwoche (Laktatkurve, VDOT/FTP, VO2max-Proxy))\nIntensitaet: Bei 8 h/Woche: mindestens 1 qualitativ unterschiedlicher Reiz zwischen Z3 und Z5 je Woche, der Rest locker. Das ist die UNTERGRENZE, kein Ziel — wie viele die Woche hoechstens traegt, steht im Wochenvertrag. Richtwert der Tabelle fuer dieses Volumen: 80:20 (nahe an der Ursprungsevidenz (Seiler)). Ob damit Einheiten oder Minuten gemeint sind, legt das Dokument nicht fest: als Anteil der EINHEITEN kommt die Mindestzahl in die Naehe, als Anteil der TRAININGSZEIT bleibt sie ein einstelliger Prozentwert. Sag deshalb nie, die Mindestzahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche), und nenne die Groesse, von der du sprichst. Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\" (R-51). Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang."
+   },
+   "frameworkTest": "## Framework\nFitness / Allgemein/Amateur — Phase: HIT-Block, 70–80 % Volumen, bis 5 HIT-Einheiten — Reizsetzung\nZonen: HF/Pace in LIT (Zone 1–2); Pace/Power aus Test in HIT (Zone 4–5)\nCocktail: LIT Ganzkörper, moderate Last | HIT 1 intensivere Session/Woche | KPI Wiederholungen @ fixer Last (Test: alle 4–6 Wochen (Pace/Power @ festem RPE, CTL/TSS-Trend))\nIntensitaet: Bei 8 h/Woche: mindestens 1 qualitativ unterschiedlicher Reiz zwischen Z3 und Z5 je Woche, der Rest locker. Das ist die UNTERGRENZE, kein Ziel — wie viele die Woche hoechstens traegt, steht im Wochenvertrag. Richtwert der Tabelle fuer dieses Volumen: 80:20 (nahe an der Ursprungsevidenz (Seiler)). Ob damit Einheiten oder Minuten gemeint sind, legt das Dokument nicht fest: als Anteil der EINHEITEN kommt die Mindestzahl in die Naehe, als Anteil der TRAININGSZEIT bleibt sie ein einstelliger Prozentwert. Sag deshalb nie, die Mindestzahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche), und nenne die Groesse, von der du sprichst. Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\" (R-51). Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+   "fuehrung": [
+    true,
+    false
+   ],
+   "disziplin": null,
+   "disziplinen": [
+    [],
+    [
+     "cycling"
+    ],
+    false
+   ],
+   "mehrsport": {
+    "einsteiger": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: cycling.\nKontingent harte Einheiten: 1 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche — die HAUPTSPORTART (Fitness / Allgemein): Schwelle, VO2max und Wettkampftempo gehoeren dorthin. Die weiteren (Rad) bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge — kein harter Reiz dort, ausser er hat es so vereinbart (Wochenskelett, Anweisungen) oder eine gemeldete Beschwerde sperrt die Hauptsportart (dann gilt ihr Auftrag). Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd. Und die Hauptsportart ist die, in der er besser werden will.\nDie MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt.",
+    "amateur": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: cycling.\nKontingent harte Einheiten: 1 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche — die HAUPTSPORTART (Fitness / Allgemein): Schwelle, VO2max und Wettkampftempo gehoeren dorthin. Die weiteren (Rad) bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge — kein harter Reiz dort, ausser er hat es so vereinbart (Wochenskelett, Anweisungen) oder eine gemeldete Beschwerde sperrt die Hauptsportart (dann gilt ihr Auftrag). Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd. Und die Hauptsportart ist die, in der er besser werden will.\nDie MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt.",
+    "elite": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: cycling.\nKontingent harte Einheiten: 1 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche — die HAUPTSPORTART (Fitness / Allgemein): Schwelle, VO2max und Wettkampftempo gehoeren dorthin. Die weiteren (Rad) bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge — kein harter Reiz dort, ausser er hat es so vereinbart (Wochenskelett, Anweisungen) oder eine gemeldete Beschwerde sperrt die Hauptsportart (dann gilt ihr Auftrag). Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd. Und die Hauptsportart ist die, in der er besser werden will.\nDie MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt."
+   },
+   "familien": [
+    [],
+    []
+   ],
+   "familienBlock": {
+    "einsteiger": "",
+    "amateur": "",
+    "elite": ""
+   },
+   "schwellenZusatz": [],
+   "schwellenFormate": [
+    "Ueber-Schwellen-Mikrointervalle",
+    "Bakken-Style, kurze Intervalle",
+    "laengere Sub-Schwellen-Intervalle",
+    "Test- und Deloadwoche: kein Schwellenformat vorgeben.",
+    "Bakken-Style, kurze Intervalle",
+    "laengere Sub-Schwellen-Intervalle",
+    "Ueber-Schwellen-Mikrointervalle"
+   ],
+   "betrieben": [],
+   "skelettBleibt": {
+    "laufsport": null,
+    "radsport": null,
+    "mtb": null,
+    "triathlon": null,
+    "hyrox": null,
+    "fitness": [
+     {
+      "tag": "Di",
+      "rolle": "fix",
+      "sport": "fitness",
+      "hinweis": "Training"
+     },
+     {
+      "tag": "Do",
+      "rolle": "locker",
+      "sport": "fitness"
+     }
+    ],
+    "fussball": null,
+    "mx": null,
+    "ski": null
+   },
+   "grundmodell": "eigen",
+   "listen": {
+    "block": false,
+    "nurKriterium1": true,
+    "strecke": false,
+    "sprintPivot": false,
+    "masters": true
+   },
+   "werkzeuge": [
+    "einRm",
+    "sessionRpe",
+    "wochenlast",
+    "hfZonen",
+    "fluessigkeit",
+    "energie"
+   ],
+   "hauptsportZiel": ""
+  },
+  "fussball": {
+   "label": "Fussball",
+   "test": {
+    "einsteiger": "Yo-Yo Intermittent Recovery Test oder ein 20-30-Minuten-Zeitfahren als aerobe Referenz, plus Sprint- und Beweglichkeitscheck.",
+    "amateur": "Yo-Yo Intermittent Recovery Test oder ein 20-30-Minuten-Zeitfahren als aerobe Referenz, plus Sprint- und Beweglichkeitscheck.",
+    "elite": "Yo-Yo Intermittent Recovery Test oder ein 20-30-Minuten-Zeitfahren als aerobe Referenz, plus Sprint- und Beweglichkeitscheck."
+   },
+   "cocktail": {
+    "einsteiger": {
+     "lit": "Grundlagenausdauer + Koordination",
+     "hit": "Keine isolierten HIT-Blöcke",
+     "kpi": "Ausdauer-Feldtest"
+    },
+    "amateur": {
+     "lit": "1 lockere Ausdauer-/Technikeinheit",
+     "hit": "1 intensive Spielform",
+     "kpi": "Wiederholbare Sprintzeit"
+    },
+    "elite": {
+     "lit": "Technik + aerobe Spielformen",
+     "hit": "Small-sided Games hoher Intensität",
+     "kpi": "Distanz/Sprints (GPS)"
+    }
+   },
+   "kraftSlot": [
+    false,
+    false
+   ],
+   "framework": {
+    "einsteiger": "## Framework\nFussball/Einsteiger (Sportartspezifische Studienlage dünn — Inhalte sind Best Practice, nicht streng belegt.) — Phase: Lineare Progression, Kein Block-Zyklus — stetige Steigerung\nZonen: RPE/Talk-Test in LIT (Zone 1–2); RPE 7–8/10 in HIT (Zone 4–5)\nCocktail: LIT Grundlagenausdauer + Koordination | HIT Keine isolierten HIT-Blöcke | KPI Ausdauer-Feldtest (Test: alle 4 Wochen (Zeit über feste Distanz @ fixer HF, RPE-Konsistenz))\nIntensitaet: ~80 % Zone 1-2, 20 % Zone 4-5. Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3). Einsteiger: R-51 gilt hier nicht (R-03). Erst das aerobe Fundament, keine volumenabhaengige Feinsteuerung.\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+    "amateur": "## Framework\nFussball/Amateur (Sportartspezifische Studienlage dünn — Inhalte sind Best Practice, nicht streng belegt.) — Phase: HIT-Block, 70–80 % Volumen, bis 5 HIT-Einheiten — Reizsetzung\nZonen: HF/Pace in LIT (Zone 1–2); Pace/Power aus Test in HIT (Zone 4–5)\nCocktail: LIT 1 lockere Ausdauer-/Technikeinheit | HIT 1 intensive Spielform | KPI Wiederholbare Sprintzeit (Test: alle 4–6 Wochen (Pace/Power @ festem RPE, CTL/TSS-Trend))\nIntensitaet: Bei 8 h/Woche: mindestens 1 qualitativ unterschiedlicher Reiz zwischen Z3 und Z5 je Woche, der Rest locker. Das ist die UNTERGRENZE, kein Ziel — wie viele die Woche hoechstens traegt, steht im Wochenvertrag. Richtwert der Tabelle fuer dieses Volumen: 80:20 (nahe an der Ursprungsevidenz (Seiler)). Ob damit Einheiten oder Minuten gemeint sind, legt das Dokument nicht fest: als Anteil der EINHEITEN kommt die Mindestzahl in die Naehe, als Anteil der TRAININGSZEIT bleibt sie ein einstelliger Prozentwert. Sag deshalb nie, die Mindestzahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche), und nenne die Groesse, von der du sprichst. Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\" (R-51). Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+    "elite": "## Framework\nFussball/Elite / Leistungssportler (Sportartspezifische Studienlage dünn — Inhalte sind Best Practice, nicht streng belegt.) — Phase: HIT-Block, 70–80 % Volumen, bis 5 HIT-Einheiten — Reizsetzung\nZonen: Laktat/Pace/Watt in LIT (Zone 1–2, < LT1); Laktat 2,5–4 mmol in HIT (Zone 4–5)\nCocktail: LIT Technik + aerobe Spielformen | HIT Small-sided Games hoher Intensität | KPI Distanz/Sprints (GPS) (Test: alle 8 Wochen, gekoppelt an die Deloadwoche (Laktatkurve, VDOT/FTP, VO2max-Proxy))\nIntensitaet: Bei 8 h/Woche: mindestens 1 qualitativ unterschiedlicher Reiz zwischen Z3 und Z5 je Woche, der Rest locker. Das ist die UNTERGRENZE, kein Ziel — wie viele die Woche hoechstens traegt, steht im Wochenvertrag. Richtwert der Tabelle fuer dieses Volumen: 80:20 (nahe an der Ursprungsevidenz (Seiler)). Ob damit Einheiten oder Minuten gemeint sind, legt das Dokument nicht fest: als Anteil der EINHEITEN kommt die Mindestzahl in die Naehe, als Anteil der TRAININGSZEIT bleibt sie ein einstelliger Prozentwert. Sag deshalb nie, die Mindestzahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche), und nenne die Groesse, von der du sprichst. Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\" (R-51). Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang."
+   },
+   "frameworkTest": "## Framework\nFussball/Amateur (Sportartspezifische Studienlage dünn — Inhalte sind Best Practice, nicht streng belegt.) — Phase: HIT-Block, 70–80 % Volumen, bis 5 HIT-Einheiten — Reizsetzung\nZonen: HF/Pace in LIT (Zone 1–2); Pace/Power aus Test in HIT (Zone 4–5)\nCocktail: LIT 1 lockere Ausdauer-/Technikeinheit | HIT 1 intensive Spielform | KPI Wiederholbare Sprintzeit (Test: alle 4–6 Wochen (Pace/Power @ festem RPE, CTL/TSS-Trend))\nIntensitaet: Bei 8 h/Woche: mindestens 1 qualitativ unterschiedlicher Reiz zwischen Z3 und Z5 je Woche, der Rest locker. Das ist die UNTERGRENZE, kein Ziel — wie viele die Woche hoechstens traegt, steht im Wochenvertrag. Richtwert der Tabelle fuer dieses Volumen: 80:20 (nahe an der Ursprungsevidenz (Seiler)). Ob damit Einheiten oder Minuten gemeint sind, legt das Dokument nicht fest: als Anteil der EINHEITEN kommt die Mindestzahl in die Naehe, als Anteil der TRAININGSZEIT bleibt sie ein einstelliger Prozentwert. Sag deshalb nie, die Mindestzahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche), und nenne die Groesse, von der du sprichst. Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\" (R-51). Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+   "fuehrung": [
+    true,
+    false
+   ],
+   "disziplin": null,
+   "disziplinen": [
+    [],
+    [
+     "cycling"
+    ],
+    false
+   ],
+   "mehrsport": {
+    "einsteiger": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: cycling.\nKontingent harte Einheiten: 1 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche — die HAUPTSPORTART (Fussball): Schwelle, VO2max und Wettkampftempo gehoeren dorthin. Die weiteren (Rad) bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge — kein harter Reiz dort, ausser er hat es so vereinbart (Wochenskelett, Anweisungen) oder eine gemeldete Beschwerde sperrt die Hauptsportart (dann gilt ihr Auftrag). Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd. Und die Hauptsportart ist die, in der er besser werden will.\nDie MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt.",
+    "amateur": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: cycling.\nKontingent harte Einheiten: 1 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche — die HAUPTSPORTART (Fussball): Schwelle, VO2max und Wettkampftempo gehoeren dorthin. Die weiteren (Rad) bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge — kein harter Reiz dort, ausser er hat es so vereinbart (Wochenskelett, Anweisungen) oder eine gemeldete Beschwerde sperrt die Hauptsportart (dann gilt ihr Auftrag). Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd. Und die Hauptsportart ist die, in der er besser werden will.\nDie MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt.",
+    "elite": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: cycling.\nKontingent harte Einheiten: 1 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche — die HAUPTSPORTART (Fussball): Schwelle, VO2max und Wettkampftempo gehoeren dorthin. Die weiteren (Rad) bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge — kein harter Reiz dort, ausser er hat es so vereinbart (Wochenskelett, Anweisungen) oder eine gemeldete Beschwerde sperrt die Hauptsportart (dann gilt ihr Auftrag). Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd. Und die Hauptsportart ist die, in der er besser werden will.\nDie MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt."
+   },
+   "familien": [
+    [],
+    []
+   ],
+   "familienBlock": {
+    "einsteiger": "",
+    "amateur": "",
+    "elite": ""
+   },
+   "schwellenZusatz": [],
+   "schwellenFormate": [
+    "Ueber-Schwellen-Mikrointervalle",
+    "Bakken-Style, kurze Intervalle",
+    "laengere Sub-Schwellen-Intervalle",
+    "Test- und Deloadwoche: kein Schwellenformat vorgeben.",
+    "Bakken-Style, kurze Intervalle",
+    "laengere Sub-Schwellen-Intervalle",
+    "Ueber-Schwellen-Mikrointervalle"
+   ],
+   "betrieben": [
+    "fussball"
+   ],
+   "skelettBleibt": {
+    "laufsport": null,
+    "radsport": null,
+    "mtb": null,
+    "triathlon": null,
+    "hyrox": null,
+    "fitness": null,
+    "fussball": [
+     {
+      "tag": "Di",
+      "rolle": "fix",
+      "sport": "fussball",
+      "hinweis": "Training"
+     },
+     {
+      "tag": "Do",
+      "rolle": "locker",
+      "sport": "fussball"
+     }
+    ],
+    "mx": null,
+    "ski": null
+   },
+   "grundmodell": "eigen",
+   "listen": {
+    "block": false,
+    "nurKriterium1": true,
+    "strecke": false,
+    "sprintPivot": true,
+    "masters": false
+   },
+   "werkzeuge": [
+    "sessionRpe",
+    "wochenlast",
+    "sprints",
+    "hfZonen",
+    "feldtest",
+    "fluessigkeit",
+    "energie"
+   ],
+   "hauptsportZiel": "## Ziel in der Hauptsportart\nSein Ziel nennt Fussball nicht. Frag bei Gelegenheit nach einem Ziel IN Fussball und nach einer Kennzahl, die er selbst misst (eine wiederholte Sprintzeit (zum Beispiel 6×30 m) oder Einsatzminuten), und halte beides fest (Ziel über update_athlete_settings, die Kennzahl im Gedächtnis). Ein Ziel auf dem Rad oder beim Laufen darf bleiben, aber nie als einziges.\nFrag einmal, nicht in jeder Antwort."
+  },
+  "mx": {
+   "label": "Motocross",
+   "test": {
+    "einsteiger": "Aerobe Referenz ueber eine feste Strecke (20-30 Minuten) plus ein standardisierter Kraft-/Stabilitaets-Retest.",
+    "amateur": "Aerobe Referenz ueber eine feste Strecke (20-30 Minuten) plus ein standardisierter Kraft-/Stabilitaets-Retest.",
+    "elite": "Aerobe Referenz ueber eine feste Strecke (20-30 Minuten) plus ein standardisierter Kraft-/Stabilitaets-Retest."
+   },
+   "cocktail": {
+    "einsteiger": {
+     "lit": "Allgemeine Fitness",
+     "hit": "Keine spezifischen HIT-Blöcke",
+     "kpi": "Grundfitness-Test"
+    },
+    "amateur": {
+     "lit": "1 Grundlageneinheit",
+     "hit": "1 Kraftausdauereinheit",
+     "kpi": "Wiederholungen"
+    },
+    "elite": {
+     "lit": "Rad/Lauf-Grundlage",
+     "hit": "Kraftausdauer/Griff-/Nackentraining intensiv",
+     "kpi": "Haltezeiten, Feldtest"
+    }
+   },
+   "kraftSlot": [
+    false,
+    true
+   ],
+   "framework": {
+    "einsteiger": "## Framework\nMotocross/Einsteiger (Das Belastungsprofil ist MX-spezifisch peer-reviewed belegt (16.4.5: durchgehend hohe Herzfrequenz, Griffkraftverlust nach der Moto). Die Trainingssteuerung darauf — Drills, Belastungsrechnung, Wochenstruktur — bleibt dokumentierte Praxis, nicht streng belegt.) — Phase: Lineare Progression, Kein Block-Zyklus — stetige Steigerung\nZonen: RPE/Talk-Test in LIT (Zone 1–2); RPE 7–8/10 in HIT (Zone 4–5)\nZonen-AUSNAHME MX: fuer die Streckenzeit gilt das Zonenmodell NICHT — MX erzwingt Z3-Z4+ oder kurze Vollgas-Abschnitte, ein 'lockeres' MX gibt es nicht (16.4.1). Muss reduziert werden: erst die INTENSITAETSANTEILE der Rad-/Lauf-Ergaenzung streichen (eine geplante Rad-Schwelleneinheit, R-42), dann Motos kuerzen, dann den Tag aussetzen (R-47). Die lockere Grundlage und die Athletiktage bleiben dabei stehen — sie sind R-10/R-11-geschuetzt, auch beim MX-Athleten. Fuer die Rad-Grundlage gilt das Zonenmodell normal.\nZWISCHENTAGE (R-53): die Tage zwischen den MX-Tagen sind KEINE automatischen Ruhetage. Sie tragen standardmaessig Rad-/Lauf-Grundlage in Z1/Z2 und Athletik nach dem Wochenskelett, dazu EIN echter Ruhetag pro Woche. Gekuerzt werden sie nur bei mehrheitlich auffaelligen Erholungssignalen (5.2 — nicht bei einem Einzelsignal), formalem Deload (R-02/R-05), NFOR (R-16) oder Krankheit/Verletzung (R-07).\nKONTINGENT (16.4.4): stabile 2-3 MX-Einheiten pro Woche SIND seine Qualitaetsreize und belegen die harten Slots planmaessig — das ist sein Normalzustand, kein Ueberlastungssignal. \"Kontingent belegt\" heisst deshalb: keine ZUSAETZLICHE Schwelleneinheit auf dem Rad. Es heisst NICHT, die uebrigen Tage zu streichen.\nMX hat VORRANG (R-42): steht eine intensive Fahrtechnikeinheit an, geht das Rad in derselben Woche auf LIT/Erhaltung — nie umgekehrt, auch wenn er radlich unterfordert waere. Das Rad ist Ergaenzung, MX die Zielsportart.\nMX-Tag: als Moto-Serie planen, 3-4x 15-30 Min mit Pausen — nicht als einen Zeitblock (R-48). Belastung ueber RPE x Dauer, nicht ueber Zonen; Rennen +25 % (R-49). RPE ist bei MX gleichrangig mit dem Puls, keine Rueckfalloption (R-44).\nMX-BAUSTEINE (16.4.7, R-54) — waehle nach dem ZIEL der Einheit, nicht nach Gefuehl:\nMX01 Circle Control: 3x3min je Richtung, sitzend/stehend | MX02 Figure-8 Flow: 4x4min, Radius variieren | MX03 Constraint Laps: je 2-3 Runden stehend / feet-up / no-clutch / no-brake | MX04 Brake Control: 8-12 Brems-/Kurvenwiederholungen | MX05 Corner Repeats: 8-12x gleiche Kurve/Sektion | MX06 Starts: 8-12 Starts, 20-50m oder bis Kurve 1 | MX07 Qualifying Attack: 3x 1 Maximalrunde mit voller Erholung | MX08 Chase / Pressure: 3-4x 3 Runden Leader/Chaser, Rollenwechsel | MX09 Race Moto: Start + Renndauer, 1-2 Motos | MX10 Fatigue Technique: 3 Technik-Runden, Race Moto, dieselben 3 Runden | MX11 Standing Endurance: 3x3-5 Runden stehend (sichere Abschnitte) | MX12 Weakness Repeats: 8-15x definierte Problemsektion\nZuordnung: Technik MX01-MX05 · Speed MX07 · Starts MX06 · Race Endurance MX09 · Race Craft MX08 · Schwaeche MX12 · Technik unter Ermuedung MX10 · Steh-Ausdauer MX11.\nRace Motos (MX09) bleiben der KERN — Drills sind Bausteine davor oder dazwischen, kein Ersatz.\nSICHERHEIT (verbindlich): Weise NIEMALS an, Brems- oder Kupplungshebel zu entfernen oder Drills zu fahren, die die Kontrolle ueber das Motorrad einschraenken. 'no-brake' und 'no-clutch' in MX03 heissen: bewusst darauf verzichten, bei jederzeit intakter Bremse.\nZU MX-MUSTERN (R-57): immer als Hypothese formulieren. Nie Kausalitaet aus Korrelation (ein gesunkener Griffwert beweist keine schlechte Kurventechnik), nie ein Overtraining-Urteil aus einem Einzelwert, nie eine Verletzungs- oder Krankheitsdiagnose aus Readiness-Daten. Seine eigenen frueheren Werte schlagen jeden Gruppengrenzwert.\nCocktail: LIT Allgemeine Fitness | HIT Keine spezifischen HIT-Blöcke | KPI Grundfitness-Test (Test: alle 4 Wochen (Zeit über feste Distanz @ fixer HF, RPE-Konsistenz))\nIntensitaet: ~80 % Zone 1-2, 20 % Zone 4-5. Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3). Einsteiger: R-51 gilt hier nicht (R-03). Erst das aerobe Fundament, keine volumenabhaengige Feinsteuerung.\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+    "amateur": "## Framework\nMotocross/Amateur (Das Belastungsprofil ist MX-spezifisch peer-reviewed belegt (16.4.5: durchgehend hohe Herzfrequenz, Griffkraftverlust nach der Moto). Die Trainingssteuerung darauf — Drills, Belastungsrechnung, Wochenstruktur — bleibt dokumentierte Praxis, nicht streng belegt.) — Phase: HIT-Block, 70–80 % Volumen, bis 5 HIT-Einheiten — Reizsetzung\nZonen: HF/Pace in LIT (Zone 1–2); Pace/Power aus Test in HIT (Zone 4–5)\nZonen-AUSNAHME MX: fuer die Streckenzeit gilt das Zonenmodell NICHT — MX erzwingt Z3-Z4+ oder kurze Vollgas-Abschnitte, ein 'lockeres' MX gibt es nicht (16.4.1). Muss reduziert werden: erst die INTENSITAETSANTEILE der Rad-/Lauf-Ergaenzung streichen (eine geplante Rad-Schwelleneinheit, R-42), dann Motos kuerzen, dann den Tag aussetzen (R-47). Die lockere Grundlage und die Athletiktage bleiben dabei stehen — sie sind R-10/R-11-geschuetzt, auch beim MX-Athleten. Fuer die Rad-Grundlage gilt das Zonenmodell normal.\nZWISCHENTAGE (R-53): die Tage zwischen den MX-Tagen sind KEINE automatischen Ruhetage. Sie tragen standardmaessig Rad-/Lauf-Grundlage in Z1/Z2 und Athletik nach dem Wochenskelett, dazu EIN echter Ruhetag pro Woche. Gekuerzt werden sie nur bei mehrheitlich auffaelligen Erholungssignalen (5.2 — nicht bei einem Einzelsignal), formalem Deload (R-02/R-05), NFOR (R-16) oder Krankheit/Verletzung (R-07).\nKONTINGENT (16.4.4): stabile 2-3 MX-Einheiten pro Woche SIND seine Qualitaetsreize und belegen die harten Slots planmaessig — das ist sein Normalzustand, kein Ueberlastungssignal. \"Kontingent belegt\" heisst deshalb: keine ZUSAETZLICHE Schwelleneinheit auf dem Rad. Es heisst NICHT, die uebrigen Tage zu streichen.\nMX hat VORRANG (R-42): steht eine intensive Fahrtechnikeinheit an, geht das Rad in derselben Woche auf LIT/Erhaltung — nie umgekehrt, auch wenn er radlich unterfordert waere. Das Rad ist Ergaenzung, MX die Zielsportart.\nMX-Tag: als Moto-Serie planen, 3-4x 15-30 Min mit Pausen — nicht als einen Zeitblock (R-48). Belastung ueber RPE x Dauer, nicht ueber Zonen; Rennen +25 % (R-49). RPE ist bei MX gleichrangig mit dem Puls, keine Rueckfalloption (R-44).\nMX-BAUSTEINE (16.4.7, R-54) — waehle nach dem ZIEL der Einheit, nicht nach Gefuehl:\nMX01 Circle Control: 3x3min je Richtung, sitzend/stehend | MX02 Figure-8 Flow: 4x4min, Radius variieren | MX03 Constraint Laps: je 2-3 Runden stehend / feet-up / no-clutch / no-brake | MX04 Brake Control: 8-12 Brems-/Kurvenwiederholungen | MX05 Corner Repeats: 8-12x gleiche Kurve/Sektion | MX06 Starts: 8-12 Starts, 20-50m oder bis Kurve 1 | MX07 Qualifying Attack: 3x 1 Maximalrunde mit voller Erholung | MX08 Chase / Pressure: 3-4x 3 Runden Leader/Chaser, Rollenwechsel | MX09 Race Moto: Start + Renndauer, 1-2 Motos | MX10 Fatigue Technique: 3 Technik-Runden, Race Moto, dieselben 3 Runden | MX11 Standing Endurance: 3x3-5 Runden stehend (sichere Abschnitte) | MX12 Weakness Repeats: 8-15x definierte Problemsektion\nZuordnung: Technik MX01-MX05 · Speed MX07 · Starts MX06 · Race Endurance MX09 · Race Craft MX08 · Schwaeche MX12 · Technik unter Ermuedung MX10 · Steh-Ausdauer MX11.\nRace Motos (MX09) bleiben der KERN — Drills sind Bausteine davor oder dazwischen, kein Ersatz.\nSICHERHEIT (verbindlich): Weise NIEMALS an, Brems- oder Kupplungshebel zu entfernen oder Drills zu fahren, die die Kontrolle ueber das Motorrad einschraenken. 'no-brake' und 'no-clutch' in MX03 heissen: bewusst darauf verzichten, bei jederzeit intakter Bremse.\nZU MX-MUSTERN (R-57): immer als Hypothese formulieren. Nie Kausalitaet aus Korrelation (ein gesunkener Griffwert beweist keine schlechte Kurventechnik), nie ein Overtraining-Urteil aus einem Einzelwert, nie eine Verletzungs- oder Krankheitsdiagnose aus Readiness-Daten. Seine eigenen frueheren Werte schlagen jeden Gruppengrenzwert.\nCocktail: LIT 1 Grundlageneinheit | HIT 1 Kraftausdauereinheit | KPI Wiederholungen (Test: alle 4–6 Wochen (Pace/Power @ festem RPE, CTL/TSS-Trend))\nIntensitaet: Bei 8 h/Woche: mindestens 1 qualitativ unterschiedlicher Reiz zwischen Z3 und Z5 je Woche, der Rest locker. Das ist die UNTERGRENZE, kein Ziel — wie viele die Woche hoechstens traegt, steht im Wochenvertrag. Richtwert der Tabelle fuer dieses Volumen: 80:20 (nahe an der Ursprungsevidenz (Seiler)). Ob damit Einheiten oder Minuten gemeint sind, legt das Dokument nicht fest: als Anteil der EINHEITEN kommt die Mindestzahl in die Naehe, als Anteil der TRAININGSZEIT bleibt sie ein einstelliger Prozentwert. Sag deshalb nie, die Mindestzahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche), und nenne die Groesse, von der du sprichst. Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\" (R-51). Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+    "elite": "## Framework\nMotocross/Elite / Leistungssportler (Das Belastungsprofil ist MX-spezifisch peer-reviewed belegt (16.4.5: durchgehend hohe Herzfrequenz, Griffkraftverlust nach der Moto). Die Trainingssteuerung darauf — Drills, Belastungsrechnung, Wochenstruktur — bleibt dokumentierte Praxis, nicht streng belegt.) — Phase: HIT-Block, 70–80 % Volumen, bis 5 HIT-Einheiten — Reizsetzung\nZonen: Laktat/Pace/Watt in LIT (Zone 1–2, < LT1); Laktat 2,5–4 mmol in HIT (Zone 4–5)\nZonen-AUSNAHME MX: fuer die Streckenzeit gilt das Zonenmodell NICHT — MX erzwingt Z3-Z4+ oder kurze Vollgas-Abschnitte, ein 'lockeres' MX gibt es nicht (16.4.1). Muss reduziert werden: erst die INTENSITAETSANTEILE der Rad-/Lauf-Ergaenzung streichen (eine geplante Rad-Schwelleneinheit, R-42), dann Motos kuerzen, dann den Tag aussetzen (R-47). Die lockere Grundlage und die Athletiktage bleiben dabei stehen — sie sind R-10/R-11-geschuetzt, auch beim MX-Athleten. Fuer die Rad-Grundlage gilt das Zonenmodell normal.\nZWISCHENTAGE (R-53): die Tage zwischen den MX-Tagen sind KEINE automatischen Ruhetage. Sie tragen standardmaessig Rad-/Lauf-Grundlage in Z1/Z2 und Athletik nach dem Wochenskelett, dazu EIN echter Ruhetag pro Woche. Gekuerzt werden sie nur bei mehrheitlich auffaelligen Erholungssignalen (5.2 — nicht bei einem Einzelsignal), formalem Deload (R-02/R-05), NFOR (R-16) oder Krankheit/Verletzung (R-07).\nKONTINGENT (16.4.4): stabile 2-3 MX-Einheiten pro Woche SIND seine Qualitaetsreize und belegen die harten Slots planmaessig — das ist sein Normalzustand, kein Ueberlastungssignal. \"Kontingent belegt\" heisst deshalb: keine ZUSAETZLICHE Schwelleneinheit auf dem Rad. Es heisst NICHT, die uebrigen Tage zu streichen.\nMX hat VORRANG (R-42): steht eine intensive Fahrtechnikeinheit an, geht das Rad in derselben Woche auf LIT/Erhaltung — nie umgekehrt, auch wenn er radlich unterfordert waere. Das Rad ist Ergaenzung, MX die Zielsportart.\nMX-Tag: als Moto-Serie planen, 3-4x 15-30 Min mit Pausen — nicht als einen Zeitblock (R-48). Belastung ueber RPE x Dauer, nicht ueber Zonen; Rennen +25 % (R-49). RPE ist bei MX gleichrangig mit dem Puls, keine Rueckfalloption (R-44).\nMX-BAUSTEINE (16.4.7, R-54) — waehle nach dem ZIEL der Einheit, nicht nach Gefuehl:\nMX01 Circle Control: 3x3min je Richtung, sitzend/stehend | MX02 Figure-8 Flow: 4x4min, Radius variieren | MX03 Constraint Laps: je 2-3 Runden stehend / feet-up / no-clutch / no-brake | MX04 Brake Control: 8-12 Brems-/Kurvenwiederholungen | MX05 Corner Repeats: 8-12x gleiche Kurve/Sektion | MX06 Starts: 8-12 Starts, 20-50m oder bis Kurve 1 | MX07 Qualifying Attack: 3x 1 Maximalrunde mit voller Erholung | MX08 Chase / Pressure: 3-4x 3 Runden Leader/Chaser, Rollenwechsel | MX09 Race Moto: Start + Renndauer, 1-2 Motos | MX10 Fatigue Technique: 3 Technik-Runden, Race Moto, dieselben 3 Runden | MX11 Standing Endurance: 3x3-5 Runden stehend (sichere Abschnitte) | MX12 Weakness Repeats: 8-15x definierte Problemsektion\nZuordnung: Technik MX01-MX05 · Speed MX07 · Starts MX06 · Race Endurance MX09 · Race Craft MX08 · Schwaeche MX12 · Technik unter Ermuedung MX10 · Steh-Ausdauer MX11.\nRace Motos (MX09) bleiben der KERN — Drills sind Bausteine davor oder dazwischen, kein Ersatz.\nSICHERHEIT (verbindlich): Weise NIEMALS an, Brems- oder Kupplungshebel zu entfernen oder Drills zu fahren, die die Kontrolle ueber das Motorrad einschraenken. 'no-brake' und 'no-clutch' in MX03 heissen: bewusst darauf verzichten, bei jederzeit intakter Bremse.\nZU MX-MUSTERN (R-57): immer als Hypothese formulieren. Nie Kausalitaet aus Korrelation (ein gesunkener Griffwert beweist keine schlechte Kurventechnik), nie ein Overtraining-Urteil aus einem Einzelwert, nie eine Verletzungs- oder Krankheitsdiagnose aus Readiness-Daten. Seine eigenen frueheren Werte schlagen jeden Gruppengrenzwert.\nCocktail: LIT Rad/Lauf-Grundlage | HIT Kraftausdauer/Griff-/Nackentraining intensiv | KPI Haltezeiten, Feldtest (Test: alle 8 Wochen, gekoppelt an die Deloadwoche (Laktatkurve, VDOT/FTP, VO2max-Proxy))\nIntensitaet: Bei 8 h/Woche: mindestens 1 qualitativ unterschiedlicher Reiz zwischen Z3 und Z5 je Woche, der Rest locker. Das ist die UNTERGRENZE, kein Ziel — wie viele die Woche hoechstens traegt, steht im Wochenvertrag. Richtwert der Tabelle fuer dieses Volumen: 80:20 (nahe an der Ursprungsevidenz (Seiler)). Ob damit Einheiten oder Minuten gemeint sind, legt das Dokument nicht fest: als Anteil der EINHEITEN kommt die Mindestzahl in die Naehe, als Anteil der TRAININGSZEIT bleibt sie ein einstelliger Prozentwert. Sag deshalb nie, die Mindestzahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche), und nenne die Groesse, von der du sprichst. Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\" (R-51). Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang."
+   },
+   "frameworkTest": "## Framework\nMotocross/Amateur (Das Belastungsprofil ist MX-spezifisch peer-reviewed belegt (16.4.5: durchgehend hohe Herzfrequenz, Griffkraftverlust nach der Moto). Die Trainingssteuerung darauf — Drills, Belastungsrechnung, Wochenstruktur — bleibt dokumentierte Praxis, nicht streng belegt.) — Phase: HIT-Block, 70–80 % Volumen, bis 5 HIT-Einheiten — Reizsetzung\nZonen: HF/Pace in LIT (Zone 1–2); Pace/Power aus Test in HIT (Zone 4–5)\nZonen-AUSNAHME MX: fuer die Streckenzeit gilt das Zonenmodell NICHT — MX erzwingt Z3-Z4+ oder kurze Vollgas-Abschnitte, ein 'lockeres' MX gibt es nicht (16.4.1). Muss reduziert werden: erst die INTENSITAETSANTEILE der Rad-/Lauf-Ergaenzung streichen (eine geplante Rad-Schwelleneinheit, R-42), dann Motos kuerzen, dann den Tag aussetzen (R-47). Die lockere Grundlage und die Athletiktage bleiben dabei stehen — sie sind R-10/R-11-geschuetzt, auch beim MX-Athleten. Fuer die Rad-Grundlage gilt das Zonenmodell normal.\nZWISCHENTAGE (R-53): die Tage zwischen den MX-Tagen sind KEINE automatischen Ruhetage. Sie tragen standardmaessig Rad-/Lauf-Grundlage in Z1/Z2 und Athletik nach dem Wochenskelett, dazu EIN echter Ruhetag pro Woche. Gekuerzt werden sie nur bei mehrheitlich auffaelligen Erholungssignalen (5.2 — nicht bei einem Einzelsignal), formalem Deload (R-02/R-05), NFOR (R-16) oder Krankheit/Verletzung (R-07).\nKONTINGENT (16.4.4): stabile 2-3 MX-Einheiten pro Woche SIND seine Qualitaetsreize und belegen die harten Slots planmaessig — das ist sein Normalzustand, kein Ueberlastungssignal. \"Kontingent belegt\" heisst deshalb: keine ZUSAETZLICHE Schwelleneinheit auf dem Rad. Es heisst NICHT, die uebrigen Tage zu streichen.\nMX hat VORRANG (R-42): steht eine intensive Fahrtechnikeinheit an, geht das Rad in derselben Woche auf LIT/Erhaltung — nie umgekehrt, auch wenn er radlich unterfordert waere. Das Rad ist Ergaenzung, MX die Zielsportart.\nMX-Tag: als Moto-Serie planen, 3-4x 15-30 Min mit Pausen — nicht als einen Zeitblock (R-48). Belastung ueber RPE x Dauer, nicht ueber Zonen; Rennen +25 % (R-49). RPE ist bei MX gleichrangig mit dem Puls, keine Rueckfalloption (R-44).\nMX-BAUSTEINE (16.4.7, R-54) — waehle nach dem ZIEL der Einheit, nicht nach Gefuehl:\nMX01 Circle Control: 3x3min je Richtung, sitzend/stehend | MX02 Figure-8 Flow: 4x4min, Radius variieren | MX03 Constraint Laps: je 2-3 Runden stehend / feet-up / no-clutch / no-brake | MX04 Brake Control: 8-12 Brems-/Kurvenwiederholungen | MX05 Corner Repeats: 8-12x gleiche Kurve/Sektion | MX06 Starts: 8-12 Starts, 20-50m oder bis Kurve 1 | MX07 Qualifying Attack: 3x 1 Maximalrunde mit voller Erholung | MX08 Chase / Pressure: 3-4x 3 Runden Leader/Chaser, Rollenwechsel | MX09 Race Moto: Start + Renndauer, 1-2 Motos | MX10 Fatigue Technique: 3 Technik-Runden, Race Moto, dieselben 3 Runden | MX11 Standing Endurance: 3x3-5 Runden stehend (sichere Abschnitte) | MX12 Weakness Repeats: 8-15x definierte Problemsektion\nZuordnung: Technik MX01-MX05 · Speed MX07 · Starts MX06 · Race Endurance MX09 · Race Craft MX08 · Schwaeche MX12 · Technik unter Ermuedung MX10 · Steh-Ausdauer MX11.\nRace Motos (MX09) bleiben der KERN — Drills sind Bausteine davor oder dazwischen, kein Ersatz.\nSICHERHEIT (verbindlich): Weise NIEMALS an, Brems- oder Kupplungshebel zu entfernen oder Drills zu fahren, die die Kontrolle ueber das Motorrad einschraenken. 'no-brake' und 'no-clutch' in MX03 heissen: bewusst darauf verzichten, bei jederzeit intakter Bremse.\nZU MX-MUSTERN (R-57): immer als Hypothese formulieren. Nie Kausalitaet aus Korrelation (ein gesunkener Griffwert beweist keine schlechte Kurventechnik), nie ein Overtraining-Urteil aus einem Einzelwert, nie eine Verletzungs- oder Krankheitsdiagnose aus Readiness-Daten. Seine eigenen frueheren Werte schlagen jeden Gruppengrenzwert.\nCocktail: LIT 1 Grundlageneinheit | HIT 1 Kraftausdauereinheit | KPI Wiederholungen (Test: alle 4–6 Wochen (Pace/Power @ festem RPE, CTL/TSS-Trend))\nIntensitaet: Bei 8 h/Woche: mindestens 1 qualitativ unterschiedlicher Reiz zwischen Z3 und Z5 je Woche, der Rest locker. Das ist die UNTERGRENZE, kein Ziel — wie viele die Woche hoechstens traegt, steht im Wochenvertrag. Richtwert der Tabelle fuer dieses Volumen: 80:20 (nahe an der Ursprungsevidenz (Seiler)). Ob damit Einheiten oder Minuten gemeint sind, legt das Dokument nicht fest: als Anteil der EINHEITEN kommt die Mindestzahl in die Naehe, als Anteil der TRAININGSZEIT bleibt sie ein einstelliger Prozentwert. Sag deshalb nie, die Mindestzahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche), und nenne die Groesse, von der du sprichst. Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\" (R-51). Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+   "fuehrung": [
+    true,
+    false
+   ],
+   "disziplin": "mx",
+   "disziplinen": [
+    [
+     "mx"
+    ],
+    [
+     "mx",
+     "cycling"
+    ],
+    false
+   ],
+   "mehrsport": {
+    "einsteiger": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: mx, cycling.\nKontingent harte Einheiten: 1 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche — die HAUPTSPORTART (Motocross): Schwelle, VO2max und Wettkampftempo gehoeren dorthin. Die weiteren (Rad) bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge — kein harter Reiz dort, ausser er hat es so vereinbart (Wochenskelett, Anweisungen) oder eine gemeldete Beschwerde sperrt die Hauptsportart (dann gilt ihr Auftrag). Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd. Und die Hauptsportart ist die, in der er besser werden will.\nDie MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt.",
+    "amateur": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: mx, cycling.\nKontingent harte Einheiten: 1 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche — die HAUPTSPORTART (Motocross): Schwelle, VO2max und Wettkampftempo gehoeren dorthin. Die weiteren (Rad) bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge — kein harter Reiz dort, ausser er hat es so vereinbart (Wochenskelett, Anweisungen) oder eine gemeldete Beschwerde sperrt die Hauptsportart (dann gilt ihr Auftrag). Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd. Und die Hauptsportart ist die, in der er besser werden will.\nDie MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt.",
+    "elite": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: mx, cycling.\nKontingent harte Einheiten: 1 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche — die HAUPTSPORTART (Motocross): Schwelle, VO2max und Wettkampftempo gehoeren dorthin. Die weiteren (Rad) bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge — kein harter Reiz dort, ausser er hat es so vereinbart (Wochenskelett, Anweisungen) oder eine gemeldete Beschwerde sperrt die Hauptsportart (dann gilt ihr Auftrag). Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd. Und die Hauptsportart ist die, in der er besser werden will.\nDie MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt."
+   },
+   "familien": [
+    [],
+    []
+   ],
+   "familienBlock": {
+    "einsteiger": "",
+    "amateur": "",
+    "elite": ""
+   },
+   "schwellenZusatz": [],
+   "schwellenFormate": [
+    "Ueber-Schwellen-Mikrointervalle",
+    "Bakken-Style, kurze Intervalle",
+    "laengere Sub-Schwellen-Intervalle",
+    "Test- und Deloadwoche: kein Schwellenformat vorgeben.",
+    "Bakken-Style, kurze Intervalle",
+    "laengere Sub-Schwellen-Intervalle",
+    "Ueber-Schwellen-Mikrointervalle"
+   ],
+   "betrieben": [
+    "mx"
+   ],
+   "skelettBleibt": {
+    "laufsport": null,
+    "radsport": null,
+    "mtb": null,
+    "triathlon": null,
+    "hyrox": null,
+    "fitness": null,
+    "fussball": null,
+    "mx": [
+     {
+      "tag": "Di",
+      "rolle": "fix",
+      "sport": "mx",
+      "hinweis": "Training"
+     },
+     {
+      "tag": "Do",
+      "rolle": "locker",
+      "sport": "mx"
+     }
+    ],
+    "ski": null
+   },
+   "grundmodell": "eigen",
+   "listen": {
+    "block": false,
+    "nurKriterium1": true,
+    "strecke": false,
+    "sprintPivot": true,
+    "masters": false
+   },
+   "werkzeuge": [
+    "sessionRpe",
+    "wochenlast",
+    "hfZonen",
+    "wattZonen",
+    "fluessigkeit",
+    "energie"
+   ],
+   "hauptsportZiel": "## Ziel in der Hauptsportart\nSein Ziel nennt Motocross nicht. Frag bei Gelegenheit nach einem Ziel IN Motocross und nach einer Kennzahl, die er selbst misst (eine Rundenzeit auf seiner Strecke, wie stark die Rundenzeiten über ein Moto abfallen, oder ein Rennresultat), und halte beides fest (Ziel über update_athlete_settings, die Kennzahl im Gedächtnis). Ein Ziel auf dem Rad oder beim Laufen darf bleiben, aber nie als einziges.\nEs ist kein MX-Rennen und keine Rennserie eingetragen. Frag nach seiner Rennserie und seinem wichtigsten Rennen (A-Rennen), bevor du Phasen ableitest, und trag sie mit manage_races ein.\nFrag einmal, nicht in jeder Antwort."
+  },
+  "ski": {
+   "label": "Langlauf",
+   "test": {
+    "einsteiger": "Aerobe Referenz ueber eine feste Strecke (20-30 Minuten) plus ein standardisierter Kraft-/Stabilitaets-Retest.",
+    "amateur": "Aerobe Referenz ueber eine feste Strecke (20-30 Minuten) plus ein standardisierter Kraft-/Stabilitaets-Retest.",
+    "elite": "Aerobe Referenz ueber eine feste Strecke (20-30 Minuten) plus ein standardisierter Kraft-/Stabilitaets-Retest."
+   },
+   "cocktail": {
+    "einsteiger": {
+     "lit": "MAF/RPE-Basis, Technikfokus",
+     "hit": "Leichte Tempo-Steigerung",
+     "kpi": "Technik + Zeit über Strecke"
+    },
+    "amateur": {
+     "lit": "1 lange Zone-1/2-Einheit",
+     "hit": "Schwelle jede Woche, dazu VO2max oder Wettkampftempo im Wechsel — Anzahl nach Wochenstunden",
+     "kpi": "Pace @ RPE"
+    },
+    "elite": {
+     "lit": "80/20-Basis",
+     "hit": "Schwelle jede Woche, saisonal Double-Threshold-Blöcke",
+     "kpi": "Laktatkurve"
+    }
+   },
+   "kraftSlot": [
+    true,
+    true
+   ],
+   "framework": {
+    "einsteiger": "## Framework\nLanglauf/Einsteiger — Phase: Lineare Progression, Kein Block-Zyklus — stetige Steigerung\nZonen: RPE/Talk-Test in LIT (Zone 1–2); RPE 7–8/10 in HIT (Zone 4–5)\nCocktail: LIT MAF/RPE-Basis, Technikfokus | HIT Leichte Tempo-Steigerung | KPI Technik + Zeit über Strecke (Test: alle 4 Wochen (Zeit über feste Distanz @ fixer HF, RPE-Konsistenz))\nKraft: 1-2×/Woche Eigengewicht/GPP, Qualitaet vor Last, ganzjaehrig.\nIntensitaet: ~80 % Zone 1-2, 20 % Zone 4-5. Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3). Einsteiger: R-51 gilt hier nicht (R-03). Erst das aerobe Fundament, keine volumenabhaengige Feinsteuerung.\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+    "amateur": "## Framework\nLanglauf/Amateur — Phase: Aufbau, 100 % Volumen, Qualitätsreize nach Wochenstunden — Schwelle jede Woche, VO2max oder Wettkampftempo im Wechsel\nZonen: HF/Pace in LIT (Zone 1–2); Pace/Power aus Test in HIT (Zone 4–5)\nCocktail: LIT 1 lange Zone-1/2-Einheit | HIT Schwelle jede Woche, dazu VO2max oder Wettkampftempo im Wechsel — Anzahl nach Wochenstunden | KPI Pace @ RPE (Test: alle 4–6 Wochen (Pace/Power @ festem RPE, CTL/TSS-Trend))\nKraft: 2×/Woche Maximalkraft (3-6 Wdh., Grunduebungen), nicht direkt vor HIT.\nIntensitaet: Bei 8 h/Woche: 2-3 Qualitaetsreize je Woche, jede Woche, zusammengesetzt aus 1-2x Schwelle (Formate wechseln) und 1x VO2max oder wettkampfspezifisch; der Rest locker. Dazu jede Woche Steigerungen oder kurze Antritte in einer lockeren Einheit, und alle zwei Wochen eine lange Einheit mit Belastungsbloecken in der zweiten Haelfte. Das ist die UNTERGRENZE, kein Ziel; wie viele die Woche hoechstens traegt, steht im Wochenvertrag, und der Abstand harter Tage geht vor. Ein Reiz zaehlt erst ab der Mindestdosis. Sag nie, die Zahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche). Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\". Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+    "elite": "## Framework\nLanglauf/Elite / Leistungssportler — Phase: Aufbau, 100 % Volumen, Qualitätsreize nach Wochenstunden — Schwelle jede Woche, VO2max oder Wettkampftempo im Wechsel\nZonen: Laktat/Pace/Watt in LIT (Zone 1–2, < LT1); Laktat 2,5–4 mmol in HIT (Zone 4–5)\nCocktail: LIT 80/20-Basis | HIT Schwelle jede Woche, saisonal Double-Threshold-Blöcke | KPI Laktatkurve (Test: alle 8 Wochen, gekoppelt an die Deloadwoche (Laktatkurve, VDOT/FTP, VO2max-Proxy))\nKraft: 2×/Woche Maximalkraft (3-6 Wdh., Grunduebungen), nicht direkt vor HIT.\nIntensitaet: Bei 8 h/Woche: 2-3 Qualitaetsreize je Woche, jede Woche, zusammengesetzt aus 1-2x Schwelle (Formate wechseln) und 1x VO2max oder wettkampfspezifisch; der Rest locker. Dazu jede Woche Steigerungen oder kurze Antritte in einer lockeren Einheit, und alle zwei Wochen eine lange Einheit mit Belastungsbloecken in der zweiten Haelfte. Das ist die UNTERGRENZE, kein Ziel; wie viele die Woche hoechstens traegt, steht im Wochenvertrag, und der Abstand harter Tage geht vor. Ein Reiz zaehlt erst ab der Mindestdosis. Sag nie, die Zahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche). Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\". Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang."
+   },
+   "frameworkTest": "## Framework\nLanglauf/Amateur — Phase: Aufbau, 100 % Volumen, Qualitätsreize nach Wochenstunden — Schwelle jede Woche, VO2max oder Wettkampftempo im Wechsel\nZonen: HF/Pace in LIT (Zone 1–2); Pace/Power aus Test in HIT (Zone 4–5)\nCocktail: LIT 1 lange Zone-1/2-Einheit | HIT Schwelle jede Woche, dazu VO2max oder Wettkampftempo im Wechsel — Anzahl nach Wochenstunden | KPI Pace @ RPE (Test: alle 4–6 Wochen (Pace/Power @ festem RPE, CTL/TSS-Trend))\nKraft: 2×/Woche Maximalkraft (3-6 Wdh., Grunduebungen), nicht direkt vor HIT.\nIntensitaet: Bei 8 h/Woche: 2-3 Qualitaetsreize je Woche, jede Woche, zusammengesetzt aus 1-2x Schwelle (Formate wechseln) und 1x VO2max oder wettkampfspezifisch; der Rest locker. Dazu jede Woche Steigerungen oder kurze Antritte in einer lockeren Einheit, und alle zwei Wochen eine lange Einheit mit Belastungsbloecken in der zweiten Haelfte. Das ist die UNTERGRENZE, kein Ziel; wie viele die Woche hoechstens traegt, steht im Wochenvertrag, und der Abstand harter Tage geht vor. Ein Reiz zaehlt erst ab der Mindestdosis. Sag nie, die Zahl \"ergebe\" 80:20 oder entspreche den Studien (sie stammen aus 15-25 h/Woche). Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block \"## Reiz-Bilanz\". Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).\n\nProgression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.",
+   "fuehrung": [
+    true,
+    false
+   ],
+   "disziplin": null,
+   "disziplinen": [
+    [],
+    [
+     "cycling"
+    ],
+    false
+   ],
+   "mehrsport": {
+    "einsteiger": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: cycling.\nKontingent harte Einheiten: 1 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche — die HAUPTSPORTART (Langlauf): Schwelle, VO2max und Wettkampftempo gehoeren dorthin. Die weiteren (Rad) bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge — kein harter Reiz dort, ausser er hat es so vereinbart (Wochenskelett, Anweisungen) oder eine gemeldete Beschwerde sperrt die Hauptsportart (dann gilt ihr Auftrag). Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd. Und die Hauptsportart ist die, in der er besser werden will.\nDie MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt.",
+    "amateur": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: cycling.\nKontingent harte Einheiten: 3 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche — die HAUPTSPORTART (Langlauf): Schwelle, VO2max und Wettkampftempo gehoeren dorthin. Die weiteren (Rad) bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge — kein harter Reiz dort, ausser er hat es so vereinbart (Wochenskelett, Anweisungen) oder eine gemeldete Beschwerde sperrt die Hauptsportart (dann gilt ihr Auftrag). Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd. Und die Hauptsportart ist die, in der er besser werden will.\nDie MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt.",
+    "elite": "## Mehrsport (Abschnitt 4.1)\nDisziplinen: cycling.\nKontingent harte Einheiten: 3 in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.\nNur EINE Disziplin traegt den harten Reiz dieser Woche — die HAUPTSPORTART (Langlauf): Schwelle, VO2max und Wettkampftempo gehoeren dorthin. Die weiteren (Rad) bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge — kein harter Reiz dort, ausser er hat es so vereinbart (Wochenskelett, Anweisungen) oder eine gemeldete Beschwerde sperrt die Hauptsportart (dann gilt ihr Auftrag). Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — \"Rad-Schwelle\" ist muskuloskelettal schonender als \"Lauf-Schwelle\", systemisch aber genauso fordernd. Und die Hauptsportart ist die, in der er besser werden will.\nDie MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt."
+   },
+   "familien": [
+    [],
+    []
+   ],
+   "familienBlock": {
+    "einsteiger": "",
+    "amateur": "",
+    "elite": ""
+   },
+   "schwellenZusatz": [],
+   "schwellenFormate": [
+    "Ueber-Schwellen-Mikrointervalle",
+    "Bakken-Style, kurze Intervalle",
+    "laengere Sub-Schwellen-Intervalle",
+    "Test- und Deloadwoche: kein Schwellenformat vorgeben.",
+    "Bakken-Style, kurze Intervalle",
+    "laengere Sub-Schwellen-Intervalle",
+    "Ueber-Schwellen-Mikrointervalle"
+   ],
+   "betrieben": [
+    "ski"
+   ],
+   "skelettBleibt": {
+    "laufsport": null,
+    "radsport": null,
+    "mtb": null,
+    "triathlon": null,
+    "hyrox": null,
+    "fitness": null,
+    "fussball": null,
+    "mx": null,
+    "ski": [
+     {
+      "tag": "Di",
+      "rolle": "fix",
+      "sport": "ski",
+      "hinweis": "Training"
+     },
+     {
+      "tag": "Do",
+      "rolle": "locker",
+      "sport": "ski"
+     }
+    ]
+   },
+   "grundmodell": "kontinuierlich",
+   "listen": {
+    "block": false,
+    "nurKriterium1": false,
+    "strecke": true,
+    "sprintPivot": true,
+    "masters": true
+   },
+   "werkzeuge": [
+    "pace",
+    "hfZonen",
+    "feldtest",
+    "sessionRpe",
+    "fluessigkeit",
+    "energie"
+   ],
+   "hauptsportZiel": ""
+  }
+ },
+ "sports": [
+  {
+   "id": "laufsport",
+   "label": "Laufsport"
+  },
+  {
+   "id": "radsport",
+   "label": "Radsport"
+  },
+  {
+   "id": "mtb",
+   "label": "Mountainbike"
+  },
+  {
+   "id": "triathlon",
+   "label": "Triathlon"
+  },
+  {
+   "id": "hyrox",
+   "label": "Hyrox"
+  },
+  {
+   "id": "fitness",
+   "label": "Fitness / Allgemein"
+  },
+  {
+   "id": "fussball",
+   "label": "Fussball",
+   "evidenceNote": "Sportartspezifische Studienlage dünn — Inhalte sind Best Practice, nicht streng belegt."
+  },
+  {
+   "id": "mx",
+   "label": "Motocross",
+   "evidenceNote": "Das Belastungsprofil ist MX-spezifisch peer-reviewed belegt (16.4.5: durchgehend hohe Herzfrequenz, Griffkraftverlust nach der Moto). Die Trainingssteuerung darauf — Drills, Belastungsrechnung, Wochenstruktur — bleibt dokumentierte Praxis, nicht streng belegt."
+  },
+  {
+   "id": "ski",
+   "label": "Langlauf"
+  }
+ ],
+ "stoss": [
+  [
+   "lauf",
+   "Laufen"
+  ],
+  [
+   "fussball",
+   "Fussball"
+  ]
+ ],
+ "msk": [
+  0.6,
+  0.6,
+  1,
+  0.42,
+  1,
+  0.5,
+  0.35
+ ],
+ "protokolle": {
+  "rampentest": {
+   "faktor": 1,
+   "label": "Rampentest",
+   "sport": null
+  },
+  "rampentest_letzte_minute": {
+   "faktor": 0.75,
+   "label": "Rampentest mit 1-Min-Stufen (75 % der letzten ganz gefahrenen Minute)",
+   "sport": "rad"
+  },
+  "laktat_stufentest": {
+   "faktor": 1,
+   "label": "Laktat-Stufentest",
+   "sport": null
+  },
+  "30min_lauf_letzte20": {
+   "faktor": 1,
+   "label": "30-min-Zeitfahren, letzte 20 Minuten gewertet",
+   "sport": "lauf"
+  },
+  "20min_rad": {
+   "faktor": 0.95,
+   "label": "20-min-Test Rad",
+   "sport": "rad"
+  },
+  "20min_lauf": {
+   "faktor": 0.95,
+   "faktorPuls": 0.98,
+   "label": "20-min-Test Lauf",
+   "sport": "lauf"
+  },
+  "unbekannt": {
+   "faktor": 1,
+   "label": "ohne Protokollangabe",
+   "sport": null
+  }
+ },
+ "werkzeuge": [
+  "pace",
+  "hfZonen",
+  "prognose",
+  "feldtest",
+  "steigung",
+  "wattZonen",
+  "anstieg",
+  "segment",
+  "brick",
+  "sessionRpe",
+  "wochenlast",
+  "einRm",
+  "sprints",
+  "hyroxSplits",
+  "hyroxGewichte",
+  "fluessigkeit",
+  "energie"
+ ],
+ "steigerung": [
+  {
+   "grenze": 90,
+   "schnitt": 40,
+   "grund": "sockel"
+  },
+  {
+   "grenze": 115,
+   "schnitt": 100,
+   "grund": "schnitt"
+  },
+  {
+   "grenze": 130,
+   "schnitt": 100,
+   "grund": "schnitt"
+  },
+  {
+   "grenze": 330,
+   "schnitt": 300,
+   "grund": "schnitt"
+  },
+  {
+   "grenze": 399,
+   "schnitt": 300,
+   "grund": "schnitt"
+  },
+  {
+   "grenze": 150,
+   "schnitt": 20,
+   "grund": "rueckkehr"
+  }
+ ],
+ "folgen": [
+  [],
+  [
+   "3 Fahrtage hintereinander: Do 08.10., Fr 09.10., Sa 10.10.. Vorgesehen sind hoechstens 2 am Stueck, danach ein Tag zum Erholen."
+  ],
+  [
+   "3 harte Tage hintereinander: Di 06.10., Mi 07.10., Do 08.10.. Vorgesehen sind hoechstens 2 am Stueck, danach ein Tag zum Erholen."
+  ],
+  [
+   "3 harte Tage hintereinander: Di 06.10., Mi 07.10., Do 08.10.. Vorgesehen sind hoechstens 2 am Stueck, danach ein Tag zum Erholen."
+  ]
+ ],
+ "ohneZahl": [
+  "## Zielbänder\nRad: KEINE Watt und keine % FTP (kein Leistungsmesser). Vorgaben als Puls, sonst als Anstrengung (RPE).\nLaufen: KEINE Pace (Schwelle in Klaerung). Vorgaben als Puls, sonst als Anstrengung (RPE).",
+  "\n\nZIELWERTE (gerechnet): Rad: KEINE Watt und keine % FTP (kein Leistungsmesser). Vorgaben als Puls, sonst als Anstrengung (RPE). Laufen: KEINE Pace (Schwelle in Klaerung). Vorgaben als Puls, sonst als Anstrengung (RPE). Eine Zahl daraus zählt als Verstoss."
+ ],
+ "last": [
+  77.8546712802768,
+  51.02040816326531,
+  48.99999999999999,
+  130.6122448979592,
+  130.6122448979592,
+  130.6122448979592
+ ]
+}

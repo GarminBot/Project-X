@@ -24,6 +24,18 @@ import { todayIsoZurich } from "./time";
  * behaupten koennen, gemeldet zu haben, wenn kein Betreiber erreichbar war.
  */
 export async function sendeOpsAlarm(art: string, text: string): Promise<boolean> {
+  return anBetreiber(art, `${art}-${todayIsoZurich()}`, text);
+}
+
+/**
+ * Ein Hinweis, der GENAU EINMAL kommt: der Schluessel traegt kein Datum, und bestaetigte Zeilen in
+ * sent_notifications raeumt niemand weg. Fuer etwas, das man einmal wissen will und das kein Ausfall ist.
+ */
+export async function sendeOpsHinweis(schluessel: string, text: string): Promise<boolean> {
+  return anBetreiber(schluessel, schluessel, text);
+}
+
+async function anBetreiber(art: string, schluessel: string, text: string): Promise<boolean> {
   const ziele = await getBetreiberTelegramZiele();
   if (ziele.length === 0) {
     // Kein Betreiber mit Telegram (oder kein Bot-Token): die Meldung bleibt im
@@ -34,7 +46,6 @@ export async function sendeOpsAlarm(art: string, text: string): Promise<boolean>
 
   let zugestellt = false;
   for (const ziel of ziele) {
-    const schluessel = `${art}-${todayIsoZurich()}`;
     if (!(await claimNotification(ziel.userId, "ops", schluessel))) continue;
     try {
       await sendMessage(ziel.chatId, text);

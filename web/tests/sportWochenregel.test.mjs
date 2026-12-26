@@ -224,3 +224,92 @@ test("/plan und Zweitversuch rechnen den Platz mit derselben Umfang-Grenze", asy
   assert.equal(luecken(200).length, 0);
   assert.equal(luecken(600).length, 1);
 });
+
+// ── Eine frei geschriebene Sportart (26.12.2026) ─────────────────────────────
+// Probe mit dem echten Modell: «Ich rudere neu zweimal pro Woche» trug der Coach als weitere Sportart
+// ein, die Zahl wies das Werkzeug ab. Sie stand dann als Satz im Gedaechtnis, wo sie niemand zaehlt.
+const { sportSchluessel } = await import("../lib/freieSportart.ts");
+const { zeileZaehltZu } = await import("../lib/wochenvertrag.ts");
+const { skelettNachSportwechsel } = await import("../lib/skeleton.ts");
+const RUDERN = { typ: "sport", sport: "Rudern", min: 2 };
+
+test("frei geschrieben: das Werkzeug nimmt sie, wenn er sie trainiert, in seiner Schreibweise", () => {
+  const nimm = (sport, sportarten) => wochenregelnAusEingabe([{ typ: "sport", sport, min: 2 }], HEUTE, { sportarten });
+  assert.deepEqual(nimm("rudern", ["laufsport", "Rudern"]), { regeln: [RUDERN], abgelehnt: [] });
+  assert.deepEqual(nimm("Velo", ["laufsport"]).regeln.map((r) => r.sport), ["radsport"], "ein bekanntes Wort wird zur Kennung");
+  const fremd = nimm("Rudern", ["laufsport"]);
+  assert.equal(fremd.regeln.length, 0);
+  assert.match(fremd.abgelehnt[0], /"Rudern"\)\. Trainiert er sie neu, trag sie im selben Aufruf bei secondarySports ein — NICHT gespeichert/);
+  // Eine Disziplin seiner Sportart braucht keinen eigenen Eintrag.
+  assert.deepEqual(nimm("Schwimmen", ["triathlon"]).regeln.map((r) => r.sport), ["Schwimmen"]);
+  assert.equal(nimm("Schwimmen", ["laufsport"]).regeln.length, 0);
+  // Bis hierher nahm das Werkzeug sie an, und das Skelett warf sie still weg.
+  for (const s of ["triathlon", "hyrox", "fitness"]) {
+    assert.match(nimm(s, [s]).abgelehnt[0] ?? "", /so heisst keine einzelne Einheit/, s);
+    assert.equal(normalisiereSkelett({ eintraege: [], wochenregeln: [{ typ: "sport", sport: s, min: 1 }] }), null, s);
+  }
+});
+
+test("frei geschrieben: sie bleibt im Skelett, unter seinem Wort", () => {
+  const s = normalisiereSkelett({ eintraege: [], wochenregeln: [RUDERN, { typ: "sport", sport: "rudern", min: 1 }, { typ: "sport", sport: "Skitouren", min: 1 }] });
+  assert.deepEqual(s.wochenregeln.map((r) => `${r.sport}:${r.min}`), ["rudern:1", "Skitouren:1"], "gleich geschrieben bis auf die Grossschreibung ist dieselbe");
+  assert.equal(wochenregelLabel(RUDERN), "Rudern: mindestens 2 Einheiten");
+  assert.equal(wochenregelLabel({ typ: "sport", sport: "Skitouren", min: 1 }), "Skitouren: mindestens 1 Einheit", "kein Langlauf");
+  assert.equal(wochenregelLabel({ typ: "sport", sport: "ski", min: 1 }), "Langlauf: mindestens 1 Einheit");
+  // Legt er sie ab, geht die Zahl mit.
+  const mit = normalisiereSkelett({ eintraege: [], wochenregeln: [RUDERN, RAD] });
+  const ohne = skelettNachSportwechsel(mit, ["laufsport", "radsport"], [{ id: "Rudern", name: "Rudern" }], "2026-11-16T09:00:00Z");
+  assert.deepEqual(ohne.wochenregeln.map((r) => r.sport), ["radsport"]);
+});
+
+test("frei geschrieben: gezaehlt wird am Wort im Titel, und nur, wenn die Einheit das wirklich ist", () => {
+  const rudern = sportSchluessel("Rudern");
+  for (const t of ["Rudern Z2 45 Min", "Lockeres Rudern", "Ruderergometer 30 Min", "Rudern 2x20 min", "Rudern statt Lauf", "Locker statt «Rudern 5x500 m»", "Rudern + Kraft", "Lauf und Rudern", "Kraft (Beine) + Rudern", "Lockere Einheit (Rudern oder Technik)"])
+    assert.equal(zeileZaehltZu(t, rudern), true, t);
+  for (const t of ["Lockerer Lauf", "Kraft: Rudern vorgebeugt", "Kraft Oberkörper — Rudern am Kabelzug", "Krafttraining (Rudern, Klimmzüge)", "Krafttraining (Klimmzüge und Rudern)", "Kraft Oberkörper: Klimmzüge und Rudern", "Kraft: Kniebeugen + Rudern am Kabelzug", "Lauf statt Rudern", "Locker statt «Schwellenlauf»", "Ersatz ohne Laufen — Rudern oder Crosstrainer", "Pause — Rudern ruht", "Ruhetag", "", null])
+    assert.equal(zeileZaehltZu(t, rudern), false, String(t));
+  assert.equal(zeileZaehltZu("Tennis mit Freunden", sportSchluessel("Tennis")), true);
+  assert.equal(zeileZaehltZu("Tischtennis", sportSchluessel("Tennis")), false);
+  // Inline ist auf der Uhr wie im Profil kein Langlauf; eine Skitour ist Ski.
+  assert.equal(zeileZaehltZu("Inline Skating 60 Min", sportSchluessel("Inline Skating")), true);
+  assert.equal(zeileZaehltZu("Skitour am Morgen", sportSchluessel("Skitouren")), true);
+  // Fuer die Kennungen aendert sich nichts.
+  assert.equal(zeileZaehltZu("Locker aufs Rad statt Schwellenlauf", sportSchluessel("radsport")), true);
+});
+
+test("frei geschrieben: fehlt eine Einheit, ist das derselbe Befund; die Planung erfaehrt, woran gezaehlt wird", () => {
+  const eine = sportBefunde(bilanz(woche({ "2026-11-25": "Rudern 45 Min" }), [RUDERN]));
+  assert.match(eine[0].athletenText, /^In der Woche ab Mo 23\.11\. steht 1 Rudern-Einheit im Plan\. Abgemacht sind 2 pro Woche\./);
+  assert.deepEqual(sportBefunde(bilanz(woche({ "2026-11-25": "Rudern 45 Min", "2026-11-28": "Lockeres Rudern" }), [RUDERN])), []);
+  const auftrag = (regel) => wochenvertragAuftrag({ soll: (m, s) => wendeRegelnAn(LEER, [regel], m, s), heute: "2026-11-23", tage: 7 });
+  assert.match(auftrag(RUDERN), /Rudern \(der Titel beginnt mit «Rudern»\) mindestens 2 \(vereinbart; locker/);
+  assert.match(auftrag({ ...RUDERN, weich: true }), /Rudern \(der Titel beginnt mit «Rudern»\) mindestens 2, WENN ES DRIN LIEGT/);
+});
+
+test("frei geschrieben: aufgezeichnet zaehlt sie auch, wenn die Uhr sie anders nennt", async () => {
+  const { baueWochenKontext } = await import("../lib/planPruefKontext.ts");
+  const profile = {
+    sport: "laufsport", secondarySports: ["Rudern", "Klettern"], level: "amateur", memberSince: new Date("2026-01-05T00:00:00Z"), birthYear: 1990, weeklyGoalHours: 6, beschwerden: null, performanceSettings: null,
+    trainingSkeleton: { eintraege: [], wochenregeln: [RUDERN, { typ: "sport", sport: "Klettern", min: 1 }] },
+  };
+  const einheit = (date, type, title) => ({ date, type, title, durationMin: 50, distanceKm: 0, avgHr: 120 });
+  const aktivitaeten = [einheit("2026-11-23", "indoor_rowing", "Training"), einheit("2026-11-24", "Rudern", "Morgenrunde"), einheit("2026-11-25", "running", "Zuerich Laufen"), einheit("2026-11-24", "indoor_climbing", "Halle")];
+  const { kontext } = baueWochenKontext({ profile, races: [], heute: "2026-11-26", aktivitaeten, krank: false, terminTage: [] });
+  const b = wochenBilanzen({ zeilen: woche(), heute: "2026-11-26", soll: kontext.wochen.soll, sportErledigt: kontext.wochen.sportErledigt, vergangenesGeliefert: true }).find((x) => x.montag === "2026-11-23");
+  assert.deepEqual(b.sportarten.map((s) => [s.name, s.tage]), [["Rudern", ["2026-11-23", "2026-11-24"]], ["Klettern", ["2026-11-24"]]]);
+});
+
+test("frei geschrieben und «wenn es drin liegt»: der Platz folgt ihrer eigenen Dauer und seinen festen Regeln", () => {
+  const zeilen = wocheAus(OHNE_PLATZ, { "2026-11-24": ["Ruhetag", { sessionTyp: "ruhe", durationMin: 0 }], "2026-11-27": ["Lockeres Rudern", { durationMin: 45 }] });
+  const weich = (min) => ({ ...RUDERN, min, weich: true });
+  const b = (min, opts = {}) => wochenBilanzen({ zeilen, heute: HEUTE, soll: (m, so) => wendeRegelnAn(LEER, [weich(min)], m, so), ...opts }).find((x) => x.montag === "2026-11-23").sportarten[0];
+  assert.equal(b(2).platz, "2026-11-24");
+  const erledigt = [{ date: "2026-11-10", familie: null, was: "Rudern", durationMin: 90 }, { date: "2026-11-03", familie: "lauf", was: "Lauf", durationMin: 30 }];
+  assert.equal(b(2, { sportErledigt: erledigt, umfangGrenze: () => 400 }).platz, null, "eine Rudereinheit dauert bei ihm 90 Min, und die lockere am Freitag ist selbst Rudern");
+  // Ein Tag, an dem er gar nicht trainiert, ist kein Platz; eine Regel nur fuers Laufen stoert nicht.
+  const skelett = (einheit) => ({ eintraege: [], festeRegeln: [{ id: "r1", art: "fenster", einheit, wann: [{ tage: ["Mo", "Mi", "Do", "Fr", "Sa", "So"] }] }] });
+  const befunde = (einheit) =>
+    pruefePlan(zeilen, { einheiten: 0, gruppen: [] }, { skelett: skelett(einheit), wochen: { soll: (m, so) => wendeRegelnAn(LEER, [weich(2)], m, so), heute: HEUTE } }).filter((x) => x.wochenregel === "sport");
+  assert.match(befunde("lauf")[0].athletenText, /obwohl am Di 24\.11\. Platz wäre/);
+  assert.match(befunde("training")[0].athletenText, /obwohl am Do 26\.11\. Platz wäre/, "nicht am gesperrten Dienstag");
+});

@@ -97,7 +97,8 @@ export function langzeitZeile(e: LangzeitEintrag | null | undefined): string {
   const teile = [g.ruhepuls ? teil("Ruhepuls", e.ruhepuls ?? g.ruhepuls) : null, g.hrv ? teil("HRV", e.hrv ?? g.hrv) : null].filter(Boolean);
   return (
     `Langzeitwert: ${teile.join("; ")}. Darauf hast du ihn am ${g.am} angesprochen und nach Krankheit, Schlaf und Essen gefragt: ` +
-    "nicht von dir aus wiederholen. Antwortet er darauf, gehst du darauf ein; am Plan aendert dieser Wert nichts."
+    "nicht von dir aus wiederholen. Antwortet er darauf, gehst du darauf ein: was er nennt, kann der Grund sein, sicher weisst du es nicht. " +
+    "Also keine Entwarnung («da steckt nichts dahinter», «keine Krankheit»). Am Plan aendert dieser Wert nichts."
   );
 }
 

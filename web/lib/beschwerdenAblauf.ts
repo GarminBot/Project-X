@@ -16,10 +16,10 @@ import {
   abklaerungText,
   normalisiereBeschwerden,
   offeneBeschwerden,
-  sperreAus,
   wendeSperreAn,
   type SperrOptionen,
 } from "./beschwerden";
+import { sperreFuer } from "./aufnahmeSperre";
 import { heuteGemachtAus } from "./heuteGemacht";
 import type { SportFamilie } from "./sportFamilie";
 import { mitPlanProtokoll } from "./planProtokoll";
@@ -27,10 +27,11 @@ import { STARTWERTE } from "./startwerte";
 import { classifySport } from "./trainingLoad";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich, zonenTeile } from "./time";
 import type { WatchPlan } from "@/db/schema";
+import { eigenesProfil } from "./sportProfil";
 
 type Profil = Awaited<ReturnType<typeof getAthleteProfile>>;
 
-const RAD_SPORTARTEN = new Set(["radsport", "mtb", "triathlon"]);
+const mitRad = (sport: string) => eigenesProfil(sport)?.uebertragbarkeit.familien.includes("rad") ?? false;
 /** So weit zurueck zaehlt eine Radfahrt als "er hat ein Rad". */
 const RAD_FENSTER_TAGE = 90;
 
@@ -51,7 +52,7 @@ export async function ersatzFuerAthlet(userId: string, profil: Profil, heute: st
  * die vorsichtige Antwort: heute nichts gemacht, Ersatz nur nach dem Profil.
  */
 export async function sperrLageFuer(userId: string, profil: Pick<Profil, "sport" | "secondarySports">, heute: string): Promise<{ ersatz: "rad" | "offen"; heuteGemacht: Map<SportFamilie, number> }> {
-  const radImProfil = RAD_SPORTARTEN.has(profil.sport) || (profil.secondarySports ?? []).some((s) => RAD_SPORTARTEN.has(s));
+  const radImProfil = mitRad(profil.sport) || (profil.secondarySports ?? []).some(mitRad);
   try {
     const ab = shiftIsoDate(heute, -RAD_FENSTER_TAGE);
     const einheiten = await getActivities(userId, 200);
@@ -85,7 +86,7 @@ export async function setzeSperreDurch(userId: string, opts: { profil?: Profil; 
   try {
     const profil = opts.profil ?? (await getAthleteProfile(userId));
     const heute = opts.heute ?? todayIsoZurich();
-    const sperre = sperreAus(normalisiereBeschwerden(profil.beschwerden), heute);
+    const sperre = sperreFuer(profil, heute);
     if (sperre.leer) return leer;
     const zeilen = (await getPlannedWorkouts(userId)).filter((w) => w.date >= heute);
     if (zeilen.length === 0) return leer;
@@ -174,8 +175,8 @@ export async function laengsterLaufVor(userId: string): Promise<(tag: string) =>
 }
 
 /** Hat dieses Profil ueberhaupt etwas, das die Sperre pruefen muesste? Billig, ohne Datenbank. */
-export function hatSperre(profil: Pick<Profil, "beschwerden">, heute: string): boolean {
-  return !sperreAus(normalisiereBeschwerden(profil.beschwerden), heute).leer;
+export function hatSperre(profil: Pick<Profil, "beschwerden"> & Partial<Pick<Profil, "aufnahme">>, heute: string): boolean {
+  return !sperreFuer(profil, heute).leer;
 }
 
 /**

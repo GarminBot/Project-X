@@ -33,7 +33,7 @@
 import { ohneDokumentVerweise, verweisFilter } from "./internesWissen";
 import { ohneWerkzeugReste } from "./textFormat";
 
-export type StillGrund = "dokumentverweis" | "werkzeug-reste" | "werkzeugname" | "feldname" | "innenleben";
+export type StillGrund = "dokumentverweis" | "werkzeug-reste" | "werkzeugname" | "feldname" | "innenleben" | "modellname";
 export type NeuGrund = "fremde-schrift" | "werkzeug-aufruf";
 export type NeuBefund = { grund: NeuGrund; /** Die Stelle, gekuerzt — fuer Log und Nachfass-Hinweis. */ beleg: string };
 
@@ -99,7 +99,7 @@ const FELD_LISTE = (
   "koerperkompositionGeklaertAm lthrRide lthrRun makroplanEntfernen makroplanVon menstrualFlow mentalRpe methodologyPreference morgenCheck morgenDanach " +
   "morningBriefingEnabled morningBriefingLatest morningBriefingTime nachtsErlaubt neuerWertBestaetigt nieVormittagsAn nieVormittagsAufheben nurDiesen " +
   "outcomeNote pauseWochen preferPowerTargets proteinG proteinPro100g replyLength schmerzBelastung schwelleBestaetigt secondarySports sleepHours " +
-  "sourcePriority sportartenFrei startTime streichreihenfolgeAufheben stressScore testProtokoll textVorlieben textVorliebenAufheben toDate toSlot " +
+  "sourcePriority sportartenFrei startTime streichreihenfolgeAufheben stressScore testProtokoll textVorlieben textVorliebenAufheben toDate toSlot umfangMinuten " +
   "trainingAgeYears trainingApproach trainingSkeleton trainingSkeletonAufheben trainingSkeletonEntfernen verbindungTrennen versatzProzent weeklyGoalHours " +
   "weightKg wettkampfKalender wochenregelnAufheben selberTag tagDanach tagDavor zielPace z1Max z2Max z3Max z4Max " +
   "20min_lauf 20min_rad 30min_lauf_letzte20 apple_health blood_pressure body_battery cleanup_date clear_course day_detail garmin_plan google_health " +
@@ -371,6 +371,38 @@ function ohneInnenleben(text: string): string {
   return t.replace(/([:=]\s*)(?:undefined|NaN)(?!\w)|(=\s*)null(?!\w)|(:\s*)null(?=\s*(?:[.,;:!?)\]|*]|\n|$)|\s+[–—-]\s)/g, (_g, a = "", b = "", c = "") => `${a}${b}${c}kein Wert`);
 }
 
+// ── DAS MODELL DAHINTER ─────────────────────────────────────────────────────
+//
+// Welches Modell gerade antwortet, erfaehrt kein Athlet (R-137): es wechselt je Aufgabe und, wenn das
+// Monatsbudget knapp wird, mitten im Gespraech. Feste Texte haelt tests/ausfalltexte.test.mjs frei; hier
+// geht es um Saetze, die das Modell ueber sich selbst schreibt («Ich bin Claude von Anthropic»).
+// Nur solche: «Sniixx in Claude verbinden» ist eine echte Funktion, der Mistral ein Wind, und fragt er
+// nach DeepSeek als App, bleibt die Antwort stehen.
+
+/** Eine Kennung aus dem Routing (anbieter/modell-version) sagt niemandem etwas, egal in welchem Satz. */
+const MODELL_KENNUNG = /(?<![\w/.])(?:deepseek|minimax|z-ai|mistralai|anthropic|openai|moonshotai|qwen)\/[\w.:-]+/iu;
+const MODELL_NAME =
+  /(?<![\p{L}\d])(?:DeepSeek|MiniMax|OpenRouter|DeepInfra|Fireworks|Together AI|GLM(?=[- ]?\d)|Claude|Anthropic|Mistral|ChatGPT|GPT(?=[- ]?\d)|OpenAI|Gemini|Qwen|Llama)(?!\p{L})/iu;
+const UEBER_SICH =
+  /(?<!\p{L})(?:ich (?:bin|laufe|basiere|beruhe|nutze|verwende|benutze|arbeite|wurde|werde)|(?:bin|laufe|basiere|beruhe|nutze|verwende|arbeite|wurde|werde) ich|mein(?:em|en|es)? (?:Sprach|KI-)?modell|(?:hinter|unter) mir|Sniixx (?:nutzt|verwendet|läuft|basiert)|(?:zum|das|dem|vom) (?:Sprach|KI-)?modell)(?!\p{L})/iu;
+/** Die Antwort auf «Welche KI bist du?», ohne Namen und ohne Ausrede. */
+const OHNE_MODELL = "Ich bin der KI-Coach von Sniixx. Wer deine Daten verarbeitet, steht in der Datenschutzerklärung.";
+
+function ohneModellName(text: string): string {
+  if (!MODELL_KENNUNG.test(text) && !MODELL_NAME.test(text)) return text;
+  let gesagt = text.includes(OHNE_MODELL);
+  return text
+    .split(/(?<=[.!?]["»“)*]*)(?=\s)|(?<=\n)/u)
+    .map((satz) => {
+      if (!MODELL_KENNUNG.test(satz) && !(MODELL_NAME.test(satz) && UEBER_SICH.test(satz))) return satz;
+      const [, vor, nach] = /^(\s*)[\s\S]*?(\s*)$/.exec(satz)!;
+      if (gesagt) return nach;
+      gesagt = true;
+      return vor + OHNE_MODELL + nach;
+    })
+    .join("");
+}
+
 // ── STUFE 1: STILL BEREINIGEN ───────────────────────────────────────────────
 
 function bereinige(roh: string, anfang = false): { text: string; bereinigt: StillGrund[] } {
@@ -388,6 +420,7 @@ function bereinige(roh: string, anfang = false): { text: string; bereinigt: Stil
   schritt("werkzeugname", mitSchutz(text, ohneWerkzeugNamen));
   schritt("feldname", mitSchutz(text, (t) => ohneFeldNamen(ohneTypKennung(t), anfang)));
   schritt("innenleben", mitSchutz(text, ohneInnenleben));
+  schritt("modellname", ohneModellName(text));
   return { text, bereinigt };
 }
 

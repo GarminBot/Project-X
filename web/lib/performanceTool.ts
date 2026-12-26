@@ -25,6 +25,8 @@ import {
 // erzeugt hat.
 import { formatPace } from "./analyticsShaping";
 import { testVerlaufNeu } from "./fortschrittspfad";
+import { antwortAufTest } from "./ziellage";
+import { zielzusatz } from "./ziellageLaden";
 import { geraetText, MESSGROESSEN, mitGeraet, VERSATZ_MAX_PROZENT } from "./messbar";
 import { pulsmessungZeile } from "./pulsPruefung";
 import { FELD_NAME, ohneOffene, offeneSchwellen, pruefeNeueSchwelle, schwellenText } from "./schwellenPruefung";
@@ -552,7 +554,10 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
       protokollWechsel.length > 0
         ? ` PROTOKOLLWECHSEL: ${protokollWechsel.join("; ")}. Die beiden Werte sind nur bedingt vergleichbar — sag es dem Athleten, und plane den naechsten Test wieder mit dem jetzigen Protokoll.`
         : "";
-    return `Leistungsschwellen aktualisiert: ${changed.join(", ")}. Wirkt sich sofort auf Zonen und Trainingslast (/analytics) aus.${umrechnung}${wechselText}${rueckfrageText}${zuFruehText}${ablehnung}${widerspruchText}${strydText}`;
+    // Ein ausgewerteter Test verschiebt den Standort zu seinem Ziel (R-134). Nur bei einem uebernommenen
+    // Wert: solange eine Rueckfrage offen ist, gilt der alte.
+    const zielText = rueckfragen.length === 0 && SCHWELLEN_FELDER.some((f) => patch[f] != null) ? await zielzusatz(userId, antwortAufTest) : "";
+    return `Leistungsschwellen aktualisiert: ${changed.join(", ")}. Wirkt sich sofort auf Zonen und Trainingslast (/analytics) aus.${umrechnung}${wechselText}${rueckfrageText}${zuFruehText}${ablehnung}${widerspruchText}${strydText}${zielText}`;
   } catch (err) {
     console.error(`executePerformanceTool: fehlgeschlagen für User ${userId}:`, err);
     return `Leistungsschwellen konnten nicht gespeichert werden: ${err instanceof Error ? err.message : "unbekannter Fehler"}`;

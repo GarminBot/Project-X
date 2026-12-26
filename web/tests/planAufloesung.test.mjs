@@ -140,6 +140,7 @@ test("Wer den Plan ANZEIGT, nimmt die Aufloesung", async (t) => {
     "lib/krankheitAblauf.ts": "ersetzt Zeilen, die eine offene Krankheit oder der Wiedereinstieg sperrt (Schreibweg), zeigt nichts an",
     "lib/lastpruefungAblauf.ts": "kuerzt Zeilen, wenn die Last eine Entlastung verlangt (Schreibweg), zeigt nichts an",
     "lib/planTauschAblauf.ts": "tauscht zwei Tage fuer die Lastpruefung und die Netze der Nacht (Schreibweg), zeigt nichts an",
+    "lib/kalibrierungPflege.ts": "setzt den Test der zweiten Woche in eine Zeile (Schreibweg) und liest, ob er gemacht ist; zeigt den Plan nicht an",
     "lib/settingsTool.ts": "nennt dem Coach die abgemachten Tage, die der Neuaufbau stehen laesst — keine Plan-Ansicht",
     "lib/beschwerdenAblauf.ts": "ersetzt Zeilen, die eine gemeldete Beschwerde sperrt (Schreibweg), zeigt nichts an",
     "lib/actions.ts": "raeumt Uhr-Eintraege ab, bevor Zeilen verschwinden",

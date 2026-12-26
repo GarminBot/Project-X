@@ -44,6 +44,7 @@ import type {
 import { formatTempo } from "./analyticsShaping";
 import { frequenzText } from "./einheitDetail";
 import { dauerText, rundenMass, rundeWerteText, schrittMittel, schrittText } from "./einheitWerte";
+import { hoehenText } from "./hoehenmeter";
 import { classifySport } from "./trainingLoad";
 import { baueRoute, leereRoute, type Route } from "./route";
 import { garminRawGetAny, restoreGarminSession } from "./garminConnect";
@@ -869,7 +870,8 @@ export function renderEinheitUrteil(
     if (teAn != null && teAn > 0) teile.push(`anaerob ${teAn.toFixed(1)}/5`);
   }
   if (detail.maxHr != null) teile.push(`Max-Puls ${detail.maxHr} bpm`);
-  if (detail.hoehenmeter != null && detail.hoehenmeter >= 50) teile.push(`${detail.hoehenmeter} Hm`);
+  const hoehe = hoehenText({ type: einheit.type ?? "", title: einheit.title, garminDetail: detail });
+  if (hoehe) teile.push(hoehe);
   // Wetter nur, wenn es die Einheit wirklich beeinflusst hat.
   const t = temperaturDerEinheit({ ...einheit, garminDetail: detail });
   if (t != null && (t >= 25 || t <= 2)) teile.push(`${t}°C`);

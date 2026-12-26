@@ -187,6 +187,8 @@ export function fundamentMeldung(
      * dann sagt die Meldung sie nicht an.
      */
     lockerBisText?: string;
+    /** Beginn: womit die Phase endet und wann das erste Mal geprueft wird (lib/fundament.ts endeBedingung, naechstePruefung). */
+    ende?: { bedingung: string; pruefungText: string };
     /** Waechter: laeuft gerade eine Fundamentphase? Nur dann ist von einer Vorsichtsphase die Rede. */
     phaseLaeuft?: boolean;
   },
@@ -197,8 +199,8 @@ export function fundamentMeldung(
       const zuerst = a.lockerBisText ? `bis und mit ${a.lockerBisText} nur locker, danach eine Schwelleneinheit pro Woche` : "eine Schwelleneinheit pro Woche";
       return (
         `Willkommen zurück! ${a.pauseWochen ? `Nach ${a.pauseWochen} Wochen Pause` : "Nach der langen Pause"} starten wir mit einer Fundamentphase: ` +
-        `${zuerst}, noch nichts darüber, ein ruhiger Aufbau. ` +
-        `Sie endet, sobald du wieder sicher im Training stehst — das sehe ich an deinen Daten, nicht am Kalender.`
+        `${zuerst}, noch nichts darüber, ein ruhiger Aufbau.` +
+        (a.ende ? ` Sie endet, sobald ${a.ende.bedingung}. Das prüfe ich an deinen Daten, zum ersten Mal am ${a.ende.pruefungText}.` : "")
       );
     }
     case "fundament-ende":

@@ -737,6 +737,8 @@ function WochenKopf({ w, budgetMin }: { w: BandWoche; budgetMin: number | null }
         )}
         {w.einheiten > 0 || (s && s.trainiertMin > 0) ? <Erklaerung zu="Wochenumfang" {...ERKLAERUNG.wochenUmfang()} /> : null}
       </p>
+      {/* Nur auf dem Handy: die Laptop-Ansicht bleibt, wie sie ist. */}
+      {w.beitrag ? <p className="mt-0.5 text-[13px] leading-snug text-muted md:hidden">{w.beitrag}</p> : null}
       {anteil != null ? (
         <span
           role="img"

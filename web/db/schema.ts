@@ -594,6 +594,14 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // Nachricht, die deswegen hinausging. Geschrieben NUR von der Planpflege (lib/langzeitPflege.ts),
   // am Mittag; gelesen vom Coach (Kontext) und von der Analyse-Seite. NULL = nie gerechnet.
   langzeitBasis: jsonb("langzeit_basis").$type<LangzeitEintrag>(),
+  // ── DIE AUFNAHME NEUER ATHLETEN (lib/aufnahme.ts, lib/kalibrierung.ts, 26.12.2026) ──
+  //
+  // Nur, was sonst nirgends hingehoert: die Rolle der Zweitsportart, Trainer ja oder nein, die
+  // Beschwerden der letzten sechs Monate als ja/nein (der Text steht im Gedaechtnis), der erfragte
+  // Umfang, die Nachfragen und was in der Kalibrierphase geschah. `ab` ist die Marke «neues Konto»:
+  // NULL oder ohne `ab` heisst, das Konto war vor dem Einschalten eingerichtet. Dann gilt kein Tor,
+  // keine Einschraenkung, keine Frage. Geschrieben ueber lib/repo.ts aendereAufnahme.
+  aufnahme: jsonb("aufnahme").$type<AufnahmeEintrag>(),
   // ── VERFUEGBARKEIT JE FAHRTAG (lib/verfuegbarkeit.ts, 17.11.2026) ─────────
   //
   // Ob an einem Datum die Hauptsportart moeglich ist (MX: Strecke, Wetter, Motorrad,
@@ -1232,7 +1240,7 @@ export type SkelettWochenregel = {
    * sondern ein Zeitraum (ab, bis, grund; 4-12 Wochen), in dem das Blockmodell gilt.
    */
   typ: "kraft" | "qualitaet" | "vo2max" | "sport" | "block";
-  /** Nur bei typ "sport": welche Sportart (SPORTS-Kennung, z.B. "radsport"). */
+  /** Nur bei typ "sport": welche Sportart — die SPORTS-Kennung ("radsport") oder sein Wort ("Rudern", lib/freieSportart.ts). */
   sport?: string;
   /**
    * Nur bei typ "sport": "wenn es drin liegt" (Entscheid vom 17.11.2026). Eingeplant an einem
@@ -1531,6 +1539,25 @@ export type LangzeitEintrag = {
   gemeldet: { am: string; ruhepuls: LangzeitWert | null; hrv: LangzeitWert | null } | null;
 };
 
+/** Die Aufnahme (athlete_profiles.aufnahme, lib/aufnahme.ts). Jeder Teil fehlt, solange er nicht beantwortet ist. */
+export type AufnahmeEintrag = {
+  /** ISO-Zeitpunkt des ersten Abschlusses mit den Pflichtfeldern. Fehlt er, ist es ein Bestandskonto. */
+  ab?: string;
+  /** Je Zweitsportart: will er dort besser werden, oder ist sie ein Ausgleich? */
+  rollen?: Record<string, "ernsthaft" | "ausgleich">;
+  /** Beschwerden oder laengere Krankheit in den letzten sechs Monaten. Nie der Text dazu. */
+  beschwerden?: { antwort: "nein" | "ja"; springen?: boolean; am: string };
+  trainer?: { ja: boolean; am: string };
+  /** Minuten je Woche und Sportart in den letzten vier Wochen, wie er sie schaetzt. */
+  umfang?: { minuten: Record<string, number>; am: string };
+  /** Wann er Laenge, Essen und Trinkmengen bestaetigt hat (die Werte stehen in ihren Spalten). */
+  vorliebenAm?: string;
+  /** Was der Coach schon nachgefragt hat: je Feld wann zuletzt und wie oft. */
+  fragen?: { feld: string; am: string; mal: number }[];
+  /** Die Kalibrierphase (lib/kalibrierung.ts): gesetzte Tests und die Zusammenfassung am Ende. */
+  kalibrierung?: { tests?: { sport: "lauf" | "rad"; datum: string; am: string }[]; zusammenfassungAm?: string };
+};
+
 /** Ein Tag, an dem die Hauptsportart moeglich ist oder nicht (athlete_profiles.verfuegbarkeit). */
 export type VerfuegbarkeitEintrag = {
   datum: string;
@@ -1783,6 +1810,12 @@ export type PerformanceSettings = {
   paceProtokoll?: { protokoll: string; wert: number; faktor?: number };
   /** Neue Werte, die auf eine Rueckfrage warten, je Feld (lib/schwellenPruefung.ts). */
   __offen?: Record<string, SchwelleOffen>;
+  /**
+   * Werte, die der Coach dem Athleten gegenueber selbst falsch genannt hat (lib/schwellenZweifel.ts,
+   * R-133 e): Feld -> der Wert, um den es ging, und der Tag. Mit einem neuen Wert oder seiner
+   * Bestaetigung (`__bestaetigt`) ist der Zweifel erledigt, ohne dass ihn jemand loescht.
+   */
+  __zweifel?: Record<string, { wert: number; am: string }>;
   /** Was seine Geraete zeigen, samt Versatz (lib/messbar.ts). Gesetzt vom Coach auf seine Aussage. */
   geraete?: Geraet[];
   /**
@@ -1796,7 +1829,7 @@ export type PerformanceSettings = {
    * der Fortschrittspfad eines Ziels ohne Wettkampfdatum, ob der Athlet im Pfad liegt. Geschrieben
    * nur vom Werkzeug fuer die Schwellen, wenn ein Wert aus einem Test mit Protokoll kommt.
    */
-  testVerlauf?: { datum: string; feld: "ftpWatts" | "thresholdPaceMinPerKm"; wert: number; protokoll: string }[];
+  testVerlauf?: { datum: string; feld: "ftpWatts" | "thresholdPaceMinPerKm"; wert: number; protokoll: string; faktor?: number }[];
 };
 
 // provider: "strava" | "garmin" | "whoop" | "oura" | "apple_health" | "telegram" | "whatsapp"

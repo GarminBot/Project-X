@@ -38,7 +38,7 @@ import { route, ALLE_TASK_TYPEN } from "@/lib/modelRouting";
 import { gesamtlage, leseBudget } from "@/lib/budget";
 import { GESAMTGRENZE_MAX_USD, GESAMTGRENZE_MIN_USD, gesamtgrenzeFehlerText, gesamtgrenzeQuelleText, type GesamtgrenzeQuelle } from "@/lib/gesamtgrenze";
 import { GELTUNG_TAGE, leseCacheUebersicht } from "@/lib/rechercheCache";
-import { MODELLE, modellLabel, openrouterAktiv } from "@/lib/llm/modelle";
+import { CHAT_AUSWEICH, MODELLE, modellLabel, openrouterAktiv } from "@/lib/llm/modelle";
 import {
   FELD_TEXTE,
   MODELL_FELDER,
@@ -87,6 +87,7 @@ import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { lesePrognoseVerlaufStand } from "@/lib/prognoseVerlauf";
 import { currentTimeIn, shiftIsoDate, todayIsoIn, todayIsoZurich, zonenTeile } from "@/lib/time";
 import { ladeMessgroessen } from "@/lib/messgroessenLaden";
+import { ladeBetrieb, vergleichAus } from "@/lib/messgroessenBetriebLaden";
 import { ladeKraftJeWoche, wochenOhneKraft } from "@/lib/wochenvertragKpi";
 import { ladeSchritteKpi } from "@/lib/uhr/schritteKpi";
 import { SCHLAF_TRACKING_TAGE } from "@/lib/geburtstag";
@@ -104,6 +105,7 @@ import { modellKurz } from "@/lib/modelRouting";
 import SubmitButton from "@/components/SubmitButton";
 import AlleAufklappen from "@/components/admin/AlleAufklappen";
 import Messgroessen from "@/components/admin/Messgroessen";
+import Betriebswerte from "@/components/admin/Betriebswerte";
 import GarminKatalog from "@/components/GarminKatalog";
 import { GARMIN_KATALOG } from "@/lib/garminCatalog";
 import { alterInMinuten, alterText, briefingLage, tonKlasse, type Lage, type Ton } from "@/lib/briefingLage";
@@ -396,6 +398,7 @@ const HERKUNFT_TEXT: Record<string, string> = {
   global_default: "global",
   code_default: "Vorgabe aus dem Code",
   fallback: "Rückfall",
+  budget: "Ausweichmodell, ab 80 % des Monatsbudgets",
 };
 
 export default async function AdminTechnikPage({
@@ -412,10 +415,17 @@ export default async function AdminTechnikPage({
     grenzeFehler?: string;
     grenzeGespeichert?: string;
     messwerte?: string;
+    // Die zwei Seiten des Vergleichs (lib/messgroessenBetriebLaden.ts vergleichAus).
+    avon?: string;
+    abis?: string;
+    awer?: string;
+    bvon?: string;
+    bbis?: string;
+    bwer?: string;
   }>;
 }) {
   await requireAdmin();
-  const { u, frage, nachricht, fehler, gespeichert, probe, alleVars, grenzeFehler, grenzeGespeichert, messwerte } = await searchParams;
+  const { u, frage, nachricht, fehler, gespeichert, probe, alleVars, grenzeFehler, grenzeGespeichert, messwerte, avon, abis, awer, bvon, bbis, bwer } = await searchParams;
   // Die Gesamtgrenze der Modellkosten: Verbrauch, Grenze und woher sie kommt.
   const gesamtlageVersprochen = gesamtlage().catch(() => null);
   // Der einzige Stripe-Aufruf der Seite: frueh gestartet, damit er neben den
@@ -492,6 +502,13 @@ export default async function AdminTechnikPage({
     messwerte === "1"
       ? await ladeMessgroessen().catch((err) => {
           console.error("Messgroessen:", err);
+          return null;
+        })
+      : null;
+  const betrieb =
+    messwerte === "betrieb" || avon || abis || awer || bvon || bbis || bwer
+      ? await ladeBetrieb(vergleichAus({ avon, abis, awer, bvon, bbis, bwer }, todayIsoZurich())).catch((err) => {
+          console.error("Betriebswerte:", err);
           return null;
         })
       : null;
@@ -1057,6 +1074,29 @@ export default async function AdminTechnikPage({
               Jetzt rechnen
             </Link>
             <span className="text-muted"> — liest acht Wochen Nachrichten, das dauert ein paar Sekunden.</span>
+          </p>
+        )}
+      </Karte>
+
+      <Karte
+        id="betriebswerte"
+        offen={Boolean(messwerte === "betrieb" || avon || abis || awer || bvon || bbis || bwer)}
+        titel="Messgrössen — Plan, Kosten, Betrieb"
+        unter="Je Kalenderwoche Montag bis Sonntag, alle Konten zusammen, ohne Namen. Dazu der Vergleich zweier Zeiträume oder Gruppen und die Modellkosten je Konto und Aufruf-Art. Ein Strich heisst: für diese Woche nicht gemessen."
+      >
+        {betrieb ? (
+          <Betriebswerte stand={betrieb} u={u} />
+        ) : messwerte === "betrieb" ? (
+          <p className="text-[13px] text-muted">Die Rechnung ist ausgefallen — siehe die Server-Logs.</p>
+        ) : (
+          <p className="text-[13px]">
+            <Link
+              href={{ pathname: "/admin/technik", query: { ...(u ? { u } : {}), messwerte: "betrieb" }, hash: "betriebswerte" }}
+              className="text-muted underline decoration-hairline underline-offset-[3px] hover:text-ink"
+            >
+              Jetzt rechnen
+            </Link>
+            <span className="text-muted"> — liest acht Wochen, das dauert ein paar Sekunden.</span>
           </p>
         )}
       </Karte>
@@ -1633,7 +1673,11 @@ export default async function AdminTechnikPage({
       {nutzung && (
         <Karte
           titel="Kosten und Modellverteilung"
-          unter={`Laufender Monat. Notbremse je Athlet bei ${formatUsd(NOTBREMSE_USD)} (${NOTBREMSE_FAKTOR}-faches von ${formatUsd(BUDGET_USD)}), fuer ALLE Konten; keine Drosselstufen (lib/budget.ts).`}
+          unter={`Laufender Monat. Notbremse je Athlet bei ${formatUsd(NOTBREMSE_USD)} (${NOTBREMSE_FAKTOR}-faches von ${formatUsd(BUDGET_USD)}), fuer ALLE Konten. ${
+            STARTWERTE.kosten.ausweichAn
+              ? `Ab ${Math.round(STARTWERTE.kosten.ausweichAb * 100)} % des Budgets laeuft der Chat auf ${modellLabel(CHAT_AUSWEICH)}, sonst aendert sich nichts (R-137).`
+              : `Das Modell wechselt bei keinem Budgetstand: Der Wechsel im Chat ab ${Math.round(STARTWERTE.kosten.ausweichAb * 100)} % (R-137) ist ausgeschaltet, bis du ihn freigibst.`
+          }`}
         >
           {(() => {
             const lage = bewerte({ monatUsd: nutzung.monatUsd, tagUsd: nutzung.tagUsd, chatHeute: 0 });
@@ -1658,8 +1702,10 @@ export default async function AdminTechnikPage({
                     {lage.erschoepft
                       ? `Notbremse greift (ueber ${formatUsd(NOTBREMSE_USD)}): nur noch eine Antwort pro Tag, keine ungefragten Nachrichten.`
                       : lage.anteil >= NOTBREMSE_FAKTOR * 0.8
-                        ? `nah an der Notbremse (${formatUsd(NOTBREMSE_USD)}) — bis dahin laeuft alles normal, keine Drosselung.`
-                        : `im normalen Bereich — Notbremse bei ${formatUsd(NOTBREMSE_USD)}, bis dahin keine Drosselung.`}
+                        ? `nah an der Notbremse (${formatUsd(NOTBREMSE_USD)}).`
+                        : STARTWERTE.kosten.ausweichAn && lage.anteil >= STARTWERTE.kosten.ausweichAb
+                          ? `der Chat laeuft auf ${modellLabel(CHAT_AUSWEICH)}; Plan, Berichte und Alarm unveraendert.`
+                          : `im normalen Bereich — Notbremse bei ${formatUsd(NOTBREMSE_USD)}.`}
                   </p>
                 </div>
 

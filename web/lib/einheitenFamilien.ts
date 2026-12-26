@@ -36,11 +36,12 @@ import type { SaisonLage, SaisonPhase } from "./saison";
 import type { SchwellenFormat } from "./schwellenFormat";
 import { litVarianteAus, tagNummer, vo2maxVarianteAus } from "./sessionVarianten";
 import { istErsatzTitel } from "./ersatzTitel";
+import { ANTRITT_FORMEN, SPEZIFISCH_FORMEN, type FamilienDisziplin, type FamilienForm } from "./sportBausteine";
+import { eigenesProfil } from "./sportProfil";
 
-export type Disziplin = "lauf" | "rad";
-
-/** Eine Form einer Familie. `hart`: zaehlt als Qualitaetsreiz und harter Tag. */
-export type FamilienForm = { id: string; name: string; format: string; zweck: string; hart: boolean };
+// Die Formen selbst stehen in lib/sportBausteine.ts: sie gehoeren zum Sportprofil.
+export { ANTRITT_FORMEN, SCHWELLE_ZUSATZ, SPEZIFISCH_FORMEN, type FamilienForm } from "./sportBausteine";
+export type Disziplin = FamilienDisziplin;
 
 export const FAMILIEN = [
   { nr: 1, name: "Grundlage" },
@@ -53,74 +54,18 @@ export const FAMILIEN = [
 
 /** In welchen Disziplinen die Familien gelten. */
 export function familienDisziplinen(sport: Sport | string | null | undefined, radZuerst = false): Disziplin[] {
-  if (sport === "laufsport") return ["lauf"];
-  if (sport === "radsport" || sport === "mtb") return ["rad"];
-  if (sport === "triathlon") return radZuerst ? ["rad", "lauf"] : ["lauf", "rad"];
-  return [];
+  const d = eigenesProfil(sport)?.bausteine.familien ?? [];
+  return radZuerst ? [...d].sort((a, b) => Number(b === "rad") - Number(a === "rad")) : [...d];
 }
 
 // ── Familie 2: die Schwellenformen, die zur Rotation des Formats dazukommen ──
 
-/**
- * Laufen: Tempodauerlauf und Cruise-Intervalle (Daniels). Rad: Sweet Spot und Over-Unders. Gleich
- * aufgebaut wie die drei Formate in lib/schwellenFormat.ts, damit die Rotation sie nimmt wie diese.
- */
-export const SCHWELLE_ZUSATZ: Readonly<Record<Disziplin, readonly SchwellenFormat[]>> = {
-  lauf: [
-    {
-      name: "Tempodauerlauf",
-      struktur: "20-30 min am Stück",
-      band: "an der Schwelle (95-100 % LT2)",
-      pause: "keine",
-      zweck: "Tempohärte über eine zusammenhängende Strecke — der Reiz ist die Dauer an der Schwelle",
-    },
-    {
-      name: "Cruise-Intervalle",
-      struktur: "3-5×6-10 min",
-      band: "an der Schwelle (100 % LT2)",
-      pause: "1 min je 5 min Belastung",
-      zweck: "viel Zeit an der Schwelle mit kurzen Pausen — trainiert den Abbau von Laktat",
-    },
-  ],
-  rad: [
-    {
-      name: "Sweet Spot",
-      struktur: "2-3×15-20 min",
-      band: "knapp unter der Schwelle (88-94 % FTP)",
-      pause: "5 min",
-      zweck: "lange Arbeitszeit knapp unter der Schwelle bei gut verkraftbarer Ermüdung",
-    },
-    {
-      name: "Over-Unders",
-      struktur: "3-4 Blöcke à 3×(2 min 95 % / 1 min 105 %)",
-      band: "um die Schwelle (95 und 105 % FTP im Wechsel)",
-      pause: "4-5 min zwischen den Blöcken",
-      zweck: "Laktat abbauen, während die Belastung weiterläuft — für Rennen mit Tempowechseln",
-    },
-  ],
-};
-
 /** Die Schwellenformen einer Sportart, die zu den drei Formaten dazukommen (Triathlon: keine). */
 export function schwellenZusatz(sport: Sport | string | null | undefined): readonly SchwellenFormat[] {
-  if (sport === "laufsport") return SCHWELLE_ZUSATZ.lauf;
-  if (sport === "radsport" || sport === "mtb") return SCHWELLE_ZUSATZ.rad;
-  return [];
+  return eigenesProfil(sport)?.bausteine.schwelle ?? [];
 }
 
 // ── Familie 4: Antritt und Sprint ──────────────────────────────────────────
-
-export const ANTRITT_FORMEN: Readonly<Record<Disziplin, readonly FamilienForm[]>> = {
-  lauf: [
-    { id: "steigerung", name: "Steigerungsläufe", format: "6-8×20 s locker-schnell am Ende einer lockeren Einheit, volle Erholung dazwischen", zweck: "Antritt und Laufökonomie", hart: false },
-    { id: "huegelsprint", name: "Hügelsprints", format: "6-10×8-10 s steil bergauf, 2 min Gehpause", zweck: "Kraft im Antritt, schonend für die Sehnen", hart: false },
-    { id: "200m", name: "200-m-Wiederholungen", format: "6-8×200 m locker-schnell, 200 m Trabpause", zweck: "schnelle Schritte ohne Übersäuerung", hart: false },
-  ],
-  rad: [
-    { id: "sprint", name: "Sprints", format: "6-10×10-15 s maximal, 3-5 min locker dazwischen", zweck: "Spitzenleistung und Antritt", hart: false },
-    { id: "attacke", name: "Antritte aus dem Tempo", format: "6-8×15-20 s aus dem Tempo heraus, danach zurück ins Tempo", zweck: "auf eine Attacke reagieren können", hart: false },
-    { id: "anaerob", name: "Anaerobe Kapazität", format: "6-8×30-60 s hart, 4-5 min Pause", zweck: "Leistung über eine bis zwei Minuten (Antritte am Berg, Finale)", hart: true },
-  ],
-};
 
 /**
  * Die Formen, die als Zusatz am Ende einer lockeren Einheit rotieren — nur die kurzen: eine harte
@@ -130,21 +75,6 @@ export function antrittFormen(d: Disziplin, level: Level): FamilienForm[] {
   const kurz = ANTRITT_FORMEN[d].filter((f) => !f.hart);
   return level === "einsteiger" ? kurz.slice(0, 1) : kurz;
 }
-
-// ── Familie 5: Wettkampfspezifisch ─────────────────────────────────────────
-
-export const SPEZIFISCH_FORMEN: Readonly<Record<Disziplin, readonly FamilienForm[]>> = {
-  lauf: [
-    { id: "zieltempo", name: "Intervalle im Wettkampftempo", format: "z. B. 5-8×1 km im Zieltempo des Rennens, 1-2 min Trabpause", zweck: "das Tempo des Rennens einüben", hart: true },
-    { id: "progression", name: "Progressionslauf", format: "40-60 min, das letzte Drittel bis ans Wettkampftempo steigern", zweck: "schnell werden, wenn die Beine schon müde sind", hart: true },
-    { id: "lang-tempo", name: "Langer Lauf mit Blöcken im Wettkampftempo", format: "im letzten Drittel 2-3 Blöcke à 10-15 min im Zieltempo", zweck: "das Renntempo unter Vorermüdung halten", hart: true },
-  ],
-  rad: [
-    { id: "zeitfahr", name: "Zeitfahr-Tempo-Blöcke", format: "2-3×15-20 min im Renntempo, 5 min locker", zweck: "das Tempo des Rennens gleichmässig halten", hart: true },
-    { id: "rennsim", name: "Rennsimulation", format: "Grundlage mit 4-6 Attacken und einem Sprint im Finale", zweck: "der Ablauf eines Rennens", hart: true },
-    { id: "kriterium", name: "Kriterium-Simulation", format: "10-15 Antritte aus der Kurve à 20-30 s, dazwischen Tempo", zweck: "wiederholte Antritte unter Last", hart: true },
-  ],
-};
 
 // ── Rotation je Datum ─────────────────────────────────────────────────────
 

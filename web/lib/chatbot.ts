@@ -62,6 +62,7 @@ import {
 import { mitBeilagen } from "./chatMarker";
 import { neuErzeugen, notfassung } from "./ausgabeFilter";
 import { mitGeraeteHinweis, pruefeAussagen } from "./aussagenPruefung";
+import { merkeSchwellenZweifel } from "./schwellenZweifel";
 import { planWarumText } from "./planWarum";
 import { mitQuelle, tagesQuelle } from "./coachQuelle";
 import { ohneAussagen } from "./engines/aussagen";
@@ -1022,6 +1023,8 @@ ${ernaehrungOut.text}</jetzt>` },
   const quelle = tagesQuelle({ einheiten: activities.slice(0, 10), tage: healthDays.slice(0, 7) }, rawHistory);
   reply = mitQuelle(mitBeilagen(reply, beilagen), quelle);
   await addCoachMessage(userId, "assistant", reply);
+  // Nennt er eine gespeicherte Schwelle selbst falsch, gilt sie ab jetzt als ungeklaert (R-133).
+  await merkeSchwellenZweifel(userId, reply);
   turnLog.replyChars = reply.length;
   await recordCoachTurn(userId, turnLog);
   return reply;

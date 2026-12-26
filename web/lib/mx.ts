@@ -17,6 +17,7 @@
 import type { Level, RacePriority, Sport } from "./framework";
 import { istErsatzTitel } from "./ersatzTitel";
 import { sportFamilie } from "./sportFamilie";
+import { STARTWERTE } from "./startwerte";
 
 /**
  * 16.4 — MX: Sharpening statt Ausdauer-Taper.
@@ -410,7 +411,7 @@ export function istMxRennen(typOderTitel: string, detail?: string | null): boole
  * praktikable Startannahme, keine belegte Formel". Wir nehmen die Mitte und
  * schreiben den Vorbehalt an die Konstante, statt ihn zu verschweigen.
  */
-export const MX_RENNEN_AUFSCHLAG = 0.25;
+export const MX_RENNEN_AUFSCHLAG = STARTWERTE.sportProfil.mxRennaufschlag;
 
 /**
  * Die Selbsteinschaetzung, mit der eine MX-Einheit OHNE Angabe gerechnet wird
@@ -418,7 +419,7 @@ export const MX_RENNEN_AUFSCHLAG = 0.25;
  * lieber einen Tag zu viel Erholung eingeplant als eine Streckeneinheit, die wie
  * eine lockere Ausfahrt zaehlt. Startwert, mit den Daten der Athleten zu eichen.
  */
-export const MX_STANDARD_RPE = 8;
+export const MX_STANDARD_RPE = STARTWERTE.sportProfil.mxRpeOhneAngabe;
 
 /**
  * Welcher Anteil eines GEPLANTEN Fahrtags reine Fahrzeit ist, wenn die Planzeile

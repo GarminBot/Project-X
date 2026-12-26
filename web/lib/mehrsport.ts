@@ -33,6 +33,7 @@ import { hartBudget } from "./skeleton";
 import { reizFenster, QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { SPORTS, type Level, type Sport } from "./framework";
 import { istMxEinheit } from "./mx";
+import { SPORT_PROFILE, eigenesProfil } from "./sportProfil";
 
 /** Session-Typen, die als "harte Einheit" im Sinne von R-41 zaehlen. */
 const HART = QUALITAET_SESSION_TYPEN;
@@ -70,7 +71,7 @@ export type MehrsportBefund = {
  * alle ist, nur ohne die Ein-Disziplin-Schranke obendrauf.
  */
 export function fuehrendeDisziplinPflicht(sport: Sport): boolean {
-  return sport !== "triathlon";
+  return (eigenesProfil(sport)?.uebertragbarkeit.fuehrung ?? "hauptsport") !== "kontingent";
 }
 
 /**
@@ -80,7 +81,7 @@ export function fuehrendeDisziplinPflicht(sport: Sport): boolean {
  * falsch (Review 30.11.2026). Fuer alle anderen fuehrt die Hauptsportart (R-41, mehrsportRegeln).
  */
 export function limiterVerteilung(sport: Sport): boolean {
-  return sport === "triathlon" || sport === "hyrox";
+  return (eigenesProfil(sport)?.uebertragbarkeit.fuehrung ?? "hauptsport") !== "hauptsport";
 }
 
 /**
@@ -105,19 +106,15 @@ export function limiterVerteilung(sport: Sport): boolean {
  * werden, und die Disziplinen-Zeile im Planungs-Prompt nannte bei
  * "mx + radsport" nur "cycling" — als waere Rad seine einzige Disziplin.
  */
-const SPORT_ZU_DISZIPLIN: Record<string, string> = {
-  laufsport: "running",
-  radsport: "cycling",
-  mtb: "cycling",
-  mx: "mx",
-};
+const disziplinen = (sport: string) => eigenesProfil(sport)?.uebertragbarkeit.disziplinen ?? [];
 
 export function disziplinFuerSport(sport: string): string | null {
-  return SPORT_ZU_DISZIPLIN[sport] ?? null;
+  const d = disziplinen(sport);
+  return d.length === 1 ? d[0].kennung : null;
 }
 
 /** Die Disziplinen in den Worten des Prompts. */
-const DISZIPLIN_NAME: Record<string, string> = { running: "Laufen", cycling: "Rad", swimming: "Schwimmen", mx: "Motocross" };
+const DISZIPLIN_NAME: Record<string, string> = Object.fromEntries(Object.values(SPORT_PROFILE).flatMap((p) => p.uebertragbarkeit.disziplinen.map((d) => [d.kennung, d.name])));
 
 /**
  * Die Disziplinen, die der Athlet betreibt — soweit maschinell vergleichbar.
@@ -131,7 +128,7 @@ const DISZIPLIN_NAME: Record<string, string> = { running: "Laufen", cycling: "Ra
 // Kontext-Aufbau dieses Athleten: Chat, Morgennachricht, Post-Workout.
 // Gefunden vom Gleichheits-Test aus Phase 3, der den echten Kontext baut.
 export function disziplinenVon(sport: Sport, secondary: string[] | null | undefined): string[] {
-  if (sport === "triathlon") return ["running", "cycling", "swimming"];
+  if (disziplinen(sport).length > 1) return disziplinen(sport).map((d) => d.kennung);
   return [...new Set([sport, ...(secondary ?? [])].map(disziplinFuerSport).filter((d): d is string => d !== null))];
 }
 
@@ -145,7 +142,7 @@ export function disziplinenVon(sport: Sport, secondary: string[] | null | undefi
  * Abbildung; das Kontingent nicht.
  */
 export function istMehrsport(sport: Sport, secondary: string[] | null | undefined): boolean {
-  return sport === "triathlon" || (secondary?.length ?? 0) > 0;
+  return disziplinen(sport).length > 1 || (secondary?.length ?? 0) > 0;
 }
 
 /**
