@@ -54,6 +54,8 @@ import { frischesToken } from "./anbieterZugang";
 import { DEFAULT_SOURCE_PRIORITY, MANUAL_SOURCE, mitManuell } from "./sourcePriority";
 import { ortszeitAusStempel, todayIsoZurich, todayRangeZurich, zeitzoneOderZurich } from "./time";
 import { zeitpunktNachEinheit, type ZeitpunktNachEinheit } from "./nachEinheitZeitpunkt";
+import { hoehenText } from "./hoehenmeter";
+import { istPistentag, pistentagFakt } from "./pistentag";
 import { nachfrageErsetzbar, nachfrageErsetztHinweis, nachfrageGehoertZu } from "./einheitNachfrage";
 import { fetchStravaActivities, StravaLimitError } from "./strava";
 import { schreibeStravaBeschreibungen } from "./stravaBeschreibungAblauf";
@@ -862,6 +864,8 @@ type CoachableActivity = {
   calories?: number | null;
   /** Hoehenmeter (activities.elevation_gain_m) — quellen-agnostisch, wie calories. */
   elevationGainM?: number | null;
+  /** … und bergab: nach einem Tag auf der Piste zaehlt die Abfahrt (lib/pistentag.ts). */
+  elevationLossM?: number | null;
   /** Die aufgezeichnete Strecke — Begruendung fuers Ergaenzen im Merge unten. */
   route?: unknown;
   garminDetail?: GarminActivityDetail | null;
@@ -1114,6 +1118,7 @@ async function postWorkoutZusatz(p: {
     avgHr: number | null;
     rpe?: number | null;
     elevationGainM?: number | null;
+    elevationLossM?: number | null;
   };
   detail: GarminActivityDetail | null;
   state: AthleteState;
@@ -1132,10 +1137,11 @@ async function postWorkoutZusatz(p: {
   if (detail?.maxHr) kern.push(`Max-Puls ${detail.maxHr} bpm`);
   // Spalte vor Detail: bei einem reinen Strava-Konto gibt es kein Detail,
   // die Hoehenmeter stehen nur in der Spalte.
-  const hm = primary.elevationGainM ?? detail?.hoehenmeter ?? null;
-  if (hm != null && hm >= 100) kern.push(`${hm} Hm`);
+  const hoehe = hoehenText({ ...primary, garminDetail: detail }, 100);
+  if (hoehe) kern.push(hoehe);
   if (kern.length > 0) kern.push("das ist der Hauptteil deiner Nachricht");
   if (kern.length > 0) zusatz.push(`Kerndaten dieser Einheit: ${kern.join(", ")}.`);
+  if (istPistentag(primary)) zusatz.push(pistentagFakt(primary.durationMin, detail?.zonenMinuten));
 
   // ── HRV-Trend statt Rohwert (5.12) ────────────────────────────────────────
   //

@@ -5805,3 +5805,16 @@ Fynn: «es ist jetzt doppelt die beschreibung», mit Bild aus Garmin Connect. De
 - **Schon gesendete Trainings behalten den alten Text,** bis sie sich ändern oder jemand «Erneut pushen» tippt. Neu gesendet wird deswegen nichts.
 
 **Lehre:** Ändert sich die Quelle eines Textes, sagen die Daten von gestern nichts über die Texte von morgen. Vor dem Lesen nachsehen, wer den Text heute schreibt.
+
+## 26.12.2026 — Fünf falsche Nachrichten am ersten Tag von Phase 2
+
+Nach dem Livegang von Phase 2 alle Nachrichten des Tages in der Produktion gelesen (nur lesend). Fünf waren falsch, kein Test hatte sie gezeigt. Sie hängen weder an einer Migration noch an Phase 3 und gingen deshalb für sich live.
+
+- **Knopf mit erfundenen Körperdaten:** Der Coach schlug einem neuen Konto Jahrgang, Grösse und Gewicht als fertige Antwort vor, und im Messenger schickt ein Tipp das ab. Solche Vorschläge wirft der Code weg (`vorschlaegeAus`, lib/chatMarker.ts).
+- **Fahrtag-Frage, obwohl schon erzählt:** Die Pflege liest zuerst, ob der Athlet in den Tagen davor selbst über diesen Fahrtag geschrieben hat (`fahrtagBesprochen`).
+- **Entwarnung zum Ruhepuls** nach der Langzeit-Meldung: Der Satz im Kontext verbietet sie jetzt ausdrücklich. Gemessen an 4'516 Antworten sind Entwarnungen zu einem Körperwert selten, darum keine neue Prüfung.
+- **Lob für die Höhenmeter des Lifts:** Nach einem Skitag legte der Code sie als Hauptteil der Nachricht vor. Auf der Piste steht jetzt überall die Abfahrt (`lib/pistentag.ts`, `hoehenText`), dazu der Satz, was in der Dauer steckt.
+- **«Ich plane derweil ohne deinen Schlaf»** bei stummer Sync-App, obwohl die Uhr jeden Tag alles lieferte. Die Meldung nennt nur, was wirklich fehlt (`lieferungJeQuelle`), und die App mit Namen.
+- **Offen bei Fynn:** ob Pistenstunden zum Trainingsumfang zählen. Heute zählen sie voll, die Trainingsgrundlagen sagen dazu nichts.
+
+**Lehre:** Nach einem Livegang zuerst die echten Nachrichten lesen. Und was der Code dem Modell als Hauptteil vorlegt, das lobt es.

@@ -103,6 +103,8 @@ test("der Coach sieht den Wert erst, wenn die Nachricht draussen ist, und wieder
   assert.doesNotMatch(zeile, /HRV/, "nur, worauf er ihn angesprochen hat");
   assert.match(zeile, new RegExp(`am ${vor(9)} angesprochen und nach Krankheit, Schlaf und Essen gefragt: nicht von dir aus wiederholen`));
   assert.match(L.langzeitZeile({ am: HEUTE, ruhepuls: null, hrv: null, gemeldet: { am: vor(9), ruhepuls: { jetzt: 54, basis: 50 }, hrv: null } }), /Ruhepuls 54 .* gegen 50/, "ohne neue Werte die von damals");
+  // Er antwortet «schlechter Schlaf»: das kann der Grund sein, mehr weiss der Coach nicht (26.12.2026).
+  assert.match(zeile, /kann der Grund sein, sicher weisst du es nicht\. Also keine Entwarnung/);
 });
 
 // ── Gegen die lokale Datenbank ──────────────────────────────────────────────

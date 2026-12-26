@@ -125,7 +125,7 @@ import {
   type GateWirkung,
   type Zyklusphase,
 } from "./gating";
-import { hoehenmeterAuf, hoehenmeterLage, renderHoehenmeter } from "./hoehenmeter";
+import { hoehenmeterLage, hoehenText, renderHoehenmeter } from "./hoehenmeter";
 import { gelaendeFuerFuss, gelaendeLageFuer, gelaendeRelevant, renderDistanzSpitze, renderGelaende } from "./gelaendeRegeln";
 import { anforderungsRennen, renderStreckenanforderung, streckenAnforderung } from "./streckenAnforderung";
 import { CALENDAR_PROVIDERS, istVorlaeufigerSchlaf } from "./repo";
@@ -691,8 +691,8 @@ function aktivitaetsZeile(a: Activity, settings: PerformanceSettings | null | un
   // Ab 50 Hm — dieselbe Schwelle wie im Urteil der Uhr. Darunter ist es eine
   // flache Einheit, und die Zahl waere nur Rauschen in jeder Zeile. Ohne sie
   // sah der Coach bei "12 km, 7:40/km" nicht, dass es ein Berglauf war.
-  const hm = hoehenmeterAuf(a);
-  if (hm != null && hm >= 50) teile.push(`${hm} Hm`);
+  const hoehe = hoehenText(a);
+  if (hoehe) teile.push(hoehe);
   if (mitQuelle) teile.push(`Quelle: ${a.source}`);
   // Der Wochentag steht dabei (R-153): am 22.12.2026 schrieb der Coach "93 Min Longrun am Sonntag" und
   // meinte die Einheit vom Sonntag davor. Aus einem Datum allein muss das Modell den Tag ausrechnen.
@@ -842,7 +842,7 @@ export function zonenZeile(activities: Activity[], settings?: PerformanceSetting
   // Garmins eigenes Urteil zur neuesten Einheit mit Detail — auch dann, wenn
   // keine Zonen vorliegen (Trainingseffekt gibt es auch ohne Zonenverteilung).
   const mitDetail = activities.find((a) => hatAufzeichnung(a.garminDetail));
-  const urteil = mitDetail ? renderEinheitUrteil(mitDetail.garminDetail) : "";
+  const urteil = mitDetail ? renderEinheitUrteil(mitDetail.garminDetail, mitDetail) : "";
   const kurz = mitDetail ? werteKurz(mitDetail) : "";
   const werte = kurz
     ? `- Weitere Messwerte, Ø der ganzen Einheit (${mitDetail?.date}${mitDetail?.title ? `, ${mitDetail.title}` : ""}): ${kurz}${brauchtOhneSoll(mitDetail?.garminDetail) ? " — ausser der Frequenz ohne Soll, nur mit eigenen Einheiten vergleichbar" : ""}`

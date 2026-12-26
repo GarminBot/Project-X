@@ -7,8 +7,9 @@
 // (ladePlanSicht), nicht aus den Rohzeilen.
 
 import type { AthleteProfile } from "./repo";
-import { wurdeGesendet } from "./repo";
+import { getCoachMessages, wurdeGesendet } from "./repo";
 import { darfProaktiv } from "./budget";
+import { fahrtagBesprochen } from "./engines/fahrtagBesprochen";
 import { ladePlanSicht } from "./plan";
 import { FAHRTAG_FRAGE_KIND, FAHRTAG_FRAGE_TAGE_VORHER, fahrtagFrageText, fahrtagFuerFrage } from "./fahrtagPlanB";
 import { shiftIsoDate, zonenTeile, zurichDayKey } from "./time";
@@ -33,6 +34,10 @@ export async function pflegeFahrtagFrage(userId: string, profile: AthleteProfile
     if (minute < 8 * 60 || minute >= 20 * 60) return "Fahrtag-Rueckfrage wartet aufs Tagesfenster (8–20 Uhr)";
     const darf = await darfProaktiv(userId, FAHRTAG_FRAGE_KIND);
     if (!darf.erlaubt) return `Fahrtag-Rueckfrage ausgesetzt (${darf.nachricht ?? "nicht erlaubt"})`;
+    // Er hat selbst schon davon erzaehlt: dann fragt niemand mehr (R-141).
+    if (fahrtagBesprochen(await getCoachMessages(userId, FAHRTAG_FRAGE_TAGE_VORHER + 1, 80), fahrtag.date)) {
+      return `Fahrtag-Rueckfrage fuer ${fahrtag.date} entfaellt: schon besprochen`;
+    }
     // Dynamisch: athletenMeldung zieht telegram und chatbot nach (Importkreis).
     const { meldeAthleten } = await import("./athletenMeldung");
     const r = await meldeAthleten(userId, { kind: FAHRTAG_FRAGE_KIND, dedupKey: fahrtag.date, text: fahrtagFrageText(fahrtag) });

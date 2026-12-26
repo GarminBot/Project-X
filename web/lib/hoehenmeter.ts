@@ -20,6 +20,7 @@
 // doppelt in die Wochensumme.
 
 import type { Sport } from "./framework";
+import { istPistentag } from "./pistentag";
 import { classifySport } from "./trainingLoad";
 
 /** Wohin die Hoehenmeter einer Einheit zaehlen. */
@@ -86,6 +87,17 @@ export function hoehenmeterAuf(a: Pick<HmEinheit, "elevationGainM" | "garminDeta
  */
 export function hoehenmeterAb(a: Pick<HmEinheit, "elevationLossM" | "garminDetail">): number | null {
   return plausibleHm(a.elevationLossM ?? a.garminDetail?.hoehenmeterAb ?? null);
+}
+
+/**
+ * Die Hoehe einer Einheit in Worten: «450 Hm», nach einem Tag auf der Piste «4600 m Abfahrt» (dort macht
+ * der Lift den Aufstieg, lib/pistentag.ts). Unter `ab` Metern nichts.
+ */
+export function hoehenText(a: Pick<HmEinheit, "type" | "elevationGainM" | "elevationLossM" | "garminDetail"> & { title?: string | null }, ab = 50): string | null {
+  const piste = istPistentag(a);
+  const m = piste ? hoehenmeterAb(a) : hoehenmeterAuf(a);
+  if (m == null || m < ab) return null;
+  return piste ? `${m} m Abfahrt` : `${m} Hm`;
 }
 
 export type HmLage = {

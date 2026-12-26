@@ -55,8 +55,8 @@ const TAG = new RegExp(`\\b(heute|uebermorgen|morgen|(?:${WOCHENTAGE.join("|")})
 const ohneTageszeit = (t: string): string =>
   t.replace(/\b(heute|mittwoch|\w+tag) (?:am )?(?:morgen|frueh)\b/g, "$1").replace(/\b(?:am|jeden|guten) morgen\b|\bmorgens\b/g, "");
 
-/** Die Tage, die ein Satzteil nennt, ab heute gerechnet. */
-function tageIm(t: string, heute: string): string[] {
+/** Die Tage, die ein Satzteil nennt, ab heute gerechnet. `t` normalisiert (lib/engines/aussagen.ts). */
+export function tageIm(t: string, heute: string): string[] {
   const out = new Set<string>();
   for (const [wort] of ohneTageszeit(t).matchAll(TAG)) {
     if (wort === "heute") out.add(heute);

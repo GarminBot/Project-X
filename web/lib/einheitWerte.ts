@@ -22,6 +22,7 @@ import type { GarminActivityDetail, GarminKraftSatz, GarminRunde, GarminRundeMeh
 import { formatTempo } from "./analyticsShaping";
 import { frequenzName, frequenzText } from "./einheitDetail";
 import { hmBereich } from "./hoehenmeter";
+import { istPistentag } from "./pistentag";
 import { STARTWERTE } from "./startwerte";
 import { classifySport } from "./trainingLoad";
 import { wetterDerEinheit } from "./wetterPlausibel";
@@ -210,7 +211,7 @@ export function werteZeilen(a: WerteEinheit, { anfrage = false }: { anfrage?: bo
     ]),
     ...zeile("Kraftsätze", [saetzeText(d.kraftSaetze ?? []), pausen.length > 0 && `Pausen Ø ${dauerText(summe(pausen) / pausen.length)}`]),
     ...zeile("Höhe", [
-      auf != null && auf > 0 && `${Math.round(auf)} m bergauf`,
+      auf != null && auf > 0 && `${Math.round(auf)} m bergauf${istPistentag(a) ? " mit dem Lift" : ""}`,
       ab != null && ab > 0 && `${Math.round(ab)} m bergab`,
       d.hoeheMinM != null && d.hoeheMaxM != null && d.hoeheMaxM - d.hoeheMinM >= 10 && `zwischen ${d.hoeheMinM} und ${d.hoeheMaxM} m ü. M.`,
     ]),

@@ -1956,6 +1956,35 @@ export async function leseHealthHerkuenfte(
   return rows.filter((r): r is { origin: string; n: number } => Boolean(r.origin)).map((r) => ({ origin: r.origin, tage: r.n }));
 }
 
+/**
+ * Was jede Geraetequelle geliefert hat: Schlaf und Ruhepuls seit `werteAb`, Trainings seit `trainingsAb`.
+ * Fuer die Meldung zur stummen Sync-App (lib/quellenAusfall.ts). Ohne Handeingaben und ohne Strava.
+ */
+export async function lieferungJeQuelle(
+  userId: string,
+  ab: { werteAb: string; trainingsAb: string },
+): Promise<{ quelle: string; schlaf: boolean; ruhepuls: boolean; trainings: boolean }[]> {
+  const [werte, trainings] = await Promise.all([
+    db
+      .select({
+        quelle: healthMetrics.source,
+        schlaf: sql<boolean>`bool_or(${healthMetrics.sleepHours} is not null)`,
+        ruhepuls: sql<boolean>`bool_or(${healthMetrics.restingHr} is not null)`,
+      })
+      .from(healthMetrics)
+      .where(and(eq(healthMetrics.userId, userId), ne(healthMetrics.source, MANUAL_SOURCE), gte(healthMetrics.date, ab.werteAb)))
+      .groupBy(healthMetrics.source),
+    db
+      .selectDistinct({ quelle: activitiesTable.source })
+      .from(activitiesTable)
+      .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, ne(activitiesTable.source, MANUAL_SOURCE), gte(activitiesTable.date, ab.trainingsAb))),
+  ]);
+  return [...new Set([...werte, ...trainings].map((z) => z.quelle))].sort().map((quelle) => {
+    const w = werte.find((z) => z.quelle === quelle);
+    return { quelle, schlaf: w?.schlaf ?? false, ruhepuls: w?.ruhepuls ?? false, trainings: trainings.some((z) => z.quelle === quelle) };
+  });
+}
+
 export async function countHealthDaysFromSource(userId: string, source: string): Promise<number> {
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })

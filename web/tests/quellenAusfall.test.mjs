@@ -123,6 +123,23 @@ test("nach der Probezeit: ohne «ich plane derweil», solange der Sync laeuft; r
   }
 });
 
+// 26.12.2026: «Ich plane derweil ohne deine neuen Trainings, deinen Schlaf und deinen Ruhepuls» ging an einen
+// Athleten, dessen Uhr alles weiter lieferte. Und auf «Öffne die App einmal» oeffnete er Apple Health.
+test("stumme Sync-App: der Satz zum Plan nennt nur, was wirklich fehlt, und die App steht mit Namen da", () => {
+  const apple = quellenAusfall("apple_health", { syncApp: { letzterLauf: { at: iso(T0 - 3 * 24 * H) } } }, T0);
+  const text = (weiterhin, opts = {}) => ausfallText(apple, "https://x/verbindungen", { weiterhin, ...opts });
+  const alles = text({ trainings: true, schlaf: true, ruhepuls: true, von: ["Garmin"] });
+  assert.match(alles, /mehr geschickt\. Am Plan ändert das nichts: Trainings, Schlaf und Ruhepuls kommen weiter von Garmin\.\n/);
+  assert.doesNotMatch(alles, /plane derweil/);
+  assert.match(text({ trainings: true, schlaf: true, ruhepuls: true, von: ["Garmin", "Oura"] }), /kommen weiter von Garmin und Oura\./);
+  assert.match(text({ trainings: false, schlaf: true, ruhepuls: true, von: ["Oura"] }), /geschickt\. Ich plane derweil ohne deine neuen Trainings\.\n/);
+  assert.match(text({ trainings: true, schlaf: false, ruhepuls: false, von: ["Wahoo"] }), /Ich plane derweil ohne deinen Schlaf und deinen Ruhepuls\.\n/);
+  for (const nichts of [null, undefined, { trainings: false, schlaf: false, ruhepuls: false, von: [] }])
+    assert.match(text(nichts), /Ich plane derweil ohne deine neuen Trainings, deinen Schlaf und deinen Ruhepuls\.\n/);
+  assert.doesNotMatch(text({ trainings: true, schlaf: true, ruhepuls: true, von: ["Garmin"] }, { coachPlant: false }), /Plan ändert|plane/);
+  assert.match(alles, /Öffne die App Sniixx Sync einmal, nicht Apple Health/);
+});
+
 // ── Der Stempel, gegen die Datenbank ────────────────────────────────────────
 
 const { db } = await import("../db/index.ts");
@@ -213,6 +230,39 @@ test("Tick: eine seit gestern tote Garmin-Verbindung landet EINMAL im Chat — n
   } finally {
     await db.delete(users).where(eq(users.id, id));
   }
+});
+
+test("Tick: schweigt nur die Sync-App, sagt die Meldung, was die Uhr weiter liefert — Handeingaben und eine kaputte Uhr zaehlen nicht", async () => {
+  const { healthMetrics, activities } = await import("../db/schema.ts");
+  const jetzt = Date.now();
+  const tag = (n) => iso(jetzt - n * 24 * H).slice(0, 10);
+  const lauf = async ({ garminMeta = {}, werte = [], trainings = [] }) => {
+    const id = await konto();
+    try {
+      await db.insert(connections).values([
+        { userId: id, provider: "apple_health", externalId: `a-${id}`, meta: { syncApp: { letzterLauf: { at: iso(jetzt - 3 * 24 * H), samples: 5, app: "1.0 (7)" } } } },
+        { userId: id, provider: "garmin", externalId: `g-${id}`, meta: garminMeta },
+      ]);
+      if (werte.length) await db.insert(healthMetrics).values(werte.map((w) => ({ userId: id, ...w })));
+      if (trainings.length) await db.insert(activities).values(trainings.map((t) => ({ userId: id, title: "Lauf", type: "Lauf", distanceKm: 8, durationMin: 45, externalId: `t-${randomUUID()}`, ...t })));
+      const r = await pruefeQuellenAusfall({ userId: id, stunde: 10, einrichtungFertig: true, jetzt });
+      assert.deepEqual(r.map((x) => x.provider), ["apple_health"], JSON.stringify(r));
+      const [m] = await db.select().from(coachMessages).where(eq(coachMessages.userId, id));
+      return m.content;
+    } finally {
+      await db.delete(users).where(eq(users.id, id));
+    }
+  };
+  const uhr = { source: "Garmin", date: tag(1), sleepHours: 7.2, restingHr: 50 };
+  const gelaufen = { source: "Garmin", date: tag(12) };
+  const OHNE_ALLES = /plane derweil ohne deine neuen Trainings, deinen Schlaf und deinen Ruhepuls\./;
+
+  assert.match(await lauf({ werte: [uhr], trainings: [gelaufen] }), /Am Plan ändert das nichts: Trainings, Schlaf und Ruhepuls kommen weiter von Garmin\./);
+  // Der Tag des letzten Pakets zaehlt nicht: seither muss etwas gekommen sein.
+  assert.match(await lauf({ werte: [{ ...uhr, date: tag(3) }], trainings: [gelaufen] }), /plane derweil ohne deinen Schlaf und deinen Ruhepuls\./);
+  assert.match(await lauf({ werte: [uhr], trainings: [{ ...gelaufen, date: tag(40) }] }), /plane derweil ohne deine neuen Trainings\./);
+  assert.match(await lauf({ werte: [{ ...uhr, source: "Manuell" }, { ...uhr, source: "Apple Health", date: tag(2) }], trainings: [{ ...gelaufen, source: "Manuell" }, { ...gelaufen, source: "Strava" }] }), OHNE_ALLES);
+  assert.match(await lauf({ garminMeta: { fehlerSeit: iso(jetzt - 2 * H) }, werte: [uhr], trainings: [gelaufen] }), OHNE_ALLES);
 });
 
 test("Tick nach der Probezeit: die Meldung ohne «ich plane derweil», bei ruhendem Sync keine", async () => {
