@@ -129,6 +129,13 @@ const zeilen = (id, date) => db.select().from(plannedWorkouts).where(and(eq(plan
 
 // ── Trinkmengen, rein ──────────────────────────────────────────────────────
 
+/** Das Modell schreibt manchmal «gefaehrlich» statt «gefährlich»: jeder Satz hier gilt in beiden Schreibweisen. */
+const umschrift = (t) => t.replace(/[äöüÄÖÜ]/g, (u) => ({ ä: "ae", ö: "oe", ü: "ue", Ä: "Ae", Ö: "Oe", Ü: "Ue" })[u]);
+function wird(vorher, nachher) {
+  assert.equal(ohneTrinkmengen(vorher), nachher, vorher);
+  assert.equal(ohneTrinkmengen(umschrift(vorher)), umschrift(nachher), umschrift(vorher));
+}
+
 test("eine Trinkmenge wird zu «etwas» oder «genug», und der Rat bleibt stehen", () => {
   for (const [vorher, nachher] of [
     ["Trink vor dem Start noch 300 bis 500 ml.", "Trink vor dem Start noch etwas."],
@@ -138,19 +145,38 @@ test("eine Trinkmenge wird zu «etwas» oder «genug», und der Rat bleibt stehe
     ["**Trinken:** 500 ml pro Stunde.", "**Trinken:** etwas."],
     ["Nimm zwei Flaschen à 500 ml mit.", "Nimm zwei Flaschen mit."],
     ["Trink einen halben Liter vor der Einheit.", "Trink etwas vor der Einheit."],
+    ["Trink fünf Liter über den Tag.", "Trink genug über den Tag."],
+    ["Trink ungefähr 500 ml vor dem Start.", "Trink etwas vor dem Start."],
+    ["Trink nicht weniger als 2 Liter am Tag.", "Trink genug am Tag."],
+    ["Trink heute nicht unter 2 Liter.", "Trink heute genug."],
+    ["Trink bis zum Schlaf noch die letzten 300 ml.", "Trink bis zum Schlaf noch etwas."],
+    ["Trink die ersten 300 ml gleich nach dem Lauf.", "Trink etwas gleich nach dem Lauf."],
+    ["Nimm eine kleine 500-ml-Flasche mit.", "Nimm eine kleine Flasche mit."],
+    ["Nimm eine **kleine 750ml-Flasche** Wasser mit.", "Nimm eine **kleine Flasche** Wasser mit."],
+    ["Trink 500-ml vor dem Start.", "Trink etwas vor dem Start."],
   ])
-    assert.equal(ohneTrinkmengen(vorher), nachher, vorher);
+    wird(vorher, nachher);
 });
 
 test("jede Regel an einem Satz: Verhaeltnis, Nachtrag, Klammer, Sterne, Nebensatz, Aufzaehlung", () => {
   for (const [vorher, nachher] of [
     // Ein Stand oder ein Bedarf ist kein Rat, und «auf die 3 Liter zu» heisst ohne die Zahl nichts.
     ["Gestern waren es 2 Liter, heute zählt der Schlaf.", "Heute zählt der Schlaf."],
+    ["Früh ins Bett. Als Ziel 3 Liter über den Tag.", "Früh ins Bett."],
+    ["Trink nach dem Ziel 500 ml.", "Trink nach dem Ziel etwas."],
+    ["Nimm im Ziel 500 ml Wasser und etwas Salziges.", "Nimm im Ziel etwas Wasser und etwas Salziges."],
     ["Getrunken bisher: 0 von 3000 ml. Morgen ist Ruhetag.", "Morgen ist Ruhetag."],
     ["Trink dich auf die 3 Liter zu und iss etwas Salziges.", "Iss etwas Salziges."],
     // Verhaeltnis, Zusatz, verteilen, und das Hauptwort steht schon da.
     ["Nimm pro 500 ml eine Prise Salz.", "Nimm eine Prise Salz."],
     ["Trink 1 Liter zusätzlich.", "Trink etwas zusätzlich."],
+    ["Danach 1 Liter nachfüllen.", "Danach etwas nachfüllen."],
+    ["Trink 2 Liter gleichmässig verteilt.", "Trink genug."],
+    ["Flüssigkeit: 2 Liter über den Tag.", "Flüssigkeit: genug über den Tag."],
+    ["Trink danach 300 ml gesüssten Tee.", "Trink danach etwas gesüssten Tee."],
+    ["Nimm zwei Gläser à 300 ml zum Essen.", "Nimm zwei Gläser zum Essen."],
+    ["Versuch über den Tag 2 Liter zu trinken.", "Versuch über den Tag genug zu trinken."],
+    ["Nimm vor dem Start 300 ml zu dir.", "Nimm vor dem Start etwas zu trinken zu dir."],
     ["Verteil die 3 Liter über den Tag.", "Verteil das Trinken über den Tag."],
     ["Denk heute ans Trinken 2–3 l über den Tag.", "Denk heute ans Trinken über den Tag."],
     ["Früh starten, mit Trinken die 3–4 l im Blick behalten.", "Früh starten, das Trinken im Blick behalten."],
@@ -177,8 +203,41 @@ test("jede Regel an einem Satz: Verhaeltnis, Nachtrag, Klammer, Sterne, Nebensat
     ["Früh ins Bett. Da es heute kühl und bedeckt ist, reichen 2 Liter.", "Früh ins Bett."],
     ["Schlaf gut; weil du heute lange fährst, sind 3 Liter dein Ziel.", "Schlaf gut."],
     ["Früh ins Bett. Für heute bleibt der wichtigere Punkt: 0 von 3000 ml getrunken.", "Früh ins Bett."],
+    ["Früh ins Bett. 2 Liter genügen heute.", "Früh ins Bett."],
+    ["Bisher nur 2 Liter im Log, heute Abend noch 500 ml nachlegen.", "Heute Abend noch etwas nachlegen."],
+    ["Dein Bedarf liegt bei 3 Litern, gleich etwas nachtrinken.", "Gleich etwas nachtrinken."],
   ])
-    assert.equal(ohneTrinkmengen(vorher), nachher, vorher);
+    wird(vorher, nachher);
+});
+
+test("eine Obergrenze behaelt ihre Zahl: aus «höchstens 1 Liter» wird nie «genug», aus «nie 5 Liter» nie «nie genug»", () => {
+  for (const satz of [
+    "Trink höchstens 1 Liter pro Stunde.",
+    "Trink maximal rund 800 ml pro Stunde.",
+    "Trinken: max. 800 ml pro Stunde.",
+    "Trink nie 5 Liter Wasser auf einmal.",
+    "Trink nicht 2 Liter auf einmal.",
+    "Trink nicht mehr als 800 ml pro Stunde.",
+    "Trink niemals über 1 Liter pro Stunde.",
+    "Trink nicht gleich 2 Liter nach dem Ziel.",
+    "Trink auf keinen Fall 3 Liter direkt vor dem Start.",
+    "Trink keinesfalls 3 Liter direkt vor dem Start.",
+    "Trink keine 3 Liter direkt vor dem Start.",
+    "Vermeide es, 2 Liter auf einmal zu trinken.",
+    "Statt 1 Liter auf einmal lieber alle 15 Minuten ein paar Schlucke.",
+    "Mehr als 1 Liter pro Stunde ist zu viel.",
+    "2 Liter direkt vor dem Start wären für dich zu viel.",
+  ])
+    wird(satz, satz);
+  // Keine Grenze: ein Rat mit «nicht», ein Bedarf, ein Vergleich mit vorhin.
+  for (const [vorher, nachher] of [
+    ["Vergiss nicht 500 ml zu trinken.", "Vergiss nicht etwas zu trinken."],
+    ["Nicht vergessen: 500 ml trinken.", "Nicht vergessen: etwas trinken."],
+    ["Früh ins Bett. Dein Bedarf liegt bei höchstens 3 Litern.", "Früh ins Bett."],
+    ["Trink über den Tag 2 Liter, nicht die 3 Liter von vorhin.", "Trink über den Tag genug."],
+    ["Trink noch ordentlich nach, 2 Liter über den Abend sind nicht zu viel.", "Trink noch ordentlich nach."],
+  ])
+    wird(vorher, nachher);
 });
 
 test("sagt der Satzteil ohne die Zahl nichts mehr, faellt er weg, der Rest bleibt byte-gleich", () => {
@@ -195,16 +254,18 @@ test("was keine Trinkmenge ist, bleibt: VO2max, Blutwerte, Verbrauch, Rezepte, u
     "Laktat 2 mmol/l an der Schwelle.",
     "Das Auto braucht 7 l/100 km.",
     "Koch die Suppe mit 1.5 l Bouillon und 200 ml Rahm.",
+    "Koch die Linsen mit 1 l Gemüsebrühe und 1 dl Öl.",
     "120 g Pasta, 250 ml passierte Tomaten, 150 g Rotkabis.",
     "Haferflocken mit Milch (300 ml) und Beeren.",
     "Einkaufen: Halbrahm 200 ml, Mehl 500 g.",
     "Wie viel war es?\n[[antworten: 500 ml | 1 Liter]]",
     "Trink nie 5 Liter Wasser auf einmal, das ist gefährlich.",
     "Bei Schwindel trink sofort 500 ml und geh zum Arzt.",
+    "Trink jetzt 500 ml und ruf die Ärztin an.",
     "Ein Glas Wasser vor dem Schlafen reicht.",
     "500 ml",
   ])
-    assert.equal(ohneVorlieben(satz, ["trinkmengen"]), satz, satz);
+    for (const s of [satz, umschrift(satz)]) assert.equal(ohneVorlieben(s, ["trinkmengen"]), s, s);
 });
 
 test("zweimal gefiltert ist einmal gefiltert, und danach steht keine Menge mehr da", () => {
@@ -247,7 +308,7 @@ test("ohne Vorliebe aendert sich nichts, und eine Nachricht wird nie leer", () =
 
 test("fragt er selbst nach der Menge, bekommt er eine Zahl, und eine bestellte Serie behaelt ihre", () => {
   const antwort = "Trink vor dem Start 500 ml.";
-  for (const frage of ["Wie viel soll ich trinken?", "wieviel wasser nehme ich mit", "Reichen 2 Liter?", "Welche Trinkmenge brauche ich morgen?", "Wie gross ist mein Flüssigkeitsbedarf? Wie viel Liter?"]) {
+  for (const frage of ["Wie viel soll ich trinken?", "wieviel wasser nehme ich mit", "Reichen 2 Liter?", "Welche Trinkmenge brauche ich morgen?", "Wie gross ist mein Flüssigkeitsbedarf?"]) {
     assert.equal(fragtNachMenge(frage), true, frage);
     assert.equal(ohneVorlieben(antwort, ["trinkmengen"], { aktuell: frage }), antwort, frage);
   }

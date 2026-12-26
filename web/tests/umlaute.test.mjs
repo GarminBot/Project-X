@@ -103,6 +103,8 @@ test("im Satz: Satzzeichen, Zahlen, Zeilen und Bindestriche bleiben, ein zweiter
     ["Uebungen fuer die Hüfte, danach locker ueber Gelaende", "Übungen für die Hüfte, danach locker über Gelände"],
     ["Zuerst 10 Min Dauerlauf, Trittfrequenz frei, Fueling: neue Gels testen", "Zuerst 10 Min Dauerlauf, Trittfrequenz frei, Fueling: neue Gels testen"],
     ["Long Run Moeriken, gleichmaessig", "Long Run Moeriken, gleichmässig"],
+    ["3 Einschuebe à 20 s, Trizepsdruecken, Klimmzuege im Tuerrahmen", "3 Einschübe à 20 s, Trizepsdrücken, Klimmzüge im Türrahmen"],
+    ["Goenn dir danach eine Tasse Bruehe, Saft nur verduennt: Kraempfe sind nicht gefaehrlich", "Gönn dir danach eine Tasse Brühe, Saft nur verdünnt: Krämpfe sind nicht gefährlich"],
     ["", ""],
   ];
   for (const [alt, neu] of faelle) {

@@ -32,6 +32,7 @@ const GEBEUGT = `
   unterstützt gedämpft gelöst gewählt ausgewählt geprüft geübt ergänzt geändert verändert unverändert verzögert
   ermüdet vorermüdet übermüdet erschöpft überlastet überdehnt überstreckt übersäuert überzogen überschritten
   geschwächt gestärkt verstärkt gekräftigt aufgewärmt eingewärmt vorgewärmt abgekühlt zurückgelegt zurückgenommen
+  gefährlich ungefährlich verdünnt unverdünnt
 `;
 
 /** Alle anderen Woerter, jede Form einzeln. */
@@ -58,7 +59,7 @@ const WOERTER = `
   ausschütteln abschütteln verschärfen verschärfe verschärfst verzögern gewöhnen eingewöhnen trödeln erzählen kämpfen
   aufwärmen aufwärmens aufwärmst einwärmen einwärmens anwärmen abwärmen vorwärmen wärmen abkühlen abkühlens kühlen
   überziehen überlasten überspringen überqueren überholen übernehmen überschreiten überstrecken überdehnen übersäuern
-  übertreiben übertragen überwinden überfordern übergehen
+  übertreiben übertragen überwinden überfordern übergehen gönnen gönn gönne gönnt gönnst
   zurücklegen zurückkehren zurückgehen zurückkommen zurücknehmen zurückziehen zurückrollen zurücklaufen zurückfahren
   zurücktraben zurücksetzen zurückhalten zurückschalten
 
@@ -90,7 +91,8 @@ const WOERTER = `
   balanceübungen gleichgewichtsübungen mobilisationsübungen aktivierungsübungen ergänzungsübungen mobilitätsübung
   mobilitätsübungen stabilitätsübung stabilitätsübungen stabilisationsübung stabilisationsübungen stabiübungen
   liegestütz liegestütze liegestützen unterarmstütz unterarmstützen seitstütz seitstütze seitstützen handstütz
-  frontstütz stützposition bankdrücken schulterdrücken brustdrücken beindrücken überkopf überkopfdrücken schrägbank
+  frontstütz stützposition bankdrücken schulterdrücken brustdrücken beindrücken trizepsdrücken überkopf überkopfdrücken
+  schrägbank türrahmen einschübe einschüben
   sprünge sprüngen absprünge absprüngen niedersprünge niedersprüngen strecksprünge strecksprüngen hocksprünge
   hocksprüngen kastensprünge kastensprüngen einbeinsprünge wechselsprünge hürdensprünge seilsprünge tiefsprünge
   schwünge schwüngen beinschwünge armschwünge überzüge hürde hürden gerät geräte geräten rudergerät stösse stössen
@@ -122,7 +124,7 @@ const WOERTER = `
   änderungen veränderung ergänzung unterstützung dämpfung berührung abkühlung ausführung bewegungsausführung
   überlastung überlastungen überlastungs überlastungsproblem überlastungsprobleme überlastungsproblemen
   überlastungsbeschwerden überlastungssignale überlastungsverletzung überlastungsverletzungen übersäuerung
-  verhältnis verträglichkeit härte stärke kälte wärme flüssigkeit flüssigkeits getränk getränke frühstück
+  verhältnis verträglichkeit härte stärke kälte wärme flüssigkeit flüssigkeits getränk getränke frühstück brühe gemüsebrühe krämpfe krämpfen
   ernährung nüchternlauf nüchterneinheit wettkämpfe wettkämpfen
 `;
 

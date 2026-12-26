@@ -17,6 +17,10 @@ import type { TextVorliebe } from "@/db/schema";
 import { saetzeMitStelle } from "./engines/aussagen";
 import { klar } from "./engines/fragen";
 import { satzOhne } from "./engines/hinweise";
+import { falte } from "./falte";
+
+/** Ein Muster, dessen Woerter in beiden Schreibweisen gelten: das Modell schreibt manchmal «gefaehrlich». Buchstabenklassen bleiben. */
+const re = (muster: string, flags = "iu"): RegExp => new RegExp(muster.replace(/(?<!\[[^\]]*)[äöü]/g, (u) => `(?:${u}|${falte(u)})`), flags);
 
 // ── TRINKMENGEN ─────────────────────────────────────────────────────────────
 
@@ -29,29 +33,41 @@ const NAEHE = String.raw`(?:(?:zu|gut|rund|etwa|knapp|ca\.?)\s+)?`;
 const MENGE =
   String.raw`(?<![\wäöüß.,:/])(?:(?:0|null)\s+von\s+${NAEHE})?` +
   String.raw`(?:${ZAHL}(?:\s?${MASS})?(?:\s?(?:[-–—]|bis|oder)\s?${NAEHE}${ZAHL})?|${WORTZAHL}(?:(?:,|\s+(?:bis|oder))\s+${WORTZAHL})?)` +
-  String.raw`\s?${MASS}(?:\s?(?:\/|pro)\s?(?:h|std\.?|stunde)(?![a-zäöüß]))?`;
+  String.raw`[\s-]?${MASS}(?:\s?(?:\/|pro)\s?(?:h|std\.?|stunde)(?![a-zäöüß]))?`;
 /** Was zur Menge gehoert und ohne sie nichts heisst: «die restlichen», «rund», «Richtung», «~». */
-const DAVOR = String.raw`(?<![a-zäöüß])(?:(?:die|den|deine[nr]?|gute[nr]?|gut|rund|etwa|circa|ca\.?|ungefähr|knapp|um\s+die|bis\s+zu|bis|richtung|auf|mindestens|höchstens|maximal|restlichen|weiteren?|jeweils|je|so|à)\s+|[~≈]\s?)+`;
-/** Zutaten im Rezept, vor oder nach der Menge: «Milch (300 ml)», «200 ml Halbrahm», «1 l Suppe». */
-const ZUTAT = String.raw`[a-zäöü-]*(?:milch|rahm|sahne|passata|tomaten|suppe|bouillon|brühe|fond|sauce|joghurt|kefir|essig|(?:rot|weiss)wein|(?<![a-zäöü])öl|(?:oliven|raps)öl|saft|(?:hafer|soja|mandel|reis|skyr)-?drink)(?:n|s)?(?![a-zäöü])`;
+const DAVOR = String.raw`(?<![a-zäöüß])(?:(?:die|den|deine[nr]?|gute[nr]?|gut|rund|etwa|circa|ca\.?|ungefähr|knapp|um\s+die|bis\s+zu|bis|richtung|auf|mindestens|nicht\s+(?:weniger\s+als|unter)|höchstens|maximal|restlichen|letzten|ersten|weiteren?|jeweils|je|so|à)\s+|[~≈]\s?)+`;
+/** Zutaten im Rezept, vor oder nach der Menge: «Milch (300 ml)», «200 ml Halbrahm», «1 l Suppe». «Gleichmaessig» ist kein Essig. */
+const ZUTAT = String.raw`[a-zäöü-]*(?:milch|rahm|sahne|passata|tomaten|suppe|bouillon|brühe|fond|sauce|joghurt|kefir|(?<!a)essig|(?:rot|weiss)wein|(?<![a-zäöü])öl|(?:oliven|raps)öl|saft|(?:hafer|soja|mandel|reis|skyr)-?drink)(?:n|s)?(?![a-zäöü])`;
 
-const RE_MENGE = new RegExp(MENGE, "giu");
-const RE_ZUTAT_DANACH = new RegExp(String.raw`^\s+(?:[a-zäöü]+e[rns]?\s+)?${ZUTAT}`, "iu");
-const RE_ZUTAT_DAVOR = new RegExp(String.raw`(?<![a-zäöü])${ZUTAT}\s*\(?\s*(?:ca\.?\s*)?$`, "iu");
+const RE_MENGE = re(MENGE, "giu");
+const RE_ZUTAT_DANACH = re(String.raw`^\s+(?:[a-zäöü]+e[rns]?\s+)?${ZUTAT}`);
+const RE_ZUTAT_DAVOR = re(String.raw`(?<![a-zäöü])${ZUTAT}\s*\(?\s*(?:ca\.?\s*)?$`);
 const TRINKEN = /(?<![a-zäöü])(?:nach)?tr(?:i|u|a)nk(?:e|en|st|t)?(?![a-zäöü])|getrunken/iu;
-/** Die Menge ist hier ein Stand oder ein Bedarf und kein Rat: «dein Bedarf liegt bei», «reichen», «zeigt». */
-const STAND = /(?<![a-zäöü])(?:zeigt|zählt|steh(?:st|t|en)|lieg(?:st|t|en)|sind|ist|war(?:en)?|hast|hat|brauch(?:st|t)|reich(?:t|en)|genügt|genügen|komm(?:st|t|en)|gehör(?:t|en)|\S*bedarf|\S*verlust|ziel|fehlen|offen)(?![a-zäöü])/iu;
-const FLUESSIG = String.raw`(?:wasser|fl(?:ü|ue)ssigkeit|tee|elektrolyt\S*|sport(?:getränk|drink)|davon)(?![a-zäöü])`;
+/** Die Menge ist hier ein Stand oder ein Bedarf und kein Rat: «dein Bedarf liegt bei», «reichen», «zeigt». «Nach dem Ziel» ist die Ziellinie. */
+const STAND = re(
+  String.raw`(?<![a-zäöü])(?:zeigt|zählt|steh(?:st|t|en)|lieg(?:st|t|en)|sind|ist|war(?:en)?|hast|hat|brauch(?:st|t)|reich(?:t|en)|genügt|genügen|komm(?:st|t|en)|gehör(?:t|en)|\S*bedarf|\S*verlust|(?<!(?:nach|vor|hinter|im|am|ins|zum)\s+(?:dem\s+)?)ziel|fehlen|offen|im\s+log)(?![a-zäöü])`,
+);
+const FLUESSIG = String.raw`(?:wasser|flüssigkeit|tee|elektrolyt\S*|sport(?:getränk|drink)|davon)(?![a-zäöü])`;
 /** Ein Eigenschaftswort vor der Sache: «400 ml verdünnte Reste», «500 ml kaltes Wasser». */
 const EIGENSCHAFT = String.raw`(?:(?:kalt|kühl|lauwarm|warm|heiss|still|klar|frisch|gesalzen|(?:un)?gesüsst|verdünnt|püriert|passiert|gekocht)e[nrsm]?\s+)?`;
-const RE_FLUESSIG_DANACH = new RegExp(String.raw`^\s+${EIGENSCHAFT}${FLUESSIG}`, "iu");
-const RE_SACHE_DANACH = new RegExp(String.raw`^\s+${EIGENSCHAFT}\p{Lu}`, "u");
+const RE_FLUESSIG_DANACH = re(String.raw`^\s+${EIGENSCHAFT}${FLUESSIG}`);
+const RE_SACHE_DANACH = re(String.raw`^\s+${EIGENSCHAFT}\p{Lu}`, "u");
 /** Was er getrunken hat, und die Menge ist die Groesse davon: «ein Espresso, 30 ml», «1 Dose 330 ml …». */
-const PORTION = /(?<![a-zäöü])(?:gl(?:as|äser)|flaschen?|dosen?|büchsen?|becher|tassen?|bidons?|espresso|kaffee|cappuccino|latte|shake|bier|cola|smoothie|mate)(?![a-zäöü])[^;:.()]{0,40}$/iu;
+const PORTION = re(
+  String.raw`(?<![a-zäöü])(?:gl(?:as|äser)|flaschen?|dosen?|büchsen?|becher|tassen?|bidons?|espresso|kaffee|cappuccino|latte|shake|bier|cola|smoothie|mate)(?![a-zäöü])[^;:.()]{0,40}$`,
+);
 /** «gern Richtung obere Grenze»: ohne die Spanne davor sagt das nichts. */
 const RAND = /(?<![a-zäöü])(?:(?:ober|unter)e[nrs]?\s+(?:ende|grenze|rand)|spanne)(?![a-zäöü])/iu;
 /** Hier zaehlt die Zahl: zu viel Wasser auf einmal ist gefaehrlich, und bei Schwindel ist es keine Floskel. */
-const WARNUNG = /hyponatri|gefährlich|(?<![a-zäöü])(?:arzt|ärzt\w*|notfall|notruf|hitzschlag|schwindel\w*|erbrech\w*|ohnm\w*|durchfall)/iu;
+const WARNUNG = re(String.raw`hyponatri|gefährlich|(?<![a-zäöü])(?:arzt|ärzt\w*|notfall|notruf|hitzschlag|schwindel\w*|erbrech\w*|ohnm\w*|durchfall)`);
+/**
+ * Auch eine Obergrenze ist eine Warnung: ohne die Zahl wuerde aus «höchstens 1 Liter pro Stunde» ein «genug» und
+ * aus «nie 5 Liter auf einmal» ein «nie genug». «Vergiss nicht 500 ml» und «nicht die 3 Liter von vorhin» sind keine.
+ */
+const GRENZE_DAVOR = re(
+  String.raw`(?<![a-zäöü])(?:(?:nie(?:mals)?|(?<!vergiss\s)nicht|keinesfalls|auf\s+keinen\s+fall|vermeide?(?:\s+es)?,?)(?:\s+(?:mehr\s+als|über|gleich))?|keine[nrsm]?|(?:an)?statt|höchstens|maximal|max\.?)\s+${NAEHE}$`,
+);
+const RE_ZU_VIEL = re(String.raw`${MENGE}(?:\s+[a-zäöü]+){0,5}\s+(?:ist|sind|wären?|wird|werden)\s+(?:(?!nicht|nie)[a-zäöü]+\s+){0,2}zu\s+viel(?![a-zäöü])`);
 
 type Stelle = { von: number; bis: number; text: string };
 const mengenIn = (text: string): Stelle[] =>
@@ -62,11 +78,11 @@ const mengenIn = (text: string): Stelle[] =>
 /** Nennt dieser Text eine Trinkmenge in ml, dl oder Litern? */
 export const nenntTrinkmenge = (text: string): boolean => mengenIn(text).length > 0;
 
-const WORT_ML: readonly [RegExp, number][] = [[/halb/i, 500], [/anderthalb|eineinhalb/i, 1500], [/drei|vier|fünf/i, 3000], [/zwei/i, 2000], [/ein/i, 1000]];
+const WORT_ML: readonly [RegExp, number][] = [[/halb/i, 500], [/anderthalb|eineinhalb/i, 1500], [re("drei|vier|fünf"), 3000], [/zwei/i, 2000], [/ein/i, 1000]];
 /** Die obere Grenze in ml: ein Liter und mehr ist «genug», alles darunter «etwas». */
 function viel(menge: string): boolean {
   const zahlen = [...menge.matchAll(/\d[\d'’.,]*/g)].map((m) => Number(m[0].replace(/['’]/g, "").replace(/,/g, ".").replace(/\.$/, "")));
-  const mal = /\d\s?ml|milliliter/i.test(menge) ? 1 : /\d\s?cl|zentiliter/i.test(menge) ? 10 : /\d\s?dl|deziliter/i.test(menge) ? 100 : 1000;
+  const mal = /\d[\s-]?ml|milliliter/i.test(menge) ? 1 : /\d[\s-]?cl|zentiliter/i.test(menge) ? 10 : /\d[\s-]?dl|deziliter/i.test(menge) ? 100 : 1000;
   const ml = zahlen.length > 0 ? Math.max(...zahlen) * mal : (WORT_ML.find(([r]) => r.test(menge))?.[1] ?? 0);
   return ml >= 1000;
 }
@@ -82,7 +98,25 @@ function teilUm(satz: string, s: Stelle): { vor: string; nach: string; trenner: 
   return { vor: satz.slice(ab, s.von), nach: ende < 0 ? rest : rest.slice(0, ende), trenner };
 }
 
-const RE_DAVOR = new RegExp(`(?:pro\\s+|${DAVOR})$`, "iu");
+const RE_DAVOR = re(String.raw`(?:pro\s+|${DAVOR})$`);
+const istGrenze = (satz: string): boolean =>
+  RE_ZU_VIEL.test(satz) ||
+  mengenIn(satz).some((s) => {
+    const { vor, nach } = teilUm(satz, s);
+    return GRENZE_DAVOR.test(satz.slice(0, s.von)) && !STAND.test(`${vor} ${nach}`);
+  });
+
+const VERNEINT = /(?<![a-zäöü])(?:nie(?:mals)?|(?<!vergiss\s)nicht|keine[nrsm]?|(?:an)?statt)\s+$/iu;
+/** «Die Spanne von 100–350 ml», «zu den nächsten 1–2 Litern»: ohne die Zahl kein Satz. */
+const RE_HAENGT_AN_DER_ZAHL = re(String.raw`(?<![a-zäöü])(?:von|vom|zu|zum|bei|aus)\s+(?:den\s+|dem\s+)?(?:(?:nächsten|ersten|letzten|rund|gut|etwa)\s+)*$`);
+const RE_NACHTRAG = re(String.raw`^\s+(?:zusätzlich|extra|mehr|dazu|nach|weiter|nachlegen|nachfüllen|nachtrinken)(?![a-zäöü])`);
+const RE_TRINKEN_STEHT_DA = re(String.raw`(?:trinken|flüssigkeit)\W*$`);
+const RE_GIB_DIR = re(String.raw`(?<![a-zäöü])(?:gönn|nimm|gib|hol|schieb|pack|gieß|giess)(?:e|st)?(?![a-zäöü])`);
+const RE_VERTEILT = re(String.raw`^\s+(?:gleichmässig\s+)?verteilt(?!\s+(?:über|auf)\s)`);
+/** «Eine 500-ml-Flasche»: die Groesse der Flasche geht mit ihrem Bindestrich. */
+const RE_VOR_BINDESTRICH = re(String.raw`${MENGE}-(?=\p{L})`, "giu");
+/** «**250–650 ml**»: die Sterne gelten der Zahl und gehen mit ihr. */
+const RE_IN_STERNEN = re(String.raw`\*\*((?:${DAVOR})?${MENGE})\*\*`, "giu");
 
 /** Was statt der Menge dasteht. `null`: ohne die Zahl sagt der Satzteil nichts mehr. */
 function ersatz(satz: string, s: Stelle): string | null {
@@ -91,12 +125,14 @@ function ersatz(satz: string, s: Stelle): string | null {
   const { vor, nach, trenner } = teilUm(satz, s);
   const teil = `${vor} ${nach}`;
   if (/^(?:0|null)(?![\d.,])/i.test(s.text) || STAND.test(teil)) return null;
-  // «die Spanne von 100–350 ml», «zu den nächsten 1–2 Litern», «auf die 3 Liter zu»: ohne Zahl kein Satz.
-  if (/^\s+zu(?![a-zäöü])/iu.test(nach) || /(?<![a-zäöü])(?:von|vom|zu|zum|bei|aus)\s+(?:den\s+|dem\s+)?(?:(?:nächsten|ersten|letzten|rund|gut|etwa)\s+)*$/iu.test(vor.replace(RE_DAVOR, ""))) return null;
+  // «Nicht die 3 Liter von vorhin»: verneint wird nie «genug» daraus.
+  if (VERNEINT.test(vor.replace(RE_DAVOR, ""))) return null;
+  // «Auf die 3 Liter zu» sagt ohne die Zahl auch nichts, «500 ml zu trinken» schon.
+  if (/^\s+zu(?![a-zäöü]|\s+(?:dir|trinken))/iu.test(nach) || RE_HAENGT_AN_DER_ZAHL.test(vor.replace(RE_DAVOR, ""))) return null;
   // «1 Prise Salz auf 500 ml Wasser», «pro 500 ml ein Viertel Teelöffel Salz»: ein Verhaeltnis.
   if (/(?<![a-zäöü])(?:pro|je)\s+$/iu.test(vor)) return "";
   if (RE_FLUESSIG_DANACH.test(nach)) return /(?<![a-zäöü])auf\s+$/iu.test(vor) ? `auf ${wort}` : wort;
-  if (/^\s+(?:zusätzlich|extra|mehr|dazu|nach|weiter|nachlegen|nachfüllen|nachtrinken)(?![a-zäöü])/iu.test(nach)) return "etwas";
+  if (RE_NACHTRAG.test(nach)) return "etwas";
   if (/(?<![a-zäöü])verteil(?:e|en|st)?(?![a-zäöü])/iu.test(teil)) return "das Trinken";
   // «Denk ans Trinken, die 3–4 l über den Tag»: das Hauptwort steht schon da.
   if (/\S.*\sTrinken\s*$/u.test(vor.replace(RE_DAVOR, ""))) return "";
@@ -104,18 +140,18 @@ function ersatz(satz: string, s: Stelle): string | null {
   // «250 ml Shake», «zwei Flaschen à 500 ml»: die Groesse einer Portion, kein Rat.
   if (RE_SACHE_DANACH.test(nach) || PORTION.test(satz.slice(0, s.von).replace(RE_DAVOR, ""))) return "";
   // «Viel trinken, bis zu 3 Liter über den Tag», «Trinken: heute und morgen je 2–3 l».
-  if (/(?:trinken|flüssigkeit)\W*$/iu.test(satz.slice(0, s.von - vor.length))) return trenner === "," ? "" : wort;
+  if (RE_TRINKEN_STEHT_DA.test(satz.slice(0, s.von - vor.length))) return trenner === "," ? "" : wort;
   if (/^\W*trinken[^:]{0,20}:/iu.test(satz)) return wort;
-  return /(?<![a-zäöü])(?:gönn|nimm|gib|hol|schieb|pack|gieß|giess)(?:e|st)?(?![a-zäöü])/iu.test(vor) ? `${wort} zu trinken` : `${wort} trinken`;
+  return RE_GIB_DIR.test(vor) ? `${wort} zu trinken` : `${wort} trinken`;
 }
 
 /** «mit Trinken die 3–4 l im Blick behalten» → «das Trinken im Blick behalten». */
-const RE_BEIM_TRINKEN = new RegExp(String.raw`(?<![a-zäöü])(?:mit|beim|bei)(?:\s+dem)?\s+Trinken\s+(?:${DAVOR})?${MENGE}`, "giu");
+const RE_BEIM_TRINKEN = re(String.raw`(?<![a-zäöü])(?:mit|beim|bei)(?:\s+dem)?\s+Trinken\s+(?:${DAVOR})?${MENGE}`, "giu");
 
 /** Dieser Teil sagt auch ohne die Menge davor etwas: «730 kcal sind zu wenig», «vor der Einheit etwas trinken», «trink genug». */
 const HAENGT_DARAN = /^\W*(?:(?:und|aber|also) )?(?:das|dies\w*|es|sie|er|dann|damit|davon|dafuer|mehr|weniger|sonst|nicht|weil|denn|so|da|die heute)\b|\b(?:aehnlich|genauso|davon)\b|\b(?:punkt|hinweis|tipp|thema|sache)\W*$/;
 const SAGT_ETWAS = /\b(?:\w*trink\w*|iss|isst|essen|nimm|verlier\w*|brauch\w*|sind|ist|hast|hat|war|waren|bleib\w*|geht|kommt|mach\w*|zaehl\w*|steh\w*|lieg\w*|gehoer\w*|reicht|\w*portion|\w*mahlzeit|prise)\b/;
-const RAT_ZU_TRINKEN = /\btrinke? (?:etwas|genug)\b|\b(?:etwas|genug) trinken\b/;
+const RAT_ZU_TRINKEN = /\btrinke? (?:etwas|genug)\b|\b(?:etwas|genug) (?:nach)?trinken\b|\betwas nachlegen\b/;
 const stehtFuerSich = (teil: string): boolean => {
   const n = klar(teil);
   return !HAENGT_DARAN.test(n) && (RAT_ZU_TRINKEN.test(n) || (n.split(" ").length >= 4 && SAGT_ETWAS.test(n)));
@@ -126,9 +162,7 @@ const NUR_NEBENSATZ = /(?:^|([:;–—])\s+)\W*(?:da|weil|wenn|falls|sobald|sola
 const gross = (s: string): string => s.replace(/^([\s\-•*_«"„(]*)([a-zäöü])/, (_, v: string, b: string) => v + b.toUpperCase());
 
 function satzOhneTrinkmenge(roh: string): string {
-  // «**250–650 ml**»: die Sterne gelten der Zahl und gehen mit ihr.
-  let satz = roh.replace(new RegExp(String.raw`\*\*((?:${DAVOR})?${MENGE})\*\*`, "giu"), "$1");
-  satz = satz.replace(RE_BEIM_TRINKEN, "das Trinken");
+  let satz = roh.replace(RE_VOR_BINDESTRICH, "").replace(RE_IN_STERNEN, "$1").replace(RE_BEIM_TRINKEN, "das Trinken");
   // In der Klammer faellt nur das Stueck mit der Menge weg, ausser es ist selbst ein Rat («ca. 500 ml trinken»).
   satz = satz.replace(/\s?\(([^()]*)\)/g, (ganz, innen: string) => {
     if (!nenntTrinkmenge(innen)) return ganz;
@@ -141,7 +175,7 @@ function satzOhneTrinkmenge(roh: string): string {
     const neu = ersatz(satz, s)!;
     const stern = satz.slice(0, s.von).endsWith("**") ? "**" : "";
     const vor = satz.slice(0, s.von - stern.length).replace(RE_DAVOR, "");
-    const nach = satz.slice(s.bis).replace(/^\s+(?:gleichmässig\s+)?verteilt(?!\s+(?:über|auf)\s)/iu, "");
+    const nach = satz.slice(s.bis).replace(RE_VERTEILT, "");
     const allein = /^(\W*)trinken\s+((?:heute|jetzt)\s+)?$/iu.exec(vor);
     if (neu === "") satz = vor.trim() ? vor.replace(/,\s*$/, "") + stern + nach : vor + stern + nach.trimStart();
     else satz = (allein ? `${allein[1]}${allein[2] ?? ""}${neu} trinken` : vor + stern + neu) + nach.replace(/^\s+(?=mit\s)/iu, ", ");
@@ -157,14 +191,14 @@ function satzOhneTrinkmenge(roh: string): string {
   return /[a-zäöü]{2}/i.test(satz) ? gross(satz) : "";
 }
 
-/** Der Text ohne Trinkmengen: Satz fuer Satz, alles andere byte-gleich. */
+/** Der Text ohne Trinkmengen: Satz fuer Satz, alles andere byte-gleich. Warnhinweis und Obergrenze behalten ihre Zahl. */
 export function ohneTrinkmengen(text: string): string {
-  return jeSatz(text, (satz) => (nenntTrinkmenge(satz) && !WARNUNG.test(satz) ? satzOhneTrinkmenge(satz) : satz));
+  return jeSatz(text, (satz) => (nenntTrinkmenge(satz) && !WARNUNG.test(satz) && !istGrenze(satz) ? satzOhneTrinkmenge(satz) : satz));
 }
 
-const RE_PORTION = new RegExp(String.raw`(?:${DAVOR})?(${MENGE})(?=\s+${EIGENSCHAFT}${FLUESSIG})`, "giu");
-const RE_PORTION_ANFANG = new RegExp(String.raw`^\s*(?:${DAVOR})?${MENGE}(?=\s*(?:[,.;(]|$))`, "iu");
-const RE_GETRAENK = new RegExp(String.raw`(?<![a-zäöü])(?:trinken|${FLUESSIG})`, "iu");
+const RE_PORTION = re(String.raw`(?:${DAVOR})?(${MENGE})(?=\s+${EIGENSCHAFT}${FLUESSIG})`, "giu");
+const RE_PORTION_ANFANG = re(String.raw`^\s*(?:${DAVOR})?${MENGE}(?=\s*(?:[,.;(]|$))`);
+const RE_GETRAENK = re(String.raw`(?<![a-zäöü])(?:trinken|${FLUESSIG})`);
 /** Eine Portion im Essplan: da ist die Menge meist Essen («250 ml Milch»), nur Wasser und Sportgetraenk verlieren sie. */
 export function portionOhneTrinkmenge(portion: string, gericht: string): string {
   const aus = portion.replace(RE_PORTION, (_, menge: string) => (viel(menge) ? "genug" : "etwas"));
@@ -232,12 +266,11 @@ export function vorliebenZeile(vorlieben: readonly TextVorliebe[] | null | undef
   return teile.length > 0 ? `Was er in deinen Texten nicht lesen will (seine Einstellung auf /coach): ${teile.join("; ")}.` : "";
 }
 
-const flach = (t: string): string => t.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
 
 /** Fragt er selbst nach einer Menge, bekommt er eine Zahl: «wie viel soll ich trinken?», «reichen 2 Liter?». */
 export function fragtNachMenge(nachricht: string | undefined): boolean {
   if (!nachricht || erkenneVorlieben(nachricht).includes("trinkmengen")) return false;
-  const f = flach(nachricht);
+  const f = falte(nachricht);
   if (nenntTrinkmenge(nachricht) && f.includes("?")) return true;
   return /\b(?:wie ?viele?|welche menge|trinkmenge\w*|fluessigkeitsbedarf)\b/.test(f) && /\b(?:ge|nach)?tr[iu]nk\w*|\b(?:wasser|fluessigkeit\w*|liter|ml|milliliter|elektrolyt\w*|iso\w*)\b/.test(f);
 }
@@ -298,6 +331,6 @@ const KEIN_WUNSCH = /^welche|(?<!\bab )\b(?:heute|diesmal|ausnahmsweise|dieses m
 
 /** Welche Vorliebe verlangt dieser Satz dauerhaft? «Bitte keine Milliliter mehr», «lass die Emojis weg». Rein. */
 export function erkenneVorlieben(text: string): TextVorliebe[] {
-  const saetze = flach(text).split(/[.!?;\n]+/).map((satz) => satz.replace(/[^a-z0-9-]+/g, " ").trim());
+  const saetze = falte(text).split(/[.!?;\n]+/).map((satz) => satz.replace(/[^a-z0-9-]+/g, " ").trim());
   return TEXT_VORLIEBEN.filter((v) => saetze.some((satz) => !KEIN_WUNSCH.test(satz) && WUNSCH[v].some((m) => m.test(satz))));
 }
