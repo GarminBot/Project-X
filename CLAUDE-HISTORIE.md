@@ -5715,6 +5715,51 @@ Die letzten beiden fand kein Test und keine Probe, sondern der zweite Durchgang 
 
 **Offen:** Alles, was das Modell sonst schreibt, geht nicht durch diese Stelle: der Name der Phase, der Chat (beides nicht gemessen) und die Schritte auf der Uhr (`watch_plan`, 12 von 685 Einheiten, keine der kommenden). Die Ursache, die Prompts in Umschreibung, ist nicht behoben.
 
+
+## 26.12.2026 — Die volle Testsuite läuft in 17 statt 69 Minuten (Zweig `claude/adoring-clarke-1e9916`)
+
+**Der Anlass:** Die volle Suite ist Pflicht bei Schema, Planungslogik, Prompts und grösseren Merges, und sie läuft nur auf Fynns Rechner. Am 23.12. dauerte sie rund 55 Minuten.
+
+**Woran es lag, gemessen:**
+
+- Der Testlader lief in einem eigenen Thread (`module.register`). Jede Datei ging als Nachricht hin und her.
+- `web/package.json` nennt kein `"type"`. Node strich darum die Typen jeder `.ts`-Datei zweimal, einmal nur, um ihr Format zu erraten.
+- Der Datenbank-Pool hielt den Testprozess nach dem letzten Test 30 Sekunden offen (`idleTimeoutMillis`), bei rund 245 von 699 Dateien.
+- Neu gefunden, mit einem CPU-Profil: Node liest bei jedem Import innerhalb eines Pakets dessen ganze `exports`-Liste neu ein. Bei `drizzle-orm` sind das 126 KB, 437-mal je Prozess, zusammen 1,5 Sekunden. Eine Merkliste je Pfad und ein Format je Ordner nehmen das weg.
+- Neu gefunden, im vollen Lauf: `marketingArbeiterPaket` hielt die Sperre der Marketing-Tests auch, während es minutenlang Bilder rendert. Fünf Prozesse standen solange still.
+
+**Gebaut:** `tests/register.mjs` nimmt synchrone Hooks (`module.registerHooks`), alle Regeln und Ersätze stehen weiter nur in `tests/hook.mjs`. Der Pool wartet im Test nicht mehr, auch wenn die Datenbank zuerst über `@/db` geladen wird; `db/index.ts` ist unverändert. `npm test` startet jetzt `tests/lauf.mjs`. Die Marketing-Sperre halten in `marketingArbeiterPaket` nur noch die beiden Tests, die sie brauchen. Regeln: REGELN.md, «Wie die Tests starten».
+
+**Fund dabei:** `npm test -- --test-concurrency=3` hat nie gewirkt. npm hängt die Option hinter das Dateimuster, und dort liest Node sie als Dateinamen. Gemessen mit vier Tests, die je 1,5 Sekunden schlafen: 4,5 Sekunden mit `=1` dahinter, 7,3 Sekunden mit `=1` davor. Wer in den Einträgen oben so gestartet hat, hatte sieben Prozesse, nicht drei. `npm test -- tests/abo.test.mjs` liess aus demselben Grund die ganze Suite laufen.
+
+**Gemessen** (Fynns Rechner, 8 Kerne, 8 GB):
+
+| | vorher | nachher |
+|---|---|---|
+| Volle Suite | 69 Minuten, 4 Prozesse | 17 Minuten, 7 Prozesse |
+| Dieselben 35 Dateien (484 Tests), 7 Prozesse, direkt nacheinander | 117 s | 38 s |
+| Laden und Enden, alle Dateien zusammen | 13'182 s | 3'157 s |
+| Speicher je Testprozess, Mitte | 243 MB | 107 MB |
+
+Beide vollen Läufe hatten Gesellschaft: vorher rechnete eine andere Sitzung mit, nachher löschte eine dritte alte Paketordner. Sauber vergleichbar ist die Zeile mit den 35 Dateien. Sieben Prozesse gehen jetzt, weil jeder weniger als halb so viel Speicher braucht.
+
+**Geprüft:**
+
+- Volle Suite auf demselben Commit mit altem und neuem Lader, Test für Test verglichen: alle 8859 Tests sind wieder da, jeder mit demselben Ergebnis. Dazu kommen die sieben aus `testlader`.
+- 11'011 Importe lösen alt und neu gleich auf.
+- Sechs absichtlich eingebaute Fehler, je mit altem und neuem Lader: Beide melden dieselben Tests rot, auch bei einer Abfrage, die erst nach dem letzten Test scheitert.
+- Zehn Eingriffe in den Lader und den Start: `testlader` bemerkt alle.
+- Volle Suite auf dem Endstand: 701 Dateien, 8884 Tests, drei rot. Sie hängen an Uhrzeit und Wochentag und sind mit dem alten Lader genauso rot (nächster Absatz). `tsc` und ESLint ohne Fehler.
+
+**Verworfen:** Nodes Compile-Cache (spart nach der Merkliste noch 0,1 Sekunden je Prozess, kostet Platz auf der Platte), `--test-isolation=none` (alle Dateien in einem Prozess, sie teilen sich dann `globalThis` und die Umgebung) und `--test-force-exit` (verschluckt Fehler nach dem letzten Test). `site/tests` bleibt, wie es ist: 242 Tests in 11 Sekunden, der Umbau brächte 0 bis 4 davon.
+
+**Fund, nicht geändert:** In der gemeinsamen lokalen Datenbank `aicoach` liegt die Tabelle `messwerte` aus dem Zweig `phase2`. Solange er nicht auf main ist, ist `kontoExport` dort auf jedem anderen Zweig rot («im Export fehlen: messwerte»). Gegen eine Datenbank nur mit den Migrationen von main ist er grün.
+
+**Zwei weitere Funde, nicht geändert:**
+
+- `gespraechsStand` (zweimal der Nährstoff-Hinweis) ist zwischen 00:00 und 01:30 rot. Das Testkonto hat «vor 90 Minuten» gegessen, und das ist dann gestern.
+- `webChat` («steht auf der Uhr» ohne nachzusehen) ist samstags rot, und dahinter steht eine Lücke im Code. Ist der genannte Tag ein Ruhetag, prüft `uhrBefund` (`lib/engines/planAussage.ts`) nichts. «Der Lauf von morgen steht auf deiner Uhr» käme so beim Athleten an.
+
 ## 24./25.12.2026 — Stabilisierung nach dem Audit, Phase 2 (Zweig `phase2`, noch nicht live)
 
 Fynn: «Mach weiter mit der nächsten phase». Gebaut sind seine R-114 bis R-118, R-122 und die Prüfpunkte 27 bis 32 (im Repo R-127 bis R-131, R-135; Zuordnung in Abschnitt 0.8 des Trainingsdokuments). Live geht das erst nach dem 4. Januar 2027: So lange läuft die Messwoche der Gespräch-Pakete, und beides zugleich liesse sich nicht auseinanderhalten. Die Regeln stehen in REGELN.md, hier steht, was sich dabei zeigte.
