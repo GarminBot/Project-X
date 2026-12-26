@@ -52,6 +52,8 @@ const alsPushZeile = (r: Awaited<ReturnType<typeof getPlannedWorkoutsByIds>>[num
   // die ganze Einheit ist (lib/uhr/strukturPruefung.ts).
   durationMin: r.durationMin,
   arbeitMin: r.arbeitMin,
+  // Daran haengen die festen Regeln (vorgabeFuer) und der Renntag (lib/renntag.ts).
+  sessionTyp: r.sessionTyp,
 });
 
 export type ZielLaufErgebnis = { ziel: string; gesetzt: number; fehler: number; grund?: string };

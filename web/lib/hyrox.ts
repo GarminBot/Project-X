@@ -20,6 +20,7 @@
 // den Sled Push mit 152 kg (Maenner Open). Die uebrige Tabelle ist die
 // offizielle Hyrox-Vorgabe, keine Wissenschaft — und sie aendert sich
 // saisonweise: der Stand steht dabei, damit ein Wechsel auffaellt.
+// Gewichte und Strecken am 26.12.2026 mit hyrox.com/en/the-fitness-race verglichen: stimmen ueberein.
 
 import type { Level, Sport } from "./framework";
 import { leseGeschlecht } from "./geschlecht";
@@ -33,22 +34,38 @@ export const HYROX_RENNGEWICHTE = {
   stand: "Saison 2025/26",
   /** [Frauen Open, Maenner Open, Frauen Pro, Maenner Pro] */
   stationen: [
-    { name: "SkiErg", einheit: "m", wo: 1000, mo: 1000, wp: 1000, mp: 1000 },
-    { name: "Sled Push", einheit: "kg (inkl. Schlitten)", wo: 102, mo: 152, wp: 152, mp: 202 },
-    { name: "Sled Pull", einheit: "kg (inkl. Schlitten)", wo: 78, mo: 103, wp: 103, mp: 153 },
-    { name: "Burpee Broad Jumps", einheit: "m", wo: 80, mo: 80, wp: 80, mp: 80 },
-    { name: "Rowing", einheit: "m", wo: 1000, mo: 1000, wp: 1000, mp: 1000 },
-    { name: "Farmers Carry", einheit: "kg je Hand", wo: 16, mo: 24, wp: 24, mp: 32 },
-    { name: "Sandbag Lunges", einheit: "kg", wo: 10, mo: 20, wp: 20, mp: 30 },
-    { name: "Wall Balls", einheit: "kg", wo: 4, mo: 6, wp: 6, mp: 9 },
+    { name: "SkiErg", umfang: "1000 m", einheit: "m", wo: 1000, mo: 1000, wp: 1000, mp: 1000 },
+    { name: "Sled Push", umfang: "50 m", einheit: "kg (inkl. Schlitten)", wo: 102, mo: 152, wp: 152, mp: 202 },
+    { name: "Sled Pull", umfang: "50 m", einheit: "kg (inkl. Schlitten)", wo: 78, mo: 103, wp: 103, mp: 153 },
+    { name: "Burpee Broad Jumps", umfang: "80 m", einheit: "m", wo: 80, mo: 80, wp: 80, mp: 80 },
+    { name: "Rowing", umfang: "1000 m", einheit: "m", wo: 1000, mo: 1000, wp: 1000, mp: 1000 },
+    { name: "Farmers Carry", umfang: "200 m", einheit: "kg je Hand", wo: 16, mo: 24, wp: 24, mp: 32 },
+    { name: "Sandbag Lunges", umfang: "100 m", einheit: "kg", wo: 10, mo: 20, wp: 20, mp: 30 },
+    { name: "Wall Balls", umfang: "100 Wdh.", einheit: "kg", wo: 4, mo: 6, wp: 6, mp: 9 },
   ],
 } as const;
+
+/** Die Spalte der Tabelle, oder null ohne Geschlecht: dann wird kein Gewicht abgeleitet (RF-16). */
+function spalte(a: { sex: string | null | undefined; division: HyroxDivision | undefined }): "wo" | "mo" | "wp" | "mp" | null {
+  const g = leseGeschlecht(a.sex);
+  if (g !== "w" && g !== "m") return null;
+  return `${g}${a.division === "pro" ? "p" : "o"}`;
+}
+
+/** Die acht Stationen in Rennreihenfolge, kurz genug fuer die Uhr: «Sled Push», «50 m, 152 kg». */
+export function hyroxStationen(a: { sex?: string | null; division?: HyroxDivision }): { name: string; menge: string }[] {
+  const key = spalte({ sex: a.sex, division: a.division });
+  return HYROX_RENNGEWICHTE.stationen.map((s) => {
+    const kg = key && s.einheit !== "m" ? `, ${s.name === "Farmers Carry" ? "2x" : ""}${s[key]} kg` : "";
+    return { name: s.name, menge: `${s.umfang}${kg}` };
+  });
+}
 
 export function renngewichte(a: { sex: string | null | undefined; division: HyroxDivision | undefined }): { division: string; zeilen: string[] } {
   const g = leseGeschlecht(a.sex);
   const pro = a.division === "pro";
   // Ohne Geschlecht keine Ableitung (RF-16): beide Spalten nennen.
-  const key = g === "w" ? (pro ? "wp" : "wo") : g === "m" ? (pro ? "mp" : "mo") : null;
+  const key = spalte(a);
   const division = `${pro ? "Pro" : "Open"}${g === "w" ? " Frauen" : g === "m" ? " Maenner" : " (Geschlecht nicht hinterlegt: beide Werte)"}`;
   const zeilen = HYROX_RENNGEWICHTE.stationen.map((s) =>
     key

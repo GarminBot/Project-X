@@ -530,6 +530,16 @@ export function vereinfachtHinweis(plan: WatchPlan): string {
 }
 
 /**
+ * Gehoeren die gespeicherten Schritte nicht zu dieser Zeile? Eine Rennzeile traegt nur, was lib/renntag.ts
+ * gebaut hat, jede andere nichts davon. So faellt weg, was vor dem 26.12.2026 fuer ein Rennen entstand
+ * (12 Min Einlaufen und 35 Min «Locker» fuer das Rennen selbst).
+ */
+export function fremdeSchritte(row: { sessionTyp?: string | null; watchPlan?: WatchPlan | null }): boolean {
+  if (!row.watchPlan?.steps?.length) return false;
+  return row.sessionTyp === "wettkampf" ? !row.watchPlan.renntag : Boolean(row.watchPlan.renntag) && row.sessionTyp !== "fix";
+}
+
+/**
  * Der EINE Hinweis zur Uhr-Struktur einer Planzeile — fuer /plan, den Coach
  * und die Entscheidung, ob neu gebaut wird.
  *
@@ -543,7 +553,8 @@ export function uhrHinweis(
   schwellen?: Schwellen | null,
 ): string | null {
   const plan = row.watchPlan;
-  if (!plan || !plan.steps || plan.steps.length === 0) return null;
+  // Am Renntag ist auf der Uhr mit Absicht weniger, als im Plan steht.
+  if (!plan || !plan.steps || plan.steps.length === 0 || plan.renntag) return null;
   if (plan.vereinfacht) return vereinfachtHinweis(plan);
   const n = normalisiereSchritte(plan);
   const befunde = strukturBefunde(n, { detail: row.detail, durationMin: row.durationMin, schwellen });
@@ -570,11 +581,12 @@ export function uhrHinweis(
  * bei jedem Lauf neu zu pushen.
  */
 export function uhrNachbesserungNoetig(
-  row: { title?: string | null; detail: string; durationMin?: number | null; watchPlan: WatchPlan | null | undefined },
+  row: { title?: string | null; detail: string; durationMin?: number | null; sessionTyp?: string | null; watchPlan: WatchPlan | null | undefined },
   schwellen?: Schwellen | null,
 ): boolean {
+  if (fremdeSchritte(row)) return true;
   const plan = row.watchPlan;
-  if (!plan || !plan.steps || plan.steps.length === 0 || plan.vereinfacht) return false;
+  if (!plan || !plan.steps || plan.steps.length === 0 || plan.vereinfacht || plan.renntag) return false;
   const n = normalisiereSchritte(plan);
   // Nur die sicheren Fehler: eine Vermutung (Dauer in der Grauzone) ersetzt
   // der Sammel-Push nicht — sie wuerde also nie verschwinden, und die Einheit

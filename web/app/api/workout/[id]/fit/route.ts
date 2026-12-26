@@ -46,6 +46,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   }
 
   const struktur = await beschaffeStruktur(user.sub, w);
+  if (!struktur.ok && struktur.nichtsFuerDieUhr) return new Response(struktur.error, { status: 409 });
   if (!struktur.ok) {
     return new Response(`Für diese Einheit liess sich keine Schrittstruktur erzeugen: ${struktur.error}`, { status: 409 });
   }
@@ -56,8 +57,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     // byte-gleich zu vorher (tests/uhrFitDatei.test.mjs).
     const ab = bildeAb(struktur.watchPlan, FIT, struktur.schwellen, { startTime: w.startTime });
     if (ab.unmoeglich) return new Response(ab.unmoeglich, { status: 409 });
-    const bytes = baueWorkoutFit(ab.plan, w.title, new Date(`${w.date}T06:00:00Z`));
-    const name = fitDateiname(w.date, w.title);
+    const titel = ab.plan.titel ?? w.title;
+    const bytes = baueWorkoutFit(ab.plan, titel, new Date(`${w.date}T06:00:00Z`));
+    const name = fitDateiname(w.date, titel);
     const verluste = verlusteKurz(ab.verluste);
     return new Response(new Uint8Array(bytes), {
       headers: {

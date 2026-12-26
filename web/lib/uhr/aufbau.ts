@@ -407,6 +407,22 @@ export function baueAufbau(plan: WatchPlan | null | undefined): Aufbau | null {
       continue;
     }
 
+    // ── Renntag (lib/renntag.ts): Schritte, die erst auf Tastendruck enden ──
+    if (step.offen) {
+      const bis = nr === plan.steps.length - 1 ? "bis zum Stopp" : "bis zur Lap-Taste";
+      if (step.uebung) {
+        // Die Teile eines HYROX-Rennens sind ein Block, nicht sechzehn.
+        const zeile = { name: step.uebung, vorgabe: (step.description ?? "").slice(step.uebung.length).replace(/^[:\s]+/, "") || "—", hinweis: null, schluessel: null, video: null, suche: null };
+        const vorher = letzter();
+        if (vorher?.titel === "Rennen") vorher.zeilen.push(zeile);
+        else roh.push({ titel: "Rennen", runden: null, vorgabe: "weiter mit der Lap-Taste", text: null, zeilen: [zeile], pause: null });
+        continue;
+      }
+      const warten = istPause(step);
+      roh.push({ titel: warten ? "Am Start" : "Rennen", runden: null, vorgabe: [bis, ziel(step, art)].filter(Boolean).join(" · "), text: warten ? blockText(step, "") : null, zeilen: [], pause: null });
+      continue;
+    }
+
     // ── Einzelschritt ──
     if (step.stepType === "warmup" || step.stepType === "cooldown") {
       roh.push({

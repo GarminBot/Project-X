@@ -11,10 +11,12 @@
 // schreibt bei einem Fehlschlag weiterhin selbst `push_failed` an die Zeile.
 // Diese Funktion fasst den Zeilen-Status NICHT an — ein Download ist kein Push.
 
+import { isDeepStrictEqual } from "node:util";
 import type { SkelettRegel, VorgabeGroesse, WatchPlan, WatchSport } from "@/db/schema";
 import { vorgabeRegelFuer } from "../festeRegelnPruefung";
 import { fuehrtLautText, GROESSE_NAME } from "../fuehrendeVorgabe";
-import { getActivities, getAthleteProfile, saveWatchPlan } from "../repo";
+import { getActivities, getAthleteProfile, getRaces, saveWatchPlan } from "../repo";
+import { renntagAthlet, renntagFuerZeile, type RenntagUhr } from "../renntag";
 import { ohneZielwerteFuer, vorgabeSchwellen } from "../messbar";
 import { zurichDayKey } from "../time";
 import { WATCHSTEP_REGEL, pruefeUndZaehle, sperrText } from "../rateLimit";
@@ -61,7 +63,23 @@ export type StrukturErgebnis =
       /** Zielwerte, die als unplausibel entfallen sind (lib/uhr/zielPlausibilitaet.ts) — fuer den Athleten. */
       verluste?: Verlust[];
     }
-  | { ok: false; error: string };
+  /** `nichtsFuerDieUhr`: kein Fehlschlag, an diesem Renntag gehoert dort nichts hin (lib/renntag.ts). */
+  | { ok: false; error: string; nichtsFuerDieUhr?: true };
+
+/** Dieselbe Schrittfolge? Ueber JSON, weil die Datenbank die Felder umordnet. */
+export const gleicherPlan = (a: WatchPlan | null, b: WatchPlan | null): boolean =>
+  isDeepStrictEqual(JSON.parse(JSON.stringify(a ?? null)), JSON.parse(JSON.stringify(b ?? null)));
+
+/**
+ * Am Renntag sagt lib/renntag.ts, was auf die Uhr kommt (R-155), nicht der Generator: er fuellt immer die
+ * ganze Dauer der Zeile, und die ist hier das Rennen. null: keine Rennzeile. Fragt die Datenbank nur bei
+ * einer Zeile, die eine sein kann.
+ */
+export async function renntagStruktur(userId: string, row: Pick<StrukturZeile, "title" | "detail" | "date" | "sessionTyp">): Promise<RenntagUhr | null> {
+  if (row.sessionTyp !== "wettkampf" && row.sessionTyp !== "fix") return null;
+  const [rennen, profil] = await Promise.all([getRaces(userId, { mitAbgesagten: true }), getAthleteProfile(userId)]);
+  return renntagFuerZeile(row, rennen, renntagAthlet(profil));
+}
 
 /** Die plausiblen Schwellen des Athleten — fuer die Umrechnung in lib/uhr/abbildung.ts. */
 export async function schwellenFuerAthlet(userId: string): Promise<Schwellen | null> {
@@ -150,6 +168,23 @@ export function vorgabeFuer(lage: SchwellenLage, row: Pick<StrukturZeile, "title
  * beim naechsten Mal wird sie eben erneut erzeugt.
  */
 export async function beschaffeStruktur(userId: string, row: StrukturZeile): Promise<StrukturErgebnis> {
+  const speichere = async (plan: WatchPlan) => {
+    try {
+      await saveWatchPlan(row.id, plan, { title: row.title, detail: row.detail });
+    } catch (err) {
+      console.error(`beschaffeStruktur: Speichern der Uhr-Struktur fehlgeschlagen für ${row.id}:`, err);
+    }
+  };
+
+  const renntag = await renntagStruktur(userId, row);
+  if (renntag && !renntag.auf) return { ok: false, error: renntag.grund, nichtsFuerDieUhr: true };
+  if (renntag) {
+    // Immer frisch gerechnet: es kostet nichts, und die Wahl des Athleten kann sich geaendert haben.
+    const erzeugt = !gleicherPlan(row.watchPlan, renntag.plan);
+    if (erzeugt) await speichere(renntag.plan);
+    return { ok: true, watchPlan: renntag.plan, erzeugt, schwellen: await schwellenFuerAthlet(userId) };
+  }
+
   // Nur eine ERZEUGUNG kostet einen Modellaufruf; eine gespeicherte Struktur
   // kommt ohne Zaehler zurueck. Ein Fehlschlag wird nicht gemerkt — deshalb
   // war derselbe Aufruf bis zum 15.09.2026 beliebig oft wiederholbar.
@@ -190,13 +225,7 @@ export async function beschaffeStruktur(userId: string, row: StrukturZeile): Pro
     bisMs: Date.now() + EINZEL_FRIST_MS,
   });
   if (!resolved.ok) return resolved;
-  if (resolved.erzeugt) {
-    try {
-      await saveWatchPlan(row.id, resolved.watchPlan, { title: row.title, detail: row.detail });
-    } catch (err) {
-      console.error(`beschaffeStruktur: Speichern der Uhr-Struktur fehlgeschlagen für ${row.id}:`, err);
-    }
-  }
+  if (resolved.erzeugt) await speichere(resolved.watchPlan);
   return {
     ok: true,
     watchPlan: resolved.watchPlan,

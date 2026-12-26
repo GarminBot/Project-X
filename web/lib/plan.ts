@@ -28,7 +28,7 @@ import { darfProaktiv, leseBudget } from "./budget";
 import { generatePlanFromKnowledge, type PhasePlanResult } from "./phasePlan";
 import { startePlanBatch } from "./planBatch";
 import { generateWeekPlan, standardplanMitAbstand, type PlanDay } from "./planner";
-import { uhrHinweis } from "./uhr/strukturPruefung";
+import { fremdeSchritte, uhrHinweis } from "./uhr/strukturPruefung";
 import { baueAufbau } from "./uhr/aufbau";
 import { uhrTestOhneZiel } from "./uhr/testZiel";
 import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
@@ -1052,7 +1052,9 @@ export async function getActivePlan(
     const sorted = [...relevant].sort(
       (a, b) => a.date.localeCompare(b.date) || slotReihenfolge(a.slot) - slotReihenfolge(b.slot),
     );
-    const plan: PlanDay[] = sorted.map((w) => ({
+    // Schritte, die nicht zur Zeile gehoeren, zaehlen als keine: die Karte holt dann neue.
+    const eigene = sorted.map((w) => (w.watchPlan && fremdeSchritte(w) ? { ...w, watchPlan: { ...w.watchPlan, steps: [] } } : w));
+    const plan: PlanDay[] = eigene.map((w) => ({
       date: w.date,
       day: w.day,
       title: w.title,
@@ -1081,7 +1083,7 @@ export async function getActivePlan(
       // eine gespeicherte Struktur traegt ihn, bis sie neu auf die Uhr geht.
       aufbau: w.watchEligible ? baueAufbau(w.watchPlan ? uhrTestOhneZiel(w.watchPlan, w.title).plan : null) : null,
       // Das Intervall-Profil der Tageskarte aus derselben Struktur (lib/intensitaetsProfil.ts).
-      profil: w.watchEligible ? intensitaetsProfil(w.watchPlan, w.sessionTyp) : null,
+      profil: w.watchEligible ? intensitaetsProfil(w.watchPlan, w.sessionTyp, w.durationMin) : null,
       pinned: w.pinned,
       // Die Rueckmeldung des Athleten ("abgesagt", "teilweise") gehoert an die
       // Zeile, damit das Band sie am selben Tag zeigen kann.
