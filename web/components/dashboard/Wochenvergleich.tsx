@@ -219,7 +219,7 @@ export default function WochenvergleichZeile({ vergleich, nennung }: { vergleich
         ))}
         {vergleich.sportAnteile.map((a) => (
           <li key={a.label}>
-            {a.label}: {stunden(a.minuten)}, {a.einheiten} Einheiten
+            {a.label}: {stunden(a.minuten)}, {a.einheiten} {a.einheiten === 1 ? "Einheit" : "Einheiten"}
           </li>
         ))}
       </ul>

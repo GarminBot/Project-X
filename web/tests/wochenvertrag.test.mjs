@@ -112,7 +112,12 @@ test("Beurteilbarkeit: eine angebrochene Woche weiss nichts ueber ihren vergange
   assert.equal(kraftBefund(geplant), null);
   // ... gemeldet ausgefallen, fehlt sie.
   const ausgefallen = OHNE_KRAFT.map((r) => (r.date === TAGE[1] ? z(TAGE[1], "kraft", { outcome: "ausgefallen" }) : r));
-  assert.ok(kraftBefund(wochenBilanzen({ zeilen: ausgefallen, heute: TAGE[2], soll: soll(), vergangenesGeliefert: true })[0]));
+  const [fehlt] = wochenBilanzen({ zeilen: ausgefallen, heute: TAGE[2], soll: soll(), vergangenesGeliefert: true });
+  assert.match(kraftBefund(fehlt).athletenText, /Ausgefallen ist sie am Di 17\.11\.$/);
+  // Ein Tag, an dem nichts weichen muss: das Datum endet schon mit einem Punkt.
+  const leer = kraftBefund({ ...fehlt, netz: [{ datum: TAGE[6], modus: "frei" }] });
+  assert.match(leer.athletenText, /Am ehesten passt sie auf So 22\.11\. Ausgefallen ist sie/);
+  assert.match(leer.text, /Am ehesten passt sie auf: So 22\.11\.(?!\.)/);
 });
 
 test("kraftBefund: eine ausgeplante Woche ist eine WARNUNG, eine halbe nur ein HINWEIS", () => {

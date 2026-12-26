@@ -174,7 +174,7 @@ export default function TrainingsBogen({ bogen, nennung }: { bogen: Trainingsbog
                 <td>{w.last}</td>
                 <td>
                   {w.art}
-                  {w.offeneTage > 0 ? `, ${w.offeneTage} Tage noch nicht geplant` : ""}
+                  {w.offeneTage > 0 ? `, ${w.offeneTage} ${w.offeneTage === 1 ? "Tag" : "Tage"} noch nicht geplant` : ""}
                   {w.erholung ? ", Entlastung" : ""}
                 </td>
                 <td>{w.ctlBis != null ? w.ctlBis.toFixed(1) : ""}</td>
@@ -897,7 +897,7 @@ function BogenMobil({ bogen }: { bogen: Trainingsbogen }) {
                   </span>
                   <span className="block text-[11px] text-faint">
                     {w.art === "ist" ? "gemessen" : w.art === "laufend" ? "laufend" : "geplant"}
-                    {w.offeneTage > 0 ? `, ${w.offeneTage} Tage offen` : ""}
+                    {w.offeneTage > 0 ? `, ${w.offeneTage} ${w.offeneTage === 1 ? "Tag" : "Tage"} offen` : ""}
                     {w.geschaetzt > 0 ? `, ${w.geschaetzt} geschätzt` : ""}
                   </span>
                 </span>

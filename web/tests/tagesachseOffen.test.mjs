@@ -30,6 +30,12 @@ test("DER GEMELDETE FALL: 13:40, der Feldtest steht noch offen", () => {
   assert.ok(Math.abs(b.bis - b.von - 0.75) < 1e-9, "die Dauer bleibt 45 Minuten");
 });
 
+test("eine aufgezeichnete Einheit nennt die Sportart als Wort, nicht die Kennung des Geraets", () => {
+  const am = { title: "Rolle", durationMin: 55, startedAt: "2026-09-20 08:10:00", nennung: null, zeilen: [], link: null };
+  const a = baueAchse({ ...leer, jetzt: 13, aktivitaeten: [{ ...am, id: "a", type: "virtual_ride" }, { ...am, id: "b", type: "strength_training", startedAt: "2026-09-20 10:00:00" }] });
+  assert.deepEqual(a.bloecke.filter((b) => b.art === "gemacht").map((b) => b.detail), ["Rad", "Kraft"]);
+});
+
 test("am Morgen aendert sich nichts — der Block liegt ohnehin vor uns", () => {
   const a = baueAchse({
     ...leer,

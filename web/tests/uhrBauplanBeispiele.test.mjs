@@ -310,7 +310,8 @@ gruppe("Ruhig und kontrolliert: Haltung vor Tempo.", [
   ["Rumpf", "Rumpf 10 Min: Plank, Side Plank, Dead Bug im Wechsel.", "strength", 10, "10 «Rumpf» {Plank, Side Plank, Dead Bug}"],
 ]);
 
-gruppe("Ruhig anfangen, in der zweiten Hälfte etwas zügiger, aber immer locker.", [
+gruppe("Ruhig anfangen, danach etwas zügiger, aber immer locker.", [
+  ["Longrun", "90 Min locker bei 5:40–6:00/km, Puls unter 150. Letzte 10 Min etwas zügiger.", "running", 90, "80 [5:40-6:00] «Locker, ruhig» | 10 [5:40-6:00] «Locker, etwas zügiger»"],
   ["Lauf locker: Negative Split", "1. Hälfte bei 6:30–6:45/km, 2. Hälfte bei 6:05–6:20/km.", "running", 50, "25 [6:30-6:45] «Locker, ruhig» | 25 [6:05-6:20] «Locker, etwas zügiger»"],
   ["Lauf locker: Negative Split", "1. Hälfte (~25 Min) im unteren Bereich, Puls gut unter der Schwelle, 2. Hälfte (~25 Min) etwas zügiger. Kadenz 170–180 Schritte/min gesamt.", "running", 50,
     "25 «Locker, ruhig, 170-180 Schritte/min» | 25 «Locker, etwas zügiger, 170-180 Schritte/min»"],

@@ -10,6 +10,7 @@
  */
 
 import type { AchsenBlock, AchsenStille } from "@/components/dashboard/TagesAchse";
+import { sportName } from "@/lib/einheitBildDaten";
 import { dauerText, tageszeitWort, uhrzeit } from "@/lib/zeitformat";
 import { startzeitAusSpalte } from "@/lib/planStartzeit";
 
@@ -174,7 +175,7 @@ export function baueAchse(e: AchsenEingabe): Achse {
       von: start,
       bis: Math.min(24, start + dauer),
       titel: a.title,
-      detail: a.type ?? null,
+      detail: a.type ? sportName(a.type) : null,
       id: a.id,
       quelle: "aktivitaet",
       nennung: a.nennung ?? null,

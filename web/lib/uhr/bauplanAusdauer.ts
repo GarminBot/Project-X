@@ -751,7 +751,7 @@ function familienSatz(steps: WatchStep[], sport: WatchSport, titel: string, hart
     if (zeitVon(lang) > imWechsel * 1.5) return FAST_ALLES_LOCKER;
     return rx("schwelle").test(titel) ? SAETZE.schwelle : SAETZE.hart;
   }
-  if (/etwas zügiger/.test(texte)) return "Ruhig anfangen, in der zweiten Hälfte etwas zügiger, aber immer locker.";
+  if (/etwas zügiger/.test(texte)) return "Ruhig anfangen, danach etwas zügiger, aber immer locker.";
   if (/Hügelsprint|Sprint/.test(texte)) return "Locker bleiben, die Sprints kurz und frisch, danach ganz erholen.";
   if (/Schritte\/min|schnelle Schritte/.test(imBlock)) return "Locker laufen: in den Blöcken werden nur die Schritte schneller, nicht das Tempo.";
   if (/Schwerer Gang/.test(imBlock)) return "Langsam und mit Druck treten, der Oberkörper bleibt ruhig.";

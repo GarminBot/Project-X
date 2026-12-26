@@ -19,7 +19,7 @@ process.env.ENCRYPTION_KEY ??= "0".repeat(64);
 const { and, eq } = await import("drizzle-orm");
 const { db } = await import("../db/index.ts");
 const { athleteProfiles, coachMessages, healthMetrics, memoryEntries, users } = await import("../db/schema.ts");
-const { eingetragenText, istKoerperwert, messreihen, messreihenBlock, messreihenZurFrage, reihenZeile, werteAusEingabe, werteZumLoeschen } = await import("../lib/messreihen.ts");
+const { eingetragenText, istKoerperwert, messreihen, messreihenBlock, messreihenZurFrage, nochNichtEingetragen, reihenZeile, werteAusEingabe, werteZumLoeschen } = await import("../lib/messreihen.ts");
 const { STARTWERTE } = await import("../lib/startwerte.ts");
 const { KOERPERKOMPOSITION_HINWEIS } = await import("../lib/koerperkomposition.ts");
 const { HEALTH_LOG_TOOL, executeHealthLogTool } = await import("../lib/healthLogTool.ts");
@@ -280,6 +280,9 @@ test("ueber den Chat zaehlt nur, was er genannt hat, und der Vollzug ohne Eintra
   assert.match(JSON.stringify(await ruf(zwei, analyse(heute, 62.4, 23.1, 48))), /In seiner Nachricht stehen dazu noch: 63,1 kg, 24,0 %, 47,6 kg, 60 kg\. Gehört das zu einer weiteren Messung, trag es jetzt mit deren date ein/);
   assert.match(JSON.stringify(await ruf(zwei, analyse(vor(40), 63.1, 24, 47.6))), /stehen dazu noch: 60 kg\./);
   assert.match(JSON.stringify(await ruf(zwei, [{ groesse: "Zielgewicht", wert: 60, einheit: "kg" }])), /eingetragen: Zielgewicht 60 kg\.["\\]/);
+  // Manche Modelle schicken die Liste als Text: was darin steht, ist eingetragen und fehlt nicht.
+  assert.equal(await executeHealthLogTool(userId, { action: "add", werte: '[{"groesse":"Taille","wert":71,"einheit":"cm"}]' }, "Taille 71 cm"), `Für ${heute} eingetragen: Taille 71 cm.`);
+  assert.deepEqual(nochNichtEingetragen("Taille 71 cm, 23,1 % Fett, der Hügel hat eine 8 %ige Steigung.", [71]), ["23,1 %"]);
 
   // Daneben ist etwas gelungen: dann muss der Satz vom Messwert handeln, um zu gelten.
   const nein = [{ name: "log_health_metric", text: await executeHealthLogTool(userId, { action: "add", werte: "58,9" }) }, { name: "log_training", text: "RPE 6 gespeichert." }];

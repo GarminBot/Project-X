@@ -98,6 +98,7 @@ import {
   wochentagIndex,
   type StrahlEingabe,
 } from "@/lib/planKlartext";
+import { mitKurzenDaten } from "@/lib/zeitformat";
 
 /** 16.3: Kurzlabel fuer einen hinterlegten, aber noch nicht aktiven Block. */
 const VORBEREITUNG_LABEL: Record<Vorbereitungstyp, string> = {
@@ -663,7 +664,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               ) : null}
               {isCustom && roughIsCustom && customCoverageUntil && tage.some((w) => w.date > customCoverageUntil) ? (
                 <p className="mb-3 text-[13px] text-muted">
-                  Der Plan reicht bis {tagMitDatum(customCoverageUntil)}. Was danach steht, sind einzelne vereinbarte Termine — die Tage dazwischen sind noch nicht geplant.
+                  Der Plan reicht bis {tagMitDatum(customCoverageUntil)} Was danach steht, sind einzelne vereinbarte Termine — die Tage dazwischen sind noch nicht geplant.
                 </p>
               ) : null}
               <Wochenband band={band} garminVerbunden={Boolean(garmin)} />
@@ -755,7 +756,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                             <Hinweis art={standZeile.art === "warnung" ? "warnung" : "info"}>{standZeile.text}</Hinweis>
                           ) : null}
                           {refresh.needed && isCustom ? (
-                            <Hinweis art="warnung">Der Plan wird demnächst automatisch erneuert ({refresh.reason}). Du kannst das oben auch sofort anstossen.</Hinweis>
+                            <Hinweis art="warnung">Der Plan wird demnächst automatisch erneuert ({mitKurzenDaten(refresh.reason)}). Du kannst das oben auch sofort anstossen.</Hinweis>
                           ) : null}
                           {sichtbareBefunde.length > 0 && !unvollstaendig ? <Befunde befunde={sichtbareBefunde} unvollstaendig={false} /> : null}
                           {showAutoPushHint ? (

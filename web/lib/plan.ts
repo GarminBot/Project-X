@@ -1510,7 +1510,8 @@ export function planRefreshNeed(
 
   const daysLeft = daysBetweenIso(today, customCoverageUntil);
   if (daysLeft < PLAN_MIN_COVERAGE_DAYS) {
-    return { needed: true, reason: `Plan reicht nur noch ${Math.max(0, daysLeft)} Tage (bis ${customCoverageUntil})` };
+    const tage = Math.max(0, daysLeft);
+    return { needed: true, reason: `Plan reicht nur noch ${tage} ${tage === 1 ? "Tag" : "Tage"} (bis ${customCoverageUntil})` };
   }
 
   const last = profile.planLastRegeneratedAt;

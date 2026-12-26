@@ -58,6 +58,7 @@ import { kraftVerstoesse, type KraftKontext, type KraftZeile } from "./kraftAbst
 import { zielwerteImTest } from "./testOhneZiel";
 import { einheitPasst, kraftVerbotenAm, regelVerstoesse, verbotenAm, type RegelLageHeute, type RegelZeile } from "./festeRegelnPruefung";
 import { regelGiltAm } from "./festeRegeln";
+import { mitKurzenDaten } from "./zeitformat";
 import { folgeText, langeFolgen, type Folge } from "./folgetage";
 import { folgeErlaubtAus, makroBefunde, makroWocheAm, type MakroBefund } from "./makroplan";
 import { alleUmfangsVerstoesse } from "./lastJeSportart";
@@ -113,7 +114,7 @@ export function athletenZeile(b: Pick<Befund, "art" | "stufe" | "text" | "athlet
   const eigeneAbmachung = b.stufe === "fehler" || (b.art === "struktur" && b.stufe === "warnung");
   if (!ATHLETEN_ARTEN.has(b.art) && !eigeneAbmachung) return null;
   const text = ohneDokumentVerweise(b.text, { nackteAbschnitte: true });
-  return INTERN_MUSTER.test(text) ? null : text;
+  return INTERN_MUSTER.test(text) ? null : mitKurzenDaten(text);
 }
 
 export type Befund = {
