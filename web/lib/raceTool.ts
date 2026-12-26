@@ -163,7 +163,7 @@ export const RACE_TOOL: Anthropic.Tool = {
         type: "string",
         enum: [...UHR_WAHLEN],
         description:
-          "renntag: einlaufen = nur das Einlaufen. zielpace = nur das Rennen mit seiner Zielpace. ganz = Einlaufen und Rennen in einem Programm; beim HYROX alle Laeufe und Stationen als Liste. nichts = kein Programm. Nur auf seinen Wunsch aendern.",
+          "renntag: einlaufen = nur das Einlaufen. zielpace = nur das Rennen mit seiner Zielpace, ohne das Einlaufen. ganz = Einlaufen und Rennen in einem Programm, also wenn er AUCH das Rennen will; beim HYROX alle Laeufe und Stationen als Liste. nichts = kein Programm. Nur auf seinen Wunsch aendern.",
       },
       zielPace: { type: "string", description: "renntag: seine Zielpace je km, \"4:00\" oder \"3:55-4:05\". Weglassen, wenn Zielzeit oder Pace schon am Rennen stehen." },
       startzeit: { type: "string", description: "renntag, add, update: Startzeit des Rennens in Ortszeit, HH:MM. Nur wenn er sie nennt. renntag nur mit einem Leerstring hier loescht sie." },

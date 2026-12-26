@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  ablaufWorte,
   aufwaermen,
   aufwaermDauer,
   einlaufenAb,
@@ -248,6 +249,20 @@ test("leseStartzeit und einlaufenAb", () => {
   for (const falsch of ["", "25:00", "mittags", "11:75"]) assert.equal(leseStartzeit(falsch), null, falsch);
   assert.equal(einlaufenAb("11:20", aufwaermDauer({ minuten: 12, steigerungen: 3 })), "10:50");
   assert.equal(einlaufenAb("00:10", 16), null);
+});
+
+test("ablaufWorte: Start und Aufwaermen mit den Zahlen aus dem Plan, damit der Coach keine eigenen nennt", () => {
+  const um = (r, startzeit) => mitWahl(r, { startzeit });
+  const lauf = { level: "amateur", sport: "laufsport" };
+  assert.equal(ablaufWorte(um(STAUSEE, "11:20"), "12 Min locker einlaufen, dann 3 Steigerungen über 20 Sek.", lauf), "Start 11:20, Einlaufen ab 10:50 (12 Min locker, dann 3 Steigerungen über 20 Sek).");
+  assert.equal(ablaufWorte(um(STAUSEE, "11:20"), "20 Min einlaufen, dann eine Steigerung über 100 m.", lauf), "Start 11:20, Einlaufen ab 10:45 (20 Min locker, dann 1 Steigerung über 100 m).");
+  assert.equal(ablaufWorte(STAUSEE, "15 Min locker einlaufen.", lauf), "Einlaufen: 15 Min locker.", "ohne Startzeit");
+  assert.equal(ablaufWorte(rennen("Kriterium Basel", { sport: "radsport" }), "", { level: "amateur" }), "Einfahren: 20 Min locker, dann 3 Antritte über 20 Sek.");
+  // Wo es kein Einlaufen gibt oder der Plantext etwas anderes beschreibt, steht hoechstens die Zeit.
+  assert.equal(ablaufWorte(um(rennen("Zürich Marathon", { sport: "laufsport" }), "08:30"), "", lauf), "Start 08:30.");
+  assert.equal(ablaufWorte(um(rennen("SM Lauf 3", { sport: "mx" }), "13:00"), "", { sport: "mx" }), "Start 13:00, Aufwärmen ab 12:40.");
+  assert.equal(ablaufWorte(rennen("Zürich Marathon", { sport: "laufsport" }), "", lauf), "");
+  assert.equal(ablaufWorte(rennen("Match gegen Aarau", { sport: "fussball" }), "", { sport: "fussball" }), "");
 });
 
 // ── Was auf die Uhr kommt ───────────────────────────────────────────────────

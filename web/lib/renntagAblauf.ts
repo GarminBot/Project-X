@@ -13,7 +13,7 @@ import { coachRuhtFuer } from "./probezeit";
 import { getAthleteProfile, getGarminAutoPush, getPlannedWorkoutsByDate, getRaces, getVerbundeneApps, hatGarminVerbindung, setRaceDaten, setzeUhrPlan } from "./repo";
 import {
   UHR_WAHLEN,
-  aufwaermWort,
+  ablaufWorte,
   bandUm,
   brauchtPace,
   istRennen,
@@ -27,7 +27,6 @@ import {
   rennenZurZeile,
   renntagAthlet,
   renntagUhr,
-  renntagZeiten,
   uhrWorte,
   wahlWorte,
   type RenntagAthlet,
@@ -176,8 +175,7 @@ export async function setzeRenntag(userId: string, id: string | undefined, einga
   const frisch: RenntagRennen = { ...r, wettkampfDaten: { ...r.wettkampfDaten, renntag: neu } };
   const teile = [`Gespeichert für «${r.name}» am ${r.date}.`];
   if (zeitWeg) teile.push("Ohne Startzeit.");
-  const zeiten = renntagZeiten(frisch, zeile?.detail, athlet);
-  if (zeiten) teile.push(`Start ${zeiten.start}${zeiten.ab ? `, ${aufwaermWort(frisch, athlet)} ab ${zeiten.ab}` : ""}.`);
+  teile.push(ablaufWorte(mitDistanz(frisch, zeile?.title ?? ""), zeile?.detail, athlet));
   if (ein.uhr || ein.zielPace) teile.push(await aufDieUhr(userId, frisch, zeile, athlet, heute, profil), zielHinweis);
   return teile.filter(Boolean).join(" ");
 }
@@ -200,6 +198,13 @@ export async function zieheZielpaceNach(userId: string, vorher: Rennen): Promise
   if (uhrWorte(alt, zeile?.detail, athlet) !== uhrWorte(neu, zeile?.detail, athlet)) return ` ${await aufDieUhr(userId, r, zeile, athlet, heute, profil)}`;
   const eigene = r.wettkampfDaten?.renntag?.zielPace;
   const ziel = paceAusRennen(neu, athlet);
+  // Zuerst die Pace fuer die Uhr genannt, dann dasselbe als Ziel eingetragen: ab jetzt gilt das Ziel, und die Uhr zieht mit.
+  if (eigene && ziel && paceText(bandUm(ziel)) === paceText(eigene)) {
+    const renntag = { ...r.wettkampfDaten!.renntag! };
+    delete renntag.zielPace;
+    await setRaceDaten(userId, r.id, { renntag });
+    return "";
+  }
   if (!eigene || !ziel || ziel === paceAusRennen(alt, athlet) || (ziel >= eigene.vonSek && ziel <= eigene.bisSek)) return "";
   return ` Für die Uhr gilt weiter die Zielpace ${paceText(eigene)}, die er dafür genannt hat. Soll sie sich ändern, ruf renntag mit zielPace auf.`;
 }

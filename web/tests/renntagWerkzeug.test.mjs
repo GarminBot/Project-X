@@ -28,7 +28,7 @@ test("Startzeit: gespeichert am Rennen, die Planzeile und die Uhr bleiben, wie s
   const text = await sage(userId, rennen.id, { startzeit: "11.20 Uhr" });
   assert.match(text, /^Gespeichert für «Gippingen Stauseelauf 7\.53 km»/);
   // 12 Min und 3 Steigerungen sind 16 Min, dazu 10 Min Reserve: 10:54, abgerundet 10:50.
-  assert.match(text, /Start 11:20, Einlaufen ab 10:50\./);
+  assert.match(text, /Start 11:20, Einlaufen ab 10:50 \(12 Min locker, dann 3 Steigerungen über 20 Sek\)\./);
   assert.equal(istAblehnung(text), false);
   assert.equal((await gespeichert(userId, rennen.id)).startzeit, "11:20");
   assert.deepEqual(await lies(r.id), r);
@@ -194,9 +194,12 @@ test("eine Pace, die er eigens fuer die Uhr nennt, bleibt stehen, mit einem Hinw
   assert.match(text, /Als Ziel für das Rennen gilt weiter 4:00\/km\. Ist die neue Pace sein Ziel, ändere es am Rennen/);
   assert.deepEqual((await gespeichert(userId, rennen.id)).zielPace, { vonSek: 225, bisSek: 235 });
   assert.match(await executeRaceTool(userId, { action: "update", id: rennen.id, note: "Ziel 4:20/km" }), /gilt weiter die Zielpace 3:45–3:55\/km, die er dafür genannt hat/);
+  // Wird sie zu seinem Ziel, gilt ab jetzt das Ziel, in beiden Reihenfolgen: aendert er es, zieht die Uhr mit.
   assert.doesNotMatch(await executeRaceTool(userId, { action: "update", id: rennen.id, note: "Ziel 3:50/km" }), /Zielpace/);
-  // Nennt er sein Ziel auch fuer die Uhr, gilt wieder das Ziel.
-  assert.doesNotMatch(await sage(userId, rennen.id, { zielPace: "3:50" }), /gilt weiter/);
+  assert.equal((await gespeichert(userId, rennen.id)).zielPace, undefined);
+  assert.equal((await gespeichert(userId, rennen.id)).uhr, "zielpace");
+  assert.match(await executeRaceTool(userId, { action: "update", id: rennen.id, note: "Ziel 4:20/km" }), /Für die Uhr: nur das Rennen mit Zielpace 4:15–4:25\/km/);
+  assert.doesNotMatch(await sage(userId, rennen.id, { zielPace: "4:20" }), /gilt weiter/);
   assert.equal((await gespeichert(userId, rennen.id)).zielPace, undefined);
 
   const ohneZiel = await konto(t);
@@ -246,13 +249,13 @@ test("Rennwoche: der Coach sieht Startzeit, Einlaufen und was auf die Uhr gehoer
   const plan = [{ date: inTagen(4), day: "Do", title: NAME, detail: "20 Min locker einlaufen, dann 3 Steigerungen.", status: "geplant", sessionTyp: "wettkampf" }];
   const text = zeileZu(await kontext(t, [lauf(4, { startzeit: "11:20" })], { plan }));
   // Was im Plan steht, gilt: 20 Min und 3 Steigerungen sind 24, dazu 10 Min Reserve.
-  assert.match(text, /\[id r4\]\n {2}Renntag \(manage_races, action renntag\): Start 11:20, Einlaufen ab 10:45\./);
+  assert.match(text, /\[id r4\]\n {2}Renntag \(manage_races, action renntag\): Start 11:20, Einlaufen ab 10:45 \(20 Min locker, dann 3 Steigerungen über 20 Sek\)\./);
   assert.match(text, /Für die Uhr: nur das Einlaufen, das Rennen startet er selbst als eigene Aktivität\./);
   assert.match(text, /Will er es anders: zielpace \(.*\), ganz \(Einlaufen und Rennen in einem Programm\), nichts\./);
 
   const ohne = zeileZu(await kontext(t, [lauf(4)]));
   // Gefragt wird aus dem Planlauf (lib/startzeitFrage.ts): was hier steht, liest das Modell bei jeder Nachricht.
-  assert.match(ohne, /Die Startzeit fehlt\. Nennt er sie, auch weiter oben im Verlauf, trag sie ein\. Von dir aus musst du nicht danach fragen\./);
+  assert.match(ohne, /Einlaufen: 12 Min locker, dann 3 Steigerungen über 20 Sek\. Die Startzeit fehlt\. Nennt er sie, auch weiter oben im Verlauf, trag sie ein\. Von dir aus musst du nicht danach fragen\./);
   assert.doesNotMatch(ohne, /einmal|jetzt/i);
   assert.doesNotMatch(zeileZu(await kontext(t, [lauf(4)], { verbundeneApps: new Set(["oura"]) })), /Uhr:/, "ohne Uhr nur die Zeiten");
 
@@ -273,7 +276,9 @@ test("ausserhalb der Rennwoche steht nur die Startzeit, und beim Planen fragt ni
 test("jede Sportart bekommt, was bei ihr geht", () => {
   const z = (name, sport, mehr) => renntagZeile({ name, date: heute, sport, ...mehr }, null, { level: "amateur", sport });
   assert.match(z("HYROX Zürich", "hyrox"), /ganz \(alle Läufe und Stationen als Liste\)/);
-  assert.match(z("Zeitfahren Biel", "radsport", { wettkampfDaten: { renntag: { startzeit: "09:00" } } }), /Start 09:00, Einfahren ab 08:25\. Für die Uhr: nur das Einfahren/);
+  // Die Liste beginnt beim Startschuss: das Einlaufen ist nicht darin, und daneben laeuft keine zweite Aufzeichnung.
+  assert.match(z("HYROX Zürich", "hyrox", { wettkampfDaten: { renntag: { uhr: "ganz" } } }), /Für die Uhr: alle Läufe und Stationen als Liste, damit zeichnet er das Rennen auf; das Einlaufen macht er vorher ohne Programm\./);
+  assert.match(z("Zeitfahren Biel", "radsport", { wettkampfDaten: { renntag: { startzeit: "09:00" } } }), /Start 09:00, Einfahren ab 08:25 \(20 Min locker, dann 3 Antritte über 20 Sek\)\. Für die Uhr: nur das Einfahren/);
   assert.match(z("SM Lauf 3", "mx", { wettkampfDaten: { renntag: { startzeit: "13:00" } } }), /Start 13:00, Aufwärmen ab 12:40\.$/);
   assert.match(z("Engadin Skimarathon", "ski"), /Startzeit fehlt[^U]*$/, "im Langlauf gibt es nichts fuer die Uhr");
   assert.equal(z("Match gegen Aarau", "fussball"), "", "beim Match weiss es das Team");

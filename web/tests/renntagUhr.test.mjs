@@ -75,7 +75,7 @@ test("Garmin: das Einlaufen ist ein kurzes Training, das Rennen steht nicht dari
   assert.deepEqual([warm.intensity, warm.durationType, warm.durationValue, warm.targetType], ["WARMUP", "TIME", 720, "OPEN"]);
   assert.equal(block.repeatValue, 3);
   assert.deepEqual(block.steps.map((s) => s.durationValue), [20, 60]);
-  assert.match(t.description, /^Hier steht nur das Einlaufen\./);
+  assert.match(t.description, /^Nur das Einlaufen\./);
   assert.match(t.description, /\n\n12 Min Einlaufen\n3 × 20 Sek Steigerung \/ 1 Min Locker traben\n\n/);
   assert.ok(!t.description.includes("Verpflegung"), "der Plantext steht im Plan, hier steht der Ablauf");
   assert.ok(gw.gehoertZurZeile(t.description, ID));
@@ -103,7 +103,7 @@ test("Garmin: die HYROX-Liste hat 16 Schritte, und ihre Beschreibung passt mit M
   assert.equal(schritte(t).length, 16);
   assert.ok(schritte(t).every((s) => s.durationType === "OPEN" && s.targetType === "OPEN"));
   assert.deepEqual(schritte(t).slice(0, 4).map((s) => s.description), ["Lauf 1 von 8: 1 km", "SkiErg 1000 m", "Lauf 2 von 8: 1 km", "Sled Push 50 m, 152 kg"]);
-  assert.match(t.description, /^Auf der Uhr stehen alle Läufe und Stationen\./);
+  assert.match(t.description, /^Alle Läufe und Stationen als Liste\. Starte beim Startschuss.*Das Einlaufen machst du vorher ohne Programm\./);
   assert.ok(t.description.length <= 900 && gw.gehoertZurZeile(t.description, ID));
 });
 
