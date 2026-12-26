@@ -5,7 +5,7 @@ import { sportAdresse, sportSeiteFuer } from "@/lib/sportarten";
 import { ZAHLEN } from "@/lib/zahlen";
 
 /**
- * Die Sportarten als Fotowand: jede Sportart aus web/lib/framework.ts
+ * Die Sportarten als Fotowand: jede Sportart aus web/lib/sportProfil.ts
  * (gelesen in lib/zahlen.ts — dieselbe Liste wie der Platzhalter
  * {{sportarten}}) bekommt eine Kachel mit Foto und Namen. Seit dem
  * 01.12.2026 neun gleich kleine Kacheln: drei je Zeile am Handy, alle neun in

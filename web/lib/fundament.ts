@@ -52,6 +52,7 @@ import { OHNE_INTENSITAET_TAGE, WIEDEREINSTIEG_WOCHEN } from "./wiedereinstieg";
 import { ANATOMISCH_WOCHEN } from "./kraftphase";
 
 import { FUNDAMENT_PAUSE_WOCHEN } from "./fundamentGrenzen";
+import { sportartenMit } from "./sportProfil";
 export { FUNDAMENT_PAUSE_WOCHEN };
 /** Ueber so viele ganze Kalenderwochen werden die Kriterien geprueft (11.4: 4-6, das untere Ende). */
 export const KRITERIEN_WOCHEN = 4;
@@ -78,7 +79,7 @@ export const VERLAENGERUNG_MAX_TAGE = 84;
 export const NEULING_TEMPO_ALLE_WOCHEN = 3;
 
 /** Wo Kriterium 2 und 3 nicht zur Sportart passen (Entscheid 5). */
-export const NUR_KRITERIUM_1: ReadonlySet<Sport> = new Set<Sport>(["fitness", "mx", "fussball"]);
+export const NUR_KRITERIUM_1: ReadonlySet<string> = sportartenMit("nurErfuellung");
 
 export type KriteriumStand = "erfuellt" | "nicht-erfuellt" | "nicht-messbar" | "passt-nicht";
 export type Kriterium = {
@@ -174,6 +175,30 @@ const mitJahr = (iso: string) => `${kurz(iso)}${iso.slice(0, 4)}`;
 function montagAbOderNach(iso: string): string {
   const m = wochenMontag(iso);
   return m === iso ? m : shiftIsoDate(m, 7);
+}
+
+// ── WOMIT SIE ENDET, IN SEINEN WORTEN ────────────────────────────────────────
+//
+// «Bremst der Plan bewusst, sagt der Coach das einmal klar, mit Bedingung für das Ende und Datum der
+// nächsten Prüfung» (Fynns Auftrag vom 22.12.2026, Abschnitt 9). Bis dahin hiess es «sobald du
+// wieder sicher im Training stehst», ohne Zahl und ohne Tag. Die Bedingung ist ohne den gebremsten
+// Reiz erreichbar: die Schwelleneinheit der Woche und die Tempo-Einheiten stehen in der Phase im Plan.
+
+/** Der erste Montag, ab dem die ganzen Wochen zaehlen: beim Wiedereinstieg nach den zwei Wochen ohne Intensitaet. */
+const ersterZaehlMontag = (e: Pick<FundamentEintrag, "art" | "beginn">) => montagAbOderNach(e.art === "wiedereinstieg" ? shiftIsoDate(e.beginn, OHNE_INTENSITAET_TAGE) : e.beginn);
+
+/** Wann die Kriterien das naechste Mal geprueft werden. Sie gelten ueber ganze Wochen, also an einem Montag. */
+export function naechstePruefung(e: Pick<FundamentEintrag, "art" | "beginn">, heute: string): string {
+  const erste = shiftIsoDate(ersterZaehlMontag(e), 7 * KRITERIEN_WOCHEN);
+  return erste > heute ? erste : shiftIsoDate(wochenMontag(heute), 7);
+}
+
+/** Die Bedingung hinter «Sie endet, sobald …»: die drei Kriterien, wie der Athlet sie versteht. */
+export function endeBedingung(art: FundamentEintrag["art"], sport?: string | null): string {
+  const gemacht = `du vier Wochen am Stück mindestens ${Math.round(ERFUELLUNG_MIN * 100)} % der geplanten Einheiten gemacht hast`;
+  // Dort messen wir nur das Erste; ueber das Ende entscheidet er dann selbst (Entscheid «nicht-messbar»).
+  if (sport && NUR_KRITERIUM_1.has(sport as Sport)) return `${gemacht} und dich für mehr bereit fühlst`;
+  return `${gemacht}, dein Puls in den lockeren Einheiten stabil bleibt und du ${art === "einsteiger" ? "die Tempo-Einheiten" : "die Schwelleneinheit jeder Woche"} gut verträgst`;
 }
 
 /**
@@ -507,7 +532,7 @@ export function fundamentLage(e: FundamentEingabe): FundamentLage {
   // ganz abdeckt (beim Wiedereinstieg erst nach den zwei Wochen ohne Intensitaet).
   const bis = shiftIsoDate(wochenMontag(e.heute), -1);
   const von = shiftIsoDate(wochenMontag(e.heute), -7 * KRITERIEN_WOCHEN);
-  const fruehestens = montagAbOderNach(eintrag.art === "wiedereinstieg" ? shiftIsoDate(eintrag.beginn, OHNE_INTENSITAET_TAGE) : eintrag.beginn);
+  const fruehestens = ersterZaehlMontag(eintrag);
   const fenster = von >= fruehestens ? { von, bis } : null;
   // Die Wochen mit muskuloskelettalem Warnzeichen — einmal gerechnet, fuer Kriterium 1
   // (keine Woche damit) und Kriterium 3 (nach der Schwelleneinheit keines).
@@ -619,10 +644,10 @@ function fundamentText(x: {
       : `Diese Woche: Einsteiger-Formen (Steigerungslaeufe oder Antritte, alle 2-3 Wochen eine moderate Tempo-Einheit), lineare Steigerung hoechstens +10 % je Woche, kein Blockzyklus, Feldtest alle 4 Wochen. Fundament heisst nie monatelang nichts oberhalb der Grundlage.`,
   );
   if (!x.fenster || !x.kriterien) {
-    zeilen.push(`Kriterien: noch nicht pruefbar — sie gelten ueber ${KRITERIEN_WOCHEN} ganze Wochen${eintrag.art === "wiedereinstieg" ? " nach den zwei Wochen ohne Intensitaet" : ""}.`);
+    zeilen.push(`Kriterien: noch nicht pruefbar — sie gelten ueber ${KRITERIEN_WOCHEN} ganze Wochen${eintrag.art === "wiedereinstieg" ? " nach den zwei Wochen ohne Intensitaet" : ""}. Erste Pruefung: ${mitJahr(naechstePruefung(eintrag, x.heute))}.`);
   } else {
     const k = x.kriterien;
-    zeilen.push(`Kriterien (Wochen ${kurz(x.fenster.von)} bis ${kurz(x.fenster.bis)}): 1. ${k.erfuellung.text} [${k.erfuellung.stand}]. 2. ${k.grundlage.text} [${k.grundlage.stand}]. 3. ${k.schwelle.text} [${k.schwelle.stand}].`);
+    zeilen.push(`Kriterien (Wochen ${kurz(x.fenster.von)} bis ${kurz(x.fenster.bis)}): 1. ${k.erfuellung.text} [${k.erfuellung.stand}]. 2. ${k.grundlage.text} [${k.grundlage.stand}]. 3. ${k.schwelle.text} [${k.schwelle.stand}]. Naechste Pruefung: ${mitJahr(naechstePruefung(eintrag, x.heute))}.`);
   }
   if (x.verlaengertBis) {
     const v = (eintrag.verlaengerungen ?? []).at(-1);
@@ -848,10 +873,19 @@ export function fundamentHinweise(a: {
   steuerung: FundamentSteuerung;
   eintrag: FundamentEintrag | null | undefined;
   waechterGemeldet: boolean;
+  heute: string;
+  /** Die Hauptsportart: bei Motocross, Fussball und Fitness zaehlt nur das erste Kriterium. */
+  sport?: string | null;
 }): { art: "info" | "warnung"; dringend: boolean; text: string }[] {
   const out: { art: "info" | "warnung"; dringend: boolean; text: string }[] = [];
   const s = a.steuerung;
-  if (s.laeuft && s.beginn) {
+  if (s.laeuft && s.beginn && s.art) {
+    const e = a.eintrag?.entscheid ?? null;
+    const nachVerlaengert = e && (a.eintrag?.verlaengerungen ?? []).some((v) => v.am >= e.seit);
+    const entscheid = e && !nachVerlaengert ? e : null;
+    // Mit einem faelligen Entscheid zaehlt dessen Frist, sie steht in der Zeile darunter.
+    // Das Datum bringt seinen Punkt mit ("Montag, 25.1.").
+    const ende = `Sie endet, sobald ${endeBedingung(s.art, a.sport)}.${entscheid ? "" : ` Nächste Prüfung: ${wochentagLang(naechstePruefung({ art: s.art, beginn: s.beginn }, a.heute))}`}`;
     out.push({
       art: "info",
       dringend: false,
@@ -861,17 +895,15 @@ export function fundamentHinweise(a: {
             (s.ohneIntensitaetBis
               ? `bis ${wochentagLang(s.ohneIntensitaetBis)} nur lockere Einheiten, danach eine Schwelleneinheit pro Woche.`
               : "eine Schwelleneinheit pro Woche, noch nichts darüber, ein ruhiger Aufbau.") +
-            " Sie endet, sobald du wieder sicher im Training stehst."
-          : `Du bist seit ${wochentagLang(s.beginn)} in der Fundamentphase für Einsteiger: lockere Einheiten mit Steigerungen, alle zwei bis drei Wochen ein Tempo, ein ruhiger Aufbau. Sie endet, sobald du sicher im Training stehst.`,
+            ` ${ende}`
+          : `Du bist seit ${wochentagLang(s.beginn)} in der Fundamentphase für Einsteiger: lockere Einheiten mit Steigerungen, alle zwei bis drei Wochen ein Tempo, ein ruhiger Aufbau. ${ende}`,
     });
-    const e = a.eintrag?.entscheid ?? null;
-    const nachVerlaengert = e && (a.eintrag?.verlaengerungen ?? []).some((v) => v.am >= e.seit);
-    if (e && !nachVerlaengert) {
+    if (entscheid) {
       out.push({
         art: "warnung",
         dringend: true,
         // Das Datum endet mit seinem Punkt ("Sonntag, 22.11.") — er schliesst auch den Satz.
-        text: `Für deine Fundamentphase ist ein Entscheid fällig: beenden, oder mit einem Grund verlängern? Sag es dem Coach im Chat. Ohne Antwort endet sie am ${wochentagLang(shiftIsoDate(e.seit, ENTSCHEID_FRIST_TAGE))}`,
+        text: `Für deine Fundamentphase ist ein Entscheid fällig: beenden, oder mit einem Grund verlängern? Sag es dem Coach im Chat. Ohne Antwort endet sie am ${wochentagLang(shiftIsoDate(entscheid.seit, ENTSCHEID_FRIST_TAGE))}`,
       });
     }
   }

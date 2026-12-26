@@ -210,6 +210,8 @@ export type BandWoche = {
    * daraus kommen. Nur in der laufenden Woche.
    */
   nennung: string | null;
+  /** Was die Woche zum Ziel beitraegt (lib/wochenbeitrag.ts), in einer Zeile. null = nichts zu sagen. */
+  beitrag: string | null;
 };
 
 export type Wochenband = {
@@ -319,6 +321,8 @@ export function baueWochenband(input: {
    */
   aufzeichnungen?: ({ date: string; durationMin: number } & EinheitMitQuelle)[];
   vergangen?: { date: string; title: string; durationMin: number | null; sessionTyp?: string | null; watchSport?: string | null }[];
+  /** Die Zeile zum Beitrag je Woche; der Aufrufer rechnet sie mit den Ausnahmen der Woche. */
+  beitrag?: (montag: string) => string | null;
 }): Wochenband {
   const proTag = new Map<string, PlanSichtTag[]>();
   for (const t of input.tage) {
@@ -448,6 +452,8 @@ export function baueWochenband(input: {
       standard: irgendeine && alleStandard,
       stand: laufend ? wochenStand(mo, input, minuten) : null,
       nennung: laufend ? ausGarminDaten(quellenDerEinheiten((input.aufzeichnungen ?? []).filter((a) => a.date >= mo && a.date <= input.heute))) : null,
+      // Gesaete Standard-Zeilen sind keine Planung: sie tragen nichts zu seinem Ziel bei.
+      beitrag: irgendeine && !alleStandard ? (input.beitrag?.(mo) ?? null) : null,
     });
   }
   return { wochen, maxMin, planEnde, budgetMin };

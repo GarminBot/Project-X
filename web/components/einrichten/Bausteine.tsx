@@ -309,6 +309,32 @@ export function Pillen({
   );
 }
 
+/** Eine Antwort als kleine Pillen, fuer Zeilen, in denen Kacheln zu gross waeren. */
+export function PillenWahl({ label, optionen, wert, onWahl }: { label: string; optionen: Option[]; wert: string | null; onWahl: (id: string) => void }) {
+  return (
+    <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={label}>
+      {optionen.map((o) => {
+        const aktiv = o.id === wert;
+        return (
+          <button
+            key={o.id}
+            type="button"
+            role="radio"
+            aria-checked={aktiv}
+            onClick={() => onWahl(o.id)}
+            className={[
+              "rounded-full border px-2.5 py-1 text-[12.5px] transition-colors",
+              aktiv ? "border-[color:var(--brand-line)] bg-[color:var(--brand-tint)] font-medium text-ink" : "border-hairline text-muted hover:border-rule",
+            ].join(" ")}
+          >
+            {o.name}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Kleiner Hinweis auf eine Vorbelegung aus Geraetedaten — nie eine stille Vorauswahl. Kommen sie von Garmin, steht es dabei. */
 export function Vorbelegung({ nennung, children }: { nennung: string | null; children: ReactNode }) {
   return (

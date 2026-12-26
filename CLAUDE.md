@@ -30,6 +30,7 @@ Mehrbenutzer-Trainingscoach für Ausdauer- und Fitness-Sportarten (9 Sportarten)
 - Produktions-Logs über das Vercel-MCP (`get_runtime_errors`, `get_runtime_logs`).
 - Ehrlich trennen zwischen „gebaut und getestet“ und „nicht verifizierbar“. Bei Session-Ende committen und pushen.
 - **Eigene PRs selbst mergen, ohne zu fragen** (Fynn, 26.11. und 06.12.2026: „Merge in zukunft von alleine. Hiermitt erzeile ich dir die erlaubnis“): sobald auf dem aktuellen Stand alles grün ist, als Squash, danach die Produktion nachsehen. Bedingungen und Ausnahmen (Migration noch nicht in Produktion, etwas offen gelassen): REGELN.md, «Arbeitsweise».
+- **Modellwechsel nur mit Fynns Ja** (26.12.2026: „bevor du das ki modell änderst oder so etwas. frage mich zuerst … wegen den kosten“): nichts daran ändern, welches KI-Modell antwortet oder was ein Aufruf kostet, auch nicht automatisch im Code, bevor Fynn Modell und Kosten gesehen hat. Das Selbst-Mergen deckt das nicht.
 
 ## Wohin neue Einträge gehören
 - Eine Regel, die man sonst verletzt → in den passenden Abschnitt von REGELN.md.

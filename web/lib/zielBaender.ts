@@ -29,6 +29,7 @@ import { istLeistungstest } from "./testOhneZiel";
 import { istErsatzTitel } from "./ersatzTitel";
 import { istMxEinheit } from "./mx";
 import { sportFamilie, watchSportHinweis, type SportFamilie } from "./sportFamilie";
+import { messgroessenFuer, reihenfolgeText } from "./sportProfil";
 
 export type ReizBand = "grundlage" | "subschwelle" | "schwelle" | "ueberschwelle" | "vo2max" | "kurzintervall";
 
@@ -167,11 +168,15 @@ export function zielbaenderBlock(b: Zielbaender): string {
   );
 }
 
+/** Womit vorgegeben wird, wenn die erste Messgroesse fehlt: die naechsten aus dem Sportprofil. */
+const ersatzVorgabe = (d: "rad" | "lauf"): string =>
+  reihenfolgeText(d === "rad" ? messgroessenFuer("radsport", "rad", ["watt"]) : messgroessenFuer("laufsport", "lauf", ["tempo"]));
+
 /** Je gesperrter Sportart eine Zeile: keine Zahl, und wonach die Vorgabe stattdessen geht. */
 function ohneZeilen(b: Zielbaender): string[] {
   const out: string[] = [];
-  if (b.ohne?.rad) out.push(`Rad: KEINE Watt und keine % FTP (${b.ohne.rad}). Vorgaben als Puls, sonst als Anstrengung (RPE).`);
-  if (b.ohne?.lauf) out.push(`Laufen: KEINE Pace (${b.ohne.lauf}). Vorgaben als Puls, sonst als Anstrengung (RPE).`);
+  if (b.ohne?.rad) out.push(`Rad: KEINE Watt und keine % FTP (${b.ohne.rad}). Vorgaben als ${ersatzVorgabe("rad")}.`);
+  if (b.ohne?.lauf) out.push(`Laufen: KEINE Pace (${b.ohne.lauf}). Vorgaben als ${ersatzVorgabe("lauf")}.`);
   return out;
 }
 
@@ -340,7 +345,7 @@ export function zielwertBefunde(
         const groesse = familie === "rad" ? "Watt" : "Pace";
         out.push({
           datum: z.date,
-          text: `${kurzDatum(z.date)} "${z.title}": Vorgabe ${zahl.roh}, obwohl es dafür keine ${groesse} geben darf (${grund}). Schreib die Vorgabe als Puls, sonst als Anstrengung (RPE).`,
+          text: `${kurzDatum(z.date)} "${z.title}": Vorgabe ${zahl.roh}, obwohl es dafür keine ${groesse} geben darf (${grund}). Schreib die Vorgabe als ${ersatzVorgabe(familie === "rad" ? "rad" : "lauf")}.`,
           athletenText: `Am ${kurzDatum(z.date)} steht «${zahl.roh}» als Vorgabe. Nimm dafür dein Gefühl: Der Coach stellt die Einheit noch auf Anstrengung um.`,
         });
       }

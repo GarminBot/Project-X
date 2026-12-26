@@ -199,9 +199,9 @@ test("Bonus-Tage und Belohnung sind die des Codes", () => {
 });
 
 test("die Sportarten auf der Website sind die der App, vollstaendig", () => {
-  const block = konstante("framework.ts", /export const SPORTS[^=]*=\s*\[([\s\S]*?)\n\];/);
-  const SPORTS = [...block.matchAll(/label:\s*"([^"]+)"/g)].map((m) => m[1]);
-  assert.ok(SPORTS.length >= 9, `nur ${SPORTS.length} Sportarten aus framework.ts gelesen`);
+  const block = konstante("sportProfil.ts", /const EIGENE[^=]*=\s*\{([\s\S]*?)\n\};/);
+  const SPORTS = [...block.matchAll(/^    name: "([^"]+)",$/gm)].map((m) => m[1]);
+  assert.ok(SPORTS.length >= 9, `nur ${SPORTS.length} Sportarten aus sportProfil.ts gelesen`);
   assert.deepEqual(ZAHLEN.sportarten, SPORTS);
   // Bis zum 01.12.2026 stand die Liste ({{sportarten}}) im Text der
   // Startseite. Seither stehen die Sportarten dort als Kacheln, gebaut aus
@@ -210,8 +210,8 @@ test("die Sportarten auf der Website sind die der App, vollstaendig", () => {
 });
 
 test("im Export: die Startseite nennt jede Sportart der App mit Namen, und jeder Name führt auf ihre Seite", { skip: existsSync(path.join(SITE, "out", "index.html")) ? false : "out/ fehlt — erst `npm run build`" }, () => {
-  const block = konstante("framework.ts", /export const SPORTS[^=]*=\s*\[([\s\S]*?)\n\];/);
-  const SPORTS = [...block.matchAll(/label:\s*"([^"]+)"/g)].map((m) => m[1]);
+  const block = konstante("sportProfil.ts", /const EIGENE[^=]*=\s*\{([\s\S]*?)\n\};/);
+  const SPORTS = [...block.matchAll(/^    name: "([^"]+)",$/gm)].map((m) => m[1]);
   const html = readFileSync(path.join(SITE, "out", "index.html"), "utf8").split("<!-- -->").join("");
   const start = html.indexOf('<section id="fuer-wen"');
   assert.ok(start >= 0, "der Abschnitt „Für wen“ fehlt");

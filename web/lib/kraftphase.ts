@@ -24,6 +24,7 @@
 
 import type { Level, Sport } from "./framework";
 import { ARM_PUMP_SATZ } from "./armPump";
+import { sportartenMit } from "./sportProfil";
 
 export type KraftPhase = "anatomisch" | "maximalkraft" | "umwandlung" | "erhalt";
 
@@ -66,7 +67,7 @@ export const WETTKAMPFDICHT_FENSTER_TAGE = 21;
  * Bestandteil des Kraft-Slots sind — woertlich "Fussball, Ski, Hyrox, MX".
  * Geschlechtsneutrale Erweiterung des ACL-Programms aus RF-14.
  */
-export const SPRINT_PIVOT_SPORTARTEN: ReadonlySet<Sport> = new Set<Sport>(["fussball", "ski", "hyrox", "mx"]);
+export const SPRINT_PIVOT_SPORTARTEN: ReadonlySet<string> = sportartenMit("sprintPivot");
 
 export function istMasters(alter: number | null | undefined): boolean {
   return typeof alter === "number" && Number.isFinite(alter) && alter >= MASTERS_AB_JAHREN;

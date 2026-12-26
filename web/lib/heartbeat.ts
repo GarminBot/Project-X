@@ -104,7 +104,7 @@ export async function merkePuls(id: PulsId, note?: string): Promise<void> {
  * /admin/technik: im Entwurf erkannt und aufgehalten, und ungeprueft hinaus, weil der Stand nicht lesbar
  * war. Aus den gesendeten Texten laesst sich beides nicht mehr ablesen.
  */
-export type AussagenZahlen = Partial<Record<"zusage" | "plan" | "zusageUngeprueft" | "planUngeprueft", number>>;
+export type AussagenZahlen = Partial<Record<"zusage" | "plan" | "zusageUngeprueft" | "planUngeprueft" | "eingabeGekuerzt" | "eingabeAbgewiesen", number>>;
 
 /** Zaehlt zur Woche dazu, in EINER Anweisung: zwei Antworten zugleich ueberschreiben sich nicht. */
 export async function zaehleAussagen(zahlen: AussagenZahlen, montag = wochenMontag(todayIsoIn(null))): Promise<void> {

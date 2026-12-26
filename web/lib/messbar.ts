@@ -17,6 +17,7 @@
 // Rein, ohne Datenbank.
 
 import type { Geraet, PerformanceSettings } from "@/db/schema";
+import { ohneZahlen, type AufnahmeProfil } from "./aufnahme";
 import { classifySport } from "./trainingLoad";
 import { schwelleInKlaerung } from "./schwellenPruefung";
 import { schwellenWidersprueche, type WiderspruchEinheit } from "./schwellenWiderspruch";
@@ -114,8 +115,15 @@ export function ohneZielwerte(ps: PerformanceSettings | null | undefined, lage: 
  * Dasselbe aus dem, was jeder Aufrufer hat: Kontext (lib/coach.ts), Pruefung (lib/planPruefKontext.ts)
  * und Uhr (lib/uhr/struktur.ts) duerfen sich hier nie widersprechen.
  */
-export function ohneZielwerteFuer(ps: PerformanceSettings | null | undefined, einheiten: readonly (MessEinheit & WiderspruchEinheit)[], heute: string): { rad?: string; lauf?: string } {
-  return ohneZielwerte(ps, messLage(ps, einheiten, heute), widersprocheneFelder(ps, einheiten, heute));
+export function ohneZielwerteFuer(
+  ps: PerformanceSettings | null | undefined,
+  einheiten: readonly (MessEinheit & WiderspruchEinheit)[],
+  heute: string,
+  /** Das Profil: bei einem neuen Konto reicht «unbekannt» oder «nur geschaetzt» fuer keine Zahl (lib/aufnahme.ts). */
+  konto?: AufnahmeProfil | null,
+): { rad?: string; lauf?: string } {
+  const lage = messLage(ps, einheiten, heute);
+  return { ...(konto ? ohneZahlen({ ...konto, performanceSettings: ps }, lage) : {}), ...ohneZielwerte(ps, lage, widersprocheneFelder(ps, einheiten, heute)) };
 }
 
 const widersprocheneFelder = (ps: PerformanceSettings | null | undefined, einheiten: readonly WiderspruchEinheit[], heute: string) =>

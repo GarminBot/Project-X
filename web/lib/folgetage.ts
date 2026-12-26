@@ -6,17 +6,15 @@
 // Planung daneben bleibt Sache des Abstands.
 //
 // Zwei Fahrtage hintereinander sind im Motocross normal, der dritte ist eine Entscheidung (Startwert,
-// lib/startwerte.ts folgetage). Hat er selbst eine Regel dazu (lib/festeRegeln.ts, art "folge", auch
+// lib/startwerte.ts folgetage, je Sportart im Sportprofil). Hat er selbst eine Regel dazu (lib/festeRegeln.ts, art "folge", auch
 // aus dem Plan seines Trainers), gilt nur sie.
 //
 // Ein Renntag unterbricht die Reihe: mehrere Renntage sind EIN Wettkampf, und die Tage darum haben
 // ihre eigenen Regeln. Lager, Rennserie und Blockwoche sind ebenso ausgenommen. Rein, ohne Datenbank.
 
 import { harteTage, type AbstandKontext, type HartZeile } from "./harteTage";
-import { STARTWERTE } from "./startwerte";
+import { hoechstensInFolge } from "./sportProfil";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
-
-const F = STARTWERTE.folgetage;
 
 export type Folge = {
   was: "mx" | "hart";
@@ -28,8 +26,9 @@ export type Folge = {
 /**
  * Die Reihen, die laenger sind als vorgesehen und bis heute oder weiter reichen. `fahrtage`: gefahren,
  * ohne dass es im Plan stand. `eigene`: dafuer hat er selbst eine Regel, der Standard gilt nicht.
+ * `sport`: seine Hauptsportart, fuer die Zahl der harten Tage.
  */
-export function langeFolgen(zeilen: readonly HartZeile[], k: AbstandKontext, a: { fahrtage?: ReadonlySet<string>; eigene?: ReadonlySet<Folge["was"]> } = {}): Folge[] {
+export function langeFolgen(zeilen: readonly HartZeile[], k: AbstandKontext, a: { fahrtage?: ReadonlySet<string>; eigene?: ReadonlySet<Folge["was"]>; sport?: string | null } = {}): Folge[] {
   const tage = harteTage(zeilen, k);
   const istFahrtag = (d: string) => tage.get(d)?.grund === "Fahrtag" || a.fahrtage?.has(d) === true;
   const zaehlt = (d: string) =>
@@ -38,7 +37,7 @@ export function langeFolgen(zeilen: readonly HartZeile[], k: AbstandKontext, a: 
   let reihe: string[] = [];
   const schliesse = () => {
     const was = reihe.every(istFahrtag) ? "mx" : "hart";
-    const hoechstens = was === "mx" ? F.fahrtage : F.harteTage;
+    const hoechstens = hoechstensInFolge(a.sport, was);
     if (reihe.length > hoechstens && a.eigene?.has(was) !== true && reihe[reihe.length - 1] >= k.heute) out.push({ was, tage: reihe, hoechstens });
     reihe = [];
   };

@@ -3,14 +3,20 @@
 // KEINE DROSSELUNG (Entscheid des Betreibers, 22.08. und 07.09.2026). Der
 // Auftrag lautet woertlich: "ich brauche keine drosselung, einfach ein
 // sicherheitsmechanismus, dass mein api key nicht ausgenutzt werden kann."
+// EINE AUSNAHME ist gebaut, aber ausgeschaltet (R-137, Fynn 22.12.2026): ab 80 %
+// des Monatsbudgets liefe der CHAT dieses Kontos auf einem guenstigeren Modell
+// (chatAusweich in lib/modelRouting.ts, Schalter STARTWERTE.kosten.ausweichAn,
+// nur mit Fynns Ja). Sonst gilt der Entscheid weiter: keine kuerzeren Antworten,
+// keine weggelassenen Funktionen, keine gedrosselten Nachrichten, und Planung,
+// Berichte und Alarm merken vom Budgetstand nichts.
+//
 // Deshalb gibt es hier nur zwei Sorten von Zahlen:
 //
 //   1. MESSUNG — anteil, monatUsd, tagUsd, chatHeute. Sie stehen auf /admin
-//      und aendern das Verhalten NICHT.
+//      und aendern das Verhalten nicht, ausser `anteil` im Chat (siehe oben).
 //   2. NOTBREMSEN — harte Grenzen, die einen Missbrauch oder einen
-//      Programmfehler in ihren Kosten begrenzen. Keine Sparstufe, kein
-//      guenstigeres Modell, keine kuerzeren Antworten: entweder laeuft alles
-//      normal, oder es stoppt. (Die Stufen 60/80/85 % gab es bis zum 22.08.,
+//      Programmfehler in ihren Kosten begrenzen. Keine Sparstufe, keine
+//      kuerzeren Antworten: entweder laeuft alles normal, oder es stoppt. (Die Stufen 60/80/85 % gab es bis zum 22.08.,
 //      ihr Rest bis zum 07.09.; sie sparten per Konstruktion nichts — bezahlt
 //      werden erzeugte Tokens, nicht Obergrenzen — und schnitten nur ab.)
 //
@@ -363,7 +369,8 @@ export async function leseBudget(userId: string): Promise<BudgetLage> {
  * Kostenlage in die Lage uebersetzen — fuer ALLE Konten gleich.
  *
  * anteil/monatUsd/tagUsd/chatHeute sind ECHT und stehen auf /admin. Das
- * einzige Flag ist die Notbremse; es gibt keine Stufen davor.
+ * einzige Flag ist die Notbremse. Davor gaebe es nur den Modellwechsel im Chat
+ * ab 80 % (lib/modelRouting.ts chatAusweich, ausgeschaltet), der `anteil` liest.
  */
 export function bewerte(k: Kostenlage): BudgetLage {
   const anteil = BUDGET_USD > 0 ? k.monatUsd / BUDGET_USD : 0;

@@ -6,7 +6,11 @@
 //   - was er zusagt, ist gespeichert (R-144, lib/engines/zusagePruefung.ts)
 //   - was er ueber Plan und Uhr sagt, steht dort (R-145, lib/engines/planAussage.ts)
 //   - ein Urteil stuetzt sich auf seine Erholung, nicht auf einen Wert der Uhr (R-142, lib/engines/geraeteUrteil.ts)
+//   - in den ersten vierzehn Tagen kein Urteil ueber Form und Oekonomie (lib/engines/formUrteil.ts)
 //   - und kein Satz zweifelt an, wie es sich fuer ihn angefuehlt hat (R-152, lib/engines/ton.ts)
+//   - ob ein Ziel erreichbar ist, sagt die Rechnung (R-133 c, lib/engines/zielurteil.ts), sein
+//     Gewicht kommt nur in Richtung seines Ziels vor (R-133 d, lib/engines/gewichtAussage.ts), und
+//     "selbst festgelegt" hat er nur, was von ihm stammt (R-133 b, lib/engines/urheberAussage.ts)
 //
 // Gelesen wird aus der Datenbank nur, wenn der Text so etwas behauptet. Der Ablauf ist ueberall
 // derselbe: einmal neu schreiben lassen (aussagenHinweis), und bleibt es stehen, faellt der Satz weg
@@ -15,27 +19,39 @@
 import { mergeDuplicateActivities } from "./analyticsShaping";
 import { normalisiereBeschwerden, testSperreDerHauptsportart } from "./beschwerden";
 import type { Falschaussage } from "./engines/aussagen";
+import { vomAthleten } from "./engines/gedaechtnisStruktur";
 import { kennzeichnungFehlt, mitKennzeichnung, pruefeGeraeteUrteile, type GeraeteStand } from "./engines/geraeteUrteil";
+import { pruefeGewichtAussagen, type GewichtStand } from "./engines/gewichtAussage";
 import { pruefeEinheitAussagen, type EinheitenStand } from "./engines/einheitAussage";
 import { pruefePlanAussagen, type PlanStand } from "./engines/planAussage";
 import { pruefeOhneSoll } from "./engines/ohneSoll";
+import { pruefeFormUrteil } from "./engines/formUrteil";
 import { pruefeTon } from "./engines/ton";
 import type { WerkzeugErgebnis } from "./engines/speicherBehauptung";
+import { pruefeUrheberAussagen, type UrheberStand } from "./engines/urheberAussage";
+import { pruefeZielurteile } from "./engines/zielurteil";
 import { pruefeZitate, type ZitatStand } from "./engines/zitatPruefung";
 import { pruefeTestErwaehnung, pruefeZusagen, type ZusageStand } from "./engines/zusagePruefung";
 import { ladeErholung } from "./erholungLaden";
-import { testSperreAusRegel } from "./festeRegeln";
+import { regelText, testSperreAusRegel } from "./festeRegeln";
+import { gewichtszielAus } from "./gewichtsziel";
 import { zaehleAussagen, type AussagenZahlen } from "./heartbeat";
+import { ohneFormUrteil } from "./kalibrierung";
 import { ladePlanSicht } from "./plan";
 import { ladeAenderungen } from "./planWarum";
 import { getActivities, getAthleteProfile, getCoachMessages, getHealthMetrics, getMemoryEntries, getRpeWerte, getOffeneNachrichten, getSourceOrder } from "./repo";
 import { renderSkelett } from "./skeleton";
-import { todayIsoIn, zeitzoneOderZurich } from "./time";
+import { todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
+import { ladeZiellage } from "./ziellageLaden";
 
 /** Wie weit ein Zitat zurueckreichen darf. Eine Beschwerde begleitet einen Athleten ueber Wochen. */
 const ZITAT_TAGE = 30;
 /** Einheiten fuer die Zaehlung: bei zwei Quellen und Doppeltagen reichen sie ueber mehr als einen Monat. */
 const EINHEITEN_ZEILEN = 200;
+/** So weit zurueck sucht «das hast du selbst festgelegt» in seinen Nachrichten. */
+const URHEBER_TAGE = 90;
+/** Danach darf er den Abstand zu einem Ziel von sich aus nennen: es ist neu, oder der Standort ist neu. */
+const ZIEL_WERKZEUGE: ReadonlySet<string> = new Set(["manage_races", "update_athlete_settings", "update_performance_settings"]);
 
 export async function zitatStandFuer(userId: string): Promise<ZitatStand> {
   const [nachrichten, einheiten, tage, profil] = await Promise.all([
@@ -103,6 +119,25 @@ export async function planStandFuer(userId: string): Promise<PlanStand> {
   return { heute, tage: sicht?.tage ?? [], aenderungen };
 }
 
+/** In welche Richtung sein Gewicht soll: seine Worte, sein Ziel, seine Eintraege (lib/gewichtsziel.ts). */
+export async function gewichtStandFuer(userId: string, athletenText: string): Promise<GewichtStand> {
+  const [profil, gedaechtnis, tage] = await Promise.all([getAthleteProfile(userId), getMemoryEntries(userId), getHealthMetrics(userId, 60)]);
+  return { ziel: gewichtszielAus({ worte: athletenText, goal: profil.goal, eintraege: vomAthleten(gedaechtnis), gewichtKg: tage.find((t) => t.weightKg != null)?.weightKg ?? null }) };
+}
+
+/** Was von ihm stammt: seine Nachrichten, seine Eintraege, sein Ziel und seine festen Regeln. */
+export async function urheberStandFuer(userId: string): Promise<UrheberStand> {
+  const [profil, gedaechtnis, nachrichten] = await Promise.all([getAthleteProfile(userId), getMemoryEntries(userId), getCoachMessages(userId, URHEBER_TAGE, 1500)]);
+  return {
+    vonIhm: [
+      ...nachrichten.filter((m) => m.role === "user").map((m) => m.content),
+      ...vomAthleten(gedaechtnis),
+      ...(profil.trainingSkeleton?.festeRegeln ?? []).map(regelText),
+      profil.goal ?? "",
+    ],
+  };
+}
+
 /** Seine Erholung von heute und die Nachricht des Coachs vor der seinen. */
 export async function geraeteStandFuer(userId: string): Promise<GeraeteStand> {
   const [stand, nachrichten] = await Promise.all([ladeErholung(userId), getCoachMessages(userId, 2, 12)]);
@@ -143,7 +178,8 @@ export async function pruefeAussagen(
   { bild = false }: { bild?: boolean } = {},
 ): Promise<Falschaussage[] | null> {
   const zahlen: AussagenZahlen = {};
-  const [zitate, einheiten, zusagen, plan, geraet, tests] = await Promise.all([
+  const angelegt = werkzeuge?.some((w) => ZIEL_WERKZEUGE.has(w.name)) ?? false;
+  const [zitate, einheiten, zusagen, plan, geraet, tests, ziele, gewicht, urheber, form] = await Promise.all([
     still("Zitate", pruefeZitate(text, athletenText, () => zitatStandFuer(userId))),
     still("Einheiten", pruefeEinheitAussagen(text, athletenText, () => einheitenStandFuer(userId))),
     still("Zusagen", pruefeZusagen(text, athletenText, werkzeuge, () => zusageStandFuer(userId)), () => (zahlen.zusageUngeprueft = 1)),
@@ -156,8 +192,13 @@ export async function pruefeAussagen(
         return testSperreAusRegel(p.trainingSkeleton?.festeRegeln, todayIsoIn(zeitzoneOderZurich(p.timezone)));
       }),
     ),
+    still("Ziel", pruefeZielurteile(text, athletenText, { automatisch: werkzeuge == null, angelegt }, () => ladeZiellage(userId))),
+    still("Gewicht", pruefeGewichtAussagen(text, athletenText, () => gewichtStandFuer(userId, athletenText))),
+    still("Urheber", pruefeUrheberAussagen(text, athletenText, () => urheberStandFuer(userId))),
+    still("Form", pruefeFormUrteil(text, async () => ohneFormUrteil(await getAthleteProfile(userId), todayIsoZurich()))),
   ]);
-  const alle = [...(zitate ?? []), ...(einheiten ?? []), ...(zusagen ?? []), ...(plan ?? []), ...(geraet ?? []), ...(tests ?? []), ...(pruefeTon(text) ?? []), ...(pruefeOhneSoll(text) ?? [])];
+  const gelesen = [zitate, einheiten, zusagen, plan, geraet, tests, ziele, gewicht, urheber, form].flatMap((x) => x ?? []);
+  const alle = [...gelesen, ...(pruefeTon(text) ?? []), ...(pruefeOhneSoll(text) ?? [])];
   for (const art of ["zusage", "plan"] as const) {
     const n = alle.filter((x) => x.art === art).length;
     if (n > 0) zahlen[art] = n;

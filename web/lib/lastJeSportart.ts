@@ -52,12 +52,15 @@ import {
   type UmfangPlanZeile,
   type WochenSchnitt,
 } from "./wochenumfang";
+import { profilDerStossFamilie, steigerungAnteilDerFamilie } from "./sportProfil";
 
 const S = STARTWERTE.lastJeSportart;
 
 /** «210 Min Laufen» — fuer jede Sportart mit Stossbelastung das Wort, mit dem man sie zaehlt. */
-const WORT: Partial<Record<SportFamilie, string>> = { lauf: "Laufen", fussball: "Fussball" };
-export const stossWort = (familie: SportFamilie): string => WORT[familie] ?? familie;
+export function stossWort(familie: SportFamilie): string {
+  const p = profilDerStossFamilie(familie);
+  return p ? (p.uebertragbarkeit.disziplinen[0]?.name ?? p.name) : familie;
+}
 
 export type LastPlanZeile = UmfangPlanZeile & { detail?: string | null; watchSport?: string | null };
 
@@ -94,6 +97,8 @@ export function lastJeSportart(a: {
   /** Wochen, die nicht zum Schnitt zaehlen (Trainingslager, Entlastungswoche). */
   ausserhalb?: (montag: string) => boolean;
   ausgenommenAm?: (montag: string, familie: SportFamilie) => boolean;
+  /** Was ein neues Konto fuer diese Sportart nennt (lib/aufnahme.ts); gilt, solange die Aufzeichnungen keinen Schnitt hergeben. */
+  genannt?: (familie: SportFamilie) => number | null;
 }): LastJeSportart {
   const aufgezeichnet = aufzeichnungsTage(a.einheiten);
   const sportarten: SportLast[] = [];
@@ -107,7 +112,11 @@ export function lastJeSportart(a: {
     sportarten.push({
       familie,
       proTag,
-      schnittVor: (montag) => wochenSchnitt(proTag, montag, { ausserhalb: a.ausserhalb, aufgezeichnet, auchOhneMinuten: true }),
+      schnittVor: (montag) => {
+        const s = wochenSchnitt(proTag, montag, { ausserhalb: a.ausserhalb, aufgezeichnet, auchOhneMinuten: true });
+        const genannt = s.minuten == null ? (a.genannt?.(familie) ?? null) : null;
+        return genannt == null ? s : { ...s, minuten: genannt, quelle: "angabe" as const };
+      },
       ausgenommenAm: a.ausgenommenAm ? (montag) => a.ausgenommenAm!(montag, familie) : undefined,
     });
   }
@@ -128,11 +137,11 @@ export function sportSchnitte(last: LastJeSportart | null | undefined, heute: st
 export type SportGrenze = { grenze: number; schnitt: number; grund: "schnitt" | "sockel" | "rueckkehr" };
 
 /** So viele Minuten traegt eine Woche, die `schritte` Wochen nach dem Schnitt liegt. `davor`: sein bester Schnitt der letzten Monate. */
-export function erlaubteSportMinuten(schnitt: number, schritte: number, davor = 0): SportGrenze {
+export function erlaubteSportMinuten(schnitt: number, schritte: number, davor = 0, anteil: number = S.steigerungAnteil): SportGrenze {
   const stufen: [SportGrenze["grund"], number][] = [
-    ["schnitt", Math.max(schnitt * (1 + S.steigerungAnteil) ** schritte, schnitt + S.mindestSchrittMin * schritte)],
+    ["schnitt", Math.max(schnitt * (1 + anteil) ** schritte, schnitt + S.mindestSchrittMin * schritte)],
     ["sockel", S.sockelMin + S.mindestSchrittMin * (schritte - 1)],
-    ["rueckkehr", davor * S.rueckkehrAnteil * (1 + S.steigerungAnteil) ** (schritte - 1)],
+    ["rueckkehr", davor * S.rueckkehrAnteil * (1 + anteil) ** (schritte - 1)],
   ];
   const [grund, grenze] = stufen.reduce((a, b) => (b[1] > a[1] ? b : a));
   return { grenze: Math.round(grenze), schnitt, grund };
@@ -147,15 +156,16 @@ export function sportGrenzeFuer(montag: string, s: SportLast, heute: string): Sp
   if (schnitt == null) return null;
   let davor = 0;
   for (let i = 1; i <= S.rueckkehrWochen - SCHNITT_WOCHEN; i++) davor = Math.max(davor, s.schnittVor(shiftIsoDate(vor, -7 * i)).minuten ?? 0);
-  return erlaubteSportMinuten(schnitt, montag >= bezug ? schritteBis(montag, heute) : 1, davor);
+  return erlaubteSportMinuten(schnitt, montag >= bezug ? schritteBis(montag, heute) : 1, davor, steigerungAnteilDerFamilie(s.familie));
 }
 
 /** Woher die Grenze kommt, in einem Halbsatz. */
-function herkunft(g: SportGrenze, wort: string): string {
+function herkunft(g: SportGrenze, familie: SportFamilie): string {
+  const wort = stossWort(familie);
   const war = `im Schnitt der letzten vier Wochen waren es ${g.schnitt} Min ${wort} je Woche`;
   if (g.grund === "sockel") return `${war}; bis ${S.sockelMin} Min, dreimal eine lockere halbe Stunde, geht ohne Aufbau`;
   if (g.grund === "rueckkehr") return `${war}; nach Wochen mit wenig ${wort} beginnt er bei rund ${Math.round(S.rueckkehrAnteil * 100)} % dessen, was davor war`;
-  return `${war}, dazu kommen je Woche hoechstens ${Math.round(S.steigerungAnteil * 100)} % oder ${S.mindestSchrittMin} Min`;
+  return `${war}, dazu kommen je Woche hoechstens ${Math.round(steigerungAnteilDerFamilie(familie) * 100)} % oder ${S.mindestSchrittMin} Min`;
 }
 
 type Teile = { vorbei: number; geplant: number; fest: number };
@@ -214,7 +224,7 @@ export function sportLastVerstoesse(zeilen: readonly LastPlanZeile[], last: Last
       const hart = t.geplant - t.fest > spielraum + UMFANG_SPIEL_MIN;
       const fest = [t.vorbei > 0 ? `${t.vorbei} Min schon trainiert` : "", t.fest > 0 ? `${t.fest} Min Termine und Vereinbartes` : ""].filter(Boolean).join(", ");
       const kopf = `Woche ab ${kurz(montag)}: ${t.vorbei + t.geplant} Min ${wort}`;
-      const grenze = `${g.grenze} Min (${herkunft(g, wort)}; Radstunden zaehlen dafuer nicht)`;
+      const grenze = `${g.grenze} Min (${herkunft(g, s.familie)}; Radstunden zaehlen dafuer nicht)`;
       out.push({
         montag,
         sport: s.familie,

@@ -153,7 +153,10 @@ export async function pruefeGeburtstagsgruss(p: {
       // anfuehlt" ohne "sich". DeepSeek V4 Flash nichts davon; seine einzigen
       // Ausfaelle waren Umschrift, die repariereUmschrift zurueckschreibt.
       // Die Wahl des Athleten fuer den Chat und der Not-Schalter gelten mit.
-      const routing = await routeFuerAthlet(userId, "chat", entscheid.budget, { fremdErlaubt: true });
+      // OHNE den Budgetstand: der Wechsel aufs Ausweichmodell ab 80 % (R-137)
+      // gilt fuer das Gespraech, nicht fuer eine Nachricht, die der Coach von
+      // sich aus schreibt.
+      const routing = await routeFuerAthlet(userId, "chat", undefined, { fremdErlaubt: true });
       if (!schluesselVorhanden(routing.model)) {
         quelle = `fester Text (kein Schlüssel für ${routing.model})`;
       } else {

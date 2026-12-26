@@ -112,7 +112,8 @@ test("Der Grund nennt hoechstens zwei Zahlen und passt samt Zusatz in eine Zeile
   // lib/planProtokoll.ts schneidet bei 300 Zeichen ab, und der Athlet liest den Satz.
   const ZUSAETZE = [
     " Darum nehme ich bis Mi 30.12. rund 120 Minuten lockeren Umfang heraus. Die harten Einheiten bleiben.",
-    " Darum kommt die nächste harte Einheit später, dazwischen liegt mehr Erholung.",
+    " Darum nehme ich bis Mi 30.12. rund 120 Minuten lockeren Umfang heraus. Keine Einheit fällt weg.",
+    " Darum kommt die nächste harte Einheit später, dazwischen liegt mehr Erholung. Sie selbst bleibt gleich.",
     " Darum hat die nächste harte Einheit eine Wiederholung weniger. Das Tempo bleibt.",
   ];
   const schlecht = [nacht(0, { hrv: 35.4, restingHr: 62 }), nacht(1, { hrv: 34.6, restingHr: 63 }), ...RUHIG.slice(2)];

@@ -12,14 +12,15 @@
 
 import { useEffect, useState } from "react";
 import { patchProfil } from "@/lib/actions";
-import { leseErfahrungsStand } from "@/lib/einrichtenActions";
+import { leseErfahrungsStand, speichereAufnahme, speichereGeraet } from "@/lib/einrichtenActions";
+import { GROESSEN, minutenAusStunden, umgeschaltet } from "@/lib/aufnahmeFormular";
 import { LEVEL_NAME } from "@/lib/einrichtenWeiter";
 import { schlageLevelVor, type LevelEingaben } from "@/lib/levelRule";
 import { EINHEITEN_PRO_WOCHE, ERFAHRUNG_JAHRE, PAUSE_OPTIONEN, levelSatz } from "@/lib/einrichten";
 import type { Level } from "@/lib/framework";
 import Navigation from "./Navigation";
 import { KNOPF_LEISE, KNOPF_PRIMAER } from "./Navigation";
-import { Kacheln, Quittung, useAktion, Vorbelegung } from "./Bausteine";
+import { FELD, Kacheln, Pillen, Quittung, useAktion, useFeld, Vorbelegung } from "./Bausteine";
 
 type Historie = { longestKm?: number | null; einheitenProWoche?: number | null; wochenStunden?: number | null };
 
@@ -44,6 +45,8 @@ export default function SchrittErfahrung({
   nennung,
   distanzOptionen,
   pauseWochen,
+  umfang,
+  geraete,
 }: {
   /** trainingAgeYears, falls schon gesetzt. */
   jahre: number | null;
@@ -55,7 +58,21 @@ export default function SchrittErfahrung({
   /** Garmin als Quelle der Historie (lib/garminNennung.ts), sonst null. */
   nennung: string | null;
   distanzOptionen: { id: string; label: string; km: number }[];
+  /** Je Sportart die genannten Stunden, nur ohne Aufzeichnungen — sonst leer (lib/aufnahme.ts). */
+  umfang: { id: string; name: string; stunden: string }[];
+  /** Was das Geraet zeigt, nur wo die Aufzeichnungen es nicht sagen. */
+  geraete: { sport: "rad" | "lauf"; name: string; werte: string[] }[];
 }) {
+  const umfangF = useFeld<Record<string, string>>(
+    Object.fromEntries(umfang.map((u) => [u.id, u.stunden])),
+    (w) => {
+      const minuten = Object.fromEntries(Object.entries(w).flatMap(([id, t]) => (minutenAusStunden(t) == null ? [] : [[id, minutenAusStunden(t)!]])));
+      return Object.keys(minuten).length > 0 ? speichereAufnahme({ umfangMinuten: minuten }) : Promise.resolve({ ok: true });
+    },
+    { gleich: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
+  const [zeigt, setZeigt] = useState<Record<string, string[]>>(Object.fromEntries(geraete.map((g) => [g.sport, g.werte])));
+  const geraetQ = useAktion();
   const [jahreId, setJahreId] = useState<string | null>(naechsteOption(ERFAHRUNG_JAHRE, jahre, (o) => o.jahre));
   const [distanzId, setDistanzId] = useState<string | null>(naechsteOption(distanzOptionen, historie.longestKm, (o) => o.km));
   const [einheitenId, setEinheitenId] = useState<string | null>(
@@ -188,6 +205,46 @@ export default function SchrittErfahrung({
         wert={einheitenId}
         onWahl={(id) => aendere(() => setEinheitenId(id))}
       />
+
+      {umfang.length > 0 ? (
+        <div>
+          <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3">
+            <span className="text-[12.5px] text-muted">Wie viele Stunden pro Woche waren es in den letzten vier Wochen etwa?</span>
+            <Quittung zustand={umfangF.zustand} text={umfangF.fehler} />
+          </div>
+          <div className="flex flex-wrap gap-3">
+            {umfang.map((u) => (
+              <label key={u.id} className="flex items-center gap-2 text-[13.5px] text-ink">
+                {u.name}
+                <input
+                  value={umfangF.wert[u.id] ?? ""}
+                  onChange={(e) => umfangF.setze({ ...umfangF.jetzt(), [u.id]: e.target.value })}
+                  inputMode="decimal"
+                  placeholder="0"
+                  className={`${FELD} w-16 py-1 text-center text-[13px]`}
+                />
+                <span className="text-muted">h</span>
+              </label>
+            ))}
+          </div>
+          <p className="mt-2 max-w-[80ch] text-[11.5px] leading-snug text-faint">Dein Plan beginnt dort, wo du jetzt stehst. Ohne Angabe beginnt er mit wenig.</p>
+        </div>
+      ) : null}
+
+      {geraete.map((g) => (
+        <Pillen
+          key={g.sport}
+          label={`Was siehst du ${g.name} auf der Uhr oder am Computer?`}
+          optionen={GROESSEN[g.sport]}
+          werte={zeigt[g.sport] ?? []}
+          onUmschalten={(id) => {
+            const neu = umgeschaltet(zeigt[g.sport] ?? [], id);
+            setZeigt({ ...zeigt, [g.sport]: neu });
+            geraetQ.fuehreAus(() => speichereGeraet(g.sport, neu));
+          }}
+          quittung={<Quittung zustand={geraetQ.zustand} text={geraetQ.fehler} />}
+        />
+      ))}
 
       <label className="flex items-start gap-2 text-[13px] text-muted">
         <input

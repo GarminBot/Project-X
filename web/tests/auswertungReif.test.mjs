@@ -123,6 +123,13 @@ test("eine andere Sportart passt nie, auch wenn sonst nichts da ist", () => {
   assert.deepEqual(titel(ordneTagZu([LOCKER], [auf("s", "Kraft", "18:00", { title: "Abendlauf" })])), { s: LOCKER.title });
 });
 
+test("gerudert am Lauftag: die Rueckmeldung beurteilt das Rudern, nie die Schwelle", () => {
+  const RUDERN = { title: "Rudern locker", sessionTyp: "z1z2", watchSport: "other", slot: "ganztags", startTime: null };
+  const rudern = auf("r", "indoor_rowing", "07:05", { title: "Rudern Ergometer", distanceKm: 6 });
+  assert.equal(ordneTagZu([HIT], [rudern]).size, 0);
+  assert.deepEqual(titel(ordneTagZu([HIT, RUDERN], [rudern])), { r: RUDERN.title });
+});
+
 test("eine Planeinheit wird nicht zweimal vergeben", () => {
   const m = ordneTagZu([LOCKER], [auf("a", "running", "07:00"), auf("b", "running", "18:00")]);
   assert.deepEqual(titel(m), { b: LOCKER.title });

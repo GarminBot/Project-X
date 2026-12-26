@@ -534,11 +534,13 @@ export type CoachStil = {
  * Funktion ohne Datenbank pruefbar.
  */
 export function stilFuer(
-  profil?: { coachStyle?: unknown; replyLength?: unknown; trainingApproach?: unknown } | null,
+  profil?: { coachStyle?: unknown; replyLength?: unknown; trainingApproach?: unknown; aufnahme?: { ab?: string; vorliebenAm?: string } | null } | null,
 ): CoachStil {
+  // Ein neues Konto, das die Laenge nie bestaetigt hat, bekommt kurze Texte (lib/aufnahme.ts).
+  const unbestaetigt = Boolean(profil?.aufnahme?.ab) && !profil?.aufnahme?.vorliebenAm;
   return {
     style: loeseCoachStyle(profil?.coachStyle),
-    length: loeseReplyLength(profil?.replyLength),
+    length: unbestaetigt ? "kurz" : loeseReplyLength(profil?.replyLength),
     approach: loeseTrainingApproach(profil?.trainingApproach),
   };
 }

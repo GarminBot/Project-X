@@ -160,6 +160,9 @@ export function urheberVon(e: MemoryEntry): GedaechtnisUrheber {
   return "coach";
 }
 
+/** Was von ihm selbst stammt, in der Reihenfolge der Eintraege (repo.getMemoryEntries: neuste zuerst). */
+export const vomAthleten = (eintraege: readonly MemoryEntry[]): string[] => eintraege.filter((e) => urheberVon(e) === "athlet").map((e) => e.content);
+
 // ── BIS WANN ER GILT ─────────────────────────────────────────────────────────
 
 const DATUM = "\\d{1,2}\\.\\s?\\d{1,2}\\.(?:\\s?\\d{2,4})?";

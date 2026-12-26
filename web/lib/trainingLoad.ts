@@ -17,6 +17,7 @@ import { MX_RENNEN_AUFSCHLAG, MX_STANDARD_RPE, istMxAufzeichnung, istMxRennen } 
 import { istLastfrei } from "./lastfrei";
 import { trainierteMinuten, trainingsPuls } from "./messfehler";
 import { shiftIsoDate, wochenMontag } from "./time";
+import { STARTWERTE } from "./startwerte";
 
 export type LoadActivity = {
   date: string;
@@ -212,7 +213,7 @@ export function belastungDerEinheit(
 // ihn ueberschreiben.
 
 /** Mitte des im Dokument genannten Bandes von 50-70 %. */
-export const MSK_FAKTOR_RAD_STANDARD = 0.6;
+export const MSK_FAKTOR_RAD_STANDARD = STARTWERTE.sportProfil.mskAnteilRad;
 
 /**
  * Muskuloskelettales Gewicht je Sportart.
@@ -222,7 +223,7 @@ export const MSK_FAKTOR_RAD_STANDARD = 0.6;
  */
 export function mskFaktor(sport: SportBucket, radFaktor = MSK_FAKTOR_RAD_STANDARD): number {
   if (sport === "ride") return radFaktor;
-  if (sport === "swim") return radFaktor * 0.7;
+  if (sport === "swim") return radFaktor * STARTWERTE.sportProfil.mskSchwimmenZuRad;
   return 1;
 }
 

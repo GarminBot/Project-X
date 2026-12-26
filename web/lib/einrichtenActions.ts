@@ -16,6 +16,8 @@ import { DOKUMENT_REGEL, EINRICHTUNG_REGEL, MAX_NACHRICHT_ZEICHEN, pruefeUndZaeh
 import {
   addMemoryEntry,
   addRace,
+  aendereAufnahme,
+  aendereLeistungsschwellen,
   deleteMemoryEntry,
   deleteRace,
   getAthleteProfile,
@@ -31,8 +33,14 @@ import { verarbeiteGesundheit, zerlegeFreitext, type GesundheitErgebnis } from "
 import { uebernimmWochenstruktur } from "./wochenstrukturText";
 import { sendeWillkommen, type WillkommenErgebnis } from "./einrichtenAbschluss";
 import { mergeSkelett } from "./skeleton";
-import { istSport } from "./framework";
-import { todayIsoIn, zeitzoneOderZurich } from "./time";
+import { istSport, SPORTS } from "./framework";
+import { fehltFuerPlan, mitAntworten, torText, type AufnahmeAntworten } from "./aufnahme";
+import { leseGroessen, leseZeitWahl, uebungenAusText, uebungenWeg, uebungsRegeln, zeitRegel, ZEIT_REGEL, type ZeitWahl } from "./aufnahmeFormular";
+import { istReplyLength } from "./coachStil";
+import { istEssenHinweise } from "./essensvorschlag";
+import { normalisiereRegeln } from "./festeRegeln";
+import { mitGeraet } from "./messbar";
+import { todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
 import { speichereKoerperdaten, type KoerperEingabe } from "./koerperdaten";
 import {
   istSchrittId,
@@ -120,7 +128,7 @@ export async function loescheWettkampf(id: string): Promise<{ ok: boolean }> {
  * Merge, nicht Ersatz: was der Coach spaeter im Gespraech als Rolle setzt,
  * ueberlebt ein erneutes Speichern des Rasters.
  */
-export async function speichereSkelett(raster: RasterTag[]): Promise<{ ok: boolean; text?: string }> {
+export async function speichereSkelett(raster: RasterTag[], zeiten?: ZeitWahl): Promise<{ ok: boolean; text?: string }> {
   const user = await requireUser();
   if (!Array.isArray(raster) || raster.length > TAGE.length) return { ok: false, text: "Ungültiges Raster." };
   const sauber: RasterTag[] = raster
@@ -129,11 +137,84 @@ export async function speichereSkelett(raster: RasterTag[]): Promise<{ ok: boole
 
   const profil = await getAthleteProfile(user.sub);
   const { patch, entfernen, wortlaut } = skelettPatchAusRaster(sauber, profil.trainingSkeleton);
-  if (patch.length === 0 && entfernen.length === 0) return { ok: true };
+  // Die Tageszeit als feste Regel (lib/aufnahmeFormular.ts). Fehlt sie im Aufruf, bleibt die alte.
+  const wahl = leseZeitWahl(zeiten);
+  const zeit = wahl ? zeitRegel(wahl, sauber) : null;
+  const alteZeit = (profil.trainingSkeleton?.festeRegeln ?? []).some((r) => r.id === ZEIT_REGEL);
+  if (patch.length === 0 && entfernen.length === 0 && !zeit && !(wahl && alteZeit)) return { ok: true };
 
-  const neu = mergeSkelett(profil.trainingSkeleton, patch, entfernen, { quelle: "profil", wortlaut });
+  const neu = mergeSkelett(profil.trainingSkeleton, patch, entfernen, {
+    quelle: "profil",
+    wortlaut,
+    ...(zeit ? { festeRegeln: normalisiereRegeln([{ ...zeit, am: todayIsoIn(profil.timezone) }]) } : {}),
+    ...(wahl && !zeit ? { festeRegelnAufheben: [ZEIT_REGEL] } : {}),
+  });
   await updateAthleteProfile(user.sub, { trainingSkeleton: neu });
   return { ok: true };
+}
+
+// ── DIE PFLICHTFELDER (lib/aufnahme.ts) ──────────────────────────────────────
+
+/**
+ * Antworten auf die Pflichtfragen: Rolle der Zweitsportart, Trainer, Beschwerden ja oder nein, Umfang,
+ * bestaetigte Vorlieben. Nur ja, nein und Zahlen (mitAntworten); was genau war, steht im Freitext von
+ * Schritt 8 und geht dessen Weg. Hier wird nichts ins Protokoll geschrieben.
+ */
+export async function speichereAufnahme(antworten: AufnahmeAntworten): Promise<{ ok: boolean; text?: string }> {
+  const user = await requireUser();
+  // Auch eine Sportart ohne eigenes Profil: der Coach kann «Rudern» schon eingetragen haben.
+  const sportarten = [...SPORTS.map((s) => s.id), ...(await getAthleteProfile(user.sub)).secondarySports];
+  let lesbar = false;
+  await aendereAufnahme(user.sub, (alt) => {
+    const neu = mitAntworten(alt, antworten ?? {}, sportarten, todayIsoZurich());
+    lesbar = neu != null;
+    return neu;
+  });
+  return lesbar ? { ok: true } : { ok: false, text: "Das konnte ich nicht lesen. Bitte nochmal." };
+}
+
+/** Was sein Geraet in dieser Sportart zeigt (lib/messbar.ts). Eine leere Wahl nimmt die Angabe zurueck. */
+export async function speichereGeraet(sport: "rad" | "lauf", groessen: string[]): Promise<{ ok: boolean; text?: string }> {
+  const user = await requireUser();
+  if (sport !== "rad" && sport !== "lauf") return { ok: false, text: "Unbekannte Sportart." };
+  const misst = leseGroessen(sport, groessen);
+  await aendereLeistungsschwellen(user.sub, (alt) => {
+    const andere = (alt?.geraete ?? []).filter((g) => !(g.sport === sport && !g.name && !g.ort));
+    return { ...alt, geraete: misst.length > 0 ? mitGeraet(andere, { sport, misst, seit: todayIsoZurich() }) : andere };
+  });
+  return { ok: true };
+}
+
+/** Uebungen, die er nicht macht, als feste Regeln: die Planung laesst sie weg, der Code prueft es. */
+export async function speichereUebungen(text: string): Promise<{ ok: boolean; text?: string }> {
+  const user = await requireUser();
+  const neu = uebungenAusText(text);
+  const profil = await getAthleteProfile(user.sub);
+  const weg = uebungenWeg(profil.trainingSkeleton?.festeRegeln, neu);
+  if (neu.length === 0 && weg.length === 0) return { ok: true };
+  const am = todayIsoIn(profil.timezone);
+  await updateAthleteProfile(user.sub, {
+    trainingSkeleton: mergeSkelett(profil.trainingSkeleton, [], [], {
+      quelle: "profil",
+      festeRegeln: normalisiereRegeln(uebungsRegeln(neu).map((r) => ({ ...r, am }))),
+      festeRegelnAufheben: weg,
+    }),
+  });
+  return { ok: true };
+}
+
+/** Laenge, Essen und Trinkmengen in einem Zug; damit sind die Vorlieben bestaetigt. */
+export async function speichereVorlieben(e: { laenge: string; essen: string; ohneTrinkmengen: boolean }): Promise<{ ok: boolean; text?: string }> {
+  const user = await requireUser();
+  if (!istReplyLength(e.laenge) || !istEssenHinweise(e.essen)) return { ok: false, text: "Unbekannte Auswahl." };
+  const profil = await getAthleteProfile(user.sub);
+  const andere = (profil.textVorlieben ?? []).filter((v) => v !== "trinkmengen");
+  await updateAthleteProfile(user.sub, {
+    replyLength: e.laenge,
+    essenHinweise: e.essen,
+    textVorlieben: e.ohneTrinkmengen === true ? [...andere, "trinkmengen"] : andere,
+  });
+  return speichereAufnahme({ vorliebenBestaetigt: true });
 }
 
 // ── SCHRITT 8: GESUNDHEIT UND SONSTIGES ──────────────────────────────────────
@@ -297,7 +378,12 @@ export async function schliesseEinrichtungAb(): Promise<{ ok: boolean; text?: st
   try {
     const profil = await getAthleteProfile(user.sub);
     if (!profil.coachIntroCompleted) {
+      // Ohne Sportarten mit Rolle und ohne Zeit gibt es keinen Plan (lib/aufnahme.ts): lieber hier
+      // sagen, was fehlt, als ein leeres /plan zeigen.
+      if (fehltFuerPlan(profil).length > 0) return { ok: false, text: torText(profil) };
       await updateAthleteProfile(user.sub, {
+        // Ab hier gelten die Pflichtfelder. Wer die Einrichtung vor ihnen abgeschlossen hat, hat die Marke nicht.
+        aufnahme: { ...(profil.aufnahme ?? {}), ab: new Date().toISOString() },
         coachIntroCompleted: true,
         setupCompletedAt: new Date(),
         setupSchritt: "abschluss",

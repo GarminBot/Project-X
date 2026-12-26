@@ -1,9 +1,11 @@
-// Der Fortschrittspfad fuer ein Leistungsziel ohne Wettkampfdatum (Fynns Delta vom 14.11.2026;
-// die Nummer kommt mit dem Register).
+// Der Fortschrittspfad fuer ein Leistungsziel (R-91, Fynns Delta vom 14.11.2026): das Ziel lesen,
+// die Tests vergleichen, die erwartete Verbesserung je Testzyklus.
 //
 // Anlass: ein Ziel wie «10 km unter 35 Min, kein Datum» erzeugte keinen Anspruch auf Fortschritt.
 // Mit einem A-Wettkampf rechnet die Saison eine Trajektorie, ohne ihn nichts — und eine Stagnation
-// fiel niemandem auf. Ablauf (gerechnet; das Modell ordnet ein und sagt es):
+// fiel niemandem auf. Standort, Abstand und Stufen rechnet seit dem 26.12.2026 die Zielleiter
+// (lib/zielleiter.ts, R-134), auch mit Wettkampfdatum und auch im Chat; dort stand der Pfad nie.
+// Ablauf (gerechnet; das Modell ordnet ein und sagt es):
 //   1. Ziel in einen Kennwert uebersetzen: Laufen die Schwellenpace (die Zielzeit auf eine Stunde
 //      umgerechnet, Riegel mit 1.06), Rad die FTP.
 //   2. Abstand vom letzten Test zum Kennwert.
@@ -19,8 +21,11 @@
 // Reine Rechnung.
 
 import type { PerformanceSettings } from "@/db/schema";
+import type { Lauftest } from "./eigenePrognose";
+import { STARTWERTE } from "./startwerte";
 
-export type TestEintrag = { datum: string; feld: "ftpWatts" | "thresholdPaceMinPerKm"; wert: number; protokoll: string };
+/** `faktor`: womit der 20-Minuten-Lauftest umgerechnet wurde. Fehlt er, sagt es das Datum (faktorDamals). */
+export type TestEintrag = { datum: string; feld: "ftpWatts" | "thresholdPaceMinPerKm"; wert: number; protokoll: string; faktor?: number };
 export const TEST_VERLAUF_MAX = 12;
 /** Ein Testzyklus in Wochen (3:1-Rhythmus: Test in jeder vierten Woche). */
 export const TESTZYKLUS_WOCHEN = 4;
@@ -37,10 +42,57 @@ export function testVerlaufNeu(
   if (!protokoll) return null;
   const neu: TestEintrag[] = [];
   if (typeof patch.ftpWatts === "number") neu.push({ datum: heute, feld: "ftpWatts", wert: patch.ftpWatts, protokoll });
-  if (typeof patch.thresholdPaceMinPerKm === "number") neu.push({ datum: heute, feld: "thresholdPaceMinPerKm", wert: patch.thresholdPaceMinPerKm, protokoll });
+  if (typeof patch.thresholdPaceMinPerKm === "number") {
+    neu.push({ datum: heute, feld: "thresholdPaceMinPerKm", wert: patch.thresholdPaceMinPerKm, protokoll, ...(protokoll === LAUF_20MIN ? { faktor: F.lauf20MinTempo } : {}) });
+  }
   if (neu.length === 0) return null;
   const rest = (bisher ?? []).filter((e) => !neu.some((n) => n.feld === e.feld && n.datum === e.datum));
   return [...rest, ...neu].sort((a, b) => a.datum.localeCompare(b.datum)).slice(-TEST_VERLAUF_MAX);
+}
+
+// ── ALTE UND NEUE TESTS ─────────────────────────────────────────────────────
+//
+// Der Faktor des 20-Minuten-Lauftests hat sich am 23.12.2026 geaendert (0.98 auf 0.95 beim Tempo).
+// Ein Vergleich der gespeicherten Schwellen machte aus demselben Testlauf eine Verschlechterung um
+// drei Prozent: «unter dem Pfad», obwohl er gleich schnell war.
+
+const F = STARTWERTE.testfaktoren;
+const LAUF_20MIN = "20min_lauf";
+
+/** Der Faktor, mit dem dieser Testwert entstanden ist. */
+function faktorDamals(e: TestEintrag): number {
+  return e.faktor ?? (e.datum <= F.lauf20MinTempoAltBis ? F.lauf20MinTempoAlt : F.lauf20MinTempo);
+}
+
+const istLauf20 = (e: TestEintrag) => e.feld === "thresholdPaceMinPerKm" && e.protokoll === LAUF_20MIN;
+
+/** Die Schwelle dieses Tests mit der heutigen Umrechnung: nur so sind zwei Tests vergleichbar. */
+export function testwertHeute(e: TestEintrag): number {
+  return istLauf20(e) ? Math.round(((e.wert * faktorDamals(e)) / F.lauf20MinTempo) * 100) / 100 : e.wert;
+}
+
+/**
+ * Welche Leistung hinter einem Lauftest steht: so viele Minuten in diesem Tempo. Laktat- und
+ * Stufentest liefern die Schwelle direkt, also das Tempo fuer rund eine Stunde; gelaufen hat er
+ * diese Stunde nicht.
+ */
+const LAUFTESTS: Record<string, { label: string; minuten: number; gelaufen: boolean }> = {
+  [LAUF_20MIN]: { label: "20-Minuten-Test", minuten: 20, gelaufen: true },
+  "30min_lauf_letzte20": { label: "30-Minuten-Test", minuten: 30, gelaufen: true },
+  laktat_stufentest: { label: "Laktattest", minuten: 60, gelaufen: false },
+  rampentest: { label: "Stufentest", minuten: 60, gelaufen: false },
+};
+
+/** Die Lauftests als Leistungen, aelteste zuerst (fuer lib/eigenePrognose.ts). Ohne bekanntes Protokoll keine. */
+export function lauftestsAus(verlauf: readonly TestEintrag[] | null | undefined): Lauftest[] {
+  const out: Lauftest[] = [];
+  for (const e of verlauf ?? []) {
+    const p = e.feld === "thresholdPaceMinPerKm" && Object.prototype.hasOwnProperty.call(LAUFTESTS, e.protokoll) ? LAUFTESTS[e.protokoll] : null;
+    if (!p || !(e.wert > 0)) continue;
+    const tempo = istLauf20(e) ? e.wert * faktorDamals(e) : e.wert;
+    out.push({ datum: e.datum, label: p.label, gelaufen: p.gelaufen, km: p.minuten / tempo, sek: p.minuten * 60, schwellePace: testwertHeute(e) });
+  }
+  return out.sort((a, b) => a.datum.localeCompare(b.datum));
 }
 
 // ── 1. Das Ziel als Kennwert ───────────────────────────────────────────────
@@ -55,10 +107,10 @@ const DISTANZEN: { re: RegExp; km: number; label: string }[] = [
 ];
 
 /** Eine Zeitangabe im Text, noch ohne Distanz gedeutet. */
-type ZeitToken = { art: "hms"; h: number; m: number; s: number } | { art: "hm"; a: number; b: number } | { art: "h"; h: number; m: number } | { art: "min"; min: number };
+export type ZeitToken = { art: "hms"; h: number; m: number; s: number } | { art: "hm"; a: number; b: number } | { art: "h"; h: number; m: number } | { art: "min"; min: number };
 
 /** Alle Zeitangaben eines Textstuecks, in ihrer Reihenfolge. */
-function zeitTokens(text: string): ZeitToken[] {
+export function zeitTokens(text: string): ZeitToken[] {
   const re = /(?:^|[^\d:])(\d{1,2}):(\d{2}):(\d{2})(?![\d:])|(?:^|[^\d:])(\d{1,2}):(\d{2})(?![\d:])|(?:^|[^\d])(\d)\s*h\s*(\d{1,2})?(?![a-zäöü\d])|(\d{2,3})\s*(?:min|minuten)(?![a-zäöü])|(?:unter|sub|in)\s*(\d{2,3})(?![\d:.,])/gi;
   const out: ZeitToken[] = [];
   for (const m of text.matchAll(re)) {
@@ -71,7 +123,7 @@ function zeitTokens(text: string): ZeitToken[] {
 }
 
 /** Die Zeit in Sekunden, gedeutet nach der Distanz: bis 10 km ist «35:00» eine Minutenangabe. */
-function sekundenFuer(t: ZeitToken, km: number): number | null {
+export function sekundenFuer(t: ZeitToken, km: number): number | null {
   if (t.art === "hms") return t.h * 3600 + t.m * 60 + t.s;
   if (t.art === "hm") return km <= 10 && t.a >= 12 ? t.a * 60 + t.b : t.a * 3600 + t.b * 60;
   if (t.art === "h") return km > 10 ? t.h * 3600 + t.m * 60 : null;
@@ -85,15 +137,6 @@ export function distanzAus(text: string | null | undefined): { km: number; label
     (a, b) => a.index - b.index,
   );
   return treffer[0] ? { km: treffer[0].d.km, label: treffer[0].d.label } : null;
-}
-
-/** Das Ziel eines Wettkampfs: Distanz aus Name oder Notiz, Zielzeit in Minuten (lib/racePlan.ts zielzeitAusNotiz). */
-export function wettkampfZiel(a: { name: string; note?: string | null; zielzeitMin: number | null }): Leistungsziel | null {
-  const d = distanzAus(`${a.name} ${a.note ?? ""}`);
-  if (!d || a.zielzeitMin == null) return null;
-  const zeit = a.zielzeitMin * 60;
-  if (zeit < d.km * 120 || zeit > d.km * 600) return null;
-  return { art: "lauf", km: d.km, zeitSek: zeit, label: `${d.label} in ${zeitText(zeit)}` };
 }
 
 /**
@@ -127,10 +170,6 @@ const zeitText = (sek: number) => {
   const s = Math.round(sek % 60);
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
 };
-const paceText = (minProKm: number) => {
-  const sek = Math.round(minProKm * 60);
-  return `${Math.floor(sek / 60)}:${String(sek % 60).padStart(2, "0")}/km`;
-};
 
 /** Die Schwellenpace (min/km), die zur Zielzeit passt: die Zielzeit auf eine Stunde umgerechnet. */
 export function zielSchwellenpace(z: { km: number; zeitSek: number }): number {
@@ -159,161 +198,46 @@ export function spanneJeZyklus(a: { trainingAgeYears: number | null | undefined;
   return basis;
 }
 
-// ── 2. und 4. Abstand und Status ───────────────────────────────────────────
+// ── 4. Nach jedem Test: im Pfad oder darunter ──────────────────────────────
 
-export type Fortschrittspfad = {
-  ziel: Leistungsziel;
-  feld: TestEintrag["feld"];
-  zielWert: number;
-  istWert: number;
-  /** Prozent bis zum Ziel; 0 oder weniger = erreicht. */
-  abstandProzent: number;
-  spanne: [number, number];
-  zyklen: [number, number] | null;
-  /** Die Tests desselben Feldes, aelteste zuerst. */
-  tests: TestEintrag[];
+export type TestPfad = {
   /** Je Test seit dem zweiten: Verbesserung in Prozent und ob im Pfad; null = Protokoll gewechselt. */
   schritte: { datum: string; prozent: number; imPfad: boolean | null }[];
   /** Zweimal in Folge unter dem Pfad. */
   ursachenPruefen: boolean;
-  /** Die Schwelle widerspricht den eigenen Aufzeichnungen (lib/schwellenWiderspruch.ts): kein Pfad aus ihr. */
-  widersprochen: boolean;
 };
 
-export function fortschrittspfadAus(a: {
-  goal: string | null | undefined;
-  /** Ein schon bekanntes Ziel (A-Wettkampf mit Zielzeit) statt des Texts. */
-  ziel?: Leistungsziel | null;
-  /** Die SICHTBAREN Schwellen (lib/thresholds.ts sichtbareSchwellen): eine unplausible rechnet keinen Pfad. */
-  performanceSettings: PerformanceSettings | null | undefined;
-  trainingAgeYears: number | null | undefined;
-  wiedereinstieg: boolean;
-  /** Welche Schwellen den eigenen Aufzeichnungen widersprechen (lib/schwellenWiderspruch.ts, Feldnamen). */
-  widersprocheneFelder?: readonly string[];
-}): Fortschrittspfad | null {
-  const ziel = a.ziel ?? leistungszielAus(a.goal);
-  if (!ziel) return null;
-  const s = a.performanceSettings;
-  const feld: TestEintrag["feld"] = ziel.art === "rad" ? "ftpWatts" : "thresholdPaceMinPerKm";
-  const istWert = s?.[feld];
-  if (typeof istWert !== "number" || istWert <= 0) return null;
-  const zielWert = ziel.art === "rad" ? ziel.ftpWatt : zielSchwellenpace(ziel);
-  // Beim Laufen ist kleiner schneller.
-  const abstandProzent = ziel.art === "rad" ? ((zielWert - istWert) / istWert) * 100 : ((istWert - zielWert) / zielWert) * 100;
-  const spanne = spanneJeZyklus({ ...a, abstandProzent });
-  const widersprochen = (a.widersprocheneFelder ?? []).includes(feld);
-  const zyklen: [number, number] | null = abstandProzent > 0 ? [Math.max(1, Math.ceil(abstandProzent / spanne[1])), Math.max(1, Math.ceil(abstandProzent / spanne[0]))] : null;
-  const verlauf = ((s as { testVerlauf?: TestEintrag[] } | null | undefined)?.testVerlauf ?? []).filter((e) => e.feld === feld);
+/** Die Tests eines Feldes gegen die erwartete Spanne je Testzyklus. */
+export function testPfad(a: { feld: TestEintrag["feld"]; verlauf: readonly TestEintrag[]; spanne: [number, number] }): TestPfad {
+  const verlauf = a.verlauf.filter((e) => e.feld === a.feld).sort((x, y) => x.datum.localeCompare(y.datum));
   const schritte = verlauf.slice(1).map((e, i) => {
     const vorher = verlauf[i];
-    const prozent = feld === "ftpWatts" ? ((e.wert - vorher.wert) / vorher.wert) * 100 : ((vorher.wert - e.wert) / vorher.wert) * 100;
-    return { datum: e.datum, prozent, imPfad: e.protokoll === vorher.protokoll ? prozent >= spanne[0] : null };
+    const [neu, alt] = [testwertHeute(e), testwertHeute(vorher)];
+    // Beim Laufen ist kleiner schneller.
+    const prozent = a.feld === "ftpWatts" ? ((neu - alt) / alt) * 100 : ((alt - neu) / alt) * 100;
+    return { datum: e.datum, prozent, imPfad: e.protokoll === vorher.protokoll ? prozent >= a.spanne[0] : null };
   });
   const letzte = schritte.slice(-2);
-  const ursachenPruefen = abstandProzent > 0 && letzte.length === 2 && letzte.every((x) => x.imPfad === false);
-  return { ziel, feld, zielWert, istWert, abstandProzent, spanne, zyklen, tests: verlauf, schritte, ursachenPruefen, widersprochen };
+  return { schritte, ursachenPruefen: letzte.length === 2 && letzte.every((x) => x.imPfad === false) };
 }
 
-/** Ab so vielen Zyklen (rund ein Jahr) schlaegt der Coach ein Zwischenziel vor. */
-export const ZWISCHENZIEL_AB_ZYKLEN = 13;
-
-const pct = (x: number) => `${Number(x.toFixed(1))} %`;
 const datumKurz = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
 
-/** Der Block im vollen Kontext — nur ohne kommenden A-Wettkampf (sonst rechnet die Saison). */
-export function fortschrittspfadBlock(p: Fortschrittspfad | null): string {
-  if (!p) return "";
-  if (p.widersprochen) {
-    return (
-      `## Fortschrittspfad (Ziel ohne Wettkampfdatum)\nZiel: ${p.ziel.label}. Die Schwelle widerspricht seinen eigenen Aufzeichnungen (siehe «Schwellen prüfen»): ` +
-      "aus ihr rechnet sich kein Pfad. Nenn bis zum nächsten Test keinen Abstand und keine Zeitspanne."
-    );
-  }
-  const wert = (v: number) => (p.feld === "ftpWatts" ? `${Math.round(v)} W` : paceText(v));
-  const kopf =
-    `Ziel: ${p.ziel.label} → ${p.feld === "ftpWatts" ? "FTP" : "Schwelle bei rund"} ${wert(p.zielWert)} (gerechnet). ` +
-    `Heute: ${wert(p.istWert)}${p.tests.length > 0 ? ` (Test vom ${datumKurz(p.tests[p.tests.length - 1].datum)})` : ""}.`;
-  if (p.abstandProzent <= 0) {
-    // Ab dem Halbmarathon beweist die Schwelle allein das Ziel nicht: die Umrechnung setzt voraus,
-    // dass die Ausdauer das Tempo ueber die ganze Strecke traegt.
-    const lang = p.ziel.art === "lauf" && p.ziel.km >= 21;
-    return (
-      `## Fortschrittspfad (Ziel ohne Wettkampfdatum)\n${kopf} Der Kennwert ist erreicht` +
-      (lang
-        ? ": die Schwelle reicht für das Ziel, über diese Strecke entscheidet jetzt die Ausdauer (langer Lauf, Verpflegung). Sag es ihm so, und frag, ob er es mit einem Wettkampf bestätigen will."
-        : ": sag es ihm, und frag, ob er das Ziel höher setzen oder mit einem Wettkampf bestätigen will.")
-    );
-  }
-  const zeilen = [
-    "## Fortschrittspfad (Ziel ohne Wettkampfdatum)",
-    `${kopf} Abstand ${pct(p.abstandProzent)}.`,
-    `Erwartet je Testzyklus (rund ${TESTZYKLUS_WOCHEN} Wochen): ${pct(p.spanne[0])} bis ${pct(p.spanne[1])}` +
-      (p.zyklen ? ` — realistisch in ${p.zyklen[0]} bis ${p.zyklen[1]} Zyklen, etwa ${Math.round((p.zyklen[0] * TESTZYKLUS_WOCHEN) / 4.35)} bis ${Math.round((p.zyklen[1] * TESTZYKLUS_WOCHEN) / 4.35)} Monate.` : "."),
-  ];
-  if (p.zyklen && p.zyklen[1] > ZWISCHENZIEL_AB_ZYKLEN) {
-    zeilen.push(
-      `Das reicht über ein Jahr hinaus: schlag ein Zwischenziel für die nächsten drei Testzyklen vor (rund ${pct(3 * p.spanne[0])} bis ${pct(3 * p.spanne[1])} besser als heute), ` +
-        "und frag, ob Ziel und Zeitrahmen für ihn so stimmen.",
-    );
-  }
+/** Was der Coach dazu wissen muss. Ist das Ziel erreicht, gibt es nichts zu suchen. */
+export function testPfadSaetze(p: TestPfad, o: { erreicht: boolean }): string[] {
   const letzter = p.schritte[p.schritte.length - 1];
-  if (letzter) {
-    zeilen.push(
-      letzter.imPfad === null
-        ? `Letzter Test (${datumKurz(letzter.datum)}) mit einem anderen Protokoll als der davor: nur bedingt vergleichbar, kein Urteil.`
-        : `Letzter Test (${datumKurz(letzter.datum)}): ${letzter.prozent >= 0 ? "+" : ""}${pct(letzter.prozent)} gegenüber dem vorherigen — ${letzter.imPfad ? "im Pfad" : "unter dem Pfad"}.`,
-    );
-  }
+  if (!letzter || o.erreicht) return [];
+  const prozent = `${letzter.prozent >= 0 ? "+" : ""}${Number(letzter.prozent.toFixed(1))} %`;
+  const saetze = [
+    letzter.imPfad === null
+      ? `Letzter Test (${datumKurz(letzter.datum)}) mit einem anderen Protokoll als der davor: nur bedingt vergleichbar, kein Urteil.`
+      : `Letzter Test (${datumKurz(letzter.datum)}): ${prozent} gegenüber dem vorherigen, ${letzter.imPfad ? "im Pfad" : "unter dem Pfad"}.`,
+  ];
   if (p.ursachenPruefen) {
-    zeilen.push(
-      "Zweimal in Folge unter dem Pfad: prüf die Ursachen in dieser Reihenfolge und sprich sie an — 1. Umsetzung (wurden die Einheiten gemacht?), " +
+    saetze.push(
+      "Zweimal in Folge unter dem Pfad: prüf die Ursachen in dieser Reihenfolge und sprich sie an: 1. Umsetzung (wurden die Einheiten gemacht?), " +
         "2. Reizdosis (Qualitätsreize je Woche mit Mindestdosis, VO2max-Erhalt), 3. Erholung und Ernährung, 4. erst dann Ziel oder Zeitrahmen offen anpassen.",
     );
   }
-  const tempo = wettkampftempoZeile(p);
-  if (tempo) zeilen.push(tempo);
-  zeilen.push("Sag es als Spanne («du liegst im Plan» / «unter dem Plan», realistisch in … Monaten), nie als Datum. Die Spanne ist eine Faustregel aus seinem Trainingsalter.");
-  return zeilen.join("\n");
-}
-
-// ── Wettkampftempo: das Zieltempo erst nah am Testniveau ─────────────────
-
-/**
- * «Wettkampftempo aus der Zielzeit, frühestens wenn es innerhalb von 3 % des aktuellen Testniveaus
- * liegt» (Fynns Delta vom 14.11.2026, Ergaenzung zu den Laufbaendern). Weiter weg trainieren die
- * wettkampfspezifischen Einheiten im Tempo, das die heutige Schwelle fuer diese Strecke ergibt:
- * ein Zieltempo, das er heute nicht laufen kann, macht aus der Einheit einen Test, den er verliert.
- */
-export const WETTKAMPFTEMPO_MAX_PROZENT = 3;
-
-/** Das Tempo (min/km), das die heutige Schwelle fuer diese Strecke ergibt (Riegel, die Umkehrung von zielSchwellenpace). */
-export function niveauTempo(km: number, schwellePaceMinPerKm: number): number {
-  const kmInEinerStunde = 60 / schwellePaceMinPerKm;
-  const sekunden = 3600 * Math.pow(km / kmInEinerStunde, RIEGEL);
-  return sekunden / km / 60;
-}
-
-/** Die Zeile zum Wettkampftempo — nur fuer ein Laufziel, nie aus einer widersprochenen Schwelle. */
-export function wettkampftempoZeile(p: Fortschrittspfad | null): string {
-  if (!p || p.ziel.art !== "lauf" || p.widersprochen) return "";
-  const ziel = p.ziel;
-  const zielTempo = ziel.zeitSek / ziel.km / 60;
-  const heute = niveauTempo(ziel.km, p.istWert);
-  const strecke = ziel.label.replace(/ in .*$/, "");
-  // Ein Ziel, das langsamer ist als das heutige Niveau (Produktionsprobe 17.11.2026: «innerhalb von
-  // 3 %» stand bei einem Ziel 7 % unter dem Niveau): das Zieltempo ist frei, die Frage ist eine andere.
-  if (p.abstandProzent <= 0) {
-    return (
-      `Wettkampftempo ${strecke}: das Zieltempo ${paceText(zielTempo)} ist langsamer als das, was die heutige Schwelle ergibt (rund ${paceText(heute)}) — ` +
-      "wettkampfspezifische Einheiten dürfen es nutzen" +
-      (ziel.km >= 21 ? "; über diese Strecke entscheidet die Ausdauer." : ".")
-    );
-  }
-  if (p.abstandProzent <= WETTKAMPFTEMPO_MAX_PROZENT) {
-    return `Wettkampftempo ${strecke}: das Zieltempo ${paceText(zielTempo)} liegt innerhalb von ${WETTKAMPFTEMPO_MAX_PROZENT} % des Testniveaus (heute rund ${paceText(heute)}) — wettkampfspezifische Einheiten dürfen es nutzen.`;
-  }
-  return (
-    `Wettkampftempo ${strecke}: das Zieltempo ${paceText(zielTempo)} liegt mehr als ${WETTKAMPFTEMPO_MAX_PROZENT} % über dem Testniveau. ` +
-    `Wettkampfspezifische Einheiten laufen im Tempo, das die heutige Schwelle ergibt (rund ${paceText(heute)}); das Zieltempo kommt erst, wenn der Abstand unter ${WETTKAMPFTEMPO_MAX_PROZENT} % liegt.`
-  );
+  return saetze;
 }

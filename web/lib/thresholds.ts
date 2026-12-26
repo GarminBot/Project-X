@@ -27,7 +27,7 @@ import { classifySport } from "./trainingLoad";
 // Kopie rechnete "5:98/km"). Kein Zyklus — analyticsShaping importiert
 // thresholds nicht.
 import { formatPace } from "./analyticsShaping";
-import { STARTWERTE } from "./startwerte";
+import { TEST_KATALOG, type TestKennung } from "./sportProfil";
 
 export type ThresholdSource = "garmin" | "geschaetzt";
 
@@ -240,23 +240,13 @@ export type SchwellenFeld = keyof typeof SCHWELLEN_GRENZEN;
 // und Laktattest gibt es auf dem Rad und auf dem Laufband, sie bleiben offen.
 //
 // `faktor` gilt fuer Tempo und Leistung, `faktorPuls` fuer den Schwellenpuls, wo das Dokument
-// beide trennt. Die Zahlen stehen in lib/startwerte.ts (testfaktoren).
+// beide trennt. Alles steht im Katalog der Sportprofile (lib/sportProfil.ts), die Zahlen in
+// lib/startwerte.ts (testfaktoren).
 type ProtokollEintrag = { faktor: number; faktorPuls?: number; label: string; sport: "rad" | "lauf" | null };
-const T = STARTWERTE.testfaktoren;
-export const TEST_PROTOKOLLE = {
-  rampentest: { faktor: 1, label: "Rampentest", sport: null },
-  // Fynns Delta vom 14.11.2026: 1-Min-Stufen, die FTP ist rund 75 % der letzten ganz gefahrenen
-  // Minute. Fuer diesen Rohwert; nennt der Athlet die FTP, die die Plattform schon ausgerechnet
-  // hat, gilt "rampentest" ohne Faktor.
-  rampentest_letzte_minute: { faktor: T.radRampeLetzteMinute, label: "Rampentest mit 1-Min-Stufen (75 % der letzten ganz gefahrenen Minute)", sport: "rad" },
-  laktat_stufentest: { faktor: 1, label: "Laktat-Stufentest", sport: null },
-  "30min_lauf_letzte20": { faktor: 1, label: "30-min-Zeitfahren, letzte 20 Minuten gewertet", sport: "lauf" },
-  "20min_rad": { faktor: T.rad20MinLeistung, label: "20-min-Test Rad", sport: "rad" },
-  "20min_lauf": { faktor: T.lauf20MinTempo, faktorPuls: T.lauf20MinPuls, label: "20-min-Test Lauf", sport: "lauf" },
-  unbekannt: { faktor: 1, label: "ohne Protokollangabe", sport: null },
-} as const satisfies Record<string, ProtokollEintrag>;
-
-export type TestProtokoll = keyof typeof TEST_PROTOKOLLE;
+export type TestProtokoll = TestKennung;
+export const TEST_PROTOKOLLE = Object.fromEntries(
+  Object.entries(TEST_KATALOG).map(([k, p]) => [k, { faktor: p.faktor.wert, ...("faktorPuls" in p ? { faktorPuls: p.faktorPuls.wert } : {}), label: p.label, sport: p.sport }]),
+) as Record<TestProtokoll, ProtokollEintrag>;
 
 /**
  * Mit welchem Protokoll die Schwelle zuletzt getestet wurde — nur, solange sie den Wert traegt,

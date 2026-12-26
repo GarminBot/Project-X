@@ -300,8 +300,11 @@ export function beinSperre(b: Beschwerde): boolean {
  * Laufen zieht Fussball mit: wer nicht joggen kann, kann nicht Fussball spielen.
  * Umgekehrt gilt das nicht — eine Prellung vom Zweikampf sperrt nicht jeden Lauf,
  * das entscheidet der Coach ueber `sportarten`.
+ *
+ * `ohneSpruenge`: ein neues Konto hat noch nicht gesagt, ob es Beschwerden hatte (lib/aufnahme.ts).
+ * Dann sind Spruenge gesperrt, sonst nichts. Aufrufer mit dem Profil nehmen lib/aufnahmeSperre.ts.
  */
-export function sperreAus(liste: readonly Beschwerde[], heute: string): Sperre {
+export function sperreAus(liste: readonly Beschwerde[], heute: string, opt: { ohneSpruenge?: boolean } = {}): Sperre {
   const familien = new Map<SportFamilie, SperrGrund>();
   const testAb = new Map<SportFamilie, { ab: string; ort: string; gekoppelt?: boolean }>();
   let alle: SperrGrund | null = null;
@@ -367,6 +370,7 @@ export function sperreAus(liste: readonly Beschwerde[], heute: string): Sperre {
     // Belastungstest fehlt noch), in «nur locker» leichte Beinkraft.
     if (istBeinOrt(b.ort)) kraftStrenger({ stufe: b.stufe === "pause" ? "ohneBeine" : "leicht", grund });
   }
+  if (opt.ohneSpruenge) bausteine.push({ id: AUFNAHME_SPERRE, ort: "", bausteine: new Set(["sprung"]), sportarten: [], bis: null });
   const ohneStufe = familien.size === 0 && alle == null && beine == null && kraft == null && testAb.size === 0;
   return { familien, alle, testAb, beine, kraft, bausteine, nurBausteine: ohneStufe && bausteine.length > 0, leer: ohneStufe && bausteine.length === 0 };
 }
@@ -378,8 +382,9 @@ export function sperrtEinheiten(roh: unknown, heute: string): boolean {
 }
 
 /** Der Satz fuer die Planung, solange Spruenge gesperrt sind — oder null. */
-export function plyoSperre(roh: unknown, heute: string): string | null {
-  const s = sperreAus(normalisiereBeschwerden(roh), heute).bausteine.find((x) => x.bausteine.has("sprung"));
+export function plyoSperre(roh: unknown, heute: string, opt: { ohneSpruenge?: boolean } = {}): string | null {
+  const s = sperreAus(normalisiereBeschwerden(roh), heute, opt).bausteine.find((x) => x.bausteine.has("sprung"));
+  if (s?.id === AUFNAHME_SPERRE) return "Gesperrt, bis er gesagt hat, dass er schmerzfrei springen kann: plane keine Sprünge und keine reaktive Kraft. Die übrige Kraft bleibt.";
   return s ? `Gesperrt wegen «${s.ort}», ${s.bis ? `bis und mit ${tagKurz(shift(s.bis, -1))}` : "solange die Beschwerde offen ist"}: plane keine Sprünge und keine reaktive Kraft. Die übrige Kraft bleibt.` : null;
 }
 
@@ -806,6 +811,9 @@ function familienTreffer(z: SperrZeile, sperre: Sperre, opts: SperrOptionen): { 
   return treffer;
 }
 
+/** Die Sperre haengt an der offenen Antwort der Aufnahme, nicht an einer gemeldeten Stelle. */
+const AUFNAHME_SPERRE = "aufnahme";
+
 type BausteinTreffer = { was: Baustein[]; ort: string; id: string; bis: string | null };
 
 /**
@@ -1090,7 +1098,7 @@ export function wendeSperreAn<T extends SperrZeile>(zeilen: readonly T[], sperre
         zeile: z,
         ersatz,
         text: `${tagKurz(z.date)} «${kurzTitel(z.title)}» → ${nurBaustein ? `ohne ${bausteinNamen(baustein.was)}` : ersatz.title}`,
-        anlass: `Wegen «${baustein.ort}» gibt es ${baustein.bis ? `bis und mit ${tagKurz(shift(baustein.bis, -1))}` : "vorerst"} keine ${bausteinNamen(baustein.was)}.`,
+        anlass: baustein.id === AUFNAHME_SPERRE ? "Sprünge kommen erst, wenn du gesagt hast, dass du sie ohne Beschwerden machen kannst." : `Wegen «${baustein.ort}» gibt es ${baustein.bis ? `bis und mit ${tagKurz(shift(baustein.bis, -1))}` : "vorerst"} keine ${bausteinNamen(baustein.was)}.`,
         ...(nurBaustein ? { nurBaustein: true as const } : {}),
       });
       continue;
@@ -1214,6 +1222,12 @@ export function bausteinVerstoss(z: SperrZeile, sperre: Sperre, opts: SperrOptio
   if (z.date < opts.heute) return null;
   const t = bausteinTreffer(z, sperre, opts);
   if (!t) return null;
+  if (t.id === AUFNAHME_SPERRE) {
+    return (
+      `«${z.title}» am ${z.date}: enthält ${bausteinNamen(t.was)}. Er hat noch nicht gesagt, ob er in den letzten sechs Monaten Beschwerden hatte und ob er schmerzfrei springen kann: ` +
+      "bis dahin sind Sprünge gesperrt. Frag ihn, und trag die Antwort ein (update_athlete_settings, aufnahme). Der Rest der Einheit ist erlaubt."
+    );
+  }
   return (
     `«${z.title}» am ${z.date}: enthält ${bausteinNamen(t.was)}. Das ist wegen «${t.ort}» (Beschwerde ${t.id}) gesperrt, ` +
     `${t.bis ? `bis und mit ${shift(t.bis, -1)}` : "solange sie offen ist und noch sechs Wochen danach"}. Der Rest der Einheit ist erlaubt.`
@@ -1229,6 +1243,7 @@ export function sperrBefund(z: SperrZeile, sperre: Sperre, opts: SperrOptionen):
   }
   const baustein = bausteinVerstoss(z, sperre, opts);
   const t = baustein && bausteinTreffer(z, sperre, opts);
+  if (t && t.id === AUFNAHME_SPERRE) return { text: baustein!, athletenText: `«${z.title}» enthält ${bausteinNamen(t.was)}. Die kommen erst, wenn du gesagt hast, dass du sie ohne Beschwerden machen kannst.` };
   return t ? { text: baustein, athletenText: `«${z.title}» enthält ${bausteinNamen(t.was)}: das ist wegen «${t.ort}» ${t.bis ? `bis ${tagKurz(shift(t.bis, -1))}` : "vorerst"} gesperrt.` } : null;
 }
 
@@ -1394,6 +1409,14 @@ function findeEintrag(liste: Beschwerde[], e: BeschwerdeEingabe, neuMoeglich: bo
   return offen.length > 1 ? "mehrdeutig" : null;
 }
 
+/**
+ * Der Ort in seinen Worten, ohne den Vermerk, was noch fehlt. Das Modell schrieb «Knie aussen (Seite noch
+ * nicht genannt)», und so stand es im Titel jeder ersetzten Einheit (Probe vom 26.12.2026).
+ */
+const SEITE_FEHLT =
+  /\s*(?:\((?=[^()]*(?:seite|links|rechts|genannt|angegeben|bekannt))[^()]*(?:nicht|unbekannt|unklar|offen(?![a-zäöüß])|fehlt|\?)[^()]*\)|[,;–—-]\s*(?:welche )?seite[^,;()]*(?:nicht|unbekannt|unklar|offen(?![a-zäöüß])|fehlt|\?)[^,;()]*)/gi;
+const ortAus = (roh: unknown): string => (typeof roh === "string" ? roh.replace(/\s+/g, " ").replace(SEITE_FEHLT, "").trim().slice(0, 80) : "");
+
 function neueId(liste: readonly Beschwerde[], zufall: () => number): string {
   for (let i = 0; i < 20; i++) {
     const id = `b${Math.floor(zufall() * 0xfffff)
@@ -1511,7 +1534,7 @@ export function wendeMeldungAn(
 
   // ── Neu ────────────────────────────────────────────────────────────────────
   if (action === "report" && !ziel) {
-    const ort = typeof e.ort === "string" ? e.ort.replace(/\s+/g, " ").trim().slice(0, 80) : "";
+    const ort = ortAus(e.ort);
     if (ort.length < 2) return { ok: false, grund: "Es fehlt `ort`: wo oder was, in seinen Worten (zum Beispiel «linke Wade»). NICHT gespeichert." };
     if (offeneBeschwerden(liste).length >= OFFENE_MAX) {
       return { ok: false, grund: `Es sind schon ${OFFENE_MAX} Beschwerden offen. Schliess zuerst ab, was vorbei ist. NICHT gespeichert.` };
@@ -2176,7 +2199,9 @@ export function beschwerdenHinweise(roh: unknown, heute: string): string[] {
           // Sonst fragt er sich, warum die Intervalle auf dem Rad verschwunden sind (Sperre.beine).
           (beinSperre(b) ? " Solange schon das Gehen schmerzt, sind auch die anderen Einheiten locker." : "") +
           (istBeinOrt(b.ort) ? " Kraft nur für Oberkörper und Rumpf." : "") +
-          " Sag deinem Coach, sobald Gehen und Hüpfen wieder schmerzfrei sind.",
+          " Sag deinem Coach, sobald Gehen und Hüpfen wieder schmerzfrei sind." +
+          // Mit dem Tag der naechsten Pruefung: dann empfiehlt der Coach die Abklaerung (abklaerungFaellig).
+          (ohneBesserung(b, heute) ? " Das dauert jetzt über zwei Wochen: Lass die Stelle von einer Fachperson ansehen." : ` Ist es bis ${tagKurz(shift(b.seit, ABKLAERUNG_NACH_TAGEN))} nicht besser, lass die Stelle von einer Fachperson ansehen.`),
       );
       if (abklaerungOffenSeit(b, liste) != null) out.push(...rueckkehrHinweise(b, liste, heute));
     } else {

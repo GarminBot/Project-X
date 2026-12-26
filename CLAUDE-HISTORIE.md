@@ -5818,3 +5818,38 @@ Nach dem Livegang von Phase 2 alle Nachrichten des Tages in der Produktion geles
 - **Offen bei Fynn:** ob Pistenstunden zum Trainingsumfang zählen. Heute zählen sie voll, die Trainingsgrundlagen sagen dazu nichts.
 
 **Lehre:** Nach einem Livegang zuerst die echten Nachrichten lesen. Und was der Code dem Modell als Hauptteil vorlegt, das lobt es.
+
+## 26.12.2026 — Stabilisierung nach dem Audit, Phase 3 (Zweig `phase3`)
+
+Fynn, nach dem Livegang von Phase 2: «Und nachher weiter mit der nächsten phase», dazu «du hast auch die erlaubnis mehrere untersessions zu machen». Gebaut sind seine R-120, R-121 und R-124 (im Repo R-133, R-134, R-137), die Aufnahme neuer Athleten, die Sportprofile, die Kostengrenze und die Messgrössen dazu. Die Prognose mit Spanne und die Zielleiter entstanden hier, die drei anderen Pakete in je einer eigenen Sitzung mit eigenem Zweig und eigener Datenbank. Die Regeln stehen in REGELN.md, hier steht, was sich dabei zeigte.
+
+- **Ziel und Prognose (seine R-120, R-121):** Der Coach hatte aus dem Puls eines einzigen Laufs geschlossen, ein Ziel sei in neun Tagen nicht erreichbar. Jetzt rechnet der Code Standort, Abstand, Stufen und die Prognose für den Renntag, immer mit Spanne, und Chat, Bericht, Plan und /analytics («Dein Ziel») lesen dasselbe Ergebnis. **Dabei gefunden:** Fortschrittspfad, Limiter-Gespräch, Wettkampftempo und die Rad-Bestwerte vom 17.11. standen hinter `if (compact) return ""` und kamen im Chat nie an. Alle Tests waren grün, weil sie nur die Bausteine prüften.
+- **Aufnahme (S-26):** Neun Pflichtfelder für neue Konten, ein Tor vor dem ersten Plan, Nachfragen im Planlauf und eine Kalibrierphase von vierzehn Tagen. Die neuen Angaben stehen in den bestehenden Schritten der Einrichtung. Die Wächter fanden dabei zwei echte Fehler (Feldname im Ausgabefilter, Reihenfolge im Auftrag an die Planung). Bei zwei Zielsportarten nahm der zuerst gesetzte Test dem zweiten den Platz, seither wählt `testReihenfolge` die Tage so, dass beide passen.
+- **Sportprofile (Abschnitt 7):** Acht Felder für neun Sportarten und zwei allgemeine Profile. Rund siebzehn Module lesen daraus, das Verhalten der neun ist gegen eine Aufnahme von vor dem Umbau geprüft. Der Coach darf Zweitsportarten ohne Profil jetzt speichern (vorher fielen sie still weg), das Team erfährt jede einmal.
+- **Kosten (S-29, seine R-124):** Ab 80 % des Monatsbudgets würde der Chat auf DeepSeek V4.1 Flash 1214 wechseln. Der Wechsel ist gebaut und seit Fynns Nachricht vom 26.12. («bevor du das ki modell änderst oder so etwas. frage mich zuerst») ausgeschaltet, S-29 gilt damit erst nach Fynns Ja. Was Phase 3 an den Kosten ändert, ist gegen den Live-Stand gemessen (echte Konten, nur gelesen, Modell abgefangen): kein Modell ist anders, gleich viele Aufrufe, und die Anfrage ist kleiner, im Chat rund 5 %, bei Morgennachricht und Nachricht nach dem Training 6 %, bei der Planung 1 %. Im November und Dezember kam kein Konto über 2.89 $, es hätte also nie gegriffen. Kein Aufruf geht mehr über 100'000 Token Eingabe. 64 Stellen in Werkzeug-Beschreibungen und Morgenbericht sind gestrichen (13'087 Zeichen), vier davon waren falsch. Das Ziel von 25'000 Token im Chat ist so nicht erreichbar, es bleiben rund 70'000. Der Modelltest aus dem Auftrag geht heute nicht: Anthropic zählt denselben Plan als 130'000 bis 147'000 Token, und die neue Grenze weist ihn ab.
+
+**Nach dem Zusammenführen**
+
+- Der Kontext von vier erfundenen neuen Konten, ganz gelesen, enthielt vier Widersprüche, die kein Test eines Pakets sehen konnte: «KEINE Pace» neben einer Pace, eine geschätzte Schwelle in der Checkliste als getestet, ein Test in der Nebensportart und Rudern als Tempo der Hauptsportart.
+- **Modellprobe** (26 erfundene Gespräche, echtes Modell, rund 0.07 $): S-25 und S-27 halten, die Zielleiter kommt mit Spanne und Stufen an, das neue Konto bekommt weder Formurteil noch Plan vor der Antwort. Drei Lücken: «Rudern zweimal pro Woche» wurde nur notiert und nirgends gezählt, eine getippte Schwelle nannte der Coach trotz Verbot als Tempo, und «(Seite noch nicht genannt)» stand im Titel einer Beschwerde. Alle drei behoben.
+- **Sichtprüfung** (sechs erfundene Konten, Handy und Laptop, hell und dunkel): Alle Seiten laden ohne Fehler und ohne seitliches Rollen. Drei Dinge fielen erst auf dem Bildschirm auf: In der Rennwoche zählte die Wochenzeile Einheiten nach dem Rennen mit, eine Rudereinheit galt als gemachter Schwellenlauf (schon vorher so), und dasselbe Ziel stand mit allen Stufen zweimal da, wenn ein Wettkampf es teilt.
+- **Zwei Zahlen auf derselben Seite:** Auf einem Bild für den Bericht stand «Am Renntag 36:20 bis 39:50» (in vier Monaten) neben «36:45 (7 Monate bis über ein Jahr)». Ein Raster über 1'760 erfundene Fälle fand 549 solche Widersprüche. Am Renntag zählten die Enden des Standorts mit, bei den Fristen nur seine Mitte, und bei grossem Abstand galt am Renntag die schnelle Rate für die ganze Zeit. Dazu dauerte dieselbe Stufe je nach Ziel dahinter verschieden lang. Seither eine Rechnung und ein Test über das ganze Raster.
+- **Vier echte Planungen für erfundene Konten** (0.05 $), dazu Planlauf und Morgennachricht trocken gegen die Produktion (17 Konten, nur gelesen): keine Fehler. Tempo, Puls und Watt einer vergangenen Einheit prüft der Code nicht: 119 Durchschnittswerte aus 95 Tagen Coach-Nachrichten, keiner klar falsch.
+- Beim Bau der Wochenzahl für freie Sportarten zeigte eine Tabelle mit 25 Wörtern, 21 Titeln und 16 Uhr-Kennungen weitere Fehler: «Inline Skating» galt als Langlauf, «Skitouren» hiess in der Wochenzahl «Langlauf», und Triathlon, Hyrox und Fitness nahm das Werkzeug als Wochenzahl an, worauf das Skelett sie still wegwarf.
+
+- **Die echten Nachrichten seit dem Livegang von Phase 2** zeigten fünf Fehler, die kein Test gefunden hatte. Sie gingen am selben Tag für sich live (Abschnitt darüber).
+
+**Lehren**
+
+- Was der Coach im Gespräch wissen muss, wird am echten Kontext geprüft, nicht am Baustein.
+- Was der Code dem Modell als Hauptteil vorlegt, das lobt es. Nach einem Livegang zuerst die echten Nachrichten lesen: Fünf Fehler standen dort, kein Test hatte sie gezeigt.
+- Pakete einzeln grün heisst nicht zusammen richtig: nach dem Zusammenführen den ganzen Kontext erfundener Konten lesen, danach eine Modellprobe.
+- Nimmt ein Werkzeug etwas an, das der Speicher verwirft, behauptet der Coach etwas Falsches. Ablehnen mit Grund.
+- Ein Block im Kontext, der «einmal» etwas fordert, fordert es in jeder Nachricht.
+- Testdaten mit erfundenen Kennungen (`20min` statt `20min_lauf`) erfinden Fehler.
+- Stehen zwei gerechnete Zahlen nebeneinander, gehört ein Test dazu, der sie über ein Raster gegeneinander hält. Jede für sich war geprüft und richtig.
+- Mehrere Sitzungen auf einem Rechner mit 8 GB: ein gemeinsamer Wartezettel für schwere Läufe und je Sitzung eine eigene Datenbank.
+
+**Migration:** 0134 (`athlete_profiles.aufnahme`, jsonb, fügt nur hinzu). In Produktion seit dem 26.12.2026, 16:40 Uhr, vor dem Code: Ohne die Spalte scheitert jedes Laden eines Profils.
+
+**Live seit dem 26.12.2026** mit Fynns Ja («ja machen, ki modell wird nicht geändert oder?»), App und Website zusammen, das Ausweichmodell ausgeschaltet. Volle Suite auf diesem Stand: 9'876 von 9'876, Website 242 von 242. Vorher derselbe Code trocken gegen die Produktion, mit der echten Spalte: Planlauf von heute Abend und morgen Mittag, Morgennachricht vom Montag.

@@ -29,6 +29,7 @@ import { chatAufruf, type ChatAnfrage, type ChatAntwort } from "./llm/chatAufruf
 import { appendUserNote, dispatchCoachTool, withClosingRequest } from "./coachTools";
 import { neuErzeugen, neuErzeugenHinweis, notfassung } from "./ausgabeFilter";
 import { pruefeAussagen } from "./aussagenPruefung";
+import { merkeSchwellenZweifel } from "./schwellenZweifel";
 import { aussagenHinweis, ohneAussagen, type Falschaussage } from "./engines/aussagen";
 import { nurEineFrage, zuVieleFragen, zuVieleFragenHinweis } from "./engines/fragen";
 import { durchsFrageTor, durchsHinweisTor, durchsVorliebenTor } from "./gespraechsStand";
@@ -290,6 +291,8 @@ export async function proaktiveWerkzeugRunde(p: {
   const tor = await (p.frageTor ?? ((t: string) => durchsFrageTor(p.userId, t, { einheit: p.einheit })))(nurEineFrage(uebrig ? ohneAussagen(text, uebrig) : text));
   // Und derselbe Hinweis hoechstens einmal pro Woche, die Lastpruefung nur zu einer Aenderung (R-151).
   const fertig = p.alleHinweise ? tor : await (p.hinweisTor ?? ((t: string, w: readonly string[]) => durchsHinweisTor(p.userId, t, { werkzeuge: w, lastHinweis: p.lastHinweis })))(tor.text, benutzteWerkzeuge);
+  // Nennt sie eine gespeicherte Schwelle selbst falsch, gilt die ab jetzt als ungeklaert (R-133).
+  await merkeSchwellenZweifel(p.userId, fertig.text);
   return {
     // Der Text des LETZTEN Aufrufs ist die Nachricht — nie an den Entwurf
     // geklebt (das waere die Zusammenkleb-Klasse aus dem Chat, "...oder

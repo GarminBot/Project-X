@@ -57,6 +57,8 @@ const WEITERE: readonly [RegExp, string][] = [
   [/hiking/, "Wandern"],
   [/walking/, "Gehen"],
   [/soccer/, "Fussball"],
+  // Nicht "stair_climbing": das ist der Treppensteiger.
+  [/(?:indoor|rock)_climbing/, "Klettern"],
   [/mobility/, "Mobility"],
   [/yoga/, "Yoga"],
   [/ski/, "Ski"],

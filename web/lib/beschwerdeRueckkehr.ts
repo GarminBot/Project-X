@@ -33,6 +33,7 @@ import { bausteineDerRegion, type Baustein } from "./bausteinSperre";
 import { gleicheStelle } from "./koerperRegion";
 import type { SportFamilie } from "./sportFamilie";
 import { STARTWERTE } from "./startwerte";
+import { stossFamilien } from "./sportProfil";
 
 const S = STARTWERTE.beschwerde;
 
@@ -171,7 +172,7 @@ export function betroffeneSportarten(b: Beschwerde, liste: readonly Beschwerde[]
 // ── WIEDERAUFBAU ────────────────────────────────────────────────────────────
 
 /** Sportarten, bei denen jeder Schritt ein Aufprall ist. */
-export const STOSS_FAMILIEN: ReadonlySet<SportFamilie> = new Set<SportFamilie>(["lauf", "fussball"]);
+export const STOSS_FAMILIEN: ReadonlySet<SportFamilie> = stossFamilien();
 
 export type Aufbau = {
   /** Der Tag, an dem die Sportart wieder erlaubt war. */

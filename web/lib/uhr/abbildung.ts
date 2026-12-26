@@ -58,6 +58,8 @@ export type Schwellen = {
   lthrRun?: number;
   lthrRide?: number;
   thresholdPaceMinPerKm?: number;
+  /** Der Schwellenpuls dieser Sportart ist zweifelhaft (lib/schwellenPruefung.ts): kein Ersatz aus der anderen. */
+  ohnePuls?: { rad?: true; lauf?: true };
 };
 
 const ZIEL_LABEL: Record<ZielTyp, string> = { heart_rate: "Puls", power: "Watt", pace: "Pace" };
@@ -91,11 +93,16 @@ export function offenerSchrittText(step: WatchSingleStep, position: string): str
 export function schwellenFuer(sport: WatchSport, s: Schwellen | null | undefined) {
   const laufen = sport === "running" || sport === "walking" || sport === "hiking";
   const rad = sport === "cycling";
+  // Ein zweifelhafter Schwellenpuls ergibt kein Pulsband: nicht in seiner Sportart, und auch nicht
+  // als Ersatz fuer den fehlenden der anderen.
+  const pulsLauf = s?.ohnePuls?.lauf ? undefined : s?.lthrRun;
+  const pulsRad = s?.ohnePuls?.rad ? undefined : s?.lthrRide;
+  const gesperrt = (laufen && s?.ohnePuls?.lauf) || (rad && s?.ohnePuls?.rad);
   return {
     laufen,
     rad,
     watt: laufen ? s?.strydCpWatts : rad ? s?.ftpWatts : undefined,
-    lthr: laufen ? (s?.lthrRun ?? s?.lthrRide) : rad ? (s?.lthrRide ?? s?.lthrRun) : (s?.lthrRun ?? s?.lthrRide),
+    lthr: gesperrt ? undefined : rad ? (pulsRad ?? pulsLauf) : (pulsLauf ?? pulsRad),
     pace: laufen ? s?.thresholdPaceMinPerKm : undefined,
   };
 }

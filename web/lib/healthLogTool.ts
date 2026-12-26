@@ -219,7 +219,7 @@ export const HEALTH_LOG_TOOL: Anthropic.Tool = {
         properties: {
           muedigkeit: { type: "integer", description: "1 = ausgeruht, 5 = erschoepft." },
           muskelkater: { type: "integer", description: "1 = keiner, 5 = stark." },
-          stress: { type: "integer", description: "1 = entspannt, 5 = extrem. Wird auf die 1-10-Skala des Stress-Scores abgebildet." },
+          stress: { type: "integer", description: "1 = entspannt, 5 = extrem." },
           motivation: { type: "integer", description: "1 = keine Lust, 5 = brennt." },
           cmjCm: { type: "number", description: "Optional: Sprunghoehe in cm, MITTELWERT aus drei Countermovement Jumps. Nur eintragen, wenn der Athlet selbst misst." },
         },
@@ -233,7 +233,7 @@ export const HEALTH_LOG_TOOL: Anthropic.Tool = {
       symptome: {
         type: "array",
         description:
-          "Krankheitszeichen, die der Athlet nennt — auch beilaeufig ('hab Husten', 'Druck auf der Brust', 'hab erbrochen', 'Fieber 38.5'). Trag sie fuer den Tag ein, an dem er sie hat (seit gestern: auch gestern). Nur Namen aus der Liste; Fieber als Symptom, die Temperatur nennst du im Text. stufe: 1 = vorhanden, 2 = leicht, 3 = mittel, 4 = stark. Der Plan folgt sofort und von selbst: unterhalb des Halses Trainingspause, oberhalb nur locker, beides bis er sich gesund meldet und 48 Stunden spaeter bestaetigt, dass er beschwerdefrei ist; danach ein gestufter Wiedereinstieg. Fuer heute nur, was er HEUTE selbst sagt: schreib nie einen frueheren Eintrag fort, auch nicht, wenn die Krankheit noch offen ist — frag zuerst. Bestaetigt er dann, dass es noch da ist, trag dieselben Symptome fuer heute ein. Erzaehlt er von einer Krankheit, die schon vorbei ist: zuerst symptomfrei mit dem ersten gesunden Tag, dann die Symptome fuer den Tag damals.",
+          "Krankheitszeichen, die der Athlet nennt — auch beilaeufig ('hab Husten', 'Druck auf der Brust', 'hab erbrochen', 'Fieber 38.5'). Trag sie fuer den Tag ein, an dem er sie hat (seit gestern: auch gestern). Nur Namen aus der Liste; Fieber als Symptom, die Temperatur nennst du im Text. stufe: 1 = vorhanden, 2 = leicht, 3 = mittel, 4 = stark. Fuer heute nur, was er HEUTE selbst sagt: schreib nie einen frueheren Eintrag fort, auch nicht, wenn die Krankheit noch offen ist — frag zuerst. Bestaetigt er dann, dass es noch da ist, trag dieselben Symptome fuer heute ein. Erzaehlt er von einer Krankheit, die schon vorbei ist: zuerst symptomfrei mit dem ersten gesunden Tag, dann die Symptome fuer den Tag damals.",
         items: {
           type: "object",
           properties: {

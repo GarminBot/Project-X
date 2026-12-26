@@ -38,6 +38,7 @@
 
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import { darfProaktiv } from "@/lib/budget";
+import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { meldeLaufLage } from "@/lib/opsAlarm";
 import { loadOverloadVerdict } from "@/lib/overload";
@@ -51,6 +52,8 @@ import { ladeKrankheitsLage } from "@/lib/krankheitLaden";
 import { pflegeQualitaetsWaechter } from "@/lib/qualitaetsWaechterPflege";
 import { pflegeLevelFrage } from "@/lib/levelRueckfragePflege";
 import { pflegeFahrtagFrage } from "@/lib/fahrtagFragePflege";
+import { pflegeAufnahme } from "@/lib/aufnahmePflege";
+import { pflegeKalibrierEnde, setzeKalibrierTests } from "@/lib/kalibrierungPflege";
 import { pflegeErholung } from "@/lib/erholungsPflege";
 import { pflegeLangzeit } from "@/lib/langzeitPflege";
 import { pflegeLeistungskurven } from "@/lib/leistungskurvePflege";
@@ -268,6 +271,26 @@ async function lauf() {
         andereMeldung: Boolean(qualitaet || levelFrage || fahrtagFrage),
       });
       if (langzeit) console.log(`[plan-review] ${userId}: ${langzeit}`);
+      // ── NEUE KONTEN: DIE ZUSAMMENFASSUNG UND DIE NACHFRAGEN (lib/kalibrierung.ts, lib/aufnahme.ts) ──
+      // Nach vierzehn Tagen einmal, wo er steht; davor und danach hoechstens eine Frage am Tag nach
+      // dem, was noch fehlt. Beides fester Text, ohne Modell. Bestandskonten bekommen nichts davon.
+      const einheitenEinmal = mergeDuplicateActivities(acts, planProfil.sourcePriority);
+      const kalibrierEnde = await pflegeKalibrierEnde(userId, {
+        profil: planProfil,
+        heute,
+        einheiten: einheitenEinmal,
+        ausblick: sicht.macroOutlook,
+        andereMeldung: Boolean(qualitaet || levelFrage || fahrtagFrage || langzeit),
+      });
+      if (kalibrierEnde) console.log(`[plan-review] ${userId}: ${kalibrierEnde}`);
+      const nachfrage = await pflegeAufnahme(userId, {
+        profil: planProfil,
+        heute,
+        einheiten: einheitenEinmal,
+        races,
+        andereMeldung: Boolean(qualitaet || levelFrage || fahrtagFrage || langzeit || kalibrierEnde),
+      });
+      if (nachfrage) console.log(`[plan-review] ${userId}: ${nachfrage}`);
       // ── DER MERK-LAUF (lib/merkLauf.ts) ──
       // Einmal am Tag liest ein guenstiges Modell die neuen Nachrichten des Athleten nach und
       // merkt sich, was der Coach im Gespraech nicht eingetragen hat. VOR der Planung, damit ein
@@ -402,6 +425,15 @@ async function lauf() {
           return [] as string[];
         });
         for (const h of regelHinweise) netz.push(`${userId}: ${h}`);
+      }
+      // Der Test der zweiten Woche fuer ein neues Konto (lib/kalibrierungPflege.ts). In jedem Lauf: nach
+      // einem Neuaufbau kann er fehlen. Steht er schon, geschieht nichts.
+      if (planProfil.aufnahme?.ab) {
+        const testHinweise = await setzeKalibrierTests(userId, { heute, races, krankheit }).catch((err) => {
+          console.error(`[plan-review] Kalibrier-Test fuer ${userId} gescheitert:`, err);
+          return [] as string[];
+        });
+        for (const h of testHinweise) netz.push(`${userId}: ${h}`);
       }
       if (!(await claimNotification(userId, "plan-netz", heute))) return;
       try {

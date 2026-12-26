@@ -40,6 +40,7 @@ import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { katalogAm, type BlockOption } from "./grundmodell";
 import { zielwertBefunde, type Zielbaender } from "./zielBaender";
 import { kontrollwertBefunde, type KontrollLage } from "./kontrollwert";
+import { istWortSchluessel } from "./freieSportart";
 import { sportFamilie } from "./sportFamilie";
 import { arbeitszeitBefunde, type ArbeitszeitStand } from "./arbeitszeit";
 import { pflichtterminBefunde, type PflichtTermin } from "./pflichttermin";
@@ -424,7 +425,7 @@ export type PruefKontext = {
     /** Tage mit aufgezeichneter Kraft (Aktivitaeten): die Wahrheit fuer alles vor heute. */
     kraftErledigt?: ReadonlySet<string> | null;
     /** Aufgezeichnete Einheiten mit Sportart — fuer die vereinbarten Sportarten vor heute (Wochenregel "sport"). */
-    sportErledigt?: readonly { date: string; familie: import("./sportFamilie").SportFamilie | null; durationMin?: number | null }[] | null;
+    sportErledigt?: readonly { date: string; familie: import("./sportFamilie").SportFamilie | null; was?: string | null; durationMin?: number | null }[] | null;
     /** Hat `vorwoche` die vergangenen Zeilen der angebrochenen Woche geliefert? */
     vergangenesGeliefert?: boolean;
     gesperrteTage?: ReadonlySet<string>;
@@ -957,7 +958,7 @@ export function wochenBilanzenFuer(plan: PruefbarerTag[], ctx: PruefKontext): Wo
     fahrtage: w.fahrtage,
     kraftVerboten: regeln?.length ? (d) => kraftVerbotenAm(d, [...vergangen, ...plan], regeln, regelLageAus(ctx, w.heute)) : undefined,
     sportVerboten: regeln?.length
-      ? (d, familie) => verbotenAm({ date: d, title: TITEL_DER_FAMILIE[familie] ?? familie, detail: "", sessionTyp: "z1z2" }, [...vergangen, ...plan], regeln, regelLageAus(ctx, w.heute))
+      ? (d, sportart) => verbotenAm({ date: d, title: istWortSchluessel(sportart) ? "Andere Sportart" : (TITEL_DER_FAMILIE[sportart] ?? sportart), detail: "", sessionTyp: "z1z2" }, [...vergangen, ...plan], regeln, regelLageAus(ctx, w.heute))
       : undefined,
     geschuetzt: w.geschuetzt,
     // EINE MX-EINHEIT IST EIN QUALITAETSREIZ — unabhaengig davon, wie das Modell
@@ -1258,7 +1259,7 @@ export function folgetageBefunde(plan: PruefbarerTag[], ctx: PruefKontext): { fo
   if (!k || plan.length === 0) return [];
   const eigene = new Set((ctx.skelett?.festeRegeln ?? []).flatMap((r) => (r.art === "folge" && (r.einheit === "mx" || r.einheit === "hart") && regelGiltAm(r, k.heute) ? [r.einheit] : [])));
   const beweglich = new Set(plan.filter((t) => t.date >= k.heute && t.pinned !== true && t.sessionTyp !== "ruhe" && k.harterFixTag?.(t.date) !== true).map((t) => t.date));
-  return langeFolgen(abstandZeilen(plan, ctx), k, { fahrtage: ctx.wochen?.fahrtage, eigene }).map((folge) => ({ folge, offen: folge.tage.some((d) => beweglich.has(d)), text: folgeText(folge) }));
+  return langeFolgen(abstandZeilen(plan, ctx), k, { fahrtage: ctx.wochen?.fahrtage, eigene, sport: ctx.sport }).map((folge) => ({ folge, offen: folge.tage.some((d) => beweglich.has(d)), text: folgeText(folge) }));
 }
 
 /** Tage, die aus anderem Grund keinen Reiz aufnehmen: Ruhetag oder fester Termin des Skeletts, "keine harte Einheit", Wettkampf und der Tag davor, ein Termin mit anderen. */

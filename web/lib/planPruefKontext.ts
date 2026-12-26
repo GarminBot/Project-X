@@ -30,6 +30,7 @@ import { faelltAus, hartBudget, normalisiereSkelett, wettkampfDaten } from "./sk
 import { ABSTAND_TAGE, HARTE_NEBENSPORT } from "./harteTage";
 import { aufzeichnungsTage, bezugsMontag, nenntEntlastung, vergangeneMinutenJeTag, wochenSchnitt, type UmfangEinheit } from "./wochenumfang";
 import { mergeDuplicateActivities, type LoggedActivity } from "./analyticsShaping";
+import { sportName } from "./einheitBildDaten";
 import { sportFamilie } from "./sportFamilie";
 import { istMxAufzeichnung } from "./mx";
 import { reizFenster } from "./intensitaet";
@@ -56,6 +57,8 @@ import { vorgabeMinuten, wochenregelnAusMakroplan } from "./makroplan";
 import { heuteGemachtAus } from "./heuteGemacht";
 import type { ErholungEintrag, FundamentEintrag, PerformanceSettings, TrainingSkeleton } from "@/db/schema";
 import { zielbaenderAus } from "./zielBaender";
+import { genannteMinuten, nurErhalten, startUmfang } from "./aufnahme";
+import { sperreFuer } from "./aufnahmeSperre";
 import { ohneZielwerteFuer, zweifelAnSchwelle, type MessEinheit } from "./messbar";
 import { kontrollLage, type PulsEinheit } from "./kontrollwert";
 import type { WiderspruchEinheit } from "./schwellenWiderspruch";
@@ -571,7 +574,8 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   // Die Sportart jeder aufgezeichneten Einheit — fuer vereinbarte Sportarten vor heute (Wochenregel "sport").
   const sportErledigt = a.aktivitaeten
     .filter((e) => e.durationMin >= KRAFT_MIN_DAUER)
-    .map((e) => ({ date: e.date, familie: disziplinDerEinheit({ type: e.type, title: e.title }), durationMin: e.durationMin }));
+    // `was` in Worten: die Uhr schreibt "indoor_rowing", abgemacht ist «Rudern» (lib/freieSportart.ts).
+    .map((e) => ({ date: e.date, familie: disziplinDerEinheit({ type: e.type, title: e.title }), was: `${e.title ?? ""} ${e.type} ${sportName(e.type)}`, durationMin: e.durationMin }));
 
   const aktuelleWoche = { von: wochenMontag(heute), bis: shiftIsoDate(wochenMontag(heute), 6) };
   const reihenfolge: WochenAusnahme["art"][] = ["krank", "beschwerde", "lager", "rennserie", "taper", "wettkampf", "deload", "wiedereinstieg", "regel"];
@@ -656,7 +660,14 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
           const zyklusEntlastung = (montag: string) =>
             profile.memberSince != null && serieDerWoche(serien, montag, shiftIsoDate(montag, 6)) == null && zyklusLage(profile.memberSince, montag, level).testwoche;
           const ausserhalb = (montag: string) => lagerWoche(montag) || zyklusEntlastung(montag);
-          const schnittVor = (montag: string) => wochenSchnitt(proTag, montag, { ausserhalb, aufgezeichnet });
+          const ausDaten = (montag: string) => wochenSchnitt(proTag, montag, { ausserhalb, aufgezeichnet });
+          // Ein neues Konto ohne Aufzeichnungen beginnt mit dem Umfang, den er nennt, sonst am unteren
+          // Ende seiner Stufe (lib/aufnahme.ts). Darauf gilt dieselbe Rampe wie fuer alle.
+          const start = startUmfang(profile);
+          const schnittVor = (montag: string) => {
+            const s = ausDaten(montag);
+            return s.minuten == null && start ? { ...s, minuten: start.minuten, quelle: start.quelle } : s;
+          };
           const bezug = bezugsMontag(heute);
           const ausgenommenAm = (montag: string) =>
             lagerWoche(montag) || ausnahmen.some((x) => (x.art === "rennserie" || x.art === "krank") && x.von <= shiftIsoDate(montag, 6) && x.bis >= montag);
@@ -675,12 +686,14 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
               heute,
               hauptsport: sport ?? null,
               ausserhalb,
+              genannt: (familie) => genannteMinuten(profile, familie),
               ausgenommenAm: (montag, familie) =>
                 ausgenommenAm(montag) || wiederaufbau.some((w) => w.sportarten.includes(familie) && w.von <= shiftIsoDate(montag, 6) && w.bis > montag),
             }),
-            // Das Wochenziel ist die Zielgroesse: die Rampe endet dort.
-            wochenzielMin: profile.weeklyGoalHours != null && profile.weeklyGoalHours > 0 ? Math.round(profile.weeklyGoalHours * 60) : null,
-            wiedereinstieg: umfangImWiedereinstieg(wieder, bezug, (m) => schnittVor(m).minuten),
+            // Das Wochenziel ist die Zielgroesse: die Rampe endet dort. Ohne ein Ziel haelt ein neues
+            // Konto die Form: die Rampe endet, wo er steht.
+            wochenzielMin: nurErhalten(profile, races.length > 0) ? schnittVor(bezug).minuten : profile.weeklyGoalHours != null && profile.weeklyGoalHours > 0 ? Math.round(profile.weeklyGoalHours * 60) : null,
+            wiedereinstieg: umfangImWiedereinstieg(wieder, bezug, (m) => ausDaten(m).minuten),
             // Die Woche, die der gespeicherte Plan selbst Entlastung nennt — vorher pruefte
             // das nur der Neuaufbau an seinem eigenen Vorschlag (Pruefer-Befund zu Etappe 2).
             benanntEntlastung: nenntEntlastung(profile.planPhaseLabel) && profile.planPhaseWoche ? profile.planPhaseWoche : null,
@@ -778,7 +791,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
     familien,
     // Die Zielbaender aus dem letzten Test (lib/zielBaender.ts) — nur sichtbare, plausible Schwellen.
     // Ohne Zahl bleibt, was er nicht sieht oder was in Klaerung ist (lib/messbar.ts).
-    zielbaender: zielbaenderAus(schwellen, ohneZielwerteFuer(schwellen, gemessen, heute)),
+    zielbaender: zielbaenderAus(schwellen, ohneZielwerteFuer(schwellen, gemessen, heute, profile)),
     // Der Puls, der zu einem Tempo gehoert (lib/kontrollwert.ts, R-149).
     kontrolle: kontrollLage(schwellen, gemessen, zweifelAnSchwelle(schwellen, gemessen, heute), heute),
     arbeitszeit,
@@ -813,7 +826,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
     pflichttermine,
     // Validator 21: nichts ueber der Stufe, die Krankheit oder Wiedereinstieg erlauben.
     krankheit: a.krankheit ? { lage: a.krankheit, hauptsport: sport ?? null, heuteGemacht } : null,
-    beschwerden: { sperre: sperreAus(normalisiereBeschwerden(profile.beschwerden), heute), hauptsport: sport ?? null, heuteGemacht },
+    beschwerden: { sperre: sperreFuer(profile, heute), hauptsport: sport ?? null, heuteGemacht },
     // Die Verfuegbarkeit je Fahrtag (lib/verfuegbarkeit.ts): an einem abgesagten Tag kein Fahrtag.
     verfuegbarkeit: profile.verfuegbarkeit ?? null,
     // Nur noch fuer die uebrigen Wochenvergleiche (Kontinuitaet, Hyrox, Masters,

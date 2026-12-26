@@ -2,7 +2,7 @@
  * Die Seiten je Sportart unter /trainingsplan/<adresse> — eine Markdown-Datei
  * je Sportart in content/sportarten/ (seit dem 12.11.2026). Der Dateiname ist
  * die Adresse, das Kopffeld `sportart` der Name aus der App
- * (web/lib/framework.ts, gelesen in lib/zahlen.ts).
+ * (web/lib/sportProfil.ts, gelesen in lib/zahlen.ts).
  *
  * WARUM EIGENE SEITEN: bis dahin stand jede Sportart nur als Kachel auf der
  * Startseite. Wer „Trainingsplan Rennrad“ oder „Hyrox Trainingsplan“ sucht,

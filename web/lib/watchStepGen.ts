@@ -542,9 +542,8 @@ async function generateWatchStepsMitModell(
       ok: false,
       error: controller.signal.aborted
         ? "Die Uhr-Struktur konnte nicht rechtzeitig erstellt werden — bitte nochmal versuchen."
-        : err instanceof Error
-          ? err.message
-          : "Unbekannter Fehler beim Erstellen der Uhr-Struktur.",
+        : // Nie der rohe Fehler: er kann Modell oder Anbieter nennen (R-137) und steht oben im Log.
+          "Die Uhr-Struktur konnte gerade nicht erstellt werden — bitte nochmal versuchen.",
     };
   } finally {
     clearTimeout(deadline);

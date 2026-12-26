@@ -35,7 +35,7 @@ const ALLERWELT = new Set(
 const GLEICH: [RegExp, string][] = [
   [/^(?:mx|motocross|motos?|moto|fahrtage?n?|motorrad)$/, "mx"],
   [/^(?:kraft|krafttraining|krafteinheit(?:en)?|gym|athletik|gewichte)$/, "kraft"],
-  [/^(?:lauf|laufen|laeufe|laufe|joggen|jogging|longrun|laufeinheit(?:en)?)$/, "lauf"],
+  [/^(?:lauf|laufen|laeufe|laeufen|laufe|joggen|jogging|longrun|laufeinheit(?:en)?)$/, "lauf"],
   [/^(?:rad|velo|radfahren|rolle|bike|ausfahrt|ausfahrten|radeinheit(?:en)?)$/, "rad"],
   [/^(?:schwimm\w*|pool|hallenbad)$/, "schwimmen"],
   [/^(?:mo|montag\w*)$/, "montag"],

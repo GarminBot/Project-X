@@ -19,9 +19,9 @@
 // Garmin laedt dieselbe Einheit zu Strava hoch; roh gezaehlt kaeme jeder Berg
 // doppelt in die Wochensumme.
 
-import type { Sport } from "./framework";
 import { istPistentag } from "./pistentag";
 import { classifySport } from "./trainingLoad";
+import { sportartenMit } from "./sportProfil";
 
 /** Wohin die Hoehenmeter einer Einheit zaehlen. */
 export type HmBereich = "fuss" | "rad";
@@ -32,7 +32,7 @@ export type HmBereich = "fuss" | "rad";
  * mit Uhr waeren 85 Hm pro Woche Rauschen. Phase 2 braucht dieselbe Liste
  * (Streckensuche nur fuer diese Sportarten).
  */
-export const STRECKEN_SPORTARTEN: ReadonlySet<Sport> = new Set<Sport>(["laufsport", "radsport", "mtb", "triathlon", "ski"]);
+export const STRECKEN_SPORTARTEN: ReadonlySet<string> = sportartenMit("strecke");
 
 /**
  * Motor hilft bergauf: E-Bike-Hoehenmeter sind kein Training der Beine.

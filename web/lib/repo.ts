@@ -52,7 +52,7 @@ import { kadenzAlsGefuehl, nenntKadenz, schritteOhneKadenz, uhrNenntKadenz } fro
 import { kadenzLage, type KadenzLage } from "./messbar";
 import { sportFamilie } from "./sportFamilie";
 import { STARTWERTE } from "./startwerte";
-import type { Beschwerde, ErholungEintrag, FundamentEintrag, GarminRunde, GarminZonenMinuten, LangzeitEintrag, LastMassnahme, Leistungskurve, MorgenCheck, MxMessung, SportwechselEreignis, TextVorliebe, VerfuegbarkeitEintrag } from "@/db/schema";
+import type { AufnahmeEintrag, Beschwerde, ErholungEintrag, FundamentEintrag, GarminRunde, GarminZonenMinuten, LangzeitEintrag, LastMassnahme, Leistungskurve, MorgenCheck, MxMessung, SportwechselEreignis, TextVorliebe, VerfuegbarkeitEintrag } from "@/db/schema";
 import type { ReizDatenZeile } from "./reiz";
 import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coachStil";
@@ -61,6 +61,7 @@ import { betrifftVorlieben, normalisiereVorlieben, ohneVorlieben } from "./textV
 import type { AboZustand } from "./abo";
 import { BAND as PROGNOSE_BAND, type PrognoseKey, type PrognoseVerlaufStand } from "./prognoseVerlauf";
 import type { PrognoseLauf } from "./eigenePrognose";
+import type { TestEintrag } from "./fortschrittspfad";
 import { RUN_WORDS, classifySport } from "./trainingLoad";
 import type { CoachStyle, ReplyLength, TrainingApproach } from "./coachStil";
 import type {
@@ -195,6 +196,8 @@ export type AthleteProfile = {
   lastMassnahme: LastMassnahme | null;
   /** Ruhepuls und HRV gegen den besten Vier-Wochen-Schnitt (lib/langzeitBasis.ts). null = nie gerechnet. */
   langzeitBasis: LangzeitEintrag | null;
+  /** Die Aufnahme (lib/aufnahme.ts). null oder ohne `ab` = Bestandskonto. */
+  aufnahme: AufnahmeEintrag | null;
   /** Die Verfuegbarkeit je Fahrtag (lib/verfuegbarkeit.ts). null = nichts angegeben. */
   verfuegbarkeit: VerfuegbarkeitEintrag[] | null;
   /** RF-12: Beginn der laufenden REDs-Verdachts-Episode (lib/koerperkomposition.ts). */
@@ -352,6 +355,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     erholung: profile.erholung ?? null,
     lastMassnahme: profile.lastMassnahme ?? null,
     langzeitBasis: profile.langzeitBasis ?? null,
+    aufnahme: profile.aufnahme ?? null,
     verfuegbarkeit: profile.verfuegbarkeit ?? null,
     redsVerdachtSeit: profile.redsVerdachtSeit ?? null,
     koerperkompositionGeklaertAm: profile.koerperkompositionGeklaertAm ?? null,
@@ -512,6 +516,8 @@ export async function updateAthleteProfile(
     lastMassnahme: LastMassnahme | null;
     /** Der Langzeitwert fuer Ruhepuls und HRV: schreibt nur lib/langzeitPflege.ts. */
     langzeitBasis: LangzeitEintrag | null;
+    /** Die Aufnahme (lib/aufnahme.ts). null oder ohne `ab` = Bestandskonto. */
+    aufnahme: AufnahmeEintrag | null;
     /** Die Verfuegbarkeit je Fahrtag (lib/verfuegbarkeit.ts). */
     verfuegbarkeit: VerfuegbarkeitEintrag[] | null;
   }>,
@@ -790,6 +796,28 @@ export async function aendereBeschwerden<T>(
 }
 
 /**
+ * Die Aufnahme aendern (lib/aufnahme.ts) — lesen, aendern und schreiben in EINER Transaktion mit
+ * Zeilensperre, wie aendereBeschwerden: die Einrichtung, das Werkzeug und der Planlauf schreiben
+ * verschiedene Teile desselben Felds. `aendern` gibt null zurueck, wenn nichts zu tun ist.
+ * Rueckgabe: der Stand danach; null = es gibt kein Profil.
+ */
+export async function aendereAufnahme(userId: string, aendern: (alt: AufnahmeEintrag) => AufnahmeEintrag | null): Promise<AufnahmeEintrag | null> {
+  return db.transaction(async (tx) => {
+    const [zeile] = await tx
+      .select({ a: athleteProfiles.aufnahme })
+      .from(athleteProfiles)
+      .where(eq(athleteProfiles.userId, userId))
+      .for("no key update");
+    if (!zeile) return null;
+    const alt = zeile.a ?? {};
+    const neu = aendern(alt);
+    if (neu == null) return alt;
+    await tx.update(athleteProfiles).set({ aufnahme: neu }).where(eq(athleteProfiles.userId, userId));
+    return neu;
+  });
+}
+
+/**
  * Ein Wert der fuenf plan-relevanten Felder als vergleichbare Zeichenkette.
  *
  * Drei Eigenheiten, die hier bewusst so behandelt werden:
@@ -971,7 +999,8 @@ export async function getRecentNotifications(userId: string, limit = 20) {
   return db
     .select()
     .from(sentNotifications)
-    .where(eq(sentNotifications.userId, userId))
+    // Die Planzahlen (lib/messgroessenPlan.ts) sind eine Messung, keine Nachricht.
+    .where(and(eq(sentNotifications.userId, userId), ne(sentNotifications.kind, "plan-zahlen")))
     .orderBy(desc(sentNotifications.createdAt))
     .limit(limit);
 }
@@ -5184,6 +5213,11 @@ export async function getZeilenFuerMessgroessen(ab: Date) {
         durationMin: activitiesTable.durationMin,
         createdAt: activitiesTable.createdAt,
         rpe: activitiesTable.rpe,
+        source: activitiesTable.source,
+        distanceKm: activitiesTable.distanceKm,
+        avgHr: activitiesTable.avgHr,
+        avgPaceMinPerKm: activitiesTable.avgPaceMinPerKm,
+        coachNote: activitiesTable.coachNote,
       })
       .from(activitiesTable)
       .where(and(OHNE_STRAVA, gte(activitiesTable.date, abTag))),
@@ -7521,6 +7555,9 @@ export async function resetCoachKnowledge(userId: string) {
       // Ebenso der gemerkte Stand eines kurz zuvor geleerten Skeletts (letzter_sportwechsel.
       // skelettFolge, 30.11.2026) — sonst braechte ihn der naechste Sportwechsel zurueck.
       letzterSportwechsel: sql`${athleteProfiles.letzterSportwechsel} - 'skelettFolge'`,
+      // Die Antworten der Aufnahme werden neu gefragt; seit wann das Konto darunter faellt, bleibt
+      // (lib/aufnahme.ts). Ein Bestandskonto hat kein `ab` und bekommt hier auch keins.
+      aufnahme: sql`case when ${athleteProfiles.aufnahme} ? 'ab' then jsonb_build_object('ab', ${athleteProfiles.aufnahme} -> 'ab', 'kalibrierung', coalesce(${athleteProfiles.aufnahme} -> 'kalibrierung', '{}'::jsonb)) else null end`,
     })
     .where(eq(athleteProfiles.userId, userId));
 }
@@ -7871,6 +7908,17 @@ export async function hatLaufMitLeistung(userId: string): Promise<boolean> {
     .where(and(eq(activitiesTable.userId, userId), OHNE_STRAVA, isNotNull(activitiesTable.avgWatts), sql`${activitiesTable.type} ~* ${RUN_WORDS.join("|")}`))
     .limit(50);
   return rows.some((r) => classifySport(r.type) === "run");
+}
+
+/** Der Verlauf der Leistungstests (performance_settings.testVerlauf), nur bis zur Sichtgrenze. */
+export async function getTestVerlauf(userId: string, sicht: SichtOpts = {}): Promise<TestEintrag[]> {
+  const [row] = await db
+    .select({ verlauf: sql<unknown>`${athleteProfiles.performanceSettings} -> 'testVerlauf'` })
+    .from(athleteProfiles)
+    .where(eq(athleteProfiles.userId, userId))
+    .limit(1);
+  const liste = Array.isArray(row?.verlauf) ? (row.verlauf as TestEintrag[]) : [];
+  return liste.filter((e) => typeof e?.datum === "string" && typeof e.wert === "number" && (!sicht.bis || e.datum <= sicht.bis));
 }
 
 export async function getLaeufeFuerPrognose(userId: string, vonIso: string, sicht: SichtOpts = {}): Promise<PrognoseLauf[]> {
@@ -8740,6 +8788,20 @@ export async function getBetreiberTelegramZiele(): Promise<{ userId: string; cha
   return rows
     .map((r) => ({ userId: r.userId, chatId: Number(r.externalId) }))
     .filter((r) => Number.isFinite(r.chatId) && r.chatId !== 0);
+}
+
+/** Jede Sportart, die in einem Profil steht, mit der Zahl der Konten (lib/sportOhneProfil.ts). */
+export async function leseSportartenAllerKonten(): Promise<{ sport: string; konten: number }[]> {
+  const rows = await db.execute<{ sport: string; konten: number }>(sql`
+    select sport, count(distinct user_id)::int as konten from (
+      select user_id, sport from athlete_profiles
+      union all
+      select p.user_id, z.sport from athlete_profiles p
+        cross join lateral jsonb_array_elements_text(case when jsonb_typeof(p.secondary_sports) = 'array' then p.secondary_sports else '[]'::jsonb end) as z(sport)
+    ) alle
+    where sport is not null
+    group by sport order by sport`);
+  return rows.rows.map((r) => ({ sport: r.sport, konten: Number(r.konten) }));
 }
 
 /**

@@ -212,7 +212,9 @@ test("Verdrahtung Plan: Weiter übernimmt einen getippten Plan, auch ohne «Übe
   const p = lies("components/einrichten/SchrittPlan.tsx");
   assert.match(p, /vorWeiter=\{uebernimm\}/, "Weiter verwirft den getippten Plan");
   const fn = p.slice(p.indexOf("async function uebernimm("), p.indexOf("async function hochladen("));
-  assert.match(fn, /if \(antwort !== "ja" \|\| !text\.trim\(\)\) return \{ ok: true \};/);
+  // Seit dem 26.12.2026 bringt auch «Ja, von meinem Trainer» einen Plan mit.
+  assert.match(p, /const bringtMit = antwort === "ja" \|\| antwort === "trainer";/);
+  assert.match(fn, /if \(!bringtMit \|\| !text\.trim\(\)\) return \{ ok: true \};/);
   assert.match(fn, /await speicherePlanText\(text\)/);
   assert.match(fn, /if \(!r\.ok\) return r;/, "ein Fehlschlag muss hier halten");
 });
@@ -235,7 +237,7 @@ test("eine Wahl, die nicht gespeichert ist, sperrt Weiter — mit «Nochmal vers
   assert.match(wahlBlockiert({ offen: true, zustand: "fehler" }), /noch nicht gespeichert.*Nochmal versuchen/);
   assert.match(wahlBlockiert({ offen: true, zustand: "laeuft" }), /wird gespeichert/);
   for (const [d, feld, sperre] of [
-    ["components/einrichten/SchrittSport.tsx", "haupt", /blockiert=\{gewaehlt \? wahlBlockiert\(haupt\) :/],
+    ["components/einrichten/SchrittSport.tsx", "haupt", /blockiert=\{\s*gewaehlt\s*\? wahlBlockiert\(haupt\) \?\?/],
     ["components/einrichten/SchrittZeit.tsx", "stundenF", /blockiert=\{stunden \? wahlBlockiert\(stundenF\) :/],
     ["components/einrichten/SchrittCoach.tsx", "q", /blockiert=\{gewaehlt \? wahlBlockiert\(q\) :/],
   ]) {
@@ -280,7 +282,7 @@ test("in keinem Schritt speichert ein onBlur etwas anderes als das eigene Feld",
 
 test("Verdrahtung Raster und Ernährung: was getippt wird, sichert der Rahmen", () => {
   const z = lies("components/einrichten/SchrittZeit.tsx");
-  assert.match(z, /const rasterF = useFeld<RasterTag\[\]>\(raster,/, "das Raster verfaellt beim Weitergehen mit seinem Timer");
+  assert.match(z, /const rasterF = useFeld<\{ tage: RasterTag\[\]; zeiten: ZeitWahl \}>\(\{ tage: raster, zeiten \},/, "das Raster verfaellt beim Weitergehen mit seinem Timer");
   assert.doesNotMatch(z, /useEffect/, "kein eigener Timer daneben");
   const e = lies("components/ernaehrung/EssplanAngaben.tsx");
   for (const feld of ["allergienTextQ", "abneigungenQ", "formQ", "allergienQ", "budgetQ", "kochzeitQ", "personenQ", "tagQ"]) {

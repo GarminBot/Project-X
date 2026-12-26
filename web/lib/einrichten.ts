@@ -50,7 +50,7 @@ export const SCHRITTE = [
   {
     id: "erfahrung",
     titel: "Deine Erfahrung",
-    satz: "Drei Angaben, aus denen dein Level gerechnet wird — kein Bauchgefühl, keine Vorgabe.",
+    satz: "Ein paar Angaben zu deinem Training. Daraus wird dein Level gerechnet, und dein Plan beginnt dort, wo du stehst.",
   },
   {
     id: "ziel",

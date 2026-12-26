@@ -7,7 +7,7 @@
  * Funktion: der Test und der Bau prüfen damit dasselbe, nicht zwei Fassungen.
  *
  * Die Zusagen:
- * - jede Sportart der App (web/lib/framework.ts) hat genau eine Seite, und
+ * - jede Sportart der App (web/lib/sportProfil.ts) hat genau eine Seite, und
  *   keine Seite gehört zu einer Sportart, die es dort nicht gibt;
  * - jede Seite trägt alles, was Kopf, Karte und Suchergebnis brauchen;
  * - der Titel passt mit der angehängten Marke ins Suchergebnis;

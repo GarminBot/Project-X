@@ -59,7 +59,7 @@ export function vergleichbarerVorwert(bisher: PerformanceSettings | null | undef
   return Math.round(((wert * damals) / heute) * 100) / 100;
 }
 /** Was bis zum 23.12.2026 auf das Tempo des 20-Minuten-Lauftests angewandt wurde. */
-export const ALTER_LAUF_FAKTOR = 0.98;
+export const ALTER_LAUF_FAKTOR = STARTWERTE.testfaktoren.lauf20MinTempoAlt;
 
 /** +1 = die Leistung steigt, −1 = sie sinkt, 0 = gleich oder kein Vergleich. Bei der Pace ist kleiner besser. */
 function richtung(feld: SchwellenFeld, alt: number | null, neu: number | null | undefined): -1 | 0 | 1 {
@@ -139,6 +139,23 @@ export function offeneSchwellen(s: PerformanceSettings | null | undefined): { fe
     .map((feld) => ({ feld, offen: o[feld]! }));
 }
 
+/**
+ * Gespeicherte Werte, die der Coach selbst falsch genannt hat (lib/schwellenZweifel.ts): solange
+ * derselbe Wert gilt und er ihn nicht bestaetigt hat.
+ */
+export function angezweifelteSchwellen(s: PerformanceSettings | null | undefined): { feld: SchwellenFeld; am: string }[] {
+  const z = s?.__zweifel;
+  if (!z) return [];
+  return (Object.keys(z) as SchwellenFeld[])
+    .filter((f) => Object.prototype.hasOwnProperty.call(SCHWELLEN_GRENZEN, f) && z[f]?.wert != null && s?.[f] === z[f].wert && s?.__bestaetigt?.[f] !== z[f].wert)
+    .map((feld) => ({ feld, am: z[feld].am }));
+}
+
+/** Alle Felder, deren Wert gerade nicht feststeht: eine offene Rueckfrage oder ein Zweifel des Coachs. */
+export const ungeklaerteSchwellen = (s: PerformanceSettings | null | undefined): SchwellenFeld[] => [
+  ...new Set([...offeneSchwellen(s).map((o) => o.feld), ...angezweifelteSchwellen(s).map((z) => z.feld)]),
+];
+
 /** Dasselbe Objekt ohne die offenen Fragen dieser Felder. */
 export function ohneOffene(s: PerformanceSettings, felder: readonly string[]): PerformanceSettings {
   if (!s.__offen || felder.length === 0) return s;
@@ -150,8 +167,9 @@ export function ohneOffene(s: PerformanceSettings, felder: readonly string[]): P
 
 /**
  * Fuer welche Sportart die Baender warten, und warum: nach einem Test ist die Frage zu Pace oder
- * FTP offen, oder die eigenen Aufzeichnungen widerlegen den gespeicherten Wert. Ein Sprung, den
- * Garmin oder Apple meldet, sperrt nichts: der bisherige Wert gilt weiter.
+ * FTP offen, die eigenen Aufzeichnungen widerlegen den gespeicherten Wert, oder der Coach hat ihn
+ * selbst falsch genannt. Ein Sprung, den Garmin oder Apple meldet, sperrt nichts: der bisherige
+ * Wert gilt weiter.
  */
 export function schwelleInKlaerung(
   s: PerformanceSettings | null | undefined,
@@ -169,17 +187,34 @@ export function schwelleInKlaerung(
   for (const feld of ["ftpWatts", "thresholdPaceMinPerKm"] as const) {
     if (widersprochen.includes(feld) && s?.[feld] != null) setze(feld, `${FELD_NAME[feld]} ${schwellenText(feld, s[feld]!)} passt nicht zu seinen eigenen Aufzeichnungen`);
   }
+  for (const { feld } of angezweifelteSchwellen(s)) {
+    if (feld === "ftpWatts" || feld === "thresholdPaceMinPerKm") setze(feld, `${FELD_NAME[feld]} ${schwellenText(feld, s![feld]!)} gilt als zweifelhaft und ist noch nicht geklärt`);
+  }
   return out;
+}
+
+/** In welcher Sportart auch der Schwellenpuls zweifelhaft ist: dann entsteht auf der Uhr kein Pulsband daraus. */
+export function schwellenpulsZweifelhaft(s: PerformanceSettings | null | undefined): { rad?: true; lauf?: true } {
+  const felder = angezweifelteSchwellen(s).map((z) => z.feld);
+  return { ...(felder.includes("lthrRide") ? { rad: true as const } : {}), ...(felder.includes("lthrRun") ? { lauf: true as const } : {}) };
 }
 
 /** Der Block im Coach-Kontext, unter den Leistungsschwellen. Leer ohne offene Frage. */
 export function offeneSchwellenBlock(s: PerformanceSettings | null | undefined): string {
   const offen = offeneSchwellen(s);
-  if (offen.length === 0) return "";
+  const zweifel = angezweifelteSchwellen(s).filter((z) => !offen.some((o) => o.feld === z.feld));
+  if (offen.length === 0 && zweifel.length === 0) return "";
   const zeilen = offen.map(({ feld, offen: o }) => {
     const herkunft = o.quelle === "test" ? "aus seinem Test" : o.quelle === "garmin" ? "von Garmin" : "von Apple Health";
     return `- ${FELD_NAME[feld]} ${schwellenText(feld, o.wert)} ${herkunft}, NICHT übernommen: ${o.grund}. Es gilt weiter ${o.vorwert == null ? "kein Wert" : schwellenText(feld, o.vorwert)}. Feld: ${feld}.`;
   });
+  if (zweifel.length > 0) {
+    zeilen.push(
+      ...zweifel.map(({ feld, am }) => `- ${FELD_NAME[feld]} ${schwellenText(feld, s![feld]!)}: du hast den Wert am ${am.slice(8, 10)}.${am.slice(5, 7)}. selbst fuer falsch erklaert. Bis zur Klaerung keine Vorgaben daraus, auch keine Pulsbereiche, sondern Anstrengung. Feld: ${feld}.`),
+      "Geklaert wird das mit einem Test, mit einem neuen Wert von ihm oder mit schwelleBestaetigt, wenn er sagt, dass der Wert stimmt.",
+    );
+  }
+  if (offen.length === 0) return ["## Schwellen offen (gerechnet)", ...zeilen].join("\n");
   return [
     "## Schwellen offen (gerechnet)",
     ...zeilen,

@@ -16,6 +16,7 @@ import { vorgabeRegelFuer } from "../festeRegelnPruefung";
 import { fuehrtLautText, GROESSE_NAME } from "../fuehrendeVorgabe";
 import { getActivities, getAthleteProfile, saveWatchPlan } from "../repo";
 import { ohneZielwerteFuer, vorgabeSchwellen } from "../messbar";
+import { schwellenpulsZweifelhaft } from "../schwellenPruefung";
 import { zurichDayKey } from "../time";
 import { WATCHSTEP_REGEL, pruefeUndZaehle, sperrText } from "../rateLimit";
 import { formatPace } from "../analyticsShaping";
@@ -92,8 +93,8 @@ export function schwellenKurzfassung(s: Schwellen | null, preferPowerTargets = f
   // zielPlausibilitaet.ts), die Beschriftung soll es nicht entstehen lassen.
   const zeilen = [
     s.ftpWatts ? `FTP Rad: ${s.ftpWatts} W (nur fürs Rad)` : null,
-    s.lthrRide ? `LTHR Rad: ${s.lthrRide} bpm` : null,
-    s.lthrRun ? `LTHR Lauf: ${s.lthrRun} bpm` : null,
+    s.lthrRide && !s.ohnePuls?.rad ? `LTHR Rad: ${s.lthrRide} bpm` : null,
+    s.lthrRun && !s.ohnePuls?.lauf ? `LTHR Lauf: ${s.lthrRun} bpm` : null,
     s.strydCpWatts ? `Stryd Critical Power Lauf: ${s.strydCpWatts} W (nur fürs Laufen)` : null,
     // Als m:ss, nie dezimal — dieselbe Schreibweise wie auf /analytics und im
     // Coach-Kontext, damit kein Modell "4.75" als 4:75 liest.
@@ -114,9 +115,9 @@ export type SchwellenLage = { schwellen: Schwellen | null; text: string; regeln:
 export async function schwellenLage(userId: string): Promise<SchwellenLage> {
   const [profil, einheiten] = await Promise.all([getAthleteProfile(userId), getActivities(userId, 200).catch(() => [])]);
   const sichtbar = sichtbareSchwellen(profil.performanceSettings);
-  const roh = sichtbar ? vorgabeSchwellen(sichtbar, ohneZielwerteFuer(sichtbar, einheiten, zurichDayKey(new Date()))) : sichtbar;
+  const roh = sichtbar ? vorgabeSchwellen(sichtbar, ohneZielwerteFuer(sichtbar, einheiten, zurichDayKey(new Date()), profil)) : sichtbar;
   const schwellen: Schwellen | null = roh
-    ? { ftpWatts: roh.ftpWatts, strydCpWatts: roh.strydCpWatts, lthrRun: roh.lthrRun, lthrRide: roh.lthrRide, thresholdPaceMinPerKm: roh.thresholdPaceMinPerKm }
+    ? { ftpWatts: roh.ftpWatts, strydCpWatts: roh.strydCpWatts, lthrRun: roh.lthrRun, lthrRide: roh.lthrRide, thresholdPaceMinPerKm: roh.thresholdPaceMinPerKm, ohnePuls: schwellenpulsZweifelhaft(roh) }
     : null;
   return { schwellen, text: schwellenKurzfassung(schwellen, roh?.preferPowerTargets === true), regeln: profil.trainingSkeleton?.festeRegeln ?? [] };
 }
@@ -138,7 +139,7 @@ export function vorgabeFuer(lage: SchwellenLage, row: Pick<StrukturZeile, "title
   const s = lage.schwellen;
   if (fuehrt === "gefuehl" || !s) return { fuehrt, text: "Der Athlet steuert diese Einheit nach Gefühl — setze KEINE Zielbereiche." };
   const nur: Schwellen =
-    fuehrt === "puls" ? { lthrRun: s.lthrRun, lthrRide: s.lthrRide } : fuehrt === "tempo" ? { thresholdPaceMinPerKm: s.thresholdPaceMinPerKm } : { ftpWatts: s.ftpWatts, strydCpWatts: s.strydCpWatts };
+    fuehrt === "puls" ? { lthrRun: s.lthrRun, lthrRide: s.lthrRide, ohnePuls: s.ohnePuls } : fuehrt === "tempo" ? { thresholdPaceMinPerKm: s.thresholdPaceMinPerKm } : { ftpWatts: s.ftpWatts, strydCpWatts: s.strydCpWatts };
   return { fuehrt, text: schwellenKurzfassung(nur) };
 }
 

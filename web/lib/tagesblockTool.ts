@@ -57,10 +57,7 @@ export const DAY_BLOCK_TOOL: Anthropic.Tool = {
   description:
     "Eigene Zeitangaben des Athleten speichern: wann er arbeitet, wann er einen Termin hat, wann er keine Zeit hat — " +
     "einmalig (date) oder wiederkehrend (weekdays, z.B. jeden Werktag). Sie gelten als belegt und erscheinen auf der " +
-    "Tagesachse und in der Planung. Sagt er 'ich arbeite heute bis 17', 'um 18:30 habe ich einen Termin', 'jeden Werktag bis " +
-    "17 Uhr', 'am Freitag den ganzen Tag weg': hier eintragen, nicht nur merken. " +
-    "Suchbegriffe: Arbeit, Arbeitszeit, Termin, Termine, keine Zeit, beschaeftigt, belegt, frei ab, Zeitfenster, Tagesplan, " +
-    "wiederkehrend, jeden Tag, Werktag, Wochentag, Buero, Schicht, Feierabend, Tagesachse.",
+    "Tagesachse und in der Planung. ",
   input_schema: {
     type: "object",
     properties: {

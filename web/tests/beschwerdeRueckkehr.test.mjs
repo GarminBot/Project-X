@@ -396,9 +396,11 @@ test("Verdrahtung: jeder Weg kennt Aufbau, Abklaerung und Sperrliste", () => {
   const lies = (p) => readFileSync(new URL(`../lib/${p}`, import.meta.url), "utf8");
   assert.match(lies("planEditTool.ts"), /bausteinVerstoss\(zeile, sperreStand\.sperre, opts\)/);
   assert.match(lies("injuryTool.ts"), /laengsterLaufVor: laengster/);
-  assert.match(lies("coach.ts"), /plyoSperre\(profile\.beschwerden, today\)/);
+  assert.match(lies("coach.ts"), /plyoSperre\(profile\.beschwerden, today, \{ ohneSpruenge: ohneSpruenge\(profile\) \}\)/);
   assert.match(lies("coach.ts"), /beschwerde: sperrtEinheiten\(profile\.beschwerden, today\)/);
   assert.match(lies("qualitaetsWaechterPflege.ts"), /beschwerde: sperrtEinheiten\(profile\.beschwerden, heute\)/);
   assert.match(lies("beschwerdenAblauf.ts"), /vereinbart: a\.nurBaustein === true && alt\.pinned/);
-  assert.match(lies("planPruefKontext.ts"), /beschwerden: \{ sperre: sperreAus\(/);
+  // Seit dem 26.12.2026 ueber sperreFuer: dieselbe Liste, dazu die offene Antwort der Aufnahme (lib/aufnahmeSperre.ts).
+  assert.match(lies("planPruefKontext.ts"), /beschwerden: \{ sperre: sperreFuer\(profile, heute\)/);
+  assert.match(lies("aufnahmeSperre.ts"), /sperreAus\(normalisiereBeschwerden\(profil\?\.beschwerden\), heute, /);
 });

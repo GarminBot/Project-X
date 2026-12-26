@@ -16,7 +16,8 @@
  *    ganz unten dorthin gerueckt, wo man sie waehlt.
  */
 
-import { getCocktail, hasStrengthSlot, LEVELS, SPORTS } from "@/lib/framework";
+import { getCocktail, hasStrengthSlot, istSport, LEVELS, SPORTS } from "@/lib/framework";
+import { sportProfil } from "@/lib/sportProfil";
 import { offeneSportBezuege, offeneWochenzahlen } from "@/lib/skeleton";
 import { abgelegteFamilien, sportBezuege, sportwechselHinweise, sportwechselLaeuft } from "@/lib/sportwechsel";
 import { todayIsoZurich } from "@/lib/time";
@@ -113,8 +114,7 @@ export default async function ProfilPage({
   const sportLabel = SPORTS.find((s) => s.id === profile.sport)?.label ?? profile.sport;
   const levelLabel = LEVELS.find((l) => l.id === profile.level)?.label ?? profile.level;
   const zweit = profile.secondarySports
-    .map((id) => SPORTS.find((s) => s.id === id)?.label)
-    .filter(Boolean)
+    .map((id) => sportProfil(id).name)
     .join(" + ");
   const kopf = schlagzeile(profile.goal);
 
@@ -196,7 +196,11 @@ export default async function ProfilPage({
               feld="secondarySports"
               label="Dazu noch (Hybrid)"
               wert={profile.secondarySports}
-              optionen={SPORTS.filter((s) => s.id !== profile.sport).map((s) => ({ id: s.id, name: s.label }))}
+              optionen={[
+                ...SPORTS.filter((s) => s.id !== profile.sport).map((s) => ({ id: s.id as string, name: s.label })),
+                // Was der Coach als Wort eingetragen hat («Rudern»): sichtbar, damit man es abwaehlen kann.
+                ...profile.secondarySports.filter((id) => !istSport(id)).map((id) => ({ id: String(id), name: sportProfil(id).name })),
+              ]}
               hinweis="Die Hauptsportart trägt die Schlüsseleinheiten, weitere ersetzen lockere Umfänge."
             />
             {/* Fynns Delta vom 14.11.2026: ein fester Termin, der eine abgelegte Sportart nennt, bleibt, bis

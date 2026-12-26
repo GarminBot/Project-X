@@ -12,7 +12,7 @@ import { morgenKarteOffen } from "@/lib/morgenCheck";
 import { ladeMorgenStand } from "@/lib/morgenKarteSpeichern";
 import { baldFuerKarte, verbindungsStatusFuer } from "@/lib/verbindungsStatus";
 import { kanalVerbindbar } from "@/lib/messengerKanaele";
-import { nameFuerStil } from "@/lib/coachStil";
+import { nameFuerStil, stilFuer } from "@/lib/coachStil";
 import { todayIsoIn } from "@/lib/time";
 import { briefingLage } from "@/lib/briefingLage";
 import CoachEinstellungen, { type MessengerZeile } from "@/components/coach/CoachEinstellungen";
@@ -149,7 +149,7 @@ export default async function CoachPage({
       botUsername={process.env.TELEGRAM_BOT_USERNAME}
       whatsappNumber={process.env.WHATSAPP_DISPLAY_NUMBER}
       coachStyle={profile.coachStyle}
-      replyLength={profile.replyLength}
+      replyLength={stilFuer(profile).length}
       essenHinweise={profile.essenHinweise}
       textVorlieben={profile.textVorlieben}
       methodologyPreference={profile.methodologyPreference ?? ""}

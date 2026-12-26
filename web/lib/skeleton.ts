@@ -42,11 +42,13 @@ import type { Level } from "./framework";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { BLOCK_OPTION_SPORTARTEN } from "./grundmodell";
 import { falte } from "./falte";
+import { sportSchluessel } from "./freieSportart";
 import { passtZurEinheit, sportFamilie, type SportFamilie } from "./sportFamilie";
 import { SPORTWECHSEL_FOLGE_MS } from "./sportwahl";
 import { mergeRegeln, normalisiereRegeln, regelZeilen } from "./festeRegeln";
 import { todayIsoZurich } from "./time";
 import { makroplanBlock, normalisiereMakroplan } from "./makroplan";
+import { eigenesProfil } from "./sportProfil";
 
 const MAX_HINWEIS = 60;
 /** Dauer-Grenzen eines Tages ("laenger"/"kuerzer"): darunter und darueber ist es keine Abmachung, sondern ein Tippfehler. */
@@ -212,11 +214,11 @@ function wochenregelnAus(roh: unknown): SkelettWochenregel[] {
     if (w.typ !== "kraft" && w.typ !== "qualitaet" && w.typ !== "vo2max" && w.typ !== "sport") continue;
     const regel: SkelettWochenregel = { typ: w.typ };
     if (w.typ === "sport") {
-      // Nur eine Sportart, deren Einheiten sich zaehlen lassen (lib/sportFamilie.ts).
-      const sport = typeof w.sport === "string" ? w.sport.trim().toLowerCase() : "";
-      const familie = sportFamilie(sport);
-      if (!sport || !familie || familie === "sonst" || familie === "kraft") continue;
-      regel.sport = sport;
+      // Nur eine Sportart, deren Einheiten sich zaehlen lassen (lib/freieSportart.ts). Die Kennung steht
+      // klein, sein eigenes Wort («Rudern») so, wie er es schreibt.
+      const sport = typeof w.sport === "string" ? w.sport.trim() : "";
+      if (!sportSchluessel(sport)) continue;
+      regel.sport = eigenesProfil(sport.toLowerCase()) ? sport.toLowerCase() : sport;
       // "wenn es drin liegt" (Entscheid vom 17.11.2026): nur bei einer Sportart.
       if (w.weich === true) regel.weich = true;
     }
@@ -239,15 +241,17 @@ function wochenregelnAus(roh: unknown): SkelettWochenregel[] {
     if (typeof w.grund === "string" && w.grund.trim()) regel.grund = w.grund.trim().slice(0, 120);
     // Eine Sportart ohne Untergrenze ist keine Abmachung ueber diese Sportart.
     if (regel.typ === "sport" && !(typeof regel.min === "number" && regel.min >= 1)) continue;
-    je.set(regel.typ === "sport" ? `sport|${regel.sport}` : regel.typ, regel);
+    je.set(regel.typ === "sport" ? `sport|${falte(regel.sport ?? "")}` : regel.typ, regel);
   }
   return [...je.values()];
 }
 
 /** Wie die Sportart einer Wochenregel heisst ("Rad", "Schwimmen") — fuer Kontext, Werkzeug und /plan. */
 export function wochenregelSportName(sport: string | undefined): string {
-  const f = sportFamilie(sport);
-  return (f && FAMILIE_NAME[f]) ?? sport ?? "Sportart";
+  if (!sport) return "Sportart";
+  // Eine Kennung bekommt den Namen ihrer Familie, sein eigenes Wort bleibt: «Skitouren» ist kein Langlauf.
+  const f = eigenesProfil(sport) ? sportFamilie(sport) : null;
+  return (f && FAMILIE_NAME[f]) ?? sport.charAt(0).toUpperCase() + sport.slice(1);
 }
 
 /**
@@ -1183,10 +1187,7 @@ export function skelettAbgleich(
  * Triathlon enthaelt Laufen und Rad; Rad und MTB sind dasselbe Rad.
  */
 function wirdBetrieben(sport: string, sportarten: ReadonlySet<string>): boolean {
-  if (sportarten.has(sport)) return true;
-  if (sportarten.has("triathlon") && (sport === "laufsport" || sport === "radsport")) return true;
-  if ((sport === "radsport" && sportarten.has("mtb")) || (sport === "mtb" && sportarten.has("radsport"))) return true;
-  return false;
+  return sportarten.has(sport) || [...sportarten].some((s) => eigenesProfil(s)?.uebertragbarkeit.enthaelt.includes(sport));
 }
 
 /**
@@ -1256,8 +1257,7 @@ export function betriebeneFamilien(sportarten: readonly string[]): Set<SportFami
   for (const id of sportarten) {
     const eigene = sportFamilie(id);
     if (eigene && eigene !== "sonst") f.add(eigene);
-    if (id === "triathlon") ["lauf", "rad", "schwimmen"].forEach((x) => f.add(x as SportFamilie));
-    if (id === "hyrox") f.add("lauf");
+    eigenesProfil(id)?.uebertragbarkeit.familien.forEach((x) => f.add(x));
   }
   return f;
 }
@@ -1329,6 +1329,11 @@ export function skelettNachSportwechsel(
       return false;
     }
     if (r.typ !== "sport" || !r.sport) return true;
+    // Eine freie Sportart («Rudern») hat keine Familie: sie faellt mit ihrem Namen weg.
+    if (weggefallen.some((x) => falte(x.id) === falte(r.sport!))) {
+      entfernteRegeln.push(r);
+      return false;
+    }
     const familie = sportFamilie(r.sport);
     if (!familie || familie === "sonst" || betrieben.has(familie) || !abgelegtVon(familie)) return true;
     entfernteRegeln.push(r);

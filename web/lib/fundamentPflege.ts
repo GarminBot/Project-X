@@ -29,7 +29,7 @@ import type { AthleteProfile } from "./repo";
 import { addCoachMessage, getActivities, getHealthMetrics, releaseNotification, updateAthleteProfile, wurdeGesendet } from "./repo";
 import { mergeDuplicateActivities } from "./analyticsShaping";
 import { darfProaktiv } from "./budget";
-import { fundamentLage, waechterAus, WAECHTER_WOCHEN, type FundamentLage, type Waechter } from "./fundament";
+import { endeBedingung, fundamentLage, naechstePruefung, waechterAus, WAECHTER_WOCHEN, type FundamentLage, type Waechter } from "./fundament";
 import { meldeAthleten } from "./athletenMeldung";
 import { getFundamentEinhaltung } from "./plan";
 import { reizVerlauf } from "./reiz";
@@ -133,6 +133,7 @@ export async function pflegeFundament(
           art: "wiedereinstieg",
           pauseWochen: aktion.pauseWochen,
           lockerBisText: heute <= lockerBis ? datumLang(lockerBis) : undefined,
+          ende: { bedingung: endeBedingung("wiedereinstieg", a.profile.sport), pruefungText: datumLang(naechstePruefung(eintrag, heute)) },
         }),
       });
     } else if (aktion?.art === "beenden" && lage.eintrag) {

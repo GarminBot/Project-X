@@ -60,6 +60,7 @@ import {
   setStravaBeschreibungAn,
   setzeZyklusEinwilligung,
   updateAthleteProfile,
+  aendereAufnahme,
   upsertConnection,
   vergleichswert,
 } from "./repo";
@@ -145,7 +146,7 @@ export async function updateProfile(formData: FormData) {
     secondarySports: formData
       .getAll("secondarySports")
       .map(String)
-      .filter((id) => SPORTS.some((s) => s.id === id) && id !== sport),
+      .filter((id) => (istSport(id) || alt?.secondarySports.some((s) => s === id)) && id !== sport),
     constraints: formData.get("constraints")?.toString().trim() ?? "",
     preferences: formData.get("preferences")?.toString().trim() ?? "",
     onboardingCompleted: true,
@@ -303,6 +304,8 @@ export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Pr
     }
     case "replyLength":
       await updateAthleteProfile(user.sub, { replyLength: loeseReplyLength(text) });
+      // Eine Laenge, die er selbst waehlt, gilt: sonst bliebe ein neues Konto bei «kurz» (lib/coachStil.ts stilFuer).
+      await aendereAufnahme(user.sub, (alt) => (alt.ab && !alt.vorliebenAm ? { ...alt, vorliebenAm: todayIsoZurich() } : null));
       break;
     // Ablehnen statt auf den Standard fallen: wer "aus" waehlt und still
     // "zaehlt" bekaeme, haette eine Einstellung, die nicht gilt.
@@ -319,7 +322,10 @@ export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Pr
 
     case "secondarySports": {
       // Die Hauptsportart nimmt updateAthleteProfile heraus (lib/sportwahl.ts).
-      const gewaehlt = (Array.isArray(wert) ? wert : []).map(String).filter((id) => SPORTS.some((s) => s.id === id));
+      // Eine Sportart ohne eigenes Profil («Rudern», vom Coach eingetragen) steht als Pille da und
+      // bleibt, bis er sie abwaehlt; neu tippen kann man hier nur die mit Profil.
+      const alt = await getAthleteProfile(user.sub).catch(() => null);
+      const gewaehlt = (Array.isArray(wert) ? wert : []).map(String).filter((id) => istSport(id) || alt?.secondarySports.some((s) => s === id));
       const r = await updateAthleteProfile(user.sub, { secondarySports: gewaehlt });
       planeNachSportwechsel(user.sub, r);
       break;

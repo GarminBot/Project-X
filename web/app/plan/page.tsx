@@ -23,7 +23,7 @@ import Link from "next/link";
 import { slotLabel, type SkelettRolle } from "@/db/schema";
 import { redirect } from "next/navigation";
 import { einwilligungsAdresse } from "@/lib/einwilligung";
-import { raceStatus, sportLabel, taperFensterTage } from "@/lib/framework";
+import { istSport, raceStatus, sportLabel, taperFensterTage } from "@/lib/framework";
 import { sportBeispiele } from "@/lib/sportBeispiele";
 import { requireExistingUser } from "@/lib/auth";
 import {
@@ -57,6 +57,7 @@ import { berechneTrainingsRealitaet } from "@/lib/trainingsRealitaet";
 import { athletenZeile, befundeZeile, planUnvollstaendig, pruefePlan } from "@/lib/planSanity";
 import { ohneDokumentVerweise } from "@/lib/internesWissen";
 import { baueWochenKontext } from "@/lib/planPruefKontext";
+import { beitragKurz, wochenbeitrag, zielName } from "@/lib/wochenbeitrag";
 import { ausschlussLabel, normalisiereSkelett, wochenregelLabel } from "@/lib/skeleton";
 import { regelText } from "@/lib/festeRegeln";
 import { makroInhalt } from "@/lib/makroplan";
@@ -73,6 +74,7 @@ import { ladeSicht } from "@/lib/sichtgrenze";
 import { fundamentHinweise } from "@/lib/fundament";
 import { streckenMoeglich } from "@/lib/garminWeg";
 import { beschwerdenHinweise } from "@/lib/beschwerden";
+import { torOffen, torText } from "@/lib/aufnahme";
 import { waechterGemeldet } from "@/lib/fundamentWaechterStand";
 import Rueckblick, { type RueckblickZeile } from "@/components/plan/Rueckblick";
 import { tempoMitLabel } from "@/lib/analyticsShaping";
@@ -264,6 +266,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     steuerung: pruef.fundament,
     eintrag: profile.fundament,
     waechterGemeldet: await waechterGemeldet(user.sub),
+    heute: today,
+    sport: profile.sport,
   });
   const fundamentDringend = fundamentZeilen.filter((h) => h.dringend);
   const fundamentInfo = fundamentZeilen.filter((h) => !h.dringend);
@@ -349,6 +353,9 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     user.sub,
     tage.map((t) => t.id).filter((id): id is string => Boolean(id)),
   );
+  // Was jede Woche zum Ziel beitraegt (lib/wochenbeitrag.ts, R-134) — dieselbe Rechnung wie in der
+  // ersten Morgennachricht der Woche.
+  const zielwort = zielName({ goal: profile.goal, sport: profile.sport, heute: today, rennen: races });
   // Die Uebungsvideos waehlen die Athleten gemeinsam (lib/uebungVideoWahl.ts):
   // ein unpassendes ist fuer alle weg, ein gewaehltes sehen alle. Zwei kleine
   // Abfragen fuer das ganze Band; scheitern sie, gilt die Liste.
@@ -362,6 +369,22 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     // Der Stand der laufenden Woche: trainiert gegen geplant (Kopf der Woche).
     aufzeichnungen: zusammengefuehrt,
     vergangen: vergangen.map((v) => ({ date: v.date, title: v.title, durationMin: v.durationMin ?? null, sessionTyp: v.sessionTyp ?? null, watchSport: v.watchPlan?.sport ?? null })),
+    beitrag: (montag) => {
+      const sonntag = shiftIsoDate(montag, 6);
+      const soll = pruef.soll(montag, sonntag);
+      const b = wochenbeitrag({
+        montag,
+        sonntag,
+        zeilen: [...vergangen.map((v) => ({ ...v, watchSport: v.watchPlan?.sport ?? null })), ...tage],
+        ausnahmen: soll.ausnahmen,
+        sport: profile.sport,
+        zweitsportarten: profile.secondarySports,
+        rennen: races,
+        langAbMin: soll.langerLauf?.abMin ?? null,
+        fundament: pruef.fundament.laeuft,
+      });
+      return b ? beitragKurz(b, zielwort) : null;
+    },
   });
   const band = mitVideoWahl(bandRoh, await ladeVideoLageSicher(schluesselIm(bandRoh)), Boolean(process.env.YOUTUBE_API_KEY));
   const schlagzeile = planSchlagzeile(band, today, anzeigePhase.label);
@@ -448,7 +471,10 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     return { id: s.id ?? "", name: s.name, von: s.von, bis: s.bis, rennen: renntageDerSerie(s, races).length, stand, phase, wirksam: profile.sport === "mx" };
   });
 
+  // Das Tor der Aufnahme (lib/aufnahme.ts): solange fuer den ersten Plan etwas fehlt, steht hier, was.
+  const wartet = !torOffen(profile);
   const standZeile = (() => {
+    if (wartet) return { art: "fehler" as const, text: `${torText(profile)} Sag es dem Coach im Chat, dann baut er ihn.` };
     if (batch)
       return {
         art: "laeuft" as const,
@@ -457,7 +483,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     if (profile.planLastRegenerationError)
       return {
         art: "fehler" as const,
-        text: `Letzter Versuch ${formatRelativeTime(profile.planLastAttemptAt ?? profile.planLastRegeneratedAt)} fehlgeschlagen: ${profile.planLastRegenerationError}`,
+        // Ohne den Grund: der ist technisch und kann Modell oder Anbieter nennen (R-137). Er steht auf /admin/technik.
+        text: `Der letzte Versuch, deinen Plan zu erneuern, hat ${formatRelativeTime(profile.planLastAttemptAt ?? profile.planLastRegeneratedAt)} nicht geklappt. Der Plan unten gilt weiter.`,
       };
     if (laeuftGerade)
       return { art: "laeuft" as const, text: `Der Coach arbeitet gerade am Plan (angestossen vor ${laeuftGerade} Min). Bis dahin gilt der Plan unten.` };
@@ -611,7 +638,9 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               {zyklusAnzeige(profile)} ·{" "}
               {isCustom
                 ? `vom Coach geplant${customCoverageUntil ? ` bis ${kurzDatum(customCoverageUntil)}` : ""}${source && !/coach/i.test(source) ? ` · aus ${source}` : ""}`
-                : "Standardplan, noch nicht vom Coach angepasst"}
+                : wartet && plan.length === 0
+                  ? `noch kein Plan. ${torText(profile)}`
+                  : "Standardplan, noch nicht vom Coach angepasst"}
               {/* Der Coach plant aus den Aufzeichnungen der letzten vier Wochen; der Standardplan kennt sie nicht. */}
               {isCustom && nennungPlan ? (
                 <>
@@ -930,7 +959,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                   <label className="sm:col-span-3">
                     <span className="mb-1 block text-[11.5px] text-muted">Sportart</span>
                     <select name="sport" defaultValue={profile.sport} className={eingabe} aria-label="Sportart des Wettkampfs">
-                      {[profile.sport, ...profile.secondarySports].map((s) => (
+                      {[profile.sport, ...profile.secondarySports.filter(istSport)].map((s) => (
                         <option key={s} value={s}>
                           {sportLabel(s)}
                         </option>

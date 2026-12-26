@@ -94,7 +94,11 @@ test("Reicht der Umfang nicht, kommt die harte Einheit einen Tag spaeter", mitDb
   assert.equal(plan[MI].pinned, false);
   const offen = await ungemeldeteAenderungen(id);
   assert.ok(offen.every((e) => e.quelle === "lastpruefung") && offen.some((e) => e.art === "verschoben"));
-  assert.match(planMeldungText(offen, Object.values(plan), MO), /Darum kommt die nächste harte Einheit später/);
+  assert.match(planMeldungText(offen, Object.values(plan), MO), /Darum kommt die nächste harte Einheit später, dazwischen liegt mehr Erholung\. Sie selbst bleibt gleich\./);
+  // Reicht der Umfang nicht, sagt die Kuerzung davor trotzdem, was erhalten bleibt, und behauptet
+  // nicht, die harten Einheiten blieben: eine davon aendert sich im selben Durchgang.
+  assert.ok(!offen.some((e) => /Die harten Einheiten bleiben/.test(e.grund ?? "")), JSON.stringify(offen.map((e) => e.grund)));
+  for (const e of offen.filter((x) => /lockeren Umfang heraus/.test(x.grund ?? ""))) assert.match(e.grund, /heraus\. Keine Einheit fällt weg\.$/);
   assert.match((await massnahme(id)).was, /"Schwelle Rad" liegt neu am Mi 05\.03\. statt am Di 04\.03\./);
 });
 
