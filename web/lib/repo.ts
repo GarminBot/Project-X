@@ -3544,8 +3544,8 @@ export async function beansprucheStreckensuche(userId: string, id: string, zuruf
 }
 
 /**
- * R-60/R-65: Resultat, Zeitbudget oder Renntaktik am Wettkampf setzen — je
- * Teil, die anderen bleiben stehen. Ein Teil wird mit null geloescht.
+ * R-60/R-65: Resultat, Zeitbudget oder Renntaktik am Wettkampf setzen, dazu der
+ * Renntag (R-155) — je Teil, die anderen bleiben stehen. Ein Teil wird mit null geloescht.
  */
 export async function setRaceDaten(
   userId: string,
@@ -3565,7 +3565,7 @@ export async function setRaceDaten(
     if (v === null) delete neu[k];
     else (neu as Record<string, unknown>)[k] = v;
   }
-  const leer = !neu.resultat && !neu.zeitbudget && !neu.taktik;
+  const leer = !neu.resultat && !neu.zeitbudget && !neu.taktik && !neu.renntag;
   const result = await db
     .update(racesTable)
     .set({ wettkampfDaten: leer ? null : neu })
@@ -5208,6 +5208,28 @@ export async function markiereUhrVeraltet(id: string): Promise<void> {
   // Unabhaengig vom Garmin-Status: die Fern-Ziele zeigen sonst weiter die
   // alte Schrittfolge.
   await markiereZieleVeraltet(id);
+}
+
+/**
+ * Was am Renntag auf die Uhr kommt, nach einer neuen Wahl des Athleten (lib/renntagAblauf.ts). null: nichts.
+ * Dieselben Felder wie in schreibeEinheit: die Garmin-Kennungen bleiben, bis der alte Eintrag dort weg ist,
+ * und so lange zeigt /plan den Knopf zum Entfernen.
+ */
+export async function setzeUhrPlan(id: string, watchPlan: WatchPlan | null): Promise<void> {
+  await db
+    .update(plannedWorkouts)
+    .set({
+      watchEligible: watchPlan != null,
+      watchPlan,
+      watchStatus: watchPlan
+        ? "pending_approval"
+        : sql`case when ${plannedWorkouts.garminWorkoutId} is null and ${plannedWorkouts.garminScheduleId} is null then 'none' else 'pushed' end`,
+      watchPushError: null,
+      watchPushAttempts: 0,
+    })
+    .where(eq(plannedWorkouts.id, id));
+  if (watchPlan) await markiereZieleVeraltet(id);
+  else await verwaiseZiele(id);
 }
 
 /**

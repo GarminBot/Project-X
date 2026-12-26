@@ -631,7 +631,7 @@ export function behauptetErledigt(antwort: string): string | null {
 const THEMA: Record<string, RegExp> = {
   edit_planned_workouts: /\b(?:plan|trainingsplan|einheit|training|lauf|longrun|intervall|schwelle|kraft|ruhetag|verschoben|gestrichen|tausch|session|ausfahrt|uhr)/,
   update_training_plan: /\b(?:plan|trainingsplan|neuplanung|neu geplant|woche)/,
-  manage_races: /\b(?:wettkampf|rennen|race|strecke|zeitbudget|zielzeit|taktik|resultat|marathon|turnier|match|spiel)/,
+  manage_races: /\b(?:wettkampf|rennen|renntag|race|strecke|zeitbudget|zielzeit|zielpace|startzeit|einlaufen|taktik|resultat|marathon|turnier|match|spiel)/,
   update_athlete_settings: /\b(?:einstellung|level|saisonziel|ziel|sportart|antwortlaenge|auftreten|morgengruss|skelett|zeitzone|geburt|koerpergroesse|trainingsansatz|wohnort|vorliebe|rahmen)/,
   update_performance_settings: /\b(?:ftp|schwelle|lthr|zone|watt|pace|leistung|cp\b|stryd)/,
   log_training: /\b(?:einheit|training|rpe|lauf|empfinden|dauer|minuten|fussball|kraft|match|spiel)/,

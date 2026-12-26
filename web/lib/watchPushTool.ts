@@ -11,7 +11,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { beschreibeKalenderTag, holeKalenderTag } from "./garminKalender";
-import { deleteGarminWorkoutById, entferneAusKalender, pushWorkoutToWatch, removeWorkoutFromWatch } from "./garminWorkouts";
+import { deleteGarminWorkoutById, entferneAusKalender, pushWorkoutToWatch, removeWorkoutFromWatch, type WatchPushResult } from "./garminWorkouts";
 import { verlusteKurz } from "./uhr/abbildung";
 import { slotLabel } from "@/db/schema";
 import { findePlannedWorkoutByGarminId, getPlannedWorkoutsByDate, updateWatchPushResult } from "./repo";
@@ -227,6 +227,10 @@ export async function executeWatchPushTool(userId: string, input: WatchPushToolI
     // Die Schrittfolge muss NICHT vorliegen — sie wird beim Push aus dem
     // detail-Text erzeugt, falls sie fehlt (lib/watchStepGen.ts). Geprüft wird
     // nur noch, ob die Einheit überhaupt aufs Handgelenk gehört.
+    if (!workout.watchEligible && workout.sessionTyp === "wettkampf") {
+      antworten.push(`${wer(workout)}: Für diesen Renntag ist nichts für die Uhr vorgesehen. Will er es anders: manage_races, action renntag.`);
+      continue;
+    }
     if (!workout.watchEligible) {
       antworten.push(
         `${wer(workout)} gehört nicht auf die Uhr — es ist ein Ruhetag oder ein fest verankerter externer Termin. Soll es doch dorthin, setz den Tag per edit_planned_workouts mit watchEligible und passendem watchSport neu (jede Trainingsart ist möglich, z.B. 'strength' für Kraft/Core, 'cardio', 'hiit', 'yoga', 'rowing').`,
@@ -252,20 +256,25 @@ export async function executeWatchPushTool(userId: string, input: WatchPushToolI
       if (result.rateLimited) break;
       continue;
     }
-    // Was dabei verloren ging, sagt der Coach dem Athleten — nie still
-    // (lib/uhr/abbildung.ts): die Startzeit, ein entfallenes Zielband, eine
-    // unvollstaendige Struktur.
-    const verluste = verlusteKurz(result.verluste ?? []);
-    // Bestaetigt wird nur, was zurueckgelesen ist (R-135).
-    const stand = result.abweichung
-      ? `ist bei Garmin, aber mit anderen Werten als im Plan: ${result.abweichung.join("; ")}. Bestätige es so nicht. Nenn ihm den Unterschied und biet an, die Einheit neu zu senden.`
-      : result.geprueft
-        ? "liegt auf der Uhr. Zurückgelesen: Schritte, Dauer und Zielwerte stimmen."
-        : "wurde an Garmin gesendet. Zurücklesen war nicht möglich, also sag «gesendet» und nicht «liegt auf der Uhr».";
-    const alte = result.alteEntfernt
-      ? ` ${result.alteEntfernt === 1 ? "Eine alte Fassung davon lag" : `${result.alteEntfernt} alte Fassungen davon lagen`} noch auf dem Tag, jetzt nicht mehr.`
-      : "";
-    antworten.push(`${wer(workout)} ${stand}${alte}${verluste ? ` Hinweis: ${verluste}` : ""}`);
+    antworten.push(`${wer(workout)} ${sendeText(result)}`);
   }
   return antworten.join(" ");
+}
+
+/** Was nach dem Senden gilt, als Satz mit der Einheit davor. Auch lib/renntagAblauf.ts sagt es so. */
+export function sendeText(result: Extract<WatchPushResult, { ok: true }>): string {
+  // Was dabei verloren ging, sagt der Coach dem Athleten — nie still
+  // (lib/uhr/abbildung.ts): die Startzeit, ein entfallenes Zielband, eine
+  // unvollstaendige Struktur.
+  const verluste = verlusteKurz(result.verluste ?? []);
+  // Bestaetigt wird nur, was zurueckgelesen ist (R-135).
+  const stand = result.abweichung
+    ? `ist bei Garmin, aber mit anderen Werten als im Plan: ${result.abweichung.join("; ")}. Bestätige es so nicht. Nenn ihm den Unterschied und biet an, die Einheit neu zu senden.`
+    : result.geprueft
+      ? "liegt auf der Uhr. Zurückgelesen: Schritte, Dauer und Zielwerte stimmen."
+      : "wurde an Garmin gesendet. Zurücklesen war nicht möglich, also sag «gesendet» und nicht «liegt auf der Uhr».";
+  const alte = result.alteEntfernt
+    ? ` ${result.alteEntfernt === 1 ? "Eine alte Fassung davon lag" : `${result.alteEntfernt} alte Fassungen davon lagen`} noch auf dem Tag, jetzt nicht mehr.`
+    : "";
+  return `${stand}${alte}${verluste ? ` Hinweis: ${verluste}` : ""}`;
 }

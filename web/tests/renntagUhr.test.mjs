@@ -4,28 +4,13 @@
 // Stauseelauf 12 Min Einlaufen, 35 Min «Locker» und zwei Steigerungen, fuer ein Rennen von 30 Min.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { Decoder, Stream } from "@garmin/fitsdk";
-
-const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
-for (const zeile of ENV.split("\n")) {
-  const i = zeile.indexOf("=");
-  if (i < 0) continue;
-  const name = zeile.slice(0, i).trim();
-  if (name === "DATABASE_URL" || name === "ENCRYPTION_KEY") process.env[name] = zeile.slice(i + 1).trim().replace(/^"|"$/g, "");
-}
-const ZIEL = process.env.DATABASE_URL ?? "";
-if (!ZIEL.includes("@localhost") && !ZIEL.includes("@127.0.0.1")) {
-  throw new Error("Dieser Test legt Zeilen an — er laeuft nur gegen eine lokale Datenbank.");
-}
-process.env.GARMIN_CLIENT_ID = "unsere-id";
-process.env.GARMIN_CLIENT_SECRET = "s";
+import { NAME, TEXT, aufDerUhr, garmin, heute, konto, lies, zeile } from "./renntagHilfe.mjs";
 
 const { eq } = await import("drizzle-orm");
 const { db } = await import("../db/index.ts");
-const { athleteProfiles, connections, plannedWorkouts, races, users, watchZiele } = await import("../db/schema.ts");
-const { encrypt } = await import("../lib/vault.ts");
-const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
+const { plannedWorkouts, races, watchZiele } = await import("../db/schema.ts");
+const { shiftIsoDate } = await import("../lib/time.ts");
 const { renntagUhr } = await import("../lib/renntag.ts");
 const { bildeAb } = await import("../lib/uhr/abbildung.ts");
 const { FIT, GARMIN } = await import("../lib/uhr/faehigkeiten.ts");
@@ -43,8 +28,6 @@ const gw = await import("../lib/garminWorkouts.ts");
 after(() => db.$client.end?.());
 
 const ID = "11111111-1111-4111-8111-111111111111";
-const NAME = "Gippingen Stauseelauf 7.53 km";
-const TEXT = "12 Min locker einlaufen, 2–3 Steigerungen. Ohne Verpflegung unterwegs.";
 const PACE = { vonSek: 235, bisSek: 245 };
 const rennen = (renntag, mehr = {}) => ({ name: NAME, date: "2026-12-31", sport: "laufsport", kind: "wettkampf", priority: "A", ...(renntag ? { wettkampfDaten: { renntag } } : {}), ...mehr });
 const plan = (renntag, mehr, athlet = { level: "amateur" }) => renntagUhr(rennen(renntag, mehr), { title: NAME, detail: TEXT }, athlet).plan;
@@ -186,60 +169,6 @@ test("die Dauerpruefung meldet am Renntag nichts, und alte Schritte erkennt sie 
 });
 
 // ── Der ganze Weg, mit Datenbank und nachgestelltem Garmin ──────────────────
-
-const echtesFetch = globalThis.fetch;
-function garmin(t) {
-  const g = { trainings: new Map(), termine: new Map(), naechste: 1000 };
-  t.after(() => {
-    globalThis.fetch = echtesFetch;
-  });
-  globalThis.fetch = async (url, init = {}) => {
-    const u = new URL(String(url));
-    assert.equal(u.origin, "https://apis.garmin.com");
-    const methode = init.method ?? "GET";
-    const rumpf = init.body ? JSON.parse(init.body) : null;
-    const id = u.pathname.split("/").pop();
-    if (u.pathname.endsWith("/user/permissions")) return Response.json({ permissions: ["ACTIVITY_EXPORT", "HEALTH_EXPORT", "WORKOUT_IMPORT"] });
-    if (methode === "POST" && u.pathname === "/workoutportal/workout/v2") {
-      const neu = ++g.naechste;
-      g.trainings.set(String(neu), rumpf);
-      return Response.json({ ...rumpf, workoutId: neu });
-    }
-    if (methode === "POST" && u.pathname === "/training-api/schedule/") {
-      const neu = ++g.naechste;
-      g.termine.set(String(neu), { scheduleId: neu, workoutId: rumpf.workoutId, date: rumpf.date });
-      return Response.json(neu);
-    }
-    if (u.pathname === "/training-api/schedule") return Response.json([...g.termine.values()].filter((x) => x.date >= u.searchParams.get("startDate") && x.date <= u.searchParams.get("endDate")));
-    const wo = u.pathname.includes("/schedule/") ? g.termine : g.trainings;
-    if (!wo.has(id)) return Response.json({ errorMessage: "not yours" }, { status: 404 });
-    if (methode === "DELETE") return wo.delete(id), new Response(null, { status: 204 });
-    return Response.json(wo.get(id));
-  };
-  return g;
-}
-
-const heute = todayIsoZurich();
-let nr = 0;
-/** Ein Konto mit offizieller Garmin-Verbindung und dem Rennen von heute im Kalender. */
-async function konto(t, renntag, rennwerte = {}, profil = {}) {
-  const [u] = await db.insert(users).values({ email: `renntag-${Date.now()}-${process.pid}-${++nr}@example.invalid`, name: "R" }).returning({ id: users.id });
-  await db.insert(athleteProfiles).values({ userId: u.id, level: "amateur", sport: "laufsport", planLastRegeneratedAt: new Date(), ...profil });
-  await db.insert(connections).values({
-    userId: u.id, provider: "garmin", accessTokenEnc: encrypt("zugang"), refreshTokenEnc: encrypt("neu"), expiresAt: new Date(Date.now() + 86_400_000),
-    externalId: `rt-${process.pid}-${nr}`, meta: { weg: "offiziell", garminRechte: ["ACTIVITY_EXPORT", "HEALTH_EXPORT", "WORKOUT_IMPORT"] },
-  });
-  const [r] = await db.insert(races).values({ userId: u.id, name: NAME, date: heute, priority: "A", sport: "laufsport", wettkampfDaten: renntag ? { renntag } : null, ...rennwerte }).returning();
-  t.after(() => db.delete(users).where(eq(users.id, u.id)));
-  return { userId: u.id, rennen: r };
-}
-const ALT = { sport: "running", quelle: "code", steps: [{ kind: "single", stepType: "warmup", durationMinutes: 12, description: "Locker einlaufen" }, { kind: "single", stepType: "interval", durationMinutes: 35, description: "Locker" }] };
-async function zeile(userId, werte = {}) {
-  const [r] = await db.insert(plannedWorkouts).values({ userId, day: "Do", date: heute, title: NAME, detail: TEXT, sessionTyp: "wettkampf", durationMin: 50, watchEligible: true, watchPlan: ALT, watchStatus: "pending_approval", ...werte }).returning();
-  return r;
-}
-const lies = async (id) => (await db.select().from(plannedWorkouts).where(eq(plannedWorkouts.id, id)))[0];
-const aufDerUhr = (g) => [...g.termine.values()].map((x) => g.trainings.get(String(x.workoutId))?.workoutName);
 
 test("einzeln geschickt: auf der Uhr liegt nur das Einlaufen, die Planzeile heisst weiter wie das Rennen", async (t) => {
   const { userId } = await konto(t);

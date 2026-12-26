@@ -71,18 +71,26 @@ const NACH_SPORT: Record<string, RennArt> = {
   fussball: "fussball",
 };
 
+/** Ein Durchgang einer Serie ist kein Laufrennen: im Motocross «SM Lauf 3», auf dem Velo «Bike Cup, 3. Lauf». */
+const ohneDurchgang = (name: string, sport: string): string =>
+  sport === "mx"
+    ? name.replace(/(?<![a-zäöüß])(?:wertungs)?l(?:auf|äufe)(?![a-zäöüß])/g, " ")
+    : sport === "radsport" || sport === "mtb"
+      ? name.replace(/(?<![a-zäöüß\d])(?:\d{1,2}\.\s*lauf|lauf\s*\d{1,2})(?![a-zäöüß\d])/g, " ")
+      : name;
+
 /**
  * Die Art des Rennens. Der Name geht vor: ohne Angabe steht am Eintrag die Hauptsportart, und dann
  * hiesse der Silvesterlauf eines Triathleten «Triathlon». Nur im Langlauf nicht, dort heissen die Rennen selbst «…lauf».
  */
 export function rennArt(r: { name: string; sport?: string | null }, hauptsport?: string | null): RennArt {
-  const name = r.name.toLowerCase();
   const sport = r.sport || hauptsport || "";
+  const name = ohneDurchgang(r.name.toLowerCase(), sport);
   if (/hyrox/.test(name)) return "hyrox";
   if (/triathlon|duathlon|aquathlon|swimrun|ironman|70\.3/.test(name)) return "triathlon";
   if (/crossfit|throwdown|powerlifting|dreikampf|gewichtheb|strongman/.test(name)) return "sonst";
   if (sport === "ski") return "langlauf";
-  const familie = sportFamilie(r.name);
+  const familie = sportFamilie(name);
   if (familie === "lauf") return "lauf";
   if (familie === "rad") return sport === "mtb" || /mtb|mountain|bike-?marathon/.test(name) ? "mtb" : "rad";
   if (familie === "ski") return "langlauf";
@@ -337,6 +345,15 @@ export function leseStartzeit(text: string): string | null {
   return `${m[1].padStart(2, "0")}:${m[2] ?? "00"}`;
 }
 
+/** Die Startzeit: was er dem Coach gesagt hat, sonst «Start 11:20» in der Notiz am Rennen. Vor fuenf Uhr ist es eine Pace. */
+export function rennStart(r: Pick<RenntagRennen, "note" | "wettkampfDaten">): string | null {
+  const gesagt = r.wettkampfDaten?.renntag?.startzeit;
+  if (gesagt) return gesagt;
+  const m = /(?<![a-zäöüß])(?:start(?:zeit|schuss)?|anpfiff|kick-?off)(?:\s+(?:ist|um|ab|ca\.?|gegen))*\s*:?\s*(\d{1,2}[:.][0-5]\d(?![\d:.]|\s*(?:\/|min|pro|je))|\d{1,2}(?=\s*uhr))/i.exec(r.note ?? "");
+  const zeit = m && leseStartzeit(m[1]);
+  return zeit && zeit >= "05:00" ? zeit : null;
+}
+
 /** Wann das Einlaufen beginnt, auf fuenf Minuten abgerundet. null vor Mitternacht. */
 export function einlaufenAb(startzeit: string, dauerMin: number): string | null {
   const [h, m] = startzeit.split(":").map(Number);
@@ -408,8 +425,15 @@ const WARTEN: WatchSingleStep = { kind: "single", stepType: "rest", description:
 /** Ein Teil des HYROX-Rennens, weiter mit der Lap-Taste. */
 const teil = (uebung: string, menge: string, trenner = " "): WatchSingleStep => ({ kind: "single", stepType: "interval", description: `${uebung}${trenner}${menge}`, uebung, offen: true });
 
+/** Steht die Distanz nicht am Rennen, dann oft im Titel der Planzeile («Stauseelauf 7.53 km»). */
+function mitDistanz(r: RenntagRennen, titel: string): RenntagRennen {
+  const km = rennKm(r) == null ? kmAusText(titel) : null;
+  return km ? { ...r, course: { distanzM: km * 1000 } } : r;
+}
+
 /** Der Uhr-Plan fuer einen Renntag, oder warum an diesem Tag nichts auf die Uhr gehoert. */
-export function renntagUhr(r: RenntagRennen, zeile: Zeile, athlet: RenntagAthlet = {}): RenntagUhr {
+export function renntagUhr(rennen: RenntagRennen, zeile: Zeile, athlet: RenntagAthlet = {}): RenntagUhr {
+  const r = mitDistanz(rennen, zeile.title);
   const auf = aufwaermen(r, athlet);
   const wahl = geltendeWahl(r, athlet);
   const rahmen = { quelle: "code" as const, nurRahmen: true as const };
@@ -461,6 +485,79 @@ export function renntagUhr(r: RenntagRennen, zeile: Zeile, athlet: RenntagAthlet
       steps: einlaufen,
     },
   };
+}
+
+// ── In Worten, fuer den Coach und die Karte ─────────────────────────────────
+
+/** Wie das Aufwaermen bei diesem Rennen heisst. */
+export function aufwaermWort(r: RenntagRennen, athlet: RenntagAthlet = {}): string {
+  const auf = aufwaermen(r, athlet);
+  return auf.uhr === "cycling" ? "Einfahren" : auf.art === "mx" ? "Aufwärmen" : "Einlaufen";
+}
+
+/** Wie lange er sich aufwaermt: was im Plan steht, sonst die Regel. 0: kein eigenes Aufwaermen. */
+export function einlaufMinuten(r: RenntagRennen, detail: string | null | undefined, athlet: RenntagAthlet = {}): number {
+  const auf = aufwaermen(r, athlet);
+  const text = einlaufenAusText(detail);
+  return aufwaermDauer(text ? { minuten: text.minuten ?? auf.minuten, steigerungen: text.steigerungen } : auf);
+}
+
+/** Startzeit und Beginn des Aufwaermens. null, solange der Start nicht bekannt ist. */
+export function renntagZeiten(r: RenntagRennen, detail: string | null | undefined, athlet: RenntagAthlet = {}): { start: string; ab: string | null } | null {
+  const start = rennStart(r);
+  if (!start) return null;
+  const dauer = einlaufMinuten(r, detail, athlet);
+  return { start, ab: dauer > 0 ? einlaufenAb(start, dauer) : null };
+}
+
+/** Eine Wahl in Worten, mit ihrem Namen im Werkzeug. */
+export function wahlWorte(wahl: UhrWahl, r: RenntagRennen, athlet: RenntagAthlet = {}): string {
+  switch (wahl) {
+    case "einlaufen":
+      return `einlaufen (nur das ${aufwaermWort(r, athlet)})`;
+    case "zielpace":
+      return "zielpace (nur das Rennen mit Zielpace)";
+    case "ganz":
+      return rennArt(r, athlet.sport) === "hyrox" ? "ganz (alle Läufe und Stationen als Liste)" : "ganz (Einlaufen und Rennen in einem Programm)";
+    default:
+      return "nichts";
+  }
+}
+
+/** Was fuer diesen Renntag auf die Uhr gehoert. Ob es dort schon liegt, sagt die Planzeile. */
+export function uhrWorte(r: RenntagRennen, detail: string | null | undefined, athlet: RenntagAthlet = {}): string {
+  const soll = renntagUhr(r, { title: r.name, detail }, athlet);
+  if (!soll.auf) return "nichts";
+  const pace = r.wettkampfDaten?.renntag?.zielPace;
+  if (soll.plan.renntag === "zielpace") return `nur das Rennen mit Zielpace ${paceText(pace!)}, das Einlaufen macht er vorher ohne Programm`;
+  if (soll.plan.renntag === "ganz") return pace && rennArt(r, athlet.sport) === "lauf" ? `Einlaufen und Rennen in einem Programm, mit Zielpace ${paceText(pace)}` : "alle Läufe und Stationen als Liste";
+  return `nur das ${aufwaermWort(r, athlet)}, das Rennen startet er selbst als eigene Aktivität`;
+}
+
+/** So lange vorher spricht der Coach ueber den Renntag selbst. */
+export const RENNTAG_WOCHE = 7;
+
+/**
+ * Der Renntag fuer den Coach, eingerueckt unter dem Rennen. Ohne `mitUhr` (kein Geraet verbunden) nur
+ * die Zeiten. Leer, wenn es nichts zu sagen gibt.
+ */
+export function renntagZeile(r: RenntagRennen, detail: string | null | undefined, athlet: RenntagAthlet = {}, mitUhr = true): string {
+  const art = rennArt(r, athlet.sport);
+  const zeiten = renntagZeiten(r, detail, athlet);
+  const teile = [
+    zeiten
+      ? `Start ${zeiten.start}${zeiten.ab ? `, ${aufwaermWort(r, athlet)} ab ${zeiten.ab}` : ""}.`
+      : art === "fussball"
+        ? null
+        : "Die Startzeit fehlt: frag ihn einmal danach (steht die Frage schon im Verlauf, nicht noch einmal) und trag sie ein.",
+  ];
+  const moeglich = moeglicheWahl(r, athlet);
+  if (mitUhr && moeglich.length > 1) {
+    const jetzt = geltendeWahl(r, athlet);
+    teile.push(`Für die Uhr: ${uhrWorte(r, detail, athlet)}. Will er es anders: ${moeglich.filter((w) => w !== jetzt).map((w) => wahlWorte(w, r, athlet)).join(", ")}.`);
+  }
+  const text = teile.filter(Boolean).join(" ");
+  return text ? `\n  Renntag (manage_races, action renntag): ${text}` : "";
 }
 
 // ── Welche Planzeile gehoert zum Rennen ─────────────────────────────────────

@@ -48,6 +48,13 @@ test("rennArt: der Name geht vor die eingetragene Sportart, ausser im Langlauf",
     ["Enduro Flims", "mtb", "mtb"],
     ["Motocross Frauenfeld", "mx", "mx"],
     ["SAM MX Open", "mx", "mx"],
+    // Ein Durchgang einer Serie ist kein Laufrennen.
+    ["SM Lauf 3", "mx", "mx"],
+    ["3. SM-Lauf Wohlen", "mx", "mx"],
+    ["Bike Cup, 3. Lauf", "mtb", "mtb"],
+    ["Strassencup Lauf 2", "radsport", "rad"],
+    ["Silvesterlauf", "mx", "lauf"],
+    ["Dorflauf 2026", "radsport", "lauf"],
     ["Match gegen Aarau", "fussball", "fussball"],
     ["Stadtmeisterschaft", "fussball", "fussball"],
     ["Volksanlass", "fitness", "lauf"],
@@ -223,6 +230,11 @@ test("Zielpace: das Rennen ist ein offener Schritt mit Band, das Einlaufen steht
   assert.ok(Math.abs(s.target.min - 235 / 60) < 1e-9 && Math.abs(s.target.max - 245 / 60) < 1e-9);
   assert.equal(s.distanceMeters, 8000, "Ersatz fuer Geraete ohne offene Schritte: fuenf Prozent mehr als die Strecke");
   assert.match(u.plan.kurz, /3:55–4:05\/km/);
+
+  // Steht die Distanz nur im Titel der Planzeile, gilt sie von dort.
+  const ohneKm = { ...r, name: "Gippingen Stauseelauf" };
+  assert.equal(renntagUhr(ohneKm, { title: STAUSEE.name, detail: STAUSEE_TEXT }).plan.steps[0].distanceMeters, 8000);
+  assert.equal(renntagUhr(ohneKm, { title: ohneKm.name, detail: STAUSEE_TEXT }).plan.steps[0].distanceMeters, undefined);
 });
 
 test("Alles in einem: Einlaufen, warten auf den Startschuss, Rennen als letzter Schritt", () => {
