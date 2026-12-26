@@ -5793,3 +5793,15 @@ Fynn: «Mach weiter mit der nächsten phase». Gebaut sind seine R-114 bis R-118
 **Migrationen:** 0131 (`last_massnahme`), 0132 (`langzeit_basis`), 0133 (sechs Spalten an `memory_entries`, `text_vorlieben`, Tabelle `messwerte`). Sie fügen nur hinzu. In Produktion seit dem 26.12.2026, 10:07 Uhr, mit Fynns Ja und vor dem Code.
 
 **Vor dem Livegang trocken durchgespielt:** die echte Route des Planlaufs mit dem neuen Code gegen die Produktion, jede Abfrage in `BEGIN READ ONLY`, Schreibbefehle nur aufgezeichnet, das Netz gesperrt. Drei Läufe (mittags, abends, nachts), 16 Konten: keine Kürzung, kein Neuaufbau, kein Fehler, eine neue Meldung (Langzeitwert). Der Schalter der Probezeit (`COACH_PROBEZEIT_AKTIV`) muss dabei gesetzt sein, sonst gelten abgelaufene Konten als aktiv und der Lauf zeigt Nachrichten, die es nie gäbe.
+
+## 26.12.2026 — Die Beschreibung in Garmin Connect ist kurz (Zweig `uhr-beschreibung`)
+
+Fynn: «es ist jetzt doppelt die beschreibung», mit Bild aus Garmin Connect. Der Ablauf stand unter dem Titel und nochmals bei «Notizen».
+
+- **Ursache:** Wir schicken den Text einmal, Garmin Connect zeigt dasselbe Feld an zwei Stellen. Der Abschnitt «Abschnitte» bleibt bei Trainings aus anderen Apps leer, das berichten auch die Entwicklerforen von Garmin und Intervals.icu. Zur Wahl standen eine kurze Fassung oder gar kein Text. Fynn: «kurzfassung».
+- **Gebaut:** eine Zeile je Abschnitt mit Menge, Name und Zielwert (`ablaufKurz`). Eine Krafteinheit hat so 8 statt 21 Zeilen, ein lockerer Lauf 2. Die lange Kennung am Schluss ist auf acht Stellen gekürzt, die alte Form bleibt lesbar.
+- **Gelesen, nicht nur getestet:** 170 echte Strukturen und 429 echte Plantexte. Die Strukturen sahen nach einer Runde gut aus. Erst die Plantexte durch den neuen Regel-Bauplan (R-135, seit demselben Tag live) zeigten vier Fehler: «Negative Split» wurde «2 × 21 Min Locker», Kadenz-Blöcke verloren ihre Frequenz, das Gehen sein Tempo in km/h, und «Plyometrie Stufe 3 50 Bodenkontakte» las sich wie eine falsche Zahl.
+- **Gegenproben:** 42 absichtlich eingebaute Fehler. Zwei fielen zuerst nicht auf (andere Zahlen im Namen, der Motocross-Text auf dem offiziellen Weg), dafür gibt es jetzt Fälle.
+- **Schon gesendete Trainings behalten den alten Text,** bis sie sich ändern oder jemand «Erneut pushen» tippt. Neu gesendet wird deswegen nichts.
+
+**Lehre:** Ändert sich die Quelle eines Textes, sagen die Daten von gestern nichts über die Texte von morgen. Vor dem Lesen nachsehen, wer den Text heute schreibt.

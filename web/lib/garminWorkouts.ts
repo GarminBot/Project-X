@@ -58,7 +58,7 @@ import { GARMIN } from "./uhr/faehigkeiten";
 import { istKoppel } from "./uhr/koppel";
 import {
   brauchbaresZiel,
-  markerRef,
+  gehoertZurZeile,
   paceMinPerKmToMps,
   pruefeBlock,
   schrittMass,
@@ -72,8 +72,8 @@ import { uhrNachbesserungNoetig } from "./uhr/strukturPruefung";
 import { merkeUhrFehlschlag } from "./uhr/pushAufgegeben";
 import { ensureWatchPlan } from "./watchStepGen";
 
-// lib/garminKalender.ts und die Tests lesen den Marker von hier.
-export { markerRef, WORKOUT_MARKER, workoutMarker } from "./uhr/garminGemeinsam";
+// Die Tests lesen den Marker von hier.
+export { gehoertZurZeile, istVonUns, workoutMarker } from "./uhr/garminGemeinsam";
 
 function buildWorkoutTarget(roh: WatchStepTarget | undefined): WorkoutStepTarget {
   const target = brauchbaresZiel(roh);
@@ -148,7 +148,7 @@ export async function buildCreateWorkoutInput(
   title: string,
   plan: WatchPlan,
   /** Planzeile, zu der das Workout gehoert — landet als Rueckbezug im Marker. */
-  plannedWorkoutId?: string,
+  plannedWorkoutId: string,
   opts?: {
     /**
      * Kraft: Garmins Uebungskatalog anwenden (Vorgabe) — Uebung je Schritt,
@@ -461,7 +461,7 @@ async function raeumeAlteFassungen(uhr: UhrZugang, zeileId: string, datum: strin
   let weg = 0;
   try {
     for (const t of await uhr.amTag(datum)) {
-      if (t.workoutId === jetzige || markerRef(t.beschreibung) !== zeileId) continue;
+      if (t.workoutId === jetzige || !gehoertZurZeile(t.beschreibung, zeileId)) continue;
       const r = await entferneVorherigen(uhr, { garminWorkoutId: t.workoutId, garminScheduleId: t.scheduleId });
       if (!r.ok) throw new Error(r.error);
       weg++;
@@ -494,10 +494,9 @@ async function pushWorkoutOhneSperre(
   // unbrauchbare Struktur erst nach dem Raeumen auf: das bisherige Training war
   // weg, das neue kam nie, und die Uhr war fuer den Tag leer.
   //
-  // workout.id MUSS mit: ohne sie traegt die Beschreibung nur den
-  // Sammel-Marker, markerRef() liefert dann immer null, und `gehoertZuZeile`
-  // in lib/garminKalender.ts waere immer false — der Schutz, dass ein gerade
-  // entstandenes Training kein Loeschkandidat ist.
+  // workout.id MUSS mit: aus ihr entsteht der Rueckbezug im Marker, und an ihm
+  // haengt der Schutz in lib/garminKalender.ts (`gehoertZuZeile`), dass ein
+  // gerade entstandenes Training kein Loeschkandidat ist.
   let nutzlast: unknown;
   try {
     nutzlast = await uhr.baue(workout.title, abbildung.plan, workout.id, { text: workout.detail });

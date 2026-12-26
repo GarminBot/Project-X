@@ -126,7 +126,7 @@ test("Kraft ueber den Push-Pfad", async (t) => {
     assert.equal(p.workoutSegments[0].workoutSteps[1].skipLastRestStep, true);
     assert.equal(p.workoutSegments[0].workoutSteps[1].workoutSteps[1].stepType.stepTypeKey, "rest");
     // Der Marker mit Rueckbezug bleibt — daran haengt das Aufraeumen.
-    assert.equal(gw.markerRef(p.description), r.id);
+    assert.ok(gw.gehoertZurZeile(p.description, r.id));
     assert.equal((await lies(r.id)).watchStatus, "pushed");
     // Alle Uebungen im Katalog: kein "uebung"-Verlust. (Die Kuerzung des
     // 100-Zeichen-Plyometrie-Namens auf 80 ist ein anderer, bestehender

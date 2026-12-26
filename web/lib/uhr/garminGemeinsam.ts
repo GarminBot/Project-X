@@ -7,21 +7,15 @@
 //
 // REINE FUNKTIONEN: kein Netz, keine Datenbank.
 import type { WatchPlan, WatchSingleStep, WatchStep, WatchStepTarget } from "@/db/schema";
-import { ablaufText } from "../planRender";
+import { ablaufKurz } from "../planRender";
 import { offenerSchrittText, type Verlust } from "./abbildung";
 import { baueAufbau } from "./aufbau";
 
 /**
- * Steht in der Beschreibung jedes Workouts, das WIR anlegen.
- *
- * Wirkt nicht rueckwirkend: die bereits vorhandenen Leichen tragen ihn nicht,
- * die brauchen weiter den ID-Abgleich. Ab jetzt Angelegtes ist dagegen auch
- * dann noch als unseres erkennbar, wenn seine ID bei uns verlorengeht.
- */
-export const WORKOUT_MARKER = "Von deinem AI-Coach geplant.";
-
-/**
- * Der Marker mit RUECKBEZUG auf die Planzeile.
+ * Der Marker: die letzte Zeile in der Beschreibung jedes Workouts, das WIR
+ * anlegen, «Sniixx Coach · 3f2a9c41». Daran ist es als unseres erkennbar, auch
+ * wenn seine Garmin-ID bei uns verlorengeht, und die Zahl ist der RUECKBEZUG auf
+ * die Planzeile.
  *
  * Schliesst das einzige Fenster, in dem ein Duplikat physisch entsteht und
  * kein try/catch mehr hilft: zwischen dem Anlegen und dem Zurueckschreiben
@@ -30,40 +24,60 @@ export const WORKOUT_MARKER = "Von deinem AI-Coach geplant.";
  * unsere Zeile weiss nichts davon — nach der reinen ID-Regel eine Leiche, in
  * Wahrheit das Training von morgen.
  *
- * Mit dem Rueckbezug ist es weiter zuordenbar: zeigt die ref auf eine
- * EXISTIERENDE Planzeile, gehoert das Workout dorthin, auch wenn die Zeile
- * seine ID (noch) nicht kennt.
+ * Mit dem Rueckbezug ist es weiter zuordenbar: zeigt er auf eine EXISTIERENDE
+ * Planzeile, gehoert das Workout dorthin, auch wenn die Zeile seine ID (noch)
+ * nicht kennt.
+ *
+ * Acht Stellen der Planzeilen-ID genuegen: verglichen wird nur mit den Einheiten
+ * desselben Athleten. Die ganze ID war laenger als mancher Ablauf, und Garmin
+ * Connect zeigt die Beschreibung zweimal (lib/planRender.ts, ablaufKurz).
  */
 export function workoutMarker(plannedWorkoutId: string): string {
-  return `${WORKOUT_MARKER} [ref:${plannedWorkoutId}]`;
+  return `Sniixx Coach · ${plannedWorkoutId.slice(0, 8)}`;
+}
+/** Das Zeichen dazwischen ist egal: ein Punkt, der unterwegs verloren geht, darf den Rueckbezug nicht kosten. */
+const MARKER = /Sniixx Coach\W{1,4}([0-9a-f]{8})(?![0-9a-z])/i;
+/**
+ * So sah der Marker bis zum 26.12.2026 aus. Solche Trainings liegen weiter auf
+ * Uhren und in Kalendern, deshalb wird er gelesen, aber nicht mehr geschrieben.
+ */
+const ALTER_MARKER = "Von deinem AI-Coach geplant.";
+const ALTER_BEZUG = /\[ref:([0-9a-f-]{36})\]/i;
+
+/** Haben WIR dieses Training angelegt? */
+export function istVonUns(beschreibung: string | null | undefined): boolean {
+  return beschreibung != null && (beschreibung.includes(ALTER_MARKER) || MARKER.test(beschreibung));
+}
+
+/**
+ * Zeigt der Rueckbezug auf diese Planzeile? Gefragt wird nur so: der Bezug selbst
+ * ist mal die ganze ID, mal ihr Anfang, und ein Vergleich mit === fande nie etwas.
+ */
+export function gehoertZurZeile(beschreibung: string | null | undefined, plannedWorkoutId: string): boolean {
+  const bezug = (beschreibung?.match(MARKER) ?? beschreibung?.match(ALTER_BEZUG))?.[1];
+  return bezug != null && plannedWorkoutId.toLowerCase().startsWith(bezug.toLowerCase());
 }
 
 /** Unsere eigene Grenze: ein laengerer Text koennte unterwegs abgeschnitten werden, und mit ihm der Marker am Ende. */
 const MAX_BESCHREIBUNG = 900;
 
 /**
- * Die Beschreibung des Trainings: der Ablauf, wie er auf /plan steht, darunter der
- * Marker. Bis zum 24.12.2026 stand dort nur der Marker — und Garmin Connect zeigt
- * die Schritte eines Trainings aus einer anderen App nicht immer an.
+ * Die Beschreibung des Trainings: der Ablauf mit einer Zeile je Abschnitt, darunter
+ * der Marker. Sie ist in Garmin Connect der einzige Ort, an dem der Ablauf steht:
+ * die Abschnitte eines Trainings aus einer anderen App zeigt es nicht an.
  *
  * `ohneAblauf` ist der zweite Versuch nach einer Ablehnung: am Text zum Lesen
  * soll kein Training scheitern. Sind die Schritte nur der Rahmen (Motocross),
  * steht der Text der Einheit da: er sagt, was darin zu tun ist.
  */
-export function trainingsBeschreibung(plan: WatchPlan, plannedWorkoutId?: string, opts: { ohneAblauf?: boolean; text?: string } = {}): string {
-  const marker = plannedWorkoutId ? workoutMarker(plannedWorkoutId) : WORKOUT_MARKER;
+export function trainingsBeschreibung(plan: WatchPlan, plannedWorkoutId: string, opts: { ohneAblauf?: boolean; text?: string } = {}): string {
+  const marker = workoutMarker(plannedWorkoutId);
   const max = MAX_BESCHREIBUNG - marker.length - 2;
   const aufbau = opts.ohneAblauf ? null : baueAufbau(plan);
   if (!aufbau) return marker;
   const text = plan.nurRahmen ? opts.text?.trim() : null;
-  const ablauf = !text ? ablaufText(aufbau, max) : text.length <= max ? text : `${text.slice(0, max - 4).replace(/\s+\S*$/, "")} ...`;
+  const ablauf = !text ? ablaufKurz(aufbau, max) : text.length <= max ? text : `${text.slice(0, max - 4).replace(/\s+\S*$/, "")} ...`;
   return `${ablauf}\n\n${marker}`;
-}
-
-/** Liest die Planzeilen-ID aus der Beschreibung zurueck. */
-export function markerRef(beschreibung: string | null | undefined): string | null {
-  const treffer = beschreibung?.match(/\[ref:([0-9a-f-]{36})\]/i);
-  return treffer ? treffer[1] : null;
 }
 
 /**

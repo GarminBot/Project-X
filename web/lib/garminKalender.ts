@@ -27,7 +27,7 @@ import { garminRawGetAny } from "./garminConnect";
 import { leseUhrTag } from "./garminTraining";
 import { istOffiziell } from "./garminWeg";
 import { getConnectionOhneToken, getPlannedWorkouts } from "./repo";
-import { markerRef, WORKOUT_MARKER } from "./uhr/garminGemeinsam";
+import { gehoertZurZeile, istVonUns } from "./uhr/garminGemeinsam";
 
 export type KalenderEintrag = {
   datum: string;
@@ -126,7 +126,6 @@ export async function holeKalenderTag(userId: string, datum: string): Promise<Ka
   // Vergleich auch auf 80 gekuerzt, sonst faende ein langer Titel nie sein
   // Gegenstueck.
   const unsereTitel = new Set(geplant.map((w) => normTitel(w.title)));
-  const zeilenIds = new Set(geplant.map((w) => w.id));
 
   const gefunden: KalenderEintrag[] = [];
   for (const e of eintraege(payload)) {
@@ -150,14 +149,13 @@ export async function holeKalenderTag(userId: string, datum: string): Promise<Ka
     // er sicher von uns — auch wenn seine ID bei uns verlorengegangen ist.
     // Das ist der Fall, in dem der ID-Abgleich allein zu vorsichtig waere.
     const beschreibung = istObj(e.workout) ? textFeld(e.workout, ["description"]) : textFeld(e, ["description"]);
-    const vonUnsErzeugt = beschreibung?.includes(WORKOUT_MARKER) ?? false;
+    const vonUnsErzeugt = istVonUns(beschreibung);
     // Rueckbezug auf die Planzeile: zeigt er auf eine EXISTIERENDE Zeile,
     // gehoert das Workout dorthin — auch wenn die Zeile seine ID nicht kennt
     // (Function-Kill zwischen create und dem Zurueckschreiben). Ohne diese
     // Pruefung waere ausgerechnet das gerade entstandene Training ein
     // Loeschkandidat.
-    const ref = markerRef(beschreibung);
-    const gehoertZuZeile = ref != null && zeilenIds.has(ref);
+    const gehoertZuZeile = geplant.some((w) => gehoertZurZeile(beschreibung, w.id));
 
     gefunden.push({
       datum: eintragsDatum,
