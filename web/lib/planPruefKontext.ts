@@ -23,6 +23,7 @@ import type { Race, Level, Sport } from "./framework";
 import { langerLaufSoll } from "./langerLauf";
 import { computeTaper, hatMaximalkraftSlot, istTaper, taperAnkerRennen, daysBetween } from "./framework";
 import { istSprintPivotSport, type KraftLage } from "./kraftphase";
+import { eigenesProfil } from "./sportProfil";
 import { alterAus, kraftLageAus } from "./kraftKontext";
 import { plyoRahmen } from "./plyometrie";
 import { BLOCK_VERTEILT_ABSTAND_TAGE, HARTE_TAGE_ABSTAND_TAGE, HARTE_TAGE_MAX, mastersPruefKontext, mastersRahmen, vo2maxPflichtAus, vo2maxStand, type PlanZeileKurz } from "./masters";
@@ -130,13 +131,17 @@ const NETZ_EINHEIT_MIN = 30;
 const KRAFT_MIN_DAUER = 10;
 
 /**
- * Die Kraft-Untergrenze der Sportart — null, wo das Framework keinen Kraft-Slot
- * erwartet (Fitness: dort IST Kraft die Sportart). Dieselbe Sportmenge wie der
- * bisherige Check 7: hier aendert sich nicht WER Kraft braucht, nur dass die
- * Untergrenze auch durchgesetzt wird.
+ * Die Kraft-Untergrenze der Sportart — null, wo das Framework keinen Kraft-Slot erwartet.
+ * Fuer alle ausser Fitness dieselbe Sportmenge wie der fruehere Check 7: eine je Woche.
+ *
+ * FITNESS hat eine eigene Zahl im Sportprofil (R-157, Entscheid Fynn 26.12.2026): zwei je Woche, in
+ * jeder Phase. Bis dahin galt dort keine, mit der Begruendung «dort IST Kraft die Sportart» — und
+ * genau dort plante das Modell eine Krafteinheit und zwei harte Laeufe, ohne dass jemand es merkte.
  */
 export function kraftSollFuer(sport: Sport | null | undefined, phase: KraftLage["phase"] | null | undefined): KraftSoll | null {
   if (!sport) return null;
+  const eigene = eigenesProfil(sport)?.bausteine.kraftJeWoche?.wert;
+  if (eigene) return { min: eigene, ziel: eigene, grund: "Kraft ist die Sportart selbst (R-157)" };
   if (!(hatMaximalkraftSlot(sport) || istSprintPivotSport(sport) || sport === "mx")) return null;
   const erhalt = phase === "erhalt";
   return {

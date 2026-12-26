@@ -70,6 +70,7 @@ export default function Heute({
   monotony,
   strain,
   sportSplit,
+  mitPiste = false,
   schwellen,
   radZuerst = false,
 }: {
@@ -85,6 +86,8 @@ export default function Heute({
   strain: number | null;
   /** Anteile je Sportart der letzten 7 Tage, in der Folge des Profils (lib/sportreihe.ts). */
   sportSplit: { name: string; pct: number; rang: number }[] | null;
+  /** Ein Tag auf der Piste liegt in diesen 7 Tagen: er fehlt im Anteil (lib/pistentag.ts), und das «i» sagt es. */
+  mitPiste?: boolean;
   /** Fuer die Erklaerung der Tageslast (welcher Schwellenpuls). */
   schwellen?: PerformanceSettings | null;
   /** Rad-Schwellenpuls zuerst nennen (lib/sportreihe.ts). */
@@ -235,7 +238,7 @@ export default function Heute({
             <div>
               <p className="mb-1 text-[12px] text-muted">
                 Sport-Anteil, letzte 7 Tage
-                <Erklaerung zu="Sport-Anteil" {...ERKLAERUNG.sportAnteil()} />
+                <Erklaerung zu="Sport-Anteil" {...ERKLAERUNG.sportAnteil({ mitPiste })} />
               </p>
               {/* Die eigene Sportart voll, jede weitere heller — vorher fest
                   Rad voll und Laufen blass, auch fuer Laeufer. */}

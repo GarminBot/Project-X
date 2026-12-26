@@ -126,7 +126,7 @@ export const FELD_REGELN: Record<AufnahmeFeld, FeldRegel> = {
       const dort = aufzaehlen(offen.map(sportName));
       return p.planPhaseLabel == null
         ? `Bevor ich deinen Plan baue: Willst du in ${dort} besser werden, oder ist es für dich ein Ausgleich zu ${sportName(p.sport ?? "")}?`
-        : `Du machst jetzt auch ${dort}. Willst du dort besser werden, oder ist es ein Ausgleich zu ${sportName(p.sport ?? "")}?`;
+        : `Du machst auch ${dort}. Willst du dort besser werden, oder ist es ein Ausgleich zu ${sportName(p.sport ?? "")}?`;
     },
   },
   verfuegbarkeit: {

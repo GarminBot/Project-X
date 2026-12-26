@@ -25,6 +25,7 @@
 import { classifySport, type SportBucket } from "./trainingLoad";
 import { formatTempo } from "./analyticsShaping";
 import { messLage } from "./messbar";
+import { zaehltZumUmfang } from "./pistentag";
 import type { PerformanceSettings } from "@/db/schema";
 
 /** Wie weit zurueck geschaut wird. Abschnitt 1: "letzte 4-8 Wochen". */
@@ -84,6 +85,8 @@ export type TrainingsRealitaet = {
 export type RealitaetsAktivitaet = {
   date: string;
   type: string;
+  /** Fuer einen Tag auf der Piste, den nur der Titel so nennt (lib/pistentag.ts). Pflicht, damit ihn keine Rechnung still weglaesst. */
+  title: string | null | undefined;
   durationMin: number;
   distanceKm: number;
   avgHr: number | null;
@@ -151,7 +154,7 @@ export function berechneTrainingsRealitaet(
   const ab = new Date(`${heuteIso}T00:00:00Z`).getTime() - REALITAET_TAGE * 86400_000;
   const relevant = aktivitaeten.filter((a) => {
     const t = Date.parse(`${a.date}T00:00:00Z`);
-    return Number.isFinite(t) && t >= ab && a.durationMin > 0;
+    return Number.isFinite(t) && t >= ab && a.durationMin > 0 && zaehltZumUmfang(a);
   });
 
   const eimer = new Map<string, RealitaetsAktivitaet[]>();

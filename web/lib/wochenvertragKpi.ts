@@ -29,7 +29,7 @@ export type KraftWoche = {
 export type KraftJeAthlet = {
   userId: string;
   sport: string | null;
-  /** Hat dieses Konto ueberhaupt eine Kraft-Untergrenze (Fitness nicht)? */
+  /** Hat dieses Konto ueberhaupt eine Kraft-Untergrenze? Seit dem 26.12.2026 auch Fitness (zwei je Woche, R-157). */
   verlangt: boolean;
   wochen: KraftWoche[];
 };

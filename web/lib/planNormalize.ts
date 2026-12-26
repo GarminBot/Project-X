@@ -22,6 +22,7 @@ import { shiftIsoDate, weekdayShortZurich } from "./time";
 import { decktTerminAb, fixTerminAus, istAktiv, type GemeinsamerTermin } from "./partnerTermine";
 import { sessionTypAusText } from "./gating";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
+import { zaehltZumUmfang } from "./pistentag";
 
 /** Das Minimum, das ein Plan-Eintrag mitbringen muss. */
 export type NormalisierbarerTag = {
@@ -658,7 +659,7 @@ export function fehlenderFixTermin(
  * eine niedrige Summe nicht faelschlich nach wenig Training aussieht.
  */
 export function wochenSummen(
-  workouts: { date: string; durationMin?: number | null; sessionTyp?: string | null }[],
+  workouts: { date: string; title?: string | null; durationMin?: number | null; sessionTyp?: string | null }[],
 ): { montag: string; minuten: number; einheiten: number; ohneDauer: number; tage: number }[] {
   const proWoche = new Map<string, { minuten: number; einheiten: number; ohneDauer: number; tage: Set<string> }>();
   for (const w of workouts) {
@@ -669,7 +670,7 @@ export function wochenSummen(
     // vollstaendig geplant ist.
     e.tage.add(w.date);
     proWoche.set(mo, e);
-    if (w.sessionTyp === "ruhe") continue;
+    if (w.sessionTyp === "ruhe" || !zaehltZumUmfang({ title: w.title })) continue;
     e.einheiten += 1;
     if (typeof w.durationMin === "number" && w.durationMin > 0) e.minuten += w.durationMin;
     else e.ohneDauer += 1;

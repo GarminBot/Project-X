@@ -34,7 +34,7 @@ test("wochenOhneKraft zaehlt nur ausgeplante, kommende Wochen von Konten mit Unt
     { userId: "a", sport: "laufsport", verlangt: true, wochen: ohne },
     { userId: "b", sport: "laufsport", verlangt: true, wochen: mit },
     { userId: "c", sport: "laufsport", verlangt: true, wochen: halb },
-    { userId: "d", sport: "fitness", verlangt: false, wochen: ohne },
+    { userId: "d", sport: null, verlangt: false, wochen: ohne },
   ];
   assert.deepEqual(wochenOhneKraft(konten), { ohne: 1, ausgeplant: 2 }, "a: ohne, b: mit — c ist nicht ausgeplant, d verlangt keine Kraft");
   assert.deepEqual(wochenOhneKraft([]), { ohne: 0, ausgeplant: 0 });

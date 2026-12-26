@@ -171,6 +171,13 @@ export const STARTWERTE = {
    * wenn weder er noch sein Trainer etwas anderes vorgibt (lib/folgetage.ts, Validator 28).
    */
   folgetage: { fahrtage: 2, harteTage: 2 },
+  /** Die Rueckfrage zwei Tage vor einem Fahrtag (lib/fahrtagPlanB.ts, R-111): nur vor dem ersten eines Blocks (Fynn, 26.12.2026). */
+  fahrtagFrage: {
+    /** So viele Tage ohne Fahrtag duerfen dazwischen liegen, damit zwei Fahrtage zum selben Block gehoeren. */
+    pauseTage: 1,
+    /** Dauert ein Block schon so lange, wird am ersten Fahrtag der Kalenderwoche wieder gefragt. */
+    blockTage: 7,
+  },
   /** Was eine Aufzeichnung falsch gemessen hat, zaehlt nicht zur Last (lib/messfehler.ts, R-128). */
   messfehler: {
     /** Vergessener Stopp: die letzte Runde dauert mindestens so viele Minuten … */
@@ -483,6 +490,11 @@ export const STARTWERTE = {
     /** Eine Moto ohne Selbsteinschaetzung zaehlt so (von 10), ein Rennen um diesen Anteil mehr als ein Training. */
     mxRpeOhneAngabe: 8,
     mxRennaufschlag: 0.25,
+    /**
+     * Fitness: so viele Krafteinheiten je Woche mindestens (R-157, Entscheid Fynn 26.12.2026). Bis dahin
+     * verlangte der Code dort keine, auch beim Ziel «stärker werden» nicht.
+     */
+    fitnessKraftJeWoche: 2,
     /** Eine Sportart ohne eigenes Profil: so viel mehr je Woche, so viele harte Tage in Folge, so viele Ruhetage. */
     allgemeinSteigerungAnteil: 0.1,
     allgemeinHarteTage: 1,

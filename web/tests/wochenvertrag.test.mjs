@@ -153,6 +153,45 @@ test("kraftBefund: eine ausgeplante Woche ist eine WARNUNG, eine halbe nur ein H
   assert.match(erhalt.text, /Erhaltungsdosis/);
 });
 
+// Eine Untergrenze ueber eins: Fitness (R-157) oder vereinbart.
+const ZWEI = { ...SOLL, kraft: { min: 2, ziel: 2, grund: "Test" } };
+const mitKraftAm = (...i) => OHNE_KRAFT.map((r, n) => (i.includes(n) ? z(r.date, "kraft") : r));
+
+test("zwei Krafteinheiten verlangt: der Befund zaehlt sie, und kein Satz sagt, eine genuege", () => {
+  const befund = (zeilen, o) => kraftBefund(bilanz(zeilen, { soll: soll(ZWEI) })[0], o);
+  const eine = befund(mitKraftAm(3));
+  assert.equal(eine.stufe, "warnung");
+  assert.match(eine.text, /1 von mindestens 2 Krafteinheiten geplant\. Verlangt sind in dieser Woche mindestens 2\. Am ehesten passt eine weitere auf: So 22\.11\./);
+  assert.equal(eine.athletenText, "In der Woche ab Mo 16.11. steht 1 von mindestens 2 Krafteinheiten im Plan. Am ehesten passt eine weitere auf So 22.11. (an Stelle der lockeren Einheit).");
+  const keine = befund(OHNE_KRAFT);
+  assert.equal(keine.athletenText, "In der Woche ab Mo 16.11. steht keine Krafteinheit im Plan. Vorgesehen sind mindestens 2. Am ehesten passen sie auf So 22.11. (an Stelle der lockeren Einheit).");
+  for (const f of [eine, keine, befund(mitKraftAm(3), { erhalt: true })]) {
+    assert.doesNotMatch(`${f.text} ${f.athletenText}`, /[Ee]ine Einheit pro Woche|1x\/Woche/);
+    assert.doesNotMatch(f.athletenText, /R-\d|Abschnitt|ae|oe|ue|ß/);
+  }
+  assert.equal(befund(mitKraftAm(0, 3)), null);
+  const ausgefallen = mitKraftAm(3).concat({ ...z(TAGE[2], "kraft"), outcome: "ausgefallen" });
+  assert.match(befund(ausgefallen).athletenText, / Ausgefallen am Mi 18\.11\.$/);
+});
+
+test("die zweite Krafteinheit haelt Abstand zur ersten; nur direkt daneben Platz heisst leicht", () => {
+  const netz = (zeilen) => bilanz(zeilen, { soll: soll(ZWEI) })[0].netz;
+  // Kraft am Samstag: der Sonntag (die kuerzeste lockere) liegt daneben, der Montag nicht.
+  const amSamstag = netz(mitKraftAm(5));
+  assert.equal(amSamstag[0].datum, TAGE[0]);
+  // Kraft am Montag und Donnerstag gepinnt frei: bleibt nur ein Nachbartag, dann in der leichten Fassung.
+  const nurDaneben = netz(mitKraftAm(3).map((r) => (r.date === TAGE[2] || r.sessionTyp === "kraft" ? r : { ...r, pinned: true })));
+  assert.deepEqual(nurDaneben.map((k) => [k.datum, k.vorSchwelle]), [[TAGE[2], true]]);
+  // Zwei Ruhetage: der mit Abstand geht vor, obwohl der andere frueher kommt.
+  const zweiRuhetage = netz(mitKraftAm(3).map((r, i) => (i === 2 || i === 5 ? z(r.date, "ruhe") : r)));
+  assert.deepEqual(zweiRuhetage.filter((k) => k.modus === "ruhetag").map((k) => k.datum), [TAGE[5], TAGE[2], TAGE[4]]);
+  // Auch die Aufzeichnung zaehlt, und der Sonntag vor der Woche.
+  const nachSonntag = bilanz([z(VOR_DER_WOCHE, "kraft"), ...mitKraftAm(3)], { soll: soll(ZWEI) }).find((b) => b.montag === TAGE[0]);
+  assert.ok(!nachSonntag.netz.some((k) => k.datum === TAGE[0]), "der Montag liegt neben der Kraft vom Sonntag");
+  // Ohne Kraft in der Woche bleibt die Reihenfolge, wie sie war.
+  assert.deepEqual(bilanz(OHNE_KRAFT, { soll: soll(ZWEI) })[0].netz, bilanz(OHNE_KRAFT)[0].netz);
+});
+
 test("Ausnahmen nehmen die Kraft aus der Pflicht — der Taper und der Deload nicht", () => {
   const mit = (art, gilt) => bilanz(OHNE_KRAFT, { soll: soll({ ...SOLL, ausnahmen: [{ art, von: TAGE[0], bis: TAGE[6], grund: `Grund ${art}`, gilt }] }) })[0];
   assert.equal(kraftBefund(mit("krank", ["kraft", "qualitaet"])), null);
@@ -309,6 +348,7 @@ test("der Auftrag des Neuaufbaus nennt je Woche die Zahl — und sagt, dass Kraf
   assert.match(text, /Kraft mindestens 1 \(die Phase sieht 2 vor\)/);
   assert.match(text, /Qualitaetsreize \(Schwelle\/HIT\) 1 bis 2/);
   assert.match(text, /keine Verhandlungsmasse/);
+  assert.match(wochenvertragAuftrag({ soll: soll(ZWEI), heute: "2026-11-18", tage: 7 }), /Kraft mindestens 2 ·/);
   // 18.11. bis 01.12.: drei Kalenderwochen
   assert.equal((text.match(/^- /gm) ?? []).length, 3);
   const mitAusnahme = wochenvertragAuftrag({

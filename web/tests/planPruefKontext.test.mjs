@@ -7,6 +7,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ausnahmenAus, baueWochenKontext, kraftSollFuer } from "../lib/planPruefKontext.ts";
+import { SPORT_PROFILE } from "../lib/sportProfil.ts";
+import { STARTWERTE } from "../lib/startwerte.ts";
 import { istBlockwoche } from "../lib/zyklus.ts";
 import { shiftIsoDate } from "../lib/time.ts";
 
@@ -18,11 +20,27 @@ test("die Kraft-Untergrenze gilt fuer dieselben Sportarten wie der bisherige Che
   for (const sport of ["laufsport", "radsport", "triathlon", "mtb", "ski", "fussball", "hyrox", "mx"]) {
     assert.deepEqual({ min: kraftSollFuer(sport, "maximalkraft").min, ziel: kraftSollFuer(sport, "maximalkraft").ziel }, { min: 1, ziel: 2 }, sport);
   }
-  assert.equal(kraftSollFuer("fitness", "maximalkraft"), null, "Fitness: Kraft IST die Sportart");
   assert.equal(kraftSollFuer(null, "maximalkraft"), null);
   const erhalt = kraftSollFuer("laufsport", "erhalt");
   assert.equal(erhalt.ziel, 1, "in der Wettkampfphase reicht die Erhaltungsdosis");
   assert.match(erhalt.grund, /R-66/);
+});
+
+test("Fitness: mindestens zwei Krafteinheiten je Woche, in jeder Phase (R-157, Fynn 26.12.2026)", () => {
+  for (const phase of ["anatomisch", "maximalkraft", "umwandlung", "erhalt", null]) {
+    const k = kraftSollFuer("fitness", phase);
+    assert.deepEqual({ min: k.min, ziel: k.ziel }, { min: 2, ziel: 2 }, String(phase));
+  }
+  // Die Zahl steht im Sportprofil und kommt aus den Startwerten. Nur Fitness hat eine eigene.
+  const eigene = Object.values(SPORT_PROFILE).filter((p) => p.bausteine.kraftJeWoche);
+  assert.deepEqual(eigene.map((p) => p.id), ["fitness"]);
+  assert.equal(eigene[0].bausteine.kraftJeWoche.wert, STARTWERTE.sportProfil.fitnessKraftJeWoche);
+  // Im Wochenvertrag: jede Woche verlangt zwei. Was er vereinbart, geht vor, auch nach unten.
+  const woche = (wochenregeln) =>
+    baue({ profile: { sport: "fitness", ...(wochenregeln ? { trainingSkeleton: { eintraege: [], wochenregeln, gesetztAm: "2026-11-01T00:00:00Z", quelle: "chat" } } : {}) } }).kontext.wochen.soll("2026-11-16", "2026-11-22");
+  assert.equal(woche(null).kraft.min, 2);
+  assert.equal(woche([{ typ: "kraft", min: 1, bis: "2026-11-30" }]).kraft.min, 1);
+  assert.equal(woche([{ typ: "kraft", min: 1, bis: "2026-11-15" }]).kraft.min, 2, "eine abgelaufene Abmachung zaehlt nicht mehr");
 });
 
 test("Ausnahmen kommen aus Struktur: der Deload aus dem Zyklus — die Testwoche ist KEINE Ausnahme", () => {

@@ -4,12 +4,14 @@
 // Der Coach lobte sie wie einen Berglauf und nannte den Tag einen «langen Ausdauerreiz», der den Longrun
 // ersetze. Den Aufstieg macht dort der Lift, und in der Dauer stecken Liftfahrten und Pausen.
 //
-// Hier steht nur, was sicher ist. Wie viel ein Skitag als Training zaehlt, sagen die Trainingsgrundlagen
-// nicht; Umfang und Last rechnen deshalb unveraendert mit Dauer und Puls.
+// Zum Trainingsumfang zaehlt er nicht (Fynn, 26.12.2026, R-156): ein Skitag von fuenf Stunden hob den
+// Vier-Wochen-Schnitt um 75 Minuten je Woche und damit den Umfang, den die Planung erlaubt. Was Einheiten,
+// Minuten oder Stunden ueber mehrere Tage zusammenzaehlt, fragt deshalb zaehltZumUmfang. Listen und Tagesbalken
+// zeigen ihn weiter, und seine Last rechnet lib/trainingLoad.ts wie bisher ueber den Puls.
 
 import { sportFamilie } from "./sportFamilie";
 
-const PISTE = /resort|downhill|alpin|abfahrt|piste|snowboard/i;
+const PISTE = /resort|downhill|alpin|abfahrt|piste|snowboard|(?<![a-zäöüß])ski[ -]?(?:fahr|tag)/i;
 /** Aus eigener Kraft hinauf: Skitour, Langlauf, zu Fuss am Pistenrand. */
 const EIGENE_KRAFT = /backcountry|tour|splitboard|alpinism|skimo|langlauf|cross.?country|wander|hik|walk|schneeschuh|snowshoe/i;
 
@@ -19,6 +21,17 @@ export function istPistentag(e: { type?: string | null; title?: string | null })
   if (!PISTE.test(text) || EIGENE_KRAFT.test(text)) return false;
   const familie = sportFamilie(e.type) ?? sportFamilie(e.title);
   return familie === "ski" || (familie == null && /snowboard/i.test(text));
+}
+
+/** Zaehlt diese Einheit oder Planzeile zum Trainingsumfang? Ein Tag auf der Piste nicht. */
+export const zaehltZumUmfang = (e: { type?: string | null; title?: string | null }): boolean => !istPistentag(e);
+
+/** Was eine Summe im Kontext des Coachs auslaesst, als Anhang dahinter. Leer ohne Tag auf der Piste. */
+export function pisteDazu(einheiten: readonly { type?: string | null; title?: string | null; durationMin?: number | null }[]): string {
+  const piste = einheiten.filter(istPistentag);
+  if (piste.length === 0) return "";
+  const min = Math.round(piste.reduce((s, e) => s + (e.durationMin ?? 0), 0));
+  return `, dazu ${piste.length === 1 ? "ein Tag" : `${piste.length} Tage`} auf der Piste (${min} Min, zaehlt nicht zum Umfang)`;
 }
 
 /** Was der Coach nach einem Pistentag wissen muss, bevor er ihn einordnet. */

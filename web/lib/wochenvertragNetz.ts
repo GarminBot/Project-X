@@ -8,7 +8,8 @@
 // ein Satz in einem Kontext von 107'000 Tokens ist keine Zusage. Der Coach
 // entscheidet weiter, WO und WIE die Kraft liegt (er bekommt die Zahl, die ihm
 // fehlte, in Kontext und Zweitversuch); das Netz greift erst, wenn nach allen
-// Versuchen null Einheiten in einer ausgeplanten Woche stehen. "Kraft nie auf
+// Versuchen weniger als die Untergrenze in einer ausgeplanten Woche stehen: null
+// Einheiten, bei Fitness weniger als zwei (R-157). "Kraft nie auf
 // null" ist nach dem Framework (R-66, R-68, Evidenzgrad A) eine Sicherheits-
 // grenze, keine Abwaegung.
 //
@@ -54,7 +55,7 @@ import { istSprintPivotSport } from "./kraftphase";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { SCHNITT_WOCHEN } from "./wochenumfang";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
-import { kraftBefund, kraftNetzInhalt, kraftNetzTag, langerLaufBefund, sportBefunde, type NetzKandidat } from "./wochenvertrag";
+import { WOCHENREGEL_MAX, kraftBefund, kraftNetzInhalt, kraftNetzTag, langerLaufBefund, sportBefunde, type NetzKandidat } from "./wochenvertrag";
 import type { PlanOperation } from "./planAenderung";
 import type { NormalisierbarerTag } from "./planNormalize";
 import { mitPlanProtokoll, vermerkeVerfall } from "./planProtokoll";
@@ -299,21 +300,28 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
       });
     }
 
-    const bilanzen = wochenBilanzenFuer(
-      basis.map((w) => alsPruefbar({ ...w, pinned: w.id != null })),
-      pruef.kontext,
-    );
     let zeilen: T[] = [...basis];
     const eingetragen: string[] = [];
-    for (const b of bilanzen) {
-      // Nur eine ausgeplante Woche: eine Woche, die noch nicht ganz geplant ist,
-      // plant die naechste Wochenplanung mit ihrem Auftrag samt Kraft.
-      if (b.sonntag < heute || !b.vollstaendig) continue;
-      const kand = kraftNetzTag(b);
-      if (!kand) continue;
-      // Am Tag vor einer Schwelle nur die leichte Fassung, Kraft-Abstand (lib/kraftAbstand.ts).
-      zeilen = ersetzeZeile(zeilen, kand, inhaltFuer(g, pruef.kontext.kraftphase, kand.vorSchwelle === true));
-      eingetragen.push(`${kand.datum} (${kand.modus})`);
+    const zaehle = () =>
+      wochenBilanzenFuer(
+        zeilen.map((w) => alsPruefbar({ ...w, pinned: w.id != null })),
+        pruef.kontext,
+      );
+    let bilanzen = zaehle();
+    for (const { montag } of bilanzen) {
+      // Bis die Untergrenze steht oder kein Tag mehr passt: bei Fitness sind es zwei (R-157).
+      // Nach jeder Einheit neu gezaehlt, damit die naechste Abstand zu ihr haelt.
+      for (let i = 0; i < WOCHENREGEL_MAX; i++) {
+        const b = bilanzen.find((x) => x.montag === montag);
+        // Nur eine ausgeplante Woche: eine Woche, die noch nicht ganz geplant ist,
+        // plant die naechste Wochenplanung mit ihrem Auftrag samt Kraft.
+        const kand = b && b.sonntag >= heute && b.vollstaendig ? kraftNetzTag(b) : null;
+        if (!kand) break;
+        // Am Tag vor einer Schwelle nur die leichte Fassung, Kraft-Abstand (lib/kraftAbstand.ts).
+        zeilen = ersetzeZeile(zeilen, kand, inhaltFuer(g, pruef.kontext.kraftphase, kand.vorSchwelle === true));
+        eingetragen.push(`${kand.datum} (${kand.modus})`);
+        bilanzen = zaehle();
+      }
     }
 
     // ── SCHWERE BEINKRAFT UND DIE HARTE EINHEIT (lib/kraftAbstand.ts) ──────
@@ -925,15 +933,28 @@ export async function langerLaufLueckenInWochen(userId: string, heute: string, d
 
 /**
  * Das naechtliche Netz (app/api/cron/plan-review, einmal am Tag, ohne Modell):
- * nachsehen, ob eine ausgeplante Woche ohne Kraft dasteht — und die
+ * nachsehen, ob eine ausgeplante Woche unter ihrer Kraft-Untergrenze dasteht — und die
  * Erhaltungseinheit eintragen. Gibt eine Zeile je Eintrag fuer das Protokoll
  * zurueck.
+ *
+ * Je Runde hoechstens eine Einheit je Woche. Fehlt danach noch eine (Fitness: zwei je Woche,
+ * R-157), wird der Stand neu gelesen und gezaehlt. Setzt das Netz eine Woche aus, bleibt es dabei.
  */
 export async function ergaenzeKraftNetz(userId: string, heute: string): Promise<string[]> {
-  const { g, pruef, bilanzen } = await ladeBilanzen(userId, heute);
   const hinweise: string[] = [];
+  const ausgesetzt = new Set<string>();
+  for (let runde = 0; runde < WOCHENREGEL_MAX; runde++) {
+    if (!(await kraftNetzRunde(userId, heute, hinweise, ausgesetzt))) break;
+  }
+  return hinweise;
+}
+
+/** Eine Runde des naechtlichen Netzes. true: eine Woche hat eine Einheit bekommen, und es fehlt noch eine. */
+async function kraftNetzRunde(userId: string, heute: string, hinweise: string[], ausgesetzt: Set<string>): Promise<boolean> {
+  const { g, pruef, bilanzen } = await ladeBilanzen(userId, heute);
+  let fehltNoch = false;
   for (const b of bilanzen) {
-    if (b.sonntag < heute || !b.vollstaendig) continue;
+    if (b.sonntag < heute || !b.vollstaendig || ausgesetzt.has(b.montag)) continue;
     const kand = kraftNetzTag(b);
     if (!kand) continue;
     const inhalt = inhaltFuer(g, pruef.kontext.kraftphase, kand.vorSchwelle === true);
@@ -951,11 +972,13 @@ export async function ergaenzeKraftNetz(userId: string, heute: string): Promise<
           : jetzt.length === 1 && !jetzt[0].pinned && jetzt[0].sessionTyp === "z1z2" && jetzt[0].title === kand.ersetzt?.title;
     if (!unveraendert) {
       hinweise.push(`${kand.datum}: Kraft-Netz ausgesetzt — der Tag hat sich waehrend des Laufs geaendert.`);
+      ausgesetzt.add(b.montag);
       continue;
     }
     const konflikt = await brichtVorgabe(userId, { action: "set", date: kand.datum, title: inhalt.title, detail: inhalt.detail, sessionTyp: inhalt.sessionTyp, durationMin: inhalt.durationMin }, heute);
     if (konflikt) {
       hinweise.push(`${kand.datum}: Kraft-Netz ausgesetzt — das braeche eine Vorgabe: ${konflikt}`);
+      ausgesetzt.add(b.montag);
       continue;
     }
     if (kand.modus === "ersetzt") {
@@ -984,6 +1007,7 @@ export async function ergaenzeKraftNetz(userId: string, heute: string): Promise<
       note: "Ergaenzt: Kraft-Untergrenze der Woche",
     }));
     hinweise.push(`${kand.datum}: Kraft ergaenzt (${kand.modus === "ersetzt" ? "an Stelle einer lockeren Einheit" : kand.modus === "ruhetag" ? "an einem zweiten Ruhetag" : "freier Tag"}).`);
+    if (b.kraft && b.kraft.ist + 1 < b.kraft.soll) fehltNoch = true;
   }
-  return hinweise;
+  return fehltNoch;
 }

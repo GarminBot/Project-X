@@ -16,6 +16,7 @@ import type { PerformanceSettings } from "@/db/schema";
 import { MX_RENNEN_AUFSCHLAG, MX_STANDARD_RPE, istMxAufzeichnung, istMxRennen } from "./mx";
 import { istLastfrei } from "./lastfrei";
 import { trainierteMinuten, trainingsPuls } from "./messfehler";
+import { zaehltZumUmfang } from "./pistentag";
 import { shiftIsoDate, wochenMontag } from "./time";
 import { STARTWERTE } from "./startwerte";
 
@@ -318,6 +319,9 @@ export function volumenSprungMskPct(
  * Die laufende Woche zaehlt bis heute. Am Montag ist sie klein, ein Sprung
  * zeigt sich erst, wenn sie die Basis wirklich uebertrifft. Ein Minus ist
  * deshalb kein Befund, solange die Woche laeuft.
+ *
+ * Ein Tag auf der Piste zaehlt nicht mit (R-156): das hier sind Minuten, seine
+ * Last steht ueber den Puls in activityLoad.
  */
 export const SPRUNG_SCHNITT_WOCHEN = 4;
 
@@ -346,7 +350,7 @@ export function wochenSprung(
   const montag = wochenMontag(today);
   const summe = (von: string, bis: string) =>
     activities
-      .filter((a) => a.date >= von && a.date <= bis)
+      .filter((a) => a.date >= von && a.date <= bis && zaehltZumUmfang(a))
       .reduce((s, a) => s + trainierteMinuten(a) * mskFaktor(classifySport(a.type), radFaktor), 0);
   const laufend = summe(montag, today);
   const wochen = Array.from({ length: SPRUNG_SCHNITT_WOCHEN }, (_, i) => {

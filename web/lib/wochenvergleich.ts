@@ -16,6 +16,7 @@ import { ERKLAERUNG } from "./erklaerungen";
 import type { ErklaerungText } from "@/components/Erklaerung";
 import { dauerText } from "./zeitformat";
 import { shiftIsoDate } from "./time";
+import { zaehltZumUmfang } from "./pistentag";
 import { DISZIPLIN_NAME, disziplinDerEinheit, disziplinReihenfolge, type Disziplin } from "./sportreihe";
 
 export type VergleichAktivitaet = {
@@ -176,8 +177,10 @@ export function baueWochenvergleich(
   const vorherBis = shiftIsoDate(heute, -7);
   const jetztListe = aktivitaeten.filter((a) => a.date >= von && a.date <= heute);
   const vorherListe = aktivitaeten.filter((a) => a.date >= vorherVon && a.date <= vorherBis);
-  const jetzt = summiere(jetztListe, tempoArt);
-  const vorher = summiere(vorherListe, tempoArt);
+  // Die Zahlen ohne Tage auf der Piste (R-156); die Tagesbalken und Anteile darunter zeigen sie.
+  const jetzt = summiere(jetztListe.filter(zaehltZumUmfang), tempoArt);
+  const vorher = summiere(vorherListe.filter(zaehltZumUmfang), tempoArt);
+  const mitPiste = [...jetztListe, ...vorherListe].some((a) => !zaehltZumUmfang(a));
 
   const puls = jetzt.pulsMinuten > 0 ? Math.round(jetzt.pulsGewichtet / jetzt.pulsMinuten) : null;
   const pulsVorher = vorher.pulsMinuten > 0 ? Math.round(vorher.pulsGewichtet / vorher.pulsMinuten) : null;
@@ -192,6 +195,7 @@ export function baueWochenvergleich(
     },
     {
       label: "Volumen",
+      info: mitPiste ? ERKLAERUNG.ohnePiste() : undefined,
       // Std/Min statt Dezimalstunde — dieselbe Schreibweise wie ueberall sonst.
       wert: dauerText(jetzt.minuten),
       vorher: `war ${dauerText(vorher.minuten)}`,

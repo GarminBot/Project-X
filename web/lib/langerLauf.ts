@@ -60,7 +60,7 @@ export function langerLaufSoll(
 ): LangerLaufSoll | null {
   if (!sport || !LANGER_LAUF_SPORTARTEN.has(sport)) return null;
   const r = berechneTrainingsRealitaet(
-    aktivitaeten.map((a) => ({ date: a.date, type: a.type, durationMin: a.durationMin, distanceKm: a.distanceKm ?? 0, avgHr: null, avgPaceMinPerKm: null })),
+    aktivitaeten.map((a) => ({ date: a.date, type: a.type, title: null, durationMin: a.durationMin, distanceKm: a.distanceKm ?? 0, avgHr: null, avgPaceMinPerKm: null })),
     null,
     heute,
   );

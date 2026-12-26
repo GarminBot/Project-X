@@ -50,8 +50,10 @@ function tabellenZeile(abschnitt, kennung) {
  * Reserviert, nicht verloren: Fynns R-99 bis R-106 (Multisport-Delta vom 06.12.2026) heissen hier
  * R-112 bis R-119, und das Dokument lag im Repo noch nicht vor (Stand 23.12.2026). Kommt es, faellt
  * die Nummer hier weg — nie bekommt eine andere Regel eine davon.
+ *
+ * R-155 (Renntag) entsteht seit dem 26.12.2026 in einem eigenen Zweig und faellt hier weg, sobald er da ist.
  */
-const RESERVIERT = [112, 113, 114, 115, 116, 117, 118, 119];
+const RESERVIERT = [112, 113, 114, 115, 116, 117, 118, 119, 155];
 
 test("das Regel-Register ist lueckenlos ab R-01", () => {
   const regeln = registerRegeln();
@@ -121,6 +123,16 @@ test("die Regeln vom 22./23.12.2026 stehen im Register, aber nicht im Auftrag de
   // Was der Planer zum Test und zur Rueckkehr braucht, steht im Abschnitt selbst.
   assert.ok(planung.includes("**Schwellentempo = Testtempo ÷ 0,95**"), "3.2 ohne die Korrektur vom 22.12.2026");
   assert.ok(planung.includes("**Krankheit als Zustand (R-122, 22.12.2026):**"), "11.2 ohne den Zustand");
+});
+
+test("Fynns Entscheide vom 26.12.2026 stehen im Register und im Auftrag der Planung", () => {
+  const zeile = (id) => zeilenVon(frameworkSection(0)?.inhalt ?? "").find((z) => z.startsWith(`| ${id} |`)) ?? "";
+  assert.match(zeile("R-111"), /mit höchstens einem Tag dazwischen nur vor dem ersten/);
+  assert.match(zeile("R-156"), /Zählt nicht zum Trainingsumfang/);
+  assert.match(zeile("R-157"), /Mindestens zwei Krafteinheiten pro Woche/);
+  const planung = frameworkDocFuerPlanung();
+  assert.ok(planung.includes("| R-156 |") && planung.includes("**Tage auf der Piste zählen nicht zum Umfang (R-156"), "der Planer liest die Regel zu Skitagen nicht");
+  assert.ok(planung.includes("**Mindestens zwei Krafteinheiten pro Woche (R-157"), "der Planer liest die Kraft bei Fitness nicht");
 });
 
 test("die neuen MX-Abschnitte 16.4.5 bis 16.4.9 stehen im Dokument", () => {

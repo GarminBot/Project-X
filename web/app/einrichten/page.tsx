@@ -255,7 +255,7 @@ async function Inhalt({
     case "erfahrung": {
       const activities = await getActivities(userId, 200);
       const historie = eingabenAusHistorie(
-        activities.map((a) => ({ date: a.date, distanceKm: a.distanceKm, durationMin: a.durationMin, type: a.type })),
+        activities.map((a) => ({ date: a.date, distanceKm: a.distanceKm, durationMin: a.durationMin, type: a.type, title: a.title })),
         heute,
         // Die laengste Strecke der Sportart, nach der die Distanzfrage fragt —
         // nicht die laengste ueberhaupt. Ohne Distanzfrage (Langlauf, MX,

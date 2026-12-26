@@ -145,7 +145,7 @@ test("S-26: nach vierzehn Tagen eine Zusammenfassung mit Standort, Abstand und S
     aufnahme: { ab: abAm(15), rollen: {} },
   });
   const lauf = async (o = {}) =>
-    pflegeKalibrierEnde(id, { profil: await repo.getAthleteProfile(id), heute: HEUTE, einheiten: [{ date: am, durationMin: 60, type: "running" }], ausblick: [1, 2, 3].map((weekOffset) => ({ weekOffset, label: `Block ${weekOffset}` })), jetztMs: MITTAG, ...o });
+    pflegeKalibrierEnde(id, { profil: await repo.getAthleteProfile(id), heute: HEUTE, einheiten: [{ date: am, durationMin: 60, type: "running" }, { date: am, durationMin: 300, type: "resort_skiing" }], ausblick: [1, 2, 3].map((weekOffset) => ({ weekOffset, label: `Block ${weekOffset}` })), jetztMs: MITTAG, ...o });
   assert.equal(await lauf({ jetztMs: Date.parse(`${HEUTE}T02:00:00Z`) }), null, "nicht in der Nacht");
   assert.match(await lauf({ andereMeldung: true }), /wartet/);
   assert.match(await lauf(), /Zusammenfassung/);
@@ -153,6 +153,7 @@ test("S-26: nach vierzehn Tagen eine Zusammenfassung mit Standort, Abstand und S
   assert.equal(mehr.length, 0);
   // Dieselbe Rechnung wie im Chat (lib/zielleiter.ts), hier ohne eine Aufzeichnung: der Test allein traegt sie.
   assert.match(text, /\*\*Standort:\*\* Nach heutigem Stand läufst du 10 km in \d\d:\d\d bis \d\d:\d\d \(aus deinem Test vom \d\d\.\d\d\.\)\./, "Standort");
+  assert.match(text, / 1 Einheit, im Schnitt 30 Minuten pro Woche, dazu ein Tag auf der Piste\./, "der Umfang ohne den Skitag, und dass es einen gab (R-156)");
   assert.match(text, /\*\*Dein Ziel:\*\* Bis 45:00 fehlen rund /, "Abstand");
   assert.match(text, /\*\*Nächste Stufen:\*\* .*Je Testzyklus \(rund 4 Wochen\)/, "Stufen");
   assert.match(text, /Block 1/, "die naechsten Wochen");
