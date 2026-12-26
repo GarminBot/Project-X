@@ -346,6 +346,24 @@ test("Chat: der Tausch der Tageshaelften schiebt das Rad nicht auf den Morgen", 
   assert.deepEqual(await stand(id, tag(4)), ["am - Lockerer Lauf", "pm - Rad locker"]);
 });
 
+test("Rueckt «Kraft abends» auf den Vormittag, faellt das «abends», im Plan und in der Nachricht", { skip: !LOKAL }, async () => {
+  const id = await konto([ABENDS]);
+  await lege(id, tag(2), "Rad locker (morgens)", "z1z2", { slot: "am" });
+  await lege(id, tag(2), "Kraft — Oberkörper abends", "kraft", { slot: "pm" });
+  assert.match((await netz.setzeRegelnImPlanDurch(id, HEUTE)).join(" "), /nach 12 Uhr/);
+  assert.deepEqual(await stand(id, tag(2)), ["am - Kraft — Oberkörper", "pm - Rad locker"]);
+  const { planMeldungText } = await import("../lib/planMeldung.ts");
+  const { ungemeldeteAenderungen } = await import("../lib/planProtokoll.ts");
+  const text = planMeldungText(await ungemeldeteAenderungen(id), await repo.getPlannedWorkouts(id), HEUTE);
+  assert.match(text, /«Rad locker» neu am Abend/);
+  assert.match(text, /«Kraft — Oberkörper» neu am Morgen/);
+  assert.doesNotMatch(text, / statt /);
+  // Im Chat verschoben: dasselbe. Was zur neuen Haelfte passt, bleibt.
+  await lege(id, tag(3), "Gehen (morgens) mit Antritten", "z1z2", { slot: "am" });
+  await setze(id, [{ action: "move", date: tag(3), slot: "am", toSlot: "pm" }], "mach das am Abend");
+  assert.deepEqual(await stand(id, tag(3)), ["pm - Gehen mit Antritten"]);
+});
+
 test("Einstellungen: gespeichert, im Plan umgelegt, im Protokoll, ohne den Plan neu zu bauen", { skip: !LOKAL }, async () => {
   const id = await konto([], { eintraege: [{ tag: "Mi", slot: "am", rolle: "grundlage", sport: "cycling", hinweis: "Rad locker" }, { tag: "Mi", slot: "pm", rolle: "athletik" }] });
   await lege(id, tag(2), "Rad locker", "z1z2", { slot: "am" });

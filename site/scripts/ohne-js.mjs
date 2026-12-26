@@ -136,7 +136,10 @@ export function ohneJs() {
       ? neu
       : neu.replace("<head>", `<head><!-- ohne-js ${marke} -->`);
     nachher += mitMarke.length;
-    writeFileSync(p, mitMarke);
+    // Nur schreiben, was sich aendert: der Test ruft dieses Skript auf dem fertigen Export noch einmal,
+    // und waehrend des Schreibens ist eine Datei kurz leer. Andere Tests lesen dieselben Seiten
+    // gleichzeitig und fielen dann ab und zu (26.12.2026).
+    if (mitMarke !== alt) writeFileSync(p, mitMarke);
   }
 
   // 3. Nachsehen, ob wirklich nichts Fremdes mehr uebrig ist — Tag UND Vorladen.

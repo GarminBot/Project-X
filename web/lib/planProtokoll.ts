@@ -25,6 +25,7 @@ import { db } from "@/db";
 import { planAenderungen } from "@/db/schema";
 import { STUFE_DER_QUELLE, type AenderungsQuelle } from "./aenderungsQuelle";
 import { falte } from "./falte";
+import { gleicherTitel } from "./planTitel";
 import { sonntagDerWoche } from "./planFenster";
 import { KONFLIKT_TRENNER, verfallTexte } from "./reizVerfall";
 import { STARTWERTE } from "./startwerte";
@@ -69,7 +70,6 @@ const inhalt = (z: ProtokollZeile): ProtokollInhalt => ({
   herkunft: z.herkunft,
 });
 /** Nur eine andere Schreibweise («Huefte» → «Hüfte», lib/umlaute.ts) ist keine Aenderung am Plan. */
-const gleicherTitel = (a: ProtokollZeile, b: ProtokollZeile) => falte(a.title) === falte(b.title);
 const gleich = (a: ProtokollZeile, b: ProtokollZeile) => gleicherTitel(a, b) && falte(a.detail) === falte(b.detail) && FELDER.every((f) => a[f] === b[f]);
 
 /**

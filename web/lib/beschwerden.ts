@@ -635,6 +635,8 @@ export type SperrAenderung<T> = {
   anlass: string;
   /** Nur ein gesperrter Baustein fiel weg: es ist weiter dieselbe Einheit, und eine Abmachung bleibt eine. */
   nurBaustein?: true;
+  /** Keine Beschwerde: ein neues Konto hat noch nicht gesagt, ob es ohne Beschwerden springen kann (lib/aufnahme.ts). */
+  offeneAntwort?: true;
 };
 
 export type SperrErgebnis<T> = {
@@ -1100,6 +1102,7 @@ export function wendeSperreAn<T extends SperrZeile>(zeilen: readonly T[], sperre
         text: `${tagKurz(z.date)} «${kurzTitel(z.title)}» → ${nurBaustein ? `ohne ${bausteinNamen(baustein.was)}` : ersatz.title}`,
         anlass: baustein.id === AUFNAHME_SPERRE ? "Sprünge kommen erst, wenn du gesagt hast, dass du sie ohne Beschwerden machen kannst." : `Wegen «${baustein.ort}» gibt es ${baustein.bis ? `bis und mit ${tagKurz(shift(baustein.bis, -1))}` : "vorerst"} keine ${bausteinNamen(baustein.was)}.`,
         ...(nurBaustein ? { nurBaustein: true as const } : {}),
+        ...(baustein.id === AUFNAHME_SPERRE ? { offeneAntwort: true as const } : {}),
       });
       continue;
     }

@@ -330,14 +330,18 @@ export function aufnahmeAuftrag(p: AufnahmeProfil, s: AufnahmeStand): string {
  * Das wichtigste fehlende Feld, nach dem heute gefragt werden darf, oder null. Dieselbe Frage erst nach
  * STARTWERTE.aufnahme.frageWiederholenTage wieder und hoechstens frageHoechstens-mal; insgesamt eine am Tag.
  * Am Tag der Einrichtung selbst keine, ausser es fehlt etwas fuer den Plan.
+ *
+ * Steht der Plan schon, kommt der Umfang zuerst: solange er unbekannt ist, sind es zwei Stunden in der
+ * Woche statt der sechs, die er genannt hat, und nur diese Frage sagt ihm, warum (26.12.2026).
  */
 export function naechsteFrage(p: AufnahmeProfil, s: AufnahmeStand, heute: string): AufnahmeFeld | null {
   if (!s.neu || s.vollstaendig) return null;
   const fragen = p.aufnahme?.fragen ?? [];
   if (fragen.some((f) => f.am === heute)) return null;
   const amErstenTag = zurichDayKey(new Date(p.aufnahme!.ab!)) >= heute;
+  const zuerst = hatteSchonPlan(p) ? s.fehlt.filter((f) => f === "umfang") : [];
   return (
-    s.fehlt.find((feld) => {
+    [...zuerst, ...s.fehlt].find((feld) => {
       if (FELD_REGELN[feld].frage == null || (amErstenTag && !FELD_REGELN[feld].sperrtPlan)) return false;
       const f = fragen.find((x) => x.feld === feld);
       return !f || (f.mal < S.frageHoechstens && f.am <= shiftIsoDate(heute, -S.frageWiederholenTage));

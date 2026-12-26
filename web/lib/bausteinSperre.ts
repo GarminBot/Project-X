@@ -10,9 +10,11 @@
 // Der gesperrte Baustein faellt aus der Beschreibung, der Rest der Einheit bleibt. Bleibt nichts
 // Brauchbares uebrig, tritt die lockere Einheit oder die leichte Kraft an ihre Stelle. Erkannt wird
 // am Text, denn die Planzeile kennt keine Uebungen; ein verneintes Wort («ohne Sprünge») zaehlt nicht.
+// Wie der Text danach aussieht: lib/bausteinText.ts.
 //
 // Rein, ohne Datenbank.
 
+import { textOhne, titelOhne } from "./bausteinText";
 import { ersatzArt } from "./ersatzTitel";
 import { istBeinOrt } from "./koerperRegion";
 import { istSchwereBeinkraft } from "./kraftAbstand";
@@ -28,12 +30,13 @@ export const BAUSTEIN_NAME: Record<Baustein, string> = {
 
 const VOR = "(?<![a-zäöüß])";
 
-// «Sprunggelenk» ist keiner, «Sprungkraft» schon. «Hop» und «Jump» stehen in den englischen Uebungsnamen.
+// «Sprunggelenk» ist keiner, «Sprungkraft» schon. «Hop» und «Jump» stehen in den englischen Uebungsnamen,
+// «Wood Chops» und «Workshop» sind keine.
 const SPRUNG = new RegExp(
-  `${VOR}(?:[a-zäöüß-]*sprünge[a-zäöüß]*|[a-zäöüß-]*spruenge[a-zäöüß]*|[a-zäöüß-]*sprung(?!gelenk|schanze|brett)[a-zäöüß]*|[a-z-]*\\s?jumps?(?![a-zäöüß])|[a-z-]*\\s?hops?(?![a-zäöüß])|hüpf[a-zäöüß]*|huepf[a-zäöüß]*|seilspringen|springen|plyo[a-zäöüß]*|skippings?|burpees?|bounds?|bounding|pogos?|umwandlungskraft|reaktiv[a-zäöüß]*|counter.?movements?|landungen|landings?|bodenkontakte?n?)`,
+  `${VOR}(?:[a-zäöüß-]*sprünge[a-zäöüß]*|[a-zäöüß-]*spruenge[a-zäöüß]*|[a-zäöüß-]*sprung(?!gelenk|schanze|brett)[a-zäöüß]*|[a-z-]*\\s?jumps?(?![a-zäöüß])|[a-z-]*\\s?(?<![cs])hops?(?![a-zäöüß])|hüpf[a-zäöüß]*|huepf[a-zäöüß]*|seilspringen|springen|plyo[a-zäöüß]*|skippings?|burpees?|bounds?|bounding|pogos?|umwandlungskraft|reaktiv[a-zäöüß]*|counter.?movements?|landungen|landings?|bodenkontakte?n?)`,
   "gi",
 );
-const SPRINT = new RegExp(`${VOR}(?:[a-zäöüß-]*sprints?(?![a-zäöüß])|sprinten|antritte?n?(?![a-zäöüß])|steigerung(?:en|s(?:lauf|läufe|läufen|laeufe|laeufen))(?![a-zäöüß])|strides?(?![a-zäöüß])|attacken?(?![a-zäöüß]))`, "gi");
+const SPRINT = new RegExp(`${VOR}(?:[a-zäöüß-]*sprints?(?![a-zäöüß])|sprinten|antritte?n?(?![a-zäöüß])|steigerung(?:en|sl[aäeu]+fe?n?)(?![a-zäöüß])|strides?(?![a-zäöüß])|attacken?(?![a-zäöüß]))`, "gi");
 const SPRINT_DISTANZ = /sprint-?\s*(?:distanz|triathlon)|sprinttriathlon/gi;
 const BERGAB = new RegExp(
   `${VOR}(?:bergab-?\\s?(?:tempo|intervall[a-zäöüß]*|läufe?n?|laeufe?n?|wiederholung[a-zäöüß]*|sprints?)|downhill-?\\s?(?:tempo|intervall[a-zäöüß]*|repeats?)|(?:schnell|zügig|zuegig|hart|tempo|flott)[^.;,]{0,25}bergab|bergab[^.;,]{0,25}(?:schnell|zügig|zuegig|hart|tempo|flott))`,
@@ -73,32 +76,6 @@ export function gesperrteIn(z: BausteinZeile, gesperrt: ReadonlySet<Baustein>): 
 
 const MUSTER: Record<Baustein, RegExp> = { sprung: SPRUNG, sprint: SPRINT, bergab: BERGAB, schwereKraft: SCHWER };
 
-/** Der Text ohne die Teile, die einen gesperrten Baustein nennen. */
-function ohneTeile(text: string, gesperrt: readonly Baustein[]): string {
-  const trifft = (t: string) => gesperrt.some((b) => nennt(t.replace(SPRINT_DISTANZ, " "), MUSTER[b]));
-  const saetze = text.split(/(?<=[.;!?])\s+|\n+/);
-  const bleibt = saetze.flatMap((satz) => {
-    if (!trifft(satz)) return [satz.trim()];
-    // Eine Aufzaehlung behaelt ihre uebrigen Teile: «Kniebeugen 3x8, Box Jumps 3x5, Rumpf» → «Kniebeugen 3x8, Rumpf».
-    const teile = satz.replace(/[.;!?]\s*$/, "").split(/\s*(?:,|·|\+|;)\s*|\s+(?:und|sowie|dazu|danach|dann|anschliessend)\s+/);
-    const rest = teile.filter((t) => t.trim() && !trifft(t));
-    return rest.length > 0 && rest.length < teile.length ? [`${rest.join(", ").trim()}.`] : [];
-  });
-  return bleibt
-    .filter(Boolean)
-    .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
-    .join(" ")
-    .trim();
-}
-
-/** Ein Titel ohne den Baustein: «Lockerer Lauf mit Steigerungen» → «Lockerer Lauf». Null, wenn nichts bleibt. */
-function titelOhne(titel: string, gesperrt: readonly Baustein[]): string | null {
-  const trifft = (t: string) => gesperrt.some((b) => nennt(t, MUSTER[b]));
-  if (!trifft(titel)) return titel;
-  const teile = titel.split(/\s*(?:\+|:|,|·|\/|\(|\)|–|—)\s*|\s+(?:mit|und|inkl\.?|plus)\s+/).filter((t) => t.trim());
-  const rest = teile.filter((t) => !trifft(t));
-  return rest.length > 0 && rest[0].trim().length >= 4 ? rest.join(", ").trim() : null;
-}
 
 /** So kurz ist keine Beschreibung mehr, die man ausfuehren kann. */
 const DETAIL_MINDESTENS = 12;
@@ -112,8 +89,9 @@ export function ohneBausteine<T extends BausteinZeile>(z: T, gesperrt: ReadonlyS
   const treffer = gesperrteIn(z, gesperrt);
   if (treffer.length === 0) return z;
   if (treffer.includes("schwereKraft")) return ersatz(z, treffer);
-  const title = titelOhne(z.title, treffer);
-  const detail = ohneTeile(z.detail ?? "", treffer);
+  const trifft = (t: string) => treffer.some((b) => nennt(t.replace(SPRINT_DISTANZ, " "), MUSTER[b]));
+  const title = titelOhne(z.title, trifft);
+  const detail = textOhne(z.detail ?? "", trifft);
   if (!title || detail.length < DETAIL_MINDESTENS) return ersatz(z, treffer);
   const neu = { ...z, title, detail } as T;
   return gesperrteIn(neu, gesperrt).length > 0 ? ersatz(z, treffer) : neu;

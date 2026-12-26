@@ -208,6 +208,23 @@ test("ein Bestandskonto verliert nichts: ohne Rolle und ohne Zeit gibt es weiter
   }
 });
 
+test("ohne Antwort zum Springen faellt nur der Sprungteil, und niemand liest von einer Beschwerde", { skip }, async () => {
+  const { setzeSperreDurch } = await import("../lib/beschwerdenAblauf.ts");
+  const morgen = shiftIsoDate(HEUTE, 1);
+  const lauf = async (aufnahme) => {
+    const id = await konto({ aufnahme });
+    await repo.setPlannedWorkout(id, morgen, { day: weekdayShortZurich(morgen), title: "Kraft Beine mit Plyometrie", detail: "Zu Beginn Plyometrie mit 30 Bodenkontakten, dann Kniebeuge 3×6 und Rumpf, ca. 50 Min.", sessionTyp: "kraft", durationMin: 50 });
+    await setzeSperreDurch(id, { ohneUhr: true });
+    return (await zeilen(id)).find((w) => w.date === morgen);
+  };
+  const neu = await lauf({ ab: abAm(2) });
+  assert.equal(neu.title, "Kraft Beine");
+  assert.equal(neu.detail, "Kniebeuge 3×6 und Rumpf, ca. 50 Min.");
+  assert.match(neu.note, /Neues Konto/);
+  assert.doesNotMatch(neu.note, /Beschwerde/);
+  assert.equal((await lauf(null)).title, "Kraft Beine mit Plyometrie", "ein Bestandskonto ohne Beschwerde bleibt unberuehrt");
+});
+
 test("wer schon einen Plan hat, behaelt ihn, wenn spaeter eine Sportart dazukommt", { skip }, async () => {
   const { ladePlanSicht, planRefreshNeed } = await import("../lib/plan.ts");
   const id = await konto({ weeklyGoalHours: 5, secondarySports: ["radsport"], planPhaseLabel: "Aufbau", planLastRegeneratedAt: new Date(), aufnahme: { ab: abAm(20), rollen: {} } });
@@ -228,12 +245,12 @@ test("die Nachfrage im Planlauf: eine am Tag, nicht neben einer Frage des Coachs
   await repo.addCoachMessage(id, "assistant", "Wie war der Lauf heute?");
   assert.match(await lauf(), /wartet/, "der Coach hat heute schon gefragt");
   await db.delete(schema.coachMessages).where(eq(schema.coachMessages.userId, id));
-  assert.match(await lauf(), /nach «beschwerden» gefragt/);
+  assert.match(await lauf(), /nach «umfang» gefragt/);
   const [frage] = await nachrichten(id);
-  assert.match(frage, /sechs Monaten/);
+  assert.match(frage, /in den letzten vier Wochen etwa trainiert/);
   assert.equal(await lauf(), null, "heute keine zweite");
   assert.equal((await nachrichten(id)).length, 1);
-  assert.deepEqual((await repo.getAthleteProfile(id)).aufnahme.fragen, [{ feld: "beschwerden", am: HEUTE, mal: 1 }]);
+  assert.deepEqual((await repo.getAthleteProfile(id)).aufnahme.fragen, [{ feld: "umfang", am: HEUTE, mal: 1 }]);
 });
 
 test("das Werkzeug traegt Antworten nur bei einem neuen Konto ein, ohne Text zur Gesundheit", { skip }, async () => {

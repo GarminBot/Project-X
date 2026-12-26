@@ -258,7 +258,7 @@ test("Verdrahtet: Planlauf, Neuaufbau, Plan-Pruefung und Edit-Werkzeug rufen die
   const netz = lies("../lib/wochenvertragNetz.ts");
   const nachAbstand = netz.indexOf("const entschaerft = abstandK");
   const kraftSchritt = netz.indexOf("const kraftEntschaerft = kraftK");
-  const kraftNetzSchritt = netz.indexOf("const bilanzen = wochenBilanzenFuer(\n      basis.map(");
+  const kraftNetzSchritt = netz.indexOf("zeilen = ersetzeZeile(zeilen, kand, inhaltFuer(g, pruef.kontext.kraftphase, kand.vorSchwelle === true));");
   assert.ok(nachAbstand > 0 && kraftNetzSchritt > nachAbstand && kraftSchritt > kraftNetzSchritt, "im Neuaufbau: Abstand, Kraft-Netz, schwere Kraft");
   assert.ok(lies("../lib/planEditTool.ts").includes('const kraftAbstand = planGeaendert ? await kraftAbstandVerletzt(userId, operations) : "";'));
   assert.ok(lies("../lib/planSanity.ts").includes("befunde.push(...pruefeKraftAbstand(plan, ctx));"));
