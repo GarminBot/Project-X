@@ -52,7 +52,7 @@ test("startzeitOffen: in den letzten vier Tagen, bei Rennen, solange sie niemand
 
 test("startzeitBesprochen: er hat sie genannt oder der Coach hat gefragt, und es ging um dieses Rennen", () => {
   const r = am("2026-12-31");
-  const sagt = (role, content, tag = "2026-12-27") => startzeitBesprochen([{ role, content, createdAt: `${tag}T10:00:00Z` }], r);
+  const sagt = (role, content, tag = "2026-12-27") => startzeitBesprochen([{ role, content, createdAt: `${tag}T10:00:00Z` }], r, [r]);
   for (const ja of [
     "Der Stauseelauf startet um 11:20",
     "Das Rennen ist am Donnerstag. Start 11.20 Uhr.",
@@ -70,6 +70,19 @@ test("startzeitBesprochen: er hat sie genannt oder der Coach hat gefragt, und es
   assert.equal(sagt("assistant", "Wann ist am Donnerstag der Startschuss?"), true);
   assert.equal(sagt("assistant", "Am Donnerstag ist dein Rennen. Die Startzeit steht noch nicht fest."), false, "keine Frage");
   assert.equal(sagt("assistant", "Wann startest du morgen den Longrun vor dem Rennen?"), false, "ein anderer Tag");
+});
+
+test("startzeitBesprochen: bei mehreren Rennen gilt eine Nachricht dem genannten, sonst dem naechsten", () => {
+  const [a, b] = [am("2026-12-31"), am("2027-01-02", { id: "b", name: "Neujahrslauf" })];
+  const alle = [b, am("2026-12-28", { id: "c", name: "Trainingslager", kind: "trainingslager" }), a, am("2026-12-20", { id: "d", name: "Chlauslauf" })];
+  const gilt = (role, content) => [a, b].map((r) => startzeitBesprochen([{ role, content, createdAt: "2026-12-28T10:00:00Z" }], r, alle));
+  // Mit Uhr steht in der eigenen Frage «auch das Rennen mit deiner Zielpace».
+  assert.deepEqual(gilt("assistant", startzeitFrageText(a, LAEUFER, true)), [true, false]);
+  assert.deepEqual(gilt("assistant", startzeitFrageText(b, LAEUFER, true)), [false, true]);
+  assert.deepEqual(gilt("user", "Startzeit ist 11:20"), [true, false], "ohne Namen das naechste");
+  assert.deepEqual(gilt("user", "Der Neujahrslauf startet um 13 Uhr"), [false, true]);
+  assert.deepEqual(gilt("user", "Das Rennen am 2.1. startet um 13 Uhr"), [false, true]);
+  assert.deepEqual(gilt("user", "Das Rennen am Samstag startet um 13 Uhr"), [false, true]);
 });
 
 test("die Frage nennt Tag und Rennen, und was es fuer die Uhr sonst noch gibt", () => {
@@ -122,9 +135,11 @@ test("einmal je Rennen, und nur tagsueber", async (t) => {
   assert.equal((await chat()).length, 0);
 });
 
-test("zwei Rennen: zuerst nach dem naechsten, dann nach dem anderen", async (t) => {
+test("zwei Rennen: zuerst nach dem naechsten, dann nach dem anderen, auch mit verbundener Uhr", async (t) => {
   const { id, lauf, chat } = await konto(t, {}, [{ date: inTagen(4), name: "Silvesterlauf 10 km" }, { date: inTagen(3), name: "Chlauslauf 5 km" }, { date: inTagen(9), name: "Neujahrslauf" }]);
+  await db.insert(schema.connections).values({ userId: id, provider: "garmin" });
   assert.match(await lauf(), /Chlauslauf/);
+  assert.match((await chat())[0], /das Rennen mit deiner Zielpace/);
   assert.equal(await lauf(), null, "heute nicht noch eine Frage");
   await db.update(schema.coachMessages).set({ createdAt: new Date(Date.now() - 30 * 3_600_000) }).where(eq(schema.coachMessages.userId, id));
   assert.match(await lauf(), /Silvesterlauf/);

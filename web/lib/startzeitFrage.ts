@@ -8,8 +8,9 @@
 // Rein, ohne Datenbank.
 
 import { normalisiere, saetzeMitStelle } from "./engines/aussagen";
+import { nenntDatum } from "./engines/fahrtagBesprochen";
 import { tageIm } from "./engines/planAussage";
-import { aufwaermWort, einlaufMinuten, moeglicheWahl, type RenntagAthlet, type RenntagRennen } from "./renntag";
+import { aufwaermWort, einlaufMinuten, istRennen, moeglicheWahl, type RenntagAthlet, type RenntagRennen } from "./renntag";
 import { nenntRennen } from "./renntagPlan";
 import { weekdayShortZurich, zurichDayKey } from "./time";
 
@@ -25,12 +26,18 @@ const VOM_RENNEN = /\b(?:rennen|wettkampf|startzeit|startschuss|renntag)\b/;
 /**
  * War von der Startzeit dieses Rennens schon die Rede? Er hat sie genannt, dann traegt der Coach sie aus dem Verlauf
  * ein; oder der Coach hat danach gefragt. Ein Satz ueber einen anderen Tag («morgen starte ich um 7 Uhr») zaehlt nicht.
+ *
+ * `rennen` sind alle, die eingetragen sind: Nennt die Nachricht eines mit Namen oder Tag, gilt sie nur dem, sonst dem
+ * naechsten. Die Frage zum ersten Rennen spricht auch von «Rennen»: nach dem zweiten haette sonst nie jemand gefragt.
  */
-export function startzeitBesprochen(verlauf: readonly Nachricht[], r: Pick<RenntagRennen, "name" | "date">): boolean {
+export function startzeitBesprochen(verlauf: readonly Nachricht[], r: RenntagRennen, rennen: readonly RenntagRennen[]): boolean {
   return verlauf.some((m) => {
     const am = zurichDayKey(new Date(m.createdAt));
     const ganz = normalisiere(m.content);
-    const vomRennen = VOM_RENNEN.test(ganz) || nenntRennen(m.content, r.name) || tageIm(ganz, am).includes(r.date);
+    const tage = tageIm(ganz, am);
+    const genannt = rennen.filter((x) => nenntRennen(m.content, x.name) || tage.includes(x.date) || nenntDatum(ganz, x.date));
+    const naechster = rennen.flatMap((x) => (istRennen(x) && x.date >= am ? [x.date] : [])).sort()[0];
+    const vomRennen = genannt.length > 0 ? genannt.some((x) => x.name === r.name && x.date === r.date) : r.date === naechster && VOM_RENNEN.test(ganz);
     return (
       vomRennen &&
       saetzeMitStelle(m.content).some(({ satz }) =>

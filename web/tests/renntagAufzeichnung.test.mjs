@@ -150,9 +150,13 @@ test("nach dem Einlaufen wartet der Coach auf das Rennen, aber nicht ewig und ni
   assert.equal(wartetAufsRennen(spaet, ein, um("19:59")), true);
   assert.equal(wartetAufsRennen(spaet, ein, um("20:00")), false);
   const frueh = auf("Laufen", "06:30", 1.5, 10);
-  const lang = stand([frueh], { rennen: { ...STAUSEE, name: "Marathon", wettkampfDaten: { zeitbudget: { zielSek: 5 * 3600 }, renntag: { startzeit: "07:00", gesetztAm: TAG } } }, zeile: null });
+  const marathon = (mehr) => stand([frueh], { rennen: { ...STAUSEE, name: "Marathon", wettkampfDaten: { zeitbudget: { zielSek: 5 * 3600 }, renntag: { startzeit: "07:00", gesetztAm: TAG } }, ...mehr }, zeile: null });
+  const lang = marathon({ note: null });
   assert.equal(wartetAufsRennen(lang, frueh, um("15:59")), true);
   assert.equal(wartetAufsRennen(lang, frueh, um("16:00")), false);
+  // Steht ein Ziel in der Notiz, gilt das und nicht das Zeitbudget: 42.2 km in 4:00/km sind 2 h 49.
+  assert.equal(wartetAufsRennen(marathon({}), frueh, um("13:48")), true);
+  assert.equal(wartetAufsRennen(marathon({}), frueh, um("13:49")), false);
 
   // Ein Abendlauf: gefragt wird am naechsten Morgen.
   const abend = auf("Laufen", "17:30", 2.4, 14);

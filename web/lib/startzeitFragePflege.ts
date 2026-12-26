@@ -45,7 +45,7 @@ export async function pflegeStartzeitFrage(userId: string, a: Angaben): Promise<
     for (const r of offen) {
       if (await wurdeGesendet(userId, STARTZEIT_FRAGE, r.id)) continue;
       const verlauf = await getCoachMessages(userId, STARTZEIT_TAGE_VORHER + 3, 120);
-      if (startzeitBesprochen(verlauf, r)) continue;
+      if (startzeitBesprochen(verlauf, r, a.races)) continue;
       const morgen = r.date === shiftIsoDate(a.heute, 1);
       if (!morgen && (a.andereMeldung || heuteGefragt(verlauf, a.heute))) return null;
       if (!(await darfProaktiv(userId, STARTZEIT_FRAGE)).erlaubt) return null;
