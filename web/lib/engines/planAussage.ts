@@ -279,13 +279,24 @@ export function behauptetPlanStand(text: string): boolean {
 }
 
 const NOCH_NICHT = "Auf deiner Uhr liegt die Einheit noch nicht.";
+/** Der Tag gehoert zur Einheit: «der Lauf von morgen», «die Kraft fuer heute Abend». «Ab morgen» nicht. */
+const TAG_DER_EINHEIT = new RegExp(String.raw`\b(?:von|vom|fuer|am) ${EIN_TAG}\b`);
+/** Er nennt den freien Tag selbst, oder eine Aufzeichnung, die noch auf der Uhr liegt. */
+const NICHT_GEPLANT = /\b(?:ruhetag\w*|frei|pause|aufzeichnung\w*|aufnahme\w*|aufgezeichnet\w*|gespeichert\w*|synchron\w*|gelaufen\w*|gefahren\w*)\b/;
 
 function uhrBefund(teil: string, stand: PlanStand): { befund: string; ersatz: string } | null {
   if (!AUF_UHR.test(teil) || NICHT_SICHER.test(teil)) return null;
   const tage = tageIm(teil, stand.heute);
   const nah = shiftIsoDate(stand.heute, 7);
   const gemeint = stand.tage.filter((z) => z.sessionTyp !== "ruhe" && (tage.length > 0 ? tage.includes(z.date) : z.date <= nah));
-  if (gemeint.length === 0 || gemeint.some((z) => z.watchStatus === "pushed" && !uhrAbweichung(z))) return null;
+  if (gemeint.length === 0) {
+    // An dem Tag steht nur ein Ruhetag: dann liegt dafuer auch nichts auf der Uhr.
+    const genannt = stand.tage.filter((z) => tage.includes(z.date));
+    if (genannt.length === 0 || genannt.some((z) => z.watchStatus === "pushed") || !TAG_DER_EINHEIT.test(ohneTageszeit(teil)) || NICHT_GEPLANT.test(teil)) return null;
+    const wann = `Am ${tage.map(tagText).join(" und ")}`;
+    return { befund: `${wann} steht im Plan keine Einheit, also liegt dafuer auch keine auf der Uhr. Sag, was im Plan wirklich steht.`, ersatz: `${wann} steht keine Einheit im Plan.` };
+  }
+  if (gemeint.some((z) => z.watchStatus === "pushed" && !uhrAbweichung(z))) return null;
   const anders = gemeint.find((z) => uhrAbweichung(z));
   if (anders)
     return {

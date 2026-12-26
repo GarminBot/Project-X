@@ -552,11 +552,11 @@ async function generateWatchStepsMitModell(
 }
 
 /** Was der Athlet liest, geht durch denselben Filter wie Titel und Beschreibung im Plan: am 24.11.2026 stand ein JSON-Block im Hinweis. */
-const uhrText = (t: string) => mitUmlauten(gespeicherterText(t));
+const fuerDieUhr = (t: string) => mitUmlauten(gespeicherterText(t));
 function lesbar<S extends WatchStep>(s: S): S {
-  const mit = { ...s, ...(s.description ? { description: uhrText(s.description) } : {}) };
+  const mit = { ...s, ...(s.description ? { description: fuerDieUhr(s.description) } : {}) };
   if (mit.kind === "repeat") return { ...mit, steps: mit.steps.map(lesbar) };
-  return { ...mit, ...("hinweis" in mit && mit.hinweis ? { hinweis: uhrText(mit.hinweis) } : {}) };
+  return { ...mit, ...("hinweis" in mit && mit.hinweis ? { hinweis: fuerDieUhr(mit.hinweis) } : {}) };
 }
 
 // Liefert den fertigen WatchPlan einer Zeile: entweder den bereits
@@ -752,7 +752,7 @@ export async function ensureWatchPlan(
   const neu: WatchPlan = {
     sport,
     steps: generated.steps.map(lesbar),
-    ...(generated.kurz ? { kurz: uhrText(generated.kurz) } : {}),
+    ...(generated.kurz ? { kurz: fuerDieUhr(generated.kurz) } : {}),
     quelle: generated.quelle ?? "modell",
     ...(generated.nurRahmen ? { nurRahmen: true } : {}),
     ...(nachgebaut ? { nachgebaut } : {}),

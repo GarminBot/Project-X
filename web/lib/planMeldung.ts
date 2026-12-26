@@ -13,6 +13,7 @@ import { falte } from "./falte";
 import type { ProtokollInhalt } from "./planProtokoll";
 import { STARTWERTE } from "./startwerte";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
+import { mitKurzenDaten } from "./zeitformat";
 
 export type MeldeEintrag = {
   id: string;
@@ -99,12 +100,13 @@ export function planMeldungText(eintraege: readonly MeldeEintrag[], plan: readon
     schon.set(grund, z.am);
     return `. ${grund}`;
   };
-  return [
+  // Eine feste Regel als Grund nennt ihre Daten roh («bis 2027-01-31»).
+  return mitKurzenDaten([
     `**Dein Plan hat sich geändert.**${einer ? ` ${gruende[0]}` : ""}`,
     "",
     ...zeigen.map((z) => `- ${z.text}${warum(z)}`),
     ...(rest > 0 ? [`- und ${rest} weitere ${rest === 1 ? "Änderung" : "Änderungen"} unter «Plan»`] : []),
     "",
     "Passt dir etwas davon nicht, schreib mir.",
-  ].join("\n");
+  ].join("\n"));
 }

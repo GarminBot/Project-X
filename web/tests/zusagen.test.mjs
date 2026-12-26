@@ -135,6 +135,24 @@ test("F-15: «liegt auf der Uhr» nur, wenn es dort liegt und stimmt", async () 
   assert.equal(await pruefe("Soll ich dir den Lauf auf die Uhr legen?", [zeile(1, "Lauf")]), null);
 });
 
+test("F-15: fuer einen Ruhetag liegt nichts auf der Uhr", async () => {
+  const ruhe = zeile(1, "Ruhetag", { sessionTyp: "ruhe", durationMin: 0, watchStatus: "none" });
+  const lauf = zeile(0, "Lauf", { watchStatus: "pushed" });
+  for (const satz of ["Der Lauf von morgen steht auf deiner Uhr.", "Die Kraft für morgen Abend liegt jetzt auf deiner Uhr."]) {
+    const r = await pruefe(satz, [lauf, ruhe]);
+    assert.match(r?.[0].hinweis ?? "", /steht im Plan keine Einheit, also liegt dafuer auch keine auf der Uhr/, satz);
+    assert.match(r[0].ersatz, /^Am [A-Z][a-z] \d\d\.\d\d\. steht keine Einheit im Plan\.$/);
+  }
+  for (const satz of [
+    "Ab morgen liegen alle Einheiten auf deiner Uhr.",
+    "Der Ruhetag von morgen ist auch auf deiner Uhr vermerkt.",
+    "Die Aufzeichnung von morgen liegt auf deiner Uhr.",
+  ])
+    assert.equal(await pruefe(satz, [lauf, ruhe]), null, satz);
+  assert.equal(await pruefe("Das Dehnen für morgen liegt auf deiner Uhr.", [{ ...ruhe, title: "Ruhetag, 15 Min Dehnen", watchStatus: "pushed" }]), null, "das liegt wirklich dort");
+  assert.equal(await pruefe("Der Lauf von morgen steht auf deiner Uhr.", [lauf]), null, "ueber morgen ist nichts bekannt");
+});
+
 test("«steht im Plan» wird mit dem Plan verglichen: Dauer und Ruhetag", async () => {
   assert.match((await pruefe("Morgen stehen 60 Min im Plan.", [zeile(1, "Lockerer Lauf")]))[0].hinweis, /"Lockerer Lauf" \(40 Min\)/);
   assert.equal(await pruefe("Morgen stehen 40 Min im Plan.", [zeile(1, "Lockerer Lauf")]), null);

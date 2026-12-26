@@ -203,11 +203,19 @@ test("R-140, F-05: zwei Fragen, deren Antwort er eintraegt, werden eine", async 
 });
 
 test("R-144: «steht auf der Uhr» ohne nachzusehen kommt nicht durch", async () => {
-  const id = await konto();
-  modell = ["Der Lauf von morgen steht auf deiner Uhr.", "Der Lauf von morgen steht auf deiner Uhr."];
-  const a = await frag(id, "Ist der Lauf morgen bereit?");
-  assert.ok(!/steht auf deiner Uhr\.$/.test(a.gelesen.trim()), a.gelesen);
-  assert.ok(a.gelesen.length > 10);
-  assert.equal(a.gespeichert, a.gelesen);
-  assert.equal(anfragen.length, 2, "einmal nachgefasst");
+  // Mit eigener Zeile fuer morgen: im Standardplan haengt es am Wochentag, und samstags stand dort ein
+  // Ruhetag. Bis zum 26.12.2026 ging der Satz dann durch.
+  const lauf = { title: "Lockerer Lauf", detail: "40 Min ruhig.", sessionTyp: "z1z2", durationMin: 40 };
+  const ruhetag = { title: "Ruhetag", detail: "", sessionTyp: "ruhe", durationMin: 0 };
+  for (const morgen of [lauf, ruhetag]) {
+    anfragen = [];
+    const id = await konto();
+    await db.insert(plannedWorkouts).values({ userId: id, date: shiftIsoDate(HEUTE, 1), day: "Mo", herkunft: "coach", ...morgen });
+    modell = ["Der Lauf von morgen steht auf deiner Uhr.", "Der Lauf von morgen steht auf deiner Uhr."];
+    const a = await frag(id, "Ist der Lauf morgen bereit?");
+    assert.ok(!/steht auf deiner Uhr\.$/.test(a.gelesen.trim()), a.gelesen);
+    assert.ok(a.gelesen.length > 10);
+    assert.equal(a.gespeichert, a.gelesen);
+    assert.equal(anfragen.length, 2, `einmal nachgefasst: ${morgen.title}`);
+  }
 });

@@ -120,7 +120,8 @@ test("3: der Generator liefert den Einzeiler und speichert ihn mit der Struktur"
   const schema = ab(gen, "const STEPS_SCHEMA", 600);
   assert.match(schema, /required: \["steps", "kurz"\]/);
   // Seit dem 25.12.2026 durch gespeicherterText: ein Werkzeug-Aufruf oder Feldname darin steht sonst auf der Karte.
-  assert.match(gen, /kurz: gespeicherterText\(generated\.kurz\)/, "ensureWatchPlan muss kurz in den WatchPlan schreiben");
+  assert.match(gen, /kurz: fuerDieUhr\(generated\.kurz\)/, "ensureWatchPlan muss kurz in den WatchPlan schreiben");
+  assert.match(gen, /const fuerDieUhr = \(t: string\) => mitUmlauten\(gespeicherterText\(t\)\);/);
 });
 
 test("4: vor der Einwilligung laedt nichts von Google — weder Vorschaubild noch Spieler", () => {
