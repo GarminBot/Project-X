@@ -5760,9 +5760,9 @@ Beide vollen Läufe hatten Gesellschaft: vorher rechnete eine andere Sitzung mit
 - `gespraechsStand` (zweimal der Nährstoff-Hinweis) ist zwischen 00:00 und 01:30 rot. Das Testkonto hat «vor 90 Minuten» gegessen, und das ist dann gestern.
 - `webChat` («steht auf der Uhr» ohne nachzusehen) ist samstags rot, und dahinter steht eine Lücke im Code. Ist der genannte Tag ein Ruhetag, prüft `uhrBefund` (`lib/engines/planAussage.ts`) nichts. «Der Lauf von morgen steht auf deiner Uhr» käme so beim Athleten an.
 
-## 24./25.12.2026 — Stabilisierung nach dem Audit, Phase 2 (Zweig `phase2`, noch nicht live)
+## 24./26.12.2026 — Stabilisierung nach dem Audit, Phase 2 (Zweig `phase2`, live seit 26.12.2026)
 
-Fynn: «Mach weiter mit der nächsten phase». Gebaut sind seine R-114 bis R-118, R-122 und die Prüfpunkte 27 bis 32 (im Repo R-127 bis R-131, R-135; Zuordnung in Abschnitt 0.8 des Trainingsdokuments). Live geht das erst nach dem 4. Januar 2027: So lange läuft die Messwoche der Gespräch-Pakete, und beides zugleich liesse sich nicht auseinanderhalten. Die Regeln stehen in REGELN.md, hier steht, was sich dabei zeigte.
+Fynn: «Mach weiter mit der nächsten phase». Gebaut sind seine R-114 bis R-118, R-122 und die Prüfpunkte 27 bis 32 (im Repo R-127 bis R-131, R-135; Zuordnung in Abschnitt 0.8 des Trainingsdokuments). Live sollte das erst nach dem 4. Januar 2027, weil bis dahin die Messwoche der Gespräch-Pakete lief. Fynn hat es am 26.12. vorgezogen: «Mach es jetzt». Wer die Messgrössen auf /admin/technik liest, trennt deshalb die Zeit vor und nach dem 26.12. Die Regeln stehen in REGELN.md, hier steht, was sich dabei zeigte.
 
 - **R-128, Last je Sportart (seine R-115):** Die Lastprüfung bat das Modell jeden Tag neu um 10 bis 20 % weniger, aus einem Anlass wurden so mehrere Kürzungen. Jetzt nimmt der Code einmal für sieben Tage Last heraus, zuerst Umfang, nie «locker statt hart». Von 43 geplanten Wochen lägen 14 über der neuen Grenze. Die Belege dafür sind schwach (Trainingsdokument 5.4.1), das ist Fynn gemeldet.
 - **R-127, vorgegebener Plan (seine R-114):** Was vom Athleten oder seinem Trainer kommt, steht über der Lastbegrenzung. Zahlen aus einem Dokument gelten erst nach seinem Ja.
@@ -5790,4 +5790,6 @@ Fynn: «Mach weiter mit der nächsten phase». Gebaut sind seine R-114 bis R-118
 - Längere Läufe in einer eingefrorenen Kopie (zweiter Ordner, eigene Verknüpfung auf `node_modules`), dann lässt sich daneben weiterarbeiten.
 - Tests, die an der nächsten Kalenderwoche rechnen, einmal mit gestellter Uhr über acht Wochentage laufen lassen.
 
-**Migrationen, alle drei nur lokal eingespielt:** 0131 (`last_massnahme`), 0132 (`langzeit_basis`), 0133 (sechs Spalten an `memory_entries`, `text_vorlieben`, Tabelle `messwerte`). Sie fügen nur hinzu. In Produktion erst mit Fynns Ja, und vor dem Code.
+**Migrationen:** 0131 (`last_massnahme`), 0132 (`langzeit_basis`), 0133 (sechs Spalten an `memory_entries`, `text_vorlieben`, Tabelle `messwerte`). Sie fügen nur hinzu. In Produktion seit dem 26.12.2026, 10:07 Uhr, mit Fynns Ja und vor dem Code.
+
+**Vor dem Livegang trocken durchgespielt:** die echte Route des Planlaufs mit dem neuen Code gegen die Produktion, jede Abfrage in `BEGIN READ ONLY`, Schreibbefehle nur aufgezeichnet, das Netz gesperrt. Drei Läufe (mittags, abends, nachts), 16 Konten: keine Kürzung, kein Neuaufbau, kein Fehler, eine neue Meldung (Langzeitwert). Der Schalter der Probezeit (`COACH_PROBEZEIT_AKTIV`) muss dabei gesetzt sein, sonst gelten abgelaufene Konten als aktiv und der Lauf zeigt Nachrichten, die es nie gäbe.

@@ -993,7 +993,7 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 - Geplante Einheiten gehen auf: Garmin (direkt, offiziell über die Training API), **Intervals.icu**, `.fit`-Datei, Kalender. Wahoo und COROS können es im Code, stehen aber unter Bald.
 
 **Womit zu rechnen ist**
-- Rund 9'610 Tests in 726 Dateien (`cd web && npm test`), Website 242 (`cd site && npm test`, mit Export). Migrationen bis `0133`; 0131 bis 0133 waren am 26.12.2026 noch nicht in Produktion.
+- Rund 9'620 Tests in 726 Dateien (`cd web && npm test`), Website 242 (`cd site && npm test`, mit Export). Migrationen bis `0133`, alle in Produktion (0131 bis 0133 seit dem 26.12.2026).
 - Kosten je Athlet und Monat: gemessen rund **1.20 $** seit dem GLM-Umbau (27.09.–25.10.2026). Mit Chat und Proaktivem auf V4.1 Flash gerechnet rund **1.60 $**.
 - Harte Grenzen: 50 $/Monat je Athlet (Notbremse), 100 $/Monat gesamt (harter Stopp fuer alle).
 
