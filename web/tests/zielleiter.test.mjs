@@ -51,6 +51,10 @@ test("Die Zielzeit eines Wettkampfs: die Notiz, dann der Zieltext fuer dieselbe 
   const s = { km: 7.5, label: "7.5 km", hoehenmeterJeKm: null };
   assert.equal(rennzielSek({ ...DORFLAUF, note: "Ziel: Durchschnitt 4:00/km (ca. 30:07)" }, s), 1807);
   assert.equal(rennzielSek({ ...DORFLAUF, note: "Start 9:15. Zielzeit 31:00" }, s), 1860);
+  // Was zuerst steht, ist das Ziel; das Tempo vom Vorjahr dahinter nicht.
+  assert.equal(rennzielSek({ ...DORFLAUF, note: "Ziel 31:00, Vorjahr 33:00 (4:24/km)" }, s), 1860);
+  assert.equal(rennzielSek({ ...DORFLAUF, note: "Ziel unter 32 Min, Vorjahr 4:24/km" }, s), 1920);
+  assert.equal(rennzielSek({ ...DORFLAUF, note: "Ziel 4:00/km, Vorjahr 33:00" }, s), 1800);
   assert.equal(rennzielSek({ ...DORFLAUF, note: "Start/Ziel beim Schulhaus, 9:15 Uhr" }, s), null);
   assert.equal(rennzielSek({ ...DORFLAUF, note: null }, { km: 10, label: "10 km" }, "10 km unter 35 Minuten"), 2100);
   assert.equal(rennzielSek({ ...DORFLAUF, note: null }, s, "10 km unter 35 Minuten"), null, "35:00 gelten fuer 10 km");

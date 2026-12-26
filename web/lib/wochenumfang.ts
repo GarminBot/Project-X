@@ -151,7 +151,8 @@ const minutenVonEinheit = (e: UmfangEinheit) => (istLastfrei(e.type, e.title ?? 
 /** Die Minuten einer Planzeile. Ruhetag, ausgefallen, Lastfreies und ein Tag auf der Piste zaehlen null. */
 export const minutenVonZeile = (z: UmfangPlanZeile) =>
   z.sessionTyp === "ruhe" || z.outcome === "ausgefallen" || istLastfreiTitel(z.title) || !zaehltZumUmfang({ title: z.title }) ? 0 : Math.max(0, z.durationMin ?? 0);
-const istFest = (z: UmfangPlanZeile) => z.fest === true || z.pinned === true || z.sessionTyp === "fix";
+/** Laesst sich in der Planung nicht kuerzen. Ein Rennen ist so lang, wie es ist. */
+const istFest = (z: UmfangPlanZeile) => z.fest === true || z.pinned === true || z.sessionTyp === "fix" || z.sessionTyp === "wettkampf";
 
 /** Die Tage mit einer echten Aufzeichnung (ohne Lastfreies): nur Wochen mit einer davon zaehlen zum Schnitt. */
 export function aufzeichnungsTage(einheiten: readonly UmfangEinheit[]): Set<string> {

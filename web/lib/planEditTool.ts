@@ -75,6 +75,8 @@ import type { RegelStand } from "./festeRegelnNetz";
 import { zitatBelegt, type RegelZeile } from "./festeRegelnPruefung";
 import { umfangsWaechter } from "./umfangPruefung";
 import { nenntKadenz } from "./kadenz";
+import { istRennen, mitDistanz, rennenAm, rennenZurZeile, rennStart, renntagAthlet, renntagFuerZeile, uhrWorte } from "./renntag";
+import { istAufwaermzeile, istRennzeile } from "./renntagPlan";
 
 /**
  * So viele Tage voraus gilt ein im Gespraech gesetzter Tag als abgemacht, wenn das Modell nichts
@@ -257,9 +259,12 @@ const FOLGE =
 
 const STEHT_NOCH = (titel: string) => `"${titel}" sollte von diesem Tag weg, hat aber keinen neuen Platz und bleibt stehen. Klär zuerst das, dann den Rest.`;
 
-/** Eine Zeile der Datenbank, wie Pruefung und Simulation sie lesen. */
-const alsZeile = (w: Awaited<ReturnType<typeof getPlannedWorkoutsByDate>>[number]) => ({ ...w, detail: w.detail ?? "", watchSport: w.watchPlan?.sport ?? null });
-const ladeTag = async (userId: string, datum: string) => (await getPlannedWorkoutsByDate(userId, datum)).map(alsZeile);
+type Rennen = Awaited<ReturnType<typeof getRaces>>[number];
+/** Eine Zeile der Datenbank, wie Pruefung und Simulation sie lesen. `rennen`: das Rennen aus dem Kalender. */
+const alsZeile = (w: Awaited<ReturnType<typeof getPlannedWorkoutsByDate>>[number], rennen: readonly Rennen[]) => {
+  const r = rennenZurZeile(w, rennen);
+  return { ...w, detail: w.detail ?? "", watchSport: w.watchPlan?.sport ?? null, rennen: rennen.some((x) => x === r) };
+};
 
 async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: string): Promise<string> {
   const results: string[] = [];
@@ -277,7 +282,10 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
   });
   const tage = [...new Set(lesbar.flatMap((o) => [o.date?.trim(), o.toDate?.trim()]).filter((d): d is string => !!d && isValidIsoDate(d)))];
   /** Was an den Tagen dieses Aufrufs steht, bevor etwas geschrieben ist. */
-  const stehtDort = (await Promise.all(tage.map((d) => ladeTag(userId, d)))).flat();
+  // Ein Rennen steht im Kalender (R-155): Datum, Startzeit und Absage aendert manage_races, und seine Zeile weicht keiner anderen.
+  const rennen = (await getRaces(userId)).filter((r) => tage.includes(r.date) && istRennen(r));
+  const ladeTag = async (datum: string) => (await getPlannedWorkoutsByDate(userId, datum)).map((w) => alsZeile(w, rennen));
+  const stehtDort = (await Promise.all(tage.map(ladeTag))).flat();
   const operations = ordneOperationen(lesbar, stehtDort, verlangtTausch(athletenText));
 
   // Wird nach der Schleife ausgewertet: mindestens eine uhr-taugliche
@@ -362,14 +370,14 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
     // Was danach neu an einem Tag steht: die gesetzte oder angepasste Einheit, die verschobene, die getauschten.
     let neu: { date: string; z: Pick<PlanZeile, "title" | "detail" | "sessionTyp" | "durationMin" | "watchSport"> }[] = [];
     if (op.action === "set" || op.action === "edit") {
-      const a = aufgeloest(op, await ladeTag(userId, date));
+      const a = aufgeloest(op, await ladeTag(date));
       const voll = "fehlt" in a ? op : a.op;
       if (voll.action !== "move" && voll.title?.trim() && voll.detail?.trim()) neu = [{ date, z: { ...voll, title: voll.title.trim(), detail: voll.detail.trim() } }];
     } else if (op.action === "move" && ziel !== date) {
-      const q = quelleDerVerschiebung(await ladeTag(userId, date), op);
+      const q = quelleDerVerschiebung(await ladeTag(date), op);
       if (q) neu = [{ date: ziel, z: q }];
     } else if (op.action === "swap" && ziel !== date) {
-      const t = tauschZiele((await Promise.all([ladeTag(userId, date), ladeTag(userId, ziel)])).flat(), op);
+      const t = tauschZiele((await Promise.all([ladeTag(date), ladeTag(ziel)])).flat(), op);
       if (!("fehlt" in t)) neu = t.ziele.filter((x) => x.date !== x.zeile.date && steht(x.zeile)).map((x) => ({ date: x.date, z: x.zeile }));
     }
     for (const n of neu) {
@@ -469,9 +477,27 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
     const neu = op.title?.trim() ? [{ date, title: op.title, sessionTyp: op.sessionTyp, watchSport: op.watchSport }] : [];
     return nichtGefragt({ date, toDate: ziel, einheiten: [...dort, ...neu], weicht: weichen.filter((w) => [w.zeile.date, w.durch.date].some((d) => d === date || d === ziel)), vomCoach: op.vereinbart === false, aufWunsch: op.aufWunsch });
   };
+  const sacheDesKalenders = (op: Operation): string | null => {
+    const date = op.date?.trim();
+    const dort = stehtDort.filter((z) => z.date === date);
+    const zeile = dort.find((z) => z.rennen);
+    const r = zeile && rennenAm(rennen, date, zeile.title);
+    if (!r) return null;
+    const nichts = (warum: string) => `Nichts geändert für ${date}: ${warum}`;
+    if (op.action === "set" && istAufwaermzeile({ title: op.title ?? "" })) return nichts(`Einlaufen und Auslaufen gehoeren in die Zeile des Rennens. Aendere ihr detail mit 'edit', auf die Uhr kommt das Einlaufen von selbst.`);
+    if (op.action === "clear" && dort.every((z) => z === zeile || (op.slot && z.slot !== op.slot))) return nichts(`dort steht das Rennen "${r.name}". Startet er nicht, sag es zuerst ab: manage_races, action cancel, id ${r.id}.`);
+    if (op.action === "move" && op.toDate && op.toDate.trim() !== date && quelleDerVerschiebung(dort, op) === zeile) {
+      return nichts(`"${r.name}" ist ein Rennen. Findet es an einem anderen Tag statt, aendere es im Kalender: manage_races, action update, id ${r.id}, date ${op.toDate.trim()}.`);
+    }
+    const zeit = op.startTime?.trim();
+    if (!zeit || zeit === rennStart(r)) return null;
+    const neu = op.action === "set" || op.action === "edit" ? aufgeloest(op, dort) : null;
+    const amRennen = op.action === "move" ? quelleDerVerschiebung(dort, op) === zeile : neu != null && !("fehlt" in neu) && (neu.weg.includes(zeile) || (neu.op.action === "move" && quelleDerVerschiebung(dort, neu.op) === zeile));
+    return amRennen ? nichts(`die Startzeit gehoert zum Rennen: manage_races, action renntag, id ${r.id}, startzeit ${zeit}. Den Rest der Aenderung danach noch einmal ohne startTime.`) : null;
+  };
   const erlaubt: Operation[] = [];
   for (const op of operations) {
-    const gesperrt = (await ueberDieBitteHinaus(op)) ?? (await gesundheitsSperre(op));
+    const gesperrt = sacheDesKalenders(op) ?? (await ueberDieBitteHinaus(op)) ?? (await gesundheitsSperre(op));
     if (!gesperrt) erlaubt.push(op);
     else if (!results.includes(gesperrt)) results.push(gesperrt);
   }
@@ -561,9 +587,9 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
       continue;
     }
 
-    const amTag = await ladeTag(userId, date);
+    const amTag = await ladeTag(date);
     const tauschTag = op.action === "swap" ? (op.toDate?.trim() ?? "") : "";
-    const beideTage = isValidIsoDate(tauschTag) && tauschTag !== date ? [...amTag, ...(await ladeTag(userId, tauschTag))] : amTag;
+    const beideTage = isValidIsoDate(tauschTag) && tauschTag !== date ? [...amTag, ...(await ladeTag(tauschTag))] : amTag;
 
     // Eine Abmachung (Stufe 2) aendert der Coach nie von sich aus (Stufe 5): er fragt. Der Ruhetag, den
     // ein 'clear' dieses Aufrufs gerade hinterlassen hat, ist keine.
@@ -724,7 +750,7 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
       // Bis zum 24.12.2026 loeschte eine Verschiebung, was am Ziel stand, ausser es war vereinbart:
       // «schieb den Longrun auf Samstag» nahm das Vereinstraining vom Samstag mit. Ist dort kein
       // Platz, bleibt alles, wie es ist, und das Ergebnis nennt die Aufrufe fuer Tausch und Paar.
-      const amZiel = (zielDatum === date ? amTag : await ladeTag(userId, zielDatum)).filter((w) => w.id !== quelle.id);
+      const amZiel = (zielDatum === date ? amTag : await ladeTag(zielDatum)).filter((w) => w.id !== quelle.id);
       const platz = platzFuerVerschiebung(amZiel, quelle, op, geraeumt.has(zielDatum));
       if ("imWeg" in platz) {
         geblieben.set(quelle.id, quelle.title);
@@ -809,7 +835,7 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
       // Ohne Slot wird der GANZE Tag geleert, mit Slot nur die eine Einheit —
       // sonst liesse sich von einem AM/PM-Paar die Abendeinheit nicht
       // streichen, ohne die Morgeneinheit mitzunehmen.
-      const betroffen = op.slot ? amTag.filter((w) => w.slot === op.slot) : amTag;
+      const betroffen = amTag.filter((w) => !w.rennen && (!op.slot || w.slot === op.slot));
       if (betroffen.length === 0) {
         results.push(`${date}: nichts zu löschen, war bereits leer.`);
         continue;
@@ -872,7 +898,8 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
       // ob sie als Reiz der Woche zaehlt (lib/reiz.ts). Fehlt sie, wird NICHTS
       // geschrieben: das Modell ergaenzt die Zahl im selben Zug, statt dass eine
       // Zeile ohne Dosis stehen bleibt.
-      const setTyp = istSessionTyp(op.sessionTyp) ? op.sessionTyp : sessionTypAusText(op.title.trim(), op.detail.trim());
+      const amRenntag = rennen.filter((r) => r.date === date);
+      const setTyp = amRenntag.length > 0 && istRennzeile({ title: op.title, sessionTyp: op.sessionTyp }, amRenntag) ? "wettkampf" : istSessionTyp(op.sessionTyp) ? op.sessionTyp : sessionTypAusText(op.title.trim(), op.detail.trim());
       if (reizArtDesTyps(setTyp) && arbeitMinFuer({ sessionTyp: setTyp, arbeitMin: op.arbeitMin }) == null) {
         results.push(
           `Nichts geändert für ${date}: "${op.title.trim()}" ist eine harte Einheit (${setTyp}) — es fehlt arbeitMin, die echte Arbeitszeit im Zielband ohne Pausen. Setz die Einheit noch einmal mit arbeitMin.`,
@@ -915,8 +942,15 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
       // Push aus dem detail-Text (lib/watchStepGen.ts). Das nimmt genau den
       // Brocken aus dem Werkzeug-Aufruf, der ihn früher über die Token-Grenze
       // getrieben und dadurch die ganze Änderung wirkungslos gemacht hat.
-      const eligible = op.watchEligible === true && !!op.watchSport;
-      const steps = op.watchSteps && op.watchSteps.length > 0 ? op.watchSteps : [];
+      //
+      // Bei einem Rennen sagt die Regel, was auf die Uhr gehoert (R-155), nicht der Vorschlag des Modells.
+      const rennzeile = { date, title: op.title.trim(), detail: op.detail.trim(), sessionTyp: setTyp };
+      const athlet = setTyp === "wettkampf" || setTyp === "fix" ? renntagAthlet(await getAthleteProfile(userId)) : null;
+      const uhr = athlet && renntagFuerZeile(rennzeile, rennen, athlet);
+      const sport = uhr ? (uhr.auf ? uhr.plan.sport : null) : op.watchEligible === true ? op.watchSport : null;
+      const eligible = sport != null;
+      const steps = !uhr && op.watchSteps && op.watchSteps.length > 0 ? op.watchSteps : [];
+      const uhrHinweis = uhr ? ` Auf die Uhr kommt ${uhrWorte(mitDistanz(rennenZurZeile(rennzeile, rennen)!, rennzeile.title), op.detail, athlet!)}.` : "";
       planGeaendert = true;
       // Er hat es ausdruecklich so gewollt: ab sofort geschuetzt, und die Pruefungen unten nehmen
       // es als seine Entscheidung. Ohne Angabe gilt es auch als abgemacht — der Schutz kommt dann
@@ -933,7 +967,7 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
         detail: op.detail.trim(),
         slot,
         startTime: op.startTime?.trim() || null,
-        watchPlan: eligible ? { sport: op.watchSport!, steps } : null,
+        watchPlan: sport ? { sport, steps } : null,
         // 16.1: der Typ entscheidet, wie stark diese Einheit gegatet wird.
         // Ohne Angabe aus dem Text ableiten statt null zu speichern — sonst
         // faellt die Einheit beim Gating in den vorsichtigsten Zweig.
@@ -959,12 +993,12 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
       if (neu.geaendert) {
         results.push(
           neu.geaendert.length > 0
-            ? `${wo}: ${name} angepasst (${neu.geaendert.join(", ")}), alles andere an der Einheit bleibt.${schutz}`
+            ? `${wo}: ${name} angepasst (${neu.geaendert.join(", ")}), alles andere an der Einheit bleibt.${uhrHinweis}${schutz}`
             : `${wo}: ${name} steht genau so im Plan.${schutz}`,
         );
       } else {
         results.push(
-          `${wo}: ${name} gesetzt${op.watchEligible === true && !eligible ? " — aber ohne watchSport, daher nicht auf die Uhr pushbar" : eligible ? " (bereit für die Uhr)" : ""}.${neu.ersetzt.length > 0 ? ` Sie tritt an die Stelle von ${nenne(neu.ersetzt)}.` : ""}${fest}${schutz}`,
+          `${wo}: ${name} gesetzt${uhr ? "" : op.watchEligible === true && !eligible ? " — aber ohne watchSport, daher nicht auf die Uhr pushbar" : eligible ? " (bereit für die Uhr)" : ""}.${uhrHinweis}${neu.ersetzt.length > 0 ? ` Sie tritt an die Stelle von ${nenne(neu.ersetzt)}.` : ""}${fest}${schutz}`,
         );
       }
       if (eligible && date <= shiftIsoDate(todayIsoZurich(), 6)) uhrPushFaellig = true;

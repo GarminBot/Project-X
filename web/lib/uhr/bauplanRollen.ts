@@ -14,7 +14,7 @@ import { bejaht, gleichLang, rx, type Angabe, type Mass, type Satzteil, type Spa
 // ── Muster ──────────────────────────────────────────────────────────────────
 
 export const AUF = rx("(?<![a-z])(?:ein(?:zu)?(?:roll|lauf|läuf|fahr|schwimm|steig(?!er)|trab|geh|schwing)|(?:auf|ein)(?:zu)?wärm|auf(?:zu)?roll|an(?:roll|trab|laufen)|warm-?\\s?(?:up|laufen|fahren|machen)|eingewöhn)");
-const AUS = rx("(?<![a-z])(?:aus(?:zu)?(?:roll|lauf|läuf|fahr(?!t)|schwimm|trab|gehen|kling|klang|schwing)|cool-?\\s?down|abwärm|abkühl|zum abschluss)");
+export const AUS = rx("(?<![a-z])(?:aus(?:zu)?(?:roll|lauf|läuf|fahr(?!t)|schwimm|trab|gehen|kling|klang|schwing)|cool-?\\s?down|abwärm|abkühl|zum abschluss)");
 /** «Wiederholung» enthaelt «Erholung» und ist keine. */
 const PAUSE = rx("(?:pause|(?<!wied)erholung|dazwischen|zwischen (?:den|allen|jedem|jeder))");
 /** Mit einer Dauer davor ist auch «90 s Rest» eine Pause, allein ist es der Rest der Einheit. */
@@ -299,7 +299,9 @@ export function sammle(teile: Satzteil[], original: string, e: { sport: WatchSpo
       }
       // «6 Hügelsprints: 6×8–10 s steil bergauf»: der Name und sein Mass, ein Block.
       const name = stand.letztes;
-      const doppelt = name?.art === "kurz" && !name.mass && name.satz === t.satz && name.n?.[0] === a.n[0];
+      // «3 Steigerungen, dann 3×12 Min an der Schwelle» sind zwei: so lang ist keine Steigerung.
+      const einReiz = t.trenner === ":" || t.trenner === "(" || (a.mass.art === "zeit" ? a.mass.w[1] <= 0.75 : a.mass.w[1] <= 150);
+      const doppelt = einReiz && name?.art === "kurz" && !name.mass && name.satz === t.satz && name.n?.[0] === a.n[0];
       if (doppelt) stuecke.pop();
       const kurz = doppelt || STEIGERUNG.test(klar) || ((zeit(a.mass)?.[1] ?? 9) <= 0.5 && !a.pause && !a.serien && !istHart(klar));
       const davor = doppelt ? name.texte : etikett ? [text(etikett)] : [];

@@ -691,7 +691,8 @@ export async function ensureWatchPlan(
 
   // Die gespeicherte Struktur, falls es eine gibt — sie bleibt bis zuletzt der
   // Rueckfall, auch wenn wir gerade versuchen, sie zu ersetzen.
-  const gespeichert = row.watchPlan && row.watchPlan.steps?.length > 0 ? row.watchPlan : null;
+  // Schritte eines Renntags gehoeren nur zu einer Rennzeile, und die kommt nicht bis hierher (lib/uhr/struktur.ts).
+  const gespeichert = row.watchPlan && row.watchPlan.steps?.length > 0 && !row.watchPlan.renntag ? row.watchPlan : null;
   if (gespeichert) {
     // Auch eine GESPEICHERTE Struktur wird geprueft: sie kann vor einer
     // Pruefung entstanden sein (die 45 vom 19.09., die 16 vom 07.11.).

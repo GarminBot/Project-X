@@ -80,6 +80,8 @@ export const KAPITEL: readonly Kapitel[] = [
   { kopf: /^### 5\.(?:6|8|9|10|11|12|13) /, behalten: nie },
   { kopf: /^### 6\.5 /, behalten: nie },
   { kopf: /^### 14\.(?:2\.1|3) /, behalten: nie },
+  // Den Satz zum Aufwaermen fuer genau dieses Rennen schreibt renntagAuftrag (lib/renntagPlan.ts).
+  { kopf: /^### 7\.4 /, behalten: nie },
   { kopf: /^### 9\.1 /, behalten: nie },
   { kopf: /^### 9\.3 Körperkomposition/, behalten: nie },
   { kopf: /^## 17\. /, behalten: nie },

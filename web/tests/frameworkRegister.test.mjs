@@ -50,10 +50,8 @@ function tabellenZeile(abschnitt, kennung) {
  * Reserviert, nicht verloren: Fynns R-99 bis R-106 (Multisport-Delta vom 06.12.2026) heissen hier
  * R-112 bis R-119, und das Dokument lag im Repo noch nicht vor (Stand 23.12.2026). Kommt es, faellt
  * die Nummer hier weg — nie bekommt eine andere Regel eine davon.
- *
- * R-155 (Renntag) entsteht seit dem 26.12.2026 in einem eigenen Zweig und faellt hier weg, sobald er da ist.
  */
-const RESERVIERT = [112, 113, 114, 115, 116, 117, 118, 119, 155];
+const RESERVIERT = [112, 113, 114, 115, 116, 117, 118, 119];
 
 test("das Regel-Register ist lueckenlos ab R-01", () => {
   const regeln = registerRegeln();

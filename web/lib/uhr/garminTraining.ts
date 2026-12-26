@@ -479,7 +479,7 @@ function einzelSchritt(step: WatchSingleStep, position: string, sport: WatchSpor
   const notiz = schrittNotiz(step, sport, imBlock);
   if (sport === "swimming") return schwimmSchritt(step, position, einfach, notiz);
   if (istKraftFamilie(sport) && !einfach) return kraftSchritt(step, position, sport, notiz);
-  const mass = schrittMass(step, position);
+  const mass = step.offen ? null : schrittMass(step, position);
   const { art } = ARTEN[sport] ?? ARTEN.other;
   const erstes = einfach ? { targetType: "OPEN" } : ziel(step, art);
   const haltung = einfach ? null : haltungFuer(step, sport);
@@ -487,9 +487,11 @@ function einzelSchritt(step: WatchSingleStep, position: string, sport: WatchSpor
     // Ein Dauerlauf ist kein Intervall: so heisst eine Belastung nur im Block.
     intensity: step.stepType === "interval" && !imBlock ? "ACTIVE" : INTENSITAET[step.stepType],
     description: notiz,
-    ...("sekunden" in mass
-      ? { durationType: "TIME", durationValue: mass.sekunden }
-      : { durationType: "DISTANCE", durationValue: mass.meter, durationValueType: "METER" }),
+    ...(!mass
+      ? { durationType: "OPEN" }
+      : "sekunden" in mass
+        ? { durationType: "TIME", durationValue: mass.sekunden }
+        : { durationType: "DISTANCE", durationValue: mass.meter, durationValueType: "METER" }),
     ...erstes,
     // Die Trittfrequenz ergaenzt ein Ziel; allein bleibt sie in der Notiz.
     ...(erstes.targetType === "OPEN" ? {} : trittfrequenz(step, art)),

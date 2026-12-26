@@ -68,16 +68,18 @@ const MAX_BESCHREIBUNG = 900;
  *
  * `ohneAblauf` ist der zweite Versuch nach einer Ablehnung: am Text zum Lesen
  * soll kein Training scheitern. Sind die Schritte nur der Rahmen (Motocross),
- * steht der Text der Einheit da: er sagt, was darin zu tun ist.
+ * steht der Text der Einheit da: er sagt, was darin zu tun ist. Am Renntag steht
+ * davor, was auf der Uhr ist: oft nur das Einlaufen (lib/renntag.ts).
  */
 export function trainingsBeschreibung(plan: WatchPlan, plannedWorkoutId: string, opts: { ohneAblauf?: boolean; text?: string } = {}): string {
   const marker = workoutMarker(plannedWorkoutId);
   const max = MAX_BESCHREIBUNG - marker.length - 2;
   const aufbau = opts.ohneAblauf ? null : baueAufbau(plan);
   if (!aufbau) return marker;
-  const text = plan.nurRahmen ? opts.text?.trim() : null;
-  const ablauf = !text ? ablaufKurz(aufbau, max) : text.length <= max ? text : `${text.slice(0, max - 4).replace(/\s+\S*$/, "")} ...`;
-  return `${ablauf}\n\n${marker}`;
+  const kopf = plan.renntag && plan.kurz ? `${plan.kurz}\n\n` : "";
+  const text = plan.nurRahmen && !plan.renntag ? opts.text?.trim() : null;
+  const ablauf = !text ? ablaufKurz(aufbau, max - kopf.length) : text.length <= max ? text : `${text.slice(0, max - 4).replace(/\s+\S*$/, "")} ...`;
+  return `${kopf}${ablauf}\n\n${marker}`;
 }
 
 /**
@@ -182,6 +184,8 @@ export type UhrZugang = {
    * kennt keines.
    */
   mehrsport?(plan: WatchPlan): Promise<boolean>;
+  /** Nimmt der Weg Schritte an, die erst auf Tastendruck enden (WatchSingleStep.offen)? Der alte nicht. */
+  offeneSchritte?: true;
   /**
    * Was Garmin unter dieser Kennung gespeichert hat, fuer den Vergleich nach dem Senden
    * (lib/uhr/zuruecklesen.ts). Der alte Weg kennt es nicht: dort bleibt es bei «gesendet».

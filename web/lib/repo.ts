@@ -1509,10 +1509,10 @@ export async function getEinheitenFuerReife(userId: string, seitIso: string) {
     .orderBy(desc(activitiesTable.date), desc(activitiesTable.createdAt));
 }
 
-/** Kam seit diesem Zeitpunkt eine Einheit herein, die noch niemand auszuwerten versucht hat? */
-export async function hatFrischeOffeneEinheit(userId: string, seit: Date): Promise<boolean> {
-  const [zeile] = await db
-    .select({ id: activitiesTable.id })
+/** Die Einheiten, die seit diesem Zeitpunkt hereinkamen und die noch niemand auszuwerten versucht hat. */
+export async function offeneEinheitenSeit(userId: string, seit: Date): Promise<{ date: string; createdAt: Date }[]> {
+  return db
+    .select({ date: activitiesTable.date, createdAt: activitiesTable.createdAt })
     .from(activitiesTable)
     .where(
       and(
@@ -1523,9 +1523,7 @@ export async function hatFrischeOffeneEinheit(userId: string, seit: Date): Promi
         ne(activitiesTable.source, MANUAL_SOURCE),
         gte(activitiesTable.createdAt, seit),
       ),
-    )
-    .limit(1);
-  return zeile != null;
+    );
 }
 
 // (getActivityHrByExternalId ist entfallen: der Garmin-Sync lud damit gezielt
@@ -3602,8 +3600,8 @@ export async function beansprucheStreckensuche(userId: string, id: string, zuruf
 }
 
 /**
- * R-60/R-65: Resultat, Zeitbudget oder Renntaktik am Wettkampf setzen — je
- * Teil, die anderen bleiben stehen. Ein Teil wird mit null geloescht.
+ * R-60/R-65: Resultat, Zeitbudget oder Renntaktik am Wettkampf setzen, dazu der
+ * Renntag (R-155) — je Teil, die anderen bleiben stehen. Ein Teil wird mit null geloescht.
  */
 export async function setRaceDaten(
   userId: string,
@@ -3623,7 +3621,7 @@ export async function setRaceDaten(
     if (v === null) delete neu[k];
     else (neu as Record<string, unknown>)[k] = v;
   }
-  const leer = !neu.resultat && !neu.zeitbudget && !neu.taktik;
+  const leer = !neu.resultat && !neu.zeitbudget && !neu.taktik && !neu.renntag;
   const result = await db
     .update(racesTable)
     .set({ wettkampfDaten: leer ? null : neu })
@@ -5271,6 +5269,28 @@ export async function markiereUhrVeraltet(id: string): Promise<void> {
   // Unabhaengig vom Garmin-Status: die Fern-Ziele zeigen sonst weiter die
   // alte Schrittfolge.
   await markiereZieleVeraltet(id);
+}
+
+/**
+ * Was am Renntag auf die Uhr kommt, nach einer neuen Wahl des Athleten (lib/renntagAblauf.ts). null: nichts.
+ * Dieselben Felder wie in schreibeEinheit: die Garmin-Kennungen bleiben, bis der alte Eintrag dort weg ist,
+ * und so lange zeigt /plan den Knopf zum Entfernen.
+ */
+export async function setzeUhrPlan(id: string, watchPlan: WatchPlan | null): Promise<void> {
+  await db
+    .update(plannedWorkouts)
+    .set({
+      watchEligible: watchPlan != null,
+      watchPlan,
+      watchStatus: watchPlan
+        ? "pending_approval"
+        : sql`case when ${plannedWorkouts.garminWorkoutId} is null and ${plannedWorkouts.garminScheduleId} is null then 'none' else 'pushed' end`,
+      watchPushError: null,
+      watchPushAttempts: 0,
+    })
+    .where(eq(plannedWorkouts.id, id));
+  if (watchPlan) await markiereZieleVeraltet(id);
+  else await verwaiseZiele(id);
 }
 
 /**
@@ -6928,6 +6948,7 @@ export async function getGepushteUhrZeilen(userId: string, vonIso: string, bisIs
       title: plannedWorkouts.title,
       detail: plannedWorkouts.detail,
       durationMin: plannedWorkouts.durationMin,
+      sessionTyp: plannedWorkouts.sessionTyp,
       watchPlan: plannedWorkouts.watchPlan,
     })
     .from(plannedWorkouts)

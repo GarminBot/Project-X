@@ -20,8 +20,8 @@ const OFFEN_ODER_VORBEI =
   /\b(?:nicht|nichts|kein\w*|ohne|abgesagt|absag\w*|ausfaellt|ausfall\w*|faellt|verschieb\w*|verschob\w*|unsicher|unklar|vielleicht|evtl|eventuell|ob|falls|wenn|mal sehen|kaputt|defekt|wetter|regen|regnet|schnee|gesperrt|geschlossen|war|waren|hatte\w*|gewesen|letzte\w*|gestern|vorgestern)\b/;
 const MONATE = ["jan", "feb", "maerz", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "dez"];
 
-/** «28.12.», «28. Dezember». */
-function nenntDatum(text: string, datum: string): boolean {
+/** «28.12.», «28. Dezember». `text` normalisiert (aussagen.ts). */
+export function nenntDatum(text: string, datum: string): boolean {
   const [, monat, tag] = datum.split("-").map(Number);
   return new RegExp(String.raw`(?<!\d)0?${tag}\. ?(?:0?${monat}(?!\d)|${MONATE[monat - 1]})`).test(text);
 }

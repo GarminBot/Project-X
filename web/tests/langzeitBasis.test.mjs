@@ -283,7 +283,7 @@ test("verdrahtet: im Planlauf vor der Planung, auf der Analyse-Seite nur mit Sic
   const route = lies("../app/api/cron/plan-review/route.ts");
   const pos = route.indexOf("await pflegeLangzeit(");
   assert.ok(pos > route.indexOf("await pflegeFahrtagFrage(") && pos < route.indexOf("const need = planRefreshNeed("));
-  assert.match(route, /andereMeldung: Boolean\(qualitaet \|\| levelFrage \|\| fahrtagFrage\)/);
+  assert.match(route.slice(pos, pos + 300), /andereMeldung: Boolean\(qualitaet \|\| levelFrage \|\| fahrtagFrage \|\| startzeitFrage\)/);
   const seite = lies("../app/analytics/page.tsx");
   assert.match(seite, /sicht\.bis == null && profile\.langzeitBasis && profile\.langzeitBasis\.am >= shiftIsoDate\(todayIso, -7\)/);
   assert.match(seite, /langzeitSatz\(langzeit\?\.hrv, "ms"\)/);

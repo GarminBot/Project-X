@@ -167,6 +167,7 @@ function zugang(userId: string): UhrZugang {
     baue: async (title, plan, id, opts) => baueTraining(title, plan, id, { einfach: opts?.katalog === false || opts?.ziele === false, text: opts?.text }),
     verluste: trainingVerluste,
     einfacher: einfacherVerlust,
+    offeneSchritte: true,
     mehrsport: async (plan) => nimmtMehrsport(await getGarminGeraeteSeit(userId, shiftIsoDate(todayIsoZurich(), -GERAETE_TAGE)), plan),
     anlegen: async (nutzlast) => {
       const j = await lies(await mitGeduld(() => ruf("POST", ANLEGEN, nutzlast)));

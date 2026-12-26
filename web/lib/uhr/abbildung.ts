@@ -80,6 +80,10 @@ export function paceText(minProKm: number): string {
  * den Fehlertext, damit Abbildung und Garmin-Adapter dasselbe sagen.
  */
 export function offenerSchrittText(step: WatchSingleStep, position: string): string {
+  // Mit Absicht offen (lib/renntag.ts): nicht der Plan ist falsch, das Geraet kann es nicht.
+  if (step.offen) {
+    return "Diese Verbindung kennt keine Schritte, die erst mit der Lap-Taste enden. Sag dem Coach, dass am Renntag nur das Einlaufen auf die Uhr soll.";
+  }
   const name = step.description?.trim();
   const label = name ? `"${name}" (${position})` : `${position} (${step.stepType})`;
   return `Schritt ${label} hat weder eine Dauer noch eine Distanz — die Uhr kann ihn so nicht ausführen. Lass den Coach die Einheit mit Zeit- oder Distanzangabe je Schritt neu setzen.`;
@@ -327,6 +331,15 @@ export function bildeAb(
       unmoeglich ??= offenerSchrittText(step, position);
     }
     const neu: WatchSingleStep = { ...step };
+    if (step.offen && ziel.offeneSchritte) {
+      // Das Mass daneben ist nur der Ersatz fuer Geraete, die das nicht koennen.
+      delete neu.durationMinutes;
+      delete neu.distanceMeters;
+    } else if (step.offen && hatMass) {
+      delete neu.offen;
+      const nach = step.durationMinutes ? `${step.durationMinutes} Min` : `${String((step.distanceMeters ?? 0) / 1000).replace(".", ",")} km`;
+      verluste.push({ art: "offener-schritt", text: `${position}: «${step.description ?? step.stepType}» endet nach ${nach} statt erst auf Tastendruck. Anders geht es über diese Verbindung nicht.` });
+    }
     const name = kuerzeName(step.description, ziel.schrittname?.maxZeichen ?? null, position, verluste);
     if (name) neu.description = name;
     else delete neu.description;
@@ -379,7 +392,9 @@ export function bildeAb(
   }
 
   // Der Rahmen bleibt einer: an ihm haengt, dass der Text der Einheit mit auf die Uhr geht (trainingsBeschreibung).
-  return { plan: { sport: plan.sport, steps, ...(plan.nurRahmen ? { nurRahmen: true as const } : {}) }, verluste, unmoeglich };
+  // Am Renntag kommen der Satz dazu und der Name fuer die Uhr mit (lib/renntag.ts).
+  const renntag = plan.renntag ? { renntag: plan.renntag, titel: plan.titel, kurz: plan.kurz } : {};
+  return { plan: { sport: plan.sport, steps, ...(plan.nurRahmen ? { nurRahmen: true as const } : {}), ...renntag }, verluste, unmoeglich };
 }
 
 /**

@@ -78,8 +78,9 @@ const kmLabel = (km: number) => {
 };
 
 /** «4:00/km» in einer Notiz, als Sekunden je Kilometer. */
+const TEMPO = /(?<![\d:])(\d{1,2}):(\d{2})\s*(?:min\.?)?\s*(?:\/|pro|je)\s*km(?![a-zäöüß])/i;
 function zieltempoAus(text: string): number | null {
-  const m = /(?<![\d:])(\d{1,2}):(\d{2})\s*(?:min\.?)?\s*(?:\/|pro|je)\s*km(?![a-zäöüß])/i.exec(text);
+  const m = TEMPO.exec(text);
   const sek = m ? Number(m[1]) * 60 + Number(m[2]) : 0;
   return sek >= 120 && sek <= 600 ? sek : null;
 }
@@ -97,6 +98,15 @@ function zieltexte(text: string): string[] {
     out.push(satz.slice(m.index).replace(/\d{1,2}[:.]\d{2}\s*uhr/gi, " "));
   }
   return out;
+}
+
+/** Das Zieltempo aus der Notiz in Sekunden je Kilometer: es gilt auch, wo niemand die Strecke kennt. */
+export function zieltempoDerNotiz(note: string | null | undefined): number | null {
+  for (const t of zieltexte(note ?? "")) {
+    const tempo = zieltempoAus(t);
+    if (tempo) return tempo;
+  }
+  return null;
 }
 
 /** Laeuft er dort? Beim Triathlon ist die Strecke eine von dreien, dafuer gibt es keine Prognose. */
@@ -145,10 +155,12 @@ export function rennzielSek(r: Zielrennen, strecke: Rennstrecke, goal?: string |
   const plausibel = (sek: number | null | undefined) => (sek != null && sek >= strecke.km * 120 && sek <= strecke.km * 720 ? sek : null);
   for (const t of zieltexte(r.note ?? "")) {
     const tempo = zieltempoAus(t);
-    const zeiten = zeitTokens(tempo ? ohneTempo(t) : t).flatMap((token) => plausibel(sekundenFuer(token, strecke.km)) ?? []);
-    // Nennt er Tempo und Zeit («4:00/km, rund 30:07»), gilt die Zeit, wenn beide zusammenpassen.
-    if (tempo) return zeiten.find((sek) => Math.abs(sek - tempo * strecke.km) <= 0.03 * sek) ?? Math.round(tempo * strecke.km);
-    if (zeiten.length > 0) return zeiten[0];
+    const zeiten = (text: string) => zeitTokens(text).flatMap((token) => plausibel(sekundenFuer(token, strecke.km)) ?? []);
+    // Was zuerst steht, ist das Ziel: «Ziel 1:45, Vorjahr 5:10/km».
+    const [zuerst] = zeiten(tempo ? t.slice(0, t.search(TEMPO)) : t);
+    if (zuerst) return zuerst;
+    // Steht die Zeit hinter dem Tempo («4:00/km, rund 30:07»), gilt sie, wenn beide zusammenpassen.
+    if (tempo) return zeiten(ohneTempo(t)).find((sek) => Math.abs(sek - tempo * strecke.km) <= 0.03 * sek) ?? Math.round(tempo * strecke.km);
   }
   const z = leistungszielAus(goal);
   return z?.art === "lauf" && Math.abs(z.km - strecke.km) <= 0.03 * strecke.km ? z.zeitSek : null;

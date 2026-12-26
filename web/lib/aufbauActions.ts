@@ -13,6 +13,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "./auth";
 import { getAthleteProfile, getPlannedWorkoutById, markiereUhrVeraltet } from "./repo";
 import { beschaffeStruktur } from "./uhr/struktur";
+import { fremdeSchritte } from "./uhr/strukturPruefung";
 import { shiftIsoDate, todayIsoIn, zeitzoneOderZurich } from "./time";
 
 export type AufbauErgebnis = { ok: true } | { ok: false; error: string };
@@ -40,10 +41,11 @@ export async function aufbauAction(workoutId: string, neu = false): Promise<Aufb
   }
 
   const hatte = (w.watchPlan?.steps?.length ?? 0) > 0;
-  if (hatte && !neu) return { ok: true };
+  if (hatte && !neu && !fremdeSchritte(w)) return { ok: true };
   const vorher = JSON.stringify(w.watchPlan?.steps ?? []);
 
   const r = await beschaffeStruktur(user.sub, w);
+  if (!r.ok && r.nichtsFuerDieUhr) return { ok: false, error: r.error };
   if (!r.ok) {
     // Der rohe Fehler ("401 {"type":"error"…}") ist fuer das Log, nicht fuer
     // den Athleten — im Browser gesehen. Die Drossel sagt es selbst verstaendlich.

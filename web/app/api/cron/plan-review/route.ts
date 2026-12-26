@@ -52,6 +52,7 @@ import { ladeKrankheitsLage } from "@/lib/krankheitLaden";
 import { pflegeQualitaetsWaechter } from "@/lib/qualitaetsWaechterPflege";
 import { pflegeLevelFrage } from "@/lib/levelRueckfragePflege";
 import { pflegeFahrtagFrage } from "@/lib/fahrtagFragePflege";
+import { pflegeStartzeitFrage } from "@/lib/startzeitFragePflege";
 import { pflegeAufnahme } from "@/lib/aufnahmePflege";
 import { pflegeKalibrierEnde, setzeKalibrierTests } from "@/lib/kalibrierungPflege";
 import { pflegeErholung } from "@/lib/erholungsPflege";
@@ -250,6 +251,17 @@ async function lauf() {
       // Text, ohne Modell, einmal je Fahrtag, wirft nie.
       const fahrtagFrage = await pflegeFahrtagFrage(userId, planProfil);
       if (fahrtagFrage) console.log(`[plan-review] ${userId}: ${fahrtagFrage}`);
+      // ── VOR EINEM RENNEN: UM WIE VIEL UHR STARTEST DU? (lib/startzeitFrage.ts, R-155) ──
+      // Einmal je Rennen, in den letzten vier Tagen davor: ohne die Startzeit weiss niemand, wann das
+      // Einlaufen beginnt. Fester Text, ohne Modell, wirft nie.
+      const startzeitFrage = await pflegeStartzeitFrage(userId, {
+        profil: planProfil,
+        heute,
+        races,
+        krankheit,
+        andereMeldung: Boolean(qualitaet || levelFrage || fahrtagFrage),
+      });
+      if (startzeitFrage) console.log(`[plan-review] ${userId}: ${startzeitFrage}`);
       // ── DIE GELERNTE ERHOLUNGSFAEHIGKEIT (lib/erholungsfaehigkeit.ts) ──
       // Einmal am Tag aus HRV, Ruhepuls und den harten Tagen; langsam heisst die Grenzen ab 45.
       // Ohne Modell, wirft nie. Wirkt ab dem naechsten Aufbau dieses Kontexts.
@@ -268,7 +280,7 @@ async function lauf() {
         profil: planProfil,
         heute,
         krankheit,
-        andereMeldung: Boolean(qualitaet || levelFrage || fahrtagFrage),
+        andereMeldung: Boolean(qualitaet || levelFrage || fahrtagFrage || startzeitFrage),
       });
       if (langzeit) console.log(`[plan-review] ${userId}: ${langzeit}`);
       // ── NEUE KONTEN: DIE ZUSAMMENFASSUNG UND DIE NACHFRAGEN (lib/kalibrierung.ts, lib/aufnahme.ts) ──
@@ -280,7 +292,7 @@ async function lauf() {
         heute,
         einheiten: einheitenEinmal,
         ausblick: sicht.macroOutlook,
-        andereMeldung: Boolean(qualitaet || levelFrage || fahrtagFrage || langzeit),
+        andereMeldung: Boolean(qualitaet || levelFrage || fahrtagFrage || startzeitFrage || langzeit),
       });
       if (kalibrierEnde) console.log(`[plan-review] ${userId}: ${kalibrierEnde}`);
       const nachfrage = await pflegeAufnahme(userId, {
@@ -288,7 +300,7 @@ async function lauf() {
         heute,
         einheiten: einheitenEinmal,
         races,
-        andereMeldung: Boolean(qualitaet || levelFrage || fahrtagFrage || langzeit || kalibrierEnde),
+        andereMeldung: Boolean(qualitaet || levelFrage || fahrtagFrage || startzeitFrage || langzeit || kalibrierEnde),
       });
       if (nachfrage) console.log(`[plan-review] ${userId}: ${nachfrage}`);
       // ── DER MERK-LAUF (lib/merkLauf.ts) ──

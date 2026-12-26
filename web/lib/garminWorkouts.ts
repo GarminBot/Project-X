@@ -12,7 +12,6 @@
 // Die Zielwerte (Puls, Watt, Pace) kommen aus den Leistungsschwellen, die der
 // Coach bereits kennt (siehe lib/coach.ts "## Aktuelle Leistungsschwellen").
 
-import { isDeepStrictEqual } from "node:util";
 import {
   GarminRateLimitError,
   GarminRequestError,
@@ -66,7 +65,7 @@ import {
   type UhrZugang,
 } from "./uhr/garminGemeinsam";
 import { blockNotiz, schrittNotiz } from "./uhr/schrittText";
-import { beschaffeStruktur, schwellenLage, vorgabeFuer } from "./uhr/struktur";
+import { beschaffeStruktur, gleicherPlan, renntagStruktur, schwellenLage, vorgabeFuer } from "./uhr/struktur";
 import { abweichungsText, vergleicheUhr } from "./uhr/zuruecklesen";
 import { uhrNachbesserungNoetig } from "./uhr/strukturPruefung";
 import { merkeUhrFehlschlag } from "./uhr/pushAufgegeben";
@@ -303,9 +302,6 @@ type PushZeile = {
 const GEAENDERT = "Diese Einheit wurde gerade geändert. Sie kommt mit dem neuen Stand auf die Uhr, sobald du sie noch einmal schickst oder der nächste automatische Lauf dran ist.";
 const NICHT_MEHR_IM_PLAN = "Diese Einheit steht nicht mehr im Plan.";
 
-const gleicherPlan = (a: WatchPlan | null, b: WatchPlan | null): boolean =>
-  isDeepStrictEqual(JSON.parse(JSON.stringify(a ?? null)), JSON.parse(JSON.stringify(b ?? null)));
-
 /**
  * Ist die Zeile noch die Einheit, die der Aufrufer gelesen hat?
  *
@@ -487,7 +483,10 @@ async function pushWorkoutOhneSperre(
   // Funktion liefert hier nur die Verlustmeldung (Startzeit). Ein offener
   // Schritt wird NICHT vorab abgefangen: buildExecutableStep wirft weiter
   // denselben Text, im selben Moment wie vor dem Umbau.
-  const abbildung = bildeAb(workout.watchPlan, mehrsport ? { ...GARMIN, mehrsport } : GARMIN, workout.schwellen ?? null, { startTime: workout.startTime ?? null });
+  const kann = { ...GARMIN, ...(mehrsport ? { mehrsport } : {}), ...(uhr.offeneSchritte ? { offeneSchritte: true } : {}) };
+  const abbildung = bildeAb(workout.watchPlan, kann, workout.schwellen ?? null, { startTime: workout.startTime ?? null });
+  // Am Renntag ist auf der Uhr nur ein Teil des Tages, und er heisst auch so: «Einlaufen: …» (lib/renntag.ts).
+  const titel = abbildung.plan.titel ?? workout.title;
   const zusatz: Verlust[] = uhr.verluste(abbildung.plan);
   const kraft = istKraftFamilie(abbildung.plan.sport);
   // BAUEN, BEVOR ETWAS GELOESCHT WIRD (22.12.2026). Vorher fiel eine
@@ -499,7 +498,7 @@ async function pushWorkoutOhneSperre(
   // gerade entstandenes Training kein Loeschkandidat ist.
   let nutzlast: unknown;
   try {
-    nutzlast = await uhr.baue(workout.title, abbildung.plan, workout.id, { text: workout.detail });
+    nutzlast = await uhr.baue(titel, abbildung.plan, workout.id, { text: workout.detail });
   } catch (err) {
     if (mehrsport) return mitEinerSportart(workout);
     const error = watchErrorMessage(err);
@@ -552,7 +551,7 @@ async function pushWorkoutOhneSperre(
       const ohne = kraft && istAblehnung(err) ? { katalog: false } : istAblehnung(err) ? { ziele: false } : null;
       if (!ohne) throw err;
       console.warn(`pushWorkoutOhneSperre: Garmin lehnt "${workout.title}" ab (${err instanceof Error ? err.message : err}) — zweiter Versuch einfacher.`);
-      nutzlast = await uhr.baue(workout.title, abbildung.plan, workout.id, ohne);
+      nutzlast = await uhr.baue(titel, abbildung.plan, workout.id, ohne);
       angelegt = await uhr.anlegen(nutzlast);
       const verlust = uhr.einfacher(abbildung.plan);
       if (verlust) zusatz.push(verlust);
@@ -608,7 +607,7 @@ async function resolveWatchPlan(
 > {
   const resolved = await beschaffeStruktur(userId, row);
   if (!resolved.ok) {
-    await merkeUhrFehlschlag(row.id, resolved.error);
+    if (!resolved.nichtsFuerDieUhr) await merkeUhrFehlschlag(row.id, resolved.error);
     return resolved;
   }
   return {
@@ -1127,13 +1126,23 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
     // "Interval 0:30" auf dem Handgelenk. Nur einmal, weil eine Struktur, die
     // beide Modelle nicht besser hinbekommen, sonst bei jedem Lauf zwei
     // Aufrufe kostete; der bewusste Einzel-Push baut immer neu.
+    //
+    // Der Renntag geht seinen eigenen Weg (renntagStruktur). Gehoert dort nichts auf die Uhr, faellt weg,
+    // was von frueher noch liegt, und sonst gibt es nichts zu tun.
+    const renntag = await renntagStruktur(userId, w);
+    if (renntag && !renntag.auf) {
+      if (w.garminWorkoutId || w.garminScheduleId) await removeWorkoutFromWatch(userId, w);
+      continue;
+    }
     const vorgabe = vorgabeFuer(lage, w);
-    const resolved = await ensureWatchPlan(w, vorgabe.text, userId, {
-      fuehrt: vorgabe.fuehrt,
-      schwellen: lage.schwellen,
-      neuBeiUnvollstaendig: "einmal",
-      bisMs: Math.min(startedAt + BUDGET_MS, Date.now() + JE_EINHEIT_MS),
-    });
+    const resolved = renntag
+      ? { ok: true as const, watchPlan: renntag.plan, erzeugt: true }
+      : await ensureWatchPlan(w, vorgabe.text, userId, {
+          fuehrt: vorgabe.fuehrt,
+          schwellen: lage.schwellen,
+          neuBeiUnvollstaendig: "einmal",
+          bisMs: Math.min(startedAt + BUDGET_MS, Date.now() + JE_EINHEIT_MS),
+        });
     if (!resolved.ok) {
       await merkeUhrFehlschlag(w.id, resolved.error);
       continue;
