@@ -103,6 +103,9 @@ test("nach einer Aenderung muss jede aufgezaehlte Einheit an ihrem Tag stehen, a
     ["Eingetragen. Samstag, 13. März: Schwelle, 40 Min.", /«schwelle» steht dort nicht/],
     ["Eingetragen: Sa 13.3. 50 Min Kraft, So 14.3. 90 Min Rad.", /Sa 13\.03\.: .* «kraft» steht dort nicht/],
     ["Eingetragen:\n- **Freitag** — Ruhetag\n- **Samstag** — Krafttraining, 50 Min", /Sa 13\.03\.: .* «krafttraining» steht dort nicht/],
+    // Was im Satz danach kommt, macht die Zusage davor nicht unsicher.
+    ["Ist korrigiert: Samstag Krafttraining für den Rumpf, das Dehnen habe ich gestrichen.", /Sa 13\.03\.: .* «krafttraining» steht dort nicht/],
+    ["Eingetragen: Freitag lockerer Lauf, 40 Min.", /Fr 12\.03\.: "Ruhetag"\. «lauf» steht dort nicht/],
     ["Ich habe umgebaut, der Samstag bleibt. Sonntag ist jetzt der Longrun.", /So 14\.03\.: .* «longrun» steht dort nicht/],
   ];
   for (const [text, muster] of faelle) {
@@ -111,6 +114,8 @@ test("nach einer Aenderung muss jede aufgezaehlte Einheit an ihrem Tag stehen, a
     // Ohne Aenderung in diesem Zug kann es ein Vorschlag sein, und ein Neuaufbau ist noch nicht fertig.
     assert.equal(await pruefe(text, NUR_DEHNEN), null, text);
     assert.equal(await nachAenderung(text, NUR_DEHNEN, "update_training_plan"), null, text);
+    const beides = [{ name: "edit_planned_workouts", text: "Direkt im Trainingsplan geändert" }, { name: "update_training_plan", text: "Auftrag angenommen" }];
+    assert.equal(await pruefePlanAussagen(text, beides, async () => ({ heute: HEUTE, tage: NUR_DEHNEN, aenderungen: [] })), null, text);
     // Hat das Werkzeug abgelehnt, ist nichts geaendert (dafuer gibt es eine eigene Pruefung).
     assert.equal(await nachAenderung(text, NUR_DEHNEN, "edit_planned_workouts", { antwort: "Nichts geändert. Dort steht schon eine Einheit." }), null, text);
   }
@@ -128,6 +133,7 @@ test("nach einer Aenderung bleibt stehen, was stimmt oder keine Zusage ist", asy
     "Dieselbe Einheit wie ursprünglich am Samstag — 5×3 Min, jetzt am Dienstag.",
     "So 3 Min Pause reichen dir.",
     "Freitag lieber keine Schwelle.",
+    "Freitag bleibt ohne Schwelle, Samstag bleibt der Longrun.",
     "Passt Samstag Krafttraining besser?",
     "Erledigt. Mein Vorschlag für die Woche darauf: Samstag Krafttraining, Montag Rad.",
     "Möglich wäre auch Samstag Krafttraining, Montag Rad.",
@@ -148,6 +154,9 @@ test("nach einer Aenderung bleibt stehen, was stimmt oder keine Zusage ist", asy
   // «Grundlage locker» nennt keine Sportart, die Zeile kann der Lauf sein. Das Dehnen ist keiner.
   const grundlage = PLAN.map((z) => (z.date === "2027-03-11" ? { ...z, title: "Grundlage locker", detail: "40 Min." } : z));
   assert.equal(await nachAenderung("Ist drin: Donnerstag 40 Min Lauf.", grundlage), null);
+  // Ein Krafttraining nennt auch keine, ist aber sicher kein Lauf.
+  const rumpf = PLAN.map((z) => (z.date === "2027-03-11" ? { ...z, title: "Rumpf und Oberkörper", detail: "40 Min.", sessionTyp: "kraft" } : z));
+  assert.match((await nachAenderung("Ist drin: Donnerstag 40 Min Lauf.", rumpf))?.[0].hinweis ?? "", /«lauf» steht dort nicht/);
 });
 
 test("ein Datum mit Monatsnamen beendet keinen Satz", () => {
