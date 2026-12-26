@@ -90,18 +90,18 @@ const SCHWIMMEN = {
 
 // ── Die Nutzlast ────────────────────────────────────────────────────────────
 
-const ABLAUF = `A  Einlaufen — 10 Min · Puls 120-140
-B  Hauptsatz — 4 ×
-     · Belastung: 800 m · Pace 4:00-4:30
-     · Erholung: 2 Min
-C  Auslaufen — 30 Sek · Watt 200-250`;
+const ABLAUF = `10 Min Einlaufen · Puls 120–140
+4 × 800 m · Pace 4:00–4:30 / 2 Min Erholung
+30 Sek Auslaufen · Watt 200–250`;
+/** So sah der Marker bis zum 26.12.2026 aus. */
+const alterMarker = (id) => `Von deinem AI-Coach geplant. [ref:${id}]`;
 
 test("Laufen: Schritte durchnummeriert, Ziele in Garmins Einheiten, Ablauf und Marker in der Beschreibung", () => {
   const t = baueTraining("Intervalle 4x800", LAUF, ID);
   assert.deepEqual(
     { ...t, segments: undefined },
     {
-      workoutName: "Intervalle 4x800", description: `${ABLAUF}\n\nVon deinem AI-Coach geplant. [ref:${ID}]`, sport: "RUNNING", poolLength: null, poolLengthUnit: null,
+      workoutName: "Intervalle 4x800", description: `${ABLAUF}\n\nSniixx Coach · 11111111`, sport: "RUNNING", poolLength: null, poolLengthUnit: null,
       workoutProvider: "Sniixx Coach", workoutSourceId: "Sniixx Coach", isSessionTransitionEnabled: false, segments: undefined,
     },
   );
@@ -500,7 +500,7 @@ test("schicken, neu schicken, entfernen: auf der Uhr liegt immer genau eines, am
   let n = await lies(r.id);
   assert.equal(n.watchStatus, "pushed");
   assert.equal(g.termine.get(n.garminScheduleId).workoutId, Number(n.garminWorkoutId));
-  assert.equal(gw.markerRef(g.trainings.get(n.garminWorkoutId).description), r.id);
+  assert.ok(gw.gehoertZurZeile(g.trainings.get(n.garminWorkoutId).description, r.id));
 
   // Der Push haelt einen alten Stand in der Hand: er legt nichts an, das Bisherige bleibt.
   await db.update(plannedWorkouts).set({ title: "Lauf neu", watchStatus: "pending_approval" }).where(eq(plannedWorkouts.id, r.id));
@@ -677,13 +677,16 @@ test("F-15: eine alte Fassung derselben Einheit, deren Kennung verloren ging, is
     g.trainings.set(String(id), { workoutName: name, description });
     g.termine.set(String(id + 1), { scheduleId: id + 1, workoutId: id, date });
   };
-  lege(801, "Lauf (alt)", gw.workoutMarker(r.id));
+  // Beide Formen des Markers: die alte liegt noch auf Uhren.
+  lege(801, "Lauf (ganz alt)", `A  Hauptteil — 30 Min\n\n${alterMarker(r.id)}`);
+  lege(806, "Lauf (alt)", `30 Min Hauptteil\n\n${gw.workoutMarker(r.id)}`);
   lege(811, "Kraft am Abend", gw.workoutMarker(andere.id));
+  lege(816, "Kraft am Abend (ganz alt)", alterMarker(andere.id));
   lege(821, "Eigenes Training", "Bergauf mit Ruben");
   const e = await gw.pushWorkoutToWatch(userId, r);
-  assert.deepEqual(e, { ...GEPRUEFT, alteEntfernt: 1 });
-  assert.deepEqual(aufDerUhr(g).map((x) => x[1]).sort(), ["Eigenes Training", "Kraft am Abend", "Lauf"]);
-  assert.equal(g.trainings.has("801"), false);
+  assert.deepEqual(e, { ...GEPRUEFT, alteEntfernt: 2 });
+  assert.deepEqual(aufDerUhr(g).map((x) => x[1]).sort(), ["Eigenes Training", "Kraft am Abend", "Kraft am Abend (ganz alt)", "Lauf"]);
+  assert.deepEqual([g.trainings.has("801"), g.trainings.has("806")], [false, false]);
 });
 
 // ── Koppeltraining: zwei Sportarten in einer Einheit (lib/uhr/koppel.ts) ──────
@@ -819,14 +822,23 @@ test("der Uhr-Kalender eines Tages: eigenes, Altlast und Fremdes auseinandergeha
   const g = garmin(t);
   const r = await zeile(userId);
   await gw.pushWorkoutToWatch(userId, r);
-  g.trainings.set("901", { workoutName: "Vergessen", description: gw.WORKOUT_MARKER, sport: "RUNNING" });
+  g.trainings.set("901", { workoutName: "Vergessen", description: alterMarker(ID), sport: "RUNNING" });
   g.termine.set("902", { scheduleId: 902, workoutId: 901, date: heute });
+  // Der neue Marker: ohne Planzeile eine Altlast, mit ihr gehoert es zu uns, auch wenn die Zeile seine Kennung nicht hat.
+  g.trainings.set("911", { workoutName: "Neu und vergessen", description: gw.workoutMarker(ID), sport: "RUNNING" });
+  g.termine.set("912", { scheduleId: 912, workoutId: 911, date: heute });
+  g.trainings.set("921", { workoutName: "Gerade entstanden", description: gw.workoutMarker(r.id), sport: "RUNNING" });
+  g.termine.set("922", { scheduleId: 922, workoutId: 921, date: heute });
+  g.trainings.set("931", { workoutName: "Vor dem Umbau entstanden", description: alterMarker(r.id), sport: "RUNNING" });
+  g.termine.set("932", { scheduleId: 932, workoutId: 931, date: heute });
   g.trainings.set("903", { workoutName: "Vom Verein", sport: "CYCLING" });
   g.termine.set("904", { scheduleId: 904, workoutId: 903, date: heute });
   g.termine.set("905", { scheduleId: 905, workoutId: 903, date: shiftIsoDate(heute, 1) });
   const tag = await holeKalenderTag(userId, heute);
-  assert.deepEqual(tag.map((e) => [e.titel, e.herkunft]).sort(), [["Lauf", "unser"], ["Vergessen", "altlast"], ["Vom Verein", "fremd"]]);
-  const alt = tag.find((e) => e.herkunft === "altlast");
+  assert.deepEqual(tag.map((e) => [e.titel, e.herkunft]).sort(), [
+    ["Gerade entstanden", "unser"], ["Lauf", "unser"], ["Neu und vergessen", "altlast"], ["Vergessen", "altlast"], ["Vom Verein", "fremd"], ["Vor dem Umbau entstanden", "unser"],
+  ]);
+  const alt = tag.find((e) => e.titel === "Vergessen");
   assert.deepEqual([alt.workoutId, alt.scheduleId, alt.sportart], ["901", "902", "running"]);
   assert.deepEqual(await gw.entferneAusKalender(userId, alt.scheduleId), { ok: true });
   assert.deepEqual(await gw.deleteGarminWorkoutById(userId, "901", "902"), { ok: true }, "schon ausgeplant ist kein Fehler");
