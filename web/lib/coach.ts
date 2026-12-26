@@ -196,7 +196,7 @@ import { armPumpBlock, gripDecayTrend } from "./armPump";
 import { istKraftEinheit } from "./garminActivityDetail";
 import { geburtstagsZeile } from "./geburtstag";
 import { INTERNE_GRUNDLAGEN_REGEL } from "./internesWissen";
-import { RENNTAG_WOCHE, istRennen, rennStart, rennenZurZeile, renntagAthlet, renntagZeile } from "./renntag";
+import { RENNTAG_WOCHE, istRennen, mitDistanz, rennStart, rennenZurZeile, renntagAthlet, renntagZeile, uhrVerbunden } from "./renntag";
 // Zieht lib/plan.ts nach (comparePlanToActual), und plan.ts importiert dieses
 // Modul. Der Kreis ist harmlos, solange beide Seiten die Exporte der anderen
 // nur IN Funktionen benutzen — tests/tagesStand.test.mjs laedt beide
@@ -2633,12 +2633,12 @@ export function buildAthleteContext(params: {
 
   // Der Renntag (R-155): in der Rennwoche mit allem, was auf die Uhr gehoert, sonst nur die Startzeit.
   // Bei der Plan-Erstellung redet niemand mit ihm: dort steht der Auftrag fuer den Tag selbst (lib/renntag.ts).
-  const mitUhr = !verbundeneApps || ["garmin", "coros", "wahoo", "intervals"].some((p) => verbundeneApps.has(p));
+  const mitUhr = !verbundeneApps || uhrVerbunden(verbundeneApps);
   const renntagText = (r: (typeof races)[number]): string => {
     if (!istRennen(r)) return "";
     if (compact && r.date >= today && r.date <= shiftIsoDate(today, RENNTAG_WOCHE)) {
       const zeile = [...plan, ...(roughPlan ?? [])].find((p) => p.date === r.date && rennenZurZeile(p, races) === r);
-      return renntagZeile(r, zeile?.detail, renntagAthlet(profile), mitUhr);
+      return renntagZeile(mitDistanz(r, zeile?.title ?? ""), zeile?.detail, renntagAthlet(profile), mitUhr);
     }
     const start = rennStart(r);
     return start ? ` · Start ${start}` : "";

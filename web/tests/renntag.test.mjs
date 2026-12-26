@@ -19,6 +19,7 @@ import {
   renntagUhr,
 } from "../lib/renntag.ts";
 import { fullFrameworkDoc } from "../lib/frameworkDoc.ts";
+import { rennstrecke, rennzielSek } from "../lib/zielleiter.ts";
 
 const rennen = (name, mehr = {}) => ({ name, date: "2026-12-31", ...mehr });
 const STAUSEE = rennen("Gippingen Stauseelauf 7.53 km", {
@@ -212,6 +213,33 @@ test("paceAusRennen: aus der Notiz, sonst Zielzeit durch Distanz", () => {
   assert.equal(paceAusRennen(rennen("Stadtlauf", { note: "Zielzeit 40:00" })), null, "ohne Distanz keine Pace");
 });
 
+test("die Zielpace auf der Uhr ist die aus der Renneinteilung, nicht eine zweite Leseart", () => {
+  const faelle = [
+    ["Halbmarathon Luzern", "Ziel unter 1:45, Vorjahr 5:10/km", null],
+    ["Stadtlauf 10 km", "Bestzeit 41:30, Ziel 40:00", null],
+    ["Stauseelauf 7.53 km", "Ziel Athlet: Durchschnitt 4:00/km (ca. 30:07)", null],
+    ["Stadtlauf 10 km", null, "10 km unter 45 Minuten"],
+  ];
+  for (const [name, note, goal] of faelle) {
+    const r = rennen(name, { sport: "laufsport", note });
+    const strecke = rennstrecke(r);
+    const sek = rennzielSek(r, strecke, goal);
+    assert.ok(sek, name);
+    assert.equal(paceAusRennen(r, { goal }), Math.round(sek / strecke.km), `${name}: ${note ?? goal}`);
+  }
+  assert.equal(paceAusRennen(rennen("Halbmarathon Luzern", { note: "Ziel unter 1:45, Vorjahr 5:10/km" })), 299);
+  // Sein Zieltext gilt nur fuer dieselbe Strecke, die Notiz geht vor, und das Zeitbudget kommt zuletzt.
+  assert.equal(paceAusRennen(rennen("Stadtlauf 5 km"), { goal: "10 km unter 45 Minuten" }), null);
+  assert.equal(paceAusRennen(rennen("Stadtlauf 10 km", { note: "Ziel 43:00" }), { goal: "10 km unter 45 Minuten" }), 258);
+  const budget = { wettkampfDaten: { zeitbudget: { zielSek: 2400, komponenten: [], erfasstAm: "2026-12-01" } } };
+  assert.equal(paceAusRennen(rennen("Stadtlauf 10 km", { note: "Ziel 43:00", ...budget })), 258);
+  assert.equal(paceAusRennen(rennen("Stadtlauf 10 km", budget)), 240);
+  // Ohne bekannte Distanz gilt das Tempo aus der Notiz, und nur beim Laufen gibt es eine Pace.
+  assert.equal(paceAusRennen(rennen("Silvesterlauf", { note: "Ziel 4:10/km" })), 250);
+  assert.equal(paceAusRennen(rennen("Zeitfahren Biel", { sport: "radsport", eckdaten: { distanzKm: 20 }, note: "Ziel unter 55 Min" })), null);
+  assert.equal(paceAusRennen(rennen("HYROX Zürich", { sport: "hyrox", eckdaten: { distanzKm: 8 }, wettkampfDaten: { zeitbudget: { zielSek: 4200, komponenten: [], erfasstAm: "2026-12-01" } } })), null, "darin stecken die Stationen");
+});
+
 test("leseStartzeit und einlaufenAb", () => {
   assert.equal(leseStartzeit("11:20"), "11:20");
   assert.equal(leseStartzeit("9.05"), "09:05");
@@ -326,7 +354,9 @@ test("Welche Wahl es gibt: Zielpace nur flach und nur beim Laufen", () => {
 
 test("geltendeWahl: eine Wahl, die hier nicht geht, faellt auf den Normalfall zurueck", () => {
   assert.equal(geltendeWahl(STAUSEE), "einlaufen");
-  assert.equal(geltendeWahl(mitWahl(STAUSEE, { uhr: "zielpace" })), "einlaufen", "ohne Pace keine Zielpace");
+  assert.equal(geltendeWahl(mitWahl(STAUSEE, { uhr: "zielpace" })), "zielpace", "die Pace steht als Ziel am Rennen");
+  assert.equal(geltendeWahl(mitWahl({ ...STAUSEE, note: null }, { uhr: "zielpace" })), "einlaufen", "ohne Pace keine Zielpace");
+  assert.equal(geltendeWahl(mitWahl({ ...STAUSEE, note: null }, { uhr: "ganz" })), "einlaufen");
   assert.equal(geltendeWahl(mitWahl(STAUSEE, { startzeit: "11:20" })), "einlaufen");
   const huegelig = mitWahl({ ...STAUSEE, eckdaten: { hmAuf: 400 } }, { uhr: "zielpace", zielPace: { vonSek: 235, bisSek: 245 } });
   assert.equal(geltendeWahl(huegelig), "einlaufen");

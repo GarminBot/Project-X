@@ -186,4 +186,4 @@ zweiten Versuch des Neuaufbaus. Bei R-75 (Repo R-88) lehnt das Werkzeug ab, wenn
 
 | Fynn | Repo | Regel | Durchsetzung | Auslöser | Beleg | Noch offen |
 |---|---|---|---|---|---|---|
-| – | R-155 | Renntag: ein Eintrag, Aufwärmen, Wahl für die Uhr, Rückmeldung zum Rennen | Code | Wochenplan, Chat, Uhr, Sync | lib/renntag.ts; lib/renntagPlan.ts; lib/renntagAblauf.ts; lib/renntagAufzeichnung.ts | Die Startzeit weiss nur der Athlet; Zielpace und «alles in einem» sind auf einer echten Uhr noch nicht gelaufen |
+| – | R-155 | Renntag: ein Eintrag, Aufwärmen, Wahl für die Uhr, Rückmeldung zum Rennen | Code | Wochenplan, Chat, Uhr, Sync | lib/renntag.ts; lib/renntagPlan.ts; lib/renntagAblauf.ts; lib/renntagAufzeichnung.ts; lib/startzeitFrage.ts | Die Startzeit weiss nur der Athlet; Zielpace und «alles in einem» sind auf einer echten Uhr noch nicht gelaufen |

@@ -57,8 +57,10 @@ test("Zielpace: aus der Notiz am Rennen, und mit Auto-Push liegt sie gleich auf 
   assert.match(text, /Starte es beim Startschuss und stopp im Ziel/);
   assert.match(text, /Das Training liegt auf der Uhr/);
   assert.match(text, /vor dem Rennen einmal zu starten/);
-  assert.deepEqual((await gespeichert(userId, rennen.id)).zielPace, { vonSek: 235, bisSek: 245 });
   assert.equal((await lies(r.id)).watchPlan.renntag, "zielpace");
+  // Sein Ziel steht nur in der Notiz: am Rennen wird keine zweite Pace gespeichert, auch nicht, wenn er dieselbe nennt.
+  await sage(userId, rennen.id, { uhr: "zielpace", zielPace: "4:00/km" });
+  assert.equal((await gespeichert(userId, rennen.id)).zielPace, undefined);
 
   // Eine Pace allein genuegt, und «alles in einem» bleibt dabei stehen.
   await sage(userId, rennen.id, { uhr: "ganz" });
@@ -159,10 +161,54 @@ test("Startzeit beim Eintragen und beim Aendern gleich mit", async (t) => {
   assert.equal((await getRaces(userId)).find((x) => x.date === datum).wettkampfDaten.renntag.startzeit, "13:30");
 });
 
-test("neue Zielzeit am Rennen: er sagt, dass auf der Uhr noch die alte Pace gilt", async (t) => {
-  const { userId, rennen } = await konto(t, { uhr: "zielpace", zielPace: { vonSek: 235, bisSek: 245 } });
-  assert.match(await executeRaceTool(userId, { action: "update", id: rennen.id, note: "Ziel 3:45/km" }), /noch die alte Zielpace/);
-  assert.doesNotMatch(await executeRaceTool(userId, { action: "update", id: rennen.id, note: "Ziel 4:02/km, Startnummer 12" }), /alte Zielpace/);
+const paceAufDerUhr = (g) => [...g.trainings.values()].map((x) => x.segments[0].steps.map((s) => [s.targetValueLow, s.targetValueHigh].map((v) => Math.round(1000 / v)).sort((a, b) => a - b)));
+
+test("neue Zielzeit am Rennen: die Pace auf der Uhr zieht mit", async (t) => {
+  const { userId, rennen } = await konto(t, { uhr: "zielpace" }, { note: "Ziel 4:00/km" }, {}, { autoPushWorkouts: true });
+  const g = garmin(t);
+  const r = await zeile(userId);
+  await pushEligibleWorkoutsToWatch(userId);
+  assert.deepEqual(paceAufDerUhr(g), [[[235, 245]]]);
+  const aendere = (was) => executeRaceTool(userId, { action: "update", id: rennen.id, ...was });
+
+  assert.match(await aendere({ note: "Ziel 3:45/km" }), /Zielpace 3:40–3:50\/km.*Das Training liegt auf der Uhr/s);
+  assert.deepEqual(paceAufDerUhr(g), [[[220, 230]]]);
+  // Am Ziel aendert sich nichts: dann bleibt die Uhr in Ruhe.
+  const vorher = [...g.trainings.keys()];
+  assert.doesNotMatch(await aendere({ note: "Ziel 3:45/km, Startnummer 12" }), /Uhr/);
+  assert.doesNotMatch(await aendere({ priority: "B" }), /Uhr/);
+  assert.deepEqual([...g.trainings.keys()], vorher);
+  // Kein Ziel mehr, oder zu viele Hoehenmeter: dann ist dort wieder nur das Einlaufen.
+  assert.match(await aendere({ note: "Startnummer 12" }), /Für die Uhr: nur das Einlaufen/);
+  assert.deepEqual(aufDerUhr(g), [`Einlaufen: ${NAME}`]);
+  await aendere({ note: "Ziel 3:45/km" });
+  assert.deepEqual(aufDerUhr(g), [`Rennen: ${NAME}`]);
+  assert.match(await aendere({ eckdaten: { distanzKm: 7.53, hmAuf: 400 } }), /Für die Uhr: nur das Einlaufen/);
+  assert.deepEqual(aufDerUhr(g), [`Einlaufen: ${NAME}`]);
+  assert.equal((await lies(r.id)).watchPlan.renntag, "einlaufen");
+});
+
+test("eine Pace, die er eigens fuer die Uhr nennt, bleibt stehen, mit einem Hinweis", async (t) => {
+  const { userId, rennen } = await konto(t, null, { note: "Ziel 4:00/km" });
+  const text = await sage(userId, rennen.id, { uhr: "zielpace", zielPace: "3:50" });
+  assert.match(text, /Als Ziel für das Rennen gilt weiter 4:00\/km\. Ist die neue Pace sein Ziel, ändere es am Rennen/);
+  assert.deepEqual((await gespeichert(userId, rennen.id)).zielPace, { vonSek: 225, bisSek: 235 });
+  assert.match(await executeRaceTool(userId, { action: "update", id: rennen.id, note: "Ziel 4:20/km" }), /gilt weiter die Zielpace 3:45–3:55\/km, die er dafür genannt hat/);
+  assert.doesNotMatch(await executeRaceTool(userId, { action: "update", id: rennen.id, note: "Ziel 3:50/km" }), /Zielpace/);
+  // Nennt er sein Ziel auch fuer die Uhr, gilt wieder das Ziel.
+  assert.doesNotMatch(await sage(userId, rennen.id, { zielPace: "3:50" }), /gilt weiter/);
+  assert.equal((await gespeichert(userId, rennen.id)).zielPace, undefined);
+
+  const ohneZiel = await konto(t);
+  assert.match(await sage(ohneZiel.userId, ohneZiel.rennen.id, { zielPace: "4:00" }), /Ein Ziel steht am Rennen noch nicht\./);
+});
+
+test("nach dem Rennen steht in der Notiz das Ergebnis: auf die Uhr geht davon nichts", async (t) => {
+  const { userId, rennen } = await konto(t, { uhr: "zielpace" }, { note: "Ziel 4:00/km", date: shiftIsoDate(heute, -1) }, {}, { autoPushWorkouts: true });
+  const g = garmin(t);
+  await zeile(userId, { date: shiftIsoDate(heute, -1) });
+  assert.doesNotMatch(await executeRaceTool(userId, { action: "update", id: rennen.id, note: "Gelaufen in 29:10, 3:52/km" }), /Uhr/);
+  assert.equal(g.trainings.size, 0);
 });
 
 test("das Resultat eines Rennens bleibt neben dem Renntag stehen, und der Renntag allein ist keine Diagnose", async (t) => {
@@ -205,8 +251,15 @@ test("Rennwoche: der Coach sieht Startzeit, Einlaufen und was auf die Uhr gehoer
   assert.match(text, /Will er es anders: zielpace \(.*\), ganz \(Einlaufen und Rennen in einem Programm\), nichts\./);
 
   const ohne = zeileZu(await kontext(t, [lauf(4)]));
-  assert.match(ohne, /Die Startzeit fehlt: frag ihn einmal danach/);
+  // Gefragt wird aus dem Planlauf (lib/startzeitFrage.ts): was hier steht, liest das Modell bei jeder Nachricht.
+  assert.match(ohne, /Die Startzeit fehlt\. Nennt er sie, auch weiter oben im Verlauf, trag sie ein\. Von dir aus musst du nicht danach fragen\./);
+  assert.doesNotMatch(ohne, /einmal|jetzt/i);
   assert.doesNotMatch(zeileZu(await kontext(t, [lauf(4)], { verbundeneApps: new Set(["oura"]) })), /Uhr:/, "ohne Uhr nur die Zeiten");
+
+  // Steht die Distanz nur im Titel der Planzeile, rechnet der Coach mit derselben wie die Uhr.
+  const nurImPlan = [{ ...plan[0], title: "Stadtlauf 10 km" }];
+  const mitZiel = zeileZu(await kontext(t, [lauf(4, { uhr: "zielpace" }, { name: "Stadtlauf", note: "Ziel 40:00" })], { plan: nurImPlan }));
+  assert.match(mitZiel, /Für die Uhr: nur das Rennen mit Zielpace 3:55–4:05\/km/);
 });
 
 test("ausserhalb der Rennwoche steht nur die Startzeit, und beim Planen fragt niemand nach", async (t) => {

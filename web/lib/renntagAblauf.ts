@@ -15,11 +15,14 @@ import {
   UHR_WAHLEN,
   aufwaermWort,
   bandUm,
+  brauchtPace,
   istRennen,
   lesePace,
   leseStartzeit,
+  mitDistanz,
   moeglicheWahl,
   paceAusRennen,
+  paceText,
   rennArt,
   rennenZurZeile,
   renntagAthlet,
@@ -40,6 +43,11 @@ export type RenntagEingabe = { uhr?: string; zielPace?: string; startzeit?: stri
 export const hatRenntagAngabe = (e: RenntagEingabe): boolean => Boolean(e.uhr?.trim() || e.zielPace?.trim() || e.startzeit?.trim());
 
 type Zeile = Awaited<ReturnType<typeof getPlannedWorkoutsByDate>>[number];
+type Profil = Awaited<ReturnType<typeof getAthleteProfile>>;
+type Rennen = Awaited<ReturnType<typeof getRaces>>[number];
+
+const zeileZum = async (userId: string, r: Rennen, rennen: readonly Rennen[]): Promise<Zeile | undefined> =>
+  (await getPlannedWorkoutsByDate(userId, r.date)).find((z) => rennenZurZeile(z, rennen) === r);
 
 const NICHTS = "Nichts geändert.";
 
@@ -102,6 +110,15 @@ async function zieheNach(userId: string, r: RenntagRennen, zeile: Zeile, athlet:
   return teile.join(" ") || "Eine Uhr ist nicht verbunden: auf /plan kann er das Training als Datei laden.";
 }
 
+/** Was jetzt fuer die Uhr gilt, und der Weg dorthin. */
+async function aufDieUhr(userId: string, r: RenntagRennen, zeile: Zeile | undefined, athlet: RenntagAthlet, heute: string, profil: Profil): Promise<string> {
+  const teile = [`Für die Uhr: ${uhrWorte(mitDistanz(r, zeile?.title ?? ""), zeile?.detail, athlet)}.`];
+  const plan = renntagUhr(r, zeile ?? { title: r.name }, athlet);
+  if (plan.auf && plan.plan.renntag !== "einlaufen") teile.push(`Erklär ihm den Ablauf: ${plan.plan.kurz} Rate ihm, das Programm vor dem Rennen einmal zu starten.`);
+  teile.push(zeile ? await zieheNach(userId, r, zeile, athlet, heute, genauBisAm(todayIsoZurich(), profil.planLastRegeneratedAt)) : "Es gilt, sobald der Renntag im Plan steht.");
+  return teile.filter(Boolean).join(" ");
+}
+
 /** manage_races, action renntag. Die Antwort ist fuer den Coach. */
 export async function setzeRenntag(userId: string, id: string | undefined, eingabe: RenntagEingabe): Promise<string> {
   const ein = { uhr: eingabe.uhr?.trim() || undefined, zielPace: eingabe.zielPace?.trim() || undefined, startzeit: eingabe.startzeit?.trim() || undefined };
@@ -118,6 +135,7 @@ export async function setzeRenntag(userId: string, id: string | undefined, einga
   if (r.date < heute) return `«${r.name}» ist vorbei. ${NICHTS}`;
 
   const athlet = renntagAthlet(profil);
+  const zeile = await zeileZum(userId, r, rennen);
   const alt = r.wettkampfDaten?.renntag;
   const neu: NonNullable<WettkampfDaten["renntag"]> = { ...alt, gesetztAm: new Date().toISOString() };
 
@@ -136,14 +154,19 @@ export async function setzeRenntag(userId: string, id: string | undefined, einga
     if (!moeglich.includes(wahl)) return `${warumNicht(r, wahl, athlet)} ${NICHTS} Möglich sind hier: ${moeglich.map((w) => wahlWorte(w, r, athlet)).join("; ")}.`;
     neu.uhr = wahl;
   }
-  const gewaehlt = wahl ?? alt?.uhr;
-  if (gewaehlt === "zielpace" || (gewaehlt === "ganz" && rennArt(r, athlet.sport) === "lauf")) {
+  let zielHinweis = "";
+  if (brauchtPace(wahl ?? alt?.uhr, r, athlet)) {
     const genannt = ein.zielPace ? lesePace(ein.zielPace) : undefined;
     if (genannt === null) return `«${ein.zielPace}» ist keine lesbare Pace, erwartet wird 4:00 oder 3:55-4:05. ${NICHTS}`;
-    const ausRennen = paceAusRennen(r);
-    const pace = genannt ?? neu.zielPace ?? (ausRennen ? bandUm(ausRennen) : null);
-    if (!pace) return `Am Rennen steht weder eine Zielzeit noch eine Pace. Frag ihn, welche Pace er laufen will. ${NICHTS}`;
-    neu.zielPace = pace;
+    const ziel = paceAusRennen(mitDistanz(r, zeile?.title ?? ""), athlet);
+    if (genannt) {
+      // Dieselbe wie sein Ziel am Rennen: dann gilt weiter das Ziel, und die Uhr zieht mit, wenn er es aendert.
+      if (ziel && paceText(bandUm(ziel)) === paceText(genannt)) delete neu.zielPace;
+      else neu.zielPace = genannt;
+      if (!ziel) zielHinweis = "Ein Ziel steht am Rennen noch nicht. Nennt er eins, trag es dort ein (update, note): danach richtet sich die Renneinteilung.";
+      else if (ziel < genannt.vonSek || ziel > genannt.bisSek) zielHinweis = `Als Ziel für das Rennen gilt weiter ${paceText({ vonSek: ziel, bisSek: ziel })}. Ist die neue Pace sein Ziel, ändere es am Rennen (update, note).`;
+    }
+    if (!neu.zielPace && !ziel) return `Am Rennen steht weder eine Zielzeit noch eine Pace. Frag ihn, welche Pace er laufen will. ${NICHTS}`;
   }
 
   const leer = !neu.uhr && !neu.zielPace && !neu.startzeit;
@@ -151,25 +174,32 @@ export async function setzeRenntag(userId: string, id: string | undefined, einga
   revalidatePath("/plan");
 
   const frisch: RenntagRennen = { ...r, wettkampfDaten: { ...r.wettkampfDaten, renntag: neu } };
-  const zeile = (await getPlannedWorkoutsByDate(userId, r.date)).find((z) => rennenZurZeile(z, rennen) === r);
   const teile = [`Gespeichert für «${r.name}» am ${r.date}.`];
   if (zeitWeg) teile.push("Ohne Startzeit.");
   const zeiten = renntagZeiten(frisch, zeile?.detail, athlet);
   if (zeiten) teile.push(`Start ${zeiten.start}${zeiten.ab ? `, ${aufwaermWort(frisch, athlet)} ab ${zeiten.ab}` : ""}.`);
-  if (ein.uhr || ein.zielPace) {
-    teile.push(`Für die Uhr: ${uhrWorte(frisch, zeile?.detail, athlet)}.`);
-    const plan = renntagUhr(frisch, zeile ?? { title: r.name }, athlet);
-    if (plan.auf && plan.plan.renntag !== "einlaufen") teile.push(`Erklär ihm den Ablauf: ${plan.plan.kurz} Rate ihm, das Programm vor dem Rennen einmal zu starten.`);
-    teile.push(zeile ? await zieheNach(userId, frisch, zeile, athlet, heute, genauBisAm(todayIsoZurich(), profil.planLastRegeneratedAt)) : "Es gilt, sobald der Renntag im Plan steht.");
-  }
+  if (ein.uhr || ein.zielPace) teile.push(await aufDieUhr(userId, frisch, zeile, athlet, heute, profil), zielHinweis);
   return teile.filter(Boolean).join(" ");
 }
 
-/** Nach einer neuen Notiz am Rennen: steht auf der Uhr noch die alte Zielpace? */
-export function alteZielpaceHinweis(vorher: RenntagRennen, note: string | undefined): string {
-  const band = vorher.wettkampfDaten?.renntag?.zielPace;
-  if (!band || note === undefined) return "";
-  const neu = paceAusRennen({ ...vorher, note });
-  if (!neu || (neu >= band.vonSek && neu <= band.bisSek)) return "";
-  return ` Für die Uhr gilt noch die alte Zielpace. Soll sie sich ändern, ruf renntag mit zielPace auf.`;
+/**
+ * Nach einer Aenderung am Rennen (Zielzeit in der Notiz, Distanz, Hoehenmeter): hat er dafuer die Zielpace auf der
+ * Uhr, zieht sie mit. Eine Pace, die er eigens fuer die Uhr genannt hat, bleibt stehen, mit einem Hinweis.
+ */
+export async function zieheZielpaceNach(userId: string, vorher: Rennen): Promise<string> {
+  const wahl = vorher.wettkampfDaten?.renntag?.uhr;
+  if (wahl !== "zielpace" && wahl !== "ganz") return "";
+  const [rennen, profil] = await Promise.all([getRaces(userId), getAthleteProfile(userId)]);
+  const r = rennen.find((x) => x.id === vorher.id);
+  const heute = todayIsoIn(zeitzoneOderZurich(profil.timezone));
+  const athlet = renntagAthlet(profil);
+  // Nach dem Rennen steht in der Notiz das Ergebnis: das ist kein neues Ziel.
+  if (!r || r.date < heute || !brauchtPace(wahl, r, athlet)) return "";
+  const zeile = await zeileZum(userId, r, rennen);
+  const [alt, neu] = [vorher, r].map((x) => mitDistanz(x, zeile?.title ?? ""));
+  if (uhrWorte(alt, zeile?.detail, athlet) !== uhrWorte(neu, zeile?.detail, athlet)) return ` ${await aufDieUhr(userId, r, zeile, athlet, heute, profil)}`;
+  const eigene = r.wettkampfDaten?.renntag?.zielPace;
+  const ziel = paceAusRennen(neu, athlet);
+  if (!eigene || !ziel || ziel === paceAusRennen(alt, athlet) || (ziel >= eigene.vonSek && ziel <= eigene.bisSek)) return "";
+  return ` Für die Uhr gilt weiter die Zielpace ${paceText(eigene)}, die er dafür genannt hat. Soll sie sich ändern, ruf renntag mit zielPace auf.`;
 }

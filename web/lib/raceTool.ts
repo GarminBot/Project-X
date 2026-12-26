@@ -27,8 +27,8 @@ import { streckensucheAngebracht } from "./streckenSuche";
 import { eckdatenGeaendert, planeNachStreckeNeu, stosseStreckensucheAn, sucheUndSpeichere } from "./streckenSucheAblauf";
 import { todayIsoIn, zeitzoneOderZurich } from "./time";
 import { PFLICHTTERMIN_KIND } from "./pflichttermin";
-import { UHR_WAHLEN } from "./renntag";
-import { alteZielpaceHinweis, hatRenntagAngabe, setzeRenntag, type RenntagEingabe } from "./renntagAblauf";
+import { renntagAthlet, startzeitOffen, UHR_WAHLEN } from "./renntag";
+import { hatRenntagAngabe, setzeRenntag, zieheZielpaceNach, type RenntagEingabe } from "./renntagAblauf";
 import { rennantwort } from "./ziellage";
 import { zielzusatz } from "./ziellageLaden";
 
@@ -455,8 +455,6 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
           : "");
     }
 
-    eckdatenText += alteZielpaceHinweis(bestand, input.note);
-
     const felder = {
       ...(input.name ? { name: input.name } : {}),
       ...(input.date ? { date: input.date } : {}),
@@ -474,6 +472,7 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
     if (Object.keys(felder).length === 0) {
       revalidatePath("/plan");
       if (!eckdatenText) return "Nichts angegeben, was sich ändern liesse.";
+      eckdatenText += await zieheZielpaceNach(userId, bestand);
       const neuGeplant = eckdatenNeu && (await planeNachStreckeNeu(userId, input.id, { grund: "Eckdaten der Strecke hinterlegt" }));
       const zielText = await zielzusatz(userId, (z) => rennantwort(z, { name: bestand.name, date: bestand.date }));
       return `Wettkampf «${bestand.name}»:${eckdatenText}${neuGeplant ? " Der Plan wird im Hintergrund darauf ausgerichtet." : ""}${zielText}`;
@@ -481,6 +480,7 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
     const ok = await updateRace(userId, input.id, felder);
     if (!ok) return "Kein Wettkampf mit dieser id gefunden — nichts geändert.";
     revalidatePath("/plan");
+    eckdatenText += await zieheZielpaceNach(userId, bestand);
     // Strecke, Zielzeit oder Datum neu: Standort und Einteilung gerechnet zurueck (R-134).
     const zielText =
       neuesKind === "wettkampf" && (input.note !== undefined || input.eckdaten || input.date || input.name)
@@ -644,6 +644,9 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
   // Standort und Einteilung gerechnet zurueck (R-134), und was in der Notiz nicht zu lesen war.
   const zielText = istLager ? "" : await zielzusatz(userId, (z) => rennantwort(z, { name: input.name!, date: input.date! }, { suchtStrecke }));
   const renntag = !istLager && hatRenntagAngabe(input) ? ` ${await setzeRenntag(userId, neueId, input)}` : "";
+  // Einmal, hier: im Kontext jeder Nachricht wuerde der Coach jedes Mal danach fragen.
+  const eingetragen = { name: input.name, date: input.date, sport, note: input.note, kind: istLager ? "trainingslager" : "wettkampf" };
+  const startFehlt = !input.startzeit?.trim() && startzeitOffen(eingetragen, todayIsoIn(zeitzoneOderZurich(profil.timezone)), renntagAthlet(profil));
   return istLager
     ? `Trainingslager "${input.name}" vom ${input.date} bis ${input.endDate} eingetragen. ` +
         "Im Lager darf das Volumen 30-50 % ueber dem bisherigen Niveau liegen, danach folgt eine Abklingwoche. " +
@@ -658,5 +661,6 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
           ? " Die offizielle Strecke suche ich im Hintergrund und pruefe sie gegen die Angaben des Veranstalters — das Ergebnis kommt als eigene Nachricht."
           : "") +
         zielText +
-        renntag;
+        renntag +
+        (startFehlt ? " Die Startzeit fehlt noch: frag ihn danach." : "");
 }

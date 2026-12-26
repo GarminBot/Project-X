@@ -21,6 +21,8 @@ import { istPflichttermin } from "./pflichttermin";
 import { sportFamilie } from "./sportFamilie";
 import { bejaht, gleichLang, rx } from "./uhr/bauplanLesen";
 import { AUF, AUS } from "./uhr/bauplanRollen";
+import { shiftIsoDate } from "./time";
+import { rennstrecke, rennzielSek, zieltempoDerNotiz } from "./zielleiter";
 
 export type RennArt = "lauf" | "rad" | "mtb" | "triathlon" | "hyrox" | "langlauf" | "mx" | "fussball" | "sonst";
 export type UhrWahl = "einlaufen" | "zielpace" | "ganz" | "nichts";
@@ -46,14 +48,17 @@ export type RenntagAthlet = {
   sport?: string | null;
   sex?: string | null;
   hyroxDivision?: HyroxDivision;
+  /** Sein Zieltext: nennt das Rennen keine Zielzeit, gilt die von dort, wenn es dieselbe Strecke ist. */
+  goal?: string | null;
 };
 
 /** Die Angaben aus dem Profil (getAthleteProfile). */
-export const renntagAthlet = (p: { level?: string | null; sport?: string | null; sex?: string | null; performanceSettings?: { hyroxDivision?: HyroxDivision } | null }): RenntagAthlet => ({
+export const renntagAthlet = (p: { level?: string | null; sport?: string | null; sex?: string | null; goal?: string | null; performanceSettings?: { hyroxDivision?: HyroxDivision } | null }): RenntagAthlet => ({
   level: p.level,
   sport: p.sport,
   sex: p.sex,
   hyroxDivision: p.performanceSettings?.hyroxDivision,
+  goal: p.goal,
 });
 
 // ── Welches Rennen ist es ───────────────────────────────────────────────────
@@ -316,28 +321,31 @@ export function lesePace(text: string): Paceband | null {
   return PACE_MOEGLICH(b) ? { vonSek: Math.min(a, b), bisSek: Math.max(a, b) } : null;
 }
 
-/** Die Zielpace, die schon am Rennen steht: «4:00/km» in der Notiz, sonst Zielzeit durch Distanz. */
-export function paceAusRennen(r: Pick<RenntagRennen, "name" | "note" | "eckdaten" | "course" | "wettkampfDaten">): number | null {
-  const notiz = r.note ?? "";
-  const direkt = /(\d{1,2}):([0-5]\d)\s*(?:min\.?\s*)?(?:\/|pro|je)\s*km/i.exec(notiz);
-  if (direkt) {
-    const sek = Number(direkt[1]) * 60 + Number(direkt[2]);
-    if (PACE_MOEGLICH(sek)) return sek;
-  }
-  const km = rennKm(r);
-  if (!km) return null;
-  const jeKm = (sek: number): number | null => (PACE_MOEGLICH(sek / km) ? Math.round(sek / km) : null);
-  const ziel = r.wettkampfDaten?.zeitbudget?.zielSek;
-  if (ziel) return jeKm(ziel);
-  // «1:45» ist im Halbmarathon 1 h 45, «40:00» über 10 km sind 40 Min: es gilt, was eine mögliche Pace ergibt.
-  for (const m of notiz.matchAll(/(?<!(?:start|um|ab|beginn)\s{0,2})(?<![\d:])(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(?!\d|\s*uhr)/gi)) {
-    const [a, b, c] = [Number(m[1]), Number(m[2]), m[3] == null ? null : Number(m[3])];
-    const pace = c != null ? jeKm(a * 3600 + b * 60 + c) : (jeKm(a * 60 + b) ?? jeKm(a * 3600 + b * 60));
-    if (pace) return pace;
-  }
-  const unter = /(?:unter|sub|in)[\s-]*(\d{2,3})(?:\s*min|(?![\d:.,]|\s*(?:km|uhr|tagen|wochen)))/i.exec(notiz);
-  return unter ? jeKm(Number(unter[1]) * 60) : null;
+/**
+ * Die Zielpace, die am Rennen steht, nur beim Laufen. Gelesen wird sie wie fuer die Renneinteilung im Gespraech
+ * (lib/zielleiter.ts): die Notiz, sonst sein Zieltext ueber dieselbe Strecke. Mit einer zweiten Leseart staende auf
+ * der Uhr eine andere Pace, als der Coach ihm nennt. Das Zeitbudget gilt nur, wo beides fehlt.
+ */
+export function paceAusRennen(r: RenntagRennen, athlet: RenntagAthlet = {}): number | null {
+  if (rennArt(r, athlet.sport) !== "lauf") return null;
+  const rennen = { ...r, sport: "laufsport", kind: null, course: r.course ? { distanzM: r.course.distanzM, hmAuf: r.course.hmAuf ?? null } : null };
+  const strecke = rennstrecke(rennen);
+  const sek = strecke && (rennzielSek(rennen, strecke, athlet.goal) ?? r.wettkampfDaten?.zeitbudget?.zielSek);
+  const pace = strecke && sek ? sek / strecke.km : zieltempoDerNotiz(r.note);
+  return pace && PACE_MOEGLICH(pace) ? Math.round(pace) : null;
 }
+
+/** Die Zielpace fuer die Uhr: die er eigens dafuer genannt hat, sonst die vom Rennen. */
+export function zielband(r: RenntagRennen, athlet: RenntagAthlet = {}): Paceband | null {
+  const genannt = r.wettkampfDaten?.renntag?.zielPace;
+  if (genannt) return genannt;
+  const pace = paceAusRennen(r, athlet);
+  return pace ? bandUm(pace) : null;
+}
+
+/** Braucht diese Wahl eine Zielpace? «Alles in einem» nur beim Laufen, im HYROX ist es eine Liste. */
+export const brauchtPace = (wahl: string | null | undefined, r: RenntagRennen, athlet: RenntagAthlet = {}): boolean =>
+  wahl === "zielpace" || (wahl === "ganz" && rennArt(r, athlet.sport) === "lauf");
 
 /** «11:20», «11.20», «11 Uhr»: als «HH:MM», sonst null. */
 export function leseStartzeit(text: string): string | null {
@@ -353,6 +361,16 @@ export function rennStart(r: Pick<RenntagRennen, "note" | "wettkampfDaten">): st
   const m = /(?<![a-zäöüß])(?:start(?:zeit|schuss)?|anpfiff|kick-?off)(?:\s+(?:ist|um|ab|ca\.?|gegen))*\s*:?\s*(\d{1,2}[:.][0-5]\d(?![\d:.]|\s*(?:\/|min|pro|je))|\d{1,2}(?=\s*uhr))/i.exec(r.note ?? "");
   const zeit = m && leseStartzeit(m[1]);
   return zeit && zeit >= "05:00" ? zeit : null;
+}
+
+/** Ab hier lohnt sich die Frage nach der Startzeit: der Zeitplan steht, und es bleibt Zeit, den Tag zu planen. */
+export const STARTZEIT_TAGE_VORHER = 4;
+
+/** Fehlt bei einem Rennen der naechsten Tage die Startzeit? Beim Spiel sagt das Team, wann es losgeht. */
+export function startzeitOffen(r: RenntagRennen, heute: string, athlet: RenntagAthlet = {}): boolean {
+  if (!istRennen(r) || r.date < heute || r.date > shiftIsoDate(heute, STARTZEIT_TAGE_VORHER) || rennStart(r)) return false;
+  const art = rennArt(r, athlet.sport);
+  return art !== "fussball" && art !== "sonst";
 }
 
 /** Wann das Einlaufen beginnt, auf fuenf Minuten abgerundet. null vor Mitternacht. */
@@ -376,8 +394,7 @@ export function moeglicheWahl(r: RenntagRennen, athlet: RenntagAthlet = {}): Uhr
 export function geltendeWahl(r: RenntagRennen, athlet: RenntagAthlet = {}): UhrWahl {
   const moeglich = moeglicheWahl(r, athlet);
   const wahl = r.wettkampfDaten?.renntag?.uhr;
-  const brauchtPace = wahl === "zielpace" || (wahl === "ganz" && rennArt(r, athlet.sport) === "lauf");
-  if (wahl && moeglich.includes(wahl) && !(brauchtPace && !r.wettkampfDaten?.renntag?.zielPace)) return wahl;
+  if (wahl && moeglich.includes(wahl) && (!brauchtPace(wahl, r, athlet) || zielband(r, athlet))) return wahl;
   return moeglich[0];
 }
 
@@ -455,7 +472,7 @@ export function renntagUhr(rennen: RenntagRennen, zeile: Zeile, athlet: RenntagA
     };
   }
   const einlaufen = auf.uhr ? einlaufSchritte(auf, einlaufenAusText(zeile.detail)) : [];
-  const pace = r.wettkampfDaten?.renntag?.zielPace;
+  const pace = zielband(r, athlet);
   if ((wahl === "zielpace" || wahl === "ganz") && pace) {
     const alles = wahl === "ganz" && einlaufen.length > 0;
     return {
@@ -529,11 +546,14 @@ export function wahlWorte(wahl: UhrWahl, r: RenntagRennen, athlet: RenntagAthlet
 export function uhrWorte(r: RenntagRennen, detail: string | null | undefined, athlet: RenntagAthlet = {}): string {
   const soll = renntagUhr(r, { title: r.name, detail }, athlet);
   if (!soll.auf) return "nichts";
-  const pace = r.wettkampfDaten?.renntag?.zielPace;
+  const pace = zielband(r, athlet);
   if (soll.plan.renntag === "zielpace") return `nur das Rennen mit Zielpace ${paceText(pace!)}, das Einlaufen macht er vorher ohne Programm`;
   if (soll.plan.renntag === "ganz") return pace && rennArt(r, athlet.sport) === "lauf" ? `Einlaufen und Rennen in einem Programm, mit Zielpace ${paceText(pace)}` : "alle Läufe und Stationen als Liste";
   return `nur das ${aufwaermWort(r, athlet)}, das Rennen startet er selbst als eigene Aktivität`;
 }
+
+/** Hat er ein Geraet verbunden, auf das ein Training geht? */
+export const uhrVerbunden = (apps: ReadonlySet<string>): boolean => ["garmin", "coros", "wahoo", "intervals"].some((p) => apps.has(p));
 
 /** So lange vorher spricht der Coach ueber den Renntag selbst. */
 export const RENNTAG_WOCHE = 7;
@@ -550,7 +570,7 @@ export function renntagZeile(r: RenntagRennen, detail: string | null | undefined
       ? `Start ${zeiten.start}${zeiten.ab ? `, ${aufwaermWort(r, athlet)} ab ${zeiten.ab}` : ""}.`
       : art === "fussball"
         ? null
-        : "Die Startzeit fehlt: frag ihn einmal danach (steht die Frage schon im Verlauf, nicht noch einmal) und trag sie ein.",
+        : "Die Startzeit fehlt. Nennt er sie, auch weiter oben im Verlauf, trag sie ein. Von dir aus musst du nicht danach fragen.",
   ];
   const moeglich = moeglicheWahl(r, athlet);
   if (mitUhr && moeglich.length > 1) {

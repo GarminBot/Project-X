@@ -16,7 +16,6 @@ import {
   nenntAuslaufen,
   nenntEinlaufen,
   paceAusRennen,
-  rennArt,
   rennenAm,
   rennKm,
   renntagUhr,
@@ -67,13 +66,13 @@ const gehoertZumRennen = (w: Zeile): boolean => istAufwaermzeile(w) || istRuhe(w
 export const istRennzeile = (w: Zeile, amTag: readonly RenntagRennen[]): boolean =>
   !gehoertZumRennen(w) && (w.sessionTyp === "wettkampf" || RENN_WORT.test(w.title) || amTag.some((r) => nenntRennen(w.title, r.name)));
 
-/** Wie lange das Rennen etwa geht: das Zeitbudget, beim Lauf auch Distanz mal Zielpace. null, wenn es niemand weiss. */
+/** Wie lange das Rennen etwa geht: beim Lauf Distanz mal Zielpace, sonst das Zeitbudget. null, wenn es niemand weiss. */
 export function rennMinuten(r: RenntagRennen, athlet: RenntagAthlet): number | null {
-  const ziel = r.wettkampfDaten?.zeitbudget?.zielSek;
-  if (ziel) return Math.round(ziel / 60);
   const km = rennKm(r);
-  const pace = paceAusRennen(r);
-  return rennArt(r, athlet.sport) === "lauf" && km && pace ? Math.round((km * pace) / 60) : null;
+  const pace = paceAusRennen(r, athlet);
+  if (km && pace) return Math.round((km * pace) / 60);
+  const ziel = r.wettkampfDaten?.zeitbudget?.zielSek;
+  return ziel ? Math.round(ziel / 60) : null;
 }
 
 /**

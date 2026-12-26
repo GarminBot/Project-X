@@ -10,7 +10,7 @@
 // Rein, ohne Datenbank.
 
 import { stelltFrage } from "./engines/fragen";
-import { bandUm, istHuegelig, istRennen, mitDistanz, nenntEinlaufen, paceAusRennen, paceText, rennArt, rennKm, rennStart, type RennArt, type RenntagAthlet, type RenntagRennen } from "./renntag";
+import { istHuegelig, istRennen, mitDistanz, nenntEinlaufen, paceAusRennen, paceText, rennArt, rennKm, rennStart, zielband, type RennArt, type RenntagAthlet, type RenntagRennen } from "./renntag";
 import { istAufwaermzeile, istRennzeile, nenntRennen, rennMinuten } from "./renntagPlan";
 import { passtZurEinheit, sportFamilie, type SportFamilie } from "./sportFamilie";
 import { ortszeitAusStempel, tageZwischenIso, zonenTeile } from "./time";
@@ -27,6 +27,7 @@ export type RennAufzeichnung = {
 
 export type RenntagStand<A> = {
   rennen: RenntagRennen;
+  athlet: RenntagAthlet;
   art: RennArt;
   /** Was das Rennen selbst aufzeichnet. Leer: davon ist (noch) nichts da. */
   teile: A[];
@@ -55,7 +56,8 @@ const NACHLAUF_MIN = 240;
 const NICHT_AB_MIN = 22 * 60;
 const NICHT_BIS_MIN = 7 * 60;
 
-const FAMILIE: Partial<Record<RennArt, SportFamilie>> = { lauf: "lauf", rad: "rad", mtb: "rad", langlauf: "ski", mx: "mx" };
+/** Womit ein Rennen aufgezeichnet wird. Triathlon und HYROX sind mehreres. */
+export const RENN_FAMILIE: Partial<Record<RennArt, SportFamilie>> = { lauf: "lauf", rad: "rad", mtb: "rad", langlauf: "ski", mx: "mx" };
 
 const minuten = (uhr: string | null): number | null => (uhr ? Number(uhr.slice(0, 2)) * 60 + Number(uhr.slice(3, 5)) : null);
 const beginn = (a: RennAufzeichnung): number | null => minuten(ortszeitAusStempel(a.startedAt));
@@ -87,7 +89,7 @@ function istDrumherum(a: RennAufzeichnung, l: Lage): boolean {
     case "hyrox":
       return a.durationMin <= DANEBEN_MAX_MIN;
     default: {
-      if (!passtZurEinheit(FAMILIE[l.art] ?? null, f)) return a.durationMin <= DANEBEN_MAX_MIN;
+      if (!passtZurEinheit(RENN_FAMILIE[l.art] ?? null, f)) return a.durationMin <= DANEBEN_MAX_MIN;
       if (l.km == null || a.distanceKm <= 0) return a.durationMin <= OHNE_DISTANZ_MAX_MIN;
       const anteil = a.distanceKm / l.km;
       const langsam = l.paceSek != null && (a.durationMin * 60) / a.distanceKm > l.paceSek * ZU_LANGSAM;
@@ -99,7 +101,7 @@ function istDrumherum(a: RennAufzeichnung, l: Lage): boolean {
 const kleinstes = <A>(liste: readonly A[], mass: (a: A) => number): A | null => liste.reduce<A | null>((b, a) => (b == null || mass(a) < mass(b) ? a : b), null);
 
 function teileAuf<A extends RennAufzeichnung>(l: Lage, amTag: readonly A[]): { teile: A[]; nebenbei: A[] } {
-  const moeglich = amTag.filter((a) => !istDrumherum(a, l) && passtZurEinheit(FAMILIE[l.art] ?? null, familie(a)));
+  const moeglich = amTag.filter((a) => !istDrumherum(a, l) && passtZurEinheit(RENN_FAMILIE[l.art] ?? null, familie(a)));
   if (l.art === "mx") return { teile: moeglich, nebenbei: amTag.filter((a) => istDrumherum(a, l)) };
   if (l.art === "triathlon") {
     // Einzeln aufgezeichnet sieht der Laufteil aus wie ein Einlaufen: er kommt nur nach dem Schwimmen.
@@ -136,13 +138,14 @@ export function renntagStand<A extends RennAufzeichnung>(p: {
     .map((r) => mitDistanz(r, zeile?.title ?? ""))
     .map((r) => ({ r, art: rennArt(r, p.athlet.sport) }))
     .filter(({ art }) => art !== "fussball" && art !== "sonst")
-    .map(({ r, art }) => ({ r, art, ...teileAuf({ art, km: strecke(r, art), start: minuten(rennStart(r)), paceSek: art === "lauf" ? paceAusRennen(r) : null }, p.amTag) }));
+    .map(({ r, art }) => ({ r, art, ...teileAuf({ art, km: strecke(r, art), start: minuten(rennStart(r)), paceSek: paceAusRennen(r, p.athlet) }, p.amTag) }));
   if (je.length === 0) return null;
   // Zwei Rennen am selben Tag: was fuer eines davon das Rennen ist, ist nie das Drumherum des anderen.
   const teile = p.amTag.filter((a) => je.some((x) => x.teile.includes(a)));
   const { r, art } = je.find((x) => x.teile.length > 0) ?? je[0];
   return {
     rennen: r,
+    athlet: p.athlet,
     art,
     teile,
     nebenbei: p.amTag.filter((a) => !teile.includes(a) && je.every((x) => x.nebenbei.includes(a))),
@@ -201,8 +204,8 @@ export function renntagFakten<A extends RennAufzeichnung>(s: RenntagStand<A>, a:
     out.push("Einlaufen und Rennen stecken wohl in EINER Aufzeichnung: ihr Schnitt ist nicht das Renntempo, das steht in den Runden.");
   } else if (a.distanceKm >= km * 0.95 && !istHuegelig(r)) {
     const seine = r.wettkampfDaten?.renntag?.zielPace;
-    const sek = paceAusRennen(r);
-    const ziel = seine ?? (sek ? bandUm(sek) : null);
+    const sek = paceAusRennen(r, s.athlet);
+    const ziel = zielband(r, s.athlet);
     if (ziel) {
       const ist = Math.round(pace * 60);
       const urteil = ist < ziel.vonSek ? "schneller als das Ziel" : ist > ziel.bisSek ? "langsamer als das Ziel" : "im Ziel";
