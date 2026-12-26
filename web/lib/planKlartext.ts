@@ -119,6 +119,8 @@ export type BandEinheit = {
    * Dashboards (lib/tagesachse.ts).
    */
   wettkampf: PlantagWettkampf | null;
+  /** Nur an der Rennzeile: Start und Beginn des Aufwaermens (lib/plan.ts, PlanSichtTag). */
+  rennzeiten: PlanSichtTag["rennzeiten"] | null;
   /**
    * Gemeinsame Termine, die DIESE Einheit traegt (Verabredung, Clublauf) —
    * dieselbe Regel wie beim Wettkampf: die erzwungene oder vom Coach geplante
@@ -249,6 +251,7 @@ function bandEinheit(
     outcome: p.outcome ?? null,
     outcomeNote: p.outcomeNote ?? null,
     wettkampf,
+    rennzeiten: p.rennzeiten ?? null,
     gemeinsam,
     id: p.id,
     titel: p.title,

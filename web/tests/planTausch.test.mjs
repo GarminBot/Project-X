@@ -173,6 +173,35 @@ test("Ein fester Termin wird nie ueberschrieben — ausser er faellt ausdrueckli
   assert.deepEqual(spiele(mitLauf, [{ ...schwelle, fixFaelltAus: true }]), ["3:am:Lauf", "3:pm:Schwellenlauf"]);
 });
 
+// Das Rennen aus dem Kalender (R-155): bis zum 26.12.2026 galt seine Zeile als gewoehnliche Einheit und liess sich
+// tauschen, ueberschreiben und raeumen. Der Kalender wusste davon nichts, der naechste Planlauf legte es wieder hin.
+test("Ein Rennen weicht keiner anderen Einheit und laesst sich nicht wegtauschen", () => {
+  const lauf = z(1, "Stauseelauf", { sessionTyp: "wettkampf", rennen: true });
+  const rad = { action: "set", date: T(1), title: "Rad", detail: "45 Min locker", sessionTyp: "z1z2" };
+  const danach = [lauf, z(3, "Longrun")];
+  assert.deepEqual(spiele(danach, [{ action: "swap", date: T(1), toDate: T(3) }]), kurz(danach));
+  assert.match(tauschZiele(danach, { action: "swap", date: T(1), toDate: T(3) }).fehlt, /"Stauseelauf".*bleibt/);
+  assert.deepEqual(spiele(danach, [{ action: "clear", date: T(1) }]), kurz(danach));
+  assert.deepEqual(spiele(danach, [{ action: "move", date: T(3), toDate: T(1), toSlot: "pm" }]), ["3:am:Stauseelauf", "3:pm:Longrun*", "5:ganztags:Ruhetag"], "daneben, nie statt");
+  // Eine andere Einheit nimmt die andere Tageshaelfte; ein Ruhetag oder ein zweiter Ganztag geht nur nach der Absage.
+  assert.deepEqual(spiele([lauf], [{ ...rad, slot: "pm" }]), ["3:am:Stauseelauf", "3:pm:Rad"]);
+  assert.match(aufgeloest({ ...rad, slot: "am" }, [{ ...lauf, slot: "am" }]).fehlt, /Rennen aus dem Kalender.*andere Tageshaelfte.*manage_races.*cancel/);
+  assert.match(aufgeloest({ action: "set", date: T(1), title: "Ruhetag", detail: "Frei." }, [lauf]).fehlt, /Rennen aus dem Kalender.*action cancel/);
+  // Daneben raeumt 'clear' die eigene Einheit.
+  assert.deepEqual(spiele([{ ...lauf, slot: "am" }, z(1, "Rad", { slot: "pm" })], [{ action: "clear", date: T(1) }]), ["3:am:Stauseelauf"]);
+  // Abgesagt ist es eine gewoehnliche Zeile.
+  assert.deepEqual(spiele([{ ...lauf, rennen: false }], [rad]), ["3:ganztags:Rad"]);
+});
+
+test("Ein Rennen bleibt ein Rennen, auch mit neuem Namen oder Text", () => {
+  const lauf = z(1, "Stauseelauf", { sessionTyp: "wettkampf", rennen: true, detail: "12 Min einlaufen, dann das Rennen." });
+  const text = aufgeloest({ action: "edit", date: T(1), detail: "20 Min einlaufen, dann das Rennen.", sessionTyp: "hit" }, [lauf]);
+  assert.equal(text.op.sessionTyp, "wettkampf");
+  assert.deepEqual(text.geaendert, ["Beschreibung"], "der falsche Typ zaehlt nicht als Aenderung");
+  const name = aufgeloest({ action: "set", date: T(1), title: "Gippingen, 7.5 km", detail: lauf.detail, sessionTyp: "wettkampf" }, [lauf]);
+  assert.deepEqual([name.op.title, name.op.sessionTyp, name.ersetzt.length], ["Gippingen, 7.5 km", "wettkampf", 0]);
+});
+
 // ── DIE REIHENFOLGE IM AUFRUF ───────────────────────────────────────────────
 
 test("Zwei Verschiebungen ueber Kreuz sind ein Tausch, ein Ring aus drei Tagen auch", () => {

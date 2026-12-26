@@ -36,6 +36,9 @@ const haelfteUm = (startTime: string | null | undefined): Haelfte | null => {
 /** Steht dort eine Einheit? Ein Ruhetag und eine ausgefallene Einheit sind keine. */
 export const steht = (z: { sessionTyp?: string | null; outcome?: string | null }): boolean => z.sessionTyp !== "ruhe" && z.outcome !== "ausgefallen";
 
+/** Laesst sich nicht verschieben: ein fremder Termin oder das Rennen aus dem Kalender. */
+const istFest = (z: { sessionTyp?: string | null; rennen?: boolean }): boolean => z.sessionTyp === "fix" || z.rennen === true;
+
 const HAELFTE_TEXT: Record<Haelfte, string> = { am: "am Morgen", pm: "am Abend" };
 /** `"Schwelle"` oder `"Schwelle" am Abend`. */
 export const nenne = (zs: readonly PlanZeile[]): string =>
@@ -75,7 +78,7 @@ const haelfteVon = (z: PlanZeile): Haelfte | null => {
  */
 export function platzAm<T extends PlanZeile>(amTag: readonly T[], wunsch?: string | null, startTime?: string | null): Platz<T> {
   const halb = istHaelfte(wunsch) ? wunsch : null;
-  const fest = amTag.find((z) => steht(z) && z.sessionTyp === "fix");
+  const fest = amTag.find((z) => steht(z) && istFest(z));
   const eigene = amTag.filter((z) => steht(z) && z !== fest);
   const imWeg = eigene.filter((z) => !halb || slotVon(z) === "ganztags" || slotVon(z) === halb);
   if (imWeg.length > 0) return { imWeg };
@@ -105,7 +108,7 @@ export function imWegText(imWeg: readonly PlanZeile[], quelle: PlanZeile, op: Pl
   const von = op.date?.trim() ?? "";
   const nach = op.toDate?.trim() || von;
   if (imWeg.every((z) => z.sessionTyp === "ruhe")) return `der ${nach} ist als Ruhetag vereinbart. Will er dort trainieren, gib den Tag zuerst mit 'unpin' frei oder nimm einen anderen.`;
-  if (imWeg.every((z) => z.sessionTyp === "fix")) return `dort steht ${nenne(imWeg)}, ein fester Termin. Nimm mit toSlot die andere Tageshaelfte oder einen anderen Tag.`;
+  if (imWeg.every(istFest)) return `dort steht ${nenne(imWeg)}, ein fester Termin. Nimm mit toSlot die andere Tageshaelfte oder einen anderen Tag.`;
   const y = imWeg[0];
   const kopf = `dort steht ${imWeg.some((z) => z.pinned) ? "eine vereinbarte Einheit" : "schon eine Einheit"} (${nenne(imWeg)}). Hat er nicht gesagt, was mit ihr werden soll, frag ihn.`;
   const tauschen = nach === von ? `Sollen die beiden die Tageszeit tauschen: 'swap' mit date und toDate ${nach}.` : `Tauschen: 'swap' mit date ${von} und toDate ${nach}.`;
@@ -134,9 +137,9 @@ export function tauschZiele<T extends PlanZeile>(zeilen: readonly T[], op: PlanO
   const nach = op.toDate?.trim();
   if (!von || !nach) return { fehlt: "'swap' braucht date und toDate, die beiden Tage" };
   const alle = zeilen.filter((z) => z.date === von || z.date === nach);
-  const fest = alle.find((z) => z.sessionTyp === "fix");
-  const hier = alle.filter((z) => z.date === von && z.sessionTyp !== "fix");
-  const dort = alle.filter((z) => z.date === nach && z.sessionTyp !== "fix");
+  const fest = alle.find(istFest);
+  const hier = alle.filter((z) => z.date === von && !istFest(z));
+  const dort = alle.filter((z) => z.date === nach && !istFest(z));
   const aufPlatz = (z: T, p: T): TauschZiel<T> => ({ zeile: z, date: p.date, slot: slotVon(p), ...(slotVon(z) !== slotVon(p) ? { startTime: p.startTime ?? null } : {}) });
   if (von === nach) return hier.length === 2 ? { ziele: [aufPlatz(hier[0], hier[1]), aufPlatz(hier[1], hier[0])] } : { fehlt: `am ${von} stehen keine zwei Einheiten, die sich tauschen lassen` };
   if (![...hier, ...dort].some(steht)) return { fehlt: `weder am ${von} noch am ${nach} steht eine Einheit, die sich tauschen laesst` };
@@ -303,7 +306,7 @@ export const gleicherAufbau = (a: string | null | undefined, b: string | null | 
 function mitGetipptemTausch<T extends PlanOperation>(ops: T[], zeilen: readonly PlanZeile[], verlangt: boolean): T[] {
   const einzige = (date: string | undefined): PlanZeile | null => {
     const amTag = zeilen.filter((z) => z.date === date && steht(z));
-    return amTag.length === 1 && amTag[0].sessionTyp !== "fix" ? amTag[0] : null;
+    return amTag.length === 1 && !istFest(amTag[0]) ? amTag[0] : null;
   };
   /** Tippt dieses 'set' nur ab, was an einem anderen Tag steht? Eine andere Dauer oder ein anderer Aufbau ist eine echte Aenderung. */
   const tipptAb = (op: T, dort: PlanZeile | null): boolean => {
@@ -356,7 +359,7 @@ export function geaenderteFelder(op: PlanOperation & MitUhr, z: Bestand): string
   if (typeof op.durationMin === "number" && op.durationMin !== z.durationMin) out.push(FELD.durationMin);
   if (op.arbeitMin != null && op.arbeitMin !== z.arbeitMin) out.push(FELD.arbeitMin);
   if (op.startTime !== undefined && (op.startTime.trim() || null) !== (z.startTime ?? null)) out.push(FELD.startTime);
-  if (istSessionTyp(op.sessionTyp) && op.sessionTyp !== z.sessionTyp) out.push(FELD.sessionTyp);
+  if (!z.rennen && istSessionTyp(op.sessionTyp) && op.sessionTyp !== z.sessionTyp) out.push(FELD.sessionTyp);
   if ((op.watchSport != null && op.watchSport !== sportAufDerUhr(z)) || (op.watchEligible === false && sportAufDerUhr(z) != null)) out.push(FELD.watchSport);
   return out;
 }
@@ -374,7 +377,7 @@ export function ausBestand<T extends PlanOperation & MitUhr>(op: T, z: Bestand):
   const felder = geaenderteFelder(op, z);
   const abgeleitet = sessionTypAusText(title, detail);
   // Ein neuer Titel kann eine andere Art Einheit beschreiben: dann gilt der Typ des neuen Texts.
-  const typ = istSessionTyp(op.sessionTyp) ? op.sessionTyp : felder.includes(FELD.title) && abgeleitet !== sessionTypAusText(z.title, z.detail) ? abgeleitet : (z.sessionTyp ?? abgeleitet);
+  const typ = z.rennen ? "wettkampf" : istSessionTyp(op.sessionTyp) ? op.sessionTyp : felder.includes(FELD.title) && abgeleitet !== sessionTypAusText(z.title, z.detail) ? abgeleitet : (z.sessionTyp ?? abgeleitet);
   const sport = op.watchSport ?? sportAufDerUhr(z);
   const neueSchritte = [FELD.detail, FELD.durationMin, FELD.watchSport].some((f) => felder.includes(f));
   return {
@@ -409,7 +412,7 @@ export type Aufgeloest<T, Z> =
 
 export function aufgeloest<T extends PlanOperation & MitUhr, Z extends Bestand>(op: T, amTag: readonly Z[]): Aufgeloest<T, Z> {
   const stehende = amTag.filter(steht);
-  const eigene = stehende.filter((z) => z.sessionTyp !== "fix");
+  const eigene = stehende.filter((z) => !istFest(z));
   const fest = stehende.find((z) => z.sessionTyp === "fix");
   const halb = istHaelfte(op.slot) ? op.slot : null;
 
@@ -422,11 +425,13 @@ export function aufgeloest<T extends PlanOperation & MitUhr, Z extends Bestand>(
     return angepasst(op, z, slotVon(z));
   }
 
-  // Auch der feste Termin kann gemeint sein: «Fussball dauert heute nur 60 Minuten».
-  const dieselbe = stehende.filter((z) => titelNaehe(op.title, z.title) === 1 && (!halb || slotVon(z) === halb || slotVon(z) === "ganztags"));
+  const typ = istSessionTyp(op.sessionTyp) ? op.sessionTyp : sessionTypAusText((op.title ?? "").trim(), (op.detail ?? "").trim());
+  // Auch der feste Termin kann gemeint sein: «Fussball dauert heute nur 60 Minuten». Und ein Tag hat EIN Rennen, wie es auch heisst.
+  const dieselbe = stehende.filter((z) => (titelNaehe(op.title, z.title) === 1 || (z.rennen && typ === "wettkampf")) && (!halb || slotVon(z) === halb || slotVon(z) === "ganztags"));
   if (dieselbe.length === 1) return angepasst(op, dieselbe[0], halb ?? slotVon(dieselbe[0]));
 
-  const typ = istSessionTyp(op.sessionTyp) ? op.sessionTyp : sessionTypAusText((op.title ?? "").trim(), (op.detail ?? "").trim());
+  const rennen = stehende.find((z) => z.rennen);
+  if (rennen && !halb && typ === "ruhe") return { fehlt: `dort steht "${rennen.title}", das Rennen aus dem Kalender. Startet er nicht, sag es zuerst mit manage_races ab (action cancel)` };
   const faelltAus = fest != null && op.fixFaelltAus === true;
   if (fest && !faelltAus && !halb && (typ === "ruhe" || typ === "fix")) {
     return { fehlt: `dort steht "${fest.title}", ein fester Termin. Faellt er aus, gib fixFaelltAus mit${typ === "ruhe" ? "; soll nur seine eigene Einheit weg, 'clear' mit slot" : "; sonst sag mit slot, wann der andere stattfindet"}` };
@@ -451,7 +456,7 @@ export function aufgeloest<T extends PlanOperation & MitUhr, Z extends Bestand>(
   const platz = platzAm(amTag.filter((z) => !ersetzt.includes(z)), halb ?? (vorher ? slotVon(vorher) : null), op.startTime);
   if ("imWeg" in platz) {
     const z = platz.imWeg[0];
-    return { fehlt: `dort steht ${nenne([z])}${z.sessionTyp === "fix" ? ", ein fester Termin. Nimm mit slot die andere Tageshaelfte, oder gib fixFaelltAus mit, wenn er ausfaellt" : ". Nimm mit slot die andere Tageshaelfte, oder raeum den Tag mit 'clear' vor dem 'set', im selben Aufruf"}` };
+    return { fehlt: `dort steht ${nenne([z])}${z.rennen ? ", das Rennen aus dem Kalender. Nimm mit slot die andere Tageshaelfte, oder sag es zuerst mit manage_races ab (action cancel), wenn er nicht startet" : z.sessionTyp === "fix" ? ", ein fester Termin. Nimm mit slot die andere Tageshaelfte, oder gib fixFaelltAus mit, wenn er ausfaellt" : ". Nimm mit slot die andere Tageshaelfte, oder raeum den Tag mit 'clear' vor dem 'set', im selben Aufruf"}` };
   }
   const startTime = op.startTime ?? (vorher ? (uhrzeitAmPlatz(vorher.startTime, platz.slot) ?? undefined) : undefined);
   return {

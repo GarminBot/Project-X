@@ -20,7 +20,7 @@ import { hyroxStationen, type HyroxDivision } from "./hyrox";
 import { istPflichttermin } from "./pflichttermin";
 import { sportFamilie } from "./sportFamilie";
 import { bejaht, gleichLang, rx } from "./uhr/bauplanLesen";
-import { AUF } from "./uhr/bauplanRollen";
+import { AUF, AUS } from "./uhr/bauplanRollen";
 
 export type RennArt = "lauf" | "rad" | "mtb" | "triathlon" | "hyrox" | "langlauf" | "mx" | "fussball" | "sonst";
 export type UhrWahl = "einlaufen" | "zielpace" | "ganz" | "nichts";
@@ -287,6 +287,7 @@ export function einlaufenAusText(detail: string | null | undefined): EinlaufText
 
 /** Nennt der Text das Aufwaermen schon, auch als «kein eigenes Einlaufen»? */
 export const nenntEinlaufen = (detail: string | null | undefined): boolean => AUF.test(gleichLang(detail ?? ""));
+export const nenntAuslaufen = (text: string | null | undefined): boolean => AUS.test(gleichLang(text ?? ""));
 
 // ── Zielpace und Startzeit ──────────────────────────────────────────────────
 
@@ -426,7 +427,7 @@ const WARTEN: WatchSingleStep = { kind: "single", stepType: "rest", description:
 const teil = (uebung: string, menge: string, trenner = " "): WatchSingleStep => ({ kind: "single", stepType: "interval", description: `${uebung}${trenner}${menge}`, uebung, offen: true });
 
 /** Steht die Distanz nicht am Rennen, dann oft im Titel der Planzeile («Stauseelauf 7.53 km»). */
-function mitDistanz(r: RenntagRennen, titel: string): RenntagRennen {
+export function mitDistanz(r: RenntagRennen, titel: string): RenntagRennen {
   const km = rennKm(r) == null ? kmAusText(titel) : null;
   return km ? { ...r, course: { distanzM: km * 1000 } } : r;
 }

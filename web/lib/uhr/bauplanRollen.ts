@@ -14,7 +14,7 @@ import { bejaht, gleichLang, rx, type Angabe, type Mass, type Satzteil, type Spa
 // ── Muster ──────────────────────────────────────────────────────────────────
 
 export const AUF = rx("(?<![a-z])(?:ein(?:zu)?(?:roll|lauf|läuf|fahr|schwimm|steig(?!er)|trab|geh|schwing)|(?:auf|ein)(?:zu)?wärm|auf(?:zu)?roll|an(?:roll|trab|laufen)|warm-?\\s?(?:up|laufen|fahren|machen)|eingewöhn)");
-const AUS = rx("(?<![a-z])(?:aus(?:zu)?(?:roll|lauf|läuf|fahr(?!t)|schwimm|trab|gehen|kling|klang|schwing)|cool-?\\s?down|abwärm|abkühl|zum abschluss)");
+export const AUS = rx("(?<![a-z])(?:aus(?:zu)?(?:roll|lauf|läuf|fahr(?!t)|schwimm|trab|gehen|kling|klang|schwing)|cool-?\\s?down|abwärm|abkühl|zum abschluss)");
 /** «Wiederholung» enthaelt «Erholung» und ist keine. */
 const PAUSE = rx("(?:pause|(?<!wied)erholung|dazwischen|zwischen (?:den|allen|jedem|jeder))");
 /** Mit einer Dauer davor ist auch «90 s Rest» eine Pause, allein ist es der Rest der Einheit. */

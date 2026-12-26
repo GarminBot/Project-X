@@ -101,7 +101,7 @@ const FELD_LISTE = (
   "outcomeNote pauseWochen preferPowerTargets proteinG proteinPro100g replyLength schmerzBelastung schwelleBestaetigt secondarySports sleepHours " +
   "sourcePriority sportartenFrei startTime streichreihenfolgeAufheben stressScore testProtokoll textVorlieben textVorliebenAufheben toDate toSlot " +
   "trainingAgeYears trainingApproach trainingSkeleton trainingSkeletonAufheben trainingSkeletonEntfernen verbindungTrennen versatzProzent weeklyGoalHours " +
-  "weightKg wettkampfKalender wochenregelnAufheben selberTag tagDanach tagDavor z1Max z2Max z3Max z4Max " +
+  "weightKg wettkampfKalender wochenregelnAufheben selberTag tagDanach tagDavor zielPace z1Max z2Max z3Max z4Max " +
   "20min_lauf 20min_rad 30min_lauf_letzte20 apple_health blood_pressure body_battery cleanup_date clear_course day_detail garmin_plan google_health " +
   "health_connect hitze_kurz hitze_lang laktat_stufentest nutrition_log ohne_kochen profile_settings puls_brustgurt puls_handgelenk race_predictions " +
   "rampentest_letzte_minute recent_activities resting_heart_rate strecke_auf_uhr strecke_suchen"
@@ -158,6 +158,7 @@ const FELD_WORT: Record<string, { wort: string; einheit?: string; art?: "m" | "n
   nievormittagsan: { wort: "Tage ohne Training am Vormittag" },
   keinruhetagan: { wort: "Tage ohne Ruhetag" },
   replylength: { wort: "Länge meiner Nachrichten" },
+  zielpace: { wort: "Zielpace" },
   essenhinweise: { wort: "Hinweise zum Essen" },
   textvorlieben: { wort: "Vorlieben für meine Texte" },
   applehealth: { wort: "Apple Health" },

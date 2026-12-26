@@ -509,7 +509,7 @@ export default async function Dashboard({
     // absolvierten: ein Kalendertermin, den so eine Einheit abdeckt, ist
     // dieselbe Verabredung und bekommt keinen zweiten Block.
     festeEinheiten: todayAll
-      .filter((w) => w.sessionTyp === "fix")
+      .filter((w) => w.sessionTyp === "fix" || w.sessionTyp === "wettkampf")
       .map((w) => ({ startTime: w.startTime, durationMin: w.durationMin })),
     termine: [
       ...termineHeute.map((t) => {

@@ -160,7 +160,9 @@ function tageszeit(e: BandEinheit): string | null {
 function kennzahlen(e: BandEinheit): string[] {
   return [
     e.slot === "am" ? "morgens" : e.slot === "pm" ? "abends" : null,
-    e.startTime ? `${e.startTime} Uhr` : null,
+    // Am Renntag beide Zeiten beim Namen: der Start ist nicht der Beginn der Einheit, davor liegt das Einlaufen.
+    e.rennzeiten ? `Start ${e.rennzeiten.start}` : e.startTime ? `${e.startTime} Uhr` : null,
+    e.rennzeiten?.ab ? `${e.rennzeiten.wort} ab ${e.rennzeiten.ab}` : null,
     e.dauerMin != null && e.dauerMin > 0 ? `${e.dauerMin} Min` : "Dauer offen",
     e.typLabel && e.typLabel !== "Ruhetag" ? e.typLabel : null,
     e.vereinbart ? "vereinbart" : null,

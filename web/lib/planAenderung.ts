@@ -91,7 +91,13 @@ const fehltInDerWoche = (b: Befund) => b.woche != null && !b.kraftAbstand && (b.
 // ── DIE SIMULATION ──────────────────────────────────────────────────────────
 
 /** Eine Planzeile, wie die Simulation sie braucht. */
-export type PlanZeile = PruefbarerTag & { id?: string | null; slot?: string | null; pinned?: boolean | null };
+export type PlanZeile = PruefbarerTag & {
+  id?: string | null;
+  slot?: string | null;
+  pinned?: boolean | null;
+  /** Das Rennen aus dem Kalender (R-155). Es steht so fest wie ein Vereinstermin: Datum und Absage stehen dort. */
+  rennen?: boolean;
+};
 
 /** Nur, was die Simulation liest — die Eingabe des Werkzeugs erfuellt es. */
 export type PlanOperation = {
@@ -210,7 +216,7 @@ export function spieleDurch(
       fuelle(date);
       fuelle(ziel);
     } else if (op.action === "clear") {
-      const weg = amTag(date).filter((z) => !op.slot || slotVon(z) === op.slot);
+      const weg = amTag(date).filter((z) => !z.rennen && (!op.slot || slotVon(z) === op.slot));
       if (weg.length === 0 || weg.some((z) => geblieben.has(z))) continue;
       ohne(weg);
       nachtrag(date);
