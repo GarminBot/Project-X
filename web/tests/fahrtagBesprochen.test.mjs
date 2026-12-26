@@ -14,7 +14,7 @@ const mitDb = { skip: !LOKAL };
 process.env.ENCRYPTION_KEY ??= "0".repeat(64);
 
 const { fahrtagBesprochen } = await import("../lib/engines/fahrtagBesprochen.ts");
-const { shiftIsoDate, weekdayShortZurich, zurichDayKey } = await import("../lib/time.ts");
+const { shiftIsoDate, wochenMontag, weekdayShortZurich, zurichDayKey } = await import("../lib/time.ts");
 
 // Samstag, 26. Dezember; der Fahrtag ist am Montag.
 const MONTAG = "2026-12-28";
@@ -76,15 +76,17 @@ after(async () => {
   if (LOKAL) for (const id of konten) await db.delete(users).where(eq(users.id, id));
 });
 
-/** Ein MX-Konto mit einem Fahrtag in zwei Tagen; `satz` hat er heute Vormittag geschrieben. */
-async function frage(satz) {
+/** Ein MX-Konto mit einem Fahrtag in zwei Tagen; `satz` hat er heute Vormittag geschrieben. `dazu`: weitere Fahrtage, in Tagen ab heute. */
+async function frage(satz, { dazu = [], profil = {} } = {}) {
   const id = randomUUID();
   konten.push(id);
   const heute = zurichDayKey(new Date());
   await db.insert(users).values({ id, email: `fahrtag-${id}@test.invalid`, name: "Fahrtag" });
   await repo.getAthleteProfile(id);
-  await repo.updateAthleteProfile(id, { sport: "mx", level: "amateur" });
-  await db.insert(plannedWorkouts).values({ userId: id, date: shiftIsoDate(heute, 2), day: weekdayShortZurich(shiftIsoDate(heute, 2)), title: "Motocross Moto-Serie", detail: "3x15 Min", status: "geplant", durationMin: 120, sessionTyp: "hit" });
+  await repo.updateAthleteProfile(id, { sport: "mx", level: "amateur", ...profil });
+  for (const n of [2, ...dazu]) {
+    await db.insert(plannedWorkouts).values({ userId: id, date: shiftIsoDate(heute, n), day: weekdayShortZurich(shiftIsoDate(heute, n)), title: "Motocross Moto-Serie", detail: "3x15 Min", status: "geplant", durationMin: 120, sessionTyp: "hit" });
+  }
   if (satz) await db.insert(coachMessages).values({ userId: id, role: "user", content: satz, createdAt: new Date(`${heute}T08:00:00Z`) });
   const was = await pflegeFahrtagFrage(id, await repo.getAthleteProfile(id), { jetztMs: Date.parse(`${heute}T11:00:00Z`) });
   const texte = (await repo.getCoachMessages(id)).filter((m) => m.role === "assistant").map((m) => m.content);
@@ -103,4 +105,24 @@ test("ohne ein Wort von ihm fragt der Code, nach seiner Nachricht nicht mehr", m
 
   const unsicher = await frage("Übermorgen Fahrtag, falls das Wetter mitmacht.");
   assert.equal(unsicher.texte.length, 1, "unsicher heisst: die Frage bleibt");
+});
+
+test("mitten in einem Block fragt der Code nicht, vor dem ersten Tag nennt er die weiteren", mitDb, async () => {
+  const heute = zurichDayKey(new Date());
+  const mitten = await frage(null, { dazu: [1] });
+  assert.equal(mitten.was, null);
+  assert.deepEqual(mitten.texte, []);
+
+  const amAnfang = await frage(null, { dazu: [3] });
+  assert.equal(amAnfang.texte.length, 1);
+  assert.match(amAnfang.texte[0], /, danach noch .+ Klappt es am ersten Tag/);
+
+  const abgesagt = { datum: shiftIsoDate(heute, 1), sport: "mx", moeglich: false, grund: null, am: new Date().toISOString(), quelle: "frage" };
+  const nachAbsage = await frage(null, { dazu: [1], profil: { verfuegbarkeit: [abgesagt] } });
+  assert.equal(nachAbsage.texte.length, 1, "der erste Tag ist abgesagt: nach dem zweiten wird gefragt");
+
+  // Seit ueber einer Woche jeden zweiten Tag: die Zeilen vor heute zaehlen mit.
+  const seitLangem = await frage(null, { dazu: [0, -2, -4, -6] });
+  const montag = wochenMontag(shiftIsoDate(heute, 2));
+  assert.equal(seitLangem.texte.length, heute < montag ? 1 : 0, "nur am ersten Fahrtag der Kalenderwoche");
 });

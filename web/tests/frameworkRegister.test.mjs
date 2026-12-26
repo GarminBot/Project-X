@@ -123,6 +123,16 @@ test("die Regeln vom 22./23.12.2026 stehen im Register, aber nicht im Auftrag de
   assert.ok(planung.includes("**Krankheit als Zustand (R-122, 22.12.2026):**"), "11.2 ohne den Zustand");
 });
 
+test("Fynns Entscheide vom 26.12.2026 stehen im Register und im Auftrag der Planung", () => {
+  const zeile = (id) => zeilenVon(frameworkSection(0)?.inhalt ?? "").find((z) => z.startsWith(`| ${id} |`)) ?? "";
+  assert.match(zeile("R-111"), /mit höchstens einem Tag dazwischen nur vor dem ersten/);
+  assert.match(zeile("R-156"), /Zählt nicht zum Trainingsumfang/);
+  assert.match(zeile("R-157"), /Mindestens zwei Krafteinheiten pro Woche/);
+  const planung = frameworkDocFuerPlanung();
+  assert.ok(planung.includes("| R-156 |") && planung.includes("**Tage auf der Piste zählen nicht zum Umfang (R-156"), "der Planer liest die Regel zu Skitagen nicht");
+  assert.ok(planung.includes("**Mindestens zwei Krafteinheiten pro Woche (R-157"), "der Planer liest die Kraft bei Fitness nicht");
+});
+
 test("die neuen MX-Abschnitte 16.4.5 bis 16.4.9 stehen im Dokument", () => {
   const sechzehn = frameworkSection(16)?.inhalt ?? "";
   for (const nr of ["16.4.5", "16.4.6", "16.4.7", "16.4.8", "16.4.9"]) {

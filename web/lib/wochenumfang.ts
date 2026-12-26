@@ -31,7 +31,8 @@
 //
 // ── WIE GEZAEHLT WIRD ───────────────────────────────────────────────────────
 // Minuten der echten Einheiten (zusammengefuehrt, jede reale Einheit einmal),
-// ohne Stretching, Mobilitaet und Spaziergaenge (lib/lastfrei.ts). Ein fester
+// ohne Stretching, Mobilitaet und Spaziergaenge (lib/lastfrei.ts) und ohne Tage
+// auf der Piste (lib/pistentag.ts, R-156). Ein fester
 // Termin oder eine Krafteinheit, die im Plan stand und nicht als ausgefallen
 // gemeldet ist, zaehlt mit dem Teil ihrer geplanten Dauer, den keine Aufzeichnung
 // derselben Sportart deckt: ein Vereinstraining ohne Uhr ist trotzdem Training,
@@ -52,6 +53,7 @@
 import type { LastJeSportart } from "./lastJeSportart";
 import { istLastfreiTitel, istLastfrei } from "./lastfrei";
 import { trainierteMinuten, type Aufzeichnung } from "./messfehler";
+import { zaehltZumUmfang } from "./pistentag";
 import { sportFamilie } from "./sportFamilie";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
 
@@ -145,10 +147,10 @@ export type WochenSchnitt = {
   quelle?: "angabe" | "start";
 };
 
-const minutenVonEinheit = (e: UmfangEinheit) => (istLastfrei(e.type, e.title ?? "") ? 0 : umfangsMinuten(e));
-/** Die Minuten einer Planzeile. Ruhetag, ausgefallen und Lastfreies zaehlen null. */
+const minutenVonEinheit = (e: UmfangEinheit) => (istLastfrei(e.type, e.title ?? "") || !zaehltZumUmfang(e) ? 0 : umfangsMinuten(e));
+/** Die Minuten einer Planzeile. Ruhetag, ausgefallen, Lastfreies und ein Tag auf der Piste zaehlen null. */
 export const minutenVonZeile = (z: UmfangPlanZeile) =>
-  z.sessionTyp === "ruhe" || z.outcome === "ausgefallen" || istLastfreiTitel(z.title) ? 0 : Math.max(0, z.durationMin ?? 0);
+  z.sessionTyp === "ruhe" || z.outcome === "ausgefallen" || istLastfreiTitel(z.title) || !zaehltZumUmfang({ title: z.title }) ? 0 : Math.max(0, z.durationMin ?? 0);
 /** Laesst sich in der Planung nicht kuerzen. Ein Rennen ist so lang, wie es ist. */
 const istFest = (z: UmfangPlanZeile) => z.fest === true || z.pinned === true || z.sessionTyp === "fix" || z.sessionTyp === "wettkampf";
 

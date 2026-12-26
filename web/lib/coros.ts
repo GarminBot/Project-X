@@ -314,7 +314,7 @@ const SPORT: Record<number, Sportart | ((sub: number | null) => Sportart)> = {
   18: (sub) => ({ type: "Cardio", label: sub === 2 ? "Cardio (Gym)" : "Cardio" }),
   19: { type: "Skilanglauf", label: "Skilanglauf" },
   20: { type: "Lauf", label: "Bahnlauf" },
-  21: (sub) => (sub === 2 ? { type: "Snowboard", label: "Snowboard" } : { type: "Ski", label: "Ski" }),
+  21: (sub) => (sub === 2 ? { type: "Snowboard", label: "Snowboard" } : { type: "Ski alpin", label: "Ski alpin" }),
   23: { type: "Krafttraining", label: "Krafttraining" },
   24: (sub) => ({ type: "Rudern", label: sub === 2 ? "Rudern (Ergometer)" : "Rudern" }),
   25: { type: "Kajak", label: "Wildwasser" },

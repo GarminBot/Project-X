@@ -23,6 +23,7 @@ import { DECOUPLING_SCHWELLE_PCT, VI_AUFFAELLIG, VI_NORMAL_MAX, type ExecutionKe
 import { einheitenAmTag, einheitenText } from "../planner";
 import type { AthleteState } from "./state";
 import { wochenMontag } from "../time";
+import { pisteDazu, zaehltZumUmfang } from "../pistentag";
 import { disziplinNamen, disziplinReihenfolge, umfangJeSportart } from "../sportreihe";
 
 export type DecisionKind =
@@ -126,12 +127,14 @@ export function entscheideNachTraining(
   // wochenMontag in lib/time.ts). Bis dahin standen hier die letzten sieben
   // Tage — nach Erichs Long Run am Samstag mit dem Long Run vom Sonntag davor.
   const wochenStart = wochenMontag(activity.date);
-  const woche = state.activities.filter((a) => a.date >= wochenStart && a.date <= activity.date);
-  if (woche.length > 0) {
+  const alle = state.activities.filter((a) => a.date >= wochenStart && a.date <= activity.date);
+  if (alle.length > 0) {
+    const woche = alle.filter(zaehltZumUmfang);
     const min = woche.reduce((sum, a) => sum + a.durationMin, 0);
     const profil = state.profile;
+    const jeSportart = umfangJeSportart(woche, disziplinReihenfolge(profil?.sport, { zweitsportarten: profil?.secondarySports }), disziplinNamen(profil?.sport, profil?.secondarySports));
     fakten.push(
-      `Diese Woche bisher (seit Mo ${wochenStart.slice(8, 10)}.${wochenStart.slice(5, 7)}.): ${woche.length} Einheiten, ${Math.round(min / 6) / 10} Std (${umfangJeSportart(woche, disziplinReihenfolge(profil?.sport, { zweitsportarten: profil?.secondarySports }), disziplinNamen(profil?.sport, profil?.secondarySports))})`,
+      `Diese Woche bisher (seit Mo ${wochenStart.slice(8, 10)}.${wochenStart.slice(5, 7)}.): ${woche.length} Einheiten, ${Math.round(min / 6) / 10} Std${jeSportart ? ` (${jeSportart})` : ""}${pisteDazu(alle)}`,
     );
   }
 

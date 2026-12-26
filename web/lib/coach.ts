@@ -100,6 +100,7 @@ import { aufnahmeLage } from "./aufnahmeLage";
 import { ersterReizBlock, ersterReizZuHart, offeneSchwellenBlock, schwellenReizeAus, ungeklaerteSchwellen } from "./schwellenPruefung";
 import { rpeImKontext, wirksamesRpe, type RpeEinheit } from "./rpePruefung";
 import { istPflichttermin, PFLICHTTERMIN_REGEL } from "./pflichttermin";
+import { pisteDazu, zaehltZumUmfang } from "./pistentag";
 import { faelligeZustandstexte, renderZustandstexte, testHeuteAnkuendigen } from "./zustandstexte";
 import { tagesGateRegeln } from "./frameworkDoc";
 import { normalisiereSkelett, offeneWochenzahlen, renderSkelett, skelettAbgleich, wochenregelLabel } from "./skeleton";
@@ -797,11 +798,13 @@ export function kalenderwochenSummenText(
   for (let w = 0; w < anzahl; w++) {
     const von = shiftIsoDate(montag, -7 * w);
     const bis = w === 0 ? heute : shiftIsoDate(von, 6);
-    const drin = activities.filter((a) => a.date >= von && a.date <= bis);
-    if (drin.length === 0) continue;
+    const alle = activities.filter((a) => a.date >= von && a.date <= bis);
+    if (alle.length === 0) continue;
+    const drin = alle.filter(zaehltZumUmfang);
     const min = drin.reduce((s, a) => s + (a.durationMin ?? 0), 0);
+    const jeSportart = umfangJeSportart(drin, reihenfolge, namen);
     const name = w === 0 ? `diese Woche (Mo ${kurz(von)} bis heute, laeuft noch)` : w === 1 ? `Vorwoche (ab Mo ${kurz(von)})` : `Woche ab Mo ${kurz(von)}`;
-    teile.push(`${name}: ${drin.length}× ${Math.round(min)} Min (${umfangJeSportart(drin, reihenfolge, namen)})`);
+    teile.push(`${name}: ${drin.length}× ${Math.round(min)} Min${jeSportart ? ` (${jeSportart})` : ""}${pisteDazu(alle)}`);
   }
   return teile.join(" | ");
 }

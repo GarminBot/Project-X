@@ -21,6 +21,7 @@
 import type { PerformanceSettings } from "@/db/schema";
 import { classifySport, type SportBucket } from "./trainingLoad";
 import { istMxEinheit } from "./mx";
+import { istPistentag } from "./pistentag";
 import { sportFamilie, type SportFamilie } from "./sportFamilie";
 
 export type Schwellenleistung = {
@@ -153,7 +154,7 @@ export function disziplinDerEinheit(a: { type: string; title?: string | null }):
   // Ski ohne Pistentage: Garmin trennt "resort_skiing" vom Langlauf, und
   // Abfahrt ist weder Langlauf noch Ausdauertraining — sie stuende sonst mit
   // 40 km/h im Langlauf-Tempo. Wo eine Quelle nur "Ski" sagt, bleibt es Ski.
-  if (f === "ski" && /resort|downhill|alpin|snowboard|piste/i.test(`${a.type} ${a.title ?? ""}`)) return null;
+  if (f === "ski" && istPistentag(a)) return null;
   if (f === "kraft" || f === "fussball" || f === "ski" || f === "mx") return f;
   return null;
 }

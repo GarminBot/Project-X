@@ -219,6 +219,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     zusammengefuehrt.map((a) => ({
       date: a.date,
       type: a.type,
+      title: a.title,
       durationMin: a.durationMin,
       distanceKm: a.distanceKm,
       avgHr: a.avgHr,

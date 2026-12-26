@@ -9,9 +9,9 @@
 // Gezaehlt wird wie im Wochenvertrag, je Kalenderwoche: steht dieselbe Zahl an Reizen danach noch
 // in der Woche, ist nichts verfallen, auch wenn Tag, Titel oder Zeile andere sind. Rein.
 
-import { falte } from "./falte";
 import { istMxEinheit } from "./mx";
 import type { ProtokollInhalt, Unterschied } from "./planProtokoll";
+import { gleicherTitel } from "./planTitel";
 import { planDosis, planReizZaehlt } from "./reiz";
 import { weekdayShortZurich, wochenMontag } from "./time";
 
@@ -30,8 +30,6 @@ export function istWochenReiz(z: { title: string; detail?: string | null; sessio
 
 type Paarbar = { date: string; title: string; sessionTyp?: string | null };
 
-/** «Huegelsprints» und «Hügelsprints» sind dieselbe Einheit (lib/umlaute.ts). */
-const gleicherTitel = (a: Paarbar, b: Paarbar) => falte(a.title) === falte(b.title);
 
 /** Was von `vorher` in `nachher` keinen Partner hat: zuerst dieselbe Einheit am selben Tag, dann dieselbe an einem anderen, dann dieselbe Art, dann irgendeine. */
 export function ohnePartner<T extends Paarbar>(vorher: readonly T[], nachher: readonly Paarbar[]): T[] {

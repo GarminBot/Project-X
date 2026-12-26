@@ -16,6 +16,7 @@ import { kalenderwoche, tageZwischen, wochenstart } from "@/lib/trainingsbogen";
 import { shiftIsoDate } from "@/lib/time";
 import { SESSION_TYP_LABEL } from "@/lib/planRender";
 import { dauerText } from "@/lib/zeitformat";
+import { zaehltZumUmfang } from "@/lib/pistentag";
 import { sportFamilie, watchSportHinweis } from "@/lib/sportFamilie";
 import { profilOhneStruktur, type ProfilAbschnitt } from "@/lib/intensitaetsProfil";
 import { ausGarminDaten, quellenDerEinheiten, type EinheitMitQuelle } from "@/lib/garminNennung";
@@ -322,7 +323,7 @@ export function baueWochenband(input: {
    * (je reale Einheit eine Zeile, lib/analyticsShaping.ts) und die vergangenen
    * Planzeilen. Fehlt eines, steht kein Stand da.
    */
-  aufzeichnungen?: ({ date: string; durationMin: number } & EinheitMitQuelle)[];
+  aufzeichnungen?: ({ date: string; type: string; title: string | null | undefined; durationMin: number } & EinheitMitQuelle)[];
   vergangen?: { date: string; title: string; durationMin: number | null; sessionTyp?: string | null; watchSport?: string | null }[];
   /** Die Zeile zum Beitrag je Woche; der Aufrufer rechnet sie mit den Ausnahmen der Woche. */
   beitrag?: (montag: string) => string | null;
@@ -405,11 +406,13 @@ export function baueWochenband(input: {
           irgendeine = true;
           if (!x.grob) alleGrob = false;
           if (x.herkunft !== "standard") alleStandard = false;
-          einheiten++;
+          // Ein Skitag steht an seinem Tag, aber nicht in den Stunden der Woche (R-156).
+          const zaehlt = zaehltZumUmfang({ title: x.titel });
+          if (zaehlt) einheiten++;
           if (x.dauerMin != null && x.dauerMin > 0) {
-            minuten += x.dauerMin;
+            if (zaehlt) minuten += x.dauerMin;
             if (x.dauerMin > maxMin) maxMin = x.dauerMin;
-          } else ohneDauer++;
+          } else if (zaehlt) ohneDauer++;
         }
       }
       tage.push({
@@ -469,15 +472,15 @@ export function baueWochenband(input: {
  */
 function wochenStand(
   montag: string,
-  input: { heute: string; aufzeichnungen?: { date: string; durationMin: number }[]; vergangen?: { date: string; title: string; durationMin: number | null; sessionTyp?: string | null }[] },
+  input: { heute: string; aufzeichnungen?: { date: string; type: string; title: string | null | undefined; durationMin: number }[]; vergangen?: { date: string; title: string; durationMin: number | null; sessionTyp?: string | null }[] },
   abHeute: number,
 ): { trainiertMin: number; geplantMin: number } | null {
   if (!input.aufzeichnungen || !input.vergangen) return null;
   const trainiertMin = Math.round(
-    input.aufzeichnungen.filter((a) => a.date >= montag && a.date <= input.heute).reduce((s, a) => s + (a.durationMin > 0 ? a.durationMin : 0), 0),
+    input.aufzeichnungen.filter((a) => a.date >= montag && a.date <= input.heute && zaehltZumUmfang(a)).reduce((s, a) => s + (a.durationMin > 0 ? a.durationMin : 0), 0),
   );
   const vorher = input.vergangen
-    .filter((v) => v.date >= montag && v.date < input.heute && !istRuhe({ sessionTyp: v.sessionTyp ?? null, durationMin: v.durationMin, title: v.title }))
+    .filter((v) => v.date >= montag && v.date < input.heute && zaehltZumUmfang({ title: v.title }) && !istRuhe({ sessionTyp: v.sessionTyp ?? null, durationMin: v.durationMin, title: v.title }))
     .reduce((s, v) => s + (v.durationMin != null && v.durationMin > 0 ? v.durationMin : 0), 0);
   return { trainiertMin, geplantMin: vorher + abHeute };
 }

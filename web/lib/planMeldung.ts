@@ -9,8 +9,8 @@
 // lib/planMeldungPflege.ts.
 
 import { ersatzArt } from "./ersatzTitel";
-import { falte } from "./falte";
 import type { ProtokollInhalt } from "./planProtokoll";
+import { gleicherTitel } from "./planTitel";
 import { STARTWERTE } from "./startwerte";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
 import { mitKurzenDaten } from "./zeitformat";
@@ -28,8 +28,7 @@ type PlanStand = { date: string; title: string; durationMin?: number | null };
 
 const tag = (iso: string) => `${weekdayShortZurich(iso)} ${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
 const istRuhe = (z: ProtokollInhalt | null) => z == null || z.sessionTyp === "ruhe";
-/** «Huefte» und «Hüfte» sind dieselbe Einheit (lib/umlaute.ts). */
-const gleicherTitel = (a: { title: string }, b: { title: string }) => falte(a.title) === falte(b.title);
+
 /** Steht im Titel schon ein Zitat («Locker statt «X»»), wird es zum inneren. */
 const name = (z: ProtokollInhalt, mitDauer: boolean) => `«${z.title.replace(/«/g, "‹").replace(/»/g, "›")}»${mitDauer && z.durationMin ? ` (${z.durationMin} Min)` : ""}`;
 

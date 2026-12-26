@@ -100,6 +100,8 @@ export type SportProfil = {
     familien: readonly FamilienDisziplin[];
     schwelle: readonly SchwellenFormat[];
     einheiten: readonly SportEinheit[];
+    /** Wo Kraft die Sportart selbst ist: so viele Einheiten je Woche mindestens. Fehlt: die allgemeine Regel (lib/planPruefKontext.ts kraftSollFuer). */
+    kraftJeWoche?: Zahl;
   };
   /** 8. Womit die Last gerechnet wird, die erste vorhandene Groesse mal Dauer. */
   lastmass: { reihenfolge: readonly ("puls" | "anstrengung")[]; ohneAngabe?: Zahl; rennaufschlag?: Zahl };
@@ -293,7 +295,7 @@ const EIGENE: Record<Sport, SportProfil> = {
     },
     folgetage: { harteTage: HARTE_TAGE, ruhetageJeWoche: null },
     uebertragbarkeit: { familien: [], enthaelt: [], disziplinen: [], fuehrung: "hauptsport", ergaenzt: [] },
-    bausteine: { woche: COCKTAILS.fitness, familien: [], schwelle: [], einheiten: [] },
+    bausteine: { woche: COCKTAILS.fitness, familien: [], schwelle: [], einheiten: [], kraftJeWoche: zahl(P.fitnessKraftJeWoche, STARTWERT) },
     lastmass: PULS_DANN_RPE,
     merkmale: ["masters", "nurErfuellung"],
     texteImCode: true,

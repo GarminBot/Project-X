@@ -108,6 +108,29 @@ test("AM Rad + PM Kraft mit EINER Radfahrt: Rad gemacht, Kraft offen — nicht z
   assert.equal(r[1].outcome, "ausgefallen");
 });
 
+test("Dehnen am Abend nimmt der Kraft nichts weg, auch wenn sie erst am Nachmittag lief (26.12.2026)", () => {
+  const plan = (title, slot, o = {}) => ({ date: heute, day: "Sa", title, slot, outcome: null, ...o });
+  const kraft = plan("Krafttraining (Athletik)", "am", { watchSport: "strength", sessionTyp: "kraft" });
+  const lauf = plan("Lockerer Lauf", "am", { watchSport: "running", sessionTyp: "z1z2" });
+  const dehnen = plan("Stretching", "pm", { sessionTyp: "z1z2" });
+  const akt = (title, type, um) => ({ date: heute, title, type, distanceKm: 0, durationMin: 57, startZeit: um ? `${heute} ${um}:00` : null });
+  const urteil = (p, a) => comparePlanToActual(p, a).map((x) => x.outcome);
+  const krafttraining = (um) => akt("Krafttraining", "strength_training", um);
+  for (const um of ["09:10", "13:10", "19:30", null]) {
+    assert.deepEqual(urteil([kraft, dehnen], [krafttraining(um)]), ["gemacht", "ausgefallen"], String(um));
+    assert.deepEqual(urteil([dehnen, kraft], [krafttraining(um)]), ["ausgefallen", "gemacht"], `Reihenfolge ${um}`);
+  }
+  // Das Dehnen selbst aufgezeichnet: beides gemacht, und allein ist es nicht die Kraft.
+  const gedehnt = akt("Mobilität", "mobility", "19:30");
+  assert.deepEqual(urteil([kraft, dehnen], [krafttraining("13:10"), gedehnt]), ["gemacht", "gemacht"]);
+  assert.deepEqual(urteil([kraft, dehnen], [gedehnt]), ["ausgefallen", "gemacht"]);
+  // Zwei Trainingseinheiten derselben Sportart trennt weiter die Startzeit.
+  const abendlauf = plan("Lockerer Abendlauf", "pm", { watchSport: "running", sessionTyp: "z1z2" });
+  assert.deepEqual(urteil([lauf, abendlauf, dehnen], [akt("Lauf", "running", "18:10")]), ["ausgefallen", "gemacht", "ausgefallen"]);
+  // Sagt die Aufzeichnung keine Sportart, entscheidet wie bisher die Tageshaelfte.
+  assert.deepEqual(urteil([kraft, dehnen], [akt("Morgenrunde", "other", "13:10")]), ["ausgefallen", "gemacht"]);
+});
+
 test("Eine andere Sportart ohne eigene Familie erfuellt keinen Lauf: gerudert ist nicht gelaufen", () => {
   const plan = (title, o = {}) => ({ date: heute, day: "Mi", title, slot: "ganztags", outcome: null, ...o });
   const akt = (title, type) => ({ date: heute, title, type, distanceKm: 0, durationMin: 40 });

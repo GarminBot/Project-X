@@ -25,6 +25,7 @@ import {
 import type { KrankheitsLage } from "./krankheit";
 import { aktiveTerminTage } from "./partnerTermine";
 import { ladeGemeinsameTermine } from "./partnerRepo";
+import { zaehltZumUmfang } from "./pistentag";
 import { mitPlanProtokoll } from "./planProtokoll";
 import type { AthleteProfile } from "./repo";
 import { aendereAufnahme, getAthleteProfile, getPlannedWorkouts, getPlannedWorkoutsByDate, setPlannedWorkout } from "./repo";
@@ -126,7 +127,8 @@ export async function pflegeKalibrierEnde(
     if (!darf.erlaubt) return `Kalibrierphase: Zusammenfassung ausgesetzt (${darf.nachricht ?? "nicht erlaubt"})`;
     const k = kalibrierLage(a.profil, a.heute)!;
     const start = shiftIsoDate(k.bis, -13);
-    const drin = a.einheiten.filter((e) => e.date >= start && e.date <= k.bis);
+    const inDerZeit = a.einheiten.filter((e) => e.date >= start && e.date <= k.bis);
+    const drin = inDerZeit.filter(zaehltZumUmfang);
     // Dieselbe Rechnung wie im Chat und auf der Analyse-Seite. Fehlt sie, steht der Text ohne Zahlen.
     const [ziellage, rows] = await Promise.all([ladeZiellageStill(userId), getPlannedWorkouts(userId)]);
     const zeilen = rows.map(alsZeile);
@@ -135,6 +137,7 @@ export async function pflegeKalibrierEnde(
       ...(ziellage ? zielteile(ziellage) : { standort: "", abstand: "", stufen: "" }),
       einheiten: drin.length,
       minutenProWoche: drin.length > 0 ? drin.reduce((s, e) => s + e.durationMin, 0) / 2 : null,
+      pistentage: inDerZeit.length - drin.length,
       tests: zielSportarten(a.profil).map((sport) => ({
         sport,
         stand: testVorhanden(a.profil.performanceSettings, sport) || zeilen.some((z) => istKalibrierTest(z, sport) && z.date <= a.heute && (z.outcome === "erledigt" || a.einheiten.some((e) => e.date === z.date && sportFamilie(e.type, e.title) === sport))) ? ("gemacht" as const) : ("offen" as const),

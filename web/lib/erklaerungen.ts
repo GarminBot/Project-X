@@ -22,6 +22,9 @@ import { paceMinSek } from "./zeitformat";
 
 const n = (v: number | null | undefined, einheit = ""): string => (v == null ? "—" : `${v}${einheit}`);
 
+/** Steht nur bei einem Tag auf der Piste im Zeitraum: sonst liest jeder einen Satz ueber Skitage, den er nicht braucht. */
+const OHNE_PISTE = "Tage auf der Piste (Ski, Snowboard) zählen hier nicht mit: In ihrer Dauer stecken Liftfahrten und Pausen. Ihre Belastung steht in der Trainingslast.";
+
 /** Wie die Tageslast (der Baustein von Fitness, Ermuedung, Form, Load Ratio) entsteht. */
 // `radZuerst` (lib/sportreihe.ts): fuer wen Rad die eigene Sportart ist, steht
 // der Rad-Wert vorn — derselbe Satz, nur in seiner Reihenfolge.
@@ -72,11 +75,16 @@ export const ERKLAERUNG = {
       quelle: "lib/trainingsstatus.ts · bestimmeTrainingsstatus",
     };
   },
-  wocheDashboard(): ErklaerungText {
+  /** Nur bei Athleten mit einem Tag auf der Piste im Zeitraum (R-156): warum die Summe kleiner ist als die Liste. */
+  ohnePiste(): ErklaerungText {
+    return { titel: "Volumen", text: `Die Summe der Dauer deiner Einheiten. ${OHNE_PISTE}`, quelle: "lib/pistentag.ts · zaehltZumUmfang" };
+  },
+  wocheDashboard(p: { mitPiste?: boolean } = {}): ErklaerungText {
     return {
       titel: "Woche",
       text:
-        "Summe der Dauer aller Einheiten der letzten 7 Tage inklusive heute, über alle Sportarten. Zwei Aufzeichnungen derselben Einheit zählen einmal. Das Ziel ist dein Wochenbudget aus dem Profil; ohne Angabe bestimmt es der Coach.",
+        "Summe der Dauer aller Einheiten der letzten 7 Tage inklusive heute, über alle Sportarten. Zwei Aufzeichnungen derselben Einheit zählen einmal. Das Ziel ist dein Wochenbudget aus dem Profil; ohne Angabe bestimmt es der Coach." +
+        (p.mitPiste ? ` ${OHNE_PISTE}` : ""),
       quelle: "app/page.tsx · weekActivities",
     };
   },
@@ -139,10 +147,12 @@ export const ERKLAERUNG = {
       quelle: "lib/trainingLoad.ts · computeLoadSeries, app/analytics/page.tsx · formWort",
     };
   },
-  volumen7(): ErklaerungText {
+  volumen7(p: { mitPiste?: boolean } = {}): ErklaerungText {
     return {
       titel: "Volumen, 7 Tage",
-      text: "Summe der Dauer aller Einheiten der letzten 7 Tage inklusive heute, über alle Sportarten, nach Zusammenführen doppelter Aufzeichnungen. Der Sport-Anteil weiter unten teilt dieselben Minuten nach Sportart auf.",
+      text:
+        "Summe der Dauer aller Einheiten der letzten 7 Tage inklusive heute, über alle Sportarten, nach Zusammenführen doppelter Aufzeichnungen. Der Sport-Anteil weiter unten teilt dieselben Minuten nach Sportart auf." +
+        (p.mitPiste ? ` ${OHNE_PISTE}` : ""),
       quelle: "app/analytics/page.tsx · letzte7",
     };
   },
@@ -182,10 +192,12 @@ export const ERKLAERUNG = {
       quelle: "lib/trainingLoad.ts · computeMonotonyStrain",
     };
   },
-  sportAnteil(): ErklaerungText {
+  sportAnteil(p: { mitPiste?: boolean } = {}): ErklaerungText {
     return {
       titel: "Sport-Anteil",
-      text: "Minuten je Sportart der letzten 7 Tage, als Anteil an allen Minuten — Athletik, Matches, Motos und Langlauf zählen als eigene Teile, was keiner Sportart zugeordnet ist (Wandern, Gehen) als „Anderes“. Deine eigene Sportart steht zuerst, die übrigen in der Folge, die zu ihr gehört.",
+      text:
+        "Minuten je Sportart der letzten 7 Tage, als Anteil an allen Minuten — Athletik, Matches, Motos und Langlauf zählen als eigene Teile, was keiner Sportart zugeordnet ist (Wandern, Gehen) als „Anderes“. Deine eigene Sportart steht zuerst, die übrigen in der Folge, die zu ihr gehört." +
+        (p.mitPiste ? ` ${OHNE_PISTE}` : ""),
       quelle: "app/analytics/page.tsx · sportSplit",
     };
   },
@@ -355,13 +367,14 @@ export const ERKLAERUNG = {
       quelle: "lib/analyseKapitel.ts · ZEITRAEUME, zeitraumAusAdresse, app/analytics/page.tsx · fensterTage, gewichtTage",
     };
   },
-  wochenVolumen(p: { proMonat?: boolean }): ErklaerungText {
+  wochenVolumen(p: { proMonat?: boolean; mitPiste?: boolean }): ErklaerungText {
     const je = p.proMonat ? "Monat" : "Woche";
     return {
       titel: p.proMonat ? "Monat für Monat" : "Woche für Woche",
       text:
         `Das Volumen je ${je} nach Sportart — als Zeit, Distanz oder Anzahl Einheiten. Ein gleichmässiges Muster ist mehr wert als eine einzelne grosse ${p.proMonat ? "Phase" : "Woche"}. ` +
-        "Im Zeitraum „1 Jahr“ stehen Monate statt Wochen, weil 52 Balken auf dem Telefon nicht lesbar sind. Die Tage mit Training oben rechts zählen jeden Kalendertag mit mindestens einer Einheit; zwei Aufzeichnungen derselben Einheit zählen einmal.",
+        "Im Zeitraum „1 Jahr“ stehen Monate statt Wochen, weil 52 Balken auf dem Telefon nicht lesbar sind. Die Tage mit Training oben rechts zählen jeden Kalendertag mit mindestens einer Einheit; zwei Aufzeichnungen derselben Einheit zählen einmal." +
+        (p.mitPiste ? ` ${OHNE_PISTE}` : ""),
       quelle: "lib/analyticsShaping.ts · computeWeeklyVolume, computeMonthlyVolume, mergeDuplicateActivities",
     };
   },
@@ -456,7 +469,7 @@ export const ERKLAERUNG = {
   wochenUmfang(): ErklaerungText {
     return {
       titel: "Wochenumfang",
-      text: "Summe der geplanten Dauer ab heute bis Sonntag — vergangene Tage dieser Woche zählen nicht mehr, Ruhetage nicht, Einheiten ohne Dauer stehen getrennt („ohne Dauer“). Das Budget dahinter ist dein Wochenziel für die GANZE Woche; im Wochenverlauf wird die erste Zahl deshalb kleiner, ohne dass etwas ausgefallen wäre.",
+      text: "Summe der geplanten Dauer ab heute bis Sonntag — vergangene Tage dieser Woche zählen nicht mehr, Ruhetage und Skitage nicht, Einheiten ohne Dauer stehen getrennt („ohne Dauer“). Das Budget dahinter ist dein Wochenziel für die GANZE Woche; im Wochenverlauf wird die erste Zahl deshalb kleiner, ohne dass etwas ausgefallen wäre.",
       quelle: "lib/planKlartext.ts · baueWochenband",
     };
   },

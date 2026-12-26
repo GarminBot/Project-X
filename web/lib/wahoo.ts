@@ -313,7 +313,7 @@ const TRAININGSART: Record<number, string> = {
   26: "Schwimmen",
   27: "Snowboard",
   28: "Ski",
-  29: "Ski",
+  29: "Ski alpin",
   30: "Skilanglauf",
   37: "Kanu",
   38: "Kajak",

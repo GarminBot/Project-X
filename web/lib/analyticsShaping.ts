@@ -11,6 +11,7 @@ import { DEFAULT_SOURCE_PRIORITY, MANUAL_SOURCE, mitManuell, quellenRang } from 
 import { hatSpur } from "./route";
 import { paceMinSek } from "./zeitformat";
 import { reicheresDetail } from "./einheitDetail";
+import { zaehltZumUmfang } from "./pistentag";
 import { GARMIN, garminDabeiAus } from "./garminNennung";
 
 export type ShapingActivity = {
@@ -326,7 +327,8 @@ export function computeWeeklyVolume(activities: ShapingActivity[], todayIso: str
     const startIso = start.toISOString().slice(0, 10);
     const endIso = end.toISOString().slice(0, 10);
 
-    const inWeek = activities.filter((a) => a.date >= startIso && a.date <= endIso);
+    // Das Volumen ohne Tage auf der Piste (R-156), wie in jeder anderen Wochensumme.
+    const inWeek = activities.filter((a) => a.date >= startIso && a.date <= endIso && zaehltZumUmfang(a));
     // "swim" ist eine eigene Klasse von classifySport, gehoert hier aber zu
     // "other" — vorher fiel eine Schwimmeinheit aus dem Wochenvolumen heraus,
     // weil sie weder ride noch run noch wortgleich "other" war.
@@ -379,7 +381,7 @@ export function computeMonthlyVolume(activities: ShapingActivity[], todayIso: st
     const startIso = start.toISOString().slice(0, 10);
     const endIso = end.toISOString().slice(0, 10);
 
-    const imMonat = activities.filter((a) => a.date >= startIso && a.date <= endIso);
+    const imMonat = activities.filter((a) => a.date >= startIso && a.date <= endIso && zaehltZumUmfang(a));
     const eimer = (t: string): "ride" | "run" | "other" => {
       const b = classifySport(t);
       return b === "ride" || b === "run" ? b : "other";

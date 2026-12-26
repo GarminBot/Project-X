@@ -36,7 +36,7 @@ const { leseNachtMeldung, merkeNachtMeldung } = await import("../lib/nachtMeldun
 const { berichtOhneNacht, nachtFehltSatz, nachtUrteilImText, sagtNachtFehlt } = await import("../lib/nachtImText.ts");
 const { nachreichenFaellig, nachreichText } = await import("../lib/nachtNachreichen.ts");
 const { db } = await import("../db/index.ts");
-const { users, athleteProfiles, healthMetrics, garminMetrics, connections, coachMessages, activities } = await import("../db/schema.ts");
+const { users, athleteProfiles, healthMetrics, garminMetrics, connections, coachMessages, activities, plannedWorkouts } = await import("../db/schema.ts");
 const { and, eq } = await import("drizzle-orm");
 const { runDueProactiveWork } = await import("../lib/proactive.ts");
 const { loadAthleteState } = await import("../lib/engines/state.ts");
@@ -288,6 +288,8 @@ test("Nachreichen: die Werte mit seinem Schnitt, kein Urteil, einmal", () => {
     "Deine Nacht ist jetzt da: 7.6 h Schlaf (dein Schnitt 8), Ruhepuls 49 (dein Schnitt 48) und HRV 68 ms (dein Schnitt 70). Dein Training für heute bleibt, wie es ist.",
   );
   assert.equal(nachreichText({ sleepHours: 7 }, []), "Deine Nacht ist jetzt da: 7 h Schlaf. Dein Training für heute bleibt, wie es ist.");
+  assert.equal(nachreichText({ sleepHours: 7 }, [], true), nachreichText({ sleepHours: 7 }, []));
+  assert.equal(nachreichText({ sleepHours: 7 }, [], false), "Deine Nacht ist jetzt da: 7 h Schlaf.", "das Training ist gemacht");
   assert.deepEqual(nachtUrteilImText("Dein Training für heute bleibt, wie es ist."), []);
   const ja = { zustand: { date: HEUTE, ohneNacht: true }, heute: HEUTE, berichtHeuteGesendet: true, nacht: "fertig", sleepHours: 7.6, vonHand: false, ruhig: true, stunde: 13 };
   assert.equal(nachreichenFaellig(ja), true);
@@ -405,6 +407,22 @@ test("F-10/F-11: zum spaetesten Zeitpunkt ohne Urteil, spaeter die Werte genau e
   assert.equal(dritt.nachgereicht, undefined);
   assert.equal(dritt.korrektur, undefined, "danach auch keine Korrektur mehr");
   assert.deepEqual(telegram, []);
+});
+
+test("Kommt die Nacht erst nach dem Training, sagt die Nachricht nichts mehr zum Training von heute", async () => {
+  entwuerfe = ["Guten Morgen Lea. Heute steht ein lockerer Lauf über 45 Min an."];
+  const { id, heute } = await konto({ spaetestens: "08:00", heuteNacht: TEILNACHT() });
+  await db.insert(plannedWorkouts).values([
+    { userId: id, date: heute, day: "Mo", title: "Lockerer Lauf", detail: "45 Min.", durationMin: 45, sessionTyp: "z1z2", slot: "am" },
+    { userId: id, date: heute, day: "Mo", title: "Stretching", detail: "20 Min.", durationMin: 20, sessionTyp: "z1z2", slot: "pm" },
+  ]);
+  assert.equal((await runDueProactiveWork(id)).briefing, "gesendet");
+  await db.insert(activities).values({ userId: id, date: heute, title: "Lauf", type: "running", distanceKm: 8, durationMin: 46, source: "Garmin" });
+  telegram.length = 0;
+  await nacht(id, heute, FERTIG());
+  assert.equal((await runDueProactiveWork(id)).nachgereicht, "gesendet");
+  const text = telegram.find((t) => t.startsWith("Deine Nacht ist jetzt da"));
+  assert.match(text, /HRV 68 ms \(dein Schnitt 70\)\.\n\nMit Daten von/);
 });
 
 test("Im Kontext des Coachs steht nie die Bereitschaft der Uhr; auf seine Frage ja, aus einer halben Nacht auch dann nicht", async () => {

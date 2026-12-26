@@ -467,9 +467,9 @@ const SPORT_EXAKT: Record<string, { title: string; type: string }> = {
   SOCCER: { title: "Fussball", type: "Fussball" },
   FOOTBALL_SOCCER: { title: "Fussball", type: "Fussball" },
   SKIING: { title: "Ski", type: "Ski" },
-  DOWNHILL_SKIING: { title: "Ski", type: "Ski" },
+  DOWNHILL_SKIING: { title: "Ski alpin", type: "Ski alpin" },
   CROSS_COUNTRY_SKIING: { title: "Langlauf", type: "Ski" },
-  SNOWBOARDING: { title: "Snowboard", type: "Ski" },
+  SNOWBOARDING: { title: "Snowboard", type: "Snowboard" },
   MOTORCYCLING: { title: "Motocross", type: "MX" },
   MOTOCROSS: { title: "Motocross", type: "MX" },
   TRIATHLON: { title: "Triathlon", type: "Sonstiges" },
@@ -490,7 +490,8 @@ export function sportAusTyp(exerciseType: string | undefined, displayName?: stri
     : key.includes("SWIM") ? "Schwimmen"
     : key.includes("STRENGTH") || key.includes("WEIGHT") || key.includes("LIFT") ? "Kraft"
     : key.includes("ROW") ? "Rudern"
-    : key.includes("SKI") || key.includes("SNOWBOARD") ? "Ski"
+    : key.includes("SNOWBOARD") ? "Snowboard"
+    : key.includes("SKI") ? "Ski"
     : key.includes("SOCCER") ? "Fussball"
     : key.includes("YOGA") ? "Yoga"
     : key.includes("MOTO") ? "MX"

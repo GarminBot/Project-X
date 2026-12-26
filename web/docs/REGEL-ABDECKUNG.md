@@ -163,7 +163,7 @@ sperrt zusätzlich bis zur bestätigten Abklärung.
 **Validator:** Die Punkte 21 bis 26 sind gebaut (Gesundheitszustand, Sperrliste, Wiederaufbau, messbare
 Vorgaben, Bänder, Schwellenstatus). 27 bis 32 gehören zu Phase 2 und 3.
 
-## Nachtrag: Stand nach Phase 2 der Stabilisierung (25.12.2026, noch nicht live)
+## Nachtrag: Stand nach Phase 2 der Stabilisierung (live seit dem 26.12.2026)
 
 | Fynn | Repo | Regel | Durchsetzung | Auslöser | Beleg | Noch offen |
 |---|---|---|---|---|---|---|
@@ -182,8 +182,25 @@ R-102) wechselt eine harte Einheit zuerst den Tag, bevor sie locker wird. Bei R-
 Code jetzt selbst, wenn die Lastprüfung anschlägt; ein zu hoher Wochenumfang allein führt wie bisher zum
 zweiten Versuch des Neuaufbaus. Bei R-75 (Repo R-88) lehnt das Werkzeug ab, wenn der Coach von sich aus einen Reiz streicht, der Platz hat.
 
+## Nachtrag: Stand nach Phase 3 der Stabilisierung (live seit dem 26.12.2026)
+
+| Fynn | Repo | Regel | Durchsetzung | Auslöser | Beleg | Noch offen |
+|---|---|---|---|---|---|---|
+| R-120 | R-133 | Aussagen-Schutz: Ziel, Gewicht, Urheber, Schwelle | Code | jeder Text des Coachs | lib/engines/zielurteil.ts; lib/aussagenPruefung.ts | Ein Wortlaut, den die Muster nicht kennen, bleibt stehen |
+| R-121 | R-134 | Zielleiter mit Standort, Abstand und Stufen | gerechneter Kontext, Code | Chat, Wochenplan, Wochenzeile | lib/zielleiter.ts; lib/ziellage.ts; lib/prognoseSpanne.ts; lib/wochenbeitrag.ts | Ein Ziel ohne Zahl bekommt Standort und nächste Stufe, aber kein Urteil |
+| R-124 | R-137 | Budget je Aufruf und Konto | Code | jeder Modellaufruf | lib/llm/eingabeGrenze.ts; lib/budget.ts | Das Ausweichmodell im Chat ist gebaut und ausgeschaltet |
+| – | – | Aufnahme neuer Konten und die ersten vierzehn Tage | Code, Validator | Einrichtung, Planlauf, Wochenplan, Chat | lib/aufnahme.ts; lib/aufnahmePflege.ts; lib/kalibrierung.ts; lib/engines/formUrteil.ts | Gilt nur für Konten mit `aufnahme.ab`, also seit dem Livegang vom 26.12.2026 |
+
+## Nachtrag: Fynns Entscheide nach Phase 3 (26.12.2026)
+
+| Fynn | Repo | Regel | Durchsetzung | Auslöser | Beleg | Noch offen |
+|---|---|---|---|---|---|---|
+| R-98 | R-111 | Fahrtag-Frage nur vor dem ersten Tag eines Blocks | Code | Planlauf | lib/fahrtagPlanB.ts; lib/fahrtagFragePflege.ts | – |
+| R-143 | R-156 | Ein Tag auf der Piste zählt nicht zum Umfang | Code | alle | lib/pistentag.ts | «Ski» ohne Zusatz in alten Einträgen zählt weiter |
+| R-144 | R-157 | Fitness: mindestens zwei Krafteinheiten je Woche | Validator, Code | Wochenplan, Fortschreibung, Chat | lib/planPruefKontext.ts; lib/wochenvertragNetz.ts | – |
+
 ## Nachtrag: Renntag (26.12.2026)
 
 | Fynn | Repo | Regel | Durchsetzung | Auslöser | Beleg | Noch offen |
 |---|---|---|---|---|---|---|
-| – | R-155 | Renntag: ein Eintrag, Aufwärmen, Wahl für die Uhr, Rückmeldung zum Rennen | Code | Wochenplan, Chat, Uhr, Sync | lib/renntag.ts; lib/renntagPlan.ts; lib/renntagAblauf.ts; lib/renntagAufzeichnung.ts; lib/startzeitFrage.ts | Die Startzeit weiss nur der Athlet; Zielpace und «alles in einem» sind auf einer echten Uhr noch nicht gelaufen |
+| R-142 | R-155 | Renntag: ein Eintrag, Aufwärmen, Wahl für die Uhr, Rückmeldung zum Rennen | Code | Wochenplan, Chat, Uhr, Sync | lib/renntag.ts; lib/renntagPlan.ts; lib/renntagAblauf.ts; lib/renntagAufzeichnung.ts; lib/startzeitFrage.ts | Die Startzeit weiss nur der Athlet; Zielpace und «alles in einem» sind auf einer echten Uhr noch nicht gelaufen |

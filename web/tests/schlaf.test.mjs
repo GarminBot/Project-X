@@ -145,6 +145,9 @@ test("Korrektur: wann sie faellig ist und wie sie klingt", async (t) => {
       assert.ok(mit.includes(` Mit dem neuen Wert: ${erholung}.`), mit);
     }
     assert.match(pruefeKorrektur(basis).text, /Dein Training für heute bleibt, wie es ist\.$/);
+    // Ist das Training gemacht, steht nichts mehr dazu (26.12.2026).
+    assert.match(pruefeKorrektur({ ...basis, noch: false }).text, /h Schlaf\.$/);
+    assert.match(pruefeKorrektur({ ...basis, gemeldet: 9, aktuell: 6, noch: false }).text, /weniger als gedacht\.$/);
   });
 
   await t.test("Zahlen als Ziffern, keine ausgeschriebenen Woerter", () => {

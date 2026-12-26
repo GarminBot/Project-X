@@ -44,6 +44,52 @@ test("nur der Baustein faellt weg, der Rest der Einheit bleibt", () => {
   assert.doesNotMatch(locker.detail, /Steigerung/);
 });
 
+test("vom gestrichenen Baustein bleibt kein Satzrest (26.12.2026)", () => {
+  const ohne = (title, detail, was = "sprung") => {
+    const z = ohneBausteine({ title, detail, sessionTyp: was === "sprung" ? "kraft" : "z1z2" }, new Set([was]), ersatz);
+    return `${z.title} | ${z.detail}`;
+  };
+  // Eine Klammer bleibt ganz, der Anschluss faellt mit, die Ueberschrift und der Anker bleiben.
+  assert.equal(
+    ohne("Kraft Beine mit Plyometrie (Ankereinheit)", "Kraft Beine: zu Beginn Plyometrie Stufe 1 mit 30 Bodenkontakten (beidbeinige Landungen, Sprungseil), dann Kniebeuge 3×6, Kreuzheben 2×5 und Rumpf, ca. 50 Min."),
+    "Kraft Beine (Ankereinheit) | Kraft Beine: Kniebeuge 3×6, Kreuzheben 2×5 und Rumpf, ca. 50 Min.",
+  );
+  // Nach «ca.» endet kein Satz, und was nur die Sprünge beschreibt, faellt mit ihnen.
+  assert.equal(
+    ohne("Kraft: Grundlagen + Plyometrie Stufe 1", "Stufe 1, 40 Bodenkontakte, ganz am Anfang frisch: 4×10 Absprünge vom Block (ca. 20 cm), weich und ruhig landen, harte Untergründe meiden. Volle Erholung zwischen den Blöcken. Danach Ganzkörper: Kniebeuge 3×10 (moderate Last), Wadenheber 3×15."),
+    "Kraft: Grundlagen | Ganzkörper: Kniebeuge 3×10 (moderate Last), Wadenheber 3×15.",
+  );
+  // Steht der Sprung nur in der Klammer oder hinter «mit», bleibt der Rest des Teils.
+  assert.equal(
+    ohne("Athletik (Plyometrie + Mobilität)", "10 Min aufwärmen (Seilspringen, Mobilisation). Ausfallschritte mit Sprung-Variante, 3 Runden. Rumpf: Side Plank 3×30 s, Bird Dog 2×10."),
+    "Athletik (Mobilität) | 10 Min aufwärmen. Ausfallschritte, 3 Runden. Rumpf: Side Plank 3×30 s, Bird Dog 2×10.",
+  );
+  // Antritte: «dazwischen» und «je 90 s Pause» haengen an ihnen, das Auslaufen nicht.
+  assert.equal(
+    ohne("Lockerer Lauf: Antritte am Ende (Ankereinheit)", "40 Min locker, Kadenz 170–180 Schritte/min. Zum Schluss 4×20 s Steigerungsläufe mit 60 s Trabpause: aufrecht beschleunigen, kurze schnelle Schritte, je 60 s Pause; danach 5 Min auslaufen. Dazwischen locker austraben.", "sprint"),
+    "Lockerer Lauf (Ankereinheit) | 40 Min locker, Kadenz 170–180 Schritte/min. 5 Min auslaufen. Dazwischen locker austraben.",
+  );
+});
+
+test("Je eine Regel beim Kuerzen: Klammer, Abkuerzung, Anschluss, Zusatz mit Zahl, Beschreibung davor", () => {
+  const rest = (detail) => ohneBausteine({ title: "Kraft", detail, sessionTyp: "kraft" }, new Set(["sprung"]), ersatz).detail;
+  assert.equal(rest("Kniebeuge 3×6, Box Jumps 3×5 (niedrig. Weich landen), Rumpf 3×30 s."), "Kniebeuge 3×6, Rumpf 3×30 s.");
+  assert.equal(rest("Plyometrie mit max. 30 Bodenkontakten, dann Kniebeuge ca. halbe Tiefe 3×6."), "Kniebeuge ca. halbe Tiefe 3×6.");
+  assert.equal(rest("Box Jumps 3×5. Dann Kniebeuge 3×6, Sprungseil 2×30 s."), "Kniebeuge 3×6.");
+  assert.equal(rest("Kniebeuge 3×6, Sprungseil, auf 2-3 Sätze verteilt, Rumpf 3×30 s."), "Kniebeuge 3×6, Rumpf 3×30 s.");
+  assert.equal(rest("Weicher Untergrund, Box Jumps 3×5, Kniebeuge 3×6."), "Kniebeuge 3×6.");
+});
+
+test("Vertippte Steigerungsläufe bleiben Antritte", () => {
+  for (const wort of ["Steigerungslaefen", "Steigerungslaufen", "Steigerungsläufe", "Steigerungen"]) assert.deepEqual(in_("Lockerer Lauf", `40 Min locker mit ${wort}`), ["sprint"], wort);
+});
+
+test("«Wood Chops» und ein Workshop sind keine Sprünge", () => {
+  assert.deepEqual(in_("Kraft Rumpf", "Wood Chops 3×10 je Seite, Workshop Technik"), []);
+  assert.deepEqual(in_("Kraft", "Box Hops 3×5"), ["sprung"]);
+  assert.deepEqual(in_("Kraft", "Bunnyhops 3×5"), ["sprung"]);
+});
+
 test("bleibt nichts Brauchbares, kommt der Ersatz; ohne Treffer dieselbe Zeile", () => {
   assert.equal(ohneBausteine({ title: "Hügelsprints", detail: "8x10 s Hügelsprints", sessionTyp: "z1z2" }, new Set(["sprint"]), ersatz).title, "ERSATZ");
   assert.equal(ohneBausteine({ title: "Maximalkraft", detail: "Kniebeuge 4x4 bei 85 %", sessionTyp: "kraft" }, new Set(["schwereKraft"]), ersatz).title, "ERSATZ");

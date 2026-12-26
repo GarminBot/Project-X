@@ -48,6 +48,7 @@ import { nurAusfuehrung } from "./nurAusfuehrung";
 import { mitKontrolle } from "./fuehrendeVorgabe";
 import { mitUmlauten } from "./umlaute";
 import { imPlanProtokoll } from "./planProtokoll";
+import { FALSCHE_TAGESZEIT } from "./planTitel";
 import { kadenzAlsGefuehl, nenntKadenz, schritteOhneKadenz, uhrNenntKadenz } from "./kadenz";
 import { kadenzLage, type KadenzLage } from "./messbar";
 import { sportFamilie } from "./sportFamilie";
@@ -4253,6 +4254,12 @@ export async function markPlannedWorkoutOutcome(
  */
 const OHNE_RUECKMELDUNG = { outcome: null, outcomeNote: null };
 
+/** «Kraft abends», das auf den Vormittag rueckt, heisst danach «Kraft» (lib/planTitel.ts). */
+const titelInHaelfte = (slot: string) => {
+  const falsch = FALSCHE_TAGESZEIT[slot];
+  return falsch ? { title: sql<string>`regexp_replace(${plannedWorkouts.title}, ${falsch}, '', 'gi')` } : {};
+};
+
 /**
  * Verschiebt eine BESTEHENDE Einheit — anderes Datum, anderer Tagesabschnitt,
  * andere Uhrzeit — und nimmt alles andere mit.
@@ -4290,6 +4297,7 @@ export async function verschiebePlannedWorkout(
     .set({
       date: neuesDatum,
       slot: neuerSlot,
+      ...titelInHaelfte(neuerSlot),
       // Der Wochentag ist eine Anzeige-Spalte und muss dem neuen Datum folgen —
       // sonst steht auf /plan "Mi" ueber einem Sonntag.
       day: weekdayShortZurich(neuesDatum),
@@ -4320,9 +4328,10 @@ export async function verschiebePlannedWorkout(
 /**
  * Mehrere bestehende Einheiten wechseln ihren Platz, alle oder keine (R-148): der Tausch zweier
  * Tage (lib/planTausch.ts tauschZiele). Der Inhalt bleibt unberuehrt, geaendert werden Datum,
- * Tageshaelfte und, nur wenn die Haelfte wechselt, die Uhrzeit. In EINER Transaktion: ein halber
- * Tausch waere ein Tag mit beiden Einheiten und einer ohne. Fehlt eine Zeile inzwischen, wirft es
- * und nichts ist geschrieben. Die Uhr wie beim Verschieben: IDs bleiben, der Status faellt zurueck.
+ * Tageshaelfte (ein «abends» im Titel faellt mit) und, nur wenn die Haelfte wechselt, die Uhrzeit.
+ * In EINER Transaktion: ein halber Tausch waere ein Tag mit beiden Einheiten und einer ohne. Fehlt
+ * eine Zeile inzwischen, wirft es und nichts ist geschrieben. Die Uhr wie beim Verschieben: IDs
+ * bleiben, der Status faellt zurueck.
  */
 export async function tauschePlannedWorkouts(
   userId: string,
@@ -4335,6 +4344,7 @@ export async function tauschePlannedWorkouts(
         .set({
           date: z.date,
           slot: istWorkoutSlot(z.slot) ? z.slot : "ganztags",
+          ...titelInHaelfte(z.slot),
           day: weekdayShortZurich(z.date),
           ...(z.startTime !== undefined ? { startTime: z.startTime } : {}),
           ...(z.vereinbart ? { pinned: true } : {}),

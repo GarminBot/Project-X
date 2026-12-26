@@ -20,6 +20,7 @@
 import type { Level } from "./framework";
 import { classifySport } from "./trainingLoad";
 import { FUNDAMENT_PAUSE_WOCHEN } from "./fundamentGrenzen";
+import { zaehltZumUmfang } from "./pistentag";
 
 export type LevelEingaben = {
   /** Jahre regelmaessiges Training in IRGENDEINER Ausdauer-/Mannschaftssportart. */
@@ -168,13 +169,13 @@ function label(l: Level): string {
  * Einheiten pro Woche und Stunden bleiben ueber alle Sportarten.
  */
 export function eingabenAusHistorie(
-  activities: { date: string; distanceKm: number | null; durationMin: number | null; type?: string | null }[],
+  activities: { date: string; distanceKm: number | null; durationMin: number | null; type?: string | null; title: string | null | undefined }[],
   heute: string,
   distanzSportart?: "run" | "ride",
 ): Pick<LevelEingaben, "longestKm" | "einheitenProWoche" | "wochenStunden"> {
   if (activities.length === 0) return {};
   const grenze = new Date(`${heute}T00:00:00Z`).getTime() - 56 * 86_400_000; // 8 Wochen
-  const jung = activities.filter((a) => new Date(`${a.date}T00:00:00Z`).getTime() >= grenze);
+  const jung = activities.filter((a) => new Date(`${a.date}T00:00:00Z`).getTime() >= grenze && zaehltZumUmfang(a));
   if (jung.length === 0) return {};
 
   // Ueber die tatsaechlich abgedeckte Spanne rechnen, nicht stur durch 8: ein

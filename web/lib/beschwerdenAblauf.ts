@@ -139,7 +139,8 @@ export async function setzeSperreDurch(userId: string, opts: { profil?: Profil; 
           // Der Ersatz ist keine Abmachung: endet die Beschwerde, plant der Coach
           // den Tag wieder frei. Fiel nur ein gesperrter Baustein weg, bleibt es seine Einheit.
           vereinbart: a.nurBaustein === true && alt.pinned,
-          note: "Ersatz wegen gemeldeter Beschwerde",
+          // Der Coach liest die Notiz: ein neues Konto hat keine Beschwerde gemeldet.
+          note: a.offeneAntwort ? "Neues Konto: ohne Sprünge bis zur Antwort" : "Ersatz wegen gemeldeter Beschwerde",
         });
         if (alt.pinned && !a.nurBaustein) await loesePinDerZeile(userId, alt.id);
         ersetzt.push(a.text);

@@ -30,6 +30,7 @@
 
 import { decktFixenTerminAb, faelltAus, istWeicherVerstoss, pruefeVereinbarungen, type VereinbarungsArt } from "./skeleton";
 import { ohneDokumentVerweise } from "./internesWissen";
+import { zaehltZumUmfang } from "./pistentag";
 import { classifySport, type SportBucket } from "./trainingLoad";
 import { formatPace } from "./analyticsShaping";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
@@ -673,7 +674,7 @@ export function pruefePlan(
   // Wochen, und die reale Zahl ist ebenfalls ein Wochenwert.
   const wochen = new Map<string, number>();
   for (const tag of plan) {
-    if (!tag.durationMin) continue;
+    if (!tag.durationMin || !zaehltZumUmfang({ title: tag.title })) continue;
     const key = kalenderwoche(tag.date);
     // Ein unlesbares Datum kommt aus der Datenbank, nicht aus dem Code — und
     // diese Funktion laeuft beim Rendern von /plan. Ein Wurf hier waere eine
@@ -699,7 +700,8 @@ export function pruefePlan(
 
   // ── 3. Laengste Einheit ───────────────────────────────────────────────────
   if (realitaet.laengsteEinheitMin >= MIN_RELEVANTE_DAUER) {
-    const laengste = plan.reduce<PruefbarerTag | null>(
+    // Ein Tag auf der Piste ist auch hier keine lange Einheit: das Ist nebenan kennt ihn nicht (R-156).
+    const laengste = plan.filter((t) => zaehltZumUmfang({ title: t.title })).reduce<PruefbarerTag | null>(
       (m, t) => ((t.durationMin ?? 0) > (m?.durationMin ?? 0) ? t : m),
       null,
     );
@@ -898,10 +900,12 @@ function pruefeKontinuitaet(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] 
   if (!ersteVolle) return [];
   const [woche, tage] = ersteVolle;
 
-  const minutenNeu = tage.reduce((s, t) => s + (t.durationMin ?? 0), 0);
-  const minutenAlt = vor.reduce((s, t) => s + (t.durationMin ?? 0), 0);
-  const einheitenNeu = tage.filter((t) => (t.durationMin ?? 0) > 0).length;
-  const einheitenAlt = vor.filter((t) => (t.durationMin ?? 0) > 0).length;
+  // Ein Tag auf der Piste ist kein Sprung im Umfang (R-156).
+  const min = (t: { title?: string | null; durationMin?: number | null }) => (zaehltZumUmfang({ title: t.title }) ? (t.durationMin ?? 0) : 0);
+  const minutenNeu = tage.reduce((s, t) => s + min(t), 0);
+  const minutenAlt = vor.reduce((s, t) => s + min(t), 0);
+  const einheitenNeu = tage.filter((t) => min(t) > 0).length;
+  const einheitenAlt = vor.filter((t) => min(t) > 0).length;
 
   const befunde: Befund[] = [];
   if (minutenAlt > 0) {

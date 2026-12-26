@@ -51,7 +51,7 @@ import { istWortSchluessel, nenntSportart, sportSchluessel, type SportSchluessel
 import { sportFamilie, type SportFamilie } from "./sportFamilie";
 import { wochenregelSportName } from "./skeleton";
 
-/** R-66/R-68: eine Krafteinheit pro Woche ist die Untergrenze, null fuehrt zum Verlust. */
+/** R-66/R-68: eine Krafteinheit pro Woche ist die Untergrenze, null fuehrt zum Verlust. Fitness hat eine eigene Zahl im Sportprofil (R-157). */
 export const KRAFT_MIN_JE_WOCHE = 1;
 /** Plausibilitaetsgrenze fuer eine vereinbarte Wochenzahl (lib/skeleton.ts normalisiert gegen sie). */
 export const WOCHENREGEL_MAX = 5;
@@ -495,6 +495,7 @@ export function wochenBilanzen(a: {
           fahrtage: a.fahrtage,
           kraftVerboten: a.kraftVerboten,
           geschuetzt: a.geschuetzt,
+          kraftTage: geplant,
           istQualitaet: istQ,
         });
         bilanz.freieTage = [...new Set(bilanz.netz.map((k) => k.datum))].sort();
@@ -626,7 +627,8 @@ export type NetzKandidat = {
   /**
    * Am Folgetag steht eine Schwelle: dort nur die leichte Fassung (Kraft-Abstand: schwere
    * Beinkraft nie in den 24 h davor). Der Tag bleibt erlaubt, damit die Woche ihre
-   * Kraft behaelt, wo kein anderer Platz ist (Pruefer-Befund 16.11.2026).
+   * Kraft behaelt, wo kein anderer Platz ist (Pruefer-Befund 16.11.2026). Dasselbe gilt fuer
+   * eine zweite Krafteinheit direkt neben der ersten.
    */
   vorSchwelle?: boolean;
 };
@@ -670,6 +672,8 @@ export function kraftNetzKandidaten(
     kraftVerboten?: (datum: string) => boolean;
     /** Was der Aufrufer zusaetzlich schuetzt (Anker des Skeletts, gemeinsame Termine). */
     geschuetzt?: (z: WochenZeile) => boolean;
+    /** Die Krafttage, die diese Woche schon hat (Plan und Aufzeichnung): eine weitere haelt Abstand zu ihnen. */
+    kraftTage?: ReadonlySet<string>;
     /**
      * Was als Qualitaetseinheit zaehlt — dieselbe Frage wie in der Bilanz. Eine
      * MX-Einheit ist ein Qualitaetsreiz, auch wenn das Modell sie als z1z2 getippt
@@ -738,23 +742,29 @@ export function kraftNetzKandidaten(
     }
   }
 
+  // Nur wenn die Woche schon Kraft hat: dann zaehlen auch der Sonntag davor und der Montag danach.
+  const kraftAm = (d: string) => opts.kraftTage?.has(d) === true || zeilenAm(d).some((z) => istKraftZeile(z) && !istAusgefallen(z));
+  const nebenKraft = (d: string) => (opts.kraftTage?.size ?? 0) > 0 && (kraftAm(shiftIsoDate(d, -1)) || kraftAm(shiftIsoDate(d, 1)));
+
   // Ersetzt wird hoechstens die KUERZESTE lockere Einheit — die anderen fallen
-  // heraus, damit die Reihenfolge nicht von der Eingabe haengt.
+  // heraus, damit die Reihenfolge nicht von der Eingabe haengt. Eine mit Abstand zur Kraft geht vor.
   const ersetzbar = kandidaten.filter((k) => k.modus === "ersetzt");
-  const kuerzeste = ersetzbar.reduce<NetzKandidat | null>(
+  const mitAbstand = ersetzbar.filter((k) => !nebenKraft(k.datum));
+  const kuerzeste = (mitAbstand.length > 0 ? mitAbstand : ersetzbar).reduce<NetzKandidat | null>(
     (m, k) => (m === null || (k.ersetzt?.durationMin ?? Infinity) < (m.ersetzt?.durationMin ?? Infinity) ? k : m),
     null,
   );
   return kandidaten
     .filter((k) => k.modus !== "ersetzt" || k === kuerzeste)
     // Der Tag vor einem Fahrtag kommt ZULETZT, vor dem Rang der Art: ein lockerer Tag mit
-    // Abstand zum Fahren ist der bessere Platz als ein freier Tag am Vorabend.
+    // Abstand zum Fahren ist der bessere Platz als ein freier Tag am Vorabend. Hat die Woche
+    // schon eine Krafteinheit, kommt der Tag direkt neben ihr aus demselben Grund danach.
     .map((k) => {
       const morgen = shiftIsoDate(k.datum, 1);
-      return { k, vorFahrt: fahrtag(morgen) ? 1 : 0, strafe: zeilenAm(morgen).some(istSchwelle) ? 1 : 0 };
+      return { k, vorFahrt: fahrtag(morgen) ? 1 : 0, neben: nebenKraft(k.datum) ? 1 : 0, strafe: zeilenAm(morgen).some(istSchwelle) ? 1 : 0 };
     })
-    .sort((x, y) => x.vorFahrt - y.vorFahrt || MODUS_RANG[x.k.modus] - MODUS_RANG[y.k.modus] || x.strafe - y.strafe || x.k.datum.localeCompare(y.k.datum))
-    .map((x) => ({ ...x.k, vorSchwelle: x.strafe === 1 || x.vorFahrt === 1 }));
+    .sort((x, y) => x.vorFahrt - y.vorFahrt || x.neben - y.neben || MODUS_RANG[x.k.modus] - MODUS_RANG[y.k.modus] || x.strafe - y.strafe || x.k.datum.localeCompare(y.k.datum))
+    .map((x) => ({ ...x.k, vorSchwelle: x.strafe === 1 || x.vorFahrt === 1 || x.neben === 1 }));
 }
 
 /** Der beste Platz fuer die Erhaltungseinheit — oder null, wenn nichts fehlt oder nichts passt. */
@@ -844,14 +854,20 @@ export function kraftBefund(b: WochenBilanz, opts: { erhalt?: boolean } = {}): W
   if (!b.vergangenesBekannt) return null;
   const ganz = b.vollstaendig;
   const stufe: WochenBefund["stufe"] = ganz ? "warnung" : "hinweis";
+  // Eine Untergrenze ueber eins (Fitness, oder vereinbart): dann fehlt vielleicht nur die zweite, und
+  // der Satz «eine Einheit pro Woche haelt die Kraft» saehe aus, als waere sie nicht noetig.
+  const mehrere = k.soll > 1;
+  const passt = k.ist > 0 ? "passt eine weitere" : mehrere ? "passen sie" : "passt sie";
   const frei =
     b.netz.length > 0
-      ? mitPunkt(` Am ehesten passt sie auf: ${b.netz.slice(0, 3).map(platzText).join(", ")}`)
+      ? mitPunkt(` Am ehesten ${passt} auf: ${b.netz.slice(0, 3).map(platzText).join(", ")}`)
       : " Kein Tag nimmt sie ohne Umbau auf — sie kann als zweite Einheit an einen lockeren Tag oder an die Stelle einer lockeren Einheit.";
   const nachholen = k.ausgefallen.length > 0 ? ` Ausgefallen: ${k.ausgefallen.map(kurzDatum).join(", ")} — das ist nachzuholen, nicht zu streichen.` : "";
-  const erhalt = opts.erhalt
-    ? " In der Wettkampfphase gilt die Erhaltungsdosis, 1x/Woche mit gleicher Intensitaet und reduziertem Umfang; null Einheiten fuehren nachweislich zum Verlust der Kraftgewinne (R-66, 8.5)."
-    : " Kraft nie auf null: eine Einheit pro Woche haelt die Gewinne und ist der staerkste bekannte Verletzungsschutz (R-66, R-68).";
+  const erhalt = mehrere
+    ? ` Verlangt sind in dieser Woche mindestens ${k.soll}.`
+    : opts.erhalt
+      ? " In der Wettkampfphase gilt die Erhaltungsdosis, 1x/Woche mit gleicher Intensitaet und reduziertem Umfang; null Einheiten fuehren nachweislich zum Verlust der Kraftgewinne (R-66, 8.5)."
+      : " Kraft nie auf null: eine Einheit pro Woche haelt die Gewinne und ist der staerkste bekannte Verletzungsschutz (R-66, R-68).";
   const anzahl = k.ist === 0 ? "keine Krafteinheit" : `${k.ist} von mindestens ${k.soll} Krafteinheit${k.soll === 1 ? "" : "en"}`;
   const platzFuerAthlet = (n: NetzKandidat) =>
     `${kurzDatum(n.datum)}${n.modus === "ersetzt" ? " (an Stelle der lockeren Einheit)" : n.modus === "ruhetag" ? " (an einem der Ruhetage)" : ""}`;
@@ -862,10 +878,10 @@ export function kraftBefund(b: WochenBilanz, opts: { erhalt?: boolean } = {}): W
     woche: b.montag,
     behebbar: b.freieTage,
     athletenText:
-      `In der Woche ab ${kurzDatum(b.montag)} ${k.ist === 0 ? "steht" : "stehen"} ${anzahl} im Plan${ganz ? "" : " (der Rest der Woche ist noch nicht geplant)"}. ` +
-      "Eine Einheit pro Woche hält die Kraft und schützt vor Verletzungen." +
-      (b.netz.length > 0 ? mitPunkt(` Am ehesten passt sie auf ${b.netz.slice(0, 3).map(platzFuerAthlet).join(", ")}`) : "") +
-      (k.ausgefallen.length > 0 ? ` Ausgefallen ist sie am ${k.ausgefallen.map(kurzDatum).join(", ")}` : ""),
+      `In der Woche ab ${kurzDatum(b.montag)} ${k.ist <= 1 ? "steht" : "stehen"} ${anzahl} im Plan${ganz ? "" : " (der Rest der Woche ist noch nicht geplant)"}.` +
+      (mehrere ? (k.ist === 0 ? ` Vorgesehen sind mindestens ${k.soll}.` : "") : " Eine Einheit pro Woche hält die Kraft und schützt vor Verletzungen.") +
+      (b.netz.length > 0 ? mitPunkt(` Am ehesten ${passt} auf ${b.netz.slice(0, 3).map(platzFuerAthlet).join(", ")}`) : "") +
+      (k.ausgefallen.length > 0 ? ` Ausgefallen ${mehrere ? "" : "ist sie "}am ${k.ausgefallen.map(kurzDatum).join(", ")}` : ""),
     text:
       `Woche ab ${kurzDatum(b.montag)}: ${k.ist === 0 ? "keine Krafteinheit" : `${k.ist} von mindestens ${k.soll} Krafteinheit${k.soll === 1 ? "" : "en"}`} ${ganz ? "geplant" : "bisher geplant (der Rest der Woche steht noch nicht im Plan)"}.` +
       erhalt +
