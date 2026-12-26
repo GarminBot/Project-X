@@ -146,7 +146,16 @@ test("eine Trinkmenge wird zu «etwas» oder «genug», und der Rat bleibt stehe
     ["Nimm zwei Flaschen à 500 ml mit.", "Nimm zwei Flaschen mit."],
     ["Trink einen halben Liter vor der Einheit.", "Trink etwas vor der Einheit."],
     ["Trink fünf Liter über den Tag.", "Trink genug über den Tag."],
+    // Eine Spanne mit «zwischen … und …», und ein Mehrfaches zaehlt als Ganzes.
+    ["Trink zwischen 500 und 800 ml vor dem Start.", "Trink etwas vor dem Start."],
+    ["Trink zwischen 2 und 3 Litern über den Tag.", "Trink genug über den Tag."],
+    ["Dein Bedarf liegt zwischen 2 und 3 Litern, trink regelmässig.", "Trink regelmässig."],
+    ["Trink 2×500 ml während der Fahrt.", "Trink genug während der Fahrt."],
+    ["Trink 1 x 500 ml vor dem Start.", "Trink etwas vor dem Start."],
+    ["Mach 3×10 Kniebeugen und trink danach 500 ml.", "Mach 3×10 Kniebeugen und trink danach etwas."],
+    ["Trink morgens 500 ml und abends 1 Liter.", "Trink morgens etwas und abends genug."],
     ["Trink ungefähr 500 ml vor dem Start.", "Trink etwas vor dem Start."],
+    ["Trink heute bewusst mehr, grob 2,5-3 l über den Tag.", "Trink heute bewusst mehr, genug über den Tag."],
     ["Trink nicht weniger als 2 Liter am Tag.", "Trink genug am Tag."],
     ["Trink heute nicht unter 2 Liter.", "Trink heute genug."],
     ["Trink bis zum Schlaf noch die letzten 300 ml.", "Trink bis zum Schlaf noch etwas."],
@@ -206,8 +215,31 @@ test("jede Regel an einem Satz: Verhaeltnis, Nachtrag, Klammer, Sterne, Nebensat
     ["Früh ins Bett. 2 Liter genügen heute.", "Früh ins Bett."],
     ["Bisher nur 2 Liter im Log, heute Abend noch 500 ml nachlegen.", "Heute Abend noch etwas nachlegen."],
     ["Dein Bedarf liegt bei 3 Litern, gleich etwas nachtrinken.", "Gleich etwas nachtrinken."],
+    ["Früh ins Bett. Komm heute auf 2 Liter.", "Früh ins Bett."],
+    ["Früh ins Bett. Du verlierst um die 1.2 Liter pro Stunde.", "Früh ins Bett."],
+    // Ein Verhaeltniswort braucht die Zahl, ein Gefaess braucht sie nicht.
+    ...["Rechne mit 500 ml pro Stunde.", "Ab 500 ml pro Stunde wird es besser.", "Halte dich an 500 ml pro Stunde.", "Erhöhe die Menge um 500 ml.", "Plane für 2 Liter Platz ein.", "Das geht gegen 3 Liter.", "Nach 500 ml machst du eine Pause.", "Lös das Pulver in 500 ml auf.", "Durch 2 Liter am Tag bleibst du frisch.", "Trink so viel wie 2 Liter.", "Rechne das als 500 ml."].map((satz) => [`Früh ins Bett. ${satz}`, "Früh ins Bett."]),
+    ["Lös das Pulver in 500 ml Wasser auf.", "Lös das Pulver in etwas Wasser auf."],
+    ["Ohne 500 ml pro Stunde wird es bei der Hitze zäh.", "Ohne Trinken wird es bei der Hitze zäh."],
+    ["Nimm zwei Bidons mit je 750 ml mit.", "Nimm zwei Bidons mit."],
+    ["Nimm einen Rucksack mit 1.5 Litern mit.", "Nimm einen Rucksack mit."],
+    ["Nimm eine Flasche mit 500 ml Wasser mit.", "Nimm eine Flasche Wasser mit."],
+    // Das «trink» steht im Satzteil davor, und hinter «lieber … als» ist die Menge zu gross.
+    ["Trink vor dem Start 500 ml, dann 200 ml alle 20 Minuten.", "Trink vor dem Start etwas, dann etwas alle 20 Minuten."],
+    ["Trink nicht alles auf einmal, sondern 200 ml alle 20 Minuten.", "Trink nicht alles auf einmal, sondern etwas alle 20 Minuten."],
+    ["Trink die 2 Liter nicht auf einmal.", "Trink nicht alles auf einmal."],
+    ["Trink die 2 Liter nicht erst am Abend.", "Trink nicht alles erst am Abend."],
+    ["Besser 200 ml alle 20 Minuten als 1 Liter auf einmal.", "Besser etwas trinken alle 20 Minuten als viel auf einmal."],
   ])
     wird(vorher, nachher);
+});
+
+test("ein Satzteil ueber das Training bleibt, auch wenn er «an der unteren Grenze» sagt", () => {
+  for (const was of ["dem Puls", "der Herzfrequenz", "der HF", "145 bpm", "den Watt", "180 W", "der Pace", "Zone 2", "RPE 3", "der Kadenz", "dem Tempo", "der Schrittfrequenz", "der Leistung", "der Schwelle"])
+    wird(`Trink danach 500 ml und bleib mit ${was} an der unteren Grenze.`, `Trink danach etwas und bleib mit ${was} an der unteren Grenze.`);
+  // Ohne Training ist es das Ende der Trinkspanne und sagt ohne sie nichts.
+  for (const rand of ["eher die Obergrenze", "eher die Untergrenze", "gern am oberen Ende", "lieber der untere Rand der Spanne"])
+    wird(`Trink über den Tag 2–3 Liter, bei der Hitze ${rand}.`, "Trink über den Tag genug.");
 });
 
 test("eine Obergrenze behaelt ihre Zahl: aus «höchstens 1 Liter» wird nie «genug», aus «nie 5 Liter» nie «nie genug»", () => {
@@ -226,12 +258,38 @@ test("eine Obergrenze behaelt ihre Zahl: aus «höchstens 1 Liter» wird nie «g
     "Vermeide es, 2 Liter auf einmal zu trinken.",
     "Statt 1 Liter auf einmal lieber alle 15 Minuten ein paar Schlucke.",
     "Mehr als 1 Liter pro Stunde ist zu viel.",
+    // Die Verneinung steht erst hinter der Zahl, oder das Wort selbst zieht die Grenze.
+    "Mehr als 1 Liter pro Stunde solltest du nicht trinken.",
+    "Mehr als 800 ml pro Stunde bringt nichts.",
+    "Über 1 Liter pro Stunde verträgt dein Magen kaum.",
+    "Mehr als 800 ml pro Stunde hilft nie.",
+    "Mehr als 800 ml pro Stunde schafft kein Magen.",
+    "Trink weniger als 1 Liter pro Stunde.",
+    "Bleib unter 1 Liter pro Stunde.",
+    "Trink < 1 l pro Stunde.",
+    "Begrenze dich heute auf 800 ml pro Stunde.",
+    "Beschränk das Trinken auf 800 ml pro Stunde.",
+    "Die Obergrenze liegt bei 1 Liter pro Stunde.",
+    "800 ml pro Stunde sind die Grenze für deinen Magen.",
+    "Das Maximum sind 800 ml pro Stunde.",
+    "Dein Limit sind 800 ml pro Stunde.",
+    "Die Höchstmenge sind 800 ml pro Stunde.",
+    "Deine Grenze liegt bei 800 ml pro Stunde.",
+    "2 Liter auf einmal sind keine gute Idee.",
+    "Trink höchstens **1 Liter** pro Stunde.",
     "2 Liter direkt vor dem Start wären für dich zu viel.",
   ])
     wird(satz, satz);
   // Keine Grenze: ein Rat mit «nicht», ein Bedarf, ein Vergleich mit vorhin.
   for (const [vorher, nachher] of [
     ["Vergiss nicht 500 ml zu trinken.", "Vergiss nicht etwas zu trinken."],
+    ["Vergiss heute bitte nicht 500 ml zu trinken.", "Vergiss heute bitte nicht etwas zu trinken."],
+    ["Trink mehr als 2 Liter über den Tag.", "Trink genug über den Tag."],
+    ["Trink heute etwas mehr als 2 Liter.", "Trink heute genug."],
+    ["Trink über 2 Liter am Tag.", "Trink genug am Tag."],
+    ["Trink nie weniger als 2 Liter am Tag.", "Trink genug am Tag."],
+    ["Früh ins Bett. Weniger als 2 Liter sind heute zu wenig.", "Früh ins Bett."],
+    ["Früh ins Bett. Mehr als 2 Liter brauchst du heute nicht.", "Früh ins Bett."],
     ["Nicht vergessen: 500 ml trinken.", "Nicht vergessen: etwas trinken."],
     ["Früh ins Bett. Dein Bedarf liegt bei höchstens 3 Litern.", "Früh ins Bett."],
     ["Trink über den Tag 2 Liter, nicht die 3 Liter von vorhin.", "Trink über den Tag genug."],
