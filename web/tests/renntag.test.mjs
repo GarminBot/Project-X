@@ -130,6 +130,7 @@ test("einlaufenAusText: liest Minuten und Steigerungen, wie Menschen und Modelle
   assert.deepEqual(lies("Warm-up 10 Min, dann an den Start."), [10, 0, null, null]);
   assert.deepEqual(lies("Kurz einlaufen, ein paar Steigerungen."), [null, 3, null, null]);
   assert.deepEqual(lies("20 Min einrollen, dann 3 Antritte über 20 Sek mit 1 Min locker dazwischen."), [20, 3, 20, null]);
+  assert.deepEqual(lies("20 Min locker einfahren, dann 3 Antritte über 20 Sek mit 1 Min locker dazwischen."), [20, 3, 20, null]);
   assert.deepEqual(lies("Kein eigenes Einlaufen: die ersten 1–2 km ruhig anlaufen."), [0, 0, null, null]);
   assert.equal(lies("Erste 5 km in 4:30, dann nach Gefühl. Alle 20 Min ein Gel."), null);
   assert.equal(lies(""), null);

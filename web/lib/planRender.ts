@@ -105,6 +105,8 @@ export type PlanZeileEingabe = {
   wettkaempfe?: { name: string; priority: string; kind: string | null }[];
   /** Gemeinsame Termine am selben Tag — aufgeloest aus ihren Tabellen (lib/partnerTermine.ts), nie dupliziert. */
   gemeinsam?: GemeinsamZeile[];
+  /** Der Aufbau zum Lesen (lib/uhr/aufbau.ts) — derselbe wie auf /plan. */
+  aufbau?: Aufbau | null;
 };
 
 /** Was eine Plan-Zeile ueber einen gemeinsamen Termin sagt — beide Ausgaben zeigen genau das. */
@@ -141,11 +143,15 @@ export function gemeinsamText(p: PlanZeileEingabe): string {
   return ` ★ ${teile.join("; ")}`;
 }
 
+/** «Einlaufen», wenn am Renntag nur das auf der Uhr ist (lib/renntag.ts), sonst null. */
+const nurAufwaermen = (a: Aufbau | null | undefined): string | null => (a?.renntag === "einlaufen" ? (a.bloecke[0]?.titel ?? null) : null);
+
 /** Uhr-Status, soweit er etwas aussagt. "none" ist der Normalfall und schweigt. */
 export function uhrText(p: PlanZeileEingabe): string {
   const anders = uhrAbweichung(p);
   if (anders) return ` [auf der Uhr mit ANDEREN Werten als im Plan: ${anders}]`;
-  if (p.watchStatus === "pushed") return " [auf der Uhr]";
+  const teil = nurAufwaermen(p.aufbau);
+  if (p.watchStatus === "pushed") return teil ? ` [auf der Uhr: nur das ${teil}, das Rennen startet der Athlet selbst]` : " [auf der Uhr]";
   if (p.watchStatus === "pending_approval") return " [bereit fuer die Uhr, noch nicht gepusht]";
   if (p.watchStatus === "push_failed") {
     return ` [Uhr-Push fehlgeschlagen${p.watchPushError ? `: ${p.watchPushError.slice(0, 80)}` : ""}]`;
@@ -212,8 +218,6 @@ export type PlanNachrichtEingabe = PlanZeileEingabe & {
   startTime?: string | null;
   /** Rueckmeldung zur Einheit ("erledigt", "ausgefallen", "teilweise"). */
   outcome?: string | null;
-  /** Der Aufbau zum Lesen (lib/uhr/aufbau.ts) — derselbe wie auf /plan. */
-  aufbau?: Aufbau | null;
 };
 
 /** "2026-09-26" und "Sa" → "Sa 26.09." */
@@ -330,7 +334,8 @@ function blockKurz(b: AufbauBlock, alle: AufbauBlock[]): string {
     return schrittKurz(b.vorgabe, heisst);
   }
   // Uebungen zaehlen in Saetzen oder Runden, Ausdauer in «4 ×».
-  const uebung = b.runden ? !b.runden.endsWith("×") : b.titel === b.zeilen[0].name || b.zeilen.some((z) => z.schluessel);
+  // «Rennen» mit Zeilen ist die HYROX-Liste (lib/renntag.ts).
+  const uebung = b.runden ? !b.runden.endsWith("×") : b.titel === b.zeilen[0].name || b.titel === "Rennen" || b.zeilen.some((z) => z.schluessel);
   if (uebung) {
     const [z, ...mehr] = b.zeilen;
     const vorgabe = (v: string | null) => (v === "—" ? null : v);
@@ -418,7 +423,7 @@ export function einheitNachricht(p: PlanNachrichtEingabe, kurz: boolean): string
     return `${zeit ? `${zeit}: ` : ""}${p.title}${kenn ? ` · ${kenn}` : ""}${ausgang}${termine.length > 0 ? ` — ${termine.join("; ")}` : ""}`;
   }
   const zeilen = [`**${zeit ? `${zeit[0].toUpperCase()}${zeit.slice(1)}: ` : ""}${p.title}**${ausgang}`];
-  const unter = [kenn, p.watchStatus !== "pushed" ? null : uhrAbweichung(p) ? "andere Werte auf der Uhr" : "auf der Uhr"].filter(Boolean).join(" · ");
+  const unter = [kenn, p.watchStatus !== "pushed" ? null : uhrAbweichung(p) ? "andere Werte auf der Uhr" : [nurAufwaermen(p.aufbau), "auf der Uhr"].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
   if (unter) zeilen.push(unter);
   zeilen.push(...termine);
   // Ist der Aufbau nur der Rahmen (Motocross), sagt der Text, was zu tun ist.

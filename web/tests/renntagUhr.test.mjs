@@ -34,7 +34,7 @@ const { baueCorosWorkout, COROS } = await import("../lib/uhr/corosPlan.ts");
 const { WAHOO } = await import("../lib/uhr/wahooPlan.ts");
 const { baueWorkoutFit } = await import("../lib/workoutFile.ts");
 const { baueAufbau } = await import("../lib/uhr/aufbau.ts");
-const { ablaufKurz } = await import("../lib/planRender.ts");
+const { ablaufKurz, einheitNachricht, planZeileText } = await import("../lib/planRender.ts");
 const { intensitaetsProfil } = await import("../lib/intensitaetsProfil.ts");
 const { fremdeSchritte, uhrHinweis, uhrNachbesserungNoetig } = await import("../lib/uhr/strukturPruefung.ts");
 const { beschaffeStruktur } = await import("../lib/uhr/struktur.ts");
@@ -92,7 +92,7 @@ test("Garmin: das Einlaufen ist ein kurzes Training, das Rennen steht nicht dari
   assert.deepEqual([warm.intensity, warm.durationType, warm.durationValue, warm.targetType], ["WARMUP", "TIME", 720, "OPEN"]);
   assert.equal(block.repeatValue, 3);
   assert.deepEqual(block.steps.map((s) => s.durationValue), [20, 60]);
-  assert.match(t.description, /^Auf der Uhr ist nur das Einlaufen\./);
+  assert.match(t.description, /^Hier steht nur das Einlaufen\./);
   assert.match(t.description, /\n\n12 Min Einlaufen\n3 × 20 Sek Steigerung \/ 1 Min Locker traben\n\n/);
   assert.ok(!t.description.includes("Verpflegung"), "der Plantext steht im Plan, hier steht der Ablauf");
   assert.ok(gw.gehoertZurZeile(t.description, ID));
@@ -150,7 +150,17 @@ test("Karte: die Abschnitte heissen, was sie sind, und HYROX ist ein Block mit 1
   const [block] = baueAufbau(HYROX).bloecke;
   assert.equal(block.zeilen.length, 16);
   assert.deepEqual(block.zeilen.slice(2, 4).map((z) => [z.name, z.vorgabe]), [["Lauf 2 von 8", "1 km"], ["Sled Push", "50 m, 152 kg"]]);
-  assert.ok(!/undefined|null|—/.test(ablaufKurz(baueAufbau(HYROX), 900)));
+  assert.match(ablaufKurz(baueAufbau(HYROX), 900), /^Lauf 1 von 8: 1 km \/ SkiErg 1000 m \/ Lauf 2 von 8: 1 km \/ Sled Push 50 m, 152 kg \/ /);
+});
+
+test("Coach und Messenger sagen, dass nur das Einlaufen auf der Uhr ist", () => {
+  const p = { date: "2026-12-31", day: "Do", title: NAME, detail: TEXT, durationMin: 50, sessionTyp: "wettkampf", watchStatus: "pushed" };
+  assert.match(planZeileText({ ...p, aufbau: baueAufbau(EINLAUFEN) }, false), /\[auf der Uhr: nur das Einlaufen, das Rennen startet der Athlet selbst\]/);
+  assert.match(planZeileText({ ...p, aufbau: baueAufbau(NUR_RENNEN) }, false), /\[auf der Uhr\]/);
+  assert.match(planZeileText(p, false), /\[auf der Uhr\]/);
+  const nachricht = einheitNachricht({ ...p, aufbau: baueAufbau(EINLAUFEN) }, false);
+  assert.match(nachricht, /50 Min, Wettkampf · Einlaufen auf der Uhr\n12 Min locker einlaufen/);
+  assert.match(einheitNachricht({ ...p, aufbau: baueAufbau(ALLES) }, false), /Wettkampf · auf der Uhr\n/);
 });
 
 test("Karte: das Profil zeigt den ganzen Tag, das Rennen als harten Rest", () => {

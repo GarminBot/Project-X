@@ -74,6 +74,8 @@ export type Aufbau = {
   kurz: string | null;
   /** Nur der Rahmen (WatchPlan.nurRahmen): was zu tun ist, steht im Text. Er bleibt daneben offen. */
   nurRahmen?: true;
+  /** Am Renntag: was vom Tag auf der Uhr ist (WatchPlan.renntag). */
+  renntag?: WatchPlan["renntag"];
   /** Uebungsbasiert (Kraft, HIIT, Cardio, Yoga, Pilates) — Zeilen mit Namen und Videos. Im Koppeltraining, sobald ein Teil es ist. */
   uebungen: boolean;
   bloecke: AufbauBlock[];
@@ -481,5 +483,5 @@ export function baueAufbau(plan: WatchPlan | null | undefined): Aufbau | null {
     const teil = gekoppelt && teile.has(i) ? teilName(teile.get(i)!) : null;
     return { ...b, buchstabe: String.fromCharCode(65 + Math.min(i, 25)), ...(teil ? { teil } : {}) };
   });
-  return { kurz: plan.kurz?.trim() || null, ...(plan.nurRahmen ? { nurRahmen: true as const } : {}), uebungen: [...teile.values()].some((s) => NAMENSPFLICHT.has(s)), bloecke };
+  return { kurz: plan.kurz?.trim() || null, ...(plan.nurRahmen ? { nurRahmen: true as const } : {}), ...(plan.renntag ? { renntag: plan.renntag } : {}), uebungen: [...teile.values()].some((s) => NAMENSPFLICHT.has(s)), bloecke };
 }

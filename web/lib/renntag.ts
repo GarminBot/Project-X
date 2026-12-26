@@ -163,7 +163,7 @@ const levelVon = (l: RenntagAthlet["level"]): Level => (l === "einsteiger" || l 
 
 const laufSatz = (min: number, n: number): string =>
   n > 0 ? `${min} Min locker einlaufen, dann ${n} Steigerungen über ${STEIGERUNG_SEK} Sek mit ${PAUSE_MIN} Min Trabpause.` : `${min} Min locker einlaufen.`;
-const radSatz = (min: number, n: number): string => `${min} Min locker einrollen, dann ${n} Antritte über ${STEIGERUNG_SEK} Sek mit ${PAUSE_MIN} Min locker dazwischen.`;
+const radSatz = (min: number, n: number): string => `${min} Min locker einfahren, dann ${n} Antritte über ${STEIGERUNG_SEK} Sek mit ${PAUSE_MIN} Min locker dazwischen.`;
 
 function triathlonLaenge(r: RenntagRennen): "kurz" | "mittel" | "lang" {
   for (const text of [r.name, r.note ?? ""]) {
@@ -195,12 +195,12 @@ export function aufwaermen(r: RenntagRennen, athlet: RenntagAthlet = {}): Aufwae
     case "rad": {
       const kurz = /zeitfahren|kriterium|criterium|\bcrit\b|\btt\b|bergrennen/.test(name);
       const lang = /marathon|gran\s?fondo|brevet|rundfahrt|cyclo-?sportive|etape/.test(name) || (km ?? 0) > 60;
-      if (lang && !kurz) return nichts("Kein eigenes Einrollen: die erste Viertelstunde ruhig fahren.");
+      if (lang && !kurz) return nichts("Kein eigenes Einfahren: die erste Viertelstunde ruhig fahren.");
       const [min, n] = RAD_KURZ[level];
       return mit(min, n, radSatz(min, n), "cycling");
     }
     case "mtb": {
-      if (/marathon|epic|grand raid|transalp/.test(name) || (km ?? 0) > 40) return nichts("Kein eigenes Einrollen: die erste Viertelstunde ruhig fahren.");
+      if (/marathon|epic|grand raid|transalp/.test(name) || (km ?? 0) > 40) return nichts("Kein eigenes Einfahren: die erste Viertelstunde ruhig fahren.");
       return mit(15, 3, radSatz(15, 3), "cycling");
     }
     case "triathlon": {
@@ -372,7 +372,7 @@ function einlaufSchritte(auf: Aufwaermen, text: EinlaufText | null): WatchStep[]
   const minuten = text?.minuten ?? auf.minuten;
   if (minuten <= 0) return [];
   const n = text ? text.steigerungen : auf.steigerungen;
-  const steps: WatchStep[] = [{ kind: "single", stepType: "warmup", description: rad ? "Locker einrollen" : "Locker einlaufen", durationMinutes: minuten }];
+  const steps: WatchStep[] = [{ kind: "single", stepType: "warmup", description: rad ? "Locker einfahren" : "Locker einlaufen", durationMinutes: minuten }];
   if (n <= 0) return steps;
   const runde: WatchSingleStep[] = [
     {
@@ -448,15 +448,16 @@ export function renntagUhr(r: RenntagRennen, zeile: Zeile, athlet: RenntagAthlet
     };
   }
   if (einlaufen.length === 0) return { auf: false, grund: "Vor diesem Rennen gibt es kein eigenes Einlaufen, deshalb steht nichts auf der Uhr." };
-  const rad = auf.uhr === "cycling";
+  const wort = auf.uhr === "cycling" ? "Einfahren" : "Einlaufen";
   return {
     auf: true,
     plan: {
       ...rahmen,
       sport: auf.uhr!,
       renntag: "einlaufen",
-      titel: `${rad ? "Einrollen" : "Einlaufen"}: ${r.name}`,
-      kurz: `Auf der Uhr ist nur das ${rad ? "Einrollen" : "Einlaufen"}. Stopp es vor dem Start und starte das Rennen als eigene Aktivität.`,
+      titel: `${wort}: ${r.name}`,
+      // Steht in der Beschreibung bei Garmin und auf der Karte, dort auch fuer Athleten ohne verbundene Uhr.
+      kurz: `Hier steht nur das ${wort}. Stopp es vor dem Start und starte das Rennen als eigene Aktivität.`,
       steps: einlaufen,
     },
   };
