@@ -37,6 +37,14 @@ tabelle("Lauf", [
   ["Lockerer Lauf mit Steigerungen", "40 Min locker, Puls unter 138. Zum Schluss 4×20 s Steigerungen, dazwischen 1 Min gehen.", "running", 46, "40 [121-138 bpm] «Locker» | 4x(20s «Steigerung», P 1 «Gehen»)"],
   ["Lockerer Lauf mit Strides", "45 Min locker und 6 Strides à 15 s mit 1 Min Gehpause.", "running", 53, "45 «Locker» | 6x(15s «Steigerung», P 1 «Gehen»)"],
   ["Lockerer Lauf", "25 Min sehr locker, dazu 3×100 m Steigerungen.", "running", 28, "25 «Locker» | 3x(100m «Steigerung», P 1)"],
+  // Gleich viele Steigerungen wie Intervalle: zwei Bloecke. Bis zum 26.12.2026 fielen die Steigerungen weg, und der Hauptteil hiess «Steigerung».
+  ["Schwelle", "15 Min einlaufen, 3 Steigerungen, dann 3×12 Min an der Schwelle, 2 Min Trabpause. 10 Min auslaufen.", "running", 70, "auf 15 | 3x(20s «Steigerung», P 1) | 3x(12 «An der Schwelle», P 2 «Traben») | aus 10"],
+  ["Wiederholungen", "12 Min einlaufen, 4 Steigerungen, 4×200 m zügig mit 200 m Trabpause. 8 Min auslaufen.", "running", 35, "auf 12 | 4x(20s «Steigerung», P 1) | 4x(200m «Zügig», P 200m «Traben») | aus 8"],
+  ["Schwelle Rad", "15 Min einrollen, 3 Antritte, dann 3×10 Min bei 230–240 W, 5 Min locker. 10 Min ausrollen.", "cycling", 75, "auf 15 | 3x(20s «Antritt», P 2) | 3x(10 [230-240 W] «An der Schwelle», P 5 «Locker») | aus 10"],
+  // Nennt die zweite Angabe nur das Mass der ersten, bleibt es ein Block.
+  ["Lockerer Lauf mit Steigerungen", "40 Min locker, danach 5 Steigerungen, 5×20 s, dazwischen 1 Min gehen.", "running", 46, "40 «Locker» | 5x(20s «Steigerung», P 1 «Gehen»)"],
+  ["Lockerer Lauf mit Steigerungen", "40 Min locker, danach 5 Steigerungen, 5×100 m, dazwischen 1 Min gehen.", "running", 46, "40 «Locker» | 5x(100m «Steigerung», P 1 «Gehen»)"],
+  ["Lauf mit Sprints", "30 Min locker, danach 6 Hügelsprints: 6×200 m bergauf, dazwischen 3 Min gehen.", "running", 55, "30 «Locker» | 6x(200m «Hügelsprint», P 3 «Gehen»)"],
   ["Lockerer Lauf mit Hügelsprints", "Einlaufen, 25 Min locker bei 6:05–6:35/km. Am Ende 6–8 × 8–10 s steil bergauf als Hügelsprints, je 2 Min Gehpause. Locker auslaufen.", "running", 50, "auf 7 | 25 [6:05-6:35] «Locker» | 6x(8s «Hügelsprint», P 2 «Gehen») | aus 5"],
   // Zwei Haelften, ein schnelleres Ende, ein ruhiger Anfang.
   ["Negative Split", "Negative Split: erste Hälfte bei 6:35–6:50/km, zweite Hälfte bei 6:05–6:20/km.", "running", 60, "30 [6:35-6:50] «Locker, ruhig» | 30 [6:05-6:20] «Locker, etwas zügiger»"],
