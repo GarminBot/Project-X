@@ -74,6 +74,8 @@ import { istDrinnen } from "./wetterPlausibel";
 import { istTraining } from "./auswertungReif";
 import { merkeAusgewertet, wartetEineEinheit, zurueckgestellteEinheiten } from "./auswertungReifAblauf";
 import { ordneTagZu, zuordnungsFakt } from "./doppeltagZuordnung";
+import { renntagAthlet } from "./renntag";
+import { drumherumVermerk, rennenFehlt, renntagFakten, renntagStand, schonBesprochen } from "./renntagAufzeichnung";
 import { essenImText, ernaehrungNachEinheit, ohneEssen } from "./essensvorschlag";
 import { belastungDerEinheit, LAST_ZEILEN } from "./trainingLoad";
 import { syncCalendarForUser } from "./calendar/sync";
@@ -1125,6 +1127,8 @@ async function postWorkoutZusatz(p: {
   profile: AthleteState["profile"];
   /** Wie lange die Einheit her ist (lib/nachEinheitZeitpunkt.ts). */
   zeitpunkt: ZeitpunktNachEinheit;
+  /** Das heutige Rennen ist schon aufgezeichnet (R-155). */
+  rennenGelaufen: boolean;
 }): Promise<{ fakten: string[]; essen: boolean }> {
   const { primary, detail, state, profile } = p;
   const zusatz: string[] = [];
@@ -1192,7 +1196,7 @@ async function postWorkoutZusatz(p: {
     dauerMin: primary.durationMin,
     heute: (state.sicht?.plan ?? []).filter((d) => d.date === primary.date),
     // Ein Spiel am Abend steht nicht als Planzeile, sondern in `races`.
-    wettkampfHeute: (state.races ?? []).some((r) => r.date === primary.date && r.kind !== "trainingslager" && !r.cancelledAt),
+    wettkampfHeute: (state.races ?? []).filter((r) => r.date === primary.date && r.kind !== "trainingslager" && !r.cancelledAt).length > (p.rennenGelaufen ? 1 : 0),
     // Seine Einstellung auf /coach: nur "Wenn es zaehlt" spricht hier Essen an.
     stufe: profile.essenHinweise,
     // Liegt die Einheit Stunden zurueck (seit dem 20.12.2026 ohne Nachtruhe
@@ -1476,10 +1480,28 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       continue;
     }
 
+    // ── RENNTAG: EINE NACHRICHT, UND ZWAR ZUM RENNEN (R-155) ──────────────
+    //
+    // Ein- und Auslaufen zeichnet er getrennt auf. Dazu schreibt der Coach nichts Eigenes, nur einen
+    // Vermerk; solange das Rennen fehlt, kommt das Einlaufen gar nicht erst hierher (zurueckgestellteEinheiten).
+    // Fehlt es auch Stunden spaeter, fragt er einmal, wie es lief, ausser es war schon Thema.
+    const datum = group.activities[0].date;
+    const amTag = alleEinheiten
+      .filter((g) => g.activities[0].date === datum && istTraining(g.activities))
+      .map((g) => ({ gruppe: g, einheit: mergeGroupForCoaching(g.activities, quellenReihenfolge) }));
+    const primary = amTag.find((x) => x.gruppe === group)?.einheit ?? mergeGroupForCoaching(group.activities, quellenReihenfolge);
+    const geplantAmTag = einheitenAmTag(planMitVortagen, datum);
+    const renntag = renntagStand({ datum, rennen: races, zeilen: geplantAmTag, athlet: renntagAthlet(profile), amTag: amTag.map((x) => x.einheit) });
+    if (renntag?.nebenbei.includes(primary) && (renntag.teile.length > 0 || schonBesprochen(renntag, primary, engineState.verlauf, zeitzoneOderZurich(profile.timezone)))) {
+      for (const a of pending) await markActivityCoached(a.id, drumherumVermerk(renntag));
+      await merkeAusgewertet(userId, group.activities);
+      continue;
+    }
+
     // ── Obergrenze pro Lauf ──────────────────────────────────────────────
     //
-    // BEWUSST HIER und nicht am Schleifenanfang: der Zweig darueber vererbt
-    // einer nachgetroepfelten Zweitquelle nur die bestehende Notiz. Das kostet
+    // BEWUSST HIER und nicht am Schleifenanfang: die Zweige darueber setzen
+    // nur eine Notiz (die der Zweitquelle, den Vermerk am Renntag). Das kostet
     // keinen Modellaufruf und darf nie an einer Kostengrenze scheitern.
     //
     // Diese Schleife arbeitete alle offenen Gruppen sequenziell ab, je Gruppe
@@ -1522,8 +1544,6 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       continue;
     }
 
-    const primary = mergeGroupForCoaching(group.activities, quellenReihenfolge);
-
     // ── WAS HAT ER ZU DIESER EINHEIT SCHON GESAGT? (R-141, R-151) ─────────
     //
     // Frisch geladen, je Einheit: zwischen zwei Nachrichten dieses Laufs kann er geschrieben haben.
@@ -1538,12 +1558,9 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     }
     // Welche Planeinheit das war — ueber ALLE Aufzeichnungen des Tages verteilt,
     // nicht einfach die erste des Tages (R-132, lib/doppeltagZuordnung.ts).
-    const geplantAmTag = einheitenAmTag(planMitVortagen, primary.date);
     const zuordnung = ordneTagZu(
       geplantAmTag,
-      alleEinheiten
-        .filter((g) => g.activities[0].date === primary.date && istTraining(g.activities))
-        .map((g) => (g === group ? primary : mergeGroupForCoaching(g.activities, quellenReihenfolge))),
+      amTag.map((x) => x.einheit).filter((e) => !renntag?.nebenbei.includes(e)),
     );
 
     // ── DECISION ENGINE ENTSCHEIDET, OB DAS MODELL ÜBERHAUPT RANMUSS ───────
@@ -1629,6 +1646,8 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       state: engineState,
       profile,
       zeitpunkt,
+      // Im Motocross kommen an einem Tag mehrere Laeufe: dort kann immer noch einer anstehen.
+      rennenGelaufen: renntag != null && renntag.art !== "mx" && renntag.teile.length > 0,
     });
 
     // ── BEKOMMT JEDE EINHEIT EINE NACHRICHT? ───────────────────────────────
@@ -1691,6 +1710,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       beschwerden: profile.beschwerden,
       empfindenDa: group.activities.some((a) => a.rpe != null || a.feeling),
       gesperrt: { beschwerde: (b) => frageStand != null && beschwerdeGesperrt(b, frageStand, new Date()) != null, empfinden: empfindenZu },
+      rennenFehlt: renntag != null && rennenFehlt(renntag, primary),
     });
     const fadenBlock = fadenFuerSchreiber(
       { verlauf: engineState.verlauf, einheiten: engineState.activities, tage: healthDays, profil: profile, geplant: engineState.geplant, plan },
@@ -1727,7 +1747,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
                 // schreibt das Modell allgemein ("schöne Einheit") — mit dem
                 // Block kann es so konkret werden wie die Referenznachricht,
                 // die der Athlet als Vorbild geschickt hat.
-                `Gerechnete Fakten (nutze sie, statt selbst zu rechnen):\n${[...entscheidung.fakten, ...massstab.fakten, ...zusatzFakten].map((f) => `- ${f}`).join("\n")}\n\n` +
+                `Gerechnete Fakten (nutze sie, statt selbst zu rechnen):\n${[...entscheidung.fakten, ...massstab.fakten, ...(renntag ? renntagFakten(renntag, primary) : []), ...(schluss.art === "rennen" ? [] : zusatzFakten)].map((f) => `- ${f}`).join("\n")}\n\n` +
                 (ersetzteNachfragen.length > 0 ? `${nachfrageErsetztHinweis(ersetzteNachfragen, zoneNachfrage)}\n\n` : "") +
                 (zeitpunkt.satz ? `${zeitpunkt.satz}\n\n` : "") +
                 (zeitpunkt.frisch ? "Er hat gerade trainiert und du meldest dich von dir aus. " : "Er hat trainiert, die Einheit kam eben erst bei dir an, und du meldest dich von dir aus. ") +
@@ -1863,11 +1883,14 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     // darunter waere ein Tipp auf die 2 fuer ihn die Antwort zur Wade.
     const [erste, ...danach] = mitSkala(
       feedback,
-      unpassend?.offen
-        ? { activityId: unpassend.id, rueckfrage: rpeRueckfrage(unpassend.offen) }
-        : group.activities.some((a) => a.rpe != null) || empfindenZu
-          ? null
-          : { activityId: primary.id },
+      // Er soll vom Rennen erzaehlen: eine Skala darunter galt sonst dem Einlaufen.
+      schluss.art === "rennen"
+        ? null
+        : unpassend?.offen
+          ? { activityId: unpassend.id, rueckfrage: rpeRueckfrage(unpassend.offen) }
+          : group.activities.some((a) => a.rpe != null) || empfindenZu
+            ? null
+            : { activityId: primary.id },
     );
     // Zuletzt die Quelle der Werte (lib/coachQuelle.ts): das Geraet dieser Einheit.
     const nachricht = mitQuelle(erste, coachQuelle({ einheiten: group.activities }));
@@ -1915,7 +1938,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     // bildNachEinheit, sendPhoto und sendeWhatsAppBild werfen nicht, und die
     // Einheit gilt weiterhin als kommentiert. WhatsApp bekommt es nur bei
     // offenem 24-Stunden-Fenster: sonst kam eben nur die Vorlage mit dem Anfang an.
-    if (zustellung.ok && zustellung.kanal === "messenger" && (wege.telegramChatId != null || wege.whatsappTo != null)) {
+    if (schluss.art !== "rennen" && zustellung.ok && zustellung.kanal === "messenger" && (wege.telegramChatId != null || wege.whatsappTo != null)) {
       try {
         // Die Spur FRISCH lesen, nicht aus `primary`. Die Zeile wurde geladen,
         // bevor der Detail-Abruf sie geschrieben hat — live um 203 ms verpasst

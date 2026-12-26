@@ -28,7 +28,7 @@ import { darfProaktiv, leseBudget } from "./budget";
 import { generatePlanFromKnowledge, type PhasePlanResult } from "./phasePlan";
 import { startePlanBatch } from "./planBatch";
 import { generateWeekPlan, standardplanMitAbstand, type PlanDay } from "./planner";
-import { uhrHinweis } from "./uhr/strukturPruefung";
+import { fremdeSchritte, uhrHinweis } from "./uhr/strukturPruefung";
 import { baueAufbau } from "./uhr/aufbau";
 import { uhrTestOhneZiel } from "./uhr/testZiel";
 import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
@@ -76,6 +76,9 @@ import { kontrollwertBefunde } from "./kontrollwert";
 import { katalogLuecke, kraftBefund, mxLuecke, qualitaetBefund, langerLaufBefund, sportBefunde, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
 import { arbeitszeitAuftrag } from "./arbeitszeit";
 import { pflichtterminAuftrag, pflichtterminBefunde } from "./pflichttermin";
+import { rennenZurZeile, aufwaermWort, mitDistanz, renntagAthlet, renntagZeiten, type RenntagRennen } from "./renntag";
+import { renntagAuftrag, type Renntage } from "./renntagPlan";
+import { nurDrumherum } from "./renntagAufzeichnung";
 import { familienAuftrag } from "./einheitenFamilien";
 import { MX_PLAN_B_AUFTRAG } from "./fahrtagPlanB";
 import { fahrtagTrotzAbsage, verfuegbarkeitAuftrag, verfuegbarkeitGeaendertAm } from "./verfuegbarkeit";
@@ -324,6 +327,8 @@ type VorschlagNorm = {
   tage: number;
   termine?: GemeinsamerTermin[];
   wettkampfTage?: Map<string, string>;
+  /** Die Rennen, deren Tag der Code auf eine Zeile bringt (lib/renntagPlan.ts). */
+  renntage?: Renntage;
   /** Wettkampftage (ohne Lager): dort kein Paar verlangt. */
   ohnePaar?: ReadonlySet<string>;
 };
@@ -382,6 +387,7 @@ function normalisiereVorschlag(
     level,
     termine: norm.termine,
     wettkampfTage: norm.wettkampfTage,
+    renntage: norm.renntage,
     fuelleBisTag: letzter ? Math.min(norm.tage, tageZwischen(norm.von, letzter) + 1) : norm.tage,
   });
   return workouts;
@@ -1061,7 +1067,9 @@ export async function getActivePlan(
     const sorted = [...relevant].sort(
       (a, b) => a.date.localeCompare(b.date) || slotReihenfolge(a.slot) - slotReihenfolge(b.slot),
     );
-    const plan: PlanDay[] = sorted.map((w) => ({
+    // Schritte, die nicht zur Zeile gehoeren, zaehlen als keine: die Karte holt dann neue.
+    const eigene = sorted.map((w) => (w.watchPlan && fremdeSchritte(w) ? { ...w, watchPlan: { ...w.watchPlan, steps: [] } } : w));
+    const plan: PlanDay[] = eigene.map((w) => ({
       date: w.date,
       day: w.day,
       title: w.title,
@@ -1090,7 +1098,7 @@ export async function getActivePlan(
       // eine gespeicherte Struktur traegt ihn, bis sie neu auf die Uhr geht.
       aufbau: w.watchEligible ? baueAufbau(w.watchPlan ? uhrTestOhneZiel(w.watchPlan, w.title).plan : null) : null,
       // Das Intervall-Profil der Tageskarte aus derselben Struktur (lib/intensitaetsProfil.ts).
-      profil: w.watchEligible ? intensitaetsProfil(w.watchPlan, w.sessionTyp) : null,
+      profil: w.watchEligible ? intensitaetsProfil(w.watchPlan, w.sessionTyp, w.durationMin) : null,
       pinned: w.pinned,
       // Die Rueckmeldung des Athleten ("abgesagt", "teilweise") gehoert an die
       // Zeile, damit das Band sie am selben Tag zeigen kann.
@@ -1725,7 +1733,9 @@ export function comparePlanToActual(
     // "Rad vormittags + Kraft abends" mit EINER Radfahrt weiterhin "teilweise"
     // fuer beide, obwohl die Sportart die Zuordnung laengst entschieden hat.
     const fp = familiePlan(p);
-    const amTag = (byDate.get(p.date) ?? []).filter((a) => passtZurEinheit(fp, familieAkt(a)));
+    const passend = (byDate.get(p.date) ?? []).filter((a) => passtZurEinheit(fp, familieAkt(a)));
+    // Am Renntag ist das Einlaufen noch nicht das Rennen (R-155).
+    const amTag = passend.every((a) => nurDrumherum(p, a)) ? [] : passend;
     const geplantAmTag = (geplantProTag.get(p.date) ?? [p]).filter((q) => q === p || passtZurEinheit(familiePlan(q), fp));
     const { eigene, zuordnungSicher } = ordneZu(geplantAmTag, amTag, p.slot);
     const done = eigene;
@@ -2017,6 +2027,8 @@ export type PlanSichtTag = PlanDay & {
    * der Zeile; DASS es zu zweit stattfindet, steht hier.
    */
   gemeinsam: GemeinsamerTermin[];
+  /** Nur an der Rennzeile, sobald die Startzeit am Rennen steht: Start und Beginn des Aufwaermens (`wort`: «Einlaufen»). */
+  rennzeiten?: { start: string; ab: string | null; wort: string };
   /** Gehoert dieser Tag zur Vorschau-Woche nach `genauBis` (lib/planFenster.ts)? */
   grob: boolean;
 };
@@ -2056,7 +2068,7 @@ export async function ladePlanSicht(
   userId: string,
   profile: PhaseProfileFields,
   /** Bereits geladene Wettkaempfe weiterreichen, statt erneut zu fragen. */
-  races?: { id: string; name: string; date: string; priority: string; kind?: string | null; cancelledAt?: Date | null }[],
+  races?: (RenntagRennen & { id: string; priority: string })[],
   preloaded?: Awaited<ReturnType<typeof getPlannedWorkouts>>,
   /** Bereits geladene gemeinsame Termine (Verabredungen, Clublaeufe) weiterreichen. */
   termine?: GemeinsamerTermin[],
@@ -2091,12 +2103,17 @@ export async function ladePlanSicht(
   // gerechnet, nicht je Horizont: sonst bekaeme ein Tag, der genau an der
   // Grenze zwischen "genau" und "grob" liegt, den Eintrag zweimal.
   const gesehen = new Set<string>();
+  const athlet = renntagAthlet(profile);
   const auflösen = (tage: PlanDay[], grob: boolean): PlanSichtTag[] =>
     tage.map((p) => {
       const erster = !gesehen.has(p.date);
       gesehen.add(p.date);
+      // Die Startzeit gehoert dem Rennen: an seiner Zeile gilt sie vor einer Uhrzeit aus dem Text («Einlaufen ab 10:50»).
+      const rennen = rennenZurZeile(p, wettkaempfe);
+      const zeiten = rennen ? renntagZeiten(mitDistanz(rennen, p.title), p.detail, athlet) : null;
       return {
         ...p,
+        ...(zeiten ? { startTime: zeiten.start, rennzeiten: { ...zeiten, wort: aufwaermWort(rennen!, athlet) } } : {}),
         herkunft: (p as PlanDay & { herkunft?: string }).herkunft ?? "coach",
         wettkaempfe: erster ? (amTag.get(p.date) ?? []) : [],
         gemeinsam: erster ? (gemeinsamAmTag.get(p.date) ?? []) : [],
@@ -2653,6 +2670,8 @@ async function neuplanungAusfuehren(
   // der Code nach dem Vorschlag, und die Regeln setzt er vor dem Schreiben selbst durch.
   wochenAuftrag += makroplanAuftrag(profile.trainingSkeleton?.makroplan, fenster.von, fenster.bis);
   wochenAuftrag += festeRegelnAuftrag(profile.trainingSkeleton?.festeRegeln, fenster.von, fenster.bis);
+  // Je Rennen eine Zeile, mit dem Aufwaermen am Anfang (R-155): auch das setzt der Code danach durch.
+  wochenAuftrag += renntagAuftrag({ rennen: races, athlet: renntagAthlet(profile) }, fenster.von, fenster.bis);
   // Was einem neuen Konto noch fehlt (lib/aufnahme.ts): Fitness erhalten, wenig Umfang, keine Spruenge.
   wochenAuftrag += aufnahmeAuftrag(profile, aufnahmeLage(profile, { einheiten: mergeDuplicateActivities(activities, profile.sourcePriority), races, heute: today }));
   // Und in der zweiten Woche je Zielsportart ein Test (lib/kalibrierung.ts).
@@ -2781,6 +2800,7 @@ async function neuplanungAusfuehren(
       tage: planTage,
       termine: gemeinsameTermine,
       wettkampfTage: wettkampfTageAus(races, fenster.von, fenster.bis),
+      renntage: { rennen: races, athlet: renntagAthlet(profile) },
       ohnePaar: wettkampfDaten(races),
     };
     // Gezaehlt wird, was der Code als Verstoss kennt: eine gebrochene Vereinbarung
@@ -2801,7 +2821,7 @@ async function neuplanungAusfuehren(
         title: w.title,
         detail: w.detail ?? "",
         sessionTyp: w.sessionTyp ?? null,
-        fest: w.sessionTyp === "fix" || gemeinsameTermine.some((t) => t.datum === w.date && istAktiv(t) && decktTerminAb(w, t)),
+        fest: w.sessionTyp === "fix" || w.sessionTyp === "wettkampf" || gemeinsameTermine.some((t) => t.datum === w.date && istAktiv(t) && decktTerminAb(w, t)),
       })),
       ...gepinnt.map((v) => ({ date: v.date, title: v.title, detail: v.detail ?? "", sessionTyp: v.sessionTyp, fest: true })),
     ];
@@ -3533,9 +3553,12 @@ async function schreibePlan(
   // Wettkampftage im Fenster — ein Tag mit Wettkampf wird NIE als Ruhetag
   // gefuellt. Am 29.08. lag genau so eine Zeile ueber einem C-Wettkampf.
   let wettkampfTage = new Map<string, string>();
+  let renntage: Renntage | undefined;
   try {
     const { getRaces } = await import("./repo");
-    wettkampfTage = wettkampfTageAus(await getRaces(userId), von, shiftIsoDate(von, tage - 1));
+    const rennen = await getRaces(userId);
+    wettkampfTage = wettkampfTageAus(rennen, von, shiftIsoDate(von, tage - 1));
+    renntage = { rennen, athlet: renntagAthlet(normProfil ?? {}) };
   } catch (err) {
     console.error(`Plan ${userId}: Wettkaempfe fuer die Normalisierung nicht ladbar:`, err);
   }
@@ -3563,7 +3586,9 @@ async function schreibePlan(
     // erzeugte das 19 Ruhetage bis Mitte September.
     fuelleBisTag,
     wettkampfTage,
+    renntage,
   });
+  if (normBericht.renntagGeordnet.length > 0) console.log(`Plan ${userId}: Renntag auf eine Zeile gebracht (${normBericht.renntagGeordnet.join(", ")}).`);
   if (
     normBericht.fixErgaenzt.length > 0 ||
     normBericht.skelettErgaenzt.length > 0 ||
@@ -3857,6 +3882,7 @@ export async function holePlanBatchErgebnis(userId: string): Promise<
           tage: fensterLaenge(fenster),
           termine: await ladeGemeinsameTermine(userId, fenster.von, fenster.bis).catch(() => [] as GemeinsamerTermin[]),
           wettkampfTage: wettkampfTageAus(races, fenster.von, fenster.bis),
+          renntage: { rennen: races, athlet: renntagAthlet(profil) },
           ohnePaar: wettkampfDaten(races),
         },
       ).filter((v) => !istWeicherVerstoss(v.art));

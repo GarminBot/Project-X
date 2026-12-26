@@ -50,6 +50,18 @@ test("der gemeldete Fall: anderer Titel, dieselbe Einheit — ERLEDIGT an der Pl
   assert.doesNotMatch(text, /noch keine Aufzeichnung/);
 });
 
+test("Renntag: das Einlaufen ist nicht das Rennen, ersetzt es aber auch nicht", () => {
+  const rennen = lauf({ title: "Gippingen Stauseelauf 7.53 km", sessionTyp: "wettkampf" });
+  const ein = akt({ title: "Einlaufen: Gippingen Stauseelauf", distanceKm: 2.4, durationMin: 14 });
+  const vorher = heuteUndMorgenGeplant([rennen], [], ZONE, [ein]);
+  assert.match(vorher, /→ noch keine Aufzeichnung davon, erst vom Aufwärmen: Einlaufen: Gippingen Stauseelauf 2\.4 km, 14 Min/);
+  assert.doesNotMatch(vorher, /ersetzt|keiner geplanten Einheit/, "sonst fragt er vor dem Start, ob das Rennen ausfaellt");
+  const nachher = heuteUndMorgenGeplant([rennen], [], ZONE, [ein, akt({ distanceKm: 7.58, durationMin: 30 })]);
+  assert.match(nachher, /→ ERLEDIGT \(aufgezeichnet: .*Morning Run 7\.58 km, 30 Min/);
+  assert.doesNotMatch(nachher, /keiner geplanten Einheit/);
+  assert.equal(standHeuteZeile({ datum: HEUTE, plan: [rennen], aktivitaeten: [ein] }), null, "gemacht ist noch nichts");
+});
+
 test("ohne Uhr, aber als erledigt gemeldet ('mark') — steht als ERLEDIGT da", () => {
   const text = heuteUndMorgenGeplant([lauf({ outcome: "erledigt", outcomeNote: "ohne Uhr gelaufen" })], [], ZONE, []);
   assert.match(text, /Lockerer Dauerlauf .*→ ERLEDIGT laut seiner Rueckmeldung \(ohne Uhr gelaufen\)/);

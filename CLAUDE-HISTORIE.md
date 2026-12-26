@@ -5853,3 +5853,25 @@ Fynn, nach dem Livegang von Phase 2: «Und nachher weiter mit der nächsten phas
 **Migration:** 0134 (`athlete_profiles.aufnahme`, jsonb, fügt nur hinzu). In Produktion seit dem 26.12.2026, 16:40 Uhr, vor dem Code: Ohne die Spalte scheitert jedes Laden eines Profils.
 
 **Live seit dem 26.12.2026** mit Fynns Ja («ja machen, ki modell wird nicht geändert oder?»), App und Website zusammen, das Ausweichmodell ausgeschaltet. Volle Suite auf diesem Stand: 9'876 von 9'876, Website 242 von 242. Vorher derselbe Code trocken gegen die Produktion, mit der echten Spalte: Planlauf von heute Abend und morgen Mittag, Morgennachricht vom Montag.
+
+## 26.12.2026 — Der Renntag: nur das Einlaufen auf die Uhr (Zweig `renntag`)
+
+Fynn: «für einen renntag soll es eigentlich zwei einheiten geben, oder nur eine "einlauf einheit". oder nicht?» Dazu der Wunsch, dem Coach je Rennen zu sagen, was auf die Uhr soll, und die Frage nach allen Sportarten. Zuerst Recherche und ein Vorschlag, dann: «Mach alles.» Die Regeln stehen in REGELN.md («Renntag») und im Trainingsdokument (7.4, R-155).
+
+- **Der Anlass:** Für Fynns Stauseelauf vom 31.12. lag ein falsches Training bereit: 12 Min Einlaufen, 35 Min «Locker», 2 Steigerungen. Der Generator füllt immer die ganze Dauer, und an einem Renntag ist ein Teil davon das Rennen.
+- **Aus der Recherche:** Ein Rennen als Distanzschritt endet vor dem Ziel, weil das GPS mehr misst als die Strecke. Zwei Trainings am selben Tag startet nicht jede Uhr. Garmins PacePro läuft laut Nutzern nicht neben einem Training. Andere Apps geben das Einlaufen nur als Text mit.
+- **Fast übersehen:** Die Rückmeldung nach dem Training hätte nach dem Einlaufen geschrieben und gefragt, wie hart es war, während das Rennen noch läuft. Sie wartet jetzt.
+- **Der Typ `wettkampf` statt `fix`:** An mehreren Stellen war nur `fix` geschützt. Das Rennen wäre im Chat einer anderen Einheit gewichen.
+- **An der Produktion geprüft, nur gelesen:** Die Zuordnung erkennt alle vier vergangenen Rennen, zu denen es eine Aufzeichnung gibt. Einen Tag mit Einlaufen und Rennen als zwei Aufzeichnungen gibt es dort noch nicht.
+- **Gelesen, nicht nur getestet:** Die Aufträge ans Modell für einen erfundenen Renntag zeigten zwei Fehler, die kein Test gemeldet hatte. Nach dem Rennen hiess es «heute steht noch ein Wettkampf an», und das Einlaufen stand zugleich als Teil des Rennens und als «keiner geplanten Einheit zugeordnet» da.
+- **Nebenbei behoben:** «15 Min einlaufen, 3 Steigerungen, dann 3×12 Min» wurde auf der Uhr zu einem einzigen Block namens «Steigerung», weil beide Zahlen gleich sind. Von 503 echten Plantexten seit September war einer betroffen, die anderen 502 ergeben dieselben Schritte wie vorher.
+- **Nach dem Zusammenführen mit Phase 3:** Die Zielpace auf der Uhr und die Renneinteilung im Gespräch lasen das Ziel zuerst verschieden. Jetzt gibt es eine Rechnung (lib/zielleiter.ts), und eine neue Zielzeit am Rennen zieht die Uhr mit. Dabei gefunden: «Ziel unter 1:45, Vorjahr 5:10/km» las sie als 5:10/km, also das Tempo vom Vorjahr.
+- **Die Frage nach der Startzeit** stand zuerst im Kontext («frag ihn einmal danach»), genau der Fehler aus der Lehre von Phase 3. Jetzt fragt der Planlauf, einmal je Rennen, mit festem Text.
+- **Gesprächsprobe mit dem echten Chat-Modell** (24 Gespräche einer erfundenen Athletin, zusammen rund 7 US-Cent, am Modell ändert sich nichts): Alle Wege führten zum richtigen Eintrag. Beim Lesen fielen aber Schwächen auf, die kein Test gemeldet hatte. Für das Einlaufen nannte der Coach mal 15, mal 20 Minuten, obwohl im Plan 12 stehen, denn im Kontext stand nur «ab 10:50». Auf «auch das Rennen» nahm er das Einlaufen von der Uhr. Zur Hyrox-Liste sagte er, das Rennen laufe daneben als eigene Aktivität.
+- **Sichtprüfung der Karten und alle Sätze nebeneinander:** Beim Marathon gibt es kein eigenes Einlaufen, die Frage nach der Startzeit und der Coach boten trotzdem eines an. Und stand im Plan doch eines, kam es nicht auf die Uhr.
+- **Beim letzten Durchlesen vor dem Livegang:** «Die ersten 10 Min ruhig anlaufen» galt als Einlaufen, am Renntag beginnt damit das Rennen. Und stand die Distanz nur im Titel der Planzeile, rechneten drei Stellen ohne sie.
+- **Tests:** volle Suite 10'006 von 10'006 grün, nach diesen beiden Korrekturen noch einmal alle betroffenen Dateien.
+- **Mein Fehler, nur lokal:** Ein neuer Test löschte in der gemeinsamen Entwicklungsdatenbank `aicoach` alle Chatnachrichten statt nur die seines Testkontos. 47 Nachrichten von 15 Testkonten waren weg und sind aus der Kopie einer anderen Sitzung identisch zurückgeholt. Die Produktion war nie betroffen. Seither fängt `tests/nurEigeneZeilen.test.mjs` so etwas.
+- **Noch nie auf einer echten Uhr gelaufen:** die Zielpace bis zum Stopp und «alles in einem».
+
+**Lehre:** Kommt an einem Tag eine zweite Aufzeichnung dazu, die zur ersten gehört, betrifft das jeden, der Aufzeichnungen einzeln betrachtet: Rückmeldung, Soll-Ist, Tagesstand, Energiebedarf und den Hinweis zum Essen. Diese Leser zuerst suchen, dann bauen.

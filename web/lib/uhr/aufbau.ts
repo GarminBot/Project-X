@@ -74,6 +74,8 @@ export type Aufbau = {
   kurz: string | null;
   /** Nur der Rahmen (WatchPlan.nurRahmen): was zu tun ist, steht im Text. Er bleibt daneben offen. */
   nurRahmen?: true;
+  /** Am Renntag: was vom Tag auf der Uhr ist (WatchPlan.renntag). */
+  renntag?: WatchPlan["renntag"];
   /** Uebungsbasiert (Kraft, HIIT, Cardio, Yoga, Pilates) — Zeilen mit Namen und Videos. Im Koppeltraining, sobald ein Teil es ist. */
   uebungen: boolean;
   bloecke: AufbauBlock[];
@@ -407,6 +409,22 @@ export function baueAufbau(plan: WatchPlan | null | undefined): Aufbau | null {
       continue;
     }
 
+    // ── Renntag (lib/renntag.ts): Schritte, die erst auf Tastendruck enden ──
+    if (step.offen) {
+      const bis = nr === plan.steps.length - 1 ? "bis zum Stopp" : "bis zur Lap-Taste";
+      if (step.uebung) {
+        // Die Teile eines HYROX-Rennens sind ein Block, nicht sechzehn.
+        const zeile = { name: step.uebung, vorgabe: (step.description ?? "").slice(step.uebung.length).replace(/^[:\s]+/, "") || "—", hinweis: null, schluessel: null, video: null, suche: null };
+        const vorher = letzter();
+        if (vorher?.titel === "Rennen") vorher.zeilen.push(zeile);
+        else roh.push({ titel: "Rennen", runden: null, vorgabe: "weiter mit der Lap-Taste", text: null, zeilen: [zeile], pause: null });
+        continue;
+      }
+      const warten = istPause(step);
+      roh.push({ titel: warten ? "Am Start" : "Rennen", runden: null, vorgabe: [bis, ziel(step, art)].filter(Boolean).join(" · "), text: warten ? blockText(step, "") : null, zeilen: [], pause: null });
+      continue;
+    }
+
     // ── Einzelschritt ──
     if (step.stepType === "warmup" || step.stepType === "cooldown") {
       roh.push({
@@ -465,5 +483,5 @@ export function baueAufbau(plan: WatchPlan | null | undefined): Aufbau | null {
     const teil = gekoppelt && teile.has(i) ? teilName(teile.get(i)!) : null;
     return { ...b, buchstabe: String.fromCharCode(65 + Math.min(i, 25)), ...(teil ? { teil } : {}) };
   });
-  return { kurz: plan.kurz?.trim() || null, ...(plan.nurRahmen ? { nurRahmen: true as const } : {}), uebungen: [...teile.values()].some((s) => NAMENSPFLICHT.has(s)), bloecke };
+  return { kurz: plan.kurz?.trim() || null, ...(plan.nurRahmen ? { nurRahmen: true as const } : {}), ...(plan.renntag ? { renntag: plan.renntag } : {}), uebungen: [...teile.values()].some((s) => NAMENSPFLICHT.has(s)), bloecke };
 }

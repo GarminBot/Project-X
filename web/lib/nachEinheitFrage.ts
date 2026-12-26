@@ -16,7 +16,7 @@ import { normalisiereBeschwerden, offeneBeschwerden } from "./beschwerden";
 import { sportFamilie, type SportFamilie } from "./sportFamilie";
 
 export type SchlussFrage = {
-  art: "beschwerde" | "empfinden" | "keine";
+  art: "beschwerde" | "empfinden" | "rennen" | "keine";
   /** Punkt (4) des Auftrags an das Modell. */
   auftrag: string;
 };
@@ -36,7 +36,17 @@ export function schlussFrage(p: {
   empfindenDa: boolean;
   /** Was jetzt keiner fragen soll (beschwerdeGesperrt und empfindenGesperrt, lib/engines/frageTor.ts). */
   gesperrt?: { beschwerde: (b: Beschwerde) => boolean; empfinden: boolean };
+  /** Am Renntag ist nur das Aufwaermen da, auch Stunden spaeter (R-155). */
+  rennenFehlt?: boolean;
 }): SchlussFrage {
+  if (p.rennenFehlt) {
+    return {
+      art: "rennen",
+      auftrag:
+        "(4) HIER GILT STATT (1) BIS (3): höchstens zwei Sätze und kein Wort zum Einlaufen. Sag, dass du vom Rennen noch keine Aufzeichnung siehst, " +
+        "und stell genau EINE Frage, sonst keine: wie es gelaufen ist. ",
+    };
+  }
   const liste = normalisiereBeschwerden(p.beschwerden);
   const familie = sportFamilie(p.einheit.type, p.einheit.title);
   const offen = offeneBeschwerden(liste).filter((x) => !p.gesperrt?.beschwerde(x));

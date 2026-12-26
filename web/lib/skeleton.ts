@@ -1164,7 +1164,7 @@ export function skelettAbgleich(
       // Ist-Typ des Tages: wir vergleichen die KLASSE, nicht den Titel.
       const ist = tagPlan.sessionTyp ?? null;
       if (ist == null) continue; // ohne Typ kein belastbarer Vergleich
-      if (ist === soll) continue;
+      if (ist === soll || ist === "wettkampf") continue;
       // Gating und Wettkampf duerfen abweichen — das ist Vorrang, kein Fehler.
       // Rein struktureller Fall: ein Ruhetag, wo eine Einheit stehen sollte,
       // oder umgekehrt.

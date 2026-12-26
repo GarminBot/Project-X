@@ -1014,6 +1014,12 @@ export type WatchSingleStep = {
   // ältere DB-Zeilen abdeckt.
   durationMinutes?: number;
   distanceMeters?: number;
+  /**
+   * Der Schritt endet erst auf Tastendruck (Lap, am Schluss Stopp): das Rennen mit Zielpace, die Stationen am
+   * HYROX (lib/renntag.ts). Eine Dauer oder Distanz daneben ist nur der Ersatz fuer Geraete, die das nicht
+   * koennen; bildeAb (lib/uhr/abbildung.ts) nimmt eines von beiden weg.
+   */
+  offen?: true;
   target?: WatchStepTarget;
   /**
    * Kraft: Wiederholungen je Satz. Garmin beendet den Schritt dann nach
@@ -1633,6 +1639,16 @@ export type WettkampfDaten = {
   };
   /** 16.5.5 / R-64: die vorab fixierten Entscheidungen. */
   taktik?: { punkte: { art: "pacing" | "satzplan" | "technik" | "transition" | "sonstiges"; text: string }[]; fixiertAm: string };
+  /** R-155: was der Athlet fuer den Renntag selbst abgemacht hat (lib/renntag.ts). Fehlt etwas, gilt der Normalfall. */
+  renntag?: {
+    /** Was auf die Uhr kommt. Ohne Angabe nur das Einlaufen. */
+    uhr?: "einlaufen" | "zielpace" | "ganz" | "nichts";
+    /** Zielpace in Sekunden je Kilometer, `vonSek` ist das schnellere Ende. */
+    zielPace?: { vonSek: number; bisSek: number };
+    /** "HH:MM". Am Rennen gab es sonst keine Uhrzeit: races.date ist nur ein Tag. */
+    startzeit?: string;
+    gesetztAm: string;
+  };
 };
 
 /**
@@ -1716,8 +1732,12 @@ export type WatchPlan = {
    * wenn der Text dafuer nicht reicht. Gezaehlt auf /admin/technik. Fehlt bei Strukturen von vor dem 25.12.2026.
    */
   quelle?: "code" | "modell";
-  /** Die Schritte sind nur der Rahmen (Motocross): was darin zu tun ist, steht im Text der Einheit. */
+  /** Die Schritte sind nur der Rahmen (Motocross, Renntag): was darin zu tun ist, steht im Text der Einheit. */
   nurRahmen?: true;
+  /** Der Plan ist fuer einen Renntag gebaut (lib/renntag.ts): nur Einlaufen, nur das Rennen, oder alles. */
+  renntag?: "einlaufen" | "zielpace" | "ganz";
+  /** Name auf der Uhr, wenn er nicht der Titel der Einheit ist: dort steht nur das Einlaufen, im Plan das Rennen. */
+  titel?: string;
 };
 
 export type ZoneCeilings = { z1Max?: number; z2Max?: number; z3Max?: number; z4Max?: number };

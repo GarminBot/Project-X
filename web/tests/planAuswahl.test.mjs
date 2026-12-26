@@ -54,9 +54,10 @@ test("unlesbare Sportart: das ganze Dokument, nie weniger", () => {
 test("Laeufer ohne Rennen: kein Motocross, kein Hyrox, keine Quellen, vom Gelaende nur die Grenzen je Einheit", () => {
   const k = kontext("Laufsport", "\n## Gelaende-Regeln (Abschnitt 19)\n- hoechstens 400 Hm\n");
   const d = doc(k);
-  for (const weg of ["### MX ", "### 16.4 ", "### 16.4.11 ", "### Hyrox", "#### 16.5.3 ", "### 16.3 ", "## 18. ", "### 5.12 ", "### 19.5 ", "### 6.5 "]) assert.equal(hat(d, weg), false, weg);
+  for (const weg of ["### MX ", "### 16.4 ", "### 16.4.11 ", "### Hyrox", "#### 16.5.3 ", "### 16.3 ", "## 18. ", "### 5.12 ", "### 19.5 ", "### 6.5 ", "### 7.4 "]) assert.equal(hat(d, weg), false, weg);
   for (const da of ["## 1. ", "### 1.3 ", "### 4.2 ", "### 5.1 ", "### 5.4.1 ", "### 6.2 ", "## 7. ", "### 8.5 ", "### 8.7 ", "## 11. ", "### 13.4 ", "### 15.1 ", "#### 16.5.2 ", "### 16.6 ", "### 19.2 ", "### 19.7 "]) assert.equal(hat(d, da), true, da);
   assert.equal(regel(d, "R-85"), false, "Rennserie im Motocross");
+  assert.equal(regel(d, "R-155"), false, "der Renntag steht als Auftrag da, wenn einer im Fenster liegt (lib/renntagPlan.ts)");
   assert.equal(regel(d, "R-61"), true, "die Streichreihenfolge gilt fuer jede Planung");
   assert.equal(regel(d, "R-66"), true);
   assert.ok(d.length < frameworkDocFuerPlanung().length * 0.7, `${d.length} von ${frameworkDocFuerPlanung().length}`);

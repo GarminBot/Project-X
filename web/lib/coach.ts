@@ -196,6 +196,7 @@ import { armPumpBlock, gripDecayTrend } from "./armPump";
 import { istKraftEinheit } from "./garminActivityDetail";
 import { geburtstagsZeile } from "./geburtstag";
 import { INTERNE_GRUNDLAGEN_REGEL } from "./internesWissen";
+import { RENNTAG_WOCHE, istRennen, mitDistanz, rennStart, rennenZurZeile, renntagAthlet, renntagZeile, uhrVerbunden } from "./renntag";
 // Zieht lib/plan.ts nach (comparePlanToActual), und plan.ts importiert dieses
 // Modul. Der Kreis ist harmlos, solange beide Seiten die Exporte der anderen
 // nur IN Funktionen benutzen — tests/tagesStand.test.mjs laedt beide
@@ -2630,6 +2631,19 @@ export function buildAthleteContext(params: {
   const gelaendeBlock = gelaendeFuerFuss(profile.sport, gelaendeLage) ? renderGelaende(gelaendeLage) : "";
   const distanzSpitze = renderDistanzSpitze(gelaendeLage);
 
+  // Der Renntag (R-155): in der Rennwoche mit allem, was auf die Uhr gehoert, sonst nur die Startzeit.
+  // Bei der Plan-Erstellung redet niemand mit ihm: dort steht der Auftrag fuer den Tag selbst (lib/renntag.ts).
+  const mitUhr = !verbundeneApps || uhrVerbunden(verbundeneApps);
+  const renntagText = (r: (typeof races)[number]): string => {
+    if (!istRennen(r)) return "";
+    if (compact && r.date >= today && r.date <= shiftIsoDate(today, RENNTAG_WOCHE)) {
+      const zeile = [...plan, ...(roughPlan ?? [])].find((p) => p.date === r.date && rennenZurZeile(p, races) === r);
+      return renntagZeile(mitDistanz(r, zeile?.title ?? ""), zeile?.detail, renntagAthlet(profile), mitUhr);
+    }
+    const start = rennStart(r);
+    return start ? ` · Start ${start}` : "";
+  };
+
   const raceList =
     races.length > 0
       ? races
@@ -2637,7 +2651,7 @@ export function buildAthleteContext(params: {
             // Ein Pflichttermin von Dritten (lib/pflichttermin.ts) ist kein Wettkampf: er heisst so, wie er ist.
             istPflichttermin(r)
               ? `- ${r.date}: PFLICHTTERMIN ${r.name} (von Dritten vorgegeben, nicht verschiebbar${r.note ? " - " + r.note : ""})${r.id ? ` [id ${r.id}]` : ""}`
-              : `- ${r.date}: ${r.name} (Prioritaet ${r.priority}${r.note ? " - " + r.note : ""})${streckeZeile(r)}${r.id ? ` [id ${r.id}]` : ""}`,
+              : `- ${r.date}: ${r.name} (Prioritaet ${r.priority}${r.note ? " - " + r.note : ""})${streckeZeile(r)}${r.id ? ` [id ${r.id}]` : ""}${renntagText(r)}`,
           )
           .join("\n") + (races.some(istPflichttermin) ? `\n${PFLICHTTERMIN_REGEL}` : "")
       : "Keine Wettkaempfe im Kalender. Erwaehnt der Athlet einen Termin, trag ihn mit manage_races ein - ohne Eintrag findet kein Tapering statt.";
@@ -2668,7 +2682,7 @@ export function buildAthleteContext(params: {
             const lager = r.kind === "trainingslager";
             const zeitraum = lager && r.endDate && r.endDate !== r.date ? ` bis ${r.endDate}` : "";
             const art = lager ? "Trainingslager" : `Prio ${r.priority}`;
-            return `- ${r.date}${zeitraum}: ${r.name} (${art})${streckeZeile(r)}${r.id ? ` [id ${r.id}]` : ""}`;
+            return `- ${r.date}${zeitraum}: ${r.name} (${art})${streckeZeile(r)}${r.id ? ` [id ${r.id}]` : ""}${renntagText(r)}`;
           })
           .join("\n") +
         (kuenftig.length > kompakt.length
@@ -3134,7 +3148,8 @@ export function buildAthleteContext(params: {
   // die Diagnose stammt. Beide Bloecke sind stabil (aendern sich nur durch
   // ein Werkzeug) und liegen deshalb im gecachten Teil.
   const rennBlock = (() => {
-    const mitDaten = races.filter((r) => r.wettkampfDaten && r.kind !== "trainingslager");
+    // Startzeit und Uhr-Wahl allein sind keine Diagnose: sonst verdraengte so ein Rennen das mit Resultat.
+    const mitDaten = races.filter((r) => (r.wettkampfDaten?.resultat || r.wettkampfDaten?.zeitbudget || r.wettkampfDaten?.taktik) && r.kind !== "trainingslager");
     if (mitDaten.length === 0) return "";
     const kuenftig = mitDaten.filter((r) => r.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
     const vergangen = mitDaten.filter((r) => r.date < today).sort((a, b) => b.date.localeCompare(a.date))[0];

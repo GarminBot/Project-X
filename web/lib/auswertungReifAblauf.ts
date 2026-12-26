@@ -4,8 +4,9 @@
  *   - es fehlt noch eine Quelle (R-132)
  *   - es steckt nichts zum Auswerten drin (R-153)
  *   - sie ist schon ausgewertet, ihre Zeile kam nur neu herein (R-153)
+ *   - es ist Renntag, und bisher ist nur das Einlaufen da (R-155, lib/renntagAufzeichnung.ts)
  *
- * Keiner der drei Faelle setzt eine Notiz an die Zeile: kommt zum Stummel spaeter
+ * Keiner der vier Faelle setzt eine Notiz an die Zeile: kommt zum Stummel spaeter
  * die volle Aufzeichnung, wuerde sie die Notiz sonst erben und bliebe ohne
  * Rueckmeldung.
  *
@@ -18,12 +19,15 @@
  * Strava-Einheiten sieht dieser Ablauf nicht: die Abfragen stehen in lib/repo.ts
  * hinter der Grenze (lib/stravaGrenze.ts).
  */
-import { groupLikelyDuplicateActivities } from "./analyticsShaping";
-import { auswertungReif, EINHEITEN_ANBIETER, erwarteteAnbieter, hatGehalt, type FruehereEinheit } from "./auswertungReif";
+import { groupLikelyDuplicateActivities, mergeDuplicateActivities } from "./analyticsShaping";
+import { auswertungReif, EINHEITEN_ANBIETER, erwarteteAnbieter, hatGehalt, istTraining, type FruehereEinheit } from "./auswertungReif";
 import { BELEG_ART, belegSchluessel, passendeBelege, startBeleg, type BelegEinheit } from "./einheitBeleg";
-import { getConnectionsOhneToken, getEinheitenFuerReife, hatFrischeOffeneEinheit, vermerkeVersand, versandBelege } from "./repo";
+import { istRennen, renntagAthlet } from "./renntag";
+import { renntagStand, wartetAufsRennen } from "./renntagAufzeichnung";
+import { getAthleteProfile, getConnectionsOhneToken, getEinheitenFuerReife, getPlannedWorkoutsByDate, getRaces, offeneEinheitenSeit, vermerkeVersand, versandBelege } from "./repo";
 import { sportFamilie } from "./sportFamilie";
 import { STARTWERTE } from "./startwerte";
+import { zeitzoneOderZurich, zonenTeile } from "./time";
 import { istDrinnen } from "./wetterPlausibel";
 
 /**
@@ -68,6 +72,7 @@ export async function zurueckgestellteEinheiten(
     const schluessel = a.coachNote != null ? startBeleg(userId, a) : null;
     if (schluessel) belege.delete(schluessel);
   }
+  const aufsRennen = await nurEingelaufen(userId, gruppen, new Set(pruefen.map((g) => g.activities[0].date)), jetzt);
 
   for (const g of pruefen) {
     const stelleZurueck = (grund: string) => {
@@ -82,6 +87,10 @@ export async function zurueckgestellteEinheiten(
       stelleZurueck("hat nichts zum Auswerten (zu kurz oder ohne Distanz und Puls)");
       continue;
     }
+    if (aufsRennen.has(g)) {
+      stelleZurueck("gehoert zum Aufwaermen und wartet auf das Rennen");
+      continue;
+    }
     if (!wartet) continue;
     const reife = auswertungReif({
       gruppe: g.activities.map((a) => ({ quelle: a.source, eingetroffen: a.createdAt, ergaenzt: a.garminDetailAt })),
@@ -93,6 +102,29 @@ export async function zurueckgestellteEinheiten(
     if (!reife.reif) stelleZurueck(`wartet noch auf ${reife.fehlt.join(", ")}`);
   }
   return zurueck;
+}
+
+type Gruppe = { activities: Awaited<ReturnType<typeof getEinheitenFuerReife>> };
+
+/**
+ * Am Renntag kommt zuerst das Einlaufen herein: seine Nachricht wartet auf das Rennen (R-155). Die Rennen werden nur
+ * geladen, wenn etwas offen ist, Profil und Planzeile nur, wenn an dem Tag eines ist.
+ */
+async function nurEingelaufen<G extends Gruppe>(userId: string, gruppen: readonly G[], tage: ReadonlySet<string>, jetzt: Date): Promise<Set<G>> {
+  const wartend = new Set<G>();
+  const rennen = tage.size > 0 ? (await getRaces(userId)).filter((r) => tage.has(r.date) && istRennen(r)) : [];
+  if (rennen.length === 0) return wartend;
+  const profil = await getAthleteProfile(userId);
+  const uhr = zonenTeile(jetzt, zeitzoneOderZurich(profil.timezone));
+  for (const datum of new Set(rennen.map((r) => r.date))) {
+    const amTag = gruppen.filter((g) => g.activities[0].date === datum && istTraining(g.activities));
+    const einheiten = amTag.map((g) => mergeDuplicateActivities(g.activities)[0]);
+    const stand = renntagStand({ datum, rennen, zeilen: await getPlannedWorkoutsByDate(userId, datum), athlet: renntagAthlet(profil), amTag: einheiten });
+    amTag.forEach((g, i) => {
+      if (stand && wartetAufsRennen(stand, einheiten[i], uhr)) wartend.add(g);
+    });
+  }
+  return wartend;
 }
 
 /** Haelt fest, dass es zu dieser Einheit eine Rueckmeldung gab. Wirft nie: der Beleg darf keine Nachricht kosten. */
@@ -111,7 +143,13 @@ export async function merkeAusgewertet(userId: string, gruppe: readonly BelegEin
  * Eng gefasst: nur die letzten Stunden und nur ohne Reservierung. Was an einem
  * fehlenden Kanal oder am Budget haengt, soll nicht zwei Tage lang jeden Takt
  * eine Pruefung ausloesen — das holt wie bisher der naechste Abruf nach.
+ *
+ * Nur am Renntag laenger: dort wartet das Einlaufen Stunden auf das Rennen (R-155).
  */
 export async function wartetEineEinheit(userId: string, jetzt = new Date()): Promise<boolean> {
-  return hatFrischeOffeneEinheit(userId, new Date(jetzt.getTime() - STARTWERTE.auswertung.nachlaufMin * 60_000));
+  const { nachlaufMin, nachlaufRenntagMin } = STARTWERTE.auswertung;
+  const vor = (min: number) => new Date(jetzt.getTime() - min * 60_000);
+  const offen = await offeneEinheitenSeit(userId, vor(nachlaufRenntagMin));
+  if (offen.some((a) => a.createdAt >= vor(nachlaufMin))) return true;
+  return offen.length > 0 && (await getRaces(userId)).some((r) => istRennen(r) && offen.some((a) => a.date === r.date));
 }
