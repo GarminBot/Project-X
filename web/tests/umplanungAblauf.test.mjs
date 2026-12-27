@@ -207,6 +207,18 @@ test("scheitert das Modell, bleibt der Plan, der Fehler steht da, und der naechs
   assert.equal(plan.reichtUmplanung({ needed: true, reason: "x", klein: true }, { needed: false, reason: "" }, p), false);
 });
 
+test("bricht die Umplanung mittendrin ab, uebernimmt sofort der Neuaufbau", { skip }, async () => {
+  const id = await konto();
+  const vorher = await zeilenVon(id);
+  antworten = [[null]]; // lesbar, aber keine Einheit
+  await plane(id);
+  assert.equal(anfragen[0].art, "umplanung");
+  assert.ok(anfragen.length > 1 && anfragen.slice(1).every((a) => a.art === "plan"), JSON.stringify(anfragen.map((a) => a.art)));
+  // Der Neuaufbau bekommt hier keine Antwort: der Plan bleibt, und der Fehler steht da.
+  assert.deepEqual(await zeilenVon(id), vorher);
+  assert.ok((await repo.getAthleteProfile(id)).planLastRegenerationError);
+});
+
 test("liegt der Ausfall in der letzten Woche, bleibt der Plan stehen, ohne dass das Modell gefragt wird", { skip }, async () => {
   mock.timers.setTime(ch("2027-01-18", "06:01").getTime());
   const id = await konto({

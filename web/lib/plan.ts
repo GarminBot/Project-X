@@ -2863,7 +2863,11 @@ async function neuplanungAusfuehren(
   // Modul braucht baueLage und wendePlanAn von hier.
   if (darfKlein && art === "neuaufbau") {
     const { kleineUmplanung } = await import("./umplanungAblauf");
-    const klein = await kleineUmplanung({ userId, eingaben, today, forcePush, source, budgetEndetUm });
+    // Bricht sie ab, uebernimmt der Neuaufbau gleich: sonst scheiterte derselbe Anlass bei jedem Planlauf wieder.
+    const klein = await kleineUmplanung({ userId, eingaben, today, forcePush, source, budgetEndetUm }).catch((err) => {
+      console.error(`Umplanung ${userId} abgebrochen, der Neuaufbau uebernimmt:`, err);
+      return null;
+    });
     if (klein) return klein;
   }
   // ── DAS FENSTER KOMMT AUS DEMSELBEN ZEITPUNKT WIE DER ANKER ──────────────

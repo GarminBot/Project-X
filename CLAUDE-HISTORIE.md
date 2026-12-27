@@ -5957,4 +5957,6 @@ An den elf echten Konten nur die Länge der Anfrage gerechnet, nichts ans Modell
 - Trocken gegen die Produktion, nur gelesen: Alter und neuer Code haben die Wochenplanung vom Sonntagabend und den Planlauf von 18:01 Uhr im selben Moment gerechnet. Bei jedem Konto war die Anfrage Zeichen für Zeichen dieselbe, geschrieben hätten beide dasselbe.
 - Der kleine Weg lief mit einer gestellten Beschwerde bei allen neun Konten durch, die an diesem Tag einen laufenden Zugang haben. Bei acht hätte er genau den einen genannten Tag geschrieben, bei einem nichts; was die Beschwerde sperrt, ersetzt wie bisher der Code. Der echte Planlauf hat den kleinen Weg ebenfalls genommen.
 
+**Nachgezogen am selben Nachmittag:** Meldete der kleine Weg einen Fehler, übernahm beim nächsten Mal der Neuaufbau. Brach er aber ab, zum Beispiel an einer lesbaren Antwort ohne Einheiten, blieb der Fehler ohne Vermerk, und jeder Planlauf hätte denselben Versuch wiederholt. Jetzt übernimmt der Neuaufbau noch im selben Lauf. Volle Suite danach 10'089 von 10'089 grün.
+
 **Offen:** die ersten echten Umplanungen lesen, und wie oft jemand eine zweite in derselben Woche bekommt.
