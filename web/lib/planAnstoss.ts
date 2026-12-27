@@ -50,6 +50,11 @@ export type AnstossLage = {
   sperreSeit: Date | null;
   /** plan_last_regenerated_at: der Stand, den der letzte ERFOLGREICHE Lauf gelesen hat. */
   anker: Date | null;
+  /**
+   * plan_umgeplant_am: der Stand der letzten Umplanung EINER Woche (lib/umplanungAblauf.ts). Sie erledigt nur
+   * einen Anstoss, der selbst klein ist — ein grosser wartet auf den Neuaufbau, sonst ginge er verloren.
+   */
+  umgeplantAm?: Date | null;
   /** settings_changed_at: die letzte planungsrelevante Aenderung der Einstellungen. */
   einstellungenAm: Date | null;
   /**
@@ -84,7 +89,7 @@ export type AnstossSchritt =
 export function naechsterAnstossSchritt(
   lage: AnstossLage,
   angestossenUm: number,
-  o: { jetzt: number; sperreGiltMs: number; laufNachAnstossSeit: number | null; ruheMs?: number; taktMs?: number },
+  o: { jetzt: number; sperreGiltMs: number; laufNachAnstossSeit: number | null; ruheMs?: number; taktMs?: number; klein?: boolean },
 ): AnstossSchritt {
   const ruheMs = o.ruheMs ?? ANSTOSS_RUHE_MS;
   const taktMs = o.taktMs ?? ANSTOSS_TAKT_MS;
@@ -92,6 +97,7 @@ export function naechsterAnstossSchritt(
   // Strikt danach: ein Lauf, der in derselben Millisekunde las, gilt nicht — lieber einmal
   // zu viel geplant als eine Aenderung verloren.
   if (anker != null && anker > angestossenUm) return { art: "erledigt" };
+  if (o.klein && lage.umgeplantAm && lage.umgeplantAm.getTime() > angestossenUm) return { art: "erledigt" };
   const sperre = lage.sperreSeit?.getTime() ?? null;
   const sperreAktiv = sperre != null && o.jetzt - sperre < o.sperreGiltMs;
   if (sperreAktiv) return { art: "warten", ms: taktMs, grund: "lauf", nachDemAnstoss: sperre! > angestossenUm, sperreSeit: sperre! };
@@ -115,16 +121,22 @@ export type OffenerAnstoss = {
   quellen: string[];
   forcePush: boolean;
   direktErzwingen: boolean;
+  /** Die Umplanung der Woche reicht (lib/plan.ts deferUmplanung): nur, solange ALLE zusammengefassten klein sind. */
+  klein: boolean;
   /** Der SPAETESTE Zeitpunkt der zusammengefassten Anstoesse: erst ein Lauf danach erledigt alle. */
   angestossenUm: number;
 };
 
 /** Einen weiteren Anstoss in einen offenen aufnehmen — Freigabe fuer die Uhr und Direktweg zaehlen, wenn einer sie verlangt. */
-export function nimmAnstossAuf(offen: OffenerAnstoss, neu: { quelle: string; forcePush: boolean; direktErzwingen: boolean; angestossenUm: number }): OffenerAnstoss {
+export function nimmAnstossAuf(
+  offen: OffenerAnstoss,
+  neu: { quelle: string; forcePush: boolean; direktErzwingen: boolean; klein: boolean; angestossenUm: number },
+): OffenerAnstoss {
   return {
     quellen: offen.quellen.includes(neu.quelle) ? offen.quellen : [...offen.quellen, neu.quelle],
     forcePush: offen.forcePush || neu.forcePush,
     direktErzwingen: offen.direktErzwingen || neu.direktErzwingen,
+    klein: offen.klein && neu.klein,
     angestossenUm: Math.max(offen.angestossenUm, neu.angestossenUm),
   };
 }

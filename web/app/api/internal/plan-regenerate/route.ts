@@ -93,6 +93,8 @@ async function planNeuErstellen(req: Request) {
      * Neuaufbau und eine kurze Ruhe auf /profil, statt am laufenden zu scheitern.
      */
     angestossenUm?: number;
+    /** Der Anlass betrifft eine Woche: die Umplanung reicht, wenn sie ihn findet (lib/umplanungAblauf.ts). */
+    klein?: boolean;
   };
   if (!body.userId) {
     return new Response("userId erforderlich", { status: 400 });
@@ -141,6 +143,7 @@ async function planNeuErstellen(req: Request) {
       direktErzwingen: body.direktErzwingen ?? false,
       angestossenUm: body.angestossenUm,
       budgetEndetUm,
+      klein: body.klein === true,
     });
     revalidatePath("/");
     revalidatePath("/plan");

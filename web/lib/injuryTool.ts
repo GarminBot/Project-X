@@ -41,7 +41,7 @@ export const INJURY_TOOL: Anthropic.Tool = {
   name: "manage_injury",
   description:
     "Schmerz, Verletzung, Beschwerde oder Warnzeichen (Atemnot, Brustschmerz, Herzstolpern, Schwindel) melden, nachfuehren und abschliessen — " +
-    "der Plan folgt NUR diesem Eintrag: gesperrte Einheiten werden sofort ersetzt und der Plan neu aufgebaut. " +
+    "der Plan folgt NUR diesem Eintrag: gesperrte Einheiten werden sofort ersetzt und der Plan angepasst. " +
     "Auch fuer 'Wade zwickt', 'Knie tut weh', 'Zerrung', 'kann nicht laufen', 'wieder schmerzfrei'.",
   input_schema: {
     type: "object",
@@ -154,7 +154,7 @@ export async function executeInjuryTool(userId: string, input: InjuryToolInput):
   const b = ergebnis.eintrag;
   const teile: string[] = [];
 
-  // Der Plan folgt sofort: erst die Zeilen im Code, dann der Neuaufbau im Hintergrund.
+  // Der Plan folgt sofort: erst die Zeilen im Code, dann die Planung im Hintergrund.
   let ersetzt: string[] = [];
   let fest: { date: string; title: string; grund: string }[] = [];
   let heuteGemacht: { date: string; title: string }[] = [];
@@ -165,8 +165,10 @@ export async function executeInjuryTool(userId: string, input: InjuryToolInput):
     heuteGemacht = lauf.heuteGemacht;
     try {
       // Dynamisch: lib/plan.ts erreicht ueber den Neuaufbau die Werkzeug-Kette.
-      const { deferPlanRegeneration } = await import("./plan");
-      deferPlanRegeneration(userId, `Beschwerde «${b.ort}»: ${ergebnis.abgeschlossen ? "abgeschlossen" : b.stufe}`);
+      const { deferPlanRegeneration, deferUmplanung } = await import("./plan");
+      // Neu oder strenger: die laufende Woche. Abgeschlossen: die Sportart kommt zurueck, das ist der ganze Plan.
+      if (ergebnis.abgeschlossen) deferPlanRegeneration(userId, `Beschwerde «${b.ort}»: abgeschlossen`);
+      else deferUmplanung(userId, `Beschwerde «${b.ort}»: ${b.stufe}`);
     } catch (err) {
       // Ausserhalb einer Anfrage (Skript, Test) gibt es keinen Anstoss — die
       // Planpflege holt ihn nach (planRefreshNeed, "Beschwerde geändert").
@@ -186,7 +188,7 @@ export async function executeInjuryTool(userId: string, input: InjuryToolInput):
     teile.push(`Abklärung bestätigt: «${b.ort}» (${b.id}) — ${b.abgeklaertText}. Die Intensität wartet nicht mehr auf eine Fachperson.`);
     if (danach.length > 0) teile.push(`Weiter gilt:\n${danach.join("\n")}`);
     teile.push(
-      "Hat die Fachperson etwas verboten oder empfohlen, geht das vor: halte es fest. Der Plan wird im Hintergrund neu aufgebaut und steht in ein paar Minuten unter «Plan» — nenn keine Einheiten, die es noch nicht gibt.",
+      "Hat die Fachperson etwas verboten oder empfohlen, geht das vor: halte es fest. Der Plan wird im Hintergrund angepasst und steht in ein paar Minuten unter «Plan» — nenn keine Einheiten, die es noch nicht gibt.",
     );
   } else if (ergebnis.abgeschlossen) {
     teile.push(`Beschwerde abgeschlossen: «${b.ort}» (${b.id})${b.endeGrund ? ` — ${b.endeGrund}` : ""}.`);
@@ -219,7 +221,7 @@ export async function executeInjuryTool(userId: string, input: InjuryToolInput):
         teile.push(
           beineNoch
             ? `Gehen ist für «${b.ort}» als schmerzfrei gemeldet. Wegen «${beineNoch.ort}» schmerzt das Gehen aber noch: harte Einheiten bleiben auch in den anderen Sportarten locker.`
-            : "Gehen ist jetzt als schmerzfrei gemeldet: in den anderen Sportarten ist Intensität wieder planbar, der Plan wird neu aufgebaut. " +
+            : "Gehen ist jetzt als schmerzfrei gemeldet: in den anderen Sportarten ist Intensität wieder planbar, der Plan wird angepasst. " +
                 "Die pausierte Sportart bleibt in der Pause, bis auch der Belastungstest schmerzfrei ist.",
         );
       }
@@ -240,8 +242,8 @@ export async function executeInjuryTool(userId: string, input: InjuryToolInput):
     if (ergebnis.sperreGeaendert) {
       teile.push(
         ersetzt.length > 0
-          ? `Im Plan sofort ersetzt (${ersetzt.length}): ${ersetzt.join("; ")}. Der Plan wird zusätzlich im Hintergrund neu aufgebaut — bis dahin gelten diese Ersatzeinheiten. Nenn ihm, was jetzt an den nächsten Tagen steht.`
-          : "Im Plan war nichts zu ersetzen. Er wird im Hintergrund neu aufgebaut.",
+          ? `Im Plan sofort ersetzt (${ersetzt.length}): ${ersetzt.join("; ")}. Der Plan wird zusätzlich im Hintergrund angepasst — bis dahin gelten diese Ersatzeinheiten. Nenn ihm, was jetzt an den nächsten Tagen steht.`
+          : "Im Plan war nichts zu ersetzen. Er wird im Hintergrund angepasst.",
       );
       // Der heutige Tag: was er schon gemacht hat, ist kein Auftrag mehr — und eine
       // Ersatzeinheit fuer heute ist keiner, wenn es heute beim Training passiert ist.

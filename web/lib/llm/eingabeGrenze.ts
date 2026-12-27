@@ -49,7 +49,8 @@ export const KUERZBARE_BLOECKE = ["Letzte Trainings", "Gesundheitsdaten"] as con
 export const MARKE_AELTER = "(Aeltere Tage sind hier weggelassen, weil der Kontext zu gross war. Sag nicht, davor sei nichts gewesen.)";
 export const MARKE_ERGEBNIS = "\n[… gekuerzt, das Ergebnis war zu lang. Frag gezielter nach, wenn dir etwas fehlt.]";
 
-const TAGESZEILE = /^- (?:Mo|Di|Mi|Do|Fr|Sa|So) (\d{4}-\d{2}-\d{2})/;
+/** Der Anfang einer Tageszeile in diesen Bloecken, mit dem Datum. Eingerueckte Zeilen danach gehoeren zum Tag. */
+export const TAGESZEILE = /^- (?:Mo|Di|Mi|Do|Fr|Sa|So) (\d{4}-\d{2}-\d{2})/;
 
 /** Nimmt aus einem Block die aeltesten Tage, bis `zuViel` Zeichen weg sind. Folgezeilen gehen mit ihrem Tag. */
 function ohneAlteTage(text: string, block: string, zuViel: number): string {

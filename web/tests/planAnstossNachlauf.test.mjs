@@ -53,10 +53,30 @@ test("solange auf /profil geklickt wird, wartet er auf Ruhe", () => {
 });
 
 test("Anstoesse im selben Prozess fahren mit: Freigabe und Direktweg zaehlen, der spaeteste Zeitpunkt gilt", () => {
-  const a = { quellen: ["Sportarten geändert: Radsport neu"], forcePush: false, direktErzwingen: false, angestossenUm: T };
-  const b = nimmAnstossAuf(a, { quelle: "vom Coach im Gespräch angepasst", forcePush: true, direktErzwingen: false, angestossenUm: T + 400 });
-  assert.deepEqual(b, { quellen: ["Sportarten geändert: Radsport neu", "vom Coach im Gespräch angepasst"], forcePush: true, direktErzwingen: false, angestossenUm: T + 400 });
-  assert.equal(nimmAnstossAuf(b, { quelle: "vom Coach im Gespräch angepasst", forcePush: false, direktErzwingen: true, angestossenUm: T + 100 }).angestossenUm, T + 400);
+  const a = { quellen: ["Sportarten geändert: Radsport neu"], forcePush: false, direktErzwingen: false, klein: false, angestossenUm: T };
+  const b = nimmAnstossAuf(a, { quelle: "vom Coach im Gespräch angepasst", forcePush: true, direktErzwingen: false, klein: false, angestossenUm: T + 400 });
+  assert.deepEqual(b, { quellen: ["Sportarten geändert: Radsport neu", "vom Coach im Gespräch angepasst"], forcePush: true, direktErzwingen: false, klein: false, angestossenUm: T + 400 });
+  assert.equal(nimmAnstossAuf(b, { quelle: "vom Coach im Gespräch angepasst", forcePush: false, direktErzwingen: true, klein: false, angestossenUm: T + 100 }).angestossenUm, T + 400);
+});
+
+// ── DIE UMPLANUNG EINER WOCHE (lib/umplanungAblauf.ts) ──────────────────────
+
+test("eine umgeplante Woche erledigt nur einen kleinen Anstoss — ein grosser wartet auf den Neuaufbau", () => {
+  const woche = { ...lage({ anker: T - 60_000 }), umgeplantAm: new Date(T + 1_000) };
+  assert.equal(naechsterAnstossSchritt(woche, T, { ...o(T + 60_000), klein: true }).art, "erledigt");
+  // Neue Einstellungen, ein neues Rennen: das kennt die Woche nicht. Sonst waere der Wunsch still weg.
+  assert.equal(naechsterAnstossSchritt(woche, T, o(T + 60_000)).art, "planen");
+  // Ein Stand von davor erledigt nichts, ein Neuaufbau danach erledigt beides.
+  assert.equal(naechsterAnstossSchritt({ ...woche, umgeplantAm: new Date(T) }, T, { ...o(T + 60_000), klein: true }).art, "planen");
+  assert.equal(naechsterAnstossSchritt(lage({ anker: T + 1_000 }), T, { ...o(T + 60_000), klein: true }).art, "erledigt");
+});
+
+test("klein bleibt ein Anstoss nur, solange alle klein sind, die mitfahren", () => {
+  const klein = { quellen: ["Fahrtag abgesagt"], forcePush: false, direktErzwingen: false, klein: true, angestossenUm: T };
+  const dazu = (kleinDazu) => nimmAnstossAuf(klein, { quelle: "x", forcePush: false, direktErzwingen: false, klein: kleinDazu, angestossenUm: T + 1 }).klein;
+  assert.equal(dazu(true), true);
+  assert.equal(dazu(false), false);
+  assert.equal(nimmAnstossAuf({ ...klein, klein: false }, { quelle: "x", forcePush: false, direktErzwingen: false, klein: true, angestossenUm: T + 1 }).klein, false);
 });
 
 /**

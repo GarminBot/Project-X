@@ -4,10 +4,8 @@
 // ausserhalb der Produktion schreibt lib/llm/eingabeGrenze.ts eine Zeile. Die harte Grenze (kein
 // Aufruf ueber `eingabeMax`) steht dort.
 //
-// Die Umplanung (30'000) hat heute KEINEN eigenen Modellaufruf: der Tageslauf, an dem sie gemessen
-// wurde, ist seit dem 12.11.2026 durch die Wochenplanung ersetzt, und der Neuaufbau nach einem
-// Ereignis traegt dasselbe Etikett wie der Wochenplan. Ihr Budget steht hier, damit es gilt, sobald
-// es wieder einen eigenen Aufruf gibt.
+// Die Umplanung (30'000) ist der kleine Aufruf fuer EINE Woche (lib/umplanung.ts). Betrifft ein
+// Ereignis mehr als eine Woche, plant der Neuaufbau, und der traegt das Etikett des Wochenplans.
 //
 // Rein: nur Startwerte.
 
@@ -18,7 +16,7 @@ export type AufrufArt = keyof typeof STARTWERTE.kosten.budget;
 export const AUFRUF_ARTEN: readonly { art: AufrufArt; name: string; etiketten: readonly string[] }[] = [
   { art: "chat", name: "Chat", etiketten: ["chat"] },
   { art: "wochenplan", name: "Wochenplan", etiketten: ["plan"] },
-  { art: "umplanung", name: "Umplanung", etiketten: [] },
+  { art: "umplanung", name: "Umplanung", etiketten: ["umplanung"] },
   { art: "morgen", name: "Morgenbericht", etiketten: ["briefing"] },
   { art: "nachTraining", name: "Nachricht nach dem Training", etiketten: ["post-workout"] },
   { art: "uhrSchritte", name: "Uhr-Schritte", etiketten: ["uhr-schritte"] },

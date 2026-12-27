@@ -18,6 +18,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
+import { pausenDurchgangExklusiv } from "./aboDurchgangSperre.mjs";
 
 process.env.APP_URL = "https://sniixx.com";
 process.env.SESSION_SECRET ??= "test-sitzung-abo-kuendigung";
@@ -495,7 +496,9 @@ test("echte Wege gegen die lokale Datenbank", { skip: LOKAL ? false : "nur gegen
     assert.equal(stripeAufrufe.length, 0);
   });
 
-  await t.test("Die Erinnerung (echter Durchgang): ein gekuendigtes Konto liest das Ende — im Messenger und per Mail", async () => {
+  await t.test("Die Erinnerung (echter Durchgang): ein gekuendigtes Konto liest das Ende — im Messenger und per Mail", async (u) => {
+    // Derselbe Durchgang laeuft in tests/aboPause.test.mjs, und er nimmt alle Konten.
+    u.after(await pausenDurchgangExklusiv());
     const chat = 7_600_000_000 + Math.floor(Math.random() * 99_999_999);
     const mitMessenger = await konto({ pause: { ab: -40, bis: 3 }, gekuendigt: true, telegramChat: chat });
     const ohneMessenger = await konto({ pause: { ab: -40, bis: 3 }, gekuendigt: true });

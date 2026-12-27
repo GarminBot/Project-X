@@ -95,6 +95,19 @@ export function fensterTage(f: PlanFenster): string[] {
 }
 
 /**
+ * Wann zuletzt geplant wurde: der ganze Plan (planLastRegeneratedAt) oder nur eine Woche
+ * (planUmgeplantAm, lib/umplanungAblauf.ts), was spaeter war.
+ *
+ * Fuer die Anlaesse, die eine Umplanung bearbeitet, und fuer «zuletzt aktualisiert». Alles andere haengt
+ * am Neuaufbau allein: bis wohin genau geplant ist, der Makro-Ausblick, ob ein neues Rennen im Plan steht.
+ */
+export function zuletztGeplantAm(p: { planLastRegeneratedAt?: Date | null; planUmgeplantAm?: Date | null }): Date | null {
+  const ganz = p.planLastRegeneratedAt ?? null;
+  const woche = p.planUmgeplantAm ?? null;
+  return ganz && woche ? (woche.getTime() > ganz.getTime() ? woche : ganz) : (ganz ?? woche);
+}
+
+/**
  * Bis wohin der Plan GENAU ist — fuer Anzeige, Coach und Uhr.
  *
  * Der Sonntag der laufenden Woche. Am Sonntag der naechste, sobald dessen Woche

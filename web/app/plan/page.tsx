@@ -45,6 +45,7 @@ import {
   PLAN_RUECKBLICK_TAGE,
 } from "@/lib/plan";
 import { BATCH_GEDULD_MS, laufenderBatch } from "@/lib/planBatch";
+import { zuletztGeplantAm } from "@/lib/planFenster";
 import { dispatchProactiveCheck } from "@/lib/proactive";
 import { getActivities, getAthleteProfile, getConnections, getPastPlannedWorkouts, getRaces, getRennserien } from "@/lib/repo";
 import { BIKE_PAUSE_MIN_TAGE, rennserieLage, renntageDerSerie, wirksameRennserien } from "@/lib/rennserie";
@@ -494,7 +495,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         art: "warnung" as const,
         text: `Eine Neuplanung wurde ${formatRelativeTime(profile.planLastAttemptAt)} angestossen und ist nicht zurückgekommen. Gezielte Änderungen macht der Coach im Chat direkt.`,
       };
-    if (profile.planLastRegeneratedAt) return { art: "ok" as const, text: `Zuletzt vom Coach aktualisiert ${formatRelativeTime(profile.planLastRegeneratedAt)}.` };
+    const zuletzt = zuletztGeplantAm(profile);
+    if (zuletzt) return { art: "ok" as const, text: `Zuletzt vom Coach aktualisiert ${formatRelativeTime(zuletzt)}.` };
     return { art: "ok" as const, text: "Noch nie vom Coach neu erstellt — es gilt der Standardplan." };
   })();
 

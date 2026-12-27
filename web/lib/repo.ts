@@ -233,6 +233,8 @@ export type AthleteProfile = {
   indexFingerCm: number | null;
   planLastRegeneratedAt: Date | null;
   planLastAttemptAt: Date | null;
+  /** Die letzte Umplanung einer Woche (lib/umplanungAblauf.ts); der Neuaufbau steht in planLastRegeneratedAt. */
+  planUmgeplantAm: Date | null;
   /** Wann zuletzt Sportart, Level, Zweitsportarten, Wochenbudget oder Ziel
    *  geaendert wurden — Ausloeser fuer einen vollstaendigen Neuaufbau
    *  (siehe planRefreshNeed). */
@@ -373,6 +375,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     indexFingerCm: profile.indexFingerCm ?? null,
     planLastRegeneratedAt: profile.planLastRegeneratedAt,
     planLastAttemptAt: profile.planLastAttemptAt ?? null,
+    planUmgeplantAm: profile.planUmgeplantAm ?? null,
     settingsChangedAt: profile.settingsChangedAt ?? null,
     planLastRegenerationError: profile.planLastRegenerationError,
     planPhaseLabel: profile.planPhaseLabel,
@@ -485,6 +488,7 @@ export async function updateAthleteProfile(
     indexFingerCm: number | null;
     planLastRegeneratedAt: Date;
     planLastAttemptAt: Date;
+    planUmgeplantAm: Date;
     planLastRegenerationError: string | null;
     planPhaseLabel: string | null;
     planPhaseFocus: string | null;
@@ -4682,8 +4686,14 @@ function planTexteIntern<T extends { title: string; detail: string; note?: strin
   };
 }
 
-export async function replacePlannedWorkouts(userId: string, workouts: NeueZeile[], fromDate: string): Promise<void> {
-  await imPlanProtokoll(userId, OHNE_VORGANG("Plan neu berechnet"), () => ersetzeZeilen(userId, workouts, fromDate));
+export async function replacePlannedWorkouts(
+  userId: string,
+  workouts: NeueZeile[],
+  fromDate: string,
+  /** Nur diese Tage ersetzen (die kleine Umplanung, lib/umplanung.ts). Ohne Angabe alles ab `fromDate`. */
+  nurTage?: readonly string[],
+): Promise<void> {
+  await imPlanProtokoll(userId, OHNE_VORGANG("Plan neu berechnet"), () => ersetzeZeilen(userId, workouts, fromDate, nurTage));
 }
 
 type NeueZeile = {
@@ -4708,7 +4718,7 @@ type NeueZeile = {
     startTime?: string | null;
 };
 
-async function ersetzeZeilen(userId: string, neueZeilen: NeueZeile[], fromDate: string) {
+async function ersetzeZeilen(userId: string, neueZeilen: NeueZeile[], fromDate: string, nurTage?: readonly string[]) {
   const workouts = await nachSeinenVorgaben(userId, neueZeilen);
   // ── VEREINBARTE TAGE UEBERLEBEN ──────────────────────────────────────────
   //
@@ -4738,6 +4748,7 @@ async function ersetzeZeilen(userId: string, neueZeilen: NeueZeile[], fromDate: 
           eq(plannedWorkouts.userId, userId),
           gte(plannedWorkouts.date, fromDate),
           eq(plannedWorkouts.pinned, false),
+          nurTage ? inArray(plannedWorkouts.date, [...nurTage]) : undefined,
         ),
       );
     // ── GESCHUETZT IST DER SLOT, NICHT DER GANZE TAG ─────────────────────────
@@ -9511,17 +9522,18 @@ export const PLAN_SPERRE_GILT_MS = CLAIM_TIMEOUT_MS;
 
 /**
  * Was ein wartender Anstoss je Blick braucht (lib/planAnstoss.ts naechsterAnstossSchritt): die
- * Sperre des laufenden Neuaufbaus, den Anker des letzten erfolgreichen, die letzte
- * planungsrelevante Aenderung der Einstellungen und wann der letzte Neuaufbau scheiterte.
- * null, wenn es kein Profil gibt.
+ * Sperre des laufenden Neuaufbaus, den Anker des letzten erfolgreichen, den der letzten
+ * Umplanung einer Woche, die letzte planungsrelevante Aenderung der Einstellungen und wann der
+ * letzte Neuaufbau scheiterte. null, wenn es kein Profil gibt.
  */
 export async function ladeAnstossLage(
   userId: string,
-): Promise<{ sperreSeit: Date | null; anker: Date | null; einstellungenAm: Date | null; fehlerAm: Date | null } | null> {
+): Promise<{ sperreSeit: Date | null; anker: Date | null; umgeplantAm: Date | null; einstellungenAm: Date | null; fehlerAm: Date | null } | null> {
   const [z] = await db
     .select({
       sperreSeit: athleteProfiles.planRegenClaimedAt,
       anker: athleteProfiles.planLastRegeneratedAt,
+      umgeplantAm: athleteProfiles.planUmgeplantAm,
       einstellungenAm: athleteProfiles.settingsChangedAt,
       versuchAm: athleteProfiles.planLastAttemptAt,
       fehler: athleteProfiles.planLastRegenerationError,
@@ -9533,6 +9545,7 @@ export async function ladeAnstossLage(
   return {
     sperreSeit: z.sperreSeit ?? null,
     anker: z.anker ?? null,
+    umgeplantAm: z.umgeplantAm ?? null,
     einstellungenAm: z.einstellungenAm ?? null,
     // recordRegenerationOutcome schreibt bei einem Fehler den Versuch mit; vermerkePlanAnstoss loescht den Fehler.
     fehlerAm: z.fehler ? (z.versuchAm ?? null) : null,

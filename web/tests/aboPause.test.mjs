@@ -16,6 +16,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
+import { pausenDurchgangExklusiv } from "./aboDurchgangSperre.mjs";
 
 process.env.APP_URL = "https://sniixx.com";
 process.env.SESSION_SECRET ??= "test-sitzung-abo-pause";
@@ -780,7 +781,9 @@ test("echte Wege gegen die lokale Datenbank", { skip: LOKAL ? false : "nur gegen
     assert.equal(zeile.sentAt, null);
   });
 
-  await t.test("Erinnerung: einmal, drei Tage vor dem Ende, mit Datum und Betrag", async () => {
+  await t.test("Erinnerung: einmal, drei Tage vor dem Ende, mit Datum und Betrag", async (u) => {
+    // Derselbe Durchgang laeuft in tests/aboKuendigung.test.mjs, und er nimmt alle Konten.
+    u.after(await pausenDurchgangExklusiv());
     const chat = 8_800_000_000 + Math.floor(Math.random() * 99_999_999);
     const k = await konto({ pause: { ab: -40, bis: 3 }, telegramChat: chat });
     PZ.probezeitCacheLeeren();

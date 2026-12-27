@@ -20,6 +20,7 @@ import { erzeugeEinladung, gibEinladungZurueck, loeseEinladungEin, merkeEinloese
 import { ladePlanSicht, PLAN_TAGE, type PlanSichtTag } from "./plan";
 import { loadOverloadVerdict } from "./overload";
 import { skelettFuerTag } from "./skeleton";
+import { zuletztGeplantAm } from "./planFenster";
 import { shiftIsoDate, todayIsoIn, weekdayShortZurich, zurichDayKey } from "./time";
 import { vorname } from "./vorname";
 import {
@@ -458,13 +459,13 @@ const NEUAUFBAU_HOECHSTENS_MS = 10 * 60_000;
 
 export function planStand(
   c: Pick<TerminMitCheck, "check" | "eigeneEinheit"> & { termin: Pick<GemeinsamerTermin, "geaendertAm" | "datum"> },
-  profil: { planLastAttemptAt?: Date | null; planLastRegeneratedAt?: Date | null; planLastRegenerationError?: string | null },
+  profil: { planLastAttemptAt?: Date | null; planLastRegeneratedAt?: Date | null; planUmgeplantAm?: Date | null; planLastRegenerationError?: string | null },
   jetzt: Date,
 ): PlanStand {
   if (!c.check) return "hinter-plan";
   const geaendertAm = c.termin.geaendertAm ?? null;
   const geaendert = geaendertAm?.getTime() ?? 0;
-  const erfolg = profil.planLastRegeneratedAt?.getTime() ?? 0;
+  const erfolg = zuletztGeplantAm(profil)?.getTime() ?? 0;
   const versuch = profil.planLastAttemptAt?.getTime() ?? 0;
   // Verlangt die letzte Aenderung noch einen Neuaufbau? Nur wenn sie juenger ist
   // als der Plan UND der Tag damals schon im Planfenster lag — dieselbe Regel

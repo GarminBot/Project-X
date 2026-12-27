@@ -25,7 +25,7 @@ import { blockZyklusWoche, derivedMesocycleWeek, istBlockwoche, zyklusLage } fro
 import { pushEligibleWorkoutsToWatch, removeStaleWatchEntries, zuRaeumendeUhrZeilen } from "./garminWorkouts";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { darfProaktiv, leseBudget } from "./budget";
-import { generatePlanFromKnowledge, type PhasePlanResult } from "./phasePlan";
+import { generatePlanFromKnowledge, type ExtractedWorkout } from "./phasePlan";
 import { startePlanBatch } from "./planBatch";
 import { generateWeekPlan, standardplanMitAbstand, type PlanDay } from "./planner";
 import { fremdeSchritte, uhrHinweis } from "./uhr/strukturPruefung";
@@ -134,9 +134,11 @@ import {
   planFenster,
   VORSCHAU_TAGE,
   wochenplanungFaellig,
+  zuletztGeplantAm,
   type PlanArt,
   type PlanFenster,
 } from "./planFenster";
+import { stehendeZeilen } from "./umplanung";
 import { ladeEigenePrognoseKontext } from "./eigenePrognoseLaden";
 import { ladeReizDaten } from "./reizDatenLaden";
 import { LAST_ZEILEN } from "./trainingLoad";
@@ -427,6 +429,8 @@ export function wochenLueckenImVorschlag(
   level: Level,
   norm: VorschlagNorm,
   kontext: PruefKontext,
+  /** Ohne die Untergrenze nach Wochenstunden: die kleine Umplanung darf eine harte Einheit verfallen lassen (lib/umplanung.ts). */
+  o: { ohneKatalog?: boolean } = {},
 ): string[] {
   const workouts = normalisiereVorschlag(vorschlag, vereinbart, skelett, level, norm);
   const heute = kontext.wochen?.heute ?? norm.von;
@@ -445,7 +449,7 @@ export function wochenLueckenImVorschlag(
       kraftBefund(b, { erhalt: kontext.kraftphase === "erhalt" })?.text,
       // In einer Woche der Blockphase von Rad/MTB gilt das Zyklus-Budget, nicht der Katalog (lib/grundmodell.ts).
       qualitaetBefund(b)?.text ??
-        (katalogAm(kontext.sport, b.montag, kontext.blockOption) && !kontext.fundament ? katalogLuecke(b) : null) ??
+        (!o.ohneKatalog && katalogAm(kontext.sport, b.montag, kontext.blockOption) && !kontext.fundament ? katalogLuecke(b) : null) ??
         // MX ausserhalb einer Rennserie: was die Fahrtage der Woche verlangen.
         mxLuecke(b)?.text ??
         null,
@@ -620,7 +624,7 @@ const ZWEITVERSUCH_MIN_MS = 240_000;
  * Ersetzen. Ohne Reserve lief der zweite Aufruf bis 9 s vor dem Ende der
  * Function — und ein harter Abbruch dort verliert den bezahlten ersten Plan.
  */
-const SCHREIBRESERVE_MS = 90_000;
+export const SCHREIBRESERVE_MS = 90_000;
 
 function shiftDateStr(iso: string, days: number): string {
   const d = new Date(iso + "T00:00:00Z");
@@ -1193,8 +1197,22 @@ export async function getActivePlan(
 // still aus und fiel unbemerkt auf den Formelplan zurueck. Genau das war
 // gemeint mit "der Plan soll nicht in Stein gemeisselt sein" - er muss sich
 // von selbst weiterentwickeln. Diese Funktion entscheidet, wann.
-/** `reason` fuers Log, `athlet` derselbe Grund in einem Satz fuer ihn (lib/planAusloeser.ts). */
-export type PlanRefreshNeed = { needed: boolean; reason: string; athlet?: string };
+/**
+ * `reason` fuers Log, `athlet` derselbe Grund in einem Satz fuer ihn (lib/planAusloeser.ts).
+ * `klein`: der Anlass betrifft eine Woche, nicht den ganzen Plan (reichtUmplanung).
+ */
+export type PlanRefreshNeed = { needed: boolean; reason: string; athlet?: string; klein?: true };
+
+/**
+ * Reicht fuer diesen Anlass die Umplanung der Woche (lib/umplanung.ts)?
+ *
+ * `sonst` ist dieselbe Pruefung ohne die Anlaesse der Woche: steht auch dort etwas an, gehoert beides in
+ * EINEN Neuaufbau. Nach einem gescheiterten Versuch ebenso, denn er kann ein Neuaufbau gewesen sein, und
+ * ein Erfolg loescht den Fehler.
+ */
+export function reichtUmplanung(need: PlanRefreshNeed, sonst: PlanRefreshNeed, profile: Pick<AthleteProfile, "planLastRegenerationError">): boolean {
+  return need.needed && need.klein === true && !sonst.needed && !profile.planLastRegenerationError;
+}
 
 /**
  * Ab wann ein Plan turnusmaessig komplett neu gebaut wird.
@@ -1239,11 +1257,12 @@ export const PLAN_RETRY_STUNDEN = 6;
  * Komponente unrein ist (der Linter meldet es zu Recht).
  */
 export function planVersuchLage(
-  profile: Pick<AthleteProfile, "planLastAttemptAt" | "planLastRegeneratedAt">,
+  profile: Pick<AthleteProfile, "planLastAttemptAt" | "planLastRegeneratedAt"> & { planUmgeplantAm?: Date | null },
   geduldMs: number,
 ): { laeuftSeitMinuten: number | null; ohneErgebnis: boolean } {
   const versuch = profile.planLastAttemptAt;
-  const offen = versuch && (!profile.planLastRegeneratedAt || versuch > profile.planLastRegeneratedAt);
+  const zuletzt = zuletztGeplantAm(profile);
+  const offen = versuch && (!zuletzt || versuch > zuletzt);
   if (!offen) return { laeuftSeitMinuten: null, ohneErgebnis: false };
   const minuten = Math.max(0, Math.floor((Date.now() - versuch!.getTime()) / 60_000));
   return minuten < geduldMs / 60_000
@@ -1258,6 +1277,8 @@ export function planRefreshNeed(
   profile: Pick<AthleteProfile, "coachIntroCompleted" | "planLastRegeneratedAt" | "planLastAttemptAt" | "trainingSkeleton" | "settingsChangedAt"> & {
     /** Die Verfuegbarkeit je Fahrtag (lib/verfuegbarkeit.ts): ein abgesagter Fahrtag ist ein Ausloeser. */
     verfuegbarkeit?: unknown;
+    /** Die letzte Umplanung einer Woche (lib/umplanungAblauf.ts). */
+    planUmgeplantAm?: Date | null;
   } & AufnahmeProfil,
   customCoverageUntil: string | null,
   today = todayIsoZurich(),
@@ -1363,6 +1384,10 @@ export function planRefreshNeed(
   // dazugekommen" prinzipiell nicht feststellen.
   const seitLetzterPlanung = (t: Date | null | undefined): boolean =>
     Boolean(t) && (!profile.planLastRegeneratedAt || t!.getTime() > profile.planLastRegeneratedAt.getTime());
+  // Beschwerde, abgesagter Fahrtag, Verabredung und Ausfall betreffen eine Woche (`klein`): fuer sie zaehlt
+  // auch die Umplanung (lib/umplanungAblauf.ts). Alles andere wartet auf den Neuaufbau.
+  const zuletztGeplant = zuletztGeplantAm(profile);
+  const seitUmplanung = (t: Date | null | undefined): boolean => Boolean(t) && (!zuletztGeplant || t!.getTime() > zuletztGeplant.getTime());
 
   // Die Abo-Pause ist vorbei: waehrend der Pause wurde nichts geplant, der Plan
   // beruht auf dem Stand von davor. Einmal — sobald nach dem
@@ -1396,10 +1421,10 @@ export function planRefreshNeed(
   // WIE die Wochen ohne die Sportart aussehen, plant der Coach — und zwar jetzt, nicht
   // erst am Sonntag. Dieselbe Wiederhol-Sperre wie bei der Verabredung: ein Neuaufbau,
   // der seit der Aenderung schon gescheitert ist, wird nicht bei jedem Lauf neu bezahlt.
-  if (beschwerdenGeaendert && seitLetzterPlanung(beschwerdenGeaendert)) {
+  if (beschwerdenGeaendert && seitUmplanung(beschwerdenGeaendert)) {
     const versuchtSeither = Boolean(profile.planLastAttemptAt && profile.planLastAttemptAt.getTime() > beschwerdenGeaendert.getTime());
     if (!versuchtSeither || stundenSeitLetzter >= PLAN_RETRY_STUNDEN) {
-      return { needed: true, reason: "Gemeldete Beschwerde ist neu oder hat sich geändert — der Plan muss ihr folgen", athlet: "Bei deiner gemeldeten Beschwerde hat sich etwas geändert, der Plan folgt ihr." };
+      return { needed: true, klein: true, reason: "Gemeldete Beschwerde ist neu oder hat sich geändert — der Plan muss ihr folgen", athlet: "Bei deiner gemeldeten Beschwerde hat sich etwas geändert, der Plan folgt ihr." };
     }
   }
 
@@ -1414,10 +1439,10 @@ export function planRefreshNeed(
   // Werkzeug stossen den Neuaufbau selbst an; hier holt die Planpflege einen verworfenen oder
   // gescheiterten Anstoss nach. Dieselbe Wiederhol-Sperre wie bei der Beschwerde.
   const fahrtagAbgesagt = verfuegbarkeitGeaendertAm(profile.verfuegbarkeit, today);
-  if (fahrtagAbgesagt && seitLetzterPlanung(fahrtagAbgesagt)) {
+  if (fahrtagAbgesagt && seitUmplanung(fahrtagAbgesagt)) {
     const versuchtSeither = Boolean(profile.planLastAttemptAt && profile.planLastAttemptAt.getTime() > fahrtagAbgesagt.getTime());
     if (!versuchtSeither || stundenSeitLetzter >= PLAN_RETRY_STUNDEN) {
-      return { needed: true, reason: "Ein Fahrtag ist abgesagt — der Plan muss ihn umlegen", athlet: "Ein Fahrtag fällt aus, darum habe ich die Woche umgestellt." };
+      return { needed: true, klein: true, reason: "Ein Fahrtag ist abgesagt — der Plan muss ihn umlegen", athlet: "Ein Fahrtag fällt aus, darum habe ich die Woche umgestellt." };
     }
   }
 
@@ -1471,7 +1496,7 @@ export function planRefreshNeed(
       t.eingetragen &&
       t.datum >= today &&
       t.datum <= customCoverageUntil &&
-      seitLetzterPlanung(t.geaendertAm) &&
+      seitUmplanung(t.geaendertAm) &&
       galtImPlanfenster(t.datum, zurichDayKey(t.geaendertAm!), PLAN_TAGE),
   );
   if (neueVerabredung) {
@@ -1481,6 +1506,7 @@ export function planRefreshNeed(
     if (!versuchtSeither || stundenSeitLetzter >= PLAN_RETRY_STUNDEN) {
       return {
         needed: true,
+        klein: true,
         reason: `Gemeinsame Einheit mit ${neueVerabredung.mit} am ${neueVerabredung.datum} ist neu oder geändert — die eigene Einheit muss darauf eingeplant werden`,
         athlet: `Die gemeinsame Einheit mit ${neueVerabredung.mit} am ${datumKurz(neueVerabredung.datum)} ist neu oder geändert, darum habe ich deine Woche darauf abgestimmt.`,
       };
@@ -1514,17 +1540,18 @@ export function planRefreshNeed(
     //
     // Der Stichtag kommt ohne neue Spalte aus: ein Ausfall vom Tag D ist
     // fruehestens ab D+1 ueberhaupt erkennbar (getPlanAdherence wertet nur
-    // vergangene Tage, a.date < today). Liegt planLastRegeneratedAt danach,
-    // hat die Planung ihn gesehen.
+    // vergangene Tage, a.date < today). Liegt die letzte Planung danach
+    // (auch die einer Woche), hat sie ihn gesehen.
     const neu = ausgefallen.filter((a) => {
-      if (!profile.planLastRegeneratedAt) return true;
+      if (!zuletztGeplant) return true;
       const sichtbarAb = Date.parse(`${shiftIsoDate(a.date, 1)}T00:00:00Z`);
-      return profile.planLastRegeneratedAt.getTime() < sichtbarAb;
+      return zuletztGeplant.getTime() < sichtbarAb;
     });
     if (neu.length > 0) {
       const wann = neu.map((a) => a.day).join(", ");
       return {
         needed: true,
+        klein: true,
         reason: `Einheit ausgefallen (${wann}) — Rest der Woche neu verteilen statt ersatzlos verfallen lassen`,
         athlet: `Eine Einheit ist ausgefallen oder kürzer geworden (${wann}), darum habe ich den Rest der Woche neu verteilt.`,
       };
@@ -2332,7 +2359,8 @@ function buildMacroOutlook(profile: PhaseProfileFields, currentPhase: PlanPhase,
 }
 
 export type PlanRegenerationResult =
-  | { ok: true }
+  /** `ohneModell`: angesehen und stehen gelassen, ohne das Modell zu fragen (lib/umplanungAblauf.ts). */
+  | { ok: true; ohneModell?: true }
   | { ok: false; error: string }
   /**
    * Der Plan wird ueber die Batches API erstellt und ist noch nicht fertig.
@@ -2411,6 +2439,8 @@ export async function regeneratePlanFromFullContext(
    * Sonntagabend, ab Montag) — siehe lib/planFenster.ts planFenster.
    */
   art: PlanArt = "neuaufbau",
+  /** Der Anlass betrifft vielleicht nur eine Woche: dann reicht die kleine Umplanung (lib/umplanung.ts). */
+  darfKlein = false,
 ): Promise<PlanRegenerationResult> {
   // Stufe 1: derselbe Prozess. Billig, keine Datenbankrunde.
   if (laufendeNeuplanungen.has(userId)) {
@@ -2425,7 +2455,7 @@ export async function regeneratePlanFromFullContext(
       return { ok: false, laeuftBereits: true, error: "Es läuft bereits eine Neuplanung für diesen Athleten." };
     }
     try {
-      return await neuplanungAusfuehren(userId, source, forcePush, budgetEndetUm, direktErzwingen, art);
+      return await neuplanungAusfuehren(userId, source, forcePush, budgetEndetUm, direktErzwingen, art, darfKlein);
     } finally {
       // IMMER freigeben, auch bei einem Fehler: sonst bleibt der Athlet bis
       // zum Ablauf der Frist gesperrt.
@@ -2436,14 +2466,11 @@ export async function regeneratePlanFromFullContext(
   }
 }
 
-async function neuplanungAusfuehren(
-  userId: string,
-  source: string,
-  forcePush = false,
-  budgetEndetUm?: number,
-  direktErzwingen = false,
-  art: PlanArt = "neuaufbau",
-): Promise<PlanRegenerationResult> {
+/**
+ * Was eine Planung liest, und der Zeitpunkt davor — gemeinsam fuer den Neuaufbau und die kleine
+ * Umplanung (lib/umplanungAblauf.ts).
+ */
+async function ladeEingaben(userId: string) {
   // ── DER ANKER IST DER STAND, DEN DIESER LAUF GELESEN HAT ────────────────
   //
   // planLastRegeneratedAt wurde am ENDE gesetzt — Minuten nachdem die
@@ -2469,30 +2496,35 @@ async function neuplanungAusfuehren(
     getRennserien(userId),
     ladeKrankheitsVorgeschichte(userId),
   ]);
+  return { stand, profile, activities, healthDays, races, memory, oldWorkouts, garminRow, zyklusTage, rennserien, krankheitsVorher };
+}
+
+export type PlanEingaben = Awaited<ReturnType<typeof ladeEingaben>>;
+
+/** Ein Vorschlag, soweit ihn die Pruefung liest: die Zeilen und, beim Neuaufbau, die Phase. */
+export type PlanVorschlag = { workouts: ExtractedWorkout[]; currentPhase?: PlanPhase };
+
+/**
+ * Der Kontext einer Planung fuer ein Fenster, und die Pruefung eines Vorschlags dagegen.
+ *
+ * EINE Fassung fuer beide Wege: der Neuaufbau und die kleine Umplanung lesen dieselben Auftraege und
+ * zaehlen dieselben Verstoesse. Zwei Fassungen liefen auseinander, und eine Regel gaelte dann nur auf
+ * dem einen Weg.
+ */
+export async function baueLage(
+  userId: string,
+  eingaben: PlanEingaben,
+  fenster: PlanFenster,
+  today: string,
+  /** Die Zeilen, die stehen bleiben. Beim Neuaufbau die vereinbarten ab dem ersten Tag. */
+  gepinnt = eingaben.oldWorkouts.filter((w) => w.pinned && w.date >= fenster.von),
+) {
+  const { profile, activities, healthDays, races, memory, oldWorkouts, garminRow, zyklusTage, rennserien, krankheitsVorher } = eingaben;
   // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
   // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
-  const today = todayIsoZurich();
-  // Das letzte Netz des Tors (lib/aufnahme.ts): alle Wege zu einem neuen Plan enden hier, auch der
-  // Knopf auf /plan, die Wochenplanung und der Rueckfall nach einem Batch. Kein Modellaufruf.
-  if (!torOffen(profile)) return { ok: false, ausgesetzt: true, error: torText(profile) };
-  // ── DAS FENSTER KOMMT AUS DEMSELBEN ZEITPUNKT WIE DER ANKER ──────────────
-  //
-  // Welche Tage genau und welche als Vorschau geplant werden, haengt an der Uhr:
-  // ab Sonntag 18 Uhr ist die naechste Woche dran (lib/planFenster.ts). Gerechnet
-  // aus `stand`, demselben Zeitpunkt, der bei Erfolg der Anker wird — so zeigt die
-  // Anzeige (genauBisAm liest den Anker) genau die Grenze, mit der hier geplant
-  // wurde, auch wenn der Aufruf ueber 18 Uhr hinaus laeuft.
-  const fenster = planFenster(stand, art);
   const planDaten = fensterTage(fenster);
   const planTage = fensterLaenge(fenster);
-  // Die Wochenplanung kann veraltet ankommen: zwischen Anstoss und Lauf hat ein
-  // anderer Neuaufbau die Woche schon geplant (jeder ab Sonntag 18 Uhr plant sie
-  // genau). Dann gibt es nichts zu tun — kein zweiter bezahlter Aufruf.
-  if (art === "wochenplanung" && !wochenplanungFaellig(stand, profile.planLastRegeneratedAt).faellig) {
-    console.log(`Wochenplanung fuer ${userId} entfaellt — die Woche ist schon geplant oder nicht mehr dran.`);
-    return { ok: true };
-  }
   const {
     plan: currentPlan,
     roughPlan,
@@ -2646,8 +2678,7 @@ async function neuplanungAusfuehren(
     // gegen die er sonst verliert.
     const abstandK = abstandKontextAus(wochenKontext.kontext);
     if (abstandK) {
-      const vereinbarteZeilen = oldWorkouts
-        .filter((w) => w.pinned && w.date >= fenster.von)
+      const vereinbarteZeilen = gepinnt
         .map((w) => ({ date: w.date, title: w.title, detail: w.detail ?? "", sessionTyp: w.sessionTyp, arbeitMin: w.arbeitMin, slot: w.slot, pinned: true }));
       wochenAuftrag += abstandAuftrag(abstandZeilen(vereinbarteZeilen, wochenKontext.kontext), abstandK, fenster.von, fenster.bis);
     }
@@ -2717,6 +2748,140 @@ async function neuplanungAusfuehren(
     beschwerdenAuftrag(profile.beschwerden, today) +
     // Eine offene Krankheit (lib/krankheitSperre.ts), ebenso: Auftrag, Zweitversuch, Netz.
     krankheitsAuftrag(krankheit, today);
+
+  const norm = {
+    von: fenster.von,
+    tage: planTage,
+    termine: gemeinsameTermine,
+    wettkampfTage: wettkampfTageAus(races, fenster.von, fenster.bis),
+    renntage: { rennen: races, athlet: renntagAthlet(profile) },
+    ohnePaar: wettkampfDaten(races),
+  };
+  // Gezaehlt wird, was der Code als Verstoss kennt: eine gebrochene Vereinbarung
+  // UND eine ausgeplante Woche ohne Kraft (Wochenvertrag, R-66/R-68). Ein fehlendes
+  // Paar zaehlt nicht, wo die STRUKTUR es begruendet (Taper, Deload, Test, Lager) —
+  // nicht mehr nach dem Phasen-Label des Vorschlags, das das Modell selbst schreibt.
+  //
+  // NACH dem bezahlten Aufruf darf hier nichts mehr werfen (Pruefer-Befund 11.11.2026):
+  // der Block lief frueher nur mit Skelett, jetzt fuer jedes Konto. Ein Datum aus dem
+  // Modell, das die Wochenrechnung nicht lesen kann, haette den fertigen Plan gekostet.
+  // Kann nicht gezaehlt werden, gilt der Vorschlag als unbeanstandet und wird geschrieben.
+  // R-85: die Zeilen, die geschrieben wuerden, und welche davon fest sind — die des
+  // Modells nach den vereinbarten Tagen (feste Termine und die Einheit einer Verabredung
+  // sind fest), dazu die vereinbarten selbst.
+  const serienZeilen = (r: PlanVorschlag) => [
+    ...verschmelzeMitPins(r.workouts, gepinnt).map((w) => ({
+      date: w.date,
+      title: w.title,
+      detail: w.detail ?? "",
+      sessionTyp: w.sessionTyp ?? null,
+      fest: w.sessionTyp === "fix" || w.sessionTyp === "wettkampf" || gemeinsameTermine.some((t) => t.datum === w.date && istAktiv(t) && decktTerminAb(w, t)),
+    })),
+    ...gepinnt.map((v) => ({ date: v.date, title: v.title, detail: v.detail ?? "", sessionTyp: v.sessionTyp, fest: true })),
+  ];
+  const zaehlend = (r: PlanVorschlag, o: { ohneKatalog?: boolean } = {}): string[] => {
+    try {
+      return [
+        ...vereinbarungsVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm)
+          .filter((v) => !istWeicherVerstoss(v.art) || !(wochenKontext?.wenigerBegruendetAm(v.datum) ?? false))
+          // Ruhe im Trainingsstopp ist richtig, auch an einem Tag ohne vereinbarten Ruhetag.
+          .filter((v) => v.art !== "ruhetag" || !imTrainingsstopp(krankheit, v.datum, today))
+          .map((v) => v.text),
+        ...(wochenKontext ? wochenLueckenImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext, o) : []),
+        // Abstand geht vor Anzahl: zwei harte Tage zu dicht beieinander, soweit die
+        // Planung eine der beiden Einheiten aendern darf (lib/harteTage.ts).
+        ...(wochenKontext ? abstandsVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),
+        // Schwere Beinkraft vor einer harten Einheit, an Folgetagen oder zu oft (lib/kraftAbstand.ts).
+        ...(wochenKontext ? kraftVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),
+        // Feste Regeln des Athleten und der abgemachte Makroplan (lib/festeRegeln.ts, lib/makroplan.ts).
+        ...(wochenKontext ? regelVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),
+        // Der Wochenumfang aus dem Ist und die Entlastung, auch die nur so genannte (lib/wochenumfang.ts).
+        ...(wochenKontext ? umfangsVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext, r.currentPhase?.label) : []),
+        // Eine harte Einheit des Modells ohne Arbeitszeit (Pflichtfeld, 6.4) — nur, was
+        // geschrieben wird: an einem vereinbarten Tag faellt die Zeile des Modells weg.
+        ...ohneArbeitszeit(verschmelzeMitPins(r.workouts, gepinnt)),
+        // Ein Leistungstest des Modells mit Zielwert oder Bezug auf den letzten Wert (lib/testOhneZiel.ts).
+        ...testsMitZielwert(verschmelzeMitPins(r.workouts, gepinnt)),
+        // Eine Watt- oder Pace-Vorgabe ausserhalb ihres gerechneten Bands (lib/zielBaender.ts) — nur,
+        // was das Modell schreibt: eine vereinbarte Zeile bleibt, wie sie ist.
+        ...(wochenKontext?.kontext.zielbaender
+          ? zielwertBefunde(r.workouts, wochenKontext.kontext.zielbaender, { ab: fenster.von, hauptFamilie: sportFamilie(profile.sport ?? undefined) }).map((b) => b.text)
+          : []),
+        // Tempo und Pulsgrenze derselben Einheit, die nicht zusammenpassen (lib/kontrollwert.ts, R-149).
+        ...(wochenKontext?.kontext.kontrolle
+          ? kontrollwertBefunde(r.workouts, wochenKontext.kontext.kontrolle, { ab: fenster.von, hauptFamilie: sportFamilie(profile.sport ?? undefined) }).map((b) => b.text)
+          : []),
+        // Eine harte Einheit in den zwei Tagen vor einem Pflichttermin (lib/pflichttermin.ts).
+        ...pflichtterminBefunde(r.workouts, wochenKontext?.kontext.pflichttermine ?? [], { ab: fenster.von }).map((b) => b.text),
+        // Eine Einheit, die eine gemeldete Beschwerde sperrt (lib/beschwerden.ts): der Code
+        // ersetzte sie vor dem Schreiben ohnehin — der zweite Versuch gibt dem Coach die
+        // Gelegenheit, die Woche selbst ohne die Sportart zu gestalten.
+        ...sperrVerstoesseImVorschlag(verschmelzeMitPins(r.workouts, gepinnt), profile.beschwerden, { heute: today, hauptsport: profile.sport }),
+        // Training trotz offener Krankheit (lib/krankheitSperre.ts) — auch das ersetzt der Code sonst selbst.
+        ...krankheitsVerstoesse(verschmelzeMitPins(r.workouts, gepinnt), krankheit, {
+          heute: today,
+          gemacht: gemachteSlots(verschmelzeMitPins(r.workouts, gepinnt), { heute: today, hauptsport: profile.sport, heuteGemacht: heuteGemachtAus(activities, today) }),
+        }),
+        // R-85 (Frische-Hierarchie, Dirt-Bike-Pause), nur bei MX: gezaehlt wird, was ein
+        // zweiter Versuch beheben kann. Vereinbarte Zeilen, feste Termine und die Einheit
+        // einer Verabredung bleiben stehen — stehen beide Seiten fest, meldet es /plan.
+        ...rennserieBefunde(serienZeilen(r), { sport: profile.sport, serien: rennserien, ab: fenster.von })
+          .filter((b) => b.behebbar)
+          .map((b) => b.text),
+        // Ein Fahrtag an einem Tag, den der Athlet abgesagt hat (lib/verfuegbarkeit.ts) — nur,
+        // was das Modell schreibt: ein vereinbarter Tag bleibt, dann sagt es /plan.
+        ...fahrtagTrotzAbsage(
+          verschmelzeMitPins(r.workouts, gepinnt).filter((w) => !gepinnt.some((g) => g.date === w.date)),
+          profile.verfuegbarkeit,
+          fenster.von,
+        ).map((b) => b.text),
+      ];
+    } catch (err) {
+      console.error(`Plan ${userId}: Vorschlag liess sich nicht gegen die Vorgaben zaehlen — er wird so geschrieben:`, err);
+      return [];
+    }
+  };
+  return { context, zaehlend, gemeinsameTermine, krankheit, wochenKontext, gepinnt };
+}
+
+async function neuplanungAusfuehren(
+  userId: string,
+  source: string,
+  forcePush = false,
+  budgetEndetUm?: number,
+  direktErzwingen = false,
+  art: PlanArt = "neuaufbau",
+  darfKlein = false,
+): Promise<PlanRegenerationResult> {
+  const eingaben = await ladeEingaben(userId);
+  const { stand, profile, oldWorkouts } = eingaben;
+  const today = todayIsoZurich();
+  // Das letzte Netz des Tors (lib/aufnahme.ts): alle Wege zu einem neuen Plan enden hier, auch der
+  // Knopf auf /plan, die Wochenplanung und der Rueckfall nach einem Batch. Kein Modellaufruf.
+  if (!torOffen(profile)) return { ok: false, ausgesetzt: true, error: torText(profile) };
+  // Eine Woche anpassen statt alles neu zu planen, wo der Anlass das zulaesst. Dynamisch geladen: das
+  // Modul braucht baueLage und wendePlanAn von hier.
+  if (darfKlein && art === "neuaufbau") {
+    const { kleineUmplanung } = await import("./umplanungAblauf");
+    const klein = await kleineUmplanung({ userId, eingaben, today, forcePush, source, budgetEndetUm });
+    if (klein) return klein;
+  }
+  // ── DAS FENSTER KOMMT AUS DEMSELBEN ZEITPUNKT WIE DER ANKER ──────────────
+  //
+  // Welche Tage genau und welche als Vorschau geplant werden, haengt an der Uhr:
+  // ab Sonntag 18 Uhr ist die naechste Woche dran (lib/planFenster.ts). Gerechnet
+  // aus `stand`, demselben Zeitpunkt, der bei Erfolg der Anker wird — so zeigt die
+  // Anzeige (genauBisAm liest den Anker) genau die Grenze, mit der hier geplant
+  // wurde, auch wenn der Aufruf ueber 18 Uhr hinaus laeuft.
+  const fenster = planFenster(stand, art);
+  // Die Wochenplanung kann veraltet ankommen: zwischen Anstoss und Lauf hat ein
+  // anderer Neuaufbau die Woche schon geplant (jeder ab Sonntag 18 Uhr plant sie
+  // genau). Dann gibt es nichts zu tun — kein zweiter bezahlter Aufruf.
+  if (art === "wochenplanung" && !wochenplanungFaellig(stand, profile.planLastRegeneratedAt).faellig) {
+    console.log(`Wochenplanung fuer ${userId} entfaellt — die Woche ist schon geplant oder nicht mehr dran.`);
+    return { ok: true };
+  }
+  const { context, zaehlend } = await baueLage(userId, eingaben, fenster, today);
 
   // ── NOTBREMSE ────────────────────────────────────────────────────────────
   //
@@ -2812,99 +2977,6 @@ async function neuplanungAusfuehren(
   // ueber die Batches API (nur Anthropic-Modelle) hat diesen Versuch nicht —
   // sein Ergebnis kommt erst Stunden spaeter in holePlanBatchErgebnis an.
   if (result.ok) {
-    const gepinnt = oldWorkouts.filter((w) => w.pinned && w.date >= fenster.von);
-    const norm = {
-      von: fenster.von,
-      tage: planTage,
-      termine: gemeinsameTermine,
-      wettkampfTage: wettkampfTageAus(races, fenster.von, fenster.bis),
-      renntage: { rennen: races, athlet: renntagAthlet(profile) },
-      ohnePaar: wettkampfDaten(races),
-    };
-    // Gezaehlt wird, was der Code als Verstoss kennt: eine gebrochene Vereinbarung
-    // UND eine ausgeplante Woche ohne Kraft (Wochenvertrag, R-66/R-68). Ein fehlendes
-    // Paar zaehlt nicht, wo die STRUKTUR es begruendet (Taper, Deload, Test, Lager) —
-    // nicht mehr nach dem Phasen-Label des Vorschlags, das das Modell selbst schreibt.
-    //
-    // NACH dem bezahlten Aufruf darf hier nichts mehr werfen (Pruefer-Befund 11.11.2026):
-    // der Block lief frueher nur mit Skelett, jetzt fuer jedes Konto. Ein Datum aus dem
-    // Modell, das die Wochenrechnung nicht lesen kann, haette den fertigen Plan gekostet.
-    // Kann nicht gezaehlt werden, gilt der Vorschlag als unbeanstandet und wird geschrieben.
-    // R-85: die Zeilen, die geschrieben wuerden, und welche davon fest sind — die des
-    // Modells nach den vereinbarten Tagen (feste Termine und die Einheit einer Verabredung
-    // sind fest), dazu die vereinbarten selbst.
-    const serienZeilen = (r: Extract<PhasePlanResult, { ok: true }>) => [
-      ...verschmelzeMitPins(r.workouts, gepinnt).map((w) => ({
-        date: w.date,
-        title: w.title,
-        detail: w.detail ?? "",
-        sessionTyp: w.sessionTyp ?? null,
-        fest: w.sessionTyp === "fix" || w.sessionTyp === "wettkampf" || gemeinsameTermine.some((t) => t.datum === w.date && istAktiv(t) && decktTerminAb(w, t)),
-      })),
-      ...gepinnt.map((v) => ({ date: v.date, title: v.title, detail: v.detail ?? "", sessionTyp: v.sessionTyp, fest: true })),
-    ];
-    const zaehlend = (r: Extract<PhasePlanResult, { ok: true }>): string[] => {
-      try {
-        return [
-          ...vereinbarungsVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm)
-            .filter((v) => !istWeicherVerstoss(v.art) || !(wochenKontext?.wenigerBegruendetAm(v.datum) ?? false))
-            // Ruhe im Trainingsstopp ist richtig, auch an einem Tag ohne vereinbarten Ruhetag.
-            .filter((v) => v.art !== "ruhetag" || !imTrainingsstopp(krankheit, v.datum, today))
-            .map((v) => v.text),
-          ...(wochenKontext ? wochenLueckenImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),
-          // Abstand geht vor Anzahl: zwei harte Tage zu dicht beieinander, soweit die
-          // Planung eine der beiden Einheiten aendern darf (lib/harteTage.ts).
-          ...(wochenKontext ? abstandsVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),
-          // Schwere Beinkraft vor einer harten Einheit, an Folgetagen oder zu oft (lib/kraftAbstand.ts).
-          ...(wochenKontext ? kraftVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),
-          // Feste Regeln des Athleten und der abgemachte Makroplan (lib/festeRegeln.ts, lib/makroplan.ts).
-          ...(wochenKontext ? regelVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),
-          // Der Wochenumfang aus dem Ist und die Entlastung, auch die nur so genannte (lib/wochenumfang.ts).
-          ...(wochenKontext ? umfangsVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext, r.currentPhase?.label) : []),
-          // Eine harte Einheit des Modells ohne Arbeitszeit (Pflichtfeld, 6.4) — nur, was
-          // geschrieben wird: an einem vereinbarten Tag faellt die Zeile des Modells weg.
-          ...ohneArbeitszeit(verschmelzeMitPins(r.workouts, gepinnt)),
-          // Ein Leistungstest des Modells mit Zielwert oder Bezug auf den letzten Wert (lib/testOhneZiel.ts).
-          ...testsMitZielwert(verschmelzeMitPins(r.workouts, gepinnt)),
-          // Eine Watt- oder Pace-Vorgabe ausserhalb ihres gerechneten Bands (lib/zielBaender.ts) — nur,
-          // was das Modell schreibt: eine vereinbarte Zeile bleibt, wie sie ist.
-          ...(wochenKontext?.kontext.zielbaender
-            ? zielwertBefunde(r.workouts, wochenKontext.kontext.zielbaender, { ab: fenster.von, hauptFamilie: sportFamilie(profile.sport ?? undefined) }).map((b) => b.text)
-            : []),
-          // Tempo und Pulsgrenze derselben Einheit, die nicht zusammenpassen (lib/kontrollwert.ts, R-149).
-          ...(wochenKontext?.kontext.kontrolle
-            ? kontrollwertBefunde(r.workouts, wochenKontext.kontext.kontrolle, { ab: fenster.von, hauptFamilie: sportFamilie(profile.sport ?? undefined) }).map((b) => b.text)
-            : []),
-          // Eine harte Einheit in den zwei Tagen vor einem Pflichttermin (lib/pflichttermin.ts).
-          ...pflichtterminBefunde(r.workouts, wochenKontext?.kontext.pflichttermine ?? [], { ab: fenster.von }).map((b) => b.text),
-          // Eine Einheit, die eine gemeldete Beschwerde sperrt (lib/beschwerden.ts): der Code
-          // ersetzte sie vor dem Schreiben ohnehin — der zweite Versuch gibt dem Coach die
-          // Gelegenheit, die Woche selbst ohne die Sportart zu gestalten.
-          ...sperrVerstoesseImVorschlag(verschmelzeMitPins(r.workouts, gepinnt), profile.beschwerden, { heute: today, hauptsport: profile.sport }),
-          // Training trotz offener Krankheit (lib/krankheitSperre.ts) — auch das ersetzt der Code sonst selbst.
-          ...krankheitsVerstoesse(verschmelzeMitPins(r.workouts, gepinnt), krankheit, {
-            heute: today,
-            gemacht: gemachteSlots(verschmelzeMitPins(r.workouts, gepinnt), { heute: today, hauptsport: profile.sport, heuteGemacht: heuteGemachtAus(activities, today) }),
-          }),
-          // R-85 (Frische-Hierarchie, Dirt-Bike-Pause), nur bei MX: gezaehlt wird, was ein
-          // zweiter Versuch beheben kann. Vereinbarte Zeilen, feste Termine und die Einheit
-          // einer Verabredung bleiben stehen — stehen beide Seiten fest, meldet es /plan.
-          ...rennserieBefunde(serienZeilen(r), { sport: profile.sport, serien: rennserien, ab: fenster.von })
-            .filter((b) => b.behebbar)
-            .map((b) => b.text),
-          // Ein Fahrtag an einem Tag, den der Athlet abgesagt hat (lib/verfuegbarkeit.ts) — nur,
-          // was das Modell schreibt: ein vereinbarter Tag bleibt, dann sagt es /plan.
-          ...fahrtagTrotzAbsage(
-            verschmelzeMitPins(r.workouts, gepinnt).filter((w) => !gepinnt.some((g) => g.date === w.date)),
-            profile.verfuegbarkeit,
-            fenster.von,
-          ).map((b) => b.text),
-        ];
-      } catch (err) {
-        console.error(`Plan ${userId}: Vorschlag liess sich nicht gegen die Vorgaben zaehlen — er wird so geschrieben:`, err);
-        return [];
-      }
-    };
     const erste = zaehlend(result);
     uebrig = erste;
     const restMs = budgetEndetUm ? budgetEndetUm - Date.now() : Number.POSITIVE_INFINITY;
@@ -3067,6 +3139,8 @@ export function deferPlanRegeneration(
    * Einheit"). Ein eigener Anstoss (0, der Standard) wird nie verworfen (30.11.2026).
    */
   mindestabstandMs = 0,
+  /** Der Anlass betrifft eine Woche (deferUmplanung). Faehrt ein anderer mit, gilt der Neuaufbau. */
+  klein = false,
 ): void {
   // Der Zeitpunkt NACH dem Schreiben des Ausloesers — jeder Aufrufer ruft hier erst,
   // wenn seine Aenderung in der Datenbank steht. Ein Neuaufbau, der danach liest, sieht sie.
@@ -3082,10 +3156,10 @@ export function deferPlanRegeneration(
   } else {
     const offen = offeneAnstoesse.get(userId);
     if (offen) {
-      offeneAnstoesse.set(userId, nimmAnstossAuf(offen, { quelle: source, forcePush, direktErzwingen, angestossenUm }));
+      offeneAnstoesse.set(userId, nimmAnstossAuf(offen, { quelle: source, forcePush, direktErzwingen, klein, angestossenUm }));
       console.log(`Plan-Neuplanung fuer ${userId}: "${source}" faehrt mit dem offenen Anstoss mit.`);
     } else {
-      offeneAnstoesse.set(userId, { quellen: [source], forcePush, direktErzwingen, angestossenUm });
+      offeneAnstoesse.set(userId, { quellen: [source], forcePush, direktErzwingen, klein, angestossenUm });
     }
   }
   // JEDER Anstoss registriert sein after(), auch der mitfahrende: das erste, das laeuft, schickt
@@ -3096,7 +3170,7 @@ export function deferPlanRegeneration(
   after(async () => {
     let anstoss: OffenerAnstoss;
     if (mindestabstandMs > 0) {
-      anstoss = { quellen: [source], forcePush, direktErzwingen, angestossenUm };
+      anstoss = { quellen: [source], forcePush, direktErzwingen, klein, angestossenUm };
     } else {
       // Was bis jetzt dazukam, faehrt mit; ein spaeterer Anstoss beginnt einen eigenen. Ist keiner
       // mehr offen, hat ein frueheres after() ihn schon abgeschickt — mit diesem darin, denn er
@@ -3108,6 +3182,7 @@ export function deferPlanRegeneration(
       offeneAnstoesse.delete(userId);
     }
     const quelle = anstoss.quellen.join(" + ");
+    let darfKlein = false;
 
     // ── WAEHREND DES KENNENLERNENS WIRD NICHT GEPLANT ──────────────────────
     //
@@ -3147,6 +3222,8 @@ export function deferPlanRegeneration(
         if (mindestabstandMs > 0) fremdeAnstoesse.delete(userId);
         return;
       }
+      // Hier und nicht spaeter gefragt: der Vermerk unten loescht den Fehler (siehe reichtUmplanung).
+      darfKlein = anstoss.klein && !profil.planLastRegenerationError;
     } catch (err) {
       // Profil nicht ladbar: lieber planen als gar nichts tun.
       console.error(`Plan-Neuplanung fuer ${userId}: Profil-Pruefung fehlgeschlagen, planne trotzdem:`, err);
@@ -3184,8 +3261,18 @@ export function deferPlanRegeneration(
       forcePush: anstoss.forcePush,
       direktErzwingen: anstoss.direktErzwingen,
       angestossenUm: anstoss.angestossenUm,
+      ...(darfKlein ? { klein: true } : {}),
     });
   });
+}
+
+/**
+ * Ein Anstoss, dessen Anlass eine Woche betrifft und in der Datenbank steht, wenn er hier ankommt: ein
+ * abgesagter Fahrtag, eine Verabredung, eine Beschwerde (lib/umplanung.ts umplanungsAnlaesse). Was keine
+ * Spur laesst (geloescht, abgeschlossen, im Gespraech vereinbart), geht ueber deferPlanRegeneration.
+ */
+export function deferUmplanung(userId: string, source: string, forcePush = false, mindestabstandMs = 0): void {
+  deferPlanRegeneration(userId, source, forcePush, false, mindestabstandMs, true);
 }
 
 /**
@@ -3199,7 +3286,7 @@ export function deferPlanRegeneration(
  */
 export async function planeNachAnstoss(
   userId: string,
-  a: { source: string; forcePush: boolean; direktErzwingen: boolean; angestossenUm: number; budgetEndetUm: number },
+  a: { source: string; forcePush: boolean; direktErzwingen: boolean; angestossenUm: number; budgetEndetUm: number; klein?: boolean },
 ): Promise<PlanRegenerationResult & { nachlauf?: "erledigt" | "verpasst" | "aufgegeben" }> {
   // Fuer den Neuaufbau selbst bleibt genug Zeit: hoechstens ANSTOSS_WARTEN_MAX_MS warten,
   // und nie so lange, dass dem Modellaufruf weniger als die Haelfte des Budgets bliebe.
@@ -3219,7 +3306,7 @@ export async function planeNachAnstoss(
       continue;
     }
     if (!lage) return { ok: false, error: "Kein Profil zu diesem Konto." };
-    const schritt = naechsterAnstossSchritt(lage, a.angestossenUm, { jetzt: Date.now(), sperreGiltMs: PLAN_SPERRE_GILT_MS, laufNachAnstossSeit });
+    const schritt = naechsterAnstossSchritt(lage, a.angestossenUm, { jetzt: Date.now(), sperreGiltMs: PLAN_SPERRE_GILT_MS, laufNachAnstossSeit, klein: a.klein });
     if (schritt.art === "erledigt") {
       console.log(`Plan-Nachlauf fuer ${userId} ("${a.source}"): ein Neuaufbau hat danach gelesen — erledigt.`);
       if (a.forcePush) await syncPlanToWatch(userId, { garminFreigabe: true }).catch((err) => console.error(`Plan-Nachlauf ${userId}: Uhr-Freigabe fehlgeschlagen:`, err));
@@ -3240,7 +3327,7 @@ export async function planeNachAnstoss(
     }
     // Selbst planen: der Versuch gilt ab jetzt (/plan zeigt "laeuft gerade").
     await vermerkePlanAnstoss(userId).catch(() => undefined);
-    const r = await regeneratePlanFromFullContext(userId, a.source, a.forcePush, a.budgetEndetUm, a.direktErzwingen);
+    const r = await regeneratePlanFromFullContext(userId, a.source, a.forcePush, a.budgetEndetUm, a.direktErzwingen, "neuaufbau", a.klein);
     // Zwischen dem Blick und der Sperre kam ein anderer: dann auf ihn warten. Einen Takt Pause,
     // denn ein Lauf im selben Prozess setzt seine Sperre in der Datenbank erst gleich.
     if ("laeuftBereits" in r && r.laeuftBereits) {
@@ -3323,6 +3410,8 @@ function dispatchInternal(
     wochenplanung?: boolean;
     /** Der Zeitpunkt des Anstosses (deferPlanRegeneration) — die Route plant dann als Nachlauf (planeNachAnstoss). */
     angestossenUm?: number;
+    /** Die Umplanung der Woche reicht (deferUmplanung). */
+    klein?: boolean;
   },
   timeoutMs = 10_000,
 ): Promise<void> {
@@ -3352,7 +3441,7 @@ function dispatchInternal(
   );
 }
 
-async function recordRegenerationOutcome(
+export async function recordRegenerationOutcome(
   userId: string,
   error: string | null,
   currentPhase?: PlanPhase,
@@ -3397,6 +3486,17 @@ async function recordRegenerationOutcome(
   }
 }
 
+/**
+ * Eine Woche ist umgeplant oder angesehen und fuer gut befunden (lib/umplanungAblauf.ts). Der Anker des
+ * Neuaufbaus, Phase und Ausblick bleiben: sie gehoeren dem ganzen Plan.
+ */
+export async function vermerkeUmplanung(userId: string, stand: Date): Promise<void> {
+  try {
+    await updateAthleteProfile(userId, { planUmgeplantAm: stand, planLastAttemptAt: stand, planLastRegenerationError: null });
+  } catch (err) {
+    console.error(`vermerkeUmplanung fehlgeschlagen für User ${userId}:`, err);
+  }
+}
 
 /**
  * Wendet ein fertiges Plan-Ergebnis an — gemeinsam fuer den Direktweg und
@@ -3411,11 +3511,14 @@ async function recordRegenerationOutcome(
 /** Der Neuaufbau der Nacht: ohne Zutun des Athleten — was er aendert, sagt ihm die Nachricht (lib/planMeldung.ts). */
 export const PLANPFLEGE = "automatische Planpflege";
 
+/** Was geschrieben wird: die Zeilen, und beim Neuaufbau Phase und Ausblick. Ohne sie bleiben die, die gelten. */
+type PlanZumSchreiben = PlanVorschlag & { macroOutlook?: MacroWeekOutlook[] };
+
 /** Ein Vorgang im Protokoll (lib/planProtokoll.ts); was darin sperrt oder ersetzt, steht mit eigenem Grund. */
 export async function wendePlanAn(
   ...args: [
     userId: string,
-    result: Extract<PhasePlanResult, { ok: true }>,
+    result: PlanZumSchreiben,
     forcePush: boolean,
     oldWorkouts?: Awaited<ReturnType<typeof getPlannedWorkouts>>,
     fenster?: PlanFenster,
@@ -3423,6 +3526,8 @@ export async function wendePlanAn(
     stand?: Date,
     /** Vorgaben, die der Vorschlag bricht und die kein zweiter Versuch behob. */
     uebrig?: readonly string[],
+    /** `result` nennt nur die Tage, die sich aendern (lib/umplanung.ts); jede andere Zeile bleibt. */
+    nurGenannteTage?: boolean,
   ]
 ): Promise<PlanRegenerationResult> {
   const quelle = args[5] ?? "Neuplanung";
@@ -3431,8 +3536,8 @@ export async function wendePlanAn(
     neuaufbauVorgang(quelle, quelle === PLANPFLEGE),
     () => {
       vermerkeKonflikt(args[7] ?? []);
-      const [userId, result, forcePush, oldWorkouts, fenster, source, stand] = args;
-      return schreibePlan(userId, result, forcePush, oldWorkouts, fenster, source, stand);
+      const [userId, result, forcePush, oldWorkouts, fenster, source, stand, , nurGenannteTage] = args;
+      return schreibePlan(userId, result, forcePush, oldWorkouts, fenster, source, stand, nurGenannteTage);
     },
   );
   // Was an dem Plan, der jetzt gilt, noch gegen die Pruefung steht (Messgroessen auf /admin/technik).
@@ -3442,7 +3547,7 @@ export async function wendePlanAn(
 
 async function schreibePlan(
   userId: string,
-  result: Extract<PhasePlanResult, { ok: true }>,
+  result: PlanZumSchreiben,
   forcePush: boolean,
   /** Zum Aufraeumen der alten Uhr-Eintraege; leer = nichts aufzuraeumen. */
   oldWorkouts: Awaited<ReturnType<typeof getPlannedWorkouts>> = [],
@@ -3455,9 +3560,13 @@ async function schreibePlan(
   source = "Neuplanung",
   /** Wann die Eingaben gelesen wurden — wird bei Erfolg der Anker (siehe neuplanungAusfuehren). */
   stand?: Date,
+  nurGenannteTage = false,
 ): Promise<PlanRegenerationResult> {
   const today = todayIsoZurich();
   const von = fenster.von;
+  // Die kleine Umplanung (lib/umplanung.ts) nennt nur die Tage, die sich aendern. Jede andere Zeile
+  // geht unten als feste Zeile mit (stehendeZeilen) und behaelt ihre id, ihre Notiz und ihren Uhr-Eintrag.
+  const genannt = nurGenannteTage ? new Set(result.workouts.map((w) => w.date)) : null;
   // Alte Uhr-Einträge MÜSSEN entfernt werden, BEVOR replacePlannedWorkouts die
   // Zeilen (und damit garminWorkoutId/garminScheduleId) löscht — sonst wären
   // sie unwiederbringlich verwaist. Best effort: ein liegen gebliebener
@@ -3480,7 +3589,7 @@ async function schreibePlan(
     // dem ersten Tag des Fensters, nicht gepinnt). Vorher gingen ALLE Zeilen
     // hinein — vergangene und vereinbarte verloren ihren Uhr-Eintrag, behielten
     // aber Status "pushed" mit toten IDs, und der Bulk-Push liess sie liegen.
-    await removeStaleWatchEntries(userId, zuRaeumendeUhrZeilen(aktuell.length > 0 ? aktuell : oldWorkouts, von));
+    await removeStaleWatchEntries(userId, zuRaeumendeUhrZeilen(aktuell.length > 0 ? aktuell : oldWorkouts, von).filter((w) => !genannt || genannt.has(w.date)));
   } catch (err) {
     console.error(`regeneratePlanFromFullContext: removeStaleWatchEntries fehlgeschlagen für User ${userId}:`, err);
   }
@@ -3507,7 +3616,7 @@ async function schreibePlan(
   // Jetzt bekommt er die vereinbarten Zeilen MIT id als Eingabe. Ihr INHALT
   // bleibt unangetastet — nur Struktur (Wochentag, Slot) darf er korrigieren,
   // und einen fehlenden Vereinstermin daneben setzen.
-  const gepinnt = await getPinnedWorkouts(userId, von).catch(() => []);
+  const gepinnt = genannt ? stehendeZeilen(await getPlannedWorkouts(userId), fenster, genannt) : await getPinnedWorkouts(userId, von).catch(() => []);
   // Nur die Tage des Fensters: was das Modell davor oder danach liefert, plant es
   // ausserhalb seines Auftrags. Davor laege es neben der stehenden Zeile (der
   // Sonntag bei der Wochenplanung), danach jenseits der Vorschau.
@@ -3549,7 +3658,8 @@ async function schreibePlan(
   // ungeprueft — genau das Loch, durch das der 29.08. gefallen ist.
   const planTage = fensterLaenge(fenster);
   const letzterTag = eingabe.reduce((m, w) => (w.date > m ? w.date : m), fenster.bis);
-  const tage = Math.max(planTage, tageZwischen(von, letzterTag) + 1);
+  // Bei der kleinen Umplanung endet es mit der Woche: die Tage danach stehen nur zum Vergleich dabei.
+  const tage = genannt ? planTage : Math.max(planTage, tageZwischen(von, letzterTag) + 1);
 
   // ── WIE WEIT DARF GEFUELLT WERDEN? ──────────────────────────────────────
   //
@@ -3693,7 +3803,7 @@ async function schreibePlan(
 
   // Vereinbarte Zeilen bekommen nur die Struktur-Korrektur, keinen neuen Inhalt.
   const zuAktualisieren = normalisiert
-    .filter((w) => w.id)
+    .filter((w) => w.id && (!genannt || w.date <= fenster.bis))
     .map((w) => ({ id: w.id!, day: w.day, slot: w.slot ?? "ganztags" }));
   if (zuAktualisieren.length > 0) {
     await korrigierePlanStruktur(userId, zuAktualisieren).catch((err) =>
@@ -3753,6 +3863,7 @@ async function schreibePlan(
       // (getPlanAdherence) — und bei der Wochenplanung am Sonntagabend auch der
       // Sonntag selbst (lib/planFenster.ts planFenster).
       von,
+      genannt ? [...genannt] : undefined,
     );
     // Aelter als das Rueckblickfenster braucht niemand mehr.
     await prunePlannedWorkoutsBefore(userId, shiftDateStr(today, -PLAN_RUECKBLICK_TAGE));
@@ -3782,7 +3893,10 @@ async function schreibePlan(
   if (krankheitGilt) await setzeKrankheitDurch(userId, { heute: today });
   // Das Label meint die erste GANZE Woche des Fensters — dieselbe Regel wie im Zweitversuch
   // (umfangsVerstoesseImVorschlag). Beginnt das Fenster mitten in der Woche, meint es keine.
-  await recordRegenerationOutcome(userId, null, phase, ausblick, stand, wochenMontag(von) === von ? von : null);
+  if (genannt) await vermerkeUmplanung(userId, stand ?? new Date());
+  else {
+    await recordRegenerationOutcome(userId, null, phase, ausblick, stand, wochenMontag(von) === von ? von : null);
+  }
 
   // Push auf die Uhr, wenn entweder der Nutzer Auto-Push auf /verbindungen
   // aktiviert hat, ODER dieser Aufruf explizit "forcePush" ist — genutzt vom
