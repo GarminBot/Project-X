@@ -19,6 +19,7 @@ globalThis.fetch = async (url) => {
 };
 
 const { pruefeTestErwaehnung, pruefeZusagen, zusagenIm } = await import("../lib/engines/zusagePruefung.ts");
+const { ohneAussagen } = await import("../lib/engines/aussagen.ts");
 const { pruefePlanAussagen } = await import("../lib/engines/planAussage.ts");
 const { aenderungsZeile, fragtWarumZumPlan } = await import("../lib/planWarum.ts");
 const { offeneZusagen } = await import("../lib/zusagen.ts");
@@ -97,6 +98,35 @@ test("Fragen, Angebote, Bedingungen und die Beschreibung des Plans sind keine Zu
     "Der Puls blieb die ganze Zeit unter 140.",
   ]) {
     assert.deepEqual(zusagenIm(s, "ok"), [], s);
+  }
+});
+
+test("R-159: «sonst stelle ich es um» geschieht nie von selbst, daraus wird eine Frage", async () => {
+  const nie = async () => assert.fail("dafuer wird nichts gelesen");
+  for (const [satz, rest] of [
+    ["Sag mir, ob das Rad wieder da ist — sonst stelle ich morgen auf einen lockeren Lauf um.", "Sag mir, ob das Rad wieder da ist."],
+    ["Fährst du heute noch? Sag kurz Bescheid, sonst verschiebe ich die 90 Minuten auf Samstag.", "Fährst du heute noch? Sag kurz Bescheid."],
+    ["Sag mir, ob es so passt, dann lasse ich es, ansonsten kürze ich den Sonntag.", "Sag mir, ob es so passt, dann lasse ich es."],
+  ]) {
+    // Auch nach einem Werkzeug: was danach ohne Antwort geschehen soll, geschieht nicht.
+    for (const werkzeuge of [[], lief("edit_planned_workouts", "2026-12-31: \"Lauf\" gesetzt"), lief("manage_memory", "Gemerkt."), null]) {
+      const r = await pruefeZusagen(satz, "", werkzeuge, nie);
+      assert.equal(r?.length, 1, satz);
+      assert.match(r[0].hinweis, /Das geschieht nicht: antwortet er nicht, aendert niemand den Plan/);
+      assert.equal(/edit_planned_workouts/.test(r[0].hinweis), werkzeuge != null, "von sich aus hat er kein Werkzeug");
+      assert.equal(ohneAussagen(`Guten Abend! ${satz} Schlaf gut.`, r), `Guten Abend! ${rest} Schlaf gut.`);
+    }
+  }
+  const allein = "Sonst lege ich den Lauf auf Mittwoch.";
+  assert.equal(ohneAussagen(allein, await pruefeZusagen(allein, "", null, nie)), "Von selbst ändere ich daran nichts. Sag mir kurz, ob ich es umstellen soll.");
+  for (const s of [
+    "Sonst lasse ich es so.",
+    "Sag Bescheid, sonst melde ich mich morgen wieder.",
+    "Trink genug, sonst wird die zweite Hälfte zäh.",
+    "Soll ich ihn lassen, oder sonst lege ich ihn auf Freitag?",
+    "Wie sonst nehme ich an, dass du morgens läufst.",
+  ]) {
+    assert.equal(await pruefeZusagen(s, "", null, nie), null, s);
   }
 });
 

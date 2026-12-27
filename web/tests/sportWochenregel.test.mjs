@@ -107,6 +107,18 @@ test("der Zweitversuch des Neuaufbaus zaehlt die fehlende Sportart als Verstoss"
   assert.deepEqual(mit.filter((x) => /radsport/.test(x)), []);
 });
 
+test("Am Sonntagabend zaehlt die endende Woche nicht mehr: der Vorschlag beginnt am Montag (27.12.2026)", async () => {
+  const { wochenLueckenImVorschlag } = await import("../lib/plan.ts");
+  const TAG = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+  const vorschlag = woche({ "2026-11-25": "Rad Z2 60 Min" }).map((r, i) => ({ ...r, day: TAG[i], watchEligible: false }));
+  // Die Woche davor hat kein Rad mehr bekommen, und daran aendert ein Plan ab Montag nichts.
+  const vergangen = ["2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-21", "2026-11-22"].map((d) => z(d, "Lockerer Lauf"));
+  const luecken = (heute, von) =>
+    wochenLueckenImVorschlag(vorschlag, [], null, "amateur", { von, tage: 7 }, { vorwoche: vergangen, wochen: { soll: (m, s) => wendeRegelnAn(LEER, [RAD], m, s), heute, vergangenesGeliefert: true } }).filter((x) => /radsport/.test(x));
+  assert.deepEqual(luecken("2026-11-22", "2026-11-23"), []);
+  assert.equal(luecken("2026-11-22", "2026-11-22").length, 1, "plant er den Sonntag noch mit, zaehlt die Woche");
+});
+
 // ── «Wenn es drin liegt» (Entscheid vom 17.11.2026) ───────────────────────────
 // Eine weiche Abmachung: eingeplant, wenn Wochenumfang, Abstand harter Tage und feste Termine
 // es zulassen; passt sie nicht, faellt sie ohne Befund weg. Fehlt sie, obwohl Platz gewesen

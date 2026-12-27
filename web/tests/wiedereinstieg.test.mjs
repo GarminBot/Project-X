@@ -24,6 +24,7 @@ const { wiedereinstiegAus, kraftImWiedereinstieg, WIEDEREINSTIEG_PAUSE_TAGE, OHN
 const { baueWochenKontext } = await import("../lib/planPruefKontext.ts");
 const { ANSATZ_GRENZEN } = await import("../lib/coachStil.ts");
 const { shiftIsoDate } = await import("../lib/time.ts");
+const { planRefreshNeed } = await import("../lib/plan.ts");
 
 const HEUTE = "2026-11-11";
 /** Alle `schritt` Tage eine Einheit, von `von` bis `bis` Tage vor HEUTE (beide Enden eingeschlossen). */
@@ -127,9 +128,13 @@ test("Wochenvertrag: der Pruef-Kontext rechnet ihn selbst aus den Aktivitaeten �
   const MEMBER = new Date("2026-01-05T00:00:00Z");
   const profil = { sport: "laufsport", level: "amateur", memberSince: MEMBER, birthYear: 1990, weeklyGoalHours: 8, trainingSkeleton: null };
   const akt = (tage) => tage.map((date) => ({ date, type: "Lauf", title: "Lauf", durationMin: 45 }));
-  const baue = (tage) => baueWochenKontext({ profile: profil, races: [], heute: HEUTE, aktivitaeten: akt(tage) });
+  const baue = (tage, extra = {}) => baueWochenKontext({ profile: { ...profil, ...extra }, races: [], heute: HEUTE, aktivitaeten: akt(tage) });
 
   const frisch = baue([...reihe(60, 25), ...reihe(5, 0)]);
+  // Sagt er, er habe in der Zeit trainiert, gilt keine Ausnahme und keine leichte Last.
+  const gesagt = baue([...reihe(60, 25), ...reihe(5, 0)], { fundament: { art: "wiedereinstieg", beginn: HEUTE, quelle: "athlet", ohnePauseBis: HEUTE, ende: { am: HEUTE, grund: "athlet" } } });
+  assert.equal(gesagt.ausnahmen.find((x) => x.art === "wiedereinstieg"), undefined);
+  assert.notEqual(gesagt.kontext.kraftphase, "anatomisch");
   const ausnahme = frisch.ausnahmen.find((x) => x.art === "wiedereinstieg");
   assert.ok(ausnahme, "erste Einheit vor 5 Tagen: die Ausnahme gilt");
   assert.equal(ausnahme.bis, shiftIsoDate(HEUTE, -5 + 13));
@@ -221,6 +226,48 @@ test("Kontext: der Block steht IMMER da — auch wenn nichts laeuft, damit das G
   const aktiv = await kontext(frisch);
   assert.match(aktiv, /## Wiedereinstieg \(gerechnet aus den Trainingstagen, Abschnitt 11\)\nAKTIV seit .* \(nach 22 Tagen Pause\): Woche 1 von 6/);
   assert.match(aktiv, /Intensitaet \(Schwelle\/HIT\): noch nicht/);
+});
+
+// 27.12.2026: Garmin lieferte alte Einheiten nach, und der Code sah eine Pause von 15 Wochen. Die Person
+// widersprach, der Coach gab ihr recht, und 42 Minuten spaeter hiess es wieder «Nach 15 Wochen Pause».
+test("sein Wort geht vor den Aufzeichnungen: was er bestreitet, ist keine Pause, eine Luecke danach schon", () => {
+  const tage = [...reihe(190, 110), ...reihe(2, 0, 1)];
+  assert.equal(wiedereinstiegAus(tage, HEUTE, null).lage, "laeuft");
+  const w = wiedereinstiegAus(tage, HEUTE, HEUTE);
+  assert.equal(w.lage, "keiner");
+  assert.equal(w.ohneIntensitaetBis, null);
+  assert.equal(w.datenKurz, false, "wer trotzdem von der Pause spricht, dem widerspricht der Stand");
+  assert.match(w.text, /^Nicht aktiv\. In den Aufzeichnungen fehlen 108 Tage, aber der Athlet hat gesagt, dass er in dieser Zeit trainiert hat/);
+  // Auch solange die Luecke noch offen ist.
+  assert.equal(wiedereinstiegAus(reihe(190, 110), HEUTE, null).lage, "pause");
+  assert.equal(wiedereinstiegAus(reihe(190, 110), HEUTE, shiftIsoDate(HEUTE, -13)).lage, "keiner");
+  // Ab dem Tag seiner Aussage zaehlt eine neue Luecke wieder, und nur sie.
+  const spaeter = wiedereinstiegAus(reihe(190, 110), HEUTE, shiftIsoDate(HEUTE, -20));
+  assert.deepEqual([spaeter.lage, spaeter.pauseTage, spaeter.seit], ["pause", 20, shiftIsoDate(HEUTE, -20)]);
+  const zurueck = wiedereinstiegAus([...reihe(190, 110), ...reihe(3, 0, 1)], HEUTE, shiftIsoDate(HEUTE, -30));
+  assert.deepEqual([zurueck.lage, zurueck.pauseTage], ["laeuft", 27]);
+  // Auch bei kurzem Verlauf ist es eine Aussage, nicht «nicht zu rechnen».
+  assert.equal(wiedereinstiegAus([...reihe(40, 30), ...reihe(5, 0)], HEUTE, HEUTE).datenKurz, false);
+  // Ohne Luecke in den Daten aendert seine Aussage nichts.
+  assert.deepEqual(wiedereinstiegAus(reihe(190, 0), HEUTE, HEUTE), wiedereinstiegAus(reihe(190, 0), HEUTE, null));
+});
+
+test("jeder Aufrufer fragt nach seiner Aussage: sonst glaubt ein Weg der Pause, die ein anderer nicht mehr sieht", () => {
+  const stellen = ["lib/coach.ts", "lib/chatbot.ts", "lib/fundamentPflege.ts", "lib/planPruefKontext.ts", "lib/qualitaetsWaechterPflege.ts", "app/api/coach/route.ts"];
+  for (const datei of stellen) {
+    const aufrufe = [...readFileSync(new URL(`../${datei}`, import.meta.url), "utf8").matchAll(/wiedereinstiegAus\(([\s\S]{0,160}?)\bnull,?\s*\)/g)].map((m) => m[1]);
+    assert.equal(aufrufe.length, 1, datei);
+    assert.match(aufrufe[0], /\.fundament\?\.ohnePauseBis \?\? $/, datei);
+  }
+});
+
+test("eine Woche ohne Aufzeichnung plant neu, aber nicht, wenn er in der Zeit trainiert hat", () => {
+  const geplant = new Date(`${shiftIsoDate(HEUTE, -3)}T10:00:00Z`);
+  const profil = { coachIntroCompleted: true, planLastRegeneratedAt: geplant, planLastAttemptAt: geplant, trainingSkeleton: null, settingsChangedAt: null };
+  const bedarf = (ohnePauseBis) => planRefreshNeed({ ...profil, fundament: { ohnePauseBis } }, "2099-01-01", HEUTE, [], [], false, reihe(60, 9).map((date) => ({ date })));
+  // Der Code kennt nur die Aufzeichnungen: er sagt nicht, dass er nicht trainiert hat.
+  assert.equal(bedarf(null).athlet, "Seit 9 Tagen ist kein Training aufgezeichnet, darum steigst du mit weniger Umfang wieder ein.");
+  assert.equal(bedarf(shiftIsoDate(HEUTE, -1)).needed, false);
 });
 
 test("was die Daten nicht wissen: ein junges Konto bekommt 'nicht zu rechnen' statt 'nicht aktiv'", () => {

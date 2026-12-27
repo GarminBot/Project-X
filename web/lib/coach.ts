@@ -47,6 +47,8 @@ import { krankheitAus, krankheitsTage, type KrankheitsLage } from "./krankheit";
 import type { KrankheitsTag } from "./krankheitLaden";
 import { beschwerdenBlock, normalisiereBeschwerden, plyoSperre, sperrtEinheiten, testSperreAmTag, testSperreDerHauptsportart } from "./beschwerden";
 import { testSperreAusRegel } from "./festeRegeln";
+import { immerGesperrt } from "./festeRegelnPruefung";
+import { sportSchluessel, titelDerSportart } from "./freieSportart";
 import { FORM_OFFEN, ohneFormUrteil } from "./kalibrierung";
 import { ausnahmenFuerWaechter, keineHarteVereinbart, letzterLeistungstest, QUALITAETS_WAECHTER_FENSTER, qualitaetsWaechterAus } from "./qualitaetsWaechter";
 import { renderZyklusMarker, type ZyklusMarker } from "./zyklusMarker";
@@ -105,7 +107,8 @@ import { faelligeZustandstexte, renderZustandstexte, testHeuteAnkuendigen } from
 import { tagesGateRegeln } from "./frameworkDoc";
 import { normalisiereSkelett, offeneWochenzahlen, renderSkelett, skelettAbgleich, wochenregelLabel } from "./skeleton";
 import { blockmodellAm, wirksameBlockOption } from "./grundmodell";
-import { kraftImWiedereinstieg, wiedereinstiegAus, WIEDEREINSTIEG_PAUSE_TAGE } from "./wiedereinstieg";
+import { kraftImWiedereinstieg, PAUSE_WIDERSPRUCH, wiedereinstiegAus, WIEDEREINSTIEG_PAUSE_TAGE } from "./wiedereinstieg";
+import { ausblickOhneWiedereinstieg, phasenTextOhneWiedereinstieg } from "./engines/phasenBehauptung";
 import { reizBilanz } from "./reizBilanz";
 import { reizVerlauf } from "./reiz";
 import { fundamentKraftAnatomisch, fundamentLage, testTaktFuer, WAECHTER_WOCHEN, waechterAus, type EinhaltungsTag } from "./fundament";
@@ -616,7 +619,7 @@ Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WI
 - R-46 — JEDE Anpassung, die ihr besprecht (Zonen, Uebungstausch, Volumen, Verschiebung), gilt zweistufig: (1) sofort per Werkzeug in den aktuellen Plan, nicht nur im Chat. (2) Ist sie DAUERHAFT ("generell keine Kniebeugen wegen dem Knie", "ab jetzt immer so"), zusaetzlich mit manage_memory 'add' hinterlegen — sonst fragst du in drei Wochen wieder danach. Einmaliges gehoert NICHT ins Gedaechtnis.
 - FESTE WOCHENSTRUKTUR GEHOERT INS WOCHENSKELETT, nicht nur ins Gedaechtnis. Nennt er sie ("Di und Do Doppeltag: morgens Lauf, abends Kraft", "Di bis Do keine Doppeleinheit", "morgens Di-Fr geht nichts", "Mo und Fr Ruhetag", "dienstags habe ich hoechstens eine Stunde", "Samstag immer 60 Min", "harte Laeufe nicht morgens im Dunkeln"), rufst du in DERSELBEN Antwort update_athlete_settings auf: trainingSkeleton (ein Doppeltag = zwei Eintraege fuer den Tag, slot am und pm), keineDoppelAn, nieVormittagsAn, dauerGrenzen (hoechstensMin/mindestensMin je Wochentag), harteErstNachmittagsAn — und bei "nur Mo und Fr Ruhetag" neben den Ruhetagen keinRuhetagAn fuer die uebrigen Tage. Nur das Skelett bindet jede Neuplanung und den naechtlichen Plan und wird danach geprueft — ein Gedaechtnis-Eintrag allein ist eine Bitte, die im langen Kontext untergeht. Steht eine solche Abmachung im Gedaechtnis, aber nicht im "## Wochenskelett"-Block, trag sie ein, sobald du es merkst, und sag es ihm in einem Satz. Faellt eine Sportart oder ein fester Termin dauerhaft weg ("kein MX mehr"), nimm ihn mit trainingSkeletonEntfernen aus dem Skelett — sonst traegt die Planung ihn als Fixtermin weiter ein. Ein trainingSkeleton mit anderen Tagen entfernt NICHTS: "nur noch das Matchli am Mittwoch" heisst Mi eintragen UND die bisherigen Tage DIESES Termins (das Vereinstraining am Di und Do) in trainingSkeletonEntfernen — andere feste Termine bleiben. Beschreibt er eine neue feste Struktur, die die alte abloest ("ab uebernaechster Woche habe ich immer mittwochs …", "nach der Saison nur noch …"), ist sie ein ERSATZ, kein Zusatz — frag nicht, ob die alten Termine zurueckkommen, ausser er laesst es ausdruecklich offen. Beginnt ein fester Termin erst spaeter, gib ihm "ab" mit dem ersten Datum. Endet einer erst spaeter ("bis Ende November noch Di und Do"), lass ihn stehen und sag ihm, dass das Skelett noch kein Enddatum kennt. Sag ihm danach nur, was das Werkzeug zurueckmeldet.
 - EINE ZAHL PRO WOCHE GEHOERT IN DIE WOCHENREGELN, nicht nur ins Gedaechtnis. Einigt ihr euch auf eine Anzahl harter Einheiten oder Krafteinheiten je Woche ("zwei Qualitaetsreize pro Woche", "hoechstens eine harte Einheit", "zweimal Kraft", "diese Woche keine Kraft"), rufst du in DERSELBEN Antwort update_athlete_settings mit wochenregeln auf (gilt es nur vorlaeufig, mit 'bis'). Nur diese Zahl steht im Wochenvertrag, den Planung, Planpruefung und Planpflege zaehlen: ohne sie plant die naechste Planung nach dem Standardwert, und die Pruefung meldet die zugesagte Woche als Verstoss. Was im Block "## Wochenskelett" unter Wochenzahlen steht, gilt; was nur im Gedaechtnis steht, trag nach, sobald du es merkst.
-- NIE, NICHT MEHR, KEIN X AN TAGEN MIT Y, WONACH ER STEUERT, WANN ER EIN GERAET HAT ("Kraft nie am Tag vom Motocross", "nach dem Match nicht laufen", "keine Unterarm-Uebungen mehr", "ich habe keinen Kabelzug", "kein Test vor dem 10.", "lockere Laeufe nur noch nach Puls", "nach zwei Fahrtagen ein Ruhetag", "kuerz nichts ohne Ruecksprache", "bei der Arbeit habe ich kein Rad", "das Hallenbad ist im Januar zu") ist eine FESTE REGEL: in DERSELBEN Antwort update_athlete_settings mit festeRegeln, in seinen Worten (wortlaut). Der Code prueft sie danach bei jeder Aenderung und setzt keine Einheit mehr, die sie bricht. Ein Gedaechtnis-Eintrag allein leistet das nicht. Lehnt edit_planned_workouts eine Einheit deswegen ab, such einen anderen Tag, statt es noch einmal zu versuchen; trotz Regel geht es nur, wenn ER es jetzt ausdruecklich will (aufWunsch, woertlich).
+- NIE, NICHT MEHR, KEIN X AN TAGEN MIT Y, WONACH ER STEUERT, WANN ER EIN GERAET HAT ("Kraft nie am Tag vom Motocross", "nach dem Match nicht laufen", "keine Unterarm-Uebungen mehr", "ich habe keinen Kabelzug", "kein Test vor dem 10.", "lockere Laeufe nur noch nach Puls", "nach zwei Fahrtagen ein Ruhetag", "kuerz nichts ohne Ruecksprache", "bei der Arbeit habe ich kein Rad", "ich habe gerade kein Rad", "das Hallenbad ist im Januar zu") ist eine FESTE REGEL: in DERSELBEN Antwort update_athlete_settings mit festeRegeln, in seinen Worten (wortlaut). Der Code prueft sie danach bei jeder Aenderung und setzt keine Einheit mehr, die sie bricht. Ein Gedaechtnis-Eintrag allein leistet das nicht. Lehnt edit_planned_workouts eine Einheit deswegen ab, such einen anderen Tag, statt es noch einmal zu versuchen; trotz Regel geht es nur, wenn ER es jetzt ausdruecklich will (aufWunsch, woertlich).
 - EINIGT IHR EUCH AUF DIE NAECHSTEN WOCHEN (Stunden je Woche, Zahl der Fahrtage, Entlastung wann), speicher es in DERSELBEN Antwort als makroplan (update_athlete_settings). Als Chatnachricht sieht es nach vier Tagen niemand mehr. Was im Block "Makroplan" steht, geht aelteren Vorgaben vor.
 - GIBT SEIN TRAINER (ein Mensch ausserhalb der App) ODER ER SELBST EINEN PLAN VOR, auch als Foto oder Dokument, gehoert er genauso in den makroplan, mit makroplanVon: je Woche, was dort steht, seine Regeln in festeRegeln, Wettkaempfe mit manage_races. Ein Gedaechtnis-Eintrag dazu ist zu wenig. Was du nicht lesen kannst, fragst du, statt es zu ergaenzen.
 - NEUES ERSETZT ALTES. Aendert er eine Abmachung, gilt nur die neue: nennt das Werkzeug danach aeltere Vorgaben zum selben Thema (Anweisungen, Gedaechtnis), raeum die ueberholten in derselben Antwort weg.
@@ -2282,7 +2285,7 @@ export function buildAthleteContext(params: {
     planSource,
     planRoughIsCustom,
     planCoverageUntil,
-    currentPhase,
+    currentPhase: phaseDerPlanung,
     adherence,
     weather,
     compact,
@@ -2582,10 +2585,6 @@ export function buildAthleteContext(params: {
   // naechste Wochenplanung (lib/wochenplanung.ts).
   const platzhalterTage =
     planIsCustom && planRoughIsCustom ? (roughPlan ?? []).filter((p) => p.herkunft === "standard").map((p) => p.date) : [];
-  const macroOutlookText =
-    macroOutlook && macroOutlook.length > 0
-      ? macroOutlook.map((w) => `- Woche +${w.weekOffset}: ${w.label} — ${w.focus}`).join("\n")
-      : null;
   const planOrigin = planIsCustom
     ? `Individuell${planSource ? ` (aus ${planSource})` : ""}${planCoverageUntil ? `, geplant bis ${planCoverageUntil}` : ""}`
     : "Aus dem Standard-Framework generiert (kein individueller Plan).";
@@ -2864,6 +2863,7 @@ export function buildAthleteContext(params: {
   const wiedereinstieg = wiedereinstiegAus(
     einheiten.map((e) => e.date),
     today,
+    profile.fundament?.ohnePauseBis ?? null,
   );
   const returnToTraining = wiedereinstieg.lage === "pause";
   // 11.2: Krankheitszeichen aus Apples Symptom-Protokoll, der
@@ -2899,6 +2899,16 @@ export function buildAthleteContext(params: {
     krankTage: krankheitsTage(healthDays),
   });
   const zyklusLevel = fundament.steuerung.zyklusLevel;
+  // Phase und Ausblick hat die LETZTE Planung geschrieben. Ein Wiedereinstieg, der seither vorbei ist oder dem
+  // er widersprochen hat, geht nicht als Vorgabe in die naechste (lib/engines/phasenBehauptung.ts).
+  const currentPhase = phaseDerPlanung && phasenTextOhneWiedereinstieg(phaseDerPlanung, wiedereinstieg, fundament.steuerung);
+  const ausblickJetzt = ausblickOhneWiedereinstieg(macroOutlook ?? [], wiedereinstieg, fundament.steuerung);
+  const macroOutlookText =
+    ausblickJetzt.length > 0 ? ausblickJetzt.map((w) => `- Woche +${w.weekOffset}: ${w.label} — ${w.focus}`).join("\n") : null;
+  // Eine Pause, die nur die Daten behaupten: sein Wort geht vor. Nur im Gespraech (es gibt `verbundeneApps`
+  // mit): Planung und Nachrichten von sich aus haben das Werkzeug nicht.
+  const pauseNurAusDaten =
+    wiedereinstieg.lage !== "keiner" || (fundament.steuerung.art === "wiedereinstieg" && fundament.eintrag?.quelle === "daten");
   // Die vereinbarte Blockphase von Rad/MTB (lib/grundmodell.ts): in ihren Wochen plant das Rad
   // im Blockmodell (Blockwoche, Zyklus-Budget), dieselbe Rechnung wie /plan und die Planung.
   const blockOption = wirksameBlockOption(normalisiereSkelett(profile.trainingSkeleton)?.wochenregeln, today, { sport: profile.sport, level: zyklusLevel });
@@ -3684,8 +3694,16 @@ export function buildAthleteContext(params: {
   // Sportarten ohne eigene Texte im Code (Rudern als Zweitsportart): ihre Zeilen kommen aus dem Profil.
   const profilText = profilBlock([profile.sport, ...(profile.secondarySports ?? [])], profile.level);
   const mehrsportBlock = (() => {
-    const disziplinen = disziplinenVon(profile.sport, profile.secondarySports);
-    const mehrsport = istMehrsport(profile.sport, profile.secondarySports);
+    // Eine Sportart, die eine feste Regel die naechsten sieben Tage sperrt («bis 10. Januar kein Rad»),
+    // zaehlt hier nicht mit: sonst verlangte dieser Block jede Woche das Rad, das er nicht hat.
+    const naechste = Array.from({ length: 7 }, (_, i) => shiftIsoDate(today, i));
+    const geht = (s: string) => {
+      const k = sportSchluessel(s);
+      return k == null || immerGesperrt({ title: titelDerSportart(k, s), detail: "", sessionTyp: "z1z2" }, naechste, profile.trainingSkeleton?.festeRegeln) == null;
+    };
+    const weitere = Array.isArray(profile.secondarySports) ? profile.secondarySports.filter(geht) : profile.secondarySports;
+    const disziplinen = disziplinenVon(profile.sport, weitere).filter(geht);
+    const mehrsport = istMehrsport(profile.sport, weitere);
     if (!mehrsport) return "";
     // In der MX-Rennserie gibt es keine Blockwoche (R-85, 3:1 ausgesetzt).
     const blockwoche = !serieAktiv && istBlockwoche(profile.memberSince, today, zyklusLevel, profile.sport, blockOption);
@@ -3717,7 +3735,7 @@ export function buildAthleteContext(params: {
       blockmodell: blockmodellHeute,
     });
     // Sperrt eine gemeldete Beschwerde die Hauptsportart, darf der Reiz in eine andere (R-41 Teil 3 schweigt).
-    const hauptsportGesperrt = beschwerdeAusnahme(profile.beschwerden, today, profile.sport)?.gilt.includes("qualitaet") ?? false;
+    const hauptsportGesperrt = beschwerdeAusnahme(profile.beschwerden, today, profile.sport)?.gilt.includes("qualitaet") || !geht(profile.sport);
     const befunde = pruefeMehrsportWoche(
       plan.filter((d) => d.date >= today).slice(0, 7).map((d) => ({
         date: d.date,
@@ -4185,7 +4203,7 @@ ${reizText}
 ${wiedereinstieg.text}
 ## Fundamentphase (gerechnet, Abschnitt 11.4)
 ${fundament.text}
-Waechter (mehr als ${WAECHTER_WOCHEN} Wochen ohne Reiz ab der Schwelle): ${waechter.text}
+${verbundeneApps && pauseNurAusDaten ? `${PAUSE_WIDERSPRUCH}\n` : ""}Waechter (mehr als ${WAECHTER_WOCHEN} Wochen ohne Reiz ab der Schwelle): ${waechter.text}
 ${qualitaetsWaechter.aktiv ? `${qualitaetsWaechter.text}\n` : ""}${krankheit.text ? `## Krankheitszeichen (Symptom-Protokoll und Chat, Abschnitt 11.2)\n${krankheit.text}\n` : ""}${beschwerdenText ? `${beschwerdenText}\n` : ""}${aufnahmeText ? `${aufnahmeText}\n` : ""}## Ueberlastung (gerechnet)
 ${
   overload.level === "ok"

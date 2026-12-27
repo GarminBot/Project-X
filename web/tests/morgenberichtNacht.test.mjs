@@ -42,7 +42,7 @@ const { runDueProactiveWork } = await import("../lib/proactive.ts");
 const { loadAthleteState } = await import("../lib/engines/state.ts");
 const { checkHealthAlerts } = await import("../lib/healthAlert.ts");
 const { getHealthMetricForDate, getHealthMetrics } = await import("../lib/repo.ts");
-const { currentTimeIn, shiftIsoDate, todayIsoIn } = await import("../lib/time.ts");
+const { currentTimeIn, shiftIsoDate, todayIsoIn, todayIsoZurich } = await import("../lib/time.ts");
 
 const echtesFetch = globalThis.fetch;
 const telegram = [];
@@ -83,11 +83,16 @@ after(async () => {
   for (const id of konten) await db.delete(users).where(eq(users.id, id));
 });
 
-/** Eine Zone, in der es JETZT 09:xx Uhr ist (Etc/GMT-N heisst UTC+N). */
+/**
+ * Eine Zone, in der es JETZT 09:xx oder 10:xx Uhr ist (Etc/GMT-N heisst UTC+N), und zwar am selben Tag wie
+ * in Zuerich: nach 20 Uhr lag der Morgen sonst schon im naechsten Tag, und die Aufzeichnung von «heute» galt
+ * dem Zustand (gerechnet in Zuercher Tagen) als zukuenftig (27.12.2026, 20:26 Uhr).
+ */
 function morgenZone() {
-  let versatz = (((9 - new Date().getUTCHours()) % 24) + 24) % 24;
-  if (versatz > 14) versatz -= 24;
-  return versatz === 0 ? "Etc/GMT" : `Etc/GMT${versatz > 0 ? "-" : "+"}${Math.abs(versatz)}`;
+  const utc = new Date().getUTCHours();
+  const versaetze = [9, 10].flatMap((uhr) => [uhr - utc, uhr - utc + 24]).filter((v) => v >= -12 && v <= 14);
+  const zonen = versaetze.map((v) => (v === 0 ? "Etc/GMT" : `Etc/GMT${v > 0 ? "-" : "+"}${Math.abs(v)}`));
+  return zonen.find((z) => todayIsoIn(z) === todayIsoZurich()) ?? zonen[0];
 }
 
 /** Zwanzig ruhige Naechte: 8 h, Ruhepuls 48, HRV 70. */

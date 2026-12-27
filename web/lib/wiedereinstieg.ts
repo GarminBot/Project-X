@@ -96,6 +96,23 @@ const REGEL =
   "begruende damit nichts und sag dem Athleten nicht, er sei im Wiedereinstieg. " +
   "Was ein Eintrag sonst sagt — Vorgeschichte, eine Verletzung, ein kuenftiger Termin — gilt weiter.";
 
+/**
+ * Steht im Chat neben jeder Pause, die nur die Daten behaupten (lib/coach.ts). Am 27.12.2026 widersprach
+ * jemand «15 Wochen Pause», der Coach gab ihm recht, und 42 Minuten spaeter begann der Planlauf genau
+ * damit die Fundamentphase. Festhalten konnte der Coach den Widerspruch nirgends.
+ */
+export const PAUSE_WIDERSPRUCH =
+  "Diese Pause ist nur aus den Aufzeichnungen gerechnet. Sagt er, er habe in dieser Zeit trainiert, nur nicht aufgezeichnet, gilt sein Wort: " +
+  "halte es in derselben Antwort fest (update_athlete_settings, fundament mit aktion 'keinePause' und grund in seinen Worten). Ohne das rechnet die Planung weiter mit der Pause.";
+
+/**
+ * Der letzte Tag mit Training vor einer Luecke: aufgezeichnet, oder der, bis zu dem er nach eigenen Worten
+ * trainiert hat (`profile.fundament.ohnePauseBis`). EINE Antwort fuer den kurzen Wiedereinstieg, die lange
+ * Pause (lib/fundament.ts langePauseAus) und die Woche ohne Training (lib/plan.ts planRefreshNeed).
+ */
+export const zuletztTrainiert = (aufgezeichnet: string, ohnePauseBis: string | null | undefined): string =>
+  ohnePauseBis && ohnePauseBis > aufgezeichnet ? ohnePauseBis : aufgezeichnet;
+
 /** Der Stand ohne die angehaengte Regel — fuer Stellen, die nur die Tatsache zitieren (Nachfassen). */
 export const standOhneRegel = (w: Pick<Wiedereinstieg, "text">): string => w.text.replace(` ${REGEL}`, "");
 
@@ -104,8 +121,26 @@ export const standOhneRegel = (w: Pick<Wiedereinstieg, "text">): string => w.tex
  *
  * `trainingsTage`: ISO-Daten aller aufgezeichneten Einheiten (Reihenfolge und
  * Doppelte egal). Die Aufrufer laden die letzten 500 Einheiten.
+ *
+ * `ohnePauseBis` (profile.fundament): bis dahin ist keine Luecke eine Pause, das hat er gesagt.
+ * Pflicht, damit kein Aufrufer sie vergisst und einer der Pause weiter glaubt.
  */
-export function wiedereinstiegAus(trainingsTage: readonly string[], heute: string): Wiedereinstieg {
+export function wiedereinstiegAus(trainingsTage: readonly string[], heute: string, ohnePauseBis: string | null): Wiedereinstieg {
+  const w = ausDenTagen(trainingsTage, heute, ohnePauseBis);
+  if (!ohnePauseBis || w.lage !== "keiner") return w;
+  const nurDaten = ausDenTagen(trainingsTage, heute, null);
+  if (nurDaten.lage === "keiner") return w;
+  return {
+    ...w,
+    // Sein Wort ist eine Aussage: wer trotzdem von der Pause spricht, dem widerspricht der Stand.
+    datenKurz: false,
+    text:
+      `Nicht aktiv. In den Aufzeichnungen fehlen ${nurDaten.pauseTage} Tage, aber der Athlet hat gesagt, dass er in dieser Zeit trainiert hat, nur nicht aufgezeichnet. ` +
+      `Das gilt: sprich nicht von einer Pause, und kuerze damit nichts. ${REGEL}`,
+  };
+}
+
+function ausDenTagen(trainingsTage: readonly string[], heute: string, ohnePauseBis: string | null): Wiedereinstieg {
   const tage = [...new Set(trainingsTage.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= heute))].sort();
   const leer = { datenKurz: false, seit: null, pauseTage: null, woche: null, ende: null, ohneIntensitaetBis: null, durchgehendSeit: null, letzter: null };
   if (tage.length === 0) {
@@ -117,7 +152,7 @@ export function wiedereinstiegAus(trainingsTage: readonly string[], heute: strin
     };
   }
 
-  const letzte = tage[tage.length - 1];
+  const letzte = zuletztTrainiert(tage[tage.length - 1], ohnePauseBis);
   const offen = tageZwischen(letzte, heute);
   if (offen >= WIEDEREINSTIEG_PAUSE_TAGE) {
     return {
@@ -137,7 +172,7 @@ export function wiedereinstiegAus(trainingsTage: readonly string[], heute: strin
   let beginn: string | null = null;
   let pause = 0;
   for (let i = tage.length - 1; i > 0; i--) {
-    const luecke = tageZwischen(tage[i - 1], tage[i]);
+    const luecke = tageZwischen(zuletztTrainiert(tage[i - 1], ohnePauseBis), tage[i]);
     if (luecke >= WIEDEREINSTIEG_PAUSE_TAGE) {
       beginn = tage[i];
       pause = luecke;

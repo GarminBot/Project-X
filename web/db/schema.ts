@@ -1289,6 +1289,12 @@ export type FundamentEintrag = {
   entscheid?: { seit: string; grund: string } | null;
   /** Das Ende. Danach gilt die regulaere Steuerung. */
   ende?: { am: string; grund: "kriterien" | "entscheid" | "ohne-antwort" | "athlet" | "betreiber" | "level" } | null;
+  /**
+   * Bis zu diesem Tag ist keine Luecke in den Aufzeichnungen eine Pause: er hat gesagt, er habe
+   * trainiert, nur nicht aufgezeichnet. Gilt fuer die Fundamentphase und den kurzen Wiedereinstieg
+   * (lib/wiedereinstieg.ts). Eine Luecke danach zaehlt wieder.
+   */
+  ohnePauseBis?: string | null;
 };
 
 /**

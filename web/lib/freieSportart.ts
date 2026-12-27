@@ -10,7 +10,7 @@
  * «Rudereinheit» dasselbe sind.
  */
 import { falte } from "./falte";
-import { sportFamilie, type SportFamilie } from "./sportFamilie";
+import { sportFamilie, TITEL_DER_FAMILIE, type SportFamilie } from "./sportFamilie";
 import { sportKennung } from "./sportProfil";
 
 /** Woran die Einheiten einer Sportart gezaehlt werden: an ihrer Familie, sonst am Stamm ihres Worts. */
@@ -42,6 +42,9 @@ export function sportSchluessel(sport: string | null | undefined): SportSchluess
   const s = stamm(sport ?? "");
   return s ? `${WORT}${s}` : null;
 }
+
+/** Ein Titel, an dem der Code diese Sportart erkennt: fuer eine Probe gegen seine festen Regeln. */
+export const titelDerSportart = (s: SportSchluessel, name = "Andere Sportart"): string => (istWortSchluessel(s) ? name : (TITEL_DER_FAMILIE[s] ?? s));
 
 /** Nennt der Text diese Sportart und keine andere daneben? «Kraft: Rudern vorgebeugt» ist Kraft. */
 export function nenntSportart(text: string | null | undefined, s: SportSchluessel): boolean {

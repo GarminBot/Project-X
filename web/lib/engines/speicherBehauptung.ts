@@ -37,6 +37,7 @@
 import type { Wochentag } from "@/db/schema";
 import { shiftIsoDate, weekdayShortZurich, zonenTeile } from "@/lib/time";
 import { beschreibeWiederholung, ortsUhrzeit, terminAm } from "@/lib/wiederholung";
+import { geraetNachfassHinweis, type GeraetLuecke } from "./geraetFehlt";
 
 function normalisiere(s: string): string {
   return s
@@ -778,6 +779,8 @@ export type SpeicherWiderspruch = {
   abgelehnt?: { werkzeug: string; grund: string }[];
   festgehalten?: { satz: string };
   wochenzahl?: { satz: string };
+  /** Er sagt, ihm fehle ein Geraet oder er sei unterwegs, und der Plan verlangt es weiter (lib/engines/geraetFehlt.ts). */
+  geraet?: GeraetLuecke;
 };
 
 function tagWort(iso: string, heute: string): string {
@@ -863,6 +866,7 @@ export function speicherNachfassHinweis(w: SpeicherWiderspruch): string {
         "Steht sie schon unter «Wochenzahlen» im Wochenskelett oder war es keine Abmachung mit ihm, stimmt die Antwort so.",
     );
   }
+  if (w.geraet) teile.push(geraetNachfassHinweis(w.geraet));
   return teile.join("\n");
 }
 
@@ -875,6 +879,7 @@ export function speicherGrund(w: SpeicherWiderspruch): string {
     w.abgelehnt?.length ? "abgelehnt" : "",
     w.festgehalten ? "festgehalten" : "",
     w.wochenzahl ? "wochenzahl" : "",
+    w.geraet ? "geraet" : "",
   ]
     .filter(Boolean)
     .join("+");

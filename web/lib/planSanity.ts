@@ -41,8 +41,8 @@ import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { katalogAm, type BlockOption } from "./grundmodell";
 import { zielwertBefunde, type Zielbaender } from "./zielBaender";
 import { kontrollwertBefunde, type KontrollLage } from "./kontrollwert";
-import { istWortSchluessel } from "./freieSportart";
-import { sportFamilie } from "./sportFamilie";
+import { titelDerSportart } from "./freieSportart";
+import { sportFamilie, TITEL_DER_FAMILIE } from "./sportFamilie";
 import { arbeitszeitBefunde, type ArbeitszeitStand } from "./arbeitszeit";
 import { pflichtterminBefunde, type PflichtTermin } from "./pflichttermin";
 import { krankheitsVerstoss } from "./krankheitSperre";
@@ -56,7 +56,7 @@ import { istMxEinheit } from "./mx";
 import { planDosis } from "./reiz";
 import { rennserieBefunde, type RennserieMarker } from "./rennserie";
 import { abstandsVerstoesse, reizPlaetze, type AbstandKontext } from "./harteTage";
-import { kraftVerstoesse, type KraftKontext, type KraftZeile } from "./kraftAbstand";
+import { kraftVerstoesse, type KraftKontext } from "./kraftAbstand";
 import { zielwerteImTest } from "./testOhneZiel";
 import { einheitPasst, kraftVerbotenAm, regelVerstoesse, verbotenAm, type RegelLageHeute, type RegelZeile } from "./festeRegelnPruefung";
 import { regelGiltAm } from "./festeRegeln";
@@ -397,6 +397,7 @@ export type PruefKontext = {
     /** Tagesabschnitt und Startzeit: ohne sie stand die Kraft von gestern immer auf 20 Uhr (Pruefer-Befund 16.11.2026). */
     slot?: string | null;
     startTime?: string | null;
+    watchSport?: string | null;
   }[];
   /**
    * Fuer Check 4 und die uebrigen Wochenvergleiche (Hyrox, Masters, Varianten,
@@ -944,7 +945,7 @@ export function wochenBilanzenFuer(plan: PruefbarerTag[], ctx: PruefKontext): Wo
   const imPlan = new Set(plan.map((t) => t.date));
   const vergangen = (ctx.vorwoche ?? [])
     .filter((v) => v.date >= montag && !imPlan.has(v.date))
-    .map((v) => ({ date: v.date, title: v.title ?? "", detail: v.detail ?? "", sessionTyp: v.sessionTyp, durationMin: v.durationMin, arbeitMin: v.arbeitMin, pinned: v.pinned, outcome: v.outcome }));
+    .map((v) => ({ date: v.date, title: v.title ?? "", detail: v.detail ?? "", sessionTyp: v.sessionTyp, durationMin: v.durationMin, arbeitMin: v.arbeitMin, pinned: v.pinned, outcome: v.outcome, watchSport: v.watchSport }));
   const abstand = abstandKontextAus(ctx);
   const zeilenFuerAbstand = abstand ? abstandZeilen(plan, ctx) : [];
   const umfang = umfangKontextAus(ctx);
@@ -962,7 +963,7 @@ export function wochenBilanzenFuer(plan: PruefbarerTag[], ctx: PruefKontext): Wo
     fahrtage: w.fahrtage,
     kraftVerboten: regeln?.length ? (d) => kraftVerbotenAm(d, [...vergangen, ...plan], regeln, regelLageAus(ctx, w.heute)) : undefined,
     sportVerboten: regeln?.length
-      ? (d, sportart) => verbotenAm({ date: d, title: istWortSchluessel(sportart) ? "Andere Sportart" : (TITEL_DER_FAMILIE[sportart] ?? sportart), detail: "", sessionTyp: "z1z2" }, [...vergangen, ...plan], regeln, regelLageAus(ctx, w.heute))
+      ? (d, sportart) => verbotenAm({ date: d, title: titelDerSportart(sportart), detail: "", sessionTyp: "z1z2" }, [...vergangen, ...plan], regeln, regelLageAus(ctx, w.heute))
       : undefined,
     geschuetzt: w.geschuetzt,
     // EINE MX-EINHEIT IST EIN QUALITAETSREIZ — unabhaengig davon, wie das Modell
@@ -990,17 +991,20 @@ export function abstandKontextAus(ctx: PruefKontext): AbstandKontext | null {
 /**
  * Die Zeilen, an denen der Abstand gemessen wird: der Plan und davor die vergangenen
  * Planzeilen, die er nicht selbst traegt — der harte Tag von gestern zaehlt fuer morgen.
+ *
+ * Die Sportart der Uhr geht mit: fast jeder dritte Titel nennt keine («VO2max auf dem Peloton»,
+ * «Grundlage locker»), und eine feste Regel fuers Rad oder den Lauf sah diese Einheiten nicht.
  */
-export function abstandZeilen(plan: readonly PruefbarerTag[], ctx: PruefKontext): KraftZeile[] {
+export function abstandZeilen(plan: readonly PruefbarerTag[], ctx: PruefKontext): RegelZeile[] {
   const imPlan = new Set(plan.map((t) => t.date));
   const davor = (ctx.vorwoche ?? [])
     .filter((v) => !imPlan.has(v.date))
     // Was nicht im Plan steht, aendert die Planung nicht: auch die Zeilen von heute, wenn die
     // Wochenplanung am Sonntagabend erst ab Montag plant (Pruefer-Befund 16.11.2026).
-    .map((v) => ({ date: v.date, title: v.title ?? "", detail: v.detail ?? "", sessionTyp: v.sessionTyp, durationMin: v.durationMin, arbeitMin: v.arbeitMin, slot: v.slot, startTime: v.startTime, pinned: v.pinned, outcome: v.outcome, fest: true }));
+    .map((v) => ({ date: v.date, title: v.title ?? "", detail: v.detail ?? "", sessionTyp: v.sessionTyp, durationMin: v.durationMin, arbeitMin: v.arbeitMin, slot: v.slot, startTime: v.startTime, pinned: v.pinned, outcome: v.outcome, watchSport: v.watchSport, fest: true }));
   return [
     ...davor,
-    ...plan.map((t) => ({ date: t.date, title: t.title, detail: t.detail, sessionTyp: t.sessionTyp, durationMin: t.durationMin, arbeitMin: t.arbeitMin, slot: t.slot, startTime: t.startTime, pinned: t.pinned, outcome: t.outcome })),
+    ...plan.map((t) => ({ date: t.date, title: t.title, detail: t.detail, sessionTyp: t.sessionTyp, durationMin: t.durationMin, arbeitMin: t.arbeitMin, slot: t.slot, startTime: t.startTime, pinned: t.pinned, outcome: t.outcome, watchSport: t.watchSport })),
   ];
 }
 
@@ -1192,9 +1196,6 @@ function pruefeFesteRegeln(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
     athletenText: v.athletenText,
   }));
 }
-
-/** So heisst eine aufgezeichnete Einheit als Zeile, damit `einheitPasst` sie zaehlt wie eine geplante. */
-const TITEL_DER_FAMILIE: Partial<Record<SportFamilie, string>> = { lauf: "Lauf", rad: "Rad", schwimmen: "Schwimmen", fussball: "Fussball", mx: "Motocross", kraft: "Kraft" };
 
 /** Weicht eine Woche vom abgemachten oder vorgegebenen Plan ab (lib/makroplan.ts, Validator 27)? Auch fuer den Zweitversuch. */
 export function makroBefundeFuer(plan: PruefbarerTag[], ctx: PruefKontext): MakroBefund[] {

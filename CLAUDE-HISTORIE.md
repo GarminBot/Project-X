@@ -5960,3 +5960,50 @@ An den elf echten Konten nur die Länge der Anfrage gerechnet, nichts ans Modell
 **Nachgezogen am selben Nachmittag:** Meldete der kleine Weg einen Fehler, übernahm beim nächsten Mal der Neuaufbau. Brach er aber ab, zum Beispiel an einer lesbaren Antwort ohne Einheiten, blieb der Fehler ohne Vermerk, und jeder Planlauf hätte denselben Versuch wiederholt. Jetzt übernimmt der Neuaufbau noch im selben Lauf. Volle Suite danach 10'089 von 10'089 grün.
 
 **Offen:** die ersten echten Umplanungen lesen, und wie oft jemand eine zweite in derselben Woche bekommt.
+
+## 27.12.2026 — Kein Rad da, und eine Pause, die keine war (R-159, live)
+
+**Anlass:** Nach der Wochenplanung vom Sonntagabend alle neuen Wochen gelesen. Zwei Personen hatten dem Coach vorher geschrieben, dass sie kein Rad da haben oder verreist sind, und in beiden neuen Wochen standen Radeinheiten. Dazu kamen drei Fehlalarme in den Prüfungen und eine Nachricht mit «… sonst stelle ich morgen auf einen Lauf um». Am selben Abend widersprach eine dritte Person der Aussage «15 Wochen Pause», und eine Dreiviertelstunde später kürzte der Planlauf ihren Plan mit genau dieser Pause. Keine Migration. Am KI-Modell und an der Denktiefe ändert sich nichts.
+
+**Ursache:** «Kein Rad da» stand als Notiz im Gedächtnis, und die vereinbarte Wochenzahl («Rad mindestens 1») verlangte weiter eines. Eine feste Regel hätte das verhindert, aber niemand setzte sie. Mit der Regel hätten sich zudem zwei Prüfungen widersprochen: Die eine verbot das Rad, die andere verlangte es.
+
+**Gemacht**
+
+- **Aus dem Satz wird eine feste Regel (R-159, `lib/engines/geraetFehlt.ts`):** Schreibt jemand, dass ein Gerät fehlt, oder dass er verreist ist, und der Plan enthält in den nächsten 14 Tagen solche Einheiten, fasst der Code in der bestehenden Runde nach. Der Coach sperrt dann die Sportart und fragt nach dem Ende.
+- **Was gesperrt ist, verlangt niemand mehr:** Wochenvertrag, Auftrag an den Planer und Mehrsport-Block lassen eine Sportart weg, solange eine Regel sie an jedem verbleibenden Tag der Woche sperrt. Die Wochenzahl bleibt stehen und gilt danach wieder.
+- **Die Sportart der Uhr geht in jede Prüfung mit:** 129 von 417 Trainingszeilen seit dem 1. September (31 %) nennen im Titel keine Sportart. Eine Regel fürs Rad sah sie bis dahin nicht.
+- **«Sonst stelle ich das um» verspricht der Coach nicht mehr:** Niemand ändert den Plan, weil eine Antwort ausbleibt. Der Satz wird einmal neu geschrieben, danach fällt weg, was ab «sonst» steht.
+- **Sein Wort geht vor den Aufzeichnungen (`fundament.ohnePauseBis`):** Sagt jemand, es sei in der angeblichen Pause trainiert worden, nur ohne Uhr, hält der Coach es fest (`keinePause`). Kurzer Wiedereinstieg, Fundamentphase und «eine Woche ohne Training» rechnen dann nicht mehr mit der Lücke. Bisher ging das nicht: «beenden» lehnte das Werkzeug ab, solange keine Phase lief. Die Nachrichten sagen jetzt «ohne aufgezeichnetes Training» statt «Pause» und laden zum Widerspruch ein.
+- **Der fehlende Umfang bei neuen Konten:** Nannte jemand nur, wie oft trainiert wird, versprach der Coach einen Plan auf diesem Umfang, und der Code plante am unteren Ende. Das Werkzeug sagt ihm jetzt, mit wie vielen Minuten der Plan beginnt, und er fragt nach den Stunden. Die Sätze der Aufnahme stimmen auch für Konten, die schon einen Plan haben.
+- **Drei Fehlalarme weniger:** Das Tempo in der Klammer hinter dem Einlaufen galt als Schwellentempo, ein Leistungstest als zu kurze harte Einheit, und am Sonntagabend zählten noch die Lücken der endenden Woche. Der letzte Punkt löste jedes Mal einen unnötigen zweiten Versuch aus.
+
+**Beim Prüfen gefunden und behoben**
+
+- **Vier Einheiten «auf dem Peloton» blieben im Trockenlauf stehen,** obwohl die Regel gesetzt war. Dem Vorschlag fehlte die Sportart der Uhr, siehe oben.
+- **Die Sperre endete zu früh:** Aus «mein Velo ist in der Werkstatt» machte der Coach in der Gesprächsprobe eine Sperre bis zum nächsten Tag, und einmal hob er die Wochenzahl gleich mit auf. Das Werkzeug antwortet jetzt mit einem Hinweis auf beides (`sperrHinweis`).
+- **Acht Gegenproben blieben zuerst grün,** also prüfte dort kein Test. Beim Ergänzen zeigte sich, dass «VO2max.» am Ende eines Titels als Abkürzung «max.» galt und der Titel mit dem Text danach verschmolz. An den 721 echten Planzeilen ab dem 15. Oktober ändert die Korrektur nichts.
+- **Der Ausblick trug die falsche Pause weiter:** Die Rücknahme trocken durchgespielt, stand «Umfang hält an der Grenze von rund 180 Min» weiter in der Anfrage. Der Satz kam aus der Planung, die gerade ersetzt werden sollte. Nennt die gespeicherte Phase oder der Ausblick einen Wiedereinstieg, den es gerechnet nicht gibt, geht er nicht mehr in den Kontext (`ausblickOhneWiedereinstieg`).
+- **Ein Grund, der nicht stimmte:** Beginnt der Planlauf selbst eine Fundamentphase, stand in der Nachricht zum neuen Plan «Du hast deine Einstellungen geändert». Der Satz heisst jetzt «Die Grundlage deines Plans hat sich geändert (etwa Ziel, Wochenstunden oder Trainingsphase), darum habe ich neu geplant.» Bis dahin stand er in neun Zeilen bei einem Konto und war noch nicht hinausgegangen.
+- **`morgenberichtNacht` war ab 20 Uhr rot,** auch ohne diese Änderung: Die Testzone lag dann schon im nächsten Tag. Der Fehler lag im Test, nicht im Code.
+
+**Eigener Fehler bei einem echten Konto**
+
+- Die Startphase eines Kontos (Entscheid Nr. 4 vom 26.12.) war Fynn für den Montag kurz vor 12 Uhr angekündigt, mit der Zusage, die Woche bleibe bei rund 6.5 Stunden. Eingetragen wurde sie am Sonntag um 20:18, ohne Rückfrage. Um 20:30 begann der Planlauf wegen der vermeintlichen Pause die Fundamentphase und baute neu, mit der Obergrenze aus diesem Eintrag: 255 statt 395 Minuten, die Folgewoche 180 statt 355.
+- Der Trockenlauf davor hatte «kein Neuaufbau» gemeldet. Er unterdrückt Schreibzugriffe, und was der Lauf selbst schreibt (hier den Beginn der Phase), sieht er danach nicht. Wer damit eine Änderung am Profil prüft, setzt den Folgezustand als Überlage ein.
+- Fynn weiss es seit 20:42, sein Ja zur Rücknahme kam um 21:41. Sie geht erst mit dieser Fassung: Der alte Code kannte `ohnePauseBis` nicht und hätte beim nächsten Planlauf gleich wieder gekürzt.
+
+**Geprüft**
+
+- Volle Suite: 10'116 Tests, alle grün. 118 Gegenproben, alle rot. `tsc` und eslint ohne Fehler. Der erste Durchgang fand zwei Fehler, die keiner der zugehörigen Tests gezeigt hatte: `keinePause` fehlte in der Liste des Ausgabefilters, und ein Wächter der Rennserie las die Phase unter ihrem alten Namen.
+- Die Erkennung an echten Nachrichten der letzten 150 Tage: 9 von 2'892 schlagen an.
+- Trocken gegen die Produktion, nur gelesen: Alter und neuer Code haben die Wochenplanung vom Sonntagabend für alle 17 Konten im selben Moment gerechnet. Die ersten Anfragen waren Zeichen für Zeichen gleich, die geschriebenen Pläne auch; bei zwei Konten entfällt der zweite Versuch. Mit der Regel «kein Rad» beanstandet die Prüfung bei zwei Konten genau die vier Radeinheiten, und ein Vorschlag mit Läufen an ihrer Stelle bekommt kein Rad zurück. Auch den Planlauf vom Montagmittag rechnen beide für alle Konten gleich.
+- Gesprächsprobe mit erfundenen Konten und dem heutigen Chat-Modell: 22 Gespräche, 63 Aufrufe, 0.08 $. In den letzten acht setzte der Coach jedes Mal die Sperre, fragte nach dem Ende und liess die Wochenzahl stehen.
+- Gesprächsprobe zur Pause und zum Umfang: 18 Gespräche, 31 Aufrufe, 0.03 $. Alle sechs Widersprüche hält der Coach fest; eine bestätigte Verletzungspause und ein einzelner Lauf ohne Uhr lösen nichts aus. Auf «zweimal pro Woche Rad» fragt er jedes Mal nach den Stunden (vorher nie).
+
+**Kosten:** höchstens eine zusätzliche Runde bei den wenigen Nachrichten, auf die das zutrifft. Dafür entfallen unnötige zweite Versuche am Sonntagabend (je rund 0.015 $).
+
+**Bekannte Grenzen**
+
+- Watt in der Klammer hinter einer Pause («Pause 3 Min (120–140 W)») werden weiter am Band der Arbeit gemessen, wie vorher. Unter den echten Zeilen gibt es keine solche.
+- Der Wochenvertrag zählt Sportarten und den langen Lauf weiter am Titel allein.
+- Wer schon vor dieser Änderung geschrieben hat, dass etwas fehlt, bekommt die Regel erst, wenn es im Gespräch wieder vorkommt.

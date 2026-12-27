@@ -258,10 +258,12 @@ export function normalisiereRegeln(roh: unknown): SkelettRegel[] {
 /**
  * Loest die neue Regel diese ab? Dieselbe Kennung. Bei zwei befristeten Fenstern auch, wenn sie sich
  * ueberschneiden: «macht doch schon am 20. wieder auf» ersetzt «bis Ende Januar zu», die Ferien im
- * Maerz nicht.
+ * Maerz nicht. Und nennt er zu «kein Rad» spaeter das Ende, ist es dieselbe Sperre: sonst galte die
+ * ohne Ende daneben weiter.
  */
 const loestAb = (n: SkelettRegel, r: SkelettRegel): boolean =>
   n.id === r.id ||
+  (n.art === "fenster" && r.art === "fenster" && n.wann.length === 0 && r.wann.length === 0 && r.bis == null && r.ausgesetzt == null && kennung(n) === kennung(r)) ||
   (n.art === "fenster" && r.art === "fenster" && n.bis != null && r.bis != null && r.ausgesetzt == null && kennung(n) === kennung(r) && (n.ab ?? "") <= r.bis && (r.ab ?? "") <= n.bis);
 
 /** Was die Regel sagt, ohne wann und von wem. */

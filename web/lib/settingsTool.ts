@@ -18,13 +18,16 @@ import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import { falte } from "./falte";
 import { istWortSchluessel, sportSchluessel } from "./freieSportart";
 import { zweitsportAus } from "./sportProfil";
-import { addMemoryEntry, aendereAufnahme, getAllCalendars, getAthleteProfile, getConnection, getMemoryEntries, getPlannedWorkouts, setCalendarAccess, setGarminAutoPush, updateAthleteProfile, updateUserName, vergleichswert } from "./repo";
+import { addMemoryEntry, aendereAufnahme, getActivities, getAllCalendars, getAthleteProfile, getConnection, getMemoryEntries, getPlannedWorkouts, setCalendarAccess, setGarminAutoPush, updateAthleteProfile, updateUserName, vergleichswert } from "./repo";
 import { istNeuesKonto, mitAntworten, sportImProfil, type AufnahmeAntworten } from "./aufnahme";
+import { umfangFehltHinweis } from "./aufnahmeLage";
+import { mergeDuplicateActivities } from "./analyticsShaping";
 import { SOURCE_BY_PROVIDER, trenneVerbindung } from "./verbindungTrennen";
 import { WOCHENTAGE, type AufnahmeEintrag, type FundamentEintrag, type SkelettAusschluss, type SkelettEintrag, type SkelettMakroWoche, type SkelettWochenregel, type StreichEintrag, type TextVorliebe, type TrainingSkeleton, type VerfuegbarkeitEintrag, type Wochentag } from "@/db/schema";
 import { anweisungsRueckmeldung } from "./anweisungAenderung";
 import { betriebeneFamilien, mergeSkelett, mitAusfall, normalisiereSkelett, nurRegelnUndMakroplan, offeneSportBezuege, offeneWochenzahlen, skelettEintragAus, wochenregelSportName, wochenregelText } from "./skeleton";
 import { WOCHENREGEL_MAX } from "./wochenvertrag";
+import { sportFamilie } from "./sportFamilie";
 import { STARTWERTE } from "./startwerte";
 import { istUhrzeit, normalisiereUhrzeit } from "./tagesbloecke";
 import { aeltereVorgaben, EINHEIT_NAME, FOLGE_MAX, normalisiereRegeln, regelText, REGEL_EINHEITEN, REGEL_LAGEN, REGEL_VORGABEN } from "./festeRegeln";
@@ -32,6 +35,7 @@ import { makroWocheText, mergeMakroplan, normalisiereMakroplan } from "./makropl
 import { gegenFenster, ohneWiderspruch, ueberSeinemSchnitt } from "./planVorgabe";
 import { listeAusEingabe } from "./werkzeugListe";
 import { mxFixAusfall, mxFixZurueck, setzeVerfuegbarkeit, verfuegbarkeitAm, VERFUEGBARKEIT_GRUND_MAX, VERFUEGBARKEIT_HORIZONT_TAGE } from "./verfuegbarkeit";
+import { sperrHinweis } from "./engines/geraetFehlt";
 import { skelettWiderspruch, skelettWiderspruchText } from "./engines/skelettBehauptung";
 import { DEFAULT_SOURCE_PRIORITY, resolveSourceOrder } from "./sourcePriority";
 import { deferPlanRegeneration, deferUmplanung, verwerfeVeralteteSaat } from "./plan";
@@ -579,7 +583,7 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
           "'vorgabe' = wonach er eine Art Einheit steuert; Zielwerte in einer anderen Groesse stehen dann nicht mehr im Plan und nicht auf der Uhr, und die Auswertung misst nur daran. 'lockere Laeufe nur noch mit Pulsbereich' -> {art:'vorgabe', einheit:'lauf', nur:'locker', fuehrt:'puls'}; 'auf dem Rad nur nach Watt' -> {art:'vorgabe', einheit:'rad', fuehrt:'watt'}; 'lauf ich lieber nach Gefuehl' -> {art:'vorgabe', einheit:'lauf', fuehrt:'gefuehl'}. " +
           "'folge' = hoechstens so viele Tage hintereinander mit dieser Art, danach 'ruhe' heisst: der Tag darauf bleibt frei. 'nach zwei Fahrtagen ein Ruhetag' -> {art:'folge', einheit:'mx', hoechstens:2, danach:'ruhe'}; 'nie drei harte Tage am Stueck' -> {art:'folge', einheit:'hart', hoechstens:2}. " +
           "'rueckfrage' = nichts wird kuerzer, leichter oder gestrichen, ohne ihn vorher zu fragen. 'kuerz nichts ohne Ruecksprache' -> {art:'rueckfrage'}. " +
-          "'fenster' = wann er das Geraet oder den Ort fuer eine Art Einheit hat. wann nennt ALLE Zeiten, in denen sie geht; [] = sie geht gar nicht. 'bei der Arbeit habe ich kein Rad, unter der Woche nur abends' -> {art:'fenster', einheit:'rad', wann:[{tage:['Mo','Di','Mi','Do','Fr'], abUhr:'17:00'},{tage:['Sa','So']}], ort:'kein Rad bei der Arbeit'}; 'auf die Rolle nur am Wochenende' -> {art:'fenster', einheit:'rad', mit:['rolle'], wann:[{tage:['Sa','So']}]}; 'das Hallenbad ist den Januar ueber zu' -> {art:'fenster', einheit:'schwimmen', wann:[], bis:'<31. Januar>'}. Sagt er nur 'abends', nimm 17:00 und sag ihm, womit du rechnest. " +
+          "'fenster' = wann er das Geraet oder den Ort fuer eine Art Einheit hat. wann nennt ALLE Zeiten, in denen sie geht; [] = sie geht gar nicht. 'bei der Arbeit habe ich kein Rad, unter der Woche nur abends' -> {art:'fenster', einheit:'rad', wann:[{tage:['Mo','Di','Mi','Do','Fr'], abUhr:'17:00'},{tage:['Sa','So']}], ort:'kein Rad bei der Arbeit'}; 'auf die Rolle nur am Wochenende' -> {art:'fenster', einheit:'rad', mit:['rolle'], wann:[{tage:['Sa','So']}]}; 'das Hallenbad ist den Januar ueber zu' -> {art:'fenster', einheit:'schwimmen', wann:[], bis:'<31. Januar>'}; 'ich habe gerade kein Rad', 'bin bis Sonntag in den Ferien, ohne Rad' -> {art:'fenster', einheit:'rad', wann:[], bis:'<letzter Tag ohne Rad>'}. Sagt er nur 'abends', nimm 17:00 und sag ihm, womit du rechnest. " +
           "NICHT hierher: eine Zahl pro Woche (wochenregeln), was an einem Wochentag fuer JEDE Einheit gilt (trainingSkeleton, keineIntensitaetAn, nieVormittagsAn, dauerGrenzen), eine Beschwerde (manage_injury).",
         items: {
           type: "object",
@@ -680,12 +684,13 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
           "NUR hier beginnen, verlaengern oder beenden — nie als Gedaechtnis-Notiz. " +
           "'beginnen': der Athlet sagt, er steige nach mindestens 12 Wochen Pause wieder ein (pauseWochen; darunter gilt der kurze Wiedereinstieg automatisch). " +
           "'verlaengern': nur mit grund UND bis (YYYY-MM-DD), hoechstens 12 Wochen; bei einem Neuling ist 'laeuft planmaessig' ein Grund. " +
-          "'beenden': mit grund; beim Einsteiger wird das Level Amateur. Die Phase endet sonst ueber ihre Kriterien, nicht durch dich.",
+          "'beenden': mit grund; beim Einsteiger wird das Level Amateur. Die Phase endet sonst ueber ihre Kriterien, nicht durch dich. " +
+          "'keinePause': mit grund; er hat in der angeblichen Pause trainiert, nur nicht aufgezeichnet. Dann gelten weder Wiedereinstieg noch Fundamentphase, auch wenn noch keine laeuft.",
         properties: {
-          aktion: { type: "string", enum: ["beginnen", "verlaengern", "beenden"] },
+          aktion: { type: "string", enum: ["beginnen", "verlaengern", "beenden", "keinePause"] },
           pauseWochen: { type: "integer", minimum: 12, description: "Nur bei beginnen: die Pause in Wochen, wie der Athlet sie nennt." },
           bis: { type: "string", description: "Nur bei verlaengern: YYYY-MM-DD, bis wann." },
-          grund: { type: "string", description: "Bei verlaengern und beenden PFLICHT, kurz in den Worten des Athleten." },
+          grund: { type: "string", description: "Bei verlaengern, beenden und keinePause PFLICHT, kurz in den Worten des Athleten." },
         },
         required: ["aktion"],
         additionalProperties: false,
@@ -1590,7 +1595,10 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
       if (!uebrigesGleich) needsReplan = true;
       fensterHinweis = regelnNeu
         .flatMap((r) => {
-          if (r.art !== "fenster" || r.wann.length === 0 || r.wann.some((w) => !w.tage)) return [];
+          if (r.art !== "fenster") return [];
+          // Gar nicht mehr («hab kein Rad»): bis wann, und was mit seiner Wochenzahl ist.
+          if (r.wann.length === 0) return sperrHinweis(r, (neu?.wochenregeln ?? []).filter((w) => w.typ === "sport" && sportFamilie(w.sport) === r.einheit).map(wochenregelText), heute);
+          if (r.wann.some((w) => !w.tage)) return [];
           const zu = WOCHENTAGE.filter((t) => !r.wann.some((w) => w.tage!.includes(t)));
           return zu.length > 0 ? [`Damit ist ${EINHEIT_NAME[r.einheit]} an ${zu.join(", ")} gesperrt («${regelText(r)}»). Hat er das nicht so gesagt, setz die Regel gleich noch einmal, mit diesen Tagen in wann.`] : [];
         })
@@ -1884,6 +1892,21 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     }
   }
 
+  // Ein neues Konto ohne Umfang: der Neubau beginnt am unteren Ende. Das muss der Coach jetzt wissen, sonst
+  // verspricht er einen Plan auf einem Umfang, den niemand kennt.
+  let umfangFehlt = "";
+  if (needsReplan) {
+    try {
+      const profil = await getAthleteProfile(userId);
+      if (istNeuesKonto(profil)) {
+        const einheiten = mergeDuplicateActivities(await getActivities(userId, 120), profil.sourcePriority);
+        umfangFehlt = umfangFehltHinweis(profil, { einheiten, races: [], heute: todayIsoZurich() });
+      }
+    } catch (err) {
+      console.error(`executeSettingsTool: Umfang der Aufnahme fuer ${userId} nicht geprueft:`, err);
+    }
+  }
+
   if (needsReplan) {
     deferPlanRegeneration(userId, "vom Coach im Gespräch angepasst (Einstellungen)", true);
   } else if (fahrtagAbgesagt) {
@@ -1910,6 +1933,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     (fensterHinweis ? ` ${fensterHinweis}` : "") +
     (vorgabenHinweis ? ` ${vorgabenHinweis}` : "") +
     (mehrAlsBisher ? ` ${mehrAlsBisher}` : "") +
+    (umfangFehlt ? ` ${umfangFehlt}` : "") +
     zielText +
     (geschuetzt ? ` ${geschuetzt}` : "")
   );

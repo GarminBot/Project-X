@@ -12,6 +12,8 @@ export type Falschaussage = {
   hinweis: string;
   /** Fuer den Athleten, falls nach dem Streichen nichts uebrig bleibt. */
   ersatz: string;
+  /** Was vom Satz stehen bleibt, wenn nur ein Teil davon nicht stimmt. */
+  rest?: string;
 };
 
 export function normalisiere(s: string): string {
@@ -70,12 +72,13 @@ const ersatzText = (falsch: readonly Falschaussage[]): string => [...new Set(fal
  * weniger als eine Angabe, die nicht stimmt.
  */
 export function ohneAussagen(text: string, falsch: readonly Falschaussage[]): string {
-  const weg = new Set(falsch.map((f) => f.satz));
+  const weg = new Map(falsch.map((f) => [f.satz, f.rest]));
   let aus = text;
   for (const s of saetzeMitStelle(text).reverse()) {
     if (!weg.has(s.satz.trim())) continue;
-    const danach = /^[ \t]+/.exec(aus.slice(s.bis))?.[0].length ?? 0;
-    aus = aus.slice(0, s.von) + aus.slice(s.bis + danach);
+    const rest = weg.get(s.satz.trim());
+    const danach = rest ? 0 : (/^[ \t]+/.exec(aus.slice(s.bis))?.[0].length ?? 0);
+    aus = aus.slice(0, s.von) + (rest ?? "") + aus.slice(s.bis + danach);
   }
   aus = aus.replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
   // Nur noch Knoepfe oder Satzzeichen uebrig? Dann fehlt die Nachricht.

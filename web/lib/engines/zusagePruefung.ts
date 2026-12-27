@@ -10,12 +10,15 @@
 // Nachricht, eine festgehaltene Einheit. Steht keiner da, bekommt das Modell EINE Runde, um ihn
 // anzulegen; tut es das nicht, faellt der Satz weg (lib/aussagenPruefung.ts).
 //
+// Und was ohne seine Antwort geschehen soll («sonst stelle ich morgen auf einen Lauf um»),
+// geschieht nie: kein Ablauf wartet auf ein Schweigen. Daraus wird eine Frage, ein Ja loest sie aus.
+//
 // Rein, ohne Datenbank.
 
 import { kurzZitat, normalisiere, saetzeMitStelle, type Falschaussage } from "./aussagen";
 import { istAblehnung, type WerkzeugErgebnis } from "./speicherBehauptung";
 
-export type Zusage = { art: "dauer" | "test" | "bleibt"; satz: string };
+export type Zusage = { art: "dauer" | "test" | "bleibt" | "sonst"; satz: string };
 
 /** Von jetzt an, nicht nur heute. «Ab morgen» und «ab naechster Woche» beschreiben meist nur den Plan. */
 const DAUER = /\b(?:ab (?:jetzt|sofort)|von (?:jetzt|nun) an|kuenftig\w*|zukuenftig\w*|in zukunft|dauerhaft|nie (?:mehr|wieder))\b/;
@@ -42,6 +45,8 @@ const TAG_ODER_EINHEIT = /\b(?:montag|dienstag|mittwoch|donnerstag|freitag|samst
 const BEHALTEN_WUNSCH =
   /\b(?:lass\w*|belass\w*|behalt\w*|bleib\w*|so (?:passt|ist) es|passt so|trotzdem|wie geplant)\b|\bnicht (?:\w+ ){0,3}(?:aendern|anfassen|verschieben|streichen|kuerzen|umstellen|rausnehmen)\b|\bkeine? (?:kuerz\w*|aenderung\w*)\b/;
 const BLEIBT_SO = /\b(?:bleibt|bleiben|lasse? ich|lassen wir)\b[^.!?]{0,60}\b(?:so|stehen|drin|unveraendert|wie (?:geplant|er ist|sie ist|es ist))\b|\bruehre? ich nicht an\b/;
+/** Was er am Plan taete, wenn keine Antwort kommt. «Sonst lasse ich es so» tut nichts und stimmt. */
+const SONST = /(?<!\bwie )\b(?:sonst|andernfalls|ansonsten)\b[^.!?]{0,60}\b(?:stell|leg|nehm|tausch|streich|verschieb|kuerz|ersetz|setz|zieh|bau|kipp|pass|plan|trag|dreh|raeum|werf)e? ich\b/;
 
 /** Die Zusagen einer Antwort. `athletenText`: worauf sie antwortet, "" in einer Nachricht von sich aus. */
 export function zusagenIm(text: string, athletenText: string): Zusage[] {
@@ -49,8 +54,13 @@ export function zusagenIm(text: string, athletenText: string): Zusage[] {
   const willBehalten = BEHALTEN_WUNSCH.test(normalisiere(athletenText));
   for (const { satz } of saetzeMitStelle(text)) {
     const s = normalisiere(satz).replace(/\*+/g, "").replace(/['’]/g, " ");
-    if (/\?[\s»"“”)*_]*$/.test(s) || s.trimStart().startsWith("[[") || NUR_ANGEBOT.test(s) || KEINE_ZUSAGE.test(s)) continue;
     const roh = satz.trim();
+    if (/\?[\s»"“”)*_]*$/.test(s) || s.trimStart().startsWith("[[")) continue;
+    if (SONST.test(s)) {
+      out.push({ art: "sonst", satz: roh });
+      continue;
+    }
+    if (NUR_ANGEBOT.test(s) || KEINE_ZUSAGE.test(s)) continue;
     // Je Satzteil: «ab jetzt weniger Ballaststoffe» sagt nichts ueber die Kraft im Teil davor.
     // Ein kurzer Kopf vor dem Doppelpunkt gehoert dazu: «zukünftig bis 13 Uhr: keine Meldungen mehr».
     const dauer = s.split(/\s[—–-]\s|;\s|(?<=[^.!?]{40}):\s/).some((t) => DAUER.test(t) && (ICH_TUE.test(t) || GILT.test(t) || (THEMA.test(t) && ZUSTAND.test(t))));
@@ -94,8 +104,17 @@ const HINWEIS: Record<Zusage["art"], string> = {
   dauer: "Das gilt ueber heute hinaus und ist nirgends gespeichert, die naechste Neuplanung weiss also nichts davon. Speichere es JETZT: eine Regel fuer Einheiten mit update_athlete_settings (festeRegeln), eine feste Wochenstruktur mit wochenstruktur, einen Zeitpunkt mit schedule_message, alles andere mit manage_memory. Geht es nicht, sag es nicht zu.",
   test: "Diese Testsperre ist nirgends gespeichert. Speichere sie JETZT mit update_athlete_settings, festeRegeln: {art:'ohne', begriffe:['test'], bis:'JJJJ-MM-TT'}. Geht es nicht, sag es nicht zu.",
   bleibt: "Festgehalten ist die Einheit nicht, die naechste Neuplanung darf sie aendern. Halte sie JETZT fest mit edit_planned_workouts, action 'pin'. Geht es nicht, sag es nicht zu.",
+  sonst: "Das geschieht nicht: antwortet er nicht, aendert niemand den Plan. Ist schon klar, was gilt, aendere es JETZT mit edit_planned_workouts. Sonst mach eine Frage daraus («Soll ich …?»), ein Ja loest es aus.",
 };
+const SONST_VON_SICH_AUS = "Das geschieht nicht: antwortet er nicht, aendert niemand den Plan. Mach eine Frage daraus («Soll ich …?»), ein Ja loest es aus.";
 const ERSATZ = "Fest eingetragen habe ich das noch nicht. Sag es mir bitte noch einmal in einem Satz, dann trage ich es ein.";
+const ERSATZ_SONST = "Von selbst ändere ich daran nichts. Sag mir kurz, ob ich es umstellen soll.";
+
+/** Der Satz bis vor «sonst»: «Sag mir, ob sich daran etwas geändert hat.» */
+function vorSonst(satz: string): string | undefined {
+  const vor = satz.slice(0, satz.search(/(?<![a-zäöüß])(?:sonst|andernfalls|ansonsten)(?![a-zäöüß])/i)).replace(/[\s,;:—–-]+$/, "");
+  return vor.split(/\s+/).length >= 3 ? `${vor}.` : undefined;
+}
 
 const TEST_NENNT = new RegExp(`\\b${TEST_WORT}\\b|\\btest(?:woche|tag)\\b`);
 /** Der letzte Test, ein Ergebnis, die Sperre selbst: das darf er nennen. */
@@ -127,13 +146,14 @@ export async function pruefeTestErwaehnung(text: string, athletenText: string, l
  */
 export async function pruefeZusagen(text: string, athletenText: string, werkzeuge: readonly WerkzeugErgebnis[] | null, ladeStand: () => Promise<ZusageStand>): Promise<Falschaussage[] | null> {
   const offen = zusagenIm(text, athletenText).filter((z) => {
-    if (!werkzeuge) return true;
+    if (!werkzeuge || z.art === "sonst") return true;
     if (z.art === "bleibt") return !gelang(werkzeuge, (e) => e.name === "edit_planned_workouts" || e.name === "update_training_plan");
     return !gelang(werkzeuge, (e) => (z.art === "test" ? e.name === "update_athlete_settings" : DAUERHAFT.has(e.name) || (e.name === "edit_planned_workouts" && DAUERHAFT_IM_PLAN.test(e.text))));
   });
   if (offen.length === 0) return null;
-  const stand = await ladeStand();
+  const stand = offen.some((z) => z.art !== "sonst") ? await ladeStand() : null;
   const falsch = offen.filter((z) => {
+    if (z.art === "sonst" || !stand) return true;
     if (z.art === "test") return !stand.testGesperrt;
     // Alles, was kommt, steht schon fest: dann ist «bleibt so» gedeckt.
     if (z.art === "bleibt") return !stand.einheiten.some((e) => e.pinned && normalisiere(z.satz).includes(normalisiere(e.title).split(/[^a-z]+/).find((w) => w.length >= 4) ?? "\u0000"));
@@ -143,7 +163,8 @@ export async function pruefeZusagen(text: string, athletenText: string, werkzeug
   return falsch.map((z) => ({
     art: "zusage" as const,
     satz: z.satz,
-    hinweis: `Du sagst zu: «${kurzZitat(z.satz)}». ${werkzeuge ? HINWEIS[z.art] : "Das ist nirgends gespeichert, und in dieser Nachricht laesst es sich nicht speichern: lass die Zusage weg."}`,
-    ersatz: ERSATZ,
+    hinweis: `Du sagst zu: «${kurzZitat(z.satz)}». ${werkzeuge ? HINWEIS[z.art] : z.art === "sonst" ? SONST_VON_SICH_AUS : "Das ist nirgends gespeichert, und in dieser Nachricht laesst es sich nicht speichern: lass die Zusage weg."}`,
+    ersatz: z.art === "sonst" ? ERSATZ_SONST : ERSATZ,
+    ...(z.art === "sonst" ? { rest: vorSonst(z.satz) } : {}),
   }));
 }

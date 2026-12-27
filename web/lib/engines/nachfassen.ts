@@ -36,6 +36,9 @@
 // Behauptung ueber den Athleten, die nicht stimmt (lib/aussagenPruefung.ts): "du hast
 // 3/10 gemeldet" ohne eine Zahl von ihm (R-146), "12 Tage in Folge" bei vier (R-153).
 //
+// Seit dem 27.12.2026 auch, was ER sagt und nirgends wirkt (lib/engines/geraetFehlt.ts): «ich habe
+// aktuell kein Rad», und im Plan steht es weiter. Im Gedaechtnis allein haelt das die Planung nicht auf.
+//
 // Und ein ANGENOMMENES ANGEBOT, fuer das nichts lief (R-139, lib/engines/gespraechsFaden.ts):
 // "Soll ich sie auf die Uhr senden?" — "Ja" — "Mach ich." ohne Werkzeug.
 //
@@ -51,6 +54,7 @@ import { neuErzeugenHinweis, type NeuBefund } from "../ausgabeFilter";
 import { aussagenHinweis, type Falschaussage } from "./aussagen";
 import { ESS_BEHAUPTUNG_NACHFASSEN, ESS_NACHFASSEN, type EssNachfassGrund } from "./essAbsicht";
 import { mehrereZustandsfragenHinweis } from "./fragen";
+import { geraetFehlt, geraetLuecke, type GeraetStand } from "./geraetFehlt";
 import { angebotNachfassHinweis, type Angebot } from "./gespraechsFaden";
 import { nachsehenHinweis, type NichtNachgesehen } from "./nachsehen";
 import { PLAN_BEHAUPTUNG_NACHFASSEN, PLAN_NACHFASSEN, type PlanNachfassGrund } from "./planAbsicht";
@@ -245,6 +249,8 @@ export type SpeicherStand = {
   profil(): Promise<{ zone: string; morgengruss: Morgengruss }>;
   /** Die Einheiten dieser Tage samt RPE. */
   einheiten(tage: string[]): Promise<EinheitMitRpe[]>;
+  /** Sein Tag, seine festen Regeln und der Plan. */
+  planUndRegeln(): Promise<GeraetStand>;
 };
 
 export type SpeicherZug = {
@@ -324,6 +330,16 @@ export async function pruefeSpeicherBehauptung(
   // Eine zugesagte Zahl pro Woche ohne Wochenregel in diesem Zug (Fynn, 05.11.2026).
   const wochenzahl = zugesagteWochenzahl(antwortText);
   if (wochenzahl && !wochenregelGesetzt(zug.werkzeuge)) w.wochenzahl = { satz: wochenzahl };
+
+  // Ihm fehlt ein Geraet, und der Plan weiss nichts davon. Hier zaehlt, was ER geschrieben hat.
+  const fehlt = geraetFehlt(zug.athletenText);
+  if (fehlt && !fehlt.kurz) {
+    const luecke = await stand
+      .planUndRegeln()
+      .then((s) => geraetLuecke(fehlt, s))
+      .catch(() => null);
+    if (luecke) w.geraet = luecke;
+  }
 
   return Object.keys(w).length > 0 ? w : null;
 }

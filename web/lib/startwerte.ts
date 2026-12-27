@@ -85,6 +85,11 @@ export const STARTWERTE = {
   },
   /** Offene Zusagen im Gespraechsfaden (lib/zusagen.ts): so lange zaehlt eine Regel ohne Ablauf als frisch, so viele Zeilen hoechstens. */
   zusagen: { frischTage: 14, zeilen: 8 },
+  /**
+   * Ihm fehlt ein Geraet, oder er ist unterwegs (lib/engines/geraetFehlt.ts). So weit voraus wird
+   * der Plan danach abgesucht, und so lange gilt die Sperre, wenn er kein Ende nennt.
+   */
+  geraet: { blickTage: 14, fehltTage: 14, reiseTage: 7 },
   /** Woran die Auswertung misst (lib/massstab.ts): so viel daneben ist noch «eingehalten». */
   massstab: {
     toleranzProzent: { tempo: 2, puls: 2, watt: 5 },

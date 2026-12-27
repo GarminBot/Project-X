@@ -10,7 +10,7 @@ import { wochenBilanzen } from "../lib/wochenvertrag.ts";
 import { pruefePlan } from "../lib/planSanity.ts";
 import { schlageLevelVor } from "../lib/levelRule.ts";
 import { levelSatz } from "../lib/einrichten.ts";
-import { fundamentAenderung, fundamentNachLevelwechsel, fundamentAuftrag, fundamentSteuerungAus } from "../lib/fundament.ts";
+import { fundamentAenderung, fundamentNachLevelwechsel, fundamentAuftrag, fundamentSteuerungAus, neuePauseAus } from "../lib/fundament.ts";
 import { injuryKriterien, mskFlagAus } from "../lib/injuryKriterien.ts";
 import { shiftIsoDate, wochenMontag } from "../lib/time.ts";
 
@@ -175,6 +175,37 @@ test("Werkzeug-Regeln: beginnen ab 12 Wochen, verlaengern nur mit Grund UND Datu
   assert.equal(fundamentAenderung({ ...laeuft, eingabe: { aktion: "beenden" } }).ok, false);
   const e = fundamentAenderung({ ...neuling, eingabe: { aktion: "beenden", grund: "fuehlt sich sicher" } });
   assert.deepEqual([e.eintrag.ende.grund, e.level], ["athlet", "amateur"]);
+});
+
+test("keinePause: sein Widerspruch gilt schon vor der Phase, beendet eine laufende und laesst die des Neulings stehen", () => {
+  const basis = { level: "amateur", setupAm: vor(30), heute: HEUTE };
+  const tage = [vor(170), vor(110), vor(2), vor(1)];
+  const worte = { aktion: "keinePause", grund: "dreimal pro Woche gelaufen, ohne Uhr" };
+  assert.ok(neuePauseAus({ ...basis, eintrag: null, trainingsTage: tage }), "in den Daten steht eine lange Pause");
+  assert.equal(fundamentAenderung({ ...basis, eintrag: null, eingabe: { aktion: "keinePause" } }).ok, false, "nur mit seinen Worten");
+
+  const { eintrag } = fundamentAenderung({ ...basis, eintrag: null, eingabe: worte });
+  assert.equal(neuePauseAus({ ...basis, eintrag, trainingsTage: tage }), null);
+  assert.equal(fundamentSteuerungAus({ ...basis, eintrag }).laeuft, false);
+  // Die erste Aufzeichnung kommt erst drei Tage nach seiner Aussage: dieselbe Luecke, keine neue Pause.
+  const dann = shiftIsoDate(HEUTE, 3);
+  assert.equal(neuePauseAus({ ...basis, heute: dann, eintrag, trainingsTage: [vor(170), vor(110), dann] }), null);
+  // Eine lange Pause NACH seiner Aussage zaehlt wieder.
+  const spaeter = shiftIsoDate(HEUTE, 100);
+  assert.deepEqual(neuePauseAus({ ...basis, heute: spaeter, eintrag, trainingsTage: [...tage, spaeter] }), { beginn: spaeter, pauseWochen: 14 });
+
+  const laufend = { ...wiedereinstieg(vor(5)), quelle: "daten" };
+  const e = fundamentAenderung({ ...basis, eintrag: laufend, eingabe: worte });
+  assert.deepEqual(e.eintrag, { ...laufend, ohnePauseBis: HEUTE, ende: { am: HEUTE, grund: "athlet" } });
+  assert.match(e.text, /die Fundamentphase ist beendet/);
+
+  const neuling = { eintrag: null, level: "einsteiger", setupAm: vor(40), heute: HEUTE };
+  const n = fundamentAenderung({ ...neuling, eingabe: worte });
+  assert.equal(n.eintrag.ohnePauseBis, HEUTE);
+  assert.equal(n.level, undefined, "er bleibt Einsteiger");
+  assert.equal(fundamentSteuerungAus({ ...neuling, eintrag: n.eintrag }).laeuft, true, "seine Phase haengt nicht an einer Pause");
+  // Auch ein Wechsel des Levels vergisst seine Aussage nicht.
+  assert.equal(fundamentNachLevelwechsel({ eintrag, alt: "amateur", neu: "einsteiger", setupAm: null, heute: HEUTE }).ohnePauseBis, HEUTE);
 });
 
 test("Levelwechsel traegt die Phase: auf Einsteiger beginnt sie HEUTE, weg davon endet sie", () => {

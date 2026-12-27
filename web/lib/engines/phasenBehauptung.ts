@@ -200,6 +200,23 @@ export function phasenTextOhneWiedereinstieg<T extends { label: string; focus: s
   return { ...phase, label, focus };
 }
 
+/**
+ * Der Vier-Wochen-Ausblick der LETZTEN Planung, solange seine Voraussetzung gilt.
+ *
+ * Beim Schreiben lief der Wiedereinstieg. Ist er seither vorbei, oder hat der Athlet der Pause
+ * widersprochen, liest der naechste Neuaufbau sonst seine eigene alte Vorgabe als Tatsache: Am
+ * 27.12.2026 stand "Umfang haelt an der Grenze von rund 180 Min" in der Anfrage, die den Plan von
+ * genau dieser Grenze befreien sollte. Nennt eine Woche den Wiedereinstieg, den es nicht gibt, faellt
+ * deshalb der GANZE Ausblick weg: Die Zahlen daneben haengen daran, ohne das Wort zu nennen.
+ */
+export function ausblickOhneWiedereinstieg<T extends { label: string; focus: string }>(
+  ausblick: readonly T[],
+  w: Pick<Wiedereinstieg, "lage" | "datenKurz">,
+  f: FundamentStand | null = null,
+): readonly T[] {
+  return ausblick.some((woche) => phasenTextOhneWiedereinstieg(woche, w, f) !== woche) ? [] : ausblick;
+}
+
 /** Der Nachsatz fuer die Nachfass-Runde. */
 export function phasenNachfassHinweis(p: PhasenWiderspruch): string {
   if (p.art === "fundament") {

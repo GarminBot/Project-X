@@ -66,7 +66,7 @@ type FeldRegel = {
   /** Fehlt es, entsteht kein Plan. */
   sperrtPlan: boolean;
   /** Was solange gilt, fuer Kontext und Neuaufbau. */
-  solange: string;
+  solange: string | ((p: AufnahmeProfil, d: AufnahmeDaten) => string);
   gesetzt: (p: AufnahmeProfil, d: AufnahmeDaten) => boolean;
   /** Die eine Nachfrage. null: dieses Feld wird nicht erfragt. */
   frage: ((p: AufnahmeProfil, d: AufnahmeDaten) => string) | null;
@@ -116,10 +116,19 @@ const offeneGeraete = (p: AufnahmeProfil, d: AufnahmeDaten): ("lauf" | "rad")[] 
   return (["lauf", "rad"] as const).filter((s) => m[s] && !geraetBekannt(p.performanceSettings, d.messLage, s));
 };
 
+const ohneSchwelle = (p: AufnahmeProfil): ("lauf" | "rad")[] => {
+  const m = messSportarten(p);
+  return (["lauf", "rad"] as const).filter((s) => m[s] && !schwelleBelegt(p.performanceSettings, s));
+};
+
 export const FELD_REGELN: Record<AufnahmeFeld, FeldRegel> = {
   sportarten: {
     sperrtPlan: true,
-    solange: "kein Plan, bis er sagt, ob er die Zweitsportart ernsthaft trainiert oder zum Ausgleich",
+    // Mit einem Plan geht der weiter: das Tor haelt nur den ersten auf (torOffen).
+    solange: (p) =>
+      hatteSchonPlan(p)
+        ? `der Plan läuft weiter; offen ist, ob er ${aufzaehlen(ohneRolle(p).map(sportName))} ernsthaft trainiert oder zum Ausgleich`
+        : "kein Plan, bis er sagt, ob er die Zweitsportart ernsthaft trainiert oder zum Ausgleich",
     gesetzt: (p) => Boolean(p.sport) && ohneRolle(p).length === 0,
     frage: (p) => {
       const offen = ohneRolle(p);
@@ -131,7 +140,7 @@ export const FELD_REGELN: Record<AufnahmeFeld, FeldRegel> = {
   },
   verfuegbarkeit: {
     sperrtPlan: true,
-    solange: "kein Plan, bis die Wochenstunden bekannt sind",
+    solange: (p) => (hatteSchonPlan(p) ? "der Plan läuft weiter; offen sind seine Wochenstunden" : "kein Plan, bis die Wochenstunden bekannt sind"),
     // 0 heisst «Bestimm du das» und ist eine Antwort.
     gesetzt: (p) => p.weeklyGoalHours != null,
     frage: () => "Bevor ich deinen Plan baue: Wie viele Stunden pro Woche hast du fürs Training, und an welchen Tagen geht es nicht?",
@@ -156,14 +165,15 @@ export const FELD_REGELN: Record<AufnahmeFeld, FeldRegel> = {
   },
   umfang: {
     sperrtPlan: false,
-    solange: "der Umfang beginnt am unteren Ende und steigt Woche für Woche",
+    solange: "der Umfang beginnt am unteren Ende und steigt Woche für Woche. Sagt er nur, wie oft er trainiert, frag nach den Stunden: es zählen die Minuten",
     gesetzt: (p, d) => d.umfangAusDaten || Object.keys(p.aufnahme?.umfang?.minuten ?? {}).length > 0,
     // Nicht «beginne ich mit wenig»: die Frage kommt, wenn der erste Plan schon steht.
     frage: () => "Wie viele Stunden pro Woche hast du in den letzten vier Wochen etwa trainiert? Bis ich das weiss, plane ich vorsichtig.",
   },
   geraete: {
     sperrtPlan: false,
-    solange: "Vorgaben nach Puls und Anstrengung, keine Watt und kein Tempo",
+    // Nur dort, wo es fehlt: wer auf dem Rad Watt sieht und laeuft, behaelt sie auf dem Rad.
+    solange: (p, d) => `${aufzaehlen(offeneGeraete(p, d).map((s) => (s === "rad" ? "auf dem Rad keine Watt" : "beim Laufen kein Tempo")))}, dort Vorgaben nach Puls und Anstrengung`,
     gesetzt: (p, d) => offeneGeraete(p, d).length === 0,
     frage: (p, d) =>
       offeneGeraete(p, d)[0] === "rad"
@@ -184,11 +194,13 @@ export const FELD_REGELN: Record<AufnahmeFeld, FeldRegel> = {
   },
   schwellen: {
     sperrtPlan: false,
-    solange: "die Schwelle gilt als geschätzt, Vorgaben nach Puls und Anstrengung, der Test in der zweiten Woche klärt es",
-    gesetzt: (p) => {
-      const m = messSportarten(p);
-      return (["lauf", "rad"] as const).every((s) => !m[s] || schwelleBelegt(p.performanceSettings, s));
+    // Der Test in der zweiten Woche kommt nur dort, wo er besser werden will (lib/kalibrierung.ts).
+    solange: (p) => {
+      const offen = ohneSchwelle(p);
+      const test = offen.some((s) => zielSportarten(p).includes(s)) ? "der Test in der zweiten Woche klärt es" : "bis ein Test sie belegt";
+      return `die Schwelle ${aufzaehlen(offen.map((s) => (s === "rad" ? "auf dem Rad" : "beim Laufen")))} gilt als geschätzt, dort Vorgaben nach Puls und Anstrengung, ${test}`;
     },
+    gesetzt: (p) => ohneSchwelle(p).length === 0,
     // Eine Zahl, die er schaetzt, hilft nicht: der Test der Kalibrierphase beantwortet das.
     frage: null,
   },
@@ -213,7 +225,10 @@ export function aufnahmeStand(p: AufnahmeProfil, d: AufnahmeDaten): AufnahmeStan
     fehlt,
     vollstaendig: fehlt.length === 0,
     darfPlanen: torOffen(p),
-    einschraenkungen: fehlt.map((feld) => ({ feld, solange: FELD_REGELN[feld].solange })),
+    einschraenkungen: fehlt.map((feld) => {
+      const { solange } = FELD_REGELN[feld];
+      return { feld, solange: typeof solange === "string" ? solange : solange(p, d) };
+    }),
   };
 }
 
