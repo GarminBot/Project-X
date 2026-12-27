@@ -21,7 +21,7 @@
 import type { ExtractedWorkout } from "./phasePlan";
 import type { PlanAdherenceDay } from "./plan";
 import type { GemeinsamerTermin } from "./partnerTermine";
-import { genauBisAm, sonntagDerWoche, wochenplanungFaellig, type PlanFenster } from "./planFenster";
+import { genauBisAm, geplantAbTag, sonntagDerWoche, wochenplanungFaellig, type PlanFenster } from "./planFenster";
 import { normalisiereBeschwerden, offeneBeschwerden } from "./beschwerden";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { abgesagteFahrtage } from "./verfuegbarkeit";
@@ -59,7 +59,7 @@ export function umplanungsAnlaesse(e: {
   for (const a of e.hoheDichte ? [] : e.einhaltung) {
     // Dieselbe Bedingung wie der Ausloeser (planRefreshNeed): ohne Aufzeichnung ist nicht ausgefallen.
     if (a.date >= e.heute || !((a.outcome === "ausgefallen" && !a.ohneAufzeichnung) || a.outcome === "teilweise")) continue;
-    if (e.zuletzt != null && e.zuletzt.getTime() >= Date.parse(`${shiftIsoDate(a.date, 1)}T00:00:00Z`)) continue;
+    if (geplantAbTag(e.zuletzt, shiftIsoDate(a.date, 1))) continue;
     const was = a.outcome === "teilweise" ? `nur zum Teil gemacht${a.actual ? ` (${a.actual})` : ""}` : "ausgefallen";
     raus.push({ art: "ausfall", datum: a.date, titel: a.planned, text: `${tagText(a.date)}: «${a.planned}» ist ${was}.${a.note ? ` Rueckmeldung: «${a.note}».` : ""}` });
   }

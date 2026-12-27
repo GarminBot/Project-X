@@ -6008,3 +6008,12 @@ An den elf echten Konten nur die Länge der Anfrage gerechnet, nichts ans Modell
 - Watt in der Klammer hinter einer Pause («Pause 3 Min (120–140 W)») werden weiter am Band der Arbeit gemessen, wie vorher. Unter den echten Zeilen gibt es keine solche.
 - Der Wochenvertrag zählt Sportarten und den langen Lauf weiter am Titel allein.
 - Wer schon vor dieser Änderung geschrieben hat, dass etwas fehlt, bekommt die Regel erst, wenn es im Gespräch wieder vorkommt.
+
+## 27.12.2026 — Derselbe Anlass plante zweimal
+
+Gefunden beim trockenen Durchspielen der Nacht auf den 28.12. Der Planlauf um 00:01 Uhr liegt nach der Weltzeit noch am Vortag, und drei Stellen hielten den Zeitpunkt der letzten Planung gegen deren Mitternacht (zwei in `planRefreshNeed`, eine in `umplanungsAnlaesse`). Der Plan von 00:01 Uhr galt damit als der von gestern:
+
+- Eine Woche ohne Aufzeichnung plante um 00:01 Uhr und um 04:30 Uhr noch einmal. In der Produktion wurde in den letzten 40 Tagen in fünf Nächten zweimal geplant, bei vier Konten, jedes Mal genau am siebten Tag.
+- Ein Ausfall plante in der nächsten Nacht noch einmal, auch über die neue kleine Umplanung.
+
+Jetzt entscheidet der Zürcher Kalendertag, an einer einzigen Stelle (`geplantAbTag`, `lib/planFenster.ts`). Je Fall entfällt ein Planaufruf (rund 0.02 $) und eine zweite Änderung am Plan. Am Modell ändert sich nichts. Wächter: `tests/umplanung`, `tests/wiedereinstieg`.
