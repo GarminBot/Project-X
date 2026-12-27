@@ -132,6 +132,7 @@ import {
   fensterLaenge,
   fensterTage,
   genauBisAm,
+  geplantAbTag,
   planFenster,
   VORSCHAU_TAGE,
   wochenplanungFaellig,
@@ -1460,9 +1461,7 @@ export function planRefreshNeed(
   if (activities && activities.length > 0) {
     const letzte = zuletztTrainiert(activities.map((a) => a.date).sort().pop()!, profile.fundament?.ohnePauseBis);
     const pauseTage = daysBetweenIso(letzte, today);
-    const geplantNachPause = profile.planLastRegeneratedAt
-      ? profile.planLastRegeneratedAt.getTime() > Date.parse(`${letzte}T00:00:00Z`) + 7 * 86_400_000
-      : false;
+    const geplantNachPause = geplantAbTag(profile.planLastRegeneratedAt, shiftIsoDate(letzte, 7));
     if (pauseTage >= 7 && !geplantNachPause) {
       return { needed: true, reason: `${pauseTage} Tage kein Training — Wiedereinstieg nach Abschnitt 11 statt Weiterlaufen des alten Umfangs`, athlet: `Seit ${pauseTage} Tagen ist kein Training aufgezeichnet, darum steigst du mit weniger Umfang wieder ein.` };
     }
@@ -1550,11 +1549,7 @@ export function planRefreshNeed(
     // fruehestens ab D+1 ueberhaupt erkennbar (getPlanAdherence wertet nur
     // vergangene Tage, a.date < today). Liegt die letzte Planung danach
     // (auch die einer Woche), hat sie ihn gesehen.
-    const neu = ausgefallen.filter((a) => {
-      if (!zuletztGeplant) return true;
-      const sichtbarAb = Date.parse(`${shiftIsoDate(a.date, 1)}T00:00:00Z`);
-      return zuletztGeplant.getTime() < sichtbarAb;
-    });
+    const neu = ausgefallen.filter((a) => !geplantAbTag(zuletztGeplant, shiftIsoDate(a.date, 1)));
     if (neu.length > 0) {
       const wann = neu.map((a) => a.day).join(", ");
       return {

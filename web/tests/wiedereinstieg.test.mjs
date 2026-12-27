@@ -270,6 +270,16 @@ test("eine Woche ohne Aufzeichnung plant neu, aber nicht, wenn er in der Zeit tr
   assert.equal(bedarf(shiftIsoDate(HEUTE, -1)).needed, false);
 });
 
+test("eine Woche ohne Aufzeichnung plant einmal neu: um 00:01 Uhr, und um 04:30 Uhr nicht noch einmal", () => {
+  const amTag = (geplant) => planRefreshNeed(
+    { coachIntroCompleted: true, planLastRegeneratedAt: geplant, planLastAttemptAt: geplant, trainingSkeleton: null, settingsChangedAt: null },
+    "2099-01-01", HEUTE, [], [], false, [{ date: shiftIsoDate(HEUTE, -7) }],
+  );
+  assert.equal(amTag(new Date(`${HEUTE}T00:02:00+01:00`)).needed, false);
+  // Der Plan vom Vorabend kannte erst sechs Tage ohne Aufzeichnung.
+  assert.match(amTag(new Date(`${shiftIsoDate(HEUTE, -1)}T23:58:00+01:00`)).athlet, /^Seit 7 Tagen/);
+});
+
 test("was die Daten nicht wissen: ein junges Konto bekommt 'nicht zu rechnen' statt 'nicht aktiv'", () => {
   // Drei Wochen Verlauf. Ob die erste aufgezeichnete Einheit die erste nach zwei Jahren Pause war, steht
   // nirgends — "Nicht aktiv" haette dem "Wiedereinsteiger nach zwei Jahren" des Athleten widersprochen.

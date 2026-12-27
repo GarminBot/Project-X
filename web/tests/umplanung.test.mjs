@@ -9,7 +9,7 @@ import {
   nochEinVersuch, offeneTage, REGELN_WEG, schlankerKontext, stehendeZeilen, umplanungsAnlaesse, umplanungsFrage, umplanungsKorrektur, umplanungSystem, umplanungsWeg, wirklichGeaendert,
 } from "../lib/umplanung.ts";
 import { planRefreshNeed, reichtUmplanung } from "../lib/plan.ts";
-import { zuletztGeplantAm } from "../lib/planFenster.ts";
+import { geplantAbTag, zuletztGeplantAm } from "../lib/planFenster.ts";
 
 const ch = (iso, hhmm) => new Date(`${iso}T${hhmm}:00+01:00`);
 /** Die Wochenplanung vom Sonntagabend davor. */
@@ -307,6 +307,26 @@ test("eine Woche betreffen Ausfall, abgesagter Fahrtag, Verabredung und Beschwer
     const n = bedarf(o);
     assert.deepEqual([n.needed, n.klein], [true, undefined], name);
   }
+});
+
+test("was der Planlauf um 00:01 Uhr geplant hat, gehoert zum neuen Tag: derselbe Ausfall plant in der naechsten Nacht nicht noch einmal", () => {
+  // Nach der Weltzeit ist es dann noch der Vortag, im Sommer bis 02:00 Uhr.
+  assert.equal(geplantAbTag(ch(MI, "00:02"), MI), true);
+  assert.equal(geplantAbTag(new Date("2027-07-14T01:58:00+02:00"), "2027-07-14"), true);
+  assert.equal(geplantAbTag(ch(DI, "23:58"), MI), false, "vor Mitternacht war der Tag nicht vorbei");
+  assert.equal(geplantAbTag(ch("2027-01-14", "05:00"), MI), true, "ein spaeterer Plan kennt ihn auch");
+  assert.equal(geplantAbTag(null, MI), false, "nie geplant");
+
+  const DO = "2027-01-14", ausfall = [tag(DI, "ausgefallen")];
+  const amDonnerstag = (profil) => planRefreshNeed({ ...PROFIL, ...profil }, "2027-01-24", DO, ausfall, [], false, [{ date: DI }], 5);
+  for (const wann of [{ planUmgeplantAm: ch(MI, "00:02") }, { planLastRegeneratedAt: ch(MI, "00:02") }]) {
+    assert.equal(amDonnerstag({ ...wann, planLastAttemptAt: ch(MI, "00:02") }).needed, false, Object.keys(wann)[0]);
+  }
+  // Am Dienstag kurz vor Mitternacht geplant: der Ausfall war noch nicht bekannt.
+  assert.equal(amDonnerstag({ planUmgeplantAm: ch(DI, "23:58"), planLastAttemptAt: ch(DI, "23:58") }).klein, true);
+  // Der Anlass fuer das Modell folgt demselben Tag, sonst nennt ihn die naechste Umplanung noch einmal.
+  assert.deepEqual(anlaesse({ zuletzt: ch(MI, "00:02"), einhaltung: ausfall }), []);
+  assert.equal(anlaesse({ zuletzt: ch(DI, "23:58"), einhaltung: ausfall }).length, 1);
 });
 
 test("ein neues Rennen und neue Einstellungen stossen auch nach einer Umplanung an: die Woche kennt sie nicht", () => {
