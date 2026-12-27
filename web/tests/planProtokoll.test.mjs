@@ -35,7 +35,47 @@ test("Unterschied: ein Neuaufbau mit neuen ids und gleichem Inhalt aendert nicht
   assert.deepEqual(kurz(planUnterschied(vorher, anders)), ["geaendert:Rad>Rad"], "auch ein neuer Text ist eine Aenderung");
 });
 
+test("Unterschied: eine zweite Einheit neben einer geplanten kommt dazu — neu ist sie nur an einem leeren Tag", () => {
+  const vorher = [z(1, "Schwelle"), z(2, "Ruhetag", { sessionTyp: "ruhe", durationMin: 0 })];
+  // Der Neuaufbau vergibt neue ids; der Ruhetag wird ersetzt, erst die zweite Einheit dieses Tages kommt dazu.
+  const nachher = [z(1, "Schwelle", { slot: "am" }), z(1, "Kraft", { slot: "pm" }), z(2, "Lauf", { slot: "am" }), z(2, "Rad", { slot: "pm" }), z(4, "Lang")];
+  assert.deepEqual(kurz(planUnterschied(vorher, nachher)), ["geaendert:Schwelle>Schwelle", "dazu:->Kraft", "geaendert:Ruhetag>Lauf", "dazu:->Rad", "neu:->Lang"]);
+});
+
+test("Unterschied: am Doppeltag gehoert dieselbe Einheit zusammen, auch wenn sie die Tageshaelfte wechselt", () => {
+  // Am Samstag stand nur die Kraft. Jetzt faehrt er am Morgen, und die Kraft rueckt auf den Abend.
+  const vorher = [z(5, "Kraft schwer", { sessionTyp: "kraft" })];
+  const nachher = [z(5, "Rad locker", { slot: "am" }), z(5, "Kraft schwer", { slot: "pm", sessionTyp: "kraft", detail: "Davor eine Mahlzeit." })];
+  const u = planUnterschied(vorher, nachher);
+  assert.deepEqual(kurz(u), ["geaendert:Kraft schwer>Kraft schwer", "dazu:->Rad locker"]);
+  assert.deepEqual(u.map((x) => aenderungInWorten(x.vorher, x.nachher)), ["Sa 07.11.: «Kraft schwer» neu am Abend", "Sa 07.11.: «Rad locker» (45 Min) kommt am Morgen dazu"]);
+  // Getauscht heisst zweimal verschoben, nicht zweimal ersetzt.
+  const tausch = planUnterschied([z(1, "Kraft", { slot: "am" }), z(1, "Lauf", { slot: "pm" })], [z(1, "Lauf", { slot: "am" }), z(1, "Kraft", { slot: "pm" })]);
+  assert.deepEqual(kurz(tausch), ["geaendert:Kraft>Kraft", "geaendert:Lauf>Lauf"]);
+  // Zweimal dieselbe Einheit am Tag: dann entscheidet der Platz, und nichts ist anders.
+  const zwei = [z(1, "Lauf", { slot: "am" }), z(1, "Lauf", { slot: "pm", durationMin: 30 })];
+  assert.deepEqual(planUnterschied(zwei, [...zwei].reverse().map((x) => ({ ...x, id: randomUUID() }))), []);
+  // Eine andere Einheit am selben Platz bleibt ein Ersatz.
+  assert.deepEqual(kurz(planUnterschied([z(1, "Schwelle", { slot: "am" })], [z(1, "Lauf", { slot: "am" })])), ["geaendert:Schwelle>Lauf"]);
+});
+
 // ── DIE NACHRICHT ───────────────────────────────────────────────────────────
+
+test("Nachricht: eine zweite Einheit steht darin, ein neuer Tag am Ende des Plans nicht", () => {
+  const grund = "Eine Einheit ist ausgefallen.";
+  const dazu = (nachher, art = "dazu") => ({ id: randomUUID(), grund, art, datum: nachher.date, slot: nachher.slot, vorher: null, nachher });
+  const [schwelle, rad, lang] = [z(1, "Schwelle", { slot: "am" }), z(1, "Rad locker", { slot: "pm", durationMin: 65 }), z(6, "Lang")];
+  const text = planMeldungText([dazu(rad), dazu(lang, "neu")], [schwelle, rad, lang], HEUTE);
+  assert.match(text, /^- Di 03\.11\.: «Rad locker» \(65 Min\) kommt am Abend dazu$/m);
+  assert.doesNotMatch(text, /Lang/);
+  // Gleich wieder gestrichen: er hat nie etwas davon gesehen. Danach kuerzer: es gilt, was dasteht.
+  assert.equal(planMeldungText([dazu(rad), eintrag(rad, null, grund)], [schwelle], HEUTE), null);
+  const kurzRad = { ...rad, durationMin: 40 };
+  const spaeter = planMeldungText([dazu(rad), eintrag(rad, kurzRad, grund)], [schwelle, kurzRad], HEUTE);
+  assert.deepEqual(spaeter.split("\n").filter((l) => l.startsWith("- ")), ["- Di 03.11.: «Rad locker» (40 Min) kommt am Abend dazu"]);
+  assert.equal(aenderungInWorten(null, z(1, "Ruhetag", { sessionTyp: "ruhe" })), null);
+  assert.equal(aenderungInWorten(null, z(1, "Dehnen", { durationMin: 15 })), "Di 03.11.: «Dehnen» (15 Min) kommt dazu");
+});
 
 const eintrag = (vorher, nachher, grund = "Der Woche fehlte eine Krafteinheit.") => ({ id: randomUUID(), grund, art: "geaendert", datum: (nachher ?? vorher).date, slot: (nachher ?? vorher).slot, vorher, nachher });
 const steht = (...zs) => zs;
@@ -166,6 +206,21 @@ async function protokoll(id) {
   return db.select().from(planAenderungen).where(eq(planAenderungen.userId, id)).orderBy(asc(planAenderungen.createdAt), asc(planAenderungen.datum));
 }
 const lauf = (title, mehr = {}) => ({ day: "x", title, detail: "30 Min locker.", sessionTyp: "z1z2", durationMin: 30, ...mehr });
+
+test("Eine zweite Einheit wartet auf die Nachricht, ein neuer Tag nicht", { skip: !LOKAL }, async () => {
+  const { replacePlannedWorkouts } = await import("../lib/repo.ts");
+  const id = await konto();
+  const T = (i) => shiftIsoDate(todayIsoZurich(), i);
+  const zeile = (i, title, slot = "ganztags") => ({ date: T(i), slot, ...lauf(title), watchEligible: false, watchPlan: null, watchStatus: "none" });
+  await replacePlannedWorkouts(id, [zeile(1, "A")], T(0));
+  const { planAenderungen } = await import("../db/schema.ts");
+  const { db } = await import("../db/index.ts");
+  const { eq } = await import("drizzle-orm");
+  await db.delete(planAenderungen).where(eq(planAenderungen.userId, id));
+  await mitPlanProtokoll(id, { quelle: "planer", grund: "Probe.", melden: true }, () => replacePlannedWorkouts(id, [zeile(1, "A", "am"), zeile(1, "B", "pm"), zeile(2, "C")], T(0)));
+  assert.deepEqual((await protokoll(id)).map((e) => [e.art, e.nachher.title]).sort(), [["dazu", "B"], ["geaendert", "A"], ["neu", "C"]]);
+  assert.deepEqual((await ungemeldeteAenderungen(id)).map((e) => e.nachher.title).sort(), ["A", "B"]);
+});
 
 test("Jeder Schreibweg steht im Protokoll, auch wenn niemand einen Vorgang oeffnet", { skip: !LOKAL }, async () => {
   const { setPlannedWorkout, verschiebePlannedWorkout, deletePlannedWorkoutByDate, replacePlannedWorkouts } = await import("../lib/repo.ts");

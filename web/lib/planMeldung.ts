@@ -41,7 +41,9 @@ const wechseltHaelfte = (vorher: ProtokollInhalt, nachher: ProtokollInhalt) => n
 
 /** Der Satz zu einem Tag; null, wenn der Athlet keinen Unterschied sieht. */
 export function aenderungInWorten(vorher: ProtokollInhalt | null, nachher: ProtokollInhalt | null): string | null {
-  if (vorher == null || (istRuhe(vorher) && istRuhe(nachher))) return null;
+  if (istRuhe(vorher) && istRuhe(nachher)) return null;
+  // Eine zweite Einheit neben der, die schon dastand. Bis zum 27.12.2026 fehlte sie in der Nachricht ganz.
+  if (vorher == null) return `${tag(nachher!.date)}: ${name(nachher!, true)} kommt ${nachher!.slot === "ganztags" ? "" : `${haelfte(nachher!.slot)} `}dazu`;
   if (nachher && nachher.date !== vorher.date) return `${tag(nachher.date)}: ${name(gleicherTitel(nachher, vorher) ? nachher : vorher, false)} vom ${tag(vorher.date)} hierhin verschoben`;
   if (istRuhe(nachher)) return `${tag(vorher.date)}: ${name(vorher, false)} fällt weg`;
   if (istRuhe(vorher)) return `${tag(vorher.date)}: ${name(nachher!, true)} statt Ruhetag`;
@@ -74,8 +76,8 @@ export function planMeldungText(eintraege: readonly MeldeEintrag[], plan: readon
   type Kette = { vorher: ProtokollInhalt | null; nachher: ProtokollInhalt | null; gruende: string[] };
   const ketten: Kette[] = [];
   for (const e of eintraege) {
-    const wo = e.vorher ?? e.nachher;
-    if (!wo) continue;
+    // Ein Tag, an dem noch nichts stand, ist Planung (lib/planProtokoll.ts).
+    if (e.art === "neu" || (!e.vorher && !e.nachher)) continue;
     // Am selben Platz UND dieselbe Einheit: bei einem Tausch steht dort eben noch die andere, und aus
     // zwei Verschiebungen wuerde eine falsche («Lauf» statt «Intervalle» am selben Tag).
     const k = ketten.find((x) => x.nachher && e.vorher && x.nachher.date === e.vorher.date && x.nachher.slot === e.vorher.slot && gleicherTitel(x.nachher, e.vorher));
@@ -87,7 +89,7 @@ export function planMeldungText(eintraege: readonly MeldeEintrag[], plan: readon
   }
   const stehtNoch = (k: Kette) =>
     k.nachher == null
-      ? !plan.some((p) => p.date === k.vorher!.date && gleicherTitel(p, k.vorher!))
+      ? k.vorher != null && !plan.some((p) => p.date === k.vorher!.date && gleicherTitel(p, k.vorher!))
       : plan.some((p) => p.date === k.nachher!.date && gleicherTitel(p, k.nachher!) && p.durationMin === k.nachher!.durationMin);
   const zeilen = ketten
     .filter((k) => k.vorher?.herkunft !== "standard" && stehtNoch(k))

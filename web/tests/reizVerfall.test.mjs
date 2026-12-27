@@ -185,7 +185,8 @@ test("Protokoll: zwei Zeilen am Tag — der Satz steht bei der, die locker wurde
     await setPlannedWorkout(id, d, { ...plan("kraft", "Kraft leicht"), slot: "am" });
     await setPlannedWorkout(id, d, { ...plan("z1z2", "Lockerer Lauf"), slot: "pm" });
   });
-  const p = await protokoll(id);
+  // Ohne die Zeile vom Anlegen: dort kam die zweite Einheit zur ersten dazu.
+  const p = (await protokoll(id)).filter((e) => e.vorher);
   assert.deepEqual(p.map((e) => [e.nachher.title, e.konflikt == null]).sort(), [["Kraft leicht", true], ["Lockerer Lauf", false]]);
   assert.match(p.find((e) => e.nachher.title === "Lockerer Lauf").konflikt, /festen Regel/);
 });

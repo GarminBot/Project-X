@@ -347,13 +347,14 @@ test("Chat: der Tausch der Tageshaelften schiebt das Rad nicht auf den Morgen", 
 });
 
 test("Rueckt «Kraft abends» auf den Vormittag, faellt das «abends», im Plan und in der Nachricht", { skip: !LOKAL }, async () => {
+  const { planMeldungText } = await import("../lib/planMeldung.ts");
+  const { imGespraech, ungemeldeteAenderungen } = await import("../lib/planProtokoll.ts");
   const id = await konto([ABENDS]);
   await lege(id, tag(2), "Rad locker (morgens)", "z1z2", { slot: "am" });
-  await lege(id, tag(2), "Kraft — Oberkörper abends", "kraft", { slot: "pm" });
+  // Die zweite Einheit steht seit dem 27.12.2026 als Aenderung im Protokoll: hier ist sie Vorgeschichte.
+  await imGespraech(() => lege(id, tag(2), "Kraft — Oberkörper abends", "kraft", { slot: "pm" }));
   assert.match((await netz.setzeRegelnImPlanDurch(id, HEUTE)).join(" "), /nach 12 Uhr/);
   assert.deepEqual(await stand(id, tag(2)), ["am - Kraft — Oberkörper", "pm - Rad locker"]);
-  const { planMeldungText } = await import("../lib/planMeldung.ts");
-  const { ungemeldeteAenderungen } = await import("../lib/planProtokoll.ts");
   const text = planMeldungText(await ungemeldeteAenderungen(id), await repo.getPlannedWorkouts(id), HEUTE);
   assert.match(text, /«Rad locker» neu am Abend/);
   assert.match(text, /«Kraft — Oberkörper» neu am Morgen/);

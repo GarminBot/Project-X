@@ -43,7 +43,7 @@ import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { meldeLaufLage } from "@/lib/opsAlarm";
 import { loadOverloadVerdict } from "@/lib/overload";
 import { laufLastpruefung } from "@/lib/lastpruefungAblauf";
-import { PLANPFLEGE, ladePlanSicht, getPlanAdherence, planRefreshNeed, regeneratePlanFromFullContext } from "@/lib/plan";
+import { PLANPFLEGE, ladePlanSicht, getPlanAdherence, planRefreshNeed, regeneratePlanFromFullContext, reichtUmplanung } from "@/lib/plan";
 import { mitSpur } from "@/lib/llm/kontext";
 import { pflegeFundament } from "@/lib/fundamentPflege";
 import { pflegeBeschwerden } from "@/lib/beschwerdenAblauf";
@@ -344,6 +344,29 @@ async function lauf() {
         // Die Freigabe nach einer Krankheit (lib/krankheit.ts).
         krankheit?.freigegebenAm ? new Date(krankheit.freigegebenAm) : null,
       );
+      // Betrifft der Anlass nur eine Woche, reicht deren Umplanung (lib/umplanung.ts) — ausser es steht
+      // zugleich etwas an, das den ganzen Plan betrifft: dieselbe Pruefung ohne Ausfall, Termine und Beschwerden.
+      const nurWoche =
+        need.klein === true &&
+        reichtUmplanung(
+          need,
+          planRefreshNeed(
+            { ...planProfil, verfuegbarkeit: null },
+            customCoverageUntil,
+            heute,
+            undefined,
+            races,
+            overload.nfor,
+            acts,
+            einheitenProWoche,
+            undefined,
+            pauseBis == null ? null : new Date(pauseBis),
+            rennserien,
+            null,
+            krankheit?.freigegebenAm ? new Date(krankheit.freigegebenAm) : null,
+          ),
+          planProfil,
+        );
 
       // ── DARF DER NEUAUFBAU UEBERHAUPT LAUFEN? ──────────────────────────
       //
@@ -379,9 +402,13 @@ async function lauf() {
         // forcePush bewusst FALSE: hier steht kein Athlet davor, der gerade um
         // etwas gebeten hat. Ob die neuen Einheiten automatisch auf die Uhr
         // wandern, entscheidet allein die Einstellung auf /verbindungen.
-        const result = await mitAusloeser(need.athlet, () => regeneratePlanFromFullContext(userId, PLANPFLEGE, false, startedAt + maxDuration * 1000));
+        const result = await mitAusloeser(need.athlet, () =>
+          regeneratePlanFromFullContext(userId, PLANPFLEGE, false, startedAt + maxDuration * 1000, false, "neuaufbau", nurWoche),
+        );
+        // Angesehen und stehen gelassen, ohne das Modell zu fragen: der Platz bleibt fuer den Naechsten.
+        if (result.ok && result.ohneModell) neuaufbauVersuche--;
         if (result.ok) {
-          regenerated.push(`${userId}: ${need.reason}`);
+          regenerated.push(`${userId}: ${need.reason}${nurWoche ? " [nur die Woche]" : ""}`);
         } else if ("batchLaeuft" in result && result.batchLaeuft) {
           // KEIN Fehler: der Plan entsteht gerade im Hintergrund, das ist
           // der Normalfall dieses Wegs. Landete er in `errors`, meldete die

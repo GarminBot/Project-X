@@ -5914,3 +5914,47 @@ Fynn: «alle 6 entscheide mach so wie dein vorschlag.» Drei davon sind Regeln i
 - **Drei Tests hingen am Wochentag** und waren am Sonntag rot, ohne dass am Code etwas falsch war (`morgenberichtNacht` zweimal, `planVerschieben` einmal): Ohne eigenen Plan hat der Standardplan am Sonntag einen Ruhetag, und wer die einzige Kraft vom Sonntag auf den Montag schiebt, lässt die alte Woche ohne Kraft. Beide Testdateien hängen nicht mehr am Wochentag.
 
 **Geprüft:** volle Suite 10'047 Tests, davon vier rot: die drei Sonntagstests und `startzeitFrage`, das die umgeschriebene Zeile im Planlauf wörtlich suchte. Danach alle vier grün, die zwei Dateien mit den Sonntagstests auch mit vorgestellter Uhr an jedem Wochentag. 23 Gegenproben, alle rot, `tsc` und eslint ohne Fehler. Der Planlauf vom Sonntagmittag lief zum Schluss nochmals trocken gegen den echten Stand, und jede Nachricht daraus ist gelesen.
+
+
+## 27.12.2026 — Umplanung unter der Woche als eigener, kleiner Aufruf (live, Migration 0135)
+
+**Anlass:** Abschnitt 8.2 des Stabilisierungs-Auftrags verlangt unter der Woche einen kleinen Aufruf mit der betroffenen Woche. Bisher ging dieselbe Anfrage hinaus wie für die Wochenplanung, und der ganze Plan entstand neu. Fynn: «Ja, ausprobieren», und nach dem Vergleich mit erfundenen Athleten «es hat mich bereits überzeugt. mach das.» Zuerst kam die Migration 0135 in die Produktion (eine leere Spalte), dann der Code. Am KI-Modell und an der Denktiefe ändert sich nichts.
+
+**Gemacht**
+
+- **Die Umplanung einer Woche (R-158, `lib/umplanung.ts`, Ablauf in `lib/umplanungAblauf.ts`):** Das Modell sieht die betroffene Woche und was passiert ist, und es nennt nur die Tage, die sich ändern. Alles andere bleibt mit id, Notiz und Uhr-Eintrag stehen. Laden, Prüfen und Schreiben sind dieselben Funktionen wie beim Neuaufbau (`baueLage`, `wendePlanAn`).
+- **Vier Anlässe:** Ausfall oder Abbruch, abgesagter Fahrtag, Verabredung, Beschwerde. Betrifft es mehr als eine Woche, steht noch etwas anderes an oder ist der letzte Versuch gescheitert, plant der Neuaufbau.
+- **Eigener Zeitpunkt `plan_umgeplant_am`:** An `plan_last_regenerated_at` hängen die Grenze zwischen genau und Vorschau, die Wochenplanung und die Zusage, dass kein Anstoss verloren geht. Ein erster Entwurf ohne eigene Spalte hätte alle drei verschoben.
+
+**Verglichen:** beide Wege aus derselben Lage, sieben Zwischenfälle, 37 Läufe, rund 0.33 $. Die Seite dazu liegt nur lokal (`.local/umplanung-2026-12-27/vergleich.html`).
+
+| im Schnitt je Umplanung | kleiner Weg (25 Läufe) | Neuaufbau (12 Läufe) |
+|---|---|---|
+| Tage mit einer anderen Einheit | 0.7 | 4.0 |
+| Tage, an denen nur der Text neu ist | 0.2 | 6.5 |
+| Eingabe je Aufruf | 20'400 Token | 75'400 Token |
+| Dauer | 32 s | 123 s |
+| Kosten | 0.003 $ | 0.015 $ |
+
+An den elf echten Konten nur die Länge der Anfrage gerechnet, nichts ans Modell geschickt: im Schnitt 27'900 Token, von 17'800 bis 40'900.
+
+**Wie oft es zum Zug kommt:** selten. Vom 27.11. bis 27.12. gab es 61 Neuplanungen unter der Woche. Für dieselbe Zeit am Bestand nachgerechnet (nur gelesen, je Konto und Tag um 06:01 Uhr) hätte es etwa 13 Anlässe für den kleinen Weg gegeben, acht davon wegen einer Beschwerde. Abmachungen, Einstellungen und das Einrichten planen weiter alles neu. An den Kosten ändert das also fast nichts (rund 0.15 $ im Monat), der Gewinn sind die Tage, die stehen bleiben.
+
+**Beim Prüfen gefunden und behoben**
+
+- **Eine harte Einheit wurde hineingequetscht:** Der Code zählte die Untergrenze harter Einheiten immer mit. Nach einer neuen Verabredung am Samstag legte das Modell VO2max mit acht statt vierzehn Minuten Einlaufen auf den Sonntag. Jetzt zählt die Untergrenze nur, wenn eine harte Einheit ausfiel, und ohne Platz verfällt sie.
+- **Die zweite Einheit am Tag fehlte in der Nachricht über Planänderungen.** Das betrifft auch den laufenden Stand, dort aber nur Änderungen im Gespräch. Das Protokoll kennt sie jetzt als eigene Art (`dazu`).
+- **Am Doppeltag gehört zuerst dieselbe Einheit zusammen, dann derselbe Platz.** Sonst stand in der Nachricht «Rad statt Kraft» und darunter «Kraft kommt am Abend dazu».
+- **Zwei Werkzeuge sagten dem Coach, der ganze Plan werde neu gebaut,** auch wenn nur die Woche dran ist (`settingsTool`, `injuryTool`).
+
+**Angepasste Tests:** `zeitfenster` und `reizVerfall` legten in ihrer Vorbereitung selbst eine zweite Einheit an, die jetzt im Protokoll steht. Geändert ist nur die Vorbereitung.
+
+- **Zwei Testdateien störten sich, wenn sie gleichzeitig liefen:** `aboPause` und `aboKuendigung` lassen denselben Durchgang über alle Konten laufen, und wer zuerst kam, verschickte auch die Erinnerung des anderen. Neben einem laufenden Durchgang nachgestellt (rot) und mit einer Sperre behoben (`tests/aboDurchgangSperre.mjs`).
+
+**Geprüft**
+
+- Volle Suite mit 10'088 Tests. Rot war nur der eine Test aus dem letzten Punkt, seither ist er grün. 41 Gegenproben, alle rot, eine davon erst nach einem ergänzten Test. `tsc` und eslint ohne Fehler.
+- Trocken gegen die Produktion, nur gelesen: Alter und neuer Code haben die Wochenplanung vom Sonntagabend und den Planlauf von 18:01 Uhr im selben Moment gerechnet. Bei jedem Konto war die Anfrage Zeichen für Zeichen dieselbe, geschrieben hätten beide dasselbe.
+- Der kleine Weg lief mit einer gestellten Beschwerde bei allen neun Konten durch, die an diesem Tag einen laufenden Zugang haben. Bei acht hätte er genau den einen genannten Tag geschrieben, bei einem nichts; was die Beschwerde sperrt, ersetzt wie bisher der Code. Der echte Planlauf hat den kleinen Weg ebenfalls genommen.
+
+**Offen:** die ersten echten Umplanungen lesen, und wie oft jemand eine zweite in derselben Woche bekommt.

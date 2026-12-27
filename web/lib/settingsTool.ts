@@ -34,7 +34,7 @@ import { listeAusEingabe } from "./werkzeugListe";
 import { mxFixAusfall, mxFixZurueck, setzeVerfuegbarkeit, verfuegbarkeitAm, VERFUEGBARKEIT_GRUND_MAX, VERFUEGBARKEIT_HORIZONT_TAGE } from "./verfuegbarkeit";
 import { skelettWiderspruch, skelettWiderspruchText } from "./engines/skelettBehauptung";
 import { DEFAULT_SOURCE_PRIORITY, resolveSourceOrder } from "./sourcePriority";
-import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
+import { deferPlanRegeneration, deferUmplanung, verwerfeVeralteteSaat } from "./plan";
 import { antwortAufZiel } from "./ziellage";
 import { zielzusatz } from "./ziellageLaden";
 import { COACH_STYLES, REPLY_LENGTHS, TRAINING_APPROACHES, istCoachStyle, istReplyLength, istTrainingApproach, laengeFuerStil, NAMEN_ZUORDNUNG } from "./coachStil";
@@ -716,7 +716,7 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       fahrtagVerfuegbarkeit: {
         type: "array",
         description:
-          "Nur Motocross: ob ein Fahrtag an einem Datum stattfinden kann ('am Samstag ist die Strecke zu', 'Motorrad bis Freitag in der Werkstatt'). Je Datum ein Eintrag. moeglich false legt den Fahrtag um (ein fester MX-Termin faellt an dem Datum aus, der Plan wird neu gebaut), true nimmt eine Absage zurueck.",
+          "Nur Motocross: ob ein Fahrtag an einem Datum stattfinden kann ('am Samstag ist die Strecke zu', 'Motorrad bis Freitag in der Werkstatt'). Je Datum ein Eintrag. moeglich false legt den Fahrtag um (ein fester MX-Termin faellt an dem Datum aus, die Woche wird umgeplant), true nimmt eine Absage zurueck.",
         items: {
           type: "object",
           properties: {
@@ -884,6 +884,8 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   // Neuplanung, damit der angezeigte Plan nicht von der neuen Einstellung
   // abweicht (dasselbe Prinzip wie update_training_plan).
   let needsReplan = false;
+  // Nur ein Fahrtag ist abgesagt: das betrifft seine Woche, nicht den ganzen Plan (lib/plan.ts deferUmplanung).
+  let fahrtagAbgesagt = false;
   const patch: Partial<{
     sport: Sport;
     level: Level;
@@ -1671,7 +1673,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   //
   // Nur MX: was der Athlet im Chat ueber einen Fahrtag sagt («am Samstag ist die Strecke zu»),
   // als Struktur. Eine Absage legt den Fahrtag um — ein fester MX-Termin faellt an dem Datum aus,
-  // und der Plan wird neu gebaut; eine Zusage nach einer Absage nimmt beides zurueck.
+  // und seine Woche wird umgeplant; eine Zusage nach einer Absage nimmt die Absage zurueck.
   const fahrtagEingabe = listeAusEingabe(input.fahrtagVerfuegbarkeit);
   if (fahrtagEingabe.length > 0) {
     const profil = await getAthleteProfile(userId);
@@ -1705,7 +1707,9 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
         for (const e of neu) {
           changed.push(`Fahrtag ${weekdayShortZurich(e.datum)} ${e.datum.slice(8, 10)}.${e.datum.slice(5, 7)}. → ${e.moeglich ? "klappt" : `abgesagt${e.grund ? ` (${e.grund})` : ""}`}`);
         }
-        if (neu.some((e) => !e.moeglich || verfuegbarkeitAm(profil.verfuegbarkeit, e.datum)?.moeglich === false)) needsReplan = true;
+        // Eine zurueckgenommene Absage laesst keine Spur, an der die Umplanung sie faende.
+        if (neu.some((e) => e.moeglich && verfuegbarkeitAm(profil.verfuegbarkeit, e.datum)?.moeglich === false)) needsReplan = true;
+        fahrtagAbgesagt = neu.some((e) => !e.moeglich);
       }
     }
   }
@@ -1870,7 +1874,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   // ABGEMACHT_TAGE). Der Coach muss es wissen: passt ein solcher Tag nicht mehr zur neuen
   // Einstellung, bleibt er sonst stehen, und niemand sagt es.
   let geschuetzt = "";
-  if (needsReplan) {
+  if (needsReplan || fahrtagAbgesagt) {
     const heute = todayIsoZurich();
     const tage = (await getPlannedWorkouts(userId).catch(() => [])).filter((w) => w.pinned && w.date >= heute && w.sessionTyp !== "ruhe");
     if (tage.length > 0) {
@@ -1882,6 +1886,8 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
 
   if (needsReplan) {
     deferPlanRegeneration(userId, "vom Coach im Gespräch angepasst (Einstellungen)", true);
+  } else if (fahrtagAbgesagt) {
+    deferUmplanung(userId, "Fahrtag abgesagt (im Gespräch)", true);
   }
 
   // Ein neues Ziel: Standort, Abstand und Stufen gerechnet zurueck (R-134). Nur hier spricht der Coach
@@ -1889,7 +1895,13 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   const zielText = patch.goal !== undefined ? await zielzusatz(userId, antwortAufZiel) : "";
 
   return (
-    `Einstellungen aktualisiert: ${changed.join(", ")}.${needsReplan ? " Der Plan wird passend dazu im Hintergrund neu erstellt — schau in ein bis zwei Minuten unter «Plan» vorbei." : ""}` +
+    `Einstellungen aktualisiert: ${changed.join(", ")}.${
+      needsReplan
+        ? " Der Plan wird passend dazu im Hintergrund neu erstellt — schau in ein bis zwei Minuten unter «Plan» vorbei."
+        : fahrtagAbgesagt
+          ? " Die Woche mit dem Fahrtag wird im Hintergrund umgeplant — schau in ein bis zwei Minuten unter «Plan» vorbei."
+          : ""
+    }` +
     (ablehnungText ? ` ${ablehnungText}` : "") +
     (skelettWarnung ? ` ${skelettWarnung}` : "") +
     (sportwechselText ? ` ${sportwechselText}` : "") +

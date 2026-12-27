@@ -309,6 +309,15 @@ export const athleteProfiles = pgTable("athlete_profiles", {
    */
   planLastAttemptAt: timestamp("plan_last_attempt_at", { withTimezone: true }),
   /**
+   * Welchen Stand die letzte Umplanung EINER Woche gelesen hat (lib/umplanungAblauf.ts, Migration 0135).
+   *
+   * Eine eigene Spalte, weil sie nur diese Woche ansieht: rueckte sie plan_last_regenerated_at vor, galte
+   * ein wartender Neuaufbau («neues Rennen», «im Gespraech angepasst») als erledigt, den niemand gemacht
+   * hat, und der Makro-Ausblick zaehlte ab der falschen Woche. Wann zuletzt ueberhaupt geplant wurde, sagt
+   * zuletztGeplantAm (lib/planFenster.ts). null = noch nie.
+   */
+  planUmgeplantAm: timestamp("plan_umgeplant_am", { withTimezone: true }),
+  /**
    * Wann sich zuletzt eine Grundeinstellung geaendert hat, die den GANZEN Plan
    * entwertet: Sportart, Level, Zweitsportarten, Wochenbudget, Saisonziel.
    *
@@ -5540,7 +5549,7 @@ export const planAenderungen = pgTable(
     stufe: integer("stufe").notNull(),
     grund: text("grund").notNull(),
     konflikt: text("konflikt"),
-    /** neu, geaendert, verschoben, entfernt. */
+    /** neu, dazu, geaendert, verschoben, entfernt (lib/planProtokoll.ts AenderungsArt). */
     art: text("art").notNull(),
     datum: text("datum").notNull(),
     slot: text("slot").notNull(),

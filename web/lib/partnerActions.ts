@@ -13,7 +13,7 @@ import { redirect } from "next/navigation";
 import { istAdmin, requireExistingUser } from "./auth";
 import { PARTNER_EINLADUNG_COOKIE, normalisierePartnerCode } from "./partnerEinladungCookie";
 import { erneuerePartnerLink, meldeGeloeschteVerabredung, meldeNeueVerabredung, nimmEinladungAn, setzeStatus } from "./partner";
-import { deferPlanRegeneration, FREMD_ANSTOSS_MINDESTABSTAND_MS, PLAN_TAGE } from "./plan";
+import { deferPlanRegeneration, deferUmplanung, FREMD_ANSTOSS_MINDESTABSTAND_MS, PLAN_TAGE } from "./plan";
 import { todayIsoZurich } from "./time";
 import {
   addVerabredung,
@@ -75,8 +75,16 @@ function planeBeideNeu(
   partnerschaft: { partnerId: string; partnerName: string },
   v: { datum?: string | null; weekdays?: number[] | null },
   grund: string,
+  /** Die Verabredung ist weg und mit ihr die Spur, an der die Umplanung der Woche sie faende. */
+  geloescht = false,
 ): boolean {
   if (!betrifftPlanfenster(v, todayIsoZurich(), PLAN_TAGE)) return false;
+  // Ein Termin an EINEM Tag: es reicht, seine Woche umzuplanen.
+  if (v.datum && !geloescht) {
+    deferUmplanung(userId, `${grund} (mit ${partnerschaft.partnerName})`, true);
+    deferUmplanung(partnerschaft.partnerId, `${grund} (vom Trainingspartner)`, false, FREMD_ANSTOSS_MINDESTABSTAND_MS);
+    return true;
+  }
   deferPlanRegeneration(userId, `${grund} (mit ${partnerschaft.partnerName})`, true);
   // Im Konto des Partners: KEIN erzwungener Uhr-Push (dort gelten seine eigene
   // Auto-Push-Einstellung und sein Kalender), und hoechstens alle 30 Minuten
@@ -129,7 +137,7 @@ export async function entfernePartnerAction(formData: FormData): Promise<void> {
       : [];
     const beendet = await beendePartnerschaft(user.sub, id);
     if (beendet && partnerschaft && kuenftige.some((z) => betrifftPlanfenster(z, heute, PLAN_TAGE))) {
-      planeBeideNeu(user.sub, partnerschaft, kuenftige.find((z) => betrifftPlanfenster(z, heute, PLAN_TAGE))!, "Trainingspartner entfernt");
+      planeBeideNeu(user.sub, partnerschaft, kuenftige.find((z) => betrifftPlanfenster(z, heute, PLAN_TAGE))!, "Trainingspartner entfernt", true);
     }
   }
   revalidatePath("/freunde");
@@ -223,7 +231,7 @@ export async function deleteVerabredungAction(formData: FormData): Promise<void>
   if (weg) {
     const partnerschaft = await ladePartnerschaft(user.sub, weg.partnerschaftId);
     if (partnerschaft) {
-      const geplant = planeBeideNeu(user.sub, partnerschaft, weg, `Verabredung ${wannText(weg)} gelöscht`);
+      const geplant = planeBeideNeu(user.sub, partnerschaft, weg, `Verabredung ${wannText(weg)} gelöscht`, true);
       // Fuer den Freund wirkt das Loeschen wie eine Absage — er erfaehrt es,
       // wie bei "abgesagt", statt dass sich sein Plan still aendert.
       if (!weg.datum || weg.datum >= todayIsoZurich()) await meldeGeloeschteVerabredung(user.sub, weg.partnerschaftId, weg, geplant);

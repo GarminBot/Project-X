@@ -162,9 +162,12 @@ test("Neuaufbau: die Untergrenze nach Wochenstunden zaehlt im Zweitversuch, nur 
   assert.equal(katalogLuecke({ montag: "2026-11-16", sonntag: "2026-11-22", qualitaet: null }), null);
   assert.match(
     lies("../lib/plan.ts"),
-    /qualitaetBefund\(b\)\?\.text \?\?\s*\(katalogAm\(kontext\.sport, b\.montag, kontext\.blockOption\) && !kontext\.fundament \? katalogLuecke\(b\) : null\)/,
+    /qualitaetBefund\(b\)\?\.text \?\?\s*\(!o\.ohneKatalog && katalogAm\(kontext\.sport, b\.montag, kontext\.blockOption\) && !kontext\.fundament \? katalogLuecke\(b\) : null\)/,
     "nur mit Ausdauerkern, nicht in einer Woche der Blockphase und nicht in der Fundamentphase",
   );
+  // Nur die Umplanung einer Woche darf eine harte Einheit verfallen lassen (R-158), und nur sie zaehlt ohne.
+  assert.match(lies("../lib/plan.ts"), /o: \{ ohneKatalog\?: boolean \} = \{\},\n\): string\[\]/, "ohne Angabe zaehlt die Untergrenze");
+  assert.ok(!/ohneKatalog: true/.test(lies("../lib/plan.ts")), "der Neuaufbau zaehlt immer mit");
 });
 
 test("Framework-Block: Fundamentphase und Masters ueber 10 h nennen keine Zahl, die anderswo nicht gilt", async () => {

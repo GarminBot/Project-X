@@ -44,7 +44,8 @@ export type ProtokollZeile = {
   herkunft: string;
 };
 export type ProtokollInhalt = Omit<ProtokollZeile, "id">;
-export type AenderungsArt = "neu" | "geaendert" | "verschoben" | "entfernt";
+/** `neu` steht auf einem Tag, an dem nichts geplant war; `dazu` neben einer Einheit, die schon dastand. */
+export type AenderungsArt = "neu" | "dazu" | "geaendert" | "verschoben" | "entfernt";
 export type Unterschied = { art: AenderungsArt; vorher: ProtokollInhalt | null; nachher: ProtokollInhalt | null };
 
 export type Vorgang = {
@@ -73,9 +74,12 @@ const inhalt = (z: ProtokollZeile): ProtokollInhalt => ({
 const gleich = (a: ProtokollZeile, b: ProtokollZeile) => gleicherTitel(a, b) && falte(a.detail) === falte(b.detail) && FELDER.every((f) => a[f] === b[f]);
 
 /**
- * Was ist danach anders? Zusammen gehoeren zwei Zeilen zuerst ueber die id, dann ueber Tag und
- * Tagesabschnitt (der Neuaufbau vergibt neue ids), dann ueber den Tag allein, zuletzt dieselbe
+ * Was ist danach anders? Zusammen gehoeren zwei Zeilen zuerst ueber die id (der Neuaufbau vergibt neue),
+ * dann dieselbe Einheit am selben Tag, dann der Platz am Tag, dann der Tag allein, zuletzt dieselbe
  * Einheit an einem anderen Tag. Rein.
+ *
+ * Die Einheit geht vor dem Platz: rueckt die Kraft auf den Abend, weil am Morgen ein Lauf dazukommt,
+ * stand sonst in der Nachricht «Lauf statt Kraft» und darunter «Kraft kommt am Abend dazu».
  */
 export function planUnterschied(vorher: readonly ProtokollZeile[], nachher: readonly ProtokollZeile[]): Unterschied[] {
   const alt = new Set(vorher);
@@ -91,6 +95,8 @@ export function planUnterschied(vorher: readonly ProtokollZeile[], nachher: read
     }
   };
   ordneZu((a, b) => a.id != null && a.id === b.id);
+  ordneZu((a, b) => a.date === b.date && a.slot === b.slot && gleicherTitel(a, b));
+  ordneZu((a, b) => a.date === b.date && gleicherTitel(a, b));
   ordneZu((a, b) => a.date === b.date && a.slot === b.slot);
   ordneZu((a, b) => a.date === b.date);
   ordneZu((a, b) => a.sessionTyp !== "ruhe" && gleicherTitel(a, b) && a.sessionTyp === b.sessionTyp && a.durationMin === b.durationMin);
@@ -100,7 +106,8 @@ export function planUnterschied(vorher: readonly ProtokollZeile[], nachher: read
     else if (!gleich(a, b) || a.slot !== b.slot) out.push({ art: "geaendert", vorher: inhalt(a), nachher: inhalt(b) });
   }
   for (const a of alt) out.push({ art: "entfernt", vorher: inhalt(a), nachher: null });
-  for (const b of neu) out.push({ art: "neu", vorher: null, nachher: inhalt(b) });
+  const geplant = new Set(vorher.map((z) => z.date));
+  for (const b of neu) out.push({ art: geplant.has(b.date) ? "dazu" : "neu", vorher: null, nachher: inhalt(b) });
   const tag = (u: Unterschied) => (u.nachher ?? u.vorher)!.date;
   return out.sort((x, y) => tag(x).localeCompare(tag(y)));
 }
@@ -238,7 +245,7 @@ export async function ungemeldeteAenderungen(userId: string): Promise<PlanAender
     .orderBy(asc(planAenderungen.createdAt), asc(planAenderungen.datum));
 }
 
-/** Was sich seit diesem Zeitpunkt an bestehenden Einheiten geaendert hat, das Neueste zuerst. */
+/** Was sich seit diesem Zeitpunkt an geplanten Tagen geaendert hat, das Neueste zuerst. */
 export async function aenderungenSeit(userId: string, seit: Date, hoechstens = 60): Promise<PlanAenderung[]> {
   return db
     .select()
