@@ -5990,13 +5990,13 @@ An den elf echten Konten nur die Länge der Anfrage gerechnet, nichts ans Modell
 
 - Die Startphase eines Kontos (Entscheid Nr. 4 vom 26.12.) war Fynn für den Montag kurz vor 12 Uhr angekündigt, mit der Zusage, die Woche bleibe bei rund 6.5 Stunden. Eingetragen wurde sie am Sonntag um 20:18, ohne Rückfrage. Um 20:30 begann der Planlauf wegen der vermeintlichen Pause die Fundamentphase und baute neu, mit der Obergrenze aus diesem Eintrag: 255 statt 395 Minuten, die Folgewoche 180 statt 355.
 - Der Trockenlauf davor hatte «kein Neuaufbau» gemeldet. Er unterdrückt Schreibzugriffe, und was der Lauf selbst schreibt (hier den Beginn der Phase), sieht er danach nicht. Wer damit eine Änderung am Profil prüft, setzt den Folgezustand als Überlage ein.
-- Fynn weiss es seit 20:42. Zurückgenommen wird nur mit seinem Ja.
+- Fynn weiss es seit 20:42, sein Ja zur Rücknahme kam um 21:41. Sie geht erst mit dieser Fassung: Der alte Code kannte `ohnePauseBis` nicht und hätte beim nächsten Planlauf gleich wieder gekürzt.
 
 **Geprüft**
 
-- Volle Suite: SUITE. 108 Gegenproben, alle rot. `tsc` und eslint ohne Fehler.
+- Volle Suite: 10'116 Tests, alle grün. 118 Gegenproben, alle rot. `tsc` und eslint ohne Fehler. Der erste Durchgang fand zwei Fehler, die keiner der zugehörigen Tests gezeigt hatte: `keinePause` fehlte in der Liste des Ausgabefilters, und ein Wächter der Rennserie las die Phase unter ihrem alten Namen.
 - Die Erkennung an echten Nachrichten der letzten 150 Tage: 9 von 2'892 schlagen an.
-- Trocken gegen die Produktion, nur gelesen: Alter und neuer Code haben die Wochenplanung vom Sonntagabend für alle 17 Konten im selben Moment gerechnet. Die ersten Anfragen waren Zeichen für Zeichen gleich, die geschriebenen Pläne auch; bei zwei Konten entfällt der zweite Versuch. Mit der Regel «kein Rad» beanstandet die Prüfung bei zwei Konten genau die vier Radeinheiten, und ein Vorschlag mit Läufen an ihrer Stelle bekommt kein Rad zurück.
+- Trocken gegen die Produktion, nur gelesen: Alter und neuer Code haben die Wochenplanung vom Sonntagabend für alle 17 Konten im selben Moment gerechnet. Die ersten Anfragen waren Zeichen für Zeichen gleich, die geschriebenen Pläne auch; bei zwei Konten entfällt der zweite Versuch. Mit der Regel «kein Rad» beanstandet die Prüfung bei zwei Konten genau die vier Radeinheiten, und ein Vorschlag mit Läufen an ihrer Stelle bekommt kein Rad zurück. Auch den Planlauf vom Montagmittag rechnen beide für alle Konten gleich.
 - Gesprächsprobe mit erfundenen Konten und dem heutigen Chat-Modell: 22 Gespräche, 63 Aufrufe, 0.08 $. In den letzten acht setzte der Coach jedes Mal die Sperre, fragte nach dem Ende und liess die Wochenzahl stehen.
 - Gesprächsprobe zur Pause und zum Umfang: 18 Gespräche, 31 Aufrufe, 0.03 $. Alle sechs Widersprüche hält der Coach fest; eine bestätigte Verletzungspause und ein einzelner Lauf ohne Uhr lösen nichts aus. Auf «zweimal pro Woche Rad» fragt er jedes Mal nach den Stunden (vorher nie).
 
