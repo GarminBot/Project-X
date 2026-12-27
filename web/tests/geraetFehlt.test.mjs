@@ -218,6 +218,32 @@ test("Eine gesperrte Sportart verlangt der Wochenvertrag nicht, danach wieder", 
   assert.equal(sollDerWoche(kontext(normalisiereRegeln([{ art: "fenster", einheit: "schwimmen", wann: [], bis: d(6) }])), 0).sportarten[0].ruht, undefined);
 });
 
+test("Bleibt nach der Sperre nur sein Ruhetag oder der Tag des langen Laufs, verlangt der Vertrag sie auch nicht", () => {
+  const mit = (eintraege, festeRegeln, wochenregeln) =>
+    kontext(festeRegeln, wochenregeln, MO, {
+      trainingSkeleton: normalisiereSkelett({
+        eintraege, ausschluesse: [], festeRegeln, wochenregeln: wochenregeln ?? [{ typ: "sport", sport: "radsport", min: 1, grund: "Erhaltung" }], gesetztAm: "2027-01-10T00:00:00Z", quelle: "chat",
+      }),
+    });
+  const RUHE = { tag: "So", rolle: "ruhe" };
+  const LANG = { tag: "Sa", rolle: "grundlage", sport: "laufsport", anker: true, hinweis: "Longrun" };
+  const ruht = (eintraege, regel) => sollDerWoche(mit(eintraege, regel), 0).sportarten[0].ruht;
+  // Bis Samstag gesperrt, der Sonntag ist frei: dort hat die eine Einheit Platz, ausser er ruht dann.
+  assert.equal(ruht([], sperre({ bis: d(5) })), undefined);
+  assert.match(ruht([RUHE], sperre({ bis: d(5) })), /^Keine Radfahrt \(bis 2027-02-06\)/);
+  assert.deepEqual(radBefunde(mit([RUHE], sperre({ bis: d(5) }))), [d(7)], "die Woche danach verlangt es wieder");
+  // Bis Freitag: am Samstag steht der lange Lauf, und der weicht nie. Der Anker auf dem Rad ist ja selbst das Rad.
+  assert.match(ruht([LANG, RUHE], sperre({ bis: d(4) })), /^Keine Radfahrt/);
+  assert.equal(ruht([{ ...LANG, anker: undefined }, RUHE], sperre({ bis: d(4) })), undefined, "eine gewoehnliche Einheit kann weichen");
+  assert.equal(ruht([{ ...LANG, sport: "radsport", hinweis: "Ausfahrt" }, RUHE], sperre({ bis: d(4) })), undefined);
+  assert.match(ruht([{ tag: "So", rolle: "fix", hinweis: "Match" }], sperre({ bis: d(5) })), /^Keine Radfahrt/);
+  // «Rad nur am Wochenende» ist keine Sperre: so hat er es abgemacht, auch neben langem Lauf und Ruhetag.
+  assert.equal(ruht([LANG, RUHE], normalisiereRegeln([{ art: "fenster", einheit: "rad", wann: [{ tage: ["Sa", "So"] }] }])), undefined);
+  // Fuer Kraft gilt der Ruhetag auch, der Tag des langen Laufs nicht.
+  const kraft = (eintraege, bis) => sollDerWoche(mit(eintraege, normalisiereRegeln([{ art: "fenster", einheit: "kraft", wann: [], bis }]), [{ typ: "kraft", min: 2 }]), 0).ausnahmen.filter((x) => x.art === "regel").flatMap((x) => x.gilt);
+  assert.deepEqual([kraft([RUHE], d(5)), kraft([], d(5)), kraft([LANG, RUHE], d(4))], [["kraft"], [], []]);
+});
+
 test("Die Regel haelt auch, wo der Titel kein Rad nennt: im Vorschlag, im Plan und am Vortag", async () => {
   const { regelVerstoesseImVorschlag } = await import("../lib/plan.ts");
   const ausfahrt = { title: "Lockere Ausfahrt mit Antritten", detail: "60 Min locker.", durationMin: 60, sessionTyp: "z1z2", watchEligible: true, watchSport: "cycling", slot: "ganztags" };

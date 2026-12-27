@@ -27,7 +27,7 @@ import { eigenesProfil } from "./sportProfil";
 import { alterAus, kraftLageAus } from "./kraftKontext";
 import { plyoRahmen } from "./plyometrie";
 import { BLOCK_VERTEILT_ABSTAND_TAGE, HARTE_TAGE_ABSTAND_TAGE, HARTE_TAGE_MAX, mastersPruefKontext, mastersRahmen, vo2maxPflichtAus, vo2maxStand, type PlanZeileKurz } from "./masters";
-import { faelltAus, hartBudget, normalisiereSkelett, wettkampfDaten } from "./skeleton";
+import { betriebeneFamilien, faelltAus, hartBudget, normalisiereSkelett, wettkampfDaten } from "./skeleton";
 import { ABSTAND_TAGE, HARTE_NEBENSPORT } from "./harteTage";
 import { aufzeichnungsTage, bezugsMontag, nenntEntlastung, vergangeneMinutenJeTag, wochenSchnitt, type UmfangEinheit } from "./wochenumfang";
 import { mergeDuplicateActivities, type LoggedActivity } from "./analyticsShaping";
@@ -529,10 +529,22 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   // nicht. Vorher stand «Rad mindestens 1» neben «bis 10. Januar kein Rad», und jede der
   // beiden Pruefungen schickte die Planung zur anderen.
   const regeln = skelett?.festeRegeln ?? [];
+  // Endet die Sperre am Samstag, bleibt der Sonntag, und der ist oft sein Ruhetag oder der Tag des langen
+  // Laufs. Dort verlangt es auch niemand. Ein Zeitfenster («Rad nur am Wochenende») ist keine Sperre: so hat er es gewollt.
+  const sperren = regeln.filter((r) => r.art === "fenster" && r.wann.length === 0);
+  const hatPlatz = (d: string, familie?: string) =>
+    !(skelett?.eintraege ?? []).some((e) => {
+      if (e.tag !== weekdayShortZurich(d)) return false;
+      if (e.rolle === "ruhe" || e.rolle === "fix") return true;
+      return familie != null && e.anker === true && ![...betriebeneFamilien([e.sport ?? sport ?? ""])].some((f) => f === familie);
+    });
   const ohneGesperrtes = (s: WochenSoll, montag: string, sonntag: string): WochenSoll => {
     if (regeln.length === 0) return s;
     const tage = Array.from({ length: 7 }, (_, i) => shiftIsoDate(montag, i)).filter((d) => d >= heute);
-    const ruht = (title: string, sessionTyp: string, durationMin?: number) => immerGesperrt({ title, detail: "", sessionTyp, durationMin }, tage, regeln);
+    const ruht = (title: string, sessionTyp: string, durationMin?: number, familie?: string) => {
+      const probe = { title, detail: "", sessionTyp, durationMin };
+      return immerGesperrt(probe, tage, regeln) ?? immerGesperrt(probe, tage.filter((d) => hatPlatz(d, familie)), sperren);
+    };
     const ausnahme = (gilt: "kraft" | "qualitaet", grund: string | null) => (grund ? [{ art: "regel" as const, von: montag, bis: sonntag, grund, gilt: [gilt] }] : []);
     const lauf = s.langerLauf ? ruht("Langer Lauf", "z1z2", s.langerLauf.abMin) : null;
     return {
@@ -541,7 +553,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
       ...(s.sportarten
         ? {
             sportarten: s.sportarten.map((x) => {
-              const grund = ruht(titelDerSportart(x.familie, x.name), "z1z2");
+              const grund = ruht(titelDerSportart(x.familie, x.name), "z1z2", undefined, x.familie);
               return grund ? { ...x, ruht: grund } : x;
             }),
           }

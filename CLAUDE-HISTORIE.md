@@ -5984,13 +5984,14 @@ An den elf echten Konten nur die Länge der Anfrage gerechnet, nichts ans Modell
 - **Acht Gegenproben blieben zuerst grün,** also prüfte dort kein Test. Beim Ergänzen zeigte sich, dass «VO2max.» am Ende eines Titels als Abkürzung «max.» galt und der Titel mit dem Text danach verschmolz. An den 721 echten Planzeilen ab dem 15. Oktober ändert die Korrektur nichts.
 - **Der Ausblick trug die falsche Pause weiter:** Die Rücknahme trocken durchgespielt, stand «Umfang hält an der Grenze von rund 180 Min» weiter in der Anfrage. Der Satz kam aus der Planung, die gerade ersetzt werden sollte. Nennt die gespeicherte Phase oder der Ausblick einen Wiedereinstieg, den es gerechnet nicht gibt, geht er nicht mehr in den Kontext (`ausblickOhneWiedereinstieg`).
 - **Ein Grund, der nicht stimmte:** Beginnt der Planlauf selbst eine Fundamentphase, stand in der Nachricht zum neuen Plan «Du hast deine Einstellungen geändert». Der Satz heisst jetzt «Die Grundlage deines Plans hat sich geändert (etwa Ziel, Wochenstunden oder Trainingsphase), darum habe ich neu geplant.» Bis dahin stand er in neun Zeilen bei einem Konto und war noch nicht hinausgegangen.
+- **Nach der Sperre blieb ein einziger Tag, und das war der Ruhetag** (gefunden nach dem Livegang, um 21:55): Wer am Sonntag schreibt, es sei kein Rad da, bekommt eine Sperre bis Samstag in einer Woche. Frei blieb der Sonntag danach, und der Wochenvertrag verlangte dort das Rad, auch wenn der Sonntag fester Ruhetag oder Tag des langen Laufs ist. Solche Tage zählen jetzt nicht mehr als frei.
 - **`morgenberichtNacht` war ab 20 Uhr rot,** auch ohne diese Änderung: Die Testzone lag dann schon im nächsten Tag. Der Fehler lag im Test, nicht im Code.
 
 **Eigener Fehler bei einem echten Konto**
 
 - Die Startphase eines Kontos (Entscheid Nr. 4 vom 26.12.) war Fynn für den Montag kurz vor 12 Uhr angekündigt, mit der Zusage, die Woche bleibe bei rund 6.5 Stunden. Eingetragen wurde sie am Sonntag um 20:18, ohne Rückfrage. Um 20:30 begann der Planlauf wegen der vermeintlichen Pause die Fundamentphase und baute neu, mit der Obergrenze aus diesem Eintrag: 255 statt 395 Minuten, die Folgewoche 180 statt 355.
 - Der Trockenlauf davor hatte «kein Neuaufbau» gemeldet. Er unterdrückt Schreibzugriffe, und was der Lauf selbst schreibt (hier den Beginn der Phase), sieht er danach nicht. Wer damit eine Änderung am Profil prüft, setzt den Folgezustand als Überlage ein.
-- Fynn weiss es seit 20:42, sein Ja zur Rücknahme kam um 21:41. Sie geht erst mit dieser Fassung: Der alte Code kannte `ohnePauseBis` nicht und hätte beim nächsten Planlauf gleich wieder gekürzt.
+- Fynn weiss es seit 20:42, sein Ja zur Rücknahme kam um 21:41. Sie ging erst mit dieser Fassung: Der alte Code kannte `ohnePauseBis` nicht und hätte beim nächsten Planlauf gleich wieder gekürzt. Live war sie um 21:44, zurückgenommen ist der Eintrag seit 21:44:29 (Startphase weg, Fundamentphase beendet, der falsche Grund in elf noch nicht verschickten Zeilen berichtigt). Neu gebaut wird der Plan im Planlauf vom 28.12., 00:01.
 
 **Geprüft**
 
