@@ -5918,7 +5918,7 @@ Fynn: «alle 6 entscheide mach so wie dein vorschlag.» Drei davon sind Regeln i
 
 ## 27.12.2026 — Umplanung unter der Woche als eigener, kleiner Aufruf (live, Migration 0135)
 
-**Anlass:** Abschnitt 8.2 des Stabilisierungs-Auftrags verlangt unter der Woche einen kleinen Aufruf mit der betroffenen Woche. Bisher ging dieselbe Anfrage hinaus wie für die Wochenplanung, und der ganze Plan entstand neu. Fynn: «Ja, ausprobieren», und nach dem Vergleich mit erfundenen Athleten «es hat mich bereits überzeugt. mach das.» Zuerst kam die Migration 0135 in die Produktion (eine leere Spalte), dann der Code, am Abend nach der Wochenplanung. Am KI-Modell und an der Denktiefe ändert sich nichts.
+**Anlass:** Abschnitt 8.2 des Stabilisierungs-Auftrags verlangt unter der Woche einen kleinen Aufruf mit der betroffenen Woche. Bisher ging dieselbe Anfrage hinaus wie für die Wochenplanung, und der ganze Plan entstand neu. Fynn: «Ja, ausprobieren», und nach dem Vergleich mit erfundenen Athleten «es hat mich bereits überzeugt. mach das.» Zuerst kam die Migration 0135 in die Produktion (eine leere Spalte), dann der Code. Am KI-Modell und an der Denktiefe ändert sich nichts.
 
 **Gemacht**
 
@@ -5954,7 +5954,7 @@ An den elf echten Konten nur die Länge der Anfrage gerechnet, nichts ans Modell
 **Geprüft**
 
 - Volle Suite mit 10'088 Tests. Rot war nur der eine Test aus dem letzten Punkt, seither ist er grün. 41 Gegenproben, alle rot, eine davon erst nach einem ergänzten Test. `tsc` und eslint ohne Fehler.
-- Trocken gegen die Produktion, nur gelesen: Alter und neuer Code haben die Wochenplanung vom Sonntagabend im selben Moment gerechnet. Bei jedem Konto war die Anfrage Zeichen für Zeichen dieselbe, geschrieben hätten beide dasselbe.
+- Trocken gegen die Produktion, nur gelesen: Alter und neuer Code haben die Wochenplanung vom Sonntagabend und den Planlauf von 18:01 Uhr im selben Moment gerechnet. Bei jedem Konto war die Anfrage Zeichen für Zeichen dieselbe, geschrieben hätten beide dasselbe.
 - Der kleine Weg lief mit einer gestellten Beschwerde bei allen neun Konten durch, die an diesem Tag einen laufenden Zugang haben. Bei acht hätte er genau den einen genannten Tag geschrieben, bei einem nichts; was die Beschwerde sperrt, ersetzt wie bisher der Code. Der echte Planlauf hat den kleinen Weg ebenfalls genommen.
 
 **Offen:** die ersten echten Umplanungen lesen, und wie oft jemand eine zweite in derselben Woche bekommt.
