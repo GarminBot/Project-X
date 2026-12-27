@@ -46,6 +46,7 @@
 import type { GarminRunde, GarminZonenMinuten, PerformanceSettings } from "@/db/schema";
 import { groupLikelyDuplicateActivities, ordneEinheit } from "./analyticsShaping";
 import { istMxEinheit } from "./mx";
+import { istLeistungstest } from "./testOhneZiel";
 import { DEFAULT_SOURCE_PRIORITY, MANUAL_SOURCE, mitManuell } from "./sourcePriority";
 import { RUNDEN_MINDESTDECKUNG } from "./paceZonen";
 import { classifySport } from "./trainingLoad";
@@ -100,6 +101,8 @@ export type PlanDosis = {
    *             ein zweiter Versuch, ohneArbeitszeit), die Zeilen ohne sie
    *             laufen mit dem Planfenster aus. Sie als "darunter" zu zaehlen, haette am
    *             ersten Tag jede vereinbarte Wochenzahl als verfehlt gemeldet.
+   *             Ebenso ein Leistungstest mit weniger Minuten: er ersetzt die harte Einheit
+   *             des Tages (R-39), und seine Dauer gibt das Protokoll vor.
    */
   dosis: "erreicht" | "darunter" | "unbekannt";
 };
@@ -110,7 +113,8 @@ export function planDosis(z: { sessionTyp?: string | null; arbeitMin?: number | 
   if (!art) return null;
   const mindestMin = MINDESTDOSIS_MIN[art];
   const arbeitMin = typeof z.arbeitMin === "number" && Number.isFinite(z.arbeitMin) && z.arbeitMin >= 0 ? z.arbeitMin : null;
-  return { art, mindestMin, arbeitMin, dosis: arbeitMin == null ? "unbekannt" : arbeitMin >= mindestMin ? "erreicht" : "darunter" };
+  const zuWenig = () => (istLeistungstest({ title: z.title ?? "", sessionTyp: z.sessionTyp ?? null }) ? "unbekannt" : "darunter");
+  return { art, mindestMin, arbeitMin, dosis: arbeitMin == null ? "unbekannt" : arbeitMin >= mindestMin ? "erreicht" : zuWenig() };
 }
 
 /**

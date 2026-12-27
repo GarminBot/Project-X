@@ -179,7 +179,7 @@ export async function pflegeFundament(
           })
         : null,
       krank: krankheit != null && krankheit.zustand !== "frei",
-      pause: wiedereinstiegAus(einheiten.map((e) => e.date), heute).lage !== "keiner",
+      pause: wiedereinstiegAus(einheiten.map((e) => e.date), heute, profile.fundament?.ohnePauseBis ?? null).lage !== "keiner",
       belastungsWarnung: a.belastungsWarnung,
       verlaengert: lage.verlaengertBis != null,
     });

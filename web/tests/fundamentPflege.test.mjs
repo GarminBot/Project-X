@@ -35,8 +35,9 @@ const { waechterGemeldet, WAECHTER_MELDUNG } = await import("../lib/fundamentWae
 const { endeBedingung, fundamentHinweise, fundamentLage, fundamentSteuerungAus, naechstePruefung } = await import("../lib/fundament.ts");
 const { fundamentMeldung } = await import("../lib/zustandstexte.ts");
 const { ohneDokumentVerweise } = await import("../lib/internesWissen.ts");
-const { executeSettingsTool } = await import("../lib/settingsTool.ts");
-const { getAthleteProfile } = await import("../lib/repo.ts");
+const { executeSettingsTool, SETTINGS_TOOL } = await import("../lib/settingsTool.ts");
+const { getActivities, getAthleteProfile } = await import("../lib/repo.ts");
+const { planRefreshNeed } = await import("../lib/plan.ts");
 const { datumLang } = await import("../lib/freischaltung.ts");
 const { probezeitCacheLeeren } = await import("../lib/probezeit.ts");
 const { shiftIsoDate, todayIsoZurich } = await import("../lib/time.ts");
@@ -106,6 +107,7 @@ const meldungen = async (id, kind) => db.select().from(sentNotifications).where(
 // ── Was der Athlet liest — ohne Datenbank ─────────────────────────────────────
 
 const ENDE = { bedingung: endeBedingung("wiedereinstieg", "laufsport"), pruefungText: "Montag, 21. Dezember 2026" };
+const KEINE_PAUSE = " Hast du in dieser Zeit trainiert, nur ohne Aufzeichnung, dann sag es mir, und ich plane normal weiter.";
 
 test("die Bremse nennt ihre Bedingung und den Tag der naechsten Pruefung (Auftrag 22.12.2026, Abschnitt 9)", () => {
   // Donnerstag, 5. November: zwei Wochen ohne Intensitaet bis zum 18., gezaehlt ab Montag, 23.,
@@ -152,13 +154,15 @@ test("die Texte an den Athleten: in eigenen Worten mit Umlauten, ohne Regelnumme
     assert.equal(ohneDokumentVerweise(t), t, "der Filter beim Schreiben findet nichts");
   }
   // Was sie zusagen.
-  assert.match(alle[0], /^Willkommen zurück! Nach 16 Wochen Pause starten wir mit einer Fundamentphase: bis und mit Donnerstag, 19\. November 2026 nur locker, danach eine Schwelleneinheit pro Woche/);
+  // Der Code kennt nur die Aufzeichnungen. Er behauptet keine Pause und sagt, was zu tun ist, wenn es keine war.
+  assert.match(alle[0], /^Willkommen zurück! Nach 16 Wochen ohne aufgezeichnetes Training starten wir mit einer Fundamentphase: bis und mit Donnerstag, 19\. November 2026 nur locker, danach eine Schwelleneinheit pro Woche/);
+  for (const t of alle.slice(0, 2)) assert.ok(t.endsWith(KEINE_PAUSE), t);
   assert.doesNotMatch(alle[1], /nur locker/, "liegen die zwei lockeren Wochen hinter ihm, sagt sie sie nicht an");
   assert.match(alle[1], /starten wir mit einer Fundamentphase: eine Schwelleneinheit pro Woche, noch nichts darüber, ein ruhiger Aufbau\./);
   // Laufen kennt keine Blockwoche mehr (lib/grundmodell.ts): die Meldung verspricht keine.
   assert.doesNotMatch(alle[1], /Blockwoche/);
   assert.match(alle[2], /^Willkommen zurück! Nach der langen Pause/);
-  for (const t of alle.slice(0, 3)) assert.ok(t.endsWith(`Sie endet, sobald ${ENDE.bedingung}. Das prüfe ich an deinen Daten, zum ersten Mal am Montag, 21. Dezember 2026.`), t);
+  for (const t of alle.slice(0, 3)) assert.ok(t.includes(`Sie endet, sobald ${ENDE.bedingung}. Das prüfe ich an deinen Daten, zum ersten Mal am Montag, 21. Dezember 2026.`), t);
   assert.match(alle[3], /Ich führe dich ab heute als Amateur\.$/, "der Einsteiger hoert vom Level");
   assert.doesNotMatch(alle[4], /Amateur/, "der Wiedereinsteiger nicht — sein Level aendert sich nicht");
   assert.match(alle[5], /Ich hatte dich gefragt, ob wir sie verlängern sollen, und keinen Grund dafür gehört\./);
@@ -258,13 +262,72 @@ test("Beginn aus den Daten: lange Pause nach dem Kontostart, Rueckkehr vor fuenf
   assert.equal(msgs.length, 1);
   assert.equal(
     msgs[0],
-    `Willkommen zurück! Nach 16 Wochen Pause starten wir mit einer Fundamentphase: bis und mit ${datumLang(shiftIsoDate(HEUTE, 8))} nur locker, danach eine Schwelleneinheit pro Woche, noch nichts darüber, ein ruhiger Aufbau. ` +
-      `Sie endet, sobald ${endeBedingung("wiedereinstieg", (await getAthleteProfile(id)).sport)}. Das prüfe ich an deinen Daten, zum ersten Mal am ${datumLang(naechstePruefung({ art: "wiedereinstieg", beginn: vor(5) }, HEUTE))}.`,
+    `Willkommen zurück! Nach 16 Wochen ohne aufgezeichnetes Training starten wir mit einer Fundamentphase: bis und mit ${datumLang(shiftIsoDate(HEUTE, 8))} nur locker, danach eine Schwelleneinheit pro Woche, noch nichts darüber, ein ruhiger Aufbau. ` +
+      `Sie endet, sobald ${endeBedingung("wiedereinstieg", (await getAthleteProfile(id)).sport)}. Das prüfe ich an deinen Daten, zum ersten Mal am ${datumLang(naechstePruefung({ art: "wiedereinstieg", beginn: vor(5) }, HEUTE))}.` +
+      KEINE_PAUSE,
+  );
+  // Der Neuaufbau danach nennt seinen Grund: geaendert hat der Planlauf etwas, nicht der Athlet.
+  const danach = { ...(await getAthleteProfile(id)), coachIntroCompleted: true, planLastRegeneratedAt: new Date(Date.now() - 3_600_000) };
+  assert.equal(
+    planRefreshNeed(danach, "2099-01-01", HEUTE).athlet,
+    "Die Grundlage deines Plans hat sich geändert (etwa Ziel, Wochenstunden oder Trainingsphase), darum habe ich neu geplant.",
   );
   // Die naechste Nacht: der Eintrag ist da, die Pause ist nicht mehr neu — nichts.
   const r2 = await pflege(id);
   assert.equal(r2.geaendert, false, JSON.stringify(r2));
   assert.equal((await nachrichten(id)).length, 1);
+});
+
+// Am 27.12.2026 widersprach jemand der Pause, der Coach gab ihm recht, und der naechste Planlauf begann
+// damit die Phase: das Werkzeug lehnte «beenden» ab, solange keine lief.
+test("widerspricht er der Pause, beginnt keine Phase, und niemand spricht ihn nochmals darauf an", async () => {
+  const { buildAthleteContext } = await import("../lib/coach.ts");
+  const kontext = async (id, gespraech, compact = true, letztePlanung = {}) =>
+    buildAthleteContext({
+      profile: await getAthleteProfile(id), memory: [], activities: await getActivities(id, 500), healthDays: [], zyklusTage: [], races: [], plan: [], mahlzeitenFenster: [],
+      compact, ...(gespraech ? { verbundeneApps: new Set() } : {}), ...letztePlanung,
+    });
+  const sagen = (id) => executeSettingsTool(id, { reasoning: "Er widerspricht der Pause.", fundament: { aktion: "keinePause", grund: "dreimal pro Woche gelaufen, ohne Uhr" } });
+
+  const id = await konto({ setupVorTagen: 220 });
+  await laeufe(id, [...alleZwei(210, 120), ...alleZwei(5, 1)]);
+  assert.match(await kontext(id, true), /LANGE PAUSE ERKANNT[\s\S]*aktion 'keinePause'/, "der Coach weiss, wie er es festhaelt");
+  for (const compact of [true, false]) assert.doesNotMatch(await kontext(id, false, compact), /keinePause/, "Nachrichten von sich aus und die Planung haben das Werkzeug nicht");
+  assert.ok(SETTINGS_TOOL.input_schema.properties.fundament.properties.aktion.enum.includes("keinePause"));
+  assert.match(await sagen(id), /war keine Pause[\s\S]*neu erstellt/);
+  assert.equal((await pflege(id)).geaendert, false);
+  assert.deepEqual(await nachrichten(id), []);
+  const danach = await kontext(id, true);
+  assert.match(danach, /## Wiedereinstieg \(.*\)\nNicht aktiv\. In den Aufzeichnungen fehlen 115 Tage/);
+  assert.match(danach, /## Fundamentphase \(.*\)\nKeine Fundamentphase\. Level: amateur\.\n/);
+  assert.doesNotMatch(danach, /LANGE PAUSE ERKANNT|keinePause/);
+
+  // Und wenn er erst nach der Meldung widerspricht: die Phase endet und beginnt nicht wieder.
+  const spaet = await konto({ setupVorTagen: 220 });
+  await laeufe(spaet, [...alleZwei(210, 120), ...alleZwei(5, 1)]);
+  assert.equal((await pflege(spaet)).geaendert, true);
+  // Was unter der falschen Pause geplant wurde, gibt der naechsten Planung die Grenze nicht weiter.
+  const phase = { label: "Wiedereinstieg – Grundlage", focus: "Im Wiedereinstieg bleibt der Umfang klein. Kraft zweimal." };
+  const letzte = { currentPhase: phase, macroOutlook: [{ weekOffset: 0, ...phase }, { weekOffset: 1, label: "Aufbau", focus: "Umfang hält an der Grenze von rund 180 Min." }] };
+  const vorher = await kontext(spaet, false, false, letzte);
+  assert.match(vorher, /— Phase: Wiedereinstieg – Grundlage, Im Wiedereinstieg bleibt der Umfang klein\. Kraft zweimal\.\n/);
+  assert.match(vorher, /Ausblick bis 4 Wochen[^\n]*\n- Woche \+0: Wiedereinstieg – Grundlage[^\n]*\n- Woche \+1: Aufbau — Umfang hält an der Grenze von rund 180 Min\./);
+  assert.match(await sagen(spaet), /die Fundamentphase ist beendet/);
+  const nachher = await kontext(spaet, false, false, letzte);
+  assert.match(nachher, /— Phase: Grundlage, Kraft zweimal\.\n/);
+  assert.doesNotMatch(nachher, /Ausblick bis 4 Wochen|180 Min/);
+  // Der kurze Wiedereinstieg endet nach sechs Wochen, die Fundamentphase laeuft weiter: beides gilt noch.
+  const lang = await konto({ setupVorTagen: 300, fundament: { art: "wiedereinstieg", beginn: vor(50), quelle: "daten", pauseWochen: 16 } });
+  await laeufe(lang, [...alleZwei(290, 165), ...alleZwei(50, 1)]);
+  const laeuftWeiter = await kontext(lang, false, false, letzte);
+  assert.match(laeuftWeiter, /## Wiedereinstieg \(.*\)\nNicht aktiv/);
+  assert.match(laeuftWeiter, /\n- Woche \+1: Aufbau — Umfang hält an der Grenze von rund 180 Min\./);
+  assert.match(laeuftWeiter, /— Phase: Wiedereinstieg – Grundlage, Im Wiedereinstieg bleibt der Umfang klein\. Kraft zweimal\.\n/);
+  assert.deepEqual((await getAthleteProfile(spaet)).fundament, {
+    art: "wiedereinstieg", beginn: vor(5), quelle: "daten", pauseWochen: 16, ohnePauseBis: HEUTE, ende: { am: HEUTE, grund: "athlet" },
+  });
+  assert.equal((await pflege(spaet)).geaendert, false);
+  assert.equal((await nachrichten(spaet)).length, 1);
 });
 
 test("scheitert die Zustellung, steht die Meldung trotzdem im Chat — der Zustand ist da schon geschrieben", async () => {
@@ -280,7 +343,7 @@ test("scheitert die Zustellung, steht die Meldung trotzdem im Chat — der Zusta
     assert.match(r.text ?? "", /fundament-beginn nicht zugestellt \(.+\) — steht im Chat/, JSON.stringify(r));
     const msgs = await nachrichten(id);
     assert.equal(msgs.length, 1, "genau einmal im Chat");
-    assert.match(msgs[0], /^Willkommen zurück! Nach 16 Wochen Pause/);
+    assert.match(msgs[0], /^Willkommen zurück! Nach 16 Wochen ohne aufgezeichnetes Training/);
   } finally {
     delete process.env.TELEGRAM_BOT_TOKEN;
   }

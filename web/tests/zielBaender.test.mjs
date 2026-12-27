@@ -103,6 +103,26 @@ test("Produktionsprobe 17.11.2026: keine Fehlalarme bei langsamen lockeren Laeuf
   assert.equal(b[0].text.split("Über-Schwelle 230–241 W").length - 1, 1, b[0].text);
 });
 
+test("Eine Klammer gehoert zum Teil davor: das Tempo des Einlaufens ist nicht das der Schwelle (27.12.2026)", () => {
+  const harmlos = [
+    [LAUF, zeile("Schwelle 3×8 Min", "Cruise-Intervalle: 10 Min locker einlaufen (5:10–5:40/km, kurze, schnelle Schritte), dann 3×8 Min an der Schwelle (4:05–4:14/km), dazwischen 2 Min Trab. 7 Min auslaufen.", "schwelle")],
+    [LAUF, zeile("Bossi-Variation", "Bossi-Variation: 10 Min einlaufen (5:10–5:40/km), dann 6×5 Min im VO2max-Band 3:50–4:00/km")],
+    [LAUF, zeile("Schwelle 3×8 Min", "10 Min einlaufen, 5:10–5:40/km, dann 3×8 Min an der Schwelle 4:05–4:14/km", "schwelle")],
+    [RAD, zeile("Longride mit Block", "90 Min locker, in der zweiten Hälfte 18 Min knapp unter der Schwelle (ca. 200–210 W)", "z1z2")],
+  ];
+  for (const [b, z] of harmlos) assert.deepEqual(pruefe(b, z, b === RAD ? "rad" : "lauf"), [], z.detail);
+  assert.deepEqual(pruefe(RAD, zeile("VO2max 4×4 Min", "4×4 Min VO2max bei 245–260 W, danach 5 Sprints (400–450 W), 10 Min ausrollen"), "rad"), [], "Sprints haben kein Band, auch nicht in der Klammer");
+  assert.deepEqual(pruefe(RAD, zeile("Rad VO2max", "15 Min einrollen (120–150 W), 4×4 Min bei 245–260 W"), "rad"), [], "«VO2max.» am Ende des Titels ist keine Abkuerzung wie «max.»");
+  // Was in der Klammer steht, wird weiter geprueft, gegen das Band seines Teils.
+  const gemischt = pruefe(RAD, zeile("Schwelle und VO2max", "2×10 Min an der Schwelle (245–260 W), dann 4×3 Min VO2max (245–260 W)"), "rad");
+  assert.equal(gemischt.length, 1);
+  assert.match(gemischt[0].text, /245–260 W liegt ausserhalb des gerechneten Bands \(Schwelle/, "gemessen an der Schwelle, nicht am VO2max daneben");
+  assert.match(pruefe(LAUF, zeile("Schwelle 3×8 Min", "10 Min locker einlaufen (5:10–5:40/km), dann 3×8 Min an der Schwelle (3:50–3:55/km)", "schwelle"), "lauf")[0].text, /3:50–3:55\/km liegt ausserhalb des gerechneten Bands \(Schwelle/);
+  assert.match(pruefe(LAUF, zeile("Schwelle 4×8 Min", "15 Min einlaufen, 4×8 Min an der Schwelle, Pause 90 s (3:50–3:55/km), 10 Min auslaufen", "schwelle"), "lauf")[0].text, /3:50–3:55\/km/, "die Klammer hinter der Pause meint die Arbeit");
+  assert.match(pruefe(RAD, zeile("Longride", "90 Min locker (150–190 W), am Ende 4 Antritte", "z1z2"), "rad")[0].text, /150–190 W/);
+  assert.match(pruefe(RAD, zeile("Longride mit Block", "90 Min locker, darin 18 Min knapp unter der Schwelle (230–240 W)", "z1z2"), "rad")[0].text, /230–240 W/, "ueber der Schwelle ist es kein Block darunter");
+});
+
 test("Was keinen Zielwert hat, wird nicht geprueft: Tests, Ersatzzeilen, MX, Sprints, Wettkampftempo, Vergangenes", () => {
   assert.deepEqual(pruefe(RAD, zeile("FTP-Test (Rampe)", "Rampe: jede Minute +20 W ab 150 W bis zum Abbruch", "schwelle"), "rad"), [], "Rampe ist Protokoll, der Test hat eigene Regeln");
   assert.deepEqual(pruefe(RAD, zeile("Locker aufs Rad statt «Intervalle»", "60 Min locker 200 W", "z1z2"), "rad"), []);

@@ -48,6 +48,9 @@ test("Plan-Titel: Krafttraining ist kraft, Longrun ist lauf, Vereinstraining ist
   assert.equal(sportFamilie("Künten - Longrun Zone 1-2"), "lauf");
   assert.equal(sportFamilie("Fussballtraining (fix)"), "fussball");
   assert.equal(sportFamilie("Radtraining Grundlage", "cycling"), "rad");
+  assert.equal(sportFamilie("VO2max auf dem Peloton — Kurzintervalle"), "rad");
+  assert.equal(sportFamilie("Lauf auf dem Peloton"), "lauf", "das Laufband heisst auch so");
+  assert.equal(sportFamilie("Krafttraining mit Peloton"), "kraft");
   assert.equal(sportFamilie("Dauerlauf locker"), "lauf");
 });
 

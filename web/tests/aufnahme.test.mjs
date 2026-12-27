@@ -124,6 +124,26 @@ test("das Tor schliesst nur vor dem ersten Plan eines neuen Kontos", () => {
   assert.equal(A.torText({ ...leer, aufnahme: { ab: AB } }), "Für deinen Plan fehlt noch: die Rolle deiner Zweitsportart und deine Zeit pro Woche.");
 });
 
+test("Was solange gilt, stimmt auch fuer ein Konto, das schon einen Plan hat, und nennt nur die Sportart, die fehlt", () => {
+  const satz = (p, feld, d = LEER) => A.aufnahmeStand(p, d).einschraenkungen.find((e) => e.feld === feld)?.solange;
+  // Ohne Plan haelt das Tor den ersten auf.
+  assert.match(satz(FEHLT.sportarten, "sportarten"), /^kein Plan, bis/);
+  assert.match(satz(FEHLT.verfuegbarkeit, "verfuegbarkeit"), /^kein Plan, bis/);
+  // Mit Plan geht er weiter: der Coach darf nicht hoeren, es gebe keinen.
+  const mitPlan = { planPhaseLabel: "Aufbau" };
+  assert.match(satz({ ...FEHLT.sportarten, ...mitPlan }, "sportarten"), /^der Plan läuft weiter; offen ist, ob er Radsport ernsthaft trainiert oder zum Ausgleich$/);
+  assert.match(satz({ ...FEHLT.verfuegbarkeit, ...mitPlan }, "verfuegbarkeit"), /^der Plan läuft weiter; offen sind seine Wochenstunden$/);
+  assert.doesNotMatch(A.aufnahmeBlock({ ...FEHLT.sportarten, ...mitPlan }, A.aufnahmeStand({ ...FEHLT.sportarten, ...mitPlan }, LEER)), /kein Plan/);
+  // Auf dem Rad ist unbekannt, was er sieht; beim Laufen sieht er Tempo.
+  assert.equal(satz(FEHLT.geraete, "geraete"), "auf dem Rad keine Watt, dort Vorgaben nach Puls und Anstrengung");
+  const beides = voll({ performanceSettings: { ...voll().performanceSettings, geraete: [] } });
+  assert.equal(satz(beides, "geraete"), "beim Laufen kein Tempo und auf dem Rad keine Watt, dort Vorgaben nach Puls und Anstrengung");
+  // Das Rad ist getestet, das Laufen nicht.
+  assert.equal(satz(FEHLT.schwellen, "schwellen"), "die Schwelle beim Laufen gilt als geschätzt, dort Vorgaben nach Puls und Anstrengung, der Test in der zweiten Woche klärt es");
+  const alsAusgleich = { ...FEHLT.schwellen, sport: "fussball", secondarySports: ["laufsport"], aufnahme: { ...FEHLT.schwellen.aufnahme, rollen: { laufsport: "ausgleich" } } };
+  assert.match(satz(alsAusgleich, "schwellen"), /beim Laufen gilt als geschätzt, .*, bis ein Test sie belegt$/, "zum Ausgleich plant der Code keinen Test");
+});
+
 test("keine Sprünge, bis er gesagt hat, dass nichts war oder dass er springen kann", () => {
   const mit = (b, ab = AB) => A.ohneSpruenge(voll({ aufnahme: { ...voll().aufnahme, ab, beschwerden: b } }));
   assert.equal(mit(undefined), true, "unbeantwortet");

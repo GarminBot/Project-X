@@ -797,17 +797,14 @@ ${ernaehrungOut.text}</jetzt>` },
       // stimmt "du bist jetzt in der Fundamentphase".
       const phase = nachgefasst
         ? null
-        : await pruefePhasenBehauptung(rundenText, async () => ({
-            ...wiedereinstiegAus(
-              activities.map((a) => a.date),
-              todayIsoZurich(),
-            ),
-            fundament: fundamentStandFuerPruefung({
-              profile: await getAthleteProfile(userId),
-              heute: todayIsoZurich(),
-              trainingsTage: activities.map((a) => a.date),
-            }),
-          }));
+        : await pruefePhasenBehauptung(rundenText, async () => {
+            const profil = await getAthleteProfile(userId);
+            const trainingsTage = activities.map((a) => a.date);
+            return {
+              ...wiedereinstiegAus(trainingsTage, todayIsoZurich(), profil.fundament?.ohnePauseBis ?? null),
+              fundament: fundamentStandFuerPruefung({ profile: profil, heute: todayIsoZurich(), trainingsTage }),
+            };
+          });
       // Und SCHMERZ ODER VERLETZUNG (15.11.2026): "Laufen bleibt gestrichen" ohne Eintrag
       // unter den Beschwerden aendert keinen Plan, und eine Diagnose stellt der Coach nie
       // (lib/engines/beschwerdeBehauptung.ts). Der Stand wird NACH den Werkzeugen dieses

@@ -33,6 +33,8 @@ import { aufzeichnungsTage, bezugsMontag, nenntEntlastung, vergangeneMinutenJeTa
 import { mergeDuplicateActivities, type LoggedActivity } from "./analyticsShaping";
 import { sportName } from "./einheitBildDaten";
 import { sportFamilie } from "./sportFamilie";
+import { titelDerSportart } from "./freieSportart";
+import { immerGesperrt } from "./festeRegelnPruefung";
 import { istMxAufzeichnung } from "./mx";
 import { reizFenster } from "./intensitaet";
 import { istBlockwoche, zyklusLage } from "./zyklus";
@@ -361,7 +363,14 @@ export type PruefKontextEingabe = {
    * Die vergangenen Planzeilen (bis 21 Tage), wo der Aufrufer sie hat (/plan,
    * Neuaufbau, Netz). Der Chat laedt sie nicht: dort zaehlen die Aktivitaeten.
    */
-  vergangen?: (PlanZeileKurz & { durationMin?: number | null; arbeitMin?: number | null; pinned?: boolean | null; slot?: string | null; startTime?: string | null })[];
+  vergangen?: (PlanZeileKurz & {
+    durationMin?: number | null;
+    arbeitMin?: number | null;
+    pinned?: boolean | null;
+    slot?: string | null;
+    startTime?: string | null;
+    watchPlan?: { sport?: string | null } | null;
+  })[];
   /** Die aufgezeichneten Einheiten — aus ihnen kommen die erledigten Krafttage. */
   aktivitaeten: UmfangEinheit[];
   /**
@@ -463,6 +472,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   const wieder = wiedereinstiegAus(
     a.aktivitaeten.map((e) => e.date),
     heute,
+    profile.fundament?.ohnePauseBis ?? null,
   );
   const lage =
     a.kraftLage ??
@@ -514,7 +524,32 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   // Der lange Lauf je Woche (Entscheid vom 17.11.2026): fuer Laufsport und Triathlon, nicht in der
   // Fundamentphase (dort gelten ihre Regeln). Die Schwelle kommt aus den aufgezeichneten Laeufen.
   const langerLauf = fundament.laeuft ? null : langerLaufSoll(sport, zusammengefuehrt(a.aktivitaeten, profile.sourcePriority), heute);
-  const soll: SollFuerWoche = (montag, sonntag): WochenSoll => {
+
+  // Was eine feste Regel an jedem Tag sperrt, der in dieser Woche noch kommt, verlangt der Vertrag
+  // nicht. Vorher stand «Rad mindestens 1» neben «bis 10. Januar kein Rad», und jede der
+  // beiden Pruefungen schickte die Planung zur anderen.
+  const regeln = skelett?.festeRegeln ?? [];
+  const ohneGesperrtes = (s: WochenSoll, montag: string, sonntag: string): WochenSoll => {
+    if (regeln.length === 0) return s;
+    const tage = Array.from({ length: 7 }, (_, i) => shiftIsoDate(montag, i)).filter((d) => d >= heute);
+    const ruht = (title: string, sessionTyp: string, durationMin?: number) => immerGesperrt({ title, detail: "", sessionTyp, durationMin }, tage, regeln);
+    const ausnahme = (gilt: "kraft" | "qualitaet", grund: string | null) => (grund ? [{ art: "regel" as const, von: montag, bis: sonntag, grund, gilt: [gilt] }] : []);
+    const lauf = s.langerLauf ? ruht("Langer Lauf", "z1z2", s.langerLauf.abMin) : null;
+    return {
+      ...s,
+      ausnahmen: [...s.ausnahmen, ...ausnahme("kraft", s.kraft && ruht("Kraft (Erhaltung)", "kraft")), ...ausnahme("qualitaet", s.qualitaet && ruht("Harte Einheit", "hit"))],
+      ...(s.sportarten
+        ? {
+            sportarten: s.sportarten.map((x) => {
+              const grund = ruht(titelDerSportart(x.familie, x.name), "z1z2");
+              return grund ? { ...x, ruht: grund } : x;
+            }),
+          }
+        : {}),
+      ...(s.langerLauf && lauf ? { langerLauf: { ...s.langerLauf, ruht: lauf } } : {}),
+    };
+  };
+  const sollNachRegeln = (montag: string, sonntag: string): WochenSoll => {
     // Vor dem Beitritt gibt es nichts zu verlangen.
     const vorBeitritt = profile.memberSince != null && sonntag < profile.memberSince.toISOString().slice(0, 10);
     const basis: WochenSoll = {
@@ -549,6 +584,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
     // Wiedereinstieg kennt nichts ueber der Schwelle). Eine gespeicherte Regel ohne diese Lage ruht.
     return vo2maxPflicht ? mitRegeln : { ...mitRegeln, vo2max: null };
   };
+  const soll: SollFuerWoche = (montag, sonntag) => ohneGesperrtes(sollNachRegeln(montag, sonntag), montag, sonntag);
 
   // Ein Tag, den das Skelett fuer Ruhe oder einen festen Termin vorsieht, nimmt keine Kraft auf.
   const gesperrteWochentage = new Set<string>();
@@ -840,7 +876,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
     vorwoche: a.vergangen
       ? vergangen
           .filter((w) => w.date >= shiftIsoDate(heute, -7))
-          .map((w) => ({ date: w.date, durationMin: w.durationMin, arbeitMin: w.arbeitMin, sessionTyp: w.sessionTyp, title: w.title, detail: w.detail, pinned: w.pinned, outcome: w.outcome, slot: w.slot, startTime: w.startTime }))
+          .map((w) => ({ date: w.date, durationMin: w.durationMin, arbeitMin: w.arbeitMin, sessionTyp: w.sessionTyp, title: w.title, detail: w.detail, pinned: w.pinned, outcome: w.outcome, slot: w.slot, startTime: w.startTime, watchSport: w.watchPlan?.sport ?? null }))
       : undefined,
     wochen: {
       soll,

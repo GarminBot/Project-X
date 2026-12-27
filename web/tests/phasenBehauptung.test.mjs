@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const { behauptetWiedereinstieg, phasenWiderspruch, phasenNachfassHinweis, phasenTextOhneWiedereinstieg } = await import("../lib/engines/phasenBehauptung.ts");
+const { ausblickOhneWiedereinstieg, behauptetWiedereinstieg, phasenWiderspruch, phasenNachfassHinweis, phasenTextOhneWiedereinstieg } = await import("../lib/engines/phasenBehauptung.ts");
 const { pruefePhasenBehauptung, nachfassNotiz, nachfassGrund, NACHFASS_SCHLUSS } = await import("../lib/engines/nachfassen.ts");
 const { wiedereinstiegAus } = await import("../lib/wiedereinstieg.ts");
 const { shiftIsoDate } = await import("../lib/time.ts");
@@ -111,13 +111,17 @@ test("beide Chat-Schleifen pruefen die Behauptung — gegen dieselben Einheiten,
   for (const [datei, konto] of [["../lib/chatbot.ts", "userId"], ["../app/api/coach/route.ts", "user.sub"]]) {
     const s = readFileSync(new URL(datei, import.meta.url), "utf8");
     // Der kurze Wiedereinstieg aus denselben Einheiten, die Fundamentphase aus dem Profil
-    // NACH den Werkzeugen des Zuges (frisch gelesen) und denselben Trainingstagen.
+    // NACH den Werkzeugen des Zuges (frisch gelesen) und denselben Trainingstagen. Seit dem
+    // 27.12.2026 liest auch der kurze Wiedereinstieg dieses Profil: haelt der Coach im selben
+    // Zug fest, dass es keine Pause war (ohnePauseBis), gilt es schon fuer diese Pruefung.
     const k = konto.replace(".", "\\.");
     assert.match(
       s,
       new RegExp(
-        String.raw`const phase = nachgefasst\s*\?\s*null\s*:\s*await pruefePhasenBehauptung\(rundenText, async \(\) => \(\{\s*\.\.\.wiedereinstiegAus\(\s*activities\.map\(\(a\) => a\.date\),\s*todayIsoZurich\(\),\s*\),\s*` +
-          String.raw`fundament: fundamentStandFuerPruefung\(\{\s*profile: await getAthleteProfile\(${k}\),\s*heute: todayIsoZurich\(\),\s*trainingsTage: activities\.map\(\(a\) => a\.date\),\s*\}\),\s*\}\)\);`,
+        String.raw`const phase = nachgefasst\s*\?\s*null\s*:\s*await pruefePhasenBehauptung\(rundenText, async \(\) => \{\s*` +
+          String.raw`const profil = await getAthleteProfile\(${k}\);\s*const trainingsTage = activities\.map\(\(a\) => a\.date\);\s*return \{\s*` +
+          String.raw`\.\.\.wiedereinstiegAus\(trainingsTage, todayIsoZurich\(\), profil\.fundament\?\.ohnePauseBis \?\? null\),\s*` +
+          String.raw`fundament: fundamentStandFuerPruefung\(\{ profile: profil, heute: todayIsoZurich\(\), trainingsTage \}\),\s*\};\s*\}\);`,
       ),
       datei,
     );
@@ -262,6 +266,21 @@ test("Phasen-Label: laeuft eine Fundamentphase der Art Wiedereinstieg, bleibt da
   assert.equal(phasenTextOhneWiedereinstieg(text, KEINER, LANG_WIEDER), text);
   assert.equal(phasenTextOhneWiedereinstieg(text, KEINER, NEULING).label, "Grundlage");
   assert.equal(phasenTextOhneWiedereinstieg(text, KEINER, null).label, "Grundlage", "ohne Stand wie bisher");
+});
+
+test("der Ausblick der letzten Planung faellt ganz weg, wenn er einen Wiedereinstieg nennt, den es nicht gibt", () => {
+  const ausblick = [
+    { weekOffset: 0, label: "Wiedereinstieg – Grundlage", focus: "" },
+    { weekOffset: 1, label: "Aufbau", focus: "Umfang hält an der Grenze von rund 180 Min." },
+  ];
+  assert.deepEqual(ausblickOhneWiedereinstieg(ausblick, KEINER), [], "auch die Woche ohne das Wort: ihre Zahl haengt an ihm");
+  assert.deepEqual(ausblickOhneWiedereinstieg(ausblick, KEINER, NEULING), []);
+  // Er laeuft, die Pause besteht, die Daten reichen nicht, oder die Fundamentphase IST einer: alles bleibt stehen.
+  for (const [w, f] of [[LAEUFT, null], [PAUSE, null], [wiedereinstiegAus(alleZweiTage(20, 0), HEUTE, null), null], [KEINER, LANG_WIEDER]])
+    assert.equal(ausblickOhneWiedereinstieg(ausblick, w, f), ausblick);
+  const ohneWort = ausblick.slice(1);
+  assert.equal(ausblickOhneWiedereinstieg(ohneWort, KEINER), ohneWort);
+  assert.deepEqual(ausblickOhneWiedereinstieg([], KEINER), []);
 });
 
 test("der Stand der Fundamentphase fuer die Pruefung: laufend, abgeleitet, beendet, oder schon angekuendigt", () => {

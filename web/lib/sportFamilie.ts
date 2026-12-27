@@ -19,6 +19,9 @@
 
 export type SportFamilie = "lauf" | "rad" | "schwimmen" | "kraft" | "fussball" | "ski" | "mx" | "sonst";
 
+/** So heisst eine Einheit dieser Familie als Planzeile: an diesem Titel erkennt sie jede Pruefung. */
+export const TITEL_DER_FAMILIE: Partial<Record<SportFamilie, string>> = { lauf: "Lauf", rad: "Rad", schwimmen: "Schwimmen", fussball: "Fussball", mx: "Motocross", kraft: "Kraft" };
+
 /**
  * Reihenfolge ist Absicht: "Langlauf" ist Ski, nicht Lauf, und "MX-Kraft-
  * ausdauer" soll am "mx" haengen bleiben, bevor "kraft" zaehlt. Geprueft wird
@@ -92,7 +95,8 @@ export function sportFamilie(...hinweise: (string | null | undefined)[]): SportF
       if (treffer) gefunden.add(treffer[0]);
     }
   }
-  if (gefunden.size === 0) return null;
+  // «VO2max auf dem Peloton» ist ein Rad, solange nichts anderes dasteht: das Laufband und der Kraftkurs heissen auch so.
+  if (gefunden.size === 0) return hinweise.some((h) => h != null && tokens(h).includes("peloton")) ? "rad" : null;
   if (gefunden.size > 1) return "sonst";
   return [...gefunden][0];
 }

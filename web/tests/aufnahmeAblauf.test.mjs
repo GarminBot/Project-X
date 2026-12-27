@@ -272,3 +272,40 @@ test("das Werkzeug traegt Antworten nur bei einem neuen Konto ein, ohne Text zur
   assert.match(await executeSettingsTool(alt, { aufnahme: { trainer: true } }), /nur fuer neue Konten/);
   assert.equal((await repo.getAthleteProfile(alt)).aufnahme ?? null, null);
 });
+
+// In der Probe vom 27.12.2026 nannte die erfundene Person nur, wie oft sie trainiert. Der Coach hielt die
+// Wochenzahlen fest, liess neu planen und versprach einen Plan «auf deinem echten Umfang»; der Code nahm
+// weiter das untere Ende.
+test("wird ein neues Konto ohne bekannten Umfang neu geplant, sagt das Werkzeug, womit der Plan beginnt", { skip }, async () => {
+  const { executeSettingsTool } = await import("../lib/settingsTool.ts");
+  const { startUmfang } = await import("../lib/aufnahme.ts");
+  const wieOft = (min) => ({ reasoning: "so oft trainiert er", wochenregeln: [{ typ: "sport", sport: "radsport", min }, { typ: "kraft", min }] });
+  const FEHLT = /Umfang der letzten vier Wochen fehlt noch: .* bei rund (\d+) Min pro Woche/;
+  const felder = { weeklyGoalHours: 6, secondarySports: ["radsport"] };
+
+  const neu = await konto({ ...felder, aufnahme: { ab: abAm(2) } });
+  const r = await executeSettingsTool(neu, wieOft(2));
+  assert.equal(Number(r.match(FEHLT)?.[1]), startUmfang(await repo.getAthleteProfile(neu)).minuten, r);
+  assert.match(r, /wie viele Stunden pro Woche/);
+  // Eine Aenderung, die nichts neu plant, sagt dazu nichts.
+  assert.doesNotMatch(await executeSettingsTool(neu, { reasoning: "kuerzer", replyLength: "kurz" }), FEHLT);
+
+  // Nennt er ihn im selben Zug, ist nichts offen. Danach auch nicht mehr.
+  const genannt = await executeSettingsTool(neu, { ...wieOft(1), aufnahme: { umfangMinuten: { laufsport: 120, radsport: 150 } } });
+  assert.match(genannt, /neu erstellt/);
+  assert.doesNotMatch(genannt, FEHLT);
+
+  // Steht er schon in den Aufzeichnungen, braucht es ihn nicht von ihm.
+  const gemessen = await konto({ ...felder, aufnahme: { ab: abAm(2) } });
+  await db.insert(schema.activities).values(
+    [3, 5, 10, 12, 17, 19, 24, 26].map((tage) => ({ userId: gemessen, date: shiftIsoDate(HEUTE, -tage), type: "run", title: "Lauf", durationMin: 60, source: "garmin", externalId: `umfang-${gemessen}-${tage}` }))
+  );
+  const daten = await executeSettingsTool(gemessen, wieOft(2));
+  assert.match(daten, /neu erstellt/);
+  assert.doesNotMatch(daten, FEHLT);
+
+  // Ein Bestandskonto hat keine Aufnahme: der Umfang kommt dort aus dem Verlauf.
+  const bestand = await executeSettingsTool(await konto(felder), wieOft(2));
+  assert.match(bestand, /neu erstellt/);
+  assert.doesNotMatch(bestand, FEHLT);
+});

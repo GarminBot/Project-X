@@ -196,6 +196,8 @@ export function zielwertAuftrag(b: Zielbaender): string {
 type Ziel = { art: ReizBand } | { bossi: "grundlast" | "surges" };
 
 const NEBENTEIL = /(ein(?:roll|lauf|fahr)|aus(?:roll|lauf|fahr)|aufw[aä]rm|warm-?up|cool-?down|pause|erholung|locker|trab|zwischen)/i;
+/** Davon, was selbst ein Tempo hat: in «4×8 Min, Pause 90 s (4:05/km)» meint die Klammer die Arbeit. */
+const NEBENTEIL_MIT_TEMPO = /(ein(?:roll|lauf|fahr)|aus(?:roll|lauf|fahr)|aufw[aä]rm|warm-?up|cool-?down|locker|trab)/i;
 const OHNE_BAND = /(sprint|antritt|anaerob|attacke|steigerung|strides|neuromusk|wettkampftempo|renntempo|zieltempo|rennsimulation|marathontempo|halbmarathon|10-?km-?(?:pace|tempo)|5-?km-?(?:pace|tempo))/i;
 /** Ein Satzteil einer lockeren Einheit, der einen Block knapp unter der Schwelle nennt. */
 const SUB_IM_LOCKEREN = /sweet\s*-?\s*spot|sub-?\s*schwell|knapp\s+unter\s+(?:der\s+)?schwelle/i;
@@ -238,12 +240,39 @@ function zieleDesTyps(sessionTyp: string | null | undefined): Ziel[] | null {
   return null;
 }
 
-/** Satzteile: an Komma, Strichpunkt, Klammer, Gedankenstrich und Satzende — der Doppelpunkt bleibt beim Etikett. */
-function satzteile(text: string): string[] {
-  return text
-    .split(/[,;()]|\s[—–]\s|\.\s|\n/)
-    .map((x) => x.trim())
-    .filter(Boolean);
+/** `kopf`: wovon der Teil handelt, wenn er es selbst nicht sagt. */
+type Satzteil = { text: string; kopf: string };
+
+/** Ein blosser Zielwert: «6:45–7:05/km», «bei 180 W». Mit Dauer oder Wiederholung ist es ein eigener Block. */
+const NUR_ZIEL = /^(?:(?:bei|ca|rund|etwa|mit|auf|bis|unter|über|max|w|watt|km|pro|bpm|puls|ftp|der|deiner|von)(?![a-zäöüß])|[\d\s:./%–-])+$/i;
+/** «ca.» und «max.» beenden keinen Satz, der Titel «Rad VO2max.» schon. */
+const TRENNER = /([;()]|,(?!\d)|\s[—–]\s|(?<!(?<![a-zäöüß\d])(?:ca|max|inkl|evtl|bzw|ggf))\.\s|\n)/i;
+
+/**
+ * Satzteile: an Komma, Strichpunkt, Klammer, Gedankenstrich und Satzende — der Doppelpunkt bleibt
+ * beim Etikett. Eine Klammer und eine nackte Zahl gehoeren zum Teil davor (27.12.2026): in «10 Min
+ * locker einlaufen (6:45–7:05/km, kurze Schritte)» galt das Tempo sonst als das der Schwelle.
+ */
+function satzteile(text: string): Satzteil[] {
+  const out: Satzteil[] = [];
+  /** Wovon die offenen Klammern handeln, die innerste zuletzt. */
+  let klammern: string[] = [];
+  let davor = "";
+  for (const stueck of text.split(TRENNER)) {
+    const t = stueck.trim();
+    if (t === "(") klammern.push(davor);
+    else if (t === ")") davor = klammern.pop() ?? davor;
+    else if (t === "." || stueck === "\n") {
+      davor = "";
+      klammern = [];
+    } else if (t && !/^[;,—–]$/.test(t)) {
+      const kopf = klammern.at(-1) ?? (NUR_ZIEL.test(t) ? davor : "");
+      out.push({ text: t, kopf });
+      // Ohne das Etikett der Einheit: in «Bossi-Variation: 10 Min einlaufen (…)» geht es ums Einlaufen.
+      if (!kopf) davor = t.split(/:\s/).at(-1)!;
+    }
+  }
+  return out;
 }
 
 type Wert = { von: number; bis: number; roh: string };
@@ -359,12 +388,15 @@ export function zielwertBefunde(
     const locker = z.sessionTyp === "z1z2";
     const zeileZiele = locker ? [] : zieleIm(text, bossi);
     const standard = zeileZiele.length > 0 ? zeileZiele : zieleDesTyps(z.sessionTyp);
-    for (const teil of satzteile(text)) {
+    for (const { text: teil, kopf } of satzteile(text)) {
+      const selbst = locker ? [] : zieleIm(teil, bossi);
+      const vomKopf = locker || selbst.length > 0 || !kopf ? [] : zieleIm(kopf, bossi);
+      const eigene = selbst.length > 0 ? selbst : vomKopf;
       // In einer harten Einheit sind Einlaufen, Pausen und Auslaufen kein Zielwert. In der
       // Grundlage ist «locker» der Inhalt selbst, und dort zaehlt ohnehin nur die harte Seite.
       if (!locker && NEBENTEIL.test(teil) && !/grundlast/i.test(teil)) continue;
-      if (OHNE_BAND.test(teil)) continue;
-      const eigene = locker ? [] : zieleIm(teil, bossi);
+      if (!locker && eigene.length === 0 && NEBENTEIL_MIT_TEMPO.test(kopf)) continue;
+      if (OHNE_BAND.test(teil) || OHNE_BAND.test(kopf)) continue;
       const ziele = eigene.length > 0 ? eigene : standard;
       if (!ziele || ziele.length === 0) continue;
       // Kennt die Sportart fuer eine der genannten Reizarten kein Band (beim Laufen Ueber-Schwelle
@@ -381,7 +413,7 @@ export function zielwertBefunde(
       // Der kurze Block knapp unter der Schwelle in einer lockeren Einheit (Masters, die lange
       // Einheit mit Block, lib/einheitenFamilien.ts) zaehlt nicht als harter Tag: nennt der Satzteil
       // ihn, passt auch das Sub-Schwellen-Band. Langsamer als die Grundlage passt ohnehin.
-      const sub = locker && SUB_IM_LOCKEREN.test(teil) ? (rad ? rad.baender.subschwelle : lauf!.baender.subschwelle) : null;
+      const sub = locker && SUB_IM_LOCKEREN.test(`${kopf} ${teil}`) ? (rad ? rad.baender.subschwelle : lauf!.baender.subschwelle) : null;
       const daneben = werte.find((w) => !passt(w, baender, spiel, { nurGrundlage, lauf: !rad }) && !(sub && passt(w, [sub], spiel, { nurGrundlage: false, lauf: !rad })));
       if (!daneben) continue;
       const bandText = ziele

@@ -11,11 +11,14 @@
 // mit Krafttraining nach dem Motocross.
 
 import type { RegelEinheit, SkelettMakroWoche, SkelettRegel } from "@/db/schema";
+import { flach, geraetFehlt } from "./geraetFehlt";
 
 export type RegelArt = "festeRegeln" | "makroplan";
 
-function flach(s: string): string {
-  return s.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
+/** Das Geraet, von dem der Satz sagt, dass es laenger fehlt («hat gerade kein Rad da», lib/engines/geraetFehlt.ts). */
+function fehlendes(text: string) {
+  const g = geraetFehlt(text);
+  return g?.art === "fehlt" && !g.kurz ? g : null;
 }
 
 /** Wie eine Einheit im Satz heisst — dieselben Arten wie REGEL_EINHEITEN (lib/festeRegeln.ts). */
@@ -74,6 +77,7 @@ export function regelArt(text: string): RegelArt | null {
   if (FOLGE.test(f) && einheiten >= 1 && /\b(?:hoechstens|maximal|nie|nicht|kein\w*|ruhetag|pause|frei)\b/.test(f)) return "festeRegeln";
   if (GESCHLOSSEN.test(f) || (FENSTER.test(f) && (einheiten >= 1 || /\btrain(?:ing|iert)\w*/.test(f)))) return "festeRegeln";
   if (VORGABE.test(f) && [EINHEIT.lauf, EINHEIT.rad, EINHEIT.schwimmen, EINHEIT.lang, EINHEIT.hart, /\beinheit\w*|\btraining\w*/].some((r) => r.test(f))) return "festeRegeln";
+  if (fehlendes(text)) return "festeRegeln";
   return null;
 }
 
@@ -91,7 +95,8 @@ export function schonAlsRegel(text: string, regeln: readonly SkelettRegel[] | nu
           : r.art === "rueckfrage"
             ? OHNE_FRAGE.test(f)
             : r.art === "fenster"
-              ? (handeltVon(r.einheit) || r.mit?.some((w) => f.includes(flach(w))) === true) && (FENSTER.test(f) || GESCHLOSSEN.test(f))
+              ? ((handeltVon(r.einheit) || r.mit?.some((w) => f.includes(flach(w))) === true) && (FENSTER.test(f) || GESCHLOSSEN.test(f))) ||
+                (r.wann.length === 0 && fehlendes(text)?.einheiten.includes(r.einheit) === true)
               : r.begriffe.some((b) => f.includes(flach(b))),
   );
 }

@@ -48,7 +48,7 @@ import { acwrTragfaehigAus, injuryKriterien, mskFlagAus } from "./injuryKriterie
 import type { ReizDatenZeile, ReizVerlauf } from "./reiz";
 import { activityLoad, classifySport, computeAcwr, computeLoadSeries, wochenSprung, type LoadActivity } from "./trainingLoad";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag, zurichDayKey } from "./time";
-import { OHNE_INTENSITAET_TAGE, WIEDEREINSTIEG_WOCHEN } from "./wiedereinstieg";
+import { OHNE_INTENSITAET_TAGE, WIEDEREINSTIEG_WOCHEN, zuletztTrainiert } from "./wiedereinstieg";
 import { ANATOMISCH_WOCHEN } from "./kraftphase";
 
 import { FUNDAMENT_PAUSE_WOCHEN } from "./fundamentGrenzen";
@@ -204,12 +204,12 @@ export function endeBedingung(art: FundamentEintrag["art"], sport?: string | nul
 /**
  * Die juengste Pause von mindestens FUNDAMENT_PAUSE_WOCHEN, deren erste Einheit
  * danach am oder nach `abTag` liegt — null, wenn es keine gibt. Ohne `abTag`
- * zaehlt jede.
+ * zaehlt jede. Bis `ohnePauseBis` zaehlt keine: dort hat er trainiert, nur nicht aufgezeichnet.
  */
-export function langePauseAus(trainingsTage: readonly string[], heute: string, abTag: string | null): { beginn: string; pauseWochen: number } | null {
+export function langePauseAus(trainingsTage: readonly string[], heute: string, abTag: string | null, ohnePauseBis: string | null): { beginn: string; pauseWochen: number } | null {
   const tage = [...new Set(trainingsTage.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= heute))].sort();
   for (let i = tage.length - 1; i > 0; i--) {
-    const luecke = tageZwischen(tage[i - 1], tage[i]);
+    const luecke = tageZwischen(zuletztTrainiert(tage[i - 1], ohnePauseBis), tage[i]);
     if (luecke >= FUNDAMENT_PAUSE_WOCHEN * 7) {
       if (abTag && tage[i] < abTag) return null;
       return { beginn: tage[i], pauseWochen: Math.floor(luecke / 7) };
@@ -260,7 +260,7 @@ export function neuePauseAus(e: Pick<FundamentEingabe, "eintrag" | "level" | "se
   // der kurze Wiedereinstieg. Sonst ersetzte ein "wiedereinstieg"-Eintrag die Phase,
   // und deren Ende stellte das Level nie auf Amateur (Pruefer-Befund 11.11.2026).
   if (e.level === "einsteiger") return null;
-  const pause = langePauseAus(e.trainingsTage, e.heute, e.setupAm);
+  const pause = langePauseAus(e.trainingsTage, e.heute, e.setupAm, e.eintrag?.ohnePauseBis ?? null);
   if (!pause) return null;
   if (e.eintrag && pause.beginn <= e.eintrag.beginn) return null;
   if (e.heute > shiftIsoDate(pause.beginn, WIEDEREINSTIEG_WOCHEN * 7 - 1)) return null;
@@ -519,7 +519,11 @@ export function fundamentLage(e: FundamentEingabe): FundamentLage {
       eintrag,
       abgeleitet,
       ...leer,
-      text: `Keine laufende Fundamentphase. Die letzte (${eintrag.art}, seit ${mitJahr(eintrag.beginn)})${ende}; seither gilt die regulaere Steuerung.${pauseSatz}`,
+      text:
+        // Der Eintrag traegt nur seinen Widerspruch (fundamentAenderung keinePause): eine Phase gab es nie.
+        eintrag.ohnePauseBis && eintrag.ende?.am === eintrag.beginn
+          ? `Keine Fundamentphase. Level: ${e.level}.${pauseSatz}`
+          : `Keine laufende Fundamentphase. Die letzte (${eintrag.art}, seit ${mitJahr(eintrag.beginn)})${ende}; seither gilt die regulaere Steuerung.${pauseSatz}`,
     };
   }
 
@@ -774,7 +778,11 @@ export type FundamentWerkzeugEingabe = { aktion?: string; pauseWochen?: number; 
  *               Pause (darunter gilt der kurze automatisch), nie fuer einen Neuling;
  *   verlaengern nur mit Grund UND Datum, hoechstens 12 Wochen — ein Neuling bis zum
  *               12-Monats-Punkt ("laeuft planmaessig" ist bei ihm ein Grund);
- *   beenden     nur mit Grund; beim Einsteiger wird das Level Amateur (Entscheid 1).
+ *   beenden     nur mit Grund; beim Einsteiger wird das Level Amateur (Entscheid 1);
+ *   keinePause  er hat trainiert, nur nicht aufgezeichnet: bis heute ist keine Luecke eine
+ *               Pause. Auch bevor die Planpflege die Phase beginnt, sonst sagte sie ihm kurz
+ *               nach seinem Widerspruch wieder dasselbe (27.12.2026). Die Phase eines
+ *               Neulings haengt nicht an einer Pause und laeuft weiter.
  * Es gibt keine stille Verlaengerung: ohne Datum keine.
  */
 export function fundamentAenderung(a: {
@@ -831,8 +839,20 @@ export function fundamentAenderung(a: {
         text: `Fundamentphase beendet ("${grund}")${eintrag.art === "einsteiger" ? " — das Level ist jetzt Amateur" : ""}; ab jetzt gilt die regulaere Steuerung.`,
       };
     }
+    case "keinePause": {
+      if (grund.length < 3) return { ok: false, text: "NICHT festgehalten: es braucht als grund seine Worte, was er in dieser Zeit trainiert hat." };
+      const ende = { am: a.heute, grund: "athlet" as const };
+      const laeuftNachPause = s.laeuft && s.art === "wiedereinstieg";
+      return {
+        ok: true,
+        eintrag: { ...(eintrag ?? { art: "wiedereinstieg", beginn: a.heute, quelle: "athlet", ende }), ohnePauseBis: a.heute, ...(laeuftNachPause ? { ende } : {}) },
+        text:
+          `Festgehalten: die Luecke in den Aufzeichnungen war keine Pause ("${grund}"). Kein Wiedereinstieg` +
+          `${laeuftNachPause ? ", und die Fundamentphase ist beendet" : ""}; ab jetzt gilt die regulaere Steuerung.`,
+      };
+    }
     default:
-      return { ok: false, text: `Fundamentphase: unbekannte Aktion "${a.eingabe.aktion ?? ""}" — erlaubt sind beginnen, verlaengern, beenden.` };
+      return { ok: false, text: `Fundamentphase: unbekannte Aktion "${a.eingabe.aktion ?? ""}" — erlaubt sind beginnen, verlaengern, beenden, keinePause.` };
   }
 }
 
@@ -849,7 +869,7 @@ export function fundamentNachLevelwechsel(a: {
   heute: string;
 }): FundamentEintrag | null {
   if (a.alt === a.neu) return null;
-  if (a.neu === "einsteiger") return { art: "einsteiger", beginn: a.heute, quelle: "athlet" };
+  if (a.neu === "einsteiger") return { art: "einsteiger", beginn: a.heute, quelle: "athlet", ...(a.eintrag?.ohnePauseBis ? { ohnePauseBis: a.eintrag.ohnePauseBis } : {}) };
   const s = fundamentSteuerungAus({ eintrag: a.eintrag ?? null, level: a.alt, setupAm: a.setupAm, heute: a.heute });
   if (!s.laeuft || s.art !== "einsteiger") return null;
   const { eintrag } = fundamentEintragAus({ eintrag: a.eintrag ?? null, level: a.alt, setupAm: a.setupAm });

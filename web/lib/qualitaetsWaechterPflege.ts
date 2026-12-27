@@ -86,7 +86,7 @@ export async function pflegeQualitaetsWaechter(
         beschwerden: normalisiereBeschwerden(profile.beschwerden),
       }),
       krank: krankheit != null && krankheit.zustand !== "frei",
-      pause: wiedereinstiegAus(einheiten.map((e) => e.date), heute).lage !== "keiner",
+      pause: wiedereinstiegAus(einheiten.map((e) => e.date), heute, profile.fundament?.ohnePauseBis ?? null).lage !== "keiner",
       beschwerde: sperrtEinheiten(profile.beschwerden, heute),
       belastungsWarnung: a.belastungsWarnung,
       fundament: fundament.laeuft,

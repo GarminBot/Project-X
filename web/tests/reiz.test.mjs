@@ -75,6 +75,17 @@ test("Plan: eine harte Zeile zaehlt erst mit der Dosis — eine 30/15-Serie faer
   assert.equal(planDosis({ ...mikro, title: "Schwellenlauf 2x15 Min" }).dosis, "darunter", "eine echte Schwelleneinheit braucht 15");
 });
 
+test("Ein Leistungstest braucht keine Mindestdosis: er ersetzt die harte Einheit des Tages (R-39)", () => {
+  // Ein Rampentest hat acht harte Minuten, und das gibt sein Protokoll vor.
+  const rampe = { sessionTyp: "hit", title: "Rampentest auf dem Rad", detail: "", arbeitMin: 8 };
+  assert.equal(planDosis(rampe).dosis, "unbekannt");
+  assert.equal(planReizZaehlt(rampe), true);
+  assert.equal(planDosis({ ...rampe, sessionTyp: "schwelle", title: "Schwellentest Lauf", arbeitMin: 12 }).dosis, "unbekannt");
+  assert.equal(planDosis({ ...rampe, title: "FTP-Test 20 Min", arbeitMin: 20 }).dosis, "erreicht");
+  assert.equal(planDosis({ ...rampe, title: "VO2max 13×30/15", arbeitMin: 7 }).dosis, "darunter", "eine Serie faerbt weiter nur");
+  assert.equal(planDosis({ ...rampe, title: "Locker statt «Rampentest»", sessionTyp: "z1z2" }), null);
+});
+
 test("arbeitMinFuer: nur fuer harte Typen, ganze Minuten, Unsinn wird null", () => {
   assert.equal(arbeitMinFuer({ sessionTyp: "hit", arbeitMin: 19.5 }), 20);
   assert.equal(arbeitMinFuer({ sessionTyp: "schwelle", arbeitMin: "30" }), 30);

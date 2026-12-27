@@ -117,15 +117,17 @@ export type WochenSoll = {
    * Vereinbarte Sportarten je Woche (Wochenregel "sport", Fynn 05.11.2026: "Rad bleibt
    * Erhaltung, eine Einheit pro Woche"). Eine Abmachung wie die vereinbarte
    * Qualitaetszahl: ihr Fehlen ist eine Warnung mit Zweitversuch. Krankheit, Taper,
-   * Wettkampf, Lager und Rennserie lassen sie ruhen (SPORT_RUHT).
+   * Wettkampf, Lager und Rennserie lassen sie ruhen (SPORT_RUHT). `ruht`: eine feste Regel sperrt
+   * die Sportart an jedem Tag, der in dieser Woche noch zu planen ist («bis 10. Januar kein Rad») —
+   * dann steht hier ihr Wortlaut, und die Zahl gilt nicht.
    */
-  sportarten?: { sport: string; familie: SportSchluessel; name: string; min: number; grund?: string; weich?: true }[];
+  sportarten?: { sport: string; familie: SportSchluessel; name: string; min: number; grund?: string; weich?: true; ruht?: string }[];
   /**
    * Der lange Lauf je Woche (lib/langerLauf.ts, Entscheid vom 17.11.2026): fuer Laufsport und
    * Triathlon einer ab `abMin` Minuten. Fehlt = nicht verlangt (andere Sportart, Fundamentphase,
-   * zu wenige Laeufe, um "lang" zu rechnen). Weich wie eine fehlende Qualitaet.
+   * zu wenige Laeufe, um "lang" zu rechnen). Weich wie eine fehlende Qualitaet. `ruht` wie oben.
    */
-  langerLauf?: LangerLaufSoll | null;
+  langerLauf?: (LangerLaufSoll & { ruht?: string }) | null;
 };
 
 /** Das Soll einer Woche — der Aufrufer rechnet es je Montag (Blockwoche, Deload und Testwoche wechseln). */
@@ -556,7 +558,7 @@ export function wochenBilanzen(a: {
           min: s.min,
           ist: tageSet.size,
           tage: [...tageSet].sort(),
-          ausgenommen: ruht?.grund ?? null,
+          ausgenommen: ruht?.grund ?? s.ruht ?? null,
           minBeurteilbar: bilanz.vollstaendig && vergangenesBekannt,
           ...(s.weich
             ? weichPlatz(
@@ -598,7 +600,7 @@ export function wochenBilanzen(a: {
         laengsteMin: ll.laengsteMin,
         ist: tageSet.size,
         tage: [...tageSet].sort(),
-        ausgenommen: ruht?.grund ?? null,
+        ausgenommen: ruht?.grund ?? ll.ruht ?? null,
         beurteilbar: bilanz.vollstaendig && vergangenesBekannt,
       };
     }
@@ -1238,22 +1240,22 @@ export function wochenvertragAuftrag(a: {
       );
     }
     for (const sp of s.sportarten ?? []) {
-      const ruht = s.ausnahmen.find((x) => SPORT_RUHT.has(x.art) && x.von <= sonntag && x.bis >= montag);
+      const ruht = s.ausnahmen.find((x) => SPORT_RUHT.has(x.art) && x.von <= sonntag && x.bis >= montag)?.grund ?? sp.ruht;
       // Eine freie Sportart zaehlt der Code am Titel: dann muss sie dort stehen.
       const name = istWortSchluessel(sp.familie) ? `${sp.name} (der Titel beginnt mit «${sp.name}»)` : sp.name;
       teile.push(
         ruht
-          ? `${sp.name} nicht verlangt (${ruht.grund})`
+          ? `${sp.name} nicht verlangt (${ruht})`
           : sp.weich
             ? `${name} mindestens ${sp.min}, WENN ES DRIN LIEGT (vereinbart${sp.grund ? `: ${sp.grund}` : ""}; locker: an einem freien Tag, wenn der Wochenumfang es zulaesst und ein Ruhetag bleibt, oder an Stelle einer kurzen lockeren Einheit, gleich lang; nie an einem festen Termin, nie an Stelle des Ankers, des langen Laufs oder einer harten Einheit; passt sie nirgends, faellt sie ohne Befund weg)`
             : `${name} mindestens ${sp.min} (vereinbart${sp.grund ? `: ${sp.grund}` : ""}; locker — ob zusaetzlich oder an Stelle einer lockeren Einheit, sagen seine Anweisungen; nie an Stelle des Ankers oder einer harten Einheit)`,
       );
     }
     if (s.langerLauf) {
-      const ruht = s.ausnahmen.find((x) => LANGER_LAUF_RUHT.has(x.art) && x.von <= sonntag && x.bis >= montag);
+      const ruht = s.ausnahmen.find((x) => LANGER_LAUF_RUHT.has(x.art) && x.von <= sonntag && x.bis >= montag)?.grund ?? s.langerLauf.ruht;
       teile.push(
         ruht
-          ? `Langer Lauf nicht verlangt (${ruht.grund})`
+          ? `Langer Lauf nicht verlangt (${ruht})`
           : `Langer Lauf: einer ab ${s.langerLauf.abMin} Min (sein laengster der letzten acht Wochen: ${s.langerLauf.laengsteMin} Min; von dort hoechstens +10 %, Laengengrenze beachten; locker, nie an einem harten Tag)`,
       );
     }

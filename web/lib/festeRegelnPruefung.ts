@@ -393,6 +393,19 @@ export function verbotenAm(probe: RegelZeile, zeilen: readonly RegelZeile[], reg
 }
 
 /**
+ * Sperrt eine feste Regel diese Einheit an JEDEM dieser Tage («kein Rad bis 10. Januar»)? Dann verlangt
+ * sie dort niemand: am 27.12.2026 rief die Wochenzahl «Rad mindestens 1» nach dem Rad, das der
+ * Athlet nicht hatte, und der Planer legte es zweimal hin. Der Wortlaut der Regel, sonst null. «Kein
+ * Rad ausser der Rolle» laesst etwas offen und sperrt hier nichts.
+ */
+export function immerGesperrt(probe: Omit<RegelZeile, "date">, tage: readonly string[], regeln: readonly SkelettRegel[] | null | undefined): string | null {
+  const streng = (regeln ?? []).filter((r) => !(r.art === "fenster" && r.ausser));
+  if (streng.length === 0 || tage.length === 0) return null;
+  const je = tage.map((d) => regelVerstoesse([{ ...probe, date: d }], streng, { heute: d }).find((v) => v.datum === d)?.regel);
+  return je.every((r) => r != null) ? regelText(je[0]!) : null;
+}
+
+/**
  * Macht diese Einheit eine Folge zu lang, auch wenn der Tag zu viel ein anderer ist (Donnerstag vor
  * Freitag und Samstag)? Was schon vorher so dastand, verschuldet sie nicht.
  */

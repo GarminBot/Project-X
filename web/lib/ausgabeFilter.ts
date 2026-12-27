@@ -95,7 +95,7 @@ const FELD_LISTE = (
   "carbsPro100g cardioRpe clearFeedback cmjCm coachStyle customZones dauerGrenzen dauerGrenzenAufheben endDate endTime essenHinweise fahrtagVerfuegbarkeit " +
   "fatPro100g festeRegeln festeRegelnAufheben fixFaelltAus fuerAlle garminAutoPush gripLinksPlus10 gripLinksPost gripLinksPre gripRechtsPlus10 gripRechtsPost " +
   "gripRechtsPre gueltigBis harteErstNachmittagsAn harteErstNachmittagsAufheben heightCm hmAb hmAuf hoechsterPunktM hoursAgo hyroxDivision indexFingerCm " +
-  "jedeWoche kcalPro100g keinRuhetagAn keinRuhetagAufheben keineDoppelAn keineDoppelAufheben keineIntensitaetAn keineIntensitaetAufheben " +
+  "jedeWoche kcalPro100g keinRuhetagAn keinRuhetagAufheben keineDoppelAn keineDoppelAufheben keineIntensitaetAn keineIntensitaetAufheben keinePause " +
   "koerperkompositionGeklaertAm lthrRide lthrRun makroplanEntfernen makroplanVon menstrualFlow mentalRpe methodologyPreference morgenCheck morgenDanach " +
   "morningBriefingEnabled morningBriefingLatest morningBriefingTime nachtsErlaubt neuerWertBestaetigt nieVormittagsAn nieVormittagsAufheben nurDiesen " +
   "outcomeNote pauseWochen preferPowerTargets proteinG proteinPro100g replyLength schmerzBelastung schwelleBestaetigt secondarySports sleepHours " +

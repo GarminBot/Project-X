@@ -67,6 +67,7 @@ import { mitPlanProtokoll, vermerkeKonflikt } from "./planProtokoll";
 import { baueWochenKontext } from "./planPruefKontext";
 import { abstandKontextAus, abstandZeilen, folgetageBefunde, kraftKontextAus, makroBefundeFuer, regelLageAus, umfangKontextAus, wochenBilanzenFuer, type PruefKontext } from "./planSanity";
 import { alleUmfangsVerstoesse, lastJeSportartAuftrag } from "./lastJeSportart";
+import { zuletztTrainiert } from "./wiedereinstieg";
 import { nenntEntlastung, umfangAuftrag } from "./wochenumfang";
 import { abstandAuftrag, abstandsVerstoesse } from "./harteTage";
 import { kraftAbstandAuftrag, kraftVerstoesse } from "./kraftAbstand";
@@ -433,12 +434,15 @@ export function wochenLueckenImVorschlag(
   o: { ohneKatalog?: boolean } = {},
 ): string[] {
   const workouts = normalisiereVorschlag(vorschlag, vereinbart, skelett, level, norm);
+  // Am Sonntagabend plant die Wochenplanung ab Montag: an der endenden Woche aendert der Vorschlag
+  // nichts mehr, und ihretwegen lief ein zweiter Versuch (27.12.2026, zwei von zehn Konten).
   const heute = kontext.wochen?.heute ?? norm.von;
+  const ab = heute > norm.von ? heute : norm.von;
   return wochenBilanzenFuer(
     workouts.map((w) => ({ date: w.date, title: w.title, detail: w.detail, durationMin: w.durationMin, arbeitMin: w.arbeitMin, sessionTyp: w.sessionTyp, slot: w.slot, startTime: w.startTime, pinned: w.id != null })),
     kontext,
   )
-    .filter((b) => b.sonntag >= heute && b.vollstaendig)
+    .filter((b) => b.sonntag >= ab && b.vollstaendig)
     // Die fehlende Kraft (im Text der Phase: in der Wettkampfphase die Erhaltungsdosis),
     // eine unterschrittene VEREINBARTE Qualitaetszahl, ein vereinbarter VO2max-
     // Entwicklungsblock ohne sein Format (R-83) und seit dem 16.11.2026 die Untergrenze nach
@@ -539,6 +543,7 @@ export function regelVerstoesseImVorschlag(
     slot: w.slot,
     startTime: w.startTime,
     pinned: w.id != null,
+    watchSport: w.watchSport,
   }));
   return [
     ...regelVerstoesse(abstandZeilen(zeilen, kontext), skelett?.festeRegeln, regelLageAus({ ...kontext, skelett }, heute))
@@ -1279,6 +1284,8 @@ export function planRefreshNeed(
     verfuegbarkeit?: unknown;
     /** Die letzte Umplanung einer Woche (lib/umplanungAblauf.ts). */
     planUmgeplantAm?: Date | null;
+    /** Bis wann er trainiert hat, ohne es aufzuzeichnen (lib/wiedereinstieg.ts zuletztTrainiert). */
+    fundament?: { ohnePauseBis?: string | null } | null;
   } & AufnahmeProfil,
   customCoverageUntil: string | null,
   today = todayIsoZurich(),
@@ -1451,19 +1458,20 @@ export function planRefreshNeed(
   // einen stufenweisen Aufbau. Bewusst nur EINMAL nach der Pause: sobald
   // wieder trainiert wird, ist die Luecke geschlossen und der Fall vorbei.
   if (activities && activities.length > 0) {
-    const letzte = activities.map((a) => a.date).sort().pop()!;
+    const letzte = zuletztTrainiert(activities.map((a) => a.date).sort().pop()!, profile.fundament?.ohnePauseBis);
     const pauseTage = daysBetweenIso(letzte, today);
     const geplantNachPause = profile.planLastRegeneratedAt
       ? profile.planLastRegeneratedAt.getTime() > Date.parse(`${letzte}T00:00:00Z`) + 7 * 86_400_000
       : false;
     if (pauseTage >= 7 && !geplantNachPause) {
-      return { needed: true, reason: `${pauseTage} Tage kein Training — Wiedereinstieg nach Abschnitt 11 statt Weiterlaufen des alten Umfangs`, athlet: `Du hast ${pauseTage} Tage nicht trainiert, darum steigst du mit weniger Umfang wieder ein.` };
+      return { needed: true, reason: `${pauseTage} Tage kein Training — Wiedereinstieg nach Abschnitt 11 statt Weiterlaufen des alten Umfangs`, athlet: `Seit ${pauseTage} Tagen ist kein Training aufgezeichnet, darum steigst du mit weniger Umfang wieder ein.` };
     }
   }
 
-  // Sportart, Level, Zweitsportarten, Wochenbudget oder Saisonziel geaendert.
+  // Sportart, Level, Zweitsportarten, Wochenbudget, Saisonziel oder Fundamentphase geaendert. Die Phase
+  // beginnt und endet auch ohne ihn (lib/fundamentPflege.ts): der Satz sagt nie, ER habe etwas geaendert.
   if (seitLetzterPlanung(profile.settingsChangedAt)) {
-    return { needed: true, reason: "Grundeinstellungen geändert (Sportart, Level oder Ziel) — der Plan beruht noch auf den alten", athlet: "Du hast deine Einstellungen geändert, der Plan beruht jetzt darauf." };
+    return { needed: true, reason: "Grundeinstellungen geändert (Sportart, Level oder Ziel) — der Plan beruht noch auf den alten", athlet: "Die Grundlage deines Plans hat sich geändert (etwa Ziel, Wochenstunden oder Trainingsphase), darum habe ich neu geplant." };
   }
 
   // Ein neuer oder verschobener Wettkampf. Nur A und B sowie Trainingslager:
