@@ -243,9 +243,12 @@ export default async function AdminDashboard({
           )}
         </div>
         <div className="flex items-center gap-4">
-          {/* Die Marketing-Zentrale (AUFTRAG-MARKETING-AGENTUR.md). */}
-          <Link href="/admin/marketing" className="text-[13px] text-muted transition-colors hover:text-ink">
-            Marketing
+          {/* Alle Einnahmen und Kosten (lib/finanzen.ts); Kurse und Konten unter /admin/einstellungen. */}
+          <Link href="/admin/finanzen" className="text-[13px] text-muted transition-colors hover:text-ink">
+            Finanzen
+          </Link>
+          <Link href="/admin/einstellungen" className="text-[13px] text-muted transition-colors hover:text-ink">
+            Einstellungen
           </Link>
           {/* Die Einrichtung von WhatsApp (ANLEITUNG-WHATSAPP.md, Schritte 10-13). */}
           <Link href="/admin/whatsapp" className="text-[13px] text-muted transition-colors hover:text-ink">

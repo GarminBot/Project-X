@@ -1,7 +1,6 @@
-// Marke & Recht im Code: was nach aussen geht, nennt die internen
+// Was nach aussen geht, nennt die internen
 // Trainingsgrundlagen nie und uebernimmt sie nie woertlich (13.10.2026,
 // lib/internesWissen.ts nenntGrundlagen, lib/marketing/grundlagenSchutz.ts).
-// Die Rollen sollen sie lesen — das Werkzeug bleibt, nur der Ausgang ist zu.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -10,9 +9,6 @@ import { pruefeText, urteil } from "../lib/marketing/pruefung.ts";
 import { WOERTLICH_AB, woertlichAusGrundlagen } from "../lib/marketing/grundlagenSchutz.ts";
 import { fullFrameworkDoc } from "../lib/frameworkDoc.ts";
 import { nenntGrundlagen } from "../lib/internesWissen.ts";
-import { ROLLEN } from "../lib/marketing/rollen.ts";
-import { eintragVon } from "../lib/marketing/aktionen.ts";
-import { artikelDatei } from "../lib/marketing/plattformen/github.ts";
 
 const WEB = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..");
 const JETZT = new Date("2026-10-13T08:00:00Z");
@@ -76,25 +72,8 @@ test("die veroeffentlichten Wissensartikel bestehen die Pruefung der Grundlagen"
   for (const name of dateien) {
     const text = readFileSync(path.join(ordner, name), "utf8");
     assert.deepEqual(grundlagenBefunde(text), [], name);
+    assert.doesNotMatch(text, /^regeln:/m, `${name}: Regelnummern im Kopf`);
   }
-});
-
-test("die Rollen duerfen lesen — und wissen, dass nichts davon hinausgeht", () => {
-  for (const id of ["seo", "social"]) {
-    const rolle = ROLLEN.find((r) => r.id === id);
-    assert.match(rolle.auftrag, /regeln_lesen/, `${id}: soll weiter lesen`);
-    assert.match(rolle.auftrag, /intern/i, `${id}: die Grenze fehlt`);
-    assert.doesNotMatch(rolle.auftrag, /mit Regel-Nummer aus dem Referenzdokument|Trainingswissen aus dem Referenzdokument/);
-  }
-});
-
-test("ein Artikel traegt keine Regelnummern mehr — weder im Schema noch in der Datei", () => {
-  const artikel = eintragVon("website.artikel");
-  const roh = { slug: "test-artikel", titel: "Ein Titel mit genug Zeichen", beschreibung: "B".repeat(60), suchbegriff: "test", markdown: "x".repeat(2600), bild: "hero", regeln: ["R-14"] };
-  const geprueft = artikel.schema.parse(roh);
-  assert.equal("regeln" in geprueft, false, "ein mitgeschicktes Feld faellt weg");
-  const datei = artikelDatei({ titel: "T", beschreibung: "B", suchbegriff: "s", markdown: "# M", datum: "2026-10-13" });
-  assert.doesNotMatch(datei, /^regeln:/m);
 });
 
 test("nenntGrundlagen sieht keine Gesundheits- oder Streckentexte als Verweis", () => {

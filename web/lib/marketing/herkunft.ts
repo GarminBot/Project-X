@@ -322,7 +322,7 @@ export type Zuordnung = { kanal: Kanal; kampagne: string | null };
  *   1. Ein bezahlter Klick im Zuordnungsfenster (30 Tage vor der Registrierung)
  *      — der LETZTE vor dem ersten, weil er die Registrierung ausgeloest hat.
  *      Bezahlt schlaegt alles andere: nur so laesst sich ehrlich sagen, was
- *      die Werbung gebracht hat (Budget-Regel in lib/marketing/leitplanken.ts).
+ *      die Werbung gebracht hat.
  *   2. Ein Empfehlungscode.
  *   3. Die Selbstauskunft — fuer Mundpropaganda, Runclub und Strava-Signatur
  *      ist sie die einzige Quelle; sie schlaegt den blossen Verweis-Host.

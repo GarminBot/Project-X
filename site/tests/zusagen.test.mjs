@@ -229,7 +229,7 @@ test("wie weit der Plan reicht, kommt aus dem Code", () => {
 // Die Trainingsgrundlagen sind seit dem 13.10.2026 intern (web/lib/
 // internesWissen.ts): die Website nennt sie nicht, verlinkt sie nicht und
 // zitiert keine ihrer Nummern — weder in den Texten noch in den Seiten und
-// Grafiken, noch in einem Wissensartikel der Marketing-Zentrale.
+// Grafiken, noch in einem Wissensartikel.
 const DOKUMENT_VERWEISE = [
   /Referenzdokument/i,
   /Trainings-?wissenschafts?-?(Framework|Dokument)/i,

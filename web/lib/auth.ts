@@ -160,7 +160,7 @@ export async function istAdmin(): Promise<boolean> {
  *
  * Zugang hat der Betreiber UND ein Mitgruender (lib/rollen.ts, seit
  * 03.11.2026) — beide mit demselben zweiten Faktor. Wer Betreiber ist, spielt
- * hier keine Rolle, nur fuer Telegram und das Kostenkonto des Marketings.
+ * hier keine Rolle, nur fuer Telegram.
  */
 export async function requireAdmin(): Promise<SessionPayload> {
   const user = await requireExistingUser();

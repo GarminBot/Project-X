@@ -1,4 +1,4 @@
-// Google: Ads (REST) und Search Console — ein OAuth-Zugang fuer beide.
+// Google Ads (REST): Werbekosten lesen und Conversions zurueckmelden.
 //
 // ── ZUGANG ─────────────────────────────────────────────────────────────────
 //
@@ -23,20 +23,18 @@
 //
 // Gebaut nach der offiziellen REST-Doku, getestet gegen aufgezeichnete
 // Antworten (tests/marketingPlattformen.test.mjs). Der erste echte Lauf
-// passiert, wenn du das Konto verbindest — und dann mit Stufe 1, also nur
-// nach deinem Ja.
+// passiert, wenn du das Konto verbindest.
+//
+// Kampagnen anlegen oder aendern kann dieser Adapter nicht: das gehoerte zum
+// Marketing-Team, das seit dem 28.12.2026 ausserhalb der App laeuft.
 
-import { holeJson, PlattformFehler } from "./netz";
+import { holeJson } from "./netz";
 import { geheimnis, NichtVerbunden } from "../zugaenge";
 import type { MarketingEinstellungen } from "../einstellungen";
 
 export const GOOGLE_ADS_VERSION = process.env.GOOGLE_ADS_API_VERSION || "v25";
 const ADS = () => `https://googleads.googleapis.com/${GOOGLE_ADS_VERSION}`;
-export const GOOGLE_SCOPES = ["https://www.googleapis.com/auth/adwords", "https://www.googleapis.com/auth/webmasters.readonly"];
-
-/** Schweiz und Deutsch als Konstanten der Ads-API. */
-export const GEO_SCHWEIZ = "geoTargetConstants/2756";
-export const SPRACHE_DEUTSCH = "languageConstants/1001";
+export const GOOGLE_SCOPES = ["https://www.googleapis.com/auth/adwords"];
 
 export function googleClient(): { id: string; secret: string } | null {
   const id = process.env.MARKETING_GOOGLE_CLIENT_ID?.trim();
@@ -106,20 +104,8 @@ export async function gaql<T = Record<string, unknown>>(e: Pick<MarketingEinstel
   return raus;
 }
 
-async function mutate(e: Pick<MarketingEinstellungen, "konten">, dienst: string, operations: unknown[]): Promise<string[]> {
-  const k = konto(e);
-  const r = await holeJson<{ results?: { resourceName: string }[] }>("Google Ads", `${ADS()}/customers/${k.kunde}/${dienst}:mutate`, {
-    method: "POST",
-    headers: await kopf(k),
-    body: JSON.stringify({ operations }),
-  });
-  return (r.results ?? []).map((x) => x.resourceName);
-}
-
 const zahl = (v: unknown) => (typeof v === "number" ? v : typeof v === "string" ? Number(v) : 0) || 0;
 const microsZuRappen = (m: unknown) => Math.round(zahl(m) / 10_000);
-const rappenZuMicros = (r: number) => String(Math.round(r) * 10_000);
-const id = (resource: string) => resource.split("/").pop() ?? resource;
 
 export type GoogleKostenTag = { datum: string; kampagneId: string; kampagneName: string; kostenRappen: number; klicks: number; impressionen: number; conversions: number };
 
@@ -140,240 +126,6 @@ export async function googleKostenTage(e: Pick<MarketingEinstellungen, "konten">
     impressionen: zahl(z.metrics?.impressions),
     conversions: zahl(z.metrics?.conversions),
   }));
-}
-
-export type GoogleKampagne = {
-  id: string;
-  name: string;
-  status: string;
-  tagesbudgetRappen: number;
-  budgetResource: string;
-  kosten30Rappen: number;
-  klicks30: number;
-  impressionen30: number;
-  conversions30: number;
-  anzeigengruppen: { id: string; name: string; status: string }[];
-};
-
-export async function googleKampagnen(e: Pick<MarketingEinstellungen, "konten">): Promise<GoogleKampagne[]> {
-  type Z = { campaign?: { id?: string; name?: string; status?: string }; campaignBudget?: { amountMicros?: string; resourceName?: string }; metrics?: Record<string, unknown> };
-  const kampagnen = await gaql<Z>(
-    e,
-    "SELECT campaign.id, campaign.name, campaign.status, campaign_budget.amount_micros, campaign_budget.resource_name, metrics.cost_micros, metrics.clicks, metrics.impressions, metrics.conversions FROM campaign WHERE campaign.status != 'REMOVED' AND segments.date DURING LAST_30_DAYS",
-  );
-  type G = { adGroup?: { id?: string; name?: string; status?: string }; campaign?: { id?: string } };
-  const gruppen = await gaql<G>(e, "SELECT ad_group.id, ad_group.name, ad_group.status, campaign.id FROM ad_group WHERE ad_group.status != 'REMOVED'");
-  const map = new Map<string, GoogleKampagne>();
-  for (const z of kampagnen) {
-    const kid = String(z.campaign?.id ?? "");
-    const k = map.get(kid) ?? {
-      id: kid,
-      name: z.campaign?.name ?? "",
-      status: z.campaign?.status ?? "",
-      tagesbudgetRappen: microsZuRappen(z.campaignBudget?.amountMicros),
-      budgetResource: z.campaignBudget?.resourceName ?? "",
-      kosten30Rappen: 0,
-      klicks30: 0,
-      impressionen30: 0,
-      conversions30: 0,
-      anzeigengruppen: [],
-    };
-    k.kosten30Rappen += microsZuRappen(z.metrics?.costMicros);
-    k.klicks30 += zahl(z.metrics?.clicks);
-    k.impressionen30 += zahl(z.metrics?.impressions);
-    k.conversions30 += zahl(z.metrics?.conversions);
-    map.set(kid, k);
-  }
-  for (const g of gruppen) {
-    const k = map.get(String(g.campaign?.id ?? ""));
-    if (k) k.anzeigengruppen.push({ id: String(g.adGroup?.id ?? ""), name: g.adGroup?.name ?? "", status: g.adGroup?.status ?? "" });
-  }
-  return [...map.values()];
-}
-
-export async function googleSuchbegriffe(e: Pick<MarketingEinstellungen, "konten">): Promise<{ begriff: string; kampagneId: string; klicks: number; kostenRappen: number; conversions: number }[]> {
-  type Z = { searchTermView?: { searchTerm?: string }; campaign?: { id?: string }; metrics?: Record<string, unknown> };
-  const z = await gaql<Z>(
-    e,
-    "SELECT search_term_view.search_term, campaign.id, metrics.clicks, metrics.cost_micros, metrics.conversions FROM search_term_view WHERE segments.date DURING LAST_30_DAYS ORDER BY metrics.cost_micros DESC LIMIT 100",
-  );
-  return z.map((x) => ({
-    begriff: x.searchTermView?.searchTerm ?? "",
-    kampagneId: String(x.campaign?.id ?? ""),
-    klicks: zahl(x.metrics?.clicks),
-    kostenRappen: microsZuRappen(x.metrics?.costMicros),
-    conversions: zahl(x.metrics?.conversions),
-  }));
-}
-
-export async function googleKeywordIdeen(e: Pick<MarketingEinstellungen, "konten">, saat: string[]): Promise<{ begriff: string; suchenProMonat: number; wettbewerb: string; gebotVonRappen: number; gebotBisRappen: number }[]> {
-  const k = konto(e);
-  const r = await holeJson<{ results?: { text?: string; keywordIdeaMetrics?: Record<string, unknown> }[] }>("Google Ads", `${ADS()}/customers/${k.kunde}:generateKeywordIdeas`, {
-    method: "POST",
-    headers: await kopf(k),
-    body: JSON.stringify({
-      language: SPRACHE_DEUTSCH,
-      geoTargetConstants: [GEO_SCHWEIZ],
-      keywordPlanNetwork: "GOOGLE_SEARCH",
-      keywordSeed: { keywords: saat.slice(0, 20) },
-    }),
-  });
-  return (r.results ?? []).slice(0, 60).map((x) => ({
-    begriff: x.text ?? "",
-    suchenProMonat: zahl(x.keywordIdeaMetrics?.avgMonthlySearches),
-    wettbewerb: String(x.keywordIdeaMetrics?.competition ?? ""),
-    gebotVonRappen: microsZuRappen(x.keywordIdeaMetrics?.lowTopOfPageBidMicros),
-    gebotBisRappen: microsZuRappen(x.keywordIdeaMetrics?.highTopOfPageBidMicros),
-  }));
-}
-
-async function budgetVon(e: Pick<MarketingEinstellungen, "konten">, kampagneId: string): Promise<{ resource: string; rappen: number }> {
-  if (!/^\d+$/.test(kampagneId)) throw new Error(`Ungueltige Kampagnen-ID ${kampagneId}`);
-  type Z = { campaignBudget?: { resourceName?: string; amountMicros?: string } };
-  const [z] = await gaql<Z>(e, `SELECT campaign_budget.resource_name, campaign_budget.amount_micros FROM campaign WHERE campaign.id = ${kampagneId}`);
-  if (!z?.campaignBudget?.resourceName) throw new PlattformFehler("Google Ads", 404, `Kampagne ${kampagneId} nicht gefunden`);
-  return { resource: z.campaignBudget.resourceName, rappen: microsZuRappen(z.campaignBudget.amountMicros) };
-}
-
-/** Das aktuelle Tagesbudget — fuer die Tempo-Regel, bevor eine Aenderung vorgeschlagen wird. */
-export async function googleTagesbudget(e: Pick<MarketingEinstellungen, "konten">, kampagneId: string): Promise<number> {
-  return (await budgetVon(e, kampagneId)).rappen;
-}
-
-export async function googleBudgetSetzen(e: Pick<MarketingEinstellungen, "konten">, kampagneId: string, rappen: number) {
-  const alt = await budgetVon(e, kampagneId);
-  await mutate(e, "campaignBudgets", [{ update: { resourceName: alt.resource, amountMicros: rappenZuMicros(rappen) }, updateMask: "amountMicros" }]);
-  return { ergebnis: { kampagneId, vorherRappen: alt.rappen, jetztRappen: rappen }, rueckgaengig: { typ: "google.budget", kampagneId, rappen: alt.rappen } };
-}
-
-export async function googleStatusSetzen(e: Pick<MarketingEinstellungen, "konten">, kampagneId: string, status: "PAUSED" | "ENABLED") {
-  const k = konto(e);
-  if (!/^\d+$/.test(kampagneId)) throw new Error(`Ungueltige Kampagnen-ID ${kampagneId}`);
-  await mutate(e, "campaigns", [{ update: { resourceName: `customers/${k.kunde}/campaigns/${kampagneId}`, status }, updateMask: "status" }]);
-  return { ergebnis: { kampagneId, status }, rueckgaengig: { typ: "google.status", kampagneId, status: status === "PAUSED" ? "ENABLED" : "PAUSED" } };
-}
-
-export async function googleAusschluesse(e: Pick<MarketingEinstellungen, "konten">, kampagneId: string, begriffe: string[]) {
-  const k = konto(e);
-  const kampagne = `customers/${k.kunde}/campaigns/${kampagneId}`;
-  const r = await mutate(
-    e,
-    "campaignCriteria",
-    begriffe.map((text) => ({ create: { campaign: kampagne, negative: true, keyword: { text, matchType: "PHRASE" } } })),
-  );
-  return { ergebnis: { kampagneId, begriffe: begriffe.length }, rueckgaengig: { typ: "google.kriterien-entfernen", ressourcen: r } };
-}
-
-const matchTyp = (art: string) => (art === "genau" ? "EXACT" : "PHRASE");
-
-export async function googleSuchbegriffeHinzufuegen(e: Pick<MarketingEinstellungen, "konten">, anzeigengruppeId: string, begriffe: { text: string; art: string }[]) {
-  const k = konto(e);
-  const gruppe = `customers/${k.kunde}/adGroups/${anzeigengruppeId}`;
-  const r = await mutate(
-    e,
-    "adGroupCriteria",
-    begriffe.map((b) => ({ create: { adGroup: gruppe, status: "ENABLED", keyword: { text: b.text, matchType: matchTyp(b.art) } } })),
-  );
-  return { ergebnis: { anzeigengruppeId, begriffe: r.length }, rueckgaengig: { typ: "google.anzeigengruppen-kriterien-entfernen", ressourcen: r } };
-}
-
-export async function googleAnzeigeAnlegen(e: Pick<MarketingEinstellungen, "konten">, anzeigengruppeId: string, titel: string[], beschreibungen: string[], url: string) {
-  const k = konto(e);
-  const [r] = await mutate(e, "adGroupAds", [
-    {
-      create: {
-        adGroup: `customers/${k.kunde}/adGroups/${anzeigengruppeId}`,
-        status: "ENABLED",
-        ad: { finalUrls: [url], responsiveSearchAd: { headlines: titel.map((text) => ({ text })), descriptions: beschreibungen.map((text) => ({ text })) } },
-      },
-    },
-  ]);
-  return { ergebnis: { anzeige: r }, rueckgaengig: { typ: "google.anzeige-pausieren", ressource: r } };
-}
-
-/**
- * Eine Suchkampagne von Grund auf: Budget → Kampagne (Suche, manueller CPC,
- * nur Google-Suche, Schweiz, Deutsch) → Anzeigengruppe mit Hoechstgebot →
- * Suchbegriffe, Ausschluesse, Anzeige.
- *
- * Manueller CPC mit Hoechstgebot statt „Conversions maximieren“: ohne
- * Conversion-Daten hat Googles Gebotsstrategie nichts zu lernen, und das
- * Hoechstgebot ist die einzige harte Grenze pro Klick, die sich aus der
- * Rechnung (AUFTRAG Abschnitt 2) ableiten laesst.
- *
- * Scheitert ein Schritt nach der Kampagne, bleibt sie PAUSIERT stehen statt
- * halbfertig Geld auszugeben (sie wird erst am Schluss eingeschaltet).
- */
-export async function googleKampagneAnlegen(
-  e: Pick<MarketingEinstellungen, "konten">,
-  n: {
-    name: string;
-    tagesbudgetChf: number;
-    maxCpcChf: number;
-    suchbegriffe: { text: string; art: string }[];
-    ausschluesse: string[];
-    titel: string[];
-    beschreibungen: string[];
-    url: string;
-  },
-) {
-  const k = konto(e);
-  const [budget] = await mutate(e, "campaignBudgets", [
-    { create: { name: `${n.name} · Budget · ${Date.now()}`, amountMicros: rappenZuMicros(Math.round(n.tagesbudgetChf * 100)), deliveryMethod: "STANDARD", explicitlyShared: false } },
-  ]);
-  const [kampagne] = await mutate(e, "campaigns", [
-    {
-      create: {
-        name: n.name,
-        status: "PAUSED",
-        advertisingChannelType: "SEARCH",
-        campaignBudget: budget,
-        manualCpc: {},
-        networkSettings: { targetGoogleSearch: true, targetSearchNetwork: false, targetContentNetwork: false, targetPartnerSearchNetwork: false },
-        geoTargetTypeSetting: { positiveGeoTargetType: "PRESENCE", negativeGeoTargetType: "PRESENCE" },
-        containsEuPoliticalAdvertising: "DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING",
-      },
-    },
-  ]);
-  await mutate(e, "campaignCriteria", [
-    { create: { campaign: kampagne, location: { geoTargetConstant: GEO_SCHWEIZ } } },
-    { create: { campaign: kampagne, language: { languageConstant: SPRACHE_DEUTSCH } } },
-    ...n.ausschluesse.map((text) => ({ create: { campaign: kampagne, negative: true, keyword: { text, matchType: "PHRASE" } } })),
-  ]);
-  const [gruppe] = await mutate(e, "adGroups", [
-    { create: { name: `${n.name} · Gruppe`, campaign: kampagne, status: "ENABLED", type: "SEARCH_STANDARD", cpcBidMicros: rappenZuMicros(Math.round(n.maxCpcChf * 100)) } },
-  ]);
-  await mutate(
-    e,
-    "adGroupCriteria",
-    n.suchbegriffe.map((b) => ({ create: { adGroup: gruppe, status: "ENABLED", keyword: { text: b.text, matchType: matchTyp(b.art) } } })),
-  );
-  await mutate(e, "adGroupAds", [
-    {
-      create: {
-        adGroup: gruppe,
-        status: "ENABLED",
-        ad: { finalUrls: [n.url], responsiveSearchAd: { headlines: n.titel.map((text) => ({ text })), descriptions: n.beschreibungen.map((text) => ({ text })) } },
-      },
-    },
-  ]);
-  await mutate(e, "campaigns", [{ update: { resourceName: kampagne, status: "ENABLED" }, updateMask: "status" }]);
-  void k;
-  return {
-    ergebnis: { kampagneId: id(kampagne), anzeigengruppeId: id(gruppe), budget: id(budget) },
-    rueckgaengig: { typ: "google.status", kampagneId: id(kampagne), status: "PAUSED" },
-  };
-}
-
-/** Rueckgaengig: angelegte Kriterien (Ausschluesse, Suchbegriffe) wieder entfernen. */
-export async function googleEntfernen(e: Pick<MarketingEinstellungen, "konten">, dienst: "campaignCriteria" | "adGroupCriteria", ressourcen: string[]) {
-  if (ressourcen.length === 0) return;
-  await mutate(e, dienst, ressourcen.map((r) => ({ remove: r })));
-}
-
-/** Rueckgaengig: eine Anzeige pausieren (entfernen wuerde ihre Zahlen mitnehmen). */
-export async function googleAnzeigeStatus(e: Pick<MarketingEinstellungen, "konten">, ressource: string, status: "PAUSED" | "ENABLED") {
-  await mutate(e, "adGroupAds", [{ update: { resourceName: ressource, status }, updateMask: "status" }]);
 }
 
 /** Datum mit Zeitzonen-Versatz, wie die Ads-API es verlangt: "2026-10-09 14:03:00+02:00". */
@@ -436,28 +188,4 @@ export async function googleConversionsHochladen(e: Pick<MarketingEinstellungen,
     }
   }
   return ergebnis;
-}
-
-// ── Search Console ─────────────────────────────────────────────────────────
-
-export type Suchzeile = { schluessel: string; klicks: number; impressionen: number; ctr: number; position: number };
-
-export async function suchanalyse(e: Pick<MarketingEinstellungen, "konten">, a: { von: string; bis: string; dimension: "query" | "page"; zeilen?: number }): Promise<Suchzeile[]> {
-  const seite = e.konten.searchConsoleSeite || "sc-domain:sniixx.com";
-  const r = await holeJson<{ rows?: { keys?: string[]; clicks?: number; impressions?: number; ctr?: number; position?: number }[] }>(
-    "Search Console",
-    `https://searchconsole.googleapis.com/webmasters/v3/sites/${encodeURIComponent(seite)}/searchAnalytics/query`,
-    {
-      method: "POST",
-      headers: { authorization: `Bearer ${await zugangsToken()}`, "content-type": "application/json" },
-      body: JSON.stringify({ startDate: a.von, endDate: a.bis, dimensions: [a.dimension], rowLimit: Math.min(500, a.zeilen ?? 100) }),
-    },
-  );
-  return (r.rows ?? []).map((z) => ({
-    schluessel: z.keys?.[0] ?? "",
-    klicks: z.clicks ?? 0,
-    impressionen: z.impressions ?? 0,
-    ctr: z.ctr ?? 0,
-    position: z.position ?? 0,
-  }));
 }

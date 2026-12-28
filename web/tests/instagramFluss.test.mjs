@@ -471,7 +471,7 @@ test("weg von Instagram: erst vermisst, nach einer zweiten vollstaendigen Suche 
 test("ohne Meta-Verbindung: der Takt wartet, ohne Fehler — und die Lage sagt es", async () => {
   const r = await instagramTakt(new Date(), {
     suche: async () => {
-      const e = new Error("Meta ist nicht verbunden — verbinden unter /admin/marketing/einstellungen");
+      const e = new Error("Meta ist nicht verbunden — verbinden unter /admin/einstellungen");
       e.name = "NichtVerbunden";
       throw e;
     },

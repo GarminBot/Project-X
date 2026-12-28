@@ -1,5 +1,5 @@
 // Was OpenRouter fuer den Schluessel der App im laufenden Monat abgerechnet
-// hat — die Gegenprobe zu api_usage auf /admin/marketing/finanzen
+// hat — die Gegenprobe zu api_usage auf /admin/finanzen
 // (lib/finanzenRepo.ts). Kein Modellaufruf, nur lesend, ohne Kosten.
 //
 // Hier und nicht in lib/finanzenRepo.ts: Adressen von OpenRouter stehen nur

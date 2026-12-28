@@ -54,8 +54,7 @@ const DOKUMENT_WORT = String.raw`(?:Trainings-?[Ww]issenschafts-(?:Framework|Dok
 export type VerweisOptionen = {
   nackteAbschnitte?: boolean;
   /**
-   * Fuer alles, was ueber das Marketing nach aussen geht oder die Rollen
-   * lesen: dort gibt es keine Streckenabschnitte, also ist jedes "Abschnitt 2"
+   * Fuer Marketing-Texte, die nach aussen gehen: dort gibt es keine Streckenabschnitte, also ist jedes "Abschnitt 2"
    * ein Verweis — und "R-Nummer", "81 nummerierte Regeln" oder "Regeln, die
    * du nachlesen kannst" verraten das Dokument genauso.
    */
@@ -75,8 +74,7 @@ const GRUNDLAGEN_NENNUNG: RegExp[] = [
 
 /**
  * Die erste Stelle, an der ein Text die Trainingsgrundlagen nennt — streng,
- * fuer Marketingtexte (lib/marketing/pruefung.ts) und die Notizen der Rollen.
- * null, wenn keine.
+ * fuer Marketingtexte (lib/marketing/pruefung.ts). null, wenn keine.
  */
 export function nenntGrundlagen(text: string): { index: number; treffer: string } | null {
   if (!text) return null;

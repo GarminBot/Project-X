@@ -1,6 +1,6 @@
 "use server";
 
-// Die Server-Aktionen von /admin/marketing/finanzen: eine eigene Buchung
+// Die Server-Aktionen von /admin/finanzen: eine eigene Buchung
 // anlegen, eine wiederkehrende beenden, eine loeschen. Jede ruft ZUERST
 // requireAdmin() — Server Actions laufen nicht zwingend durch den Proxy
 // (CLAUDE.md), die Pruefung gehoert also hierher. Geschrieben wird in
@@ -13,7 +13,7 @@ import { datumText, istIsoDatum, pruefeEigeneEingabe } from "./finanzen";
 import { beendeEigeneBuchung, istFehlendeTabelle, legeEigeneBuchungAn, loescheEigeneBuchung } from "./finanzenRepo";
 import { zurichDayKey } from "./time";
 
-const SEITE = "/admin/marketing/finanzen";
+const SEITE = "/admin/finanzen";
 const FEHLT = "Die Tabelle für eigene Buchungen fehlt noch: Migration 0118 ist in dieser Datenbank nicht angewendet.";
 const feld = (f: FormData, n: string) => String(f.get(n) ?? "").trim();
 const istId = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);

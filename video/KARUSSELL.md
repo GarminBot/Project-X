@@ -9,8 +9,7 @@ wenig professionell bzw zu wenig cachend», das Reel vom selben Tag sehe «hamme
 aus, «orientier dich an professionalität». Zum ersten Karussell in diesem Bild
 (Ernährung) am 11.11.: «Der ernährungsplst sieht hammer aus!!», die weiteren Posts
 sollen gleich aussehen. Die Folien davor waren HTML-Vorlagen im Vollbild-Stil,
-gerendert mit `marketing-arbeiter/werkzeug/render.mjs`. Die Routinen in der Cloud
-bauen weiter so, Remotion läuft dort nicht.
+gerendert mit `marketing-arbeiter/werkzeug/render.mjs`.
 
 ## Was gleich ist wie im Reel
 

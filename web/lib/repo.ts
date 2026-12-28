@@ -8806,9 +8806,9 @@ export async function gibTokenRefreshFrei(userId: string, provider: ConnectionPr
 }
 
 /**
- * Telegram-Chats der Betreiber-Konten — fuer Betriebsmeldungen, Freigaben,
- * Berichte und Bewertungen. Das aelteste Konto zuerst, wie betreiberId()
- * (lib/marketing/betreiber.ts): die Freigaben gehen an `ziele[0]`.
+ * Telegram-Chats der Betreiber-Konten — fuer Betriebsmeldungen und Freigaben
+ * (Bewertungen, Instagram). Das aelteste Konto zuerst: die Freigaben gehen an
+ * `ziele[0]`.
  *
  * Nur die Rolle BETREIBER_ROLLE, kein Mitgruender (lib/rollen.ts): er sieht
  * den Admin-Bereich, bekommt aber nichts davon in seinen Coach-Chat. Vor dem

@@ -8,10 +8,10 @@
 // erscheint nicht einzeln (Entscheid 18.10.2026).
 //
 // Ein Knopf zaehlt nur vom Telegram-Konto des Betreibers — dieselbe Regel wie
-// bei jeder Marketing-Freigabe (istBetreiberTelegram).
+// bei jeder Freigabe (istBetreiberTelegram).
 //
 // Gemeldet wird, sobald der Athlet fertig ist (lib/bewertungAntwort.ts) und
-// sonst stuendlich im Takt (app/api/cron/marketing/route.ts) — dort auch der
+// sonst stuendlich im Takt (app/api/cron/stimmen/route.ts) — dort auch der
 // Stand auf der Website (lib/bewertungWebsite.ts).
 
 import { darfErscheinen, meldeBereit, meldeText, websiteStand } from "./bewertung";

@@ -2,12 +2,12 @@
 // Die Regeln stehen in lib/instagram.ts, die Datenbank in lib/instagramRepo.ts,
 // die Website in lib/instagramWebsite.ts.
 //
-// Stuendlich aus /api/cron/marketing (vor dem Takt der Rollen und unabhaengig
-// von dessen Schalter, wie die Bewertungen): suchen, Neues merken, Fehlendes
-// pruefen, Neues melden (hoechstens MELDUNGEN_JE_TAKT), die Website nachziehen.
+// Stuendlich aus /api/cron/stimmen, wie die Bewertungen: suchen, Neues merken,
+// Fehlendes pruefen, Neues melden (hoechstens MELDUNGEN_JE_TAKT), die Website
+// nachziehen.
 //
 // Ein Knopf zaehlt nur vom Telegram-Konto des Betreibers — dieselbe Regel wie
-// bei jeder Marketing-Freigabe (istBetreiberTelegram), in beiden Bots.
+// bei jeder Freigabe (istBetreiberTelegram), in beiden Bots.
 
 import {
   istArt,
@@ -38,7 +38,7 @@ import { istBetreiberTelegram } from "./marketing/telegramBotAblauf";
 
 export type Suche = () => Promise<{ beitraege: MarkierterBeitrag[]; vollstaendig: boolean }>;
 
-/** Die echte Suche: GET /<ig>/tags mit dem Zugang der Marketing-Zentrale. Wirft NichtVerbunden ohne Meta. */
+/** Die echte Suche: GET /<ig>/tags mit dem Meta-Zugang aus /admin/einstellungen. Wirft NichtVerbunden ohne Meta. */
 async function echteSuche(): ReturnType<Suche> {
   const { ladeEinstellungen } = await import("./marketing/einstellungen");
   const { instagramMarkierungen } = await import("./marketing/plattformen/meta");
@@ -132,7 +132,7 @@ export async function entscheideInstagram(
 
 /**
  * Der stuendliche Schritt. Wirft nie; gibt einen Satz fuer das Protokoll
- * zurueck und legt die Lage fuer /admin/marketing/einstellungen ab.
+ * zurueck und legt die Lage fuer /admin/einstellungen ab.
  */
 export async function instagramTakt(
   jetzt = new Date(),

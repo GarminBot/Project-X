@@ -562,7 +562,7 @@ export async function leseKassenLage(): Promise<KassenLage> {
 
 // ── Stripes eigene Buchungsliste (Balance Transactions) ─────────────────────
 //
-// Fuer /admin/marketing/finanzen: die Gebuehren, die Stripe WIRKLICH abgezogen
+// Fuer /admin/finanzen: die Gebuehren, die Stripe WIRKLICH abgezogen
 // hat, statt der Schaetzung 2.9 % + 30 Rappen. Dort steht auch, was die
 // Schaetzung gar nicht kennt: die Gebuehr fuer die Abo-Verwaltung (Stripe
 // Billing, eine eigene Buchung je Monat), Rueckbuchungen samt ihrer Gebuehr

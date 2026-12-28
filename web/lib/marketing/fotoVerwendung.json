@@ -1,5 +1,5 @@
 {
-  "_lies": "Jedes Foto steht in genau EINEM Beitrag auf genau EINER Folie (Fynn, 09.11.2026). Was vor dem Stichtag mehrfach gepostet wurde, steht hier als Geschichte. Gepflegt von marketing-arbeiter/werkzeug/render.mjs (--beitrag, --folie) und werkzeug/fotos.mjs; gelesen von lib/marketing/fotoSperre.ts. Nicht von Hand mehrfach eintragen: tests/fotoSperre.test.mjs.",
+  "_lies": "Jedes Foto steht in genau EINEM Beitrag auf genau EINER Folie (Fynn, 09.11.2026). Was vor dem Stichtag mehrfach gepostet wurde, steht hier als Geschichte. Gepflegt von marketing-arbeiter/werkzeug/render.mjs (--beitrag, --folie) und werkzeug/fotos.mjs; die Regeln stehen in werkzeug/fotoSperre.mjs. Nicht von Hand mehrfach eintragen: tests/fotoSperre.test.mjs.",
   "stichtag": "2026-11-09",
   "alias": {
     "hero-hoch": "hero"

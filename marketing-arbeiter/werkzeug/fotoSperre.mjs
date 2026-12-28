@@ -2,12 +2,13 @@
 // foto nur 1mal verwendet werden darf. Wenn du keine guten fotos mehr findest
 // dann sag es mir dann suche ich nach geeigneten fotos“).
 //
-// Das Register steht im App-Repo unter web/lib/marketing/fotoVerwendung.json,
-// im Routinen-Repo als fotos-verwendet.json (veroeffentlichen.mjs kopiert es).
+// Das Register steht im App-Repo unter web/lib/marketing/fotoVerwendung.json.
+// Liegt der Werkzeugkasten in einem eigenen Repo, gilt fotos-verwendet.json
+// daneben.
 // Darin steht jedes Foto, das je in einem Beitrag stand, mit Beitrag, Folie
 // und Datum, und jedes Foto der Bibliothek (site/public/fotos), auch die
 // freien. render.mjs und werkzeug/fotos.mjs lesen und schreiben es nur ueber
-// diese Datei; die App liest es in lib/marketing/fotoSperre.ts.
+// diese Datei.
 //
 // Ein Foto erkennt die Sperre auf drei Wegen, jeder genuegt:
 // - am Namen der Bibliothek (…/fotos/<name>-<breite>.webp, auch eine Kopie
@@ -33,7 +34,7 @@ export const DHASH_GRENZE = 8;
 /** Kleinere Bilder sind kein Foto (Symbole, Logos). */
 export const MIN_BREITE = 300;
 
-/** Wo das Register liegt: SX_FOTO_REGISTER, sonst die Kopie im Routinen-Repo, sonst das App-Repo. */
+/** Wo das Register liegt: SX_FOTO_REGISTER, sonst fotos-verwendet.json daneben (eigenes Repo), sonst das App-Repo. */
 export function registerPfad() {
   if (process.env.SX_FOTO_REGISTER) return resolve(process.env.SX_FOTO_REGISTER);
   for (const p of [join(HIER, "..", "fotos-verwendet.json"), join(HIER, "..", "..", "web", "lib", "marketing", "fotoVerwendung.json")]) {

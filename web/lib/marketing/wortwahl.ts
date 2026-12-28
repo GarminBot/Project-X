@@ -1,7 +1,5 @@
 /**
- * Die Wortwahl nach aussen — an EINER Stelle, weil sie in mehreren
- * Anweisungen steht: in den Regeln für alle Rollen (prompt.ts, auch für die
- * Routinen über das Abo), beim SEO-Experten, bei Marke & Recht und im Wissen.
+ * Die Wortwahl nach aussen — an EINER Stelle.
  *
  * Fynn, 18.10.2026: "nach Begleiter sucht niemand. Ersetzen durch Wörter,
  * welche benutzt werden, wie Trainingsplan." Gemessen über die Vorschläge der
@@ -11,33 +9,10 @@
  *
  * Diese Datei ist die einzige unter web/lib, die das Wort nennen darf
  * (tests/wortwahl.test.mjs) — hier steht es als das, was man NICHT schreibt.
- * Ohne Importe, damit jede Rolle es lesen kann, ohne einen Kreis zu bauen.
- */
-
-/** Ein Satz für die Regeln aller Rollen. */
-export const WORTWAHL_REGEL =
-  "Für das Produkt die Wörter, nach denen gesucht wird: „Trainingsplan“, „Trainingsplan-App“, „Coach“ — nie „Begleiter“ oder „Trainingsbegleiter“.";
-
-/**
- * Die Suchbegriffe für den SEO-Experten. Der erste Satz seit dem 18.10.2026;
- * der Rest gemessen am 12.11.2026 für die Schweiz (Google Trends,
- * Google-Suchvorschläge mit gl=ch, Ubersuggest, Search Console) — Begriffe
- * mit Nachfrage, zu denen sniixx.com noch keinen Artikel hat, in der
- * Reihenfolge der Vorschläge aus ANLEITUNG-SEO.md. Seit demselben Tag hat
- * jede Sportart eine Seite unter /trainingsplan; „Trainingsplan Rennrad“
- * und „Hyrox Trainingsplan“ sind damit keine offenen Artikel mehr.
- * marketing-arbeiter/rollen/seo.md nennt denselben Wortlaut für die Routinen.
- */
-export const SUCHBEGRIFFE =
-  "„Trainingsplan“ und seine Formen: „Trainingsplan erstellen“, „Trainingsplan App“, „KI Trainingsplan“, je Sportart „Trainingsplan Halbmarathon“, „Trainingsplan Marathon“, „Trainingsplan Triathlon“ … " +
-  "Gemessen im November 2026 für die Schweiz und noch ohne Artikel: „FTP steigern“ (Trainingsplan, wie schnell), „Trainingsplan Laufen ab 50“, Schweizer Rennen wie der GP Bern, der Zürich Marathon und der Engadin Skimarathon (gesucht werden dort Strecke, Höhenmeter und Datum; solche Angaben nur von der Seite des Veranstalters). " +
-  "Am 12.11.2026 geschrieben und nicht noch einmal zu schreiben: Trainingsplan 10 km, Marathon unter 4 Stunden, Joggen für Anfänger, Laufen nach langer Pause, Zone-2-Training, VO2max verbessern, HRV im Training, Tapering, Winterpause im Fussball, Hyrox-Training für Anfänger, Halbmarathon-Ernährung und Triathlon für Berufstätige. Ein weiterer Artikel in der Nähe dieser Themen braucht einen eigenen, engeren Suchbegriff und verweist auf den bestehenden. " +
-  "Seit dem 12.11.2026 hat jede Sportart eine eigene Seite unter sniixx.com/trainingsplan: ein Artikel zu einer Sportart geht tiefer als diese Seite und verweist auf sie, statt sie zu wiederholen. Was ein individueller Trainingsplan kostet, beantwortet die Seite Preise, kein Artikel.";
-
-/**
- * Was Marke & Recht zurückgibt — die Prüfung im Code (pruefung.ts) meldet es
- * zusätzlich. Nur das Nomen (Begleiter, Trainingsbegleiter, Begleiterin):
- * „Begleiterscheinung“ steht in Trainingsartikeln zu Recht. Kein \b hinter dem
- * Wort, weil \b neben Umlauten eine Grenze sieht.
+ *
+ * Die Prüfung im Code (pruefung.ts) meldet es. Nur das Nomen (Begleiter,
+ * Trainingsbegleiter, Begleiterin): „Begleiterscheinung“ steht in
+ * Trainingsartikeln zu Recht. Kein \b hinter dem Wort, weil \b neben Umlauten
+ * eine Grenze sieht.
  */
 export const VERBOTENES_WORT = /\S*begleiter(?:in|innen)?(?![a-zäöüß])/i;

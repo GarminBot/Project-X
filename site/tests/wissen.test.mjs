@@ -90,8 +90,7 @@ test("Datumsfelder des Kopfs: datum und geaendert gehen durch dieselbe Pruefung,
 });
 
 test("ein Artikel nennt als Platzhalter nur die Probezeit — Preise stehen auf /preise, nicht im Artikel", () => {
-  // web/lib/marketing/artikelText.ts haelt das fuer die SEO-Rolle fest. Ein von
-  // Hand geschriebener Artikel ging daran vorbei: {{preis_monat}} fuellt die
+  // Sonst merkt es niemand: {{preis_monat}} fuellt die
   // Website klaglos, der Bau bricht nur bei einem UNBEKANNTEN Namen ab
   // (Gegenprobe des Testers, 12.11.2026).
   const liste = artikelDateien();

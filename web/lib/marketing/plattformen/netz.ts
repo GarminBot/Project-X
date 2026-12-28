@@ -1,4 +1,4 @@
-// Der eine Netzweg der Marketing-Adapter — mit Frist, ohne Geheimnisse im Fehlertext.
+// Der eine Netzweg der Adapter zu Google, Meta und GitHub — mit Frist, ohne Geheimnisse im Fehlertext.
 //
 // Eingesteckt (setzeNetz), damit die Tests mit aufgezeichneten Antworten
 // laufen: die Adapter lassen sich vor dem Verbinden echter Konten nur so

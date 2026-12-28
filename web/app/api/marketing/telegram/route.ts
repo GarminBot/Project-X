@@ -1,6 +1,6 @@
-// Webhook des eigenen Telegram-Bots der Marketing-Zentrale.
+// Webhook des eigenen Telegram-Bots fuer Freigaben (Bewertungen, Instagram).
 //
-// Registriert wird er nur ueber /admin/marketing/einstellungen („Marketing-Bot
+// Registriert wird er nur ueber /admin/einstellungen („Marketing-Bot
 // verbinden“, lib/marketing/telegramBotAblauf.ts) — und dabei immer mit dem
 // Geheimnis. Ohne den richtigen Kopf X-Telegram-Bot-Api-Secret-Token: 401,
 // ohne Ausnahme und ohne offenen Anfangszustand (anders als der Coach-Bot,

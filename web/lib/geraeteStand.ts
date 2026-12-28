@@ -38,8 +38,8 @@
 // Betreiber den Weg zum Testen), die Verbindungskarte im Chat (ueber
 // lib/verbindungsStatus.ts — die Karte laeuft im Browser und importiert diese
 // Datei NICHT, sonst laegen die Belege im JavaScript jedes Athleten), der
-// Coach-Kontext („kommt bald“ statt „verbinde es auf /verbindungen“), das
-// Wissen des Marketings und seine Pruefung, die Startseite der App
+// Coach-Kontext („kommt bald“ statt „verbinde es auf /verbindungen“), die
+// Pruefung der Marketing-Texte, die Startseite der App
 // (content/landing.md, Waechter) und die Website ({{geraete_verfuegbar}},
 // {{geraete_bald}}, die Zahl auf der Startseite). Der Launch-Film zeigt eine
 // Auswahl der verfuegbaren Namen EINGEBRANNT — rutscht einer davon auf bald,
