@@ -31,11 +31,15 @@ export function listeAusEingabe<T extends object>(roh: unknown): T[] {
   return [];
 }
 
+/** Eine ausdruecklich leere Liste, auch als JSON-Text. Eine, aus der nichts zu lesen war («verschieb den Lauf»), ist keine. */
+export const leereListe = (roh: unknown): boolean => (Array.isArray(roh) ? roh.length === 0 : typeof roh === "string" && /^\s*\[\s*\]\s*$/.test(roh));
+
 /**
  * Rechnet dieser Aufruf von edit_planned_workouts nur durch, ohne zu speichern (28.12.2026)? Auch
- * «"true"» als Text: im Zweifel wird nichts geschrieben.
+ * «"true"» als Text: im Zweifel wird nichts geschrieben. Eine leere Liste aendert nichts und ist
+ * die Frage nach dem Stand der Wochen (lib/planAenderungNetz.ts rechneDurch).
  */
 export const nurProbe = (input: unknown): boolean => {
-  const wert = (input as { nurPruefen?: unknown } | null | undefined)?.nurPruefen;
-  return wert === true || wert === "true";
+  const e = input as { nurPruefen?: unknown; operations?: unknown } | null | undefined;
+  return e?.nurPruefen === true || e?.nurPruefen === "true" || leereListe(e?.operations);
 };

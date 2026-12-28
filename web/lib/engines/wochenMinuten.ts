@@ -28,6 +28,8 @@ export type WochenZahlen = {
   /** Die Dauer jeder Einheit und jedes Tages: diese Zahlen sind keine Wochensumme. */
   einheiten: readonly number[];
   laengsterTag: number;
+  /** Was die Woche hoechstens tragen darf, im Ganzen und je Sportart. Als Summe eines Vorschlags belegt sie nichts. */
+  grenzen?: readonly number[];
   /** Der Satz fuer den Coach und der fuer den Athleten. Fehlen sie, steht zu dieser Woche noch keine Summe fest. */
   text?: string;
   satz?: string;
@@ -37,6 +39,8 @@ export type UmfangStand = {
   wochen: readonly WochenZahlen[];
   /** Was in den letzten Tagen im Gespraech stand. */
   verlauf: readonly { role: string; content: string }[];
+  /** Der Schnitt und die Wochen dahinter: damit erklaert der Coach, worauf die Grenze beruht (lib/wochenStand.ts grundlageText). */
+  grundlage?: readonly number[];
 };
 
 type Zeit = { minuten: number; spiel: number };
@@ -45,6 +49,9 @@ export type SummenNennung = Zeit & {
   laufen: boolean;
   /** Steht nur «dann 178 Min» oder «→ 184 Min» da, ohne «Woche»: es koennte auch eine Einheit sein. */
   vorschlag: boolean;
+  /** Als das Hoechste genannt («diese Woche sind 142 Min drin») oder als das, worauf es beruht («dein Schnitt»): nur, wenn die Zahl dazu passt. */
+  hoechstens: boolean;
+  erklaert: boolean;
   /** Der Satz ohne diese Angabe, wenn sie ein Teil fuer sich ist. */
   rest?: string;
 };
@@ -122,6 +129,14 @@ const UNTERSCHIED_DANACH = /^ ?(?:mehr|weniger|zusaetzlich|extra|drueber|daruebe
 /** Was schon trainiert ist oder noch bleibt, ist nicht die Summe. */
 const TEIL_IM_SATZTEIL = /\b(?:trainiert|absolviert|bisher|hinter dir|geschafft|uebrig|verbleib\w*|rest\w*|ab heute|ab morgen|davon|war|waren|lag|lagen|warst|hattest|hatte)\b/;
 const NUR_BEDINGT = /^(?:wenn|falls|sobald|ob|bis)\b/;
+/** Er rechnet etwas vor, und das am liebsten bis genau an die Grenze: dann ist die Zahl eine Summe, was auch immer daneben steht. */
+const RECHNET = /\b(?:dann|damit|statt|waeren?|kaemst?|kaeme|laege|landest|landet|kuerzer\w*|laenger\w*|mit der aenderung)\b/;
+/** «Diese Woche sind 142 Min drin», «142 Min als Obergrenze». */
+const HOECHSTENS_DANACH = /^ ?(?:(?:fuer |in )?(?:diese|dieser|der) woche )?(?:als |das |die |dein\w* )?(?:drin\w*|moeglich|erlaubt|machbar|maximum|maximal|hoechstens|hoechste|obergrenze|grenze|deckel|limit)\b/;
+/** «142 Min diese Woche, geplant sind 105»: steht der Plan daneben, ist die andere Zahl das Hoechste. */
+const PLAN_DANEBEN = /\b(?:geplant|eingeplant|vorgesehen|im plan)\b.*\d|\d.*\b(?:geplant|eingeplant|vorgesehen|im plan)\b/;
+/** «Du startest bei 142 Min in der Woche, das ist dein Schnitt», «die Woche mit 56 Min faellt raus». */
+const ERKLAERT = /\b(?:schnitt\w*|basis|grundlage|ausgangspunkt|ueblich\w*|gewohnt\w*|normal\w*|seither|zuletzt|startest|beginnst|ausgeklammert|aussen vor)\b|\bzaehl\w* (?:\S+ ){0,2}nicht\b|\bfaellt (?:\S+ ){0,3}(?:raus|heraus|weg)\b/;
 
 const klar = (s: string): string => normalisiere(s.replace(/[*_]+/g, "")).replace(/\s+/g, " ").trim();
 
@@ -173,7 +188,9 @@ export function wochenSummenIm(text: string): SummenNennung[] {
         // Allein im Satzteil: dann laesst sie sich herausnehmen.
         const fuerSich = (vorschlag || /^[^\d]{0,45}$/.test(davor)) && /^(?: (?:bleibt|bliebe|liegt|landet|steht|statt \d+(?: min\w*)?|insgesamt|in der woche|diese woche))?$/.test(danach);
         const rest = fuerSich ? ohneTeil(satz, t) : undefined;
-        return [{ ...zeit, satz, laufen: LAUFEN_DANACH.test(t.text), vorschlag, ...(rest ? { rest } : {}) }];
+        const rechnet = t.pfeil || RECHNET.test(t.text);
+        const hoechstens = !rechnet && (HOECHSTENS_DANACH.test(danach) || (!vorschlag && teile.some((x) => x !== t && PLAN_DANEBEN.test(x.text))));
+        return [{ ...zeit, satz, laufen: LAUFEN_DANACH.test(t.text), vorschlag, hoechstens, erklaert: !rechnet && ERKLAERT.test(ganz), ...(rest ? { rest } : {}) }];
       };
       const sicher = direkt.flatMap((r) => lies(r, false));
       const gefunden = sicher.length > 0 || !vomUmfang ? sicher : lose.flatMap((r) => lies(r, true)).slice(0, 1);
@@ -185,6 +202,11 @@ export function wochenSummenIm(text: string): SummenNennung[] {
 // ── WAS GERECHNET IST ──────────────────────────────────────────────────────
 
 const JEDE_ZEIT = new RegExp(String.raw`(?<grenze>(?:hoechstens|maximal|deckel von|grenze von) (?:rund )?)?(?<![\d.,:])(?<etwa>${ETWA})?(?<zahl>${ZAHL})`, "g");
+/** So beginnt im Ergebnis des Werkzeugs die Zeile zu den Wochen hinter der Grenze (lib/wochenStand.ts grundlageText). */
+export const GRUNDLAGE_KOPF = "Worauf die Grenze beruht";
+/** Was dort steht, war einmal: als Summe dieser Woche belegt es nichts. */
+const GRUNDLAGE_ZEILE = new RegExp(`${GRUNDLAGE_KOPF}[^\\n]*`, "g");
+
 /** Alle Zeiten eines Texts, ohne die Grenzen: an die Grenze heran rechnet das Modell am liebsten. */
 const zeitenIn = (text: string, mitGrenzen = false): number[] =>
   [...klar(text).matchAll(JEDE_ZEIT)].filter((m) => mitGrenzen || !m.groups!.grenze).map((m) => zeitAus(m.groups!.zahl, false).minuten);
@@ -210,11 +232,11 @@ export async function pruefeWochenMinuten(
 ): Promise<Falschaussage[] | null> {
   const genannt = wochenSummenIm(text);
   if (genannt.length === 0) return null;
-  const bekannt = [...gerechnet.flatMap((t) => zeitenIn(t)), ...zeitenIn(athletenText, true)];
+  const bekannt = [...gerechnet.flatMap((t) => zeitenIn(t.replace(GRUNDLAGE_ZEILE, ""))), ...zeitenIn(athletenText, true)];
   const offen = genannt.filter((k) => !passt(k, bekannt));
   if (offen.length === 0) return null;
 
-  const { wochen, verlauf } = await ladeStand();
+  const { wochen, verlauf, grundlage = [] } = await ladeStand();
   const fest = wochen.filter((w) => w.text);
   // Ohne eine Woche mit einer Summe laesst sich nichts vergleichen.
   if (fest.length === 0) return null;
@@ -224,6 +246,7 @@ export async function pruefeWochenMinuten(
     const summen = wochen.flatMap((w) => (k.laufen ? w.laufen : w.summen));
     if (summen.length === 0 || passt(k, summen) || passt(k, gesagt)) return false;
     if (k.minuten <= tag || passt({ minuten: k.minuten, spiel: 0 }, wochen.flatMap((w) => w.einheiten))) return false;
+    if ((k.hoechstens && passt(k, wochen.flatMap((w) => w.grenzen ?? []))) || (k.erklaert && passt(k, grundlage))) return false;
     return !k.vorschlag || fest.some((w) => k.minuten >= Math.max(...w.summen) * NAH_AB);
   });
   if (falsch.length === 0) return null;

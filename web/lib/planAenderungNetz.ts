@@ -17,9 +17,9 @@ import { baueWochenKontext } from "./planPruefKontext";
 import { pruefePlan, umfangKontextAus, wochenBilanzenFuer, type Befund, type PruefKontext } from "./planSanity";
 import { nochOffen, reizHinweis, reizLuecken, reizSperre, type ReizLuecke } from "./reizLuecke";
 import { startzeitText } from "./planStartzeit";
-import { weekdayShortZurich, wochenMontag } from "./time";
+import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
 import { umfangVarianten } from "./umfangVarianten";
-import { hebtDarueber, nichtAusgeplant, NUR_GERECHNETE, standText, vergleichText, wochenStand, type WochenStand } from "./wochenStand";
+import { grundlageText, hebtDarueber, nichtAusgeplant, NUR_GERECHNETE, offeneWoche, standText, vergleichText, wochenStand, type WochenStand } from "./wochenStand";
 import { ladeBilanzen } from "./wochenvertragNetz";
 import { nimmtNochmalsHeraus } from "./lastKuerzung";
 import { laufendeMassnahme } from "./massnahmeHorizont";
@@ -33,6 +33,7 @@ import {
   rechnungsText,
   skelettNach,
   spieleDurch,
+  standJetztText,
   stufeDesBefunds,
   varianten,
   type Entscheid,
@@ -130,12 +131,16 @@ function standNach(r: Rechnung, ops: readonly PlanOperation[], montag: string): 
   return k ? wochenStand(r.rechne(ops).zeilen, k, montag) : null;
 }
 
-/** Je Woche ein Satz: jetzt, mit der Aenderung, hoechstens. */
-const gerechnet = (r: Rechnung, ops: readonly PlanOperation[], wochen: readonly string[]): string[] =>
-  [...new Set(wochen)].sort().map((montag) => {
-    const nachher = standNach(r, ops, montag);
-    return nachher ? vergleichText(standNach(r, [], montag), nachher) : nichtAusgeplant(montag);
-  });
+/** Je Woche ein Satz: jetzt, mit der Aenderung (falls es eine gibt), hoechstens. Danach einmal, worauf die Grenze beruht. */
+function gerechnet(r: Rechnung, ops: readonly PlanOperation[], wochen: readonly string[]): string[] {
+  const k = umfangKontextAus(r.kontext(ops));
+  const staende = [...new Set(wochen)].sort().map((montag) => ({ stand: standNach(r, ops, montag), offen: k ? offeneWoche(k, montag) : { montag, grenze: null, vorgegeben: false } }));
+  const grundlage = grundlageText(staende.map(({ stand, offen }) => stand ?? offen));
+  return [
+    ...staende.map(({ stand, offen }) => (!stand ? nichtAusgeplant(offen) : ops.length > 0 ? vergleichText(standNach(r, [], stand.montag), stand) : standText(stand))),
+    ...(grundlage ? [grundlage] : []),
+  ];
+}
 
 /**
  * Hoechstens zwei Auswege, jeder durch dieselbe Pruefung gelaufen und mit der Summe der Woche danach.
@@ -170,15 +175,23 @@ function auswege(r: Rechnung, ops: readonly PlanOperation[], e: Entscheid, heute
 /**
  * Nur rechnen (nurPruefen): was traegt die Woche, wenn er zustimmt, und ginge es durch? Schreibt nichts.
  * Gerechnet wird darum als SEINE Aenderung, auch wenn der Vorschlag vom Coach kommt.
+ *
+ * Ohne Operationen: was diese und die naechste Woche tragen und hoechstens tragen duerfen. In der
+ * Gespraechsprobe erfand der Coach auf «wie viel darf ich hoechstens?» eine Aenderung, die keine war,
+ * bekam keine Zahl zurueck und rechnete sich selbst eine aus (29.12.2026).
  */
 export async function rechneDurch(userId: string, ops: readonly PlanOperation[], heute: string): Promise<string> {
   const plan = ops.filter((o) => AENDERT_DEN_PLAN.has(o.action ?? "")).map((o): PlanOperation => ({ ...o, ...(o.action === "set" ? { detail: o.detail?.trim() || o.title } : {}), vereinbart: undefined, aufWunsch: undefined }));
-  if (plan.length === 0) return "Nichts geändert, nur durchgerechnet. Zu rechnen gibt es nur bei set, edit, move, swap und clear etwas.";
+  if (plan.length === 0 && ops.length > 0) return "Nichts geändert, nur durchgerechnet. Zu rechnen gibt es nur bei set, edit, move, swap und clear etwas.";
   try {
     const r = await ladeRechnung(userId, heute);
     const staende = plan.map((_, i) => JSON.stringify(r.rechne(plan.slice(0, i + 1)).zeilen));
     const ohneWirkung = plan.flatMap((o, i) => (staende[i] === (i === 0 ? JSON.stringify(r.rechne([]).zeilen) : staende[i - 1]) ? [`${o.action} am ${o.date ?? "?"}`] : []));
-    if (ohneWirkung.length === plan.length) return rechnungsText({ gerechnet: [], e: { sperrt: [], genannt: [] }, regeln: [], vorschlaege: [], ohneWirkung, nur: "" });
+    if (ohneWirkung.length === plan.length) {
+      const montag = wochenMontag(heute);
+      const wochen = plan.length > 0 ? [...beruehrteTage(plan)].filter((d) => d >= heute).map(wochenMontag) : [montag, shiftIsoDate(montag, 7)];
+      return standJetztText(ohneWirkung, gerechnet(r, [], wochen), NUR_GERECHNETE);
+    }
     const { neu, regeln } = r.rechne(plan);
     const e = entscheide(neu, plan, () => false);
     const wochen = [...beruehrteTage(plan)].filter((d) => d >= heute).map(wochenMontag);

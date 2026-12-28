@@ -73,7 +73,7 @@ test("Was keine Summe dieser oder einer kommenden Woche ist, bleibt unberuehrt",
 const MONTAG = "2026-10-05";
 const STAND = {
   wochen: [
-    { montag: MONTAG, summen: [181, 212, 150, 31], laufen: [120, 95], einheiten: [35, 40, 45, 60, 75], laengsterTag: 75, text: "Woche ab 05.10.: 181 Min, höchstens 212 Min", satz: "Im Plan stehen für die Woche ab 05.10. 181 Minuten." },
+    { montag: MONTAG, summen: [181, 212, 150, 31], laufen: [120, 95], einheiten: [35, 40, 45, 60, 75], laengsterTag: 75, grenzen: [224], text: "Woche ab 05.10.: 181 Min, höchstens 212 Min", satz: "Im Plan stehen für die Woche ab 05.10. 181 Minuten." },
     { montag: shiftIsoDate(MONTAG, 7), summen: [233], laufen: [], einheiten: [], laengsterTag: 0 },
   ],
   verlauf: [],
@@ -118,6 +118,58 @@ test("Was das Werkzeug in diesem Zug gerechnet hat, gilt, ohne den Plan zu laden
   assert.equal((await pruefe("Do und Fr je 6 Min kürzer, dann bleibt die Woche bei 206 Min.", { gerechnet })).falsch?.length, 1);
 });
 
+// Geplant 181, hoechstens 224. Dahinter vier Wochen mit 201, 188, 198 und 83, im Schnitt der normalen 196.
+const MIT_GRUNDLAGE = { ...STAND, grundlage: [196, 201, 188, 198, 83] };
+
+test("Die Grenze darf er nennen, ohne sie als «höchstens» zu bezeichnen: steht sie da als das, was drinliegt, ist sie keine Summe", async () => {
+  for (const text of [
+    "Diese Woche sind 224 Minuten drin — geplant sind aktuell 181.",
+    "Diese Woche sind 224 Minuten das Maximum — geplant sind 181 in fünf Einheiten, du hättest also noch Luft.",
+    "Zur Woche: 224 Minuten diese Woche — geplant sind bei dir 181, du hast also noch Luft.",
+    "Diese Woche liegt bei 224 Minuten als Obergrenze — im Plan stehen 181.",
+    "Diese Woche sind 224 Minuten möglich.",
+    "Die Woche hat 224 Minuten als Grenze.",
+  ]) assert.equal((await pruefe(text)).falsch, null, text);
+  // Dieselbe Zahl als Summe hat niemand gerechnet, und eine falsche Grenze auch nicht.
+  for (const text of [
+    "Die Woche liegt bei 224 Minuten.",
+    "Diese Woche stehen 224 Minuten im Plan.",
+    "Diese Woche sind 240 Minuten drin — geplant sind 181.",
+    "Zur Woche: Do und Fr je 6 Min kürzer, dann bleibt die Woche bei 224 Min, geplant sind 181.",
+    "Mit dem längeren Sonntag liegt die Woche bei 224 Minuten, geplant sind heute 181.",
+    "Zur Woche: Intervalle am Dienstag statt der leichten Kraft, das sind 224 Minuten, geplant sind 181.",
+  ]) assert.equal((await pruefe(text)).falsch?.length, 1, text);
+});
+
+test("Worauf die Grenze beruht, darf er erklaeren: der Schnitt und die Wochen dahinter sind keine Summe dieser Woche", async () => {
+  for (const text of [
+    "Zur Woche: Gerechnet wird vom Schnitt deiner letzten normalen Wochen, das sind 196 Minuten.",
+    "Die Woche mit 83 Minuten zählt bewusst nicht mit.",
+    "Die Woche mit 83 Minuten fällt raus, weil sie deutlich unter deinem Üblichen lag.",
+    "Deine Basis sind 196 Minuten in der Woche.",
+    "Üblich sind bei dir 196 Minuten in der Woche.",
+    "Du startest bei 196 Minuten in der Woche, das ist dein Schnitt.",
+    "Die alten 300 sind weit weg, seither waren es 201, 188 und 198 Minuten in der Woche.",
+  ]) {
+    assert.equal((await pruefe(text, { stand: MIT_GRUNDLAGE })).falsch, null, text);
+    assert.ok(zahlen(text).length > 0, `«${text}» prueft nichts`);
+  }
+  for (const text of [
+    "Üblich sind bei dir 260 Minuten in der Woche.",
+    "Die Woche liegt damit bei 201 Minuten, das ist dein normaler Umfang.",
+    "Zur Woche: Dienstag 45 → 95 Min → 201 Min in der Woche, das ist dein Schnitt.",
+    "Die Woche liegt bei 201 Minuten.",
+  ]) assert.equal((await pruefe(text, { stand: MIT_GRUNDLAGE })).falsch?.length, 1, text);
+});
+
+test("Die Wochen hinter der Grenze stehen im Ergebnis des Werkzeugs und belegen trotzdem keine Summe", async () => {
+  const gerechnet = [
+    "Nichts geändert, nur durchgerechnet.\nWoche ab 05.10.: jetzt 181 Min, mit dieser Änderung 171 Min, höchstens 224 Min. Worauf die Grenze beruht, in Minuten je Woche: der Schnitt seiner letzten normalen Wochen, 196 (07.09. 201), dazu je Woche höchstens +10 %; Laufen allein: im Schnitt seiner letzten normalen Wochen waren es 166 Min Laufen je Woche.\nDas geht so. Biete es ihm mit diesen Zahlen an, 176 Min gehen auch.",
+  ];
+  assert.equal((await pruefe("Die Woche liegt damit bei 166 Minuten.", { gerechnet })).falsch?.length, 1);
+  for (const n of [171, 176]) assert.equal((await pruefe(`Die Woche liegt damit bei ${n} Minuten.`, { gerechnet })).falsch, null, "davor und danach gilt");
+});
+
 test("Seine eigene Zahl und eine, die schon im Gespraech stand, darf der Coach wiederholen", async () => {
   assert.equal((await pruefe("Damit kommst du diese Woche auf 8 h.", { von: "Ich möchte diese Woche 8 h trainieren" })).falsch, null);
   const verlauf = [{ role: "assistant", content: "Die Woche liegt mit dem Rad bei 199 Min." }, { role: "user", content: "Lieber 240 min" }];
@@ -160,8 +212,10 @@ test("Zu jeder Woche stehen alle Zahlen da, die der Coach im Kontext liest", () 
   assert.equal(w1.laengsterTag, 60);
   assert.match(w1.text, /^Woche ab 05\.10\.: 235 Min, höchstens /);
   assert.equal(w1.satz, "Im Plan stehen für die Woche ab 05.10. 235 Minuten.");
+  assert.deepEqual(w1.grenzen.slice(0, 1), [Number(/höchstens (\d+) Min/.exec(w1.text)[1])]);
   // Die naechste Woche ist noch nicht ausgeplant: es gibt keine Summe, nur, was sie tragen darf.
   assert.equal(w2.text, undefined);
+  assert.equal(w2.grenzen, undefined);
   assert.equal(w2.summen.length, 1);
   assert.ok(w2.summen[0] > 200);
 });

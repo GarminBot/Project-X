@@ -9,10 +9,10 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import "./hook.mjs";
 
-const { hebtDarueber, NUR_GERECHNETE, standText, vergleichText, wochenStand } = await import("../lib/wochenStand.ts");
+const { grundlageText, grundlageZahlen, hebtDarueber, nichtAusgeplant, NUR_GERECHNETE, offeneWoche, standText, vergleichText, wochenStand } = await import("../lib/wochenStand.ts");
 const { umfangVarianten } = await import("../lib/umfangVarianten.ts");
 const { alleUmfangsVerstoesse, lastJeSportart } = await import("../lib/lastJeSportart.ts");
-const { aufzeichnungsTage, bezugsMontag, UMFANG_SPIEL_MIN, vergangeneMinutenJeTag, wochenSchnitt } = await import("../lib/wochenumfang.ts");
+const { aufzeichnungsTage, bezugsMontag, grundlageDerGrenze, UMFANG_SPIEL_MIN, vergangeneMinutenJeTag, wochenSchnitt } = await import("../lib/wochenumfang.ts");
 const { ablehnungsText, rechnungsText, spieleDurch } = await import("../lib/planAenderung.ts");
 const { shiftIsoDate, wochenMontag } = await import("../lib/time.ts");
 
@@ -101,6 +101,77 @@ test("Ueber die Grenze gehoben hat nur, was die Woche groesser macht", () => {
   // Hat er die Stunden selbst vorgegeben, sind sie die Grenze, und ueber sie wacht die Vorgabe.
   assert.equal(hebtDarueber(null, { ...mit(336), vorgegeben: true }), 0);
   assert.equal(hebtDarueber(mit(320), null), 0);
+});
+
+// ── WORAUF DIE GRENZE BERUHT ────────────────────────────────────────────────
+//
+// 29.12.2026: das Werkzeug nannte nur die Grenze. Gefragt, von welcher Woche aus er rechnet, nahm der Coach
+// die Erklaerung aus einer Notiz im Gedaechtnis, und die stimmte nicht.
+
+/** Die Wochen vor MONTAG, die neuste zuerst, je Woche zwei Laeufe. */
+const ausWochen = (minuten, mehr = {}, opts = {}) => {
+  const einheiten = minuten.flatMap((min, i) => (min ? [lauf(vor(i + 1, 1), Math.round(min / 2)), lauf(vor(i + 1, 4), min - Math.round(min / 2))] : []));
+  const proTag = vergangeneMinutenJeTag(einheiten, [], MONTAG);
+  return { heute: MONTAG, schnitt: wochenSchnitt(proTag, MONTAG, { aufgezeichnet: aufzeichnungsTage(einheiten), ...opts }), vergangenProTag: new Map(), jeSportart: null, ...mehr };
+};
+/** Diese und die naechste Woche: ihre Grenzen, und der Satz dahinter ohne Anfang und Anweisung. */
+const beruht = (k) => {
+  const wochen = [MONTAG, shiftIsoDate(MONTAG, 7)].map((m) => offeneWoche(k, m));
+  const text = grundlageText(wochen);
+  return { grenzen: wochen.map((w) => w.grenze), warum: wochen.map((w) => w.warum), text: /^Worauf die Grenze beruht, in Minuten je Woche: (.*?)\. Fragt er danach/.exec(text)?.[1] ?? text };
+};
+
+test("Worauf die Grenze beruht: die Wochen hinter dem Schnitt, und der genannte Weg fuehrt zur genannten Grenze", () => {
+  const klein = beruht(ausWochen([55, 135, 150, 140]));
+  assert.equal(klein.text, "der Schnitt seiner letzten normalen Wochen, 142 (07.09. 140; 14.09. 150; 21.09. 135; 28.09. 55 zaehlt nicht, deutlich unter dem Ueblichen), dazu je Woche höchstens +30 Min");
+  assert.deepEqual(klein.grenzen, [142, 142 + 30]);
+  assert.match(klein.warum[0], /^noch ohne Steigerung/);
+  const gross = beruht(ausWochen([400, 420, 380, 410]));
+  assert.equal(gross.text, "der Schnitt seiner letzten normalen Wochen, 403 (07.09. 410; 14.09. 380; 21.09. 420; 28.09. 400), dazu je Woche höchstens +10 %");
+  assert.deepEqual(gross.grenzen, [Math.round(403 * 1.1), Math.round(403 * 1.1 * 1.1)]);
+  // Mehrere kranke Wochen: in Schritten zurueck, nicht vom Tiefpunkt aus.
+  const zurueck = beruht(ausWochen([60, 50, 70, 300, 310, 290], {}, { krank: (t) => t >= vor(3) }));
+  assert.match(zurueck.text, /^der Schnitt seiner letzten normalen Wochen, 300 \(.*28\.09\. 60 zaehlt nicht, krank\), zurück dorthin in Schritten von rund 30 % davon je Woche, danach je Woche höchstens \+10 %$/);
+  assert.deepEqual(zurueck.grenzen, [180, 180 + 90]);
+  assert.match(zurueck.warum[0], /^schrittweise zurück/);
+});
+
+test("Worauf die Grenze beruht: Pause, Krankheit, Entlastung und ein neues Konto haben ihre eigene Rechnung", () => {
+  const pause = beruht(ausWochen([0, 0, 0, 0, 300, 300], { wiedereinstieg: { abMontag: MONTAG, vorher: 300 } }));
+  assert.deepEqual(pause, { grenzen: [180, 198], warum: Array(2).fill("Wiedereinstieg nach der Pause"), text: "sein Umfang vor der Pause, 300, davon zu Beginn rund 60 %, dann je Woche +10 %" });
+  const rueckkehr = [{ von: vor(1), ab: MONTAG, stufe2: shiftIsoDate(MONTAG, 7), ende: shiftIsoDate(MONTAG, 14), anteile: [0.6, 0.9], davor: 0 }];
+  const krank = beruht(ausWochen([0, 420, 380, 400], { rueckkehr }, { krank: (t) => t >= vor(1) }));
+  assert.deepEqual(krank.grenzen, [240, 360]);
+  assert.match(krank.text, /^der Schnitt seiner letzten normalen Wochen, 400 \(.*\), nach der Krankheit bis und mit 11\.10\. rund 60 % seines Schnitts, bis und mit 18\.10\. rund 90 %, dann wieder die normale Steigerung$/);
+  // Zwei Wege, ein Schnitt: der steht nur einmal da.
+  const entlastung = beruht(ausWochen([400, 400, 400, 400], { entlastungAm: (m) => m === MONTAG }));
+  assert.deepEqual([entlastung.grenzen, entlastung.warum], [[300, 484], ["Entlastungswoche", undefined]]);
+  assert.match(entlastung.text, /^der Schnitt seiner letzten normalen Wochen, 400 \([^)]*\): Woche ab 05\.10\. davon in der Entlastungswoche höchstens 75 %; Woche ab 12\.10\. dazu je Woche höchstens \+10 %$/);
+  const neu = (quelle) => beruht({ ...ausWochen([]), schnitt: { minuten: 120, wochen: [], mitDaten: 0, quelle } }).text;
+  assert.equal(neu("angabe"), "seine eigene Angabe, zuletzt rund 120 (für einen Schnitt fehlen noch Aufzeichnungen), dazu je Woche höchstens +30 Min");
+  assert.match(neu("start"), /^das untere Ende seiner Stufe, 120 \(wie viel er bisher trainierte, ist unbekannt\)/);
+  assert.deepEqual(beruht(ausWochen([400, 420, 380, 410], { wochenzielMin: 420 })).warum, Array(2).fill("keine Steigerung über sein Wochenziel hinaus"));
+});
+
+test("Ohne eine gerechnete Grenze steht auch keine Begruendung da: Lager, Vorgabe, zu wenig Daten", () => {
+  assert.deepEqual(beruht(ausWochen([400, 420, 380, 410], { ausgenommenAm: () => true })), { grenzen: [null, null], warum: [undefined, undefined], text: "" });
+  const vorgabe = ausWochen([400, 420, 380, 410], { vorgabeMin: () => 500 });
+  assert.deepEqual([beruht(vorgabe).text, grundlageDerGrenze("vorgabe", MONTAG, vorgabe)], ["", null]);
+  assert.equal(beruht(ausWochen([])).text, "");
+  // Eine nicht ausgeplante Woche hat keine Summe, aber eine Grenze.
+  assert.equal(nichtAusgeplant(offeneWoche(ausWochen([400, 400, 400, 400]), MONTAG)), "Woche ab 05.10.: noch nicht ausgeplant, ihre Summe steht noch nicht fest, höchstens 440 Min");
+  assert.equal(nichtAusgeplant(offeneWoche(ausWochen([]), MONTAG)), "Woche ab 05.10.: noch nicht ausgeplant, ihre Summe steht noch nicht fest");
+});
+
+test("Hat eine Sportart ihre eigene Grenze, steht dahinter auch ihre Begruendung", () => {
+  const woche = [z(0, "Lockerer Lauf", 60), ruhe(1), z(2, "Lockerer Lauf", 70), ruhe(3), z(4, "Lockere Ausfahrt Rad", 60), ruhe(5), ruhe(6)];
+  const k = kontext(100, 200);
+  const text = grundlageText([wochenStand(woche, k, MONTAG)]);
+  assert.match(text, /^Worauf die Grenze beruht, in Minuten je Woche: der Schnitt seiner letzten normalen Wochen, 300 .*; Laufen allein: im Schnitt seiner letzten normalen Wochen waren es 100 Min Laufen je Woche, dazu /);
+  // Jede Zahl dahinter darf der Coach nennen, wenn er sie erklaert (lib/engines/wochenMinuten.ts).
+  for (const n of [300, 100]) assert.ok(grundlageZahlen(k).includes(n), `${n} fehlt`);
+  assert.ok(grundlageZahlen({ ...k, wiedereinstieg: { abMontag: MONTAG, vorher: 260 } }).includes(260));
+  assert.ok(!grundlageZahlen(ausWochen([0, 420, 380, 400])).includes(0));
 });
 
 // ── AUSWEGE ─────────────────────────────────────────────────────────────────
@@ -286,7 +357,34 @@ test("nurPruefen rechnet und schreibt nichts, auch nicht, wenn es durchginge", {
   assert.match(nicht, /So nimmt es das Werkzeug nicht an:[\s\S]*Durchgerechnet und möglich:\nA\) /);
   assert.match(await probe([{ action: "edit", date: T(1), durationMin: 30 }], { nurPruefen: "true" }), /Das geht so/, "auch als Text");
   // Eine Operation, die nichts trifft, steht da: sonst gaelte die alte Summe fuer den neuen Vorschlag.
-  assert.match(await probe([{ action: "clear", date: T(6), slot: "pm" }]), /Ohne Wirkung blieb: clear am/);
+  const daneben = await probe([{ action: "clear", date: T(6), slot: "pm" }]);
+  assert.match(daneben, /Ohne Wirkung blieb: clear am/);
+  assert.ok(daneben.includes(`So steht es jetzt, ohne diese Änderung: Woche ab ${T(0).slice(8)}.${T(0).slice(5, 7)}.: ${grenze - 10} Min, höchstens ${grenze} Min`), daneben);
+  assert.doesNotMatch(daneben, /Das geht so/);
+  // Worauf die Grenze beruht, steht in jeder Antwort genau einmal.
+  for (const t of [geht, knapp, nicht, daneben]) assert.equal(t.split("Worauf die Grenze beruht").length, 2, t);
+});
+
+test("Wie viel darf ich höchstens? Eine leere Liste zeigt, was diese und die naechste Woche tragen duerfen und warum", { skip: !LOKAL }, async () => {
+  const { executePlanEditTool } = await import("../lib/planEditTool.ts");
+  const { id, grenze, T } = await volleWoche();
+  const vorher = await planVon(id);
+  // In der Gespraechsprobe schickte das Modell die leere Liste fast immer ohne nurPruefen.
+  for (const eingabe of [{ operations: [] }, { operations: "[]" }, { operations: [], nurPruefen: true }, { nurPruefen: true }]) {
+    const t = await executePlanEditTool(id, eingabe);
+    assert.match(t, /^Nichts geändert, nur durchgerechnet\.\nSo steht es jetzt: Woche ab /, JSON.stringify(eingabe));
+    assert.ok(t.includes(`Woche ab ${T(0).slice(8)}.${T(0).slice(5, 7)}.: ${grenze - 10} Min, höchstens ${grenze} Min`), t);
+    // Die laufende Woche ist hier nicht ausgeplant, und trotzdem steht da, was sie hoechstens tragen darf.
+    const jetzt = shiftIsoDate(T(0), -7);
+    assert.match(t, new RegExp(`So steht es jetzt: Woche ab ${jetzt.slice(8)}\\.${jetzt.slice(5, 7)}\\.: [^.]*höchstens \\d+ Min`));
+    // Am Sonntag haengen die zwei Wochen an verschiedenen Schnitten, dann steht die Woche davor.
+    assert.match(t, /Worauf die Grenze beruht, in Minuten je Woche: (?:Woche ab \d\d\.\d\d\.: )?der Schnitt seiner letzten normalen Wochen, 150 \(.*\), dazu je Woche höchstens \+30 Min.*\. Fragt er danach, sagst du genau das/);
+    assert.ok(t.endsWith(NUR_GERECHNETE));
+    assert.doesNotMatch(t, /Ohne Wirkung|Das geht so|mit dieser Änderung/);
+  }
+  // Unlesbar ist nicht leer: wer etwas aendern wollte, erfaehrt, dass nichts ankam.
+  for (const eingabe of [{ operations: "verschieb den Lauf" }, { operations: ["x"], nurPruefen: true }, {}]) assert.equal(await executePlanEditTool(id, eingabe), "Keine Operationen angegeben — nichts unternommen.", JSON.stringify(eingabe));
+  assert.deepEqual(await planVon(id), vorher);
 });
 
 test("Eine ungefragte Nachricht behaelt nurPruefen: aus der Rechnung wird kein Schreibzugriff", { skip: !LOKAL }, async () => {
@@ -299,7 +397,8 @@ test("Eine ungefragte Nachricht behaelt nurPruefen: aus der Rechnung wird kein S
   assert.deepEqual([input.nurPruefen, input.operations.length, abgelehnt], [true, 1, []]);
   assert.match(await executePlanEditTool(id, input), /nur durchgerechnet/);
   assert.deepEqual(await planVon(id), vorher);
-  assert.equal("nurPruefen" in begrenzeProaktivePlanAenderung({ operations: [] }, todayIsoZurich()).input, false);
+  assert.equal("nurPruefen" in begrenzeProaktivePlanAenderung({ operations: [{ action: "edit", date: T(1), durationMin: 30 }] }, todayIsoZurich()).input, false);
+  assert.equal(begrenzeProaktivePlanAenderung({ operations: [] }, todayIsoZurich()).input.nurPruefen, true, "eine leere Liste fragt nur nach dem Stand");
 });
 
 test("Die fertige Antwort: eine erfundene Summe faellt auf, die gerechnete und die aus dem Werkzeug nicht, auch von sich aus", { skip: !LOKAL }, async () => {
@@ -307,8 +406,10 @@ test("Die fertige Antwort: eine erfundene Summe faellt auf, die gerechnete und d
   const { proaktiveWerkzeugRunde } = await import("../lib/proaktivRunde.ts");
   const { id, grenze, T } = await volleWoche();
   const summe = grenze - 10;
-  const { wochen } = await umfangStandFuer(id);
+  const { wochen, grundlage } = await umfangStandFuer(id);
   const w = wochen.find((x) => x.montag === T(0));
+  assert.ok(grundlage.includes(150), "der Schnitt hinter der Grenze gehoert dazu");
+  assert.deepEqual(w.grenzen.slice(0, 1), [grenze]);
   assert.match(w.text, new RegExp(`: ${summe} Min, höchstens ${grenze} Min`));
   assert.ok(w.summen.includes(summe));
 
@@ -349,7 +450,8 @@ test("Eine Rechnung zaehlt im Zug als Nachsehen, nicht als Planaenderung", async
   const probe = nameImZug({ name: "edit_planned_workouts", input: { nurPruefen: true, operations: [] } });
   assert.match(probe, /^get_/);
   assert.ok(!PLAN_WERKZEUGE.includes(probe));
-  assert.equal(nameImZug({ name: "edit_planned_workouts", input: { operations: [] } }), "edit_planned_workouts");
+  assert.equal(nameImZug({ name: "edit_planned_workouts", input: { operations: [] } }), probe, "eine leere Liste aendert nichts");
+  assert.equal(nameImZug({ name: "edit_planned_workouts", input: { operations: [{ action: "clear", date: MONTAG }] } }), "edit_planned_workouts");
   assert.equal(nameImZug({ name: "get_weather", input: { nurPruefen: true } }), "get_weather");
   const antwort = "Erledigt, ich habe den Lauf am Dienstag auf 30 Minuten gekürzt.";
   const grund = (name) => planNachfassGrund({ absicht: { erkannt: false }, antwortText: antwort, gelaufeneWerkzeuge: [name] });

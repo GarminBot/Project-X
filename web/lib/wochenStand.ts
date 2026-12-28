@@ -13,14 +13,14 @@
 //
 // Reine Rechnung, ohne Datenbank.
 
-import type { WochenZahlen } from "./engines/wochenMinuten";
-import { minutenDerSportart, sportGrenzeFuer, sportMinutenDerWoche, stossWort, type LastPlanZeile } from "./lastJeSportart";
+import { GRUNDLAGE_KOPF, type WochenZahlen } from "./engines/wochenMinuten";
+import { minutenDerSportart, sportGrenzeFuer, sportHerkunft, sportMinutenDerWoche, stossWort, type LastPlanZeile } from "./lastJeSportart";
 import { zaehltZumUmfang } from "./pistentag";
 import { sportFamilie, type SportFamilie } from "./sportFamilie";
 import { shiftIsoDate, wochenMontag } from "./time";
-import { bezugsMontag, ENTLASTUNG_HOECHSTENS, grenzeFuer, imAufbau, UMFANG_SPIEL_MIN, wochenMinuten, type UmfangKontext } from "./wochenumfang";
+import { bezugsMontag, ENTLASTUNG_HOECHSTENS, grenzeFuer, grundlageDerGrenze, imAufbau, schnittFuer, UMFANG_SPIEL_MIN, wochenMinuten, type Grundlage, type UmfangKontext, type WochenGrenze } from "./wochenumfang";
 
-export type SportStand = { familie: SportFamilie; wort: string; minuten: number; grenze: number };
+export type SportStand = { familie: SportFamilie; wort: string; minuten: number; grenze: number; grundlage: string };
 
 export type WochenStand = {
   montag: string;
@@ -34,56 +34,71 @@ export type WochenStand = {
   vorgegeben: boolean;
   /** Liegt die Grenze tiefer als gewohnt, der Grund: die erste Antwort auf «warum nur so wenig?». */
   warum?: string;
+  /** Die Zahlen hinter der Grenze, fuer die Frage «von welcher Woche aus rechnest du?» (grundlageText). Fehlt bei einer Vorgabe. */
+  grundlage?: Grundlage;
   /** Sportarten mit Stossbelastung, deren eigene, tiefere Grenze erreicht ist oder weniger Platz laesst als die der ganzen Woche. */
   sportarten: SportStand[];
 };
 
 /** Warum eine Woche weniger traegt als sonst: der Coach nennt es, wenn er gefragt wird. */
-function warumWeniger(g: NonNullable<ReturnType<typeof grenzeFuer>>): string | null {
+function warumWeniger(g: WochenGrenze): string | null {
   if (g.grund === "krankheit") return "Aufbau nach der Krankheit";
   if (g.grund === "schrittweise") return "schrittweise zurück, nach mehreren Wochen mit wenig Training";
+  if (g.grund === "wiedereinstieg") return "Wiedereinstieg nach der Pause";
+  if (g.grund === "ziel") return "keine Steigerung über sein Wochenziel hinaus";
   return g.grund === "rampe" && g.ohneSteigerung ? "noch ohne Steigerung, weil die Woche davor deutlich unter dem Schnitt lag" : null;
 }
 
+const mitGrundlage = (...p: Parameters<typeof grundlageDerGrenze>): { grundlage?: Grundlage } => {
+  const grundlage = grundlageDerGrenze(...p);
+  return grundlage ? { grundlage } : {};
+};
+
 /** Das Hoechste fuer diese Woche, mit denselben Ausnahmen wie umfangsVerstoesse. */
-function hoechstens(montag: string, k: UmfangKontext): Pick<WochenStand, "grenze" | "vorgegeben" | "warum"> {
+function hoechstens(montag: string, k: UmfangKontext): Pick<WochenStand, "grenze" | "vorgegeben" | "warum" | "grundlage"> {
   // Der Aufbau nach einer Krankheit geht allem anderen vor.
   if (imAufbau(montag, k.rueckkehr).length === 0) {
     if (k.ausgenommenAm?.(montag) === true) return { grenze: null, vorgegeben: false };
     const vorgabe = k.vorgabeMin?.(montag);
     if (vorgabe != null) return { grenze: vorgabe > 0 ? vorgabe : null, vorgegeben: vorgabe > 0 };
     if (k.entlastungAm?.(montag) === true || k.benanntEntlastung === montag) {
-      const schnitt = (montag >= bezugsMontag(k.heute) ? k.schnitt : (k.schnittVor?.(montag) ?? k.schnitt)).minuten;
-      return { grenze: schnitt ? Math.round(schnitt * ENTLASTUNG_HOECHSTENS) : null, vorgegeben: false };
+      const schnitt = schnittFuer(montag, k).minuten;
+      if (!schnitt) return { grenze: null, vorgegeben: false };
+      return { grenze: Math.round(schnitt * ENTLASTUNG_HOECHSTENS), vorgegeben: false, warum: "Entlastungswoche", ...mitGrundlage("entlastung", montag, k) };
     }
   }
   const g = grenzeFuer(montag, k);
   if (!g) return { grenze: null, vorgegeben: false };
+
   const warum = warumWeniger(g);
-  return { grenze: g.grenze, vorgegeben: g.grund === "vorgabe", ...(warum ? { warum } : {}) };
+  return { grenze: g.grenze, vorgegeben: g.grund === "vorgabe", ...(warum ? { warum } : {}), ...mitGrundlage(g.grund, montag, k) };
 }
 
 /** Die Woche ab `montag`, oder null, wenn sie noch nicht ausgeplant ist: dann steht ihre Summe nicht fest. */
 export function wochenStand(zeilen: readonly LastPlanZeile[], k: UmfangKontext, montag: string): WochenStand | null {
   const minuten = wochenMinuten(zeilen, k, montag);
   if (minuten == null) return null;
-  const { grenze, vorgegeben, warum } = hoechstens(montag, k);
+  const { grenze, vorgegeben, ...gruende } = hoechstens(montag, k);
   const last = vorgegeben ? null : k.jeSportart;
   const sportarten = (last?.sportarten ?? []).flatMap((s): SportStand[] => {
     const g = sportGrenzeFuer(montag, s, k.heute);
     const seine = g ? sportMinutenDerWoche(zeilen, last!, s.familie, k.heute, montag) : null;
     // Haelt die Grenze der ganzen Woche sie mit ein, genuegt deren Zahl (wie in alleUmfangsVerstoesse).
     if (!g || !seine || (grenze != null && (grenze <= g.grenze || (seine <= g.grenze && grenze - minuten <= g.grenze - seine)))) return [];
-    return [{ familie: s.familie, wort: stossWort(s.familie), minuten: seine, grenze: g.grenze }];
+    return [{ familie: s.familie, wort: stossWort(s.familie), minuten: seine, grenze: g.grenze, grundlage: sportHerkunft(g, s.familie) }];
   });
   const vorbei = [0, 1, 2, 3, 4, 5, 6].map((i) => shiftIsoDate(montag, i)).filter((d) => d < k.heute);
-  return { montag, minuten, trainiert: Math.round(vorbei.reduce((s, d) => s + (k.vergangenProTag.get(d) ?? 0), 0)), grenze, vorgegeben, ...(warum ? { warum } : {}), sportarten };
+  return { montag, minuten, trainiert: Math.round(vorbei.reduce((s, d) => s + (k.vergangenProTag.get(d) ?? 0), 0)), grenze, vorgegeben, ...gruende, sportarten };
 }
+
+/** Eine Woche, die noch nicht ausgeplant ist: ihre Summe steht nicht fest, was sie hoechstens tragen darf schon. */
+export type OffeneWoche = Pick<WochenStand, "montag" | "grenze" | "vorgegeben" | "warum" | "grundlage">;
+export const offeneWoche = (k: UmfangKontext, montag: string): OffeneWoche => ({ montag, ...hoechstens(montag, k) });
 
 const name = (montag: string) => `Woche ab ${montag.slice(8, 10)}.${montag.slice(5, 7)}.`;
 /** Ein Tag ohne Zeile: die Woche wird erst noch geplant. */
-export const nichtAusgeplant = (montag: string): string => `${name(montag)}: noch nicht ausgeplant, ihre Summe steht noch nicht fest`;
-const grenzText = (s: WochenStand) => (s.grenze == null ? "" : `, ${s.vorgegeben ? "vorgegeben" : "höchstens"} ${s.grenze} Min${s.warum ? ` (${s.warum})` : ""}`);
+export const nichtAusgeplant = (s: OffeneWoche): string => `${name(s.montag)}: noch nicht ausgeplant, ihre Summe steht noch nicht fest${grenzText(s)}`;
+const grenzText = (s: OffeneWoche) => (s.grenze == null ? "" : `, ${s.vorgegeben ? "vorgegeben" : "höchstens"} ${s.grenze} Min${s.warum ? ` (${s.warum})` : ""}`);
 
 /** Liegt die Woche ein paar Minuten darueber und geht trotzdem durch? Dann braucht die Zahl diese Erklaerung. */
 const spielText = (s: WochenStand): string => {
@@ -104,6 +119,32 @@ export function vergleichText(vorher: WochenStand | null, nachher: WochenStand):
   });
   return `${name(nachher.montag)}: jetzt ${vorher.minuten} Min, mit dieser Änderung ${nachher.minuten} Min${grenzText(nachher)}${sport.join("")}`;
 }
+
+/**
+ * Worauf die Grenzen beruhen, einmal fuer die ganze Antwort des Werkzeugs, "" ohne eine gerechnete Grenze.
+ *
+ * Der Anlass (29.12.2026): das Werkzeug nannte nur die Grenze. Gefragt, von welcher Woche aus er rechnet,
+ * nahm der Coach die Erklaerung aus einer Notiz im Gedaechtnis («ab der letzten normalen Woche»), und die
+ * stimmte nicht. Wer eine Zahl nennt, muss auch wissen, woher sie kommt.
+ */
+export function grundlageText(staende: readonly (OffeneWoche & { sportarten?: readonly SportStand[] })[]): string {
+  const je = staende.flatMap((s) => (s.grenze != null && s.grundlage ? [{ woche: name(s.montag), ...s.grundlage }] : []));
+  // Meist haengen alle Wochen am selben Schnitt: der steht einmal da, und nur der Weg von dort je Woche.
+  const basen = [...new Set(je.map((x) => x.basis))].map((basis) => {
+    const wege = je.filter((x) => x.basis === basis);
+    const kopf = `${wege.length < je.length ? `${wege[0].woche}: ` : ""}${basis}`;
+    return wege.every((x) => x.weiter === wege[0].weiter) ? `${kopf}, ${wege[0].weiter}` : `${kopf}: ${wege.map((x) => `${x.woche} ${x.weiter}`).join("; ")}`;
+  });
+  const teile = [...basen, ...new Set(staende.flatMap((s) => (s.sportarten ?? []).map((x) => `${x.wort} allein: ${x.grundlage}`)))];
+  return teile.length > 0 ? `${GRUNDLAGE_KOPF}, in Minuten je Woche: ${teile.join("; ")}. Fragt er danach, sagst du genau das. Steht im Gedächtnis oder im Gespräch eine andere Rechnung, auch von dir, ist sie überholt: wiederhol sie nicht` : "";
+}
+
+/** Die Zahlen aus dieser Begruendung: erklaert der Coach sie, sind sie keine erfundene Wochensumme (lib/engines/wochenMinuten.ts). */
+export const grundlageZahlen = (k: UmfangKontext): number[] =>
+  [k.schnitt, ...(k.jeSportart?.sportarten ?? []).map((s) => s.schnittVor(bezugsMontag(k.heute)))]
+    .flatMap((s) => [s.minuten ?? 0, ...s.wochen.map((w) => w.minuten)])
+    .concat(k.wiedereinstieg?.vorher ?? 0)
+    .filter((n) => n > 0);
 
 /**
  * So viele Minuten hebt eine Aenderung die Woche ueber ihre Grenze, 0 = gar nicht. Wegen des Spielraums geht
@@ -161,7 +202,7 @@ export function wochenZahlen(p: {
       laufen: [laufSumme, ...laeufe].filter((n): n is number => n != null && n > 0),
       einheiten: [...plan, ...getan].map((x) => x.durationMin ?? 0).concat([...jeTag.values()]).filter((n) => n > 0),
       laengsterTag: Math.max(0, ...jeTag.values()),
-      ...(stand ? { text: standText(stand), satz: `Im Plan stehen für die ${name(montag)} ${stand.minuten} Minuten.` } : {}),
+      ...(stand ? { grenzen: [stand.grenze, ...stand.sportarten.map((x) => x.grenze)].filter((n): n is number => n != null), text: standText(stand), satz: `Im Plan stehen für die ${name(montag)} ${stand.minuten} Minuten.` } : {}),
     };
   });
 }

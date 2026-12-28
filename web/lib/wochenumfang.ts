@@ -442,7 +442,7 @@ export type WochenGrenze = {
 };
 
 /** Der Schnitt, an dem die Woche ab `montag` haengt. */
-const schnittFuer = (montag: string, k: UmfangKontext): WochenSchnitt => (montag >= bezugsMontag(k.heute) ? k.schnitt : (k.schnittVor?.(montag) ?? k.schnitt));
+export const schnittFuer = (montag: string, k: UmfangKontext): WochenSchnitt => (montag >= bezugsMontag(k.heute) ? k.schnitt : (k.schnittVor?.(montag) ?? k.schnitt));
 
 /** Die Grenze fuer die Woche ab `montag` — null, wenn sich keine rechnen laesst. */
 export function grenzeFuer(montag: string, k: UmfangKontext): WochenGrenze | null {
@@ -505,6 +505,13 @@ export function aufbauText(r: Rueckkehr, heute: string): string {
   return `${bis(r.stufe2, r.anteile[0], " seines Schnitts")}${bis(r.ende, r.anteile[1], heute < r.stufe2 ? "" : " seines Schnitts")}dann wieder die normale Steigerung`;
 }
 
+/** So viel darf je Woche hoechstens dazukommen. */
+const mehrJeWoche = (schnitt: number): string => (schnitt < KLEINER_SCHNITT_MIN ? `+${RAMPE_KLEIN_MIN} Min` : `+${prozent(RAMPE_ANTEIL)}`);
+
+/** Jede Woche hinter dem Schnitt, und warum eine nicht zaehlt. */
+const wochenDahinter = (s: WochenSchnitt): string =>
+  s.wochen.map((w) => `${kurzDatum(w.montag)} ${w.minuten}${w.zaehlt ? "" : ` zaehlt nicht${w.grund ? `, ${GRUND_WORT[w.grund]}` : ""}`}`).join("; ");
+
 /** Woher eine Grenze kommt, als Halbsatz im Befund. */
 function woher(g: WochenGrenze, montag: string, k: UmfangKontext): string {
   const schnitt = `realer Schnitt seiner letzten normalen Wochen ${g.schnitt} Min`;
@@ -514,7 +521,35 @@ function woher(g: WochenGrenze, montag: string, k: UmfangKontext): string {
   if (g.grund === "vorgabe") return `so vorgegeben`;
   if (g.grund === "ziel") return `${schnitt}, bis zum Wochenziel von ${k.wochenzielMin} Min und nicht darueber`;
   if (g.ohneSteigerung) return `${schnitt}, noch ohne Steigerung, weil die Woche davor deutlich unter dem Schnitt lag`;
-  return `${schnitt}, ${(g.schnitt ?? 0) < KLEINER_SCHNITT_MIN ? `+${RAMPE_KLEIN_MIN} Min je Woche` : `+${prozent(RAMPE_ANTEIL)} je Woche`}`;
+  return `${schnitt}, ${mehrJeWoche(g.schnitt ?? 0)} je Woche`;
+}
+
+/** Der Umfang, von dem aus gerechnet wird, mit den Wochen dahinter, und wie es von dort weitergeht. */
+export type Grundlage = { basis: string; weiter: string };
+
+/**
+ * Worauf die Grenze einer Woche beruht: die Antwort auf «von welcher Woche aus rechnest du das?»
+ * (lib/wochenStand.ts grundlageText). Null bei einer Vorgabe und ohne Schnitt.
+ */
+export function grundlageDerGrenze(grund: WochenGrenze["grund"] | "entlastung", montag: string, k: UmfangKontext): Grundlage | null {
+  if (grund === "vorgabe") return null;
+  if (grund === "wiedereinstieg" && k.wiedereinstieg)
+    return { basis: `sein Umfang vor der Pause, ${k.wiedereinstieg.vorher}`, weiter: `davon zu Beginn rund ${prozent(WIEDEREINSTIEG_START_ANTEIL)}, dann je Woche +${prozent(RAMPE_ANTEIL)}` };
+  const s = schnittFuer(montag, k);
+  if (!s.minuten) return null;
+  const basis =
+    s.quelle === "angabe"
+      ? `seine eigene Angabe, zuletzt rund ${s.minuten} (für einen Schnitt fehlen noch Aufzeichnungen)`
+      : s.quelle
+        ? `das untere Ende seiner Stufe, ${s.minuten} (wie viel er bisher trainierte, ist unbekannt)`
+        : `der Schnitt seiner letzten normalen Wochen, ${s.minuten} (${wochenDahinter(s)})`;
+  const weiter =
+    grund === "entlastung"
+      ? `davon in der Entlastungswoche höchstens ${prozent(ENTLASTUNG_HOECHSTENS)}`
+      : grund === "krankheit"
+        ? `nach der Krankheit ${imAufbau(montag, k.rueckkehr).map((r) => aufbauText(r, k.heute)).join("; ")}`
+        : `${grund === "schrittweise" ? `zurück dorthin in Schritten von rund ${prozent(U.zurueckSchritt)} davon je Woche, danach` : "dazu"} je Woche höchstens ${mehrJeWoche(s.minuten)}`;
+  return { basis, weiter };
 }
 
 type WochenTeile = { vorbei: number; geplant: number; fest: number };
@@ -674,7 +709,7 @@ export function umfangAuftrag(k: UmfangKontext, von: string, bis: string, wochen
         ? `Nach seiner Angabe trainierte er zuletzt rund ${b} Min je Woche; Aufzeichnungen fuer einen Schnitt gibt es noch nicht.`
         : `Sein Umfang ist unbekannt: gerechnet wird ab ${b} Min je Woche, dem unteren Ende seiner Stufe. Behaupte nicht, das sei sein bisheriger Umfang.`
       : b != null && b > 0
-      ? `Realer Schnitt seiner letzten normalen Wochen: ${b} Min je Woche (${k.schnitt.wochen.map((w) => `${kurzDatum(w.montag)} ${w.minuten}${w.zaehlt ? "" : ` zaehlt nicht${w.grund ? `, ${GRUND_WORT[w.grund]}` : ""}`}`).join("; ")}).`
+      ? `Realer Schnitt seiner letzten normalen Wochen: ${b} Min je Woche (${wochenDahinter(k.schnitt)}).`
       : `Ein realer Schnitt laesst sich noch nicht rechnen.`;
   const ausgefallen = k.schnitt.ausfall ? ` Direkt davor ${k.schnitt.ausfall === 1 ? "lag eine Woche" : `lagen ${k.schnitt.ausfall} Wochen`} deutlich darunter: die erste Woche bleibt beim Schnitt, gesteigert wird danach.` : "";
   const nachKrankheit = (k.rueckkehr ?? [])

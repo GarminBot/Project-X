@@ -197,7 +197,7 @@ export function sportGrenzeFuer(montag: string, s: SportLast, heute: string): Sp
 }
 
 /** Woher die Grenze kommt, in einem Halbsatz. */
-function herkunft(g: SportGrenze, familie: SportFamilie): string {
+export function sportHerkunft(g: SportGrenze, familie: SportFamilie): string {
   const wort = stossWort(familie);
   const war = `im Schnitt seiner letzten normalen Wochen waren es ${g.schnitt} Min ${wort} je Woche`;
   if (g.grund === "krankheit") return `${war}; nach der Krankheit kommt auch das in Stufen zurueck`;
@@ -264,7 +264,7 @@ export function sportLastVerstoesse(zeilen: readonly LastPlanZeile[], last: Last
       const hart = t.geplant - t.fest > spielraum + UMFANG_SPIEL_MIN;
       const fest = [t.vorbei > 0 ? `${t.vorbei} Min schon trainiert` : "", t.fest > 0 ? `${t.fest} Min Termine und Vereinbartes` : ""].filter(Boolean).join(", ");
       const kopf = `Woche ab ${kurz(montag)}: ${t.vorbei + t.geplant} Min ${wort}`;
-      const grenze = `${g.grenze} Min (${herkunft(g, s.familie)}; Radstunden zaehlen dafuer nicht)`;
+      const grenze = `${g.grenze} Min (${sportHerkunft(g, s.familie)}; Radstunden zaehlen dafuer nicht)`;
       out.push({
         montag,
         sport: s.familie,

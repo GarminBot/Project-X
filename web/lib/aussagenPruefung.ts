@@ -45,7 +45,7 @@ import { ladeAenderungen } from "./planWarum";
 import { getActivities, getAthleteProfile, getCoachMessages, getHealthMetrics, getMemoryEntries, getRpeWerte, getOffeneNachrichten, getSourceOrder } from "./repo";
 import { renderSkelett } from "./skeleton";
 import { todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
-import { wochenZahlen } from "./wochenStand";
+import { grundlageZahlen, wochenZahlen } from "./wochenStand";
 import { ladeZiellage } from "./ziellageLaden";
 
 /** Wie weit ein Zitat zurueckreichen darf. Eine Beschwerde begleitet einen Athleten ueber Wochen. */
@@ -131,8 +131,10 @@ export async function umfangStandFuer(userId: string): Promise<UmfangStand> {
   const { ladeBilanzen, umfangZeilen } = await import("./wochenvertragNetz");
   const [{ g, rows, pruef }, reihenfolge, verlauf] = await Promise.all([ladeBilanzen(userId, heute), getSourceOrder(userId), getCoachMessages(userId, GESPRAECH_TAGE, 80)]);
   const sicht = await ladePlanSicht(userId, g.profile).catch(() => null);
+  const k = umfangKontextAus(pruef.kontext);
   return {
-    wochen: wochenZahlen({ heute, k: umfangKontextAus(pruef.kontext), zeilen: umfangZeilen(rows, heute), sicht: sicht?.tage ?? [], einheiten: mergeDuplicateActivities(g.activities, reihenfolge) }),
+    grundlage: k ? grundlageZahlen(k) : [],
+    wochen: wochenZahlen({ heute, k, zeilen: umfangZeilen(rows, heute), sicht: sicht?.tage ?? [], einheiten: mergeDuplicateActivities(g.activities, reihenfolge) }),
     verlauf: verlauf.map((m) => ({ role: m.role, content: m.content })),
   };
 }

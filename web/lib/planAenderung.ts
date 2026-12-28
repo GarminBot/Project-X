@@ -559,6 +559,14 @@ export function ablehnungsText(e: Entscheid, vorschlaege: readonly string[], ung
   );
 }
 
+const NUR_GERECHNET = "Nichts geändert, nur durchgerechnet.";
+const wirkungslos = (ohneWirkung: readonly string[]): string =>
+  ohneWirkung.length > 0 ? `Ohne Wirkung blieb: ${ohneWirkung.join(", ")}. Prüf Datum und Tageshälfte. 'set' braucht einen Titel, eine harte Einheit arbeitMin, und der neue Platz muss frei sein.` : "";
+
+/** Es gab nichts zu rechnen, oder keine Operation traf etwas: was die Wochen jetzt tragen. Dass eine Aenderung nicht zaehlt, steht dabei. */
+export const standJetztText = (ohneWirkung: readonly string[], jetzt: readonly string[], nur: string): string =>
+  [NUR_GERECHNET, wirkungslos(ohneWirkung), jetzt.length > 0 ? `So steht es jetzt${ohneWirkung.length > 0 ? ", ohne diese Änderung" : ""}: ${jetzt.join(". ")}.` : "", nur].filter(Boolean).join("\n");
+
 /**
  * Die Antwort auf «nur rechnen» (nurPruefen): was gaelte, wenn er zustimmt, und ginge es durch? Beginnt
  * ebenfalls mit «Nichts geändert»: gespeichert ist nichts.
@@ -566,11 +574,9 @@ export function ablehnungsText(e: Entscheid, vorschlaege: readonly string[], ung
 export function rechnungsText(a: { gerechnet: readonly string[]; /** Minuten ueber der Grenze, innerhalb des Spielraums (hebtDarueber). */ darueber?: number; e: Entscheid; regeln: readonly Befund[]; vorschlaege: readonly string[]; ohneWirkung: readonly string[]; nur: string }): string {
   const sperrt = [...a.regeln, ...a.e.sperrt];
   const teile = [
-    "Nichts geändert, nur durchgerechnet.",
+    NUR_GERECHNET,
     a.gerechnet.length > 0 ? `${a.gerechnet.join(". ")}.` : "",
-    a.ohneWirkung.length > 0
-      ? `Ohne Wirkung blieb: ${a.ohneWirkung.join(", ")}. Prüf Datum und Tageshälfte. 'set' braucht einen Titel, eine harte Einheit arbeitMin, und der neue Platz muss frei sein.`
-      : "",
+    wirkungslos(a.ohneWirkung),
     sperrt.length > 0
       ? `So nimmt es das Werkzeug nicht an:\n${zeilenText(sperrt)}${moeglich(a.vorschlaege)}\n${
           a.vorschlaege.length > 0 ? "Biete ihm genau das an" : "Biete es ihm so nicht an"

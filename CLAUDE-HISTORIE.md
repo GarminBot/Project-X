@@ -6172,3 +6172,21 @@ Fynns Ergänzung zur 10-%-Regel vom selben Abend. Der Anlass kam aus dem Chat: W
 - Wer eine Grenze an einen Schnitt hängt, muss sagen, welche Wochen nicht zählen, und zwar an einer Stelle für alle Leser.
 - Ein Spielraum, den die Prüfung gewährt, gehört in die Antwort des Werkzeugs. Sonst bietet das Modell ihn als erlaubt an.
 - Wer nebenbei etwas mitkorrigiert, zählt zuerst, ob es überhaupt vorkommt, und liest die Regel dazu.
+
+## 29.12.2026 — Der Coach sagt, worauf die Umfangsgrenze beruht
+
+Beim Nachlesen in der Nacht nach dem Livegang von R-160 gefunden. In einem Gedächtnis steht eine Notiz vom Vorabend: Die Steigerung setze an der letzten Woche mit normalem Training an. Gerechnet wird aber vom Schnitt der letzten normalen Wochen.
+
+- **Belegt:** Vier Probegespräche mit einer erfundenen Person und so einer Notiz. Alle vier nannten die richtige Grenze und begründeten sie falsch, denn das Werkzeug gab nur die Zahl zurück.
+- **Gebaut:** Die Antwort von `edit_planned_workouts` nennt jetzt einmal den Schnitt, die Wochen dahinter und den Weg zur Grenze, je Lage mit eigenem Satz (Krankheit, Pause, Entlastung, schrittweise zurück, neues Konto). Die Regeln stehen in REGELN.md bei «Wochenminuten bei einem Vorschlag». Am Modell ändert sich nichts.
+- **Beim Proben gefunden und behoben:** Auf «wie viel darf ich höchstens?» erfand der Coach eine Änderung, nur damit das Werkzeug rechnet. Und die Prüfung der Wochenminuten schickte vier von sechs richtigen Antworten zurück, weil darin die Grenze stand («142 Minuten sind drin, geplant sind 105»).
+- **Danach:** 32 Gespräche mit der Notiz, alle mit der richtigen Grenze und dem richtigen Schnitt. In einem stand am Ende noch der alte Satz aus der Notiz. Seither sagt das Werkzeug, dass eine andere Rechnung überholt ist, und in den letzten zehn kam er nicht mehr vor. Dazu 18 Gespräche zu Vorschlägen, Krankheit und Ausfall, keine falsche Wochensumme.
+- **Echte Konten, nur gelesen:** der neue Text für alle 16, jede Grenze passt zu dem Schnitt, der danebensteht.
+- **Geprüft:** volle Suite mit 10'079 Tests und Website mit 242, alles grün. `tsc` und eslint ohne Fehler, 39 Gegenproben rot. Eine davon blieb zuerst grün und bekam einen Testfall.
+- **Angepasste Tests, bewusst:** Drei Stellen benutzten eine leere Liste als Platzhalter für eine Änderung. Sie prüfen jetzt mit einer echten Änderung, und die leere Liste hat ihren eigenen Fall.
+
+**Lehren**
+
+- Wer dem Modell eine gerechnete Zahl gibt, gibt auch mit, woraus sie entsteht. Sonst erklärt es sie aus dem Gedächtnis.
+- Nach einer neuen Regel im Gedächtnis aller Konten nachsehen, ob eine Notiz ihr widerspricht.
+- Eine Prüfung auch an richtigen Antworten messen. An erfundenen falschen Sätzen allein fällt ein Fehlalarm nicht auf.

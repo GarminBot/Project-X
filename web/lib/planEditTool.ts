@@ -37,7 +37,7 @@ import { fehlenderFixTermin } from "./planNormalize";
 import { ladeGemeinsameTermine } from "./partnerRepo";
 import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
 import { FRISCHER_STAND_KOPF, planZeileText } from "./planRender";
-import { listeAusEingabe, nurProbe } from "./werkzeugListe";
+import { leereListe, listeAusEingabe, nurProbe } from "./werkzeugListe";
 import { ladeKrankheitsLage } from "./krankheitLaden";
 import { bausteinVerstoss, sperrVerstoss, type Sperre } from "./beschwerden";
 import { sperreFuer } from "./aufnahmeSperre";
@@ -114,7 +114,7 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
       nurPruefen: {
         type: "boolean",
         description:
-          "true rechnet die Operationen nur durch und speichert NICHTS: was die Woche danach traegt, wie viel sie hoechstens tragen darf, und ob es durchgeht. Nur fuer DEINE Vorschlaege, denen er noch nicht zugestimmt hat: will er es, dieselben Operationen ohne nurPruefen. Was er selbst verlangt, fuehrst du direkt aus.",
+          "true rechnet die Operationen nur durch und speichert NICHTS: was die Woche danach traegt, wie viel sie hoechstens tragen darf, und ob es durchgeht. Nur fuer DEINE Vorschlaege, denen er noch nicht zugestimmt hat: will er es, dieselben Operationen ohne nurPruefen. Was er selbst verlangt, fuehrst du direkt aus. Fragt er nur, wie viel drinliegt oder woher die Grenze kommt, schick operations: [] ohne eine Aenderung: dann steht da, was diese und die naechste Woche tragen, hoechstens tragen duerfen und warum.",
       },
       operations: {
         type: "array",
@@ -243,8 +243,10 @@ function isValidIsoDate(value: string): boolean {
 
 export async function executePlanEditTool(userId: string, input: PlanEditToolInput, athletenText?: string): Promise<string> {
   const operations = listeAusEingabe<Operation>(input.operations);
+  // Unlesbar ist nicht leer: wer etwas aendern wollte, muss erfahren, dass nichts ankam.
+  const unlesbar = operations.length === 0 && input.operations != null && !leereListe(input.operations);
+  if (nurProbe(input) && !unlesbar) return fuehreAus(userId, operations, athletenText, true);
   if (operations.length === 0) return "Keine Operationen angegeben — nichts unternommen.";
-  if (nurProbe(input)) return fuehreAus(userId, operations, athletenText, true);
   // Ein Vorgang im Protokoll (lib/planProtokoll.ts), auch wenn er mehrere Tage aendert. Der Grund
   // sind seine Worte, nicht eine Zusammenfassung des Modells.
   const vomCoach = operations.every((op) => quelleDerOperation(op) === "coach");
