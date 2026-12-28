@@ -64,7 +64,7 @@ import { beschwerdenGeaendertAm } from "@/lib/beschwerden";
 import { planLaufAktion, wochenplanungFaellig } from "@/lib/planFenster";
 import { wochenplanungAnstossen } from "@/lib/wochenplanung";
 import { setzeRegelnImPlanDurch } from "@/lib/festeRegelnNetz";
-import { mitAusloeser } from "@/lib/planAusloeser";
+import { grundMitRegel, mitAusloeser } from "@/lib/planAusloeser";
 import { pflegePlanMeldung } from "@/lib/planMeldungPflege";
 import { ergaenzeKraftNetz, erzwingeAbstandImPlan, erzwingeKraftAbstandImPlan, erzwingeTestOhneZielImPlan, streicheKraftAmFahrtagImPlan } from "@/lib/wochenvertragNetz";
 import {
@@ -402,7 +402,13 @@ async function lauf() {
         // forcePush bewusst FALSE: hier steht kein Athlet davor, der gerade um
         // etwas gebeten hat. Ob die neuen Einheiten automatisch auf die Uhr
         // wandern, entscheidet allein die Einstellung auf /verbindungen.
-        const result = await mitAusloeser(need.athlet, () =>
+        const grund = grundMitRegel(need.athlet, {
+          regeln: planProfil.trainingSkeleton?.festeRegeln,
+          plan: sicht.plan,
+          geplantAm: planProfil.planLastRegeneratedAt,
+          heute,
+        });
+        const result = await mitAusloeser(grund, () =>
           regeneratePlanFromFullContext(userId, PLANPFLEGE, false, startedAt + maxDuration * 1000, false, "neuaufbau", nurWoche),
         );
         // Angesehen und stehen gelassen, ohne das Modell zu fragen: der Platz bleibt fuer den Naechsten.

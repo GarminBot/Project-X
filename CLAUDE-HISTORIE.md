@@ -6105,8 +6105,7 @@ In derselben Minute wie die Planmeldung bekam das Motocross-Konto «Seit über z
 **Bekannte Grenzen, gesehen und gelassen**
 
 - Die Fahrtag-Frage geht genau zwei Tage vorher hinaus. Kommt ein Fahrtag erst am Vortag in den Plan, fragt niemand; die Planmeldung nennt ihn und lädt zum Widerspruch ein.
-- Der allgemeine Grund der Planmeldung nennt eine neue feste Regel nicht ausdrücklich.
-- Wer vor R-159 geschrieben hat, dass er verreist ist, bekommt weiter Einheiten auf dem Rad angekündigt, bis es im Gespräch wieder vorkommt.
+- Wer vor R-159 geschrieben hat, dass er verreist ist, bekommt weiter Einheiten auf dem Rad angekündigt, bis es im Gespräch wieder vorkommt. Am 28.12. an allen Konten nachgesehen, siehe unten.
 - Sagt jemand im Chat einen Fahrtag ab und der Coach ersetzt ihn direkt, steht die Absage nicht in `verfuegbarkeit`. Die kleine Umplanung (R-158) hat dann keinen Anlass.
 - Kommen zwei Motos im selben Abgleich, schreibt der Coach zwei Auswertungen in derselben Minute. Am 28.12. nannte eine davon 30 TSS für beide zusammen, richtig waren rund 67.
 - Auf die Frage nach den harten Einheiten der Woche zählt das Modell selbst und lag um eine daneben. Kein Werkzeug gibt ihm die Zahl.
@@ -6117,3 +6116,14 @@ In derselben Minute wie die Planmeldung bekam das Motocross-Konto «Seit über z
 - **Korrektur:** `sauberGekuerzt` (lib/textKuerzen.ts) endet am Satz, sonst am Teilsatz, sonst am Wort. An allen echten Texten durchgerechnet, auch mit künstlich kurzen Feldern; die 51 Fälle enden alle sauber.
 - **Dabei gesehen:** Die Allergie-Prüfung las nur den gekürzten Text. Eine Zutat im weggelassenen Teil wäre unbemerkt geblieben. Jetzt liest sie den ganzen, aber nur, was auch im Plan steht (ein gestrichener Rat zum Schlaf hält keinen Plan auf).
 - **Offen:** Der Ernährungsplan kennt keine Reisen. Wer dem Coach schrieb, dass er im Ausland ist, bekam trotzdem Rezepte für die eigene Küche samt Einkaufsliste.
+
+**Verreist, und trotzdem wieder Einheiten auf dem Peloton**
+
+Fynn fragte, warum eine Person im Ausland weiter Intervalle auf dem Peloton bekam.
+
+- **Ablauf:** Am 27.12., 07:42, schrieb sie, dass sie verreist ist und dort trainiert. Der Coach legte eine Notiz an und fragte nach Dauer und Rad. Die Antwort galt etwas anderem, nachgefragt hat er nicht. Eine Notiz hält den Plan nicht auf, und weil hartes Laufen gesperrt war, legte die Wochenplanung um 18:00 beide harten Einheiten aufs Rad. R-159 ging um 21:44 live und liest nur die neueste Nachricht. Am echten Satz nachgerechnet, greift sie heute. Morgennachricht und Chat lasen am 28.12. nur vor, was im Plan stand.
+- **Eingetragen** auf Fynns Ja um 15:51, als feste Regel bis zum 3. Januar.
+- **Alle Konten auf dieselbe Lücke geprüft,** nur gelesen: 752 Nachrichten aus 28 Tagen, fünf Treffer. Drei sind erledigt oder ohne Folge, einer ist die Person selbst. Bei einem Trainingslager weiss niemand, ob dort ein Rad steht.
+- **Die Planmeldung nennt jetzt die Regel** (`grundMitRegel`, lib/planAusloeser.ts): Am Morgen las die erste Person ohne Rad als Grund «etwa Ziel, Wochenstunden oder Trainingsphase». Der Satz mit der Regel steht nur da, wenn sie seit der letzten Planung dazukam und der alte Plan gegen sie verstösst. Sonst war es etwas anderes, zum Beispiel der Beginn einer Fundamentphase.
+
+**Lehre:** Eine Erkennung, die nur neue Nachrichten liest, braucht beim Livegang einen Durchgang über die alten aller Konten.

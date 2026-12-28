@@ -9,13 +9,39 @@
 // Wer im Gespraech oder mit einem Knopf selbst etwas aendert, weiss es: dort meldet niemand.
 
 import { AsyncLocalStorage } from "node:async_hooks";
+import type { SkelettRegel } from "@/db/schema";
+import { regelText } from "./festeRegeln";
+import { regelVerstoesse, type RegelZeile } from "./festeRegelnPruefung";
+import { geplantAbTag } from "./planFenster";
 import type { Vorgang } from "./planProtokoll";
+import { shiftIsoDate } from "./time";
 
 const satz = new AsyncLocalStorage<string>();
 
 /** Alles darin geschieht aus diesem Grund (planRefreshNeed().athlet, lib/plan.ts). */
 export function mitAusloeser<T>(grund: string | undefined, fn: () => Promise<T>): Promise<T> {
   return grund ? satz.run(grund, fn) : fn();
+}
+
+/** planRefreshNeed (lib/plan.ts) kennt nur den Zeitpunkt einer Aenderung der Einstellungen, nicht, was sich aenderte. */
+export const GRUNDLAGE_GEAENDERT = "Die Grundlage deines Plans hat sich geändert (etwa Ziel, Wochenstunden oder Trainingsphase), darum habe ich neu geplant.";
+
+/**
+ * Kam seit der letzten Planung eine feste Regel dazu, gegen die der alte Plan verstoesst, ist sie der
+ * Grund, und die Nachricht nennt sie. Bis zum 28.12.2026 las jemand, der gerade kein Rad hatte, nur den
+ * allgemeinen Satz oben. Verstoesst der alte Plan nicht dagegen, war es etwas anderes.
+ */
+export function grundMitRegel(
+  grund: string | undefined,
+  o: { regeln: readonly SkelettRegel[] | null | undefined; plan: readonly RegelZeile[]; geplantAm: Date | null | undefined; heute: string },
+): string | undefined {
+  if (grund !== GRUNDLAGE_GEAENDERT) return grund;
+  const neue = (o.regeln ?? []).filter((r) => r.am != null && !geplantAbTag(o.geplantAm, shiftIsoDate(r.am, 1)));
+  const texte = [...new Set(regelVerstoesse(o.plan, neue, { heute: o.heute }).filter((v) => !v.fest).map((v) => regelText(v.regel)))];
+  if (texte.length === 0) return grund;
+  const satz = `${texte.length === 1 ? "Neu gilt diese feste Regel" : "Neu gelten feste Regeln, etwa"}: ${texte[0]}. Darum habe ich neu geplant.`;
+  // Laenger fasst das Protokoll nicht (lib/planProtokoll.ts), und ein halber Satz ist schlechter als der allgemeine.
+  return satz.length <= 300 ? satz : grund;
 }
 
 /** Anstoesse ohne Zutun des Athleten, erkannt am Namen, mit dem sie den Neuaufbau rufen. */

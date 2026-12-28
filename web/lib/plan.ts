@@ -95,7 +95,7 @@ import { rennserieAuftrag, rennserieBefunde } from "./rennserie";
 import { phasenTextOhneWiedereinstieg } from "./engines/phasenBehauptung";
 import { krankheitAus } from "./krankheit";
 import { ladeKrankheitsLage, ladeKrankheitsVorgeschichte } from "./krankheitLaden";
-import { neuaufbauVorgang } from "./planAusloeser";
+import { GRUNDLAGE_GEAENDERT, neuaufbauVorgang } from "./planAusloeser";
 import { imTrainingsstopp, krankheitsAuftrag, krankheitsFenster, krankheitsVerstoesse, wendeKrankheitAn } from "./krankheitSperre";
 import { setzeKrankheitDurch } from "./krankheitAblauf";
 import { heuteGemachtAus } from "./heuteGemacht";
@@ -1470,7 +1470,7 @@ export function planRefreshNeed(
   // Sportart, Level, Zweitsportarten, Wochenbudget, Saisonziel oder Fundamentphase geaendert. Die Phase
   // beginnt und endet auch ohne ihn (lib/fundamentPflege.ts): der Satz sagt nie, ER habe etwas geaendert.
   if (seitLetzterPlanung(profile.settingsChangedAt)) {
-    return { needed: true, reason: "Grundeinstellungen geändert (Sportart, Level oder Ziel) — der Plan beruht noch auf den alten", athlet: "Die Grundlage deines Plans hat sich geändert (etwa Ziel, Wochenstunden oder Trainingsphase), darum habe ich neu geplant." };
+    return { needed: true, reason: "Grundeinstellungen geändert (Sportart, Level oder Ziel) — der Plan beruht noch auf den alten", athlet: GRUNDLAGE_GEAENDERT };
   }
 
   // Ein neuer oder verschobener Wettkampf. Nur A und B sowie Trainingslager:
