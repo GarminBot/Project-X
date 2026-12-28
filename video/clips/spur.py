@@ -1,5 +1,5 @@
 """Verfolgt die Strassenfläche in einem Clip: je Bild eine Homographie vom Bezugsbild ins Bild.
-python spur.py IMG_7455 60 0.46 | IMG_7454 80 0.42 | IMG_7456 60 0.45"""
+python spur.py IMG_7455 60 0.46 | IMG_7456 60 0.45"""
 import sys, json, cv2, numpy as np
 from ort import arbeit, daten
 clip, bezug, oben = sys.argv[1], int(sys.argv[2]), float(sys.argv[3])  # oben: ab welcher Höhe (Anteil) Strasse liegt

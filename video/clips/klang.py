@@ -1,6 +1,6 @@
-"""Klänge für beide Reels, in numpy gebaut: Schritte, Wind, Grillen, Klicks, Bandstopp, Begrenzer"""
+"""Klänge für beide Reels, in numpy gebaut: Schritte, Wind, Grillen, Klicks, Einschläge, Splittern, Bandstopp, Begrenzer. Dazu die Stimme"""
 import numpy as np, soundfile as sf, subprocess, json, re
-from ort import arbeit
+from ort import arbeit, daten
 from scipy.signal import butter, sosfilt, sosfiltfilt, fftconvolve, resample_poly
 SR = 48000; R = np.random.default_rng(26)
 db = lambda x: 10 ** (x / 20)
@@ -50,6 +50,41 @@ def bandstopp(x, t0, t1, hoch=1.25):
     """Die Musik läuft aus wie ein Plattenspieler, dem man den Strom nimmt"""
     n = int(t1 * SR); t = np.arange(n) / SR; v = np.where(t < t0, 1.0, np.clip(1 - ((t - t0) / (t1 - t0)), 0, 1) ** hoch); p = np.cumsum(v)
     o = np.stack([np.interp(p, np.arange(len(x)), x[:, c]) for c in range(2)], 1); f = np.minimum(1, (t1 - t) / .09) * np.where(t < t0, 1, .35 + .65 * v); return o * f[:, None]
+def stimme(datei, saetze, D):
+    """Lesung aus daten/, Satz für Satz an ihre Zeit gesetzt: (von, bis, Zeit im Film). Kette wie in ../ton/immer-mischen.mjs"""
+    roh = arbeit('ton', datei + '.wav'); subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', daten(datei + '.mp3'), '-ac', '1', '-ar', str(SR), roh], check=True); x = sf.read(roh)[0]; o = np.zeros(int(D * SR))
+    for von, bis, zeit in saetze:
+        q = x[int(von * SR):int(bis * SR)].copy(); e, a = int(.008 * SR), int(.05 * SR); q[:e] *= np.linspace(0, 1, e); q[-a:] *= np.linspace(1, 0, a); i = int(zeit * SR); q = q[:len(o) - i]; o[i:i + len(q)] += q
+    a, b = arbeit('ton', datei + '-a.wav'), arbeit('ton', datei + '-b.wav'); sf.write(a, o, SR, subtype='FLOAT'); subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', a, '-af', 'highpass=f=90,equalizer=f=3200:t=q:w=1.1:g=2.5,acompressor=threshold=-20dB:ratio=3:attack=5:release=90:makeup=7dB', '-c:a', 'pcm_f32le', b], check=True)
+    y = sf.read(b)[0][:len(o)]; g = np.abs(y) > db(-45); y = y / np.sqrt((y[g] ** 2).mean()) * db(-17.5); return np.repeat(y[:, None], 2, 1)
+def weiche(saetze, D, tief, vor=.08, nach=.2):
+    """Pegel des Betts: unter jedem Satz um «tief» dB leiser"""
+    t = np.arange(int(D * SR)) / SR; h = np.zeros(len(t))
+    for von, bis, zeit in saetze: h = np.maximum(h, np.clip(np.minimum((t - zeit + vor) / vor, (zeit + bis - von + nach - t) / nach), 0, 1))
+    return (db(tief) ** h)[:, None]
+def wucht(f=88, sek=.55, hart=1.0):
+    """Ein Wort schlägt ein: tiefer Körper, kurzer Aufsetzer, etwas Staub"""
+    n = int(sek * SR); t = np.arange(n) / SR; k = np.sin(2 * np.pi * np.cumsum(f * (.42 + .58 * np.exp(-t * 16))) / SR) * huelle(n, .002, sek / 4.2); a = filt(R.normal(size=n), 300, 2600) * huelle(n, .0008, .018) * .75 * hart; s = filt(R.normal(size=n), 1200, 6000) * huelle(n, .006, .09) * .12
+    o = np.tanh((k * 1.25 + a + s) * 1.5); return o / np.abs(o).max()
+def wisch(sek, von, bis, breit=.45):
+    """Rauschen, das im Ton wandert: Pinselstrich, Schwung"""
+    n = int(sek * SR); u = np.arange(n) / n; o = np.zeros(n); r = R.normal(size=n); m = 10
+    for i in range(m): c = (i + .5) / m; f = von * (bis / von) ** c; o += filt(r, f * (1 - breit), f * (1 + breit)) * np.exp(-((u - c) * m / 1.3) ** 2)
+    o *= np.sin(np.pi * u ** .8) ** .8; return o / np.abs(o).max()
+def knacks():
+    """Risse: ein paar trockene Knackser kurz nacheinander"""
+    n = int(.14 * SR); o = np.zeros(n)
+    for z, a in ((0, 1), (.017, .5), (.034, .8), (.052, .4), (.071, .65), (.095, .35)):
+        i = int(z * SR); m = min(n - i, int(.03 * SR)); o[i:i + m] += filt(R.normal(size=m), 900, 7000) * huelle(m, .0004, .0042) * a
+    return o / np.abs(o).max()
+def splittern(sek=1.0, stuecke=95, streuung=.13):
+    """Etwas Hartes zerspringt: Knall, viele kleine klingende Stücke, dann rieselt es"""
+    n = int(sek * SR); t = np.arange(n) / SR; o = filt(R.normal(size=n), 400, 9000) * huelle(n, .0008, .035) * 1.3 + filt(R.normal(size=n), 3000, 12000) * huelle(n, .004, .12) * .5
+    for _ in range(stuecke):
+        z = R.exponential(streuung); i = int(z * SR)
+        if i > n - 2000: continue
+        m = min(n - i, int(.16 * SR)); q = np.arange(m) / SR; f = R.uniform(1900, 7800); o[i:i + m] += (np.sin(2 * np.pi * f * q) + .5 * np.sin(2 * np.pi * f * 1.47 * q)) * np.exp(-q / R.uniform(.006, .035)) * R.uniform(.08, .42) * np.exp(-z / (2.3 * streuung))
+    return np.tanh(o * 1.2) / np.abs(np.tanh(o * 1.2)).max()
 def begrenze(x, decke=-1.4, vorlauf=.003, loslassen=.09):
     """Begrenzer mit Vorschau, auf vierfach abgetasteten Spitzen (wahre Spitze)"""
     u = np.abs(resample_poly(x, 4, 1, axis=0)).max(1); u = u[:len(x) * 4].reshape(-1, 4).max(1); d = db(decke); soll = np.minimum(1, d / np.maximum(u, 1e-9)); v = int(vorlauf * SR)
