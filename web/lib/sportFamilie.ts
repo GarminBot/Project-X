@@ -13,9 +13,12 @@
  * bestimmbar ist. Ein "other" von Garmin sperrt also nichts, ein klarer
  * Widerspruch (kraft gegen rad) schon.
  *
- * KEIN Import: das Modul soll aus lib/plan.ts, den Tests und der Achse
- * gleichermassen benutzbar sein, ohne einen Zyklus zu riskieren.
+ * KEIN Import ausser lib/ersatzTitel.ts (das selbst keinen hat): das Modul soll aus
+ * lib/plan.ts, den Tests und der Achse gleichermassen benutzbar sein, ohne einen
+ * Zyklus zu riskieren.
  */
+
+import { ohneMxErsatz } from "./ersatzTitel";
 
 export type SportFamilie = "lauf" | "rad" | "schwimmen" | "kraft" | "fussball" | "ski" | "mx" | "sonst";
 
@@ -64,7 +67,8 @@ const UHR_KENNUNG: Record<string, SportFamilie | null> = {
 };
 
 function tokens(text: string): string[] {
-  return text
+  // «Harte Intervalle – MX-Ersatz» sagt, welche Sportart NICHT stattfindet.
+  return ohneMxErsatz(text)
     .toLowerCase()
     .replace(/[‐-―]/g, "-")
     .split(/[^a-zäöüß0-9]+/)

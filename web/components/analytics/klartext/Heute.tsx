@@ -67,6 +67,7 @@ export default function Heute({
   acwrTragfaehig = true,
   injuryRisk,
   rampRate,
+  rampTraegt = true,
   monotony,
   strain,
   sportSplit,
@@ -82,6 +83,8 @@ export default function Heute({
   acwrTragfaehig?: boolean;
   injuryRisk: InjuryRisk;
   rampRate: number;
+  /** Traegt die Rampe (lib/injuryKriterien.ts)? In den ersten sechs Wochen Daten steigt sie immer steil. */
+  rampTraegt?: boolean;
   monotony: number | null;
   strain: number | null;
   /** Anteile je Sportart der letzten 7 Tage, in der Folge des Profils (lib/sportreihe.ts). */
@@ -218,7 +221,7 @@ export default function Heute({
           <Kennzahlen
             klein
             zellen={[
-              { label: "Rampe", info: ERKLAERUNG.rampe(), wert: `${rampRate > 0 ? "+" : ""}${rampRate}`, einheit: "CTL/Wo", ton: rampRate > 6 ? "warn" : null, notiz: rampRate > 6 ? "über dem Maximum von 5–7" : "Fitness-Zuwachs je Woche" },
+              { label: "Rampe", info: ERKLAERUNG.rampe(), wert: `${rampRate > 0 ? "+" : ""}${rampRate}`, einheit: "CTL/Wo", ton: rampTraegt && rampRate > 6 ? "warn" : null, notiz: !rampTraegt ? "noch nicht aussagekräftig" : rampRate > 6 ? "über dem Maximum von 5–7" : "Fitness-Zuwachs je Woche" },
               {
                 label: "Monotonie",
                 info: ERKLAERUNG.monotonie(),

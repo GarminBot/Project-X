@@ -36,7 +36,7 @@ const { endeBedingung, fundamentHinweise, fundamentLage, fundamentSteuerungAus, 
 const { fundamentMeldung } = await import("../lib/zustandstexte.ts");
 const { ohneDokumentVerweise } = await import("../lib/internesWissen.ts");
 const { executeSettingsTool, SETTINGS_TOOL } = await import("../lib/settingsTool.ts");
-const { getActivities, getAthleteProfile } = await import("../lib/repo.ts");
+const { getActivities, getAthleteProfile, vermerkeVersand } = await import("../lib/repo.ts");
 const { planRefreshNeed } = await import("../lib/plan.ts");
 const { datumLang } = await import("../lib/freischaltung.ts");
 const { probezeitCacheLeeren } = await import("../lib/probezeit.ts");
@@ -420,6 +420,46 @@ test("der Waechter: zwoelf Wochen gemessen ohne Reiz melden einmal; ein Schwelle
   assert.match(r3.text ?? "", /Waechter zurueckgesetzt \(wieder ein Reiz\)/, JSON.stringify(r3));
   assert.equal(await waechterGemeldet(id), false);
   assert.equal((await meldungen(id, WAECHTER_MELDUNG.kind)).length, 0, "ein spaeterer Anlass darf wieder melden");
+});
+
+// Der Zehn-Tage-Waechter (lib/qualitaetsWaechterPflege.ts) laeuft im selben Planlauf nach der Pflege hier.
+const qualitaet = async (id) => {
+  const { pflegeQualitaetsWaechter } = await import("../lib/qualitaetsWaechterPflege.ts");
+  return pflegeQualitaetsWaechter(id, { profile: await getAthleteProfile(id), heute: HEUTE, belastungsWarnung: false, races: [], rennserien: [], plan: [] });
+};
+
+test("bis gestern ohne Aufzeichnung trainiert: beide Waechter schweigen, und was schon gemeldet war, faellt weg (28.12.2026)", async () => {
+  // Drei Tage nach der ersten Aufzeichnung seit Monaten bekam jemand «seit zwoelf Wochen» und «seit 28 Tagen
+  // keine Einheit an der Schwelle», einen Tag nach der Klarstellung, dass es keine Pause war.
+  const { QUALITAETS_MELDUNG } = await import("../lib/qualitaetsWaechter.ts");
+  const fundament = { art: "wiedereinstieg", beginn: vor(5), quelle: "daten", pauseWochen: 16, ende: { am: vor(1), grund: "athlet" }, ohnePauseBis: vor(1) };
+  const id = await konto({ setupVorTagen: 220, performanceSettings: { thresholdPaceMinPerKm: 4.5 }, fundament });
+  await laeufe(id, [...alleZwei(210, 120), ...alleZwei(5, 1)]);
+  assert.deepEqual([(await pflege(id)).text, await qualitaet(id)], [null, null]);
+  assert.deepEqual(await nachrichten(id), []);
+
+  // Stehen die Meldungen schon (vor der Klarstellung oder aus dem Fehler vom 28.12.), nimmt der naechste Lauf sie zurueck.
+  for (const m of [WAECHTER_MELDUNG, QUALITAETS_MELDUNG]) await vermerkeVersand(id, m.kind, [m.dedupKey]);
+  assert.equal(await waechterGemeldet(id), true);
+  assert.match((await pflege(id)).text ?? "", /Waechter zurueckgesetzt \(Luecke in der Aufzeichnung\)/);
+  assert.equal(await waechterGemeldet(id), false, "/plan zeigt die Warnung nicht weiter");
+  assert.match((await qualitaet(id)) ?? "", /zurueckgesetzt \(kein Anlass mehr\)/);
+  assert.equal((await meldungen(id, QUALITAETS_MELDUNG.kind)).length, 0);
+  assert.deepEqual(await nachrichten(id), []);
+});
+
+test("ein Anlass, ein Hinweis: nach dem Zwoelf-Wochen-Hinweis schweigt der Zehn-Tage-Waechter", async () => {
+  const ohneReiz = async () => {
+    const id = await konto({ setupVorTagen: 120, performanceSettings: { thresholdPaceMinPerKm: 4.5 } });
+    await laeufe(id, alleZwei(110, 2));
+    return id;
+  };
+  // Allein haette er denselben Anlass (nachts wartet die Meldung aufs Tagesfenster).
+  assert.match((await qualitaet(await ohneReiz())) ?? "", /^Qualitaets-Waechter.*seit 28 Tagen kein Reiz/);
+  const id = await ohneReiz();
+  assert.match((await pflege(id)).text ?? "", /Waechter gemeldet/);
+  assert.equal(await qualitaet(id), null);
+  assert.deepEqual(await nachrichten(id), [fundamentMeldung("fundament-waechter", { art: "wiedereinstieg" })]);
 });
 
 test("laeuft eine Phase, nennt der Waechter sie; eine begruendete Verlaengerung gibt ihn frei", async () => {

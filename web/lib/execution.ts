@@ -23,6 +23,7 @@ import type { GarminActivityDetail, PerformanceSettings } from "@/db/schema";
 import { frequenzName } from "./einheitDetail";
 import { kadenzGesamt, pulsStand, type PulsStand } from "./pulsPruefung";
 import { disziplinDerEinheit, schwellenleistungFuer } from "./sportreihe";
+import { STARTWERTE } from "./startwerte";
 import { classifySport, type SportBucket } from "./trainingLoad";
 import { tageNachBelastenderAbfahrt } from "./gelaendeRegeln";
 import { temperaturDerEinheit } from "./wetterPlausibel";
@@ -70,6 +71,8 @@ export type ExecutionEingabe = {
   /** Fuer «seit wann traegt er einen Gurt» (lib/pulsPruefung.ts). */
   date?: string;
   type: string;
+  /** Sagt mit, ob die Einheit locker war (istLockereEinheit): nur dann traegt sie eine Drift. */
+  title: string;
   durationMin: number;
   distanceKm: number;
   avgHr: number | null;
@@ -124,6 +127,13 @@ function endlich(v: number | null | undefined): number | null {
  * Ohne mindestens vier Runden wird gar nichts gemeldet: bei zwei Runden waere
  * "die Haelfte" eine einzige Messung, und ein einzelner Ausreisser (Ampel,
  * Anstieg) wuerde die Aussage bestimmen.
+ *
+ * ── HALB HEISST NACH ZEIT (28.12.2026) ─────────────────────────────────────
+ * Geteilt wurde nach der ANZAHL Runden. Bei einer Radgrundlage mit einer Runde
+ * von 58 Minuten und neun kurzen fuer Antritte und Ausrollen standen so 60 gegen
+ * 5 Minuten: 25 % "Drift", die in Wahrheit das Ausrollen war. Geteilt wird jetzt
+ * an der Rundengrenze, die der halben Zeit am naechsten liegt, und ohne zwei
+ * vergleichbare Teile gibt es keine Zahl.
  */
 export function berechneDecoupling(detail: GarminActivityDetail | null | undefined): number | null {
   const runden = detail?.runden;
@@ -134,7 +144,18 @@ export function berechneDecoupling(detail: GarminActivityDetail | null | undefin
   const brauchbar = runden.filter((r) => endlich(r.puls) != null && endlich(r.paceMinProKm) != null);
   if (brauchbar.length < 4) return null;
 
-  const mitte = Math.floor(brauchbar.length / 2);
+  const sekunden = brauchbar.map((r) => endlich(r.sekunden) ?? 1);
+  const gesamt = sekunden.reduce((s, x) => s + x, 0);
+  let mitte = 1;
+  let erster = sekunden[0];
+  for (let i = 2, bisher = sekunden[0]; i < sekunden.length; i++) {
+    bisher += sekunden[i - 1];
+    if (Math.abs(bisher - gesamt / 2) < Math.abs(erster - gesamt / 2)) {
+      mitte = i;
+      erster = bisher;
+    }
+  }
+  if (Math.min(erster, gesamt - erster) < gesamt * STARTWERTE.drift.haelfteMindestens) return null;
   const haelfte = (rs: typeof brauchbar): number | null => {
     // Nach Dauer gewichten, nicht je Runde gleich: eine 20-Minuten-Runde sagt
     // mehr ueber die Haelfte aus als eine von zwei Minuten.
@@ -227,7 +248,12 @@ export function berechneExecution(
   // der Anstieg in der zweiten Haelfte, "driftet" jede Einheit.
   const hoehe = a.hoehenmeter ?? a.garminDetail?.hoehenmeter ?? null;
   const gelaende = zuHuegeligFuerTempo(hoehe, a.distanceKm);
-  const drift = pulsZweifel ? null : berechneDecoupling(a.garminDetail);
+  // Nur aus langen lockeren Einheiten (R-19, 5.12: «nur bei langen Einheiten, sonst weglassen»). Bis
+  // zum 28.12.2026 galt das bloss fuer die Nachricht nach der Einheit: in der Karte und im Chat stand
+  // die Drift an jeder. Gemessen seit dem 1.10.: 23-mal «meist Hitze, Fluessigkeit oder Ermuedung»,
+  // kein einziges Mal an einer lockeren Einheit ab 90 Minuten, 19-mal an einer unter 75.
+  const traegtDrift = a.durationMin >= STARTWERTE.drift.abMin && istLockereEinheit(a);
+  const drift = pulsZweifel || !traegtDrift ? null : berechneDecoupling(a.garminDetail);
   const decouplingPct = gelaende ? null : drift;
 
   // Der Athlet liest sie in der Karte der Einheit (components/ActivitiesPanel.tsx): mit Umlauten, ohne Regelnummern.
@@ -263,7 +289,7 @@ export function berechneExecution(
       `Aerobe Drift ${decouplingPct.toFixed(1)} % (zweite Hälfte langsamer bei gleichem Puls)` +
         (wetter != null && wetter >= 24 ? ` — bei ${wetter} Grad die wahrscheinlichste Ursache.` : " — meist Hitze, Flüssigkeit oder Ermüdung."),
     );
-  } else if (decouplingPct != null && decouplingPct <= DECOUPLING_SCHWELLE_PCT && a.durationMin >= 75) {
+  } else if (decouplingPct != null) {
     // Eine lange Einheit OHNE Drift ist die eigentliche gute Nachricht — laut
     // 5.7 genau das Qualitaetsziel fuer Grundlageneinheiten vor einem
     // Langstreckenwettkampf.
@@ -421,11 +447,11 @@ export type EfAktivitaet = {
 };
 
 /**
- * "Locker" fuer den EF-Trend: kein hoher Trainingseffekt und kein
+ * "Locker" fuer den EF-Trend und die Drift: kein hoher Trainingseffekt und kein
  * Intervall-Titel. Ohne Garmins Trainingseffekt entscheidet der Titel allein.
  */
 export function istLockereEinheit(a: Pick<EfAktivitaet, "title" | "garminDetail">): boolean {
-  return (a.garminDetail?.trainingseffektAnaerob ?? 0) < 1.5 && !/interval|tempo|schwelle|hit|wettkampf|rennen/i.test(a.title);
+  return (a.garminDetail?.trainingseffektAnaerob ?? 0) < 1.5 && !/interval|tempo|schwelle|hit|vo2|wettkampf|rennen/i.test(a.title);
 }
 
 /** Ein Eintrag der Reihe — efTrend liest davon nur die ersten fuenf Felder. */
@@ -498,6 +524,7 @@ export function efReihe(
       {
         date: a.date,
         type: a.type,
+        title: a.title,
         durationMin: a.durationMin,
         distanceKm: a.distanceKm,
         avgHr: a.avgHr,
@@ -746,7 +773,8 @@ export function autonomBefundNachEinheit(p: {
   if (huegelig(p.einheit)) return null;
   const efVon = (a: AutonomEinheit) =>
     berechneExecution(
-      { date: a.date, type: a.type, durationMin: a.durationMin, distanceKm: a.distanceKm, avgHr: a.avgHr, avgWatts: null, normalizedWatts: null, garminDetail: a.garminDetail ?? null },
+      // Hier zaehlt nur die Effizienz, die Drift liest niemand: der Titel bleibt leer.
+      { date: a.date, type: a.type, title: "", durationMin: a.durationMin, distanceKm: a.distanceKm, avgHr: a.avgHr, avgWatts: null, normalizedWatts: null, garminDetail: a.garminDetail ?? null },
       p.settings,
     );
   const heute = efVon(p.einheit);

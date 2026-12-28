@@ -109,14 +109,15 @@ test("R-80: unbekannte Hoehe zaehlt als flach, Garmins Detail als Rueckfall", ()
 });
 
 test("R-80: die Drift wird am Berg nicht bewertet, und der Coach liest warum", () => {
-  // Vier Runden, die zweite Haelfte deutlich langsamer bei gleichem Puls.
+  // Vier Runden, die zweite Haelfte deutlich langsamer bei gleichem Puls. Eine lange lockere Einheit:
+  // kuerzer gibt es keine Drift (tests/drift.test.mjs).
   const runden = [
-    { sekunden: 900, paceMinProKm: 6.0, puls: 150 },
-    { sekunden: 900, paceMinProKm: 6.0, puls: 150 },
-    { sekunden: 900, paceMinProKm: 7.2, puls: 150 },
-    { sekunden: 900, paceMinProKm: 7.2, puls: 150 },
+    { sekunden: 1500, paceMinProKm: 10.0, puls: 150 },
+    { sekunden: 1500, paceMinProKm: 10.0, puls: 150 },
+    { sekunden: 1500, paceMinProKm: 12.2, puls: 150 },
+    { sekunden: 1500, paceMinProKm: 12.2, puls: 150 },
   ];
-  const basis = { type: "running", durationMin: 60, distanceKm: 9, avgHr: 150, avgWatts: null, normalizedWatts: null, garminDetail: { ...GURT, runden } };
+  const basis = { type: "running", title: "Longrun locker", durationMin: 100, distanceKm: 9, avgHr: 150, avgWatts: null, normalizedWatts: null, garminDetail: { ...GURT, runden } };
   const flachDrift = berechneExecution({ ...basis, hoehenmeter: 40 }, null);
   assert.ok(flachDrift.decouplingPct > 5, "flach: die Drift wird gemeldet");
   assert.ok(flachDrift.hinweise.some((h) => h.startsWith("Aerobe Drift ")));

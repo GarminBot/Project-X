@@ -40,6 +40,9 @@ const GURT = ["Pulssensor"];
 const runden = (aendern = {}) =>
   Array.from({ length: 10 }, (_, i) => ({ sekunden: 360, paceMinProKm: 6, puls: 140 + (i % 3), frequenz: 168, ...(aendern[i] ?? {}) }));
 const lauf = (garminDetail, mehr = {}) => ({ date: HEUTE, type: "running", title: "Lockerer Lauf", durationMin: 60, distanceKm: 10, avgHr: 141, garminDetail, ...mehr });
+/** Derselbe Lauf ueber 100 Minuten: eine Drift gibt es erst an langen lockeren Einheiten (tests/drift.test.mjs). */
+const lang = (rs) => rs.map((r) => ({ ...r, sekunden: 600 }));
+const LANG = { durationMin: 100, distanceKm: 16.7 };
 const grund = (e, ps = null) => pulsStand(e, ps).grund;
 
 // ── DIE PRUEFUNG ────────────────────────────────────────────────────────────
@@ -121,11 +124,11 @@ const kennzahlen = (e, ps = null) => berechneExecution({ avgWatts: null, normali
 
 test("Ungeprueft gibt es weder Effizienz noch Drift, mit dem Grund daneben", () => {
   const driftet = runden().map((r, i) => (i >= 5 ? { ...r, paceMinProKm: 6.6 } : r));
-  const ohne = kennzahlen(lauf({ runden: driftet.map((r) => ({ ...r, puls: 168 })) }, { avgHr: 168 }));
+  const ohne = kennzahlen(lauf({ runden: lang(driftet).map((r) => ({ ...r, puls: 168 })) }, { ...LANG, avgHr: 168 }));
   assert.deepEqual([ohne.efficiencyFactor, ohne.decouplingPct, ohne.efBasis], [null, null, "tempo"]);
   assert.match(ohne.pulsZweifel.grund, /Schrittfrequenz/);
   assert.ok(!ohne.hinweise.some((h) => /Drift/.test(h)), ohne.hinweise.join(" | "));
-  const mit = kennzahlen(lauf({ runden: driftet, sensoren: GURT }));
+  const mit = kennzahlen(lauf({ runden: lang(driftet), sensoren: GURT }, LANG));
   assert.ok(mit.efficiencyFactor > 0 && mit.decouplingPct > 5);
   assert.equal(mit.pulsZweifel, null);
   // Ganz ohne Puls ist nichts zu pruefen: dann fehlt er einfach.
@@ -135,9 +138,9 @@ test("Ungeprueft gibt es weder Effizienz noch Drift, mit dem Grund daneben", () 
 test("Die Hinweise liest der Athlet: mit Umlauten und ohne Regelnummer", () => {
   const alle = [
     kennzahlen(lauf({ trittfrequenz: 158, trainingseffektAnaerob: 0.3 })),
-    kennzahlen(lauf({ runden: runden().map((r, i) => (i >= 5 ? { ...r, paceMinProKm: 6.8 } : r)), sensoren: GURT })),
-    kennzahlen(lauf({ runden: runden(), sensoren: GURT }, { durationMin: 80 })),
-    kennzahlen(lauf({ runden: runden(), sensoren: GURT }, { hoehenmeter: 400 })),
+    kennzahlen(lauf({ runden: lang(runden()).map((r, i) => (i >= 5 ? { ...r, paceMinProKm: 6.8 } : r)), sensoren: GURT }, LANG)),
+    kennzahlen(lauf({ runden: lang(runden()), sensoren: GURT }, LANG)),
+    kennzahlen(lauf({ runden: lang(runden()), sensoren: GURT }, { ...LANG, hoehenmeter: 600 })),
     kennzahlen(lauf(null, { type: "cycling", avgWatts: 180, normalizedWatts: 230, hoehenmeter: 500 }), { ftpWatts: 240 }),
     kennzahlen(lauf(null, { type: "cycling", avgWatts: 180, normalizedWatts: 212 }), { ftpWatts: 240 }),
   ].flatMap((k) => k.hinweise);

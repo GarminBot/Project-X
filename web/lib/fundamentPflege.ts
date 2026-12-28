@@ -176,6 +176,7 @@ export async function pflegeFundament(
             fensterTage: WAECHTER_WOCHEN * 7,
             hauptSport: profile.sport,
             ersteEinheit: reizDaten.ersteEinheit,
+            ohnePauseBis: profile.fundament?.ohnePauseBis ?? null,
           })
         : null,
       krank: krankheit != null && krankheit.zustand !== "frei",
@@ -189,14 +190,15 @@ export async function pflegeFundament(
         text: fundamentMeldung("fundament-waechter", { art: lage.eintrag?.art ?? "wiedereinstieg", phaseLaeuft: lage.laeuft && lage.eintrag != null }),
       });
       if (r.status !== "schon-gesendet") protokoll.push(`Waechter gemeldet (${r.status})`);
-    } else if ((waechter.letzterReiz || lage.verlaengertBis != null) && (await wurdeGesendet(userId, WAECHTER_MELDUNG.kind, WAECHTER_MELDUNG.dedupKey))) {
-      // Ein Reiz ist wieder da, oder Coach und Athlet haben die Phase begruendet
-      // verlaengert (eine bewusste Abmachung): dieser Anlass ist vorbei, /plan zeigt ihn
+    } else if ((waechter.letzterReiz || lage.verlaengertBis != null || waechter.ausLuecke) && (await wurdeGesendet(userId, WAECHTER_MELDUNG.kind, WAECHTER_MELDUNG.dedupKey))) {
+      // Ein Reiz ist wieder da, Coach und Athlet haben die Phase begruendet verlaengert
+      // (eine bewusste Abmachung), oder die Zeit ohne Reiz war nur eine Luecke in der
+      // Aufzeichnung: dieser Anlass ist vorbei, /plan zeigt ihn
       // nicht weiter, und ein spaeterer darf neu melden. Bei Krankheit, Pause oder
       // Belastung bleibt er stehen: der Satz stimmt weiter, und eine Freigabe schickte
       // ihn nach ein paar Tagen ein zweites Mal.
       await releaseNotification(userId, WAECHTER_MELDUNG.kind, WAECHTER_MELDUNG.dedupKey);
-      protokoll.push(`Waechter zurueckgesetzt (${waechter.letzterReiz ? "wieder ein Reiz" : "begruendet verlaengert"})`);
+      protokoll.push(`Waechter zurueckgesetzt (${waechter.letzterReiz ? "wieder ein Reiz" : waechter.ausLuecke ? "Luecke in der Aufzeichnung" : "begruendet verlaengert"})`);
     }
 
     ergebnis.text = protokoll.length > 0 ? protokoll.join("; ") : null;

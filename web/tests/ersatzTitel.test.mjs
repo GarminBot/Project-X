@@ -118,3 +118,95 @@ test("die Sperre liest ihre eigenen Zeilen mit derselben Funktion — keine zwei
     assert.ok(Object.values(ERSATZ_PRAEFIXE).some((p) => anfang.startsWith(p)), `«${anfang}» fehlt in ERSATZ_PRAEFIXE`);
   }
 });
+
+// ── «Harte Intervalle – MX-Ersatz» (28.12.2026) ──────────────────────────────
+// Ein abgesagter Fahrtag wird zur Einheit auf Rad oder Ergometer. Der Titel nennt den Fahrtag, der NICHT
+// stattfindet: gelesen wurde er als Fahrtag, ohne Zielwerte, und nach dem Training wie Motos ausgewertet.
+const { istMxErsatzTitel, ohneMxErsatz } = await import("../lib/ersatzTitel.ts");
+const { istMxAufzeichnung } = await import("../lib/mx.ts");
+const { sportDerEinheit, sportFamilie } = await import("../lib/sportFamilie.ts");
+const { comparePlanToActual } = await import("../lib/plan.ts");
+const { zielbaenderAus, zielwertBefunde } = await import("../lib/zielBaender.ts");
+const { messeEinheit } = await import("../lib/reiz.ts");
+const { disziplinDerEinheit } = await import("../lib/sportreihe.ts");
+
+const MX_ERSATZ = [
+  "Harte Intervalle – MX-Ersatz",
+  "MX-Ersatz: Intervalle auf dem Ergometer",
+  "Intervalle (MX Ersatz)",
+  "Fahrtag-Ersatz: Ergometer",
+  "MX-Fahrtag-Ersatz: Ergometer",
+  "Motocross-Ersatztraining",
+  "Harte Intervalle statt MX",
+  "Ersatz für den Fahrtag: Intervalle",
+  "Ersatztraining für die Motos",
+];
+const MX_FAHRT = [
+  "MX-Fahrtag – Technik und Race Motos",
+  "MX-Fahrtag Ersatztermin",
+  "MX-Fahrtag (Ersatz bei Regen: Rad)",
+  "MX-Fahrtag – Ersatz bei Regen: Rad",
+  "Fahrtechnik statt Motos",
+  "Motos 3x20 Min",
+];
+
+test("Der Ersatz fuer einen Fahrtag ist kein Fahrtag, bleibt aber hart; ein Ersatztermin ist einer", () => {
+  for (const t of MX_ERSATZ) {
+    assert.equal(istMxErsatzTitel(t), true, t);
+    assert.equal(istFahrtagTitel(t), false, `Fahrtag: ${t}`);
+    assert.equal(istMxEinheit(t, "3 Serien, danach Haltearbeit wie im Motocross"), false, `MX-Einheit: ${t}`);
+    assert.equal(sportFamilie(t), null, `der Titel allein nennt keine Sportart: ${t}`);
+    assert.equal(sportDerEinheit(t, "cycling"), "rad", `mit der Uhr-Sportart: ${t}`);
+    // Anders als «Locker statt …»: der Typ der Zeile gilt.
+    assert.equal(istErsatzTitel(t), false, t);
+    const z = { title: t, detail: "3 Serien 6x1 Min hart", sessionTyp: "hit", arbeitMin: 18, durationMin: 75 };
+    assert.equal(planDosis(z)?.dosis, "erreicht", `bleibt ein Reiz: ${t}`);
+    assert.equal([...harteTage([{ ...z, date: "2026-11-18" }], { heute: HEUTE }).values()].some((d) => d.reize.length > 0), true, `bleibt ein harter Tag: ${t}`);
+  }
+  for (const t of MX_FAHRT) {
+    assert.equal(istMxErsatzTitel(t), false, t);
+    assert.equal(istFahrtagTitel(t), true, `Fahrtag: ${t}`);
+    assert.equal(istMxEinheit(t), true, `MX-Einheit: ${t}`);
+  }
+  assert.equal(istMxErsatzTitel(null), false);
+  assert.equal(ohneMxErsatz("Rad-Intervalle statt MX").trim(), "Rad-Intervalle");
+});
+
+test("Eine Aufzeichnung mit dem Titel des Ersatzes ist keine Moto, auch wenn die Uhr keine Sportart nennt", () => {
+  for (const typ of ["other", "Sonstiges", "indoor_rowing", "indoor_cycling", "running"]) {
+    for (const t of MX_ERSATZ) assert.equal(istMxAufzeichnung(typ, t), false, `${typ}: ${t}`);
+  }
+  assert.equal(istMxAufzeichnung("other", "Ortsname Mo"), true);
+  assert.equal(istMxAufzeichnung("motocross_v2", "Harte Intervalle – MX-Ersatz"), true, "die Uhr sagt Motocross: er ist doch gefahren");
+});
+
+test("Reiz und Wochenbalken: der Ersatz wird gemessen wie die Sportart, die er ist", () => {
+  const e = { type: "other", durationMin: 60, avgHr: null, date: HEUTE };
+  for (const t of MX_ERSATZ) {
+    assert.notEqual(messeEinheit({ ...e, title: t }, {}, "mx").quelle, "sportart", `kein Reiz ohne Messung: ${t}`);
+    assert.equal(disziplinDerEinheit({ type: "other", title: t }), null, `nicht im Balken Motocross: ${t}`);
+    assert.equal(disziplinDerEinheit({ type: "indoor_cycling", title: t }), "rad", t);
+  }
+  assert.equal(messeEinheit({ ...e, title: "Ortsname Mo" }, {}, "mx").quelle, "sportart");
+  assert.equal(disziplinDerEinheit({ type: "other", title: "Ortsname Mo" }), "mx");
+});
+
+test("Soll und Ist: der Ersatz auf dem Rad oder dem Ergometer gilt als gemacht, nicht als ausgefallener Fahrtag", () => {
+  const plan = (title, watchSport = null) => ({ date: "2026-11-18", day: "Mi", title, slot: "ganztags", sessionTyp: "hit", outcome: null, watchSport });
+  const akt = (title, type) => ({ date: "2026-11-18", title, type, distanceKm: 20, durationMin: 72 });
+  for (const t of MX_ERSATZ) {
+    for (const [titel, typ] of [["Rad Indoor", "indoor_cycling"], ["Rowing", "indoor_rowing"], ["Lauf", "running"]]) {
+      assert.equal(comparePlanToActual([plan(t)], [akt(titel, typ)])[0].outcome, "gemacht", `${t} / ${typ}`);
+    }
+    assert.equal(comparePlanToActual([plan(t, "cycling")], [akt("Kraft", "strength_training")])[0].outcome, "ausgefallen", `Kraft ist nicht die Radeinheit: ${t}`);
+  }
+  assert.equal(comparePlanToActual([plan("MX-Fahrtag")], [akt("Rad Indoor", "indoor_cycling")])[0].outcome, "ausgefallen", "ein Fahrtag bleibt ein Fahrtag");
+});
+
+test("Die Zielwerte des Ersatzes werden geprueft wie bei jeder harten Radeinheit", () => {
+  const rad = zielbaenderAus({ ftpWatts: 250 });
+  const z = (title) => ({ date: "2026-11-18", title, detail: "3x10 Min an der Schwelle bei 330–340 W", sessionTyp: "schwelle", watchSport: "cycling" });
+  const befunde = (title) => zielwertBefunde([z(title)], rad, { ab: HEUTE, hauptFamilie: "mx" });
+  assert.equal(befunde("Harte Intervalle – MX-Ersatz").length, 1);
+  assert.deepEqual(befunde("MX-Fahrtag"), [], "auf der Strecke gibt es keinen Wattwert");
+});

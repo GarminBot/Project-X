@@ -48,7 +48,7 @@ import {
   computeRampRate,
   type SportBucket,
 } from "../trainingLoad";
-import { acwrTragfaehigAus } from "../injuryKriterien";
+import { acwrTragfaehigAus, rampeTraegt } from "../injuryKriterien";
 import { urteileUeberlastung, type OverloadVerdict } from "../overload";
 import { geplanteTage } from "../grosserTag";
 import { erholungHeute, type Readiness } from "../readiness";
@@ -153,6 +153,8 @@ export type AthleteState = {
    */
   acwrTragfaehig: boolean;
   rampRate: number | null;
+  /** Traegt die Rampe (lib/injuryKriterien.ts rampeTraegt)? In den ersten sechs Wochen Daten nicht. */
+  rampTraegt: boolean;
   injuryRisk: ReturnType<typeof computeInjuryRisk>;
   readiness: Readiness;
   overload: OverloadVerdict;
@@ -256,6 +258,7 @@ export async function loadAthleteState(
   // Bei tiefer Grundlast ein Rechenartefakt (lib/injuryKriterien.ts) — wie im Kontext.
   const acwrOk = acwrTragfaehigAus(dailyLoad, latest?.ctl, today);
   const rampRate = computeRampRate(series);
+  const rampOk = rampeTraegt(dailyLoad, today, profile.fundament?.ohnePauseBis ?? null);
 
   // ── Energieverfuegbarkeit (6.1/6.2): DIESELBE Zusammenstellung wie im ──
   // Athletenkontext (lib/redsLage.ts). Der proaktive Lauf liest daraus das
@@ -351,7 +354,8 @@ export async function loadAthleteState(
     acwr,
     acwrTragfaehig: acwrOk,
     rampRate,
-    injuryRisk: computeInjuryRisk(acwr, rampRate, acwrOk),
+    rampTraegt: rampOk,
+    injuryRisk: computeInjuryRisk(acwr, rampOk ? rampRate : 0, acwrOk),
     readiness,
     overload,
     reds: redsLage.reds,

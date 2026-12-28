@@ -688,6 +688,11 @@ export type Waechter = {
   letzterReiz: string | null;
   /** Warum er schweigt, obwohl kein Reiz da ist (Krankheit, Pause, Belastung, Verlaengerung). */
   schweigtWeil: string | null;
+  /**
+   * Die Zeit ohne Reiz ist eine Luecke in den Daten: er hat trainiert, ohne alles aufzuzeichnen. Eine Meldung,
+   * die schon steht, stimmt dann nicht und wird zurueckgenommen (lib/fundamentPflege.ts).
+   */
+  ausLuecke?: boolean;
   text: string;
 };
 
@@ -721,7 +726,15 @@ export function waechterAus(a: {
       aktiv: false,
       letzterReiz: null,
       schweigtWeil: null,
-      text: `Nicht messbar: ${v.einheiten} Einheiten in ${WAECHTER_WOCHEN} Wochen, davon ${v.messbar} mit einer Steuergroesse (Pace, Leistung, Puls gegen die Schwelle)${v.datenSeit ? `, Aufzeichnung seit ${mitJahr(v.datenSeit)}` : ""}. "Kein Reiz" ist damit keine Aussage ueber das Training.`,
+      ausLuecke: v.lueckeBis != null,
+      text:
+        `Nicht messbar: ${v.einheiten} Einheiten in ${WAECHTER_WOCHEN} Wochen, davon ${v.messbar} mit einer Steuergroesse (Pace, Leistung, Puls gegen die Schwelle)` +
+        (v.lueckeBis
+          ? `. Bis ${mitJahr(v.lueckeBis)} hat er nach eigenen Worten trainiert, ohne alles aufzuzeichnen`
+          : v.datenSeit
+            ? `, Aufzeichnung seit ${mitJahr(v.datenSeit)}`
+            : "") +
+        `. "Kein Reiz" ist damit keine Aussage ueber das Training.`,
     };
   }
   const grund = a.krank ? "Krankheitszeichen" : a.pause ? "Trainingspause" : a.belastungsWarnung ? "Belastungswarnung" : a.verlaengert ? "begruendete Verlaengerung der Fundamentphase" : null;

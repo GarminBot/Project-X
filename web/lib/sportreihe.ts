@@ -20,7 +20,7 @@
 
 import type { PerformanceSettings } from "@/db/schema";
 import { classifySport, type SportBucket } from "./trainingLoad";
-import { istMxEinheit } from "./mx";
+import { istMxAufzeichnung } from "./mx";
 import { istPistentag } from "./pistentag";
 import { sportFamilie, type SportFamilie } from "./sportFamilie";
 
@@ -141,12 +141,12 @@ export const STUNDEN_FENSTER_TAGE = 28;
  */
 export function disziplinDerEinheit(a: { type: string; title?: string | null }): Disziplin | null {
   // Motos zuerst, ueber DIESELBE Erkennung wie Trainingslast und Planung
-  // (lib/mx.ts istMxEinheit): Garmin liefert sie als type "other" mit dem
+  // (lib/mx.ts istMxAufzeichnung): Garmin liefert sie als type "other" mit dem
   // Titel "<Ort> Mo" — sportFamilie kennt "mo" nicht, und ohne diese Zeile
   // stand der eigene Teil "Motocross" beim MX-Fahrer leer (Pruefung
   // 25.10.2026). Ein Typ "motorcycling" laege sonst ueber "cycl" beim Rad.
   const b = classifySport(a.type);
-  if ((b === "other" && istMxEinheit(a.type, a.title)) || /motocross|motorcycl|(^|[^a-z])mx([^a-z]|$)/i.test(a.type)) return "mx";
+  if ((b === "other" && istMxAufzeichnung(a.type, a.title)) || /motocross|motorcycl|(^|[^a-z])mx([^a-z]|$)/i.test(a.type)) return "mx";
   if (b === "run") return "lauf";
   if (b === "ride") return "rad";
   if (b === "swim") return "schwimmen";

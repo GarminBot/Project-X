@@ -11,6 +11,7 @@ import { mergeDuplicateActivities } from "./analyticsShaping";
 import { darfProaktiv } from "./budget";
 import { datumLang } from "./freischaltung";
 import { fundamentSteuerungAus } from "./fundament";
+import { waechterGemeldet } from "./fundamentWaechterStand";
 import { normalisiereBeschwerden, sperrtEinheiten } from "./beschwerden";
 import type { Level, Race } from "./framework";
 import { ladeKrankheitsLage } from "./krankheitLaden";
@@ -73,6 +74,7 @@ export async function pflegeQualitaetsWaechter(
             fensterTage: QUALITAETS_WAECHTER_FENSTER,
             hauptSport: profile.sport,
             ersteEinheit: reizDaten.ersteEinheit,
+            ohnePauseBis: profile.fundament?.ohnePauseBis ?? null,
           })
         : null,
       heute,
@@ -96,16 +98,20 @@ export async function pflegeQualitaetsWaechter(
     });
 
     if (!w.aktiv) {
-      // Wieder ein Reiz: der Anlass ist vorbei, ein spaeterer darf neu melden. Bei Krankheit,
+      // Wieder ein Reiz (oder die Tage davor waren eine Luecke in der Aufzeichnung): der Anlass ist vorbei,
+      // ein spaeterer darf neu melden. Bei Krankheit,
       // Pause oder Belastung bleibt die Meldung stehen — sonst kaeme sie nach ein paar Tagen doppelt.
       const wiederReiz = w.schweigtWeil == null && w.tageOhne != null && w.tageOhne <= QUALITAETS_WAECHTER_TAGE;
       if (wiederReiz && (await wurdeGesendet(userId, QUALITAETS_MELDUNG.kind, QUALITAETS_MELDUNG.dedupKey))) {
         await releaseNotification(userId, QUALITAETS_MELDUNG.kind, QUALITAETS_MELDUNG.dedupKey);
-        return "Qualitaets-Waechter zurueckgesetzt (wieder ein Reiz)";
+        return `Qualitaets-Waechter zurueckgesetzt (${w.letzterReiz ? "wieder ein Reiz" : "kein Anlass mehr"})`;
       }
       return null;
     }
     if (await wurdeGesendet(userId, QUALITAETS_MELDUNG.kind, QUALITAETS_MELDUNG.dedupKey)) return null;
+    // «Seit ueber zwoelf Wochen kein Reiz» (R-86) sagt dasselbe schon. Der Planlauf prueft beide nacheinander,
+    // und am 28.12.2026 gingen sie in derselben Sekunde an dieselbe Person.
+    if (await waechterGemeldet(userId)) return null;
     // Ein fester Text von sich aus: nur tagsueber. Der Planlauf kommt um 04:30, 12:30 und
     // 20:30 (Winterzeit) — die Meldung kommt damit am Mittag, wie die Abklaerung bei Beschwerden.
     const minute = zonenTeile(Date.now(), "Europe/Zurich").minuten;

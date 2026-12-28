@@ -51,7 +51,7 @@ import {
   LAST_ZEILEN,
   lastZeilenWarnung,
 } from "@/lib/trainingLoad";
-import { acwrTragfaehigAus } from "@/lib/injuryKriterien";
+import { acwrTragfaehigAus, rampeTraegt } from "@/lib/injuryKriterien";
 import { computeTrainingReadiness, type ReadinessDay } from "@/lib/analyticsReadiness";
 import { computeMonthlyVolume, computeWeeklyVolume, groupLikelyDuplicateActivities, mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { efReihe, efTrend, vo2VsEfDivergenz } from "@/lib/execution";
@@ -205,7 +205,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   // Bei tiefer Grundlast oder weniger als sechs Wochen Daten ist die Load Ratio ein
   // Rechenartefakt (lib/injuryKriterien.ts) — dieselbe Bedingung wie im Coach.
   const acwrOk = acwrTragfaehigAus(dailyLoadByDate, heuteLast?.ctl, todayIso);
-  const injuryRisk = computeInjuryRisk(acwr, rampRate, acwrOk);
+  const rampOk = rampeTraegt(dailyLoadByDate, todayIso, profile.fundament?.ohnePauseBis ?? null);
+  const injuryRisk = computeInjuryRisk(acwr, rampOk ? rampRate : 0, acwrOk);
   const { monotony, strain } = computeMonotonyStrain(dailyLoadByDate, todayIso);
 
   const readinessDays: ReadinessDay[] = healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, sleepHours: h.sleepHours }));
@@ -753,7 +754,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
   const heuteAbschnitt = (
     <Abschnitt id="heute-titel" titel="Heute" info={ERKLAERUNG.analyseHeute()} nennung={ausGarminDaten(quellenJe.heute)}>
-      <Heute readiness={readiness} garminReadiness={garminReadiness} acwr={acwr} acwrTragfaehig={acwrOk} injuryRisk={injuryRisk} rampRate={rampRate} monotony={monotony} strain={strain} sportSplit={sportSplit} mitPiste={letzte7.length < alle7.length} schwellen={schwellen} radZuerst={radZuerst} />
+      <Heute readiness={readiness} garminReadiness={garminReadiness} acwr={acwr} acwrTragfaehig={acwrOk} injuryRisk={injuryRisk} rampRate={rampRate} rampTraegt={rampOk} monotony={monotony} strain={strain} sportSplit={sportSplit} mitPiste={letzte7.length < alle7.length} schwellen={schwellen} radZuerst={radZuerst} />
     </Abschnitt>
   );
 

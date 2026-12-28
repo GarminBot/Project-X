@@ -156,14 +156,20 @@ export function qualitaetsWaechterAus(a: {
   const v = a.verlauf;
   if (!v) return { aktiv: false, letzterReiz: null, tageOhne: null, schweigtWeil: null, text: "In dieser Nachricht nicht gerechnet." };
   const letzter = [v.letzterReiz, a.letzterTest ?? null].filter((d): d is string => !!d).sort().at(-1) ?? null;
-  const ab = letzter ? shiftIsoDate(letzter, 1) : shiftIsoDate(a.heute, -(QUALITAETS_WAECHTER_FENSTER - 1));
+  // Bis `lueckeBis` hat er trainiert, ohne alles aufzuzeichnen: dort fehlen Daten, kein Reiz. Gezaehlt wird erst danach.
+  const luecke = v.lueckeBis && (!letzter || v.lueckeBis > letzter) ? v.lueckeBis : null;
+  const zuletzt = luecke ?? letzter;
+  const ab = zuletzt ? shiftIsoDate(zuletzt, 1) : shiftIsoDate(a.heute, -(QUALITAETS_WAECHTER_FENSTER - 1));
   let tage = 0;
   for (let d = ab; d <= a.heute; d = shiftIsoDate(d, 1)) if (!a.ausnahmen.some((x) => x.von <= d && x.bis >= d)) tage++;
   const ruhig = (schweigtWeil: string | null, text: string): QualitaetsWaechter => ({ aktiv: false, letzterReiz: letzter, tageOhne: tage, schweigtWeil, text });
+  const ausLuecke = luecke ? `Bis ${kurz(luecke)} hat er nach eigenen Worten trainiert, ohne alles aufzuzeichnen; gezaehlt wird erst ab dann. ` : "";
   if (tage <= QUALITAETS_WAECHTER_TAGE) {
-    return ruhig(null, letzter ? `Letzter Qualitaetsreiz: ${kurz(letzter)}. Unauffaellig.` : "Unauffaellig.");
+    return ruhig(null, ausLuecke + (letzter ? `Letzter Qualitaetsreiz: ${kurz(letzter)}. Unauffaellig.` : "Unauffaellig."));
   }
-  if (!v.aussagekraeftig) return ruhig(null, `Nicht messbar: zu wenige Einheiten mit Steuergroesse (${v.messbar} von ${v.einheiten}). "Kein Reiz" ist damit keine Aussage.`);
+  if (!v.aussagekraeftig) {
+    return ruhig(null, luecke ? `${ausLuecke}Nicht messbar: die Aufzeichnung deckt noch keine ${QUALITAETS_WAECHTER_FENSTER} Tage. "Kein Reiz" ist damit keine Aussage.` : `Nicht messbar: zu wenige Einheiten mit Steuergroesse (${v.messbar} von ${v.einheiten}). "Kein Reiz" ist damit keine Aussage.`);
+  }
   // Sein Zustand oder eine Abmachung erklaert die Zeit ohne Reiz — dann keine Meldung.
   const grund = a.fundament
     ? "Fundamentphase (dort gelten ihre Regeln)"

@@ -10,7 +10,7 @@ import { vorliebenZeile } from "./textVorlieben";
 import { bilanzHinweis, wirksameTagesMahlzeiten } from "./mahlzeitenBilanz";
 import { formatPace, groupLikelyDuplicateActivities, mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
 import { buildFrameworkContext, computeTaper, istSport, istTaper, levelLabel, sportLabel, taperAnkerRennen, type Level, type Race, type Sport, type TaperPhase } from "./framework";
-import { HOEHE_LAGER_AB_TAGE, istMxEinheit, istVorbereitungstyp } from "./mx";
+import { HOEHE_LAGER_AB_TAGE, istMxAufzeichnung, istMxEinheit, istVorbereitungstyp } from "./mx";
 import { disziplinenVon, istMehrsport, mehrsportRegeln, pruefeMehrsportWoche } from "./mehrsport";
 import { baueWettkampfplan, renderWettkampfplan, zielzeitAusNotiz } from "./racePlan";
 import { renderRennDiagnostik } from "./rennDiagnostik";
@@ -114,7 +114,7 @@ import { reizVerlauf } from "./reiz";
 import { fundamentKraftAnatomisch, fundamentLage, testTaktFuer, WAECHTER_WOCHEN, waechterAus, type EinhaltungsTag } from "./fundament";
 import type { ReizDaten } from "./reizDatenLaden";
 import { pruefePlan, wochenBilanzenFuer } from "./planSanity";
-import { baueWochenKontext, beschwerdeAusnahme } from "./planPruefKontext";
+import { baueWochenKontext, beschwerdeAusnahme, mxFensterFuer } from "./planPruefKontext";
 import { abgelegteFamilien, sportBezuege, sportwechselBlock, sportwechselLaeuft, type NeuesKontingent } from "./sportwechsel";
 import { KRAFT_FAHRTAG_REGEL, rennserieBlock, rennserieLage, wirksameRennserien, type RennserieMarker } from "./rennserie";
 import { bilanzBlock } from "./wochenvertrag";
@@ -122,7 +122,7 @@ import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { berechneTrainingsRealitaet, renderTrainingsRealitaet } from "./trainingsRealitaet";
 import { pruefeChecklist, renderChecklist } from "./planChecklist";
 import { activityLoad, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate, lastZeilenWarnung } from "./trainingLoad";
-import { ACWR_NICHT_TRAGFAEHIG, acwrTragfaehigAus } from "./injuryKriterien";
+import { ACWR_NICHT_TRAGFAEHIG, acwrTragfaehigAus, RAMPE_NICHT_TRAGFAEHIG, rampeTraegt } from "./injuryKriterien";
 import { DISZIPLIN_NAME, disziplinNamen, disziplinReihenfolge, hauptSportBucket, laufRadFolge, umfangJeSportart, type Disziplin } from "./sportreihe";
 import {
   computeTrainability,
@@ -882,6 +882,7 @@ export function zonenZeile(activities: Activity[], settings?: PerformanceSetting
         {
           date: neueste.date,
           type: neueste.type,
+          title: neueste.title,
           durationMin: neueste.durationMin,
           distanceKm: neueste.distanceKm,
           avgHr: neueste.avgHr,
@@ -2805,7 +2806,8 @@ export function buildAthleteContext(params: {
   // Rechenartefakt (lib/injuryKriterien.ts): kein Kriterium, keine Massnahme, und im
   // Kontext steht dazu, dass sie nichts aussagt.
   const acwrOk = acwrTragfaehigAus(dailyLoadByDate, latestLoad?.ctl, today);
-  const injuryRisk = computeInjuryRisk(acwr, rampRate, acwrOk);
+  const rampOk = rampeTraegt(dailyLoadByDate, today, profile.fundament?.ohnePauseBis ?? null);
+  const injuryRisk = computeInjuryRisk(acwr, rampOk ? rampRate : 0, acwrOk);
   // Abschnitt 5.1: Richtung der Form ueber 3-5 Tage. computeLoadSeries liefert
   // chronologisch aufsteigend, tsbTrend erwartet den neuesten Wert vorn.
   const trend = tsbTrend([...loadSeries].reverse().map((d) => d.tsb));
@@ -2940,6 +2942,7 @@ export function buildAthleteContext(params: {
           fensterTage: WAECHTER_WOCHEN * 7,
           hauptSport: profile.sport,
           ersteEinheit: params.reizDaten.ersteEinheit,
+          ohnePauseBis: profile.fundament?.ohnePauseBis ?? null,
         })
       : null,
     krank: krankheit.zustand !== "frei",
@@ -2960,6 +2963,7 @@ export function buildAthleteContext(params: {
           fensterTage: QUALITAETS_WAECHTER_FENSTER,
           hauptSport: profile.sport,
           ersteEinheit: params.reizDaten.ersteEinheit,
+          ohnePauseBis: profile.fundament?.ohnePauseBis ?? null,
         })
       : null,
     heute: today,
@@ -3599,7 +3603,7 @@ export function buildAthleteContext(params: {
     if (serieAktiv || !zyklusLage(profile.memberSince, today, zyklusLevel).testwoche) return "";
 
     const mxEinheiten = einheiten
-      .filter((a) => istMxEinheit(a.type, a.title))
+      .filter((a) => istMxAufzeichnung(a.type, a.title))
       .slice(0, 12)
       .reverse(); // aelteste zuerst, damit der Trend in die richtige Richtung zeigt
 
@@ -3679,7 +3683,7 @@ export function buildAthleteContext(params: {
   const mxArmPump = (() => {
     if (profile.sport !== "mx") return "";
     const messungen = einheiten
-      .filter((a) => istMxEinheit(a.type, a.title))
+      .filter((a) => istMxAufzeichnung(a.type, a.title))
       .map((a) => {
         const g = werteGripAus(a.mxMessung);
         const seiten = [g?.decayLinks, g?.decayRechts].filter((v): v is number => typeof v === "number");
@@ -3724,11 +3728,14 @@ export function buildAthleteContext(params: {
         : undefined;
     // Das Level des Zyklus: in der Fundamentphase das der Einsteiger (eine harte Einheit),
     // dieselbe Zahl wie der Wochenvertrag.
+    // MX ausserhalb einer Rennserie: dasselbe Fenster nach Fahrtagen wie im Wochenvertrag (R-109).
+    const mxFenster = profile.sport === "mx" && !serieAktiv ? mxFensterFuer({ wochenstunden: profile.weeklyGoalHours, level: zyklusLevel }) : null;
     const regeln = mehrsportRegeln({
       sport: profile.sport,
       level: zyklusLevel,
       disziplinen,
       mehrsport,
+      mxFenster,
       blockwoche,
       wochenstunden: profile.weeklyGoalHours,
       hartTageMax,
@@ -3736,14 +3743,16 @@ export function buildAthleteContext(params: {
     });
     // Sperrt eine gemeldete Beschwerde die Hauptsportart, darf der Reiz in eine andere (R-41 Teil 3 schweigt).
     const hauptsportGesperrt = beschwerdeAusnahme(profile.beschwerden, today, profile.sport)?.gilt.includes("qualitaet") || !geht(profile.sport);
+    // Sieben TAGE, nicht sieben Zeilen (28.12.2026): mit zwei Einheiten an einem Tag fiel der Sonntag heraus,
+    // und hier stand «keine Einheit fuer running», waehrend der Lauf am Sonntag im Plan stand.
     const befunde = pruefeMehrsportWoche(
-      plan.filter((d) => d.date >= today).slice(0, 7).map((d) => ({
+      plan.filter((d) => d.date >= today && d.date < shiftIsoDate(today, 7)).map((d) => ({
         date: d.date,
         title: d.title,
         sessionTyp: d.sessionTyp,
         watchSport: d.watchSport,
       })),
-      { sport: profile.sport, level: zyklusLevel, blockwoche, mehrsport, disziplinen, hauptsportGesperrt, wochenstunden: profile.weeklyGoalHours, hartTageMax, blockmodell: blockmodellHeute },
+      { sport: profile.sport, level: zyklusLevel, blockwoche, mehrsport, disziplinen, mxFenster, hauptsportGesperrt, wochenstunden: profile.weeklyGoalHours, hartTageMax, blockmodell: blockmodellHeute },
     );
     return befunde.length > 0
       ? `${regeln}\nAktueller Plan: ${befunde.map((b) => `${b.text} [${b.regel}]`).join(" ")}`
@@ -3947,12 +3956,13 @@ ${
       // "TSB von -14 auf -8 ist eine Erholung in Gang". Ohne die Richtung
       // behandelt das Modell "wird gerade besser" wie "wird gerade
       // schlechter" — und genau darauf beruht die Gating-Regel aus 16.1.
-      `${ohneForm ? FORM_OFFEN.replace(/\.$/, "") : `Fitness ${latestLoad.ctl}, Ermuedung ${latestLoad.atl}, ${trend.text || `Form ${latestLoad.tsb}`}`}${acwr != null ? `, Load Ratio ${acwr}${acwrOk ? "" : ` (${ACWR_NICHT_TRAGFAEHIG})`}` : ""}${rampRate != null ? `, Ramp ${rampRate}/Woche` : ""}, Verletzungsrisiko ${injuryRisk.score}/100 (${injuryRisk.label}). Aus Herzfrequenz geschaetzt (hrTSS).` +
+      `${ohneForm ? FORM_OFFEN.replace(/\.$/, "") : `Fitness ${latestLoad.ctl}, Ermuedung ${latestLoad.atl}, ${trend.text || `Form ${latestLoad.tsb}`}`}${acwr != null ? `, Load Ratio ${acwr}${acwrOk ? "" : ` (${ACWR_NICHT_TRAGFAEHIG})`}` : ""}${rampRate != null ? `, Ramp ${rampRate}/Woche${rampOk ? "" : ` (${RAMPE_NICHT_TRAGFAEHIG})`}` : ""}, Verletzungsrisiko ${injuryRisk.score}/100 (${injuryRisk.label}). Aus Herzfrequenz geschaetzt (hrTSS).` +
       // R-05: die Ramp Rate stand bisher nur als Zahl da. Das Urteil dazu
       // (bis 5 unauffaellig, ab 7 Verletzungsrisiko) lag als Konstante in
       // lib/zyklus.ts und wurde von niemandem gelesen. Erscheint nur, wenn es
       // etwas zu sagen hat — im Normalfall null und damit kostenlos.
-      (rampUrteil(rampRate) ? ` ${rampUrteil(rampRate)}` : "")
+      // Und nur, wo sie etwas sagt: in den ersten sechs Wochen Daten steigt die Fitness immer steil.
+      (rampOk && rampUrteil(rampRate) ? ` ${rampUrteil(rampRate)}` : "")
     : "Noch zu wenig Daten."
 }${
   // 16.2: im Aufbau traegt die Erholung rund 90 %, im Taper dominiert die Form.

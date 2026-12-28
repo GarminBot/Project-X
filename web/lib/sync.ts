@@ -88,7 +88,7 @@ import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS } from "
 import { mitSpur, spurAbschluss } from "./llm/kontext";
 import { FORMAT_KURZ } from "./textFormat";
 import { MX_GUARDRAILS, erkenneMuster, pulsDrift, rundenKennzahlen, werteGripAus } from "./mxMessung";
-import { istMxEinheit } from "./mx";
+import { istMxAufzeichnung } from "./mx";
 import type { MxMessung, PerformanceSettings } from "@/db/schema";
 import { mitSkala } from "./engines/fragen";
 import { schlussFrage } from "./nachEinheitFrage";
@@ -1045,11 +1045,12 @@ export function describeCompletedWorkout(
 
   // ── MX: Runden-Kennzahlen, Griffkraft und Muster (R-56/R-57) ─────────────
   //
-  // Nur fuer MX-Einheiten. Ein Laeufer bekommt stattdessen das Decoupling
+  // Nur fuer MX-Aufzeichnungen: die Sportart der Uhr geht vor dem Titel, sonst liest sich eine
+  // Radfahrt «Harte Intervalle – MX-Ersatz» wie Motos. Ein Laeufer bekommt stattdessen das Decoupling
   // (R-19) aus lib/execution.ts — beide messen dasselbe Prinzip, aber auf
   // verschiedenen Groessen, und beide nebeneinander waeren zwei Urteile
   // ueber dieselbe Einheit.
-  if (istMxEinheit(activity.type, activity.title)) {
+  if (istMxAufzeichnung(activity.type, activity.title)) {
     const k = rundenKennzahlen(activity.garminDetail?.runden);
     if (k) lines.push(`- Runden-Kennzahlen (16.4.8): ${k.text}`);
 
@@ -1596,6 +1597,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
         {
           date: primary.date,
           type: primary.type,
+          title: primary.title,
           durationMin: primary.durationMin,
           distanceKm: primary.distanceKm,
           avgHr: primary.avgHr,

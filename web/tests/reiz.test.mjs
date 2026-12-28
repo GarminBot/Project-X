@@ -278,6 +278,22 @@ test("Verlauf: der letzte Reiz aus Messung ODER Plan; 'kein Reiz' ist nur bei tr
   const jung = reizVerlauf({ daten: [locker(vor(20)), locker(vor(3))], schwellen: S, heute: HEUTE, fensterTage: 84, ersteEinheit: vor(30) });
   assert.deepEqual([jung.aussagekraeftig, jung.tageOhne], [false, 30]);
 
+  // Bis vorgestern trainiert, ohne alles aufzuzeichnen (`ohnePauseBis`): was davor fehlt, ist eine Luecke und
+  // nie "kein Reiz", auch wenn eine einzelne alte Einheit die Aufzeichnung lueckenlos aussehen laesst.
+  const nurDrei = { daten: [locker(vor(80)), locker(vor(2)), locker(vor(1))], schwellen: S, heute: HEUTE, fensterTage: 84, ersteEinheit: "2026-01-01" };
+  const voll = reizVerlauf({ ...nurDrei, ohnePauseBis: null });
+  assert.deepEqual([voll.aussagekraeftig, voll.tageOhne, voll.lueckeBis], [true, 84, null], "ohne die Angabe zaehlt das ganze Fenster");
+  const luecke = reizVerlauf({ ...nurDrei, ohnePauseBis: vor(2) });
+  assert.deepEqual([luecke.aussagekraeftig, luecke.lueckeBis, luecke.datenSeit], [false, vor(2), vor(2)]);
+  // Ein gemessener Reiz zaehlt trotzdem, davor wie danach.
+  assert.equal(reizVerlauf({ ...nurDrei, daten: [...nurDrei.daten, hart(vor(1))], ohnePauseBis: vor(2) }).letzterReiz, vor(1));
+  assert.equal(reizVerlauf({ ...nurDrei, daten: [...nurDrei.daten, hart(vor(40))], ohnePauseBis: vor(2) }).letzterReiz, vor(40));
+  // Liegt sie vor dem Fenster, traegt die Aufzeichnung wieder. Ein Tag in der Zukunft gilt nicht.
+  const alt = reizVerlauf({ ...nurDrei, ohnePauseBis: vor(84) });
+  assert.deepEqual([alt.aussagekraeftig, alt.lueckeBis], [true, null]);
+  assert.equal(reizVerlauf({ ...nurDrei, ohnePauseBis: vor(83) }).lueckeBis, vor(83), "der erste Tag des Fensters gehoert dazu");
+  assert.equal(reizVerlauf({ ...nurDrei, ohnePauseBis: shiftIsoDate(HEUTE, 1) }).lueckeBis, null);
+
   // Mehr als die Haelfte nicht messbar (Kraft ohne Puls): nicht aussagekraeftig.
   const kraft = (d) => zeile({ date: d, type: "Kraft", title: "Kraft", avgHr: null, avgPaceMinPerKm: null });
   const unmessbar = reizVerlauf({ daten: [kraft(vor(70)), kraft(vor(40)), kraft(vor(10)), locker(vor(5))], schwellen: S, heute: HEUTE, fensterTage: 84, ersteEinheit: "2026-01-01" });

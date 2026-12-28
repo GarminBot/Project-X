@@ -90,6 +90,13 @@ export const STARTWERTE = {
    * der Plan danach abgesucht, und so lange gilt die Sperre, wenn er kein Ende nennt.
    */
   geraet: { blickTage: 14, fehltTage: 14, reiseTage: 7 },
+  /** Aerobe Drift innerhalb einer Einheit (lib/execution.ts): nur aus langen lockeren Einheiten. */
+  drift: {
+    /** Kuerzer gibt es keine Aussage: auf 30 bis 60 Minuten misst die Zahl das Einlaufen, nicht die Ausdauer. */
+    abMin: 90,
+    /** So viel der Zeit braucht jede Haelfte. Traegt eine einzige lange Runde fast alles, gibt es keinen Vergleich. */
+    haelfteMindestens: 1 / 3,
+  },
   /** Woran die Auswertung misst (lib/massstab.ts): so viel daneben ist noch «eingehalten». */
   massstab: {
     toleranzProzent: { tempo: 2, puls: 2, watt: 5 },

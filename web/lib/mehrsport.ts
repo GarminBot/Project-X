@@ -220,6 +220,8 @@ export function pruefeMehrsportWoche(
      * beschwerdeAusnahme): dann darf der Reiz in eine andere Sportart, und Teil 3 schweigt.
      */
     hauptsportGesperrt?: boolean;
+    /** MX ausserhalb einer Rennserie: dann urteilt der Wochenvertrag, Teil 2 und 3 schweigen (MxFenster). */
+    mxFenster?: MxFenster | null;
   },
 ): MehrsportBefund[] {
   const befunde: MehrsportBefund[] = [];
@@ -263,7 +265,12 @@ export function pruefeMehrsportWoche(
   void budget;
 
   // ── R-41, Teil 2: nur EINE fuehrende Disziplin (ausser Triathlon) ─────────
-  if (fuehrendeDisziplinPflicht(a.sport)) {
+  //
+  // Nicht bei MX ausserhalb einer Rennserie (28.12.2026): mit einem Fahrtag gehoert ein harter Reiz im
+  // Rad oder Lauf dazu, ohne Fahrtag liegen alle dort (R-109). Was zu viel ist, prueft der Wochenvertrag
+  // je Kalenderwoche an den Fahrtagen (lib/planSanity.ts); hier sind es die naechsten sieben Tage, und
+  // zwei Fahrtage aus zwei Wochen saehen aus wie zwei in einer.
+  if (fuehrendeDisziplinPflicht(a.sport) && !a.mxFenster) {
     const mitHart = [...new Set(harte.map(disziplin))].filter((d) => d !== "unbekannt");
     if (mitHart.length > 1) {
       befunde.push({
@@ -315,6 +322,38 @@ export function pruefeMehrsportWoche(
 }
 
 /**
+ * MX ausserhalb einer Rennserie: das Fenster der harten Tage je Zahl der Fahrtage — dieselbe Funktion wie
+ * im Wochenvertrag (lib/planPruefKontext.ts mxFensterFuer). Hereingereicht, damit es EINE Zahl gibt.
+ */
+export type MxFenster = (fahrtage: number) => { min: number; max: number };
+
+const MISCHUNG =
+  `Die MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt.`;
+
+/**
+ * Die Zeilen fuer MX ausserhalb einer Rennserie (R-109, 28.12.2026).
+ *
+ * Bis dahin stand hier auch fuer MX «Kontingent 1» und «kein harter Reiz im Rad oder Lauf», waehrend
+ * Wochenvertrag und MX_WOCHE_AUFTRAG (lib/mx.ts) in derselben Anfrage das Gegenteil sagten: die Fahrtage
+ * zaehlen zuerst, und ohne Fahrtag uebernehmen Rad und Lauf die harten Einheiten. Wer im Winter nicht
+ * faehrt, bekam so zu hoeren, seine Rad-Einheiten gehoerten nicht dorthin.
+ */
+function mxZeilen(fenster: MxFenster, hartTageMax: number | undefined): string[] {
+  const kraft = `Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.`;
+  const grund = `Grund fuer die Grenze: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten.`;
+  // Die Entlastungswoche tippt die Intensitaet nur kurz an, wie bei allen Sportarten.
+  if (hartTageMax === 1) return [`Harte Tage: hoechstens 1 in dieser Entlastungswoche, ueber ALLE Sportarten zusammen — Fahrtag, Rad oder Lauf. ${kraft} ${grund}`, MISCHUNG];
+  return [
+    `Harte Tage: bei Motocross zaehlen die Fahrtage zuerst, hoechstens ${fenster(7).max} je Woche ueber ALLE Sportarten zusammen. ${kraft}`,
+    `Ab 2 Fahrtagen in der Woche bleiben Rad und Lauf Grundlage. ` +
+      (fenster(1).max > 1 ? `Bei 1 Fahrtag kommt eine harte Einheit im Rad oder Lauf dazu. ` : `Bei 1 Fahrtag bleibt es bei diesem harten Tag. `) +
+      `Ohne Fahrtag (Winter, Bike-Pause, abgesagt) uebernehmen Rad und Lauf die harten Einheiten, hoechstens ${fenster(0).max} in der Woche. ` +
+      `Eine vereinbarte Zahl im Wochenvertrag geht vor. ${grund}`,
+    MISCHUNG,
+  ];
+}
+
+/**
  * Der Regelblock fuer den Planungs-Prompt. Leer bei einer Sportart.
  *
  * Bewusst KEIN Limiter-Vorschlag: den kann diese Datei nicht berechnen (siehe
@@ -333,12 +372,15 @@ export function mehrsportRegeln(a: {
   hartTageMax?: number;
   /** Rad/MTB in einer vereinbarten Blockphase (lib/grundmodell.ts blockmodellAm). */
   blockmodell?: boolean;
+  /** MX ausserhalb einer Rennserie: die Fahrtage zaehlen zuerst (mxZeilen). */
+  mxFenster?: MxFenster | null;
 }): string {
   if (!a.mehrsport) return "";
+  const kopf = [`## Mehrsport (Abschnitt 4.1)`, ...(a.disziplinen.length > 0 ? [`Disziplinen: ${a.disziplinen.join(", ")}.`] : [])];
+  if (a.mxFenster) return [...kopf, ...mxZeilen(a.mxFenster, a.hartTageMax)].join("\n");
   const budget = kontingent(a.level, a.blockwoche, a.wochenstunden, a.sport, a.hartTageMax, a.blockmodell);
   const zeilen = [
-    `## Mehrsport (Abschnitt 4.1)`,
-    ...(a.disziplinen.length > 0 ? [`Disziplinen: ${a.disziplinen.join(", ")}.`] : []),
+    ...kopf,
     `Kontingent harte Einheiten: ${budget} in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.`,
   ];
   if (fuehrendeDisziplinPflicht(a.sport) && !limiterVerteilung(a.sport)) {
@@ -359,7 +401,7 @@ export function mehrsportRegeln(a: {
       `Nur EINE Disziplin traegt den harten Reiz dieser Woche — die HAUPTSPORTART (${haupt}): Schwelle, VO2max und Wettkampftempo gehoeren dorthin.` +
         (weitere.length > 0 ? ` Die weiteren (${weitere.join(", ")}) bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge` : ` Die weiteren bleiben auf LIT/Erhaltung und ersetzen lockere Umfaenge`) +
         ` — kein harter Reiz dort, ausser er hat es so vereinbart (Wochenskelett, Anweisungen) oder eine gemeldete Beschwerde sperrt die Hauptsportart (dann gilt ihr Auftrag). Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — "Rad-Schwelle" ist muskuloskelettal schonender als "Lauf-Schwelle", systemisch aber genauso fordernd. Und die Hauptsportart ist die, in der er besser werden will.`,
-      `Die MISCHUNG haelt: jede weitere Sportart behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis, nie ganz gestrichen) — wie viele genau, sagt eine vereinbarte Wochenzahl im Wochenvertrag. Die Rollen wechseln nicht von Woche zu Woche und nicht von einem Neuaufbau zum naechsten; der bisherige Plan ist dafuer kein Vorbild, wenn er sie verletzt.`,
+      MISCHUNG,
     );
   } else if (fuehrendeDisziplinPflicht(a.sport)) {
     // Hyrox: eine fuehrende Disziplin je Woche (R-41), welche, sagt der Limiter (R-43) — der Wortlaut

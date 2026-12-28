@@ -6077,3 +6077,36 @@ Auftrag Fynn, nach den acht Antworten zur Marke: «finde deine antworten gut. sc
 
 **Offen:** Fynns Ja zum Einplanen. Am 15. Januar einen echten Folge-Clip auf derselben Strasse drehen.
 
+## 28.12.2026 — Zwei Pläne neu gebaut, und zwei unbegründete Hinweise als Folge
+
+Fynn: «Ja, beides machen» (27.12., 22:07). Beide Einträge zuerst trocken durchgespielt, dann geschrieben und nachgelesen.
+
+- **«Kein Rad» für die Person, die es vor R-159 geschrieben hatte:** als feste Regel bis zum 10. Januar eingetragen (00:16), der Planlauf um 04:30 hat neu gebaut. Kein Rad mehr, Feldtest und zwei harte Läufe pro Woche bleiben, 239 statt 288 Minuten.
+- **Der zu Unrecht gekürzte Plan** (siehe «Eigener Fehler» vom 27.12.) ist seit 04:37 ersetzt: 390 und 365 Minuten in den beiden Wochen, vor dem Fehler 395 und 355. In der Planmeldung von 12:01 steht statt des allgemeinen Grundes ein Satz, den Fynn freigegeben hat, denn der Widerspruch der Person war berechtigt.
+- **Um 00:01 kam das Konto noch nicht dran:** Ein einzelner Planaufruf eines anderen Kontos dauerte 529 Sekunden, danach war das Zeitbudget des Laufs (480 Sekunden) aufgebraucht. In 14 Tagen ist das einer von 42 Aufrufen über fünf Minuten. Der nächste Lauf holt es nach, geändert ist nichts.
+
+**Eigener Fehler: zwei unbegründete Hinweise um 12:01**
+
+In derselben Minute wie die Planmeldung bekam das Motocross-Konto «Seit über zwölf Wochen war keine Einheit an oder über der Schwelle dabei» und «Seit 28 Tagen …». Die Aufzeichnung deckte drei Tage. Ursache war die eigene Korrektur vom Vorabend: `keinePause` hob die gerechnete Trainingspause auf, und auf genau diese Pause hatten sich beide Wächter verlassen, um zu schweigen. Die Sätze standen schon in der Plananfrage vom Vorabend, gelesen wurden dort nur die Zeilen zur Pause.
+
+- **Beide Wächter kennen jetzt die Lücke** (`ohnePauseBis` ist Pflicht in `reizVerlauf`): Sie nehmen die Meldung zurück und zählen erst ab dem Tag danach. Zum Selben geht nie mehr ein zweiter Hinweis hinaus.
+- **Der Anstieg der Fitness je Woche trägt erst mit sechs Wochen Daten** (`rampeTraegt`). Bis dahin las der Coach bei jedem neuen Konto «NICHT weiter steigern, nächste Woche als Entlastungswoche», weil die Fitness bei null beginnt.
+- **«Harte Intervalle – MX-Ersatz» galt als Fahrtag:** ohne Prüfung der Zielwerte, nach dem Training wie Motos ausgewertet. Jetzt ist es, was die Uhr sagt, und bleibt ein harter Tag (`istMxErsatzTitel`).
+- **Der Mehrsport-Block widersprach bei Motocross dem Wochenvertrag** («Kontingent 1», «kein harter Reiz im Rad» gegen zwei bis drei harte Radeinheiten ohne Fahrtag). Er liest jetzt dieselbe Funktion. Und er zählte sieben Planzeilen statt sieben Tage: Mit zwei Einheiten an einem Tag fehlte der Sonntag.
+- **Aerobe Drift nur noch aus lockeren Einheiten ab 90 Minuten,** geteilt nach Zeit statt nach Anzahl Runden. Seit Oktober stand der Satz «meist Hitze, Flüssigkeit oder Ermüdung» bei 23 Einheiten, bei keiner davon gehörte er hin.
+
+**Geprüft:** volle Suite 9976 von 9976, `tsc` und eslint ohne Fehler, 50 Gegenproben (eine blieb zuerst grün: Die Farbe der Kachel «Rampe» prüfte niemand). Planlauf und Chat-Anfrage trocken an den echten Konten, nur gelesen. Zwei erfundene Motocross-Konten mit altem und neuem Stand echt geplant, gleich viele harte Einheiten, 0.04 $.
+
+**Lehren**
+
+- Wer eine Sperre aufhebt, sucht alle Leser, die sich auf sie verlassen haben, und liest danach den ganzen Kontext des Kontos, nicht nur die Zeilen zum Thema.
+- Eine Zahl, die bei null beginnt, sieht am Anfang immer nach einem Anstieg aus.
+
+**Bekannte Grenzen, gesehen und gelassen**
+
+- Die Fahrtag-Frage geht genau zwei Tage vorher hinaus. Kommt ein Fahrtag erst am Vortag in den Plan, fragt niemand; die Planmeldung nennt ihn und lädt zum Widerspruch ein.
+- Der allgemeine Grund der Planmeldung nennt eine neue feste Regel nicht ausdrücklich.
+- Wer vor R-159 geschrieben hat, dass er verreist ist, bekommt weiter Einheiten auf dem Rad angekündigt, bis es im Gespräch wieder vorkommt.
+- Sagt jemand im Chat einen Fahrtag ab und der Coach ersetzt ihn direkt, steht die Absage nicht in `verfuegbarkeit`. Die kleine Umplanung (R-158) hat dann keinen Anlass.
+- Kommen zwei Motos im selben Abgleich, schreibt der Coach zwei Auswertungen in derselben Minute. Am 28.12. nannte eine davon 30 TSS für beide zusammen, richtig waren rund 67.
+- Auf die Frage nach den harten Einheiten der Woche zählt das Modell selbst und lag um eine daneben. Kein Werkzeug gibt ihm die Zahl.

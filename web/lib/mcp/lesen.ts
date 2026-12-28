@@ -38,7 +38,7 @@ import { frequenzName } from "../einheitDetail";
 import { levelLabel, sportLabel, type Level, type Sport } from "../framework";
 import { renderRunden, renderZonenZeile, RUNDEN_AUF_ANFRAGE } from "../garminActivityDetail";
 import { ausGarminDaten, GARMIN, quelleDerEinheit, quellenDerEinheiten, quellenDerTage, vonGarminGemessen } from "../garminNennung";
-import { acwrTragfaehigAus } from "../injuryKriterien";
+import { acwrTragfaehigAus, rampeTraegt } from "../injuryKriterien";
 import { hoehenText } from "../hoehenmeter";
 import { KOERPERKOMPOSITION_HINWEIS, koerperkompositionAusgeblendet } from "../koerperkomposition";
 import { wirksameTagesMahlzeiten } from "../mahlzeitenBilanz";
@@ -329,7 +329,7 @@ export async function belastungText(userId: string, args: Record<string, unknown
     `Trainingsbelastung${garmin ? ` ${garmin}` : ""} (Tageslast aus Dauer und Puls, Fitness = 42-Tage-Schnitt, Ermüdung = 7-Tage-Schnitt, Form = Differenz):`,
     jetzt ? `- Heute: Fitness ${r1(jetzt.ctl)}, Ermüdung ${r1(jetzt.atl)}, Form ${r1(jetzt.tsb)}` : "- Heute: keine Daten",
     `- Load Ratio (7 zu 28 Tage): ${r1(acwr)}${tragfaehig ? "" : " — noch nicht aussagekräftig (zu wenig Daten oder tiefe Grundlast)"}`,
-    `- Veränderung der Fitness pro Woche: ${r1(ramp)}`,
+    `- Veränderung der Fitness pro Woche: ${r1(ramp)}${rampeTraegt(last, heute, profile.fundament?.ohnePauseBis ?? null) ? "" : " — noch nicht aussagekräftig (weniger als sechs Wochen Daten)"}`,
     `- Monotonie ${monotony != null ? r1(monotony) : "—"}, Strain ${strain != null ? Math.round(strain) : "—"}`,
     `- Wochenumfang: ${wochenSprungText(sprung)}`,
     `- Wochen Mo–So: ${kalenderwochenSummenText(einheiten, heute, 8, disziplinReihenfolge(profile.sport, { zweitsportarten: profile.secondarySports, einheiten, heute }), disziplinNamen(profile.sport, profile.secondarySports)) || "keine Daten"}`,

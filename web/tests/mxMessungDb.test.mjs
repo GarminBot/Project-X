@@ -227,3 +227,20 @@ test("Kennzahlen und Muster stehen im Faktenblock nach dem Training", async () =
   assert.match(block, /Hypothese/, "die Leitplanken aus R-57 fehlen");
   assert.match(block, /MX09/);
 });
+
+test("Eine Radfahrt als Ersatz fuer den Fahrtag bekommt keine Runden-Kennzahlen (28.12.2026)", async () => {
+  const { describeCompletedWorkout } = await import("../lib/sync.ts");
+  const block = (type, title) =>
+    describeCompletedWorkout(
+      {
+        title, date: HEUTE, type, distanceKm: 0, durationMin: 25, avgHr: 168, avgPaceMinPerKm: null,
+        garminDetail: { runden: [100, 101, 99, 100, 100, 106, 107, 105, 106, 106].map((s) => ({ sekunden: s, puls: 150 })) },
+      },
+      ["Garmin"], [], [],
+    );
+  assert.match(block("other", "Ortsname Mo"), /Runden-Kennzahlen/);
+  assert.match(block("motocross_v2", "Harte Intervalle – MX-Ersatz"), /Runden-Kennzahlen/, "nennt die Uhr Motocross, ist er gefahren");
+  for (const typ of ["indoor_cycling", "indoor_rowing", "other"]) {
+    assert.doesNotMatch(block(typ, "Harte Intervalle – MX-Ersatz"), /Runden-Kennzahlen|Lap Decay|Muster [A-D]/, typ);
+  }
+});

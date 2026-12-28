@@ -23,7 +23,7 @@
 //
 // Rein, ohne Datenbank: die Lage folgt aus dem Datum, wie bei zyklusLage und lagerLage.
 
-import { istErsatzTitel } from "./ersatzTitel";
+import { istErsatzTitel, ohneMxErsatz } from "./ersatzTitel";
 import { istMxEinheit } from "./mx";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
 
@@ -389,9 +389,10 @@ const ANDERE_IM_TITEL = /\b(lauf|laufen|jog|jogging|run|rad|radfahren|velo|ride|
 const NICHT_GEFAHREN = /\b(ersatz|statt|anstelle|ohne|kein\w*|nach|vor)\b[^.,;:()]{0,20}\b(mx|motocross|motos?|fahrtag|fahrtechnik)\b/i;
 
 /** Ein Fahrtag nach dem Titel der Planzeile (siehe oben). */
-export function istFahrtagTitel(titel: string): boolean {
-  // Eine Ersatzzeile der Beschwerden-Sperre zitiert den Fahrtag, der ausfaellt (lib/ersatzTitel.ts).
-  if (istErsatzTitel(titel)) return false;
+export function istFahrtagTitel(ganzerTitel: string): boolean {
+  // Eine Ersatzzeile der Beschwerden-Sperre zitiert den Fahrtag, der ausfaellt, und «MX-Ersatz» nennt ihn (lib/ersatzTitel.ts).
+  if (istErsatzTitel(ganzerTitel)) return false;
+  const titel = ohneMxErsatz(ganzerTitel);
   const mx = MX_IM_TITEL.exec(titel);
   if (!mx || NICHT_GEFAHREN.test(titel)) return false;
   const andere = ANDERE_IM_TITEL.exec(titel);

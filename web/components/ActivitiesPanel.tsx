@@ -431,6 +431,7 @@ function ActivityDetailModal({
     {
       date: activity.date,
       type: activity.type,
+      title: activity.title,
       durationMin: activity.durationMin,
       distanceKm: activity.distanceKm,
       avgHr: activity.avgHr,
@@ -570,7 +571,7 @@ function ActivityDetailModal({
               {exec.hinweise.map((h) => (
                 <li key={h}>· {h}</li>
               ))}
-              {pulsGrund ? <li>· Effizienz und Drift fehlen, weil der Puls nicht geprüft ist: {pulsGrund}.</li> : null}
+              {pulsGrund ? <li>· Die Effizienz fehlt, weil der Puls nicht geprüft ist: {pulsGrund}.</li> : null}
             </ul>
           )}
         </Block>

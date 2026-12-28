@@ -71,6 +71,24 @@ test("er schweigt, wo die Zeit ohne Reiz erklaert ist — und ohne tragende Mess
   assert.equal(waechter(null).aktiv, false);
 });
 
+test("bis gestern trainiert, ohne alles aufzuzeichnen: gezaehlt wird erst ab dann", () => {
+  // Am 28.12.2026 las jemand «Seit 28 Tagen war keine Einheit an der Schwelle dabei», einen Tag nachdem die
+  // Person gesagt hatte, dass sie die ganze Zeit trainiert und nur nicht aufgezeichnet hat.
+  const offen = waechter(verlauf(null, { lueckeBis: null }));
+  assert.equal(offen.aktiv, true, "ohne die Angabe meldet er weiter");
+  const luecke = waechter(verlauf(null, { lueckeBis: "2026-11-15", aussagekraeftig: false }));
+  assert.deepEqual([luecke.aktiv, luecke.tageOhne, luecke.letzterReiz, luecke.schweigtWeil], [false, 1, null, null]);
+  assert.match(luecke.text, /^Bis 15\.11\. hat er nach eigenen Worten trainiert, ohne alles aufzuzeichnen; gezaehlt wird erst ab dann\. Unauffaellig\.$/);
+  // Zehn Tage spaeter ist es noch keine Aussage: die Aufzeichnung deckt keine 28 Tage.
+  const spaeter = waechter(verlauf(null, { lueckeBis: "2026-11-01", aussagekraeftig: false }));
+  assert.deepEqual([spaeter.aktiv, spaeter.tageOhne], [false, 15]);
+  assert.match(spaeter.text, /Nicht messbar: die Aufzeichnung deckt noch keine 28 Tage\. "Kein Reiz" ist damit keine Aussage\.$/);
+  // Der spaetere Tag gilt: ein Reiz nach der Luecke zaehlt, einer davor nicht mehr.
+  assert.equal(waechter(verlauf("2026-11-14", { lueckeBis: "2026-11-10" })).tageOhne, 2);
+  assert.equal(waechter(verlauf("2026-11-02", { lueckeBis: "2026-11-10" })).tageOhne, 6);
+  assert.match(waechter(verlauf("2026-11-02", { lueckeBis: "2026-11-10" })).text, /^Bis 10\.11\. .* Letzter Qualitaetsreiz: 02\.11\./);
+});
+
 test("vergangene Entlastungswochen kommen aus dem Zyklus — auch vor dem Montag dieser Woche", () => {
   const memberSince = new Date("2026-06-01T08:00:00Z");
   // Die letzte Entlastungswoche des 3:1-Zyklus vor dieser Woche.

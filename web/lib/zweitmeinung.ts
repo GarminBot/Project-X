@@ -19,7 +19,7 @@
 // Bezahlbar wurde das erst mit GLM: ein Aufruf mit der vollen Rohserie kostet
 // rund einen Rappen — auf Sonnet waere derselbe Aufruf ein Mehrfaches des
 // gesamten Tagesbudgets gewesen.
-import { ACWR_NICHT_TRAGFAEHIG } from "./injuryKriterien";
+import { ACWR_NICHT_TRAGFAEHIG, RAMPE_NICHT_TRAGFAEHIG } from "./injuryKriterien";
 import type { KiZweitmeinung, PerformanceSettings } from "@/db/schema";
 import { darfProaktiv } from "./budget";
 import { kappeAmSatzende, merkeTokenSpur } from "./coach";
@@ -152,6 +152,8 @@ export function baueDatenpaket(state: {
   /** Fehlt es (aeltere Aufrufer), gilt die Load Ratio als tragend. */
   acwrTragfaehig?: boolean;
   rampRate: number | null;
+  /** Fehlt es, gilt die Rampe als tragend. */
+  rampTraegt?: boolean;
   injuryRisk: { score: number; label: string };
   readiness: { score: number; label: string; hasData: boolean };
   overload: {
@@ -206,7 +208,7 @@ export function baueDatenpaket(state: {
     `## Gerechnete Urteile (verbindliche Referenz)\n` +
     `- Trainingslast heute: ${state.load ? `CTL ${Math.round(state.load.ctl)}, ATL ${Math.round(state.load.atl)}, TSB ${Math.round(state.load.tsb)}` : "keine Daten"}\n` +
     `- TSB-Verlauf 14 Tage (alt -> heute): ${tsb || "-"}\n` +
-    `- ACWR: ${z(state.acwr)}${state.acwrTragfaehig === false ? ` (${ACWR_NICHT_TRAGFAEHIG})` : ""} | Ramp-Rate: ${z(state.rampRate)} | Verletzungsrisiko: ${state.injuryRisk.label} (${Math.round(state.injuryRisk.score)}/100)\n` +
+    `- ACWR: ${z(state.acwr)}${state.acwrTragfaehig === false ? ` (${ACWR_NICHT_TRAGFAEHIG})` : ""} | Ramp-Rate: ${z(state.rampRate)}${state.rampTraegt === false ? ` (${RAMPE_NICHT_TRAGFAEHIG})` : ""} | Verletzungsrisiko: ${state.injuryRisk.label} (${Math.round(state.injuryRisk.score)}/100)\n` +
     `- Erholung (berechnet): ${state.readiness.hasData ? `${Math.round(state.readiness.score)}/100 (${state.readiness.label})` : "keine Daten"}\n` +
     `- Ueberlastung nach Abschnitt 5: ${state.overload.level.toUpperCase()}` +
     (aktiveSignale.length > 0 ? ` — aktive Signale: ${aktiveSignale.map((s) => `${s.label} (${s.detail})`).join("; ")}` : " — kein Signal aktiv") +

@@ -16,6 +16,7 @@ import {
   mehrsportRegeln,
   pruefeMehrsportWoche,
 } from "../lib/mehrsport.ts";
+import { mxFensterFuer } from "../lib/planPruefKontext.ts";
 
 const tag = (date, sessionTyp, watchSport, title = "Einheit") => ({ date, title, sessionTyp, watchSport });
 
@@ -233,6 +234,57 @@ test("MX ist eine Disziplin — die Erhaltungsdosis-Pruefung war fuer den MX-Ath
     assert.deepEqual(pruefeMehrsportWoche(woche, b), []);
     // Ein Montag ist kein Moto: die Kurzform "Mo" zaehlt nur am Titelende.
     assert.deepEqual(pruefeMehrsportWoche([tag("2026-09-08", "z1z2", "running", "Mo Lauf locker"), tag("2026-09-10", "z1z2", "cycling")], b), []);
+  });
+});
+
+test("MX ausserhalb einer Rennserie: die Fahrtage zaehlen zuerst, wie im Wochenvertrag", async (t) => {
+  // 28.12.2026: im Kontext eines MX-Kontos ohne Motorrad bis Januar stand «Kontingent 1», «kein harter
+  // Reiz im Rad» und «keine in der Hauptsportart», waehrend Wochenvertrag und Auftrag die harten
+  // Einheiten auf dem Rad verlangten. Eine Anfrage, zwei Regeln.
+  const fenster = (level = "amateur", wochenstunden = 8) => mxFensterFuer({ wochenstunden, level });
+  const a = { sport: "mx", level: "amateur", blockwoche: false, mehrsport: true, disziplinen: ["mx", "cycling", "running"], wochenstunden: 8 };
+  const regeln = (o = {}) => mehrsportRegeln({ ...a, mxFenster: fenster(), ...o });
+
+  await t.test("der Block nennt die Zahlen aus dem Fenster und verbietet dem Rad den harten Reiz nicht", () => {
+    const r = regeln();
+    assert.match(r, /^## Mehrsport \(Abschnitt 4\.1\)\nDisziplinen: mx, cycling, running\.\nHarte Tage: bei Motocross zaehlen die Fahrtage zuerst, hoechstens 3 je Woche/);
+    assert.match(r, /Ab 2 Fahrtagen in der Woche bleiben Rad und Lauf Grundlage\. Bei 1 Fahrtag kommt eine harte Einheit im Rad oder Lauf dazu\./);
+    assert.match(r, /Ohne Fahrtag \(Winter, Bike-Pause, abgesagt\) uebernehmen Rad und Lauf die harten Einheiten, hoechstens 3 in der Woche\./);
+    assert.match(regeln({ mxFenster: fenster("amateur", 4) }), /uebernehmen Rad und Lauf die harten Einheiten, hoechstens 2 in der Woche/, "unter 6 Stunden zwei");
+    assert.doesNotMatch(r, /Kontingent harte Einheiten|Nur EINE Disziplin|kein harter Reiz/);
+    assert.match(r, /Die MISCHUNG haelt/);
+  });
+
+  await t.test("Einsteiger bekommen zum einen Fahrtag nichts dazu", () => {
+    assert.match(regeln({ level: "einsteiger", mxFenster: fenster("einsteiger") }), /Bei 1 Fahrtag bleibt es bei diesem harten Tag\. Ohne Fahrtag .* hoechstens 1 in der Woche/);
+  });
+
+  await t.test("in der Entlastungswoche ein harter Tag, egal in welcher Sportart", () => {
+    const r = regeln({ hartTageMax: 1 });
+    assert.match(r, /hoechstens 1 in dieser Entlastungswoche, ueber ALLE Sportarten zusammen — Fahrtag, Rad oder Lauf/);
+    assert.doesNotMatch(r, /hoechstens 3|kommt eine harte Einheit/);
+  });
+
+  await t.test("harte Einheiten nur auf dem Rad sind ohne Fahrtag richtig, in der Rennserie nicht", () => {
+    const woche = [tag("2026-12-29", "hit", "cycling"), tag("2026-12-31", "schwelle", "cycling"), tag("2027-01-03", "z1z2", "running")];
+    const r41 = (o) => pruefeMehrsportWoche(woche, { ...a, ...o }).filter((x) => x.regel === "R-41");
+    assert.deepEqual(r41({ mxFenster: fenster() }), []);
+    assert.match(r41({})[0].text, /keine in der Hauptsportart \(mx\)/, "in der Serie traegt das Motorrad den Reiz");
+    // Ein Fahrtag und ein Reiz auf dem Rad: genau das verlangt die Regel.
+    const mitFahrtag = [tag("2026-12-29", "hit", "other", "MX-Fahrtag"), tag("2026-12-31", "schwelle", "cycling"), tag("2027-01-03", "z1z2", "running")];
+    assert.deepEqual(pruefeMehrsportWoche(mitFahrtag, { ...a, mxFenster: fenster() }), []);
+  });
+
+  await t.test("die Erhaltungsdosis bleibt: fehlt eine Sportart ganz, steht das weiter da", () => {
+    const b = pruefeMehrsportWoche([tag("2026-12-29", "hit", "cycling")], { ...a, mxFenster: fenster() });
+    assert.deepEqual(b.map((x) => x.regel), ["R-43"]);
+  });
+
+  await t.test("Verdrahtung: nur MX, nur ausserhalb der Serie, in Block und Pruefung dasselbe", () => {
+    const c = readFileSync(new URL("../lib/coach.ts", import.meta.url), "utf8");
+    assert.match(c, /const mxFenster = profile\.sport === "mx" && !serieAktiv \? mxFensterFuer\(\{ wochenstunden: profile\.weeklyGoalHours, level: zyklusLevel \}\) : null;/);
+    assert.match(c, /mehrsportRegeln\(\{[\s\S]{0,120}\n\s*mxFenster,\n/);
+    assert.match(c, /pruefeMehrsportWoche\([\s\S]{0,400}disziplinen, mxFenster,/);
   });
 });
 

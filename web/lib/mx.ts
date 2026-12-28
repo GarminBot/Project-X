@@ -15,7 +15,7 @@
 // Ueberlegung wie bei zyklusLage und currentCycleWeek).
 
 import type { Level, RacePriority, Sport } from "./framework";
-import { istErsatzTitel } from "./ersatzTitel";
+import { istErsatzTitel, istMxErsatzTitel } from "./ersatzTitel";
 import { sportFamilie } from "./sportFamilie";
 import { STARTWERTE } from "./startwerte";
 
@@ -351,8 +351,9 @@ export function istVorbereitungstyp(v: unknown): v is Vorbereitungstyp {
 const ANDERE_SPORTART = /lauf|run|jog|rad|ride|cycl|bike|velo|schwimm|swim|kraft|strength|yoga|hyrox|fussball|football/;
 
 export function istMxEinheit(typOderTitel: string, detail?: string | null): boolean {
-  // Eine Ersatzzeile der Beschwerden-Sperre zitiert den Fahrtag, der ausfaellt (lib/ersatzTitel.ts).
-  if (istErsatzTitel(typOderTitel)) return false;
+  // Eine Ersatzzeile der Beschwerden-Sperre zitiert den Fahrtag, der ausfaellt, und «MX-Ersatz» nennt ihn (lib/ersatzTitel.ts).
+  // Nur am Titel: im Text eines echten Fahrtags steht der Plan B, also auch dort das Wort Ersatz.
+  if (istErsatzTitel(typOderTitel) || istMxErsatzTitel(typOderTitel)) return false;
   const t = `${typOderTitel} ${detail ?? ""}`.toLowerCase();
   // "motorrad" bewusst NICHT: ein Pendelweg mit dem Motorrad ist kein Training.
   // "Töff" ist das Schweizer Wort dafuer: ein von Hand erfasstes "Töff-Training"
@@ -388,12 +389,13 @@ export function istMxEinheit(typOderTitel: string, detail?: string | null): bool
  * Standardwert fuer eine Moto ohne Selbsteinschaetzung (MX_STANDARD_RPE) haette
  * derselbe Lauf die Last einer harten Streckeneinheit bekommen.
  *
- * Sagt der Typ nichts ("other", "Sonstiges"), entscheidet wie bisher der Titel.
+ * Sagt der Typ nichts ("other", "Sonstiges"), entscheidet wie bisher der Titel. Eine Aufzeichnung traegt den
+ * Titel der Planzeile, also auch «Harte Intervalle – MX-Ersatz» auf dem Ruderergometer.
  */
 export function istMxAufzeichnung(type: string, titel?: string | null): boolean {
   const familie = sportFamilie(type);
   if (familie === "mx") return true;
-  if (familie != null) return false;
+  if (familie != null || istMxErsatzTitel(titel)) return false;
   return istMxEinheit(type, titel);
 }
 
