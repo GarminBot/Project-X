@@ -6018,6 +6018,18 @@ Gefunden beim trockenen Durchspielen der Nacht auf den 28.12. Der Planlauf um 00
 
 Jetzt entscheidet der Zürcher Kalendertag, an einer einzigen Stelle (`geplantAbTag`, `lib/planFenster.ts`). Je Fall entfällt ein Planaufruf (rund 0.02 $) und eine zweite Änderung am Plan. Am Modell ändert sich nichts. Wächter: `tests/umplanung`, `tests/wiedereinstieg`.
 
+## 28.12.2026 — Vier Marketing-Videos herausgeschrieben
+
+Auftrag Fynn: ein YouTube-Video «ganz schauen» und fast alles in ein PDF schreiben, danach dasselbe für drei weitere. Daraus entsteht später gemeinsam Content für Kampagnen und Instagram. Ergebnis: `marketing-wissen/` mit fünf PDFs, ihren Texten und dem Bauskript (`LIESMICH.md` dort).
+
+- **Vier Videos:** Caleb Ralston (6 Std. 22 Min.), Oren John (36 Min.), Briar Cochran bei Tristan Workman (3 Std. 8 Min.), Harry Dry bei David Perell (76 Min.). In eigenen Worten, mit Zeitmarken zum Anklicken und kurzen Zitaten. Das fünfte Dokument ist unsere Einordnung und stammt nicht aus den Videos.
+- **Grenze:** Gelesen wurde der gesprochene Text, das Bild nicht. Die beiden Podcasts liefen durch eine Spracherkennung, Namen und Zeitmarken können leicht abweichen.
+- **Zahlen der Sprecher sind Aussagen, keine Belege.** Geprüftes steht je Dokument unter «Faktencheck» oder in einem Hinweis. Beispiel: Die «480'000 $ im Monat» aus der Beschreibung der Podcast-Folge sind im Gespräch nur ein Rechenbeispiel.
+- **Bewusst nicht unter `marketing-arbeiter/`:** Der Ordner wird in die Repos der Routinen kopiert, und die Videos raten zu Dingen, die bei uns nicht gelten (Kommentar-Köder, Kaltakquise, Seitenhiebe auf andere Marken). Unsere Vorgaben gehen vor.
+- **Offen:** Die acht Fragen in `5-was-heisst-das-fuer-uns.pdf` kann nur Fynn beantworten. Erst danach entstehen Beiträge und Anzeigen.
+
+An App, Website, Prompts und Routinen wurde nichts geändert.
+
 ## 28.12.2026 — Das Marketing-Team ist aus der App
 
 Fynn: «Ich habe ja ein marketing team gebaut. Nimm das raus. Ich trenne es von der app um mehr freiheiten zu habwn. Finanzen drin lassen. Stoppe auch die geplanten aifrufen meiner agenten».
