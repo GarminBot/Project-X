@@ -6017,3 +6017,30 @@ Gefunden beim trockenen Durchspielen der Nacht auf den 28.12. Der Planlauf um 00
 - Ein Ausfall plante in der nächsten Nacht noch einmal, auch über die neue kleine Umplanung.
 
 Jetzt entscheidet der Zürcher Kalendertag, an einer einzigen Stelle (`geplantAbTag`, `lib/planFenster.ts`). Je Fall entfällt ein Planaufruf (rund 0.02 $) und eine zweite Änderung am Plan. Am Modell ändert sich nichts. Wächter: `tests/umplanung`, `tests/wiedereinstieg`.
+
+## 28.12.2026 — Das Marketing-Team ist aus der App
+
+Fynn: «Ich habe ja ein marketing team gebaut. Nimm das raus. Ich trenne es von der app um mehr freiheiten zu habwn. Finanzen drin lassen. Stoppe auch die geplanten aifrufen meiner agenten».
+
+**Weg:** die zehn Rollen mit Prompts, Werkzeugen, Leitplanken, Freigaben und Wissen (`web/lib/marketing/`), die Seiten unter `/admin/marketing`, die Schnittstelle der Routinen (`/api/marketing/arbeiter`, `/api/marketing/bild`), der Takt, dazu Anweisung, Rollen und Skills in `marketing-arbeiter/`. Google und Meta können nur noch lesen und Conversions melden, nichts schalten oder veröffentlichen. Der letzte Stand mit allem ist Commit `0bc188a`.
+
+**Geblieben:** Finanzen (`/admin/finanzen`), Kurse und Verbindungen (`/admin/einstellungen`), Bewertungen, Instagram-Markierungen, die Herkunft der Konten, Werbekosten und Rückmeldungen (stündlich in `/api/cron/stimmen`), der Marketing-Bot für die Freigaben, der Folien-Renderer, das Foto-Register und `pruefeText` für `video/`. Alte Adressen leiten um.
+
+**Entscheide**
+
+- Die sechs Tabellen des Teams bleiben mit Inhalt stehen, ebenso seine Felder in der Einstellungen-Zeile. Ein Drop braucht Fynns Auftrag.
+- Vergangene Agentenkosten bleiben in den Finanzen, sonst stimmten die alten Monate nicht mehr.
+- Kosten und Rückmeldungen hingen am Schalter «aktiv» des Teams. Jetzt laufen sie, sobald ein Konto verbunden ist.
+- «Kosten von Hand» auf der Marketing-Seite entfällt, dafür gibt es die eigenen Buchungen.
+
+**Offen**
+
+- **Die Routinen laufen noch.** Sechs waren aktiv (CMO, Analyst, SEO, Community, Lebenszyklus, Marke & Recht). Abschalten lassen sie sich aus einer Sitzung nicht: Sie wurden über die Schnittstelle angelegt, und das Werkzeug ändert nur Routinen, die ein Agent angelegt hat. Fynn schaltet sie selbst aus (Links in ANLEITUNG-MARKETING.md, Schritt 1).
+- Ob in der Produktion Anzeigen des Teams laufen, ist nicht nachgesehen. Die Notbremse, die sie pausieren konnte, gibt es nicht mehr.
+
+**Geprüft:** volle Suite unter Node 24 (9946 Tests, keiner rot, einer übersprungen, weil hier der Supabase-Zugang fehlt), Website 242 Tests grün, beide Builds, `tsc` und eslint ohne Fehler. Beide Seiten im Browser angesehen (breit und Handy, erfundene Daten, Anmeldung in einer Kopie überbrückt), gespeichert und die Umleitungen am gebauten Stand abgefragt. Nicht geprüft: echte Google-, Meta- und Telegram-Konten.
+
+**Nebenbei**
+
+- In der Cloud-Umgebung startet `npm test` mit Node 22, das Projekt verlangt 24. Unter 22 brechen `garminFit`, `sprachAufnahme` und `streckenSuche` ab («Promise resolution is still pending»). Mit `PATH=/opt/node24/bin:$PATH` sind sie grün, die volle Suite dauert dort rund fünf Minuten.
+- `tests/aufnahmeLauf.mjs` beendete sich, bevor seine Ausgabe (über 140 KB) geschrieben war, und der Test wurde unter Last rot. Jetzt wartet er auf das Schreiben.
