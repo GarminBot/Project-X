@@ -299,8 +299,8 @@ export function renderTrainingsRealitaet(r: TrainingsRealitaet, lage?: Datenlage
     // 63 % darueber und galt nach dem Satz davor als "falsch" (Analyse 15.11.2026).
     `Die Median-Dauer gilt fuer die gewoehnlichen Einheiten, NICHT fuer die lange Einheit der Woche (Longrun, langer Ride): die richtet sich nach der laengsten ihrer Zeile ("laengste") und waechst von dort hoechstens um 10 %. Dass sie deutlich laenger ist als der Median, ist ihr Zweck.`,
     // Keine zweite Zahl neben dem Wochenumfang (lib/wochenumfang.ts): der Schnitt hier laeuft
-    // ueber acht Wochen mit leeren Wochen und Stretching, die Grenze dort ueber die vier ganzen
-    // Wochen mit Aufzeichnung — zwei "reale" Schnitte mit je +10 % widersprachen sich im selben
+    // ueber acht Wochen mit leeren Wochen und Stretching, die Grenze dort ueber seine letzten
+    // normalen Wochen — zwei "reale" Schnitte mit je +10 % widersprachen sich im selben
     // Auftrag (Pruefer-Befund 16.11.2026).
     `Das Wochenvolumen knuepft an das an, was der Athlet wirklich trainiert (der gerechnete Wochenumfang nennt Schnitt und Grenze je Woche), nicht an eine Standard-Einstiegswoche.`,
   );

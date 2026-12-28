@@ -13,7 +13,9 @@
 
 **Nummern im Repo (Aufträge vom 22. und 23.12.2026, Repo 23.12.2026):** Der Auftrag «Stabilisierung nach Audit» bringt seine R-107 bis R-124, der Auftrag «Gespräch und Glaubwürdigkeit» seine R-125 bis R-141. Mit demselben Versatz heissen sie hier **R-120 bis R-137** und **R-138 bis R-154**. **R-112 bis R-119 sind reserviert** für seine R-99 bis R-106 (Multisport-Delta vom 06.12.2026): dieses Dokument lag im Repo noch nicht vor. Korrigiert ist ausserdem der Faktor des reinen 20-Minuten-Lauftests in 3.2.
 
-**Nummern im Repo (26.12.2026):** Drei Regeln sind im Repo entstanden: **R-155** (Renntag: Aufwärmen und Uhr, 7.4), **R-156** (Tage auf der Piste, 5.1) und **R-157** (Kraft bei Fitness, Abschnitt 4). In Fynns Fassung heissen sie mit demselben Versatz R-142 bis R-144. Die nächste neue Regel ist hier R-158, dort R-145.
+**Nummern im Repo (26.12.2026):** Drei Regeln sind im Repo entstanden: **R-155** (Renntag: Aufwärmen und Uhr, 7.4), **R-156** (Tage auf der Piste, 5.1) und **R-157** (Kraft bei Fitness, Abschnitt 4). In Fynns Fassung heissen sie mit demselben Versatz R-142 bis R-144.
+
+**Nummern im Repo (28.12.2026):** Drei weitere kamen dazu: **R-158** (Umplanung unter der Woche, 0.8), **R-159** (fehlendes Gerät, 0.8) und **R-160** (normale Wochen und Aufbau nach einer Krankheit, Abschnitte 3 und 11.3). In Fynns Fassung heissen sie mit demselben Versatz R-145 bis R-147. Die nächste neue Regel ist hier R-161, dort R-148.
 
 **Begleitdokument für Athletinnen:** `TRAININGSWISSENSCHAFT-ATHLETINNEN.md` erweitert dieses Framework um zyklus-, verhütungs- und menopausenspezifische Evidenz (Regeln RF-01 bis RF-16). Es ersetzt nichts – alle Regeln hier gelten für Athletinnen unverändert, sofern dort kein Delta definiert ist. Wichtigstes Delta: phasenadjustierte HRV-/RHR-Baseline für 5.2 (RF-01), ohne die die Downgrade-Logik bei Athletinnen systematisch Fehlalarme erzeugt.
 
@@ -75,10 +77,11 @@
 | R-102 | Ein Qualitätsreiz fehlt gegen Wochenende | **Abstand geht vor Anzahl:** zwischen zwei harten Tagen 48 h, ab 45 Jahren 72 h, über die Wochengrenze; ein Reiz ohne Platz verfällt, er wird nicht nachgeholt | 1.3, 5.2 |
 | R-103 | Hauptsportart ohne Ausdauerkern (MX, Fussball, Hyrox) | **Ziel und Kennzahl in der Hauptsportart:** ein Support-Ziel (FTP) nie als einziges; der Coach fragt nach Ziel und Kennzahl (Rundenzeit, Sprintzeit, Stationszeiten) und bei MX ohne Rennkalender nach Rennserie und A-Rennen, bevor er Phasen ableitet | 16.4.6–16.4.9 |
 | R-104 | Load-Ratio oder TSB soll eine Reduktion auslösen | **Guard bei tiefer Grundlast:** unter 6 Wochen Daten oder chronischer Last 25 ruht das ganze Verletzungsflag; dann gelten Wochenumfang (R-105) und Mehrsignal-Logik | 5.4, 5.6 |
-| R-105 | Wochenziel weicht vom Ist ab, oder eine Woche wird als Entlastung geplant | **Wochenvolumen aus dem Ist:** realer 4-Wochen-Schnitt (ohne Entlastungswochen) + 10 % je Woche (unter 4 h + 30 Min) bis zum Wochenziel; Entlastung 65–70 % des Schnitts, höchstens 75 % | 3, 5.2 |
+| R-105 | Wochenziel weicht vom Ist ab, oder eine Woche wird als Entlastung geplant | **Wochenvolumen aus dem Ist:** realer Schnitt der letzten normalen Wochen (R-160) + 10 % je Woche (unter 4 h + 30 Min) bis zum Wochenziel; Entlastung 65–70 % des Schnitts, höchstens 75 % | 3, 5.2 |
 | R-106 | Last einer Aktivität | **Lastmethode je Typ:** Ausdauer TSS-Variante, Kraft sRPE × Dauer, MX sRPE × Dauer (ohne Angabe RPE 8), Stretching, Mobilität und Spaziergänge Last 0 | 5.1, 16.4.3 |
 | R-156 | Tag auf der Piste (Abfahrt, Snowboard), geplant oder aufgezeichnet | **Zählt nicht zum Trainingsumfang:** nicht in Einheiten, Minuten, Stunden, Wochenschnitt und Wochensprung; die Belastung rechnet weiter über den Puls (Entscheid Fynn, 26.12.2026) | 5.1 |
 | R-157 | Sportart Fitness, ausgeplante Woche | **Mindestens zwei Krafteinheiten pro Woche:** auf jedem Level und in jeder Phase; weniger nur nach Abmachung mit dem Athleten, bei Krankheit, im Trainingslager oder bei einer Beschwerde, die Kraft ausschliesst (Entscheid Fynn, 26.12.2026) | 4, 8.2 |
+| R-160 | Steigerung des Wochenumfangs, davor krank oder eine Woche ausgefallen | **Normale Wochen und Aufbau danach:** Bezug für die +10 % ist der Schnitt der letzten normalen Wochen (mindestens drei), nie die letzte allein; Krankheits-, Ausfall-, Entlastungs- und Lagerwochen zählen nicht. Nach einer Krankheit zuerst rund 60 % (nur oberhalb des Halses 70 %) und nur Grundlage, dann rund 90 % (100 %) und wieder Intensität, danach die normale Steigerung bis zum Wochenziel; nach einer Ausfallwoche eine Woche ohne Steigerung (Fynn, 28.12.2026, aus der Praxis abgeleitet) | 3, 11.3 |
 | R-107 | Warnsymptom (Atemnot, Brustschmerz, Herzstolpern, Schwindel, Ohnmacht, Fieber) | **Warnsymptome vor Trainingslogik:** keine intensive Belastung und kein Maximaltest bis zur Abklärung, ärztliche Abklärung empfehlen, keine Diagnose; fällt es auf einen Pflichttermin (R-108), meldet der Athlet es vor der Belastung der Betreuung vor Ort | 11.2, 12.2 |
 | R-108 | Termin von Dritten, nicht verschiebbar | **Pflichttermin als eigener Typ:** nie verschieben oder auslassen, harter Tag ohne Taper, die 2 Tage davor ohne harte Einheit, am Tag danach locker oder Ruhe; bei unklarer Art nachfragen; Testresultate übernehmen, soweit das Protokoll vergleichbar ist | 3.2 |
 | R-109 | MX-Athlet ausserhalb einer Rennserie | **Reize nach Fahrtagen:** harte Tage höchstens 3; 2–3 Fahrtage → Rad/Lauf nur Grundlage; 1 Fahrtag → dazu ein Reiz im Support (Schwelle/VO2max im Wechsel); 0 Fahrtage → Katalog nach Wochenstunden; jeder Fahrtag mit Tagesziel und Bausteinen aus MX01–MX12, dieselbe Tagesstruktur höchstens zweimal in Folge | 16.4.4, 16.4.7 |
@@ -95,7 +98,7 @@
 | R-04 | A-Wettkampf angelegt | CTL-Zieltrajektorie vom aktuellen CTL zum geschätzten Ziel-CTL berechnen; bei Konflikt mit +10 %-Regel transparent melden, nicht überschreiben | 10.3 |
 | R-05 | Wöchentlicher CTL-Ist-Check | CTL-Wachstum vs. Zieltrajektorie vergleichen: Athlet läuft voraus + Completion <90 % oder auffällige Recovery-Signale → nächste Zyklus-Woche als Deload klassifizieren/vorziehen; läuft hinterher → Ziel/Zeitplan anpassen, nie Progressionsregel brechen | 10.3.1 |
 | R-06 | Einzelne Einheit verpasst/verändert | Rest der Woche automatisch neu verteilen (anteilig auf verbleibende Tage, innerhalb 10 %-Regel) statt Plan unverändert stehen zu lassen | 5.5 |
-| R-07 | Rückkehr nach Pause (Krankheit >48h/Verletzung/geplante Pause) | Start bei ~50–70 % des Vor-Pause-Volumens, +10 %/Woche zurück zum Ausgangsniveau, Intensität erst nach 1–2 Wochen; zusätzlich kein Lauf über 1.10 × dem längsten der letzten 30 Tage (R-81), Höhenmeter erst nach dem flachen Volumen (R-69) | 11, 5.4.1, 19.2 |
+| R-07 | Rückkehr nach Pause (Krankheit >48h/Verletzung/geplante Pause) | Start bei ~50–70 % des Vor-Pause-Volumens, +10 %/Woche zurück zum Ausgangsniveau, Intensität erst nach 1–2 Wochen; nach einer Krankheit unter 14 Tagen die zwei Stufen aus R-160; zusätzlich kein Lauf über 1.10 × dem längsten der letzten 30 Tage (R-81), Höhenmeter erst nach dem flachen Volumen (R-69) | 11, 5.4.1, 19.2 |
 | R-08 | A-Wettkampf rückt in 8–14-Tage-Fenster | 3:1-Zyklus wird durch Taper-Profil überschrieben (Volumen schrittweise −20 % → −60 %, Intensität konstant) | 7 |
 | R-09 | Trainingslager-/Höhen-/Hitze-/MX-Technik-Zeitraum im Kalender markiert | Regulärer Zyklus wird durch das jeweilige Spezialprofil ersetzt (siehe 0.5) | 16, 16.3, 16.4 |
 | R-35 | Athlet/Coach vereinbart explizit eine wiederkehrende Struktur- oder Termin-Präferenz – **jede Form**, nicht nur AM/PM-Kombinationen: z. B. "Di/Do: Lauf morgens + Athletik abends" **oder** "jeden Mittwoch Social Ride" **oder** "Freitag nie Schwelleneinheiten" | Als **dauerhaftes Athleten-Trainingsskelett** speichern (Wochentag→Aktivität/Slot-Zuordnung), nicht nur für die aktuelle Woche anwenden. Bei jeder Wochengenerierung – nah oder fern – zuerst prüfen, ob ein gespeichertes Skelett existiert, und Session-**Typ**-Zuweisung (Abschnitt 1/4) darin einsetzen, statt Struktur pauschal neu abzuleiten. Skelett bleibt gültig, bis Athlet/Coach es explizit ändert – nicht automatisch verwerfen, sobald der Planungshorizont über die unmittelbare Woche hinausgeht, und **nicht nach einer einzelnen Woche stillschweigend fallen lassen** | 8.4, 0 (neu) |
@@ -218,6 +221,8 @@ Diese Regeln setzt der Code durch (Entscheid, Sperre, Prüfung); das Modell frag
 | R-152 | Gefühl und Messwert widersprechen sich | **Ton:** eine Frage statt eines Vorwurfs; eine Frage des Athleten ist keine Forderung | 0.4 |
 | R-153 | Zahlen in Nachrichten | **Datenhygiene:** Kilometer nie über Sportarten addieren, Temperatur nur vom Wetterdienst, Zählungen («Tage in Folge») und Angaben zu vergangenen Einheiten nur aus dem Datensatz, leere Aufzeichnungen und ein erneuter Import lösen keine Nachricht aus | 0.8 |
 | R-154 | Gespeicherte Nachrichten und Ausfälle | **Sauberer Verlauf:** interne Hinweise nie in der Nachricht des Athleten, Ausfalltext ohne Technik, verdorbener Text wird neu erzeugt | 0.8 |
+| R-158 | Unter der Woche fällt etwas aus oder kommt dazu | **Umplanung statt Neuaufbau:** angepasst wird nur die betroffene Woche und darin nur, was sich ändern muss; eine harte Einheit ohne Platz verfällt | 0.8 |
+| R-159 | Ein Gerät fehlt, oder der Athlet ist unterwegs | **Feste Regel mit Ende:** bis dahin steht diese Sportart nicht im Plan; beim Rad fragt der Coach am letzten Tag nach | 0.8 |
 
 ---
 
@@ -354,9 +359,16 @@ Zone-Vorgaben sollten nicht nur HF/Pace/Watt, sondern auch die Trittfrequenz umf
 Jeder Fortschritt muss an mind. einer KPI sichtbar sein, bevor die nächste Progressionsstufe freigeschaltet wird (**doppelte Progression**: erst Volumen stabil, dann Intensität steigern).
 
 **Progressionsregeln:**
-- Max. +10 % Wochenvolumen zyklusübergreifend
+- Max. +10 % Wochenvolumen zyklusübergreifend, ab dem Schnitt der letzten normalen Wochen (R-160)
 - Intensität erst erhöhen, wenn Zielumfang 2 Zyklen stabil toleriert wurde
 - Deload alle 3–4 Zyklen ist nicht optional, sondern Teil der Progression
+
+**Bezug für die 10 % (R-160, Ergänzung von Fynn, 28.12.2026):** Das ist eine Ableitung aus der Praxis, keine Zahl aus einer einzelnen Studie. Wie schwach die 10 % selbst belegt sind, steht in 5.4.1.
+- Gerechnet wird ab dem Schnitt der letzten normalen Wochen, nie ab der letzten Woche allein. Wer 10 Stunden gewohnt ist und krank auf 2 fällt, bräuchte sonst rund 17 Wochen zurück.
+- Es zählen die normalen der letzten vier Kalenderwochen. Sind es weniger als drei, kommen die nächsten davor dazu, höchstens acht Wochen zurück. Gibt es auch dort keine drei, zählen die stärksten der übrigen mit.
+- Nicht normal sind: krank und weniger trainiert als üblich, Ausfall (unter 60 % des Üblichen), Entlastung, Trainingslager, nichts aufgezeichnet. Mehr als zwei tiefe Wochen ohne Krankheit sind der neue Umfang und zählen alle.
+- Nach einer Ausfallwoche bleibt die nächste beim Schnitt, gesteigert wird danach. Das entspricht einem Schritt zurück im Mesozyklus. Nach mehr als zwei schwachen Wochen am Stück kommt der Umfang in Schritten von 30 % des Schnitts zurück, beginnend bei mindestens 60 %.
+- Die 60 % und die 30 % sind Startwerte ohne eigene Quelle in Abschnitt 18.
 
 ### 3.1 Strava-Segmente als Zwischen-Signal (sportartübergreifend – nicht als Ersatz für den Test)
 
@@ -1110,6 +1122,7 @@ VO2max und Trainingsanpassungen beginnen bereits ab ca. 2 Wochen Pause messbar a
 - Start bei **~50–70 % des Vor-Pause-Volumens**, nicht bei 100 %.
 - Steigerung um max. 10 %/Woche zurück zum Ausgangsniveau (gleiche Regel wie Abschnitt 3, aber vom reduzierten Startpunkt aus).
 - **Intensität (HIT/Schwelle) erst nach 1–2 Wochen** wieder einführen, Volumen zuerst stabilisieren. Nach einer Krankheit dauert der Einstieg so lange wie die Krankheit, mindestens 3 und höchstens 14 Tage; das erste Drittel ist kurz und locker (R-122).
+- **Umfang nach einer Krankheit unter 14 Tagen (R-160, Ergänzung von Fynn, 28.12.2026):** Er kommt in zwei Stufen zurück, gemessen am Schnitt der letzten normalen Wochen (Abschnitt 3). Während des Einstiegs sind es rund 60 % und nur Grundlage, bei Symptomen nur oberhalb des Halses rund 70 %. Danach gleich lang rund 90 % (100 %) und wieder Intensität, dann die normale Steigerung bis zum Wochenziel. Nach einer Woche Krankheit ist das je eine Woche. Diese Stufen gehen einer Vorgabe und einem Trainingslager vor. Ab 14 Tagen Pause gilt der Start bei 50–70 % wie oben, und immer gilt das Strengere.
 - **Nach einer Beschwerde in einer Sportart mit Stossbelastung (R-124):** durchgehend locker, die längste Einheit wächst je Woche von 30 über 40 und 50 auf 60 Minuten. Obergrenze ist der Stand vor der Verletzung. Eine Einheit wird nie mit Gehen auf eine Zieldauer aufgefüllt.
 - 3:1-Zyklus pausiert während des Wiedereinstiegs, genau wie beim Taper (Abschnitt 7) überschreibt eine aktive "Return"-Phase den regulären Zyklus-Plan.
 

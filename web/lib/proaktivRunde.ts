@@ -26,7 +26,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { chatAufruf, type ChatAnfrage, type ChatAntwort } from "./llm/chatAufruf";
-import { appendUserNote, dispatchCoachTool, withClosingRequest } from "./coachTools";
+import { appendUserNote, dispatchCoachTool, nameImZug, withClosingRequest } from "./coachTools";
 import { neuErzeugen, neuErzeugenHinweis, notfassung } from "./ausgabeFilter";
 import { pruefeAussagen } from "./aussagenPruefung";
 import { merkeSchwellenZweifel } from "./schwellenZweifel";
@@ -138,7 +138,7 @@ export async function proaktiveWerkzeugRunde(p: {
   buche(response);
 
   const toolUses = response.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
-  const benutzteWerkzeuge = toolUses.map((t) => t.name);
+  const benutzteWerkzeuge = toolUses.map(nameImZug);
   // ── KEIN RUECKFALL AUF DEN ENTWURF ──────────────────────────────────────
   //
   // Naheliegend waere, bei leerem Abschluss den Text aus Runde 1 zu nehmen —
@@ -155,8 +155,8 @@ export async function proaktiveWerkzeugRunde(p: {
   // Reservierung wird freigegeben. Die anderen beiden Kanaele senden dann
   // nichts — auch das ist besser, als eine Zusage zu verschicken, die niemand
   // eingeloest hat.
+  const results: Anthropic.ToolResultBlockParam[] = [];
   if (toolUses.length > 0) {
-    const results: Anthropic.ToolResultBlockParam[] = [];
     for (const t of toolUses) {
       // Plan-Aenderungen aus einer ungefragten Nachricht: nur die naechsten
       // Tage und nie gepinnt (lib/massnahmeHorizont.ts) — hart hier, nicht nur
@@ -259,8 +259,10 @@ export async function proaktiveWerkzeugRunde(p: {
   // zweiten Fassung, faellt der Satz weg. Und mehr als EINE Frage, wenn eine der Antworten in einen
   // Zustand gehoert (R-140, lib/engines/fragen.ts): dann bleibt am Ende nur eine stehen.
   const befund = neuErzeugen(rohText(response));
+  // Die Minuten einer Woche, die ein Werkzeug eben gerechnet hat, darf die Nachricht nennen.
+  const gerechnet = results.flatMap((r) => (typeof r.content === "string" ? [r.content] : []));
   const pruefe = async (t: string): Promise<Falschaussage[] | null> => {
-    const alle = [...((await (p.aussagen ?? ((x: string) => pruefeAussagen(p.userId, x, "")))(t)) ?? []), ...(p.pruefeDazu?.(t) ?? [])];
+    const alle = [...((await (p.aussagen ?? ((x: string) => pruefeAussagen(p.userId, x, "", null, { gerechnet })))(t)) ?? []), ...(p.pruefeDazu?.(t) ?? [])];
     return alle.length > 0 ? alle : null;
   };
   const falsch = befund ? null : await pruefe(rohText(response));

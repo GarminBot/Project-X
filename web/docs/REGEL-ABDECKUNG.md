@@ -204,3 +204,11 @@ zweiten Versuch des Neuaufbaus. Bei R-75 (Repo R-88) lehnt das Werkzeug ab, wenn
 | Fynn | Repo | Regel | Durchsetzung | Auslöser | Beleg | Noch offen |
 |---|---|---|---|---|---|---|
 | R-142 | R-155 | Renntag: ein Eintrag, Aufwärmen, Wahl für die Uhr, Rückmeldung zum Rennen | Code | Wochenplan, Chat, Uhr, Sync | lib/renntag.ts; lib/renntagPlan.ts; lib/renntagAblauf.ts; lib/renntagAufzeichnung.ts; lib/startzeitFrage.ts | Die Startzeit weiss nur der Athlet; Zielpace und «alles in einem» sind auf einer echten Uhr noch nicht gelaufen |
+
+## Nachtrag: Normale Wochen und Aufbau nach Krankheit (28.12.2026)
+
+| Fynn | Repo | Regel | Durchsetzung | Auslöser | Beleg | Noch offen |
+|---|---|---|---|---|---|---|
+| R-145 | R-158 | Umplanung unter der Woche statt Neuaufbau | Code | Planlauf | lib/umplanung.ts; lib/umplanungAblauf.ts | – |
+| R-146 | R-159 | Fehlendes Gerät als feste Regel mit Ende, Nachfrage am letzten Tag | Code | Chat, Planlauf | lib/engines/geraetFehlt.ts; lib/radFrage.ts; lib/radFragePflege.ts | Nachgefragt wird nur beim Rad |
+| R-147 | R-160 | Bezug für die +10 % sind die letzten normalen Wochen; nach einer Krankheit kommt der Umfang in Stufen zurück | Code, Validator | Wochenplan, Fortschreibung, Chat, Lastprüfung | lib/wochenumfang.ts; lib/krankheit.ts; lib/lastJeSportart.ts; lib/wochenvertragNetz.ts | Planzeilen älter als 35 Tage sind gelöscht: weiter zurück zählt nur, was aufgezeichnet ist. Entlastungs- und Testwochen verschieben sich nach einer Krankheit nicht |

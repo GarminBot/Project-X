@@ -11,8 +11,9 @@
 // ── WAS GILT (docs 11.2, 11.3 und R-122; Auftrag «Stabilisierung», 22.12.2026) ─────────────
 //
 // Bis zur Freigabe: unterhalb des Halses kein Training, oberhalb nichts ueber locker. Danach der
-// Wiedereinstieg, so lang wie die Krankheit: im ersten Drittel kurz und locker, dann locker im
-// normalen Umfang. Intensitaet, Tests, Sprints, Antritte, Spruenge und schwere Kraft erst nach
+// Wiedereinstieg, so lang wie die Krankheit: im ersten Drittel kurz und locker, dann locker. Der
+// Wochenumfang kommt in Stufen zurueck; ihn haelt nicht diese Sperre, sondern lib/wochenumfang.ts
+// (Fynn, 28.12.2026). Intensitaet, Tests, Sprints, Antritte, Spruenge und schwere Kraft erst nach
 // Ablauf — oder, wenn eine Abklaerung noetig ist, erst mit ihr. Die Tage rechnet lib/krankheit.ts;
 // ohne Freigabe als kaeme sie so frueh wie moeglich. Kommt sie spaeter, zieht der naechste Lauf nach
 // (lib/krankheitAblauf.ts).
@@ -139,6 +140,7 @@ function folge(z: Zeile, f: KrankheitsFenster, o: Opts): Folge | null {
 
 const tag = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
 const OHNE_WAS = "keine Schwelle, kein HIT, kein Test, keine Sprints oder Antritte, keine Sprünge und keine schwere Kraft";
+const IN_STUFEN = "Der Wochenumfang kommt in Stufen zurück, zuerst deutlich weniger als üblich, dann fast wie üblich; die Minuten je Woche rechnet der Code.";
 
 /** Fuer den Auftrag an die Planung; "" ohne offene Krankheit und ohne Wiedereinstieg. */
 export function krankheitsAuftrag(k: Lage, heute: string): string {
@@ -152,8 +154,8 @@ export function krankheitsAuftrag(k: Lage, heute: string): string {
     (f.bisAbklaerung
       ? `- ${f.ruheVor ? `Ab ${tag(f.ruheVor)} nur locker` : "Nur locker"}, im ganzen Plan ${OHNE_WAS}: das gibt erst eine Abklärung durch eine Fachperson frei, und die fehlt noch.\n`
       : f.bisFreigabe
-        ? `- ${f.ruheVor ? `Ab ${tag(f.ruheVor)} nur locker` : "Nur locker"}, im ganzen Plan ${OHNE_WAS}: das gibt erst er selbst frei, wenn er 48 Stunden beschwerdefrei war. Danach entsteht der Plan neu. Nach dem kurzen Teil ist der lockere Umfang wieder normal.\n`
-      : `- ${f.ruheVor ? `Ab ${tag(f.ruheVor)} nur locker; bis` : "Bis"} und mit ${tag(shiftIsoDate(f.lockerVor, -1))} ${OHNE_WAS}. Nach dem kurzen Teil ist der lockere Umfang wieder normal.\n`) +
+        ? `- ${f.ruheVor ? `Ab ${tag(f.ruheVor)} nur locker` : "Nur locker"}, im ganzen Plan ${OHNE_WAS}: das gibt erst er selbst frei, wenn er 48 Stunden beschwerdefrei war. Danach entsteht der Plan neu. ${IN_STUFEN}\n`
+      : `- ${f.ruheVor ? `Ab ${tag(f.ruheVor)} nur locker; bis` : "Bis"} und mit ${tag(shiftIsoDate(f.lockerVor, -1))} ${OHNE_WAS}. ${IN_STUFEN}\n`) +
     "- Das geht vor vereinbarten Ruhetagen, Wochenzahlen und Makroplan: weniger ist in diesen Tagen richtig.\n" +
     "- Der Code setzt es durch. Feste Termine bleiben stehen."
   );
@@ -226,7 +228,10 @@ export function krankheitsHinweis(k: KrankheitsLage, heute: string): string | nu
     ? `${hart} kommen erst zurück, wenn eine Fachperson es abgeklärt hat. Sag deinem Coach, was sie gesagt hat.`
     : `${hart} kommen frühestens ab ${tag(f.fruehestens ?? f.lockerVor)} zurück.`;
   if (k.zustand === "wiedereinstieg") {
-    return `Wiedereinstieg nach deiner Krankheit: ${f.kurzVor && f.kurzVor > heute ? `bis ${tag(shiftIsoDate(f.kurzVor, -1))} kurz und locker, danach locker` : "locker"} im normalen Umfang. ${danach}`;
+    const kurz = f.kurzVor && f.kurzVor > heute ? `bis ${tag(shiftIsoDate(f.kurzVor, -1))} kurz und locker, danach locker` : "locker";
+    const r = k.rueckkehr.find((x) => x.ab <= heute && heute < x.ende);
+    const umfang = r ? `, ${heute < r.stufe2 ? "zuerst " : ""}mit rund ${Math.round(r.anteile[heute < r.stufe2 ? 0 : 1] * 100)} % deines üblichen Umfangs` : "";
+    return `Wiedereinstieg nach deiner Krankheit: ${kurz}${umfang}. ${danach}`;
   }
   // Feste Termine und Rennen bleiben im Plan stehen, die sagt er selbst ab: der Satz darf nicht behaupten, es stehe nichts da.
   const jetzt = f.ruheVor ? "Du bist krank gemeldet: kein Training, auch kein fester Termin und kein Rennen" : "Du bist krank gemeldet, im Plan steht nur Lockeres";

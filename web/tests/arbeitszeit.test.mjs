@@ -97,7 +97,7 @@ test("Auftrag: mit Stufen die naechste, ohne Stufen das Erreichte, nach Entlastu
   const lauf = arbeitszeitAuftrag(stand, false);
   assert.match(lauf, /Schwelle zuletzt 40 Min \(Woche ab 09\.11\.\), also mindestens 40 Min/);
   assert.doesNotMatch(lauf, /Stufen:/, "die Stufen des Rad-Profils gehen nicht an Laeufer");
-  assert.match(arbeitszeitAuftrag({ schwelle: { ...stand.schwelle, nachEntlastung: true } }, true), /danach Entlastung oder Test: eine Stufe zurueck, also 30 Min/);
+  assert.match(arbeitszeitAuftrag({ schwelle: { ...stand.schwelle, nachEntlastung: true } }, true), /danach Entlastung, Test, Krankheit oder Ausfall: eine Stufe zurueck, also 30 Min/);
   assert.equal(arbeitszeitAuftrag({}, true), "");
 });
 

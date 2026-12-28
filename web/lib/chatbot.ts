@@ -55,6 +55,7 @@ import {
   appendUserNote,
   coachTools,
   dispatchMitBeilagen,
+  nameImZug,
   TRUNCATION_HINT,
   withClosingRequest,
   mitAblehnungsHinweis,
@@ -881,7 +882,7 @@ ${ernaehrungOut.text}</jetzt>` },
       break;
     }
     toolsPending = true;
-    turnLog.tools.push(...toolUses.map((t) => t.name));
+    turnLog.tools.push(...toolUses.map(nameImZug));
     // Vorlaeufigen Text verwerfen — was tatsaechlich passiert ist, sagt die
     // Abschluss-Antwort unten.
     rundenText = "";
@@ -893,7 +894,7 @@ ${ernaehrungOut.text}</jetzt>` },
         content: await dispatchMitBeilagen(userId, toolUse, userText, beilagen, images.length > 0),
       })),
     );
-    werkzeugErgebnisse.push(...toolResults.map((r, k) => ({ name: toolUses[k].name, text: r.content })));
+    werkzeugErgebnisse.push(...toolResults.map((r, k) => ({ name: nameImZug(toolUses[k]), text: r.content })));
 
     // Leere Text-Blöcke rausfiltern (siehe app/api/coach/route.ts für die
     // ausführliche Begründung: "text content blocks must be non-empty").

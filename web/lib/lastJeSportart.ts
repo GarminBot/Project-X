@@ -6,7 +6,7 @@
 // Sprung. So stiegen die Laufkilometer ueber Wochen um rund die Haelfte, ohne dass etwas anschlug.
 //
 // Die Regel: fuer jede Sportart mit Stossbelastung (STOSS_FAMILIEN) zaehlen ihre eigenen Minuten,
-// hoechstens zehn Prozent ueber dem Schnitt der letzten vier Wochen. Nie werden Sportarten
+// hoechstens zehn Prozent ueber dem Schnitt seiner letzten normalen Wochen. Nie werden Sportarten
 // zusammengezaehlt, und Minuten statt Kilometer, weil eine Planzeile ihre Dauer kennt und ihre
 // Strecke nicht.
 //
@@ -18,10 +18,11 @@
 // Zehn-Prozent-Regel selbst ist schwach belegt (Trainingsgrundlagen 5.4.1): sie ist ein Gelaender.
 // Die einzelne zu lange Einheit haelt lib/gelaendeRegeln.ts auf, der besser belegte Schutz.
 //
-// Eine Woche zaehlt zum Schnitt, wenn in ihr ueberhaupt etwas aufgezeichnet wurde — auch mit null
-// Laufminuten: wer drei Wochen nur Rad fuhr, hat drei Wochen lang nicht gelaufen. Ferien, Lager und
-// Entlastungswochen zaehlen nicht, wie beim Wochenumfang. Mit weniger als zwei Wochen gibt es keine
-// Grenze.
+// Zum Schnitt zaehlen dieselben Wochen wie beim ganzen Wochenumfang (lib/wochenumfang.ts, NORMALE
+// WOCHEN) — auch mit null Laufminuten: wer drei Wochen nur Rad fuhr, hat drei Wochen lang nicht
+// gelaufen. Ferien, Lager, Entlastungs-, Krankheits- und Ausfallwochen zaehlen nicht, und nach einer
+// Krankheit kommt auch das Laufen in denselben Stufen zurueck. Mit weniger als zwei Wochen gibt es
+// keine Grenze.
 //
 // ── WAS WEICHT ──────────────────────────────────────────────────────────────
 // Zuerst der Umfang (lockere Einheit, lange Einheit), dann die Dichte, zuletzt die Intensitaet.
@@ -32,6 +33,7 @@
 
 import { familienDerZeile, istSchonendeZeile } from "./beschwerden";
 import { STOSS_FAMILIEN } from "./beschwerdeRueckkehr";
+import type { Rueckkehr } from "./krankheit";
 import { aufDauer, nimmUmfang } from "./kuerzen";
 import { istLastfrei, istLastfreiTitel } from "./lastfrei";
 import type { SportFamilie } from "./sportFamilie";
@@ -41,7 +43,10 @@ import { shiftIsoDate, wochenMontag } from "./time";
 import {
   aufzeichnungsTage,
   bezugsMontag,
+  imAufbau,
+  minutenImAufbau,
   SCHNITT_WOCHEN,
+  schnittUeber,
   schritteBis,
   UMFANG_SPIEL_MIN,
   umfangsVerstoesse,
@@ -69,8 +74,10 @@ export type SportLast = {
   familie: SportFamilie;
   proTag: ReadonlyMap<string, number>;
   schnittVor: (montag: string) => WochenSchnitt;
-  /** Wochen, in denen eine andere Regel gilt (Lager, Rennserie, krank, Wiederaufbau nach einer Beschwerde). */
+  /** Wochen, in denen eine andere Regel gilt (Lager, Rennserie, Wiederaufbau nach einer Beschwerde). */
   ausgenommenAm?: (montag: string) => boolean;
+  /** Die Stufen nach einer Krankheit (lib/krankheit.ts). */
+  rueckkehr?: readonly Rueckkehr[];
 };
 export type LastJeSportart = { hauptsport: string | null; sportarten: SportLast[] };
 
@@ -88,6 +95,14 @@ export function minutenDerSportart(z: LastPlanZeile, familie: SportFamilie, haup
   return familien.has(familie) ? Math.round(Math.max(0, z.durationMin ?? 0) / familien.size) : 0;
 }
 
+const einmal = <T>(rechne: (montag: string) => T): ((montag: string) => T) => {
+  const da = new Map<string, T>();
+  return (montag) => {
+    if (!da.has(montag)) da.set(montag, rechne(montag));
+    return da.get(montag)!;
+  };
+};
+
 /** Was der Athlet in jeder Sportart mit Stossbelastung bis heute gemacht hat. */
 export function lastJeSportart(a: {
   einheiten: readonly UmfangEinheit[];
@@ -96,11 +111,19 @@ export function lastJeSportart(a: {
   hauptsport: string | null;
   /** Wochen, die nicht zum Schnitt zaehlen (Trainingslager, Entlastungswoche). */
   ausserhalb?: (montag: string) => boolean;
+  /** War er an diesem Tag krank oder erst im Wiedereinstieg? */
+  krank?: (tag: string) => boolean;
+  /** Bis dahin hat er trainiert, nur nicht alles aufgezeichnet (profile.fundament). */
+  ohnePauseBis?: string | null;
+  rueckkehr?: readonly Rueckkehr[];
   ausgenommenAm?: (montag: string, familie: SportFamilie) => boolean;
   /** Was ein neues Konto fuer diese Sportart nennt (lib/aufnahme.ts); gilt, solange die Aufzeichnungen keinen Schnitt hergeben. */
   genannt?: (familie: SportFamilie) => number | null;
 }): LastJeSportart {
   const aufgezeichnet = aufzeichnungsTage(a.einheiten);
+  // Dieselben Wochen wie fuer den ganzen Umfang. Je Woche einmal gerechnet: eine Pruefung fragt oft.
+  const alles = vergangeneMinutenJeTag(a.einheiten, a.vergangen, a.heute);
+  const gesamt = einmal((montag) => wochenSchnitt(alles, montag, { ausserhalb: a.ausserhalb, aufgezeichnet, krank: a.krank, ohnePauseBis: a.ohnePauseBis }));
   const sportarten: SportLast[] = [];
   for (const familie of STOSS_FAMILIEN) {
     const proTag = vergangeneMinutenJeTag(
@@ -112,12 +135,13 @@ export function lastJeSportart(a: {
     sportarten.push({
       familie,
       proTag,
-      schnittVor: (montag) => {
-        const s = wochenSchnitt(proTag, montag, { ausserhalb: a.ausserhalb, aufgezeichnet, auchOhneMinuten: true });
+      schnittVor: einmal((montag) => {
+        const s = schnittUeber(proTag, gesamt(montag));
         const genannt = s.minuten == null ? (a.genannt?.(familie) ?? null) : null;
         return genannt == null ? s : { ...s, minuten: genannt, quelle: "angabe" as const };
-      },
+      }),
       ausgenommenAm: a.ausgenommenAm ? (montag) => a.ausgenommenAm!(montag, familie) : undefined,
+      rueckkehr: a.rueckkehr,
     });
   }
   return { hauptsport: a.hauptsport, sportarten };
@@ -134,17 +158,27 @@ export function sportSchnitte(last: LastJeSportart | null | undefined, heute: st
   });
 }
 
-export type SportGrenze = { grenze: number; schnitt: number; grund: "schnitt" | "sockel" | "rueckkehr" };
+export type SportGrenze = {
+  grenze: number;
+  schnitt: number;
+  grund: "schnitt" | "sockel" | "rueckkehr" | "krankheit";
+  /** Hoechstens der Schnitt selbst (lib/wochenumfang.ts WochenGrenze). */
+  ohneSteigerung?: boolean;
+};
 
-/** So viele Minuten traegt eine Woche, die `schritte` Wochen nach dem Schnitt liegt. `davor`: sein bester Schnitt der letzten Monate. */
+/**
+ * So viele Minuten traegt eine Woche, die `schritte` Wochen nach dem Schnitt liegt (0: direkt nach einer
+ * Ausfallwoche, noch ohne Steigerung). `davor`: sein bester Schnitt der letzten Monate.
+ */
 export function erlaubteSportMinuten(schnitt: number, schritte: number, davor = 0, anteil: number = S.steigerungAnteil): SportGrenze {
+  const nachBeginn = Math.max(0, schritte - 1);
   const stufen: [SportGrenze["grund"], number][] = [
     ["schnitt", Math.max(schnitt * (1 + anteil) ** schritte, schnitt + S.mindestSchrittMin * schritte)],
-    ["sockel", S.sockelMin + S.mindestSchrittMin * (schritte - 1)],
-    ["rueckkehr", davor * S.rueckkehrAnteil * (1 + anteil) ** (schritte - 1)],
+    ["sockel", S.sockelMin + S.mindestSchrittMin * nachBeginn],
+    ["rueckkehr", davor * S.rueckkehrAnteil * (1 + anteil) ** nachBeginn],
   ];
   const [grund, grenze] = stufen.reduce((a, b) => (b[1] > a[1] ? b : a));
-  return { grenze: Math.round(grenze), schnitt, grund };
+  return { grenze: Math.round(grenze), schnitt, grund, ...(schritte === 0 ? { ohneSteigerung: true } : {}) };
 }
 
 /** Die Grenze dieser Sportart fuer die Woche ab `montag` — null ohne Schnitt oder wo eine andere Regel gilt. */
@@ -152,19 +186,24 @@ export function sportGrenzeFuer(montag: string, s: SportLast, heute: string): Sp
   if (s.ausgenommenAm?.(montag) === true) return null;
   const bezug = bezugsMontag(heute);
   const vor = montag >= bezug ? bezug : montag;
-  const schnitt = s.schnittVor(vor).minuten;
+  const { minuten: schnitt, ausfall } = s.schnittVor(vor);
   if (schnitt == null) return null;
   let davor = 0;
   for (let i = 1; i <= S.rueckkehrWochen - SCHNITT_WOCHEN; i++) davor = Math.max(davor, s.schnittVor(shiftIsoDate(vor, -7 * i)).minuten ?? 0);
-  return erlaubteSportMinuten(schnitt, montag >= bezug ? schritteBis(montag, heute) : 1, davor, steigerungAnteilDerFamilie(s.familie));
+  const g = erlaubteSportMinuten(schnitt, schritteBis(montag, heute, { ausfall, rueckkehr: s.rueckkehr }), davor, steigerungAnteilDerFamilie(s.familie));
+  // Nach einer Krankheit dieselben Stufen wie der ganze Umfang; bis zum Sockel haelt die Grenze der Woche allein.
+  const stufe = minutenImAufbau(montag, { heute, vergangenProTag: s.proTag, rueckkehr: s.rueckkehr }, schnitt);
+  return stufe != null && stufe < g.grenze ? { grenze: Math.min(g.grenze, Math.max(stufe, S.sockelMin)), schnitt, grund: "krankheit" } : g;
 }
 
 /** Woher die Grenze kommt, in einem Halbsatz. */
 function herkunft(g: SportGrenze, familie: SportFamilie): string {
   const wort = stossWort(familie);
-  const war = `im Schnitt der letzten vier Wochen waren es ${g.schnitt} Min ${wort} je Woche`;
+  const war = `im Schnitt seiner letzten normalen Wochen waren es ${g.schnitt} Min ${wort} je Woche`;
+  if (g.grund === "krankheit") return `${war}; nach der Krankheit kommt auch das in Stufen zurueck`;
   if (g.grund === "sockel") return `${war}; bis ${S.sockelMin} Min, dreimal eine lockere halbe Stunde, geht ohne Aufbau`;
   if (g.grund === "rueckkehr") return `${war}; nach Wochen mit wenig ${wort} beginnt er bei rund ${Math.round(S.rueckkehrAnteil * 100)} % dessen, was davor war`;
+  if (g.ohneSteigerung) return `${war}; noch ohne Steigerung, weil die Woche davor deutlich unter dem Schnitt lag`;
   return `${war}, dazu kommen je Woche hoechstens ${Math.round(steigerungAnteilDerFamilie(familie) * 100)} % oder ${S.mindestSchrittMin} Min`;
 }
 
@@ -203,6 +242,7 @@ export type SportLastVerstoss = {
   geplant: number;
   grenze: number;
   schnitt: number;
+  grund: SportGrenze["grund"];
   /** Laesst sich in der Planung kuerzen: zaehlt fuer den zweiten Versuch und haelt eine Aenderung auf. */
   hart: boolean;
   text: string;
@@ -231,6 +271,7 @@ export function sportLastVerstoesse(zeilen: readonly LastPlanZeile[], last: Last
         geplant: t.vorbei + t.geplant,
         grenze: g.grenze,
         schnitt: g.schnitt,
+        grund: g.grund,
         hart,
         text: hart
           ? `${kopf} geplant — hoechstens ${grenze}.` +
@@ -247,38 +288,36 @@ export function sportLastVerstoesse(zeilen: readonly LastPlanZeile[], last: Last
  * Derselbe Verstoss als Satz fuer den Athleten, wenn der Code gekuerzt hat: seine Zahl, sein Schnitt
  * (wie auf der Analyse-Seite), was daraus folgt und was bleibt.
  */
-export function grenzeInWorten(v: Pick<SportLastVerstoss, "montag" | "sport" | "geplant" | "schnitt">, heute: string): string {
+export function grenzeInWorten(v: Pick<SportLastVerstoss, "montag" | "sport" | "geplant" | "schnitt"> & { grund?: SportGrenze["grund"] }, heute: string): string {
   const wort = stossWort(v.sport);
   const diese = wochenMontag(heute);
   const wann = v.montag === diese ? "Diese Woche" : v.montag === shiftIsoDate(diese, 7) ? "Nächste Woche" : `In der Woche ab ${kurz(v.montag)}`;
-  return `${wann} wären es ${v.geplant} Minuten ${wort}, im Schnitt der letzten vier Wochen waren es ${v.schnitt}. Das ist ein zu grosser Schritt auf einmal, darum sind die lockeren Einheiten kürzer. Die harten bleiben.`;
+  const zahlen = `${wann} wären es ${v.geplant} Minuten ${wort}, im Schnitt deiner letzten normalen Wochen waren es ${v.schnitt}.`;
+  if (v.grund === "krankheit") return `${zahlen} Nach deiner Krankheit kommt der Umfang in Stufen zurück, darum sind die lockeren Einheiten kürzer.`;
+  return `${zahlen} Das ist ein zu grosser Schritt auf einmal, darum sind die lockeren Einheiten kürzer. Die harten bleiben.`;
 }
 
 export type Kuerzung = { datum: string; titel: string; von: number; auf: number };
+type KuerzbareZeile = LastPlanZeile & { detail: string };
 
-/**
- * Das letzte Netz: was nach dem Auftrag und dem zweiten Versuch noch ueber der Grenze einer Sportart
- * liegt, kuerzt der Code in der Reihenfolge der Regel (lib/kuerzen.ts nimmUmfang): zuerst die
- * lockeren Einheiten, dann die laengste. Harte Einheiten, Vereinbartes, Termine und gemischte
- * Einheiten bleiben. Reicht das nicht, bleibt der Rest als Befund stehen: eine Einheit zu streichen
- * entscheidet der Coach.
- */
-export function kuerzeAufGrenze<T extends LastPlanZeile & { detail: string }>(
+const mitFest = <T extends LastPlanZeile>(zeilen: readonly T[], istFest: (z: T) => boolean) => zeilen.map((z) => (istFest(z) ? { ...z, fest: true } : z));
+
+/** Nimmt aus jeder Woche von `zuViel` lockeren Umfang heraus; `passt`: darf diese Zeile dafuer kuerzer werden? */
+function kuerzeWochen<T extends KuerzbareZeile, V extends { montag: string; geplant: number; grenze: number }>(
   zeilen: readonly T[],
-  last: LastJeSportart,
+  zuViel: readonly V[],
   heute: string,
-  istFest: (z: T) => boolean = () => false,
+  istFest: (z: T) => boolean,
+  passt: (z: T, v: V) => boolean,
 ): { zeilen: T[]; gekuerzt: Kuerzung[] } {
   let stand = [...zeilen];
   const dauer = (i: number) => stand[i].durationMin ?? 0;
   const vorher = new Map<number, number>();
-  const verstoesse = sportLastVerstoesse(zeilen.map((z) => (istFest(z) ? { ...z, fest: true } : z)), last, heute).filter((v) => v.hart);
-  for (const v of verstoesse) {
+  for (const v of zuViel) {
     const kandidaten = stand
       .map((z, i) => ({ z, i }))
       .filter(({ z }) => z.date >= heute && wochenMontag(z.date) === v.montag && z.sessionTyp === "z1z2" && !istFest(z) && z.pinned !== true && z.fest !== true)
-      .filter(({ z }) => sportartenDerZeile(z, last.hauptsport).size === 1 && minutenDerSportart(z, v.sport, last.hauptsport) > S.kuerzesteLockereMin)
-      .filter(({ z }) => aufDauer(z, S.kuerzesteLockereMin) != null)
+      .filter(({ z, i }) => passt(z, v) && dauer(i) > S.kuerzesteLockereMin && aufDauer(z, S.kuerzesteLockereMin) != null)
       .map(({ i }) => i);
     if (kandidaten.length === 0) continue;
     const lang = kandidaten.length > 1 ? kandidaten.reduce((a, b) => (dauer(b) > dauer(a) ? b : a)) : null;
@@ -287,6 +326,33 @@ export function kuerzeAufGrenze<T extends LastPlanZeile & { detail: string }>(
     for (const [i, von] of k.gekuerzt) if (!vorher.has(i)) vorher.set(i, von);
   }
   return { zeilen: stand, gekuerzt: [...vorher].map(([i, von]) => ({ datum: stand[i].date, titel: zeilen[i].title, von, auf: dauer(i) })) };
+}
+
+/**
+ * Das letzte Netz: was nach dem Auftrag und dem zweiten Versuch noch ueber der Grenze einer Sportart
+ * liegt, kuerzt der Code in der Reihenfolge der Regel (lib/kuerzen.ts nimmUmfang): zuerst die
+ * lockeren Einheiten, dann die laengste. Harte Einheiten, Vereinbartes, Termine und gemischte
+ * Einheiten bleiben. Reicht das nicht, bleibt der Rest als Befund stehen: eine Einheit zu streichen
+ * entscheidet der Coach.
+ */
+export function kuerzeAufGrenze<T extends KuerzbareZeile>(
+  zeilen: readonly T[],
+  last: LastJeSportart,
+  heute: string,
+  istFest: (z: T) => boolean = () => false,
+): { zeilen: T[]; gekuerzt: Kuerzung[] } {
+  const zuViel = sportLastVerstoesse(mitFest(zeilen, istFest), last, heute).filter((v) => v.hart);
+  return kuerzeWochen(zeilen, zuViel, heute, istFest, (z, v) => sportartenDerZeile(z, last.hauptsport).size === 1 && minutenDerSportart(z, v.sport, last.hauptsport) > 0);
+}
+
+/**
+ * Dasselbe fuer die ganze Woche, aber nur im Aufbau nach einer Krankheit (Fynn, 28.12.2026). Sonst ist der
+ * Umfang ueber alle Sportarten ein Auftrag an die Planung und danach ein Befund. Hier geht es um die
+ * Gesundheit: was der Auftrag nicht erreicht hat, nimmt der Code heraus.
+ */
+export function kuerzeImAufbau<T extends KuerzbareZeile>(zeilen: readonly T[], k: UmfangKontext, istFest: (z: T) => boolean = () => false): { zeilen: T[]; gekuerzt: Kuerzung[] } {
+  const zuViel = umfangsVerstoesse(mitFest(zeilen, istFest), k).filter((v) => v.hart && imAufbau(v.montag, k.rueckkehr).length > 0);
+  return kuerzeWochen(zeilen, zuViel, k.heute, istFest, () => true);
 }
 
 /**
@@ -300,16 +366,17 @@ export function alleUmfangsVerstoesse(
   zeilen: readonly LastPlanZeile[],
   k: UmfangKontext,
   benanntEntlastung?: string | null,
-): { montag: string; geplant: number; hart: boolean; text: string; sport?: SportFamilie }[] {
+): { montag: string; geplant: number; grenze: number; hart: boolean; text: string; sport?: SportFamilie }[] {
   const zusammen = umfangsVerstoesse(zeilen, k, benanntEntlastung);
-  // In einer vorgegebenen Woche (Trainer, Athlet) nur ein Hinweis: seine Vorgabe steht ueber der Last.
-  const einzeln = (k.jeSportart ? sportLastVerstoesse(zeilen, k.jeSportart, k.heute) : []).map((v) => (k.vorgabeMin?.(v.montag) != null ? { ...v, hart: false } : v));
+  // In einer vorgegebenen Woche (Trainer, Athlet) nur ein Hinweis: seine Vorgabe steht ueber der Last, aber nie ueber der Krankheit.
+  const vorgegeben = (montag: string) => k.vorgabeMin?.(montag) != null && imAufbau(montag, k.rueckkehr).length === 0;
+  const einzeln = (k.jeSportart ? sportLastVerstoesse(zeilen, k.jeSportart, k.heute) : []).map((v) => (vorgegeben(v.montag) ? { ...v, hart: false } : v));
   return [...zusammen, ...einzeln.filter((v) => !zusammen.some((z) => z.montag === v.montag && z.art !== "zuWenigEntlastung" && z.grenze <= v.grenze))];
 }
 
 /**
  * Der Auftrag fuer den Neuaufbau: je Woche die Grenze jeder Sportart mit Stossbelastung, die er in
- * den letzten vier Wochen gemacht hat. Leer fuer alle, die nicht laufen und nicht Fussball spielen.
+ * seinen letzten normalen Wochen gemacht hat. Leer fuer alle, die nicht laufen und nicht Fussball spielen.
  */
 export function lastJeSportartAuftrag(last: LastJeSportart, heute: string, von: string, bis: string): string {
   const zeilen: string[] = [];

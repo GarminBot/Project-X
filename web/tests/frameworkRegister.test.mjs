@@ -133,6 +133,19 @@ test("Fynns Entscheide vom 26.12.2026 stehen im Register und im Auftrag der Plan
   assert.ok(planung.includes("**Mindestens zwei Krafteinheiten pro Woche (R-157"), "der Planer liest die Kraft bei Fitness nicht");
 });
 
+test("Fynns Ergaenzung zur 10-%-Regel vom 28.12.2026 steht im Register und im Auftrag der Planung", () => {
+  const zeile = (id) => zeilenVon(frameworkSection(0)?.inhalt ?? "").find((z) => z.startsWith(`| ${id} |`)) ?? "";
+  assert.match(zeile("R-160"), /Schnitt der letzten normalen Wochen \(mindestens drei\), nie die letzte allein/);
+  assert.match(zeile("R-105"), /Schnitt der letzten normalen Wochen \(R-160\)/, "zwei Zeilen mit verschiedenem Bezug");
+  assert.match(zeile("R-07"), /zwei Stufen aus R-160/);
+  const planung = frameworkDocFuerPlanung();
+  assert.ok(planung.includes("| R-160 |") && planung.includes("**Bezug für die 10 % (R-160") && planung.includes("**Umfang nach einer Krankheit unter 14 Tagen (R-160"), "der Planer liest die Regel nicht");
+  // Umplanung und fehlendes Geraet setzt der Code durch: Register ja, Auftrag nein.
+  assert.match(zeile("R-158"), /Umplanung statt Neuaufbau/);
+  assert.match(zeile("R-159"), /Feste Regel mit Ende/);
+  assert.ok(!planung.includes("| R-158 |") && !planung.includes("| R-159 |"));
+});
+
 test("die neuen MX-Abschnitte 16.4.5 bis 16.4.9 stehen im Dokument", () => {
   const sechzehn = frameworkSection(16)?.inhalt ?? "";
   for (const nr of ["16.4.5", "16.4.6", "16.4.7", "16.4.8", "16.4.9"]) {

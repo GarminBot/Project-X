@@ -31,6 +31,9 @@
 //     beschwerdefrei ist. Ohne Ja bleibt der Plan gesperrt. Gute Nachtwerte zaehlen nicht.
 //   - Der Wiedereinstieg dauert so lange wie die Krankheit (STARTWERTE.krankheit), das erste
 //     Drittel kurz. Intensitaet, Sprints, Antritte und schwere Kraft erst danach.
+//   - Auch der Wochenumfang kommt in Stufen zurueck (Fynn, 28.12.2026): waehrend des
+//     Wiedereinstiegs 60 bis 70 % seines Schnitts, danach noch einmal so lange 90 bis 100 %.
+//     Hier stehen nur die Tage dazu (`rueckkehr`), die Minuten rechnet lib/wochenumfang.ts.
 //   - Laenger als zehn Tage krank, oder die Symptome kommen nach dem Einstieg zurueck:
 //     Intensitaet erst, wenn er eine Abklaerung durch eine Fachperson bestaetigt.
 // Was das fuer die Planzeilen heisst, steht in lib/krankheitSperre.ts.
@@ -78,7 +81,7 @@ export type KrankheitsZustand = "frei" | "krank" | "freigabeOffen" | "wiedereins
 export type Einstiegsfenster = {
   /** Erster Tag mit Training (unterhalb des Halses) bzw. erster Tag des Wiedereinstiegs. */
   ab: string;
-  /** Vor diesem Tag kurz und locker, danach normaler lockerer Umfang. */
+  /** Vor diesem Tag kurz und locker, danach locker. */
   kurzVor: string;
   /** Erster Tag nach dem Wiedereinstieg. */
   ende: string;
@@ -86,6 +89,25 @@ export type Einstiegsfenster = {
   intensitaetAb: string | null;
   /** So viele Tage war er krank. */
   krankTage: number;
+};
+
+/**
+ * Wie der Wochenumfang nach einer Krankheit zurueckkommt: zwei Stufen, jede so lang wie der
+ * Wiedereinstieg. Ohne Freigabe eine Annahme fuer die Planung, wie das Einstiegsfenster.
+ */
+export type Rueckkehr = {
+  /** Der erste Tag mit einem Zeichen. */
+  von: string;
+  /** Die Freigabe: erster Tag der ersten Stufe. */
+  ab: string;
+  /** Erster Tag der zweiten Stufe. */
+  stufe2: string;
+  /** Erster Tag danach. */
+  ende: string;
+  /** Der Umfang jeder Stufe als Anteil an seinem Schnitt. */
+  anteile: readonly [number, number];
+  /** Und davor, solange er krank ist: nichts unterhalb des Halses, sonst wie die erste Stufe. */
+  davor: number;
 };
 
 export type KrankheitsLage = {
@@ -116,6 +138,13 @@ export type KrankheitsLage = {
   freigabeFrage: boolean;
   /** Wann er freigegeben hat (Zeitstempel ISO) — daran erkennt die Planpflege, dass der Plan folgen muss. */
   freigegebenAm: string | null;
+  /**
+   * Der Aufbau des Wochenumfangs nach jeder Krankheit, die noch nachwirkt. Bleibt auch bei "frei"
+   * stehen: die zweite Stufe beginnt erst nach dem Wiedereinstieg.
+   */
+  rueckkehr: Rueckkehr[];
+  /** Tage, an denen er krank war oder erst wieder einstieg: ihre Wochen sind keine normalen (lib/wochenumfang.ts). */
+  krankZeiten: { von: string; bis: string }[];
   /** Fertiger Satz fuer den Kontext; leer bei "keine". */
   text: string;
 };
@@ -268,6 +297,12 @@ function einstiegAus(ab: string, krankTage: number, abklaerung: "dauer" | "rueck
   };
 }
 
+const rueckkehrAus = (von: string, ab: string, krankTage: number, unterhalb: boolean): Rueckkehr => {
+  const dauer = einstiegsTage(krankTage);
+  const anteile = unterhalb ? STARTWERTE.krankheit.umfangUnterhalb : STARTWERTE.krankheit.umfangOberhalb;
+  return { von, ab, stufe2: shift(ab, dauer), ende: shift(ab, 2 * dauer), anteile, davor: unterhalb ? 0 : anteile[0] };
+};
+
 const ABKLAERUNG_WARUM = {
   dauer: `die Symptome dauerten laenger als ${STARTWERTE.krankheit.abklaerungNachTagen} Tage`,
   rueckkehr: "die Symptome kamen nach dem Wiedereinstieg zurueck",
@@ -341,9 +376,26 @@ export function krankheitAus(tage: { date: string; tagesDetail?: TagesDetail | n
   const nach = jetzt?.freigabe && !gesperrt ? einstiegAus(jetzt.freigabe, krankTageVon(jetzt, heute), abklaerung, abgeklaertAm) : null;
   const laufend = nach && !(nach.intensitaetAb && nach.intensitaetAb <= heute) ? nach : null;
 
+  // ── WAS DER WOCHENUMFANG DAVON WISSEN MUSS (lib/wochenumfang.ts) ──
+  const beteiligte = unterhalb.length > 0 ? unterhalb : oberhalb;
+  // Als Annahme fuer die Planung: die Freigabe kommt so frueh wie moeglich.
+  const annahme = gesperrt ? beteiligte.map(freiNach).reduce(spaeter, heute) : null;
+  const warUnterhalb = (e: Episode) => zeichen.some((z) => !z.verfaellt && z.unterhalb && z.tag >= e.von && z.tag <= e.bis);
+  const rueckkehr = episoden.flatMap((e) => {
+    const ab = e === jetzt && gesperrt ? annahme : e.freigabe;
+    const r = ab ? rueckkehrAus(e.von, ab, krankTageVon(e, heute), warUnterhalb(e)) : null;
+    // Eine Woche ueber das Ende hinaus: die letzte Stufe kann mitten in der laufenden Woche enden.
+    return r && heute < shift(r.ende, 7) ? [r] : [];
+  });
+  const krankZeiten = [
+    ...episoden.map((e) => ({ von: e.von, bis: e.freigabe && !(e === jetzt && gesperrt) ? shift(e.freigabe, einstiegsTage(krankTageVon(e, heute)) - 1) : heute })),
+    // Aeltere Zeichen bilden keine Krankheit mit Freigabe: der Tag selbst und die 48 h danach.
+    ...zeichen.filter((z) => z.tag < OFFEN_AB && !VERFAELLT_IMMER.has(z.name)).map((z) => ({ von: z.tag, bis: shift(z.tag, SYMPTOMFREI_TAGE) })),
+  ];
+
   const lage = unterhalb.length > 0 ? "unterhalb" : oberhalb.length > 0 ? "oberhalb" : "keine";
   if (lage === "keine") {
-    const leer = { lage: "keine" as const, symptome: [], fieberC: null, letzterTag: null, freiAb: null, offenSeit: null, heuteEingetragen: false, arztOffen: [], freigabeFrage: false };
+    const leer = { lage: "keine" as const, symptome: [], fieberC: null, letzterTag: null, freiAb: null, offenSeit: null, heuteEingetragen: false, arztOffen: [], freigabeFrage: false, rueckkehr, krankZeiten };
     const einstieg = laufend;
     if (!einstieg) {
       return { ...leer, zustand: "frei", einstieg: null, abklaerung: null, freigegebenAm: null, text: "" };
@@ -358,7 +410,8 @@ export function krankheitAus(tage: { date: string; tagesDetail?: TagesDetail | n
       text:
         `Wiedereinstieg nach der Krankheit (${einstieg.krankTage} ${einstieg.krankTage === 1 ? "Tag" : "Tage"} krank, freigegeben am ${jetzt!.freigabe}): ` +
         (heute < einstieg.kurzVor ? `bis und mit ${tagKurz(shift(einstieg.kurzVor, -1))} kurz und locker (hoechstens ${STARTWERTE.krankheit.kurzMaxMin} Minuten), ` : "") +
-        (heute < einstieg.ende ? `bis und mit ${tagKurz(shift(einstieg.ende, -1))} locker im normalen Umfang. ` : "locker im normalen Umfang. ") +
+        (heute < einstieg.ende ? `bis und mit ${tagKurz(shift(einstieg.ende, -1))} nur locker. ` : "weiter nur locker. ") +
+        `Auch der Wochenumfang kommt in Stufen zurueck; die Minuten rechnet der Code. ` +
         (wartet
           ? `Intensitaet, Sprints, Antritte und schwere Kraft erst, wenn er sagt, dass eine Fachperson es abgeklaert hat (${ABKLAERUNG_WARUM[abklaerung!]}); dann traegst du arztAbgeklaert ein.`
           : `Intensitaet, Sprints, Antritte und schwere Kraft wieder ab ${tagKurz(einstieg.intensitaetAb!)}`) +
@@ -394,18 +447,17 @@ export function krankheitAus(tage: { date: string; tagesDetail?: TagesDetail | n
           ? "Die 48 h sind um, seine Freigabe fehlt noch: frag ihn einmal am Tag in einem kurzen Satz, ob er seit 48 Stunden beschwerdefrei ist, und trag sein Ja mit log_health_metric symptomfrei ein. Bis dahin bleibt der Plan gesperrt; gute Nachtwerte oder vergangene Tage geben nicht frei."
           : `Die 48 h laufen noch; am ${gemeldet.fruehestens} fragst du ihn, ob er 48 Stunden beschwerdefrei war. Erst sein Ja gibt frei.`)
       : "";
-  // Als Annahme fuer die Planung: die Freigabe kommt so frueh wie moeglich. Verfallendes (Kopfweh) hat keinen Einstieg.
-  const beteiligte = lage === "unterhalb" ? unterhalb : oberhalb;
-  const einstieg = gesperrt ? einstiegAus(beteiligte.map(freiNach).reduce(spaeter), krankTageVon(jetzt!, heute), abklaerung, abgeklaertAm) : laufend;
+  // Verfallendes (Kopfweh) hat keinen Einstieg.
+  const einstieg = gesperrt ? einstiegAus(annahme!, krankTageVon(jetzt!, heute), abklaerung, abgeklaertAm) : laufend;
   const einstiegSatz = einstieg
     ? (gesperrt
-        ? ` Danach gestuft: ${tageZwischen(einstieg.ab, einstieg.kurzVor)} ${tageZwischen(einstieg.ab, einstieg.kurzVor) === 1 ? "Tag" : "Tage"} kurz und locker, dann locker im normalen Umfang; `
+        ? ` Danach gestuft: ${tageZwischen(einstieg.ab, einstieg.kurzVor)} ${tageZwischen(einstieg.ab, einstieg.kurzVor) === 1 ? "Tag" : "Tage"} kurz und locker, dann locker mit weniger Wochenumfang; `
         : " Der Wiedereinstieg nach der Krankheit davor laeuft noch: ") +
       (einstieg.intensitaetAb
         ? `Intensitaet, Sprints, Antritte und schwere Kraft fruehestens ab ${einstieg.intensitaetAb}.`
         : `Intensitaet, Sprints, Antritte und schwere Kraft erst nach bestaetigter Abklaerung durch eine Fachperson (${ABKLAERUNG_WARUM[abklaerung!]}).`)
     : "";
-  const stand = { zustand, einstieg, abklaerung: einstieg && einstieg.intensitaetAb == null ? abklaerung : null, freigabeFrage, freigegebenAm: null };
+  const stand = { zustand, einstieg, abklaerung: einstieg && einstieg.intensitaetAb == null ? abklaerung : null, freigabeFrage, freigegebenAm: null, rueckkehr, krankZeiten };
   const arztSatz =
     arztOffen.length > 0
       ? ` Nicht aerztlich abgeklaert: ${arztOffen.join(", ")} — der Rat zur aerztlichen Abklaerung bleibt, bis er sagt, dass sie erfolgt ist, oder bis er symptomfrei ist.`

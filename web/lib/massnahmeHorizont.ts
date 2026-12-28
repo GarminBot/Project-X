@@ -30,7 +30,7 @@
 
 import type { LastMassnahme } from "@/db/schema";
 import { shiftIsoDate } from "./time";
-import { listeAusEingabe } from "./werkzeugListe";
+import { listeAusEingabe, nurProbe } from "./werkzeugListe";
 
 /** Heute und die sechs Tage danach. */
 export const MASSNAHME_HORIZONT_TAGE = 7;
@@ -81,15 +81,19 @@ type Operation = Record<string, unknown> & { action?: unknown; date?: unknown; t
  *
  * Was wegfaellt, kommt als Satz in das Werkzeug-Ergebnis, damit die Nachricht
  * nichts als geaendert meldet, was nicht geaendert ist.
+ *
+ * Ein Aufruf mit nurPruefen rechnet nur und behaelt die Angabe: ohne sie wuerde
+ * aus der Rechnung ein Schreibzugriff.
  */
 export function begrenzeProaktivePlanAenderung(
   input: unknown,
   heute: string,
-): { input: { operations: Operation[] }; abgelehnt: string[] } {
+): { input: { operations: Operation[]; nurPruefen?: true }; abgelehnt: string[] } {
   const bis = letzterMassnahmeTag(heute);
   // Dieselbe Lesart wie das Werkzeug selbst: eine einzelne Operation als Objekt
   // wird hier geprueft, statt still wegzufallen.
   const ops = listeAusEingabe<Operation>((input as { operations?: unknown } | null)?.operations);
+  if (nurProbe(input)) return { input: { operations: ops, nurPruefen: true }, abgelehnt: [] };
   const erlaubt: Operation[] = [];
   const abgelehnt: string[] = [];
   for (const op of ops) {

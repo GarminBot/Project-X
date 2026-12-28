@@ -75,7 +75,7 @@ export type SportProfil = {
   messgroessen: readonly { disziplin: string; reihenfolge: readonly Messgroesse[]; tempoEinheit?: string }[];
   /** 2. Belastungsklasse. `mskAnteil`: Gewicht einer Minute fuer Sehnen und Knochen, Laufen = 1. */
   belastung: { stoss: boolean; stossFamilien: readonly SportFamilie[]; mskAnteil: Zahl; signatur: string | null };
-  /** 3. Steigerung je Woche: Anteil ueber dem Schnitt der letzten vier Wochen, oder eine Hoechstzahl. */
+  /** 3. Steigerung je Woche: Anteil ueber dem Schnitt der letzten normalen Wochen, oder eine Hoechstzahl. */
   steigerung: { einheit: "minuten" | "km" | "fahrtage"; anteil: Zahl | null; hoechstens: Zahl | null };
   /** 4. Der Test der Testwoche und die Protokolle mit ihren Umrechnungsfaktoren. */
   tests: { auftrag: string; laktat: boolean; protokolle: readonly Testprotokoll[] };
@@ -544,7 +544,7 @@ const prozent = (z: Zahl) => `${Math.round(z.wert * 100)} %`;
 function steigerungText(p: SportProfil): string {
   const s = p.steigerung;
   const einheit = s.einheit === "fahrtage" ? "Fahrtage" : s.einheit === "km" ? "Kilometer" : "Minuten";
-  const teile = [s.anteil ? `hoechstens ${prozent(s.anteil)} mehr ${einheit} als im Schnitt der letzten vier Wochen` : "", s.hoechstens ? `hoechstens ${s.hoechstens.wert} ${einheit} je Woche` : ""];
+  const teile = [s.anteil ? `hoechstens ${prozent(s.anteil)} mehr ${einheit} als im Schnitt seiner letzten normalen Wochen` : "", s.hoechstens ? `hoechstens ${s.hoechstens.wert} ${einheit} je Woche` : ""];
   return teile.filter(Boolean).join(", ");
 }
 

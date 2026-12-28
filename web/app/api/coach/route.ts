@@ -34,6 +34,7 @@ import {
   appendUserNote,
   coachTools,
   dispatchMitBeilagen,
+  nameImZug,
   TRUNCATION_HINT,
   withClosingRequest,
   mitAblehnungsHinweis,
@@ -927,7 +928,7 @@ ${ernaehrungOut.text}</jetzt>` },
             break;
           }
           toolsPending = true;
-          turnLog.tools.push(...toolUses.map((t) => t.name));
+          turnLog.tools.push(...toolUses.map(nameImZug));
           // Vorlaeufigen Text verwerfen — die Abschluss-Antwort unten sagt,
           // was tatsaechlich passiert ist. Stattdessen ein kurzes Lebenszeichen
           // in den Stream, damit die Werkzeug-Laufzeit keine tote Pause ist.
@@ -945,7 +946,7 @@ ${ernaehrungOut.text}</jetzt>` },
               content: await dispatchMitBeilagen(user.sub, toolUse, lastUserMessage?.content ?? "", beilagen, attachments.length > 0),
             })),
           );
-          werkzeugErgebnisse.push(...toolResults.map((r, k) => ({ name: toolUses[k].name, text: r.content })));
+          werkzeugErgebnisse.push(...toolResults.map((r, k) => ({ name: nameImZug(toolUses[k]), text: r.content })));
           revalidatePath("/");
           revalidatePath("/plan");
           revalidatePath("/analytics");

@@ -797,5 +797,5 @@ Zonen: ${ZONE_GUIDANCE[level]}${mxZonenNote}
 Cocktail: LIT ${cocktail.lit} | HIT ${fundamentLaeuft ? "in der Fundamentphase nach ihrem Block" : makro?.blockmodell === true && BLOCK_OPTION_SPORTARTEN.has(sport) ? BLOCKPHASE_HIT : cocktail.hit} | KPI ${cocktail.kpi} (Test: ${KPI_FREQUENCY[level]})
 ${strengthNote}${intensitaetsZeile}${mastersZeile}${vo2maxZeile}
 ${kadenzNote}
-Progression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.${raceBlock}${makroBlock}`;
+Progression: max. +10 % Umfang/Woche ab dem Schnitt seiner letzten normalen Wochen, nie ab der letzten Woche allein (Krankheits- und Ausfallwochen zaehlen nicht, die Minuten rechnet der Code); nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.${raceBlock}${makroBlock}`;
 }

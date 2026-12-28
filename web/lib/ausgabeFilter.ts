@@ -97,7 +97,7 @@ const FELD_LISTE = (
   "gripRechtsPre gueltigBis harteErstNachmittagsAn harteErstNachmittagsAufheben heightCm hmAb hmAuf hoechsterPunktM hoursAgo hyroxDivision indexFingerCm " +
   "jedeWoche kcalPro100g keinRuhetagAn keinRuhetagAufheben keineDoppelAn keineDoppelAufheben keineIntensitaetAn keineIntensitaetAufheben keinePause " +
   "koerperkompositionGeklaertAm lthrRide lthrRun makroplanEntfernen makroplanVon menstrualFlow mentalRpe methodologyPreference morgenCheck morgenDanach " +
-  "morningBriefingEnabled morningBriefingLatest morningBriefingTime nachtsErlaubt neuerWertBestaetigt nieVormittagsAn nieVormittagsAufheben nurDiesen " +
+  "morningBriefingEnabled morningBriefingLatest morningBriefingTime nachtsErlaubt neuerWertBestaetigt nieVormittagsAn nieVormittagsAufheben nurDiesen nurPruefen " +
   "outcomeNote pauseWochen preferPowerTargets proteinG proteinPro100g replyLength schmerzBelastung schwelleBestaetigt secondarySports sleepHours " +
   "sourcePriority sportartenFrei startTime streichreihenfolgeAufheben stressScore testProtokoll textVorlieben textVorliebenAufheben toDate toSlot umfangMinuten " +
   "trainingAgeYears trainingApproach trainingSkeleton trainingSkeletonAufheben trainingSkeletonEntfernen verbindungTrennen versatzProzent weeklyGoalHours " +

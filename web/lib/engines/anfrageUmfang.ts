@@ -16,6 +16,7 @@
 //
 // Gemessen an 2184 echten Nachrichten. Rein, ohne Datenbank.
 
+import { leseMarker } from "../chatMarker";
 import { sportFamilie, type SportFamilie } from "../sportFamilie";
 import { verlangtTausch } from "../planTausch";
 import { shiftIsoDate } from "../time";
@@ -157,6 +158,17 @@ const fragtWohin = (coach: string): boolean => {
 /** «Ja», «ok, aber Kraft lieber am Freitag»: er antwortet auf den Vorschlag des Coachs. */
 const ZUSTIMMUNG = /^\W*(?:ja+|jo+|jep|jap|yes|yep|ok(?:ay|ey|ei|i)?|passt|gut|genau|klar|sicher|gern\w*|einverstanden|abgemacht|mach\w*|super|perfekt|top|voll|stimmt|bitte|option|variante)\b|^[^\p{L}\p{N}]*[👍👌✅🙏]/u;
 
+const nurWorteIn = (t: string): string => normalisiere(t).replace(/[^a-z0-9]+/g, " ").trim();
+/**
+ * Tippt er einen Knopf dieser Nachricht an, nimmt er an, was darin steht, auch wenn der Knopf selbst eine
+ * Einheit nennt: «Intervalle statt Kraft» stand am Dienstag, und dass dafuer der Samstag kuerzer wird, stand im
+ * Text darueber (28.12.2026).
+ */
+const istKnopf = (text: string, coach: string): boolean => {
+  const seins = nurWorteIn(text);
+  return seins !== "" && leseMarker(coach).chips.some((c) => nurWorteIn(c.text) === seins);
+};
+
 /**
  * Der Umfang seiner Bitte aus der aktuellen Nachricht und dem, was er eben davor schrieb.
  * `coach` ist die letzte Nachricht des Coachs: stimmt er ihr zu, gilt auch, was dort steht.
@@ -178,7 +190,7 @@ export function anfrageUmfang(p: { text: string; davor?: readonly string[]; seit
   const frage = nurFrage(text) && !batEben((p.davor ?? []).filter((t) => t.trim() !== text));
   // Nennt er selbst nichts und antwortet kurz, spricht er von dem, was der Coach eben schrieb.
   const nenntNichts = leer(seins([text]));
-  const zumCoach = p.coach && (ZUSTIMMUNG.test(normalisiere(text)) || (text.length <= 60 && nenntNichts));
+  const zumCoach = p.coach && (ZUSTIMMUNG.test(normalisiere(text)) || (text.length <= 60 && nenntNichts) || istKnopf(text, p.coach));
   const worte = zumCoach && p.coach ? [...eigene, p.coach] : eigene;
   const coach = p.coach ?? "";
   const antwortet = fragtWohin(coach) && (!!zumCoach || [...genannteEinheiten(text).worte].every((w) => normalisiere(coach).includes(w)));

@@ -99,11 +99,18 @@ const ZEICHEN_ALLE = new RegExp(ZEICHEN.source, "gi");
 // Ohne Klammern zaehlt es nur, wenn sonst nichts dasteht ("Unverändert.").
 const NUR_DAS_WORT = /^[\s\W]*unver(?:ae|ä)ndert[\s\W]*$/i;
 
+/**
+ * Was er schreibt, liest der Athlet als erste Antwort: die davor hat er nie gesehen. Am 28.12.2026 kam
+ * zweimal «Ich muss mich korrigieren» an, zu einem Satz, den nur dieser Hinweis kannte.
+ */
+const NIE_GESEHEN =
+  "Deine vorige Antwort hat der Athlet noch nicht bekommen, und diesen Hinweis sieht er nie: schreib die neue, als waere sie die erste, " +
+  "ohne Korrektur, ohne Entschuldigung und ohne ein Wort ueber die vorige oder ueber diesen Hinweis.";
+
 /** Der Schluss jedes Nachsatzes — einmal, auch wenn Plan und Essen zusammen offen sind. */
 export const NACHFASS_SCHLUSS =
   `Ist nach diesem Hinweis nichts einzutragen UND stimmt deine vorige Antwort so, antworte NUR mit ${UNVERAENDERT} ` +
-  "— dann geht sie unveraendert an den Athleten. Behauptet sie etwas, das nicht passiert ist, schreib sie neu. " +
-  "Schreib dem Athleten nie ueber diesen Hinweis.";
+  `— dann geht sie unveraendert an den Athleten. Behauptet sie etwas, das nicht passiert ist, schreib sie neu. ${NIE_GESEHEN}`;
 
 type NachfassAnlass = {
   planOffen: PlanOffen;
@@ -143,7 +150,7 @@ export function nachfassNotiz(p: NachfassAnlass): string {
     p.aussagen ? aussagenHinweis(p.aussagen) : "",
     p.fragen ? mehrereZustandsfragenHinweis(p.fragen) : "",
     p.ausgabe ? neuErzeugenHinweis(p.ausgabe) : "",
-    p.ausgabe || p.aussagen || p.fragen ? "Schreib dem Athleten nie ueber diesen Hinweis." : NACHFASS_SCHLUSS,
+    p.ausgabe || p.aussagen || p.fragen ? NIE_GESEHEN : NACHFASS_SCHLUSS,
   ]
     .filter(Boolean)
     .join("\n");

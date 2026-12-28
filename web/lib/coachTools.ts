@@ -17,6 +17,7 @@ import { PLAN_TOOL, executePlanTool } from "./planTool";
 import { neuaufbauZuViel } from "./umfangPruefung";
 import { imGespraech } from "./planProtokoll";
 import { PLAN_EDIT_TOOL, executePlanEditTool, type PlanEditToolInput } from "./planEditTool";
+import { nurProbe } from "./werkzeugListe";
 import { PERFORMANCE_TOOL, executePerformanceTool, type PerformanceToolInput } from "./performanceTool";
 import { WATCH_PUSH_TOOL, executeWatchPushTool, type WatchPushToolInput } from "./watchPushTool";
 import { SETTINGS_TOOL, executeSettingsTool, type SettingsToolInput } from "./settingsTool";
@@ -411,6 +412,13 @@ async function vorigeCoachNachricht(userId: string): Promise<string> {
 async function uhrurteilErlaubt(userId: string, athletenText: string | undefined, bild: boolean): Promise<boolean> {
   return athletenText === undefined || fragtNachUhrwert(athletenText, "", bild) || fragtNachUhrwert(athletenText, await vorigeCoachNachricht(userId));
 }
+
+/**
+ * Unter welchem Namen ein Aufruf in diesem Zug zaehlt. Rechnet edit_planned_workouts nur durch
+ * (nurPruefen), hat es am Plan nichts geaendert: fuer die Nachpruefungen ist es ein Nachsehen, sonst
+ * gaelte «ist eingetragen» als gedeckt.
+ */
+export const nameImZug = (t: { name: string; input: unknown }): string => (t.name === PLAN_EDIT_TOOL.name && nurProbe(t.input) ? "get_plan_probe" : t.name);
 
 export async function dispatchCoachTool(
   userId: string,

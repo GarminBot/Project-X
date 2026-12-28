@@ -30,3 +30,12 @@ export function listeAusEingabe<T extends object>(roh: unknown): T[] {
   if (wert !== null && typeof wert === "object") return [wert as T];
   return [];
 }
+
+/**
+ * Rechnet dieser Aufruf von edit_planned_workouts nur durch, ohne zu speichern (28.12.2026)? Auch
+ * «"true"» als Text: im Zweifel wird nichts geschrieben.
+ */
+export const nurProbe = (input: unknown): boolean => {
+  const wert = (input as { nurPruefen?: unknown } | null | undefined)?.nurPruefen;
+  return wert === true || wert === "true";
+};

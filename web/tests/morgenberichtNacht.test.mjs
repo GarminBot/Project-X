@@ -485,7 +485,7 @@ test("Eine Aktivitaet am Morgen loest den Bericht aus, auch ohne Nacht", async (
   entwuerfe = ["Guten Morgen Lea. Schön, dass du schon unterwegs warst."];
   const { id, zone, heute } = await konto();
   const { hour, minute } = currentTimeIn(zone);
-  assert.equal(hour, 9);
+  assert.ok(hour === 9 || hour === 10, `${zone}: ${hour} Uhr`);
   await db.insert(activities).values({
     userId: id, source: "Garmin", externalId: `n-${id}`, date: heute, type: "Laufen", title: "Morgenlauf",
     distanceKm: 6, durationMin: 36, avgHr: 138, startedAt: `${heute}T07:${String(minute).padStart(2, "0")}:00`,

@@ -14,10 +14,12 @@ import { trainerGeklaert } from "./planVorgabe";
 import { fehlenderFixTermin } from "./planNormalize";
 import { aktiveTerminTage } from "./partnerTermine";
 import { baueWochenKontext } from "./planPruefKontext";
-import { pruefePlan, wochenBilanzenFuer, type Befund, type PruefKontext } from "./planSanity";
+import { pruefePlan, umfangKontextAus, wochenBilanzenFuer, type Befund, type PruefKontext } from "./planSanity";
 import { nochOffen, reizHinweis, reizLuecken, reizSperre, type ReizLuecke } from "./reizLuecke";
 import { startzeitText } from "./planStartzeit";
-import { weekdayShortZurich } from "./time";
+import { weekdayShortZurich, wochenMontag } from "./time";
+import { umfangVarianten } from "./umfangVarianten";
+import { hebtDarueber, nichtAusgeplant, NUR_GERECHNETE, standText, vergleichText, wochenStand, type WochenStand } from "./wochenStand";
 import { ladeBilanzen } from "./wochenvertragNetz";
 import { nimmtNochmalsHeraus } from "./lastKuerzung";
 import { laufendeMassnahme } from "./massnahmeHorizont";
@@ -28,10 +30,12 @@ import {
   neueVerstoesse,
   OHNE_HISTORIE,
   quelleDerOperation,
+  rechnungsText,
   skelettNach,
   spieleDurch,
   stufeDesBefunds,
   varianten,
+  type Entscheid,
   type PlanOperation,
   type PlanZeile,
 } from "./planAenderung";
@@ -57,7 +61,8 @@ export async function pruefeAenderung(userId: string, ops: readonly PlanOperatio
   const plan = ops.filter((o) => AENDERT_DEN_PLAN.has(o.action ?? ""));
   if (plan.length === 0) return FREI;
   try {
-    const { zeilen, rechne, massnahme, regeln, kontext, terminTage, schmerzt } = await ladeRechnung(userId, heute);
+    const rechnung = await ladeRechnung(userId, heute);
+    const { zeilen, rechne, massnahme, regeln, kontext, terminTage, schmerzt } = rechnung;
     const { neu, zeilen: nachher } = rechne(plan);
     const vomCoach = plan.every((o) => quelleDerOperation(o) === "coach");
     // «Nicht ohne Ruecksprache kuerzen» (Regel "rueckfrage", lib/festeRegeln.ts): dann fragt er zuerst.
@@ -103,14 +108,85 @@ export async function pruefeAenderung(userId: string, ops: readonly PlanOperatio
     const entscheid = entscheide(neu, plan, (o) => o.aufWunsch != null && zitatBelegt(o.aufWunsch, seine), trainerGeklaert(verlauf, athletenText));
     if (entscheid.sperrt.length === 0) return { ablehnung: null, genannt: entscheid.genannt, ...(luecken.length > 0 ? { luecken } : {}) };
 
-    const vorschlaege = vomCoach ? [] : varianten({ ops: plan, zeilen, heute, sperrt: entscheid.sperrt, gehtDurch: (o) => rechne(o).neu.length === 0 });
     const falschesZitat = plan.some((o) => o.aufWunsch && !zitatBelegt(o.aufWunsch, seine))
       ? "\nDas Zitat in aufWunsch steht so nicht in seinen Nachrichten — frag ihn, ob er es trotzdem will."
       : "";
-    return { ablehnung: ablehnungsText(entscheid, vorschlaege, vomCoach) + falschesZitat, genannt: [] };
+    const wochen = entscheid.sperrt.flatMap((b) => (b.art === "umfang" && b.datum ? [b.datum] : []));
+    const minuten = wochen.length > 0 ? { gerechnet: gerechnet(rechnung, plan, wochen), nur: NUR_GERECHNETE } : undefined;
+    return { ablehnung: ablehnungsText(entscheid, auswege(rechnung, plan, entscheid, heute, vomCoach), vomCoach, minuten) + falschesZitat, genannt: [] };
   } catch (err) {
     console.error(`Planaenderung: Vorpruefung fuer ${userId} fehlgeschlagen:`, err);
     return FREI;
+  }
+}
+
+// ── WAS DIE WOCHE TRAEGT, RECHNET DER CODE (lib/wochenStand.ts, 28.12.2026) ─
+
+type Rechnung = Awaited<ReturnType<typeof ladeRechnung>>;
+
+/** Die Woche, wie diese Operationen sie hinterlassen. */
+function standNach(r: Rechnung, ops: readonly PlanOperation[], montag: string): WochenStand | null {
+  const k = umfangKontextAus(r.kontext(ops));
+  return k ? wochenStand(r.rechne(ops).zeilen, k, montag) : null;
+}
+
+/** Je Woche ein Satz: jetzt, mit der Aenderung, hoechstens. */
+const gerechnet = (r: Rechnung, ops: readonly PlanOperation[], wochen: readonly string[]): string[] =>
+  [...new Set(wochen)].sort().map((montag) => {
+    const nachher = standNach(r, ops, montag);
+    return nachher ? vergleichText(standNach(r, [], montag), nachher) : nichtAusgeplant(montag);
+  });
+
+/**
+ * Hoechstens zwei Auswege, jeder durch dieselbe Pruefung gelaufen und mit der Summe der Woche danach.
+ * Aendert der Coach von sich aus, gibt es sie nur beim Umfang: dort rechnete er sich sonst selbst einen aus.
+ */
+function auswege(r: Rechnung, ops: readonly PlanOperation[], e: Entscheid, heute: string, vomCoach: boolean): string[] {
+  const gehtDurch = (o: readonly PlanOperation[]): boolean => {
+    const { neu, regeln } = r.rechne(o);
+    return neu.length === 0 && regeln.length === 0;
+  };
+  const wochen = [...new Set(e.sperrt.flatMap((b) => (b.art === "umfang" && b.datum ? [b.datum] : [])))];
+  const summe = (o: readonly PlanOperation[]): string => {
+    const staende = wochen.flatMap((montag) => standNach(r, o, montag) ?? []);
+    return staende.length > 0 ? ` → ${staende.map(standText).join("; ")}` : "";
+  };
+  if (vomCoach && wochen.length === 0) return [];
+  const platz = umfangVarianten({
+    ops,
+    vorher: r.zeilen,
+    nachher: r.rechne(ops).zeilen,
+    heute,
+    sperrt: e.sperrt,
+    hauptsport: umfangKontextAus(r.kontext(ops))?.jeSportart?.hauptsport ?? null,
+    istFest: (z) => r.terminTage.has(z.date),
+    gehtDurch,
+  }).map((v) => `${v.text}${summe(v.ops)}`);
+  // Zuerst sein Wunsch unveraendert, dann die gewuenschte Einheit kuerzer, zuletzt faellt etwas weg.
+  const eigene = varianten({ ops, zeilen: r.zeilen, heute, sperrt: e.sperrt, gehtDurch, summe: wochen.length > 0 ? summe : undefined });
+  return [...platz.slice(0, 1), ...eigene, ...platz.slice(1)].slice(0, 2);
+}
+
+/**
+ * Nur rechnen (nurPruefen): was traegt die Woche, wenn er zustimmt, und ginge es durch? Schreibt nichts.
+ * Gerechnet wird darum als SEINE Aenderung, auch wenn der Vorschlag vom Coach kommt.
+ */
+export async function rechneDurch(userId: string, ops: readonly PlanOperation[], heute: string): Promise<string> {
+  const plan = ops.filter((o) => AENDERT_DEN_PLAN.has(o.action ?? "")).map((o): PlanOperation => ({ ...o, ...(o.action === "set" ? { detail: o.detail?.trim() || o.title } : {}), vereinbart: undefined, aufWunsch: undefined }));
+  if (plan.length === 0) return "Nichts geändert, nur durchgerechnet. Zu rechnen gibt es nur bei set, edit, move, swap und clear etwas.";
+  try {
+    const r = await ladeRechnung(userId, heute);
+    const staende = plan.map((_, i) => JSON.stringify(r.rechne(plan.slice(0, i + 1)).zeilen));
+    const ohneWirkung = plan.flatMap((o, i) => (staende[i] === (i === 0 ? JSON.stringify(r.rechne([]).zeilen) : staende[i - 1]) ? [`${o.action} am ${o.date ?? "?"}`] : []));
+    if (ohneWirkung.length === plan.length) return rechnungsText({ gerechnet: [], e: { sperrt: [], genannt: [] }, regeln: [], vorschlaege: [], ohneWirkung, nur: "" });
+    const { neu, regeln } = r.rechne(plan);
+    const e = entscheide(neu, plan, () => false);
+    const wochen = [...beruehrteTage(plan)].filter((d) => d >= heute).map(wochenMontag);
+    const darueber = Math.max(0, ...wochen.map((montag) => hebtDarueber(standNach(r, [], montag), standNach(r, plan, montag))));
+    return rechnungsText({ gerechnet: gerechnet(r, plan, wochen), darueber, e, regeln, vorschlaege: e.sperrt.length > 0 ? auswege(r, plan, e, heute, false) : [], ohneWirkung, nur: NUR_GERECHNETE });
+  } catch (err) {
+    console.error(`Planaenderung: Durchrechnen fuer ${userId} fehlgeschlagen:`, err);
+    return "Nichts geändert, und durchrechnen ging gerade nicht. Nenn ihm zu diesem Vorschlag keine Wochenminuten.";
   }
 }
 
@@ -170,6 +246,12 @@ export async function neuGebrochen(userId: string, ops: readonly PlanOperation[]
   return rechne(ops).neu.map((b) => ({ stufe: stufeDesBefunds(b), text: b.text }));
 }
 
+/**
+ * Was das Werkzeug je Operation selbst prueft und `istVerstoss` darum auslaesst: seine festen Regeln und
+ * Kraft am Fahrtag. Wer nur rechnet oder einen Ausweg anbietet, muss es trotzdem wissen.
+ */
+const jeOperation = (b: Befund): boolean => b.festeRegel === true || b.kraftAbstand?.art === "amFahrtag";
+
 /** Die Zeilen ab heute, die Rechnung «was bricht diese Aenderung neu?» darauf, die Massnahme der Lastpruefung, die gerade gilt, und seine festen Regeln. */
 async function ladeRechnung(userId: string, heute: string) {
     const { g, rows, termine } = await ladeBilanzen(userId, heute);
@@ -205,8 +287,17 @@ async function ladeRechnung(userId: string, heute: string) {
 
     const alt = g.profile.trainingSkeleton ?? null;
     const vorher = pruefePlan(zeilen, OHNE_HISTORIE, kontextMit(alt));
+    const schonGebrochen = new Set(vorher.filter(jeOperation).map((b) => b.text));
 
-    const rechne = (o: readonly PlanOperation[]): { zeilen: PlanZeile[]; neu: Befund[] } => {
+    /** Derselbe Aufruf wird mehrmals gefragt (Entscheid, Summe, Auswege): gerechnet wird er einmal. */
+    const gemerkt = new Map<string, { zeilen: PlanZeile[]; neu: Befund[]; regeln: Befund[] }>();
+    const rechne = (o: readonly PlanOperation[]) => {
+      const schluessel = JSON.stringify(o);
+      const da = gemerkt.get(schluessel) ?? rechneNeu(o);
+      gemerkt.set(schluessel, da);
+      return da;
+    };
+    const rechneNeu = (o: readonly PlanOperation[]): { zeilen: PlanZeile[]; neu: Befund[]; regeln: Befund[] } => {
       const skelett = skelettNach(alt, o);
       const nachher = spieleDurch(zeilen, o, heute, (date, amTag) => {
         const f = fehlenderFixTermin(amTag, skelett, weekdayShortZurich(date), termine.filter((t) => t.datum === date), date);
@@ -228,7 +319,11 @@ async function ladeRechnung(userId: string, heute: string) {
         };
       });
       const befunde = pruefePlan(nachher, OHNE_HISTORIE, kontextMit(skelett));
-      return { zeilen: nachher, neu: neueVerstoesse({ vorher, nachher: befunde, zeilenVorher: zeilen, zeilenNachher: nachher, beruehrt: beruehrteTage(o), heute }) };
+      return {
+        zeilen: nachher,
+        neu: neueVerstoesse({ vorher, nachher: befunde, zeilenVorher: zeilen, zeilenNachher: nachher, beruehrt: beruehrteTage(o), heute }),
+        regeln: befunde.filter((b) => jeOperation(b) && !schonGebrochen.has(b.text)),
+      };
     };
 
     return {

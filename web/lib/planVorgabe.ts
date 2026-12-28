@@ -277,7 +277,8 @@ const DEUTLICH_MEHR = 1.1;
 /**
  * Vorgegebene Wochen, die deutlich mehr verlangen, als er zuletzt trainiert hat. Der Plan gilt trotzdem
  * (die Vorgabe geht der Last vor), aber beide Zahlen soll er einmal lesen. Faengt auch eine falsch
- * gelesene Ziffer. Leer, wenn nichts darueber liegt.
+ * gelesene Ziffer. Leer, wenn nichts darueber liegt. Im Aufbau nach einer Krankheit gilt die Vorgabe
+ * noch nicht: auch das soll er lesen.
  */
 export function ueberSeinemSchnitt(wochen: readonly SkelettMakroWoche[], umfang: UmfangKontext): string {
   const h = (min: number) => `${Math.round((min / 60) * 10) / 10} h`;
@@ -286,12 +287,19 @@ export function ueberSeinemSchnitt(wochen: readonly SkelettMakroWoche[], umfang:
     if (g?.grund !== "vorgabe" || g.ohneVorgabe == null || g.grenze <= g.ohneVorgabe * DEUTLICH_MEHR || g.grenze - g.ohneVorgabe <= 30) return [];
     return [`Woche ab ${datum(w.montag)} ${h(g.grenze)} statt höchstens ${h(g.ohneVorgabe)}`];
   });
-  if (hoch.length === 0) return "";
+  const imAufbau = wochen.flatMap((w) => {
+    const [g, seine] = [grenzeFuer(w.montag, umfang), umfang.vorgabeMin?.(w.montag)];
+    return g?.grund === "krankheit" && seine != null && seine > g.grenze ? [`Woche ab ${datum(w.montag)} höchstens ${h(g.grenze)} statt ${h(seine)}`] : [];
+  });
   const schnitt = umfang.schnitt.minuten;
-  return (
-    `MEHR ALS BISHER: ${hoch.join(", ")}${schnitt ? ` (sein Schnitt der letzten vier Wochen: ${h(schnitt)})` : ""}. Der Plan gilt so, der Code kürzt dort nichts. ` +
-    "Nenn ihm diese Zahlen einmal und frag, ob das so gewollt ist."
-  );
+  return [
+    hoch.length > 0 &&
+      `MEHR ALS BISHER: ${hoch.join(", ")}${schnitt ? ` (Schnitt seiner letzten normalen Wochen: ${h(schnitt)})` : ""}. Der Plan gilt so, der Code kürzt dort nichts. ` +
+        "Nenn ihm diese Zahlen einmal und frag, ob das so gewollt ist.",
+    imAufbau.length > 0 && `NACH DER KRANKHEIT kommt der Umfang zuerst in Stufen zurück: ${imAufbau.join(", ")}. Danach gilt der Plan wie vorgegeben. Sag ihm das.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 // ── DAS TOR VOR DEM SPEICHERN ───────────────────────────────────────────────

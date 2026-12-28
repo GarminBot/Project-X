@@ -204,3 +204,14 @@ test("Faellt eine Einheit weg, damit eine andere Platz hat: dafuer braucht es se
   ]) assert.deepEqual(offen(t, weg), [], t);
   assert.deepEqual(offen("Sie fällt weg", weg, { davor: ["Schieb den Longrun auf Samstag"], coach: "Am Samstag steht die Schwelle. Tauschen wir, oder fällt sie weg?" }), []);
 });
+
+test("Ein angetippter Knopf nimmt an, was in der Nachricht darueber steht, auch wenn er selbst eine Einheit nennt (28.12.2026)", () => {
+  const coach =
+    "Für Intervalle am Dienstag ist die Woche zu voll. Zwei Wege:\n- Intervalle statt der leichten Kraft, dafür der lange Lauf am Samstag 45 statt 55 Min\n- alles lassen, wie es ist\n\n[[antworten: Intervalle statt Kraft | So lassen]]";
+  const samstag = { date: "2026-12-26", title: "Langer Lauf", sessionTyp: "longrun", watchSport: "running" };
+  assert.equal(aus("Intervalle statt Kraft", samstag, { coach }), false, "der Samstag gehoert zum Vorschlag");
+  assert.equal(aus("intervalle statt kraft.", samstag, { coach }), false, "Schreibweise egal");
+  // Selbst getippt und nicht der Knopf: dann gilt nur, was er nennt.
+  assert.equal(aus("Intervalle am Dienstag statt der Kraft, der Rest bleibt", samstag, { coach }), true);
+  assert.equal(aus("Intervalle statt Kraft", samstag, { coach: "Der lange Lauf am Samstag wird 45 statt 55 Min." }), true, "ohne Knopf ist es seine eigene Bitte");
+});

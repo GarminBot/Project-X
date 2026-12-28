@@ -35,6 +35,7 @@ import { tauscheImPlan } from "./planTauschAblauf";
 import { claimNotification, confirmNotification, getPlannedWorkoutsByDate, releaseNotification, setPlannedWorkout, updateAthleteProfile, type AthleteProfile } from "./repo";
 import { STARTWERTE } from "./startwerte";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag, zonenTeile } from "./time";
+import { imAufbau } from "./wochenumfang";
 import { ladeBilanzen } from "./wochenvertragNetz";
 
 const L = STARTWERTE.lastpruefung;
@@ -132,7 +133,10 @@ const paareAus = (vorher: readonly PlanZeileMitId[], nachher: readonly PlanZeile
 async function haltGrenze(userId: string, heute: string, s: Stand): Promise<string[]> {
   const last = s.umfang?.jeSportart;
   if (!last) return [];
-  const bleibt = (z: KuerzZeile) => s.istFest(z) || z.date > s.genauBis;
+  // Solange er krank ist, haelt die Sperre den Plan; mit seiner Freigabe entsteht er neu, in den Stufen
+  // des Aufbaus (lib/krankheitAblauf.ts). Bis dahin waere die Grenze jeden Tag eine andere.
+  const krank = (s.umfang?.rueckkehr ?? []).filter((r) => r.ab > heute);
+  const bleibt = (z: KuerzZeile) => s.istFest(z) || z.date > s.genauBis || imAufbau(wochenMontag(z.date), krank).length > 0;
   const paare = paareAus(s.zeilen, kuerzeAufGrenze(s.zeilen, last, heute, bleibt).zeilen);
   if (paare.length === 0) return [];
   // Der Befund steht im Kontext des Coachs: er nennt die Zahl und fragt.

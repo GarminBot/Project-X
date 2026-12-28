@@ -124,7 +124,7 @@ test("Ein vorgegebener Umfang ersetzt die Rampe, eine abgemachte Woche und eine 
   assert.equal(grenzeFuer(MO2, k).grund, "ziel");
   // Beide Zahlen, einmal: sie faengt auch eine falsch gelesene Ziffer.
   const satz = ueberSeinemSchnitt(p.wochen, k);
-  assert.match(satz, /^MEHR ALS BISHER: Woche ab 03\.03\. 9 h statt höchstens 5\.5 h \(sein Schnitt der letzten vier Wochen: 5 h\)\. Der Plan gilt so/);
+  assert.match(satz, /^MEHR ALS BISHER: Woche ab 03\.03\. 9 h statt höchstens 5\.5 h \(Schnitt seiner letzten normalen Wochen: 5 h\)\. Der Plan gilt so/);
   assert.doesNotMatch(satz, /17\.03/, "eine abgemachte Woche folgt der Rampe");
   assert.equal(ueberSeinemSchnitt(plan({ woche: MO, stunden: 5.8, von: "trainer" }).wochen, { ...k, vorgabeMin: () => 348 }), "", "18 Minuten mehr sind kein Anlass");
   // Wer wenig trainiert: ein Fuenftel mehr, aber keine halbe Stunde.

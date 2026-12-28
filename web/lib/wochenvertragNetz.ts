@@ -30,11 +30,14 @@
 import { deletePlannedWorkoutByDate, getActivities, getAthleteProfile, getPastPlannedWorkouts, getPlannedWorkouts, getPlannedWorkoutsByDate, getRaces, getRennserien, setPlannedWorkout } from "./repo";
 import { ladeGemeinsameTermine } from "./partnerRepo";
 import { aktiveTerminTage, istAktiv, type GemeinsamerTermin } from "./partnerTermine";
+import { gemachteSlots } from "./beschwerden";
+import { heuteGemachtAus } from "./heuteGemacht";
 import { ladeKrankheitsLage } from "./krankheitLaden";
+import { krankheitsFenster, wendeKrankheitAn } from "./krankheitSperre";
 import { baueWochenKontext } from "./planPruefKontext";
 import { abstandKontextAus, kraftKontextAus, regelLageAus, umfangKontextAus, wochenBilanzenFuer, type PruefbarerTag } from "./planSanity";
 import { umfangVorgegeben } from "./makroplan";
-import { alleUmfangsVerstoesse, kuerzeAufGrenze, sportSchnitte } from "./lastJeSportart";
+import { alleUmfangsVerstoesse, kuerzeAufGrenze, kuerzeImAufbau, sportSchnitte, type Kuerzung } from "./lastJeSportart";
 import { kuerzeUmfang } from "./lastKuerzung";
 import { laufendeMassnahme } from "./massnahmeHorizont";
 import { abstandsVerstoesse, erzwingeAbstand } from "./harteTage";
@@ -53,7 +56,8 @@ import { sportFamilie } from "./sportFamilie";
 import { KURZAUFZEICHNUNG_MIN } from "./analyticsShaping";
 import { istSprintPivotSport } from "./kraftphase";
 import { LAST_ZEILEN } from "./trainingLoad";
-import { SCHNITT_WOCHEN } from "./wochenumfang";
+import { standText, wochenStand } from "./wochenStand";
+import { imAufbau, SCHNITT_FENSTER_WOCHEN } from "./wochenumfang";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
 import { WOCHENREGEL_MAX, kraftBefund, kraftNetzInhalt, kraftNetzTag, langerLaufBefund, sportBefunde, type NetzKandidat } from "./wochenvertrag";
 import type { PlanOperation } from "./planAenderung";
@@ -352,19 +356,28 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
     //
     // Nach Auftrag und Zweitversuch: der Umfang weicht zuerst, und zwar in Minuten lockerer Einheiten.
     // Ganz am Schluss, damit auch zaehlt, was die Netze darueber locker gemacht haben.
-    // Eine Woche, die sein Trainer oder er selbst vorgibt, kuerzt der Code nicht (R-127).
+    // Eine Woche, die sein Trainer oder er selbst vorgibt, kuerzt der Code nicht (R-127) — ausser im
+    // Aufbau nach einer Krankheit: dort haelt er auch den ganzen Umfang.
     const umfangK = umfangKontextAus(pruef.kontext);
     const makroplan = g.profile.trainingSkeleton?.makroplan;
     const gekuerzt: string[] = [];
-    if (umfangK?.jeSportart) {
-      const k = kuerzeAufGrenze(
-        zeilen.map((w) => ({ ...w, detail: w.detail ?? "" })),
-        umfangK.jeSportart,
-        heute,
-        (w) => w.id != null || terminTage.has(w.date) || (heuteGemacht && w.date === heute) || umfangVorgegeben(makroplan, w.date),
-      );
-      zeilen = k.zeilen;
-      gekuerzt.push(...k.gekuerzt.map((x) => `${x.datum} ("${x.titel}") ${x.von} → ${x.auf} Min`));
+    if (umfangK) {
+      const steht = (w: { id?: unknown; date: string }) => w.id != null || terminTage.has(w.date) || (heuteGemacht && w.date === heute);
+      const vorgegeben = (w: { date: string }) => umfangVorgegeben(makroplan, w.date) && imAufbau(wochenMontag(w.date), umfangK.rueckkehr).length === 0;
+      const uebernimm = (k: { zeilen: typeof zeilen; gekuerzt: Kuerzung[] }) => {
+        zeilen = k.zeilen;
+        gekuerzt.push(...k.gekuerzt.map((x) => `${x.datum} ("${x.titel}") ${x.von} → ${x.auf} Min`));
+      };
+      const mitText = () => zeilen.map((w) => ({ ...w, detail: w.detail ?? "" }));
+      // Zuerst, was die Krankheits-Sperre ohnehin herausnimmt (lib/krankheitSperre.ts): zaehlten ihre
+      // Tage noch mit, wuerden die Tage danach um Minuten kuerzer, die gar nicht mehr im Plan stehen.
+      // Der Neuaufbau wendet sie vor dem Schreiben nochmals an, dann auch auf Ersatzeinheiten.
+      if (krankheitsFenster(g.krankheit, heute)) {
+        const gemacht = gemachteSlots(mitText(), { heute, hauptsport: g.profile.sport, heuteGemacht: heuteGemachtAus(g.activities, heute) });
+        zeilen = wendeKrankheitAn(mitText(), g.krankheit, { heute, gemacht }).zeilen;
+      }
+      if (umfangK.jeSportart) uebernimm(kuerzeAufGrenze(mitText(), umfangK.jeSportart, heute, (w) => steht(w) || vorgegeben(w)));
+      uebernimm(kuerzeImAufbau(mitText(), umfangK, steht));
     }
     // ── EINE MASSNAHME DER LASTPRUEFUNG GILT NOCH (lib/lastKuerzung.ts, R-128) ──
     //
@@ -388,7 +401,7 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
       zeilen = u.zeilen;
       gekuerzt.push(...u.gekuerzt.map((x) => `${x.datum} ("${x.titel}") ${x.von} → ${x.auf} Min, Lastpruefung vom ${massnahme.am}`));
     }
-    // Der Wochenumfang ueber alle Sportarten wird hier nur NACHGEZAEHLT — fuer das Protokoll.
+    // Der Wochenumfang ueber alle Sportarten wird sonst nur NACHGEZAEHLT — fuer das Protokoll.
     const umfang = umfangK ? alleUmfangsVerstoesse(zeilen.map((w) => ({ ...w, pinned: w.id != null })), umfangK).filter((v) => v.hart).map((v) => v.text) : [];
     return { zeilen, eingetragen, verlegt, abstand, kraft, gekuerzt, umfang, test, kontrolle, wiedereinstieg: pruef.wiedereinstieg, fundament: pruef.fundament };
   } catch (err) {
@@ -449,18 +462,19 @@ export async function ladeBilanzen(userId: string, heute: string) {
 
 /**
  * Der Schnitt je Sportart mit Stossbelastung fuer die Analyse-Seite, aus demselben Kontext wie die
- * Pruefung (R-128: «Jede Kuerzung nennt die Zahl, die auch in der App steht»). Krankheit und Termine
- * veraendern den Schnitt nicht, sie braucht es hier nicht.
+ * Pruefung (R-128: «Jede Kuerzung nennt die Zahl, die auch in der App steht»). Die Krankheit gehoert
+ * dazu: ihre Wochen zaehlen nicht zum Schnitt. Termine veraendern ihn nicht.
  */
 export async function ladeSportSchnitte(
   userId: string,
-  a: { profile: Geladen["profile"]; races: Geladen["races"]; aktivitaeten: Geladen["activities"]; heute: string },
+  a: { profile: Geladen["profile"]; races: Geladen["races"]; aktivitaeten: Geladen["activities"]; heute: string; bis?: string | null },
 ): Promise<{ wort: string; minuten: number }[]> {
-  const [vergangen, rennserien] = await Promise.all([
-    getPastPlannedWorkouts(userId, shiftIsoDate(a.heute, -7 * (SCHNITT_WOCHEN + 1)), shiftIsoDate(a.heute, -1)),
+  const [vergangen, rennserien, krankheit] = await Promise.all([
+    getPastPlannedWorkouts(userId, shiftIsoDate(a.heute, -7 * (SCHNITT_FENSTER_WOCHEN + 1)), shiftIsoDate(a.heute, -1)),
     getRennserien(userId),
+    ladeKrankheitsLage(userId, a.heute, { bis: a.bis }).catch(() => null),
   ]);
-  const { kontext } = baueWochenKontext({ profile: a.profile, races: a.races, heute: a.heute, vergangen, aktivitaeten: a.aktivitaeten, krankheit: null, terminTage: [], rennserien });
+  const { kontext } = baueWochenKontext({ profile: a.profile, races: a.races, heute: a.heute, vergangen, aktivitaeten: a.aktivitaeten, krankheit, terminTage: [], rennserien });
   return sportSchnitte(umfangKontextAus(kontext)?.jeSportart, a.heute);
 }
 
@@ -804,23 +818,32 @@ export async function zielwertVerstoesseAn(userId: string, heute: string, daten:
   ].map((x) => x.text);
 }
 
-/**
- * Wochen, die nach einer Aenderung mehr tragen als der reale Schnitt plus Rampe (oder
- * eine Entlastungswoche, die keine mehr ist) — fuer das Edit-Werkzeug, nur die
- * Kalenderwochen der beruehrten Tage.
- */
-export async function umfangVerstoesseAn(userId: string, heute: string, daten: readonly string[]): Promise<string[]> {
-  const montage = new Set(daten.filter((d) => d >= heute).map((d) => wochenMontag(d)));
-  if (montage.size === 0) return [];
-  const { rows, pruef } = await ladeBilanzen(userId, heute);
-  const k = umfangKontextAus(pruef.kontext);
-  if (!k) return [];
-  const zeilen = rows
+/** Die Planzeilen ab heute, wie der Umfang sie zaehlt: ohne Platzhalter aus dem Standardplan. */
+export const umfangZeilen = (rows: Awaited<ReturnType<typeof ladeBilanzen>>["rows"], heute: string) =>
+  rows
     .filter((w) => w.herkunft !== "standard" && w.date >= heute)
     .map((w) => ({ date: w.date, title: w.title, detail: w.detail, watchSport: w.watchPlan?.sport ?? null, sessionTyp: w.sessionTyp, durationMin: w.durationMin, outcome: w.outcome, pinned: w.pinned }));
-  return alleUmfangsVerstoesse(zeilen, k)
-    .filter((v) => v.hart && montage.has(v.montag))
-    .map((v) => v.text);
+
+/**
+ * Die Kalenderwochen der beruehrten Tage nach einer Aenderung, fuer das Edit-Werkzeug.
+ *   verstoesse  mehr als der reale Schnitt plus Rampe (oder eine Entlastungswoche, die keine mehr ist)
+ *   staende     was jede traegt und hoechstens tragen darf (lib/wochenStand.ts), damit der Coach es nicht selbst rechnet
+ */
+export async function umfangAn(userId: string, heute: string, daten: readonly string[]): Promise<{ verstoesse: string[]; staende: string[] }> {
+  const montage = [...new Set(daten.filter((d) => d >= heute).map((d) => wochenMontag(d)))].sort();
+  const { rows, pruef } = montage.length > 0 ? await ladeBilanzen(userId, heute) : { rows: [], pruef: null };
+  const k = pruef ? umfangKontextAus(pruef.kontext) : null;
+  if (!k) return { verstoesse: [], staende: [] };
+  const zeilen = umfangZeilen(rows, heute);
+  return {
+    verstoesse: alleUmfangsVerstoesse(zeilen, k)
+      .filter((v) => v.hart && montage.includes(v.montag))
+      .map((v) => v.text),
+    staende: montage.flatMap((montag) => {
+      const s = wochenStand(zeilen, k, montag);
+      return s ? [standText(s)] : [];
+    }),
+  };
 }
 
 /**

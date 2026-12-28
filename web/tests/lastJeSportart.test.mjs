@@ -27,7 +27,7 @@ test("S-21: Laufminuten steigen ueber Wochen um rund die Haelfte — die Woche l
   const [v, ...mehr] = sportLastVerstoesse(woche, l, HEUTE);
   assert.equal(mehr.length, 0);
   assert.deepEqual([v.sport, v.geplant, v.schnitt, v.grenze, v.hart], ["lauf", 310, 238, 262, true]);
-  assert.match(v.text, /310 Min Laufen geplant — hoechstens 262 Min \(im Schnitt der letzten vier Wochen waren es 238 Min/);
+  assert.match(v.text, /310 Min Laufen geplant — hoechstens 262 Min \(im Schnitt seiner letzten normalen Wochen waren es 238 Min/);
   // Die Reihenfolge steht im Satz: Umfang, dann Dichte, harte Einheiten bleiben.
   assert.ok(v.text.indexOf("Umfang") < v.text.indexOf("Dichte") && v.text.indexOf("Dichte") < v.text.indexOf("harte Einheiten bleiben"));
 });
@@ -120,8 +120,11 @@ test("Wenig Umfang, Rueckkehr und Steigerung ueber mehrere Wochen", () => {
 test("Eine Woche ohne Aufzeichnung und eine Entlastungswoche zaehlen nicht zum Schnitt, eine Radwoche mit null Laufminuten schon", () => {
   const ohneFerien = last(laufWochen(200, 0, 200, 200).filter((e) => e.durationMin > 0));
   assert.equal(ohneFerien.sportarten[0].schnittVor(HEUTE).minuten, 200);
-  const mitRad = last([...laufWochen(200, 0, 200, 200).filter((e) => e.durationMin > 0), rad(vor(3, 2), 60)]);
+  const mitRad = last([...laufWochen(200, 0, 200, 200).filter((e) => e.durationMin > 0), rad(vor(3, 2), 180)]);
   assert.equal(mitRad.sportarten[0].schnittVor(HEUTE).minuten, 150);
+  // Eine kurze Ausfahrt in einer sonst leeren Woche ist keine Radwoche, die Woche liegt weit unter dem Ueblichen.
+  const fastLeer = last([...laufWochen(200, 0, 200, 200).filter((e) => e.durationMin > 0), rad(vor(3, 2), 60)]);
+  assert.equal(fastLeer.sportarten[0].schnittVor(HEUTE).minuten, 200);
   const entlastung = last(laufWochen(200, 200, 200, 100), { ausserhalb: (m) => m === wochenMontag(vor(1)) });
   assert.equal(entlastung.sportarten[0].schnittVor(HEUTE).minuten, 200);
 });

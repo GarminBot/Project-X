@@ -174,8 +174,10 @@ export type Befund = {
    * Bei art "umfang": die Sportart mit Stossbelastung, die allein zu viel traegt (lib/lastJeSportart.ts).
    */
   sport?: string;
-  /** Nur bei art "umfang": so viele Minuten traegt die Woche (bei `sport`: in dieser Sportart). */
+  /** Nur bei art "umfang": so viele Minuten traegt die Woche (bei `sport`: in dieser Sportart) … */
   minuten?: number;
+  /** … und hoechstens so viele duerfte sie tragen. */
+  hoechstens?: number;
   /**
    * Nur bei R-85 (lib/rennserie.ts): Frische-Hierarchie oder Dirt-Bike-Pause, bei der
    * Frische dazu der Tag davor mit der harten Off-Bike-Einheit. Der Neuaufbau wertet diese
@@ -516,8 +518,8 @@ export type PruefKontext = {
    */
   kraftAbstand?: Pick<KraftKontext, "ohneHaeufigkeit" | "fixTag" | "fixTagOhneMx" | "fahrtage"> | null;
   /**
-   * Der Wochenumfang aus dem Ist (lib/wochenumfang.ts): der reale Schnitt der letzten
-   * vier Wochen, die Minuten der vergangenen Tage, Entlastungswochen und Ausnahmen.
+   * Der Wochenumfang aus dem Ist (lib/wochenumfang.ts): der reale Schnitt seiner letzten
+   * normalen Wochen, die Minuten der vergangenen Tage, Entlastungswochen und Ausnahmen.
    * `heute` kommt aus `wochen`. Steht er (mit Schnitt), ersetzt seine Pruefung die alte
    * Volumen-Pruefung gegen den Acht-Wochen-Schnitt.
    */
@@ -1027,6 +1029,8 @@ function pruefeUmfang(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
     art: "umfang" as const,
     stufe: v.hart ? ("warnung" as const) : ("hinweis" as const),
     minuten: v.geplant,
+    // «Zu wenig» in einer Entlastungswoche misst an einer unteren Grenze.
+    ...(v.geplant > v.grenze ? { hoechstens: v.grenze } : {}),
     ...(v.sport ? { sport: v.sport } : {}),
     text: v.text,
   }));

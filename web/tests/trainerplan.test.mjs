@@ -171,7 +171,7 @@ test("Verlangt der Plan deutlich mehr als sein Schnitt, nennt der Coach beide Za
   const einheiten = [1, 2, 3, 4].flatMap((w) => [0, 2, 4].map((n) => ({ date: shiftIsoDate(wochenMontag(HEUTE), -7 * w + n), durationMin: 60, distanceKm: 10 })));
   const id = await konto({ sport: "laufsport", einheiten });
   const r = await stellt(id, { reasoning: "", makroplanVon: "athlet", makroplan: [{ woche: MO, stunden: 7 }] }, "Nächste Woche mache ich 7 Stunden");
-  assert.match(r, /MEHR ALS BISHER: Woche ab \d\d\.\d\d\. 7 h statt höchstens [34](?:\.\d)? h \(sein Schnitt der letzten vier Wochen: 3 h\)/, r);
+  assert.match(r, /MEHR ALS BISHER: Woche ab \d\d\.\d\d\. 7 h statt höchstens [34](?:\.\d)? h \(Schnitt seiner letzten normalen Wochen: 3 h\)/, r);
   assert.equal((await skelettVon(id)).makroplan.wochen[0].von, "athlet");
 });
 

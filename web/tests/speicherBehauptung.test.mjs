@@ -701,7 +701,9 @@ test("beide Chat-Wege pruefen die Speicher-Behauptung (der Web-Chat hat keinen e
   for (const datei of ["../lib/chatbot.ts", "../app/api/coach/route.ts"]) {
     const quelle = readFileSync(new URL(datei, import.meta.url), "utf8");
     assert.match(quelle, /await pruefeSpeicherBehauptung\(\s*rundenText,\s*\{ athletenText: [^,]+, werkzeuge: werkzeugErgebnisse, beginn: new Date\(turnLog\.at\), radFrage: letzteRadFrage\(rawHistory\) \},\s*speicherStandFuer\(/, datei);
-    assert.match(quelle, /werkzeugErgebnisse\.push\(\.\.\.toolResults\.map\(\(r, k\) => \(\{ name: toolUses\[k\]\.name, text: r\.content \}\)\)\)/, datei);
+    // nameImZug: eine blosse Rechnung am Plan zaehlt nicht als Aenderung (lib/coachTools.ts).
+    assert.match(quelle, /werkzeugErgebnisse\.push\(\.\.\.toolResults\.map\(\(r, k\) => \(\{ name: nameImZug\(toolUses\[k\]\), text: r\.content \}\)\)\)/, datei);
+    assert.match(quelle, /turnLog\.tools\.push\(\.\.\.toolUses\.map\(nameImZug\)\)/, datei);
     // Der Anlass oeffnet die Runde und geht in Grund und Notiz mit. Die anderen Anlaesse prueft ihr eigener Test.
     assert.match(quelle, /if \(!nachgefasst && \([^)]*\bspeicher\b[^)]*\)\)/, datei);
     assert.match(quelle, /nachfassGrund\(\{[^}]*\bspeicher\b[^}]*\}\)/, datei);

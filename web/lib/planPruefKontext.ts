@@ -29,7 +29,7 @@ import { plyoRahmen } from "./plyometrie";
 import { BLOCK_VERTEILT_ABSTAND_TAGE, HARTE_TAGE_ABSTAND_TAGE, HARTE_TAGE_MAX, mastersPruefKontext, mastersRahmen, vo2maxPflichtAus, vo2maxStand, type PlanZeileKurz } from "./masters";
 import { betriebeneFamilien, faelltAus, hartBudget, normalisiereSkelett, wettkampfDaten } from "./skeleton";
 import { ABSTAND_TAGE, HARTE_NEBENSPORT } from "./harteTage";
-import { aufzeichnungsTage, bezugsMontag, nenntEntlastung, vergangeneMinutenJeTag, wochenSchnitt, type UmfangEinheit } from "./wochenumfang";
+import { aufzeichnungsTage, bezugsMontag, imAufbau, nenntEntlastung, vergangeneMinutenJeTag, wochenSchnitt, type UmfangEinheit } from "./wochenumfang";
 import { mergeDuplicateActivities, type LoggedActivity } from "./analyticsShaping";
 import { sportName } from "./einheitBildDaten";
 import { sportFamilie } from "./sportFamilie";
@@ -699,6 +699,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   // mit seiner geplanten Dauer, und ohne sie laege der Schnitt bei jedem Athleten mit
   // Vereinstraining zu tief. Der Chat laedt sie nicht und prueft den Umfang deshalb
   // nicht; das Edit-Werkzeug, /plan, Neuaufbau und Netz schon.
+  const krankAm = (tag: string) => (a.krankheit?.krankZeiten ?? []).some((z) => z.von <= tag && z.bis >= tag);
   const umfang: PruefKontext["umfang"] =
     a.vergangen === undefined
       ? null
@@ -713,7 +714,10 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
           const zyklusEntlastung = (montag: string) =>
             profile.memberSince != null && serieDerWoche(serien, montag, shiftIsoDate(montag, 6)) == null && zyklusLage(profile.memberSince, montag, level).testwoche;
           const ausserhalb = (montag: string) => lagerWoche(montag) || zyklusEntlastung(montag);
-          const ausDaten = (montag: string) => wochenSchnitt(proTag, montag, { ausserhalb, aufgezeichnet });
+          // Eine Krankheitswoche ist keine normale, und danach kommt der Umfang in Stufen zurueck (Fynn 28.12.2026).
+          const ohnePauseBis = profile.fundament?.ohnePauseBis ?? null;
+          const ausDaten = (montag: string) => wochenSchnitt(proTag, montag, { ausserhalb, aufgezeichnet, krank: krankAm, ohnePauseBis });
+          const rueckkehr = a.krankheit?.rueckkehr ?? [];
           // Ein neues Konto ohne Aufzeichnungen beginnt mit dem Umfang, den er nennt, sonst am unteren
           // Ende seiner Stufe (lib/aufnahme.ts). Darauf gilt dieselbe Rampe wie fuer alle.
           const start = startUmfang(profile);
@@ -731,6 +735,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
             vergangenProTag: proTag,
             entlastungAm: (montag: string) => ausnahmen.some((x) => x.art === "deload" && x.von <= montag && x.bis >= montag),
             ausgenommenAm,
+            rueckkehr,
             // Laufen und Fussball je fuer sich: nie mit Radstunden verrechnet (lib/lastJeSportart.ts).
             // Nach einer Verletzung gilt der Stufenplan mit eigenen, schnelleren Schritten.
             jeSportart: lastJeSportart({
@@ -739,9 +744,13 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
               heute,
               hauptsport: sport ?? null,
               ausserhalb,
+              krank: krankAm,
+              ohnePauseBis,
+              rueckkehr,
               genannt: (familie) => genannteMinuten(profile, familie),
               ausgenommenAm: (montag, familie) =>
-                ausgenommenAm(montag) || wiederaufbau.some((w) => w.sportarten.includes(familie) && w.von <= shiftIsoDate(montag, 6) && w.bis > montag),
+                (ausgenommenAm(montag) && imAufbau(montag, rueckkehr).length === 0) ||
+                wiederaufbau.some((w) => w.sportarten.includes(familie) && w.von <= shiftIsoDate(montag, 6) && w.bis > montag),
             }),
             // Das Wochenziel ist die Zielgroesse: die Rampe endet dort. Ohne ein Ziel haelt ein neues
             // Konto die Form: die Rampe endet, wo er steht.
@@ -765,9 +774,11 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
     if (a.races.some((r) => r.kind !== "trainingslager" && r.date >= montag && r.date <= sonntag)) return true;
     return soll(montag, sonntag).ausnahmen.some((x) => x.gilt.includes("qualitaet"));
   };
+  // Nach einer Krankheits- oder Ausfallwoche geht es bei den harten Einheiten eine Stufe zurueck (Fynn 28.12.2026).
+  const ausfallAm = (montag: string) => umfang?.schnitt.wochen.some((w) => w.montag === montag && (w.grund === "krank" || w.grund === "ausfall")) === true;
   const arbeitszeit =
     a.vergangen && mitAusdauerkern(sport) && level !== "einsteiger" && !fundament.laeuft
-      ? { stand: arbeitszeitStand(a.vergangen, heute, qualitaetAusgenommen), stufen: STUFEN_SPORTARTEN.has(sport ?? ""), ausnahmeAm: qualitaetAusgenommen }
+      ? { stand: arbeitszeitStand(a.vergangen, heute, qualitaetAusgenommen, ausfallAm), stufen: STUFEN_SPORTARTEN.has(sport ?? ""), ausnahmeAm: qualitaetAusgenommen }
       : null;
   // ── DIE EINHEITENFAMILIEN (lib/einheitenFamilien.ts) ─────────────────────
   //

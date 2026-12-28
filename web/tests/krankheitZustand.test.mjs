@@ -106,7 +106,7 @@ test("im Wiedereinstieg: erst kurz und locker, dann locker, ohne Steigerungen, S
   assert.equal(kurz.was, "kurz");
   assert.equal(kurz.neu.durationMin, STARTWERTE.krankheit.kurzMaxMin);
   assert.doesNotMatch(kurz.neu.detail, /110/, "der Text nennt die neue Dauer");
-  assert.equal(ersatz(z("2027-01-13", "Longrun", "z1z2", { durationMin: 110, detail: "110 Min locker." })), null, "danach ist der lockere Umfang wieder normal");
+  assert.equal(ersatz(z("2027-01-13", "Longrun", "z1z2", { durationMin: 110, detail: "110 Min locker." })), null, "danach kuerzt die Sperre keine einzelne Einheit mehr, den Umfang haelt lib/wochenumfang.ts");
   assert.equal(ersatz(z("2027-01-14", "VO2max", "hit")).neu.sessionTyp, "z1z2");
   assert.equal(ersatz(z("2027-01-16", "VO2max", "hit")), null, "nach Ablauf ist die Intensitaet frei");
   const sprints = ersatz(z("2027-01-14", "Lockerer Lauf", "z1z2", { detail: "50 Min locker, am Ende 6 Steigerungen." }));
@@ -155,7 +155,7 @@ test("der Satz auf /plan nennt Bedingung und Datum, ohne Regelnummer", () => {
   const offen = krankheitsHinweis(krankheitAus(HUSTEN, "2027-01-07"), "2027-01-07");
   assert.match(offen, /kein Training.*48 Stunden beschwerdefrei.*frühestens ab \d\d\.\d\d\./s);
   const einstieg = krankheitsHinweis(krankheitAus([...HUSTEN, gesund("2027-01-09"), gesund("2027-01-11")], "2027-01-11"), "2027-01-11");
-  assert.match(einstieg, /^Wiedereinstieg nach deiner Krankheit: bis 12\.01\. kurz und locker, danach locker im normalen Umfang\..*16\.01\./);
+  assert.match(einstieg, /^Wiedereinstieg nach deiner Krankheit: bis 12\.01\. kurz und locker, danach locker, zuerst mit rund 60 % deines üblichen Umfangs\..*16\.01\./);
   for (const t of [offen, einstieg]) assert.doesNotMatch(t, /R-\d|Abschnitt|ß/);
   assert.equal(krankheitsHinweis(krankheitAus([], "2027-01-07"), "2027-01-07"), null);
 });

@@ -11,6 +11,7 @@
 //   - ob ein Ziel erreichbar ist, sagt die Rechnung (R-133 c, lib/engines/zielurteil.ts), sein
 //     Gewicht kommt nur in Richtung seines Ziels vor (R-133 d, lib/engines/gewichtAussage.ts), und
 //     "selbst festgelegt" hat er nur, was von ihm stammt (R-133 b, lib/engines/urheberAussage.ts)
+//   - die Minuten einer Woche hat der Code gerechnet, nicht das Modell (lib/engines/wochenMinuten.ts)
 //
 // Gelesen wird aus der Datenbank nur, wenn der Text so etwas behauptet. Der Ablauf ist ueberall
 // derselbe: einmal neu schreiben lassen (aussagenHinweis), und bleibt es stehen, faellt der Satz weg
@@ -30,6 +31,7 @@ import { pruefeTon } from "./engines/ton";
 import type { WerkzeugErgebnis } from "./engines/speicherBehauptung";
 import { pruefeUrheberAussagen, type UrheberStand } from "./engines/urheberAussage";
 import { pruefeZielurteile } from "./engines/zielurteil";
+import { pruefeWochenMinuten, type UmfangStand } from "./engines/wochenMinuten";
 import { pruefeZitate, type ZitatStand } from "./engines/zitatPruefung";
 import { pruefeTestErwaehnung, pruefeZusagen, type ZusageStand } from "./engines/zusagePruefung";
 import { ladeErholung } from "./erholungLaden";
@@ -38,16 +40,20 @@ import { gewichtszielAus } from "./gewichtsziel";
 import { zaehleAussagen, type AussagenZahlen } from "./heartbeat";
 import { ohneFormUrteil } from "./kalibrierung";
 import { ladePlanSicht } from "./plan";
+import { umfangKontextAus } from "./planSanity";
 import { ladeAenderungen } from "./planWarum";
 import { getActivities, getAthleteProfile, getCoachMessages, getHealthMetrics, getMemoryEntries, getRpeWerte, getOffeneNachrichten, getSourceOrder } from "./repo";
 import { renderSkelett } from "./skeleton";
 import { todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
+import { wochenZahlen } from "./wochenStand";
 import { ladeZiellage } from "./ziellageLaden";
 
 /** Wie weit ein Zitat zurueckreichen darf. Eine Beschwerde begleitet einen Athleten ueber Wochen. */
 const ZITAT_TAGE = 30;
 /** Einheiten fuer die Zaehlung: bei zwei Quellen und Doppeltagen reichen sie ueber mehr als einen Monat. */
 const EINHEITEN_ZEILEN = 200;
+/** Eine Summe der Woche, die schon im Gespraech stand, darf der Coach wieder nennen. */
+const GESPRAECH_TAGE = 3;
 /** So weit zurueck sucht «das hast du selbst festgelegt» in seinen Nachrichten. */
 const URHEBER_TAGE = 90;
 /** Danach darf er den Abstand zu einem Ziel von sich aus nennen: es ist neu, oder der Standort ist neu. */
@@ -119,6 +125,18 @@ export async function planStandFuer(userId: string): Promise<PlanStand> {
   return { heute, tage: sicht?.tage ?? [], aenderungen };
 }
 
+/** Was der Code zu den Wochen ab heute gerechnet hat, dazu das Gespraech der letzten Tage (lib/wochenStand.ts). */
+export async function umfangStandFuer(userId: string): Promise<UmfangStand> {
+  const heute = todayIsoZurich();
+  const { ladeBilanzen, umfangZeilen } = await import("./wochenvertragNetz");
+  const [{ g, rows, pruef }, reihenfolge, verlauf] = await Promise.all([ladeBilanzen(userId, heute), getSourceOrder(userId), getCoachMessages(userId, GESPRAECH_TAGE, 80)]);
+  const sicht = await ladePlanSicht(userId, g.profile).catch(() => null);
+  return {
+    wochen: wochenZahlen({ heute, k: umfangKontextAus(pruef.kontext), zeilen: umfangZeilen(rows, heute), sicht: sicht?.tage ?? [], einheiten: mergeDuplicateActivities(g.activities, reihenfolge) }),
+    verlauf: verlauf.map((m) => ({ role: m.role, content: m.content })),
+  };
+}
+
 /** In welche Richtung sein Gewicht soll: seine Worte, sein Ziel, seine Eintraege (lib/gewichtsziel.ts). */
 export async function gewichtStandFuer(userId: string, athletenText: string): Promise<GewichtStand> {
   const [profil, gedaechtnis, tage] = await Promise.all([getAthleteProfile(userId), getMemoryEntries(userId), getHealthMetrics(userId, 60)]);
@@ -168,18 +186,19 @@ const still = (was: string, pruefung: Promise<Falschaussage[] | null>, ungepruef
 
 /**
  * `werkzeuge`: was in diesem Zug lief. null in einer Nachricht von sich aus, dort laesst sich nichts speichern.
- * `bild`: er hat ein Bild mitgeschickt, darauf kann der Wert seiner Uhr stehen. Wirft nie.
+ * `bild`: er hat ein Bild mitgeschickt, darauf kann der Wert seiner Uhr stehen.
+ * `gerechnet`: was die Werkzeuge einer Nachricht von sich aus geantwortet haben, fuer die Minuten der Woche. Wirft nie.
  */
 export async function pruefeAussagen(
   userId: string,
   text: string,
   athletenText: string,
   werkzeuge: readonly WerkzeugErgebnis[] | null = null,
-  { bild = false }: { bild?: boolean } = {},
+  { bild = false, gerechnet = [] }: { bild?: boolean; gerechnet?: readonly string[] } = {},
 ): Promise<Falschaussage[] | null> {
   const zahlen: AussagenZahlen = {};
   const angelegt = werkzeuge?.some((w) => ZIEL_WERKZEUGE.has(w.name)) ?? false;
-  const [zitate, einheiten, zusagen, plan, geraet, tests, ziele, gewicht, urheber, form] = await Promise.all([
+  const [zitate, einheiten, zusagen, plan, geraet, tests, ziele, gewicht, urheber, form, umfang] = await Promise.all([
     still("Zitate", pruefeZitate(text, athletenText, () => zitatStandFuer(userId))),
     still("Einheiten", pruefeEinheitAussagen(text, athletenText, () => einheitenStandFuer(userId))),
     still("Zusagen", pruefeZusagen(text, athletenText, werkzeuge, () => zusageStandFuer(userId)), () => (zahlen.zusageUngeprueft = 1)),
@@ -196,8 +215,9 @@ export async function pruefeAussagen(
     still("Gewicht", pruefeGewichtAussagen(text, athletenText, () => gewichtStandFuer(userId, athletenText))),
     still("Urheber", pruefeUrheberAussagen(text, athletenText, () => urheberStandFuer(userId))),
     still("Form", pruefeFormUrteil(text, async () => ohneFormUrteil(await getAthleteProfile(userId), todayIsoZurich()))),
+    still("Wochenminuten", pruefeWochenMinuten(text, athletenText, werkzeuge?.map((w) => w.text) ?? gerechnet, werkzeuge != null, () => umfangStandFuer(userId))),
   ]);
-  const gelesen = [zitate, einheiten, zusagen, plan, geraet, tests, ziele, gewicht, urheber, form].flatMap((x) => x ?? []);
+  const gelesen = [zitate, einheiten, zusagen, plan, geraet, tests, ziele, gewicht, urheber, form, umfang].flatMap((x) => x ?? []);
   const alle = [...gelesen, ...(pruefeTon(text) ?? []), ...(pruefeOhneSoll(text) ?? [])];
   for (const art of ["zusage", "plan"] as const) {
     const n = alle.filter((x) => x.art === art).length;

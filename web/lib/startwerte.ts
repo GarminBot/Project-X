@@ -16,8 +16,16 @@ export const STARTWERTE = {
     /** Der Wiedereinstieg dauert so lange wie die Krankheit, aber nie kuerzer oder laenger als das. */
     wiedereinstiegMinTage: 3,
     wiedereinstiegMaxTage: 14,
-    /** Dieser Anteil am Anfang ist kurz und locker, danach gilt der normale lockere Umfang. */
+    /** Dieser Anteil am Anfang ist kurz und locker, danach locker mit dem Wochenumfang der naechsten Zeilen. */
     kurzAnteil: 1 / 3,
+    /**
+     * Der Wochenumfang danach als Anteil an seinem Schnitt (lib/wochenumfang.ts, Fynn 28.12.2026): so lange
+     * wie der Wiedereinstieg der erste Wert, noch einmal so lange der zweite, dann wieder die normale
+     * Steigerung. Nach einer Woche Krankheit also Woche 1 mit 60–70 %, Woche 2 mit 90–100 %. Nach Fieber
+     * oder Zeichen unterhalb des Halses der tiefere Wert («vorsichtiger»). Aus der Praxis, keine Studienzahl.
+     */
+    umfangUnterhalb: [0.6, 0.9],
+    umfangOberhalb: [0.7, 1],
     /** Was «kurz» heisst, in Minuten. Der Auftrag nennt keine Zahl: dieselbe wie nach einer Beschwerde. */
     kurzMaxMin: 45,
     /** Laenger krank: Intensitaet erst nach bestaetigter Abklaerung durch eine Fachperson. */
@@ -139,9 +147,24 @@ export const STARTWERTE = {
     /** Lag die Woche schon ueber der Umfangsgrenze, haelt erst so viel MEHR eine Aenderung auf. */
     mehrMinutenAb: 15,
   },
+  /** Der Schnitt, an dem die Steigerung haengt: seine letzten normalen Wochen (lib/wochenumfang.ts, Fynn 28.12.2026). */
+  umfang: {
+    /** So viele normale Wochen braucht der Schnitt. Fehlen sie in den letzten vier, schaut er weiter zurueck … */
+    normaleWochen: 3,
+    /** … hoechstens so weit. */
+    fensterWochen: 8,
+    /** Weniger als dieser Anteil des Ueblichen: eine Ausfallwoche, sie zaehlt nicht … */
+    ausfallAnteil: 0.6,
+    /** … ausser es sind mehr davon. Dann ist der tiefere Umfang sein neuer. */
+    ausfallWochenMax: 2,
+    /** Mehr Wochen am Stueck krank oder ausgefallen: die erste danach hoechstens so viel vom Schnitt … */
+    zurueckAb: 0.6,
+    /** … und je Woche hoechstens so viel vom Schnitt mehr. */
+    zurueckSchritt: 0.3,
+  },
   /** Die Last je Sportart mit Stossbelastung (lib/lastJeSportart.ts, R-128). */
   lastJeSportart: {
-    /** Hoechstens so viel mehr Minuten dieser Sportart als im Schnitt der letzten vier Wochen. */
+    /** Hoechstens so viel mehr Minuten dieser Sportart als im Schnitt seiner letzten normalen Wochen. */
     steigerungAnteil: 0.1,
     /** Bei wenig Umfang waeren 10 % nur ein paar Minuten: so viel mehr je Woche geht immer. */
     mindestSchrittMin: 15,

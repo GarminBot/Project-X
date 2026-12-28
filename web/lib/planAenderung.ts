@@ -443,7 +443,7 @@ export function abmachungenImWeg(zeilen: readonly PlanZeile[], op: PlanOperation
 
 // ── HOECHSTENS ZWEI VARIANTEN ───────────────────────────────────────────────
 
-const tagText = (d: string) => `${weekdayShortZurich(d)} ${Number(d.slice(8, 10))}.${Number(d.slice(5, 7))}.`;
+export const tagText = (d: string) => `${weekdayShortZurich(d)} ${Number(d.slice(8, 10))}.${Number(d.slice(5, 7))}.`;
 const aufFuenf = (min: number) => Math.round(min / 5) * 5;
 
 /**
@@ -460,6 +460,8 @@ export function varianten(a: {
   sperrt: readonly Befund[];
   /** Bricht der Plan mit diesen Operationen neu etwas? */
   gehtDurch: (ops: PlanOperation[]) => boolean;
+  /** Was die Woche mit diesen Operationen traegt (lib/wochenStand.ts): steht hinter der Variante. */
+  summe?: (ops: PlanOperation[]) => string;
 }): string[] {
   const plan = a.ops.filter((o) => o.action === "set" || o.action === "move");
   if (plan.length !== 1 || a.sperrt.some((b) => INHALT.has(b.art))) return [];
@@ -479,8 +481,10 @@ export function varianten(a: {
     .sort((x, y) => Math.abs(Date.parse(x) - Date.parse(ziel)) - Math.abs(Date.parse(y) - Date.parse(ziel)) || x.localeCompare(y));
   const stehende = op.action === "set" ? aufgeloest(op, a.zeilen.filter((z) => z.date === ziel)) : null;
   const nurAngepasst = stehende != null && !("fehlt" in stehende) && stehende.geaendert != null;
-  const tag = nurAngepasst ? undefined : frei.find((d) => a.gehtDurch([...rest, op.action === "move" ? { ...op, toDate: d } : { ...op, date: d }]));
-  if (tag) out.push(`«${titel}» am ${tagText(tag)} statt am ${tagText(ziel)}`);
+  const dazu = (ops: PlanOperation[]) => a.summe?.(ops) ?? "";
+  const amAnderen = (d: string): PlanOperation[] => [...rest, op.action === "move" ? { ...op, toDate: d } : { ...op, date: d }];
+  const tag = nurAngepasst ? undefined : frei.find((d) => a.gehtDurch(amAnderen(d)));
+  if (tag) out.push(`«${titel}» am ${tagText(tag)} statt am ${tagText(ziel)}${dazu(amAnderen(tag))}`);
 
   // Was am gewuenschten Tag stehen koennte, als eigene Zeile (auch aus einer Verschiebung).
   const basis: PlanOperation = quelle
@@ -489,8 +493,9 @@ export function varianten(a: {
   const davor: PlanOperation[] = quelle && op.date !== ziel ? [...rest, { action: "clear", date: op.date, slot: op.slot }] : rest;
   const hart = QUALITAET_SESSION_TYPEN.has(typVon(basis));
   if (a.sperrt.every((b) => b.art === "umfang") && (basis.durationMin ?? 0) >= 40) {
-    const kurz = [0.75, 0.5].map((f) => aufFuenf(basis.durationMin! * f)).find((min) => a.gehtDurch([...davor, { ...basis, durationMin: min }]));
-    if (kurz) out.push(`«${titel}» am ${tagText(ziel)}, aber ${kurz} statt ${basis.durationMin} Minuten`);
+    const gekuerzt = (min: number): PlanOperation[] => [...davor, { ...basis, durationMin: min }];
+    const kurz = [0.75, 0.5].map((f) => aufFuenf(basis.durationMin! * f)).find((min) => a.gehtDurch(gekuerzt(min)));
+    if (kurz) out.push(`«${titel}» am ${tagText(ziel)}, aber ${kurz} statt ${basis.durationMin} Minuten${dazu(gekuerzt(kurz))}`);
   } else if (hart && a.gehtDurch([...davor, { ...basis, title: "Locker im Grundlagenbereich", detail: "Locker im Grundlagenbereich.", sessionTyp: "z1z2", arbeitMin: undefined }])) {
     out.push(`am ${tagText(ziel)} locker statt hart${basis.durationMin ? ` (${basis.durationMin} Minuten im Grundlagenbereich)` : ""}`);
   }
@@ -533,18 +538,51 @@ export function genanntText(genannt: readonly Befund[], schon: SchonGenannt = {}
   return [rest.length > 0 ? `Gespeichert, weil er es so will. Nenn ihm in dieser Antwort einmal, was es kostet:\n${zeilenText(rest)}` : "", satz].filter(Boolean).join("\n");
 }
 
-/** Das Ergebnis des Werkzeugs, wenn nichts geschrieben wurde. Beginnt mit «Nichts geändert»: daran erkennt das Nachfassen eine Ablehnung. */
-export function ablehnungsText(e: Entscheid, vorschlaege: readonly string[], ungefragt: boolean): string {
+const moeglich = (vorschlaege: readonly string[]) =>
+  vorschlaege.length > 0 ? `\nDurchgerechnet und möglich:\n${vorschlaege.map((t, i) => `${i === 0 ? "A" : "B"}) ${t}`).join("\n")}` : "";
+
+/**
+ * Das Ergebnis des Werkzeugs, wenn nichts geschrieben wurde. Beginnt mit «Nichts geändert»: daran erkennt das Nachfassen eine Ablehnung.
+ * `minuten`: geht es um den Umfang, die gerechnete Woche und woher seine Zahlen kommen (lib/wochenStand.ts).
+ */
+export function ablehnungsText(e: Entscheid, vorschlaege: readonly string[], ungefragt: boolean, minuten?: { gerechnet: readonly string[]; nur: string }): string {
   const eigene = e.sperrt.filter((b) => INHALT.has(b.art));
   const kopf = `Nichts geändert — so gespeichert würde der Plan eine Grenze brechen (die ganze Woche geprüft):\n${zeilenText(e.sperrt)}`;
   if (eigene.length === e.sperrt.length) return `${kopf}\nDas ist deine Formulierung, nicht sein Wunsch: schreib die Einheit in DIESER Antwort richtig und ruf das Werkzeug noch einmal auf.`;
-  if (ungefragt) return `${kopf}\nDu änderst hier von dir aus. Lass den Plan stehen, erwähne nichts als geändert. Ist es dir wichtig, nenn ihm den Konflikt mit diesen Werten und frag ihn.`;
-  const v = vorschlaege.length > 0 ? `\nDurchgerechnet und möglich:\n${vorschlaege.map((t, i) => `${i === 0 ? "A" : "B"}) ${t}`).join("\n")}` : "";
+  const v = `${minuten?.gerechnet.length ? `\nGerechnet: ${minuten.gerechnet.join(". ")}.` : ""}${moeglich(vorschlaege)}`;
+  const nur = minuten ? ` ${minuten.nur}` : "";
+  if (ungefragt) return `${kopf}${v}\nDu änderst hier von dir aus. Lass den Plan stehen, erwähne nichts als geändert. Ist es dir wichtig, nenn ihm den Konflikt mit diesen Werten und frag ihn.${nur}`;
   const trainer = e.sperrt.some((b) => b.vorgabe?.von === "trainer") ? ` ${TRAINER_FRAGE}` : "";
   return (
     `${kopf}${v}\nNenn ihm den Konflikt mit diesen Werten${vorschlaege.length > 0 ? " und biete ihm genau das an" : " und biete höchstens zwei Varianten an"}. Speichere erst, was er wählt.${trainer} ` +
-    "Will er es danach ausdrücklich trotzdem, ruf das Werkzeug noch einmal mit aufWunsch auf (seine Worte, wörtlich)."
+    `Will er es danach ausdrücklich trotzdem, ruf das Werkzeug noch einmal mit aufWunsch auf (seine Worte, wörtlich).${nur}`
   );
+}
+
+/**
+ * Die Antwort auf «nur rechnen» (nurPruefen): was gaelte, wenn er zustimmt, und ginge es durch? Beginnt
+ * ebenfalls mit «Nichts geändert»: gespeichert ist nichts.
+ */
+export function rechnungsText(a: { gerechnet: readonly string[]; /** Minuten ueber der Grenze, innerhalb des Spielraums (hebtDarueber). */ darueber?: number; e: Entscheid; regeln: readonly Befund[]; vorschlaege: readonly string[]; ohneWirkung: readonly string[]; nur: string }): string {
+  const sperrt = [...a.regeln, ...a.e.sperrt];
+  const teile = [
+    "Nichts geändert, nur durchgerechnet.",
+    a.gerechnet.length > 0 ? `${a.gerechnet.join(". ")}.` : "",
+    a.ohneWirkung.length > 0
+      ? `Ohne Wirkung blieb: ${a.ohneWirkung.join(", ")}. Prüf Datum und Tageshälfte. 'set' braucht einen Titel, eine harte Einheit arbeitMin, und der neue Platz muss frei sein.`
+      : "",
+    sperrt.length > 0
+      ? `So nimmt es das Werkzeug nicht an:\n${zeilenText(sperrt)}${moeglich(a.vorschlaege)}\n${
+          a.vorschlaege.length > 0 ? "Biete ihm genau das an" : "Biete es ihm so nicht an"
+        }. Trotzdem geht es nur, wenn er es danach ausdrücklich will (aufWunsch, seine Worte), und an Krankheit oder Beschwerden vorbei nie.`
+      : a.gerechnet.length > 0 || a.ohneWirkung.length === 0
+        ? `${a.darueber ? `Das sind ${a.darueber} Min mehr als das Höchste` : "Das geht so"}${a.e.genannt.length > 0 ? `, es kostet aber:\n${zeilenText(a.e.genannt)}\n` : ". "}${
+            a.darueber ? `Biete es ihm ${a.darueber} Min kürzer an, dann passt es genau. Mehr nur, wenn er es ausdrücklich so will.` : "Biete es ihm mit diesen Zahlen an."
+          } Gespeichert ist es erst, wenn du nach seinem Ja ${a.darueber ? "die Operationen" : "dieselben Operationen"} ohne nurPruefen aufrufst.`
+        : "",
+    a.nur,
+  ];
+  return teile.filter(Boolean).join("\n");
 }
 
 /** Der eine Satz, bevor etwas gegen den Plan seines Trainers in den Plan kommt (R-120 und R-127). */

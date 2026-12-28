@@ -6138,4 +6138,37 @@ Das Ende einer Sperre ist oft geschätzt. Danach stand wieder Rad im Plan, ob ei
 - **Gesprächsprobe** mit dem heutigen Chat-Modell und sieben erfundenen Antworten: alle richtig, von «erst am 7. wieder» (gesperrt bis am 6.) bis zum gemieteten Rad. Bei «weiss noch nicht, wann ich heimkomme» kam die Verlängerung erst durch das Nachfassen.
 - **Beim Durchlesen gefunden, vor dem Livegang korrigiert:** Fehlte nur die Rolle, hätte das Nachfassen das ganze Rad gesperrt. Schrieb der Coach zwischen Frage und Antwort etwas anderes, zählte «hab noch kein Velo» nicht mehr als Antwort. Und die Frage merkt sich jetzt die Sperre selbst, nicht nur ihr Ende, denn am selben Tag können zwei enden.
 - **Geprüft:** volle Suite mit 10'012 Tests. Drei waren zuerst rot: Zwei Listen kannten die neue Datei nicht, und unter `lib/` stand eine Regelnummer, die das Register nicht führt. Korrigiert, alle grün. `tsc` und eslint ohne Fehler, 58 Gegenproben. Vier davon blieben zuerst grün und bekamen einen schärferen Testfall oder einfacheren Code.
-- **Bekannte Grenze:** Beim Vorschlag um 18:08 nannte das Modell 178 Minuten für die Woche, richtig wären 196. Es zog die leichte Krafteinheit zweimal ab. Die Summe nach einer Änderung prüft der Code, die im Vorschlag nicht.
+- **Damals noch offen:** Beim Vorschlag um 18:08 nannte das Modell 178 Minuten für die Woche, richtig wären 196. Es zog die leichte Krafteinheit zweimal ab. Behoben am selben Abend, nächster Abschnitt.
+
+## 28.12.2026 — Normale Wochen statt der letzten vier, und Wochenminuten vom Code (R-160)
+
+**Wochenminuten bei einem Vorschlag rechnet der Code**
+
+Auf Fynns Ja vom Abend. Die Regeln stehen in REGELN.md bei «Wochenminuten bei einem Vorschlag».
+
+- **Gemessen, nur gelesen:** In 75 Tagen nannte der Coach in 1'872 Nachrichten mit Zeitangaben 63 Wochensummen. Was ein Werkzeug gerechnet hatte, stimmte. Falsch waren nur selbst gerechnete Vorschläge.
+- **Gebaut:** `edit_planned_workouts` rechnet mit `nurPruefen` durch, ohne zu schreiben, und nennt bei zu viel einen Ausweg, der durchgeht (`lib/umfangVarianten.ts`). Den fertigen Text vergleicht `lib/engines/wochenMinuten.ts` mit `lib/wochenStand.ts`.
+- **Gesprächsprobe** mit einer erfundenen Person: Zuerst nannte der Coach 180 Minuten als Höchstes und bot 190 an, weil zehn Minuten Spielraum durchgehen. Jetzt steht in der Antwort des Werkzeugs, um wie viel kürzer es genau passt (`hebtDarueber`).
+- **Dabei gefunden und behoben:** Zweimal kam bei einer Person die Antwort auf einen internen Nachfass-Hinweis an («Ich muss mich korrigieren»), zu einem Satz, den sie nie gesehen hatte. Und ein Vorschlag über zwei Tage scheiterte, obwohl die Person den Knopf dazu gewählt hatte.
+
+**Normale Wochen statt der letzten vier (R-160)**
+
+Fynns Ergänzung zur 10-%-Regel vom selben Abend. Der Anlass kam aus dem Chat: Wer eine Woche nicht kann, startet danach vom tiefsten Punkt. Der Coach sagte dort zu, die Steigerung setze an der letzten vollen Woche an. So rechnete der Code nicht.
+
+- **Eigene Wahl, wo der Auftrag Platz liess:** drei bis vier Wochen statt bis fünf; Ausfall heisst unter 60 % des Üblichen; die zwei Stufen nach einer Krankheit gelten auf den Tag genau ab der Freigabe; nach mehr als zwei schwachen Wochen am Stück geht es in Schritten von 30 % des Schnitts zurück. Der Kalender mit Entlastungs- und Testwochen verschiebt sich nicht. «50 % Steigerung» steht im Abstract der genannten Studie nicht (Europe PMC), die Zahl ist nicht übernommen.
+- **Beim Prüfen gefunden:** Der Neuaufbau kürzte zuerst und sperrte danach die kranken Tage, darum wurden die Tage nach der Freigabe doppelt kürzer. Ein Schnitt aus nur zwei Wochen sprang nach mehreren schwachen. Wer ohne Uhr trainiert hatte, galt als ausgefallen.
+- **Echte Konten, nur gelesen:** Bei zwei steigt die Grenze dieser Woche, weil eine Krankheits- oder Ausfallwoche nicht mehr zählt, eines beginnt ohne Steigerung beim Schnitt. Bei den übrigen bleibt sie gleich, auch bei der Person, von der die Rückmeldung kam: Ihre letzten Wochen waren alle tief. Die Sonntagsplanung aller Konten lief trocken mit altem und neuem Code durch, anders waren nur die Umfangszeilen und zwei lange Läufe.
+- **Gesprächsprobe:** vier Fragen einer erfundenen Person nach Krankheit oder Ausfall, alle richtig erklärt und mit gerechneten Minuten. Dazu ein Gespräch über zwei Runden: Der Wunsch passt nicht in die Woche, der Coach nennt zwei Auswege, und der gewählte Knopf trägt genau die genannten Minuten ein.
+- **Angepasste Tests:** Der Wortlaut «letzte vier Wochen» in sechs Testdateien, der Hinweis im Wiedereinstieg und zwei Annahmen darüber, was zum Schnitt zählt. Fynns Ergänzung ändert genau das.
+- **Geprüft (beides zusammen):** volle Suite mit 10'069 Tests, elf davon rot:
+  - Neun verglichen den Regeltext je Sportart mit der Aufnahme vom 26.12. Der Satz zur Steigerung ist gewollt anders, die Aufnahme ist erneuert. Nachgerechnet: An allen 36 Stellen hat sich nur dieser Satz geändert.
+  - Einer fand einen Fehler dieser Änderung. Bei jeder kürzeren Dauer schrieb das Werkzeug auch die Beschreibung um, und das verstösst gegen «nur, worum er gebeten hat» (R-148). Nötig war es auch nicht: In der Produktion beginnen 53 von 296 lockeren Einheiten mit einer Dauer, und keine davon ist länger als geplant. Das Modell schickt den Text beim Kürzen mit. Jetzt steht der passende Text nur im Ausweg, den der Code selbst vorrechnet.
+  - Einer war nur zwischen 23 und 24 Uhr rot, eine vergessene Zeile vom 27.12. im Test der Morgennachricht.
+  - Danach 874 betroffene Tests grün, Website 242 von 242, `tsc` und eslint ohne Fehler, 83 Gegenproben rot. Zwölf davon blieben zuerst grün und bekamen einen schärferen Test.
+- **Bekannte Grenzen:** Planzeilen sind nach 35 Tagen gelöscht, ältere Wochen zählen nur nach Aufzeichnungen. Der Wochensprung kann in der zweiten Stufe anschlagen, allein kürzt er nichts. Ein kurzes «Ja, 8 h» auf einen Vorschlag über der Grenze belegt den ausdrücklichen Wunsch nicht, das Werkzeug lehnt es ab.
+
+**Lehren**
+
+- Wer eine Grenze an einen Schnitt hängt, muss sagen, welche Wochen nicht zählen, und zwar an einer Stelle für alle Leser.
+- Ein Spielraum, den die Prüfung gewährt, gehört in die Antwort des Werkzeugs. Sonst bietet das Modell ihn als erlaubt an.
+- Wer nebenbei etwas mitkorrigiert, zählt zuerst, ob es überhaupt vorkommt, und liest die Regel dazu.

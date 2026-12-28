@@ -318,7 +318,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const volumen = proMonat ? computeMonthlyVolume(imFenster, todayIso, 12) : computeWeeklyVolume(imFenster, todayIso, wochen);
   const balkenMeta = proMonat ? "12 Monate" : `${wochen} Wochen`;
   // Woran die Lastpruefung misst, wie viel in einer Sportart dazukommen darf (R-128).
-  const sportSchnitte = await ladeSportSchnitte(user.sub, { profile, races, aktivitaeten: allActivities, heute: todayIso });
+  const sportSchnitte = await ladeSportSchnitte(user.sub, { profile, races, aktivitaeten: allActivities, heute: todayIso, bis: sicht.bis });
   // Ein Teil je Disziplin, die im Fenster vorkommt — die eigene Sportart
   // zuerst (unten im Stapel) und in Signalrot, jede weitere in der Folge des
   // Profils; "Anderes" (Wandern, Gehen …) grau obenauf. Vorher fest Rad in
@@ -818,7 +818,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       />
       {sportSchnitte.length > 0 ? (
         <p className="mt-3 text-[12.5px] leading-snug text-muted">
-          Im Schnitt der letzten vier Wochen: {sportSchnitte.map((s) => `${s.minuten} Min ${s.wort}`).join(" und ")} je Woche. Daran misst sich, wie viel auf einmal dazukommen darf.
+          Im Schnitt deiner letzten normalen Wochen: {sportSchnitte.map((s) => `${s.minuten} Min ${s.wort}`).join(" und ")} je Woche. Daran misst sich, wie viel auf einmal dazukommen darf. Wochen mit Krankheit, Ausfall oder Entlastung zählen nicht mit.
         </p>
       ) : null}
     </Abschnitt>

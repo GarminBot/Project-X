@@ -16,7 +16,7 @@ const LOKAL = /@(localhost|127\.0\.0\.1)/.test(process.env.DATABASE_URL ?? "");
 const mitDb = { skip: !LOKAL };
 
 const { db } = await import("../db/index.ts");
-const { users, athleteProfiles, activities, sentNotifications } = await import("../db/schema.ts");
+const { users, athleteProfiles, activities, healthMetrics, sentNotifications } = await import("../db/schema.ts");
 const { and, eq } = await import("drizzle-orm");
 const repo = await import("../lib/repo.ts");
 const { laufLastpruefung, LASTPRUEFUNG_KIND } = await import("../lib/lastpruefungAblauf.ts");
@@ -204,8 +204,8 @@ test("S-21: die Laufwoche liegt weit ueber dem Schnitt — der Umfang wird kuerz
   assert.deepEqual(dauern(plan), [30, 65, 0, 30, 95, 0], "zuerst die lockeren, dann die lange; die Qualitaet bleibt");
   const offen = await ungemeldeteAenderungen(id);
   const text = planMeldungText(offen, Object.values(plan), MO);
-  assert.match(text, /305 Minuten Laufen, im Schnitt der letzten vier Wochen waren es 200/);
-  assert.equal(text.split("im Schnitt der letzten vier Wochen").length, 2, "ein Grund, einmal");
+  assert.match(text, /305 Minuten Laufen, im Schnitt deiner letzten normalen Wochen waren es 200/);
+  assert.equal(text.split("im Schnitt deiner letzten normalen Wochen").length, 2, "ein Grund, einmal");
   assert.equal(await massnahme(id), null, "die Grenze je Sportart ist keine Massnahme fuer sieben Tage");
   // Die Einheit von heute bleibt: er kann schon unterwegs sein.
   const dienstag = await konto([ruhe(MO), lockerLauf(DI, 60), ruhe(MI), ruhe(DO), lockerLauf(FR, 90), { ...lockerLauf(SA, 120), title: "Longrun" }, ruhe(SO)], { sport: "laufsport", einheiten });
@@ -217,7 +217,63 @@ test("S-21: die Laufwoche liegt weit ueber dem Schnitt — der Umfang wird kuerz
   assert.deepEqual(await ladeSportSchnitte(id, { profile, races, aktivitaeten: mergeDuplicateActivities(roh), heute: MO }), [{ wort: "Laufen", minuten: 200 }]);
   const seite = readFileSync(new URL("../app/analytics/page.tsx", import.meta.url), "utf8");
   assert.match(seite, /ladeSportSchnitte\(/);
-  assert.match(seite, /Im Schnitt der letzten vier Wochen/);
+  assert.match(seite, /Im Schnitt deiner letzten normalen Wochen/);
+});
+
+// ── NACH EINER KRANKHEIT (Fynn, 28.12.2026): der Umfang kommt in Stufen zurueck ──
+
+/** Fuenf Wochen mit je 300 Minuten, die letzte vor MO ohne Training. */
+const FUENF_WOCHEN = (type, title) => [2, 3, 4, 5, 6].flatMap((w) => [1, 4].map((n) => ({ date: shiftIsoDate(MO, -7 * w + n), type, title, durationMin: 150, distanceKm: 25 })));
+const melde = (id, tage) => db.insert(healthMetrics).values(tage.map(([n, tagesDetail]) => ({ userId: id, date: shiftIsoDate(MO, n), source: "Apple Health", tagesDetail })));
+/** Sieben Tage krank, am Montag wieder gesund gemeldet. */
+const ZURUECK = [...[-9, -7, -5, -3].map((n) => [n, { symptome: { Husten: 2 } }]), [-2, { symptomfrei: true }], [0, { symptomfrei: true }]];
+const vorschlag = (zeilen) => [...zeilen, ...zeilen.map((z) => ({ ...z, date: shiftIsoDate(z.date, 7) }))].map((z) => ({ ...z, day: weekdayShortZurich(z.date), slot: "ganztags", watchEligible: false }));
+const minutenAb = (zeilen, montag) => zeilen.filter((z) => z.date >= montag && z.date < shiftIsoDate(montag, 7)).reduce((s, z) => s + (z.durationMin ?? 0), 0);
+
+test("Der Neuaufbau nach einer Krankheit legt die Stufen fest, auch gegen eine Vorgabe; ohne Krankheit kuerzt er den ganzen Umfang nicht", mitDb, async () => {
+  const einheiten = FUENF_WOCHEN("Radfahrt", "Rad");
+  const VIEL = [ruhe(MO), locker(DI, 70), locker(MI, 70), ruhe(DO), locker(FR, 70), locker(SA, 120, { title: "Lange Radfahrt" }), ruhe(SO)];
+  const vorgabe = { trainingSkeleton: { eintraege: [], makroplan: { am: "2031-02-01", wochen: [{ montag: MO, stunden: 5.5 }, { montag: shiftIsoDate(MO, 7), stunden: 5.5 }] }, gesetztAm: "2031-02-01", quelle: "chat" } };
+  for (const mehr of [{}, vorgabe]) {
+    const id = await konto([], { einheiten, ...mehr });
+    await melde(id, ZURUECK);
+    const { zeilen, gekuerzt } = await netzFuerNeuaufbau(id, vorschlag(VIEL), MO, []);
+    // Ueblich 300: zuerst 180, dann 270. Geplant waren je 330.
+    assert.ok(minutenAb(zeilen, MO) <= 190 && minutenAb(zeilen, MO) >= 165, `${minutenAb(zeilen, MO)} Min: ${gekuerzt.join(", ")}`);
+    assert.ok(minutenAb(zeilen, shiftIsoDate(MO, 7)) <= 280 && minutenAb(zeilen, shiftIsoDate(MO, 7)) >= 255, String(minutenAb(zeilen, shiftIsoDate(MO, 7))));
+  }
+  const gesund = await konto([], { einheiten: einheiten.map((e) => ({ ...e, date: shiftIsoDate(e.date, 7) })) });
+  const ohne = await netzFuerNeuaufbau(gesund, vorschlag(VIEL.map((z) => ({ ...z, durationMin: z.durationMin * 2 }))), MO, []);
+  assert.deepEqual(ohne.gekuerzt, []);
+  assert.ok(ohne.umfang.length > 0, "zu viel waere es, das steht im Protokoll");
+});
+
+test("Solange er krank ist, zaehlen die gesperrten Tage nicht mit: die Tage danach werden nicht doppelt gekuerzt", mitDb, async () => {
+  const id = await konto([], { einheiten: FUENF_WOCHEN("Radfahrt", "Rad") });
+  await melde(id, [[-1, { symptome: { Husten: 2 } }], [0, { symptome: { Husten: 2 } }]]);
+  const plan = [ruhe(MO), locker(DI, 90), locker(MI, 90), ruhe(DO), locker(FR, 40), locker(SA, 50), ruhe(SO)];
+  const { zeilen, gekuerzt } = await netzFuerNeuaufbau(id, vorschlag(plan).slice(0, 7), MO, []);
+  // Fruehestens am Donnerstag beschwerdefrei: vier Tage zu 60 % von 300 sind 103 Minuten, geplant sind danach 90.
+  assert.deepEqual(gekuerzt, []);
+  assert.deepEqual(zeilen.map((z) => z.durationMin), [0, 0, 0, 0, 40, 50, 0]);
+});
+
+test("Die taegliche Pruefung haelt die Stufe erst ab der Freigabe: vorher gilt die Sperre, und mit der Freigabe entsteht der Plan neu", mitDb, async () => {
+  const lockerLauf = (date, min) => ({ ...locker(date, min), title: "Lockerer Lauf" });
+  const plan = [ruhe(MO), lockerLauf(DI, 60), lockerLauf(MI, 60), ruhe(DO), lockerLauf(FR, 60), { ...lockerLauf(SA, 110), title: "Longrun" }, ruhe(SO)];
+  const einheiten = FUENF_WOCHEN("Lauf", "Lauf");
+  const offen = await konto(plan, { sport: "laufsport", einheiten });
+  await melde(offen, [[-1, { symptome: { Husten: 2 } }], [0, { symptome: { Husten: 2 } }]]);
+  assert.deepEqual(await lauf(offen, { urteil: RUHIG }), []);
+  assert.deepEqual(dauern(await planVon(offen)), [60, 60, 0, 60, 110, 0]);
+
+  const frei = await konto(plan, { sport: "laufsport", einheiten });
+  await melde(frei, ZURUECK);
+  assert.ok((await lauf(frei, { urteil: RUHIG })).length > 0);
+  const nachher = dauern(await planVon(frei)).reduce((s, m) => s + m, 0);
+  assert.ok(nachher >= 165 && nachher <= 190, String(nachher));
+  const text = planMeldungText(await ungemeldeteAenderungen(frei), Object.values(await planVon(frei)), MO);
+  assert.match(text, /290 Minuten Laufen, im Schnitt deiner letzten normalen Wochen waren es 300\. Nach deiner Krankheit kommt der Umfang in Stufen zurück, darum sind die lockeren Einheiten kürzer\./);
 });
 
 test("Waehrend der Massnahme nimmt der Coach von sich aus nichts mehr heraus; was der Athlet will, gilt", mitDb, async () => {

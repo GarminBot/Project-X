@@ -37,7 +37,7 @@ import { fehlenderFixTermin } from "./planNormalize";
 import { ladeGemeinsameTermine } from "./partnerRepo";
 import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
 import { FRISCHER_STAND_KOPF, planZeileText } from "./planRender";
-import { listeAusEingabe } from "./werkzeugListe";
+import { listeAusEingabe, nurProbe } from "./werkzeugListe";
 import { ladeKrankheitsLage } from "./krankheitLaden";
 import { bausteinVerstoss, sperrVerstoss, type Sperre } from "./beschwerden";
 import { sperreFuer } from "./aufnahmeSperre";
@@ -105,10 +105,17 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
     "REGELN (Referenzdokument): harte Einheiten nie an aufeinanderfolgenden Tagen; nach einer harten Einheit 48h bis zur naechsten harten; " +
     "zwei Einheiten am selben Tag nur mit slot am/pm und mind. 6h Abstand, Prioritaets-Einheit zuerst, nie fuer Einsteiger; " +
     "ein verschobener Longrun verdraengt keine Schluesseleinheit, sondern tauscht mit einer lockeren ('swap', nach seinem Ja); " +
-    "Wochenvolumen hoechstens +10% gegenueber der Vorwoche. Bist du unsicher, hol den Abschnitt mit consult_framework.",
+    "WOCHENMINUTEN rechnet der Code: wie viel eine Woche hoechstens tragen darf, haengt am Schnitt seiner letzten normalen Wochen, nie an der letzten Woche allein. Eine Woche, in der er krank war oder fast nichts machen konnte, zaehlt nicht mit; danach beginnt er beim Schnitt selbst, nach einer Krankheit in Stufen darunter. Nenn nur Summen und Grenzen, die in einer Antwort dieses Werkzeugs stehen. " +
+    "Schlaegst du ihm eine Aenderung vor, die die Minuten einer Woche veraendert, ruf es zuerst mit nurPruefen: true auf und biete ihm nur an, was durchgeht. " +
+    "Bist du unsicher, hol den Abschnitt mit consult_framework.",
   input_schema: {
     type: "object",
     properties: {
+      nurPruefen: {
+        type: "boolean",
+        description:
+          "true rechnet die Operationen nur durch und speichert NICHTS: was die Woche danach traegt, wie viel sie hoechstens tragen darf, und ob es durchgeht. Nur fuer DEINE Vorschlaege, denen er noch nicht zugestimmt hat: will er es, dieselben Operationen ohne nurPruefen. Was er selbst verlangt, fuehrst du direkt aus.",
+      },
       operations: {
         type: "array",
         description: "Eine oder mehrere Operationen.",
@@ -224,7 +231,7 @@ type Operation = {
   /** Trotz fester Regel: die Worte des Athleten, woertlich (lib/festeRegelnPruefung.ts zitatBelegt). */
   aufWunsch?: string;
 };
-export type PlanEditToolInput = { operations?: Operation[] };
+export type PlanEditToolInput = { operations?: Operation[]; /** Nur rechnen, nichts speichern. */ nurPruefen?: boolean };
 
 // Nicht nur das Format prüfen, sondern ob der Tag wirklich existiert:
 // "2026-02-31" passt auf das Muster, ist aber kein Datum.
@@ -237,6 +244,7 @@ function isValidIsoDate(value: string): boolean {
 export async function executePlanEditTool(userId: string, input: PlanEditToolInput, athletenText?: string): Promise<string> {
   const operations = listeAusEingabe<Operation>(input.operations);
   if (operations.length === 0) return "Keine Operationen angegeben — nichts unternommen.";
+  if (nurProbe(input)) return fuehreAus(userId, operations, athletenText, true);
   // Ein Vorgang im Protokoll (lib/planProtokoll.ts), auch wenn er mehrere Tage aendert. Der Grund
   // sind seine Worte, nicht eine Zusammenfassung des Modells.
   const vomCoach = operations.every((op) => quelleDerOperation(op) === "coach");
@@ -266,7 +274,8 @@ const alsZeile = (w: Awaited<ReturnType<typeof getPlannedWorkoutsByDate>>[number
   return { ...w, detail: w.detail ?? "", watchSport: w.watchPlan?.sport ?? null, rennen: rennen.some((x) => x === r) };
 };
 
-async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: string): Promise<string> {
+/** `nurRechnen`: bis und mit den Sperren derselbe Weg, dann die Rechnung statt des Schreibens (lib/planAenderungNetz.ts rechneDurch). */
+async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: string, nurRechnen = false): Promise<string> {
   const results: string[] = [];
 
   // ── ZUERST ORDNEN (R-148, lib/planTausch.ts) ──────────────────────────────
@@ -497,11 +506,18 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
   };
   const erlaubt: Operation[] = [];
   for (const op of operations) {
-    const gesperrt = sacheDesKalenders(op) ?? (await ueberDieBitteHinaus(op)) ?? (await gesundheitsSperre(op));
+    // Ein Vorschlag, der nur gerechnet wird, darf ueber seine Bitte hinausgehen: gespeichert ist er nicht.
+    const gesperrt = sacheDesKalenders(op) ?? (nurRechnen ? null : await ueberDieBitteHinaus(op)) ?? (await gesundheitsSperre(op));
     if (!gesperrt) erlaubt.push(op);
     else if (!results.includes(gesperrt)) results.push(gesperrt);
   }
-  const { abweichungenAus, pruefeAenderung, reizFehltNach, speichereAbweichungen } = await import("./planAenderungNetz");
+  const { abweichungenAus, pruefeAenderung, rechneDurch, reizFehltNach, speichereAbweichungen } = await import("./planAenderungNetz");
+  if (nurRechnen) {
+    // Faellt eine Operation weg, stimmte die Summe der uebrigen nicht mit dem Vorschlag ueberein.
+    return erlaubt.length === operations.length
+      ? [await rechneDurch(userId, erlaubt, todayIsoZurich()), ...results].join("\n")
+      : `Nichts geändert, nur durchgerechnet. So geht der Vorschlag nicht:\n${results.join("\n")}`;
+  }
   const { ablehnung, genannt, luecken } = await pruefeAenderung(userId, erlaubt, todayIsoZurich(), athletenText);
   vermerkeKonflikt(genannt.map((b) => b.text));
   const schlange = erlaubt.filter((op) => !ablehnung || op.action === "mark").map((op) => ({ op, nochmal: false }));
@@ -1166,13 +1182,14 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
   const abgesagt = planGeaendert ? await abgesagterFahrtagVerletzt(userId, operations) : "";
   const abstand = planGeaendert ? await abstandVerletzt(userId, operations) : "";
   const kraftAbstand = planGeaendert ? await kraftAbstandVerletzt(userId, operations) : "";
-  const umfang = planGeaendert ? await umfangVerletzt(userId, operations) : "";
+  const umfang = planGeaendert ? await umfangNach(userId, operations) : { verstoesse: "", staende: [] };
+  const wochenminuten = umfang.staende.length > 0 ? `Gerechnet: ${umfang.staende.join(". ")}. Nenn die Minuten der Woche nur, wenn es um den Umfang geht, und dann genau diese; andere rechnest du nicht selbst.` : "";
   const testZiel = planGeaendert ? await testZielVerletzt(userId, operations) : "";
   const zielwert = planGeaendert ? await zielwertVerletzt(userId, operations) : "";
   const trotzdem = planGeaendert
     ? genanntText(genannt, {
         abmachung: !!verstoesse, kraft: !!wochen, sport: !!sportarten, langerLauf: !!langerLauf, rennserie: !!fahrtage,
-        abstand: !!abstand, kraftAbstand: !!kraftAbstand, umfang: !!umfang, test: !!testZiel, zielwert: !!zielwert,
+        abstand: !!abstand, kraftAbstand: !!kraftAbstand, umfang: !!umfang.verstoesse, test: !!testZiel, zielwert: !!zielwert,
       }, vermerkt)
     : "";
   for (const s of schutzZuletzt) {
@@ -1213,8 +1230,8 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
     (kraftAbstand
       ? `\n\nACHTUNG, die Kraft liegt jetzt falsch:\n${kraftAbstand}\nAm Fahrtag keine Kraft: auf einen Tag ohne Motorrad; sonst die Kraft nach der harten Einheit oder 48 h davor, oder leicht. ${FOLGE} Oder sag ihm ausdruecklich, dass er es so wollte.`
       : "") +
-    (umfang
-      ? `\n\nACHTUNG, der Wochenumfang passt jetzt nicht zu dem, was der Athlet zuletzt trainiert hat:\n${umfang}\n${FOLGE} Oder sag ihm ausdruecklich, dass er es so wollte und was es kostet.`
+    (umfang.verstoesse
+      ? `\n\nACHTUNG, der Wochenumfang passt jetzt nicht zu dem, was der Athlet zuletzt trainiert hat:\n${umfang.verstoesse}\n${FOLGE} Oder sag ihm ausdruecklich, dass er es so wollte und was es kostet.`
       : "") +
     (testZiel
       ? `\n\nACHTUNG, ein Leistungstest nennt jetzt einen Zielwert:\n${testZiel}\nEin Test hat keine Vorgabe und keinen Bezug auf den letzten Wert, sonst deckelt sie das Ergebnis. Schreib den Test in DIESER Antwort ohne (set): nur Protokoll, Pacing-Hinweis (gleichmaessig maximal, nicht zu schnell starten) und was gewertet wird.`
@@ -1225,6 +1242,7 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
     (planGeaendert && neuerStand && !nenntKadenz(athletenText) && operations.some((o) => nenntKadenz(o.detail)) && !nenntKadenz(neuerStand)
       ? "\n\nHINWEIS: Die Tritt- oder Schrittfrequenz steht als Gefuehl da, ohne Zahl, weil sie bei ihm nicht ankommt. Nenn ihm auch in der Antwort keine Zahl dazu. Sagt er, sein Geraet zeige sie an, halte das zuerst fest (update_performance_settings, geraet mit misst ['kadenz']) und trag die Zahl danach ein (edit)."
       : "") +
+    (wochenminuten ? `\n\n${wochenminuten}` : "") +
     (neuerStand ? `\n\n${FRISCHER_STAND_KOPF}\n${neuerStand}` : "")
   );
 }
@@ -1307,17 +1325,19 @@ async function abstandVerletzt(userId: string, operations: Operation[]): Promise
 
 /**
  * Traegt eine beruehrte Woche nach der Aenderung mehr als den realen Schnitt plus Rampe
- * (lib/wochenumfang.ts)? Verboten wird nichts — der Coach erfaehrt es in DIESER Antwort.
+ * (lib/wochenumfang.ts)? Verboten wird nichts — der Coach erfaehrt es in DIESER Antwort. `staende`:
+ * was die beruehrten Wochen jetzt tragen, damit er es nicht selbst zusammenzaehlt (lib/wochenStand.ts).
  */
-async function umfangVerletzt(userId: string, operations: Operation[]): Promise<string> {
+async function umfangNach(userId: string, operations: Operation[]): Promise<{ verstoesse: string; staende: string[] }> {
   const daten = [...new Set(operations.flatMap((o) => [o.date, o.toDate]).filter((d): d is string => !!d && isValidIsoDate(d)))].sort();
-  if (daten.length === 0) return "";
+  if (daten.length === 0) return { verstoesse: "", staende: [] };
   try {
-    const { umfangVerstoesseAn } = await import("./wochenvertragNetz");
-    return (await umfangVerstoesseAn(userId, todayIsoZurich(), daten)).map((t) => `- ${t}`).join("\n");
+    const { umfangAn } = await import("./wochenvertragNetz");
+    const { verstoesse, staende } = await umfangAn(userId, todayIsoZurich(), daten);
+    return { verstoesse: verstoesse.map((t) => `- ${t}`).join("\n"), staende };
   } catch (err) {
     console.error(`edit_planned_workouts: Wochenumfang fuer ${userId} fehlgeschlagen:`, err);
-    return "";
+    return { verstoesse: "", staende: [] };
   }
 }
 

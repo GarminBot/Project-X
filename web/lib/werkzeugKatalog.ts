@@ -53,7 +53,7 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     wann:
       "Der Athlet ändert bestimmte Tage: \"verschieb den Longrun auf Sonntag\", \"tausch Dienstag und Donnerstag\", \"mach die Schwelle nach Tempo\", \"Dienstag habe ich ein Match\", \"streich das Training morgen\", \"jeden Mittwoch Social Ride\", oder er meldet nachträglich \"den Lauf gestern habe ich nicht gemacht\".",
     achtung:
-      "Für die Uhr reicht watchEligible plus watchSport; eine Schrittfolge lässt sich hier NICHT mitgeben, sie entsteht beim Push.",
+      "Für die Uhr reicht watchEligible plus watchSport; eine Schrittfolge lässt sich hier NICHT mitgeben, sie entsteht beim Push. Mit nurPruefen: true rechnet es eine Änderung nur durch, samt den Minuten der Woche, und speichert nichts: so vor jedem eigenen Vorschlag.",
   },
   {
     gruppe: "Plan",
