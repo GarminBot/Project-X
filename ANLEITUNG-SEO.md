@@ -93,7 +93,6 @@ Die übrigen acht Klicks kamen über Suchen, die Google wegen ihrer Seltenheit n
 - **Fünf neue Artikel** zu den gemessenen Begriffen: Halbmarathon unter 2 Stunden, Trainingsplan mit KI erstellen, Garmin-Trainingsplan, Laufen und Krafttraining, Laufen im Winter.
 - **Ein sechster Artikel: «Pulszonen beim Laufen: Zone 1 bis 5 einfach erklärt».** Er beantwortet die Suchen, für die Google den alten Zonen-Artikel schon zeigt («zone 3 laufen», «zone 5 laufen», «laufzonen»), je Zone mit eigenem Abschnitt. Die Grenzen sind die, mit denen die App rechnet. Der alte Artikel verweist darauf.
 - **Eine Seite je Sportart** unter `/trainingsplan`: die Übersicht mit neun Karten und je Sportart eine Seite («Trainingsplan Laufen», «Trainingsplan Rennrad», «Hyrox-Trainingsplan» …). Die Kacheln der Startseite führen dorthin, dazu ein Knopf und die Fusszeile. Die Texte liegen in `site/content/sportarten/`, eine Datei je Sportart: dort korrigierst du sie wie jeden Text der Website. Das Feld `stand` (`erprobt` oder `gebaut`) steuert den ehrlichen Satz am Ende und muss zur Startseite passen, sonst wird ein Test rot.
-- **Die SEO-Rolle der Marketing-Zentrale** kennt die gemessenen, noch offenen Begriffe (die Vorschläge am Ende dieser Datei) und weiss, dass es die Seiten je Sportart gibt.
 - **www leitet dauerhaft weiter** (308 statt 307), seit dem 12.11.
 - **Zum Nachmessen:** `site/werkzeug/suche/README.md`, auch wie man Search Console und Bing im Browser-Bereich der Claude-App ausliest.
 
@@ -225,7 +224,7 @@ Gemessen mit den Google-Suchvorschlägen für die Schweiz (rund 1'700 Abfragen z
 - **Pulszonen bei Garmin einstellen** («garmin pulszonen einstellen», «anzeigen», «garmin connect»): kein eigener Artikel, sondern ein Abschnitt im Pulszonen-Artikel. Der Klickweg muss auf garmin.com nachgeprüft sein.
 - **Was kostet ein individueller Trainingsplan?** («individueller trainingsplan kosten», steigend): gehört nicht in einen Artikel, weil Artikel keine Preise nennen. Dafür gibt es `/preise` mit dem Titel «Individueller Trainingsplan: Preise und Abo»; eine Frage in der FAQ würde es ergänzen.
 
-Weitere Artikel schreibt die SEO-Rolle der Marketing-Zentrale (sie kennt die offenen Begriffe) oder ich in einer Sitzung. Sag zum Beispiel «schreib den Artikel zu FTP steigern», dann lege ich los.
+Weitere Artikel schreibe ich in einer Sitzung (das Marketing-Team läuft seit dem 28.12.2026 ausserhalb der App). Sag zum Beispiel «schreib den Artikel zu FTP steigern», dann lege ich los.
 
 ## Was als Nächstes am meisten bringt
 

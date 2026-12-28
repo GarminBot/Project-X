@@ -1,4 +1,4 @@
-// Die Rechnung hinter /admin/marketing/finanzen — rein: keine Datenbank, kein
+// Die Rechnung hinter /admin/finanzen — rein: keine Datenbank, kein
 // Netz, keine Uhr. "Heute" kommt als Parameter (die Bildserie stellt die Uhr
 // der App um, CLAUDE.md), die Zeilen kommen fertig gelesen aus
 // lib/finanzenRepo.ts.
@@ -13,14 +13,16 @@
 //                                    Transactions), live gelesen — exakt, samt
 //                                    der Gebuehr fuer die Abo-Verwaltung; nur
 //                                    wenn Stripe nicht lesbar ist, geschaetzt
-//                                    wie der Rohertrag (kennzahlen.ts)
+//                                    wie in lib/marketing/kennzahlen.ts
 //   KI-Modelle des Coachs            api_usage, je Konto und Monat — der
 //                                    Betrag, den OpenRouter je Aufruf
 //                                    abgerechnet hat (usage.cost, lib/pricing.ts)
-//   Marketing-Agenten                api_usage mit Etikett marketing:<rolle>
+//   Marketing-Agenten                api_usage mit Etikett marketing:<rolle> —
+//                                    bis 28.12.2026, seither ausserhalb der App
 //   WhatsApp-Vorlagen                api_usage mit Etikett whatsapp_vorlage —
 //                                    geschaetzt nach Metas Preisliste
-//   Werbung                          marketing_kosten (Plattformen und von Hand)
+//   Werbung                          marketing_kosten (Plattformen, bis
+//                                    28.12.2026 auch von Hand)
 //
 // ── EXAKT ODER GESCHAETZT ──────────────────────────────────────────────────
 //
@@ -45,10 +47,9 @@
 //
 // ── KURSE ──────────────────────────────────────────────────────────────────
 //
-// Dollar und Euro werden mit den Kursen aus den Marketing-Einstellungen
-// umgerechnet, fuer die ganze Geschichte mit dem HEUTIGEN Kurs — wie die
-// Agentenkosten in der Bilanz der Marketing-Zentrale. Der Originalbetrag
-// bleibt an der Buchung sichtbar.
+// Dollar und Euro werden mit den Kursen aus /admin/einstellungen
+// umgerechnet, fuer die ganze Geschichte mit dem HEUTIGEN Kurs. Der
+// Originalbetrag bleibt an der Buchung sichtbar.
 
 import { PREISE, type AboPlan } from "./abo";
 import { KANAL_NAMEN, type Kanal } from "./marketing/herkunft";

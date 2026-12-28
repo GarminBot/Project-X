@@ -58,7 +58,7 @@ export const EXPORT_TABELLEN = [
   "healthkit_series",
   "healthkit_sync_state",
   "link_codes",
-  // Marketing-Zentrale (AUFTRAG-MARKETING-AGENTUR.md): woher das Konto kam
+  // Herkunft (lib/marketing/herkunftRepo.ts): woher das Konto kam
   // (Kampagne, Klick-Kennung, seine Antwort, die Einwilligung) und welche
   // Rueckmeldungen an Google/Meta vorgemerkt oder gesendet sind. Seine
   // Zahlungen stehen unter zahler_id und gehen ueber KontoExport.zahlungen.

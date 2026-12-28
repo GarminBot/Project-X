@@ -4,7 +4,7 @@
 Mehrbenutzer-Trainingscoach für Ausdauer- und Fitness-Sportarten (9 Sportarten), Marke „Sniixx Coach“, App unter app.sniixx.com, Website sniixx.com. Konzept: [KONZEPT.md](KONZEPT.md), Hosting: [DEPLOYMENT.md](DEPLOYMENT.md).
 
 - `web/` — die App: Next.js 16 („Middleware“ heisst `proxy.ts`; vor Code die Doku unter `node_modules/next/dist/docs/` lesen, siehe `web/AGENTS.md`), TypeScript, Tailwind, Postgres/Drizzle (Supabase, Zürich), Anmeldung über Supabase Auth, Modelle über OpenRouter (gewählt nur in `lib/modelRouting.ts`).
-- `site/` — die Website (statischer Export). `ios-sync/` — Sync-App für Apple Health und Health Connect. `marketing-arbeiter/`, `druck/`, `video/` — Marketing.
+- `site/` — die Website (statischer Export). `ios-sync/` — Sync-App für Apple Health und Health Connect. `marketing-arbeiter/` (Folien-Renderer), `druck/`, `video/` — Werbemittel. Das Marketing-Team läuft seit dem 28.12.2026 ausserhalb der App.
 
 ## Wo die Regeln stehen
 - **[REGELN.md](REGELN.md)** — alle Entscheidungen und Regeln im Wortlaut (bis 23.11.2026 stand das hier). Sie gelten weiter. Vor einer Änderung an einem Bereich dort nach Modul oder Stichwort suchen (`grep -n "planSanity" REGELN.md`).

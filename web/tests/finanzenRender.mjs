@@ -1,7 +1,7 @@
 // Helfer fuer tests/finanzen.test.mjs — KEIN Test (kein .test.mjs).
 //
-// Rendert die Ansicht von /admin/marketing/finanzen
-// (components/marketing/FinanzenAnsicht.tsx) mit der ECHTEN Lage aus
+// Rendert die Ansicht von /admin/finanzen
+// (components/finanzen/FinanzenAnsicht.tsx) mit der ECHTEN Lage aus
 // lib/finanzenRepo.ts gegen die lokale Datenbank und gibt das HTML als JSON
 // aus. Laeuft unter tsx (JSX und "@/"-Pfade). Zeitpunkt und Zeitraum kommen
 // als Argumente: node --import tsx tests/finanzenRender.mjs <jetzt-iso> <zeitraum> [art] [szenario-json]
@@ -36,12 +36,12 @@ if (szenario.openrouter) {
 }
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { default: FinanzenAnsicht, artAus } = await import("../components/marketing/FinanzenAnsicht.tsx");
+const { default: FinanzenAnsicht, artAus } = await import("../components/finanzen/FinanzenAnsicht.tsx");
 const { ladeFinanzen } = await import("../lib/finanzenRepo.ts");
 
 const lage = await ladeFinanzen({ zeitraum, jetzt: new Date(jetztIso) });
 const nichts = async () => {};
 const html = renderToStaticMarkup(
-  createElement(FinanzenAnsicht, { lage, art: artAus(art), offen: 0, aktionen: { anlegen: nichts, beenden: nichts, loeschen: nichts } }),
+  createElement(FinanzenAnsicht, { lage, art: artAus(art), aktionen: { anlegen: nichts, beenden: nichts, loeschen: nichts } }),
 );
 process.stdout.write(JSON.stringify({ html }), () => process.exit(0));

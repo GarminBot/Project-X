@@ -1,13 +1,15 @@
-// Der eigene Telegram-Bot der Marketing-Zentrale (lib/marketing/telegramBot.ts,
-// freigabeTelegram.ts, telegramBotAblauf.ts, app/api/marketing/telegram).
+// Der eigene Telegram-Bot fuer Freigaben (lib/marketing/telegramBot.ts,
+// freigabeTelegram.ts, telegramBotAblauf.ts, app/api/marketing/telegram):
+// neue Bewertungen und markierte Instagram-Beitraege. Was ein Knopf entscheidet,
+// pruefen bewertungFluss und instagramFluss; hier geht es um den Weg.
 //
-//   - mit MARKETING_TELEGRAM_BOT_TOKEN: Freigabe, Bilder, Bearbeiten, Bericht
-//     ueber den Marketing-Bot; ohne: alles ueber den Coach-Bot
+//   - mit MARKETING_TELEGRAM_BOT_TOKEN: Meldung, Bild, Bearbeiten ueber den
+//     Marketing-Bot; ohne: alles ueber den Coach-Bot
 //   - bearbeitet wird mit dem Bot, der gesendet hat (alte Zeilen = Coach)
 //   - 403 (nie „Start“ gedrueckt): dieselbe Nachricht ueber den Coach-Bot,
 //     mit Hinweis, vermerkt als "coach" — ein Netzfehler loest das NICHT aus
-//   - Webhook: ohne/mit falschem Geheimnis 401; ein Admin entscheidet, ein
-//     anderer nicht; alte Knoepfe des Coach-Bots gehen weiter
+//   - Webhook: ohne/mit falschem Geheimnis 401; jedes Update wirkt einmal
+//   - Knoepfe des frueheren Marketing-Teams entscheiden nichts mehr und sagen es
 //   - „Marketing-Bot verbinden“ schickt Adresse und Geheimnis
 //   - kein Protokoll und kein zurueckgegebener Text enthaelt einen Schluessel
 //
@@ -79,51 +81,26 @@ const verboten403 = (e) =>
 globalThis.__nachAntwort = [];
 const { db } = await import("../db/index.ts");
 const S = await import("../db/schema.ts");
-const { and, eq, inArray, like } = await import("drizzle-orm");
+const { and, eq, inArray } = await import("drizzle-orm");
 const F = await import("../lib/marketing/freigabeTelegram.ts");
 const B = await import("../lib/marketing/telegramBot.ts");
 const A = await import("../lib/marketing/telegramBotAblauf.ts");
 const T = await import("../lib/telegram.ts");
 const route = await import("../app/api/marketing/telegram/route.ts");
 const U = await import("../lib/umgebung.ts");
-const { vergissBetreiber } = await import("../lib/marketing/betreiber.ts");
 const { marketingExklusiv } = await import("./marketingSperre.mjs");
 
 const MARKER = `MkBot${randomUUID().slice(0, 6)}`;
 const ADMIN_TG = 8_800_000_000 + Math.floor(Math.random() * 99_999_999);
 const FREMD_TG = ADMIN_TG + 1;
 const UNBEKANNT_TG = ADMIN_TG + 2;
-const angelegt = { users: [], aktionen: [], updates: [] };
+const angelegt = { users: [], updates: [] };
 let sperreFrei = null;
-let alt = 0;
 
-/** Eine wartende Aktion. Sehr alt angelegt, damit sie unter den ersten FREIGABEN_JE_TAKT einer Runde ist. */
-async function neueAktion(extra = {}) {
-  const [a] = await db
-    .insert(S.marketingAktionen)
-    .values({
-      rolle: "lebenszyklus",
-      typ: "aufgabe.produkt",
-      nutzlast: { was: `Bot ${MARKER}`, warum: "Test des Marketing-Bots.", entwurf: "" },
-      titel: `Bot ${MARKER}`,
-      begruendung: "Test des Marketing-Bots",
-      stufe: 3,
-      status: "wartet",
-      createdAt: new Date(Date.UTC(2001, 0, 1) + alt++ * 1000),
-      ...extra,
-    })
-    .returning();
-  angelegt.aktionen.push(a.id);
-  return a;
-}
-const mitEigenemBild = () => ({
-  rolle: "social",
-  typ: "instagram.beitrag",
-  nutzlast: { folien: [{ vorlage: "eigen", bild: randomUUID(), titel: `Eigene Folie ${MARKER}`, text: "Dein Plan kennt deine Nacht." }], beschriftung: "Test", geplantFuer: null },
-});
-const zeile = async (id) => (await db.select().from(S.marketingAktionen).where(eq(S.marketingAktionen.id, id)))[0];
-/** Die Aufrufe, die eine bestimmte Aktion betreffen (Knoepfe tragen ihre Id). */
-const zu = (id, methode) => netz.aufrufe.filter((e) => e.methode === methode && JSON.stringify(e.body).includes(id));
+const KNOEPFE = [[{ text: "Zeigen", callback_data: `bf:j:${randomUUID()}` }]];
+/** Eine Bewertung melden, wie es lib/bewertungFreigabe.ts tut. Liefert den Vermerk. */
+const melde = (text = `Bewertung ${MARKER}`) => F.meldeBewertungAnInhaber(text, KNOEPFE);
+const wege = () => netz.aufrufe.map((e) => [e.methode, e.bot]);
 const knopf = (von, daten, chatId = von, type = "private") => ({
   update_id: 900_000_000 + Math.floor(Math.random() * 99_999_999),
   callback_query: { id: `cb-${randomUUID()}`, from: { id: von }, data: daten, message: { message_id: 4711, date: Math.floor(Date.now() / 1000), chat: { id: chatId, type } } },
@@ -161,19 +138,15 @@ before(async () => {
     { userId: fremd, provider: "telegram", externalId: String(FREMD_TG) },
   ]);
   angelegt.users.push(admin, fremd);
-  vergissBetreiber();
 });
 
 after(async () => {
-  if (angelegt.aktionen.length) await db.delete(S.marketingAktionen).where(inArray(S.marketingAktionen.id, angelegt.aktionen));
-  await db.delete(S.marketingAktionen).where(like(S.marketingAktionen.titel, `%${MARKER}%`));
   if (angelegt.updates.length) {
     await db.delete(S.verarbeiteteUpdates).where(and(eq(S.verarbeiteteUpdates.quelle, "telegram-marketing"), inArray(S.verarbeiteteUpdates.updateId, angelegt.updates)));
   }
   if (angelegt.users.length) await db.delete(S.users).where(inArray(S.users.id, angelegt.users));
   // Der Verbinden-Stand ist eine globale Zeile — unter marketingExklusiv geschrieben, hier wieder weg.
   if (A.MARKETING_BOT_SETTINGS_ID) await db.delete(S.engineSettings).where(eq(S.engineSettings.id, A.MARKETING_BOT_SETTINGS_ID));
-  vergissBetreiber();
   globalThis.fetch = echtesFetch;
   delete globalThis.__nachAntwort;
   await sperreFrei?.();
@@ -181,77 +154,52 @@ after(async () => {
 
 // ── Welcher Bot sendet ──────────────────────────────────────────────────────
 
-test("mit MARKETING_TELEGRAM_BOT_TOKEN: Bilder, Freigabe, Bearbeiten und Bericht gehen ueber den Marketing-Bot", async () => {
+test("mit MARKETING_TELEGRAM_BOT_TOKEN: Meldung, Bild und Bearbeiten gehen ueber den Marketing-Bot — an den Betreiber", async () => {
   mitMarketing();
   try {
-    const bild = await neueAktion(mitEigenemBild());
-    const text = await neueAktion();
     netz.aufrufe.length = 0;
-    await F.meldeWartende();
-    const fotos = netz.aufrufe.filter((e) => e.methode === "sendPhoto" || e.methode === "sendMediaGroup");
-    assert.ok(fotos.length >= 1, "die Bilder gingen hinaus");
-    assert.ok(fotos.every((e) => e.bot === "marketing"), "Bilder ueber den Marketing-Bot");
-    const [n1] = zu(bild.id, "sendMessage");
-    const [n2] = zu(text.id, "sendMessage");
-    assert.equal(n1?.bot, "marketing", "Freigabe mit Bildern ueber den Marketing-Bot");
-    assert.equal(n2?.bot, "marketing", "Freigabe ueber den Marketing-Bot");
-    assert.ok(!n2.body.text.includes(B.START_HINWEIS), "kein Start-Hinweis, wenn der Marketing-Bot schreiben darf");
-    assert.equal((await zeile(bild.id)).telegram.bot, "marketing", "vermerkt, wer gesendet hat");
-    assert.equal((await zeile(bild.id)).telegram.bilderGezeigt, true);
-    assert.equal((await zeile(text.id)).telegram.bot, "marketing");
+    const v = await melde();
+    assert.deepEqual(wege(), [["sendMessage", "marketing"]]);
+    assert.ok(!netz.aufrufe[0].body.text.includes(B.START_HINWEIS), "kein Start-Hinweis, wenn der Marketing-Bot schreiben darf");
+    assert.deepEqual(netz.aufrufe[0].body.reply_markup.inline_keyboard, KNOEPFE);
+    assert.equal(netz.aufrufe[0].body.chat_id, v.chatId);
+    assert.equal(v.bot, "marketing", "vermerkt, wer gesendet hat");
 
     netz.aufrufe.length = 0;
-    await F.schliesseNachricht(text.id, "✗ Abgelehnt");
-    const edits = netz.aufrufe.filter((e) => e.methode === "editMessageText");
-    assert.equal(edits.length, 1);
-    assert.equal(edits[0].bot, "marketing", "bearbeitet mit dem Bot, der gesendet hat");
+    await F.schliesseBewertungsNachricht(v, "Erscheint nicht.");
+    assert.deepEqual(wege(), [["editMessageText", "marketing"]], "bearbeitet mit dem Bot, der gesendet hat");
 
     netz.aufrufe.length = 0;
-    assert.equal(await F.sendeBerichtAnBetreiber(`Bericht ${MARKER}`, "Alles ruhig."), true);
-    assert.deepEqual(
-      netz.aufrufe.map((e) => [e.methode, e.bot]),
-      [["sendMessage", "marketing"]],
-      "auch der Bericht kommt ueber den Marketing-Bot",
-    );
+    const bild = await F.meldeInstagramAnInhaber(`Instagram ${MARKER}`, KNOEPFE, "https://scontent.cdninstagram.com/1.jpg");
+    assert.deepEqual(wege(), [["sendPhoto", "marketing"]]);
+    assert.deepEqual([bild.bot, bild.foto], ["marketing", true]);
   } finally {
     ohneMarketing();
   }
 });
 
-test("ohne die Variable: alles wie bisher ueber den Coach-Bot — und vermerkt als coach", async () => {
+test("ohne die Variable: alles ueber den Coach-Bot — und vermerkt als coach", async () => {
   ohneMarketing();
   assert.equal(B.marketingBot(), "coach");
-  const bild = await neueAktion(mitEigenemBild());
-  const text = await neueAktion();
   netz.aufrufe.length = 0;
-  await F.meldeWartende();
-  assert.ok(netz.aufrufe.length > 0);
-  assert.ok(
-    netz.aufrufe.every((e) => e.bot === "coach"),
-    "kein einziger Aufruf ueber einen anderen Bot",
-  );
-  assert.equal(zu(bild.id, "sendMessage")[0]?.bot, "coach");
-  assert.equal(zu(text.id, "sendMessage")[0]?.bot, "coach");
-  assert.equal((await zeile(text.id)).telegram.bot, "coach");
-  netz.aufrufe.length = 0;
-  await F.schliesseNachricht(text.id, "✗ Abgelehnt");
-  assert.deepEqual(netz.aufrufe.map((e) => [e.methode, e.bot]), [["editMessageText", "coach"]]);
+  const v = await melde();
+  await F.schliesseBewertungsNachricht(v, "Erscheint.");
+  assert.deepEqual(wege(), [["sendMessage", "coach"], ["editMessageText", "coach"]]);
+  assert.equal(v.bot, "coach");
 });
 
 // ── Bearbeitet wird mit dem Bot, der gesendet hat ───────────────────────────
 
-test("eine alte Freigabe ohne Vermerk wird ueber den Coach-Bot bearbeitet — auch wenn der Marketing-Bot gesetzt ist", async () => {
+test("eine alte Meldung ohne Vermerk wird ueber den Coach-Bot bearbeitet — auch wenn der Marketing-Bot gesetzt ist", async () => {
   mitMarketing();
   try {
-    const a = await neueAktion({ telegram: { chatId: ADMIN_TG, messageId: 77 } });
     netz.aufrufe.length = 0;
-    await F.schliesseNachricht(a.id, "✓ Ausgeführt.");
-    assert.deepEqual(netz.aufrufe.map((e) => [e.methode, e.bot]), [["editMessageText", "coach"]], "nur der Absender kann die Nachricht bearbeiten");
+    await F.schliesseBewertungsNachricht({ chatId: ADMIN_TG, messageId: 77 }, "Erscheint.");
+    assert.deepEqual(wege(), [["editMessageText", "coach"]], "nur der Absender kann die Nachricht bearbeiten");
     // Und umgekehrt: als Marketing vermerkt, aber inzwischen ohne Variable — nicht ueber den Coach-Bot.
-    const m = await neueAktion({ telegram: { chatId: ADMIN_TG, messageId: 78, bot: "marketing" } });
     ohneMarketing();
     netz.aufrufe.length = 0;
-    await F.schliesseNachricht(m.id, "✓ Ausgeführt.");
+    await F.schliesseBewertungsNachricht({ chatId: ADMIN_TG, messageId: 78, bot: "marketing" }, "Erscheint.");
     assert.ok(!netz.aufrufe.some((e) => e.bot === "coach"), "eine Nachricht des Marketing-Bots bearbeitet der Coach-Bot nie");
   } finally {
     ohneMarketing();
@@ -260,30 +208,28 @@ test("eine alte Freigabe ohne Vermerk wird ueber den Coach-Bot bearbeitet — au
 
 // ── 403: Ersatz ueber den Coach-Bot ─────────────────────────────────────────
 
-test("403 vom Marketing-Bot: Bilder und Freigabe kommen ueber den Coach-Bot, mit Start-Hinweis, vermerkt als coach", async () => {
+test("403 vom Marketing-Bot: Text und Bild kommen ueber den Coach-Bot, mit Start-Hinweis, vermerkt als coach", async () => {
   mitMarketing();
   netz.regel = verboten403;
   try {
-    const bild = await neueAktion(mitEigenemBild());
-    const text = await neueAktion();
     netz.aufrufe.length = 0;
-    await F.meldeWartende();
-    const fotoCoach = netz.aufrufe.filter((e) => (e.methode === "sendPhoto" || e.methode === "sendMediaGroup") && e.bot === "coach");
-    assert.ok(fotoCoach.length >= 1, "die Bilder kamen ersatzweise ueber den Coach-Bot");
-    const n1 = zu(bild.id, "sendMessage").find((e) => e.bot === "coach");
-    const n2 = zu(text.id, "sendMessage").find((e) => e.bot === "coach");
-    assert.ok(n1 && n2, "beide Freigaben gingen hinaus — nichts verloren");
-    assert.ok(n1.body.text.includes(B.START_HINWEIS), "mit der Zeile zum Start-Knopf");
-    assert.ok(n2.body.text.includes(B.START_HINWEIS));
-    assert.ok(JSON.stringify(n1.body.reply_markup).includes(`mk:j:${bild.id}`), "Bilder und Ja im selben Chat");
-    const z1 = await zeile(bild.id);
-    assert.equal(z1.telegram.bot, "coach", "vermerkt: der Coach-Bot hat gesendet");
-    assert.equal(z1.telegram.bilderGezeigt, true);
-    assert.equal((await zeile(text.id)).telegram.bot, "coach");
+    const v = await melde();
+    assert.deepEqual(wege(), [["sendMessage", "marketing"], ["sendMessage", "coach"]]);
+    assert.ok(netz.aufrufe[1].body.text.includes(B.START_HINWEIS), "mit der Zeile zum Start-Knopf");
+    assert.deepEqual(netz.aufrufe[1].body.reply_markup.inline_keyboard, KNOEPFE, "mit denselben Knoepfen");
+    assert.equal(v.bot, "coach", "vermerkt: der Coach-Bot hat gesendet");
+
     netz.aufrufe.length = 0;
+    const bild = await F.meldeInstagramAnInhaber("x".repeat(1024), KNOEPFE, "https://scontent.cdninstagram.com/1.jpg");
+    assert.deepEqual(wege(), [["sendPhoto", "marketing"], ["sendPhoto", "coach"]]);
+    const text = netz.aufrufe[1].body.caption;
+    assert.ok(text.includes(B.START_HINWEIS) && text.length <= 1024, `Bildtext mit Hinweis: ${text.length} Zeichen`);
+    assert.equal(bild.bot, "coach");
+
     netz.regel = null;
-    await F.schliesseNachricht(text.id, "✗ Abgelehnt");
-    assert.deepEqual(netz.aufrufe.map((e) => [e.methode, e.bot]), [["editMessageText", "coach"]], "umgeschrieben vom Ersatz-Absender");
+    netz.aufrufe.length = 0;
+    await F.schliesseBewertungsNachricht(v, "Erscheint nicht.");
+    assert.deepEqual(wege(), [["editMessageText", "coach"]], "umgeschrieben vom Ersatz-Absender");
   } finally {
     netz.regel = null;
     ohneMarketing();
@@ -294,26 +240,22 @@ test("400 chat not found zaehlt wie 403 — ein Netzfehler oder 5xx dagegen nie 
   mitMarketing();
   try {
     netz.regel = (e) => (e.bot === "marketing" && e.methode === "sendMessage" ? json({ ok: false, error_code: 400, description: "Bad Request: chat not found" }, 400) : null);
-    const a = await neueAktion();
     netz.aufrufe.length = 0;
-    await F.meldeWartende();
-    assert.equal(zu(a.id, "sendMessage").find((e) => e.bot === "coach")?.body.text.includes(B.START_HINWEIS), true);
-    assert.equal((await zeile(a.id)).telegram.bot, "coach");
+    assert.equal((await melde()).bot, "coach");
+    assert.ok(netz.aufrufe.at(-1).body.text.includes(B.START_HINWEIS));
 
     netz.regel = (e) => (e.bot === "marketing" ? json({ ok: false, error_code: 502, description: "Bad Gateway" }, 502) : null);
-    const b = await neueAktion();
     netz.aufrufe.length = 0;
-    await F.meldeWartende();
-    assert.equal(zu(b.id, "sendMessage").filter((e) => e.bot === "coach").length, 0, "kein Ersatzweg bei 5xx");
-    assert.equal((await zeile(b.id)).telegram, null, "bleibt ungemeldet — der naechste Takt versucht es wieder");
+    await assert.rejects(() => melde());
+    assert.ok(!netz.aufrufe.some((e) => e.bot === "coach"), "kein Ersatzweg bei 5xx — der naechste Takt versucht es wieder");
 
     netz.regel = (e) => {
       if (e.bot === "marketing") throw new TypeError("fetch failed");
       return null;
     };
     netz.aufrufe.length = 0;
-    await F.meldeWartende();
-    assert.equal(zu(b.id, "sendMessage").filter((e) => e.bot === "coach").length, 0, "kein Ersatzweg bei einem Netzfehler");
+    await assert.rejects(() => melde());
+    assert.ok(!netz.aufrufe.some((e) => e.bot === "coach"), "kein Ersatzweg bei einem Netzfehler");
   } finally {
     netz.regel = null;
     ohneMarketing();
@@ -347,60 +289,27 @@ test("Webhook: ohne, mit falschem oder ohne ableitbares Geheimnis 401", async ()
   }
 });
 
-test("Webhook: der Knopf eines Admins entscheidet und bearbeitet ueber den Marketing-Bot", async () => {
+test("Knoepfe des frueheren Marketing-Teams: entscheiden nichts, sagen es — im Marketing-Bot und im Coach-Bot", async () => {
   mitMarketing();
+  const [aktion] = await db
+    .insert(S.marketingAktionen)
+    .values({ rolle: "social", typ: "aufgabe.produkt", nutzlast: {}, titel: `Alt ${MARKER}`, begruendung: "Alt", stufe: 3, status: "wartet" })
+    .returning();
+  const stand = async () => (await db.select({ s: S.marketingAktionen.status }).from(S.marketingAktionen).where(eq(S.marketingAktionen.id, aktion.id)))[0].s;
   try {
-    const nein = await neueAktion({ telegram: { chatId: ADMIN_TG, messageId: 4711, bot: "marketing" } });
-    netz.aufrufe.length = 0;
-    const r = await durchDieRoute(knopf(ADMIN_TG, `mk:n:${nein.id}`));
-    assert.equal(r.status, 200);
-    assert.equal((await zeile(nein.id)).status, "abgelehnt", "der Knopf hat entschieden");
-    const edit = netz.aufrufe.find((e) => e.methode === "editMessageText");
-    assert.equal(edit?.bot, "marketing", "umgeschrieben ueber den Marketing-Bot");
-    assert.match(edit.body.text, /Abgelehnt/);
-    const q = netz.aufrufe.find((e) => e.methode === "answerCallbackQuery");
-    assert.equal(q?.bot, "marketing", "quittiert vom Bot, der den Knopf bekam");
-
-    const ja = await neueAktion({ telegram: { chatId: ADMIN_TG, messageId: 4712, bot: "marketing" } });
-    netz.aufrufe.length = 0;
-    await durchDieRoute(knopf(ADMIN_TG, `mk:j:${ja.id}`));
-    assert.equal((await zeile(ja.id)).status, "ausgefuehrt");
-    assert.ok(netz.aufrufe.some((e) => e.methode === "editMessageText" && e.bot === "marketing" && /ausgeführt/.test(e.body.text)));
-    assert.ok(!netz.aufrufe.some((e) => e.bot === "coach"), "der Coach-Bot bleibt still");
-  } finally {
-    ohneMarketing();
-  }
-});
-
-test("Webhook: Ja fuer eigene Folien zaehlt nur mit gezeigten Bildern — die Regel gilt auch im Marketing-Bot", async () => {
-  mitMarketing();
-  try {
-    const a = await neueAktion({ ...mitEigenemBild(), telegram: { chatId: ADMIN_TG, messageId: 4713, bot: "marketing", bilderGezeigt: false } });
-    netz.aufrufe.length = 0;
-    await durchDieRoute(knopf(ADMIN_TG, `mk:j:${a.id}`));
-    assert.equal((await zeile(a.id)).status, "wartet");
-    assert.match(netz.aufrufe.find((e) => e.methode === "answerCallbackQuery")?.body.text ?? "", /auf der Seite/);
-  } finally {
-    ohneMarketing();
-  }
-});
-
-test("Webhook: der Knopf eines Nicht-Admins entscheidet nichts — verknuepft oder nicht, auch im Chat des Admins", async () => {
-  mitMarketing();
-  try {
-    const a = await neueAktion({ telegram: { chatId: ADMIN_TG, messageId: 4714, bot: "marketing" } });
-    for (const [von, chat] of [
-      [FREMD_TG, FREMD_TG],
-      [UNBEKANNT_TG, UNBEKANNT_TG],
-      [FREMD_TG, ADMIN_TG],
+    for (const [name, bot, schicke] of [
+      ["Marketing-Bot", "marketing", (u) => durchDieRoute(u)],
+      ["Coach-Bot", "coach", (u) => T.handleTelegramUpdate(u)],
     ]) {
       netz.aufrufe.length = 0;
-      await durchDieRoute(knopf(von, `mk:j:${a.id}`, chat));
-      assert.equal((await zeile(a.id)).status, "wartet", `von ${von === FREMD_TG ? "einem Athleten" : "einem Unbekannten"}: nichts entschieden`);
-      assert.ok(!netz.aufrufe.some((e) => e.methode === "editMessageText"), "nichts umgeschrieben");
-      assert.match(netz.aufrufe.find((e) => e.methode === "answerCallbackQuery")?.body.text ?? "", /Nur der Betreiber/);
+      await schicke(knopf(ADMIN_TG, `mk:j:${aktion.id}`));
+      assert.deepEqual(wege(), [["answerCallbackQuery", bot]], `${name}: nur quittiert`);
+      assert.equal(netz.aufrufe[0].body.text, A.ALTE_FREIGABE, name);
+      assert.equal(await stand(), "wartet", `${name}: die alte Freigabe bleibt, wie sie war`);
     }
+    assert.ok(A.ALTE_FREIGABE.length <= 190, "Telegram zeigt hoechstens 200 Zeichen");
   } finally {
+    await db.delete(S.marketingAktionen).where(eq(S.marketingAktionen.id, aktion.id));
     ohneMarketing();
   }
 });
@@ -412,7 +321,7 @@ test("Webhook: Start vom Admin bekommt die kurze Antwort, Fremde nur einen Satz,
     await durchDieRoute(nachricht(ADMIN_TG, "/start"));
     assert.equal(netz.aufrufe.length, 1);
     assert.equal(netz.aufrufe[0].bot, "marketing");
-    assert.match(netz.aufrufe[0].body.text, /Hier kommen die Freigaben der Marketing-Zentrale\./);
+    assert.equal(netz.aufrufe[0].body.text, A.ANTWORT_ADMIN);
 
     netz.aufrufe.length = 0;
     await durchDieRoute(nachricht(UNBEKANNT_TG, "/start"));
@@ -430,14 +339,11 @@ test("Webhook: Start vom Admin bekommt die kurze Antwort, Fremde nur einen Satz,
 test("Webhook: Telegram wiederholt ein Update — es wirkt genau einmal (Knopf und /start)", async () => {
   mitMarketing();
   try {
-    const a = await neueAktion({ telegram: { chatId: ADMIN_TG, messageId: 4715, bot: "marketing" } });
-    const tipp = knopf(ADMIN_TG, `mk:n:${a.id}`);
+    const tipp = knopf(ADMIN_TG, `mk:n:${randomUUID()}`);
     netz.aufrufe.length = 0;
     assert.equal((await durchDieRoute(tipp)).status, 200);
     assert.equal((await durchDieRoute(tipp)).status, 200, "die Wiederholung bekommt trotzdem 200, sonst wiederholt Telegram endlos");
-    assert.equal((await zeile(a.id)).status, "abgelehnt");
-    assert.equal(netz.aufrufe.filter((e) => e.methode === "answerCallbackQuery").length, 1, "einmal quittiert, nicht zweimal");
-    assert.equal(netz.aufrufe.filter((e) => e.methode === "editMessageText").length, 1, "einmal umgeschrieben");
+    assert.deepEqual(wege(), [["answerCallbackQuery", "marketing"]], "einmal quittiert, nicht zweimal");
 
     const start = nachricht(ADMIN_TG, "/start");
     netz.aufrufe.length = 0;
@@ -452,36 +358,14 @@ test("Webhook: Telegram wiederholt ein Update — es wirkt genau einmal (Knopf u
 test("Webhook: ein Knopf aus einer Gruppe entscheidet nichts — auch nicht, wenn ihn der Admin drueckt", async () => {
   mitMarketing();
   try {
-    const a = await neueAktion({ telegram: { chatId: ADMIN_TG, messageId: 4716, bot: "marketing" } });
     for (const art of ["group", "supergroup", "channel"]) {
-      netz.aufrufe.length = 0;
-      await durchDieRoute(knopf(ADMIN_TG, `mk:j:${a.id}`, -100_777_000, art));
-      assert.equal((await zeile(a.id)).status, "wartet", `aus einem Chat der Art ${art}: nichts entschieden`);
-      assert.ok(!netz.aufrufe.some((e) => e.methode === "editMessageText"), "nichts umgeschrieben");
-      assert.deepEqual(netz.aufrufe.map((e) => e.methode), ["answerCallbackQuery"], "nur quittiert, damit der Knopf nicht haengt");
+      for (const daten of [`bf:j:${randomUUID()}`, `ig:j:${randomUUID()}`]) {
+        netz.aufrufe.length = 0;
+        await durchDieRoute(knopf(ADMIN_TG, daten, -100_777_000, art));
+        assert.deepEqual(wege(), [["answerCallbackQuery", "marketing"]], `${art}, ${daten.slice(0, 4)}: nur quittiert, damit der Knopf nicht haengt`);
+        assert.equal(netz.aufrufe[0].body.text, undefined, "ohne Ergebnis: es wurde nichts entschieden");
+      }
     }
-  } finally {
-    ohneMarketing();
-  }
-});
-
-test("Coach-Webhook: Knoepfe alter Freigaben gehen weiter — bearbeitet ueber den Coach-Bot", async () => {
-  mitMarketing();
-  try {
-    const a = await neueAktion({ telegram: { chatId: ADMIN_TG, messageId: 4711 } });
-    netz.aufrufe.length = 0;
-    await T.handleTelegramUpdate(knopf(ADMIN_TG, `mk:n:${a.id}`));
-    assert.equal((await zeile(a.id)).status, "abgelehnt");
-    assert.deepEqual(
-      netz.aufrufe.map((e) => [e.methode, e.bot]).sort(),
-      [
-        ["answerCallbackQuery", "coach"],
-        ["editMessageText", "coach"],
-      ],
-    );
-    const b = await neueAktion({ telegram: { chatId: FREMD_TG, messageId: 4711 } });
-    await T.handleTelegramUpdate(knopf(FREMD_TG, `mk:j:${b.id}`));
-    assert.equal((await zeile(b.id)).status, "wartet", "im Coach-Bot entscheidet ebenfalls nur ein Admin");
   } finally {
     ohneMarketing();
   }
@@ -574,11 +458,9 @@ test("derselbe Schluessel wie der Coach: kein eigener Bot, kein setWebhook — K
     }
 
     process.env.MARKETING_TELEGRAM_BOT_TOKEN = CO;
-    const a = await neueAktion();
     netz.aufrufe.length = 0;
-    await F.meldeWartende();
-    assert.equal(zu(a.id, "sendMessage")[0]?.bot, "coach");
-    assert.equal((await zeile(a.id)).telegram.bot, "coach", "Freigaben laufen und sind vermerkt wie ohne Variable");
+    assert.equal((await melde()).bot, "coach", "Meldungen laufen und sind vermerkt wie ohne Variable");
+    assert.deepEqual(wege(), [["sendMessage", "coach"]]);
 
     netz.aufrufe.length = 0;
     const t = await A.sendeMarketingTestnachricht();
@@ -703,15 +585,14 @@ test("kein zurueckgegebener Fehlertext enthaelt einen Schluessel — auch nicht,
 });
 
 test("Protokoll: keine Zeile dieses Laufs enthaelt einen Schluessel", async () => {
-  // Der Fehlerweg aus dem Test davor schreibt ins Protokoll (Freigabe nicht gesendet).
+  // Der Fehlerweg schreibt ins Protokoll (Nachricht nicht umgeschrieben, Bild nicht gesendet).
   mitMarketing();
   netz.regel = (e, url) => {
     throw new TypeError(`Failed to parse URL from ${url}`);
   };
   try {
-    await neueAktion();
-    await F.meldeWartende();
-    await F.sendeBerichtAnBetreiber("x", "y").catch((err) => console.error("Bericht:", err));
+    await F.schliesseBewertungsNachricht({ chatId: ADMIN_TG, messageId: 79, bot: "marketing" }, "x");
+    await F.meldeInstagramAnInhaber("x", KNOEPFE, "https://scontent.cdninstagram.com/1.jpg").catch((err) => console.error("Meldung:", err));
   } finally {
     netz.regel = null;
     ohneMarketing();

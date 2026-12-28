@@ -5,24 +5,23 @@
 //
 //   1. Wer sieht den Admin-Bereich (/admin, Finanzen, Export, Buchungen)?
 //        → hatAdminZugang()
-//   2. Wer ist der Betreiber: an wen gehen Freigaben, Berichte, Bewertungen
-//      und Betriebsalarme per Telegram, und auf wessen Konto laufen die
-//      Modellkosten des Marketings?
-//        → nur die Rolle BETREIBER_ROLLE (lib/marketing/betreiber.ts,
-//          getBetreiberTelegramZiele in lib/repo.ts)
+//   2. Wer ist der Betreiber: an wen gehen Freigaben (Bewertungen,
+//      Instagram) und Betriebsalarme per Telegram?
+//        → nur die Rolle BETREIBER_ROLLE (getBetreiberTelegramZiele in
+//          lib/repo.ts)
 //
 // Seit Erich als Mitgruender den Admin-Bereich sieht, sind die beiden Fragen
 // getrennt (Fynn: „er soll auch zugriff auf den admin bereich haben. vorallem
 // auf die finanzen … so wie ich“). Mit der Rolle "admin" waere er auch
 // Betreiber geworden: sein Konto ist aelter als Fynns, und der Betreiber ist
-// das aelteste Konto dieser Rolle. Die Freigaben des Marketings, die
-// Bewertungen und die Alarme waeren in seinen Coach-Chat gewandert.
+// das aelteste Konto dieser Rolle. Die Freigaben und die Alarme waeren in
+// seinen Coach-Chat gewandert.
 //
 // Wer den Zugang prueft, nimmt hatAdminZugang, nie `role === "admin"`
 // (Waechter: tests/adminRollen.test.mjs). Ohne Imports, damit auch auth.ts
 // und Client-Code es ohne Importkreis nehmen koennen.
 
-/** Der Betreiber: Admin-Bereich, dazu Freigaben und Alarme per Telegram und das Kostenkonto des Marketings. */
+/** Der Betreiber: Admin-Bereich, dazu Freigaben und Alarme per Telegram. */
 export const BETREIBER_ROLLE = "admin";
 
 /** Mitgruender: derselbe Admin-Bereich mit demselben zweiten Faktor — aber nichts per Telegram. */

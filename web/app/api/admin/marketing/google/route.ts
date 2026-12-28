@@ -1,5 +1,5 @@
-// Google fuer die Marketing-Zentrale verbinden: Ads und Search Console in
-// EINEM Zugang (lib/marketing/plattformen/google.ts).
+// Google Ads verbinden (lib/marketing/plattformen/google.ts): Werbekosten fuer
+// /admin/finanzen und Rueckmeldungen an Google.
 //
 // GET ohne code  → weiter zu Googles Zustimmung (offline, mit Refresh-Token)
 // GET mit code   → Rueckweg: Code gegen Token tauschen, Refresh-Token
@@ -9,7 +9,8 @@
 // steckt in einem kurzlebigen, httpOnly Cookie — ohne Uebereinstimmung kein
 // Tausch (CSRF beim OAuth-Rueckweg).
 //
-// Die Rueckadresse muss im Google-Cloud-Projekt eingetragen sein:
+// Die Rueckadresse ist im Google-Cloud-Projekt eingetragen, deshalb bleibt
+// dieser Pfad, auch wenn die Seite heute /admin/einstellungen heisst:
 //   <APP_URL>/api/admin/marketing/google
 
 import { randomBytes } from "node:crypto";
@@ -22,7 +23,7 @@ import { speichereGeheimnis } from "@/lib/marketing/zugaenge";
 export const runtime = "nodejs";
 
 const STATE_COOKIE = "mk_google_state";
-const ZIEL = "/admin/marketing/einstellungen";
+const ZIEL = "/admin/einstellungen";
 
 function zurueck(meldung: string, fehler = false): Response {
   return Response.redirect(new URL(`${ZIEL}?${fehler ? "fehler" : "meldung"}=${encodeURIComponent(meldung)}`, publicAppUrl()), 303);
@@ -66,7 +67,7 @@ export async function GET(req: Request): Promise<Response> {
     return zurueck(`Kein Zugang erhalten: ${daten.error_description ?? daten.error ?? `HTTP ${r.status}`}. Bei einer früheren Freigabe: unter myaccount.google.com → Sicherheit → Drittanbieter-Zugriff entfernen und neu verbinden.`, true);
   }
   const fehlt = GOOGLE_SCOPES.filter((s) => !(daten.scope ?? "").includes(s));
-  await speichereGeheimnis("google", daten.refresh_token, admin.sub, fehlt.length ? `ohne ${fehlt.map((s) => s.split("/").pop()).join(", ")}` : "Ads + Search Console");
+  await speichereGeheimnis("google", daten.refresh_token, admin.sub, fehlt.length ? `ohne ${fehlt.map((s) => s.split("/").pop()).join(", ")}` : "Ads");
   vergissGoogleToken();
-  return zurueck(fehlt.length ? `Verbunden, aber ohne ${fehlt.map((s) => s.split("/").pop()).join(", ")} — beim Verbinden alle Häkchen setzen.` : "Google verbunden (Ads und Search Console).");
+  return zurueck(fehlt.length ? `Verbunden, aber ohne ${fehlt.map((s) => s.split("/").pop()).join(", ")} — beim Verbinden das Häkchen setzen.` : "Google Ads verbunden.");
 }

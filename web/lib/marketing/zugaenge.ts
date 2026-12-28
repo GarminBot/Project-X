@@ -1,4 +1,4 @@
-// Die Zugaenge der Marketing-Zentrale zu Google, Meta und GitHub —
+// Die Zugaenge der Firma zu Google (Ads), Meta und GitHub —
 // verschluesselt im Tresor (lib/vault.ts), nie im Klartext, nie im Prompt.
 //
 // ── WARUM NICHT IN connections ─────────────────────────────────────────────
@@ -10,12 +10,8 @@
 // eigene Zeile ausschliesst. Eine Zeile in engine_settings, Felder
 // verschluesselt.
 //
-// ── WAS DAS MODELL SIEHT ───────────────────────────────────────────────────
-//
-// Nichts davon. Die Werkzeuge der Rollen rufen die Adapter auf, die Adapter
-// holen den Zugang hier. Kein Token steht je in einem Prompt, einem
-// Werkzeug-Ergebnis oder einem Protokoll (Improvado, AUFTRAG Abschnitt 3:
-// der Schluessel lag erreichbar im Arbeitsbereich des Agenten).
+// Kein Token steht je in einem Prompt, einem Protokoll oder auf der Seite: die
+// Adapter (lib/marketing/plattformen/) holen den Zugang hier.
 
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -63,18 +59,18 @@ export async function trenne(p: Plattform, von: string | null): Promise<void> {
   await schreibe(g, von);
 }
 
-/** Was verbunden ist — ohne Geheimnisse, fuer die Seite und die Lage der Rollen. */
+/** Was verbunden ist — ohne Geheimnisse, fuer die Seite. */
 export async function verbindungen(): Promise<Record<Plattform, { verbunden: boolean; seit: string | null; hinweis: string | null }>> {
   const g = await lese().catch(() => ({}) as Gespeichert);
   const eins = (p: Plattform) => ({ verbunden: Boolean(g[p]), seit: g[p]?.verbundenAm ?? null, hinweis: g[p]?.hinweis ?? null });
   return { google: eins("google"), meta: eins("meta"), github: eins("github") };
 }
 
-/** Der Fehler, den ein Adapter wirft, wenn ein Zugang fehlt — die Ausfuehrung zeigt ihn dir als Klartext. */
+/** Der Fehler, den ein Adapter wirft, wenn ein Zugang fehlt — als Klartext fuer den Betreiber. */
 export class NichtVerbunden extends Error {
   plattform: string;
   constructor(plattform: string) {
-    super(`${plattform} ist nicht verbunden — verbinden unter /admin/marketing/einstellungen`);
+    super(`${plattform} ist nicht verbunden — verbinden unter /admin/einstellungen`);
     this.name = "NichtVerbunden";
     this.plattform = plattform;
   }

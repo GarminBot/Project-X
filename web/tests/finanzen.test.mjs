@@ -1,4 +1,4 @@
-// /admin/marketing/finanzen — alle Einnahmen und Kosten an einem Ort.
+// /admin/finanzen — alle Einnahmen und Kosten an einem Ort.
 //
 //   1. Die Rechnung (lib/finanzen.ts): Wiederholungen, Zeitraum, je Quelle eine
 //      Buchung, Summen, Monate, Fixkosten, Abos, Eingabe, CSV.
@@ -1031,18 +1031,18 @@ test("jede Aktion und jede Route verlangt zuerst die Admin-Rolle", () => {
     const erste = koerper.slice(koerper.indexOf("{") + 1).trim().split("\n")[0].trim();
     assert.equal(erste, "await requireAdmin();", `${n}: die erste Zeile prueft die Rolle`);
   }
-  const seite = lies("app/admin/marketing/finanzen/page.tsx");
+  const seite = lies("app/admin/finanzen/page.tsx");
   assert.match(seite.slice(seite.indexOf("export default async function")), /^[^\n]*\n\s*await requireAdmin\(\);/, "die Seite prueft die Rolle vor dem Laden");
-  const route = lies("app/admin/marketing/finanzen/export/route.ts");
+  const route = lies("app/admin/finanzen/export/route.ts");
   assert.match(route.slice(route.indexOf("export async function GET")), /^[^\n]*\n\s*await requireAdmin\(\);/, "der Export prueft die Rolle vor dem Laden");
   // Die Ansicht selbst laedt nichts und prueft nichts — sie darf nie ohne die Seite davor erreichbar sein
-  const ansicht = lies("components/marketing/FinanzenAnsicht.tsx");
+  const ansicht = lies("components/finanzen/FinanzenAnsicht.tsx");
   assert.doesNotMatch(ansicht, /from "@\/db"|ladeFinanzen\(|"use client"/);
 });
 
-test("Namen zahlender Konten erreichen nie eine Marketing-Rolle", () => {
-  // lib/finanzenRepo.ts traegt Namen (Buchfuehrung des Inhabers). Die Rollen
-  // bekommen ihre Zahlen aus lib/marketing/kennzahlenLaden.ts — nur Summen.
+test("Namen zahlender Konten: nur die Finanzen laden sie — keine andere Stelle, die Texte oder Meldungen baut", () => {
+  // lib/finanzenRepo.ts traegt Namen und Betraege (Buchfuehrung des Inhabers).
+  // Laden duerfen sie nur die Seite, der Export und die eigenen Buchungen.
   const dateien = [];
   const sammle = (dir) => {
     for (const n of readdirSync(new URL(`../${dir}`, import.meta.url))) {
@@ -1051,11 +1051,10 @@ test("Namen zahlender Konten erreichen nie eine Marketing-Rolle", () => {
       else if (/\.(ts|tsx)$/.test(n)) dateien.push(rel);
     }
   };
-  sammle("lib/marketing");
-  sammle("app/api/marketing");
-  assert.ok(dateien.length > 20, "die Suche findet die Dateien");
-  const funde = dateien.filter((rel) => /finanzenRepo|lib\/finanzen["']|\.\.\/finanzen["']|finanzenActions/.test(lies(rel)));
-  assert.deepEqual(funde, []);
+  for (const d of ["app", "lib", "components"]) sammle(d);
+  assert.ok(dateien.length > 300, `nur ${dateien.length} Dateien gelesen — stimmt der Pfad?`);
+  const funde = dateien.filter((rel) => /^import (?!type )[^;]*finanzenRepo"|import\("[^"]*finanzenRepo"\)/m.test(lies(rel)));
+  assert.deepEqual(funde.sort(), ["app/admin/finanzen/export/route.ts", "app/admin/finanzen/page.tsx", "lib/finanzenActions.ts"]);
 });
 
 test("OpenRouter nur aus lib/llm/, mit EINER Adresse — und der Export fragt nicht nach", () => {
@@ -1064,12 +1063,14 @@ test("OpenRouter nur aus lib/llm/, mit EINER Adresse — und der Export fragt ni
   assert.deepEqual(mitAdresse, ["openrouterAdresse.ts"], "Modellaufrufe und Gegenprobe lesen dieselbe Adresse");
   assert.match(lies("lib/llm/openrouterKonto.ts"), /from "\.\/openrouterAdresse"/);
   assert.doesNotMatch(lies("lib/llm/openrouterKonto.ts"), /from "\.\/aufruf"/, "die Gegenprobe laedt nicht den ganzen Aufrufer");
-  assert.match(lies("app/admin/marketing/finanzen/export/route.ts"), /ladeFinanzen\(\{[^}]*gegenprobe: false/);
+  assert.match(lies("app/admin/finanzen/export/route.ts"), /ladeFinanzen\(\{[^}]*gegenprobe: false/);
 });
 
 test("Reiter, Verweis und Migration", () => {
-  assert.match(lies("components/marketing/Teile.tsx"), /\["finanzen", "Finanzen"\]/);
-  assert.match(lies("app/admin/marketing/page.tsx"), /href="\/admin\/marketing\/finanzen"/, "die kleine Bilanz der Uebersicht verweist auf die ganze");
+  assert.match(lies("components/finanzen/Teile.tsx"), /\["finanzen", "Finanzen"\]/);
+  assert.match(lies("app/admin/page.tsx"), /href="\/admin\/finanzen"/, "/admin verweist auf die Finanzen");
+  // Alte Lesezeichen und die Links aus der Zeit unter /admin/marketing.
+  assert.match(lies("next.config.ts"), /source: "\/admin\/marketing\/finanzen", destination: "\/admin\/finanzen", permanent: false/);
   const sql = lies("db/migrations/0118_finanz_buchungen.sql");
   assert.match(sql, /CREATE TABLE IF NOT EXISTS "finanz_buchungen"/);
   assert.match(sql, /ENABLE ROW LEVEL SECURITY/);

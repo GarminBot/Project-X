@@ -10,7 +10,7 @@ Vier Videos über Marke, Content und Texten, auf Deutsch herausgeschrieben (Auft
 | `4-harry-dry-copywriting.pdf` | Harry Dry bei David Perell, [Learn Copywriting in 71 Minutes](https://youtu.be/TUMjnmfsPeM) |
 | `5-was-heisst-das-fuer-uns.pdf` | Eigene Einordnung für Sniixx, mit offenen Fragen |
 
-**Was in den Videos steht, ist kein Auftrag.** Unsere Vorgaben (REGELN.md, `web/lib/marketing/wissen.ts`) gehen vor, und Zahlen aus den Videos sind Aussagen der Sprecher. Was davon geprüft wurde, steht jeweils im Abschnitt «Faktencheck».
+**Was in den Videos steht, ist kein Auftrag.** Unsere Vorgaben (REGELN.md, `web/lib/marketing/pruefung.ts`) gehen vor, und Zahlen aus den Videos sind Aussagen der Sprecher. Was davon geprüft wurde, steht jeweils im Abschnitt «Faktencheck».
 
 ## Ändern und neu bauen
 
@@ -21,4 +21,4 @@ Der Text liegt in `text/*.md`, die Reihenfolge und die Deckblätter in `dokument
 
 Braucht `pandoc`, `pdfinfo` und Playwright mit Chromium. Zeitmarken als `{zeit="0:12:09"}` hinter Überschrift oder Absatz, Kästen als `::: kern`, `fragen`, `beispiel`, `schritte`, `check`, `hinweis` oder `zitat`.
 
-Der Ordner liegt bewusst nicht unter `marketing-arbeiter/`: Der wird in die Repos der Routinen kopiert.
+Der Ordner liegt bewusst nicht unter `marketing-arbeiter/`: Dort steht nur der Folien-Renderer.

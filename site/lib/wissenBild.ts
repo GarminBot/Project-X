@@ -13,10 +13,6 @@
  * - `appBild` (freiwillig) nennt eine App-Ansicht aus public/bilder, ohne
  *   -hell/-dunkel. Sie steht nach dem ersten Absatz.
  *
- * Die Marketing-Zentrale waehlt aus derselben Liste
- * (web/lib/marketing/artikelBilder.ts); web/tests/marketingWissenBilder.test.mjs
- * haelt beide Listen und die Dateien gleich.
- *
  * Nur Typ-Importe: die Datei laeuft so auch unter node --test ohne Bundler.
  */
 import type { BildName } from "./bilder";

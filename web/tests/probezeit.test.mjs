@@ -552,25 +552,6 @@ test("die Gates mit der Registrierung aus der Datenbank: 14 Tage neu, 30 im Best
     assert.equal((await darfChatten(bestandTag21)).erlaubt, true);
   });
 
-  await t.test("trichter_lesen der Marketing-Rollen zaehlt an derselben Lage — Tag 15 eines neuen Kontos ist vorbei", async () => {
-    const { zaehleProbezeit, werkzeugeFuer } = await import("../lib/marketing/werkzeuge.ts");
-    const heute = "2026-11-24";
-    const lagen = [
-      probezeitLage({ ...NEU, heute: "2026-11-21" }), // neu, Tag 12 von 14: laeuft, endet bald
-      probezeitLage({ ...NEU, heute }), // neu, Tag 15 von 14: vorbei (die alte SQL zaehlte "Einrichtung in den letzten 30 Tagen")
-      probezeitLage({ ...ANKER, heute: tag(18) }), // Bestand, Tag 18 von 30: laeuft
-      probezeitLage({ ...ANKER, heute: tag(25) }), // Bestand, Tag 25 von 30: laeuft, endet bald
-      probezeitLage({ ...ANKER, heute: tag(40), aboAktiv: true }),
-      probezeitLage({ setupCompletedAt: null, registriertAm: null, heute }),
-    ];
-    assert.deepEqual(zaehleProbezeit(lagen), { laeuft: 3, endetBald: 2, abgelaufen: 1 });
-    // Und das Werkzeug selbst laeuft gegen die Datenbank durch (Join auf users).
-    const w = werkzeugeFuer("lebenszyklus", 0, "takt").find((x) => x.definition.name === "trichter_lesen");
-    const text = await w.ausfuehren({}, { jetzt: new Date() });
-    assert.match(text, /- in der Probezeit \(kein Abo, keine Freischaltung\): \d+, davon endet sie in den nächsten 7 Tagen bei \d+/);
-    assert.doesNotMatch(text, /letzten 30 Tagen/);
-  });
-
   await t.test("die Mail-Kandidaten tragen die Registrierung mit", async () => {
     const { leseProbezeitKandidaten } = await import("../lib/repo.ts");
     const k = (await leseProbezeitKandidaten()).find((x) => x.userId === neuAbgelaufen);

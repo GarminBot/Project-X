@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// HTML → PNG in genau den Massen der App: hoch 1080×1350 (Instagram),
-// quadrat 1080×1080 (Meta-Anzeige). Die App nimmt nur diese Masse an.
+// HTML → PNG in genau zwei Massen: hoch 1080×1350 (Instagram), quadrat
+// 1080×1080 (Meta-Anzeige).
 //
 //   node werkzeug/render.mjs <folie.html> <hoch|quadrat> [ausgabe.png] [--beitrag=<name>] [--folie=<n>]
 //
@@ -14,8 +14,8 @@
 // unter 300 px oder mit data-kein-foto (Symbol, Logo) ist kein Foto, eine
 // App-Ansicht auch nicht.
 //
-// Danach steht hier, was du vor dem Hochladen pruefen musst — jede Zeile
-// mit WARNUNG beheben, bevor du hochlaedst:
+// Danach steht hier, was du vor dem Posten pruefen musst — jede Zeile mit
+// WARNUNG beheben:
 // - ob Schibsted Grotesk wirklich geladen ist (sonst sieht die Folie anders aus),
 // - ob etwas ueber den Rand laeuft (ausser absichtlich randlosen Bildern:
 //   .vollbild-bild oder data-randlos — Text ueber dem Rand ist nie Absicht),
@@ -31,11 +31,10 @@
 // - ob neben einer App-Ansicht „App-Ansicht aus dem Demo-Konto“ steht und
 //   ob die Wortmarke auf der Folie ist,
 // - ob Text unter 36 px steht (ausser .demo-hinweis und der Wortmarke),
-// - welcher Text im Bild steht — genau der gehoert in titel/text des
-//   Vorschlags, nur den liest Marke & Recht.
+// - welcher Text im Bild steht — zum Gegenlesen und fuer den Alternativtext.
 //
 // Playwright kommt aus SX_PLAYWRIGHT (Pfad zu einem node_modules-Ordner) oder
-// aus der globalen Installation (Setup-Skript der Umgebung: npm install -g).
+// aus der globalen Installation (npm install -g playwright).
 
 import { execSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -46,8 +45,7 @@ import { bibliotheksName, dHashe, gesperrtText, heute, keinFotoFreiText, ladeReg
 
 const MASSE = { hoch: { width: 1080, height: 1350 }, quadrat: { width: 1080, height: 1080 } };
 
-// Die Grenzen der Pruefungen — die Handbuecher (ANWEISUNG.md, rollen/designer.md)
-// nennen dieselben Zahlen.
+// Die Grenzen der Pruefungen — marketing-arbeiter/README.md nennt dieselben Zahlen.
 const GRENZEN = {
   flaeche: 0.85, // so viel der Folie deckt das groesste Bild mindestens
   massstab: 1.5, // so weit darf ein Bild hochgerechnet werden
@@ -107,7 +105,7 @@ function ladePlaywright() {
       // naechster Ort
     }
   }
-  stopp("Playwright fehlt. In der Cloud installiert es das Setup-Skript der Umgebung (setup.sh); lokal SX_PLAYWRIGHT=<pfad zu node_modules> setzen.");
+  stopp("Playwright fehlt: npm install -g playwright oder SX_PLAYWRIGHT=<pfad zu node_modules> setzen.");
 }
 
 const argumente = process.argv.slice(2);

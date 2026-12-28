@@ -179,7 +179,7 @@ export async function merkeWebsite(id: string, website: unknown): Promise<void> 
   await db.update(instagramBeitraege).set({ website: website as never }).where(eq(instagramBeitraege.id, id));
 }
 
-// ── DIE LAGE (fuer /admin/marketing/einstellungen) ──────────────────────────
+// ── DIE LAGE (fuer /admin/einstellungen) ────────────────────────────────────
 
 /** Die letzte Suche — der Takt schreibt sie (lib/instagramFreigabe.ts). */
 export const SUCHE_SETTINGS_ID = "instagram-suche";

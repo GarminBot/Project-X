@@ -237,8 +237,8 @@ export type TastenDaten =
   /** Seine Antwort auf die Rueckfrage zu einer Angabe der Morgen-Karte. */
   | { art: "morgenAntwort"; datum: string; feld: MorgenKartenSchluessel; wert: number }
   | { art: "pdf"; datei: PdfArt; start: string }
-  /** Freigabe eines Vorschlags der Marketing-Zentrale — nur fuer Admins (marketingKnopf in lib/marketing/telegramBotAblauf.ts prueft, fuer beide Bots). */
-  | { art: "marketing"; entscheid: "ja" | "nein"; aktionId: string }
+  /** Alte Freigabe des Marketing-Teams (bis 28.12.2026) — bewirkt nichts mehr, beide Bots sagen das (ALTE_FREIGABE in lib/marketing/telegramBotAblauf.ts). */
+  | { art: "marketing" }
   /** Freigabe einer Bewertung fuer die Website — nur fuer Admins (entscheideBewertung in lib/bewertungFreigabe.ts, beide Bots). */
   | { art: "bewertung"; entscheid: "ja" | "nein"; bewertungId: string }
   /** Ein Instagram-Beitrag fuer die Website — nur fuer Admins (entscheideInstagram in lib/instagramFreigabe.ts, beide Bots). */
@@ -261,8 +261,7 @@ export function leseTastenDaten(daten: string | undefined): TastenDaten | null {
   if (nochmal) return { art: "morgenAntwort", datum: nochmal[1], feld: MORGEN_KARTE[Number(nochmal[2])].schluessel, wert: Number(nochmal[3]) };
   const pdf = /^pdf:([a-z]{1,20}):(\d{4}-\d{2}-\d{2})$/.exec(daten);
   if (pdf && istPdfArt(pdf[1]) && istIsoTag(pdf[2])) return { art: "pdf", datei: pdf[1], start: pdf[2] };
-  const mk = /^mk:([jn]):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(daten);
-  if (mk) return { art: "marketing", entscheid: mk[1] === "j" ? "ja" : "nein", aktionId: mk[2] };
+  if (/^mk:[jn]:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(daten)) return { art: "marketing" };
   const bf = /^bf:([jn]):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(daten);
   if (bf) return { art: "bewertung", entscheid: bf[1] === "j" ? "ja" : "nein", bewertungId: bf[2] };
   const ig = /^ig:([jnw]):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(daten);

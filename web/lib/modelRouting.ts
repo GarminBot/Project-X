@@ -24,7 +24,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { COACH_MAX_TOKENS } from "./coach";
 import type { BudgetLage } from "./budget";
-import { anbieterVon, brauchtReasoning, kontextVollFuer, modellErlaubt, modellLabel, openrouterAktiv, CHAT_AUSWEICH, FLASH, GLM, HAIKU, MINIMAX, MISTRAL_FLASH, PLAN_1214, PRO, SONNET } from "./llm/modelle";
+import { anbieterVon, kontextVollFuer, modellErlaubt, modellLabel, openrouterAktiv, CHAT_AUSWEICH, FLASH, GLM, HAIKU, MINIMAX, MISTRAL_FLASH, PLAN_1214, SONNET } from "./llm/modelle";
 import type { ModellWahl } from "./llm/modellWahl";
 import { STARTWERTE } from "./startwerte";
 
@@ -792,49 +792,4 @@ export function modellKurz(model: string): string {
   if (model.includes("sonnet")) return "Sonnet 5";
   if (model.includes("opus")) return "Opus";
   return model;
-}
-
-
-// ── MARKETING-ZENTRALE (AUFTRAG-MARKETING-AGENTUR.md) ───────────────────────
-//
-// Bewusst KEIN TaskTyp: die Rollen des Marketing-Teams sind keine Athleten-
-// Aufgabe, haengen an keinem /admin-Modellfeld (das ist je Athlet in Spalten
-// gespeichert) und tauchen deshalb auch nicht in ALLE_TASK_TYPEN auf. Die
-// Wahl trifft trotzdem DIESE Datei, nicht die Rolle — derselbe Grundsatz.
-//
-// VORGABE (09.10.2026): Routine auf DeepSeek V4 Flash, die „starken“ Rollen
-// (Texte nach aussen, CMO, Marke & Recht) auf DeepSeek V4 Pro — beide ueber
-// den gepruefen OpenRouter-Weg. Im Plan stand Sonnet 5; das Projekt fuehrt
-// Anthropic aber nur als bewusste Wahl (Phase-5-Guard in tests/routing),
-// deshalb ist Sonnet in /admin/marketing/einstellungen waehlbar statt
-// Vorgabe. Ohne OpenRouter faellt beides auf Anthropic zurueck, wie ueberall.
-export type MarketingRouting = {
-  model: string;
-  maxTokens: number;
-  reasoning: "low" | false;
-  thinking: Anthropic.MessageCreateParams["thinking"];
-  grund: string;
-};
-
-export function routeMarketing(art: "schnell" | "stark", wahlStark?: string | null): MarketingRouting {
-  const mitOpenRouter = openrouterAktiv();
-  let model = art === "schnell" ? (mitOpenRouter ? FLASH : HAIKU) : mitOpenRouter ? PRO : SONNET;
-  let grund = art === "schnell" ? "Marketing-Routine" : "Marketing: Texte und Strategie";
-  if (art === "stark" && wahlStark && wahlStark !== model) {
-    const erreichbar = anbieterVon(wahlStark) === "anthropic" ? Boolean(process.env.ANTHROPIC_API_KEY) : mitOpenRouter;
-    const erlaubt = modellErlaubt(wahlStark, { fremdErlaubt: true });
-    if (erlaubt.ok && erreichbar) {
-      model = wahlStark;
-      grund += " · Wahl auf /admin/marketing";
-    } else {
-      grund += ` · ${modellLabel(wahlStark)} ignoriert (${erlaubt.ok ? "nicht erreichbar" : erlaubt.grund})`;
-    }
-  }
-  return {
-    model,
-    maxTokens: art === "schnell" ? 6000 : 12_000,
-    reasoning: istFremdesModell(model) && brauchtReasoning(model) ? "low" : false,
-    thinking: { type: "disabled" },
-    grund: `${grund}: ${modellKurz(model)}`,
-  };
 }

@@ -1,6 +1,6 @@
 // Die Instagram-Beitraege auf sniixx.com: site/content/instagram.json und die
 // Bilder unter site/public/instagram/, geschrieben ueber die GitHub-Verbindung
-// der Marketing-Zentrale in EINEM Commit (lib/marketing/plattformen/github.ts
+// (/admin/einstellungen) in EINEM Commit (lib/marketing/plattformen/github.ts
 // instagramSchreiben). Die Website ist ein statischer Export — der Commit
 // baut sniixx.com neu.
 //
@@ -127,7 +127,7 @@ export async function bildFassungen(daten: Buffer): Promise<{ breite: number; ho
 
 export type Schreiber = (a: InstagramAenderung, nachricht: string) => Promise<{ commit: string }>;
 
-/** Der echte Weg: die GitHub-Verbindung der Marketing-Zentrale. Wirft NichtVerbunden, wenn sie fehlt. */
+/** Der echte Weg: die GitHub-Verbindung (/admin/einstellungen). Wirft NichtVerbunden, wenn sie fehlt. */
 async function githubSchreiber(a: InstagramAenderung, nachricht: string): Promise<{ commit: string }> {
   const { ladeEinstellungen } = await import("./marketing/einstellungen");
   const { instagramSchreiben } = await import("./marketing/plattformen/github");

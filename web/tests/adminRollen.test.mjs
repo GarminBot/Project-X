@@ -35,7 +35,6 @@ const S = await import("../db/schema.ts");
 const { asc, eq, inArray } = await import("drizzle-orm");
 const { BETREIBER_ROLLE, MITGRUENDER_ROLLE, hatAdminZugang, istBetreiber, rollenBeschriftung } = await import("../lib/rollen.ts");
 const { getBetreiberTelegramZiele, isAdmin } = await import("../lib/repo.ts");
-const { betreiberId, vergissBetreiber } = await import("../lib/marketing/betreiber.ts");
 const { istBetreiberTelegram } = await import("../lib/marketing/telegramBotAblauf.ts");
 const { istInsider } = await import("../lib/bewertung.ts");
 
@@ -112,24 +111,14 @@ test("das Menue und requireAdmin: der Mitgruender hat Zugang, ein Kunde nicht", 
   assert.equal(await isAdmin(kunde.id), false);
 });
 
-test("Betreiber fuer das Kostenkonto des Marketings: nie der Mitgruender, auch wenn er aelter ist", async () => {
-  vergissBetreiber();
-  const id = await betreiberId();
-  assert.notEqual(id, erich.id, "mit hatAdminZugang liefen die Modellkosten des Teams auf Erichs Konto");
-  if (id) {
-    const [p] = await db.select({ role: S.athleteProfiles.role }).from(S.athleteProfiles).where(eq(S.athleteProfiles.userId, id));
-    assert.equal(p.role, BETREIBER_ROLLE);
-  }
-});
-
 test("Telegram: Freigaben, Berichte und Alarme nie in den Chat des Mitgruenders", async () => {
   const ziele = await getBetreiberTelegramZiele();
   assert.ok(!ziele.some((z) => z.userId === erich.id || z.chatId === erich.chat), "der Mitgruender steht nicht unter den Empfaengern");
-  // ziele[0] bekommt die Freigaben: es ist dasselbe Konto wie betreiberId(),
-  // sofern der Betreiber Telegram verknuepft hat.
-  vergissBetreiber();
-  const bid = await betreiberId();
-  if (bid && ziele.some((z) => z.userId === bid)) assert.equal(ziele[0].userId, bid, "die Freigaben gehen an den Betreiber");
+  // ziele[0] bekommt die Freigaben — und jeder Empfaenger ist ein Betreiber.
+  for (const z of ziele) {
+    const [p] = await db.select({ role: S.athleteProfiles.role }).from(S.athleteProfiles).where(eq(S.athleteProfiles.userId, z.userId));
+    assert.equal(p?.role, BETREIBER_ROLLE, "ein Empfaenger ohne die Rolle des Betreibers");
+  }
   // Ein Knopf aus seinem Chat entscheidet nichts.
   assert.equal(await istBetreiberTelegram(erich.chat), false);
   assert.equal(await istBetreiberTelegram(kunde.chat), false);

@@ -4917,17 +4917,19 @@ export const runclubAbsagen = pgTable(
   (t) => [unique("runclub_absagen_einmal").on(t.userId, t.laufId, t.datum)],
 );
 
-// ── MARKETING-ZENTRALE (AUFTRAG-MARKETING-AGENTUR.md) ───────────────────────
+// ── MARKETING ───────────────────────────────────────────────────────────────
 //
-// Neun Tabellen fuer das Team aus KI-Rollen unter /admin/marketing. Zwei
-// Regeln tragen alles:
+// In Gebrauch: marketing_herkunft (woher ein Konto kam), marketing_zahlungen
+// (die Quelle von /admin/finanzen), marketing_kosten (Werbekosten) und
+// marketing_rueckmeldungen (Conversions an Google und Meta).
 //
-//   1. Die Zahlen rechnet der Code (lib/marketing/kennzahlen.ts), nicht das
-//      Modell. Diese Tabellen sind die Rohdaten dafuer: woher ein Konto kam,
-//      was es bezahlt hat, was die Werbung gekostet hat.
-//   2. Was ein Agent TUT, ist eine Zeile in marketing_aktionen mit einer Stufe,
-//      die der Code festlegt (lib/marketing/aktionen.ts). Ausgefuehrt wird nur,
-//      was diese Stufe erlaubt — eine Anweisung im Prompt ist keine Grenze.
+// STILLGELEGT seit dem 28.12.2026: marketing_laeufe, marketing_aktionen,
+// marketing_inhalte, marketing_wissen, marketing_nachrichten und
+// marketing_bilder gehoerten dem Team aus KI-Rollen, das seither ausserhalb
+// der App laeuft. Kein Code liest oder schreibt sie mehr. Die Definitionen
+// bleiben trotzdem stehen: ohne sie erzeugte `drizzle-kit generate` DROPs, und
+// Freigaben, Wissen und Berichte des Teams waeren weg. Loeschen nur auf
+// ausdruecklichen Auftrag des Inhabers.
 
 /**
  * Woher ein Konto kam — genau eine Zeile je Konto, geschrieben bei der
@@ -5045,7 +5047,7 @@ export const marketingLaeufe = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     rolle: text("rolle").notNull(),
-    /** takt | chat | auftrag | manuell | abo (Claude-Code-Routine, lib/marketing/arbeiter.ts) */
+    /** takt | chat | auftrag | manuell | abo (Claude-Code-Routine) */
     anlass: text("anlass").notNull(),
     /** laeuft | fertig | fehler | uebersprungen */
     status: text("status").notNull().default("laeuft"),
@@ -5060,7 +5062,7 @@ export const marketingLaeufe = pgTable(
   (t) => [
     index("marketing_laeufe_rolle").on(t.rolle, t.startAm),
     index("marketing_laeufe_start").on(t.startAm),
-    // Hoechstens ein laufender Abo-Lauf je Rolle (Migration 0113, lib/marketing/arbeiter.ts).
+    // Hoechstens ein laufender Abo-Lauf je Rolle (Migration 0113).
     uniqueIndex("marketing_laeufe_abo_einer").on(t.rolle).where(sql`${t.anlass} = 'abo' and ${t.status} = 'laeuft'`),
   ],
 );
@@ -5075,7 +5077,7 @@ export const marketingAktionen = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     rolle: text("rolle").notNull(),
     laufId: uuid("lauf_id").references(() => marketingLaeufe.id, { onDelete: "set null" }),
-    /** Ein Eintrag aus dem Katalog (lib/marketing/aktionen.ts) — sonst gibt es die Aktion nicht. */
+    /** Art der Aktion, z. B. instagram.beitrag. */
     typ: text("typ").notNull(),
     nutzlast: jsonb("nutzlast").notNull(),
     /** Eine Zeile fuer Menschen: was passiert, wenn du Ja sagst. */
@@ -5207,9 +5209,8 @@ export const marketingNachrichten = pgTable(
 );
 
 /**
- * Folien, die eine Claude-Code-Routine selbst gestaltet und hochgeladen hat
- * (lib/marketing/arbeiter.ts). Instagram und Meta holen sie ueber die
- * signierte Bild-Route ab (Vorlage "eigen").
+ * Stillgelegt (siehe oben): Folien, die eine Claude-Code-Routine selbst
+ * gestaltet und hochgeladen hat.
  *
  * In der Datenbank statt in einem Bucket — dieselbe Begruendung wie bei
  * runclub_bilder oben: kein zweiter Speicher, die Sicherung nimmt sie mit.
@@ -5331,7 +5332,7 @@ export const instagramBeitraege = pgTable(
 );
 
 /**
- * Eigene Buchungen fuer /admin/marketing/finanzen — was keine Schnittstelle
+ * Eigene Buchungen fuer /admin/finanzen — was keine Schnittstelle
  * kennt: Fixkosten (Vercel, Supabase, Domain, Apple, Claude-Abo …) und
  * einmalige Kosten oder Einnahmen ausserhalb von Stripe.
  *
@@ -5356,7 +5357,7 @@ export const finanzBuchungen = pgTable(
     kategorie: text("kategorie").notNull(),
     /** In der kleinsten Einheit der Waehrung (Rappen bzw. Cent), immer > 0 — die Richtung sagt das Vorzeichen. */
     betragRappen: integer("betrag_rappen").notNull(),
-    /** chf | usd | eur — umgerechnet mit dem Kurs aus den Marketing-Einstellungen. */
+    /** chf | usd | eur — umgerechnet mit dem Kurs aus /admin/einstellungen. */
     waehrung: text("waehrung").notNull().default("chf"),
     /** einmalig | monatlich | jaehrlich */
     rhythmus: text("rhythmus").notNull().default("einmalig"),

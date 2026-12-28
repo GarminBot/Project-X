@@ -32,7 +32,7 @@
       "schedule": "30 4 * * *"
     },
     {
-      "path": "/api/cron/marketing",
+      "path": "/api/cron/stimmen",
       "schedule": "5 * * * *"
     }
   ]

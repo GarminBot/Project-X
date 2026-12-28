@@ -1,13 +1,13 @@
-// Der Abgleich im Takt — ohne Modell: Werbekosten holen, Rueckmeldungen an
-// die Plattformen senden, die Leistung veroeffentlichter Beitraege nachtragen.
+// Der stuendliche Abgleich (app/api/cron/stimmen) — ohne Modell: Werbekosten
+// fuer /admin/finanzen holen, Rueckmeldungen an die Plattformen senden.
 //
 // Jeder Schritt laeuft nur, wenn seine Verbindung steht, und faengt seine
 // Fehler selbst: ein ausgefallenes Meta darf den Google-Abgleich nicht
-// mitreissen. Was schiefging, steht im Ergebnis (und damit auf der Seite).
+// mitreissen. Was schiefging, steht im Ergebnis (und damit im Protokoll).
 
-import { and, eq, gte, inArray, isNotNull, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { marketingHerkunft, marketingInhalte, marketingKosten, marketingRueckmeldungen } from "@/db/schema";
+import { marketingHerkunft, marketingKosten, marketingRueckmeldungen } from "@/db/schema";
 import { fbcAus, type Kontakt } from "./herkunft";
 import type { MarketingEinstellungen } from "./einstellungen";
 import { verbindungen } from "./zugaenge";
@@ -168,35 +168,4 @@ export async function rueckmeldungenSenden(e: MarketingEinstellungen, jetzt = ne
     }
   }
   return raus;
-}
-
-/** Reichweite & Co. der Instagram-Beitraege der letzten 30 Tage nachtragen (einmal am Tag reicht). */
-export async function leistungAbgleich(jetzt = new Date()): Promise<Abgleich[]> {
-  const v = await verbindungen();
-  if (!v.meta.verbunden) return [];
-  const beitraege = await db
-    .select({ id: marketingInhalte.id, externeId: marketingInhalte.externeId })
-    .from(marketingInhalte)
-    .where(
-      and(
-        inArray(marketingInhalte.art, ["instagram-beitrag", "instagram-karussell"]),
-        isNotNull(marketingInhalte.externeId),
-        gte(marketingInhalte.veroeffentlichtAm, new Date(jetzt.getTime() - 30 * TAG_MS)),
-      ),
-    )
-    .limit(40);
-  if (!beitraege.length) return [];
-  const { instagramEinsichten } = await import("./plattformen/meta");
-  let ok = 0;
-  let fehler = "";
-  for (const b of beitraege) {
-    try {
-      const werte = await instagramEinsichten(b.externeId as string);
-      await db.update(marketingInhalte).set({ leistung: { ...werte, am: jetzt.toISOString() }, updatedAt: jetzt }).where(eq(marketingInhalte.id, b.id));
-      ok++;
-    } catch (err) {
-      fehler = err instanceof Error ? err.message : String(err);
-    }
-  }
-  return [{ schritt: "Leistung Instagram", ok: !fehler, text: `${ok} von ${beitraege.length} Beiträgen nachgetragen${fehler ? ` — ${fehler}` : ""}` }];
 }

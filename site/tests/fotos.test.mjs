@@ -94,7 +94,7 @@ test("jede Datei unter public/fotos steht im Manifest — nichts auf Vorrat", ()
 
 test("jedes Manifest-Foto wird auf einer Seite gebraucht", () => {
   // Gebraucht heisst: eine Seite zeigt es, oder ein Wissensartikel kann es
-  // waehlen (ARTIKEL_FOTOS, dieselbe Liste wie die der Marketing-Zentrale).
+  // waehlen (ARTIKEL_FOTOS).
   // So bleibt „ueber“ (Huegel bei Hirzel) im Manifest, seit /ueber am
   // 18.10.2026 die Menschen statt eines Stockfotos zeigt.
   const artikel = new Set(ARTIKEL_FOTOS);
@@ -169,8 +169,8 @@ test("die Fotos der Startseite bleiben unter dem Budget — gemessen am Export, 
   // Zwei Teile, bewusst so entschieden:
   // - Die Erzaehlung (alles ausser „Aus dem Wissen“) bleibt unter 1.4 MB, wie
   //   seit dem 21.09.
-  // - Die Karten wechseln mit jedem Artikel, den die Marketing-Zentrale
-  //   veroeffentlicht. Ein gemeinsames Budget koennte der naechste Artikel
+  // - Die Karten wechseln mit jedem neuen Artikel.
+  //   Ein gemeinsames Budget koennte der naechste Artikel
   //   sprengen, ohne dass am Code etwas falsch ist. Dort gilt deshalb eine
   //   Regel je Karte, die fuer JEDES waehlbare Artikelfoto gilt: hoechstens
   //   die 1400er-Fassung, und ein Foto, das sonst nicht auf der Startseite

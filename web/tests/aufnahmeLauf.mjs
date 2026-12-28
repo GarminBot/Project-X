@@ -105,5 +105,6 @@ out.danach = { beschwerden: danach.aufnahme.beschwerden, fehlt: stand(danach).fe
 await executeSettingsTool(userId, { secondarySports: ["radsport", "Rudern"] });
 out.frei = [await E.speichereAufnahme({ rollen: { Rudern: "ausgleich" } }), (await getAthleteProfile(userId)).aufnahme.rollen];
 
-process.stdout.write(`\n@@${JSON.stringify(out)}`);
-process.exit(0);
+// Erst beenden, wenn alles draussen ist: ueber 64 KB in eine Pipe schreibt Node nicht in einem Zug, und
+// process.exit() schnitt den Rest ab (28.12.2026, volle Suite: "Unterminated string in JSON").
+process.stdout.write(`\n@@${JSON.stringify(out)}`, () => process.exit(0));
