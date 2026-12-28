@@ -17,6 +17,8 @@ import { mehrereZustandsfragen } from "./engines/fragen";
 import { nichtNachgesehen } from "./engines/nachsehen";
 import { beantworteBewertung } from "./bewertungAntwort";
 import { beantworteFahrtagFrage } from "./fahrtagAntwort";
+import { beantworteRadFrage } from "./radAntwort";
+import { letzteRadFrage } from "./radFrage";
 import { beantworteEssplanFrage } from "./essplanFrageAntwort";
 import { BESTWERTE_TAGE, radBestwerte } from "./leistungskurve";
 import { loadAthleteState } from "./engines/state";
@@ -308,6 +310,24 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
         error: null,
       });
       return fahrtag.text;
+    }
+    // Die Antwort auf die Frage, ob wieder ein Rad da ist (lib/radAntwort.ts): «Ja, wieder da» oder «Noch nicht»,
+    // ohne Modell in die feste Regel. Ein Fehler hier verschluckt die Nachricht nie.
+    const rad = await beantworteRadFrage(userId, userText).catch((err) => {
+      console.error(`Rad-Antwort fehlgeschlagen für ${userId}:`, err);
+      return null;
+    });
+    if (rad) {
+      await recordCoachTurn(userId, {
+        at: new Date().toISOString(),
+        channel: "messenger",
+        rounds: 0,
+        tools: [`rad-frage:${rad.art}`],
+        closingUsed: false,
+        replyChars: rad.text.length,
+        error: null,
+      });
+      return rad.text;
     }
     // Die Antwort auf die Frage vor dem naechsten Essplan (lib/essplanFrageAntwort.ts):
     // «Vorkochen» oder «Jeden Tag frisch», ohne Modell in die Angaben. Alles andere geht
@@ -785,7 +805,7 @@ ${ernaehrungOut.text}</jetzt>` },
         ? null
         : await pruefeSpeicherBehauptung(
             rundenText,
-            { athletenText: userText, werkzeuge: werkzeugErgebnisse, beginn: new Date(turnLog.at) },
+            { athletenText: userText, werkzeuge: werkzeugErgebnisse, beginn: new Date(turnLog.at), radFrage: letzteRadFrage(rawHistory) },
             speicherStandFuer(userId),
           );
       // Und ein behaupteter WIEDEREINSTIEG (11.11.2026): am 10.11. begruendete der Coach

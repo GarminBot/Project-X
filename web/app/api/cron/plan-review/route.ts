@@ -53,6 +53,7 @@ import { pflegeQualitaetsWaechter } from "@/lib/qualitaetsWaechterPflege";
 import { pflegeLevelFrage } from "@/lib/levelRueckfragePflege";
 import { pflegeFahrtagFrage } from "@/lib/fahrtagFragePflege";
 import { gingHinaus } from "@/lib/gingHinaus";
+import { pflegeRadFrage } from "@/lib/radFragePflege";
 import { pflegeStartzeitFrage } from "@/lib/startzeitFragePflege";
 import { pflegeAufnahme } from "@/lib/aufnahmePflege";
 import { pflegeKalibrierEnde, setzeKalibrierTests } from "@/lib/kalibrierungPflege";
@@ -252,6 +253,11 @@ async function lauf() {
       // Text, ohne Modell, einmal je Block von Fahrtagen, wirft nie.
       const fahrtagFrage = await pflegeFahrtagFrage(userId, planProfil);
       if (fahrtagFrage) console.log(`[plan-review] ${userId}: ${fahrtagFrage}`);
+      // ── AM LETZTEN TAG OHNE RAD: IST WIEDER EINES DA? (lib/radFrage.ts) ──
+      // Sonst endet die Sperre, und ab morgen steht wieder Rad im Plan, ob eines da ist oder nicht. Einmal je
+      // Sperre, fester Text, ohne Modell, wirft nie. Warten kann sie nicht, darum steht sie vor denen, die warten.
+      const radFrage = await pflegeRadFrage(userId, { profil: planProfil, heute, krankheit });
+      if (radFrage) console.log(`[plan-review] ${userId}: ${radFrage}`);
       // ── VOR EINEM RENNEN: UM WIE VIEL UHR STARTEST DU? (lib/startzeitFrage.ts, R-155) ──
       // Einmal je Rennen, in den letzten vier Tagen davor: ohne die Startzeit weiss niemand, wann das
       // Einlaufen beginnt. Fester Text, ohne Modell, wirft nie.
@@ -260,7 +266,7 @@ async function lauf() {
         heute,
         races,
         krankheit,
-        andereMeldung: gingHinaus(qualitaet, levelFrage, fahrtagFrage),
+        andereMeldung: gingHinaus(qualitaet, levelFrage, fahrtagFrage, radFrage),
       });
       if (startzeitFrage) console.log(`[plan-review] ${userId}: ${startzeitFrage}`);
       // ── DIE GELERNTE ERHOLUNGSFAEHIGKEIT (lib/erholungsfaehigkeit.ts) ──
@@ -281,7 +287,7 @@ async function lauf() {
         profil: planProfil,
         heute,
         krankheit,
-        andereMeldung: gingHinaus(qualitaet, levelFrage, fahrtagFrage, startzeitFrage),
+        andereMeldung: gingHinaus(qualitaet, levelFrage, fahrtagFrage, radFrage, startzeitFrage),
       });
       if (langzeit) console.log(`[plan-review] ${userId}: ${langzeit}`);
       // ── NEUE KONTEN: DIE ZUSAMMENFASSUNG UND DIE NACHFRAGEN (lib/kalibrierung.ts, lib/aufnahme.ts) ──
@@ -293,7 +299,7 @@ async function lauf() {
         heute,
         einheiten: einheitenEinmal,
         ausblick: sicht.macroOutlook,
-        andereMeldung: gingHinaus(qualitaet, levelFrage, fahrtagFrage, startzeitFrage, langzeit),
+        andereMeldung: gingHinaus(qualitaet, levelFrage, fahrtagFrage, radFrage, startzeitFrage, langzeit),
       });
       if (kalibrierEnde) console.log(`[plan-review] ${userId}: ${kalibrierEnde}`);
       const nachfrage = await pflegeAufnahme(userId, {
@@ -301,7 +307,7 @@ async function lauf() {
         heute,
         einheiten: einheitenEinmal,
         races,
-        andereMeldung: gingHinaus(qualitaet, levelFrage, fahrtagFrage, startzeitFrage, langzeit, kalibrierEnde),
+        andereMeldung: gingHinaus(qualitaet, levelFrage, fahrtagFrage, radFrage, startzeitFrage, langzeit, kalibrierEnde),
       });
       if (nachfrage) console.log(`[plan-review] ${userId}: ${nachfrage}`);
       // ── DER MERK-LAUF (lib/merkLauf.ts) ──

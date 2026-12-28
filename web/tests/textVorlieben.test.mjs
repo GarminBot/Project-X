@@ -627,7 +627,7 @@ test("jede Meldung (Plan, Essplan, Alarm): Telegram und Verlauf sagen dasselbe, 
 test("kein Schreiber vergisst das Tor: wer als Coach in den Verlauf schreibt, geht hindurch oder steht hier mit Grund", () => {
   // Reine Saetze aus dem Code. Unten geprueft: in keiner dieser Dateien steht ein Emoji oder eine Trinkmenge.
   const NUR_CODE = new Set([
-    "lib/aboPauseErinnerung.ts", "lib/bewertungAntwort.ts", "lib/bewertungFrage.ts", "lib/essplanFrageAntwort.ts", "lib/fahrtagAntwort.ts", "lib/fundamentPflege.ts", "lib/partner.ts", "lib/syncAnstossLauf.ts",
+    "lib/aboPauseErinnerung.ts", "lib/bewertungAntwort.ts", "lib/bewertungFrage.ts", "lib/essplanFrageAntwort.ts", "lib/fahrtagAntwort.ts", "lib/fundamentPflege.ts", "lib/partner.ts", "lib/radAntwort.ts", "lib/syncAnstossLauf.ts",
     // Ihr Text kommt aus proaktiveWerkzeugRunde (lib/proaktivRunde.ts), die hindurchgeht.
     "lib/briefing.ts", "lib/healthAlert.ts", "lib/sync.ts",
   ]);

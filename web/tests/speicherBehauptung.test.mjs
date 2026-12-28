@@ -700,7 +700,7 @@ test("die Note kann auch nur in der Nachricht des Athleten stehen — log_traini
 test("beide Chat-Wege pruefen die Speicher-Behauptung (der Web-Chat hat keinen eigenen Durchlauf-Test)", () => {
   for (const datei of ["../lib/chatbot.ts", "../app/api/coach/route.ts"]) {
     const quelle = readFileSync(new URL(datei, import.meta.url), "utf8");
-    assert.match(quelle, /await pruefeSpeicherBehauptung\(\s*rundenText,\s*\{ athletenText: [^,]+, werkzeuge: werkzeugErgebnisse, beginn: new Date\(turnLog\.at\) \},\s*speicherStandFuer\(/, datei);
+    assert.match(quelle, /await pruefeSpeicherBehauptung\(\s*rundenText,\s*\{ athletenText: [^,]+, werkzeuge: werkzeugErgebnisse, beginn: new Date\(turnLog\.at\), radFrage: letzteRadFrage\(rawHistory\) \},\s*speicherStandFuer\(/, datei);
     assert.match(quelle, /werkzeugErgebnisse\.push\(\.\.\.toolResults\.map\(\(r, k\) => \(\{ name: toolUses\[k\]\.name, text: r\.content \}\)\)\)/, datei);
     // Der Anlass oeffnet die Runde und geht in Grund und Notiz mit. Die anderen Anlaesse prueft ihr eigener Test.
     assert.match(quelle, /if \(!nachgefasst && \([^)]*\bspeicher\b[^)]*\)\)/, datei);

@@ -98,6 +98,8 @@ import { beantworteBewertung } from "@/lib/bewertungAntwort";
 import { merkeLaengenWunsch, merkeTextVorliebe } from "@/lib/laengenWunsch";
 import { merkeNachtMeldung } from "@/lib/nachtMeldung";
 import { beantworteFahrtagFrage } from "@/lib/fahrtagAntwort";
+import { beantworteRadFrage } from "@/lib/radAntwort";
+import { letzteRadFrage } from "@/lib/radFrage";
 import { beantworteEssplanFrage } from "@/lib/essplanFrageAntwort";
 import { BESTWERTE_TAGE, radBestwerte } from "@/lib/leistungskurve";
 
@@ -221,6 +223,14 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
     });
     if (fahrtag) {
       return new Response(fahrtag.text, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    }
+    // Die Antwort auf die Frage, ob wieder ein Rad da ist (lib/radAntwort.ts), derselbe Weg wie im Messenger.
+    const rad = await beantworteRadFrage(user.sub, lastUserMessage.content).catch((err) => {
+      console.error(`Rad-Antwort fehlgeschlagen für ${user.sub}:`, err);
+      return null;
+    });
+    if (rad) {
+      return new Response(rad.text, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     }
     // Die Antwort auf die Frage vor dem naechsten Essplan (lib/essplanFrageAntwort.ts), derselbe Weg wie im Messenger.
     const kochweise = await beantworteEssplanFrage(user.sub, lastUserMessage.content).catch((err) => {
@@ -836,7 +846,7 @@ ${ernaehrungOut.text}</jetzt>` },
               ? null
               : await pruefeSpeicherBehauptung(
                   rundenText,
-                  { athletenText: lastUserMessage?.content ?? "", werkzeuge: werkzeugErgebnisse, beginn: new Date(turnLog.at) },
+                  { athletenText: lastUserMessage?.content ?? "", werkzeuge: werkzeugErgebnisse, beginn: new Date(turnLog.at), radFrage: letzteRadFrage(rawHistory) },
                   speicherStandFuer(user.sub),
                 );
             // Und ein behaupteter WIEDEREINSTIEG (11.11.2026): am 10.11. begruendete der Coach

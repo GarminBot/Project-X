@@ -286,7 +286,7 @@ test("Eine Frage wartet nur, wenn vorher wirklich etwas hinausging: es zaehlt de
 
   // Jeder Schritt, der etwas sendet, schliesst seine Zeile mit dem Status, und der Planlauf fragt nur danach.
   const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
-  for (const datei of ["qualitaetsWaechterPflege", "levelRueckfragePflege", "fahrtagFragePflege", "startzeitFragePflege", "langzeitPflege", "kalibrierungPflege", "aufnahmePflege"])
+  for (const datei of ["qualitaetsWaechterPflege", "levelRueckfragePflege", "fahrtagFragePflege", "radFragePflege", "startzeitFragePflege", "langzeitPflege", "kalibrierungPflege", "aufnahmePflege"])
     assert.match(lies(`../lib/${datei}.ts`), /\(\$\{(?:r\.)?status\}\)`/, datei);
   const route = lies("../app/api/cron/plan-review/route.ts");
   const stellen = [...route.matchAll(/andereMeldung: ([^\n]+),\n/g)].map((m) => m[1]);
@@ -299,7 +299,7 @@ test("verdrahtet: im Planlauf vor der Planung, auf der Analyse-Seite nur mit Sic
   const route = lies("../app/api/cron/plan-review/route.ts");
   const pos = route.indexOf("await pflegeLangzeit(");
   assert.ok(pos > route.indexOf("await pflegeFahrtagFrage(") && pos < route.indexOf("const need = planRefreshNeed("));
-  assert.match(route.slice(pos, pos + 300), /andereMeldung: gingHinaus\(qualitaet, levelFrage, fahrtagFrage, startzeitFrage\)/);
+  assert.match(route.slice(pos, pos + 300), /andereMeldung: gingHinaus\(qualitaet, levelFrage, fahrtagFrage, radFrage, startzeitFrage\)/);
   const seite = lies("../app/analytics/page.tsx");
   assert.match(seite, /sicht\.bis == null && profile\.langzeitBasis && profile\.langzeitBasis\.am >= shiftIsoDate\(todayIso, -7\)/);
   assert.match(seite, /langzeitSatz\(langzeit\?\.hrv, "ms"\)/);

@@ -21,8 +21,8 @@ export function flach(s: string): string {
 }
 
 export type GeraetFehlt = {
-  /** fehlt: er sagt, es ist nicht da. unterwegs: er ist weg, vom Geraet sagt er nichts. */
-  art: "fehlt" | "unterwegs";
+  /** fehlt: er sagt, es ist nicht da. unterwegs: er ist weg, vom Geraet sagt er nichts. frage: er verneint die Frage am letzten Tag einer Sperre (lib/radFrage.ts). */
+  art: "fehlt" | "unterwegs" | "frage";
   /** Wofuer es gebraucht wird. «Bike» ist bei den einen das Velo, bei den anderen das Motorrad. */
   einheiten: RegelEinheit[];
   /** Nur Einheiten, die dieses Geraet nennen («Laufband»). */
@@ -33,7 +33,7 @@ export type GeraetFehlt = {
   kurz: boolean;
 };
 
-const RAD = "(?:renn|fahr|gravel)?(?:rad|raeder|velos?)|rennvelos?|mountainbikes?|gravelbikes?|mtb|rolle|rollentrainer|smart ?trainer|heimtrainer|hometrainer|ergometer|peloton|spinning-?(?:rad|bike)";
+export const RAD = "(?:renn|fahr|gravel)?(?:rad|raeder|velos?)|rennvelos?|mountainbikes?|gravelbikes?|mtb|rolle|rollentrainer|smart ?trainer|heimtrainer|hometrainer|ergometer|peloton|spinning-?(?:rad|bike)";
 const GERAETE: { wort: string; einheiten: RegelEinheit[]; mit?: string }[] = [
   { wort: RAD, einheiten: ["rad"] },
   { wort: "bikes?", einheiten: ["rad", "mx"] },
@@ -109,7 +109,7 @@ export function geraetFehlt(text: string): GeraetFehlt | null {
 /** Was der Code dazu weiss: sein Tag, seine festen Regeln und der Plan, NACH den Werkzeugen dieses Zuges. */
 export type GeraetStand = { heute: string; regeln: readonly SkelettRegel[]; plan: readonly (RegelZeile & { detail?: string | null })[] };
 /** `einheit`: worauf die Regel zielt. «Bike» ist das, was im Plan steht. */
-export type GeraetLuecke = GeraetFehlt & { einheit: RegelEinheit; heute: string; tage: string[]; mehr: number };
+export type GeraetLuecke = Omit<GeraetFehlt, "mit"> & { mit?: string | readonly string[]; einheit: RegelEinheit; heute: string; tage: string[]; mehr: number };
 
 /** Steht schon als feste Regel da, dass diese Einheit eine Zeit lang gar nicht geht? */
 function sperreSteht(g: GeraetFehlt, regeln: readonly SkelettRegel[], heute: string, ende: string): boolean {
@@ -153,8 +153,17 @@ export function sperrHinweis(r: Extract<SkelettRegel, { art: "fenster" }>, woche
 /** Der Nachsatz fuer die Nachfass-Runde (lib/engines/nachfassen.ts haengt an, was gilt, wenn nichts zu tun ist). */
 export function geraetNachfassHinweis(l: GeraetLuecke): string {
   const liste = `${l.tage.join(", ")}${l.mehr > 0 ? ` und ${l.mehr} weitere` : ""}`;
+  const mit = [l.mit ?? []].flat();
   const regel = (bis: string) =>
-    `update_athlete_settings mit festeRegeln [{art:'fenster', einheit:'${l.einheit}', wann:[], ${l.mit ? `mit:['${l.mit}'], ` : ""}ab:'${l.heute}', bis:'${bis}', wortlaut:'<seine Worte>'}]`;
+    `update_athlete_settings mit festeRegeln [{art:'fenster', einheit:'${l.einheit}', wann:[], ${mit.length > 0 ? `mit:['${mit.join("', '")}'], ` : ""}ab:'${l.heute}', bis:'${bis}', wortlaut:'<seine Worte>'}]`;
+  if (l.art === "frage") {
+    const was = mit.join(" und ") || "Rad";
+    return (
+      `[System] Du hast gefragt, ob es ab morgen mit ${was} wieder geht. Seine Antwort («${kurzZitat(l.satz)}») klingt nach «noch nicht», und ab morgen haelt keine feste Regel es mehr auf. ` +
+      `Setz jetzt ${regel(shiftIsoDate(l.heute, STARTWERTE.geraet.verlaengerungTage))}. bis ist der letzte Tag ohne ${was}; sagt er, ab wann es wieder geht, ist es der Tag davor. Nennt er keinen Tag, gilt das Datum hier, und du fragst ihn in derselben Antwort danach. ` +
+      "Geht es doch schon wieder oder meint er etwas anderes, stimmt die Antwort so."
+    );
+  }
   if (l.art === "unterwegs") {
     return (
       `[System] Er ist unterwegs («${kurzZitat(l.satz)}»), und im Plan stehen Einheiten auf dem Rad: ${liste}. Ob er dort eines hat, hat er in dieser Nachricht nicht gesagt. ` +

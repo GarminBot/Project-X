@@ -88,8 +88,12 @@ export const STARTWERTE = {
   /**
    * Ihm fehlt ein Geraet, oder er ist unterwegs (lib/engines/geraetFehlt.ts). So weit voraus wird
    * der Plan danach abgesucht, und so lange gilt die Sperre, wenn er kein Ende nennt.
+   *
+   * Am letzten Tag einer Sperre fuers Rad fragt der Coach, ob wieder eines da ist (lib/radFrage.ts): nur nach einer, die
+   * so viele Tage galt, denn «am Wochenende kein Rad» endet von selbst richtig. «Noch nicht» verlaengert um
+   * `verlaengerungTage`, und so viele Tage nach dem Ende gehoert die Antwort noch zur Frage.
    */
-  geraet: { blickTage: 14, fehltTage: 14, reiseTage: 7 },
+  geraet: { blickTage: 14, fehltTage: 14, reiseTage: 7, frageAbTagen: 5, verlaengerungTage: 7, antwortTage: 2 },
   /** Aerobe Drift innerhalb einer Einheit (lib/execution.ts): nur aus langen lockeren Einheiten. */
   drift: {
     /** Kuerzer gibt es keine Aussage: auf 30 bis 60 Minuten misst die Zahl das Einlaufen, nicht die Ausdauer. */

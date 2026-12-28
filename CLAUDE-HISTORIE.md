@@ -6125,5 +6125,17 @@ Fynn fragte, warum eine Person im Ausland weiter Intervalle auf dem Peloton beka
 - **Eingetragen** auf Fynns Ja um 15:51, als feste Regel bis zum 3. Januar.
 - **Alle Konten auf dieselbe Lücke geprüft,** nur gelesen: 752 Nachrichten aus 28 Tagen, fünf Treffer. Drei sind erledigt oder ohne Folge, einer ist die Person selbst. Bei einem Trainingslager weiss niemand, ob dort ein Rad steht.
 - **Die Planmeldung nennt jetzt die Regel** (`grundMitRegel`, lib/planAusloeser.ts): Am Morgen las die erste Person ohne Rad als Grund «etwa Ziel, Wochenstunden oder Trainingsphase». Der Satz mit der Regel steht nur da, wenn sie seit der letzten Planung dazukam und der alte Plan gegen sie verstösst. Sonst war es etwas anderes, zum Beispiel der Beginn einer Fundamentphase.
+- **Ergebnis:** Der Planlauf um 18:01 baute den Plan ohne Rad, die Meldung um 18:04 nannte die Regel als Grund. Vier Minuten später schrieb die Person, dass dort Indoor-Bikes stehen. Der Coach hob die Regel auf, rechnete den Umfang nach und fragte, ob die Intervalle an die Stelle der leichten Kraft sollen. Die Nachfrage vom 27.12. blieb ohne Antwort, die Meldung mit dem Grund bekam sofort eine.
 
 **Lehre:** Eine Erkennung, die nur neue Nachrichten liest, braucht beim Livegang einen Durchgang über die alten aller Konten.
+
+**Am letzten Tag ohne Rad fragt der Coach von sich aus**
+
+Das Ende einer Sperre ist oft geschätzt. Danach stand wieder Rad im Plan, ob eines da war oder nicht, und gefragt hatte niemand.
+
+- **Gebaut** auf Fynns Ja vom 28.12.: Frage und beide Knöpfe ohne Modell (`lib/radFrage.ts`, `radFragePflege.ts`, `radAntwort.ts`). Die Regeln stehen in REGELN.md bei R-159. Eine Antwort in eigenen Worten liest der Coach, und vergisst er dabei die Regel, fasst der Code nach.
+- **Trockenlauf** mit der Uhr auf den letzten Tagen der beiden Sperren, die am Nachmittag eingetragen waren, nur gelesen: Je genau eine Person bekommt die Frage.
+- **Gesprächsprobe** mit dem heutigen Chat-Modell und sieben erfundenen Antworten: alle richtig, von «erst am 7. wieder» (gesperrt bis am 6.) bis zum gemieteten Rad. Bei «weiss noch nicht, wann ich heimkomme» kam die Verlängerung erst durch das Nachfassen.
+- **Beim Durchlesen gefunden, vor dem Livegang korrigiert:** Fehlte nur die Rolle, hätte das Nachfassen das ganze Rad gesperrt. Schrieb der Coach zwischen Frage und Antwort etwas anderes, zählte «hab noch kein Velo» nicht mehr als Antwort. Und die Frage merkt sich jetzt die Sperre selbst, nicht nur ihr Ende, denn am selben Tag können zwei enden.
+- **Geprüft:** volle Suite mit 10'012 Tests. Drei waren zuerst rot: Zwei Listen kannten die neue Datei nicht, und unter `lib/` stand eine Regelnummer, die das Register nicht führt. Korrigiert, alle grün. `tsc` und eslint ohne Fehler, 58 Gegenproben. Vier davon blieben zuerst grün und bekamen einen schärferen Testfall oder einfacheren Code.
+- **Bekannte Grenze:** Beim Vorschlag um 18:08 nannte das Modell 178 Minuten für die Woche, richtig wären 196. Es zog die leichte Krafteinheit zweimal ab. Die Summe nach einer Änderung prüft der Code, die im Vorschlag nicht.

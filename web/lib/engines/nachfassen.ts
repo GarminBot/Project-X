@@ -54,6 +54,7 @@ import { neuErzeugenHinweis, type NeuBefund } from "../ausgabeFilter";
 import { aussagenHinweis, type Falschaussage } from "./aussagen";
 import { ESS_BEHAUPTUNG_NACHFASSEN, ESS_NACHFASSEN, type EssNachfassGrund } from "./essAbsicht";
 import { mehrereZustandsfragenHinweis } from "./fragen";
+import { frageLuecke, type RadFrage } from "../radFrage";
 import { geraetFehlt, geraetLuecke, type GeraetStand } from "./geraetFehlt";
 import { angebotNachfassHinweis, type Angebot } from "./gespraechsFaden";
 import { nachsehenHinweis, type NichtNachgesehen } from "./nachsehen";
@@ -261,6 +262,8 @@ export type SpeicherZug = {
   /** Wann der Zug begann (turnLog.at). */
   beginn: Date;
   jetzt?: Date;
+  /** Der Coach hat gefragt, ob wieder ein Rad da ist (lib/radFrage.ts letzteRadFrage). */
+  radFrage?: RadFrage | null;
 };
 
 /**
@@ -337,6 +340,15 @@ export async function pruefeSpeicherBehauptung(
     const luecke = await stand
       .planUndRegeln()
       .then((s) => geraetLuecke(fehlt, s))
+      .catch(() => null);
+    if (luecke) w.geraet = luecke;
+  }
+  // Auf die Frage am letzten Tag einer Sperre sagt er in eigenen Worten «noch nicht», und verlaengert hat sie niemand.
+  const { radFrage } = zug;
+  if (radFrage && !w.geraet) {
+    const luecke = await stand
+      .planUndRegeln()
+      .then((s) => frageLuecke(zug.athletenText, radFrage, s))
       .catch(() => null);
     if (luecke) w.geraet = luecke;
   }

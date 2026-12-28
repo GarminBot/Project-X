@@ -405,6 +405,7 @@ export function ohneCodeMarker(inhalt: string): string {
     .replace(RE_PDF, "")
     .replace(RE_BEWERTUNG, "")
     .replace(RE_FAHRTAG, "")
+    .replace(RE_RAD_FRAGE, "")
     .replace(RE_ESSPLAN_FRAGE, "")
     .replace(RE_ABO, "")
     .trimEnd();
@@ -414,6 +415,10 @@ export function ohneCodeMarker(inhalt: string): string {
 // (lib/fahrtagPlanB.ts). Setzt nur der Code; ahmte das Modell ihn nach, gaelte ein
 // «Klappt nicht» danach als Absage eines Tages, nach dem niemand gefragt hat.
 const RE_FAHRTAG = /\[\[\s*fahrtag-frage\s*:[^\]]{0,40}\]\]/gi;
+
+// Seit dem 28.12.2026: nach welcher Sperre «kein Rad» der Coach am letzten Tag fragt (lib/radFrage.ts). Setzt nur
+// der Code; ahmte das Modell ihn nach, verlaengerte ein «Noch nicht» danach eine Sperre, nach der niemand gefragt hat.
+const RE_RAD_FRAGE = /\[\[\s*rad-frage\s*:[^\]]{0,80}\]\]/gi;
 
 // Seit dem 09.12.2026: nach welchem Plan die Frage vor dem naechsten Essplan fragt
 // (lib/essplanFrage.ts). Setzt nur der Code; ahmte das Modell ihn nach, setzte ein

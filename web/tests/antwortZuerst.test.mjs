@@ -138,6 +138,7 @@ const AUSNAHMEN = {
   "lib/bewertungAntwort.ts": "Antwort auf seinen Tipp",
   "lib/essplanFrageAntwort.ts": "Antwort auf seinen Tipp",
   "lib/fahrtagAntwort.ts": "Antwort auf seinen Tipp",
+  "lib/radAntwort.ts": "Antwort auf seinen Tipp",
   "lib/telegram.ts": "der Kanal; die Rückfrage nach seinem Tipp auf der Skala",
   "lib/whatsapp.ts": "der Kanal; die Rückfrage nach seinem Tipp auf der Skala",
   "lib/whatsappVersand.ts": "der Kanal",
