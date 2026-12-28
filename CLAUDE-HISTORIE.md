@@ -6056,3 +6056,24 @@ Fynn: «Ich habe ja ein marketing team gebaut. Nimm das raus. Ich trenne es von 
 
 - In der Cloud-Umgebung startet `npm test` mit Node 22, das Projekt verlangt 24. Unter 22 brechen `garminFit`, `sprachAufnahme` und `streckenSuche` ab («Promise resolution is still pending»). Mit `PATH=/opt/node24/bin:$PATH` sind sie grün, die volle Suite dauert dort rund fünf Minuten.
 - `tests/aufnahmeLauf.mjs` beendete sich, bevor seine Ausgabe (über 140 KB) geschrieben war, und der Test wurde unter Last rot. Jetzt wartet er auf das Schreiben.
+## 28.12.2026 — Zwei Reels aus echten Clips
+
+Auftrag Fynn, nach den acht Antworten zur Marke: «finde deine antworten gut. schiess mal los mit einem oder zwei beiträgen/reels.» Ergebnis: zwei fertige Reels samt Titelbild, Beschriftung und Hashtags für Instagram und TikTok. **Veröffentlicht oder eingeplant ist nichts,** das braucht Fynns Ja.
+
+- **«1. Januar»** (13.4 s): Das Datum steht gross auf der Strasse. Am 1. läuft jemand mit Schwung, am 2. ist die Strasse leer, das Datum zählt bis zum 15. Dann im Wald «Fang langsamer an.» und «15. Januar». Gedacht für den 1. Januar 2027.
+- **«Laufen oder Velo?»** (9.8 s): schneller Schnitt zwischen Laufschuh und Velo, «Ja.», beide Bilder verschmelzen, «Mein Plan zählt beides.»
+
+**Entscheide**
+
+- Nur Fynns eigene Handy-Clips, kein KI-Video. In Buffer liegt der Median der bisherigen Videos bei 836 Aufrufen, der Bilder bei 107, und die besten vier Beiträge sind echte Laufvideos. KI-Aussehen hatte Fynn schon einmal abgelehnt.
+- Das Tempo der Musik ist die Schrittzahl aus dem Clip, damit Schnitt, Musik und Schritte aufeinander liegen.
+- Die Schrift liegt auf dem Asphalt statt über dem Bild, der Läufer läuft davor durch.
+- Die Bauweise liegt in `video/clips/` (Anleitung: `video/CLIPS.md`), die Musik in `video/ton/clips-*.js`. Rohclips und fertige Filme sind nicht im Git, sie sind zu gross. `video/ton/synth.js` nimmt neu `ducken`; ohne Angabe bleibt alles wie bisher.
+- Die acht Antworten (von Claude entworfen, von Fynn gutgeheissen) stehen jetzt in `marketing-wissen/5-was-heisst-das-fuer-uns.pdf`. Der Satz, die Antwort stehe in keinem Dokument, war falsch: Die Entstehung steht in `site/content/geschichte.md`.
+
+**Geprüft:** jeder Text im Bild und jede Beschriftung durch `pruefeText` (kein Befund), Lautheit −14.1 und −14.2 LUFS, beide Filme Bild für Bild auf Sprünge und Flackern gemessen und an Standbildern angesehen. Beide aus der Fassung im Repo neu gebaut und mit den gelieferten Filmen verglichen.
+
+**Nicht geprüft:** Der Ton ist nur gemessen, nicht gehört. Clips über 10 MB lassen sich aus der Cloud-Sitzung nicht aus Drive laden, gesichtet sind darum nur die kleineren (rund ein Drittel).
+
+**Offen:** Fynns Ja zum Einplanen. Am 15. Januar einen echten Folge-Clip auf derselben Strasse drehen.
+

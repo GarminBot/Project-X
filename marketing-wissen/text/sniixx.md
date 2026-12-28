@@ -39,26 +39,27 @@
 | Provozieren für Kommentare | Klare Meinung ja, aber nur, was stimmt und wir belegen können. |
 | «Aus 20'000 mache ich 22'000» | Jede Zahl muss stimmen. |
 
-# Was nur du beantworten kannst
+# Wofür wir stehen
 
-Ralston, Cochran und Dry beginnen alle bei der Frage, wofür man steht. Die Antwort steht in keinem Dokument, und erfinden werde ich sie nicht.
+Ralston, Cochran und Dry beginnen alle bei dieser Frage. Die Antworten hat Claude am 28.12.2026 aus Website, Regeln und Drehbüchern entworfen, und du hast sie gutgeheissen. Sie sind die Grundlage für jeden Beitrag.
 
-::: fragen
-1. **Warum hast du mit Sniixx angefangen?** Gab es einen Moment, in dem dich etwas gestört hat?
-2. **Was glaubst du über Training,** das die meisten falsch machen?
-3. **Der Grabstein-Test:** Ein Wort für Sniixx, und welches Gefühl dazu?
-4. **Womit wollen wir auf keinen Fall verbunden werden?**
-5. **Du oder die Marke?** Sollen die Leute Fynn folgen, der Sniixx baut, oder Sniixx selbst?
-6. **Welche Rückschläge** im Training oder beim Bauen dürfen wir erzählen?
-7. **Was schreiben dir Leute immer wieder?** Die drei häufigsten Fragen und Einwände.
-8. **Welche Gruppe zuerst?** Laufen, Hybrid oder Multisport?
+1. **Warum Sniixx?** «Mein Vater schreibt seit Jahrzehnten Trainingspläne, ich programmiere. Am Familientisch ging es immer um dieselbe Frage: Was kann KI im Training, und was die klassische Trainingslehre? Daraus ist Sniixx entstanden.»
+2. **Was machen die meisten falsch?** «Sie laufen die lockeren Einheiten zu hart und halten am Plan fest, obwohl die Woche längst anders ist. Ein Plan ist nur gut, wenn er mit deinem Leben mitgeht.»
+3. **Ein Wort, ein Gefühl:** «Vorausdenken. Das Gefühl: Ruhe, weil sich jemand kümmert.»
+4. **Womit nie verbunden?** Mit «No pain, no gain», erfundenen Erfolgen, Diagnosen und «noch ein Chatbot».
+5. **Du oder die Marke?** «Der Kanal ist Sniixx, die Gesichter sind Erich und ich.»
+6. **Rückschläge:** Erich hat nach zehn Jahren Pause wieder angefangen. Und der Coach macht Fehler: In einer Bewertung steht, dass er manchmal vergisst, was schon trainiert wurde.
+7. **Einwände:** «Meine Uhr macht mir gratis einen Plan.» Sniixx rechnet jeden Tag nach und kennt deinen Kalender. «Ist das nicht einfach ein Chatbot?» Die Regeln rechnet Code, und der Coach ändert den Plan wirklich. «Was passiert nach der Probezeit?» 14 Tage gratis, ohne Karte.
+8. **Welche Gruppe zuerst?** Laufen, danach Multisport.
+
+::: hinweis
+**Noch offen:** ein konkreter Moment, der dich gestört hat, ein eigener Rückschlag und was die Leute wirklich fragen. Antwort 5 braucht Erichs Ja. Die Einwände in Antwort 7 sind angenommen, nicht gemessen.
 :::
 
 # So könnten wir weitermachen
 
 ::: schritte
-1. **Deine acht Antworten,** am einfachsten als Sprachnachricht. Daraus entsteht eine Seite: Wofür stehen wir, was glauben wir, was beweisen wir.
+1. **Beiträge aus echten Clips:** Die ersten zwei Reels sind gebaut. Was wirkt, entscheidet über die nächsten.
 2. **Drys drei Fragen** an unsere bestehenden Zeilen stellen: Startseite, Anzeigen, die 18 Videos der ersten Runde. Schwache Zeilen in je fünf Fassungen neu schreiben.
 3. **Themenliste** nach Cochrans Muster: 30 Situationen, die jeder kennt, der trainiert. Einzigartig, genau, beobachtbar.
-4. **Erst dann** Beiträge und Anzeigen bauen.
 :::

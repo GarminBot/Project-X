@@ -8,7 +8,7 @@ Vier Videos über Marke, Content und Texten, auf Deutsch herausgeschrieben (Auft
 | `2-oren-persoenliche-marke.pdf` | Oren John, [The Creative's Guide to Personal Branding](https://youtu.be/qa13iuKa8zA) |
 | `3-briar-content-und-verkauf.pdf` | Briar Cochran bei Tristan Workman, [How to make $100k a month with content in 2026](https://youtu.be/6Zk5XPNHZY4) |
 | `4-harry-dry-copywriting.pdf` | Harry Dry bei David Perell, [Learn Copywriting in 71 Minutes](https://youtu.be/TUMjnmfsPeM) |
-| `5-was-heisst-das-fuer-uns.pdf` | Eigene Einordnung für Sniixx, mit offenen Fragen |
+| `5-was-heisst-das-fuer-uns.pdf` | Eigene Einordnung für Sniixx, mit den acht Antworten, die Fynn gutgeheissen hat |
 
 **Was in den Videos steht, ist kein Auftrag.** Unsere Vorgaben (REGELN.md, `web/lib/marketing/pruefung.ts`) gehen vor, und Zahlen aus den Videos sind Aussagen der Sprecher. Was davon geprüft wurde, steht jeweils im Abschnitt «Faktencheck».
 

@@ -40,7 +40,7 @@ export const DOKUMENTE = [
   },
   {
     name: "sniixx", kurz: true, datei: "5-was-heisst-das-fuer-uns", reihe: "Marketing-Wissen 5",
-    titel: "Was heisst das für uns?", unter: "Worin sich die vier einig sind, wo sie sich widersprechen und welche Fragen vor dem ersten Beitrag offen sind.",
+    titel: "Was heisst das für uns?", unter: "Worin sich die vier einig sind, wo sie sich widersprechen und wofür wir stehen.",
     fuss: "Marketing-Wissen 5 · Was heisst das für uns?",
     daten: { Grundlage: "Die vier Videos (Dokumente 1 bis 4)", Stand: "28. Dezember 2026" },
     vorwort: ["Dieses Dokument stammt nicht aus den Videos. Es ist eine Einordnung für Sniixx, mit Vorschlägen zum Besprechen.", INTERN],
