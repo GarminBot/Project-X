@@ -6110,3 +6110,10 @@ In derselben Minute wie die Planmeldung bekam das Motocross-Konto «Seit über z
 - Sagt jemand im Chat einen Fahrtag ab und der Coach ersetzt ihn direkt, steht die Absage nicht in `verfuegbarkeit`. Die kleine Umplanung (R-158) hat dann keinen Anlass.
 - Kommen zwei Motos im selben Abgleich, schreibt der Coach zwei Auswertungen in derselben Minute. Am 28.12. nannte eine davon 30 TSS für beide zusammen, richtig waren rund 67.
 - Auf die Frage nach den harten Einheiten der Woche zählt das Modell selbst und lag um eine daneben. Kein Werkzeug gibt ihm die Zahl.
+
+**Ernährungsplan: Texte brachen mitten im Wort ab**
+
+- **Gefunden beim Lesen der Nachrichten vom 28.12., 08:00:** Der Tagesfokus und das Vorkochen endeten in einem halben Wort. Ursache war ein Schnitt beim Zeichen (`text` in lib/essplan.ts). 27 von 69 Plänen hatten mindestens einen solchen Rest, zusammen 51 Felder, am häufigsten das Gericht und der Zeitpunkt.
+- **Korrektur:** `sauberGekuerzt` (lib/textKuerzen.ts) endet am Satz, sonst am Teilsatz, sonst am Wort. An allen echten Texten durchgerechnet, auch mit künstlich kurzen Feldern; die 51 Fälle enden alle sauber.
+- **Dabei gesehen:** Die Allergie-Prüfung las nur den gekürzten Text. Eine Zutat im weggelassenen Teil wäre unbemerkt geblieben. Jetzt liest sie den ganzen, aber nur, was auch im Plan steht (ein gestrichener Rat zum Schlaf hält keinen Plan auf).
+- **Offen:** Der Ernährungsplan kennt keine Reisen. Wer dem Coach schrieb, dass er im Ausland ist, bekam trotzdem Rezepte für die eigene Küche samt Einkaufsliste.

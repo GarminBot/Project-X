@@ -165,6 +165,18 @@ test("Poulet fuer einen Vegetarier: erster Entwurf verworfen, zweiter mit Befund
   assert.equal((await profil(id)).essplanSpur.status, "erstellt");
 });
 
+// 28.12.2026: gespeichert wird, was ins Feld passt, geprueft der ganze Text.
+test("Eine Allergie im Teil, der nicht ins Feld passt: der Entwurf geht trotzdem nicht raus", async () => {
+  const id = await konto({ ernaehrungVorlieben: { allergien: ["erdnuesse"] } });
+  anfragen = [];
+  antworten = [planJson({ abende: [`Hirsepfanne mit Lauch, ${"Fenchel, ".repeat(14)}gerösteten Erdnüssen`, ...ABENDE.slice(1)] }), planJson()];
+  const r = await erstelleEssplan(id, { start: heute, quelle: "seite" });
+  assert.ok(r.ok, r.grund);
+  assert.equal(anfragen.length, 2);
+  assert.match(text(anfragen[1]), /<nachbessern>[\s\S]*erdnuessen/i);
+  assert.equal((await plaene(id))[0].inhalt.tage[0].mahlzeiten.find((m) => m.art === "abend").gericht, "Linsencurry mit Reis");
+});
+
 test("Beide Entwuerfe mit Poulet: kein Plan, Grund in der Spur — und der Versuch zaehlt", async () => {
   const id = await konto({ ernaehrungVorlieben: { form: "vegetarisch" } });
   anfragen = [];
@@ -273,6 +285,18 @@ test("Tagesfokus und Tipps handeln vom Essen: ein Rat zum Schlaf faellt weg, ohn
   assert.equal(zeile.inhalt.tage[0].fokus, "Mittag kohlenhydratreich, nach dem Training vollständige Mahlzeit.");
   assert.equal(zeile.inhalt.tage[1].fokus, "");
   assert.deepEqual(zeile.inhalt.tipps, ["Sonntag Reis vorkochen."]);
+});
+
+test("Was im gestrichenen Rat zum Schlaf steht, haelt keinen Plan auf", async () => {
+  const id = await konto({ ernaehrungVorlieben: { allergien: ["erdnuesse"] } });
+  const entwurf = JSON.parse(planJson());
+  entwurf.tipps = ["Sonntag Reis vorkochen.", "Mit einer Handvoll Erdnüsse früh ins Bett."];
+  anfragen = [];
+  antworten = [JSON.stringify(entwurf)];
+  const r = await erstelleEssplan(id, { start: heute, quelle: "automatisch" });
+  assert.ok(r.ok, r.grund);
+  assert.equal(anfragen.length, 1);
+  assert.deepEqual((await plaene(id))[0].inhalt.tipps, ["Sonntag Reis vorkochen."]);
 });
 
 // Probe mit dem echten Modell, 24.12.2026: die Schwelle war um 17:30, und das Fruehstueck hiess «1–2 h vor
@@ -723,6 +747,7 @@ test("Werkzeug: einstellen, tauschen (mit Allergie-Pruefung) und die Einkaufslis
   assert.match(abgelehnt, /NICHT getauscht/);
   assert.match(abgelehnt, /Soja/);
 
+
   const ok = await executeEssplanTool(id, {
     action: "tauschen",
     datum: heute,
@@ -744,6 +769,17 @@ test("Werkzeug: einstellen, tauschen (mit Allergie-Pruefung) und die Einkaufslis
   const liste = await executeEssplanTool(id, { action: "einkaufsliste" });
   assert.match(liste, /Ergänzt:\n- 90 g rote Linsen/);
   assert.match(liste, /Linsen \(560 g\)/);
+
+  // 28.12.2026: geprueft wird der ganze Text, auch wenn die Zutat erst hinter dem steht, was ins Feld passt.
+  // Gespeichert wird, was passt, und das endet nicht mitten im Wort.
+  const lang = "90 g rote Linsen, ".repeat(14);
+  assert.match(await executeEssplanTool(id, { action: "tauschen", datum: heute, mahlzeit: "abend", gericht: "Linsen-Dal", portion: `${lang}200 g Tofu` }), /NICHT getauscht: «tofu»/);
+  assert.match(await executeEssplanTool(id, { action: "tauschen", datum: heute, mahlzeit: "mittag", gericht: "Linsen-Dal", portion: `${lang}200 g Reis`, einkauf: [`Linsen, ${"rote, ".repeat(14)}getrocknet`] }), /Getauscht/);
+  const kurz = (await ladeAktuellenEssplan(id, heute)).inhalt;
+  const { portion } = kurz.tage.find((t) => t.datum === heute).mahlzeiten.find((m) => m.art === "mittag");
+  assert.match(portion, /90 g rote Linsen$/);
+  assert.ok(portion.length <= 240);
+  assert.match(kurz.einkaufsliste.find((k) => k.kategorie === "Ergänzt").artikel.at(-1).name, /, rote$/);
 });
 
 // Gemeldet am 24.09.2026 mit Screenshot: "ich hab nicht ein match + ein

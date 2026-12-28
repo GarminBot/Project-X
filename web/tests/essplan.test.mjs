@@ -373,6 +373,39 @@ test("Entwurf lesen: ß wird ss, und ein Zeitpunkt, der nur die Mahlzeit wiederh
   assert.equal(sn.zeitpunkt, "vor dem Training");
 });
 
+// 28.12.2026: in 27 von 69 Plaenen endete mindestens ein Text mitten im Wort oder in einer offenen Klammer.
+test("Entwurf lesen: zu lange Texte enden sauber, und die Allergie-Pruefung liest sie ganz", () => {
+  const lang = "Hirse mit Lauch und Fenchel doppelt kochen, ".repeat(6);
+  const roh = entwurf((t) => ({
+    ...t,
+    fokus: `${lang}dann ruhen.`,
+    vorkochen: `Griessbrei für zwei Tage ansetzen (Milch, Zimt). ${lang}fertig.`,
+    // Die Erdnuss steht in jedem Feld ganz hinten, je Mahlzeit in einem anderen.
+    mahlzeiten: t.mahlzeiten.map((x) => ({
+      ...x,
+      ...(x.art === "abend" ? { gericht: `Hirsepfanne mit Lauch, ${"Fenchel, ".repeat(13)}gerösteten Erdnüssen und Kräutern`, zeitpunkt: "Abends — die Pfanne gleich doppelt kochen für morgen Mittag und Abend" } : {}),
+      ...(x.art === "mittag" ? { portion: `${lang}2 EL Erdnussmus` } : {}),
+      ...(x.art === "snack" ? { fuerAlle: `${lang}80 g Erdnüsse` } : {}),
+    })),
+  }));
+  roh.tipps = [`${lang}Erdnüsse separat aufbewahren.`];
+  roh.einkaufsliste[0].artikel[0].name = `Hirse, ${"Lauch, ".repeat(11)}Erdnüsse`;
+  const r = m.leseEntwurf(roh, zeitraum, 2);
+  assert.ok(r.ok, JSON.stringify(r.fehler));
+  const tag = r.inhalt.tage[0];
+  const [, mittag, abend, snack] = tag.mahlzeiten;
+  for (const [t, max] of [[tag.fokus, 220], [tag.vorkochen, 240], [abend.gericht, 140], [mittag.portion, 240], [snack.fuerAlle, 240], [r.inhalt.tipps[0], 240], [r.inhalt.einkaufsliste[0].artikel[0].name, 80]]) {
+    assert.ok(t.length <= max && t.length > max * 0.6, `${t.length} von ${max}: ${t}`);
+    assert.match(t, /(?:kochen|Fenchel|Lauch)\.?$/, t);
+  }
+  assert.equal(abend.zeitpunkt, null, "vom Zeitpunkt bliebe «Abends», und das sagt nichts");
+
+  const hart = (inhalt) => m.verstoesse(inhalt, { allergien: ["erdnuesse"] }).filter((x) => x.art === "hart").map((x) => x.wo);
+  assert.deepEqual(hart(r.inhalt), [], "im gekuerzten Plan steht die Erdnuss nicht mehr");
+  const ganz = hart(m.leseEntwurf(roh, zeitraum, 2, true).inhalt);
+  for (const wo of ["Mo 28.09. Abend", "Mo 28.09. Mittag", "Mo 28.09. Snack", "Einkaufsliste", "Tipps"]) assert.ok(ganz.includes(wo), `${wo} fehlt in ${ganz.join(", ")}`);
+});
+
 test("Entwurf lesen: fehlender Tag, fehlende Hauptmahlzeit, fehlende Einkaufsliste", () => {
   const ohneTag = entwurf();
   ohneTag.tage = ohneTag.tage.filter((t) => t.datum !== "2026-10-01");

@@ -214,8 +214,11 @@ export async function erstelleEssplan(
       tage: gelesen.inhalt.tage.map((t) => ({ ...t, fokus: fokusAmRichtigenTag(t.fokus, training.get(t.datum) ?? "", training.get(shiftIsoDate(t.datum, 1)) ?? "") })),
     });
 
+    // Eine Allergie im Teil, der nicht ins Feld passt, steckt trotzdem im Gericht: geprueft wird der ganze Text,
+    // aber nur, was auch im Plan steht (ein gestrichener Rat zum Schlaf haelt keinen Plan auf).
+    const ganz = leseEntwurf(roh, zeitraum, planPersonen(grundlage), true);
     const befunde = [
-      ...verstoesse(inhalt, vorlieben),
+      ...verstoesse(ganz.ok ? nurEssen(ganz.inhalt) : inhalt, vorlieben),
       ...proteinBefunde(inhalt, grundlage.proteinZielG),
       // Mit einem Wunsch ("jeden Morgen Haferflocken", "nochmal dieselben
       // Abendessen") prueft die Abwechslung nicht nach: der Prompt sagt

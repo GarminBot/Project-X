@@ -38,6 +38,7 @@
 import type { ErnaehrungVorlieben, EssplanGrundlage, EssplanInhalt, EssplanMahlzeit, EssplanSpur, EssplanTag } from "@/db/schema";
 import { pdfMarker } from "./chatMarker";
 import { PDF_ARTEN } from "./essplanDatei";
+import { sauberGekuerzt } from "./textKuerzen";
 
 // ── OPTIONEN ────────────────────────────────────────────────────────────────
 
@@ -1190,13 +1191,19 @@ export function gleicherTag(roh: unknown, iso: string): boolean {
   return m != null && Number(m[1]) === Number(iso.slice(8, 10)) && Number(m[2]) === Number(iso.slice(5, 7));
 }
 
+/** So viele Zeichen fassen die Felder einer Mahlzeit und der Einkaufsliste, auch beim Tausch (lib/essplanTool.ts). */
+export const GERICHT_ZEICHEN = 140;
+export const PORTION_ZEICHEN = 240;
+export const ARTIKEL_ZEICHEN = 80;
+
 /**
  * Ein Text aus dem Entwurf, so wie er angezeigt wird. "ß" wird zu "ss" — der
  * Prompt verlangt es, und im echten Lauf (23.09.2026) stand trotzdem "Soße"
  * da; die Schweizer Schreibweise ist eine feste Regel, keine Stilfrage.
+ * Zu lang: er endet an einer sauberen Stelle, nie mitten im Wort (28.12.2026).
  */
-function text(x: unknown, max: number): string {
-  return typeof x === "string" ? x.replace(/\s+/g, " ").replace(/ß/g, "ss").trim().slice(0, max) : "";
+function text(x: unknown, max: number, mindestens?: number): string {
+  return typeof x === "string" ? sauberGekuerzt(x.replace(/\s+/g, " ").replace(/ß/g, "ss").trim(), max, mindestens) : "";
 }
 
 /**
@@ -1206,7 +1213,8 @@ function text(x: unknown, max: number): string {
  */
 const LEERER_ZEITPUNKT = /^(am |zum )?(morgen|morgens|früh|frueh|mittag|mittags|abend|abends|abendessen|mittagessen|frühstück|fruehstueck)\.?$/i;
 function zeitpunkt(x: unknown): string | null {
-  const t = text(x, 60);
+  // Die Zeit steht vorn, danach kommt Beiwerk («12:15 — die kleine Zwischenmahlzeit vor den beiden …»): hier zaehlt schon der Anfang.
+  const t = text(x, 60, 0.05);
   return t && !LEERER_ZEITPUNKT.test(t) ? t : null;
 }
 
@@ -1227,8 +1235,11 @@ export function leseEntwurf(
   zeitraum: string[],
   /** Fuer wie viele Personen geplant wurde — bei einer faellt fuerAlle weg, was immer das Modell schrieb. */
   personen = 1,
+  /** Mahlzeiten, Einkaufsliste und Tipps in voller Laenge: so liest sie die Allergie-Pruefung (lib/essplanErstellen.ts). */
+  ungekuerzt = false,
 ): { ok: true; inhalt: EssplanInhalt } | { ok: false; fehler: string[] } {
   const fehler: string[] = [];
+  const feld = (x: unknown, max: number): string => text(x, ungekuerzt ? Infinity : max);
   const r = (roh && typeof roh === "object" ? roh : {}) as Record<string, unknown>;
   const tageRoh = Array.isArray(r.tage) ? r.tage : [];
   const tage: EssplanTag[] = [];
@@ -1245,13 +1256,13 @@ export function leseEntwurf(
         const x = (m && typeof m === "object" ? m : {}) as Record<string, unknown>;
         const art = MAHLZEIT_ARTEN.find((k) => k === x.art);
         const protein = typeof x.proteinG === "number" && Number.isFinite(x.proteinG) && x.proteinG >= 0 && x.proteinG <= 150 ? Math.round(x.proteinG) : null;
-        const fuerAlle = personen > 1 ? text(x.fuerAlle, 240) : "";
+        const fuerAlle = personen > 1 ? feld(x.fuerAlle, PORTION_ZEICHEN) : "";
         const zubereitung = ZUBEREITUNGEN.find((z) => z === x.zubereitung);
         return art
           ? {
               art,
-              gericht: text(x.gericht, 140),
-              portion: text(x.portion, 240),
+              gericht: feld(x.gericht, GERICHT_ZEICHEN),
+              portion: feld(x.portion, PORTION_ZEICHEN),
               proteinG: protein,
               zeitpunkt: zeitpunkt(x.zeitpunkt),
               ...(fuerAlle ? { fuerAlle } : {}),
@@ -1277,7 +1288,7 @@ export function leseEntwurf(
       const artikel = (Array.isArray(x.artikel) ? x.artikel : [])
         .map((y) => {
           const z = (y && typeof y === "object" ? y : {}) as Record<string, unknown>;
-          return { name: text(z.name, 80), menge: text(z.menge, 60) };
+          return { name: feld(z.name, ARTIKEL_ZEICHEN), menge: text(z.menge, 60) };
         })
         .filter((y) => y.name.length > 0);
       return { kategorie: text(x.kategorie, 60) || "Übriges", artikel };
@@ -1285,7 +1296,7 @@ export function leseEntwurf(
     .filter((k) => k.artikel.length > 0);
   if (einkaufsliste.length === 0) fehler.push("Die Einkaufsliste fehlt.");
 
-  const tipps = (Array.isArray(r.tipps) ? r.tipps : []).map((x) => text(x, 240)).filter(Boolean).slice(0, 4);
+  const tipps = (Array.isArray(r.tipps) ? r.tipps : []).map((x) => feld(x, 240)).filter(Boolean).slice(0, 4);
 
   return fehler.length > 0 ? { ok: false, fehler } : { ok: true, inhalt: { tage, einkaufsliste, tipps } };
 }
