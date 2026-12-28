@@ -1,0 +1,94 @@
+/* Druckgestaltung der Wissens-PDFs. Farben und Schrift: «Signalrot» wie überall, siehe web/app/globals.css. */
+@font-face { font-family: "Schibsted Grotesk"; font-weight: 400; src: url("../druck/schriften/schibsted-400.ttf"); }
+@font-face { font-family: "Schibsted Grotesk"; font-weight: 600; src: url("../druck/schriften/schibsted-600.ttf"); }
+@font-face { font-family: "Schibsted Grotesk"; font-weight: 800; src: url("../druck/schriften/schibsted-800.ttf"); }
+
+:root {
+  --rot: #d92b20; --rot-hell: #ff5a4f; --russ: #1a0f0e; --tinte: #1c1414;
+  --papier: #faf7f6; --linie: #e8dedc; --grau: #5c5250;
+}
+@page {
+  size: A4; margin: 20mm 20mm 20mm 20mm;
+  @bottom-left { content: ""; font: 400 7.5pt "Schibsted Grotesk"; color: #5c5250; }
+  @bottom-right { content: counter(page); font: 600 8pt "Schibsted Grotesk"; color: #1c1414; }
+}
+@page deckblatt { margin: 0; @bottom-left { content: none; } @bottom-right { content: none; } }
+
+* { box-sizing: border-box; }
+html { font: 400 10pt/1.52 "Schibsted Grotesk", sans-serif; color: var(--tinte); hyphens: auto; }
+body { margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+p { margin: 0 0 2.6mm; orphans: 3; widows: 3; }
+strong { font-weight: 600; }
+a { color: inherit; text-decoration: none; }
+ul, ol { margin: 0 0 3.2mm; padding-left: 5mm; }
+li { margin: 0 0 1.3mm; orphans: 2; widows: 2; }
+li > p { margin: 0; }
+ol { padding-left: 7.5mm; }
+li::marker { color: var(--rot); font-weight: 600; }
+
+/* Deckblatt */
+.deckblatt {
+  page: deckblatt; break-after: page; width: 210mm; height: 297mm; background: var(--russ); color: #fff;
+  padding: 22mm 20mm 20mm; display: flex; flex-direction: column; hyphens: manual;
+}
+.deckblatt img { height: 11mm; align-self: flex-start; }
+.deckblatt .reihe { margin-top: auto; font-weight: 600; font-size: 11pt; color: var(--rot-hell); }
+.deckblatt .titel { font-weight: 800; font-size: 40pt; line-height: 1.04; letter-spacing: -0.02em; margin: 4mm 0 6mm; text-wrap: balance; }
+.deckblatt .unter { font-size: 14pt; line-height: 1.4; max-width: 145mm; color: #f1e6e4; margin: 0; }
+.deckblatt dl { display: grid; grid-template-columns: 27mm 1fr; gap: 1.6mm 4mm; margin: 22mm 0 0; padding-top: 6mm; border-top: 0.3mm solid #4a3835; font-size: 9.5pt; }
+.deckblatt dt { color: #c9b8b5; } .deckblatt dd { margin: 0; }
+
+/* Vorspann */
+.vorspann { break-after: page; }
+.vorspann h2 { font-weight: 800; font-size: 20pt; line-height: 1.15; letter-spacing: -0.01em; margin: 0 0 6mm; }
+.vorspann h2:not(:first-child) { font-size: 13pt; margin: 9mm 0 3mm; letter-spacing: 0; }
+.inhalt, .inhalt ul { list-style: none; padding: 0; margin: 0; }
+.inhalt.spalten { columns: 2; column-gap: 12mm; }
+.inhalt li { margin: 0; }
+.inhalt > li { break-inside: avoid; border-top: 0.25mm solid var(--linie); padding: 1.6mm 0 2.4mm; }
+.inhalt a { display: flex; justify-content: space-between; gap: 6mm; padding: 0.5mm 0; }
+.inhalt > li > a { font-weight: 600; font-size: 11pt; }
+.spalten > li > a { font-weight: 800; }
+.inhalt ul a { font-size: 9.2pt; line-height: 1.35; }
+.inhalt ul .seite { color: var(--grau); }
+
+/* Überschriften */
+h1, h2, h3 { hyphens: manual; break-after: avoid; text-wrap: balance; }
+main h1 { font-weight: 800; font-size: 25pt; line-height: 1.1; letter-spacing: -0.02em; margin: 0 0 6mm; break-before: page; }
+main.kurz h1 { break-before: auto; font-size: 18pt; margin: 9mm 0 3.6mm; letter-spacing: -0.01em; }
+main.kurz h1:first-child, main.kurz h1.neueseite { break-before: page; margin-top: 0; }
+main h2 { font-weight: 800; font-size: 14pt; line-height: 1.2; margin: 8.5mm 0 2.8mm; }
+main h3 { font-weight: 600; font-size: 11pt; line-height: 1.3; margin: 5.6mm 0 1.8mm; }
+main h1 + h2, main h2 + h3 { margin-top: 3mm; }
+.zeit { font-weight: 400; font-size: 8pt; line-height: 1; color: var(--grau); white-space: nowrap; margin-left: 2.2mm; letter-spacing: 0; vertical-align: 0.12em; }
+h1 .zeit { font-size: 9pt; vertical-align: 0.45em; }
+
+/* Tabellen */
+table { width: 100%; border-collapse: collapse; margin: 2.4mm 0 5mm; font-size: 9pt; line-height: 1.42; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; }
+th { text-align: left; font-weight: 600; padding: 0 3.5mm 1.5mm 0; border-bottom: 0.45mm solid var(--tinte); vertical-align: bottom; hyphens: manual; }
+td { padding: 1.7mm 3.5mm 1.7mm 0; border-bottom: 0.2mm solid var(--linie); vertical-align: top; }
+th:last-child, td:last-child { padding-right: 0; }
+td:first-child { hyphens: manual; min-width: 25mm; }
+table:not(:has(tbody tr:nth-child(9))) { break-inside: avoid; }
+p:has(+ table), p:has(+ .fragen), p:has(+ .schritte), p:has(+ .beispiel), p:has(+ ul), p:has(+ ol) { break-after: avoid; }
+
+/* Kästen: immer derselbe Aufbau, der Name steht oben im Kasten */
+.kern, .fragen, .beispiel, .check, .hinweis, .schritte { border-radius: 3mm; padding: 4mm 5mm 3.4mm; margin: 3.4mm 0 5mm; break-inside: avoid; }
+.kern > :last-child, .fragen > :last-child, .beispiel > :last-child, .check > :last-child, .hinweis > :last-child, .schritte > :last-child, .zitat > :last-child { margin-bottom: 0; }
+.kern::before, .fragen::before, .beispiel::before, .check::before, .hinweis::before, .schritte::before { display: block; font-weight: 600; font-size: 8.3pt; margin-bottom: 1.2mm; color: var(--grau); }
+.kern { background: var(--russ); color: #fff; } .kern::before { content: "Kern"; color: var(--rot-hell); }
+.kern .zeit { color: #c9b8b5; } .kern ol { padding-left: 7.5mm; }
+li::marker { color: var(--rot-hell); }
+.fragen { background: #fbe9e7; } .fragen::before { content: "Fragen zum Selbstbeantworten"; color: #a51f16; }
+.beispiel { background: var(--papier); } .beispiel::before { content: "Beispiel"; }
+.schritte { border: 0.3mm solid var(--linie); } .schritte::before { content: "So geht es"; }
+.check { border: 0.45mm solid var(--tinte); } .check::before { content: "Checkliste"; }
+.check ul { list-style: none; padding: 0; } .check li { padding-left: 6mm; position: relative; }
+.check li::before { content: ""; position: absolute; left: 0; top: 0.9mm; width: 3mm; height: 3mm; border: 0.35mm solid var(--tinte); border-radius: 0.7mm; }
+.hinweis { border: 0.3mm dashed #b9a9a6; font-size: 9pt; } .hinweis::before { content: "Hinweis"; }
+.fragen.lang { break-inside: auto; box-decoration-break: clone; }
+.zitat { margin: 4mm 0 5.4mm; font-weight: 600; font-size: 12pt; line-height: 1.42; break-inside: avoid; hyphens: manual; }
+.zitat strong { font-weight: 800; } .zitat .zeit { font-size: 8pt; }
+.vorlage { font-size: 9.4pt; }
