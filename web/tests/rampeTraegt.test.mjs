@@ -1,7 +1,7 @@
 // Der Anstieg der Fitness je Woche (Ramp Rate) sagt erst mit sechs Wochen Daten etwas (lib/injuryKriterien.ts
-// rampeTraegt). Die Fitness beginnt mit der ersten Aufzeichnung bei null: jedes neue Konto stieg in den ersten
-// Wochen «ueber der Sicherheitsgrenze», und der Coach las «NICHT weiter steigern, naechste Woche
-// Entlastungswoche», auch wenn die Person trainierte wie immer (gefunden am 28.12.2026).
+// rampeTraegt). Die Fitness beginnt mit der ersten Aufzeichnung bei null: ein neues Konto mit viel Training (ab
+// rund 320 TSS in der ersten Woche) stieg «ueber der Sicherheitsgrenze», und der Coach las «NICHT weiter steigern,
+// naechste Woche Entlastungswoche», auch wenn die Person trainierte wie immer (gefunden am 28.12.2026).
 //
 // Gegen die lokale Datenbank, mit gesperrtem Netz. Keine echten Werte eines Kontos.
 import { test, after } from "node:test";
