@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Hinweis } from "@/components/dashboard/Bausteine";
 import PasswortFeld from "@/components/PasswortFeld";
 import HerkunftFelder from "@/components/HerkunftFelder";
-import { zielStattStartseite } from "@/lib/anmeldeZiel";
+import { istGarminRueckkehr, zielStattStartseite } from "@/lib/anmeldeZiel";
 import { loginFehlerText } from "@/lib/loginFehler";
 
 // Die Registrierung hat ZWEI Schritte:
@@ -243,6 +243,9 @@ export function LoginFormular({
     setBusy(false);
   }
 
+  // Garmin kam in einem Browser zurueck, in dem niemand angemeldet ist. Ohne ein
+  // Wort dazu sieht das aus, als haette das Verbinden nicht geklappt.
+  const vonGarmin = istGarminRueckkehr(ziel);
   const titel =
     schritt === "code"
       ? "Code aus deiner App"
@@ -251,7 +254,9 @@ export function LoginFormular({
         : schritt === "vergessen"
           ? "Passwort zurücksetzen"
           : mode === "login"
-            ? "Willkommen zurück"
+            ? vonGarmin
+              ? "Fast verbunden"
+              : "Willkommen zurück"
             : "Konto erstellen";
   const satz =
     schritt === "code"
@@ -261,7 +266,9 @@ export function LoginFormular({
         : schritt === "vergessen"
           ? "Gib deine E-Mail-Adresse ein. Wir schicken dir einen Link, mit dem du ein neues Passwort setzt."
           : mode === "login"
-            ? "Melde dich bei deinem Coach an."
+            ? vonGarmin
+              ? "Garmin öffnet Sniixx manchmal in einem anderen Browser. Melde dich hier einmal mit E-Mail und Passwort an, dann ist Garmin verbunden."
+              : "Melde dich bei deinem Coach an."
             : "Ein Konto, ein Coach — die Einrichtung dauert ein paar Minuten.";
 
   return (

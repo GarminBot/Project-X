@@ -13,6 +13,14 @@
  * Der Preis: Google nimmt es nicht mit, von dort geht es wie bisher auf die
  * Startseite.
  *
+ * ── DIE EINE AUSNAHME: DIE RUECKKEHR VON GARMIN ───────────────────────────
+ * Auf dem Handy schickt Garmin die Antwort oft in einen anderen Browser als den,
+ * in dem jemand angefangen hat (lib/garminAnmeldung.ts). Ist dort niemand
+ * angemeldet, ging sie bis zum 29.12.2026 verloren: nacktes /login, dann die
+ * Startseite, und Garmin war nicht verbunden. Diese eine API-Route darf deshalb
+ * ein Ziel sein, samt dem Code von Garmin in der Adresse. Der gilt einmal und nur
+ * zusammen mit unserem Geheimnis und dem Konto, das angefangen hat.
+ *
  * ── UEBER /einwilligung, NICHT DIREKT ─────────────────────────────────────
  * Ohne Ziel fuehrt jede Anmeldung auf die Startseite, und die fragt zuerst nach
  * der Einwilligung. Seiten wie /verbindungen fragen nicht: ein direkter Sprung
@@ -29,6 +37,16 @@ export const ZIEL_PARAMETER = "weiter";
 
 const MAX_ZEICHEN = 300;
 
+/** Hierhin leitet Garmin nach der Freigabe zurueck (app/api/connections/garmin/callback). */
+export const GARMIN_RUECKKEHR = "/api/connections/garmin/callback";
+/** Wie lang Garmins Code ist, bestimmt Garmin. */
+const MAX_ZEICHEN_RUECKKEHR = 1500;
+
+/** Fuehrt dieses Ziel zurueck in die angefangene Verbindung mit Garmin? */
+export function istGarminRueckkehr(ziel: string | null | undefined): boolean {
+  return ziel?.split("?")[0] === GARMIN_RUECKKEHR;
+}
+
 /**
  * Nur eine Seite dieser App, die eine Sitzung braucht — sonst null.
  *
@@ -40,8 +58,10 @@ const MAX_ZEICHEN = 300;
  */
 export function erlaubtesZiel(roh: unknown): string | null {
   const pfad = einwilligungsZiel(roh);
-  if (pfad === "/" || pfad.length > MAX_ZEICHEN) return null;
+  if (pfad === "/" || pfad.length > MAX_ZEICHEN_RUECKKEHR) return null;
   const url = new URL(pfad, "http://app.invalid");
+  if (url.pathname === GARMIN_RUECKKEHR) return url.pathname + url.search;
+  if (pfad.length > MAX_ZEICHEN) return null;
   // Erst der Parser macht aus "/.//fremd.example" ein "//fremd.example".
   if (url.pathname.includes("//")) return null;
   // Die Wurzel ist der Regelfall und braucht keine Angabe. Eine API-Route ist
@@ -58,9 +78,9 @@ export function anmeldeAdresse(methode: string, pathname: string, suche: URLSear
   const s = new URLSearchParams(suche);
   // Nexts Kennung beim Wechsel innerhalb der App, sie gehoert nicht zur Seite.
   s.delete("_rsc");
-  // toString schreibt ein Leerzeichen als "+", das kennt einwilligungsZiel
-  // nicht. Ein echtes Plus steht hier schon als %2B.
-  const q = s.toString().replaceAll("+", "%20");
+  // toString schreibt ein Leerzeichen als "+" und laesst den Stern stehen, beides
+  // kennt einwilligungsZiel nicht. Ein echtes Plus steht hier schon als %2B.
+  const q = s.toString().replaceAll("+", "%20").replaceAll("*", "%2A");
   const ziel = erlaubtesZiel(q ? `${pathname}?${q}` : pathname);
   return ziel ? `/login?${new URLSearchParams({ [ZIEL_PARAMETER]: ziel })}` : "/login";
 }
@@ -69,7 +89,13 @@ export function anmeldeAdresse(methode: string, pathname: string, suche: URLSear
  * Die Adresse nach der Anmeldung, wenn der Server bloss auf die Startseite
  * schickt und es ein Ziel gibt. Sonst null: ein neues Konto geht in die
  * Einrichtung oder auf /ki, und das geht vor.
+ *
+ * Die Rueckkehr von Garmin geht als Einzige direkt. /einwilligung leitet erst im
+ * Browser weiter (app/loading.tsx laesst jede Seite streamen), und Nexts Router
+ * holt das Ziel dabei selbst: der Code von Garmin gilt nur einmal, ein zweiter
+ * Aufruf scheiterte. Nach der Einwilligung fragt dafuer die Route.
  */
 export function zielStattStartseite(vomServer: unknown, ziel: string | null): string | null {
-  return ziel && (vomServer ?? "/") === "/" ? `/einwilligung?weiter=${encodeURIComponent(ziel)}` : null;
+  if (!ziel || (vomServer ?? "/") !== "/") return null;
+  return istGarminRueckkehr(ziel) ? ziel : `/einwilligung?weiter=${encodeURIComponent(ziel)}`;
 }

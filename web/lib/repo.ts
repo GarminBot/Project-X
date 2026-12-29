@@ -8,7 +8,7 @@ import { schlafGuete } from "./engines/schlafGuete";
 import { istZyklusMemo } from "./zyklusMemo";
 import { endeAusText, istErsetzt, ohneEtikett, type GedaechtnisFelder } from "./engines/gedaechtnisStruktur";
 import { istHarterEintrag } from "./engines/memory";
-import { GARMIN_TRESOR_PRAEFIX } from "./garminWeg";
+import { garminZusatz, GARMIN_TRESOR_PRAEFIX } from "./garminWeg";
 import { ERSETZBARE_QUELLEN, ersetztVermerk, istGemerkt } from "./engines/episodisch";
 import type { Messwert } from "./messreihen";
 import { BETREIBER_ROLLE, hatAdminZugang } from "./rollen";
@@ -5869,10 +5869,18 @@ export const istKalenderProvider = (p: string): p is CalendarProvider =>
  */
 export async function getVerbundeneApps(userId: string): Promise<Set<string>> {
   const rows = await db
-    .selectDistinct({ provider: connectionsTable.provider })
+    .select({
+      provider: connectionsTable.provider,
+      weg: sql<string | null>`${connectionsTable.meta}->>'weg'`,
+      garminBeendetAm: sql<string | null>`${connectionsTable.meta}->>'garminBeendetAm'`,
+    })
     .from(connectionsTable)
     .where(eq(connectionsTable.userId, userId));
-  return new Set(rows.map((r) => r.provider));
+  const apps = new Set<string>(rows.map((r) => r.provider));
+  const garmin = rows.find((r) => r.provider === "garmin");
+  const zusatz = garmin && garminZusatz(garmin);
+  if (zusatz) apps.add(zusatz);
+  return apps;
 }
 
 /**

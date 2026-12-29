@@ -34,6 +34,21 @@ export function istOffiziell(conn: MitMeta): boolean {
   return garminWeg(conn) === "offiziell";
 }
 
+/**
+ * Zusatz in getVerbundeneApps (lib/repo.ts), neben "garmin": laeuft dieses Konto
+ * noch ueber das Passwort oder schon offiziell? Der Coach braucht das, solange
+ * die Umstellung laeuft. Am 28.12.2026 schrieb ein Athlet «Gemacht», die
+ * Umstellung war gescheitert, und der Coach bestaetigte sie, weil er nur wusste,
+ * DASS Garmin verbunden ist. Hat Garmin den Zugang beendet, steht keines da.
+ */
+export const GARMIN_PER_PASSWORT = "garmin-passwort";
+export const GARMIN_UMGESTELLT = "garmin-umgestellt";
+
+export function garminZusatz(meta: Record<string, unknown> | null | undefined): string | null {
+  if (!istOffiziell({ meta })) return GARMIN_PER_PASSWORT;
+  return meta?.garminBeendetAm ? null : GARMIN_UMGESTELLT;
+}
+
 /** Die Freigaben, die der Athlet bei Garmin einzeln an- und ausschalten kann. */
 export type GarminRecht =
   | "ACTIVITY_EXPORT"

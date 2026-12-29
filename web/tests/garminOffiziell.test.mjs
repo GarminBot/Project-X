@@ -24,9 +24,10 @@ const { eq } = await import("drizzle-orm");
 const { db } = await import("../db/index.ts");
 const { athleteProfiles, connections, users } = await import("../db/schema.ts");
 const { decrypt, encrypt } = await import("../lib/vault.ts");
-const { exchangeGarminCode, garminAuthorizeUrl, generatePkcePair, VERLAUF_ARTEN } = await import("../lib/garmin.ts");
+const { exchangeGarminCode, garminAuthorizeUrl, VERLAUF_ARTEN } = await import("../lib/garmin.ts");
 const { frischesToken, NichtVerbundenError } = await import("../lib/anbieterZugang.ts");
-const { getConnection, merkeSyncSpur, setGarminAutoPush, setzeGarminMeta } = await import("../lib/repo.ts");
+const { getConnection, getVerbundeneApps, merkeSyncSpur, setGarminAutoPush, setzeGarminMeta } = await import("../lib/repo.ts");
+const { GARMIN_PER_PASSWORT, GARMIN_UMGESTELLT } = await import("../lib/garminWeg.ts");
 const g = await import("../lib/garminOffiziell.ts");
 after(() => db.$client.end?.());
 
@@ -65,10 +66,9 @@ function garmin(t, { id = "nutzer-1", rechte = ALLE, verlauf = () => 202, abmeld
   return aufrufe;
 }
 
-test("die Freigabeseite: PKCE stimmt, und das Geheimnis steht nicht in der Adresse", () => {
-  const { verifier, challenge } = generatePkcePair();
-  assert.ok(verifier.length >= 43 && verifier.length <= 128);
-  assert.equal(challenge, createHash("sha256").update(verifier).digest("base64url"));
+test("die Freigabeseite: alle Angaben sind da, und das Geheimnis steht nicht in der Adresse", () => {
+  // Dass Pruefwert und Geheimnis zusammenpassen, prueft tests/garminAnmeldung.test.mjs.
+  const challenge = createHash("sha256").update("x").digest("base64url");
   const u = new URL(garminAuthorizeUrl("st", challenge));
   assert.equal(u.protocol, "https:");
   assert.equal(u.searchParams.get("client_id"), "unsere-id");
@@ -117,6 +117,19 @@ test("Wechsel vom alten Weg: Einstellung bleibt, Sperre und Fehler nicht", async
   assert.equal(meta.letzteLieferung.anzahl, 3);
   assert.equal(meta.fehlerSeit, undefined);
   assert.equal(meta.sperreBis, undefined);
+});
+
+test("ob jemand noch am Passwort haengt, weiss auch der Coach, bis zur Umstellung und nicht laenger", async (t) => {
+  const userId = await konto(t, { meta: { autoPushWorkouts: true } });
+  const anderer = await konto(t, { meta: { weg: "offiziell" }, externalId: eindeutig() });
+  assert.deepEqual([...(await getVerbundeneApps(userId))].sort(), ["garmin", GARMIN_PER_PASSWORT]);
+  assert.deepEqual([...(await getVerbundeneApps(anderer))].sort(), ["garmin", GARMIN_UMGESTELLT]);
+  garmin(t, { id: eindeutig() });
+  await g.verbindeOffiziell(userId, TOKEN);
+  assert.deepEqual([...(await getVerbundeneApps(userId))].sort(), ["garmin", GARMIN_UMGESTELLT]);
+  await setzeGarminMeta(userId, { garminBeendetAm: new Date().toISOString() });
+  assert.deepEqual([...(await getVerbundeneApps(userId))], ["garmin"], "bei Garmin getrennt: dann hat es nicht «geklappt»");
+  assert.deepEqual([...(await getVerbundeneApps(await konto(t)))], [], "ohne Garmin auch kein Passwort");
 });
 
 test("60 Tage Verlauf: zwei Fenster je Art, lueckenlos, keines laenger als ein Monat", async (t) => {

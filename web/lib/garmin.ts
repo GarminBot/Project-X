@@ -18,7 +18,6 @@
 // Garmins Dokumente sind vertraulich und gehoeren NICHT in dieses Repo (auch
 // nicht auszugsweise). Hier steht, was der Code braucht, in eigenen Worten.
 
-import { createHash, randomBytes } from "node:crypto";
 import { anbieterFetch, tokenFetch } from "./anbieterFetch";
 import { publicAppUrl } from "./appUrl";
 import type { GarminRecht } from "./garminWeg";
@@ -50,12 +49,6 @@ export class GarminZugangBeendet extends GarminApiFehler {}
 
 function rueckadresse(): string {
   return `${publicAppUrl()}/api/connections/garmin/callback`;
-}
-
-export function generatePkcePair(): { verifier: string; challenge: string } {
-  const verifier = randomBytes(32).toString("base64url");
-  const challenge = createHash("sha256").update(verifier).digest("base64url");
-  return { verifier, challenge };
 }
 
 export function garminAuthorizeUrl(state: string, codeChallenge: string): string {

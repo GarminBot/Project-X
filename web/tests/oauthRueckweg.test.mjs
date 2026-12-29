@@ -104,7 +104,9 @@ test("OAuth-Rueckwege", async (t) => {
     // und ignorierte den gemerkten Rueckweg, kam der Athlet aus dem Chat.
     const s = callback("garmin");
     assert.ok(!/APP_URL/.test(s), "Garmin baut die Adresse wieder selbst");
-    assert.match(s, /rueckwegUrl\(\{ connected: "garmin" \}\)/, "der Erfolgsweg fuehrt nicht ueber rueckwegUrl");
+    // Was dabei herauskommt, prueft tests/garminAnmeldung.test.mjs an der echten Route.
+    assert.match(s, /new URL\(await rueckwegUrl\(params, /, "der Erfolgsweg fuehrt nicht ueber rueckwegUrl");
+    assert.match(s, /return zurueck\(user\.sub, .*\{ connected: "garmin" \}/);
   });
 });
 

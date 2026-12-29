@@ -230,9 +230,8 @@ export async function confirmGarminMfaForUser(
 }
 
 const GARMIN_MFA_COOKIE = "garmin_mfa_pending";
-// 10 Minuten, wie die bestehenden garmin_oauth_state/garmin_pkce_verifier-
-// Cookies der (aktuell ungenutzten) offiziellen OAuth-Variante — genug Zeit,
-// um den Code von einem zweiten Gerät/einer E-Mail abzulesen.
+// 10 Minuten: genug Zeit, um den Code von einem zweiten Gerät/einer E-Mail
+// abzulesen.
 const GARMIN_MFA_COOKIE_MAX_AGE_SECONDS = 600;
 
 type StoredGarminMfaPending = GarminMfaPending & { userId: string; email: string };

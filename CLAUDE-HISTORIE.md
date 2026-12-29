@@ -6300,3 +6300,20 @@ Am Nachmittag wurde das kurze Ja zum ersten Mal echt benutzt: Der Coach fragte, 
 **Lehre**
 
 - Wer eine Zusage möglich macht, sieht im selben Zug nach, welcher Lauf ohne Mensch sie später wieder aufhebt.
+
+## 29.12.2026 — Garmin umstellen klappt auf dem Handy beim ersten Versuch
+
+Auslöser war der Auftrag, die Nachricht zum Umstellen zu schicken. Sie war schon am 28.12. draussen, und beim Nachsehen zeigte sich: Seither hat es niemand geschafft. Ein Athlet hatte es versucht, «Gemacht» geschrieben und vom Coach eine Bestätigung bekommen, umgestellt war nichts.
+
+- **Ursache, aus den Protokollen:** Vom 24. bis 28.12. scheiterte bei allen vier Konten, die verbinden wollten, der erste Versuch. Auf dem Handy kommt Garmin in einem anderen Browser zurück als dem, in dem jemand getippt hat. Dort fehlten die beiden Cookies mit `state` und PKCE-Geheimnis, oft auch die Sitzung. Nach der Anmeldung landete man auf der Startseite, ohne ein Wort dazu.
+- **Gebaut:** `web/lib/garminAnmeldung.ts` rechnet beides aus dem Konto nach, ohne Cookie und ohne Datenbank. Wer sich im zweiten Browser anmelden muss, liest «Fast verbunden» und kommt danach direkt ans Ziel. Jeder Abbruch steht mit seinem Grund im Protokoll. Der Coach sieht in der Datenbank, ob jemand umgestellt hat, und bestätigt nur noch das. Die Regeln stehen in REGELN.md bei «Garmin hat … zwei Wege». Keine Migration, kein neuer Aufruf, am Modell ändert sich nichts.
+- **Geprüft:** die beiden echten Routen mit zwei Browsern gegen die Datenbank (`tests/garminAnmeldung.test.mjs`), derselbe Weg in Chromium auf Handybreite mit nachgestelltem Garmin, 28 Gespräche mit dem echten Modell, 25 Gegenproben (alle rot) und die volle Suite mit 10'197 Tests.
+- **Erst im Browser gesehen:** Zwei Fehlertexte sagten «ist noch nicht verbunden», obwohl der alte Weg weiterlief. Jetzt heisst es «die Verbindung kam nicht zustande», das stimmt in jedem Fall.
+- **Nicht geprüft:** ein echtes Handy mit echtem Garmin. Die nächste Umstellung zeigt es, das Protokoll nennt sonst den Grund. Die Anmeldungen bei anderen Geräten benutzen weiter Cookies.
+- **Offen:** Wer sich im zweiten Browser mit Google anmeldet, verliert das Ziel weiterhin und braucht einen zweiten Versuch. Ein Cookie dafür müsste in die Datenschutzerklärung. Alle heutigen Garmin-Konten melden sich mit E-Mail an.
+
+**Lehren**
+
+- Ein «Gemacht» ist kein Beweis. Nach jeder Nachricht, die jemanden etwas tun lässt, am nächsten Tag in der Datenbank nachsehen, ob es ankam.
+- Ein Weg, der über eine fremde App führt, braucht einen Test mit zwei Browsern. In einem einzigen fehlt nie ein Cookie.
+- Eine Route, die still abbricht, lässt sich hinterher nur erraten.

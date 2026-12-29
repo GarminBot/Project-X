@@ -143,6 +143,7 @@ import { MARKER_ANLEITUNG } from "./chatMarker";
 import { FORMAT_ANLEITUNG } from "./textFormat";
 import { werkzeugKatalogText } from "./werkzeugKatalog";
 import { messengerZeile, wegweiserText } from "./appWegweiser";
+import { GARMIN_PER_PASSWORT, GARMIN_UMGESTELLT } from "./garminWeg";
 import { kanalVerbindbar } from "./messengerKanaele";
 import { hatAdminZugang } from "./rollen";
 
@@ -1943,6 +1944,20 @@ export function stravaKontextZeile(verbunden: ReadonlySet<string>): string {
 }
 
 /**
+ * Ob Garmin umgestellt ist, sagt die Datenbank (garminZusatz, lib/garminWeg.ts),
+ * nicht der Athlet: steht die erste Zeile da, ist es nicht gelungen, was immer er
+ * schreibt. Ohne die zweite sagte der Coach auf «Hat das geklappt?», das koenne er
+ * nicht sehen (Probe vom 29.12.2026).
+ */
+const GARMIN_NOCH_PER_PASSWORT =
+  "Garmin: NICHT umgestellt, laeuft jetzt gerade noch ueber sein Garmin-Passwort. Das ist der Stand aus der Datenbank und gilt, auch wenn er schreibt, er habe es gemacht: " +
+  "dann ist es nicht angekommen. Sag ihm das, bestaetige nichts, und bitte ihn, es noch einmal zu versuchen: auf /verbindungen bei Garmin auf «Offiziell verbinden» tippen und sich bei Garmin anmelden. " +
+  "Fragt Sniixx danach noch einmal nach der Anmeldung, soll er sich anmelden, dann ist es fertig. Bleibt er haengen, rate keine Ursache (Browser, Cookies, Werbeblocker), sondern frag, was auf dem Bildschirm steht. " +
+  "Ohne Umstellung kommen nach dem 15. Januar 2027 keine Daten mehr von seiner Uhr. Sprich es nicht von dir aus an.";
+const GARMIN_IST_UMGESTELLT =
+  "Garmin: umgestellt, laeuft direkt ueber Garmin und ohne Passwort. Schreibt oder fragt er, ob das geklappt hat: ja. Sprich es nicht von dir aus an.";
+
+/**
  * `whatsappVerbindbar`: darf DIESER Athlet WhatsApp neu verknuepfen
  * (lib/messengerKanaele.ts, Einrichtung und Rolle)? Dieselbe Regel wie der
  * Knopf im Coach-Chat — sonst verweist der Coach auf einen Knopf, den der
@@ -1994,6 +2009,8 @@ function renderVerbundeneApps(verbunden: ReadonlySet<string>, whatsappVerbindbar
         `Schreibt sein Gerät nach Apple Health oder Health Connect, kommen die Trainings über die Sync-App an.`,
     );
   }
+  if (verbunden.has(GARMIN_PER_PASSWORT)) zeilen.push(GARMIN_NOCH_PER_PASSWORT);
+  if (verbunden.has(GARMIN_UMGESTELLT)) zeilen.push(GARMIN_IST_UMGESTELLT);
   zeilen.push(stravaKontextZeile(verbunden));
   // Telegram und WhatsApp liefern keine Daten und stehen deshalb nicht in
   // APP_NAMEN — aber "wie schreibe ich dir per WhatsApp?" ist eine Frage an

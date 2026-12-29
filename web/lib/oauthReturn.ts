@@ -68,14 +68,15 @@ export async function merkeRueckweg(req: Request): Promise<void> {
 
 /**
  * In der callback-Route aufrufen. Liefert die vollstaendige Zieladresse samt
- * Statusparametern und verbraucht das Cookie.
+ * Statusparametern und verbraucht das Cookie. `standard` gilt, wenn es keins
+ * gibt: abgelaufen, oder der Anbieter kam in einem anderen Browser zurueck.
  */
-export async function rueckwegUrl(params: Record<string, string> = {}): Promise<string> {
+export async function rueckwegUrl(params: Record<string, string> = {}, standard = STANDARD): Promise<string> {
   const store = await cookies();
   const gemerkt = store.get(COOKIE)?.value;
   store.delete(COOKIE);
 
-  const pfad = istErlaubterRueckweg(gemerkt) ? gemerkt : STANDARD;
+  const pfad = istErlaubterRueckweg(gemerkt) ? gemerkt : standard;
   const url = new URL(pfad, publicAppUrl());
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   return url.toString();

@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 process.env.APP_URL = "https://app.sniixx.com";
-const { anmeldeAdresse, erlaubtesZiel, zielStattStartseite, ZIEL_PARAMETER } = await import("../lib/anmeldeZiel.ts");
+const { anmeldeAdresse, erlaubtesZiel, istGarminRueckkehr, zielStattStartseite, GARMIN_RUECKKEHR, ZIEL_PARAMETER } = await import("../lib/anmeldeZiel.ts");
 const { OEFFENTLICH_EXAKT } = await import("../lib/oeffentlichePfade.ts");
 const { einwilligungsZiel } = await import("../lib/einwilligung.ts");
 
@@ -112,6 +112,31 @@ test("kein Ziel, wo es keins gibt: Wurzel, API, oeffentliche Seiten, Absenden", 
   assert.equal(anmeldeAdresse("GET", "/plan", new URLSearchParams("x=" + "a".repeat(400))), "/login", "eine sehr lange Adresse");
 });
 
+test("die Rueckkehr von Garmin ist die einzige API-Route, die ein Ziel sein darf, und sie geht direkt", () => {
+  // Garmin kommt auf dem Handy oft in einem Browser zurueck, in dem niemand angemeldet ist
+  // (lib/garminAnmeldung.ts). Der ganze Weg mit der echten Route: tests/garminAnmeldung.test.mjs.
+  const ziel = `${GARMIN_RUECKKEHR}?code=d6-a8_b1.66&state=${"0f".repeat(24)}`;
+  assert.equal(hinUndZurueck(ziel), ziel);
+  const jedes = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join("");
+  assert.equal(new URL(hinUndZurueck(`${GARMIN_RUECKKEHR}?code=${encodeURIComponent(jedes)}&state=1`), "https://app.sniixx.com").searchParams.get("code"), jedes, "welche Zeichen darin stehen, bestimmt Garmin");
+  assert.ok(hinUndZurueck(`${GARMIN_RUECKKEHR}?code=${"x".repeat(1200)}&state=1`), "wie lang der Code ist, bestimmt Garmin");
+  assert.equal(hinUndZurueck(`${GARMIN_RUECKKEHR}?code=${"x".repeat(1600)}`), null);
+  assert.equal(zielStattStartseite("/", ziel), ziel, "ueber /einwilligung fragte der Router das Ziel zweimal an, der Code gilt einmal");
+  assert.equal(zielStattStartseite("/einrichten", ziel), null, "ein eben erstelltes Konto hat nichts angefangen");
+
+  for (const pfad of [
+    "/api/connections/garmin/authorize",
+    "/api/connections/garmin/callback/x",
+    "/api/connections/garmin/callbackx",
+    "/api/connections/strava/callback?code=1&state=2",
+    "/api/connections/../connections/strava/callback",
+  ]) {
+    assert.equal(erlaubtesZiel(pfad), null, pfad);
+    assert.equal(istGarminRueckkehr(pfad), false, pfad);
+  }
+  for (const kein of [null, undefined, "", "/plan", `/plan?x=${GARMIN_RUECKKEHR}`]) assert.equal(istGarminRueckkehr(kein), false);
+});
+
 test("Nexts eigene Kennung gehoert nicht zum Ziel", () => {
   assert.equal(anmeldeAdresse("GET", "/plan", new URLSearchParams("_rsc=1abcd")), "/login?weiter=%2Fplan");
   assert.equal(hinUndZurueck("/verbindungen?fokus=garmin&_rsc=1abcd"), "/verbindungen?fokus=garmin");
@@ -140,6 +165,7 @@ test("Proxy, Anmeldeseite und Formular benutzen es, auch nach dem zweiten Faktor
   assert.match(seite, /ziel=\{erlaubtesZiel\(weiter\)\}/, "das Ziel kommt ungeprueft oder gar nicht ins Formular");
 
   const formular = ohneKommentare(lies("components/LoginFormular.tsx"));
+  assert.match(formular, /const vonGarmin = istGarminRueckkehr\(ziel\);/, "wer von Garmin kommt, liest dort, warum er sich noch einmal anmeldet");
   const beide = [...formular.matchAll(/if \(gingAnsZiel\(data\.redirect\)\) return;\s*router\.push\(data\.redirect \?\? "\/"\);/g)];
   assert.equal(beide.length, 2, "Passwort und Code gehen beide zuerst ans Ziel, sonst dem Server nach");
   assert.equal(formular.split("router.push(data.redirect").length - 1, 2, "ein weiterer Weg geht am Ziel vorbei");
