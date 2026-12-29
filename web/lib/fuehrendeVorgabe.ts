@@ -60,6 +60,13 @@ const PULSWORT = new RegExp(
   "gi",
 );
 
+// Watt mit dem Wort davor und ohne Einheit dahinter: "Watt 260–280 zur Kontrolle", "Laufleistung unter 280".
+// Bis zum 29.12.2026 las das niemand: die Uhr bekam die Watt als Ziel, obwohl das Tempo fuehrt.
+const WATTWORT = new RegExp(
+  String.raw`(?<![a-zäöüß])(?:(?:Watt|(?:Lauf)?leistung|Laufwatt|Stryd)(?:-?(?:bereich|deckel|obergrenze|ziel|band|korridor|fenster))?)(?![a-zäöüß])((?:\s+[a-zäöü]+){0,3}?)\s*[:=]?\s*${GRENZWORT}${CA}(\d{2,4})(?:${STRICH}${CA}(\d{2,4}))?(?!\s*(?:%|min|s(?![a-zäöüß])|sek|km|m(?![a-zäöüß])|h(?![a-zäöüß])|bpm|schl|u\/|umdreh|schritte|x|×|:|\/|[.,]\d|\d|[-–—]\s*\d))`,
+  "gi",
+);
+
 // Der Nebenteil steht VOR seinem Wert ("12 Min einrollen bei 100-140 W", "zwischen den Serien 3 Min bei
 // 100-130 W") oder gleich dahinter ("bei 100-130 W ausrollen"). "5×6 Min an der Schwelle 4:36–4:47/km
 // mit je 1 Min Trabpause" ist dagegen der Hauptteil.
@@ -113,6 +120,15 @@ export function zielAngaben(text: string): ZielAngabe[] {
     // «HF-Obergrenze 150»: das Wort steht hier im Treffer selbst, nicht davor.
     const wort = m[2] ?? /(unter|bis)\s*$/i.exec(m[1] ?? "")?.[1] ?? (/deckel|obergrenze/i.test(m[0]) ? "bis" : undefined);
     roh.push({ groesse: "puls", ...grenzen(wort, a, zahl(m[4])), roh: m[0].trim(), ab: m.index, bisStelle });
+  }
+  for (const m of text.matchAll(WATTWORT)) {
+    const a = Number(m[3]);
+    if (a < 50 || a > 1500) continue;
+    const bisStelle = m.index + m[0].length;
+    // Dieselbe Zahl mit «W» dahinter ist schon da, oder das Wort gehoert zur Zahl davor («126–169 Watt»).
+    if (roh.some((z) => z.groesse === "watt" && z.ab < bisStelle && z.bisStelle > m.index)) continue;
+    const wort = m[2] ?? /(unter|bis)\s*$/i.exec(m[1] ?? "")?.[1] ?? (/deckel|obergrenze/i.test(m[0]) ? "bis" : undefined);
+    roh.push({ groesse: "watt", ...grenzen(wort, a, zahl(m[4])), roh: m[0].trim(), ab: m.index, bisStelle });
   }
   roh.sort((a, b) => a.ab - b.ab);
   // Fuer die Nachbarn sind die Kennzeichnungen der anderen Werte unsichtbar.

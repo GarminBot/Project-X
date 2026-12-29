@@ -65,11 +65,11 @@ import {
   type UhrZugang,
 } from "./uhr/garminGemeinsam";
 import { blockNotiz, schrittNotiz } from "./uhr/schrittText";
-import { beschaffeStruktur, gleicherPlan, renntagStruktur, schwellenLage, vorgabeFuer } from "./uhr/struktur";
+import { beschaffeStruktur, gleicherPlan, renntagStruktur, schwellenLage, vorgabeFuer, type SchwellenLage } from "./uhr/struktur";
 import { abweichungsText, vergleicheUhr } from "./uhr/zuruecklesen";
 import { uhrNachbesserungNoetig } from "./uhr/strukturPruefung";
 import { merkeUhrFehlschlag } from "./uhr/pushAufgegeben";
-import { ensureWatchPlan } from "./watchStepGen";
+import { ensureWatchPlan, neuerAblauf } from "./watchStepGen";
 
 // Die Tests lesen den Marker von hier.
 export { gehoertZurZeile, istVonUns, workoutMarker } from "./uhr/garminGemeinsam";
@@ -997,7 +997,19 @@ export async function hatNachzubesserndeUhrEinheiten(userId: string, heuteIso: s
   const zeilen = await getGepushteUhrZeilen(userId, fenster.von, fenster.bis);
   if (zeilen.length === 0) return false;
   const lage = await schwellenLage(userId);
-  return zeilen.some((w) => uhrNachbesserungNoetig(w, lage.schwellen));
+  return zeilen.some((w) => stehtFalschAufDerUhr(w, lage));
+}
+
+/**
+ * Muss eine Einheit, die schon auf der Uhr liegt, noch einmal hin? Ja bei einem Fehler in der gespeicherten
+ * Struktur, und seit dem 29.12.2026 auch, wenn der Code aus demselben Text belegt, dass sie falsch ist (R-135).
+ * Konvergiert: gespeichert wird danach genau das, was auf die Uhr geht.
+ */
+export function stehtFalschAufDerUhr(
+  w: { title: string; detail: string; date?: string; sessionTyp?: string | null; durationMin?: number | null; arbeitMin?: number | null; watchEligible: boolean; watchPlan: WatchPlan | null },
+  lage: SchwellenLage,
+): boolean {
+  return uhrNachbesserungNoetig(w, lage.schwellen) || neuerAblauf(w, { schwellen: lage.schwellen, fuehrt: vorgabeFuer(lage, w).fuehrt }) !== null;
 }
 
 // Nach einer erfolgreichen Regenerierung aufgerufen, wenn der Nutzer
@@ -1058,7 +1070,7 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
           w.watchStatus === "pushed" &&
           w.date > today &&
           w.date <= endIso &&
-          uhrNachbesserungNoetig(w, lage.schwellen),
+          stehtFalschAufDerUhr(w, lage),
       )
       .map((w) => w.id),
   );

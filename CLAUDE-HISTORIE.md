@@ -6262,3 +6262,26 @@ Ein Athlet wollte für eine Woche deutlich mehr, als sie nach der Umfangsgrenze 
 - Vor einem neuen Netz nachsehen, ob es für denselben Fehler schon eines gibt.
 - Wer dem Modell nur sagt, was nicht geht, bekommt ein Nein an den Athleten. Dazu gehört, was es ihm anbieten darf.
 - Wer eine Prüfung lockert, probiert den ganzen Weg bis zum Speichern. Hier lagen drei hintereinander.
+
+## 29.12.2026 — Auf der Uhr steht der Ablauf aus dem Plan, nicht die geplante Dauer (R-135)
+
+Ein Athlet hatte kurze Intervalle auf dem Rad geplant, auf der Uhr lag nur ein einziger Block. Fynn dazu: «das soll nie mehr vorkommen dass eine einheit falsch auf der uhr ist.»
+
+- **Ursache:** Der Coach hatte die Einheit im Chat eingetragen und dabei eine zu kurze Dauer in die Planzeile geschrieben. Der Ablauf im Text dauert rund zwanzig Minuten länger. Die Prüfung verglich nur die Summe der Schritte mit der geplanten Dauer. Damit galt jeder richtige Entwurf als zu lang, und nach drei Versuchen kam der Ersatz: ein Block über die geplante Zeit. Umgekehrt ging eine falsche Schrittfolge durch, solange die Summe ungefähr stimmte. So lagen bei derselben Person noch vier Läufe auf der Uhr, die nach Watt steuerten, obwohl der Text das Tempo vorgibt.
+- **Gebaut:**
+  - Die Gegenprobe (`web/lib/uhr/gegenprobe.ts`) liest den Text ein zweites Mal, unabhängig vom Erbauer. Jede Wiederholung, Pause und Dauer muss in den Schritten stehen, egal ob sie vom Code, vom Modell oder aus dem Speicher kommen.
+  - Widersprechen sich Text und geplante Dauer, gilt der Text, sobald er jeden Schritt mit seiner Zahl nennt.
+  - Was schon auf der Uhr liegt und dem Text widerspricht, ersetzt der Sammel-Push ab dem nächsten Tag einmal (`neuerAblauf`, `stehtFalschAufDerUhr`). Danach ist Ruhe.
+  - Der Erbauer liest mehr Schreibweisen: Pausen, die erst nach dem Auslaufen stehen, Rückwege bergab, Bedingungen, Werte «zur Kontrolle».
+  - Die Regeln stehen in REGELN.md bei «Auf der Uhr steht jede Zahl aus dem Plan». Am Modell ändert sich nichts.
+- **An echten Einheiten gemessen, nur gelesen:** Von 361 Ausdauer-Einheiten baut der Code 335 selbst, seit Mitte Dezember 157 von 163. Gegenüber vorher ist keine davon anders. Von den 28 gespeicherten Schrittfolgen ab morgen würden fünf ersetzt, alle zu Recht, und beim zweiten Durchgang keine mehr.
+- **Geprüft:** volle Suite mit 10'167 Tests, dazu 421 erfundene Einheiten und 61 Gegenproben, alle rot. Zwei Tests der Suite waren rot, und beide zeigten einen echten Fehler:
+  - Ein Muster in `watchStepGen.ts` stand in `String.raw`. Der verkleinerte Code in Produktion liest das unter Umständen anders als der Quelltext.
+  - Bei einer Einheit ohne geplante Dauer wurde eine richtige Schrittfolge ersetzt, weil das Einlaufen im Text fehlte. Ohne geplante Dauer zählt die Länge jetzt nur, wenn der Text alles ausschreibt.
+- **Offen:** Die falsche Dauer in der Planzeile bleibt stehen. Sie wird in einem zweiten Schritt schon beim Eintragen an den Text angeglichen.
+
+**Lehren**
+
+- Eine Prüfung gegen eine Zahl ist nur so gut wie diese Zahl. Hier war die Vorgabe falsch und nicht der Entwurf.
+- Ein ehrlicher Ersatz ist auch falsch, wenn der richtige Ablauf im Text steht.
+- Zwei Leser für denselben Text: Der zweite fand einen Lesefehler des ersten, den kein Test kannte.

@@ -118,7 +118,7 @@ gruppe("Sauber und kontrolliert: Technik vor Gewicht.", [
 
 gruppe("Locker: du kannst dich die ganze Zeit unterhalten.", [
   ["Ausfahrt: Negative Split", "STRUKTUR (50 Min): 10 Min @ 110–125 W einrollen, 17 Min untere Grenze @ 130–138 W, 18 Min obere Grenze @ 142–150 W, 5 Min ausfahren @ 105–115 W. Kadenz 85–95 U/min.", "cycling", 50,
-    "auf 10 [110-125 W] | 17 [130-138 W] «Locker» | 18 [142-150 W] «Locker, 85-95 U/min» | aus 5 [105-115 W]"],
+    "auf 10 [110-125 W] | 17 [130-138 W] «Locker, 85-95 U/min» | 18 [142-150 W] «Locker, 85-95 U/min» | aus 5 [105-115 W]"],
   ["Lockere Einheit", "Ca. 45 Min locker, ggf. wieder erste Schwellen-Anteile.", "running", 45, "45 «Locker»"],
   ["Lauf locker", "40 Min laufen, Puls immer deutlich unter der Schwelle.", "running", 40, "40 «Locker»"],
   ["Locker aufs Rad", "Ein Fahrtspiel wäre auch möglich, heute aber gleichmässig: 50 Min locker auf dem Rad.", "cycling", 50, "50 «Locker»"],

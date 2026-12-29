@@ -54,9 +54,12 @@ test("die Struktur-Treue haengt in der Bewertung jedes Entwurfs", () => {
   );
   // Und die Bewertung ist wirklich der Haken der Erzeugung, nicht nur eine
   // Funktion daneben.
-  const gen = watchStepGen.slice(watchStepGen.indexOf("export async function generateWatchSteps"));
-  assert.match(gen.slice(0, 6000), /return mitNachbesserung\(/, "die Erzeugung muss ueber mitNachbesserung laufen");
-  assert.match(gen.slice(0, 6000), /\(steps\) => bewerteEntwurf\(params, steps\)/, "mitNachbesserung muss bewerteEntwurf bekommen");
+  const ab = watchStepGen.indexOf("export async function generateWatchSteps");
+  const gen = watchStepGen.slice(ab, watchStepGen.indexOf("\n}\n", ab));
+  assert.match(gen, /const vomModell = await mitNachbesserung\(/, "die Erzeugung muss ueber mitNachbesserung laufen");
+  assert.match(gen, /const bewerte = \(steps: WatchStep\[\]\): EntwurfBewertung =>[\s\S]{0,300}: bewerteEntwurf\(params, steps\);/, "mitNachbesserung muss bewerteEntwurf bekommen");
+  // Seit dem 29.12.2026 (R-135): widersprechen sich Text und geplante Dauer, liest das Modell als Zweites.
+  assert.match(gen, /return entscheide\(textTreu, vomModell, \(steps\) => bewerteEntwurf\(params, steps\)\);\s*$/, "was gilt, entscheidet dieselbe Bewertung");
 });
 
 test("ensureWatchPlan prueft auch eine bereits GESPEICHERTE Struktur", () => {
@@ -188,7 +191,10 @@ test("Kraft-Pruefung und Zielwert-Plausibilitaet haengen in DERSELBEN Bewertung 
 });
 
 test("ensureWatchPlan bereinigt die Ziele auf JEDEM Rueckgabeweg — gespeichert wie erzeugt", () => {
-  const fn = watchStepGen.slice(watchStepGen.indexOf("export async function ensureWatchPlan"));
+  // Seit dem 29.12.2026 steht die Bereinigung in wieAufDerUhr: der Vergleich mit dem Text (neuerAblauf) braucht sie auch.
+  const ab = watchStepGen.indexOf("export function wieAufDerUhr");
+  const fn = watchStepGen.slice(ab, watchStepGen.indexOf("\n}\n", ab));
+  const ensure = watchStepGen.slice(watchStepGen.indexOf("export async function ensureWatchPlan"));
   // Seit R-79 (24.09.2026) geht der Plan zuerst durch ohnePaceBergauf, die
   // Bereinigung bekommt dessen Ergebnis — auf demselben einen Weg. Seit dem
   // 07.11.2026 vorher durch die Normalisierung, und die Bereinigung kennt
@@ -201,13 +207,14 @@ test("ensureWatchPlan bereinigt die Ziele auf JEDEM Rueckgabeweg — gespeichert
   assert.match(fn, /const nurEine =\s*\(opts\?\.fuehrt\s*\? schritteOhneZiele\(berg\.plan, fremdeGroessen\(opts\.fuehrt\)\)/, "die eine festgelegte Groesse muss auf jedem Rueckgabeweg greifen");
   assert.match(fn, /\? schritteOhneZiele\(berg\.plan, fremdeGroessen\(lautText\), true\)\s*: null\) \?\? berg\.plan;/, "die Kennzeichnung im Text muss auf jedem Rueckgabeweg greifen");
   assert.match(fn, /const test = uhrTestOhneZiel\(nurEine, row\.title\);/, "der Test ohne Zielwert muss auf jedem Rueckgabeweg greifen");
-  assert.match(fn, /bereinigeZiele\(test\.plan, opts\?\.schwellen, \{ kadenzText: row\.detail \}\)/, "die Bereinigung muss in ensureWatchPlan liegen");
+  assert.match(fn, /bereinigeZiele\(test\.plan, opts\?\.schwellen, \{ kadenzText: row\.detail \}\)/, "die Bereinigung muss auf dem einen Weg liegen");
   // Seit R-150 zuletzt: keine Kadenz in den Schritten, die der Text nicht nennt.
-  assert.match(fn, /const ohneKadenz = nenntKadenz\(row\.detail\) \? b\.plan : schritteOhneKadenz\(b\.plan\);/, "die Kadenz-Bereinigung muss auf jedem Rueckgabeweg greifen");
+  assert.match(fn, /return \{ plan: nenntKadenz\(row\.detail\) \? b\.plan : schritteOhneKadenz\(b\.plan\),/, "die Kadenz-Bereinigung muss auf jedem Rueckgabeweg greifen");
   // Kein Rueckgabeweg mit einem rohen Plan: jedes `ok: true` laeuft ueber
   // die Hilfsfunktion, die bereinigt.
-  const rohe = fn.match(/return \{\s*ok: true(?: as const)?,\s*watchPlan: (?!ohneKadenz\b)/g) ?? [];
-  assert.equal((fn.match(/watchPlan: ohneKadenz\b/g) ?? []).length, 1, "genau ein Rueckgabeweg traegt den bereinigten Plan");
+  assert.match(ensure, /const fertig = [\s\S]{0,200}const \{ plan: bereinigt, verluste \} = wieAufDerUhr\(plan, row, opts\);/, "die Hilfsfunktion muss bereinigen");
+  const rohe = ensure.match(/return \{\s*ok: true(?: as const)?,\s*watchPlan: (?!bereinigt\b)/g) ?? [];
+  assert.equal((ensure.match(/watchPlan: bereinigt\b/g) ?? []).length, 1, "genau ein Rueckgabeweg traegt den bereinigten Plan");
   assert.equal(rohe.length, 0, `ein Rueckgabeweg umgeht die Bereinigung: ${rohe.join(" | ")}`);
 });
 

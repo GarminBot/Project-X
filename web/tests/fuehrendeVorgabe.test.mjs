@@ -31,6 +31,18 @@ test("Zielwerte im Text: Tempo, Watt, Puls — und was keiner ist", () => {
   }
 });
 
+test("Watt mit dem Wort davor und ohne Einheit dahinter (29.12.2026): ein Kontrollwert, kein Ziel", () => {
+  // Vier Laeufe steuerten auf der Uhr nach Watt, weil diese Schreibweise niemand las.
+  const text = "35 Min locker bei 5:50–6:10/km. Watt 260–280 zur Kontrolle.";
+  assert.deepEqual(kurz(text), [["tempo", 350, 370], ["watt", 260, 280]]);
+  assert.equal(V.zielAngaben(text)[1].kontrolle, true);
+  assert.equal(V.fuehrtLautText(text), "tempo");
+  assert.deepEqual(kurz("Locker laufen, Laufleistung unter 270."), [["watt", null, 270]]);
+  // Dieselbe Zahl mit Einheit bleibt EINE Angabe, und eine Dauer oder ein Prozentwert ist keine Leistung.
+  assert.deepEqual(kurz("Watt: 210–222 W im Sweet Spot."), [["watt", 210, 222]]);
+  assert.deepEqual(kurz("Leistung über 60 Min halten, Leistung bei 90 % der Schwelle."), []);
+});
+
 test("Einlaufen, Pausen und Kontrollwerte sind keine Zielwerte der Einheit", () => {
   const [ein, haupt, pause] = V.zielAngaben("12 Min einrollen bei 100-140 W, 3×10 Min bei 240-250 W, dazwischen 3 Min bei 110 W");
   assert.deepEqual([ein.nebenteil, haupt.nebenteil, pause.nebenteil], [true, false, true]);

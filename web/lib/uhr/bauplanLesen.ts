@@ -110,7 +110,14 @@ const KEIN_AUFBAU: RegExp[] = [
   // Was war: «die 90 Min vom Samstag», «85 Min am 19.09.», «rund 180 Min/Woche».
   rx(String.raw`${ZZ}\s*(?:min(?:uten)?|km|h|std|stunden?)\s+(?:am|vom)\s+(?:(?:letzten|vergangenen|kommenden|nächsten)\s+)?(?:(?:mo|di|mi|do|fr|sa|so)(?:ntag|enstag|ttwoch|nnerstag|eitag|mstag|nntag)?(?![a-z])|\d{1,2}\.(?:\s?\d{1,2}\.)?)`, "g"),
   // Woran der Test gemessen wird: «gewertet nur die letzten 20 Min», «Zeit der 20 Minuten notieren».
-  rx(String.raw`gewertet[^.;]*|(?:zeit|distanz|puls|pace|tempo|schnitt|leistung)\s+der\s+(?:letzten\s+)?${ZZ}\s*min(?:uten)?`, "g"),
+  // «…, danach 10 Min auslaufen» gehoert nicht mehr dazu.
+  rx(String.raw`gewertet(?:(?!,?\s*(?:und\s+)?(?:dann|danach|anschliessend|abschliessend|zum schluss)(?![a-z]))[^.;])*|(?:zeit|distanz|puls|pace|tempo|schnitt|leistung)\s+der\s+(?:letzten\s+)?${ZZ}\s*min(?:uten)?`, "g"),
+  // «die letzten 20 Sek jeder Wiederholung ruhig bleiben»: ein Stueck IN der Wiederholung, kein eigenes.
+  rx(String.raw`(?:ersten|letzten)\s+${ZZ}\s*(?:s|sek(?:unden)?|min(?:uten)?|m|meter)\s+(?:(?:jede[rs]?|pro|je|eine[rs]|in\s+jede[rm]?)\s+(?:[a-z]+\s+)?(?:wiederholung|intervall|abschnitt|block|belastung|wdh|runde|serie)|(?:der|des)\s+(?:wiederholung|intervalls|abschnitts|blocks|belastung))[a-z]*`, "g"),
+  // «so hart, wie du 40 Min durchhalten kannst», «ein Tempo, das du 60 Min halten könntest»: ein Vergleich.
+  rx(String.raw`(?<![a-z])(?:wie|als|das|die|den)\s+(?:du|man)(?![a-z])[^,;.:()]*`, "g"),
+  // «am Ende wären noch etwa 30 s drin», «du könntest 5 Min weiterlaufen»: was waere, nicht was dran ist.
+  rx(String.raw`[^,;.:()]*(?<![a-z])(?:wäre[nst]*|hätte[nst]*|würde[nst]*|könnte[nst]*)(?![a-z])[^,;.:()]*`, "g"),
   rx(String.raw`${ZZ}\s*-?\s*(?:min(?:uten)?|h|std|stunden?|km)\s*(?:/|pro|je)\s*woche|${ZZ}\s*-?\s*h-?\s*budget`, "g"),
   rx(String.raw`(?<![\d:,.x-])\d{1,3}\s+statt\s+\d{1,3}\s*(?:min(?:uten)?|km)(?![a-z])`, "g"),
   rx(String.raw`um\s*-?\s*${Z}\s*(?:-|bis)\s*-?\s*${Z}\s*%`, "g"),
@@ -173,7 +180,7 @@ const KEIN_AUFBAU: RegExp[] = [
 export const ERSATZPLAN = /(?<![a-z])(?:plan b(?![a-z])|alternativ(?:e|plan)?\s*:|bei absage|f(?:a|ae)llt .{0,30} aus)[\s\S]*$/g;
 
 /** Ein Satz mit einer Bedingung sagt, was sonst waere, nicht was dran ist. */
-const BEDINGUNG = /^\s*(?:falls|wenn|sollte|sobald|normalerweise|nach wiederholung|bei (?:auff|m(?:u|ue)d|schmerz|bedarf))/;
+const BEDINGUNG = /^\s*(?:falls|wenn|sollte|sobald|normalerweise|nach wiederholung|bei (?:auff|m(?:u|ue)d|schwer|schmerz|bedarf|zeitmangel|zeitnot|wenig zeit|hitze|glatteis|sturm|starke[mnr]))/;
 
 /** «Danach die Werte der letzten 20 Min notieren»: was mit dem Ergebnis geschieht, ist kein Schritt. */
 const BIS_ZEICHEN = String.raw`(?:(?!\s-\s)[^,.;:()])*`;
@@ -201,8 +208,8 @@ const STRUKTUR = rx(
 ).source;
 const SERIENWORT = String.raw`(?:serien?|s(?:a|ae)tzen?|bl(?:o|oe)cken?|sets?|runden?|durchg(?:a|ae)ngen?)`;
 const FUELL = String.raw`(?:(?:a|zu|von|mit|je|jeweils|uber|ueber|ca\.?|rund|etwa|:|~|-)\s*)*`;
-/** Bis zu zwei Eigenschaftswoerter: «3 kurze Steigerungen», «6 zügige Abschnitte». */
-const EIGEN = String.raw`(?:[a-z]+(?:e|en|er)\s+){0,2}`;
+/** Bis zu zwei Eigenschaftswoerter: «3 kurze Steigerungen», «vier kurze, schnelle Abschnitte». */
+const EIGEN = String.raw`(?:[a-z]+(?:e|en|er),?\s+){0,2}`;
 
 const ANZAHL_X = new RegExp(String.raw`(?<![\d.,:§a-z])(${N})(?:${STRICH}(${N}))?\s*(?:x|mal)\s*\(?\s*${FUELL}$`);
 const ANZAHL_WORT = new RegExp(String.raw`(?<![\d.,:§a-z])(${N})(?:${STRICH}(${N}))?\s+${EIGEN}(${STRUKTUR})\s*\(?\s*${FUELL}$`);
@@ -314,7 +321,8 @@ export function satzteile(t: string, original: string, angaben: Angabe[], ziele:
     const abgekuerzt = z === "." && (ABKUERZUNG.test(t.slice(Math.max(0, i - 8), i)) || (/(?:^|[^a-z])min$/.test(t.slice(Math.max(0, i - 4), i)) && /^\s+[a-zäöü]/.test(original.slice(i + 1, i + 4))));
     if (/[.!?]/.test(z) && /\s/.test(t[i + 1] ?? "") && !abgekuerzt) grenze(i + 1, ".", true);
     if (z === "+" && !/\d/.test(t[i - 1] ?? "")) grenze(i + 1, "+");
-    if (z === "/" && (angaben.some((a) => a.bis <= i && !/\S/.test(t.slice(a.bis, i))) || /\s/.test(t[i - 1] ?? ""))) grenze(i + 1, "/");
+    // «30 s hart / 15 s locker», «30 s hart/15 s locker»: vor oder nach dem Strich steht eine Menge.
+    if (z === "/" && (angaben.some((a) => (a.bis <= i && !/\S/.test(t.slice(a.bis, i))) || (a.ab > i && !/\S/.test(t.slice(i + 1, a.ab)))) || /\s/.test(t[i - 1] ?? ""))) grenze(i + 1, "/");
     if (z === "-" && /\s/.test(t[i - 1] ?? "") && /\s/.test(t[i + 1] ?? "")) grenze(i + 1, "-");
   }
   for (const m of t.matchAll(VERBINDER)) grenze(m.index, m[0]);
