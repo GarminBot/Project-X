@@ -42,7 +42,7 @@ const VO2 = {
   watchEligible: true,
 };
 const ABLAUF = "auf 12 | 10x(40s «Über der Schwelle», P 20s «Locker») | P 4 «Serienpause» | 10x(40s «Über der Schwelle», P 20s «Locker») | aus 10";
-const eingabe = ({ watchSport, watchEligible, ...z }) => ({ ...z, sport: watchSport, schwellen: SCHWELLEN });
+const eingabe = ({ watchSport, ...z }) => ({ ...z, sport: watchSport, schwellen: SCHWELLEN });
 
 test("Text und Dauer widersprechen sich: der Ablauf aus dem Text geht auf die Uhr, nie der eine Block", async (t) => {
   still(t);

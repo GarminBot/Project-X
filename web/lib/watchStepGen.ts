@@ -52,6 +52,7 @@ import {
 import type { Schwellen, Verlust } from "./uhr/abbildung";
 import { gespeicherterText } from "./ausgabeFilter";
 import { bauePlan, type BauplanEingabe } from "./uhr/bauplan";
+import { gegenprobe } from "./uhr/gegenprobe";
 import { mitUmlauten } from "./umlaute";
 
 // Ein einzelnes Workout ist klein (gemessen 90-280 Output-Tokens). Grosszügig
@@ -659,7 +660,7 @@ function zielWiderspricht(alt: WatchPlan, neu: WatchPlan, detail: string, fuehrt
   const steht = (wert: number, pace: boolean) => {
     const sek = Math.round(wert * 60);
     const zahl = pace ? `${Math.floor(sek / 60)}:${String(sek % 60).padStart(2, "0")}` : String(Math.round(wert));
-    return new RegExp(String.raw`(?<![\d.,:])${zahl}(?![\d:])`).test(detail);
+    return new RegExp(`(?<![\\d.,:])${zahl}(?![\\d:])`).test(detail);
   };
   return da.some((s, i) => {
     const [x, y] = [s.target, soll[i].target];
@@ -696,13 +697,14 @@ export function neuerAblauf(
   const neu: WatchPlan = { ...alsWatchPlan(bau, sport), nachgebaut: new Date().toISOString().slice(0, 10) };
   const [jetzt, vorher] = [wieAufDerUhr(neu, row, opts).plan, wieAufDerUhr(da, row, opts).plan];
   if (gleicherAblauf(jetzt, vorher)) return null;
-  const daneben = (ist: number, soll: number) => Math.abs(ist - soll) > Math.max(5, 0.15 * soll);
   const [istMin, sollMin] = [vorher, jetzt].map((p) => geschaetzteMinuten(p, opts?.schwellen));
   // Verglichen wird mit dem Ablauf aus dem Text, er trifft die geplante Dauer: fuenf Steigerungen mit laengeren
-  // Pausen sind bei «4–5 Steigerungen» so richtig wie vier.
+  // Pausen sind bei «4–5 Steigerungen» so richtig wie vier. Ohne geplante Dauer sagt nur ein ausgeschriebener Text,
+  // wie lange es dauert: «4×3 Min an der Schwelle» laesst das Einlaufen offen.
+  const dauerSteht = (row.durationMin ?? 0) > 0 || gegenprobe(row.detail, jetzt.steps, { gesamtMin: sollMin }).ausgeschrieben;
   const falsch =
     !!da.vereinfacht ||
-    daneben(istMin, sollMin) ||
+    (dauerSteht && Math.abs(istMin - sollMin) > Math.max(5, 0.15 * sollMin)) ||
     strukturBefunde(vorher, { detail: row.detail, durationMin: row.durationMin, schwellen: opts?.schwellen }).length > 0 ||
     zielWiderspricht(vorher, jetzt, row.detail, opts?.fuehrt);
   return falsch ? neu : null;
