@@ -414,6 +414,12 @@ export type UmfangKontext = {
    * Makroplan; hier ist sie die Grenze, und nichts wird gekuerzt.
    */
   vorgabeMin?: (montag: string) => number | null;
+  /**
+   * Eine Woche, die er nach der Rueckfrage mit mehr Minuten wollte, als die Rechnung hergibt
+   * (lib/bestaetigteWoche.ts): ihr Stand ist die Grenze. Niemand kuerzt sie von sich aus, und fuer noch
+   * mehr braucht es ein neues Ja. Null ohne sein Ja und im Aufbau nach einer Krankheit.
+   */
+  bestaetigt?: (montag: string) => number | null;
 };
 
 /**
@@ -433,11 +439,11 @@ export type WochenGrenze = {
   grenze: number;
   /** Der Schnitt, an dem die Rampe haengt (null im Wiedereinstieg ohne eigenen Schnitt). */
   schnitt: number | null;
-  /** Woher die Grenze kommt: die Rampe, das erreichte Wochenziel, der Weg zurueck nach mehreren schwachen Wochen, der Wiedereinstieg nach einer Pause, der Aufbau nach einer Krankheit — oder seine Vorgabe. */
-  grund: "rampe" | "ziel" | "schrittweise" | "wiedereinstieg" | "krankheit" | "vorgabe";
+  /** Woher die Grenze kommt: die Rampe, das erreichte Wochenziel, der Weg zurueck nach mehreren schwachen Wochen, der Wiedereinstieg nach einer Pause, der Aufbau nach einer Krankheit — oder seine Vorgabe oder sein Ja nach der Rueckfrage. */
+  grund: "rampe" | "ziel" | "schrittweise" | "wiedereinstieg" | "krankheit" | "vorgabe" | "bestaetigt";
   /** Hoechstens der Schnitt selbst: direkt davor fielen Wochen aus, die Steigerung kommt erst danach. */
   ohneSteigerung?: boolean;
-  /** Nur bei einer Vorgabe: was ohne sie gaelte. Der Coach nennt ihm beide Zahlen, wenn sie weit auseinanderliegen. */
+  /** Nur bei einer Vorgabe und nach seinem Ja: was ohne sie gaelte. Der Coach nennt ihm beide Zahlen, wenn sie weit auseinanderliegen. */
   ohneVorgabe?: number | null;
 };
 
@@ -473,11 +479,17 @@ export function grenzeFuer(montag: string, k: UmfangKontext): WochenGrenze | nul
   const stufe = s.minuten ? minutenImAufbau(montag, k, s.minuten) : null;
   if (stufe != null && (out == null || stufe <= out.grenze)) out = { grenze: stufe, schnitt: s.minuten, grund: "krankheit" };
   const vorgabe = k.vorgabeMin?.(montag);
-  if (vorgabe == null || vorgabe <= 0) return out;
+  if (vorgabe == null || vorgabe <= 0) {
+    const seine = k.bestaetigt?.(montag);
+    return out && seine != null && seine > out.grenze ? { grenze: seine, schnitt: s.minuten, grund: "bestaetigt", ohneVorgabe: out.grenze } : out;
+  }
   // Im Aufbau nach einer Krankheit hebt keine Vorgabe die Stufe auf.
   if (out && stufe != null && out.grenze < vorgabe) return out;
   return { grenze: vorgabe, schnitt: s.minuten, grund: "vorgabe", ohneVorgabe: out?.grenze ?? null };
 }
+
+/** Das Hoechste einer Entlastungswoche, oder was er nach der Rueckfrage mehr wollte. */
+export const entlastungBis = (montag: string, schnitt: number, k: UmfangKontext): number => Math.max(Math.round(schnitt * ENTLASTUNG_HOECHSTENS), k.bestaetigt?.(montag) ?? 0);
 
 export type UmfangsVerstoss = {
   montag: string;
@@ -519,6 +531,7 @@ function woher(g: WochenGrenze, montag: string, k: UmfangKontext): string {
   if (g.grund === "krankheit") return `Aufbau nach der Krankheit, ${schnitt}: ${imAufbau(montag, k.rueckkehr).map((r) => aufbauText(r, k.heute)).join("; ")}`;
   if (g.grund === "schrittweise") return `schrittweise zurueck nach mehreren Wochen mit wenig Training, ${schnitt}`;
   if (g.grund === "vorgabe") return `so vorgegeben`;
+  if (g.grund === "bestaetigt") return `so viel hat er nach der Rueckfrage bestaetigt, gerechnet waeren es hoechstens ${g.ohneVorgabe} Min`;
   if (g.grund === "ziel") return `${schnitt}, bis zum Wochenziel von ${k.wochenzielMin} Min und nicht darueber`;
   if (g.ohneSteigerung) return `${schnitt}, noch ohne Steigerung, weil die Woche davor deutlich unter dem Schnitt lag`;
   return `${schnitt}, ${mehrJeWoche(g.schnitt ?? 0)} je Woche`;
@@ -626,7 +639,7 @@ export function umfangsVerstoesse(zeilen: readonly UmfangPlanZeile[], k: UmfangK
     if (entlastung) {
       const b = schnittFuer(montag, k).minuten;
       if (b == null || b <= 0) continue;
-      const hoechstens = Math.round(b * ENTLASTUNG_HOECHSTENS);
+      const hoechstens = entlastungBis(montag, b, k);
       const ziel = `${Math.round(b * ENTLASTUNG_ZIEL.von)}–${Math.round(b * ENTLASTUNG_ZIEL.bis)} Min`;
       const warum = k.entlastungAm?.(montag) === true ? "Entlastungswoche des Zyklus" : "der Plan nennt sie Entlastung";
       if (woche > hoechstens + UMFANG_SPIEL_MIN) {
@@ -686,7 +699,12 @@ export function umfangAuftrag(k: UmfangKontext, von: string, bis: string, wochen
     if (!aufbau && k.ausgenommenAm?.(montag) === true) continue;
     if (!aufbau && k.entlastungAm?.(montag) === true && k.vorgabeMin?.(montag) == null) {
       const b = schnittFuer(montag, k).minuten;
-      if (b != null && b > 0) zeilen.push(`- Woche ab ${kurzDatum(montag)}: Entlastungswoche — ${Math.round(b * ENTLASTUNG_ZIEL.von)}–${Math.round(b * ENTLASTUNG_ZIEL.bis)} Min`);
+      const seine = k.bestaetigt?.(montag);
+      if (b != null && b > 0)
+        zeilen.push(
+          `- Woche ab ${kurzDatum(montag)}: Entlastungswoche — ` +
+            (seine != null && seine > Math.round(b * ENTLASTUNG_HOECHSTENS) ? `hoechstens ${seine} Min${ZUSATZ.bestaetigt}` : `${Math.round(b * ENTLASTUNG_ZIEL.von)}–${Math.round(b * ENTLASTUNG_ZIEL.bis)} Min`),
+        );
       continue;
     }
     const g = grenzeFuer(montag, k);
@@ -738,6 +756,7 @@ const ZUSATZ: Record<WochenGrenze["grund"], string> = {
   wiedereinstieg: " (Wiedereinstieg)",
   krankheit: " (Aufbau nach der Krankheit, geht jeder Vorgabe vor)",
   vorgabe: " (so vorgegeben, siehe Makroplan)",
+  bestaetigt: " (so viel hat er nach der Rueckfrage bestaetigt: deswegen wird nichts kuerzer, und es kommt nichts dazu)",
 };
 
 const GRUND_WORT: Record<WochenGrund, string> = {

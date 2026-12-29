@@ -68,14 +68,16 @@ async function ladeStand(userId: string, heute: string) {
   const umfang = umfangKontextAus(pruef.kontext);
   const skelett = g.profile.trainingSkeleton;
   const vorgegeben = (z: { date: string }) => umfangVorgegeben(skelett?.makroplan, z.date);
+  const bestaetigt = (z: { date: string }) => umfang?.bestaetigt?.(wochenMontag(z.date)) != null;
   return {
     genauBis: genauBisAm(heute, g.profile.planLastRegeneratedAt),
     umfang,
     zeilen: rows.filter((w) => w.date >= heute && w.herkunft !== "standard").map(alsKuerzZeile),
     // Heute bleibt: die Einheit ist vielleicht schon begonnen. Und was sein Trainer oder er selbst an
-    // Umfang vorgibt, geht der Last vor (Stufe 2 vor 4): dort fragt der Coach.
-    istFest: (z: KuerzZeile) => z.date <= heute || z.pinned === true || terminTage.has(z.date) || vorgegeben(z),
+    // Umfang vorgibt oder nach der Rueckfrage bestaetigt, geht der Last vor (Stufe 2 vor 4): dort fragt der Coach.
+    istFest: (z: KuerzZeile) => z.date <= heute || z.pinned === true || terminTage.has(z.date) || vorgegeben(z) || bestaetigt(z),
     vorgegeben,
+    bestaetigt,
     /** «Kuerz nichts, ohne mich zu fragen» (feste Regel "rueckfrage"). */
     fragtZuerst: fragtVorKuerzen(skelett?.festeRegeln, heute),
   };
@@ -215,8 +217,10 @@ async function nimmLastHeraus(userId: string, heute: string, s: Stand, grund: st
     }
   }
   if (teile.length === 0) {
-    const imPlan = s.zeilen.some((z) => z.date >= rahmen.von && z.date <= rahmen.bis && s.vorgegeben(z));
-    return imPlan ? fragen("der Umfang dieser Tage ist so vorgegeben (Makroplan)") : nichts("weil alles, was sich kuerzen liesse, vereinbart oder schon kurz ist");
+    const imRahmen = s.zeilen.filter((z) => z.date >= rahmen.von && z.date <= rahmen.bis);
+    if (imRahmen.some(s.vorgegeben)) return fragen("der Umfang dieser Tage ist so vorgegeben (Makroplan)");
+    if (imRahmen.some(s.bestaetigt)) return fragen("er hat den Umfang dieser Woche nach deiner Rueckfrage so bestaetigt");
+    return nichts("weil alles, was sich kuerzen liesse, vereinbart oder schon kurz ist");
   }
   await halteFest();
   return hinweise;

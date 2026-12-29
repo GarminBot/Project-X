@@ -6285,3 +6285,18 @@ Ein Athlet hatte kurze Intervalle auf dem Rad geplant, auf der Uhr lag nur ein e
 - Eine Prüfung gegen eine Zahl ist nur so gut wie diese Zahl. Hier war die Vorgabe falsch und nicht der Entwurf.
 - Ein ehrlicher Ersatz ist auch falsch, wenn der richtige Ablauf im Text steht.
 - Zwei Leser für denselben Text: Der zweite fand einen Lesefehler des ersten, den kein Test kannte.
+
+## 29.12.2026 — Eine bestätigte Woche bleibt auch nachts bestätigt (R-128, R-158)
+
+Am Nachmittag wurde das kurze Ja zum ersten Mal echt benutzt: Der Coach fragte, der Athlet tippte auf den Knopf mit der höheren Zahl, und die Woche stand so im Plan. Beim Nachlesen am Abend zeigte sich, dass die App das Ja in derselben Nacht selbst wieder aufgehoben hätte.
+
+- **Zuerst nachgemessen, nur gelesen:** zwei Trockenläufe mit dem alten Code, die Uhr auf kurz nach Mitternacht und auf den nächsten Mittag gestellt. Die Umplanung hätte dem Modell für den Rest der Woche keine Minute mehr gelassen, weil am selben Tag etwas Ungeplantes dazugekommen war. Am Mittag hätte die Lastprüfung gekürzt. Keiner der beiden Wege wusste von dem Ja, und der Coach hatte auf die Frage danach gesagt, das laufe automatisch.
+- **Gebaut:** `web/lib/bestaetigteWoche.ts` liest das Ja aus dem Änderungsprotokoll, wo es seit dem Mittag steht. In so einer Woche ist ihr Stand die Grenze. Umplanung, Neuaufbau, Netz, Lastprüfung, `/plan` und Chat rechnen damit, je Sportart ebenso. Krankheit und Vorgabe gehen vor. Die Lastprüfung lässt den Coach fragen, und er verspricht keine Kürzung mehr, die nicht kommt. Die Regeln stehen in REGELN.md bei «Eine bestätigte Woche bleibt bestätigt». Keine Migration, kein neuer Aufruf, am Modell ändert sich nichts.
+- **Danach:** dieselben Trockenläufe mit dem neuen Code. Die Umplanung lässt der Woche ihren ganzen Rest, und die Lastprüfung ändert keine Zeile.
+- **Geprüft:** volle Suite und Website grün, `tsc` und eslint ohne Fehler, 40 Gegenproben rot, eine davon erst nach einem zusätzlichen Testfall.
+- **Angepasster Test, bewusst:** `wochenumfangKontext` verlangte bei der nächsten Änderung nach dem Ja noch «ACHTUNG … Kuerze lockere Einheiten». Das kommt nicht mehr. Für eine volle Woche, zu der er nie Ja sagte, bleibt die Meldung.
+- **Offen:** Ob eine lange Aktivität ohne Puls, etwa Golf, als Training zählen soll, entscheidet Fynn. Heute zählt sie nach ihrer Dauer.
+
+**Lehre**
+
+- Wer eine Zusage möglich macht, sieht im selben Zug nach, welcher Lauf ohne Mensch sie später wieder aufhebt.

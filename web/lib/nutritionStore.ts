@@ -52,6 +52,7 @@ import {
 } from "./tdee";
 import { lastDaysZurich, todayIsoZurich, zonenTeile, zurichDayKey } from "./time";
 import { ladeKrankheitsVorgeschichte } from "./krankheitLaden";
+import { ladeBestaetigteWochen } from "./planProtokoll";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
 import { offenText, trainingFuerBedarf } from "./bedarfTraining";
@@ -538,7 +539,7 @@ export function angleichen(
  */
 export async function buildContext(userId: string, tiefe: Kontexttiefe): Promise<string> {
   const profile = await getAthleteProfile(userId);
-  const [activities, healthDays, races, memory, zyklusTage, rennserien, krankheitsVorher] = await Promise.all([
+  const [activities, healthDays, races, memory, zyklusTage, rennserien, krankheitsVorher, bestaetigteWochen] = await Promise.all([
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
@@ -547,6 +548,7 @@ export async function buildContext(userId: string, tiefe: Kontexttiefe): Promise
     // R-85: die Marker der MX-Rennserien — getRaces liefert sie bewusst nicht.
     getRennserien(userId),
     ladeKrankheitsVorgeschichte(userId),
+    ladeBestaetigteWochen(userId, todayIsoZurich()),
   ]);
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase } = await ladePlanSicht(userId, profile);
   const { fenster: mahlzeitenFenster } = await ladeMahlzeitenFenster(userId);
@@ -563,6 +565,7 @@ export async function buildContext(userId: string, tiefe: Kontexttiefe): Promise
     zyklusTage,
     races,
     rennserien,
+    bestaetigteWochen,
     plan,
     roughPlan,
     macroOutlook,

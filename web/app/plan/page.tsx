@@ -50,6 +50,7 @@ import { dispatchProactiveCheck } from "@/lib/proactive";
 import { getActivities, getAthleteProfile, getConnections, getPastPlannedWorkouts, getRaces, getRennserien } from "@/lib/repo";
 import { BIKE_PAUSE_MIN_TAGE, rennserieLage, renntageDerSerie, wirksameRennserien } from "@/lib/rennserie";
 import { ladeKrankheitsLage } from "@/lib/krankheitLaden";
+import { ladeBestaetigteWochen } from "@/lib/planProtokoll";
 import { krankheitsHinweis } from "@/lib/krankheitSperre";
 import { aktiveTerminTage } from "@/lib/partnerTermine";
 import { saisonLage } from "@/lib/saison";
@@ -250,7 +251,10 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // Dieselben Eingaben wie Neuaufbau und Netz: sonst zeigt die Seite "keine
   // Kraft in dieser Woche", waehrend das Netz wegen einer Krankheit bewusst nichts
   // eintraegt, oder nennt als Platz den Tag einer Verabredung.
-  const krankheit = await ladeKrankheitsLage(user.sub, today, { bis: sicht.bis }).catch(() => null);
+  const [krankheit, bestaetigteWochen] = await Promise.all([
+    ladeKrankheitsLage(user.sub, today, { bis: sicht.bis }).catch(() => null),
+    ladeBestaetigteWochen(user.sub, today).catch(() => []),
+  ]);
   const pruef = baueWochenKontext({
     profile,
     races,
@@ -260,6 +264,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     krankheit,
     terminTage: aktiveTerminTage(gemeinsameTermine),
     rennserien,
+    bestaetigteWochen,
   });
   // Die Fundamentphase (lib/fundament.ts): nur, was die Planpflege gespeichert hat —
   // die Steuerung aus dem gemeinsamen Pruef-Kontext, der vermerkte Entscheid, der

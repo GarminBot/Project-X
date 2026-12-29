@@ -83,6 +83,7 @@ import type { CoachTurnLog } from "@/db/schema";
 import { shiftIsoDate, todayIsoIn, todayIsoZurich, todayRangeZurich, zeitzoneOderZurich } from "@/lib/time";
 import { offeneZusagen } from "@/lib/zusagen";
 import { ladeKrankheitsVorgeschichte } from "@/lib/krankheitLaden";
+import { ladeBestaetigteWochen } from "@/lib/planProtokoll";
 import { normalisiereBeschwerden } from "@/lib/beschwerden";
 import { wiedereinstiegAus } from "@/lib/wiedereinstieg";
 import { fundamentStandFuerPruefung } from "@/lib/fundament";
@@ -263,7 +264,7 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
   // «Uhr nicht getragen»: ab dieser Antwort nennt niemand mehr Werte der letzten Nacht (R-143).
   if (lastUserMessage) await merkeNachtMeldung(user.sub, lastUserMessage.content);
 
-  const [profile, activities, healthDays, zyklusTage, races, zyklusMarker, rennserien, krankheitsVorher] = await Promise.all([
+  const [profile, activities, healthDays, zyklusTage, races, zyklusMarker, rennserien, krankheitsVorher, bestaetigteWochen] = await Promise.all([
     getAthleteProfile(user.sub),
     getActivities(user.sub, LAST_ZEILEN),
     // 14 statt Default 7 — der Coach soll für die Planung mind. 14 Tage
@@ -281,6 +282,7 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
     // R-85: die Marker der MX-Rennserien — getRaces liefert sie bewusst nicht.
     getRennserien(user.sub),
     ladeKrankheitsVorgeschichte(user.sub),
+    ladeBestaetigteWochen(user.sub, todayIsoZurich()),
   ]);
 
   // PDFs sofort als Gedächtnis-Eintrag ablegen, BEVOR der Athletenkontext
@@ -558,7 +560,7 @@ async function beantworteAnfrage(req: Request, gleich: GleichHalter) {
   const radBestwerteStand = await getLeistungskurven(user.sub, shiftIsoDate(todayIsoZurich(), -BESTWERTE_TAGE))
     .then((z) => radBestwerte(z, todayIsoZurich()))
     .catch(() => null);
-  const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, messwerte, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, ohneJetzt: true, geplant, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut, essplan });
+  const athletenKontextText = buildAthleteContext({ rennserien, bestaetigteWochen, profile, verbundeneApps, memory, messwerte, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, radBestwerte: radBestwerteStand, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, ohneJetzt: true, geplant, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut, essplan });
 
   // Worauf sich eine kurze Nachricht bezieht (R-138) — siehe lib/chatbot.ts. Seine neue Nachricht
   // steht hier schon im Verlauf; der Faden laesst sie weg.

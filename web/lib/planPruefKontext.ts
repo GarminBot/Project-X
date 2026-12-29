@@ -29,7 +29,8 @@ import { plyoRahmen } from "./plyometrie";
 import { BLOCK_VERTEILT_ABSTAND_TAGE, HARTE_TAGE_ABSTAND_TAGE, HARTE_TAGE_MAX, mastersPruefKontext, mastersRahmen, vo2maxPflichtAus, vo2maxStand, type PlanZeileKurz } from "./masters";
 import { betriebeneFamilien, faelltAus, hartBudget, normalisiereSkelett, wettkampfDaten } from "./skeleton";
 import { ABSTAND_TAGE, HARTE_NEBENSPORT } from "./harteTage";
-import { aufzeichnungsTage, bezugsMontag, imAufbau, nenntEntlastung, vergangeneMinutenJeTag, wochenSchnitt, type UmfangEinheit } from "./wochenumfang";
+import { aufzeichnungsTage, bezugsMontag, imAufbau, minutenVonZeile, nenntEntlastung, vergangeneMinutenJeTag, wochenSchnitt, type UmfangEinheit } from "./wochenumfang";
+import { standDerWoche, type BestaetigteWoche } from "./bestaetigteWoche";
 import { mergeDuplicateActivities, type LoggedActivity } from "./analyticsShaping";
 import { sportName } from "./einheitBildDaten";
 import { sportFamilie } from "./sportFamilie";
@@ -401,6 +402,12 @@ export type PruefKontextEingabe = {
    * ohne sie verlangte die Entlastungswoche, die Planung und Kontext nicht vorsehen.
    */
   rennserien: readonly RennserieMarker[];
+  /**
+   * Die Wochen, die er nach der Rueckfrage mit mehr Minuten wollte (lib/planProtokoll.ts
+   * ladeBestaetigteWochen). PFLICHT wie terminTage: eine Stelle ohne sie kuerzte, wozu er Ja sagte.
+   * Ohne `vergangen` prueft niemand den Umfang, dann genuegt eine leere Liste.
+   */
+  bestaetigteWochen: readonly BestaetigteWoche[];
   /** Hat der Aufrufer die Kraftlage schon gerechnet (buildAthleteContext)? Sonst wird sie hier gerechnet. */
   kraftLage?: KraftLage;
   alter?: number | null;
@@ -729,10 +736,17 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
           const ausgenommenAm = (montag: string) =>
             lagerWoche(montag) || ausnahmen.some((x) => (x.art === "rennserie" || x.art === "krank") && x.von <= shiftIsoDate(montag, 6) && x.bis >= montag);
           const wiederaufbau = wiederaufbauZeiten(normalisiereBeschwerden(profile.beschwerden));
+          // Im Aufbau nach einer Krankheit hebt auch sein Ja die Stufe nicht auf.
+          const bestaetigteWoche = (montag: string) =>
+            imAufbau(montag, rueckkehr).length > 0 ? null : ((a.bestaetigteWochen ?? []).find((w) => w.montag === montag) ?? null);
           return {
             schnitt: schnittVor(bezug),
             schnittVor,
             vergangenProTag: proTag,
+            bestaetigt: (montag: string) => {
+              const w = bestaetigteWoche(montag);
+              return w ? standDerWoche(w, w.minuten, proTag, heute, minutenVonZeile) : null;
+            },
             entlastungAm: (montag: string) => ausnahmen.some((x) => x.art === "deload" && x.von <= montag && x.bis >= montag),
             ausgenommenAm,
             rueckkehr,
@@ -748,6 +762,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
               ohnePauseBis,
               rueckkehr,
               genannt: (familie) => genannteMinuten(profile, familie),
+              bestaetigteWoche,
               ausgenommenAm: (montag, familie) =>
                 (ausgenommenAm(montag) && imAufbau(montag, rueckkehr).length === 0) ||
                 wiederaufbau.some((w) => w.sportarten.includes(familie) && w.von <= shiftIsoDate(montag, 6) && w.bis > montag),

@@ -63,7 +63,7 @@ import {
 import { beanspruchePlanAnstoss, ladeAnstossLage, PLAN_SPERRE_GILT_MS, vermerkePlanAnstoss } from "./repo";
 import { ANSTOSS_TAKT_MS, ANSTOSS_WARTEN_MAX_MS, naechsterAnstossSchritt, nimmAnstossAuf, type OffenerAnstoss } from "./planAnstoss";
 import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
-import { mitPlanProtokoll, vermerkeKonflikt } from "./planProtokoll";
+import { ladeBestaetigteWochen, mitPlanProtokoll, vermerkeKonflikt } from "./planProtokoll";
 import { baueWochenKontext } from "./planPruefKontext";
 import { abstandKontextAus, abstandZeilen, folgetageBefunde, kraftKontextAus, makroBefundeFuer, regelLageAus, umfangKontextAus, wochenBilanzenFuer, type PruefKontext } from "./planSanity";
 import { alleUmfangsVerstoesse, lastJeSportartAuftrag } from "./lastJeSportart";
@@ -2483,7 +2483,7 @@ async function ladeEingaben(userId: string) {
   // der 90-Sekunden-Sperre verworfen worden. Mit dem Stand vom Lesen holt die
   // Planpflege (planRefreshNeed) solche Aenderungen nach (Review 23.09.2026).
   const stand = new Date();
-  const [profile, activities, healthDays, races, memory, oldWorkouts, garminRow, zyklusTage, rennserien, krankheitsVorher] = await Promise.all([
+  const [profile, activities, healthDays, races, memory, oldWorkouts, garminRow, zyklusTage, rennserien, krankheitsVorher, bestaetigteWochen] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, LAST_ZEILEN),
     // 14 statt Default 7 — mind. 14 Tage Gesundheitsdaten für die Planung.
@@ -2498,8 +2498,9 @@ async function ladeEingaben(userId: string) {
     // R-85: die Marker der MX-Rennserien — getRaces liefert sie bewusst nicht.
     getRennserien(userId),
     ladeKrankheitsVorgeschichte(userId),
+    ladeBestaetigteWochen(userId, todayIsoZurich()),
   ]);
-  return { stand, profile, activities, healthDays, races, memory, oldWorkouts, garminRow, zyklusTage, rennserien, krankheitsVorher };
+  return { stand, profile, activities, healthDays, races, memory, oldWorkouts, garminRow, zyklusTage, rennserien, krankheitsVorher, bestaetigteWochen };
 }
 
 export type PlanEingaben = Awaited<ReturnType<typeof ladeEingaben>>;
@@ -2576,6 +2577,7 @@ export async function baueLage(
     zyklusTage,
     races,
     rennserien,
+    bestaetigteWochen: eingaben.bestaetigteWochen,
     plan: currentPlan,
     roughPlan,
     macroOutlook,
@@ -2665,6 +2667,7 @@ export async function baueLage(
       krankheit,
       terminTage: aktiveTerminTage(gemeinsameTermine),
       rennserien,
+      bestaetigteWochen: eingaben.bestaetigteWochen,
     });
     wochenAuftrag =
       wochenvertragAuftrag({

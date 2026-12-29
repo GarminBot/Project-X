@@ -28,6 +28,7 @@ import { pruefeAussagen } from "./aussagenPruefung";
 import { fadenFuerSchreiber } from "./gespraechFuerSchreiber";
 import { durchsFrageTor, durchsHinweisTor, durchsVorliebenTor } from "./gespraechsStand";
 import { ladeKrankheitsVorgeschichte } from "./krankheitLaden";
+import { ladeBestaetigteWochen } from "./planProtokoll";
 import { strukturierterAufruf } from "./llm/strukturiert";
 import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS, PROAKTIV_VERLAUF_LADEN } from "./proaktivVerlauf";
 import { leseVerbrauch } from "./pricing";
@@ -52,7 +53,7 @@ import {
   getZyklusTage,
   leseLieferung,
 } from "./repo";
-import { currentTimeIn, todayRangeZurich } from "./time";
+import { currentTimeIn, todayIsoZurich, todayRangeZurich } from "./time";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { FORMAT_KURZ } from "./textFormat";
 import { stilFuer, stilSuffix } from "./coachStil";
@@ -165,6 +166,7 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
   // aus healthDays (60 Tage, RF-08a-Schwelle unerreichbar).
   const zyklusTage = s ? s.zyklusTage : await getZyklusTage(userId);
   const krankheitsVorher = s ? s.krankheitsVorher : await ladeKrankheitsVorgeschichte(userId);
+  const bestaetigteWochen = s ? s.bestaetigteWochen : await ladeBestaetigteWochen(userId, todayIsoZurich());
 
   // An einem Tag mit externer Tagesbilanz (Cronometer ueber Apple Health)
   // duerfen die per Foto/Chat GESCHAETZTEN Einzelmahlzeiten nicht zusaetzlich
@@ -283,7 +285,7 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
   const verlaufBlock = renderProaktivVerlauf(jungerVerlauf(verlauf), profile.timezone);
   const fadenBlock = fadenFuerSchreiber({ verlauf, einheiten: state?.activities ?? activities, tage: healthDays, profil: profile, geplant, plan });
 
-  const contextBlock = buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose: null /* bewusst weggelassen: Naehrstoff-Check, Wettkampfzeiten spielen keine Rolle */, activities, healthDays, krankheitsVorher, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, kalender, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday: meals, geplant, mahlzeitenFenster });
+  const contextBlock = buildAthleteContext({ rennserien, bestaetigteWochen, profile, memory, garmin, eigenePrognose: null /* bewusst weggelassen: Naehrstoff-Check, Wettkampfzeiten spielen keine Rolle */, activities, healthDays, krankheitsVorher, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, kalender, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday: meals, geplant, mahlzeitenFenster });
   const response = await strukturierterAufruf({
     userId,
     label: "ernaehrung",

@@ -168,6 +168,24 @@ test("das Modell bekommt die Woche, den Anlass und keinen der Bloecke, die nur e
   assert.ok(text.length < 110_000, `${text.length} Zeichen`);
 });
 
+test("hat er die volle Woche nach der Rueckfrage bestaetigt, bekommt das Modell ihren ganzen Rest, auch nach einem ungeplanten Ausflug", { skip }, async () => {
+  const auftrag = async (mitJa) => {
+    const id = await konto();
+    await db.insert(S.activities).values({ userId: id, externalId: `${id}-ausflug`, date: "2027-01-11", type: "hiking", title: "Wanderung", source: "Garmin", durationMin: 150, startedAt: ch("2027-01-11", "10:00") });
+    if (mitJa) await db.insert(S.planAenderungen).values({ userId: id, quelle: "athlet", stufe: 2, grund: "Im Chat: «ja»", konflikt: "Woche ab 11.01.: 285 Min geplant — hoechstens 255 Min (erfunden).", art: "geaendert", datum: SO, slot: "ganztags", gemeldetAm: JETZT });
+    anfragen.length = 0;
+    antworten = [[]];
+    assert.equal((await plane(id)).ok, true);
+    const [{ text }] = anfragen;
+    return { text, rest: Number(/Woche ab 11\.01\.: hoechstens \d+ Min[^\n]*bleiben hoechstens (\d+) Min/.exec(text)?.[1]) };
+  };
+  // Ab Mittwoch stehen 200 Minuten im Plan: 50, 40, 30 und 80.
+  assert.ok((await auftrag(false)).rest < 150, "ohne sein Ja frisst die Wanderung den Rest der Woche");
+  const mit = await auftrag(true);
+  assert.equal(mit.rest, 200);
+  assert.match(mit.text, /so viel hat er nach der Rueckfrage bestaetigt: deswegen wird nichts kuerzer, und es kommt nichts dazu/);
+});
+
 test("ein Vorschlag, der etwas Festes bricht, geht einmal zurueck; bleibt er so, steht der alte Plan weiter", { skip }, async () => {
   const id = await konto();
   const vorher = await zeilenVon(id);

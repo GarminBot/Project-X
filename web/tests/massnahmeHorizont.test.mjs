@@ -33,7 +33,7 @@ const { users, athleteProfiles } = await import("../db/schema.ts");
 const { inArray } = await import("drizzle-orm");
 const repo = await import("../lib/repo.ts");
 const { buildAthleteContext } = await import("../lib/coach.ts");
-const { shiftIsoDate, todayIsoZurich } = await import("../lib/time.ts");
+const { shiftIsoDate, todayIsoZurich, wochenMontag } = await import("../lib/time.ts");
 
 // Fynns Plan, wie er am 30.10. in der Produktion stand (Titel und Typ).
 const FYNN_PLAN = [
@@ -162,7 +162,7 @@ after(async () => {
   if (konten.length > 0) await db.delete(users).where(inArray(users.id, konten));
 });
 
-async function kontext(plan, roughPlan, dazu = {}) {
+async function kontext(plan, roughPlan, dazu = {}, bestaetigteWochen = []) {
   const [u] = await db.insert(users).values({ email: `reichweite-${randomUUID()}@example.invalid`, name: "Fynn" }).returning({ id: users.id });
   konten.push(u.id);
   await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur", coachIntroCompleted: true });
@@ -178,7 +178,7 @@ async function kontext(plan, roughPlan, dazu = {}) {
     sleepHours: 8,
   }));
   return buildAthleteContext({
-    profile: { ...profile, planPhaseLabel: "Grundlage", ...dazu }, memory: [], activities: [], healthDays, zyklusTage: [], races: [], plan, roughPlan, compact: true, mahlzeitenFenster: [],
+    profile: { ...profile, planPhaseLabel: "Grundlage", ...dazu }, memory: [], activities: [], healthDays, zyklusTage: [], races: [], bestaetigteWochen, plan, roughPlan, compact: true, mahlzeitenFenster: [],
   });
 }
 
@@ -206,6 +206,20 @@ test("Kontext: ist die Massnahme ausgefuehrt, steht da, was geaendert ist und bi
   assert.match(block, /einmal ausgefuehrt, gilt bis/, block);
   assert.match(block, /kuerzer ist "Lockerer Lauf" \(45 Min\)/);
   assert.doesNotMatch(block, /noch nicht ausgefuehrt/);
+});
+
+test("Kontext: nimmt die Lastpruefung in dieser Woche nichts von sich aus, sagt der Coach das auch so", async () => {
+  // Er fragt, ob sein Ja zur vollen Woche haelt. «Das laeuft automatisch» waere falsch.
+  const montag = wochenMontag(todayIsoZurich());
+  const naechster = shiftIsoDate(montag, 7);
+  const woche = (m) => [{ montag: m, minuten: 260, jeSportart: {}, zeilen: [] }];
+  const skelett = (x) => ({ trainingSkeleton: { eintraege: [], gesetztAm: montag, quelle: "chat", ...x } });
+  const stand = async (dazu, bestaetigteWochen = []) => blockAus(await kontext(...PLAN_NAH_UND_FERN, dazu, bestaetigteWochen)).split("\n").find((z) => z.includes("STAND DER MASSNAHME")) ?? "";
+  assert.match(await stand({}), /Der Code macht es bei der naechsten Lastpruefung/);
+  assert.match(await stand({}, woche(montag)), /nimmt die Lastpruefung auch nichts von sich aus heraus, denn er hat ihren Umfang nach deiner Rueckfrage so bestaetigt\. .*Sag nicht, es laufe automatisch/);
+  assert.match(await stand({}, woche(naechster)), /Der Code macht es/, "die Woche danach ist nicht diese");
+  assert.match(await stand(skelett({ festeRegeln: [{ id: "frag", art: "rueckfrage" }] })), /denn er will gefragt werden, bevor etwas gekuerzt wird/);
+  assert.match(await stand(skelett({ makroplan: { am: montag, wochen: [{ montag, stunden: 5, von: "athlet" }] } })), /denn ihr Umfang ist so vorgegeben/);
 });
 
 test("Kontext: ohne einen Plan des Coachs verspricht der Block keine Kuerzung", async () => {

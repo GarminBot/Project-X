@@ -367,6 +367,7 @@ async function ladeRechnung(userId: string, heute: string) {
         krankheit: g.krankheit,
         terminTage: aktiveTerminTage(termine),
         rennserien: g.rennserien,
+        bestaetigteWochen: g.bestaetigteWochen,
       }).kontext;
 
     const alt = g.profile.trainingSkeleton ?? null;

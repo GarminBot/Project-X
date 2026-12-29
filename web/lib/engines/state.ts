@@ -38,6 +38,7 @@ import {
 } from "../repo";
 import { todayIsoIn, todayIsoZurich, todayRangeZurich, zeitzoneOderZurich } from "../time";
 import { ladeKrankheitsVorgeschichte } from "../krankheitLaden";
+import { ladeBestaetigteWochen } from "../planProtokoll";
 import {
   activityLoad,
   computeAcwr,
@@ -115,6 +116,8 @@ export type AthleteState = {
   races: Awaited<ReturnType<typeof getRaces>>;
   /** Die Marker der MX-Rennserien (R-85) — getRaces liefert sie bewusst nicht. */
   rennserien: Awaited<ReturnType<typeof getRennserien>>;
+  /** Wochen, die er nach der Rueckfrage mit mehr Minuten wollte (lib/bestaetigteWoche.ts): dort kuerzt niemand von sich aus. */
+  bestaetigteWochen: Awaited<ReturnType<typeof ladeBestaetigteWochen>>;
   memory: MemoryEntry[];
   mealsToday: MahlzeitenFenster["heute"];
   /** Schon eingeplante Nachrichten — siehe geplanteNachrichtenBlock in lib/coach.ts. */
@@ -205,7 +208,7 @@ export async function loadAthleteState(
   // kommen, sonst urteilt der Zustand nach einer anderen Reihenfolge als die
   // Anzeige.
   const quellenReihenfolge = await getSourceOrder(userId);
-  const [rawActivities, gesundheitsTage, races, memory, mahlzeiten, cfg, garminRow, zyklusTage, zyklusMarker, geplant, verlauf, eigenePrognose, rennserien, krankheitsVorher] = await Promise.all([
+  const [rawActivities, gesundheitsTage, races, memory, mahlzeiten, cfg, garminRow, zyklusTage, zyklusMarker, geplant, verlauf, eigenePrognose, rennserien, krankheitsVorher, bestaetigteWochen] = await Promise.all([
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS, undefined, quellenReihenfolge),
     getRaces(userId),
@@ -232,6 +235,7 @@ export async function loadAthleteState(
     ladeEigenePrognoseKontext(userId, { heute: today, geburtsjahr: profile.birthYear ?? null }),
     getRennserien(userId),
     ladeKrankheitsVorgeschichte(userId),
+    ladeBestaetigteWochen(userId, today),
   ]);
   const activities = mergeDuplicateActivities(rawActivities, quellenReihenfolge);
   // Der Tag SEINER Nacht, in seiner Zone — wie in lib/proactive.ts und lib/coach.ts.
@@ -330,6 +334,7 @@ export async function loadAthleteState(
     zyklusMarker,
     races,
     rennserien,
+    bestaetigteWochen,
     memory,
     rawActivities,
     quellenReihenfolge,

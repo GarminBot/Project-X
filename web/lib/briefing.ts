@@ -82,6 +82,7 @@ import { sportBeispiele } from "./sportBeispiele";
 import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS, PROAKTIV_VERLAUF_LADEN, type VerlaufsZeile } from "./proaktivVerlauf";
 import { krankheitAus, krankheitsNachfrage } from "./krankheit";
 import { ladeKrankheitsVorgeschichte } from "./krankheitLaden";
+import { ladeBestaetigteWochen } from "./planProtokoll";
 import { cmjAbweichung, hatMorgenCheck, morgenCheckZeile } from "./morgenCheck";
 import { rpeImKontext } from "./rpePruefung";
 import { antwortZuerst } from "./antwortZuerst";
@@ -359,6 +360,7 @@ export async function sendMorningBriefing(
     races: Awaited<ReturnType<typeof getRaces>>;
     /** Die Marker der MX-Rennserien (R-85) — getRaces liefert sie bewusst nicht. */
     rennserien: Awaited<ReturnType<typeof getRennserien>>;
+    bestaetigteWochen: Awaited<ReturnType<typeof ladeBestaetigteWochen>>;
     memory: Awaited<ReturnType<typeof getMemoryEntries>>;
     garmin: GarminSnapshot | null;
     eigenePrognose: EigenePrognoseKontextDaten | null;
@@ -400,6 +402,7 @@ export async function sendMorningBriefing(
         })();
     const erweiterterPlan = s ? s.sicht : await ladePlanSicht(userId, profile, races);
     const rennserien = s ? s.rennserien : await getRennserien(userId);
+    const bestaetigteWochen = s ? s.bestaetigteWochen : await ladeBestaetigteWochen(userId, todayIsoZurich());
     const eigenePrognose = s ? s.eigenePrognose : await ladeEigenePrognoseKontext(userId, { heute: todayIsoZurich(), geburtsjahr: profile.birthYear ?? null });
     const adherence = await getPlanAdherence(userId, activities);
     // Ohne mealsToday behauptet der Kontext-Block "Heute noch nichts erfasst",
@@ -447,6 +450,7 @@ export async function sendMorningBriefing(
       zyklusMarker,
       races,
       rennserien,
+      bestaetigteWochen,
       memory,
       // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
       // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
@@ -477,7 +481,7 @@ export async function sendMorningBriefing(
     };
   }
 
-  const { activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, rennserien, memory, garmin, eigenePrognose, adherence, mealsToday, geplant, mahlzeitenFenster, weather, kalender, verlauf } = daten;
+  const { activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, rennserien, bestaetigteWochen, memory, garmin, eigenePrognose, adherence, mealsToday, geplant, mahlzeitenFenster, weather, kalender, verlauf } = daten;
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil, gemeinsameTermine } =
     daten.erweiterterPlan;
 
@@ -718,7 +722,7 @@ export async function sendMorningBriefing(
     // gelesen. Ein Breakpoint lohnt nur, wo derselbe Präfix innerhalb der Frist
     // ein zweites Mal vorkommt (siehe lib/sync.ts: dort läuft eine Schleife).
     const frage = (zusatz: string) =>
-      `<athlete_context>\n${buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, geplant, mahlzeitenFenster, kalender })}\n</athlete_context>\n\n` +
+      `<athlete_context>\n${buildAthleteContext({ rennserien, bestaetigteWochen, profile, memory, garmin, eigenePrognose, activities, healthDays, krankheitsVorher, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, geplant, mahlzeitenFenster, kalender })}\n</athlete_context>\n\n` +
       // Uhrzeit explizit: der Kontext nennt nur das Datum. Beim ersten
       // scharfen Lauf ging die Nachricht um 19:21 raus (Nachholeffekt,
       // weil die Einstellung vorher aus war) — ohne die Uhrzeit hätte

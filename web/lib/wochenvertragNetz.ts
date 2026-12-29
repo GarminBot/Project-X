@@ -62,7 +62,7 @@ import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
 import { WOCHENREGEL_MAX, kraftBefund, kraftNetzInhalt, kraftNetzTag, langerLaufBefund, sportBefunde, type NetzKandidat } from "./wochenvertrag";
 import type { PlanOperation } from "./planAenderung";
 import type { NormalisierbarerTag } from "./planNormalize";
-import { mitPlanProtokoll, vermerkeVerfall } from "./planProtokoll";
+import { ladeBestaetigteWochen, mitPlanProtokoll, vermerkeVerfall } from "./planProtokoll";
 import { LEICHTE_KRAFT_TITEL, leichteKraftStatt, lockerStattHart } from "./ersatzEinheit";
 import type { Wiedereinstieg } from "./wiedereinstieg";
 import type { FundamentSteuerung } from "./fundament";
@@ -73,15 +73,16 @@ type Geladen = Awaited<ReturnType<typeof ladeNetzKontext>>;
 
 /** Die Eingaben, die das Netz neben dem Plan braucht — eine Stelle fuer beide Wege. */
 async function ladeNetzKontext(userId: string, heute: string) {
-  const [profile, races, activities, krankheit, rennserien] = await Promise.all([
+  const [profile, races, activities, krankheit, rennserien, bestaetigteWochen] = await Promise.all([
     getAthleteProfile(userId),
     getRaces(userId),
     getActivities(userId, LAST_ZEILEN),
     ladeKrankheitsLage(userId, heute),
     // R-85: in der MX-Rennserie keine Entlastungswoche — dasselbe Soll wie die Planung.
     getRennserien(userId),
+    ladeBestaetigteWochen(userId, heute),
   ]);
-  return { profile, races, activities, rennserien, krankheit };
+  return { profile, races, activities, rennserien, krankheit, bestaetigteWochen };
 }
 
 const alsPruefbar = (w: {
@@ -175,6 +176,7 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
       krankheit: g.krankheit,
       terminTage: aktiveTerminTage(termine),
       rennserien: g.rennserien,
+      bestaetigteWochen: g.bestaetigteWochen,
     });
     // ── ABSTAND GEHT VOR ANZAHL (lib/harteTage.ts) ────────────────────────
     //
@@ -394,7 +396,7 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
           von: fensterAb > morgen ? fensterAb : morgen,
           bis: massnahme.bis,
           gemachtProTag: umfangK?.vergangenProTag ?? new Map(),
-          istFest: (w) => w.id != null || terminTage.has(w.date) || umfangVorgegeben(makroplan, w.date),
+          istFest: (w) => w.id != null || terminTage.has(w.date) || umfangVorgegeben(makroplan, w.date) || umfangK?.bestaetigt?.(wochenMontag(w.date)) != null,
           ausgenommenAm: umfangK?.ausgenommenAm,
         },
       );
@@ -449,6 +451,7 @@ export async function ladeBilanzen(userId: string, heute: string) {
     krankheit: g.krankheit,
     terminTage: aktiveTerminTage(termine),
     rennserien: g.rennserien,
+    bestaetigteWochen: g.bestaetigteWochen,
   });
   // EIN PLATZHALTER AUS DEM STANDARDPLAN IST KEINE PLANUNG (CLAUDE.md, Regel 1): die
   // naechste Wochenplanung ersetzt diese Tage. Zaehlten sie mit, galt eine Woche
@@ -474,7 +477,7 @@ export async function ladeSportSchnitte(
     getRennserien(userId),
     ladeKrankheitsLage(userId, a.heute, { bis: a.bis }).catch(() => null),
   ]);
-  const { kontext } = baueWochenKontext({ profile: a.profile, races: a.races, heute: a.heute, vergangen, aktivitaeten: a.aktivitaeten, krankheit, terminTage: [], rennserien });
+  const { kontext } = baueWochenKontext({ profile: a.profile, races: a.races, heute: a.heute, vergangen, aktivitaeten: a.aktivitaeten, krankheit, terminTage: [], rennserien, bestaetigteWochen: [] });
   return sportSchnitte(umfangKontextAus(kontext)?.jeSportart, a.heute);
 }
 

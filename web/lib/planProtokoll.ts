@@ -20,16 +20,17 @@
 // selten (der Neuaufbau hat eine Sperre) und kostet nur die Zuordnung, keinen Inhalt.
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { and, asc, desc, eq, gte, inArray, isNull, lt, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, like, lt, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { planAenderungen } from "@/db/schema";
 import { STUFE_DER_QUELLE, type AenderungsQuelle } from "./aenderungsQuelle";
+import { wochenAusVermerken, type BestaetigteWoche } from "./bestaetigteWoche";
 import { falte } from "./falte";
 import { gleicherTitel } from "./planTitel";
 import { sonntagDerWoche } from "./planFenster";
 import { KONFLIKT_TRENNER, verfallTexte } from "./reizVerfall";
 import { STARTWERTE } from "./startwerte";
-import { shiftIsoDate, todayIsoZurich } from "./time";
+import { shiftIsoDate, todayIsoZurich, wochenMontag } from "./time";
 
 export type ProtokollZeile = {
   id?: string;
@@ -253,6 +254,30 @@ export async function aenderungenSeit(userId: string, seit: Date, hoechstens = 6
     .where(and(eq(planAenderungen.userId, userId), gte(planAenderungen.createdAt, seit), ne(planAenderungen.art, "neu")))
     .orderBy(desc(planAenderungen.createdAt), asc(planAenderungen.datum))
     .limit(hoechstens);
+}
+
+/**
+ * Die Wochen ab der laufenden, die er nach der Rueckfrage mit mehr Minuten wollte, samt dem, was darin noch
+ * im Plan steht (lib/bestaetigteWoche.ts). Fast immer leer: dann ist es eine einzige kleine Abfrage.
+ */
+export async function ladeBestaetigteWochen(userId: string, heute: string): Promise<BestaetigteWoche[]> {
+  const vermerke = await db
+    .select({ konflikt: planAenderungen.konflikt, datum: planAenderungen.datum })
+    .from(planAenderungen)
+    .where(
+      and(
+        eq(planAenderungen.userId, userId),
+        gte(planAenderungen.datum, wochenMontag(heute)),
+        // Nur, was er oder sein Trainer ausdruecklich wollte. Ein Rest im Neuaufbau ist keine Zusage.
+        eq(planAenderungen.stufe, STUFE_DER_QUELLE.athlet),
+        like(planAenderungen.konflikt, "%Woche ab %"),
+      ),
+    );
+  const wochen = wochenAusVermerken(vermerke, heute);
+  if (wochen.length === 0) return [];
+  const { getPlannedWorkouts } = await import("./repo");
+  const plan = (await getPlannedWorkouts(userId)).filter((w) => w.date >= heute && w.herkunft !== "standard");
+  return wochen.map((w) => ({ ...w, zeilen: plan.filter((z) => wochenMontag(z.date) === w.montag).map((z) => ({ ...z, watchSport: z.watchPlan?.sport ?? null })) }));
 }
 
 export async function alsGemeldetMarkieren(userId: string, ids: readonly string[]): Promise<void> {

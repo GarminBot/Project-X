@@ -142,6 +142,7 @@ test("Wer den Plan ANZEIGT, nimmt die Aufloesung", async (t) => {
     "lib/planTauschAblauf.ts": "tauscht zwei Tage fuer die Lastpruefung und die Netze der Nacht (Schreibweg), zeigt nichts an",
     "lib/kalibrierungPflege.ts": "setzt den Test der zweiten Woche in eine Zeile (Schreibweg) und liest, ob er gemacht ist; zeigt den Plan nicht an",
     "lib/settingsTool.ts": "nennt dem Coach die abgemachten Tage, die der Neuaufbau stehen laesst — keine Plan-Ansicht",
+    "lib/planProtokoll.ts": "zaehlt, was eine bestaetigte Woche noch traegt, mit denselben Zeilen wie die Pruefung (lib/bestaetigteWoche.ts) — zeigt nichts an",
     "lib/beschwerdenAblauf.ts": "ersetzt Zeilen, die eine gemeldete Beschwerde sperrt (Schreibweg), zeigt nichts an",
     "lib/actions.ts": "raeumt Uhr-Eintraege ab, bevor Zeilen verschwinden",
     "lib/calendar/write.ts": "spiegelt Zeilen in einen fremden Kalender",

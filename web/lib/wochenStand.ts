@@ -18,7 +18,7 @@ import { minutenDerSportart, sportGrenzeFuer, sportHerkunft, sportMinutenDerWoch
 import { zaehltZumUmfang } from "./pistentag";
 import { sportFamilie, type SportFamilie } from "./sportFamilie";
 import { shiftIsoDate, wochenMontag } from "./time";
-import { bezugsMontag, ENTLASTUNG_HOECHSTENS, grenzeFuer, grundlageDerGrenze, imAufbau, schnittFuer, UMFANG_SPIEL_MIN, wochenMinuten, type Grundlage, type UmfangKontext, type WochenGrenze } from "./wochenumfang";
+import { bezugsMontag, entlastungBis, grenzeFuer, grundlageDerGrenze, imAufbau, schnittFuer, UMFANG_SPIEL_MIN, wochenMinuten, type Grundlage, type UmfangKontext, type WochenGrenze } from "./wochenumfang";
 
 export type SportStand = { familie: SportFamilie; wort: string; minuten: number; grenze: number; grundlage: string };
 
@@ -32,6 +32,8 @@ export type WochenStand = {
   grenze: number | null;
   /** Die Stunden dieser Woche hat er selbst oder sein Trainer vorgegeben: dann ist `grenze` die Vorgabe. */
   vorgegeben: boolean;
+  /** Er wollte nach der Rueckfrage mehr (lib/bestaetigteWoche.ts): `grenze` ist der Stand der Woche, das hier die gerechnete Zahl. */
+  gerechnet?: number;
   /** Liegt die Grenze tiefer als gewohnt, der Grund: die erste Antwort auf «warum nur so wenig?». */
   warum?: string;
   /** Die Zahlen hinter der Grenze, fuer die Frage «von welcher Woche aus rechnest du?» (grundlageText). Fehlt bei einer Vorgabe. */
@@ -46,6 +48,7 @@ function warumWeniger(g: WochenGrenze): string | null {
   if (g.grund === "schrittweise") return "schrittweise zurück, nach mehreren Wochen mit wenig Training";
   if (g.grund === "wiedereinstieg") return "Wiedereinstieg nach der Pause";
   if (g.grund === "ziel") return "keine Steigerung über sein Wochenziel hinaus";
+  if (g.grund === "bestaetigt") return `so viel hat er nach der Rückfrage bestätigt, gerechnet wären es höchstens ${g.ohneVorgabe} Min; von sich aus kürzt diese Woche niemand`;
   return g.grund === "rampe" && g.ohneSteigerung ? "noch ohne Steigerung, weil die Woche davor deutlich unter dem Schnitt lag" : null;
 }
 
@@ -55,7 +58,7 @@ const mitGrundlage = (...p: Parameters<typeof grundlageDerGrenze>): { grundlage?
 };
 
 /** Das Hoechste fuer diese Woche, mit denselben Ausnahmen wie umfangsVerstoesse. */
-function hoechstens(montag: string, k: UmfangKontext): Pick<WochenStand, "grenze" | "vorgegeben" | "warum" | "grundlage"> {
+function hoechstens(montag: string, k: UmfangKontext): Pick<WochenStand, "grenze" | "vorgegeben" | "gerechnet" | "warum" | "grundlage"> {
   // Der Aufbau nach einer Krankheit geht allem anderen vor.
   if (imAufbau(montag, k.rueckkehr).length === 0) {
     if (k.ausgenommenAm?.(montag) === true) return { grenze: null, vorgegeben: false };
@@ -64,14 +67,15 @@ function hoechstens(montag: string, k: UmfangKontext): Pick<WochenStand, "grenze
     if (k.entlastungAm?.(montag) === true || k.benanntEntlastung === montag) {
       const schnitt = schnittFuer(montag, k).minuten;
       if (!schnitt) return { grenze: null, vorgegeben: false };
-      return { grenze: Math.round(schnitt * ENTLASTUNG_HOECHSTENS), vorgegeben: false, warum: "Entlastungswoche", ...mitGrundlage("entlastung", montag, k) };
+      return { grenze: entlastungBis(montag, schnitt, k), vorgegeben: false, warum: "Entlastungswoche", ...mitGrundlage("entlastung", montag, k) };
     }
   }
   const g = grenzeFuer(montag, k);
   if (!g) return { grenze: null, vorgegeben: false };
 
   const warum = warumWeniger(g);
-  return { grenze: g.grenze, vorgegeben: g.grund === "vorgabe", ...(warum ? { warum } : {}), ...mitGrundlage(g.grund, montag, k) };
+  const gerechnet = g.grund === "bestaetigt" && g.ohneVorgabe != null ? { gerechnet: g.ohneVorgabe } : {};
+  return { grenze: g.grenze, vorgegeben: g.grund === "vorgabe", ...gerechnet, ...(warum ? { warum } : {}), ...mitGrundlage(g.grund, montag, k) };
 }
 
 /** Die Woche ab `montag`, oder null, wenn sie noch nicht ausgeplant ist: dann steht ihre Summe nicht fest. */
@@ -202,7 +206,7 @@ export function wochenZahlen(p: {
       laufen: [laufSumme, ...laeufe].filter((n): n is number => n != null && n > 0),
       einheiten: [...plan, ...getan].map((x) => x.durationMin ?? 0).concat([...jeTag.values()]).filter((n) => n > 0),
       laengsterTag: Math.max(0, ...jeTag.values()),
-      ...(stand ? { grenzen: [stand.grenze, ...stand.sportarten.map((x) => x.grenze)].filter((n): n is number => n != null), text: standText(stand), satz: `Im Plan stehen für die ${name(montag)} ${stand.minuten} Minuten.` } : {}),
+      ...(stand ? { grenzen: [stand.grenze, stand.gerechnet, ...stand.sportarten.map((x) => x.grenze)].filter((n): n is number => n != null), text: standText(stand), satz: `Im Plan stehen für die ${name(montag)} ${stand.minuten} Minuten.` } : {}),
     };
   });
 }

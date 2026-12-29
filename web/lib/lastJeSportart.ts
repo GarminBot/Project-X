@@ -33,6 +33,7 @@
 
 import { familienDerZeile, istSchonendeZeile } from "./beschwerden";
 import { STOSS_FAMILIEN } from "./beschwerdeRueckkehr";
+import { standDerWoche, type BestaetigteWoche } from "./bestaetigteWoche";
 import type { Rueckkehr } from "./krankheit";
 import { aufDauer, nimmUmfang } from "./kuerzen";
 import { istLastfrei, istLastfreiTitel } from "./lastfrei";
@@ -78,6 +79,8 @@ export type SportLast = {
   ausgenommenAm?: (montag: string) => boolean;
   /** Die Stufen nach einer Krankheit (lib/krankheit.ts). */
   rueckkehr?: readonly Rueckkehr[];
+  /** Was die Woche in dieser Sportart traegt, wenn er sie nach der Rueckfrage so wollte (lib/bestaetigteWoche.ts), sonst null. */
+  bestaetigt?: (montag: string) => number | null;
 };
 export type LastJeSportart = { hauptsport: string | null; sportarten: SportLast[] };
 
@@ -119,6 +122,8 @@ export function lastJeSportart(a: {
   ausgenommenAm?: (montag: string, familie: SportFamilie) => boolean;
   /** Was ein neues Konto fuer diese Sportart nennt (lib/aufnahme.ts); gilt, solange die Aufzeichnungen keinen Schnitt hergeben. */
   genannt?: (familie: SportFamilie) => number | null;
+  /** Die Woche, die er nach der Rueckfrage so wollte; null ohne sein Ja und im Aufbau nach einer Krankheit. */
+  bestaetigteWoche?: (montag: string) => BestaetigteWoche | null;
 }): LastJeSportart {
   const aufgezeichnet = aufzeichnungsTage(a.einheiten);
   // Dieselben Wochen wie fuer den ganzen Umfang. Je Woche einmal gerechnet: eine Pruefung fragt oft.
@@ -142,6 +147,10 @@ export function lastJeSportart(a: {
       }),
       ausgenommenAm: a.ausgenommenAm ? (montag) => a.ausgenommenAm!(montag, familie) : undefined,
       rueckkehr: a.rueckkehr,
+      bestaetigt: (montag) => {
+        const w = a.bestaetigteWoche?.(montag);
+        return w ? standDerWoche(w, w.jeSportart[stossWort(familie)] ?? 0, proTag, a.heute, (z) => minutenDerSportart(z, familie, a.hauptsport)) : null;
+      },
     });
   }
   return { hauptsport: a.hauptsport, sportarten };
@@ -161,7 +170,7 @@ export function sportSchnitte(last: LastJeSportart | null | undefined, heute: st
 export type SportGrenze = {
   grenze: number;
   schnitt: number;
-  grund: "schnitt" | "sockel" | "rueckkehr" | "krankheit";
+  grund: "schnitt" | "sockel" | "rueckkehr" | "krankheit" | "bestaetigt";
   /** Hoechstens der Schnitt selbst (lib/wochenumfang.ts WochenGrenze). */
   ohneSteigerung?: boolean;
 };
@@ -193,7 +202,9 @@ export function sportGrenzeFuer(montag: string, s: SportLast, heute: string): Sp
   const g = erlaubteSportMinuten(schnitt, schritteBis(montag, heute, { ausfall, rueckkehr: s.rueckkehr }), davor, steigerungAnteilDerFamilie(s.familie));
   // Nach einer Krankheit dieselben Stufen wie der ganze Umfang; bis zum Sockel haelt die Grenze der Woche allein.
   const stufe = minutenImAufbau(montag, { heute, vergangenProTag: s.proTag, rueckkehr: s.rueckkehr }, schnitt);
-  return stufe != null && stufe < g.grenze ? { grenze: Math.min(g.grenze, Math.max(stufe, S.sockelMin)), schnitt, grund: "krankheit" } : g;
+  if (stufe != null && stufe < g.grenze) return { grenze: Math.min(g.grenze, Math.max(stufe, S.sockelMin)), schnitt, grund: "krankheit" };
+  const seine = s.bestaetigt?.(montag);
+  return seine != null && seine > g.grenze ? { grenze: seine, schnitt, grund: "bestaetigt" } : g;
 }
 
 /** Woher die Grenze kommt, in einem Halbsatz. */
@@ -201,6 +212,7 @@ export function sportHerkunft(g: SportGrenze, familie: SportFamilie): string {
   const wort = stossWort(familie);
   const war = `im Schnitt seiner letzten normalen Wochen waren es ${g.schnitt} Min ${wort} je Woche`;
   if (g.grund === "krankheit") return `${war}; nach der Krankheit kommt auch das in Stufen zurueck`;
+  if (g.grund === "bestaetigt") return `${war}; so viel hat er nach der Rueckfrage bestaetigt, deswegen wird nichts kuerzer`;
   if (g.grund === "sockel") return `${war}; bis ${S.sockelMin} Min, dreimal eine lockere halbe Stunde, geht ohne Aufbau`;
   if (g.grund === "rueckkehr") return `${war}; nach Wochen mit wenig ${wort} beginnt er bei rund ${Math.round(S.rueckkehrAnteil * 100)} % dessen, was davor war`;
   if (g.ohneSteigerung) return `${war}; noch ohne Steigerung, weil die Woche davor deutlich unter dem Schnitt lag`;

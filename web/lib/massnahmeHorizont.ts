@@ -49,13 +49,22 @@ export function laufendeMassnahme(m: LastMassnahme | null | undefined, heute: st
  * Die Zeile fuer den Coach: was an der Last gerade gilt. Auch wenn die Pruefung inzwischen wieder
  * unauffaellig ist: die kuerzeren Einheiten stehen ja noch im Plan, und er fragt danach. Leer, wenn
  * weder eine Massnahme laeuft noch eine faellig ist.
+ *
+ * `fragtWeil`: warum die Lastpruefung in dieser Woche nichts von sich aus nimmt, sondern fragen laesst. Ohne
+ * das sagte der Coach auf die Frage, ob sein Ja zur vollen Woche haelt, die Kuerzung laufe automatisch.
  */
-export function massnahmeStand(m: LastMassnahme | null | undefined, heute: string, faellig: boolean): string {
+export function massnahmeStand(m: LastMassnahme | null | undefined, heute: string, faellig: boolean, fragtWeil: string | null = null): string {
   const laeuft = laufendeMassnahme(m, heute);
   if (laeuft) {
     return (
       `STAND DER MASSNAHME: am ${laeuft.am} einmal ausgefuehrt, gilt bis ${laeuft.bis}. Grund, wie er ihn gelesen hat: «${laeuft.grund}» Am Plan: ${laeuft.was}. ` +
       "In dieser Zeit kommt nichts dazu, auch wenn die Werte noch auffaellig sind."
+    );
+  }
+  if (faellig && fragtWeil) {
+    return (
+      `STAND DER MASSNAHME: noch nicht ausgefuehrt, und in dieser Woche nimmt die Lastpruefung auch nichts von sich aus heraus, denn ${fragtWeil}. ` +
+      "Fragt er danach, sagst du ihm genau das: kuerzer wird nur etwas, wenn er Ja sagt. Sag nicht, es laufe automatisch."
     );
   }
   return faellig

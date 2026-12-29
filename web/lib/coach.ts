@@ -47,7 +47,9 @@ import { krankheitAus, krankheitsTage, type KrankheitsLage } from "./krankheit";
 import type { KrankheitsTag } from "./krankheitLaden";
 import { beschwerdenBlock, normalisiereBeschwerden, plyoSperre, sperrtEinheiten, testSperreAmTag, testSperreDerHauptsportart } from "./beschwerden";
 import { testSperreAusRegel } from "./festeRegeln";
-import { immerGesperrt } from "./festeRegelnPruefung";
+import { fragtVorKuerzen, immerGesperrt } from "./festeRegelnPruefung";
+import type { BestaetigteWoche } from "./bestaetigteWoche";
+import { umfangVorgegeben } from "./makroplan";
 import { sportSchluessel, titelDerSportart } from "./freieSportart";
 import { FORM_OFFEN, ohneFormUrteil } from "./kalibrierung";
 import { ausnahmenFuerWaechter, keineHarteVereinbart, letzterLeistungstest, QUALITAETS_WAECHTER_FENSTER, qualitaetsWaechterAus } from "./qualitaetsWaechter";
@@ -1407,6 +1409,8 @@ export function planBefundeFluechtig(
       krankheit: woche?.krankheit ?? null,
       terminTage: woche?.terminTage ?? [],
       rennserien: woche?.rennserien ?? [],
+      // Ohne die vergangenen Planzeilen prueft der Chat den Umfang nicht.
+      bestaetigteWochen: [],
       kraftLage: kraft?.lage,
       alter: kraft?.alter ?? null,
     });
@@ -2271,6 +2275,8 @@ export function buildAthleteContext(params: {
    * getRaces liefert die Marker bewusst nicht mit.
    */
   rennserien: readonly RennserieMarker[];
+  /** PFLICHT wie `rennserien`: die Wochen, die er nach der Rueckfrage mit mehr Minuten wollte (lib/planProtokoll.ts ladeBestaetigteWochen). Dort kuerzt die Lastpruefung nichts von sich aus, und der Coach verspricht es auch nicht. */
+  bestaetigteWochen: readonly BestaetigteWoche[];
 }): string {
   const {
     profile,
@@ -2826,7 +2832,14 @@ export function buildAthleteContext(params: {
   });
   // Was die Lastpruefung deswegen am Plan gemacht hat (lib/massnahmeHorizont.ts). Ohne einen Plan
   // des Coachs laeuft sie nicht, dann gibt es auch nichts anzukuendigen.
-  const lastStand = massnahmeStand(profile.lastMassnahme, today, overload.level === "reduzieren" && !overload.nfor && Boolean(profile.planPhaseLabel));
+  const fragtWeil = fragtVorKuerzen(profile.trainingSkeleton?.festeRegeln, today)
+    ? "er will gefragt werden, bevor etwas gekuerzt wird (feste Regel)"
+    : umfangVorgegeben(profile.trainingSkeleton?.makroplan, today)
+      ? "ihr Umfang ist so vorgegeben (Makroplan)"
+      : (params.bestaetigteWochen ?? []).some((w) => w.montag === wochenMontag(today))
+        ? "er hat ihren Umfang nach deiner Rueckfrage so bestaetigt"
+        : null;
+  const lastStand = massnahmeStand(profile.lastMassnahme, today, overload.level === "reduzieren" && !overload.nfor && Boolean(profile.planPhaseLabel), fragtWeil);
 
   // ── 16.1/16.3: die Gate-Matrix auf die naechsten geplanten Einheiten ──────
   //
@@ -3569,6 +3582,7 @@ export function buildAthleteContext(params: {
         krankheit,
         terminTage: [],
         rennserien: params.rennserien,
+        bestaetigteWochen: [],
       }).soll(montag, shiftIsoDate(montag, 6)).qualitaet;
       if (!q) return null;
       const offen = new Set(offeneWochenzahlen(skelett).map((z) => z.text));

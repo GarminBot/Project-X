@@ -120,10 +120,10 @@ test("Der Zweitversuch: zu viel, und eine Woche, die der Plan Entlastung nennt, 
 
 // ── Gegen die lokale Datenbank ───────────────────────────────────────────────
 const konten = [];
-let db, users, athleteProfiles, activities, eq;
+let db, users, athleteProfiles, activities, planAenderungen, eq;
 if (LOKAL) {
   ({ db } = await import("../db/index.ts"));
-  ({ users, athleteProfiles, activities } = await import("../db/schema.ts"));
+  ({ users, athleteProfiles, activities, planAenderungen } = await import("../db/schema.ts"));
   ({ eq } = await import("drizzle-orm"));
 }
 after(async () => {
@@ -161,10 +161,14 @@ test("Edit-Werkzeug: macht der Coach eine Woche zu voll, erfaehrt er es in derse
   assert.match(antwort, /Gespeichert, weil er es so will\. Nenn ihm in dieser Antwort einmal, was es kostet:\n- \(Lastbegrenzung\) Woche ab \d\d\.\d\d\.: 360 Min geplant/);
   assert.match(antwort, /hoechstens \d+ Min \(realer Schnitt seiner letzten normalen Wochen 200 Min, \+30 Min je Woche\)/);
   assert.doesNotMatch(antwort, /ACHTUNG, der Wochenumfang|Kuerze /);
-  // Eine volle Woche, zu der er bei DIESER Aenderung nichts gesagt hat, meldet die Nachpruefung weiter.
+  // Und dabei bleibt es (seit dem Abend des 29.12.2026, lib/bestaetigteWoche.ts): die naechste Aenderung verlangt nichts zurueck.
   const danach = await executePlanEditTool(id, { operations: [{ action: "edit", date: shiftIsoDate(naechste, 1), detail: "Locker auf Waldwegen." }] });
-  assert.match(danach, /ACHTUNG, der Wochenumfang passt jetzt nicht zu dem, was der Athlet zuletzt trainiert hat/);
-  assert.match(danach, /Kuerze lockere Einheiten/);
+  assert.doesNotMatch(danach, /ACHTUNG, der Wochenumfang|Kuerze /);
+  // Eine volle Woche, zu der er nie Ja sagte, meldet die Nachpruefung weiter.
+  await db.delete(planAenderungen).where(eq(planAenderungen.userId, id));
+  const ohneJa = await executePlanEditTool(id, { operations: [{ action: "edit", date: shiftIsoDate(naechste, 1), detail: "Locker am See." }] });
+  assert.match(ohneJa, /ACHTUNG, der Wochenumfang passt jetzt nicht zu dem, was der Athlet zuletzt trainiert hat/);
+  assert.match(ohneJa, /Kuerze lockere Einheiten/);
 });
 
 test("Verdrahtet: Zweitversuch, Auftrag, Protokoll, Edit-Werkzeug — und /plan liest dieselben vergangenen Zeilen", () => {
