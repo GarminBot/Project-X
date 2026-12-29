@@ -6317,3 +6317,19 @@ Auslöser war der Auftrag, die Nachricht zum Umstellen zu schicken. Sie war scho
 - Ein «Gemacht» ist kein Beweis. Nach jeder Nachricht, die jemanden etwas tun lässt, am nächsten Tag in der Datenbank nachsehen, ob es ankam.
 - Ein Weg, der über eine fremde App führt, braucht einen Test mit zwei Browsern. In einem einzigen fehlt nie ein Cookie.
 - Eine Route, die still abbricht, lässt sich hinterher nur erraten.
+
+## 30.12.2026 — Drei Lücken nach der ersten Nacht (R-159, Wochenminuten)
+
+Um 00:01 Uhr lief die erste echte Umplanung, seit eine bestätigte Woche bestätigt bleibt. Sie liess der Woche jede Minute, wie im Trockenlauf. Beim Nachlesen der Gespräche davor fielen drei kleine Lücken auf.
+
+- **Zuerst gezählt, nur gelesen:** knapp 3'000 Nachrichten von Athleten aus 180 Tagen und rund 3'200 Antworten aus 120 Tagen, mit dem alten und dem neuen Code. Neu gemeldet werden genau die zwei Stellen, um die es ging. Sonst ändert sich nichts.
+- **Gebaut:**
+  - Der Code erkennt ein fehlendes Rad auch dann, wenn nur der Ort dabeisteht («kein Velo im Fitnessraum»). Bisher brauchte es ein «hier», «habe» oder «Hotel». Darum wurde aus so einem Satz nur eine Notiz. Ein «heute» daneben ändert nichts daran, denn dort steht auch morgen keines.
+  - Die Prüfung der Wochenminuten liest «236 statt 212 Minuten». Nennt der Satz die Woche selbst, zählt die Ausnahme «kürzer als der längste Tag» nicht mehr: Mit einem Tag von über vier Stunden im Plan war sonst fast jede falsche Summe entschuldigt.
+  - Der Coach weiss jetzt, dass die App bei einer Einheit keine Kurven zeigt. Er hatte jemanden dorthin geschickt, wo keine sind.
+  - Keine Migration, kein neuer Aufruf, am Modell ändert sich nichts.
+- **Geprüft:** volle Suite und Website grün, `tsc` und eslint ohne Fehler, 24 Gegenproben rot, eine davon erst nach einem zusätzlichen Testfall. Dazu 12 Gespräche mit einer erfundenen Person am echten Chat-Modell: Alle sechs Fragen nach Kurven beantwortete es richtig, und alle drei fehlenden Velos wurden zur festen Regel.
+
+**Lehre**
+
+- Eine Ausnahme beruht auf einer Annahme, hier: «Kein Tag dauert so lange wie eine Woche.» Wer eine Ausnahme schreibt, sucht den echten Fall, in dem die Annahme nicht stimmt.

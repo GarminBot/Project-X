@@ -53,14 +53,17 @@ const ANDERS = /\b(?:\w*plan|\w*geplant\w*|hatte|hatten|haette|war|waren|gehabt|
 const ARBEIT = /\b\w?rbeit\w*|\b(?:buero|geschaeft|schule)\b/;
 /** «Kein Rennrad, nur einen Ergometer»: er hat eines. */
 const EINES_DA = new RegExp(`\\b(?:nur|aber|dafuer|sondern|stattdessen)(?: noch)? (?!kein|ohne)(?:\\w+ )?(?:${RAD}|bikes?)(?![\\w-])`);
-/** Danach geht es um das Training, nicht um das Geraet: «hab heute kein Rad gemacht». */
-const TAETIGKEIT = /^\s*(?:gefahren|gemacht|trainiert|fahren|machen|trainieren)\b/;
-
 const LAND =
   "aegypten|albanien|algarve|amerika|argentinien|australien|azoren|bali|belgien|brasilien|bulgarien|chile|china|costa rica|daenemark|deutschland|dubai|elba|england|finnland|florida|frankreich|" +
   "fuerteventura|gran canaria|griechenland|holland|ibiza|indien|indonesien|irland|island|israel|italien|japan|jordanien|kalifornien|kanada|kanaren|kapverden|kenia|korsika|kreta|kroatien|kuba|" +
   "lanzarote|madeira|malaysia|malediven|mallorca|malta|marokko|mauritius|menorca|mexiko|namibia|neuseeland|niederlande|norwegen|oesterreich|oman|peru|polen|portugal|rhodos|sansibar|sardinien|" +
   "schottland|schweden|sizilien|slowenien|spanien|sri lanka|suedafrika|suedtirol|teneriffa|thailand|tschechien|tuerkei|tunesien|ungarn|usa|vietnam|zypern";
+/** Wo er gerade ist («kein Velo im Fitnessraum»). Es zaehlt nur neben dem Geraet: «Kraft im Gym und kein Rad» ist, was er will. */
+const ORT = `(?:(?:im|in (?:de[rm]|diese[rm]|unsere[rm]|meine[rm]))(?: \\w+)? (?:\\w*gym|\\w*studio|fitness\\w*|hotel\\w*|unterkunft|\\w*wohnung|airbnb|app?arte?ments?)|(?:in|auf) (?:der |den )?(?:${LAND}))`;
+const ORT_DANACH = new RegExp(`^(?: (?:mehr|leider|da|hier|dort))?(?: (?:oder(?: kein\\w*)?|und kein\\w*|noch) \\w+)? ${ORT}\\b`);
+const ORT_DAVOR = new RegExp(`\\b${ORT}(?: (?:leider|ja|auch|hier|dort|ist|sind|steht|stehen|hat|habe|haben|gibts?|es|ich|wir|gerade|aktuell|momentan|derzeit)){0,4} $`);
+/** Danach geht es um das Training, nicht um das Geraet: «hab heute kein Rad gemacht». */
+const TAETIGKEIT = new RegExp(`^\\s*(?:${ORT} )?(?:gefahren|gemacht|trainiert|fahren|machen|trainieren)\\b`);
 const REISE = new RegExp(
   `\\b(?:(?:in|nach|auf) (?:der |den |die )?(?:${LAND})|in (?:den |die )?ferien|(?:im|in den) urlaub|im ausland|im hotel|auf (?:\\w+ )?(?:reisen|geschaeftsreise|dienstreise|rundreise|kreuzfahrt)|verreist)\\b`,
 );
@@ -75,8 +78,8 @@ const saetze = (text: string): string[] =>
     .map((s) => s.trim())
     .filter(Boolean);
 
-/** `weg`: er sagt in derselben Nachricht, dass er unterwegs ist. Dann genuegt «leider kein Rad». */
-function fehltIn(satz: string, weg: boolean): Omit<GeraetFehlt, "satz" | "kurz" | "art"> | null {
+/** `weg`: er sagt in derselben Nachricht, dass er unterwegs ist. Dann genuegt «leider kein Rad». `heute`: der Satz spricht von heute oder morgen. */
+function fehltIn(satz: string, weg: boolean): (Omit<GeraetFehlt, "satz" | "kurz" | "art"> & { heute: boolean }) | null {
   if (ARBEIT.test(satz) || EINES_DA.test(satz) || (/\b(?:wenn|falls)\b/.test(satz) && satz.endsWith("?"))) return null;
   // Je Teilsatz: «kein Rad heute, ich habe Halsweh» sagt nichts ueber ein Geraet.
   for (const f of satz.split(/[,:()]|\s[-–—]\s/)) {
@@ -84,11 +87,14 @@ function fehltIn(satz: string, weg: boolean): Omit<GeraetFehlt, "satz" | "kurz" 
     for (const g of GERAETE) {
       const wort = `(?:${g.wort})(?![\\w-])`;
       const kein = new RegExp(`\\b(?:kein\\w*|weder) ${BEIWORT}${wort}`).exec(f);
+      const danach = kein ? f.slice(kein.index + kein[0].length) : "";
+      const amOrt = kein != null && (ORT_DANACH.test(danach) || ORT_DAVOR.test(f.slice(0, kein.index)));
       const fehlt =
-        (kein && (weg || HABEN.test(f)) && !TAETIGKEIT.test(f.slice(kein.index + kein[0].length))) ||
+        (kein && (weg || HABEN.test(f) || amOrt) && !TAETIGKEIT.test(danach)) ||
         (new RegExp(`\\bohne (?:mein\\w* )?${wort}`).test(f) && (weg || /\b(?:unterwegs|hier|dort)\b/.test(f))) ||
         new RegExp(`\\b${wort}.{0,40}\\b(?:${WEG})\\b`).test(f);
-      if (fehlt) return { einheiten: g.einheiten, ...(g.mit ? { mit: g.mit } : {}) };
+      // Im Gym steht auch morgen keines: «kein Rad im Gym, bin heute gelaufen» gilt nicht nur heute.
+      if (fehlt) return { einheiten: g.einheiten, ...(g.mit ? { mit: g.mit } : {}), heute: HEUTE.test(amOrt ? f : satz) };
     }
   }
   return null;
@@ -100,7 +106,9 @@ export function geraetFehlt(text: string): GeraetFehlt | null {
   const reise = alle.find(({ f }) => REISE.test(f) && BIN.test(f) && !ANDERS.test(f) && !f.endsWith("?"));
   for (const { satz, f } of alle) {
     const g = fehltIn(f, reise != null);
-    if (g) return { art: "fehlt", ...g, satz, kurz: !reise && HEUTE.test(f) && !LAENGER.test(f) };
+    if (!g) continue;
+    const { heute, ...geraet } = g;
+    return { art: "fehlt", ...geraet, satz, kurz: !reise && heute && !LAENGER.test(f) };
   }
   if (!reise || alle.some(({ f }) => new RegExp(`\\b(?:${RAD}|bikes?)(?![\\w-])`).test(f))) return null;
   return { art: "unterwegs", einheiten: ["rad"], satz: reise.satz, kurz: false };

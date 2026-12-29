@@ -57,6 +57,19 @@ test("Er sagt, dass ihm ein Geraet fehlt", () => {
     ["Wir haben hier keinen Pool", "fehlt schwimmen"],
     ["Habe heute kein Rad dabei", "fehlt rad kurz"],
     ["Das Peloton ist bis Freitag nicht verfügbar", "fehlt rad"],
+    // Er nennt nur den Ort, ohne «hier» und ohne «habe».
+    ["War ein guter Lauf. Leider kein Velo im Fitnessraum!", "fehlt rad"],
+    ["Im Studio leider kein Rad", "fehlt rad"],
+    ["Im Hotelgym steht aktuell kein Rad", "fehlt rad"],
+    ["Kein Rad und keine Rolle im Hotelgym", "fehlt rad"],
+    ["Kein Laufband in der Ferienwohnung", "fehlt lauf (laufband)"],
+    ["Auf Kreta kein Rad", "fehlt rad"],
+    ["Kein Velo in unserem Apartment, ich laufe also", "fehlt rad"],
+    // Dort steht auch morgen keines, ausser er sagt «heute» vom Rad selbst.
+    ["Leider kein Velo im Fitnessraum, bin heute gelaufen", "fehlt rad"],
+    ["Im Hotel gibt es keine Rolle, morgen laufe ich also", "fehlt rad"],
+    ["Kein Velo im Fitnessraum heute", "fehlt rad kurz"],
+    ["Bin heute gelaufen, hab kein Velo dabei", "fehlt rad kurz"],
   ]) {
     assert.equal(kurzform(satz), soll, satz);
   }
@@ -78,6 +91,8 @@ test("Was so aehnlich klingt, ist kein fehlendes Geraet", () => {
     "Ich bin in Zone 2 geblieben", "bin unterwegs, melde mich später", "Bist du in Italien?", "Meine Schuhe kommen aus Italien", "Ich habe bis zum 22.3. Ferien",
     // Am Arbeitsplatz keines zu haben ist ein Zeitfenster: den Rest des Tages hat er eines.
     "Bei der Arbeit habe ich kein Rad", "Hab im Büro kein Velo",
+    // Der Ort gehoert zu etwas anderem, oder es geht um das Training.
+    "Diese Woche Kraft im Gym und kein Rad", "Diese Woche kein Rad und Kraft im Gym", "Bin im Gym, kein Rad", "Kein Rad, sondern Fitness", "Diese Woche nur Fitness kein Rad", "Kein Rad im Studio gemacht", "Diese Woche kein Rad in Zone 3",
   ]) {
     assert.equal(kurzform(satz), null, satz);
   }

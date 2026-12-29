@@ -30,6 +30,10 @@ test("Eine Summe der Woche wird erkannt, so wie der Coach sie schreibt", () => {
     ["Damit kommst du diese Woche auf genau 9 h.", [540]],
     ["Das passt, damit stehen 4.8 Std diese Woche.", [288]],
     ["- Do und Fr je 6 Min kürzer, dann bleibt die Woche bei 212 Min", [212]],
+    // Die Einheit steht erst hinter der zweiten Zahl.
+    ["Mit dem längeren Rückweg steht die Woche bei 236 statt 212 Minuten, das ist mir zu viel.", [236]],
+    ["Damit kommst du diese Woche auf rund 240 statt der 212 Min.", [240]],
+    ["Zum Wochenumfang: Intervalle statt Kraft, dann 171 statt 186 Min.", [171]],
     // Ohne «Woche» im Satz, aber die Nachricht handelt vom Umfang.
     ["Die Woche verträgt nicht mehr viel.\n- Intervalle am Dienstag statt der leichten Kraft — dann 171 Min, und der harte Reiz sitzt.", [171]],
     ["Mehr Umfang nächste Woche? Dienstag von 65 auf **95 Min**, Mittwoch von 25 auf 40 — macht 325 Min statt 280.", [325]],
@@ -53,6 +57,7 @@ test("Was keine Summe dieser oder einer kommenden Woche ist, bleibt unberuehrt",
     "Diese Woche steht der lange Lauf mit 70 Min am Samstag.",
     "Di 45 → 35 Min, Do bleibt. Die Woche wird damit leichter.",
     "Den Lauf kürze ich von 60 auf 45 Min, die Woche bleibt sonst gleich.",
+    "Die Kraft dauert 32 statt 40 Min, die Woche bleibt sonst gleich.",
     "Diese Woche sind es 120 Min Rad und dazu zwei Läufe.",
     "Das sind 30 Min mehr in der Woche.",
     "Die Woche liegt 40 Min über der Grenze.",
@@ -186,6 +191,25 @@ test("Im Zweifel nichts: die Dauer einer Einheit, eine kleine Zahl, keine ausgep
   const offen = { wochen: STAND.wochen.map((w) => ({ ...w, text: undefined, satz: undefined })), verlauf: [] };
   assert.equal((await pruefe("Die Woche liegt damit bei 260 Minuten.", { stand: offen })).falsch, null);
   assert.deepEqual(await pruefe("Heute locker 40 Minuten, morgen Pause."), { falsch: null, geladen: 0 });
+});
+
+test("Ein sehr langer Tag entschuldigt keine falsche Wochensumme, wenn der Satz die Woche selbst nennt", async () => {
+  // Eine Bergtour von vier Stunden am Dienstag: fast jede Zahl ist kuerzer als dieser Tag.
+  const stand = { ...STAND, wochen: [{ ...STAND.wochen[0], summen: [310, 330], einheiten: [35, 40, 45, 240], laengsterTag: 240, text: "Woche ab 05.10.: 310 Min, höchstens 330 Min", satz: "Im Plan stehen für die Woche ab 05.10. 310 Minuten." }, STAND.wochen[1]] };
+  for (const text of [
+    "Mit dem längeren Rückweg steht die Woche bei 236 statt 212 Minuten.",
+    "Die Woche liegt damit bei 236 Minuten.",
+    "Damit landest du diese Woche bei rund 3 h.",
+    "Damit bleibt deine Woche bei 200 Min.",
+  ]) assert.equal((await pruefe(text, { stand })).falsch?.length, 1, text);
+  // Hier ist es eine Einheit, oder der Satz laesst es offen.
+  for (const text of [
+    "Der lange Lauf bleibt diese Woche bei 90 Min.",
+    "Den langen Lauf setze ich diese Woche auf 90 Min.",
+    "Den Samstag plane ich diese Woche mit 45 statt 60 Min.",
+    "Diese Woche stehen 90 Min an, die du ganz locker nimmst.",
+    "Die Woche liegt damit bei 310 Minuten.",
+  ]) assert.equal((await pruefe(text, { stand })).falsch, null, text);
 });
 
 // ── DIE ZAHLEN ──────────────────────────────────────────────────────────────

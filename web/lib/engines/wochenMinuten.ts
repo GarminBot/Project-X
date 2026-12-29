@@ -13,8 +13,8 @@
 // ── IM ZWEIFEL NICHTS MELDEN ───────────────────────────────────────────────
 // Nur die Summe der laufenden oder einer kommenden Woche, nie eine vergangene, nie ein Schnitt, ein
 // Ziel oder eine Grenze, nie die Dauer eines Tages (was kuerzer ist als der laengste Tag im Plan, ist
-// keine Wochensumme) und nie ein Teil wie «Min Rad» oder «Min locker», ausser Laufen. Rein, ohne
-// Datenbank.
+// keine Wochensumme, ausser der Satz sagt es: «die Woche liegt bei …») und nie ein Teil wie «Min Rad»
+// oder «Min locker», ausser Laufen. Rein, ohne Datenbank.
 
 import { kurzZitat, normalisiere, saetzeMitStelle, type Falschaussage } from "./aussagen";
 
@@ -50,6 +50,8 @@ export type SummenNennung = Zeit & {
   laufen: boolean;
   /** Steht nur «dann 171 Min» oder «→ 212 Min» da, ohne «Woche»: es koennte auch eine Einheit sein. */
   vorschlag: boolean;
+  /** «Die Woche liegt bei 236 Min»: das ist nie die Dauer eines Tages, auch wenn ein Tag laenger war. */
+  eindeutig: boolean;
   /** Als das Hoechste genannt («diese Woche sind 142 Min drin») oder als das, worauf es beruht («dein Schnitt»): nur, wenn die Zahl dazu passt. */
   hoechstens: boolean;
   erklaert: boolean;
@@ -59,14 +61,16 @@ export type SummenNennung = Zeit & {
 
 // ── ZAHLEN ─────────────────────────────────────────────────────────────────
 
-const ZAHL = String.raw`(?:\d{1,4} ?min(?:uten)?\b(?! ?\/)|\d{1,2}:\d{2} ?(?:h|std|stunden)\b|\d{1,2}(?:[.,]\d{1,2})? ?(?:h|std|stunden)\b(?: ?\d{1,2}\b(?: ?min(?:uten)?\b)?)?)`;
+/** In «236 statt 212 Minuten» steht die Einheit erst hinter der zweiten Zahl. */
+const ZAHL = String.raw`(?:\d{1,4} ?min(?:uten)?\b(?! ?\/)|\d{2,4}(?= statt (?:\S+ )?\d{1,4} ?min(?:uten)?\b)|\d{1,2}:\d{2} ?(?:h|std|stunden)\b|\d{1,2}(?:[.,]\d{1,2})? ?(?:h|std|stunden)\b(?: ?\d{1,2}\b(?: ?min(?:uten)?\b)?)?)`;
 const ETWA = String.raw`(?:(?:rund|etwa|ca\.?|circa|knapp|gut|fast|ungefaehr|grob|um die|nahe|~|≈) ?)`;
 /** So viel darf eine Zahl danebenliegen: aufgeschrieben genau, in halben und ganzen Stunden gerundet. */
 const SPIEL_MIN = 2;
 const SPIEL_ETWA = 0.07;
 
-/** «205 min», «3.5 h», «8 h 15», «6:30 h», mit dem Spiel ihrer Schreibweise. */
-function zeitAus(zahl: string, etwa: boolean): Zeit {
+/** «205 min», «205», «3.5 h», «8 h 15», «6:30 h», mit dem Spiel ihrer Schreibweise. */
+function zeitAus(roh: string, etwa: boolean): Zeit {
+  const zahl = /[a-z]/.test(roh) ? roh : `${roh} min`;
   const min = /^(\d{1,4}) ?min/.exec(zahl);
   const uhr = /^(\d{1,2}):(\d{2})/.exec(zahl);
   const std = /^(\d{1,2})(?:[.,](\d{1,2}))? ?(?:h|std|stunden)(?: ?(\d{1,2}))?/.exec(zahl);
@@ -106,6 +110,12 @@ const NACH_WOCHE: readonly RegExp[] = [new RegExp(String.raw`\b(?:${VERB}sie |si
 const IM_SATZ_MIT_WOCHE: readonly RegExp[] = [
   new RegExp(String.raw`(?<!\d)(?<zahl>\d{2,4})(?: ?min(?:uten)?)? von (?:(?:den|deinen|maximal|hoechstens|erlaubten|moeglichen|zulaessigen) )?\d{2,4} ?min(?:uten)?\b`),
   new RegExp(String.raw`${N} (?:(?:stehen|staenden|sind|waeren|liegen) )?${FUELL}(?:gegen|ueber|unter) (?:\S+ ){0,2}(?:deckel|\w*grenze|limit|schnitt)\b`),
+];
+/** Hier ist die Woche selbst das, was bei N liegt, oder er in ihr. «Der lange Lauf bleibt diese Woche bei 90 Min» ist eine Einheit, «diese Woche bleibt es bei 55 Min» vielleicht auch. */
+const WOCHE_SELBST: readonly RegExp[] = [
+  new RegExp(String.raw`\bwoche ${FUELL}${VERB}(?!es )${FUELL}(?:bei|auf) ${FUELL}${N}`),
+  new RegExp(String.raw`\b${VERB}(?!es )${FUELL}(?:die|deine)(?: (?:ganze|laufende|naechste|kommende))? woche ${FUELL}(?:bei|auf) ${FUELL}${N}`),
+  new RegExp(String.raw`\b${DU}${FUELL}${DIESE} ${FUELL}(?:bei|auf) ${FUELL}${N}`),
 ];
 /** Ein Satzteil, der nur die Summe nennt: «dann 171 Min», «macht 325 Min statt 280». */
 const NUR_SUMME = new RegExp(
@@ -185,13 +195,14 @@ export function wochenSummenIm(text: string): SummenNennung[] {
         if (ANDERES_DAVOR.test(davor) || TEIL_DANACH.test(danach)) return [];
         // «Liegt mit 455 Min ueber der Grenze» ist die Summe, «liegt 40 Min ueber der Grenze» der Unterschied.
         if (UNTERSCHIED_DANACH.test(danach) && !/\bmit (?:\S+ )?$/.test(davor)) return [];
-        const zeit = zeitAus(/[a-z]/.test(zahl) ? zahl : `${zahl} min`, m.groups!.etwa != null);
+        const zeit = zeitAus(zahl, m.groups!.etwa != null);
         // Allein im Satzteil: dann laesst sie sich herausnehmen.
         const fuerSich = (vorschlag || /^[^\d]{0,45}$/.test(davor)) && /^(?: (?:bleibt|bliebe|liegt|landet|steht|statt \d+(?: min\w*)?|insgesamt|in der woche|diese woche))?$/.test(danach);
         const rest = fuerSich ? ohneTeil(satz, t) : undefined;
         const rechnet = t.pfeil || RECHNET.test(t.text);
         const hoechstens = !rechnet && (HOECHSTENS_DANACH.test(danach) || (!vorschlag && teile.some((x) => x !== t && PLAN_DANEBEN.test(x.text))));
-        return [{ ...zeit, satz, laufen: LAUFEN_DANACH.test(t.text), vorschlag, hoechstens, erklaert: !rechnet && ERKLAERT.test(ganz), ...(rest ? { rest } : {}) }];
+        const eindeutig = !vorschlag && WOCHE_SELBST.some((w) => w.exec(t.text)?.groups!.zahl === zahl);
+        return [{ ...zeit, satz, laufen: LAUFEN_DANACH.test(t.text), vorschlag, eindeutig, hoechstens, erklaert: !rechnet && ERKLAERT.test(ganz), ...(rest ? { rest } : {}) }];
       };
       const sicher = direkt.flatMap((r) => lies(r, false));
       const gefunden = sicher.length > 0 || !vomUmfang ? sicher : lose.flatMap((r) => lies(r, true)).slice(0, 1);
@@ -247,7 +258,7 @@ export async function pruefeWochenMinuten(
   const falsch = offen.filter((k) => {
     const summen = wochen.flatMap((w) => (k.laufen ? w.laufen : w.summen));
     if (summen.length === 0 || passt(k, summen) || passt(k, gesagt)) return false;
-    if (k.minuten <= tag || passt({ minuten: k.minuten, spiel: 0 }, wochen.flatMap((w) => w.einheiten))) return false;
+    if ((!k.eindeutig && k.minuten <= tag) || passt({ minuten: k.minuten, spiel: 0 }, wochen.flatMap((w) => w.einheiten))) return false;
     if ((k.hoechstens && passt(k, wochen.flatMap((w) => w.grenzen ?? []))) || (k.erklaert && passt(k, grundlage))) return false;
     return !k.vorschlag || fest.some((w) => k.minuten >= Math.max(...w.summen) * NAH_AB);
   });
