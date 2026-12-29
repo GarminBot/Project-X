@@ -7,10 +7,10 @@ import { ARBEIT, HIER, chromium } from "./browser.mjs";
 // bpm = Schritte je Minute im jeweiligen Clip: darauf liegen Musik, Schnitt und Schritte
 const SPUREN = {
   januar: [
-    { datei: "januar-vorne", name: "neujahr", sekunden: 3.6, bpm: 173.0769, spur: "vorne" },
-    { datei: "januar-wald", name: "neujahr", sekunden: 13.4, bpm: 173.0769, spur: "wald" },
+    { datei: "januar-vorne", name: "neujahr", sekunden: 2.2, bpm: 173.0769, spur: "vorne" },
+    { datei: "januar-wald", name: "neujahr", sekunden: 10, bpm: 173.0769, spur: "wald" },
   ],
-  velo: [{ datei: "velo-musik", name: "velo", sekunden: 9.8, bpm: 166.6667 }],
+  velo: [{ datei: "velo-musik", name: "velo", sekunden: 8.9, bpm: 166.6667 }],
 };
 const reel = process.argv[2];
 if (!SPUREN[reel]) throw new Error("node musik.mjs januar | velo");

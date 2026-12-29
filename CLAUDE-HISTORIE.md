@@ -6193,3 +6193,49 @@ Beim Nachlesen in der Nacht nach dem Livegang von R-160 gefunden. In einem Gedä
 - Nach einer neuen Regel im Gedächtnis aller Konten nachsehen, ob eine Notiz ihr widerspricht.
 - Eine Prüfung auch an richtigen Antworten messen. An erfundenen falschen Sätzen allein fällt ein Fehlalarm nicht auf.
 - Dieselbe Frage auch so proben, dass das Modell das Werkzeug nicht braucht, um antworten zu können. Was in der Antwort eines Werkzeugs steht, hilft nur, wenn es aufgerufen wird.
+
+## 29.12.2026 — Beide Reels nach der Checkliste umgebaut
+
+Fynn liess die zwei Reels vom 28.12. am Abend mit dem Skill `virality` prüfen. Keiner erfüllte alle acht Punkte. Darauf Fynn: «Ja umbauen so das alles erfüllt wird». Ergebnis: zwei neue Fassungen, die alle acht erfüllen, gemessen am fertigen Film. **Veröffentlicht oder eingeplant ist nichts,** das braucht Fynns Ja.
+
+- **«15. Januar: du fehlst»** (10.0 s, vorher 13.4 s): Ein Schuh wird gebunden, am Boden steht «1. Januar», dazu «Dein Vorsatz: Laufen.» Das Datum rast bis zum 15. und rastet ein, die Strasse ist leer: «Du fehlst.», und das «Du» verweht. Im Wald: «Fang langsamer an. So, dass du noch reden kannst.» Am Schluss ist wieder der 15., und diesmal läuft jemand mit, in Zeitlupe, während die Wolken rasen: «Noch da.»
+- **«Velo oder Laufen?»** (8.9 s, vorher 9.8 s): Zwei Bilder prallen zusammen, und das ganze Bild zerspringt samt der Frage: «Mach beides.» Dazu schieben sich zwei Tage aus dem Plan der App zusammen (Demo-Konto), Lauf und Rennrad. Ihre Zeiten lösen sich gross heraus und rücken zur Summe zusammen: 1 Std 55 Min.
+
+| Punkt der Checkliste | «15. Januar: du fehlst» | «Velo oder Laufen?» |
+|---|---|---|
+| 1. Das erste Bild bewegt sich | bis Bild 1 ändern sich 39 % der Fläche | 68 % |
+| 2. Sofort erkennbar | Laufschuh, «1. Januar» | Rennvelo-Rad, «Velo» |
+| 3. Grösstes Element mindestens 40 % | Schuh 42 bis 46 % | Rad 58 bis 76 % |
+| 4. Etwas Aussergewöhnliches vor 3 s | Datum rast und rastet ein, «Du» verweht | das ganze Bild zerspringt bei 0.87 s |
+| 5. Aussage bei 1.2 bis 1.6 s | «Du» 1.27 s, «fehlst.» 1.47 s | «Mach» 1.23 s, «beides.» 1.53 s |
+| 6. Erstes Wort vor 0.5 s | 0.03 s, «Dein Vorsatz» | 0.1 s, «Velo» |
+| 7. Ohne Ton verständlich | jeder Satz steht im Bild | jeder Satz steht im Bild |
+| 8. Handelt vom Zuschauer | «Dein Vorsatz», «Du» | «Mach beides», «Dein Plan» |
+
+**Entscheide**
+
+- **Der erste Satz nennt das Thema.** Vorher begann die Stimme mit dem Datum. Jetzt mit «Dein Vorsatz: Laufen!» und «Velo oder Laufen?».
+- **Eine Stimme kam dazu,** vom Computer («Max», Eleven v4 über Higgsfield). Damit brauchen beide Beiträge auf Instagram und TikTok das KI-Zeichen, die Regel steht in REGELN.md. Mit Fynns eigener Stimme fällt es weg, die Sätze stehen in `video/clips/texte.json`.
+- **«Trainingsplan-App» auf der Schlusskarte,** mit Fynns Ja. Vorher war ohne Ton nicht zu verstehen, was Sniixx ist.
+- **Nicht übernommen** ist der Kommentar-Köder aus dem Skill («Kommentiere X …»). Er verstösst gegen REGELN.md. An seiner Stelle steht eine echte Frage.
+
+**Lehren**
+
+- **Am fertigen Film messen, nicht am Plan.** Der Schuh im ersten Bild war auf dem Papier gross genug, gemessen waren es zu wenig.
+- **Prüfen lassen, von einem Agenten, der die Absicht nicht kennt.** So kamen abgeschnittene Umlautpunkte, verdeckte Wörter und ein zu kleiner Schuh heraus. Beim Bauen war das nicht aufgefallen.
+- **Ein Einwand trotz erfüllter Punkte zählt.** Beide Fassungen bestanden, trotzdem sind danach mehrere Stellen neu gebaut: Der Plan rollte zu schnell durch, die Zahlen darin waren zu klein zum Mitrechnen, die Rechnung darunter stand nur 0.27 Sekunden, mitten in «Heute hart» wechselte der Fuss, die «15.» kam nach dem gesprochenen Wort, das Datum raste, während man noch den ersten Satz las, und bei «Noch da.» lief die Person zuerst hinaus, in der nächsten Fassung stand sie still.
+- **Schnelle Füsse verschmieren in gerechneten Zwischenbildern.** Es helfen echte Bilder, die Rechnung in halber Grösse, und die Person im fertigen Bild freizustellen, statt die Maske hochzurechnen. Ein Schuh, der sich nur schiebt und dreht, kommt am besten mitgedreht aus den zwei echten Bildern.
+- **Drei Tiefen, drei Ausrichtungen.** Aus einem Schwenk wird eine feste Kamera, wenn Strasse, Feld und Bäume je für sich ausgerichtet sind (`clips/baum.py`). Eine Korrektur, die nur auf einer Seite der Person gemessen ist, läuft auf der anderen davon: Dort sprang der Wald noch um 34 Pixel. Jetzt gibt die Drehung der Kamera die grobe Lage vor, und der Rest ist auf beiden Seiten gemessen.
+- **Was bei den eigenen Videos zieht:** Vier der fünf mit den meisten Aufrufen sind echte Handy-Clips, der beste kam auf 3'409. Die Vergleiche mit Chatbots lagen bei 173 bis 177.
+
+**Geprüft**
+
+- **Am fertigen Film gemessen:** Zwei Bilder im Abstand einer Sekunde sind nie gleich, sie unterscheiden sich auf mindestens 27 % der Fläche («15. Januar») und 25 % («Velo oder Laufen?»). Lautheit −14.0 und −13.8 LUFS, Spitzen −1.4 und −1.2 dBFS. Die Spracherkennung verstand jedes Wort.
+- **Film gleich Code:** 38 Stichproben aus «15. Januar» und 29 aus «Velo oder Laufen?» gegen den Code gehalten, der Unterschied ist überall nur die Kompression.
+- **Unabhängige Prüfungen:** Agenten ohne Kenntnis des Plans fanden schon an den Fassungen vom Abend alle acht Punkte erfüllt. Ihre wichtigen Einwände sind umgesetzt. Danach gingen zwei weitere die fertigen Filme durch: alle acht erfüllt, kein Bildfehler, der beim Anschauen auffällt.
+- **Was sie noch sehen:** Bei «15. Januar» sind die Schuhe im Standbild weicher, wo Zwischenbilder gerechnet sind, und bei «Noch da.» wirkt die Person fast wie angehalten (3 bis 4 Pixel je Bild), aber gewollt. Bei «Velo oder Laufen?» sind die kleine Schrift im Plan und die 14 Wörter der Schlusskarte beim ersten Mal kaum zu lesen.
+- **Repo:** alle Texte frei (`clips/pruefen.mjs`), `folienRenderer`, `marketingPruefung` und `fotoSperre` 39 von 39, `tsc` ohne Fehler. Die volle Suite lief nicht, weil sich an `web/` und `site/` nichts ändert.
+
+**Nicht geprüft:** Der Ton ist gemessen und von einer Spracherkennung Wort für Wort verstanden, gehört hat ihn niemand.
+
+**Offen:** Fynns Ja zum Einplanen. Fynns eigene Stimme statt der vom Computer. Wer im Wald läuft: Ist es jemand anderes als Fynn, braucht es das Ja der Person.

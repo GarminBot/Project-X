@@ -1,5 +1,5 @@
 """Homographien für Feld, Bäume und Himmel: von Bild zu Bild verkettet, wo genug Punkte da sind am Bezugsbild nachgezogen.
-python hinter.py IMG_7455 17 0 60 800 | IMG_7454 43 24 72 640"""
+python hinter.py IMG_7455 17 0 60 800"""
 from malen import *
 clip, ref, a, e, grenze = sys.argv[1], *map(int, sys.argv[2:6]); F = lade(clip); G = [cv2.cvtColor(f, cv2.COLOR_BGR2GRAY) for f in F]
 def maske(i):

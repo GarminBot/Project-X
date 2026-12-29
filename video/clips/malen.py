@@ -2,14 +2,23 @@
 import cv2, json, os, subprocess, sys, numpy as np
 from ort import arbeit, daten
 B, H = 1080, 1920
-def lade(clip, von=0, bis=None):
-    cap = cv2.VideoCapture(arbeit('sdr', f'{clip}.mp4')); cap.set(cv2.CAP_PROP_POS_FRAMES, 0); aus = []; i = 0
-    while True:
-        ok, f = cap.read()
-        if not ok or (bis is not None and i >= bis): break
-        if i >= von: aus.append(f)
-        i += 1
-    return aus
+class Clip:
+    """Bilder eines Clips auf Abruf: hält nur die letzten im Speicher (ein ganzer Clip wären über 1 GB)"""
+    def __init__(s, name, halten=26):
+        s.datei, s.halten, s.da, s.cap, s.i = arbeit('sdr', f'{name}.mp4'), halten, {}, None, 0; c = cv2.VideoCapture(s.datei); s.n = int(c.get(cv2.CAP_PROP_FRAME_COUNT)); c.release()
+    def __len__(s): return s.n
+    def __getitem__(s, i):
+        i = int(i)
+        if not 0 <= i < s.n: raise IndexError(i)
+        if i not in s.da:
+            if s.cap is None or i < s.i: s.cap, s.i = cv2.VideoCapture(s.datei), 0                # der Reihe nach lesen: springen trifft nicht immer das richtige Bild
+            while s.i < i: s.cap.grab(); s.i += 1
+            ok, f = s.cap.read(); s.i += 1
+            if not ok: raise IndexError(i)
+            s.da[i] = f
+            while len(s.da) > s.halten: del s.da[next(iter(s.da))]
+        return s.da[i]
+def lade(clip): return Clip(clip)
 def spur(clip):
     d = json.load(open(daten(f'{clip}.spur.json'))); return {int(k): np.array(v) for k, v in d['H'].items()}
 def sm(x, a, b):
@@ -46,7 +55,7 @@ def lege(bild_grau, zuege, Ht):
         a = cv2.warpPerspective(z.a, M, (B, H), flags=cv2.INTER_LINEAR); n = cv2.warpPerspective(z.n, M, (B, H), flags=cv2.INTER_LINEAR)
         haft = sm(korn + 0.50 * n + 0.62, 0.0, 0.50)                    # in den Fugen hält weniger Farbe
         a = np.clip(a * (0.50 + 0.50 * haft) * (0.93 + 0.07 * n), 0, 1) * deck
-        weiss = np.clip(0.90 + 0.22 * (breit - 0.45) + 0.10 * korn, 0, 1)
+        weiss = np.clip(0.95 + 0.10 * (breit - 0.45) + 0.08 * korn, 0, 1)
         aus = aus * (1 - a) + weiss * a
     return aus
 def laeufer_maske(f, jacke=None, schuhe=None):
