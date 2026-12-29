@@ -1,6 +1,5 @@
 """Reel «Velo oder Laufen? Mach beides.»: Bild für Bild"""
 from luft import *
-from werkzeug import stelle
 from karte import karte
 from scherben import Scheibe
 from scipy.interpolate import PchipInterpolator
@@ -13,7 +12,6 @@ _f = {}
 def clip(n):
     if n not in _f: _f[n] = lade(n)
     return _f[n]
-def hol(n, p): return stelle(n, lambda i: clip(n)[min(i, len(clip(n)) - 1)], min(p, len(clip(n)) - 1))
 def farbe(f, hell=1.0, satt=1.06, kon=1.0):
     """leichte Bearbeitung: etwas dunkler in den Mitten, etwas mehr Farbe"""
     x = f.astype(np.float32) / 255 * hell; x = x + kon * .10 * (x - .5) * (1 - np.abs(2 * x - 1)) * 2; y = (x @ np.float32([.0722, .7152, .2126]))[..., None]; return (y + (x - y) * satt).clip(0, 1)
@@ -27,7 +25,7 @@ X = np.arange(B, dtype=np.float32)
 # ---------------------------------------------------------------- 1. die Frage: zwei Bilder prallen zusammen
 def frage(n):
     r = farbe(clip('IMG_1001')[n], .92); d = 540 * (max(0, n - 18) / (PRALL - 18)) ** 1.7; r = seite(r, 540, 1.04 + .004 * n, (540, 900), 0, 540 + d / 2)
-    if d > 0: l = seite(farbe(hol('IMG_1395', n + 4), .86), 535, 1.08, (535, 862), 0, d - 270); m = rampe(d - X); r = l * m + r * (1 - m); li = np.clip(3.2 - np.abs(X - d), 0, 1)[None, :, None] * .95; r = r * (1 - li) + li
+    if d > 0: l = seite(farbe(clip('IMG_1395')[n + 4], .86), 535, 1.08, (535, 862), 0, d - 270); m = rampe(d - X); r = l * m + r * (1 - m); li = np.clip(3.2 - np.abs(X - d), 0, 1)[None, :, None] * .95; r = r * (1 - li) + li
     return r
 def doppel(n):
     """beide Hälften laufen weiter: links die Füsse, rechts das Rad. In der Plan-Szene steht rechts wieder das erste Rad, links beginnt der Clip von vorn: So sind dort immer Füsse zu sehen"""
@@ -81,7 +79,7 @@ def karten(o, n, hell=(1.0, 1.0), rand=(.55, .55), z=(1.0, 1.0)):
         e = [max(0.0, 1 - (n + u - PLAN + 3 - 2 * i) / 6) ** 2.2 for u in np.linspace(0, .5, 49)]; q, m = einheit(name)
         o = np.mean([lege_karte(o, (q * hell[i], m), 270 + 540 * i + (2 * i - 1) * 640 * v, OBEN + len(m) / 2, z[i], rand[i], .6) for v in (e if e[0] else e[:1])], 0)
     return o
-MINUTEN = {'do': (55, 1266, 1331, 1810), 'fr': (60, 1662, 1706, 1796)}; LOEST, SUMME = 97, 114; GROSS, ZEILE_ = 80, 778      # was in den zwei Karten steht, und wo (x von, x bis, y im Bildschirmfoto); ab wann es sich löst und wann die Summe steht; Höhe und Grundlinie der Rechnung
+MINUTEN = {'do': (55, 1266, 1331, 1810), 'fr': (60, 1662, 1706, 1796)}; LOEST, AUF, SUMME = 91, 97, 116; GROSS, ZEILE_ = 80, 778      # was in den zwei Karten steht, und wo (x von, x bis, y im Bildschirmfoto); ab wann es sich löst, wann die Karten aufleuchten und wann die Summe steht; Höhe und Grundlinie der Rechnung
 def dauer(name):
     """Mitte und Unterkante der Dauer in der Karte"""
     _, a, b, y = MINUTEN[name]; x0 = 14 if name == 'do' else 554; return x0 + (a - SPALTE[name]) * MASS, x0 + (b - SPALTE[name]) * MASS, OBEN + (y - ZEILE[0]) * MASS
@@ -90,7 +88,7 @@ def strich(o, name, t):
     a, b, y = dauer(name); b = a + (b - a) * sanft(t / 4); Y = np.arange(H, dtype=np.float32)
     k = (np.clip(X - a + .5, 0, 1) * np.clip(b - X + .5, 0, 1))[None] * (np.clip(Y - y + .5, 0, 1) * np.clip(y + 5 - Y + .5, 0, 1))[:, None]; return o * (1 - k)[..., None] + k[..., None] * .985
 def rechnung(o, n):
-    """Bei «beides» lösen sich die zwei Dauern gross aus den Karten, bei «zählen» rücken sie zur Summe zusammen"""
+    """Bei «nur» lösen sich die zwei Dauern aus den Karten, bei «beides» stehen sie gross da, bei «zählen» rücken sie zur Summe zusammen. Rechnung und Summe stehen je eine halbe Sekunde, kürzer liest sie niemand"""
     assert sum(v[0] for v in MINUTEN.values()) == 115                                          # 1 Std 55 Min
     if n < LOEST: return o
     if n >= SUMME: t = n - SUMME; z = 1 + .16 * np.exp(-t / 2.0) * np.cos(t * 1.1); return pille(o, 'w-summe', z)
@@ -110,17 +108,16 @@ def pille(o, name, z):
 def hinweis(o, st=1.0): return setze(o, ebene('k-demo', 24, 505, 628) * st * .9, schatten=2.0, weit=12)
 def plan(n):
     """Die zwei Tage aus dem Plan der App, über den laufenden Hälften. Bei «beides» leuchten beide auf, bei «zählen» steht die Summe darunter"""
-    o = fuss(doppel(n)) * (.60 - .22 * sanft((n - PLAN + 3) / 8)); t = [n - LOEST - 2 * i for i in (0, 1)]; auf = [sanft((k + 3) / 3) for k in t]
+    o = fuss(doppel(n)) * (.60 - .22 * sanft((n - PLAN + 3) / 8)); t = [n - AUF - 2 * i for i in (0, 1)]; auf = [sanft((k + 3) / 3) for k in t]
     o = karten(o, n, rand=[.55 + .40 * k for k in auf], z=[1 + .02 * np.exp(-max(0, k) / 3.0) * np.cos(max(0, k) * .9) * a for k, a in zip(t, auf)])
-    for name, k in zip(('do', 'fr'), t): o = strich(o, name, k + 3) if k > -3 else o
+    for i, name in enumerate(('do', 'fr')): k = n - LOEST - 2 * i + 3; o = strich(o, name, k) if k > 0 else o
     o = rechnung(hinweis(o, sanft((n - PLAN - 1) / 5)), n); zeit = dict(SATZ)
     for namen, hh, yy in ((('w-dein', 'w-plan', 'w-muss'), 98, 976), (('w-nur', 'w-beides2'), 147, 1154), (('w-zaehlen',), 176, 1428)): o = reihe(o, n, [(k, zeit[k]) for k in namen], hh, yy, luecke=.36 * hh if hh < 100 else .28 * hh, hoch=1.3)
     return o
-# ---------------------------------------------------------------- 3. heute, morgen: schnelle Schnitte gegen eine ruhige Einstellung
+# ---------------------------------------------------------------- 3. heute, morgen: drei Schläge, jeder näher, gegen eine ruhige Einstellung
 def lauf(n):
-    """drei Einstellungen, jede auf einem Schlag: Im ersten Clip sind die Schritte auf den Schlag beschleunigt, der zweite läuft in Echtzeit und rückt beim dritten Schlag näher"""
-    if n < 143: return seite(farbe(hol('IMG_1397', 2.5 + 1.45 * (n - HEUTE)), .98), 540, 1.22, (540, 900), 196, 540)
-    return seite(farbe(clip('IMG_1395')[n - 135], .92), 540, *((1.34, (540, 1400), -60) if n < 154 else (1.72, (560, 1500), -20)), 540)
+    """Ein einziger Clip in Echtzeit: Seine Schritte fallen auf die Schläge, und auf jedem Schlag rückt das Bild näher. Mit zwei Clips hintereinander wechselte der Fuss mitten im Satz, das sah aus wie ein Stolperer"""
+    z, um, dy = (1.14, (540, 1400), -40) if n < 143 else (1.40, (540, 1400), -60) if n < 154 else (1.76, (560, 1500), -240); return seite(farbe(clip('IMG_1395')[n - 113], .92), 540, z, um, dy, 540)
 HEBT = PchipInterpolator([0, 10, 17, 31, 38, 46, 60, 106], [90, 150, 243, 243, 200, 60, -200, -270])
 def ruhig(n):
     """Eine einzige Einstellung bis zum Schluss, in Echtzeit und nur mit echten Bildern: Zwischen zwei Bildern gerechnete Speichen flimmern. Das Rad rollt in der Abendsonne, dann hebt sich die Kamera zum Horizont"""
@@ -143,6 +140,6 @@ def bild(n):
     o = fuss(ruhig(n) * .76)
     if n < KARTE: return tage(o, n)
     u = sanft((n - KARTE + 1) / 7); return karte(o * (1 - u * (.12 + .52 * sm(np.arange(H, dtype=np.float32), 560, 900)))[:, None, None], n, KARTE, SCHLAG)
-def bedarf(): return dict(zw=[lambda n=n: lauf(n) for n in range(HEUTE, MORGEN)])      # was RIFE vorrechnen muss (werkzeug.py)
+def bedarf(): return {}      # nichts für die Modelle (werkzeug.py): Dieser Reel steht nur auf echten Bildern
 def fertig(n): return (korn(bild(n), n, .006) * 255 + .5).clip(0, 255).astype(np.uint8)
 if __name__ == '__main__': film(fertig, 'velo', dict(PRALL=PRALL, BRUCH=BRUCH, MACH=MACH, BEIDES=BEIDES, PLAN=PLAN, HEUTE=HEUTE, MORGEN=MORGEN, KARTE=KARTE, ENDE=ENDE, s=round(ENDE / 30, 2)))

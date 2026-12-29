@@ -1,11 +1,11 @@
 # Reels aus echten Clips
 
-Stand 28.12.2026. Auftrag Fynn: «schiess mal los mit einem oder zwei beiträgen/reels», danach «Ja umbauen so das alles erfüllt wird» (gemeint: alle acht Punkte der Checkliste aus dem Skill `virality`, siehe unten). Zwei Reels (1080×1920, 30 fps) aus Fynns eigenen Handy-Aufnahmen. Kein Bild kommt aus einem KI-Videodienst: Schnitt, Tempo, Farbe, Schrift und Ton. Die Zeitlupen rechnen Zwischenbilder, die Stimme kommt aus dem Computer (siehe «Stimme»). Die Texte im Bild, die gesprochenen Sätze und die Beschriftungen stehen in `clips/texte.json`.
+Stand 29.12.2026. Auftrag Fynn: «schiess mal los mit einem oder zwei beiträgen/reels», danach «Ja umbauen so das alles erfüllt wird» (gemeint: alle acht Punkte der Checkliste aus dem Skill `virality`, siehe unten). Zwei Reels (1080×1920, 30 fps) aus Fynns eigenen Handy-Aufnahmen. Kein Bild kommt aus einem KI-Videodienst: Schnitt, Tempo, Farbe, Schrift und Ton. Die Zeitlupen in `januar` rechnen Zwischenbilder, `velo` steht nur auf echten Bildern. Die Stimme kommt aus dem Computer (siehe «Stimme»). Die Texte im Bild, die gesprochenen Sätze und die Beschriftungen stehen in `clips/texte.json`.
 
 | Reel | Idee | Länge | Clips |
 |---|---|---|---|
 | `januar` | Ein Schuh wird gebunden, ganz nah, am Boden steht «1. Januar», dazu «Dein Vorsatz: Laufen.» Jemand läuft durchs Bild. Dann rast das Datum mit den Wolken und rastet beim 15. ein, die Strasse ist leer: «Du fehlst.» Das «Du» verweht im Wind. Im Wald steht «Fang langsamer an.» auf dem Weg, unter den Füssen «So, dass du noch reden kannst.» Dann derselbe Tag, dieselbe Strasse, diesmal bleibt jemand im Bild: «Noch da.» | 10.0 s, 173 Schläge je Minute | IMG_7448, 7455, 7456 |
-| `velo` | «Velo oder Laufen?» Zwei Bilder prallen zusammen, das ganze Bild zerspringt samt der Frage: «Mach beides.» Füsse und Rad laufen weiter, davor schieben sich zwei Tage aus dem Plan der App zusammen, links der Lauf, rechts das Rennrad. Ihre Zeiten lösen sich gross heraus und rücken zur Summe zusammen: «Dein Plan muss nur beides zählen.» Dann heute hart laufen, morgen locker Velo, dazu leuchtet der passende Tag. | 8.9 s, 167 Schläge je Minute | IMG_1001, 1395, 1266, 1397, 1269 |
+| `velo` | «Velo oder Laufen?» Zwei Bilder prallen zusammen, das ganze Bild zerspringt samt der Frage: «Mach beides.» Füsse und Rad laufen weiter, davor schieben sich zwei Tage aus dem Plan der App zusammen, links der Lauf, rechts das Rennrad. Ihre Zeiten lösen sich gross heraus und rücken zur Summe zusammen: «Dein Plan muss nur beides zählen.» Dann heute hart laufen, morgen locker Velo, dazu leuchtet der passende Tag. | 8.9 s, 167 Schläge je Minute | IMG_1001, 1395, 1266, 1269 |
 
 Das Tempo der Musik ist die Schrittzahl aus dem Clip. Darum liegen Schnitt, Musik und Schritte aufeinander.
 
@@ -32,13 +32,13 @@ Die Rohclips, Zwischenstände und fertigen Filme liegen nicht im Git (zu gross).
 cd video && npm install                       # bringt die Schrift Barlow Condensed (OFL) mit
 pip install numpy scipy soundfile opencv-python-headless onnxruntime
 cd clips
-# IMG_7448, 7455, 7456, 1395, 1397, 1001, 1266, 1269 und 1478 (.MOV) nach arbeit/roh legen
+# IMG_7448, 7455, 7456, 1395, 1001, 1266, 1269 und 1478 (.MOV) nach arbeit/roh legen
 ./vorbereiten.sh                              # HDR vom Handy nach SDR, lädt die zwei Modelle, einmal
 ./bauen.sh januar                             # → arbeit/fertig/januar.mp4 und Titelbild
 ./bauen.sh velo
 ```
 
-Beim ersten Mal rechnet `bauen.sh` die Zwischenbilder vor, das dauert am längsten. Danach liegen sie in `arbeit/zw` und `arbeit/matte` und werden nur noch gelesen. Einen anderen Arbeitsordner nennt `CLIPS_ARBEIT`, ein anderes Python `PYTHON`. Braucht ffmpeg mit `zscale` und Playwright mit Chromium.
+Beim ersten Mal rechnet `bauen.sh` für `januar` die Zwischenbilder vor, das dauert am längsten. Danach liegen sie in `arbeit/zw` und `arbeit/matte` und werden nur noch gelesen. Einen anderen Arbeitsordner nennt `CLIPS_ARBEIT`, ein anderes Python `PYTHON`. Braucht ffmpeg mit `zscale` und Playwright mit Chromium.
 
 Einzelne Bilder ansehen: `GROB=1 python januar.py bild 0,30,90 name`. `GROB=1` lässt die Zwischenbilder weg, das geht schnell.
 
@@ -96,7 +96,8 @@ Jedes Modell braucht mehrere GB Speicher. Nie mehr als zwei Prozesse gleichzeiti
 - **Bild und Wort zusammen.** Was die Stimme sagt, muss in dem Moment zu sehen sein: Die «15.» rastet ein, während «Fünfzehnter» gesprochen wird. Und ohne Ton muss jeder Satz im Bild stehen, auch der erste.
 - **Eins nach dem andern.** Wer liest, sieht daneben nichts: Das Datum rast erst, wenn «Dein Vorsatz: Laufen.» fertig dasteht. Vorher ging unter, dass zwei Wochen vergehen.
 - **Das Bild darf dem Wort nicht widersprechen.** Bei «Noch da.» läuft die Person in Zeitlupe weiter und bleibt ganz im Bild. In einer früheren Fassung lief sie genau dann hinaus, in der nächsten stand sie still. Mehr als gut 100 Pixel in 0.9 Sekunden liegen nicht drin, sonst ist sie aus dem Bild.
-- **Den Plan nicht rollen lassen.** Eine durchlaufende Liste liest niemand in zwei Sekunden. Zwei Blöcke, die gross stehen bleiben, schon.
+- **Den Plan nicht rollen lassen.** Eine durchlaufende Liste liest niemand in zwei Sekunden. Zwei Blöcke, die gross stehen bleiben, schon. Die Rechnung darunter braucht eine halbe Sekunde, ihr Ergebnis nochmals so lang.
+- **Nicht zwei ähnliche Clips hintereinander,** während der Satz weiterläuft. Bei «Heute hart» wechselte so mitten im Wort der Fuss, und es sah aus wie ein Stolperer. Ein durchgehender Clip, der auf jedem Schlag näher rückt, hat dasselbe Tempo ohne den Bruch (`lauf` in `velo.py`).
 - **Sichere Bereiche:** oben 200 Pixel frei, nichts Wichtiges unter 1440, rechts 140 Pixel frei. Dort liegen Namen, Beschriftung und Knöpfe der App.
 - **Nicht pochen.** Die Bassdrum drückt die Musik nur leicht weg (`ducken: 0.7`, die anderen Filme behalten 0.32).
 - **Höchstens fünf Hashtags,** kein «Kommentiere X».

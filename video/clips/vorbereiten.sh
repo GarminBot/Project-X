@@ -1,6 +1,6 @@
 #!/bin/sh
 # Rechnet die Rohclips (HDR vom Handy) nach SDR um, 1080x1920 mit 30 Bildern, fast verlustfrei. Dazu der Originalton von IMG_1478 (Schritte) und die zwei Modelle.
-# Vorher: IMG_7448, 7455, 7456, 1395, 1397, 1001, 1266, 1269 und 1478 (.MOV) aus Fynns Drive-Ordner nach <arbeit>/roh legen.
+# Vorher: IMG_7448, 7455, 7456, 1395, 1001, 1266, 1269 und 1478 (.MOV) aus Fynns Drive-Ordner nach <arbeit>/roh legen.
 set -e
 cd "$(dirname "$0")"; A=${CLIPS_ARBEIT:-$PWD/arbeit}; mkdir -p "$A/sdr" "$A/ton" "$A/modell"
 # Mittel aus zwei Umrechnungen: hable hält die Lichter, die einfache hält die Farben
@@ -11,10 +11,10 @@ um() { # Clip, Drehung
     -c:v libx264 -preset veryfast -qp 6 -pix_fmt yuv444p -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv "$A/sdr/$1.mp4"
 }
 for c in IMG_7448 IMG_7455 IMG_7456; do um $c "" & done; wait
-um IMG_1395 "" & um IMG_1397 "" & um IMG_1001 "" & wait
+um IMG_1395 "" & um IMG_1001 "" & wait
 um IMG_1266 ",transpose=2" & um IMG_1269 ",transpose=1" & wait
 ffmpeg -v error -y -i "$A/roh/IMG_1478.MOV" -map 0:a:0 -ac 1 -ar 48000 "$A/ton/IMG_1478.wav"
-for c in IMG_7448 IMG_7455 IMG_7456 IMG_1395 IMG_1397 IMG_1001 IMG_1266 IMG_1269; do test -s "$A/sdr/$c.mp4" || { echo "$c fehlt"; exit 1; }; done
+for c in IMG_7448 IMG_7455 IMG_7456 IMG_1395 IMG_1001 IMG_1266 IMG_1269; do test -s "$A/sdr/$c.mp4" || { echo "$c fehlt"; exit 1; }; done
 # Zwei freie Modelle (beide MIT), sie laufen auf dem eigenen Rechner. Die Prüfsumme hält fest, welche Datei gemeint ist.
 modell() { # Datei, Prüfsumme, Quelle
   [ -s "$A/modell/$1" ] || curl -sSfL -o "$A/modell/$1" "$3"
