@@ -8,7 +8,9 @@
 import type { MakroAbweichung } from "@/db/schema";
 import { normalisiereBeschwerden, offeneBeschwerden } from "./beschwerden";
 import { getAthleteProfile, getCoachMessages, updateAthleteProfile } from "./repo";
-import { fragtVorKuerzen, zitatBelegt } from "./festeRegelnPruefung";
+import type { FadenZeile } from "./engines/gespraechsFaden";
+import { umfangZustimmung, type Grenze, type Zustimmung } from "./engines/umfangZustimmung";
+import { fragtVorKuerzen, stehtDa, zitatBelegt } from "./festeRegelnPruefung";
 import { mitAbweichungen } from "./makroplan";
 import { trainerGeklaert } from "./planVorgabe";
 import { fehlenderFixTermin } from "./planNormalize";
@@ -27,6 +29,7 @@ import {
   ablehnungsText,
   beruehrteTage,
   entscheide,
+  MEHR_WILL_ER,
   neueVerstoesse,
   OHNE_HISTORIE,
   quelleDerOperation,
@@ -35,10 +38,12 @@ import {
   spieleDurch,
   standJetztText,
   stufeDesBefunds,
+  ueberDieWoche,
   varianten,
   type Entscheid,
   type PlanOperation,
   type PlanZeile,
+  type UmfangFrage,
 } from "./planAenderung";
 
 export type Vorpruefung = {
@@ -103,17 +108,23 @@ export async function pruefeAenderung(userId: string, ops: readonly PlanOperatio
     if (sperre) return { ablehnung: sperre, genannt: [] };
     if (neu.length === 0) return luecken.length > 0 ? { ...FREI, luecken } : FREI;
 
-    // Den Verlauf nur laden, wenn ein Zitat zu pruefen ist: ohne Zitat geht auch nichts gegen den Trainer durch.
-    const verlauf = plan.some((o) => o.aufWunsch) ? await getCoachMessages(userId, 2, 60).catch(() => []) : [];
-    const seine = plan.some((o) => o.aufWunsch) ? [...verlauf.filter((m) => m.role === "user").map((m) => m.content), athletenText ?? ""] : [];
-    const entscheid = entscheide(neu, plan, (o) => o.aufWunsch != null && zitatBelegt(o.aufWunsch, seine), trainerGeklaert(verlauf, athletenText));
+    // Den Verlauf nur laden, wenn es etwas zu belegen gibt: ein Zitat, oder sein Ja zu einer vollen Woche.
+    // Ohne beides geht auch nichts gegen den Trainer durch.
+    const imChat = athletenText !== undefined && !vomCoach;
+    const mitZitat = plan.some((o) => o.aufWunsch);
+    const verlauf = mitZitat || (imChat && neu.some(ueberDieWoche)) ? await getCoachMessages(userId, 2, 60).catch(() => []) : [];
+    const seine = mitZitat ? [...verlauf.filter((m) => m.role === "user").map((m) => m.content), athletenText ?? ""] : [];
+    const zitiert = (o: PlanOperation): boolean => o.aufWunsch != null && zitatBelegt(o.aufWunsch, seine);
+    const zusagen = imChat ? wochenZusagen(rechnung, plan, neu, mitSeiner(verlauf, athletenText)) : KEINE_ZUSAGEN;
+    const entscheid = entscheide(neu, plan, (o, b) => zitiert(o) || zugesagt(b, zusagen), trainerGeklaert(verlauf, athletenText));
     if (entscheid.sperrt.length === 0) return { ablehnung: null, genannt: entscheid.genannt, ...(luecken.length > 0 ? { luecken } : {}) };
 
-    const falschesZitat = plan.some((o) => o.aufWunsch && !zitatBelegt(o.aufWunsch, seine))
+    const frage = imChat ? umfangFrage(rechnung, plan, entscheid.sperrt, zusagen) : undefined;
+    const falschesZitat = plan.some((o) => o.aufWunsch && !zitiert(o) && !(frage && stehtDa(o.aufWunsch, seine)))
       ? "\nDas Zitat in aufWunsch steht so nicht in seinen Nachrichten — frag ihn, ob er es trotzdem will."
       : "";
-    const wochen = entscheid.sperrt.flatMap((b) => (b.art === "umfang" && b.datum ? [b.datum] : []));
-    const minuten = wochen.length > 0 ? { gerechnet: gerechnet(rechnung, plan, wochen), nur: NUR_GERECHNETE } : undefined;
+    const wochen = entscheid.sperrt.flatMap((b) => ((b.art === "umfang" || frage) && b.datum ? [b.datum] : []));
+    const minuten = wochen.length > 0 ? { gerechnet: gerechnet(rechnung, plan, wochen), nur: NUR_GERECHNETE, frage } : undefined;
     return { ablehnung: ablehnungsText(entscheid, auswege(rechnung, plan, entscheid, heute, vomCoach), vomCoach, minuten) + falschesZitat, genannt: [] };
   } catch (err) {
     console.error(`Planaenderung: Vorpruefung fuer ${userId} fehlgeschlagen:`, err);
@@ -129,6 +140,52 @@ type Rechnung = Awaited<ReturnType<typeof ladeRechnung>>;
 function standNach(r: Rechnung, ops: readonly PlanOperation[], montag: string): WochenStand | null {
   const k = umfangKontextAus(r.kontext(ops));
   return k ? wochenStand(r.rechne(ops).zeilen, k, montag) : null;
+}
+
+// ── SEIN JA ZU EINER VOLLEN WOCHE (lib/engines/umfangZustimmung.ts, 29.12.2026) ─
+
+type Zusagen = ReadonlyMap<string, Zustimmung>;
+const KEINE_ZUSAGEN: Zusagen = new Map();
+const zugesagt = (b: Befund, zusagen: Zusagen): boolean => ueberDieWoche(b) && zusagen.get(b.datum ?? "") === "ja";
+
+/** Das Gespraech samt seiner Nachricht. Meist ist sie schon gespeichert, doppelt schadet sie nicht. Fehlte sie, gaelte das «ja» davor, obwohl er gerade «doch nicht» schreibt. */
+const mitSeiner = (verlauf: readonly FadenZeile[], athletenText: string): FadenZeile[] =>
+  verlauf.at(-1)?.role === "user" && verlauf.at(-1)?.content === athletenText ? [...verlauf] : [...verlauf, { role: "user", content: athletenText, createdAt: new Date() }];
+
+/** Was diese vollen Wochen tragen und hoechstens tragen duerfen, je Montag, die ganze Woche vor der einzelnen Sportart. */
+function volleWochen(r: Rechnung, ops: readonly PlanOperation[], befunde: readonly Befund[]): Map<string, Grenze[]> {
+  const je = new Map<string, Grenze[]>();
+  for (const b of befunde.filter(ueberDieWoche).sort((x, y) => Number(x.sport != null) - Number(y.sport != null))) {
+    if (!b.datum) continue;
+    // Eine Vorgabe steht in Stunden da, auf eine Stelle gerundet: die Minuten kommen aus der Rechnung.
+    const v = b.vorgabe;
+    const g = v ? { minuten: standNach(r, ops, b.datum)?.minuten ?? Math.round(v.ist * 60), hoechstens: Math.round(v.soll * 60) } : { minuten: b.minuten ?? 0, hoechstens: b.hoechstens ?? 0 };
+    je.set(b.datum, [...(je.get(b.datum) ?? []), g]);
+  }
+  return je;
+}
+
+/**
+ * Hat er den vollen Wochen dieser Aenderung eben zugestimmt? Jede Woche einzeln. Nur im Gespraech: eine
+ * automatische Runde und seine KI-App bringen keinen `athletenText` mit, dort hat er nichts gesagt.
+ */
+function wochenZusagen(r: Rechnung, ops: readonly PlanOperation[], neu: readonly Befund[], verlauf: readonly FadenZeile[]): Zusagen {
+  const zeile = (z: PlanZeile): string => JSON.stringify([z.date, z.title, z.durationMin ?? null]);
+  const war = new Set(r.zeilen.map(zeile));
+  const neue = r.rechne(ops).zeilen.filter((z) => !war.has(zeile(z)));
+  return new Map(
+    [...volleWochen(r, ops, neu)].map(([montag, grenzen]): [string, Zustimmung] => {
+      const einheiten = neue.filter((z) => wochenMontag(z.date) === montag).flatMap((z) => (z.durationMin ? [z.durationMin] : []));
+      return [montag, umfangZustimmung(verlauf, { jetzt: standNach(r, [], montag)?.minuten ?? null, grenzen, einheiten }, new Date())];
+    }),
+  );
+}
+
+/** Stehen ihm nur Minuten der Woche im Weg? Dann kann er sie mit einem Knopf freigeben. Hoechstens 20 Zeichen, sonst kuerzt ihn WhatsApp. */
+function umfangFrage(r: Rechnung, ops: readonly PlanOperation[], sperrt: readonly Befund[], zusagen: Zusagen): UmfangFrage | undefined {
+  if (sperrt.length === 0 || !sperrt.every(ueberDieWoche)) return undefined;
+  const [erste, ...weitere] = volleWochen(r, ops, sperrt).values();
+  return erste ? { knopf: weitere.length > 0 ? "Trotzdem so" : `Trotzdem ${erste[0].minuten} Min`, unklar: [...zusagen.values()].includes("unklar") } : undefined;
 }
 
 /** Je Woche ein Satz: jetzt, mit der Aenderung (falls es eine gibt), hoechstens. Danach einmal, worauf die Grenze beruht. */
@@ -179,8 +236,11 @@ function auswege(r: Rechnung, ops: readonly PlanOperation[], e: Entscheid, heute
  * Ohne Operationen: was diese und die naechste Woche tragen und hoechstens tragen duerfen. In der
  * Gespraechsprobe erfand der Coach auf «wie viel darf ich hoechstens?» eine Aenderung, die keine war,
  * bekam keine Zahl zurueck und rechnete sich selbst eine aus (29.12.2026).
+ *
+ * `athletenText`: er schreibt gerade mit. Dann steht dabei, womit er eine volle Woche freigibt, und ob er
+ * es eben getan hat: sonst fragte der Coach nach dem Ja noch einmal.
  */
-export async function rechneDurch(userId: string, ops: readonly PlanOperation[], heute: string): Promise<string> {
+export async function rechneDurch(userId: string, ops: readonly PlanOperation[], heute: string, athletenText?: string): Promise<string> {
   const plan = ops.filter((o) => AENDERT_DEN_PLAN.has(o.action ?? "")).map((o): PlanOperation => ({ ...o, ...(o.action === "set" ? { detail: o.detail?.trim() || o.title } : {}), vereinbart: undefined, aufWunsch: undefined }));
   if (plan.length === 0 && ops.length > 0) return "Nichts geändert, nur durchgerechnet. Zu rechnen gibt es nur bei set, edit, move, swap und clear etwas.";
   try {
@@ -190,13 +250,24 @@ export async function rechneDurch(userId: string, ops: readonly PlanOperation[],
     if (ohneWirkung.length === plan.length) {
       const montag = wochenMontag(heute);
       const wochen = plan.length > 0 ? [...beruehrteTage(plan)].filter((d) => d >= heute).map(wochenMontag) : [montag, shiftIsoDate(montag, 7)];
-      return standJetztText(ohneWirkung, gerechnet(r, [], wochen), NUR_GERECHNETE);
+      return standJetztText(ohneWirkung, gerechnet(r, [], wochen), athletenText !== undefined ? `${MEHR_WILL_ER} ${NUR_GERECHNETE}` : NUR_GERECHNETE);
     }
     const { neu, regeln } = r.rechne(plan);
-    const e = entscheide(neu, plan, () => false);
+    const zusagen = athletenText !== undefined && neu.some(ueberDieWoche) ? wochenZusagen(r, plan, neu, mitSeiner(await getCoachMessages(userId, 2, 60).catch(() => []), athletenText)) : KEINE_ZUSAGEN;
+    const e = entscheide(neu, plan, (_, b) => zugesagt(b, zusagen));
     const wochen = [...beruehrteTage(plan)].filter((d) => d >= heute).map(wochenMontag);
     const darueber = Math.max(0, ...wochen.map((montag) => hebtDarueber(standNach(r, [], montag), standNach(r, plan, montag))));
-    return rechnungsText({ gerechnet: gerechnet(r, plan, wochen), darueber, e, regeln, vorschlaege: e.sperrt.length > 0 ? auswege(r, plan, e, heute, false) : [], ohneWirkung, nur: NUR_GERECHNETE });
+    return rechnungsText({
+      gerechnet: gerechnet(r, plan, wochen),
+      darueber,
+      e,
+      regeln,
+      vorschlaege: e.sperrt.length > 0 ? auswege(r, plan, e, heute, false) : [],
+      ohneWirkung,
+      nur: NUR_GERECHNETE,
+      frage: athletenText !== undefined && regeln.length === 0 ? umfangFrage(r, plan, e.sperrt, zusagen) : undefined,
+      zugesagt: e.genannt.some((b) => zugesagt(b, zusagen)),
+    });
   } catch (err) {
     console.error(`Planaenderung: Durchrechnen fuer ${userId} fehlgeschlagen:`, err);
     return "Nichts geändert, und durchrechnen ging gerade nicht. Nenn ihm zu diesem Vorschlag keine Wochenminuten.";

@@ -436,12 +436,13 @@ const SCHRIFTEN = ["Han", "Hiragana", "Katakana", "Hangul", "Cyrillic", "Arabic"
 const FREMD = String.raw`(?:${SCHRIFTEN.map((s) => String.raw`\p{Script=${s}}`).join("|")}|[\u3000-\u303F\uFF01-\uFF60])`;
 const RE_FREMD = new RegExp(String.raw`${FREMD}(?:[\s·]*${FREMD})*`, "gu");
 
-/** Ein hingeschriebener Aufruf: `get_weather({"ort": …})`, ein JSON-Objekt, ein ```json-Block. */
+/** Ein hingeschriebener Aufruf: `get_weather({"ort": …})`, ein JSON-Objekt, ein ```json-Block, `<DSML invoke name=…>`. */
 const AUFRUF: RegExp[] = [
   new RegExp(WERKZEUG + String.raw`\s*(?:\(\s*[^)\s]|\{)`, "u"),
   /\{\s*"[\w-]+"\s*:/,
   /\x60{3}\s*(?:json|tool|xml)/i,
   /(?<!\w)functions\.\w+/,
+  /<[\s|\uFF5C]*DSML/i,
 ];
 
 /**
@@ -453,12 +454,14 @@ const AUFRUF: RegExp[] = [
 export function neuErzeugen(text: string, vorlage = ""): NeuBefund | null {
   if (!text) return null;
   const kurz = (s: string) => s.trim().replace(/\s+/g, " ").slice(0, 80);
-  if (ohneWerkzeugReste(text).verworfen) return { grund: "werkzeug-aufruf", beleg: kurz(text) };
+  const rest = ohneWerkzeugReste(text);
+  if (rest.verworfen) return { grund: "werkzeug-aufruf", beleg: kurz(text) };
   for (const muster of AUFRUF) {
     const m = muster.exec(text);
     if (m) return { grund: "werkzeug-aufruf", beleg: kurz(text.slice(m.index, m.index + 80)) };
   }
-  for (const m of text.matchAll(RE_FREMD)) {
+  // Gelesen wird, was der Athlet bekaeme: ein angeklebter Rest («</｜DSML｜invoke>») faellt ohnehin weg.
+  for (const m of rest.text.matchAll(RE_FREMD)) {
     if (!vorlage.includes(m[0])) return { grund: "fremde-schrift", beleg: kurz(m[0]) };
   }
   return null;

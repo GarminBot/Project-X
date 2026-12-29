@@ -28,6 +28,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { brauchtAnbieterPinning } from "./zyklusSchutz";
 import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten, fristMs } from "./kontext";
+import { neuErzeugen } from "../ausgabeFilter";
 import { sperreBeiGesamtbudget } from "../budget";
 import { begrenzeChat } from "./eingabeGrenze";
 import { ANTHROPIC_FRIST_MS, OPENROUTER_FRIST_MS, OPENROUTER_URL, uebersetzeStop, type SystemBlock } from "./aufruf";
@@ -594,8 +595,14 @@ export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
   //
   // Nur bei "none": in den Werkzeug-Runden ist ein Aufruf ohne Text der
   // Normalfall.
+  //
+  // Derselbe Fehler in anderer Schreibweise (29.12.2026): der Aufruf steht als
+  // TEXT da ("<DSML invoke name=…>"). In der Gespraechsprobe kam er nach drei
+  // Runden Durchrechnen, und der Athlet sollte seine Nachricht noch einmal
+  // schicken. Was daneben steht, ist vorlaeufig wie der Text vor jedem Aufruf.
+  const ohneAntwort = (text: string): boolean => !text.trim() || neuErzeugen(text)?.grund === "werkzeug-aufruf";
   const textZwang = async (r: ChatAntwort, modell: string): Promise<ChatAntwort> => {
-    if (a.toolChoice?.type !== "none" || textAus(r.content).trim()) return r;
+    if (a.toolChoice?.type !== "none" || !ohneAntwort(textAus(r.content))) return r;
     console.warn(`[llm] ${modell} hat tool_choice "none" uebergangen (stop=${r.stop_reason}) — zweiter Anlauf ohne Werkzeuge.`);
     // Der verworfene Anlauf ist abgerechnet; der Aufrufer bucht nur den, den er
     // zurueckbekommt — ohne diese Zeile bliebe er unsichtbar.

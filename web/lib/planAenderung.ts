@@ -376,8 +376,9 @@ export type Entscheid = {
 };
 
 /**
- * Wer geht vor? `belegt` heisst: der Athlet hat genau diese Aenderung TROTZ des Konflikts verlangt,
+ * Wer geht vor? `belegt` heisst: der Athlet hat genau diese Aenderung TROTZ dieses Konflikts verlangt,
  * und der Code hat seine Worte in seinen Nachrichten gefunden (lib/festeRegelnPruefung.ts zitatBelegt).
+ * Bei einer vollen Woche (ueberDieWoche) genuegt sein Ja auf die Rueckfrage.
  *
  *   - Sicherheit (1) haelt immer auf.
  *   - Was das Modell falsch geschrieben hat (Testvorgabe, Zielwert, Arbeitszeit), richtet das Modell.
@@ -389,7 +390,7 @@ export type Entscheid = {
  *     abgesprochen ist (`trainerGeklaert`, lib/planVorgabe.ts). Danach gilt sein Wunsch.
  *   - Alles andere: zuerst die Rueckfrage mit den Werten, danach auf seinen belegten Wunsch.
  */
-export function entscheide(neu: readonly Befund[], ops: readonly PlanOperation[], belegt: (op: PlanOperation) => boolean, trainerGeklaert = true): Entscheid {
+export function entscheide(neu: readonly Befund[], ops: readonly PlanOperation[], belegt: (op: PlanOperation, b: Befund) => boolean, trainerGeklaert = true): Entscheid {
   const sperrt: Befund[] = [];
   const genannt: Befund[] = [];
   for (const b of neu) {
@@ -402,7 +403,7 @@ export function entscheide(neu: readonly Befund[], ops: readonly PlanOperation[]
       return wochenweit ? seine.some((d) => wochenMontag(d) === montag) : seine.some((d) => tage.has(d));
     });
     const vomAthleten = beteiligt.length > 0 && beteiligt.every((op) => quelleDerOperation(op) === "athlet");
-    const wunsch = beteiligt.find((op) => quelleDerOperation(op) === "athlet" && belegt(op));
+    const wunsch = beteiligt.find((op) => quelleDerOperation(op) === "athlet" && belegt(op, b));
     let gilt = false;
     if (stufe === 1) gilt = false;
     else if (INHALT.has(b.art)) gilt = wunsch != null && /\d/.test(wunsch.aufWunsch ?? "");
@@ -413,6 +414,15 @@ export function entscheide(neu: readonly Befund[], ops: readonly PlanOperation[]
   }
   return { sperrt, genannt };
 }
+
+/**
+ * Geht es nur um zu viele Minuten in der Woche: ueber dem gerechneten Hoechsten oder ueber den Stunden,
+ * die er sich selbst vorgegeben hat? Dafuer genuegt nach der Rueckfrage ein Ja oder ein Knopf
+ * (lib/engines/umfangZustimmung.ts, Entscheid Fynn 29.12.2026). Der Plan seines Trainers gehoert nicht
+ * dazu: der weicht erst nach der Frage, ob es abgesprochen ist.
+ */
+export const ueberDieWoche = (b: Befund): boolean =>
+  b.art === "umfang" ? b.hoechstens != null : b.vorgabe?.was === "stunden" && b.vorgabe.zuViel && b.vorgabe.von !== "trainer";
 
 /**
  * Greift der Coach von sich aus in eine Abmachung ein? Die Zeilen, die er dafuer ueberschreiben,
@@ -523,6 +533,9 @@ const nachpruefungVon = (b: Befund): keyof SchonGenannt | null =>
   : b.art === "kraft" || b.art === "umfang" || b.art === "test" || b.art === "zielwert" ? b.art
   : null;
 
+/** Was er trotzdem will, traegt keinen Auftrag mehr, es zu kuerzen: der stand noch da, als er schon Ja gesagt hatte. */
+const ohneKuerzen = (b: Befund): Befund => (ueberDieWoche(b) ? { ...b, text: b.text.replace(/\s*Kuerze [\s\S]*$/, "") } : b);
+
 /**
  * Was auf seinen Wunsch trotz Konflikt gespeichert wurde. Nennt eine Nachpruefung denselben Konflikt
  * schon, steht er hier nicht noch einmal — schweigt sie (eine ausdruecklich abgemachte Einheit gilt
@@ -535,23 +548,44 @@ export function genanntText(genannt: readonly Befund[], schon: SchonGenannt = {}
   });
   // Auch allein: brach nur eine feste Regel seines Trainers, nennt sie die Pruefung je Operation, nicht `genannt`.
   const satz = vermerkt ? "Die Abweichung vom vorgegebenen Plan ist vermerkt und steht unter «Plan» bei der festen Struktur. Sag ihm das in einem Satz." : "";
-  return [rest.length > 0 ? `Gespeichert, weil er es so will. Nenn ihm in dieser Antwort einmal, was es kostet:\n${zeilenText(rest)}` : "", satz].filter(Boolean).join("\n");
+  const bleibt = rest.some(ueberDieWoche) ? "Die Woche bleibt so voll, wie er sie will: kürz dafür nichts, auch nicht an einem anderen Tag." : "";
+  return [rest.length > 0 ? `Gespeichert, weil er es so will. Nenn ihm in dieser Antwort einmal, was es kostet:\n${zeilenText(rest.map(ohneKuerzen))}` : "", bleibt, satz].filter(Boolean).join("\n");
 }
 
 const moeglich = (vorschlaege: readonly string[]) =>
   vorschlaege.length > 0 ? `\nDurchgerechnet und möglich:\n${vorschlaege.map((t, i) => `${i === 0 ? "A" : "B"}) ${t}`).join("\n")}` : "";
 
 /**
+ * Nur die Minuten der Woche stehen im Weg, und er kann sie im Gespraech selbst freigeben. `knopf`: was
+ * er dafuer antippt. `unklar`: er hat eben Ja gesagt, aber in der Frage standen diese Minuten nicht.
+ */
+export type UmfangFrage = { knopf: string; unklar: boolean };
+
+/** So wird aus der Rueckfrage eine, auf die ein Ja genuegt: beide Zahlen, und ein Knopf fuer den vollen Wunsch. */
+const BEIDE_ZAHLEN = "nenn ihm beide Zahlen, was die Woche damit trägt und was sie höchstens tragen darf";
+const mitKnopf = (f: UmfangFrage): string => `gib ihm als letzten Knopf «${f.knopf}»`;
+/** In der Gespraechsprobe hiess es auf «ich will diese Woche sicher 5 Stunden» zweimal «trage ich dir nicht ein» (29.12.2026). */
+const ABRATEN = "Du darfst abraten, aber nicht ablehnen: er entscheidet.";
+const nachDemJa = (ohne: string): string => `Tippt er ihn an oder sagt er Ja dazu, ruf das Werkzeug gleich mit DENSELBEN Operationen ${ohne} auf: dann geht es durch, ohne eine zweite Rückfrage.`;
+
+/**
  * Das Ergebnis des Werkzeugs, wenn nichts geschrieben wurde. Beginnt mit «Nichts geändert»: daran erkennt das Nachfassen eine Ablehnung.
  * `minuten`: geht es um den Umfang, die gerechnete Woche und woher seine Zahlen kommen (lib/wochenStand.ts).
  */
-export function ablehnungsText(e: Entscheid, vorschlaege: readonly string[], ungefragt: boolean, minuten?: { gerechnet: readonly string[]; nur: string }): string {
+export function ablehnungsText(e: Entscheid, vorschlaege: readonly string[], ungefragt: boolean, minuten?: { gerechnet: readonly string[]; nur: string; frage?: UmfangFrage }): string {
   const eigene = e.sperrt.filter((b) => INHALT.has(b.art));
   const kopf = `Nichts geändert — so gespeichert würde der Plan eine Grenze brechen (die ganze Woche geprüft):\n${zeilenText(e.sperrt)}`;
   if (eigene.length === e.sperrt.length) return `${kopf}\nDas ist deine Formulierung, nicht sein Wunsch: schreib die Einheit in DIESER Antwort richtig und ruf das Werkzeug noch einmal auf.`;
   const v = `${minuten?.gerechnet.length ? `\nGerechnet: ${minuten.gerechnet.join(". ")}.` : ""}${moeglich(vorschlaege)}`;
   const nur = minuten ? ` ${minuten.nur}` : "";
   if (ungefragt) return `${kopf}${v}\nDu änderst hier von dir aus. Lass den Plan stehen, erwähne nichts als geändert. Ist es dir wichtig, nenn ihm den Konflikt mit diesen Werten und frag ihn.${nur}`;
+  const frage = minuten?.frage;
+  if (frage) {
+    return (
+      `${kopf}${v}\n${frage.unklar ? "Er hat eben zugestimmt, aber in deiner Frage stand diese Summe nicht, oder es standen mehrere Wege da. Frag ihn darum noch einmal, genau so: " : ""}` +
+      `N${BEIDE_ZAHLEN.slice(1)}${vorschlaege.length > 0 ? ", biete ihm genau das Durchgerechnete an" : ""}, und ${mitKnopf(frage)}. ${ABRATEN} Speichere erst, was er wählt. ${nachDemJa("noch einmal")}${nur}`
+    );
+  }
   const trainer = e.sperrt.some((b) => b.vorgabe?.von === "trainer") ? ` ${TRAINER_FRAGE}` : "";
   return (
     `${kopf}${v}\nNenn ihm den Konflikt mit diesen Werten${vorschlaege.length > 0 ? " und biete ihm genau das an" : " und biete höchstens zwei Varianten an"}. Speichere erst, was er wählt.${trainer} ` +
@@ -563,6 +597,10 @@ const NUR_GERECHNET = "Nichts geändert, nur durchgerechnet.";
 const wirkungslos = (ohneWirkung: readonly string[]): string =>
   ohneWirkung.length > 0 ? `Ohne Wirkung blieb: ${ohneWirkung.join(", ")}. Prüf Datum und Tageshälfte. 'set' braucht einen Titel, eine harte Einheit arbeitMin, und der neue Platz muss frei sein.` : "";
 
+/** Fragt er nur, wie viel drinliegt, und will mehr: ohne diesen Satz sagte der Coach «gehen 180» und dabei blieb es. Nur im Gespraech. */
+export const MEHR_WILL_ER =
+  "Will er mehr, als die Woche höchstens trägt, und ist er gesund, darfst du abraten, aber nicht ablehnen: rechne ihm die Einheiten dafür mit nurPruefen durch. Dann hast du beide Zahlen und den Knopf, mit dem er es freigibt.";
+
 /** Es gab nichts zu rechnen, oder keine Operation traf etwas: was die Wochen jetzt tragen. Dass eine Aenderung nicht zaehlt, steht dabei. */
 export const standJetztText = (ohneWirkung: readonly string[], jetzt: readonly string[], nur: string): string =>
   [NUR_GERECHNET, wirkungslos(ohneWirkung), jetzt.length > 0 ? `So steht es jetzt${ohneWirkung.length > 0 ? ", ohne diese Änderung" : ""}: ${jetzt.join(". ")}.` : "", nur].filter(Boolean).join("\n");
@@ -571,16 +609,21 @@ export const standJetztText = (ohneWirkung: readonly string[], jetzt: readonly s
  * Die Antwort auf «nur rechnen» (nurPruefen): was gaelte, wenn er zustimmt, und ginge es durch? Beginnt
  * ebenfalls mit «Nichts geändert»: gespeichert ist nichts.
  */
-export function rechnungsText(a: { gerechnet: readonly string[]; /** Minuten ueber der Grenze, innerhalb des Spielraums (hebtDarueber). */ darueber?: number; e: Entscheid; regeln: readonly Befund[]; vorschlaege: readonly string[]; ohneWirkung: readonly string[]; nur: string }): string {
+export function rechnungsText(a: { gerechnet: readonly string[]; /** Minuten ueber der Grenze, innerhalb des Spielraums (hebtDarueber). */ darueber?: number; e: Entscheid; regeln: readonly Befund[]; vorschlaege: readonly string[]; ohneWirkung: readonly string[]; nur: string; frage?: UmfangFrage; /** Zu so vielen Minuten hat er eben Ja gesagt. */ zugesagt?: boolean }): string {
   const sperrt = [...a.regeln, ...a.e.sperrt];
+  const trotzdem = a.frage
+    ? `Hat ER genau das verlangt, ${BEIDE_ZAHLEN}, und ${mitKnopf(a.frage)}. ${ABRATEN} ${nachDemJa("ohne nurPruefen")} War es deine Idee, lass diesen Knopf weg.`
+    : "Trotzdem geht es nur, wenn er es danach ausdrücklich will (aufWunsch, seine Worte), und an Krankheit oder Beschwerden vorbei nie.";
   const teile = [
     NUR_GERECHNET,
     a.gerechnet.length > 0 ? `${a.gerechnet.join(". ")}.` : "",
     wirkungslos(a.ohneWirkung),
     sperrt.length > 0
       ? `So nimmt es das Werkzeug nicht an:\n${zeilenText(sperrt)}${moeglich(a.vorschlaege)}\n${
-          a.vorschlaege.length > 0 ? "Biete ihm genau das an" : "Biete es ihm so nicht an"
-        }. Trotzdem geht es nur, wenn er es danach ausdrücklich will (aufWunsch, seine Worte), und an Krankheit oder Beschwerden vorbei nie.`
+          a.vorschlaege.length > 0 ? "Biete ihm genau das an" : a.frage ? "Von dir aus bietest du das nicht an" : "Biete es ihm so nicht an"
+        }. ${trotzdem}`
+      : a.zugesagt
+        ? `Zu so vielen Minuten hat er eben Ja gesagt. Ist es diese Änderung, ruf dieselben Operationen jetzt ohne nurPruefen auf, ohne noch einmal zu fragen. Es kostet:\n${zeilenText(a.e.genannt.map(ohneKuerzen))}`
       : a.gerechnet.length > 0 || a.ohneWirkung.length === 0
         ? `${a.darueber ? `Das sind ${a.darueber} Min mehr als das Höchste` : "Das geht so"}${a.e.genannt.length > 0 ? `, es kostet aber:\n${zeilenText(a.e.genannt)}\n` : ". "}${
             a.darueber ? `Biete es ihm ${a.darueber} Min kürzer an, dann passt es genau. Mehr nur, wenn er es ausdrücklich so will.` : "Biete es ihm mit diesen Zahlen an."

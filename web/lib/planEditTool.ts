@@ -42,7 +42,7 @@ import { ladeKrankheitsLage } from "./krankheitLaden";
 import { bausteinVerstoss, sperrVerstoss, type Sperre } from "./beschwerden";
 import { sperreFuer } from "./aufnahmeSperre";
 import { krankheitsVerstoss } from "./krankheitSperre";
-import { abmachungenImWeg, genanntText, quelleDerOperation, quelleDerVerschiebung, spieleDurch, TRAINER_FRAGE, wiederholungsEintraege, type PlanZeile } from "./planAenderung";
+import { abmachungenImWeg, genanntText, quelleDerOperation, quelleDerVerschiebung, spieleDurch, TRAINER_FRAGE, ueberDieWoche, wiederholungsEintraege, type PlanZeile } from "./planAenderung";
 import { trainerGeklaert } from "./planVorgabe";
 import { aufgeloest, imWegText, nenne, ordneOperationen, platzFuerVerschiebung, steht, tauschZiele, uhrzeitAmPlatz, verdraengt, verlangtTausch } from "./planTausch";
 import { mitPlanProtokoll, vermerkeKonflikt } from "./planProtokoll";
@@ -107,6 +107,7 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
     "ein verschobener Longrun verdraengt keine Schluesseleinheit, sondern tauscht mit einer lockeren ('swap', nach seinem Ja); " +
     "WOCHENMINUTEN rechnet der Code: wie viel eine Woche hoechstens tragen darf, haengt am Schnitt seiner letzten normalen Wochen, nie an der letzten Woche allein. Eine Woche, in der er krank war oder fast nichts machen konnte, zaehlt nicht mit; danach beginnt er beim Schnitt selbst, nach einer Krankheit in Stufen darunter. Fragt er, wie das mit den zehn Prozent oder der Steigerung geht, ruf es mit operations: [] auf und erklaer es aus der Antwort: eine andere Rechnung im Gedaechtnis oder im Gespraech, auch als Abmachung, ist ueberholt. Nenn nur Summen und Grenzen, die in einer Antwort dieses Werkzeugs stehen. " +
     "Schlaegst du ihm eine Aenderung vor, die die Minuten einer Woche veraendert, ruf es zuerst mit nurPruefen: true auf und biete ihm nur an, was durchgeht. " +
+    "Will ER mehr, als die Woche hoechstens traegt, und ist er gesund, darfst du abraten, aber nicht ablehnen: rechne es ihm mit nurPruefen durch, nenn ihm beide Zahlen und lass ihn waehlen. Sagt er dazu Ja, traegst du es ein. " +
     "Bist du unsicher, hol den Abschnitt mit consult_framework.",
   input_schema: {
     type: "object",
@@ -158,7 +159,7 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
             aufWunsch: {
               type: "string",
               description:
-                "Bei set, edit, move, swap und clear, und NUR nachdem das Werkzeug die Aenderung abgelehnt hat und der Athlet sie danach ausdruecklich trotzdem will: seine Worte dazu, woertlich aus dem Chat kopiert. Der Code vergleicht sie mit seinen Nachrichten. Nie selbst formulieren, nie vorsorglich mitgeben. Eine Sperre wegen Krankheit oder Beschwerde hebt auch sein Wunsch nicht auf.",
+                "Bei set, edit, move, swap und clear, und NUR nachdem das Werkzeug die Aenderung abgelehnt hat und der Athlet sie danach ausdruecklich trotzdem will: seine Worte dazu, woertlich aus dem Chat kopiert. Der Code vergleicht sie mit seinen Nachrichten. Nie selbst formulieren, nie vorsorglich mitgeben. Ging es nur um zu viele Minuten in der Woche, brauchst du es nicht: hat er nach deiner Rueckfrage Ja gesagt oder den Knopf angetippt, ruf dieselben Operationen ohne aufWunsch noch einmal auf. Eine Sperre wegen Krankheit oder Beschwerde hebt auch sein Wunsch nicht auf.",
             },
             jedeWoche: {
               type: "boolean",
@@ -517,7 +518,7 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
   if (nurRechnen) {
     // Faellt eine Operation weg, stimmte die Summe der uebrigen nicht mit dem Vorschlag ueberein.
     return erlaubt.length === operations.length
-      ? [await rechneDurch(userId, erlaubt, todayIsoZurich()), ...results].join("\n")
+      ? [await rechneDurch(userId, erlaubt, todayIsoZurich(), athletenText), ...results].join("\n")
       : `Nichts geändert, nur durchgerechnet. So geht der Vorschlag nicht:\n${results.join("\n")}`;
   }
   const { ablehnung, genannt, luecken } = await pruefeAenderung(userId, erlaubt, todayIsoZurich(), athletenText);
@@ -1184,14 +1185,16 @@ async function fuehreAus(userId: string, eingabe: Operation[], athletenText?: st
   const abgesagt = planGeaendert ? await abgesagterFahrtagVerletzt(userId, operations) : "";
   const abstand = planGeaendert ? await abstandVerletzt(userId, operations) : "";
   const kraftAbstand = planGeaendert ? await kraftAbstandVerletzt(userId, operations) : "";
-  const umfang = planGeaendert ? await umfangNach(userId, operations) : { verstoesse: "", staende: [] };
+  // Einer vollen Woche hat er eben zugestimmt: dann heisst es darunter nicht noch einmal, dass sie zu kuerzen ist.
+  const gewollt = new Set(genannt.filter(ueberDieWoche).map((b) => b.datum));
+  const umfang = planGeaendert ? await umfangNach(userId, operations, gewollt) : { verstoesse: "", gewollt: false, staende: [] };
   const wochenminuten = umfang.staende.length > 0 ? `Gerechnet: ${umfang.staende.join(". ")}. Nenn die Minuten der Woche nur, wenn es um den Umfang geht, und dann genau diese; andere rechnest du nicht selbst.` : "";
   const testZiel = planGeaendert ? await testZielVerletzt(userId, operations) : "";
   const zielwert = planGeaendert ? await zielwertVerletzt(userId, operations) : "";
   const trotzdem = planGeaendert
     ? genanntText(genannt, {
         abmachung: !!verstoesse, kraft: !!wochen, sport: !!sportarten, langerLauf: !!langerLauf, rennserie: !!fahrtage,
-        abstand: !!abstand, kraftAbstand: !!kraftAbstand, umfang: !!umfang.verstoesse, test: !!testZiel, zielwert: !!zielwert,
+        abstand: !!abstand, kraftAbstand: !!kraftAbstand, umfang: !umfang.gewollt, test: !!testZiel, zielwert: !!zielwert,
       }, vermerkt)
     : "";
   for (const s of schutzZuletzt) {
@@ -1329,17 +1332,20 @@ async function abstandVerletzt(userId: string, operations: Operation[]): Promise
  * Traegt eine beruehrte Woche nach der Aenderung mehr als den realen Schnitt plus Rampe
  * (lib/wochenumfang.ts)? Verboten wird nichts — der Coach erfaehrt es in DIESER Antwort. `staende`:
  * was die beruehrten Wochen jetzt tragen, damit er es nicht selbst zusammenzaehlt (lib/wochenStand.ts).
+ * Eine Woche, die er so voll will (`wochen`, Montage), steht nicht als Verstoss da, sondern in
+ * genanntText: dort sagt der Coach, was sie kostet, und kuerzt nichts.
  */
-async function umfangNach(userId: string, operations: Operation[]): Promise<{ verstoesse: string; staende: string[] }> {
+async function umfangNach(userId: string, operations: Operation[], wochen: ReadonlySet<string | undefined>): Promise<{ verstoesse: string; gewollt: boolean; staende: string[] }> {
   const daten = [...new Set(operations.flatMap((o) => [o.date, o.toDate]).filter((d): d is string => !!d && isValidIsoDate(d)))].sort();
-  if (daten.length === 0) return { verstoesse: "", staende: [] };
+  if (daten.length === 0) return { verstoesse: "", gewollt: false, staende: [] };
   try {
     const { umfangAn } = await import("./wochenvertragNetz");
     const { verstoesse, staende } = await umfangAn(userId, todayIsoZurich(), daten);
-    return { verstoesse: verstoesse.map((t) => `- ${t}`).join("\n"), staende };
+    const offen = verstoesse.filter((v) => !wochen.has(v.montag));
+    return { verstoesse: offen.map((v) => `- ${v.text}`).join("\n"), gewollt: offen.length < verstoesse.length, staende };
   } catch (err) {
     console.error(`edit_planned_workouts: Wochenumfang fuer ${userId} fehlgeschlagen:`, err);
-    return { verstoesse: "", staende: [] };
+    return { verstoesse: "", gewollt: false, staende: [] };
   }
 }
 

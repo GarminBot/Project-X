@@ -157,8 +157,14 @@ test("Edit-Werkzeug: macht der Coach eine Woche zu voll, erfaehrt er es in derse
   assert.match(abgelehnt, /^Nichts geändert/);
   assert.match(abgelehnt, /hoechstens \d+ Min \(realer Schnitt seiner letzten normalen Wochen 200 Min, \+30 Min je Woche\)/);
   const antwort = await executePlanEditTool(id, { operations: [{ ...op, aufWunsch: "drei Stunden, das passt schon" }] }, "drei Stunden, das passt schon");
-  assert.match(antwort, /ACHTUNG, der Wochenumfang passt jetzt nicht zu dem, was der Athlet zuletzt trainiert hat/);
+  // Seit dem 29.12.2026: er will es so. Der Coach nennt einmal, was es kostet, und bekommt keinen Auftrag mehr, die Woche zu kuerzen.
+  assert.match(antwort, /Gespeichert, weil er es so will\. Nenn ihm in dieser Antwort einmal, was es kostet:\n- \(Lastbegrenzung\) Woche ab \d\d\.\d\d\.: 360 Min geplant/);
   assert.match(antwort, /hoechstens \d+ Min \(realer Schnitt seiner letzten normalen Wochen 200 Min, \+30 Min je Woche\)/);
+  assert.doesNotMatch(antwort, /ACHTUNG, der Wochenumfang|Kuerze /);
+  // Eine volle Woche, zu der er bei DIESER Aenderung nichts gesagt hat, meldet die Nachpruefung weiter.
+  const danach = await executePlanEditTool(id, { operations: [{ action: "edit", date: shiftIsoDate(naechste, 1), detail: "Locker auf Waldwegen." }] });
+  assert.match(danach, /ACHTUNG, der Wochenumfang passt jetzt nicht zu dem, was der Athlet zuletzt trainiert hat/);
+  assert.match(danach, /Kuerze lockere Einheiten/);
 });
 
 test("Verdrahtet: Zweitversuch, Auftrag, Protokoll, Edit-Werkzeug — und /plan liest dieselben vergangenen Zeilen", () => {
@@ -167,7 +173,7 @@ test("Verdrahtet: Zweitversuch, Auftrag, Protokoll, Edit-Werkzeug — und /plan 
   assert.ok(planTs.includes("...(wochenKontext ? umfangsVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext, r.currentPhase?.label) : []),"));
   assert.ok(planTs.includes("if (umfangK) wochenAuftrag += umfangAuftrag(umfangK, fenster.von, fenster.bis, profile.weeklyGoalHours);"));
   assert.ok(planTs.includes("if (netz.umfang.length > 0) console.warn("));
-  assert.ok(lies("../lib/planEditTool.ts").includes('const umfang = planGeaendert ? await umfangNach(userId, operations) : { verstoesse: "", staende: [] };'));
+  assert.ok(lies("../lib/planEditTool.ts").includes('const umfang = planGeaendert ? await umfangNach(userId, operations, gewollt) : { verstoesse: "", gewollt: false, staende: [] };'));
   assert.ok(lies("../lib/planSanity.ts").includes("befunde.push(...pruefeUmfang(plan, ctx));"));
   // Das Label meint nur die erste ganze Woche eines Fensters, das am Montag beginnt.
   assert.ok(planTs.includes("nenntEntlastung(phase) && wochenMontag(norm.von) === norm.von ? norm.von : null"));

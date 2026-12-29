@@ -39,6 +39,12 @@ export function wirksameRegeln(skelett: Pick<TrainingSkeleton, "festeRegeln"> | 
 
 const woerter = (t: string) => t.toLowerCase().replace(/[^a-z0-9äöüß]+/g, " ").trim();
 
+/** Stehen diese Worte so in einer seiner Nachrichten? Ohne Satzzeichen und Gross/Klein. */
+export function stehtDa(worte: string, nachrichten: readonly string[]): boolean {
+  const z = woerter(worte);
+  return z !== "" && nachrichten.some((n) => ` ${woerter(n)} `.includes(` ${z} `));
+}
+
 /**
  * Hat der Athlet das wirklich so geschrieben? Woertlich, ohne Satzzeichen und Gross/Klein. Ein
  * "ok" genuegt nicht: es stuende in fast jeder Nachricht.
@@ -46,8 +52,7 @@ const woerter = (t: string) => t.toLowerCase().replace(/[^a-z0-9äöüß]+/g, " 
 export function zitatBelegt(zitat: unknown, nachrichten: readonly string[]): boolean {
   if (typeof zitat !== "string") return false;
   const z = woerter(zitat);
-  if (z.length < 10 || z.split(" ").length < 2) return false;
-  return nachrichten.some((n) => ` ${woerter(n)} `.includes(` ${z} `));
+  return z.length >= 10 && z.split(" ").length >= 2 && stehtDa(z, nachrichten);
 }
 
 /** Ab so vielen Minuten ist eine Ausdauereinheit "lang", wenn ihr Titel es nicht selbst sagt. */

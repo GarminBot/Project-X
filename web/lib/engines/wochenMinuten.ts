@@ -1,7 +1,7 @@
 // Die Minuten einer Woche rechnet der Code, nicht der Coach (28.12.2026).
 //
 // ── DER FALL ───────────────────────────────────────────────────────────────
-// «Intervalle statt Kraft, dann 178 Min»: die Summe hatte der Coach selbst zusammengezaehlt, richtig
+// «Intervalle statt Kraft, dann 171 Min»: die Summe hatte der Coach selbst zusammengezaehlt, richtig
 // war eine ueber der Grenze. Der Athlet waehlte den Vorschlag, und das Werkzeug lehnte ihn ab. In 35
 // Tagen Coach-Nachrichten stimmten die Summen, die aus dem Werkzeug kamen. Falsch waren nur die
 // selbst gerechneten, und die stehen fast immer bei einem Vorschlag.
@@ -43,11 +43,12 @@ export type UmfangStand = {
   grundlage?: readonly number[];
 };
 
-type Zeit = { minuten: number; spiel: number };
+/** Eine Zeitangabe und wie weit sie danebenliegen darf (`spiel`): «7 h» ist gerundet, «455 Min» nicht. */
+export type Zeit = { minuten: number; spiel: number };
 export type SummenNennung = Zeit & {
   satz: string;
   laufen: boolean;
-  /** Steht nur «dann 178 Min» oder «→ 184 Min» da, ohne «Woche»: es koennte auch eine Einheit sein. */
+  /** Steht nur «dann 171 Min» oder «→ 212 Min» da, ohne «Woche»: es koennte auch eine Einheit sein. */
   vorschlag: boolean;
   /** Als das Hoechste genannt («diese Woche sind 142 Min drin») oder als das, worauf es beruht («dein Schnitt»): nur, wenn die Zahl dazu passt. */
   hoechstens: boolean;
@@ -64,7 +65,7 @@ const ETWA = String.raw`(?:(?:rund|etwa|ca\.?|circa|knapp|gut|fast|ungefaehr|gro
 const SPIEL_MIN = 2;
 const SPIEL_ETWA = 0.07;
 
-/** «184 min», «3.5 h», «8 h 15», «8:48 h», mit dem Spiel ihrer Schreibweise. */
+/** «205 min», «3.5 h», «8 h 15», «6:30 h», mit dem Spiel ihrer Schreibweise. */
 function zeitAus(zahl: string, etwa: boolean): Zeit {
   const min = /^(\d{1,4}) ?min/.exec(zahl);
   const uhr = /^(\d{1,2}):(\d{2})/.exec(zahl);
@@ -89,33 +90,33 @@ const N = String.raw`(?<etwa>${ETWA})?(?<zahl>${ZAHL})`;
 
 /** Im normalisierten Satzteil, mit `zahl` und `etwa`. */
 const MIT_WOCHE: readonly RegExp[] = [
-  // «die Woche liegt damit bei 184 Minuten», «laeuft die Woche auf 196 Min», «diese Woche stehen 270 Min», «liegt mit dem Rad bei 199 Min»
+  // «die Woche liegt damit bei 205 Minuten», «laeuft die Woche auf 241 Min», «diese Woche stehen 230 Min», «liegt mit dem Rad bei 195 Min»
   new RegExp(
     String.raw`(?<!(?:letzte[nr]?|vorige[nr]?|vergangene[nr]?|vorletzte[nr]?|pro|je) )\bwoche ${FUELL}(?:${VERB}${FUELL}(?:mit (?:\S+ ){1,4}?(?:bei|auf) |(?:bei|auf|mit) )?|(?:bei|auf|mit) )${FUELL}${N}`,
   ),
-  // «damit liegst du diese Woche bei 8:48 h», «mit 270 Min bist du diese Woche schon dort»
+  // «damit liegst du diese Woche bei 6:30 h», «mit 230 Min bist du diese Woche schon dort»
   new RegExp(String.raw`\b${DU}${FUELL}${DIESE} ${FUELL}(?:(?:bei|auf|mit) )${FUELL}${N}`),
   new RegExp(String.raw`\bmit ${N} ${DU}${FUELL}${DIESE}\b`),
-  // «178 Min in der Woche», «196 Minuten diese Woche»
+  // «171 Min in der Woche», «241 Minuten diese Woche»
   new RegExp(String.raw`${N} ${FUELL}(?:(?:training|umfang|volumen) )?(?:(?:in|fuer) (?:dieser?|die|der|deine[rn]?)(?: (?:ganze|laufende|naechste|kommende)n?)?|diese|naechste|kommende) woche\b`),
 ];
-/** Steht «Woche» davor im selben Satz: «mit 33 Min laeuft sie auf 196 Min», «270 von 273 Min», «475 Min gegen einen Deckel». */
+/** Steht «Woche» davor im selben Satz: «mit 40 Min laeuft sie auf 241 Min», «230 von 235 Min», «455 Min gegen einen Deckel». */
 const NACH_WOCHE: readonly RegExp[] = [new RegExp(String.raw`\b(?:${VERB}sie |sie ${VERB})${FUELL}(?:bei|auf) ${FUELL}${N}`)];
 /** Nur, wenn der Satz von einer Woche spricht. */
 const IM_SATZ_MIT_WOCHE: readonly RegExp[] = [
   new RegExp(String.raw`(?<!\d)(?<zahl>\d{2,4})(?: ?min(?:uten)?)? von (?:(?:den|deinen|maximal|hoechstens|erlaubten|moeglichen|zulaessigen) )?\d{2,4} ?min(?:uten)?\b`),
   new RegExp(String.raw`${N} (?:(?:stehen|staenden|sind|waeren|liegen) )?${FUELL}(?:gegen|ueber|unter) (?:\S+ ){0,2}(?:deckel|\w*grenze|limit|schnitt)\b`),
 ];
-/** Ein Satzteil, der nur die Summe nennt: «dann 178 Min», «macht 330 Min statt 270». */
+/** Ein Satzteil, der nur die Summe nennt: «dann 171 Min», «macht 325 Min statt 280». */
 const NUR_SUMME = new RegExp(
   String.raw`^(?:(?:und|aber|also|damit|dann|macht|machen|ergibt|ergeben|gibt|gaebe|das|sind|waeren|waere|ist|es|so|neu|summe|wochensumme|umfang|total|zusammen|insgesamt|in summe|auf|bei|noch|nur|jetzt) ){1,5}${N}(?: (?:statt|gesamt|insgesamt|total|zusammen|in summe|in der woche|diese woche|fuer die woche|im plan|geplant)\b.*)?$`,
 );
 /** Hinter einem Pfeil genuegt die Zahl, wenn davor keine andere steht: «Di 45 → 35 Min» ist eine Einheit. */
 const NACH_PFEIL = new RegExp(String.raw`^(?:(?:dann|die woche|woche|bei|auf|damit|total|insgesamt|neu|in summe) ){0,3}${N}(?: (?:statt|gesamt|insgesamt|total|zusammen|in summe|in der woche|diese woche|fuer die woche|im plan|geplant)\b.*)?$`);
-/** Eine Auswahl, die mit der Summe beginnt und dann die Tage verteilt: «8 h (480 Min) als Kompromiss: Di 180, Mi 55». */
+/** Eine Auswahl, die mit der Summe beginnt und dann die Tage verteilt: «7 h (420 Min) als Mittelweg: Di 150, Mi 50». */
 const AUSWAHL = new RegExp(String.raw`^(?:[-•] ?|[a-d]\) ?|\d\) ?)?${N}$`);
 const VERTEILT = /\b(?:deckel|\w*grenze|alles andere|alles uebrige|der rest)\b|(?:\b(?:mo|di|mi|do|fr|sa|so|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\b.*){2}/;
-/** Mit Strecke, Puls oder Watt ist es eine Aufzeichnung: «46 Minuten, Ø 130 bpm». */
+/** Mit Strecke, Puls oder Watt ist es eine Aufzeichnung: «52 Minuten, Ø 134 bpm». */
 const AUFZEICHNUNG = /\d ?(?:km|hm|bpm|w|watt|tss)\b|ø|\bpuls\b/;
 
 const UMFANG_WORT = /\bwochen?\b|woche\b|wochen(?:umfang|minuten|summe|grenze)|umfang|volumen|deckel|grenze|spielraum/;
@@ -182,7 +183,7 @@ export function wochenSummenIm(text: string): SummenNennung[] {
         const davor = t.text.slice(0, stelle);
         const danach = t.text.slice(stelle + zahl.length).replace(/^(?: ?min(?:uten)?)? von (?:\S+ )?\d+ ?min(?:uten)?/, "");
         if (ANDERES_DAVOR.test(davor) || TEIL_DANACH.test(danach)) return [];
-        // «Liegt mit 505 Min ueber der Grenze» ist die Summe, «liegt 40 Min ueber der Grenze» der Unterschied.
+        // «Liegt mit 455 Min ueber der Grenze» ist die Summe, «liegt 40 Min ueber der Grenze» der Unterschied.
         if (UNTERSCHIED_DANACH.test(danach) && !/\bmit (?:\S+ )?$/.test(davor)) return [];
         const zeit = zeitAus(/[a-z]/.test(zahl) ? zahl : `${zahl} min`, m.groups!.etwa != null);
         // Allein im Satzteil: dann laesst sie sich herausnehmen.
@@ -208,8 +209,9 @@ export const GRUNDLAGE_KOPF = "Worauf die Grenze beruht";
 const GRUNDLAGE_ZEILE = new RegExp(`${GRUNDLAGE_KOPF}[^\\n]*`, "g");
 
 /** Alle Zeiten eines Texts, ohne die Grenzen: an die Grenze heran rechnet das Modell am liebsten. */
-const zeitenIn = (text: string, mitGrenzen = false): number[] =>
-  [...klar(text).matchAll(JEDE_ZEIT)].filter((m) => mitGrenzen || !m.groups!.grenze).map((m) => zeitAus(m.groups!.zahl, false).minuten);
+export const zeitangabenIn = (text: string, mitGrenzen = false): Zeit[] =>
+  [...klar(text).matchAll(JEDE_ZEIT)].filter((m) => mitGrenzen || !m.groups!.grenze).map((m) => zeitAus(m.groups!.zahl, m.groups!.etwa != null));
+const zeitenIn = (text: string, mitGrenzen = false): number[] => zeitangabenIn(text, mitGrenzen).map((z) => z.minuten);
 
 const passt = (k: Zeit, zahlen: readonly number[]): boolean => zahlen.some((z) => Math.abs(z - k.minuten) <= k.spiel);
 /** «Dann 200 Min» kann auch eine Einheit sein: gemeint ist die Woche erst in der Naehe ihrer Summe. */

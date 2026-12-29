@@ -6239,3 +6239,26 @@ Fynn liess die zwei Reels vom 28.12. am Abend mit dem Skill `virality` prüfen. 
 **Nicht geprüft:** Der Ton ist gemessen und von einer Spracherkennung Wort für Wort verstanden, gehört hat ihn niemand.
 
 **Offen:** Fynns Ja zum Einplanen. Fynns eigene Stimme statt der vom Computer. Wer im Wald läuft: Ist es jemand anderes als Fynn, braucht es das Ja der Person.
+
+## 29.12.2026 — Nach der Rückfrage genügt ein kurzes Ja
+
+Ein Athlet wollte für eine Woche deutlich mehr, als sie nach der Umfangsgrenze trägt. Der Coach bot Knöpfe an, auch einen mit einer höheren Zahl, und der Athlet tippte ihn an. Das Werkzeug lehnte ab, denn als Beleg galt nur ein Zitat aus einem ganzen Satz. Am nächsten Morgen kam dieselbe Bitte noch einmal und wurde wieder abgelehnt. Fynns Entscheid dazu: Nach der Rückfrage reicht auch ein kurzes Ja oder ein Knopf.
+
+- **Vorher gemessen:** Zwölf Probegespräche mit einer erfundenen Person. Auf «ja» und auf den Knopf trug der Coach in keinem von vier Fällen ein.
+- **Gebaut:** `umfangZustimmung` (`web/lib/engines/umfangZustimmung.ts`) liest, ob die Frage die Grenze und die Minuten dieser Woche nannte und ob seine kurze Antwort genau diesen Weg meint. Das Werkzeug gibt dem Coach dafür beide Zahlen und einen Knopf («Trotzdem 220 Min») mit. Die Regeln stehen in REGELN.md bei «Wochenminuten bei einem Vorschlag». Am Modell ändert sich nichts.
+- **Beim Proben gefunden und behoben:**
+  - Auf «ich will diese Woche sicher fünf Stunden» sagte der Coach zweimal nur Nein. Jetzt darf er abraten, aber nicht ablehnen.
+  - Nach dem Ja stand im Ergebnis des Werkzeugs weiter, er solle lockere Einheiten kürzen.
+  - Der Knopf scheiterte danach an einer zweiten Prüfung, weil «Ausfahrt» dort nicht als Rad galt.
+  - Ein «ja» auf «Sag mir, welchen Weg du willst» bekam ein 👍, denn es stand kein Fragezeichen da.
+  - Nach drei Runden Durchrechnen schrieb das Modell den vierten Aufruf als Text hin, und der Athlet sollte seine Nachricht noch einmal schicken. Das Netz dafür gibt es seit Oktober (`textZwang`, ein zweiter Anlauf mit demselben Modell), es kannte nur diese Schreibweise nicht.
+- **Danach:** In den letzten 16 Gesprächen stimmte alles. Achtmal «sicher fünf Stunden»: jedes Mal beide Zahlen, ein Knopf, und nach dem Tipp stand die Woche im Plan. Dazu der Knopf allein, der kleinere Weg, ein Ja auf eine Frage ohne Zahlen (der Coach fragt noch einmal, mit Zahlen) und ein Ja auf zwei Wege (er fragt, welchen).
+- **An echten Nachrichten gemessen, nur gelesen:** Von 2'459 Nachrichten des Coachs aus 60 Tagen gelten 20 mehr als Frage, und 18 davon warteten wirklich auf eine Antwort. Ein Werkzeugaufruf als Text kam in 90 Tagen einmal vor.
+- **Geprüft:** volle Suite mit 10'103 Tests und Website mit 242, alles grün. `tsc` und eslint ohne Fehler, 69 Gegenproben rot, sieben davon erst nach einem zusätzlichen Testfall. 68 Probegespräche insgesamt, 0.26 $.
+- **Angepasster Test, bewusst:** `wochenumfangKontext` verlangte nach dem Ja des Athleten noch «ACHTUNG … Kuerze lockere Einheiten». Jetzt steht dort, was es kostet. Die Warnung bleibt für eine volle Woche, zu der er bei dieser Änderung nichts gesagt hat.
+
+**Lehren**
+
+- Vor einem neuen Netz nachsehen, ob es für denselben Fehler schon eines gibt.
+- Wer dem Modell nur sagt, was nicht geht, bekommt ein Nein an den Athleten. Dazu gehört, was es ihm anbieten darf.
+- Wer eine Prüfung lockert, probiert den ganzen Weg bis zum Speichern. Hier lagen drei hintereinander.

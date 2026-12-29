@@ -24,7 +24,7 @@ test("Eine Summe der Woche wird erkannt, so wie der Coach sie schreibt", () => {
     ["Konkret: Diese Woche stehen **230 von 235 Min**, der Spielraum sind fünf Minuten.", [230]],
     ["Der Plan nimmt es nicht an: 455 Min stehen gegen einen Deckel von **290 Min** für diese Woche.", [455]],
     ["Mit 230 Min bist du diese Woche schon dort.", [230]],
-    ["Die Woche liegt mit dem Rad bei 199 Min.", [199]],
+    ["Die Woche liegt mit dem Rad bei 195 Min.", [195]],
     ["Nächste Woche stehen ohnehin **310 Min** an.", [310]],
     ["Damit liegst du diese Woche bei rund 6:30 h.", [390]],
     ["Damit kommst du diese Woche auf genau 9 h.", [540]],
@@ -33,9 +33,9 @@ test("Eine Summe der Woche wird erkannt, so wie der Coach sie schreibt", () => {
     // Ohne «Woche» im Satz, aber die Nachricht handelt vom Umfang.
     ["Die Woche verträgt nicht mehr viel.\n- Intervalle am Dienstag statt der leichten Kraft — dann 171 Min, und der harte Reiz sitzt.", [171]],
     ["Mehr Umfang nächste Woche? Dienstag von 65 auf **95 Min**, Mittwoch von 25 auf 40 — macht 325 Min statt 280.", [325]],
-    ["Zum Wochenumfang:\n- Intervalle ganz, dafür Do und Fr je 6 Min kürzer (20 und 22 Min) → 212 Min, der harte Reiz bleibt.", [212]],
-    ["Deine Grenze ist erreicht.\n- **7 h (420 Min)** als Kompromiss: Di 150, Mi 50, Do 65, Sa 95, So 60.", [420]],
-    ["Der Deckel gilt:\n- **290 Min**, das ist der Deckel: Di 65 → 80 Min, alles andere wie es steht.", [290]],
+    ["Zum Wochenumfang:\n- Intervalle ganz, dafür Do und Fr je 8 Min kürzer (22 und 25 Min) → 212 Min, der harte Reiz bleibt.", [212]],
+    ["Deine Grenze ist erreicht.\n- **7 h (420 Min)** als Mittelweg: Di 150, Mi 50, Do 65, Sa 95, So 60.", [420]],
+    ["Der Deckel gilt:\n- **290 Min**, das ist der Deckel: Di 60 → 75 Min, der Rest bleibt.", [290]],
   ]) assert.deepEqual(zahlen(text), soll, text);
   assert.equal(wochenSummenIm("Die Woche hat mit Do 40, Sa 60 und So 50 Min schon **150 von 155 Min** Laufen ausgeschöpft.")[0].laufen, true);
   assert.equal(wochenSummenIm("Die Woche liegt damit bei 205 Minuten.")[0].laufen, false);
@@ -47,7 +47,7 @@ test("Was keine Summe dieser oder einer kommenden Woche ist, bleibt unberuehrt",
     "Letzte Woche waren es 5.4 Std in 6 Einheiten.",
     "Dein Schnitt der letzten vier Wochen liegt bei 221 Min pro Woche.",
     "Verträglich sind diese Woche höchstens 212 Min.",
-    "Dein Wochenziel sind 6.5 h, die Grenze liegt diese Woche bei 287 Min.",
+    "Dein Wochenziel sind 6.5 h, die Grenze liegt diese Woche bei 295 Min.",
     "Vor zwei Wochen lag die Woche noch bei 300 Min.",
     // Einheiten, Teile und Unterschiede
     "Diese Woche steht der lange Lauf mit 70 Min am Samstag.",
@@ -63,8 +63,8 @@ test("Was keine Summe dieser oder einer kommenden Woche ist, bleibt unberuehrt",
     "Wenn die Woche bei 320 Min landet, wird es zu viel.",
     "Es wird zu viel, falls die Woche auf 5 h kommt.",
     // Aufzeichnungen
-    "46 Minuten, Ø 130 bpm, **40 davon in Z2**, die Blöcke haben den Puls nicht über den Deckel gezogen.",
-    "65 Minuten, **33.1 km** und du bist den ganzen Ride im Deckel geblieben.",
+    "52 Minuten, Ø 134 bpm, **45 davon in Z2**, die Blöcke haben den Puls nicht über den Deckel gezogen.",
+    "70 Minuten, **31.5 km** und du bist den ganzen Ride im Deckel geblieben.",
   ]) assert.deepEqual(zahlen(text), [], text);
 });
 

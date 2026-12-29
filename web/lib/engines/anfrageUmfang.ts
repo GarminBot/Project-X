@@ -80,12 +80,13 @@ export function genannteTage(text: string, heute: string): Set<string> {
 const UNSCHARF = new Set(["einheit", "training", "trainings", "woche", "heute", "morgen", "minuten", "statt", "ruhetag", "locker", "lockere", "lockerer", "lockeres", "ganzkoerper", "easy"]);
 const worteIn = (t: string): string[] => normalisiere(t).split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !/^\d/.test(w) && !UNSCHARF.has(w));
 /** Woerter, die eine Einheit meinen, ohne die Sportart zu nennen. */
-const EINHEIT = /\b(?:schwelle\w*|intervall\w*|tempo(?:lauf|einheit|training|dauerlauf)\w*|hit\b|vo2\w*|longrun|long run|lange[nr]? (?:lauf|ausfahrt|einheit)|mobility|yoga|dehnen|stretching|(?:feld|stufen|leistungs|rampen|ftp|lauf|rad|schwellen|cooper)?-?tests?|sprints?|fahrtspiel|koppel\w*|ruhetag\w*)\b/g;
+const EINHEIT = /\b(?:schwelle\w*|intervall\w*|tempo(?:lauf|einheit|training|dauerlauf)\w*|hit\b|vo2\w*|longrun|long run|lange[nr]? (?:lauf|ausfahrt|einheit)|ausfahrt|mobility|yoga|dehnen|stretching|(?:feld|stufen|leistungs|rampen|ftp|lauf|rad|schwellen|cooper)?-?tests?|sprints?|fahrtspiel|koppel\w*|ruhetag\w*)\b/g;
 
 function genannteEinheiten(text: string): { familien: Set<SportFamilie>; worte: Set<string> } {
   const familien = new Set<SportFamilie>();
-  // Ohne Umlaute: «Kraftübungen» erkennt sportFamilie sonst nicht.
-  for (const w of normalisiere(text).replace(/\bfahrrad/g, "rad").split(/[^a-z0-9]+/)) {
+  // Ohne Umlaute: «Kraftübungen» erkennt sportFamilie sonst nicht. Eine Ausfahrt ist eine Einheit auf dem Rad: «die
+  // Ausfahrt länger, dafür fällt der Lauf weg» nannte sonst nur den Lauf.
+  for (const w of normalisiere(text).replace(/\bfahrrad|\bausfahrt(?:en)?\b/g, "rad").split(/[^a-z0-9]+/)) {
     const f = w.length > 1 ? sportFamilie(w) : null;
     if (f && f !== "sonst") familien.add(f);
   }
@@ -164,7 +165,7 @@ const nurWorteIn = (t: string): string => normalisiere(t).replace(/[^a-z0-9]+/g,
  * Einheit nennt: «Intervalle statt Kraft» stand am Dienstag, und dass dafuer der Samstag kuerzer wird, stand im
  * Text darueber (28.12.2026).
  */
-const istKnopf = (text: string, coach: string): boolean => {
+export const istKnopf = (text: string, coach: string): boolean => {
   const seins = nurWorteIn(text);
   return seins !== "" && leseMarker(coach).chips.some((c) => nurWorteIn(c.text) === seins);
 };

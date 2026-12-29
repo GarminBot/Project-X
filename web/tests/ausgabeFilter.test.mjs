@@ -182,6 +182,10 @@ test("ein hingeschriebener Werkzeug-Aufruf verlangt eine neue Antwort, die bloss
     "functions.get_weather",
     '["activity_details"]</arg_value></tool_call>',
     'extern#tool# get_weather {"ort":"Bern"}#result#{"temp":2}extern Guten Morgen!',
+    // 29.12.2026, Gespraechsprobe: die ganze Antwort war der Aufruf, ohne die breiten Striche und ohne lesbares JSON.
+    '<DSML calls>\n<DSML invoke name="get_weather">\n<DSML parameter name="ort" string="false">[,, ]</DSML parameter>\n</DSML invoke>\n</DSML calls>',
+    '<｜DSML｜tool_calls>\n<｜DSML｜invoke name="get_weather">\n</｜DSML｜invoke>\n</｜DSML｜tool_calls>',
+    'Ich schau kurz nach, wie das Wetter morgen in Bern wird, damit du weisst, was du anziehen kannst.\n<｜DSML｜invoke name="get_weather">',
   ]) {
     assert.equal(neuErzeugen(t)?.grund, "werkzeug-aufruf", t);
   }
@@ -190,12 +194,18 @@ test("ein hingeschriebener Werkzeug-Aufruf verlangt eine neue Antwort, die bloss
   const prosa = "Guten Morgen! Du hast gut geschlafen, und heute steht ein lockerer Lauf von 45 Minuten an. Wie fühlst du dich?";
   assert.equal(neuErzeugen(`${prosa}</arg_value></tool_call>`), null);
   assert.equal(fuerAthleten(`${prosa}</arg_value></tool_call>`), prosa);
+  const striche = "</｜DSML｜parameter>\n</｜DSML｜invoke>";
+  assert.equal(neuErzeugen(`${prosa}${striche}`), null);
+  assert.equal(fuerAthleten(`${prosa}${striche}`), prosa);
 });
 
 test("bleibt es auch beim zweiten Mal verdorben, geht der lesbare Rest hinaus — oder nichts", () => {
   assert.equal(notfassung("Deine Erholung (恢复) läuft gut, morgen 45 Minuten locker."), "Deine Erholung läuft gut, morgen 45 Minuten locker.");
   assert.equal(notfassung('Alles notiert.\nlog_training({"rpe": 4, "detail": {"a": 1}})'), "Alles notiert.");
   assert.equal(notfassung('{"name": "log_training", "input": {"rpe": 4}}'), "");
+  assert.equal(notfassung('<DSML calls>\n<DSML invoke name="log_training">\n<DSML parameter name="rpe">4</DSML parameter>'), "");
+  const satz = "Morgen steht ein lockerer Lauf von 45 Minuten an, danach zwei ruhige Tage bis zum langen Lauf am Sonntag.";
+  assert.equal(notfassung(`${satz}\n\n<｜DSML｜tool_calls>\n<｜DSML｜invoke name="log_training">4 von 10</｜DSML｜invoke>\nErledigt, ist eingetragen.`), satz, "was danach kommt, baut auf ein Ergebnis, das es nie gab");
   assert.equal(notfassung("你好"), "");
   assert.equal(notfassung("Alles gut, bis morgen."), "Alles gut, bis morgen.");
   assert.equal(notfassung("Der Lauf in Київ ist 好 notiert.", "Київ"), "Der Lauf in Київ ist notiert.");

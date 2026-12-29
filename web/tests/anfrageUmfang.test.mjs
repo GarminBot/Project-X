@@ -111,6 +111,10 @@ test("Ausserhalb ist, was weder am genannten Tag liegt noch die genannte Einheit
   // Nur die Sportart genannt: jede Einheit dieser Sportart ist gemeint, in jeder Schreibweise.
   assert.deepEqual([VELO, KRAFT].map((z) => aus("Mach das Fahrrad kürzer", z)), [false, true]);
   assert.deepEqual([KRAFT, VELO].map((z) => aus("Bau andere Kraftübungen ein", z)), [false, true]);
+  // Eine Ausfahrt ist eine Einheit auf dem Rad, auch wenn daneben eine andere Sportart steht (29.12.2026).
+  assert.deepEqual([VELO, KRAFT].map((z) => aus("Mach die Ausfahrt länger", z)), [false, true]);
+  assert.equal(aus("Ausfahrt länger, der Lauf fällt weg", VELO), false);
+  assert.equal(aus("Mach die Ausfahrt länger", { date: VELO.date, title: "Lange Ausfahrt" }), false, "ohne Sportart im Titel");
   // Die Einheit ohne Sportart: am Wort erkannt.
   assert.equal(aus("Kannst du die Schwelle verschieben?", { ...SCHWELLE, date: "2027-01-05" }), false);
   // Ein anderer Tag, aber dorthin soll sie: Quelle oder Ziel genuegt.

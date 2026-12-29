@@ -25,7 +25,7 @@ import { coachQuelle, mitQuelle } from "../coachQuelle";
 import { erholungText } from "../readiness";
 import { rpeWort } from "../rpeSkala";
 import { BESCHWERDE_FELD, fragtNachFeld } from "./fragen";
-import { bietetAn, fragtNachZweiZahlen, offeneStrecke, type FadenStand, type FadenZeile } from "./gespraechsFaden";
+import { bietetAn, bittetUmAntwort, fragtNachZweiZahlen, offeneStrecke, type FadenStand, type FadenZeile } from "./gespraechsFaden";
 
 export type QuickReply = {
   /** Fertiger Text an den Athleten. */
@@ -136,7 +136,7 @@ export function fragtNach(letzteCoachNachricht: string): boolean {
   // das Befinden und gehoert zum Coach.
   if (/\[\[\s*(antworten|vorschl|rpe|morgencheck)/i.test(letzteCoachNachricht)) return true;
   const text = letzteCoachNachricht.replace(/\[\[[\s\S]*?\]\]/g, "").trim();
-  return text.slice(-160).includes("?") || bietetAn(text);
+  return text.slice(-160).includes("?") || bietetAn(text) || bittetUmAntwort(text);
 }
 
 /** Skala und Morgenkarte sind beantwortet, sobald er getippt hat: davon steht nichts im Verlauf. */

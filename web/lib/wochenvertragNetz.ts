@@ -829,7 +829,7 @@ export const umfangZeilen = (rows: Awaited<ReturnType<typeof ladeBilanzen>>["row
  *   verstoesse  mehr als der reale Schnitt plus Rampe (oder eine Entlastungswoche, die keine mehr ist)
  *   staende     was jede traegt und hoechstens tragen darf (lib/wochenStand.ts), damit der Coach es nicht selbst rechnet
  */
-export async function umfangAn(userId: string, heute: string, daten: readonly string[]): Promise<{ verstoesse: string[]; staende: string[] }> {
+export async function umfangAn(userId: string, heute: string, daten: readonly string[]): Promise<{ verstoesse: { montag: string; text: string }[]; staende: string[] }> {
   const montage = [...new Set(daten.filter((d) => d >= heute).map((d) => wochenMontag(d)))].sort();
   const { rows, pruef } = montage.length > 0 ? await ladeBilanzen(userId, heute) : { rows: [], pruef: null };
   const k = pruef ? umfangKontextAus(pruef.kontext) : null;
@@ -838,7 +838,7 @@ export async function umfangAn(userId: string, heute: string, daten: readonly st
   return {
     verstoesse: alleUmfangsVerstoesse(zeilen, k)
       .filter((v) => v.hart && montage.includes(v.montag))
-      .map((v) => v.text),
+      .map(({ montag, text }) => ({ montag, text })),
     staende: montage.flatMap((montag) => {
       const s = wochenStand(zeilen, k, montag);
       return s ? [standText(s)] : [];

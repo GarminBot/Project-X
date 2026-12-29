@@ -110,6 +110,18 @@ const ANGEBOT: readonly RegExp[] = [
   new RegExp(String.raw`\b${WENN_DU_WILLST}\b.{0,60}\bich\b`),
   new RegExp(String.raw`\bich\b.{0,110}\b${WENN_DU_WILLST}\b`),
 ];
+/** «Nur auf dein ausdrückliches Ja», «ein Ja genügt»: er wartet auf ein Ja, auch ohne Fragezeichen. */
+export const AUF_SEIN_JA = /\bauf dein\w* (?:\S+ )?ja\b|\bein (?:\S+ )?ja (?:genuegt|reicht)\b|\bsag (?:mir )?(?:einfach |kurz |nur |noch einmal )?(?:ja|trotzdem)\b/;
+/** «Sag mir, welchen Weg du willst», «sag mir, ob du es so willst». Nicht «sag mir nachher, wie es war»: das hat Zeit. */
+const SAG_MIR = /\b(?:sag|schreib) mir,? (?:(?:einfach|kurz|doch|bitte|noch|nur) )*(?:welche\w*|was (?:du|dir|ich)|ob|wie du|wofuer)\b/;
+/** So weit hinten in der Nachricht steht, was er noch wissen will: laenger, weil danach oft «dann trage ich es ein» folgt. */
+const AM_ENDE = 220;
+/**
+ * Bittet der Coach am Ende um eine Antwort, ohne Fragezeichen? Auf «Zwei Wege … Sag mir, welchen du
+ * willst» kam ein «Ja», zurueck ein 👍, und geschehen ist nichts (Gespraechsprobe, 29.12.2026). An 2459
+ * echten Nachrichten traf es 20, und 18 davon warteten wirklich auf ihn.
+ */
+export const bittetUmAntwort = (text: string): boolean => [SAG_MIR, AUF_SEIN_JA].some((re) => re.test(klar(text).slice(-AM_ENDE)));
 /** «Ich melde mich um 21:15 — sag Bescheid, wenn du das nicht willst»: das geschieht ohnehin, ein Ja aendert nichts. */
 const NUR_ABBESTELLEN = /[,;—–-]\s*(?:wenn|falls|ausser) [^,;—–]*\bnicht\b[^,;—–]*$/;
 const BEDINGUNG = /\b(?:wenn|falls|sobald|sofern|solange)\b/;

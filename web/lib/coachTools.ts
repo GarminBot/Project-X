@@ -310,7 +310,7 @@ export function merkeVerbrauch(
 // weiter ("Wie sehen die id aus? Ich sehe nichts"). Werkzeug-Ergebnisse
 // werden nicht persistiert: was er hier nicht ausspricht, ist danach weg.
 const CLOSING_REQUEST =
-  "Antworte jetzt dem Athleten. Hast du etwas geändert, sag es kurz. Hast du etwas abgefragt, gib das Ergebnis konkret weiter — mit den Namen, Werten und Kennungen aus dem Werkzeug-Ergebnis, nicht als Zusammenfassung. Was du hier nicht nennst, ist danach weg.";
+  "Antworte jetzt dem Athleten, nur mit Text und ohne weiteren Werkzeug-Aufruf. Hast du etwas geändert, sag es kurz. Hast du etwas abgefragt, gib das Ergebnis konkret weiter — mit den Namen, Werten und Kennungen aus dem Werkzeug-Ergebnis, nicht als Zusammenfassung. Was du hier nicht nennst, ist danach weg.";
 
 /**
  * Derselbe Abschluss, aber fuer eine UNGEFRAGTE Nachricht.
