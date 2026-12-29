@@ -6969,7 +6969,9 @@ export async function getGepushteUhrZeilen(userId: string, vonIso: string, bisIs
       title: plannedWorkouts.title,
       detail: plannedWorkouts.detail,
       durationMin: plannedWorkouts.durationMin,
+      arbeitMin: plannedWorkouts.arbeitMin,
       sessionTyp: plannedWorkouts.sessionTyp,
+      watchEligible: plannedWorkouts.watchEligible,
       watchPlan: plannedWorkouts.watchPlan,
     })
     .from(plannedWorkouts)

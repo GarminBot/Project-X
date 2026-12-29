@@ -43,6 +43,7 @@ import { abschnitte, istKoppel, sportDesSchritts } from "./koppel";
 import { bereinigeZiele, OHNE_STEUERGROESSE } from "./zielPlausibilitaet";
 import { uhrTestOhneZiel } from "./testZiel";
 import { belastungsAbschnitte, gefalteteSchritte, strukturHinweisOderNull } from "../uhrStrukturTreue";
+import { gegenprobe, istKraftSchritt } from "./gegenprobe";
 
 /**
  * Ausdauer: die Uhr fuehrt durch Zeit oder Strecke und ein Ziel. Hier gehoert
@@ -252,13 +253,19 @@ const DAUER_MINDESTABSTAND_MIN = 8;
 
 // ── BEFUNDE ─────────────────────────────────────────────────────────────────
 
-export type StrukturBefundArt = "dauer" | "rahmen" | "beginn" | "hauptteil" | "reihenfolge" | "gefaltet";
+export type StrukturBefundArt = "dauer" | "rahmen" | "beginn" | "hauptteil" | "reihenfolge" | "gefaltet" | "gegenprobe";
 /**
  * `schwer`: sicher falsch — neu bauen, und gelingt das nicht, geht der Ersatz
  * auf die Uhr. Sonst eine Vermutung: ein Korrekturversuch, ein Hinweis, aber
  * die Struktur bleibt.
  */
-export type StrukturBefund = { art: StrukturBefundArt; text: string; schwer: boolean };
+export type StrukturBefund = {
+  art: StrukturBefundArt;
+  text: string;
+  schwer: boolean;
+  /** Nur bei "dauer": jede Zahl aus dem Text steht in den Schritten, die geplante Dauer widerspricht also dem Text. */
+  textTreu?: true;
+};
 
 /** Nur die sicheren Fehler. */
 export function schwereBefunde(befunde: StrukturBefund[]): StrukturBefund[] {
@@ -474,18 +481,50 @@ export function strukturBefunde(
     }
   }
 
+  // Die Gegenprobe (R-135, lib/uhr/gegenprobe.ts): jede Zahl aus dem Text steht in den Schritten, und jede
+  // Belastung kommt aus dem Text. Bis zum 29.12.2026 zaehlte nur die Summe: Steigerungen als 100 m statt 20 s,
+  // eine Gehpause von 30 s statt 2 Min und fehlende Surges gingen so auf die Uhr.
+  const probe =
+    (ausdauer || (plan.sport === "other" && plan.quelle === "code")) && hatBelastung && opts.detail && !plan.vereinfacht && !plan.nurRahmen && !plan.renntag
+      ? gegenprobe(opts.detail, steps, { durationMin: opts.durationMin, gesamtMin: geschaetzteMinuten(plan, opts.schwellen) })
+      : null;
   const soll = opts.durationMin;
+  // Steht schon ein sicherer Fehler fest, sagt sie nichts Neues: das fehlende Einlaufen stuende sonst zweimal da.
+  if (probe && !befunde.some((b) => b.schwer)) {
+    const fehlt = [...new Set([...probe.fehlt, ...probe.offen])];
+    if (fehlt.length > 0) befunde.push({ art: "gegenprobe", text: `Aus dem Plan ${fehlt.length === 1 ? "fehlt" : "fehlen"} auf der Uhr: ${fehlt.join(", ")}.`, schwer: !flachVon(steps).some(istKraftSchritt) });
+  }
+
   if (typeof soll === "number" && soll > 0) {
     const ist = geschaetzteMinuten(plan, opts.schwellen);
     const quote = ist / soll;
     const ausserhalb = ([unten, oben]: [number, number]) => quote < unten || quote > oben;
+    // Steht jeder Schritt mit seiner Zahl im Text, irrt die Dauer der Planzeile und nicht die Uhr: 2 Serien à
+    // 10×40/20 s sind 46 Minuten, auch wenn daneben noch 28 steht. Das ist nie ein Grund fuer den Ersatz. Ist der
+    // Ablauf kuerzer als geplant, muss er dafuer mit dem Aufwaermen beginnen und mit dem Ausklang enden: sonst fehlt
+    // im Text vielleicht nur ein Satz.
+    const [erster, letzter] = [steps[0], steps[steps.length - 1]];
+    const geschlossen = quote >= 0.5 && erster.kind === "single" && erster.stepType === "warmup" && letzter.kind === "single" && letzter.stepType === "cooldown";
+    const textTreu = !!probe?.ausgeschrieben && (quote > 1 || geschlossen);
     if (Math.abs(ist - soll) >= DAUER_MINDESTABSTAND_MIN && ausserhalb(ausdauer ? DAUER_VERMUTUNG_AUSDAUER : DAUER_VERMUTUNG_SONST)) {
       befunde.push({
         art: "dauer",
-        text: `Auf der Uhr ${ist < soll ? "stünden nur" : "stünden"} ${Math.round(ist)} Min, geplant sind ${soll} Min.`,
-        schwer: ausserhalb(ausdauer ? DAUER_FEHLER_AUSDAUER : DAUER_FEHLER_SONST),
+        text: textTreu
+          ? `Der beschriebene Ablauf dauert ${Math.round(ist)} Min, geplant sind ${soll} Min. Auf der Uhr steht der Ablauf.`
+          : `Auf der Uhr ${ist < soll ? "stünden nur" : "stünden"} ${Math.round(ist)} Min, geplant sind ${soll} Min.`,
+        schwer: !textTreu && ausserhalb(ausdauer ? DAUER_FEHLER_AUSDAUER : DAUER_FEHLER_SONST),
+        ...(textTreu ? { textTreu: true as const } : {}),
       });
     }
+  }
+  // Was die Gegenprobe nur vermutet, zaehlt erst, wenn sonst nichts auffaellt.
+  if (probe && befunde.length === 0) {
+    // Eine Belastung zu viel: der Text kann sie umschreiben («den Rest zügig»).
+    if (probe.erfunden.length > 0) befunde.push({ art: "gegenprobe", text: `Auf der Uhr stünde eine Belastung von ${[...new Set(probe.erfunden)].join(", ")}, die der Plan nicht nennt.`, schwer: false });
+    // Eine Zahl ohne klare Rolle ist meist Fliesstext. Nur wenn auch die Dauer nicht passt, soll der Code sie nicht allein deuten.
+    const ist = geschaetzteMinuten(plan, opts.schwellen);
+    const dauerPasst = typeof soll === "number" && soll > 0 && (Math.abs(ist - soll) <= 5 || Math.abs(ist / soll - 1) <= 0.15);
+    if (probe.unklar.length > 0 && plan.quelle === "code" && !dauerPasst) befunde.push({ art: "gegenprobe", text: `Unklar ist, ob ${[...new Set(probe.unklar)].join(", ")} auf die Uhr gehört.`, schwer: false });
   }
   return befunde;
 }
@@ -561,6 +600,13 @@ export function uhrHinweis(
   if (befunde.length > 0) return befunde.map((b) => b.text).join(" ");
   // Nur der Rahmen: dass die Wiederholungen aus dem Text fehlen, ist dort gewollt.
   return plan.nurRahmen ? null : strukturHinweisOderNull(row.detail, n.steps, n.sport);
+}
+
+/** Traegt die Uhr jede Zahl aus dem Text, und nur die geplante Dauer widerspricht? Dann hilft kein Neubau. */
+export function nurDauerWiderspricht(row: { detail: string; durationMin?: number | null; watchPlan: WatchPlan | null | undefined }, schwellen?: Schwellen | null): boolean {
+  if (!row.watchPlan?.steps?.length || row.watchPlan.vereinfacht || row.watchPlan.renntag) return false;
+  const befunde = strukturBefunde(normalisiereSchritte(row.watchPlan), { detail: row.detail, durationMin: row.durationMin, schwellen });
+  return befunde.length > 0 && befunde.every((b) => b.textTreu);
 }
 
 /**

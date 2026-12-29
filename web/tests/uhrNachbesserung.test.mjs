@@ -150,8 +150,21 @@ const ERICH_ZEILE = {
   watchPlan: ERICH_GRUNDLAUF.plan,
 };
 
-test("eine gespeicherte falsche Struktur geht als ehrlicher Ersatz auf die Uhr — ohne Modellaufruf", async () => {
+/** Eine Zahl, die der Code nicht versteht: dann baut das Modell, und hier gibt es keines. */
+const NUR_MIT_MODELL = { ...ERICH_ZEILE, detail: `${ERICH_ZEILE.detail} Nimm Karte 7.` };
+const laengen = (steps) => steps.map((s) => (s.kind === "repeat" ? [s.iterations, ...s.steps.map((k) => k.durationMinutes)] : s.durationMinutes));
+
+test("eine gespeicherte falsche Struktur baut der Code aus dem Text neu — auf jedem Weg, ohne Modellaufruf", async () => {
+  // Bis zum 29.12.2026 kam hier der Ersatz, wenn der Aufrufer keinen Neubau erlaubt hatte. Aus dem Text kostet er nichts (R-135).
   const r = await ensureWatchPlan(ERICH_ZEILE, "", undefined, { schwellen: SCHWELLEN_ERICH });
+  assert.equal(r.ok, true);
+  assert.equal(r.erzeugt, true, "der neue Ablauf muss gespeichert werden");
+  assert.equal(r.watchPlan.vereinfacht, undefined);
+  assert.deepEqual(laengen(r.watchPlan.steps), [12, [4, 5, 3], 39, 5]);
+});
+
+test("kann der Code den Text nicht lesen, geht sie als ehrlicher Ersatz auf die Uhr — ohne Modellaufruf", async () => {
+  const r = await ensureWatchPlan(NUR_MIT_MODELL, "", undefined, { schwellen: SCHWELLEN_ERICH });
   assert.equal(r.ok, true);
   assert.equal(r.erzeugt, true, "der Ersatz muss gespeichert werden");
   assert.deepEqual(r.watchPlan.steps, [{ kind: "single", stepType: "interval", durationMinutes: 88, description: ERICH_GRUNDLAUF.titel.slice(0, 60) }]);
@@ -168,11 +181,8 @@ test("der Sammel-Weg (einmal) baut neu — aus dem Text, ohne Modell: die ganzen
   assert.equal(r.watchPlan.vereinfacht, undefined);
   assert.equal(r.strukturHinweis, undefined);
   assert.match(r.watchPlan.nachgebaut, /^\d{4}-\d{2}-\d{2}$/, "ersetzt eine gespeicherte Struktur");
-  assert.deepEqual(r.watchPlan.steps.map((s) => (s.kind === "repeat" ? [s.iterations, ...s.steps.map((k) => k.durationMinutes)] : s.durationMinutes)), [12, [4, 5, 3], 39, 5]);
+  assert.deepEqual(laengen(r.watchPlan.steps), [12, [4, 5, 3], 39, 5]);
 });
-
-/** Eine Zahl, die der Code nicht versteht: dann baut das Modell, und hier gibt es keines. */
-const NUR_MIT_MODELL = { ...ERICH_ZEILE, detail: `${ERICH_ZEILE.detail} Nimm Karte 7.` };
 
 test("der Sammel-Weg (einmal) baut neu — reicht der Text nicht und scheitert das Modell, kommt der Ersatz mit Neubau-Marke", async () => {
   const r = await ensureWatchPlan(NUR_MIT_MODELL, "", undefined, { schwellen: SCHWELLEN_ERICH, neuBeiUnvollstaendig: "einmal" });
@@ -380,6 +390,46 @@ test("der Sammel-Push schreibt ab morgen eine falsche Struktur neu — heute und
   globalThis.__garminSitzung = async () => ({ sdk: zweiter });
   await gw.pushEligibleWorkoutsToWatch(userId);
   assert.equal(zweiter.log.filter((e) => e[0] === "create").length, 0, "kein zweiter Austausch");
+});
+
+test("Was dem Text widerspricht, ohne dass eine Pruefung anschlaegt, geht einmal neu hin: Watt statt Tempo, der eine Block", async (t) => {
+  const userId = await testkonto();
+  t.after(async () => {
+    delete globalThis.__garminSitzung;
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  resetGarminSportTypeCache();
+  const heute = todayIsoZurich();
+  const block = (durationMinutes, mehr = {}) => [{ kind: "single", stepType: "interval", durationMinutes, ...mehr }];
+  const kontrolle = { title: "Lockerer Lauf", detail: "40 Min locker bei 5:50–6:10/km. Watt 230–250 zur Kontrolle.", durationMin: 40 };
+  const intervalle = { title: "Schwelle", detail: "15 Min einlaufen, 4×5 Min an der Schwelle, 2 Min Trab, 10 Min auslaufen. Ca. 30 Min.", durationMin: 30 };
+  const zeile = async (tage, nr, z, steps, mehr = {}) => {
+    const [r] = await db
+      .insert(plannedWorkouts)
+      .values({ userId, day: "x", date: shiftIsoDate(heute, tage), ...z, watchEligible: true, watchStatus: "pushed", watchPlan: { sport: "running", steps, ...mehr }, garminWorkoutId: String(nr), garminScheduleId: `9${nr}` })
+      .returning();
+    return r.id;
+  };
+  const richtig = await zeile(1, 501, kontrolle, block(40, { target: { type: "pace", min: 5 + 50 / 60, max: 6 + 10 / 60 } }));
+  // Ohne die falschen beiden bleibt alles ruhig.
+  assert.equal(await gw.hatNachzubesserndeUhrEinheiten(userId, heute), false);
+  const nachWatt = await zeile(2, 502, kontrolle, block(40, { target: { type: "power", min: 230, max: 250 } }));
+  assert.equal(await gw.hatNachzubesserndeUhrEinheiten(userId, heute), true, "das Aufhol-Netz muss den Lauf anstossen");
+  const einBlock = await zeile(3, 503, intervalle, block(30), { vereinfacht: "passte nicht" });
+
+  const sdk = attrappe();
+  globalThis.__garminSitzung = async () => ({ sdk });
+  await gw.pushEligibleWorkoutsToWatch(userId);
+  assert.deepEqual(sdk.log.filter((e) => e[0] === "delete").map((e) => e[1]), ["502", "503"], "die richtige bleibt liegen");
+  assert.equal((await lies(richtig)).garminWorkoutId, "501");
+  assert.deepEqual((await lies(nachWatt)).watchPlan.steps.map((s) => [s.durationMinutes, s.target?.type]), [[40, "pace"]]);
+  assert.deepEqual(laengen((await lies(einBlock)).watchPlan.steps), [15, [4, 5, 2], 10], "der Ablauf aus dem Text, obwohl 30 Minuten geplant sind");
+
+  assert.equal(await gw.hatNachzubesserndeUhrEinheiten(userId, heute), false);
+  const zweiter = attrappe();
+  globalThis.__garminSitzung = async () => ({ sdk: zweiter });
+  await gw.pushEligibleWorkoutsToWatch(userId);
+  assert.deepEqual(zweiter.log.filter((e) => e[0] !== "getTypes"), [], "danach ist Ruhe");
 });
 
 test("nur falsche Zielwerte (Fynns Rad-Watt): einmal neu auf die Uhr, gespeichert wird die bereinigte Struktur", async (t) => {

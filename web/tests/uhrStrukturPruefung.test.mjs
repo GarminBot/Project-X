@@ -246,6 +246,8 @@ test("gefaltet erkennt der Plantext auch dann, wenn der Schrittname keine Zahl t
 test("Saetze ohne Dauer je Wiederholung (Lauf-ABC, Kraft) verlangen keine Belastungen auf der Uhr", () => {
   const ohneZahl = structuredClone(NOE_KURZINTERVALLE_GEFALTET);
   ohneZahl.plan.steps[1].steps[0].description = "VO2max hart";
+  // Seit R-135 zaehlt auch die Laenge: die drei Bloecke sind die 6 Minuten aus dem Text.
+  ohneZahl.plan.steps[1].steps[0].durationMinutes = 6;
   for (const text of [
     "15 Min einrollen, 2 Sätze zu je 10 Wiederholungen Lauf-ABC, dann 3x 6 Min hart, 10 Min ausrollen.",
     "15 Min einrollen, 3 Sätze x 8 Wdh. Kniebeugen, dann 3x 6 Min hart, 10 Min ausrollen.",
@@ -478,7 +480,8 @@ test("uhrHinweis: Ersatz, Fehler, Vermutung — in dieser Reihenfolge", () => {
   assert.equal(vereinfachtHinweis(e), uhrHinweis({ detail: "", durationMin: 88, watchPlan: e }));
   assert.match(uhrHinweis({ detail: ERICH_LONGRUN.detail, durationMin: 108, watchPlan: ERICH_LONGRUN.plan }), /32 Min, geplant sind 108 Min/);
   assert.equal(uhrHinweis({ detail: OK_NOE_NEGSPLIT.detail, durationMin: OK_NOE_NEGSPLIT.durationMin, watchPlan: OK_NOE_NEGSPLIT.plan }), null);
-  // Die Vermutung aus lib/uhrStrukturTreue.ts bleibt: der gemeldete Fall vom 19.09.
+  // Der gemeldete Fall vom 19.09.: seit R-135 sagt die Gegenprobe, was genau fehlt. Ohne Laenge im Text bleibt
+  // die Vermutung aus lib/uhrStrukturTreue.ts.
   const gemeldet = {
     sport: "running",
     steps: [
@@ -489,6 +492,10 @@ test("uhrHinweis: Ersatz, Fehler, Vermutung — in dieser Reihenfolge", () => {
   };
   assert.match(
     uhrHinweis({ detail: "10 Min Z1 einlaufen, 28 Min Z2, darin 6 Antritte à 50 m, letzte 10 Min auslaufen.", durationMin: 48, watchPlan: gemeldet }),
+    /^Aus dem Plan fehlt auf der Uhr: 6×50 m\.$/,
+  );
+  assert.match(
+    uhrHinweis({ detail: "10 Min Z1 einlaufen, 28 Min Z2, darin 6 Antritte, letzte 10 Min auslaufen.", durationMin: 48, watchPlan: gemeldet }),
     /6 Wiederholungen/,
   );
   assert.equal(uhrHinweis({ detail: "x", durationMin: 30, watchPlan: { sport: "running", steps: [] } }), null, "leer heisst: noch nichts erzeugt");

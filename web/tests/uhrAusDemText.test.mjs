@@ -24,7 +24,7 @@ const { and, eq } = await import("drizzle-orm");
 const { db } = await import("../db/index.ts");
 const { athleteProfiles, plannedWorkouts, rateLimits, users } = await import("../db/schema.ts");
 const { shiftIsoDate, todayIsoZurich } = await import("../lib/time.ts");
-const { ausDemText, ensureWatchPlan, generateWatchSteps, NUR_RAHMEN, schritteAusText } = await import("../lib/watchStepGen.ts");
+const { ensureWatchPlan, generateWatchSteps, NUR_RAHMEN, schritteAusText } = await import("../lib/watchStepGen.ts");
 const { baueAufbau } = await import("../lib/uhr/aufbau.ts");
 const { beschaffeStruktur } = await import("../lib/uhr/struktur.ts");
 const { trainingsBeschreibung, workoutMarker } = await import("../lib/uhr/garminGemeinsam.ts");
@@ -70,9 +70,8 @@ test("reicht der Text, baut der Code — ohne Schluessel, ohne Modell", async ()
 test("reicht er nicht, ist das Modell dran, und der Grund steht im Log", async (t) => {
   const zeilen = [];
   t.mock.method(console, "info", (s) => zeilen.push(s));
-  assert.equal(ausDemText(eingabe(UNKLAR)), null);
-  assert.match(zeilen[0], /^ausDemText\("Pyramide"\): das Modell baut die Schritte — Zahl ohne Erklärung/);
   const r = await generateWatchSteps({ ...eingabe(UNKLAR), thresholds: "" });
+  assert.match(zeilen[0], /^generateWatchSteps\("Pyramide"\): das Modell baut die Schritte — Zahl ohne Erklärung/);
   assert.equal(r.ok, false, "ohne Schluessel kann das Modell nicht antworten — der Code hat also nicht geraten");
 });
 
@@ -260,6 +259,18 @@ test("was der Code baut, zaehlt die Drossel nicht; was das Modell bauen muesste,
   const [gespeichert] = await db.select().from(plannedWorkouts).where(eq(plannedWorkouts.id, klar.id));
   assert.equal(gespeichert.watchPlan.quelle, "code");
   assert.equal(kurzform(gespeichert.watchPlan.steps), "50 [122-141 bpm] «Locker»");
+
+  // Der Ablauf aus dem Text liegt schon da, nur die geplante Dauer sagt etwas anderes: ein Neubau aenderte nichts.
+  const widerspruch = { title: "Schwelle", detail: "15 Min einlaufen, 4×5 Min an der Schwelle, 2 Min Trab, 10 Min auslaufen.", durationMin: 30, watchSport: "running" };
+  const nurDauer = await planzeile(id, 3, widerspruch);
+  const ablauf = [
+    { kind: "single", stepType: "warmup", durationMinutes: 15 },
+    { kind: "repeat", iterations: 4, steps: [{ kind: "single", stepType: "interval", durationMinutes: 5 }, { kind: "single", stepType: "recovery", durationMinutes: 2 }] },
+    { kind: "single", stepType: "cooldown", durationMinutes: 10 },
+  ];
+  const r = await beschaffeStruktur(id, { ...nurDauer, watchPlan: { sport: "running", steps: ablauf } });
+  assert.deepEqual([r.ok, r.erzeugt, r.strukturHinweis], [true, false, "Der beschriebene Ablauf dauert 53 Min, geplant sind 30 Min. Auf der Uhr steht der Ablauf."]);
+  assert.equal(await gezaehlt(id), 0);
 
   const unklar = await planzeile(id, 2, UNKLAR);
   assert.equal((await beschaffeStruktur(id, unklar)).ok, false, "ohne Schluessel gibt es kein Modell");

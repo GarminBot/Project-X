@@ -148,6 +148,72 @@ for (const [title, detail, sport, dauer, grund, mehr] of NICHT) {
   });
 }
 
+// ── 5b. WAS BIS ZUM 29.12.2026 FALSCH ODER GAR NICHT GELESEN WURDE (R-135) ──
+// Jede Zeile ist eine Schreibweise des Coachs, an der eine Einheit auf der Uhr falsch war oder nur als ein Block dort lag.
+
+const VO2 = "12 Min einrollen, 2 Serien à 10×40/20 s, zwischen den Serien 4 Min locker, 10 Min ausrollen.";
+const VO2_FOLGE = "auf 12 | 10x(40s «VO2max», P 20s) | P 4 «Serienpause» | 10x(40s «VO2max», P 20s) | aus 10";
+
+tabelle("Nochmals genannt", [
+  // «die 40 s …»: dasselbe Stueck, kein neues. Vorher: «Sekunden ohne Anzahl», und auf der Uhr stand ein Block.
+  ["VO2max Rad", "12 Min einrollen, dann 2 Serien à 10×40/20 s: die 40 s deutlich über der Schwelle, die 20 s ganz locker, zwischen den Serien 4 Min locker. 10 Min ausrollen.", "cycling", 46,
+    "auf 12 | 10x(40s «Über der Schwelle», P 20s «Locker») | P 4 «Serienpause» | 10x(40s «Über der Schwelle», P 20s «Locker») | aus 10"],
+  ["Schwelle", "15 Min einlaufen, dann 4×6 Min so hart, wie du 50 Min durchhalten kannst, dazwischen 2 Min Trab. 10 Min auslaufen.", "running", 57, "auf 15 | 4x(6 «Hart», P 2 «Traben») | aus 10"],
+  ["Bergintervalle", "15 Min einlaufen, dann 5×3 Min bergauf. Wähle die Steigung so, dass sich die 3 Minuten durchhalten lassen. Zurück 2 Min locker traben. 10 Min auslaufen.", "running", 50, "auf 15 | 5x(3 «Bergauf», P 2 «Traben») | aus 10"],
+  ["Schwelle", "12 Min einlaufen, 3×8 Min an der Schwelle, 2 Min Trabpause. Die letzten 20 Sek jeder Wiederholung ruhig bleiben. 8 Min auslaufen.", "running", 50, "auf 12 | 3x(8 «An der Schwelle», P 2 «Traben») | aus 8"],
+  ["Lauf-Feldtest", "12 Min einlaufen, dann 20 Min gleichmässig maximal, gewertet wird der Puls der 20 Minuten, danach 8 Min auslaufen.", "running", 40, "auf 12 | 20 «Maximal» | aus 8"],
+  ["Schwelle", "15 Min einlaufen, 4×5 Min (20 Min) an der Schwelle, 2 Min Trab, 10 Min auslaufen.", "running", 53, "auf 15 | 4x(5 «An der Schwelle», P 2 «Traben») | aus 10"],
+  ["Schwimmen", "200 m einschwimmen (ca. 5 Min), 6×100 m zügig (ca. 1:50 Min) mit 20 s Pause, 200 m ausschwimmen (ca. 5 Min).", "swimming", 25, "auf 200m | 6x(100m «Zügig», R 20s) | aus 200m"],
+]);
+
+tabelle("Pause woanders genannt", [
+  ["VO2max Lauf", "15 Min einlaufen, 5×3 Min hart mit 2 Min Trab, nach der letzten Wiederholung 2 Min gehen. 10 Min auslaufen.", "running", 50, "auf 15 | 5x(3 «Hart», P 2 «Traben») | aus 10"],
+  ["VO2max Lauf", "15 Min einlaufen. 6×3 Min hart, das Tempo gleichmässig halten. Zwischen den Wiederholungen 2 Min locker traben. 10 Min auslaufen.", "running", 55, "auf 15 | 6x(3 «Hart», P 2 «Traben») | aus 10"],
+  ["Tempoabschnitte", "10 Min einlaufen, dann 6 zügige Abschnitte, je 3 Min, dazwischen 2 Min Trab. 8 Min auslaufen.", "running", 48, "auf 10 | 6x(3 «Zügig», P 2 «Traben») | aus 8"],
+  // Eine offene Pause nimmt sich keine Zahl aus dem naechsten Satz: aus «6 Min Joggen» wurden 6 Minuten Pause.
+  ["Lockerer Lauf", "8 Min einlaufen, 3×4 Min zügig, dazwischen frei gehen. Als Nächstes 6 Min Joggen. 5 Min auslaufen.", "running", 37, "auf 8 | 3x(4 «Zügig», P 2 «Gehen») | 6 «Locker» | aus 5"],
+  // Die Pause steht erst nach dem Auslaufen: sie gehoert trotzdem zu den Wiederholungen, auch bei kurzen Bergsprints.
+  ["Tempolauf", "10 Min einlaufen, 4×5 Min zügig, 10 Min auslaufen. Zwischen den Wiederholungen 2 Min Trab.", "running", 48, "auf 10 | 4x(5 «Zügig», P 2 «Traben») | aus 10"],
+  ["Tempolauf", "10 Min einlaufen, 4×5 Min zügig, 10 Min auslaufen. Zwischen den Wiederholungen jeweils 2 Min Trab.", "running", 48, "auf 10 | 4x(5 «Zügig», P 2 «Traben») | aus 10"],
+  ["Berglauf", "12 Min einlaufen, 5×2 Min bergauf, 8 Min auslaufen. Zurück 2 Min locker traben.", "running", 40, "auf 12 | 5x(2 «Bergauf», P 2 «Traben») | aus 8"],
+  ["Hügelläufe", "10 Min einlaufen, 6×45 s bergauf hart, danach 5 Min auslaufen. Zurück jeweils 2 Min locker traben.", "running", 32, "auf 10 | 6x(45s «Bergauf, Hart», P 2 «Traben») | aus 5"],
+  ["Hügelsprints", "10 Min einlaufen, 6 Hügelsprints à 20 s, 10 Min auslaufen. Zurück jeweils 2 Min gehen.", "running", 34, "auf 10 | 6x(20s «Hügelsprint», P 2 «Gehen») | aus 10"],
+  ["Tempolauf", "10 Min einlaufen, 4×5 Min zügig, 10 Min auslaufen. Trabpause 2 Min.", "running", 48, "auf 10 | 4x(5 «Zügig», P 2 «Traben») | aus 10"],
+  ["Tempolauf", "10 Min einlaufen, 4×5 Min zügig, 10 Min auslaufen. Dazwischen jeweils 2 Min Trab.", "running", 48, "auf 10 | 4x(5 «Zügig», P 2 «Traben») | aus 10"],
+  // Bergab ist nur dann die Pause, wenn es nicht «danach» heisst.
+  ["Berglauf", "10 Min einlaufen, 4×2 Min bergauf, danach 5 Min locker bergab und 5 Min auslaufen.", "running", 34, "auf 10 | 4x(2 «Bergauf», P 2) | 5 «Locker» | aus 5"],
+]);
+
+tabelle("Die Summe ist kein Teil", [
+  ["VO2max Rad", `${VO2} Ca. 46 Min.`, "cycling", 46, VO2_FOLGE],
+  // Der gemeldete Fall: im Text und in der Planzeile steht dieselbe falsche Zahl.
+  ["VO2max Rad", `${VO2} Ca. 28 Min.`, "cycling", 28, VO2_FOLGE],
+  ["VO2max Rad", `${VO2} Ca. 46 Min.`, "cycling", 28, VO2_FOLGE],
+  ["Intervalle", "Ca. 44 Min mit Ein- und Ausrollen, 4×4 Min bei 250–265 W, dazwischen 3 Min locker.", "cycling", 44, "auf 10 | 4x(4 [250-265 W], P 3 «Locker») | aus 6"],
+]);
+
+tabelle("Kontrollwert und Kadenz", [
+  // «Watt … zur Kontrolle» ohne Einheit las niemand: die Uhr steuerte nach Watt, der Text nach Tempo.
+  ["Langer Lauf: Negative Split", "20 Min bei 5:50–6:00/km, dann 20 Min bei 5:35–5:45/km. Watt 260–280 zur Kontrolle. 170–180 Schritte/min.", "running", 40, "20 [5:50-6:00] «Locker, 170-180 Schritte/min» | 20 [5:35-5:45] «Locker, 170-180 Schritte/min»"],
+  ["Lockerer Lauf", "45 Min locker bei 5:50–6:10/km, Laufleistung unter 270 zur Kontrolle.", "running", 45, "45 [5:50-6:10] «Locker»"],
+  ["Grundlagenlauf mit Kadenz-Blöcken", "5 Min einlaufen, dann 3×4 Min mit 175–180 Schritten/min, dazwischen 2 Min frei, Puls 118–136. 5 Min auslaufen.", "running", 28, "auf 5 | 3x(4 [118-136 bpm] «175-180 Schritte/min», P 2 [118-136 bpm] «Locker») | aus 5"],
+]);
+
+tabelle("Steigerungen im Einlaufen", [
+  ["Schwelle", "12 Min einlaufen, darin 3 Steigerungen à 20 s, dann 2×12 Min an der Schwelle, 3 Min Trab. 8 Min auslaufen.", "running", 47, "auf 8 | 3x(20s «Steigerung», P 1) | 2x(12 «An der Schwelle», P 3 «Traben») | aus 8"],
+  // «mit 4 Steigerungen»: danach, wie es dasteht, ausser die geplante Dauer sagt etwas anderes.
+  ["Tempolauf", "20 Min einlaufen mit 4 Steigerungen, dann 30 Min zügig, 10 Min auslaufen.", "running", 66, "auf 20 | 4x(20s «Steigerung», P 1) | 30 «Zügig» | aus 10"],
+  ["Tempolauf", "20 Min einlaufen mit 4 Steigerungen, dann 30 Min zügig, 10 Min auslaufen.", "running", 60, "auf 15 | 4x(20s «Steigerung», P 1) | 30 «Zügig» | aus 10"],
+  ["Hügelsprints", "10 Min einlaufen, 8×30 s bergauf hart, dazwischen 90 s locker zurück. Danach kurz austraben.", "running", 26, "auf 10 | 8x(30s «Bergauf, Hart», P 1.5 «Locker») | aus 3"],
+]);
+
+tabelle("Laenge ohne Anzahl", [
+  ["Lockerer Lauf", "40 Min locker, mehrmals 3 Min mit schnellen Schritten.", "running", 40, "40 «Locker, mehrmals 3 Min mit schnellen Schritten»"],
+  ["Lauf", "30 Min locker, dazwischen drei kurze und knackige Abschnitte von 30 s.", "running", 30, "NEIN: Anzahl nicht zuzuordnen"],
+  ["Lauf", "10 Min einlaufen, 5 Intervalle an der Schwelle, 8 Min auslaufen.", "running", 40, "NEIN: 5 intervalle ohne Länge"],
+  ["Lauf", "10 Min locker, 10 Min zügig, dazwischen 2 Min Pause.", "running", 30, "NEIN: Pause ohne Block"],
+]);
+
 // ── 6. DER SATZ UEBER DEM AUFBAU ────────────────────────────────────────────
 // Er wiederholt keine Zahl aus dem Aufbau und passt zur Haerte: ueber einer harten Einheit steht nie «Locker».
 

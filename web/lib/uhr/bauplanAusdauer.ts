@@ -99,6 +99,8 @@ const WORTE: [RegExp, string][] = [
   [rx("(?<![a-z])(?:locker|leicht(?! (?:über|supra|unter|an|hüg|well|schnell|erhöht|zügig))|ruhig|grundlage)"), "Locker"],
   [SPIEL, "Fahrtspiel"],
 ];
+/** «4–5 Abschnitte von 2 Min etwas flotter» in einem lockeren Lauf: nicht hart, aber auch nicht «Locker» wie der Rest. */
+const ETWAS = rx("(?<![a-z])(?:etwas|leicht|ein wenig|ein bisschen|minim)\\s+(?:flotter|zügiger|schneller)");
 const LOCKERE_WORTE = new Set(["Zügig gehen", "Locker", "Gleichmässig", "Moderat", "Fahrtspiel"]);
 /** Wie sich ein lockerer Schritt anfuehlt: darf neben «Locker» stehen. */
 const WIE = /^(?:Technik|Dehnen|Lauf-ABC|Schnelle Beine|Kurze, (?:schnelle|leichte) Schritte)$/;
@@ -131,6 +133,7 @@ function etikett(texte: Text[], kadenz: KadenzStelle | null, art: "last" | "bloc
   else if (art === "last" && hart.length && hart.every((w) => WIE.test(w))) worte = [...worte.filter((w) => !hart.includes(w)), ...hart];
   else if (hart.length) worte = hart;
   if (worte.includes("Zügig gehen")) worte = ["Zügig gehen"];
+  if (art === "block" && !hart.length && ETWAS.test(klar)) worte = ["Locker", "etwas zügiger"];
 
   const roh = texte.map((t) => t.roh.toLowerCase().replace(/[–—]/g, "-")).join(" ");
   const zusatz: string[] = [];
@@ -181,6 +184,8 @@ type Kontext = {
   dauer: number | null;
   /** Die Bloecke stehen IN diesem Teil, nicht danach. */
   innen?: Stueck;
+  /** Nicht die woertliche Lesart: gilt nur, wenn die woertliche nicht zur geplanten Dauer passt. */
+  zweifel?: true;
 };
 
 /** Wie viele Wiederholungen: die untere Zahl, ausser die Arbeitszeit der Planzeile sagt genau eine andere. */
@@ -274,7 +279,7 @@ function pausenText(klar: string): string | undefined {
   if (rx("trab").test(klar)) return "Traben";
   if (rx("geh(?:pause|en)").test(klar)) return "Gehen";
   if (rx("an der wand").test(klar)) return "Pause an der Wand";
-  if (rx("roll").test(klar)) return "Locker rollen";
+  if (rx("roll(?!schritt)").test(klar)) return "Locker rollen";
   if (LOCKER.test(klar)) return "Locker";
   return undefined;
 }
@@ -322,6 +327,9 @@ export function baueAusdauer(e: BauplanEingabe): Bauplan {
       continue;
     }
     if (!steps.length) continue;
+    // «6×200 m, danach kurz austraben», und die geplante Dauer ist schon voll: drei Minuten, solange die Einheit damit noch passt.
+    const kurzAus = dauer && steps.at(-1)!.kind === "repeat" && minuten(steps, e) + 3 - dauer < 8 ? lesart.s.stuecke.find((x) => x.art === "aus" && !x.mass) : undefined;
+    if (kurzAus) steps.push(einzel("cooldown", 3));
     const fehlt = harterTeilFehlt(steps, e, titel.klar);
     if (fehlt) {
       grund = fehlt;
@@ -333,12 +341,16 @@ export function baueAusdauer(e: BauplanEingabe): Bauplan {
     }
     const ist = minuten(steps, e);
     const daneben = dauer ? Math.abs(ist - dauer) : 0;
-    // Sagt der Text jede Zahl selbst, gilt er, auch wenn die Planzeile anders rundet.
-    const passt = !dauer || nah(ist, dauer, 0.15, 5) || (ausgeschrieben(lesart.s.stuecke) && ist / dauer >= 0.75 && ist / dauer <= 1.35);
+    // Sagt der Text jede Zahl selbst, kommt der Aufbau zurueck, auch wenn die Planzeile etwas anderes sagt: «2 Serien à
+    // 10×40/20 s» sind 46 Minuten, auch neben einer alten 28. Was dann gilt, entscheidet generateWatchSteps.
+    // Weniger als die halbe Dauer: dann beschreibt der Text nur einen Teil der Einheit.
+    const passt = !dauer || nah(ist, dauer, 0.15, 5) || (ist >= dauer * 0.5 && ausgeschrieben(lesart.s.stuecke.filter((x) => x !== kurzAus)));
     if (!passt) {
       if (!beste) grund = `Summe ${Math.round(ist)} statt ${dauer} Min`;
       continue;
     }
+    // «15 Min einlaufen mit 4 Steigerungen»: danach, wie es dasteht, solange die Dauer damit ungefaehr stimmt.
+    if (lesart.zweifel && beste && beste.daneben <= Math.max(5, 0.08 * (dauer ?? 0))) continue;
     if (!beste || daneben < beste.daneben - 1) beste = { steps, daneben };
     if (dauer && nah(ist, dauer, 0.06, 3)) break;
   }
@@ -375,8 +387,27 @@ const genannt = (st: Stueck[], e: BauplanEingabe): number =>
 const ausgeschrieben = (st: Stueck[]): boolean =>
   ["auf", "aus"].every((art) => st.some((x) => x.art === art && x.mass)) && st.every((x) => x.art === "kurz" || x.art === "fuell" || (!!x.mass && (x.art !== "block" || !brauchtPause(x))));
 
-function lesarten(k: Kontext): Kontext[] {
+/**
+ * «10 Min einlaufen, darin 4 Steigerungen à 15 s»: zusammen sind es diese 10 Minuten. Das Einlaufen davor wird um die
+ * Zeit der Steigerungen kuerzer; bliebe davon fast nichts, kommen sie danach.
+ */
+function steigerungenImEinlaufen(k: Kontext, auch: "vielleicht" | null = null): Kontext {
+  const auf = k.s.stuecke.find((x) => x.art === "auf");
+  const minAuf = zeit(auf?.mass);
+  const drin = k.s.stuecke.filter((x) => x.art === "kurz" && x.n && (x.imEinlaufen === "sicher" || (!!auch && x.imEinlaufen === auch)));
+  if (!auf || !minAuf || !drin.length) return k;
+  const dafuer = minuten(drin.flatMap((b) => blockSchritte(b, k, kurzPause(b, k.e), undefined, null)), k.e);
+  const davor = Math.round(minAuf[0] - dafuer);
+  if (davor < 3) return k;
+  const kuerzer: Stueck = { ...auf, mass: { art: "zeit", w: [davor, davor + minAuf[1] - minAuf[0]] } };
+  return { ...k, s: { ...k.s, stuecke: k.s.stuecke.map((x) => (x === auf ? kuerzer : x)) } };
+}
+
+function lesarten(roh: Kontext): Kontext[] {
+  const k = steigerungenImEinlaufen(roh);
   const aus = [k];
+  // «20 Min einlaufen mit 4 Steigerungen»: danach oder darin? Das entscheidet die geplante Dauer.
+  const auchDrin = steigerungenImEinlaufen(roh, "vielleicht");
   const st = k.s.stuecke;
   const mit = (stuecke: Stueck[], s: Partial<Sammlung> = {}) => aus.push({ ...k, s: { ...k.s, ...s, stuecke } });
   // Derselbe Block zweimal: der Kopf fasst zusammen, der Ablauf nennt ihn genau. Im Wasser ist jede Uebung eine eigene.
@@ -389,7 +420,15 @@ function lesarten(k: Kontext): Kontext[] {
       }),
     );
   }
+  // «Ca. 46 Min.» als eigener Satz, und die anderen Stuecke geben zusammen genau das: die ganze Einheit, kein Teil davon.
+  const nurZahl = st.find((x) => x.art === "teil" && zeit(x.mass) && x.texte.every((t) => NUR_ZAHL.test(t.klar)));
+  if (nurZahl) {
+    const ohne = { ...k, s: { ...k.s, stuecke: st.filter((x) => x !== nurZahl) } };
+    const rest = setzeZusammen({ ...ohne, dauer: zeit(nurZahl.mass)![0] });
+    if (typeof rest !== "string" && nah(minuten(rest, k.e), zeit(nurZahl.mass)![1], 0.08, 3)) aus.push(ohne);
+  }
   if (!k.dauer) return aus;
+  if (roh.s.stuecke.some((x) => x.imEinlaufen === "vielleicht") && auchDrin !== roh) aus.push({ ...auchDrin, zweifel: true });
   // «60 Min locker» am Anfang als Summe: der Rest nennt jeden Teil selbst.
   const summe = st.find((x) => x.art === "teil" && zeit(x.mass) && nah(zeit(x.mass)![1], k.dauer!, 0.06, 2));
   if (summe && st.some((x) => x !== summe && x.art === "teil" && x.mass)) mit(st.filter((x) => x !== summe), { kopf: [...k.s.kopf, ...summe.texte], kopfZiele: [...k.s.kopfZiele, ...summe.ziele], kadenz: k.s.kadenz ?? summe.kadenz });
@@ -403,6 +442,8 @@ function lesarten(k: Kontext): Kontext[] {
   return aus;
 }
 
+/** «ca. 46 Min», «Dauer 45–50 Min», «insgesamt rund 60 Min»: nur eine Zahl, kein Wort dazu, was zu tun ist. */
+const NUR_ZAHL = rx("^[\\s,;:.(=-]*(?:(?:(?:gesamt|total)?dauer|gesamt|insgesamt|total|zusammen|das sind|macht|also|ca\\.?|rund|etwa|ungefähr|~)[\\s:]*)*[\\d.,:\\s-]+(?:min(?:uten)?|h|std|stunden?)?[\\s.).,;:]*$");
 const NEGATIV = rx("negativ[a-z]*[ -]?split");
 const KADENZ_TEILE = rx("(?:kadenz|frequenz)[a-z]*[ -]?(?:bl(?:ö|o)ck|abschnitt|phase|spiel)");
 const ZWEITE = rx("(?<![a-z])(?:zweiten?|z\\.|letzten?) ");
@@ -453,12 +494,18 @@ function setzeZusammen(k: Kontext): WatchStep[] | string {
   // ── Zielwerte und Kadenz ──
   const hauptZiel = zielAus(s.hauptZiele, e);
   const kopfZiel = zielAus(s.kopfZiele, e);
-  const bodenZiel = zielAus([...(grund?.ziele ?? []), ...fuell.flatMap((x) => x.ziele)], e) ?? (leicht ? (hauptZiel ?? kopfZiel) : undefined);
+  // «3×4 Min mit schnellen Beinen, dazwischen frei, Puls 118–136»: in einer leichten Einheit gilt der eine Wert fuer alles.
+  const eigene = [...s.hauptZiele, ...s.kopfZiele, ...st.flatMap((x) => [...x.ziele, ...(x.pause?.ziele ?? [])])];
+  const dahinter = leicht ? bloecke.flatMap((b) => b.pause?.dahinter ?? []) : [];
+  const nurDahinter = dahinter.length > 0 && eigene.every((z) => dahinter.includes(z)) ? zielAus(dahinter, e) : undefined;
+  const bodenZiel = zielAus([...(grund?.ziele ?? []), ...fuell.flatMap((x) => x.ziele)], e) ?? (leicht ? (hauptZiel ?? kopfZiel ?? nurDahinter) : undefined);
   /** Leichte Bloecke laufen im Band der Grundlage, harte im Band aus «Arbeitszeit im Zielband …» oder dem Kopf. */
   const erbt = (b: Stueck): WatchStepTarget | undefined => (leicht ? (k.innen ? (zielAus(k.innen.ziele, e) ?? bodenZiel) : bodenZiel) : (hauptZiel ?? (!grund && lang[0] === b ? kopfZiel : undefined)));
   const kadenzImKopf = KADENZ_TEILE.test([...s.kopf.map((t) => t.klar), ...st.map(klarVon)].join(" "));
   const kadenzFuer: Stueck | "boden" | null = !s.kadenz ? null : leicht ? (lang.length && !lang.some((b) => b.kadenz) && kadenzImKopf ? lang[0] : (haupt ?? "boden")) : (lang.at(0) ?? haupt ?? "boden");
-  const kadenzVon = (x: Stueck): KadenzStelle | null => x.kadenz ?? (x === kadenzFuer ? s.kadenz : null);
+  /** «14 Min unten, dann 14 Min oben. 170–180 Schritte/min»: ein Satz fuer den ganzen lockeren Lauf gilt fuer jeden Teil. */
+  const fuerAlle = leicht && !lang.length && teile.length > 1 && teile.every((x) => !x.kadenz && fest(x) >= 5);
+  const kadenzVon = (x: Stueck): KadenzStelle | null => x.kadenz ?? (x === kadenzFuer || (fuerAlle && teile.includes(x)) ? s.kadenz : null);
   const bodenKadenz = grund ? (kadenzVon(grund) ?? fuell.find((x) => x.kadenz)?.kadenz ?? null) : (fuell.find((x) => x.kadenz)?.kadenz ?? (kadenzFuer === "boden" ? s.kadenz : null));
 
   // ── Hinweise ohne eigenen Schritt ──
@@ -485,7 +532,7 @@ function setzeZusammen(k: Kontext): WatchStep[] | string {
     const test = !leicht && traegt && !nenntTest && istHart(klarVon(x)) ? etikett(s.kopf.slice(0, 1), null, "last").worte.find((w) => /^(?:Feldtest|Test|Zeitfahren)$/.test(w)) : undefined;
     const geht = e.sport === "running" && GEHTEIL.test(klarVon(x));
     const worte = test ? [test] : geht ? ["Gehen"] : zielbereich && nurLocker(eigen.worte) ? (nurLocker(ausKopf) ? ["Im Zielbereich"] : ausKopf) : eigen.worte.length ? eigen.worte : ausKopf;
-    const ziel = zielAus(x.ziele, e) ?? (traegt && teile.length === 1 && !lang.length ? (hauptZiel ?? kopfZiel) : undefined);
+    const ziel = zielAus(x.ziele, e) ?? (teile.length === 1 && ((traegt && !lang.length) || (leicht && x === k.innen)) ? (hauptZiel ?? kopfZiel ?? nurDahinter) : undefined);
     return mitMass("interval", x.mass ?? { art: "zeit", w: [min, min] }, x.mass?.art === "strecke" ? x.mass.w[0] : min, ohneLeere({ target: ziel, ...beschriftet({ ...eigen, worte }, [x.dazu, ...(traegt ? notizen : [])]) }));
   };
   const rahmen = (art: "warmup" | "cooldown", x: Stueck | null, min = fest(x)): WatchSingleStep[] => {
@@ -576,7 +623,7 @@ function setzeZusammen(k: Kontext): WatchStep[] | string {
     let [vor, nach] = [0, 0];
     let grundlage: "vor" | "nach" | null = null;
     if (rest >= 4) {
-      const beide = verteileRahmen(rest, !auf?.mass, !aus?.mass);
+      const beide = verteileRahmen(rest, !auf?.mass, !aus?.mass, hart);
       if (hart && beide) [vor, nach] = beide;
       else if ((auf && !auf.mass) || (aus && !aus.mass)) {
         vor = Math.min(offen(auf), rest);
@@ -677,7 +724,7 @@ function setzeZusammen(k: Kontext): WatchStep[] | string {
     }
     let danach: WatchStep[] = [];
     if (rest >= 4) {
-      const beide = verteileRahmen(rest, !auf?.mass, !aus?.mass);
+      const beide = verteileRahmen(rest, !auf?.mass, !aus?.mass, !leicht);
       if (beide) [aufMin, ausMin] = [aufMin + beide[0], ausMin + beide[1]];
       else if (fuell.length) danach = [boden(Math.round(rest))];
     }
@@ -686,12 +733,14 @@ function setzeZusammen(k: Kontext): WatchStep[] | string {
 }
 
 /** Die fehlenden Minuten auf Ein- und Auslaufen, wo der Text keine Dauer nennt. */
-function verteileRahmen(rest: number, aufOffen: boolean, ausOffen: boolean): [number, number] | null {
+function verteileRahmen(rest: number, aufOffen: boolean, ausOffen: boolean, hart: boolean): [number, number] | null {
   if (!aufOffen && !ausOffen) return null;
   if (!aufOffen) return [0, rest];
   if (!ausOffen) return [rest, 0];
   const aus = klemme(Math.round(rest * 0.4), STANDARD.aus);
-  return [rest - aus, aus];
+  // Ist es knapp, bekommt das Einlaufen vor einem harten Teil mehr als das Auslaufen.
+  const knapp = hart ? Math.min(aus, Math.floor(rest / 2)) : aus;
+  return [rest - knapp, knapp];
 }
 
 // ── Der Satz ueber dem Aufbau ───────────────────────────────────────────────

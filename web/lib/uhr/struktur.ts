@@ -24,7 +24,7 @@ import { WATCHSTEP_REGEL, pruefeUndZaehle, sperrText } from "../rateLimit";
 import { formatPace } from "../analyticsShaping";
 import { sichtbareSchwellen } from "../thresholds";
 import { ensureWatchPlan, schritteAusText } from "../watchStepGen";
-import { uhrHinweis } from "./strukturPruefung";
+import { nurDauerWiderspricht, uhrHinweis } from "./strukturPruefung";
 import type { Schwellen, Verlust } from "./abbildung";
 
 export type StrukturZeile = {
@@ -198,7 +198,7 @@ export async function beschaffeStruktur(userId: string, row: StrukturZeile): Pro
   // dann Wiederholungen und Kraft-Namen. Ohne Schwellen — die braucht nur die
   // Schaetzung von Strecken, und dafuer reicht die Vorgabe.
   const hinweis = hatStruktur ? uhrHinweis({ detail: row.detail, durationMin: row.durationMin, watchPlan: row.watchPlan }) : null;
-  const unvollstaendig = hinweis !== null;
+  const unvollstaendig = hinweis !== null && !nurDauerWiderspricht(row);
 
   const lage = await schwellenLage(userId);
   const vorgabe = vorgabeFuer(lage, row);
