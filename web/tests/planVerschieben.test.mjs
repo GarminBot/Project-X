@@ -436,6 +436,18 @@ test("die Werkzeug-Beschreibung erklaert, wann 'move' und wann 'set' gilt", asyn
   assert.ok(enums.includes("move"), "und im Schema stehen");
 });
 
+// 29.12.2026: Auf «wie funktioniert das mit den zehn Prozent?» rief er das Werkzeug nicht auf, erzaehlte
+// die Rechnung aus einer alten Notiz und nannte 150 statt 142 Minuten (drei von drei Probegespraechen).
+test("die Werkzeug-Beschreibung schickt auch die Frage nach der Steigerung ans Werkzeug", async () => {
+  const { PLAN_EDIT_TOOL } = await import("../lib/planEditTool.ts");
+  const d = PLAN_EDIT_TOOL.description;
+  const satz = d.slice(d.indexOf("Fragt er, wie das mit den zehn Prozent")).split(". ")[0];
+  assert.match(satz, /operations: \[\]/, "der Aufruf ohne Aenderung muss dastehen");
+  assert.match(satz, /Gedaechtnis[^.]*Abmachung[^.]*ueberholt/, "und dass eine gemerkte Rechnung nicht mehr gilt");
+  // Was die Beschreibung verspricht, nimmt das Schema an: eine leere Liste ist erlaubt.
+  assert.equal(PLAN_EDIT_TOOL.input_schema.properties.operations.minItems, undefined);
+});
+
 test("der Plan-Kontext haengt heute/morgen an den fluechtigen Teil", async () => {
   const quelle = readFileSync(new URL("../lib/coach.ts", import.meta.url), "utf8");
   // Im Chat hinter der Cache-Grenze (dort liest das Modell zuverlaessig),

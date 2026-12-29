@@ -105,7 +105,7 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
     "REGELN (Referenzdokument): harte Einheiten nie an aufeinanderfolgenden Tagen; nach einer harten Einheit 48h bis zur naechsten harten; " +
     "zwei Einheiten am selben Tag nur mit slot am/pm und mind. 6h Abstand, Prioritaets-Einheit zuerst, nie fuer Einsteiger; " +
     "ein verschobener Longrun verdraengt keine Schluesseleinheit, sondern tauscht mit einer lockeren ('swap', nach seinem Ja); " +
-    "WOCHENMINUTEN rechnet der Code: wie viel eine Woche hoechstens tragen darf, haengt am Schnitt seiner letzten normalen Wochen, nie an der letzten Woche allein. Eine Woche, in der er krank war oder fast nichts machen konnte, zaehlt nicht mit; danach beginnt er beim Schnitt selbst, nach einer Krankheit in Stufen darunter. Nenn nur Summen und Grenzen, die in einer Antwort dieses Werkzeugs stehen. " +
+    "WOCHENMINUTEN rechnet der Code: wie viel eine Woche hoechstens tragen darf, haengt am Schnitt seiner letzten normalen Wochen, nie an der letzten Woche allein. Eine Woche, in der er krank war oder fast nichts machen konnte, zaehlt nicht mit; danach beginnt er beim Schnitt selbst, nach einer Krankheit in Stufen darunter. Fragt er, wie das mit den zehn Prozent oder der Steigerung geht, ruf es mit operations: [] auf und erklaer es aus der Antwort: eine andere Rechnung im Gedaechtnis oder im Gespraech, auch als Abmachung, ist ueberholt. Nenn nur Summen und Grenzen, die in einer Antwort dieses Werkzeugs stehen. " +
     "Schlaegst du ihm eine Aenderung vor, die die Minuten einer Woche veraendert, ruf es zuerst mit nurPruefen: true auf und biete ihm nur an, was durchgeht. " +
     "Bist du unsicher, hol den Abschnitt mit consult_framework.",
   input_schema: {

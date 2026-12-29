@@ -6184,9 +6184,12 @@ Beim Nachlesen in der Nacht nach dem Livegang von R-160 gefunden. In einem Gedä
 - **Echte Konten, nur gelesen:** der neue Text für alle 16, jede Grenze passt zu dem Schnitt, der danebensteht.
 - **Geprüft:** volle Suite mit 10'079 Tests und Website mit 242, alles grün. `tsc` und eslint ohne Fehler, 39 Gegenproben rot. Eine davon blieb zuerst grün und bekam einen Testfall.
 - **Angepasste Tests, bewusst:** Drei Stellen benutzten eine leere Liste als Platzhalter für eine Änderung. Sie prüfen jetzt mit einer echten Änderung, und die leere Liste hat ihren eigenen Fall.
+- **Nachtrag, zweite Fassung in derselben Nacht:** Alle Proben hatten nach Minuten gefragt. Auf die allgemeine Frage «wie funktioniert das mit den zehn Prozent?» rief der Coach das Werkzeug gar nicht auf und erzählte in drei von drei Gesprächen wieder die alte Notiz, einmal mit rund 150 Minuten als nächster Grenze statt 142. Die Beschreibung des Werkzeugs schickt diese Frage jetzt auch dorthin. Danach 15 Gespräche mit vier Fragen, alle mit Aufruf und der richtigen Grenze, und in vier der neun mit Notiz berichtigte der Coach sie von sich aus. Volle Suite danach noch einmal grün (10'080 Tests), vier weitere Gegenproben rot.
+- **Gesehen, nicht geändert:** Schreibt das Modell seine Antwort in derselben Runde wie einen Werkzeugaufruf, fällt dieser Text weg. Das ist so gewollt, aber einmal in 97 Proben fehlte dadurch der Anfang der Antwort. Unter den 1'321 echten Antworten der letzten 30 Tage fand ich keinen Anfang, der danach aussieht.
 
 **Lehren**
 
 - Wer dem Modell eine gerechnete Zahl gibt, gibt auch mit, woraus sie entsteht. Sonst erklärt es sie aus dem Gedächtnis.
 - Nach einer neuen Regel im Gedächtnis aller Konten nachsehen, ob eine Notiz ihr widerspricht.
 - Eine Prüfung auch an richtigen Antworten messen. An erfundenen falschen Sätzen allein fällt ein Fehlalarm nicht auf.
+- Dieselbe Frage auch so proben, dass das Modell das Werkzeug nicht braucht, um antworten zu können. Was in der Antwort eines Werkzeugs steht, hilft nur, wenn es aufgerufen wird.
