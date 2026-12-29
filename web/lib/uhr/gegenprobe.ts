@@ -80,6 +80,11 @@ const ROLLE =
 const ZWISCHEN = String.raw`(?<![a-z])(?:[a-z-]*pausen?|dazwischen|zwischen\s+(?:den|allen|jede[mr])\s+(?:wiederholung|intervall|belastung|block|bloeck|abschnitt|serie|satz|saetz|wdh)[a-z]*)`;
 const PAUSE_DAVOR = new RegExp(String.raw`${ZWISCHEN}\s*(?:(?:je|jeweils|immer|nur|von|mit|a|ca\.?|rund|etwa|~|:|\()\s*)*$`);
 const PAUSE_DAHINTER = new RegExp(String.raw`^\s*(?:(?!nach|vor|ohne|bis|und|dann|danach)[a-z-]+\s+){0,2}${ZWISCHEN}(?![a-z])`);
+/** «Arbeitszeit 32 Min. Kurze Pausen halten …»: nach dem Punkt zaehlt nur noch das Wort direkt dahinter («2 Min. Pause»). */
+const PAUSE_NACH_PUNKT = new RegExp(String.raw`^\s*${ZWISCHEN}(?![a-z])`);
+/** «dazwischen (20 Min Arbeitszeit)»: die Summe der Belastungen, nie eine Pause. */
+const ARBEIT_DAVOR = /(?<![a-z])(?:arbeit(?:szeit)?|belastungszeit|netto)\s*:?\s*(?:(?:ca\.?|rund|etwa|~|sind|von)\s*)*$/;
+const ARBEIT_DAHINTER = /^\s*(?:reine\s+)?(?:arbeit(?:szeit)?|belastungszeit|netto)(?![a-z])/;
 /** «Insgesamt rund 40 Min», «ca. 60 Min gesamt»: die Summe, kein Schritt. */
 const GESAMT_DAVOR = /(?<![a-z])(?:insgesamt|gesamt(?:dauer|zeit)?|total|zusammen|alles in allem)\s*:?\s*(?:(?:in|sind|dauert|von|also|hochstens|max\.?|maximal)\s+)?(?:ca\.?\s*|rund\s+|etwa\s+|~\s*|knapp\s+)?$/;
 const GESAMT_DAHINTER = /^\s*(?:insgesamt|gesamt|total|zusammen)(?![a-z])/;
@@ -170,7 +175,7 @@ export function mengenImText(detail: string): Menge[] {
       // «48 h Abstand», «8 h Schlaf»: so lange trainiert niemand.
       (f === 60 && erste >= 600) ||
       (!a && (geschaetzt || FREI_DAVOR.test(links) || FREI_DAHINTER.test(rechts) || GESAMT_DAVOR.test(links) || GESAMT_DAHINTER.test(rechts) || /(?<![a-z])nach\s+(?:der|dem)\s+letzten(?![a-z])[^,.;()]*$/.test(links)));
-    const pause = !a && (PAUSE_DAVOR.test(links) || PAUSE_DAHINTER.test(rechts));
+    const pause = !a && !ARBEIT_DAVOR.test(links) && !ARBEIT_DAHINTER.test(rechts) && (PAUSE_DAVOR.test(links) || (/\.$/.test(m[0]) ? PAUSE_NACH_PUNKT : PAUSE_DAHINTER).test(rechts));
     aus.push({ ab: a ? von - links.length + (s?.index ?? a.index) : von, bis, art: f == null ? "strecke" : "zeit", w: [Math.min(erste, zweite), Math.max(erste, zweite)], n: n(a), serien: n(s), roh: t.slice(a ? von - links.length + (s?.index ?? a.index) : von, bis).trim(), frei, gesamt, rolle: pause || ROLLE.test(teil(von)), pause });
   }
 

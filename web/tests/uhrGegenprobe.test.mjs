@@ -113,6 +113,9 @@ test("Eine Pause aus dem Text muss auf der Uhr eine Pause sein, kein eigener Lau
     const text = `10 Min einlaufen, 4×5 Min zügig, 10 Min auslaufen. ${satz}`;
     assert.deepEqual([probe(text, richtig, 48).offen, probe(text, zuviel, 48).offen], [[], ["2 Min"]], satz);
   }
+  // Die Arbeitszeit ist keine Pause, auch wenn das Wort gleich davor oder im naechsten Satz steht.
+  for (const satz of ["2 Min Trab dazwischen (12 Min Arbeitszeit).", "2 Min Trab dazwischen. Arbeitszeit 12 Min. Kurze Pausen halten den Puls oben.", "2 Min Trab dazwischen (netto 12 Min)."])
+    assert.deepEqual(probe(`10 Min einlaufen, 3×4 Min hart, ${satz} 10 Min auslaufen.`, [auf(10), mal(3, last(4), pause(2)), aus(10)]).offen, [], satz);
   // Das Pausenwort gehoert nur zur Zahl daneben.
   const serien = [auf(15), mal(8, last(0.5), pause(0.25)), pause(3), mal(8, last(0.5), pause(0.25)), aus(10)];
   const text = "15 Min einrollen, 2 Serien à 8×30/15 s, 3 Min Serienpause — harte Zeit 8 Min. 10 Min ausrollen nach der Pause.";
