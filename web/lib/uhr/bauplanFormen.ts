@@ -213,6 +213,8 @@ function aufzaehlung(teile: Satzteil[], ab: number, n: number, wort: string, dau
   // «2 Blöcke: 8 Min zügig, dann 4 Min hart»: so viele, wie angesagt sind. Geht die geplante Dauer nur mit der
   // Wiederholung auf, sind es trotzdem zwei Durchgaenge.
   if (soviel && STUFENWORT.test(wort)) return { einzeln: true, g: soviel };
+  // «2 Blöcke: 2 km zügig, dann 1 km hart»: 7 oder 11 km in einer Stunde, beides kann sein.
+  if (soviel && n === 2 && soviel.some((k) => teile[k].angabe!.mass!.art === "strecke")) return "unklar";
   if (soviel && hart(soviel) === n) return { einzeln: passt(soviel, 1) || !passt(soviel, n), g: soviel };
   if (!soviel && mitDann.length > 1 && STUFENWORT.test(wort)) return "unklar";
   if (!soviel) return ohneDann.length > 1 ? { einzeln: false, g: ohneDann } : null;

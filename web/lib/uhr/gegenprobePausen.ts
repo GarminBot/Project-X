@@ -18,6 +18,7 @@
 // 11. Gar keine:            steht ein harter Block ohne jede Pause da, obwohl der Text das nicht verlangt?
 // 12. Ein fremdes Wort:     liegt «mit 2 Min Zuckeln» in jeder Wiederholung, auch wenn niemand das Wort kennt?
 // 13. Erfunden statt gelesen: liegt eine angenommene Pause im Block, und die aus dem Text steht einmal dahinter?
+// 14. In jedem Block:       kommen «in jedem Kilometer drei Antritte» fünfmal drei oder nur dreimal, hinter dem letzten?
 //
 // Wie die Gegenprobe kennt diese Datei den Erbauer nicht (lib/uhr/bauplanPausen.ts). Rein, ohne Datenbank.
 
@@ -60,6 +61,8 @@ const JE_WIEDERHOLUNG = /(?:(?<![a-z])(?:mit|je|jeweils|immer)|[/(])\s*(?:(?:je|
 
 /** «… 3×8 Min hart, je Block drei Surges»: es liegt darin. */
 const JE_BLOCK = /(?<![a-z])(?:je|jeweils|jede[nrsm]?|pro|darin|innerhalb)(?![a-z])/;
+/** Direkt vor der Zahl: «in jedem Kilometer drei Antritte», «mit je 3 Surges», «pro Block 4×20 s». */
+const IN_JEDEM = /(?<![a-z])(?:in\s+jede[mr]|innerhalb|je|jeweils|pro)(?![a-z])[^.;,:()\d]*$/;
 const DAZWISCHEN = /(?<![a-z])(?:dazwischen|zwischen)(?![a-z])[^.;]*$/;
 const STUFEN = /(?<![a-z])stufen?(?![a-z])/;
 /** Weder Pause noch Belastung, aber sicher ein eigener Teil: «4×3 Min hart, 3 Min steady». */
@@ -347,6 +350,15 @@ export function pausenBefunde(t: string, mengen: Menge[], steps: WatchStep[], op
     if (j < 0 || !folgt || !locker(folgt) || folgt.stepType === "cooldown" || !trifft(massVon(folgt), m) || rest.some(seine)) continue;
     const pausen = ketten[j].kinder.filter(locker);
     if (pausen.length && !pausen.some((s) => mengen.some((x) => x !== m && x !== davor && !x.frei && trifft(massVon(s), x)))) aus.push(`${mengeText(m)} nach jeder Wiederholung`);
+  }
+
+  // ── 14. In jedem Block ──
+  // Fehlen sie ganz, meldet es der Vergleich der Zahlen. Hier sind sie da, aber zu selten.
+  for (const [i, innen] of mengen.entries()) {
+    const ganz = innen.n && !innen.frei ? blockVor(mengen, i) : undefined;
+    if (!ganz?.n || ganz.frei || ganz.n[0] < 2 || !IN_JEDEM.test(t.slice(ganz.bis, innen.ab))) continue;
+    const oft = ketten.reduce((a, k) => a + k.mal * k.kinder.filter((s) => trifft(massVon(s), innen)).length, 0);
+    if (oft > 0 && oft < ganz.n[0] * innen.n![0]) aus.push(`${mengeText(innen)} in jedem Block von ${mengeText(ganz)}`);
   }
 
   // ── 11. Gar keine Pause ──

@@ -291,7 +291,8 @@ gruppe("Locker treten: in den Blöcken drehen nur die Beine schneller, der Druck
   ["Rad locker: Kadenz-Blöcke", "Kadenz-Blöcke: 60 Min locker (125–150 W). 3×5 Min mit 95–105 U/min, dazwischen frei rollen, sonst 85–95 U/min.", "cycling", 60,
     "15 [125-150 W] «Locker, 85-95 U/min» | 3x(5 [125-150 W] «95-105 U/min», P 5 «Locker rollen») | 15 [125-150 W] «Locker, 85-95 U/min»"],
   ["Rad locker: Kadenz-Blöcke", "8 Min locker einrollen (125–150 W), dann 3×5 Min bei 95–105 U/min, dazwischen je 3 Min frei rollen, danach locker ausrollen. Gesamt ca. 50 Min.", "cycling", 50,
-    "auf 8 [125-150 W] | 3x(5 «95-105 U/min», P 3 «Locker rollen») | 10 «Locker» | aus 8"],
+    // Bis zum 30.12.2026 «… | 10 «Locker» | aus 8»: der Text nennt nur das Ausrollen.
+    "auf 8 [125-150 W] | 3x(5 «95-105 U/min», P 3 «Locker rollen») | aus 18"],
   ["Rad mit schnellen Beinen", "60 Min locker, zum Schluss 3×2 Min mit 100–110 U/min, dazwischen locker.", "cycling", 60,
     "39 «Locker» | 3x(2 «Schnelle Beine, 100-110 U/min», P 5 «Locker»)"],
   ["Lockere Ausfahrt: Kadenz-Blöcke", "Kadenz-Blöcke: 4×5 Min mit 95–105 U/min, dazwischen frei weiterrollen. Puls 118–139 bpm.", "cycling", 70,
@@ -500,7 +501,7 @@ for (const [title, detail, sport, dauer, grund, mehr] of [
   ["Tempo über 5 km", "Einlaufen 10 Min – 5 km bei 4:50–5:00/km – Auslaufen 10 Min.", "running", 45, "Strecke und Zeit gemischt", { arbeitMin: 25 }],
   ["Schwelle", "Schwellenreiz in Intervallen, ca. 50 Min, 24 Min Arbeitszeit.", "running", 50, "0 statt 24 Min Arbeitszeit", { arbeitMin: 24 }],
   ["Mobil und locker", "10 Min Mobilität, dann 35 Min locker laufen.", "running", 45, "Summe 35 statt 45 Min"],
-  ["Gehtest", "Aufwärmen 5 Min locker gehen, dann 1 km zügig, Zeit notieren, danach 3 Min gehen zur Pause, 2 Min leichtes Traben, 4 Min Ausklingen.", "walking", 45, "Strecke und Zeit gemischt"],
+  ["Gehtest", "Aufwärmen 5 Min locker gehen, dann 1 km zügig, Zeit notieren, danach 3 Min gehen zur Pause, 2 Min leichtes Traben, 4 Min Ausklingen.", "walking", 45, "In Kilometern: passt nicht zu 45 Min"],
   ["Kraft", "Kniebeuge zur Bank 10–12, Liegestütze erhöht (Hände auf der Tischkante) 6–8, Plank 2x15 s — 3 Runden.", "strength", 25, "Zahl ohne Erklärung"],
   ["Kraft Zirkel", "3 Runden: Kniebeuge 12, Liegestütze erhöht (Hände auf der Tischkante) 8, Rudern 12, Nordic Hamstring Curls 4 langsame Wiederholungen. Pausen 30–45 s.", "strength", 25, "Zahl ohne Erklärung"],
   ["Kraft: Zirkel", "Kniebeuge 10, Liegestütze 10, Plank 30 s — 3 Runden, 60 s Pause.", "strength", 20, "Zahl ohne Erklärung"],

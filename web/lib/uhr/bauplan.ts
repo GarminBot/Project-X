@@ -24,6 +24,7 @@ import { anzahlNachVorn, bejaht, ERSATZPLAN, gleichLang, leseText, ohneTausender
 import { AUF, nah, wortlaut, zeit } from "./bauplanRollen";
 import { aufbereitet, zuLang } from "./schreibweisen";
 import { koppelSportarten } from "./koppel";
+import { baueKilometer, inKilometern } from "./kilometer";
 
 export type BauplanEingabe = {
   title: string;
@@ -113,6 +114,8 @@ function baueStrecke(e: BauplanEingabe): Bauplan {
   return { ok: true, nurRahmen: true, steps: [...steps, { kind: "single", stepType: "interval", durationMinutes: dauer - davor, description: alsName(e.title) }] };
 }
 
+const baueText = (e: BauplanEingabe): Bauplan => baueAusdauer({ ...e, detail: anzahlNachVorn(strichHinterRahmen(aufbereitet(e.detail))) });
+
 /** Die Schrittfolge aus dem Text der Planzeile, oder warum er dafuer nicht reicht. */
 export function bauePlan(roh: BauplanEingabe): Bauplan {
   if (zuLang(roh.detail)) return nein("Text zu lang");
@@ -128,7 +131,7 @@ export function bauePlan(roh: BauplanEingabe): Bauplan {
     case "hiking":
     case "rowing":
     case "elliptical":
-      return baueAusdauer({ ...e, detail: anzahlNachVorn(strichHinterRahmen(aufbereitet(e.detail))) });
+      return (inKilometern(e.sport) ? baueKilometer(e, baueText) : null) ?? baueText(e);
     case "strength":
     case "yoga":
     case "pilates":

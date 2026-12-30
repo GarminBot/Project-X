@@ -1142,6 +1142,133 @@ export const FAELLE = [
     ["richtig", 60, "20 «Locker» | 20 «Zügig» | 20 «Locker»"],
     ["falsch", 60, "20 «Zügig» | 20 «Locker» | 20 «Zügig»"],
   ]],
+  // Beide Hälften sind gleich lang: nur der Name sagt, welche wann kommt.
+  ["running", "60 Min locker, die zweite Hälfte zügig.", [
+    ["richtig", 60, "30 «Locker» | 30 «Zügig»"],
+    ["falsch", 60, "30 «Zügig» | 30 «Locker»"],
+  ]],
+  ["running", "60 Min als Negative Split.", [
+    ["richtig", 60, "30 «Locker, ruhig» | 30 «Locker, etwas zügiger»"],
+    ["falsch", 60, "30 «Locker, etwas zügiger» | 30 «Locker, ruhig»"],
+  ]],
+  ["running", "60 Min locker, die erste Hälfte zügig, die zweite Hälfte ruhig.", [
+    ["richtig", 60, "30 «Zügig» | 30 «Locker»"],
+    ["falsch", 60, "30 «Locker» | 30 «Zügig»"],
+  ]],
+  // ── 30.12.2026: Einheiten in Kilometern (lib/uhr/kilometer.ts) ──
+  // Die letzten fünf sind ein Stück der sechzehn, kommen am Schluss, und es sind Kilometer.
+  ["running", "16 km locker, die letzten 5 km im Marathontempo.", [
+    ["richtig", 92, "11000m «Locker» | 5000m «Marathontempo»"],
+    ["falsch", 92, "16000m «Locker» | 5000m «Marathontempo»"],
+    ["falsch", 92, "5000m «Marathontempo» | 11000m «Locker»"],
+    ["falsch", 92, "11 «Locker» | 5 «Marathontempo»"],
+    ["falsch", 92, "110 «Locker» | 50 «Marathontempo»"],
+    ["falsch", 92, "16000m «Locker»"],
+    ["falsch", 92, "10000m «Locker» | 6000m «Marathontempo»"],
+  ]],
+  ["running", "14 km locker, die zweite Hälfte etwas zügiger.", [
+    ["richtig", 82, "7000m «Locker» | 7000m «Etwas zügiger»"],
+    ["falsch", 82, "14000m «Locker» | 7000m «Etwas zügiger»"],
+    ["falsch", 82, "7000m «Etwas zügiger» | 7000m «Locker»"],
+    ["falsch", 82, "14000m «Locker» | 35 «Etwas zügiger»"],
+  ]],
+  ["running", "2 km einlaufen, 3×2 km an der Schwelle, dazwischen 500 m Trab, 2 km auslaufen.", [
+    ["richtig", 72, "auf 2000m | 3x(2000m «An der Schwelle», P 500m «Traben») | aus 2000m"],
+    ["richtig", 72, "auf 2000m | 2x(2000m «An der Schwelle», P 500m «Traben») | 2000m «An der Schwelle» | aus 2000m"],
+    ["falsch", 72, "auf 2000m | 4x(2000m «An der Schwelle», P 500m «Traben») | aus 2000m"],
+    ["falsch", 72, "auf 2000m | 3x(1000m «An der Schwelle», P 500m «Traben») | aus 2000m"],
+    ["falsch", 72, "auf 2000m | 3x(2000m «An der Schwelle», P 5 «Traben») | aus 2000m"],
+    ["falsch", 72, "auf 2000m | 3x(2000m «An der Schwelle», 500m «An der Schwelle») | aus 2000m"],
+    ["falsch", 72, "auf 2000m | 6000m «An der Schwelle» | aus 2000m"],
+  ]],
+  ["running", "12 km progressiv: 5 km locker, 4 km moderat, 3 km zügig.", [
+    ["richtig", 68, "5000m «Locker» | 4000m «Moderat» | 3000m «Zügig»"],
+    ["falsch", 68, "12000m «Progressiv» | 5000m «Locker» | 4000m «Moderat» | 3000m «Zügig»"],
+    ["falsch", 68, "3000m «Zügig» | 4000m «Moderat» | 5000m «Locker»"],
+    ["falsch", 68, "5000m «Locker» | 4000m «Moderat»"],
+  ]],
+  // Eine Strecke zwischen Minuten: fehlte sie, fiel das bis dahin nicht auf.
+  ["running", "15 Min einlaufen, 5 km Tempodauerlauf, 10 Min auslaufen.", [
+    ["richtig", 52, "auf 15 | 5000m «Tempo» | aus 10"],
+    ["falsch", 52, "auf 15 | aus 10"],
+    ["falsch", 52, "auf 15 | 27 «Tempo» | aus 10"],
+    ["falsch", 52, "auf 15 | 3000m «Tempo» | aus 10"],
+  ]],
+  // Steht die Strecke neben der Zeit der ganzen Einheit, genügt die Zeit. Eine Grenze ist keine Länge.
+  ["running", "95 Min locker, 16 km.", [["richtig", 95, "95 «Locker»"]]],
+  ["running", "Locker nach Gefühl, höchstens 12 km.", [["richtig", 60, "60 «Locker»"]]],
+  ["running", "60 Min locker, nicht weiter als 10 km.", [["richtig", 60, "60 «Locker»"]]],
+  ["running", "15 Min einlaufen, 5×1 km an der Schwelle, in jedem Kilometer drei Antritte à 15 s, dazwischen 90 s Trab, 10 Min auslaufen.", [
+    ["falsch", 62, "auf 15 | 5x(1000m «An der Schwelle», P 1.5 «Traben») | 3x(15s «Antritt», P 1.5 «Traben») | aus 10"],
+    ["falsch", 62, "auf 15 | 5x(1000m «An der Schwelle», 15s «Antritt», P 1.5 «Traben») | aus 10"],
+  ]],
+  // Hinter dem Strich steht die Pause, auch wenn sie anders gemessen ist.
+  ["running", "15 Min einlaufen, 4×(1 km / 3 Min) zügig, 10 Min auslaufen.", [
+    ["richtig", 57, "auf 15 | 4x(1000m «Zügig», P 3) | aus 10"],
+    ["falsch", 57, "auf 15 | 4x(1000m, 3 «Zügig») | aus 10"],
+    ["falsch", 57, "auf 15 | 4x(1000m «Zügig») | aus 10"],
+  ]],
+  ["running", "15 Min einlaufen, 4×(5 Min / 1 km) zügig, 10 Min auslaufen.", [
+    ["richtig", 60, "auf 15 | 4x(5 «Zügig», P 1000m) | aus 10"],
+    ["falsch", 60, "auf 15 | 4x(5, 1000m «Zügig») | aus 10"],
+  ]],
+  // Die Pause ist so lang wie die Belastung, und nach der letzten bleibt sie weg: bis dahin zählte das Letzte als Pause.
+  ["running", "15 Min einlaufen, 5×5 Min zügig, 5 Min locker, 10 Min auslaufen.", [
+    ["richtig", 70, "auf 15 | 5x(5 «Zügig», P 5 «Locker») | aus 10"],
+    ["richtig", 70, "auf 15 | 4x(5 «Zügig», P 5 «Locker») | 5 «Zügig» | aus 10"],
+    ["falsch", 70, "auf 15 | 4x(5 «Zügig», P 5 «Locker») | aus 10"],
+    ["falsch", 70, "auf 15 | 4x(5 «Zügig», P 5 «Locker») | 5 «Locker» | aus 10"],
+  ]],
+  // Eine Strecke zwischen den Serien.
+  ["running", "15 Min einlaufen. 2×(6×400 m schnell mit 200 m Trab), dazwischen 800 m locker. 10 Min auslaufen.", [
+    ["richtig", 72, "auf 15 | 6x(400m «Schnell», P 200m «Traben») | P 800m «Serienpause» | 6x(400m «Schnell», P 200m «Traben») | aus 10"],
+    ["falsch", 72, "auf 15 | 12x(400m «Schnell», P 200m «Traben») | aus 10"],
+    ["falsch", 72, "auf 15 | 6x(400m «Schnell», P 200m «Traben») | P 3 «Serienpause» | 6x(400m «Schnell», P 200m «Traben») | aus 10"],
+  ]],
+  // Ein Anteil ist auch eine Zeit: die zweite Hälfte von 90 Minuten beginnt nach 45.
+  ["running", "90 Min locker, die zweite Hälfte zügiger.", [
+    ["richtig", 90, "45 «Locker» | 45 «Zügig»"],
+    ["richtig", 90, "90 «Locker, die zweite Hälfte zügiger»"],
+    ["falsch", 90, "45 «Locker» | 55 «Zügig»"],
+    ["falsch", 90, "60 «Locker» | 30 «Zügig»"],
+    ["falsch", 90, "85 «Locker» | 5 «Zügig»"],
+    ["falsch", 90, "90 «Locker»"],
+  ]],
+  ["running", "9 km locker, die zweite Hälfte zügiger.", [
+    ["richtig", 50, "4500m «Locker» | 4500m «Zügig»"],
+    ["falsch", 50, "4500m «Locker» | 5500m «Zügig»"],
+    ["falsch", 50, "6000m «Locker» | 3000m «Zügig»"],
+  ]],
+  ["running", "15 Min einrollen, erste Hälfte locker, zweite Hälfte zügig, 5 Min ausrollen. Total 90 Min.", [
+    ["richtig", 90, "auf 15 | 35 «Locker» | 35 «Zügig» | aus 5"],
+    ["falsch", 90, "auf 15 | 35 «Zügig» | 35 «Locker» | aus 5"],
+    ["falsch", 90, "auf 15 | 55 «Locker» | 15 «Zügig» | aus 5"],
+  ]],
+  ["running", "60 Min: in der ersten Hälfte locker, in der zweiten Hälfte zügig.", [
+    ["richtig", 60, "30 «Locker» | 30 «Zügig»"],
+    ["falsch", 60, "30 «Locker, ruhig» | 30 «Locker»"],
+    ["falsch", 60, "30 «Zügig» | 30 «Locker»"],
+  ]],
+  ["running", "60 Min als Negative Split.", [
+    ["richtig", 60, "30 «Z2 unten» | 30 «Z2 oben»"],
+    ["richtig", 60, "30 «Locker, ruhig» | 30 «Locker, etwas zügiger»"],
+    ["falsch", 60, "40 «Locker, ruhig» | 20 «Locker, etwas zügiger»"],
+  ]],
+  ["running", "60 Min locker, das letzte Drittel zügig.", [
+    ["richtig", 60, "40 «Locker» | 20 «Zügig»"],
+    ["falsch", 60, "30 «Locker» | 30 «Zügig»"],
+    ["falsch", 60, "20 «Zügig» | 40 «Locker»"],
+    ["falsch", 60, "60 «Locker»"],
+  ]],
+  ["running", "60 Min: erstes Drittel locker, zweites Drittel moderat, letztes Drittel zügig.", [
+    ["richtig", 60, "20 «Locker» | 20 «Moderat» | 20 «Zügig»"],
+    ["falsch", 60, "20 «Zügig» | 20 «Moderat» | 20 «Locker»"],
+    ["falsch", 60, "60 «Moderat, Locker»"],
+  ]],
+  ["running", "60 Min, die Hälfte davon zügig.", [
+    ["richtig", 60, "15 «Locker» | 30 «Zügig» | 15 «Locker»"],
+    ["falsch", 60, "60 «Locker»"],
+  ]],
 ];
 
 // Dasselbe fuer die Zielwerte, tests/uhrGegenprobeZiele.test.mjs: [Text, [[Urteil, Ablauf], …]].

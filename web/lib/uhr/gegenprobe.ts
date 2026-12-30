@@ -24,6 +24,7 @@ import { blosseListe, formenImText, type Gruppe, type Huelle, RUNDENWORT } from 
 import { haengtAn, liegtLautDauerDarin, summenImText } from "./gegenprobeSummen";
 import { pausenBefunde } from "./gegenprobePausen";
 import { ALLEIN_IN_KLAMMER, AM_BLOCK, AM_BLOCK_IM_WASSER, JEDESMAL_DAVOR, NACH_JEDER, nachWas, WAS_SICH_WIEDERHOLT, wonachBefunde } from "./gegenprobeWonach";
+import { fuerDieKontrolle, inKilometern, nenntNurDasTempo, wiederKilometer } from "./kilometer";
 import { liegtDort, platzVon, type Lage, type Platz } from "./platz";
 
 type Spanne = [number, number];
@@ -179,7 +180,7 @@ const ART_NAME: Record<string, string> = { zugig: "zügig", schwelle: "an der Sc
 const artWorte = (text: string): string[] => ART_WORTE.filter(([, re]) => re.test(text.replace(/zone hart/g, " "))).map(([wort]) => wort);
 /** Unmissverstaendlich: «15 Min Tempo bei 4:50/km», aber nicht «40 Min Tempo 6:10/km» und nicht «etwas schneller». */
 const NIE_PAUSE = /(?<![a-z])(?:vollgas|maximal|all-?\s?out|sprint(?!-?pause)|spurt|alles\s+geben|voll\s+durch)/;
-const SICHER_HART = /(?<![a-z])(?:hart(?![a-z])|zugig(?!er)|zuegig(?!er)|flott(?!er)|(?:zugiger|zuegiger|flotter)\s+(?:dauerlauf|lauf|abschnitt|teil|block)|renntempo|wettkampftempo|(?<!weniger )(?:intensiv|fordernd|kraftig|kraeftig|knackig)(?:e[mnrs]?)?(?![a-z])|anstrengend|druckvoll|submaximal|am\s+(?:limit|anschlag)(?![a-z])|(?:grenz|tempo|entwicklungs)bereich|rpe\s*(?:[7-9]|10)(?!\d))|schwelle|vo2|sweet[ -]?spot|min(?:uten)? tempo(?=\s*(?:[,.;:)]|$|bei |@))/;
+const SICHER_HART = /(?<![a-z])(?:hart(?![a-z])|zugig(?!er)|zuegig(?!er)|flott(?!er)|(?:zugiger|zuegiger|flotter)\s+(?:dauerlauf|lauf|abschnitt|teil|block)|renntempo|wettkampftempo|(?<!weniger )(?:intensiv|fordernd|kraftig|kraeftig|knackig)(?:e[mnrs]?)?(?![a-z])|anstrengend|druckvoll|submaximal|am\s+(?:limit|anschlag)(?![a-z])|(?:grenz|tempo|entwicklungs)bereich|rpe\s*(?:[7-9]|10)(?!\d))|schwelle|vo2|sweet[ -]?spot|(?:min(?:uten)?|km) tempo(?=\s*(?:[,.;:)]|$|bei |mit (?:je |\d)|@))/;
 /** Es rechnet zusammen: «davon 20 Min hart», «das macht 24 Min an der Schwelle». */
 const FASST_ZUSAMMEN = /(?<![a-z])(?:davon|darin|also|das sind|sind das|macht|ergibt|ergeben|zusammen|insgesamt|gesamt|total|summe|netto|reine[rns]?|kommst|kommen|sammelst|sammeln|[a-z]*anteil|[a-z]*zeit|qualitat|qualitaet|belastung|arbeit)(?![a-z])/;
 /** «Vor den Wiederholungen 15 Min locker»: hinter dem Auslaufen genannt, aber mit einem Platz im Ablauf. */
@@ -194,6 +195,50 @@ const heisstHart = (text: string | undefined): boolean => {
   const name = zonenAlsWort(gleichLang(text ?? ""));
   return FORDERND.test(name.split(",")[0].replace(/bergauf/, "")) && !ERHOLT.test(name) && !/gespr(?:a|ae)ch/.test(name) && !/(?<![a-z])(?:am ende|am schluss|zum schluss|gegen ende|mit|zwischendurch|dazwischen|unterwegs|gefuhl|gefuehl|bis|wechsel[a-z]*|variier[a-z]*|fahrtspiel|fartlek|progressiv|steiger[a-z]*|(?:kurze,? )?(?:schnell|hoh)e[a-z]* (?:beine?|schritte?|kadenz|trittfrequenz|schrittfrequenz|fusse|fuesse))(?![a-z])/.test(name);
 };
+const SCHNELLER_IN_WORTEN = String.raw`(?:(?!locker|ruhig|nicht|kein)[a-z]+\s+){0,3}(?:zu(?:e)?gig|hart(?![a-z])|schnell|flott|(?:halb)?marathontempo|renntempo|schwelle)`;
+/** «… die zweite Hälfte zügig», «das letzte Drittel zügig», «als Negative Split»: welcher Anteil der schnellere ist. */
+const SCHNELLERER_ANTEIL = new RegExp(String.raw`(?<![a-z])(erste|zweite|letzte)[nrs]?\s+(h(?:a|ae)lfte|drittel|viertel)\s+${SCHNELLER_IN_WORTEN}|negativ[a-z]*[ -]?split`);
+/** «Die Hälfte davon zügig»: wann, sagt der Text nicht, aber etwas Zügiges steht da. */
+const EIN_ANTEIL = new RegExp(String.raw`(?<![a-z])(?:die|zur|ein|eine)\s+(?:h(?:a|ae)lfte|drittel|viertel)\s+(?:davon\s+)?(?:locker\s+und\s+)?${SCHNELLER_IN_WORTEN}|(?<![a-z])in\s+(?:[a-z]+\s+)?(?:h(?:a|ae)lften|dritteln|vierteln)(?![a-z])[^.;]{0,60}(?:zu(?:e)?gig|schwelle|hart(?![a-z]))`);
+const heisstRascher = (text: string): boolean => heisstHart(text) || /(?<![a-z])(?:zu(?:e)?giger|schneller|flotter)(?![a-z])/.test(gleichLang(text));
+/**
+ * «60 Min locker, die zweite Hälfte zügig»: keine Zahl, und doch wechselt es genau nach 30 Minuten. Bis zum 30.12.2026 ging
+ * auch 40 und 20 durch, und beide vertauscht. Nur ohne Blöcke: dort ist die Hälfte die jeder Wiederholung.
+ */
+function anteilBefunde(detail: string, mengen: Menge[], f: Flach[], steps: WatchStep[], geplant: number | null | undefined, fehlt: string[], verschoben: string[]): void {
+  const text = bejaht(geebnet(detail));
+  const teile = f.filter((x) => x.typ === "interval");
+  if (!teile.length || f.some((x) => x.block != null || x.art !== f[0].art) || mengen.some((m) => m.n && !m.frei)) return;
+  const [anteil, art] = [SCHNELLERER_ANTEIL.exec(text), f[0].art];
+  const hatZiel = (x: Flach) => !!(steps[x.nr] as WatchSingleStep).target;
+  const alsHinweis = (x: Flach) => /h(?:a|ae)lfte|drittel|viertel|teil|zu(?:e)?gig|steiger|split|progressiv|wechsel/.test(gleichLang(x.text));
+  const sagtEs = (x: Flach) => heisstRascher(x.text) || alsHinweis(x);
+  if (!anteil) {
+    if (EIN_ANTEIL.test(text) && !f.some((x) => sagtEs(x) || hatZiel(x))) fehlt.push("der schnellere Anteil");
+    return;
+  }
+  const [welche, wovon] = [anteil[1] ?? "zweite", /drittel/.test(anteil[2] ?? "") ? 3 : /viertel/.test(anteil[2] ?? "") ? 4 : 2];
+  // «Das zweite Drittel zügig» liegt mittendrin.
+  if (welche === "zweite" && wovon > 2) return;
+  const [vorne, was] = [welche === "erste", `${welche}${wovon === 2 ? "" : "s"} ${wovon === 2 ? "Hälfte" : wovon === 3 ? "Drittel" : "Viertel"}`];
+  const summe = (l: Flach[]) => l.reduce((a, x) => a + x.mass, 0);
+  const spiel = (l: Flach[]) => Math.max(art === "zeit" ? 2 : 50, summe(l) * 0.05);
+  // Die Hälfte von allem oder von dem, was zwischen Ein- und Auslaufen liegt: der Text sagt es nicht immer.
+  const lesarten = [f, f.filter((x) => x.typ !== "warmup" && x.typ !== "cooldown")];
+  const bei = vorne ? 1 / wovon : 1 - 1 / wovon;
+  const wechsel = lesarten.flatMap((l) => l.slice(1).flatMap((x, i) => (Math.abs(summe(l.slice(0, i + 1)) - summe(l) * bei) <= spiel(l) ? [vorne ? [l[i], x] : [x, l[i]]] : [])));
+  if (!wechsel.length) {
+    if (teile.length > 1 || !alsHinweis(teile[0])) fehlt.push(`${was} als eigener Teil (schneller)`);
+    return;
+  }
+  // «90 Min, die zweite Hälfte zügig» als 45 und 50 wechselt auch in der Mitte.
+  const ganze = [...(geplant && art === "zeit" ? [{ art, w: [geplant, geplant] as Spanne }] : []), ...mengen.filter((m) => !m.n && !m.pause && m.art === art)];
+  if (ganze.length && !lesarten.some((l) => ganze.some((m) => passt(summe(l), m.w, 0.04)))) fehlt.push(`${massText(art, ganze[0].w)} insgesamt`);
+  if (wechsel.every(([schnelle, andere]) => heisstRascher(andere.text) && !heisstRascher(schnelle.text))) verschoben.push(`${was} (schneller)`);
+  // «In der zweiten Hälfte zügig», und auf der Uhr heisst sie «Locker» wie die erste.
+  else if (!NUR_ETWAS.test(anteil[0]) && wechsel.every(([schnelle, andere]) => nurLocker(schnelle.text) && !sagtEs(schnelle) && !hatZiel(schnelle) && !hatZiel(andere))) fehlt.push(`${was} (schneller)`);
+}
+const NUR_ETWAS = /split|zu(?:e)?giger|schneller|flotter/;
 export const nurLocker = (text: string | undefined): boolean => LEICHT.test(zonenAlsWort(gleichLang(text ?? ""))) && !FORDERND.test(zonenAlsWort(gleichLang(text ?? "")).replace(/etwas zugiger/, ""));
 /** Eine Belastung, die weder locker heisst noch Ein- oder Auslaufen. */
 const plagtSich = (s: WatchSingleStep): boolean => {
@@ -469,6 +514,7 @@ export function mengenImText(detail: string, sport?: string): Menge[] {
       VERGLEICH.test(links) ||
       // «48 h Abstand», «8 h Schlaf»: so lange trainiert niemand.
       (f === 60 && erste >= 600) ||
+      (!a && /^k/.test(m[4]) && nenntNurDasTempo(links, rechts)) ||
       (IM_TECHNIK_HINWEIS.test(links) && Math.max(erste, zweite) <= (f == null ? 100 : 1)) ||
       (!a && (geschaetzt || (FREI_DAVOR.test(links) && !(LAENGE_UEBER.test(links) && !GRENZE_DAVOR.test(links))) || FREI_DAHINTER.test(rechts) || GESAMT_DAVOR.test(links) || GESAMT_DAHINTER.test(rechts) || /(?<![a-z])nach\s+(?:der|dem)\s+letzten(?![a-z])[^,.;()]*$/.test(links)));
     // «Zweimal 2 Min im Sweet Spot, dazwischen 1 Min über der Schwelle»: dazwischen liegt keine Pause.
@@ -489,7 +535,9 @@ export function mengenImText(detail: string, sport?: string): Menge[] {
   // zuerst der Belastung. «8×50/50 m Kraul/Rücken» sind zwei Belastungen.
   for (const [i, m] of aus.entries()) {
     const block = aus[i - 1];
-    if (!block?.n || m.n || m.frei || m.eigen === "leicht" || !/^\s*\/\s*$/.test(t.slice(block.bis, m.ab)) || /^\s*\/\s*\d/.test(t.slice(m.bis))) continue;
+    // «4×(1 km / 3 Min) zügig»: am Ende einer Klammer ist die Zeit sonst nur eine Angabe zur Strecke, hinter dem Strich nicht.
+    const paar = !!block?.n && /\(/.test(block.roh) && /^\s*\)/.test(t.slice(m.bis));
+    if (!block?.n || m.n || (m.frei && !paar) || m.eigen === "leicht" || !/^\s*\/\s*$/.test(t.slice(block.bis, m.ab)) || /^\s*\/\s*\d/.test(t.slice(m.bis))) continue;
     const [, zuErst, zuZweit] = /^\s*\(?\s*([a-z][a-z-]*)\s*\/\s*([a-z][a-z-]*)/.exec(t.slice(m.bis)) ?? [];
     if (zuZweit && !LEICHT.test(zuZweit) && !ERHOLT.test(zuZweit)) {
       m.eigen = null;
@@ -497,6 +545,7 @@ export function mengenImText(detail: string, sport?: string): Menge[] {
     }
     block.eigen ??= zuErst ? eigeneWorte(` ${zuErst}`) : m.eigen;
     m.pause = m.rolle = m.kurzform = true;
+    m.frei = false;
     m.eigen = "leicht";
   }
 
@@ -927,7 +976,13 @@ const ungeprueft = (was: string): Gegenprobe => ({ fehlt: [was], offen: [], unkl
 export function gegenprobe(detail: string, steps: WatchStep[], opts: Rahmen): Gegenprobe {
   if (zuLang(detail)) return ungeprueft(`ein Text von ${detail.length} Zeichen`);
   try {
-    return vergleiche(detail, steps, opts);
+    // «16 km locker, die letzten 4 km zügig»: derselbe Vergleich, jeder Kilometer als zehn Minuten (kilometer.ts).
+    const inKm = inKilometern(opts.sport) ? fuerDieKontrolle(detail, steps, opts.durationMin) : null;
+    if (!inKm) return vergleiche(detail, steps, opts);
+    if (typeof inKm === "string") return ungeprueft("eine klare Gesamtstrecke in Kilometern");
+    const p = vergleiche(inKm.km.text, inKm.steps, { ...opts, durationMin: inKm.km.ganz, gesamtMin: inKm.gesamt });
+    const zurueck = (l: string[]) => l.map((x) => wiederKilometer(x, inKm.km) ?? x);
+    return { ...p, fehlt: zurueck(p.fehlt), offen: [...zurueck(p.offen), ...inKm.statt], unklar: zurueck(p.unklar), erfunden: zurueck(p.erfunden), verschoben: zurueck(p.verschoben) };
   } catch (err) {
     console.error("[uhr] Die Kontrolle scheitert an einem Text:", err);
     return ungeprueft("ein Text, den die Kontrolle nicht lesen kann");
@@ -938,8 +993,13 @@ function vergleiche(detail: string, steps: WatchStep[], opts: Rahmen): Gegenprob
   const mengen = mengenImText(detail, opts.sport);
   // «Locker nach Gefühl»: ohne eine Zahl im Text gibt es nichts zu vergleichen.
   // Ausser einer Stelle im Ablauf: «Ab Minute 15 laufen, davor gehen».
-  if (!mengen.some((m) => !m.frei) && geebnet(detail).search(ZEITPUNKT) < 0) return { fehlt: [], offen: [], unklar: [], erfunden: [], verschoben: [], ausgeschrieben: false, nenntMehr: false };
   const f = flach(steps);
+  if (!mengen.some((m) => !m.frei) && geebnet(detail).search(ZEITPUNKT) < 0) {
+    const leer: Gegenprobe = { fehlt: [], offen: [], unklar: [], erfunden: [], verschoben: [], ausgeschrieben: false, nenntMehr: false };
+    // «60 Min: erste Hälfte locker, zweite Hälfte zügig»: auch ohne eine zweite Zahl ist gesagt, wann es wechselt.
+    anteilBefunde(detail, mengen, f, steps, opts.durationMin, leer.fehlt, leer.verschoben);
+    return leer;
+  }
   const bloecke = [...new Set(f.filter((x) => x.block != null).map((x) => x.block!))].map((i) => ({ i, mal: (steps[i] as Extract<WatchStep, { kind: "repeat" }>).iterations, kinder: f.filter((x) => x.block === i) }));
   const gedeckt = new Set<Menge>();
   const [erster, letzter] = [steps[0], steps[steps.length - 1]];
@@ -1049,9 +1109,11 @@ function vergleiche(detail: string, steps: WatchStep[], opts: Rahmen): Gegenprob
     const treffer = bloecke.filter((b) => belastungen(b.kinder).some((k) => trifft(k, m)));
     // «3×5 Min zügig, dann 5 Min locker»: der eigene Teil gleicher Laenge ist keine der drei Wiederholungen. Bis zum
     // 30.12.2026 zaehlte er mit, und zwei Wiederholungen auf der Uhr fielen nicht auf.
-    const daneben = mengen.filter((x) => x.ab > m.bis && !x.n && !x.frei && !x.pause && !x.gesamt && !x.kopf && !x.innen && !x.rand && x.art === m.art && Math.abs(x.w[0] - m.w[0]) < 0.02).length;
-    const einzelne = (belastung: boolean) => f.filter((x) => x.block == null && (x.typ === "interval") === belastung && trifft(x, m)).length;
-    const alleine = einzelne(true) - Math.min(einzelne(true), Math.max(0, daneben - einzelne(false)));
+    const daneben = mengen.filter((x) => x.ab > m.bis && !x.n && !x.frei && !x.pause && !x.gesamt && !x.kopf && !x.innen && !x.rand && x.art === m.art && Math.abs(x.w[0] - m.w[0]) < 0.02);
+    const einzelne = (belastung: boolean) => f.filter((x) => x.block == null && (x.typ === "interval") === belastung && trifft(x, m));
+    // «5×5 Min zügig, 5 Min locker» als 4×(5 zügig, 5 locker) und einmal 5 zügig: das Zügige am Schluss ist die fünfte.
+    const eigene = einzelne(true).filter((x) => daneben.some((y) => y.eigen !== "leicht") || !heisstHart(x.text)).length;
+    const alleine = einzelne(true).length - Math.min(eigene, Math.max(0, daneben.length - einzelne(false).length));
     const serien = m.serien ?? ([1, 1] as Spanne);
     const gleiche = treffer.filter((b) => inSpanne(b.mal, m.n!));
     const drin = bloecke.some((b) => {
@@ -1229,7 +1291,7 @@ function vergleiche(detail: string, steps: WatchStep[], opts: Rahmen): Gegenprob
     else if (stehtAmSchritt(m) || istDieDauer(m) || istSumme(m)) continue;
     // «… 10 Min auslaufen. Danach 15 Min gehen», und die geplante Dauer geht ohne die 15 Minuten auf.
     else if (m.rand === "vielleicht" && genauGeplant) continue;
-    else if (!m.frei && !(m.art === "strecke" && streckeGeschaetzt(m, f))) (m.rolle ? offen : unklar).push(mengeText(m));
+    else if (!m.frei && !streckeGeschaetzt(m, f, opts, geebnet(detail).slice(Math.max(0, m.ab - 60), m.ab), !!anfang && anfang.bis <= m.ab)) (m.rolle || (m.art === "strecke" && m.w[1] >= 1000) ? offen : unklar).push(mengeText(m));
   }
 
   // «10 Min einlaufen, …, 10 Min zügig, 10 Min auslaufen»: drei Teile mit derselben Zahl brauchen drei Schritte.
@@ -1458,6 +1520,7 @@ function vergleiche(detail: string, steps: WatchStep[], opts: Rahmen): Gegenprob
   // Hinter einer Belastung kommt kein Einlaufen mehr, was auch immer der Text sagt.
   const ersteLast = steps.findIndex((s) => (s.kind === "repeat" ? s.steps : [s]).some((x) => x.stepType === "interval" && !nurLocker(x.description)));
   if (einSport && ersteLast >= 0 && steps.some((_, k) => k > ersteLast && rahmen(k, "warmup")) && !verschoben.some((x) => x.endsWith("(am Anfang)"))) verschoben.push("das Einlaufen (am Anfang)");
+  anteilBefunde(detail, mengen, f, steps, opts.durationMin, fehlt, verschoben);
   // Zwei gleiche Bloecke direkt hintereinander, und die Serienpause liegt vor dem ersten oder hinter dem letzten.
   const massBild = (s: WatchStep) => (s.kind === "repeat" ? JSON.stringify([s.iterations, s.steps.map((x) => [x.stepType, massVon(x)])]) : "");
   const einzelnePause = f.find((x) => x.block == null && (x.typ === "recovery" || x.typ === "rest"));
@@ -1693,7 +1756,19 @@ function vergleiche(detail: string, steps: WatchStep[], opts: Rahmen): Gegenprob
   return { fehlt, offen, unklar, erfunden, verschoben, ausgeschrieben: ausgeschrieben && [fehlt, offen, unklar, erfunden, verschoben].every((l) => l.length === 0) && !f.some((x) => x.kraft), nenntMehr };
 }
 
-/** «ca. 5,0 km» neben lauter Minuten: die Strecke der ganzen Einheit, geschaetzt. */
-function streckeGeschaetzt(m: Menge, f: Flach[]): boolean {
-  return m.w[1] >= 1000 && !f.some((x) => x.art === "strecke" && x.mass >= 1000) && !(f.length > 0 && f.every((x) => x.art === "strecke" || x.typ === "recovery" || x.typ === "rest"));
+/** «ca. 5 km», «(2,5 km)», «höchstens 13 km»: neben einer Zeit ist das eine Schätzung oder eine Grenze. */
+const STRECKE_DANEBEN =
+  /(?:(?<![a-z])(?:ca\.?|circa|rund|etwa|gut|knapp|ungef(?:a|ae)hr|ergibt|ergeben|sind|macht|entspr[a-z]*|insgesamt|gesamt[a-z]*|total|distanz|strecke|umfang|l(?:a|ae)nge|h(?:o|oe)chstens|maximal|max\.?|mindestens|mind\.?|bis(?:\s+zu)?|unter|(?:nicht|nie|kaum|keinesfalls)\s+(?:(?:u|ue)ber|(?:mehr|weiter|l(?:a|ae)nger)\s+als)|grenze(?:\s+von)?)\s*:?\s*|[~≈=/]\s*|(?<![x×]\s?)\([^()]*)$/;
+/** Minuten je Kilometer, zwischen denen jemand in dieser Sportart unterwegs ist. */
+const JE_KILOMETER: Record<string, Spanne> = { running: [3, 10], cycling: [1.1, 6], walking: [7, 25], hiking: [8, 45], rowing: [3, 9], elliptical: [2.5, 12] };
+/**
+ * «95 Min locker, 16 km» neben lauter Minuten: die Strecke der ganzen Einheit. Bis zum 30.12.2026 galt das für jede, und
+ * «15 Min einlaufen, 5 km Tempodauerlauf» fiel nicht auf, wenn die fünf Kilometer auf der Uhr fehlten.
+ */
+function streckeGeschaetzt(m: Menge, f: Flach[], opts: Rahmen, davor: string, nachEinlaufen: boolean): boolean {
+  if (m.art !== "strecke" || m.w[1] < 1000 || f.some((x) => x.art === "strecke" && x.mass >= 1000)) return false;
+  if (STRECKE_DANEBEN.test(davor)) return true;
+  const [unten, oben] = JE_KILOMETER[opts.sport ?? ""] ?? [1, 45];
+  const tempo = (opts.gesamtMin * 1000) / ((m.w[0] + m.w[1]) / 2);
+  return !nachEinlaufen && tempo >= unten && tempo <= oben;
 }

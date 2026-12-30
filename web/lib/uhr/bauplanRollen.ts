@@ -32,6 +32,8 @@ const SERIENPAUSE = rx("(?:serien|satz|block|runden)-?pause|zwischen (?:den|alle
 export const LOCKER = rx("(?<![a-z])(?:locker|leicht|trab|geh(?:en|pause)|easy|ruhig|(?<!auf (?:der|die|deiner|einer) )roll(?!entrainer|ski)|frei|gemütlich|entspannt|sanft|zart|jog|trott|spazier|schritt-?tempo|plauder|wohlfühl|regenerativ|erholsam|langsam(?:e[mnrs]?)?(?=\\s*(?:[.,;:)/+]|$|(?:lauf|geh|trab|jog|fahr|roll|schwimm)))|(?:ohne|mit wenig|kaum) druck|(?:bei )?(?:niedrig|tief)e[mnr]? puls)");
 const STEIGERUNG = rx("steigerung|antritt|sprint|beschleunigung|strides|einsch(?:ü|u)be|locker-schnell|spitzen");
 export const SPRINT = rx("sprint|maximal|all-?out");
+/** «in jedem Kilometer drei Antritte», «mit je 3 Surges», «pro Block 4×20 s»: davor steht, worin es liegt. */
+const IN_JEDEM = /(?<![a-z])(?:in\s+jede[mr]|innerhalb|je|jeweils|pro)(?![a-z])[^.;,:()\d]*$/;
 const SURGE = rx("surge|rhythmuswechsel|tempowechsel|(?:in jedem|je|innerhalb jedes|innerhalb eines) (?:[a-z0-9§-]+ )?(?:intervall|block|blocks)");
 const GANZES = rx("(?<![a-z])auf [^,.;:]{0,12}(?:min(?:uten)?|h) (?:gekürzt|verkürzt|reduziert|verlängert|begrenzt)|(?<![a-z])(?:gesamt|insgesamt|total|in summe|alles zusammen|gesamtdauer|gesamtzeit)(?![a-z])");
 /** «Mit Ein- und Ausrollen ca. 60 Min», «60 Min inkl. Ein- und Auslaufen»: die ganze Einheit, kein Ausklang. */
@@ -45,6 +47,8 @@ const NICHT_AUF = rx("(?<![a-z])(?:vorher|davor|zuvor|vorab)(?![a-z])|(?:ein|auf
 const HAELFTE = rx("(?<![a-z])(?:(?:erste|ersten|e\\.|zweite|zweiten|z\\.|letzte|letzten)\\s+(?:hälfte|drittel|teil|§|\\d))");
 const ERSTE_HAELFTE = rx("(?<![a-z])(?:ersten?|e\\.)\\s+hälfte");
 const HAELFTE_RAT = rx("(?<![a-z])(?:nicht|nie|kein|keine|keinen|genauso|ebenso|gleich (?:schnell|stark|hart)|so (?:schnell|stark|hart) wie)(?![a-z])");
+/** «Nach dem Einlaufen die erste Hälfte locker»: dort ist es ein eigener Teil. */
+const NACH_DEM_RAHMEN = rx("(?<![a-z])(?:nach|mit|inkl\\.?|inklusive|plus|und)(?![a-z])");
 const ZWEITE_HAELFTE = rx("(?<![a-z])(?:zweiten?|z\\.|letzten?)\\s+hälfte");
 /** Nach «die erste Hälfte …»: «die zweite am oberen Ende». */
 const DIE_ZWEITE = rx("^[\\s,;]*(?:und\\s+|dann\\s+)?(?:die|der|den)?\\s*(?:zweiten?|z\\.)(?![a-z])(?!\\s+(?:serie|satz|block|runde|einheit|woche))");
@@ -166,7 +170,7 @@ const JE_DAVOR = /(?<![a-z])(?:je|jeweils)\s+(?:ca\.?\s*|rund\s+|etwa\s+|~\s*)?$
 /** Eine Belastung, die ein Aufwaermen braucht. */
 /** «…, Intervalle (», «…, dann Hauptteil (»: ein Hauptwort für sich, und die Klammer dahinter führt es aus. */
 const EIGENER_TEIL = rx("(?:[,;:.+\\n]|\\s[–-]|(?<![a-z])(?:und|dann|danach))\\s*(?:(?:dann|danach|und)\\s+)*(?:die\\s+)?(?:[a-z-]*(?:intervalle?|hauptteil|hauptsatz|hauptblock|kernteil|kernblock)|serien?|blöcke?|wiederholungen|tempoteil)\\s*\\(\\s*(?:je\\s+)?$");
-const HART = rx("schwelle|vo§max|hart|maximal|all-?out|vollgas|zeitfahren|zeitlauf|alles geben|feldtest|(?<!talk-)(?<!talk )test|renntempo|wettkampf|intervall|zügig(?!er)|flott(?!er)|sweet|tempo(?:lauf|dauer|block|blöck|inter|einheit|abschnitt|hart)|min(?:uten)? tempo|über der|anaerob");
+const HART = rx("schwelle|vo§max|hart|maximal|all-?out|vollgas|zeitfahren|zeitlauf|alles geben|feldtest|(?<!talk-)(?<!talk )test|renntempo|wettkampf|intervall|zügig(?!er)|flott(?!er)|sweet|tempo(?:lauf|dauer|block|blöck|inter|einheit|abschnitt|hart)|(?:min(?:uten)?|km) tempo|über der|anaerob");
 /** Zügig gehen ist fuer sich nicht hart: man kann dabei reden. */
 const GEHEN = rx("(?<![a-z])zügig[a-z]*\\s+(?:gehen|gehtempo|geh-|schritt)|im talk-?\\s?test", "g");
 export const istHart = (klar: string): boolean => HART.test(klar.replace(GEHEN, " "));
@@ -480,6 +484,16 @@ export function sammle(teile: Satzteil[], original: string, e: Schwelle & Pick<B
       // «4×20 s Steigerungen: ruhig antraben, dann …» beschreibt die Steigerung.
       const imBlock = !!block && block === stand.letztes && t.satz === block.satz && rx("(?<![a-z])an(?:roll|trab|laufen)").test(klar);
       if (AUF.test(klar) && NICHT_AUF.test(klar)) continue;
+      // «Erste Hälfte (ca. 50 Min) im unteren Band, gleichmässig warmfahren; zweite Hälfte …»: so geht die Hälfte, davor kommt
+      // nichts. Bis zum 30.12.2026 standen zehn Minuten Einrollen davor, und der Wechsel kam erst nach 60.
+      if (AUF.test(klar) && ERSTE_HAELFTE.test(klar) && !NACH_DEM_RAHMEN.test(klar)) {
+        neu("haelfte", t);
+        continue;
+      }
+      if (AUF.test(klar) && stand.letztes?.art === "haelfte" && stand.letztes.satz === t.satz && ERSTE_HAELFTE.test(stand.letztes.texte[0].klar)) {
+        hinweisAus(t);
+        continue;
+      }
       if (AUF.test(klar) && !zwischen && !imBlock && !stuecke.some((x) => x.art === "auf")) {
         if (t.inKlammer && stand.letztes?.art === "teil") stand.letztes.art = "auf";
         else neu("auf", t);
@@ -527,7 +541,10 @@ export function sammle(teile: Satzteil[], original: string, e: Schwelle & Pick<B
         hinweisAus(t);
         continue;
       }
-      if (HAELFTE.test(klar) && !SPAET.test(klar) && (zweiHaelften || ZWEITE_HAELFTE.test(klar) || t.ziele.length > 0 || t.kadenz || naechster?.ziele.length || stuecke.some((x) => x.art === "haelfte"))) {
+      // «In der ersten Hälfte locker, in der zweiten Hälfte zügig»: das Gegenstück zur ersten. Bis zum 30.12.2026 ging das
+      // «zügig» verloren, und auf der Uhr stand zweimal «Locker».
+      const gegenstueck = SPAET.test(klar) && stuecke.some((x) => x.art === "haelfte" && !!x.texte[0] && ERSTE_HAELFTE.test(x.texte[0].klar));
+      if (HAELFTE.test(klar) && (!SPAET.test(klar) || gegenstueck) && (zweiHaelften || ZWEITE_HAELFTE.test(klar) || t.ziele.length > 0 || t.kadenz || naechster?.ziele.length || stuecke.some((x) => x.art === "haelfte"))) {
         neu("haelfte", t);
         continue;
       }
@@ -604,6 +621,8 @@ export function sammle(teile: Satzteil[], original: string, e: Schwelle & Pick<B
     if (t.inKlammer && a.mass && stand.letztes?.mass && stand.letztes.satz === t.satz && stand.letztes.texte.some((x) => TECHNIK.test(x.klar)) && (a.mass.art === "strecke" ? a.mass.w[1] <= 100 : a.mass.w[1] <= 1)) continue;
 
     if (a.n && a.mass) {
+      // «5×1 km an der Schwelle, in jedem Kilometer drei Antritte à 15 s»: wo im Kilometer, kann die Uhr nicht sagen.
+      if (block?.n && block.mass && block.mass.art !== a.mass.art && IN_JEDEM.test(gleichLang(original.slice(t.ab, a.ab)))) return "Spitzen in einem Block mit anderem Mass";
       if (block && !a.voll && (a.spitze || SURGE.test(klar)) && !block.surge && zeit(a.mass) && zeit(block.mass)) {
         block.surge = { n: a.n, mass: a.mass, ziele: [...t.ziele], klar };
         stand.zuletzt = block;

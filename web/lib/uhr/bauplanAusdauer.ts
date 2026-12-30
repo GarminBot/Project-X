@@ -92,7 +92,7 @@ const WORTE: [RegExp, string][] = [
   [rx("(?<![a-z])zügig(?!er|[a-z]*\\s+geh)"), "Zügig"],
   [rx("(?<![a-z])(?:flott(?!er)|locker-schnell)"), "Flott"],
   // «15 Min Tempo bei 4:50–5:00/km», aber nicht «24 Min Tempo nach Gefühl» und nicht «40 Min Tempo 6:10/km».
-  [rx("tempo-?(?:dauer)?(?:lauf|block|blöck|abschnitt|teil|einheit)|(?<![a-z])tdl(?![a-z])|min(?:uten)? tempo(?=\\s*(?:[,.;:)]|$|bei |@))"), "Tempo"],
+  [rx("tempo-?(?:dauer)?(?:lauf|block|blöck|abschnitt|teil|einheit)|(?<![a-z])tdl(?![a-z])|(?:min(?:uten)?|km) tempo(?=\\s*(?:[,.;:)]|$|bei |mit (?:je |\\d)|@))"), "Tempo"],
   // «1 Min schnell», nicht «so schnell du kannst» oder «nicht zu schnell».
   [rx("(?<![a-z])normal(?:e[mns]?)?(?: (?:tempo|gehtempo|schritttempo|gehen))?[\\s.,;)]*$"), "Normal"],
   [rx("(?<![a-z])hohe[mnrs]? tempo(?![a-z])|(?<![a-z-])(?<!(?:so|zu|wie) )schnell(?![a-z]|\\s+(?:genug|wie|du|start|angeh|beginn|los))"), "Schnell"],
@@ -348,7 +348,7 @@ const pausenZahl = (b: Stueck, arbeitMin: number | null | undefined): number => 
 function blockSchritte(b: Stueck, k: Kontext, freie: number, erbt: WatchStepTarget | undefined, kadenz: KadenzStelle | null): WatchStep[] {
   const steps = wiederholungen(b, k, freie, erbt, kadenz);
   const p = b.danach;
-  return p && steps.length ? [...steps, einzel("recovery", zeit(p.mass)?.[0] ?? 3, ohneLeere({ target: zielAus(p.ziele, k.e), description: pausenText(klarVon(p)) ?? "Pause zwischen den Blöcken" }))] : steps;
+  return p && steps.length ? [...steps, mitMass("recovery", p.mass ?? { art: "zeit", w: [3, 3] }, p.mass?.w[0] ?? 3, ohneLeere({ target: zielAus(p.ziele, k.e), description: pausenText(klarVon(p)) ?? "Pause zwischen den Blöcken" }))] : steps;
 }
 
 function wiederholungen(b: Stueck, k: Kontext, freie: number, erbt: WatchStepTarget | undefined, kadenz: KadenzStelle | null): WatchStep[] {
@@ -436,7 +436,8 @@ function wiederholungen(b: Stueck, k: Kontext, freie: number, erbt: WatchStepTar
   const sp = b.serienpause;
   // «3 Serien à 5×1 Min, ohne Pause zwischen den Serien»: fuenfzehnmal am Stueck.
   if (b.angabe?.ohneSerienpause && !sp?.mass) return [{ ...eine, iterations: n * serien }];
-  const zwischen = einzel("recovery", zeit(sp?.mass)?.[0] ?? 3, ohneLeere({ target: sp ? zielAus(sp.ziele, e) : undefined, description: "Serienpause" }));
+  // «zwischen den Serien 600 m Trab»: bis zum 30.12.2026 standen dort drei angenommene Minuten.
+  const zwischen = mitMass("recovery", sp?.mass ?? { art: "zeit", w: [3, 3] }, sp?.mass?.w[0] ?? 3, ohneLeere({ target: sp ? zielAus(sp.ziele, e) : undefined, description: "Serienpause" }));
   return Array.from({ length: serien }, (_, i) => (i + 1 < serien ? [eine, zwischen] : [eine])).flat();
 }
 
@@ -521,6 +522,8 @@ export function baueAusdauer(e: BauplanEingabe): Bauplan {
   if (lose) return { ok: false, grund: `Wiederholung ohne Bezug: ${lose}` };
   // «dann die Rampe bis zum Abbruch»: wie lange das geht, weiss vorher niemand.
   if (OFFENES_ENDE.test(bejaht(g.text))) return { ok: false, grund: "Test bis zum Abbruch" };
+  const anteil = ANTEIL_OHNE_LAENGE.exec(bejaht(g.text));
+  if (anteil) return { ok: false, grund: `Anteil ohne Länge: ${anteil[0]}` };
   const teile = formen(g.teile, e.detail, e.durationMin ?? null, (z) => {
     const r = ruhigerAls(z, [], e);
     return r && r === "klar";
@@ -566,7 +569,9 @@ function ohneLetztePause(steps: WatchStep[], e: BauplanEingabe, geplant: number)
   return [...steps.slice(0, i), ...davor, ...kinder, ...steps.slice(i + 1)];
 }
 
-type Gebaut = { steps: WatchStep[]; daneben: number };
+/** `strecken`: so viele der Minuten sind aus Metern geschätzt. */
+type Gebaut = { steps: WatchStep[]; daneben: number; strecken: number };
+const nurStrecken = (steps: WatchStep[]): WatchStep[] => steps.flatMap((s): WatchStep[] => (s.kind === "repeat" ? [{ ...s, steps: s.steps.filter((x) => x.distanceMeters) }] : s.distanceMeters ? [s] : []));
 
 type JeRunde = NonNullable<Angabe["jeRunde"]>;
 /** «3× je 1 Min links, 1 Min rechts, danach 2 Min locker»: nach jeder Wiederholung, oder einmal am Schluss? Beides. */
@@ -595,8 +600,9 @@ function einmalOderJe(art: JeRunde, [jedes, einmal]: (Gebaut | string)[], dauer:
     // «5×1000 m zügig, 1 km locker.»: dass sich eine Strecke neben Blöcken nicht setzen lässt, sagt nichts über den Text.
     if (typeof einmal === "string") return einmal === STRECKE_NEBEN_BLOECKEN ? "Pause nach jeder Wiederholung oder einmal am Schluss" : jedes;
     const naeher = jedes.daneben < einmal.daneben ? jedes : einmal;
-    // Die Dauer entscheidet nur, wenn eine der beiden auch wirklich dazu passt.
-    if (!dauer || Math.abs(jedes.daneben - einmal.daneben) < 1.5 || naeher.daneben > Math.max(3, dauer * 0.06)) return "Pause nach jeder Wiederholung oder einmal am Schluss";
+    // Die Dauer entscheidet nur, wenn eine der beiden auch wirklich dazu passt. Wie lange 400 m dauern, ist nur geschätzt:
+    // «3 Runden: 400 m hart, 800 m zügig, 400 m hart, dazwischen 200 m Trab» sind mal vier, mal fünf Minuten auf den Kilometer.
+    if (!dauer || Math.abs(jedes.daneben - einmal.daneben) < Math.max(1.5, 0.15 * Math.max(jedes.strecken, einmal.strecken)) || naeher.daneben > Math.max(3, dauer * 0.06)) return "Pause nach jeder Wiederholung oder einmal am Schluss";
     return naeher;
   }
   // «3×5 Min zügig und 5 Min hart»: als einmaliger Teil braucht der Block eine Pause, von der nichts dasteht. Die fuellt
@@ -656,7 +662,7 @@ function besteLesart(k: Kontext, titel: Text, fremde: boolean): Gebaut | string 
     }
     // «15 Min einlaufen mit 4 Steigerungen»: danach, wie es dasteht, solange die Dauer damit ungefaehr stimmt.
     if (lesart.zweifel && beste && beste.daneben <= Math.max(5, 0.08 * (dauer ?? 0))) continue;
-    if (!beste || daneben < beste.daneben - 1) beste = { steps, daneben };
+    if (!beste || daneben < beste.daneben - 1) beste = { steps, daneben, strecken: minuten(nurStrecken(steps), e) };
     if (dauer && nah(ist, dauer, 0.06, 3) && (varianten.length === 1 || daneben < 1)) break;
   }
   return beste ?? grund;
@@ -720,6 +726,10 @@ function mitTechnik(k: Kontext): Kontext[] {
   return [mit(k.s.stuecke.map((y) => (y === x ? { ...y, art: "teil", mass: { art: "zeit", w: [frei, frei] } } : y)), { nurPassend: true }), hinweis];
 }
 
+/** «Erstes Drittel locker, letztes Drittel zügig», «die Hälfte davon zügig»: das teilt der Code nicht auf. «Das letzte Drittel zügig» allein bleibt ein Hinweis am Block. */
+const ANTEIL_OHNE_LAENGE = rx(
+  String.raw`(?<![a-z])(?:(?:erste|zweite|mittlere|dritte)[nrs]?\s+(?:drittel|viertel)(?![a-z])[^.;\d§]{0,60}(?:zweite|mittlere|dritte|vierte|letzte)[nrs]?\s+(?:drittel|viertel)(?![a-z])|in\s+(?:[a-z]+\s+)?(?:hälften|dritteln|vierteln)(?![a-z])|(?:die\s+hälfte|zur\s+hälfte|(?:ein|zwei|drei)\s+(?:drittel|viertel))\s+(?:(?:davon|der\s+(?:zeit|strecke|einheit)|im|in|etwas|leicht)\s+)*(?:locker|ruhig|moderat|zügig|hart|schnell|flott|(?:halb)?marathontempo|renntempo|schwelle))`,
+);
 const OFFENES_ENDE = rx("bis (?:zum |zur )?(?:abbruch|erschöpfung|ausbelastung)");
 const HARTER_TITEL = rx("schwelle|vo§|intervall|(?<![a-z])hit(?![a-z])|tempo(?:lauf|dauer)|zeitfahren|feldtest|rampentest|ftp-?test|wettkampftempo|renntempo|sweet");
 
@@ -830,6 +840,8 @@ const FOLGT = rx(`${DANACH.source}|(?<![a-z])(?:zum abschluss|abschliessend)(?![
 /** «ca. 46 Min», «Dauer 45–50 Min», «insgesamt rund 60 Min»: nur eine Zahl, kein Wort dazu, was zu tun ist. */
 const NUR_ZAHL = rx("^[\\s,;:.(=-]*(?:(?:(?:gesamt|total)?dauer|gesamt|insgesamt|total|zusammen|das sind|macht|also|ca\\.?|rund|etwa|ungefähr|~)[\\s:]*)*[\\d.,:\\s-]+(?:min(?:uten)?|h|std|stunden?)?[\\s.).,;:]*$");
 const NEGATIV = rx("negativ[a-z]*[ -]?split");
+/** Etwas in der Hälfte sagt, wie schnell oder wie hart: «am oberen Ende», «10 Watt mehr». */
+const TEMPOWORT = rx("ober|unter|mehr|wenig|schnell|zügig|flott|steiger|druck|watt|tempo|puls|zone|ruhig|langsam|locker|gemütlich|hart|kräftig|band|progressiv");
 const KADENZ_TEILE = rx("(?:kadenz|frequenz)[a-z]*[ -]?(?:bl(?:ö|o)ck|abschnitt|phase|spiel)");
 const ZWEITE = rx("(?<![a-z])(?:zweiten?|z\\.|letzten?) ");
 const RUHIGER = rx("ruhiger|lockerer|langsamer|gemütlicher|unter(?:e[nrs]?|en teil)");
@@ -1005,6 +1017,9 @@ function setzeZusammen(k: Kontext): WatchStep[] | string {
   function inHaelften(): WatchStep[] | string | null {
     const negativ = leicht && NEGATIV.test([...s.kopf, ...st.flatMap((x) => x.texte)].map((t) => t.klar).join(" "));
     if (!haelften.length && !(negativ && !lang.length && teile.length <= 1)) return null;
+    // «Erste Hälfte im Wald, zweite Hälfte auf der Strasse»: das Tempo bleibt dasselbe, und die Uhr hat nichts zu melden.
+    const nenntTempo = (h: Stueck) => !!h.mass || !!h.ziele.length || !!h.kadenz || etikett(h.texte, null, "last").worte.length > 0 || TEMPOWORT.test(klarVon(h));
+    if (!negativ && haelften.length === 2 && !haelften.some(nenntTempo)) return null;
     // «80 Min locker, die letzten 20 Min im Halbmarathontempo» bei 100 Minuten: zwei Teile, jeder mit seiner Zeit.
     // «10 Min einlaufen, dann 40 Min ruhig. Die letzten 20 Min zügig. 5 Min auslaufen»: 75 Minuten oder 55, je nachdem, ob
     // die 20 in den 40 stecken. Geplant waren 70, also stehen sie daneben.
@@ -1024,7 +1039,11 @@ function setzeZusammen(k: Kontext): WatchStep[] | string {
     const genau = haelften.reduce((a, h) => a + fest(h), 0);
     const daneben = teile.filter((x) => !(genau && nah(fest(x), genau, 0.02, 1)));
     // «die ersten 2 km ruhig»: wie lange das dauert, waere geraten, und die Mitte der Einheit ist es sicher nicht.
-    if (haelften.length > 2 || daneben.length > 1 || haelften.some((h) => h.mass?.art === "strecke")) return "Hälften nicht eindeutig";
+    // «Die letzten 20 Min zügiger: die letzten 20 Min im Marathontempo» sind nicht die ersten 20 und die letzten 80.
+    const zweimalHinten = haelften.length === 2 && haelften.every((h) => ZWEITE.test(h.texte[0].klar));
+    if (haelften.length > 2 || zweimalHinten || daneben.length > 1 || haelften.some((h) => h.mass?.art === "strecke")) return "Hälften nicht eindeutig";
+    // «16 km Longrun, die letzten 20 Min zügig»: wie viele Minuten davor liegen, weiss niemand.
+    if (daneben[0]?.mass?.art === "strecke") return "Strecke und Zeit gemischt";
     if (daneben.length && !leicht) return "Hälfte ohne Gegenstück";
     const basis = daneben[0] ?? grund;
     const gesamt = daneben[0] ? fest(daneben[0]) : (dauer ?? 0) - fest(auf) - fest(aus) - offen(auf) - offen(aus) - blockZeit(2);
@@ -1046,7 +1065,7 @@ function setzeZusammen(k: Kontext): WatchStep[] | string {
     const teil = (h: Stueck | null, min: number, i: number): WatchSingleStep => {
       const worte = h ? etikett(h.texte, null, "last") : vomGanzen;
       // «20 Min locker, die ersten 5 Min ruhig»: danach ist es locker, nicht zügiger.
-      const standard = !h && a && !negativ ? "Locker" : umgekehrt ? ["Locker", "Locker, noch ruhiger"][i] : ["Locker, ruhig", "Locker, etwas zügiger"][i];
+      const standard = !negativ && (h ? !nenntTempo(h) : a) ? "Locker" : umgekehrt ? ["Locker", "Locker, noch ruhiger"][i] : ["Locker, ruhig", "Locker, etwas zügiger"][i];
       // Deutlich schneller als der lockere Teil davor ist nicht mehr «Locker»: dann sagt es das Ziel.
       // «60 Min, die letzten 10 Min RPE 7»: dann sagt es die Zahl.
       const streng = !!h && !worte!.worte.length && (!!worte!.stumm || (ueberGrundlage(h.ziele, e) === true && ![...h.texte, ...s.kopf].some((t) => LOCKER.test(t.klar))));
@@ -1097,7 +1116,11 @@ function setzeZusammen(k: Kontext): WatchStep[] | string {
       else if ((auf && !auf.mass) || (aus && !aus.mass)) {
         vor = Math.min(offen(auf), rest);
         nach = aus?.bisVoll ? rest - vor : Math.min(offen(aus), rest - vor);
-        if (rest - vor - nach >= 5) grundlage = "nach";
+        // «Einlaufen, 30 Min zügig, auslaufen» in 60 Min, «…, danach austraben»: was übrig bleibt, ist das Ein- und Auslaufen
+        // und kein vierter Teil.
+        const enden = rest - vor - nach >= 2 && !fuell.length && !grund ? verteileRahmen(rest, !!auf && !auf.mass, !!aus && !aus.mass, false) : null;
+        if (enden?.every((x) => x <= LAENGSTES_EINLAUFEN)) [vor, nach] = enden;
+        else if (rest - vor - nach >= 5) grundlage = "nach";
       } else if (fuell.length) grundlage = st.indexOf(fuell[0]) < st.indexOf(teile[0]) ? "vor" : "nach";
       else if (auf?.mass && !aus && rest <= STANDARD.rahmen[1]) nach = rest;
       else if (!nah(dauer! - rest, dauer!, 0.15, 5)) return `Summe ${Math.round(dauer! - rest)} statt ${dauer} Min`;
@@ -1142,7 +1165,9 @@ function setzeZusammen(k: Kontext): WatchStep[] | string {
     const gehtWeiter = (x: Stueck) => andere.length > 0 && fuell.some((f) => st.indexOf(f) > st.indexOf(x) && rx("(?<![a-z])(?:danach|anschliessend|nachher)(?![a-z])").test(f.texte.map((t) => gleichLang(t.roh)).join(" ")))
       // «Locker einlaufen, danach 5×4 Min …. Restliche Zeit ruhig»: das «danach» zählt vom Einlaufen, nicht vom Ganzen.
       || (!!auf && !ZULETZT.test(klarVon(x)) && fuell.some((f) => st.indexOf(f) > st.indexOf(x) && RESTLICHE.test(klarVon(f))));
-    const amEnde = (x: Stueck) => bloecke.includes(x) && (ortVon(x) ? AM_SCHLUSS(ortVon(x)!) : x.lage === "schluss" || (x.art === "kurz" && x.lage !== "spaet")) && !gehtWeiter(x);
+    // «9 Min einrollen, danach 3×4 Min mit hoher Kadenz»: nach dem Einrollen, nicht am Schluss der Einheit.
+    const nachAuf = (x: Stueck) => lang.includes(x) && st[st.indexOf(x) - 1]?.art === "auf" && !ZULETZT.test(klarVon(x));
+    const amEnde = (x: Stueck) => bloecke.includes(x) && (ortVon(x) ? AM_SCHLUSS(ortVon(x)!) : (x.lage === "schluss" && !nachAuf(x)) || (x.art === "kurz" && x.lage !== "spaet")) && !gehtWeiter(x);
     const beimEinlaufen = reihe.filter(nachDemEinlaufen);
     // «10 Min Lauf-ABC. Danach 35 Min locker …»: was vor der Grundlage steht, kommt auch davor.
     const traeger = k.innen ?? grund ?? fuell[0];
@@ -1161,7 +1186,11 @@ function setzeZusammen(k: Kontext): WatchStep[] | string {
     if (vorne < 2) vorne = 0;
     if (platz - vorne < 2) vorne = platz;
     const schritte = (x: Stueck): WatchStep[] => (bloecke.includes(x) ? bau(x, frei) : [teilSchritt(x)]);
-    return [...rahmen("warmup", auf, fest(auf) || vorMin), ...beimEinlaufen.flatMap(schritte), ...vorab.flatMap(schritte), ...locker(vorne), ...mitte.flatMap(schritte), ...locker(platz - vorne), ...ende.flatMap(schritte), ...rahmen("cooldown", aus, fest(aus) || nachMin)];
+    // «Lauf in drei Blöcken. Block 1: locker, …. Danach austraben»: er beginnt schon locker, und der Rest ist das Austraben.
+    const [erster] = mitte.length && !grund && !k.innen && !fuell.length && !auf && !vorab.length ? schritte(mitte[0]) : [];
+    if (erster?.kind === "single" && erster.stepType === "interval" && erster.description && istLocker(erster.description)) vorne = 0;
+    const insAus = vorne === 0 && !ende.length && !grund && !k.innen && !fuell.length && !!aus && !aus.mass && platz + nachMin <= LAENGSTES_EINLAUFEN ? platz : 0;
+    return [...rahmen("warmup", auf, fest(auf) || vorMin), ...beimEinlaufen.flatMap(schritte), ...vorab.flatMap(schritte), ...locker(vorne), ...mitte.flatMap(schritte), ...locker(platz - vorne - insAus), ...ende.flatMap(schritte), ...rahmen("cooldown", aus, fest(aus) || nachMin + insAus)];
   }
 
   /** Eine harte Einheit: Einlaufen, Bloecke und Teile in der Folge des Texts, Auslaufen. */

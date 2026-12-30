@@ -200,6 +200,13 @@ const VERPFLEGUNG_TEIL = rx(`${BIS_ZEICHEN}${ESSEN}${BIS_ZEICHEN}`, "g");
 /** «10 Min einlaufen», «24 Min zügig»: davor beschreibt derselbe Satz den Ablauf. */
 const MIT_ABLAUF = rx(String.raw`\d\s*min(?:uten)?\s+(?:[a-z]+\s+)?(?:(?:ein|aus|warm)[a-z-]*(?:lauf|roll|fahr(?!t)|schwimm|trab|walk|jogg|radel|up)|(?:locker|ruhig|zügig|flott|hart|steady|tempo|z(?:one)?\s?[1-7¹³§])(?![a-z]))`);
 
+/** «10 km Pace», «5 km Renntempo»: wie jemand über diese Strecke läuft. Als Lauf ist es ein Teil: «5 km Tempodauerlauf». */
+const VOR_DEM_TEMPO = "(?:renn|wettkampf|ziel)?-?";
+const LAUFEN_STATT_TEMPO = "(?!-?(?:dauer|lauf|läufe|wechsel|block|blöcke|einheit|abschnitt|training|steigerung|stück|teil))";
+/** «im 10 km Tempo», «dein 5 km Tempo», «5×3 Min hart (10 km Tempo)»: davor steht schon, was zu tun ist. */
+const NENNT_NUR_DAS_TEMPO =
+  String.raw`(?<=(?<![a-z])(?:im|in|am|vom|zum|beim?|unter|knapp|nahe|wie|dein(?:e[mnrs]?)?|das|dem|der|den|aktuelle[mnrs]?|geschätzte[mnrs]?)\s+|[=@]\s*|\d\s*x(?:(?!(?<![a-z])(?:und|dann|danach|plus|mit)(?![a-z]))[^.,;:]){0,60}[\s(])`;
+
 /** Eine Zahl mit eigener Einheit: «1 Min», «400 m», «3×». */
 const MIT_EINHEIT = String.raw`\d|[.,:]\d|\s*(?:x|min|s(?![a-z])|sek|h(?![a-z])|std|km|m(?![a-z])|meter)`;
 const KEIN_AUFBAU: RegExp[] = [
@@ -252,7 +259,12 @@ const KEIN_AUFBAU: RegExp[] = [
   // «Puls <152», «bis 152»: ein Puls ohne Einheit.
   rx(String.raw`[<>≤≥]\s*${Z}(?:\s*(?:min|km|h|bpm)(?![a-z]))?`, "g"),
   rx(String.raw`(?<![a-z])(?:bis|unter|max\.?)\s+(?:~|ca\.?\s*)?1\d\d(?!\d|[.,:]\d|\s*(?:x|-|min|s(?![a-z])|sek|km|m(?![a-z])|w(?![a-z])|watt|h(?![a-z])))`, "g"),
-  rx(String.raw`(?:renn-?)?tempos?\s+(?:wie\s+)?(?:über|bei|auf)\s+(?:einem\s+)?${ZZ}\s*-?\s*km|\d+(?:[.,]\d+)?\s*-?\s*(?:km|k)-?\s*(?:renn|wettkampf)?-?(?:tempo|pace|lauf|zeit(?!lauf|fahr)|gef(?:ü|ue)hl|anstrengung|effort|niveau|einsatz|intensit(?:ä|ae)t|rhythmus)`, "g"),
+  rx(String.raw`(?:renn-?)?tempos?\s+(?:wie\s+)?(?:über|bei|auf)\s+(?:einem\s+)?${ZZ}\s*-?\s*km`, "g"),
+  rx(String.raw`\d+(?:[.,]\d+)?\s*-?\s*(?:km|k)-?\s*${VOR_DEM_TEMPO}(?:pace(?!\s*:?\s*[\d§])|zeit(?!lauf|fahr)|gef(?:ü|ue)hl|anstrengung|effort|niveau|einsatz|intensit(?:ä|ae)t|rhythmus)`, "g"),
+  // «im 5-km-Tempo» sagt, wie schnell. «15 Min einlaufen, 5 km Tempodauerlauf» sagt, wie weit: bis zum 30.12.2026 wurden
+  // daraus 40 lockere Minuten, und «12 km laufen» fiel ganz weg.
+  rx(String.raw`\d+(?:[.,]\d+)?(?:\s*-\s*(?:km|k)\s*-?|\s*km\s*-|\s*k\s*-?)\s*${VOR_DEM_TEMPO}(?:tempo${LAUFEN_STATT_TEMPO}|lauf(?!en))`, "g"),
+  rx(String.raw`${NENNT_NUR_DAS_TEMPO}\d+(?:[.,]\d+)?\s*km\s+${VOR_DEM_TEMPO}(?:tempo|lauf(?!en))`, "g"),
   rx(String.raw`arbeit-?min(?:uten)?\s*:?\s*\d+(?!\s*min)`, "g"),
   // Gelaende, Wetter, Gewicht der Verpflegung.
   rx(String.raw`${ZZ}\s*(?:hm(?![a-z])|höhenmeter|m\s+(?:höhe|aufstieg|abstieg|steigung|gef(?:a|ae)lle))`, "g"),
@@ -321,6 +333,9 @@ const AUSWERTUNG = rx(`${BIS_ZEICHEN}(?<![a-z])(?:notier|aufschreib|auswert|gewe
 /** Eine Grenze oder Schaetzung der ganzen Strecke, wenn daneben eine Zeit steht. */
 const STRECKE_NEBENBEI = rx(String.raw`(?:höchstens|maximal|max\.?|unter(?:halb)?(?:\s+(?:der|einer)\s+grenze)?(?:\s+von)?|grenze(?:\s+von)?|rund|ca\.?|etwa|~|≈|ergibt|insgesamt|gesamt)\s*(?:ca\.?|rund|~)?\s*\d+(?:[.,]\d+)?(?:\s*-\s*\d+(?:[.,]\d+)?)?\s*(?:km|kilometer)(?![a-z/])`, "g");
 
+/** «Locker nach Gefühl, höchstens 12 km», sonst keine Zahl: das ist eine Grenze und keine Länge, es gilt die geplante Dauer. */
+const NUR_GRENZE = rx(String.raw`(?<![a-z])(?:höchstens|maximal|max\.?|nicht\s+(?:über|(?:mehr|weiter|länger)\s+als)|bis\s+zu|unter)\s+(?:ca\.?\s*|rund\s+|etwa\s+|~\s*)?\d+(?:[.,]\d+)?(?:\s*-\s*\d+(?:[.,]\d+)?)?\s*(?:km|kilometer)(?![a-z/])`, "g");
+
 // ── Mengen ──────────────────────────────────────────────────────────────────
 
 const WERT = String.raw`\d{1,4}(?:[.,]\d{1,2}(?!\d)|:[0-5]\d)?`;
@@ -343,8 +358,9 @@ function klammerZu(t: string, ab: number): number {
   }
   return -1;
 }
+// «4×(1 km / 3 Min) zügig»: bis zum 30.12.2026 fehlten hier die Kilometer, und aus der Pause wurden drei zügige Minuten.
 const KURZFORM = new RegExp(
-  String.raw`(?<![\d.,:§])(${N})(?:${STRICH}(${N}))?\s*(?:x|mal)\s*\(?\s*(\d{1,4})\s*(s|sek|min|m|meter|"|')?\s*/\s*(\d{1,4})(?:\s*(min|sek|s|m|meter|"|'))?(?![\d:%a-z]|[.,]\d|\s*(?:km|w(?:att)?|bpm|hm|min[a-z]+|sek[a-z]+)(?![a-z])|\s*/)\)?`,
+  String.raw`(?<![\d.,:§])(${N})(?:${STRICH}(${N}))?\s*(?:x|mal)\s*\(?\s*(\d{1,4}|\d{1,2}[.,]\d{1,2}(?=\s*km))\s*(s|sek|min|km|m|meter|"|')?\s*/\s*(\d{1,4}|\d{1,2}[.,]\d{1,2}(?=\s*km))(?:\s*(min|sek|s|km|m|meter|"|'))?(?![\d:%a-z]|[.,]\d|\s*(?:km|w(?:att)?|bpm|hm|min[a-z]+|sek[a-z]+)(?![a-z])|\s*/)\)?`,
   "g",
 );
 const PAAR = String.raw`(\d{1,2})\s*(s|sek|min|"|')?\s*/\s*(\d{1,2})(?:er)?(?:\s*(min|sek|s|"|'))?`;
@@ -420,7 +436,8 @@ export function leseAngaben(t: string): Angabe[] {
     const e = m[4] ?? m[6] ?? ohne;
     // «6×400/90 s», «6×100/20 s», «6×400/2 Min»: die Einheit hinter der Pause gilt nicht fuer die 400.
     const andere = !m[4] && !!m[6] && !/^m(?:eter)?$/.test(m[6]) && a >= 100 && a % 50 === 0;
-    if (!e || (!m[4] && /^m(?:eter)?$/.test(e) && a < 25) || ZWEI_ARTEN.test(t.slice(bis))) continue;
+    // «4×1 km / 400»: Meter, Sekunden? Kilometer sind es nicht.
+    if (!e || (!m[4] && /^m(?:eter)?$/.test(e) && a < 25) || (m[4] === "km" && !m[6]) || ZWEI_ARTEN.test(t.slice(bis))) continue;
     const [last, pause] = [mass(m[3], undefined, m[4] ?? (andere ? "m" : e)), mass(m[5], undefined, m[6] ?? e)];
     if (!m[0].includes("(") && WORT_DER_PAUSE.test(t.slice(bis))) {
       const strich = m.index + m[0].indexOf("/");
@@ -801,7 +818,9 @@ export function leseText(original: string, rad: boolean, laufen = false): Gelese
     }
     ab += s.length;
   }
-  if (leseAngaben(zeichen.join("")).some((a) => a.mass?.art === "zeit")) suche(STRECKE_NEBENBEI);
+  const mengen = leseAngaben(zeichen.join(""));
+  if (mengen.some((a) => a.mass?.art === "zeit")) suche(STRECKE_NEBENBEI);
+  else if (mengen.length === 1) suche(NUR_GRENZE);
 
   const text = zeichen.join("");
   const angaben = leseAngaben(text);
