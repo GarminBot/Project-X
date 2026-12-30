@@ -128,7 +128,8 @@ test("im Export: Wissen steht im Menue (Desktop und Handy) und in der Fusszeile 
     }
     const kopf = html.slice(k, html.indexOf("</header>", k));
     const imKopf = (kopf.match(/href="\/wissen"/g) ?? []).length;
-    if (imKopf !== (gibt ? 2 : 0)) falsch.push(`${n}: ${imKopf}x /wissen in der Kopfzeile`);
+    // Einmal: seit dem 30.12.2026 steht das Menue nur noch im Aufklapper, vorher auch in der Zeile (components/Kopf.tsx).
+    if (imKopf !== (gibt ? 1 : 0)) falsch.push(`${n}: ${imKopf}x /wissen in der Kopfzeile`);
     const f = html.indexOf('aria-label="Seiten"');
     const fuss = f < 0 ? "" : html.slice(f, html.indexOf("</nav>", f));
     const imFuss = (fuss.match(/href="\/wissen"/g) ?? []).length;

@@ -43,9 +43,8 @@ import { PLATZHALTER, ZAHLEN } from "@/lib/zahlen";
  * vier Schritte — Bewertungen — warum nicht gratis, mit dem persoenlichen Coach
  * zum Aufklappen und der persoenlichen Einrichtung — Fragen — Aus dem Wissen — Schluss mit Preis.
  *
- * Die Klasse .start schaltet auch die Kopfzeile um: in der Mitte geschnitten,
- * mit dem Menue als ganze Flaeche (globals.css). Die Unterseiten bleiben, wie
- * sie waren, bis Fynn sie freigibt.
+ * Die Unterseiten stehen seit dem 30.12.2026 im selben Stil
+ * (components/Unterseite.tsx).
  *
  * KEIN TEAM: Fynn und Erich stehen nicht auf der Startseite, weder Name noch
  * Foto (Auftrag vom 22.12.2026, tests/team.test.mjs). Wer dahinter steht,
@@ -105,7 +104,7 @@ export default function StartSeite() {
   if (nachZahl === undefined) throw new Error(`content/start/film.md: der Titel nennt nicht ${FILM.sekunden} Sekunden (lib/film.ts).`);
 
   return (
-    <div className="start">
+    <>
       {/*
         Strukturierte Daten fuer die Suche (lib/metadaten.ts): Seitenname,
         Organisation, die App mit Preisen und Bewertungen. Kein ausfuehrbares Skript — scripts/ohne-js.mjs laesst
@@ -130,7 +129,7 @@ export default function StartSeite() {
         */}
         <div className="verbunden">
           <p>
-            <span className="font-semibold text-tinte">Funktioniert mit</span> {`${PLATZHALTER.geraete_verfuegbar}.`}{" "}
+            <span className="font-semibold text-tinte">Funktioniert mit</span> {`${PLATZHALTER.geraete_verfuegbar}.`} Strava: begrenzte Plätze.{" "}
             <Link href="/geraete" className="link inline-block whitespace-nowrap font-semibold text-tinte">
               Alle Geräte
             </Link>
@@ -278,6 +277,6 @@ export default function StartSeite() {
           Bewertungen wie der Abschnitt. Am Ende der Seite: mit der Tastatur
           kommt es nach dem Inhalt, nicht vor dem Hero. */}
       {zeigeBewertungen(bewertungen) && <BewertungsHinweis stand={bewertungen} />}
-    </div>
+    </>
   );
 }

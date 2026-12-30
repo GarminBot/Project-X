@@ -1,44 +1,38 @@
 /**
- * Eine Kette aus Kaesten mit Pfeilen dazwischen — nebeneinander ab md,
- * untereinander darunter. Grundform fuer Datenfluss und Regelkette: Text
- * bleibt Text (lesbar in jeder Breite, folgt dem Thema), nur der Pfeil ist
- * gezeichnet. Kein Schatten, kein Verlauf: Haarlinien und eine Toenung.
+ * Eine Kette von Schritten als Treppe aus dem Schwarz ins Weiss, im Winkel der
+ * Website (globals.css, .treppe) — dieselbe Form wie die Schritte auf der
+ * Startseite. Grundform fuer Datenfluss und Regelkette. Text bleibt Text und
+ * ist in jeder Breite lesbar. Bis zum 30.12.2026 waren es Kaesten mit Pfeilen.
  *
- * Die Kaesten kommen von links nach rechts nacheinander herein (.staffel):
- * die Reihenfolge IST die Aussage — Quelle, Tresor, Regeln, Coach, du.
+ * Die Reihenfolge IST die Aussage: Quelle, Tresor, Regeln, Coach, du.
  */
-export type Kasten = { kicker?: string; titel: string; zeilen: string[]; betont?: boolean };
+export type Schritt = { name: string; titel: string; zeilen: string[] };
 
-function Pfeil() {
-  return (
-    <span aria-hidden="true" className="flex items-center justify-center text-grau md:px-1">
-      <svg className="h-5 w-5 rotate-90 md:rotate-0" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M3 10h13M11 5l5 5-5 5" />
-      </svg>
-    </span>
-  );
-}
+/** Helligkeit je Stufe: nur Grautoene, auf denen Weiss oder Schwarz mindestens 4.5:1 hat. */
+const STUFEN: Record<number, string[]> = {
+  3: ["#1c1c1c", "#5c5c5c", "#ffffff"],
+  5: ["#161616", "#3a3a3a", "#5c5c5c", "#c4c4c4", "#ffffff"],
+};
 
-export default function Kette({ kaesten, spalten, className = "" }: { kaesten: Kasten[]; spalten: string; className?: string }) {
+export default function Kette({ schritte, unterschrift }: { schritte: Schritt[]; unterschrift?: string }) {
+  const stufen = STUFEN[schritte.length];
+  if (!stufen) throw new Error(`Kette: keine Stufen für ${schritte.length} Schritte.`);
   return (
-    <div className={`staffel grid gap-3 md:items-stretch ${spalten} ${className}`}>
-      {kaesten.map((k, i) => (
-        <div key={k.titel} className="contents">
-          {i > 0 && <Pfeil />}
-          {/* min-w-0 und Silbentrennung: ein Kasten darf schmaler werden als sein laengstes Wort, sonst rollt die Seite. */}
-          <div className={["hebe min-w-0 hyphens-auto break-words rounded-[3px] border px-4 py-4", k.betont ? "border-akzent bg-toenung" : "border-linie"].join(" ")}>
-            {k.kicker && <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-grau">{k.kicker}</p>}
-            <p className="text-[15px] font-bold leading-snug text-tinte">{k.titel}</p>
-            <ul className="mt-2 space-y-1">
-              {k.zeilen.map((z) => (
-                <li key={z} className="text-[13.5px] leading-[1.4] text-grau">
-                  {z}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      ))}
-    </div>
+    <figure>
+      <ol className="treppe">
+        {schritte.map((s, i) => (
+          <li
+            key={s.name}
+            style={{ "--stufe": stufen[i], "--auf": i >= 3 || stufen[i] === "#ffffff" ? "#050505" : "#ffffff", "--ein": schritte.length - 1 - i } as React.CSSProperties}
+          >
+            <p>{s.name}</p>
+            <div>
+              <strong>{s.titel}.</strong> {s.zeilen.map((z) => (/[.:]$/.test(z) ? z : `${z}.`)).join(" ")}
+            </div>
+          </li>
+        ))}
+      </ol>
+      {unterschrift && <figcaption className="breit hell py-5 text-[14px] text-grau">{unterschrift}</figcaption>}
+    </figure>
   );
 }

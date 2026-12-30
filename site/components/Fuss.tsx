@@ -24,7 +24,7 @@ export default function Fuss() {
   const kontakt = inhalt("kontakt.md").kopf;
   const mail = kontakt.mail?.trim();
   return (
-    <footer className="seitenfuss mt-20 border-t border-linie sm:mt-28">
+    <footer className="seitenfuss border-t border-linie">
       <div className="breit py-14 sm:py-16">
         <div className="grid gap-10 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
           <div className="space-y-5">
@@ -47,7 +47,6 @@ export default function Fuss() {
                 {s.titel}
               </Link>
             ))}
-            {/* Die Sportarten nur hier, nicht im Menü der Kopfzeile: dort passt kein weiterer Punkt (components/Kopf.tsx). */}
             <Link href={SPORT_SEITE.pfad} className="block text-tinte hover:underline">
               {SPORT_SEITE.titel}
             </Link>
@@ -79,7 +78,7 @@ export default function Fuss() {
           <ul aria-labelledby="zahlungsarten" className="flex flex-wrap items-center gap-2">
             {ZAHLUNGSARTEN.map((z) => (
               <li key={z.datei}>
-                <img src={`/zahlung/${z.datei}`} alt={z.name} width={38} height={24} loading="lazy" decoding="async" className="block h-6 w-[38px] rounded-[3px] ring-1 ring-linie" />
+                <img src={`/zahlung/${z.datei}`} alt={z.name} width={38} height={24} loading="lazy" decoding="async" className="block h-6 w-[38px] ring-1 ring-linie" />
               </li>
             ))}
           </ul>

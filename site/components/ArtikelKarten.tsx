@@ -8,14 +8,12 @@ import { datumText, type Artikel } from "@/lib/wissen";
  * jedem Artikel: das Foto (dasselbe wie im Kopf des Artikels,
  * lib/wissenBild.ts), Datum, Titel, Beschreibung; die ganze Karte ist der Link.
  *
- * `reihe` ist eine Zeile von hoechstens drei (Startseite, Weiterlesen): drei
- * Karten stehen nebeneinander, eine oder zwei je in der halben Breite — eine
- * einzelne Karte ueber die ganze Breite waere ein Foto so hoch wie der
- * Bildschirm. Ohne `reihe` (die Uebersicht) immer zwei je Zeile.
- *
- * `lamellen` ist die Startseite (seit dem 22.12.2026): je Artikel eine Zeile
- * ueber die ganze Breite, das Foto als Streifen im Winkel der Seite — dieselbe
- * Form wie die Sportarten (globals.css, .lamellen), hier links statt rechts.
+ * `lamellen` (Startseite, „Weiterlesen“, der Anfang von /wissen): je Artikel
+ * eine Zeile ueber die ganze Breite, das Foto als Streifen im Winkel der Seite,
+ * dieselbe Form wie die Sportarten (globals.css, .lamellen), hier links statt
+ * rechts. Ohne `lamellen` das Raster der Uebersicht, drei je Zeile.
+ * `mitText` (nur /wissen) setzt am Laptop die Beschreibung dazu; auf dem Handy
+ * ist neben dem Foto kein Platz dafuer.
  *
  * `ebene` ist die Ueberschrift der Karte: h2 auf /wissen, wo sie direkt unter
  * dem Seitentitel stehen, h3 unter einer Abschnittsueberschrift.
@@ -28,7 +26,7 @@ import { datumText, type Artikel } from "@/lib/wissen";
  */
 const KARTE_BIS_BREITE = 1400;
 
-export default function ArtikelKarten({ liste, reihe = false, ebene = 2, lamellen = false }: { liste: Artikel[]; reihe?: boolean; ebene?: 2 | 3; lamellen?: boolean }) {
+export default function ArtikelKarten({ liste, ebene = 2, lamellen = false, mitText = false }: { liste: Artikel[]; ebene?: 2 | 3; lamellen?: boolean; mitText?: boolean }) {
   if (liste.length === 0) return null;
   const Titel = ebene === 3 ? "h3" : "h2";
   if (lamellen) {
@@ -43,6 +41,7 @@ export default function ArtikelKarten({ liste, reihe = false, ebene = 2, lamelle
               <Titel>
                 <Link href={`/wissen/${a.slug}`}>{a.titel}</Link>
               </Titel>
+              {mitText && a.beschreibung && <p>{a.beschreibung}</p>}
               <small>{datumText(a.datum)}</small>
             </div>
           </li>
@@ -50,28 +49,15 @@ export default function ArtikelKarten({ liste, reihe = false, ebene = 2, lamelle
       </ul>
     );
   }
-  const drei = reihe && liste.length >= 3;
   return (
-    <ul className={["staffel grid gap-x-8 gap-y-14 md:grid-cols-2", drei ? "lg:grid-cols-3" : ""].join(" ")}>
+    <ul className="staffel artikel-karten">
       {liste.map((a) => (
         <li key={a.slug} className="hebe">
-          <Link href={`/wissen/${a.slug}`} className="group block">
-            <Foto
-              name={a.foto}
-              bisBreite={KARTE_BIS_BREITE}
-              sizes={drei ? "(min-width: 1600px) 490px, (min-width: 1024px) 30vw, (min-width: 768px) 46vw, 100vw" : "(min-width: 1600px) 750px, (min-width: 768px) 46vw, 100vw"}
-              className="aspect-[16/9] rounded-[4px]"
-            />
-            <p className="mt-5 text-[14px] text-grau">{datumText(a.datum)}</p>
-            <Titel
-              className={[
-                "mt-1 font-semibold leading-[1.15] text-tinte group-hover:text-akzent",
-                drei ? "text-[22px] sm:text-[24px]" : "text-[24px] sm:text-[28px]",
-              ].join(" ")}
-            >
-              {a.titel}
-            </Titel>
-            {a.beschreibung && <p className={["mt-2 max-w-[62ch] leading-relaxed text-grau", drei ? "text-[16px]" : "text-[17px]"].join(" ")}>{a.beschreibung}</p>}
+          <Link href={`/wissen/${a.slug}`} className="kachel">
+            <Foto name={a.foto} bisBreite={KARTE_BIS_BREITE} sizes="(min-width: 1024px) 31vw, (min-width: 768px) 46vw, 100vw" />
+            <Titel>{a.titel}</Titel>
+            {a.beschreibung && <p>{a.beschreibung}</p>}
+            <small>{datumText(a.datum)}</small>
           </Link>
         </li>
       ))}

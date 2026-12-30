@@ -8,9 +8,10 @@
 
   1. SCHWARZ ODER WEISS, nie nach System. Die Tokens stehen einmal in :root,
      dunkel. .nacht hebt einen Abschnitt eine Stufe aus dem Schwarz (Tafel),
-     .nacht-text setzt helle Schrift ueber Fotos, .hell kehrt alles um. Weiss
-     gibt es nur auf der Startseite: dort ist Schwarz, was du tust, und Weiss,
-     was der Coach daraus macht (Fynn, 22.12.2026). Die Unterseiten sind schwarz.
+     .hell kehrt alles um. Auf der Startseite ist Schwarz, was du tust, und
+     Weiss, was der Coach daraus macht (Fynn, 22.12.2026). Seit dem 30.12.2026
+     gilt das fuer die ganze Website: jede Unterseite beginnt mit demselben
+     Schnitt, darunter wechseln schwarze und weisse Abschnitte.
   2. EIN WINKEL. Alles Schraege steht in 14 Grad (--schraeg): Knopf,
      Logo-Reiter, der Schnitt im Hero, die Lamellen. Es ist die Neigung der
      beiden i im Logo.
@@ -271,19 +272,11 @@
     transform: skewX(var(--schraeg));
   }
 
-  /* Der breite Rahmen: fast bis zum Rand, ab 1600 px nicht weiter. */
+  /* Der breite Rahmen. Keine Hoechstbreite: Koepfe, Haelften und Lamellen gehen
+     von Rand zu Rand, und ab 1600 px standen die Titel darueber eingerueckt. */
   .breit {
     width: 100%;
-    max-width: 1600px;
-    margin-inline: auto;
     padding-inline: var(--rand);
-  }
-
-  /* Die Startseite kennt keine Hoechstbreite: Hero, Woche, Tag und Sportarten
-     gehen von Rand zu Rand, und ab 1600 px standen die Titel darueber eingerueckt. */
-  .start .breit,
-  body:has(.start) .seitenfuss .breit {
-    max-width: none;
   }
 
   /* Sprung zum Inhalt: unsichtbar, bis die Tastatur ihn erreicht. */
@@ -320,7 +313,7 @@
   .nacht {
     background: var(--papier);
   }
-  /* Die weisse Flaeche: derselbe Bausatz umgekehrt (nur Startseite). */
+  /* Die weisse Flaeche: derselbe Bausatz umgekehrt. */
   .hell {
     --papier: #ffffff;
     --tinte: #050505;
@@ -335,18 +328,28 @@
   }
 
   /* ----------------------------------------------------------------------
-     Kopfzeile: 64 px schwarz, klebt oben. Links das Logo auf einem schraeg
-     geschnittenen Reiter, rechts der Weg ins Konto (components/Kopf.tsx).
-     Unter 1240 px steht das Menue in einem Aufklapper in derselben Zeile;
-     seine Tafel haengt an der Kopfzeile, nicht am Aufklapper.
+     Kopfzeile: 64 px, klebt oben, auf jeder Seite dieselbe. Links schwarz das
+     Logo, rechts weiss der Weg ins Konto (components/Kopf.tsx), geschnitten an
+     derselben Schraege wie der Seitenkopf darunter (--halb). Das Menue ist auf
+     jeder Breite ein Aufklapper ueber die ganze Flaeche; seine Tafel haengt an
+     der Kopfzeile, nicht am Aufklapper.
      ---------------------------------------------------------------------- */
   .kopf {
     position: sticky;
     top: 0;
     z-index: 40;
     background: #000000;
-    border-bottom: 1px solid var(--linie);
     view-transition-name: kopf;
+  }
+  .kopf::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: #ffffff;
+    clip-path: polygon(calc(50% + var(--halb) + 16px) 0, 100% 0, 100% 100%, calc(50% + var(--halb)) 100%);
+  }
+  .kopf:has(.kopf-menue[open])::before {
+    display: none;
   }
   .kopf-zeile {
     position: relative;
@@ -362,26 +365,9 @@
     flex: none;
     align-items: center;
     padding: 0 46px 0 var(--rand);
-    background: #161616;
-    clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
-    transition: background-color var(--dauer) var(--ease-out);
   }
-  .kopf-reiter:hover {
-    background: #232323;
-  }
-  /* Der Rahmen um das Logo laege ausserhalb des Schnitts und waere unsichtbar. */
   .kopf-reiter:focus-visible {
     outline-offset: -6px;
-  }
-  .kopf-links {
-    display: none;
-    font-family: var(--font-plakat);
-    font-size: 21px;
-    font-weight: 500;
-    line-height: 1;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    white-space: nowrap;
   }
   /* Ganz schmale Geraete: Logo, Anmelden und Menue behalten ihren Platz. */
   @media (max-width: 359px) {
@@ -401,6 +387,14 @@
     letter-spacing: 0.03em;
     text-transform: uppercase;
     white-space: nowrap;
+  }
+  .kopf-konto,
+  .kopf-menue > summary {
+    color: #ffffff;
+    mix-blend-mode: difference;
+  }
+  .kopf-konto::after {
+    background: currentColor;
   }
   .kopf-menue > summary {
     display: flex;
@@ -458,40 +452,44 @@
     top: 64px;
     left: 0;
     right: 0;
-    max-height: calc(100svh - 64px);
+    height: calc(100svh - 64px);
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 6px var(--rand) 28px;
+    padding: 12px var(--rand) 32px;
     background: #000000;
-    border-bottom: 5px solid var(--akzent-flaeche);
   }
   .kopf-tafel > a:not(.knopf) {
     display: block;
-    border-bottom: 1px solid var(--linie);
-    padding: 15px 0 9px;
+    padding: 0.12em 0 0;
     font-family: var(--font-plakat);
-    font-size: 34px;
-    font-weight: 500;
-    line-height: 1;
-    letter-spacing: 0.02em;
+    font-size: clamp(36px, 6.8svh, 50px);
+    font-weight: 600;
+    line-height: 0.92;
     text-transform: uppercase;
+    transition: color var(--dauer) var(--ease-out);
   }
-  @media (min-width: 1240px) {
-    .kopf-links {
-      display: flex;
-      flex: 1;
-      justify-content: center;
-      gap: 26px;
-      padding-top: 5px;
+  @media (hover: hover) and (pointer: fine) {
+    .kopf-tafel:has(> a:hover) > a:not(:hover, .knopf) {
+      color: #5c5c5c;
     }
-    .kopf-menue {
-      display: none;
+    .kopf .knopf-voll:hover {
+      color: #ffffff;
+    }
+    .kopf .knopf-voll:hover::before {
+      background: #050505;
+    }
+    .kopf-tafel .knopf-voll:hover {
+      color: #050505;
+    }
+    .kopf-tafel .knopf-voll:hover::before {
+      background: #ffffff;
     }
   }
-  @media (min-width: 1400px) {
-    .kopf-links {
-      gap: 36px;
-      font-size: 22px;
+  @media (min-width: 768px) {
+    .kopf-tafel > a:not(.knopf) {
+      width: max-content;
+      font-size: clamp(44px, 8.4svh, 88px);
+      line-height: 0.86;
     }
   }
 
@@ -592,15 +590,10 @@
     overflow: hidden;
   }
 
-  /* Fragen: je Frage ein Feld, offen mit roter Kante. */
+  /* Fragen (components/Faq.tsx, Quellen.tsx): keine Felder, grosse Zeilen unter
+     einer kraeftigen Linie, die Antwort beginnt auf der Achse. */
   .frage {
-    margin-bottom: 8px;
-    border-left: 5px solid transparent;
-    background: var(--nacht);
-    transition: border-color var(--dauer) var(--ease-out);
-  }
-  .frage[open] {
-    border-left-color: var(--akzent-flaeche);
+    border-top: 3px solid var(--tinte);
   }
   .frage > summary {
     display: flex;
@@ -609,35 +602,38 @@
     align-items: baseline;
     justify-content: space-between;
     gap: 20px;
-    padding: 19px 20px 14px 18px;
+    padding: 15px 0 9px;
     font-family: var(--font-plakat);
-    font-size: 25px;
-    font-weight: 500;
-    line-height: 1;
-    letter-spacing: 0.02em;
+    font-size: clamp(22px, 6.2vw, 28px);
+    font-weight: 600;
+    line-height: 0.92;
     text-transform: uppercase;
   }
   .frage > summary::-webkit-details-marker {
     display: none;
   }
   .frage > summary:hover {
-    background: var(--toenung);
+    color: var(--akzent);
   }
   .frage > div {
-    padding: 2px 20px 20px 18px;
+    padding: 0 0 28px;
   }
   @media (min-width: 768px) {
     .frage > summary {
-      padding: 21px 28px 16px 23px;
-      font-size: 27px;
+      padding: 26px 0 16px;
+      font-size: clamp(28px, 2.4vw, 42px);
     }
     .frage > div {
-      padding: 2px 80px 24px 23px;
+      padding: 6px 0 44px 50%;
+    }
+    .frage-breit > div {
+      padding-left: 0;
     }
   }
 
   /* ======================================================================
-     DIE STARTSEITE (app/page.tsx, .start). Schwarz ist, was du tust, weiss,
+     DIE STARTSEITE (app/page.tsx), viele Bausteine davon auch auf den
+     Unterseiten. Schwarz ist, was du tust, weiss,
      was der Coach daraus macht. Die Achse steht in der Mitte; was auf ihr
      liegt, ist weiss mit mix-blend-mode: difference und kehrt sich dort um.
      ====================================================================== */
@@ -658,83 +654,6 @@
       font-size: clamp(60px, 6vw, 108px);
     }
   }
-  .start h2,
-  .start h3 {
-    color: var(--tinte);
-  }
-
-  /* Der Kopf: an derselben Schraege geschnitten wie der Hero darunter. Das
-     Menue ist hier auf jeder Breite ein Aufklapper ueber die ganze Flaeche. */
-  body:has(.start) .kopf {
-    border-bottom: 0;
-  }
-  body:has(.start) .kopf::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: #ffffff;
-    clip-path: polygon(calc(50% + var(--halb) + 16px) 0, 100% 0, 100% 100%, calc(50% + var(--halb)) 100%);
-  }
-  body:has(.start) .kopf:has(.kopf-menue[open])::before {
-    display: none;
-  }
-  body:has(.start) .kopf-reiter {
-    background: none;
-    clip-path: none;
-  }
-  body:has(.start) .kopf-konto,
-  body:has(.start) .kopf-menue > summary {
-    color: #ffffff;
-    mix-blend-mode: difference;
-  }
-  body:has(.start) .kopf-konto::after {
-    background: currentColor;
-  }
-  body:has(.start) .kopf-links {
-    display: none;
-  }
-  body:has(.start) .kopf-menue {
-    display: block;
-  }
-  body:has(.start) .kopf-tafel {
-    height: calc(100svh - 64px);
-    border-bottom: 0;
-    padding-block: 12px 32px;
-  }
-  body:has(.start) .kopf-tafel > a:not(.knopf) {
-    border: 0;
-    padding: 0.12em 0 0;
-    font-size: clamp(36px, 6.8svh, 50px);
-    font-weight: 600;
-    line-height: 0.92;
-    letter-spacing: 0;
-    transition: color var(--dauer) var(--ease-out);
-  }
-  @media (hover: hover) and (pointer: fine) {
-    body:has(.start) .kopf-tafel:has(> a:hover) > a:not(:hover, .knopf) {
-      color: #5c5c5c;
-    }
-    body:has(.start) .kopf .knopf-voll:hover {
-      color: #ffffff;
-    }
-    body:has(.start) .kopf .knopf-voll:hover::before {
-      background: #050505;
-    }
-    body:has(.start) .kopf-tafel .knopf-voll:hover {
-      color: #050505;
-    }
-    body:has(.start) .kopf-tafel .knopf-voll:hover::before {
-      background: #ffffff;
-    }
-  }
-  @media (min-width: 768px) {
-    body:has(.start) .kopf-tafel > a:not(.knopf) {
-      width: max-content;
-      font-size: clamp(44px, 8.4svh, 88px);
-      line-height: 0.86;
-    }
-  }
-
   /* ----------------------------------------------------------------------
      Der Schnitt (components/start/Schnitt.tsx). Die Buehne hat das Format
      des Bildes und deckt die Flaeche wie object-fit: cover; so bleiben die
@@ -1201,6 +1120,18 @@
   .lamellen-artikel a {
     font-size: clamp(21px, 5.7vw, 31px);
     line-height: 0.92;
+  }
+  .lamellen-artikel p {
+    display: none;
+    max-width: 58ch;
+    margin-top: 12px;
+    line-height: 1.5;
+    color: var(--grau);
+  }
+  @media (min-width: 1024px) {
+    .lamellen-artikel p {
+      display: block;
+    }
   }
   .lamellen-artikel small {
     display: block;
@@ -2252,45 +2183,15 @@
     margin-left: 6px;
   }
 
-  /* Die Fragen auf der Startseite: keine Felder, nur grosse Zeilen. */
-  .start .frage {
-    margin: 0;
-    border-left: 0;
-    border-top: 3px solid var(--tinte);
-    background: none;
-  }
-  .start .frage > summary {
-    padding: 15px 0 9px;
-    font-size: clamp(22px, 6.2vw, 28px);
-    font-weight: 600;
-    line-height: 0.92;
-    letter-spacing: 0;
-  }
-  .start .frage > summary:hover {
-    background: none;
-    color: var(--akzent);
-  }
-  .start .frage > div {
-    padding: 0 0 28px;
-  }
-  @media (min-width: 768px) {
-    .start .frage > summary {
-      padding: 26px 0 16px;
-      font-size: clamp(28px, 2.4vw, 42px);
-    }
-    .start .frage > div {
-      padding: 6px 0 44px 50%;
-    }
-  }
   /* Der persoenliche Coach zum Aufklappen (app/page.tsx): die Tabelle laeuft ueber die ganze Breite. */
-  .start .gegen-coach {
+  .gegen-coach {
     margin-top: 26px;
     border-bottom: 3px solid var(--tinte);
   }
-  .start .gegen-coach > summary {
+  .gegen-coach > summary {
     padding-inline: var(--rand);
   }
-  .start .gegen-coach > p {
+  .gegen-coach > p {
     max-width: calc(38rem + var(--rand));
     padding: 6px var(--rand) 24px;
     font-size: 17px;
@@ -2448,29 +2349,792 @@
       font-size: 11vw;
     }
   }
-  /* !important, weil der Abstand im Baustein als Hilfsklasse steht und die sonst gewinnt. */
-  body:has(.start) .seitenfuss {
-    margin-top: 0 !important;
-  }
   /* Am Handy stehen Seiten und Rechtliches nebeneinander: sonst ist die Fusszeile laenger als der Bildschirm. */
   @media (max-width: 767px) {
-    body:has(.start) .seitenfuss .breit {
+    .seitenfuss .breit {
       padding-block: 40px !important;
     }
-    body:has(.start) .seitenfuss .breit > :first-child {
+    .seitenfuss .breit > :first-child {
       grid-template-columns: 1fr 1fr;
       gap: 30px 24px !important;
     }
-    body:has(.start) .seitenfuss .breit > :first-child > :first-child {
+    .seitenfuss .breit > :first-child > :first-child {
       grid-column: 1 / -1;
     }
     /* Nur der Abstand geht zurueck, die Tippflaeche bleibt. */
-    body:has(.start) .seitenfuss nav > :not([hidden]) ~ :not([hidden]) {
+    .seitenfuss nav > :not([hidden]) ~ :not([hidden]) {
       margin-top: 0;
     }
-    body:has(.start) .seitenfuss nav a {
+    .seitenfuss nav a {
       padding-block: 5px;
     }
+  }
+
+  /* ======================================================================
+     DIE UNTERSEITEN (seit dem 30.12.2026 im Stil der Startseite)
+     Jede beginnt mit demselben Schnitt: links schwarz, wo es passt mit Foto,
+     rechts weiss mit dem Satz dazu, der Titel quer darueber und an der Kante
+     umgekehrt (components/Unterseite.tsx). Darunter wechseln schwarze und
+     weisse Abschnitte; Text beginnt auf der Achse in der Mitte.
+     ====================================================================== */
+  /* Auf body, weil auch die Kopfzeile an derselben Kante geschnitten ist. */
+  body:has(.seitenkopf) {
+    --held-h: clamp(250px, 76vw, 420px);
+    --halb: calc(var(--held-h) * 0.12465);
+  }
+  .seitenkopf {
+    position: relative;
+    isolation: isolate;
+  }
+  .seitenkopf-buehne {
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--held-h);
+    overflow: clip;
+  }
+  .seitenkopf-buehne::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: #ffffff;
+    clip-path: polygon(calc(50% + var(--halb)) 0, 100% 0, 100% 100%, calc(50% - var(--halb)) 100%);
+  }
+  .seitenkopf-buehne .foto {
+    position: absolute;
+    inset: 0 calc(50% - var(--halb)) 0 0;
+  }
+  /* Der Titel kehrt sich nur auf fast schwarzem oder weissem Grund lesbar um. */
+  .seitenkopf-buehne .schleier-stark::after {
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.87) 46%, rgba(0, 0, 0, 0.1) 86%, rgba(0, 0, 0, 0) 100%);
+  }
+  /* Am Handy steht ein langer Titel in vier Zeilen fast ueber dem ganzen Foto. */
+  @media (max-width: 767px) {
+    .seitenkopf:not(.seitenkopf-mitte) .schleier-stark::after {
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.88) 74%, rgba(0, 0, 0, 0.45) 100%);
+    }
+  }
+  /* --quer und --hoch rechnet der Baustein aus der Breite des Titels. */
+  .seitenkopf h1 {
+    display: flex;
+    min-height: var(--held-h);
+    align-items: flex-end;
+    padding: 0 var(--rand) 6px;
+    font-family: var(--font-plakat);
+    font-size: min(calc(var(--hoch) * 1vw), calc(var(--held-h) * 0.42));
+    font-weight: 700;
+    line-height: 0.82;
+    letter-spacing: -0.005em;
+    text-transform: uppercase;
+    color: #ffffff;
+    mix-blend-mode: difference;
+  }
+  .seitenkopf-mitte h1 {
+    justify-content: center;
+  }
+  .seitenkopf-text {
+    display: grid;
+    justify-items: start;
+    gap: 14px;
+    padding: 24px var(--rand) 40px;
+    font-size: 17px;
+    line-height: 1.5;
+  }
+  .seitenkopf-text > small {
+    font-size: 14px;
+    color: var(--grau);
+  }
+  .seitenkopf-text .knopf {
+    margin: 6px 0 0 6px;
+  }
+  /* Am Tablet ist die weisse Haelfte schmaler als der Knopf in voller Groesse. */
+  @media (min-width: 768px) and (max-width: 1023px) {
+    .seitenkopf-text .knopf {
+      min-height: 44px;
+      padding-inline: 20px;
+      font-size: 21px;
+    }
+  }
+  @media (min-width: 768px) {
+    body:has(.seitenkopf) {
+      --held-h: clamp(500px, 40vw, 700px);
+    }
+    body:has(.seitenkopf-flach) {
+      --held-h: clamp(390px, 31vw, 580px);
+    }
+    .seitenkopf h1 {
+      padding-bottom: 14px;
+      font-size: min(calc(var(--quer) * 1vw), calc(var(--held-h) * 0.25));
+    }
+    .seitenkopf-flach h1 {
+      font-size: min(calc(var(--quer) * 1vw), calc(var(--held-h) * 0.28));
+    }
+    .seitenkopf-mitte h1 {
+      font-size: min(calc(var(--quer) * 1vw), calc(var(--held-h) * 0.44));
+    }
+    .seitenkopf-text {
+      --tinte: #050505;
+      --grau: #565656;
+      position: absolute;
+      top: 0;
+      right: 0;
+      left: calc(50% + var(--halb) + 32px);
+      max-width: calc(31rem + var(--rand));
+      padding: 36px var(--rand) 0 0;
+      font-size: 18px;
+      font-weight: 500;
+      color: var(--tinte);
+    }
+  }
+
+  /* Die mittlere Titelgroesse: Haelften, Reihen, grosse Zeilen. */
+  .titel-reihe {
+    font-family: var(--font-plakat);
+    font-size: clamp(32px, 9.6vw, 44px);
+    font-weight: 600;
+    line-height: 0.86;
+    text-transform: uppercase;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+  @media (min-width: 768px) {
+    .titel-reihe {
+      font-size: clamp(42px, 4vw, 74px);
+    }
+  }
+
+  /* Text auf der Achse, und langer Text in zwei Spalten darueber hinweg. */
+  @media (min-width: 768px) {
+    .achse {
+      margin-left: 50%;
+    }
+  }
+  .spalten > * {
+    max-width: none;
+  }
+  .spalten > * + * {
+    margin-top: 1em;
+  }
+  @media (min-width: 1024px) {
+    .spalten {
+      columns: 2;
+      column-gap: 5vw;
+    }
+    .spalten > * {
+      break-inside: avoid;
+    }
+  }
+
+  /* Reihen: je Thema eine kraeftige Linie, links der Titel, der Text auf der Achse. */
+  .reihe {
+    padding: 18px 0 40px;
+    border-top: 3px solid var(--tinte);
+    scroll-margin-top: 5.5rem;
+  }
+  .reihe:last-child {
+    padding-bottom: 0;
+  }
+  /* Allein in ihrem Abschnitt braucht eine Reihe keine Linie: der Farbwechsel trennt schon. */
+  .reihe:only-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+  .reihe > :last-child {
+    margin-top: 16px;
+  }
+  @media (min-width: 768px) {
+    .reihe {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      padding: 26px 0 72px;
+    }
+    .reihe > :first-child {
+      max-width: 11em;
+      padding-right: 40px;
+    }
+    .reihe > :last-child {
+      margin-top: 4px;
+    }
+  }
+
+  /* Zwei Haelften an der Achse, schwarz und weiss. */
+  .haelften {
+    display: grid;
+  }
+  .haelfte {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    justify-content: center;
+    padding: 48px var(--rand) 52px;
+    scroll-margin-top: 4rem;
+    background: var(--papier);
+  }
+  .haelfte > .titel-reihe {
+    margin-bottom: 18px;
+  }
+  @media (min-width: 1024px) {
+    .haelften {
+      grid-template-columns: 1fr 1fr;
+    }
+    .haelfte {
+      padding: 84px 5vw 84px var(--rand);
+    }
+    .haelfte:nth-child(2) {
+      padding: 84px var(--rand) 84px 5vw;
+    }
+    .haelfte > .titel-reihe {
+      margin-bottom: 26px;
+    }
+    .haelften-gedreht > :first-child {
+      order: 2;
+      padding: 84px var(--rand) 84px 5vw;
+    }
+    .haelften-gedreht > :nth-child(2) {
+      padding: 84px 5vw 84px var(--rand);
+    }
+  }
+
+  /* Zwei Haelften mit gleichem Aufbau beginnen auf einer Hoehe. */
+  .haelfte-oben {
+    justify-content: flex-start;
+  }
+
+  /* Die Adresse auf /mcp: zum Abtippen, deshalb in echter Schreibweise. */
+  .adresse code {
+    font: inherit;
+  }
+  .adresse {
+    margin-top: 10px;
+    font-size: clamp(19px, 5.6vw, 88px);
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+  }
+
+  /* Nachrichten (components/Telegram.tsx): wie .spruch, in der Farbe der Flaeche umgekehrt. */
+  .nachrichten {
+    display: grid;
+    gap: 14px;
+    max-width: 38rem;
+  }
+  .nachricht {
+    justify-self: start;
+    width: fit-content;
+    max-width: 94%;
+    padding: 18px 28px 20px 20px;
+    background: var(--tinte);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 40px), calc(100% - 10px) 100%, 0 100%);
+    font-size: 16px;
+    line-height: 1.5;
+    white-space: pre-line;
+    color: var(--papier);
+  }
+  .nachricht-du {
+    justify-self: end;
+    padding: 18px 20px 20px 28px;
+    background: var(--toenung);
+    clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%, 0 40px);
+    font-weight: 500;
+    color: var(--tinte);
+  }
+  .nachricht time {
+    display: block;
+    margin-top: 8px;
+    font-size: 13px;
+    opacity: 0.72;
+  }
+
+  /* Der Ausschnitt der App ueber die volle Breite, und einer, der schraeg aus dem rechten Rand laeuft. */
+  .blick-breit {
+    max-width: none;
+    margin-block: 0 28px;
+  }
+  .blick-voll {
+    max-width: none;
+    margin-block: 0;
+  }
+  .anschnitt {
+    display: grid;
+    overflow: clip;
+  }
+  .anschnitt .blick {
+    max-width: none;
+    margin: 28px 0 0;
+  }
+  @media (min-width: 1024px) {
+    .blick-breit {
+      margin-block: 0 48px;
+      padding: 28px 28px 30px;
+    }
+    .anschnitt {
+      grid-template-columns: 1fr 1fr;
+      align-items: center;
+    }
+    .anschnitt > :last-child {
+      position: relative;
+      align-self: stretch;
+      display: grid;
+      align-content: center;
+      min-height: 38vw;
+      margin-right: calc(var(--rand) * -1);
+      padding: 0 32px 0 150px;
+    }
+    .anschnitt > :last-child::before {
+      content: "";
+      position: absolute;
+      inset: -88px -200px -88px 40px;
+      background: #1b0f0f;
+      transform: skewX(var(--schraeg));
+    }
+    .anschnitt .blick {
+      position: relative;
+      margin: 0;
+      padding: 0;
+      background: none;
+      clip-path: none;
+    }
+  }
+
+  /* Die Quellen auf /geraete: jeder Name gross, darunter, was ankommt. */
+  .tafel {
+    display: grid;
+    gap: 30px 5vw;
+  }
+  .tafel dt {
+    font-family: var(--font-plakat);
+    font-size: clamp(32px, 9.6vw, 44px);
+    font-weight: 600;
+    line-height: 0.86;
+    text-transform: uppercase;
+  }
+  .tafel dt small {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.6em;
+    line-height: 1;
+  }
+  .tafel dd {
+    max-width: 34rem;
+    margin-top: 6px;
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--grau);
+  }
+  @media (min-width: 768px) {
+    .tafel {
+      grid-template-columns: 1fr 1fr;
+      gap: 52px 5vw;
+    }
+    .tafel dt {
+      font-size: clamp(42px, 4vw, 74px);
+    }
+    .tafel dd {
+      font-size: 17px;
+    }
+  }
+
+  /* Die zwei Abos auf /preise (components/Preise.tsx). */
+  .abo {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 40px var(--rand) 48px;
+    background: var(--papier);
+  }
+  .abo ul {
+    display: grid;
+    gap: 7px;
+    margin: 20px 0 28px;
+    font-size: 17px;
+    line-height: 1.45;
+  }
+  .abo li {
+    position: relative;
+    padding-left: 20px;
+  }
+  .abo li::before {
+    content: "";
+    position: absolute;
+    top: 0.24em;
+    left: 4px;
+    width: 3px;
+    height: 1em;
+    background: var(--tinte);
+    transform: skewX(var(--schraeg));
+  }
+  .abo .knopf {
+    margin: auto 0 0 6px;
+  }
+  .abo-zahl {
+    margin-top: 18px;
+    font-family: var(--font-plakat);
+    font-size: min(34vw, 190px);
+    font-weight: 700;
+    line-height: 0.72;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+  .abo-zahl small {
+    display: block;
+    margin-top: 0.7em;
+    font-size: 0.17em;
+    line-height: 1;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: uppercase;
+  }
+  @media (min-width: 768px) {
+    .abos {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+    .abo {
+      padding-block: 72px 80px;
+    }
+    .abo + .abo {
+      padding-left: 5vw;
+    }
+    .abo-zahl {
+      margin-top: 28px;
+      font-size: min(14.5vw, 300px);
+    }
+  }
+
+  /* Die Treppe aus dem Schwarz ins Weiss (components/grafik/Kette.tsx), wie die Schritte der Startseite. */
+  .treppe > li {
+    padding: 20px var(--rand) 22px;
+    background: var(--stufe);
+    color: var(--auf);
+  }
+  .treppe p:first-child {
+    font-family: var(--font-plakat);
+    font-size: clamp(32px, 9.6vw, 44px);
+    font-weight: 600;
+    line-height: 0.86;
+    text-transform: uppercase;
+  }
+  .treppe strong {
+    font-weight: 600;
+  }
+  .treppe div {
+    margin-top: 6px;
+    font-size: 16px;
+    line-height: 1.45;
+  }
+  @media (min-width: 1024px) {
+    .treppe > li {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      min-height: clamp(116px, 8.6vw, 156px);
+      align-items: center;
+      padding-left: calc(var(--rand) + var(--ein) * clamp(29px, 2.15vw, 39px));
+    }
+    .treppe p:first-child {
+      padding-top: 0.1em;
+      font-size: clamp(44px, 4.4vw, 80px);
+    }
+    .treppe div {
+      max-width: 34rem;
+      margin: 0;
+      font-size: 17px;
+    }
+  }
+
+  /* Die Wand der Sportarten (components/SportKarten.tsx): am Handy Baender, ab 768 px drei schraege Streifen je Reihe. */
+  .wand {
+    display: grid;
+    gap: 4px;
+    overflow: clip;
+  }
+  .wand > li {
+    position: relative;
+    overflow: clip;
+  }
+  .wand-innen {
+    position: relative;
+    display: flex;
+    height: 62vw;
+    align-items: flex-end;
+    padding: 0 var(--rand) 18px;
+  }
+  .wand .foto {
+    position: absolute;
+    inset: 0;
+  }
+  .wand a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+  }
+  .wand a:focus-visible {
+    outline: none;
+  }
+  .wand li:has(a:focus-visible) {
+    outline: 3px solid var(--akzent-flaeche);
+    outline-offset: -3px;
+  }
+  .wand p {
+    max-width: 30rem;
+    margin-top: 6px;
+    font-size: 16px;
+    line-height: 1.4;
+  }
+  @media (min-width: 768px) {
+    .wand {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      --wand-h: clamp(420px, 40vw, 760px);
+    }
+    .wand > li {
+      height: var(--wand-h);
+      transform: skewX(var(--schraeg));
+    }
+    /* Die aeusseren Streifen laufen ueber den Rand hinaus, damit dort keine Ecke fehlt. */
+    .wand > :nth-child(3n + 1) {
+      margin-left: calc(var(--wand-h) * -0.13);
+    }
+    .wand > :nth-child(3n) {
+      margin-right: calc(var(--wand-h) * -0.13);
+    }
+    .wand-innen {
+      height: 100%;
+      padding: 0 calc(var(--wand-h) * 0.13 + 14px) 30px 12px;
+      transform: skewX(calc(var(--schraeg) * -1));
+    }
+    .wand > :nth-child(3n + 1) .wand-innen {
+      padding-left: calc(var(--wand-h) * 0.13 + 24px);
+    }
+    .wand > :nth-child(3n) .wand-innen {
+      padding-right: calc(var(--wand-h) * 0.26 + 14px);
+    }
+    .wand .foto {
+      inset: 0 calc(var(--wand-h) * -0.13);
+    }
+  }
+
+  /* Alle Stimmen auf /bewertungen (components/Bewertungen.tsx): gross, in zwei Spalten. */
+  .stimmen-alle > li {
+    break-inside: avoid;
+    padding-bottom: 44px;
+  }
+  .stimmen-alle h3 {
+    padding-top: 14px;
+    border-top: 4px solid var(--tinte);
+    font-family: var(--font-plakat);
+    font-size: clamp(50px, 14vw, 76px);
+    font-weight: 700;
+    line-height: 0.78;
+    text-transform: uppercase;
+  }
+  .stimmen-alle blockquote {
+    margin-top: 12px;
+    font-size: 18px;
+    font-weight: 500;
+    line-height: 1.4;
+  }
+  .noten {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 28px;
+    padding-bottom: 40px;
+    font-size: 16px;
+    color: var(--grau);
+  }
+  .noten strong {
+    font-weight: 600;
+    color: var(--tinte);
+  }
+  @media (min-width: 768px) {
+    .stimmen-alle {
+      columns: 2;
+      column-gap: 5vw;
+    }
+    .stimmen-alle > li {
+      padding-bottom: 64px;
+    }
+    .stimmen-alle blockquote {
+      font-size: 20px;
+    }
+  }
+
+  /* Der Steckbrief auf /ueber (components/TeamPortraet.tsx): das Foto fuellt seine Haelfte. */
+  .portraet {
+    display: grid;
+    background: var(--papier);
+  }
+  .portraet > picture {
+    aspect-ratio: 1;
+  }
+  .portraet img {
+    object-position: 50% 30%;
+    filter: grayscale(1) contrast(1.06);
+  }
+  .portraet-text {
+    padding: 36px var(--rand) 48px;
+  }
+  .portraet h2 {
+    font-family: var(--font-plakat);
+    font-size: clamp(56px, 17vw, 84px);
+    font-weight: 700;
+    line-height: 0.78;
+    text-transform: uppercase;
+  }
+  .portraet dl {
+    display: grid;
+    gap: 16px 40px;
+    margin-top: 28px;
+  }
+  .portraet dt {
+    font-size: 14px;
+    color: var(--grau);
+  }
+  .portraet dd {
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  @media (min-width: 1024px) {
+    .portraet {
+      grid-template-columns: 1fr 1fr;
+    }
+    .portraet > picture {
+      aspect-ratio: auto;
+      min-height: 50vw;
+    }
+    .portraet-text {
+      align-self: center;
+      padding: 64px var(--rand) 64px 5vw;
+    }
+    .portraet-gedreht > picture {
+      order: 2;
+    }
+    .portraet-gedreht > .portraet-text {
+      padding: 64px 5vw 64px var(--rand);
+    }
+    .portraet h2 {
+      font-size: clamp(84px, 9vw, 170px);
+    }
+    .portraet dl {
+      grid-template-columns: 1fr 1fr;
+      gap: 20px 40px;
+      margin-top: 36px;
+    }
+  }
+
+  /* Das Zitat auf /ueber (components/Geschichte.tsx). */
+  .zitat blockquote {
+    font-family: var(--font-plakat);
+    font-size: clamp(30px, 8.6vw, 44px);
+    font-weight: 600;
+    line-height: 0.92;
+    text-transform: uppercase;
+    text-wrap: pretty;
+  }
+  .zitat figcaption {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 26px;
+    font-size: 16px;
+    color: var(--grau);
+  }
+  .zitat figcaption strong {
+    display: block;
+    font-weight: 600;
+    color: var(--tinte);
+  }
+  @media (min-width: 768px) {
+    .zitat blockquote {
+      font-size: clamp(40px, 4.3vw, 80px);
+      line-height: 0.88;
+    }
+  }
+
+  /* Zwei Spalten mit kraeftiger Linie je Eintrag: Belege, Grundsaetze. */
+  .paare {
+    display: grid;
+    gap: 36px;
+  }
+  .paare > li {
+    padding-top: 14px;
+    border-top: 3px solid var(--tinte);
+  }
+  @media (min-width: 768px) {
+    .paare {
+      grid-template-columns: 1fr 1fr;
+      gap: 56px 5vw;
+    }
+    .paare > li {
+      padding-top: 20px;
+    }
+  }
+
+  /* Die Uebersicht /wissen unter den ersten Lamellen. */
+  .artikel-karten {
+    display: grid;
+    gap: 40px 32px;
+  }
+  .artikel-karten a {
+    display: block;
+  }
+  .artikel-karten .foto {
+    aspect-ratio: 16 / 9;
+  }
+  .artikel-karten h2,
+  .artikel-karten h3 {
+    margin-top: 16px;
+    font-family: var(--font-plakat);
+    font-size: 30px;
+    font-weight: 600;
+    line-height: 0.9;
+    text-transform: uppercase;
+    transition: color var(--dauer) var(--ease-out);
+  }
+  .artikel-karten a:hover :is(h2, h3) {
+    color: var(--akzent);
+  }
+  .artikel-karten p {
+    margin-top: 8px;
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--grau);
+  }
+  .artikel-karten small {
+    display: block;
+    margin-top: 8px;
+    font-size: 14px;
+    color: var(--grau);
+  }
+  @media (min-width: 768px) {
+    .artikel-karten {
+      grid-template-columns: 1fr 1fr;
+      gap: 56px 40px;
+    }
+  }
+  @media (min-width: 1024px) {
+    .artikel-karten {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .artikel-karten :is(h2, h3) {
+      font-size: clamp(32px, 2.5vw, 44px);
+    }
+  }
+
+  /* Die 404 quer ueber den Schnitt (app/not-found.tsx). */
+  .seitenkopf-zahl {
+    display: grid;
+    height: var(--held-h);
+    place-items: center;
+    font-family: var(--font-plakat);
+    font-size: min(46vw, calc(var(--held-h) * 0.96));
+    font-weight: 700;
+    line-height: 0.72;
+    letter-spacing: -0.02em;
+    color: #ffffff;
+    mix-blend-mode: difference;
   }
 
   /* ----------------------------------------------------------------------

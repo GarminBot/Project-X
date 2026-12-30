@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import Markdown from "./Markdown";
 import { Brotkrumen } from "./Strukturdaten";
+import { LESESPALTE, UnterseiteKopf } from "./Unterseite";
 import { kanonisch } from "@/lib/app";
 import { rechtstext, type Rechtstext as Name } from "@/lib/inhalte";
 import { vorschau } from "@/lib/metadaten";
 
 /**
  * Datenschutz, Impressum, AGB — dieselbe Datei wie in der App, hier nur
- * anders gesetzt. Kopf mit Titel und Untertitel, darunter der Text in
- * Leseweite. Die drei Seiten unterscheiden sich nur im Namen der Datei —
+ * anders gesetzt. Der Kopf wie auf jeder Unterseite, darunter der Text auf
+ * Weiss in der Lesespalte der Artikel. Die drei Seiten unterscheiden sich nur im Namen der Datei —
  * und im Impressum stehen unter dem Titel die Menschen mit Foto
  * (`nachKopf`, components/TeamImpressum.tsx, seit 18.10.2026).
  */
@@ -25,17 +26,14 @@ export function rechtstextMetadata(name: Name): Metadata {
 export default function Rechtstext({ name, nachKopf }: { name: Name; nachKopf?: React.ReactNode }) {
   const { kopf, text } = rechtstext(name);
   return (
-    <article className="mx-auto w-full max-w-[1200px] px-5 py-12 sm:px-8 sm:py-16">
+    <article>
       <Brotkrumen pfad={`/${name}`} />
-      <header className="max-w-[62ch] space-y-4 border-b border-linie pb-8">
-        <h1 className="hyphens-auto titel-seite text-tinte">
-          {kopf.titel}
-        </h1>
-        {kopf.untertitel && <p className="text-[18px] leading-[1.5] text-grau">{kopf.untertitel}</p>}
-      </header>
-      {nachKopf}
-      <div className="pt-4">
-        <Markdown text={text} />
+      <UnterseiteKopf kopf={kopf} />
+      <div className="raum hell">
+        <div className={LESESPALTE}>
+          {nachKopf}
+          <Markdown text={text} />
+        </div>
       </div>
     </article>
   );

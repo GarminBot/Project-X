@@ -4,6 +4,7 @@ import { kanonisch } from "@/lib/app";
 import { faqGruppen } from "@/lib/faq";
 import { vorschau } from "@/lib/metadaten";
 import { slug } from "@/lib/slug";
+import { UnterseiteKopf } from "@/components/Unterseite";
 import { Brotkrumen } from "@/components/Strukturdaten";
 
 export const metadata: Metadata = {
@@ -14,38 +15,32 @@ export const metadata: Metadata = {
 };
 
 /**
- * Alle Fragen, nach Gruppen. Die Gruppen kommen aus content/faq/, eine
- * Datei je Gruppe; die Reihenfolge steht in lib/faq.ts. Der Gruppentitel
- * bleibt am Laptop stehen, waehrend die Fragen vorbeirollen.
+ * Alle Fragen, nach Gruppen, schwarz und weiss im Wechsel. Die Gruppen kommen
+ * aus content/faq/, eine Datei je Gruppe; die Reihenfolge steht in lib/faq.ts.
  */
 export default function FaqSeite() {
   const gruppen = faqGruppen();
   return (
     <>
       <Brotkrumen pfad="/faq" />
-      <header className="breit pb-10 pt-14 sm:pb-14 sm:pt-20">
-        <div className="max-w-[62ch] space-y-5">
-          <h1 className="auftritt titel-seite text-tinte">Fragen und Antworten</h1>
-          <p className="auftritt text-[18px] leading-[1.5] text-grau sm:text-[21px]" style={{ "--verzug": "100ms" } as React.CSSProperties}>
-            Was vor dem ersten Konto gefragt wird — und was ehrlich dazugehört.
-          </p>
-        </div>
-        <nav aria-label="Gruppen" className="auftritt mt-8 flex flex-wrap gap-x-6 gap-y-2 text-[15px] font-medium text-grau" style={{ "--verzug": "200ms" } as React.CSSProperties}>
+      <UnterseiteKopf kopf={{ titel: "Fragen und Antworten", untertitel: "Was vor dem ersten Konto gefragt wird — und was ehrlich dazugehört." }} />
+      <nav aria-label="Gruppen" className="raum">
+        <ul className="breit hebe saetze">
           {gruppen.map((g) => (
-            <a key={g.datei} href={`#${slug(g.titel)}`} className="link-nav">
-              {g.titel}
-            </a>
+            <li key={g.datei}>
+              <a href={`#${slug(g.titel)}`}>{g.titel}</a>
+            </li>
           ))}
-        </nav>
-      </header>
-      <div className="breit pb-8">
-        {gruppen.map((g) => (
-          <section key={g.datei} id={slug(g.titel)} className="hebe scroll-mt-24 border-t border-linie py-10 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,3fr)] md:gap-14">
-            <h2 className="mb-4 titel-zeile text-tinte md:sticky md:top-28 md:mb-0 md:self-start">{g.titel}</h2>
+        </ul>
+      </nav>
+      {gruppen.map((g, i) => (
+        <section key={g.datei} id={slug(g.titel)} className={["scroll-mt-16 raum", i % 2 === 0 ? "hell" : ""].join(" ")}>
+          <div className="breit">
+            <h2 className="hebe titel-riese mb-8 sm:mb-14">{g.titel}</h2>
             <Faq fragen={g.fragen} />
-          </section>
-        ))}
-      </div>
+          </div>
+        </section>
+      ))}
     </>
   );
 }

@@ -12,7 +12,7 @@ Nein. Ohne Uhr fehlen Schlaf, Ruhepuls und andere Erholungswerte, und damit ein 
 
 {{geraete_verfuegbar}} lassen sich heute verbinden — Apple Health über die Sync-App auf dem iPhone, Intervals.icu als Ziel für geplante Einheiten. Bei Strava sind die Plätze begrenzt und zurzeit alle vergeben; der Coach nutzt Strava-Daten nicht. Bald kommen {{geraete_bald}} dazu. Was jeweils ankommt, steht unter [Geräte](/geraete).
 
-## Wie verbinde ich Garmin? [start]
+## Wie verbinde ich Garmin?
 
 Mit deinem Garmin-Konto: Du meldest dich direkt bei Garmin an und bestimmst dort, was Sniixx bekommt. Dein Passwort sieht Sniixx nie. Danach kommen neue Trainings und deine Nacht von selbst, sobald deine Uhr synchronisiert hat. Daten kommen ab dem Tag, an dem du verbindest, ältere Einheiten kommen nicht mit. Trennen kannst du jederzeit, in Sniixx oder bei Garmin.
 

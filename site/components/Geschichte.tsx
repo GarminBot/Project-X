@@ -7,7 +7,7 @@ import { teamFotoDa } from "@/lib/teamFoto";
 
 /**
  * „Wie Sniixx entstand“ auf /ueber (content/geschichte.md, Antworten von Fynn
- * und Erich vom 19.10.2026): links die Geschichte, rechts ein Zitat mit Foto,
+ * und Erich vom 19.10.2026): weiss die Geschichte, darunter schwarz das Zitat, gross, mit Foto,
  * Name und Rolle der Person aus content/team.md. Steht `zitat_von` nicht im
  * Team, bricht der Bau — ein Zitat ohne Person dahinter wäre wertlos.
  */
@@ -17,40 +17,39 @@ export default function Geschichte() {
   const von = team.find((m) => m.name === kopf.zitat_von);
   if (kopf.zitat && !von) throw new Error(`content/geschichte.md: „${kopf.zitat_von}“ steht nicht in content/team.md`);
   return (
-    <section id="geschichte" aria-labelledby="geschichte-titel" className="scroll-mt-24 border-t border-linie pt-16 sm:pt-24">
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] lg:gap-16">
-        <div className="hebe">
-          <h2 id="geschichte-titel" className="titel-abschnitt text-tinte">
+    <section id="geschichte" aria-labelledby="geschichte-titel" className="scroll-mt-16">
+      <div className="raum hell">
+        <div className="breit">
+          <h2 id="geschichte-titel" className="hebe titel-riese">
             {kopf.titel}
           </h2>
-          <div className="mt-6 max-w-[62ch] space-y-4">
-            <Markdown text={text} />
+          <div className="hebe mt-8 sm:mt-12">
+            <Markdown text={text} className="spalten" />
           </div>
         </div>
-        {kopf.zitat && von && (
-          <figure className="hebe self-start rounded-[4px] border border-linie bg-papier p-6 sm:p-8">
-            <span aria-hidden="true" className="block text-[64px] font-semibold leading-[0.6] text-akzent">
-              „
-            </span>
-            <blockquote className="mt-4 text-[20px] font-semibold leading-[1.45] text-tinte sm:text-[22px]">
-              <p>{kopf.zitat}</p>
+      </div>
+      {kopf.zitat && von && (
+        <div className="raum">
+          <figure className="breit hebe zitat">
+            <blockquote>
+              <p>«{kopf.zitat}»</p>
             </blockquote>
-            <figcaption className="mt-6 flex items-center gap-4">
+            <figcaption>
               {von.foto ? (
-                <TeamFoto name={von.foto} variante="quadrat" sizes="56px" alt="" className="h-14 w-14 shrink-0 rounded-full" />
+                <TeamFoto name={von.foto} variante="quadrat" sizes="72px" alt="" className="h-[72px] w-[72px] shrink-0 grayscale" />
               ) : (
-                <span aria-hidden className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-toenung text-[18px] font-semibold text-tinte">
+                <span aria-hidden className="flex h-[72px] w-[72px] shrink-0 items-center justify-center bg-toenung text-[18px] font-semibold text-tinte">
                   {von.initialen}
                 </span>
               )}
               <span>
-                <span className="block text-[16px] font-semibold text-tinte">{von.name}</span>
-                <span className="block text-[14px] text-grau">{von.rolle}</span>
+                <strong>{von.name}</strong>
+                {von.rolle}
               </span>
             </figcaption>
           </figure>
-        )}
-      </div>
+        </div>
+      )}
     </section>
   );
 }

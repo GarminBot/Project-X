@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 /**
- * Ein Abschnitt der Startseite, schwarz oder weiss (`hell`). Die Ueberschrift
+ * Ein Abschnitt, schwarz oder weiss (`hell`). Die Ueberschrift
  * laeuft gross ueber die ganze Breite, die Einleitung beginnt auf der Achse in
  * der Mitte — derselben Linie, an der der Tag und der Vergleich geteilt sind
  * (globals.css, .raum). Kein Kicker, kein Strich, kein Kasten.

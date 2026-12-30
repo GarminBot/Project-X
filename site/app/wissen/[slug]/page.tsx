@@ -46,7 +46,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 /**
  * Ein Wissensartikel: oben das Foto als Band mit Titel und Beschreibung (wie
- * jede Unterseite mit Motiv), darunter der Text in EINER Spalte in der Mitte,
+ * jede Unterseite mit Motiv), darunter der Text auf Weiss in EINER Spalte in der Mitte,
  * nach dem ersten Absatz die App-Ansicht, falls der Kopf eine nennt. Unten
  * genau ein Aufruf zur Probezeit — die Zahl kommt aus dem Code
  * (lib/zahlen.ts). Welches Foto, entscheidet lib/wissenBild.ts; ohne Foto
@@ -103,7 +103,6 @@ export default async function ArtikelSeite({ params }: { params: Promise<{ slug:
         <UnterseiteKopf
           kopf={{ titel: a.titel, untertitel: a.beschreibung }}
           foto={a.foto}
-          lesespalte
           oben={
             <>
               <Link href="/wissen" className="link">
@@ -113,29 +112,35 @@ export default async function ArtikelSeite({ params }: { params: Promise<{ slug:
             </>
           }
         />
-        <div className={`${LESESPALTE} pb-20 pt-12 sm:pt-16`}>
-          {/* Die Absaetze fuellen die Spalte: ihre eigene Leseweite (62ch) liesse rechts eine Kante stehen. */}
-          <Markdown text={a.text} nachErstemAbsatz={abbildung} className="space-y-4 [&>ol]:max-w-none [&>p]:max-w-none [&>pre]:max-w-none [&>ul]:max-w-none" />
-          <footer className="mt-14 space-y-6 border-t border-linie pt-8">
-            <div className="space-y-3">
-              <p className="text-[20px] font-semibold leading-tight text-tinte">Ein Plan, der das jeden Tag für dich nachrechnet.</p>
-              <Knopf href={registrierenUrl()}>{ZAHLEN.probezeit_tage} Tage kostenlos testen</Knopf>
-            </div>
-          </footer>
+        <div className="raum hell">
+          <div className={LESESPALTE}>
+            {/* Die Absaetze fuellen die Spalte: ihre eigene Leseweite (62ch) liesse rechts eine Kante stehen. */}
+            <Markdown text={a.text} nachErstemAbsatz={abbildung} className="space-y-4 [&>ol]:max-w-none [&>p]:max-w-none [&>pre]:max-w-none [&>ul]:max-w-none" />
+          </div>
         </div>
-      </article>
-      {weiter.length > 0 && (
-        <section id="weiterlesen" aria-labelledby="weiterlesen-titel" className="border-t border-linie">
-          <div className="breit abschnitt">
-            <h2 id="weiterlesen-titel" className="hebe mb-7 titel-abschnitt text-tinte sm:mb-12">
-              Weiterlesen
-            </h2>
-            <ArtikelKarten liste={weiter} reihe ebene={3} />
-            <div className="hebe mt-12">
-              <Knopf href="/wissen" art="leise">
-                Alle Artikel
+        <footer className="raum">
+          <div className="breit">
+            <p className="hebe titel-riese">Ein Plan, der das jeden Tag für dich nachrechnet.</p>
+            <div className="hebe achse mt-8">
+              <Knopf href={registrierenUrl()} className="ml-[6px]">
+                {ZAHLEN.probezeit_tage} Tage kostenlos testen
               </Knopf>
             </div>
+          </div>
+        </footer>
+      </article>
+      {weiter.length > 0 && (
+        <section id="weiterlesen" aria-labelledby="weiterlesen-titel" className="raum hell">
+          <div className="breit">
+            <h2 id="weiterlesen-titel" className="hebe titel-riese mb-8 sm:mb-14">
+              Weiterlesen
+            </h2>
+          </div>
+          <ArtikelKarten liste={weiter} ebene={3} lamellen />
+          <div className="breit hebe mt-10 sm:mt-14">
+            <Knopf href="/wissen" art="leise" className="ml-[6px]">
+              Alle Artikel
+            </Knopf>
           </div>
         </section>
       )}

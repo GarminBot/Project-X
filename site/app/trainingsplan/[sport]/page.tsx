@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import ArtikelKarten from "@/components/ArtikelKarten";
-import Foto from "@/components/Foto";
 import Knopf from "@/components/Knopf";
 import Markdown from "@/components/Markdown";
 import { SportVerweise } from "@/components/SportKarten";
 import { Brotkrumen } from "@/components/Strukturdaten";
+import { UnterseiteKopf } from "@/components/Unterseite";
 import { sportFoto } from "@/components/grafik/Sportarten";
 import { kanonisch, registrierenUrl } from "@/lib/app";
 import { abschnitte } from "@/lib/kopf";
@@ -39,8 +39,6 @@ export async function generateMetadata({ params }: { params: Promise<{ sport: st
   };
 }
 
-const VERZUG = (ms: number) => ({ "--verzug": `${ms}ms` }) as React.CSSProperties;
-
 /**
  * Was am Ende der Seite über den Stand der Sportart steht: bei „erprobt“ ein
  * Satz, bei „gebaut“ nichts. Bis zum 13.11.2026 stand bei „gebaut“, die Logik
@@ -56,11 +54,10 @@ const STAND_TEXT: Record<SportStand, string | null> = {
 /**
  * Die Seite einer Sportart (seit dem 12.11.2026), aus content/sportarten/.
  *
- * Oben der Titel mit einem Satz und dem einen Knopf, daneben das Foto der
- * Sportart im Hochformat — dasselbe wie auf der Kachel der Startseite, aber
- * nicht als Band über die ganze Breite: die Fotos sind höchstens 800 px
- * breit und wären dort unscharf. Darunter die Abschnitte der Textdatei, je
- * mit der Überschrift links und dem Text rechts. Am Ende der ehrliche Stand,
+ * Oben der Seitenkopf mit dem Foto der Sportart (dasselbe wie auf der
+ * Startseite) und dem einen Knopf. Darunter die Abschnitte der Textdatei,
+ * weiss und schwarz im Wechsel: der Titel links, der Text auf der Achse; ein
+ * Abschnitt mit Tabelle nimmt die ganze Breite. Am Ende der ehrliche Stand,
  * noch einmal der Knopf, passende Wissensartikel und die anderen Sportarten.
  */
 export default async function SportSeite({ params }: { params: Promise<{ sport: string }> }) {
@@ -71,70 +68,77 @@ export default async function SportSeite({ params }: { params: Promise<{ sport: 
   // Nur Artikel, die es gibt, in der Reihenfolge des Kopfs, höchstens drei.
   const weiter = s.artikel.flatMap((a) => artikel.filter((x) => x.slug === a)).slice(0, 3);
   const andere = sportSeiten().filter((x) => x.slug !== s.slug);
+  // Weiss beginnt; was danach kommt, wechselt weiter ab.
+  const hell = (i: number) => i % 2 === 0;
+  const probe = `${ZAHLEN.probezeit_tage} Tage kostenlos testen`;
   return (
     <>
       <Brotkrumen pfad={sportAdresse(s)} titel={s.titel} />
-      <header className="breit grid gap-10 pb-14 pt-14 sm:pb-20 sm:pt-20 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)] lg:items-end lg:gap-16">
-        <div className="max-w-[62ch]">
-          <p className="auftritt mb-5 text-[13px] font-semibold uppercase tracking-[0.06em] text-grau">
-            <Link href={SPORT_PFAD} className="link text-akzent">
-              {SPORT_SEITE.titel}
-            </Link>{" "}
-            · {s.sportart}
-          </p>
-          <h1 className="auftritt hyphens-auto titel-seite text-tinte" style={VERZUG(60)}>
-            {s.titel}
-          </h1>
-          <p className="auftritt mt-5 max-w-[46ch] text-[18px] leading-[1.5] text-grau sm:text-[21px]" style={VERZUG(120)}>
-            {s.untertitel}
-          </p>
-          <div className="auftritt mt-8 flex flex-wrap items-center gap-x-5 gap-y-3" style={VERZUG(180)}>
-            <Knopf href={registrierenUrl()}>{ZAHLEN.probezeit_tage} Tage kostenlos testen</Knopf>
-            <p className="text-[14px] text-grau">Ohne Karte. Die Probezeit beginnt nach der Einrichtung.</p>
-          </div>
-        </div>
-        <Foto name={sportFoto(s.sportart)} sizes="(min-width: 1600px) 550px, (min-width: 1024px) 35vw, 100vw" className="auftritt aspect-[3/2] rounded-[4px] lg:aspect-[4/5]" />
-      </header>
+      <UnterseiteKopf
+        kopf={{ titel: s.titel, untertitel: s.untertitel }}
+        foto={sportFoto(s.sportart)}
+        oben={
+          <Link href={SPORT_PFAD} className="link">
+            {SPORT_SEITE.titel}
+          </Link>
+        }
+      >
+        <Knopf href={registrierenUrl()}>{probe}</Knopf>
+      </UnterseiteKopf>
 
-      {teile.map((t) => (
-        <section key={t.titel} id={anker(t.titel)} className="scroll-mt-24 border-t border-linie">
-          <div className="breit grid gap-6 abschnitt lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-16">
-            <h2 className="hebe max-w-[18ch] titel-abschnitt text-tinte">{t.titel}</h2>
-            <div className="hebe">
-              <Markdown text={t.text} />
+      {teile.map((t, i) => (
+        <section key={t.titel} id={anker(t.titel)} className={["raum scroll-mt-16", hell(i) ? "hell" : ""].join(" ")}>
+          {/^\|/m.test(t.text) ? (
+            <div className="breit">
+              <h2 className="hebe titel-riese">{t.titel}</h2>
+              <div className="hebe mt-7 sm:mt-12 [&_p]:text-[18px]">
+                <Markdown text={t.text} className="space-y-6" />
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="breit">
+              <div className="reihe">
+                <h2 className="hebe titel-reihe">{t.titel}</h2>
+                <div className="hebe">
+                  <Markdown text={t.text} />
+                </div>
+              </div>
+            </div>
+          )}
         </section>
       ))}
 
-      <section id="stand" className="border-t border-linie">
-        <div className="breit grid gap-6 abschnitt lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-16">
-          <h2 className="hebe max-w-[18ch] titel-abschnitt text-tinte">Gut zu wissen</h2>
-          <div className="hebe max-w-[62ch] space-y-4">
-            {STAND_TEXT[s.stand] && <p className="text-[17px] leading-[1.55] text-grau">{STAND_TEXT[s.stand]}</p>}
-            {s.hinweis && <p className="text-[17px] leading-[1.55] text-grau">{s.hinweis}</p>}
-            <p className="text-[17px] leading-[1.55] text-grau">Sniixx stellt keine Diagnosen und ersetzt keine Ärztin und keinen Arzt.</p>
-            <div className="pt-4">
-              <Knopf href={registrierenUrl()}>{ZAHLEN.probezeit_tage} Tage kostenlos testen</Knopf>
+      <section id="stand" className={["raum", hell(teile.length) ? "hell" : ""].join(" ")}>
+        <div className="breit">
+          <div className="reihe">
+            <h2 className="hebe titel-reihe">Gut zu wissen</h2>
+            <div className="hebe max-w-[62ch] space-y-4 text-[17px] leading-[1.55] text-grau">
+              {STAND_TEXT[s.stand] && <p>{STAND_TEXT[s.stand]}</p>}
+              {s.hinweis && <p>{s.hinweis}</p>}
+              <p>Sniixx stellt keine Diagnosen und ersetzt keine Ärztin und keinen Arzt.</p>
+              <p>Ohne Karte. Die Probezeit beginnt nach der Einrichtung.</p>
+              <Knopf href={registrierenUrl()} className="ml-[6px] mt-3">
+                {probe}
+              </Knopf>
             </div>
           </div>
         </div>
       </section>
 
       {weiter.length > 0 && (
-        <section id="weiterlesen" aria-labelledby="weiterlesen-titel" className="border-t border-linie">
-          <div className="breit abschnitt">
-            <h2 id="weiterlesen-titel" className="hebe mb-7 titel-abschnitt text-tinte sm:mb-12">
+        <section id="weiterlesen" aria-labelledby="weiterlesen-titel" className={["raum", hell(teile.length + 1) ? "hell" : ""].join(" ")}>
+          <div className="breit">
+            <h2 id="weiterlesen-titel" className="hebe titel-riese mb-8 sm:mb-14">
               Weiterlesen
             </h2>
-            <ArtikelKarten liste={weiter} reihe ebene={3} />
           </div>
+          <ArtikelKarten liste={weiter} ebene={3} lamellen />
         </section>
       )}
 
-      <section id="sportarten" aria-labelledby="sportarten-titel" className="border-t border-linie">
-        <div className="breit abschnitt">
-          <h2 id="sportarten-titel" className="hebe mb-8 titel-abschnitt text-tinte">
+      <section id="sportarten" aria-labelledby="sportarten-titel" className={["raum", hell(teile.length + (weiter.length > 0 ? 2 : 1)) ? "hell" : ""].join(" ")}>
+        <div className="breit">
+          <h2 id="sportarten-titel" className="hebe titel-riese mb-8 sm:mb-12">
             Weitere Sportarten
           </h2>
           <div className="hebe">

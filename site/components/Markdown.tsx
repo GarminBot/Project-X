@@ -25,7 +25,7 @@ export function Text({ teile }: { teile: Inline[] }) {
             {t.text}
           </strong>
         ) : t.art === "code" ? (
-          <code key={i} className="rounded-[3px] bg-toenung px-1 py-0.5 text-[0.9em] text-tinte">
+          <code key={i} className="bg-toenung px-1 py-0.5 text-[0.9em] text-tinte">
             {t.text}
           </code>
         ) : t.art === "link" ? (
@@ -51,7 +51,7 @@ function ListeBaum({ liste, tiefe }: { liste: Liste; tiefe: number }) {
     <Tag
       className={[
         liste.art === "ol" ? "list-decimal" : "list-disc",
-        "max-w-[62ch] space-y-1.5 pl-5 text-[17px] leading-[1.55] text-grau marker:text-linie",
+        "max-w-[62ch] space-y-1.5 pl-5 text-[17px] leading-[1.55] text-grau marker:text-grau",
         tiefe > 0 ? "mt-1.5" : "",
       ].join(" ")}
     >
@@ -147,7 +147,7 @@ function BlockAnsicht({ block }: { block: Block }) {
       return <Tabelle kopf={block.kopf} zeilen={block.zeilen} />;
     case "code":
       return (
-        <pre className="max-w-[62ch] overflow-x-auto rounded-[4px] bg-toenung p-3 text-[14px] leading-relaxed text-tinte">
+        <pre className="max-w-[62ch] overflow-x-auto bg-toenung p-3 text-[14px] leading-relaxed text-tinte">
           {block.text}
         </pre>
       );

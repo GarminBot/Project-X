@@ -42,7 +42,7 @@ export default function Bild({
       loading={sofort ? "eager" : "lazy"}
       fetchPriority={sofort ? "high" : undefined}
       decoding="async"
-      className={["block h-auto w-full", rahmen === "haarlinie" ? "rounded-[3px] border border-linie" : ""].join(" ")}
+      className={["block h-auto w-full", rahmen === "haarlinie" ? "border border-linie" : ""].join(" ")}
     />
   );
   if (rahmen === "handy") {
@@ -52,5 +52,5 @@ export default function Bild({
       </div>
     );
   }
-  return <div className={`${schwebt ? "schwebt rounded-[3px]" : ""} ${className}`}>{bild}</div>;
+  return <div className={`${schwebt ? "schwebt" : ""} ${className}`}>{bild}</div>;
 }

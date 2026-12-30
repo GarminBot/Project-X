@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Knopf from "@/components/Knopf";
-import Markdown from "@/components/Markdown";
+import Reihe from "@/components/Reihe";
 import SportKarten from "@/components/SportKarten";
 import { Brotkrumen } from "@/components/Strukturdaten";
 import { UnterseiteKopf, unterseiteMetadata } from "@/components/Unterseite";
@@ -16,9 +16,9 @@ export function generateMetadata(): Metadata {
 
 /**
  * Die Übersicht der Sportarten (seit dem 12.11.2026): oben Titel und ein
- * Satz aus content/trainingsplan.md, darunter je Sportart der App eine Karte
+ * Satz aus content/trainingsplan.md, darunter je Sportart der App ein Streifen
  * auf ihre Seite (content/sportarten/, lib/sportarten.ts), danach, was für
- * alle gilt. Ohne Foto im Kopf: die neun Karten sind das Bild der Seite.
+ * alle gilt. Ohne Foto im Kopf: die neun Streifen sind das Bild der Seite.
  *
  * Erreichbar über die Kacheln der Startseite („Für wen“) und die Fusszeile.
  */
@@ -30,25 +30,22 @@ export default function SportartenSeite() {
     <>
       <Brotkrumen pfad={SPORT_PFAD} />
       <UnterseiteKopf kopf={kopf} />
-      <div className="breit pb-16 sm:pb-24">
-        <SportKarten liste={liste} />
+      <SportKarten liste={liste} />
+      <div className="raum hell">
+        <div className="breit">
+          {teile.map((t) => (
+            <Reihe key={t.titel} titel={t.titel} text={t.text} />
+          ))}
+        </div>
       </div>
-      {teile.map((t) => (
-        <section key={t.titel} className="border-t border-linie">
-          <div className="breit grid gap-6 abschnitt lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-16">
-            <h2 className="hebe max-w-[18ch] titel-abschnitt text-tinte">{t.titel}</h2>
-            <div className="hebe">
-              <Markdown text={t.text} />
-            </div>
-          </div>
-        </section>
-      ))}
-      <section className="border-t border-linie">
-        <div className="breit abschnitt">
-          <div className="hebe max-w-[62ch] space-y-5">
-            <p className="text-[24px] font-semibold leading-tight text-tinte sm:text-[30px]">Probier es mit deiner Sportart aus.</p>
-            <p className="text-[17px] leading-[1.55] text-grau">Ohne Karte. Die Probezeit beginnt, wenn die Einrichtung fertig ist.</p>
-            <Knopf href={registrierenUrl()}>{ZAHLEN.probezeit_tage} Tage kostenlos testen</Knopf>
+      <section className="raum">
+        <div className="breit">
+          <h2 className="hebe titel-riese">Probier es mit deiner Sportart aus.</h2>
+          <div className="hebe achse mt-8">
+            <p className="text-[18px] leading-[1.5]">Ohne Karte. Die Probezeit beginnt, wenn die Einrichtung fertig ist.</p>
+            <Knopf href={registrierenUrl()} className="ml-[6px] mt-7">
+              {ZAHLEN.probezeit_tage} Tage kostenlos testen
+            </Knopf>
           </div>
         </div>
       </section>

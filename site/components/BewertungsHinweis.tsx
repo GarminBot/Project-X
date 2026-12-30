@@ -34,7 +34,7 @@ export default function BewertungsHinweis({ stand }: { stand: Bewertungen }) {
     <Link
       href="/bewertungen"
       aria-label={`${schnitt} von 5 Sternen aus ${anzahl} — alle Bewertungen lesen`}
-      className="bewertung-schwebt nacht schwebt hebt-sich fixed right-5 bottom-5 z-20 flex items-center gap-4 rounded-[4px] border border-linie bg-nacht py-3.5 pr-5 pl-5 text-tinte max-sm:gap-3 max-sm:py-2.5 max-sm:pr-4 max-sm:pl-4 lg:right-8 lg:bottom-8"
+      className="bewertung-schwebt nacht schwebt hebt-sich fixed right-5 bottom-5 z-20 flex items-center gap-4 border border-linie bg-nacht py-3.5 pr-5 pl-5 text-tinte max-sm:gap-3 max-sm:py-2.5 max-sm:pr-4 max-sm:pl-4 lg:right-8 lg:bottom-8"
     >
       {/* Auf dem Handy kompakter: in voller Groesse deckte das Siegel im Hero den Untertitel (19.10.2026) und die Balken zum Umschalten (22.12.2026). */}
       <span className="zahl-klein max-sm:text-[34px]">{schnitt}</span>

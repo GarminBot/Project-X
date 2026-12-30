@@ -19,12 +19,12 @@ export default function InstagramReihe({ stand, hoechstens, allein = false }: { 
     </a>
   ) : null;
   return (
-    <div id={allein ? undefined : "instagram"} className={allein ? "" : "mt-16 scroll-mt-24 border-t border-linie pt-10 sm:mt-20"}>
+    <div id={allein ? undefined : "instagram"} className={allein ? "" : "mt-16 scroll-mt-24 border-t-[3px] border-tinte pt-6 sm:mt-20"}>
       {allein ? (
         folgen && <div className="hebe mb-6">{folgen}</div>
       ) : (
         <div className="hebe mb-6 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-          <h3 className="titel-zeile text-tinte">{kopf.titel || "Und auf Instagram"}</h3>
+          <h3 className="titel-reihe">{kopf.titel || "Und auf Instagram"}</h3>
           {folgen}
         </div>
       )}
@@ -45,7 +45,7 @@ function Kachel({ b }: { b: Beitrag }) {
   return (
     <li className="hebe">
       <a href={b.link} className="group block">
-        <div className="kachel relative aspect-square overflow-hidden rounded-[3px] bg-linie">
+        <div className="kachel relative aspect-square overflow-hidden bg-linie">
           {/* Leerer Alternativtext: der Link nennt den Beitrag darunter in Worten, ein Vorleser hoerte ihn sonst zweimal. */}
           <img
             src={bildPfad(b.id, BILD_BREITEN[0])}
@@ -58,7 +58,7 @@ function Kachel({ b }: { b: Beitrag }) {
             decoding="async"
             className="absolute inset-0 h-full w-full object-cover"
           />
-          {art && <span className="absolute right-3 top-3 z-[2] rounded-full bg-tinte/80 px-2.5 py-1 text-[12px] font-semibold text-papier">{art}</span>}
+          {art && <span className="absolute right-3 top-3 z-[2] bg-[#050505] px-2.5 py-1 text-[12px] font-semibold text-white">{art}</span>}
         </div>
         {/* Name und Monat je auf einer Zeile: in einer Kachel von 170 px hing der Trennpunkt sonst am Zeilenende.
             Ein Instagram-Name hat bis 30 Zeichen ohne Leerzeichen — er bricht um, statt die Kachel zu sprengen. */}

@@ -4,31 +4,26 @@ import { sportFoto } from "./grafik/Sportarten";
 import { sportAdresse, type SportSeite } from "@/lib/sportarten";
 
 /**
- * Die Sportarten als Karten auf der Übersicht /trainingsplan: das Foto der
- * Sportart (dasselbe wie auf der Kachel der Startseite), der Titel der Seite
- * und ein Satz dazu. Die ganze Karte ist der Link.
- *
- * Drei je Zeile am Laptop, zwei darunter. Unter 1024 px liegt die erste Karte
- * quer über beide Spalten, wie die grosse Kachel der Startseite: neun Karten
- * in zwei Spalten liessen sonst die letzte allein stehen (9 = 1×2 + 8×1).
- * Die Fotos liegen im Hochformat vor und sind höchstens 800 px breit (das
- * erste 1200) — das reicht für jede dieser Breiten, auch bei doppelter
- * Pixeldichte.
+ * Die Sportarten auf der Übersicht /trainingsplan als Wand (globals.css,
+ * .wand): am Laptop drei schräge Streifen je Reihe, am Handy Bänder über die
+ * ganze Breite. Das Foto ist dasselbe wie auf der Startseite, darauf der Titel
+ * der Seite und ein Satz dazu; der ganze Streifen ist der Link. Die Fotos sind
+ * höchstens 800 px breit, für einen Drittel der Breite reicht das.
  */
 export default function SportKarten({ liste }: { liste: SportSeite[] }) {
   return (
-    <ul className="staffel grid grid-cols-2 gap-x-4 gap-y-12 sm:gap-x-6 lg:grid-cols-3 lg:gap-x-8">
-      {liste.map((s, i) => (
-        <li key={s.slug} className={["hebe", i === 0 ? "col-span-2 lg:col-span-1" : ""].join(" ")}>
-          <Link href={sportAdresse(s)} className="kachel group block">
-            <Foto
-              name={sportFoto(s.sportart)}
-              sizes={i === 0 ? "(min-width: 1600px) 500px, (min-width: 1024px) 31vw, 100vw" : "(min-width: 1600px) 500px, (min-width: 1024px) 31vw, 48vw"}
-              className={["rounded-[4px]", i === 0 ? "aspect-[3/2] lg:aspect-[4/5]" : "aspect-[4/5]"].join(" ")}
-            />
-            <h2 className="mt-4 text-[19px] font-semibold leading-[1.15] text-tinte group-hover:text-akzent sm:text-[24px]">{s.titel}</h2>
-            <p className="mt-1.5 max-w-[36ch] text-[15px] leading-[1.5] text-grau sm:text-[16px]">{s.kachel}</p>
-          </Link>
+    <ul className="wand">
+      {liste.map((s) => (
+        <li key={s.slug} className="kachel">
+          <div className="wand-innen">
+            <Foto name={sportFoto(s.sportart)} schleier="unten" sizes="(min-width: 768px) 44vw, 100vw" />
+            <div className="ueber-foto">
+              <h2 className="titel-reihe">
+                <Link href={sportAdresse(s)}>{s.titel}</Link>
+              </h2>
+              <p>{s.kachel}</p>
+            </div>
+          </div>
         </li>
       ))}
     </ul>
@@ -36,18 +31,19 @@ export default function SportKarten({ liste }: { liste: SportSeite[] }) {
 }
 
 /**
- * Die anderen Sportarten als Zeile von Verweisen — unter jeder Seite einer
- * Sportart, damit keine in einer Sackgasse endet. Der Linktext ist der Titel
- * der Zielseite („Trainingsplan Rennrad“).
+ * Die anderen Sportarten als ein Satz aus Links, am Ende jeder Sportseite —
+ * gesetzt wie die sechs Punkte der Startseite (globals.css, .saetze).
  */
 export function SportVerweise({ liste }: { liste: SportSeite[] }) {
   return (
-    <nav aria-label="Weitere Sportarten" className="flex flex-wrap gap-x-7 gap-y-3 text-[16px] font-semibold text-tinte">
-      {liste.map((s) => (
-        <Link key={s.slug} href={sportAdresse(s)} className="link-nav">
-          {s.titel}
-        </Link>
-      ))}
+    <nav aria-label="Weitere Sportarten">
+      <ul className="saetze px-0">
+        {liste.map((s) => (
+          <li key={s.slug}>
+            <Link href={sportAdresse(s)}>{s.titel}</Link>
+          </li>
+        ))}
+      </ul>
     </nav>
   );
 }

@@ -6414,3 +6414,15 @@ Fynn: «Einplanen ohne ki zeichen».
   - Wer in «15. Januar» läuft. Im Wald ist das Gesicht klein, aber erkennbar. Ist es nicht Fynn, braucht es das Ja der Person, bevor das Reel am 01.01. von selbst hinausgeht.
   - TikTok verlangt bei Werbung für die eigene Firma die Angabe «Promotional content» (Buffer: `metadata.tiktok.isBrandOrganic`). Sie ist nicht gesetzt und lässt sich nach dem Posten nicht mehr ändern.
 - **Dazu am 29.12.:** 52 der 221 Sessions von Fynn haben mit Marketing zu tun und tragen jetzt das Schlagwort «Content». Ob die App sie als Gruppe zeigt, ist von hier aus nicht zu sehen.
+
+## 30.12.2026 — Die ganze Website im neuen Stil (Zweig `website-monster-ganz`, nicht live)
+
+- **Auftrag (Fynn):** „hole den aktuellen stand. und bau im selben stil die ganze website um. stell es aber noch nicht live“. Die Testwebsite vom 22.12. (`testwebsite-monster`) ist dafür mit `main` zusammengeführt, danach folgten alle Unterseiten.
+- **Gebaut:** ein gemeinsamer Kopf für jede Unterseite (`components/Unterseite.tsx`: schwarz und weiss im Winkel geteilt, der Titel quer über die Kante, die Grösse aus gemessenen Buchstabenbreiten), schwarze und weisse Abschnitte im Wechsel, Reihen mit 3-px-Linien statt Karten, scharfe Ecken. Umgestellt sind Funktionen, Geräte, Wissenschaft, Preise, FAQ, Wissen samt 18 Artikeln, Über uns, Sportarten samt neun Unterseiten, Claude und ChatGPT, Bewertungen, Impressum, Datenschutz, AGB und die 404-Seite. Das Menü ist auf jeder Breite dieselbe Tafel und schliesst mit Escape. App-Ansichten stehen als Ausschnitt, am Handy enger gewählt.
+- **Gleich geblieben:** Adressen, Anker, Texte, Preise, Seitentitel und Beschreibungen für Google, strukturierte Daten, Rechtstexte. Verglichen Seite für Seite mit dem Export vor dem Umbau.
+- **Geprüft:** 257 Tests der Website, ESLint und Typprüfung grün; 20 Seitentypen auf elf Breiten von 320 bis 2560 px ohne seitliches Rollen, ohne umbrochene Knöpfe und ohne Titel am Rand; keine toten Links oder Anker; Menü mit der Tastatur; „weniger Bewegung“.
+- **Gelernt:**
+  - `.breit` und `.reihe` am selben Element verlieren den Seitenrand: immer verschachteln.
+  - Titelgrössen nicht aus der Zeichenzahl schätzen: die Buchstaben der Teko sind zwischen 0.26 und 0.84 em breit, und „Impressum“ lief mit dem Mittelwert über den Rand.
+  - Beim Zusammenführen zählen die Fragen mit `[start]` aus beiden Ständen zusammen. Auf der Startseite stehen die acht der Testwebsite.
+- **Offen, bei Fynn:** das Ja zum Austausch. Bis dahin ändert sich an sniixx.com nichts.

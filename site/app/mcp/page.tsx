@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Markdown from "@/components/Markdown";
+import Reihe from "@/components/Reihe";
 import Knopf from "@/components/Knopf";
 import { UnterseiteKopf, unterseiteMetadata } from "@/components/Unterseite";
 import { appUrl, kiEinstiegUrl } from "@/lib/app";
@@ -22,30 +22,35 @@ export function generateMetadata(): Metadata {
 export default function McpSeite() {
   const { kopf, text } = inhalt("mcp.md");
   const { teile } = abschnitte(text);
+  const mitte = Math.ceil(teile.length / 2);
   return (
     <>
       <Brotkrumen pfad="/mcp" />
       <UnterseiteKopf kopf={kopf} />
-      <div className="breit space-y-5 pb-8">
-        {/* Die Adresse, die in Claude oder ChatGPT gehoert — die der App, nicht
-            diese Seite. Wer sniixx.com/mcp eintruege, faende keinen Server. */}
-        <p className="hebe max-w-[62ch] text-[15px] text-grau">
-          Die Adresse für deine KI-App: <code className="rounded-[8px] border border-linie px-2 py-0.5 font-mono text-[14px] text-tinte">{`${appUrl()}/mcp`}</code>
-        </p>
-        {/* Nicht die gewoehnliche Registrierung: der Einstieg merkt sich KI-Apps,
-            sonst fuehrte die App danach in die zehn Schritte des Coachs. */}
-        <Knopf href={kiEinstiegUrl()}>Kostenlos testen</Knopf>
-      </div>
-      <div className="breit pb-16 pt-8">
-        {teile.map((t) => (
-          <section key={t.titel} id={slug(t.titel)} className="hebe scroll-mt-24 border-t border-linie py-12 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-14">
-            <h2 className="max-w-[20ch] titel-zeile text-tinte">{t.titel}</h2>
-            <div className="mt-5 md:mt-0">
-              <Markdown text={t.text} />
-            </div>
-          </section>
-        ))}
-      </div>
+      <section className="raum">
+        <div className="breit">
+          {/* Die Adresse, die in Claude oder ChatGPT gehoert — die der App, nicht
+              diese Seite. Wer sniixx.com/mcp eintruege, faende keinen Server. */}
+          <p className="hebe text-[18px]">Die Adresse für deine KI-App:</p>
+          <p className="hebe adresse">
+            <code>{`${appUrl()}/mcp`}</code>
+          </p>
+          {/* Nicht die gewoehnliche Registrierung: der Einstieg merkt sich KI-Apps,
+              sonst fuehrte die App danach in die zehn Schritte des Coachs. */}
+          <Knopf href={kiEinstiegUrl()} className="hebe ml-[6px] mt-8 sm:mt-12">
+            Kostenlos testen
+          </Knopf>
+        </div>
+      </section>
+      {[teile.slice(0, mitte), teile.slice(mitte)].map((g, i) => (
+        <div key={i} className={i === 0 ? "raum hell" : "raum"}>
+          <div className="breit">
+            {g.map((t) => (
+              <Reihe key={t.titel} id={slug(t.titel)} titel={t.titel} text={t.text} />
+            ))}
+          </div>
+        </div>
+      ))}
     </>
   );
 }

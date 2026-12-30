@@ -20,14 +20,14 @@ export default function TeamImpressum() {
   const mitglieder = teamAus(abschnitte(inhalt("team.md").text).teile, teamFotoDa);
   if (mitglieder.length === 0) return null;
   return (
-    <section aria-label="Die Menschen hinter Sniixx" className="mt-8 max-w-[62ch]">
-      <ul className="grid gap-3 sm:grid-cols-2">
+    <section aria-label="Die Menschen hinter Sniixx" className="mb-12 max-w-[62ch]">
+      <ul className="grid gap-5 sm:grid-cols-2">
         {mitglieder.map((m) => (
-          <li key={m.name} className="flex items-center gap-4 rounded-[4px] border border-linie bg-papier p-4">
+          <li key={m.name} className="flex items-center gap-4">
             {m.foto ? (
-              <TeamFoto name={m.foto} variante="quadrat" sizes="72px" alt={`${m.name}, ${m.rechtlich ?? m.rolle}`} laden="eager" className="h-[72px] w-[72px] shrink-0 rounded-full" />
+              <TeamFoto name={m.foto} variante="quadrat" sizes="72px" alt={`${m.name}, ${m.rechtlich ?? m.rolle}`} laden="eager" className="h-[72px] w-[72px] shrink-0 grayscale" />
             ) : (
-              <div aria-hidden className="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-full bg-toenung text-[24px] font-semibold text-tinte">
+              <div aria-hidden className="flex h-[72px] w-[72px] shrink-0 items-center justify-center bg-toenung text-[24px] font-semibold text-tinte">
                 {m.initialen}
               </div>
             )}
@@ -38,7 +38,7 @@ export default function TeamImpressum() {
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-[14px] text-grau">
+      <p className="mt-5 text-[14px] text-grau">
         Mehr zu den beiden unter{" "}
         <Link href="/ueber" className="link text-akzent">
           Über uns

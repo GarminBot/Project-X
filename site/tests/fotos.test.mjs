@@ -99,10 +99,11 @@ test("jedes Manifest-Foto wird auf einer Seite gebraucht", () => {
   // 18.10.2026 die Menschen statt eines Stockfotos zeigt.
   //
   // „hero-hoch“ zeigte bis zum 22.12.2026 der alte Hero am Handy. Die Website
-  // braucht es nicht mehr, die Marketing-Zentrale schon: sie holt es aus
-  // demselben Ordner. Darum bleibt es, solange es dort genannt ist.
+  // braucht es nicht mehr, das Marketing schon: es holt es aus demselben
+  // Ordner. Darum bleibt es, solange das Register es nennt (bis zum Umzug der
+  // Marketing-Zentrale aus der App stand das in web/lib/marketing/bilder.ts).
   const artikel = new Set(ARTIKEL_FOTOS);
-  const marketing = readFileSync(path.join(SITE, "..", "web", "lib", "marketing", "bilder.ts"), "utf8");
+  const marketing = readFileSync(path.join(SITE, "..", "web", "lib", "marketing", "fotoVerwendung.json"), "utf8");
   for (const name of Object.keys(manifest())) {
     if (name === "hero-hoch") {
       assert.ok(marketing.includes("hero-hoch"), "hero-hoch braucht niemand mehr — aus dem Manifest nehmen");
@@ -236,6 +237,12 @@ test("das Foto-Element liest Alt-Text und Fokus aus dem Manifest und laedt nur d
   // Wettlauf um die Leitung, den das groesste Bild verliert.
   // Seit dem 22.12.2026 ist der Hero ein erzeugtes Bild (components/KiBild.tsx),
   // darum zaehlen beide Elemente zusammen.
-  const sofort = [...QUELLEN.matchAll(/<(Foto|KiBild)\b[^>]*\bsofort\b/g)].map((m) => m[1]);
-  assert.deepEqual(sofort, ["KiBild"], `${sofort.length} Bilder laden sofort — genau eines (der Hero) darf das`);
+  // Seit dem 30.12.2026 hat auch jede Unterseite ihren Hero: das Foto in
+  // UnterseiteKopf fuellt die linke Haelfte des ersten Bildschirms. Es bleibt
+  // bei einem Bild je Seite, denn die Startseite benutzt UnterseiteKopf nicht.
+  const sofort = [...QUELLEN.matchAll(/<(Foto|KiBild)\b[^>]*\bsofort\b/g)].map((m) => m[1]).sort();
+  assert.deepEqual(sofort, ["Foto", "KiBild"], `${sofort.length} Bilder laden sofort — je Seite darf es genau eines, der Hero`);
+  const kopf = readFileSync(path.join(SITE, "components", "Unterseite.tsx"), "utf8");
+  assert.match(kopf, /<Foto\b[^>]*\bsofort\b/, "das sofort geladene Foto gehoert in den Seitenkopf");
+  assert.ok(!readFileSync(path.join(SITE, "app", "page.tsx"), "utf8").includes("UnterseiteKopf"), "die Startseite hat ihren eigenen Hero");
 });

@@ -2,7 +2,7 @@ import Markdown from "./Markdown";
 import type { Grundsatz } from "@/lib/grundsaetze";
 
 /**
- * Die Grundsätze als Karten: der Grundsatz in eigenen Worten, darunter seine
+ * Die Grundsätze in zwei Spalten (globals.css, .paare): der Grundsatz in eigenen Worten, darunter seine
  * Studien — Autoren und Jahr fett, der Titel als Link auf die DOI, dahinter
  * die Zeitschrift. Bewusst ohne Nummern: es sind Grundsätze, keine Liste,
  * die man abzählt (siehe CLAUDE.md, „Die Trainingsgrundlagen sind intern“).
@@ -11,22 +11,22 @@ import type { Grundsatz } from "@/lib/grundsaetze";
  */
 export default function Grundsaetze({ liste }: { liste: Grundsatz[] }) {
   return (
-    <ul className="staffel grid gap-4 md:grid-cols-2 lg:gap-6">
+    <ul className="paare">
       {liste.map((g) => (
-        <li key={g.titel} className="hebe flex flex-col rounded-[4px] border border-linie bg-papier p-5 min-[360px]:p-7">
-          <h3 className="text-[21px] font-semibold leading-[1.15] text-tinte sm:text-[23px]">{g.titel}</h3>
-          <div className="mt-3 [&_p]:text-[16px]">
+        <li key={g.titel} className="hebe">
+          <h3 className="titel-reihe">{g.titel}</h3>
+          <div className="mt-4 max-w-[36rem]">
             <Markdown text={g.text} />
           </div>
-          <p className="mt-6 text-[12px] font-semibold uppercase tracking-[0.06em] text-grau">{g.studien.length === 1 ? "Studie" : "Studien"}</p>
-          <ul className="mt-2 divide-y divide-linie border-t border-linie text-[14px] leading-[1.5] text-grau">
+          <p className="mt-6 text-[15px] font-semibold">{g.studien.length === 1 ? "Studie" : "Studien"}</p>
+          <ul className="mt-2 max-w-[36rem] space-y-2.5 text-[15px] leading-[1.5] text-grau">
             {g.studien.map((s) => (
-              <li key={s.doi} className="py-2.5">
+              <li key={s.doi}>
                 <span className="font-semibold text-tinte">
                   {s.autoren} {s.jahr}
                 </span>
                 {" · "}
-                <a href={`https://doi.org/${s.doi}`} rel="noreferrer" className="text-tinte underline decoration-linie underline-offset-[3px] [overflow-wrap:anywhere] hover:decoration-current">
+                <a href={`https://doi.org/${s.doi}`} rel="noreferrer" className="link text-tinte [overflow-wrap:anywhere]">
                   {s.titel}
                 </a>
                 {" · "}

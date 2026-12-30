@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Fragment } from "react";
-import Bild from "@/components/Bild";
+import ArtikelKarten from "@/components/ArtikelKarten";
 import DieselbeZahl from "@/components/DieselbeZahl";
 import Datenfluss from "@/components/grafik/Datenfluss";
 import Regelkette from "@/components/grafik/Regelkette";
 import Grundsaetze from "@/components/Grundsaetze";
-import Knopf from "@/components/Knopf";
 import Markdown from "@/components/Markdown";
 import Quellen from "@/components/Quellen";
+import Reihe from "@/components/Reihe";
+import Telegram from "@/components/Telegram";
 import { UnterseiteKopf, unterseiteMetadata } from "@/components/Unterseite";
+import { TURNIER } from "@/lib/demoTag";
 import { grundsaetzeAus } from "@/lib/grundsaetze";
 import { inhalt } from "@/lib/inhalte";
 import { abschnitte } from "@/lib/kopf";
@@ -50,136 +51,159 @@ export default function WissenschaftSeite() {
   const unterschiedeKopf = unterschiedeDatei.kopf;
   const unterschiede = abschnitte(unterschiedeDatei.text).teile;
   const stand = new Date(`${QUELLEN_STAND}T12:00:00Z`).toLocaleDateString("de-CH", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Zurich" });
+  const [grundlage, ...rest] = teile;
+  // Was das Modell darf und was nicht, steht als weisse und schwarze Haelfte nebeneinander.
+  const darf = rest.find((t) => t.titel === "Was das Modell darf");
+  const darfNicht = rest.find((t) => t.titel === "Was es nicht darf");
+  if (!grundlage || !darf || !darfNicht) throw new Error("content/wissenschaft.md: ein Abschnitt fehlt (Grundlage, „Was das Modell darf“ oder „Was es nicht darf“).");
+  const vorher = rest.slice(0, rest.indexOf(darf));
+  const nachher = rest.slice(rest.indexOf(darfNicht) + 1);
   return (
     <>
       <Brotkrumen pfad="/wissenschaft" />
       <UnterseiteKopf kopf={kopf} foto="wissenschaft" />
-      <div className="breit pb-8 pt-6 sm:pt-10">
-        {teile.map((t, i) => (
-          <Fragment key={t.titel}>
-            <section id={slug(t.titel)} className={["scroll-mt-24 py-12", i > 0 ? "border-t border-linie" : ""].join(" ")}>
-              <div className="hebe md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-14">
-                <h2 className="max-w-[20ch] titel-zeile text-tinte">{t.titel}</h2>
-                <div className="mt-5 md:mt-0">
-                  <Markdown text={t.text} />
-                </div>
-              </div>
-              {/* Der Datenfluss unter dem ersten Abschnitt, in voller Breite — fuenf Kaesten nebeneinander */}
-              {i === 0 && <Datenfluss className="mt-12" />}
-            </section>
-            {/* Die Grundsaetze mit ihren Studien direkt nach der Grundlage: erst die Haltung, dann die Belege */}
-            {i === 0 && (
-              <section id="grundsaetze" aria-labelledby="grundsaetze-titel" className="scroll-mt-24 border-t border-linie py-12">
-                <header className="hebe mb-10 max-w-[64ch]">
-                  <h2 id="grundsaetze-titel" className="max-w-[24ch] titel-zeile text-tinte">
-                    {grundsaetze.kopf.titel}
-                  </h2>
-                  {grundsaetze.kopf.untertitel && <p className="mt-4 max-w-[62ch] text-[17px] leading-[1.55] text-grau">{grundsaetze.kopf.untertitel}</p>}
-                  <p className="mt-3 text-[15px]">
-                    <a href="#quellen" className="link text-akzent">
-                      Alle Quellen im Verzeichnis
-                    </a>
-                  </p>
-                </header>
-                <Grundsaetze liste={liste} />
-              </section>
-            )}
-          </Fragment>
-        ))}
-        {/*
-          Drei Dinge, die ein Chatbot mit deinen Daten nicht kann — bis zum
-          01.12.2026 der lange Nacht-Abschnitt der Startseite, seither hier,
-          mit seinen drei Beweisen: die Regel auf ihrem Weg, dieselbe Zahl an
-          zwei Orten, der Coach, der den Plan aendert.
-        */}
-        {unterschiede.length > 0 && (
-          <section id="was-ein-chatbot-nicht-kann" aria-labelledby="chatbot-titel" className="scroll-mt-24 border-t border-linie py-12">
-            <h2 id="chatbot-titel" className="hebe max-w-[28ch] titel-zeile text-tinte">
-              {unterschiedeKopf.titel}
-            </h2>
-            <div className="mt-10 space-y-14">
-              {unterschiede[0] && (
-                <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:gap-14">
-                  <div className="hebe">
-                    <h3 className="titel-block max-w-[24ch] text-tinte">{unterschiede[0].titel}</h3>
-                    <div className="mt-3">
-                      <Markdown text={unterschiede[0].text} />
-                    </div>
-                  </div>
-                  <Regelkette className="self-start" />
-                </div>
-              )}
-              {unterschiede[1] && (
-                <div>
-                  <div className="hebe max-w-[62ch]">
-                    <h3 className="titel-block max-w-[24ch] text-tinte">{unterschiede[1].titel}</h3>
-                    <div className="mt-3">
-                      <Markdown text={unterschiede[1].text} />
-                    </div>
-                  </div>
-                  <DieselbeZahl className="mt-8" nebeneinander />
-                </div>
-              )}
-              {unterschiede[2] && (
-                <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-center lg:gap-14">
-                  <div className="hebe">
-                    <h3 className="titel-block max-w-[24ch] text-tinte">{unterschiede[2].titel}</h3>
-                    <div className="mt-3">
-                      <Markdown text={unterschiede[2].text} />
-                    </div>
-                  </div>
-                  <Bild
-                    name="chat-planaenderung"
-                    schwebt
-                    alt="Ein Chat-Ausschnitt: das Turnier am Samstag ist dazugekommen, der Coach trägt es ein, legt die Radtour auf Freitag und kürzt den Longrun am Sonntag"
-                    className="hebe"
-                  />
-                </div>
-              )}
+
+      <div className="raum hell">
+        <div className="breit">
+          <Reihe id={slug(grundlage.titel)} titel={grundlage.titel} text={grundlage.text} />
+        </div>
+      </div>
+      {/* Der Datenfluss nach dem ersten Abschnitt, als Treppe ueber die volle Breite. */}
+      <Datenfluss />
+
+      {/* Die Grundsaetze mit ihren Studien direkt nach der Grundlage: erst die Haltung, dann die Belege */}
+      <section id="grundsaetze" aria-labelledby="grundsaetze-titel" className="raum scroll-mt-16">
+        <header className="breit raum-kopf">
+          <h2 id="grundsaetze-titel" className="hebe titel-riese">
+            {grundsaetze.kopf.titel}
+          </h2>
+          <div className="hebe">
+            {grundsaetze.kopf.untertitel && <p>{grundsaetze.kopf.untertitel}</p>}
+            <a href="#quellen" className="weg">
+              Alle Quellen im Verzeichnis
+            </a>
+          </div>
+        </header>
+        <div className="breit">
+          <Grundsaetze liste={liste} />
+        </div>
+      </section>
+
+      {vorher.length > 0 && (
+        <div className="raum hell">
+          <div className="breit">
+            {vorher.map((t) => (
+              <Reihe key={t.titel} id={slug(t.titel)} titel={t.titel} text={t.text} />
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="haelften">
+        {[darf, darfNicht].map((t, i) => (
+          <section key={t.titel} id={slug(t.titel)} className={i === 0 ? "haelfte haelfte-oben hell" : "haelfte haelfte-oben"}>
+            <h2 className="hebe titel-reihe">{t.titel}</h2>
+            <div className="hebe">
+              <Markdown text={t.text} />
             </div>
           </section>
-        )}
-        <section id="quellen" aria-labelledby="quellen-titel" className="scroll-mt-24 border-t border-linie py-12">
-          <div className="hebe md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-14">
-            <div>
-              <h2 id="quellen-titel" className="max-w-[20ch] titel-zeile text-tinte">
-                {quellen.titel}
+        ))}
+      </div>
+      {nachher.length > 0 && (
+        <div className="raum hell">
+          <div className="breit">
+            {nachher.map((t) => (
+              <Reihe key={t.titel} id={slug(t.titel)} titel={t.titel} text={t.text} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/*
+        Drei Dinge, die ein Chatbot mit deinen Daten nicht kann — bis zum
+        01.12.2026 der lange Nacht-Abschnitt der Startseite, seither hier,
+        mit seinen drei Beweisen: die Regel auf ihrem Weg, dieselbe Zahl an
+        zwei Orten, der Coach, der den Plan aendert.
+      */}
+      {unterschiede.length > 0 && (
+        <section id="was-ein-chatbot-nicht-kann" aria-labelledby="chatbot-titel" className="scroll-mt-16">
+          <div className="raum">
+            <div className="breit">
+              <h2 id="chatbot-titel" className="hebe titel-riese">
+                {unterschiedeKopf.titel}
               </h2>
-              {quellen.untertitel && <p className="mt-4 max-w-[46ch] text-[17px] leading-[1.55] text-grau">{quellen.untertitel}</p>}
-              <p className="mt-3 text-[14px] text-grau">Abgeglichen am {stand}.</p>
-            </div>
-            <div className="mt-8 md:mt-0">
-              <Quellen gruppen={QUELLEN_GRUPPEN} />
+              {unterschiede[0] && <Unterschied titel={unterschiede[0].titel} text={unterschiede[0].text} />}
             </div>
           </div>
-        </section>
-        {artikel.length > 0 && (
-          <section id="artikel" aria-labelledby="artikel-titel" className="scroll-mt-24 border-t border-linie py-12">
-            <div className="hebe md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-14">
-              <h2 id="artikel-titel" className="max-w-[20ch] titel-zeile text-tinte">
-                Zum Weiterlesen
-              </h2>
-              <div className="mt-5 space-y-7 md:mt-0">
-                <p className="max-w-[62ch] text-[17px] leading-[1.55] text-grau">
-                  Einzelne Themen dieser Seite, ausgeführt für das eigene Training.
-                </p>
-                <ul className="space-y-5 border-t border-linie pt-5">
-                  {artikel.map((a) => (
-                    <li key={a.slug}>
-                      <Link href={`/wissen/${a.slug}`} className="link text-[18px] font-bold leading-snug text-tinte">
-                        {a.titel}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-                <Knopf href="/wissen" art="leise">
-                  Alle Artikel
-                </Knopf>
+          <Regelkette />
+          {unterschiede[1] && (
+            <div className="raum hell">
+              <div className="breit">
+                <Unterschied titel={unterschiede[1].titel} text={unterschiede[1].text} oben />
+                <div className="mt-10 sm:mt-16">
+                  <DieselbeZahl />
+                </div>
               </div>
             </div>
-          </section>
-        )}
-      </div>
+          )}
+          {unterschiede[2] && (
+            <div className="haelften">
+              <div className="haelfte">
+                <h3 className="hebe titel-reihe">{unterschiede[2].titel}</h3>
+                <div className="hebe">
+                  <Markdown text={unterschiede[2].text} />
+                </div>
+              </div>
+              <div className="haelfte hell">
+                <Telegram nachrichten={TURNIER} hinweis="Aus dem Chat des Demo-Kontos." />
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      <section id="quellen" aria-labelledby="quellen-titel" className="raum scroll-mt-16">
+        <header className="breit raum-kopf">
+          <h2 id="quellen-titel" className="hebe titel-riese">
+            {quellen.titel}
+          </h2>
+          <div className="hebe">
+            {quellen.untertitel && <p>{quellen.untertitel}</p>}
+            <p className="mt-3 text-[15px] text-grau">Abgeglichen am {stand}.</p>
+          </div>
+        </header>
+        <div className="breit">
+          <Quellen gruppen={QUELLEN_GRUPPEN} />
+        </div>
+      </section>
+
+      {artikel.length > 0 && (
+        <section id="artikel" aria-labelledby="artikel-titel" className="raum hell scroll-mt-16">
+          <header className="breit raum-kopf">
+            <h2 id="artikel-titel" className="hebe titel-riese">
+              Zum Weiterlesen
+            </h2>
+            <div className="hebe">
+              <p>Einzelne Themen dieser Seite, ausgeführt für das eigene Training.</p>
+              <Link href="/wissen" className="weg">
+                Alle Artikel
+              </Link>
+            </div>
+          </header>
+          <ArtikelKarten liste={artikel} ebene={3} lamellen />
+        </section>
+      )}
     </>
+  );
+}
+
+/** Einer der drei Unterschiede: der Titel links, der Text auf der Achse. */
+function Unterschied({ titel, text, oben = false }: { titel: string; text: string; oben?: boolean }) {
+  return (
+    <div className={oben ? "reihe" : "reihe mt-10 sm:mt-16"}>
+      <h3 className="hebe titel-reihe">{titel}</h3>
+      <div className="hebe">
+        <Markdown text={text} />
+      </div>
+    </div>
   );
 }

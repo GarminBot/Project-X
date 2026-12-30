@@ -2,7 +2,7 @@ import { monatText, type Bewertungen as Stand } from "@/lib/bewertungen";
 
 /**
  * Der Schnitt mit seiner Verteilung und die freigegebenen Stimmen
- * (site/lib/bewertungen.ts). Sterne und Balken in Tinte, nicht in Rot: Rot
+ * (site/lib/bewertungen.ts). Sterne in Tinte, nicht in Rot: Rot
  * heisst auf dieser Seite nie „gut“ (CLAUDE.md, Design Signalrot).
  */
 /** Ein gezeichneter Stern — kein Zeichen: die Website fuehrt keine Emojis (tests/design.test.mjs). */
@@ -25,51 +25,43 @@ export function Sterne({ wert, groesse = 18 }: { wert: number; groesse?: number 
   );
 }
 
-/** Alle Stimmen mit der Verteilung der Noten, auf /bewertungen. Die Startseite zeigt components/start/Stimmen.tsx. */
+/**
+ * Alle Stimmen auf /bewertungen, gross und in zwei Spalten; darueber klein der
+ * Schnitt und wie sich die Noten verteilen, als Zahlen statt als Balken. Die
+ * Startseite zeigt components/start/Stimmen.tsx.
+ */
 export default function Bewertungen({ stand }: { stand: Stand }) {
   const schnitt = stand.schnitt ?? 0;
-  const groesste = Math.max(1, ...Object.values(stand.verteilung));
-  const { stimmen } = stand;
   return (
-    <div className="grid gap-10 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] lg:gap-16">
-      <div className="hebe lg:sticky lg:top-28 lg:self-start">
-        {/* Ohne .ziffern: unter tabellarischen Ziffern stuende auch der Punkt auf Ziffernbreite („4 . 6“). */}
-        <p className="zahl-gross text-tinte">{schnitt.toFixed(1)}</p>
-        <p className="mt-3">
-          <Sterne wert={schnitt} groesse={24} />
-        </p>
-        <p className="mt-2 text-[15px] text-grau">
+    <>
+      <div className="hebe noten">
+        <p>
+          <strong aria-hidden="true">{schnitt.toFixed(1)}</strong> <Sterne wert={schnitt} />{" "}
           <span className="sr-only">{`${schnitt.toFixed(1)} von 5 Sternen, `}</span>aus {stand.anzahl} {stand.anzahl === 1 ? "Bewertung" : "Bewertungen"}
         </p>
-        <ul className="mt-6 space-y-1.5" aria-label="Verteilung der Noten">
+        <ul className="flex flex-wrap gap-x-5" aria-label="Verteilung der Noten">
           {(["5", "4", "3", "2", "1"] as const).map((n) => (
-            <li key={n} className="grid grid-cols-[1.5rem_minmax(0,1fr)_2rem] items-center gap-3 text-[13px] text-grau">
-              <span className="ziffern">
-                {n}
-                <span className="sr-only"> Sterne</span>
-              </span>
-              <span className="h-2 overflow-clip rounded-full bg-linie">
-                <span className="block h-full rounded-full bg-tinte" style={{ width: `${(stand.verteilung[n] / groesste) * 100}%` }} />
-              </span>
-              <span className="ziffern text-right">{stand.verteilung[n]}</span>
+            <li key={n}>
+              {n} {n === "1" ? "Stern" : "Sterne"}: <strong>{stand.verteilung[n]}</strong>
             </li>
           ))}
         </ul>
       </div>
-      {stimmen.length > 0 ? (
-        <ul className="staffel grid gap-4 sm:grid-cols-2">
-          {stimmen.map((s, i) => (
-            <li key={i} className="hebe flex flex-col rounded-[4px] border border-linie bg-papier p-6">
-              <p>
-                <Sterne wert={s.wert} />
-                <span className="sr-only">{`${s.wert} von 5 Sternen`}</span>
+      {stand.stimmen.length > 0 && (
+        <ul className="stimmen-alle">
+          {stand.stimmen.map((s, i) => (
+            <li key={i} className="hebe">
+              <h3>{s.name ?? "Anonym"}</h3>
+              <p className="stimmen-wer">
+                <Sterne wert={s.wert} groesse={15} />
+                <span className="sr-only">{`${s.wert} von 5 Sternen, `}</span>
+                <span>{[s.sportart, monatText(s.monat)].filter(Boolean).join(" · ")}</span>
               </p>
-              {s.text ? <blockquote className="mt-3 flex-1 text-[16px] leading-[1.5] text-tinte">«{s.text}»</blockquote> : <div className="flex-1" />}
-              <p className="mt-4 text-[13px] text-grau">{[s.name ?? "Ohne Namen", s.sportart, monatText(s.monat)].filter(Boolean).join(" · ")}</p>
+              {s.text && <blockquote>«{s.text}»</blockquote>}
             </li>
           ))}
         </ul>
-      ) : null}
-    </div>
+      )}
+    </>
   );
 }

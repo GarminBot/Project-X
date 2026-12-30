@@ -11,20 +11,25 @@ export const metadata: Metadata = { robots: { index: false, follow: true } };
 
 export default function NichtGefunden() {
   return (
-    <section className="breit py-24 sm:py-32">
-      <p className="auftritt ziffern text-[13px] font-semibold text-akzent">404</p>
-      <h1 className="auftritt mt-3 max-w-[20ch] hyphens-auto titel-seite text-tinte" style={{ "--verzug": "80ms" } as React.CSSProperties}>
-        Diese Seite gibt es nicht.
-      </h1>
-      <p className="auftritt mt-5 max-w-[52ch] text-[17px] leading-[1.55] text-grau" style={{ "--verzug": "160ms" } as React.CSSProperties}>
-        Vielleicht ist der Link alt, oder du suchst die App: die läuft unter einer eigenen Adresse.
-      </p>
-      <div className="auftritt mt-8 flex flex-wrap gap-3" style={{ "--verzug": "240ms" } as React.CSSProperties}>
-        <Knopf href="/">Zur Startseite</Knopf>
-        <Knopf href={anmeldenUrl()} art="leise">
-          Zur App
-        </Knopf>
+    <>
+      <div aria-hidden="true" className="seitenkopf seitenkopf-flach">
+        <div className="seitenkopf-buehne" />
+        <p className="auftritt seitenkopf-zahl">404</p>
       </div>
-    </section>
+      <section className="raum">
+        <div className="breit">
+          <h1 className="auftritt titel-riese">Diese Seite gibt es nicht.</h1>
+          <div className="auftritt achse mt-8" style={{ "--verzug": "100ms" } as React.CSSProperties}>
+            <p className="max-w-[52ch] text-[18px] leading-[1.5]">Vielleicht ist der Link alt, oder du suchst die App: die läuft unter einer eigenen Adresse.</p>
+            <div className="ml-[6px] mt-7 flex flex-wrap gap-4">
+              <Knopf href="/">Zur Startseite</Knopf>
+              <Knopf href={anmeldenUrl()} art="leise">
+                Zur App
+              </Knopf>
+            </div>
+          </div>
+        </div>
+      </section>
+    </>
   );
 }

@@ -1,7 +1,5 @@
 /*
-  Das eine Skript der Website, unter 7 KB. Was jeder Punkt tut: README.md
-  1 html.bewegt · 2 .hebe · 3 data-zaehler · 4 Herkunft · 5 Hinweis · 6 Film
-  7 Aktionscode · 8 Besuche zaehlen · 9 Held.tsx: Video anhalten
+  Das eine Skript der Website, unter 7 KB. Was die Punkte 1 bis 10 tun: README.md
 */
 (function () {
   var d = document;
@@ -195,4 +193,9 @@
     requestAnimationFrame(schritt);
   }
   sobald(d.querySelectorAll("[data-zaehler]"), zaehle, { threshold: 0.5 });
+  // 10
+  d.addEventListener("keydown", function (e) {
+    var m = d.querySelector(".kopf-menue[open]");
+    if (m && e.key === "Escape") m.open = false;
+  });
 })();

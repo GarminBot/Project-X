@@ -7,17 +7,17 @@ import { menueSeiten } from "@/lib/wissen";
 import { ZAHLEN } from "@/lib/zahlen";
 
 /**
- * Kopfzeile: schwarz, 64 px, klebt oben (globals.css, .kopf). Links das Logo
- * auf dem schraeg geschnittenen Reiter der Vorlage, in der Mitte die Seiten,
- * rechts der Weg ins Konto. Beide Wege zeigen auf die App-Adresse aus
+ * Kopfzeile: 64 px, klebt oben, links schwarz, rechts weiss, geschnitten wie
+ * der Seitenkopf darunter (globals.css, .kopf). Links das Logo, rechts der Weg
+ * ins Konto und das Menue. Beide Wege zeigen auf die App-Adresse aus
  * lib/app.ts, die Zahl kommt aus lib/zahlen.ts. Die Seiten liefert
  * `menueSeiten()` (lib/wissen.ts) — dieselbe Liste wie in der Fusszeile;
- * davor die Sportarten, wie in der Vorlage: in der schmalen Teko passen acht
- * Punkte ab 1240 px in die Zeile.
+ * davor die Sportarten.
  *
- * Darunter ein nativer Aufklapper in derselben Zeile — kein Skript, kein
- * Zustand, per Tastatur bedienbar. Die Tafel haengt an der Kopfzeile und
- * rollt fuer sich, wenn sie laenger ist als der Bildschirm.
+ * Das Menue ist auf jeder Breite ein nativer Aufklapper ueber die ganze
+ * Flaeche — kein Skript, kein Zustand, per Tastatur bedienbar. Bis zum
+ * 30.12.2026 standen die Punkte ab 1240 px in der Zeile; auf der Startseite
+ * schon seit dem 22.12.2026 nicht mehr, seither nirgends.
  */
 export default function Kopf() {
   const seiten = [SPORT_SEITE, ...menueSeiten()];
@@ -27,13 +27,6 @@ export default function Kopf() {
         <Link href="/" className="kopf-reiter" aria-label="Sniixx, zur Startseite">
           <Wortmarke mitZeichen={false} groesse={25} />
         </Link>
-        <nav aria-label="Hauptnavigation" className="kopf-links">
-          {seiten.map((s) => (
-            <Link key={s.pfad} href={s.pfad} className="link-nav">
-              {s.titel}
-            </Link>
-          ))}
-        </nav>
         <div className="ml-auto flex shrink-0 items-center gap-3 sm:gap-6">
           <a href={anmeldenUrl()} className="kopf-konto link-nav">
             Anmelden

@@ -14,16 +14,16 @@ export const metadata: Metadata = {
 };
 
 /**
- * Die Liste der Wissensartikel, im Raster der Website: zwei Karten je Zeile,
- * jede mit ihrem Foto (dasselbe wie im Kopf des Artikels, lib/wissenBild.ts).
- * Bis zum 13.10.2026 eine schmale Liste ohne Bild am linken Rand. Die Karte
- * ist dieselbe wie auf der Startseite und unter jedem Artikel
- * (components/ArtikelKarten.tsx). Ohne Artikel ein ehrlicher Satz statt einer
- * leeren Rubrik — und dann steht /wissen weder im Menue noch in der
- * Fusszeile (lib/wissen.ts, menueSeiten).
+ * Die Liste der Wissensartikel: die neusten drei bis fuenf als Lamellen ueber
+ * die ganze Breite, der Rest im Raster zu dritt, ohne Luecke in der letzten
+ * Zeile. Jeder Artikel mit seinem Foto (dasselbe wie im Kopf des Artikels,
+ * lib/wissenBild.ts), aus components/ArtikelKarten.tsx. Ohne Artikel ein
+ * ehrlicher Satz statt einer leeren Rubrik — und dann steht /wissen weder im
+ * Menue noch in der Fusszeile (lib/wissen.ts, menueSeiten).
  */
 export default function WissenSeite() {
   const liste = alleArtikel();
+  const gross = Math.min(liste.length, 3 + (liste.length % 3));
   return (
     <>
       <Brotkrumen pfad="/wissen" />
@@ -33,13 +33,22 @@ export default function WissenSeite() {
           untertitel: "Was hinter einem Plan steht, der nachrechnet: Periodisierung, Zonen, Tapering, Erholung, Ernährung — und wie Sniixx damit plant.",
         }}
       />
-      <div className="breit pb-20">
-        {liste.length === 0 ? (
-          <p className="max-w-[62ch] text-[17px] leading-relaxed text-grau">Die ersten Artikel sind in Arbeit.</p>
-        ) : (
-          <ArtikelKarten liste={liste} />
-        )}
-      </div>
+      {liste.length === 0 ? (
+        <div className="breit raum">
+          <p className="max-w-[62ch] text-[18px] leading-relaxed">Die ersten Artikel sind in Arbeit.</p>
+        </div>
+      ) : (
+        <>
+          <ArtikelKarten liste={liste.slice(0, gross)} lamellen mitText />
+          {liste.length > gross && (
+            <div className="raum hell">
+              <div className="breit">
+                <ArtikelKarten liste={liste.slice(gross)} />
+              </div>
+            </div>
+          )}
+        </>
+      )}
     </>
   );
 }

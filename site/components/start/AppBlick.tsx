@@ -7,7 +7,7 @@ import { BILDER, type BildName } from "@/lib/bilder";
  * eine halbe Seite oder ein Handy verkleinert waere ihr Text 5 px hoch.
  *
  * `quer` ist der Ausschnitt ab 1024 px, `hoch` der engere darunter, je
- * [links, oben, Breite, Hoehe] in Pixeln der Datei. Wer die Ansichten neu
+ * [links, oben, Breite, Hoehe] in Pixeln der Datei. `voll` fuellt die Spalte. Wer die Ansichten neu
  * schiesst, sieht hier nach: ein verschobenes Raster verschiebt den Ausschnitt.
  */
 export type Ausschnitt = readonly [number, number, number, number];
@@ -19,9 +19,9 @@ function masse(name: BildName, [x, y, b, h]: Ausschnitt, p: string): Record<stri
   return { [`--${p}-b`]: prozent(m.breite / b), [`--${p}-x`]: prozent(-x / b), [`--${p}-y`]: prozent(-y / h), [`--${p}-r`]: (b / h).toFixed(4) };
 }
 
-export default function AppBlick({ name, alt, quer, hoch = quer }: { name: BildName; alt: string; quer: Ausschnitt; hoch?: Ausschnitt }) {
+export default function AppBlick({ name, alt, quer, hoch = quer, voll = false, className = "" }: { name: BildName; alt: string; quer: Ausschnitt; hoch?: Ausschnitt; voll?: boolean; className?: string }) {
   return (
-    <div className="blick" style={{ ...masse(name, quer, "quer"), ...masse(name, hoch, "hoch") }}>
+    <div className={["blick", voll ? "blick-voll" : "", className].filter(Boolean).join(" ")} style={{ ...masse(name, quer, "quer"), ...masse(name, hoch, "hoch") }}>
       <div>
         <Bild name={name} alt={alt} rahmen="keiner" />
       </div>

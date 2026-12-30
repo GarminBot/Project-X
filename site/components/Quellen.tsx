@@ -38,23 +38,23 @@ function Eintrag({ q }: { q: Quelle }) {
 
 export default function Quellen({ gruppen }: { gruppen: QuellenGruppe[] }) {
   return (
-    <div className="border-t border-linie">
+    <div>
       {gruppen.map((g) => {
         const anzahl = g.teile.reduce((n, t) => n + t.quellen.length, 0);
         return (
-          <details key={g.titel} className="border-b border-linie">
-            <summary className="flex cursor-pointer list-none items-baseline justify-between gap-6 py-5 text-[18px] font-bold leading-snug text-tinte [&::-webkit-details-marker]:hidden sm:text-[19px]">
+          <details key={g.titel} className="frage">
+            <summary>
               <span>
-                {g.titel} <span className="ml-1 text-[15px] font-semibold text-grau">{anzahl}</span>
+                {g.titel} <span className="text-grau">{anzahl}</span>
               </span>
-              <span aria-hidden="true" className="plus shrink-0 text-[26px] font-light leading-none text-grau">
+              <span aria-hidden="true" className="plus shrink-0 text-akzent">
                 +
               </span>
             </summary>
-            <div className="space-y-6 pb-7">
+            <div className="space-y-7">
               {g.teile.map((t, i) => (
                 <div key={t.titel ?? i}>
-                  {t.titel && <h3 className="mb-3 text-[13px] font-semibold uppercase tracking-[0.06em] text-grau">{t.titel}</h3>}
+                  {t.titel && <h3 className="mb-3 text-[16px] font-semibold">{t.titel}</h3>}
                   <ol className="space-y-3">
                     {t.quellen.map((q) => (
                       <Eintrag key={q.doi ?? q.pmid ?? q.isbn} q={q} />

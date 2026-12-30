@@ -7,9 +7,9 @@ import { teamFotoEintrag } from "@/lib/teamFoto";
 
 /**
  * Eine Person auf /ueber (Entwurf B „Zwei Geschichten“, gewählt von Fynn am
- * 18.10.2026): grosses Foto im Hochformat, daneben Rolle, Name, Text und der
- * Steckbrief aus content/team.md (Felder `zeile`). Die zweite Person steht
- * gespiegelt, das Foto rechts — auf dem Handy immer Foto, dann Text.
+ * 18.10.2026): das Foto füllt eine Hälfte, daneben Rolle, Name, Text und der
+ * Steckbrief aus content/team.md (Felder `zeile`). Die erste Person steht auf
+ * Weiss, die zweite gespiegelt auf Schwarz — auf dem Handy immer Foto, dann Text.
  *
  * Ohne Foto eine Fläche mit den Initialen im selben Format, damit der
  * Abschnitt nicht in sich zusammenfällt.
@@ -17,43 +17,28 @@ import { teamFotoEintrag } from "@/lib/teamFoto";
 export default function TeamPortraet({ m, gespiegelt = false, zuerst = false }: { m: Mitglied; gespiegelt?: boolean; zuerst?: boolean }) {
   const foto = m.foto ? teamFotoEintrag(m.foto) : null;
   return (
-    <section
-      aria-labelledby={`person-${slug(m.name)}`}
-      className={[
-        "grid items-center gap-8 lg:gap-16",
-        gespiegelt ? "lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]" : "lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]",
-      ].join(" ")}
-    >
-      <div className={["hebe", gespiegelt ? "lg:order-2" : ""].join(" ")}>
-        {m.foto && foto ? (
-          <TeamFoto
-            name={m.foto}
-            variante="gross"
-            sizes="(min-width: 1600px) 660px, (min-width: 1024px) 42vw, (min-width: 640px) 576px, 100vw"
-            alt={foto.alt}
-            laden={zuerst ? "eager" : "lazy"}
-            className="aspect-[3/4] w-full max-w-[36rem] rounded-[4px]"
-          />
-        ) : (
-          <div aria-hidden className="flex aspect-[3/4] w-full max-w-[36rem] items-center justify-center rounded-[4px] bg-toenung text-[96px] font-semibold text-tinte">
-            {m.initialen}
-          </div>
-        )}
-      </div>
-      <div className={["hebe", gespiegelt ? "lg:order-1" : ""].join(" ")}>
-        <p className="kicker">{m.rolle}</p>
-        <h2 id={`person-${slug(m.name)}`} className="mt-3 titel-seite text-tinte">
+    <section aria-labelledby={`person-${slug(m.name)}`} className={gespiegelt ? "portraet portraet-gedreht" : "portraet hell"}>
+      {m.foto && foto ? (
+        <TeamFoto name={m.foto} variante="gross" sizes="(min-width: 1024px) 50vw, 100vw" alt={foto.alt} laden={zuerst ? "eager" : "lazy"} />
+      ) : (
+        <div aria-hidden className="flex aspect-square w-full items-center justify-center bg-toenung text-[96px] font-semibold text-tinte">
+          {m.initialen}
+        </div>
+      )}
+      <div className="portraet-text">
+        <h2 id={`person-${slug(m.name)}`} className="hebe">
           {m.name}
         </h2>
-        <div className="mt-6 max-w-[46ch] [&_p]:text-[19px] sm:[&_p]:text-[21px]">
+        <p className="hebe mt-2 text-[17px] font-semibold text-akzent">{m.rolle}</p>
+        <div className="hebe mt-6 max-w-[36rem] sm:[&_p]:text-[19px]">
           <Markdown text={m.text} />
         </div>
         {m.zeilen.length > 0 && (
-          <dl className="mt-8 max-w-[46ch] divide-y divide-linie border-y border-linie">
+          <dl className="hebe">
             {m.zeilen.map((z) => (
-              <div key={z.titel} className="flex justify-between gap-6 py-3 text-[15px]">
-                <dt className="shrink-0 text-grau">{z.titel}</dt>
-                <dd className="text-right font-semibold text-tinte">
+              <div key={z.titel}>
+                <dt>{z.titel}</dt>
+                <dd>
                   <Text teile={inline(z.wert)} />
                 </dd>
               </div>

@@ -25,3 +25,9 @@ export const TURNIER_ANTWORT = [
   "Erledigt. Das Turnier steht am Samstag um 14 Uhr im Plan und im Wettkampfkalender.",
   "Die Radtour habe ich auf Freitagabend gelegt, 60 statt 90 Minuten, damit die Beine am Samstag frisch sind. Der Longrun bleibt am Sonntag, aber mit 80 statt 100 Minuten: nach einem Turnier ist das die bessere Dosis. Donnerstag bleiben die Intervalle.",
 ];
+
+/** Die Frage zum Turnier und die Antwort als Unterhaltung (/funktionen, /wissenschaft). */
+export const TURNIER: { von: "coach" | "du"; zeit: string; text: string }[] = [
+  { von: "du", zeit: "12:10", text: "Am Samstag ist ein Fussballturnier dazugekommen, 14 Uhr. Passt das mit der Radtour?" },
+  { von: "coach", zeit: "12:11", text: TURNIER_ANTWORT.join("\n\n") },
+];
