@@ -57,6 +57,27 @@ export const WOCHE = [
   { tag: "So", titel: "Langer Lauf", unter: "08:30", dazwischen: "Kaum geschlafen" },
 ] as const;
 
+/**
+ * «Lea hat Turnier»: dieselbe App-Geschichte, erzählt mit der festen Figur (ANZEIGE.md).
+ * Von dazwischen bis neu gelten die Zeiten von oben, dort läuft dieselbe Aufnahme.
+ */
+export const LEA = {
+  dauer: 645,
+  T: { ...T, absagen: 90, schreib: 150, app: 204, morgen: 420, feld: 480, sport: 480, schluss: 540 },
+  text: {
+    samstag: "Samstag:|90 Minuten Rad.",
+    turnier: "Und um 14 Uhr|*Turnier.*",
+    absagen: "Absagen?|Nein.",
+    schreib: "Schreib es|deinem Coach.",
+    genuegt: "Eine Nachricht|genügt.",
+    antwort: "Er plant um.",
+    neu: "60 statt 90|Minuten.",
+    morgen: "Morgens|auf die Rolle.",
+    feld: "Um 14 Uhr|aufs Feld.",
+    ki: "Filmszenen: KI-generiert",
+  },
+} as const;
+
 export type Cue = { bild: number; art: string; i?: number };
 /** Klänge zum Bild; Zeiten aus derselben Karte. */
 export const cues = (): Cue[] => [
@@ -70,3 +91,22 @@ export const cues = (): Cue[] => [
   { bild: T.neu + 30, art: "pop", i: 0 },
   { bild: T.sport, art: "whoosh" },
 ];
+
+export const cuesLea = (): Cue[] => {
+  const t = LEA.T;
+  return [
+    { bild: t.striche[0], art: "stempel", i: 0 },
+    { bild: t.striche[2], art: "stempel", i: 2 },
+    { bild: t.absagen, art: "whoosh" },
+    ...Array.from({ length: 9 }, (_, i) => ({ bild: t.schreib + 4 + i * 5, art: "tippen" })),
+    { bild: t.app, art: "whoosh" },
+    ...Array.from({ length: 11 }, (_, i) => ({ bild: t.dazwischen + 10 + i * 4, art: "tippen" })),
+    { bild: t.senden, art: "senden" },
+    { bild: t.antwort, art: "empfangen" },
+    { bild: t.neu, art: "whoosh" },
+    { bild: t.neu + 30, art: "pop", i: 0 },
+    { bild: t.morgen, art: "whoosh" },
+    { bild: t.feld, art: "whoosh" },
+    { bild: t.feld + 16, art: "stempel", i: 0 }, // der Schuss
+  ];
+};

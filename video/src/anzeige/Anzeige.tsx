@@ -11,24 +11,24 @@ import { T, TEXT, WOCHE, type Format, type Haken } from "./daten";
  * Die App ist echt: gefilmt mit dem product-demo-agent-toolkit im Demo-Konto
  * (public/anzeige, lokal). Hier entstehen Einstieg, Kamera, Sätze und Schlusskarte.
  */
-const k = (f: number, a: number, b: number, e: (x: number) => number = AUS) => interpolate(f, [a, b], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: e });
+export const k = (f: number, a: number, b: number, e: (x: number) => number = AUS) => interpolate(f, [a, b], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: e });
 const mix = (a: number, b: number, p: number) => a + (b - a) * p;
 const LINEAR = Easing.linear;
 
-type Lage = {
+export type Lage = {
   text: { x: number; y: number; b: number; gross: number; satz: number };
   woche: { x: number; y: number; b: number; zeile: number };
   /** Wohin die Kamera den Blickpunkt im Handy legt, und wie gross das Handy bei Zoom 1 ist. */
   handy: { x: number; y: number; breite: number };
   demo: { x: number; y: number };
 };
-const LAGE: Record<Format, Lage> = {
+export const LAGE: Record<Format, Lage> = {
   hoch: { text: { x: 72, y: 258, b: 930, gross: 136, satz: 112 }, woche: { x: 72, y: 880, b: 868, zeile: 138 }, handy: { x: 540, y: 1010, breite: 800 }, demo: { x: 72, y: 210 } },
   feed: { text: { x: 64, y: 78, b: 950, gross: 116, satz: 92 }, woche: { x: 64, y: 600, b: 952, zeile: 142 }, handy: { x: 540, y: 800, breite: 720 }, demo: { x: 64, y: 34 } },
   quer: { text: { x: 110, y: 300, b: 900, gross: 116, satz: 104 }, woche: { x: 950, y: 244, b: 870, zeile: 148 }, handy: { x: 1400, y: 540, breite: 560 }, demo: { x: 110, y: 1000 } },
 };
 
-const Satz: React.FC<{ text: string; von: number; bis: number; groesse: number; x: number; y: number; b: number; sofort?: boolean; farbe?: string }> = ({ text, von, bis, groesse, x, y, b, sofort, farbe = F.weiss }) => {
+export const Satz: React.FC<{ text: string; von: number; bis: number; groesse: number; x: number; y: number; b: number; sofort?: boolean; farbe?: string }> = ({ text, von, bis, groesse, x, y, b, sofort, farbe = F.weiss }) => {
   const f = useCurrentFrame();
   if (f < von || f >= bis) return null;
   return (
@@ -95,16 +95,17 @@ const kamera = (f: number, format: Format) => {
   return { x: mix(vor.x, jetzt.x, p), y: mix(vor.y, jetzt.y, p), z: mix(vor.z, jetzt.z, p) * drift };
 };
 
-const App: React.FC<{ format: Format; l: Lage }> = ({ format, l }) => {
+/** `ab` und `bis`: wann das Handy kommt und geht. Was darin läuft, steht in aufnahmen.ts. */
+export const App: React.FC<{ format: Format; l: Lage; ab?: number; bis?: number }> = ({ format, l, ab = T.schon, bis: ende = T.schluss }) => {
   const f = useCurrentFrame();
   const { height } = useVideoConfig();
-  if (f < T.schon - 2 || f >= T.schluss + 7) return null;
+  if (f < ab - 2 || f >= ende + 7) return null;
   const c = kamera(f, format);
   const breite = l.handy.breite * c.z;
   const rand = breite * 0.034;
   const s = (breite - 2 * rand) / SCREEN_W;
-  const ein = k(f, T.schon, T.schon + 20, SCHLAG);
-  const weg = k(f, T.schluss - 5, T.schluss + 7, Easing.in(Easing.cubic));
+  const ein = k(f, ab, ab + 20, SCHLAG);
+  const weg = k(f, ende - 5, ende + 7, Easing.in(Easing.cubic));
   const aktiv = [...AUFNAHMEN].reverse().find((a) => f >= a.bild) ?? AUFNAHMEN[0];
   return (
     <div style={{ position: "absolute", left: l.handy.x - rand - c.x * s, top: l.handy.y - rand - c.y * s + (1 - ein) * height + weg * height * 1.1, transform: `rotate(${(1 - ein) * 7}deg)` }}>
@@ -134,15 +135,15 @@ const App: React.FC<{ format: Format; l: Lage }> = ({ format, l }) => {
 };
 
 /* ───────────── Schlusskarte ───────────── */
-const Schluss: React.FC<{ format: Format }> = ({ format }) => {
+export const Schluss: React.FC<{ format: Format; ab?: number }> = ({ format, ab = T.schluss }) => {
   const f = useCurrentFrame();
-  if (f < T.schluss) return null;
+  if (f < ab) return null;
   const g = format === "quer" ? 0.86 : format === "feed" ? 0.92 : 1;
-  const p0 = k(f, T.schluss + 6, T.schluss + 17, SCHLAG), p1 = k(f, T.schluss + 15, T.schluss + 27, SCHLAG);
-  const p2 = k(f, T.schluss + 22, T.schluss + 34, SCHLAG), p3 = k(f, T.schluss + 30, T.schluss + 42);
+  const p0 = k(f, ab + 6, ab + 17, SCHLAG), p1 = k(f, ab + 15, ab + 27, SCHLAG);
+  const p2 = k(f, ab + 22, ab + 34, SCHLAG), p3 = k(f, ab + 30, ab + 42);
   // Die Karte kommt bis zum letzten Bild näher, sonst steht der Schluss still
-  const naeher = 1 + 0.05 * k(f, T.schluss, 600, LINEAR);
-  const puls = 1 + 0.035 * Math.sin(Math.PI * k(f, T.schluss + 60, T.schluss + 75, LINEAR));
+  const naeher = 1 + 0.05 * k(f, ab, ab + 105, LINEAR);
+  const puls = 1 + 0.035 * Math.sin(Math.PI * k(f, ab + 60, ab + 75, LINEAR));
   return (
     <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", paddingBottom: format === "hoch" ? 130 : 0, transform: `scale(${naeher})`, boxSizing: "border-box", fontFamily: SCHRIFT }}>
       <Img src={staticFile("logo/sniixx-logo-auf-dunkel.svg")} style={{ width: 560 * g, opacity: Math.min(1, p0 * 1.6), transform: `scale(${1.12 - 0.12 * p0})` }} />

@@ -6413,3 +6413,15 @@ Fynn: «Ja, beides machen», zu zwei Vorschlägen: Golf zählt nicht mehr, und e
 
 - «Gilt wie X» heisst nicht, dass ein Wort in der Liste zu X genügt. Zuerst nachsehen, wo X selbst noch mitzählt: Ein Spaziergang zählt im Wochenvergleich mit, nur hatte ihn nie jemand eingetragen.
 - Wer dem Modell sagt, was nicht zählt, bekommt es dem Athleten vorgelesen («kein Trainingsreiz», «zählt weder als Umfang noch als Belastung»). Dazu gehört, was es stattdessen sagen soll. Nach diesem Zusatz waren vier von vier Nachrichten freundlich.
+
+## 30.12.2026 — Anzeigen mit fester Person, Probe mit Stimme, Videos gesammelt
+
+Fynn: «Probefassung machen» (mit Stimme), danach «noch weitere. auch mit higgsfield und einer person. immer die gleiche person nehmen, damit wir einen roten faden durchziehen können».
+
+- **Probe mit Stimme:** Film A der Produkt-Anzeige mit einer Computerstimme, die Musik weicht unter jedem Satz (`video/ton/anzeige-stimme.mjs`). Beurteilt hat sie nur ein Modell, Fynns Urteil steht aus.
+- **Film C «Und um 14 Uhr Turnier»:** dieselbe echte App-Aufnahme, erzählt mit einer erfundenen Person namens Lea. Vier Szenen aus Seedream 5.5 und Kling 4.5, zusammen 51 Credits. Regeln für die Person in `video/ANZEIGE.md`.
+- **Videos gesammelt:** 79 Filme vom Rechner liegen als Kopien sortiert in `Videos/Sniixx Content` (nur lokal). Was noch 30 Tage verspricht, liegt getrennt.
+
+**Lehre**
+
+- Wer für eine Figur nur ein Porträt als Vorlage nimmt, bekommt erfundene Schriftzüge auf die Kleidung. Eine saubere erste Szene als zweite Vorlage hielt Gesicht und Kleidung in allen weiteren Bildern gleich.

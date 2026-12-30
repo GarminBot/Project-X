@@ -46,9 +46,9 @@
     musikFilter.frequency.setValueAtTime(20000, Z.schon);
     musikFilter.frequency.setValueAtTime(1800, Z.schon + 0.27);
     musikFilter.frequency.exponentialRampToValueAtTime(9000, Z.dazwischen);
-    const gang = ["F", "F", "F", "F", "C", "C", "Dm", "Dm", "Bb", "Bb", "Bb", "C", "C", "C", "F", "F", "C", "C", "F", "F", "C", "C", "Dm", "Dm", "Bb", "C", "C"];
+    const gang = ["F", "F", "F", "F", "C", "C", "Dm", "Dm", "Bb", "Bb", "Bb", "C", "C", "C", "F", "F", "C", "C", "F", "F", "C", "C", "Dm", "Dm", "Bb", "C", "C", "F", "F", "C"]; // die drei letzten Schläge braucht nur «Lea»
     const b0 = Math.round(Z.schon / SCHLAG);
-    for (let i = 0; i < gang.length; ) { let n = 1; while (gang[i + n] === gang[i]) n++; const t = (b0 + i) * SCHLAG; w.pad(t + (i ? 0 : 0.27), n * SCHLAG - (i ? 0 : 0.27), AK[gang[i]].pad, t >= Z.neu - 0.01 ? 1.35 : 1.05, t >= Z.neu - 0.01 ? 5000 : 2200); i += n; }
+    for (let i = 0; i < gang.length; ) { let n = 1; while (gang[i + n] === gang[i]) n++; const t = (b0 + i) * SCHLAG; if (t >= Z.schluss - 1e-6) break; w.pad(t + (i ? 0 : 0.27), n * SCHLAG - (i ? 0 : 0.27), AK[gang[i]].pad, t >= Z.neu - 0.01 ? 1.35 : 1.05, t >= Z.neu - 0.01 ? 5000 : 2200); i += n; }
     for (let i = 0; i < gang.length; i++) {
       const b = b0 + i, t = b * SCHLAG, a = AK[gang[i]];
       if (t >= Z.schluss - 1e-6) break;

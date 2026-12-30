@@ -38,8 +38,8 @@ const stil = process.argv.find((a) => a.startsWith("--stil="))?.slice(7);
 const kampagne = process.argv.find((a) => a.startsWith("--kampagne="))?.slice(11);
 // Anzeige «Irgendwas ist immer» (IMMER.md): --immer=ja -> public/ton/immer.wav (Musik und Klänge, ohne Stimme)
 const immer = process.argv.find((a) => a.startsWith("--immer="))?.slice(8);
-// Produkt-Anzeige (ANZEIGE.md): --anzeige -> public/ton/anzeige.wav
-const anzeige = process.argv.includes("--anzeige");
+// Produkt-Anzeige (ANZEIGE.md): --anzeige -> public/ton/anzeige.wav, --anzeige=lea -> public/ton/anzeige-lea.wav
+const anzeige = process.argv.find((a) => /^--anzeige(=lea)?$/.test(a));
 // Die Reels auf -1.6 dBFS Spitze: so liegen sie bei -14 LUFS (REEL.md); nur Klaenge leiser (-4), der Song liegt darueber
 const spitze = Number(process.argv.find((a) => a.startsWith("--spitze="))?.slice(9) ?? (ohneMusik ? -4 : reel || folge || mx || sv || kampagne || immer || anzeige ? -1.6 : -1.0));
 
@@ -70,11 +70,12 @@ if (kampagne) {
   ausgleich = 0.012; // Vorschau der zwei Kompressoren (synth.js speichere)
 } else if (anzeige) {
   const d = await import(new URL("../src/anzeige/daten.ts", import.meta.url).href);
-  cues = d.cues();
-  sekunden = d.DAUER / d.FPS;
+  const lea = anzeige.endsWith("=lea");
+  cues = lea ? d.cuesLea() : d.cues();
+  sekunden = (lea ? d.LEA.dauer : d.DAUER) / d.FPS;
   skript = "anzeige.js";
-  opt = { bpm: d.BPM, fps: d.FPS, arrangement: "anzeigeArrangement", zeiten: d.T };
-  name = "anzeige.wav";
+  opt = { bpm: d.BPM, fps: d.FPS, arrangement: "anzeigeArrangement", zeiten: lea ? d.LEA.T : d.T };
+  name = lea ? "anzeige-lea.wav" : "anzeige.wav";
   ausgleich = 0.012; // Vorschau der zwei Kompressoren (synth.js speichere)
 } else if (folge) {
   const daten = await import(new URL(`../src/gleiche-frage/folge${folge}.ts`, import.meta.url).href);

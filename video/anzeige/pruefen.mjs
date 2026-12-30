@@ -2,10 +2,11 @@
 //   cd web && node --experimental-strip-types --import ./tests/register.mjs ../video/anzeige/pruefen.mjs
 import { existsSync, readFileSync } from "node:fs";
 const { pruefeText, urteil } = await import(new URL("../../web/lib/marketing/pruefung.ts", import.meta.url).href);
-const { TEXT, WOCHE } = await import(new URL("../src/anzeige/daten.ts", import.meta.url).href);
+const { LEA, TEXT, WOCHE } = await import(new URL("../src/anzeige/daten.ts", import.meta.url).href);
 const klar = (t) => t.replaceAll("|", " ").replaceAll("*", "");
 const texte = [];
 for (const [wo, t] of Object.entries(TEXT)) texte.push(...(typeof t === "string" ? [[wo, klar(t)]] : [[wo, klar(`${t.a} ${t.b} ${t.schon}`)]]));
+for (const [wo, t] of Object.entries(LEA.text)) texte.push([`Lea ${wo}`, klar(t)]);
 for (const w of WOCHE) texte.push([w.tag, `${w.titel} ${w.unter} ${w.dazwischen ?? ""}`]);
 const datei = new URL("./anzeigentexte.json", import.meta.url);
 if (existsSync(datei)) for (const [wo, t] of Object.entries(JSON.parse(readFileSync(datei, "utf8")).texte)) for (const x of [t].flat()) texte.push([wo, x]);

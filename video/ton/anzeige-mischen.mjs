@@ -1,14 +1,17 @@
 // Legt die Musik (public/ton/anzeige.wav) unter die stummen Bilder der Produkt-Anzeige (ANZEIGE.md).
 //   node ton/baue-ton.mjs --anzeige && node ton/anzeige-mischen.mjs LebenHoch MontagHoch …
+//   node ton/baue-ton.mjs --anzeige=lea && node ton/anzeige-mischen.mjs LeaHoch
 // Ergebnis: out/anzeige/fertig/<name>.mp4, -14 LUFS, Spitze höchstens -1.2 dBTP. ffmpeg: $FFMPEG oder aus dem PATH.
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DAUER, FPS } from "../src/anzeige/daten.ts";
+import { DAUER, FPS, LEA } from "../src/anzeige/daten.ts";
 const P = (...x) => path.join(path.dirname(fileURLToPath(import.meta.url)), "..", ...x);
-const FF = process.env.FFMPEG ?? "ffmpeg", L = DAUER / FPS, wav = P("public", "ton", "anzeige.wav");
-const NAMEN = { LebenHoch: "sniixx-anzeige-A-leben-9x16", MontagHoch: "sniixx-anzeige-B-montag-9x16", LebenFeed: "sniixx-anzeige-A-leben-4x5", MontagFeed: "sniixx-anzeige-B-montag-4x5", LebenQuer: "sniixx-anzeige-A-leben-16x9" };
+const FF = process.env.FFMPEG ?? "ffmpeg", lea = process.argv.includes("LeaHoch");
+if (lea && process.argv.length > 3) throw new Error("LeaHoch hat eigene Musik: allein mischen");
+const L = (lea ? LEA.dauer : DAUER) / FPS, wav = P("public", "ton", lea ? "anzeige-lea.wav" : "anzeige.wav");
+const NAMEN = { LebenHoch: "sniixx-anzeige-A-leben-9x16", MontagHoch: "sniixx-anzeige-B-montag-9x16", LebenFeed: "sniixx-anzeige-A-leben-4x5", MontagFeed: "sniixx-anzeige-B-montag-4x5", LebenQuer: "sniixx-anzeige-A-leben-16x9", LeaHoch: "sniixx-anzeige-C-lea-9x16" };
 const mass = (datei, filter = "") => {
   const r = spawnSync(FF, ["-hide_banner", "-nostats", "-i", datei, "-af", `${filter}ebur128=peak=true`, "-f", "null", "-"], { encoding: "utf8" }).stderr;
   const e = r.slice(r.lastIndexOf("Summary:"));

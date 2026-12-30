@@ -24,3 +24,26 @@ Zeiten und Sätze stehen nur in `src/anzeige/daten.ts`; Bild, Musik und Prüfung
 7. Texte prüfen: `cd web && node --experimental-strip-types --import ./tests/register.mjs ../video/anzeige/pruefen.mjs`
 
 Die Texte für den Anzeigenmanager stehen in `anzeige/anzeigentexte.json`. Musik und Klänge sind eigene Synthese (`ton/anzeige.js`), also ohne Lizenzfrage für bezahlte Werbung.
+
+## Film C: «Und um 14 Uhr Turnier» (mit fester Person)
+
+21.5 Sekunden, nur 9:16. Dieselbe App-Aufnahme, erzählt mit einer Person, die in allen weiteren Anzeigen dieselbe bleibt. Sie heisst wie das Demo-Konto Lea, ist erfunden und mit Higgsfield erzeugt.
+
+| Zeit | Bild | Satz |
+|---|---|---|
+| 0.0–3.0 s | Lea mit Velohelm und Fussball im Gang | «Samstag: 90 Minuten Rad.» · «Und um 14 Uhr Turnier.» |
+| 3.0–7.0 s | sie tippt im Treppenhaus | «Absagen? Nein.» · «Schreib es deinem Coach.» |
+| 7.0–14.0 s | die echte App | «Eine Nachricht genügt.» · «Er plant um.» · «60 statt 90 Minuten.» |
+| 14.0–18.0 s | auf der Rolle, danach auf dem Feld | «Morgens auf die Rolle.» · «Um 14 Uhr aufs Feld.» |
+| 18.0–21.5 s | Schlusskarte | wie oben |
+
+- **Bauen:** `node ton/baue-ton.mjs --anzeige=lea`, `node werkzeug/anzeige.mjs LeaHoch`, `node ton/anzeige-mischen.mjs LeaHoch`. Zeiten und Sätze: `LEA` in `src/anzeige/daten.ts`, Schnitte in `src/anzeige/Lea.tsx`.
+- **Szenen** liegen lokal in `public/anzeige/lea-1.mp4` bis `lea-4.mp4`: Startbild mit Seedream 5.5 aus dem Porträt und einer ersten Szene als Referenz, bewegt mit Kling 4.5 (1080p, 2.5 Credits je Sekunde). Rezept und Kosten: Porträt einmal, je Film rund 45 Credits.
+- **Regeln für die Person:** erwachsen, erfunden, keiner echten Person nachgebildet, keine Aussagen über eigene Erfolge. Erkennungszeichen: dunkle Locken im Dutt und ein dunkelrotes Oberteil ohne Aufdruck.
+- **Kennzeichnung:** «Filmszenen: KI-generiert» steht, solange erzeugte Szenen laufen, dazu das KI-Zeichen der Plattform beim Hochladen. Die App-Ansicht bleibt echt.
+- **Schuss auf dem Feld:** gleich nach dem Ball wegschneiden, der Nachschritt wirkt unnatürlich.
+- **Marken:** jede Szene in voller Grösse ansehen. In Szene 1 war am Velo ein erfundenes Schild, es ist mit `delogo` entfernt.
+
+## Mit Stimme (Probe)
+
+`node ton/anzeige-stimme.mjs LebenHoch <Lesung.mp3> <Schnitte.json> <Ziel.mp4>` legt eine gesprochene Fassung unter einen fertigen Film: Die Musik weicht unter jedem Satz um 9 dB. Die Probe vom 30.12.2026 spricht eine Computerstimme (Eleven v4 über Higgsfield); auch sie braucht das KI-Zeichen.
