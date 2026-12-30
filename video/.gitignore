@@ -14,3 +14,5 @@ public/mx/
 public/selbstversuch/
 # Die Filmszenen der Anzeige «Irgendwas ist immer» (IMMER.md): rund 320 MB, neu mit werkzeug/immer-szenen.py. Stimme und Geräusche sind versioniert
 public/immer/*.mp4
+# Produkt-Anzeige (ANZEIGE.md): die Aufnahmen der App, neu mit dem product-demo-agent-toolkit
+public/anzeige/

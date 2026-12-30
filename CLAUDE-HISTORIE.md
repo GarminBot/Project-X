@@ -6376,3 +6376,16 @@ Die erste Stufe vom Vortag heilte die Einheit, um die es ging. Über andere Schr
 - Wer eine Regel in die Dokumentation schreibt, probiert jedes Beispiel daraus vorher aus. So fiel auf, dass «45 Min, RPE 7» auf der Uhr «Locker» hiess.
 - Nach der allerletzten Änderung wird noch einmal an echten Einheiten gemessen, auch wenn sie klein ist.
 - Was in jedem Planlauf mitläuft, wird auch am schlimmsten Text gestoppt, nicht nur an den üblichen.
+
+## 30.12.2026 — Produkt-Anzeige «Dein Trainingsplan kennt dein Leben nicht»
+
+Fynn: «mach mir ein produkt video. mit dem skill oder plugin product demo agent toolkit», dazu «professionell» und mit Werbeaspekt, «damit ich es nachher mit geld pushen kann».
+
+- **Gebaut:** 20 Sekunden für bezahlte Werbung, fünf Fassungen aus einer Taktkarte (9:16 und 4:5 je mit zwei Einstiegen zum Testen, dazu 16:9). Nur die echte App, keine Menschen, keine Stimme, eigene Musik. Alles dazu in `video/ANZEIGE.md`, die Texte für den Anzeigenmanager in `video/anzeige/anzeigentexte.json`.
+- **App gefilmt** mit dem product-demo-agent-toolkit 0.4.0 im Demo-Konto (`video/aufnahme/saat-januar.mjs`, nur lokal). Frage, Antwort und Planänderung sind echt: Aus 1 Std 30 am Samstag wurde 1 Std.
+- **Sechs Versuche** am echten Chat-Modell (24 Aufrufe, 6 US-Cent). Drei änderten den Plan sofort, einer davon steht im Film. Einer kürzte nur den Longrun, zwei fragten zuerst nach. Einmal schlug der Coach eine Verschiebung vor und lehnte sie nach dem «Ja» ab, weil der Donnerstag im Skelett ein fester Tag ist.
+- **Dabei gefunden:** Am Handy rollt der Web-Chat nach dem Senden die ganze Seite weg (`CoachChat.tsx`, `scrollIntoView`), die Antwort liegt ausserhalb des Bildes. Als eigene Aufgabe vorgeschlagen.
+
+**Lehre**
+
+- Wer die App mit verstellter Uhr filmt, muss auch `created_at` verstellen: `now()` kommt von Postgres. Sonst fehlt die neue Nachricht im Verlauf, und der Coach antwortet auf eine alte.

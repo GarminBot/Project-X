@@ -1,0 +1,11 @@
+{
+  "zweck": "Texte für den Anzeigenmanager (Meta, TikTok). Geprüft mit anzeige/pruefen.mjs.",
+  "texte": {
+    "haupttext": [
+      "Dein Trainingsplan weiss nicht, dass am Samstag Turnier ist. Sniixx Coach schon: Du schreibst eine Nachricht, und der Coach passt den Plan an. 14 Tage kostenlos testen, ohne Karte. Danach 29 CHF im Monat.",
+      "Montag geplant, Mittwoch überholt. Sniixx Coach sieht, wie du geschlafen hast, und plant um, wenn etwas dazwischenkommt. 14 Tage kostenlos testen, ohne Karte. Danach 29 CHF im Monat."
+    ],
+    "ueberschrift": ["Training, das in dein Leben passt", "14 Tage kostenlos testen"],
+    "beschreibung": ["Ohne Karte. Für Laufen, Rad, Triathlon und mehr."]
+  }
+}

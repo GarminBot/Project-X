@@ -38,8 +38,10 @@ const stil = process.argv.find((a) => a.startsWith("--stil="))?.slice(7);
 const kampagne = process.argv.find((a) => a.startsWith("--kampagne="))?.slice(11);
 // Anzeige «Irgendwas ist immer» (IMMER.md): --immer=ja -> public/ton/immer.wav (Musik und Klänge, ohne Stimme)
 const immer = process.argv.find((a) => a.startsWith("--immer="))?.slice(8);
+// Produkt-Anzeige (ANZEIGE.md): --anzeige -> public/ton/anzeige.wav
+const anzeige = process.argv.includes("--anzeige");
 // Die Reels auf -1.6 dBFS Spitze: so liegen sie bei -14 LUFS (REEL.md); nur Klaenge leiser (-4), der Song liegt darueber
-const spitze = Number(process.argv.find((a) => a.startsWith("--spitze="))?.slice(9) ?? (ohneMusik ? -4 : reel || folge || mx || sv || kampagne || immer ? -1.6 : -1.0));
+const spitze = Number(process.argv.find((a) => a.startsWith("--spitze="))?.slice(9) ?? (ohneMusik ? -4 : reel || folge || mx || sv || kampagne || immer || anzeige ? -1.6 : -1.0));
 
 let cues, sekunden, opt, name, ausgleich = 0;
 let skript = null;
@@ -65,6 +67,14 @@ if (kampagne) {
   skript = "immer.js";
   opt = { bpm: d.BPM, fps: d.FPS, arrangement: "immerArrangement", zeiten: d.T, ohneMusik };
   name = "immer.wav";
+  ausgleich = 0.012; // Vorschau der zwei Kompressoren (synth.js speichere)
+} else if (anzeige) {
+  const d = await import(new URL("../src/anzeige/daten.ts", import.meta.url).href);
+  cues = d.cues();
+  sekunden = d.DAUER / d.FPS;
+  skript = "anzeige.js";
+  opt = { bpm: d.BPM, fps: d.FPS, arrangement: "anzeigeArrangement", zeiten: d.T };
+  name = "anzeige.wav";
   ausgleich = 0.012; // Vorschau der zwei Kompressoren (synth.js speichere)
 } else if (folge) {
   const daten = await import(new URL(`../src/gleiche-frage/folge${folge}.ts`, import.meta.url).href);
