@@ -625,7 +625,7 @@ export default async function VerbindungenPage({
   const vermerk = markenVermerk([...verbundene, ...offene, ...bald].map((p) => p.id).filter((id) => logoFuer(id) != null));
 
   // Das Urteil rechnet lib/verbindungenKlartext.ts — ohne Datenbank pruefbar.
-  const quellenArt = (id: ConnectionProvider) => ({ nurAnzeige: id === "strava", schicktSelbst: id === "garmin" && istOffiziell(byProvider.get(id)) });
+  const quellenArt = (id: ConnectionProvider) => ({ nurAnzeige: id === "strava", schicktSelbst: id === "garmin" });
   const kopf = verbindungenSchlagzeile(
     geraete.map((p) => {
       const meta = (byProvider.get(p.id)?.meta as Record<string, unknown> | null) ?? null;
