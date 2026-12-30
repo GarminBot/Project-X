@@ -15,6 +15,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bauePlan } from "../lib/uhr/bauplan.ts";
+import { gegenprobe } from "../lib/uhr/gegenprobe.ts";
+import { falscheZiele } from "../lib/uhr/gegenprobeZiele.ts";
 import { aufbereitet, zuLang } from "../lib/uhr/schreibweisen.ts";
 import { mitStimmigerDauer } from "../lib/planDauer.ts";
 import { kurzform, zweiteLesung } from "./uhrBauplanHilfe.mjs";
@@ -40,6 +42,16 @@ test("Ein Text, der sich endlos wiederholt, hält keinen Planlauf auf", () => {
   }
   // So lang wie die längsten echten Texte ist nicht zu lang.
   assert.equal(zuLang(`${"Gleichmässig weiter, ".repeat(100)} ${"1 2 3 4 5 ".repeat(12)}`), false);
+});
+
+test("Scheitert die Kontrolle an einem Text, gilt nur diese Einheit als ungeprüft", (t) => {
+  // Kein bekannter Text bringt sie dazu, darum ein Schritt, der beim Lesen einen Fehler wirft.
+  const gemeldet = t.mock.method(console, "error", () => {});
+  const kaputt = { kind: "single", stepType: "interval", target: { type: "heart_rate", min: 130, max: 140 }, get durationMinutes() { throw new Error("kaputt"); } };
+  const locker = { kind: "single", stepType: "cooldown", durationMinutes: 5 };
+  assert.deepEqual(gegenprobe("40 Min locker bei Puls 130–140, 5 Min auslaufen", [kaputt, locker], { gesamtMin: 45 }).fehlt, ["ein Text, den die Kontrolle nicht lesen kann"]);
+  assert.deepEqual([...falscheZiele("40 Min locker bei Puls 130–140, 5 Min auslaufen", [kaputt, locker]).keys()], [kaputt], "ohne Prüfung kein Zielwert");
+  assert.equal(gemeldet.mock.callCount(), 2);
 });
 
 test("Seltene Wörter und Zeichen werden zu den gewöhnlichen, die dasselbe heissen", () => {

@@ -910,13 +910,31 @@ const STUECK_VOM_GANZEN = /(?<![a-z])(?:ersten?|letzten?)\s*(?:(?:ca\.?|rund|etw
 /** «Restliche Zeit ruhig laufen», «den Rest locker ausrollen». */
 const RESTLICHE_ZEIT = /(?<![a-z])(?:rest(?:liche[nrs]?)?(?![a-z-])(?!\s+der\s+woche)\s*(?:(?:der|zeit|minuten|einheit|strecke|dann|ganz|wieder|wird|ist|:)\s*)*)(?:locker|ruhig|gemutlich|gemuetlich|leicht|flach|easy|entspannt|aus(?:lauf|roll|fahr|schwimm|trab|ruder|walk|geh))/;
 
-/** Jede Zahl aus dem Text gegen jeden Schritt. */
 /** «Danach 15 Min Rumpf: Plank 3×30 s», «… 8 Min ausrollen. Kraft: 4 Übungen»: hinter der Ausdauer kommt noch Kraft. */
 const KRAFT_DANACH = /(?<![a-z])(?:kraft|rumpf|core(?![a-z])|stabi|plank|kniebeug|liegestutz|liegestuetz|ausfallschritt|ubung|uebung|pallof|mobili|1rm|wdh|wiederholungen bei)/;
 
-export function gegenprobe(detail: string, steps: WatchStep[], opts: { durationMin?: number | null; gesamtMin: number; sport?: string }): Gegenprobe {
-  // Was niemand prüfen kann, geht nicht auf die Uhr.
-  if (zuLang(detail)) return { fehlt: [`ein Text von ${detail.length} Zeichen`], offen: [], unklar: [], erfunden: [], verschoben: [], ausgeschrieben: false, nenntMehr: false };
+type Rahmen = { durationMin?: number | null; gesamtMin: number; sport?: string };
+
+/** Was niemand prüfen kann, geht nicht auf die Uhr. */
+const ungeprueft = (was: string): Gegenprobe => ({ fehlt: [was], offen: [], unklar: [], erfunden: [], verschoben: [], ausgeschrieben: false, nenntMehr: false });
+
+/**
+ * Jede Zahl aus dem Text gegen jeden Schritt.
+ *
+ * /plan und das Senden an die Uhr rufen sie für jede Einheit. Scheitert sie an einer davon, gilt nur diese als
+ * ungeprüft: sonst bliebe die Seite leer, und auch die übrigen kämen nicht mehr auf die Uhr.
+ */
+export function gegenprobe(detail: string, steps: WatchStep[], opts: Rahmen): Gegenprobe {
+  if (zuLang(detail)) return ungeprueft(`ein Text von ${detail.length} Zeichen`);
+  try {
+    return vergleiche(detail, steps, opts);
+  } catch (err) {
+    console.error("[uhr] Die Kontrolle scheitert an einem Text:", err);
+    return ungeprueft("ein Text, den die Kontrolle nicht lesen kann");
+  }
+}
+
+function vergleiche(detail: string, steps: WatchStep[], opts: Rahmen): Gegenprobe {
   const mengen = mengenImText(detail, opts.sport);
   // «Locker nach Gefühl»: ohne eine Zahl im Text gibt es nichts zu vergleichen.
   // Ausser einer Stelle im Ablauf: «Ab Minute 15 laufen, davor gehen».

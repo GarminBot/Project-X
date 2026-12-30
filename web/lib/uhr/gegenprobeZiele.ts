@@ -284,8 +284,21 @@ const huelle = (folge: ZielAngabe[]): ZielAngabe => ({ ...folge[0], von: Math.mi
 const haerte = (t: WatchStepTarget): number => ((t.min + t.max) / 2) * (t.type === "pace" ? -1 : 1);
 const istPause = (s: WatchSingleStep) => s.stepType === "recovery" || s.stepType === "rest";
 
-/** Jeder Schritt mit einem Ziel, das dem Text widerspricht, samt Grund. */
+/**
+ * Jeder Schritt mit einem Ziel, das dem Text widerspricht, samt Grund. Scheitert die Prüfung an einem Text, ist es jeder
+ * Schritt mit einem Ziel: lieber keines als ein ungeprüftes, und die übrigen Einheiten laufen weiter (gegenprobe).
+ */
 export function falscheZiele(detail: string, steps: WatchStep[], schwellen?: Schwellen | null): Map<WatchSingleStep, string> {
+  try {
+    return widerspruecheIn(detail, steps, schwellen);
+  } catch (err) {
+    console.error("[uhr] Die Zielwerte liessen sich nicht prüfen:", err);
+    const einzeln = steps.flatMap((s) => (s.kind === "repeat" ? s.steps : [s]));
+    return new Map(einzeln.filter((s) => s.target).map((s) => [s, "der Text liess sich nicht prüfen"]));
+  }
+}
+
+function widerspruecheIn(detail: string, steps: WatchStep[], schwellen?: Schwellen | null): Map<WatchSingleStep, string> {
   const aus = new Map<WatchSingleStep, string>();
   // Mit der Nummer des Blocks: der Erbauer setzt denselben Block auch mehrmals ein, als ein und dasselbe Objekt.
   const schritte = steps.flatMap((s, nr): Schritt[] => (s.kind === "repeat" ? s.steps.map((k) => ({ s: k, block: s, nr })) : [{ s, block: null, nr }]));
